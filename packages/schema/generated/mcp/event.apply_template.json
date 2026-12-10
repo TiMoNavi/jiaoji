@@ -1,0 +1,39 @@
+{
+  "name": "event.apply_template",
+  "namespace": "event",
+  "status": "placeholder",
+  "sideEffect": "draft",
+  "description": "（占位）套用内置活动模板作为起点。",
+  "inputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "kind": {
+        "$ref": "#/$defs/EventKind"
+      }
+    },
+    "required": [
+      "kind"
+    ],
+    "$defs": {
+      "EventKind": {
+        "type": "string",
+        "enum": [
+          "hackathon",
+          "academic",
+          "casual",
+          "forum",
+          "custom"
+        ]
+      }
+    }
+  },
+  "outputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "propertyNames": {
+      "type": "string"
+    },
+    "additionalProperties": {}
+  }
+}

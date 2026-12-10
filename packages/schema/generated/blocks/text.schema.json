@@ -1,0 +1,40 @@
+{
+  "type": "text",
+  "label": "文本",
+  "group": "general",
+  "priority": "P1",
+  "role": "none",
+  "cardinality": "many",
+  "eventScoped": false,
+  "variants": [
+    "plain",
+    "callout"
+  ],
+  "summary": "一段 Markdown 子集文本（渲染前清洗，不允许 HTML）。",
+  "fieldRoles": [
+    {
+      "path": "markdown",
+      "role": "none"
+    }
+  ],
+  "item": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "markdown": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 2000,
+        "x-role": "none"
+      }
+    },
+    "required": [
+      "markdown"
+    ]
+  },
+  "props": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {}
+  }
+}

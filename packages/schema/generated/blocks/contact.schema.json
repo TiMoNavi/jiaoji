@@ -1,0 +1,76 @@
+{
+  "type": "contact",
+  "label": "联系入口",
+  "group": "social",
+  "priority": "P1",
+  "role": "none",
+  "cardinality": "none",
+  "eventScoped": false,
+  "variants": [
+    "panel",
+    "button"
+  ],
+  "summary": "按访问者权限显示联系渠道；没有权限时显示“想认识 TA”。渠道由联系方式服务提供，这里只放标题和话题。",
+  "fieldRoles": [],
+  "item": null,
+  "props": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "headline": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 60
+      },
+      "description": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 300
+      },
+      "topics": {
+        "default": [],
+        "maxItems": 8,
+        "type": "array",
+        "items": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 30
+        }
+      },
+      "avatar": {
+        "$ref": "#/$defs/ImageRef"
+      }
+    },
+    "$defs": {
+      "ImageRef": {
+        "type": "object",
+        "properties": {
+          "mediaId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "src": {
+            "type": "string"
+          },
+          "alt": {
+            "default": "",
+            "type": "string",
+            "maxLength": 200
+          },
+          "position": {
+            "type": "string",
+            "maxLength": 40
+          },
+          "fit": {
+            "type": "string",
+            "enum": [
+              "cover",
+              "contain"
+            ]
+          }
+        }
+      }
+    }
+  }
+}

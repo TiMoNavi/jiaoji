@@ -1,0 +1,164 @@
+{
+  "type": "featured",
+  "label": "核心项目",
+  "group": "ability",
+  "priority": "P1",
+  "role": "evidence",
+  "cardinality": "many",
+  "eventScoped": false,
+  "variants": [
+    "spotlight",
+    "split"
+  ],
+  "summary": "最值得讲的一个项目：大图、数据、长描述。每个数字都要写明口径（basis）。",
+  "fieldRoles": [
+    {
+      "path": "name",
+      "role": "evidence"
+    },
+    {
+      "path": "position",
+      "role": "evidence"
+    },
+    {
+      "path": "description",
+      "role": "evidence"
+    },
+    {
+      "path": "stats[].value",
+      "role": "evidence"
+    },
+    {
+      "path": "stats[].label",
+      "role": "evidence"
+    },
+    {
+      "path": "resources",
+      "role": "offer"
+    }
+  ],
+  "item": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "name": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 80,
+        "x-role": "evidence"
+      },
+      "lead": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 60
+      },
+      "position": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 120,
+        "x-role": "evidence",
+        "description": "本人在项目中的角色"
+      },
+      "description": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 800,
+        "x-role": "evidence"
+      },
+      "href": {
+        "type": "string",
+        "format": "uri"
+      },
+      "image": {
+        "$ref": "#/$defs/ImageRef"
+      },
+      "stage": {
+        "type": "string",
+        "enum": [
+          "idea",
+          "prototype",
+          "beta",
+          "launched",
+          "archived"
+        ]
+      },
+      "stats": {
+        "default": [],
+        "maxItems": 6,
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "value": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 20,
+              "x-role": "evidence"
+            },
+            "label": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 60,
+              "x-role": "evidence"
+            },
+            "basis": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80
+            }
+          },
+          "required": [
+            "value",
+            "label"
+          ]
+        }
+      },
+      "resources": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 300,
+        "x-role": "offer"
+      }
+    },
+    "required": [
+      "name",
+      "description"
+    ],
+    "$defs": {
+      "ImageRef": {
+        "type": "object",
+        "properties": {
+          "mediaId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "src": {
+            "type": "string"
+          },
+          "alt": {
+            "default": "",
+            "type": "string",
+            "maxLength": 200
+          },
+          "position": {
+            "type": "string",
+            "maxLength": 40
+          },
+          "fit": {
+            "type": "string",
+            "enum": [
+              "cover",
+              "contain"
+            ]
+          }
+        }
+      }
+    }
+  },
+  "props": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {}
+  }
+}

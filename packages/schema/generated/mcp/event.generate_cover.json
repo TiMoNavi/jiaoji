@@ -1,0 +1,32 @@
+{
+  "name": "event.generate_cover",
+  "namespace": "event",
+  "status": "placeholder",
+  "sideEffect": "draft",
+  "description": "（占位）生成主视觉，结果进入画布等待确认。",
+  "inputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "prompt": {
+        "type": "string",
+        "maxLength": 500
+      },
+      "style": {
+        "type": "string",
+        "maxLength": 40
+      }
+    },
+    "required": [
+      "prompt"
+    ]
+  },
+  "outputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "propertyNames": {
+      "type": "string"
+    },
+    "additionalProperties": {}
+  }
+}

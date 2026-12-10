@@ -1,0 +1,26 @@
+{
+  "name": "@jiaoji/web",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Next.js：引导流程、工作台、历史、公开主页（SSR）。",
+  "type": "module",
+  "scripts": {
+    "dev": "next dev --port 3000",
+    "build": "next build",
+    "start": "next start --port 3000",
+    "typecheck": "next typegen && tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@jiaoji/schema": "workspace:*",
+    "@jiaoji/ui": "workspace:*",
+    "next": "16.5.1",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0"
+  },
+  "devDependencies": {
+    "@jiaoji/mocks": "workspace:*",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "typescript": "~6.0.3"
+  }
+}

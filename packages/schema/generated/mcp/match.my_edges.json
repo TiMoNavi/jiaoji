@@ -1,0 +1,35 @@
+{
+  "name": "match.my_edges",
+  "namespace": "match",
+  "status": "placeholder",
+  "sideEffect": "none",
+  "description": "（占位）我已预计算好的关系边，可按时段、类型、是否见过筛选。",
+  "inputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "filter": {
+        "type": "object",
+        "properties": {
+          "phase": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "met": {
+            "type": "boolean"
+          }
+        }
+      }
+    }
+  },
+  "outputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "propertyNames": {
+      "type": "string"
+    },
+    "additionalProperties": {}
+  }
+}

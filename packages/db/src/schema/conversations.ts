@@ -1,0 +1,67 @@
+/** 对话与 AI 审计（08 第 2.6 节）。10 在此基础上增量修改。 */
+import {
+  bigint,
+  boolean,
+  integer,
+  jsonb,
+  pgTable,
+  primaryKey,
+  text,
+  timestamp,
+  uuid,
+} from "drizzle-orm/pg-core";
+
+export const conversations = pgTable("conversations", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id").notNull(),
+  /** profile | event | people */
+  module: text("module").notNull(),
+  eventId: uuid("event_id"),
+  title: text("title"),
+  /** 流程状态：阶段、清单、待确认 */
+  state: jsonb("state"),
+  librechatConversationId: text("librechat_conversation_id"),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow(),
+  deletedAt: timestamp("deleted_at", { withTimezone: true }),
+});
+
+export const messages = pgTable("messages", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  conversationId: uuid("conversation_id").references(() => conversations.id),
+  seq: integer("seq"),
+  role: text("role"),
+  /** 已遮蔽联系方式的文本 */
+  content: text("content"),
+  attachments: uuid("attachments").array(),
+  toolSummary: jsonb("tool_summary"),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
+});
+
+export const agentRuns = pgTable("agent_runs", {
+  runId: uuid("run_id").primaryKey(),
+  conversationId: uuid("conversation_id"),
+  model: text("model"),
+  tokensIn: integer("tokens_in"),
+  tokensOut: integer("tokens_out"),
+  costMicros: bigint("cost_micros", { mode: "number" }),
+  status: text("status"),
+  startedAt: timestamp("started_at", { withTimezone: true }),
+  finishedAt: timestamp("finished_at", { withTimezone: true }),
+});
+
+/** 模型读了什么、写了什么 */
+export const toolCalls = pgTable(
+  "tool_calls",
+  {
+    runId: uuid("run_id").notNull(),
+    seq: integer("seq").notNull(),
+    tool: text("tool"),
+    factsRead: text("facts_read").array(),
+    factsWritten: text("facts_written").array(),
+    materialsRead: uuid("materials_read").array(),
+    ok: boolean("ok"),
+    createdAt: timestamp("created_at", { withTimezone: true }),
+  },
+  (t) => [primaryKey({ columns: [t.runId, t.seq] })],
+);

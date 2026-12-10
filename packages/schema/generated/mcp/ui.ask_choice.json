@@ -1,0 +1,73 @@
+{
+  "name": "ui.ask_choice",
+  "namespace": "ui",
+  "status": "stable",
+  "sideEffect": "ui",
+  "description": "插入选项按钮，减少打字（例如组队状态）。用户的选择会作为下一条消息返回。",
+  "inputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "question": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 200
+      },
+      "options": {
+        "minItems": 2,
+        "maxItems": 8,
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "maxLength": 40
+            },
+            "label": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 40
+            },
+            "description": {
+              "type": "string",
+              "maxLength": 120
+            }
+          },
+          "required": [
+            "label"
+          ]
+        }
+      },
+      "multi": {
+        "default": false,
+        "type": "boolean"
+      },
+      "allow_other": {
+        "default": true,
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "question",
+      "options"
+    ]
+  },
+  "outputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "directive_id": {
+        "type": "string"
+      },
+      "delivered": {
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "directive_id",
+      "delivered"
+    ],
+    "additionalProperties": false
+  }
+}

@@ -1,0 +1,34 @@
+{
+  "lens": "academic",
+  "tone": "正式、准确；研究问题要说清楚，找工作类意图表达有分寸",
+  "blocks": {
+    "cover": { "required": true },
+    "about": { "required": true, "labels": { "nowLabel": "正在研究" } },
+    "publications": { "required": true },
+    "projects": { "enabled": true, "title": "研究项目" },
+    "experience": { "enabled": true, "title": "学术与工作经历" },
+    "education": { "enabled": true },
+    "offers": { "required": true, "title": "可以合作的方向" },
+    "seeking": { "required": true },
+    "interests": { "enabled": true },
+    "links": { "enabled": true },
+    "contact": { "required": true },
+    "collaboration": { "enabled": false }
+  },
+  "checklist": ["headline", "now", "publications>=1", "offers>=1", "seeking>=1", "contact>=1"],
+  "question_bank": "lenses/academic.md",
+  "default_layout": "academic",
+  "order": [
+    "cover",
+    "about",
+    "publications",
+    "projects",
+    "offers",
+    "seeking",
+    "experience",
+    "education",
+    "links",
+    "contact",
+    "interests"
+  ]
+}

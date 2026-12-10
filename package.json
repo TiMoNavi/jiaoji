@@ -1,0 +1,36 @@
+{
+  "name": "jiaoji",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.34.9",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "build": "turbo run build",
+    "dev": "turbo run dev",
+    "typecheck": "turbo run typecheck",
+    "lint": "eslint . --max-warnings=0",
+    "test": "turbo run test",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "check": "pnpm format:check && pnpm lint && turbo run typecheck test",
+    "schema:export": "pnpm --filter @jiaoji/schema export",
+    "db:generate": "pnpm --filter @jiaoji/db generate",
+    "db:migrate": "pnpm --filter @jiaoji/db migrate",
+    "infra:up": "docker compose -f infra/compose.yaml --env-file infra/.env up -d --wait",
+    "infra:down": "docker compose -f infra/compose.yaml --env-file infra/.env down"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.5",
+    "@types/node": "^24.19.5",
+    "eslint": "^9.39.5",
+    "globals": "^17.15.0",
+    "prettier": "^3.10.2",
+    "tsx": "^4.23.15",
+    "turbo": "^2.11.14",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.75.0",
+    "vitest": "^4.1.12"
+  }
+}

@@ -1,0 +1,39 @@
+{
+  "name": "ui.open_assessment",
+  "namespace": "ui",
+  "status": "stable",
+  "sideEffect": "ui",
+  "description": "打开测评卡片（优势卡片排序、Mini-IPIP、盖洛普或 MBTI 自填）。",
+  "inputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "instrument": {
+        "type": "string",
+        "enum": [
+          "card_sort",
+          "mini_ipip",
+          "gallup_self_report",
+          "mbti_self_report"
+        ]
+      }
+    }
+  },
+  "outputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "directive_id": {
+        "type": "string"
+      },
+      "delivered": {
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "directive_id",
+      "delivered"
+    ],
+    "additionalProperties": false
+  }
+}

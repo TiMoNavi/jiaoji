@@ -1,0 +1,22 @@
+{
+  "name": "@jiaoji/policy",
+  "version": "0.1.0",
+  "private": true,
+  "description": "权限判定：CanSee（人能看到）× UsableFor（AI 能用）。纯函数，前后端共用。骨架由 00 建立，完整规则由 21 补齐。",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@jiaoji/schema": "workspace:*"
+  },
+  "devDependencies": {
+    "typescript": "~6.0.3",
+    "vitest": "^4.1.12"
+  }
+}

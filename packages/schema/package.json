@@ -1,0 +1,26 @@
+{
+  "name": "@jiaoji/schema",
+  "version": "0.1.0",
+  "private": true,
+  "description": "交集的数据契约：事实、profileData v2、积木、镜头、活动档案、MCP 工具、SSE 事件。zod 定义，导出 JSON Schema。",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts",
+    "./lenses/*.json": "./src/lenses/*.json",
+    "./generated/*": "./generated/*"
+  },
+  "scripts": {
+    "export": "tsx scripts/export-json-schema.ts",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "tsx": "^4.23.15",
+    "typescript": "~6.0.3",
+    "vitest": "^4.1.12"
+  }
+}

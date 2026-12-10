@@ -1,0 +1,25 @@
+{
+  "name": "@jiaoji/api",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Hono：REST、SSE、MCP（/mcp/profile、/mcp/material、/mcp/ui）。各任务在 src/<模块>/ 下实现。",
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "start": "tsx src/index.ts",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@hono/node-server": "^1.19.19",
+    "@jiaoji/db": "workspace:*",
+    "@jiaoji/policy": "workspace:*",
+    "@jiaoji/schema": "workspace:*",
+    "hono": "^4.13.24"
+  },
+  "devDependencies": {
+    "tsx": "^4.23.15",
+    "typescript": "~6.0.3",
+    "vitest": "^4.1.12"
+  }
+}

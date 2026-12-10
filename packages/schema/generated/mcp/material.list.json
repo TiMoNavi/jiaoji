@@ -1,0 +1,112 @@
+{
+  "name": "material.list",
+  "namespace": "material",
+  "status": "stable",
+  "sideEffect": "none",
+  "description": "列出已上传的文件、链接、照片及解析状态。",
+  "inputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {}
+  },
+  "outputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "items": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/MaterialSummary"
+        }
+      }
+    },
+    "required": [
+      "items"
+    ],
+    "additionalProperties": false,
+    "$defs": {
+      "MaterialSummary": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "kind": {
+            "$ref": "#/$defs/MaterialKind"
+          },
+          "status": {
+            "$ref": "#/$defs/MaterialStatus"
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "mime": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "platform": {
+            "type": "string"
+          },
+          "verification": {
+            "$ref": "#/$defs/LinkVerificationStatus"
+          },
+          "chunks": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          },
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "status",
+          "title",
+          "created_at"
+        ],
+        "additionalProperties": false
+      },
+      "MaterialKind": {
+        "type": "string",
+        "enum": [
+          "file",
+          "link",
+          "photo"
+        ]
+      },
+      "MaterialStatus": {
+        "type": "string",
+        "enum": [
+          "uploaded",
+          "scanning",
+          "parsing",
+          "ready",
+          "failed",
+          "withdrawn"
+        ]
+      },
+      "LinkVerificationStatus": {
+        "type": "string",
+        "enum": [
+          "submitted",
+          "oauth_verified",
+          "backlink_verified"
+        ]
+      }
+    }
+  }
+}

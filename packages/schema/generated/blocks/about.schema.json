@@ -1,0 +1,208 @@
+{
+  "type": "about",
+  "label": "关于我",
+  "group": "identity",
+  "priority": "P1",
+  "role": "identity",
+  "cardinality": "many",
+  "eventScoped": false,
+  "variants": [
+    "table",
+    "cards"
+  ],
+  "summary": "基本信息表、现在在做、标签。每一行信息是一条事实，可以分别设置可见范围。",
+  "fieldRoles": [
+    {
+      "path": "value",
+      "role": "identity"
+    },
+    {
+      "path": "position",
+      "role": "now"
+    },
+    {
+      "path": "paragraphs[]",
+      "role": "now"
+    },
+    {
+      "path": "tags[]",
+      "role": "interest"
+    },
+    {
+      "path": "text",
+      "role": "identity"
+    },
+    {
+      "path": "motto",
+      "role": "style"
+    }
+  ],
+  "item": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "oneOf": [
+      {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "info"
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 20
+          },
+          "value": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120,
+            "x-role": "identity"
+          }
+        },
+        "required": [
+          "kind",
+          "label",
+          "value"
+        ]
+      },
+      {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "now"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40
+          },
+          "position": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120,
+            "x-role": "now",
+            "description": "现在的角色，例如“AI 转型专家 @ Noumena”"
+          },
+          "paragraphs": {
+            "default": [],
+            "maxItems": 6,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 300,
+              "x-role": "now"
+            }
+          }
+        },
+        "required": [
+          "kind",
+          "position"
+        ]
+      },
+      {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "tags"
+          },
+          "tags": {
+            "minItems": 1,
+            "maxItems": 12,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 24,
+              "x-role": "interest"
+            }
+          }
+        },
+        "required": [
+          "kind",
+          "tags"
+        ]
+      },
+      {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "bio"
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500,
+            "x-role": "identity"
+          }
+        },
+        "required": [
+          "kind",
+          "text"
+        ]
+      },
+      {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "motto"
+          },
+          "motto": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120,
+            "x-role": "style"
+          }
+        },
+        "required": [
+          "kind",
+          "motto"
+        ]
+      }
+    ]
+  },
+  "props": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "portrait": {
+        "$ref": "#/$defs/ImageRef"
+      }
+    },
+    "$defs": {
+      "ImageRef": {
+        "type": "object",
+        "properties": {
+          "mediaId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "src": {
+            "type": "string"
+          },
+          "alt": {
+            "default": "",
+            "type": "string",
+            "maxLength": 200
+          },
+          "position": {
+            "type": "string",
+            "maxLength": 40
+          },
+          "fit": {
+            "type": "string",
+            "enum": [
+              "cover",
+              "contain"
+            ]
+          }
+        }
+      }
+    }
+  }
+}

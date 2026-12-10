@@ -1,0 +1,50 @@
+{
+  "lens": "pro",
+  "tone": "专业、具体、克制；多用事实和出处，少用形容词",
+  "blocks": {
+    "cover": { "required": true },
+    "about": { "required": true },
+    "experience": {
+      "required": true,
+      "title": "经历",
+      "labels": { "resourcesLabel": "我能提供的资源" }
+    },
+    "projects": { "enabled": true, "title": "作品与案例" },
+    "featured": { "enabled": true },
+    "offers": { "required": true, "title": "我能帮你什么" },
+    "seeking": { "required": true },
+    "collaboration": { "enabled": true },
+    "interests": { "enabled": true, "title": "生活与兴趣" },
+    "gallery": { "enabled": true },
+    "links": { "enabled": true },
+    "contact": { "required": true },
+    "strengths": { "enabled": true }
+  },
+  "checklist": [
+    "headline",
+    "now",
+    "experience>=2",
+    "offers>=2",
+    "seeking>=1",
+    "interests>=1",
+    "photo",
+    "contact>=1"
+  ],
+  "question_bank": "lenses/pro.md",
+  "default_layout": "manual",
+  "order": [
+    "cover",
+    "about",
+    "links",
+    "strengths",
+    "experience",
+    "offers",
+    "projects",
+    "featured",
+    "collaboration",
+    "seeking",
+    "contact",
+    "interests",
+    "gallery"
+  ]
+}

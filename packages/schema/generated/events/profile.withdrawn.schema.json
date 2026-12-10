@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "user_id": {
+      "type": "string",
+      "format": "uuid",
+      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+    },
+    "fact_ids": {
+      "minItems": 1,
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/FactId"
+      }
+    }
+  },
+  "required": [
+    "user_id",
+    "fact_ids"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "FactId": {
+      "type": "string",
+      "pattern": "^f_[23456789A-HJ-NP-Za-km-np-z]{8}$",
+      "description": "事实短 ID：f_ + 8 位（去掉易混淆字符），例如 f_7Kx2mP9q"
+    }
+  }
+}

@@ -1,0 +1,216 @@
+{
+  "name": "material.fetch_link",
+  "namespace": "material",
+  "status": "stable",
+  "sideEffect": "none",
+  "description": "读取用户自己提交的一条链接。purpose=read 返回摘要和要点；purpose=preview 返回标题、描述、封面。只读用户给的链接，不搜索。",
+  "inputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "url": {
+        "type": "string",
+        "format": "uri"
+      },
+      "purpose": {
+        "type": "string",
+        "enum": [
+          "read",
+          "preview"
+        ]
+      }
+    },
+    "required": [
+      "url",
+      "purpose"
+    ]
+  },
+  "outputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "anyOf": [
+      {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true
+          },
+          "purpose": {
+            "type": "string",
+            "const": "read"
+          },
+          "material_id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "snapshot_id": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "platform": {
+            "type": "string"
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "summary": {
+            "type": "string"
+          },
+          "points": {
+            "maxItems": 30,
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "verification": {
+            "$ref": "#/$defs/LinkVerificationStatus"
+          }
+        },
+        "required": [
+          "ok",
+          "purpose",
+          "material_id",
+          "snapshot_id",
+          "url",
+          "platform",
+          "title",
+          "summary",
+          "points",
+          "verification"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true
+          },
+          "purpose": {
+            "type": "string",
+            "const": "preview"
+          },
+          "url": {
+            "type": "string"
+          },
+          "platform": {
+            "type": "string"
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "cover": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/ImageRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "ok",
+          "purpose",
+          "url",
+          "platform",
+          "title",
+          "description",
+          "cover"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": false
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "blocked",
+              "timeout",
+              "too_large",
+              "not_found",
+              "unsupported",
+              "rate_limited",
+              "failed"
+            ]
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok",
+          "reason",
+          "message"
+        ],
+        "additionalProperties": false
+      }
+    ],
+    "$defs": {
+      "LinkVerificationStatus": {
+        "type": "string",
+        "enum": [
+          "submitted",
+          "oauth_verified",
+          "backlink_verified"
+        ]
+      },
+      "ImageRef": {
+        "type": "object",
+        "properties": {
+          "mediaId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "src": {
+            "type": "string"
+          },
+          "alt": {
+            "default": "",
+            "type": "string",
+            "maxLength": 200
+          },
+          "position": {
+            "type": "string",
+            "maxLength": 40
+          },
+          "fit": {
+            "type": "string",
+            "enum": [
+              "cover",
+              "contain"
+            ]
+          }
+        },
+        "required": [
+          "alt"
+        ],
+        "additionalProperties": false
+      }
+    }
+  }
+}

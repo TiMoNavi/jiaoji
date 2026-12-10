@@ -1,0 +1,19 @@
+{
+  "name": "@jiaoji/motion",
+  "version": "0.1.0",
+  "private": true,
+  "description": "动效组件（从 references/homepage 提炼，支持减少动态效果）。由任务 13 实现。",
+  "type": "module",
+  "sideEffects": [
+    "*.css"
+  ],
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "devDependencies": {
+    "typescript": "~6.0.3"
+  }
+}

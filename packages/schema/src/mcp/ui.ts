@@ -1,0 +1,152 @@
+/**
+ * ui.* 工具：只发出前端指令，不改数据（生成式 UI）。见 02 第 5 节、05 第 3 节。
+ * 工具调用会变成 SSE `ui.directive` 事件，由工作台壳（14）渲染成卡片。
+ * 用户在卡片上的选择作为下一条用户消息回到对话中。
+ */
+import { z } from "zod";
+import { BlockId } from "../ids";
+import { RedactionKind } from "./material";
+import { defineTool } from "./define";
+
+const DirectiveOutput = z.object({
+  directive_id: z.string(),
+  delivered: z.boolean(),
+});
+
+export const UploadKind = z.enum(["file", "link", "photo"]);
+
+export const UiRequestUploadArgs = z.object({
+  kinds: z.array(UploadKind).min(1).max(3),
+  hint: z.string().max(120).optional(),
+});
+export const UiAskChoiceArgs = z.object({
+  question: z.string().min(1).max(200),
+  options: z
+    .array(
+      z.object({
+        id: z.string().max(40).optional(),
+        label: z.string().min(1).max(40),
+        description: z.string().max(120).optional(),
+      }),
+    )
+    .min(2)
+    .max(8),
+  multi: z.boolean().default(false),
+  /** 允许“其他”自由输入 */
+  allow_other: z.boolean().default(true),
+});
+export const AssessmentInstrument = z.enum([
+  "card_sort",
+  "mini_ipip",
+  "gallup_self_report",
+  "mbti_self_report",
+]);
+export const UiOpenAssessmentArgs = z.object({ instrument: AssessmentInstrument.optional() });
+export const UiOpenContactSettingsArgs = z.object({ reason: z.string().max(120).optional() });
+export const UiFocusBlockArgs = z.object({ block_id: BlockId });
+
+export const uiRequestUpload = defineTool({
+  name: "ui.request_upload",
+  namespace: "ui",
+  status: "stable",
+  sideEffect: "ui",
+  description: "在对话中插入上传卡片（文件、链接、照片）。",
+  input: UiRequestUploadArgs,
+  output: DirectiveOutput,
+});
+
+export const uiAskChoice = defineTool({
+  name: "ui.ask_choice",
+  namespace: "ui",
+  status: "stable",
+  sideEffect: "ui",
+  description: "插入选项按钮，减少打字（例如组队状态）。用户的选择会作为下一条消息返回。",
+  input: UiAskChoiceArgs,
+  output: DirectiveOutput,
+});
+
+export const uiOpenAssessment = defineTool({
+  name: "ui.open_assessment",
+  namespace: "ui",
+  status: "stable",
+  sideEffect: "ui",
+  description: "打开测评卡片（优势卡片排序、Mini-IPIP、盖洛普或 MBTI 自填）。",
+  input: UiOpenAssessmentArgs,
+  output: DirectiveOutput,
+});
+
+export const uiOpenContactSettings = defineTool({
+  name: "ui.open_contact_settings",
+  namespace: "ui",
+  status: "stable",
+  sideEffect: "ui",
+  description: "打开联系方式面板。联系方式不在对话里处理，一律引导用户到这里设置。",
+  input: UiOpenContactSettingsArgs,
+  output: DirectiveOutput,
+});
+
+export const uiFocusBlock = defineTool({
+  name: "ui.focus_block",
+  namespace: "ui",
+  status: "stable",
+  sideEffect: "ui",
+  description: "画布滚动到某个积木并高亮。",
+  input: UiFocusBlockArgs,
+  output: DirectiveOutput,
+});
+
+export const UI_TOOLS = [
+  uiRequestUpload,
+  uiAskChoice,
+  uiOpenAssessment,
+  uiOpenContactSettings,
+  uiFocusBlock,
+] as const;
+
+/**
+ * SSE `ui.directive` 的内容。除了 ui.* 工具产生的指令，还有服务端自己发出的：
+ * - `ui.save_contact_prompt`：用户消息里识别出联系方式，已替换成占位符，询问是否保存（10 / 02 第 6 节）。
+ *   这里只带占位符和种类，**不带原值**；原值由联系方式服务通过单独的接口取回。
+ */
+export const UiDirective = z
+  .discriminatedUnion("tool", [
+    z.object({
+      directive_id: z.string(),
+      tool: z.literal("ui.request_upload"),
+      args: UiRequestUploadArgs,
+    }),
+    z.object({ directive_id: z.string(), tool: z.literal("ui.ask_choice"), args: UiAskChoiceArgs }),
+    z.object({
+      directive_id: z.string(),
+      tool: z.literal("ui.open_assessment"),
+      args: UiOpenAssessmentArgs,
+    }),
+    z.object({
+      directive_id: z.string(),
+      tool: z.literal("ui.open_contact_settings"),
+      args: UiOpenContactSettingsArgs,
+    }),
+    z.object({
+      directive_id: z.string(),
+      tool: z.literal("ui.focus_block"),
+      args: UiFocusBlockArgs,
+    }),
+    z.object({
+      directive_id: z.string(),
+      tool: z.literal("ui.save_contact_prompt"),
+      args: z.object({
+        items: z.array(z.object({ placeholder: z.string(), kind: RedactionKind })).min(1),
+      }),
+    }),
+    z.object({
+      directive_id: z.string(),
+      tool: z.literal("profile.polish"),
+      args: z.object({
+        targets: z.array(
+          z.object({ fact: z.string(), path: z.string().optional(), options: z.array(z.string()) }),
+        ),
+      }),
+    }),
+  ])
+  .meta({ id: "UiDirective" });
+export type UiDirective = z.infer<typeof UiDirective>;

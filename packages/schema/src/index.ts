@@ -1,0 +1,21 @@
+/**
+ * @jiaoji/schema：交集的数据契约（唯一来源）。
+ * 改动契约时，在同一个提交中更新 CHANGELOG.md，并在受影响任务的 STATUS.md 中留言。
+ */
+export * from "./common";
+export * from "./ids";
+export * from "./fact";
+export * from "./blocks/define";
+export * from "./blocks/p1";
+export * from "./blocks/registry";
+export * from "./profile-data";
+export * from "./lens";
+export * from "./lenses/index";
+export * from "./flow";
+export * from "./canvas";
+export * from "./sse";
+export * from "./api";
+export * from "./domain-events";
+export * from "./read";
+export * from "./mcp/index";
+export * from "./json-schema";

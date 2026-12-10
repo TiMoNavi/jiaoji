@@ -1,0 +1,19 @@
+{
+  "name": "@jiaoji/blocks",
+  "version": "0.1.0",
+  "private": true,
+  "description": "积木的渲染、编辑器（Puck）和 guide.md；schema 在 @jiaoji/schema。由任务 20 实现。",
+  "type": "module",
+  "sideEffects": [
+    "*.css"
+  ],
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "devDependencies": {
+    "typescript": "~6.0.3"
+  }
+}

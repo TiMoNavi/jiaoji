@@ -1,0 +1,30 @@
+{
+  "name": "@jiaoji/db",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Drizzle schema 与迁移（基线：身份、画像、材料、联系方式、对话、outbox）。活动和推荐的表由各自任务增量添加。",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./schema": "./src/schema/index.ts",
+    "./testing": "./src/testing.ts"
+  },
+  "scripts": {
+    "generate": "drizzle-kit generate",
+    "migrate": "tsx scripts/migrate.ts",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@jiaoji/schema": "workspace:*",
+    "drizzle-orm": "^0.45.4",
+    "postgres": "^3.4.11"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.3.16",
+    "drizzle-kit": "^0.31.11",
+    "tsx": "^4.23.15",
+    "typescript": "~6.0.3",
+    "vitest": "^4.1.12"
+  }
+}

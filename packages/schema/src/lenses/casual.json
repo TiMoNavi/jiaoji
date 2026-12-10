@@ -1,0 +1,22 @@
+{
+  "lens": "casual",
+  "tone": "轻松、有画面感；像朋友介绍朋友",
+  "blocks": {
+    "cover": { "required": true },
+    "about": { "enabled": true },
+    "interests": { "required": true, "title": "最近在玩" },
+    "gallery": { "required": true },
+    "seeking": { "required": true, "title": "今天想认识" },
+    "ask_me": { "enabled": true },
+    "links": { "enabled": true },
+    "contact": { "required": true },
+    "experience": { "enabled": false },
+    "projects": { "enabled": false },
+    "offers": { "enabled": false },
+    "collaboration": { "enabled": false }
+  },
+  "checklist": ["headline", "seeking>=1", "interests>=3", "photo", "contact>=1"],
+  "question_bank": "lenses/casual.md",
+  "default_layout": "card",
+  "order": ["cover", "interests", "seeking", "gallery", "ask_me", "about", "links", "contact"]
+}

@@ -1,0 +1,68 @@
+{
+  "type": "seeking",
+  "label": "本场想找",
+  "group": "collab",
+  "priority": "P1",
+  "role": "seek",
+  "cardinality": "many",
+  "eventScoped": true,
+  "variants": [
+    "list",
+    "cards"
+  ],
+  "summary": "本场想认识谁、想解决什么。要具体到可以行动，例如“找一位懂 ESP32 的队友，周六前组好队”。",
+  "fieldRoles": [
+    {
+      "path": "title",
+      "role": "seek",
+      "scope": "event"
+    },
+    {
+      "path": "detail",
+      "role": "seek",
+      "scope": "event"
+    }
+  ],
+  "item": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "title": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 100,
+        "x-role": "seek",
+        "x-scope": "event"
+      },
+      "detail": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 300,
+        "x-role": "seek",
+        "x-scope": "event"
+      },
+      "phase": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 40
+      },
+      "status": {
+        "default": "open",
+        "type": "string",
+        "enum": [
+          "open",
+          "found",
+          "paused"
+        ]
+      }
+    },
+    "required": [
+      "title"
+    ]
+  },
+  "props": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {}
+  }
+}

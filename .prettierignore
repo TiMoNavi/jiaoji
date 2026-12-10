@@ -1,0 +1,15 @@
+# 只读参考与设计文档不由 prettier 管理
+references/
+.claude/
+docs/
+tasks/
+*.md
+pnpm-lock.yaml
+node_modules/
+.turbo/
+.next/
+dist/
+coverage/
+# 生成物
+packages/db/migrations/
+packages/schema/generated/

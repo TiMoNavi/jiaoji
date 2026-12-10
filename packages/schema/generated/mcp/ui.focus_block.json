@@ -1,0 +1,43 @@
+{
+  "name": "ui.focus_block",
+  "namespace": "ui",
+  "status": "stable",
+  "sideEffect": "ui",
+  "description": "画布滚动到某个积木并高亮。",
+  "inputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "block_id": {
+        "$ref": "#/$defs/BlockId"
+      }
+    },
+    "required": [
+      "block_id"
+    ],
+    "$defs": {
+      "BlockId": {
+        "type": "string",
+        "pattern": "^b_[23456789A-HJ-NP-Za-km-np-z]{6}$",
+        "description": "积木实例 ID：b_ + 6 位，例如 b_3hTq8w"
+      }
+    }
+  },
+  "outputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "directive_id": {
+        "type": "string"
+      },
+      "delivered": {
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "directive_id",
+      "delivered"
+    ],
+    "additionalProperties": false
+  }
+}

@@ -1,0 +1,75 @@
+{
+  "type": "gallery",
+  "label": "照片墙",
+  "group": "personal",
+  "priority": "P1",
+  "role": "interest",
+  "cardinality": "many",
+  "eventScoped": false,
+  "variants": [
+    "row",
+    "grid",
+    "masonry"
+  ],
+  "summary": "生活照片：说明文字、裁剪焦点。他人入镜的照片需要本人确认。",
+  "fieldRoles": [
+    {
+      "path": "caption",
+      "role": "interest"
+    }
+  ],
+  "item": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "image": {
+        "$ref": "#/$defs/ImageRef"
+      },
+      "caption": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 60,
+        "x-role": "interest"
+      }
+    },
+    "required": [
+      "image"
+    ],
+    "$defs": {
+      "ImageRef": {
+        "type": "object",
+        "properties": {
+          "mediaId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "src": {
+            "type": "string"
+          },
+          "alt": {
+            "default": "",
+            "type": "string",
+            "maxLength": 200
+          },
+          "position": {
+            "type": "string",
+            "maxLength": 40
+          },
+          "fit": {
+            "type": "string",
+            "enum": [
+              "cover",
+              "contain"
+            ]
+          }
+        }
+      }
+    }
+  },
+  "props": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {}
+  }
+}

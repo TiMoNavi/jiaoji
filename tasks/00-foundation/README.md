@@ -27,7 +27,7 @@
    - 导出 JSON Schema，供 Skill 文档和 LibreChat 使用。
 3. **`packages/db` 基线**：按 08 建好身份、画像、材料、联系方式、对话、outbox 这几组表的 Drizzle schema 和第一条迁移。活动和推荐的表由各自的任务建。
 4. **`packages/policy` 骨架**：`CanSee`、`UsableFor` 的函数签名和权限矩阵测试的框架；完整规则由 21 补齐。
-5. **开发环境 `infra/compose.yaml`**：Postgres 16 + pgvector、Redis、MinIO、MongoDB、LibreChat、Logto（只要能启动起来，具体配置由 10、11 完成）。
+5. **开发环境 `infra/compose.yaml`**：Postgres 16 + pgvector、Redis、SeaweedFS（S3 兼容）、MongoDB、LibreChat、Logto（只要能启动起来，具体配置由 10、11 完成）。
 6. **模拟数据**：
    - 把 Amber 的 `profile-data.js` 转成 profileData v2 的样例；
    - 再写 2 个短样例（黑客松、休闲）；

@@ -1,0 +1,56 @@
+/** 身份与同意（08 第 2.1 节）。11 在此基础上增量修改。 */
+import { sql } from "drizzle-orm";
+import { check, pgTable, primaryKey, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
+import { citext } from "./_types";
+
+export const users = pgTable(
+  "users",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    /** 主页地址（D4），大小写不敏感 */
+    handle: citext("handle").unique(),
+    displayName: text("display_name").notNull(),
+    /** 只存年龄段，不存出生年份（D5） */
+    ageBand: text("age_band").notNull().default("unknown"),
+    status: text("status").notNull().default("active"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    check("users_age_band_check", sql`${t.ageBand} IN ('under14','14to17','adult','unknown')`),
+    check("users_status_check", sql`${t.status} IN ('active','suspended','deleting')`),
+  ],
+);
+
+/** 一个人多种登录方式 */
+export const identities = pgTable(
+  "identities",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id),
+    /** wechat_mp | wechat_open | phone | email | github */
+    provider: text("provider").notNull(),
+    /** openid / 手机号哈希 / 邮箱哈希 / GitHub id */
+    subject: text("subject").notNull(),
+    /** 微信 unionid，用于合并账号 */
+    unionId: text("union_id"),
+    verifiedAt: timestamp("verified_at", { withTimezone: true }),
+  },
+  (t) => [unique("identities_provider_subject_key").on(t.provider, t.subject)],
+);
+
+export const consents = pgTable(
+  "consents",
+  {
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id),
+    /** terms | privacy | match | guardian */
+    purpose: text("purpose").notNull(),
+    policyVersion: text("policy_version").notNull(),
+    grantedAt: timestamp("granted_at", { withTimezone: true }).notNull(),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.purpose, t.policyVersion] })],
+);

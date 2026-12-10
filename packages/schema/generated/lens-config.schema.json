@@ -1,0 +1,115 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$ref": "#/$defs/LensConfig",
+  "$defs": {
+    "LensConfig": {
+      "type": "object",
+      "properties": {
+        "lens": {
+          "$ref": "#/$defs/LensKind"
+        },
+        "tone": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "blocks": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]*$"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/LensBlockConfig"
+          }
+        },
+        "checklist": {
+          "minItems": 1,
+          "maxItems": 20,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ChecklistItem"
+          }
+        },
+        "question_bank": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "default_layout": {
+          "$ref": "#/$defs/TemplateId"
+        },
+        "order": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "lens",
+        "tone",
+        "blocks",
+        "checklist",
+        "question_bank",
+        "default_layout"
+      ],
+      "additionalProperties": false,
+      "description": "画像镜头配置（02 第 3 节）"
+    },
+    "LensKind": {
+      "type": "string",
+      "enum": [
+        "pro",
+        "hackathon",
+        "academic",
+        "casual"
+      ]
+    },
+    "LensBlockConfig": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "default": true,
+          "type": "boolean"
+        },
+        "required": {
+          "default": false,
+          "type": "boolean"
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "labels": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "type": "string",
+            "maxLength": 40
+          }
+        }
+      },
+      "required": [
+        "enabled",
+        "required"
+      ],
+      "additionalProperties": false
+    },
+    "ChecklistItem": {
+      "type": "string",
+      "pattern": "^([a-z][a-z_]*)(?:>=(\\d{1,2}))?$"
+    },
+    "TemplateId": {
+      "type": "string",
+      "enum": [
+        "manual",
+        "card",
+        "bento",
+        "academic",
+        "editorial",
+        "resume"
+      ]
+    }
+  }
+}

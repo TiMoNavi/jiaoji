@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$ref": "#/$defs/ApiError",
+  "$defs": {
+    "ApiError": {
+      "type": "object",
+      "properties": {
+        "error": {
+          "type": "object",
+          "properties": {
+            "code": {
+              "$ref": "#/$defs/ApiErrorCode"
+            },
+            "message": {
+              "type": "string"
+            },
+            "details": {},
+            "request_id": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "message"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "error"
+      ],
+      "additionalProperties": false
+    },
+    "ApiErrorCode": {
+      "type": "string",
+      "enum": [
+        "bad_request",
+        "validation_failed",
+        "unauthorized",
+        "forbidden",
+        "not_found",
+        "version_conflict",
+        "conflict",
+        "gone",
+        "payload_too_large",
+        "rate_limited",
+        "age_restricted",
+        "internal",
+        "upstream_failed",
+        "unavailable"
+      ]
+    }
+  }
+}

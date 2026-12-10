@@ -89,6 +89,51 @@ docs/design/      本设计方案
 
 如果以后要开源，需要先移除或替换这两部分。
 
+## D9 地基：版本、短 ID、API 格式、模拟方案（2026-12-10，任务 00）
+
+### 版本
+
+| 依赖 | 版本 | 说明 |
+| --- | --- | --- |
+| Node.js | 24（`engines` ≥ 22.12） | `.nvmrc` |
+| pnpm / Turborepo | 10.34 / 2.11 | `packageManager` 固定 pnpm 版本，用 corepack 启用 |
+| TypeScript | 6.0 | 7.0（Go 原生编译器）已发布，但 typescript-eslint 8 只支持到 < 6.1，等它跟上再升 |
+| Next.js / React | 16.5.1 / 19.2+ | 首页参考的 `next.config.ts` 用了 `cacheComponents`、`partialPrefetching`，属于 Next 16；破坏性变更见 `node_modules/next/dist/docs/app/guides/upgrading/version-16.md`（Turbopack 默认、`next lint` 移除、`middleware` 改名 `proxy`、请求 API 异步） |
+| zod | 4.6 | 用自带的 `z.toJSONSchema` 和 `.meta()`（承载 `x-role`），不再需要 zod-to-json-schema |
+| Drizzle ORM / drizzle-kit | 0.45 / 0.31 | 生产驱动 postgres.js 3.4 |
+| Hono | 4.13 | 5.0 刚发布，等生态（`@hono/node-server`、MCP 适配）跟上再升 |
+| Vitest | 4.1 | 5.x 刚发布，暂不升 |
+| ESLint / typescript-eslint / Prettier | 9.39 / 8.75 / 3.10 | flat config；Next 16 不再提供 `next lint`，统一用 ESLint CLI |
+| MSW | 2.15 | 3.0 刚发布，暂不升 |
+| PGlite | 0.3 | 只用于测试：内存 Postgres + pgvector + citext，迁移测试不需要 Docker |
+
+Tailwind、radix-ui、motion、assistant-ui、Puck 的版本由 13、14、20 在引入时确定，并补充到这里。
+
+### 事实 ID
+
+- 事实：`f_` + 8 位；积木实例：`b_` + 6 位；同一次 `profile.propose` 中的临时引用：`t_` + 1–16 位。
+- 字母表 56 个字符，去掉易混淆的 `0 O o 1 I l`；用 `crypto.getRandomValues` 加拒绝采样生成，前后端都能用。
+- 56^8 ≈ 9.7×10^13，主键冲突时重新生成即可。数据库中有 CHECK 约束保证格式。
+- 理由：要在模型上下文、推荐理由和画布中频繁出现，短而且不易抄错；不用 UUID 是为了省 token。
+
+### API 路由与错误格式
+
+- REST：`/api/...`，**不带版本号**（前后端同仓同发，破坏性变更走 schema CHANGELOG）；MCP：`/mcp/{namespace}`；公开页 `/p/{handle}`、`/e/{code}` 由 Next.js 提供。
+- 对话：`POST /api/conversations/{id}/turns` 的响应体就是本轮的 SSE 流；`GET /api/conversations/{id}/stream` 带 `Last-Event-ID` 补发。
+- 错误统一为 `{ "error": { "code", "message", "details"?, "request_id"? } }`。`code` 是固定枚举（`validation_failed` 422、`version_conflict` 409、`age_restricted` 451……，见 `packages/schema/src/api.ts`）；`message` 面向用户，用中文。
+- 字段命名：事实与 profileData 用 camelCase（前端直接消费）；MCP 工具参数、SSE 数据、HTTP 请求体用 snake_case（与 02、05 中的写法一致）。
+
+### 模拟 API：MSW
+
+- 用 MSW 2，而不是独立的 mock server：同一套 handlers 既能在浏览器里拦截（前端开发），也能在 Node / Vitest 里拦截（后端和集成测试）；SSE 用 `ReadableStream` 回放。
+- handlers 背后是内存中的 `DraftStore`，`profile.propose` 的工具桩也用它，所以 Skill 评测（22）、前端（14、23）和 SSE 回放看到的是同一份草稿。
+- `EventRead.context` 的桩固定返回一场示例黑客松，30 完成前画像相关任务都靠它运行。
+
+## D10 本地对象存储使用 SeaweedFS（2026-12-11，任务 00）
+
+- MinIO 的默认社区镜像已无法从测试使用的镜像源拉取。本地 Compose 改用 SeaweedFS 的单节点模式，启动时创建私有桶。
+- 应用仍使用 S3 接口，默认从宿主机访问 `http://localhost:9000`，使用路径式寻址与 S3 凭据。
+
 ## 尚待用户确认
 
 | 事项 | 现状 |

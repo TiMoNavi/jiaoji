@@ -1,0 +1,567 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$ref": "#/$defs/ProfileData",
+  "$defs": {
+    "ProfileData": {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "type": "number",
+          "const": 2
+        },
+        "owner": {
+          "$ref": "#/$defs/ProfileOwner"
+        },
+        "scope": {
+          "default": "global",
+          "$ref": "#/$defs/LayoutScope"
+        },
+        "lens": {
+          "$ref": "#/$defs/LensKind"
+        },
+        "layout": {
+          "$ref": "#/$defs/Layout"
+        },
+        "facts": {
+          "maxItems": 500,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Fact"
+          }
+        },
+        "meta": {
+          "default": {},
+          "$ref": "#/$defs/ProfileMeta"
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "owner",
+        "scope",
+        "layout",
+        "facts",
+        "meta"
+      ],
+      "additionalProperties": false,
+      "description": "profileData v2：版式 + 版式引用的事实 + 主人信息。按访问者裁剪后的视图结构相同。"
+    },
+    "ProfileOwner": {
+      "type": "object",
+      "properties": {
+        "handle": {
+          "$ref": "#/$defs/Handle"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "avatar": {
+          "$ref": "#/$defs/ImageRef"
+        }
+      },
+      "required": [
+        "displayName"
+      ],
+      "additionalProperties": false
+    },
+    "Handle": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 24,
+      "pattern": "^[a-z0-9](?:[a-z0-9-]{1,22})[a-z0-9]$",
+      "description": "主页地址，例如 amber-7k2q（D4）"
+    },
+    "ImageRef": {
+      "type": "object",
+      "properties": {
+        "mediaId": {
+          "type": "string",
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+        },
+        "src": {
+          "type": "string"
+        },
+        "alt": {
+          "default": "",
+          "type": "string",
+          "maxLength": 200
+        },
+        "position": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "fit": {
+          "type": "string",
+          "enum": [
+            "cover",
+            "contain"
+          ]
+        }
+      },
+      "required": [
+        "alt"
+      ],
+      "additionalProperties": false
+    },
+    "LayoutScope": {
+      "anyOf": [
+        {
+          "type": "string",
+          "const": "global"
+        },
+        {
+          "type": "string",
+          "pattern": "^event:[0-9a-f-]{36}$"
+        }
+      ],
+      "description": "'global' 或活动覆盖层 'event:<event_id>'"
+    },
+    "LensKind": {
+      "type": "string",
+      "enum": [
+        "pro",
+        "hackathon",
+        "academic",
+        "casual"
+      ]
+    },
+    "Layout": {
+      "type": "object",
+      "properties": {
+        "template": {
+          "$ref": "#/$defs/TemplateId"
+        },
+        "theme": {
+          "default": {
+            "name": "default",
+            "accent": "#5b3df5",
+            "cover": "grid"
+          },
+          "$ref": "#/$defs/Theme"
+        },
+        "blocks": {
+          "maxItems": 60,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/LayoutNode"
+          }
+        }
+      },
+      "required": [
+        "template",
+        "theme",
+        "blocks"
+      ],
+      "additionalProperties": false
+    },
+    "TemplateId": {
+      "type": "string",
+      "enum": [
+        "manual",
+        "card",
+        "bento",
+        "academic",
+        "editorial",
+        "resume"
+      ]
+    },
+    "Theme": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "default": "default",
+          "type": "string",
+          "enum": [
+            "default",
+            "doc"
+          ]
+        },
+        "accent": {
+          "default": "#5b3df5",
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$"
+        },
+        "cover": {
+          "default": "grid",
+          "type": "string",
+          "enum": [
+            "grid",
+            "gradient",
+            "photo"
+          ]
+        }
+      },
+      "required": [
+        "name",
+        "accent",
+        "cover"
+      ],
+      "additionalProperties": false
+    },
+    "LayoutNode": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/BlockId"
+        },
+        "type": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "variant": {
+          "type": "string",
+          "maxLength": 30
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "subtitle": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "factIds": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/FactId"
+          }
+        },
+        "props": {
+          "default": {},
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {}
+        },
+        "hidden": {
+          "default": false,
+          "type": "boolean"
+        },
+        "userLocked": {
+          "default": false,
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "factIds",
+        "props",
+        "hidden",
+        "userLocked"
+      ],
+      "additionalProperties": false
+    },
+    "BlockId": {
+      "type": "string",
+      "pattern": "^b_[23456789A-HJ-NP-Za-km-np-z]{6}$",
+      "description": "积木实例 ID：b_ + 6 位，例如 b_3hTq8w"
+    },
+    "FactId": {
+      "type": "string",
+      "pattern": "^f_[23456789A-HJ-NP-Za-km-np-z]{8}$",
+      "description": "事实短 ID：f_ + 8 位（去掉易混淆字符），例如 f_7Kx2mP9q"
+    },
+    "Fact": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/FactId"
+        },
+        "role": {
+          "$ref": "#/$defs/FactRole"
+        },
+        "block": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "data": {
+          "default": {},
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {}
+        },
+        "audience": {
+          "default": "public",
+          "$ref": "#/$defs/Audience"
+        },
+        "aiUse": {
+          "default": [
+            "build",
+            "match_rank",
+            "match_cite"
+          ],
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/AiUse"
+          }
+        },
+        "eventId": {
+          "default": null,
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "source": {
+          "$ref": "#/$defs/SourceRef"
+        },
+        "status": {
+          "default": "draft",
+          "$ref": "#/$defs/FactStatus"
+        },
+        "rev": {
+          "default": 1,
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+        }
+      },
+      "required": [
+        "id",
+        "role",
+        "block",
+        "text",
+        "data",
+        "audience",
+        "aiUse",
+        "eventId",
+        "source",
+        "status",
+        "rev"
+      ],
+      "additionalProperties": false
+    },
+    "FactRole": {
+      "type": "string",
+      "enum": [
+        "identity",
+        "now",
+        "offer",
+        "seek",
+        "evidence",
+        "interest",
+        "style",
+        "link",
+        "none"
+      ]
+    },
+    "Audience": {
+      "type": "string",
+      "enum": [
+        "public",
+        "members",
+        "event",
+        "connected",
+        "owner"
+      ],
+      "description": "谁能在页面上看到这条内容。public ⊂ members ⊂ event ⊂ connected ⊂ owner"
+    },
+    "AiUse": {
+      "type": "string",
+      "enum": [
+        "build",
+        "match_rank",
+        "match_cite"
+      ],
+      "description": "build：本人的画像助手可读；match_rank：推荐可用来判断谁该见谁但不展示；match_cite：推荐理由可引用（仍需满足受众）"
+    },
+    "SourceRef": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "interview"
+            },
+            "messageId": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "turn": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "file"
+            },
+            "materialId": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "page": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "maximum": 9007199254740991
+            },
+            "chunk": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            }
+          },
+          "required": [
+            "kind",
+            "materialId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "link"
+            },
+            "materialId": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "url": {
+              "type": "string",
+              "maxLength": 2048
+            }
+          },
+          "required": [
+            "kind",
+            "url"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "photo"
+            },
+            "materialId": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          "required": [
+            "kind",
+            "materialId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "assessment"
+            },
+            "resultId": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          "required": [
+            "kind",
+            "resultId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "user_edit"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false
+        }
+      ],
+      "description": "事实的出处"
+    },
+    "FactStatus": {
+      "type": "string",
+      "enum": [
+        "draft",
+        "confirmed",
+        "withdrawn"
+      ]
+    },
+    "ProfileMeta": {
+      "type": "object",
+      "properties": {
+        "draftVersion": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "publishedNo": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+        },
+        "view": {
+          "$ref": "#/$defs/ViewerKind"
+        }
+      },
+      "additionalProperties": false
+    },
+    "ViewerKind": {
+      "type": "string",
+      "enum": [
+        "anyone",
+        "member",
+        "event",
+        "connected",
+        "owner"
+      ]
+    }
+  }
+}

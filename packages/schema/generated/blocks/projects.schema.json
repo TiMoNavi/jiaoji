@@ -1,0 +1,135 @@
+{
+  "type": "projects",
+  "label": "作品与案例",
+  "group": "ability",
+  "priority": "P1",
+  "role": "evidence",
+  "cardinality": "many",
+  "eventScoped": false,
+  "variants": [
+    "cards",
+    "case",
+    "product",
+    "list"
+  ],
+  "summary": "作品、合作案例或产品：标题、一句话、链接、技术栈、个人还是团队、阶段。",
+  "fieldRoles": [
+    {
+      "path": "title",
+      "role": "evidence"
+    },
+    {
+      "path": "note",
+      "role": "evidence"
+    },
+    {
+      "path": "description",
+      "role": "evidence"
+    },
+    {
+      "path": "stack[]",
+      "role": "offer"
+    }
+  ],
+  "item": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "title": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 80,
+        "x-role": "evidence"
+      },
+      "note": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 120,
+        "x-role": "evidence"
+      },
+      "description": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 500,
+        "x-role": "evidence"
+      },
+      "href": {
+        "type": "string",
+        "format": "uri"
+      },
+      "image": {
+        "$ref": "#/$defs/ImageRef"
+      },
+      "stack": {
+        "maxItems": 12,
+        "type": "array",
+        "items": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 30,
+          "x-role": "offer"
+        }
+      },
+      "contribution": {
+        "type": "string",
+        "enum": [
+          "individual",
+          "lead",
+          "core",
+          "member",
+          "contributor"
+        ],
+        "description": "individual 个人完成；lead 主导；core 核心成员；member 参与；contributor 贡献部分"
+      },
+      "stage": {
+        "type": "string",
+        "enum": [
+          "idea",
+          "prototype",
+          "beta",
+          "launched",
+          "archived"
+        ]
+      }
+    },
+    "required": [
+      "title"
+    ],
+    "$defs": {
+      "ImageRef": {
+        "type": "object",
+        "properties": {
+          "mediaId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "src": {
+            "type": "string"
+          },
+          "alt": {
+            "default": "",
+            "type": "string",
+            "maxLength": 200
+          },
+          "position": {
+            "type": "string",
+            "maxLength": 40
+          },
+          "fit": {
+            "type": "string",
+            "enum": [
+              "cover",
+              "contain"
+            ]
+          }
+        }
+      }
+    }
+  },
+  "props": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {}
+  }
+}

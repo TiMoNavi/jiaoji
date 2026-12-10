@@ -1,6 +1,13 @@
 # 交集（代号）
 
-线下活动里的 AI 画像与找人工具。当前处于设计阶段，新代码尚未开始编写。
+线下活动里的 AI 画像与找人工具。地基与契约（任务 00）已完成，各模块按 [tasks/](tasks/README.md) 并行推进。
+
+```bash
+corepack enable          # 启用 package.json 中固定的 pnpm 版本
+pnpm install
+pnpm check               # 格式、lint、类型检查、测试（合并前必跑）
+sh infra/gen-env.sh && pnpm infra:up   # 本地依赖服务（Docker），见 infra/README.md
+```
 
 | 目录 | 内容 |
 | --- | --- |
@@ -10,5 +17,4 @@
 | [docs/design/](docs/design/README.md) | **设计方案**：架构、Skill 与流程、平台、测评、前端、积木、分享、数据库、推荐、活动创建，以及[已拍板的决定](docs/design/10-decisions.md) |
 | [references/](references/README.md) | 两份参考：[画像模板](references/profile-template/README.md)（定信息结构）和[首页](references/homepage/README.md)（定美术与动效） |
 | 旧项目 | 保留在原仓库 `D:\code\WechatDeveloper\jiaoji-profile`，只读，不沿用、不迁移 |
-
-新代码的目录规划见 [决定 D2](docs/design/10-decisions.md)。
+| `apps/`、`packages/`、`mocks/`、`infra/` | 代码：目录规划见 [决定 D2](docs/design/10-decisions.md)，版本与约定见 [决定 D9](docs/design/10-decisions.md)；数据契约见 [packages/schema](packages/schema/README.md) |

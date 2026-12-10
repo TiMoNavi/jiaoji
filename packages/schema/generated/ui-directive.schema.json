@@ -1,0 +1,328 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$ref": "#/$defs/UiDirective",
+  "$defs": {
+    "UiDirective": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "directive_id": {
+              "type": "string"
+            },
+            "tool": {
+              "type": "string",
+              "const": "ui.request_upload"
+            },
+            "args": {
+              "type": "object",
+              "properties": {
+                "kinds": {
+                  "minItems": 1,
+                  "maxItems": 3,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "file",
+                      "link",
+                      "photo"
+                    ]
+                  }
+                },
+                "hint": {
+                  "type": "string",
+                  "maxLength": 120
+                }
+              },
+              "required": [
+                "kinds"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "directive_id",
+            "tool",
+            "args"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "directive_id": {
+              "type": "string"
+            },
+            "tool": {
+              "type": "string",
+              "const": "ui.ask_choice"
+            },
+            "args": {
+              "type": "object",
+              "properties": {
+                "question": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "options": {
+                  "minItems": 2,
+                  "maxItems": 8,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "maxLength": 40
+                      },
+                      "label": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 40
+                      },
+                      "description": {
+                        "type": "string",
+                        "maxLength": 120
+                      }
+                    },
+                    "required": [
+                      "label"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "multi": {
+                  "default": false,
+                  "type": "boolean"
+                },
+                "allow_other": {
+                  "default": true,
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "question",
+                "options",
+                "multi",
+                "allow_other"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "directive_id",
+            "tool",
+            "args"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "directive_id": {
+              "type": "string"
+            },
+            "tool": {
+              "type": "string",
+              "const": "ui.open_assessment"
+            },
+            "args": {
+              "type": "object",
+              "properties": {
+                "instrument": {
+                  "type": "string",
+                  "enum": [
+                    "card_sort",
+                    "mini_ipip",
+                    "gallup_self_report",
+                    "mbti_self_report"
+                  ]
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "directive_id",
+            "tool",
+            "args"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "directive_id": {
+              "type": "string"
+            },
+            "tool": {
+              "type": "string",
+              "const": "ui.open_contact_settings"
+            },
+            "args": {
+              "type": "object",
+              "properties": {
+                "reason": {
+                  "type": "string",
+                  "maxLength": 120
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "directive_id",
+            "tool",
+            "args"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "directive_id": {
+              "type": "string"
+            },
+            "tool": {
+              "type": "string",
+              "const": "ui.focus_block"
+            },
+            "args": {
+              "type": "object",
+              "properties": {
+                "block_id": {
+                  "$ref": "#/$defs/BlockId"
+                }
+              },
+              "required": [
+                "block_id"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "directive_id",
+            "tool",
+            "args"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "directive_id": {
+              "type": "string"
+            },
+            "tool": {
+              "type": "string",
+              "const": "ui.save_contact_prompt"
+            },
+            "args": {
+              "type": "object",
+              "properties": {
+                "items": {
+                  "minItems": 1,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "placeholder": {
+                        "type": "string"
+                      },
+                      "kind": {
+                        "$ref": "#/$defs/RedactionKind"
+                      }
+                    },
+                    "required": [
+                      "placeholder",
+                      "kind"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": [
+                "items"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "directive_id",
+            "tool",
+            "args"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "directive_id": {
+              "type": "string"
+            },
+            "tool": {
+              "type": "string",
+              "const": "profile.polish"
+            },
+            "args": {
+              "type": "object",
+              "properties": {
+                "targets": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "fact": {
+                        "type": "string"
+                      },
+                      "path": {
+                        "type": "string"
+                      },
+                      "options": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "required": [
+                      "fact",
+                      "options"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": [
+                "targets"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "directive_id",
+            "tool",
+            "args"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "BlockId": {
+      "type": "string",
+      "pattern": "^b_[23456789A-HJ-NP-Za-km-np-z]{6}$",
+      "description": "积木实例 ID：b_ + 6 位，例如 b_3hTq8w"
+    },
+    "RedactionKind": {
+      "type": "string",
+      "enum": [
+        "phone",
+        "email",
+        "wechat",
+        "id_card"
+      ]
+    }
+  }
+}

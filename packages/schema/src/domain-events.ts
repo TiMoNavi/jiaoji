@@ -1,0 +1,67 @@
+/**
+ * 领域事件（outbox）。与业务写入同一事务写进 outbox 表，由投递器发到消息总线。
+ * 模块之间只通过读接口和这些事件通信，不跨模块读表。见 08 第 2.7 节、09、11 第 5 节。
+ */
+import { z } from "zod";
+import { Uuid } from "./common";
+import { FactId } from "./ids";
+
+export const DOMAIN_EVENTS = {
+  "profile.fact.changed": z.object({
+    user_id: Uuid,
+    fact_ids: z.array(FactId).min(1),
+    /** 收紧受众、撤回会立即生效，推荐索引需要尽快处理 */
+    change: z.enum(["upsert", "audience_tightened", "audience_loosened", "ai_use_changed"]),
+    event_id: Uuid.nullable().default(null),
+  }),
+  "profile.published": z.object({
+    user_id: Uuid,
+    scope: z.string(),
+    pub_no: z.int().positive(),
+  }),
+  "profile.withdrawn": z.object({
+    user_id: Uuid,
+    fact_ids: z.array(FactId).min(1),
+  }),
+  "consent.changed": z.object({
+    user_id: Uuid,
+    purpose: z.enum(["terms", "privacy", "match", "guardian"]),
+    granted: z.boolean(),
+    policy_version: z.string(),
+  }),
+  "contact.granted": z.object({
+    grant_id: Uuid,
+    requester_id: Uuid,
+    target_id: Uuid,
+    event_id: Uuid.nullable().default(null),
+    via: z.enum(["request", "qr_mutual"]),
+  }),
+  "contact.revoked": z.object({ grant_id: Uuid, by: Uuid }),
+  "event.member.changed": z.object({
+    event_id: Uuid,
+    user_id: Uuid,
+    state: z.enum(["active", "pending", "left", "removed"]),
+  }),
+  "event.phase.changed": z.object({ event_id: Uuid, phase_id: z.string() }),
+  "material.status.changed": z.object({
+    material_id: Uuid,
+    user_id: Uuid,
+    status: z.enum(["uploaded", "scanning", "parsing", "ready", "failed", "withdrawn"]),
+  }),
+  "account.deletion_requested": z.object({ user_id: Uuid, requested_at: z.string() }),
+} as const;
+
+export type DomainEventTopic = keyof typeof DOMAIN_EVENTS;
+export type DomainEventPayload<T extends DomainEventTopic> = z.infer<(typeof DOMAIN_EVENTS)[T]>;
+
+export const DOMAIN_EVENT_TOPICS = Object.keys(DOMAIN_EVENTS) as DomainEventTopic[];
+
+/** 构造一条 outbox 消息并校验 payload */
+export function outboxMessage<T extends DomainEventTopic>(
+  topic: T,
+  key: string,
+  payload: z.input<(typeof DOMAIN_EVENTS)[T]>,
+): { topic: T; key: string; payload: DomainEventPayload<T> } {
+  const schema = DOMAIN_EVENTS[topic] as unknown as z.ZodType<DomainEventPayload<T>>;
+  return { topic, key, payload: schema.parse(payload) };
+}

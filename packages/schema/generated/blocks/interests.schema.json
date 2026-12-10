@@ -1,0 +1,132 @@
+{
+  "type": "interests",
+  "label": "兴趣",
+  "group": "personal",
+  "priority": "P1",
+  "role": "interest",
+  "cardinality": "many",
+  "eventScoped": false,
+  "variants": [
+    "cards",
+    "list"
+  ],
+  "summary": "兴趣要有画面感：一句具体描述，最好挂外链（歌单、视频、书影音）或一张照片。",
+  "fieldRoles": [
+    {
+      "path": "title",
+      "role": "interest"
+    },
+    {
+      "path": "note",
+      "role": "interest"
+    },
+    {
+      "path": "description",
+      "role": "interest"
+    },
+    {
+      "path": "links[]",
+      "role": "link"
+    }
+  ],
+  "item": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "title": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 40,
+        "x-role": "interest"
+      },
+      "note": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 60,
+        "x-role": "interest"
+      },
+      "description": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 300,
+        "x-role": "interest"
+      },
+      "icon": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 24
+      },
+      "links": {
+        "default": [],
+        "maxItems": 5,
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 60
+            },
+            "href": {
+              "type": "string",
+              "format": "uri"
+            },
+            "platform": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 30
+            }
+          },
+          "required": [
+            "title",
+            "href"
+          ],
+          "x-role": "link"
+        }
+      },
+      "photo": {
+        "$ref": "#/$defs/ImageRef"
+      }
+    },
+    "required": [
+      "title"
+    ],
+    "$defs": {
+      "ImageRef": {
+        "type": "object",
+        "properties": {
+          "mediaId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "src": {
+            "type": "string"
+          },
+          "alt": {
+            "default": "",
+            "type": "string",
+            "maxLength": 200
+          },
+          "position": {
+            "type": "string",
+            "maxLength": 40
+          },
+          "fit": {
+            "type": "string",
+            "enum": [
+              "cover",
+              "contain"
+            ]
+          }
+        }
+      }
+    }
+  },
+  "props": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {}
+  }
+}

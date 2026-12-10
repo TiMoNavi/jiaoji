@@ -1,0 +1,61 @@
+{
+  "name": "profile.set_strengths",
+  "namespace": "profile",
+  "status": "placeholder",
+  "sideEffect": "draft",
+  "description": "（占位，21 与 25 细化）写入优势 Top 5 及本人的理解。",
+  "inputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "source": {
+        "type": "string",
+        "enum": [
+          "card_sort",
+          "ipip",
+          "gallup_self_report"
+        ]
+      },
+      "items": {
+        "minItems": 1,
+        "maxItems": 5,
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string",
+              "maxLength": 40
+            },
+            "understanding": {
+              "type": "string",
+              "maxLength": 300
+            }
+          },
+          "required": [
+            "name"
+          ]
+        }
+      }
+    },
+    "required": [
+      "source",
+      "items"
+    ]
+  },
+  "outputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "draft_version": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991
+      }
+    },
+    "required": [
+      "draft_version"
+    ],
+    "additionalProperties": false
+  }
+}

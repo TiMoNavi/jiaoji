@@ -1,0 +1,49 @@
+{
+  "lens": "hackathon",
+  "tone": "利落、口语化，少用形容词",
+  "blocks": {
+    "cover": { "required": true },
+    "about": { "required": true },
+    "projects": { "required": true, "title": "做过的东西" },
+    "experience": {
+      "enabled": true,
+      "title": "经历",
+      "labels": { "resourcesLabel": "我能负责的部分" }
+    },
+    "stack": { "required": true },
+    "team": { "required": true },
+    "offers": { "required": true, "title": "我能负责的部分" },
+    "seeking": { "required": true, "title": "本场想找" },
+    "interests": { "enabled": true },
+    "links": { "enabled": true },
+    "contact": { "required": true },
+    "strengths": { "enabled": true },
+    "collaboration": { "enabled": false },
+    "featured": { "enabled": false }
+  },
+  "checklist": [
+    "headline",
+    "now",
+    "projects>=1",
+    "offers>=1",
+    "seeking>=1",
+    "team",
+    "interests>=1",
+    "contact>=1"
+  ],
+  "question_bank": "lenses/hackathon.md",
+  "default_layout": "bento",
+  "order": [
+    "cover",
+    "about",
+    "team",
+    "seeking",
+    "projects",
+    "stack",
+    "offers",
+    "links",
+    "experience",
+    "interests",
+    "contact"
+  ]
+}

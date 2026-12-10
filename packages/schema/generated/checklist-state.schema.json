@@ -1,0 +1,100 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$ref": "#/$defs/ChecklistState",
+  "$defs": {
+    "ChecklistState": {
+      "type": "object",
+      "properties": {
+        "phase": {
+          "$ref": "#/$defs/BuilderPhase"
+        },
+        "entries": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ChecklistEntry"
+          }
+        },
+        "done": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "total": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "pending": {
+          "default": 0,
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "phase",
+        "entries",
+        "done",
+        "total",
+        "pending"
+      ],
+      "additionalProperties": false
+    },
+    "BuilderPhase": {
+      "type": "string",
+      "enum": [
+        "P0_prepare",
+        "P1_opening",
+        "P2_review",
+        "P3_interview",
+        "P4_seeking",
+        "P5_optional",
+        "P6_confirm",
+        "P7_publish",
+        "done"
+      ],
+      "description": "P0 准备 · P1 开场收材料 · P2 核对材料 · P3 补缺访谈 · P4 本场想找 · P5 选填 · P6 生成与确认 · P7 隐私与发布"
+    },
+    "ChecklistEntry": {
+      "type": "object",
+      "properties": {
+        "item": {
+          "type": "string"
+        },
+        "key": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "min": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "count": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "done": {
+          "type": "boolean"
+        },
+        "required": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "item",
+        "key",
+        "label",
+        "min",
+        "count",
+        "done",
+        "required"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

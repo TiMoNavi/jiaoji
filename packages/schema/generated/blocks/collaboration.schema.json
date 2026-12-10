@@ -1,0 +1,60 @@
+{
+  "type": "collaboration",
+  "label": "合作方式",
+  "group": "collab",
+  "priority": "P1",
+  "role": "offer",
+  "cardinality": "many",
+  "eventScoped": false,
+  "variants": [
+    "cards",
+    "list"
+  ],
+  "summary": "Coffee Chat、播客、演讲……每种方式附一句说明。",
+  "fieldRoles": [
+    {
+      "path": "title",
+      "role": "offer"
+    },
+    {
+      "path": "description",
+      "role": "offer"
+    }
+  ],
+  "item": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "title": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 40,
+        "x-role": "offer"
+      },
+      "note": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 60
+      },
+      "description": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 300,
+        "x-role": "offer"
+      },
+      "icon": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 24
+      }
+    },
+    "required": [
+      "title"
+    ]
+  },
+  "props": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {}
+  }
+}

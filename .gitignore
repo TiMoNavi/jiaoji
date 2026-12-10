@@ -22,9 +22,16 @@ secrets.*
 .local/
 
 # 本地数据
+.claude/
 var/
 *.log
 
 # 系统文件
 .DS_Store
 Thumbs.db
+
+# pglite / 本地数据库数据
+.pglite/
+
+# Next.js 生成
+next-env.d.ts

@@ -1,0 +1,18 @@
+# @jiaoji/schema 变更记录
+
+改契约的提交必须同时更新本文件，并在受影响任务的 STATUS.md 中留言。日期用绝对日期。
+
+## 0.1.0 · 2026-12-10 · 任务 00 建立基线
+
+- 基础枚举：`Audience`、`AiUse`、`ViewerKind`、`AgeBand`、`EventKind`、`LensKind`、`TemplateId`、`ImageRef`。
+- 短 ID：事实 `f_` + 8 位、积木 `b_` + 6 位（56 字符字母表，去掉 0 O o 1 I l）；handle 规则与保留词表。
+- 事实 `Fact`、语义角色 `FactRole`、来源 `SourceRef`、默认受众 `FACT_DEFAULTS`。
+- 积木注册表 `defineBlock` / `registerBlock` / `blockFieldRoles`，`role()` 标注 `x-role`；P1 积木：cover、about、experience、projects、featured、offers、seeking、collaboration、interests、gallery、links、contact、text。
+- profileData v2（`ProfileData`）：版式 + 事实 + 主人信息，带引用完整性校验。
+- 镜头 `LensConfig`、活动档案 `EventProfile`、`EventContext`；内置镜头 pro / hackathon / academic / casual（起始版本，由 22 打磨）。
+- 流程状态 `BuilderPhase`、`ChecklistState`。
+- MCP 工具：`profile.*`（get_context、get_draft、propose、polish 已定；set_strengths、request_review 占位）、`material.*`、`ui.*`；`event.*`、`match.*` 占位。
+- 画布操作 `CanvasOp`、`applyCanvasOps`、`DraftPatchRequest`。
+- SSE 事件：message.started/delta/done、tool.started/finished、canvas.patch、ui.directive、checklist、material.updated、run.error。
+- API 前缀与错误格式；领域事件；`Viewer`、`ProfileRead`、`EventRead`。
+- JSON Schema 导出（`generated/`）。

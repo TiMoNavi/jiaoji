@@ -1,0 +1,8 @@
+packages:
+  - apps/*
+  - packages/*
+  - mocks
+  - "!apps/parser"
+
+onlyBuiltDependencies:
+  - esbuild

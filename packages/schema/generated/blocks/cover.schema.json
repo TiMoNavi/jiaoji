@@ -1,0 +1,111 @@
+{
+  "type": "cover",
+  "label": "封面",
+  "group": "identity",
+  "priority": "P1",
+  "role": "identity",
+  "cardinality": "one",
+  "eventScoped": false,
+  "variants": [
+    "hero",
+    "compact"
+  ],
+  "summary": "首屏：问候语、一句话定位、座右铭。一句话定位要让别人能复述你是做什么的，不是职位名称。",
+  "fieldRoles": [
+    {
+      "path": "headline",
+      "role": "identity"
+    },
+    {
+      "path": "motto",
+      "role": "style"
+    },
+    {
+      "path": "intro",
+      "role": "identity"
+    }
+  ],
+  "item": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "greeting": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 40
+      },
+      "headline": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 160,
+        "x-role": "identity",
+        "description": "一句话定位"
+      },
+      "motto": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 120,
+        "x-role": "style"
+      },
+      "intro": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 400,
+        "x-role": "identity",
+        "description": "开场段落"
+      }
+    },
+    "required": [
+      "headline"
+    ]
+  },
+  "props": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "style": {
+        "default": "grid",
+        "type": "string",
+        "enum": [
+          "grid",
+          "gradient",
+          "photo"
+        ]
+      },
+      "image": {
+        "$ref": "#/$defs/ImageRef"
+      }
+    },
+    "$defs": {
+      "ImageRef": {
+        "type": "object",
+        "properties": {
+          "mediaId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "src": {
+            "type": "string"
+          },
+          "alt": {
+            "default": "",
+            "type": "string",
+            "maxLength": 200
+          },
+          "position": {
+            "type": "string",
+            "maxLength": 40
+          },
+          "fit": {
+            "type": "string",
+            "enum": [
+              "cover",
+              "contain"
+            ]
+          }
+        }
+      }
+    }
+  }
+}

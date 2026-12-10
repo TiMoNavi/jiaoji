@@ -1,0 +1,66 @@
+{
+  "type": "offers",
+  "label": "能给",
+  "group": "collab",
+  "priority": "P1",
+  "role": "offer",
+  "cardinality": "many",
+  "eventScoped": false,
+  "variants": [
+    "list",
+    "chips"
+  ],
+  "summary": "明确列出“我能帮你什么”。每条都要挂在某段经历、作品或链接上（backedBy）。",
+  "fieldRoles": [
+    {
+      "path": "title",
+      "role": "offer"
+    },
+    {
+      "path": "description",
+      "role": "offer"
+    }
+  ],
+  "item": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "title": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 80,
+        "x-role": "offer"
+      },
+      "description": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 300,
+        "x-role": "offer"
+      },
+      "backedBy": {
+        "default": [],
+        "description": "支撑这条“能给”的事实 ID",
+        "maxItems": 5,
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/FactId"
+        }
+      }
+    },
+    "required": [
+      "title"
+    ],
+    "$defs": {
+      "FactId": {
+        "type": "string",
+        "pattern": "^f_[23456789A-HJ-NP-Za-km-np-z]{8}$",
+        "description": "事实短 ID：f_ + 8 位（去掉易混淆字符），例如 f_7Kx2mP9q"
+      }
+    }
+  },
+  "props": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {}
+  }
+}

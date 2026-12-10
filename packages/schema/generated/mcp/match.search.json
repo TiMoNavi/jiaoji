@@ -1,0 +1,47 @@
+{
+  "name": "match.search",
+  "namespace": "match",
+  "status": "placeholder",
+  "sideEffect": "none",
+  "description": "（占位）混合检索：全文 + 向量，可以按角色过滤。",
+  "inputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "query": {
+        "type": "string",
+        "maxLength": 200
+      },
+      "role": {
+        "$ref": "#/$defs/FactRole"
+      }
+    },
+    "required": [
+      "query"
+    ],
+    "$defs": {
+      "FactRole": {
+        "type": "string",
+        "enum": [
+          "identity",
+          "now",
+          "offer",
+          "seek",
+          "evidence",
+          "interest",
+          "style",
+          "link",
+          "none"
+        ]
+      }
+    }
+  },
+  "outputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "propertyNames": {
+      "type": "string"
+    },
+    "additionalProperties": {}
+  }
+}

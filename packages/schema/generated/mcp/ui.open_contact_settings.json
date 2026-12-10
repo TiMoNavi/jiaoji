@@ -1,0 +1,34 @@
+{
+  "name": "ui.open_contact_settings",
+  "namespace": "ui",
+  "status": "stable",
+  "sideEffect": "ui",
+  "description": "打开联系方式面板。联系方式不在对话里处理，一律引导用户到这里设置。",
+  "inputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "reason": {
+        "type": "string",
+        "maxLength": 120
+      }
+    }
+  },
+  "outputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "directive_id": {
+        "type": "string"
+      },
+      "delivered": {
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "directive_id",
+      "delivered"
+    ],
+    "additionalProperties": false
+  }
+}

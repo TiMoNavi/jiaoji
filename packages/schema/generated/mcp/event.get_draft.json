@@ -1,0 +1,20 @@
+{
+  "name": "event.get_draft",
+  "namespace": "event",
+  "status": "placeholder",
+  "sideEffect": "none",
+  "description": "（占位）读取策划案与活动档案草稿。",
+  "inputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {}
+  },
+  "outputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "propertyNames": {
+      "type": "string"
+    },
+    "additionalProperties": {}
+  }
+}

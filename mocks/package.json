@@ -1,0 +1,25 @@
+{
+  "name": "@jiaoji/mocks",
+  "version": "0.1.0",
+  "private": true,
+  "description": "模拟数据与模拟 API：profileData v2 样例、EventRead 桩、画像工具桩、MSW handlers（草稿读写、SSE 回放）。",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./node": "./src/node.ts",
+    "./browser": "./src/browser.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@jiaoji/policy": "workspace:*",
+    "@jiaoji/schema": "workspace:*",
+    "msw": "^2.15.0"
+  },
+  "devDependencies": {
+    "typescript": "~6.0.3",
+    "vitest": "^4.1.12"
+  }
+}

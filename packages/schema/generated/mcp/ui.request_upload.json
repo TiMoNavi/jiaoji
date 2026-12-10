@@ -1,0 +1,50 @@
+{
+  "name": "ui.request_upload",
+  "namespace": "ui",
+  "status": "stable",
+  "sideEffect": "ui",
+  "description": "在对话中插入上传卡片（文件、链接、照片）。",
+  "inputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "kinds": {
+        "minItems": 1,
+        "maxItems": 3,
+        "type": "array",
+        "items": {
+          "type": "string",
+          "enum": [
+            "file",
+            "link",
+            "photo"
+          ]
+        }
+      },
+      "hint": {
+        "type": "string",
+        "maxLength": 120
+      }
+    },
+    "required": [
+      "kinds"
+    ]
+  },
+  "outputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "directive_id": {
+        "type": "string"
+      },
+      "delivered": {
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "directive_id",
+      "delivered"
+    ],
+    "additionalProperties": false
+  }
+}

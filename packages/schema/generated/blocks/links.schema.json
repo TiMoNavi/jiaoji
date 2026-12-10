@@ -1,0 +1,104 @@
+{
+  "type": "links",
+  "label": "外链",
+  "group": "social",
+  "priority": "P1",
+  "role": "link",
+  "cardinality": "many",
+  "eventScoped": false,
+  "variants": [
+    "previews",
+    "list",
+    "icons"
+  ],
+  "summary": "个人网站、公开社媒、GitHub。预览卡由链接抓取自动生成。邮箱、手机号不放这里。",
+  "fieldRoles": [
+    {
+      "path": "title",
+      "role": "link"
+    },
+    {
+      "path": "href",
+      "role": "link"
+    }
+  ],
+  "item": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "title": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 60,
+        "x-role": "link"
+      },
+      "href": {
+        "type": "string",
+        "format": "uri",
+        "x-role": "link"
+      },
+      "platform": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 30
+      },
+      "description": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 160
+      },
+      "verification": {
+        "default": "submitted",
+        "type": "string",
+        "enum": [
+          "submitted",
+          "oauth_verified",
+          "backlink_verified"
+        ]
+      },
+      "preview": {
+        "$ref": "#/$defs/ImageRef"
+      }
+    },
+    "required": [
+      "title",
+      "href"
+    ],
+    "$defs": {
+      "ImageRef": {
+        "type": "object",
+        "properties": {
+          "mediaId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "src": {
+            "type": "string"
+          },
+          "alt": {
+            "default": "",
+            "type": "string",
+            "maxLength": 200
+          },
+          "position": {
+            "type": "string",
+            "maxLength": 40
+          },
+          "fit": {
+            "type": "string",
+            "enum": [
+              "cover",
+              "contain"
+            ]
+          }
+        }
+      }
+    }
+  },
+  "props": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {}
+  }
+}
