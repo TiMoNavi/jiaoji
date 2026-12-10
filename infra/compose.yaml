@@ -76,7 +76,12 @@ services:
       JWT_REFRESH_SECRET: ${LIBRECHAT_JWT_REFRESH_SECRET:?在 infra/.env 中设置}
       SEARCH: "false"
       ALLOW_REGISTRATION: "false"
+      ALLOW_EMAIL_LOGIN: "true"
+      ENDPOINTS: "agents,custom"
+      CONFIG_PATH: /app/jiaoji/librechat.yaml
       DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+    volumes:
+      - ./librechat:/app/jiaoji:ro
     ports: ["127.0.0.1:${LIBRECHAT_PORT:-3080}:3080"]
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3080/health || exit 1"]

@@ -6,6 +6,8 @@
 | `librechat/` | 10 | librechat.yaml、Agent 与 Skill 导入脚本 |
 | `logto/` | 11 | 连接器与应用配置 |
 
+LibreChat 本地联调的模型、画布、Skill 和 MCP 见 [联调指南](librechat/README.md)。
+
 ## 启动
 
 ```bash

@@ -134,6 +134,10 @@ Tailwind、radix-ui、motion、assistant-ui、Puck 的版本由 13、14、20 在
 - MinIO 的默认社区镜像已无法从测试使用的镜像源拉取。本地 Compose 改用 SeaweedFS 的单节点模式，启动时创建私有桶。
 - 应用仍使用 S3 接口，默认从宿主机访问 `http://localhost:9000`，使用路径式寻址与 S3 凭据。
 
+## D11 DeepSeek 官方模型 ID（2026-12-11，任务 10）
+
+- 以 DeepSeek 官方 `/v1/models` 返回值为准。LibreChat 本地联调默认用 `deepseek-flash`，另提供 `deepseek-v4-pro`。开启模型 API 的 `thinking` 参数。
+
 ## 尚待用户确认
 
 | 事项 | 现状 |

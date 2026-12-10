@@ -1,0 +1,52 @@
+version: 1.3.19
+cache: true
+
+filters:
+  messages:
+    pii:
+      action: redact
+      fields: [text, content_part, attachment_reference, assembled_context]
+      customPatterns:
+        - id: contact_email
+          label: Email
+          category: email
+          regex: '[A-Za-z0-9.%_+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}'
+        - id: chinese_mobile
+          label: Mobile
+          category: phone
+          regex: '(\+?86[ -]?)?1[3-9][0-9]([ -]?[0-9]){8}\b'
+        - id: wechat_contact
+          label: WeChat
+          regex: "(微信(号)?|[Ww]e[Cc]hat|[Ww]eixin|[Vv][Xx])[：:[:space:]]+[A-Za-z0-9_-]{3,}"
+
+interface:
+  webSearch: false
+  memory: false
+  agents:
+    use: true
+    create: true
+    share: false
+    public: false
+
+mcpServers:
+  jiaoji:
+    type: stdio
+    command: node
+    args: ["/app/jiaoji/mcp.mjs"]
+    timeout: 15000
+
+endpoints:
+  agents:
+    capabilities: ["artifacts", "skills", "tools"]
+  custom:
+    - name: "DeepSeek 官方"
+      apiKey: "${DEEPSEEK_API_KEY}"
+      baseURL: "https://api.deepseek.com/v1"
+      models:
+        default: ["deepseek-flash", "deepseek-v4-pro"]
+        fetch: false
+      titleConvo: false
+      modelDisplayLabel: "DeepSeek"
+      addParams:
+        thinking:
+          type: enabled
