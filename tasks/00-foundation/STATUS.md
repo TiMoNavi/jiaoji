@@ -25,12 +25,12 @@
 
 ## 阻塞与待决
 
-- 本机直连 Docker Hub 失败。pgvector、Redis、MongoDB、SeaweedFS 通过 Google 镜像缓存拉取后打回原标签，LibreChat 和 Logto 从 GHCR 拉取。
+- Windows 本机的 Compose 检查显示 Logto 和 SeaweedFS 容器健康，但宿主机端口未显示为已发布。任务 11 接入 Logto 或任务 12 从宿主机访问 S3 时，先核对端口映射。SeaweedFS 容器内的签名写入、读回和匿名读取返回 HTTP 403 已验证。
 - **盖洛普优势（strengths）不在 Amber 样例里**：它是 P2 积木，还没注册。20 / 25 注册后再补进 `mocks/src/profiles/amber.ts`。
 
 ## 对其他任务的请求
 
-- **10**：LibreChat 的 `librechat.yaml` 放在 `infra/librechat/`，在 `compose.yaml` 中挂载（compose 归 00，可以直接改，记得在这里留言）。固定 LibreChat 镜像版本。
+- **10**：LibreChat 配置已由 `92dceb1` 放入 `infra/librechat/` 并挂载。继续完成正式无头接入，并固定 LibreChat 镜像版本。
 - **11**：Logto 的配置放 `infra/logto/`；固定 Logto 镜像版本。handle 保留词表在 `packages/schema/src/ids.ts`，要追加时改契约并记 CHANGELOG。
 - **13**：`packages/ui`、`packages/motion` 是空壳；`apps/web/next.config.ts` 里还没接 Tailwind 的 turbopack 规则。
 - **21**：`packages/policy` 只有基础规则；`builder_sessions`、RLS 需要增量迁移。
@@ -56,4 +56,4 @@
 - 改了 `packages/schema` 后要运行 `pnpm schema:export`，否则“generated 与源码一致”的测试会失败。
 - 改了 `packages/db/src/schema` 后用 `pnpm db:generate` 追加迁移，不要改 `0000_baseline.sql`。并行加迁移时先 rebase 再生成，避免序号冲突。
 - Amber 是真人：她的样例只在本仓库开发测试中使用，不得用于对外演示或公开截图；`references/profile-template/qr-*.png` 一律不用。
-- 本任务使用分支 `task/00-foundation`。
+- 本任务已通过 `3ff2f6f` 合入 `main`。Compose 从 [仓库根目录的配置](../../infra/README.md) 启动。初次拉取使用了 Google 镜像缓存，之后 Redis 镜像已确认可从 Docker Hub 直拉。
