@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>个人说明书</title>
+  <link rel="stylesheet" href="template.css">
+  <script src="profile-data.js" defer></script>
+  <script src="icons.js" defer></script>
+  <script src="template.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main-content">跳到正文</a>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="signature" href="#cover">
+        <img id="site-logo" width="24" height="24" alt="" hidden>
+        <span><strong id="site-name"></strong><small>个人说明书</small></span>
+      </a>
+      <nav class="topbar-links" aria-label="顶部导航">
+        <a href="#experience" id="top-experience">工作经历</a>
+        <a href="#contact" id="top-contact">联系我</a>
+      </nav>
+    </div>
+  </header>
+  <div class="layout">
+    <aside class="rail" id="sidebar">
+      <nav aria-label="章节目录" id="contents"></nav>
+    </aside>
+    <main id="main-content" tabindex="-1"></main>
+  </div>
+  <noscript>打开 JavaScript 以显示这份个人说明书。</noscript>
+  <dialog id="contact-settings" aria-labelledby="settings-heading">
+    <form method="dialog">
+      <div class="dialog-header">
+        <h2 id="settings-heading">联系模块预览</h2>
+        <button class="icon-button" id="close-settings" aria-label="关闭设置" title="关闭设置" autofocus></button>
+      </div>
+      <div id="contact-options"></div>
+      <button class="primary-button">完成</button>
+    </form>
+  </dialog>
+  <dialog id="qr-preview" aria-labelledby="qr-preview-title">
+    <form method="dialog">
+      <div class="dialog-header">
+        <h2 id="qr-preview-title"></h2>
+        <button class="icon-button" id="close-qr" aria-label="关闭二维码" title="关闭二维码" autofocus></button>
+      </div>
+      <img id="qr-preview-image" class="qr-preview-image" alt="">
+    </form>
+  </dialog>
+</body>
+</html>

@@ -1,0 +1,30 @@
+# 依赖与构建产物
+node_modules/
+.next/
+dist/
+build/
+.turbo/
+coverage/
+*.tsbuildinfo
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# 环境变量与凭据
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+secrets.*
+.local/
+
+# 本地数据
+var/
+*.log
+
+# 系统文件
+.DS_Store
+Thumbs.db
