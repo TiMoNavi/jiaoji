@@ -2,13 +2,27 @@
 
 线下活动里的 AI 画像与找人工具。单场 200–300 人，活动类型通用（黑客松、学术会议、休闲局、论坛）。主办方把一个想法变成一场活动；参与者被 AI 访谈，得到一份别人一眼能看懂、可以分享的画像；AI 根据**此时此刻**的需要，告诉你该认识谁、为什么。
 
-**现状（2026-12-10）**：设计阶段，还没有代码。先做**用户画像**；活动创建和推荐只定接口。
+**现状（2026-12-10）**：设计阶段，还没有代码。先做**用户画像**；活动创建和推荐只定接口。工作已经拆成 20 个任务，见 [tasks/README.md](tasks/README.md)；第一步是 [00 地基与契约](tasks/00-foundation/README.md)。
+
+## 多会话协作（重要）
+
+项目按 [tasks/](tasks/README.md) 分给多个会话并行推进。**如果你是被派来做某个任务的会话**：
+
+1. 读本文件，再读 `tasks/<任务>/README.md`（任务书）和 `STATUS.md`（进度与交接）。
+2. **只改任务书中“负责的目录”**。需要别的任务配合时，写进自己 STATUS.md 的“对其他任务的请求”。
+3. **契约**（`packages/schema`、`packages/db` 的基线）**改动要谨慎**：在同一个提交中更新 `packages/schema/CHANGELOG.md`，并在受影响任务的 STATUS.md 中留言。
+4. 在自己的 worktree 和分支 `task/<编号>-<名字>` 上工作；合并前跑 `pnpm check`。
+5. 依赖还没就绪时，先用 00 提供的模拟数据和模拟 API。
+6. **每次停下前更新 STATUS.md**，尤其是“交接说明”。
+
+如果没有指定任务，先看 [tasks/README.md](tasks/README.md) 中的阶段图，判断现在该做哪一个。
 
 ## 先读什么
 
 | 要做的事 | 先读 |
 | --- | --- |
 | 理解项目为什么存在 | [docs/vision.md](docs/vision.md) |
+| 知道该做哪个任务、任务之间怎么依赖 | [tasks/README.md](tasks/README.md) |
 | 任何实现工作 | [docs/design/README.md](docs/design/README.md)（总览、架构、模块契约）和 [10-decisions.md](docs/design/10-decisions.md)（已定的事） |
 | 画像访谈、Skill、MCP 工具 | [02-skill-and-flow.md](docs/design/02-skill-and-flow.md) |
 | LibreChat、模型、外链、文档解析、登录 | [03-platform.md](docs/design/03-platform.md) |
