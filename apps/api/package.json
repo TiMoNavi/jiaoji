@@ -15,7 +15,10 @@
     "@jiaoji/db": "workspace:*",
     "@jiaoji/policy": "workspace:*",
     "@jiaoji/schema": "workspace:*",
-    "hono": "^4.13.24"
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "drizzle-orm": "0.45.4",
+    "hono": "^4.13.24",
+    "redis": "^5.12.5"
   },
   "devDependencies": {
     "tsx": "^4.23.15",

@@ -1,8 +1,13 @@
+import { createDb } from "@jiaoji/db";
 import { serve } from "@hono/node-server";
 import { createApp } from "./app";
+import { createAgentRuntime } from "./agent";
 
 const port = Number(process.env.API_PORT ?? 4000);
-const { app } = createApp();
-serve({ fetch: app.fetch, port }, (info) => {
+const db = process.env.DATABASE_URL ? createDb().db : undefined;
+const agent = db ? await createAgentRuntime(db, undefined) : undefined;
+const { app } = createApp(agent ? [agent.register] : []);
+if (agent) app.route("/mcp", agent.gateway);
+serve({ fetch: app.fetch, port, hostname: process.env.API_HOST ?? "127.0.0.1" }, (info) => {
   console.info(`api 已启动：http://localhost:${info.port}`);
 });

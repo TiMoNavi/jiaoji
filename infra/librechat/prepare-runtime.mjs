@@ -1,0 +1,26 @@
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+
+const root = new URL("./", import.meta.url);
+const base = await readFile(new URL("librechat.yaml", root), "utf8");
+const authority = process.env.JIAOJI_MCP_AUTHORITY ?? "host.docker.internal:4000";
+if (!/^[a-z\d.-]+:[1-9]\d{0,4}$/i.test(authority)) throw new Error("无效的 MCP 主机和端口");
+const config = base
+  .replace("interface:\n", "interface:\n  remoteAgents:\n    use: true\n    create: true\n")
+  .replace(
+    "mcpServers:\n",
+    `mcpSettings:
+  allowedAddresses: ["${authority}"]
+
+mcpServers:
+  jiaoji-runtime:
+    type: streamable-http
+    url: "http://${authority}/mcp/test"
+    headers:
+      Authorization: "Bearer \${MCP_SERVICE_KEY}"
+    requestHeaders:
+      X-Run-Id: "{{LIBRECHAT_BODY_PARENTMESSAGEID}}"
+    timeout: 15000
+`,
+  );
+await mkdir(new URL(".local/", root), { recursive: true });
+await writeFile(new URL(".local/runtime.yaml", root), config);
