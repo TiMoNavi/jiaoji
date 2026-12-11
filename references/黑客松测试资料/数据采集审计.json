@@ -1,0 +1,21 @@
+{
+  "database_snapshot": "2026-11-23 09:30:23.151249+00",
+  "source_file_count": 723,
+  "source_bytes": 2190834676,
+  "manifest_sha256": "a3fec51b6ba7ffad6b54c7b4a07c47c2cb5b385ab2939ff9c4cfb79bd3e1d659",
+  "catalog_file_count": 722,
+  "catalog_files_missing_on_volume": [],
+  "volume_files_without_catalog_row": [
+    "team/a6ccc562-df0e-4dd3-a446-3d34a269fb26/336155c1-fbff-410a-a87c-3ad4668f63bc.pdf"
+  ],
+  "catalog_size_mismatches": [],
+  "registration_resume_links": {
+    "all": 622,
+    "empty": 1,
+    "referenced_but_missing": 6,
+    "wrong_owner": 0
+  },
+  "pilot_limits": "报名技能、技能补充和关键词与 PDF 可复制文字双重命中技术词表。选择已录取、申请表 shareWithPartners 为真且有同队可审查样本的选手，抽样时简历传输仍在进行，优先获取了较小的 PDF。每队两人、每人 2–4 个去标识技术词。技能词不能证明熟练度、合作意愿或项目成果；固定词表、PDF文本可读性、附件体积与队伍筛选会形成选择偏差。编码队伍仅用于离线评分。",
+  "pilot_count": 16,
+  "database_scope": "报名仅保留状态、提交时间及技能/作品/简历关联等评测相关答案；比赛作品保留历史与当前提交。未采集账号、联络资料字段和监护、风险表单。自由文本和原始附件仍须按私有资料处理。"
+}
