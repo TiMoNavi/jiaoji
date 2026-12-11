@@ -47,7 +47,7 @@
   23 画像引导流程前端 ← 14、20、21、22    25 测评 ← 13、21                                 │
       │                                                                                  │
 阶段 E（两组，可同时开 6 个会话）                                                          ▼
-  活动：30 活动领域服务 → 31 活动 Skill、32 活动前端（31、32 可并行，← 14、20）
+  活动：30 活动领域服务 → 31 活动 Skill、32 活动前端（31、32 可并行；32 ← 13）
   推荐：41 推荐后端（← 40 的结论、21 的事件）→ 42 推荐 Skill、43 推荐前端（可并行，← 14）
       │
 阶段 F
@@ -72,9 +72,9 @@
 | [23 画像引导流程前端](23-profile-frontend/README.md) | D | 活动入口 → 登录 → 工作台 → 确认 → 隐私 → 发布 | 14、20、21、22 |
 | [24 联系方式与分享](24-contacts-sharing/README.md) | C | 联系渠道加密、分级可见、交换、分享卡、访客视角 | 11、21 |
 | [25 测评](25-assessments/README.md) | D | 量表引擎、优势卡片排序、Mini-IPIP、自填盖洛普/MBTI | 13、21 |
-| [30 活动领域服务](30-event-service/README.md) | E | 活动、活动档案、成员、邀请码、群码、`event.*` 工具 | 00、21 |
-| [31 活动 Skill](31-event-skill/README.md) | E | `jiaoji-event-planner`：想法 → 策划案 → 活动档案，主视觉生成 | 30 |
-| [32 活动前端](32-event-frontend/README.md) | E | 策划画布、活动主页编辑、入口页、成员与群码管理 | 14、20、30 |
+| [30 活动领域服务](30-event-service/README.md) | E | 活动信息、活动档案、成员、邀请码、`event.*` 工具 | 00、21 |
+| [31 活动 Skill](31-event-skill/README.md) | E | `jiaoji-event-planner`：一句话 → 活动信息草稿 | 30 |
+| [32 活动前端](32-event-frontend/README.md) | E | 建活动表单、固定模版的活动主页与海报、成员管理 | 13、30 |
 | [40 推荐选型实验](40-match-research/README.md) | B | 300 份合成画像 + 离线评测，比较 3 种推荐方案，**定下用哪种** | 00 |
 | [41 推荐后端](41-match-service/README.md) | E | 索引、匹配卡、关系边、`match.*` 工具、触发与通知 | 21、40 |
 | [42 推荐 Skill](42-match-skill/README.md) | E | `jiaoji-people-finder`：对话找人、双向介绍 | 41 |

@@ -24,4 +24,5 @@
 
 ## 交接说明
 
-（留给下一个接手的会话：现在的进展、下一步、注意事项）
+- 2026-12-10：活动功能已简化（[决定 D12](../../docs/design/10-decisions.md)），任务书已同步修改。开工前先读 [11](../../docs/design/11-event-creation.md)。
+- `packages/schema` 还没改：要补的字段见 11 第 3 节；占位工具 `event.apply_template`、`event.generate_cover`、`event.propose_page` 首版不做。
