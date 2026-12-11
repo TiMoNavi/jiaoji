@@ -1,0 +1,4 @@
+@import "tailwindcss";
+@import "@jiaoji/ui/theme.css";
+@source "../../../packages/ui/src";
+@source "../../../packages/motion/src";

@@ -1,0 +1,338 @@
+/* 来源：references/homepage/app/globals.css 和 navigation.css 的浅紫网格、磨砂导航与故事卡。 */
+.showcase-skip {
+  position: fixed;
+  z-index: 60;
+  top: 1rem;
+  left: 1rem;
+  padding: 0.75rem 1rem;
+  background: var(--background);
+  border-radius: var(--radius);
+  translate: 0 -150%;
+}
+
+.showcase-skip:focus-visible {
+  translate: 0;
+}
+
+.showcase-nav {
+  position: sticky;
+  z-index: 20;
+  top: 1rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  max-width: 78rem;
+  margin: 1rem auto 0.4rem;
+  width: calc(100% - 2rem);
+  min-height: 4rem;
+  gap: 0.75rem;
+  padding: 0.55rem 0.85rem;
+  border: 1px solid white;
+  border-radius: 1rem;
+  box-shadow: var(--shadow-card);
+  background: linear-gradient(
+    165deg,
+    color-mix(in srgb, var(--secondary) 76%, white),
+    color-mix(in srgb, white 82%, transparent)
+  );
+  backdrop-filter: blur(18px);
+}
+
+.showcase-brand {
+  display: flex;
+  min-height: 44px;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 0.55rem;
+  font-family: var(--font-display);
+  font-size: 1.3rem;
+  font-weight: 700;
+}
+
+.showcase-brand-mark {
+  display: grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 0.65rem;
+  color: var(--primary-foreground);
+  background: var(--primary);
+  box-shadow: 0 9px 14px -7px var(--primary);
+}
+
+.showcase-nav-label {
+  color: var(--body);
+  font-family: var(--font-body);
+  font-size: 0.8rem;
+  font-weight: 500;
+}
+
+.showcase-nav-links {
+  display: flex;
+  align-items: center;
+  gap: 1.25rem;
+  color: var(--body);
+  font-size: 0.9rem;
+}
+
+.showcase-nav-links a {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+}
+
+.showcase-nav-links a:hover {
+  color: var(--primary);
+}
+
+.showcase-stage {
+  position: relative;
+  display: grid;
+  place-items: center;
+  isolation: isolate;
+  overflow: clip;
+  min-height: min(690px, 76svh);
+  padding: 4rem 1rem;
+  background: linear-gradient(180deg, #e4deff, #f4f1ff 63%, var(--background));
+}
+
+.showcase-atmosphere,
+.showcase-atmosphere::after,
+.showcase-grid.ui-gb,
+.showcase-floor.ui-gf {
+  position: absolute;
+  inset: 0;
+}
+
+.showcase-atmosphere {
+  z-index: -1;
+  overflow: clip;
+  pointer-events: none;
+}
+
+.showcase-atmosphere::after {
+  content: "";
+  background:
+    linear-gradient(180deg, transparent 65%, var(--background)),
+    radial-gradient(ellipse at 50% 46%, #f7f5ff 16%, #f7f5ffd9 36%, transparent 72%);
+}
+
+.showcase-grid.ui-gb {
+  --ui-gb-bg: transparent;
+  opacity: 0.55;
+}
+
+.showcase-floor.ui-gf {
+  --ui-gf-bg: transparent;
+  opacity: 0.55;
+}
+
+.showcase-lanes {
+  position: absolute;
+  inset: 9% -4rem 0;
+  display: grid;
+  grid-template-rows: repeat(3, 1fr);
+  align-items: center;
+  gap: 2rem;
+  rotate: -6deg;
+}
+
+.showcase-lanes .kit-marquee:nth-child(2) {
+  margin-left: -6rem;
+}
+.showcase-lanes .kit-marquee:nth-child(3) {
+  margin-left: -14rem;
+}
+
+.showcase-story {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.7rem;
+  border-radius: 1rem;
+  padding: 0.6rem 0.8rem;
+  color: var(--body);
+  background: color-mix(in srgb, white 82%, transparent);
+  box-shadow: var(--shadow-card);
+  font-size: 0.8rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.showcase-story[data-featured] {
+  background: color-mix(in srgb, var(--lime) 78%, white);
+}
+.showcase-story-avatars {
+  display: flex;
+  align-items: center;
+}
+.showcase-story-avatars > span {
+  border: 2px solid white;
+}
+.showcase-story-avatars > span + span {
+  margin-left: -0.45rem;
+}
+
+.showcase-stage-content,
+.showcase-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.showcase-stage-content {
+  flex-direction: column;
+  min-width: 0;
+  gap: 2rem;
+  width: 100%;
+  text-align: center;
+}
+
+.showcase-stage .kinetic-heading {
+  font-size: var(--size-display);
+  line-height: 1.25;
+}
+
+.showcase-stage .kinetic-ink {
+  position: relative;
+}
+
+.showcase-stage .kinetic-ink::after {
+  content: "";
+  position: absolute;
+  right: 2%;
+  bottom: -0.13em;
+  left: 34%;
+  height: 0.075em;
+  border-radius: 80%;
+  background: var(--lime);
+  rotate: -2deg;
+}
+
+.showcase-actions {
+  flex-wrap: wrap;
+  gap: 0.65rem;
+}
+.showcase-actions > :first-child {
+  box-shadow: 0 16px 22px -15px var(--primary);
+}
+.showcase-samples {
+  display: flex;
+}
+.showcase-samples > span {
+  border: 2px solid white;
+}
+.showcase-samples > span + span {
+  margin-left: -0.45rem;
+}
+
+.showcase-section {
+  max-width: 78rem;
+  margin-inline: auto;
+  padding: 3rem 1rem;
+  scroll-margin-top: 5rem;
+}
+
+.showcase-section > h2 {
+  margin-bottom: 1.5rem;
+  font-family: var(--font-display);
+  font-size: var(--size-section);
+  font-weight: 700;
+}
+
+.showcase-examples {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2rem 3rem;
+}
+
+.showcase-example {
+  min-width: 0;
+  padding-block: 1.1rem;
+  border-top: 1px solid var(--border);
+}
+
+.showcase-example h3 {
+  margin-bottom: 1rem;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.showcase-example .kinetic-heading {
+  font-size: 1.45rem;
+}
+.showcase-effect {
+  position: relative;
+  overflow: clip;
+  min-height: 8rem;
+  background: var(--muted);
+  border-radius: var(--radius);
+}
+.showcase-orbit {
+  overflow: clip;
+  container-type: inline-size;
+  border-radius: var(--radius);
+  background: var(--muted);
+}
+.showcase-material {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 1.2rem;
+  background: var(--muted);
+  color: var(--primary);
+  border-radius: var(--radius);
+}
+.showcase-selection {
+  display: flex;
+  width: fit-content;
+  max-width: 100%;
+  gap: 0.25rem;
+  padding: 0.2rem;
+  border-radius: var(--radius);
+  background: var(--muted);
+}
+.showcase-selection button[aria-pressed="true"] {
+  color: var(--primary-foreground);
+}
+.showcase-cloud {
+  display: grid;
+  justify-items: center;
+  gap: 1rem;
+  padding: 1rem;
+  background: var(--muted);
+  border-radius: var(--radius);
+}
+.showcase-cloud .ai-companion {
+  width: min(14rem, 100%);
+}
+
+@media (max-width: 767px) {
+  .showcase-nav-label {
+    display: none;
+  }
+  .showcase-nav-links {
+    gap: 0.7rem;
+  }
+  .showcase-examples {
+    grid-template-columns: 1fr;
+    gap: 1rem;
+  }
+  .showcase-stage .kinetic-heading {
+    font-size: 2.65rem;
+  }
+  .showcase-stage {
+    min-height: min(590px, 76svh);
+  }
+}
+
+@media (max-width: 420px) {
+  .showcase-nav {
+    padding-inline: 0.55rem;
+  }
+  .showcase-stage .kinetic-heading {
+    font-size: 2.1rem;
+  }
+  .showcase-actions > a {
+    padding-inline: 0.85rem;
+  }
+}

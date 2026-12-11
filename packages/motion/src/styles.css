@@ -1,0 +1,304 @@
+/* 来源：references/homepage/app/refinements.css、globals.css。 */
+.kinetic-heading {
+  font-family: var(--font-display);
+  font-weight: 700;
+  line-height: 1.22;
+}
+
+.kinetic-heading-group:has(.kinetic-replay) {
+  padding-bottom: 2.5rem;
+}
+
+.kinetic-heading-group .kinetic-replay {
+  bottom: 0;
+  min-height: 44px;
+  opacity: 1;
+}
+
+.hero-beams {
+  position: absolute;
+  inset: 0;
+  opacity: 0.55;
+  pointer-events: none;
+  mask-image: linear-gradient(90deg, black 20%, transparent 42%, transparent 58%, black 80%);
+}
+
+.kit-marquee {
+  overflow: hidden;
+}
+
+.kit-marquee .hero-lane-track {
+  display: flex;
+  width: max-content;
+}
+
+.kit-marquee .hero-lane-group {
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
+  gap: 1rem;
+  padding-inline-end: 1rem;
+}
+
+.kit-marquee[data-still] .hero-lane-track {
+  width: 100%;
+  transform: none !important;
+}
+
+.kit-marquee[data-still] .hero-lane-group:not([inert]) {
+  flex-wrap: wrap;
+  flex-basis: 100%;
+  justify-content: center;
+  padding-inline-end: 0;
+}
+
+.kit-marquee[data-still] .hero-lane-group[inert] {
+  display: none;
+}
+
+.ai-companion-status {
+  color: var(--body);
+  font-size: var(--size-caption);
+  text-align: center;
+}
+
+.ai-companion[data-state="thinking"] {
+  --companion-glow: var(--primary);
+}
+
+.ai-companion[data-state="reading"] {
+  --companion-glow: #806ded;
+}
+
+.ai-companion[data-state="done"] {
+  --companion-glow: var(--lime);
+}
+
+.ai-companion[data-state] .ui-fc {
+  filter: drop-shadow(
+    0 0 0.75rem color-mix(in srgb, var(--companion-glow, transparent) 24%, transparent)
+  );
+}
+.kinetic-heading-group {
+  position: relative;
+  width: fit-content;
+  max-width: 100%;
+  padding-bottom: 12px;
+}
+.kinetic-heading .kinetic-line {
+  display: block;
+}
+.kinetic-heading .kinetic-line + .kinetic-line {
+  margin-top: 0.1em;
+}
+.kinetic-heading .ui-trv__w {
+  display: inline;
+  white-space: normal;
+}
+.kinetic-heading .ui-trv {
+  --ui-trv-rise: 0.48em;
+  --ui-trv-blur: 12px;
+}
+.kinetic-ink .ui-trv__p {
+  color: var(--primary);
+  background-image: linear-gradient(
+    110deg,
+    var(--primary),
+    color-mix(in srgb, var(--primary) 54%, var(--foreground)) 38%,
+    var(--primary) 63%,
+    color-mix(in srgb, var(--primary) 72%, var(--background)) 78%,
+    var(--primary)
+  );
+  background-size: 300% 100%;
+  background-clip: text;
+  -webkit-background-clip: text;
+}
+@supports (background-clip: text) {
+  .kinetic-ink .ui-trv__p {
+    color: transparent;
+  }
+}
+.kinetic-heading .kinetic-ink[data-shown] .ui-trv__p {
+  animation:
+    ui-trv-in var(--ui-trv-duration) var(--ui-trv-ease) both,
+    kinetic-pigment 9s ease-in-out infinite alternate;
+  animation-delay:
+    calc(var(--ui-trv-delay) + var(--ui-trv-i) * var(--ui-trv-stagger)),
+    calc(var(--ui-trv-i) * -130ms);
+}
+.kinetic-replay {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  position: absolute;
+  right: 3px;
+  bottom: -20px;
+  min-height: 32px;
+  padding: 4px 7px;
+  border-radius: 8px;
+  color: var(--muted-foreground);
+  font-size: 11px;
+  opacity: 0.65;
+  transition:
+    opacity 0.2s,
+    color 0.2s;
+}
+.kinetic-replay:hover,
+.kinetic-replay:focus-visible {
+  opacity: 1;
+  color: var(--primary);
+}
+.kinetic-replay:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.kinetic-replay svg {
+  transition: transform 0.4s;
+}
+.kinetic-replay:hover:not(:disabled) svg {
+  transform: rotate(-45deg);
+}
+@keyframes kinetic-pigment {
+  from {
+    background-position: 0% 50%;
+  }
+  to {
+    background-position: 100% 50%;
+  }
+}
+
+/* A partial, tinted lower edge. The top stays open and the content stays still. */
+.material-surface {
+  position: relative;
+  isolation: isolate;
+  border-radius: 24px;
+  --surface-x: 45%;
+  --surface-y: 35%;
+  box-shadow:
+    0 4px 10px -8px color-mix(in srgb, var(--foreground) 12%, transparent),
+    0 24px 54px -38px color-mix(in srgb, var(--primary) 30%, transparent);
+}
+.material-surface::before {
+  content: "";
+  position: absolute;
+  z-index: 3;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  pointer-events: none;
+  background: linear-gradient(
+    155deg,
+    transparent 38%,
+    color-mix(in srgb, var(--primary) 16%, transparent) 60%,
+    color-mix(in srgb, var(--primary) 48%, transparent) 78%,
+    var(--lime) 88%,
+    transparent 100%
+  );
+  background-size: 120% 120%;
+  mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+  animation: surface-edge 12s ease-in-out infinite alternate;
+}
+.material-surface::after {
+  content: "";
+  pointer-events: none;
+  position: absolute;
+  z-index: -1;
+  left: 12%;
+  right: 12%;
+  bottom: -12px;
+  height: 40px;
+  border-radius: 50%;
+  background: linear-gradient(
+    90deg,
+    var(--secondary),
+    color-mix(in srgb, var(--primary) 16%, transparent),
+    color-mix(in srgb, var(--lime) 45%, transparent)
+  );
+  filter: blur(20px);
+  opacity: 0.7;
+  animation: surface-glow 10s ease-in-out infinite alternate;
+}
+.material-reflection {
+  pointer-events: none;
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  border-radius: inherit;
+  background: radial-gradient(
+    ellipse 65% 45% at var(--surface-x) var(--surface-y),
+    color-mix(in srgb, var(--background) 60%, transparent),
+    transparent 80%
+  );
+  opacity: 0.18;
+  transition: opacity 0.45s;
+}
+.material-surface:hover > .material-reflection {
+  opacity: 0.6;
+}
+.material-surface[data-surface-still="true"]::before,
+.material-surface[data-surface-still="true"]::after {
+  animation: none;
+}
+.material-surface[data-surface-still="true"] > .material-reflection {
+  opacity: 0.18;
+  transition: none;
+}
+@keyframes surface-edge {
+  from {
+    background-position: 0% 0%;
+  }
+  to {
+    background-position: 25% 25%;
+  }
+}
+@keyframes surface-glow {
+  from {
+    transform: translateX(-5%) scaleX(0.86);
+    opacity: 0.45;
+  }
+  to {
+    transform: translateX(5%) scaleX(1.06);
+    opacity: 0.75;
+  }
+}
+.hero-light-beam {
+  box-shadow: 0 0 12px color-mix(in srgb, var(--primary) 16%, transparent);
+}
+.people-role-wheel.ui-mw {
+  height: 156px;
+  flex: 1;
+  min-width: 0;
+  --ui-mw-ink: var(--primary);
+  --ui-mw-muted: var(--muted-foreground);
+  --ui-mw-fill: var(--secondary);
+  --ui-mw-mark: var(--primary);
+}
+.people-role-wheel .ui-mw-row {
+  font-family: var(--font-display), "PingFang SC", sans-serif;
+  font-size: 21px;
+}
+.people-role-wheel .ui-mw-row[data-active] {
+  font-weight: 600;
+}
+.people-role-wheel .ui-mw-row svg {
+  width: 11px;
+  height: 11px;
+  opacity: 0.65;
+}
+.people-role-wheel .ui-mw-drum {
+  mask-image: linear-gradient(to bottom, transparent, #000 34%, #000 66%, transparent);
+}
+.ai-companion .ui-fc {
+  --ui-fc-frost: var(--secondary);
+  --ui-fc-tint: color-mix(in srgb, var(--primary) 15%, transparent);
+  --ui-fc-hole-1: var(--primary);
+  --ui-fc-hole-2: color-mix(in srgb, var(--primary) 65%, white);
+  --ui-fc-eye-drop: color-mix(in srgb, var(--primary) 10%, transparent);
+  --ui-fc-eye-shade: color-mix(in srgb, var(--primary) 25%, transparent);
+  --ui-fc-halo: color-mix(in srgb, var(--primary) 15%, transparent);
+  --ui-fc-edge: color-mix(in srgb, var(--primary) 35%, transparent);
+  --ui-fc-shadow: color-mix(in srgb, var(--primary) 35%, transparent);
+}
