@@ -3,7 +3,19 @@ name = "jiaoji-parser"
 version = "0.1.0"
 description = "交集：文档解析与网页抓取服务（任务 12 实现）"
 requires-python = ">=3.12"
-dependencies = []
+dependencies = [
+  "fastapi>=0.115,<1",
+  "uvicorn>=0.34,<1",
+  "markitdown[docx,pptx,xlsx]>=0.1,<1",
+  "pypdf>=6,<7",
+  "pypdfium2>=4.30,<6",
+  "pillow>=12,<13",
+  "pytesseract>=0.3,<1",
+  "opencv-python-headless>=4.11,<5",
+]
+
+[project.scripts]
+jiaoji-parser = "jiaoji_parser.server:main"
 
 [build-system]
 requires = ["hatchling"]

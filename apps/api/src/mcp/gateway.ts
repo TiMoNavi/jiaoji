@@ -12,6 +12,7 @@ import type { createAgentStore } from "../agent/store";
 export type Delegation = { userId: string; conversationId: string; turn: number };
 export type AgentTool = {
   namespace: string;
+  auditName?: string;
   definition: Tool;
   run: (owner: Delegation, input: unknown) => Promise<unknown>;
 };
@@ -78,7 +79,7 @@ export function createGateway(
       if (!delegated || !runId) return result("本轮委派无效或已过期", true);
       const owner = JSON.parse(delegated) as Delegation;
       const callId = randomUUID();
-      const auditName = `${namespace}.${tool.definition.name}`;
+      const auditName = tool.auditName ?? `${namespace}.${tool.definition.name}`;
       const seq = await appendEvent(redis, owner.conversationId, {
         type: "tool.started",
         data: { call_id: callId, tool: auditName, summary: "正在调用工具" },
