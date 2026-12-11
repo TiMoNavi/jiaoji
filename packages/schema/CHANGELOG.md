@@ -2,6 +2,12 @@
 
 改契约的提交必须同时更新本文件，并在受影响任务的 STATUS.md 中留言。日期用绝对日期。
 
+## 2026-12-11 · 任务 30 · 活动信息与活动接口
+
+- 新增 `event.ts`：`EventInfo`（含地点、副标题、关键词、主办方名称、名额、费用、亮点、活动安排、参与须知）、`EventEdit`、`OwnedEvent`、`PublicEvent`、`EventSummary`、`MyEvents`、`EventMember`、`MemberAction`、`EventSuggestion`（AI 起草结果）、邀请码规则和 `missingForPublish`。
+- `PublicEvent` 不含面向人群。`EventContext`、`EventProfile`、`EventRead` 保持原样。
+- PostgreSQL 增量迁移增加 `events`、`event_profiles`、`event_members`。
+
 ## 2026-12-11 · 任务 11 身份数据迁移
 
 - PostgreSQL 增量迁移为身份域增加服务器端会话、短时登录流程、登录计数和历史 handle，并增加 `users.handle_changed_at` 与微信 unionid 查询索引。现有共享 Zod 结构和领域事件契约保持原样。

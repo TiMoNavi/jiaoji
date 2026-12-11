@@ -1,0 +1,299 @@
+/* “我的活动”和主办方页面。类名统一用 ap- 前缀。 */
+
+.ap {
+  min-height: 100vh;
+}
+.ap-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: 14px 16px;
+}
+.ap-brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 900;
+}
+.ap-brand i {
+  width: 22px;
+  height: 22px;
+  border-radius: 7px;
+  background: linear-gradient(100deg, #5b3df5, #ea4c97);
+}
+.ap-header nav {
+  display: flex;
+  gap: 16px;
+  font-size: 14px;
+}
+.ap-header nav button {
+  cursor: pointer;
+  color: #5b5775;
+}
+.ap-main {
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: 8px 16px 64px;
+}
+.ap-main h1 {
+  font-size: 28px;
+  font-weight: 900;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.ap-main h2 {
+  font-size: 17px;
+  font-weight: 800;
+  margin-bottom: 10px;
+}
+.ap-main h2 small {
+  font-size: 13px;
+  font-weight: 400;
+  color: #5b5775;
+}
+.ap-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.ap-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.ap-card {
+  background: rgba(255, 255, 255, 0.9);
+  border: 1px solid #e9e6f5;
+  border-radius: 18px;
+  padding: 18px;
+}
+.ap-center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  max-width: 420px;
+  margin: 12vh auto 0;
+  text-align: center;
+}
+.ap-hint {
+  font-size: 13px;
+  color: #6e6c7e;
+}
+.ap-ok {
+  font-size: 14px;
+  color: #18794e;
+}
+.ap-empty {
+  font-size: 14px;
+  color: #6e6c7e;
+  padding: 14px 0;
+}
+.ap-link {
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 600;
+  color: #5b3df5;
+  padding: 6px 4px;
+  margin-right: 8px;
+}
+.ap-danger {
+  color: #c02659;
+}
+.ap-badge {
+  flex: none;
+  display: inline-block;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 2px 10px;
+  margin-left: 6px;
+  border-radius: 99px;
+  background: #fff1d6;
+  color: #8a5a00;
+}
+.ap-badge[data-state="active"] {
+  background: #efebff;
+  color: #5b3df5;
+}
+.ap-badge[data-state="draft"] {
+  background: #eeedf2;
+  color: #6e6c7e;
+}
+
+.ap-code {
+  display: flex;
+  gap: 10px;
+}
+.ap-code button {
+  flex: none;
+}
+.ap-list {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+}
+.ap-event {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  height: 100%;
+}
+.ap-event:hover {
+  border-color: #b9abff;
+}
+.ap-event h3 {
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.ap-editor {
+  display: grid;
+  gap: 20px;
+}
+.ap-ai {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px;
+  border-radius: 14px;
+  background: linear-gradient(115deg, #efeaff, #ffeaf4 60%, #fff4e6);
+}
+.ap-ai input {
+  background: #fff;
+}
+.ap-ai-row {
+  display: flex;
+  gap: 8px;
+}
+.ap-ai-row button {
+  flex: none;
+}
+.ap-form,
+.ap-more {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.ap-more[open] > summary {
+  margin-bottom: 16px;
+}
+.ap-more > * + * {
+  margin-top: 16px;
+}
+.ap-more summary {
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 600;
+  color: #5b3df5;
+}
+.ap-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.ap-required {
+  font-size: 11px;
+  font-weight: 400;
+  color: #c02659;
+}
+.ap-pair {
+  display: grid;
+  gap: 16px;
+}
+.ap-textarea,
+.ap-select {
+  width: 100%;
+  border: 1px solid var(--input, #e2e0ea);
+  border-radius: 8px;
+  padding: 10px;
+  background: transparent;
+  font-size: 16px;
+}
+.ap-select {
+  min-height: 44px;
+}
+.ap-rows {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+.ap-rows legend {
+  font-size: 14px;
+  font-weight: 500;
+  margin-bottom: 6px;
+}
+.ap-row {
+  display: grid;
+  grid-template-columns: 2fr 3fr auto;
+  gap: 8px;
+  width: 100%;
+}
+.ap-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 4px;
+}
+.ap-form .ap-buttons .ev-primary {
+  flex: 1;
+}
+.ap-preview {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+.ap-poster {
+  width: min(100%, 320px);
+  aspect-ratio: 9 / 16;
+  overflow: hidden;
+  border-radius: 18px;
+  box-shadow: 0 20px 50px -26px rgba(86, 62, 190, 0.45);
+}
+.ap-poster svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.ap-url {
+  margin: 10px 0;
+  font-size: 13px;
+  color: #6e6c7e;
+  overflow-wrap: anywhere;
+}
+.ap-members li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 0;
+}
+.ap-members li + li {
+  border-top: 1px solid #e9e6f5;
+}
+.ap-member-actions {
+  flex: none;
+}
+
+@media (min-width: 640px) {
+  .ap-pair {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+@media (min-width: 900px) {
+  .ap-editor {
+    grid-template-columns: minmax(0, 1fr) 320px;
+    align-items: start;
+  }
+  .ap-preview {
+    position: sticky;
+    top: 20px;
+  }
+}

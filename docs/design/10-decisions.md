@@ -148,6 +148,13 @@ Tailwind CSS 和 Turbopack CSS loader 使用 4.3。基础组件沿用 Radix Vega
 - **参考过但不采用**：[influencer-event-ops-skill](https://github.com/hiamberhuang/influencer-event-ops-skill) 面向达人活动的运营管理（排期、预算、邀约、座位），超出需要，仓库也没有开源许可证。
 - **影响任务**：30、31、32 缩小范围；23 改入口页；20 不再需要为活动主页提供积木机制。
 
+## D30 活动起草直接调用模型（2026-12-11，任务 30）
+
+- **原设计**：Skill `jiaoji-event-planner` 经 LibreChat 对话，用 `event.get_draft`、`event.propose` 改草稿（11 第 6 节）。
+- **现在**：API 提供 `POST /api/events/ai-draft`，一次调用兼容 OpenAI 聊天接口的模型（默认 DeepSeek），返回名称、副标题、关键词、简介、面向人群和类型，填进表单，主办方保存后才写入。
+- **原因**：起草是一次性的，不需要多轮对话、历史和工具调用。返回结构里没有时间、地点等字段，模型编不进去。以后要做多轮对话时，再接 Skill 和 `event.*` 工具。
+- **影响任务**：31 首版不需要单独开发；`event.*` 工具保持占位。
+
 ## D40 推荐首版的召回与排序（2026-12-11，任务 40）
 
 - 任务 41 首版使用 A 的混合召回，结合全文、向量和「想找 × 能给」。候选保留同好和反向互补配额，按双向关系、当前时段和曝光上限确定性排序。理由从通过可见性和 `match_cite` 判定的事实生成，带事实 ID，在展示前复验。

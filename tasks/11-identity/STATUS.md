@@ -29,3 +29,4 @@
 ## 交接说明
 
 - 环境变量见 `infra/logto/.env.example`。依照仓库惯例执行增量迁移。前端通过 `GET /api/account/me` 读取当前用户，跨模块清理消费 `account.deletion_requested`，推荐模块消费 `consent.changed`。
+- 2026-12-11（任务 30/32 联调时修复）：`/auth/*` 原来返回 `Referrer-Policy: no-referrer`，浏览器提交注册表单时会发 `Origin: null`，被来源检查拒绝。已改为 `strict-origin`。网页前端经 Next 转发 `/api`，`AUTH_PUBLIC_ORIGIN` 应设为页面来源。

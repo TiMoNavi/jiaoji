@@ -27,22 +27,22 @@
 
 ## 3. 活动信息
 
-| 信息 | 填写要求 | 谁来写 | 公开展示 | 现有契约中的字段 |
+| 信息 | 填写要求 | 谁来写 | 公开展示 | 契约中的字段 |
 | --- | --- | --- | --- | --- |
 | 名称 | 必填 | 主办方，AI 可起草 | 是 | `EventContext.title` |
 | 简介 | 必填 | 主办方，AI 可起草 | 是 | `EventContext.description` |
 | 开始和结束时间 | 必填 | 主办方 | 是 | `starts_at`、`ends_at` |
-| 地点 | 必填 | 主办方 | 是 | 还没有 |
-| 副标题 | 选填 | AI 起草 | 填了才显示 | 还没有 |
-| 关键词（最多 4 个） | 选填 | AI 起草 | 填了才显示 | 还没有 |
-| 主办方名称、名额、费用 | 选填 | 主办方 | 填了才显示 | 还没有 |
-| 活动亮点、活动安排、参与须知 | 选填 | 主办方 | 填了才显示 | 还没有 |
+| 地点 | 必填 | 主办方 | 是 | `EventInfo.location` |
+| 副标题 | 选填 | AI 起草 | 填了才显示 | `EventInfo.subtitle` |
+| 关键词（最多 4 个） | 选填 | AI 起草 | 填了才显示 | `EventInfo.keywords` |
+| 主办方名称、名额、费用 | 选填 | 主办方 | 填了才显示 | `organizer_name`、`capacity`、`fee` |
+| 活动亮点、活动安排、参与须知 | 选填 | 主办方 | 填了才显示 | `highlights`、`agenda`、`notes` |
 | 面向人群 | 系统需要 | AI 起草，主办方可改 | **否** | `EventContext.profile.audience` |
 | 邀请码 | 自动生成 | 系统 | 是 | `EventContext.code` |
 
 **面向人群只给画像 AI 和推荐 AI 使用。** 活动主页、海报和公开接口都不返回它，页面文案里也不出现“适合谁来”这类栏目。
 
-标为“还没有”的字段由任务 30 加进 `packages/schema`，同时更新 CHANGELOG。
+展示内容的结构见 `packages/schema/src/event.ts` 的 `EventInfo`。
 
 ## 4. 活动主页与海报
 
@@ -119,14 +119,7 @@
 
 ## 6. AI 辅助
 
-Skill `jiaoji-event-planner` 只做一件事：把主办方的一句话变成一份活动信息草稿。缺必填项（时间、地点）时问一下，其余直接起草。
-
-| 工具 | 作用 |
-| --- | --- |
-| `event.get_draft` | 读取活动信息草稿 |
-| `event.propose` | 修改草稿（经 schema 校验）。类型确定后，服务端自动套用该类型的默认档案 |
-
-占位契约中的 `event.apply_template`、`event.generate_cover`、`event.propose_page` 首版不做。
+主办方说一句话，AI 起草名称、副标题、关键词、简介、面向人群和类型，填进表单；时间和地点由主办方自己填。首版是一次模型调用（`POST /api/events/ai-draft`，见 [10 · D30](10-decisions.md)），不经过多轮对话，`event.*` 工具暂不实现。
 
 **发布、发放邀请码、修改成员**没有 AI 工具，只能由主办方在界面上完成。
 
