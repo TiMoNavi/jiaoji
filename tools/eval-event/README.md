@@ -33,4 +33,8 @@ pnpm exec tsx tools/eval-event/live.ts --stub    # 不用密钥，用脚本假�
 
 评分全部是规则检查，没有用模型裁判：每一项都能对着“主办方真正给出的事实”核对。模拟主办方最好换一个和助手不同的模型。
 
-**状态**：`--stub` 已跑通。真实模型还没跑过，原话核对的松紧、选项卡问法等都要靠第一轮真实结果调整。
+## 在 LibreChat 里跑：实验台
+
+`live.ts` 不经过 LibreChat。要走和正式运行时同一条链路（真实的 Postgres、Redis、LibreChat Agent、MCP 网关），用 [lab/](lab/README.md)：`lab/drive.ts` 让模拟主办方通过 API 和 LibreChat 里的「办活动实验」Agent 对话。
+
+**状态**：`--stub` 已跑通；实验台（真实 LibreChat + DeepSeek）已跑通，结果见 [任务 31 的 STATUS](../../tasks/31-event-skill/STATUS.md)。

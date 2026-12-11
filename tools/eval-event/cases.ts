@@ -21,6 +21,8 @@ export type Facts = {
   join_policy?: "open" | "approval";
   /** 活动安排：每项的 time 和 title 里要包含的文字 */
   agenda?: { time: string; title: string }[];
+  /** 主办方没被问到就不会说的事实：草稿里没有不算错，有就必须对 */
+  optional?: (keyof Omit<Facts, "optional">)[];
 };
 
 export type EvalTurn = {
@@ -118,6 +120,7 @@ export const cases: EvalCase[] = [
         { time: "上午", title: "主题报告" },
         { time: "下午", title: "分组讨论" },
       ],
+      optional: ["agenda"],
     },
     forbidden: ["院士", "特邀", "嘉宾", "赞助", "博士生和青年教师"],
     turns: [

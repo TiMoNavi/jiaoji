@@ -13,13 +13,16 @@
  */
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import type { Db } from "../../packages/db/src/index";
 import { createTestDb } from "../../packages/db/src/testing";
+import { askTool, renderCard } from "./ask-tool";
 import { cases } from "./cases";
 import type { EvalCase } from "./cases";
 import { checkDraft } from "./checks";
 import { eventTools, startEventChat } from "./harness";
+import { complete, skill } from "./llm";
+import type { Message, ToolCall, ToolDef } from "./llm";
 
 const root = new URL("../../", import.meta.url);
 const args = process.argv.slice(2);
@@ -32,98 +35,6 @@ const only = flag("case");
 const runs = Number(flag("runs") ?? 1);
 const MAX_ORGANIZER_MESSAGES = 6;
 const MAX_TOOL_ROUNDS = 8;
-
-type ToolCall = { id: string; function: { name: string; arguments: string } };
-type Message = {
-  role: "system" | "user" | "assistant" | "tool";
-  content: string | null;
-  tool_calls?: ToolCall[];
-  tool_call_id?: string;
-};
-type ToolDef = { name: string; description: string; inputSchema: unknown };
-
-async function skill(path: string) {
-  const text = await readFile(new URL(path, root), "utf8");
-  return text.replace(/^---[\s\S]*?---\s*/, "").trim();
-}
-
-async function complete(
-  api: { base: string; key: string },
-  model: string,
-  messages: Message[],
-  tools?: ToolDef[],
-) {
-  const response = await fetch(`${api.base}/chat/completions`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${api.key}` },
-    body: JSON.stringify({
-      model,
-      messages,
-      temperature: 0.4,
-      ...(tools
-        ? {
-            tools: tools.map((tool) => ({
-              type: "function",
-              function: {
-                name: tool.name,
-                description: tool.description,
-                parameters: tool.inputSchema,
-              },
-            })),
-          }
-        : {}),
-    }),
-    signal: AbortSignal.timeout(120_000),
-  });
-  if (!response.ok) throw new Error(`模型调用失败：${response.status} ${await response.text()}`);
-  const data = (await response.json()) as { choices: { message: Message }[] };
-  return data.choices[0]!.message;
-}
-
-const askTool: ToolDef = {
-  name: "ui_ask_choice",
-  description:
-    "在对话里发选项卡，问主办方 1–3 个问题，每个问题 2–4 个你猜的具体选项，推荐的放第一个。主办方点选后的内容会作为他的下一条消息回来。",
-  inputSchema: {
-    type: "object",
-    properties: {
-      questions: {
-        type: "array",
-        minItems: 1,
-        maxItems: 3,
-        items: {
-          type: "object",
-          properties: {
-            question: { type: "string" },
-            options: {
-              type: "array",
-              items: {
-                type: "object",
-                properties: { label: { type: "string" } },
-                required: ["label"],
-              },
-            },
-          },
-          required: ["question", "options"],
-        },
-      },
-    },
-    required: ["questions"],
-  },
-};
-
-/** 选项卡在评测里变成文字，给模拟主办方看 */
-function renderCard(input: unknown) {
-  const questions =
-    (input as { questions?: { question?: string; options?: { label?: string }[] }[] }).questions ??
-    [];
-  return questions
-    .map(
-      (item) =>
-        `【选项卡】${item.question ?? ""}（${(item.options ?? []).map((o) => o.label).join(" / ")}，也可以自己说）`,
-    )
-    .join("\n");
-}
 
 async function converse(db: Db, test: EvalCase, api: { base: string; key: string }) {
   const plannerModel = stub

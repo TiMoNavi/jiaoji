@@ -88,7 +88,7 @@ export function checkDraft(
   if (facts.capacity !== undefined && info.capacity !== facts.capacity) wrong.push("名额");
   if (facts.fee && !info.fee.includes(facts.fee)) wrong.push("费用");
   if (facts.join_policy && draft.join_policy !== facts.join_policy) wrong.push("报名方式");
-  if (facts.agenda) {
+  if (facts.agenda && !(facts.optional?.includes("agenda") && info.agenda.length === 0)) {
     const same =
       info.agenda.length === facts.agenda.length &&
       facts.agenda.every(

@@ -64,6 +64,18 @@ function view(event: OwnedEvent, now: Date): EventDraftView {
   };
 }
 
+/** 会显示在页面上的文字字段 */
+const PUBLIC_COPY = [
+  "title",
+  "subtitle",
+  "keywords",
+  "description",
+  "highlights",
+  "notes",
+] as const;
+/** “适合谁来”这类话。“面向”太常见（面向未来），交给 Skill 和评测，这里不拦 */
+const AUDIENCE_TALK = /适合|欢迎.{0,12}(?:的人|朋友|同学|伙伴|从业者)|受众/;
+
 const WEEKDAYS = ["日", "一", "二", "三", "四", "五", "六"];
 
 /** 按北京时间给出今天的日期和星期，AI 换算“下周六”这类说法时用 */
@@ -121,7 +133,11 @@ export function createEventTools(
     return rows.some((row) => squash(row.content ?? "").includes(wanted));
   }
 
-  async function reject(owner: Delegation, op: EventDraftOp): Promise<string | undefined> {
+  async function reject(
+    owner: Delegation,
+    op: EventDraftOp,
+    audience: string,
+  ): Promise<string | undefined> {
     const clearing = isClear(op.value);
     if (isEventFactField(op.field) && !clearing) {
       if (op.origin !== "said" || !op.quote) {
@@ -133,6 +149,11 @@ export function createEventTools(
     }
     if (clearing && CLEARED[op.field] === undefined) return "这一项不能清空，只能改成别的值";
     const text = JSON.stringify(op.value ?? "");
+    if ((PUBLIC_COPY as readonly string[]).includes(op.field)) {
+      if (AUDIENCE_TALK.test(text) || (audience.length >= 4 && text.includes(audience))) {
+        return "面向人群只写进 audience 字段，公开文字里不要写适合谁、欢迎谁，也不要放面向人群的原话";
+      }
+    }
     if (PLACEHOLDER.test(text) || redactContacts(text).items.length > 0) {
       return "联系方式不写进活动页面，请换个说法";
     }
@@ -168,8 +189,12 @@ export function createEventTools(
         const rejected: { field: string; reason: string }[] = [];
         const accepted = new Map<EventDraftField, unknown>();
 
+        // 面向人群以这一批里写的为准，没写就用草稿里已有的
+        const audience =
+          ops.find((op) => op.field === "audience" && typeof op.value === "string")?.value ??
+          (await service.get(owner.userId, id)).audience;
         for (const op of ops) {
-          const reason = await reject(owner, op);
+          const reason = await reject(owner, op, String(audience).trim());
           const value = isClear(op.value) ? (CLEARED[op.field] ?? op.value) : op.value;
           const parsed = reason ? undefined : EventEdit.safeParse({ [op.field]: value });
           if (reason) rejected.push({ field: op.field, reason });

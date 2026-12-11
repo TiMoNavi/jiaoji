@@ -149,6 +149,28 @@ describe("对话里起草活动的工具", () => {
     ]);
   });
 
+  it("面向人群不能写进公开文字", async () => {
+    const { owner } = await chat([]);
+    const result = await propose(owner, [
+      { field: "audience", value: "学生和独立开发者", origin: "ai" },
+      { field: "description", value: "活动面向学生和独立开发者，两天做硬件。", origin: "ai" },
+      { field: "subtitle", value: "适合所有爱折腾的人", origin: "ai" },
+      { field: "keywords", value: ["硬件", "欢迎新手朋友"], origin: "ai" },
+      { field: "title", value: "硬件黑客松", origin: "ai" },
+    ]);
+    expect(result.applied).toEqual(["audience", "title"]);
+    expect(result.rejected.map((item) => item.field)).toEqual([
+      "description",
+      "subtitle",
+      "keywords",
+    ]);
+    // 已经写过面向人群，后面单独写简介也一样
+    const again = await propose(owner, [
+      { field: "description", value: "给学生和独立开发者的两天。", origin: "ai" },
+    ]);
+    expect(again.rejected).toHaveLength(1);
+  });
+
   it("格式不对、时间倒挂会说明原因", async () => {
     const { owner } = await chat(["周六下午两点到五点，限三十人"]);
     const wrong = await propose(owner, [
