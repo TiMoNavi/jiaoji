@@ -17,6 +17,13 @@
 
 （无）
 
+## 办活动对话的右栏预览（D31）
+
+- `event-canvas.tsx`：`EventCanvas`（电脑放右栏）、`EventCanvasSheet`（手机上一个“看预览”浮动按钮，打开整屏弹窗，关掉回到对话）。样式 `.ec-*` 在 `event.css`。
+- 用法：`<EventCanvas conversationId=… refreshKey={n} siteOrigin=… />`。`refreshKey` 在收到 `event.propose` 的 `tool.finished` 时加一，预览立刻重新读；不传则每 5 秒读一次。内部读 `GET /api/events/by-conversation/{id}`。
+- 显示海报、发布前缺什么，必填项齐了才能点“发布活动”；发布后显示邀请码和“管理和分享”入口。
+- 本机用模拟对话看过电脑和手机宽度，实时刷新和发布都正常。还没接进真正的三栏工作台。
+
 ## 阻塞与待决
 
 - 审批流程只有接口测试，没在浏览器里点过。

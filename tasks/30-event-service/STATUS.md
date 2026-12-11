@@ -17,6 +17,12 @@
 
 （无）
 
+## 对话里起草（D31）
+
+- `event.get_draft`、`event.propose` 已实现并转 stable：`apps/api/src/events/tools.ts`，由 `createEventModule(...).tools` 返回，`apps/api/src/index.ts` 注册进 MCP 网关。
+- 新接口 `GET /api/events/by-conversation/{conversationId}`：给右栏预览读对话正在写的活动，只有对话主人能读。
+- 另 3 个占位工具（`apply_template`、`generate_cover`、`propose_page`）暂不做。
+
 ## 阻塞与待决
 
 - 迁移要在真实 PostgreSQL 上执行一次（`pnpm db:migrate`）。

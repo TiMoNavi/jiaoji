@@ -7,9 +7,12 @@
  * 测试登录只要填一个名字，任何人都能冒充任何人，所以只监听本机，并且不在 src/ 里。
  * 重启后数据清空。
  */
+import { randomUUID } from "node:crypto";
 import { serve } from "@hono/node-server";
+import { conversations, messages } from "@jiaoji/db";
 import type { Db } from "@jiaoji/db";
 import { createTestDb } from "@jiaoji/db/testing";
+import { eq } from "drizzle-orm";
 import { createApp } from "../src/app";
 import type { ApiModule } from "../src/app";
 import { createIdentityModule } from "../src/auth";
@@ -77,7 +80,48 @@ const sampleDrafter: EventDrafter = async (idea) => ({
 const events = createEventModule(db, identity.authenticate, origin, {
   drafter: createDrafterFromEnv() ?? sampleDrafter,
 });
-const { app } = createApp([identity.register, testLoginPage, events.register]);
+/**
+ * 模拟“办活动”对话，没有 LibreChat 也能看右栏预览：
+ *   POST /api/dev/event-chat                      新建对话，返回 { id }
+ *   POST /api/dev/event-chat/:id/say   {text}     模拟主办方说了一句话
+ *   POST /api/dev/event-chat/:id/tool  {name,input} 模拟 AI 调用 event_get_draft / event_propose
+ */
+const eventChat: ApiModule = (api) => {
+  const who = async (request: Request) => {
+    const userId = await identity.authenticate(request);
+    if (!userId) throw new Error("请先登录");
+    return userId;
+  };
+  api.post("/dev/event-chat", async (c) => {
+    const userId = await who(c.req.raw);
+    const id = randomUUID();
+    await db.insert(conversations).values({ id, userId, module: "event" });
+    return c.json({ id });
+  });
+  api.post("/dev/event-chat/:id/say", async (c) => {
+    const userId = await who(c.req.raw);
+    const id = c.req.param("id");
+    const { text } = (await c.req.json()) as { text: string };
+    const rows = await db.select().from(messages).where(eq(messages.conversationId, id));
+    await db
+      .insert(messages)
+      .values({ conversationId: id, seq: rows.length + 1, role: "user", content: text });
+    return c.json({ ok: true, userId });
+  });
+  api.post("/dev/event-chat/:id/tool", async (c) => {
+    const userId = await who(c.req.raw);
+    const { name, input } = (await c.req.json()) as { name: string; input: unknown };
+    const tool = events.tools.find((entry) => entry.definition.name === name);
+    if (!tool) return c.json({ error: "没有这个工具" }, 404);
+    try {
+      return c.json(await tool.run({ userId, conversationId: c.req.param("id"), turn: 1 }, input));
+    } catch (error) {
+      return c.json({ error: String(error) }, 400);
+    }
+  });
+};
+
+const { app } = createApp([identity.register, testLoginPage, events.register, eventChat]);
 
 serve({ fetch: app.fetch, port, hostname: "127.0.0.1" }, (info) => {
   console.info(`本机联调 API：http://127.0.0.1:${info.port}，页面来源 ${origin}`);

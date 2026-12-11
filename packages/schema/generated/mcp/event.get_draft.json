@@ -1,9 +1,9 @@
 {
   "name": "event.get_draft",
   "namespace": "event",
-  "status": "placeholder",
+  "status": "stable",
   "sideEffect": "none",
-  "description": "（占位）读取策划案与活动档案草稿。",
+  "description": "读取这场对话里正在起草的活动：已经写了什么、发布前还缺什么。第一次调用时自动新建一份空草稿。每次开口前先读一遍。",
   "inputSchema": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "type": "object",
@@ -12,9 +12,206 @@
   "outputSchema": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "type": "object",
-    "propertyNames": {
-      "type": "string"
+    "properties": {
+      "event_id": {
+        "type": "string",
+        "format": "uuid",
+        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+      },
+      "status": {
+        "type": "string",
+        "enum": [
+          "draft",
+          "published"
+        ]
+      },
+      "kind": {
+        "$ref": "#/$defs/EventKind"
+      },
+      "audience": {
+        "type": "string"
+      },
+      "join_policy": {
+        "type": "string",
+        "enum": [
+          "open",
+          "approval"
+        ]
+      },
+      "info": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "maxLength": 40
+          },
+          "subtitle": {
+            "type": "string",
+            "maxLength": 60
+          },
+          "keywords": {
+            "maxItems": 4,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 10
+            }
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "starts_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ends_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "location": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "organizer_name": {
+            "type": "string",
+            "maxLength": 40
+          },
+          "capacity": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 5000
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "fee": {
+            "type": "string",
+            "maxLength": 30
+          },
+          "highlights": {
+            "maxItems": 4,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "title": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 20
+                },
+                "text": {
+                  "type": "string",
+                  "maxLength": 80
+                }
+              },
+              "required": [
+                "title",
+                "text"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "agenda": {
+            "maxItems": 12,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "time": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 30
+                },
+                "title": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 60
+                }
+              },
+              "required": [
+                "time",
+                "title"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "notes": {
+            "maxItems": 8,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            }
+          }
+        },
+        "required": [
+          "title",
+          "subtitle",
+          "keywords",
+          "description",
+          "starts_at",
+          "ends_at",
+          "location",
+          "organizer_name",
+          "capacity",
+          "fee",
+          "highlights",
+          "agenda",
+          "notes"
+        ],
+        "additionalProperties": false
+      },
+      "missing": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      }
     },
-    "additionalProperties": {}
+    "required": [
+      "event_id",
+      "status",
+      "kind",
+      "audience",
+      "join_policy",
+      "info",
+      "missing"
+    ],
+    "additionalProperties": false,
+    "$defs": {
+      "EventKind": {
+        "type": "string",
+        "enum": [
+          "hackathon",
+          "academic",
+          "casual",
+          "forum",
+          "custom"
+        ]
+      }
+    }
   }
 }

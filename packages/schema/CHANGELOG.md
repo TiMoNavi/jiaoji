@@ -2,6 +2,12 @@
 
 改契约的提交必须同时更新本文件，并在受影响任务的 STATUS.md 中留言。日期用绝对日期。
 
+## 2026-12-11 · 任务 30/31 · event.get_draft 与 event.propose 定稿（决定 D31）
+
+- 新增 `mcp/event.ts`：`event.get_draft`、`event.propose` 由占位转为 stable。`event.propose` 一次最多 20 条 `{field, value, origin, quote?}`；时间、地点、名额、费用、亮点、安排、须知、报名方式和主办方名称是事实字段，写入必须 `origin: said` 并带原话，由服务端核对。导出 `EVENT_COPY_FIELDS`、`EVENT_FACT_FIELDS`、`EventDraftOp`、`EventDraftView`。
+- `placeholders.ts` 里的 `EVENT_TOOLS` 改名 `EVENT_PLACEHOLDER_TOOLS`，只剩 `event.apply_template`、`event.generate_cover`、`event.propose_page`；`EVENT_TOOLS` 现在从 `mcp/event.ts` 导出，含五个工具。
+- 对话行 `conversations.event_id` 沿用原列，不改表。
+
 ## 2026-12-11 · 任务 30 · 活动信息与活动接口
 
 - 新增 `event.ts`：`EventInfo`（含地点、副标题、关键词、主办方名称、名额、费用、亮点、活动安排、参与须知）、`EventEdit`、`OwnedEvent`、`PublicEvent`、`EventSummary`、`MyEvents`、`EventMember`、`MemberAction`、`EventSuggestion`（AI 起草结果）、邀请码规则和 `missingForPublish`。

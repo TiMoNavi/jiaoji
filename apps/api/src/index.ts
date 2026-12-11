@@ -40,15 +40,16 @@ if (materialHandlers) {
     });
   }
 }
-const agent = db
-  ? await createAgentRuntime(db, identity?.authenticate, process.env, tools)
-  : undefined;
 const events =
   db && identity && process.env.AUTH_PUBLIC_ORIGIN
     ? createEventModule(db, identity.authenticate, new URL(process.env.AUTH_PUBLIC_ORIGIN).origin, {
         drafter: createDrafterFromEnv(),
       })
     : undefined;
+if (events) tools.push(...events.tools);
+const agent = db
+  ? await createAgentRuntime(db, identity?.authenticate, process.env, tools)
+  : undefined;
 const { app } = createApp([
   ...(identity ? [identity.register] : []),
   ...(events ? [events.register] : []),

@@ -2,7 +2,9 @@
  * 活动模块的路由。接口说明见 ./README.md。
  */
 import type { Db } from "@jiaoji/db";
+import { conversations } from "@jiaoji/db";
 import { EventEdit, MemberAction, Uuid } from "@jiaoji/schema";
+import { and, eq, isNull } from "drizzle-orm";
 import type { Context, Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
@@ -10,8 +12,9 @@ import { AppError } from "../app";
 import type { ApiModule } from "../app";
 import type { EventDrafter } from "./draft";
 import { createEventRead, createEventService } from "./service";
+import { createEventTools } from "./tools";
 
-export { createEventRead, createEventService };
+export { createEventRead, createEventService, createEventTools };
 export { createDrafterFromEnv, createModelDrafter } from "./draft";
 
 export type EventAuthentication = (request: Request) => Promise<string | null>;
@@ -101,6 +104,25 @@ export function createEventModule(
       countDraft(userId);
       return c.json(await drafter(idea));
     });
+    // 对话里正在起草的活动，给右栏预览用。路径里的不是活动编号，要排在 :id 之前
+    api.get("/events/by-conversation/:conversationId", async (c) => {
+      const userId = await signedIn(c);
+      const id = Uuid.safeParse(c.req.param("conversationId"));
+      if (!id.success) throw new AppError("not_found", "对话不存在");
+      const [conversation] = await db
+        .select({ eventId: conversations.eventId })
+        .from(conversations)
+        .where(
+          and(
+            eq(conversations.id, id.data),
+            eq(conversations.userId, userId),
+            eq(conversations.module, "event"),
+            isNull(conversations.deletedAt),
+          ),
+        );
+      if (!conversation?.eventId) throw new AppError("not_found", "这场对话还没有开始起草活动");
+      return c.json(await service.get(userId, conversation.eventId));
+    });
     api.get("/events/:id", async (c) => c.json(await service.get(await signedIn(c), eventId(c))));
     api.patch("/events/:id", async (c) => {
       const userId = await writer(c);
@@ -143,5 +165,10 @@ export function createEventModule(
     );
   };
 
-  return { register, service, read: createEventRead(db, service) };
+  return {
+    register,
+    service,
+    read: createEventRead(db, service),
+    tools: createEventTools(db, service),
+  };
 }
