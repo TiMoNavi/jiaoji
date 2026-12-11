@@ -51,7 +51,7 @@ function isClear(value: unknown) {
   return value === null || value === "" || (Array.isArray(value) && value.length === 0);
 }
 
-function view(event: OwnedEvent): EventDraftView {
+function view(event: OwnedEvent, now: Date): EventDraftView {
   return {
     event_id: event.id,
     status: event.status,
@@ -60,10 +60,23 @@ function view(event: OwnedEvent): EventDraftView {
     join_policy: event.join_policy,
     info: event.info,
     missing: missingForPublish(event.info),
+    today: todayText(now),
   };
 }
 
-export function createEventTools(db: Db, service: EventService): AgentTool[] {
+const WEEKDAYS = ["日", "一", "二", "三", "四", "五", "六"];
+
+/** 按北京时间给出今天的日期和星期，AI 换算“下周六”这类说法时用 */
+function todayText(now: Date) {
+  const local = new Date(now.getTime() + 8 * 3_600_000);
+  return `${local.toISOString().slice(0, 10)} 周${WEEKDAYS[local.getUTCDay()]}`;
+}
+
+export function createEventTools(
+  db: Db,
+  service: EventService,
+  clock = () => new Date(),
+): AgentTool[] {
   /** 对话在写的那场活动；没有就新建一份空草稿 */
   async function draftId(owner: Delegation) {
     const [conversation] = await db
@@ -137,7 +150,7 @@ export function createEventTools(db: Db, service: EventService): AgentTool[] {
       },
       async run(owner) {
         return eventGetDraft.output.parse(
-          view(await service.get(owner.userId, await draftId(owner))),
+          view(await service.get(owner.userId, await draftId(owner)), clock()),
         );
       },
     },
@@ -178,7 +191,7 @@ export function createEventTools(db: Db, service: EventService): AgentTool[] {
         return eventPropose.output.parse({
           applied: [...accepted.keys()],
           rejected,
-          draft: view(await service.get(owner.userId, id)),
+          draft: view(await service.get(owner.userId, id), clock()),
         });
       },
     },

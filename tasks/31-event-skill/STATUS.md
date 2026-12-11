@@ -10,11 +10,14 @@
 
 - `skills/jiaoji-event-planner/SKILL.md`：文案由 AI 起草、事实只照主办方说的写并带原话；用选项卡问问题和核对；发布只能人点。
 - 工具 `event.get_draft`、`event.propose` 在 `apps/api/src/events/tools.ts` 实现，契约在 `packages/schema/src/mcp/event.ts`。测试 `apps/api/test/event-tools.test.ts`（11 条）：原话核对、AI 不能编事实、联系方式拦截、时间倒挂、清空、别人的对话不能用。
+- 4 类活动样例在 `skills/jiaoji-event-planner/examples/`，由评测回放生成。
+- 模拟主办方 `skills/sim-organizer/`；评测 `tools/eval-event/`（说明见其 README）：`run.ts` 用真实工具回放 4 个案例，每案例 24–25 项检查（可发布、追问 ≤ 2 轮、没有主办方没提供的事实、公开文字无面向人群的话、无联系方式、5 种编造尝试被拒绝），另有把好草稿改坏的反向自检；`live.ts` 让模拟主办方和策划助手两个模型对话，`--stub` 用脚本假装模型，已跑通。
+- `event.get_draft` 返回 `today`，让 AI 换算“下周六”。
 - 本机用 `dev:local` 的 `/api/dev/event-chat` 模拟对话和 AI 调工具，在浏览器里看过右栏预览实时更新。
 
 ## 进行中
 
-- 还没做：4 类活动的样例、模拟主办方和评测（任务书范围的第 2、3 项）。
+- 在真实模型上跑评测：`EVENT_EVAL_API_KEY=… pnpm exec tsx tools/eval-event/live.ts`。
 
 ## 阻塞与待决
 

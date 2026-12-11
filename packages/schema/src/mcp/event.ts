@@ -85,6 +85,8 @@ export const EventDraftView = z.object({
   info: EventInfo,
   /** 发布前还缺的必填项，全部填好时为空 */
   missing: z.array(z.string()),
+  /** 今天的日期和星期（北京时间），换算“下周六”这类说法时用，例如 2026-12-11 周五 */
+  today: z.string(),
 });
 export type EventDraftView = z.infer<typeof EventDraftView>;
 

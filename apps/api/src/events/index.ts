@@ -169,6 +169,6 @@ export function createEventModule(
     register,
     service,
     read: createEventRead(db, service),
-    tools: createEventTools(db, service),
+    tools: createEventTools(db, service, clock),
   };
 }

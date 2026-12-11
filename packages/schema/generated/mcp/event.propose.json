@@ -291,6 +291,9 @@
             "items": {
               "type": "string"
             }
+          },
+          "today": {
+            "type": "string"
           }
         },
         "required": [
@@ -300,7 +303,8 @@
           "audience",
           "join_policy",
           "info",
-          "missing"
+          "missing",
+          "today"
         ],
         "additionalProperties": false
       }

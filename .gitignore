@@ -35,3 +35,4 @@ Thumbs.db
 
 # Next.js 生成
 next-env.d.ts
+tools/eval-event/.runs/
