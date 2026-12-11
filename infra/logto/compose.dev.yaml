@@ -1,0 +1,45 @@
+name: jiaoji-logto-dev
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: logto
+      POSTGRES_USER: logto
+      POSTGRES_PASSWORD: logto-dev-only
+    volumes:
+      - logto-dev-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "logto", "-d", "logto"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  logto:
+    image: ghcr.io/logto-io/logto@sha256:178f43826ac7fca253e1bb730ad6b18a969bec17894fd462ad655f8de4cd8bbf
+    depends_on:
+      postgres: { condition: service_healthy }
+      verification: { condition: service_started }
+    entrypoint: ["sh", "-c", "npm run cli db seed -- --swe && npm start"]
+    environment:
+      DB_URL: postgres://logto:logto-dev-only@postgres:5432/logto
+      ENDPOINT: http://localhost:${IDENTITY_DEV_PORT:-3311}
+      ADMIN_ENDPOINT: http://localhost:${IDENTITY_ADMIN_PORT:-3312}
+    ports:
+      - "127.0.0.1:${IDENTITY_DEV_PORT:-3311}:3001"
+      - "127.0.0.1:${IDENTITY_ADMIN_PORT:-3312}:3002"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3001/api/status || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 45s
+
+  verification:
+    image: node:24-alpine
+    command: ["node", "/mock/verification.mjs"]
+    volumes:
+      - ./mock-verification.mjs:/mock/verification.mjs:ro
+
+volumes:
+  logto-dev-db:

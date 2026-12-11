@@ -18,6 +18,8 @@
     "@modelcontextprotocol/sdk": "1.32.2",
     "drizzle-orm": "0.45.4",
     "hono": "^4.13.24",
+    "openid-client": "^6.9.1",
+    "pinyin-pro": "3.27.0",
     "redis": "^5.12.5"
   },
   "devDependencies": {
