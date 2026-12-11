@@ -1,0 +1,97 @@
+import { createHash, randomBytes } from "node:crypto";
+import { identityFlows, identityRateLimits, identitySessions, users } from "@jiaoji/db";
+import type { Db } from "@jiaoji/db";
+import { and, eq, gt, lte, sql } from "drizzle-orm";
+
+const opaqueToken = () => randomBytes(32).toString("base64url");
+const fingerprint = (value: string) => createHash("sha256").update(value).digest("hex");
+
+export function createAuthStore(db: Db, clock = () => new Date()) {
+  return {
+    async issueFlow<T>(payload: T, lifetime: number) {
+      const token = opaqueToken();
+      const now = clock();
+      await db.transaction(async (tx) => {
+        await tx.delete(identityFlows).where(lte(identityFlows.expiresAt, now));
+        await tx.insert(identityFlows).values({
+          tokenHash: fingerprint(token),
+          payload: JSON.stringify(payload),
+          expiresAt: new Date(now.getTime() + lifetime),
+        });
+      });
+      return token;
+    },
+    async readFlow<T>(token: string) {
+      const [row] = await db
+        .select({ payload: identityFlows.payload })
+        .from(identityFlows)
+        .where(
+          and(
+            eq(identityFlows.tokenHash, fingerprint(token)),
+            gt(identityFlows.expiresAt, clock()),
+          ),
+        );
+      return row ? (JSON.parse(row.payload) as T) : null;
+    },
+    async consumeFlow<T>(token: string) {
+      const [row] = await db
+        .delete(identityFlows)
+        .where(
+          and(
+            eq(identityFlows.tokenHash, fingerprint(token)),
+            gt(identityFlows.expiresAt, clock()),
+          ),
+        )
+        .returning({ payload: identityFlows.payload });
+      return row ? (JSON.parse(row.payload) as T) : null;
+    },
+    async issueSession(userId: string, lifetime: number) {
+      const token = opaqueToken();
+      const now = clock();
+      await db.transaction(async (tx) => {
+        await tx.delete(identitySessions).where(lte(identitySessions.expiresAt, now));
+        await tx.insert(identitySessions).values({
+          userId,
+          tokenHash: fingerprint(token),
+          expiresAt: new Date(now.getTime() + lifetime),
+        });
+      });
+      return token;
+    },
+    async session(token: string) {
+      const [row] = await db
+        .select({ account: users })
+        .from(identitySessions)
+        .innerJoin(users, eq(users.id, identitySessions.userId))
+        .where(
+          and(
+            eq(identitySessions.tokenHash, fingerprint(token)),
+            gt(identitySessions.expiresAt, clock()),
+            eq(users.status, "active"),
+          ),
+        );
+      return row?.account ?? null;
+    },
+    async revokeSession(token: string) {
+      await db.delete(identitySessions).where(eq(identitySessions.tokenHash, fingerprint(token)));
+    },
+    async allow(key: string, max: number, window: number) {
+      const now = clock();
+      const expiresAt = new Date(now.getTime() + window);
+      const [counter] = await db
+        .insert(identityRateLimits)
+        .values({ key, count: 1, expiresAt })
+        .onConflictDoUpdate({
+          target: identityRateLimits.key,
+          set: {
+            count: sql`case when ${identityRateLimits.expiresAt} <= ${now} then 1
+              else least(${identityRateLimits.count} + 1, ${max + 1}) end`,
+            expiresAt: sql`case when ${identityRateLimits.expiresAt} <= ${now}
+              then ${expiresAt} else ${identityRateLimits.expiresAt} end`,
+          },
+        })
+        .returning({ count: identityRateLimits.count });
+      return Boolean(counter && counter.count <= max);
+    },
+  };
+}
