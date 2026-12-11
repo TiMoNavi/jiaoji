@@ -1,0 +1,129 @@
+{
+  "schemaVersion": 2,
+  "owner": {
+    "handle": "bench-casual",
+    "displayName": "阿梨（虚构）"
+  },
+  "scope": "event:8c638195-42ca-4d1f-a0d9-bd8115b67fec",
+  "lens": "casual",
+  "layout": {
+    "template": "card",
+    "theme": {
+      "name": "default",
+      "accent": "#5b3df5",
+      "cover": "grid"
+    },
+    "blocks": [
+      {
+        "id": "b_Ben222",
+        "type": "cover",
+        "factIds": ["f_Bench222"],
+        "props": {},
+        "hidden": false,
+        "userLocked": false
+      },
+      {
+        "id": "b_Ben223",
+        "type": "interests",
+        "title": "最近在玩",
+        "factIds": ["f_Bench223", "f_Bench224", "f_Bench225"],
+        "props": {},
+        "hidden": false,
+        "userLocked": false
+      }
+    ]
+  },
+  "facts": [
+    {
+      "id": "f_Bench222",
+      "role": "identity",
+      "block": "cover",
+      "text": "周末在飞盘场和咖啡馆之间切换",
+      "data": {
+        "headline": "周末在飞盘场和咖啡馆之间切换"
+      },
+      "audience": "public",
+      "aiUse": ["build", "match_rank", "match_cite"],
+      "eventId": null,
+      "source": {
+        "kind": "interview",
+        "turn": 1
+      },
+      "status": "confirmed",
+      "rev": 1
+    },
+    {
+      "id": "f_Bench223",
+      "role": "interest",
+      "block": "interests",
+      "text": "飞盘：周六在江边打飞盘，可以找我借盘",
+      "data": {
+        "title": "飞盘",
+        "description": "周六在江边打飞盘，可以找我借盘",
+        "links": []
+      },
+      "audience": "public",
+      "aiUse": ["build", "match_rank", "match_cite"],
+      "eventId": null,
+      "source": {
+        "kind": "interview",
+        "turn": 2
+      },
+      "status": "confirmed",
+      "rev": 1
+    },
+    {
+      "id": "f_Bench224",
+      "role": "interest",
+      "block": "interests",
+      "text": "手冲咖啡与浅烘豆",
+      "data": {
+        "title": "手冲咖啡",
+        "description": "收集做浅烘手冲的店",
+        "links": [
+          {
+            "title": "咖啡馆地图",
+            "href": "https://example.com/coffee-map"
+          }
+        ]
+      },
+      "audience": "public",
+      "aiUse": ["build", "match_rank", "match_cite"],
+      "eventId": null,
+      "source": {
+        "kind": "interview",
+        "turn": 2
+      },
+      "status": "confirmed",
+      "rev": 1
+    },
+    {
+      "id": "f_Bench225",
+      "role": "interest",
+      "block": "interests",
+      "text": "科幻短篇书单",
+      "data": {
+        "title": "科幻短篇",
+        "description": "欢迎互相推荐最近读过的短篇",
+        "links": [
+          {
+            "title": "科幻书单",
+            "href": "https://example.com/scifi-list"
+          }
+        ]
+      },
+      "audience": "public",
+      "aiUse": ["build", "match_rank", "match_cite"],
+      "eventId": null,
+      "source": {
+        "kind": "interview",
+        "turn": 3
+      },
+      "status": "confirmed",
+      "rev": 1
+    }
+  ],
+  "meta": {
+    "view": "anyone"
+  }
+}

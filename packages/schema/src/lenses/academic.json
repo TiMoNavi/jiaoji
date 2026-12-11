@@ -4,8 +4,8 @@
   "blocks": {
     "cover": { "required": true },
     "about": { "required": true, "labels": { "nowLabel": "正在研究" } },
-    "publications": { "required": true },
-    "projects": { "enabled": true, "title": "研究项目" },
+    "publications": { "enabled": true },
+    "projects": { "required": true, "title": "论文与研究项目" },
     "experience": { "enabled": true, "title": "学术与工作经历" },
     "education": { "enabled": true },
     "offers": { "required": true, "title": "可以合作的方向" },
@@ -15,7 +15,7 @@
     "contact": { "required": true },
     "collaboration": { "enabled": false }
   },
-  "checklist": ["headline", "now", "publications>=1", "offers>=1", "seeking>=1", "contact>=1"],
+  "checklist": ["headline", "now", "projects>=1", "offers>=1", "seeking>=1", "contact>=1"],
   "question_bank": "lenses/academic.md",
   "default_layout": "academic",
   "order": [

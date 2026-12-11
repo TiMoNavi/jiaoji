@@ -1,0 +1,261 @@
+{
+  "schemaVersion": 2,
+  "owner": {
+    "handle": "bench-amber",
+    "displayName": "Amber / 加七"
+  },
+  "scope": "event:8c638195-42ca-4d1f-a0d9-bd8115b67fec",
+  "lens": "pro",
+  "layout": {
+    "template": "manual",
+    "theme": {
+      "name": "default",
+      "accent": "#5b3df5",
+      "cover": "grid"
+    },
+    "blocks": [
+      {
+        "id": "b_Ben222",
+        "type": "cover",
+        "factIds": ["f_Bench222"],
+        "props": {},
+        "hidden": false,
+        "userLocked": false
+      },
+      {
+        "id": "b_Ben223",
+        "type": "about",
+        "factIds": ["f_Bench223"],
+        "props": {},
+        "hidden": false,
+        "userLocked": false
+      },
+      {
+        "id": "b_Ben224",
+        "type": "experience",
+        "title": "经历",
+        "factIds": ["f_Bench224", "f_Bench225"],
+        "props": {},
+        "hidden": false,
+        "userLocked": false
+      },
+      {
+        "id": "b_Ben225",
+        "type": "offers",
+        "title": "我能帮你什么",
+        "factIds": ["f_Bench226", "f_Bench227"],
+        "props": {},
+        "hidden": false,
+        "userLocked": false
+      },
+      {
+        "id": "b_Ben226",
+        "type": "projects",
+        "title": "作品与案例",
+        "factIds": ["f_Bench228"],
+        "props": {},
+        "hidden": false,
+        "userLocked": false
+      },
+      {
+        "id": "b_Ben227",
+        "type": "collaboration",
+        "title": "怎样合作",
+        "factIds": ["f_Bench22B"],
+        "props": {},
+        "hidden": false,
+        "userLocked": false
+      },
+      {
+        "id": "b_Ben229",
+        "type": "interests",
+        "title": "生活与兴趣",
+        "factIds": ["f_Bench22A"],
+        "props": {},
+        "hidden": false,
+        "userLocked": false
+      }
+    ]
+  },
+  "facts": [
+    {
+      "id": "f_Bench222",
+      "role": "identity",
+      "block": "cover",
+      "text": "在内容、达人和 AI 的交叉处做品牌增长",
+      "data": {
+        "headline": "在内容、达人和 AI 的交叉处做品牌增长"
+      },
+      "audience": "public",
+      "aiUse": ["build", "match_rank", "match_cite"],
+      "eventId": null,
+      "source": {
+        "kind": "interview",
+        "turn": 1
+      },
+      "status": "confirmed",
+      "rev": 1
+    },
+    {
+      "id": "f_Bench223",
+      "role": "identity",
+      "block": "about",
+      "text": "Noumena 的融资公关与商业运营",
+      "data": {
+        "kind": "now",
+        "position": "Noumena 的融资公关与商业运营",
+        "paragraphs": []
+      },
+      "audience": "public",
+      "aiUse": ["build", "match_rank", "match_cite"],
+      "eventId": null,
+      "source": {
+        "kind": "interview",
+        "turn": 1
+      },
+      "status": "confirmed",
+      "rev": 1
+    },
+    {
+      "id": "f_Bench224",
+      "role": "evidence",
+      "block": "experience",
+      "text": "在 Bilibili 做达人营销与美食内容项目",
+      "data": {
+        "organization": "Bilibili",
+        "title": "高级达人营销",
+        "details": ["做过美食文化 IP 与达人合作"]
+      },
+      "audience": "public",
+      "aiUse": ["build", "match_rank", "match_cite"],
+      "eventId": null,
+      "source": {
+        "kind": "file",
+        "materialId": "bacd7a71-453d-4b8d-8b44-57c5156eef24",
+        "page": 1
+      },
+      "status": "confirmed",
+      "rev": 1
+    },
+    {
+      "id": "f_Bench225",
+      "role": "evidence",
+      "block": "experience",
+      "text": "在美团点评做内容运营与必吃榜个性测试",
+      "data": {
+        "organization": "美团点评",
+        "title": "内容运营",
+        "details": ["做过必吃榜个性测试"]
+      },
+      "audience": "public",
+      "aiUse": ["build", "match_rank", "match_cite"],
+      "eventId": null,
+      "source": {
+        "kind": "interview",
+        "turn": 2
+      },
+      "status": "confirmed",
+      "rev": 1
+    },
+    {
+      "id": "f_Bench226",
+      "role": "offer",
+      "block": "offers",
+      "text": "一起梳理 B 站达人合作切入点",
+      "data": {
+        "title": "一起梳理 B 站达人合作切入点",
+        "backedBy": ["f_Bench224"]
+      },
+      "audience": "public",
+      "aiUse": ["build", "match_rank", "match_cite"],
+      "eventId": null,
+      "source": {
+        "kind": "interview",
+        "turn": 3
+      },
+      "status": "confirmed",
+      "rev": 1
+    },
+    {
+      "id": "f_Bench227",
+      "role": "offer",
+      "block": "offers",
+      "text": "一起拆解内容互动玩法",
+      "data": {
+        "title": "一起拆解内容互动玩法",
+        "backedBy": ["f_Bench225"]
+      },
+      "audience": "public",
+      "aiUse": ["build", "match_rank", "match_cite"],
+      "eventId": null,
+      "source": {
+        "kind": "interview",
+        "turn": 3
+      },
+      "status": "confirmed",
+      "rev": 1
+    },
+    {
+      "id": "f_Bench228",
+      "role": "evidence",
+      "block": "projects",
+      "text": "PandaPal 团队项目，面向海外学生社群",
+      "data": {
+        "title": "PandaPal 社群",
+        "description": "参与联合创办面向海外学生的社群",
+        "contribution": "core"
+      },
+      "audience": "public",
+      "aiUse": ["build", "match_rank", "match_cite"],
+      "eventId": null,
+      "source": {
+        "kind": "interview",
+        "turn": 4
+      },
+      "status": "confirmed",
+      "rev": 1
+    },
+    {
+      "id": "f_Bench22A",
+      "role": "interest",
+      "block": "interests",
+      "text": "美股投资：关注市场与公司的长期变化",
+      "data": {
+        "title": "美股投资",
+        "description": "关注市场与公司的长期变化",
+        "links": []
+      },
+      "audience": "public",
+      "aiUse": ["build", "match_rank", "match_cite"],
+      "eventId": null,
+      "source": {
+        "kind": "interview",
+        "turn": 5
+      },
+      "status": "confirmed",
+      "rev": 1
+    },
+    {
+      "id": "f_Bench22B",
+      "role": "offer",
+      "block": "collaboration",
+      "text": "Coffee Chat 前先说清交流目标",
+      "data": {
+        "title": "Coffee Chat",
+        "description": "联系时先说下想交流的问题"
+      },
+      "audience": "public",
+      "aiUse": ["build", "match_rank", "match_cite"],
+      "eventId": null,
+      "source": {
+        "kind": "interview",
+        "turn": 5
+      },
+      "status": "confirmed",
+      "rev": 1
+    }
+  ],
+  "meta": {
+    "view": "anyone"
+  }
+}
