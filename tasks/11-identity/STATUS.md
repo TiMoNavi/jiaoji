@@ -4,7 +4,7 @@
 
 ## 状态
 
-2026-12-11，身份 API、迁移和独立 Logto 联调配置已实现。API 入口由主会话集成。Logto 浏览器短信登录链路待实际验收。
+2026-12-11，身份 API、迁移和独立 Logto 联调配置已实现。API 入口与 Agent 会话认证已接入，增量迁移在本机 PostgreSQL 执行通过。Logto 浏览器短信登录链路待实际验收。
 
 ## 已完成
 
@@ -23,7 +23,7 @@
 
 ## 对其他任务的请求
 
-- 10 在 API 入口挂载 `createIdentityModuleFromEnv().register`，将 `authenticate(request)` 交给访问受保护接口的模块。
+- 任务 10、12 已复用 `createIdentityModuleFromEnv().authenticate(request)`，后续受保护模块沿用这一入口。
 - 23 的公开入口需提供正式隐私政策、服务条款并接入登录和注册接口。公开画像消费 handle 解析结果。
 
 ## 交接说明
