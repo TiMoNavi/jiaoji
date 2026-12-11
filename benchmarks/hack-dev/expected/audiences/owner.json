@@ -1,0 +1,240 @@
+{
+  "schemaVersion": 2,
+  "owner": {
+    "handle": "bench-hack-dev",
+    "displayName": "小舟（虚构）"
+  },
+  "scope": "event:8c638195-42ca-4d1f-a0d9-bd8115b67fec",
+  "lens": "hackathon",
+  "layout": {
+    "template": "bento",
+    "theme": {
+      "name": "default",
+      "accent": "#5b3df5",
+      "cover": "grid"
+    },
+    "blocks": [
+      {
+        "id": "b_Ben222",
+        "type": "cover",
+        "factIds": ["f_Bench222"],
+        "props": {},
+        "hidden": false,
+        "userLocked": false
+      },
+      {
+        "id": "b_Ben223",
+        "type": "about",
+        "factIds": ["f_Bench223"],
+        "props": {},
+        "hidden": false,
+        "userLocked": false
+      },
+      {
+        "id": "b_Ben224",
+        "type": "seeking",
+        "title": "本场想找",
+        "factIds": ["f_Bench229"],
+        "props": {},
+        "hidden": false,
+        "userLocked": false
+      },
+      {
+        "id": "b_Ben225",
+        "type": "projects",
+        "title": "做过的东西",
+        "factIds": ["f_Bench225", "f_Bench226"],
+        "props": {},
+        "hidden": false,
+        "userLocked": false
+      },
+      {
+        "id": "b_Ben226",
+        "type": "offers",
+        "title": "我能负责的部分",
+        "factIds": ["f_Bench228"],
+        "props": {},
+        "hidden": false,
+        "userLocked": false
+      },
+      {
+        "id": "b_Ben227",
+        "type": "links",
+        "factIds": ["f_Bench227"],
+        "props": {},
+        "hidden": false,
+        "userLocked": false
+      },
+      {
+        "id": "b_Ben228",
+        "type": "interests",
+        "factIds": ["f_Bench224"],
+        "props": {},
+        "hidden": false,
+        "userLocked": false
+      }
+    ]
+  },
+  "facts": [
+    {
+      "id": "f_Bench222",
+      "role": "identity",
+      "block": "cover",
+      "text": "给传感器和小团队写工具",
+      "data": {
+        "headline": "给传感器和小团队写工具"
+      },
+      "audience": "public",
+      "aiUse": ["build", "match_rank", "match_cite"],
+      "eventId": null,
+      "source": {
+        "kind": "interview",
+        "turn": 1
+      },
+      "status": "confirmed",
+      "rev": 1
+    },
+    {
+      "id": "f_Bench223",
+      "role": "identity",
+      "block": "about",
+      "text": "大三，课余做开源小工具",
+      "data": {
+        "kind": "now",
+        "position": "大三，课余做开源小工具",
+        "paragraphs": []
+      },
+      "audience": "public",
+      "aiUse": ["build", "match_rank", "match_cite"],
+      "eventId": null,
+      "source": {
+        "kind": "interview",
+        "turn": 1
+      },
+      "status": "confirmed",
+      "rev": 1
+    },
+    {
+      "id": "f_Bench224",
+      "role": "interest",
+      "block": "interests",
+      "text": "焊板：周末在创客空间做小实验",
+      "data": {
+        "title": "焊板",
+        "description": "周末在创客空间做小实验",
+        "links": []
+      },
+      "audience": "public",
+      "aiUse": ["build", "match_rank", "match_cite"],
+      "eventId": null,
+      "source": {
+        "kind": "interview",
+        "turn": 1
+      },
+      "status": "confirmed",
+      "rev": 1
+    },
+    {
+      "id": "f_Bench225",
+      "role": "evidence",
+      "block": "projects",
+      "text": "三人团队的 CSV 原型，我负责命令行接口",
+      "data": {
+        "title": "传感器日志转 CSV",
+        "stack": ["Python"],
+        "contribution": "contributor",
+        "stage": "prototype"
+      },
+      "audience": "public",
+      "aiUse": ["build", "match_rank", "match_cite"],
+      "eventId": null,
+      "source": {
+        "kind": "user_edit"
+      },
+      "status": "confirmed",
+      "rev": 2
+    },
+    {
+      "id": "f_Bench226",
+      "role": "evidence",
+      "block": "projects",
+      "text": "做过轻量开源数据看板",
+      "data": {
+        "title": "数据看板",
+        "stack": ["TypeScript"]
+      },
+      "audience": "public",
+      "aiUse": ["build", "match_rank", "match_cite"],
+      "eventId": null,
+      "source": {
+        "kind": "interview",
+        "turn": 2
+      },
+      "status": "confirmed",
+      "rev": 1
+    },
+    {
+      "id": "f_Bench227",
+      "role": "link",
+      "block": "links",
+      "text": "代码主页",
+      "data": {
+        "title": "代码主页",
+        "href": "https://example.com/hack-dev",
+        "platform": "github",
+        "verification": "submitted"
+      },
+      "audience": "public",
+      "aiUse": ["build", "match_rank", "match_cite"],
+      "eventId": null,
+      "source": {
+        "kind": "link",
+        "url": "https://example.com/hack-dev"
+      },
+      "status": "confirmed",
+      "rev": 1
+    },
+    {
+      "id": "f_Bench228",
+      "role": "offer",
+      "block": "offers",
+      "text": "能负责传感器数据的可视化",
+      "data": {
+        "title": "能负责传感器数据的可视化",
+        "backedBy": ["f_Bench225", "f_Bench226"]
+      },
+      "audience": "public",
+      "aiUse": ["build", "match_rank", "match_cite"],
+      "eventId": null,
+      "source": {
+        "kind": "interview",
+        "turn": 3
+      },
+      "status": "confirmed",
+      "rev": 1
+    },
+    {
+      "id": "f_Bench229",
+      "role": "seek",
+      "block": "seeking",
+      "text": "周六前找懂 ESP32 的硬件队友",
+      "data": {
+        "title": "周六前找懂 ESP32 的硬件队友",
+        "detail": "当前未组队，优先硬件联调",
+        "status": "open"
+      },
+      "audience": "event",
+      "aiUse": ["build", "match_rank", "match_cite"],
+      "eventId": "8c638195-42ca-4d1f-a0d9-bd8115b67fec",
+      "source": {
+        "kind": "interview",
+        "turn": 4
+      },
+      "status": "confirmed",
+      "rev": 1
+    }
+  ],
+  "meta": {
+    "view": "owner"
+  }
+}

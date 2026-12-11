@@ -11,11 +11,23 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1189.0",
+    "@aws-sdk/s3-presigned-post": "^3.1189.0",
     "@hono/node-server": "^1.19.19",
     "@jiaoji/db": "workspace:*",
     "@jiaoji/policy": "workspace:*",
     "@jiaoji/schema": "workspace:*",
-    "hono": "^4.13.24"
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "bullmq": "^6.7.13",
+    "cheerio": "^1.2.0",
+    "drizzle-orm": "0.45.4",
+    "hono": "^4.13.24",
+    "ioredis": "^6.1.1",
+    "ipaddr.js": "^2.5.0",
+    "openid-client": "^6.9.1",
+    "pinyin-pro": "3.27.0",
+    "redis": "^5.12.5",
+    "zod": "~4.6.7"
   },
   "devDependencies": {
     "tsx": "^4.23.15",

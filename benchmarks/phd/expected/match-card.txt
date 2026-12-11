@@ -1,0 +1,4 @@
+evidence | 已发表论文《少样本图文对齐》，本人负责评测 | f_Bench224
+evidence | 《长尾检索失败分类》正在投稿，本人负责错误标注 | f_Bench225
+offer | 可共同设计低资源图文检索评测 | f_Bench226
+seek | 与工业质检团队探讨小样本评测 | f_Bench227

@@ -9,7 +9,10 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
-    "@jiaoji/schema": "workspace:*"
+    "@jiaoji/db": "workspace:*",
+    "@jiaoji/schema": "workspace:*",
+    "bullmq": "^6.7.13",
+    "ioredis": "^6.1.1"
   },
   "devDependencies": {
     "tsx": "^4.23.15",

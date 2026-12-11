@@ -1,0 +1,5 @@
+interest | 焊板：周末在创客空间做小实验 | f_Bench224
+evidence | 三人团队的 CSV 原型，我负责命令行接口 | f_Bench225
+evidence | 做过轻量开源数据看板 | f_Bench226
+offer | 能负责传感器数据的可视化 | f_Bench228
+seek | 周六前找懂 ESP32 的硬件队友 | f_Bench229

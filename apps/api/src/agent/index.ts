@@ -1,0 +1,230 @@
+import { randomUUID } from "node:crypto";
+import { setTimeout as wait } from "node:timers/promises";
+import { encodeSse, Uuid } from "@jiaoji/schema";
+import type { SseEvent } from "@jiaoji/schema";
+import type { Db } from "@jiaoji/db";
+import { stream } from "hono/streaming";
+import { bodyLimit } from "hono/body-limit";
+import { createClient } from "redis";
+import type { Context, Hono } from "hono";
+import { AppError } from "../app";
+import { createGateway, delegate, revoke, sameSecret } from "../mcp/gateway";
+import type { AgentTool } from "../mcp/gateway";
+import { createLibreChat } from "./librechat";
+import { redactContacts } from "./privacy";
+import { appendEvent, eventsAfter, releaseTurn, turnLock } from "./replay";
+import { createAgentStore } from "./store";
+
+export type Authenticate = (request: Request) => Promise<string | null>;
+
+function cursor(c: Context) {
+  const value = c.req.header("Last-Event-ID");
+  if (value === undefined) return 0;
+  if (!/^\d+$/.test(value) || !Number.isSafeInteger(Number(value))) {
+    throw new AppError("bad_request", "无效的 Last-Event-ID");
+  }
+  return Number(value);
+}
+
+export async function createAgentRuntime(
+  db: Db,
+  authenticate: Authenticate | undefined,
+  env = process.env,
+  tools: AgentTool[] = [],
+) {
+  const { LIBRECHAT_URL, LIBRECHAT_API_KEY, LIBRECHAT_ECHO_AGENT_ID, MCP_SERVICE_KEY, REDIS_URL } =
+    env;
+  if (
+    !LIBRECHAT_URL ||
+    !LIBRECHAT_API_KEY ||
+    !LIBRECHAT_ECHO_AGENT_ID ||
+    !MCP_SERVICE_KEY ||
+    !REDIS_URL
+  ) {
+    return undefined;
+  }
+  const devUserId = Uuid.safeParse(env.JIAOJI_AGENT_DEV_USER_ID);
+  const authenticateUser: Authenticate =
+    authenticate ??
+    (async (request) => {
+      if (env.NODE_ENV === "production" || !devUserId.success || !env.JIAOJI_AGENT_DEV_TOKEN)
+        return null;
+      return sameSecret(
+        request.headers.get("authorization") ?? undefined,
+        `Bearer ${env.JIAOJI_AGENT_DEV_TOKEN}`,
+      )
+        ? devUserId.data
+        : null;
+    });
+  const redis = createClient({
+    url: REDIS_URL,
+    disableOfflineQueue: true,
+    socket: {
+      connectTimeout: 5000,
+      reconnectStrategy: (attempt) => (attempt < 5 ? 500 : false),
+    },
+  });
+  redis.on("error", () => console.warn("Agent Redis 暂不可用"));
+  await redis.connect();
+  const store = createAgentStore(db);
+  const callAgent = createLibreChat(LIBRECHAT_URL, LIBRECHAT_API_KEY);
+  const gateway = createGateway(redis, store, MCP_SERVICE_KEY, tools);
+
+  async function identify(c: Context) {
+    const userId = await authenticateUser(c.req.raw);
+    if (!userId) throw new AppError("unauthorized", "请先登录");
+    const id = Uuid.safeParse(c.req.param("id"));
+    if (!id.success) throw new AppError("bad_request", "无效的对话 ID");
+    return { userId, id: id.data };
+  }
+
+  function eventStream(c: Context, id: string, after: number, until?: string) {
+    c.header("Content-Type", "text/event-stream; charset=utf-8");
+    c.header("Cache-Control", "no-cache, no-transform");
+    c.header("X-Accel-Buffering", "no");
+    return stream(c, async (output) => {
+      let nextHeartbeat = Date.now() + 15_000;
+      while (!output.aborted) {
+        const events = await eventsAfter(redis, id, after);
+        for (const event of events) {
+          await output.write(encodeSse(event));
+          after = event.id;
+          if (until && event.type === "message.done" && event.data.message_id === until) return;
+        }
+        if (events.length === 128) continue;
+        if (!(await redis.exists(turnLock(id)))) {
+          const tail = await eventsAfter(redis, id, after);
+          if (tail.length) continue;
+          return;
+        }
+        if (Date.now() >= nextHeartbeat) {
+          await output.write(": ping\n\n");
+          nextHeartbeat = Date.now() + 15_000;
+        }
+        await wait(150);
+      }
+    });
+  }
+
+  async function runTurn(
+    id: string,
+    userId: string,
+    runId: string,
+    content: ReturnType<typeof redactContacts>,
+    messageId: string,
+  ) {
+    let seq: number | undefined;
+    let answer = "";
+    let finish: Extract<SseEvent, { type: "message.done" }>["data"]["finish_reason"] = "stop";
+    try {
+      const turn = await store.begin({
+        conversationId: id,
+        runId,
+        messageId: randomUUID(),
+        model: LIBRECHAT_ECHO_AGENT_ID!,
+        content: content.text,
+      });
+      seq = turn.seq;
+      await appendEvent(redis, id, {
+        type: "message.started",
+        data: { message_id: messageId, role: "assistant", run_id: runId },
+      });
+      if (content.items.length) {
+        await appendEvent(redis, id, {
+          type: "ui.directive",
+          data: {
+            directive_id: randomUUID(),
+            tool: "ui.save_contact_prompt",
+            args: { items: content.items },
+          },
+        });
+      }
+      await delegate(redis, runId, { userId, conversationId: id, turn: seq });
+      for await (const delta of callAgent(
+        LIBRECHAT_ECHO_AGENT_ID!,
+        runId,
+        [...turn.context, { role: "user", content: content.text }],
+        AbortSignal.timeout(115_000),
+      )) {
+        if (delta.text) {
+          answer += delta.text;
+          await appendEvent(redis, id, {
+            type: "message.delta",
+            data: { message_id: messageId, delta: delta.text },
+          });
+        }
+        if (delta.finish) finish = delta.finish;
+      }
+    } catch {
+      finish = "error";
+    } finally {
+      await revoke(redis, runId).catch(() => undefined);
+      try {
+        if (seq !== undefined) {
+          await store.finish({
+            conversationId: id,
+            runId,
+            messageId,
+            seq: seq + 1,
+            content: redactContacts(answer).text,
+            status: finish === "error" ? "failed" : "completed",
+          });
+        }
+      } catch {
+        finish = "error";
+      }
+      try {
+        if (finish === "error") {
+          await appendEvent(redis, id, {
+            type: "run.error",
+            data: { code: "upstream_failed", message: "本轮对话未完成，请重试", retryable: true },
+          });
+        }
+        await appendEvent(redis, id, {
+          type: "message.done",
+          data: { message_id: messageId, finish_reason: finish },
+        });
+      } finally {
+        await releaseTurn(redis, id, runId);
+      }
+    }
+  }
+
+  function register(api: Hono) {
+    api.use(
+      "/conversations/:id/turns",
+      bodyLimit({
+        maxSize: 64 * 1024,
+        onError: () => {
+          throw new AppError("payload_too_large", "对话请求体超出限制");
+        },
+      }),
+    );
+    api.post("/conversations/:id/turns", async (c) => {
+      const { userId, id } = await identify(c);
+      const body: unknown = await c.req.json().catch(() => null);
+      const value = body && typeof body === "object" && "text" in body ? body.text : null;
+      if (typeof value !== "string" || !value.trim() || value.length > 8000) {
+        throw new AppError("validation_failed", "请输入 1 至 8000 字符的消息");
+      }
+      const after = cursor(c);
+      await store.create(id, userId);
+      if ((await store.owner(id)) !== userId) throw new AppError("not_found", "找不到此对话");
+      const runId = randomUUID();
+      const messageId = randomUUID();
+      if (!(await redis.set(turnLock(id), runId, { NX: true, EX: 150 }))) {
+        throw new AppError("conflict", "此对话已有一轮正在运行");
+      }
+      void runTurn(id, userId, runId, redactContacts(value), messageId).catch(() => {
+        console.warn("Agent 本轮状态写入失败");
+      });
+      return eventStream(c, id, after, messageId);
+    });
+    api.get("/conversations/:id/stream", async (c) => {
+      const { userId, id } = await identify(c);
+      if ((await store.owner(id)) !== userId) throw new AppError("not_found", "找不到此对话");
+      return eventStream(c, id, cursor(c));
+    });
+  }
+  return { register, gateway, close: () => redis.quit() };
+}

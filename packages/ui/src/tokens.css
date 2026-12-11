@@ -1,0 +1,71 @@
+/* 来源：references/homepage/app/globals.css 与 refinements.css。 */
+@font-face {
+  font-family: Inter;
+  src: url("./fonts/inter-latin.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+2074, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: "Bricolage Grotesque";
+  src: url("./fonts/bricolage-grotesque-latin.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 500 700;
+  font-display: swap;
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+2074, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+:root {
+  color-scheme: light;
+  --font-chinese:
+    "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", "Source Han Sans SC", system-ui,
+    sans-serif;
+  --font-body: Inter, var(--font-chinese);
+  --font-display: "Bricolage Grotesque", var(--font-chinese);
+  --background: #ffffff;
+  --foreground: #13111c;
+  --card: #ffffff;
+  --card-foreground: #13111c;
+  --popover: #ffffff;
+  --popover-foreground: #13111c;
+  --primary: #5b3df5;
+  --primary-foreground: #ffffff;
+  --secondary: #eeeaff;
+  --secondary-foreground: #5b3df5;
+  --muted: #f7f5ff;
+  --muted-foreground: #6e6c7e;
+  --accent: #f7f5ff;
+  --accent-foreground: #5b3df5;
+  --destructive: #b42318;
+  --border: #e8e6f0;
+  --input: #8f89a5;
+  --ring: #5b3df5;
+  --lime: #d9f85f;
+  --night: #16122b;
+  --body: #4a4858;
+  --radius: 0.75rem;
+  --space: 0.25rem;
+  --size-caption: 0.75rem;
+  --size-body: 1rem;
+  --size-section: 2.125rem;
+  --size-display: 4.75rem;
+  --shadow-card:
+    inset 0 1px 0 white, 0 14px 36px -19px color-mix(in srgb, var(--primary) 35%, transparent);
+  --shadow-popover: 0 22px 65px -28px color-mix(in srgb, var(--night) 40%, transparent);
+  --aui-primary: var(--primary);
+  --aui-on-primary: var(--primary-foreground);
+  --aui-font: var(--font-body);
+  --aui-focus: var(--ring);
+  --aui-ink: var(--foreground);
+  --aui-muted: var(--muted-foreground);
+  --aui-surface: var(--card);
+  --aui-subtle: var(--muted);
+  --aui-border: var(--border);
+  --aui-radius: var(--radius);
+}

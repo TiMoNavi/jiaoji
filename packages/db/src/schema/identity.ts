@@ -1,6 +1,16 @@
 /** 身份与同意（08 第 2.1 节）。11 在此基础上增量修改。 */
 import { sql } from "drizzle-orm";
-import { check, pgTable, primaryKey, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
+import {
+  check,
+  index,
+  integer,
+  pgTable,
+  primaryKey,
+  text,
+  timestamp,
+  unique,
+  uuid,
+} from "drizzle-orm/pg-core";
 import { citext } from "./_types";
 
 export const users = pgTable(
@@ -9,6 +19,7 @@ export const users = pgTable(
     id: uuid("id").primaryKey().defaultRandom(),
     /** 主页地址（D4），大小写不敏感 */
     handle: citext("handle").unique(),
+    handleChangedAt: timestamp("handle_changed_at", { withTimezone: true }),
     displayName: text("display_name").notNull(),
     /** 只存年龄段，不存出生年份（D5） */
     ageBand: text("age_band").notNull().default("unknown"),
@@ -29,7 +40,7 @@ export const identities = pgTable(
     userId: uuid("user_id")
       .notNull()
       .references(() => users.id),
-    /** wechat_mp | wechat_open | phone | email | github */
+    /** logto | wechat_mp | wechat_open | phone | email | github */
     provider: text("provider").notNull(),
     /** openid / 手机号哈希 / 邮箱哈希 / GitHub id */
     subject: text("subject").notNull(),
@@ -37,8 +48,56 @@ export const identities = pgTable(
     unionId: text("union_id"),
     verifiedAt: timestamp("verified_at", { withTimezone: true }),
   },
-  (t) => [unique("identities_provider_subject_key").on(t.provider, t.subject)],
+  (t) => [
+    unique("identities_provider_subject_key").on(t.provider, t.subject),
+    index("identities_union_id_idx")
+      .on(t.unionId)
+      .where(sql`${t.unionId} IS NOT NULL`),
+  ],
 );
+
+export const handleRedirects = pgTable(
+  "handle_redirects",
+  {
+    handle: citext("handle").primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  },
+  (t) => [index("handle_redirects_user_idx").on(t.userId)],
+);
+
+export const identitySessions = pgTable(
+  "identity_sessions",
+  {
+    tokenHash: text("token_hash").primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  },
+  (t) => [
+    index("identity_sessions_user_idx").on(t.userId),
+    index("identity_sessions_expiry_idx").on(t.expiresAt),
+  ],
+);
+
+export const identityFlows = pgTable(
+  "identity_flows",
+  {
+    tokenHash: text("token_hash").primaryKey(),
+    payload: text("payload").notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  },
+  (t) => [index("identity_flows_expiry_idx").on(t.expiresAt)],
+);
+
+export const identityRateLimits = pgTable("identity_rate_limits", {
+  key: text("key").primaryKey(),
+  count: integer("count").notNull(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+});
 
 export const consents = pgTable(
   "consents",

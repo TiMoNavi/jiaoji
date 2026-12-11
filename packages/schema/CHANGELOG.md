@@ -2,6 +2,15 @@
 
 改契约的提交必须同时更新本文件，并在受影响任务的 STATUS.md 中留言。日期用绝对日期。
 
+## 2026-12-11 · 任务 11 身份数据迁移
+
+- PostgreSQL 增量迁移为身份域增加服务器端会话、短时登录流程、登录计数和历史 handle，并增加 `users.handle_changed_at` 与微信 unionid 查询索引。现有共享 Zod 结构和领域事件契约保持原样。
+
+## 2026-12-11 · 任务 22 · 内置镜头
+
+- 更新职业、黑客松和休闲镜头的提示与栏目文案。休闲镜头生活照可跳过。
+- 学术镜头的覆盖项改用 P1 已注册的 `projects>=1`，暂以「论文与研究项目」呈现已确认的论文和项目。正式论文积木注册后可继续按 `publications` 展示。
+
 ## 0.1.0 · 2026-12-10 · 任务 00 建立基线
 
 - 基础枚举：`Audience`、`AiUse`、`ViewerKind`、`AgeBand`、`EventKind`、`LensKind`、`TemplateId`、`ImageRef`。

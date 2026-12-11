@@ -1,0 +1,199 @@
+{
+  "schemaVersion": 2,
+  "owner": {
+    "handle": "bench-phd",
+    "displayName": "祁禾（虚构）"
+  },
+  "scope": "event:8c638195-42ca-4d1f-a0d9-bd8115b67fec",
+  "lens": "academic",
+  "layout": {
+    "template": "academic",
+    "theme": {
+      "name": "default",
+      "accent": "#5b3df5",
+      "cover": "grid"
+    },
+    "blocks": [
+      {
+        "id": "b_Ben222",
+        "type": "cover",
+        "factIds": ["f_Bench222"],
+        "props": {},
+        "hidden": false,
+        "userLocked": false
+      },
+      {
+        "id": "b_Ben223",
+        "type": "about",
+        "factIds": ["f_Bench223"],
+        "props": {},
+        "hidden": false,
+        "userLocked": false
+      },
+      {
+        "id": "b_Ben224",
+        "type": "projects",
+        "title": "论文与研究项目",
+        "factIds": ["f_Bench224", "f_Bench225"],
+        "props": {},
+        "hidden": false,
+        "userLocked": false
+      },
+      {
+        "id": "b_Ben225",
+        "type": "offers",
+        "title": "可以合作的方向",
+        "factIds": ["f_Bench226"],
+        "props": {},
+        "hidden": false,
+        "userLocked": false
+      },
+      {
+        "id": "b_Ben226",
+        "type": "seeking",
+        "factIds": ["f_Bench227", "f_Bench228"],
+        "props": {},
+        "hidden": false,
+        "userLocked": false
+      }
+    ]
+  },
+  "facts": [
+    {
+      "id": "f_Bench222",
+      "role": "identity",
+      "block": "cover",
+      "text": "研究少样本条件下的图文检索",
+      "data": {
+        "headline": "研究少样本条件下的图文检索"
+      },
+      "audience": "public",
+      "aiUse": ["build", "match_rank", "match_cite"],
+      "eventId": null,
+      "source": {
+        "kind": "interview",
+        "turn": 1
+      },
+      "status": "confirmed",
+      "rev": 1
+    },
+    {
+      "id": "f_Bench223",
+      "role": "identity",
+      "block": "about",
+      "text": "定位多模态检索在长尾类别上的失败原因",
+      "data": {
+        "kind": "now",
+        "position": "定位多模态检索在长尾类别上的失败原因",
+        "paragraphs": []
+      },
+      "audience": "public",
+      "aiUse": ["build", "match_rank", "match_cite"],
+      "eventId": null,
+      "source": {
+        "kind": "interview",
+        "turn": 1
+      },
+      "status": "confirmed",
+      "rev": 1
+    },
+    {
+      "id": "f_Bench224",
+      "role": "evidence",
+      "block": "projects",
+      "text": "已发表论文《少样本图文对齐》，本人负责评测",
+      "data": {
+        "title": "少样本图文对齐",
+        "description": "已发表。本人负责评测。",
+        "contribution": "contributor"
+      },
+      "audience": "public",
+      "aiUse": ["build", "match_rank", "match_cite"],
+      "eventId": null,
+      "source": {
+        "kind": "interview",
+        "turn": 2
+      },
+      "status": "confirmed",
+      "rev": 1
+    },
+    {
+      "id": "f_Bench225",
+      "role": "evidence",
+      "block": "projects",
+      "text": "《长尾检索失败分类》正在投稿，本人负责错误标注",
+      "data": {
+        "title": "长尾检索失败分类",
+        "description": "正在投稿。本人负责错误标注。",
+        "contribution": "contributor"
+      },
+      "audience": "public",
+      "aiUse": ["build", "match_rank", "match_cite"],
+      "eventId": null,
+      "source": {
+        "kind": "interview",
+        "turn": 2
+      },
+      "status": "confirmed",
+      "rev": 1
+    },
+    {
+      "id": "f_Bench226",
+      "role": "offer",
+      "block": "offers",
+      "text": "可共同设计低资源图文检索评测",
+      "data": {
+        "title": "可共同设计低资源图文检索评测",
+        "backedBy": ["f_Bench224", "f_Bench225"]
+      },
+      "audience": "public",
+      "aiUse": ["build", "match_rank", "match_cite"],
+      "eventId": null,
+      "source": {
+        "kind": "interview",
+        "turn": 3
+      },
+      "status": "confirmed",
+      "rev": 1
+    },
+    {
+      "id": "f_Bench227",
+      "role": "seek",
+      "block": "seeking",
+      "text": "与工业质检团队探讨小样本评测",
+      "data": {
+        "title": "与工业质检团队探讨小样本评测",
+        "status": "open"
+      },
+      "audience": "event",
+      "aiUse": ["build", "match_rank", "match_cite"],
+      "eventId": "8c638195-42ca-4d1f-a0d9-bd8115b67fec",
+      "source": {
+        "kind": "interview",
+        "turn": 3
+      },
+      "status": "confirmed",
+      "rev": 1
+    },
+    {
+      "id": "f_Bench228",
+      "role": "seek",
+      "block": "seeking",
+      "text": "了解多模态检索方向的博后机会",
+      "data": {
+        "title": "了解多模态检索方向的博后机会",
+        "status": "open"
+      },
+      "audience": "owner",
+      "aiUse": ["build"],
+      "eventId": "8c638195-42ca-4d1f-a0d9-bd8115b67fec",
+      "source": {
+        "kind": "interview",
+        "turn": 3
+      },
+      "status": "confirmed",
+      "rev": 1
+    }
+  ],
+  "meta": {}
+}

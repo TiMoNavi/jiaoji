@@ -1,0 +1,81 @@
+import { agentRuns, conversations, messages, toolCalls } from "@jiaoji/db";
+import type { Db } from "@jiaoji/db";
+import { and, desc, eq, isNull } from "drizzle-orm";
+import type { AgentMessage } from "./librechat";
+
+export function createAgentStore(db: Db) {
+  return {
+    async owner(id: string) {
+      const [row] = await db
+        .select({ userId: conversations.userId })
+        .from(conversations)
+        .where(and(eq(conversations.id, id), isNull(conversations.deletedAt)));
+      return row?.userId;
+    },
+    async create(id: string, userId: string) {
+      await db
+        .insert(conversations)
+        .values({ id, userId, module: "profile" })
+        .onConflictDoNothing();
+    },
+    async begin(input: {
+      conversationId: string;
+      runId: string;
+      messageId: string;
+      model: string;
+      content: string;
+    }) {
+      const { conversationId, runId, model, messageId, content } = input;
+      return db.transaction(async (tx) => {
+        const history = await tx
+          .select({ role: messages.role, content: messages.content, seq: messages.seq })
+          .from(messages)
+          .where(eq(messages.conversationId, conversationId))
+          .orderBy(desc(messages.seq))
+          .limit(20);
+        const seq = (history[0]?.seq ?? 0) + 1;
+        await tx
+          .insert(messages)
+          .values({ id: messageId, conversationId, role: "user", content, seq });
+        await tx
+          .insert(agentRuns)
+          .values({ runId, conversationId, model, status: "running", startedAt: new Date() });
+        const context: AgentMessage[] = history
+          .reverse()
+          .flatMap(({ role, content }) =>
+            content && (role === "assistant" || role === "user") ? [{ role, content }] : [],
+          );
+        return { seq, context };
+      });
+    },
+    async finish(input: {
+      conversationId: string;
+      runId: string;
+      messageId: string;
+      content: string;
+      seq: number;
+      status: string;
+    }) {
+      const { conversationId, runId, messageId, content, seq, status } = input;
+      await db.transaction(async (tx) => {
+        if (content) {
+          await tx
+            .insert(messages)
+            .values({ id: messageId, conversationId, content, seq, role: "assistant" });
+        }
+        const now = new Date();
+        await tx
+          .update(agentRuns)
+          .set({ status, finishedAt: now })
+          .where(eq(agentRuns.runId, runId));
+        await tx
+          .update(conversations)
+          .set({ updatedAt: now })
+          .where(eq(conversations.id, conversationId));
+      });
+    },
+    async audit(runId: string, seq: number, tool: string, ok: boolean) {
+      await db.insert(toolCalls).values({ runId, seq, tool, ok, createdAt: new Date() });
+    },
+  };
+}

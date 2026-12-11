@@ -1,0 +1,5 @@
+services:
+  librechat:
+    environment:
+      CONFIG_PATH: /app/jiaoji/.local/runtime.yaml
+      MCP_SERVICE_KEY: ${MCP_SERVICE_KEY:?请在运行时环境文件中配置 MCP_SERVICE_KEY}

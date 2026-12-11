@@ -1,6 +1,6 @@
 {
   "lens": "hackathon",
-  "tone": "利落、口语化，少用形容词",
+  "tone": "利落、口语化；从已完成的作品追问本人负责的部分与本场缺的队友",
   "blocks": {
     "cover": { "required": true },
     "about": { "required": true },

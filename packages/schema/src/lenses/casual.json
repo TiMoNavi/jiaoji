@@ -1,11 +1,11 @@
 {
   "lens": "casual",
-  "tone": "轻松、有画面感；像朋友介绍朋友",
+  "tone": "轻松、有画面感；从具体的周末活动和喜欢的事开始",
   "blocks": {
     "cover": { "required": true },
     "about": { "enabled": true },
     "interests": { "required": true, "title": "最近在玩" },
-    "gallery": { "required": true },
+    "gallery": { "enabled": true, "title": "周末随手拍" },
     "seeking": { "required": true, "title": "今天想认识" },
     "ask_me": { "enabled": true },
     "links": { "enabled": true },

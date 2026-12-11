@@ -107,7 +107,7 @@ docs/design/      本设计方案
 | MSW | 2.15 | 3.0 刚发布，暂不升 |
 | PGlite | 0.3 | 只用于测试：内存 Postgres + pgvector + citext，迁移测试不需要 Docker |
 
-Tailwind、radix-ui、motion、assistant-ui、Puck 的版本由 13、14、20 在引入时确定，并补充到这里。
+Tailwind CSS 和 Turbopack CSS loader 使用 4.3。基础组件沿用 Radix Vega，使用 Radix Avatar、Dialog 1.3 和 Slot 1.5。动效使用 Motion 12。assistant-ui、Puck 的版本由 14、20 在引入时补充。
 
 ### 事实 ID
 
@@ -147,6 +147,12 @@ Tailwind、radix-ui、motion、assistant-ui、Puck 的版本由 13、14、20 在
 - **入口按钮**：“加入并做名片”改为“立即报名”。
 - **参考过但不采用**：[influencer-event-ops-skill](https://github.com/hiamberhuang/influencer-event-ops-skill) 面向达人活动的运营管理（排期、预算、邀约、座位），超出需要，仓库也没有开源许可证。
 - **影响任务**：30、31、32 缩小范围；23 改入口页；20 不再需要为活动主页提供积木机制。
+
+## D40 推荐首版的召回与排序（2026-12-11，任务 40）
+
+- 任务 41 首版使用 A 的混合召回，结合全文、向量和「想找 × 能给」。候选保留同好和反向互补配额，按双向关系、当前时段和曝光上限确定性排序。理由从通过可见性和 `match_cite` 判定的事实生成，带事实 ID，在展示前复验。
+- 300 份合成画像上三个规则原型公开 Recall@5 都达到 144/144。12 个公开查询的 DeepSeek 抽样中，三种模型方案的理由忠实度均低于 40%。B 的卡片输入量更大，C 的额外放大调用使延迟增加，先保留为实验。指标、计费和样本限制见[任务 40 实验报告](../../research/match/report.md)。
+- 仅排名可用的隐藏信号留在双盲路径。首版公开推荐和理由独立于该信号，双盲发布按 09 的分期。
 
 ## 尚待用户确认
 

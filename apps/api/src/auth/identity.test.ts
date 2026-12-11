@@ -1,0 +1,256 @@
+import { createTestDb } from "@jiaoji/db/testing";
+import { identities, outbox, users } from "@jiaoji/db";
+import type { Db } from "@jiaoji/db";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createApp } from "../app";
+import { createIdentityModule } from ".";
+import { createAccountService, day } from "../account/service";
+import type { Identity } from "../account/service";
+import { verifiedIdentities } from "./logto";
+import { createAuthStore } from "./store";
+
+const origin = "https://jiaoji.test";
+const settings = {
+  issuer: new URL("https://logto.test/oidc"),
+  callback: new URL("/api/auth/callback", origin),
+  clientId: "test",
+  clientSecret: "test",
+  identityKey: "test-only-identity-hash-key-long-enough",
+  secure: true,
+  activateWechat: true,
+  wechatTargets: { mp: "wechat", open: "wechat-web" },
+  versions: { terms: "v1", privacy: "v1", match: "v1" },
+};
+const fakeLogin = {
+  async start(returnTo: string) {
+    return {
+      flow: { returnTo, state: "verified", nonce: "nonce", verifier: "verifier" },
+      url: new URL("https://logto.test/oidc/auth"),
+    };
+  },
+  async finish() {
+    return verifiedIdentities(
+      { sub: "test-phone", phone_number: "8613800012345", phone_number_verified: true },
+      settings,
+    );
+  },
+};
+
+function cookie(response: Response, name: string) {
+  return (
+    response.headers
+      .getSetCookie()
+      .find((value) => value.startsWith(`${name}=`))
+      ?.split(";")[0] ?? ""
+  );
+}
+
+describe("身份与账号", () => {
+  let testDb: Awaited<ReturnType<typeof createTestDb>>;
+  let now: Date;
+  let identity: ReturnType<typeof createIdentityModule>;
+  let app: ReturnType<typeof createApp>["app"];
+
+  beforeAll(async () => {
+    testDb = await createTestDb();
+    now = new Date("2026-12-11T00:00:00Z");
+    // Drizzle 的 PGlite 测试驱动与运行时共用 SQL 查询接口。
+    const db = testDb.db as unknown as Db;
+    identity = createIdentityModule(db, settings, fakeLogin, () => now);
+    app = createApp([identity.register]).app;
+  }, 60_000);
+
+  afterAll(async () => testDb?.pg.close());
+
+  async function login() {
+    const start = await app.request(`${origin}/api/auth/login?return_to=%2Fworkspace`);
+    expect(start.status).toBe(303);
+    expect(start.headers.getSetCookie().join(" ")).toMatch(/HttpOnly; Secure; SameSite=Lax/i);
+    const headers = { Cookie: cookie(start, "jiaoji_login") };
+    return [
+      await app.request(`${origin}/api/auth/callback?code=example`, { headers }),
+      headers,
+    ] as const;
+  }
+
+  it("拒绝未满 14 岁，完成注册后可访问受保护接口，重复登录使用同一账号", async () => {
+    const [callback, callbackHeaders] = await login();
+    expect(callback.headers.get("Location")).toBe("/api/auth/register");
+    expect(
+      (await app.request(`${origin}/api/auth/callback?code=example`, { headers: callbackHeaders }))
+        .status,
+    ).toBe(401);
+    const registration = cookie(callback, "jiaoji_registration");
+    expect(
+      (await app.request(`${origin}/api/auth/register`, { headers: { Cookie: registration } }))
+        .status,
+    ).toBe(200);
+    const headers = { Cookie: registration, Origin: origin, "Content-Type": "application/json" };
+    const form = {
+      display_name: "张三",
+      birth_year: 2015,
+      terms_version: "v1",
+      privacy_version: "v1",
+    };
+    const underage = await app.request(`${origin}/api/auth/register`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify(form),
+    });
+    expect(underage.status).toBe(451);
+    expect(await testDb.db.select().from(users)).toHaveLength(0);
+    const registered = await app.request(`${origin}/api/auth/register`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ ...form, birth_year: 2008 }),
+    });
+    expect(registered.status).toBe(201);
+    const user = (await registered.json()) as { id: string };
+    expect(user).toMatchObject({
+      age_band: "adult",
+      handle: expect.stringMatching(/^zhang-san-[a-z0-9]{4}$/),
+    });
+    expect(user).not.toHaveProperty("birth_year");
+    const session = cookie(registered, "jiaoji_session");
+    const me = await app.request(`${origin}/api/account/me`, { headers: { Cookie: session } });
+    expect(await me.json()).toMatchObject({ id: user.id });
+    expect(await identity.authenticate(new Request(origin, { headers: { Cookie: session } }))).toBe(
+      user.id,
+    );
+    const [repeat] = await login();
+    expect(repeat.headers.get("Location")).toBe("/workspace");
+    expect(
+      await identity.authenticate(
+        new Request(origin, { headers: { Cookie: cookie(repeat, "jiaoji_session") } }),
+      ),
+    ).toBe(user.id);
+    const claims = await testDb.db.select().from(identities);
+    expect(claims).toHaveLength(2);
+    expect(claims.every((claim) => !claim.subject.includes("13800012345"))).toBe(true);
+  });
+
+  it("处理保留词、地址冲突、90 天跳转和 30 天改名限制", async () => {
+    const accounts = createAccountService(testDb.db as unknown as Db, settings.versions, () => now);
+    const account = await accounts.onboard([{ provider: "logto", subject: "handle-1" }], {
+      displayName: "甲",
+      birthYear: 2000,
+      termsVersion: "v1",
+      privacyVersion: "v1",
+    });
+    const second = await accounts.onboard([{ provider: "logto", subject: "handle-2" }], {
+      displayName: "乙",
+      birthYear: 2000,
+      termsVersion: "v1",
+      privacyVersion: "v1",
+    });
+    await expect(accounts.rename(account.id, "admin")).rejects.toMatchObject({
+      code: "validation_failed",
+    });
+    await expect(accounts.rename(account.id, second.handle!)).rejects.toMatchObject({
+      code: "conflict",
+    });
+    await accounts.rename(account.id, "first-name");
+    await expect(accounts.rename(account.id, "next-name")).rejects.toMatchObject({
+      code: "conflict",
+    });
+    await expect(accounts.rename(second.id, account.handle!)).rejects.toMatchObject({
+      code: "conflict",
+    });
+    expect(await accounts.lookupHandle(account.handle!)).toEqual({
+      handle: "first-name",
+      redirect: true,
+    });
+    now = new Date(now.getTime() + 30 * day);
+    await accounts.rename(account.id, "next-name");
+    expect(await accounts.lookupHandle(account.handle!)).toEqual({
+      handle: "next-name",
+      redirect: true,
+    });
+    now = new Date(now.getTime() + 60 * day);
+    expect(await accounts.lookupHandle(account.handle!)).toBeNull();
+    await expect(accounts.rename(second.id, account.handle!)).resolves.toHaveProperty(
+      "handle",
+      account.handle,
+    );
+  });
+
+  it("通过已验证手机号和微信 unionid 关联账号", async () => {
+    const accounts = createAccountService(testDb.db as unknown as Db, settings.versions);
+    const claims = verifiedIdentities(
+      {
+        sub: "wx-origin",
+        phone_number: "8613800054321",
+        phone_number_verified: true,
+        identities: { wechat: { userId: "mp-id", details: { unionid: "union" } } },
+      },
+      settings,
+    );
+    const account = await accounts.onboard(claims, {
+      displayName: "微信用户",
+      birthYear: 2000,
+      termsVersion: "v1",
+      privacyVersion: "v1",
+    });
+    for (const matched of [
+      verifiedIdentities(
+        { sub: "second-phone", phone_number: "+8613800054321", phone_number_verified: true },
+        settings,
+      ),
+      verifiedIdentities(
+        {
+          sub: "wx-web",
+          identities: { "wechat-web": { userId: "open-id", details: { unionId: "union" } } },
+        },
+        settings,
+      ),
+    ]) {
+      expect((await accounts.signIn(matched))?.id).toBe(account.id);
+    }
+    const unverified: Identity[] = verifiedIdentities(
+      { sub: "unknown", phone_number: "8613800054321" },
+      settings,
+    );
+    expect(await accounts.signIn(unverified)).toBeUndefined();
+  });
+
+  it("原子记录撤回推荐授权和注销事件，并撤销会话", async () => {
+    const db = testDb.db as unknown as Db;
+    const accounts = createAccountService(db, settings.versions, () => now);
+    const store = createAuthStore(db, () => now);
+    const account = await accounts.onboard([{ provider: "logto", subject: "consent-user" }], {
+      displayName: "账号",
+      birthYear: 2000,
+      termsVersion: "v1",
+      privacyVersion: "v1",
+    });
+    const token = await store.issueSession(account.id, 60_000);
+    const headers = {
+      Cookie: `jiaoji_session=${token}`,
+      Origin: origin,
+      "Content-Type": "application/json",
+    };
+    const consent = (granted: boolean, originValue = origin) =>
+      app.request(`${origin}/api/account/consents/match`, {
+        method: "PATCH",
+        headers: { ...headers, Origin: originValue },
+        body: JSON.stringify({ granted, policy_version: "v1" }),
+      });
+    expect((await consent(true, "https://other.test")).status).toBe(403);
+    expect((await consent(true)).status).toBe(204);
+    expect((await consent(false)).status).toBe(204);
+    expect((await consent(false)).status).toBe(204);
+    expect(
+      (await app.request(`${origin}/api/account/me`, { method: "DELETE", headers })).status,
+    ).toBe(202);
+    expect(await store.session(token)).toBeNull();
+    const events = (await testDb.db.select().from(outbox)).filter(
+      (event) => event.key === account.id,
+    );
+    expect(events.map((event) => event.topic)).toEqual([
+      "consent.changed",
+      "consent.changed",
+      "account.deletion_requested",
+    ]);
+    expect(events[1]?.payload).toMatchObject({ granted: false, purpose: "match" });
+  });
+});

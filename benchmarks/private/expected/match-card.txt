@@ -1,0 +1,6 @@
+evidence | 社区手册测试，参与访客走查 | f_Bench224
+evidence | 为工坊设计志愿者流程 | f_Bench225
+offer | 可以帮做可达性走查 | f_Bench226
+offer | 可以梳理志愿者培训流程 | f_Bench227
+seek | 找语音导览原型团队交流一次 | f_Bench229
+interest | 木工：偶尔做小木件 | f_Bench22A

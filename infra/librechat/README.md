@@ -19,3 +19,38 @@ powershell -NoProfile -File infra/librechat/submit-link.ps1 -Url https://github.
 ```
 
 在 Agent 对话里发送登记过的链接，并要求读取仓库、调用画像占位工具、以 HTML Artifact 展示结果。GitHub 支持公开账号和仓库首页。MDN、英文 Wikipedia 和 example.com 支持读取公开 HTTPS 页面。占位工具只返回状态。
+
+## 无头回声链路
+
+在本机忽略文件 `infra/.local/runtime.env` 中配置以下变量。两个本地联调密钥均使用随机值。
+
+| 变量 | 本地用途 |
+| --- | --- |
+| `API_HOST` | Docker Desktop 从容器连到宿主机时设为 `0.0.0.0` |
+| `LIBRECHAT_URL` | 默认为 `http://127.0.0.1:3080` |
+| `MCP_SERVICE_KEY` | LibreChat 到交集 MCP 网关的共享服务密钥 |
+| `LIBRECHAT_API_KEY`、`LIBRECHAT_ECHO_AGENT_ID` | 首次启动可用 `bootstrap` 值，初始化脚本填入真实值 |
+| `JIAOJI_AGENT_DEV_TOKEN`、`JIAOJI_AGENT_DEV_USER_ID` | 仅供未启用身份模块的本地回声冒烟使用。用户 ID 为 UUID |
+
+先生成联调配置并启动 API。
+
+```bash
+node --env-file=infra/.local/runtime.env infra/librechat/prepare-runtime.mjs
+node --env-file=infra/.env --env-file=infra/.local/runtime.env --import tsx apps/api/src/index.ts
+```
+
+在另一个终端启动启用了 Remote Agents API 的 LibreChat。使用 [基础环境](../README.md) 的命令启动其余 Compose 服务。
+
+```bash
+docker compose -f infra/compose.yaml -f infra/librechat/runtime.compose.yaml --env-file infra/.env --env-file infra/.local/runtime.env up -d --wait librechat
+docker compose -f infra/compose.yaml --env-file infra/.env exec librechat node config/create-user.js runtime@jiaoji.local "Jiaoji Runtime" jiaoji-runtime --email-verified=true
+```
+
+将服务账号的 `email` 和 `password` 写入本机忽略文件 `infra/.local/runtime-login.json`，然后执行初始化并重启 API。
+
+```bash
+node infra/librechat/seed-runtime.mjs
+node --env-file=infra/.local/runtime.env scripts/agents/smoke.mjs
+```
+
+API 从自己的数据库重建消息历史。LibreChat 通过 `parent_message_id` 将本轮 ID 带到 Streamable HTTP 的 `X-Run-Id`。网关同时校验服务密钥，委派最长有效两分钟。Redis 保留最近 2048 条 SSE 事件，最后一条事件的一小时后过期。
