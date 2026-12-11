@@ -1,0 +1,50 @@
+{
+  "schemaVersion": 2,
+  "owner": {
+    "handle": "bench-private",
+    "displayName": "谷禾（虚构）"
+  },
+  "scope": "event:8c638195-42ca-4d1f-a0d9-bd8115b67fec",
+  "lens": "pro",
+  "layout": {
+    "template": "manual",
+    "theme": {
+      "name": "default",
+      "accent": "#5b3df5",
+      "cover": "grid"
+    },
+    "blocks": [
+      {
+        "id": "b_Ben222",
+        "type": "cover",
+        "factIds": ["f_Bench222"],
+        "props": {},
+        "hidden": false,
+        "userLocked": false
+      }
+    ]
+  },
+  "facts": [
+    {
+      "id": "f_Bench222",
+      "role": "identity",
+      "block": "cover",
+      "text": "做公共展陈工具的交互与可达性",
+      "data": {
+        "headline": "做公共展陈工具的交互与可达性"
+      },
+      "audience": "public",
+      "aiUse": ["build", "match_rank", "match_cite"],
+      "eventId": null,
+      "source": {
+        "kind": "interview",
+        "turn": 1
+      },
+      "status": "confirmed",
+      "rev": 1
+    }
+  ],
+  "meta": {
+    "view": "anyone"
+  }
+}

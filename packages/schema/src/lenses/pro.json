@@ -1,6 +1,6 @@
 {
   "lens": "pro",
-  "tone": "专业、具体、克制；多用事实和出处，少用形容词",
+  "tone": "专业、具体、克制；用有出处的经历和作品说明能帮什么",
   "blocks": {
     "cover": { "required": true },
     "about": { "required": true },
@@ -13,7 +13,7 @@
     "featured": { "enabled": true },
     "offers": { "required": true, "title": "我能帮你什么" },
     "seeking": { "required": true },
-    "collaboration": { "enabled": true },
+    "collaboration": { "enabled": true, "title": "怎样合作" },
     "interests": { "enabled": true, "title": "生活与兴趣" },
     "gallery": { "enabled": true },
     "links": { "enabled": true },
