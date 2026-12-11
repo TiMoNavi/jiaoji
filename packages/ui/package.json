@@ -8,12 +8,29 @@
     "*.css"
   ],
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./card": "./src/card.tsx",
+    "./tokens.css": "./src/tokens.css",
+    "./theme.css": "./src/theme.css"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json"
   },
+  "peerDependencies": {
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0"
+  },
+  "dependencies": {
+    "@radix-ui/react-avatar": "^1",
+    "@radix-ui/react-dialog": "^1",
+    "@radix-ui/react-slot": "^1",
+    "class-variance-authority": "^0.7",
+    "clsx": "^2",
+    "lucide-react": "^0.577",
+    "tailwind-merge": "^3"
+  },
   "devDependencies": {
+    "@types/react": "^19.2.0",
     "typescript": "~6.0.3"
   }
 }

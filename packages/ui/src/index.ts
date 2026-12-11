@@ -1,6 +1,5 @@
 /**
- * @jiaoji/ui：设计令牌与基础组件。空壳，由任务 13 实现（见 tasks/13-design-system）。
- * 令牌以 docs/design/05-frontend.md 第 7.1 节为准，这里先给出常量，供早期页面引用。
+ * JS 常量供生成图像等无法读取 CSS 的场景使用。浏览器通过主题 CSS 读取令牌。
  */
 export const tokens = {
   primary: "#5b3df5",
@@ -10,3 +9,13 @@ export const tokens = {
   mutedForeground: "#6e6c7e",
   radius: "0.75rem",
 } as const;
+
+export * from "./avatar";
+export * from "./badge";
+export * from "./button";
+export * from "./card";
+export * from "./dialog";
+export * from "./illustrated-avatar";
+export * from "./input";
+export * from "./label";
+export { cn } from "./utils";

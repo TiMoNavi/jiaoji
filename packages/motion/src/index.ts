@@ -1,5 +1,17 @@
-/**
- * @jiaoji/motion：动效组件。空壳，由任务 13 实现（见 tasks/13-design-system）。
- * 所有动效必须支持“减少动态效果”（prefers-reduced-motion 与页面上的暂停按钮）。
- */
-export {};
+export * from "./motion-preference";
+export * from "./ai-companion";
+export * from "./illustrations/frost-cloud";
+export * from "./effects/animated-selection";
+export * from "./effects/blur-crossfade";
+export * from "./effects/gradient-floor";
+export * from "./effects/gradient-text";
+export * from "./effects/grid-background";
+export * from "./effects/hero-beams";
+export * from "./effects/kinetic-heading";
+export * from "./effects/kit-marquee";
+export * from "./effects/material-surface";
+export * from "./effects/model-wheel";
+export * from "./effects/profile-orbit";
+export * from "./effects/role-wheel";
+export * from "./effects/text-reveal";
+export * from "./effects/tilt-card";

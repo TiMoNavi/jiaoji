@@ -107,7 +107,7 @@ docs/design/      本设计方案
 | MSW | 2.15 | 3.0 刚发布，暂不升 |
 | PGlite | 0.3 | 只用于测试：内存 Postgres + pgvector + citext，迁移测试不需要 Docker |
 
-Tailwind、radix-ui、motion、assistant-ui、Puck 的版本由 13、14、20 在引入时确定，并补充到这里。
+Tailwind CSS 和 Turbopack CSS loader 使用 4.3。基础组件沿用 Radix Vega，使用 Radix Avatar、Dialog 1.3 和 Slot 1.5。动效使用 Motion 12。assistant-ui、Puck 的版本由 14、20 在引入时补充。
 
 ### 事实 ID
 
