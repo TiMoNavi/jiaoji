@@ -16,6 +16,7 @@
     "@jiaoji/ui": "workspace:*",
     "lucide-react": "^0.577",
     "next": "16.5.1",
+    "qrcode-generator": "^2.0.4",
     "react": "^19.2.0",
     "react-dom": "^19.2.0"
   },

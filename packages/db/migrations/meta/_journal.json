@@ -15,6 +15,13 @@
       "when": 1796947096615,
       "tag": "0001_nasty_red_shift",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797005831506,
+      "tag": "0002_shallow_umar",
+      "breakpoints": true
     }
   ]
 }

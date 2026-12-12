@@ -81,10 +81,12 @@ describe("身份与账号", () => {
         .status,
     ).toBe(401);
     const registration = cookie(callback, "jiaoji_registration");
-    expect(
-      (await app.request(`${origin}/api/auth/register`, { headers: { Cookie: registration } }))
-        .status,
-    ).toBe(200);
+    const page = await app.request(`${origin}/api/auth/register`, {
+      headers: { Cookie: registration },
+    });
+    expect(page.status).toBe(200);
+    // no-referrer 会让浏览器提交表单时发 Origin: null
+    expect(page.headers.get("Referrer-Policy")).toBe("strict-origin");
     const headers = { Cookie: registration, Origin: origin, "Content-Type": "application/json" };
     const form = {
       display_name: "张三",

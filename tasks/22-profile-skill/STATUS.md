@@ -29,3 +29,4 @@
 
 - 从 [评测工具说明](../../tools/eval-profile/README.md) 复跑，更新样例时复核报告和期望视图。
 - 20、23 可先用虚构标杆做渲染或演示。Amber 样例仅用于私有评测。
+- 2026-12-12（来自任务 31）：`ui.*` 五个工具已在 API 里实现（`apps/api/src/mcp/ui.ts`，按现有契约，`ui.ask_choice` 一次一个问题），MCP 路径 `/mcp/ui`，运行时自带。你们扩展 `ui.ask_choice`（多问题、`writes`）或新增 `ui.confirm_facts` 等时，改契约和这个文件即可；没有改动 `packages/schema` 里的 ui 契约。

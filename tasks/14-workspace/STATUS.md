@@ -25,3 +25,8 @@
 ## 交接说明
 
 （留给下一个接手的会话：现在的进展、下一步、注意事项）
+- 2026-12-12（来自任务 31）：办活动已经能在对话里完成，右栏预览组件已备好，接进三栏页面即可：
+  - 开对话时带 `module: "event"`；右栏用 `apps/web/src/modules/event/event-canvas.tsx` 的 `EventCanvas`（电脑）和 `EventCanvasSheet`（手机：浮动按钮 + 整屏弹窗，关掉回到对话）。收到 `event.propose` 的 `tool.finished` 时把 `refreshKey` 加一，预览立刻刷新；发布按钮在预览里，AI 没有发布工具。
+  - 选项卡来自 SSE `ui.directive`（`tool: "ui.ask_choice"`，一个问题一张卡，同一轮可能连发几张）。用户点选后，把选项文字作为下一条用户消息发回。
+  - 同一轮里，调用工具前后的文字会拼在一起，回复看起来说了两遍：只显示最后一次工具调用之后的文字。
+  - 重连事件流要带 `Last-Event-ID`，否则整场对话的旧事件会被回放一遍。

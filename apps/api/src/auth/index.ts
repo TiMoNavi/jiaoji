@@ -100,7 +100,9 @@ export function createIdentityModule(
 
   routes.use("/auth/*", async (c, next) => {
     c.header("Cache-Control", "no-store");
-    c.header("Referrer-Policy", "no-referrer");
+    // 不能用 no-referrer：浏览器会把注册表单的 Origin 发成 null，过不了来源检查。
+    // strict-origin 只带来源，不会泄露回调地址里的授权码。
+    c.header("Referrer-Policy", "strict-origin");
     await next();
   });
   routes.use("/account/*", async (c, next) => {

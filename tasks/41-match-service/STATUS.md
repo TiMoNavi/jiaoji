@@ -24,4 +24,4 @@
 
 ## 交接说明
 
-（留给下一个接手的会话：现在的进展、下一步、注意事项）
+- 2026-12-11：活动数据已可读：`EventRead.context` 含简介、面向人群、时段和匹配目标；报名变化发 `event.member.changed`。时段切换和 `event.phase.changed` 还没做。
