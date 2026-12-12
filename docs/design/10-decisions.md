@@ -165,7 +165,7 @@ Tailwind CSS 和 Turbopack CSS loader 使用 4.3。基础组件沿用 Radix Vega
   - 发布、邀请码、成员管理依旧没有 AI 工具，只能由人在界面上点。
 - **做了什么**：`event.get_draft`、`event.propose` 转为 stable（见 schema CHANGELOG）；对话行带 `event_id` 指向正在写的草稿，第一次读取时自动新建；Skill 为 `jiaoji-event-planner`；右栏预览组件 `EventCanvas`，手机上用整屏弹窗 `EventCanvasSheet`。
 - **没做**：`event.apply_template`、`event.generate_cover`、`event.propose_page` 仍是占位。模版只有一套固定版式，不让 AI 选版式或配色。
-- **验证情况**：已在真实 LibreChat + DeepSeek 的实验台上跑过（见任务 31 的 STATUS）：事实字段没有出现编造；暴露的问题是 AI 把面向人群写进公开简介、重复追问，已用 Skill 和工具护栏修正。每案例只跑了 1 次，稳定性还没测。画像的选项卡、确认卡（`ui.ask_choice` 的扩展、`ui.confirm_facts`、`ui.show_preview`）由任务 22 在试验台上定型，办活动用同一套，前端只做一次。
+- **验证情况**：已在真实 LibreChat + DeepSeek 的实验台上跑过（见任务 31 的 STATUS）：事实字段没有出现编造；暴露的问题是 AI 把面向人群写进公开简介、重复追问，已用 Skill 和工具护栏修正。修正后每案例跑了 3 次，12 次里 11 次全部检查通过，唯一一次失败也是面向人群写进了简介（之后工具层又加了拦截）。画像的选项卡、确认卡（`ui.ask_choice` 的扩展、`ui.confirm_facts`、`ui.show_preview`）由任务 22 在试验台上定型，办活动用同一套，前端只做一次。
 - **影响任务**：30（工具）、31（Skill）、32（预览组件）、14（三栏页面接入）、10（对话按 `module` 选 Agent）。
 
 ## D40 推荐首版的召回与排序（2026-12-11，任务 40）

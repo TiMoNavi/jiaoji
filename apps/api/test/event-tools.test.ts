@@ -167,8 +167,11 @@ describe("对话里起草活动的工具", () => {
     // 已经写过面向人群，后面单独写简介也一样
     const again = await propose(owner, [
       { field: "description", value: "给学生和独立开发者的两天。", origin: "ai" },
+      { field: "subtitle", value: "面向新能源产业链的论坛", origin: "ai" },
+      { field: "description", value: "两天时间，把想法做成硬件。", origin: "ai" },
     ]);
-    expect(again.rejected).toHaveLength(1);
+    expect(again.rejected.map((item) => item.field)).toEqual(["description", "subtitle"]);
+    expect(again.applied).toEqual(["description"]);
   });
 
   it("格式不对、时间倒挂会说明原因", async () => {
