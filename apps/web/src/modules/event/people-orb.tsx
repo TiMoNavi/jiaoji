@@ -7,35 +7,69 @@
  * 3D 球面的算法沿用进场页的词球（components/flow/word-fields.tsx）。
  */
 import type { EventPeople, EventPerson } from "@jiaoji/schema";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
+import type { ReactNode } from "react";
 import { api } from "./api";
 import { avatarStyle, avatarText } from "./avatar";
+import { PersonCard } from "./person-card";
 
 const ORB_LIMIT = 36;
 const LIST_STEP = 30;
 
-export function PeopleOrb({ code }: { code: string }) {
-  const [people, setPeople] = useState<EventPeople | null>(null);
-  const [failed, setFailed] = useState(false);
+type PeopleState = { data: EventPeople | null; failed: boolean };
+const PeopleContext = createContext<PeopleState>({ data: null, failed: false });
+export const usePeople = () => useContext(PeopleContext);
 
+/** 读一次名单，切换条上的人数和“人员”区共用 */
+export function PeopleProvider({ code, children }: { code: string; children: ReactNode }) {
+  const [state, setState] = useState<PeopleState>({ data: null, failed: false });
   useEffect(() => {
-    api<EventPeople>(`/invites/${encodeURIComponent(code)}/people`)
-      .then(setPeople)
-      .catch(() => setFailed(true));
+    api<EventPeople>(`/invites/${encodeURIComponent(code)}/people`).then(
+      (data) => setState({ data, failed: false }),
+      () => setState({ data: null, failed: true }),
+    );
   }, [code]);
+  return <PeopleContext.Provider value={state}>{children}</PeopleContext.Provider>;
+}
 
-  if (failed) return null;
+type View = "orb" | "list";
+
+/** “人员”区：星球和名单两种看法，点一个人出简卡 */
+export function PeopleSection({ code }: { code: string }) {
+  void code;
+  const { data: people, failed } = usePeople();
+  const [view, setView] = useState<View>("orb");
+  const [query, setQuery] = useState("");
+  const [picked, setPicked] = useState<EventPerson | null>(null);
+
   const total = people?.total ?? 0;
-  const items = people?.items ?? [];
-  const caption = !people
-    ? "正在看看都有谁…"
-    : total === 0
-      ? "还没有人报名，来做第一个"
-      : people.visible
-        ? "转一转，看看都有谁。到场后 AI 会告诉你先认识谁"
-        : people.visibility === "organizer"
-          ? "参加者名单只有主办方能看"
-          : "报名入场后就能看到都有谁";
+  // 主办方排在最前，其余保持报名顺序
+  const items = useMemo(
+    () =>
+      [...(people?.items ?? [])].sort(
+        (a, b) => Number(b.role === "organizer") - Number(a.role === "organizer"),
+      ),
+    [people],
+  );
+  const shown = useMemo(() => {
+    const word = query.trim().toLowerCase();
+    return word
+      ? items.filter((person) => person.display_name.toLowerCase().includes(word))
+      : items;
+  }, [items, query]);
+
+  const caption = failed
+    ? "暂时看不到名单，稍后刷新再试"
+    : !people
+      ? "正在看看都有谁…"
+      : total === 0
+        ? "还没有人报名，来做第一个"
+        : people.visible
+          ? "转一转星球，点一个人看 TA 的简卡。到场后 AI 会告诉你先认识谁"
+          : people.visibility === "organizer"
+            ? "参加者名单只有主办方能看"
+            : "报名入场后就能看到都有谁";
+  const named = !!people?.visible && items.length > 0;
 
   return (
     <section className="ev-people" aria-label="参加的人">
@@ -51,16 +85,72 @@ export function PeopleOrb({ code }: { code: string }) {
         </h2>
         <p>{caption}</p>
       </header>
-      <Orb people={people?.visible ? items : []} dots={people?.visible ? 0 : Math.max(Math.min(total, 40), 12)} />
-      {people?.visible && items.length > 0 && <PeopleList items={items} />}
+
+      {named && (
+        <div className="ev-people-bar">
+          <div className="ev-seg" role="group" aria-label="看法">
+            <button type="button" aria-pressed={view === "orb"} onClick={() => setView("orb")}>
+              星球
+            </button>
+            <button type="button" aria-pressed={view === "list"} onClick={() => setView("list")}>
+              名单
+            </button>
+          </div>
+          {view === "list" && (
+            <input
+              type="search"
+              className="ev-people-search"
+              placeholder="找一个名字"
+              aria-label="按名字找人"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+            />
+          )}
+        </div>
+      )}
+
+      {(!named || view === "orb") && (
+        <Orb
+          people={named ? items : []}
+          dots={named ? 0 : Math.max(Math.min(total, 40), 12)}
+          onSelect={named ? setPicked : undefined}
+        />
+      )}
+      {named && view === "list" && (
+        <PeopleList
+          items={shown}
+          empty={query.trim() ? `没有叫“${query.trim()}”的人` : ""}
+          onSelect={setPicked}
+        />
+      )}
+
+      <PersonCard person={picked} onClose={() => setPicked(null)} />
     </section>
   );
 }
 
-function Orb({ people, dots }: { people: EventPerson[]; dots: number }) {
+function Orb({
+  people,
+  dots,
+  onSelect,
+}: {
+  people: EventPerson[];
+  dots: number;
+  onSelect?: (person: EventPerson) => void;
+}) {
   const box = useRef<HTMLDivElement>(null);
   const nodes = useRef<(HTMLElement | null)[]>([]);
-  const spin = useRef({ x: -0.32, y: 0, vx: 0, vy: 0.0028, dragging: false, moved: 0, px: 0, py: 0, hover: false });
+  const spin = useRef({
+    x: -0.32,
+    y: 0,
+    vx: 0,
+    vy: 0.0028,
+    dragging: false,
+    moved: 0,
+    px: 0,
+    py: 0,
+    hover: false,
+  });
   const [spot, setSpot] = useState<number | null>(null);
   // 每个人当前离屏幕多近（0 背面，1 正面）：点亮时只挑转到正面的人
   const depths = useRef<number[]>([]);
@@ -115,7 +205,9 @@ function Orb({ people, dots }: { people: EventPerson[]; dots: number }) {
     draw();
     // 每隔一会儿点亮一位，像在人群里认出一个人
     const pick = () => {
-      const front = depths.current.map((depth, i) => (depth > 0.6 ? i : -1)).filter((i) => i >= 0 && i < shown.length);
+      const front = depths.current
+        .map((depth, i) => (depth > 0.6 ? i : -1))
+        .filter((i) => i >= 0 && i < shown.length);
       const pool = front.length ? front : shown.map((_, i) => i);
       setSpot(pool[Math.floor(Math.random() * pool.length)] ?? null);
     };
@@ -133,7 +225,11 @@ function Orb({ people, dots }: { people: EventPerson[]; dots: number }) {
       {lanes.length > 0 && (
         <div className="ev-orb-lanes" aria-hidden="true">
           {lanes.map((names, lane) => (
-            <div key={lane} className="ev-orb-lane" style={{ "--lane": lane } as React.CSSProperties}>
+            <div
+              key={lane}
+              className="ev-orb-lane"
+              style={{ "--lane": lane } as React.CSSProperties}
+            >
               <div className="ev-orb-track">
                 {[...names, ...names].map((name, index) => (
                   <span key={index}>{name}</span>
@@ -148,7 +244,9 @@ function Orb({ people, dots }: { people: EventPerson[]; dots: number }) {
         className="ev-orb"
         onPointerEnter={() => (spin.current.hover = true)}
         onPointerLeave={() => Object.assign(spin.current, { hover: false, dragging: false })}
-        onPointerDown={(e) => Object.assign(spin.current, { dragging: true, moved: 0, px: e.clientX, py: e.clientY })}
+        onPointerDown={(e) =>
+          Object.assign(spin.current, { dragging: true, moved: 0, px: e.clientX, py: e.clientY })
+        }
         onPointerUp={() => (spin.current.dragging = false)}
         onPointerMove={(e) => {
           const s = spin.current;
@@ -178,9 +276,22 @@ function Orb({ people, dots }: { people: EventPerson[]; dots: number }) {
                     nodes.current[i] = el;
                   }}
                   className="ev-orb-person"
+                  role={onSelect ? "button" : undefined}
+                  tabIndex={onSelect ? 0 : undefined}
+                  onClick={() => onSelect && spin.current.moved < 8 && onSelect(person)}
+                  onKeyDown={(event) => {
+                    if (onSelect && (event.key === "Enter" || event.key === " ")) {
+                      event.preventDefault();
+                      onSelect(person);
+                    }
+                  }}
                   data-spot={spot === i || undefined}
                   data-organizer={person.role === "organizer" || undefined}
-                  title={person.role === "organizer" ? `${person.display_name}（主办方）` : person.display_name}
+                  title={
+                    person.role === "organizer"
+                      ? `${person.display_name}（主办方）`
+                      : person.display_name
+                  }
                 >
                   <b style={avatarStyle(person.display_name)}>{avatarText(person.display_name)}</b>
                   {person.display_name}
@@ -209,25 +320,42 @@ function Orb({ people, dots }: { people: EventPerson[]; dots: number }) {
   );
 }
 
-function PeopleList({ items }: { items: EventPerson[] }) {
+function PeopleList({
+  items,
+  empty,
+  onSelect,
+}: {
+  items: EventPerson[];
+  empty: string;
+  onSelect: (person: EventPerson) => void;
+}) {
   const [limit, setLimit] = useState(LIST_STEP);
+  if (items.length === 0) return <p className="ev-people-empty">{empty}</p>;
   return (
     <div className="ev-people-list">
       <ul>
-        {items.slice(0, limit).map((person, index) => {
-          return (
-            <li key={`${person.handle ?? person.display_name}-${index}`}>
+        {items.slice(0, limit).map((person, index) => (
+          <li key={`${person.handle ?? person.display_name}-${index}`}>
+            <button
+              type="button"
+              onClick={() => onSelect(person)}
+              aria-label={`看 ${person.display_name} 的简卡`}
+            >
               <b style={avatarStyle(person.display_name)} aria-hidden="true">
                 {avatarText(person.display_name)}
               </b>
               <span>{person.display_name}</span>
               {person.role === "organizer" && <small>主办方</small>}
-            </li>
-          );
-        })}
+            </button>
+          </li>
+        ))}
       </ul>
       {items.length > limit && (
-        <button type="button" className="ev-ghost ev-people-more" onClick={() => setLimit(items.length)}>
+        <button
+          type="button"
+          className="ev-ghost ev-people-more"
+          onClick={() => setLimit(items.length)}
+        >
           展开全部 {items.length} 人
         </button>
       )}
