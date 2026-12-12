@@ -26,7 +26,7 @@
 
 ## 对其他任务的请求
 
-- **来自 41（2026-12-12，已自行改动，请知悉）**：[网关](../../apps/api/src/mcp/gateway.ts) 的 `AgentTool.run` 增加第三个参数 `ToolContext`（`emitUi`：向本轮 SSE 流推送经契约校验的 `ui.directive`）；`apps/api/src/mcp/ui.ts` 提供无需读数据的 `ui.*` 工具实现；`apps/api/src/index.ts` 在配置了 `DEEPSEEK_API_KEY` 和成员数据时挂载 `match.*`/`ui.*`。`infra/librechat/prepare-runtime.mjs` 增加 `jiaoji-match`、`jiaoji-ui` 两个 MCP 服务器。没有动运行中的 LibreChat 容器。
+- **来自 41（2026-12-12，已自行改动，请知悉）**：[网关](../../apps/api/src/mcp/gateway.ts) 的 `AgentTool.run` 增加第三个参数 `ToolContext`（`emitUi`：向本轮 SSE 流推送经契约校验的 `ui.directive`）；并入主分支后：沿用主分支的 `createUiTools(redis)`，`agent/index.ts` 只补“模块自己没提供的”通用 ui 工具（推荐模块提供 `ui.show_people` 等五个）；`AgentTool.run` 的第三个参数 `ctx` 可选，网关总会传；`apps/api/src/mcp/tool.ts` 提供 `agentTool` 包装；`apps/api/src/index.ts` 在配置了 `DEEPSEEK_API_KEY` 和成员数据时挂载 `match.*`。`infra/librechat/prepare-runtime.mjs` 增加 `jiaoji-match`、`jiaoji-ui` 两个 MCP 服务器。没有动运行中的 LibreChat 容器。
 
 （无）
 
