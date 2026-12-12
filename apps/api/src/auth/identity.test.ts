@@ -81,10 +81,12 @@ describe("身份与账号", () => {
         .status,
     ).toBe(401);
     const registration = cookie(callback, "jiaoji_registration");
-    expect(
-      (await app.request(`${origin}/api/auth/register`, { headers: { Cookie: registration } }))
-        .status,
-    ).toBe(200);
+    const page = await app.request(`${origin}/api/auth/register`, {
+      headers: { Cookie: registration },
+    });
+    expect(page.status).toBe(200);
+    // no-referrer 会让浏览器提交表单时发 Origin: null
+    expect(page.headers.get("Referrer-Policy")).toBe("strict-origin");
     const headers = { Cookie: registration, Origin: origin, "Content-Type": "application/json" };
     const form = {
       display_name: "张三",
@@ -252,5 +254,92 @@ describe("身份与账号", () => {
       "account.deletion_requested",
     ]);
     expect(events[1]?.payload).toMatchObject({ granted: false, purpose: "match" });
+  });
+});
+
+describe("前端注册页与邀请码", () => {
+  let testDb: Awaited<ReturnType<typeof createTestDb>>;
+  let app: ReturnType<typeof createApp>["app"];
+  const joined: { userId: string; code: string }[] = [];
+  let subject = 0;
+
+  beforeAll(async () => {
+    testDb = await createTestDb();
+    const db = testDb.db as unknown as Db;
+    const login = {
+      ...fakeLogin,
+      async finish() {
+        subject += 1;
+        return verifiedIdentities(
+          {
+            sub: `invite-${subject}`,
+            phone_number: `86138000${String(subject).padStart(5, "0")}`,
+            phone_number_verified: true,
+          },
+          settings,
+        );
+      },
+    };
+    const identity = createIdentityModule(db, { ...settings, registerPage: "/register" }, login);
+    identity.onInvite(async (userId, code) => {
+      if (code === "FULL88") {
+        const { AppError } = await import("../app");
+        throw new AppError("conflict", "名额已满");
+      }
+      joined.push({ userId, code });
+      return { state: "active" };
+    });
+    app = createApp([identity.register]).app;
+  }, 60_000);
+
+  afterAll(async () => testDb?.pg.close());
+
+  async function pendingRegistration(returnTo: string) {
+    const start = await app.request(
+      `${origin}/api/auth/login?return_to=${encodeURIComponent(returnTo)}`,
+    );
+    const callback = await app.request(`${origin}/api/auth/callback?code=example`, {
+      headers: { Cookie: cookie(start, "jiaoji_login") },
+    });
+    expect(callback.headers.get("Location")).toBe("/register");
+    return cookie(callback, "jiaoji_registration");
+  }
+
+  const form = { display_name: "李四", birth_year: 2000, terms_version: "v1", privacy_version: "v1" };
+  const post = (registration: string, body: object) =>
+    app.request(`${origin}/api/auth/register`, {
+      method: "POST",
+      headers: { Cookie: registration, Origin: origin, "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+
+  it("前端能读到政策版本和来源地址，没有待注册时返回 401", async () => {
+    expect((await app.request(`${origin}/api/auth/registration`)).status).toBe(401);
+    const registration = await pendingRegistration("/start?code=ABC234");
+    const info = await app.request(`${origin}/api/auth/registration`, {
+      headers: { Cookie: registration },
+    });
+    expect(await info.json()).toEqual({
+      policy_versions: { terms: "v1", privacy: "v1", match: "v1" },
+      return_to: "/start?code=ABC234",
+    });
+  });
+
+  it("带邀请码注册后加入活动；码不可用时账号照建，并说明原因", async () => {
+    const ok = await post(await pendingRegistration("/start"), { ...form, invite_code: "ABC234" });
+    expect(ok.status).toBe(201);
+    const user = (await ok.json()) as { id: string; invite: unknown };
+    expect(user.invite).toEqual({ state: "active" });
+    expect(joined).toEqual([{ userId: user.id, code: "ABC234" }]);
+
+    const full = await post(await pendingRegistration("/start"), { ...form, invite_code: "FULL88" });
+    expect(full.status).toBe(201);
+    expect(((await full.json()) as { invite: unknown }).invite).toEqual({
+      error: { code: "conflict", message: "名额已满" },
+    });
+
+    const bad = await post(await pendingRegistration("/start"), { ...form, invite_code: "a b" });
+    expect(bad.status).toBe(422);
+    expect(await testDb.db.select().from(users)).toHaveLength(2);
   });
 });

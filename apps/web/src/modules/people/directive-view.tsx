@@ -2,71 +2,83 @@
 
 import { useCallback, useState } from "react";
 import type { PersonBrief, PersonDetail, UiDirective } from "@jiaoji/schema";
-import { ChoiceCard, PeopleStrip, PersonDetailDialog } from "./people-cards";
+import {
+  CompareTableView,
+  NeedCard,
+  PeopleStrip,
+  PersonDetailDialog,
+  ShortlistCard,
+} from "./people-cards";
 import type { PeopleActions } from "./people-cards";
 
-type Directive = Extract<
-  UiDirective,
-  { tool: "ui.show_people" | "ui.open_person" | "ui.ask_choice" }
->;
-export const isPeopleDirective = (d: UiDirective): d is Directive =>
-  d.tool === "ui.show_people" || d.tool === "ui.open_person" || d.tool === "ui.ask_choice";
+const PEOPLE_TOOLS = [
+  "ui.show_people",
+  "ui.open_person",
+  "ui.compare_people",
+  "ui.show_need",
+  "ui.show_shortlist",
+] as const;
+export type PeopleDirective = Extract<UiDirective, { tool: (typeof PEOPLE_TOOLS)[number] }>;
+export const isPeopleDirective = (d: { tool?: unknown }): d is PeopleDirective =>
+  PEOPLE_TOOLS.includes(d.tool as never);
 
 /**
- * 渲染找人相关的 ui.directive：简卡（ui.show_people）、选择题（ui.ask_choice）、
- * 详情（ui.open_person，在对话中间以对话框打开，不离开对话）。
- * 工作台壳（14）收到 SSE 事件后，对这三类 tool 交给本组件；其余指令由壳处理。
+ * 渲染找人相关的 ui.directive：简卡、详情（在对话中间以对话框打开，不离开对话）、对比表、
+ * “我理解的需求”、候选夹。选择题（ui.ask_choice）仍由对话页自己的选项卡处理。
+ * 用户的点击通过 `say` 作为下一条用户消息回到对话；详情通过 `load` 直接请求 REST，不经过模型。
  */
 export function PeopleDirectiveView({
   directive,
   say,
   load,
-  answered,
 }: {
-  directive: Directive;
+  directive: PeopleDirective;
   say: (text: string) => void;
   load: (id: string) => Promise<PersonDetail>;
-  /** 这道选择题用户已经答过的内容（来自后续的用户消息） */
-  answered?: string;
 }) {
   const [opened, setOpened] = useState<PersonBrief | undefined>(
     directive.tool === "ui.open_person" ? directive.args.person : undefined,
   );
   const open = useCallback((person: PersonBrief) => setOpened(person), []);
   const actions: PeopleActions = { say, open };
-  if (directive.tool === "ui.ask_choice") {
-    return (
-      <ChoiceCard
-        question={directive.args.question}
-        options={directive.args.options}
-        multi={directive.args.multi}
-        allowOther={directive.args.allow_other}
-        {...(answered !== undefined ? { answered } : {})}
-        onSubmit={say}
-      />
-    );
-  }
-  return (
-    <>
-      {directive.tool === "ui.show_people" && (
-        <PeopleStrip
-          {...(directive.args.title ? { title: directive.args.title } : {})}
-          people={directive.args.people}
-          actions={actions}
-        />
-      )}
-      <PersonDetailDialog
-        person={opened}
-        {...(directive.tool === "ui.open_person" && directive.args.focus
-          ? { focus: directive.args.focus }
-          : {})}
-        {...(directive.tool === "ui.open_person" && directive.args.intro_draft
-          ? { introDraft: directive.args.intro_draft }
-          : {})}
-        load={load}
-        onClose={() => setOpened(undefined)}
-        actions={actions}
-      />
-    </>
+  const detail = (
+    <PersonDetailDialog
+      person={opened}
+      {...(directive.tool === "ui.open_person" && directive.args.focus
+        ? { focus: directive.args.focus }
+        : {})}
+      {...(directive.tool === "ui.open_person" && directive.args.intro_draft
+        ? { introDraft: directive.args.intro_draft }
+        : {})}
+      load={load}
+      onClose={() => setOpened(undefined)}
+      actions={actions}
+    />
   );
+  switch (directive.tool) {
+    case "ui.show_people":
+      return (
+        <>
+          <PeopleStrip
+            {...(directive.args.title ? { title: directive.args.title } : {})}
+            people={directive.args.people}
+            actions={actions}
+          />
+          {detail}
+        </>
+      );
+    case "ui.open_person":
+      return detail;
+    case "ui.compare_people":
+      return <CompareTableView table={directive.args} />;
+    case "ui.show_need":
+      return <NeedCard need={directive.args} say={say} />;
+    case "ui.show_shortlist":
+      return (
+        <>
+          <ShortlistCard view={directive.args} actions={actions} />
+          {detail}
+        </>
+      );
+  }
 }

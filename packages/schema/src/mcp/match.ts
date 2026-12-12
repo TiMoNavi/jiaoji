@@ -77,6 +77,69 @@ export const PersonDetail = z
   .meta({ id: "PersonDetail" });
 export type PersonDetail = z.infer<typeof PersonDetail>;
 
+/** 对比表：行是这次找人的判断标准，列是被比较的人；没评过的格子是 null */
+export const CompareTable = z
+  .object({
+    focus: z.string().max(100).optional(),
+    people: z.array(PersonBrief).min(2).max(4),
+    rows: z
+      .array(
+        z.object({
+          text: z.string().max(80),
+          importance: z.enum(["must", "important", "nice"]),
+          cells: z.array(
+            z
+              .object({
+                level: z.int().min(0).max(3),
+                quote: z.string().max(200).optional(),
+              })
+              .nullable(),
+          ),
+        }),
+      )
+      .max(8),
+  })
+  .meta({ id: "CompareTable" });
+export type CompareTable = z.infer<typeof CompareTable>;
+
+/** “我理解的需求”：这次找人用的目标、角度和判断标准，用户可以改了再找 */
+export const NeedView = z
+  .object({
+    run_id: Uuid,
+    query: z.string().max(300),
+    goal: z.string().max(200),
+    angles: z
+      .array(
+        z.object({
+          id: z.string().max(20),
+          label: z.string().max(30),
+          criteria: z
+            .array(
+              z.object({
+                id: z.string().max(20),
+                text: z.string().max(80),
+                importance: z.enum(["must", "important", "nice"]),
+              }),
+            )
+            .max(6),
+        }),
+      )
+      .max(4),
+  })
+  .meta({ id: "NeedView" });
+export type NeedView = z.infer<typeof NeedView>;
+
+export const ShortlistView = z
+  .object({
+    people: z.array(PersonBrief).max(20),
+    /** 起草过但还没发出的介绍；发送由人在界面上点击（任务 24） */
+    drafts: z
+      .array(z.object({ draft_id: Uuid, person_id: Uuid, note: z.string().max(300) }))
+      .max(10),
+  })
+  .meta({ id: "ShortlistView" });
+export type ShortlistView = z.infer<typeof ShortlistView>;
+
 export const MatchFindArgs = z.object({
   /** 用户此刻想找什么样的人，用用户自己的话；联系方式会被服务端遮蔽 */
   query: z.string().min(1).max(300),

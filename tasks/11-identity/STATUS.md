@@ -29,3 +29,10 @@
 ## 交接说明
 
 - 环境变量见 `infra/logto/.env.example`。依照仓库惯例执行增量迁移。前端通过 `GET /api/account/me` 读取当前用户，跨模块清理消费 `account.deletion_requested`，推荐模块消费 `consent.changed`。
+- 2026-12-11（任务 30/32 联调时修复）：`/auth/*` 原来返回 `Referrer-Policy: no-referrer`，浏览器提交注册表单时会发 `Origin: null`，被来源检查拒绝。已改为 `strict-origin`。网页前端经 Next 转发 `/api`，`AUTH_PUBLIC_ORIGIN` 应设为页面来源。
+- 2026-12-12（集成分支 `claude/profile-service-integration-ee0b8d` 改了 `apps/api/src/auth/index.ts`）：
+  - 新用户登录回调后跳到前端注册页（设置项 `registerPage`，环境变量 `AUTH_REGISTER_PAGE`，默认仍是 `/api/auth/register`）。新增 `GET /auth/registration`，返回协议版本和 `return_to`，没有待注册状态时返回 401。
+  - `POST /auth/register` 可选 `invite_code`（4–16 位字母数字，格式不对返回 422）。注册成功后通过 `onInvite` 注入的加入函数入场，结果放在响应的 `invite` 里；入场失败（名额满、码失效）只返回错误，不影响注册。身份模块不读活动表，由 `apps/api/src/index.ts` 把活动服务的 `join` 接进来。
+  - 测试在 `identity.test.ts` 的“前端注册页与邀请码”一组。
+- 2026-12-12（续二）：`GET /auth/login` 没带 `return_to` 时回到 `/go`（按身份分流，规则见任务 14），不再回首页。`/register` 把 `/go` 也当作参与者入口，走进场页里的完整注册。
+- 2026-12-12（续三）：新增 `apps/api/src/me/`（个人主页）：`GET/PATCH /me`、`PUT/DELETE /me/avatar`、`GET /avatars/{handle}`、`/me/contacts`（增删改，库里是 AES-256-GCM 密文，密钥 `CONTACT_ENCRYPTION_KEY`，没配这个变量时整个模块不开）、`/me/profile`（画像快照，过渡用）、`GET /profiles/{handle}`（别人打开的主页）。14–17 周岁（D5）：不能设“所有人可见”，主页、头像、联系方式只对同一场活动的人开放。联系方式每次被别人读到都记一条 `contact_access_log`。这是单密钥版本，信封加密留给任务 24。测试见 `apps/api/test/me.test.ts`。

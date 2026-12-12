@@ -1,0 +1,611 @@
+import { randomInt } from "node:crypto";
+import { conversations, eventMembers, eventProfiles, events, outbox, users } from "@jiaoji/db";
+import type { Db } from "@jiaoji/db";
+import {
+  EMPTY_EVENT_INFO,
+  EventContext,
+  EventInfo,
+  INVITE_CODE_ALPHABET,
+  INVITE_CODE_LENGTH,
+  InviteCode,
+  missingForPublish,
+  outboxMessage,
+} from "@jiaoji/schema";
+import type {
+  EventEdit,
+  EventKind,
+  EventMember,
+  EventPeople,
+  EventRead,
+  EventRole,
+  EventStatus,
+  EventSummary,
+  JoinPolicy,
+  MemberAction,
+  MemberState,
+  MyEvents,
+  OwnedEvent,
+  PeopleVisibility,
+  PublicEvent,
+  RegistrationState,
+} from "@jiaoji/schema";
+import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
+import { AppError } from "../app";
+import { buildEventProfile } from "./defaults";
+
+type Transaction = Parameters<Parameters<Db["transaction"]>[0]>[0];
+type EventRow = typeof events.$inferSelect;
+type MemberRow = typeof eventMembers.$inferSelect;
+
+const notFound = () => new AppError("not_found", "活动不存在");
+
+function newInviteCode() {
+  return Array.from(
+    { length: INVITE_CODE_LENGTH },
+    () => INVITE_CODE_ALPHABET[randomInt(INVITE_CODE_ALPHABET.length)],
+  ).join("");
+}
+
+function checkTimes(info: EventInfo) {
+  if (info.starts_at && info.ends_at && Date.parse(info.ends_at) <= Date.parse(info.starts_at)) {
+    throw new AppError("validation_failed", "结束时间要晚于开始时间");
+  }
+}
+
+function checkComplete(info: EventInfo) {
+  const missing = missingForPublish(info);
+  if (missing.length > 0) {
+    throw new AppError("validation_failed", `还差：${missing.join("、")}`, { missing });
+  }
+}
+
+async function memberRow(tx: Db | Transaction, eventId: string, userId: string) {
+  const [row] = await tx
+    .select()
+    .from(eventMembers)
+    .where(and(eq(eventMembers.eventId, eventId), eq(eventMembers.userId, userId)));
+  return row;
+}
+
+/** 不含主办方的人数 */
+async function counts(tx: Db | Transaction, eventIds: string[]) {
+  const result = new Map<string, { active: number; pending: number }>();
+  if (eventIds.length === 0) return result;
+  const rows = await tx
+    .select({
+      eventId: eventMembers.eventId,
+      state: eventMembers.state,
+      total: sql<number>`count(*)::int`,
+    })
+    .from(eventMembers)
+    .where(and(inArray(eventMembers.eventId, eventIds), eq(eventMembers.role, "member")))
+    .groupBy(eventMembers.eventId, eventMembers.state);
+  for (const row of rows) {
+    const entry = result.get(row.eventId) ?? { active: 0, pending: 0 };
+    if (row.state === "active") entry.active = row.total;
+    if (row.state === "pending") entry.pending = row.total;
+    result.set(row.eventId, entry);
+  }
+  return result;
+}
+
+async function countsOf(tx: Db | Transaction, eventId: string) {
+  return (await counts(tx, [eventId])).get(eventId) ?? { active: 0, pending: 0 };
+}
+
+async function present(tx: Db | Transaction, row: EventRow): Promise<OwnedEvent> {
+  const count = await countsOf(tx, row.id);
+  return {
+    id: row.id,
+    status: row.status as EventStatus,
+    code: row.inviteCode,
+    kind: row.kind as EventKind,
+    audience: row.audience,
+    join_policy: row.joinPolicy as JoinPolicy,
+    people_visibility: row.peopleVisibility as PeopleVisibility,
+    registration_paused: row.registrationPaused,
+    join_deadline: row.joinDeadline?.toISOString() ?? null,
+    announcement: row.announcement,
+    info: row.info,
+    member_count: count.active,
+    pending_count: count.pending,
+  };
+}
+
+/** 只有主办方能拿到活动本身；对其他人一律当作不存在 */
+async function ownedForUpdate(tx: Transaction, userId: string, eventId: string) {
+  const [row] = await tx.select().from(events).where(eq(events.id, eventId)).for("update");
+  const member = row && (await memberRow(tx, eventId, userId));
+  if (!row || member?.role !== "organizer") throw notFound();
+  return row;
+}
+
+async function saveProfile(tx: Transaction, row: EventRow) {
+  const [latest] = await tx
+    .select()
+    .from(eventProfiles)
+    .where(eq(eventProfiles.eventId, row.id))
+    .orderBy(desc(eventProfiles.version))
+    .limit(1);
+  const version = (latest?.version ?? 0) + 1;
+  const profile = buildEventProfile({
+    kind: row.kind as EventKind,
+    audience: row.audience,
+    capacity: row.info.capacity,
+    version,
+  });
+  await tx.insert(eventProfiles).values({ eventId: row.id, version, profile });
+}
+
+async function announce(tx: Transaction, eventId: string, userId: string, state: MemberState) {
+  await tx.insert(outbox).values(
+    outboxMessage("event.member.changed", eventId, {
+      event_id: eventId,
+      user_id: userId,
+      state,
+    }),
+  );
+}
+
+async function freeCode(tx: Transaction) {
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const code = newInviteCode();
+    const [taken] = await tx
+      .select({ id: events.id })
+      .from(events)
+      .where(eq(events.inviteCode, code));
+    if (!taken) return code;
+  }
+  throw new AppError("unavailable", "未能生成邀请码，请重试");
+}
+
+async function publishedByCode(tx: Db | Transaction, code: string, lock = false) {
+  const parsed = InviteCode.safeParse(code.toUpperCase());
+  if (!parsed.success) throw new AppError("not_found", "邀请码无效");
+  const query = tx
+    .select()
+    .from(events)
+    .where(and(eq(events.inviteCode, parsed.data), eq(events.status, "published")));
+  const [row] = lock ? await query.for("update") : await query;
+  if (!row) throw new AppError("not_found", "邀请码无效");
+  return row;
+}
+
+/** null 表示清掉，undefined 表示不改 */
+function toDate(value: string | null | undefined) {
+  return value ? new Date(value) : value === null ? null : undefined;
+}
+
+/** 现在能不能报名：活动结束或过了截止时间算 closed，主办方暂停算 paused */
+function registrationOf(row: EventRow, now: Date): RegistrationState {
+  const ended = row.info.ends_at !== null && Date.parse(row.info.ends_at) < now.getTime();
+  if (ended || (row.joinDeadline && row.joinDeadline.getTime() < now.getTime())) return "closed";
+  return row.registrationPaused ? "paused" : "open";
+}
+
+async function assertSeat(tx: Transaction, row: EventRow) {
+  const { capacity } = row.info;
+  if (capacity !== null && (await countsOf(tx, row.id)).active >= capacity) {
+    throw new AppError("conflict", "名额已满");
+  }
+}
+
+export function createEventService(db: Db, clock = () => new Date()) {
+  return {
+    async create(userId: string, edit: EventEdit) {
+      const {
+        kind,
+        audience,
+        join_policy: joinPolicy,
+        people_visibility: peopleVisibility,
+        registration_paused: registrationPaused,
+        join_deadline: joinDeadline,
+        announcement,
+        ...changes
+      } = edit;
+      const info = EventInfo.parse({ ...EMPTY_EVENT_INFO, ...changes });
+      checkTimes(info);
+      return db.transaction(async (tx) => {
+        const [row] = await tx
+          .insert(events)
+          .values({
+            info,
+            kind,
+            audience,
+            joinPolicy,
+            peopleVisibility,
+            registrationPaused,
+            joinDeadline: toDate(joinDeadline),
+            announcement,
+            createdBy: userId,
+          })
+          .returning();
+        if (!row) throw new AppError("internal", "未能创建活动");
+        await tx.insert(eventMembers).values({
+          eventId: row.id,
+          userId,
+          role: "organizer",
+          state: "active",
+          joinedAt: clock(),
+        });
+        return present(tx, row);
+      });
+    },
+
+    async get(userId: string, eventId: string) {
+      return db.transaction(async (tx) => present(tx, await ownedForUpdate(tx, userId, eventId)));
+    },
+
+    async update(userId: string, eventId: string, edit: EventEdit) {
+      const {
+        kind,
+        audience,
+        join_policy: joinPolicy,
+        people_visibility: peopleVisibility,
+        registration_paused: registrationPaused,
+        join_deadline: joinDeadline,
+        announcement,
+        ...changes
+      } = edit;
+      return db.transaction(async (tx) => {
+        const current = await ownedForUpdate(tx, userId, eventId);
+        const info = EventInfo.parse({ ...current.info, ...changes });
+        checkTimes(info);
+        if (current.status === "published") checkComplete(info);
+        const [row] = await tx
+          .update(events)
+          .set({
+            info,
+            kind,
+            audience,
+            joinPolicy,
+            peopleVisibility,
+            registrationPaused,
+            // null 表示清掉截止时间，undefined 表示不改
+            joinDeadline: toDate(joinDeadline),
+            announcement,
+            updatedAt: clock(),
+          })
+          .where(eq(events.id, eventId))
+          .returning();
+        const profileChanged =
+          row!.kind !== current.kind ||
+          row!.audience !== current.audience ||
+          info.capacity !== current.info.capacity;
+        if (row!.status === "published" && profileChanged) await saveProfile(tx, row!);
+        return present(tx, row!);
+      });
+    },
+
+    async publish(userId: string, eventId: string) {
+      return db.transaction(async (tx) => {
+        const current = await ownedForUpdate(tx, userId, eventId);
+        if (current.status === "published") return present(tx, current);
+        checkComplete(current.info);
+        const [row] = await tx
+          .update(events)
+          .set({ status: "published", inviteCode: await freeCode(tx), updatedAt: clock() })
+          .where(eq(events.id, eventId))
+          .returning();
+        await saveProfile(tx, row!);
+        return present(tx, row!);
+      });
+    },
+
+    /** 作废旧邀请码，换一个新的。旧链接和旧海报随即失效 */
+    async resetCode(userId: string, eventId: string) {
+      return db.transaction(async (tx) => {
+        const current = await ownedForUpdate(tx, userId, eventId);
+        if (current.status !== "published") {
+          throw new AppError("conflict", "发布后才有邀请码");
+        }
+        const [row] = await tx
+          .update(events)
+          .set({ inviteCode: await freeCode(tx), updatedAt: clock() })
+          .where(eq(events.id, eventId))
+          .returning();
+        return present(tx, row!);
+      });
+    },
+
+    /** 复制成一场新的草稿：内容、类型、报名方式都带过去，日期、邀请码和成员不带 */
+    async duplicate(userId: string, eventId: string) {
+      return db.transaction(async (tx) => {
+        const source = await ownedForUpdate(tx, userId, eventId);
+        const title = `${source.info.title}（复制）`.slice(0, 40);
+        const info = { ...source.info, title, starts_at: null, ends_at: null };
+        const [row] = await tx
+          .insert(events)
+          .values({
+            info,
+            kind: source.kind,
+            audience: source.audience,
+            joinPolicy: source.joinPolicy,
+            peopleVisibility: source.peopleVisibility,
+            createdBy: userId,
+          })
+          .returning();
+        if (!row) throw new AppError("internal", "未能复制活动");
+        await tx.insert(eventMembers).values({
+          eventId: row.id,
+          userId,
+          role: "organizer",
+          state: "active",
+          joinedAt: clock(),
+        });
+        return present(tx, row);
+      });
+    },
+
+    /** 只能删草稿。发布过的活动有人报名、有邀请码，不能删 */
+    async remove(userId: string, eventId: string) {
+      await db.transaction(async (tx) => {
+        const row = await ownedForUpdate(tx, userId, eventId);
+        if (row.status !== "draft") {
+          throw new AppError("conflict", "已发布的活动不能删除，可以提前结束它");
+        }
+        await tx.update(conversations).set({ eventId: null }).where(eq(conversations.eventId, eventId));
+        await tx.delete(eventProfiles).where(eq(eventProfiles.eventId, eventId));
+        await tx.delete(eventMembers).where(eq(eventMembers.eventId, eventId));
+        await tx.delete(events).where(eq(events.id, eventId));
+      });
+    },
+
+    /** 提前结束：把结束时间改成现在。已经开始的活动才能提前结束 */
+    async endNow(userId: string, eventId: string) {
+      return db.transaction(async (tx) => {
+        const current = await ownedForUpdate(tx, userId, eventId);
+        const now = clock();
+        if (current.status !== "published") throw new AppError("conflict", "发布之后才能结束");
+        const { starts_at: start, ends_at: end } = current.info;
+        if (end && Date.parse(end) <= now.getTime()) throw new AppError("conflict", "活动已经结束了");
+        if (!start || Date.parse(start) > now.getTime()) {
+          throw new AppError("conflict", "活动还没开始，改开始时间或者直接删掉更合适");
+        }
+        const info = { ...current.info, ends_at: now.toISOString() };
+        const [row] = await tx
+          .update(events)
+          .set({ info, updatedAt: now })
+          .where(eq(events.id, eventId))
+          .returning();
+        return present(tx, row!);
+      });
+    },
+
+    async mine(userId: string): Promise<MyEvents> {
+      const rows = await db
+        .select({ event: events, member: eventMembers })
+        .from(eventMembers)
+        .innerJoin(events, eq(events.id, eventMembers.eventId))
+        .where(
+          and(eq(eventMembers.userId, userId), inArray(eventMembers.state, ["active", "pending"])),
+        )
+        .orderBy(desc(events.createdAt));
+      const totals = await counts(
+        db,
+        rows.map((row) => row.event.id),
+      );
+      const summarize = ({ event, member }: { event: EventRow; member: MemberRow }) => {
+        const role = member.role as EventRole;
+        const state = member.state as MemberState;
+        const summary: EventSummary = {
+          id: event.id,
+          status: event.status as EventStatus,
+          // 待审批的人本来就是凭码进来的，保留链接让他能回到活动主页
+          code: event.inviteCode,
+          title: event.info.title,
+          starts_at: event.info.starts_at,
+          ends_at: event.info.ends_at,
+          location: event.info.location,
+          role,
+          state,
+          member_count: totals.get(event.id)?.active ?? 0,
+        };
+        return summary;
+      };
+      const all = rows.map(summarize);
+      return {
+        organized: all.filter((item) => item.role === "organizer"),
+        joined: all.filter((item) => item.role === "member"),
+      };
+    },
+
+    async publicByCode(code: string, userId: string | null): Promise<PublicEvent> {
+      const row = await publishedByCode(db, code);
+      const member = userId ? await memberRow(db, row.id, userId) : undefined;
+      const { capacity } = row.info;
+      return {
+        code: row.inviteCode!,
+        join_policy: row.joinPolicy as JoinPolicy,
+        people_visibility: row.peopleVisibility as PeopleVisibility,
+        announcement: row.announcement,
+        registration: registrationOf(row, clock()),
+        join_deadline: row.joinDeadline?.toISOString() ?? null,
+        info: row.info,
+        full: capacity !== null && (await countsOf(db, row.id)).active >= capacity,
+        viewer: userId
+          ? {
+              role: (member?.role as EventRole | undefined) ?? null,
+              state: (member?.state as MemberState | undefined) ?? null,
+              event_id: member?.role === "organizer" ? row.id : null,
+            }
+          : null,
+      };
+    },
+
+    /**
+     * 活动主页上的参加者名单。主办方总能看到；其余人按 people_visibility：
+     * members 要求已入场，public 谁都能看。14–17 周岁的成员只对本场的人显示（D5）。
+     * 只给昵称、handle、身份和入场时间。
+     */
+    async people(code: string, userId: string | null): Promise<EventPeople> {
+      const row = await publishedByCode(db, code);
+      const viewer = userId ? await memberRow(db, row.id, userId) : undefined;
+      const organizer = viewer?.role === "organizer";
+      const insider = organizer || viewer?.state === "active";
+      const visibility = row.peopleVisibility as PeopleVisibility;
+      const total = (await countsOf(db, row.id)).active;
+      const visible = organizer || visibility === "public" || (visibility === "members" && insider);
+      if (!visible) return { visibility, visible: false, total, items: [] };
+      const rows = await db
+        .select({
+          role: eventMembers.role,
+          joinedAt: eventMembers.joinedAt,
+          name: users.displayName,
+          handle: users.handle,
+          ageBand: users.ageBand,
+        })
+        .from(eventMembers)
+        .innerJoin(users, eq(users.id, eventMembers.userId))
+        .where(
+          and(
+            eq(eventMembers.eventId, row.id),
+            eq(eventMembers.state, "active"),
+            eq(users.status, "active"),
+          ),
+        )
+        .orderBy(asc(eventMembers.joinedAt));
+      return {
+        visibility,
+        visible: true,
+        total,
+        items: rows
+          .filter((person) => insider || person.ageBand === "adult")
+          .map((person) => ({
+            handle: person.handle,
+            display_name: person.name,
+            role: person.role as EventRole,
+            joined_at: person.joinedAt?.toISOString() ?? null,
+          })),
+      };
+    },
+
+    async join(userId: string, code: string): Promise<{ state: MemberState }> {
+      return db.transaction(async (tx) => {
+        const row = await publishedByCode(tx, code, true);
+        const member = await memberRow(tx, row.id, userId);
+        if (member?.state === "removed") {
+          throw new AppError("forbidden", "主办方已经把你移出这场活动");
+        }
+        if (member && member.state !== "left") return { state: member.state as MemberState };
+        if (row.info.ends_at && Date.parse(row.info.ends_at) < clock().getTime()) {
+          throw new AppError("gone", "活动已经结束");
+        }
+        const registration = registrationOf(row, clock());
+        if (registration === "paused") throw new AppError("conflict", "主办方暂时停止了报名");
+        if (registration === "closed") throw new AppError("conflict", "报名已经截止");
+        await assertSeat(tx, row);
+        const state: MemberState = row.joinPolicy === "approval" ? "pending" : "active";
+        const joinedAt = state === "active" ? clock() : null;
+        await tx
+          .insert(eventMembers)
+          .values({ eventId: row.id, userId, state, joinedAt })
+          .onConflictDoUpdate({
+            target: [eventMembers.eventId, eventMembers.userId],
+            set: { state, joinedAt },
+          });
+        await announce(tx, row.id, userId, state);
+        return { state };
+      });
+    },
+
+    async leave(userId: string, eventId: string) {
+      await db.transaction(async (tx) => {
+        const member = await memberRow(tx, eventId, userId);
+        if (!member) throw notFound();
+        if (member.role === "organizer") throw new AppError("conflict", "主办方不能退出自己的活动");
+        if (member.state === "left" || member.state === "removed") return;
+        await tx
+          .update(eventMembers)
+          .set({ state: "left" })
+          .where(and(eq(eventMembers.eventId, eventId), eq(eventMembers.userId, userId)));
+        await announce(tx, eventId, userId, "left");
+      });
+    },
+
+    async members(userId: string, eventId: string): Promise<EventMember[]> {
+      return db.transaction(async (tx) => {
+        await ownedForUpdate(tx, userId, eventId);
+        const rows = await tx
+          .select({ member: eventMembers, name: users.displayName })
+          .from(eventMembers)
+          .innerJoin(users, eq(users.id, eventMembers.userId))
+          .where(
+            and(
+              eq(eventMembers.eventId, eventId),
+              inArray(eventMembers.state, ["active", "pending", "removed"]),
+            ),
+          )
+          .orderBy(asc(eventMembers.createdAt));
+        return rows.map(({ member, name }) => ({
+          user_id: member.userId,
+          display_name: name,
+          role: member.role as EventRole,
+          state: member.state as MemberState,
+          joined_at: member.joinedAt?.toISOString() ?? null,
+        }));
+      });
+    },
+
+    async setMember(userId: string, eventId: string, targetId: string, action: MemberAction) {
+      await db.transaction(async (tx) => {
+        const row = await ownedForUpdate(tx, userId, eventId);
+        const target = await memberRow(tx, eventId, targetId);
+        if (!target || target.state === "left") {
+          throw new AppError("not_found", "这位成员不在活动中");
+        }
+        if (target.role === "organizer") throw new AppError("conflict", "不能对主办方做这个操作");
+        if (action === "reject" && target.state !== "pending") {
+          throw new AppError("conflict", "只能拒绝待审批的申请");
+        }
+        const state: MemberState = action === "approve" ? "active" : "removed";
+        if (target.state === state) return;
+        if (state === "active") await assertSeat(tx, row);
+        await tx
+          .update(eventMembers)
+          .set({ state, joinedAt: state === "active" ? clock() : target.joinedAt })
+          .where(and(eq(eventMembers.eventId, eventId), eq(eventMembers.userId, targetId)));
+        await announce(tx, eventId, targetId, state);
+      });
+    },
+
+    /** 画像模块和推荐模块的读接口。含面向人群，不要原样返回给浏览器 */
+    async context(eventId: string): Promise<EventContext | null> {
+      const [row] = await db
+        .select()
+        .from(events)
+        .where(and(eq(events.id, eventId), eq(events.status, "published")));
+      if (!row) return null;
+      const [latest] = await db
+        .select()
+        .from(eventProfiles)
+        .where(eq(eventProfiles.eventId, eventId))
+        .orderBy(desc(eventProfiles.version))
+        .limit(1);
+      if (!latest) return null;
+      return EventContext.parse({
+        id: row.id,
+        title: row.info.title,
+        description: row.info.description,
+        code: row.inviteCode ?? undefined,
+        starts_at: row.info.starts_at ?? undefined,
+        ends_at: row.info.ends_at ?? undefined,
+        profile: latest.profile,
+      });
+    },
+  };
+}
+
+export type EventService = ReturnType<typeof createEventService>;
+
+export function createEventRead(db: Db, service: EventService): EventRead {
+  return {
+    context: (eventId) => service.context(eventId),
+    async isMember(eventId, userId) {
+      return (await memberRow(db, eventId, userId))?.state === "active";
+    },
+    async lensOf(eventId) {
+      return (await service.context(eventId))?.profile.lens.lens ?? null;
+    },
+  };
+}

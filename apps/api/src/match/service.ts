@@ -10,7 +10,14 @@
  * 找人的卡片内容（理由、依据、提醒、开场话）由服务端按流水线结果生成，Agent 只能引用 id，改不了内容。
  */
 import { randomUUID } from "node:crypto";
-import type { PersonBrief, PersonCoverage, PersonDetail } from "@jiaoji/schema";
+import type {
+  CompareTable,
+  NeedView,
+  PersonBrief,
+  PersonCoverage,
+  PersonDetail,
+  ShortlistView,
+} from "@jiaoji/schema";
 import { InMemoryExposure } from "./exposure";
 import { find } from "./pipeline";
 import type { MatchModels } from "./pipeline";
@@ -47,6 +54,9 @@ export interface RunRecord {
   query: string;
   /** 角度 id → 角度名 */
   angles: Record<string, string>;
+  /** 这次理解出的目标和各角度的判断标准（“我理解的需求”用）；旧记录没有 */
+  goal?: string;
+  angleDefs?: NeedView["angles"];
   people: {
     id: string;
     angle: string;
@@ -298,6 +308,16 @@ role：offer=会做什么/擅长什么；interest=兴趣爱好、关心的话题
         id: runId,
         query: args.query,
         angles: Object.fromEntries(result.angles.map((a: Archetype) => [a.id, a.label])),
+        goal: result.intent.goal,
+        angleDefs: result.angles.map((a: Archetype) => ({
+          id: a.id,
+          label: clip(a.label, 30),
+          criteria: a.criteria.map((c) => ({
+            id: c.id,
+            text: clip(c.text, 80),
+            importance: c.importance,
+          })),
+        })),
         people: items.map(({ brief, pick, angle }) => ({
           id: brief.id,
           angle: angle.id,
@@ -394,6 +414,61 @@ role：offer=会做什么/擅长什么；interest=兴趣爱好、关心的话题
       state.seen = [...new Set([...state.seen, ...ok.map((b) => b.id)])].slice(-60);
       await sessions.set(sessionKey(owner), state);
       return ok;
+    },
+
+    /** 并排对比表：行是判断标准（取各人在最近一次找人里的逐条对照的并集），没评过的格子为 null */
+    async compareTable(owner: Owner, ids: string[], focus?: string): Promise<CompareTable> {
+      const state = await sessions.get(sessionKey(owner));
+      const people = await this.cards(owner, ids);
+      if (people.length < 2) throw new MatchError("至少需要两位本场成员才能对比");
+      const rows = new Map<string, CompareTable["rows"][number]>();
+      for (const [column, person] of people.entries()) {
+        const rec = state.runs.flatMap((r) => r.people.filter((p) => p.id === person.id))[0];
+        for (const c of rec?.coverage ?? []) {
+          const row = rows.get(c.text) ?? {
+            text: clip(c.text, 80),
+            importance: c.importance,
+            cells: people.map(() => null),
+          };
+          row.cells[column] = { level: c.level, ...(c.quote ? { quote: clip(c.quote, 200) } : {}) };
+          rows.set(c.text, row);
+        }
+      }
+      return {
+        ...(focus ? { focus: clip(focus, 100) } : {}),
+        people: people.slice(0, 4),
+        rows: [...rows.values()].slice(0, 8),
+      };
+    },
+
+    /** “我理解的需求”：最近一次（或指定的）找人用的目标和判断标准 */
+    async need(owner: Owner, runId?: string): Promise<NeedView> {
+      const state = await sessions.get(sessionKey(owner));
+      const run = runId ? state.runs.find((r) => r.id === runId) : state.runs[0];
+      if (!run?.angleDefs) throw new MatchError("还没有找过人，先用 match.find 找一次");
+      return {
+        run_id: run.id,
+        query: clip(run.query, 300),
+        goal: clip(run.goal ?? run.query, 200),
+        angles: run.angleDefs,
+      };
+    },
+
+    /** 候选夹：标记过“想认识”的人和起草过的介绍 */
+    async shortlist(owner: Owner): Promise<ShortlistView> {
+      const eventId = await eventOf(owner);
+      const state = await sessions.get(sessionKey(owner));
+      const people = (
+        await Promise.all(
+          state.interested.map((id) => briefOf(eventId, owner.userId, id, runBrief(state, id))),
+        )
+      ).filter((b): b is PersonBrief => b !== null);
+      return {
+        people: people.slice(0, 20),
+        drafts: state.drafts
+          .filter((d) => people.some((p) => p.id === d.person))
+          .map((d) => ({ draft_id: d.id, person_id: d.person, note: d.note })),
+      };
     },
 
     /** 回答关于某几个人的问题：只依据 TA 们自己写的资料，并核对；核对不过重写一次，仍不过就给原文 */

@@ -7,6 +7,11 @@ const nextConfig: NextConfig = {
   cacheComponents: true,
   devIndicators: false,
   partialPrefetching: true,
+  // 页面和接口同一个来源，登录 Cookie 才能用。生产环境由反向代理做同样的转发。
+  async rewrites() {
+    const api = process.env.API_ORIGIN ?? "http://127.0.0.1:4000";
+    return [{ source: "/api/:path*", destination: `${api}/api/:path*` }];
+  },
   turbopack: {
     rules: {
       "*.css": {

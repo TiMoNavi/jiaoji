@@ -9,7 +9,7 @@ import {
   createSeedMatchData,
 } from "../src/match";
 import type { ChatRequest } from "../src/match";
-import { createSimpleUiTools } from "../src/mcp/ui";
+import { createUiTools } from "../src/mcp/ui";
 import type { AgentTool, Delegation, ToolContext } from "../src/mcp/gateway";
 
 const ids = {
@@ -185,15 +185,29 @@ function setup(options: { unsupported?: boolean } = {}) {
     resolveEvent: async () => "e1",
     random: () => 0,
   });
+  const directives: unknown[] = [];
+  // 主分支的通用 ui 工具直接写事件流：用桩 Redis 接住，和 emitUi 的结果放在一起
+  const redis = {
+    eval: async (_script: string, eventOptions: { arguments: string[] }) => {
+      const event = JSON.parse(eventOptions.arguments[0]!) as { type: string; data: unknown };
+      if (event.type === "ui.directive") directives.push(event.data);
+      return directives.length;
+    },
+  } as never;
+  // 和 agent 运行时一样：模块自己提供的 ui 工具优先，通用的只补没有的
+  const own = createMatchTools(service);
+  const provided = new Set(own.map((t) => t.definition.name));
   const tools = new Map<string, AgentTool>(
-    [...createMatchTools(service), ...createSimpleUiTools()].map((t) => [t.definition.name, t]),
+    [...own, ...createUiTools(redis).filter((t) => !provided.has(t.definition.name))].map((t) => [
+      t.definition.name,
+      t,
+    ]),
   );
   const owner: Delegation = {
     userId: ids.me,
     conversationId: "00000000-0000-4000-8000-0000000000c1",
     turn: 1,
   };
-  const directives: unknown[] = [];
   const ctx: ToolContext = {
     async emitUi(directive) {
       const checked = UiDirective.parse({ ...directive, directive_id: "d1" });
@@ -227,9 +241,12 @@ describe("找人接入主链路：工具", () => {
         "ui_focus_block",
         "ui_open_assessment",
         "ui_open_contact_settings",
+        "ui_compare_people",
         "ui_open_person",
         "ui_request_upload",
+        "ui_show_need",
         "ui_show_people",
+        "ui_show_shortlist",
       ].toSorted(),
     );
   });
@@ -347,6 +364,70 @@ describe("找人接入主链路：工具", () => {
     ).toMatchObject({
       error: expect.any(String),
     });
+  });
+});
+
+describe("找人接入主链路：推荐侧的更多 ui 工具", () => {
+  it("ui.compare_people：按这次找人的判断标准并排对比，没评过的格子为空", async () => {
+    const { call, directives } = setup();
+    await call("match_find", { query: "找 MR 队友", about_me: "我擅长做 MR" });
+    const shown = await call("ui_compare_people", { ids: [ids.mr, ids.design], focus: "获奖" });
+    expect(shown.delivered).toBe(true);
+    const table = directives.at(-1) as {
+      tool: string;
+      args: { people: { name: string }[]; rows: { cells: unknown[] }[]; focus?: string };
+    };
+    expect(table.tool).toBe("ui.compare_people");
+    expect(table.args.people.map((p) => p.name)).toEqual(["林夏", "何晴"]);
+    expect(table.args.focus).toBe("获奖");
+    expect(table.args.rows.length).toBeGreaterThan(0);
+    expect(table.args.rows.every((r) => r.cells.length === 2)).toBe(true);
+    expect(JSON.stringify(table)).not.toMatch(/13812345678/u);
+    expect((await call("ui_compare_people", { ids: [ids.mr, ids.mr] })).error).toBeTruthy();
+  });
+
+  it("ui.show_need：展示这次理解的目标和判断标准；没找过时告诉 AI 先找", async () => {
+    const { call, directives } = setup();
+    expect((await call("ui_show_need", {})).error).toContain("match.find");
+    const found = await call("match_find", { query: "找 MR 队友", about_me: "我擅长做 MR" });
+    await call("ui_show_need", { run_id: found.run_id });
+    expect(directives.at(-1)).toMatchObject({
+      tool: "ui.show_need",
+      args: {
+        run_id: found.run_id,
+        query: "找 MR 队友",
+        goal: "找强力的 MR 队友拿奖",
+        angles: [
+          {
+            label: "补你缺的",
+            criteria: [
+              { text: "有可核对的获奖或成果", importance: "must" },
+              { text: "技能能补上 MR 的短板", importance: "important" },
+            ],
+          },
+        ],
+      },
+    });
+  });
+
+  it("ui.show_shortlist：想认识的人和介绍草稿；换了对话就是空的", async () => {
+    const { call, directives, owner, tools } = setup();
+    await call("match_find", { query: "找 MR 队友", about_me: "我擅长做 MR" });
+    await call("match_introduce", { id: ids.algo, note: "想聊聊一起做 MR" });
+    await call("ui_show_shortlist", {});
+    expect(directives.at(-1)).toMatchObject({
+      tool: "ui.show_shortlist",
+      args: {
+        people: [{ name: "周衍" }],
+        drafts: [{ person_id: ids.algo, note: "想聊聊一起做 MR" }],
+      },
+    });
+    const elsewhere = { ...owner, conversationId: "00000000-0000-4000-8000-0000000000c9" };
+    const ctx = { emitUi: async () => "x" };
+    const empty = (await tools.get("ui_show_shortlist")!.run(elsewhere, {}, ctx)) as {
+      delivered: boolean;
+    };
+    expect(empty.delivered).toBe(true);
   });
 });
 

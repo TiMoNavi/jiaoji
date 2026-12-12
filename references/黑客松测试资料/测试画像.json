@@ -1,0 +1,103 @@
+{
+  "name": "闫保捷",
+  "headline": "把创意工具和产品原型推到可演示版本",
+  "subtitle": "空间交互 · 具身智能软硬件 · 创意工具原型",
+  "opening": "我是天津大学软件工程本科生，辅修工商管理。做过全景视频空间剪辑、AI+MR 空间交互和机械臂数据采集，也独立交付过商业小程序。这次想认识做空间计算、MR、具身智能和创意工具的人。",
+  "purpose": "用黑客松简历和对话模拟测试个人说明书的内容组织",
+  "preview_notice": "简历 + 模拟对话测试稿 · 请本人核对",
+  "experiences": [
+    {
+      "organization": "「一眼成片」360°全景视频轻量化空间剪辑系统",
+      "role": "独立开发者（42小时黑客松个人完赛）",
+      "period": "2026.05–2026.06",
+      "output": "全景剪辑不用在二维屏幕上拖来拖去：戴着头显或转动视角“漫游”，视线轨迹自动生成相机关键帧。交付可用MVP，获季军，受邀参加2026世界智能博览会展出。",
+      "resource": "视频创作工具、剪辑工作流现在怎么处理运镜；空间交互和头显体验",
+      "source": "resume",
+      "status": "needs_review"
+    },
+    {
+      "organization": "「万象元伴」AI+MR空间计算交互系统",
+      "role": "空间计算全栈负责人（四人团队）",
+      "period": "2024.01–2025.08",
+      "output": "四人团队中担任空间计算全栈负责人，主导 AI+MR 交互系统研发与路演。获 2025 中国高校计算机大赛人工智能创意赛全国一等奖、创新应用奖和最佳人气奖；交互底座迁移到教育场景「万象导学」后，获 2026 中国大学生计算机设计大赛全国二等奖。",
+      "resource": "空间计算与 MR 交互；交互底座迁移到教育场景",
+      "source": "resume",
+      "status": "needs_review"
+    },
+    {
+      "organization": "具身智能二爪机械臂数据采集方案（天津大学深度强化学习实验室，华为横向课题）",
+      "role": "科研助理，独立负责数据采集设备方案",
+      "period": "2026.06 至今",
+      "output": "做出百元级BOM的小批量设备，交付华为课题组及其他科研团队用于真机评测。",
+      "resource": "具身智能软硬件落地、小批量设备交付",
+      "source": "resume",
+      "status": "needs_review"
+    },
+    {
+      "organization": "商业微信小程序交付",
+      "role": "独立全栈开发者",
+      "period": "2024–2026",
+      "output": "独立把传统商业客户的模糊诉求转成功能流程、排期和上线交付，做过3款定制小程序。",
+      "resource": "把模糊需求收成能上线的一版；创意工具、产品原型",
+      "source": "resume",
+      "status": "needs_review"
+    }
+  ],
+  "observations": [
+    {
+      "name": "先做出来再讲",
+      "relationship": "AI归纳 · 简历证据待核对",
+      "text": "我好像更习惯先把想法收成一版能演示的东西，再拿它去聊。",
+      "basis": "简历中42小时独立完赛交付MVP、独立交付3款小程序等事实",
+      "source": "ai_inference",
+      "status": "needs_review"
+    },
+    {
+      "name": "从体验倒推技术",
+      "relationship": "AI归纳 · 简历证据待核对",
+      "text": "我好像会先抓住一个别人一听就能想象的体验，再倒推技术怎么搭。",
+      "basis": "简历中“空间漫游即运镜”的交互设计与机械臂采集方案的目标设定",
+      "source": "ai_inference",
+      "status": "needs_review"
+    },
+    {
+      "name": "愿意接落地那一摊",
+      "relationship": "AI归纳 · 简历证据待核对",
+      "text": "我好像在团队里更愿意接把想法收成可演示或可上线一版的那摊，技术选型和原型验证也顺手。",
+      "basis": "简历中多次独立负责方案落地与全栈交付的经历",
+      "source": "ai_inference",
+      "status": "needs_review"
+    }
+  ],
+  "interests": [],
+  "collaborations": [
+    {
+      "emoji": "🎬",
+      "title": "聊视频创作工具与剪辑工作流",
+      "description": "想先听听做视频创作工具、剪辑工作流的人现在怎么处理运镜和剪辑；空间交互和头显体验也想聊。",
+      "action": "模拟内容 · 待本人确认",
+      "href": "",
+      "source": "synthetic_test",
+      "status": "needs_review"
+    },
+    {
+      "emoji": "🧩",
+      "title": "把模糊想法收成可上线的一版",
+      "description": "如果你有创意工具或产品原型的模糊想法，可以一起看看怎么收成能演示或能上线的一版；不写成什么都能接。",
+      "action": "模拟内容 · 待本人确认",
+      "href": "",
+      "source": "synthetic_test",
+      "status": "needs_review"
+    },
+    {
+      "emoji": "🤝",
+      "title": "现场搭话方式",
+      "description": "碰到做创意工具的人，我会先问对方最近在做什么，再顺口提“一眼成片”。",
+      "action": "模拟内容 · 待本人确认",
+      "href": "",
+      "source": "synthetic_test",
+      "status": "needs_review"
+    }
+  ],
+  "links": []
+}

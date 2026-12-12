@@ -12,8 +12,11 @@ import {
   MatchFindArgs,
   MatchGetPersonArgs,
   MatchIntroduceArgs,
+  UiComparePeopleArgs,
   UiOpenPersonArgs,
+  UiShowNeedArgs,
   UiShowPeopleArgs,
+  UiShowShortlistArgs,
   matchAskAbout,
   matchBrowse,
   matchCompare,
@@ -21,10 +24,13 @@ import {
   matchFind,
   matchGetPerson,
   matchIntroduce,
+  uiComparePeople,
   uiOpenPerson,
+  uiShowNeed,
   uiShowPeople,
+  uiShowShortlist,
 } from "@jiaoji/schema";
-import { agentTool } from "../mcp/ui";
+import { agentTool } from "../mcp/tool";
 import type { AgentTool } from "../mcp/gateway";
 import { MatchError } from "./service";
 import type { MatchService } from "./service";
@@ -105,6 +111,30 @@ export function createMatchTools(service: MatchService): AgentTool[] {
           tool: "ui.open_person",
           args: { person: person!, ...(args.focus ? { focus: args.focus } : {}) },
         });
+        return { directive_id, delivered: true };
+      }),
+    ),
+    agentTool(uiComparePeople, (owner, input, ctx) =>
+      guarded(async () => {
+        const args = UiComparePeopleArgs.parse(input);
+        const table = await service.compareTable(owner, args.ids, args.focus);
+        const directive_id = await ctx.emitUi({ tool: "ui.compare_people", args: table });
+        return { directive_id, delivered: true };
+      }),
+    ),
+    agentTool(uiShowNeed, (owner, input, ctx) =>
+      guarded(async () => {
+        const args = UiShowNeedArgs.parse(input);
+        const view = await service.need(owner, args.run_id);
+        const directive_id = await ctx.emitUi({ tool: "ui.show_need", args: view });
+        return { directive_id, delivered: true };
+      }),
+    ),
+    agentTool(uiShowShortlist, (owner, input, ctx) =>
+      guarded(async () => {
+        UiShowShortlistArgs.parse(input);
+        const view = await service.shortlist(owner);
+        const directive_id = await ctx.emitUi({ tool: "ui.show_shortlist", args: view });
         return { directive_id, delivered: true };
       }),
     ),

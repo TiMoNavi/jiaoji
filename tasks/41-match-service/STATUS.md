@@ -59,6 +59,7 @@
 
 ## 交接说明
 
+- 2026-12-11：活动数据已可读：`EventRead.context` 含简介、面向人群、时段和匹配目标；报名变化发 `event.member.changed`。时段切换和 `event.phase.changed` 还没做。
 - 下一步：补 M0 的裁判模型标注和人工抽检（需要密钥）；M1 的 schema 和迁移可以在 21 之前用 `mocks/` 开始；M2 需要 10 的模型客户端。
 - 流水线纯逻辑已经按“模型和召回外部注入”写好，接真实模型只需实现 `MatchModels`（理解、推理、评估）和 `Recall`，提示词用 `safety.ts` 的 `evaluationPrompt`。
 - 标注不能再用生成数据时的同一本概念词典评分，要加另一家模型裁判和人工抽检。

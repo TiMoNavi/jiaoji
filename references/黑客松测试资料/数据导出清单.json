@@ -1,0 +1,55 @@
+{
+  "source": "production bohack2027, PostgreSQL, public schema",
+  "isolation": "repeatable read, read only",
+  "tables": {
+    "registration": {
+      "rows": 622,
+      "bytes": 668077,
+      "sha256": "1f0e85344a6a4b4720e93dcead7094e9b3b5882ae3a3ed12833327e4025ba230",
+      "query": "select id,user_id,status,submitted_at, (select coalesce(jsonb_object_agg(e.key,e.value),'{}') from jsonb_each(r.answers) e where e.key in ('keywords','skills','skillsDetail','skillsOther','pastWork','resumeUploadId','shareWithPartners')) answers from registration r order by id"
+    },
+    "team": {
+      "rows": 73,
+      "bytes": 21330,
+      "sha256": "bd46f70b74cd330488a2e47f2f6470f9ff8a36f7f428126e44fb36a6c569b4f3",
+      "query": "select id,name,number,track,one_liner,is_hardware,created_at from team order by id"
+    },
+    "team_member": {
+      "rows": 212,
+      "bytes": 36437,
+      "sha256": "65a2e8d589e4872baae3ace61f2fe934a5059491a79c215a6b70f430623129f9",
+      "query": "select team_id,user_id,joined_at from team_member order by team_id,user_id"
+    },
+    "submission": {
+      "rows": 67,
+      "bytes": 124362,
+      "sha256": "3b66bea48df38edf4704e41ab3427999471d2ed54bd89edc07376175a7a96f05",
+      "query": "select team_id,fields - array['repoUrl','videoUrl']::text[] fields,ppt_file_id,video_file_id,final_ppt_file_id,submitted_at,updated_at from submission order by team_id"
+    },
+    "submission_version": {
+      "rows": 217,
+      "bytes": 393893,
+      "sha256": "0fa64bb1e4fa80126a6ef209af65b7d6b46dfe650641be2404514684bbc761ad",
+      "query": "select id,team_id,fields - array['repoUrl','videoUrl']::text[] fields,ppt_file_id,video_file_id,at from submission_version order by id"
+    },
+    "judge_score": {
+      "rows": 938,
+      "bytes": 305583,
+      "sha256": "e8f1f4c266242ab0a2ee8ac5054de5dcbcf40ad9cd192efa75befddfa969e428",
+      "query": "select team_id,round,values,do_it_better,locked_at from judge_score order by team_id,round,judge_id"
+    },
+    "resume_metadata": {
+      "rows": 620,
+      "bytes": 184075,
+      "sha256": "76ba3cbe92f458f0f069e4498d6e76661fc546f07774239fc3689026e3541977",
+      "query": "select id,user_id,size,mime_type,storage_key,created_at from upload where kind='resume' order by id"
+    },
+    "team_file_metadata": {
+      "rows": 102,
+      "bytes": 40263,
+      "sha256": "0ce34aa563f305cb14f168c5e01496c370af0b8dc5a528d101cff5f5ed01631a",
+      "query": "select id,team_id,kind,size,mime_type,storage_key,created_at from team_file order by id"
+    }
+  },
+  "transaction_timestamp": "2026-11-23 09:30:23.151249+00"
+}

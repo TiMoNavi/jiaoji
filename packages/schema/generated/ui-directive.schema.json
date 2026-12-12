@@ -314,6 +314,69 @@
             },
             "tool": {
               "type": "string",
+              "const": "ui.compare_people"
+            },
+            "args": {
+              "$ref": "#/$defs/CompareTable"
+            }
+          },
+          "required": [
+            "directive_id",
+            "tool",
+            "args"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "directive_id": {
+              "type": "string"
+            },
+            "tool": {
+              "type": "string",
+              "const": "ui.show_need"
+            },
+            "args": {
+              "$ref": "#/$defs/NeedView"
+            }
+          },
+          "required": [
+            "directive_id",
+            "tool",
+            "args"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "directive_id": {
+              "type": "string"
+            },
+            "tool": {
+              "type": "string",
+              "const": "ui.show_shortlist"
+            },
+            "args": {
+              "$ref": "#/$defs/ShortlistView"
+            }
+          },
+          "required": [
+            "directive_id",
+            "tool",
+            "args"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "directive_id": {
+              "type": "string"
+            },
+            "tool": {
+              "type": "string",
               "const": "ui.save_contact_prompt"
             },
             "args": {
@@ -482,6 +545,208 @@
         "partial",
         "weak"
       ]
+    },
+    "CompareTable": {
+      "type": "object",
+      "properties": {
+        "focus": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "people": {
+          "minItems": 2,
+          "maxItems": 4,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PersonBrief"
+          }
+        },
+        "rows": {
+          "maxItems": 8,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "text": {
+                "type": "string",
+                "maxLength": 80
+              },
+              "importance": {
+                "type": "string",
+                "enum": [
+                  "must",
+                  "important",
+                  "nice"
+                ]
+              },
+              "cells": {
+                "type": "array",
+                "items": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "level": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 3
+                        },
+                        "quote": {
+                          "type": "string",
+                          "maxLength": 200
+                        }
+                      },
+                      "required": [
+                        "level"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            },
+            "required": [
+              "text",
+              "importance",
+              "cells"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "people",
+        "rows"
+      ],
+      "additionalProperties": false
+    },
+    "NeedView": {
+      "type": "object",
+      "properties": {
+        "run_id": {
+          "type": "string",
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+        },
+        "query": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "goal": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "angles": {
+          "maxItems": 4,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "maxLength": 20
+              },
+              "label": {
+                "type": "string",
+                "maxLength": 30
+              },
+              "criteria": {
+                "maxItems": 6,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "maxLength": 20
+                    },
+                    "text": {
+                      "type": "string",
+                      "maxLength": 80
+                    },
+                    "importance": {
+                      "type": "string",
+                      "enum": [
+                        "must",
+                        "important",
+                        "nice"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "text",
+                    "importance"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "id",
+              "label",
+              "criteria"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "run_id",
+        "query",
+        "goal",
+        "angles"
+      ],
+      "additionalProperties": false
+    },
+    "ShortlistView": {
+      "type": "object",
+      "properties": {
+        "people": {
+          "maxItems": 20,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PersonBrief"
+          }
+        },
+        "drafts": {
+          "maxItems": 10,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "draft_id": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              "person_id": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              "note": {
+                "type": "string",
+                "maxLength": 300
+              }
+            },
+            "required": [
+              "draft_id",
+              "person_id",
+              "note"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "people",
+        "drafts"
+      ],
+      "additionalProperties": false
     },
     "RedactionKind": {
       "type": "string",

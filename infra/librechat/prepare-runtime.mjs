@@ -20,19 +20,31 @@ mcpServers:
     requestHeaders:
       X-Run-Id: "{{LIBRECHAT_BODY_PARENTMESSAGEID}}"
     timeout: 15000
-${["match", "ui"]
-  .map(
-    (namespace) => `  jiaoji-${namespace}:
+  jiaoji-event:
     type: streamable-http
-    url: "http://${authority}/mcp/${namespace}"
+    url: "http://${authority}/mcp/event"
+    headers:
+      Authorization: "Bearer \${MCP_SERVICE_KEY}"
+    requestHeaders:
+      X-Run-Id: "{{LIBRECHAT_BODY_PARENTMESSAGEID}}"
+    timeout: 15000
+  jiaoji-match:
+    type: streamable-http
+    url: "http://${authority}/mcp/match"
     headers:
       Authorization: "Bearer \${MCP_SERVICE_KEY}"
     requestHeaders:
       X-Run-Id: "{{LIBRECHAT_BODY_PARENTMESSAGEID}}"
     timeout: 120000
+  jiaoji-ui:
+    type: streamable-http
+    url: "http://${authority}/mcp/ui"
+    headers:
+      Authorization: "Bearer \${MCP_SERVICE_KEY}"
+    requestHeaders:
+      X-Run-Id: "{{LIBRECHAT_BODY_PARENTMESSAGEID}}"
+    timeout: 15000
 `,
-  )
-  .join("")}`,
   );
 await mkdir(new URL(".local/", root), { recursive: true });
 await writeFile(new URL(".local/runtime.yaml", root), config);

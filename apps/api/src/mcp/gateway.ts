@@ -24,7 +24,8 @@ export type AgentTool = {
   namespace: string;
   auditName?: string;
   definition: Tool;
-  run: (owner: Delegation, input: unknown, ctx: ToolContext) => Promise<unknown>;
+  /** 网关调用时总会带上 ctx；直接调用（测试）可以不传 */
+  run: (owner: Delegation, input: unknown, ctx?: ToolContext) => Promise<unknown>;
 };
 
 const delegationKey = (id: string) => `jiaoji:delegation:${id}`;

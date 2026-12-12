@@ -1,0 +1,73 @@
+"use client";
+
+import type { ReactNode } from "react";
+import { ToolCallCard } from "@/components/aui/tool-call-card-clean";
+import type { AgentThread, Entry } from "@/lib/agent";
+import { PeopleDirectiveView } from "@/src/modules/people/directive-view";
+import { fetchPersonDetail } from "@/src/modules/people/fetch-detail";
+import { ChoiceQuestion } from "./ask-choice";
+import { ChatContext } from "./chat-context";
+import { Mine, type Item } from "./thread";
+
+/** 工具调用显示成人话。没列出来的显示工具名 */
+const TOOL_LABEL: Record<string, string> = {
+  "event.get_draft": "查看活动草稿",
+  "event.propose": "写进活动草稿",
+  "match.find": "在这场活动里找人",
+  "match.browse": "翻看这场的人",
+  "match.get_person": "读 TA 写的资料",
+  "match.ask_about": "查 TA 的资料来回答",
+  "match.compare": "对比几位",
+  "match.feedback": "记下你的反馈",
+  "match.introduce": "起草一段介绍",
+  "profile.get_context": "读活动和你的资料",
+  "profile.propose": "写进画像",
+  "material.read": "读你给的资料",
+};
+
+/** 把 AI 对话里的条目变成 Thread 能显示的消息 */
+export function agentItems(
+  entries: Entry[],
+  ownHint = "自己写一个",
+  /** 找人的简卡点开详情要带上对话 ID，详情里才有这次的逐条对照 */
+  people?: { conversationId: string; say: (text: string) => void },
+): Item[] {
+  return entries.map((entry): Item => {
+    switch (entry.kind) {
+      case "me":
+        return { id: entry.id, from: "me", node: <Mine text={entry.text} files={[]} /> };
+      case "ai":
+        return { id: entry.id, from: "ai", node: <p className="tp-say tp-say-plain">{entry.text}</p> };
+      case "tool":
+        return {
+          id: entry.id,
+          from: "block",
+          node: <ToolCallCard name={TOOL_LABEL[entry.tool] ?? entry.tool} summary={entry.summary} status={entry.status} startedAt={entry.status === "running" ? Date.now() : undefined} />,
+        };
+      case "choice":
+        return {
+          id: entry.id,
+          from: "block",
+          node: (
+            <>
+              <p className="tp-say tp-say-plain">{entry.question}</p>
+              <ChoiceQuestion turn={entry.round} options={entry.options.map((o) => ({ title: o.label, summary: o.description }))} multi={entry.multi} ownHint={ownHint} />
+            </>
+          ),
+        };
+      case "ui":
+        return {
+          id: entry.id,
+          from: "wide",
+          node: <PeopleDirectiveView directive={entry.directive} say={people?.say ?? (() => {})} load={(id) => fetchPersonDetail(id, people?.conversationId)} />,
+        };
+      case "error":
+        return { id: entry.id, from: "ai", node: <p className="tp-register-error" role="status">{entry.text}</p> };
+    }
+  });
+}
+
+/** 让对话里的选项卡能把答案交回这段对话 */
+export function AgentView({ thread, children }: { thread: AgentThread; children: ReactNode }) {
+  return <ChatContext.Provider value={{ turn: thread.round, waiting: thread.busy, send: (text) => void thread.send(text) }}>{children}</ChatContext.Provider>;
+}

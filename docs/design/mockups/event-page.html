@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>活动主页样稿</title>
+<meta name="claude:search" content="通用的线下活动主页和邀请海报模版样稿，以一场示例黑客松为内容。白底炫彩渐变配抽象几何图案，包含 9:16 海报、关键词、简介、亮点、活动安排、邀请码、二维码和报名按钮，适配手机和电脑。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;800&family=Noto+Sans+SC:wght@400;500;700;900&display=swap" rel="stylesheet">
+<style>
+/* 布局：手机上先是一张 9:16 海报，下面是详情，按钮固定在底部；电脑上左海报、右详情。通用浅色模版，单一主题。 */
+:root {
+  color-scheme: light;
+  --white: #ffffff;
+  --ink: #17142e;
+  --soft: #5b5775;
+  --violet: #5b3df5;
+  --pink: #e4489b;
+  --line: #e9e6f5;
+  --tint: #f6f4ff;
+  --shine: linear-gradient(100deg, #5b3df5 0%, #a445e8 48%, #ea4c97 100%);
+  --sans: "Noto Sans SC", "Noto Sans CJK SC", "PingFang SC", "Microsoft YaHei", sans-serif;
+  --num: "Bricolage Grotesque", "Noto Sans SC", sans-serif;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  background:
+    radial-gradient(700px 480px at 100% 0%, rgba(255, 183, 222, .38), transparent 70%),
+    radial-gradient(700px 520px at 0% 8%, rgba(170, 208, 255, .42), transparent 70%),
+    radial-gradient(800px 600px at 80% 100%, rgba(201, 240, 214, .45), transparent 70%),
+    var(--white);
+  background-attachment: fixed;
+  color: var(--ink);
+  font-family: var(--sans);
+  line-height: 1.7;
+  min-height: 100vh;
+  -webkit-font-smoothing: antialiased;
+}
+button { font: inherit; color: inherit; cursor: pointer; border: 0; }
+button:focus-visible { outline: 3px solid var(--violet); outline-offset: 3px; }
+ul, ol { list-style: none; }
+
+.page { padding: 12px 16px 112px; display: flex; flex-direction: column; align-items: center; gap: 32px; }
+
+/* ───────── 海报 9:16 ───────── */
+.poster {
+  container-type: inline-size;
+  width: min(100%, 430px, calc((100vh - 104px) * 9 / 16));
+  min-width: min(100%, 300px);
+  aspect-ratio: 9 / 16;
+  flex: none;
+  position: relative;
+  overflow: hidden;
+  border-radius: 22px;
+  background:
+    radial-gradient(62% 34% at 96% 6%, rgba(255, 155, 210, .85), transparent 72%),
+    radial-gradient(62% 34% at 2% 2%, rgba(135, 195, 255, .85), transparent 72%),
+    radial-gradient(70% 30% at 58% 24%, rgba(184, 160, 255, .70), transparent 72%),
+    radial-gradient(66% 30% at 104% 56%, rgba(255, 208, 160, .62), transparent 72%),
+    radial-gradient(72% 34% at -6% 82%, rgba(176, 240, 212, .75), transparent 72%),
+    radial-gradient(60% 26% at 90% 102%, rgba(190, 176, 255, .60), transparent 72%),
+    #fff;
+  box-shadow: 0 24px 60px -26px rgba(86, 62, 190, .42), 0 0 0 1px rgba(91, 61, 245, .08);
+}
+.deco { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.float { animation: float 7s ease-in-out infinite; }
+@keyframes float { 50% { transform: translateY(-5px); } }
+.poster-in { position: absolute; inset: 0; display: flex; flex-direction: column; padding: 6.5cqw 7cqw 6cqw; }
+
+.p-top { display: flex; justify-content: space-between; align-items: center; }
+.org { display: flex; align-items: center; gap: 2cqw; font-size: 3.5cqw; font-weight: 700; }
+.org i { width: 6cqw; height: 6cqw; border-radius: 2cqw; background: var(--shine); }
+.pill { font-size: 3cqw; font-weight: 500; letter-spacing: .16em; padding: .8cqw 3cqw .8cqw 3.4cqw; border-radius: 99px; background: rgba(255, 255, 255, .72); }
+
+.p-space { flex: 1; min-height: 4cqw; }
+.p-title { font-weight: 900; font-size: 14.6cqw; line-height: 1.13; letter-spacing: .005em; }
+.p-title span { display: block; white-space: nowrap; }
+.p-title .grad { background: var(--shine); -webkit-background-clip: text; background-clip: text; color: transparent; width: fit-content; }
+.p-sub { font-size: 4.5cqw; font-weight: 500; margin-top: 2cqw; }
+
+.p-tags { display: flex; flex-wrap: wrap; gap: 1.8cqw; margin-top: 3.4cqw; }
+.p-tags li { font-size: 3.1cqw; font-weight: 500; color: var(--violet); padding: .6cqw 2.8cqw; border-radius: 99px; background: rgba(255, 255, 255, .8); border: 1px solid rgba(91, 61, 245, .18); }
+
+.p-intro { margin-top: 3.8cqw; font-size: 3.5cqw; line-height: 1.75; color: #46425f; }
+
+.p-info { margin-top: 4cqw; display: grid; grid-template-columns: 1fr 1fr; background: rgba(255, 255, 255, .68); border-radius: 3.6cqw; padding: 3cqw 0; }
+.p-info div { padding: 0 3.8cqw; }
+.p-info div + div { border-left: 1px solid rgba(91, 61, 245, .16); }
+.p-info dt { font-size: 2.8cqw; color: var(--violet); font-weight: 700; letter-spacing: .18em; }
+.p-info dd { font-size: 4cqw; font-weight: 700; line-height: 1.5; }
+.p-info dd small { display: block; font-size: 2.9cqw; font-weight: 400; color: var(--soft); }
+
+.stub { margin-top: 3.4cqw; display: flex; align-items: center; gap: 4.4cqw; background: #fff; border-radius: 4cqw; padding: 3.2cqw; box-shadow: 0 3cqw 8cqw -4cqw rgba(86, 62, 190, .35); }
+.qr { width: 23cqw; height: 23cqw; flex: none; display: grid; place-items: center; }
+.qr svg { width: 100%; height: 100%; display: block; }
+.qr small { font-size: 2.4cqw; word-break: break-all; }
+.code { display: flex; flex-direction: column; }
+.code .h { font-size: 4.2cqw; font-weight: 900; }
+.code .k { font-size: 2.9cqw; color: var(--soft); margin-top: .6cqw; }
+.code .v { font-family: var(--num); font-weight: 800; font-size: 7.6cqw; line-height: 1.2; letter-spacing: .08em; color: var(--violet); }
+
+/* ───────── 详情 ───────── */
+.detail { width: 100%; max-width: 430px; display: flex; flex-direction: column; gap: 36px; }
+.tags { display: flex; flex-wrap: wrap; gap: 8px; }
+.tags li { font-size: 13px; font-weight: 500; color: var(--violet); padding: 2px 12px; border-radius: 99px; background: var(--white); border: 1px solid #ddd6ff; }
+.detail h1 { font-weight: 900; font-size: clamp(32px, 4vw, 46px); line-height: 1.25; margin-top: 14px; text-wrap: balance; }
+.lead { color: var(--soft); font-size: 17px; margin-top: 6px; }
+h2 { font-size: 19px; font-weight: 900; margin-bottom: 14px; display: flex; align-items: center; gap: 10px; }
+h2::before { content: ""; width: 5px; height: 18px; border-radius: 3px; background: var(--shine); }
+
+.facts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 22px; }
+.facts div { background: rgba(255, 255, 255, .86); border: 1px solid var(--line); border-radius: 16px; padding: 14px 16px; }
+.facts dt { font-size: 12px; color: var(--soft); }
+.facts dd { font-weight: 700; line-height: 1.5; }
+.facts dd small { display: block; font-weight: 400; font-size: 13px; color: var(--soft); }
+
+.about p { color: #45415e; max-width: 36em; }
+.about p + p { margin-top: 10px; }
+
+.high { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.high li { border-radius: 18px; padding: 18px 16px; background: var(--c); }
+.high svg { width: 28px; height: 28px; fill: none; stroke: var(--ink); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.high b { display: block; margin-top: 10px; }
+.high span { display: block; font-size: 13px; line-height: 1.6; color: #4d4966; }
+
+.plan { background: rgba(255, 255, 255, .86); border: 1px solid var(--line); border-radius: 18px; padding: 6px 18px; }
+.plan li { display: grid; grid-template-columns: 92px 1fr; gap: 12px; padding: 12px 0; }
+.plan li + li { border-top: 1px solid var(--line); }
+.plan time { font-family: var(--num); font-weight: 600; color: var(--violet); font-size: 14px; }
+.plan span { font-weight: 500; font-size: 15px; }
+
+.meet { border-radius: 20px; padding: 22px; background: linear-gradient(115deg, #e5deff, #ffe0ef 55%, #ffeeda); }
+.meet b { font-size: 17px; font-weight: 900; }
+.meet p { font-size: 14px; color: #47425f; margin-top: 4px; }
+
+.tips li { position: relative; padding-left: 18px; color: #45415e; }
+.tips li + li { margin-top: 6px; }
+.tips li::before { content: ""; position: absolute; left: 0; top: .68em; width: 6px; height: 6px; border-radius: 50%; background: var(--violet); }
+
+.invite { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 16px 20px; border-radius: 18px; background: var(--white); border: 1.5px dashed #c4b8ff; }
+.invite .k { font-size: 12px; color: var(--soft); }
+.invite .v { font-family: var(--num); font-weight: 800; font-size: 28px; letter-spacing: .12em; color: var(--violet); user-select: all; line-height: 1.3; }
+.ghost { background: var(--white); border: 1px solid #d5ceee; border-radius: 999px; }
+.invite .ghost { padding: 7px 18px; font-size: 14px; flex: none; }
+.note { font-size: 12px; color: #8b87a3; }
+
+.actions { position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; display: flex; gap: 10px; justify-content: center; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); background: rgba(255, 255, 255, .84); backdrop-filter: blur(16px); border-top: 1px solid var(--line); }
+.actions button { height: 52px; border-radius: 999px; font-weight: 700; }
+.actions .ghost { padding: 0 24px; }
+.primary { background: var(--shine); color: #fff; flex: 1; max-width: 320px; box-shadow: 0 12px 26px -12px rgba(126, 62, 230, .8); transition: transform .2s; }
+.actions .primary { color: #fff; }
+.primary:hover { transform: translateY(-2px); }
+
+@media (min-width: 900px) {
+  .page { flex-direction: row; justify-content: center; align-items: flex-start; gap: clamp(40px, 6vw, 88px); padding: 32px 40px 0; }
+  .poster { position: sticky; top: 32px; width: min(calc((100vh - 64px) * 9 / 16), 42vw, 540px); min-width: 340px; }
+  .detail { max-width: 580px; padding-top: 6px; }
+  .high { grid-template-columns: repeat(4, 1fr); }
+  .actions { position: sticky; justify-content: flex-start; padding: 16px 0 24px; border: 0; margin-top: -16px; background: linear-gradient(transparent, #fff 32%); backdrop-filter: none; }
+}
+
+/* ───────── 纯海报模式 ───────── */
+.poster-close { display: none; }
+body.poster-only { overflow: hidden; background: #2a2740; }
+body.poster-only .page { padding: 0; height: 100vh; justify-content: center; align-items: center; gap: 0; }
+body.poster-only .detail { display: none; }
+body.poster-only .poster { position: relative; top: 0; width: min(100vw, calc(100vh * 9 / 16)); min-width: 0; border-radius: 0; }
+body.poster-only .poster-close { display: block; position: fixed; top: 12px; right: 12px; width: 38px; height: 38px; border-radius: 50%; background: rgba(20, 16, 40, .62); color: #fff; font-size: 20px; z-index: 10; }
+body.export .poster-close { display: none; }
+body.export .float { animation: none; }
+
+/* ───────── 报名弹层 ───────── */
+dialog { margin: auto; width: min(360px, calc(100vw - 32px)); border: 0; border-radius: 22px; padding: 28px 24px; background: #fff; color: var(--ink); box-shadow: 0 30px 70px -20px rgba(40, 25, 100, .45); }
+dialog::backdrop { background: rgba(35, 28, 70, .4); backdrop-filter: blur(5px); }
+dialog h3 { font-size: 21px; margin-bottom: 6px; }
+dialog p { color: var(--soft); font-size: 14px; }
+dialog .row { display: flex; gap: 10px; margin-top: 22px; }
+dialog button { height: 46px; border-radius: 999px; font-weight: 700; }
+dialog .yes { flex: 1; background: var(--violet); color: #fff; }
+dialog .no { padding: 0 20px; background: var(--tint); }
+
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+<main class="page">
+
+  <section class="poster" aria-label="活动海报">
+    <!-- 通用装饰：光球、轨道、点阵、星芒、波浪线，不绑定任何活动类型 -->
+    <svg class="deco" viewBox="0 0 360 640" aria-hidden="true">
+      <defs>
+        <radialGradient id="orb" cx=".32" cy=".28" r=".85">
+          <stop offset="0" stop-color="#ffffff"/>
+          <stop offset=".34" stop-color="#cbbcff"/>
+          <stop offset=".7" stop-color="#8d6cff"/>
+          <stop offset="1" stop-color="#ee73bb"/>
+        </radialGradient>
+        <linearGradient id="peach" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffd48a"/><stop offset="1" stop-color="#ff8fb4"/></linearGradient>
+        <linearGradient id="aqua" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8ee8e0"/><stop offset="1" stop-color="#7fa8ff"/></linearGradient>
+        <pattern id="dots" width="11" height="11" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1.4" fill="#5b3df5" fill-opacity=".34"/></pattern>
+      </defs>
+      <g fill="none" stroke="#fff" stroke-width="1.4">
+        <circle cx="286" cy="112" r="68" stroke-opacity=".95"/>
+        <circle cx="286" cy="112" r="94" stroke-opacity=".7"/>
+        <circle cx="286" cy="112" r="122" stroke-opacity=".45"/>
+      </g>
+      <rect x="26" y="70" width="86" height="64" fill="url(#dots)"/>
+      <g class="float">
+        <circle cx="272" cy="118" r="49" fill="url(#orb)"/>
+        <ellipse cx="272" cy="118" rx="78" ry="21" fill="none" stroke="#5b3df5" stroke-opacity=".55" stroke-width="1.3" transform="rotate(-22 272 118)"/>
+        <circle cx="342" cy="84" r="5" fill="#5b3df5"/>
+      </g>
+      <circle cx="150" cy="112" r="17" fill="url(#peach)"/>
+      <path d="M180 62 a22 22 0 0 1 44 0 z" fill="url(#aqua)" transform="rotate(-28 202 62)"/>
+      <g fill="#fff">
+        <path d="M130 74 q2 10 12 12 q-10 2 -12 12 q-2 -10 -12 -12 q10 -2 12 -12z"/>
+        <path d="M330 190 q1.4 7 8.4 8.4 q-7 1.4 -8.4 8.4 q-1.4 -7 -8.4 -8.4 q7 -1.4 8.4 -8.4z"/>
+      </g>
+      <path d="M28 146 q9 -9 18 0 t18 0 t18 0 t18 0" fill="none" stroke="#e4489b" stroke-width="2.2" stroke-linecap="round" stroke-opacity=".7"/>
+    </svg>
+
+    <div class="poster-in">
+      <div class="p-top">
+        <span class="org"><i></i>交集社区</span>
+        <span class="pill">活动邀请</span>
+      </div>
+
+      <div class="p-space"></div>
+
+      <div class="p-title"><span>智能硬件</span><span class="grad">黑客松</span></div>
+      <p class="p-sub">把想法做成拿在手里的东西</p>
+
+      <ul class="p-tags" aria-label="关键词">
+        <li>智能硬件</li><li>动手实践</li><li>现场组队</li><li>公开路演</li>
+      </ul>
+
+      <p class="p-intro">两天时间，现场备齐开发板、传感器和 3D 打印机。组队做出一个能演示的原型，最后登台分享。</p>
+
+      <dl class="p-info">
+        <div><dt>时间</dt><dd>3月20–21日<small>2027 年 · 周六、周日</small></dd></div>
+        <div><dt>地点</dt><dd>杭州<small>未来科技城</small></dd></div>
+      </dl>
+
+      <div class="stub">
+        <div class="qr" id="qr" role="img" aria-label="报名二维码"><small>example.com/e/K7M2QX</small></div>
+        <div class="code">
+          <span class="h">扫码报名参加</span>
+          <span class="k">邀请码 · 限 200 人 · 免费</span>
+          <span class="v">K7M2QX</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="detail">
+    <header>
+      <ul class="tags" aria-label="关键词"><li>智能硬件</li><li>动手实践</li><li>现场组队</li><li>公开路演</li></ul>
+      <h1>智能硬件黑客松</h1>
+      <p class="lead">把想法做成拿在手里的东西</p>
+      <dl class="facts">
+        <div><dt>时间</dt><dd>3 月 20 – 21 日<small>周六 09:30 至周日 18:00</small></dd></div>
+        <div><dt>地点</dt><dd>杭州<small>未来科技城</small></dd></div>
+        <div><dt>名额</dt><dd>200 人<small>报满即止</small></dd></div>
+        <div><dt>费用</dt><dd>免费<small>含两天餐食</small></dd></div>
+      </dl>
+    </header>
+
+    <div class="about">
+      <h2>活动简介</h2>
+      <p>这是一场围绕智能硬件的动手活动。现场备齐开发板、传感器和 3D 打印机，带着点子来，或者到场后再定方向都可以。</p>
+      <p>第一天组队开工，第二天下午公开路演。两天结束时，每支队伍都带着一个能演示的原型离开。</p>
+    </div>
+
+    <div>
+      <h2>活动亮点</h2>
+      <ul class="high">
+        <li style="--c:#efebff"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/></svg><b>器材备齐</b><span>开发板、传感器、3D 打印机现场借用</span></li>
+        <li style="--c:#ffe9f3"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-4 3.2-6 6.5-6s5.900 2 6.500 6M16 5a3.500 3.500 0 010 6.600M17.500 14.500c2.300.7 3.700 2.600 4 5.500"/></svg><b>现场组队</b><span>开场有组队环节，一个人来也能找到队友</span></li>
+        <li style="--c:#e6f3ff"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H11l-5 4v-4H4z"/><path d="M8.500 10.500h7"/></svg><b>导师驻场</b><span>卡住的时候可以随时找导师聊</span></li>
+        <li style="--c:#fff2e0"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10v5a5 5 0 01-10 0zM7 6H4c0 3 1.500 4.500 3.500 4.500M17 6h3c0 3-1.500 4.500-3.500 4.500M12 14v4M8 20h8"/></svg><b>公开路演</b><span>登台展示作品，评委当场点评</span></li>
+      </ul>
+    </div>
+
+    <div>
+      <h2>活动安排</h2>
+      <ol class="plan">
+        <li><time>20 日 09:30</time><span>签到与开场</span></li>
+        <li><time>20 日 10:30</time><span>自由组队，确定方向</span></li>
+        <li><time>20 日 13:00</time><span>动手开发，导师驻场</span></li>
+        <li><time>21 日 14:00</time><span>公开路演与点评</span></li>
+        <li><time>21 日 17:00</time><span>颁奖与自由交流</span></li>
+      </ol>
+    </div>
+
+    <div class="meet">
+      <b>到场不愁认识人</b>
+      <p>报名后，AI 会按你当下的需要推荐值得认识的人，并告诉你为什么。</p>
+    </div>
+
+    <div>
+      <h2>参与须知</h2>
+      <ul class="tips">
+        <li>请自带笔记本电脑和充电器</li>
+        <li>扫码或输入邀请码即可报名</li>
+        <li>临时无法到场，请提前取消报名，把名额留给别人</li>
+      </ul>
+    </div>
+
+    <div class="invite">
+      <div><div class="k">主办：交集社区　邀请码</div><div class="v">K7M2QX</div></div>
+      <button class="ghost" id="copy" type="button">复制</button>
+    </div>
+
+    <p class="note">设计样稿，活动信息和二维码均为示例。</p>
+
+    <div class="actions">
+      <button class="ghost" id="share" type="button">分享海报</button>
+      <button class="primary" id="join" type="button">立即报名</button>
+    </div>
+  </section>
+</main>
+
+<button class="poster-close" id="close" type="button" aria-label="关闭海报">×</button>
+
+<dialog id="sheet">
+  <h3 id="sheet-title">报名参加</h3>
+  <p id="sheet-text">智能硬件黑客松，3 月 20 日至 21 日，杭州。邀请码 K7M2QX。</p>
+  <div class="row">
+    <button class="no" id="cancel" type="button">取消</button>
+    <button class="yes" id="confirm" type="button">确认报名</button>
+  </div>
+</dialog>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+
+  if (window.qrcode) {
+    var q = qrcode(0, "M");
+    q.addData("https://example.com/e/K7M2QX");
+    q.make();
+    var n = q.getModuleCount(), d = "";
+    for (var r = 0; r < n; r++)
+      for (var c = 0; c < n; c++)
+        if (q.isDark(r, c)) d += "M" + c + " " + r + "h1v1h-1z";
+    $("qr").innerHTML = '<svg viewBox="0 0 ' + n + " " + n + '" shape-rendering="crispEdges"><path fill="#17142e" d="' + d + '"/></svg>';
+  }
+
+  function posterMode(on) {
+    document.body.classList.toggle("poster-only", on);
+    if (on) window.scrollTo(0, 0);
+  }
+  $("share").onclick = function () { posterMode(true); $("close").focus(); };
+  $("close").onclick = function () { posterMode(false); $("share").focus(); };
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape") posterMode(false); });
+  if (location.hash === "#poster") posterMode(true);
+  if (location.hash === "#export") { posterMode(true); document.body.classList.add("export"); }
+
+  $("copy").onclick = function () {
+    var b = this;
+    function done(t) { b.textContent = t; setTimeout(function () { b.textContent = "复制"; }, 1600); }
+    try {
+      navigator.clipboard.writeText("K7M2QX").then(function () { done("已复制"); }, function () { done("请长按复制"); });
+    } catch (e) { done("请长按复制"); }
+  };
+
+  var sheet = $("sheet"), text = $("sheet-text").textContent;
+  $("join").onclick = function () {
+    $("sheet-title").textContent = "报名参加";
+    $("sheet-text").textContent = text;
+    $("confirm").hidden = false;
+    $("cancel").textContent = "取消";
+    sheet.showModal();
+  };
+  $("cancel").onclick = function () { sheet.close(); };
+  $("confirm").onclick = function () {
+    $("sheet-title").textContent = "报名演示完成";
+    $("sheet-text").textContent = "这是样稿，没有真的提交。正式版会在这里完成登录和报名。";
+    this.hidden = true;
+    $("cancel").textContent = "关闭";
+  };
+})();
+</script>
+</body>
+</html>

@@ -1,28 +1,21 @@
 "use client";
 
 /**
- * 对话里的找人界面（任务 43）：人物简卡、详情面板、选择题。
- * 都是展示组件：数据来自 SSE 的 ui.directive（见 packages/schema 的 UiDirective），
- * 用户的点击通过回调交给工作台壳——选择题和“想认识”作为下一条用户消息回到对话里。
- * 联系方式不在任何数据里，这里也没有展示联系方式的位置。
+ * 对话里的找人界面（任务 43）：人物简卡、详情、对比表、“我理解的需求”、候选夹。
+ * 都是展示组件：数据来自 SSE 的 ui.directive（见 packages/schema 的 UiDirective），内容全部由服务端按读者的权限生成。
+ * 用户的点击通过 `say` 作为下一条用户消息回到对话里。联系方式不在任何数据里，这里也没有展示联系方式的位置。
+ * 产品页没有 Tailwind，样式在 people.css（pp- 前缀）。
  */
-import { useEffect, useId, useState } from "react";
-import { ArrowRight, MessageCircle, Quote, UserRound } from "lucide-react";
-import type { PersonBrief, PersonDetail } from "@jiaoji/schema";
-import {
-  Avatar,
-  AvatarFallback,
-  Badge,
-  Button,
-  Card,
-  CardContent,
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogTitle,
-  Input,
-  cn,
-} from "@jiaoji/ui";
+import { useEffect, useRef, useState } from "react";
+import { ArrowRight, MessageCircle, Plus, Quote, X } from "lucide-react";
+import type {
+  CompareTable,
+  NeedView,
+  PersonBrief,
+  PersonDetail,
+  ShortlistView,
+} from "@jiaoji/schema";
+import "./people.css";
 
 const FIT_LABEL = { direct: "对口", partial: "比较接近", weak: "最接近" } as const;
 const LEVEL_MARK = ["✗", "△", "○", "✓"] as const;
@@ -36,11 +29,13 @@ export interface PeopleActions {
   open: (person: PersonBrief) => void;
 }
 
-function Initial({ name }: { name: string }) {
+const initial = (name: string) => [...name].at(-1) ?? "?";
+
+function Face({ name }: { name: string }) {
   return (
-    <Avatar>
-      <AvatarFallback>{[...name][0] ?? <UserRound aria-hidden />}</AvatarFallback>
-    </Avatar>
+    <span className="pp-face" aria-hidden>
+      {initial(name)}
+    </span>
   );
 }
 
@@ -55,78 +50,69 @@ export function PersonBriefCard({
 }) {
   const label = index === undefined ? person.name : `第 ${index + 1} 位 ${person.name}`;
   return (
-    <Card size="sm" className="transition-shadow motion-reduce:transition-none hover:shadow-md">
-      <CardContent>
-        <div className="flex items-start gap-3">
-          <Initial name={person.name} />
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-              <h3 className="font-heading text-base font-medium">
-                {index !== undefined && (
-                  <span className="mr-1.5 text-muted-foreground">{index + 1}</span>
-                )}
-                {person.name}
-              </h3>
-              {person.angle && <Badge variant="secondary">{person.angle}</Badge>}
-              {person.fit && person.fit !== "direct" && (
-                <Badge variant="outline">{FIT_LABEL[person.fit]}</Badge>
-              )}
-            </div>
-            {person.tagline && (
-              <p className="mt-0.5 text-sm text-muted-foreground">{person.tagline}</p>
+    <article className="pp-card" aria-label={label}>
+      <div className="pp-head">
+        <Face name={person.name} />
+        <div className="pp-who">
+          <h3 className="pp-name">
+            {index !== undefined && <span className="pp-no">{index + 1}</span>}
+            {person.name}
+            {person.angle && <span className="pp-badge">{person.angle}</span>}
+            {person.fit && person.fit !== "direct" && (
+              <span className="pp-badge pp-badge-quiet">{FIT_LABEL[person.fit]}</span>
             )}
-          </div>
+          </h3>
+          {person.tagline && <p className="pp-tagline">{person.tagline}</p>}
         </div>
-        {person.reason && <p className="text-sm leading-relaxed">{person.reason}</p>}
-        {person.evidence && (
-          <blockquote className="flex gap-2 rounded-lg bg-muted px-3 py-2 text-sm">
-            <Quote aria-hidden className="mt-0.5 size-3.5 shrink-0 text-primary" />
-            <span>
-              <span className="sr-only">TA 自己写的：</span>
-              {person.evidence}
-            </span>
-          </blockquote>
-        )}
-        {person.note && <p className="text-xs text-muted-foreground">{person.note}</p>}
-        {person.opener && (
-          <p className="flex gap-2 text-sm text-primary">
-            <MessageCircle aria-hidden className="mt-0.5 size-4 shrink-0" />
-            <span>
-              <span className="sr-only">可以这样开场：</span>
-              {person.opener}
-            </span>
-          </p>
-        )}
-        {person.tags.length > 0 && (
-          <ul className="flex flex-wrap gap-1.5" aria-label="标签">
-            {person.tags.map((tag) => (
-              <li key={tag}>
-                <Badge variant="ghost">{tag}</Badge>
-              </li>
-            ))}
-          </ul>
-        )}
-        <div className="flex flex-wrap gap-2 pt-1">
-          <Button
-            size="sm"
-            variant="outline"
-            aria-label={`看${label}的详情`}
-            onClick={() => actions.open(person)}
-          >
-            看详情
-          </Button>
-          <Button
-            size="sm"
-            aria-label={`我想认识${label}`}
-            onClick={() =>
-              actions.say(`我想认识${index === undefined ? person.name : `第 ${index + 1} 位`}`)
-            }
-          >
-            想认识 TA <ArrowRight data-icon="inline-end" aria-hidden />
-          </Button>
-        </div>
-      </CardContent>
-    </Card>
+      </div>
+      {person.reason && <p className="pp-reason">{person.reason}</p>}
+      {person.evidence && (
+        <blockquote className="pp-quote">
+          <Quote aria-hidden />
+          <span>
+            <span className="sr-only">TA 自己写的：</span>
+            {person.evidence}
+          </span>
+        </blockquote>
+      )}
+      {person.note && <p className="pp-note">{person.note}</p>}
+      {person.opener && (
+        <p className="pp-opener">
+          <MessageCircle aria-hidden />
+          <span>
+            <span className="sr-only">可以这样开场：</span>
+            {person.opener}
+          </span>
+        </p>
+      )}
+      {person.tags.length > 0 && (
+        <ul className="pp-tags" aria-label="标签">
+          {person.tags.map((tag) => (
+            <li key={tag}>{tag}</li>
+          ))}
+        </ul>
+      )}
+      <div className="pp-actions">
+        <button
+          type="button"
+          className="pp-btn"
+          aria-label={`看${label}的详情`}
+          onClick={() => actions.open(person)}
+        >
+          看详情
+        </button>
+        <button
+          type="button"
+          className="pp-btn pp-btn-primary"
+          aria-label={`我想认识${label}`}
+          onClick={() =>
+            actions.say(`我想认识${index === undefined ? person.name : `第 ${index + 1} 位`}`)
+          }
+        >
+          想认识 TA <ArrowRight aria-hidden />
+        </button>
+      </div>
+    </article>
   );
 }
 
@@ -140,9 +126,9 @@ export function PeopleStrip({
   actions: PeopleActions;
 }) {
   return (
-    <section aria-label={title ?? "推荐的人"} className="flex flex-col gap-3">
-      {title && <h2 className="text-sm font-medium text-muted-foreground">{title}</h2>}
-      <ol className="grid gap-3 md:grid-cols-2">
+    <section className="pp" aria-label={title ?? "推荐的人"}>
+      {title && <h2 className="pp-title">{title}</h2>}
+      <ol className="pp-list">
         {people.map((person, index) => (
           <li key={person.id}>
             <PersonBriefCard person={person} index={index} actions={actions} />
@@ -150,99 +136,6 @@ export function PeopleStrip({
         ))}
       </ol>
     </section>
-  );
-}
-
-/** 选择题：点一个选项就作为用户的话发回对话；允许“其他”时可以自己写 */
-export function ChoiceCard({
-  question,
-  options,
-  multi = false,
-  allowOther = true,
-  answered,
-  onSubmit,
-}: {
-  question: string;
-  options: readonly { id?: string; label: string; description?: string }[];
-  multi?: boolean;
-  allowOther?: boolean;
-  /** 已经答过：只读展示，避免重复提交 */
-  answered?: string;
-  onSubmit: (text: string) => void;
-}) {
-  const groupId = useId();
-  const [picked, setPicked] = useState<string[]>([]);
-  const [other, setOther] = useState("");
-  const done = answered !== undefined;
-  const submit = (labels: string[]) => {
-    const text = labels.join("、").trim();
-    if (text) onSubmit(text);
-  };
-  return (
-    <fieldset
-      disabled={done}
-      className="flex flex-col gap-3 rounded-xl bg-card p-4 ring-1 ring-foreground/10"
-    >
-      <legend id={groupId} className="px-1 text-sm font-medium">
-        {question}
-      </legend>
-      <div
-        role={multi ? "group" : "radiogroup"}
-        aria-labelledby={groupId}
-        className="flex flex-wrap gap-2"
-      >
-        {options.map((option) => {
-          const on = picked.includes(option.label) || answered === option.label;
-          return (
-            <Button
-              key={option.id ?? option.label}
-              type="button"
-              variant={on ? "default" : "outline"}
-              role={multi ? "checkbox" : "radio"}
-              aria-checked={on}
-              title={option.description}
-              className="min-h-11"
-              onClick={() =>
-                multi
-                  ? setPicked((now) =>
-                      now.includes(option.label)
-                        ? now.filter((l) => l !== option.label)
-                        : [...now, option.label],
-                    )
-                  : submit([option.label])
-              }
-            >
-              {option.label}
-            </Button>
-          );
-        })}
-      </div>
-      {allowOther && !done && (
-        <form
-          className="flex gap-2"
-          onSubmit={(event) => {
-            event.preventDefault();
-            submit([...picked, other]);
-            setOther("");
-          }}
-        >
-          <Input
-            value={other}
-            onChange={(event) => setOther(event.target.value)}
-            placeholder="其他，自己写…"
-            aria-label="其他答案"
-          />
-          {(multi || other.trim()) && (
-            <Button type="submit" disabled={picked.length === 0 && !other.trim()}>
-              确定
-            </Button>
-          )}
-        </form>
-      )}
-      {done && !options.some((o) => o.label === answered) && (
-        <p className="text-sm text-muted-foreground">你的回答：{answered}</p>
-      )}
-    </fieldset>
   );
 }
 
@@ -263,12 +156,21 @@ export function PersonDetailDialog({
   onClose: () => void;
   actions: Pick<PeopleActions, "say">;
 }) {
+  const dialog = useRef<HTMLDialogElement>(null);
   const [state, setState] = useState<
     | { status: "loading" }
     | { status: "error"; message: string }
     | { status: "ok"; detail: PersonDetail }
   >({ status: "loading" });
   const id = person?.id;
+
+  useEffect(() => {
+    const element = dialog.current;
+    if (!element) return;
+    if (person && !element.open) element.showModal();
+    if (!person && element.open) element.close();
+  }, [person]);
+
   useEffect(() => {
     if (!id) return;
     let alive = true;
@@ -290,98 +192,318 @@ export function PersonDetailDialog({
     groups.set(fact.block, [...(groups.get(fact.block) ?? []), fact]);
   }
   return (
-    <Dialog open={person !== undefined} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="sm:max-w-xl">
-        {person && (
-          <>
-            <div className="flex items-start gap-3 pr-10">
-              <Initial name={person.name} />
-              <div>
-                <DialogTitle>{person.name}</DialogTitle>
-                <DialogDescription>{person.tagline || "TA 自己写的资料"}</DialogDescription>
-              </div>
+    <dialog ref={dialog} className="pp pp-dialog" aria-label={person?.name} onClose={onClose}>
+      {person && (
+        <div className="pp-dialog-body">
+          <button type="button" className="pp-btn pp-close" aria-label="关闭" onClick={onClose}>
+            <X aria-hidden />
+          </button>
+          <div className="pp-head">
+            <Face name={person.name} />
+            <div className="pp-who">
+              <h2>{person.name}</h2>
+              <p className="pp-tagline">{person.tagline || "TA 自己写的资料"}</p>
             </div>
-            {state.status === "loading" && (
-              <p role="status" className="text-muted-foreground">
-                正在打开…
+          </div>
+          {state.status === "loading" && <p role="status">正在打开…</p>}
+          {state.status === "error" && (
+            <p role="alert" className="pp-error">
+              {state.message}
+            </p>
+          )}
+          {detail?.coverage && detail.coverage.length > 0 && (
+            <section className="pp-block" aria-label="对照你的要求">
+              <h3>对照你要的几点</h3>
+              <ul className="pp-cover">
+                {detail.coverage.map((item) => (
+                  <li key={item.text}>
+                    <span aria-hidden className="pp-level">
+                      {LEVEL_MARK[item.level]}
+                    </span>
+                    <span className="sr-only">{LEVEL_TEXT[item.level]}：</span>
+                    {item.text}
+                    <span className="pp-small"> · {IMPORTANCE_TEXT[item.importance]}</span>
+                    {item.quote && <div className="pp-small">「{item.quote}」</div>}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+          {[...groups].map(([block, facts]) => (
+            <section key={block} className="pp-block" aria-label={block}>
+              <h3>{block}</h3>
+              <ul className="pp-facts">
+                {facts.map((fact) => (
+                  <li key={fact.id} {...(fact.id === focus ? { "data-focus": "" } : {})}>
+                    {fact.text}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))}
+          {introDraft && (
+            <section className="pp-block" aria-label="介绍草稿">
+              <h3>介绍草稿</h3>
+              <p className="pp-draft">{introDraft.note}</p>
+              <p className="pp-small">
+                这只是草稿。点“发送介绍请求”才会发出，对方本人确认后你们才能说上话。
               </p>
+            </section>
+          )}
+          <div className="pp-actions">
+            {introDraft ? (
+              <button
+                type="button"
+                className="pp-btn pp-btn-primary"
+                disabled
+                title="发送由介绍请求功能提供（任务 24）"
+              >
+                发送介绍请求
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="pp-btn pp-btn-primary"
+                onClick={() => {
+                  actions.say(`我想认识${person.name}`);
+                  onClose();
+                }}
+              >
+                想认识 TA
+              </button>
             )}
-            {state.status === "error" && (
-              <p role="alert" className="text-destructive">
-                {state.message}
-              </p>
-            )}
-            {detail?.coverage && detail.coverage.length > 0 && (
-              <section aria-label="对照你的要求" className="flex flex-col gap-2">
-                <h3 className="text-sm font-medium">对照你要的几点</h3>
-                <ul className="flex flex-col gap-2">
-                  {detail.coverage.map((item) => (
-                    <li key={item.text} className="rounded-lg bg-muted px-3 py-2 text-sm">
-                      <p>
-                        <span aria-hidden className="mr-1.5 font-mono text-primary">
-                          {LEVEL_MARK[item.level]}
+            <button type="button" className="pp-btn" onClick={onClose}>
+              回到对话
+            </button>
+          </div>
+        </div>
+      )}
+    </dialog>
+  );
+}
+
+/** 并排对比：行是这次的判断标准，列是被比较的人；没评过的格子留空 */
+export function CompareTableView({ table }: { table: CompareTable }) {
+  return (
+    <section className="pp" aria-label="并排对比">
+      <h2 className="pp-title">{table.focus ? `按「${table.focus}」对比` : "并排对比"}</h2>
+      <div className="pp-scroll">
+        <table className="pp-table">
+          <thead>
+            <tr>
+              <th scope="col">
+                <span className="sr-only">判断标准</span>
+              </th>
+              {table.people.map((person) => (
+                <th key={person.id} scope="col">
+                  {person.name}
+                  {person.tagline && <span className="pp-cell-quote">{person.tagline}</span>}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {table.rows.map((row) => (
+              <tr key={row.text}>
+                <th scope="row">
+                  {row.text}
+                  <span className="pp-cell-quote">{IMPORTANCE_TEXT[row.importance]}</span>
+                </th>
+                {row.cells.map((cell, i) => (
+                  <td key={table.people[i]?.id ?? i}>
+                    {cell ? (
+                      <>
+                        <span aria-hidden className="pp-level">
+                          {LEVEL_MARK[cell.level]}
                         </span>
-                        <span className="sr-only">{LEVEL_TEXT[item.level]}：</span>
-                        {item.text}
-                        <span className="ml-1.5 text-xs text-muted-foreground">
-                          {IMPORTANCE_TEXT[item.importance]}
-                        </span>
-                      </p>
-                      {item.quote && <p className="mt-1 text-muted-foreground">「{item.quote}」</p>}
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            )}
-            {[...groups].map(([block, facts]) => (
-              <section key={block} aria-label={block} className="flex flex-col gap-1.5">
-                <h3 className="text-sm font-medium text-muted-foreground">{block}</h3>
-                <ul className="flex flex-col gap-1.5">
-                  {facts.map((fact) => (
-                    <li
-                      key={fact.id}
-                      className={cn(
-                        "rounded-lg px-3 py-2 text-sm",
-                        fact.id === focus ? "bg-lime/40 ring-1 ring-lime" : "bg-muted",
-                      )}
-                    >
-                      {fact.text}
-                    </li>
-                  ))}
-                </ul>
-              </section>
+                        <span className="sr-only">{LEVEL_TEXT[cell.level]}</span>
+                        {cell.quote && <span className="pp-cell-quote">「{cell.quote}」</span>}
+                      </>
+                    ) : (
+                      <span className="pp-cell-none">—</span>
+                    )}
+                  </td>
+                ))}
+              </tr>
             ))}
-            {introDraft && (
-              <section aria-label="介绍草稿" className="flex flex-col gap-2">
-                <h3 className="text-sm font-medium">介绍草稿</h3>
-                <p className="rounded-lg bg-secondary px-3 py-2 text-sm">{introDraft.note}</p>
-                <p className="text-xs text-muted-foreground">
-                  这只是草稿。点“发送介绍请求”才会发出，对方本人确认后你们才能说上话。
-                </p>
-              </section>
-            )}
-            <div className="flex flex-wrap gap-2">
-              {introDraft ? (
-                <Button disabled title="发送由介绍请求功能提供（任务 24）">
-                  发送介绍请求
-                </Button>
-              ) : (
-                <Button
-                  onClick={() => {
-                    actions.say(`我想认识${person.name}`);
-                    onClose();
-                  }}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
+
+type Importance = keyof typeof IMPORTANCE_TEXT;
+type Draft = { id: string; text: string; importance: Importance }[];
+
+/** “我理解的需求”：用户可以改重要程度、删掉不要的、加自己的条件，再“按这些条件再找” */
+export function NeedCard({ need, say }: { need: NeedView; say: (text: string) => void }) {
+  const [angles, setAngles] = useState(
+    need.angles.map((a) => ({ ...a, criteria: a.criteria.map((c) => ({ ...c })) as Draft })),
+  );
+  const [extra, setExtra] = useState<string[]>([]);
+  const [own, setOwn] = useState("");
+  const [sent, setSent] = useState(false);
+
+  const update = (a: string, c: string, change: (item: Draft[number]) => Draft[number] | null) =>
+    setAngles((now) =>
+      now.map((angle) =>
+        angle.id === a
+          ? {
+              ...angle,
+              criteria: angle.criteria.flatMap((item) =>
+                item.id === c ? (change(item) ? [change(item)!] : []) : [item],
+              ),
+            }
+          : angle,
+      ),
+    );
+  const submit = () => {
+    const lines = angles.flatMap((angle) => {
+      const part = (level: Importance) =>
+        angle.criteria.filter((c) => c.importance === level).map((c) => c.text);
+      const text = (["must", "important", "nice"] as const)
+        .map((level) =>
+          part(level).length ? `${IMPORTANCE_TEXT[level]}：${part(level).join("；")}` : "",
+        )
+        .filter(Boolean)
+        .join("，");
+      return text ? [`${angle.label}（${text}）`] : [];
+    });
+    const more = extra.length ? `另外：${extra.join("；")}` : "";
+    setSent(true);
+    say(`按这些条件再找：${need.goal}。${[...lines, more].filter(Boolean).join("；")}`);
+  };
+  return (
+    <section className="pp pp-need" aria-label="我理解的需求">
+      <h3>我理解的需求</h3>
+      <p className="pp-need-goal">{need.goal}</p>
+      {angles.map((angle) => (
+        <div key={angle.id} className="pp-angle">
+          <p className="pp-angle-name">{angle.label}</p>
+          <ul className="pp-crit">
+            {angle.criteria.map((c) => (
+              <li key={c.id}>
+                <span>{c.text}</span>
+                <select
+                  aria-label={`${c.text}的重要程度`}
+                  value={c.importance}
+                  disabled={sent}
+                  onChange={(e) =>
+                    update(angle.id, c.id, (item) => ({
+                      ...item,
+                      importance: e.target.value as Importance,
+                    }))
+                  }
                 >
-                  想认识 TA
-                </Button>
-              )}
-              <Button variant="outline" onClick={onClose}>
-                回到对话
-              </Button>
-            </div>
-          </>
-        )}
-      </DialogContent>
-    </Dialog>
+                  {(Object.keys(IMPORTANCE_TEXT) as Importance[]).map((level) => (
+                    <option key={level} value={level}>
+                      {IMPORTANCE_TEXT[level]}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  aria-label={`去掉“${c.text}”`}
+                  disabled={sent}
+                  onClick={() => update(angle.id, c.id, () => null)}
+                >
+                  <X aria-hidden size={14} />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+      {extra.length > 0 && (
+        <ul className="pp-crit" aria-label="你加的条件">
+          {extra.map((text) => (
+            <li key={text}>
+              <span>{text}</span>
+              <button
+                type="button"
+                aria-label={`去掉“${text}”`}
+                onClick={() => setExtra((e) => e.filter((x) => x !== text))}
+              >
+                <X aria-hidden size={14} />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {!sent && (
+        <form
+          className="pp-add"
+          onSubmit={(event) => {
+            event.preventDefault();
+            const text = own.trim();
+            if (text && !extra.includes(text)) setExtra((e) => [...e, text]);
+            setOwn("");
+          }}
+        >
+          <input
+            value={own}
+            onChange={(e) => setOwn(e.target.value)}
+            placeholder="再加一个条件…"
+            aria-label="再加一个条件"
+          />
+          <button type="submit" className="pp-btn" aria-label="加上这个条件" disabled={!own.trim()}>
+            <Plus aria-hidden />
+          </button>
+        </form>
+      )}
+      <div className="pp-actions">
+        <button type="button" className="pp-btn pp-btn-primary" disabled={sent} onClick={submit}>
+          {sent ? "已按这些条件再找" : "按这些条件再找"}
+        </button>
+      </div>
+    </section>
+  );
+}
+
+/** 候选夹：想认识的人和起草过的介绍 */
+export function ShortlistCard({ view, actions }: { view: ShortlistView; actions: PeopleActions }) {
+  if (view.people.length === 0) {
+    return (
+      <p className="pp pp-small" role="status">
+        还没有标记“想认识”的人。
+      </p>
+    );
+  }
+  return (
+    <section className="pp" aria-label="候选夹">
+      <h2 className="pp-title">你想认识的人（{view.people.length}）</h2>
+      <ul className="pp-list">
+        {view.people.map((person) => {
+          const draft = view.drafts.find((d) => d.person_id === person.id);
+          return (
+            <li key={person.id}>
+              <article className="pp-card" aria-label={person.name}>
+                <div className="pp-head">
+                  <Face name={person.name} />
+                  <div className="pp-who">
+                    <h3 className="pp-name">{person.name}</h3>
+                    {person.tagline && <p className="pp-tagline">{person.tagline}</p>}
+                  </div>
+                </div>
+                {draft ? (
+                  <p className="pp-draft">
+                    <span className="pp-small">介绍草稿（还没发出）：</span>
+                    {draft.note}
+                  </p>
+                ) : (
+                  <p className="pp-small">还没有起草介绍。</p>
+                )}
+                <div className="pp-actions">
+                  <button type="button" className="pp-btn" onClick={() => actions.open(person)}>
+                    看详情
+                  </button>
+                </div>
+              </article>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
   );
 }

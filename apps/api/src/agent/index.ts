@@ -8,6 +8,7 @@ import { bodyLimit } from "hono/body-limit";
 import { createClient } from "redis";
 import type { Context, Hono } from "hono";
 import { AppError } from "../app";
+import { createUiTools } from "../mcp/ui";
 import { createGateway, delegate, revoke, sameSecret } from "../mcp/gateway";
 import type { AgentTool } from "../mcp/gateway";
 import { createLibreChat } from "./librechat";
@@ -34,6 +35,15 @@ export async function createAgentRuntime(
 ) {
   const { LIBRECHAT_URL, LIBRECHAT_API_KEY, LIBRECHAT_ECHO_AGENT_ID, MCP_SERVICE_KEY, REDIS_URL } =
     env;
+  /**
+   * 每种对话用自己的 Agent：办活动挂 jiaoji-event-planner Skill 和 event 工具；
+   * 画像、找人先用通用助手（还没有正式的画像 Skill 和推荐工具）。哪个没配就沿用默认的。
+   */
+  const agentFor = (module: string | undefined) =>
+    (module === "event" && env.LIBRECHAT_EVENT_AGENT_ID) ||
+    (module === "profile" && env.LIBRECHAT_PROFILE_AGENT_ID) ||
+    (module === "people" && env.LIBRECHAT_PEOPLE_AGENT_ID) ||
+    LIBRECHAT_ECHO_AGENT_ID!;
   if (
     !LIBRECHAT_URL ||
     !LIBRECHAT_API_KEY ||
@@ -68,7 +78,13 @@ export async function createAgentRuntime(
   await redis.connect();
   const store = createAgentStore(db);
   const callAgent = createLibreChat(LIBRECHAT_URL, LIBRECHAT_API_KEY);
-  const gateway = createGateway(redis, store, MCP_SERVICE_KEY, tools);
+  // ui.* 只发前端指令，需要写事件流，所以在这里和 Redis 一起创建
+  // 内容要读数据、由服务端生成的 ui 工具（ui.show_people 等）由各模块自己提供，这里只补通用的
+  const provided = new Set(tools.map((tool) => tool.definition.name));
+  const gateway = createGateway(redis, store, MCP_SERVICE_KEY, [
+    ...tools,
+    ...createUiTools(redis).filter((tool) => !provided.has(tool.definition.name)),
+  ]);
 
   async function identify(c: Context) {
     const userId = await authenticateUser(c.req.raw);
@@ -112,6 +128,7 @@ export async function createAgentRuntime(
     runId: string,
     content: ReturnType<typeof redactContacts>,
     messageId: string,
+    module?: string,
   ) {
     let seq: number | undefined;
     let answer = "";
@@ -121,7 +138,7 @@ export async function createAgentRuntime(
         conversationId: id,
         runId,
         messageId: randomUUID(),
-        model: LIBRECHAT_ECHO_AGENT_ID!,
+        model: agentFor(module),
         content: content.text,
       });
       seq = turn.seq;
@@ -141,7 +158,7 @@ export async function createAgentRuntime(
       }
       await delegate(redis, runId, { userId, conversationId: id, turn: seq });
       for await (const delta of callAgent(
-        LIBRECHAT_ECHO_AGENT_ID!,
+        agentFor(module),
         runId,
         [...turn.context, { role: "user", content: content.text }],
         AbortSignal.timeout(115_000),
@@ -208,14 +225,19 @@ export async function createAgentRuntime(
         throw new AppError("validation_failed", "请输入 1 至 8000 字符的消息");
       }
       const after = cursor(c);
-      await store.create(id, userId);
+      const asked = body && typeof body === "object" && "module" in body ? body.module : undefined;
+      if (asked !== undefined && asked !== "profile" && asked !== "event" && asked !== "people") {
+        throw new AppError("validation_failed", "module 只能是 profile、event 或 people");
+      }
+      await store.create(id, userId, asked);
       if ((await store.owner(id)) !== userId) throw new AppError("not_found", "找不到此对话");
+      const module = await store.module(id);
       const runId = randomUUID();
       const messageId = randomUUID();
       if (!(await redis.set(turnLock(id), runId, { NX: true, EX: 150 }))) {
         throw new AppError("conflict", "此对话已有一轮正在运行");
       }
-      void runTurn(id, userId, runId, redactContacts(value), messageId).catch(() => {
+      void runTurn(id, userId, runId, redactContacts(value), messageId, module).catch(() => {
         console.warn("Agent 本轮状态写入失败");
       });
       return eventStream(c, id, after, messageId);

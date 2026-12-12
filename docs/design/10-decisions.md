@@ -138,6 +138,36 @@ Tailwind CSS 和 Turbopack CSS loader 使用 4.3。基础组件沿用 Radix Vega
 
 - 以 DeepSeek 官方 `/v1/models` 返回值为准。LibreChat 本地联调默认用 `deepseek-flash`，另提供 `deepseek-v4-pro`。开启模型 API 的 `thinking` 参数。
 
+## D12 活动功能简化为“填信息 + 固定模版主页”（2026-12-10，用户确认）
+
+- **原设计**：策划对话 → 策划案和活动档案 → 用积木搭活动主页，图像模型生成主视觉。
+- **现在**：主办方直接填表，或者说一句话让 AI 起草；活动主页和 9:16 海报用一套固定模版，只填数据。活动档案按类型自动套默认值。详见 [11](11-event-creation.md)。
+- **原因**：产品的重点是推荐和交际，活动功能做到够用即可。对活动功能的硬要求只有三条：画像 AI 和推荐 AI 能读到活动简介和面向人群；有邀请码；有一个好看的主页。固定模版的效果也比让 AI 生成页面稳定。
+- **模版风格**：白底配柔和的多色渐变和抽象通用图案，不用风格鲜明的深色。沿用首页参考的紫色，是对 D6 的补充。样稿见 [mockups/event-page.html](mockups/event-page.html)。
+- **入口按钮**：“加入并做名片”改为“立即报名”。
+- **参考过但不采用**：[influencer-event-ops-skill](https://github.com/hiamberhuang/influencer-event-ops-skill) 面向达人活动的运营管理（排期、预算、邀约、座位），超出需要，仓库也没有开源许可证。
+- **影响任务**：30、31、32 缩小范围；23 改入口页；20 不再需要为活动主页提供积木机制。
+
+## D30 活动起草直接调用模型（2026-12-11，任务 30）
+
+- **原设计**：Skill `jiaoji-event-planner` 经 LibreChat 对话，用 `event.get_draft`、`event.propose` 改草稿（11 第 6 节）。
+- **现在**：API 提供 `POST /api/events/ai-draft`，一次调用兼容 OpenAI 聊天接口的模型（默认 DeepSeek），返回名称、副标题、关键词、简介、面向人群和类型，填进表单，主办方保存后才写入。
+- **原因**：起草是一次性的，不需要多轮对话、历史和工具调用。返回结构里没有时间、地点等字段，模型编不进去。以后要做多轮对话时，再接 Skill 和 `event.*` 工具。
+- **影响任务**：31 首版不需要单独开发；`event.*` 工具保持占位。
+
+## D31 办活动也可以在对话里完成（2026-12-11，任务 30/31/32，产品方决定）
+
+- **改了什么**：在 D12 和 D30 的基础上，增加一条入口：主办方可以在 AI 对话里办活动，一边聊一边起草，右栏实时预览，和画像访谈同一种形态。表单入口和一句话起草保留。D12 里“不做策划对话”改为：不做**策划案**和**AI 生图**，对话只用来填活动信息。
+- **规矩**：
+  - 文案（名称、副标题、关键词、简介、面向人群、类型）由 AI 起草，`origin: ai`。
+  - 事实（时间、地点、主办方名称、名额、费用、亮点、安排、须知、报名方式）只照主办方说的写：写入必须带原话 `quote`，服务端对照对话里**主办方自己的消息**核对，对不上就拒绝。主办方在选项卡上点中的选项会作为他的消息回到对话，也算他说的。AI 自己说过的话不算。
+  - 联系方式（原文和占位符）不能写进活动页面。
+  - 发布、邀请码、成员管理依旧没有 AI 工具，只能由人在界面上点。
+- **做了什么**：`event.get_draft`、`event.propose` 转为 stable（见 schema CHANGELOG）；对话行带 `event_id` 指向正在写的草稿，第一次读取时自动新建；Skill 为 `jiaoji-event-planner`；右栏预览组件 `EventCanvas`，手机上用整屏弹窗 `EventCanvasSheet`。
+- **没做**：`event.apply_template`、`event.generate_cover`、`event.propose_page` 仍是占位。模版只有一套固定版式，不让 AI 选版式或配色。
+- **验证情况**：已在真实 LibreChat + DeepSeek 的实验台上跑过（见任务 31 的 STATUS）：事实字段没有出现编造；暴露的问题是 AI 把面向人群写进公开简介、重复追问，已用 Skill 和工具护栏修正。修正后每案例跑了 3 次，12 次里 11 次全部检查通过，唯一一次失败也是面向人群写进了简介（之后工具层又加了拦截）。画像的选项卡、确认卡（`ui.ask_choice` 的扩展、`ui.confirm_facts`、`ui.show_preview`）由任务 22 在试验台上定型，办活动用同一套，前端只做一次。
+- **影响任务**：30（工具）、31（Skill）、32（预览组件）、14（三栏页面接入）、10（对话按 `module` 选 Agent）。
+
 ## D40 推荐首版的召回与排序（2026-12-11，任务 40）
 
 - 任务 41 首版使用 A 的混合召回，结合全文、向量和「想找 × 能给」。候选保留同好和反向互补配额，按双向关系、当前时段和曝光上限确定性排序。理由从通过可见性和 `match_cite` 判定的事实生成，带事实 ID，在展示前复验。
@@ -231,12 +261,13 @@ Tailwind CSS 和 Turbopack CSS loader 使用 4.3。基础组件沿用 Radix Vega
 
 - **起因**：用户要求把推荐接进主链路，要有充分的工具：调一批简卡、调某个人的详情、在对话中间点开详情、给用户出选择题。
 - **做法**：
-  1. **工具**（`match.*`，契约见 `packages/schema/src/mcp/match.ts`）：`find` 在服务端跑整条流水线，并**由服务端**把最多 4 张简卡以 `ui.show_people` 推进对话，返回给 Agent 的是摘要；`browse` 浏览一批简卡；`get_person` 取详情；`ask_about` 和 `compare` 的回答由服务端写好并过事实核对，Agent 只转述；`feedback` 记录换一批、太浅、方向不对、已认识、想认识；`introduce` 只起草介绍并打开详情，**发送仍只能由人在界面上点击**。`ui.*` 增加 `show_people`（只传 id）和 `open_person`；选择题用已有的 `ui.ask_choice`。
+  1. **工具**（`match.*`，契约见 `packages/schema/src/mcp/match.ts`）：`find` 在服务端跑整条流水线，并**由服务端**把最多 4 张简卡以 `ui.show_people` 推进对话，返回给 Agent 的是摘要；`browse` 浏览一批简卡；`get_person` 取详情；`ask_about` 和 `compare` 的回答由服务端写好并过事实核对，Agent 只转述；`feedback` 记录换一批、太浅、方向不对、已认识、想认识；`introduce` 只起草介绍并打开详情，**发送仍只能由人在界面上点击**。`ui.*` 增加五个推荐侧的工具，内容都由服务端按权限生成：`show_people`（只传 id）、`open_person`（对话中间打开详情）、`compare_people`（并排对比表，按这次的判断标准逐条对照）、`show_need`（“我理解的需求”，用户可改重要程度、删条件、加条件后再找）、`show_shortlist`（想认识的人和介绍草稿）；选择题用已有的 `ui.ask_choice`。
   2. **谁说了算**：卡片内容（理由、依据、提醒、开场话）、排序、限流、校验都在服务端；Agent 不能改卡片，也拿不到被限流跳过的信息。`ui.show_people` 的 id 必须是读者能看到的人，陌生 id 不出卡。
   3. **点开详情不绕模型**：前端点卡片直接请求 `GET /api/match/people/:id?conversation=…`，返回 TA 自己写的、对读者可见的事实，以及这次对话里的逐条对照；详情里的联系方式同样已遮蔽。
   4. **取数是接口**：`MatchData`（成员匹配卡、简卡信息、读者自己的卡）由 21 的 `ProfileRead` + policy 实现；就绪前用 `MATCH_SEED_FILE` 的本地数据（生产环境拒绝）。会话状态（已认识、换一个、出现过的人、最近几次结果）按“用户 + 对话”存 Redis。曝光计数暂在进程内，落库留到 M1。
   5. **模型提示词和实现从评测目录搬进 `apps/api/src/match/models.ts`**，评测和线上共用一份；线上客户端 `createDeepseekClient`（重试、只记 token 用量不记内容、再遮蔽一次联系方式）。
   6. **网关**：`AgentTool.run` 增加第三个参数 `ToolContext.emitUi`，让工具向本轮 SSE 流推 `ui.directive`（内容按契约校验）。这是对任务 10 网关的最小改动，已在其 STATUS 留言。
+  7. **并入主分支后**（2026-12-12）：主分支已有通用的 `createUiTools(redis)`（按 `UI_TOOLS` 生成），agent 运行时现在只补“模块自己没提供的” ui 工具，推荐的五个由推荐模块提供；LibreChat 的“交集找人”Agent 用 `JIAOJI_PEOPLE_MATCH=1` 创建（导入 `jiaoji-people-finder`，挂 `match_*` 与 `ui_*`），没打开时仍是通用助手；对话页 `/find` 把这五类指令渲染成简卡、详情、对比表、需求卡、候选夹（产品页没有 Tailwind，样式自带，见 `apps/web/src/modules/people/`）。
 - **没变的**：联系方式不进模型；发布、交换联系方式、发送介绍只能由人点击；不编造不拔高；曝光限流规则（D45）；推荐流水线（D47、D48）。
 
 ## 尚待用户确认

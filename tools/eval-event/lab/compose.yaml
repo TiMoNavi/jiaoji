@@ -1,0 +1,66 @@
+# 办活动实验台：独立的 LibreChat（3085）+ 真实的 API 容器（4100）。
+# 复用主 compose 的 PostgreSQL（库 jiaoji_eventlab）、Redis（库 5）和 MongoDB（库 JiaojiEventLab）。
+# 不动正在运行的其他容器。用法见 README.md。
+name: jiaoji-event-lab
+
+x-image: &image ghcr.io/librechat-ai/librechat:${LIBRECHAT_TAG:-latest}
+
+services:
+  evlab-librechat:
+    image: *image
+    env_file: ./.local/lab.env
+    environment:
+      HOST: 0.0.0.0
+      PORT: 3080
+      MONGO_URI: mongodb://mongodb:27017/JiaojiEventLab
+      CREDS_KEY: ${LIBRECHAT_CREDS_KEY:?缺少 infra/.env}
+      CREDS_IV: ${LIBRECHAT_CREDS_IV:?缺少 infra/.env}
+      JWT_SECRET: ${LIBRECHAT_JWT_SECRET:?缺少 infra/.env}
+      JWT_REFRESH_SECRET: ${LIBRECHAT_JWT_REFRESH_SECRET:?缺少 infra/.env}
+      SEARCH: "false"
+      ALLOW_REGISTRATION: "false"
+      ALLOW_EMAIL_LOGIN: "true"
+      ENDPOINTS: "agents,custom"
+      CONFIG_PATH: /app/lab/librechat.yaml
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:?缺少 DEEPSEEK_API_KEY}
+    volumes:
+      - ./:/app/lab:ro
+      - ./.local:/app/lab-data
+      - ../../../skills:/app/lab-skills:ro
+    ports: ["127.0.0.1:3085:3080"]
+    networks: [jiaoji]
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3080/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      start_period: 60s
+      retries: 20
+
+  evlab-api:
+    image: jiaoji-event-lab-api:dev
+    restart: on-failure
+    working_dir: /app
+    command:
+      - sh
+      - -c
+      - cd packages/db && ../../node_modules/.bin/tsx scripts/migrate.ts && cd ../../apps/api && ../../node_modules/.bin/tsx test/lab-server.ts
+    env_file: ./.local/lab.env
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-jiaoji}:${POSTGRES_PASSWORD:-jiaoji}@postgres:5432/jiaoji_eventlab
+      REDIS_URL: redis://redis:6379/5
+      LIBRECHAT_URL: http://evlab-librechat:3080
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:?缺少 DEEPSEEK_API_KEY}
+    # 源码挂进来：改 Skill、工具和评测不用重建镜像，重启容器即可
+    volumes:
+      - ../../../tools/eval-event:/app/tools/eval-event
+      - ../../../apps/api/src:/app/apps/api/src:ro
+      - ../../../apps/api/test:/app/apps/api/test:ro
+      - ../../../packages/schema/src:/app/packages/schema/src:ro
+      - ../../../skills:/app/skills:ro
+    ports: ["127.0.0.1:4100:4100"]
+    networks: [jiaoji]
+
+networks:
+  jiaoji:
+    external: true
+    name: jiaoji_default

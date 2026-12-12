@@ -6,8 +6,32 @@
 
 - **`match.*` 占位改为稳定契约**（`src/mcp/match.ts`）：`match.find`（服务端跑流水线并直接推简卡）、`match.browse`、`match.get_person`、`match.ask_about`、`match.compare`、`match.feedback`、`match.introduce`（只生成草稿）。新增 `PersonBrief`、`PersonDetail`、`PersonFact`、`PersonCoverage`、`MatchFit`。
 - **删除占位**：`match.my_edges`、`match.search`、`match.who_offers`、`match.who_seeks`、`match.set_intent`（意图理解在 `match.find` 内部完成；双盲和“谁在找我”移到后续阶段）。`match.get_person` 和 `match.compare`、`match.introduce` 的参数与输出已重写。
-- **`ui.*` 新增两个工具**：`ui.show_people`（模型只传 id，卡片由服务端按权限生成）、`ui.open_person`（在对话中间打开详情）。`UiDirective` 联合增加这两个分支，`ui.open_person` 可带 `intro_draft`；SSE 的 `ui.directive` 事件随之变化。
+- **`ui.*` 新增五个推荐侧的工具**：`ui.show_people`（模型只传 id，卡片由服务端按权限生成）、`ui.open_person`（在对话中间打开详情）、`ui.compare_people`（对比表）、`ui.show_need`（我理解的需求）、`ui.show_shortlist`（候选夹）。`UiDirective` 联合增加这五个分支（`ui.open_person` 可带 `intro_draft`），新增 `CompareTable`、`NeedView`、`ShortlistView`；SSE 的 `ui.directive` 事件随之变化。
 - 受影响：任务 10（网关 `AgentTool.run` 增加第三个参数 `ToolContext.emitUi`）、14（渲染 `ui.show_people`、`ui.open_person`）、42、43、24（发送介绍请求）。
+## 2026-12-12 · 集成分支 · 个人主页与活动管理选项
+
+- 新增 `me.ts`：`MyHome`（账号信息）、`ContactInput`/`ContactChannel`（微信号、手机号、邮箱，受众 `public | event | connected | owner`，最多 6 条）、`PublicProfile`（`/p/{handle}` 的内容）、`DisplayNameInput`、`checkContactValue`。联系方式不进模型（D23），没有对应的 AI 工具。
+- `event.ts`：`EventEdit`、`OwnedEvent` 增加 `registration_paused`、`join_deadline`、`announcement`；`PublicEvent` 增加 `announcement`、`registration`（`open | paused | closed`）、`join_deadline`。这三项不在 `EventDraftField` 里，AI 不能改。
+- PostgreSQL 增量迁移 `0004_home_and_event_options`：`events` 增加三列；新增 `user_avatars`（头像，本地存字节）、`profile_snapshots`（本人点“发布”时存下的画像快照，画像服务任务 21 接入前的过渡，之后删除）。
+
+## 2026-12-12 · 集成分支 · 活动参加者名单
+
+- `event.ts` 新增 `PeopleVisibility`（`organizer | members | public`，默认 `members`）、`EventPerson`、`EventPeople`。`EventEdit`、`OwnedEvent`、`PublicEvent` 增加 `people_visibility`。
+- 新接口 `GET /invites/{code}/people`：按可见范围返回已入场成员的昵称、handle 和身份；14–17 周岁的成员只对本场成员显示（D5）；不含联系方式和年龄段。可见范围只能由主办方在管理页改，不在 `EventDraftField` 里，AI 工具改不了。
+- PostgreSQL 增量迁移给 `events` 增加 `people_visibility` 列。
+
+## 2026-12-11 · 任务 30/31 · event.get_draft 与 event.propose 定稿（决定 D31）
+
+- 新增 `mcp/event.ts`：`event.get_draft`、`event.propose` 由占位转为 stable。`event.propose` 一次最多 20 条 `{field, value, origin, quote?}`；时间、地点、名额、费用、亮点、安排、须知、报名方式和主办方名称是事实字段，写入必须 `origin: said` 并带原话，由服务端核对。导出 `EVENT_COPY_FIELDS`、`EVENT_FACT_FIELDS`、`EventDraftOp`、`EventDraftView`。
+- `placeholders.ts` 里的 `EVENT_TOOLS` 改名 `EVENT_PLACEHOLDER_TOOLS`，只剩 `event.apply_template`、`event.generate_cover`、`event.propose_page`；`EVENT_TOOLS` 现在从 `mcp/event.ts` 导出，含五个工具。
+- 对话行 `conversations.event_id` 沿用原列，不改表。
+- `EventDraftView` 增加 `today`（北京时间的日期和星期），让 AI 换算“下周六”这类说法。
+
+## 2026-12-11 · 任务 30 · 活动信息与活动接口
+
+- 新增 `event.ts`：`EventInfo`（含地点、副标题、关键词、主办方名称、名额、费用、亮点、活动安排、参与须知）、`EventEdit`、`OwnedEvent`、`PublicEvent`、`EventSummary`、`MyEvents`、`EventMember`、`MemberAction`、`EventSuggestion`（AI 起草结果）、邀请码规则和 `missingForPublish`。
+- `PublicEvent` 不含面向人群。`EventContext`、`EventProfile`、`EventRead` 保持原样。
+- PostgreSQL 增量迁移增加 `events`、`event_profiles`、`event_members`。
 
 ## 2026-12-11 · 任务 11 身份数据迁移
 
