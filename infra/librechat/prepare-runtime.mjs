@@ -20,6 +20,22 @@ mcpServers:
     requestHeaders:
       X-Run-Id: "{{LIBRECHAT_BODY_PARENTMESSAGEID}}"
     timeout: 15000
+  jiaoji-event:
+    type: streamable-http
+    url: "http://${authority}/mcp/event"
+    headers:
+      Authorization: "Bearer \${MCP_SERVICE_KEY}"
+    requestHeaders:
+      X-Run-Id: "{{LIBRECHAT_BODY_PARENTMESSAGEID}}"
+    timeout: 15000
+  jiaoji-ui:
+    type: streamable-http
+    url: "http://${authority}/mcp/ui"
+    headers:
+      Authorization: "Bearer \${MCP_SERVICE_KEY}"
+    requestHeaders:
+      X-Run-Id: "{{LIBRECHAT_BODY_PARENTMESSAGEID}}"
+    timeout: 15000
 `,
   );
 await mkdir(new URL(".local/", root), { recursive: true });

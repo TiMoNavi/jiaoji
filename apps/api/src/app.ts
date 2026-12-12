@@ -1,6 +1,6 @@
 /**
  * API 服务的骨架：路由前缀、统一错误格式。各模块把自己的路由挂到这里：
- *   apps/api/src/agent/（10）· auth/、account/（11）· materials/（12）· profile/（21）· mcp/（10 网关）
+ *   apps/api/src/agent/（10）· auth/、account/（11）· materials/（12）· profile/（21）· events/（30）· mcp/（10 网关）
  */
 import { API_PREFIX, ApiError, apiError } from "@jiaoji/schema";
 import type { ApiErrorCode } from "@jiaoji/schema";

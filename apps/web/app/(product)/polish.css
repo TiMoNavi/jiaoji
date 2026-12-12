@@ -1,0 +1,167 @@
+/*
+ * 并进正式前端后对原型样式的修正（2026-12-12）。原型的 product.css、cards.css 保持原样，改动都在这里，方便对照。
+ */
+
+/* ---------- 流光背景 ----------
+ * 原来两层彩光和页面一样大，动画里平移 6%、旋转 6°，转到一边时另一边的角露出底色：
+ * 左上角会闪白，最下面会出现一条空白。现在彩光层四边各多出 14%，动作收小，任何时刻都盖满屏幕。
+ * 彩光的位置和大小按放大后的坐标换算过，看起来和原来一样。 */
+.tp-app .ui-as-app::before,
+.tp-app .ui-as-app::after { inset: -14%; will-change: transform; }
+.tp-app .ui-as-app::before {
+  background:
+    radial-gradient(28.1% 34.4% at 15.6% 14.1%, rgba(138, 96, 255, 0.42), transparent 70%),
+    radial-gradient(23.4% 28.1% at 56.3% 9.4%, rgba(255, 112, 206, 0.28), transparent 70%),
+    radial-gradient(26.6% 37.5% at 89.1% 35.9%, rgba(62, 170, 255, 0.38), transparent 70%),
+    radial-gradient(29.7% 32.8% at 73.4% 90.6%, rgba(176, 98, 255, 0.34), transparent 70%),
+    radial-gradient(26.6% 34.4% at 10.9% 82.8%, rgba(182, 242, 56, 0.52), transparent 70%);
+  animation-name: tp-aura-soft;
+}
+.tp-app .ui-as-app::after {
+  background:
+    radial-gradient(20.3% 25% at 37.5% 43.8%, rgba(50, 228, 212, 0.26), transparent 70%),
+    radial-gradient(21.9% 25% at 42.2% 89.1%, rgba(255, 120, 188, 0.32), transparent 70%),
+    radial-gradient(17.2% 21.9% at 68.8% 53.1%, rgba(255, 168, 92, 0.18), transparent 70%);
+  animation-name: tp-aura-soft;
+}
+@keyframes tp-aura-soft {
+  50% { transform: translate3d(3%, -2.5%, 0) rotate(3deg) scale(1.05); }
+  to { transform: translate3d(-3%, 2.5%, 0) rotate(-2.5deg) scale(1.03); }
+}
+
+/* ---------- 左侧栏 ----------
+ * 流光透过来太强：侧栏盖一层磨砂白，彩光只剩一点氛围。
+ * 选中项原来是一整块纯白，很突兀：改成淡紫底、紫字，图标保留品牌渐变。 */
+@media (min-width: 901px) {
+  .tp-app .ui-as-app > .ui-as-side {
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.7), rgba(255, 255, 255, 0.58));
+    backdrop-filter: blur(28px) saturate(1.05);
+    -webkit-backdrop-filter: blur(28px) saturate(1.05);
+    box-shadow: inset -1px 0 0 rgba(30, 20, 80, 0.05);
+  }
+}
+.tp-app .ui-as-side__item:hover { background: rgba(91, 61, 245, 0.05); }
+.tp-app .ui-as-side__item[aria-current="page"] {
+  border-radius: 14px;
+  color: #3d27c9;
+  font-weight: 600;
+  background: rgba(91, 61, 245, 0.08);
+}
+.tp-app .ui-as-side__item[aria-current="page"] > svg { box-shadow: 0 4px 10px -6px rgba(120, 60, 220, 0.7); }
+
+/* ---------- 对话输入框 ----------
+ * 原来和对话列一样宽、贴着最底下：收窄一点，离底边留出间距，工具行更紧凑。 */
+.tp-col { max-width: 680px; }
+.tp-dock { max-width: 664px; padding: 0 24px calc(22px + env(safe-area-inset-bottom)); }
+.tp-composer .ui-ccc__write { padding: 12px 10px 8px; }
+.tp-composer .ui-ccc__tools { margin-top: 8px; }
+@media (max-width: 900px) {
+  .tp-dock { padding: 0 14px calc(14px + env(safe-area-inset-bottom)); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tp-app .ui-as-app::before,
+  .tp-app .ui-as-app::after { animation: none; }
+}
+
+/* ---------- 真对话：AI 的话是流式的纯文本，不逐字浮现 ---------- */
+.tp-say-plain { white-space: pre-wrap; overflow-wrap: anywhere; }
+.tp-host-top { display: flex; gap: 8px; align-items: center; }
+.tp-resources-empty { padding: 20px; color: #6e6c7e; font-size: 14px; }
+
+/* 找人页右栏：参加者名单 */
+.tp-people { padding: 14px 16px 24px; }
+.tp-people-note { margin-bottom: 10px; font-size: 12.5px; color: #8a879c; }
+.tp-people ul { display: grid; gap: 4px; }
+.tp-people li { display: flex; align-items: center; gap: 10px; padding: 7px 8px; border-radius: 12px; font-size: 14px; font-weight: 600; transition: background 0.2s; }
+.tp-people li:hover { background: rgba(91, 61, 245, 0.06); }
+.tp-people li b { flex: none; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; color: #fff; font-size: 12.5px; }
+.tp-people li span { display: flex; align-items: baseline; gap: 6px; }
+.tp-people li small { font-size: 11.5px; font-weight: 500; color: #5b3df5; }
+
+/* 头像图片：填满圆环 */
+.tp-photo { display: block; width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
+.tp-ring .tp-photo { width: 33px; height: 33px; }
+
+/* 画像里的联系方式 */
+.tp-contacts { display: grid; gap: 8px; }
+.tp-contacts li { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; padding: 10px 12px; border-radius: 12px; background: rgba(91, 61, 245, 0.05); }
+.tp-contacts li span { grid-column: 1 / -1; font-size: 12px; color: #6e6c7e; }
+.tp-contacts li b { font-size: 15px; word-break: break-all; }
+.tp-contacts li small { align-self: center; font-size: 11.5px; color: #5b3df5; }
+.tp-unpublished { margin: 12px 0 0; text-align: center; }
+
+/* ---------- 侧栏：分组、文字、光效（2026-12-12） ---------- */
+.tp-app {
+  /* 圆形光斑，大小固定，不随侧栏的宽高变形 */
+  --side-glow:
+    radial-gradient(circle 170px at 0% 0%, rgba(138, 96, 255, 0.26), transparent 72%),
+    radial-gradient(circle 150px at 100% 38%, rgba(62, 170, 255, 0.16), transparent 72%),
+    radial-gradient(circle 190px at 0% 100%, rgba(189, 238, 60, 0.26), transparent 72%),
+    radial-gradient(circle 160px at 100% 100%, rgba(255, 112, 206, 0.16), transparent 72%);
+}
+@media (min-width: 901px) {
+  .tp-app .ui-as-app > .ui-as-side { background: var(--side-glow), linear-gradient(180deg, rgba(255, 255, 255, 0.72), rgba(255, 255, 255, 0.6)); }
+}
+/* 分组标题：小号、淡色，和上一组留出呼吸 */
+.tp-app .ui-as-side__label { padding: 0 10px; margin: 0 0 4px; font-size: 11.5px; font-weight: 600; letter-spacing: 0.08em; color: #8a879c; }
+.tp-app .ui-as-side__group + .ui-as-side__group { margin-top: 12px; padding-top: 12px; border-top: 1px solid rgba(30, 20, 80, 0.06); }
+.tp-app .ui-as-side__group { gap: 2px; }
+.tp-app .ui-as-side__nav .ui-as-side__group:empty { display: none; }
+/* 行：矮一点，图标小一点，文字不抢戏；选中是淡紫底 + 左侧一小条 */
+.tp-app .ui-as-side__item { height: 38px; gap: 10px; padding: 0 10px 0 8px; border-radius: 12px; font-size: 14px; font-weight: 500; color: #3a3850; translate: 0 0; }
+.tp-app .ui-as-side__item:hover { translate: 0 0; background: rgba(91, 61, 245, 0.06); }
+.tp-app .ui-as-side__item > svg { width: 28px; height: 28px; padding: 6px; border-radius: 9px; color: #6e52ff; background: rgba(91, 61, 245, 0.07); }
+.tp-app .ui-as-side__item[aria-current="page"] { position: relative; border-radius: 12px; color: #3d27c9; font-weight: 650; background: rgba(91, 61, 245, 0.1); }
+.tp-app .ui-as-side__item[aria-current="page"]::before { content: ""; position: absolute; left: -8px; top: 9px; bottom: 9px; width: 3px; border-radius: 3px; background: linear-gradient(#7b5cff, #ff62bd); }
+.tp-app .ui-as-side__item[aria-current="page"] > svg { color: #fff; background: linear-gradient(135deg, #6a45ff, #c43fd0); box-shadow: 0 6px 12px -6px rgba(160, 60, 220, 0.8); }
+.tp-app .ui-as-side__text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tp-app .ui-as-side__nav { gap: 0; }
+/* 底部的我 */
+.tp-side { margin-bottom: 4px; }
+.tp-side-me { padding: 10px 8px; border-radius: 16px; background: rgba(255, 255, 255, 0.6) !important; box-shadow: 0 0 0 1px rgba(91, 61, 245, 0.08); transition: background 0.2s, box-shadow 0.2s; }
+.tp-side-me:hover { background: #fff !important; box-shadow: 0 0 0 1px rgba(91, 61, 245, 0.18), 0 10px 22px -16px rgba(70, 40, 160, 0.6); }
+
+/* ---------- 侧栏：高一点的彩色活动入口、对话历史（2026-12-12）---------- */
+.tp-app .ui-as-side__label:empty { display: none; }
+.tp-app .ui-as-side__group:has(> .ui-as-side__feature) { padding-top: 14px; gap: 6px; }
+
+.tp-app .ui-as-side__item.ui-as-side__feature {
+  position: relative; isolation: isolate; overflow: hidden;
+  display: grid; grid-template-columns: 1fr auto; grid-template-rows: auto 1fr auto auto; align-items: end; gap: 2px 10px;
+  height: auto; min-height: 112px; padding: 12px 14px 13px; margin: 0;
+  border-radius: 22px; text-align: left; color: #fff;
+  background: linear-gradient(135deg, #5b3df5 0%, #9b4dff 46%, #ff62bd 100%);
+  box-shadow: 0 20px 32px -20px rgba(91, 61, 245, 0.9), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  transition: transform 0.35s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.35s;
+}
+.tp-app .ui-as-side__item.ui-as-side__feature:hover { transform: translateY(-2px); background: linear-gradient(135deg, #5b3df5 0%, #9b4dff 46%, #ff62bd 100%); box-shadow: 0 26px 36px -20px rgba(91, 61, 245, 0.95), inset 0 1px 0 rgba(255, 255, 255, 0.4); }
+/* 流动的光：一团青柠、一团青蓝，慢慢漂 */
+.tp-app .ui-as-side__item.ui-as-side__feature::before,
+.tp-app .ui-as-side__item.ui-as-side__feature[aria-current="page"]::before {
+  content: ""; position: absolute; inset: -30%; left: -30%; top: -30%; bottom: -30%; width: auto; border-radius: 0; z-index: -1;
+  background:
+    radial-gradient(circle 90px at 88% 18%, rgba(217, 248, 95, 0.85), transparent 70%),
+    radial-gradient(circle 80px at 8% 92%, rgba(61, 220, 255, 0.6), transparent 70%);
+  animation: tp-feature-drift 9s ease-in-out infinite alternate;
+}
+@keyframes tp-feature-drift { from { transform: translate3d(-4%, 2%, 0) rotate(0deg); } to { transform: translate3d(5%, -4%, 0) rotate(8deg); } }
+.tp-app .ui-as-side__feature-kicker { grid-column: 1 / -1; justify-self: start; display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 99px; font-size: 11.5px; font-weight: 600; letter-spacing: 0.02em; background: rgba(255, 255, 255, 0.24); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+.tp-app .ui-as-side__feature-kicker i { width: 7px; height: 7px; border-radius: 50%; background: #d9f85f; box-shadow: 0 0 0 0 rgba(217, 248, 95, 0.8); animation: tp-feature-pulse 1.8s ease-out infinite; }
+@keyframes tp-feature-pulse { to { box-shadow: 0 0 0 7px rgba(217, 248, 95, 0); } }
+.tp-app .ui-as-side__feature > b { grid-column: 1; grid-row: 3; font-size: 15.5px; font-weight: 700; line-height: 1.3; white-space: normal; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.tp-app .ui-as-side__feature > small { grid-column: 1; grid-row: 4; font-size: 12px; opacity: 0.88; }
+.tp-app .ui-as-side__item.ui-as-side__feature > svg { grid-column: 2; grid-row: 3 / span 2; width: 30px; height: 30px; padding: 7px; border-radius: 50%; color: #fff; background: rgba(255, 255, 255, 0.24); box-shadow: none; transition: transform 0.3s; }
+.tp-app .ui-as-side__item.ui-as-side__feature:hover > svg { transform: translateX(3px); background: rgba(255, 255, 255, 0.34); }
+.tp-app .ui-as-side__item.ui-as-side__feature[aria-current="page"] { color: #fff; background: linear-gradient(135deg, #5b3df5 0%, #9b4dff 46%, #ff62bd 100%); box-shadow: 0 0 0 2px #fff, 0 0 0 4px #7b5cff, 0 20px 32px -20px rgba(91, 61, 245, 0.9); }
+
+/* 对话历史：挂在各自模块下面，缩进的小字，一行一条，左边一条细线连着上面的入口 */
+.tp-app .ui-as-side__item.ui-as-side__sub { position: relative; height: 30px; margin-left: 22px; padding: 0 8px 0 18px; border-radius: 10px; font-size: 13px; font-weight: 450; color: #6a677c; }
+.tp-app .ui-as-side__item.ui-as-side__sub::before { content: ""; position: absolute; left: 0; top: -2px; bottom: -2px; width: 1.5px; border-radius: 2px; background: rgba(91, 61, 245, 0.16); }
+.tp-app .ui-as-side__item.ui-as-side__sub[aria-current="page"] { color: #3d27c9; font-weight: 600; background: rgba(91, 61, 245, 0.08); }
+.tp-app .ui-as-side__item.ui-as-side__sub[aria-current="page"]::before { left: 0; top: 4px; bottom: 4px; width: 3px; background: linear-gradient(#7b5cff, #ff62bd); }
+.tp-app .ui-as-side__empty { padding: 4px 10px; font-size: 12.5px; color: #9a97ab; }
+@media (prefers-reduced-motion: reduce) {
+  .tp-app .ui-as-side__item.ui-as-side__feature::before { animation: none; }
+  .tp-app .ui-as-side__feature-kicker i { animation: none; }
+}

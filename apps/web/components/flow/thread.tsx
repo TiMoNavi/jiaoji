@@ -1,0 +1,162 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { AnimatePresence, motion } from "motion/react";
+import { TextReveal } from "@/components/aui/text-reveal";
+import { Cloud } from "./cloud";
+import { Composer, FileThumb, type Attachment } from "./composer";
+
+export type Item = { id: number; from: "me" | "ai" | "block" | "wide"; node: ReactNode };
+
+/** 对话里的消息列表，以及按时间表演的脚本（原型里没有接真模型）。 */
+export function useThread() {
+  const [items, setItems] = useState<Item[]>([]);
+  const count = useRef(0);
+  const timers = useRef<number[]>([]);
+
+  useEffect(() => () => timers.current.forEach(window.clearTimeout), []);
+
+  const push = useCallback((from: Item["from"], node: ReactNode) => {
+    const id = ++count.current;
+    setItems((list) => [...list, { id, from, node }]);
+    return id;
+  }, []);
+  const replace = useCallback((id: number, node: ReactNode) => setItems((list) => list.map((x) => (x.id === id ? { ...x, node } : x))), []);
+  const remove = useCallback((id: number) => setItems((list) => list.filter((x) => x.id !== id)), []);
+  const later = useCallback((ms: number, run: () => void) => {
+    timers.current.push(window.setTimeout(run, ms));
+  }, []);
+  const reset = useCallback(() => {
+    timers.current.forEach(window.clearTimeout);
+    timers.current = [];
+    setItems([]);
+  }, []);
+
+  return { items, push, replace, remove, later, reset };
+}
+
+/** AI 说的话：逐字浮现。 */
+export function Say({ text }: { text: string }) {
+  return <TextReveal text={text} by="char" stagger={22} duration={500} className="tp-say" />;
+}
+
+/** 我发出去的话，带着附件。 */
+export function Mine({ text, files }: { text: string; files: Attachment[] }) {
+  return (
+    <>
+      {files.length > 0 && (
+        <ul className="tp-files tp-files-sent">
+          {files.map((f) => (
+            <li key={f.id} data-kind={f.kind}>
+              <FileThumb file={f} />
+            </li>
+          ))}
+        </ul>
+      )}
+      {text && <p>{text}</p>}
+    </>
+  );
+}
+
+type ThreadProps = {
+  title: string;
+  top?: ReactNode;
+  items: Item[];
+  /** 输入框上面飘过的开场白；不传就不显示 */
+  phrases?: string[];
+  /** 开场白位置上的其他东西，比如发布按钮 */
+  extra?: ReactNode;
+  placeholder: string;
+  /** AI 正在回复 */
+  busy?: boolean;
+  onSend: (text: string, files: Attachment[]) => void;
+};
+
+export function Thread({ title, top, items, phrases, extra, placeholder, busy, onSend }: ThreadProps) {
+  const scroller = useRef<HTMLDivElement>(null);
+  const column = useRef<HTMLDivElement>(null);
+  const dock = useRef<HTMLDivElement>(null);
+  const [draft, setDraft] = useState("");
+
+  // 内容长高（逐字、卡片展开）时跟着滚到底
+  useEffect(() => {
+    const el = scroller.current;
+    const col = column.current;
+    if (!el || !col) return;
+    const follow = new ResizeObserver(() => el.scrollTo({ top: el.scrollHeight, behavior: "smooth" }));
+    follow.observe(col);
+    return () => follow.disconnect();
+  }, []);
+
+  // 点一句开场白：填进输入框，让用户改完自己发。同一句只填一次。
+  const fill = (phrase: string) => {
+    setDraft((d) => (d.includes(phrase) ? d : d.trim() ? `${d.replace(/[，,。；\s]+$/, "")}，${phrase}` : phrase));
+    window.setTimeout(() => {
+      const input = dock.current?.querySelector<HTMLTextAreaElement>(".tp-composer textarea:not([aria-hidden])");
+      input?.focus();
+      input?.setSelectionRange(input.value.length, input.value.length);
+    }, 0);
+  };
+
+  return (
+    <section className="tp-chat" aria-label={title}>
+      <header className="tp-chat-top">
+        <h1>{title}</h1>
+        {top}
+      </header>
+
+      <div ref={scroller} className="tp-scroll">
+        <div ref={column} className="tp-col" aria-live="polite">
+          <AnimatePresence initial={false}>
+          {items.map((item) => (
+            <motion.div key={item.id} className="tp-msg" data-from={item.from} initial={{ opacity: 0, y: 16, filter: "blur(8px)" }} animate={{ opacity: 1, y: 0, filter: "blur(0px)" }} exit={{ opacity: 0, height: 0, marginTop: -18, overflow: "hidden", transition: { duration: 0.4 } }} transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}>
+              {item.from === "ai" && <Cloud className="tp-avatar" />}
+              <div className="tp-msg-body">{item.node}</div>
+            </motion.div>
+          ))}
+          </AnimatePresence>
+        </div>
+      </div>
+
+      <div ref={dock} className="tp-dock">
+        <div className="tp-suggest">
+          {extra}
+          {phrases && !busy && <Phrases key={phrases[0]} options={phrases} draft={draft} onPick={fill} />}
+        </div>
+        <Composer
+          value={draft}
+          onChange={setDraft}
+          placeholder={placeholder}
+          busy={busy}
+          onSend={(text, files) => {
+            setDraft("");
+            onSend(text, files);
+          }}
+        />
+      </div>
+    </section>
+  );
+}
+
+/** 输入框上面飘过的开场白，只有文字。 */
+function Phrases({ options, draft, onPick }: { options: string[]; draft: string; onPick: (text: string) => void }) {
+  // 句子多就分两行，朝相反方向飘
+  const rows = options.length > 4 ? [options.filter((_, i) => i % 2 === 0), options.filter((_, i) => i % 2 === 1)] : [options];
+  return (
+    <motion.div className="tp-stream" initial={{ opacity: 0, y: 12, filter: "blur(6px)" }} animate={{ opacity: 1, y: 0, filter: "blur(0px)" }} transition={{ delay: 0.4, duration: 0.6 }}>
+      {rows.map((row, r) => (
+        <div key={r} className="tp-stream-row" style={{ "--speed": `${r ? 46 : 36}s`, "--dir": r ? "reverse" : "normal" } as CSSProperties}>
+          <div className="tp-stream-track">
+            {[0, 1, 2, 3].map((copy) =>
+              row.map((text, i) => (
+                <button key={`${copy}-${text}`} type="button" className="tp-phrase" data-size={(i + r * 2) % 3} data-used={draft.includes(text) || undefined} aria-hidden={copy > 0 || undefined} tabIndex={copy > 0 ? -1 : 0} onClick={() => onPick(text)}>
+                  {text}
+                </button>
+              )),
+            )}
+          </div>
+        </div>
+      ))}
+    </motion.div>
+  );
+}

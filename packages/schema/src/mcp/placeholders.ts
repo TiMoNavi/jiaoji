@@ -1,6 +1,6 @@
 /**
- * event.* 与 match.* 工具的占位定义。参数只是草案：
- * - event.* 由任务 30 细化（11 第 3 节）；
+ * event.* 的三个暂不做的工具和 match.* 工具的占位定义。参数只是草案：
+ * - event.get_draft、event.propose 已在 ./event.ts 定下；其余三个首版不做（11 第 6 节）；
  * - match.* 由任务 41 按 40 的选型结论细化（09 第 3 节）。
  * 细化时把 status 改为 stable，并记 CHANGELOG。
  *
@@ -13,25 +13,7 @@ import { defineTool } from "./define";
 
 const Placeholder = z.record(z.string(), z.unknown());
 
-export const EVENT_TOOLS = [
-  defineTool({
-    name: "event.get_draft",
-    namespace: "event",
-    status: "placeholder",
-    sideEffect: "none",
-    description: "（占位）读取策划案与活动档案草稿。",
-    input: z.object({}),
-    output: Placeholder,
-  }),
-  defineTool({
-    name: "event.propose",
-    namespace: "event",
-    status: "placeholder",
-    sideEffect: "draft",
-    description: "（占位）修改策划案与活动档案，经 schema 校验。",
-    input: z.object({ ops: z.array(Placeholder).min(1).max(30) }),
-    output: Placeholder,
-  }),
+export const EVENT_PLACEHOLDER_TOOLS = [
   defineTool({
     name: "event.apply_template",
     namespace: "event",

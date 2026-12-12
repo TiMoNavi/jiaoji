@@ -1,0 +1,216 @@
+/**
+ * 活动信息与活动接口的数据结构。见 docs/design/11-event-creation.md。
+ *
+ * 公开结构（PublicEvent）里**没有面向人群**：它只给画像 AI 和推荐 AI 使用，
+ * 经 EventRead.context 读取。
+ */
+import { z } from "zod";
+import { EventKind, IsoDateTime, Uuid } from "./common";
+
+export const EVENT_STATUSES = ["draft", "published"] as const;
+export const EventStatus = z.enum(EVENT_STATUSES);
+export type EventStatus = z.infer<typeof EventStatus>;
+
+/** open：凭邀请码直接加入；approval：主办方审批 */
+export const JOIN_POLICIES = ["open", "approval"] as const;
+export const JoinPolicy = z.enum(JOIN_POLICIES);
+export type JoinPolicy = z.infer<typeof JoinPolicy>;
+
+/**
+ * 参加者名单给谁看（主办方在管理页设置，AI 工具不能改）：
+ * organizer 只有主办方；members 已入场的成员（默认）；public 拿到链接的所有人。
+ * 14–17 周岁的成员无论怎么设，都只对本场成员显示（决定 D5）。名单里只有昵称、主页地址和身份，没有联系方式。
+ */
+export const PEOPLE_VISIBILITIES = ["organizer", "members", "public"] as const;
+export const PeopleVisibility = z.enum(PEOPLE_VISIBILITIES);
+export type PeopleVisibility = z.infer<typeof PeopleVisibility>;
+
+/** 现在能不能报名：open 可以；paused 主办方暂停了；closed 已过报名截止时间或活动已结束 */
+export const REGISTRATION_STATES = ["open", "paused", "closed"] as const;
+export const RegistrationState = z.enum(REGISTRATION_STATES);
+export type RegistrationState = z.infer<typeof RegistrationState>;
+
+export const EVENT_ROLES = ["organizer", "member"] as const;
+export const EventRole = z.enum(EVENT_ROLES);
+export type EventRole = z.infer<typeof EventRole>;
+
+export const MEMBER_STATES = ["active", "pending", "left", "removed"] as const;
+export const MemberState = z.enum(MEMBER_STATES);
+export type MemberState = z.infer<typeof MemberState>;
+
+/** 邀请码字母表：去掉容易混淆的 0 O 1 I L */
+export const INVITE_CODE_ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
+export const INVITE_CODE_LENGTH = 6;
+export const InviteCode = z.string().regex(/^[2-9A-HJKMNP-Z]{6,8}$/);
+
+const text = (max: number) => z.string().trim().max(max);
+const line = (max: number) => z.string().trim().min(1).max(max);
+
+export const EventHighlight = z.object({ title: line(20), text: text(80) });
+export type EventHighlight = z.infer<typeof EventHighlight>;
+
+export const EventAgendaItem = z.object({ time: line(30), title: line(60) });
+export type EventAgendaItem = z.infer<typeof EventAgendaItem>;
+
+/** 活动主页和海报上展示的内容。草稿阶段允许留空，发布时检查必填项 */
+export const EventInfo = z.object({
+  title: text(40),
+  subtitle: text(60),
+  keywords: z.array(line(10)).max(4),
+  description: text(2000),
+  starts_at: IsoDateTime.nullable(),
+  ends_at: IsoDateTime.nullable(),
+  location: text(80),
+  organizer_name: text(40),
+  capacity: z.int().positive().max(5000).nullable(),
+  fee: text(30),
+  highlights: z.array(EventHighlight).max(4),
+  agenda: z.array(EventAgendaItem).max(12),
+  notes: z.array(line(120)).max(8),
+});
+export type EventInfo = z.infer<typeof EventInfo>;
+
+export const EMPTY_EVENT_INFO: EventInfo = {
+  title: "",
+  subtitle: "",
+  keywords: [],
+  description: "",
+  starts_at: null,
+  ends_at: null,
+  location: "",
+  organizer_name: "",
+  capacity: null,
+  fee: "",
+  highlights: [],
+  agenda: [],
+  notes: [],
+};
+
+/** 主办方可以改的全部内容；创建和修改都只需传要改的字段 */
+export const EventEdit = EventInfo.extend({
+  kind: EventKind,
+  /** 面向人群：不公开展示 */
+  audience: text(200),
+  join_policy: JoinPolicy,
+  people_visibility: PeopleVisibility,
+  /** 暂停报名：已报名的不受影响，新的人暂时进不来 */
+  registration_paused: z.boolean(),
+  /** 报名截止时间，空表示不设 */
+  join_deadline: IsoDateTime.nullable(),
+  /** 主办方的公告，显示在活动主页上 */
+  announcement: text(500),
+}).partial();
+export type EventEdit = z.infer<typeof EventEdit>;
+
+/** 主办方看到的活动 */
+export const OwnedEvent = z.object({
+  id: Uuid,
+  status: EventStatus,
+  code: InviteCode.nullable(),
+  kind: EventKind,
+  audience: z.string(),
+  join_policy: JoinPolicy,
+  people_visibility: PeopleVisibility,
+  registration_paused: z.boolean(),
+  join_deadline: IsoDateTime.nullable(),
+  announcement: z.string(),
+  info: EventInfo,
+  member_count: z.int().nonnegative(),
+  pending_count: z.int().nonnegative(),
+});
+export type OwnedEvent = z.infer<typeof OwnedEvent>;
+
+/** 凭邀请码能看到的活动。viewer 是当前访问者与这场活动的关系，未登录为 null */
+export const PublicEvent = z.object({
+  code: InviteCode,
+  join_policy: JoinPolicy,
+  people_visibility: PeopleVisibility,
+  announcement: z.string(),
+  registration: RegistrationState,
+  join_deadline: IsoDateTime.nullable(),
+  info: EventInfo,
+  full: z.boolean(),
+  viewer: z
+    .object({
+      role: EventRole.nullable(),
+      state: MemberState.nullable(),
+      /** 只有主办方能拿到，用于进入管理页 */
+      event_id: Uuid.nullable(),
+    })
+    .nullable(),
+});
+export type PublicEvent = z.infer<typeof PublicEvent>;
+
+/** “我的活动”列表中的一项 */
+export const EventSummary = z.object({
+  id: Uuid,
+  status: EventStatus,
+  code: InviteCode.nullable(),
+  title: z.string(),
+  starts_at: IsoDateTime.nullable(),
+  ends_at: IsoDateTime.nullable(),
+  location: z.string(),
+  role: EventRole,
+  state: MemberState,
+  member_count: z.int().nonnegative(),
+});
+export type EventSummary = z.infer<typeof EventSummary>;
+
+export const MyEvents = z.object({
+  organized: z.array(EventSummary),
+  joined: z.array(EventSummary),
+});
+export type MyEvents = z.infer<typeof MyEvents>;
+
+export const EventMember = z.object({
+  user_id: Uuid,
+  display_name: z.string(),
+  role: EventRole,
+  state: MemberState,
+  joined_at: IsoDateTime.nullable(),
+});
+export type EventMember = z.infer<typeof EventMember>;
+
+/** 活动主页上的一位参加者。只有公开字段，不含联系方式和年龄段 */
+export const EventPerson = z.object({
+  /** 画像主页地址 /p/{handle}；还没有 handle 时为 null */
+  handle: z.string().nullable(),
+  display_name: z.string(),
+  role: EventRole,
+  joined_at: IsoDateTime.nullable(),
+});
+export type EventPerson = z.infer<typeof EventPerson>;
+
+/** GET /invites/{code}/people。visible 为 false 时 items 为空；total 是已入场成员数，不含主办方（与 member_count 一致） */
+export const EventPeople = z.object({
+  visibility: PeopleVisibility,
+  visible: z.boolean(),
+  total: z.int().nonnegative(),
+  items: z.array(EventPerson),
+});
+export type EventPeople = z.infer<typeof EventPeople>;
+
+export const MemberAction = z.enum(["approve", "reject", "remove"]);
+export type MemberAction = z.infer<typeof MemberAction>;
+
+/** AI 起草的内容。时间、地点这类事实只能来自主办方，所以这里没有 */
+export const EventSuggestion = z.object({
+  title: text(40),
+  subtitle: text(60),
+  keywords: z.array(line(10)).max(4),
+  description: text(2000),
+  audience: text(200),
+  kind: EventKind,
+});
+export type EventSuggestion = z.infer<typeof EventSuggestion>;
+
+/** 发布前缺少的必填项（中文名称），全部填好时返回空数组 */
+export function missingForPublish(info: EventInfo): string[] {
+  const missing: string[] = [];
+  if (!info.title) missing.push("名称");
+  if (!info.description) missing.push("简介");
+  if (!info.starts_at) missing.push("开始时间");
+  if (!info.ends_at) missing.push("结束时间");
+  if (!info.location) missing.push("地点");
+  return missing;
+}
