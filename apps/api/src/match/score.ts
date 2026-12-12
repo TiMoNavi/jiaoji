@@ -1,0 +1,150 @@
+/**
+ * 打分与选人（09 第 2.5 节，D43、D48）：模型只给判断，排名由代码计算。
+ *
+ * 判断标准不是写死的：每个角度带着模型按这次需求写出的几条标准（must / important / nice）。
+ * 代码只做通用的事：
+ * - 满足程度 `fitOf`：必须项都有明确依据 → direct；必须项都至少沾边、且至少一半有明确依据 → partial；否则 weak；
+ *   只有“沾边、自述”的人不够格，宁可少给，不拿一排“△”凑数；
+ * - 分数 `baseScore`：各条标准按重要性加权，再加上实力可信度（只有自述的实力分低）；
+ * - 选人：每个角度各取最好的，再按角度顺序轮流补满（第一个角度先补），最多 4 人；同一个人只出现一次；曝光限流不变；
+ * - 没有人达到 partial 以上时，给最接近的两位，并如实标记 solved = false。
+ */
+import { DEFAULT_EXPOSURE, decideExposure } from "./exposure";
+import type { BlockReason, ExposureConfig, ExposureState } from "./exposure";
+import { CREDIBILITY_SHARE, IMPORTANCE_WEIGHT } from "./types";
+import type { Archetype, Criterion, FitLevel, Pick, Verified } from "./types";
+
+const levelOf = (v: Verified, criterionId: string) =>
+  v.fits.find((fit) => fit.criterion === criterionId)?.level ?? 0;
+
+/** 判断“有没有直接满足”所看的标准：必须项；没有必须项就看重要项；都没有则不设门槛 */
+function gating(criteria: readonly Criterion[]) {
+  const must = criteria.filter((c) => c.importance === "must");
+  if (must.length > 0) return must;
+  return criteria.filter((c) => c.importance === "important");
+}
+
+export function fitOf(v: Verified, criteria: readonly Criterion[]): FitLevel {
+  const levels = gating(criteria).map((c) => levelOf(v, c.id));
+  if (levels.length === 0) return "partial";
+  if (levels.every((level) => level >= 2)) return "direct";
+  const clear = levels.filter((level) => level >= 2).length;
+  if (levels.every((level) => level >= 1) && clear * 2 >= levels.length) return "partial";
+  return "weak";
+}
+
+/** 0–1：各条标准按重要性加权的满足程度，再按 CREDIBILITY_SHARE 混入实力可信度 */
+export function baseScore(v: Verified, criteria: readonly Criterion[]): number {
+  const total = criteria.reduce((sum, c) => sum + IMPORTANCE_WEIGHT[c.importance], 0);
+  const coverage =
+    total === 0
+      ? 0
+      : criteria.reduce((sum, c) => sum + IMPORTANCE_WEIGHT[c.importance] * levelOf(v, c.id), 0) /
+        (3 * total);
+  return (1 - CREDIBILITY_SHARE) * coverage + (CREDIBILITY_SHARE * v.credibility.level) / 3;
+}
+
+export interface SelectOptions {
+  angles: readonly Archetype[];
+  state: ExposureState;
+  config?: ExposureConfig;
+  /** 最多返回几人，默认取 config.perQuery */
+  limit?: number;
+  /** 同分时的随机打散；不给则按编号排，结果可复现。线上应传 Math.random，避免同分的人总是编号小的先出现 */
+  random?: () => number;
+}
+
+export interface SelectTrace {
+  userId: string;
+  stage: "gate" | "blocked" | "ranked";
+  reason?: BlockReason | "below_gate";
+  angle?: string;
+}
+
+export interface SelectResult {
+  picks: Pick[];
+  /** 有没有人直接满足第一个角度（直接满足需求的人）的必须项；false 时界面要如实说“没有人完全对上，这是最接近的” */
+  solved: boolean;
+  /** 仅供 match_runs 记录；绝不给提问人看（09 第 2.6 节“不透露”） */
+  trace: SelectTrace[];
+}
+
+interface Scored {
+  v: Verified;
+  angle: Archetype;
+  fit: FitLevel;
+  score: number;
+  tie: number;
+}
+
+export function selectPicks(verified: readonly Verified[], options: SelectOptions): SelectResult {
+  const config = options.config ?? DEFAULT_EXPOSURE;
+  const trace: SelectTrace[] = [];
+  const limit = options.limit ?? config.perQuery;
+  const angles = options.angles;
+  const primary = angles[0];
+  const angleOf = (v: Verified) => angles.find((a) => a.id === v.archetype) ?? primary;
+
+  const qualified = new Map<string, Scored[]>(angles.map((a) => [a.id, []]));
+  const closest: Scored[] = [];
+  for (const v of verified) {
+    const angle = angleOf(v);
+    if (!angle) continue;
+    const blocked = decideExposure(v.candidate, options.state, config);
+    if (blocked) {
+      trace.push({ userId: v.candidate, stage: "blocked", reason: blocked });
+      continue;
+    }
+    const scored: Scored = {
+      v,
+      angle,
+      fit: fitOf(v, angle.criteria),
+      score: baseScore(v, angle.criteria),
+      tie: options.random?.() ?? 0,
+    };
+    if (scored.fit === "weak") {
+      trace.push({ userId: v.candidate, stage: "gate", reason: "below_gate" });
+      closest.push(scored);
+    } else {
+      qualified.get(angle.id)!.push(scored);
+    }
+  }
+
+  const order = (a: Scored, b: Scored) =>
+    b.score - a.score || a.tie - b.tie || (a.v.candidate < b.v.candidate ? -1 : 1);
+  for (const list of qualified.values()) list.sort(order);
+  closest.sort(order);
+
+  const chosen: Pick[] = [];
+  const taken = new Set<string>();
+  /** 列表已按分数排好序：取第一个还没被选过的人 */
+  const take = (list: Scored[]) => {
+    const best = list.find((item) => !taken.has(item.v.candidate));
+    if (!best) return false;
+    taken.add(best.v.candidate);
+    chosen.push({
+      userId: best.v.candidate,
+      angle: best.angle.id,
+      fit: best.fit,
+      score: best.score,
+      verified: best.v,
+    });
+    trace.push({ userId: best.v.candidate, stage: "ranked", angle: best.angle.id });
+    return true;
+  };
+
+  // 按角度顺序轮流取：先每个角度各取最好的一个，名额有剩再从第一个角度开始补，呈现的角度不单一
+  for (let progressed = true; progressed && chosen.length < limit;) {
+    progressed = false;
+    for (const angle of angles) {
+      if (chosen.length < limit && take(qualified.get(angle.id)!)) progressed = true;
+    }
+  }
+  // 没有人达到沾边以上：给最接近的两位，并如实标记
+  if (chosen.length === 0) {
+    for (let i = 0; i < Math.min(2, limit); i += 1) if (!take(closest)) break;
+  }
+
+  const solved = chosen.some((p) => p.fit === "direct" && (!primary || p.angle === primary.id));
+  return { picks: chosen, solved, trace };
+}

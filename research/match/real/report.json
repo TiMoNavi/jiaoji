@@ -1,0 +1,92 @@
+{
+  "profile": {
+    "totals": {
+      "registrations": 622,
+      "accepted": 243,
+      "consented": 222
+    },
+    "cards": 222,
+    "withEvidence": 0.6396396396396397,
+    "withDetail": 1,
+    "withKeywords": 1,
+    "charsPerCard": {
+      "median": 231,
+      "mean": 308.6126126126126,
+      "max": 1046
+    },
+    "roughTokensWholeRoster": 47958,
+    "tags": {
+      "产品": 119,
+      "AI 算法": 116,
+      "前端": 106,
+      "后端": 96,
+      "设计": 89,
+      "硬件": 58,
+      "其他": 29
+    },
+    "teams": {
+      "withCardMembers": 70,
+      "withTwoOrMore": 59
+    }
+  },
+  "safety": {
+    "contactsBefore": 1,
+    "contactsAfter": 0,
+    "flaggedFacts": 0,
+    "flaggedPeople": 0
+  },
+  "hindsight": {
+    "askers": 184,
+    "random": {
+      "hitAt10": 0.10147341797396105
+    },
+    "全文词面相似": {
+      "hitAt10": 0.24456521739130435,
+      "mrr": 0.13703779247708375
+    },
+    "兴趣风格词面相似（可能想认识）": {
+      "hitAt10": 0.11956521739130435,
+      "mrr": 0.05202563375237001
+    },
+    "技能重合（同类）": {
+      "hitAt10": 0.125,
+      "mrr": 0.059647956567503733
+    },
+    "技能互补（对方有我没有的）": {
+      "hitAt10": 0.08152173913043478,
+      "mrr": 0.046974470482100406
+    }
+  },
+  "exposure": {
+    "无曝光控制": {
+      "windowMaxExposure": 39,
+      "windowCap": 3,
+      "gini": 0.955762012012012,
+      "shownDistinct": 46,
+      "shownOfRoster": 0.2072072072072072,
+      "qualifiedWithEvidence": 142,
+      "noResult": 0,
+      "multiAngle": 0.9916666666666667,
+      "lanes": {
+        "solve": 268,
+        "affinity": 93,
+        "complement": 119
+      }
+    },
+    "有曝光控制": {
+      "windowMaxExposure": 3,
+      "windowCap": 3,
+      "gini": 0.7130442942942943,
+      "shownDistinct": 90,
+      "shownOfRoster": 0.40540540540540543,
+      "qualifiedWithEvidence": 142,
+      "noResult": 0,
+      "multiAngle": 0.9916666666666667,
+      "lanes": {
+        "solve": 268,
+        "affinity": 93,
+        "complement": 119
+      }
+    }
+  }
+}

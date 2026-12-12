@@ -17,7 +17,8 @@
 | [12 材料](12-materials/STATUS.md) | 材料 API 和委派工具已接入。签名上传、队列、扫描、脱敏读取和 GitHub 公共账号已实测 | 补真实扫描件 OCR 和视觉服务验收 |
 | [13 设计系统](13-design-system/STATUS.md) | 完成。组件、动效和预览通过浏览器验收 | 供阶段 C 的工作台和积木复用 |
 | [22 画像 Skill](22-profile-skill/STATUS.md) | 四种镜头、六个标杆和工具桩回归通过 | 接入正式画像服务后做真实访谈、独立裁判与截图 |
-| [40 推荐实验](40-match-research/STATUS.md) | 完成。D40 确定混合召回、确定性排序和可核验理由 | 供阶段 E 的任务 41 实现 |
+| [40 推荐实验](40-match-research/STATUS.md) | 完成。D40 确定混合召回、确定性排序和可核验理由 | 规则排序作为 41 的评测基线 |
+| [41 推荐后端](41-match-service/STATUS.md) | M0 离线评测集与流水线的纯逻辑已完成（多角度取人、评分、曝光控制、引用校验、注入防线，27 项测试）；D43 动机降为小权重、推荐改为多角度；真实模型和 M1 数据层未开始。D41、D42 | M0 的真实模型成绩需要 DeepSeek 密钥；M1 起依赖 21 |
 
 下一步优先推进 14 工作台、20 积木和 21 画像服务。14 可对接回声 SSE，21 复用已集成的身份和委派机制。23 在 14、20、21、22 就绪后负责手机端画像闭环。
 
@@ -79,9 +80,9 @@
 | [31 活动 Skill](31-event-skill/README.md) | E | `jiaoji-event-planner`：想法 → 策划案 → 活动档案，主视觉生成 | 30 |
 | [32 活动前端](32-event-frontend/README.md) | E | 策划画布、活动主页编辑、入口页、成员与群码管理 | 14、20、30 |
 | [40 推荐选型实验](40-match-research/README.md) | B | 300 份合成画像 + 离线评测，比较 3 种推荐方案，**定下用哪种** | 00 |
-| [41 推荐后端](41-match-service/README.md) | E | 索引、匹配卡、关系边、`match.*` 工具、触发与通知 | 21、40 |
-| [42 推荐 Skill](42-match-skill/README.md) | E | `jiaoji-people-finder`：对话找人、双向介绍 | 41 |
-| [43 推荐前端](43-match-frontend/README.md) | E | 找人画布、介绍卡、组局、人群地图、推送 | 14、41 |
+| [41 推荐后端](41-match-service/README.md) | E | 评测集、匹配卡与概念图谱、单向找人流水线、曝光控制、`match.*` 工具 | 21、30、40 |
+| [42 推荐 Skill](42-match-skill/README.md) | E | `jiaoji-people-finder`：问清需要、调用找人流水线、介绍与反馈 | 41 |
+| [43 推荐前端](43-match-frontend/README.md) | E | 找人工作台、介绍卡、介绍请求、反馈与接收设置（推送、组局后续） | 14、41 |
 | [90 部署、合规与上线](90-release/README.md) | F | 部署、监控、备案、内容安全、隐私合规、上线检查 | 随时 |
 
 ## 协作规则

@@ -4,15 +4,15 @@
 
 ## 状态
 
-未开始
+2026-12-12，首版 Skill 已写好，没有用真实 Agent 跑过。
 
 ## 已完成
 
-（无）
+- [skills/jiaoji-people-finder/SKILL.md](../../skills/jiaoji-people-finder/SKILL.md) 和 [对话样例](../../skills/jiaoji-people-finder/examples/dialogues.md)：问清需要 → `match.find`（卡片由服务端推出）→ `ui.ask_choice` 出选择题 → `ui.open_person` 看详情 → `match.ask_about`/`match.compare` 追问比较 → `match.feedback` 换一批 → `match.introduce` 起草介绍；鼓励交流、不防御；红线（联系方式、不可信资料、不能代发）。
 
 ## 进行中
 
-（无）
+- 需要在真实 LibreChat Agent 上跑：创建找人 Agent（指令取 SKILL.md，工具 `match_*_mcp_jiaoji-match`、`ui_*_mcp_jiaoji-ui`），用 research/match 的种子数据做对话回归；`infra/librechat/seed-runtime.mjs` 还没有创建这个 Agent。
 
 ## 阻塞与待决
 

@@ -1,9 +1,9 @@
 {
   "name": "match.get_person",
   "namespace": "match",
-  "status": "placeholder",
+  "status": "stable",
   "sideEffect": "none",
-  "description": "（占位）放大：此人对我可见、并且可以被引用的全部事实。",
+  "description": "读取某个人对你可见、可以引用的全部资料（TA 自己写的事实）。只用来了解情况；回答用户关于某人的问题请用 match.ask_about。",
   "inputSchema": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "type": "object",
@@ -20,10 +20,173 @@
   },
   "outputSchema": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "type": "object",
-    "propertyNames": {
-      "type": "string"
-    },
-    "additionalProperties": {}
+    "$ref": "#/$defs/PersonDetail",
+    "$defs": {
+      "PersonDetail": {
+        "type": "object",
+        "properties": {
+          "brief": {
+            "$ref": "#/$defs/PersonBrief"
+          },
+          "facts": {
+            "maxItems": 60,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "maxLength": 40
+                },
+                "role": {
+                  "$ref": "#/$defs/FactRole"
+                },
+                "block": {
+                  "type": "string",
+                  "maxLength": 40
+                },
+                "text": {
+                  "type": "string",
+                  "maxLength": 600
+                }
+              },
+              "required": [
+                "id",
+                "role",
+                "block",
+                "text"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "coverage": {
+            "maxItems": 6,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "text": {
+                  "type": "string",
+                  "maxLength": 80
+                },
+                "importance": {
+                  "type": "string",
+                  "enum": [
+                    "must",
+                    "important",
+                    "nice"
+                  ]
+                },
+                "level": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 3
+                },
+                "quote": {
+                  "type": "string",
+                  "maxLength": 200
+                }
+              },
+              "required": [
+                "text",
+                "importance",
+                "level"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "brief",
+          "facts"
+        ],
+        "additionalProperties": false
+      },
+      "PersonBrief": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40
+          },
+          "handle": {
+            "type": "string",
+            "maxLength": 40
+          },
+          "tagline": {
+            "default": "",
+            "type": "string",
+            "maxLength": 120
+          },
+          "tags": {
+            "default": [],
+            "maxItems": 5,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 20
+            }
+          },
+          "angle": {
+            "type": "string",
+            "maxLength": 30
+          },
+          "fit": {
+            "$ref": "#/$defs/MatchFit"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "evidence": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "opener": {
+            "type": "string",
+            "maxLength": 120
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "tagline",
+          "tags"
+        ],
+        "additionalProperties": false
+      },
+      "MatchFit": {
+        "type": "string",
+        "enum": [
+          "direct",
+          "partial",
+          "weak"
+        ]
+      },
+      "FactRole": {
+        "type": "string",
+        "enum": [
+          "identity",
+          "now",
+          "offer",
+          "seek",
+          "evidence",
+          "interest",
+          "style",
+          "link",
+          "none"
+        ]
+      }
+    }
   }
 }

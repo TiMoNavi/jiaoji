@@ -5,8 +5,10 @@ import { eq } from "drizzle-orm";
 import { createApp } from "./app";
 import { createAgentRuntime } from "./agent";
 import { createIdentityModuleFromEnv } from "./auth";
+import { createMatchRuntime } from "./match/runtime";
 import { createMaterialModule, createMaterialRuntime, createMaterialTools } from "./materials";
 import type { AgentTool } from "./mcp/gateway";
+import { createSimpleUiTools } from "./mcp/ui";
 
 const port = Number(process.env.API_PORT ?? 4000);
 const db = process.env.DATABASE_URL ? createDb().db : undefined;
@@ -39,12 +41,16 @@ if (materialHandlers) {
     });
   }
 }
+// 推荐：需要 DEEPSEEK_API_KEY；成员数据在 21 的 ProfileRead 就绪前，用 MATCH_SEED_FILE 的本地联调数据
+const match = await createMatchRuntime(process.env, identity?.authenticate);
+if (match) tools.push(...match.tools, ...createSimpleUiTools());
 const agent = db
   ? await createAgentRuntime(db, identity?.authenticate, process.env, tools)
   : undefined;
 const { app } = createApp([
   ...(identity ? [identity.register] : []),
   ...(agent ? [agent.register] : []),
+  ...(match ? [match.register] : []),
   ...(materials && identity
     ? [
         createMaterialModule(materials.service, async (request) => {

@@ -2,6 +2,13 @@
 
 改契约的提交必须同时更新本文件，并在受影响任务的 STATUS.md 中留言。日期用绝对日期。
 
+## 2026-12-12 · 任务 41 · 找人接入主链路（D49）
+
+- **`match.*` 占位改为稳定契约**（`src/mcp/match.ts`）：`match.find`（服务端跑流水线并直接推简卡）、`match.browse`、`match.get_person`、`match.ask_about`、`match.compare`、`match.feedback`、`match.introduce`（只生成草稿）。新增 `PersonBrief`、`PersonDetail`、`PersonFact`、`PersonCoverage`、`MatchFit`。
+- **删除占位**：`match.my_edges`、`match.search`、`match.who_offers`、`match.who_seeks`、`match.set_intent`（意图理解在 `match.find` 内部完成；双盲和“谁在找我”移到后续阶段）。`match.get_person` 和 `match.compare`、`match.introduce` 的参数与输出已重写。
+- **`ui.*` 新增两个工具**：`ui.show_people`（模型只传 id，卡片由服务端按权限生成）、`ui.open_person`（在对话中间打开详情）。`UiDirective` 联合增加这两个分支，`ui.open_person` 可带 `intro_draft`；SSE 的 `ui.directive` 事件随之变化。
+- 受影响：任务 10（网关 `AgentTool.run` 增加第三个参数 `ToolContext.emitUi`）、14（渲染 `ui.show_people`、`ui.open_person`）、42、43、24（发送介绍请求）。
+
 ## 2026-12-11 · 任务 11 身份数据迁移
 
 - PostgreSQL 增量迁移为身份域增加服务器端会话、短时登录流程、登录计数和历史 handle，并增加 `users.handle_changed_at` 与微信 unionid 查询索引。现有共享 Zod 结构和领域事件契约保持原样。

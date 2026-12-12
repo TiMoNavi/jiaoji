@@ -1,0 +1,77 @@
+/**
+ * 推荐模块的装配：从环境变量创建模型客户端、成员数据、会话存储，返回要挂到 API 和 MCP 网关的东西。
+ *
+ * 需要：DEEPSEEK_API_KEY。成员数据来源：
+ * - MATCH_SEED_FILE：本地联调的 JSON（见 data.ts），只能在非生产环境使用；
+ * - 线上：由 21 的 ProfileRead + policy 实现 `MatchData` 后传入（还没有，见 41 STATUS）。
+ * 对话所在的活动：MATCH_EVENT_ID（本地联调）；线上由对话和活动的关联给出（14、30）。
+ */
+import { Uuid } from "@jiaoji/schema";
+import { createClient } from "redis";
+import type { ApiModule } from "../app";
+import { sameSecret } from "../mcp/gateway";
+import type { AgentTool } from "../mcp/gateway";
+import { loadSeedMatchData } from "./data";
+import { createDeepseekClient } from "./llm";
+import { createMatchModule } from "./routes";
+import { MemorySessions, createMatchService } from "./service";
+import type { MatchData, MatchSessions } from "./service";
+import { RedisSessions } from "./sessions";
+import { createMatchTools } from "./tools";
+
+export interface MatchRuntime {
+  tools: AgentTool[];
+  register: ApiModule;
+}
+
+export async function createMatchRuntime(
+  env: NodeJS.ProcessEnv,
+  authenticate?: (request: Request) => Promise<string | null>,
+  overrides: { data?: MatchData; sessions?: MatchSessions } = {},
+): Promise<MatchRuntime | undefined> {
+  if (!env.DEEPSEEK_API_KEY) return undefined;
+  const eventId = env.MATCH_EVENT_ID;
+  let data = overrides.data;
+  if (!data && env.MATCH_SEED_FILE) {
+    if (env.NODE_ENV === "production") throw new Error("生产环境不能使用 MATCH_SEED_FILE");
+    data = await loadSeedMatchData(env.MATCH_SEED_FILE, eventId);
+  }
+  if (!data) return undefined;
+  let sessions = overrides.sessions;
+  if (!sessions) {
+    if (env.REDIS_URL) {
+      const redis = createClient({ url: env.REDIS_URL });
+      redis.on("error", () => console.warn("推荐会话 Redis 暂不可用"));
+      await redis.connect();
+      sessions = new RedisSessions(redis);
+    } else {
+      sessions = new MemorySessions();
+    }
+  }
+  const usage = new Map<string, number>();
+  const service = createMatchService({
+    data,
+    sessions,
+    chat: createDeepseekClient({
+      apiKey: env.DEEPSEEK_API_KEY,
+      ...(env.DEEPSEEK_BASE_URL ? { baseUrl: env.DEEPSEEK_BASE_URL } : {}),
+      onUsage: ({ label, prompt, completion }) =>
+        usage.set(label, (usage.get(label) ?? 0) + prompt + completion),
+    }),
+    resolveEvent: async () => eventId,
+  });
+  const devUser = Uuid.safeParse(env.JIAOJI_AGENT_DEV_USER_ID);
+  const auth =
+    authenticate ??
+    (async (request: Request) =>
+      env.NODE_ENV !== "production" &&
+      devUser.success &&
+      env.JIAOJI_AGENT_DEV_TOKEN &&
+      sameSecret(
+        request.headers.get("authorization") ?? undefined,
+        `Bearer ${env.JIAOJI_AGENT_DEV_TOKEN}`,
+      )
+        ? devUser.data
+        : null);
+  return { tools: createMatchTools(service), register: createMatchModule(service, auth) };
+}

@@ -1,0 +1,141 @@
+{
+  "name": "match.find",
+  "namespace": "match",
+  "status": "stable",
+  "sideEffect": "ui",
+  "description": "按用户此刻的需要找人。服务端完成理解、召回、评估、校验和限流，并把最多 4 张人物简卡直接推到对话里，你不要重复卡片上的内容，只用一两句话引入，再用 ui.ask_choice 问下一步。需要追问时返回 status=clarify 和一个问题，用一句话问用户。不要自己排序、不要自己挑人。",
+  "inputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "query": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 300
+      },
+      "about_me": {
+        "type": "string",
+        "maxLength": 300
+      }
+    },
+    "required": [
+      "query"
+    ]
+  },
+  "outputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "status": {
+        "type": "string",
+        "enum": [
+          "ok",
+          "empty",
+          "clarify"
+        ]
+      },
+      "question": {
+        "type": "string"
+      },
+      "run_id": {
+        "type": "string",
+        "format": "uuid",
+        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+      },
+      "solved": {
+        "type": "boolean"
+      },
+      "summary": {
+        "type": "string"
+      },
+      "people": {
+        "maxItems": 4,
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/PersonBrief"
+        }
+      }
+    },
+    "required": [
+      "status",
+      "run_id",
+      "solved",
+      "summary",
+      "people"
+    ],
+    "additionalProperties": false,
+    "$defs": {
+      "PersonBrief": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40
+          },
+          "handle": {
+            "type": "string",
+            "maxLength": 40
+          },
+          "tagline": {
+            "default": "",
+            "type": "string",
+            "maxLength": 120
+          },
+          "tags": {
+            "default": [],
+            "maxItems": 5,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 20
+            }
+          },
+          "angle": {
+            "type": "string",
+            "maxLength": 30
+          },
+          "fit": {
+            "$ref": "#/$defs/MatchFit"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "evidence": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "opener": {
+            "type": "string",
+            "maxLength": 120
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "tagline",
+          "tags"
+        ],
+        "additionalProperties": false
+      },
+      "MatchFit": {
+        "type": "string",
+        "enum": [
+          "direct",
+          "partial",
+          "weak"
+        ]
+      }
+    }
+  }
+}

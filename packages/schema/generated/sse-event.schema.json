@@ -1207,6 +1207,103 @@
             },
             "tool": {
               "type": "string",
+              "const": "ui.show_people"
+            },
+            "args": {
+              "type": "object",
+              "properties": {
+                "title": {
+                  "type": "string",
+                  "maxLength": 40
+                },
+                "run_id": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "people": {
+                  "minItems": 1,
+                  "maxItems": 6,
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/PersonBrief"
+                  }
+                }
+              },
+              "required": [
+                "people"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "directive_id",
+            "tool",
+            "args"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "directive_id": {
+              "type": "string"
+            },
+            "tool": {
+              "type": "string",
+              "const": "ui.open_person"
+            },
+            "args": {
+              "type": "object",
+              "properties": {
+                "person": {
+                  "$ref": "#/$defs/PersonBrief"
+                },
+                "focus": {
+                  "type": "string",
+                  "maxLength": 40
+                },
+                "intro_draft": {
+                  "type": "object",
+                  "properties": {
+                    "draft_id": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "note": {
+                      "type": "string",
+                      "maxLength": 300
+                    }
+                  },
+                  "required": [
+                    "draft_id",
+                    "note"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "person"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "directive_id",
+            "tool",
+            "args"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "directive_id": {
+              "type": "string"
+            },
+            "tool": {
+              "type": "string",
               "const": "ui.save_contact_prompt"
             },
             "args": {
@@ -1298,6 +1395,77 @@
           ],
           "additionalProperties": false
         }
+      ]
+    },
+    "PersonBrief": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "handle": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "tagline": {
+          "default": "",
+          "type": "string",
+          "maxLength": 120
+        },
+        "tags": {
+          "default": [],
+          "maxItems": 5,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 20
+          }
+        },
+        "angle": {
+          "type": "string",
+          "maxLength": 30
+        },
+        "fit": {
+          "$ref": "#/$defs/MatchFit"
+        },
+        "reason": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "evidence": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "opener": {
+          "type": "string",
+          "maxLength": 120
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "tagline",
+        "tags"
+      ],
+      "additionalProperties": false
+    },
+    "MatchFit": {
+      "type": "string",
+      "enum": [
+        "direct",
+        "partial",
+        "weak"
       ]
     },
     "RedactionKind": {

@@ -1,0 +1,133 @@
+/**
+ * 曝光限流（09 第 2.6 节，D45）：固定数字的限流，不做按份额的节流和各种例外。
+ *
+ * 曝光 = 某人出现在别人最终看到的结果里；介绍请求 = 别人点了“想认识 TA”。两者分开计数。
+ * 这里只含规则和内存实现；生产的计数落在 match_exposures / match_limits（M1）。
+ */
+
+export interface ExposureConfig {
+  /** 每次查询最多返回几人 */
+  perQuery: number;
+  /** 每人每个时间窗最多出现几次 */
+  windowCap: number;
+  /** 每人每天最多出现几次 */
+  dailyCap: number;
+  /** 未处理的介绍请求达到这个数，暂停推荐 */
+  pendingRequestCap: number;
+  /** 默认时间窗，没有时段时使用 */
+  defaultWindowMs: number;
+}
+
+export const DEFAULT_EXPOSURE: ExposureConfig = {
+  perQuery: 4,
+  windowCap: 3,
+  dailyCap: 12,
+  pendingRequestCap: 5,
+  defaultWindowMs: 60 * 60 * 1000,
+};
+
+/** 本人设置：只能比默认更严（09 第 2.6 节） */
+export interface PersonalLimit {
+  /** 今天最多接受几个介绍 */
+  maxIntrosToday?: number;
+  /** 免打扰中 */
+  quiet?: boolean;
+}
+
+export interface ExposureState {
+  /** 当前窗口内此人的曝光数 */
+  windowCount(userId: string): number;
+  /** 今天此人的曝光数 */
+  dayCount(userId: string): number;
+  /** 未处理的介绍请求数 */
+  pendingRequests(userId: string): number;
+  limit(userId: string): PersonalLimit | undefined;
+}
+
+export type BlockReason =
+  "quiet" | "personal_limit" | "daily_cap" | "window_cap" | "pending_requests";
+
+/** 返回被限流的原因；没有限流返回 undefined。任何一条命中都不再推荐此人 */
+export function decideExposure(
+  userId: string,
+  state: ExposureState,
+  config = DEFAULT_EXPOSURE,
+): BlockReason | undefined {
+  const limit = state.limit(userId);
+  const day = state.dayCount(userId);
+  if (limit?.quiet) return "quiet";
+  if (limit?.maxIntrosToday !== undefined && day >= limit.maxIntrosToday) return "personal_limit";
+  if (day >= config.dailyCap) return "daily_cap";
+  if (state.windowCount(userId) >= config.windowCap) return "window_cap";
+  if (state.pendingRequests(userId) >= config.pendingRequestCap) return "pending_requests";
+  return undefined;
+}
+
+/** 内存实现：评测的模拟查询流和单元测试使用 */
+export class InMemoryExposure implements ExposureState {
+  private readonly events: { userId: string; at: number }[] = [];
+  private readonly pending = new Map<string, number>();
+  private readonly limits = new Map<string, PersonalLimit>();
+
+  constructor(
+    private windowStart: number,
+    private readonly dayStart: number = windowStart,
+  ) {}
+
+  /** 进入新的时段：窗口曝光清零，全天保留 */
+  startWindow(at: number) {
+    this.windowStart = at;
+  }
+
+  recordExposure(userIds: readonly string[], at: number) {
+    for (const userId of userIds) {
+      this.events.push({ userId, at });
+    }
+  }
+
+  setLimit(userId: string, limit: PersonalLimit) {
+    this.limits.set(userId, limit);
+  }
+
+  addRequest(userId: string) {
+    this.pending.set(userId, (this.pending.get(userId) ?? 0) + 1);
+  }
+
+  resolveRequest(userId: string) {
+    this.pending.set(userId, Math.max(0, (this.pending.get(userId) ?? 0) - 1));
+  }
+
+  windowCount(userId: string) {
+    return this.events.filter((e) => e.userId === userId && e.at >= this.windowStart).length;
+  }
+
+  dayCount(userId: string) {
+    return this.events.filter((e) => e.userId === userId && e.at >= this.dayStart).length;
+  }
+
+  pendingRequests(userId: string) {
+    return this.pending.get(userId) ?? 0;
+  }
+
+  limit(userId: string) {
+    return this.limits.get(userId);
+  }
+
+  /** 全场曝光分布，评测和主办方看板的聚合指标使用 */
+  distribution(users: readonly string[]) {
+    const counts = users.map((id) => this.events.filter((e) => e.userId === id).length);
+    const total = counts.reduce((a, b) => a + b, 0);
+    const sorted = counts.toSorted((a, b) => a - b);
+    const gini = total
+      ? sorted.reduce((sum, value, i) => sum + (2 * i + 1 - sorted.length) * value, 0) /
+        (sorted.length * total)
+      : 0;
+    return {
+      total,
+      max: Math.max(0, ...counts),
+      maxShare: total ? Math.max(0, ...counts) / total : 0,
+      zeroShare: users.length ? counts.filter((n) => n === 0).length / users.length : 0,
+      gini,
+    };
+  }
+}

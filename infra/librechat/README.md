@@ -54,3 +54,7 @@ node --env-file=infra/.local/runtime.env scripts/agents/smoke.mjs
 ```
 
 API 从自己的数据库重建消息历史。LibreChat 通过 `parent_message_id` 将本轮 ID 带到 Streamable HTTP 的 `X-Run-Id`。网关同时校验服务密钥，委派最长有效两分钟。Redis 保留最近 2048 条 SSE 事件，最后一条事件的一小时后过期。
+
+### 找人链路（任务 41 / 42）
+
+`prepare-runtime.mjs` 另外生成两个 MCP 服务器：`jiaoji-match`（`/mcp/match`）和 `jiaoji-ui`（`/mcp/ui`），超时 120 秒（`match_find` 要跑整条流水线）。API 只在设置了 `DEEPSEEK_API_KEY` 和成员数据来源时才挂载这些工具：本地联调用 `MATCH_SEED_FILE`（见 [apps/api/src/match/data.ts](../../apps/api/src/match/data.ts)）加 `MATCH_EVENT_ID`，线上等 21 的 `ProfileRead`。找人 Agent 的指令取自 [skills/jiaoji-people-finder/SKILL.md](../../skills/jiaoji-people-finder/SKILL.md)，工具名形如 `match_find_mcp_jiaoji-match`、`ui_ask_choice_mcp_jiaoji-ui`。**尚未用真实 LibreChat 跑通**：本机容器由别的工作树启动，没有动它；`seed-runtime.mjs` 还没有创建找人 Agent，需要接手时补。

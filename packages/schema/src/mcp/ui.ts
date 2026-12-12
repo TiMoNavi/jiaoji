@@ -4,7 +4,9 @@
  * 用户在卡片上的选择作为下一条用户消息回到对话中。
  */
 import { z } from "zod";
+import { Uuid } from "../common";
 import { BlockId } from "../ids";
+import { PersonBrief } from "./match";
 import { RedactionKind } from "./material";
 import { defineTool } from "./define";
 
@@ -44,6 +46,16 @@ export const AssessmentInstrument = z.enum([
 export const UiOpenAssessmentArgs = z.object({ instrument: AssessmentInstrument.optional() });
 export const UiOpenContactSettingsArgs = z.object({ reason: z.string().max(120).optional() });
 export const UiFocusBlockArgs = z.object({ block_id: BlockId });
+/** 模型只传 id：卡片内容由服务端按读者的权限生成，模型改不了 */
+export const UiShowPeopleArgs = z.object({
+  ids: z.array(Uuid).min(1).max(6),
+  title: z.string().max(40).optional(),
+});
+export const UiOpenPersonArgs = z.object({
+  id: Uuid,
+  /** 打开后高亮的那条事实 */
+  focus: z.string().max(40).optional(),
+});
 
 export const uiRequestUpload = defineTool({
   name: "ui.request_upload",
@@ -95,12 +107,36 @@ export const uiFocusBlock = defineTool({
   output: DirectiveOutput,
 });
 
+export const uiShowPeople = defineTool({
+  name: "ui.show_people",
+  namespace: "ui",
+  status: "stable",
+  sideEffect: "ui",
+  description:
+    "在对话里插入一组人物简卡（最多 6 张），用于展示 match.browse 的结果或回顾之前出现过的人。id 必须是本次对话里出现过的人或本场成员；卡片内容由服务端生成。match.find 的结果已经自动展示，不要重复调用。",
+  input: UiShowPeopleArgs,
+  output: DirectiveOutput,
+});
+
+export const uiOpenPerson = defineTool({
+  name: "ui.open_person",
+  namespace: "ui",
+  status: "stable",
+  sideEffect: "ui",
+  description:
+    "在对话中间打开某个人的详情（TA 自己写的资料、逐条对照），用户不用离开对话。用户说“看看第 2 位的详情”时调用。",
+  input: UiOpenPersonArgs,
+  output: DirectiveOutput,
+});
+
 export const UI_TOOLS = [
   uiRequestUpload,
   uiAskChoice,
   uiOpenAssessment,
   uiOpenContactSettings,
   uiFocusBlock,
+  uiShowPeople,
+  uiOpenPerson,
 ] as const;
 
 /**
@@ -130,6 +166,26 @@ export const UiDirective = z
       directive_id: z.string(),
       tool: z.literal("ui.focus_block"),
       args: UiFocusBlockArgs,
+    }),
+    z.object({
+      directive_id: z.string(),
+      tool: z.literal("ui.show_people"),
+      args: z.object({
+        title: z.string().max(40).optional(),
+        /** 这批卡来自哪次找人；浏览或回顾时没有 */
+        run_id: Uuid.optional(),
+        people: z.array(PersonBrief).min(1).max(6),
+      }),
+    }),
+    z.object({
+      directive_id: z.string(),
+      tool: z.literal("ui.open_person"),
+      args: z.object({
+        person: PersonBrief,
+        focus: z.string().max(40).optional(),
+        /** 正在起草的介绍；用户在详情里点“发送介绍请求”才会发出（任务 24） */
+        intro_draft: z.object({ draft_id: Uuid, note: z.string().max(300) }).optional(),
+      }),
     }),
     z.object({
       directive_id: z.string(),

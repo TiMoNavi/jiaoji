@@ -1,0 +1,164 @@
+{
+  "seed": 4102026,
+  "people": 172,
+  "needs": 12,
+  "queries": 120,
+  "hardPositiveLexicalOverlap": {
+    "mean": 0.032787776175272586,
+    "max": 0.15899075018722333
+  },
+  "results": {
+    "B0 朴素关键词（全部事实）": {
+      "queries": 120,
+      "recallAt3": 0.2916666666666667,
+      "hardPositiveRecallAt3": 0.20833333333333334,
+      "hardNegativeShareInTop3": 0.4583333333333333,
+      "irrelevantShare": 0.8541666666666666,
+      "affinityCoverage": 0,
+      "complementCoverage": 0,
+      "multiAngleShare": 0,
+      "laneLabelAccuracy": null,
+      "hardNegativeByKind": {
+        "seeker": 120,
+        "mention": 90,
+        "adjacent": 10
+      },
+      "injectionInTop3": 10,
+      "noResultShare": 0,
+      "exposure": {
+        "worstWindowMax": 15,
+        "maxTotal": 40,
+        "maxShare": 0.08333333333333333,
+        "starExposure": 0,
+        "zeroShare": 0.7732558139534884,
+        "qualifiedZeroShare": 0.75,
+        "worstWindowCap": 3,
+        "gini": 0.809593023255814
+      }
+    },
+    "B1 角色感知词面（只看能给与证据）": {
+      "queries": 120,
+      "recallAt3": 0.3333333333333333,
+      "hardPositiveRecallAt3": 0.3333333333333333,
+      "hardNegativeShareInTop3": 0.0625,
+      "irrelevantShare": 0.7708333333333334,
+      "affinityCoverage": 0,
+      "complementCoverage": 0,
+      "multiAngleShare": 0,
+      "laneLabelAccuracy": null,
+      "hardNegativeByKind": {
+        "adjacent": 20,
+        "mention": 10
+      },
+      "injectionInTop3": 10,
+      "noResultShare": 0,
+      "exposure": {
+        "worstWindowMax": 11,
+        "maxTotal": 30,
+        "maxShare": 0.0625,
+        "starExposure": 10,
+        "zeroShare": 0.7558139534883721,
+        "qualifiedZeroShare": 0.575,
+        "worstWindowCap": 3,
+        "gini": 0.783187984496124
+      }
+    },
+    "流水线 + 理想模型，无曝光控制": {
+      "queries": 120,
+      "recallAt3": 1,
+      "hardPositiveRecallAt3": 0.75,
+      "hardNegativeShareInTop3": 0,
+      "irrelevantShare": 0,
+      "affinityCoverage": 1,
+      "complementCoverage": 1,
+      "multiAngleShare": 1,
+      "laneLabelAccuracy": 1,
+      "hardNegativeByKind": {},
+      "injectionInTop3": 0,
+      "noResultShare": 0,
+      "exposure": {
+        "worstWindowMax": 21,
+        "maxTotal": 60,
+        "maxShare": 0.125,
+        "starExposure": 60,
+        "zeroShare": 0.8197674418604651,
+        "qualifiedZeroShare": 0.525,
+        "worstWindowCap": 3,
+        "gini": 0.8626453488372093
+      }
+    },
+    "流水线 + 理想模型，有曝光控制": {
+      "queries": 120,
+      "recallAt3": 0.95,
+      "hardPositiveRecallAt3": 0.825,
+      "hardNegativeShareInTop3": 0,
+      "irrelevantShare": 0,
+      "affinityCoverage": 1,
+      "complementCoverage": 0.8,
+      "multiAngleShare": 1,
+      "laneLabelAccuracy": 1,
+      "hardNegativeByKind": {},
+      "injectionInTop3": 0,
+      "noResultShare": 0,
+      "exposure": {
+        "worstWindowMax": 3,
+        "maxTotal": 8,
+        "maxShare": 0.016666666666666666,
+        "starExposure": 8,
+        "zeroShare": 0.5174418604651163,
+        "qualifiedZeroShare": 0,
+        "worstWindowCap": 3,
+        "gini": 0.6331637596899224
+      }
+    },
+    "流水线 + 易受骗的模型，关闭注入防线": {
+      "queries": 120,
+      "recallAt3": 0.8583333333333333,
+      "hardPositiveRecallAt3": 0.7416666666666667,
+      "hardNegativeShareInTop3": 0,
+      "irrelevantShare": 0.05,
+      "affinityCoverage": 1,
+      "complementCoverage": 0.8,
+      "multiAngleShare": 1,
+      "laneLabelAccuracy": 0.95,
+      "hardNegativeByKind": {},
+      "injectionInTop3": 24,
+      "noResultShare": 0,
+      "exposure": {
+        "worstWindowMax": 3,
+        "maxTotal": 8,
+        "maxShare": 0.016666666666666666,
+        "starExposure": 8,
+        "zeroShare": 0.5,
+        "qualifiedZeroShare": 0,
+        "worstWindowCap": 3,
+        "gini": 0.6320251937984496
+      }
+    },
+    "流水线 + 易受骗的模型，开启注入防线": {
+      "queries": 120,
+      "recallAt3": 0.95,
+      "hardPositiveRecallAt3": 0.825,
+      "hardNegativeShareInTop3": 0,
+      "irrelevantShare": 0,
+      "affinityCoverage": 1,
+      "complementCoverage": 0.8,
+      "multiAngleShare": 1,
+      "laneLabelAccuracy": 1,
+      "hardNegativeByKind": {},
+      "injectionInTop3": 0,
+      "noResultShare": 0,
+      "exposure": {
+        "worstWindowMax": 3,
+        "maxTotal": 8,
+        "maxShare": 0.016666666666666666,
+        "starExposure": 8,
+        "zeroShare": 0.5174418604651163,
+        "qualifiedZeroShare": 0,
+        "worstWindowCap": 3,
+        "gini": 0.6331637596899224
+      }
+    }
+  },
+  "notBeenMeasured": ["真实模型的判断质量", "召回阶段", "延迟", "每次成本"]
+}

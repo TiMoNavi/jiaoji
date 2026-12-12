@@ -1,22 +1,26 @@
 {
   "name": "match.compare",
   "namespace": "match",
-  "status": "placeholder",
+  "status": "stable",
   "sideEffect": "none",
-  "description": "（占位）把几个人并排比较。",
+  "description": "把几个人按用户关心的角度并排比较，并给出先聊谁的建议。回答同样已核对，直接转述。",
   "inputSchema": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "type": "object",
     "properties": {
       "ids": {
         "minItems": 2,
-        "maxItems": 6,
+        "maxItems": 4,
         "type": "array",
         "items": {
           "type": "string",
           "format": "uuid",
           "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
         }
+      },
+      "focus": {
+        "type": "string",
+        "maxLength": 100
       }
     },
     "required": [
@@ -26,9 +30,18 @@
   "outputSchema": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "type": "object",
-    "propertyNames": {
-      "type": "string"
+    "properties": {
+      "answer": {
+        "type": "string"
+      },
+      "grounded": {
+        "type": "boolean"
+      }
     },
-    "additionalProperties": {}
+    "required": [
+      "answer",
+      "grounded"
+    ],
+    "additionalProperties": false
   }
 }
