@@ -10,7 +10,7 @@ import { createDb } from "../../../packages/db/src/index";
 import { createEventService } from "../../../apps/api/src/events/service";
 import { createEventTools } from "../../../apps/api/src/events/tools";
 import { EventDraftView } from "../../../packages/schema/src/index";
-import { renderCard } from "../ask-tool";
+import { renderCards } from "../ask-tool";
 import { cases } from "../cases";
 import type { EvalCase } from "../cases";
 import { checkDraft } from "../checks";
@@ -80,7 +80,7 @@ async function turn(conversationId: string, text: string): Promise<Turn> {
       result.calls.push(`${payload.tool}${payload.ok ? "" : "（失败）"}`);
     } else if (type === "run.error") result.error = String(payload.message);
   }
-  if (questions.length) result.cards.push(renderCard({ questions }));
+  if (questions.length) result.cards.push(renderCards(questions as never[]));
   return result;
 }
 

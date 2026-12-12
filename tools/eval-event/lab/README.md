@@ -9,7 +9,7 @@
                         LibreChat Agent「办活动实验」（DeepSeek + jiaoji-event-planner Skill）
                               │ MCP 网关 /mcp/event（委派、审计）
                               ▼
-                        真实的 event.get_draft / event.propose + 实验用选项卡工具
+                        真实的 event.get_draft / event.propose，以及 ui.ask_choice
 ```
 
 - LibreChat 是独立实例（端口 3085，Mongo 库 `JiaojiEventLab`），不动其他容器。
@@ -35,7 +35,7 @@ docker compose -f tools/eval-event/lab/compose.yaml --env-file <主仓库>/infra
 docker restart jiaoji-event-lab-evlab-librechat-1    # LibreChat 在 API 起来之后重连 MCP
 ```
 
-日志里出现 `Tools: event_get_draft, event_propose, ui_ask_choice` 就说明工具接通了。
+日志里出现 `[jiaoji-event] Tools: event_get_draft, event_propose` 和 `[jiaoji-ui] Tools: ui_request_upload, ui_ask_choice, ...` 就说明工具接通了。
 
 ## 跑评测
 
@@ -52,7 +52,7 @@ docker exec jiaoji-event-lab-evlab-api-1 sh -c 'cd /app && node_modules/.bin/tsx
 
 ## 注意
 
-- 选项卡工具 `ui_ask_choice` 是实验用的，只把问题发成现有的 `ui.ask_choice` 指令（一个问题一条），正式的由任务 14 和 22 定型。
+- 选项卡是运行时自带的真实 `ui.ask_choice`（MCP 路径 `/mcp/ui`，一个问题一张卡），LibreChat 里登记为 `jiaoji-ui`；事件工具登记为 `jiaoji-event`。
 - 事件流会回放整场对话的旧事件，驱动用 `Last-Event-ID` 只读本轮新事件；前端接入时也要这样，否则会把旧回复重复显示。
 - 同一轮里，调用工具前后的文字会拼在一起，回复看起来像说了两遍。画像那边的结论是交给前端处理（最后一次工具调用之后的文字才是回复）。
 - 停掉：`docker compose -f tools/eval-event/lab/compose.yaml --env-file <主仓库>/infra/.env down`。

@@ -6,7 +6,6 @@ import { readFile, writeFile } from "node:fs/promises";
 const base = new URL(process.env.LAB_URL || "http://127.0.0.1:3080");
 const credentials = JSON.parse(await readFile("/app/lab-data/login.json", "utf8"));
 const model = process.env.LAB_MODEL || "deepseek-flash";
-const server = "jiaoji-event";
 
 async function request(path, { method = "GET", body, token = "" } = {}) {
   const multipart = body instanceof FormData;
@@ -47,9 +46,10 @@ const skill = imported.skill ?? imported.data ?? imported;
 const skillId = skill._id ?? skill.id;
 if (!skillId) throw new Error(`导入后拿不到 Skill ID：${JSON.stringify(imported).slice(0, 300)}`);
 
-const tools = ["event_get_draft", "event_propose", "ui_ask_choice"].map(
-  (name) => `${name}_mcp_${server}`,
-);
+const tools = [
+  ...["event_get_draft", "event_propose"].map((name) => `${name}_mcp_jiaoji-event`),
+  "ui_ask_choice_mcp_jiaoji-ui",
+];
 const name = "办活动实验";
 const existing = list(await request("/api/agents", { token }), "agents").find(
   (a) => a.name === name,

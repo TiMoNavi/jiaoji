@@ -29,7 +29,7 @@ powershell -NoProfile -File infra/librechat/submit-link.ps1 -Url https://github.
 | `API_HOST` | Docker Desktop 从容器连到宿主机时设为 `0.0.0.0` |
 | `LIBRECHAT_URL` | 默认为 `http://127.0.0.1:3080` |
 | `MCP_SERVICE_KEY` | LibreChat 到交集 MCP 网关的共享服务密钥 |
-| `LIBRECHAT_API_KEY`、`LIBRECHAT_ECHO_AGENT_ID` | 首次启动可用 `bootstrap` 值，初始化脚本填入真实值 |
+| `LIBRECHAT_API_KEY`、`LIBRECHAT_ECHO_AGENT_ID`、`LIBRECHAT_EVENT_AGENT_ID` | 首次启动可用 `bootstrap` 值，初始化脚本填入真实值。后者是「交集办活动」Agent（办活动的对话用它，没配则沿用回声 Agent） |
 | `JIAOJI_AGENT_DEV_TOKEN`、`JIAOJI_AGENT_DEV_USER_ID` | 仅供未启用身份模块的本地回声冒烟使用。用户 ID 为 UUID |
 
 先生成联调配置并启动 API。

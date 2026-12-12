@@ -131,6 +131,8 @@
 - **右栏预览** `EventCanvas`：海报实时更新，显示还缺什么，必填项齐了才能点“发布活动”。手机上右栏收起，用 `EventCanvasSheet`：浮动按钮打开整屏弹窗。
 - **三栏工作台**：左栏对话记录和场景切换（做画像 / 办活动 / 找人），中栏对话，右栏预览。办活动的画布就是活动海报，不需要新的画布插件。
 
+- **主链路**：办活动的对话用独立的 Agent（`LIBRECHAT_EVENT_AGENT_ID`，挂本 Skill、`event.*` 和 `ui.*` 工具），轮次接口带 `module: "event"`。选项卡由 `ui.ask_choice` 发出，一个问题一张。
+
 模版只有一套固定版式（白底炫彩，4.1），AI 不选版式和配色。`event.apply_template`、`event.generate_cover`、`event.propose_page` 暂不做。
 
 **发布、发放邀请码、修改成员**没有 AI 工具，只能由主办方在界面上完成。

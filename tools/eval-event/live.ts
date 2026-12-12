@@ -16,7 +16,7 @@ import type { AddressInfo } from "node:net";
 import { mkdir, writeFile } from "node:fs/promises";
 import type { Db } from "../../packages/db/src/index";
 import { createTestDb } from "../../packages/db/src/testing";
-import { askTool, renderCard } from "./ask-tool";
+import { askTool, renderCards } from "./ask-tool";
 import { cases } from "./cases";
 import type { EvalCase } from "./cases";
 import { checkDraft } from "./checks";
@@ -91,7 +91,7 @@ async function converse(db: Db, test: EvalCase, api: { base: string; key: string
           const input: unknown = JSON.parse(call.function.arguments || "{}");
           if (call.function.name === "ui_ask_choice") {
             asked = true;
-            visible += `${renderCard(input)}\n`;
+            visible += `${renderCards([input as never])}\n`;
             output = { delivered: true };
           } else {
             const tool = tools.tools.find((entry) => entry.definition.name === call.function.name);
@@ -148,17 +148,12 @@ function startStub() {
         function: { name, arguments: JSON.stringify(input) },
       });
       const calls = [call("event_propose", { ops: turn.ops }, 1)];
-      if (turn.ask) {
+      for (const [index, a] of (turn.ask ?? []).entries()) {
         calls.push(
           call(
             "ui_ask_choice",
-            {
-              questions: turn.ask.map((a) => ({
-                question: a.question,
-                options: a.options.map((label) => ({ label })),
-              })),
-            },
-            2,
+            { question: a.question, options: a.options.map((label) => ({ label })) },
+            index + 2,
           ),
         );
       }

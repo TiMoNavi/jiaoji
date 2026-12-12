@@ -33,3 +33,9 @@
 - API 由 [Agent 运行时](../../apps/api/src/agent/index.ts) 接入。LibreChat 在要求 `conversation_id` 时会校验上游会话存在，因此无头请求借 `parent_message_id` 传递本轮 ID，由配置映射为 MCP 的 `X-Run-Id`。
 - 任务 11 的增量迁移提供会话及账号兼容表。已配置身份模块时，Agent 使用 11 的会话认证。未配置时可通过专用本地凭据跑冒烟，生产禁用该方式。
 - 本地管理员原型使用 LibreChat 的 HTML Artifacts 和 stdio MCP。产品画布由任务 14 用结构化数据实现，`material.*` 的正式外链和材料处理由任务 12 提供。管理端复现步骤见 [LibreChat 联调指南](../../infra/librechat/README.md)。
+- 2026-12-12（任务 31 接入主链路，改动在 `apps/api/src/agent/`、`apps/api/src/mcp/ui.ts`、`infra/librechat/`）：
+  - 轮次接口 `POST /api/conversations/{id}/turns` 可带 `module`（`profile` | `event`），首次决定对话类型；办活动的对话用 `LIBRECHAT_EVENT_AGENT_ID` 对应的 Agent，没配则沿用回声 Agent。
+  - 对话运行时自带 `ui.*` 工具（`apps/api/src/mcp/ui.ts`）：契约里的五个工具都实现了，校验参数后发 SSE `ui.directive`，不改数据。MCP 路径是 `/mcp/ui`。
+  - `prepare-runtime.mjs` 登记 `jiaoji-event`（`/mcp/event`）和 `jiaoji-ui`（`/mcp/ui`）；`seed-runtime.mjs` 导入 `jiaoji-event-planner` Skill 并创建「交集办活动」Agent，ID 写进 `LIBRECHAT_EVENT_AGENT_ID`。
+  - 事件流会回放整场对话的旧事件：客户端要带 `Last-Event-ID` 只读新的，否则旧回复会重复出现。
+  - 在生产里，`event.*` 工具只在配置了身份模块和 `AUTH_PUBLIC_ORIGIN` 时才注册（`apps/api/src/index.ts`）。

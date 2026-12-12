@@ -8,6 +8,7 @@ import { bodyLimit } from "hono/body-limit";
 import { createClient } from "redis";
 import type { Context, Hono } from "hono";
 import { AppError } from "../app";
+import { createUiTools } from "../mcp/ui";
 import { createGateway, delegate, revoke, sameSecret } from "../mcp/gateway";
 import type { AgentTool } from "../mcp/gateway";
 import { createLibreChat } from "./librechat";
@@ -71,7 +72,8 @@ export async function createAgentRuntime(
   await redis.connect();
   const store = createAgentStore(db);
   const callAgent = createLibreChat(LIBRECHAT_URL, LIBRECHAT_API_KEY);
-  const gateway = createGateway(redis, store, MCP_SERVICE_KEY, tools);
+  // ui.* 只发前端指令，需要写事件流，所以在这里和 Redis 一起创建
+  const gateway = createGateway(redis, store, MCP_SERVICE_KEY, [...tools, ...createUiTools(redis)]);
 
   async function identify(c: Context) {
     const userId = await authenticateUser(c.req.raw);

@@ -45,6 +45,14 @@ mcpServers:
     requestHeaders:
       X-Run-Id: "{{LIBRECHAT_BODY_PARENTMESSAGEID}}"
     timeout: 15000
+  jiaoji-ui:
+    type: streamable-http
+    url: "http://evlab-api:4100/mcp/ui"
+    headers:
+      Authorization: "Bearer ${MCP_SERVICE_KEY}"
+    requestHeaders:
+      X-Run-Id: "{{LIBRECHAT_BODY_PARENTMESSAGEID}}"
+    timeout: 15000
 
 endpoints:
   agents:
