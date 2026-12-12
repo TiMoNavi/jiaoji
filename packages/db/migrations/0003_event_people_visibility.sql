@@ -1,0 +1,2 @@
+ALTER TABLE "events" ADD COLUMN "people_visibility" text DEFAULT 'members' NOT NULL;--> statement-breakpoint
+ALTER TABLE "events" ADD CONSTRAINT "events_people_visibility_check" CHECK ("events"."people_visibility" IN ('organizer','members','public'));

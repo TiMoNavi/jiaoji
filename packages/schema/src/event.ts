@@ -16,6 +16,20 @@ export const JOIN_POLICIES = ["open", "approval"] as const;
 export const JoinPolicy = z.enum(JOIN_POLICIES);
 export type JoinPolicy = z.infer<typeof JoinPolicy>;
 
+/**
+ * 参加者名单给谁看（主办方在管理页设置，AI 工具不能改）：
+ * organizer 只有主办方；members 已入场的成员（默认）；public 拿到链接的所有人。
+ * 14–17 周岁的成员无论怎么设，都只对本场成员显示（决定 D5）。名单里只有昵称、主页地址和身份，没有联系方式。
+ */
+export const PEOPLE_VISIBILITIES = ["organizer", "members", "public"] as const;
+export const PeopleVisibility = z.enum(PEOPLE_VISIBILITIES);
+export type PeopleVisibility = z.infer<typeof PeopleVisibility>;
+
+/** 现在能不能报名：open 可以；paused 主办方暂停了；closed 已过报名截止时间或活动已结束 */
+export const REGISTRATION_STATES = ["open", "paused", "closed"] as const;
+export const RegistrationState = z.enum(REGISTRATION_STATES);
+export type RegistrationState = z.infer<typeof RegistrationState>;
+
 export const EVENT_ROLES = ["organizer", "member"] as const;
 export const EventRole = z.enum(EVENT_ROLES);
 export type EventRole = z.infer<typeof EventRole>;
@@ -78,6 +92,13 @@ export const EventEdit = EventInfo.extend({
   /** 面向人群：不公开展示 */
   audience: text(200),
   join_policy: JoinPolicy,
+  people_visibility: PeopleVisibility,
+  /** 暂停报名：已报名的不受影响，新的人暂时进不来 */
+  registration_paused: z.boolean(),
+  /** 报名截止时间，空表示不设 */
+  join_deadline: IsoDateTime.nullable(),
+  /** 主办方的公告，显示在活动主页上 */
+  announcement: text(500),
 }).partial();
 export type EventEdit = z.infer<typeof EventEdit>;
 
@@ -89,6 +110,10 @@ export const OwnedEvent = z.object({
   kind: EventKind,
   audience: z.string(),
   join_policy: JoinPolicy,
+  people_visibility: PeopleVisibility,
+  registration_paused: z.boolean(),
+  join_deadline: IsoDateTime.nullable(),
+  announcement: z.string(),
   info: EventInfo,
   member_count: z.int().nonnegative(),
   pending_count: z.int().nonnegative(),
@@ -99,6 +124,10 @@ export type OwnedEvent = z.infer<typeof OwnedEvent>;
 export const PublicEvent = z.object({
   code: InviteCode,
   join_policy: JoinPolicy,
+  people_visibility: PeopleVisibility,
+  announcement: z.string(),
+  registration: RegistrationState,
+  join_deadline: IsoDateTime.nullable(),
   info: EventInfo,
   full: z.boolean(),
   viewer: z
@@ -141,6 +170,25 @@ export const EventMember = z.object({
   joined_at: IsoDateTime.nullable(),
 });
 export type EventMember = z.infer<typeof EventMember>;
+
+/** 活动主页上的一位参加者。只有公开字段，不含联系方式和年龄段 */
+export const EventPerson = z.object({
+  /** 画像主页地址 /p/{handle}；还没有 handle 时为 null */
+  handle: z.string().nullable(),
+  display_name: z.string(),
+  role: EventRole,
+  joined_at: IsoDateTime.nullable(),
+});
+export type EventPerson = z.infer<typeof EventPerson>;
+
+/** GET /invites/{code}/people。visible 为 false 时 items 为空；total 是已入场成员数，不含主办方（与 member_count 一致） */
+export const EventPeople = z.object({
+  visibility: PeopleVisibility,
+  visible: z.boolean(),
+  total: z.int().nonnegative(),
+  items: z.array(EventPerson),
+});
+export type EventPeople = z.infer<typeof EventPeople>;
 
 export const MemberAction = z.enum(["approve", "reject", "remove"]);
 export type MemberAction = z.infer<typeof MemberAction>;

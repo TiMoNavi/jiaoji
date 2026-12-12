@@ -12,7 +12,7 @@ export function createAgentStore(db: Db) {
         .where(and(eq(conversations.id, id), isNull(conversations.deletedAt)));
       return row?.userId;
     },
-    async create(id: string, userId: string, module: "profile" | "event" = "profile") {
+    async create(id: string, userId: string, module: "profile" | "event" | "people" = "profile") {
       await db.insert(conversations).values({ id, userId, module }).onConflictDoNothing();
     },
     async module(id: string) {

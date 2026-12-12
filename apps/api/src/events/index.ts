@@ -128,6 +128,19 @@ export function createEventModule(
       const userId = await writer(c);
       return c.json(await service.update(userId, eventId(c), await body(c, EventEdit)));
     });
+    api.post("/events/:id/duplicate", async (c) => {
+      const userId = await writer(c);
+      return c.json(await service.duplicate(userId, eventId(c)), 201);
+    });
+    api.post("/events/:id/end", async (c) => {
+      const userId = await writer(c);
+      return c.json(await service.endNow(userId, eventId(c)));
+    });
+    api.delete("/events/:id", async (c) => {
+      const userId = await writer(c);
+      await service.remove(userId, eventId(c));
+      return c.body(null, 204);
+    });
     api.post("/events/:id/publish", async (c) =>
       c.json(await service.publish(await writer(c), eventId(c))),
     );
@@ -159,6 +172,9 @@ export function createEventModule(
 
     api.get("/invites/:code", async (c) =>
       c.json(await service.publicByCode(c.req.param("code"), await authenticate(c.req.raw))),
+    );
+    api.get("/invites/:code/people", async (c) =>
+      c.json(await service.people(c.req.param("code"), await authenticate(c.req.raw))),
     );
     api.post("/invites/:code/join", async (c) =>
       c.json(await service.join(await writer(c), c.req.param("code"))),

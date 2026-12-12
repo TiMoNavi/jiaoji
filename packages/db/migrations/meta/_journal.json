@@ -22,6 +22,20 @@
       "when": 1797005831506,
       "tag": "0002_shallow_umar",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797081328911,
+      "tag": "0003_event_people_visibility",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797095263533,
+      "tag": "0004_home_and_event_options",
+      "breakpoints": true
     }
   ]
 }

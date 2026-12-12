@@ -35,9 +35,15 @@ export async function createAgentRuntime(
 ) {
   const { LIBRECHAT_URL, LIBRECHAT_API_KEY, LIBRECHAT_ECHO_AGENT_ID, MCP_SERVICE_KEY, REDIS_URL } =
     env;
-  /** 办活动的对话用自己的 Agent（挂 jiaoji-event-planner Skill 和 event 工具）；没配就沿用默认的 */
+  /**
+   * 每种对话用自己的 Agent：办活动挂 jiaoji-event-planner Skill 和 event 工具；
+   * 画像、找人先用通用助手（还没有正式的画像 Skill 和推荐工具）。哪个没配就沿用默认的。
+   */
   const agentFor = (module: string | undefined) =>
-    (module === "event" && env.LIBRECHAT_EVENT_AGENT_ID) || LIBRECHAT_ECHO_AGENT_ID!;
+    (module === "event" && env.LIBRECHAT_EVENT_AGENT_ID) ||
+    (module === "profile" && env.LIBRECHAT_PROFILE_AGENT_ID) ||
+    (module === "people" && env.LIBRECHAT_PEOPLE_AGENT_ID) ||
+    LIBRECHAT_ECHO_AGENT_ID!;
   if (
     !LIBRECHAT_URL ||
     !LIBRECHAT_API_KEY ||
@@ -215,8 +221,8 @@ export async function createAgentRuntime(
       }
       const after = cursor(c);
       const asked = body && typeof body === "object" && "module" in body ? body.module : undefined;
-      if (asked !== undefined && asked !== "profile" && asked !== "event") {
-        throw new AppError("validation_failed", "module 只能是 profile 或 event");
+      if (asked !== undefined && asked !== "profile" && asked !== "event" && asked !== "people") {
+        throw new AppError("validation_failed", "module 只能是 profile、event 或 people");
       }
       await store.create(id, userId, asked);
       if ((await store.owner(id)) !== userId) throw new AppError("not_found", "找不到此对话");

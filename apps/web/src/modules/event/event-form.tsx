@@ -2,7 +2,7 @@
 
 import { missingForPublish } from "@jiaoji/schema";
 import type { EventSuggestion, OwnedEvent } from "@jiaoji/schema";
-import { Input, Label } from "@jiaoji/ui";
+import { Input, Label } from "./controls";
 import { useId, useState } from "react";
 import type { ReactNode } from "react";
 import { api, errorText } from "./api";

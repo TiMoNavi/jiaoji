@@ -54,3 +54,7 @@ node --env-file=infra/.local/runtime.env scripts/agents/smoke.mjs
 ```
 
 API 从自己的数据库重建消息历史。LibreChat 通过 `parent_message_id` 将本轮 ID 带到 Streamable HTTP 的 `X-Run-Id`。网关同时校验服务密钥，委派最长有效两分钟。Redis 保留最近 2048 条 SSE 事件，最后一条事件的一小时后过期。
+
+## 带真服务的本机联调
+
+`apps/api/test/local-server.ts` 设了 `DATABASE_URL` 就连真实 Postgres 并带上对话运行时（测试登录，不需要 Logto）。先 `pnpm db:migrate`，再在 `infra/.local/runtime.env` 里配好 `LIBRECHAT_*`；LibreChat 要从容器连回宿主机，所以 MCP 网关另开一个端口 `MCP_PORT`（默认 4010，监听 0.0.0.0，只有 `/mcp` 且要服务密钥），生成配置时带上 `JIAOJI_MCP_AUTHORITY=host.docker.internal:4010`。`node infra/librechat/seed-runtime.mjs` 会建回声、办活动、画像（通用）、找人（通用）四个 Agent，并把它们的 ID 写进 `runtime.env`。

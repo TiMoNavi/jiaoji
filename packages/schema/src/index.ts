@@ -11,6 +11,7 @@ export * from "./blocks/registry";
 export * from "./profile-data";
 export * from "./lens";
 export * from "./event";
+export * from "./me";
 export * from "./lenses/index";
 export * from "./flow";
 export * from "./canvas";

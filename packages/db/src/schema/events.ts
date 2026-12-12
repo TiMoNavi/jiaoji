@@ -4,6 +4,7 @@ import { sql } from "drizzle-orm";
 import {
   check,
   index,
+  boolean,
   integer,
   jsonb,
   pgTable,
@@ -23,6 +24,14 @@ export const events = pgTable(
     /** 发布时生成；作废后换新码 */
     inviteCode: text("invite_code").unique(),
     joinPolicy: text("join_policy").notNull().default("open"),
+    /** 参加者名单给谁看：organizer | members | public（见 @jiaoji/schema 的 PeopleVisibility） */
+    peopleVisibility: text("people_visibility").notNull().default("members"),
+    /** 主办方暂停了报名：已报名的不受影响，新的人暂时进不来 */
+    registrationPaused: boolean("registration_paused").notNull().default(false),
+    /** 报名截止时间；空表示不设 */
+    joinDeadline: timestamp("join_deadline", { withTimezone: true }),
+    /** 主办方的公告，显示在活动主页上 */
+    announcement: text("announcement").notNull().default(""),
     /** 活动主页和海报上展示的内容 */
     info: jsonb("info").$type<EventInfo>().notNull(),
     /** 面向人群：单独一列，公开读接口从不选它 */
@@ -40,6 +49,10 @@ export const events = pgTable(
       sql`${t.kind} IN ('hackathon','academic','casual','forum','custom')`,
     ),
     check("events_join_policy_check", sql`${t.joinPolicy} IN ('open','approval')`),
+    check(
+      "events_people_visibility_check",
+      sql`${t.peopleVisibility} IN ('organizer','members','public')`,
+    ),
   ],
 );
 

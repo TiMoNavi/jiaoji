@@ -2,6 +2,18 @@
 
 改契约的提交必须同时更新本文件，并在受影响任务的 STATUS.md 中留言。日期用绝对日期。
 
+## 2026-12-12 · 集成分支 · 个人主页与活动管理选项
+
+- 新增 `me.ts`：`MyHome`（账号信息）、`ContactInput`/`ContactChannel`（微信号、手机号、邮箱，受众 `public | event | connected | owner`，最多 6 条）、`PublicProfile`（`/p/{handle}` 的内容）、`DisplayNameInput`、`checkContactValue`。联系方式不进模型（D23），没有对应的 AI 工具。
+- `event.ts`：`EventEdit`、`OwnedEvent` 增加 `registration_paused`、`join_deadline`、`announcement`；`PublicEvent` 增加 `announcement`、`registration`（`open | paused | closed`）、`join_deadline`。这三项不在 `EventDraftField` 里，AI 不能改。
+- PostgreSQL 增量迁移 `0004_home_and_event_options`：`events` 增加三列；新增 `user_avatars`（头像，本地存字节）、`profile_snapshots`（本人点“发布”时存下的画像快照，画像服务任务 21 接入前的过渡，之后删除）。
+
+## 2026-12-12 · 集成分支 · 活动参加者名单
+
+- `event.ts` 新增 `PeopleVisibility`（`organizer | members | public`，默认 `members`）、`EventPerson`、`EventPeople`。`EventEdit`、`OwnedEvent`、`PublicEvent` 增加 `people_visibility`。
+- 新接口 `GET /invites/{code}/people`：按可见范围返回已入场成员的昵称、handle 和身份；14–17 周岁的成员只对本场成员显示（D5）；不含联系方式和年龄段。可见范围只能由主办方在管理页改，不在 `EventDraftField` 里，AI 工具改不了。
+- PostgreSQL 增量迁移给 `events` 增加 `people_visibility` 列。
+
 ## 2026-12-11 · 任务 30/31 · event.get_draft 与 event.propose 定稿（决定 D31）
 
 - 新增 `mcp/event.ts`：`event.get_draft`、`event.propose` 由占位转为 stable。`event.propose` 一次最多 20 条 `{field, value, origin, quote?}`；时间、地点、名额、费用、亮点、安排、须知、报名方式和主办方名称是事实字段，写入必须 `origin: said` 并带原话，由服务端核对。导出 `EVENT_COPY_FIELDS`、`EVENT_FACT_FIELDS`、`EventDraftOp`、`EventDraftView`。

@@ -19,7 +19,15 @@ const sessionCookie = "jiaoji_session";
 const flowCookie = "jiaoji_login";
 const registrationCookie = "jiaoji_registration";
 type Registration = { claims: Identity[]; returnTo: string };
-type IdentitySettings = OidcSettings & { versions: PolicyVersions; secure: boolean };
+type IdentitySettings = OidcSettings & {
+  versions: PolicyVersions;
+  secure: boolean;
+  /** 前端的注册页路径（如 /register）。不设时用本模块自带的简易 HTML 页 */
+  registerPage?: string;
+};
+/** 注册成功后用邀请码加入活动。由组装处注入活动模块的实现，身份模块不依赖活动模块 */
+export type JoinByInvite = (userId: string, code: string) => Promise<{ state: string }>;
+const INVITE_CODE = /^[A-Za-z0-9]{4,16}$/;
 type LoginProvider = ReturnType<typeof createLogto>;
 
 function internalPath(value: string | null | undefined, origin: string) {
@@ -81,6 +89,7 @@ export function createIdentityModule(
   const store = createAuthStore(db, clock);
   const accounts = createAccountService(db, settings.versions, clock);
   const routes = new Hono();
+  let joinByInvite: JoinByInvite | undefined;
 
   const cookies = { httpOnly: true, secure: settings.secure, sameSite: "Lax" as const, path: "/" };
   const clear = (c: Context, name: string) => setCookie(c, name, "", { ...cookies, maxAge: 0 });
@@ -129,7 +138,8 @@ export function createIdentityModule(
     const existingFlow = getCookie(c, flowCookie);
     if (existingFlow) await store.consumeFlow(existingFlow);
     const { flow, url } = await login
-      .start(internalPath(c.req.query("return_to"), origin))
+      // 没说回哪里的登录（比如从别处直接点“登录”），回到 /go 按身份分流
+      .start(internalPath(c.req.query("return_to") ?? "/go", origin))
       .catch(() => {
         throw new AppError("upstream_failed", "身份服务暂不可用");
       });
@@ -150,10 +160,18 @@ export function createIdentityModule(
         loginLifetime,
       );
       issue(c, registrationCookie, token, loginLifetime);
-      return c.redirect("/api/auth/register", 303);
+      return c.redirect(settings.registerPage ?? "/api/auth/register", 303);
     }
     issue(c, sessionCookie, await store.issueSession(user.id, sessionLifetime), sessionLifetime);
     return c.redirect(flow.returnTo, 303);
+  });
+
+  /** 前端注册页读取：是否有待完成的注册、当前政策版本、注册后回到哪里（可能带活动邀请码） */
+  routes.get("/auth/registration", async (c) => {
+    const token = getCookie(c, registrationCookie);
+    const registration = token ? await store.readFlow<Registration>(token) : null;
+    if (!registration) throw new AppError("unauthorized", "注册已过期，请重新登录");
+    return c.json({ policy_versions: accounts.versions, return_to: registration.returnTo });
   });
 
   routes.get("/auth/register", async (c) => {
@@ -168,6 +186,10 @@ export function createIdentityModule(
     writeOrigin(c, origin);
     const body = await readInput(c);
     const displayName = typeof body.display_name === "string" ? body.display_name.trim() : "";
+    const inviteCode = typeof body.invite_code === "string" ? body.invite_code.trim() : "";
+    if (inviteCode && !INVITE_CODE.test(inviteCode)) {
+      throw new AppError("validation_failed", "邀请码格式不对");
+    }
     const birthYear =
       typeof body.birth_year === "string" && /^\d{4}$/.test(body.birth_year)
         ? Number(body.birth_year)
@@ -218,7 +240,19 @@ export function createIdentityModule(
       termsVersion: accounts.versions.terms,
     });
     issue(c, sessionCookie, await store.issueSession(user.id, sessionLifetime), sessionLifetime);
-    return browserForm ? c.redirect(registration.returnTo, 303) : c.json(presentAccount(user), 201);
+    // 账号已经建好；邀请码失效、满员等问题不回滚注册，原样告诉前端
+    let invite: { state: string } | { error: { code: string; message: string } } | undefined;
+    if (inviteCode && joinByInvite) {
+      invite = await joinByInvite(user.id, inviteCode).catch((error: unknown) => ({
+        error:
+          error instanceof AppError
+            ? { code: error.code, message: error.message }
+            : { code: "internal", message: "加入活动失败，请稍后在活动页重试" },
+      }));
+    }
+    return browserForm
+      ? c.redirect(registration.returnTo, 303)
+      : c.json({ ...presentAccount(user), ...(invite ? { invite } : {}) }, 201);
   });
 
   routes.post("/auth/logout", async (c) => {
@@ -277,6 +311,10 @@ export function createIdentityModule(
   };
   return {
     register,
+    /** 注入“用邀请码加入活动”，注册接口收到 invite_code 时调用 */
+    onInvite(join: JoinByInvite) {
+      joinByInvite = join;
+    },
     authenticate(request: Request) {
       const token = parse(request.headers.get("Cookie") ?? "", sessionCookie)[sessionCookie];
       return token ? store.session(token).then((user) => user?.id ?? null) : Promise.resolve(null);
@@ -328,6 +366,7 @@ export function createIdentityModuleFromEnv(env = process.env) {
       mp: env.LOGTO_WECHAT_MP_TARGET ?? "wechat",
       open: env.LOGTO_WECHAT_OPEN_TARGET ?? "wechat-web",
     },
+    ...(env.AUTH_REGISTER_PAGE ? { registerPage: env.AUTH_REGISTER_PAGE } : {}),
     versions: {
       terms: env.TERMS_POLICY_VERSION,
       privacy: env.PRIVACY_POLICY_VERSION,

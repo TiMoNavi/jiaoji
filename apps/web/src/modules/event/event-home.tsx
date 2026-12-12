@@ -6,6 +6,7 @@ import type { PublicEvent } from "@jiaoji/schema";
 import { CopyButton } from "./copy-button";
 import { describeTime } from "./format";
 import { JoinButton } from "./join-button";
+import { PeopleOrb } from "./people-orb";
 import { Poster } from "./poster";
 import { PosterDialog } from "./poster-dialog";
 
@@ -29,11 +30,17 @@ export function EventHome({
   event,
   url,
   ended,
+  embedded = false,
 }: {
   event: PublicEvent;
   url: string;
   ended: boolean;
+  /** 已经在工作台壳里（登录后的成员和主办方）：外层不再是 main */
+  embedded?: boolean;
 }) {
+  const Page = embedded ? "div" : "main";
+  const viewer = event.viewer;
+  const inside = !!viewer && (viewer.role === "organizer" || viewer.state === "active");
   const { info, code } = event;
   const time = describeTime(info.starts_at, info.ends_at);
   const facts = [
@@ -46,12 +53,18 @@ export function EventHome({
   ];
 
   return (
-    <main className="ev ev-page">
+    <Page className="ev ev-page">
       <section className="ev-poster" aria-label="活动海报">
         <Poster id="main" info={info} code={code} url={url} />
       </section>
 
       <section className="ev-detail">
+        {event.announcement && (
+          <aside className="ev-announce" role="note" aria-label="主办方公告">
+            <b>主办方公告</b>
+            <p>{event.announcement}</p>
+          </aside>
+        )}
         <header>
           {info.keywords.length > 0 && (
             <ul className="ev-tags" aria-label="关键词">
@@ -74,6 +87,25 @@ export function EventHome({
             ))}
           </dl>
         </header>
+
+        {inside && (
+          <nav className="ev-next" aria-label="接下来">
+            {ended ? (
+              <p>这场活动已经结束。你的画像还在，找人已经关闭。</p>
+            ) : (
+              <>
+                <a className="ev-primary" href="/find">
+                  让 AI 帮我找人
+                </a>
+                <a className="ev-ghost" href="/chat">
+                  完善我的画像
+                </a>
+              </>
+            )}
+          </nav>
+        )}
+
+        <PeopleOrb code={code} />
 
         <div className="ev-about">
           <h2>活动简介</h2>
@@ -116,11 +148,6 @@ export function EventHome({
           </div>
         )}
 
-        <div className="ev-meet">
-          <b>到场不愁认识人</b>
-          <p>报名后，AI 会按你当下的需要推荐值得认识的人，并告诉你为什么。</p>
-        </div>
-
         {info.notes.length > 0 && (
           <div>
             <h2>参与须知</h2>
@@ -149,6 +176,6 @@ export function EventHome({
           <JoinButton event={event} ended={ended} />
         </div>
       </section>
-    </main>
+    </Page>
   );
 }

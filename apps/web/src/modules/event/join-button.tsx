@@ -13,7 +13,7 @@ export function JoinButton({ event, ended }: { event: PublicEvent; ended: boolea
   const [done, setDone] = useState(false);
   const approval = event.join_policy === "approval";
 
-  const open = !ended && !event.full && (state === null || state === "left");
+  const open = !ended && !event.full && event.registration === "open" && (state === null || state === "left");
 
   // 登录回来后接着报名
   useEffect(() => {
@@ -68,9 +68,13 @@ export function JoinButton({ event, ended }: { event: PublicEvent; ended: boolea
           ? "无法报名"
           : ended
             ? "活动已结束"
-            : event.full
-              ? "名额已满"
-              : "立即报名";
+            : event.registration === "paused"
+              ? "报名暂停中"
+              : event.registration === "closed"
+                ? "报名已截止"
+                : event.full
+                  ? "名额已满"
+                  : "立即报名";
 
   return (
     <>

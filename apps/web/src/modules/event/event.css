@@ -1,5 +1,49 @@
 /* 活动主页与海报。来源：docs/design/mockups/event-page.html。类名统一用 ev- 前缀。 */
 
+/*
+ * 基础重置。活动页原来挂在带 Tailwind 的根布局下，靠它的 preflight；并进原型的产品布局后没有了，这里补上。
+ * 用 :where() 不占优先级，下面任何一条规则都能覆盖它。
+ */
+:where(.ev, .ev *, .ev ::before, .ev ::after) { box-sizing: border-box; margin: 0; padding: 0; border: 0 solid; }
+:where(.ev) a { color: inherit; text-decoration: inherit; }
+:where(.ev) :is(ul, ol, menu) { list-style: none; }
+:where(.ev) :is(h1, h2, h3, h4, h5, h6) { font-size: inherit; font-weight: inherit; }
+:where(.ev) :is(img, svg, video, canvas) { display: block; vertical-align: middle; max-width: 100%; }
+:where(.ev) :is(button, input, select, textarea) { font: inherit; color: inherit; background: transparent; }
+:where(.ev) :is(button, [role="button"], summary) { cursor: pointer; }
+:where(.ev) textarea { resize: vertical; }
+:where(.ev) ::placeholder { color: #a5a2b5; opacity: 1; }
+
+/* 表单：和原型输入框一个风格，白底、细线、聚焦时紫色描边 */
+.ap-label { display: flex; align-items: baseline; gap: 6px; font-size: 14px; font-weight: 600; color: var(--ev-ink, #17142e); }
+.ap-input,
+.ap-textarea,
+.ap-select {
+  width: 100%;
+  min-width: 0;
+  min-height: 46px;
+  padding: 11px 14px;
+  border: 1px solid rgba(30, 20, 80, 0.1);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.78);
+  font-size: 16px;
+  line-height: 1.5;
+  transition: border-color 0.2s, box-shadow 0.2s, background 0.2s;
+}
+.ap-input:hover,
+.ap-textarea:hover,
+.ap-select:hover { border-color: rgba(91, 61, 245, 0.28); }
+.ap-input:focus,
+.ap-textarea:focus,
+.ap-select:focus { outline: none; border-color: #5b3df5; background: #fff; box-shadow: 0 0 0 4px rgba(91, 61, 245, 0.12); }
+.ap-input[aria-invalid="true"] { border-color: #c02659; }
+.ap-input:disabled { opacity: 0.5; }
+
+/* 放在工作台壳里时：内容区自己滚动，背景交给壳 */
+.tp-page.ev { min-height: 0; height: 100%; overflow-y: auto; overscroll-behavior: contain; background: none; line-height: 1.7; }
+.tp-page .ap-main { max-width: 1040px; padding: 28px 28px 80px; }
+@media (max-width: 900px) { .tp-page .ap-main { padding: 64px 16px 72px; } }
+
 .ev {
   --ev-ink: #17142e;
   --ev-soft: #5b5775;
@@ -521,3 +565,14 @@
     }
   }
 }
+
+.ev-empty-title { font-size: 20px; font-weight: 700; }
+
+/* 成员视角：主页上的“接下来” */
+.ev-next { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.ev-next p { font-size: 14px; color: #6e6c7e; }
+
+/* 主办方公告 */
+.ev-announce { display: grid; gap: 4px; padding: 12px 16px; border-radius: 16px; background: linear-gradient(115deg, #fff7dc, #ffe9f3); color: #5a3b00; box-shadow: 0 0 0 1px rgba(255, 170, 0, 0.18); }
+.ev-announce b { font-size: 12.5px; letter-spacing: 0.04em; }
+.ev-announce p { font-size: 14.5px; line-height: 1.6; white-space: pre-wrap; }

@@ -39,3 +39,7 @@
   - `prepare-runtime.mjs` 登记 `jiaoji-event`（`/mcp/event`）和 `jiaoji-ui`（`/mcp/ui`）；`seed-runtime.mjs` 导入 `jiaoji-event-planner` Skill 并创建「交集办活动」Agent，ID 写进 `LIBRECHAT_EVENT_AGENT_ID`。
   - 事件流会回放整场对话的旧事件：客户端要带 `Last-Event-ID` 只读新的，否则旧回复会重复出现。
   - 在生产里，`event.*` 工具只在配置了身份模块和 `AUTH_PUBLIC_ORIGIN` 时才注册（`apps/api/src/index.ts`）。
+- 2026-12-12（集成分支 `claude/profile-service-integration-ee0b8d`）：在真实 Postgres + Redis + LibreChat + DeepSeek 上联调通过办活动对话（读写草稿、选项卡、右栏预览更新）。改动：对话 `module` 增加 `people`（找人），`agentFor` 按 `LIBRECHAT_EVENT_/PROFILE_/PEOPLE_AGENT_ID` 选 Agent，没配沿用回声 Agent。`infra/librechat/seed-runtime.mjs` 新增两个**通用助手**（画像、找人），只挂 `ui_ask_choice`，指令里写死不编造、不问联系方式、找人助手不知道现场有谁；它们是画像 Skill 和推荐工具接入前的过渡，正式接入后替换。
+- 联调方式（本机 Windows + Docker）：`apps/api/test/local-server.ts` 现在有两种模式，设了 `DATABASE_URL` 就连真实 Postgres 并带上对话运行时。MCP 网关单独监听 `0.0.0.0:4010`（`MCP_PORT` 可改，4001 在本机被微信占用），主服务仍只听 `127.0.0.1`，测试登录不会暴露到局域网；LibreChat 配置用 `JIAOJI_MCP_AUTHORITY=host.docker.internal:4010` 生成（`prepare-runtime.mjs`）。启动命令见 `apps/api/test/local-server.ts` 文件头。
+- 用真实 Postgres 发现的 bug：`apps/api/src/auth/store.ts` 的限流 SQL 把 `Date` 直接塞进原生 `sql`，postgres 驱动不收（PGlite 收），已改成 ISO 字符串加 `::timestamptz`。**内存库测试发现不了这类问题，新写原生 SQL 时要注意。**
+- 已知问题：DeepSeek 偶尔在一轮里连发两到三张选项卡（办活动的 Skill 已要求一次一个问题，通用助手指令里也加了“每轮最多一张”，但办活动那边还会出现）。服务端还没有读对话历史的接口，网页上的记录存在本机。

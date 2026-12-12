@@ -1,21 +1,28 @@
 /**
- * 本机联调服务：内存数据库 + 测试登录，不需要 Docker 和 Logto。
+ * 本机联调服务：测试登录，不需要 Logto。
  *
  *   pnpm --filter @jiaoji/api dev:local        # API 在 127.0.0.1:4000
  *   pnpm --filter @jiaoji/web dev              # 页面在 http://localhost:3000
  *
+ * 两种模式：
+ * - 默认：内存数据库，不需要 Docker，重启后数据清空；没有 AI 对话，只有固定示例的起草。
+ * - 设了 DATABASE_URL：连真实的 Postgres；再配上 REDIS_URL 和 LIBRECHAT_* 就带上 AI 对话运行时
+ *   （办活动、画像、找人的对话都走 LibreChat），见 infra/librechat/README.md。
+ *
  * 测试登录只要填一个名字，任何人都能冒充任何人，所以只监听本机，并且不在 src/ 里。
- * 重启后数据清空。
  */
 import { randomUUID } from "node:crypto";
 import { serve } from "@hono/node-server";
-import { conversations, messages } from "@jiaoji/db";
+import { conversations, createDb, messages } from "@jiaoji/db";
 import type { Db } from "@jiaoji/db";
 import { createTestDb } from "@jiaoji/db/testing";
 import { eq } from "drizzle-orm";
+import { Hono } from "hono";
+import { createAgentRuntime } from "../src/agent";
 import { createApp } from "../src/app";
 import type { ApiModule } from "../src/app";
 import { createIdentityModule } from "../src/auth";
+import { createMeModule } from "../src/me";
 import { createDrafterFromEnv, createEventModule } from "../src/events";
 import type { EventDrafter } from "../src/events/draft";
 
@@ -23,7 +30,8 @@ if (process.env.NODE_ENV === "production") throw new Error("测试登录服务�
 
 const port = Number(process.env.API_PORT ?? 4000);
 const origin = new URL(process.env.AUTH_PUBLIC_ORIGIN ?? "http://localhost:3000").origin;
-const db = (await createTestDb()).db as unknown as Db;
+const real = Boolean(process.env.DATABASE_URL);
+const db = real ? createDb().db : ((await createTestDb()).db as unknown as Db);
 
 const testLogin = {
   async start(returnTo: string) {
@@ -50,6 +58,7 @@ const identity = createIdentityModule(
     activateWechat: false,
     wechatTargets: { mp: "wechat", open: "wechat-web" },
     versions: { terms: "local", privacy: "local", match: "local" },
+    registerPage: "/register",
   },
   testLogin,
 );
@@ -79,6 +88,11 @@ const sampleDrafter: EventDrafter = async (idea) => ({
 
 const events = createEventModule(db, identity.authenticate, origin, {
   drafter: createDrafterFromEnv() ?? sampleDrafter,
+});
+identity.onInvite((userId, code) => events.service.join(userId, code));
+// 个人主页：联系方式在库里是密文，本机联调用一把固定的开发密钥
+const me = createMeModule(db, identity.authenticate, origin, {
+  contactKey: process.env.CONTACT_ENCRYPTION_KEY ?? "local-development-only-contact-key-0123456789",
 });
 /**
  * 模拟“办活动”对话，没有 LibreChat 也能看右栏预览：
@@ -121,8 +135,36 @@ const eventChat: ApiModule = (api) => {
   });
 };
 
-const { app } = createApp([identity.register, testLoginPage, events.register, eventChat]);
+/** 真实模式下带上 AI 对话运行时：对话、实时流和 MCP 网关；没配齐就只开活动接口 */
+const agent = real
+  ? await createAgentRuntime(db, identity.authenticate, process.env, events.tools)
+  : undefined;
+if (real && !agent) console.warn("没有配齐 REDIS_URL 和 LIBRECHAT_*，AI 对话不可用，只开活动接口");
+
+const { app } = createApp([
+  identity.register,
+  testLoginPage,
+  events.register,
+  me.register,
+  ...(real ? [] : [eventChat]),
+  ...(agent ? [agent.register] : []),
+]);
+if (agent) app.route("/mcp", agent.gateway);
+/**
+ * LibreChat 在 Docker 里，要从容器连回宿主机的 MCP 网关，所以网关单独监听 0.0.0.0。
+ * 测试登录所在的主服务仍然只听 127.0.0.1，不会暴露到局域网；这个端口只有 /mcp，并且要服务密钥。
+ */
+if (agent) {
+  const mcpOnly = new Hono();
+  mcpOnly.route("/mcp", agent.gateway);
+  const mcpPort = Number(process.env.MCP_PORT ?? 4010);
+  serve({ fetch: mcpOnly.fetch, port: mcpPort, hostname: "0.0.0.0" }, (info) => {
+    console.info(`MCP 网关（给 LibreChat 用）：0.0.0.0:${info.port}`);
+  });
+}
 
 serve({ fetch: app.fetch, port, hostname: "127.0.0.1" }, (info) => {
-  console.info(`本机联调 API：http://127.0.0.1:${info.port}，页面来源 ${origin}`);
+  console.info(
+    `本机联调 API（${real ? "真实 Postgres" : "内存数据库"}${agent ? " + AI 对话" : ""}）：http://127.0.0.1:${info.port}，页面来源 ${origin}`,
+  );
 });
