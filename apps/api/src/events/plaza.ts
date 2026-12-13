@@ -1,0 +1,437 @@
+/**
+ * 活动广场的领域服务（决定 D50）：帖子、图片、评论、点赞。
+ *
+ * - 只有本场已入场的成员和主办方能读、能写；退出或被移出的人立即看不到。
+ * - 帖子和评论里不允许联系方式（和活动页其他地方一致）。
+ * - 内容不进模型、不进推荐，也不发领域事件。
+ * - 图片存在库里，先上传后发帖；没挂上帖子的图片过一小时清掉。
+ */
+import {
+  eventMembers,
+  eventPostComments,
+  eventPostImages,
+  eventPostLikes,
+  eventPosts,
+  events,
+  users,
+} from "@jiaoji/db";
+import type { Db } from "@jiaoji/db";
+import { COMMENT_BODY_MAX, POST_IMAGE_BYTES, POST_IMAGES_MAX } from "@jiaoji/schema";
+import type {
+  CreateComment,
+  CreatePost,
+  EventPhotos,
+  EventPost,
+  EventRole,
+  PlazaAuthor,
+  PostComment,
+  PostComments,
+  PostLike,
+  PostPage,
+  UploadedImage,
+} from "@jiaoji/schema";
+import { and, asc, desc, eq, inArray, isNull, lt, sql } from "drizzle-orm";
+import { redactContacts } from "../agent/privacy";
+import { AppError } from "../app";
+
+const PAGE_SIZE = 20;
+/** 每人每小时最多发几条帖子、几条评论 */
+const POST_LIMIT = 20;
+const COMMENT_LIMIT = 60;
+/** 每人同时最多有几张还没发出去的图 */
+const PENDING_IMAGES = 12;
+const HOUR = 60 * 60 * 1000;
+const PHOTO_LIMIT = 120;
+
+/** 图片的前几个字节：JPEG、PNG、WebP */
+export function imageType(bytes: Uint8Array) {
+  if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return "image/jpeg";
+  if (bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47)
+    return "image/png";
+  const riff = String.fromCharCode(...bytes.subarray(0, 4)) === "RIFF";
+  if (riff && String.fromCharCode(...bytes.subarray(8, 12)) === "WEBP") return "image/webp";
+  return null;
+}
+
+const PLACEHOLDER = /\[(?:CONTACT_[A-Z_]+\d*|手机号\d*|邮箱\d*|微信号\d*)\]/;
+
+function noContacts(text: string) {
+  if (redactContacts(text).text !== text || PLACEHOLDER.test(text)) {
+    throw new AppError(
+      "validation_failed",
+      "广场里不要写手机号、邮箱、微信号。联系方式请放在个人主页的“联系方式”里，由你决定给谁看",
+    );
+  }
+}
+
+export function createPlazaService(db: Db, clock = () => new Date()) {
+  /** 能进广场的人：已入场的成员和主办方。返回他是不是主办方 */
+  async function access(eventId: string, userId: string) {
+    const [event] = await db
+      .select({ status: events.status })
+      .from(events)
+      .where(eq(events.id, eventId));
+    if (!event || event.status !== "published") throw new AppError("not_found", "活动不存在");
+    const [member] = await db
+      .select({ role: eventMembers.role, state: eventMembers.state })
+      .from(eventMembers)
+      .where(and(eq(eventMembers.eventId, eventId), eq(eventMembers.userId, userId)));
+    const organizer = member?.role === "organizer";
+    if (!organizer && member?.state !== "active") {
+      throw new AppError("forbidden", "报名入场后才能看广场");
+    }
+    return { organizer };
+  }
+
+  /** 一批人的昵称、主页地址和在本场的身份 */
+  async function authorsOf(eventId: string, ids: string[]) {
+    const map = new Map<string, PlazaAuthor>();
+    if (!ids.length) return map;
+    const rows = await db
+      .select({
+        id: users.id,
+        name: users.displayName,
+        handle: users.handle,
+        role: eventMembers.role,
+      })
+      .from(users)
+      .leftJoin(
+        eventMembers,
+        and(eq(eventMembers.userId, users.id), eq(eventMembers.eventId, eventId)),
+      )
+      .where(inArray(users.id, ids));
+    for (const row of rows) {
+      map.set(row.id, {
+        handle: row.handle,
+        display_name: row.name,
+        role: (row.role ?? "member") as EventRole,
+      });
+    }
+    return map;
+  }
+  const unknownAuthor: PlazaAuthor = { handle: null, display_name: "已离开的人", role: "member" };
+
+  async function post(eventId: string, postId: string) {
+    const [row] = await db
+      .select()
+      .from(eventPosts)
+      .where(and(eq(eventPosts.id, postId), eq(eventPosts.eventId, eventId)));
+    if (!row) throw new AppError("not_found", "这条帖子不存在，或已被删除");
+    return row;
+  }
+
+  async function present(
+    eventId: string,
+    viewerId: string,
+    organizer: boolean,
+    rows: (typeof eventPosts.$inferSelect)[],
+  ): Promise<EventPost[]> {
+    if (!rows.length) return [];
+    const ids = rows.map((row) => row.id);
+    const authors = await authorsOf(eventId, [...new Set(rows.map((row) => row.authorId))]);
+    const images = await db
+      .select({
+        id: eventPostImages.id,
+        postId: eventPostImages.postId,
+        width: eventPostImages.width,
+        height: eventPostImages.height,
+      })
+      .from(eventPostImages)
+      .where(inArray(eventPostImages.postId, ids))
+      .orderBy(asc(eventPostImages.position));
+    const commentCounts = await db
+      .select({ postId: eventPostComments.postId, n: sql<number>`count(*)::int` })
+      .from(eventPostComments)
+      .where(inArray(eventPostComments.postId, ids))
+      .groupBy(eventPostComments.postId);
+    const likes = await db
+      .select({ postId: eventPostLikes.postId, userId: eventPostLikes.userId })
+      .from(eventPostLikes)
+      .where(inArray(eventPostLikes.postId, ids));
+    return rows.map((row) => ({
+      id: row.id,
+      author: authors.get(row.authorId) ?? unknownAuthor,
+      body: row.body,
+      images: images
+        .filter((image) => image.postId === row.id)
+        .map((image) => ({ id: image.id, width: image.width, height: image.height })),
+      pinned: row.pinned,
+      created_at: row.createdAt.toISOString(),
+      comment_count: commentCounts.find((count) => count.postId === row.id)?.n ?? 0,
+      like_count: likes.filter((like) => like.postId === row.id).length,
+      liked: likes.some((like) => like.postId === row.id && like.userId === viewerId),
+      can_delete: organizer || row.authorId === viewerId,
+      can_pin: organizer,
+    }));
+  }
+
+  async function recentCount(table: "post" | "comment", userId: string) {
+    const since = new Date(clock().getTime() - HOUR);
+    const [row] =
+      table === "post"
+        ? await db
+            .select({ n: sql<number>`count(*)::int` })
+            .from(eventPosts)
+            .where(and(eq(eventPosts.authorId, userId), sql`${eventPosts.createdAt} > ${since}`))
+        : await db
+            .select({ n: sql<number>`count(*)::int` })
+            .from(eventPostComments)
+            .where(
+              and(
+                eq(eventPostComments.authorId, userId),
+                sql`${eventPostComments.createdAt} > ${since}`,
+              ),
+            );
+    return row?.n ?? 0;
+  }
+
+  return {
+    async posts(eventId: string, userId: string, cursor?: string): Promise<PostPage> {
+      const { organizer } = await access(eventId, userId);
+      const offset = Math.max(0, Number.parseInt(cursor ?? "0", 10) || 0);
+      const rows = await db
+        .select()
+        .from(eventPosts)
+        .where(eq(eventPosts.eventId, eventId))
+        .orderBy(desc(eventPosts.pinned), desc(eventPosts.createdAt), desc(eventPosts.id))
+        .limit(PAGE_SIZE + 1)
+        .offset(offset);
+      const page = rows.slice(0, PAGE_SIZE);
+      return {
+        items: await present(eventId, userId, organizer, page),
+        next_cursor: rows.length > PAGE_SIZE ? String(offset + PAGE_SIZE) : null,
+      };
+    },
+
+    async createPost(eventId: string, userId: string, input: CreatePost): Promise<EventPost> {
+      const { organizer } = await access(eventId, userId);
+      noContacts(input.body);
+      if ((await recentCount("post", userId)) >= POST_LIMIT) {
+        throw new AppError("rate_limited", "发得太频繁了，过一会儿再发");
+      }
+      const row = await db.transaction(async (tx) => {
+        const ids = [...new Set(input.image_ids)];
+        if (ids.length) {
+          const mine = await tx
+            .select({ id: eventPostImages.id })
+            .from(eventPostImages)
+            .where(
+              and(
+                inArray(eventPostImages.id, ids),
+                eq(eventPostImages.eventId, eventId),
+                eq(eventPostImages.uploaderId, userId),
+                isNull(eventPostImages.postId),
+              ),
+            );
+          if (mine.length !== ids.length) {
+            throw new AppError("validation_failed", "有图片已经失效，请重新上传");
+          }
+        }
+        const [created] = await tx
+          .insert(eventPosts)
+          .values({ eventId, authorId: userId, body: input.body, createdAt: clock() })
+          .returning();
+        for (const [position, id] of ids.entries()) {
+          await tx
+            .update(eventPostImages)
+            .set({ postId: created!.id, position })
+            .where(eq(eventPostImages.id, id));
+        }
+        return created!;
+      });
+      const [item] = await present(eventId, userId, organizer, [row]);
+      return item!;
+    },
+
+    async deletePost(eventId: string, userId: string, postId: string) {
+      const { organizer } = await access(eventId, userId);
+      const row = await post(eventId, postId);
+      if (!organizer && row.authorId !== userId) {
+        throw new AppError("forbidden", "只能删自己的帖子");
+      }
+      await db.delete(eventPosts).where(eq(eventPosts.id, postId));
+    },
+
+    async pin(eventId: string, userId: string, postId: string, pinned: boolean) {
+      const { organizer } = await access(eventId, userId);
+      if (!organizer) throw new AppError("forbidden", "只有主办方能置顶");
+      await post(eventId, postId);
+      await db.update(eventPosts).set({ pinned }).where(eq(eventPosts.id, postId));
+      return { pinned };
+    },
+
+    async like(eventId: string, userId: string, postId: string): Promise<PostLike> {
+      await access(eventId, userId);
+      await post(eventId, postId);
+      const removed = await db
+        .delete(eventPostLikes)
+        .where(and(eq(eventPostLikes.postId, postId), eq(eventPostLikes.userId, userId)))
+        .returning({ postId: eventPostLikes.postId });
+      if (!removed.length) {
+        await db
+          .insert(eventPostLikes)
+          .values({ postId, userId, createdAt: clock() })
+          .onConflictDoNothing();
+      }
+      const [count] = await db
+        .select({ n: sql<number>`count(*)::int` })
+        .from(eventPostLikes)
+        .where(eq(eventPostLikes.postId, postId));
+      return { liked: !removed.length, like_count: count?.n ?? 0 };
+    },
+
+    async comments(eventId: string, userId: string, postId: string): Promise<PostComments> {
+      const { organizer } = await access(eventId, userId);
+      await post(eventId, postId);
+      const rows = await db
+        .select()
+        .from(eventPostComments)
+        .where(eq(eventPostComments.postId, postId))
+        .orderBy(asc(eventPostComments.createdAt), asc(eventPostComments.id));
+      const authors = await authorsOf(eventId, [...new Set(rows.map((row) => row.authorId))]);
+      return {
+        items: rows.map((row) => ({
+          id: row.id,
+          author: authors.get(row.authorId) ?? unknownAuthor,
+          body: row.body,
+          created_at: row.createdAt.toISOString(),
+          can_delete: organizer || row.authorId === userId,
+        })),
+      };
+    },
+
+    async addComment(
+      eventId: string,
+      userId: string,
+      postId: string,
+      input: CreateComment,
+    ): Promise<PostComment> {
+      await access(eventId, userId);
+      await post(eventId, postId);
+      if (input.body.length > COMMENT_BODY_MAX) {
+        throw new AppError("validation_failed", "评论太长了");
+      }
+      noContacts(input.body);
+      if ((await recentCount("comment", userId)) >= COMMENT_LIMIT) {
+        throw new AppError("rate_limited", "评论得太频繁了，过一会儿再试");
+      }
+      const [row] = await db
+        .insert(eventPostComments)
+        .values({ postId, authorId: userId, body: input.body, createdAt: clock() })
+        .returning();
+      const authors = await authorsOf(eventId, [userId]);
+      return {
+        id: row!.id,
+        author: authors.get(userId) ?? unknownAuthor,
+        body: row!.body,
+        created_at: row!.createdAt.toISOString(),
+        can_delete: true,
+      };
+    },
+
+    async deleteComment(eventId: string, userId: string, postId: string, commentId: string) {
+      const { organizer } = await access(eventId, userId);
+      await post(eventId, postId);
+      const [row] = await db
+        .select()
+        .from(eventPostComments)
+        .where(and(eq(eventPostComments.id, commentId), eq(eventPostComments.postId, postId)));
+      if (!row) throw new AppError("not_found", "这条评论不存在");
+      if (!organizer && row.authorId !== userId) {
+        throw new AppError("forbidden", "只能删自己的评论");
+      }
+      await db.delete(eventPostComments).where(eq(eventPostComments.id, commentId));
+    },
+
+    /** 先上传，发帖时再按 id 带上。宽高只用来给页面留位置，不参与安全判断 */
+    async uploadImage(
+      eventId: string,
+      userId: string,
+      bytes: Uint8Array,
+      size: { width: number; height: number },
+    ): Promise<UploadedImage> {
+      await access(eventId, userId);
+      const type = imageType(bytes);
+      if (!bytes.length || !type) {
+        throw new AppError("validation_failed", "请选 JPG、PNG 或 WebP 图片");
+      }
+      if (bytes.length > POST_IMAGE_BYTES) {
+        throw new AppError("payload_too_large", "图片太大了，请换一张小一点的");
+      }
+      const width = Math.min(Math.max(Math.round(size.width) || 1, 1), 8192);
+      const height = Math.min(Math.max(Math.round(size.height) || 1, 1), 8192);
+      // 清掉自己传了一小时还没发出去的图，再看还剩几张
+      await db
+        .delete(eventPostImages)
+        .where(
+          and(
+            eq(eventPostImages.uploaderId, userId),
+            isNull(eventPostImages.postId),
+            lt(eventPostImages.createdAt, new Date(clock().getTime() - HOUR)),
+          ),
+        );
+      const [pending] = await db
+        .select({ n: sql<number>`count(*)::int` })
+        .from(eventPostImages)
+        .where(and(eq(eventPostImages.uploaderId, userId), isNull(eventPostImages.postId)));
+      if ((pending?.n ?? 0) >= PENDING_IMAGES) {
+        throw new AppError("rate_limited", `一次最多先传 ${POST_IMAGES_MAX} 张，发出去再传`);
+      }
+      const [row] = await db
+        .insert(eventPostImages)
+        .values({
+          eventId,
+          uploaderId: userId,
+          contentType: type,
+          bytes,
+          width,
+          height,
+          createdAt: clock(),
+        })
+        .returning({ id: eventPostImages.id });
+      return { id: row!.id, width, height };
+    },
+
+    /** 读一张图：本场的人可以看已经发出去的图，传图的人还能看自己没发的 */
+    async image(eventId: string, userId: string, imageId: string) {
+      await access(eventId, userId);
+      const [row] = await db
+        .select()
+        .from(eventPostImages)
+        .where(and(eq(eventPostImages.id, imageId), eq(eventPostImages.eventId, eventId)));
+      if (!row || (!row.postId && row.uploaderId !== userId)) {
+        throw new AppError("not_found", "图片不存在");
+      }
+      return { contentType: row.contentType, bytes: row.bytes };
+    },
+
+    async photos(eventId: string, userId: string): Promise<EventPhotos> {
+      await access(eventId, userId);
+      const rows = await db
+        .select({
+          id: eventPostImages.id,
+          postId: eventPostImages.postId,
+          width: eventPostImages.width,
+          height: eventPostImages.height,
+          createdAt: eventPostImages.createdAt,
+        })
+        .from(eventPostImages)
+        .where(
+          and(eq(eventPostImages.eventId, eventId), sql`${eventPostImages.postId} is not null`),
+        )
+        .orderBy(desc(eventPostImages.createdAt))
+        .limit(PHOTO_LIMIT);
+      return {
+        items: rows.map((row) => ({
+          id: row.id,
+          post_id: row.postId!,
+          width: row.width,
+          height: row.height,
+          created_at: row.createdAt.toISOString(),
+        })),
+      };
+    },
+  };
+}
+
+export type PlazaService = ReturnType<typeof createPlazaService>;

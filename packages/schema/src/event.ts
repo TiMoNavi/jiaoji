@@ -134,7 +134,7 @@ export const PublicEvent = z.object({
     .object({
       role: EventRole.nullable(),
       state: MemberState.nullable(),
-      /** 只有主办方能拿到，用于进入管理页 */
+      /** 主办方和已入场的成员能拿到：主办方用它进管理页，成员用它进广场。能不能读写由服务端按成员身份判断 */
       event_id: Uuid.nullable(),
     })
     .nullable(),

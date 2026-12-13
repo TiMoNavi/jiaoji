@@ -23,6 +23,26 @@
 | `GET /api/invites/:code` | 任何人 | 公开的活动信息，**不含面向人群** |
 | `POST /api/invites/:code/join` | 登录用户 | 报名，返回 `active` 或 `pending` |
 
+## 广场（决定 D50）
+
+只有本场已入场的成员和主办方能读写，其余返回 403（没登录 401，活动没发布 404）。逻辑在 `plaza.ts`。
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/events/{id}/posts?cursor=` | 帖子列表：置顶在前，其余按时间倒序，每页 20 条，`next_cursor` 为空表示到底 |
+| POST | `/events/{id}/posts` | 发帖 `{ body, image_ids }`，正文和图片至少一样 |
+| DELETE | `/events/{id}/posts/{postId}` | 作者或主办方删，图片和评论一起删 |
+| PUT | `/events/{id}/posts/{postId}/pin` | 主办方置顶 `{ pinned }` |
+| POST | `/events/{id}/posts/{postId}/like` | 点赞开关 |
+| GET / POST | `/events/{id}/posts/{postId}/comments` | 评论列表（时间正序）、发评论 |
+| DELETE | `/events/{id}/posts/{postId}/comments/{commentId}` | 作者或主办方删 |
+| POST | `/events/{id}/images?w=&h=` | 上传一张图（请求体是图片字节，≤1.5 MB，JPG/PNG/WebP），返回 `{ id, width, height }`，发帖时带上 id |
+| GET | `/events/{id}/images/{imageId}` | 读图（私有缓存，`nosniff`）；没发出去的图只有上传的人看得到 |
+| GET | `/events/{id}/photos` | 相册：已发出去的图片，新的在前 |
+
+- 帖子和评论里的手机号、邮箱、微信号会被拒绝（422）；每人每小时最多 20 条帖子、60 条评论（429）。
+- 内容不给模型读、不进推荐、不发领域事件。图片存在库里（本地阶段），没发出去的图一小时后在下次上传时清掉。
+
 ## AI 起草
 
 设置了 `DEEPSEEK_API_KEY`（或 `EVENT_DRAFT_API_KEY`）才开通。`EVENT_DRAFT_BASE_URL`、`EVENT_DRAFT_MODEL` 可以换成别的兼容 OpenAI 聊天接口的服务。发给模型之前会遮掉联系方式。

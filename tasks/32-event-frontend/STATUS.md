@@ -50,4 +50,4 @@
   - 底部操作条改成吸底（原来是 fixed，被容器吃掉定位）。
   - 代码：`event-tabs.tsx`、`person-card.tsx`，`people-orb.tsx` 里新增 `PeopleProvider` / `PeopleSection`。
   - 已知：`my-events.tsx` 有一个 main 上原有的 lint 错误（`describeTime` 未使用），不在本次改动里。
-
+- 2026-12-12：活动主页重排（决定 D50）：海报和基本信息一块，下面切换条「广场 / 成员 / 活动 / 相册」。新增 `plaza.tsx`（发帖、图片、评论、点赞、置顶、删除）、`album.tsx`、`lightbox.tsx`、`plaza-api.ts`（图片压缩上传）、`plaza.css`；`event-tabs.tsx` 改为四区。入场成员默认落在广场，访客默认落在“活动”。`PublicEvent.viewer.event_id` 现在对入场成员也给出。

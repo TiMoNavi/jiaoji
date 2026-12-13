@@ -344,7 +344,10 @@ export function createEventService(db: Db, clock = () => new Date()) {
         if (row.status !== "draft") {
           throw new AppError("conflict", "已发布的活动不能删除，可以提前结束它");
         }
-        await tx.update(conversations).set({ eventId: null }).where(eq(conversations.eventId, eventId));
+        await tx
+          .update(conversations)
+          .set({ eventId: null })
+          .where(eq(conversations.eventId, eventId));
         await tx.delete(eventProfiles).where(eq(eventProfiles.eventId, eventId));
         await tx.delete(eventMembers).where(eq(eventMembers.eventId, eventId));
         await tx.delete(events).where(eq(events.id, eventId));
@@ -358,7 +361,8 @@ export function createEventService(db: Db, clock = () => new Date()) {
         const now = clock();
         if (current.status !== "published") throw new AppError("conflict", "发布之后才能结束");
         const { starts_at: start, ends_at: end } = current.info;
-        if (end && Date.parse(end) <= now.getTime()) throw new AppError("conflict", "活动已经结束了");
+        if (end && Date.parse(end) <= now.getTime())
+          throw new AppError("conflict", "活动已经结束了");
         if (!start || Date.parse(start) > now.getTime()) {
           throw new AppError("conflict", "活动还没开始，改开始时间或者直接删掉更合适");
         }
@@ -427,7 +431,7 @@ export function createEventService(db: Db, clock = () => new Date()) {
           ? {
               role: (member?.role as EventRole | undefined) ?? null,
               state: (member?.state as MemberState | undefined) ?? null,
-              event_id: member?.role === "organizer" ? row.id : null,
+              event_id: member?.role === "organizer" || member?.state === "active" ? row.id : null,
             }
           : null,
       };

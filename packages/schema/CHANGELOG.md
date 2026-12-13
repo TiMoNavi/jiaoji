@@ -2,6 +2,14 @@
 
 改契约的提交必须同时更新本文件，并在受影响任务的 STATUS.md 中留言。日期用绝对日期。
 
+## 2026-12-12 · 任务 30 / 32 · 活动广场（D50）
+
+- 新增 `event-plaza.ts`：`CreatePost`、`EventPost`、`PostPage`、`CreateComment`、`PostComment(s)`、`PostLike`、`PostPin`、`UploadedImage`、`PostImage`、`EventPhotos`、`PlazaAuthor`，以及常量 `POST_BODY_MAX`、`COMMENT_BODY_MAX`、`POST_IMAGES_MAX`、`POST_IMAGE_BYTES`。
+- `PublicEvent.viewer.event_id`：入场成员也能拿到（原来只有主办方）。
+- PostgreSQL 增量迁移 `0005_event_plaza`：新增 `event_posts`、`event_post_images`（图片字节存库）、`event_post_comments`、`event_post_likes`。
+- 新接口（都在 `/events/{id}/` 下，只有本场成员和主办方）：`GET|POST posts`、`DELETE posts/{postId}`、`PUT posts/{postId}/pin`、`POST posts/{postId}/like`、`GET|POST posts/{postId}/comments`、`DELETE posts/{postId}/comments/{commentId}`、`POST images`、`GET images/{imageId}`、`GET photos`。
+- 受影响：任务 32（页面）。广场内容不进模型、不进推荐。
+
 ## 2026-12-12 · 任务 41 · 找人接入主链路（D49）
 
 - **`match.*` 占位改为稳定契约**（`src/mcp/match.ts`）：`match.find`（服务端跑流水线并直接推简卡）、`match.browse`、`match.get_person`、`match.ask_about`、`match.compare`、`match.feedback`、`match.introduce`（只生成草稿）。新增 `PersonBrief`、`PersonDetail`、`PersonFact`、`PersonCoverage`、`MatchFit`。

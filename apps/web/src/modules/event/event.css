@@ -474,9 +474,9 @@
 }
 
 /*
- * 分区和横向切换条（event-tabs.tsx）。按页面容器的宽度排版，不看浏览器宽度：
- * 放进工作台壳后页面比浏览器窄 280px，只看浏览器宽度会把右栏挤成窄条。
- * 窄：一次显示一个区，切换条吸顶可横滑，先看海报。宽：海报在左固定，右边是标题、关键信息、切换条和当前区。
+ * 版式：海报和基本信息是一块，下面是横向切换条（广场 / 成员 / 活动 / 相册）。
+ * 按页面容器的宽度排版，不看浏览器宽度：放进工作台壳后页面比浏览器窄 280px，只看浏览器宽度会把右栏挤成窄条。
+ * 窄：海报、信息、切换条、当前区依次往下排，切换条吸顶可横滑。宽：海报在左固定，右边是信息、切换条和当前区。
  */
 .ev-frame {
   container: ev / inline-size;
@@ -485,48 +485,35 @@
   --ev-col: 520px;
   gap: 20px;
 }
+/* 窄屏：所有子块直接排在页面这一列里，吸底的操作条才能贯穿整页 */
 .ev-detail {
   display: contents;
 }
+.ev-pane-poster {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+}
+.ev-head {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  width: 100%;
+  max-width: var(--ev-col);
+}
 .ev-pane {
-  display: none;
+  display: flex;
   flex-direction: column;
   gap: 32px;
   width: 100%;
   max-width: var(--ev-col);
   padding-bottom: 28px;
 }
-.ev-page[data-tab="poster"] .ev-pane[data-id="poster"],
-.ev-page[data-tab="info"] .ev-pane[data-id="info"],
-.ev-page[data-tab="agenda"] .ev-pane[data-id="agenda"],
-.ev-page[data-tab="people"] .ev-pane[data-id="people"] {
-  display: flex;
-}
-.ev-pane-poster {
-  align-items: center;
-  padding-bottom: 8px;
-}
-.ev-head {
-  order: -2;
-  width: 100%;
-  max-width: var(--ev-col);
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-}
-.ev-page[data-tab="poster"] .ev-head {
-  display: none;
-}
-/* 看日程、看人的时候，关键信息和按钮收起来，让这一区占满屏 */
-.ev-page[data-tab="agenda"] .ev-facts,
-.ev-page[data-tab="agenda"] .ev-next,
-.ev-page[data-tab="people"] .ev-facts,
-.ev-page[data-tab="people"] .ev-next {
+.ev-pane[hidden] {
   display: none;
 }
 
 .ev-tabs {
-  order: -3;
   position: sticky;
   top: 0;
   z-index: 6;
@@ -593,13 +580,36 @@
   color: #fff;
 }
 
+/* 没入场的人看广场和相册 */
+.ev-locked {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: 36px 20px;
+  border-radius: 24px;
+  background: rgba(255, 255, 255, 0.7);
+  box-shadow: 0 0 0 1px rgba(91, 61, 245, 0.08);
+  text-align: center;
+}
+.ev-locked b {
+  font-size: 28px;
+}
+.ev-locked h2 {
+  font-size: 18px;
+  font-weight: 800;
+}
+.ev-locked p {
+  max-width: 28em;
+  font-size: 14px;
+  color: var(--ev-soft);
+}
+
 @container ev (max-width: 420px) {
   .ev-tabs {
     gap: 6px;
   }
   .ev-tab {
-    padding: 0 13px;
-    font-size: 14px;
+    padding: 0 16px;
   }
 }
 @container ev (min-width: 900px) {
@@ -611,13 +621,11 @@
     padding: 32px clamp(20px, 3cqw, 40px) 0;
   }
   .ev-pane-poster {
-    display: flex;
     position: sticky;
     top: 32px;
     flex: none;
-    width: min(calc((100vh - 64px) * 9 / 16), 40cqw, 520px);
-    min-width: 320px;
-    padding-bottom: 0;
+    width: min(calc((100vh - 64px) * 9 / 16), 38cqw, 500px);
+    min-width: 300px;
   }
   .ev-pane-poster .ev-poster {
     width: 100%;
@@ -629,37 +637,20 @@
     gap: 24px;
     flex: 1;
     min-width: 0;
-    max-width: 580px;
+    max-width: 640px;
     padding-top: 6px;
   }
   .ev-detail > * {
     max-width: none;
   }
-  .ev-page[data-tab="poster"] .ev-head {
-    display: flex;
-  }
-  .ev-page[data-tab="poster"] .ev-pane[data-id="info"] {
-    display: flex;
-  }
   .ev-tabs {
-    order: -1;
-    position: static;
+    position: sticky;
+    top: 0;
     width: auto;
     margin: 0;
-    padding: 0;
-    background: none;
-    backdrop-filter: none;
-    border: 0;
-  }
-  .ev-tab[data-id="poster"] {
-    display: none;
-  }
-  /* 宽屏没有“海报”这一项，默认就是在看基本信息 */
-  .ev-page[data-tab="poster"] .ev-tab[data-id="info"] {
-    border-color: transparent;
-    background: var(--ev-shine);
-    color: #fff;
-    box-shadow: 0 10px 22px -12px rgba(91, 61, 245, 0.7);
+    padding: 10px 0;
+    border-radius: 0;
+    background: rgba(255, 255, 255, 0.9);
   }
   .ev-actions {
     justify-content: flex-start;
