@@ -25,6 +25,43 @@ export const PEOPLE_VISIBILITIES = ["organizer", "members", "public"] as const;
 export const PeopleVisibility = z.enum(PEOPLE_VISIBILITIES);
 export type PeopleVisibility = z.infer<typeof PeopleVisibility>;
 
+/**
+ * 活动主页上的板块设置（主办方在管理页设置，AI 工具不能改）。以后新增板块就在这里加一项，默认开启。
+ * - plaza：广场。posting 决定谁能发帖：members 本场所有成员；organizer 只有主办方（成员仍可评论、点赞）。
+ * - album：相册（汇集广场里的图片）。
+ */
+export const POSTING_RULES = ["members", "organizer"] as const;
+export const PostingRule = z.enum(POSTING_RULES);
+export type PostingRule = z.infer<typeof PostingRule>;
+
+export const EventSettings = z.object({
+  plaza: z.object({ enabled: z.boolean(), posting: PostingRule }),
+  album: z.object({ enabled: z.boolean() }),
+});
+export type EventSettings = z.infer<typeof EventSettings>;
+
+export const DEFAULT_EVENT_SETTINGS: EventSettings = {
+  plaza: { enabled: true, posting: "members" },
+  album: { enabled: true },
+};
+
+/** 修改板块设置时只写要改的项 */
+export const EventSettingsEdit = z
+  .object({
+    plaza: z.object({ enabled: z.boolean(), posting: PostingRule }).partial(),
+    album: z.object({ enabled: z.boolean() }).partial(),
+  })
+  .partial();
+export type EventSettingsEdit = z.infer<typeof EventSettingsEdit>;
+
+/** 把库里存的（可能缺项的）设置补成完整的，新增板块不用改旧数据 */
+export function resolveEventSettings(stored: EventSettingsEdit | null | undefined): EventSettings {
+  return {
+    plaza: { ...DEFAULT_EVENT_SETTINGS.plaza, ...stored?.plaza },
+    album: { ...DEFAULT_EVENT_SETTINGS.album, ...stored?.album },
+  };
+}
+
 /** 现在能不能报名：open 可以；paused 主办方暂停了；closed 已过报名截止时间或活动已结束 */
 export const REGISTRATION_STATES = ["open", "paused", "closed"] as const;
 export const RegistrationState = z.enum(REGISTRATION_STATES);
@@ -99,6 +136,8 @@ export const EventEdit = EventInfo.extend({
   join_deadline: IsoDateTime.nullable(),
   /** 主办方的公告，显示在活动主页上 */
   announcement: text(500),
+  /** 板块设置：广场、相册开不开，谁能发帖 */
+  settings: EventSettingsEdit,
 }).partial();
 export type EventEdit = z.infer<typeof EventEdit>;
 
@@ -114,6 +153,7 @@ export const OwnedEvent = z.object({
   registration_paused: z.boolean(),
   join_deadline: IsoDateTime.nullable(),
   announcement: z.string(),
+  settings: EventSettings,
   info: EventInfo,
   member_count: z.int().nonnegative(),
   pending_count: z.int().nonnegative(),
@@ -126,6 +166,7 @@ export const PublicEvent = z.object({
   join_policy: JoinPolicy,
   people_visibility: PeopleVisibility,
   announcement: z.string(),
+  settings: EventSettings,
   registration: RegistrationState,
   join_deadline: IsoDateTime.nullable(),
   info: EventInfo,
@@ -134,7 +175,7 @@ export const PublicEvent = z.object({
     .object({
       role: EventRole.nullable(),
       state: MemberState.nullable(),
-      /** 只有主办方能拿到，用于进入管理页 */
+      /** 主办方和已入场的成员能拿到：主办方用它进管理页，成员用它进广场。能不能读写由服务端按成员身份判断 */
       event_id: Uuid.nullable(),
     })
     .nullable(),

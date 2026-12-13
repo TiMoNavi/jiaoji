@@ -40,8 +40,22 @@
     {
       "idx": 5,
       "version": "7",
-      "when": 1797126824781,
-      "tag": "0005_builder_sessions",
+      "when": 1797116057304,
+      "tag": "0005_event_plaza",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797128635931,
+      "tag": "0006_event_plaza_objects",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797189382431,
+      "tag": "0007_builder_sessions",
       "breakpoints": true
     }
   ]

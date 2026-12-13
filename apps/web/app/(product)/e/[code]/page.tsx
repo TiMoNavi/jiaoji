@@ -8,13 +8,20 @@ import { WorkspacePage } from "@/components/flow/workspace-page";
 import "@/src/modules/event/event.css";
 import "@/src/modules/event/app.css";
 import "@/src/modules/event/people.css";
+import "@/src/modules/event/plaza.css";
 
 const API_ORIGIN = process.env.API_ORIGIN ?? "http://127.0.0.1:4000";
 
 /** 标签页和分享预览里显示活动名（不带登录信息，只读公开字段） */
-export async function generateMetadata({ params }: { params: Promise<{ code: string }> }): Promise<Metadata> {
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ code: string }>;
+}): Promise<Metadata> {
   const { code } = await params;
-  const response = await fetch(`${API_ORIGIN}/api/invites/${encodeURIComponent(code)}`, { cache: "no-store" }).catch(() => null);
+  const response = await fetch(`${API_ORIGIN}/api/invites/${encodeURIComponent(code)}`, {
+    cache: "no-store",
+  }).catch(() => null);
   if (!response?.ok) return { title: "活动 · 交集" };
   const event = (await response.json()) as PublicEvent;
   return { title: `${event.info.title} · 交集`, description: event.info.subtitle || undefined };

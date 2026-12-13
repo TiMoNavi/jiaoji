@@ -6,7 +6,10 @@ import type { PublicEvent } from "@jiaoji/schema";
 import { CopyButton } from "./copy-button";
 import { describeTime } from "./format";
 import { JoinButton } from "./join-button";
-import { PeopleOrb } from "./people-orb";
+import { Album } from "./album";
+import { EventTabs } from "./event-tabs";
+import { PeopleProvider, PeopleSection } from "./people-orb";
+import { Plaza } from "./plaza";
 import { Poster } from "./poster";
 import { PosterDialog } from "./poster-dialog";
 
@@ -40,7 +43,9 @@ export function EventHome({
 }) {
   const Page = embedded ? "div" : "main";
   const viewer = event.viewer;
-  const inside = !!viewer && (viewer.role === "organizer" || viewer.state === "active");
+  const eventId = viewer?.event_id ?? null;
+  const inside =
+    !!viewer && (viewer.role === "organizer" || viewer.state === "active") && !!eventId;
   const { info, code } = event;
   const time = describeTime(info.starts_at, info.ends_at);
   const facts = [
@@ -53,129 +58,150 @@ export function EventHome({
   ];
 
   return (
-    <Page className="ev ev-page">
-      <section className="ev-poster" aria-label="活动海报">
-        <Poster id="main" info={info} code={code} url={url} />
-      </section>
-
-      <section className="ev-detail">
-        {event.announcement && (
-          <aside className="ev-announce" role="note" aria-label="主办方公告">
-            <b>主办方公告</b>
-            <p>{event.announcement}</p>
-          </aside>
-        )}
-        <header>
-          {info.keywords.length > 0 && (
-            <ul className="ev-tags" aria-label="关键词">
-              {info.keywords.map((word) => (
-                <li key={word}>{word}</li>
-              ))}
-            </ul>
-          )}
-          <h1>{info.title}</h1>
-          {info.subtitle && <p className="ev-lead">{info.subtitle}</p>}
-          <dl className="ev-facts">
-            {facts.map((fact) => (
-              <div key={fact.label}>
-                <dt>{fact.label}</dt>
-                <dd>
-                  {fact.value}
-                  {fact.note && <small>{fact.note}</small>}
-                </dd>
-              </div>
-            ))}
-          </dl>
-        </header>
-
-        {inside && (
-          <nav className="ev-next" aria-label="接下来">
-            {ended ? (
-              <p>这场活动已经结束。你的画像还在，找人已经关闭。</p>
-            ) : (
-              <>
-                <a className="ev-primary" href="/find">
-                  让 AI 帮我找人
-                </a>
-                <a className="ev-ghost" href="/chat">
-                  完善我的画像
-                </a>
-              </>
-            )}
-          </nav>
-        )}
-
-        <PeopleOrb code={code} />
-
-        <div className="ev-about">
-          <h2>活动简介</h2>
-          {info.description.split(/\n+/).map((paragraph, index) => (
-            <p key={index}>{paragraph}</p>
-          ))}
-        </div>
-
-        {info.highlights.length > 0 && (
-          <div>
-            <h2>活动亮点</h2>
-            <ul className="ev-highlights">
-              {info.highlights.map((item, index) => {
-                const style = HIGHLIGHT_STYLES[index % HIGHLIGHT_STYLES.length]!;
-                return (
-                  <li key={index} style={{ background: style.color }}>
-                    <svg viewBox="0 0 24 24" aria-hidden="true">
-                      <path d={style.icon} />
-                    </svg>
-                    <b>{item.title}</b>
-                    {item.text && <span>{item.text}</span>}
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
-        )}
-
-        {info.agenda.length > 0 && (
-          <div>
-            <h2>活动安排</h2>
-            <ol className="ev-agenda">
-              {info.agenda.map((item, index) => (
-                <li key={index}>
-                  <time>{item.time}</time>
-                  <span>{item.title}</span>
-                </li>
-              ))}
-            </ol>
-          </div>
-        )}
-
-        {info.notes.length > 0 && (
-          <div>
-            <h2>参与须知</h2>
-            <ul className="ev-notes">
-              {info.notes.map((note, index) => (
-                <li key={index}>{note}</li>
-              ))}
-            </ul>
-          </div>
-        )}
-
-        <div className="ev-invite">
-          <div>
-            <div className="ev-invite-label">
-              {info.organizer_name ? `主办：${info.organizer_name} · ` : ""}邀请码
+    <Page className="ev ev-frame">
+      <PeopleProvider code={code}>
+        <EventTabs
+          inside={inside}
+          settings={event.settings}
+          defaultTab={inside ? "plaza" : "about"}
+          poster={
+            <div className="ev-poster">
+              <Poster id="main" info={info} code={code} url={url} />
             </div>
-            <div className="ev-invite-code">{code}</div>
-          </div>
-          <CopyButton value={code} />
-        </div>
+          }
+          head={
+            <>
+              {event.announcement && (
+                <aside className="ev-announce" role="note" aria-label="主办方公告">
+                  <b>主办方公告</b>
+                  <p>{event.announcement}</p>
+                </aside>
+              )}
+              <header>
+                {info.keywords.length > 0 && (
+                  <ul className="ev-tags" aria-label="关键词">
+                    {info.keywords.map((word) => (
+                      <li key={word}>{word}</li>
+                    ))}
+                  </ul>
+                )}
+                <h1>{info.title}</h1>
+                {info.subtitle && <p className="ev-lead">{info.subtitle}</p>}
+                <dl className="ev-facts">
+                  {facts.map((fact) => (
+                    <div key={fact.label}>
+                      <dt>{fact.label}</dt>
+                      <dd>
+                        {fact.value}
+                        {fact.note && <small>{fact.note}</small>}
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+              </header>
+              {inside && (
+                <nav className="ev-next" aria-label="接下来">
+                  {ended ? (
+                    <p>这场活动已经结束。你的画像还在，找人已经关闭。</p>
+                  ) : (
+                    <>
+                      <a className="ev-primary" href="/find">
+                        让 AI 帮我找人
+                      </a>
+                      <a className="ev-ghost" href="/chat">
+                        完善我的画像
+                      </a>
+                    </>
+                  )}
+                </nav>
+              )}
+              <div className="ev-about">
+                <h2>活动简介</h2>
+                {info.description.split(/\n+/).map((paragraph, index) => (
+                  <p key={index}>{paragraph}</p>
+                ))}
+              </div>
+            </>
+          }
+          panels={{
+            plaza: eventId ? (
+              <Plaza
+                eventId={eventId}
+                organizer={viewer?.role === "organizer"}
+                canPost={viewer?.role === "organizer" || event.settings.plaza.posting === "members"}
+              />
+            ) : null,
+            people: <PeopleSection code={code} />,
+            about: (
+              <>
+                {info.highlights.length > 0 && (
+                  <div>
+                    <h2>活动亮点</h2>
+                    <ul className="ev-highlights">
+                      {info.highlights.map((item, index) => {
+                        const style = HIGHLIGHT_STYLES[index % HIGHLIGHT_STYLES.length]!;
+                        return (
+                          <li key={index} style={{ background: style.color }}>
+                            <svg viewBox="0 0 24 24" aria-hidden="true">
+                              <path d={style.icon} />
+                            </svg>
+                            <b>{item.title}</b>
+                            {item.text && <span>{item.text}</span>}
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </div>
+                )}
 
-        <div className="ev-actions">
-          <PosterDialog title={info.title} className="ev-ghost">
-            <Poster id="share" info={info} code={code} url={url} />
-          </PosterDialog>
-          <JoinButton event={event} ended={ended} />
-        </div>
-      </section>
+                {info.agenda.length > 0 && (
+                  <div>
+                    <h2>活动安排</h2>
+                    <ol className="ev-agenda">
+                      {info.agenda.map((item, index) => (
+                        <li key={index}>
+                          <time>{item.time}</time>
+                          <span>{item.title}</span>
+                        </li>
+                      ))}
+                    </ol>
+                  </div>
+                )}
+
+                {info.notes.length > 0 && (
+                  <div>
+                    <h2>参与须知</h2>
+                    <ul className="ev-notes">
+                      {info.notes.map((note, index) => (
+                        <li key={index}>{note}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+                <div className="ev-invite">
+                  <div>
+                    <div className="ev-invite-label">
+                      {info.organizer_name ? `主办：${info.organizer_name} · ` : ""}邀请码
+                    </div>
+                    <div className="ev-invite-code">{code}</div>
+                  </div>
+                  <CopyButton value={code} />
+                </div>
+              </>
+            ),
+            album: eventId ? <Album eventId={eventId} /> : null,
+          }}
+          actions={
+            <div className="ev-actions">
+              <PosterDialog title={info.title} className="ev-ghost">
+                <Poster id="share" info={info} code={code} url={url} />
+              </PosterDialog>
+              <JoinButton event={event} ended={ended} />
+            </div>
+          }
+        />
+      </PeopleProvider>
     </Page>
   );
 }

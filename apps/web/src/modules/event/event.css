@@ -4,18 +4,53 @@
  * 基础重置。活动页原来挂在带 Tailwind 的根布局下，靠它的 preflight；并进原型的产品布局后没有了，这里补上。
  * 用 :where() 不占优先级，下面任何一条规则都能覆盖它。
  */
-:where(.ev, .ev *, .ev ::before, .ev ::after) { box-sizing: border-box; margin: 0; padding: 0; border: 0 solid; }
-:where(.ev) a { color: inherit; text-decoration: inherit; }
-:where(.ev) :is(ul, ol, menu) { list-style: none; }
-:where(.ev) :is(h1, h2, h3, h4, h5, h6) { font-size: inherit; font-weight: inherit; }
-:where(.ev) :is(img, svg, video, canvas) { display: block; vertical-align: middle; max-width: 100%; }
-:where(.ev) :is(button, input, select, textarea) { font: inherit; color: inherit; background: transparent; }
-:where(.ev) :is(button, [role="button"], summary) { cursor: pointer; }
-:where(.ev) textarea { resize: vertical; }
-:where(.ev) ::placeholder { color: #a5a2b5; opacity: 1; }
+:where(.ev, .ev *, .ev ::before, .ev ::after) {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  border: 0 solid;
+}
+:where(.ev) a {
+  color: inherit;
+  text-decoration: inherit;
+}
+:where(.ev) :is(ul, ol, menu) {
+  list-style: none;
+}
+:where(.ev) :is(h1, h2, h3, h4, h5, h6) {
+  font-size: inherit;
+  font-weight: inherit;
+}
+:where(.ev) :is(img, svg, video, canvas) {
+  display: block;
+  vertical-align: middle;
+  max-width: 100%;
+}
+:where(.ev) :is(button, input, select, textarea) {
+  font: inherit;
+  color: inherit;
+  background: transparent;
+}
+:where(.ev) :is(button, [role="button"], summary) {
+  cursor: pointer;
+}
+:where(.ev) textarea {
+  resize: vertical;
+}
+:where(.ev) ::placeholder {
+  color: #a5a2b5;
+  opacity: 1;
+}
 
 /* 表单：和原型输入框一个风格，白底、细线、聚焦时紫色描边 */
-.ap-label { display: flex; align-items: baseline; gap: 6px; font-size: 14px; font-weight: 600; color: var(--ev-ink, #17142e); }
+.ap-label {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ev-ink, #17142e);
+}
 .ap-input,
 .ap-textarea,
 .ap-select {
@@ -28,21 +63,49 @@
   background: rgba(255, 255, 255, 0.78);
   font-size: 16px;
   line-height: 1.5;
-  transition: border-color 0.2s, box-shadow 0.2s, background 0.2s;
+  transition:
+    border-color 0.2s,
+    box-shadow 0.2s,
+    background 0.2s;
 }
 .ap-input:hover,
 .ap-textarea:hover,
-.ap-select:hover { border-color: rgba(91, 61, 245, 0.28); }
+.ap-select:hover {
+  border-color: rgba(91, 61, 245, 0.28);
+}
 .ap-input:focus,
 .ap-textarea:focus,
-.ap-select:focus { outline: none; border-color: #5b3df5; background: #fff; box-shadow: 0 0 0 4px rgba(91, 61, 245, 0.12); }
-.ap-input[aria-invalid="true"] { border-color: #c02659; }
-.ap-input:disabled { opacity: 0.5; }
+.ap-select:focus {
+  outline: none;
+  border-color: #5b3df5;
+  background: #fff;
+  box-shadow: 0 0 0 4px rgba(91, 61, 245, 0.12);
+}
+.ap-input[aria-invalid="true"] {
+  border-color: #c02659;
+}
+.ap-input:disabled {
+  opacity: 0.5;
+}
 
 /* 放在工作台壳里时：内容区自己滚动，背景交给壳 */
-.tp-page.ev { min-height: 0; height: 100%; overflow-y: auto; overscroll-behavior: contain; background: none; line-height: 1.7; }
-.tp-page .ap-main { max-width: 1040px; padding: 28px 28px 80px; }
-@media (max-width: 900px) { .tp-page .ap-main { padding: 64px 16px 72px; } }
+.tp-page.ev {
+  min-height: 0;
+  height: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: none;
+  line-height: 1.7;
+}
+.tp-page .ap-main {
+  max-width: 1040px;
+  padding: 28px 28px 80px;
+}
+@media (max-width: 900px) {
+  .tp-page .ap-main {
+    padding: 64px 16px 72px;
+  }
+}
 
 .ev {
   --ev-ink: #17142e;
@@ -64,7 +127,7 @@
   flex-direction: column;
   align-items: center;
   gap: 32px;
-  padding: 12px 16px 112px;
+  padding: 12px 16px 0;
 }
 
 .ev-poster {
@@ -174,7 +237,7 @@
 
 .ev-highlights {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
 }
 .ev-highlights li {
@@ -318,10 +381,11 @@
 }
 
 .ev-actions {
-  position: fixed;
-  left: 0;
-  right: 0;
+  position: sticky;
   bottom: 0;
+  order: 9;
+  width: calc(100% + 32px);
+  margin: 0 -16px;
   z-index: 5;
   display: flex;
   justify-content: center;
@@ -409,35 +473,198 @@
   text-align: center;
 }
 
-@media (min-width: 900px) {
+/*
+ * 版式：海报和基本信息是一块，下面是横向切换条（广场 / 成员 / 活动 / 相册）。
+ * 按页面容器的宽度排版，不看浏览器宽度：放进工作台壳后页面比浏览器窄 280px，只看浏览器宽度会把右栏挤成窄条。
+ * 窄：海报、信息、切换条、当前区依次往下排，切换条吸顶可横滑。宽：海报在左固定，右边是信息、切换条和当前区。
+ */
+.ev-frame {
+  container: ev / inline-size;
+}
+.ev-page {
+  --ev-col: 520px;
+  gap: 20px;
+}
+/* 窄屏：所有子块直接排在页面这一列里，吸底的操作条才能贯穿整页 */
+.ev-detail {
+  display: contents;
+}
+.ev-pane-poster {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+}
+.ev-head {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  width: 100%;
+  max-width: var(--ev-col);
+}
+.ev-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+  width: 100%;
+  max-width: var(--ev-col);
+  padding-bottom: 28px;
+}
+.ev-pane[hidden] {
+  display: none;
+}
+
+.ev-tabs {
+  position: sticky;
+  top: 0;
+  z-index: 6;
+  display: flex;
+  gap: 8px;
+  width: calc(100% + 32px);
+  margin: 0 -16px;
+  padding: 10px 16px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  background: rgba(255, 255, 255, 0.86);
+  backdrop-filter: blur(14px);
+  border-bottom: 1px solid var(--ev-line);
+}
+.ev-tabs::-webkit-scrollbar {
+  display: none;
+}
+.ev-tab {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 0 18px;
+  border-radius: 99px;
+  border: 1px solid var(--ev-line);
+  background: #fff;
+  color: var(--ev-soft);
+  font: inherit;
+  font-size: 14.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition:
+    background 0.18s,
+    color 0.18s,
+    box-shadow 0.18s;
+}
+.ev-tab:hover {
+  color: var(--ev-ink);
+}
+.ev-tab[aria-selected="true"] {
+  border-color: transparent;
+  background: var(--ev-shine);
+  color: #fff;
+  box-shadow: 0 10px 22px -12px rgba(91, 61, 245, 0.7);
+}
+.ev-tab:focus-visible {
+  outline: 3px solid rgba(91, 61, 245, 0.35);
+  outline-offset: 2px;
+}
+.ev-tab em {
+  min-width: 20px;
+  padding: 0 6px;
+  border-radius: 99px;
+  background: rgba(91, 61, 245, 0.12);
+  color: var(--ev-violet);
+  font-style: normal;
+  font-size: 12px;
+  line-height: 20px;
+  text-align: center;
+}
+.ev-tab[aria-selected="true"] em {
+  background: rgba(255, 255, 255, 0.28);
+  color: #fff;
+}
+
+/* 没入场的人看广场和相册 */
+.ev-locked {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: 36px 20px;
+  border-radius: 24px;
+  background: rgba(255, 255, 255, 0.7);
+  box-shadow: 0 0 0 1px rgba(91, 61, 245, 0.08);
+  text-align: center;
+}
+.ev-locked b {
+  font-size: 28px;
+}
+.ev-locked h2 {
+  font-size: 18px;
+  font-weight: 800;
+}
+.ev-locked p {
+  max-width: 28em;
+  font-size: 14px;
+  color: var(--ev-soft);
+}
+
+@container ev (max-width: 420px) {
+  .ev-tabs {
+    gap: 6px;
+  }
+  .ev-tab {
+    padding: 0 16px;
+  }
+}
+@container ev (min-width: 900px) {
   .ev-page {
     flex-direction: row;
     justify-content: center;
     align-items: flex-start;
-    gap: clamp(40px, 6vw, 88px);
-    padding: 32px 40px 0;
+    gap: clamp(32px, 5cqw, 80px);
+    padding: 32px clamp(20px, 3cqw, 40px) 0;
   }
-  .ev-poster {
+  .ev-pane-poster {
     position: sticky;
     top: 32px;
-    width: min(calc((100vh - 64px) * 9 / 16), 42vw, 540px);
-    min-width: 340px;
+    flex: none;
+    width: min(calc((100vh - 64px) * 9 / 16), 38cqw, 500px);
+    min-width: 300px;
+  }
+  .ev-pane-poster .ev-poster {
+    width: 100%;
+    min-width: 0;
   }
   .ev-detail {
-    max-width: 580px;
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+    flex: 1;
+    min-width: 0;
+    max-width: 640px;
     padding-top: 6px;
   }
-  .ev-highlights {
-    grid-template-columns: repeat(4, 1fr);
+  .ev-detail > * {
+    max-width: none;
+  }
+  .ev-tabs {
+    position: sticky;
+    top: 0;
+    width: auto;
+    margin: 0;
+    padding: 10px 0;
+    border-radius: 0;
+    background: rgba(255, 255, 255, 0.9);
   }
   .ev-actions {
-    position: sticky;
     justify-content: flex-start;
+    width: auto;
+    margin: -16px 0 0;
     padding: 16px 0 24px;
-    margin-top: -16px;
     border: 0;
     background: linear-gradient(transparent, #fff 32%);
     backdrop-filter: none;
+  }
+}
+@container ev (min-width: 1100px) {
+  .ev-highlights {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
 
@@ -566,13 +793,39 @@
   }
 }
 
-.ev-empty-title { font-size: 20px; font-weight: 700; }
+.ev-empty-title {
+  font-size: 20px;
+  font-weight: 700;
+}
 
 /* 成员视角：主页上的“接下来” */
-.ev-next { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
-.ev-next p { font-size: 14px; color: #6e6c7e; }
+.ev-next {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.ev-next p {
+  font-size: 14px;
+  color: #6e6c7e;
+}
 
 /* 主办方公告 */
-.ev-announce { display: grid; gap: 4px; padding: 12px 16px; border-radius: 16px; background: linear-gradient(115deg, #fff7dc, #ffe9f3); color: #5a3b00; box-shadow: 0 0 0 1px rgba(255, 170, 0, 0.18); }
-.ev-announce b { font-size: 12.5px; letter-spacing: 0.04em; }
-.ev-announce p { font-size: 14.5px; line-height: 1.6; white-space: pre-wrap; }
+.ev-announce {
+  display: grid;
+  gap: 4px;
+  padding: 12px 16px;
+  border-radius: 16px;
+  background: linear-gradient(115deg, #fff7dc, #ffe9f3);
+  color: #5a3b00;
+  box-shadow: 0 0 0 1px rgba(255, 170, 0, 0.18);
+}
+.ev-announce b {
+  font-size: 12.5px;
+  letter-spacing: 0.04em;
+}
+.ev-announce p {
+  font-size: 14.5px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+}

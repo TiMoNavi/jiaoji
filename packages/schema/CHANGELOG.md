@@ -15,8 +15,24 @@
 - **`profile.propose`**（`mcp/profile.ts`，**不兼容改动**）：`add` 必须带 `origin`（`said | material | inferred`），可带 `quote`（≤200 字原话，服务端去对话记录或资料里核对，对不上按推断处理）；`src` 改为可选（缺省为本轮访谈）。`set` 可带 `origin`、`quote`；`remove.src` 可选。新增两种操作：`pick {card, choices[]}`（把本人在选项卡上点中的写进页面）和 `confirm {fact}`（本人在确认卡之后回过话才被接受）。`ProposeResult.applied[]` 增加 `needs_confirm`、`choice`、`note`。
 - **`ui.*` 新增四个访谈工具**（`mcp/ui.ts`）：`ui.ask`（1–3 个问题，选项可带 `writes`，本人点选后由服务端直接写入页面）、`ui.confirm_facts`（确认卡）、`ui.show_preview`（预览卡）、`ui.set_stage`（切阶段；`publish` 不能由 AI 切）。`UiDirective` 联合增加对应四个分支。
 - **新增 `PROFILE_STAGES` 与 `ProfileStage`**（`flow.ts`）：opening / experience / purpose / extras / review / publish，对应 P1–P7。
-- PostgreSQL 增量迁移 `0005_builder_sessions`：新增 `builder_sessions`（每人一行：阶段、已发的卡片、联系方式面板是否打开过、绑定的活动）。
+- PostgreSQL 增量迁移 `0007_builder_sessions`（并入 main 时由 0005 重编号，SQL 不变）：新增 `builder_sessions`（每人一行：阶段、已发的卡片、联系方式面板是否打开过、绑定的活动）。
 - 受影响：任务 14/23（渲染 `ui.ask`、`ui.confirm_facts`、`ui.show_preview`；调用 `/me/profile/draft` 等接口）、22（Skill 与实验台工具名已一致）、20（Amber 渲染 `purpose`）、`mocks`、`tools/eval-profile`（`add` 补 `origin`）。
+
+## 2026-12-12 · 任务 30 / 32 · 广场图片上对象存储、帖子编辑与公告、板块设置（D51）
+
+- 新增 `PostKind`（`post` | `announcement`）、`UpdatePost`、`PostFilter`；`CreatePost` 增加 `kind`（默认 `post`）；`EventPost` 增加 `kind`、`edited_at`、`can_edit`。
+- 新增 `EventSettings`、`EventSettingsEdit`、`PostingRule`、`DEFAULT_EVENT_SETTINGS`、`resolveEventSettings`；`EventEdit` 增加 `settings`（只传要改的项）；`OwnedEvent` 和 `PublicEvent` 增加 `settings`（完整）。
+- PostgreSQL 增量迁移 `0006_event_plaza_objects`：`event_post_images.bytes` 换成 `storage_key`（旧的本地阶段图片清空）；`event_posts` 增加 `kind`、`edited_at`；`events` 增加 `settings`（jsonb，默认 `{}`）。
+- 新接口：`GET|PATCH /events/{id}/posts/{postId}`；`GET /events/{id}/posts` 增加 `kind`、`mine` 查询参数。
+- 受影响：任务 32（页面）；部署需要配置 `S3_*`（和材料模块共用）才有图片功能。
+
+## 2026-12-12 · 任务 30 / 32 · 活动广场（D50）
+
+- 新增 `event-plaza.ts`：`CreatePost`、`EventPost`、`PostPage`、`CreateComment`、`PostComment(s)`、`PostLike`、`PostPin`、`UploadedImage`、`PostImage`、`EventPhotos`、`PlazaAuthor`，以及常量 `POST_BODY_MAX`、`COMMENT_BODY_MAX`、`POST_IMAGES_MAX`、`POST_IMAGE_BYTES`。
+- `PublicEvent.viewer.event_id`：入场成员也能拿到（原来只有主办方）。
+- PostgreSQL 增量迁移 `0005_event_plaza`：新增 `event_posts`、`event_post_images`（图片字节存库）、`event_post_comments`、`event_post_likes`。
+- 新接口（都在 `/events/{id}/` 下，只有本场成员和主办方）：`GET|POST posts`、`DELETE posts/{postId}`、`PUT posts/{postId}/pin`、`POST posts/{postId}/like`、`GET|POST posts/{postId}/comments`、`DELETE posts/{postId}/comments/{commentId}`、`POST images`、`GET images/{imageId}`、`GET photos`。
+- 受影响：任务 32（页面）。广场内容不进模型、不进推荐。
 
 ## 2026-12-12 · 任务 41 · 找人接入主链路（D49）
 

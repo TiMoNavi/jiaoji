@@ -1,8 +1,18 @@
 /* 活动主页“都有谁”：人球、弹幕、闪现和名单。配色沿用首页的紫、蓝、粉和青柠。 */
 
-.ev-people { display: grid; gap: 10px; }
-.ev-people-head { display: grid; gap: 4px; }
-.ev-people-head h2 { font-size: 20px; font-weight: 800; letter-spacing: -0.01em; }
+.ev-people {
+  display: grid;
+  gap: 10px;
+}
+.ev-people-head {
+  display: grid;
+  gap: 4px;
+}
+.ev-people-head h2 {
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
 .ev-people-head em {
   font-style: normal;
   background: linear-gradient(100deg, #5b3df5, #c13fd8 55%, #ff62bd);
@@ -10,12 +20,28 @@
   background-clip: text;
   color: transparent;
 }
-.ev-people-head p { font-size: 14px; color: var(--ev-soft, #5b5775); }
+.ev-people-head p {
+  font-size: 14px;
+  color: var(--ev-soft, #5b5775);
+}
 
 /* 舞台：弹幕在后，星球在中间 */
-.ev-orb-stage { position: relative; isolation: isolate; height: clamp(320px, 46vw, 400px); margin: 0 -8px; }
-.ev-orb { position: absolute; inset: 0; touch-action: none; cursor: grab; user-select: none; }
-.ev-orb:active { cursor: grabbing; }
+.ev-orb-stage {
+  position: relative;
+  isolation: isolate;
+  height: clamp(300px, 62cqw, 420px);
+  margin: 0 -8px;
+}
+.ev-orb {
+  position: absolute;
+  inset: 0;
+  touch-action: none;
+  cursor: grab;
+  user-select: none;
+}
+.ev-orb:active {
+  cursor: grabbing;
+}
 
 /* 中心发光的星球：渐变球体 + 呼吸的光晕 */
 .ev-orb-core {
@@ -42,13 +68,30 @@
   position: absolute;
   inset: -28%;
   border-radius: 50%;
-  background: conic-gradient(from 0deg, transparent, rgba(217, 248, 95, 0.4), transparent 30%, rgba(63, 169, 255, 0.35), transparent 60%, rgba(255, 98, 189, 0.35), transparent);
+  background: conic-gradient(
+    from 0deg,
+    transparent,
+    rgba(217, 248, 95, 0.4),
+    transparent 30%,
+    rgba(63, 169, 255, 0.35),
+    transparent 60%,
+    rgba(255, 98, 189, 0.35),
+    transparent
+  );
   filter: blur(18px);
   animation: ev-orb-turn 14s linear infinite;
   z-index: -1;
 }
-@keyframes ev-orb-breathe { 50% { scale: 1.06; } }
-@keyframes ev-orb-turn { to { rotate: 1turn; } }
+@keyframes ev-orb-breathe {
+  50% {
+    scale: 1.06;
+  }
+}
+@keyframes ev-orb-turn {
+  to {
+    rotate: 1turn;
+  }
+}
 
 /* 两道倾斜的轨道线，像首页那颗星球的光环 */
 .ev-orb-ring {
@@ -61,13 +104,27 @@
   rotate: -14deg;
   border-radius: 50%;
   border: 1.5px solid transparent;
-  background: linear-gradient(90deg, rgba(123, 92, 255, 0.55), rgba(63, 169, 255, 0.4), rgba(255, 98, 189, 0.5)) border-box;
-  -webkit-mask: linear-gradient(#000 0 0) padding-box exclude, linear-gradient(#000 0 0);
-  mask: linear-gradient(#000 0 0) padding-box exclude, linear-gradient(#000 0 0);
+  background: linear-gradient(
+      90deg,
+      rgba(123, 92, 255, 0.55),
+      rgba(63, 169, 255, 0.4),
+      rgba(255, 98, 189, 0.5)
+    )
+    border-box;
+  -webkit-mask:
+    linear-gradient(#000 0 0) padding-box exclude,
+    linear-gradient(#000 0 0);
+  mask:
+    linear-gradient(#000 0 0) padding-box exclude,
+    linear-gradient(#000 0 0);
   opacity: 0.55;
   pointer-events: none;
 }
-.ev-orb-ring-2 { width: min(70%, 340px); rotate: 22deg; opacity: 0.35; }
+.ev-orb-ring-2 {
+  width: min(70%, 340px);
+  rotate: 22deg;
+  opacity: 0.35;
+}
 
 /* 球面上的人 */
 .ev-orb-person {
@@ -80,7 +137,9 @@
   padding: 3px 11px 3px 3px;
   border-radius: 99px;
   background: rgba(255, 255, 255, 0.82);
-  box-shadow: 0 6px 18px -10px rgba(70, 40, 160, 0.55), 0 0 0 1px rgba(91, 61, 245, 0.08);
+  box-shadow:
+    0 6px 18px -10px rgba(70, 40, 160, 0.55),
+    0 0 0 1px rgba(91, 61, 245, 0.08);
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
   font-size: 13.5px;
@@ -88,7 +147,10 @@
   white-space: nowrap;
   color: #17142e;
   will-change: transform, opacity;
-  transition: box-shadow 0.4s, background 0.4s, color 0.4s;
+  transition:
+    box-shadow 0.4s,
+    background 0.4s,
+    color 0.4s;
 }
 .ev-orb-person b {
   display: grid;
@@ -100,8 +162,17 @@
   font-size: 12px;
   font-weight: 700;
 }
-.ev-orb-person[data-back] { color: transparent; padding-right: 3px; gap: 0; font-size: 0; }
-.ev-orb-person[data-organizer] { box-shadow: 0 6px 18px -10px rgba(70, 40, 160, 0.55), 0 0 0 1.5px rgba(91, 61, 245, 0.45); }
+.ev-orb-person[data-back] {
+  color: transparent;
+  padding-right: 3px;
+  gap: 0;
+  font-size: 0;
+}
+.ev-orb-person[data-organizer] {
+  box-shadow:
+    0 6px 18px -10px rgba(70, 40, 160, 0.55),
+    0 0 0 1.5px rgba(91, 61, 245, 0.45);
+}
 /* 被点亮的那位：彩色光圈 + 放大 */
 .ev-orb-person[data-spot] {
   color: #fff;
@@ -109,10 +180,19 @@
   padding-right: 13px;
   gap: 6px;
   background: linear-gradient(100deg, #5b3df5, #b43fe0 55%, #ff62bd);
-  box-shadow: 0 0 0 4px rgba(217, 248, 95, 0.55), 0 0 32px 8px rgba(180, 63, 224, 0.5);
+  box-shadow:
+    0 0 0 4px rgba(217, 248, 95, 0.55),
+    0 0 32px 8px rgba(180, 63, 224, 0.5);
   animation: ev-spot 2.6s ease-out;
 }
-@keyframes ev-spot { 0% { filter: brightness(1.6); } 30% { filter: brightness(1); } }
+@keyframes ev-spot {
+  0% {
+    filter: brightness(1.6);
+  }
+  30% {
+    filter: brightness(1);
+  }
+}
 
 /* 看不到名单时的匿名光点 */
 .ev-orb-dot {
@@ -137,7 +217,9 @@
   mask-image: linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent);
   pointer-events: none;
 }
-.ev-orb-lane { overflow: hidden; }
+.ev-orb-lane {
+  overflow: hidden;
+}
 .ev-orb-track {
   display: flex;
   gap: 34px;
@@ -145,36 +227,364 @@
   animation: ev-drift calc(38s + var(--lane) * 9s) linear infinite;
   animation-direction: var(--dir, normal);
 }
-.ev-orb-lane:nth-child(2) .ev-orb-track { --dir: reverse; padding-left: 80px; }
-.ev-orb-track span { font-size: 15px; font-weight: 700; color: rgba(91, 61, 245, 0.16); }
-.ev-orb-lane:nth-child(2) span { color: rgba(255, 98, 189, 0.16); }
-.ev-orb-lane:nth-child(3) span { color: rgba(63, 169, 255, 0.18); }
-@keyframes ev-drift { to { translate: -50% 0; } }
+.ev-orb-lane:nth-child(2) .ev-orb-track {
+  --dir: reverse;
+  padding-left: 80px;
+}
+.ev-orb-track span {
+  font-size: 15px;
+  font-weight: 700;
+  color: rgba(91, 61, 245, 0.16);
+}
+.ev-orb-lane:nth-child(2) span {
+  color: rgba(255, 98, 189, 0.16);
+}
+.ev-orb-lane:nth-child(3) span {
+  color: rgba(63, 169, 255, 0.18);
+}
+@keyframes ev-drift {
+  to {
+    translate: -50% 0;
+  }
+}
 
 /* 闪现的一句话 */
-.ev-orb-flash { position: absolute; left: 0; right: 0; bottom: 4px; min-height: 24px; text-align: center; font-size: 14px; font-weight: 600; color: #4330b8; pointer-events: none; }
-.ev-orb-flash span { display: inline-block; padding: 3px 14px; border-radius: 99px; background: rgba(255, 255, 255, 0.7); animation: ev-flash 2.6s ease-out both; }
-@keyframes ev-flash { 0% { opacity: 0; translate: 0 8px; filter: blur(4px); } 14%, 78% { opacity: 1; translate: 0 0; filter: none; } 100% { opacity: 0; translate: 0 -6px; } }
+.ev-orb-flash {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 4px;
+  min-height: 24px;
+  text-align: center;
+  font-size: 14px;
+  font-weight: 600;
+  color: #4330b8;
+  pointer-events: none;
+}
+.ev-orb-flash span {
+  display: inline-block;
+  padding: 3px 14px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.7);
+  animation: ev-flash 2.6s ease-out both;
+}
+@keyframes ev-flash {
+  0% {
+    opacity: 0;
+    translate: 0 8px;
+    filter: blur(4px);
+  }
+  14%,
+  78% {
+    opacity: 1;
+    translate: 0 0;
+    filter: none;
+  }
+  100% {
+    opacity: 0;
+    translate: 0 -6px;
+  }
+}
 
 /* 名单 */
-.ev-people-list { display: grid; gap: 12px; }
-.ev-people-list ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 8px; }
+.ev-people-list {
+  display: grid;
+  gap: 12px;
+}
+.ev-people-list ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+  gap: 8px;
+}
 .ev-people-list li {
+  min-width: 0;
+}
+.ev-people-list li button {
   display: flex;
   align-items: center;
   gap: 8px;
+  width: 100%;
   min-width: 0;
+  min-height: 44px;
   padding: 8px 10px;
+  border: 0;
   border-radius: 14px;
-  background: rgba(255, 255, 255, 0.6);
-  box-shadow: 0 0 0 1px rgba(91, 61, 245, 0.06);
+  background: rgba(255, 255, 255, 0.7);
+  box-shadow: 0 0 0 1px rgba(91, 61, 245, 0.08);
+  color: inherit;
+  font: inherit;
   font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    box-shadow 0.18s,
+    transform 0.18s;
 }
-.ev-people-list li span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ev-people-list li b { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; color: #fff; font-size: 12.5px; font-weight: 700; }
-.ev-people-list li small { flex: none; margin-left: auto; padding: 1px 7px; border-radius: 99px; background: #efebff; color: #5b3df5; font-size: 11px; font-weight: 600; }
-.ev-people-more { justify-self: center; }
+.ev-people-list li button:hover {
+  box-shadow:
+    0 0 0 1.5px rgba(91, 61, 245, 0.4),
+    0 10px 22px -16px rgba(91, 61, 245, 0.6);
+  transform: translateY(-1px);
+}
+.ev-people-list li button:focus-visible {
+  outline: 3px solid rgba(91, 61, 245, 0.35);
+  outline-offset: 2px;
+}
+.ev-people-list li span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ev-people-list li b {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  color: #fff;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+.ev-people-list li small {
+  flex: none;
+  margin-left: auto;
+  padding: 1px 7px;
+  border-radius: 99px;
+  background: #efebff;
+  color: #5b3df5;
+  font-size: 11px;
+  font-weight: 600;
+}
+.ev-people-more {
+  justify-self: center;
+}
 
 @media (prefers-reduced-motion: reduce) {
-  .ev-orb-core, .ev-orb-core i, .ev-orb-track, .ev-orb-person[data-spot], .ev-orb-flash span { animation: none; }
+  .ev-orb-core,
+  .ev-orb-core i,
+  .ev-orb-track,
+  .ev-orb-person[data-spot],
+  .ev-orb-flash span {
+    animation: none;
+  }
+}
+
+/* 星球 / 名单切换和搜索 */
+.ev-people-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.ev-seg {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 99px;
+  background: rgba(91, 61, 245, 0.08);
+}
+.ev-seg button {
+  min-height: 34px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 99px;
+  background: none;
+  color: var(--ev-soft, #5b5775);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.ev-seg button[aria-pressed="true"] {
+  background: #fff;
+  color: var(--ev-violet, #5b3df5);
+  box-shadow: 0 4px 12px -6px rgba(91, 61, 245, 0.5);
+}
+.ev-seg button:focus-visible {
+  outline: 3px solid rgba(91, 61, 245, 0.35);
+  outline-offset: 1px;
+}
+.ev-people-search {
+  flex: 1;
+  min-width: 140px;
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1px solid var(--ev-line, #e9e6f5);
+  border-radius: 99px;
+  background: #fff;
+  font: inherit;
+  font-size: 14px;
+}
+.ev-people-search:focus {
+  outline: none;
+  border-color: #5b3df5;
+  box-shadow: 0 0 0 4px rgba(91, 61, 245, 0.12);
+}
+.ev-people-empty {
+  padding: 28px 0;
+  text-align: center;
+  font-size: 14px;
+  color: var(--ev-soft, #5b5775);
+}
+.ev-orb-person[role="button"] {
+  cursor: pointer;
+}
+.ev-orb-person[role="button"]:focus-visible {
+  outline: 3px solid rgba(91, 61, 245, 0.45);
+  outline-offset: 2px;
+  border-radius: 99px;
+}
+
+/* 简卡 */
+.ev-person-dialog {
+  margin: auto;
+  width: 100%;
+  max-width: min(420px, calc(100vw - 24px));
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ev-ink, #17142e);
+  overflow: visible;
+}
+.ev-person-dialog::backdrop {
+  background: rgba(23, 20, 46, 0.42);
+  backdrop-filter: blur(6px);
+}
+.ev-person {
+  position: relative;
+  display: grid;
+  gap: 16px;
+  max-height: min(82vh, 640px);
+  overflow: auto;
+  padding: 26px 22px 22px;
+  border-radius: 26px;
+  background: #fff;
+  box-shadow: 0 30px 80px -30px rgba(40, 20, 120, 0.5);
+}
+.ev-person header {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding-right: 32px;
+}
+.ev-person header img,
+.ev-person header b {
+  flex: none;
+  width: 60px;
+  height: 60px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+.ev-person header b {
+  display: grid;
+  place-items: center;
+  color: #fff;
+  font-size: 22px;
+  font-weight: 700;
+}
+.ev-person h3 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 20px;
+  font-weight: 800;
+  line-height: 1.3;
+}
+.ev-person h3 small {
+  padding: 1px 8px;
+  border-radius: 99px;
+  background: #efebff;
+  color: #5b3df5;
+  font-size: 11.5px;
+  font-weight: 700;
+}
+.ev-person header p {
+  font-size: 14px;
+  color: var(--ev-soft, #5b5775);
+}
+.ev-person-close {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 50%;
+  background: #f3f0fd;
+  color: #5b5775;
+  font-size: 22px;
+  line-height: 1;
+  cursor: pointer;
+}
+.ev-person-note {
+  font-size: 14px;
+  color: var(--ev-soft, #5b5775);
+}
+.ev-person-body {
+  display: grid;
+  gap: 14px;
+}
+.ev-person-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.ev-person-tags li {
+  padding: 3px 11px;
+  border-radius: 99px;
+  background: #f3f0fd;
+  color: #5b3df5;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.ev-person-opening {
+  font-size: 15px;
+  line-height: 1.7;
+  color: #3d3957;
+}
+.ev-person-body h4 {
+  margin-bottom: 4px;
+  font-size: 12.5px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: var(--ev-soft, #5b5775);
+}
+.ev-person-body section ul {
+  display: grid;
+  gap: 4px;
+  padding-left: 18px;
+  list-style: disc;
+  font-size: 14.5px;
+}
+.ev-person-body section p {
+  font-size: 14.5px;
+}
+.ev-person .ev-primary {
+  justify-self: stretch;
+  text-align: center;
+}
+@media (max-width: 640px) {
+  .ev-person-dialog {
+    margin: auto 0 0;
+    max-width: 100%;
+  }
+  .ev-person {
+    border-radius: 26px 26px 0 0;
+    padding-bottom: calc(22px + env(safe-area-inset-bottom));
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ev-person-dialog[open] {
+    animation: ev-person-rise 0.24s ease-out;
+  }
+  @keyframes ev-person-rise {
+    from {
+      transform: translateY(18px);
+      opacity: 0;
+    }
+  }
 }

@@ -6,6 +6,7 @@ import { createApp } from "./app";
 import { createAgentRuntime } from "./agent";
 import { createIdentityModuleFromEnv } from "./auth";
 import { createDrafterFromEnv, createEventModule } from "./events";
+import { createObjectStoreFromEnv } from "./storage";
 import { createMeModule } from "./me";
 import { createProfileModule } from "./profile";
 import { createMatchRuntime } from "./match/runtime";
@@ -47,6 +48,8 @@ const events =
   db && identity && process.env.AUTH_PUBLIC_ORIGIN
     ? createEventModule(db, identity.authenticate, new URL(process.env.AUTH_PUBLIC_ORIGIN).origin, {
         drafter: createDrafterFromEnv(),
+        // 广场图片放对象存储（和材料模块共用 S3_* 配置）；没配就没有图片功能，文字帖不受影响
+        objects: createObjectStoreFromEnv(),
       })
     : undefined;
 if (events) {

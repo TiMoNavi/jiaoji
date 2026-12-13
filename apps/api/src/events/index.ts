@@ -3,7 +3,17 @@
  */
 import type { Db } from "@jiaoji/db";
 import { conversations } from "@jiaoji/db";
-import { EventEdit, MemberAction, Uuid } from "@jiaoji/schema";
+import {
+  CreateComment,
+  CreatePost,
+  EventEdit,
+  MemberAction,
+  POST_IMAGE_BYTES,
+  PostKind,
+  PostPin,
+  UpdatePost,
+  Uuid,
+} from "@jiaoji/schema";
 import { and, eq, isNull } from "drizzle-orm";
 import type { Context, Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
@@ -11,6 +21,8 @@ import { z } from "zod";
 import { AppError } from "../app";
 import type { ApiModule } from "../app";
 import type { EventDrafter } from "./draft";
+import type { ObjectStore } from "../storage";
+import { createPlazaService } from "./plaza";
 import { createEventRead, createEventService } from "./service";
 import { createEventTools } from "./tools";
 
@@ -30,9 +42,14 @@ export function createEventModule(
   authenticate: EventAuthentication,
   /** 写接口只接受来自本站页面的请求 */
   origin: string,
-  { clock = () => new Date(), drafter }: { clock?: () => Date; drafter?: EventDrafter } = {},
+  {
+    clock = () => new Date(),
+    drafter,
+    objects,
+  }: { clock?: () => Date; drafter?: EventDrafter; objects?: ObjectStore } = {},
 ) {
   const service = createEventService(db, clock);
+  const plaza = createPlazaService(db, { clock, objects });
   const drafted = new Map<string, number[]>();
 
   function countDraft(userId: string) {
@@ -76,6 +93,13 @@ export function createEventModule(
     return result.data;
   }
 
+  /** 路径里的帖子、评论、图片 id */
+  function pathId(c: Context, name: string) {
+    const result = Uuid.safeParse(c.req.param(name));
+    if (!result.success) throw new AppError("not_found", "内容不存在");
+    return result.data;
+  }
+
   const register: ApiModule = (api: Hono) => {
     const limit = bodyLimit({
       maxSize: 64 * 1024,
@@ -83,8 +107,19 @@ export function createEventModule(
         throw new AppError("payload_too_large", "内容太长了");
       },
     });
+    // 上传图片的接口放宽体积，其余都是小的 JSON
+    const imageLimit = bodyLimit({
+      maxSize: POST_IMAGE_BYTES + 1024,
+      onError: () => {
+        throw new AppError("payload_too_large", "图片太大了，请换一张小一点的");
+      },
+    });
     for (const path of ["/events", "/events/*", "/invites/*"]) {
-      api.use(path, limit);
+      api.use(path, (c, next) =>
+        c.req.method === "POST" && /\/events\/[^/]+\/images$/.test(c.req.path)
+          ? imageLimit(c, next)
+          : limit(c, next),
+      );
       api.use(path, async (c, next) => {
         c.header("Cache-Control", "no-store");
         await next();
@@ -179,11 +214,83 @@ export function createEventModule(
     api.post("/invites/:code/join", async (c) =>
       c.json(await service.join(await writer(c), c.req.param("code"))),
     );
+
+    // ---- 广场：帖子、评论、点赞、图片、相册（只有本场成员和主办方）----
+    api.get("/events/:id/posts", async (c) => {
+      const kind = PostKind.safeParse(c.req.query("kind"));
+      const filter = {
+        kind: kind.success ? kind.data : undefined,
+        mine: c.req.query("mine") === "1",
+      };
+      return c.json(
+        await plaza.posts(eventId(c), await signedIn(c), c.req.query("cursor"), filter),
+      );
+    });
+    api.get("/events/:id/posts/:postId", async (c) =>
+      c.json(await plaza.getPost(eventId(c), await signedIn(c), pathId(c, "postId"))),
+    );
+    api.patch("/events/:id/posts/:postId", async (c) => {
+      const userId = await writer(c);
+      const input = await body(c, UpdatePost);
+      return c.json(await plaza.updatePost(eventId(c), userId, pathId(c, "postId"), input));
+    });
+    api.post("/events/:id/posts", async (c) => {
+      const userId = await writer(c);
+      return c.json(await plaza.createPost(eventId(c), userId, await body(c, CreatePost)), 201);
+    });
+    api.delete("/events/:id/posts/:postId", async (c) => {
+      await plaza.deletePost(eventId(c), await writer(c), pathId(c, "postId"));
+      return c.body(null, 204);
+    });
+    api.put("/events/:id/posts/:postId/pin", async (c) => {
+      const userId = await writer(c);
+      const { pinned } = await body(c, PostPin);
+      return c.json(await plaza.pin(eventId(c), userId, pathId(c, "postId"), pinned));
+    });
+    api.post("/events/:id/posts/:postId/like", async (c) =>
+      c.json(await plaza.like(eventId(c), await writer(c), pathId(c, "postId"))),
+    );
+    api.get("/events/:id/posts/:postId/comments", async (c) =>
+      c.json(await plaza.comments(eventId(c), await signedIn(c), pathId(c, "postId"))),
+    );
+    api.post("/events/:id/posts/:postId/comments", async (c) => {
+      const userId = await writer(c);
+      const input = await body(c, CreateComment);
+      return c.json(await plaza.addComment(eventId(c), userId, pathId(c, "postId"), input), 201);
+    });
+    api.delete("/events/:id/posts/:postId/comments/:commentId", async (c) => {
+      await plaza.deleteComment(
+        eventId(c),
+        await writer(c),
+        pathId(c, "postId"),
+        pathId(c, "commentId"),
+      );
+      return c.body(null, 204);
+    });
+    api.post("/events/:id/images", async (c) => {
+      const userId = await writer(c);
+      const bytes = new Uint8Array(await c.req.arrayBuffer());
+      const size = { width: Number(c.req.query("w")), height: Number(c.req.query("h")) };
+      return c.json(await plaza.uploadImage(eventId(c), userId, bytes, size), 201);
+    });
+    api.get("/events/:id/images/:imageId", async (c) => {
+      const image = await plaza.image(eventId(c), await signedIn(c), pathId(c, "imageId"));
+      // 图片 id 不会变，但只有本场的人能看：浏览器可以缓存，中间的缓存不行
+      return c.body(Buffer.from(image.bytes), 200, {
+        "Content-Type": image.contentType,
+        "Cache-Control": "private, max-age=86400",
+        "X-Content-Type-Options": "nosniff",
+      });
+    });
+    api.get("/events/:id/photos", async (c) =>
+      c.json(await plaza.photos(eventId(c), await signedIn(c))),
+    );
   };
 
   return {
     register,
     service,
+    plaza,
     read: createEventRead(db, service),
     tools: createEventTools(db, service, clock),
   };

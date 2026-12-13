@@ -30,6 +30,7 @@ import { AgeBand, MATERIAL_TOOLS, toJsonSchema, toMcpToolName } from "@jiaoji/sc
 import { users } from "@jiaoji/db";
 import type { AgentTool } from "../src/mcp/gateway";
 import { createDrafterFromEnv, createEventModule } from "../src/events";
+import { createMemoryObjectStore, createObjectStoreFromEnv } from "../src/storage";
 import type { EventDrafter } from "../src/events/draft";
 import { createScriptedAgent } from "./scripted-agent";
 
@@ -95,6 +96,8 @@ const sampleDrafter: EventDrafter = async (idea) => ({
 
 const events = createEventModule(db, identity.authenticate, origin, {
   drafter: createDrafterFromEnv() ?? sampleDrafter,
+  // 本机联调有 S3 配置就用 S3，没有就放内存里（重启就没了，和内存数据库一样）
+  objects: createObjectStoreFromEnv() ?? createMemoryObjectStore(),
 });
 identity.onInvite((userId, code) => events.service.join(userId, code));
 // 个人主页：联系方式在库里是密文，本机联调用一把固定的开发密钥

@@ -10,6 +10,7 @@ import {
   InviteCode,
   missingForPublish,
   outboxMessage,
+  resolveEventSettings,
 } from "@jiaoji/schema";
 import type {
   EventEdit,
@@ -106,6 +107,7 @@ async function present(tx: Db | Transaction, row: EventRow): Promise<OwnedEvent>
     registration_paused: row.registrationPaused,
     join_deadline: row.joinDeadline?.toISOString() ?? null,
     announcement: row.announcement,
+    settings: resolveEventSettings(row.settings),
     info: row.info,
     member_count: count.active,
     pending_count: count.pending,
@@ -201,6 +203,7 @@ export function createEventService(db: Db, clock = () => new Date()) {
         registration_paused: registrationPaused,
         join_deadline: joinDeadline,
         announcement,
+        settings,
         ...changes
       } = edit;
       const info = EventInfo.parse({ ...EMPTY_EVENT_INFO, ...changes });
@@ -217,6 +220,7 @@ export function createEventService(db: Db, clock = () => new Date()) {
             registrationPaused,
             joinDeadline: toDate(joinDeadline),
             announcement,
+            settings: resolveEventSettings(settings),
             createdBy: userId,
           })
           .returning();
@@ -245,6 +249,7 @@ export function createEventService(db: Db, clock = () => new Date()) {
         registration_paused: registrationPaused,
         join_deadline: joinDeadline,
         announcement,
+        settings,
         ...changes
       } = edit;
       return db.transaction(async (tx) => {
@@ -264,6 +269,13 @@ export function createEventService(db: Db, clock = () => new Date()) {
             // null 表示清掉截止时间，undefined 表示不改
             joinDeadline: toDate(joinDeadline),
             announcement,
+            // 只改传来的项，其余保持
+            settings: settings
+              ? {
+                  plaza: { ...current.settings.plaza, ...settings.plaza },
+                  album: { ...current.settings.album, ...settings.album },
+                }
+              : undefined,
             updatedAt: clock(),
           })
           .where(eq(events.id, eventId))
@@ -322,6 +334,7 @@ export function createEventService(db: Db, clock = () => new Date()) {
             audience: source.audience,
             joinPolicy: source.joinPolicy,
             peopleVisibility: source.peopleVisibility,
+            settings: source.settings,
             createdBy: userId,
           })
           .returning();
@@ -344,7 +357,10 @@ export function createEventService(db: Db, clock = () => new Date()) {
         if (row.status !== "draft") {
           throw new AppError("conflict", "已发布的活动不能删除，可以提前结束它");
         }
-        await tx.update(conversations).set({ eventId: null }).where(eq(conversations.eventId, eventId));
+        await tx
+          .update(conversations)
+          .set({ eventId: null })
+          .where(eq(conversations.eventId, eventId));
         await tx.delete(eventProfiles).where(eq(eventProfiles.eventId, eventId));
         await tx.delete(eventMembers).where(eq(eventMembers.eventId, eventId));
         await tx.delete(events).where(eq(events.id, eventId));
@@ -358,7 +374,8 @@ export function createEventService(db: Db, clock = () => new Date()) {
         const now = clock();
         if (current.status !== "published") throw new AppError("conflict", "发布之后才能结束");
         const { starts_at: start, ends_at: end } = current.info;
-        if (end && Date.parse(end) <= now.getTime()) throw new AppError("conflict", "活动已经结束了");
+        if (end && Date.parse(end) <= now.getTime())
+          throw new AppError("conflict", "活动已经结束了");
         if (!start || Date.parse(start) > now.getTime()) {
           throw new AppError("conflict", "活动还没开始，改开始时间或者直接删掉更合适");
         }
@@ -419,6 +436,7 @@ export function createEventService(db: Db, clock = () => new Date()) {
         join_policy: row.joinPolicy as JoinPolicy,
         people_visibility: row.peopleVisibility as PeopleVisibility,
         announcement: row.announcement,
+        settings: resolveEventSettings(row.settings),
         registration: registrationOf(row, clock()),
         join_deadline: row.joinDeadline?.toISOString() ?? null,
         info: row.info,
@@ -427,7 +445,7 @@ export function createEventService(db: Db, clock = () => new Date()) {
           ? {
               role: (member?.role as EventRole | undefined) ?? null,
               state: (member?.state as MemberState | undefined) ?? null,
-              event_id: member?.role === "organizer" ? row.id : null,
+              event_id: member?.role === "organizer" || member?.state === "active" ? row.id : null,
             }
           : null,
       };
