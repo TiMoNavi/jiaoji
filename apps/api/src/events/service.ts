@@ -10,6 +10,7 @@ import {
   InviteCode,
   missingForPublish,
   outboxMessage,
+  resolveEventSettings,
 } from "@jiaoji/schema";
 import type {
   EventEdit,
@@ -106,6 +107,7 @@ async function present(tx: Db | Transaction, row: EventRow): Promise<OwnedEvent>
     registration_paused: row.registrationPaused,
     join_deadline: row.joinDeadline?.toISOString() ?? null,
     announcement: row.announcement,
+    settings: resolveEventSettings(row.settings),
     info: row.info,
     member_count: count.active,
     pending_count: count.pending,
@@ -201,6 +203,7 @@ export function createEventService(db: Db, clock = () => new Date()) {
         registration_paused: registrationPaused,
         join_deadline: joinDeadline,
         announcement,
+        settings,
         ...changes
       } = edit;
       const info = EventInfo.parse({ ...EMPTY_EVENT_INFO, ...changes });
@@ -217,6 +220,7 @@ export function createEventService(db: Db, clock = () => new Date()) {
             registrationPaused,
             joinDeadline: toDate(joinDeadline),
             announcement,
+            settings: resolveEventSettings(settings),
             createdBy: userId,
           })
           .returning();
@@ -245,6 +249,7 @@ export function createEventService(db: Db, clock = () => new Date()) {
         registration_paused: registrationPaused,
         join_deadline: joinDeadline,
         announcement,
+        settings,
         ...changes
       } = edit;
       return db.transaction(async (tx) => {
@@ -264,6 +269,13 @@ export function createEventService(db: Db, clock = () => new Date()) {
             // null 表示清掉截止时间，undefined 表示不改
             joinDeadline: toDate(joinDeadline),
             announcement,
+            // 只改传来的项，其余保持
+            settings: settings
+              ? {
+                  plaza: { ...current.settings.plaza, ...settings.plaza },
+                  album: { ...current.settings.album, ...settings.album },
+                }
+              : undefined,
             updatedAt: clock(),
           })
           .where(eq(events.id, eventId))
@@ -322,6 +334,7 @@ export function createEventService(db: Db, clock = () => new Date()) {
             audience: source.audience,
             joinPolicy: source.joinPolicy,
             peopleVisibility: source.peopleVisibility,
+            settings: source.settings,
             createdBy: userId,
           })
           .returning();
@@ -423,6 +436,7 @@ export function createEventService(db: Db, clock = () => new Date()) {
         join_policy: row.joinPolicy as JoinPolicy,
         people_visibility: row.peopleVisibility as PeopleVisibility,
         announcement: row.announcement,
+        settings: resolveEventSettings(row.settings),
         registration: registrationOf(row, clock()),
         join_deadline: row.joinDeadline?.toISOString() ?? null,
         info: row.info,

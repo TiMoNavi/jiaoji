@@ -7,6 +7,7 @@ import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApp } from "../src/app";
 import { createEventModule } from "../src/events";
+import { createMemoryObjectStore } from "../src/storage";
 
 const origin = "https://jiaoji.test";
 let clockNow = new Date("2026-12-11T00:00:00Z");
@@ -14,6 +15,7 @@ let clockNow = new Date("2026-12-11T00:00:00Z");
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]);
 
 describe("活动广场", () => {
+  const store = createMemoryObjectStore();
   let testDb: Awaited<ReturnType<typeof createTestDb>>;
   let db: Db;
   let app: ReturnType<typeof createApp>["app"];
@@ -30,7 +32,7 @@ describe("活动广场", () => {
       db,
       async (request) => request.headers.get("X-Test-User"),
       origin,
-      { clock: () => clockNow },
+      { clock: () => clockNow, objects: store },
     );
     app = createApp([events.register]).app;
     owner = await person("主办方");
@@ -348,5 +350,177 @@ describe("活动广场", () => {
     expect(page2.items.length).toBeGreaterThan(0);
     const ids = new Set([...page1.items, ...page2.items].map((item) => item.id));
     expect(ids.size).toBe(page1.items.length + page2.items.length);
+  });
+
+  it("图片放在对象存储里：上传写入，删帖连图片一起删", async () => {
+    const before = store.keys().length;
+    const uploaded = (await (await upload(member)).json()) as { id: string };
+    expect(store.keys()).toHaveLength(before + 1);
+    expect(
+      store.keys().some((key) => key.startsWith(`event-plaza/${eventId}/${uploaded.id}`)),
+    ).toBe(true);
+    const created = await post(member, { body: "带图", image_ids: [uploaded.id] });
+    expect(
+      (await call(member, "DELETE", `/events/${eventId}/posts/${created.json.id}`)).status,
+    ).toBe(204);
+    expect(store.keys()).toHaveLength(before);
+  });
+
+  it("没配对象存储时不能传图，文字帖照常", async () => {
+    const bare = createEventModule(
+      db,
+      async (request) => request.headers.get("X-Test-User"),
+      origin,
+      {
+        clock: () => clockNow,
+      },
+    );
+    const bareApp = createApp([bare.register]).app;
+    const response = await bareApp.request(`${origin}/api/events/${eventId}/images?w=10&h=10`, {
+      method: "POST",
+      headers: { Origin: origin, "Content-Type": "image/png", "X-Test-User": member },
+      body: PNG,
+    });
+    expect(response.status).toBe(503);
+    const text = await bareApp.request(`${origin}/api/events/${eventId}/posts`, {
+      method: "POST",
+      headers: { Origin: origin, "Content-Type": "application/json", "X-Test-User": member },
+      body: JSON.stringify({ body: "纯文字" }),
+    });
+    expect(text.status).toBe(201);
+  });
+
+  it("作者能改自己的帖子：改正文、换图，被去掉的图连对象一起删；别人不能改", async () => {
+    const a = (await (await upload(member)).json()) as { id: string };
+    const b = (await (await upload(member)).json()) as { id: string };
+    const created = await post(member, { body: "初稿", image_ids: [a.id, b.id] });
+    const id = created.json.id;
+    expect(created.json.edited_at).toBeNull();
+    const c = (await (await upload(member)).json()) as { id: string };
+
+    // 主办方和其他成员都不能改
+    const patch = (who: string, input: unknown) =>
+      call(who, "PATCH", `/events/${eventId}/posts/${id}`, input);
+    expect((await patch(owner, { body: "被改了", image_ids: [] })).status).toBe(403);
+
+    clockNow = new Date(clockNow.getTime() + 60_000);
+    const keysBefore = store.keys().length;
+    const edited = EventPost.parse(
+      await (await patch(member, { body: "改过的正文", image_ids: [c.id, a.id] })).json(),
+    );
+    expect(edited.body).toBe("改过的正文");
+    expect(edited.images.map((image) => image.id)).toEqual([c.id, a.id]);
+    expect(edited.edited_at).not.toBeNull();
+    expect(edited.can_edit).toBe(true);
+    // b 被去掉了：行和对象都没了；c 从待发变成了这条帖子的图
+    expect(store.keys()).toHaveLength(keysBefore - 1);
+    expect((await call(member, "GET", `/events/${eventId}/images/${b.id}`)).status).toBe(404);
+
+    // 内容没变就不记“已编辑”
+    const same = EventPost.parse(
+      await (await patch(member, { body: "改过的正文", image_ids: [c.id, a.id] })).json(),
+    );
+    expect(same.edited_at).toBe(edited.edited_at);
+
+    // 不能拿别人的图、不能改成空帖、不能带联系方式
+    const others = (await (await upload(owner)).json()) as { id: string };
+    expect((await patch(member, { body: "x", image_ids: [others.id] })).status).toBe(422);
+    expect((await patch(member, { body: "", image_ids: [] })).status).toBe(422);
+    expect((await patch(member, { body: "打 13812345678", image_ids: [] })).status).toBe(422);
+
+    const fetched = EventPost.parse(
+      await (await call(owner, "GET", `/events/${eventId}/posts/${id}`)).json(),
+    );
+    expect(fetched).toMatchObject({ id, body: "改过的正文", can_edit: false, can_delete: true });
+  });
+
+  it("公告只有主办方能发，列表可以只看公告或只看我发的", async () => {
+    expect((await post(member, { kind: "announcement", body: "我也想发公告" })).status).toBe(403);
+    const notice = await post(owner, { kind: "announcement", body: "明早 9 点签到" });
+    expect(notice.status).toBe(201);
+    expect(notice.json.kind).toBe("announcement");
+    const mineOnly = PostPage.parse(
+      await (await call(member, "GET", `/events/${eventId}/posts?mine=1`)).json(),
+    );
+    expect(mineOnly.items.length).toBeGreaterThan(0);
+    expect(mineOnly.items.every((item) => item.author.display_name === "成员小林")).toBe(true);
+    const notices = PostPage.parse(
+      await (await call(member, "GET", `/events/${eventId}/posts?kind=announcement`)).json(),
+    );
+    expect(notices.items.map((item) => item.id)).toEqual([notice.json.id]);
+  });
+
+  it("板块设置：默认都开；主办方可以改，只传要改的项", async () => {
+    const owned = OwnedEvent.parse(await (await call(owner, "GET", `/events/${eventId}`)).json());
+    expect(owned.settings).toEqual({
+      plaza: { enabled: true, posting: "members" },
+      album: { enabled: true },
+    });
+    const pub = (await (await call(member, "GET", `/invites/${code}`)).json()) as {
+      settings: unknown;
+    };
+    expect(pub.settings).toEqual(owned.settings);
+
+    const changed = OwnedEvent.parse(
+      await (
+        await call(owner, "PATCH", `/events/${eventId}`, {
+          settings: { plaza: { posting: "organizer" } },
+        })
+      ).json(),
+    );
+    expect(changed.settings).toEqual({
+      plaza: { enabled: true, posting: "organizer" },
+      album: { enabled: true },
+    });
+    expect(
+      (
+        await call(member, "PATCH", `/events/${eventId}`, {
+          settings: { plaza: { enabled: false } },
+        })
+      ).status,
+    ).toBe(404);
+  });
+
+  it("只有主办方能发帖时：成员不能发帖和传图，但能看、评论、点赞", async () => {
+    // 上一条已把发帖权限设成 organizer
+    expect((await post(member, { body: "我想发" })).status).toBe(403);
+    expect((await upload(member)).status).toBe(403);
+    expect((await post(owner, { body: "只有我能发的帖" })).status).toBe(201);
+    const page = PostPage.parse(
+      await (await call(member, "GET", `/events/${eventId}/posts`)).json(),
+    );
+    const target = page.items.find((item) => item.body === "只有我能发的帖")!;
+    expect((await call(member, "POST", `/events/${eventId}/posts/${target.id}/like`)).status).toBe(
+      200,
+    );
+    expect(
+      (
+        await call(member, "POST", `/events/${eventId}/posts/${target.id}/comments`, {
+          body: "收到",
+        })
+      ).status,
+    ).toBe(201);
+    await call(owner, "PATCH", `/events/${eventId}`, {
+      settings: { plaza: { posting: "members" } },
+    });
+  });
+
+  it("关掉相册后相册接口没有，广场不受影响；关掉广场后整个板块没有", async () => {
+    await call(owner, "PATCH", `/events/${eventId}`, { settings: { album: { enabled: false } } });
+    expect((await call(member, "GET", `/events/${eventId}/photos`)).status).toBe(404);
+    expect((await call(member, "GET", `/events/${eventId}/posts`)).status).toBe(200);
+
+    await call(owner, "PATCH", `/events/${eventId}`, { settings: { plaza: { enabled: false } } });
+    expect((await call(member, "GET", `/events/${eventId}/posts`)).status).toBe(404);
+    expect((await post(owner, { body: "关了还想发" })).status).toBe(404);
+
+    // 设置改回来，之前的帖子还在
+    await call(owner, "PATCH", `/events/${eventId}`, {
+      settings: { plaza: { enabled: true }, album: { enabled: true } },
+    });
+    const back = PostPage.parse(
+      await (await call(member, "GET", `/events/${eventId}/posts`)).json(),
+    );
+    expect(back.items.length).toBeGreaterThan(0);
   });
 });

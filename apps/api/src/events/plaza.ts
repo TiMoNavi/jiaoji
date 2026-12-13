@@ -1,11 +1,13 @@
 /**
- * 活动广场的领域服务（决定 D50）：帖子、图片、评论、点赞。
+ * 活动广场的领域服务（决定 D50、D51）：帖子、图片、评论、点赞。
  *
  * - 只有本场已入场的成员和主办方能读、能写；退出或被移出的人立即看不到。
+ * - 主办方可以在活动设置里关掉广场或相册，或者设成只有主办方能发帖（成员仍可评论和点赞）。
  * - 帖子和评论里不允许联系方式（和活动页其他地方一致）。
  * - 内容不进模型、不进推荐，也不发领域事件。
- * - 图片存在库里，先上传后发帖；没挂上帖子的图片过一小时清掉。
+ * - 图片放对象存储，库里只存 key；先上传后发帖，没挂上帖子的图片过一小时清掉。
  */
+import { randomUUID } from "node:crypto";
 import {
   eventMembers,
   eventPostComments,
@@ -16,7 +18,12 @@ import {
   users,
 } from "@jiaoji/db";
 import type { Db } from "@jiaoji/db";
-import { COMMENT_BODY_MAX, POST_IMAGE_BYTES, POST_IMAGES_MAX } from "@jiaoji/schema";
+import {
+  COMMENT_BODY_MAX,
+  POST_IMAGE_BYTES,
+  POST_IMAGES_MAX,
+  resolveEventSettings,
+} from "@jiaoji/schema";
 import type {
   CreateComment,
   CreatePost,
@@ -26,13 +33,17 @@ import type {
   PlazaAuthor,
   PostComment,
   PostComments,
+  PostFilter,
+  PostKind,
   PostLike,
   PostPage,
+  UpdatePost,
   UploadedImage,
 } from "@jiaoji/schema";
 import { and, asc, desc, eq, inArray, isNull, lt, sql } from "drizzle-orm";
 import { redactContacts } from "../agent/privacy";
 import { AppError } from "../app";
+import type { ObjectStore } from "../storage";
 
 const PAGE_SIZE = 20;
 /** 每人每小时最多发几条帖子、几条评论 */
@@ -42,6 +53,8 @@ const COMMENT_LIMIT = 60;
 const PENDING_IMAGES = 12;
 const HOUR = 60 * 60 * 1000;
 const PHOTO_LIMIT = 120;
+
+const EXTENSION = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" } as const;
 
 /** 图片的前几个字节：JPEG、PNG、WebP */
 export function imageType(bytes: Uint8Array) {
@@ -64,14 +77,26 @@ function noContacts(text: string) {
   }
 }
 
-export function createPlazaService(db: Db, clock = () => new Date()) {
-  /** 能进广场的人：已入场的成员和主办方。返回他是不是主办方 */
-  async function access(eventId: string, userId: string) {
+type PostRow = typeof eventPosts.$inferSelect;
+
+export function createPlazaService(
+  db: Db,
+  { clock = () => new Date(), objects }: { clock?: () => Date; objects?: ObjectStore } = {},
+) {
+  /** 能进广场的人：已入场的成员和主办方。返回他是不是主办方，以及这场活动的板块设置 */
+  async function access(eventId: string, userId: string, section: "plaza" | "album" = "plaza") {
     const [event] = await db
-      .select({ status: events.status })
+      .select({ status: events.status, settings: events.settings })
       .from(events)
       .where(eq(events.id, eventId));
     if (!event || event.status !== "published") throw new AppError("not_found", "活动不存在");
+    const settings = resolveEventSettings(event.settings);
+    if (!settings.plaza.enabled || (section === "album" && !settings.album.enabled)) {
+      throw new AppError(
+        "not_found",
+        section === "album" ? "这场活动没有开启相册" : "这场活动没有开启广场",
+      );
+    }
     const [member] = await db
       .select({ role: eventMembers.role, state: eventMembers.state })
       .from(eventMembers)
@@ -80,7 +105,7 @@ export function createPlazaService(db: Db, clock = () => new Date()) {
     if (!organizer && member?.state !== "active") {
       throw new AppError("forbidden", "报名入场后才能看广场");
     }
-    return { organizer };
+    return { organizer, settings };
   }
 
   /** 一批人的昵称、主页地址和在本场的身份 */
@@ -120,11 +145,17 @@ export function createPlazaService(db: Db, clock = () => new Date()) {
     return row;
   }
 
+  /** 删对象是尽力而为：删不掉只留一个没人引用的孤儿对象，不能因此让用户的操作失败 */
+  async function removeObjects(keys: string[]) {
+    if (!objects || !keys.length) return;
+    await objects.delete(keys).catch((error) => console.warn("广场图片对象没删掉", error));
+  }
+
   async function present(
     eventId: string,
     viewerId: string,
     organizer: boolean,
-    rows: (typeof eventPosts.$inferSelect)[],
+    rows: PostRow[],
   ): Promise<EventPost[]> {
     if (!rows.length) return [];
     const ids = rows.map((row) => row.id);
@@ -150,6 +181,7 @@ export function createPlazaService(db: Db, clock = () => new Date()) {
       .where(inArray(eventPostLikes.postId, ids));
     return rows.map((row) => ({
       id: row.id,
+      kind: row.kind as PostKind,
       author: authors.get(row.authorId) ?? unknownAuthor,
       body: row.body,
       images: images
@@ -157,9 +189,11 @@ export function createPlazaService(db: Db, clock = () => new Date()) {
         .map((image) => ({ id: image.id, width: image.width, height: image.height })),
       pinned: row.pinned,
       created_at: row.createdAt.toISOString(),
+      edited_at: row.editedAt?.toISOString() ?? null,
       comment_count: commentCounts.find((count) => count.postId === row.id)?.n ?? 0,
       like_count: likes.filter((like) => like.postId === row.id).length,
       liked: likes.some((like) => like.postId === row.id && like.userId === viewerId),
+      can_edit: row.authorId === viewerId,
       can_delete: organizer || row.authorId === viewerId,
       can_pin: organizer,
     }));
@@ -186,13 +220,24 @@ export function createPlazaService(db: Db, clock = () => new Date()) {
   }
 
   return {
-    async posts(eventId: string, userId: string, cursor?: string): Promise<PostPage> {
+    async posts(
+      eventId: string,
+      userId: string,
+      cursor?: string,
+      filter: PostFilter = {},
+    ): Promise<PostPage> {
       const { organizer } = await access(eventId, userId);
       const offset = Math.max(0, Number.parseInt(cursor ?? "0", 10) || 0);
       const rows = await db
         .select()
         .from(eventPosts)
-        .where(eq(eventPosts.eventId, eventId))
+        .where(
+          and(
+            eq(eventPosts.eventId, eventId),
+            filter.kind ? eq(eventPosts.kind, filter.kind) : undefined,
+            filter.mine ? eq(eventPosts.authorId, userId) : undefined,
+          ),
+        )
         .orderBy(desc(eventPosts.pinned), desc(eventPosts.createdAt), desc(eventPosts.id))
         .limit(PAGE_SIZE + 1)
         .offset(offset);
@@ -203,8 +248,20 @@ export function createPlazaService(db: Db, clock = () => new Date()) {
       };
     },
 
-    async createPost(eventId: string, userId: string, input: CreatePost): Promise<EventPost> {
+    async getPost(eventId: string, userId: string, postId: string): Promise<EventPost> {
       const { organizer } = await access(eventId, userId);
+      const [item] = await present(eventId, userId, organizer, [await post(eventId, postId)]);
+      return item!;
+    },
+
+    async createPost(eventId: string, userId: string, input: CreatePost): Promise<EventPost> {
+      const { organizer, settings } = await access(eventId, userId);
+      if (input.kind === "announcement" && !organizer) {
+        throw new AppError("forbidden", "只有主办方能发公告");
+      }
+      if (!organizer && settings.plaza.posting === "organizer") {
+        throw new AppError("forbidden", "这场活动只有主办方能发帖，你可以评论和点赞");
+      }
       noContacts(input.body);
       if ((await recentCount("post", userId)) >= POST_LIMIT) {
         throw new AppError("rate_limited", "发得太频繁了，过一会儿再发");
@@ -229,7 +286,13 @@ export function createPlazaService(db: Db, clock = () => new Date()) {
         }
         const [created] = await tx
           .insert(eventPosts)
-          .values({ eventId, authorId: userId, body: input.body, createdAt: clock() })
+          .values({
+            eventId,
+            authorId: userId,
+            kind: input.kind,
+            body: input.body,
+            createdAt: clock(),
+          })
           .returning();
         for (const [position, id] of ids.entries()) {
           await tx
@@ -243,13 +306,85 @@ export function createPlazaService(db: Db, clock = () => new Date()) {
       return item!;
     },
 
+    /** 只有作者能改（主办方只能删、不能改别人的话）。改完后的图片列表以请求里的为准 */
+    async updatePost(
+      eventId: string,
+      userId: string,
+      postId: string,
+      input: UpdatePost,
+    ): Promise<EventPost> {
+      const { organizer } = await access(eventId, userId);
+      const current = await post(eventId, postId);
+      if (current.authorId !== userId) throw new AppError("forbidden", "只能改自己的帖子");
+      noContacts(input.body);
+      const ids = [...new Set(input.image_ids)];
+      const removed = await db.transaction(async (tx) => {
+        const own = await tx
+          .select({ id: eventPostImages.id, key: eventPostImages.storageKey })
+          .from(eventPostImages)
+          .where(eq(eventPostImages.postId, postId))
+          .orderBy(asc(eventPostImages.position));
+        const fresh = ids.filter((id) => !own.some((image) => image.id === id));
+        if (fresh.length) {
+          const pending = await tx
+            .select({ id: eventPostImages.id })
+            .from(eventPostImages)
+            .where(
+              and(
+                inArray(eventPostImages.id, fresh),
+                eq(eventPostImages.eventId, eventId),
+                eq(eventPostImages.uploaderId, userId),
+                isNull(eventPostImages.postId),
+              ),
+            );
+          if (pending.length !== fresh.length) {
+            throw new AppError("validation_failed", "有图片已经失效，请重新上传");
+          }
+        }
+        const dropped = own.filter((image) => !ids.includes(image.id));
+        const imagesChanged =
+          dropped.length > 0 || fresh.length > 0 || own.some((image, i) => ids[i] !== image.id);
+        if (dropped.length) {
+          await tx.delete(eventPostImages).where(
+            inArray(
+              eventPostImages.id,
+              dropped.map((image) => image.id),
+            ),
+          );
+        }
+        for (const [position, id] of ids.entries()) {
+          await tx
+            .update(eventPostImages)
+            .set({ postId, position })
+            .where(eq(eventPostImages.id, id));
+        }
+        if (input.body !== current.body || imagesChanged) {
+          await tx
+            .update(eventPosts)
+            .set({ body: input.body, editedAt: clock() })
+            .where(eq(eventPosts.id, postId));
+        }
+        return dropped.map((image) => image.key);
+      });
+      await removeObjects(removed);
+      const [item] = await present(eventId, userId, organizer, [await post(eventId, postId)]);
+      return item!;
+    },
+
     async deletePost(eventId: string, userId: string, postId: string) {
       const { organizer } = await access(eventId, userId);
       const row = await post(eventId, postId);
       if (!organizer && row.authorId !== userId) {
         throw new AppError("forbidden", "只能删自己的帖子");
       }
+      const keys = (
+        await db
+          .select({ key: eventPostImages.storageKey })
+          .from(eventPostImages)
+          .where(eq(eventPostImages.postId, postId))
+      ).map((image) => image.key);
       await db.delete(eventPosts).where(eq(eventPosts.id, postId));
+      await removeObjects(keys);
     },
 
     async pin(eventId: string, userId: string, postId: string, pinned: boolean) {
@@ -350,7 +485,11 @@ export function createPlazaService(db: Db, clock = () => new Date()) {
       bytes: Uint8Array,
       size: { width: number; height: number },
     ): Promise<UploadedImage> {
-      await access(eventId, userId);
+      const { organizer, settings } = await access(eventId, userId);
+      if (!objects) throw new AppError("unavailable", "图片功能暂时没有配置存储，先发文字吧");
+      if (!organizer && settings.plaza.posting === "organizer") {
+        throw new AppError("forbidden", "这场活动只有主办方能发帖");
+      }
       const type = imageType(bytes);
       if (!bytes.length || !type) {
         throw new AppError("validation_failed", "请选 JPG、PNG 或 WebP 图片");
@@ -360,8 +499,8 @@ export function createPlazaService(db: Db, clock = () => new Date()) {
       }
       const width = Math.min(Math.max(Math.round(size.width) || 1, 1), 8192);
       const height = Math.min(Math.max(Math.round(size.height) || 1, 1), 8192);
-      // 清掉自己传了一小时还没发出去的图，再看还剩几张
-      await db
+      // 清掉自己传了一小时还没发出去的图（行和对象都删），再看还剩几张
+      const stale = await db
         .delete(eventPostImages)
         .where(
           and(
@@ -369,7 +508,9 @@ export function createPlazaService(db: Db, clock = () => new Date()) {
             isNull(eventPostImages.postId),
             lt(eventPostImages.createdAt, new Date(clock().getTime() - HOUR)),
           ),
-        );
+        )
+        .returning({ key: eventPostImages.storageKey });
+      await removeObjects(stale.map((image) => image.key));
       const [pending] = await db
         .select({ n: sql<number>`count(*)::int` })
         .from(eventPostImages)
@@ -377,19 +518,25 @@ export function createPlazaService(db: Db, clock = () => new Date()) {
       if ((pending?.n ?? 0) >= PENDING_IMAGES) {
         throw new AppError("rate_limited", `一次最多先传 ${POST_IMAGES_MAX} 张，发出去再传`);
       }
-      const [row] = await db
-        .insert(eventPostImages)
-        .values({
+      const id = randomUUID();
+      const key = `event-plaza/${eventId}/${id}.${EXTENSION[type]}`;
+      await objects.put(key, bytes, type);
+      try {
+        await db.insert(eventPostImages).values({
+          id,
           eventId,
           uploaderId: userId,
           contentType: type,
-          bytes,
+          storageKey: key,
           width,
           height,
           createdAt: clock(),
-        })
-        .returning({ id: eventPostImages.id });
-      return { id: row!.id, width, height };
+        });
+      } catch (error) {
+        await removeObjects([key]);
+        throw error;
+      }
+      return { id, width, height };
     },
 
     /** 读一张图：本场的人可以看已经发出去的图，传图的人还能看自己没发的 */
@@ -402,11 +549,13 @@ export function createPlazaService(db: Db, clock = () => new Date()) {
       if (!row || (!row.postId && row.uploaderId !== userId)) {
         throw new AppError("not_found", "图片不存在");
       }
-      return { contentType: row.contentType, bytes: row.bytes };
+      const stored = await objects?.get(row.storageKey);
+      if (!stored) throw new AppError("not_found", "图片不存在");
+      return { contentType: row.contentType, bytes: stored.bytes };
     },
 
     async photos(eventId: string, userId: string): Promise<EventPhotos> {
-      await access(eventId, userId);
+      await access(eventId, userId, "album");
       const rows = await db
         .select({
           id: eventPostImages.id,

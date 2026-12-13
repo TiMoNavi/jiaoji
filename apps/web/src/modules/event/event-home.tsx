@@ -62,6 +62,7 @@ export function EventHome({
       <PeopleProvider code={code}>
         <EventTabs
           inside={inside}
+          settings={event.settings}
           defaultTab={inside ? "plaza" : "about"}
           poster={
             <div className="ev-poster">
@@ -123,7 +124,13 @@ export function EventHome({
             </>
           }
           panels={{
-            plaza: eventId ? <Plaza eventId={eventId} /> : null,
+            plaza: eventId ? (
+              <Plaza
+                eventId={eventId}
+                organizer={viewer?.role === "organizer"}
+                canPost={viewer?.role === "organizer" || event.settings.plaza.posting === "members"}
+              />
+            ) : null,
             people: <PeopleSection code={code} />,
             about: (
               <>

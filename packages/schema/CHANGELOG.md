@@ -2,6 +2,14 @@
 
 改契约的提交必须同时更新本文件，并在受影响任务的 STATUS.md 中留言。日期用绝对日期。
 
+## 2026-12-12 · 任务 30 / 32 · 广场图片上对象存储、帖子编辑与公告、板块设置（D51）
+
+- 新增 `PostKind`（`post` | `announcement`）、`UpdatePost`、`PostFilter`；`CreatePost` 增加 `kind`（默认 `post`）；`EventPost` 增加 `kind`、`edited_at`、`can_edit`。
+- 新增 `EventSettings`、`EventSettingsEdit`、`PostingRule`、`DEFAULT_EVENT_SETTINGS`、`resolveEventSettings`；`EventEdit` 增加 `settings`（只传要改的项）；`OwnedEvent` 和 `PublicEvent` 增加 `settings`（完整）。
+- PostgreSQL 增量迁移 `0006_event_plaza_objects`：`event_post_images.bytes` 换成 `storage_key`（旧的本地阶段图片清空）；`event_posts` 增加 `kind`、`edited_at`；`events` 增加 `settings`（jsonb，默认 `{}`）。
+- 新接口：`GET|PATCH /events/{id}/posts/{postId}`；`GET /events/{id}/posts` 增加 `kind`、`mine` 查询参数。
+- 受影响：任务 32（页面）；部署需要配置 `S3_*`（和材料模块共用）才有图片功能。
+
 ## 2026-12-12 · 任务 30 / 32 · 活动广场（D50）
 
 - 新增 `event-plaza.ts`：`CreatePost`、`EventPost`、`PostPage`、`CreateComment`、`PostComment(s)`、`PostLike`、`PostPin`、`UploadedImage`、`PostImage`、`EventPhotos`、`PlazaAuthor`，以及常量 `POST_BODY_MAX`、`COMMENT_BODY_MAX`、`POST_IMAGES_MAX`、`POST_IMAGE_BYTES`。

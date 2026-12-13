@@ -24,6 +24,7 @@ import type { ApiModule } from "../src/app";
 import { createIdentityModule } from "../src/auth";
 import { createMeModule } from "../src/me";
 import { createDrafterFromEnv, createEventModule } from "../src/events";
+import { createMemoryObjectStore, createObjectStoreFromEnv } from "../src/storage";
 import type { EventDrafter } from "../src/events/draft";
 
 if (process.env.NODE_ENV === "production") throw new Error("测试登录服务不能用于生产环境");
@@ -88,6 +89,8 @@ const sampleDrafter: EventDrafter = async (idea) => ({
 
 const events = createEventModule(db, identity.authenticate, origin, {
   drafter: createDrafterFromEnv() ?? sampleDrafter,
+  // 本机联调有 S3 配置就用 S3，没有就放内存里（重启就没了，和内存数据库一样）
+  objects: createObjectStoreFromEnv() ?? createMemoryObjectStore(),
 });
 identity.onInvite((userId, code) => events.service.join(userId, code));
 // 个人主页：联系方式在库里是密文，本机联调用一把固定的开发密钥

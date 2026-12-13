@@ -9,7 +9,9 @@ import {
   EventEdit,
   MemberAction,
   POST_IMAGE_BYTES,
+  PostKind,
   PostPin,
+  UpdatePost,
   Uuid,
 } from "@jiaoji/schema";
 import { and, eq, isNull } from "drizzle-orm";
@@ -19,6 +21,7 @@ import { z } from "zod";
 import { AppError } from "../app";
 import type { ApiModule } from "../app";
 import type { EventDrafter } from "./draft";
+import type { ObjectStore } from "../storage";
 import { createPlazaService } from "./plaza";
 import { createEventRead, createEventService } from "./service";
 import { createEventTools } from "./tools";
@@ -39,10 +42,14 @@ export function createEventModule(
   authenticate: EventAuthentication,
   /** 写接口只接受来自本站页面的请求 */
   origin: string,
-  { clock = () => new Date(), drafter }: { clock?: () => Date; drafter?: EventDrafter } = {},
+  {
+    clock = () => new Date(),
+    drafter,
+    objects,
+  }: { clock?: () => Date; drafter?: EventDrafter; objects?: ObjectStore } = {},
 ) {
   const service = createEventService(db, clock);
-  const plaza = createPlazaService(db, clock);
+  const plaza = createPlazaService(db, { clock, objects });
   const drafted = new Map<string, number[]>();
 
   function countDraft(userId: string) {
@@ -209,9 +216,24 @@ export function createEventModule(
     );
 
     // ---- 广场：帖子、评论、点赞、图片、相册（只有本场成员和主办方）----
-    api.get("/events/:id/posts", async (c) =>
-      c.json(await plaza.posts(eventId(c), await signedIn(c), c.req.query("cursor"))),
+    api.get("/events/:id/posts", async (c) => {
+      const kind = PostKind.safeParse(c.req.query("kind"));
+      const filter = {
+        kind: kind.success ? kind.data : undefined,
+        mine: c.req.query("mine") === "1",
+      };
+      return c.json(
+        await plaza.posts(eventId(c), await signedIn(c), c.req.query("cursor"), filter),
+      );
+    });
+    api.get("/events/:id/posts/:postId", async (c) =>
+      c.json(await plaza.getPost(eventId(c), await signedIn(c), pathId(c, "postId"))),
     );
+    api.patch("/events/:id/posts/:postId", async (c) => {
+      const userId = await writer(c);
+      const input = await body(c, UpdatePost);
+      return c.json(await plaza.updatePost(eventId(c), userId, pathId(c, "postId"), input));
+    });
     api.post("/events/:id/posts", async (c) => {
       const userId = await writer(c);
       return c.json(await plaza.createPost(eventId(c), userId, await body(c, CreatePost)), 201);
