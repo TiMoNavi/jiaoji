@@ -3,6 +3,8 @@
 import type { ReactNode } from "react";
 import { ToolCallCard } from "@/components/aui/tool-call-card-clean";
 import type { AgentThread, Entry } from "@/lib/agent";
+import { ProfileDirectiveView } from "@/src/modules/profile/cards";
+import type { DraftView } from "@/src/modules/profile/use-draft";
 import { PeopleDirectiveView } from "@/src/modules/people/directive-view";
 import { fetchPersonDetail } from "@/src/modules/people/fetch-detail";
 import { ChoiceQuestion } from "./ask-choice";
@@ -22,6 +24,9 @@ const TOOL_LABEL: Record<string, string> = {
   "match.introduce": "起草一段介绍",
   "profile.get_context": "读活动和你的资料",
   "profile.propose": "写进画像",
+  "profile.get_draft": "看看现在的画像",
+  "material.list": "看你给了哪些资料",
+  "material.fetch_link": "读你给的链接",
   "material.read": "读你给的资料",
 };
 
@@ -31,6 +36,8 @@ export function agentItems(
   ownHint = "自己写一个",
   /** 找人的简卡点开详情要带上对话 ID，详情里才有这次的逐条对照 */
   people?: { conversationId: string; say: (text: string) => void },
+  /** 画像：卡片上的点选写进画像后，把新的草稿交回侧栏 */
+  profile?: { apply: (next: DraftView) => void },
 ): Item[] {
   return entries.map((entry): Item => {
     switch (entry.kind) {
@@ -61,6 +68,8 @@ export function agentItems(
           from: "wide",
           node: <PeopleDirectiveView directive={entry.directive} say={people?.say ?? (() => {})} load={(id) => fetchPersonDetail(id, people?.conversationId)} />,
         };
+      case "profile-ui":
+        return { id: entry.id, from: "wide", node: <ProfileDirectiveView directive={entry.directive} round={entry.round} apply={profile?.apply ?? (() => {})} /> };
       case "error":
         return { id: entry.id, from: "ai", node: <p className="tp-register-error" role="status">{entry.text}</p> };
     }

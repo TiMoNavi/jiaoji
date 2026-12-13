@@ -2,6 +2,15 @@
 
 改契约的提交必须同时更新本文件，并在受影响任务的 STATUS.md 中留言。日期用绝对日期。
 
+## 2026-12-12 · 任务 21/22 · 画像服务与访谈工具（D52）
+
+- **新积木 `purpose`（这次来）**（`blocks/p3.ts`）：一句话 `statement`（≤120 字，`x-role: now`）加最多 3 个想聊的话题，每人一条，限定活动。页面上只写“这次来”，想找什么样的人属于找人模块（D22）。`P3_BLOCKS` 末尾追加。
+- **`profile.propose`**（`mcp/profile.ts`，**不兼容改动**）：`add` 必须带 `origin`（`said | material | inferred`），可带 `quote`（≤200 字原话，服务端去对话记录或资料里核对，对不上按推断处理）；`src` 改为可选（缺省为本轮访谈）。`set` 可带 `origin`、`quote`；`remove.src` 可选。新增两种操作：`pick {card, choices[]}`（把本人在选项卡上点中的写进页面）和 `confirm {fact}`（本人在确认卡之后回过话才被接受）。`ProposeResult.applied[]` 增加 `needs_confirm`、`choice`、`note`。
+- **`ui.*` 新增四个访谈工具**（`mcp/ui.ts`）：`ui.ask`（1–3 个问题，选项可带 `writes`，本人点选后由服务端直接写入页面）、`ui.confirm_facts`（确认卡）、`ui.show_preview`（预览卡）、`ui.set_stage`（切阶段；`publish` 不能由 AI 切）。`UiDirective` 联合增加对应四个分支。
+- **新增 `PROFILE_STAGES` 与 `ProfileStage`**（`flow.ts`）：opening / experience / purpose / extras / review / publish，对应 P1–P7。
+- PostgreSQL 增量迁移 `0005_builder_sessions`：新增 `builder_sessions`（每人一行：阶段、已发的卡片、联系方式面板是否打开过、绑定的活动）。
+- 受影响：任务 14/23（渲染 `ui.ask`、`ui.confirm_facts`、`ui.show_preview`；调用 `/me/profile/draft` 等接口）、22（Skill 与实验台工具名已一致）、20（Amber 渲染 `purpose`）、`mocks`、`tools/eval-profile`（`add` 补 `origin`）。
+
 ## 2026-12-12 · 任务 41 · 找人接入主链路（D49）
 
 - **`match.*` 占位改为稳定契约**（`src/mcp/match.ts`）：`match.find`（服务端跑流水线并直接推简卡）、`match.browse`、`match.get_person`、`match.ask_about`、`match.compare`、`match.feedback`、`match.introduce`（只生成草稿）。新增 `PersonBrief`、`PersonDetail`、`PersonFact`、`PersonCoverage`、`MatchFit`。

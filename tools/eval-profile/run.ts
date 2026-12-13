@@ -108,6 +108,7 @@ for (const sample of cases) {
     for (const statement of entry.statements) {
       const operation: ProposeOp = {
         op: "add",
+        origin: statement.source?.kind === "file" || statement.source?.kind === "link" ? "material" : "said",
         block: statement.block,
         value: statementData(statement, ids),
         text: statement.text,

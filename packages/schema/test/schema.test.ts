@@ -75,6 +75,7 @@ describe("积木注册表", () => {
       "repos",
       "bookshelf",
       "places",
+      "purpose",
     ]);
   });
 
@@ -217,13 +218,22 @@ describe("MCP 工具", () => {
             block: "offers",
             text: "x",
             value: { title: "x" },
+            origin: "said",
+            quote: "我能帮人做 x",
             src: { kind: "interview", turn: 1 },
           },
+          { op: "pick", card: "c1", choices: ["像素画"] },
         ],
       }).success,
     ).toBe(true);
     expect(
       ProposeInput.safeParse({ ops: [{ op: "add", block: "offers", value: {} }] }).success,
+    ).toBe(false);
+    // origin 必填：模型必须说明这条是本人说的、材料里的还是推断的
+    expect(
+      ProposeInput.safeParse({
+        ops: [{ op: "add", block: "offers", text: "x", value: { title: "x" } }],
+      }).success,
     ).toBe(false);
   });
 });

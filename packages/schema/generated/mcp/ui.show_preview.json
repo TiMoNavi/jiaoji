@@ -1,0 +1,56 @@
+{
+  "name": "ui.show_preview",
+  "namespace": "ui",
+  "status": "stable",
+  "sideEffect": "ui",
+  "description": "在对话里插入一张小预览，展示几条草稿放到页面上的样子；variant 取对应积木的变体。",
+  "inputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "facts": {
+        "minItems": 1,
+        "maxItems": 8,
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/FactId"
+        }
+      },
+      "variant": {
+        "type": "string",
+        "maxLength": 30
+      },
+      "caption": {
+        "type": "string",
+        "maxLength": 60
+      }
+    },
+    "required": [
+      "facts"
+    ],
+    "$defs": {
+      "FactId": {
+        "type": "string",
+        "pattern": "^f_[23456789A-HJ-NP-Za-km-np-z]{8}$",
+        "description": "事实短 ID：f_ + 8 位（去掉易混淆字符），例如 f_7Kx2mP9q"
+      }
+    }
+  },
+  "outputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "directive_id": {
+        "type": "string"
+      },
+      "delivered": {
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "directive_id",
+      "delivered"
+    ],
+    "additionalProperties": false
+  }
+}

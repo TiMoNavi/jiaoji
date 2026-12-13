@@ -3,6 +3,7 @@ import { sql } from "drizzle-orm";
 import {
   check,
   index,
+  boolean,
   integer,
   jsonb,
   pgTable,
@@ -131,3 +132,21 @@ export const profileHeads = pgTable(
   },
   (t) => [primaryKey({ columns: [t.userId, t.scope] })],
 );
+
+/**
+ * 画像访谈的会话状态（21）：当前阶段、发过的卡片（点选时据此写入）、联系方式面板有没有打开过。
+ * 一个人一行；草稿本身在 facts 和 layouts 里。
+ */
+export const builderSessions = pgTable("builder_sessions", {
+  userId: uuid("user_id")
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
+  /** 正在为哪场活动做画像（决定镜头）；空 = 通用画像 */
+  eventId: uuid("event_id"),
+  /** opening | experience | purpose | extras | review */
+  stage: text("stage").notNull().default("opening"),
+  /** 发给本人的卡片：ask（带 writes 的选项）、confirm、preview。点选和确认都对照这里 */
+  cards: jsonb("cards").notNull().default(sql`'[]'::jsonb`),
+  contactOpened: boolean("contact_opened").notNull().default(false),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});

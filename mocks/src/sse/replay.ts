@@ -128,6 +128,8 @@ export function hackathonOpeningScript(draftId: string, eventId: string): Replay
               block: "offers",
               text: "能做跨平台桌面应用（Rust + Tauri）",
               value: { title: "能做跨平台桌面应用", description: "Rust + Tauri" },
+              origin: "material" as const,
+              quote: "Rust + Tauri",
               src: { kind: "link", url: "https://example.com/clipboard-tool" },
             },
           ],

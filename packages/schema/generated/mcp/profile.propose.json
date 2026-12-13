@@ -53,6 +53,18 @@
                 "minLength": 1,
                 "maxLength": 500
               },
+              "origin": {
+                "type": "string",
+                "enum": [
+                  "said",
+                  "material",
+                  "inferred"
+                ]
+              },
+              "quote": {
+                "type": "string",
+                "maxLength": 200
+              },
               "src": {
                 "$ref": "#/$defs/SourceRef"
               },
@@ -101,7 +113,7 @@
               "block",
               "value",
               "text",
-              "src"
+              "origin"
             ]
           },
           {
@@ -131,6 +143,18 @@
                 "minLength": 1,
                 "maxLength": 500
               },
+              "origin": {
+                "type": "string",
+                "enum": [
+                  "said",
+                  "material",
+                  "inferred"
+                ]
+              },
+              "quote": {
+                "type": "string",
+                "maxLength": 200
+              },
               "src": {
                 "$ref": "#/$defs/SourceRef"
               }
@@ -138,8 +162,7 @@
             "required": [
               "op",
               "fact",
-              "value",
-              "src"
+              "value"
             ]
           },
           {
@@ -162,8 +185,57 @@
             },
             "required": [
               "op",
-              "fact",
-              "src"
+              "fact"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "op": {
+                "type": "string",
+                "const": "pick"
+              },
+              "card": {
+                "type": "string",
+                "maxLength": 60
+              },
+              "choices": {
+                "minItems": 1,
+                "maxItems": 8,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "maxLength": 40
+                }
+              }
+            },
+            "required": [
+              "op",
+              "card",
+              "choices"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "op": {
+                "type": "string",
+                "const": "confirm"
+              },
+              "fact": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/FactId"
+                  },
+                  {
+                    "$ref": "#/$defs/TempId"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "op",
+              "fact"
             ]
           },
           {
@@ -460,6 +532,15 @@
                 },
                 "ref": {
                   "$ref": "#/$defs/TempId"
+                },
+                "needs_confirm": {
+                  "type": "boolean"
+                },
+                "choice": {
+                  "type": "string"
+                },
+                "note": {
+                  "type": "string"
                 }
               },
               "required": [

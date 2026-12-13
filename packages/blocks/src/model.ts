@@ -75,6 +75,7 @@ const DEFAULT_TITLES: Record<string, string> = {
   featured: "核心项目",
   offers: "我能帮你什么",
   seeking: "本场想找",
+  purpose: "这次来",
   collaboration: "合作方式",
   interests: "兴趣",
   gallery: "照片",

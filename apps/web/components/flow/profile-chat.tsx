@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
 import { useAgentThread } from "@/lib/agent";
 import { currentEvent, goLogin, markProfileDone, useSession } from "@/lib/session";
-import { api } from "@/src/modules/event/api";
+import { api, errorText } from "@/src/modules/event/api";
 import { AgentView, agentItems } from "./agent-view";
 import { myProfile, savePublished } from "./profile-data";
 import { ProfileOverlay } from "./profile-overlay";
@@ -14,6 +14,9 @@ import { Published } from "./published";
 import { Shell } from "./shell";
 import { hideContacts, loadIntro, sampleIntro, type Intro } from "./store";
 import { Say, Thread } from "./thread";
+import { ProfilePanel } from "@/src/modules/profile/panel";
+import { useProfileDraft } from "@/src/modules/profile/use-draft";
+import type { DraftView } from "@/src/modules/profile/use-draft";
 
 /** 让 AI 先开口：把进场时填的东西和要参加的活动告诉它（联系方式已经被换成占位符，服务端还会再换一遍） */
 function opening(intro: Intro, event: string | null) {
@@ -33,15 +36,22 @@ const STARTERS = ["做了个帮室友分摊账单的小工具", "组织过一场
 
 /**
  * 我的画像：和 AI 聊，AI 通过 LibreChat 回话。
- * 画像服务和正式的画像 Skill 还没接，所以右边先显示进场时填的身份、技能和兴趣，
- * “发布”只是记在本机；等服务做好，对话里的内容会直接写进画像。
+ * 画像服务开着时（GET /me/profile/draft 有返回），AI 边聊边通过 profile.* 工具写草稿，
+ * 右边是积木渲染的整页草稿，对话里的选项卡和确认卡由本人点选；没开时退回进场时填的身份、技能和兴趣。
  */
 export function ProfileChat() {
   const router = useRouter();
   const { session } = useSession();
   const account = session.state === "signed-in" ? session.account : null;
   const event = session.state === "signed-in" ? currentEvent(session.events) : null;
-  const thread = useAgentThread("profile", account?.id ?? null, { onUnauthorized: () => goLogin("/chat") });
+  const draft = useProfileDraft(Boolean(account));
+  const thread = useAgentThread("profile", account?.id ?? null, {
+    onUnauthorized: () => goLogin("/chat"),
+    // AI 写了画像、发了卡片、切了阶段：侧栏重新读一遍草稿
+    onToolFinished: (tool) => {
+      if (tool.startsWith("profile.") || tool.startsWith("ui.")) void draft.refresh();
+    },
+  });
   const [intro, setIntro] = useState<Intro>(sampleIntro);
   const [share, setShare] = useState(false);
   const [viewing, setViewing] = useState(false);
@@ -57,20 +67,38 @@ export function ProfileChat() {
   }, [thread, intro, event, session.state]);
 
   const spoken = thread.entries.filter((entry) => entry.kind === "me").length;
-  const mine = useMemo(() => myProfile({ ...intro, name: account?.display_name ?? intro.name }, {}), [intro, account]);
-  const items = useMemo(() => agentItems(thread.entries), [thread.entries]);
+  // 分享卡上的一句话定位：画像服务开着就取草稿里确认过的封面，没有就用进场时填的身份
+  const headline = draft.view?.profile.facts.find((fact) => fact.block === "cover" && fact.status === "confirmed")?.data.headline;
+  const mine = useMemo(() => {
+    const base = myProfile({ ...intro, name: account?.display_name ?? intro.name }, {});
+    return typeof headline === "string" && headline ? { ...base, role: headline } : base;
+  }, [intro, account, headline]);
+  const items = useMemo(() => agentItems(thread.entries, undefined, undefined, { apply: draft.apply }), [thread.entries, draft.apply]);
 
-  const publish = () => {
+  const published = (next?: DraftView) => {
+    if (next) draft.apply(next);
     savePublished(mine);
     if (account) markProfileDone(account.id);
-    // 同时存到服务器，别人才能打开主页链接看到；对话内容还不会进画像，文字可以到个人主页里改
-    void api("/me/profile", "PUT", { data: { role: mine.role, tags: mine.tags } }).catch(() => null);
     setShare(true);
+  };
+  const publish = async () => {
+    if (draft.view) {
+      // 画像服务开着：发布的是画布上这份（冻结的版本，别人按权限看到）
+      try {
+        published(await api<DraftView>("/me/profile/publish", "POST", {}));
+      } catch (failure) {
+        thread.notice(errorText(failure));
+      }
+      return;
+    }
+    // 画像服务没开：只存身份和标签的快照，别人才能打开主页链接
+    void api("/me/profile", "PUT", { data: { role: mine.role, tags: mine.tags } }).catch(() => null);
+    published();
   };
 
   return (
     <AgentView thread={thread}>
-      <Shell current="chat" userName={mine.name} progress={Math.min(100, 30 + spoken * 14)} onProfile={() => setViewing(true)} panelTitle="我的画像" panel={<ProfileView data={mine} meter />}>
+      <Shell current="chat" userName={mine.name} progress={Math.min(100, 30 + spoken * 14)} onProfile={() => setViewing(true)} panelTitle="我的画像" panel={draft.view ? <ProfilePanel view={draft.view} onPublished={published} /> : <ProfileView data={mine} meter />}>
         <Thread
           title="聊出我的画像"
           top={
@@ -90,7 +118,7 @@ export function ProfileChat() {
           phrases={spoken === 0 && !thread.busy && thread.entries.length > 0 ? STARTERS : undefined}
           extra={
             spoken >= 3 && (
-              <motion.button type="button" className="tp-primary tp-publish" initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} onClick={publish}>
+              <motion.button type="button" className="tp-primary tp-publish" initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} onClick={() => void publish()}>
                 看过了，发布我的画像
               </motion.button>
             )

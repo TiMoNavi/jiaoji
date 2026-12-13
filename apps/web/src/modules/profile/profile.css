@@ -1,0 +1,18 @@
+/* 画像侧栏和对话里的卡片（样式沿用 .tp-ask，只补这几处） */
+.pp-panel { display: flex; flex-direction: column; min-height: 100%; }
+.pp-head { position: sticky; top: 0; z-index: 2; padding: 10px 14px 8px; background: rgba(255, 255, 255, 0.92); backdrop-filter: blur(12px); border-bottom: 1px solid rgba(91, 61, 245, 0.12); }
+.pp-stages { display: flex; gap: 6px; margin: 0; padding: 0; list-style: none; flex-wrap: wrap; }
+.pp-stages li { font-size: 12px; padding: 2px 10px; border-radius: 999px; color: #6b6b80; background: rgba(91, 61, 245, 0.06); }
+.pp-stages li[data-state="done"] { color: #5b3df5; }
+.pp-stages li[data-state="now"] { color: #fff; background: #5b3df5; }
+.pp-meta { margin: 6px 0 0; font-size: 12px; color: #6b6b80; }
+.pp-meta strong { color: #5b3df5; font-weight: 600; }
+.pp-body { flex: 1; min-height: 0; }
+.pp-foot { position: sticky; bottom: 0; display: grid; gap: 6px; padding: 10px 14px; background: rgba(255, 255, 255, 0.94); backdrop-filter: blur(12px); border-top: 1px solid rgba(91, 61, 245, 0.12); }
+.pp-hint { margin: 0; font-size: 12px; color: #6b6b80; }
+.pp-error { margin: 0; font-size: 12px; color: #c0392b; }
+.pp-confirm { margin: 6px 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+.pp-confirm li { display: flex; gap: 10px; align-items: flex-start; justify-content: space-between; padding: 8px 10px; border-radius: 12px; background: rgba(91, 61, 245, 0.05); }
+.pp-confirm li[data-off] span { text-decoration: line-through; opacity: 0.5; }
+.pp-confirm small { display: block; margin-top: 2px; font-size: 12px; color: #6b6b80; }
+.pp-confirm button { flex: none; font-size: 12px; border: 0; background: transparent; color: #5b3df5; cursor: pointer; }

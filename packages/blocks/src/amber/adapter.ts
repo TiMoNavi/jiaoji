@@ -62,6 +62,7 @@ export const DEFAULT_AMBER_OPTIONS: AmberOptions = {
     featured: { title: "核心项目" },
     offers: { title: "我能帮你什么" },
     seeking: { title: "本场想找" },
+    purpose: { title: "这次来", subtitle: "Why I\u2019m here" },
     ask_me: { title: "可以问我" },
     strengths: { title: "我擅长的事" },
     traits: { title: "我的特点" },
@@ -241,6 +242,19 @@ export function toAmberData(
         }),
       });
     }
+  }
+  // 这次来（D22）：一句话 + 想聊的话题；想找什么样的人属于找人模块，不写在页面上
+  const purpose = sectionsOf(model, "purpose")[0];
+  if (purpose) {
+    lists.push({
+      id: "purpose",
+      ...titleOf(purpose, "purpose", o),
+      icon: "handshake",
+      items: purpose.facts.map((f) => {
+        const x = d<{ statement: string; topics?: string[] }>(f);
+        return { title: x.statement, description: x.topics?.length ? x.topics.join("、") : undefined };
+      }),
+    });
   }
   const ask = sectionsOf(model, "ask_me")[0];
   if (ask) {

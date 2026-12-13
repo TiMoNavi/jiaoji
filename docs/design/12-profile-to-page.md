@@ -162,7 +162,7 @@
 
 - 实现 `packages/blocks`：P1 积木的 `render`（含各变体），先不做编辑器。
 - 实现 `manual` 模板（外壳、目录、访客视角切换）和 `card` 模板；补第 3 节里“多数信息结构已有、缺渲染”的所有组件。
-- `apps/web/app/dev/profile/[mock]`：渲染 `mocks` 里的 3 份画像，不依赖后端。
+- `apps/web/app/(dev)/dev/profile/[mock]`：渲染 `mocks` 里的 3 份画像，不依赖后端。
 - 空积木自动隐藏；无图兜底；长度截断。
 - **验收**：Amber（占位数据）在 `manual` 和 `card` 下的桌面、手机截图，作为视觉基线；与 `standalone.html` 逐模块对照；减少动态效果下无动画。
 

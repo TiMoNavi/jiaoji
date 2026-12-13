@@ -12,7 +12,7 @@
 
 - `packages/blocks`：13 个 P1 积木的渲染（含变体）、`manual` 和 `card` 两个模板、`ProfilePage` 入口、渲染模型 `buildPageModel`（按积木 schema 补默认值，坏数据的事实跳过，空积木隐藏，草稿只在本人视图标出）、Markdown 子集（不解析 HTML，链接只放行 http(s)）、样式 `@jiaoji/blocks/styles.css`。
 - 栏目默认标题由模板给（`在别处找到我`、`我能帮你什么`……），不由模型写。
-- 开发预览 `apps/web/app/dev/profile/`：样例 × 访问者视角 × 模板，静态生成；`/mock-media/…` 是占位图路由（渐变图，不放任何真人照片）。
+- 开发预览 `apps/web/app/(dev)/dev/profile/`：样例 × 访问者视角 × 模板，静态生成；`/mock-media/…` 是占位图路由（渐变图，不放任何真人照片）。
 - 样例：Amber、黑客松、休闲局（来自 mocks）和新增的“很少信息”（`thinProfile`，3 条事实）。
 - 测试 10 个：三种视角的栏目快照、空积木隐藏、坏数据不崩、草稿标记、未实现模板回退、页面不含联系渠道、Markdown 安全。
 - 浏览器验收：桌面和手机（375 宽）看过 Amber 的 manual、card 和很少信息样例；手机无横向溢出，无破图。`next build` 通过。
@@ -136,7 +136,7 @@
   - 经历：有配图 → 叠放的相片，配图都有时放大；没配图 → 年份水印。
   - 外链：预览图 ≥ 2 张 → 图卡；否则行卡（平台图标 + 域名）。
   - 条数少时：作品、能给、兴趣等都按 `data-n` 换成单条大卡 / 两列，不让一张小卡孤零零等着并排。
-- **积木总览页** `/dev/profile/blocks`：13 种积木、共 43 个版本（每个变体、有图 / 没图、照片多 / 少 / 无、不同张数）放在一页，左侧有目录。用 `SectionPreview`（只渲染栏目，不带外壳）。新增积木或版式后，在 `apps/web/app/dev/profile/blocks/page.tsx` 的 `GROUPS` 里加一项。
+- **积木总览页** `/dev/profile/blocks`：13 种积木、共 43 个版本（每个变体、有图 / 没图、照片多 / 少 / 无、不同张数）放在一页，左侧有目录。用 `SectionPreview`（只渲染栏目，不带外壳）。新增积木或版式后，在 `apps/web/app/(dev)/dev/profile/blocks/page.tsx` 的 `GROUPS` 里加一项。
 - **样例**：`packages/blocks/src/samples/media.ts` 的 12 个“照片情况”样例，开发预览 `/dev/profile/media/<名字>`（兴趣 多/少/无、照片墙 1/2/3/6 张、作品 多/少/无/单条）。
 - **测试**：共 23 个，新增 6 个固定各积木在不同照片情况下选哪套版式、显式变体优先。
 - **怎么给新积木加“照片情况”版式**：在 `model.ts` 的 `PHOTO_FIELD` 登记照片字段 → 渲染器读 `section.media.mode` / `auto` → 在 `styles.css` 写对应版式 → 在 `samples/media.ts` 加多 / 少 / 无三份样例 → 在 `test/media-variants.test.tsx` 加断言。

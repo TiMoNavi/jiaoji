@@ -36,6 +36,13 @@
       "when": 1797095263533,
       "tag": "0004_home_and_event_options",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797126824781,
+      "tag": "0005_builder_sessions",
+      "breakpoints": true
     }
   ]
 }

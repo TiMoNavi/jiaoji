@@ -30,6 +30,21 @@ describe("默认头像", () => {
   });
 });
 
+describe("这次来（purpose，D22）", () => {
+  it("渲染成“这次来”栏目：一句话加想聊的话题；想找什么样的人不在页面上", () => {
+    const profile = ProfileData.parse(
+      sampleProfile("", "purpose", undefined, [
+        { block: "purpose", role: "now", text: "想找做硬件的人聊聊", data: { statement: "想把原型做成能卖的东西，来听听别人怎么落地", topics: ["硬件量产", "冷启动"] } },
+      ]),
+    );
+    const out = renderToStaticMarkup(<ProfilePage profile={profile} />);
+    expect(out).toContain('id="purpose"');
+    expect(out).toContain("这次来");
+    expect(out).toContain("想把原型做成能卖的东西");
+    expect(out).toContain("硬件量产、冷启动");
+  });
+});
+
 describe("Amber 渲染器（模板和原型的原样移植）", () => {
   it("顺序、标题、词块个数都可以通过 options 改，不用动渲染器", () => {
     const reorder = DEFAULT_ORDER.filter((m) => m !== "about");

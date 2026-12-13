@@ -161,6 +161,28 @@ export const placesBlock = defineBlock({
   variants: ["list"],
 });
 
+/**
+ * 这次来（D22）：取代页面上的“本场想找”。写本人自己——为什么来、关心什么、想弄明白或体验什么；
+ * 此刻想找谁交给找人模块。按活动区分，每场一条。
+ */
+export const purposeBlock = defineBlock({
+  type: "purpose",
+  label: "这次来",
+  group: "collab",
+  priority: "P1",
+  role: "now",
+  cardinality: "one",
+  eventScoped: true,
+  summary:
+    "这一场活动本人为什么来、关心什么、想弄明白或体验什么，一两句本人口吻的话；可以带最多 3 个愿意聊的话题。写自己，不写“想找什么样的人”。",
+  item: z.object({
+    statement: role(shortText(120), "now", { scope: "event" }),
+    topics: z.array(role(shortText(40), "interest", { scope: "event" })).max(3).default([]),
+  }),
+  props: z.object({}),
+  variants: ["statement"],
+});
+
 export const P3_BLOCKS = [
   educationBlock,
   awardsBlock,
@@ -170,4 +192,5 @@ export const P3_BLOCKS = [
   reposBlock,
   bookshelfBlock,
   placesBlock,
+  purposeBlock,
 ] as const;

@@ -10,6 +10,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { isPeopleDirective } from "@/src/modules/people/directive-view";
 import type { PeopleDirective } from "@/src/modules/people/directive-view";
+import { isProfileDirective } from "@/src/modules/profile/directives";
+import type { ProfileDirective } from "@/src/modules/profile/directives";
 import { OPEN_EVENT, recordThread } from "./threads";
 
 export type AgentModule = "profile" | "event" | "people";
@@ -22,6 +24,8 @@ export type Entry =
   | { id: number; kind: "choice"; round: number; question: string; options: ChoiceOption[]; multi: boolean }
   /** 找人的界面指令（简卡、详情、对比表、我理解的需求、候选夹），由推荐模块渲染 */
   | { id: number; kind: "ui"; directive: PeopleDirective }
+  /** 画像访谈的选项卡、确认卡、预览卡；round 是它出现时的轮次 */
+  | { id: number; kind: "profile-ui"; round: number; directive: ProfileDirective }
   | { id: number; kind: "error"; text: string };
 
 type Saved = { conversationId: string; entries: Entry[]; round: number };
@@ -188,6 +192,8 @@ export function useAgentThread(module: AgentModule, scope: string | null, option
       patch((entries) => [...entries, { id: ++counter.current, kind: "choice", round, question: args.question!, options: args.options!, multi: args.multi === true }]);
     } else if (type === "ui.directive" && isPeopleDirective(data)) {
       patch((entries) => [...entries, { id: ++counter.current, kind: "ui", directive: data as PeopleDirective }]);
+    } else if (type === "ui.directive" && isProfileDirective(data)) {
+      patch((entries) => [...entries, { id: ++counter.current, kind: "profile-ui", round, directive: data as ProfileDirective }]);
     } else if (type === "run.error") {
       patch((entries) => [...entries, { id: ++counter.current, kind: "error", text: String(data.message ?? "这一轮没聊完，再发一次试试") }]);
     }

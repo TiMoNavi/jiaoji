@@ -30,3 +30,7 @@
 
 - 2026-12-10：活动入口的按钮由“加入并做名片”改为“立即报名”（[决定 D12](../../docs/design/10-decisions.md)）。活动主页模版由 32 提供；32 完成前，入口页先按 [样稿](../../docs/design/mockups/event-page.html) 做一个简版。
 - 2026-12-11：活动主页 `/e/{邀请码}`、“立即报名”→ 登录 → 确认加入已由任务 30/32 做完。本任务从报名成功之后接手（引导做画像）。注册页还是任务 11 的无样式页面，`/privacy`、`/terms` 页面还没有。
+
+## 留言 · 2026-12-12 · 对话页已接画像服务
+
+`apps/web/src/modules/profile/`：`use-draft.ts`（读 `/me/profile/draft`，AI 每写一次刷新）、`panel.tsx`（侧栏：阶段、清单、待确认数、`ProfilePage` 嵌入模式渲染草稿、发布按钮）、`cards.tsx`（`ui.ask`、`ui.confirm_facts`、`ui.show_preview`、`ui.open_contact_settings` 的卡片，点选后直接调接口，再把选择作为一条消息发回对话）。`/p/[id]` 先读 `/profiles/:handle/page`，没有再退回旧快照。画像服务没开时对话页退回旧面板。**没有在浏览器里跑过**（本机没有 Postgres / LibreChat 可以登录联调），只通过了类型检查、生产构建和 lint；接手后请真人走一遍：选项卡、确认卡、整页预览、发布、别人打开分享链接。样式写在 `profile.css`，沿用 `.tp-ask`。
