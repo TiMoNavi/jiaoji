@@ -4,8 +4,11 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
 import { useAgentThread } from "@/lib/agent";
+import type { ProfileData as BlocksProfile } from "@jiaoji/schema";
 import { currentEvent, goLogin, markProfileDone, useSession } from "@/lib/session";
 import { api, errorText } from "@/src/modules/event/api";
+import { rejectReason, STATUS_TEXT, submitLink, uploadFile, waitParsed } from "@/lib/materials";
+import type { Attachment } from "./composer";
 import { AgentView, agentItems } from "./agent-view";
 import { myProfile, savePublished } from "./profile-data";
 import { ProfileOverlay } from "./profile-overlay";
@@ -68,12 +71,68 @@ export function ProfileChat() {
 
   const spoken = thread.entries.filter((entry) => entry.kind === "me").length;
   // 分享卡上的一句话定位：画像服务开着就取草稿里确认过的封面，没有就用进场时填的身份
-  const headline = draft.view?.profile.facts.find((fact) => fact.block === "cover" && fact.status === "confirmed")?.data.headline;
+  const facts = draft.view?.profile.facts;
   const mine = useMemo(() => {
     const base = myProfile({ ...intro, name: account?.display_name ?? intro.name }, {});
-    return typeof headline === "string" && headline ? { ...base, role: headline } : base;
-  }, [intro, account, headline]);
+    if (!facts) return base;
+    // 画像服务开着：分享卡上的话都取草稿里确认过的内容，没有的才用进场时填的
+    const confirmed = facts.filter((fact) => fact.status === "confirmed");
+    const text = (value: unknown) => (typeof value === "string" && value.trim() ? value.trim() : undefined);
+    const headline = text(confirmed.find((fact) => fact.block === "cover")?.data.headline);
+    const tagged = confirmed.flatMap((fact) => (fact.block === "about" && fact.data.kind === "tags" && Array.isArray(fact.data.tags) ? (fact.data.tags as string[]) : []));
+    const offers = confirmed.filter((fact) => fact.block === "offers").map((fact) => text(fact.data.title)).filter((title): title is string => Boolean(title));
+    const seeking = text(confirmed.find((fact) => fact.block === "purpose")?.data.statement);
+    return {
+      ...base,
+      role: headline ?? base.role,
+      tags: tagged.length ? tagged : base.tags,
+      offers: offers.length ? offers : undefined,
+      seeking,
+      avatar: account ? `/api/avatars/${encodeURIComponent(account.handle)}` : undefined,
+    };
+  }, [intro, account, facts]);
+  // 完整画像：发布过就看别人看到的那一版，没发布就看草稿
+  const [publishedPage, setPublishedPage] = useState<BlocksProfile | null>(null);
+  useEffect(() => {
+    if (!viewing || !account) return;
+    api<{ profile: BlocksProfile }>(`/profiles/${encodeURIComponent(account.handle)}/page`).then(
+      (result) => setPublishedPage(result.profile),
+      () => setPublishedPage(null),
+    );
+  }, [viewing, account]);
   const items = useMemo(() => agentItems(thread.entries, undefined, undefined, { apply: draft.apply }), [thread.entries, draft.apply]);
+
+  /** 输入框里带了附件：文件直传、链接提交，等服务端读完，再把一句话交给 AI（它自己用 material.* 去读） */
+  const sendWithMaterials = async (text: string, files: Attachment[]) => {
+    const names: string[] = [];
+    const links: string[] = [];
+    const failed: string[] = [];
+    const ids: string[] = [];
+    thread.notice(`正在上传 ${files.length} 项资料…`);
+    for (const f of files) {
+      try {
+        if (f.kind === "link") {
+          ids.push(await submitLink(f.name));
+          links.push(f.name);
+        } else if (f.file) {
+          const reason = rejectReason(f.file);
+          if (reason) throw new Error(reason);
+          ids.push(await uploadFile(f.file, () => {}));
+          names.push(f.name);
+        }
+      } catch (failure) {
+        failed.push(`${f.name}（${errorText(failure)}）`);
+      }
+    }
+    if (ids.length) {
+      const done = await waitParsed(ids, () => {}).catch(() => []);
+      const bad = done.filter((m) => m.status === "failed").map((m) => m.title ?? m.url ?? "");
+      if (bad.length) failed.push(...bad.map((b) => `${b}（${STATUS_TEXT.failed}）`));
+    }
+    if (failed.length) thread.notice(`这几项没收下：${failed.join("；")}`);
+    const said = [names.length ? `我传好了：${names.join("、")}` : "", links.length ? `我给了链接：${links.join(" ")}` : "", text.trim() ? hideContacts(text.trim()) : ""].filter(Boolean).join("。");
+    if (said) void thread.send(`${said}${names.length || links.length ? "。你看一下。" : ""}`);
+  };
 
   const published = (next?: DraftView) => {
     if (next) draft.apply(next);
@@ -98,7 +157,7 @@ export function ProfileChat() {
 
   return (
     <AgentView thread={thread}>
-      <Shell current="chat" userName={mine.name} progress={Math.min(100, 30 + spoken * 14)} onProfile={() => setViewing(true)} panelTitle="我的画像" panel={draft.view ? <ProfilePanel view={draft.view} onPublished={published} /> : <ProfileView data={mine} meter />}>
+      <Shell current="chat" userName={mine.name} progress={Math.min(100, 30 + spoken * 14)} onProfile={() => setViewing(true)} panelTitle="我的画像" panel={draft.view ? <ProfilePanel view={draft.view} onPublished={published} onChange={draft.apply} /> : <ProfileView data={mine} meter />}>
         <Thread
           title="聊出我的画像"
           top={
@@ -112,10 +171,10 @@ export function ProfileChat() {
           placeholder={spoken > 0 ? "想改哪里，直接说" : "随便说说，不用组织语言"}
           busy={thread.busy}
           onSend={(text, files) => {
-            if (files.length) thread.notice("资料上传还没接上，先把想让我知道的写在对话里吧。");
-            if (text.trim()) void thread.send(hideContacts(text));
+            if (files.length) void sendWithMaterials(text, files);
+            else if (text.trim()) void thread.send(hideContacts(text));
           }}
-          phrases={spoken === 0 && !thread.busy && thread.entries.length > 0 ? STARTERS : undefined}
+          phrases={spoken === 0 && !thread.busy && thread.entries.length > 0 && !thread.entries.some((entry) => entry.kind === "profile-ui" || entry.kind === "choice" || entry.kind === "upload") ? STARTERS : undefined}
           extra={
             spoken >= 3 && (
               <motion.button type="button" className="tp-primary tp-publish" initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} onClick={() => void publish()}>
@@ -126,8 +185,8 @@ export function ProfileChat() {
         />
       </Shell>
 
-      <AnimatePresence>{share && <Published data={mine} onClose={() => setShare(false)} onView={() => setViewing(true)} onFind={() => router.push("/find")} />}</AnimatePresence>
-      <ProfileOverlay data={viewing ? mine : null} onClose={() => setViewing(false)} />
+      <AnimatePresence>{share && <Published data={mine} handle={account?.handle} onClose={() => setShare(false)} onView={() => setViewing(true)} onFind={() => router.push("/find")} />}</AnimatePresence>
+      <ProfileOverlay data={viewing ? mine : null} page={publishedPage ?? draft.view?.profile ?? null} onClose={() => setViewing(false)} />
     </AgentView>
   );
 }

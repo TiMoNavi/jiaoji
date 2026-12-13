@@ -37,7 +37,7 @@ export const ProposeOp = z
       /** event = 只属于当前活动（seeking 积木默认就是 event） */
       scope: z.enum(["global", "event"]).optional(),
       /** AI 只能收紧受众（例如敏感信息设为 owner），不能放宽；放宽只能由人操作 */
-      audience: Audience.optional(),
+      audience: Audience.optional().describe("一般不要填，服务端有默认的可见范围。只有本人明确说“这条只给某些人看”时才收紧，并带上他的原话 quote；没有原话会被忽略"),
       ai_use: z.array(AiUse).optional(),
       /** 同一次调用中后续操作引用这条新事实用的临时 ID */
       ref: TempId.optional(),
@@ -127,6 +127,8 @@ export const ProposeResult = z
     ),
     /** 例如“用户刚手动修改了 X，请以新内容为准” */
     notes: z.array(z.string()).default([]),
+    /** 这次动过的事实里内容太薄的（只有标题，缺描述、时间、做了什么）：接着问、补完 */
+    thin: z.array(z.string()).default([]),
     checklist: ChecklistState.optional(),
   })
   .meta({ id: "ProposeResult" });
@@ -174,7 +176,7 @@ export const profileGetContext = defineTool({
   namespace: "profile",
   status: "stable",
   sideEffect: "none",
-  description: "读取活动信息、镜头配置、当前阶段、清单进度，以及是否老用户。",
+  description: "读取活动信息、镜头配置、当前阶段、清单进度、是否老用户、这一页现在够不够发（readiness），以及本人交过的资料（materials：状态和开头一段正文）。对方说刚传了东西，就再调一次。",
   input: z.object({}),
   output: z.object({
     event: EventContext.nullable(),
@@ -183,6 +185,12 @@ export const profileGetContext = defineTool({
     phase: BuilderPhase,
     checklist: ChecklistState,
     returning_user: z.boolean(),
+    /** 这一页现在够不够发（只看已确认的内容）：thin 很少 / fair 能看 / good 够用 */
+    readiness: z.object({ level: z.enum(["thin", "fair", "good"]), missing: z.array(z.string()), thin: z.array(z.string()), message: z.string() }).optional(),
+    /** 本人交过的资料：状态和开头一段正文（联系方式已是占位符）。读完整份用 material.read */
+    materials: z
+      .array(z.object({ id: z.string(), kind: z.string(), title: z.string().optional(), url: z.string().optional(), status: z.string(), chunks: z.number(), excerpt: z.string().optional() }))
+      .default([]),
   }),
 });
 

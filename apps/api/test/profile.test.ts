@@ -141,6 +141,19 @@ describe("画像服务：对话 → 草稿 → 本人确认 → 发布", () => {
     expect(again.profile.facts).toHaveLength(1);
   });
 
+  it("选项卡写的是只能有一条的积木（封面）而已经有了：换成点选的这一条，不报错", async () => {
+    const t = await chat(["我做游戏"]);
+    await t.call("profile_propose", { ops: [add({ block: "cover", value: { headline: "做游戏的人" }, text: "做游戏的人", quote: "我做游戏" })] });
+    await t.call("ui_ask", {
+      questions: [{ question: "哪句更像你？", multi: false, options: [{ label: "B", writes: { block: "cover", value: { headline: "做像素风解谜的人" }, text: "做像素风解谜的人" } }, { label: "C" }] }],
+    });
+    const card = t.emitted.find((e) => e.tool === "ui.ask")!.args.card_id;
+    const view = await (await post(t.userId, `/me/profile/cards/${card}/pick`, { choices: ["B"] })).json() as any;
+    const covers = view.profile.facts.filter((f: any) => f.block === "cover");
+    expect(covers).toHaveLength(1);
+    expect(covers[0].data.headline).toBe("做像素风解谜的人");
+  });
+
   it("writes 写不进页面的选项卡不会发出去", async () => {
     const t = await chat([]);
     const r = await t.call("ui_ask", {
@@ -158,6 +171,67 @@ describe("画像服务：对话 → 草稿 → 本人确认 → 发布", () => {
     expect(edit.status).toBe(200);
     const again = await t.call("profile_propose", { ops: [{ op: "set", fact: id, value: { headline: "改回去" } }] });
     expect(again.rejected[0].code).toBe("user_locked");
+  });
+
+  it("模型自己收紧可见范围会被忽略；本人说了并带原话才收紧", async () => {
+    const t = await chat(["我做游戏", "这条只给我自己看"]);
+    const r = await t.call("profile_propose", {
+      ops: [
+        add({ block: "cover", value: { headline: "做游戏的人" }, text: "做游戏的人", quote: "我做游戏", audience: "event" }),
+        add({ block: "interests", value: { title: "像素画" }, text: "像素画", quote: "这条只给我自己看", audience: "owner" }),
+      ],
+    });
+    expect(r.notes.join("")).toContain("可见范围按默认");
+    const view = await (await get(t.userId, "/me/profile/draft")).json() as any;
+    expect(view.profile.facts.find((f: any) => f.block === "cover").audience).toBe("public");
+    expect(view.profile.facts.find((f: any) => f.block === "interests").audience).toBe("owner");
+  });
+
+  it("只有标题的事实会被指出来，让模型补完", async () => {
+    const t = await chat(["我做游戏", "有空接外包做关卡"]);
+    const thin = await t.call("profile_propose", {
+      ops: [add({ block: "offers", value: { title: "关卡设计外包" }, text: "有空接外包做关卡", quote: "有空接外包做关卡" })],
+    });
+    expect(thin.thin.join("")).toContain("description");
+    const full = await t.call("profile_propose", {
+      ops: [add({ block: "offers", value: { title: "关卡设计", description: "小体量独立游戏的关卡和节奏，可以帮忙过一遍" }, text: "有空接外包做关卡", quote: "有空接外包做关卡" })],
+    });
+    expect(full.thin).toEqual([]);
+  });
+
+  it("同名的项目不能 add 两次，补充要用 set 改原来那条", async () => {
+    const t = await chat(["我做游戏", "有个像素塔防"]);
+    const first = await t.call("profile_propose", { ops: [add({ block: "projects", value: { title: "像素塔防" }, text: "像素塔防", quote: "有个像素塔防" })] });
+    expect(first.rejected).toEqual([]);
+    const again = await t.call("profile_propose", { ops: [add({ block: "projects", value: { title: "像素塔防" }, text: "像素塔防，一个人做的", quote: "有个像素塔防" })] });
+    expect(again.rejected[0].code).toBe("conflict");
+    expect(again.rejected[0].message).toContain("set");
+  });
+
+  it("text 写成“补充…”这样的修改说明会被换成事实本身", async () => {
+    const t = await chat(["我做游戏", "有个像素塔防"]);
+    const added = await t.call("profile_propose", { ops: [add({ block: "projects", value: { title: "像素塔防" }, text: "像素塔防", quote: "有个像素塔防" })] });
+    const id = added.applied[0].fact_id;
+    const r = await t.call("profile_propose", { ops: [{ op: "set", fact: id, value: { title: "像素塔防", description: "一个人做的小体量塔防，已上架" }, text: "补充项目描述", origin: "said", quote: "有个像素塔防" } as ProposeOp] });
+    expect(r.notes.join("")).toContain("自动生成");
+    const view = await (await get(t.userId, "/me/profile/draft")).json() as any;
+    expect(view.profile.facts.find((f: any) => f.id === id).text).toBe("像素塔防：一个人做的小体量塔防，已上架");
+  });
+
+  it("内容很少时 get_context 说 thin，补齐后变好", async () => {
+    const t = await chat(["我做游戏"]);
+    const first = await t.call("profile_get_context", {});
+    expect(first.readiness.level).toBe("thin");
+    expect(first.materials).toEqual([]);
+    await t.call("profile_propose", {
+      ops: [
+        add({ block: "cover", value: { headline: "做独立游戏的人" }, text: "做独立游戏的人", quote: "我做游戏" }),
+        add({ block: "projects", value: { title: "像素塔防", description: "一个人做的小体量塔防，已上架" }, text: "像素塔防", quote: "我做游戏" }),
+        add({ block: "offers", value: { title: "关卡设计", description: "小体量游戏的关卡和节奏" }, text: "关卡设计", quote: "我做游戏" }),
+      ],
+    });
+    const mid = await t.call("profile_get_context", {});
+    expect(["thin", "fair"]).toContain(mid.readiness.level);
   });
 
   it("联系方式不能写进页面", async () => {
@@ -209,11 +283,11 @@ describe("画像服务：对话 → 草稿 → 本人确认 → 发布", () => {
   });
 
   it("仅本人可见的内容不会出现在别人看到的页面上", async () => {
-    const t = await chat(["我是做独立游戏的", "我平时喜欢像素画"]);
+    const t = await chat(["我是做独立游戏的", "我平时喜欢像素画，这条别让外人看"]);
     const r = await t.call("profile_propose", {
       ops: [
         add({ block: "cover", value: { headline: "独立游戏开发者" }, text: "独立游戏开发者", quote: "我是做独立游戏的" }),
-        add({ block: "interests", value: { title: "像素画" }, text: "像素画", quote: "我平时喜欢像素画", audience: "owner" }),
+        add({ block: "interests", value: { title: "像素画" }, text: "像素画", quote: "这条别让外人看", audience: "owner" }),
       ],
     });
     expect(r.rejected).toEqual([]);
@@ -250,10 +324,26 @@ describe("画像服务：对话 → 草稿 → 本人确认 → 发布", () => {
     expect(r.applied[0].needs_confirm).toBe(true);
     expect(r.applied[0].note).toContain("资料");
     // 原文对得上 → 生效
-    r = await run([add({ origin: "material", block: "experience", value: experience, text: "星河互动 主程序", quote: "担任主程序，负责引擎重构", src: { kind: "file", materialId: mine, page: 1 } })]);
+    r = await run([add({ origin: "material", block: "experience", value: { organization: "星河互动", title: "主程序（引擎组）" }, text: "星河互动 主程序", quote: "担任主程序，负责引擎重构", src: { kind: "file", materialId: mine, page: 1 } })]);
     expect(r.applied[0].needs_confirm).toBeUndefined();
     // 资料导入不推进访谈阶段
     const view = await (await get(t.userId, "/me/profile/draft")).json() as any;
     expect(view.stage).toBe("opening");
   });
+});
+
+describe("给模型的工具参数说明", () => {
+  it("没有 $ref 和 $defs：模型看得到 ops 里每种操作的字段", async () => {
+    const testDb = await createTestDb();
+    const profile = createProfileModule(testDb.db as unknown as Db, async () => null, origin);
+    for (const entry of profile.tools) {
+      const text = JSON.stringify(entry.definition.inputSchema);
+      expect(text, entry.definition.name).not.toContain("$ref");
+      expect(text, entry.definition.name).not.toContain("$defs");
+    }
+    const propose = profile.tools.find((entry) => entry.definition.name === "profile_propose")!;
+    const text = JSON.stringify(propose.definition.inputSchema);
+    for (const word of ["origin", "quote", "place", "set_block", "pick"]) expect(text).toContain(word);
+    await testDb.pg.close();
+  }, 60_000);
 });

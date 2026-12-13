@@ -9,9 +9,9 @@ import type { ProfileData } from "./profile-data";
 import { saveCardImage } from "./save-card";
 
 /** 发布好了：展示的就是别人在推荐里看到的那张简卡，下面是分享。 */
-export function Published({ data, onClose, onView, onFind }: { data: ProfileData; onClose: () => void; onView: () => void; onFind: () => void }) {
+export function Published({ data, handle, onClose, onView, onFind }: { data: ProfileData; /** 主页地址；没有就退回 /p/me（会跳到自己的主页） */ handle?: string; onClose: () => void; onView: () => void; onFind: () => void }) {
   const [done, setDone] = useState<"" | "copied" | "saved" | "failed">("");
-  const url = () => `${window.location.origin}/p/me`;
+  const url = () => `${window.location.origin}/p/${handle ?? "me"}`;
 
   const copy = async () => {
     try {
@@ -67,7 +67,7 @@ export function Published({ data, onClose, onView, onFind }: { data: ProfileData
             </button>
           </div>
           <p className="tp-share-note" role="status">
-            {done === "failed" ? "没成功，换个浏览器再试试" : done === "copied" ? "原型里的链接只在这台电脑上能打开" : " "}
+            {done === "failed" ? "没成功，换个浏览器再试试" : done === "copied" ? "链接复制好了，别人打开就是你发布的这一版" : " "}
           </p>
           <button type="button" className="tp-share-next" onClick={onFind}>
             去看看现场有谁和你有交集

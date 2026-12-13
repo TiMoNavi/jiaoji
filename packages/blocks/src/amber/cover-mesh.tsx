@@ -1,10 +1,9 @@
-"use client";
-
-import { useEffect, useRef } from "react";
-
 /*
- * 封面右侧的网络图：template.js 的 coverMesh() 原样移植（画布、点位、动画公式都没改）。
- * 只在画面可见、且没有开“减少动态效果”时才动；开了就画一帧静态的。
+ * 封面右侧的网络图和漂浮的粒子。
+ * template.js 的 coverMesh() 用 canvas 画，必须等脚本跑起来才有；这里改成服务端直接输出 SVG，
+ * 点位、线条、动画的节奏和原版一致（周期 ≈ 11.3 秒，中心点画小圆，卫星点绕着各自的位置走椭圆），
+ * 动画用 SVG 自带的 animate，不依赖脚本，导出成静态页面也会动。
+ * “减少动态效果”时换成静止的一帧（见 extra.css 里的 .mesh-live / .mesh-still）。
  */
 const POINTS: Array<[number, number]> = [
   [147, 66],
@@ -14,76 +13,84 @@ const POINTS: Array<[number, number]> = [
   [150, 206],
   [133, 148],
 ];
+const CENTER: [number, number] = [210, 123];
+const STEPS = 24;
+const PERIOD = 2 * Math.PI * 1.8; // 秒：phase = t/1800ms，一圈 2π
+
+/** 漂浮的小粒子：位置、大小、周期都是固定的（服务端和客户端一致，不用随机数） */
+const SPECKS: Array<[number, number, number, number, number]> = [
+  [60, 40, 2.2, 7.2, 0],
+  [96, 112, 1.6, 9.1, 1.4],
+  [88, 190, 2.6, 8.4, 3.1],
+  [196, 22, 1.8, 10.2, 0.7],
+  [330, 36, 2.4, 8.8, 2.2],
+  [364, 104, 1.5, 9.6, 4.0],
+  [352, 176, 2.8, 7.8, 1.1],
+  [300, 226, 1.7, 10.8, 2.9],
+  [196, 232, 2.2, 8.2, 0.3],
+  [30, 140, 1.4, 11.2, 3.6],
+  [404, 140, 2.0, 9.4, 5.1],
+  [280, 14, 1.3, 10.0, 1.9],
+];
+
+const f = (n: number) => n.toFixed(2);
+/** 一圈里等间隔取样，SVG 在样点之间线性插值，肉眼上是平滑的椭圆 */
+function track(base: number, amp: number, index: number, fn: (x: number) => number, k: number) {
+  return Array.from({ length: STEPS + 1 }, (_, i) => f(base + amp * fn((i / STEPS) * 2 * Math.PI + index * k))).join(";");
+}
+
+function Mesh({ live }: { live: boolean }) {
+  const dur = `${f(PERIOD)}s`;
+  const anim = (attr: string, values: string) => (live ? <animate attributeName={attr} values={values} dur={dur} repeatCount="indefinite" /> : null);
+  const cx = track(CENTER[0], 3, 0, Math.sin, 0);
+  const cy = track(CENTER[1], 3, 0, Math.cos, 0);
+  return (
+    <svg className={`cover-mesh ${live ? "mesh-live" : "mesh-still"}`} viewBox="0 0 420 246" width="420" height="246" aria-hidden="true" focusable="false">
+      <defs>
+        <filter id={`mesh-glow-${live ? "l" : "s"}`} x="-200%" y="-200%" width="500%" height="500%">
+          <feGaussianBlur stdDeviation="6" />
+        </filter>
+      </defs>
+      {POINTS.map(([bx, by], i) => {
+        const x = track(bx, 7, i, Math.sin, 1.9);
+        const y = track(by, 6, i, Math.cos, 1.1);
+        const x0 = bx + 7 * Math.sin(i * 1.9);
+        const y0 = by + 6 * Math.cos(i * 1.1);
+        return (
+          <g key={i}>
+            <line x1={CENTER[0]} y1={CENTER[1]} x2={f(x0)} y2={f(y0)} stroke="rgba(117, 42, 248, .28)" strokeWidth="1">
+              {anim("x1", cx)}
+              {anim("y1", cy)}
+              {anim("x2", x)}
+              {anim("y2", y)}
+            </line>
+            <circle cx={f(x0)} cy={f(y0)} r="2.25" fill="#782cff">
+              {anim("cx", x)}
+              {anim("cy", y)}
+            </circle>
+          </g>
+        );
+      })}
+      <circle cx={CENTER[0]} cy={CENTER[1]} r="9" fill="rgba(131, 55, 255, .55)" filter={`url(#mesh-glow-${live ? "l" : "s"})`}>
+        {anim("cx", cx)}
+        {anim("cy", cy)}
+      </circle>
+      <circle cx={CENTER[0]} cy={CENTER[1]} r="4.25" fill="#782cff">
+        {anim("cx", cx)}
+        {anim("cy", cy)}
+      </circle>
+      {SPECKS.map(([x, y, r, d, delay], i) => (
+        <circle key={`s${i}`} className="speck" cx={x} cy={y} r={r} style={{ animationDuration: `${d}s`, animationDelay: `-${delay}s` }} />
+      ))}
+    </svg>
+  );
+}
 
 export function CoverMesh() {
-  const ref = useRef<HTMLCanvasElement>(null);
-
-  useEffect(() => {
-    const canvas = ref.current;
-    const context = canvas?.getContext("2d");
-    if (!canvas || !context) return;
-    context.scale(2, 2);
-    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
-    let visible = false;
-    let frame = 0;
-
-    function draw(time: number) {
-      if (!context) return;
-      const phase = time / 1800;
-      const x = 210 + Math.sin(phase) * 3;
-      const y = 123 + Math.cos(phase) * 3;
-      context.clearRect(0, 0, 420, 246);
-      POINTS.forEach(([baseX, baseY], index) => {
-        const endX = baseX + 7 * Math.sin(phase + index * 1.9);
-        const endY = baseY + 6 * Math.cos(phase + index * 1.1);
-        context.strokeStyle = "rgba(117, 42, 248, .28)";
-        context.beginPath();
-        context.moveTo(x, y);
-        context.lineTo(endX, endY);
-        context.stroke();
-        context.fillStyle = "#782cff";
-        context.beginPath();
-        context.arc(endX, endY, 2.25, 0, Math.PI * 2);
-        context.fill();
-      });
-      context.save();
-      context.fillStyle = "#782cff";
-      context.shadowColor = "rgba(131, 55, 255, .55)";
-      context.shadowBlur = 18;
-      context.beginPath();
-      context.arc(x, y, 4.25, 0, Math.PI * 2);
-      context.fill();
-      context.restore();
-    }
-
-    function update() {
-      if (frame) cancelAnimationFrame(frame);
-      frame = 0;
-      if (reduced.matches) {
-        draw(0);
-      } else if (visible && !document.hidden) {
-        frame = requestAnimationFrame((time) => {
-          draw(time);
-          update();
-        });
-      }
-    }
-
-    draw(0);
-    const observer = new IntersectionObserver(([entry]) => {
-      visible = entry?.isIntersecting ?? false;
-      update();
-    });
-    observer.observe(canvas);
-    reduced.addEventListener("change", update);
-    document.addEventListener("visibilitychange", update);
-    return () => {
-      if (frame) cancelAnimationFrame(frame);
-      observer.disconnect();
-      reduced.removeEventListener("change", update);
-      document.removeEventListener("visibilitychange", update);
-    };
-  }, []);
-
-  return <canvas ref={ref} className="cover-mesh" width={840} height={492} aria-hidden="true" />;
+  return (
+    <>
+      <Mesh live />
+      <Mesh live={false} />
+    </>
+  );
 }

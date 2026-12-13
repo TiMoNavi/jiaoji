@@ -130,3 +130,40 @@
   text-decoration-color: var(--purple);
   text-underline-offset: 4px;
 }
+
+/* 5. 封面网络图与粒子（SVG，服务端直接输出）。减少动态效果时只显示静止的一帧 */
+.amber .cover-mesh { overflow: visible; }
+.amber .cover-mesh .speck { fill: #8b5cf6; opacity: .0; animation: speck-drift ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+@keyframes speck-drift {
+  0%, 100% { opacity: .15; transform: translate(0, 0) scale(.9); }
+  50% { opacity: .75; transform: translate(6px, -9px) scale(1.25); }
+}
+.amber .cover-mesh.mesh-still { display: none; }
+@media (prefers-reduced-motion: reduce) {
+  .amber .cover-mesh.mesh-live { display: none; }
+  .amber .cover-mesh.mesh-still { display: block; }
+  .amber .cover-mesh .speck { animation: none; opacity: .35; }
+}
+
+/* 6. 关于我：头像在左、文字在右，标题进右列、顶端对齐；不再撑出一大片空白。
+   文字少时头像缩小（data-portrait: s 少 / m 中 / l 多），窄屏也不改成上下排列，只是再小一档 */
+.amber #about { min-height: 0; padding-top: 29px; padding-bottom: 8px; }
+.amber #about.about-portrait { --portrait: 240px; }
+.amber #about.about-portrait[data-portrait="m"] { --portrait: 184px; }
+.amber #about.about-portrait[data-portrait="s"] { --portrait: 128px; }
+.amber #about.about-portrait .bio-layout.has-portrait { grid-template-columns: var(--portrait) minmax(0, 1fr); gap: 28px; align-items: start; }
+.amber #about.about-portrait .section-heading { margin: 0 0 10px; justify-content: flex-start; text-align: left; }
+.amber #about.about-portrait .portrait,
+.amber #about.about-portrait .default-avatar.portrait { width: var(--portrait); max-width: 100%; max-height: calc(var(--portrait) * 1.35); object-fit: cover; align-self: start; margin-top: 4px; }
+.amber #about .bio > * + * { margin-top: 12px; }
+@media (max-width: 720px) {
+  .amber #about.about-portrait { --portrait: 150px; }
+  .amber #about.about-portrait[data-portrait="m"] { --portrait: 120px; }
+  .amber #about.about-portrait[data-portrait="s"] { --portrait: 92px; }
+  .amber #about.about-portrait .bio-layout.has-portrait { gap: 16px; }
+}
+@media (max-width: 480px) {
+  .amber #about.about-portrait { --portrait: 104px; }
+  .amber #about.about-portrait[data-portrait="m"] { --portrait: 88px; }
+  .amber #about.about-portrait[data-portrait="s"] { --portrait: 72px; }
+}

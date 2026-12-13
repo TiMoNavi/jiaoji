@@ -12,7 +12,7 @@ import { ChatContext } from "./chat-context";
 
 export type Option = { title: string; summary?: string };
 
-export function ChoiceQuestion({ turn, options, multi, max = 3, ownHint }: { turn: number; options: Option[]; multi?: boolean; max?: number; ownHint: string }) {
+export function ChoiceQuestion({ turn, options, multi, max = 3, ownHint, answer }: { turn: number; options: Option[]; multi?: boolean; max?: number; ownHint: string; answer?: string }) {
   const { turn: now, waiting, send } = useContext(ChatContext);
   const live = now === turn && !waiting;
   const [picked, setPicked] = useState<number[]>([]);
@@ -52,7 +52,7 @@ export function ChoiceQuestion({ turn, options, multi, max = 3, ownHint }: { tur
     return (
       <p className="tp-ask-done">
         <Check aria-hidden />
-        {sent ? `你选了：${sent.join("、")}` : "这一题你用文字回答了"}
+        {sent ? `你选了：${sent.join("、")}` : answer ? `你的回答：${answer}` : "这一题已经翻篇了"}
       </p>
     );
   }

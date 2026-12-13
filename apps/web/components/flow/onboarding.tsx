@@ -7,6 +7,7 @@ import { IrisGradient } from "@/components/aui/iris-gradient";
 import { TextReveal } from "@/components/aui/text-reveal";
 import { Cloud } from "./cloud";
 import { KeywordAdder } from "./keyword-adder";
+import { submitLink, uploadFile } from "@/lib/materials";
 import { ContactForm, MaterialsForm, hasContact, materialList, noContacts, noMaterials } from "./intro-forms";
 import { hideContacts, saveIntro } from "./store";
 import type { MemberState, PublicEvent } from "@jiaoji/schema";
@@ -189,7 +190,22 @@ export function Onboarding() {
     }
   }
 
-  const finish = () => {
+  /** 简历文件直传、GitHub 和作品链接提交给资料服务；不阻塞太久，解析在后台继续，AI 开口时会看到状态 */
+  async function handOver() {
+    const jobs: Array<Promise<unknown>> = [];
+    if (materials.resumeFile) jobs.push(uploadFile(materials.resumeFile, () => {}));
+    // 没写 http(s):// 的（“github.com/xx/yy”）补上；看着不像网址的略过
+    const web = (u: string) => (/^https?:\/\//i.test(u) ? u : /^[\w-]+(\.[\w-]+)+(\/|$)/.test(u) ? `https://${u}` : "");
+    for (const url of [...materials.repos, materials.repoDraft.trim(), materials.link.trim()].map(web).filter(Boolean)) jobs.push(submitLink(url));
+    if (!jobs.length) return [] as string[];
+    const results = await Promise.race([Promise.allSettled(jobs), new Promise<PromiseSettledResult<unknown>[]>((r) => window.setTimeout(() => r([]), 20_000))]);
+    return results.flatMap((r) => (r.status === "rejected" ? [errorText(r.reason)] : []));
+  }
+
+  const finish = async () => {
+    setNotice("");
+    const problems = await handOver().catch(() => []);
+    if (problems.length) setNotice(`有 ${problems.length} 项资料没收下（${problems[0]}），进去之后可以再发给 AI。`);
     saveIntro({
       name: name.trim() || "新朋友",
       role: roles.join(" / ") || "参与者",
@@ -211,7 +227,7 @@ export function Onboarding() {
     if (key === "birth" && thisYear - age < 14) return setNotice("未满 14 周岁暂时不能注册，需要监护人同意。");
     if (step < LAST) return setStep(step + 1);
     if (registering && !(await register())) return;
-    finish();
+    void finish();
   };
 
   const ready = {
@@ -373,7 +389,7 @@ export function Onboarding() {
             <motion.i initial={false} animate={{ width: `${(step / LAST) * 100}%` }} transition={{ type: "spring", stiffness: 90, damping: 20 }} />
           </div>
           {/* 第一次来的人得先注册，“跳过”只跳过介绍、直接到最后确认 */}
-          <button type="button" className="tp-ghost" onClick={() => (needLogin ? goLogin(`/start${window.location.search}`) : registering ? setStep(flow.indexOf(name.trim() ? "birth" : "name")) : finish())}>
+          <button type="button" className="tp-ghost" onClick={() => (needLogin ? goLogin(`/start${window.location.search}`) : registering ? setStep(flow.indexOf(name.trim() ? "birth" : "name")) : void finish())}>
             跳过
           </button>
         </header>

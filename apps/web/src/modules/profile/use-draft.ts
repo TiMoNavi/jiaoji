@@ -12,6 +12,8 @@ export type DraftView = {
   stages: { id: string; label: string }[];
   checklist: { entries: { key: string; label: string; min: number; count: number; done: boolean; required: boolean }[]; done: number; total: number; pending: number };
   pending: { id: string; block: string; text: string; quote?: string }[];
+  /** 现在够不够发（只看已确认的内容）。thin 时发布前提醒，不拦 */
+  readiness?: { level: "thin" | "fair" | "good"; missing: string[]; thin: string[]; message: string };
   lens: string;
   event: { id: string; title: string } | null;
   published_no: number | null;

@@ -48,7 +48,7 @@ export const DEFAULT_AMBER_OPTIONS: AmberOptions = {
   titles: {
     about: { title: "关于我", subtitle: "About me" },
     links: { title: "常用链接", subtitle: "Find me online" },
-    experience: { title: "工作经历", subtitle: "我能为你提供什么" },
+    experience: { title: "工作经历", subtitle: "Experience" },
     education: { title: "教育经历", subtitle: "Education" },
     awards: { title: "奖项与证书" },
     languages: { title: "语言" },
@@ -130,6 +130,53 @@ const titleOf = (s: Section | undefined, key: string, o: AmberOptions) => ({
   subtitle: s?.node.subtitle || o.titles[key]?.subtitle,
 });
 
+/**
+ * 描述类字段没填时，用事实的原文补上，页面上不至于只剩一行标题。
+ * 原文常以“标题：”开头，去掉重复的前缀；和标题一样、或只剩标点的不要。
+ */
+function bodyOf(f: Fact, ...titles: Array<string | undefined>): string | undefined {
+  let t = (f.text ?? "").trim();
+  for (const title of titles) {
+    if (!title) continue;
+    if (t === title) return undefined;
+    if (t.startsWith(title)) t = t.slice(title.length).replace(/^[\s:：,，、;；—–-]+/u, "");
+  }
+  return t.length > 1 ? t : undefined;
+}
+
+/** 标题里重复了单位名的（“小屋科技｜前端工程师”），去掉单位和分隔符，只留职位 */
+function roleWithout(role: string | undefined, organization: string): string | undefined {
+  if (!role) return undefined;
+  let r = role.trim();
+  // “前端工程师 @ 小屋科技”：单位在后面
+  if (organization) r = r.replace(new RegExp(`\\s*[@＠]\\s*${organization.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*$`, "u"), "");
+  if (organization && r.startsWith(organization)) r = r.slice(organization.length).replace(/^[\s｜|·,，、:：—–-]+/u, "");
+  return !r || /^now$/i.test(r) ? undefined : r;
+}
+
+/** 一行说明里的每一段都已经在上面显示过了（“（本科）｜软件工程｜2013–2017”），就不再重复 */
+function redundantLine(line: unknown, shown: string): boolean {
+  if (typeof line !== "string") return false;
+  const parts = line.split(/[｜|·,，、\s]+/u).map((x) => x.replace(/[()（）]/g, "")).filter(Boolean);
+  return parts.length > 0 && parts.every((x) => shown.includes(x));
+}
+
+/** 经历的原文常是“2021-07 至今，某公司后端工程师，负责订单与结算方向。”：拆出时间，其余去掉和单位、职位重复的部分 */
+const PERIOD_AT_START = /^\s*(\d{4}(?:\s?[-./年]\s?\d{1,2}月?)?)\s*(?:[–—~～-]|至|到)\s*(\d{4}(?:\s?[-./年]\s?\d{1,2}月?)?|至今|现在|今)\s*[，,、：:;； ]*/u;
+function experienceFallback(f: Fact, organization: string, title: string): { period?: string; detail?: string } {
+  let t = (f.text ?? "").trim();
+  let period: string | undefined;
+  const m = PERIOD_AT_START.exec(t);
+  if (m) {
+    const from = m[1]!.replace(/\s/g, "");
+    period = /^\d/.test(m[2]!) ? `${from}–${m[2]!.replace(/\s/g, "")}` : `${from} 至今`;
+    t = t.slice(m[0].length);
+  }
+  for (const part of [organization, title]) if (part) t = t.replace(part, "");
+  t = t.replace(/^[\s，,、：:;；。·\-—–]+|[\s，,、：:;；·\-—–]+$/gu, "");
+  return { period, detail: [...t].length >= 4 ? t : undefined };
+}
+
 const updatedText = (iso?: string) => {
   if (!iso) return undefined;
   const t = new Date(iso);
@@ -171,7 +218,9 @@ export function toAmberData(
   /* 关于我 */
   const aboutSection = sectionsOf(model, "about")[0];
   if (aboutSection) {
-    const items = factsOf(model, "about").map((f) => d<Record<string, unknown> & { kind: string }>(f));
+    const aboutFacts = factsOf(model, "about");
+    const items = aboutFacts.map((f) => d<Record<string, unknown> & { kind: string }>(f));
+    const nowText = aboutFacts[items.findIndex((i) => i.kind === "now")]?.text;
     const portrait = imageOf((aboutSection.props.portrait as Ref) ?? ctx.owner.avatar, ctx);
     const bios = items.filter((i) => i.kind === "bio").map((i) => String(i.text));
     const now = items.find((i) => i.kind === "now") as { title?: string; position: string; paragraphs?: string[] } | undefined;
@@ -183,7 +232,9 @@ export function toAmberData(
       bioTitle: short ? bios[0] : undefined,
       bioText: short ? undefined : bios,
       facts: items.filter((i) => i.kind === "info").map((i) => [String(i.label), String(i.value)] as [string, string]),
-      current: now ? { title: now.title ?? "现在在做什么", role: now.position, paragraphs: now.paragraphs ?? [] } : undefined,
+      current: now
+        ? { title: now.title ?? "现在在做什么", role: /^\s*now\s*$/i.test(now.position) ? undefined : now.position, paragraphs: now.paragraphs?.length ? now.paragraphs : nowText && nowText !== now.position ? [nowText] : [] }
+        : undefined,
       tags: items.flatMap((i) => (i.kind === "tags" ? (i.tags as string[]) : [])),
       motto: items.find((i) => i.kind === "motto")?.motto as string | undefined,
     };
@@ -196,7 +247,7 @@ export function toAmberData(
       ...titleOf(links, "links", o),
       items: links.facts.map((f) => {
         const x = d<{ title: string; href: string; description?: string; preview?: Ref }>(f);
-        return { title: x.title, href: x.href, note: x.description, image: imageOf(x.preview, ctx) };
+        return { title: x.title, href: x.href, note: x.description ?? bodyOf(f, x.title), image: imageOf(x.preview, ctx) };
       }),
     };
   }
@@ -229,7 +280,7 @@ export function toAmberData(
         title: t.title,
         label: "本场想认识的人",
         icon: "handshake",
-        words: seeking.facts.map((f) => ({ text: d<{ title: string }>(f).title, note: d<{ detail?: string }>(f).detail })),
+        words: seeking.facts.map((f) => ({ text: d<{ title: string }>(f).title, note: d<{ detail?: string }>(f).detail ?? bodyOf(f, d<{ title: string }>(f).title) })),
       });
     } else {
       lists.push({
@@ -238,7 +289,7 @@ export function toAmberData(
         icon: "handshake",
         items: seeking.facts.map((f) => {
           const x = d<{ title: string; detail?: string }>(f);
-          return { title: x.title, description: x.detail };
+          return { title: x.title, description: x.detail ?? bodyOf(f, x.title) };
         }),
       });
     }
@@ -284,13 +335,14 @@ export function toAmberData(
           resources?: string;
           image?: Ref;
         }>(f);
+        const fallback = x.details?.length && x.period ? {} : experienceFallback(f, x.organization, x.title);
         return {
-          period: x.period,
+          period: x.period ?? fallback.period,
           start: x.start,
           location: x.location,
           organization: x.organization,
-          role: x.title,
-          details: x.details,
+          role: roleWithout(x.title, x.organization),
+          details: (x.details?.length ? x.details : fallback.detail ? [fallback.detail] : []).filter((l) => !redundantLine(l, `${x.organization} ${roleWithout(x.title, x.organization) ?? ""} ${x.period ?? fallback.period ?? ""}`)),
           resources: x.resources,
           image: imageOf(x.image, ctx),
         };
@@ -302,7 +354,7 @@ export function toAmberData(
   for (const s of sectionsOf(model, "projects")) {
     const items: AmberPreviewItem[] = s.facts.map((f) => {
       const x = d<{ title: string; note?: string; description?: string; href?: string; image?: Ref }>(f);
-      return { title: x.title, note: x.note, description: x.description, href: x.href, image: imageOf(x.image, ctx) };
+      return { title: x.title, note: x.note, description: x.description ?? (x.note ? undefined : bodyOf(f, x.title)), href: x.href, image: imageOf(x.image, ctx) };
     });
     if (s.node.variant === "case") {
       data.cases = { title: s.node.title ?? o.titles.cases!.title, subtitle: s.node.subtitle, items };
@@ -324,7 +376,7 @@ export function toAmberData(
           start: x.start,
           organization: x.school,
           role: [x.major, x.degree].filter(Boolean).join(" · ") || undefined,
-          details: x.details,
+          details: (x.details ?? (bodyOf(f) ? [bodyOf(f)!] : [])).filter((l) => !redundantLine(l, `${x.school} ${x.major ?? ""} ${x.degree ?? ""} ${x.period ?? ""} ${x.start ?? ""}`)),
         };
       }),
     };
@@ -422,7 +474,7 @@ export function toAmberData(
             return undefined;
           })
           .filter((t): t is string => !!t);
-        return { title: x.title, description: x.description, note: basis.length ? `依据：${basis.join("、")}` : undefined };
+        return { title: x.title, description: x.description ?? bodyOf(f, x.title), note: basis.length ? `依据：${basis.join("、")}` : undefined };
       }),
     });
   }
@@ -488,7 +540,8 @@ export function toAmberData(
       else contactLinks.push({ title: ch.note ? `${ch.label}（${ch.note}）` : ch.label });
     }
     const empty = qr.length === 0 && contactLinks.length === 0;
-    data.contact = {
+    // 访客看到的页面里，没有联系方式就没有这一栏；本人视图里留着，提示去哪里填
+    if (!empty || ctx.ownerView) data.contact = {
       ...titleOf(contact, "contact", o),
       headline: p.headline ?? (qr.length ? "想聊合作，直接扫码" : "想认识我？"),
       headlineWithoutCodes: p.headline ?? "想认识我？",
@@ -524,7 +577,7 @@ export function toAmberData(
       photos: photos.filter((p) => p.src),
       interests: interestFacts.map((f): AmberInterest => {
         const x = d<{ title: string; note?: string; description?: string; icon?: string }>(f);
-        return { title: x.title, note: x.note, description: x.description, icon: amberIcon(x.icon) };
+        return { title: x.title, note: x.note, description: x.description ?? (x.note ? undefined : bodyOf(f, x.title)), icon: amberIcon(x.icon) };
       }),
     };
   }

@@ -18,6 +18,13 @@ import { createAgentStore } from "./store";
 
 export type Authenticate = (request: Request) => Promise<string | null>;
 
+/**
+ * 一轮对话最长等多久。画像访谈一轮常带好几次工具调用，模型开着思考时慢的一轮能到两分钟：
+ * 试跑里 244 轮有 13 轮在 115 秒被切断（用户看到“本轮未完成”）。锁要比这个久，否则上一轮还没收尾就能开下一轮。
+ */
+const TURN_TIMEOUT_MS = 240_000;
+const TURN_LOCK_SECONDS = 270;
+
 function cursor(c: Context) {
   const value = c.req.header("Last-Event-ID");
   if (value === undefined) return 0;
@@ -161,7 +168,7 @@ export async function createAgentRuntime(
         agentFor(module),
         runId,
         [...turn.context, { role: "user", content: content.text }],
-        AbortSignal.timeout(115_000),
+        AbortSignal.timeout(TURN_TIMEOUT_MS),
       )) {
         if (delta.text) {
           answer += delta.text;
@@ -234,7 +241,7 @@ export async function createAgentRuntime(
       const module = await store.module(id);
       const runId = randomUUID();
       const messageId = randomUUID();
-      if (!(await redis.set(turnLock(id), runId, { NX: true, EX: 150 }))) {
+      if (!(await redis.set(turnLock(id), runId, { NX: true, EX: TURN_LOCK_SECONDS }))) {
         throw new AppError("conflict", "此对话已有一轮正在运行");
       }
       void runTurn(id, userId, runId, redactContacts(value), messageId, module).catch(() => {

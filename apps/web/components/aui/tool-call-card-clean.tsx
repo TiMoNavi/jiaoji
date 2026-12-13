@@ -120,7 +120,9 @@ export function ToolCallCard({
   const ms = status === "running" ? (measured ?? 0) : (duration ?? measured);
 
   const announce =
-    status === "running" ? `${name} running` : status === "success" ? `${name} finished` : `${name} failed${error ? `: ${error}` : ""}`;
+    status === "running" ? `${name} 进行中` : status === "success" ? `${name} 已完成` : `${name} 没成功${error ? `：${error}` : ""}`;
+  /** 工具事件只带一句摘要，没有内容和结果可看时，卡片不用展开 */
+  const hasBody = args !== undefined || result !== undefined || status === "error";
 
   return (
     <div
@@ -139,9 +141,11 @@ export function ToolCallCard({
       <button
         type="button"
         className="ui-tclc__head"
-        aria-expanded={open}
-        aria-controls={`${id}-body`}
+        aria-expanded={hasBody ? open : undefined}
+        aria-controls={hasBody ? `${id}-body` : undefined}
+        data-flat={!hasBody || undefined}
         onClick={() => {
+          if (!hasBody) return;
           setAutoOpened(false);
           setOpen(!open);
         }}
@@ -169,10 +173,10 @@ export function ToolCallCard({
           )}
           {status === "error" && <ErrorIcon />}
           <span className="ui-tclc__time">
-            {status === "error" ? "Failed" : ms != null ? formatMs(ms, status === "running") : null}
+            {status === "error" ? "没成功" : ms != null ? formatMs(ms, status === "running") : null}
           </span>
         </span>
-        <Chevron />
+        {hasBody && <Chevron />}
       </button>
 
       <div className="ui-tclc__body" id={`${id}-body`} inert={!open}>
@@ -181,14 +185,14 @@ export function ToolCallCard({
             {status === "error" && (
               <div className="ui-tclc__error">
                 <ErrorIcon />
-                <p className="ui-tclc__error-text" dir="auto">{error ?? "The tool call failed."}</p>
+                <p className="ui-tclc__error-text" dir="auto">{error ?? "这一步没有成功"}</p>
                 {onRetry && (
                   <button type="button" className="ui-tclc__retry" onClick={onRetry}>
                     <svg viewBox="0 0 16 16" aria-hidden="true">
                       <path d="M2.75 8a5.25 5.25 0 1 0 1.6-3.77" />
                       <path d="M2.5 2.5v2.75h2.75" />
                     </svg>
-                    Retry
+                    重试
                   </button>
                 )}
               </div>
@@ -201,11 +205,11 @@ export function ToolCallCard({
                 <div className="ui-tclc__section-head">
                   <span className="ui-tclc__label">结果</span>
                 </div>
-                <p className="ui-tclc__pending">Waiting for result…</p>
+                <p className="ui-tclc__pending">进行中…</p>
               </div>
             ) : null}
             {args === undefined && result === undefined && status === "success" && (
-              <p className="ui-tclc__pending">No arguments or result.</p>
+              <p className="ui-tclc__pending">没有更多内容。</p>
             )}
           </div>
         </div>
@@ -575,6 +579,7 @@ const css = /* css */ `
 }
 
 /* Header row: icon, name + summary, status, chevron – everything truncates before it overflows */
+.ui-tclc__head[data-flat] { cursor: default; }
 .ui-tclc__head {
   all: unset;
   box-sizing: border-box;

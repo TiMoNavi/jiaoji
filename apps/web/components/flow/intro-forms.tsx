@@ -3,10 +3,11 @@
 import { useEffect, useState, type ChangeEvent, type KeyboardEvent } from "react";
 import { AtSign, FileText, Link2, Mail, MessageCircle, PenLine, Phone, Plus, QrCode, Smile, Upload, X } from "lucide-react";
 import { GitHubIcon } from "./github-icon";
+import { rejectReason } from "@/lib/materials";
 
 /* ---------- 做过的东西：简历、GitHub、链接、其他，全部选填 ---------- */
 
-export type Materials = { resume: string; repos: string[]; repoDraft: string; link: string; other: string };
+export type Materials = { resume: string; /** 选中的简历文件：进场结束时真的上传 */ resumeFile?: File; repos: string[]; repoDraft: string; link: string; other: string };
 
 export const noMaterials: Materials = { resume: "", repos: [], repoDraft: "", link: "", other: "" };
 
@@ -35,9 +36,14 @@ export function MaterialsForm({ value, onChange }: { value: Materials; onChange:
         <b>简历</b>
         <span className="tp-tile-drop">
           <Upload aria-hidden />
-          <span>{value.resume || "上传 PDF 或 Word"}</span>
+          <span>{value.resume || "上传 PDF、Word 或 Markdown"}</span>
         </span>
-        <input type="file" className="tp-hidden-file" accept=".pdf,.doc,.docx" onChange={(e) => set({ resume: e.target.files?.[0]?.name ?? "" })} />
+        <input type="file" className="tp-hidden-file" accept=".pdf,.docx,.md,.txt,.html" aria-label="上传简历" onChange={(e) => {
+            const file = e.target.files?.[0];
+            const reason = file ? rejectReason(file) : undefined;
+            set(file && !reason ? { resume: file.name, resumeFile: file } : { resume: "", resumeFile: undefined });
+            if (reason) window.alert(reason);
+          }} />
       </label>
 
       <div className="tp-tile tp-tile-github" data-on={value.repos.length || undefined}>

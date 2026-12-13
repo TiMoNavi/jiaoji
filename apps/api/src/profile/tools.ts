@@ -24,6 +24,30 @@ import { AppError } from "../app";
 import type { AgentTool, Delegation, ToolContext } from "../mcp/gateway";
 import type { ProfileService } from "./service";
 
+type Json = Record<string, unknown>;
+
+/**
+ * 模型看工具参数靠 JSON Schema。契约导出时，登记过 id 的类型会写成 `$ref` 指向 `$defs`，
+ * 经 LibreChat 转给模型后，顶层只剩一个引用，模型看不到参数长什么样，干脆不调用（试跑里 profile_propose 一次都没被调用）。
+ * 所以给模型的版本把引用都展开，不留 `$defs`。契约里没有递归类型，展开有深度上限兜底。
+ */
+export function inlineRefs(schema: Json): Json {
+  const defs = (schema.$defs ?? {}) as Record<string, Json>;
+  const walk = (node: unknown, depth: number): unknown => {
+    if (depth > 24) return {};
+    if (Array.isArray(node)) return node.map((item) => walk(item, depth + 1));
+    if (!node || typeof node !== "object") return node;
+    const object = node as Json;
+    if (typeof object.$ref === "string") {
+      const target = defs[object.$ref.replace("#/$defs/", "")];
+      const { $ref: _ref, ...rest } = object;
+      return target ? walk({ ...target, ...rest }, depth + 1) : rest;
+    }
+    return Object.fromEntries(Object.entries(object).filter(([key]) => key !== "$defs" && key !== "$schema").map(([key, value]) => [key, walk(value, depth + 1)]));
+  };
+  return walk(schema, 0) as Json;
+}
+
 function wrap(
   contract: ToolDefinition,
   run: (owner: Delegation, input: unknown, ctx: ToolContext) => Promise<unknown>,
@@ -34,7 +58,7 @@ function wrap(
     definition: {
       name: toMcpToolName(contract.name),
       description: contract.description,
-      inputSchema: { ...toJsonSchema(contract.input, "input"), type: "object" as const },
+      inputSchema: { ...inlineRefs(toJsonSchema(contract.input, "input") as Json), type: "object" as const },
     },
     run: async (owner, input, ctx) => {
       if (!ctx) throw new Error("这个工具需要网关提供的运行环境（ctx）");

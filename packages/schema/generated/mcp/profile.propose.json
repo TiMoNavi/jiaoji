@@ -76,6 +76,7 @@
                 ]
               },
               "audience": {
+                "description": "一般不要填，服务端有默认的可见范围。只有本人明确说“这条只给某些人看”时才收紧，并带上他的原话 quote；没有原话会被忽略",
                 "$ref": "#/$defs/Audience"
               },
               "ai_use": {
@@ -588,6 +589,13 @@
               "type": "string"
             }
           },
+          "thin": {
+            "default": [],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "checklist": {
             "$ref": "#/$defs/ChecklistState"
           }
@@ -596,7 +604,8 @@
           "draft_version",
           "applied",
           "rejected",
-          "notes"
+          "notes",
+          "thin"
         ],
         "additionalProperties": false
       },

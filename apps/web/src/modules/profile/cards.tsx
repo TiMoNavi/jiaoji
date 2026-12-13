@@ -15,7 +15,7 @@ type Confirm = Extract<ProfileDirective, { tool: "ui.confirm_facts" }>["args"];
 type Preview = Extract<ProfileDirective, { tool: "ui.show_preview" }>["args"];
 
 /** 选项卡：点中的选项如果带“写进页面的内容”，由服务端直接写入；然后把选择作为一条消息告诉 AI */
-function AskCard({ round, args, apply }: { round: number; args: Ask } & Actions) {
+function AskCard({ round, args, apply, answer }: { round: number; args: Ask; answer?: string } & Actions) {
   const { turn, waiting, send } = useContext(ChatContext);
   const [chosen, setChosen] = useState<string[][]>(() => args.questions.map(() => []));
   const [own, setOwn] = useState("");
@@ -51,7 +51,7 @@ function AskCard({ round, args, apply }: { round: number; args: Ask } & Actions)
     return (
       <p className="tp-ask-done">
         <Check aria-hidden />
-        {state === "done" ? "你选好了" : "这一题你用文字回答了"}
+        {state === "done" ? "你选好了" : answer && args.questions.some((q) => answer.includes(q.header ?? q.question)) ? `你的回答：${answer}` : "这一题先放下了，你已经往下聊了"}
       </p>
     );
   }
@@ -94,7 +94,7 @@ function AskCard({ round, args, apply }: { round: number; args: Ask } & Actions)
 }
 
 /** 确认卡：逐条点“对”或“不要”，一起提交；“对”由服务端直接确认 */
-function ConfirmCard({ args, apply }: { args: Confirm } & Actions) {
+function ConfirmCard({ args, apply, answer }: { args: Confirm; answer?: string } & Actions) {
   const { waiting, send } = useContext(ChatContext);
   const [drop, setDrop] = useState<string[]>([]);
   const [state, setState] = useState<"open" | "sending" | "done">("open");
@@ -122,6 +122,15 @@ function ConfirmCard({ args, apply }: { args: Confirm } & Actions) {
       <p className="tp-ask-done">
         <Check aria-hidden />
         你确认了 {keep.length} 条{drop.length > 0 && `，去掉 ${drop.length} 条`}
+      </p>
+    );
+  }
+  // 刷新页面后“点过了”的状态没了：从你之后说的话认出来。没点过的卡不收起，里面的内容还等你确认
+  if (answer && /^(这 \d+ 条都对|确认了 \d+ 条|这几条我想改一改)/.test(answer.replace(/^\s+/, ""))) {
+    return (
+      <p className="tp-ask-done">
+        <Check aria-hidden />
+        你的回答：{answer}
       </p>
     );
   }
@@ -195,12 +204,12 @@ function ContactCard({ reason }: { reason?: string }) {
   );
 }
 
-export function ProfileDirectiveView({ directive, round, apply }: { directive: ProfileDirective; round: number } & Actions) {
+export function ProfileDirectiveView({ directive, round, apply, answer }: { directive: ProfileDirective; round: number; answer?: string } & Actions) {
   switch (directive.tool) {
     case "ui.ask":
-      return <AskCard round={round} args={directive.args} apply={apply} />;
+      return <AskCard round={round} args={directive.args} apply={apply} answer={answer} />;
     case "ui.confirm_facts":
-      return <ConfirmCard args={directive.args} apply={apply} />;
+      return <ConfirmCard args={directive.args} apply={apply} answer={answer} />;
     case "ui.show_preview":
       return <PreviewCard args={directive.args} />;
     case "ui.open_contact_settings":

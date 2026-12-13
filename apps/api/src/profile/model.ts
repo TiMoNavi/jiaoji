@@ -134,9 +134,10 @@ export function checklistOf(input: ChecklistInput): ChecklistState {
     // “能给”：offers，加上经历里写了 resources 的
     if (key === "offers") count += of("experience").filter((f) => data(f).resources).length;
     const required = key !== "contact" && input.lens.blocks[block ?? key]?.required === true;
+    // 镜头配置里还写着 seeking（D22 之前的叫法）；给模型和界面的一律叫 purpose，免得它去写“本场想找”
     entries.push({
-      item,
-      key,
+      item: key === "seeking" ? item.replace("seeking", "purpose") : item,
+      key: key === "seeking" ? "purpose" : key,
       label: (SPECIAL_LABEL[key] ?? getBlock(block ?? key)?.label ?? key).slice(0, 40),
       min,
       count,
@@ -198,4 +199,78 @@ export function touchesOffer(block: string, before: Record<string, unknown> | un
 export function orderIndex(lens: LensConfig, type: string): number {
   const i = lens.order?.indexOf(type) ?? -1;
   return i >= 0 ? i : 1000 + (getBlock(type) ? 0 : 1);
+}
+
+/**
+ * 内容太薄的事实：只有一个标题、描述类字段是空的。
+ * 试跑里模型常常只填标题（例如“能给”只写“数据管线提速”），页面上就剩一行光秃秃的字。
+ * 这里按块类型列出该补的字段，随 propose 的结果和“看初稿”的切换一起返回给模型，让它在本人面前补完。
+ */
+const THIN_RULES: Record<string, Array<{ field: string; hint: string; any?: string[]; label: (d: Record<string, unknown>) => string }>> = {
+  experience: [
+    { field: "period", any: ["period", "start"], hint: "时间，例如 2021-07 至今", label: (d) => String(d.organization ?? "") },
+    { field: "details", any: ["details", "resources"], hint: "做了什么，1–3 句，写具体的事和结果", label: (d) => String(d.organization ?? "") },
+  ],
+  offers: [{ field: "description", hint: "什么情况下可以找他、能帮到什么程度，一两句", label: (d) => String(d.title ?? "") }],
+  projects: [{ field: "description", hint: "做了什么、他负责哪一块、结果怎样，一两句", label: (d) => String(d.title ?? "") }],
+  interests: [{ field: "description", any: ["description", "note"], hint: "具体怎么玩、玩到什么程度，一句话", label: (d) => String(d.title ?? "") }],
+  seeking: [{ field: "detail", hint: "想找什么样的人、要对方帮什么，一句话", label: (d) => String(d.title ?? "") }],
+  links: [{ field: "description", hint: "这个链接是什么、他在里面做了什么，一句话", label: (d) => String(d.title ?? "") }],
+};
+
+const BLOCK_LABEL: Record<string, string> = { experience: "经历", offers: "能给", projects: "作品", interests: "兴趣", seeking: "想找", links: "链接", about: "关于我" };
+
+const filled = (v: unknown) => (Array.isArray(v) ? v.length > 0 : typeof v === "string" ? v.trim().length > 0 : v != null);
+
+export function thinNotes(rows: Array<{ blockType: string; data: unknown }>): string[] {
+  const out: string[] = [];
+  for (const row of rows) {
+    const d = (row.data ?? {}) as Record<string, unknown>;
+    if (row.blockType === "about") {
+      if (d.kind === "now" && /^\s*now\s*$/i.test(String(d.position ?? ""))) out.push("关于我·现在在做什么：position 要写职位，例如“前端工程师 @ 小屋科技”，不要写 now");
+      else if (d.kind === "now" && !filled(d.paragraphs)) out.push("关于我·现在在做什么：只有一个职位，缺 paragraphs（现在手上做的事，1–2 句）");
+      continue;
+    }
+    const missing = (THIN_RULES[row.blockType] ?? []).filter((r) => !(r.any ?? [r.field]).some((k) => filled(d[k])));
+    if (missing.length) out.push(`${BLOCK_LABEL[row.blockType]}「${missing[0]!.label(d)}」缺 ${missing.map((m) => `${m.field}（${m.hint}）`).join("；")}`);
+  }
+  return out;
+}
+
+/**
+ * 这一页现在够不够发：只看本人已确认的内容。
+ * 给模型（get_context、切到 review）和界面（发布前的提示）用，让“内容不足”由服务端算，而不是各处凭感觉。
+ */
+export interface Readiness {
+  level: "thin" | "fair" | "good";
+  /** 缺什么 */
+  missing: string[];
+  /** 已经写了但太薄的 */
+  thin: string[];
+  /** 给本人看的一句话 */
+  message: string;
+}
+
+export function readinessOf(rows: Array<{ blockType: string; data: unknown; status: string }>, lensKind?: string): Readiness {
+  const confirmed = rows.filter((r) => r.status === "confirmed");
+  const count = (...types: string[]) => confirmed.filter((r) => types.includes(r.blockType)).length;
+  // 休闲局的页面本来就轻，门槛放低一点
+  const casual = lensKind === "casual";
+  const [floorThin, floorFair] = casual ? [5, 8] : [8, 12];
+  const evidence = count("experience", "education", "projects", "featured", "publications", "awards", "repos");
+  const missing: string[] = [];
+  if (!count("cover", "about")) missing.push("还没有一句话定位或自我介绍");
+  if (!casual && !count("experience", "education")) missing.push("没有工作或学业经历（单位、时间、做什么）");
+  if (!casual && !count("experience", "projects", "featured", "publications")) missing.push("没有经历或作品，别人看不到你做过什么");
+  if (!casual && !count("offers")) missing.push("没有“能给”，别人不知道能为什么事找你");
+  if (confirmed.length < floorThin) missing.push(`已确认的内容只有 ${confirmed.length} 条（至少要有 ${floorThin} 条才像一页）`);
+  const thin = thinNotes(confirmed);
+  const level = missing.length >= 2 || confirmed.length < floorThin ? "thin" : missing.length === 1 || confirmed.length < floorFair || (!casual && evidence < 2) || thin.length >= 3 ? "fair" : "good";
+  const message =
+    level === "thin"
+      ? "现在内容还很少，发布后页面会比较空，别人很难看出你是谁、能找你做什么。"
+      : level === "fair"
+        ? "已经能看了，再补几条会更好：" + [...missing, ...thin].slice(0, 2).join("；")
+        : "内容够用了。";
+  return { level, missing, thin, message };
 }

@@ -198,48 +198,69 @@ export function About({ data }: { data: AmberData }) {
   const a = data.about;
   if (!a) return null;
   const hasPortrait = a.portrait !== undefined;
+  const heading = <Heading id="about" title={a.title} subtitle={a.subtitle} draft={data.drafts?.["about"]} />;
+  const body = (
+    <>
+      {a.bioTitle ? (
+        <h3 className="bio-title" id="bio-intro">
+          {a.bioTitle}
+        </h3>
+      ) : null}
+      {(a.bioText ?? []).map((t, i) => (
+        <p key={i} className="bio-text">
+          {t}
+        </p>
+      ))}
+      {a.facts?.length ? <Facts entries={a.facts} className="bio-facts" /> : null}
+      {a.current ? (
+        <div className="current-work" id="current-work">
+          <h3>{a.current.title}</h3>
+          {a.current.role ? <p className="role">{a.current.role}</p> : null}
+          {(a.current.paragraphs ?? []).map((p, i) => (
+            <p key={i}>{p}</p>
+          ))}
+        </div>
+      ) : null}
+      {a.tags?.length ? (
+        <ul className="tags">
+          {a.tags.map((tag, i) => (
+            <li key={`${tag}-${i}`}>{tag}</li>
+          ))}
+        </ul>
+      ) : null}
+    </>
+  );
+  const motto = a.motto ? (
+    <blockquote className="about-motto">
+      <strong>Motto</strong>
+      {a.motto}
+    </blockquote>
+  ) : null;
+  // 有头像时，标题放进右列和正文一起，头像顶端和标题对齐；没有头像就走模板原来的结构
+  if (hasPortrait) {
+    // 文字少的时候头像跟着缩小，左右布局不变：按正文的字数分三档
+    const weight = [...(a.bioText ?? []), a.bioTitle ?? "", ...(a.current?.paragraphs ?? []), a.current?.role ?? "", ...(a.facts ?? []).flat(), ...(a.tags ?? []), a.motto ?? ""].join("").length;
+    const size = weight < 70 ? "s" : weight < 180 ? "m" : "l";
+    return (
+      <section id="about" className="section about-portrait" data-portrait={size} aria-labelledby="about-heading" data-draft={data.drafts?.["about"] || undefined}>
+        <div className="bio-layout has-portrait">
+          {a.portrait ? <Photo media={a.portrait} className="portrait" /> : <DefaultAvatar shape="rect" className="portrait" src={data.avatarUrls?.rect} />}
+          <div className="bio">
+            {heading}
+            {body}
+            {motto}
+          </div>
+        </div>
+      </section>
+    );
+  }
   return (
     <Section id="about" draft={data.drafts?.["about"]} title={a.title} subtitle={a.subtitle}>
       <div>
-        <div className={hasPortrait ? "bio-layout has-portrait" : "bio-layout"}>
-          {a.portrait ? <Photo media={a.portrait} className="portrait" /> : null}
-          {a.portrait === null ? <DefaultAvatar shape="rect" className="portrait" src={data.avatarUrls?.rect} /> : null}
-          <div className="bio">
-            {a.bioTitle ? (
-              <h3 className="bio-title" id="bio-intro">
-                {a.bioTitle}
-              </h3>
-            ) : null}
-            {(a.bioText ?? []).map((t, i) => (
-              <p key={i} className="bio-text">
-                {t}
-              </p>
-            ))}
-            {a.facts?.length ? <Facts entries={a.facts} className="bio-facts" /> : null}
-            {a.current ? (
-              <div className="current-work" id="current-work">
-                <h3>{a.current.title}</h3>
-                {a.current.role ? <p className="role">{a.current.role}</p> : null}
-                {(a.current.paragraphs ?? []).map((p, i) => (
-                  <p key={i}>{p}</p>
-                ))}
-              </div>
-            ) : null}
-            {a.tags?.length ? (
-              <ul className="tags">
-                {a.tags.map((tag, i) => (
-                  <li key={`${tag}-${i}`}>{tag}</li>
-                ))}
-              </ul>
-            ) : null}
-          </div>
+        <div className="bio-layout">
+          <div className="bio">{body}</div>
         </div>
-        {a.motto ? (
-          <blockquote className="about-motto">
-            <strong>Motto</strong>
-            {a.motto}
-          </blockquote>
-        ) : null}
+        {motto}
       </div>
     </Section>
   );

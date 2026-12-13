@@ -52,6 +52,16 @@ export function PublicProfileView({ id }: { id: string }) {
   const [url, setUrl] = useState("");
   /** 本人发布过的积木画像（服务端已按访问者裁剪）；没有就退回旧的快照 */
   const [page, setPage] = useState<BlocksProfile | null>(null);
+  /** 窄屏用只有正文栏的版式；宽屏是带顶栏和目录的整页（模板是按 1440 宽的画布等比缩放的） */
+  const [narrow, setNarrow] = useState(false);
+
+  useEffect(() => {
+    const query = window.matchMedia("(max-width: 900px)");
+    const sync = () => setNarrow(query.matches);
+    sync();
+    query.addEventListener("change", sync);
+    return () => query.removeEventListener("change", sync);
+  }, []);
 
   useEffect(() => {
     setUrl(window.location.href);
@@ -75,14 +85,14 @@ export function PublicProfileView({ id }: { id: string }) {
 
   return (
     <main className="tp-full">
-      <div className="tp-full-page">
+      <div className={page ? "tp-full-wide" : "tp-full-page"}>
         {data ? (
           <>
-            {profile && !profile.profile && (
+            {profile && !profile.profile && !page && (
               <p className="tp-private tp-unpublished">{profile.is_owner ? "你还没有发布画像，别人现在只能看到名字和头像。" : "TA 还没有发布画像。"}</p>
             )}
             {page ? (
-              <ProfilePage profile={page} channels={channelsOf(profile)} />
+              <ProfilePage profile={page} channels={channelsOf(profile)} mode={narrow ? "embedded" : "page"} />
             ) : (
             <ProfileView
               data={data}

@@ -55,6 +55,8 @@ import {
   orderIndex,
   quoteIsVerbatim,
   stageIndex,
+  readinessOf,
+  thinNotes,
   toFact,
   touchesOffer,
 } from "./model";
@@ -102,6 +104,31 @@ class OpError extends Error {
   }
 }
 
+/** 本人要求限制可见范围的说法；模型收紧可见范围必须带这样的原话 */
+/** 同一积木里“是不是同一条”的标签：项目、能给等看标题，经历看单位加职位 */
+function labelKey(block: string, data: Record<string, unknown>): string | undefined {
+  const pick = (...keys: string[]) => keys.map((k) => data[k]).find((v) => typeof v === "string" && v.trim()) as string | undefined;
+  if (block === "experience") {
+    const org = pick("organization");
+    return org ? `${org}${pick("title") ?? ""}`.replace(/\s+/g, "") : undefined;
+  }
+  if (["projects", "offers", "seeking", "interests", "links", "featured", "repos"].includes(block)) return pick("title", "name")?.replace(/\s+/g, "");
+  return undefined;
+}
+
+/** text 是这条事实本身的一句话（搜索、推荐、页面兜底都用它），不是“补充项目描述”这样的修改说明 */
+const NOTE_LIKE = /^\s*(补充|更新|修改|完善|改写|调整|补全|新增|添加)/u;
+function autoText(block: string, data: Record<string, unknown>): string {
+  const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : undefined);
+  const label = ["title", "name", "organization", "headline", "statement", "school", "question", "word", "language"].map((k) => str(data[k])).find(Boolean);
+  const detail = [data.description, Array.isArray(data.details) ? data.details.find((x) => typeof x === "string") : undefined, data.detail, data.resources, data.note, data.text]
+    .map(str)
+    .find((v) => v && v !== label);
+  const text = [label, detail].filter(Boolean).join("：");
+  return (text || block).slice(0, 300);
+}
+
+const RESTRICT = /只给|仅(限|供|自己)|别让|不要让|不想让|不让|不公开|保密|私密|不要公开|只想让/u;
 const THEME = { name: "default", accent: "#6830db", cover: "grid" } as const;
 const EVIDENCE_BLOCKS = ["experience", "projects", "featured", "education"];
 const CARD_LIMIT = 40;
@@ -478,10 +505,27 @@ export function createProfileService(db: Db, options: ServiceOptions = {}) {
               if (containsContact(op.quote)) throw new OpError("validation_failed", "quote 里像是有联系方式");
               const { def, data } = validateItem(op.block, op.value, op.text);
               const fromMaterial = op.origin === "material" ? materialOf(op.src) : undefined;
+              // 同一个项目、同一份“能给”不要写两条：补充说明改写原来那条的描述（set）。试跑里“城市噪声地图”被 add 了两次
+              if (def.cardinality === "many") {
+                const key = labelKey(op.block, data);
+                const twin = key && [...draft.rows.values()].find((r) => r.status !== "withdrawn" && r.blockType === op.block && labelKey(r.blockType, r.data as Record<string, unknown>) === key);
+                if (twin) throw new OpError("conflict", `已经有同名的「${key}」（${twin.id}）。补充内容用 set 改它的 description，不要再 add 一条`);
+              }
               if (def.eventScoped && !eventId) notes.push("现在没有绑定活动，这条按通用内容保存，不限定在某场活动");
-              const row = rowFor(userId, op.block, data, op.text, {
+              // 可见范围由本人决定：模型自己收紧（试跑里它给封面都写了“仅同场”）会让页面对外一片空白。没有本人原话撑着就按默认
+              let audience = op.audience;
+              if (audience && ctx.actor === "ai" && !(RESTRICT.test(op.quote ?? "") && (await verbatim(op.quote)))) {
+                notes.push("没有本人要求收紧的原话，可见范围按默认保存；不要自己收紧可见范围，他说了“只给部分人看”再带上那句原话");
+                audience = undefined;
+              }
+              let text = op.text;
+              if (NOTE_LIKE.test(text) || text.trim().length < 4) {
+                text = autoText(op.block, data as Record<string, unknown>);
+                notes.push("text 要写这条事实本身，不是“补充…”这样的修改说明，已按内容自动生成");
+              }
+              const row = rowFor(userId, op.block, data, text, {
                 eventId: op.scope === "global" ? null : eventId,
-                audience: op.audience,
+                audience,
                 origin: op.origin,
                 src: op.src ?? (ctx.turn !== undefined ? { kind: "interview", turn: ctx.turn } : { kind: "interview" }),
                 quote: op.quote?.slice(0, 200),
@@ -517,7 +561,12 @@ export function createProfileService(db: Db, options: ServiceOptions = {}) {
               const m = metaOf(row);
               const humanApproved = m.origin === "picked" || m.origin === "user" || Boolean(m.confirmedAt);
               row.data = data;
-              if (op.text) row.text = op.text.slice(0, 500);
+              if (op.text) {
+                if (NOTE_LIKE.test(op.text) || op.text.trim().length < 4) {
+                  row.text = autoText(row.blockType, data as Record<string, unknown>);
+                  notes.push("text 要写这条事实本身，不是“补充…”这样的修改说明，已按内容自动生成");
+                } else row.text = op.text.slice(0, 500);
+              }
               let note: string | null = null;
               const hisWords = op.origin === "said" && !promise && (await verbatim(op.quote));
               if (changed && humanApproved && hisWords) {
@@ -670,6 +719,8 @@ export function createProfileService(db: Db, options: ServiceOptions = {}) {
         applied,
         rejected,
         notes,
+        // 这次动过的事实里内容太薄的：让模型接着问、补完，而不是留着光秃秃的标题
+        thin: thinNotes([...draft.changed.values()].filter((r) => r.status !== "withdrawn")).slice(0, 8),
         checklist: await checklistFor(q, userId, draft, session, lens),
       };
     });
@@ -703,6 +754,20 @@ export function createProfileService(db: Db, options: ServiceOptions = {}) {
       if (!option.writes) throw new OpError("validation_failed", `选项「${label}」没有 writes，请用 add 按他的话写`);
       const w = option.writes;
       const { data } = validateItem(w.block, structuredClone(w.value), w.text);
+      // 只能有一条的积木（封面、这次来）已经有了：本人点选就是要换成这一条，改写原来那条而不是报错
+      const existing = getBlock(w.block)?.cardinality === "one" ? draft.nodes.find((n) => n.type === w.block)?.factIds[0] : undefined;
+      const current = existing ? draft.rows.get(existing) : undefined;
+      if (current) {
+        current.data = data;
+        current.text = w.text.trim().slice(0, 500);
+        current.status = "confirmed";
+        meta(current, { origin: "picked", quote: `选了：${label}`, card: card.id, by: "user", confirmedAt: now.toISOString() });
+        touch(draft, current, now);
+        rows.push(current);
+        done.add(label);
+        applied.push({ fact_id: current.id as never, choice: label });
+        continue;
+      }
       const row = rowFor(userId, w.block, data, w.text, { eventId, origin: "picked", src: ctx.turn !== undefined ? { kind: "interview", turn: ctx.turn } : { kind: "interview" }, quote: `选了：${label}`, card: card.id, by: "user", now });
       place(draft, lens, row, undefined, refs);
       row.status = "confirmed";
@@ -882,7 +947,9 @@ export function createProfileService(db: Db, options: ServiceOptions = {}) {
         pending = [...draft.rows.values()].filter((r) => r.status === "draft").map((r) => ({ id: r.id, block: r.blockType, text: r.text }));
       }
       await q.update(builderSessions).set({ stage: session.stage, cards: session.cards, contactOpened: session.contactOpened, updatedAt: clock() }).where(eq(builderSessions.userId, userId));
-      return { ok: true as const, from, stage: input.stage, shown_automatically: shown.length ? shown : undefined, needs_confirm: pending.length ? pending : undefined, cards };
+      const readiness = input.stage === "review" ? readinessOf([...draft.rows.values()], lens.lens) : undefined;
+      const thin = input.stage === "review" ? thinNotes([...draft.rows.values()].filter((r) => r.status !== "withdrawn")).slice(0, 10) : [];
+      return { ok: true as const, from, stage: input.stage, readiness, thin: thin.length ? thin : undefined, shown_automatically: shown.length ? shown : undefined, needs_confirm: pending.length ? pending : undefined, cards };
     });
   }
 
@@ -893,6 +960,35 @@ export function createProfileService(db: Db, options: ServiceOptions = {}) {
   }
 
   /* ------------------------------- 读 ------------------------------- */
+
+  /**
+   * 本人交过的资料（文件、链接）：状态和开头一段正文。
+   * 对方交了简历，模型一开口就该知道里面写了什么，不用等他问到才去翻；联系方式在入库时已经换成占位符。
+   */
+  async function materialDigest(userId: string) {
+    const rows = await db
+      .select({ id: materials.id, kind: materials.kind, status: materials.status, title: materials.title, url: materials.url })
+      .from(materials)
+      .where(and(eq(materials.userId, userId), ne(materials.status, "withdrawn")))
+      .orderBy(asc(materials.createdAt))
+      .limit(12);
+    const out = [];
+    for (const m of rows) {
+      let excerpt: string | undefined;
+      let chunks = 0;
+      if (m.status === "ready") {
+        const parts = await db.select({ text: materialChunks.text }).from(materialChunks).where(eq(materialChunks.materialId, m.id)).orderBy(asc(materialChunks.seq));
+        chunks = parts.length;
+        excerpt = parts
+          .slice(0, 2)
+          .map((c) => c.text ?? "")
+          .join("\n")
+          .slice(0, 800);
+      }
+      out.push({ id: m.id, kind: m.kind, title: m.title ?? m.url ?? undefined, url: m.url ?? undefined, status: m.status, chunks, excerpt });
+    }
+    return out;
+  }
 
   async function context(userId: string) {
     const session = await ensureSession(db, userId);
@@ -906,6 +1002,8 @@ export function createProfileService(db: Db, options: ServiceOptions = {}) {
       phase: checklistOf({ lens, stage: session.stage, facts: [], contactOpened: false, hasPhoto: false }).phase,
       checklist: await checklistFor(db, userId, draft, session, lens),
       returning_user: Boolean(head?.publishedPubNo),
+      readiness: readinessOf([...draft.rows.values()], lens.lens),
+      materials: await materialDigest(userId),
       stage: session.stage,
       stages: PROFILE_STAGES.map((s) => `${s.id}（${s.label}）`),
       draft: [...draft.rows.values()].map((r) => ({
@@ -964,6 +1062,7 @@ export function createProfileService(db: Db, options: ServiceOptions = {}) {
         stage: session.stage,
         stages: PROFILE_STAGES.map((s) => ({ id: s.id, label: s.label })),
         checklist: await checklistFor(q, userId, draft, session, lens),
+        readiness: readinessOf([...draft.rows.values()], lens.lens),
         pending: [...draft.rows.values()].filter((r) => r.status === "draft").map((r) => ({ id: r.id, block: r.blockType, text: r.text, quote: metaOf(r).quote })),
         lens: lens.lens,
         event: event ? { id: event.id, title: event.title } : null,

@@ -1,12 +1,18 @@
 /* 画像侧栏和对话里的卡片（样式沿用 .tp-ask，只补这几处） */
 .pp-panel { display: flex; flex-direction: column; min-height: 100%; }
 .pp-head { position: sticky; top: 0; z-index: 2; padding: 10px 14px 8px; background: rgba(255, 255, 255, 0.92); backdrop-filter: blur(12px); border-bottom: 1px solid rgba(91, 61, 245, 0.12); }
+/* people.css 里也有 .pp-head（flex 的头像行），侧栏头部要压回块级 */
+.pp-panel .pp-head { display: block; }
 .pp-stages { display: flex; gap: 6px; margin: 0; padding: 0; list-style: none; flex-wrap: wrap; }
 .pp-stages li { font-size: 12px; padding: 2px 10px; border-radius: 999px; color: #6b6b80; background: rgba(91, 61, 245, 0.06); }
 .pp-stages li[data-state="done"] { color: #5b3df5; }
 .pp-stages li[data-state="now"] { color: #fff; background: #5b3df5; }
 .pp-meta { margin: 6px 0 0; font-size: 12px; color: #6b6b80; }
 .pp-meta strong { color: #5b3df5; font-weight: 600; }
+.pp-pending { margin: 4px 0 0; font-size: 12px; color: #6b6b80; }
+.pp-pending summary { cursor: pointer; color: #5b3df5; }
+.pp-pending .pp-confirm li { align-items: center; }
+.pp-pending-act { display: flex; flex: none; gap: 4px; }
 .pp-body { flex: 1; min-height: 0; }
 .pp-foot { position: sticky; bottom: 0; display: grid; gap: 6px; padding: 10px 14px; background: rgba(255, 255, 255, 0.94); backdrop-filter: blur(12px); border-top: 1px solid rgba(91, 61, 245, 0.12); }
 .pp-hint { margin: 0; font-size: 12px; color: #6b6b80; }
@@ -16,3 +22,8 @@
 .pp-confirm li[data-off] span { text-decoration: line-through; opacity: 0.5; }
 .pp-confirm small { display: block; margin-top: 2px; font-size: 12px; color: #6b6b80; }
 .pp-confirm button { flex: none; font-size: 12px; border: 0; background: transparent; color: #5b3df5; cursor: pointer; }
+
+/* 发布前的内容提示：很少时用醒目一点的底色，只提醒，不拦着 */
+.pp-readiness { border-radius: 10px; padding: 8px 12px; line-height: 1.5; }
+.pp-readiness-thin { background: #fff4e5; color: #8a4b00; }
+.pp-readiness-fair { background: #f3f0ff; color: #4a36b3; }

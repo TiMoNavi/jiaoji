@@ -2,6 +2,13 @@
 
 改契约的提交必须同时更新本文件，并在受影响任务的 STATUS.md 中留言。日期用绝对日期。
 
+## 2026-12-13 · 任务 21/22 · 画像试跑后的修正
+
+- **`ProposeResult.thin`**（`mcp/profile.ts`，增量）：这次动过的事实里内容太薄的清单（只有标题，缺 `description` / `period` / `details` / `paragraphs` 等），模型据此接着问、补完。`ui.set_stage` 切到 `review` 时结果同样带 `thin`（该工具的输出本来就是 passthrough）。
+- `profile.propose` 的 `audience` 加了说明：模型一般不要填；收紧可见范围必须带本人要求收紧的原话 `quote`，否则服务端忽略并按默认保存。
+- **`profile.get_context`** 增加 `readiness`（`thin | fair | good` 加缺什么、哪些太薄、给本人看的一句话；只看已确认的内容）和 `materials`（本人交过的文件、链接：状态和开头一段正文，联系方式已是占位符）。`/me/profile/draft` 同样带 `readiness`，侧栏在发布前据此提醒（不拦）。`ui.set_stage` 切到 `review` 的结果带 `readiness`。
+- 工具给模型的参数说明不再含 `$ref`（服务端展开），否则真实模型不调用 `profile_propose`。
+
 ## 2026-12-12 · 任务 21/22 · 画像服务与访谈工具（D52）
 
 - **新积木 `purpose`（这次来）**（`blocks/p3.ts`）：一句话 `statement`（≤120 字，`x-role: now`）加最多 3 个想聊的话题，每人一条，限定活动。页面上只写“这次来”，想找什么样的人属于找人模块（D22）。`P3_BLOCKS` 末尾追加。

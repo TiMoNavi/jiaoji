@@ -314,7 +314,7 @@ export class DraftStore {
 
     if (allOps.length) this.apply(draftId, allOps);
     return {
-      result: { draft_version: rec.version, applied, rejected, notes },
+      result: { draft_version: rec.version, applied, rejected, notes, thin: [] },
       ops: allOps,
     };
   }

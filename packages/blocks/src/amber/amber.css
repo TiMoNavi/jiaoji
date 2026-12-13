@@ -81,10 +81,9 @@
 .amber .shortcut > .ui-icon { color: var(--purple); font-size: 24px; }
 .amber .shortcut-title { grid-row: 2; font-size: 22px; line-height: 1.25; }
 .amber .shortcut-note { grid-row: 3; color: var(--secondary); font-size: 17px; line-height: 1.35; }
-.amber #about { min-height: 672px; padding-top: 29px; }
+.amber #about { padding-top: 29px; }
 .amber #about .section-heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 9px; color: var(--purple); }
 .amber #about .section-heading :is(h2, .section-subtitle) { color: var(--purple); }
-.amber #about:has(.has-portrait) .section-heading { margin-left: 300px; }
 .amber #about .section-subtitle::before { content: "· "; }
 .amber .bio-layout.has-portrait { display: grid; grid-template-columns: 269px minmax(0, 1fr); align-items: start; gap: 31px; }
 .amber .portrait { width: 269px; height: auto; }
@@ -271,7 +270,7 @@
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }
-.amber .interest-description, .amber .products-grid .product-description { -webkit-line-clamp: 3; }
+.amber .interest-description, .amber .products-grid .product-description { -webkit-line-clamp: 6; }
 .amber dialog { width: min(445px, calc(100vw - 32px)); max-height: calc(100vh - 36px); border: 1px solid var(--line); border-radius: 8px; padding: 20px; background: #fff; color: #171b24; }
 .amber dialog::backdrop { background: rgb(27 30 40 / 22%); backdrop-filter: blur(4px); }
 .amber .dialog-header { display: flex; align-items: start; justify-content: space-between; gap: 12px; }
