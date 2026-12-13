@@ -1,0 +1,84 @@
+# 画像实验台：独立的 LibreChat（3081）+ 预览页（3082），复用主 compose 的 MongoDB（库名 JiaojiProfileLab）。
+# 不改动正在运行的联调 LibreChat。用法见同目录 README.md。
+name: jiaoji-profile-lab
+
+x-image: &image ghcr.io/librechat-ai/librechat:${LIBRECHAT_TAG:-latest}
+
+services:
+  lab-librechat:
+    image: *image
+    environment:
+      HOST: 0.0.0.0
+      PORT: 3080
+      MONGO_URI: mongodb://mongodb:27017/JiaojiProfileLab
+      CREDS_KEY: ${LIBRECHAT_CREDS_KEY:?缺少 infra/.env}
+      CREDS_IV: ${LIBRECHAT_CREDS_IV:?缺少 infra/.env}
+      JWT_SECRET: ${LIBRECHAT_JWT_SECRET:?缺少 infra/.env}
+      JWT_REFRESH_SECRET: ${LIBRECHAT_JWT_REFRESH_SECRET:?缺少 infra/.env}
+      SEARCH: "false"
+      ALLOW_REGISTRATION: "false"
+      ALLOW_EMAIL_LOGIN: "true"
+      ENDPOINTS: "agents,custom"
+      CONFIG_PATH: /app/lab/librechat.yaml
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:?缺少 DEEPSEEK_API_KEY}
+    env_file: ./.local/parser.env
+    volumes:
+      - ./:/app/lab:ro
+      - ./.local:/app/lab-data
+      - ./.local/uploads:/app/uploads
+      - ../../../skills:/app/lab-skills:ro
+    ports: ["127.0.0.1:3081:3080"]
+    networks: [jiaoji]
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3080/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      start_period: 60s
+      retries: 20
+
+  lab-preview:
+    image: *image
+    entrypoint: ["node", "/app/lab/preview.mjs"]
+    environment:
+      LAB_STATE: /app/lab-data/state.json
+    volumes:
+      - ./:/app/lab:ro
+      - ./.local:/app/lab-data
+    ports: ["127.0.0.1:3082:3082"]
+
+  # 材料解析：文件扫描（ClamAV）+ 文档解析（apps/parser）。只在内网，不映射端口。
+  lab-clamav:
+    image: clamav/clamav:stable
+    networks: [jiaoji]
+    healthcheck:
+      test: ["CMD-SHELL", "clamdcheck.sh || exit 1"]
+      interval: 30s
+      timeout: 10s
+      start_period: 300s
+      retries: 10
+
+  lab-parser:
+    build:
+      context: ../../../apps/parser
+      dockerfile_inline: |
+        FROM mirror.gcr.io/library/python:3.12-slim
+        RUN apt-get update \
+         && apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-eng tesseract-ocr-chi-sim libgl1 libglib2.0-0 \
+         && rm -rf /var/lib/apt/lists/* \
+         && pip install --no-cache-dir uv
+        WORKDIR /parser
+        COPY pyproject.toml uv.lock ./
+        RUN uv sync --frozen --no-dev --no-install-project
+        COPY src ./src
+        RUN uv sync --frozen --no-dev
+        ENV PATH=/parser/.venv/bin:$PATH MATERIAL_PARSER_HOST=0.0.0.0 MATERIAL_PARSER_PORT=4052
+        EXPOSE 4052
+        CMD ["jiaoji-parser"]
+    env_file: ./.local/parser.env
+    depends_on: [lab-clamav]
+    networks: [jiaoji]
+
+networks:
+  jiaoji:
+    external: true
+    name: jiaoji_default

@@ -2,18 +2,34 @@
   "name": "@jiaoji/blocks",
   "version": "0.1.0",
   "private": true,
-  "description": "积木的渲染、编辑器（Puck）和 guide.md；schema 在 @jiaoji/schema。由任务 20 实现。",
+  "description": "积木的渲染、模板（manual / card）和 guide.md；schema 在 @jiaoji/schema。编辑器（Puck）后续加入。由任务 20 实现。",
   "type": "module",
   "sideEffects": [
     "*.css"
   ],
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./styles.css": "./src/styles.css",
+    "./amber.css": "./src/amber/amber.css"
   },
   "scripts": {
-    "typecheck": "tsc -p tsconfig.json"
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@jiaoji/motion": "workspace:*",
+    "@jiaoji/schema": "workspace:*",
+    "lucide-react": "^0.577",
+    "react": "^19.2.0",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
-    "typescript": "~6.0.3"
+    "@jiaoji/mocks": "workspace:*",
+    "@jiaoji/policy": "workspace:*",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "typescript": "~6.0.3",
+    "vitest": "^4.1.12"
   }
 }

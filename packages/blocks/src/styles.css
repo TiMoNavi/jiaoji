@@ -1,0 +1,1596 @@
+/*
+ * 画像页面（积木渲染）样式——“排版精美的纸质文档”。
+ *
+ * 版式取自 references/profile-template（Amber 模板）的排版手法，样式由我们自己重写：
+ * 白纸、860 设计宽度（版心 820 + 两侧各 20）、靠字号 / 留白 / 细线 / 对齐分层，不用卡片、边框和阴影；
+ * 唯一的“框”是模板里也有的淡紫提示框（座右铭、这次来）。
+ *
+ * ★ 缩放规则（很重要）：任何屏幕宽度下，文字和图片的相对位置完全一致——页面像一张纸，整体等比缩放，
+ *   不做响应式换版。做法：所有长度都写成 calc(N * var(--u))，--u 是“设计 1px”，
+ *   在 ≥calc(860 * var(--u)) 的容器里等于 1px，更窄时按容器宽度等比变小（--u = min(1px, 容器宽 / 720)）。
+ *   所以这里没有 @media 换版，也不要写 clamp() 或 vw；新增样式请遵守，边线 1px 除外。
+ *   图文并排处的高度由图片的 aspect-ratio 决定，不由文字多少决定；多列处用 subgrid，让标题、正文逐行对齐。
+ *
+ * 数值取自 references/profile-template/template.css（Arial 16px、紫色图标标题、淡紫标签和提示框、衬线斜体点缀、居中的逐行对齐网格）。
+ */
+
+.jp-page {
+  --jp-accent: #6830db;
+  --jp-ink: #1f2329;
+  --jp-sub: #454b54;
+  --jp-link: #3370ff;
+  --jp-deep: #4f2b9e;
+  --jp-line: #dee0e3;
+  --jp-tag: #eadfff;
+  --jp-box: #f5efff;
+  --jp-box-line: #bb9df7;
+  --jp-serif: Georgia, "Times New Roman", "Songti SC", serif;
+  --u: min(1px, calc(100cqw / 860));
+  container-type: inline-size;
+  position: relative;
+  min-height: 100dvh;
+  color: var(--jp-ink);
+  font-family: Arial, "Microsoft YaHei", "PingFang SC", "Hiragino Sans GB", sans-serif;
+  line-height: 1.6;
+  background: #fff;
+  overflow-x: clip;
+}
+.jp-page > * {
+  font-size: calc(16 * var(--u));
+}
+.jp-page *,
+.jp-page *::before,
+.jp-page *::after {
+  box-sizing: border-box;
+}
+.jp-page :where(h1, h2, h3, h4, p, dl, dd, figure, blockquote, ul, ol) {
+  margin: 0;
+}
+.jp-page :where(h1, h2, h3, h4) {
+  /* Tailwind 的预设把标题的字重和字号都清掉了：这里恢复成浏览器默认（模板就是这样），再由各处覆盖 */
+  font-weight: 700;
+}
+.jp-page :where(h2) {
+  font-size: calc(22 * var(--u));
+  line-height: 1.35;
+}
+.jp-page :where(h3) {
+  font-size: calc(19 * var(--u));
+  line-height: 1.4;
+}
+.jp-page :where(ul, ol) {
+  padding: 0;
+  list-style: none;
+}
+.jp-page :is(p, dd, li, h1, h2, h3, h4, a) {
+  overflow-wrap: anywhere;
+}
+.jp-page img,
+.jp-page svg {
+  display: block;
+  max-width: 100%;
+}
+.jp-page :where(a) {
+  color: var(--jp-link);
+  text-decoration: none;
+}
+.jp-page :where(a):hover {
+  text-decoration: underline;
+}
+.jp-page :focus-visible {
+  outline: calc(2 * var(--u)) solid #175cf2;
+  outline-offset: calc(3 * var(--u));
+}
+/* 页面左右边缘的淡彩渐变（模板的 body::after）：只在两侧各 66 设计像素内可见 */
+.jp-page::after {
+  position: absolute;
+  inset: 0;
+  z-index: 15;
+  pointer-events: none;
+  content: "";
+  background: linear-gradient(132deg, #e6d6fa, #e0f4ff 34%, #fff0df 69%, #ebddff);
+  opacity: 0.33;
+  mask-image: linear-gradient(
+    90deg,
+    #000,
+    transparent calc(66 * var(--u)),
+    transparent calc(100% - calc(66 * var(--u))),
+    #000
+  );
+}
+.jp-em {
+  color: var(--jp-deep);
+  font-weight: 750;
+}
+.jp-draft {
+  margin-inline-start: calc(8 * var(--u));
+  padding: 0 calc(6 * var(--u));
+  border-radius: calc(3 * var(--u));
+  background: #fff4e8;
+  color: #b85106;
+  font:
+    600 calc(12 * var(--u))/1.6 Arial,
+    "Microsoft YaHei",
+    "PingFang SC",
+    sans-serif;
+  vertical-align: middle;
+}
+
+/* ------------------------------- 外壳：顶栏、目录条、版心 ------------------------------- */
+
+.jp-manual {
+  max-width: calc(860 * var(--u));
+  margin-inline: auto;
+}
+.jp-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(20 * var(--u));
+  height: calc(64 * var(--u));
+  padding-inline: calc(34 * var(--u));
+  background: #fff;
+  border-bottom: 1px solid var(--jp-line);
+}
+.jp-topbar-owner {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: calc(10 * var(--u));
+  color: var(--jp-ink);
+  line-height: 1.25;
+}
+.jp-mini {
+  flex: none;
+  width: calc(28 * var(--u));
+  height: calc(28 * var(--u));
+}
+.jp-topbar-owner strong {
+  display: block;
+  font-size: calc(17 * var(--u));
+}
+.jp-topbar-owner small {
+  display: block;
+  margin-top: calc(3 * var(--u));
+  color: var(--jp-sub);
+  font-size: calc(12 * var(--u));
+}
+.jp-topbar-right {
+  display: flex;
+  align-items: center;
+  gap: calc(18 * var(--u));
+  font-size: calc(14 * var(--u));
+  font-weight: 650;
+}
+.jp-viewbadge {
+  color: var(--jp-sub);
+  font-weight: 400;
+}
+.jp-topbar-right a {
+  color: var(--jp-ink);
+}
+.jp-topbar-right a:last-child {
+  color: var(--jp-link);
+}
+/* 目录：无障碍入口，聚焦（键盘 Tab）时才显示，平时不占位 */
+.jp-toc:not(:focus-within) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.jp-toc:focus-within {
+  position: sticky;
+  top: calc(64 * var(--u));
+  z-index: 9;
+  background: #fff;
+}
+.jp-toc ul {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: calc(2 * var(--u)) calc(18 * var(--u));
+  padding: calc(10 * var(--u)) calc(34 * var(--u));
+}
+.jp-toc a {
+  color: var(--jp-sub);
+  font-size: calc(14 * var(--u));
+}
+.jp-main {
+  padding-inline: calc(20 * var(--u));
+}
+
+/* ------------------------------- 栏目标题（图标 + 标题 + 副标题） ------------------------------- */
+
+.jp-section {
+  padding-block: calc(26 * var(--u)) calc(36 * var(--u));
+  scroll-margin-top: calc(80 * var(--u));
+}
+.jp-head {
+  margin-bottom: calc(14 * var(--u));
+}
+.jp-title {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.35em;
+  min-width: 0;
+  color: var(--jp-ink);
+  font-size: calc(22 * var(--u));
+  line-height: 1.35;
+}
+.jp-title > svg {
+  width: 1em !important;
+  height: 1em !important;
+  flex: none;
+  width: 1em;
+  height: 1em;
+  margin-top: 0.19em;
+  color: var(--jp-accent);
+}
+.jp-subtitle {
+  color: var(--jp-ink);
+  font: italic 600 calc(16 * var(--u))/1.4 var(--jp-serif);
+}
+/* 居中、紫色标题：外链 */
+.jp-s-links .jp-head {
+  text-align: center;
+}
+.jp-s-links .jp-title {
+  justify-content: center;
+  color: var(--jp-accent);
+}
+/* 关于我：紫色、标题和副标题同一行；有照片时缩进到文字栏上方 */
+.jp-s-about .jp-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: calc(9 * var(--u));
+  color: var(--jp-accent);
+}
+.jp-s-about .jp-title,
+.jp-s-about .jp-subtitle {
+  color: var(--jp-accent);
+}
+.jp-s-about .jp-subtitle::before {
+  content: "· ";
+}
+.jp-s-about:has(.jp-has-portrait) .jp-head {
+  margin-left: calc(300 * var(--u));
+}
+.jp-s-experience .jp-title {
+  font-size: calc(26 * var(--u));
+}
+.jp-s-experience .jp-subtitle {
+  color: var(--jp-deep);
+  font-family: Arial, "Microsoft YaHei", "PingFang SC", sans-serif;
+  font-style: normal;
+  font-weight: 400;
+  font-size: calc(16 * var(--u));
+}
+.jp-s-featured {
+  padding-block-start: calc(7 * var(--u));
+}
+.jp-s-featured .jp-title {
+  font-size: calc(23 * var(--u));
+}
+.jp-s-interests .jp-title,
+.jp-s-gallery .jp-title {
+  font-size: calc(26 * var(--u));
+}
+.jp-s-contact .jp-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: calc(7 * var(--u));
+  margin: 0;
+  padding-block: calc(20 * var(--u)) calc(10 * var(--u));
+}
+.jp-s-contact .jp-title,
+.jp-s-contact .jp-subtitle {
+  font:
+    700 calc(20 * var(--u))/1.4 Arial,
+    "Microsoft YaHei",
+    sans-serif;
+}
+.jp-s-contact .jp-subtitle::before {
+  content: "/ ";
+}
+
+/* ------------------------------- 通用：标签、提示框、图标、占位 ------------------------------- */
+
+.jp-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(4 * var(--u)) calc(10 * var(--u));
+  margin: calc(9 * var(--u)) 0 0;
+}
+.jp-tags li,
+.jp-chip {
+  padding-inline: calc(3 * var(--u));
+  background: var(--jp-tag);
+  font-size: calc(15 * var(--u));
+  line-height: 1.35;
+}
+.jp-callout {
+  margin-top: calc(19 * var(--u));
+  padding: calc(13 * var(--u)) calc(18 * var(--u));
+  border: 1px solid var(--jp-box-line);
+  border-radius: calc(7 * var(--u));
+  background: var(--jp-box);
+  font-size: calc(15 * var(--u));
+}
+.jp-callout strong {
+  margin-right: calc(9 * var(--u));
+  font: italic 700 calc(16 * var(--u)) var(--jp-serif);
+}
+.jp-callout-block {
+  margin-top: 0;
+}
+.jp-ico,
+.jp-offer-ico,
+.jp-seek-ico,
+.jp-link-ico,
+.jp-interest-mark {
+  display: inline-grid;
+  place-items: center;
+  color: var(--jp-accent);
+}
+.jp-scene {
+  position: absolute;
+  inset: 0;
+  display: block;
+}
+.jp-scene svg {
+  width: 100%;
+  height: 100%;
+}
+.jp-portrait {
+  display: block;
+  overflow: hidden;
+  border-radius: 50%;
+}
+.jp-portrait > img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.jp-portrait-art {
+  background: #f6efdd;
+}
+.jp-portrait-art svg,
+.jp-bio-portrait-art svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+}
+/* 有配图位的统一做法：图框用 aspect-ratio 定高，图片铺满，不让文字多少决定图的高度 */
+:is(.jp-pj-image, .jp-interest-cover, .jp-link-preview, .jp-featured-image, .jp-xp-image) {
+  position: relative;
+  overflow: hidden;
+  border-radius: calc(5 * var(--u));
+  background: #f6f4fa;
+}
+:is(.jp-pj-image, .jp-interest-cover, .jp-link-preview, .jp-featured-image, .jp-xp-image) > img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* ------------------------------- 封面 ------------------------------- */
+
+.jp-cover {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) calc(300 * var(--u));
+  align-items: center;
+  gap: calc(40 * var(--u));
+  min-height: calc(380 * var(--u));
+  padding-block: calc(70 * var(--u)) calc(36 * var(--u));
+}
+.jp-cover-compact {
+  grid-template-columns: minmax(0, 1fr);
+}
+.jp-cover-copy {
+  position: relative;
+  max-width: calc(440 * var(--u));
+}
+.jp-greeting {
+  color: #101828;
+  font: 700 calc(54 * var(--u))/1.1 var(--jp-serif);
+  text-wrap: balance;
+}
+.jp-headline {
+  max-width: calc(400 * var(--u));
+  margin-top: calc(12 * var(--u));
+  font-size: calc(17 * var(--u));
+  font-weight: 600;
+  line-height: 1.6;
+}
+.jp-headline-2 {
+  color: inherit;
+}
+.jp-intro {
+  max-width: calc(400 * var(--u));
+  margin-top: calc(8 * var(--u));
+  color: var(--jp-ink);
+}
+.jp-motto {
+  margin-top: calc(10 * var(--u));
+  font-family: var(--jp-serif);
+  font-style: italic;
+}
+.jp-cover-photo {
+  aspect-ratio: 4 / 5;
+  overflow: hidden;
+  border-radius: calc(7 * var(--u));
+  background: #f6f4fa;
+}
+.jp-cover-photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.jp-cover-mesh {
+  position: absolute;
+  right: calc(-60 * var(--u));
+  top: calc(70 * var(--u));
+  width: calc(420 * var(--u));
+  height: calc(246 * var(--u));
+  pointer-events: none;
+}
+
+/* ------------------------------- 开场快捷入口（摘要条） ------------------------------- */
+
+.jp-glance {
+  display: grid;
+  grid-template-columns: repeat(var(--jp-cols, 3), minmax(0, 1fr));
+  gap: calc(5 * var(--u)) calc(12 * var(--u));
+  padding-block: calc(18 * var(--u)) calc(26 * var(--u));
+  border-bottom: 1px solid var(--jp-line);
+  text-align: center;
+}
+.jp-glance[data-n="2"] {
+  --jp-cols: 2;
+}
+.jp-glance[data-n="3"] {
+  --jp-cols: 3;
+}
+.jp-glance-col {
+  display: grid;
+  grid-row: span 3;
+  grid-template-rows: subgrid;
+  justify-items: center;
+  min-width: 0;
+}
+.jp-glance-col .jp-ico {
+  font-size: calc(24 * var(--u));
+}
+.jp-glance-label {
+  grid-row: 2;
+  color: var(--jp-link);
+  font-size: calc(20 * var(--u));
+  font-weight: 700;
+  line-height: 1.25;
+}
+.jp-glance-main {
+  grid-row: 3;
+  color: var(--jp-sub);
+  font-size: calc(16 * var(--u));
+  line-height: 1.4;
+}
+
+/* ------------------------------- 关于我 ------------------------------- */
+
+.jp-bio-layout {
+  display: block;
+}
+.jp-bio-layout.jp-has-portrait {
+  display: grid;
+  grid-template-columns: calc(269 * var(--u)) minmax(0, 1fr);
+  align-items: start;
+  gap: calc(31 * var(--u));
+}
+.jp-bio-portrait {
+  aspect-ratio: 269 / 345;
+  overflow: hidden;
+  border-radius: calc(3 * var(--u));
+  background: #f6f4fa;
+}
+.jp-bio-portrait img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.jp-bio-text {
+  margin-bottom: calc(8 * var(--u));
+}
+.jp-bio-facts {
+  display: grid;
+  gap: calc(8 * var(--u));
+  margin-top: calc(4 * var(--u));
+}
+.jp-bio-facts div,
+.jp-current-line {
+  position: relative;
+  padding-left: calc(23 * var(--u));
+}
+.jp-bio-facts div::before,
+.jp-current-line::before {
+  content: "•";
+  position: absolute;
+  left: calc(2 * var(--u));
+  color: var(--jp-link);
+}
+.jp-bio-facts dt,
+.jp-bio-facts dd {
+  display: inline;
+}
+.jp-bio-facts dt {
+  font-weight: 700;
+}
+.jp-bio-facts dt::after {
+  content: "：";
+}
+.jp-current {
+  margin-top: calc(15 * var(--u));
+}
+.jp-current p {
+  position: relative;
+  margin-top: calc(5 * var(--u));
+}
+.jp-role {
+  font-weight: 650;
+  font-family: var(--jp-serif);
+  font-style: italic;
+}
+
+/* ------------------------------- 经历（时间轴） ------------------------------- */
+
+.jp-xp-list {
+  display: grid;
+}
+.jp-xp {
+  position: relative;
+  padding-inline-start: calc(31 * var(--u));
+}
+.jp-xp:not(:last-child) {
+  padding-bottom: calc(32 * var(--u));
+}
+.jp-xp::before {
+  position: absolute;
+  inset-inline-start: calc(3 * var(--u));
+  top: calc(6 * var(--u));
+  z-index: 1;
+  width: calc(11 * var(--u));
+  height: calc(11 * var(--u));
+  content: "";
+  background: #fff;
+  border: calc(2 * var(--u)) solid #8650d9;
+  border-radius: 50%;
+}
+.jp-xp:not(:last-child)::after {
+  position: absolute;
+  inset-inline-start: calc(8 * var(--u));
+  top: calc(10 * var(--u));
+  bottom: calc(-10 * var(--u));
+  width: 1px;
+  content: "";
+  background: #d5bef8;
+}
+.jp-xp-with-image {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 40%;
+  gap: calc(24 * var(--u));
+  align-items: start;
+}
+.jp-xp-with-image .jp-xp-image {
+  aspect-ratio: 16 / 10;
+}
+.jp-xp-meta {
+  color: var(--jp-sub);
+  font-size: calc(14 * var(--u));
+}
+.jp-xp-meta time {
+  color: var(--jp-ink);
+  font-weight: 700;
+}
+.jp-xp-org {
+  margin: calc(2 * var(--u)) 0 calc(3 * var(--u));
+  font-size: calc(25 * var(--u));
+  font-weight: 750;
+  line-height: 1.3;
+}
+.jp-xp-role {
+  color: var(--jp-deep);
+  font-size: calc(18 * var(--u));
+  font-weight: 700;
+}
+.jp-xp-contrib {
+  margin-inline-start: calc(8 * var(--u));
+  color: var(--jp-sub);
+  font-size: calc(13 * var(--u));
+  font-weight: 400;
+}
+.jp-xp-details {
+  margin: calc(8 * var(--u)) 0 0;
+  padding-inline-start: 1.1em;
+  list-style: circle;
+}
+.jp-xp-details li + li {
+  margin-top: calc(4 * var(--u));
+}
+.jp-xp-details strong {
+  color: var(--jp-deep);
+  font-weight: 750;
+}
+.jp-resources {
+  margin-top: calc(4 * var(--u));
+  margin-inline-start: 1.1em;
+  color: var(--jp-sub);
+  font-size: calc(14 * var(--u));
+}
+.jp-resources strong {
+  margin-inline-end: 0.45em;
+  color: var(--jp-deep);
+  white-space: nowrap;
+}
+.jp-xp-compact .jp-xp-org {
+  font-size: calc(19 * var(--u));
+}
+.jp-xp-compact .jp-xp-role {
+  font-size: calc(16 * var(--u));
+}
+.jp-xp-cards {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: calc(28 * var(--u)) calc(24 * var(--u));
+}
+.jp-xp-cards[data-n="1"] {
+  grid-template-columns: minmax(0, 1fr);
+}
+.jp-xp-cards .jp-xp {
+  padding-inline-start: 0;
+  padding-bottom: 0;
+}
+.jp-xp-cards .jp-xp::before,
+.jp-xp-cards .jp-xp::after {
+  display: none;
+}
+.jp-xp-cards:not([data-n="1"]) .jp-xp-with-image {
+  grid-template-columns: minmax(0, 1fr);
+}
+.jp-xp-cards:not([data-n="1"]) .jp-xp-image {
+  order: -1;
+}
+
+/* ------------------------------- 作品与案例（居中网格，标题和说明逐行对齐） ------------------------------- */
+
+.jp-projects {
+  display: grid;
+  grid-template-columns: repeat(var(--jp-n, 3), minmax(0, 1fr));
+  gap: calc(8 * var(--u)) calc(20 * var(--u));
+}
+.jp-projects[data-n="1"] {
+  --jp-n: 1;
+}
+.jp-projects[data-n="2"] {
+  --jp-n: 2;
+}
+.jp-pj {
+  display: grid;
+  grid-row: span 3;
+  grid-template-rows: subgrid;
+  min-width: 0;
+  padding-block-end: calc(12 * var(--u));
+  text-align: center;
+}
+.jp-pj-link {
+  display: contents;
+  color: inherit;
+}
+.jp-pj-link:hover {
+  text-decoration: none;
+}
+.jp-pj-image {
+  grid-row: 1;
+  align-self: start;
+  width: 100%;
+  max-width: calc(260 * var(--u));
+  margin-inline: auto;
+  aspect-ratio: 4 / 3;
+}
+.jp-projects-case .jp-pj-image {
+  aspect-ratio: 246 / 370;
+  border-radius: calc(7 * var(--u));
+}
+.jp-projects-product .jp-pj-image {
+  aspect-ratio: 5 / 4;
+}
+.jp-pj-title {
+  grid-row: 2;
+  align-self: start;
+  margin-top: calc(8 * var(--u));
+  font-size: calc(19 * var(--u));
+  line-height: 1.35;
+}
+.jp-pj-copy {
+  grid-row: 3;
+  align-self: start;
+  margin-top: calc(8 * var(--u));
+}
+.jp-pj-copy > * + * {
+  margin-top: calc(5 * var(--u));
+}
+.jp-pj-note,
+.jp-pj-meta,
+.jp-pj-host {
+  color: var(--jp-sub);
+}
+.jp-pj-meta,
+.jp-pj-host {
+  font-size: calc(14 * var(--u));
+}
+.jp-pj-desc {
+  color: var(--jp-ink);
+}
+.jp-pj .jp-tags {
+  justify-content: center;
+}
+/* 文字长，或只有一条：左图右文 */
+.jp-projects-rows {
+  grid-template-columns: minmax(0, 1fr);
+  row-gap: calc(20 * var(--u));
+}
+.jp-projects-rows .jp-pj {
+  grid-row: auto;
+  grid-template-rows: none;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  align-items: start;
+  gap: 0 calc(24 * var(--u));
+  text-align: start;
+}
+.jp-projects-rows .jp-pj-link {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  grid-template-rows: auto 1fr;
+  color: inherit;
+}
+.jp-projects-rows .jp-pj-image {
+  grid-row: 1 / span 2;
+  grid-column: 1;
+  max-width: none;
+  aspect-ratio: 16 / 10;
+}
+.jp-projects-rows .jp-pj-title {
+  grid-column: 2;
+  grid-row: 1;
+  margin-top: 0;
+  font-size: calc(22 * var(--u));
+}
+.jp-projects-rows .jp-pj-copy {
+  grid-column: 2;
+  grid-row: 2;
+}
+.jp-projects-rows .jp-tags {
+  justify-content: flex-start;
+}
+.jp-plist-row {
+  display: flex;
+  gap: calc(12 * var(--u));
+  padding-block: calc(4 * var(--u));
+}
+.jp-plist-note {
+  color: var(--jp-sub);
+}
+
+/* ------------------------------- 核心项目 ------------------------------- */
+
+.jp-featured {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) calc(342 * var(--u));
+  align-items: center;
+  gap: calc(30 * var(--u));
+  padding-block: calc(10 * var(--u)) calc(32 * var(--u));
+}
+.jp-featured-name {
+  margin-bottom: calc(7 * var(--u));
+  font: 700 calc(35 * var(--u))/1.18 var(--jp-serif);
+}
+.jp-featured-lead {
+  color: var(--jp-deep);
+  font: italic 600 calc(16 * var(--u))/1.4 var(--jp-serif);
+}
+.jp-featured-role {
+  color: var(--jp-sub);
+  font-size: calc(14 * var(--u));
+  font-weight: 700;
+}
+.jp-featured-desc {
+  margin-top: calc(10 * var(--u));
+}
+.jp-featured-image {
+  aspect-ratio: 16 / 9;
+  border-radius: calc(7 * var(--u));
+}
+.jp-stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: calc(12 * var(--u));
+  margin-top: calc(14 * var(--u));
+}
+.jp-stat-value {
+  color: var(--jp-deep);
+  font: 700 calc(26 * var(--u))/1.15 var(--jp-serif);
+}
+.jp-stat-label {
+  margin-top: calc(3 * var(--u));
+  font-size: calc(14 * var(--u));
+}
+.jp-stat-basis {
+  color: var(--jp-sub);
+  font-size: calc(13 * var(--u));
+}
+.jp-link-out {
+  display: inline-block;
+  margin-top: calc(8 * var(--u));
+  font-size: calc(14 * var(--u));
+}
+
+/* ------------------------------- 能给、合作方式、兴趣（居中的图标 / 标题 / 说明） ------------------------------- */
+
+:is(.jp-offers, .jp-collab, .jp-interests) {
+  display: grid;
+  grid-template-columns: repeat(var(--jp-n, 3), minmax(0, 1fr));
+  gap: calc(8 * var(--u)) calc(20 * var(--u));
+  text-align: center;
+}
+:is(.jp-offers, .jp-collab, .jp-interests)[data-n="1"] {
+  --jp-n: 1;
+}
+:is(.jp-offers, .jp-collab, .jp-interests)[data-n="2"] {
+  --jp-n: 2;
+}
+:is(.jp-offers, .jp-collab, .jp-interests)[data-n="4"] {
+  --jp-n: 2;
+}
+:is(.jp-offer, .jp-collab-item, .jp-interest) {
+  display: grid;
+  grid-row: span 3;
+  grid-template-rows: subgrid;
+  justify-items: center;
+  align-items: start;
+  min-width: 0;
+  padding-block-end: calc(12 * var(--u));
+}
+.jp-offer:not(:has(.jp-offer-ico)) {
+  grid-row: span 2;
+}
+:is(.jp-offer-ico, .jp-ico) > svg,
+.jp-interest-mark > svg {
+  display: block;
+}
+.jp-offer-title,
+.jp-collab-title,
+.jp-interest-title {
+  align-self: end;
+  font-size: calc(19 * var(--u));
+  font-weight: 700;
+  line-height: 1.35;
+}
+.jp-offer-no {
+  display: none;
+}
+:is(.jp-offer-copy, .jp-collab-copy, .jp-interest-copy) {
+  color: var(--jp-sub);
+  align-self: start;
+}
+:is(.jp-offer-copy, .jp-collab-copy, .jp-interest-copy) > * + * {
+  margin-top: calc(4 * var(--u));
+}
+.jp-offer-basis,
+.jp-collab-note,
+.jp-interest-note {
+  font-size: calc(14 * var(--u));
+}
+.jp-interest-note {
+  color: #252934;
+}
+.jp-interest-desc,
+.jp-offer-desc,
+.jp-collab-desc {
+  font-size: calc(16 * var(--u));
+}
+.jp-interest-links a {
+  display: inline-block;
+  margin-inline: calc(6 * var(--u));
+}
+.jp-host {
+  color: var(--jp-sub);
+  font-size: calc(13 * var(--u));
+}
+.jp-verified {
+  margin-inline-start: calc(6 * var(--u));
+  color: #1a7f4b;
+}
+.jp-interest-cover {
+  width: 100%;
+  max-width: calc(260 * var(--u));
+  aspect-ratio: 4 / 3;
+  border-radius: calc(8 * var(--u));
+}
+/* 兴趣：文字长，或只有一项：左图右文 */
+.jp-interests-rows {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  text-align: start;
+}
+.jp-interests-rows[data-n="1"] {
+  grid-template-columns: minmax(0, 1fr);
+}
+.jp-interests-rows .jp-interest {
+  grid-row: auto;
+  grid-template-rows: none;
+  grid-template-columns: 34% minmax(0, 1fr);
+  justify-items: stretch;
+  gap: calc(4 * var(--u)) calc(18 * var(--u));
+}
+.jp-interests-rows .jp-interest-cover {
+  grid-row: 1 / span 2;
+  max-width: none;
+}
+.jp-interests-rows .jp-interest-title {
+  grid-column: 2;
+  align-self: end;
+}
+.jp-interests-rows .jp-interest-copy {
+  grid-column: 2;
+}
+.jp-interests-rows .jp-interest-mark {
+  grid-row: 1 / span 2;
+  justify-self: center;
+}
+.jp-interests-list {
+  grid-template-columns: minmax(0, 1fr);
+  text-align: start;
+}
+.jp-interests-list .jp-interest {
+  grid-row: auto;
+  grid-template-rows: none;
+  grid-template-columns: calc(30 * var(--u)) minmax(0, 1fr);
+  justify-items: start;
+  gap: 0 calc(8 * var(--u));
+}
+.jp-interests-list .jp-interest-title,
+.jp-interests-list .jp-interest-copy {
+  grid-column: 2;
+}
+.jp-interests-list .jp-interest-mark {
+  grid-row: 1 / span 2;
+}
+
+/* ------------------------------- 本场想找 ------------------------------- */
+
+.jp-seeking {
+  display: grid;
+  gap: calc(12 * var(--u));
+}
+.jp-seek {
+  display: grid;
+  grid-template-columns: calc(24 * var(--u)) minmax(0, 1fr) auto;
+  column-gap: calc(10 * var(--u));
+  align-items: start;
+}
+.jp-seek-ico {
+  margin-top: calc(4 * var(--u));
+}
+.jp-seek-topics {
+  margin-bottom: calc(2 * var(--u));
+  color: var(--jp-deep);
+  font-size: calc(14 * var(--u));
+  font-weight: 650;
+}
+.jp-seek-title {
+  font-size: calc(19 * var(--u));
+  font-weight: 700;
+  line-height: 1.4;
+}
+.jp-seeking-one .jp-seek-title {
+  font-size: calc(24 * var(--u));
+  font-weight: 450;
+  line-height: 1.3;
+}
+.jp-seek-detail,
+.jp-seek-phase {
+  color: var(--jp-sub);
+}
+.jp-seek-phase {
+  font-size: calc(14 * var(--u));
+}
+.jp-seek-status {
+  padding-inline: calc(6 * var(--u));
+  background: var(--jp-tag);
+  font-size: calc(13 * var(--u));
+}
+
+/* ------------------------------- 照片墙（12 栏，按张数换排法；取自模板，不用滚动框） ------------------------------- */
+
+.jp-gallery {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  align-items: start;
+  gap: calc(8 * var(--u));
+}
+.jp-gallery > li {
+  position: relative;
+  grid-column: span 4;
+  min-width: 0;
+  --jp-ph: calc(210 * var(--u));
+}
+.jp-gallery-item {
+  margin: 0;
+}
+.jp-gallery img {
+  width: 100%;
+  height: var(--jp-ph);
+  object-fit: cover;
+  border-radius: calc(8 * var(--u));
+}
+.jp-gallery > li:only-child {
+  grid-column: 1 / -1;
+  --jp-ph: calc(344 * var(--u));
+}
+.jp-gallery:has(> :last-child:nth-child(3n + 2)) > :nth-last-child(-n + 2) {
+  grid-column: span 7;
+  --jp-ph: calc(244 * var(--u));
+}
+.jp-gallery:has(> :last-child:nth-child(3n + 2)) > :nth-last-child(2) {
+  grid-column: span 5;
+}
+.jp-gallery:has(> :nth-child(3):last-child) > :first-child {
+  grid-column: span 5;
+}
+.jp-gallery:has(> :nth-child(3):last-child) > :last-child {
+  grid-column: span 3;
+}
+.jp-gallery:has(> :nth-child(4):last-child) {
+  grid-template-rows: repeat(2, calc(182 * var(--u)));
+  align-items: stretch;
+}
+.jp-gallery:has(> :nth-child(4):last-child) > :nth-child(1) {
+  grid-area: 1 / 1 / 3 / 6;
+}
+.jp-gallery:has(> :nth-child(4):last-child) > :nth-child(2) {
+  grid-area: 1 / 6 / 2 / 9;
+}
+.jp-gallery:has(> :nth-child(4):last-child) > :nth-child(3) {
+  grid-area: 1 / 9 / 2 / 13;
+}
+.jp-gallery:has(> :nth-child(4):last-child) > :nth-child(4) {
+  grid-area: 2 / 6 / 3 / 13;
+}
+.jp-gallery:has(> :nth-child(4):last-child) :is(.jp-gallery-item, img) {
+  height: 100%;
+}
+.jp-gallery figcaption {
+  position: absolute;
+  left: calc(9 * var(--u));
+  top: calc(8 * var(--u));
+  max-width: calc(100% - calc(18 * var(--u)));
+  padding: calc(4 * var(--u)) calc(7 * var(--u));
+  background: #fff;
+  border-radius: calc(4 * var(--u));
+  font-size: calc(11 * var(--u));
+  font-weight: 700;
+}
+
+/* ------------------------------- 外链 ------------------------------- */
+
+.jp-links {
+  display: grid;
+  gap: calc(6 * var(--u)) calc(20 * var(--u));
+}
+.jp-links-cards {
+  grid-template-columns: repeat(var(--jp-n, 3), minmax(0, 1fr));
+  text-align: center;
+}
+.jp-links-cards[data-n="1"] {
+  --jp-n: 1;
+}
+.jp-links-cards[data-n="2"] {
+  --jp-n: 2;
+}
+.jp-links-cards > li {
+  display: grid;
+  grid-row: span 3;
+  grid-template-rows: subgrid;
+  min-width: 0;
+}
+.jp-links-cards .jp-link {
+  display: grid;
+  grid-row: 1 / -1;
+  grid-template-rows: subgrid;
+  justify-items: center;
+}
+.jp-links-cards .jp-link-title {
+  align-self: end;
+  font-size: calc(19 * var(--u));
+  line-height: 1.35;
+}
+.jp-links-cards .jp-link-preview {
+  width: 100%;
+  max-width: calc(265 * var(--u));
+  aspect-ratio: 16 / 9;
+}
+.jp-links-rows .jp-link {
+  display: grid;
+  grid-template-columns: calc(24 * var(--u)) minmax(0, 1fr) auto;
+  column-gap: calc(10 * var(--u));
+  align-items: baseline;
+}
+.jp-link-text {
+  display: grid;
+}
+.jp-link-title {
+  font-weight: 700;
+}
+.jp-link-desc {
+  color: var(--jp-sub);
+  font-size: calc(14 * var(--u));
+}
+
+/* ------------------------------- 联系我 ------------------------------- */
+
+.jp-contact-wrap {
+  padding-bottom: calc(20 * var(--u));
+}
+.jp-contact {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: center;
+}
+.jp-contact-photo {
+  grid-template-columns: minmax(0, 1fr) calc(178 * var(--u));
+  gap: calc(28 * var(--u));
+}
+.jp-contact-topics {
+  margin-bottom: calc(8 * var(--u));
+  color: var(--jp-deep);
+  font-size: calc(14 * var(--u));
+  font-weight: 650;
+}
+.jp-contact-headline {
+  margin-bottom: calc(8 * var(--u));
+  font-size: calc(34 * var(--u));
+  font-weight: 700;
+  line-height: 1.25;
+}
+.jp-contact-desc {
+  max-width: calc(460 * var(--u));
+}
+.jp-contact-portrait {
+  width: calc(178 * var(--u));
+  height: calc(178 * var(--u));
+}
+.jp-cta {
+  margin-top: calc(14 * var(--u));
+  padding: calc(6 * var(--u)) calc(16 * var(--u));
+  min-height: calc(36 * var(--u));
+  border: 0;
+  border-radius: calc(5 * var(--u));
+  background: var(--jp-link);
+  color: #fff;
+  font: inherit;
+  cursor: pointer;
+}
+.jp-contact-note {
+  margin-top: calc(8 * var(--u));
+  color: var(--jp-sub);
+  font-size: calc(14 * var(--u));
+}
+.jp-qr-list {
+  display: grid;
+  grid-template-columns: repeat(var(--jp-n, 3), minmax(0, 1fr));
+  margin-top: calc(22 * var(--u));
+  gap: calc(8 * var(--u)) calc(15 * var(--u));
+}
+.jp-qr-list[data-n="1"] {
+  --jp-n: 1;
+}
+.jp-qr-list[data-n="2"] {
+  --jp-n: 2;
+}
+.jp-qr {
+  display: grid;
+  grid-row: span 3;
+  grid-template-rows: subgrid;
+  justify-items: center;
+  min-width: 0;
+  font-weight: 700;
+  text-align: center;
+}
+.jp-qr-label {
+  display: inline-flex;
+  align-items: center;
+  align-self: end;
+  gap: calc(6 * var(--u));
+}
+.jp-qr-label svg {
+  color: var(--jp-accent);
+}
+.jp-qr-frame {
+  align-self: start;
+  width: calc(162 * var(--u));
+  height: calc(162 * var(--u));
+  background: #fff;
+}
+.jp-qr-frame img,
+.jp-qr-svg {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+.jp-qr-note {
+  color: var(--jp-sub);
+  font-size: calc(14 * var(--u));
+  font-weight: 400;
+}
+.jp-contact-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: calc(5 * var(--u)) calc(12 * var(--u));
+  margin-top: calc(26 * var(--u));
+  font-size: calc(15 * var(--u));
+}
+.jp-contact-links li:not(:last-child)::after {
+  content: "|";
+  margin-left: calc(12 * var(--u));
+  color: #76767e;
+}
+
+/* ------------------------------- 文本、数据卡、可以问我、技能与工具、引言 ------------------------------- */
+
+.jp-text-list {
+  display: grid;
+  gap: calc(12 * var(--u));
+}
+.jp-text :is(p, ul, ol) + :is(p, ul, ol) {
+  margin-top: calc(10 * var(--u));
+}
+.jp-text :is(ul, ol) {
+  padding-inline-start: 1.2em;
+  list-style: disc;
+}
+.jp-text ol {
+  list-style: decimal;
+}
+.jp-statstrip {
+  display: grid;
+  grid-template-columns: repeat(var(--jp-n, 4), minmax(0, 1fr));
+  gap: calc(14 * var(--u)) calc(20 * var(--u));
+  text-align: center;
+}
+.jp-statstrip[data-n="1"] {
+  --jp-n: 1;
+}
+.jp-statstrip[data-n="2"] {
+  --jp-n: 2;
+}
+.jp-statstrip[data-n="3"] {
+  --jp-n: 3;
+}
+.jp-statcell-value {
+  color: var(--jp-deep);
+  font: 700 calc(30 * var(--u))/1.15 var(--jp-serif);
+}
+.jp-statcell-label {
+  margin-top: calc(3 * var(--u));
+  font-size: calc(16 * var(--u));
+  font-weight: 700;
+}
+.jp-statcell-basis {
+  color: var(--jp-sub);
+  font-size: calc(14 * var(--u));
+}
+.jp-ask {
+  display: grid;
+  gap: calc(12 * var(--u));
+}
+.jp-ask-cards {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: calc(12 * var(--u)) calc(24 * var(--u));
+}
+.jp-ask-item {
+  display: grid;
+  grid-template-columns: calc(36 * var(--u)) minmax(0, 1fr);
+  align-items: baseline;
+}
+.jp-ask-no {
+  color: var(--jp-accent);
+  font: italic 700 calc(20 * var(--u))/1 var(--jp-serif);
+}
+.jp-ask-q {
+  font-size: calc(17 * var(--u));
+  font-weight: 700;
+}
+.jp-ask-hint {
+  color: var(--jp-sub);
+}
+.jp-stack {
+  display: grid;
+  gap: calc(10 * var(--u));
+}
+.jp-stack-row {
+  display: grid;
+  grid-template-columns: calc(110 * var(--u)) minmax(0, 1fr);
+  gap: calc(16 * var(--u));
+  align-items: baseline;
+}
+.jp-stack-row dt {
+  font-weight: 700;
+}
+.jp-stack .jp-tags {
+  margin-top: 0;
+}
+.jp-level {
+  display: inline-flex;
+  gap: calc(2 * var(--u));
+  margin-inline-start: calc(5 * var(--u));
+  vertical-align: 1px;
+}
+.jp-level i {
+  width: calc(5 * var(--u));
+  height: calc(5 * var(--u));
+  border-radius: 50%;
+  background: #cdb9f6;
+}
+.jp-level i[data-on="1"] {
+  background: var(--jp-accent);
+}
+.jp-quotes {
+  display: grid;
+  gap: calc(18 * var(--u));
+}
+.jp-quote {
+  text-align: center;
+}
+.jp-quote blockquote {
+  font: italic 600 calc(26 * var(--u))/1.45 var(--jp-serif);
+  text-wrap: balance;
+}
+.jp-quote figcaption {
+  margin-top: calc(8 * var(--u));
+  color: var(--jp-sub);
+  font-size: calc(14 * var(--u));
+}
+.jp-quotes-plain .jp-quote {
+  padding-inline-start: calc(16 * var(--u));
+  border-inline-start: calc(2 * var(--u)) solid #d5bef8;
+  text-align: start;
+}
+.jp-quotes-plain .jp-quote blockquote {
+  font-size: calc(18 * var(--u));
+}
+
+/* ------------------------------- card 模板（单屏名片） ------------------------------- */
+
+.jp-cardpage {
+  display: grid;
+  min-height: 100dvh;
+  padding: calc(40 * var(--u)) calc(20 * var(--u));
+  place-items: center;
+}
+.jp-cardface {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: calc(10 * var(--u));
+  width: calc(420 * var(--u));
+  max-width: 100%;
+  text-align: center;
+}
+.jp-card-portrait {
+  width: calc(110 * var(--u));
+  height: calc(110 * var(--u));
+  font-size: calc(46 * var(--u));
+}
+.jp-card-name {
+  font: 700 calc(40 * var(--u))/1.1 var(--jp-serif);
+}
+.jp-card-headline {
+  font-size: calc(17 * var(--u));
+  font-weight: 600;
+}
+.jp-card-lines {
+  display: grid;
+  gap: calc(8 * var(--u));
+  margin-top: calc(6 * var(--u));
+  text-align: start;
+}
+.jp-card-lines div {
+  position: relative;
+  padding-inline-start: calc(20 * var(--u));
+}
+.jp-card-lines div::before {
+  content: "•";
+  position: absolute;
+  inset-inline-start: calc(2 * var(--u));
+  color: var(--jp-link);
+}
+.jp-card-lines dt,
+.jp-card-lines dd {
+  display: inline;
+}
+.jp-card-lines dt {
+  font-weight: 700;
+}
+.jp-card-lines dt::after {
+  content: "：";
+}
+.jp-card-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: calc(5 * var(--u)) calc(12 * var(--u));
+  margin-top: calc(8 * var(--u));
+}
+.jp-card-links li:not(:last-child)::after {
+  margin-inline-start: calc(12 * var(--u));
+  content: "|";
+  color: #76767e;
+}
+.jp-card-links a {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(5 * var(--u));
+  font-size: calc(14 * var(--u));
+}
+.jp-preview {
+  min-height: 0;
+}
+.jp-preview-main {
+  max-width: calc(860 * var(--u));
+  margin-inline: auto;
+  padding-inline: calc(20 * var(--u));
+}
+
+/* ------------------------------- 词块拼图（strengths / traits / ask_me 的 cloud 变体） ------------------------------- */
+/* 左边栏目标题，右边 8 列 × 3 行的无边框淡紫方块；形态参考 prototypes/profile-block-visual-study.html */
+
+.jp-section:has(> .jp-cloud) {
+  display: grid;
+  grid-template-columns: calc(202 * var(--u)) minmax(0, 1fr);
+  align-items: center;
+  padding-block: calc(5 * var(--u));
+}
+.jp-section:has(> .jp-cloud) > .jp-head {
+  margin: 0;
+  padding: 0;
+}
+.jp-section:has(> .jp-cloud) .jp-title {
+  font-size: calc(23 * var(--u));
+}
+.jp-section:has(> .jp-cloud) .jp-subtitle {
+  display: none;
+}
+.jp-cloud {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  grid-template-rows: repeat(3, calc(38 * var(--u)));
+  gap: calc(3 * var(--u));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.jp-word {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  padding: calc(2 * var(--u)) calc(6 * var(--u));
+  text-align: center;
+  line-height: 1.12;
+  overflow-wrap: anywhere;
+  color: var(--tile-ink);
+  background: var(--tile-bg);
+  font-size: calc(16 * var(--u));
+  font-weight: 650;
+}
+.jp-word[data-size="m"] {
+  font-size: calc(18 * var(--u));
+  font-weight: 700;
+}
+.jp-word[data-size="l"] {
+  font-size: calc(20 * var(--u));
+  font-weight: 750;
+}
+/* 五种固定的淡色：第一个词用主题色，其余按顺序轮换（不随机，同一页每次一样） */
+.jp-word[data-slot="0"] {
+  --tile-bg: #f2edff;
+  --tile-ink: var(--jp-accent);
+}
+.jp-word[data-slot="1"] {
+  --tile-bg: #f8f6fc;
+  --tile-ink: #514171;
+}
+.jp-word[data-slot="2"] {
+  --tile-bg: #f4f0fb;
+  --tile-ink: #7345bc;
+}
+.jp-word[data-slot="3"] {
+  --tile-bg: #f0f4f9;
+  --tile-ink: #53678b;
+}
+.jp-word[data-slot="4"] {
+  --tile-bg: #f7f3fa;
+  --tile-ink: #6c518f;
+}
+@keyframes jp-word-float {
+  50% {
+    transform: translateY(calc(-2 * var(--u)));
+  }
+}
+.jp-word {
+  animation: jp-word-float 7s ease-in-out infinite;
+}
+.jp-word:nth-child(2) {
+  animation-delay: -1.6s;
+}
+.jp-word:nth-child(3) {
+  animation-delay: -3.2s;
+}
+.jp-word:nth-child(4) {
+  animation-delay: -4.8s;
+}
+@media (prefers-reduced-motion: reduce) {
+  .jp-word {
+    animation: none;
+  }
+}
+.jp-word-chips {
+  margin-top: 0;
+}
+
+/* ------------------------------- 首屏网格背景（首页 hero 的做法：56 网格 + 右侧淡紫光晕，缓慢漂移） ------------------------------- */
+
+.jp-t-manual::before {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 0;
+  height: calc(760 * var(--u));
+  pointer-events: none;
+  content: "";
+  background:
+    radial-gradient(ellipse at 74% 22%, #e4deff80, transparent 52%),
+    radial-gradient(ellipse at 22% 6%, #d9f85f1c, transparent 40%),
+    linear-gradient(to right, #6830db14 1px, transparent 1px) 0 0 / calc(56 * var(--u)) calc(56 * var(--u)),
+    linear-gradient(to bottom, #6830db14 1px, transparent 1px) 0 0 / calc(56 * var(--u)) calc(56 * var(--u));
+  mask-image: radial-gradient(ellipse at 50% 28%, #000 18%, transparent 78%);
+  animation: jp-grid-drift 18s linear infinite;
+}
+@keyframes jp-grid-drift {
+  to {
+    background-position:
+      0 0,
+      0 0,
+      calc(-56 * var(--u)) 0,
+      0 calc(56 * var(--u));
+  }
+}
+.jp-manual {
+  position: relative;
+  z-index: 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  .jp-t-manual::before {
+    animation: none;
+  }
+}

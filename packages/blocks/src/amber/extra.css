@@ -1,0 +1,132 @@
+/*
+ * 手写的补充（不在模板和原型里）。只有这几类：
+ * 1. 整页等比缩放：模板是 1440 宽的固定画布，用 JS 给 body 设 zoom；这里改成纯 CSS，服务端渲染时就是对的。
+ * 2. 嵌入模式：放进别的页面（工作台画布、积木总览）时，顶栏和目录栏不再 fixed。
+ * 3. 默认头像（SVG）放进模板里 <img> 的位置。
+ * 4. 在模板 CSS 里恢复浏览器默认样式（标题加粗、列表圆点）：模板假设页面没有 CSS 重置，我们的应用有 Tailwind 预设。
+ * 5. 原型新增模块里模板没有的几个小格子（简介正文、数字的口径）。
+ */
+
+/* 1. 等比缩放 */
+.amber-fit {
+  container-type: inline-size;
+  width: 100%;
+  overflow-x: clip;
+}
+.amber-fit > .amber {
+  zoom: min(1, tan(atan2(100cqw, 1440px)));
+  margin-inline: auto;
+}
+.amber dialog {
+  zoom: max(1, tan(atan2(1440px, 100cqw)));
+}
+
+/* 2. 嵌入模式：只有正文栏，左边不留 310 的空 */
+.amber[data-mode="embedded"] {
+  --paper-left: 24px; /* 封面比正文栏宽出一点，两边各留 24 */
+  width: 868px;
+}
+.amber-fit > .amber[data-mode="embedded"] {
+  zoom: min(1, tan(atan2(100cqw, 868px)));
+  margin-inline: 0;
+}
+.amber[data-mode="embedded"]::after {
+  display: none;
+}
+.amber[data-mode="embedded"] .topbar {
+  position: sticky;
+  left: auto;
+  margin-left: var(--paper-left);
+}
+.amber[data-mode="embedded"] .rail,
+.amber[data-mode="embedded"] .skip-link {
+  display: none;
+}
+
+/* 3. 默认头像：先垫一个像素小人，上面盖图片；图片没放好或加载失败时像素小人露出来 */
+.amber .default-avatar {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  width: 100%;
+  background: #fff;
+}
+.amber .default-avatar[data-shape="square"] { aspect-ratio: 1 / 1; }
+.amber .default-avatar[data-shape="rect"] { aspect-ratio: 3 / 4; }
+.amber .default-avatar[data-shape="circle"] { aspect-ratio: 1 / 1; border-radius: 50%; }
+.amber .default-avatar.portrait { width: 269px; border-radius: 3px; }
+.amber .default-avatar > svg,
+.amber .default-avatar > img {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.amber .default-avatar > svg { image-rendering: pixelated; }
+.amber .default-avatar > img { object-fit: cover; }
+.amber .contact-portrait .default-avatar { height: 100%; }
+
+/* 4. 浏览器默认样式 */
+.amber :is(h1, h2, h3, h4) {
+  font-weight: 700;
+}
+.amber :is(ul, ol) {
+  list-style: revert;
+}
+.amber .tags,
+.amber .timeline,
+.amber .preview-grid,
+.amber .interest-list,
+.amber .qr-list,
+.amber .contact-links,
+.amber .word-cloud,
+.amber .strengths-list {
+  list-style: none;
+}
+.amber .timeline-details {
+  list-style: disc;
+}
+
+/* 5. 补充 */
+.amber .bio-text {
+  margin-top: 4px;
+}
+.amber .stat .stat-basis {
+  margin-top: 2px;
+  color: var(--secondary);
+  font-size: 12px;
+}
+.amber .text-block {
+  padding-block: 26px 36px;
+}
+
+/* 6. 草稿标记（只在本人视图出现） */
+.amber .draft-badge {
+  display: inline-block;
+  margin-left: 10px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #fff3c4;
+  color: #7a5b00;
+  font: 600 12px/1.6 system-ui, sans-serif;
+  vertical-align: middle;
+}
+.amber .section-heading .draft-badge {
+  position: absolute;
+  right: 0;
+  top: 6px;
+  margin: 0;
+}
+.amber .section-heading {
+  position: relative;
+}
+
+/* 7. 列表里带链接的标题（论文、仓库、演讲）：字号字重跟其他标题一样，用下划线表示可点 */
+.amber .item-with-icon a.text-link {
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--purple);
+  text-underline-offset: 4px;
+}

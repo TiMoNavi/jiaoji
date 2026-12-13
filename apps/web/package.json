@@ -11,7 +11,9 @@
     "typecheck": "next typegen && tsc -p tsconfig.json"
   },
   "dependencies": {
+    "@jiaoji/blocks": "workspace:*",
     "@jiaoji/motion": "workspace:*",
+    "@jiaoji/policy": "workspace:*",
     "@jiaoji/schema": "workspace:*",
     "@jiaoji/ui": "workspace:*",
     "lucide-react": "^0.577",

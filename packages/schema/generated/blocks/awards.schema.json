@@ -1,0 +1,62 @@
+{
+  "type": "awards",
+  "label": "奖项与证书",
+  "group": "ability",
+  "priority": "P2",
+  "role": "evidence",
+  "cardinality": "many",
+  "eventScoped": false,
+  "variants": [
+    "list"
+  ],
+  "summary": "可核实的获奖和资格证书。参赛、听课不算奖项或证书；颁发方不明就不写。",
+  "fieldRoles": [
+    {
+      "path": "title",
+      "role": "evidence"
+    }
+  ],
+  "item": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "title": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 80,
+        "x-role": "evidence"
+      },
+      "kind": {
+        "default": "award",
+        "type": "string",
+        "enum": [
+          "award",
+          "certificate"
+        ]
+      },
+      "issuer": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 60
+      },
+      "date": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 20
+      },
+      "note": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 160
+      }
+    },
+    "required": [
+      "title"
+    ]
+  },
+  "props": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {}
+  }
+}

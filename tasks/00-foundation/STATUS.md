@@ -27,6 +27,7 @@
 
 - Windows 本机的 Compose 检查显示 Logto 和 SeaweedFS 容器健康，但宿主机端口未显示为已发布。任务 11 接入 Logto 或任务 12 从宿主机访问 S3 时，先核对端口映射。SeaweedFS 容器内的签名写入、读回和匿名读取返回 HTTP 403 已验证。
 - **盖洛普优势（strengths）不在 Amber 样例里**：它是 P2 积木，还没注册。20 / 25 注册后再补进 `mocks/src/profiles/amber.ts`。
+- **来自 22（2026-12-11）：画像去掉“本场想找”，改为“这次来”**，见 [10-decisions 的 D22](../../docs/design/10-decisions.md)。需要 00 改契约：`seeking` 积木换成新积木（实验台暂名 `purpose`，字段 `statement` 必填 ≤120、`topics` ≤3 个每个 ≤40，`scope: event`），`x-role` 由 `seek` 改为话题类角色；`flow.ts` 的 P4 和各镜头清单把 `seeking>=1` 换成新积木；同步 CHANGELOG 和 `mocks` 里的样例画像。字段定稿前可以先参考 `infra/librechat/profile-lab/state.mjs`。
 
 ## 对其他任务的请求
 
@@ -57,3 +58,9 @@
 - 改了 `packages/db/src/schema` 后用 `pnpm db:generate` 追加迁移，不要改 `0000_baseline.sql`。并行加迁移时先 rebase 再生成，避免序号冲突。
 - Amber 是真人：她的样例只在本仓库开发测试中使用，不得用于对外演示或公开截图；`references/profile-template/qr-*.png` 一律不用。
 - 本任务已通过 `3ff2f6f` 合入 `main`。Compose 从 [仓库根目录的配置](../../infra/README.md) 启动。初次拉取使用了 Google 镜像缓存，之后 Redis 镜像已确认可从 Docker Hub 直拉。
+
+## 留言 · 2026-12-12 · 来自任务 20：新增 4 个 P2 积木
+
+任务 20 在 `packages/schema/src/blocks/p2.ts` 注册了 `stats`（数据卡）、`ask_me`（可以问我）、`stack`（技能与工具）、`quote`（引言），原有 P1 积木不变，详见 `packages/schema/CHANGELOG.md`。渲染已在 `packages/blocks` 实现，并有开发预览 `/dev/profile/blocks`。
+- 请求任务 00：确认新增积木的契约（尤其 `stack.items[].level` 三档和 `quote` 与未来 `testimonials` 的边界）。
+- 2026-12-12（来自任务 20）：新增 P2 积木 `strengths`、`traits`，`ask_me` 增加可选 `topic` 与 `cloud` 变体，`BlockDefinition` 增加可选 `maxFacts`（写入时校验，词块类最多 5 条）。只增不改，详见 `packages/schema/CHANGELOG.md`。契约里有可选字段 `maxFacts` 的校验，请确认没有与你的计划冲突。

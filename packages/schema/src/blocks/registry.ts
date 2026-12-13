@@ -6,6 +6,8 @@ import type { z } from "zod";
 import type { BlockDefinition, FieldRole } from "./define";
 import { collectFieldRoles } from "./define";
 import { P1_BLOCKS } from "./p1";
+import { P2_BLOCKS } from "./p2";
+import { P3_BLOCKS } from "./p3";
 
 export type AnyBlockDefinition = BlockDefinition<z.ZodType | null, z.ZodType>;
 
@@ -23,6 +25,8 @@ export function registerBlock(def: AnyBlockDefinition): void {
 }
 
 for (const def of P1_BLOCKS) registerBlock(def as AnyBlockDefinition);
+for (const def of P2_BLOCKS) registerBlock(def as AnyBlockDefinition);
+for (const def of P3_BLOCKS) registerBlock(def as AnyBlockDefinition);
 
 export function getBlock(type: string): AnyBlockDefinition | undefined {
   return registry.get(type);
@@ -32,7 +36,7 @@ export function listBlocks(): AnyBlockDefinition[] {
   return [...registry.values()];
 }
 
-export const BLOCK_TYPES = P1_BLOCKS.map((b) => b.type);
+export const BLOCK_TYPES = [...P1_BLOCKS, ...P2_BLOCKS, ...P3_BLOCKS].map((b) => b.type);
 export type P1BlockType = (typeof P1_BLOCKS)[number]["type"];
 
 /** 校验一条事实的 data 是否符合积木的 item schema */

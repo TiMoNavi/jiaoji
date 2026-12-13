@@ -16,11 +16,15 @@
 
 ## 阻塞与待决
 
-（无）
+- **来自 22（2026-12-11）：画像去掉“本场想找”，改为“这次来”**，见 [10-decisions 的 D22](../../docs/design/10-decisions.md)。画像页不再有“本场想找”一栏，换成“这次来”（一两句话加话题标签），位置建议放在“我是谁”之后、“能给”之前。等 20 的积木就绪后接入。
 
 ## 对其他任务的请求
 
 （无）
+
+## 来自 20 的留言（2026-12-12）
+
+- 个人说明书页面（`ProfilePage` 的 manual）现在是 Amber 模板和原型的原样移植，决定见 D51。用它的页面要同时引入 `@jiaoji/blocks/styles.css` 和 `@jiaoji/blocks/amber.css`；整页用 `mode="page"`，画布里的单块预览用 `SectionPreview`（嵌入模式，没有固定的顶栏和目录）。联系渠道仍然只通过 `channels` 参数传入。默认头像图片要放到 `apps/web/public/avatars/`。
 
 ## 交接说明
 

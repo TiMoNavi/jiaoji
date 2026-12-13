@@ -1,0 +1,77 @@
+{
+  "type": "education",
+  "label": "教育经历",
+  "group": "ability",
+  "priority": "P2",
+  "role": "evidence",
+  "cardinality": "many",
+  "eventScoped": false,
+  "variants": [
+    "timeline"
+  ],
+  "summary": "学校、专业、学位和时间。同一段经历不要同时写进工作经历。",
+  "fieldRoles": [
+    {
+      "path": "school",
+      "role": "evidence"
+    },
+    {
+      "path": "major",
+      "role": "evidence"
+    }
+  ],
+  "item": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "school": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 80,
+        "x-role": "evidence"
+      },
+      "major": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 60,
+        "x-role": "evidence"
+      },
+      "degree": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 30
+      },
+      "period": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 40
+      },
+      "start": {
+        "type": "string",
+        "pattern": "^\\d{4}(-\\d{2})?$"
+      },
+      "end": {
+        "type": "string",
+        "pattern": "^\\d{4}(-\\d{2})?$"
+      },
+      "details": {
+        "default": [],
+        "maxItems": 4,
+        "type": "array",
+        "items": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        }
+      }
+    },
+    "required": [
+      "school"
+    ]
+  },
+  "props": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {}
+  }
+}

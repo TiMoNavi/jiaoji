@@ -164,6 +164,13 @@ export function checkProfileIntegrity(
         path: [...path, "factIds"],
       });
     }
+    if (def.maxFacts !== undefined && node.factIds.length > def.maxFacts) {
+      ctx.addIssue({
+        code: "custom",
+        message: `积木 ${node.type} 最多挂 ${def.maxFacts} 条事实，现在是 ${node.factIds.length} 条`,
+        path: [...path, "factIds"],
+      });
+    }
     if (def.cardinality === "one" && node.factIds.length > 1) {
       ctx.addIssue({
         code: "custom",

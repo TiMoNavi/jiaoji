@@ -1,0 +1,65 @@
+{
+  "type": "repos",
+  "label": "开源仓库",
+  "group": "ability",
+  "priority": "P2",
+  "role": "evidence",
+  "cardinality": "many",
+  "eventScoped": false,
+  "variants": [
+    "list"
+  ],
+  "summary": "公开的代码仓库和本人在里面做了什么。团队仓库要写清本人的贡献，不写成个人作品。",
+  "fieldRoles": [
+    {
+      "path": "name",
+      "role": "evidence"
+    },
+    {
+      "path": "contribution",
+      "role": "evidence"
+    }
+  ],
+  "item": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "name": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 80,
+        "x-role": "evidence"
+      },
+      "description": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 200
+      },
+      "language": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 30
+      },
+      "contribution": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 200,
+        "x-role": "evidence",
+        "description": "本人的贡献"
+      },
+      "href": {
+        "type": "string",
+        "format": "uri"
+      }
+    },
+    "required": [
+      "name",
+      "href"
+    ]
+  },
+  "props": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {}
+  }
+}

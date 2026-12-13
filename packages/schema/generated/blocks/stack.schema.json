@@ -1,0 +1,73 @@
+{
+  "type": "stack",
+  "label": "技能与工具",
+  "group": "ability",
+  "priority": "P2",
+  "role": "offer",
+  "cardinality": "many",
+  "eventScoped": false,
+  "variants": [
+    "chips",
+    "levels"
+  ],
+  "summary": "按类别分组的技能、工具或技术栈；熟练度只写本人认可的三档（在学 / 在用 / 擅长），不编造。",
+  "fieldRoles": [
+    {
+      "path": "group",
+      "role": "offer"
+    },
+    {
+      "path": "items[].name",
+      "role": "offer"
+    }
+  ],
+  "item": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "group": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 30,
+        "x-role": "offer",
+        "description": "类别，例如“语言”“硬件”“设计工具”"
+      },
+      "items": {
+        "minItems": 1,
+        "maxItems": 14,
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 30,
+              "x-role": "offer"
+            },
+            "level": {
+              "type": "string",
+              "enum": [
+                "learning",
+                "working",
+                "strong"
+              ]
+            }
+          },
+          "required": [
+            "name"
+          ]
+        }
+      }
+    },
+    "required": [
+      "group",
+      "items"
+    ]
+  },
+  "props": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {}
+  }
+}
