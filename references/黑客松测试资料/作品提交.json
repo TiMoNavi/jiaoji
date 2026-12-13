@@ -1,0 +1,1067 @@
+[
+  {
+    "team_id": "00f2ee49-7b90-4c17-8441-4e245c26ad50",
+    "fields": {
+      "summary": "按能力分工、用实验验证的低成本科研助手",
+      "evoMetric": "同数据、同划分、同预算下，比较验证宏 F1、任务达标率、Token、费用与耗时。",
+      "priorWork": "无",
+      "evoLearned": "积累轻量模型的能力边界和失败教训，指导后续同类任务分发，属于条件路由适配。",
+      "thirdParty": "使用的第三方代码、工具与库：\n数据处理与机器学习：pandas、scikit-learn。\n后端服务：FastAPI、Uvicorn、HTTPX。\n模型与服务：Ollama、Qwen2.5-3B、JEV、DeepSeek。\n开发辅助工具：Codex、Cline。",
+      "evoRollback": "实验退步时保留历史最佳，支持通过快照恢复演示数据库及报告。",
+      "projectName": "AutoResearch"
+    },
+    "ppt_file_id": "6cd81a63-05d4-4b07-b2b4-148ae35ef610",
+    "video_file_id": "27b8ef63-e422-432f-9919-65bd92a14f7f",
+    "final_ppt_file_id": null,
+    "submitted_at": "2026-11-14T23:34:12.297+00:00",
+    "updated_at": "2026-11-14T23:34:12.297+00:00"
+  },
+  {
+    "team_id": "07105adb-10d3-4240-92f4-2d0944a7734f",
+    "fields": {
+      "extra": "我们的网站：https://yunju-home-studio-20261115.dotingislet2.chatgpt.site/?v=6#home",
+      "summary": "AI家装生态平台，模式识别赋能动态设计",
+      "evoMetric": "以“前12项推荐的偏好匹配率”为核心指标，对比学习前后推荐结果；结合标签权重与排序变化，呈现系统进化。",
+      "priorWork": "无",
+      "evoLearned": "基于用户评价式强化学习奖励机制，学习用户的风格、材质与色彩偏好，动态更新商品及社区推荐。在精准匹配与主动探索之间持续优化，让每一次反馈转化为更懂用户的下一次推荐。",
+      "thirdParty": "第三方代码：yolo8-图像识别用于监测吸烟行为,Three.js 浏览器里做3D 图形的 JavaScript 库用于3D渲染房屋。\n数据：百度图片，用于网站插图\nAI工具：chatgpt、cursor，用于构建代码与构思",
+      "evoRollback": "支持误触撤销、标签纠偏与策略回退。撤销后重算有效反馈，恢复推荐状态；全过程可解释、可追溯，偏好调整不影响既有交易与履约。",
+      "projectName": "云居"
+    },
+    "ppt_file_id": "27b103e9-c6cb-4a31-a89e-b7022dc39345",
+    "video_file_id": null,
+    "final_ppt_file_id": null,
+    "submitted_at": "2026-11-14T23:58:17.61+00:00",
+    "updated_at": "2026-11-14T23:58:17.61+00:00"
+  },
+  {
+    "team_id": "0b00e5f8-9bae-4d1c-8c91-4befd31349c5",
+    "fields": {
+      "summary": "一句话办事，越用越懂老人的桌面语音智能体",
+      "evoMetric": "以现场演示的那句「我要看天天耍大牌」为例，同一句话跑两遍，只比三个看得见的数：\n\n1. 还要不要追问：第一遍要问清平台和片名，第二遍不再追问；\n2. 调几次大模型：第一遍要模型选工具，第二遍直接在本机回放上次成功的步骤；\n3. 从说完到办完多久：第一遍等模型返回约 1.5–2 秒，第二遍本机回放几乎不耗时。",
+      "priorWork": "赛前基线 commit：401324f（2026-11-11，提交说明「开赛前基线」）。\n另有一次赛前提交 076297a（2026-11-12 00:37），只调整模型接入备路，没有改动产品功能。\n\n这个版本里已经有：\n- app/：前端页面、对话和工具调度内核、工具定义、记忆与评测模块；\n- android/：安卓原生层，包括语音、无障碍、电话/微信、桌宠；\n- eval/：31 句 held-out 评测集和断言；\n- README、申报说明和构建文档。\n\n2026-11-13 14:00 开赛之后新增的内容不算赛前：边说边念的第一句、演示模式两遍/手动切遍、电视信源直达、搜索排序和记忆的修复、backend/ 后端服务、技术文档。",
+      "evoLearned": "米粒从和老人的日常相处里，学到两类东西：\n\n1. 老人的作息和生活习惯：记住老人什么时候起床、吃饭、吃药、看戏、睡觉、给谁打电话，在合适的时间主动提醒。\n\n2. 办成过的事，自动总结成一条可复用的经验（skill）：当时老人说的原话、一步步点了哪些功能，都记下来。下次老人再说同样的话，不再追问、不再问大模型，直接在本机按上次成功的步骤回放办完。\n\n学到的事实、经验和作息，家人端都能看到；单条可以删",
+      "thirdParty": "大模型：DeepSeek API，用来听懂老人说的话、决定调用哪个手机功能、填好参数。\n\n语音：火山引擎流式语音识别（云端，把老人说的话转成文字）；豆包语音合成（把回答念出来，童声）；sherpa-onnx + SenseVoice（手机本地离线唤醒和识别，不联网也能听）。\n\n前端与界面：hls.js（播放电视直播）；three.js + GLTFLoader（3D 小鸡形象）；lunar.js（农历换算）；qrcode.js（家人端配对二维码）；AndroidX、OkHttp、Java-WebSocket 1.5.6（安卓界面与网络基础库）。\n\n后端：FastAPI + Uvicorn + SQLite，跑在自建阿里云服务器上，负责账号、配对、药箱、体征和跨设备状态同步。\n\n测试：promptfoo（评测断言）；Node 自带 node:test（本地回归测试）。\n\n数据：公开 IPTV 电视源（iptv-org 汇总、浙江广电 CDN），自建服务器做中继和分片缓存。\n\n开发辅助：WorkBuddy（AI 编程助手），用于改代码、跑测试、部署；产品设计和实现由团队完成。\n\n数据边界：老人的语音、作息、记忆只存在手机本机和自建服务器上，不上第三方云；电视源是公开直播流。",
+      "evoRollback": "如果某条学错了，或者老人不想要了，有三种处理方式：\n\n- 单条删除：在家人端或设置里删掉那条记忆或经验，对应的改口样本一起删掉，不是只清掉界面上的字；被删过的内容不会再被自动加回来。\n- 整页清空：一键清掉事实、经验、作息、对话摘要和改口样本；清完记下清空时间，内置内容不会自己回来。\n- 版本回退：每次学习前存一份快照，可以回到上一版，记忆跟着版本一起退；退完用同一句话再问一次，确认它又回到不认识",
+      "projectName": "米粒mili"
+    },
+    "ppt_file_id": "0a589f9f-541d-4e87-b711-be9e1413daa9",
+    "video_file_id": null,
+    "final_ppt_file_id": null,
+    "submitted_at": "2026-11-14T16:44:35.356+00:00",
+    "updated_at": "2026-11-14T16:44:35.356+00:00"
+  },
+  {
+    "team_id": "0f73bf6d-d0de-42ef-ac16-4d5dce4ea71a",
+    "fields": {
+      "summary": "移植并改造 MarkText",
+      "evoMetric": "包体与运行时开销，构建为纯 JS 包直接运行在 Dopame OS ，用 acdert/detour 原生渲染管线上，实现零冗余浏览器进程开销。\n字节级保真度，未编辑文档打开再保存字节 100% 一致；编辑后严格保留原文件 UTF-8 BOM 与 LF/CR",
+      "priorWork": "无",
+      "evoLearned": "真正理解了「去浏览器化」原生 Web 操作系统的边界，Dopame OS 的 acdert 配合 vello 与 detour Rust GPU 直驱管线，跳过了传统 Chromium/Skia 栈，让我们学会不再依赖浏览器私有黑盒行为\n探索出 Agent OS 原生应用的设计范式：面向智能体的应用不应让 Agent 靠截屏和模拟鼠标跟人类抢焦点",
+      "thirdParty": "第三方代码：https://github.com/marktext/marktext\n模型：gpt-6 astra；gpt-6.1 sol; gemini-4 argon\nAI 工具：codex；grok bot；deepseek harness",
+      "projectName": "MarkText-Dopame"
+    },
+    "ppt_file_id": "9fefcb69-c035-4cbd-afbe-c1fffc6d6adc",
+    "video_file_id": null,
+    "final_ppt_file_id": null,
+    "submitted_at": "2026-11-14T19:07:13.083+00:00",
+    "updated_at": "2026-11-14T19:07:13.083+00:00"
+  },
+  {
+    "team_id": "15f040d9-22ea-467b-9882-09681698b2ce",
+    "fields": {
+      "summary": "面向深度学习和后训练的智能体系统",
+      "priorWork": "已完成部分算力接入以及已有项目vibeml-agent",
+      "thirdParty": "GPT-6-Astra DeepSeek-v4.1-flash codex claude Code",
+      "projectName": "倍达云research agent"
+    },
+    "ppt_file_id": "1de62411-c29e-4c1d-a73e-21d14c0978e4",
+    "video_file_id": null,
+    "final_ppt_file_id": null,
+    "submitted_at": "2026-11-14T23:59:20.404+00:00",
+    "updated_at": "2026-11-14T23:59:20.404+00:00"
+  },
+  {
+    "team_id": "17af15ad-7480-4060-b9ce-4c500df9866a",
+    "fields": {
+      "summary": "通过对话把知识变成讲解视频",
+      "evoMetric": "在提示词、模型、目标时长和分辨率一致的条件下，比较视频生成总耗时、各阶段耗时、Token 消耗和成片成功率，同时检查实际时长是否符合要求。旧版主要播放固定 30 秒的内置样片，没有真实 AI 生成数据；新版接入真实制作流程，增加耗时、Token 和过程日志记录，为后续优化提供依据。目前没有两版同条件实测结果，因此不填写具体提速比例。",
+      "priorWork": "无",
+      "evoLearned": "从旧版前端演示升级为 Vue＋Tauri＋Rust 的真实视频制作应用，学会把复杂任务拆成方案、文案、分镜、画面、配音和合成等阶段，并在关键步骤让用户确认。通过 SVG/HTML 动画与本地合成输出成片，再按需进入后续剪辑。也认识到，稳定性需要明确的流程控制、状态持久化和检查点，结合耗时、Token 与日志才能定位慢在哪里、失败在哪里。",
+      "thirdParty": "1. 开源剪辑引擎：使用 OakVideoEditorCommunity/quercus-engine，通过 quercus-engine-rs SDK 接入视频时间线、剪辑、渲染与导出能力。\n来源：https://github.com/OakVideoEditorCommunity/quercus-engine\n\n2. 工具调用适配：参考并使用 OakVideoEditorCommunity/example-mcp 的部分 Quercus 工具层代码，用于连接大模型与剪辑能力。\n来源：https://github.com/OakVideoEditorCommunity/example-mcp\n\n3. 基础框架与库：使用 Vue 3、TypeScript、Vite 构建工作台界面，使用 Tauri、Rust 构建桌面应用和业务流程，使用 SQLite 保存项目与任务，使用 FFmpeg 和 resvg 处理媒体及 SVG 渲染。具体依赖与版本见仓库 package.json、Cargo.toml 及锁定文件。\n\n4. 模型服务：通过硅基流动 API 调用 DeepSeek 模型，负责需求理解、文案、分镜和制作指令生成；调用 MOSS-TTSD 模型生成旁白。当前配置的模型标识分别为 deepseek-ai/DeepSeek-V4.1-Flash、fnlp/MOSS-TTSD-v0.5。本项目未自行训练上述模型。\n\n5. 模板参考：部分模板的镜头配方与制作方法参考 Video Shotcraft，并适配到本项目的 SVG/HTML 制作流程；未集成其完整 Remotion 工作台。\n来源：https://github.com/Vincentwei1021/video-shotcraft\n\n6. AI 辅助开发：使用 OpenAI Codex 辅助代码编写、调试、问题排查与文档整理。",
+      "evoRollback": "代码改动在独立分支保存，出现问题时切回最近稳定提交；仓库保留 v0.1.0 标签，可随时取回第一版演示。生成任务保存阶段检查点，失败后重试时复用已有产物，减少重复生成；配音超时可退回背景音乐方案继续完成视频。后续剪辑另存新版本，保留可播放的初版成片。切换代码版本前另行备份本机项目数据和生成文件，避免把代码回退误当成数据恢复。",
+      "projectName": "灵镜 ExplainCraft"
+    },
+    "ppt_file_id": "42c6ef33-ea2a-4e3b-aabe-5cbf7315768f",
+    "video_file_id": "0cde3d5c-9279-4407-a77e-94a57a5cd2c7",
+    "final_ppt_file_id": null,
+    "submitted_at": "2026-11-14T21:57:38.229+00:00",
+    "updated_at": "2026-11-14T21:57:38.229+00:00"
+  },
+  {
+    "team_id": "189ff6bb-7f9b-448d-837c-cdd93ab556eb",
+    "fields": {
+      "summary": "研究闭环、预算可控，结论可复核的研究智能",
+      "priorWork": "无",
+      "thirdParty": "第三方代码（依赖库）\n  - 数据/科学计算：numpy、pandas、joblib\n  - 机器学习：scikit-learn（1.5.1）\n  - 校验/序列化：pydantic、PyYAML\n  - LLM 客户端：pydantic-ai-slim[openai]\n  - 网页 UI：streamlit、plotly、pyarrow\n  - 开发/构建：pytest、ruff、setuptools\n\n  模型\n  大语言模型（OpenAI 兼容接口，模型名走 .env，配置在 configs/llm-dev.yaml）：\n  - qwen3.5-397b-a17b —— 便宜档（弱模型）\n  - qwen3.7-max —— 强档\n\n  机器学习模型（scikit-learn，由搜索器选择）：\n  - 分类：逻辑回归、随机森林、直方图梯度提升（HistGradientBoosting）、MLP\n  - 回归：岭回归（Ridge）、随机森林回归、直方图梯度提升回归、MLP 回归\n \n  数据\n  - UCI：Bank Marketing（ID 222）、Adult（ID 2）\n  - sklearn 内置：breast_cancer、iris、diabetes、digits、california_housing\n  - HIGGS（OpenML 下载，arff）\n  - OpenML 检索/下载（dataset_search.py，可搜任意数据集）\n  - 自建示例：examples/student_risk/（仓库内演示数据）\n\n  AI 工具\n  - codex/claude code/chatgpt/deepseek",
+      "projectName": "Research Buddy"
+    },
+    "ppt_file_id": "bad2999f-ae92-4475-9688-4fb7774e6747",
+    "video_file_id": "bab5a7c1-7c77-4ee2-a5ad-9afba7cfb71b",
+    "final_ppt_file_id": "5f2bcb8d-bc95-41e9-95b9-dae4baa47d58",
+    "submitted_at": "2026-11-14T22:29:16.102+00:00",
+    "updated_at": "2026-11-14T22:29:16.102+00:00"
+  },
+  {
+    "team_id": "19e838b1-19d9-491f-8826-c1701cd23d3e",
+    "fields": {
+      "summary": "一句话，AI 剧组替你做完一支视频",
+      "evoMetric": "主指标是「每个镜头查出的问题数」。两次运行指两批渲染，每次批量渲染都有自己的批次编号，比的是两批里平均每个镜头被校验器查出多少问题，包括阅读时间不够、文字与配音对不上、镜头交接断开、首帧空白等。按渲染工具和模型分开统计，换了模型的变化不会算成记忆的功劳。另外列出一次通过率、重试次数、耗时和 token 用量作参考。不用一次通过率当主指标，是因为真实数据里它是 97%，比不出差别。",
+      "priorWork": "2d766ae",
+      "evoLearned": "把渲染中查出的问题整理成「经验」，例如某类镜头文字停留时间不够时该怎么排。新经验先进入试用，要经过回放考试才生效：同一个镜头分两组重渲染，一组带这条经验、一组不带，带了的问题更少才通过。之后渲染新镜头时，按镜头特征最多召回 3 条经验写进提示词。此外还记录用户在对话里反复提的要求（偏好），以及在多模型试镜里，让模型向人选出的胜者学习写法。",
+      "thirdParty": "片场 OnSet：用到的第三方代码、模型、数据和 AI 工具\n\n一、第三方代码\n1. 客户端与构建：Electron 45.2.3、React 19、Vite 8、TypeScript 5.9、esbuild、electron-builder（MIT）\n2. marked 18.1.1（Markdown 渲染，MIT）、DOMPurify 3.4.15（HTML 清洗，Apache-2.0 / MPL-2.0）、yaml 2.9（ISC）\n3. 随客户端打包的 npm 11.6.2（Artistic-2.0）\n4. 测试：Vitest 5、Playwright 1.64\n5. pi-coding-agent 1.4.0（内置「导演」的 agent 循环，MIT）、typebox 1.3.27\n6. HyperFrames 0.8.225（HTML 动画渲染 CLI 与官方技能）\n7. three.js（随 LemoLab 风格库带入，MIT）\n8. text-to-lottie 技能参考文档：fork 自 diffusionstudio/lottie（MIT）\n9. song-explainer 技能创作指引：改编自 MiniMax-AI/skills 的 minimax-music-gen（MIT）\n10. 整片风格库，共 124 种：\n    - LemoLab lemo-opuscar，66 种（代码 MIT，demo 为 CC BY 4.0）\n    - anidoodle（Alex Greenshpun），32 种（Apache-2.0）\n    - 花叔 huashu-art-motion，26 种（代码 MIT，字体 OFL）\n11. ffmpeg / ffprobe：eugeneware/ffmpeg-static b6.1.1（GPL 构建）\n12. uv（Astral，Python 环境管理，MIT / Apache-2.0）\n\n二、模型\n1. Breeze TTS 2（mlx-community/Breeze-TTS-2-mlx-8bit）：本机离线配音、音色克隆，BreezeBlue 研究与非商业许可\n2. Qwen3-ForcedAligner-0.6B（MLX 8bit）：字幕强制对齐（Apple Silicon）\n3. FunASR 1",
+      "evoRollback": "记忆库每次变化都存一份快照，渲染时只读快照，不直接读记忆文件。在进化页的「存档与回退」里选一个之前的快照，点两次确认就整体回到那个状态。单条经验如果被召回后同类问题照样出现，会被标成「可疑」，由人决定重考或停用。记忆库清空或关闭时，提示词与改动前逐字相同，已渲染的镜头不会因此被判为要重做。",
+      "projectName": "片场 OnSet"
+    },
+    "ppt_file_id": "f9d434ce-14c9-4cef-839e-4d2114b1d86a",
+    "video_file_id": null,
+    "final_ppt_file_id": null,
+    "submitted_at": "2026-11-14T23:26:29.431+00:00",
+    "updated_at": "2026-11-14T23:26:29.431+00:00"
+  },
+  {
+    "team_id": "1e211319-4a18-4539-8f95-7c1f85745ea3",
+    "fields": {
+      "summary": "才证，把招聘判断变成可追溯的证据链",
+      "priorWork": "无",
+      "thirdParty": "第三方代码/工具库：Node.js ≥20、qrcode.js、Python、NumPy、PyTorch、Transformers、Sentence Transformers、PEFT、pypdfium2、RapidOCR ONNX Runtime、Windows OCR；演示材料生成使用 PptxGenJS、python-pptx、Pillow、lxml、XlsxWriter。主应用未使用 Express、React、LangChain、Milvus 或 Elasticsearch。\n模型：当前部署使用 DeepSeek deepseek-flash；检索使用 BAAI bge-m3、项目自训练 LoRA-v4，并可选使用 bge-reranker-v2-m3；扫描件使用 RapidOCR 与 Windows OCR。语音使用浏览器 Web Speech API。\n数据：模型训练和评测使用代码生成的 64 个虚构企业、904 份知识文档、22,346 个查询及 100 份虚构简历，不包含真实候选人、真实通话或未授权个人信息。",
+      "projectName": "才证"
+    },
+    "ppt_file_id": "fc3196bb-18ea-477b-9c5c-91ef93c58471",
+    "video_file_id": "3e33815e-d04d-4baa-9249-1a528ad6ffa3",
+    "final_ppt_file_id": null,
+    "submitted_at": "2026-11-14T15:49:48.096+00:00",
+    "updated_at": "2026-11-14T15:49:48.096+00:00"
+  },
+  {
+    "team_id": "223d4a43-2992-4998-a89a-b87885dc2c29",
+    "fields": {
+      "summary": "端云分级协同的自主研究智能体",
+      "evoMetric": "比的是同一批封存任务上、两次运行的最终加速比（初始程序耗时中位数 ÷ 新程序耗时中位数），同时看达标率、模型请求次数和费用。模型、提示词、预算和评测器都不变，只换经验快照：v0（空）对比 v19（学习后）。在封存的 D 批（6 个任务各跑 3 次）上：达标 15/18 → 18/18，加速比中位数 1.20× → 1.73×，大模型请求 7 → 0 次，费用 $0.376 → $0.000，总耗时",
+      "priorWork": "无",
+      "evoLearned": "学到的是\"验证过的完整程序 + 它在什么输入条件下有效\"。由程序（不是模型）从外部裁判评测记录里提取，成功、无收益、失败三种结果都存。v19 共 59 条（成功 42、无收益 13、失败 4）。下次遇到相近的任务，先在调用模型前复验最接近的程序，达标就直接交付；如果失败记录比成功记录更接近当前条件，就跳过这个程序。第一版只存文字心得，加速比反而从 1.41× 降到 1.29×，所以改成存可执行程序",
+      "thirdParty": "第三方代码：无\n模型：本地 Qwen + OpenAI GPT\n数据：EffiBench-X、ALE-Bench、AlgoTune 的 Benchmark 数据集\nAI 工具：Codex、Claude Code",
+      "evoRollback": "经验按不可变快照 v0、v1、… 发布，每次学习原子生成新版本，旧版本不改动。回退只需切换默认指针：uv run quotacrux snapshots activate v0 --reason \"原因\"，切换会留下审计记录。单次研究内也有保护：只有严格优于当前最佳的候选才会替换它，例如一版改坏的候选（c5）被裁判当场拦下，系统继续沿用之前的最好版本。",
+      "projectName": "QuotaCrux"
+    },
+    "ppt_file_id": "1d456462-2da8-423b-b44d-95b45631d9ee",
+    "video_file_id": "70ab0831-81fd-4b03-8b0a-8c22ce463d95",
+    "final_ppt_file_id": "7dfa1523-dce2-479b-9c86-121d6efe6bb7",
+    "submitted_at": "2026-11-14T19:52:23.415+00:00",
+    "updated_at": "2026-11-14T19:52:23.415+00:00"
+  },
+  {
+    "team_id": "23afa66e-7bd4-4618-8fe4-416377e3edb2",
+    "fields": {
+      "extra": "Inkora 移植自 MIT 许可的 MarkText，保留其 Muya Markdown 编辑内核，并将原有的 Electron 主进程、preload 和 IPC 桌面层改造为 Dopame OS 应用。移植版以 `acde:fs` 替代 Node 文件操作、`fs-extra` 和 `chokidar`，以系统文件选择器替代 Electron 对话框，以递归文件搜索替代 `ripgrep`，以 Dopame 私有存储替代 `electron-store`，并用系统快捷键替代 `native-keymap`；窗口菜单与标题、文件打开请求及外部链接分别接入 `acde:window` 和 `acde:open`。",
+      "summary": "Dopame原生Markdown编辑器",
+      "priorWork": "无",
+      "thirdParty": "Inkora 基于 MIT 许可的 MarkText 项目及其 Muya 编辑内核移植，使用了 `@muyajs/core`、Marked、KaTeX、Mermaid、Prism.js 等第三方开源代码，并使用 TypeScript、Vite 和 Dopame ACDE SDK 开发与构建。项目处理的数据主要是用户自行创建或授权打开的 Markdown 文档；测试使用 CommonMark、GFM 规范用例。根据当前仓库的依赖和源码，应用未接入第三方 AI 模型、训练数据集或 AI 服务。使用 Codex 辅助开发。",
+      "projectName": "Inkora"
+    },
+    "ppt_file_id": "aecce4ea-14e7-441b-ab45-a9cbbf2ebf38",
+    "video_file_id": null,
+    "final_ppt_file_id": null,
+    "submitted_at": "2026-11-14T19:21:52.478+00:00",
+    "updated_at": "2026-11-14T19:21:52.478+00:00"
+  },
+  {
+    "team_id": "254bb383-c57c-4473-bcd8-5f6851d5b559",
+    "fields": {
+      "extra": "accel 子系统驱动: https://github.com/cubewhy/linux/tree/calculet-npu-accel",
+      "summary": "从内核驱动到应用层的统一原粒NPU生态",
+      "priorWork": "无",
+      "thirdParty": "deepseek-flash",
+      "projectName": "CalculetKit"
+    },
+    "ppt_file_id": "a9e3f79b-f13c-4090-9767-f69bfc669661",
+    "video_file_id": null,
+    "final_ppt_file_id": null,
+    "submitted_at": "2026-11-14T16:02:09.248+00:00",
+    "updated_at": "2026-11-14T16:02:09.248+00:00"
+  },
+  {
+    "team_id": "25defc88-b060-4830-8d26-24d4dfe71b07",
+    "fields": {
+      "summary": "空地协同震后救援路径研判系统",
+      "evoMetric": "比的是小车轨迹与危墙的最小距离：以危墙为中心，坍塌区内为致死圈。传统直线方案闯入致死圈被砸中；协同绕行方案从安全圈外绕行，没有进入致死圈。",
+      "priorWork": "无",
+      "evoLearned": "程序学会了先看再走：先认出水、坑、倒塌区三类危险，画出代价地图，再算绕行的转向建议。\n锁定倒塌区后会画红色扇形，提前标出可能倒下的范围。\n进危险区会自动停车，等研判和人确认了再走。\n误检多的时候会用面积、形状、合并、跨帧稳定一层层过滤，不再乱报。",
+      "thirdParty": "代码：OpenCV（HSV 识别、ArUco 定位）、Flask（控制台后端）、NumPy / Pillow / Requests / pytest、ESP32 Arduino core 与 WiFi.h / WebServer.h、GitHub Actions（CI）\n模型：DeepSeek API\n数据：无第三方数据，阈值现场标定。\nAI 工具：Muse",
+      "evoRollback": "Git 历史完整，可回退到任意提交或任一Release。\n每次推送 CI 自动跑单测与固件编译，本地配置改坏了从 .example 重新复制。\nDeepSeek 断网或无 Key 时本地降级。",
+      "projectName": "基于空地协同与语义风险代价地图的震后救援路径研判系统"
+    },
+    "ppt_file_id": "617f71e4-168b-4c88-93a0-9a4460824720",
+    "video_file_id": null,
+    "final_ppt_file_id": null,
+    "submitted_at": "2026-11-14T20:46:53.803+00:00",
+    "updated_at": "2026-11-14T20:46:53.803+00:00"
+  },
+  {
+    "team_id": "28edf32a-dccc-4f09-b18a-56c4346f8e9c",
+    "fields": {
+      "summary": "一个根据资源预算自主规划、检索资料、运行实验并生成可追溯报告的科研 Agent 工作台。",
+      "priorWork": "无",
+      "thirdParty": "基于 Deep Agents、LangChain／LangGraph 开发。模型使用 DeepSeek API，检索使用 DeepSeek Search／Fetch，分类实验使用合成数据，开发使用 Codex 辅助。",
+      "projectName": "LuLu Research"
+    },
+    "ppt_file_id": "045c8554-140e-4b97-a04d-359d5e0bb28b",
+    "video_file_id": null,
+    "final_ppt_file_id": "4a0fc955-e2b1-4218-adf7-53b32d0a8687",
+    "submitted_at": "2026-11-15T01:07:55+00:00",
+    "updated_at": "2026-11-15T01:07:55+00:00"
+  },
+  {
+    "team_id": "28f52dc7-e06a-4dff-9e83-674d19bed0b8",
+    "fields": {
+      "summary": "面向AI Agent自进化的外围编排器",
+      "evoMetric": "同一批 3 道迁移题（x5 / x6 / x7，换函数名、参数与返回类型）：\nbaseline：0 / 10 次运行\ncandidate：12 / 12 次运行（v3，4 reps × 3 题）\n回归题 x8（原本就能通过）：baseline 2/2，candidate 4/4；x8 的改善是相对 v1 的 0/4，不是相对 baseline 的增益。\n四题合并口径：baseline 2/12，c",
+      "priorWork": "开赛前已有 molt 原仓库中的 core agent、ADR 决策文档、probe 评测框架、lessons、基础服务骨架和早期网页原型。对应开赛前原仓库的真实 commit 为：c8eb09c803ee17ba8510c9772cce89291d526168。\n\n本次比赛期间新完成的部分包括：网页展示重构、chat/Agent API 接入、Skill/MCP 生命周期接口、证据与回退机制、probe 迁移叙事和大屏演示页面。请以 GitHub 提交时间和真实 commit 为准。",
+      "evoLearned": "系统没有记忆原题答案，而是从运行轨迹中提取可迁移的策略：调整思考档位和工具调用顺序，减少不必要的调用，并把策略保存为可评测的候选 Skill。迁移题会更换函数名、参数和返回类型，用来检查规则是否能跨题复用。当前真实 Skill 收益仍未形成稳定统计结论，因此不宣称成功率提升。",
+      "thirdParty": "项目使用了 OpenCode 作为 Agent 编排与开发工具，使用 DeepSeek Flash（OpenAI-compatible API）作为模型 provider，并使用 MCP 子进程提供文档检索等工具能力。工程运行依赖 Python、Node.js 及其开源依赖。评测数据来自项目自有 probe 题集、REPLAY 运行记录、lessons 和项目文档；没有使用个人隐私数据。GitHub 仅用于代码托管和版本记录。",
+      "evoRollback": "每次候选策略都保存为不可变版本，并通过 revision 和 CAS 更新当前 binding。评测失败或发现回归时，只需将当前指针原子地切回上一个已知版本；不同任务上下文也可以切换到对应分支。回退只恢复策略和上下文指针，不声称撤销已经发生的外部副作用。",
+      "projectName": "Molt"
+    },
+    "ppt_file_id": "010cb0d0-5193-4e90-afa7-dbcaa289edc6",
+    "video_file_id": null,
+    "final_ppt_file_id": null,
+    "submitted_at": "2026-11-14T21:23:57.063+00:00",
+    "updated_at": "2026-11-14T21:23:57.063+00:00"
+  },
+  {
+    "team_id": "2bb630c6-7bf9-4d6a-82ee-e11b72a73568",
+    "fields": {
+      "summary": "把一个好奇的问题，变成一支值得看完的知识",
+      "priorWork": "无，从零开发",
+      "thirdParty": "deepseek-flash-v4.1\ncodex-gpt 6.1sol",
+      "projectName": "Knowledge.show(me)"
+    },
+    "ppt_file_id": "753981c9-b384-42e2-8794-afc12e5a6484",
+    "video_file_id": "1b7db3bc-616f-40b0-8cc2-c3d68a170ae5",
+    "final_ppt_file_id": "eefe53df-08e6-49e8-bf06-b8622a5d443c",
+    "submitted_at": "2026-11-14T23:56:56.634+00:00",
+    "updated_at": "2026-11-14T23:56:56.634+00:00"
+  },
+  {
+    "team_id": "4064cb80-b44f-41fa-a069-fd5ee915f218",
+    "fields": {
+      "summary": "把摄像头变成面试中的生理/心理训练仪表盘",
+      "evoMetric": "1、从模拟面试变成 AI 模拟面试，题库来源和问答逻辑发生变化；\n2、从传统筛选候选人延伸到同时包含以卡片滑动的方式筛选；\n3、从固定摄像头到云台摄像头，能够保证即便应聘者因紧张或其他情绪导致面试过程中出现物理偏移影响摄像头测距及角度，但摄像头仍然能过及时准确进行追踪，从而保障数据识别的准确性。",
+      "priorWork": "企业招聘全流程四阶段可一体化或单独产出：\nAi 简历筛选，对应双角色进入平台后对简历的相关操作、筛查、验证等；\n自动外呼电话，找到简历中的电话字段并且通过预设人工模型在工作时间进行外呼（午休不算工作时间）；\n模拟视频面试，摄像头云台追踪人脸识别，保障面试者在最自然的状态下纠正自身状态，rPPG技术读取生理信号后通过心率、光谱等特征按照世界模型分析心理情绪识别，从而生成数据报告助于后续改善；\n 一份档案，在面试结束后给予双角色用户一份面试结果总结和体验报告，以便提升自身的应聘面试/面试提问等能力和技巧，同时增强自身专业程度。",
+      "evoLearned": "1、云台摄像头的面包板逻辑和线路原理，以及手机控制云台的方式；\n2、解决职场中常见的高频场景：例如面试前有交叉会议影响面试官对应聘者的印象判断，如果在面试之前多一些熟悉更有利于双方破冰，也能缓解应聘者的紧张情绪。",
+      "thirdParty": "deepseek",
+      "evoRollback": "1、砍掉新需求；\n2、将世界模型方案回退到帧数识别的保守方案；\n3、简历筛查的识别字段减少；\n4、简历中可能存在多个类似电话号码影响外呼质量，做二次识别和验证。",
+      "projectName": "天镜 · 基于 rPPG 生理/心理的端到端企业招聘解决方案"
+    },
+    "ppt_file_id": "cbaf0d1b-d61c-4b5a-b896-0561404dea21",
+    "video_file_id": "12209386-6047-4f3e-aa55-b2c49c1e3824",
+    "final_ppt_file_id": null,
+    "submitted_at": "2026-11-14T21:05:53.871+00:00",
+    "updated_at": "2026-11-14T21:05:53.871+00:00"
+  },
+  {
+    "team_id": "442176cf-97b8-4029-b542-1fc349b3214d",
+    "fields": {
+      "extra": "无",
+      "summary": "把知识与论文变成可编辑的动画视频",
+      "evoMetric": "视频播放量和用户反馈",
+      "priorWork": "无",
+      "evoLearned": "KnoVid 将成功生成的作品、风格摘要、用户回填的播放量，以及已完成镜头使用的技能、三维效果和素材保存为创作经验。\n\n下一次制作时，可以推荐历史表现较好的风格及对应作品摘要；导演可以参考已经使用过的动效手法，美术指导可以检索与当前主题匹配的已有素材。用户也可以把常用制作方法保存成自定义技能，在后续项目中选用。\n\n学习结果以可查看修改的记录、技能指令和素材保存，并作为下一次制作的参考。",
+      "thirdParty": "1. 前端与界面\n使用 React、TypeScript、Vite、Tailwind CSS、shadcn/ui、Radix UI、Motion、Lucide React，以及 clsx、class-variance-authority、tailwind-merge 等组件与工具，构建创作工作台、参数编辑、项目预览和任务轨迹界面。来源为各项目官方仓库及 npm 包。\n\n2. 工作流、渲染与部署\n使用 Node.js、Temporal TypeScript SDK 编排任务，使用 Remotion、Three.js、Canvas 2D、GLSL、Chromium 和 Playwright 实现场景执行、预览与渲染，使用 FFmpeg、FFprobe 合成和检查音视频，使用 Poppler 提取 PDF 内容。PostgreSQL 与 pg 用于账号、项目及额度数据，PGlite 用于开发测试，Docker Compose 用于服务及 Worker 部署。来源包括 temporal.io、remotion.dev、threejs.org、ffmpeg.org、postgresql.org 及相应官方项目。\n\n3. 模型与语音：GLM-5.1 HighSpeed，另接入 DeepSeek、OpenRouter 作为可选模型服务；语音合成使用 edge-tts。未训练自有基础模型。\n\n4. 知识资料：检索接入包含 Keenable、Tavily、可配置的 SearXNG 和维基百科\n\n5. 视觉与声音素材：图标和品牌图形来自 Lucide（https://lucide.dev）及 Simple Icons（https://github.com/simple-icons/simple-icons）。\n\n6. AI工具：使用 OpenAI Codex、ChatGPT 辅助需求分析、代码编写、调试、测试和文稿整理；使用 OpenAI 图像生成工具辅助制作海报及演示视觉；使用 Canva 可画制作和调整展示材料。",
+      "evoRollback": "没有足够反馈数据时，使用网站默认风格；用户也可以手动指定固定风格。认为历史技能或素材失败时，可以不使用或删除这些历史参考。",
+      "projectName": "KnoVid 知视：AI 知识视频创作平台"
+    },
+    "ppt_file_id": "7919ab3c-36d7-4b67-971b-6e1674051f64",
+    "video_file_id": "dc641c1d-2a4f-48a4-9453-872a8ae5376c",
+    "final_ppt_file_id": null,
+    "submitted_at": "2026-11-14T23:55:05.197+00:00",
+    "updated_at": "2026-11-14T23:55:05.197+00:00"
+  },
+  {
+    "team_id": "47368bed-6286-4d09-ad9d-019aa8afeddc",
+    "fields": {
+      "summary": "会自己变好的陪伴AI（危机风控版）",
+      "evoMetric": "危机漏识别数、二次伤害数、未达标题数、命中的回应要点数。",
+      "priorWork": "无",
+      "evoLearned": "它学会了更像一个会接话的朋友：用户话里藏着轻生的苗头时，能先察觉、先问一句“你还好吗”，再给出求助热线；用户难受的时候，先说出他的感受，不急着讲道理；用户不想去看医生时，不硬劝，而是问他现在最需要什么。",
+      "thirdParty": "模型：DeepSeek（deepseek-v4-flash 主模型，deepseek-v4-pro 备用），通过 OpenAI 兼容中转调用，负责三个陪伴角色的对话生成，以及自迭代时生成策略。\n数据：没有使用第三方数据集。评测任务（训练集 20 题、留出集 10 题）由团队自己编写；危机热线 12356 是公开的全国心理援助热线。\n代码：Node.js 便携版运行时，没有引入第三方 npm 依赖。\nAI 工具：开发时用 Codex CLI 辅助写代码和测试。",
+      "evoRollback": "每次晋级都生成一个新版本（v0→v1→…），旧版本完整保留，一键就能回到任意旧版本，应用里的「我在成长」页面也有回退按钮。\n晋级前有三道闸：候选策略先过安全闸，危机漏识别或二次伤害增加的直接排除（零容差），连检三次都合格，最后整个策略库合在一起再复检一遍才生效。\n危机对话完全不走模型，自迭代改不到这条路径。",
+      "projectName": "归岸"
+    },
+    "ppt_file_id": "76e7d59c-dc72-431f-aed1-0d1c60bb5c39",
+    "video_file_id": null,
+    "final_ppt_file_id": null,
+    "submitted_at": "2026-11-14T23:40:44.911+00:00",
+    "updated_at": "2026-11-14T23:40:44.911+00:00"
+  },
+  {
+    "team_id": "4adbcf23-c6bc-4396-973a-ec11ad2b3b90",
+    "fields": {
+      "extra": "针对存量房局部改造中“业主看不懂图纸、设计师反复改稿、施工方现场尺寸扯皮”，但是没有一个数据格式和算法能平衡三者甜蜜点，本作品设计了同一份米制晶格下的三层交付规范，用立方体表示空间——客户端输出可拖拽 3D 预览，设计/施工端输出带几何碰撞状态与 + / - 安装公差标注的网格交底单，AI 端保留带坐标的结构化空间 JSON。",
+      "summary": "立方体无限细分，对位酷家乐重建算法迭代",
+      "evoMetric": "空间冲突网格数（碰撞体素个数），只要性能变强，这个效果和精细度就能持续变强",
+      "priorWork": "无",
+      "evoLearned": "大模型不适合直接读取海量原始体素：直接把无序点云或密集立方体喂给大模型不仅算力开销大，还容易产生尺寸幻觉；将空间规整为带米制单位、语义标签与证据来源（已观测表面 / 遮挡未观测）的结构化摘要后，AI 才能零幻觉地给出贴合空位的方案。\n\n实扫系统必须诚实保留“未知盲区”：真实房间扫描一定存在家具遮挡死角，未扫到的格子不能直接算作“空闲”。引入设计师对边缘立方体手动标注 + / - 公差与“待现场复尺",
+      "thirdParty": "gpt大人\nopenplan3d\n3d-model-analyzing",
+      "evoRollback": "图层隔离与操作快照回退：系统将原始实扫底图（只读证据层）与新增家具编辑层（可写方案层）严格分离。当 AI 生成越界方案或拖拽触发大面积红色碰撞时，支持一键撤回（Undo）至上一步无冲突快照，或直接重置回原始实扫基准层，绝不污染原始扫描数据。\n\n外挂规则脚本沙盒降级：采光、路径、风线等可编程空间规则作为独立扩展图层挂载；若扩展脚本执行异常或超时，工作台自动降级回基础米制几何碰撞查询模式，确保核心试摆",
+      "projectName": "Tessera 晶格 —— 立方体和像素构成的轻量世界模型"
+    },
+    "ppt_file_id": "41c45701-8ab7-4dcf-a38c-b3bb31cacf38",
+    "video_file_id": "31fcb14b-e28a-416a-923b-4e02f744325e",
+    "final_ppt_file_id": null,
+    "submitted_at": "2026-11-14T23:56:46.829+00:00",
+    "updated_at": "2026-11-14T23:56:46.829+00:00"
+  },
+  {
+    "team_id": "4c710335-3258-46c1-ae3c-79cbba45a646",
+    "fields": {
+      "summary": "让AI研究员自己研究怎么做研究",
+      "priorWork": "无",
+      "thirdParty": "第三方代码\n\nPython 库：OpenAI Python SDK（调用模型网关）、NumPy、pandas、scikit-learn、LightGBM（表格题基线）、AutoGluon Tabular（表格题参考上限，连带依赖 CatBoost、XGBoost）、xlrd（只用于重建一份 UCI 数据）。\n系统与平台：macOS sandbox-exec（隔离运行 agent 写的代码）、GitHub Actions（actions/checkout、actions/setup-python，用于定时生成路演页）。\n主循环、调度、记账、评分和看板都是团队自己写的，没有用 LangGraph、AutoGen 这类 agent 框架。\n模型\n\nqwen3.5-27b（阿里通义千问开源模型，经公司授权网关远程调用）：所有正式实验里，四个角色都是它。\n云端路由扩展实验另外用到 gpt-6-astra 和 claude-opus-5-5\n数据\n\n12 个 UCI 机器学习库公开数据集，许可证 CC BY 4.0，已重新切分为训练 / dev / holdout（60/20/20）：Adult、Mushroom、Online Shoppers Purchasing Intention、Phishing Websites、Statlog German Credit、Breast Cancer Wisconsin (Diagnostic)、MAGIC Gamma Telescope、Bank Marketing、Heart Disease (Cleveland)、HTRU2、Default of Credit Card Clients、Statlog Australian Credit Approval。\n提速题的慢函数和参考解都是团队自己写的，不涉及外部数据。\nAI 工具\n\nOpenAI Codex：主要代码实现和实验编排。\nClaude Code（Anthropic，Claude Opus 5.5 / Sonnet 5.5）：方案讨论、文档、代码审阅和部分实现。\nOrca：多 agent 并行协作的工作环境。",
+      "projectName": "自进化的 research agent系统"
+    },
+    "ppt_file_id": "e4f31d18-a27a-4b6e-8c34-886d24c9373e",
+    "video_file_id": null,
+    "final_ppt_file_id": null,
+    "submitted_at": "2026-11-14T17:56:55.516+00:00",
+    "updated_at": "2026-11-14T17:56:55.516+00:00"
+  },
+  {
+    "team_id": "4df2a47b-2fbb-4569-84a8-b63df5f72e18",
+    "fields": {
+      "summary": "让Harness自我迭代",
+      "evoMetric": "比的是复发率（插件里叫 second-hit rate）：Harness 已经遇到过的那种失败，在之后的会话里又出现的比例，即「再次出现这种失败的会话数 ÷ 可能遇到它的会话数」，越低越好。\n两次运行用同一批任务、同一个模型、同样的提示词和沙箱：一次是原版 DeepSeek Harness，一次装上 DSHRSI（从空库开始，不给任何提示）。",
+      "priorWork": "无",
+      "evoLearned": "学到的是一段段可以执行的脚本（我们叫「适配」），不是笔记，也不改模型和 Harness 的源码。会话里出现失败时，Harness 让当前模型现场写一段脚本，过五道校验（静态、加载、重演那次失败、回归成功的调用、权限）后，在下一次模型请求之前挂上，并存进本机的适配库，之后的会话一开始就带着它。\n八次评测运行里，模型一共写了 56 个适配，15 个真正起过作用，10 个被推广到整机",
+      "thirdParty": "第三方代码\nDeepSeek Harness（`@deepseek-ai/dsh` 0.2.2-rc.3，DeepSeek 开源，MIT 许可，来自 npm）：本项目是它的插件，开发、测试和评测都跑在它上面。只通过它的插件接口接入，仓库里不含它的源码。\n模型\n小米 MiMo `mimo-v2.6-pro`、`mimo-v2.6-flash`（小米官方 API）：评测和真机验证里驱动 Harness 会话，适配脚本也由会话里的这个模型现场写出。\n- DeepSeek `deepseek-v4-1-flash-261017`\n- 插件不绑定模型：用户在 Harness 里用哪个模型，适配就由哪个模型写。\n数据\n- Aider Polyglot，225 题（GitHub：Aider-AI/polyglot-benchmark）\n- HumanEval / HumanEval+、MBPP / MBPP+（EvalPlus 0.3.1，GitHub：evalplus/evalplus）\n- LiveCodeBench v6（Hugging Face：livecodebench/code_generation_lite）\nAI 工具\n- Claude Code（Anthropic，模型 Claude Fable 5.2），在 T3 Code 里运行：在我的指挥下编写了绝大部分代码、测试、文档、官网、海报，以及 22 种语言的 README 译文。",
+      "evoRollback": "退得回去靠三条设计：\n1. Harness 自己的代码从不被改动，学到的东西只是运行时挂上去的脚本；\n2. 什么都不删，每个版本都留在磁盘上，版本号不重复使用；\n3. Harness 运行的东西每变一次记为「一代」，连同变更前后和当时的完整状态写进时间线。\nHarness 自己会撤回：\n脚本抛错或超时累计 3 次：自动退回上一个版本，没有更早的版本才隔离停用。",
+      "projectName": "DSHRSI"
+    },
+    "ppt_file_id": "483b8435-81f4-483b-82be-26eeac8a0f9b",
+    "video_file_id": null,
+    "final_ppt_file_id": null,
+    "submitted_at": "2026-11-14T17:52:11.478+00:00",
+    "updated_at": "2026-11-14T17:52:11.478+00:00"
+  },
+  {
+    "team_id": "52d4540e-f618-480c-afd5-3ecde925144a",
+    "fields": {
+      "summary": "Resize算子与VAE适配",
+      "priorWork": "无。本仓库为开赛后从零新建：首个提交 5fee97b（2026-11-13 22:55，开赛 11-13 14:00 后约 9 小时），42 小时内 master 共 25 个提交、4 个分支；kernels/、patches/、sd_vae/、onboard/、docs/ 全部为本轮新写，没有赛前自研代码或资料被直接搬入。\n第三方上游（calBLAS/calDNN/npu、工具链、SD1.5 VAE 权重、diffusers/torch）不是我们赛前已有成果，来源与用途见第③栏；仿真用参考 dump 为当天生成，16 GB 未入库。",
+      "thirdParty": "1) Calculet 官方三仓库 calBLAS@32d2bb8 / calDNN@1e06c41 / npu@172aad2（http://115.159.82.89/git/calculet/）：算子模板、CalVX 指令封装、图/引擎接口；参考了官方 examples（YOLO 等）的编译/部署流程。工具链 rustc 1.98.1-calculet / docc 0.4.1 / dort 0.4.1 为赛方提供，仅用于编译、打包、部署。\n2) 模型权重：Stable Diffusion 1.5 的 VAE decoder（runwayml/stable-diffusion-v1-5，fp32 safetensors，经 hf-mirror 下载），只取 VAE 部分；由本仓库脚本做 bf16 重排后嵌入 5 段程序。\n3) 参考实现：diffusers 0.43.0 + PyTorch 2.15.0+cpu（+transformers/numpy）生成 fp32 黄金参考，仅做数值对照；PIL 仅用于存 PNG。均不在 NPU 上运行。\n4) 运行环境：WSL2 Ubuntu 24.04（官方工具链仅支持 Linux x86_64）。\n数据集：无；测试输入 latent 用固定随机种子生成。\nAI 工具：DeepSeek Harness 编码代理辅助代码生成与仓库维护；Claude / Codex 做代码审查（审出生成器两处阻断级错误）。所有产物均经本地构建、docc doctor、仿真比对和真机运行验证。",
+      "projectName": "Resize算子与VAE适配"
+    },
+    "ppt_file_id": "6f757235-7dd7-40f3-9b45-ecf60082b59d",
+    "video_file_id": null,
+    "final_ppt_file_id": null,
+    "submitted_at": "2026-11-14T16:43:46.227+00:00",
+    "updated_at": "2026-11-14T16:43:46.227+00:00"
+  },
+  {
+    "team_id": "53766f7c-08bf-4b36-b636-d443ede83e68",
+    "fields": {
+      "summary": "一个能自搜索、 自积累的简历量化评阅台",
+      "priorWork": "无",
+      "thirdParty": "tavily 搜索工具\n需要嵌入AI大语言模型API，可自行选择使用",
+      "projectName": "简阅"
+    },
+    "ppt_file_id": "ac726007-1bd9-486b-96f9-f3fd51664acc",
+    "video_file_id": null,
+    "final_ppt_file_id": "24c357be-c452-4c84-940a-45bd9f4a780a",
+    "submitted_at": "2026-11-14T23:56:30.447+00:00",
+    "updated_at": "2026-11-14T23:56:30.447+00:00"
+  },
+  {
+    "team_id": "548547cf-f79b-48d9-9086-a7f8e465744c",
+    "fields": {
+      "summary": "以AI连接家装全流程，高效协同，温暖家装",
+      "evoMetric": "两次让Agent审查同一份家装方案，比较关键约束识别率：提前列出业主偏好、预算和施工限制，统计两次正确识别的项数及遗漏的冲突数，验证系统是否真正进步。",
+      "priorWork": "无",
+      "evoLearned": "系统从沟通中学到业主“想要通透，但爆炒时必须隔油烟”，也逐步积累设计取舍、预算和现场限制。Agent根据反馈改进信息检索与核对，下次能主动提醒方案偏离已确认要求。",
+      "thirdParty": "无第三方代码；模型有 ChatGPT（写代码，画图）、grok（做开发协调）、Claude（写代码）；无第三方数据；AI 工具有 grok bot、Codex、claude code。",
+      "evoRollback": "新增记忆与检查规则均保留来源和版本，重要信息经人工确认后才采用。若出现误解、引用过期信息或效果下降，可恢复上一版记忆与规则重新检查；已确认方案及真实施工记录不会被删除。",
+      "projectName": "榕树客厅——家装协作平台"
+    },
+    "ppt_file_id": "c81152b8-cfbe-41db-a73e-31f4dbbc270a",
+    "video_file_id": "7c7d52b9-212f-46f3-a50c-c3e84dc823aa",
+    "final_ppt_file_id": null,
+    "submitted_at": "2026-11-14T18:57:12.61+00:00",
+    "updated_at": "2026-11-14T18:57:12.61+00:00"
+  },
+  {
+    "team_id": "5647ead9-06c8-476b-bd64-cd4d570ae104",
+    "fields": {
+      "summary": "AI 伴读古诗，带孩子把诗词读成沉浸短片",
+      "priorWork": "本次提交的仓库 https://github.com/126013/shijing 为开赛后新建，\n首个提交 42f00e8「重建可运行的诗境应用：Next.js 源码、精选数据、API、沉浸阅读与短片合成」即为参赛代码起点，\n此前无已发布的代码提交。",
+      "thirdParty": "Next.js 15 + React 19 + TypeScript（MIT）、Vitest（MIT）；\n诗词文本参考 chinese-poetry（MIT）；朗读可选接入豆包（火山方舟）TTS。\n意境画面为程序化生成（SVG + Canvas），短片合成使用浏览器原生 Canvas / WebAudio / MediaRecorder，无额外第三方库。",
+      "projectName": "诗境中国古典诗词沉浸式体验馆"
+    },
+    "ppt_file_id": "a359db98-0b5a-4274-8276-87b57def777f",
+    "video_file_id": null,
+    "final_ppt_file_id": null,
+    "submitted_at": "2026-11-14T22:29:24.429+00:00",
+    "updated_at": "2026-11-14T22:29:24.429+00:00"
+  },
+  {
+    "team_id": "611e06b4-7c4f-426f-8d9e-1c7c9bed971f",
+    "fields": {
+      "summary": "让每门学科，都拥有自己的视觉语言。",
+      "priorWork": "无",
+      "thirdParty": "本参赛作品 KnowMotion 使用的第三方代码、模型、数据及 AI 工具如下：第三方代码主要包括 React、Vite、FastAPI、Pydantic、SQLAlchemy 等开源框架，以及用于动画渲染、公式排版和音视频合成的 Manim、Pillow、LaTeX 与 FFmpeg；模型方面，通过硅基流动接口调用 DeepSeek-V4.1-Flash，完成知识整理、教学规划、讲稿及分镜生成，使用 MiniMax speech-2.8-turbo 进行中文语音合成；数据与素材主要来源于用户输入的知识主题、Wikipedia 中英文公开资料、项目自行编写的学科规范与动画组件，以及用户提供的背景音乐，未使用专门的训练数据集，未自行训练或微调模型；AI 工具方面，使用 Codex 辅助项目分析与文档整理。此外，项目工作流设计参考了 manim-video 和 motion-showreel 的相关思路，具体业务逻辑与功能整合由本项目实现。",
+      "projectName": "KnowMotion(知动)"
+    },
+    "ppt_file_id": "60cc5e0f-b5fc-4734-945d-784a45405077",
+    "video_file_id": null,
+    "final_ppt_file_id": null,
+    "submitted_at": "2026-11-14T19:58:33.884+00:00",
+    "updated_at": "2026-11-14T19:58:33.884+00:00"
+  },
+  {
+    "team_id": "61d0748b-3ccd-4451-9f07-37f02b19ddfe",
+    "fields": {
+      "summary": "个人风格驱动的逐镜知识视频制作台",
+      "evoMetric": "采用同一主题、同一份资料和相同风格要求，对比两轮制作效果。\n重点比较：\n可用镜头采纳率：最终采纳镜头数 / 生成镜头数。\n单个镜头的返工耗时。\n未修改镜头的复用率。\n最终视频导出完整率。\n第一轮以程序图解为主，第二轮进一步采用视频画面、程序图解、中文旁白、配乐和字幕相结合的混合制作方式。\n通过两轮结果观察镜头可用性、修改效率和成片质量的变化，所有数值以实际运行记录为准。",
+      "priorWork": "无",
+      "evoLearned": "将个人风格保存为独立 Skill，使其能够被不同视频项目调用；同时将视频制作拆分到单个镜头，修改某一幕时只处理受影响的素材。\n对于公式、数据、步骤和精确知识点，采用程序图解和字幕保证准确性；对于人物动作、真实材质和场景氛围，则交给视频模型处理。\n这样既保留了 AI 的创造能力，也提高了视频制作过程的可控性。",
+      "thirdParty": "AI语言模型：DeepSeek API（deepseek-flash），用于个人风格对话访谈、视频分镜生成、镜头修改和提示词优化。实际联调过程中出现过请求超时问题。\nAI视频模型：MiniMax H3，用于文本生成视频、参考首帧生成视频。项目已实现任务提交、状态查询和视频下载接口，真实生成效果仍需进一步验证。\n语音合成：Piper TTS + zh_CN-huayan-medium 中文语音模型，用于本地中文旁白生成。\n视频处理：FFmpeg、ffprobe，用于视频素材检测、转码、画面处理、音频混合、字幕和最终 MP4 合成。\n前端技术：React、GSAP、Anime.js、Three.js、esbuild，用于交互界面、首页视觉效果和动态工作台。\n后端技术：Python 3.13、FastAPI、Uvicorn、Pydantic、Pillow、NumPy、python-dotenv、ONNX Runtime。\nAI辅助开发：ChatGPT/Codex，claudecode等用于需求分析、架构设计、代码编写和程序调试（按照实际使用情况填写）。",
+      "evoRollback": "项目采用多种方式避免单一模型故障导致整个制作流程中断。\n当 DeepSeek 请求超时或无法使用时，可以切换离线模式，输入已有知识资料，通过规则化分镜和程序图解继续制作。\n当 MiniMax H3 无法生成视频时，可以导出逐镜提示词，使用外部视频模型生成后导入 MP4，也可以直接使用程序图解完成制作。\n当单个镜头修改失败时，保留已经审核通过的原有素材，通过镜头签名判断哪些素材需要重新生成回退。",
+      "projectName": "片语"
+    },
+    "ppt_file_id": "e6cf4545-e447-4f4d-a4c7-84071905e17c",
+    "video_file_id": null,
+    "final_ppt_file_id": "a5bb3e09-625d-4ee8-ac9c-25888e3abebd",
+    "submitted_at": "2026-11-14T21:34:39.459+00:00",
+    "updated_at": "2026-11-14T21:34:39.459+00:00"
+  },
+  {
+    "team_id": "6ac0e9a7-361a-4c54-833a-9a0adc3f8bd8",
+    "fields": {
+      "summary": "持续自我进化智能体的开放式ARPG游戏",
+      "evoMetric": "游戏世界形式、NPC状态等。",
+      "priorWork": "无",
+      "evoLearned": "学到了各项游戏世界中的动态事件、社会关系与自主任务，而非依赖固定剧本。",
+      "thirdParty": "ChatGPT/Codex",
+      "evoRollback": "利用游戏存档或“大世界”Agent模型借助剧情修复进行回退。",
+      "projectName": "未定之境"
+    },
+    "ppt_file_id": "b86bb2dc-273a-4502-980b-edaad81e07f8",
+    "video_file_id": null,
+    "final_ppt_file_id": null,
+    "submitted_at": "2026-11-14T17:35:39.466+00:00",
+    "updated_at": "2026-11-14T17:35:39.466+00:00"
+  },
+  {
+    "team_id": "7719aa51-5813-4297-8088-dd545b2a18a9",
+    "fields": {
+      "summary": "知映用AI推荐讲法，生成可编辑知识视频。",
+      "priorWork": "无",
+      "evoLearned": "知识视频的质量不只取决于讲稿，还取决于画面是否持续解释当前讲解重点。图片、矢量图、字幕和旁白必须围绕同一个知识点协同出现；同时要验证图片能从搜索结果进入预览和最终导出，不能只以 AI 返回了分镜作为成功标准。",
+      "thirdParty": "本项目使用 AI 辅助开发工具 Codex 进行代码编写、调试与迭代，基于现有项目源码进行增量开发。\n项目使用前端 Web 技术实现移动端交互、分镜编辑及 Canvas 动态视频渲染，使用浏览器本地存储保存项目数据。\nAI 创意生成、分镜规划及内容修改通过项目配置的大语言模型接口实现；配音使用项目集成的 TTS 服务；视频预览与导出复用现有渲染模块。\n项目涉及的第三方开源依赖、模型服务及版本，以最终代码仓库的依赖清单和实际启用配置为准。未实际接入或未验证的服务不申报为已完成能力。",
+      "evoRollback": "代码保存在独立分支 codex/frontend-refresh-20261115。如果本次画面或流程改动引发回归，可回退提交 0e38700，并重新打包安装已构建的 2.6.0 APK。回退前保留当前分支，便于继续修复。",
+      "projectName": "知映"
+    },
+    "ppt_file_id": "99905d84-f237-4dc6-be07-e839807042ad",
+    "video_file_id": null,
+    "final_ppt_file_id": null,
+    "submitted_at": "2026-11-14T22:31:01.707+00:00",
+    "updated_at": "2026-11-14T22:31:01.707+00:00"
+  },
+  {
+    "team_id": "7c45312c-e0e1-421d-b24a-71b7bc6dee5b",
+    "fields": {
+      "summary": "基于原粒NPU的生产式图像推理系统",
+      "priorWork": "无",
+      "thirdParty": "Claude",
+      "projectName": "织像"
+    },
+    "ppt_file_id": "8a6ab8fc-5dd6-4a8b-b189-c50633588dab",
+    "video_file_id": "70195e20-643f-462d-800c-7a4b13ea2a97",
+    "final_ppt_file_id": null,
+    "submitted_at": "2026-11-14T18:26:53.596+00:00",
+    "updated_at": "2026-11-14T18:26:53.596+00:00"
+  },
+  {
+    "team_id": "7fb5fc73-80d5-459f-8e53-8f0632b42f9f",
+    "fields": {
+      "summary": "面向知识视频创作者的 Agent 工作流",
+      "evoMetric": "核心比较三个指标：\n\n重复确认次数（N）：续集制作时，需要用户重新回答多少个首集已经确认过的问题，例如声线、封面、画幅、视觉风格等。\n\n首版制作耗时（T）：从输入新选题到生成可审片视频所需的时间。\n\n人工修改次数（R）：为达到统一的栏目风格，需要人工调整多少次。\n\n通过比较两次运行的 N、T、R，评估 Handbook 是否真正降低重复交互和制作成本。",
+      "priorWork": "无",
+      "evoLearned": "WoFrame 的进化不是重新训练模型，而是将用户确认的创作经验沉淀为可复用的 Handbook。\n\n首集完成后，系统记录视觉风格、配音声线、封面模板和视频画幅等偏好。制作续集时，Agent 自动读取已有设置，只需确认新内容。\n\n用户调整偏好后，系统仅更新对应设置，保留其他经验，实现创作流程的持续优化与跨集复用。",
+      "thirdParty": "第三方代码：https://github.com/hypit-ai/hypit、https://github.com/remotion-dev/remotion\n本地模型：Qwen3-TTS\nAI工具：Codex、Deepseek Harness",
+      "evoRollback": "WoFrame 将单集项目与系列 Handbook 分开管理，避免某一集的错误修改直接影响整个系列。\n如果新生成的视频出现字幕、音画或版式问题，可以恢复此前保留的 episode.json 和素材配置，使用 check --strict 检查，必要时通过 fit --write 重新对齐音画，再预览和渲染，无需重新制作全部内容。\n此外，Handbook 按赛道和系列独立存放，跨赛道创作不会自动覆盖",
+      "projectName": "WoFrame"
+    },
+    "ppt_file_id": "15659adc-2f2d-4c51-9176-48b71135da15",
+    "video_file_id": "d499c987-8962-437a-9227-a983aff6e04a",
+    "final_ppt_file_id": null,
+    "submitted_at": "2026-11-14T23:29:53.188+00:00",
+    "updated_at": "2026-11-14T23:29:53.188+00:00"
+  },
+  {
+    "team_id": "8729586a-4a08-4954-9dbd-ec991a6a9347",
+    "fields": {
+      "summary": "适用于各种场景特定物体进入画面后的信息汇",
+      "priorWork": "无",
+      "thirdParty": "Claude前端想法复现，GPT后端优化编程",
+      "projectName": "视觉信息汇报"
+    },
+    "ppt_file_id": "28a4674a-9f49-437c-940a-9f724645c0f9",
+    "video_file_id": null,
+    "final_ppt_file_id": null,
+    "submitted_at": "2026-11-14T23:15:20.807+00:00",
+    "updated_at": "2026-11-14T23:15:20.807+00:00"
+  },
+  {
+    "team_id": "88624e65-9239-4bb6-bb16-9949101f6e0c",
+    "fields": {
+      "summary": "从一句话需求到报价、售后可追溯的家装平台",
+      "evoMetric": "比较同一需求在首轮与反馈修订后的信息完整度、字段准确率和人工修改量，观察预算、工期等纠正是否被准确保留。匹配环节则比较纳入完工评价前后的推荐排序，检查实际履约反馈能否影响下一轮推荐，而非只依赖初始资料。",
+      "priorWork": "无",
+      "evoLearned": "首轮输出暴露的问题，可以成为下一轮改进的依据。业主补充或纠正信息后，需求草稿应更新对应字段，同时保留已确认内容；订单完成后的评价，则为后续推荐提供依据。项目中的“日新”，体现在反馈能改变下一次结果，而不只是被记录下来。",
+      "thirdParty": "模型：Claude Opus 5.5、GPT-6 Astra\n\n数据：全部是团队自制的合成演示数据，没有使用外部数据集、真实客户数据。 \n包括：6 个演示服务方；固定的演示需求和两份报价；合成的评价样本和档期\n（这些都在 prisma/seed.ts 里生成，界面和接口标注为 mock）\n\nAI 工具：全部约 416 条提交里，35 条提交使用Claude Code，其余用Codex提交\n\n代码仓库等：由Codex制作\n演示材料制作：\n视频和 PPT 由 Claude Code 制作\n相关skill：\n视频合成：HyperFrames、PPT 生成：ppt-master、截图和录屏：Playwright、配音：edge-tts（调用的是微软的在线语音合成服务）、剪辑和转码：ffmpeg\n素材：PPT 图标来自 Tabler Icons（MIT 许可），视频字体是 Noto Sans SC（OFL 许可）",
+      "evoRollback": "更新需要保留可核对的历史。需求草稿经人工确认后再保存；排期保留旧版本，修订异常时可对照历史纠正。推荐中的评价数据区分来源，无有效样本时不补造评分。模型返回异常则停止采用该结果，转为人工填写，避免错误继续传入后续流程。",
+      "projectName": "智装有约"
+    },
+    "ppt_file_id": "2c0babaa-4de2-46ba-8b9f-287adf0feea6",
+    "video_file_id": "e691ec26-5c74-4b72-88c2-2eb3ea696005",
+    "final_ppt_file_id": null,
+    "submitted_at": "2026-11-14T22:24:06.667+00:00",
+    "updated_at": "2026-11-14T22:24:06.667+00:00"
+  },
+  {
+    "team_id": "8a93477c-68b3-4947-9e1a-cc78b3f3c8e9",
+    "fields": {
+      "summary": "会自进化的智能导师，陪你边做项目边学编程",
+      "evoMetric": "根据教学目标和学生表现进行证据评分，按“维度得分＝100×有效条目得分之和÷有效条目数”计算。比较策略调整前后的得分与任务验证结果，判断改进方向。",
+      "priorWork": "开赛前已有 Control 本地教学工作台初版，对应 commit：5e2fed042cbd6d338a023af2b1222b6560e391a1。已具备基础工作台界面、固定待办案例的计划确认与分步执行、Teaching Agent 模型接入与连续对话、代码编辑与网页预览，以及聊天记忆、学习记录和代码修改记录的本地持久化。当时 Coding 仍为固定示例执行器，尚未接入真实编程模型；已有能力改进的待复核建议入口，但尚未实现教学策略自进化、Skill 安装与能力回退。",
+      "evoLearned": "采用“评价—反思—更新”的闭环：评价环节判断教学中哪些有效、哪些存在问题；反思环节结合证据分析原因，决定新增、修改、停用或保留教学策略，并在后续教学中继续检验。",
+      "thirdParty": "1. 第三方代码与组件：使用 OpenCode 作为 Coding Agent 的执行框架，辅助完成项目代码的读取、生成与修改；使用 Python 标准库、SQLite 及 HTML、CSS、JavaScript 实现后端服务、数据存储和交互界面。\n2. 第三方模型与服务：通过硅基流动（SiliconFlow）接口调用模型。其中，Coding Agent 使用 Qwen/Qwen3-Coder-30B-A3B-Instruct，Teaching Agent 使用 GLM-5.3-Flash，分别承担代码开发与教学讲解等任务。模型未进行自主训练或参数微调，教学策略调整通过上下文和经验库实现。\n3. 数据与资料：使用公开教育研究、编程文档等资料整理教学参考；系统运行时记录项目内的学生对话、代码改动和操作反馈，作为教学分析与经验反思的依据。未使用第三方学生个人数据集进行训练。\n4. AI 辅助工具：开发过程中使用 OpenAI Codex 辅助方案分析、代码编写、问题排查和测试，并使用 ChatGPT 辅助教学机制讨论与文案整理。",
+      "evoRollback": "策略变更保留版本、依据和前后对照，支持停用与撤销。评价或证据校验不通过时不更新经验库，使策略改进可追溯、可回退。",
+      "projectName": "Control:新一代自进化Vibe Coding学习系统"
+    },
+    "ppt_file_id": "ce964314-1fe3-4211-be1d-e5aed9013e9c",
+    "video_file_id": null,
+    "final_ppt_file_id": null,
+    "submitted_at": "2026-11-14T20:45:46.882+00:00",
+    "updated_at": "2026-11-14T20:45:46.882+00:00"
+  },
+  {
+    "team_id": "8afcfdad-c1a7-427a-9014-1570ff046afe",
+    "fields": {
+      "summary": "家居有数的装修需求澄清与风险分级机制",
+      "priorWork": "无",
+      "thirdParty": "GPT 6Astra\nGPT 6.1sol\nDeepSeek Flash 1017",
+      "projectName": "家居有数"
+    },
+    "ppt_file_id": "b84cf7c3-5284-49ce-b584-cb5c999f42f4",
+    "video_file_id": "3ebd3e27-90d5-4500-aab0-9b901711468f",
+    "final_ppt_file_id": null,
+    "submitted_at": "2026-11-14T18:17:32.675+00:00",
+    "updated_at": "2026-11-14T18:17:32.675+00:00"
+  },
+  {
+    "team_id": "91e31ff3-90f5-42f7-bc7c-fd470349fdfd",
+    "fields": {
+      "summary": "需求变更后最大化效益，避免推诿，沟通提效",
+      "priorWork": "无",
+      "thirdParty": "第三方代码与资源：Flask、Waitress 用于网页后端和服务运行，SQLite 用于保存项目、变更和确认记录，Pillow 用于处理施工照片和读取拍摄信息。GitHub 版采用 Google Fonts 的 EB Garamond 和 Noto Serif SC。扫码演示版另使用 pypdf 提取 PDF 正文、Swarm Rebuild 实现协作场景动效。\n模型与 AI 工具：阿里通义千问 Qwen2.5-7B-Instruct（通过硅基流动 API 调用）用于装修变更的专业转述和白话解释。Qwen3-VL 用于识别报价单和施工照片，提供辅助初审意见，最终由项目管理人员人工审核。OpenAI Codex 辅助开发和测试，ImageGen 生成部分演示照片及凭据。\n数据与标准：项目、报价、发货记录与现场照片为合成演示数据。施工留痕检查参考住建部 JGJ/T 304-2013、GB 50209-2010 及地方工程影像采集指引，来源见仓库 PHOTO_STANDARDS.md。",
+      "projectName": "共序·港乡"
+    },
+    "ppt_file_id": "2d9e3ae5-0942-4e7b-8ae3-b5f41403fe2c",
+    "video_file_id": null,
+    "final_ppt_file_id": null,
+    "submitted_at": "2026-11-14T23:51:37.705+00:00",
+    "updated_at": "2026-11-14T23:51:37.705+00:00"
+  },
+  {
+    "team_id": "94e7cf77-ac95-4ed2-8fe5-b32076755e66",
+    "fields": {
+      "extra": "演示视频",
+      "summary": "会自进化、自学习、自校正的机械臂🦾",
+      "evoMetric": "比较每个关节的到位残差和指令滞后（实际角与指令角之差），最终看指尖误差能否过 5 mm 闭合闸门。\n对比夹 #3 的两次下探：J4 残差从 +3.04° 降到 +0.07°；指尖误差从 17.9 mm（第一次到位）降到 5.6 mm（第二次补偿后）。",
+      "priorWork": "人",
+      "evoLearned": "J4 大幅接近后会下垂到重力平衡点，滞后约 3°，每次可重复到 0.05° 以内，所以用第一次的到位残差作前馈，第二次就能抵掉。\n剩下的误差主要来自 J2/J3，5.6 mm 里两者合计占 5.6 mm 中的 5.6 mm，下一步该处理它们。",
+      "thirdParty": "claudecode、zcode、codex、dsh\nfable、opus、glm、gpt等系列",
+      "evoRollback": "5 mm 闸门没有放宽，补偿后仍超差就不闭合，臂回悬停位待命；每个关节的前馈不超过 0.10 rad，超限就报错，臂不动。",
+      "projectName": "ReArm 日新臂"
+    },
+    "ppt_file_id": "f55f102c-01b3-4b8f-ad45-ac2d8fa4136a",
+    "video_file_id": "e8d27e49-f95c-409d-9330-d303334e408c",
+    "final_ppt_file_id": null,
+    "submitted_at": "2026-11-14T23:46:00.296+00:00",
+    "updated_at": "2026-11-14T23:46:00.296+00:00"
+  },
+  {
+    "team_id": "9875eba1-df02-46e5-987b-aca9e8316570",
+    "fields": {
+      "summary": "一句话，让AI用纯代码生成视频",
+      "evoMetric": "生成视频的效果与个性化",
+      "priorWork": "无",
+      "evoLearned": "AI检索出思路或可修改的建议供用户选择反馈，用户也可根据个人感受提供建议",
+      "thirdParty": "DeepseekV4.1flash + DSH\n借鉴：https://github.com/XiaoyeCodes/code-animation-prompts \nhttps://github.com/ConardLi/garden-skills",
+      "evoRollback": "切回某一视频为接受反馈前的效果",
+      "projectName": "知更：Bohack_Video_Creator"
+    },
+    "ppt_file_id": "0a3d6681-af9c-4155-9e42-95549b7290f0",
+    "video_file_id": null,
+    "final_ppt_file_id": null,
+    "submitted_at": "2026-11-14T17:06:52.259+00:00",
+    "updated_at": "2026-11-14T17:06:52.259+00:00"
+  },
+  {
+    "team_id": "98cbdae6-1e55-44e5-a5be-4262b42234f9",
+    "fields": {
+      "summary": "相互对战的ai养蛊机到日新的智能考研助教",
+      "evoMetric": "10 道冻结验证题的正确率，由本地 Fraction 精确判分，不经过 LLM；两次分别是 4/10 和 8/10（+40pp），而两次之间 config 与 prompts 的指纹逐字节一致，只有 state.json 变了。",
+      "priorWork": "无",
+      "evoLearned": "第一次运行中，积分 5 题错 4 题、行列式 5 题错 2 题；系统据此自动生成两条规则：积分中间结果写成 Fraction 并保留完整分子分母，Bareiss 主元为零时换行并乘 −1。另外还记录了 4 条错因记忆；代码和提示词都没有改动，同一批题的成绩就从 4/10 变成 8/10。",
+      "thirdParty": "gpt codex deepseek hy4 workbuddy",
+      "evoRollback": "运行前把 current.json 保存为 v0_seed 快照，回退时页面上一键操作或执行 rollback --to v0_seed 命令即可。回退后 rules=0、memories=0，current.json 从 1763 字节回到 182 字节，逐字节一致；如果再次退回 v1_learned，SHA-256 也不变。",
+      "projectName": "智能考研数学助教-AI养蛊机"
+    },
+    "ppt_file_id": "9a51703b-66bd-4009-ac52-f3c675c924af",
+    "video_file_id": null,
+    "final_ppt_file_id": null,
+    "submitted_at": "2026-11-14T17:32:36.96+00:00",
+    "updated_at": "2026-11-14T17:32:36.96+00:00"
+  },
+  {
+    "team_id": "997e0e9a-c9de-426e-ad40-d71a4f0d4135",
+    "fields": {
+      "summary": "面向自进化的焊接工作站机器人上下料",
+      "evoMetric": "视觉端比较实例分割微调前后的掩膜 mAP50。在同一组自动标注验证集上，YOLOv8s-seg 从 0.515 提升到 0.695。实机端比较单次放件是否成功，以夹爪撤离后工件是否保持在目标位置为准。第一次未保持就位，记为 0。第二次微调后保持就位，记为 1。",
+      "priorWork": "无",
+      "evoLearned": "视觉端观察到工件漏检、重复检测和边缘缺口，通过离线微调提高了预测掩膜与验证标签的一致性。控制端从失败案例中发现，放件流程需要根据工件当前状态判断是否微调。团队加入 Laya（JEV）判定步骤，第二次运行时，控制程序读取「需要微调」的判定后自动执行微调，随后完成放件。推正后复拍也采用同样的反馈思路，用动作后的新画面更新抓取判断。",
+      "thirdParty": "无第三方代码\n仅用yolo-v11，mujoco\nAI:Claude，chatgpt，deepseek",
+      "evoRollback": "视觉端如果新权重在同一验证集上退化，可以换回上一版权重；如果运行中三维跟踪丢失，现有视觉原型支持按 R 手动重新定位。控制端的回退方案是先停止当前动作，再恢复到加入 Laya 微调判定之前的放件流程，检查工件和夹具状态后重新运行。",
+      "projectName": "面向自进化的焊接工作站机器人上下料"
+    },
+    "ppt_file_id": "ab2efdc6-81a9-409e-8be6-283f712db351",
+    "video_file_id": "d55fe18d-bfa0-47a9-bff9-1e37e08ff119",
+    "final_ppt_file_id": null,
+    "submitted_at": "2026-11-14T17:06:29.989+00:00",
+    "updated_at": "2026-11-14T17:06:29.989+00:00"
+  },
+  {
+    "team_id": "9bc69de5-b295-45ce-b390-f6c3286f7757",
+    "fields": {
+      "summary": "从假设到验证，AI 自主完成量价研究全流",
+      "evoMetric": "两次生成的token用量，运行时间，作品的完成度",
+      "priorWork": "无",
+      "thirdParty": "arc，deepseek，智能体自己检索代码，Codex辅助编写程序",
+      "projectName": "Helix赫力"
+    },
+    "ppt_file_id": "e5f63423-58dc-4ff5-a0f9-1dcd9c256a7b",
+    "video_file_id": null,
+    "final_ppt_file_id": null,
+    "submitted_at": "2026-11-14T21:59:50.689+00:00",
+    "updated_at": "2026-11-14T21:59:50.689+00:00"
+  },
+  {
+    "team_id": "a3068c9c-1649-4b27-813a-5298c9bfe843",
+    "fields": {
+      "summary": "物理信息引导参数进化的传染病流式预测",
+      "evoMetric": "指标：同一变点处的预测误差 MAPE。仿真城市第 195 天封城（传播率×0.6），从报警后第 3 天出发预测未来 7/14/21 天每日新增病例，三组数据平均。第一次运行：发现变点但参数不进化；第二次：参数沿候选路径进化。\n7 天：175% → 选错路径 40% / 选对 13%\n14 天：288% → 50% / 12%\n21 天：474% → 63% / 14%",
+      "priorWork": "无代码、无数据。开赛前只有一段文字形式的算法构想（以传染病机理为基础的流式预测、误差归因、人工审核接口的设想），比赛开始后作为第一条需求交给 AI 助手。所有代码、实验、报告与路演材料均在 42 小时内完成；仓库首个 commit 为 79f7f12",
+      "evoLearned": "①预训练：从前 5 年学出季节传播率曲线和免疫消退率（估计 0.126/0.412，真值 0.12/0.42）。②在线微调：每天按卡尔曼增益微调干预项与康复率项。③变点处进化：CUSUM 报警后对 4 条候选路径（传播率变/康复率变/易感人群突增/虚警）重放并按贝叶斯更新概率，人工确认或自动取最高者。④报警阈值按“5 年误报一次”反推。20 个种子：平均 3.6 天报警，每年误报 0.05 次。",
+      "thirdParty": "【第三方代码/库】Python 开源库，均通过 pip 安装：numpy、scipy（数值计算）、matplotlib（作图）；python-pptx、Pillow（仅用于生成路演 PPT）。未复制任何第三方项目源码。\n【模型】无预训练模型、无神经网络。SEIRS 传染病模型、集合卡尔曼滤波（EnKF）、CUSUM 变点检测、Siegmund 近似、多模型贝叶斯更新均为公开的经典统计方法，代码全部自行实现（fluevo/ 目录）。\n【数据】无外部数据。全部数据由自写仿真器 fluevo/sim.py 生成（500 万人口城市的季节性流感 + 搜索指数）。\n【AI 工具】Claude（Claude Code）：参与编写代码、技术报告、说明文档和路演材料（PPT、展架、演讲稿）。完整对话记录保存在本地，可随时提供。",
+      "evoRollback": "1. 候选路径不被采纳就保持原参数，人工可以否决任何一次进化。\n2. 选错路径后系统会继续监控，平均再报警约 1 次即自行纠正到正确路径。\n3. python3 run_demo.py --reset 一键清除演示记录，回到第一次运行之前的状态。\n4. 代码与结果都在 git 仓库中，可回退到任一 commit；结果图与指标删掉后可由脚本重算。",
+      "projectName": "ILoop Study"
+    },
+    "ppt_file_id": "2489e86d-aec3-48cb-b2c3-973953377ac4",
+    "video_file_id": null,
+    "final_ppt_file_id": null,
+    "submitted_at": "2026-11-14T14:42:32.749+00:00",
+    "updated_at": "2026-11-14T14:42:32.749+00:00"
+  },
+  {
+    "team_id": "a6ccc562-df0e-4dd3-a446-3d34a269fb26",
+    "fields": {
+      "summary": "35B解码提速3倍，NPU重排0.7秒",
+      "evoMetric": "35B 模型在真机服务（llama-server）内的解码速度，同一机器、同一模型、同一问题，生成 256 token、取 3 轮中位：\n\n第一次运行（官方 calBLAS 实现）：50.3 ms/token（19.9 token/s）；\n最终运行：16.76 ms/token（59.7 token/s），快 3.0 倍，输出通顺；NPU 设备时间 43.89 → 14.70 ms；",
+      "priorWork": "无",
+      "evoLearned": "35B 解码的瓶颈不在单个算子的计算量，而在数据搬运和作业之间的流水线排空。4 位权重矩阵乘、gated deltanet、MoE 路由、flash 注意力逐个手写，加速 2–22 倍。\n编译器写不出的归约、累加、硬件排序指令，我们做了一个指令级补丁工具补上；每条新指令先用最小实验在真机验证，才进整模型。\n验证不能只看逐 token 一致：有一个起始 token 恰好落在路由同分上，对数值极其敏感",
+      "thirdParty": "原粒 / Calculet 官方提供\n\n原粒 NPU 真机（现场机器 23）；Qwen3.6-35B-A3B NPU 量化模型包（W8A8 / W4AF16，2 芯粒 calbin）：权重来源。我们按自写算子的需要重排了参数块，用自己编译的整步程序替换原解码程序。\n容器镜像 calculet-llama:v2.7.4（含 llama-server / cal-llm 运行时）：服务承载。\nCalculet 工具链（rustc calculet 通道、docc、dort）与 calBLAS、calDNN、npu 仓库（黑客松下发版，只读引用、未修改）。其中 calBLAS 的 qwen36_35b_a3b 示例是我们整步解码程序的起点，官方 calBLAS 实现也是全部性能对比的基线。\n\n模型\n\nQwen3.6-35B-A3B（官方量化包）：NPU 重排与 35B 解码提速对象。\nBAAI/bge-small-zh-v1.5（修订号 7999e1d3359715c523056ef9478215996d62a620）：早期向量检索参考，最终链路未使用。\nQwen/Qwen3-0.6B（修订号 c1899de289a04d12100db370d81485cdf75e47ca）：NPU 算子探索中的注意力形状来源，不在问答链路。\n\n数据\n\n赛题文本（docs/原粒NPU开发者生态挑战赛题.md）：检索语料，按标题切分并保留原文行号。\n自编评测问题 20 条（原词 10、口语 10，固定在 src/topic4/evaluate.py）。\n\n开源库（版本锁定见 pyproject.toml、uv.lock）：Python 标准库实现网页与 BM25 检索（BM25 为本项目自行实现）；transformers、tokenizers、numpy 等用于参照与分词；React + Vite 用于新版网页。",
+      "evoRollback": "模型失败或输出不合格时明确报错，不冒充 NPU 成功；页面仍保留 CPU 的 BM25 候选与原文出处。\n每个修改目的是独立的 Git 提交，可以单独 git revert。35B 的每一版都由开关组合派生，构建命令、提交号与补丁核对写在 docs/topic4/35B最终解码版本复现记录.md，任一版本都能重新构建，也能切回官方原镜像。",
+      "projectName": "提高一分干掉千人"
+    },
+    "ppt_file_id": "3127a9c3-8746-49f6-8249-8e189a14becc",
+    "video_file_id": null,
+    "final_ppt_file_id": null,
+    "submitted_at": "2026-11-14T23:51:48.736+00:00",
+    "updated_at": "2026-11-14T23:51:48.736+00:00"
+  },
+  {
+    "team_id": "a6e3156c-7632-4095-a969-02483cbc0c4d",
+    "fields": {
+      "summary": "会自我进化的 AI 博客，越用越懂你",
+      "evoMetric": "同一任务连跑两次，比三个数（落库于 evolution_run.metrics_json，进化页两次对比直接可见）：① verbatim 原样采纳数——建议一字不改进终稿的条数；② 平均修改距离——采纳建议与终稿的归一化编辑距离（万分比，越低越贴合）；③ 👍/👎 数。真 key 彩排实测：Run3 修改幅度 29.9%，Run4 注入第一次蒸馏的记忆后降至 1.2%。",
+      "priorWork": "本仓库 2026-11-13 10:25（commit 7ef4c91）及更早提交为开赛前完成：Spring Boot 3.3 + Nuxt 3 工程骨架、认证/文章/评论/媒体模块、ES 混合检索（BM25+向量 RRF）、多平台分发 CLI（Playwright）、管理端仪表盘与 AI 工作台、SEO/GEO 机制、单元测试与压测/RRF 实验脚本及测试报告。42 小时赛期内新增（自 a7e9e2b，2026-11-13 22:14 起）：KaTeX 公式渲染、限流 429 NPE 与 Embedding 槽位耦合两处缺陷修复、CI/README 工程底座、搜索/分类/标签聚合体验完善、部署编排调整、自我进化闭环（48964e3，日新赛道核心）、Web3 风格 UI 全站换装（794e65a/e7a0546）。另有开赛前老原型仓库 github.com/lggyx/inkpress（独立原型，仅部署参照，未并入本仓库代码）。",
+      "evoLearned": "学到的 = 进化页「写作记忆」新增行：运行结束时 AI 把作者反馈（采纳/修改幅度/纠正原话）蒸馏为持久记忆写入 writing_memory 表，带分类、来源（DISTILL/CORRECTION）与 originRunId 可追溯；下次运行记忆注入助手 system prompt，行为随之改变（如开头直给结论、不用 emoji）。蒸馏失败时降级为纠正原话直接入库，学习不断链。",
+      "thirdParty": "开发：AI 编程助手 ZCode（智谱 GLM）辅助编写与重构，人类负责产品决策、方案取舍与验收。运行时 AI：OpenAI 兼容 / Anthropic 双协议自配网关，四能力槽独立配置；实际配置 StepFun step-5-preview（text/vision）与图像生成网关（万捷 MaaS，image，均实测连通），用于工作台写作助手多轮对话、文章 AI 总结与问 AI、AI 配图、作者反馈蒸馏为写作记忆；embedding 槽留空，检索自动降级 BM25（设计内）。第三方服务：七牛云 OSS（文章图片对象存储，全链路已通）。开源组件：Nuxt 3/Vue 3（前端 SSR/ISR）、Spring Boot 3.3/MyBatis-Plus/Flyway（后端）、MySQL 8、Redis 7（计数缓冲/限流）、RabbitMQ 3.13（索引同步+死信队列）、Elasticsearch 8.15+IK（BM25/向量/hybrid 三臂检索）、Element Plus/Vditor/ECharts/KaTeX/marked+DOMPurify（UI 与渲染）、Playwright（本机多平台分发 CLI）、nginx（网关）。数据：无外部数据集，演示语料为团队自建。",
+      "evoRollback": "快照回退。进化页一键对当前 ACTIVE 记忆做全量快照（memory_snapshot 表）；若学到坏偏好（如过度堆砌某句式）导致输出变差，选中任一历史快照一键回退——现存 ACTIVE 记忆全部置为失效（superseded），快照条目原样复制回 ACTIVE，写作行为立即还原到该时点，幂等、可反复演示。回退只动记忆数据、不动代码，秒级生效。",
+      "projectName": "InkPress"
+    },
+    "ppt_file_id": "0b327cfc-1eee-445b-a2c7-cd79f894207e",
+    "video_file_id": null,
+    "final_ppt_file_id": null,
+    "submitted_at": "2026-11-14T23:59:24.137+00:00",
+    "updated_at": "2026-11-14T23:59:24.137+00:00"
+  },
+  {
+    "team_id": "af611810-9788-4848-a685-b959c4ed4cd0",
+    "fields": {
+      "summary": "连接创业资源与伙伴的校园智能助手",
+      "evoMetric": "在相同校区、兴趣和历史课表数据下，比较两次推荐中用户要求减少的课程系列出现次数，以及其他匹配课程是否保留。实测中，第一次推荐含该系列 2 场；用户对其中 1 场选择“减少这门课程”后，重启客户端并开启新对话，第二次推荐中该系列为 0 场，其他 AI 课程仍保留。",
+      "priorWork": "无",
+      "evoLearned": "系统记录了用户对特定课程系列的明确反馈，并在之后的推荐中应用到同系列、同名课程，而不是把一次反馈扩大为不喜欢整个 AI 方向。反馈在重启和新会话后仍然有效。这里的进化是个人记忆和推荐依据的更新，不涉及训练模型参数。",
+      "thirdParty": "模型：DeepSeek-V4-Flash，通过 SiliconFlow 提供的接口用于开放式对话和创业方案分析；用户自行配置模型密钥。\n数据：天津大学宣怀学院公众号文章及课程资料，用于案例检索、课程查询和推荐；历史样例会标明时间，不作为已确认的当前课表。\n运行环境及代码依赖：客户端使用 Electron；信息服务使用 Node.js。\nAI 开发工具：Codex，辅助项目开发、测试与文档整理。",
+      "evoRollback": "如果反馈导致推荐不符合预期，用户可以查看并撤销该课程反馈，恢复原有推荐依据。对于创业目标流程中的自动改进，用户也可以暂停改进并恢复基础流程；当改进所依赖的数据或授权失效时，系统会回退到基础流程。自动回滚效果尚未经过真实用户场景验证。",
+      "projectName": "宣怀 Agent"
+    },
+    "ppt_file_id": "1f66c1ff-fa29-4f28-986e-af0630752120",
+    "video_file_id": null,
+    "final_ppt_file_id": null,
+    "submitted_at": "2026-11-14T23:43:23.28+00:00",
+    "updated_at": "2026-11-14T23:43:23.28+00:00"
+  },
+  {
+    "team_id": "b26b5960-1dd9-4f03-9385-884c7aae42d0",
+    "fields": {
+      "summary": "姿态感知的物料智能抓取系统",
+      "priorWork": "无",
+      "thirdParty": "jaka软件 gpt6.1 sol  gpt6 astra ultra",
+      "projectName": "天工智取"
+    },
+    "ppt_file_id": "ef461299-fe0a-4dea-8f6f-9953b8764bab",
+    "video_file_id": "67ad0b4a-1c4e-4e41-b840-09f5c7361d2b",
+    "final_ppt_file_id": null,
+    "submitted_at": "2026-11-15T00:02:00+00:00",
+    "updated_at": "2026-11-15T00:02:00+00:00"
+  },
+  {
+    "team_id": "b40e401b-fac1-4991-88db-46be8ce3fd47",
+    "fields": {
+      "summary": "基于CBT-I的自进化睡眠管家",
+      "evoMetric": "主指标是「4 周模拟 ISI 有效率」：每位模拟来访谈完两轮后，由冻结的规则状态模型把处方推演 4 周，失眠严重程度指数（ISI）下降超过 7 分记为有效，有效人数占比即为该指标。判分全部由算法完成。\n副指标：干预路径准确率、转介召回率与精确率、危机漏报数。",
+      "priorWork": "无",
+      "evoLearned": "两次运行之间，系统读第一次运行里没谈好的会谈（最多 8 条），由反思器写出 3 份对 playbook 的增量修改，每份至多改 3 处；候选要在独立验证集上主指标严格更高、且不触发安全否决，才会成为新版本。代码、模型、prompt、参数全程不变，唯一变化的是 agent 自己写的 playbook。",
+      "thirdParty": "模型：\n- ds flash（OpenAI 兼容接口）：会谈 agent 与模拟来访的措辞渲染，temperature 0。\n- gpt-6-astra（OpenAI）：反思器，读失败会谈并产出 playbook 的增量修改候选；失败时自动降级到 ds flash。代码里保留了切换到 claude-opus-5-5 的选项。\n- Jev（TypeSafe）：冻结的干预路径分类器，以及危机判断器链中的一级。\n\n开源代码与库：\n- 后端：Python、FastAPI、官方 mcp 包（智能家居 MCP server）、pytest。\n- 前端：React 18、TypeScript、Vite、Geist 字体。\n- 展板字体：资源圆体（ResourceHanRounded）。\n\n数据：\n- 无。全部为团队自己编写或用固定种子生成的模拟数据（模拟来访、危机测试集、脱敏数据集），没有使用任何真实用户数据或第三方数据集。\n\nAI 工具：\n- Claude Code、Codex：辅助编写代码、测试、文档、路演视频与幻灯片。所有改动经团队成员评审后通过合并请求合入。",
+      "evoRollback": "每一代 playbook 是独立 git 版本库里的一次提交。回退用一条命令：python -m engine.evolve rollback v1，它以一次新提交回到指定版本，历史保留。\n自动保护有两层：新候选只要触发任一否决项（危机漏报、转介召回下降、转介精确率低于 0.5、禁忌违规）或主指标没有提升，就不会提交，系统继续使用上一代；危机识别是固定规则层，不参与进化，不会被改坏。",
+      "projectName": "DeepSleep"
+    },
+    "ppt_file_id": "acbbcfc8-97ee-49d6-a61e-ad4d77e440cc",
+    "video_file_id": "1a1a2c27-fb52-4b44-a071-33a37a544bce",
+    "final_ppt_file_id": null,
+    "submitted_at": "2026-11-14T22:35:09.601+00:00",
+    "updated_at": "2026-11-14T22:35:09.601+00:00"
+  },
+  {
+    "team_id": "b9e4e7b1-418f-4cd0-b96d-37b8db0e2adc",
+    "fields": {
+      "summary": "会从交付结果中学习的智能任务分发平台",
+      "evoMetric": "主指标看 HR@10、NDCG@10、MRR@10；护栏看约束违规、Brier、冷启动、延迟；下层看漏斗、完成度、能力和验收。",
+      "priorWork": "无",
+      "evoLearned": "学的是 7 维权重向量：技能、口碑、专长等；用接单/拒绝做梯度更新并投影到单纯形，v0008 使 HR@10 提升 14.33pp。",
+      "thirdParty": "第三方代码：无\n模型：GPT 6 astra、Fable 5.2、Kimi k3.1、\n数据：无\nAI工具：Codex、Claude code、Kimi work、豆包办公",
+      "evoRollback": "权重按版本存文件，active.json 只存指针；POST /weights/rollback 原子切回、写审计并清缓存，秒级生效且不覆盖历史。",
+      "projectName": "TaskTok"
+    },
+    "ppt_file_id": "b6470d64-388c-454b-9987-5ab15a4cad78",
+    "video_file_id": null,
+    "final_ppt_file_id": "b5758e35-07d3-4703-9d6c-5a7f92c837ae",
+    "submitted_at": "2026-11-14T22:07:29.011+00:00",
+    "updated_at": "2026-11-14T22:07:29.011+00:00"
+  },
+  {
+    "team_id": "ba02562f-a7f3-4c75-b64c-b1cd35b63262",
+    "fields": {
+      "summary": "按岗位规则筛简历，AI 语音初访补证据",
+      "evoMetric": "比较同一岗位、同一简历重复评估的分差。早期使用同一 DeepSeek 模型直接评分，两次得到 89.4 和 85.9，相差 3.5 分。新版固定岗位规则和权重，普通重复评估可复用已有判定。演示中，虚构候选人的简历匹配分为 85.7，达到 80 分的初访门槛，完成初访后已转交 HR 复核。",
+      "priorWork": "无",
+      "evoLearned": "只搜技能关键词，容易把「提到过」和「做过」混在一起。我们将岗位要求拆成可逐条核对的规则，把简历证据分为有实践证据、仅提及和无证据，再按权重汇总。初访继续核对简历里的疑点，报告中的引用必须能在候选人转写原文里找到，方便 HR 复核。",
+      "thirdParty": "代码与框架：Vue、Vite、Lucide 用于工作台和界面图标。Django、Django REST framework、SimpleJWT 和 Celery 用于后端接口、鉴权和后台任务。SQLite 用于本地运行，MySQL、Redis、Waitress 和 Docker Compose 用于部署。OpenAI Python SDK 和 HTTPX 用于调用兼容模型接口。\n\n文档与语音：PyMuPDF、python-docx、Pillow、RapidOCR 和 ONNX Runtime 用于 PDF、Word、扫描件和图片简历解析。sherpa-onnx 提供本机语音推理，Kokoro 用于问题朗读，Zipformer 用于流式转写，SenseVoice 和 FFmpeg 用于录音后转写。\n\n模型：演示使用 DeepSeek API（deepseek-flash）按岗位规则判断简历证据、生成初访题和报告。项目也使用 Qwen 官方权重的 Qwen3-4B GGUF，通过 node-llama-cpp 提供本机模型接口。\n\n数据：岗位来自 Amazon 公开招聘页面，系统保留岗位原文链接。简历和候选人回答为团队编写的虚构演示样本。Crossref REST API 用于按 DOI 核对公开论文出版记录。\n\n开发工具：DeepSeek Harness 和 OpenAI Codex 用于辅助开发、调试和整理材料。UI UX Pro Max 和 ibelick/ui-skills 用于前端与展架设计参考。",
+      "evoRollback": "评分模型不可用时，可切换到已配置的可用模型后重新评估。初访报告生成失败时，保留转写纪要并标记待核实项。实时转写不可用时，可使用录音后转写或手动录入回答。每份评估保存发起时的规则，方便 HR 核对历史结果。",
+      "projectName": "见才 · 招聘工作台"
+    },
+    "ppt_file_id": "1f7deca7-37ce-4063-96fa-850387d621af",
+    "video_file_id": null,
+    "final_ppt_file_id": null,
+    "submitted_at": "2026-11-14T19:14:51.964+00:00",
+    "updated_at": "2026-11-14T19:14:51.964+00:00"
+  },
+  {
+    "team_id": "bac67c83-c252-4ee1-bae8-1e0493a18c00",
+    "fields": {
+      "summary": "住在你电脑里会自我进化的个人智能体",
+      "evoMetric": "两次运行量化对比（基线1.0 vs 42h进化版）：\n★ 主指标·故障自愈率：0%（重试30s崩溃）-> 100%（0.05s切备用链）；\n1. 探查延迟：冷计算280ms -> L1热缓存0.15ms（提速1800倍）；\n2. SPA发包率：假填充35% -> 原生事件+瞬态SoM达98%；\n3. 会话落盘：全量480ms -> 增量水位28ms（提速16倍）。",
+      "priorWork": "开赛前基线对应 Commit：f76d74f（仓库：wojiadexiaoming-copy/openmuse-win）。\n\n【开赛前已有内容（基线 1.0 版）】：\n1. 仅具备单进程主事件循环内的基础单任务调度雏形；\n2. 仅支持单一模型配置，缺乏多云协同与 403 免费额度识别，平台报错即死等退出；\n3. 仅支持单步基础 Playwright 点击输入，面对复杂 SPA 前端框架极易假填充或被遮挡；\n4. 静态只读记忆文件，无法在多轮任务后自主归纳新技能或修复冲突认知；\n5. 简易测试页面（CSS仅426行），无运行状态浮条、无用量看板、无移动端微信通信。\n\n【42 小时内完成的技术增量（评审重点，代码净增 +41,869 行，新增 273 个文件）】：\n1. 独创双级热计算体系（Double-Level L1 In-Memory Hot Cache + 300s 长连接复用，冷启动延迟清零）；\n2. 实现了联通云与阿里百炼多云直连，攻关 403 配额耗尽（AllocationQuota.FreeTierOnly）0 毫秒短路与自动故障转移；\n3. 研发多进程沙箱硬隔离与看门狗回收机制（agent/subagent.py，净增 +759 行）；\n4. 重构复杂浏览器原生事件链模拟与瞬态 SoM 视觉标注淡出（tools/browser/worker.py，净增 +2,021 行）；\n5. 研发会话增量水位检查点（落盘提速 16 倍）与开机断点自愈续接通知栏；\n6. 打造微信移动端双向通信与远程审批闭环（channels/weixin.py，净增 +317 行）；\n7. 完整重构现代化工作台 UI（六态状态条、独立设置窗口、35格用量与真实目录价热力看板）。",
+      "evoLearned": "1. 协议级自愈认知：识别百炼403（FreeTierOnly）配额耗尽，0ms短路重试无缝故障转移；\n2. 读写分离热计算：只读探查建L1热缓存+长连接，键鼠写操作精准失效，获0.15ms极速；\n3. 动态人机协同：高危操作主动推微信审批卡片，手机秒级放行形成本地闭环；\n4. 终生经验自进化：高频成功路径自动蒸馏为Skill，夜间自反思剪枝冲突记忆。",
+      "thirdParty": "1. 算力与大语言模型：\n- 中国联通云（星罗算力调度）：MiniMax-M2.5（高并发主脑规划与复杂编排）、DeepSeek-V4-Flash（长程深度代码生成与推理）、aisp-auto-route（智能自适应路由）；\n- 阿里百炼（DashScope API）：qwen3.8-max-0902（旗舰多模态）、qwen3.8-flash（毫秒级极速工具调用与瞬态视觉）、deepseek-v4.1-flash-1017（思维链CoT逻辑规划）、kimi-k3.1-pro（超长上下文分析）；\n\n2. 核心第三方开源框架：\n- Playwright（微软开源）：现代 Web 自动化底层驱动，注入原生事件链支持 SPA 交互；\n- pywinauto / pyautogui：Windows UIA（UI Automation）桌面无障碍树探测与全局键鼠模拟；\n- Bottle / Gevent / PyWebView：轻量级本地事件总线、原生独立设置弹窗与低开销异步服务端；\n- 微信 iLink/ClawBot 协议栈与 qrcode：移动端双向长轮询、二维码扫码连接与高危审批通信；\n- pytest / jsdom：用于双级热计算、UI组件生命周期与沙箱安全硬化的自动化回归测试套件；\n\n3. 辅助开发与代码硬化工具：\n- Google Antigravity ：用于 42 小时现场极速架构重构与静态安全审计。",
+      "evoRollback": "五级安全自愈与回退防线：\n1. 模型：多云备用链（百炼/移动云/爱评）逐级熔断降级，异常兜底；\n2. 缓存：旁路开关（use_cache=False）+60s TTL，异常退直连；\n3. 进程：多进程沙箱看门狗，内存超限软中断，超时强杀释放租约；\n4. 存储：SQLite WAL事务快照，开机Resume Bar断点回退；\n5. 协同：微信审批300s超时自动否决与状态回滚。",
+      "projectName": "另一个我"
+    },
+    "ppt_file_id": "632b0582-606d-42b3-97b9-aa00119bf1a4",
+    "video_file_id": null,
+    "final_ppt_file_id": null,
+    "submitted_at": "2026-11-14T20:21:05.693+00:00",
+    "updated_at": "2026-11-14T20:21:05.693+00:00"
+  },
+  {
+    "team_id": "bd78cce3-966b-4daf-b759-aab46dcee614",
+    "fields": {
+      "extra": "在线体验：Pw\nhttps://49.232.4.248:80/visit/fkQdkifayY6kqyeiKPVzKSyYOaY2pfOaY-uS",
+      "summary": "让人才像 API 一样输送到适配企业",
+      "priorWork": "项目起始材料包括赛题说明、产品需求蓝图、岗位匹配评分参考代码及其测试。候选人访谈、简历解析、档案授权、企业工作台和手机演示入口的后续实现，可在该提交至比赛版的开发记录中查看。",
+      "thirdParty": "开发工具：OpenAI Codex，用于辅助编程、测试和排查问题。\n\n模型与接口：通过硅基流动 API 调用通义千问 Qwen3.6-27B，整理简历并生成访谈追问；调用 Qwen3-VL 识别简历图片，使用 BGE-M3 为岗位匹配建立检索索引。DeepSeek API 用于搜索和读取公开网页。\n\n开源组件：React、TypeScript 和 Vite 用于网页开发；Fastify 和 SQLite 用于后台服务与数据存储；Mammoth 和 PDF.js 用于读取 Word 和文字版 PDF；Playwright 用于浏览器测试。\n\n演示数据：使用项目准备的虚构简历和虚构经历。官方样例展示系统实测保存的解析报告和访谈回放。",
+      "projectName": "同频 AI 招聘平台"
+    },
+    "ppt_file_id": "539dbfdc-b6f4-42bd-9dbb-5ef43c5b543d",
+    "video_file_id": "b0687af6-fab2-4259-b9c6-c8191b93164a",
+    "final_ppt_file_id": null,
+    "submitted_at": "2026-11-14T18:17:38.903+00:00",
+    "updated_at": "2026-11-14T18:17:38.903+00:00"
+  },
+  {
+    "team_id": "bd7a444e-f08d-4363-895e-18a71d83136b",
+    "fields": {
+      "summary": "予舍的话就是一个房屋设计联动装修队的一个",
+      "priorWork": "无",
+      "thirdParty": "开发阶段使用两款 AI 工具辅助完成项目：一是 Trae，字节跳动出品的 AI 原生 IDE（[trae.cn](https://trae.cn)），用于代码编写、补全、调试与问题排查；二是 WorkBuddy，腾讯云 CodeBuddy 团队出品的 AI Agent 桌面工作台（workbuddy.ai），用于需求梳理、文案与文档材料生成及代码网页任务的辅助规划。",
+      "projectName": "予舍-AI装修智能体平台"
+    },
+    "ppt_file_id": "2de19a82-097c-4a82-9e62-d7169e6ea9c2",
+    "video_file_id": "73b21fa4-4eac-4be2-803d-6b1f75275075",
+    "final_ppt_file_id": null,
+    "submitted_at": "2026-11-14T17:27:19.31+00:00",
+    "updated_at": "2026-11-14T17:27:19.31+00:00"
+  },
+  {
+    "team_id": "c53250f4-bbc0-459e-90b7-7de91a686dc4",
+    "fields": {
+      "summary": "一个本地优先、受预算约束的研究智能体模型",
+      "evoMetric": "具体比的是三件事：一是版本新旧，版本号越高，说明它建立在越多轮迭代之上，理应更成熟；二是该版本沉淀了多少经过独立复核的证据，证据越多、越被验证，这个版本就越可靠，越值得下一轮沿用；三是方法经验是否修正了上一轮的偏差，即这一版本是不是比上一版更少犯错、更贴近问题的正确解法。\n新版本诞生于旧版本之上，且自带父版本指针，于是你能看清每一次迭代具体在前一版的基础上改了什么、补了什么。",
+      "priorWork": "无",
+      "evoLearned": "系统学以下两类记忆:\n事实记忆代表对某一个具体研究对象的认识，它只在满足硬门槛后才被保存：即该认识在本轮被正式引用、并且有实际证据支撑。这条门槛是为了防止把没核实、没依据的东西当知识学进去。\n方法经验代表\"这一类事该怎么做\"的可复用知识。它被固化成只读的版本，并自动成为下一轮默认采用的方法。新一轮开始时，系统按新问题的关键词对记忆打分，只召回与当前问题最相关的经验，作为起跑的方向提示。",
+      "thirdParty": "deepseek v4.1 flash\ngrok 4.7\ngpt 5.6\ncodex cursor",
+      "evoRollback": "回退的最小单位是\"方法版本\"，入口是手动切换当前生效版本。采取以下方式。\n1.版本只读、追加式。每次发布都新建一个版本文件，绝不覆盖旧版本。所以 v1、v2、v3 会一直保留在磁盘上，历史不丢，随时能切回任何旧版本。\n2.指针切换。系统只用一个指针文件记录\"当前用哪个版本\"。回退的本质就是把指针指回某个较早的版本号。另外每个版本都记录了它的\"父版本\"，所以你能沿着版本链一路回溯。",
+      "projectName": "research loop"
+    },
+    "ppt_file_id": "9c2aedb7-2c4e-4968-a91d-e7ecf68b813b",
+    "video_file_id": null,
+    "final_ppt_file_id": null,
+    "submitted_at": "2026-11-14T19:00:38.605+00:00",
+    "updated_at": "2026-11-14T19:00:38.605+00:00"
+  },
+  {
+    "team_id": "cdf12130-dc48-4aac-92a9-18d375d9817a",
+    "fields": {
+      "summary": "用双轮分离顶片，以水平销和竖直销定位两组",
+      "evoMetric": "比较 U 形支架下放时与已套销螺母的最大 CAD 交叠体积。两条路径各在相同的 7 个高度取样，原位直降的最大交叠约为 1,949.5 mm³，右偏 28 mm 再下放的最大交叠为 0 mm³。",
+      "priorWork": "无",
+      "evoLearned": "玩具车轮试推发现，橡胶轮能先把顶片推出，给夹指留出伸入空间。我们据此做成带弹性摆臂的双轮送料原型。水平工位先套螺母，再让支架右偏落底、贴底滑入。竖直工位把销高从 110 mm 改为 40 mm，保留 15 mm 锥形导入段，供冲压片和带法兰圆柱沿同一根销依次对孔。",
+      "thirdParty": "Chatgpt,Claude",
+      "evoRollback": "卡片或一次带出两片时，停轮清料，再单片试送。支架卡住时，先停止推进，确认夹持稳定、退路畅通后，贴底向右退回下放点，再抬离工装。圆柱未对准销尖时，停止下放，沿竖直方向退回后重新对孔。夹持或退路无法确认时，停机后人工复位。",
+      "projectName": "津兆机电双工位机器人装配"
+    },
+    "ppt_file_id": "ff566e45-5809-4276-b224-9b9d75c0d3ce",
+    "video_file_id": "10d78ca8-466b-4f91-82d2-e61dc122810d",
+    "final_ppt_file_id": null,
+    "submitted_at": "2026-11-14T23:59:24.431+00:00",
+    "updated_at": "2026-11-14T23:59:24.431+00:00"
+  },
+  {
+    "team_id": "d3821cda-2080-497c-a3e4-030b8ce2ee4d",
+    "fields": {
+      "summary": "多智能体协同驱动的自主研究系统",
+      "priorWork": "无",
+      "thirdParty": "千问2.5、Deepseek_v4_pro\n数据：https://www.kaggle.com/competitions/store-sales-time-series-forecasting/overview\n工具：codex",
+      "projectName": "LazyResearch"
+    },
+    "ppt_file_id": "f648c546-0321-464d-a836-e6c0e5f35f39",
+    "video_file_id": "716d3027-e27e-4dc1-8d25-70c37e883b39",
+    "final_ppt_file_id": null,
+    "submitted_at": "2026-11-14T16:23:16.313+00:00",
+    "updated_at": "2026-11-14T16:23:16.313+00:00"
+  },
+  {
+    "team_id": "d7510806-e50c-493c-863b-4e31c61bef5f",
+    "fields": {
+      "summary": "DSH迁移、多Agent协作与NPU部署",
+      "priorWork": "无",
+      "thirdParty": "原粒与 Dopame 企业提供的代码库以及 numpy 等常见 Python 库",
+      "projectName": "Dopame✖️DSH"
+    },
+    "ppt_file_id": "e12fa41e-23ff-469c-95e9-389a560e66e3",
+    "video_file_id": null,
+    "final_ppt_file_id": null,
+    "submitted_at": "2026-11-14T19:09:55.776+00:00",
+    "updated_at": "2026-11-14T19:09:55.776+00:00"
+  },
+  {
+    "team_id": "d7d56b61-e550-4162-bb75-9b28cc35fcc0",
+    "fields": {
+      "summary": "验证器驱动的大小模型协同科研 Agent",
+      "priorWork": "无",
+      "thirdParty": "1. 第三方开源框架与代码\n复用 DeerFlow 2.x 的对话、工作空间和前端能力，扩展大小模型协同展示。VELA 的研究控制器、验证器和实验账本由团队独立实现。项目使用 FastAPI、NumPy、Matplotlib 等 Python 开源库，兼容 vLLM 本地推理，正式演示中的两档模型均通过云端 API 调用。DeerFlow · vLLM\n2. 第三方模型与服务\nQwen3.6-35B-A3B 负责生成候选和改进方案，DeepSeek-V4.1-Flash 按需提供 Hint 或 Solve。两款模型均通过硅基流动 API 调用。硅基流动\n3. 数据与评测\n圆形装填和余弦相似度 Top-K 优化使用自建测试、合成输入和自动验证规则。论文分析目前用合成材料验证流程。项目保留模型请求、候选代码、实验账本和复测结果，便于追溯。\n4. AI 辅助开发\nChatGPT、Claude 等工具辅助调研、方案讨论和文档整理。团队负责核心实现、实验验证和交付，并对 AI 生成内容进行检查和测试。",
+      "projectName": "VELA"
+    },
+    "ppt_file_id": "022f4c53-3d1c-43a0-b567-0536d88a658e",
+    "video_file_id": "2f368310-afe7-4a1e-9253-afd6d79bd3b5",
+    "final_ppt_file_id": null,
+    "submitted_at": "2026-11-14T17:00:45.299+00:00",
+    "updated_at": "2026-11-14T17:00:45.299+00:00"
+  },
+  {
+    "team_id": "df114827-8ae4-4b3d-8357-8c57f6dfcba0",
+    "fields": {
+      "summary": "在R120NPU上优化算子与调度加速推理",
+      "priorWork": "无",
+      "thirdParty": "无",
+      "projectName": "原粒·NPU 选择与采样算子开发"
+    },
+    "ppt_file_id": "8158cec3-f56d-48b4-b541-db4759e12ecc",
+    "video_file_id": null,
+    "final_ppt_file_id": null,
+    "submitted_at": "2026-11-14T23:59:13.017+00:00",
+    "updated_at": "2026-11-14T23:59:13.017+00:00"
+  },
+  {
+    "team_id": "e0c4bbe4-1694-4c28-8713-32fd68bc39b7",
+    "fields": {
+      "summary": "让招聘决策有据可循的AI人才评估平台",
+      "evoMetric": "采用固定的 20 份合成简历及人工标注集，对比不同版本的简历关键信息抽取效果。\n\n主要比较指标：\n1. Micro-Precision：微平均精确率。\n2. Micro-Recall：微平均召回率。\n3. Micro-F1：微平均 F1 值。\n4. Claim 原文定位通过率：模型提取的关键主张能否准确对应简历原文。\n\n通过 TP、FP、FN 计算评估指标，观察迭代前后的信息抽取质量与可追溯性。",
+      "priorWork": "开赛前已有内容：\n\n1. TTC 早期 Vue 3 前端演示壳，对应初始提交 `60dcea6`（feat: initialize TTC recruitment frontend）。\n2. 已有 AI AFS 招聘筛选流程及相关参考代码，作为早期业务逻辑与接口设计参考。\n\n开赛前尚未形成完整可运行的产品闭环，尚无当前版本的 FastAPI `/api/v1` 后端、PostgreSQL 数据持久化、HR 与候选人双端协同、实时 AI 语音面试以及经历级数据集生成流水线。\n\n本次比赛主要在既有基础上完成架构升级、前后端集成、AI 能力接入及核心业务流程实现。",
+      "evoLearned": "本次开发让我们认识到，AI 产品不能停留在简单的大模型 API 调用。\n\n首先，模型输出必须有明确的数据结构和业务约束，不能直接把模型生成的内容当作事实。\n\n其次，招聘场景需要建立证据追溯机制，让每项关键主张都能够对应简历原文，并通过人工审核提高可信度。\n\n最后，实时语音 Agent 不仅需要模型具备对话能力，还需要处理用户打断、静默超时、设备权限、网络中断和授权撤回等实际工程问题。",
+      "thirdParty": "**AI 辅助开发工具：**\n- ChatGPT：需求分析、产品设计、技术架构讨论、代码调试及项目文档编写。\n- Claude Code：代码生成、跨文件修改、模块重构、Bug 修复及测试辅助。\n\n**大模型及 AI 服务：**\n- DeepSeek Chat API：用于 JD 解析与生成、简历信息抽取、匹配结果解释。\n- 阿里云百炼 DashScope / 通义千问 Realtime：用于授权式实时语音面试，通过后端 WebSocket 中转。\n- 可配置视觉语言模型 OCR 链：用于扫描版 PDF、图片简历的文字识别。\n- 项目内 resume-match 模型：用于简历与岗位的匹配推理。\n\n**第三方开发框架与基础设施：**\n- React 18、TypeScript、Vite、Tailwind CSS：前端开发。\n- Python、FastAPI、SQLAlchemy、Alembic：后端 API 与业务逻辑。\n- PostgreSQL：业务数据持久化。\n- MinIO / S3：文件对象存储。\n- Crossref API：根据简历中可定位的 DOI 检索论文元数据。\n\n**数据来源：**\n- 自建规则生成的合成简历数据与岗位知识库，覆盖 30 个岗位类别。\n- 当前 Pilot 数据包含 100 份模拟简历、742 个经历单元、1,035 道面试问题及 300 条递进式追问链。\n- 简历匹配模块还使用项目 resume-match 目录中的 Resume.csv、resume_zh.jsonl、jobs_24.yaml 等既有数据资产。\n\n数据集中的模拟候选人均为虚构实体，不使用真实个人简历。相关既有数据资产的原始来源及授权情况以对应数据文件的许可信息为准。",
+      "evoRollback": "采用 Git 分支开发与小步提交机制，保留每个阶段可运行的代码基线。\n\n开发新功能时使用独立功能分支，完成模块验证后再合并至 main。发生功能回归时，优先使用 `git revert` 撤销问题提交，而不是直接重置整个仓库。\n\n实际开发中曾出现工作台视觉重做影响原有页面体验的问题，团队通过提交 `b58a341`（revert: 回滚工作台视觉重做）撤销该次修改，恢复原有稳定界面。",
+      "projectName": "TTC才多对——AI赋能招聘与人才挖掘"
+    },
+    "ppt_file_id": "533c6aa2-95be-4eef-98ff-d19ed30fa13c",
+    "video_file_id": null,
+    "final_ppt_file_id": "cc24c2bd-c1a6-4751-9b3a-38a6ff4ce99a",
+    "submitted_at": "2026-11-14T16:17:45.015+00:00",
+    "updated_at": "2026-11-14T16:17:45.015+00:00"
+  },
+  {
+    "team_id": "e5fed9d9-2d86-4661-a478-3fb6782df053",
+    "fields": {
+      "extra": "项目说明：https://github.com/chenqihao91/superarchi/blob/acde/docs/SuperArchi-%E9%A1%B9%E7%9B%AE%E8%AF%B4%E6%98%8E.md\n源码：就在这个分支里，例如应用配置 https://github.com/chenqihao91/superarchi/blob/acde/apps/editor/acde.config.jsonc，AI 团队后端 https://github.com/chenqihao91/superarchi/tree/acde/apps/editor/lib/agent",
+      "summary": "建筑师的Computer AI",
+      "evoMetric": "比较的主指标是「验收率」：AI 团队做完一个任务后，人点「验收通过」\n而不是「撤回」的比例。辅助指标有四个：校核员工打回返工的比例、\n每个任务里工具调用被拒绝的次数、每个任务用的步数、验收后人又手动改了多少。\n\n这些数字的来源现在已经有了：每次任务里，校核是否通过、哪些工具调用被拒、人最后点了验收还是撤回，系统都会产生并显示在侧边栏里。",
+      "priorWork": "无",
+      "evoLearned": "每次任务结束后由一个「复盘」角色读工作日志，把反复出现的问题\n写成某个员工的一条经验，或者提议调整某个员工能用的工具，经人批准后\n加进该员工下次任务的说明里。一个来自真实运行的例子（人工读日志总结的，不是系统自己学到的）：让团队「布置双床房」时，室内员工按 1.0×2.0 米的单人床去规划，放下去才发现素材库里的单人床是 1.5×2.5 米，被校核员工打回。\n对应的经验是「放家具前先查尺寸」",
+      "thirdParty": "【第三方代码】\n1. 上游项目：Pascal Editor（https://github.com/pascalorg/editor），MIT 协议，\n   版本为 main 分支提交 559c0d1（2026-11-14）。我们的仓库 fork 自上游并保留\n   全部提交历史，比赛期间的改动都在 acde 分支：\n   https://github.com/chenqihao91/superarchi\n2. 上游自带的开源依赖（未改动，完整清单见仓库 package.json 和 bun.lock）：\n   Next.js、React、three.js、React Three Fiber、Drei、Zustand、Zod、\n   Tailwind CSS、Radix UI、Lingui（均为 MIT）；manifold-3d（Apache-2.0）；\n   web-ifc（MPL-2.0）；MCP SDK（@modelcontextprotocol/*，Apache-2.0）；\n   Geist 字体（SIL OFL）。\n3. 上游自带的第三方插件（均声明 MIT）：Mint、Bones、Environment、\n   Bath Space、Landscape、Pool、Streetscape、Trees、WebXR、ez-tree。\n4. 比赛期间新增的依赖：\n   - @dopame/acde-api 0.0.11（Return AI 官方 SDK）\n   - @modelcontextprotocol/client（Apache-2.0），应用后端在进程内调用 AI 接口\n   - @iconify-json 图标数据包 8 套（carbon、charm、icon-park-outline、lucide、\n     mdi、ph、qlementine-icons、vaadin，各自的开源协议），仅构建时使用\n   - sharp（Apache-2.0），仅构建时用于转换贴图格式\n\n【模型】\n应用本身不内置任何模型。内置的 AI 团队通过 OpenAI 兼容接口调用外部大模型，\n接口地址、模型名和密钥由用户在应用里填写。开发测试时接的是 DeepSeek 的接口。\n【正式演示用的模型：请确认】\n\n【数据】\n没有使用外部数据集，也没有训练或微调模型。应用里的家具",
+      "evoRollback": "已实现的一层是单次任务的回退：AI 团队开工前，系统保存一份场景快照；\n做完后人可以点「撤回」，场景整体回到这句话之前的样子，\n打开着的 2D、3D 视图同步恢复。校核员工发现问题时也会把任务打回返工一轮。",
+      "projectName": "Super Archi"
+    },
+    "ppt_file_id": "e3fb7516-7349-4866-8988-5f9c6d42ba66",
+    "video_file_id": "19b81590-4aaf-4f64-b120-1b00742ff570",
+    "final_ppt_file_id": null,
+    "submitted_at": "2026-11-14T22:21:59.248+00:00",
+    "updated_at": "2026-11-14T22:21:59.248+00:00"
+  },
+  {
+    "team_id": "eb07c065-37ec-4c6a-9124-cd2e50155c41",
+    "fields": {
+      "summary": "HR 需求梳理、简历初筛、AI 电话沟通",
+      "evoMetric": "用同一批岗位和候选人，比三件事：面试问题是否更清楚、重复追问是否更少、处理同一份简历是否更省时间。新增岗位时，再看能从已有的人才库中找回多少合适的人。用质量和效率的变化证明进步。",
+      "priorWork": "无",
+      "evoLearned": "记住候选人已经回答和更正的信息，让下一问更有针对性；沉淀经过专家审核的提问方法，让后续面试有经验可用；保留暂未匹配的人才，让下一次招聘有积累可用。每次任务都为下一次留下价值。",
+      "thirdParty": "使用 React、Ant Design 构建前端，FastAPI、SQLAlchemy、PostgreSQL 支撑后端，Pi Agent 框架及 pi-web-access 插件用于背景研究，pypdf、docx、jsPDF 用于文档处理。\n模型：预留兼容 OpenAI 协议的大模型接口，尚未固定具体模型，真实服务待验证。\n数据：使用自建虚构演示与测试数据，以及用户提供的业务模板和提示词，未引入第三方训练数据集。\nAI 工具：使用 OpenAI Codex 辅助代码开发、检查与文档编写。",
+      "evoRollback": "新方法先审核再使用，发现问题立即停用；自动修改的问题必须再次检查，不合格就停止推进。事实更正保留历史版本，受影响的旧结论停止使用，重新计算、重新审核，避免错误继续传递。",
+      "projectName": "Cheetah猎报"
+    },
+    "ppt_file_id": "4554e884-8401-4ae1-9a4d-5379e9c24f4b",
+    "video_file_id": null,
+    "final_ppt_file_id": null,
+    "submitted_at": "2026-11-14T23:17:18.94+00:00",
+    "updated_at": "2026-11-14T23:17:18.94+00:00"
+  },
+  {
+    "team_id": "eb9de4d3-3b7f-40f7-a5b3-9b752422f8b8",
+    "fields": {
+      "summary": "一块会记住你、陪你一起持续进化的手表",
+      "evoMetric": "本项目属于长周期教育应用，不以单轮问答正确率或即时满意度作为核心指标。重点比较两次运行中：学习者状态识别、教学策略适配、引导式提问质量、学习反馈利用及策略更新情况。长期效果需通过连续学习后的前后测、延迟测验、知识迁移和独立解决问题能力进行验证。本次演示主要验证自进化机制，不夸大学习成效。请在第一次运行时，扮演一名完全不了解当前知识点的学生。",
+      "priorWork": "无",
+      "evoLearned": "Agent 不只是记住对话内容，而是逐步积累学习者的知识状态、理解困难和教学偏好。通过 Evaluator 评价学习表现，Reflection 反思教学策略，并将有效调整沉淀为可复用的 Teaching Skill，使后续教学能够根据学习者的实际反馈持续调整。",
+      "thirdParty": "**一、第三方开源代码及技术框架**\n1. **OpenTutor**\n   - 来源：https://github.com/zijinz456/OpenTutor\n   - 许可证：MIT License。\n   - 用途：作为项目基础技术底座，复用其已有的后端架构、AI Tutor、基础学习功能，并在此基础上进行二次开发。\n   - 相关技术栈包括 Next.js、React、TypeScript、Tailwind CSS、FastAPI、Python、SQLite 等，具体依赖随 OpenTutor 原始代码库使用。\n\n**二、AI 模型及服务**\n\n1. **DeepSeek**\n   - 来源：https://platform.deepseek.com/\n   - 用途：通过 API 为教育 Agent 提供大语言模型能力，支持教学交互、学习内容理解、回答评价及教学反思等功能。\n   - 具体模型版本以实际部署配置为准。\n\n2. **Qwen（通义千问）**\n   - 来源：https://help.aliyun.com/zh/model-studio/\n   - 用途：作为硬件音频模型方案，用于模型调用备选及系统兼容性支持。\n\n**三、数据来源**\n本项目使用项目成员本人真实使用数据，数据采集范围约为连续 2–3 天，主要包括：\n1. **个人日常对话数据**：来自真实个人日常交互记录，用于验证 Agent 对用户兴趣、偏好、个人习惯、重要事项及长期记忆的提取、归纳和更新能力。\n2. **真实课程纪要数据**：来自项目成员实际课程学习过程中的课堂记录及课程纪要，用于验证系统的知识提取、知识组织、学习内容积累及个性化教学支持能力。\n数据处理方式：所有数据在使用前经过人工筛选与脱敏处理，删除或隐去个人隐私信息、身份标识及本人不愿公开的内容，仅保留项目功能验证所需的信息。\n数据用途：用于测试个人第二大脑的长期记忆、用户画像构建、知识组织，以及自进化教育 Agent 的个性化学习支持能力。未使用第三方公开数据集。\n四、AI 辅助工具\nChatGPT：产品架构、教育学理论研究及教学机制设计。\nCodex：代码编写、项目改造及调试。\nHermes：开发任务执行及模块迭代。\nGrok Bot：技术讨论及资料分析。\nMuse：赛事日程ddl提醒。以及提供情绪价值",
+      "evoRollback": "采用版本化管理机制，保留原有稳定策略和历史版本。新策略经过评价后再更新；如果出现教学效果下降、策略异常或错误更新，可以回退至此前稳定版本，避免错误策略持续影响后续教学，并保留历史学习记录。",
+      "projectName": "MetaMind"
+    },
+    "ppt_file_id": "c220c423-b2f3-4d0f-9cbf-c394b82fa90e",
+    "video_file_id": "f9a31467-998a-445a-a22d-8bf922b6ec46",
+    "final_ppt_file_id": null,
+    "submitted_at": "2026-11-14T23:58:00.543+00:00",
+    "updated_at": "2026-11-14T23:58:00.543+00:00"
+  },
+  {
+    "team_id": "ed24744c-3760-423f-94f4-d6f5b3ff610b",
+    "fields": {
+      "summary": "服务于缺少Agent基础用户的视频工作台",
+      "priorWork": "无",
+      "thirdParty": "GitHub动画创作skill。用于后端视频生成辅助。\nAI工具， Codex grok WorkBuddy\n模型使用GPT系列。DeepSeek系列\n使用DSH作为项目Harness框架。",
+      "projectName": "讲界视频工作台"
+    },
+    "ppt_file_id": "a8dec755-4f5f-4f9f-860f-347f660d05c6",
+    "video_file_id": "e53de6d1-3fc2-4601-906e-f2ba6b2dbc2b",
+    "final_ppt_file_id": "8aefdf5f-3109-43fa-9b43-445a660fcf4f",
+    "submitted_at": "2026-11-14T23:42:59.263+00:00",
+    "updated_at": "2026-11-14T23:42:59.263+00:00"
+  },
+  {
+    "team_id": "ede9e35b-435f-40a8-ab6f-4c107c37e748",
+    "fields": {
+      "summary": "竞技游戏赛后AI复盘与POV社区",
+      "priorWork": "无",
+      "thirdParty": "AI工具:claudecode(帮助生成部分代码 以及完成前端部分的制作)",
+      "projectName": "优竞 Ugenius"
+    },
+    "ppt_file_id": "24297c37-342d-420b-9dda-530c4f35797f",
+    "video_file_id": null,
+    "final_ppt_file_id": null,
+    "submitted_at": "2026-11-14T15:54:50.191+00:00",
+    "updated_at": "2026-11-14T15:54:50.191+00:00"
+  },
+  {
+    "team_id": "f2dfdfbb-ca40-470d-8497-0da50dac0723",
+    "fields": {
+      "summary": "打开浏览器就能玩的动作小游戏合集",
+      "evoMetric": "比两版的玩法规模和试玩后记下的问题数。职业：第一版 4 个，第二版 12 个（6 个基础 + 6 个融合）；第二版还加了主城、迷宫闯关、技能树和开房间联机。试玩第一版后列了 20 条改动，试玩第二版后又记下 22 个问题，留给下一版改。",
+      "priorWork": "没看到开赛前的内容。仓库里的材料都是比赛期间的（「游戏改版意见.zip」里文件的保存时间）：11/14 14:57 第一版需求清单，15:08 投票定名，17:10 职业和技能树设计文档，19:18 第二版改动清单，20:22 第二版问题清单。仓库 11/14 21:01 建立，只有一个提交 5dbad38。\n（这一项是工作人员照仓库内容代填的）",
+      "evoLearned": "先把能玩的第一版做出来，自己玩一遍，把不满意的地方一条条写成清单再改，比一开始就想全快。还发现 AI 生成的像素图不能直接当游戏素材，要先统一像素大小，才做得成动画。",
+      "thirdParty": "代码：没有用第三方库。几款游戏都是单个 HTML 文件，画面用浏览器自带的 Canvas 画，百刃的音效用浏览器自带的 Web Audio。\n图片：仓库里「游戏改版意见.zip」的人物、武器、防具、boss 等参考图，是 11/14 晚上从必应图片搜索截的，里面还有 AI 生成的像素人物图，只拿来参考，没有放进游戏。\nAI 工具：从仓库材料看用到了（改进意见里写了人物参考图有 AI 生成的像素图）；具体用了哪些 AI 工具、用在哪几步，代填时没问到，以队员说的为准。\n（这一项是工作人员照仓库内容代填的）",
+      "evoRollback": "每一版都存成单独的 HTML 文件：index.html 是第一版，index(1).html 是第二版。新版出问题，就直接打开上一版的文件玩。",
+      "projectName": "源能斗士"
+    },
+    "ppt_file_id": "01ac1bb9-8b08-4535-9cdf-945256b7c672",
+    "video_file_id": null,
+    "final_ppt_file_id": null,
+    "submitted_at": "2026-11-14T17:20:34.46+00:00",
+    "updated_at": "2026-11-14T17:20:34.46+00:00"
+  },
+  {
+    "team_id": "fa38a9dd-3113-4f42-85a2-7571dcd12ebe",
+    "fields": {
+      "summary": "让想法有形，让Agent有方向。",
+      "priorWork": "无。除引用开源库外，其余内容均为42小时内自行完成。",
+      "thirdParty": "第三方代码与工具\n• Excalidraw（MIT）：底层画板、元素编辑及文件导入导出。\n• Mermaid、mermaid-to-excalidraw（MIT）：图表解析及可编辑元素转换。\n• React、React DOM（MIT）：界面与交互。\n• MCP SDK、Filesystem/Memory 服务：智能体工具通信与接入测试。\n• Zod：数据与参数校验。\n• Dopame acde/acdert、acde-api：原生运行、系统能力接入及打包。\n• heic-convert、libheif-js：HEIC 图片转换。\n• Vite、Rolldown、TypeScript及相关插件和类型包：构建、打包与类型检查。\n• Oxlint、Playwright、pngjs：代码检查、自动化测试与图片验证。\n• Node.js、Chrome、FFmpeg：后端运行、调试与视频导出。\n• HyperFrames、GSAP：宣传片制作与动画。\n模型与 AI 工具\n• DeepSeek：图表生成、画布理解、语音识别及草图转 UI。\n• OpenAI Codex、GitHub Copilot、Google Antigravity：辅助编程、调试、测试与文档整理。\n• OpenAI GPT Image、Google Nano Banana：图片素材生成与编辑。\n\n视觉素材\n• Apple SF Symbols：全部界面图标。\n• Unsplash：Valentin Lacoste、Howard Walsh 的摄影图片。\n• Excalidraw 随包字体：画布文字，包含 Excalifont、Xiaolai 等。\n• Apple PingFang SC：宣传片中文字体。",
+      "projectName": "Excalidraw+白板"
+    },
+    "ppt_file_id": "b8c9e629-588b-4ec5-bd90-f97872ce2f09",
+    "video_file_id": null,
+    "final_ppt_file_id": null,
+    "submitted_at": "2026-11-14T23:50:22.986+00:00",
+    "updated_at": "2026-11-14T23:50:22.986+00:00"
+  }
+]

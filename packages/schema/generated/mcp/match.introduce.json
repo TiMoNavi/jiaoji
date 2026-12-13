@@ -1,9 +1,9 @@
 {
   "name": "match.introduce",
   "namespace": "match",
-  "status": "placeholder",
+  "status": "stable",
   "sideEffect": "ui",
-  "description": "（占位）发起介绍草稿；真正发送需要用户在界面上确认。",
+  "description": "为用户想认识的人起草一段开场介绍并打开 TA 的详情。只是草稿：发送由用户在界面上点“发送介绍请求”，对方本人确认后才会交换联系方式。你不能发送，也不要说已经发送。",
   "inputSchema": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "type": "object",
@@ -15,6 +15,7 @@
       },
       "note": {
         "type": "string",
+        "minLength": 1,
         "maxLength": 300
       }
     },
@@ -26,9 +27,25 @@
   "outputSchema": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "type": "object",
-    "propertyNames": {
-      "type": "string"
+    "properties": {
+      "draft_id": {
+        "type": "string",
+        "format": "uuid",
+        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+      },
+      "note": {
+        "type": "string"
+      },
+      "status": {
+        "type": "string",
+        "const": "draft"
+      }
     },
-    "additionalProperties": {}
+    "required": [
+      "draft_id",
+      "note",
+      "status"
+    ],
+    "additionalProperties": false
   }
 }

@@ -78,16 +78,19 @@ export function createAuthStore(db: Db, clock = () => new Date()) {
     async allow(key: string, max: number, window: number) {
       const now = clock();
       const expiresAt = new Date(now.getTime() + window);
+      // 原生 SQL 里的时间要自己转成字符串：postgres 驱动不收 Date，内存库 PGlite 会收，测试里发现不了
+      const nowText = sql`${now.toISOString()}::timestamptz`;
+      const expiresText = sql`${expiresAt.toISOString()}::timestamptz`;
       const [counter] = await db
         .insert(identityRateLimits)
         .values({ key, count: 1, expiresAt })
         .onConflictDoUpdate({
           target: identityRateLimits.key,
           set: {
-            count: sql`case when ${identityRateLimits.expiresAt} <= ${now} then 1
+            count: sql`case when ${identityRateLimits.expiresAt} <= ${nowText} then 1
               else least(${identityRateLimits.count} + 1, ${max + 1}) end`,
-            expiresAt: sql`case when ${identityRateLimits.expiresAt} <= ${now}
-              then ${expiresAt} else ${identityRateLimits.expiresAt} end`,
+            expiresAt: sql`case when ${identityRateLimits.expiresAt} <= ${nowText}
+              then ${expiresText} else ${identityRateLimits.expiresAt} end`,
           },
         })
         .returning({ count: identityRateLimits.count });

@@ -88,3 +88,4 @@
 任务 20 在 `packages/schema/src/blocks/p2.ts` 注册了 `stats`（数据卡）、`ask_me`（可以问我）、`stack`（技能与工具）、`quote`（引言），原有 P1 积木不变，详见 `packages/schema/CHANGELOG.md`。渲染已在 `packages/blocks` 实现，并有开发预览 `/dev/profile/blocks`。
 - 请求任务 22：Skill 可在访谈里按需使用这 4 个积木（字段说明由 guide 生成）；`stats` 每个数字必须问清口径，`ask_me` 适合线下破冰场景。
 - 2026-12-12（来自任务 20）：新增 P2 积木 `strengths`、`traits`，`ask_me` 增加可选 `topic` 与 `cloud` 变体，`BlockDefinition` 增加可选 `maxFacts`（写入时校验，词块类最多 5 条）。只增不改，详见 `packages/schema/CHANGELOG.md`。积木字典 `references/blocks.md` 已重新生成；写词块时一词一条事实（≤12 字），写 `ask_me` 时尽量带 `topic`；不要在页面上写“这场想认识”（D22）。
+- 2026-12-12（来自任务 31）：`ui.*` 五个工具已在 API 里实现（`apps/api/src/mcp/ui.ts`，按现有契约，`ui.ask_choice` 一次一个问题），MCP 路径 `/mcp/ui`，运行时自带。你们扩展 `ui.ask_choice`（多问题、`writes`）或新增 `ui.confirm_facts` 等时，改契约和这个文件即可；没有改动 `packages/schema` 里的 ui 契约。

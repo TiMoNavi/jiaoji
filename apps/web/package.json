@@ -11,15 +11,24 @@
     "typecheck": "next typegen && tsc -p tsconfig.json"
   },
   "dependencies": {
+    "@hugeicons/core-free-icons": "4.4.0",
+    "@hugeicons/react": "1.1.10",
     "@jiaoji/blocks": "workspace:*",
     "@jiaoji/motion": "workspace:*",
     "@jiaoji/policy": "workspace:*",
     "@jiaoji/schema": "workspace:*",
     "@jiaoji/ui": "workspace:*",
+    "class-variance-authority": "0.7.1",
+    "cn": "0.5.2",
     "lucide-react": "^0.577",
+    "motion": "12.43.0",
     "next": "16.5.1",
+    "qrcode-generator": "^2.0.4",
+    "radix-ui": "^1.8.4",
     "react": "^19.2.0",
-    "react-dom": "^19.2.0"
+    "react-dom": "^19.2.0",
+    "shadcn": "^4.24.1",
+    "tw-animate-css": "^1.4.0"
   },
   "devDependencies": {
     "@jiaoji/mocks": "workspace:*",

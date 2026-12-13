@@ -1,10 +1,13 @@
 import type { ToolDefinition, ToolNamespace } from "./define";
 import { MATERIAL_TOOLS } from "./material";
-import { EVENT_TOOLS, MATCH_TOOLS } from "./placeholders";
+import { EVENT_TOOLS } from "./event";
+import { MATCH_TOOLS } from "./match";
 import { PROFILE_TOOLS } from "./profile";
 import { UI_TOOLS } from "./ui";
 
 export * from "./define";
+export * from "./event";
+export * from "./match";
 export * from "./material";
 export * from "./placeholders";
 export * from "./profile";

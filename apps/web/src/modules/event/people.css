@@ -1,0 +1,180 @@
+/* 活动主页“都有谁”：人球、弹幕、闪现和名单。配色沿用首页的紫、蓝、粉和青柠。 */
+
+.ev-people { display: grid; gap: 10px; }
+.ev-people-head { display: grid; gap: 4px; }
+.ev-people-head h2 { font-size: 20px; font-weight: 800; letter-spacing: -0.01em; }
+.ev-people-head em {
+  font-style: normal;
+  background: linear-gradient(100deg, #5b3df5, #c13fd8 55%, #ff62bd);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.ev-people-head p { font-size: 14px; color: var(--ev-soft, #5b5775); }
+
+/* 舞台：弹幕在后，星球在中间 */
+.ev-orb-stage { position: relative; isolation: isolate; height: clamp(320px, 46vw, 400px); margin: 0 -8px; }
+.ev-orb { position: absolute; inset: 0; touch-action: none; cursor: grab; user-select: none; }
+.ev-orb:active { cursor: grabbing; }
+
+/* 中心发光的星球：渐变球体 + 呼吸的光晕 */
+.ev-orb-core {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: clamp(92px, 20vw, 128px);
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 32% 28%, rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0) 34%),
+    radial-gradient(circle at 70% 75%, rgba(63, 169, 255, 0.85), transparent 55%),
+    linear-gradient(140deg, #8b6bff, #5b3df5 40%, #c13fd8 75%, #ff62bd);
+  box-shadow:
+    0 0 0 10px rgba(123, 92, 255, 0.08),
+    0 0 60px 18px rgba(123, 92, 255, 0.35),
+    0 0 120px 40px rgba(255, 98, 189, 0.18),
+    inset -14px -18px 30px rgba(40, 10, 120, 0.35);
+  animation: ev-orb-breathe 5s ease-in-out infinite;
+  pointer-events: none;
+}
+.ev-orb-core i {
+  position: absolute;
+  inset: -28%;
+  border-radius: 50%;
+  background: conic-gradient(from 0deg, transparent, rgba(217, 248, 95, 0.4), transparent 30%, rgba(63, 169, 255, 0.35), transparent 60%, rgba(255, 98, 189, 0.35), transparent);
+  filter: blur(18px);
+  animation: ev-orb-turn 14s linear infinite;
+  z-index: -1;
+}
+@keyframes ev-orb-breathe { 50% { scale: 1.06; } }
+@keyframes ev-orb-turn { to { rotate: 1turn; } }
+
+/* 两道倾斜的轨道线，像首页那颗星球的光环 */
+.ev-orb-ring {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: min(88%, 440px);
+  aspect-ratio: 1 / 0.32;
+  translate: -50% -50%;
+  rotate: -14deg;
+  border-radius: 50%;
+  border: 1.5px solid transparent;
+  background: linear-gradient(90deg, rgba(123, 92, 255, 0.55), rgba(63, 169, 255, 0.4), rgba(255, 98, 189, 0.5)) border-box;
+  -webkit-mask: linear-gradient(#000 0 0) padding-box exclude, linear-gradient(#000 0 0);
+  mask: linear-gradient(#000 0 0) padding-box exclude, linear-gradient(#000 0 0);
+  opacity: 0.55;
+  pointer-events: none;
+}
+.ev-orb-ring-2 { width: min(70%, 340px); rotate: 22deg; opacity: 0.35; }
+
+/* 球面上的人 */
+.ev-orb-person {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 11px 3px 3px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.82);
+  box-shadow: 0 6px 18px -10px rgba(70, 40, 160, 0.55), 0 0 0 1px rgba(91, 61, 245, 0.08);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  font-size: 13.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  color: #17142e;
+  will-change: transform, opacity;
+  transition: box-shadow 0.4s, background 0.4s, color 0.4s;
+}
+.ev-orb-person b {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+}
+.ev-orb-person[data-back] { color: transparent; padding-right: 3px; gap: 0; font-size: 0; }
+.ev-orb-person[data-organizer] { box-shadow: 0 6px 18px -10px rgba(70, 40, 160, 0.55), 0 0 0 1.5px rgba(91, 61, 245, 0.45); }
+/* 被点亮的那位：彩色光圈 + 放大 */
+.ev-orb-person[data-spot] {
+  color: #fff;
+  font-size: 14px;
+  padding-right: 13px;
+  gap: 6px;
+  background: linear-gradient(100deg, #5b3df5, #b43fe0 55%, #ff62bd);
+  box-shadow: 0 0 0 4px rgba(217, 248, 95, 0.55), 0 0 32px 8px rgba(180, 63, 224, 0.5);
+  animation: ev-spot 2.6s ease-out;
+}
+@keyframes ev-spot { 0% { filter: brightness(1.6); } 30% { filter: brightness(1); } }
+
+/* 看不到名单时的匿名光点 */
+.ev-orb-dot {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fff, #a58bff 45%, #5b3df5);
+  box-shadow: 0 0 12px 2px rgba(123, 92, 255, 0.45);
+}
+
+/* 背后的弹幕：三条道，名字慢慢飘过，两头淡出 */
+.ev-orb-lanes {
+  position: absolute;
+  inset: 8% 0;
+  z-index: -1;
+  display: grid;
+  align-content: space-between;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent);
+  pointer-events: none;
+}
+.ev-orb-lane { overflow: hidden; }
+.ev-orb-track {
+  display: flex;
+  gap: 34px;
+  width: max-content;
+  animation: ev-drift calc(38s + var(--lane) * 9s) linear infinite;
+  animation-direction: var(--dir, normal);
+}
+.ev-orb-lane:nth-child(2) .ev-orb-track { --dir: reverse; padding-left: 80px; }
+.ev-orb-track span { font-size: 15px; font-weight: 700; color: rgba(91, 61, 245, 0.16); }
+.ev-orb-lane:nth-child(2) span { color: rgba(255, 98, 189, 0.16); }
+.ev-orb-lane:nth-child(3) span { color: rgba(63, 169, 255, 0.18); }
+@keyframes ev-drift { to { translate: -50% 0; } }
+
+/* 闪现的一句话 */
+.ev-orb-flash { position: absolute; left: 0; right: 0; bottom: 4px; min-height: 24px; text-align: center; font-size: 14px; font-weight: 600; color: #4330b8; pointer-events: none; }
+.ev-orb-flash span { display: inline-block; padding: 3px 14px; border-radius: 99px; background: rgba(255, 255, 255, 0.7); animation: ev-flash 2.6s ease-out both; }
+@keyframes ev-flash { 0% { opacity: 0; translate: 0 8px; filter: blur(4px); } 14%, 78% { opacity: 1; translate: 0 0; filter: none; } 100% { opacity: 0; translate: 0 -6px; } }
+
+/* 名单 */
+.ev-people-list { display: grid; gap: 12px; }
+.ev-people-list ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 8px; }
+.ev-people-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 8px 10px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.6);
+  box-shadow: 0 0 0 1px rgba(91, 61, 245, 0.06);
+  font-size: 14px;
+}
+.ev-people-list li span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ev-people-list li b { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; color: #fff; font-size: 12.5px; font-weight: 700; }
+.ev-people-list li small { flex: none; margin-left: auto; padding: 1px 7px; border-radius: 99px; background: #efebff; color: #5b3df5; font-size: 11px; font-weight: 600; }
+.ev-people-more { justify-self: center; }
+
+@media (prefers-reduced-motion: reduce) {
+  .ev-orb-core, .ev-orb-core i, .ev-orb-track, .ev-orb-person[data-spot], .ev-orb-flash span { animation: none; }
+}

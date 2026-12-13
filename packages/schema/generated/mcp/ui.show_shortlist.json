@@ -1,0 +1,29 @@
+{
+  "name": "ui.show_shortlist",
+  "namespace": "ui",
+  "status": "stable",
+  "sideEffect": "ui",
+  "description": "展示用户标记过“想认识”的人和起草过的介绍草稿（候选夹）。用户问“我都选了谁”时用。",
+  "inputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {}
+  },
+  "outputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "directive_id": {
+        "type": "string"
+      },
+      "delivered": {
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "directive_id",
+      "delivered"
+    ],
+    "additionalProperties": false
+  }
+}

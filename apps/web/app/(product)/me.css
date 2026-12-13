@@ -1,0 +1,119 @@
+/* 个人主页：封面 + 头像 + 数字，下面是 AffectUI 的标签和行式卡片。移动端优先，≥900px 画像页是“海报 | 编辑”两栏。 */
+.tp-page.ev.ap:has(> .mp) { padding: 0; }
+.tp-page.ev.ap > .mp { display: grid; gap: 16px; max-width: 1040px; margin: 0 auto; padding: 0 0 72px; }
+@media (min-width: 900px) { .tp-page.ev.ap > .mp { padding: 28px 28px 80px; gap: 20px; } }
+.mp h1 { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 24px; line-height: 1.25; overflow-wrap: anywhere; }
+.mp h2 { font-size: 15px; font-weight: 600; color: var(--strong, #111); }
+.mp-loading { display: grid; gap: 14px; padding: 16px; }
+
+/* ===== 顶部 ===== */
+.mp-hero { position: relative; background: rgba(255, 255, 255, 0.72); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); box-shadow: 0 0 0 1px rgba(91, 61, 245, 0.07), 0 26px 54px -38px rgba(70, 40, 160, 0.6); overflow: hidden; }
+@media (min-width: 900px) { .mp-hero { border-radius: 28px; } }
+@media (max-width: 899px) { .mp-hero { border-radius: 0 0 26px 26px; } }
+.mp-cover { position: relative; height: 128px; overflow: hidden; background: linear-gradient(115deg, #5b3df5 0%, #9b4dff 45%, #ff7ac6 100%); }
+@media (min-width: 900px) { .mp-cover { height: 164px; } }
+.mp-orb { position: absolute; border-radius: 50%; }
+.mp-orb-1 { width: 220px; height: 220px; right: -40px; top: -90px; background: radial-gradient(circle at 35% 35%, rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0) 68%); }
+.mp-orb-2 { width: 160px; height: 160px; left: 22%; bottom: -90px; background: radial-gradient(circle, #d9f85f 0%, rgba(217, 248, 95, 0) 68%); opacity: 0.85; }
+.mp-orb-3 { width: 120px; height: 120px; left: -30px; top: -40px; background: radial-gradient(circle, rgba(61, 220, 255, 0.7), rgba(61, 220, 255, 0) 70%); }
+
+.mp-hero-body { position: relative; display: grid; grid-template-columns: auto 1fr; gap: 0 18px; padding: 0 20px 18px; align-items: start; }
+@media (min-width: 900px) { .mp-hero-body { grid-template-columns: auto 1fr auto; padding: 0 32px 22px; gap: 0 24px; } }
+.mp-avatar { position: relative; margin-top: -44px; width: 96px; height: 96px; padding: 0; border-radius: 50%; cursor: pointer; background: #fff; box-shadow: 0 0 0 4px #fff, 0 14px 28px -12px rgba(50, 30, 140, 0.6); }
+@media (min-width: 900px) { .mp-avatar { margin-top: -56px; width: 116px; height: 116px; } }
+.mp-avatar-img { display: grid; place-items: center; width: 100%; height: 100%; border-radius: 50%; overflow: hidden; background: linear-gradient(135deg, #7b5cff, #c35cff 60%, #ff62bd); color: #fff; font-weight: 800; font-size: 40px; }
+.mp-avatar-img em { font-style: normal; }
+.mp-avatar-img .tp-photo { width: 100%; height: 100%; max-width: none; }
+.mp-avatar-badge { position: absolute; right: 2px; bottom: 4px; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; font-size: 13px; color: #fff; background: #5b3df5; box-shadow: 0 0 0 3px #fff; }
+.mp-who { min-width: 0; padding-top: 12px; display: grid; gap: 4px; align-content: start; }
+.mp-role { font-size: 14px; color: #3a3850; overflow-wrap: anywhere; }
+.mp-handle { font-size: 12.5px; color: #8a879c; }
+.mp-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.mp-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+.mp-actions > * { flex: 1 1 auto; justify-content: center; }
+@media (min-width: 900px) { .mp-actions { grid-column: auto; margin-top: 0; padding-bottom: 4px; flex-wrap: nowrap; align-self: end; } .mp-actions > * { flex: none; } }
+
+.mp-stats { display: grid; grid-template-columns: repeat(3, 1fr); border-top: 1px solid rgba(30, 20, 80, 0.07); }
+.mp-stats > div { display: grid; gap: 2px; padding: 14px 4px; text-align: center; }
+.mp-stats > div + div { border-left: 1px solid rgba(30, 20, 80, 0.06); }
+.mp-stats dd { font-size: 20px; font-weight: 700; letter-spacing: -0.02em; color: #1d1a3a; }
+.mp-stats dt { font-size: 12px; color: #8a879c; }
+
+/* ===== 标签（AffectUI 的 Segmented Control，下划线样式）===== */
+.mp-tabs { padding: 0 16px; border-bottom: 1px solid rgba(30, 20, 80, 0.07); margin: 0 16px; padding: 0; }
+@media (min-width: 900px) { .mp-tabs { margin: 0; } }
+
+/* ===== 行式卡片：左边名字和说明，右边控件（同 AffectUI 的 Settings / Profile）===== */
+.mp-page, .mp-profile { padding: 0 16px; }
+@media (min-width: 900px) { .mp-page, .mp-profile { padding: 0; } }
+.mp-page { display: grid; gap: 12px; max-width: 760px; }
+.mp-head { margin-top: 12px; }
+.mp-head h2 { margin: 0; }
+.mp-head p { margin: 2px 0 0; font-size: 13px; line-height: 20px; color: var(--muted, #6e6c7e); max-width: 520px; }
+.mp-head-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.mp-card { border-radius: 16px; background: rgba(255, 255, 255, 0.78); box-shadow: 0 0 0 1px rgba(91, 61, 245, 0.07), 0 18px 40px -34px rgba(70, 40, 160, 0.5); }
+.mp-card.mp-form { display: grid; gap: 14px; padding: 16px; }
+.mp-alone { margin-top: 12px; }
+.mp-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 60px; padding: 10px 14px 10px 16px; }
+.mp-row + .mp-row { box-shadow: inset 0 0.5px 0 rgba(30, 20, 80, 0.1); }
+.mp-label { display: grid; min-width: 0; }
+.mp-label b { font-size: 13.5px; line-height: 20px; font-weight: 500; color: var(--strong, #111); overflow-wrap: anywhere; }
+.mp-label small { font-size: 12px; line-height: 16px; color: var(--muted, #6e6c7e); overflow-wrap: anywhere; }
+.mp-control { display: flex; flex: none; align-items: center; gap: 8px; min-width: 0; }
+.mp-value { font-size: 13.5px; color: #3a3850; text-align: right; overflow-wrap: anywhere; }
+.mp-mini { display: inline-grid; width: 36px; height: 36px; border-radius: 50%; overflow: hidden; place-items: center; background: linear-gradient(135deg, #7b5cff, #ff62bd); color: #fff; }
+.mp-mini .tp-photo { width: 36px; height: 36px; }
+.mp-mini em { font-style: normal; font-size: 15px; font-weight: 700; }
+.mp-foot { padding: 0 4px; font-size: 12.5px; line-height: 1.6; color: var(--muted, #6e6c7e); }
+.mp-note-ok { padding: 0 16px 12px; font-size: 13px; color: #2f7d00; }
+.mp-row-flat { min-height: 48px; background: rgba(91, 61, 245, 0.04); border-radius: 0 0 16px 16px; }
+
+/* 手机：行里放不下的（联系方式的选择框）才换行 */
+@media (max-width: 640px) {
+  .mp-value { max-width: 52vw; }
+}
+.mp-head-row > .ui-buttonc, .mp-head-row > button { flex: none; white-space: nowrap; }
+
+/* ===== 画像：海报 | 编辑 ===== */
+.mp-profile { display: grid; gap: 16px; align-items: start; }
+@media (min-width: 900px) { .mp-profile { grid-template-columns: minmax(0, 460px) minmax(0, 1fr); gap: 24px; } .mp-poster-col { position: sticky; top: 16px; } }
+.mp-poster { border-radius: 26px; overflow: hidden; background: rgba(255, 255, 255, 0.7); box-shadow: 0 0 0 1px rgba(91, 61, 245, 0.08), 0 30px 60px -40px rgba(70, 40, 160, 0.7); }
+.mp-poster .tp-page { padding-bottom: 28px; overflow: visible; }
+.mp-side-col { display: grid; gap: 12px; min-width: 0; align-content: start; }
+.mp-status { overflow: hidden; }
+.mp-edit-toggle { justify-content: center; }
+.mp-editor { display: none; }
+.mp-editor[data-open="true"] { display: grid; gap: 12px; }
+@media (min-width: 900px) { .mp-edit-toggle { display: none; } .mp-editor { display: grid; gap: 12px; } }
+
+/* ===== 联系方式 ===== */
+.mp-contacts { list-style: none; padding: 0; margin: 0; }
+.mp-contacts .mp-row { justify-content: flex-start; }
+.mp-contacts .mp-label { flex: 1; }
+.mp-contacts .mp-label b { font-size: 14.5px; }
+.mp-kind { flex: none; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 12px; font-size: 14px; font-weight: 700; color: #fff; background: linear-gradient(135deg, #5b3df5, #b43fe0); }
+.mp-kind[data-kind="email"] { background: linear-gradient(135deg, #3fa9ff, #5b3df5); }
+.mp-kind[data-kind="phone"] { background: linear-gradient(135deg, #20c9b3, #3fa9ff); }
+.mp-select { width: 190px; }
+@media (max-width: 640px) { .mp-contacts .mp-row { flex-wrap: wrap; } .mp-contacts .mp-label { flex: 1 1 calc(100% - 60px); } .mp-contacts .mp-control { flex: 1 1 100%; } .mp-select { width: auto; } }
+.mp-add { grid-template-columns: 1fr; }
+@media (min-width: 640px) { .mp-add { grid-template-columns: 1fr 1fr; } .mp-span { grid-column: 1 / -1; } }
+.mp-add-actions { display: flex; justify-content: flex-end; gap: 8px; }
+
+/* ===== 编辑资料弹层：手机上从底部升起，电脑上居中 ===== */
+.mp-dialog { padding: 0; border: 0; color: inherit; background: #fff; box-shadow: 0 40px 90px -30px rgba(40, 20, 120, 0.6); overflow: auto; }
+.mp-dialog::backdrop { background: rgba(30, 20, 80, 0.38); backdrop-filter: blur(4px); }
+@media (min-width: 640px) { .mp-dialog { width: min(480px, calc(100vw - 32px)); margin: auto; border-radius: 24px; } }
+@media (max-width: 639px) { .mp-dialog { width: 100%; max-width: none; margin: auto 0 0; border-radius: 24px 24px 0 0; max-height: 92dvh; } }
+.mp-dialog form { display: grid; gap: 16px; padding: 22px 22px calc(22px + env(safe-area-inset-bottom)); }
+.mp-dialog header { display: flex; align-items: center; justify-content: space-between; }
+.mp-dialog h3 { font-size: 17px; font-weight: 700; }
+.mp-x { width: 32px; height: 32px; border-radius: 50%; font-size: 14px; color: #6e6c7e; background: rgba(30, 20, 80, 0.06); }
+.mp-dialog footer { display: flex; justify-content: flex-end; gap: 8px; }
+.mp-dialog-avatar { display: flex; align-items: center; gap: 16px; }
+.mp-dialog-avatar .mp-avatar-img { flex: none; width: 80px; height: 80px; }
+.mp-dialog-avatar > div { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.mp-dialog-avatar small { flex-basis: 100%; font-size: 12px; color: #8a879c; }
+.mp .ui-buttonc { flex: none; white-space: nowrap; }
+.mp-actions .ui-buttonc { flex: 1 1 auto; }
+@media (min-width: 900px) { .mp-actions .ui-buttonc { flex: none; } }

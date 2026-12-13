@@ -1,0 +1,920 @@
+[
+  {
+    "id": "010cb0d0-5193-4e90-afa7-dbcaa289edc6",
+    "team_id": "28f52dc7-e06a-4dff-9e83-674d19bed0b8",
+    "kind": "ppt",
+    "size": 2142373,
+    "mime_type": "application/pdf",
+    "storage_key": "team/28f52dc7-e06a-4dff-9e83-674d19bed0b8/ff598520-86a8-4258-ad36-667d58085016.pdf",
+    "created_at": "2026-11-14T08:13:57.904904+00:00"
+  },
+  {
+    "id": "01ac1bb9-8b08-4535-9cdf-945256b7c672",
+    "team_id": "f2dfdfbb-ca40-470d-8497-0da50dac0723",
+    "kind": "ppt",
+    "size": 1393624,
+    "mime_type": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "storage_key": "team/f2dfdfbb-ca40-470d-8497-0da50dac0723/e6768aa0-c780-476f-b9a2-60ed8cc9911b.pptx",
+    "created_at": "2026-11-14T17:20:34.339756+00:00"
+  },
+  {
+    "id": "022f4c53-3d1c-43a0-b567-0536d88a658e",
+    "team_id": "d7d56b61-e550-4162-bb75-9b28cc35fcc0",
+    "kind": "ppt",
+    "size": 28641409,
+    "mime_type": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "storage_key": "team/d7d56b61-e550-4162-bb75-9b28cc35fcc0/97c5a559-6b7f-462b-9bba-d40d0c1c26a5.pptx",
+    "created_at": "2026-11-14T17:00:25.233968+00:00"
+  },
+  {
+    "id": "045c8554-140e-4b97-a04d-359d5e0bb28b",
+    "team_id": "28edf32a-dccc-4f09-b18a-56c4346f8e9c",
+    "kind": "ppt",
+    "size": 2405915,
+    "mime_type": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "storage_key": "team/28edf32a-dccc-4f09-b18a-56c4346f8e9c/46958b68-1494-44ce-ac03-a9b84e9cecd9.pptx",
+    "created_at": "2026-11-15T01:07:55+00:00"
+  },
+  {
+    "id": "0a3d6681-af9c-4155-9e42-95549b7290f0",
+    "team_id": "9875eba1-df02-46e5-987b-aca9e8316570",
+    "kind": "ppt",
+    "size": 27353161,
+    "mime_type": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "storage_key": "team/9875eba1-df02-46e5-987b-aca9e8316570/0e3f05c3-1cb6-401e-812e-8dd75b787fa5.pptx",
+    "created_at": "2026-11-14T16:56:03.924478+00:00"
+  },
+  {
+    "id": "0a589f9f-541d-4e87-b711-be9e1413daa9",
+    "team_id": "0b00e5f8-9bae-4d1c-8c91-4befd31349c5",
+    "kind": "ppt",
+    "size": 6946800,
+    "mime_type": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "storage_key": "team/0b00e5f8-9bae-4d1c-8c91-4befd31349c5/7b509cf8-69e6-4119-99a4-7a62af1f8d59.pptx",
+    "created_at": "2026-11-14T16:43:45.753652+00:00"
+  },
+  {
+    "id": "0b327cfc-1eee-445b-a2c7-cd79f894207e",
+    "team_id": "a6e3156c-7632-4095-a969-02483cbc0c4d",
+    "kind": "ppt",
+    "size": 147817,
+    "mime_type": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "storage_key": "team/a6e3156c-7632-4095-a969-02483cbc0c4d/3b58d587-b73e-42a4-be10-3241899ffad7.pptx",
+    "created_at": "2026-11-14T23:59:20.802332+00:00"
+  },
+  {
+    "id": "0cde3d5c-9279-4407-a77e-94a57a5cd2c7",
+    "team_id": "17af15ad-7480-4060-b9ce-4c500df9866a",
+    "kind": "video",
+    "size": 2637815,
+    "mime_type": "video/mp4",
+    "storage_key": "team/17af15ad-7480-4060-b9ce-4c500df9866a/6af1d4f9-9b66-494f-9cba-d5fc2b83a626.mp4",
+    "created_at": "2026-11-14T21:57:32.870685+00:00"
+  },
+  {
+    "id": "10d78ca8-466b-4f91-82d2-e61dc122810d",
+    "team_id": "cdf12130-dc48-4aac-92a9-18d375d9817a",
+    "kind": "video",
+    "size": 44776612,
+    "mime_type": "video/mp4",
+    "storage_key": "team/cdf12130-dc48-4aac-92a9-18d375d9817a/037b9686-edeb-4985-b7bf-665329618c09.mp4",
+    "created_at": "2026-11-14T23:42:31.721382+00:00"
+  },
+  {
+    "id": "12209386-6047-4f3e-aa55-b2c49c1e3824",
+    "team_id": "4064cb80-b44f-41fa-a069-fd5ee915f218",
+    "kind": "video",
+    "size": 178430495,
+    "mime_type": "video/mp4",
+    "storage_key": "team/4064cb80-b44f-41fa-a069-fd5ee915f218/5c20e318-a95d-44ec-9b1f-9c0ba4bee974.mp4",
+    "created_at": "2026-11-14T21:05:16.28832+00:00"
+  },
+  {
+    "id": "15659adc-2f2d-4c51-9176-48b71135da15",
+    "team_id": "7fb5fc73-80d5-459f-8e53-8f0632b42f9f",
+    "kind": "ppt",
+    "size": 12887523,
+    "mime_type": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "storage_key": "team/7fb5fc73-80d5-459f-8e53-8f0632b42f9f/9efd6961-45d6-424f-9519-25f857d703f9.pptx",
+    "created_at": "2026-11-14T23:14:02.980102+00:00"
+  },
+  {
+    "id": "19b81590-4aaf-4f64-b120-1b00742ff570",
+    "team_id": "e5fed9d9-2d86-4661-a478-3fb6782df053",
+    "kind": "video",
+    "size": 131028898,
+    "mime_type": "video/mp4",
+    "storage_key": "team/e5fed9d9-2d86-4661-a478-3fb6782df053/5fe6208f-1fbd-4f1a-9dc7-c0ed1d6c5a9e.mp4",
+    "created_at": "2026-11-14T21:53:19.671169+00:00"
+  },
+  {
+    "id": "1a1a2c27-fb52-4b44-a071-33a37a544bce",
+    "team_id": "b40e401b-fac1-4991-88db-46be8ce3fd47",
+    "kind": "video",
+    "size": 38686992,
+    "mime_type": "video/mp4",
+    "storage_key": "team/b40e401b-fac1-4991-88db-46be8ce3fd47/5f98b829-6d51-45bc-8e1a-613333d85b58.mp4",
+    "created_at": "2026-11-14T21:00:47.616511+00:00"
+  },
+  {
+    "id": "1b7db3bc-616f-40b0-8cc2-c3d68a170ae5",
+    "team_id": "2bb630c6-7bf9-4d6a-82ee-e11b72a73568",
+    "kind": "video",
+    "size": 4609526,
+    "mime_type": "video/mp4",
+    "storage_key": "team/2bb630c6-7bf9-4d6a-82ee-e11b72a73568/3286256b-ab12-45af-ab13-f29019e60aa9.mp4",
+    "created_at": "2026-11-14T23:55:15.978655+00:00"
+  },
+  {
+    "id": "1d456462-2da8-423b-b44d-95b45631d9ee",
+    "team_id": "223d4a43-2992-4998-a89a-b87885dc2c29",
+    "kind": "ppt",
+    "size": 2906031,
+    "mime_type": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "storage_key": "team/223d4a43-2992-4998-a89a-b87885dc2c29/c53f21a0-5d91-48bb-81c5-6c2f4cb32f0a.pptx",
+    "created_at": "2026-11-14T19:48:49.884893+00:00"
+  },
+  {
+    "id": "1de62411-c29e-4c1d-a73e-21d14c0978e4",
+    "team_id": "15f040d9-22ea-467b-9882-09681698b2ce",
+    "kind": "ppt",
+    "size": 119197,
+    "mime_type": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "storage_key": "team/15f040d9-22ea-467b-9882-09681698b2ce/1578bdf5-7eee-47b5-8620-dd72d5160c5a.pptx",
+    "created_at": "2026-11-14T23:54:47.168184+00:00"
+  },
+  {
+    "id": "1f66c1ff-fa29-4f28-986e-af0630752120",
+    "team_id": "af611810-9788-4848-a685-b959c4ed4cd0",
+    "kind": "ppt",
+    "size": 851177,
+    "mime_type": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "storage_key": "team/af611810-9788-4848-a685-b959c4ed4cd0/888577fa-5672-467d-a4dc-96c9c309abe7.pptx",
+    "created_at": "2026-11-14T23:35:13.273708+00:00"
+  },
+  {
+    "id": "1f7deca7-37ce-4063-96fa-850387d621af",
+    "team_id": "ba02562f-a7f3-4c75-b64c-b1cd35b63262",
+    "kind": "ppt",
+    "size": 898379,
+    "mime_type": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "storage_key": "team/ba02562f-a7f3-4c75-b64c-b1cd35b63262/fb868137-4944-4f1a-ac2d-21731e7d873c.pptx",
+    "created_at": "2026-11-14T18:48:36.339987+00:00"
+  },
+  {
+    "id": "24297c37-342d-420b-9dda-530c4f35797f",
+    "team_id": "ede9e35b-435f-40a8-ab6f-4c107c37e748",
+    "kind": "ppt",
+    "size": 970238,
+    "mime_type": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "storage_key": "team/ede9e35b-435f-40a8-ab6f-4c107c37e748/12ddd740-7bb0-40fb-b558-835fc6317654.pptx",
+    "created_at": "2026-11-14T15:54:41.811132+00:00"
+  },
+  {
+    "id": "2489e86d-aec3-48cb-b2c3-973953377ac4",
+    "team_id": "a3068c9c-1649-4b27-813a-5298c9bfe843",
+    "kind": "ppt",
+    "size": 348328,
+    "mime_type": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "storage_key": "team/a3068c9c-1649-4b27-813a-5298c9bfe843/a239b3ec-5dce-495c-9e16-95c6cb058dfd.pptx",
+    "created_at": "2026-11-14T14:37:18.364672+00:00"
+  },
+  {
+    "id": "24c357be-c452-4c84-940a-45bd9f4a780a",
+    "team_id": "53766f7c-08bf-4b36-b636-d443ede83e68",
+    "kind": "final_ppt",
+    "size": 15113492,
+    "mime_type": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "storage_key": "team/53766f7c-08bf-4b36-b636-d443ede83e68/f51f5aec-2ca6-47c4-b860-3acdaa82ee91.pptx",
+    "created_at": "2026-11-15T04:43:32.583295+00:00"
+  },
+  {
+    "id": "27b103e9-c6cb-4a31-a89e-b7022dc39345",
+    "team_id": "07105adb-10d3-4240-92f4-2d0944a7734f",
+    "kind": "ppt",
+    "size": 11529126,
+    "mime_type": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "storage_key": "team/07105adb-10d3-4240-92f4-2d0944a7734f/fa8d4383-2b8c-4224-95db-4688f06e25df.pptx",
+    "created_at": "2026-11-14T20:45:44.422803+00:00"
+  },
+  {
+    "id": "27b8ef63-e422-432f-9919-65bd92a14f7f",
+    "team_id": "00f2ee49-7b90-4c17-8441-4e245c26ad50",
+    "kind": "video",
+    "size": 17136385,
+    "mime_type": "video/mp4",
+    "storage_key": "team/00f2ee49-7b90-4c17-8441-4e245c26ad50/0b600245-f10b-4e2e-8dca-e7b1c898be58.mp4",
+    "created_at": "2026-11-14T23:27:01.379744+00:00"
+  },
+  {
+    "id": "28a4674a-9f49-437c-940a-9f724645c0f9",
+    "team_id": "8729586a-4a08-4954-9dbd-ec991a6a9347",
+    "kind": "ppt",
+    "size": 5213804,
+    "mime_type": "application/pdf",
+    "storage_key": "team/8729586a-4a08-4954-9dbd-ec991a6a9347/330799ab-b467-4a9d-816b-5f788fadc8b3.pdf",
+    "created_at": "2026-11-14T23:15:14.176017+00:00"
+  },
+  {
+    "id": "2c0babaa-4de2-46ba-8b9f-287adf0feea6",
+    "team_id": "88624e65-9239-4bb6-bb16-9949101f6e0c",
+    "kind": "ppt",
+    "size": 2348306,
+    "mime_type": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "storage_key": "team/88624e65-9239-4bb6-bb16-9949101f6e0c/4749ee43-2f7a-4cf2-a904-84b707c293a4.pptx",
+    "created_at": "2026-11-14T21:57:35.419311+00:00"
+  },
+  {
+    "id": "2d9e3ae5-0942-4e7b-8ae3-b5f41403fe2c",
+    "team_id": "91e31ff3-90f5-42f7-bc7c-fd470349fdfd",
+    "kind": "ppt",
+    "size": 31207565,
+    "mime_type": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "storage_key": "team/91e31ff3-90f5-42f7-bc7c-fd470349fdfd/320c8f52-7cf1-4451-98bf-3f8e8825ba53.pptx",
+    "created_at": "2026-11-14T23:51:36.519777+00:00"
+  },
+  {
+    "id": "2de19a82-097c-4a82-9e62-d7169e6ea9c2",
+    "team_id": "bd7a444e-f08d-4363-895e-18a71d83136b",
+    "kind": "ppt",
+    "size": 39510125,
+    "mime_type": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "storage_key": "team/bd7a444e-f08d-4363-895e-18a71d83136b/f35d3c9d-5c33-42be-a977-f60ac90ea462.pptx",
+    "created_at": "2026-11-14T17:26:08.486399+00:00"
+  },
+  {
+    "id": "2f368310-afe7-4a1e-9253-afd6d79bd3b5",
+    "team_id": "d7d56b61-e550-4162-bb75-9b28cc35fcc0",
+    "kind": "video",
+    "size": 4036168,
+    "mime_type": "video/mp4",
+    "storage_key": "team/d7d56b61-e550-4162-bb75-9b28cc35fcc0/bf661627-5c33-4ba2-8673-066cefe20622.mp4",
+    "created_at": "2026-11-14T17:00:29.416026+00:00"
+  },
+  {
+    "id": "3127a9c3-8746-49f6-8249-8e189a14becc",
+    "team_id": "a6ccc562-df0e-4dd3-a446-3d34a269fb26",
+    "kind": "ppt",
+    "size": 6811038,
+    "mime_type": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "storage_key": "team/a6ccc562-df0e-4dd3-a446-3d34a269fb26/30c90669-b0db-45d5-8026-d3fa242c3a6a.pptx",
+    "created_at": "2026-11-14T23:51:45.466527+00:00"
+  },
+  {
+    "id": "31fcb14b-e28a-416a-923b-4e02f744325e",
+    "team_id": "4adbcf23-c6bc-4396-973a-ec11ad2b3b90",
+    "kind": "video",
+    "size": 4196241,
+    "mime_type": "video/mp4",
+    "storage_key": "team/4adbcf23-c6bc-4396-973a-ec11ad2b3b90/967e7ecc-28e5-40a3-90c5-a971be1b51ba.mp4",
+    "created_at": "2026-11-14T23:56:32.708113+00:00"
+  },
+  {
+    "id": "3e33815e-d04d-4baa-9249-1a528ad6ffa3",
+    "team_id": "1e211319-4a18-4539-8f95-7c1f85745ea3",
+    "kind": "video",
+    "size": 87356927,
+    "mime_type": "video/mp4",
+    "storage_key": "team/1e211319-4a18-4539-8f95-7c1f85745ea3/a301e1bf-ae33-4c0f-8f85-f9ade7f5bebc.mp4",
+    "created_at": "2026-11-14T15:49:44.944475+00:00"
+  },
+  {
+    "id": "3ebd3e27-90d5-4500-aab0-9b901711468f",
+    "team_id": "8afcfdad-c1a7-427a-9014-1570ff046afe",
+    "kind": "video",
+    "size": 43731149,
+    "mime_type": "video/mp4",
+    "storage_key": "team/8afcfdad-c1a7-427a-9014-1570ff046afe/d650246e-77b1-48fc-a713-4ea4cab5a54e.mp4",
+    "created_at": "2026-11-14T17:30:32.178579+00:00"
+  },
+  {
+    "id": "41c45701-8ab7-4dcf-a38c-b3bb31cacf38",
+    "team_id": "4adbcf23-c6bc-4396-973a-ec11ad2b3b90",
+    "kind": "ppt",
+    "size": 12671746,
+    "mime_type": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "storage_key": "team/4adbcf23-c6bc-4396-973a-ec11ad2b3b90/26691535-6097-47d6-9b29-17d02508c8ce.pptx",
+    "created_at": "2026-11-14T23:56:45.81142+00:00"
+  },
+  {
+    "id": "42c6ef33-ea2a-4e3b-aabe-5cbf7315768f",
+    "team_id": "17af15ad-7480-4060-b9ce-4c500df9866a",
+    "kind": "ppt",
+    "size": 3081313,
+    "mime_type": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "storage_key": "team/17af15ad-7480-4060-b9ce-4c500df9866a/f0e6feee-dba7-4bf3-9a53-cfa3f7cb3c08.pptx",
+    "created_at": "2026-11-14T21:57:28.172031+00:00"
+  },
+  {
+    "id": "4554e884-8401-4ae1-9a4d-5379e9c24f4b",
+    "team_id": "eb07c065-37ec-4c6a-9124-cd2e50155c41",
+    "kind": "ppt",
+    "size": 15886186,
+    "mime_type": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "storage_key": "team/eb07c065-37ec-4c6a-9124-cd2e50155c41/8351a5f7-5345-4231-a3d2-6a1b1dba7ca7.pptx",
+    "created_at": "2026-11-14T23:14:12.756139+00:00"
+  },
+  {
+    "id": "483b8435-81f4-483b-82be-26eeac8a0f9b",
+    "team_id": "4df2a47b-2fbb-4569-84a8-b63df5f72e18",
+    "kind": "ppt",
+    "size": 229832,
+    "mime_type": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "storage_key": "team/4df2a47b-2fbb-4569-84a8-b63df5f72e18/1301e6d9-8340-4a51-ac8f-ccaaaa81eb84.pptx",
+    "created_at": "2026-11-14T17:32:26.843886+00:00"
+  },
+  {
+    "id": "4a0fc955-e2b1-4218-adf7-53b32d0a8687",
+    "team_id": "28edf32a-dccc-4f09-b18a-56c4346f8e9c",
+    "kind": "final_ppt",
+    "size": 202801,
+    "mime_type": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "storage_key": "team/28edf32a-dccc-4f09-b18a-56c4346f8e9c/5b3cca79-3768-4cb0-8681-128bddde3a20.pptx",
+    "created_at": "2026-11-15T04:53:37.347353+00:00"
+  },
+  {
+    "id": "533c6aa2-95be-4eef-98ff-d19ed30fa13c",
+    "team_id": "e0c4bbe4-1694-4c28-8713-32fd68bc39b7",
+    "kind": "ppt",
+    "size": 7076284,
+    "mime_type": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "storage_key": "team/e0c4bbe4-1694-4c28-8713-32fd68bc39b7/3221bd0f-9850-4679-93ad-c6fedb9b9560.pptx",
+    "created_at": "2026-11-14T16:10:28.191311+00:00"
+  },
+  {
+    "id": "539dbfdc-b6f4-42bd-9dbb-5ef43c5b543d",
+    "team_id": "bd78cce3-966b-4daf-b759-aab46dcee614",
+    "kind": "ppt",
+    "size": 1717172,
+    "mime_type": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "storage_key": "team/bd78cce3-966b-4daf-b759-aab46dcee614/9284e819-fd0d-47e8-a2a5-83c15d5465da.pptx",
+    "created_at": "2026-11-14T17:34:01.133681+00:00"
+  },
+  {
+    "id": "5f2bcb8d-bc95-41e9-95b9-dae4baa47d58",
+    "team_id": "189ff6bb-7f9b-448d-837c-cdd93ab556eb",
+    "kind": "final_ppt",
+    "size": 4642924,
+    "mime_type": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "storage_key": "team/189ff6bb-7f9b-448d-837c-cdd93ab556eb/b1da0114-982c-4a35-aea3-41cc3060ce95.pptx",
+    "created_at": "2026-11-15T04:55:47.612207+00:00"
+  },
+  {
+    "id": "60cc5e0f-b5fc-4734-945d-784a45405077",
+    "team_id": "611e06b4-7c4f-426f-8d9e-1c7c9bed971f",
+    "kind": "ppt",
+    "size": 7547329,
+    "mime_type": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "storage_key": "team/611e06b4-7c4f-426f-8d9e-1c7c9bed971f/06f8572c-bf00-48dc-a5d1-fd74e7594446.pptx",
+    "created_at": "2026-11-14T19:58:32.387294+00:00"
+  },
+  {
+    "id": "617f71e4-168b-4c88-93a0-9a4460824720",
+    "team_id": "25defc88-b060-4830-8d26-24d4dfe71b07",
+    "kind": "ppt",
+    "size": 20727094,
+    "mime_type": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "storage_key": "team/25defc88-b060-4830-8d26-24d4dfe71b07/cf945102-a844-47af-ac73-80fa34dc59c2.pptx",
+    "created_at": "2026-11-14T20:46:39.102376+00:00"
+  },
+  {
+    "id": "632b0582-606d-42b3-97b9-aa00119bf1a4",
+    "team_id": "bac67c83-c252-4ee1-bae8-1e0493a18c00",
+    "kind": "ppt",
+    "size": 6604817,
+    "mime_type": "application/pdf",
+    "storage_key": "team/bac67c83-c252-4ee1-bae8-1e0493a18c00/d6c5af82-62a9-43c1-962a-a4dee4891015.pdf",
+    "created_at": "2026-11-14T19:12:33.488968+00:00"
+  },
+  {
+    "id": "67ad0b4a-1c4e-4e41-b840-09f5c7361d2b",
+    "team_id": "b26b5960-1dd9-4f03-9385-884c7aae42d0",
+    "kind": "video",
+    "size": 7663077,
+    "mime_type": "video/mp4",
+    "storage_key": "team/b26b5960-1dd9-4f03-9385-884c7aae42d0/e4d03fab-acb6-49be-8191-027c883f3c82.mp4",
+    "created_at": "2026-11-15T00:02:00+00:00"
+  },
+  {
+    "id": "6cd81a63-05d4-4b07-b2b4-148ae35ef610",
+    "team_id": "00f2ee49-7b90-4c17-8441-4e245c26ad50",
+    "kind": "ppt",
+    "size": 5197596,
+    "mime_type": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "storage_key": "team/00f2ee49-7b90-4c17-8441-4e245c26ad50/f66a2001-1656-407d-a54b-f20ef03bcd75.pptx",
+    "created_at": "2026-11-14T23:32:28.370756+00:00"
+  },
+  {
+    "id": "6f757235-7dd7-40f3-9b45-ecf60082b59d",
+    "team_id": "52d4540e-f618-480c-afd5-3ecde925144a",
+    "kind": "ppt",
+    "size": 24106527,
+    "mime_type": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "storage_key": "team/52d4540e-f618-480c-afd5-3ecde925144a/65291927-4cad-476a-9bff-92cde1d662e3.pptx",
+    "created_at": "2026-11-14T16:43:32.091545+00:00"
+  },
+  {
+    "id": "70195e20-643f-462d-800c-7a4b13ea2a97",
+    "team_id": "7c45312c-e0e1-421d-b24a-71b7bc6dee5b",
+    "kind": "video",
+    "size": 682061,
+    "mime_type": "video/mp4",
+    "storage_key": "team/7c45312c-e0e1-421d-b24a-71b7bc6dee5b/62f490a5-b15c-4174-aefe-de7390ac8391.mp4",
+    "created_at": "2026-11-14T18:25:28.474409+00:00"
+  },
+  {
+    "id": "70ab0831-81fd-4b03-8b0a-8c22ce463d95",
+    "team_id": "223d4a43-2992-4998-a89a-b87885dc2c29",
+    "kind": "video",
+    "size": 31078888,
+    "mime_type": "video/mp4",
+    "storage_key": "team/223d4a43-2992-4998-a89a-b87885dc2c29/4471d30f-874e-4f78-ad49-ee981678d6b3.mp4",
+    "created_at": "2026-11-14T19:52:15.370153+00:00"
+  },
+  {
+    "id": "716d3027-e27e-4dc1-8d25-70c37e883b39",
+    "team_id": "d3821cda-2080-497c-a3e4-030b8ce2ee4d",
+    "kind": "video",
+    "size": 52706462,
+    "mime_type": "video/mp4",
+    "storage_key": "team/d3821cda-2080-497c-a3e4-030b8ce2ee4d/0d4ae765-8fec-4fe1-865f-d6775cca5ca8.mp4",
+    "created_at": "2026-11-14T16:20:26.917108+00:00"
+  },
+  {
+    "id": "73b21fa4-4eac-4be2-803d-6b1f75275075",
+    "team_id": "bd7a444e-f08d-4363-895e-18a71d83136b",
+    "kind": "video",
+    "size": 138867058,
+    "mime_type": "video/mp4",
+    "storage_key": "team/bd7a444e-f08d-4363-895e-18a71d83136b/77d72cf7-8a42-43f7-973f-99a0669d4291.mp4",
+    "created_at": "2026-11-14T17:06:52.290546+00:00"
+  },
+  {
+    "id": "753981c9-b384-42e2-8794-afc12e5a6484",
+    "team_id": "2bb630c6-7bf9-4d6a-82ee-e11b72a73568",
+    "kind": "ppt",
+    "size": 4652374,
+    "mime_type": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "storage_key": "team/2bb630c6-7bf9-4d6a-82ee-e11b72a73568/0bbe6e4f-f61d-445a-8a1e-3d443e40eeac.pptx",
+    "created_at": "2026-11-14T23:51:22.293895+00:00"
+  },
+  {
+    "id": "76e7d59c-dc72-431f-aed1-0d1c60bb5c39",
+    "team_id": "47368bed-6286-4d09-ad9d-019aa8afeddc",
+    "kind": "ppt",
+    "size": 742492,
+    "mime_type": "application/pdf",
+    "storage_key": "team/47368bed-6286-4d09-ad9d-019aa8afeddc/fffb8b5f-8d37-44ca-a199-91e5580595a7.pdf",
+    "created_at": "2026-11-14T23:35:42.263328+00:00"
+  },
+  {
+    "id": "7919ab3c-36d7-4b67-971b-6e1674051f64",
+    "team_id": "442176cf-97b8-4029-b542-1fc349b3214d",
+    "kind": "ppt",
+    "size": 39172249,
+    "mime_type": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "storage_key": "team/442176cf-97b8-4029-b542-1fc349b3214d/7f53e52f-6ae0-4656-8c7f-ddcffb2a0738.pptx",
+    "created_at": "2026-11-14T23:55:01.167744+00:00"
+  },
+  {
+    "id": "7c7d52b9-212f-46f3-a50c-c3e84dc823aa",
+    "team_id": "548547cf-f79b-48d9-9086-a7f8e465744c",
+    "kind": "video",
+    "size": 85286387,
+    "mime_type": "video/mp4",
+    "storage_key": "team/548547cf-f79b-48d9-9086-a7f8e465744c/3be42bb8-6aa9-4d81-8bc1-2b0477102935.mp4",
+    "created_at": "2026-11-14T17:52:39.290159+00:00"
+  },
+  {
+    "id": "7dfa1523-dce2-479b-9c86-121d6efe6bb7",
+    "team_id": "223d4a43-2992-4998-a89a-b87885dc2c29",
+    "kind": "final_ppt",
+    "size": 2990473,
+    "mime_type": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "storage_key": "team/223d4a43-2992-4998-a89a-b87885dc2c29/152bf453-22de-4071-89e5-b7cf46df0297.pptx",
+    "created_at": "2026-11-15T04:46:27.74796+00:00"
+  },
+  {
+    "id": "8158cec3-f56d-48b4-b541-db4759e12ecc",
+    "team_id": "df114827-8ae4-4b3d-8357-8c57f6dfcba0",
+    "kind": "ppt",
+    "size": 61981,
+    "mime_type": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "storage_key": "team/df114827-8ae4-4b3d-8357-8c57f6dfcba0/72c66880-c6f0-4389-b891-c40ab36a921a.pptx",
+    "created_at": "2026-11-14T23:55:04.186707+00:00"
+  },
+  {
+    "id": "8a6ab8fc-5dd6-4a8b-b189-c50633588dab",
+    "team_id": "7c45312c-e0e1-421d-b24a-71b7bc6dee5b",
+    "kind": "ppt",
+    "size": 1158120,
+    "mime_type": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "storage_key": "team/7c45312c-e0e1-421d-b24a-71b7bc6dee5b/f66f0d90-1b07-4ab7-b7a5-1cea5ce0ad17.pptx",
+    "created_at": "2026-11-14T18:23:12.936284+00:00"
+  },
+  {
+    "id": "8aefdf5f-3109-43fa-9b43-445a660fcf4f",
+    "team_id": "ed24744c-3760-423f-94f4-d6f5b3ff610b",
+    "kind": "final_ppt",
+    "size": 6453443,
+    "mime_type": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "storage_key": "team/ed24744c-3760-423f-94f4-d6f5b3ff610b/1fc7247b-6665-4500-aa5a-fe5644bcb2da.pptx",
+    "created_at": "2026-11-15T04:54:49.130341+00:00"
+  },
+  {
+    "id": "99905d84-f237-4dc6-be07-e839807042ad",
+    "team_id": "7719aa51-5813-4297-8088-dd545b2a18a9",
+    "kind": "ppt",
+    "size": 2284242,
+    "mime_type": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "storage_key": "team/7719aa51-5813-4297-8088-dd545b2a18a9/56039438-92d9-44bb-811b-be4b5670b0d1.pptx",
+    "created_at": "2026-11-14T20:51:46.281508+00:00"
+  },
+  {
+    "id": "9a51703b-66bd-4009-ac52-f3c675c924af",
+    "team_id": "98cbdae6-1e55-44e5-a5be-4262b42234f9",
+    "kind": "ppt",
+    "size": 239910,
+    "mime_type": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "storage_key": "team/98cbdae6-1e55-44e5-a5be-4262b42234f9/05fa06dd-3e36-4e66-bf96-bd5fde8f5faa.pptx",
+    "created_at": "2026-11-14T17:21:58.621324+00:00"
+  },
+  {
+    "id": "9c2aedb7-2c4e-4968-a91d-e7ecf68b813b",
+    "team_id": "c53250f4-bbc0-459e-90b7-7de91a686dc4",
+    "kind": "ppt",
+    "size": 586522,
+    "mime_type": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "storage_key": "team/c53250f4-bbc0-459e-90b7-7de91a686dc4/5fda7faf-536e-4cfe-b477-bb150b6fd3ae.pptx",
+    "created_at": "2026-11-14T16:43:18.302482+00:00"
+  },
+  {
+    "id": "9fefcb69-c035-4cbd-afbe-c1fffc6d6adc",
+    "team_id": "0f73bf6d-d0de-42ef-ac16-4d5dce4ea71a",
+    "kind": "ppt",
+    "size": 2155517,
+    "mime_type": "application/pdf",
+    "storage_key": "team/0f73bf6d-d0de-42ef-ac16-4d5dce4ea71a/9de538ae-3551-40bf-9d80-9966cebe16ad.pdf",
+    "created_at": "2026-11-14T18:22:34.151478+00:00"
+  },
+  {
+    "id": "a359db98-0b5a-4274-8276-87b57def777f",
+    "team_id": "5647ead9-06c8-476b-bd64-cd4d570ae104",
+    "kind": "ppt",
+    "size": 878548,
+    "mime_type": "application/pdf",
+    "storage_key": "team/5647ead9-06c8-476b-bd64-cd4d570ae104/aeb667fc-862a-4240-92fe-830e825582ee.pdf",
+    "created_at": "2026-11-14T22:29:17.10762+00:00"
+  },
+  {
+    "id": "a5bb3e09-625d-4ee8-ac9c-25888e3abebd",
+    "team_id": "61d0748b-3ccd-4451-9f07-37f02b19ddfe",
+    "kind": "final_ppt",
+    "size": 7307465,
+    "mime_type": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "storage_key": "team/61d0748b-3ccd-4451-9f07-37f02b19ddfe/fecbcd39-ea00-4330-94ce-89aad030451f.pptx",
+    "created_at": "2026-11-15T04:54:27.03148+00:00"
+  },
+  {
+    "id": "a8dec755-4f5f-4f9f-860f-347f660d05c6",
+    "team_id": "ed24744c-3760-423f-94f4-d6f5b3ff610b",
+    "kind": "ppt",
+    "size": 6453410,
+    "mime_type": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "storage_key": "team/ed24744c-3760-423f-94f4-d6f5b3ff610b/86c85f4f-5010-4af8-a649-62e5412d8a80.pptx",
+    "created_at": "2026-11-14T23:31:44.021949+00:00"
+  },
+  {
+    "id": "a9e3f79b-f13c-4090-9767-f69bfc669661",
+    "team_id": "254bb383-c57c-4473-bcd8-5f6851d5b559",
+    "kind": "ppt",
+    "size": 3719901,
+    "mime_type": "application/pdf",
+    "storage_key": "team/254bb383-c57c-4473-bcd8-5f6851d5b559/78bd89b3-6959-4198-9eb7-b56647d762e0.pdf",
+    "created_at": "2026-11-14T15:03:15.330513+00:00"
+  },
+  {
+    "id": "ab2efdc6-81a9-409e-8be6-283f712db351",
+    "team_id": "997e0e9a-c9de-426e-ad40-d71a4f0d4135",
+    "kind": "ppt",
+    "size": 37675069,
+    "mime_type": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "storage_key": "team/997e0e9a-c9de-426e-ad40-d71a4f0d4135/74a9c666-85bd-479c-8678-3c4dc9da7749.pptx",
+    "created_at": "2026-11-14T17:06:20.132931+00:00"
+  },
+  {
+    "id": "ac726007-1bd9-486b-96f9-f3fd51664acc",
+    "team_id": "53766f7c-08bf-4b36-b636-d443ede83e68",
+    "kind": "ppt",
+    "size": 13086467,
+    "mime_type": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "storage_key": "team/53766f7c-08bf-4b36-b636-d443ede83e68/33d2b641-d00c-4dd9-9852-4236f6cff44a.pptx",
+    "created_at": "2026-11-14T23:36:34.948699+00:00"
+  },
+  {
+    "id": "acbbcfc8-97ee-49d6-a61e-ad4d77e440cc",
+    "team_id": "b40e401b-fac1-4991-88db-46be8ce3fd47",
+    "kind": "ppt",
+    "size": 2406372,
+    "mime_type": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "storage_key": "team/b40e401b-fac1-4991-88db-46be8ce3fd47/ccdb7528-863b-4285-88e5-0c14c322e513.pptx",
+    "created_at": "2026-11-14T22:34:16.841936+00:00"
+  },
+  {
+    "id": "aecce4ea-14e7-441b-ab45-a9cbbf2ebf38",
+    "team_id": "23afa66e-7bd4-4618-8fe4-416377e3edb2",
+    "kind": "ppt",
+    "size": 14767221,
+    "mime_type": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "storage_key": "team/23afa66e-7bd4-4618-8fe4-416377e3edb2/ef45c133-75a6-4791-bf51-152f735ed9c0.pptx",
+    "created_at": "2026-11-14T19:21:25.019311+00:00"
+  },
+  {
+    "id": "b0687af6-fab2-4259-b9c6-c8191b93164a",
+    "team_id": "bd78cce3-966b-4daf-b759-aab46dcee614",
+    "kind": "video",
+    "size": 4595780,
+    "mime_type": "video/mp4",
+    "storage_key": "team/bd78cce3-966b-4daf-b759-aab46dcee614/e26ed189-e3de-41b1-9c55-38104eaf0696.mp4",
+    "created_at": "2026-11-14T18:06:22.290691+00:00"
+  },
+  {
+    "id": "b5758e35-07d3-4703-9d6c-5a7f92c837ae",
+    "team_id": "b9e4e7b1-418f-4cd0-b96d-37b8db0e2adc",
+    "kind": "final_ppt",
+    "size": 875409,
+    "mime_type": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "storage_key": "team/b9e4e7b1-418f-4cd0-b96d-37b8db0e2adc/a2bbdfb2-68f3-4ce7-a2dd-a485a7349b45.pptx",
+    "created_at": "2026-11-15T04:49:59.892193+00:00"
+  },
+  {
+    "id": "b6470d64-388c-454b-9987-5ab15a4cad78",
+    "team_id": "b9e4e7b1-418f-4cd0-b96d-37b8db0e2adc",
+    "kind": "ppt",
+    "size": 876134,
+    "mime_type": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "storage_key": "team/b9e4e7b1-418f-4cd0-b96d-37b8db0e2adc/21aac8a7-a04b-4d0f-911f-f6e0e183c83e.pptx",
+    "created_at": "2026-11-14T22:07:22.860834+00:00"
+  },
+  {
+    "id": "b84cf7c3-5284-49ce-b584-cb5c999f42f4",
+    "team_id": "8afcfdad-c1a7-427a-9014-1570ff046afe",
+    "kind": "ppt",
+    "size": 29543424,
+    "mime_type": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "storage_key": "team/8afcfdad-c1a7-427a-9014-1570ff046afe/4faebc77-5f16-4c9f-994c-3f0fcf49eee1.pptx",
+    "created_at": "2026-11-14T18:15:53.550938+00:00"
+  },
+  {
+    "id": "b86bb2dc-273a-4502-980b-edaad81e07f8",
+    "team_id": "6ac0e9a7-361a-4c54-833a-9a0adc3f8bd8",
+    "kind": "ppt",
+    "size": 1491404,
+    "mime_type": "application/pdf",
+    "storage_key": "team/6ac0e9a7-361a-4c54-833a-9a0adc3f8bd8/23a47279-d464-4e8c-a537-95fff99d4570.pdf",
+    "created_at": "2026-11-14T17:35:39.467373+00:00"
+  },
+  {
+    "id": "b8c9e629-588b-4ec5-bd90-f97872ce2f09",
+    "team_id": "fa38a9dd-3113-4f42-85a2-7571dcd12ebe",
+    "kind": "ppt",
+    "size": 2415797,
+    "mime_type": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "storage_key": "team/fa38a9dd-3113-4f42-85a2-7571dcd12ebe/deebab48-3389-4c68-939b-9a8e6e8d682b.pptx",
+    "created_at": "2026-11-14T23:50:18.925233+00:00"
+  },
+  {
+    "id": "bab5a7c1-7c77-4ee2-a5ad-9afba7cfb71b",
+    "team_id": "189ff6bb-7f9b-448d-837c-cdd93ab556eb",
+    "kind": "video",
+    "size": 14951071,
+    "mime_type": "video/mp4",
+    "storage_key": "team/189ff6bb-7f9b-448d-837c-cdd93ab556eb/c5c0658d-90e9-451c-8ab1-94e6dc558513.mp4",
+    "created_at": "2026-11-14T21:27:02.243485+00:00"
+  },
+  {
+    "id": "bad2999f-ae92-4475-9688-4fb7774e6747",
+    "team_id": "189ff6bb-7f9b-448d-837c-cdd93ab556eb",
+    "kind": "ppt",
+    "size": 15472307,
+    "mime_type": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "storage_key": "team/189ff6bb-7f9b-448d-837c-cdd93ab556eb/f00a9464-5a7b-4a16-af1b-94e0065122a9.pptx",
+    "created_at": "2026-11-14T22:29:10.287095+00:00"
+  },
+  {
+    "id": "c220c423-b2f3-4d0f-9cbf-c394b82fa90e",
+    "team_id": "eb9de4d3-3b7f-40f7-a5b3-9b752422f8b8",
+    "kind": "ppt",
+    "size": 1748259,
+    "mime_type": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "storage_key": "team/eb9de4d3-3b7f-40f7-a5b3-9b752422f8b8/7f90df9e-113b-4bab-971e-d68ed4ed4a9a.pptx",
+    "created_at": "2026-11-14T21:32:51.413675+00:00"
+  },
+  {
+    "id": "c81152b8-cfbe-41db-a73e-31f4dbbc270a",
+    "team_id": "548547cf-f79b-48d9-9086-a7f8e465744c",
+    "kind": "ppt",
+    "size": 19161418,
+    "mime_type": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "storage_key": "team/548547cf-f79b-48d9-9086-a7f8e465744c/623e9008-21af-4e25-b03d-19313223e0dc.pptx",
+    "created_at": "2026-11-14T18:56:21.150809+00:00"
+  },
+  {
+    "id": "cbaf0d1b-d61c-4b5a-b896-0561404dea21",
+    "team_id": "4064cb80-b44f-41fa-a069-fd5ee915f218",
+    "kind": "ppt",
+    "size": 2687140,
+    "mime_type": "application/pdf",
+    "storage_key": "team/4064cb80-b44f-41fa-a069-fd5ee915f218/520bb65c-87ca-41c7-a8b0-746397986790.pdf",
+    "created_at": "2026-11-14T20:52:06.854672+00:00"
+  },
+  {
+    "id": "cc24c2bd-c1a6-4751-9b3a-38a6ff4ce99a",
+    "team_id": "e0c4bbe4-1694-4c28-8713-32fd68bc39b7",
+    "kind": "final_ppt",
+    "size": 158353,
+    "mime_type": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "storage_key": "team/e0c4bbe4-1694-4c28-8713-32fd68bc39b7/fe87dd43-0dcc-46da-b7b3-cff10d379ada.pptx",
+    "created_at": "2026-11-15T04:39:01.973751+00:00"
+  },
+  {
+    "id": "ce964314-1fe3-4211-be1d-e5aed9013e9c",
+    "team_id": "8a93477c-68b3-4947-9e1a-cc78b3f3c8e9",
+    "kind": "ppt",
+    "size": 18191609,
+    "mime_type": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "storage_key": "team/8a93477c-68b3-4947-9e1a-cc78b3f3c8e9/1a3446aa-cb67-48d5-a2f7-250b1fd863da.pptx",
+    "created_at": "2026-11-14T20:45:39.952052+00:00"
+  },
+  {
+    "id": "d499c987-8962-437a-9227-a983aff6e04a",
+    "team_id": "7fb5fc73-80d5-459f-8e53-8f0632b42f9f",
+    "kind": "video",
+    "size": 4678988,
+    "mime_type": "video/mp4",
+    "storage_key": "team/7fb5fc73-80d5-459f-8e53-8f0632b42f9f/d47ce116-d988-4b12-b131-114100b01428.mp4",
+    "created_at": "2026-11-14T23:14:28.652431+00:00"
+  },
+  {
+    "id": "d55fe18d-bfa0-47a9-bff9-1e37e08ff119",
+    "team_id": "997e0e9a-c9de-426e-ad40-d71a4f0d4135",
+    "kind": "video",
+    "size": 123593857,
+    "mime_type": "video/mp4",
+    "storage_key": "team/997e0e9a-c9de-426e-ad40-d71a4f0d4135/ef86c33f-8132-4774-839d-72cdf898c5ec.mp4",
+    "created_at": "2026-11-14T16:33:32.023861+00:00"
+  },
+  {
+    "id": "dc641c1d-2a4f-48a4-9453-872a8ae5376c",
+    "team_id": "442176cf-97b8-4029-b542-1fc349b3214d",
+    "kind": "video",
+    "size": 21519473,
+    "mime_type": "video/mp4",
+    "storage_key": "team/442176cf-97b8-4029-b542-1fc349b3214d/69baf474-9ee7-4177-bbd0-9e23a3a970cc.mp4",
+    "created_at": "2026-11-14T18:07:15.205798+00:00"
+  },
+  {
+    "id": "e12fa41e-23ff-469c-95e9-389a560e66e3",
+    "team_id": "d7510806-e50c-493c-863b-4e31c61bef5f",
+    "kind": "ppt",
+    "size": 45293328,
+    "mime_type": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "storage_key": "team/d7510806-e50c-493c-863b-4e31c61bef5f/103d8d7c-0c7b-40b9-8753-5182237cdd8d.pptx",
+    "created_at": "2026-11-14T19:09:19.86726+00:00"
+  },
+  {
+    "id": "e3fb7516-7349-4866-8988-5f9c6d42ba66",
+    "team_id": "e5fed9d9-2d86-4661-a478-3fb6782df053",
+    "kind": "ppt",
+    "size": 3063098,
+    "mime_type": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "storage_key": "team/e5fed9d9-2d86-4661-a478-3fb6782df053/7231935b-62fd-420b-8a50-793e6a3aa12c.pptx",
+    "created_at": "2026-11-14T22:21:52.334731+00:00"
+  },
+  {
+    "id": "e4f31d18-a27a-4b6e-8c34-886d24c9373e",
+    "team_id": "4c710335-3258-46c1-ae3c-79cbba45a646",
+    "kind": "ppt",
+    "size": 6361052,
+    "mime_type": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "storage_key": "team/4c710335-3258-46c1-ae3c-79cbba45a646/0f193119-ed82-4faa-8d1f-a4c3d053bf01.pptx",
+    "created_at": "2026-11-14T17:56:24.592884+00:00"
+  },
+  {
+    "id": "e53de6d1-3fc2-4601-906e-f2ba6b2dbc2b",
+    "team_id": "ed24744c-3760-423f-94f4-d6f5b3ff610b",
+    "kind": "video",
+    "size": 6326391,
+    "mime_type": "video/mp4",
+    "storage_key": "team/ed24744c-3760-423f-94f4-d6f5b3ff610b/ff6422f6-7727-464c-986b-179543cdc1de.mp4",
+    "created_at": "2026-11-14T23:42:57.601487+00:00"
+  },
+  {
+    "id": "e5f63423-58dc-4ff5-a0f9-1dcd9c256a7b",
+    "team_id": "9bc69de5-b295-45ce-b390-f6c3286f7757",
+    "kind": "ppt",
+    "size": 3647042,
+    "mime_type": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "storage_key": "team/9bc69de5-b295-45ce-b390-f6c3286f7757/707ad29f-e103-43fd-90df-b1329e3b207b.pptx",
+    "created_at": "2026-11-14T21:59:48.879944+00:00"
+  },
+  {
+    "id": "e691ec26-5c74-4b72-88c2-2eb3ea696005",
+    "team_id": "88624e65-9239-4bb6-bb16-9949101f6e0c",
+    "kind": "video",
+    "size": 33562628,
+    "mime_type": "video/mp4",
+    "storage_key": "team/88624e65-9239-4bb6-bb16-9949101f6e0c/11a47495-a8b0-4214-bce7-9de6ab67ccff.mp4",
+    "created_at": "2026-11-14T21:58:26.651597+00:00"
+  },
+  {
+    "id": "e6cf4545-e447-4f4d-a4c7-84071905e17c",
+    "team_id": "61d0748b-3ccd-4451-9f07-37f02b19ddfe",
+    "kind": "ppt",
+    "size": 2103373,
+    "mime_type": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "storage_key": "team/61d0748b-3ccd-4451-9f07-37f02b19ddfe/58e54182-d89a-43b4-8461-b741cb2cbc77.pptx",
+    "created_at": "2026-11-14T21:28:49.073369+00:00"
+  },
+  {
+    "id": "e8d27e49-f95c-409d-9330-d303334e408c",
+    "team_id": "94e7cf77-ac95-4ed2-8fe5-b32076755e66",
+    "kind": "video",
+    "size": 74054305,
+    "mime_type": "video/mp4",
+    "storage_key": "team/94e7cf77-ac95-4ed2-8fe5-b32076755e66/d83af0cd-97f4-4a3b-b0a2-2756665efaef.mp4",
+    "created_at": "2026-11-14T23:21:57.843592+00:00"
+  },
+  {
+    "id": "eefe53df-08e6-49e8-bf06-b8622a5d443c",
+    "team_id": "2bb630c6-7bf9-4d6a-82ee-e11b72a73568",
+    "kind": "final_ppt",
+    "size": 1622783,
+    "mime_type": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "storage_key": "team/2bb630c6-7bf9-4d6a-82ee-e11b72a73568/1cb0de3f-951e-47a0-8775-aa6513793aa6.pptx",
+    "created_at": "2026-11-15T04:54:57.130985+00:00"
+  },
+  {
+    "id": "ef461299-fe0a-4dea-8f6f-9953b8764bab",
+    "team_id": "b26b5960-1dd9-4f03-9385-884c7aae42d0",
+    "kind": "ppt",
+    "size": 6635357,
+    "mime_type": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "storage_key": "team/b26b5960-1dd9-4f03-9385-884c7aae42d0/23947411-8d65-476b-986c-861f1f66f1b9.pptx",
+    "created_at": "2026-11-14T23:38:08.255234+00:00"
+  },
+  {
+    "id": "f55f102c-01b3-4b8f-ad45-ac2d8fa4136a",
+    "team_id": "94e7cf77-ac95-4ed2-8fe5-b32076755e66",
+    "kind": "ppt",
+    "size": 33385014,
+    "mime_type": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "storage_key": "team/94e7cf77-ac95-4ed2-8fe5-b32076755e66/e68d2ee4-d57d-4d52-be91-0eda952f6e12.pptx",
+    "created_at": "2026-11-14T23:20:15.410456+00:00"
+  },
+  {
+    "id": "f648c546-0321-464d-a836-e6c0e5f35f39",
+    "team_id": "d3821cda-2080-497c-a3e4-030b8ce2ee4d",
+    "kind": "ppt",
+    "size": 1927363,
+    "mime_type": "application/pdf",
+    "storage_key": "team/d3821cda-2080-497c-a3e4-030b8ce2ee4d/fa202bea-40a5-4f17-a910-9d453f555595.pdf",
+    "created_at": "2026-11-14T15:58:38.74802+00:00"
+  },
+  {
+    "id": "f9a31467-998a-445a-a22d-8bf922b6ec46",
+    "team_id": "eb9de4d3-3b7f-40f7-a5b3-9b752422f8b8",
+    "kind": "video",
+    "size": 22157860,
+    "mime_type": "video/mp4",
+    "storage_key": "team/eb9de4d3-3b7f-40f7-a5b3-9b752422f8b8/19ea1726-2b3b-4f72-9c53-90e990510268.mp4",
+    "created_at": "2026-11-14T23:57:06.379788+00:00"
+  },
+  {
+    "id": "f9d434ce-14c9-4cef-839e-4d2114b1d86a",
+    "team_id": "19e838b1-19d9-491f-8826-c1701cd23d3e",
+    "kind": "ppt",
+    "size": 1516034,
+    "mime_type": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "storage_key": "team/19e838b1-19d9-491f-8826-c1701cd23d3e/1aab88a8-57b0-4f26-a09c-8deb6cc989f0.pptx",
+    "created_at": "2026-11-14T23:26:25.146427+00:00"
+  },
+  {
+    "id": "fc3196bb-18ea-477b-9c5c-91ef93c58471",
+    "team_id": "1e211319-4a18-4539-8f95-7c1f85745ea3",
+    "kind": "ppt",
+    "size": 438088,
+    "mime_type": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "storage_key": "team/1e211319-4a18-4539-8f95-7c1f85745ea3/ab37862b-cee1-42e7-a79d-b8d9b5d7cc3e.pptx",
+    "created_at": "2026-11-14T15:34:56.723951+00:00"
+  },
+  {
+    "id": "ff566e45-5809-4276-b224-9b9d75c0d3ce",
+    "team_id": "cdf12130-dc48-4aac-92a9-18d375d9817a",
+    "kind": "ppt",
+    "size": 5840891,
+    "mime_type": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "storage_key": "team/cdf12130-dc48-4aac-92a9-18d375d9817a/e1d67f6a-e084-4aa8-b905-77a14a871318.pptx",
+    "created_at": "2026-11-14T23:52:05.082542+00:00"
+  }
+]

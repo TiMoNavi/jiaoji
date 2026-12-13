@@ -1,0 +1,47 @@
+{
+  "name": "ui.compare_people",
+  "namespace": "ui",
+  "status": "stable",
+  "sideEffect": "ui",
+  "description": "在对话里插入并排对比表（2–4 位，按这次找人的判断标准逐条对照，附原文）。用户想比较几位时用；表由服务端生成。需要文字建议时再调用 match.compare。",
+  "inputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "ids": {
+        "minItems": 2,
+        "maxItems": 4,
+        "type": "array",
+        "items": {
+          "type": "string",
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+        }
+      },
+      "focus": {
+        "type": "string",
+        "maxLength": 100
+      }
+    },
+    "required": [
+      "ids"
+    ]
+  },
+  "outputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "directive_id": {
+        "type": "string"
+      },
+      "delivered": {
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "directive_id",
+      "delivered"
+    ],
+    "additionalProperties": false
+  }
+}

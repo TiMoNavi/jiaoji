@@ -1,0 +1,49 @@
+{
+  "name": "match.ask_about",
+  "namespace": "match",
+  "status": "stable",
+  "sideEffect": "none",
+  "description": "回答用户关于某几个人的问题（做过什么、擅长什么、谁更适合）。服务端只依据 TA 们自己写的资料作答并核对过，你直接转述，不要自己补充。可以指本次对话里出现过的任何人。",
+  "inputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "ids": {
+        "minItems": 1,
+        "maxItems": 4,
+        "type": "array",
+        "items": {
+          "type": "string",
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+        }
+      },
+      "question": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 200
+      }
+    },
+    "required": [
+      "ids",
+      "question"
+    ]
+  },
+  "outputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "answer": {
+        "type": "string"
+      },
+      "grounded": {
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "answer",
+      "grounded"
+    ],
+    "additionalProperties": false
+  }
+}

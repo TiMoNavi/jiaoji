@@ -1,0 +1,405 @@
+/*
+ * 对话里的找人界面（任务 43）。产品页没有 Tailwind，这里全用自己的 pp- 前缀和产品页的颜色变量。
+ * 变量带兜底值，/dev 预览页没有产品的 :root 也能看。
+ */
+.pp {
+  --pp-ink: var(--ink, #13111c);
+  --pp-violet: var(--violet, #5b3df5);
+  --pp-soft: var(--violet-soft, #eeeaff);
+  --pp-muted: #6e6c7e;
+  --pp-line: rgba(19, 17, 28, 0.1);
+  color: var(--pp-ink);
+}
+.pp-list {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+@media (min-width: 720px) {
+  .pp-list {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+.pp-title {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--pp-muted);
+}
+
+.pp-card {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  height: 100%;
+  padding: 14px;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow:
+    0 0 0 1px var(--pp-line),
+    0 6px 20px -12px rgba(91, 61, 245, 0.25);
+  font-size: 14px;
+  line-height: 1.55;
+}
+.pp-head {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+.pp-face {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 99px;
+  background: var(--pp-soft);
+  color: var(--pp-violet);
+  font-weight: 700;
+}
+.pp-who {
+  min-width: 0;
+  flex: 1;
+}
+.pp-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 15px;
+  font-weight: 650;
+}
+.pp-no {
+  color: var(--pp-muted);
+  font-weight: 500;
+}
+.pp-badge {
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: 99px;
+  background: var(--pp-soft);
+  color: #4330b8;
+  font-size: 12px;
+  font-weight: 500;
+}
+.pp-badge-quiet {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--pp-line);
+  color: var(--pp-muted);
+}
+.pp-tagline {
+  margin: 1px 0 0;
+  color: var(--pp-muted);
+  font-size: 13px;
+}
+.pp-reason {
+  margin: 0;
+}
+.pp-quote {
+  display: flex;
+  gap: 8px;
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: #f7f5ff;
+  font-size: 13px;
+}
+.pp-quote svg,
+.pp-opener svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin-top: 3px;
+  color: var(--pp-violet);
+}
+.pp-note {
+  margin: 0;
+  color: var(--pp-muted);
+  font-size: 12.5px;
+}
+.pp-opener {
+  display: flex;
+  gap: 8px;
+  margin: 0;
+  color: var(--pp-violet);
+  font-size: 13.5px;
+}
+.pp-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pp-tags li {
+  padding: 0 8px;
+  border-radius: 99px;
+  background: rgba(19, 17, 28, 0.05);
+  color: var(--pp-muted);
+  font-size: 12px;
+}
+.pp-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 2px;
+}
+
+.pp-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 36px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 99px;
+  background: #fff;
+  box-shadow: inset 0 0 0 1px var(--pp-line);
+  color: var(--pp-ink);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+.pp-btn:hover {
+  background: var(--pp-soft);
+}
+.pp-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.pp-btn-primary {
+  background: var(--pp-violet);
+  box-shadow: none;
+  color: #fff;
+}
+.pp-btn-primary:hover {
+  background: #4a2fd6;
+}
+.pp-btn svg {
+  width: 14px;
+  height: 14px;
+}
+.pp :focus-visible {
+  outline: 2px solid var(--pp-violet);
+  outline-offset: 2px;
+}
+
+/* 详情 */
+.pp-dialog {
+  width: min(560px, calc(100vw - 24px));
+  max-height: calc(100dvh - 32px);
+  padding: 0;
+  border: 0;
+  border-radius: 20px;
+  background: #fff;
+  color: var(--pp-ink);
+  box-shadow: 0 30px 80px -20px rgba(19, 17, 28, 0.45);
+}
+.pp-dialog::backdrop {
+  background: rgba(19, 17, 28, 0.35);
+  backdrop-filter: blur(4px);
+}
+.pp-dialog-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 20px;
+  font-size: 14px;
+  line-height: 1.6;
+}
+.pp-dialog h2,
+.pp-dialog h3 {
+  margin: 0;
+}
+.pp-dialog h2 {
+  font-size: 17px;
+}
+.pp-dialog h3 {
+  font-size: 13px;
+  color: var(--pp-muted);
+  font-weight: 600;
+}
+.pp-close {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+}
+.pp-block {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.pp-facts,
+.pp-cover {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pp-facts li,
+.pp-cover li {
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: #f7f5ff;
+}
+.pp-facts li[data-focus] {
+  background: rgba(217, 248, 95, 0.4);
+  box-shadow: 0 0 0 1px #d9f85f;
+}
+.pp-level {
+  margin-right: 6px;
+  color: var(--pp-violet);
+  font-family: ui-monospace, monospace;
+}
+.pp-small {
+  color: var(--pp-muted);
+  font-size: 12px;
+}
+.pp-draft {
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--pp-soft);
+}
+.pp-error {
+  color: #b42318;
+}
+
+/* 对比表 */
+.pp-scroll {
+  overflow-x: auto;
+  border-radius: 16px;
+  box-shadow: 0 0 0 1px var(--pp-line);
+  background: #fff;
+}
+.pp-table {
+  width: 100%;
+  min-width: 420px;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.pp-table th,
+.pp-table td {
+  padding: 10px 12px;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--pp-line);
+}
+.pp-table tr:last-child td {
+  border-bottom: 0;
+}
+.pp-table thead th {
+  font-size: 14px;
+}
+.pp-table tbody th {
+  width: 28%;
+  color: var(--pp-muted);
+  font-weight: 500;
+}
+.pp-cell-quote {
+  display: block;
+  margin-top: 2px;
+  color: var(--pp-muted);
+}
+.pp-cell-none {
+  color: var(--pp-muted);
+}
+
+/* 我理解的需求 */
+.pp-need {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 0 0 1px var(--pp-line);
+  font-size: 14px;
+}
+.pp-need h3 {
+  margin: 0;
+  font-size: 14px;
+}
+.pp-need-goal {
+  margin: 0;
+}
+.pp-angle {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.pp-angle-name {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 650;
+  color: #4330b8;
+}
+.pp-crit {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pp-crit li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px 4px 10px;
+  border-radius: 12px;
+  background: #f7f5ff;
+}
+.pp-crit select {
+  border: 0;
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: inset 0 0 0 1px var(--pp-line);
+  font: inherit;
+  font-size: 12px;
+  padding: 2px 4px;
+}
+.pp-crit button {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: 99px;
+  background: transparent;
+  color: var(--pp-muted);
+  cursor: pointer;
+}
+.pp-crit button:hover {
+  background: rgba(19, 17, 28, 0.08);
+}
+.pp-add {
+  display: flex;
+  gap: 6px;
+}
+.pp-add input {
+  flex: 1;
+  min-width: 0;
+  height: 36px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 99px;
+  box-shadow: inset 0 0 0 1px var(--pp-line);
+  font: inherit;
+  font-size: 13px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pp-btn {
+    transition: none;
+  }
+}

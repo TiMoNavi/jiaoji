@@ -5,6 +5,9 @@ import { eq } from "drizzle-orm";
 import { createApp } from "./app";
 import { createAgentRuntime } from "./agent";
 import { createIdentityModuleFromEnv } from "./auth";
+import { createDrafterFromEnv, createEventModule } from "./events";
+import { createMeModule } from "./me";
+import { createMatchRuntime } from "./match/runtime";
 import { createMaterialModule, createMaterialRuntime, createMaterialTools } from "./materials";
 import type { AgentTool } from "./mcp/gateway";
 
@@ -39,12 +42,35 @@ if (materialHandlers) {
     });
   }
 }
+const events =
+  db && identity && process.env.AUTH_PUBLIC_ORIGIN
+    ? createEventModule(db, identity.authenticate, new URL(process.env.AUTH_PUBLIC_ORIGIN).origin, {
+        drafter: createDrafterFromEnv(),
+      })
+    : undefined;
+if (events) {
+  tools.push(...events.tools);
+  identity?.onInvite((userId, code) => events.service.join(userId, code));
+}
+const me =
+  db && identity && process.env.AUTH_PUBLIC_ORIGIN && process.env.CONTACT_ENCRYPTION_KEY
+    ? createMeModule(db, identity.authenticate, new URL(process.env.AUTH_PUBLIC_ORIGIN).origin, {
+        contactKey: process.env.CONTACT_ENCRYPTION_KEY,
+      })
+    : undefined;
+if (db && identity && !me) console.warn("没有配置 CONTACT_ENCRYPTION_KEY，个人主页接口未开启");
+// 推荐：需要 DEEPSEEK_API_KEY；成员数据在 21 的 ProfileRead 就绪前，用 MATCH_SEED_FILE 的本地联调数据
+const match = await createMatchRuntime(process.env, identity?.authenticate);
+if (match) tools.push(...match.tools);
 const agent = db
   ? await createAgentRuntime(db, identity?.authenticate, process.env, tools)
   : undefined;
 const { app } = createApp([
   ...(identity ? [identity.register] : []),
+  ...(events ? [events.register] : []),
+  ...(me ? [me.register] : []),
   ...(agent ? [agent.register] : []),
+  ...(match ? [match.register] : []),
   ...(materials && identity
     ? [
         createMaterialModule(materials.service, async (request) => {

@@ -38,3 +38,4 @@
 任务 20 在 `packages/schema/src/blocks/p2.ts` 注册了 `stats`（数据卡）、`ask_me`（可以问我）、`stack`（技能与工具）、`quote`（引言），原有 P1 积木不变，详见 `packages/schema/CHANGELOG.md`。渲染已在 `packages/blocks` 实现，并有开发预览 `/dev/profile/blocks`。
 - 请求任务 21：`profile.propose` 的 `block` 现在可取新类型，按 `parseFactData` 校验；`purpose` 仍未注册（见 20 的 STATUS）。
 - 2026-12-12（来自任务 20）：新增 P2 积木 `strengths`、`traits`，`ask_me` 增加可选 `topic` 与 `cloud` 变体，`BlockDefinition` 增加可选 `maxFacts`（写入时校验，词块类最多 5 条）。只增不改，详见 `packages/schema/CHANGELOG.md`。`propose` 会因 `maxFacts` 被拒绝（第 6 个词）；写入前可以调用 `@jiaoji/blocks` 的 `checkComposition` 做选用检查（重复、口径、槽位）。
+- 2026-12-11：真实的 `EventRead` 已实现（`apps/api/src/events/`），用 `createEventModule(...).read` 替换模拟桩。活动档案目前不带 `current_phase`。

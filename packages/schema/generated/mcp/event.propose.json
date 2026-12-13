@@ -1,23 +1,63 @@
 {
   "name": "event.propose",
   "namespace": "event",
-  "status": "placeholder",
+  "status": "stable",
   "sideEffect": "draft",
-  "description": "（占位）修改策划案与活动档案，经 schema 校验。",
+  "description": "把信息写进活动草稿，一次可以提交多条。时间、地点、名额、费用、亮点、安排、须知、报名方式是事实：只能写主办方说过的，origin 填 said，并在 quote 里放他的原话；你不确定的先问他，不要猜。名称、副标题、关键词、简介、面向人群、类型可以由你起草，origin 填 ai。写入后右边的预览会马上更新，不用在聊天里把内容再念一遍。被拒绝的条目会说明原因，改好再写一次。",
   "inputSchema": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "type": "object",
     "properties": {
       "ops": {
         "minItems": 1,
-        "maxItems": 30,
+        "maxItems": 20,
         "type": "array",
         "items": {
           "type": "object",
-          "propertyNames": {
-            "type": "string"
+          "properties": {
+            "field": {
+              "type": "string",
+              "enum": [
+                "title",
+                "subtitle",
+                "keywords",
+                "description",
+                "kind",
+                "audience",
+                "starts_at",
+                "ends_at",
+                "location",
+                "organizer_name",
+                "capacity",
+                "fee",
+                "highlights",
+                "agenda",
+                "notes",
+                "join_policy"
+              ]
+            },
+            "value": {
+              "description": "字段的新值。title/subtitle/description/audience/location/organizer_name/fee 是字符串；keywords 是最多 4 个字符串的数组；kind 是 hackathon|academic|casual|forum|custom；starts_at/ends_at 是带时区的 ISO 时间，例如 2027-03-20T09:30:00+08:00；capacity 是整数；join_policy 是 open（凭码直接加入）或 approval（需审批）；highlights 是最多 4 项 {title, text}；agenda 是最多 12 项 {time, title}；notes 是最多 8 条字符串。传 null（或数组传空数组、字符串传空串）表示清空。"
+            },
+            "origin": {
+              "type": "string",
+              "enum": [
+                "said",
+                "ai"
+              ],
+              "description": "said：这个内容是主办方在对话里说的。ai：你根据他的想法起草的文案，只能用于名称、副标题、关键词、简介、面向人群、类型。"
+            },
+            "quote": {
+              "description": "主办方的原话，逐字摘自他的消息。写入时间、地点、名额、费用、亮点、安排、须知、报名方式时必填，服务端会核对。",
+              "type": "string",
+              "maxLength": 200
+            }
           },
-          "additionalProperties": {}
+          "required": [
+            "field",
+            "value",
+            "origin"
+          ]
         }
       }
     },
@@ -28,9 +68,264 @@
   "outputSchema": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "type": "object",
-    "propertyNames": {
-      "type": "string"
+    "properties": {
+      "applied": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "enum": [
+            "title",
+            "subtitle",
+            "keywords",
+            "description",
+            "kind",
+            "audience",
+            "starts_at",
+            "ends_at",
+            "location",
+            "organizer_name",
+            "capacity",
+            "fee",
+            "highlights",
+            "agenda",
+            "notes",
+            "join_policy"
+          ]
+        }
+      },
+      "rejected": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "field": {
+              "type": "string"
+            },
+            "reason": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "field",
+            "reason"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "draft": {
+        "type": "object",
+        "properties": {
+          "event_id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "published"
+            ]
+          },
+          "kind": {
+            "$ref": "#/$defs/EventKind"
+          },
+          "audience": {
+            "type": "string"
+          },
+          "join_policy": {
+            "type": "string",
+            "enum": [
+              "open",
+              "approval"
+            ]
+          },
+          "info": {
+            "type": "object",
+            "properties": {
+              "title": {
+                "type": "string",
+                "maxLength": 40
+              },
+              "subtitle": {
+                "type": "string",
+                "maxLength": 60
+              },
+              "keywords": {
+                "maxItems": 4,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 10
+                }
+              },
+              "description": {
+                "type": "string",
+                "maxLength": 2000
+              },
+              "starts_at": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "ends_at": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "location": {
+                "type": "string",
+                "maxLength": 80
+              },
+              "organizer_name": {
+                "type": "string",
+                "maxLength": 40
+              },
+              "capacity": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 5000
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "fee": {
+                "type": "string",
+                "maxLength": 30
+              },
+              "highlights": {
+                "maxItems": 4,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "title": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 20
+                    },
+                    "text": {
+                      "type": "string",
+                      "maxLength": 80
+                    }
+                  },
+                  "required": [
+                    "title",
+                    "text"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "agenda": {
+                "maxItems": 12,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "time": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 30
+                    },
+                    "title": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 60
+                    }
+                  },
+                  "required": [
+                    "time",
+                    "title"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "notes": {
+                "maxItems": 8,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 120
+                }
+              }
+            },
+            "required": [
+              "title",
+              "subtitle",
+              "keywords",
+              "description",
+              "starts_at",
+              "ends_at",
+              "location",
+              "organizer_name",
+              "capacity",
+              "fee",
+              "highlights",
+              "agenda",
+              "notes"
+            ],
+            "additionalProperties": false
+          },
+          "missing": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "today": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "event_id",
+          "status",
+          "kind",
+          "audience",
+          "join_policy",
+          "info",
+          "missing",
+          "today"
+        ],
+        "additionalProperties": false
+      }
     },
-    "additionalProperties": {}
+    "required": [
+      "applied",
+      "rejected",
+      "draft"
+    ],
+    "additionalProperties": false,
+    "$defs": {
+      "EventKind": {
+        "type": "string",
+        "enum": [
+          "hackathon",
+          "academic",
+          "casual",
+          "forum",
+          "custom"
+        ]
+      }
+    }
   }
 }

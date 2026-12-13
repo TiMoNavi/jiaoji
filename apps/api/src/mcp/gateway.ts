@@ -1,5 +1,5 @@
 import { randomUUID, timingSafeEqual } from "node:crypto";
-import { Uuid } from "@jiaoji/schema";
+import { UiDirective, Uuid } from "@jiaoji/schema";
 import { Hono } from "hono";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
@@ -10,11 +10,22 @@ import type { Redis } from "../agent/replay";
 import type { createAgentStore } from "../agent/store";
 
 export type Delegation = { userId: string; conversationId: string; turn: number };
+/** 工具运行时可以用的服务端能力 */
+export type ToolContext = {
+  /** 向本轮对话的 SSE 流里推一个 ui.directive（生成式 UI）；内容按契约校验，返回 directive_id */
+  emitUi: (directive: DirectiveBody) => Promise<string>;
+};
+type DirectiveBody = UiDirective extends infer D
+  ? D extends UiDirective
+    ? Omit<D, "directive_id">
+    : never
+  : never;
 export type AgentTool = {
   namespace: string;
   auditName?: string;
   definition: Tool;
-  run: (owner: Delegation, input: unknown) => Promise<unknown>;
+  /** 网关调用时总会带上 ctx；直接调用（测试）可以不传 */
+  run: (owner: Delegation, input: unknown, ctx?: ToolContext) => Promise<unknown>;
 };
 
 const delegationKey = (id: string) => `jiaoji:delegation:${id}`;
@@ -84,9 +95,17 @@ export function createGateway(
         type: "tool.started",
         data: { call_id: callId, tool: auditName, summary: "正在调用工具" },
       });
+      const ctx: ToolContext = {
+        async emitUi(directive) {
+          const directiveId = randomUUID();
+          const checked = UiDirective.parse({ ...directive, directive_id: directiveId });
+          await appendEvent(redis, owner.conversationId, { type: "ui.directive", data: checked });
+          return directiveId;
+        },
+      };
       let output: string | undefined;
       try {
-        output = JSON.stringify(await tool.run(owner, params.arguments ?? {}));
+        output = JSON.stringify(await tool.run(owner, params.arguments ?? {}, ctx));
       } catch {
         // 工具的原始错误可能带有受限数据。
       }
