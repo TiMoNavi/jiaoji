@@ -34,4 +34,4 @@ for (const f of files) {
   rows.push(`<tr><td>${id}</td><td>${r.persona.name}</td><td>${r.persona.event}</td><td>${r.turns}</td><td>${confirmed}/${draft.facts.length}</td><td>${r.draft.checklist.done}/${r.draft.checklist.total}</td><td>${member ? `<a href="${id}-event.html">同场看到的</a> · ` : ""}${published ? `<a href="${id}-published.html">陌生访客看到的</a>` : "未发布"} · <a href="${id}-draft.html">本人草稿</a></td></tr>`);
 }
 await writeFile(`${site}index.html`, shell("试跑总览", `<table border=1 cellpadding=6><tr><th>#</th><th>姓名</th><th>活动</th><th>轮数</th><th>已确认/事实</th><th>清单</th><th>页面</th></tr>${rows.join("")}</table>`));
-console.log(`渲染 ${files.length} 个 → ${site}`);
+console.info(`渲染 ${files.length} 个 → ${site}`);

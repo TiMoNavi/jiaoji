@@ -54,6 +54,7 @@ export function createScriptedAgent(db: Db, authenticate: (request: Request) => 
               return undefined;
             }
             await emit("tool.finished", { call_id, tool: name.replace("_", "."), ok: (out as { ok?: boolean } | undefined)?.ok !== false, summary: label });
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
             return out as Record<string, any>;
           };
           try {

@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- 试玩脚本：外部接口返回的结构不固定，这里不逐个定义类型 */
 /**
  * 一场活动从创建到结束的完整流程（真实 LibreChat + DeepSeek，人物全是虚构的）：
  *
@@ -19,7 +20,7 @@ import { Session, addContact, run, signUp, turn } from "./run";
 const checks: { ok: boolean; what: string }[] = [];
 const check = (ok: boolean, what: string) => {
   checks.push({ ok, what });
-  console.log(`${ok ? "✔" : "✘"} ${what}`);
+  console.info(`${ok ? "✔" : "✘"} ${what}`);
 };
 const stamp = Date.now() % 100000;
 const persona = (id: string) => {
@@ -43,7 +44,7 @@ async function find(s: Session, text: string) {
 const out: Record<string, unknown> = {};
 
 /* 1. A 创建活动 */
-console.log("\n== 1. A 创建活动");
+console.info("\n== 1. A 创建活动");
 const A = await signUp("活动主办A", 1985);
 await addContact(A.s, "host");
 const hour = 3600_000;
@@ -71,7 +72,7 @@ const share = await new Session().json(`/invites/${code}`);
 check(share.info.title.includes("城市数据黑客松") && !JSON.stringify(share).includes("会写代码或做设计"), "分享页（海报读的就是这份）有标题，面向人群不对外展示");
 
 /* 2. BCDE 加入，BCD 做画像 */
-console.log("\n== 2. B C D E 凭邀请码加入，B C D 做画像");
+console.info("\n== 2. B C D E 凭邀请码加入，B C D 做画像");
 const pB = persona("p02"); // 陈知意：产品设计师
 const pC = persona("p01"); // 林舟：后端
 const pD = persona("p07"); // 孙悦：大二学生
@@ -93,11 +94,11 @@ const headline = async (handle: string) => {
   return (page.profile.facts.find((f: any) => f.block === "cover")?.data?.headline as string | undefined) ?? "";
 };
 const v1 = await headline(pB.handle);
-console.log("B 已发布的一句话定位（v1）：", v1);
+console.info("B 已发布的一句话定位（v1）：", v1);
 check(v1.length > 0, "B 的主页陌生人能打开，有一句话定位");
 
 /* 3. B 不满意，中途让 AI 改；C D E 在这期间用推荐 */
-console.log("\n== 3. B 中途更新；C D E 在这期间用推荐");
+console.info("\n== 3. B 中途更新；C D E 在这期间用推荐");
 const need = "我想找一个做产品设计、能把想法做成可演示原型的人。";
 const updateB = async () => {
   const text = "我看了一下画像不太满意：一句话定位太泛了，改成“做城市数据可视化的产品设计师”；再补一条我能给的：帮团队把想法做成能点的原型。";
@@ -121,10 +122,10 @@ const finders = [
   ["E", E.s],
 ] as const;
 const [bReply, ...seen] = await Promise.all([updateB(), ...finders.map(([, s]) => find(s, need))]);
-console.log("B 更新时 AI 的回复：", bReply);
+console.info("B 更新时 AI 的回复：", bReply);
 const bDraftNow = await sB.json("/me/profile/draft");
 const draftHeadline = bDraftNow.profile.facts.find((f: any) => f.block === "cover")?.data?.headline ?? "";
-console.log("B 草稿里的一句话定位（新）：", draftHeadline);
+console.info("B 草稿里的一句话定位（新）：", draftHeadline);
 check(draftHeadline !== v1, "B 的草稿已经改了（还没发布）");
 for (const [i, [name]] of finders.entries()) {
   const r = seen[i]!;
@@ -136,21 +137,21 @@ for (const [i, [name]] of finders.entries()) {
 out.duringUpdate = seen.map((r) => r.people.map((p) => ({ name: p.name, tagline: p.tagline })));
 
 /* 4. B 重新发布；之后 D 再找一次，看到新版本 */
-console.log("\n== 4. B 重新发布；成员在广场发帖");
+console.info("\n== 4. B 重新发布；成员在广场发帖");
 const pub2 = await sB.json("/me/profile/publish", { method: "POST", json: {} });
 check(pub2.pub_no === 2, `B 重新发布 #${pub2.pub_no}`);
 const v2 = await headline(pB.handle);
 check(v2 === draftHeadline && v2 !== v1, `B 的主页换成新版本：“${v2}”`);
 // 曝光控制：同一个人每小时最多被推荐 3 次（窗口上限），B 已经推荐给了 C、D、E，所以这里不再让 D 同一小时内第 4 次找 B；
 // “重新发布后推荐里看到的是新版本”由主页（上面）和测试 event-lifecycle.test.ts 验证；真实栈上重启 API 清掉计数后再找，也确认过。
-console.log("（曝光控制：B 这一小时已被推荐 3 次，不再重复找 B）");
+console.info("（曝光控制：B 这一小时已被推荐 3 次，不再重复找 B）");
 for (const [name, s, text] of [["C", sC, "大家好，我是林舟，做后端，想找做前端的搭档"], ["D", sD, "第一次来黑客松，想学东西，有人带吗？"], ["E", E.s, "我晚点再做画像，先来这里打个招呼"]] as const) {
   const res = await s.raw(`/events/${eventId}/posts`, { method: "POST", json: { body: text } });
   check(res.status === 201, `${name} 在广场发帖（${res.status}）`);
 }
 
 /* 5. A 结束活动 */
-console.log("\n== 5. A 结束活动");
+console.info("\n== 5. A 结束活动");
 const ended = await A.s.raw(`/events/${eventId}/end`, { method: "POST", json: {} });
 check(ended.status === 200, "A 结束活动");
 await new Promise((r) => setTimeout(r, 1500));
@@ -161,7 +162,7 @@ const stillMember = await sC.json(`/invites/${code}/join`, { method: "POST", jso
 check(stillMember.state === "active", "已经在里面的 C 不受影响");
 
 /* E 现在才做画像：能做，但不带活动信息 */
-console.log("\n== E 在活动结束后做画像");
+console.info("\n== E 在活动结束后做画像");
 const eBefore = await E.s.json("/me/profile/draft");
 check(eBefore.event === null && eBefore.lens !== "hackathon", `E 的画像不再带活动信息（event=${eBefore.event}，镜头=${eBefore.lens}）`);
 const rE = await run(pE, codes, { s: E.s, account: E.account });
@@ -170,10 +171,10 @@ const eAfter = await E.s.json("/me/profile/draft");
 check(eAfter.event === null, "E 发布后画像里仍然没有活动信息");
 
 /* 6. 结束之后 */
-console.log("\n== 6. 活动结束之后");
+console.info("\n== 6. 活动结束之后");
 const post = await find(sC, "我想找一个做移动端、能做小程序或者 App 原型的人。");
 check(!post.failed, "活动结束后 C 照样能用本场推荐");
-console.log("   推荐结果：", post.people.map((p) => `${p.name}：${p.tagline ?? ""}`).join(" ｜ ") || "（没人）", "\n   回复：", post.reply.slice(0, 120));
+console.info("   推荐结果：", post.people.map((p) => `${p.name}：${p.tagline ?? ""}`).join(" ｜ ") || "（没人）", "\n   回复：", post.reply.slice(0, 120));
 check(post.people.length > 0, "结束后的推荐能返回本场的人");
 const eFound = await find(sD, `我想找一个${pE.name.slice(0, 0)}能帮我做设计交付、有产品经验的人。`);
 check(!eFound.failed, "活动结束后 D 也能用推荐");
@@ -188,8 +189,8 @@ check(fFind.people.length === 0, "没加入的 F 用不了本场推荐");
 
 /* 汇总 */
 const failed = checks.filter((c) => !c.ok);
-console.log(`\n${checks.length - failed.length}/${checks.length} 项通过`);
-for (const c of failed) console.log("  ✘", c.what);
+console.info(`\n${checks.length - failed.length}/${checks.length} 项通过`);
+for (const c of failed) console.info("  ✘", c.what);
 await mkdir(new URL("./.local/", import.meta.url).pathname, { recursive: true });
 await writeFile(new URL("./.local/out-lifecycle.json", import.meta.url).pathname, JSON.stringify({ checks, out }, null, 2));
 process.exit(failed.length ? 1 : 0);

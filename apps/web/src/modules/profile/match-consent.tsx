@@ -31,7 +31,6 @@ export function useMatchConsent(published: boolean) {
       () => setReady(true),
     );
     // 只在打开时读一次
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   /** 把当前选择存到服务端；没变化就不发请求 */

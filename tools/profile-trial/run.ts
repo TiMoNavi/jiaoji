@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- 试玩脚本：外部接口返回的结构不固定，这里不逐个定义类型 */
 /**
  * 画像联调试跑的驱动：每个虚构参与者走一遍真实链路——
  * 注册、加入活动、传文件和链接 → 经 API → 真实 LibreChat + DeepSeek 访谈 → 按卡片点选和确认 → 发布 → 取回画像。
@@ -233,7 +234,7 @@ export async function run(p: Persona, codes: string[], pre?: { s: Session; accou
   const log: string[] = [];
   const note = (line: string) => {
     log.push(line);
-    console.log(`[${p.id}] ${line}`);
+    console.info(`[${p.id}] ${line}`);
   };
   // pre：已经入场的人（比如活动期间加入、结束后才做画像的人）带着自己的会话来，不再重新注册
   const { s, account } = pre ?? (await signUp(p.name, p.birthYear, codes[p.event]));
@@ -372,11 +373,10 @@ const stamp = Date.now() % 100000;
 // 每次跑，用户名带上后缀避免和上次的账号撞；handle 同理
 for (const p of list) {
   p.handle = `${p.handle}-${stamp}`.slice(0, 30);
-  p.name = p.name;
 }
 const codes = await createEvents();
 await writeFile(join(OUT, "codes.json"), JSON.stringify(Object.fromEntries(EVENTS.map((e, i) => [e.title, codes[i]]))));
-console.log("活动邀请码已生成", codes.length);
+console.info("活动邀请码已生成", codes.length);
 const queue = [...list];
 const results: unknown[] = [];
 await Promise.all(
@@ -391,6 +391,6 @@ await Promise.all(
     }
   }),
 );
-console.log(`完成 ${results.length}/${list.length}`);
+console.info(`完成 ${results.length}/${list.length}`);
 }
 void basename;

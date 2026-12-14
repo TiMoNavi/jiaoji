@@ -14,7 +14,7 @@ const { s } = await signUp("找人试跑者", 1995, process.env.FIND_INVITE);
 await addContact(s, "finder");
 const conversationId = crypto.randomUUID();
 const say = async (text: string) => {
-  console.log(`\n【我】${text}`);
+  console.info(`\n【我】${text}`);
   const events = await turn(s, conversationId, text, false, "people");
   const tools = events.filter((e) => e.type === "tool.started" || e.type === "tool.finished").map((e) => `${e.type}:${e.data?.name ?? ""}`);
   const ui = events.filter((e) => e.type === "ui.directive" || e.type === "ui");
@@ -22,11 +22,11 @@ const say = async (text: string) => {
     .filter((e) => e.type === "message.delta" || e.type === "message.done")
     .map((e) => e.data?.text ?? e.data?.delta ?? "")
     .join("");
-  console.log("工具:", tools.join(" → ") || "（无）");
-  console.log("界面指令:", JSON.stringify(ui.map((e) => e.data)).slice(0, 1800) || "（无）");
-  console.log("回复:", reply.slice(0, 600));
+  console.info("工具:", tools.join(" → ") || "（无）");
+  console.info("界面指令:", JSON.stringify(ui.map((e) => e.data)).slice(0, 1800) || "（无）");
+  console.info("回复:", reply.slice(0, 600));
   const errors = events.filter((e) => e.type === "run.error");
-  if (errors.length) console.log("run.error:", JSON.stringify(errors.map((e) => e.data)).slice(0, 400));
+  if (errors.length) console.info("run.error:", JSON.stringify(errors.map((e) => e.data)).slice(0, 400));
   return events;
 };
 void Session;

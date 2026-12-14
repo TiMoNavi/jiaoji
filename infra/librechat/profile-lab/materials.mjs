@@ -59,7 +59,7 @@ function extname(name) {
 }
 
 export async function materialList() {
-  return (await listFiles()).map(({ path, ...rest }) => rest);
+  return (await listFiles()).map(({ path: _path, ...rest }) => rest);
 }
 
 export async function materialRead(fileId) {

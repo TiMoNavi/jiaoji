@@ -58,7 +58,7 @@ const conversationId = isNew ? null : convArg;
 let history = conversationId ? await messages(conversationId) : [];
 
 if (!text) {
-  for (const m of history) console.log(render(m) + "\n");
+  for (const m of history) console.info(render(m) + "\n");
   process.exit(0);
 }
 
@@ -99,7 +99,7 @@ for (const event of sse.split(/\r?\n\r?\n/)) {
 }
 
 const convId = payload.conversationId;
-console.log(`conversationId: ${convId}`);
+console.info(`conversationId: ${convId}`);
 history = await messages(convId);
 const reply = history.find((m) => m.messageId === finalId) ?? history[history.length - 1];
-console.log(render(reply));
+console.info(render(reply));

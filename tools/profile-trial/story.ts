@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- 试玩脚本：外部接口返回的结构不固定，这里不逐个定义类型 */
 /**
  * 一条“改主意”的故事线（一个人，真实 LibreChat + DeepSeek，比跑 10 个人快得多，也更容易看出问题）：
  *
@@ -33,7 +34,7 @@ const transcript: string[] = [];
 const toolLog: Array<{ turn: number; tool?: string; finished?: string; ok?: boolean }> = [];
 const snaps: any[] = [];
 let turnNo = 0;
-const say = (line: string) => console.log(`[s01] ${line}`);
+const say = (line: string) => console.info(`[s01] ${line}`);
 
 /** 发一句话，收一轮，按卡片替“本人”点选/确认。text 为空就让模拟的“本人”自己说 */
 async function round(text: string | null, style?: string) {

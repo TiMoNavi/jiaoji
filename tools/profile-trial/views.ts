@@ -54,5 +54,5 @@ for (const r of results) {
   const member = viewer ? await viewer.json(`/profiles/${handle}/page`) : null;
   r.views = { anyone: anon.body?.profile ?? { error: anon.status }, event: member?.body?.profile ?? (member ? { error: member.status } : null) };
   await writeFile(OUT + `${r.persona.id}.json`, JSON.stringify(r, null, 2));
-  console.log(r.persona.id, "陌生访客", anon.body?.profile?.facts?.length ?? anon.status, "同场", member?.body?.profile?.facts?.length ?? member?.status);
+  console.info(r.persona.id, "陌生访客", anon.body?.profile?.facts?.length ?? anon.status, "同场", member?.body?.profile?.facts?.length ?? member?.status);
 }

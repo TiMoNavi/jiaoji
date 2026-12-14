@@ -187,7 +187,7 @@ export function validateValue(block, value) {
   if (block === "about") {
     const spec = ABOUT_KINDS[value.kind];
     if (!spec) return [`about.kind 只能是 ${Object.keys(ABOUT_KINDS).join(" / ")}`];
-    const { kind, ...rest } = value;
+    const { kind: _kind, ...rest } = value;
     checkFields("", rest, spec, errors);
   } else {
     checkFields("", value, def.fields, errors);

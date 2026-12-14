@@ -7,7 +7,7 @@ import type { Persona } from "./personas";
 const RESUME = `# 许知行
 
 前端工程师｜上海
-手机：138-0000-0000　邮箱：zhixing@example.com
+手机：138-0000-0000\u3000邮箱：zhixing@example.com
 
 ## 工作经历
 
