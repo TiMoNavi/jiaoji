@@ -21,7 +21,7 @@ import {
   supportsMaterialFile,
 } from "./files";
 import { createLinkReader } from "./links";
-import { createParser, createPhotoDescriber } from "./parser";
+import { createDeepseekPhotoDescriber, createParser, createPhotoDescriber } from "./parser";
 import { createMaterialService } from "./service";
 import type { MaterialOwner, MaterialService } from "./service";
 
@@ -63,7 +63,11 @@ export function createMaterialRuntime(
     secretAccessKey: required("S3_SECRET_ACCESS_KEY"),
   });
   const parser = createParser(required("MATERIAL_PARSER_URL"), required("MATERIAL_PARSER_TOKEN"));
-  const describePhoto = createPhotoDescriber(env.MATERIAL_VISION_URL, env.MATERIAL_VISION_TOKEN);
+  // 有单独的视觉服务就用它；否则有 DEEPSEEK_API_KEY 时直接让 DeepSeek 读图；都没有就用占位说明
+  const describePhoto =
+    !env.MATERIAL_VISION_URL && env.DEEPSEEK_API_KEY
+      ? createDeepseekPhotoDescriber(env.DEEPSEEK_API_KEY, env.DEEPSEEK_BASE_URL)
+      : createPhotoDescriber(env.MATERIAL_VISION_URL, env.MATERIAL_VISION_TOKEN);
   const connection = materialConnection(required("REDIS_URL"));
   const redis = new Redis({ ...connection, maxRetriesPerRequest: 1, enableOfflineQueue: false });
   redis.on("error", () => console.warn("材料队列 Redis 暂不可用"));

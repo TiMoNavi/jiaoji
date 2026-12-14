@@ -64,6 +64,15 @@ export async function signUp(name: string, birthYear: number, invite?: string) {
   return { s, account };
 }
 
+/**
+ * 入场时联系方式是必填的（建议微信）：和网页一样，直接存到本人的联系方式面板（同场可见），不经过 AI。
+ * 试跑用的都是明显的假值：微信号 demo_ 开头，手机号 138-0000-0000。
+ */
+export async function addContact(s: Session, who: string, phone = false) {
+  await s.json("/me/contacts", { method: "POST", json: { kind: "wechat_id", value: `demo_${who}`.replace(/[^\w-]/g, "_").slice(0, 20), label: "", audience: "event" } });
+  if (phone) await s.json("/me/contacts", { method: "POST", json: { kind: "phone", value: "138-0000-0000", label: "", audience: "event" } });
+}
+
 /* ------------------------------ 活动 ------------------------------ */
 export async function createEvents() {
   const { s } = await signUp("试跑主办方", 1985);
@@ -132,13 +141,13 @@ type Ev = { type: string; data: any };
 /** 每段对话读到哪条事件了；不带 Last-Event-ID 的话，接口会把整段对话的旧事件再放一遍 */
 const lastEvent = new Map<string, number>();
 
-export async function turn(s: Session, conversationId: string, text: string, retried = false): Promise<Ev[]> {
+export async function turn(s: Session, conversationId: string, text: string, retried = false, module: "profile" | "people" = "profile"): Promise<Ev[]> {
   const headers = () => ({ "Last-Event-ID": String(lastEvent.get(conversationId) ?? 0) });
-  let res = await s.raw(`/conversations/${conversationId}/turns`, { method: "POST", headers: headers(), json: { text, module: "profile" }, signal: AbortSignal.timeout(420_000) });
+  let res = await s.raw(`/conversations/${conversationId}/turns`, { method: "POST", headers: headers(), json: { text, module }, signal: AbortSignal.timeout(420_000) });
   // 上一轮的锁在 message.done 之后才释放，紧接着发下一轮会撞上
   for (let tries = 0; res.status === 409 && tries < 90; tries++) {
     await new Promise((r) => setTimeout(r, 1500));
-    res = await s.raw(`/conversations/${conversationId}/turns`, { method: "POST", headers: headers(), json: { text, module: "profile" }, signal: AbortSignal.timeout(420_000) });
+    res = await s.raw(`/conversations/${conversationId}/turns`, { method: "POST", headers: headers(), json: { text, module }, signal: AbortSignal.timeout(420_000) });
   }
   if (!res.ok || !res.body) throw new Error(`turn → ${res.status} ${(await res.text()).slice(0, 200)}`);
   const events: Ev[] = [];
@@ -173,12 +182,23 @@ export async function turn(s: Session, conversationId: string, text: string, ret
   // 本轮没聊完（上游超时等）：和网页上点“重试”一样，隔几秒原样再发一次
   if (!retried && events.some((e) => e.type === "run.error")) {
     await new Promise((r) => setTimeout(r, 4000));
-    return turn(s, conversationId, text, true);
+    return turn(s, conversationId, text, true, module);
   }
   return events;
 }
 
 /* ------------------------------ 扮演本人的模型 ------------------------------ */
+async function retry<T>(fn: () => Promise<T>, times = 4): Promise<T> {
+  for (let i = 1; ; i++) {
+    try {
+      return await fn();
+    } catch (error) {
+      if (i >= times) throw error;
+      await new Promise((r) => setTimeout(r, 2000 * i));
+    }
+  }
+}
+
 export async function simulate(p: Persona, transcript: string, cards: string, turnNo: number) {
   const system = `你在扮演一位参加线下活动的真人，用中文回复（如果设定里说主要用英文，就用英文），用第一人称，只说这个人会说的话。
 【你的设定】\n${p.sheet}\n【你说话的方式】${p.style}
@@ -192,12 +212,13 @@ export async function simulate(p: Persona, transcript: string, cards: string, tu
 - 大约聊到第 ${Math.max(8, MAX_TURNS - 4)} 轮前后，如果页面已经够了，就说“可以了，看看初稿吧”；看完初稿觉得没问题就说“可以发布了”。
 只输出 JSON：{"message": "你这一轮说的话（可以为空字符串，如果只是点选卡片）", "ask": [{"question": "卡片上的问题原文", "labels": ["选中的选项标签原文"]}], "confirm": {"keep": "all" | ["要确认的条目序号，从 1 开始"], "drop": ["要去掉的条目序号"]}, "done": true或false（你觉得画像可以发布了）}`;
   const user = `这是到现在的对话（最近的在最后）：\n${transcript}\n\n【现在页面上等你回答的卡片】\n${cards || "（没有卡片）"}\n\n现在是第 ${turnNo} 轮。请回复 JSON。`;
-  const res = await fetch("https://api.deepseek.com/v1/chat/completions", {
+  // 网络偶尔被重置（ECONNRESET）：重试几次，别让一次抖动毁掉一整条流程
+  const res = await retry(() => fetch("https://api.deepseek.com/v1/chat/completions", {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${process.env.DEEPSEEK_API_KEY}` },
     body: JSON.stringify({ model: SIM_MODEL, response_format: { type: "json_object" }, temperature: 0.7, messages: [{ role: "system", content: system }, { role: "user", content: user }] }),
     signal: AbortSignal.timeout(120_000),
-  });
+  }));
   if (!res.ok) throw new Error(`扮演模型 → ${res.status} ${(await res.text()).slice(0, 200)}`);
   const body: any = await res.json();
   try {
@@ -208,14 +229,18 @@ export async function simulate(p: Persona, transcript: string, cards: string, tu
 }
 
 /* ------------------------------ 一个人的全程 ------------------------------ */
-async function run(p: Persona, codes: string[]) {
+export async function run(p: Persona, codes: string[], pre?: { s: Session; account: any; quiet?: boolean }) {
   const log: string[] = [];
   const note = (line: string) => {
     log.push(line);
     console.log(`[${p.id}] ${line}`);
   };
-  const { s, account } = await signUp(p.name, p.birthYear, codes[p.event]);
-  await s.json("/account/handle", { method: "PATCH", json: { handle: p.handle } });
+  // pre：已经入场的人（比如活动期间加入、结束后才做画像的人）带着自己的会话来，不再重新注册
+  const { s, account } = pre ?? (await signUp(p.name, p.birthYear, codes[p.event]));
+  if (!pre) {
+    await s.json("/account/handle", { method: "PATCH", json: { handle: p.handle } });
+    await addContact(s, p.id);
+  }
   const event = EVENTS[p.event]!;
 
   // 材料
@@ -331,9 +356,11 @@ async function run(p: Persona, codes: string[]) {
   draft = await s.json("/me/profile/draft");
   const anon = new Session();
   const page = await anon.json(`/profiles/${p.handle}/page`).catch((error) => ({ error: String(error).slice(0, 200) }));
-  const result = { persona: { id: p.id, name: p.name, handle: p.handle, event: event.title, probes: p.probes }, account, materials, linkResults, turns: turns + 1, transcript, toolLog, cardsSeen, draft, publishResult, page, log };
+  const result = { conversationId, persona: { id: p.id, name: p.name, handle: p.handle, event: event.title, probes: p.probes }, account, materials, linkResults, turns: turns + 1, transcript, toolLog, cardsSeen, draft, publishResult, page, log };
+  await mkdir(OUT, { recursive: true });
   await writeFile(join(OUT, `${p.id}.json`), JSON.stringify(result, null, 2));
-  return result;
+  // 把本人的会话也交回去：后面的流程（比如中途改画像）还要用同一个账号
+  return { ...result, session: s };
 }
 
 /* ------------------------------ 主流程 ------------------------------ */

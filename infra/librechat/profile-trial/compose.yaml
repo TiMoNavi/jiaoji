@@ -67,7 +67,7 @@ services:
       CLAMAV_HOST: clamav
       CLAMAV_PORT: "3310"
     depends_on: [clamav]
-    ports: ["127.0.0.1:4062:4052"]
+    ports: ["127.0.0.1:${TRIAL_PARSER_PORT:-4062}:4052"]
 
   librechat:
     image: *librechat
@@ -90,7 +90,7 @@ services:
       DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:?缺少 DEEPSEEK_API_KEY}
     volumes:
       - ../:/app/jiaoji:ro
-    ports: ["127.0.0.1:3091:3080"]
+    ports: ["127.0.0.1:${TRIAL_LIBRECHAT_PORT:-3091}:3080"]
     extra_hosts: ["host.docker.internal:host-gateway"]
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3080/health || exit 1"]

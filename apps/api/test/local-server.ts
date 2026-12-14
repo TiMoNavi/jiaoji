@@ -22,6 +22,8 @@ import { createAgentRuntime } from "../src/agent";
 import { createApp } from "../src/app";
 import type { ApiModule } from "../src/app";
 import { createIdentityModule } from "../src/auth";
+import { createDbMatchData } from "../src/match/db-data";
+import { createMatchRuntime } from "../src/match/runtime";
 import { createMeModule } from "../src/me";
 import { createProfileModule } from "../src/profile";
 import { createMaterialModule, createMaterialRuntime, createMaterialTools } from "../src/materials";
@@ -112,7 +114,7 @@ const profile = createProfileModule(
   origin,
   real
     ? {
-        defaultEvent: async (userId) => (await events.service.mine(userId)).joined[0]?.id ?? null,
+        defaultEvent: async (userId) => (await events.service.currentEventId(userId)) ?? null,
         eventContext: (eventId) => events.service.context(eventId),
       }
     : {},
@@ -234,8 +236,20 @@ const profileChat: ApiModule = (api) => {
 };
 
 /** 真实模式下带上 AI 对话运行时：对话、实时流和 MCP 网关；没配齐就只开活动接口 */
+// 推荐：配了 DEEPSEEK_API_KEY 才开通；成员读库里已发布的画像，设了 MATCH_SEED_FILE 则改用虚构成员的 JSON
+const match = real
+  ? await createMatchRuntime(process.env, identity.authenticate, {
+      ...(process.env.MATCH_SEED_FILE ? {} : { data: createDbMatchData(db) }),
+      resolveEvent: async (owner) => (await events.service.matchEventId(owner.userId)) ?? undefined,
+    })
+  : undefined;
 const agent = real
-  ? await createAgentRuntime(db, identity.authenticate, process.env, [...events.tools, ...profile.tools, ...materialTools])
+  ? await createAgentRuntime(db, identity.authenticate, process.env, [
+      ...events.tools,
+      ...profile.tools,
+      ...materialTools,
+      ...(match?.tools ?? []),
+    ])
   : undefined;
 if (real && !agent) console.warn("没有配齐 REDIS_URL 和 LIBRECHAT_*，AI 对话不可用，只开活动接口");
 
@@ -255,6 +269,7 @@ const { app } = createApp([
     : []),
   ...(real ? [] : [eventChat, profileChat, createScriptedAgent(db, identity.authenticate, profile.tools)]),
   ...(agent ? [agent.register] : []),
+  ...(match ? [match.register] : []),
 ]);
 if (agent) app.route("/mcp", agent.gateway);
 /**

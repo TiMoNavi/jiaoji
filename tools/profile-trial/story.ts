@@ -15,7 +15,7 @@
  */
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { Session, createEvents, signUp, simulate, turn, uploadFile, waitMaterials } from "./run";
+import { Session, addContact, createEvents, signUp, simulate, turn, uploadFile, waitMaterials } from "./run";
 import { STORY } from "./story-persona";
 
 const OUT = new URL("./.local/out-story/", import.meta.url).pathname;
@@ -25,6 +25,7 @@ await mkdir(OUT, { recursive: true });
 const p = { ...STORY, handle: `${STORY.handle}-${Date.now() % 100000}` };
 const codes = await createEvents();
 const { s } = await signUp(p.name, p.birthYear, codes[p.event]);
+await addContact(s, "story");
 await s.json("/account/handle", { method: "PATCH", json: { handle: p.handle } });
 
 const conversationId = crypto.randomUUID();

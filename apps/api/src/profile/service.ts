@@ -11,6 +11,7 @@ import { randomUUID } from "node:crypto";
 import { and, asc, desc, eq, inArray, ne } from "drizzle-orm";
 import {
   builderSessions,
+  consents,
   conversations,
   factRevisions,
   facts as factsTable,
@@ -195,9 +196,28 @@ export function createProfileService(db: Db, options: ServiceOptions = {}) {
     };
   }
 
-  async function lensFor(userId: string, session: typeof builderSessions.$inferSelect) {
-    const eventId = session.eventId ?? (await options.defaultEvent?.(userId)) ?? null;
-    const event = eventId && options.eventContext ? await options.eventContext(eventId) : null;
+  /** 活动已经结束了吗（结束后画像照样能做，只是不再带这场活动的信息） */
+  const endedEvent = (found: { ends_at?: string | undefined } | null) => Boolean(found?.ends_at && Date.parse(found.ends_at) < clock().getTime());
+
+  async function eventFor(sessionEventId: string | null, userId: string) {
+    const eventId = sessionEventId ?? (await options.defaultEvent?.(userId)) ?? null;
+    const found = eventId && options.eventContext ? await options.eventContext(eventId) : null;
+    return { eventId, event: found && !endedEvent(found) ? found : null };
+  }
+
+  /**
+   * 这个人的画像用哪个镜头。事务里不能再去查别的服务（活动）：那会在事务占着连接时再要一个连接，
+   * 并发一多连接池就会互相等死。所以要先在事务外 `prefetchLens`，事务里把结果传进来直接用。
+   */
+  async function prefetchLens(userId: string) {
+    const [row] = await db.select({ eventId: builderSessions.eventId }).from(builderSessions).where(eq(builderSessions.userId, userId));
+    const sessionEventId = row?.eventId ?? null;
+    return { sessionEventId, ...(await eventFor(sessionEventId, userId)) };
+  }
+
+  async function lensFor(userId: string, session: typeof builderSessions.$inferSelect, pre?: Awaited<ReturnType<typeof prefetchLens>>) {
+    // 事务外算好的结果还对得上这个会话（没有被别处改过活动）就直接用，否则现查一次
+    const { eventId, event } = pre && pre.sessionEventId === (session.eventId ?? null) ? pre : await eventFor(session.eventId ?? null, userId);
     const lens: LensConfig = event?.profile.lens ?? defaultLens();
     return { eventId: event ? eventId : null, event, lens };
   }
@@ -453,10 +473,11 @@ export function createProfileService(db: Db, options: ServiceOptions = {}) {
       }
     }
     const sources = await materialTexts(userId, [...wanted]);
+    const pre = await prefetchLens(userId);
     return db.transaction(async (tx) => {
       const q = tx as unknown as Tx;
       const session = await ensureSession(q, userId, true);
-      const { eventId, lens } = await lensFor(userId, session);
+      const { eventId, lens } = await lensFor(userId, session, pre);
       const draft = await loadDraft(q, userId);
       seedLayout(draft, lens);
       const now = clock();
@@ -786,10 +807,11 @@ export function createProfileService(db: Db, options: ServiceOptions = {}) {
 
   /** 界面上点选项卡：服务端直接写入 */
   async function pick(userId: string, cardId: string, choices: string[]) {
+    const pre = await prefetchLens(userId);
     return db.transaction(async (tx) => {
       const q = tx as unknown as Tx;
       const session = await ensureSession(q, userId, true);
-      const { eventId, lens } = await lensFor(userId, session);
+      const { eventId, lens } = await lensFor(userId, session, pre);
       const draft = await loadDraft(q, userId);
       seedLayout(draft, lens);
       const card = ((session.cards as Card[]) ?? []).find((c) => c.id === cardId && c.type === "ask");
@@ -812,10 +834,11 @@ export function createProfileService(db: Db, options: ServiceOptions = {}) {
 
   /** 界面上点“对”：把这些事实标成已确认 */
   async function confirm(userId: string, ids: string[]) {
+    const pre = await prefetchLens(userId);
     return db.transaction(async (tx) => {
       const q = tx as unknown as Tx;
       const session = await ensureSession(q, userId, true);
-      const { lens } = await lensFor(userId, session);
+      const { lens } = await lensFor(userId, session, pre);
       const draft = await loadDraft(q, userId);
       const now = clock();
       const done: string[] = [];
@@ -834,10 +857,11 @@ export function createProfileService(db: Db, options: ServiceOptions = {}) {
 
   /** 界面上点“不要”：撤回这些事实 */
   async function reject(userId: string, ids: string[]) {
+    const pre = await prefetchLens(userId);
     return db.transaction(async (tx) => {
       const q = tx as unknown as Tx;
       const session = await ensureSession(q, userId, true);
-      const { lens } = await lensFor(userId, session);
+      const { lens } = await lensFor(userId, session, pre);
       const draft = await loadDraft(q, userId);
       const now = clock();
       const done: string[] = [];
@@ -857,10 +881,11 @@ export function createProfileService(db: Db, options: ServiceOptions = {}) {
 
   /** 本人在界面上直接改一条：校验后标成已确认，AI 之后不能改回去 */
   async function userEdit(userId: string, id: string, patch: { text?: string; data?: Record<string, unknown>; audience?: Fact["audience"] }) {
+    const pre = await prefetchLens(userId);
     return db.transaction(async (tx) => {
       const q = tx as unknown as Tx;
       const session = await ensureSession(q, userId, true);
-      const { lens } = await lensFor(userId, session);
+      const { lens } = await lensFor(userId, session, pre);
       const draft = await loadDraft(q, userId);
       const row = draft.rows.get(id);
       if (!row) throw new AppError("not_found", "找不到这条内容");
@@ -914,10 +939,11 @@ export function createProfileService(db: Db, options: ServiceOptions = {}) {
     if (input.stage === "publish") {
       return { ok: false as const, error: "发布只能由本人在界面上点，不能由你切换。可以告诉对方页面右上角有发布按钮。" };
     }
+    const pre = await prefetchLens(userId);
     return db.transaction(async (tx) => {
       const q = tx as unknown as Tx;
       const session = await ensureSession(q, userId, true);
-      const { lens } = await lensFor(userId, session);
+      const { lens } = await lensFor(userId, session, pre);
       const draft = await loadDraft(q, userId);
       if (input.stage === "review" && !input.user_asked) {
         const missing = (await checklistFor(q, userId, draft, session, lens)).entries.filter((e) => e.required && !e.done);
@@ -1047,10 +1073,11 @@ export function createProfileService(db: Db, options: ServiceOptions = {}) {
 
   /** 给界面：草稿（本人视图）、阶段、清单、待确认、最近的卡片 */
   async function view(userId: string) {
+    const pre = await prefetchLens(userId);
     return db.transaction(async (tx) => {
       const q = tx as unknown as Tx;
       const session = await ensureSession(q, userId, true);
-      const { event, lens } = await lensFor(userId, session);
+      const { event, lens } = await lensFor(userId, session, pre);
       const draft = await loadDraft(q, userId);
       seedLayout(draft, lens);
       if (draft.layoutChanged) await save(q, userId, draft, session, lens, "system");
@@ -1104,6 +1131,16 @@ export function createProfileService(db: Db, options: ServiceOptions = {}) {
         .values({ userId, scope: "global", draftLayoutRev: draft.rev, publishedPubNo: pubNo })
         .onConflictDoUpdate({ target: [profileHeads.userId, profileHeads.scope], set: { publishedPubNo: pubNo } });
       await q.insert(outbox).values({ topic: "profile.published", key: userId, payload: { user_id: userId, scope: "global", pub_no: pubNo } });
+      // “允许用于推荐”默认开启（03 第 162 行）：从没有过推荐授权记录的人，发布时记一条同意；
+      // 本人关过（有撤销记录）就不再替他打开。之后本人随时可以在面板里关，关了立即生效。
+      const [recorded] = await q
+        .select({ purpose: consents.purpose })
+        .from(consents)
+        .where(and(eq(consents.userId, userId), eq(consents.purpose, "match")))
+        .limit(1);
+      if (!recorded) {
+        await q.insert(consents).values({ userId, purpose: "match", policyVersion: "default-on-publish", grantedAt: at });
+      }
       session.stage = "publish";
       await q.update(builderSessions).set({ stage: "publish", updatedAt: at }).where(eq(builderSessions.userId, userId));
       return { pub_no: pubNo, published_at: at.toISOString() };

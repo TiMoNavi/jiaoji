@@ -185,6 +185,11 @@ function registrationOf(row: EventRow, now: Date): RegistrationState {
   return row.registrationPaused ? "paused" : "open";
 }
 
+/** 活动是不是已经结束（填了结束时间，并且已经过了）。没填结束时间的活动不会自己结束，要主办方点“结束” */
+export function endedAt(info: { ends_at: string | null }, now: Date) {
+  return info.ends_at !== null && Date.parse(info.ends_at) < now.getTime();
+}
+
 async function assertSeat(tx: Transaction, row: EventRow) {
   const { capacity } = row.info;
   if (capacity !== null && (await countsOf(tx, row.id)).active >= capacity) {
@@ -193,6 +198,19 @@ async function assertSeat(tx: Transaction, row: EventRow) {
 }
 
 export function createEventService(db: Db, clock = () => new Date()) {
+  /** 我是有效成员或主办方的已发布活动，最近创建的在前 */
+  async function memberEvents(userId: string): Promise<EventRow[]> {
+    const rows = await db
+      .select({ event: events, member: eventMembers })
+      .from(eventMembers)
+      .innerJoin(events, eq(events.id, eventMembers.eventId))
+      .where(and(eq(eventMembers.userId, userId), eq(events.status, "published")))
+      .orderBy(desc(events.createdAt));
+    return rows
+      .filter(({ member }) => member.state === "active" || member.role === "organizer")
+      .map(({ event }) => event);
+  }
+
   return {
     async create(userId: string, edit: EventEdit) {
       const {
@@ -425,6 +443,23 @@ export function createEventService(db: Db, clock = () => new Date()) {
         organized: all.filter((item) => item.role === "organizer"),
         joined: all.filter((item) => item.role === "member"),
       };
+    },
+
+    /**
+     * 这个人现在“在做画像”所对应的活动：已发布、自己是有效成员或主办方、并且**还没结束**的那场（最近创建的优先）。
+     * 活动结束后画像照样能做，只是不再带这场活动的信息（镜头、简介、面向人群）。
+     */
+    async currentEventId(userId: string): Promise<string | null> {
+      return (await memberEvents(userId)).find((e) => !endedAt(e.info, clock()))?.id ?? null;
+    },
+
+    /**
+     * 找人所对应的活动：优先还没结束的；都结束了就用最近的一场。活动像一个群组：结束只是不能再加入，
+     * 之前的成员照样可以用本场的推荐（读得到的仍只有本场有效成员已发布并同意推荐的内容）。
+     */
+    async matchEventId(userId: string): Promise<string | null> {
+      const all = await memberEvents(userId);
+      return (all.find((e) => !endedAt(e.info, clock())) ?? all[0])?.id ?? null;
     },
 
     async publicByCode(code: string, userId: string | null): Promise<PublicEvent> {

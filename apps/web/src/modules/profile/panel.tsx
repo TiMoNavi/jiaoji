@@ -7,6 +7,7 @@ import "@jiaoji/blocks/styles.css";
 import "@jiaoji/blocks/amber.css";
 import "./profile.css";
 import { api, errorText } from "@/src/modules/event/api";
+import { MatchConsentBox, useMatchConsent } from "./match-consent";
 import type { DraftView } from "./use-draft";
 
 /** 侧栏里的画像：积木渲染的整页草稿（含没确认的），上面是阶段和清单，下面是发布 */
@@ -16,11 +17,14 @@ export function ProfilePanel({ view, onPublished, onChange }: { view: DraftView;
   const [reviewing, setReviewing] = useState(false);
   const current = view.stages.findIndex((s) => s.id === view.stage);
   const missing = view.checklist.entries.filter((e) => e.required && !e.done);
+  const consent = useMatchConsent(Boolean(view.published_no));
 
   const publish = async () => {
     setBusy(true);
     setError("");
     try {
+      // 先存“允许用于推荐”的选择，再发布；存不了也不挡发布，只是这次不会被推荐
+      await consent.save(consent.on).catch(() => {});
       onPublished(await api<DraftView>("/me/profile/publish", "POST", {}));
     } catch (failure) {
       setError(errorText(failure));
@@ -85,22 +89,56 @@ export function ProfilePanel({ view, onPublished, onChange }: { view: DraftView;
         <ProfilePage profile={view.profile} mode="embedded" />
       </div>
       <footer className="pp-foot">
-        {view.readiness && view.readiness.level !== "good" && (
-          <p className={`pp-hint pp-readiness pp-readiness-${view.readiness.level}`} role="status">
-            {view.readiness.message}
-            {view.readiness.level === "thin" && view.readiness.missing.length > 0 && <span> 还缺：{view.readiness.missing.join("；")}。</span>}
-          </p>
-        )}
-        {missing.length > 0 && <p className="pp-hint">还差：{missing.map((m) => m.label).join("、")}</p>}
+        <Readiness view={view} missing={missing.map((m) => m.label)} />
         {error && (
           <p className="pp-error" role="alert">
             {error}
           </p>
         )}
+        <MatchConsentBox
+          on={consent.on}
+          ready={consent.ready}
+          busy={busy}
+          onChange={(value) => {
+            consent.setOn(value);
+            // 已经发布的，开关立刻生效；还没发布的，等发布时一起存
+            if (view.published_no) void consent.save(value).catch((failure) => setError(errorText(failure)));
+          }}
+        />
         <button type="button" className="tp-primary" disabled={busy} onClick={publish}>
           {view.published_no ? "更新已发布的画像" : "发布我的画像"}
         </button>
       </footer>
     </div>
+  );
+}
+
+/**
+ * 发布前的提示：只留一行结论，缺什么收在“展开”里，别把一大段话摊在发布按钮上面。
+ * 一行：内容少 / 还能补 / 只差几项必填；展开后：必填还差的、以及为什么说内容少。
+ */
+function Readiness({ view, missing }: { view: DraftView; missing: string[] }) {
+  const readiness = view.readiness;
+  const level = readiness?.level ?? "good";
+  const reasons = readiness && level !== "good" ? readiness.missing : [];
+  if (level === "good" && missing.length === 0) return null;
+  const headline = level === "thin" ? "内容还少，页面会比较空" : level === "fair" ? "已经能看了，再补几条会更好" : `还差 ${missing.length} 项必填`;
+  const detail = missing.length > 0 || reasons.length > 0;
+  const count = missing.length || reasons.length;
+  return (
+    <details className={`pp-hint pp-readiness pp-readiness-${level}`} role="status">
+      <summary>
+        {headline}
+        {detail && count > 0 && <span className="pp-readiness-count"> · 还差 {count} 项</span>}
+      </summary>
+      {missing.length > 0 && <p className="pp-readiness-need">还差：{missing.join("、")}</p>}
+      {reasons.length > 0 && (
+        <ul>
+          {reasons.map((reason) => (
+            <li key={reason}>{reason}</li>
+          ))}
+        </ul>
+      )}
+    </details>
   );
 }

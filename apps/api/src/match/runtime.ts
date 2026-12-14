@@ -2,8 +2,8 @@
  * 推荐模块的装配：从环境变量创建模型客户端、成员数据、会话存储，返回要挂到 API 和 MCP 网关的东西。
  *
  * 需要：DEEPSEEK_API_KEY。成员数据来源：
- * - MATCH_SEED_FILE：本地联调的 JSON（见 data.ts），只能在非生产环境使用；
- * - 线上：由 21 的 ProfileRead + policy 实现 `MatchData` 后传入（还没有，见 41 STATUS）。
+ * - 传入 `overrides.data`：线上是 `createDbMatchData(db)`（db-data.ts，读已发布的画像并经 policy 裁剪）；
+ * - MATCH_SEED_FILE：本地联调的 JSON（见 data.ts），只能在非生产环境使用。
  * 对话所在的活动：MATCH_EVENT_ID（本地联调）；线上由对话和活动的关联给出（14、30）。
  */
 import { Uuid } from "@jiaoji/schema";
@@ -27,7 +27,12 @@ export interface MatchRuntime {
 export async function createMatchRuntime(
   env: NodeJS.ProcessEnv,
   authenticate?: (request: Request) => Promise<string | null>,
-  overrides: { data?: MatchData; sessions?: MatchSessions } = {},
+  overrides: {
+    data?: MatchData;
+    sessions?: MatchSessions;
+    /** 对话所在的活动；缺省用 MATCH_EVENT_ID（本地联调） */
+    resolveEvent?: (owner: { userId: string; conversationId?: string }) => Promise<string | undefined>;
+  } = {},
 ): Promise<MatchRuntime | undefined> {
   if (!env.DEEPSEEK_API_KEY) return undefined;
   const eventId = env.MATCH_EVENT_ID;
@@ -58,7 +63,7 @@ export async function createMatchRuntime(
       onUsage: ({ label, prompt, completion }) =>
         usage.set(label, (usage.get(label) ?? 0) + prompt + completion),
     }),
-    resolveEvent: async () => eventId,
+    resolveEvent: overrides.resolveEvent ?? (async () => eventId),
   });
   const devUser = Uuid.safeParse(env.JIAOJI_AGENT_DEV_USER_ID);
   const auth =

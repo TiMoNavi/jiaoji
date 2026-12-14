@@ -40,7 +40,7 @@ import type {
   UpdatePost,
   UploadedImage,
 } from "@jiaoji/schema";
-import { and, asc, desc, eq, inArray, isNull, lt, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNull, lt, sql } from "drizzle-orm";
 import { redactContacts } from "../agent/privacy";
 import { AppError } from "../app";
 import type { ObjectStore } from "../storage";
@@ -206,14 +206,14 @@ export function createPlazaService(
         ? await db
             .select({ n: sql<number>`count(*)::int` })
             .from(eventPosts)
-            .where(and(eq(eventPosts.authorId, userId), sql`${eventPosts.createdAt} > ${since}`))
+            .where(and(eq(eventPosts.authorId, userId), gt(eventPosts.createdAt, since)))
         : await db
             .select({ n: sql<number>`count(*)::int` })
             .from(eventPostComments)
             .where(
               and(
                 eq(eventPostComments.authorId, userId),
-                sql`${eventPostComments.createdAt} > ${since}`,
+                gt(eventPostComments.createdAt, since),
               ),
             );
     return row?.n ?? 0;

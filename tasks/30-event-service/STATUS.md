@@ -43,3 +43,10 @@
 - 2026-12-12（续二）：主办方的更多选项（契约见 `packages/schema/CHANGELOG.md`，迁移 `0004_home_and_event_options`）：暂停报名（`registration_paused`）、报名截止（`join_deadline`）、活动公告（`announcement`）；公开接口多了 `registration: open | paused | closed`，暂停或截止后新的报名返回 409，已报名的不受影响。新接口：`POST /events/{id}/duplicate`（复制成新草稿，不带日期、邀请码和成员）、`POST /events/{id}/end`（提前结束：已开始的才行，结束时间改成现在）、`DELETE /events/{id}`（只能删草稿）。这三项选项不在 `EventDraftField` 里，AI 不能改。测试见 `apps/api/test/events.test.ts` 最后一条。
 - 2026-12-12：活动广场（决定 D50）：帖子、评论、点赞、图片、相册，只有本场成员和主办方；迁移 `0005_event_plaza`，逻辑在 `apps/api/src/events/plaza.ts`，测试 `apps/api/test/plaza.test.ts`（13 条）。接口见 `apps/api/src/events/README.md`。没做：举报和审核、@人和通知。
 - 2026-12-12：（D51）图片放对象存储（`apps/api/src/storage`，复用 `S3_*`，没配则图片 503）；帖子可编辑、可发公告、可筛选；`events.settings` 板块设置（广场/相册开关、谁能发帖）；迁移 `0006_event_plaza_objects`。测试 `plaza.test.ts`、`storage.test.ts`。**部署要点**：线上要配好 `S3_*` 才有图片功能；0005/0006 迁移编号若与其他分支冲突，需要重新生成。
+
+## 留言 · 2026-12-14 · 活动像一个群组：结束只影响“加入”（决定 D53）
+
+- 结束之后：不能再加入（410）；成员照样用本场推荐、广场发帖评论；做画像照样能做，但不再带这场活动的信息。新增 `service.currentEventId`（画像用，只取没结束的）、`service.matchEventId`（找人用，没结束的优先，都结束了用最近一场）、`endedAt()`。
+- 完整流程测试：`apps/api/test/event-lifecycle.test.ts`（7 项，建活动 → BCDE 加入、做画像、B 中途更新、推荐、广场 → 结束后各项）；真实 LibreChat + DeepSeek 上的 `tools/profile-trial/lifecycle.ts` 跑出 35/36 项通过，唯一没过的是曝光控制（同一个人每小时最多被推荐 3 次）拦下了第 4 次，是设计行为，已改成说明。
+- 顺手修了：广场发帖在真实 Postgres 上 500（限流查询把 `Date` 直接塞进原始 SQL，postgres-js 不认，内存库认，所以单元测试没发现）；画像服务在事务里去查活动服务，并发多了连接池会互相等死，改为事务外先取（`prefetchLens`）。
+- 建议：广场相关的集成测试最好也跑一遍真实 Postgres（目前只有内存库）。

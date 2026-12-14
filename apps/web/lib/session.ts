@@ -77,6 +77,17 @@ export function currentEvent(events: MyEvents): EventSummary | null {
   return open.sort((a, b) => time(a.starts_at) - time(b.starts_at))[0] ?? null;
 }
 
+/**
+ * 找人用的活动：当前活动优先；活动都结束了就用最近结束的那场。
+ * 活动像一个群组：结束之后不能再加入，但成员照样可以用本场的推荐、在广场发帖。
+ */
+export function findableEvent(events: MyEvents): EventSummary | null {
+  const current = currentEvent(events);
+  if (current) return current;
+  const time = (e: EventSummary) => Date.parse(e.ends_at ?? e.starts_at ?? "") || 0;
+  return [...activeEvents(events)].sort((a, b) => time(b) - time(a))[0] ?? null;
+}
+
 export function isLive(event: EventSummary) {
   return eventPhase(event) === "live";
 }

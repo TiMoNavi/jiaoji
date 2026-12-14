@@ -9,6 +9,7 @@ import { createDrafterFromEnv, createEventModule } from "./events";
 import { createObjectStoreFromEnv } from "./storage";
 import { createMeModule } from "./me";
 import { createProfileModule } from "./profile";
+import { createDbMatchData } from "./match/db-data";
 import { createMatchRuntime } from "./match/runtime";
 import { createMaterialModule, createMaterialRuntime, createMaterialTools } from "./materials";
 import type { AgentTool } from "./mcp/gateway";
@@ -67,13 +68,17 @@ if (db && identity && !me) console.warn("没有配置 CONTACT_ENCRYPTION_KEY，�
 const profile =
   db && identity && process.env.AUTH_PUBLIC_ORIGIN
     ? createProfileModule(db, identity.authenticate, new URL(process.env.AUTH_PUBLIC_ORIGIN).origin, {
-        defaultEvent: async (userId) => (await events?.service.mine(userId))?.joined[0]?.id ?? null,
+        defaultEvent: async (userId) => (await events?.service.currentEventId(userId)) ?? null,
         eventContext: async (eventId) => (await events?.service.context(eventId)) ?? null,
       })
     : undefined;
 if (profile) tools.push(...profile.tools);
-// 推荐：需要 DEEPSEEK_API_KEY；成员数据在 21 的 ProfileRead 就绪前，用 MATCH_SEED_FILE 的本地联调数据
-const match = await createMatchRuntime(process.env, identity?.authenticate);
+// 推荐：需要 DEEPSEEK_API_KEY；成员数据读库里已发布的画像（createDbMatchData，经 policy 裁剪）。
+// 本地联调可以设 MATCH_SEED_FILE 改用虚构成员的 JSON（生产环境不允许）。
+const match = await createMatchRuntime(process.env, identity?.authenticate, {
+  ...(db && !process.env.MATCH_SEED_FILE ? { data: createDbMatchData(db) } : {}),
+  resolveEvent: async (owner) => (await events?.service.matchEventId(owner.userId)) ?? undefined,
+});
 if (match) tools.push(...match.tools);
 const agent = db
   ? await createAgentRuntime(db, identity?.authenticate, process.env, tools)
