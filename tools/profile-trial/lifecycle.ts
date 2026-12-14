@@ -142,9 +142,9 @@ const pub2 = await sB.json("/me/profile/publish", { method: "POST", json: {} });
 check(pub2.pub_no === 2, `B 重新发布 #${pub2.pub_no}`);
 const v2 = await headline(pB.handle);
 check(v2 === draftHeadline && v2 !== v1, `B 的主页换成新版本：“${v2}”`);
-// 曝光控制：同一个人每小时最多被推荐 3 次（窗口上限），B 已经推荐给了 C、D、E，所以这里不再让 D 同一小时内第 4 次找 B；
+// 曝光控制：同一个人每小时最多被推荐 20 次（D54），B 已推荐给 C、D、E，仍在上限之内；
 // “重新发布后推荐里看到的是新版本”由主页（上面）和测试 event-lifecycle.test.ts 验证；真实栈上重启 API 清掉计数后再找，也确认过。
-console.info("（曝光控制：B 这一小时已被推荐 3 次，不再重复找 B）");
+console.info("（曝光控制：B 这一小时被推荐的次数仍在上限 20 之内）");
 for (const [name, s, text] of [["C", sC, "大家好，我是林舟，做后端，想找做前端的搭档"], ["D", sD, "第一次来黑客松，想学东西，有人带吗？"], ["E", E.s, "我晚点再做画像，先来这里打个招呼"]] as const) {
   const res = await s.raw(`/events/${eventId}/posts`, { method: "POST", json: { body: text } });
   check(res.status === 201, `${name} 在广场发帖（${res.status}）`);

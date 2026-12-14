@@ -224,11 +224,13 @@ describe("曝光限流", () => {
 
   it("窗口曝光满了就不再推荐；新时段重新计数，全天累计", () => {
     const ledger = new InMemoryExposure(0);
-    ledger.recordExposure(Array(DEFAULT_EXPOSURE.windowCap).fill("star"), 5);
-    expect(decideExposure("star", ledger)).toBe("window_cap");
+    // 只测窗口：把全天上限放到很大，否则全天上限会先命中
+    const windowOnly = { ...DEFAULT_EXPOSURE, dailyCap: 1000 };
+    ledger.recordExposure(Array(windowOnly.windowCap).fill("star"), 5);
+    expect(decideExposure("star", ledger, windowOnly)).toBe("window_cap");
     ledger.startWindow(10);
-    expect(decideExposure("star", ledger)).toBeUndefined();
-    expect(ledger.dayCount("star")).toBe(DEFAULT_EXPOSURE.windowCap);
+    expect(decideExposure("star", ledger, windowOnly)).toBeUndefined();
+    expect(ledger.dayCount("star")).toBe(windowOnly.windowCap);
     ledger.recordExposure(Array(DEFAULT_EXPOSURE.dailyCap).fill("star"), 11);
     expect(decideExposure("star", ledger)).toBe("daily_cap");
   });
@@ -269,11 +271,13 @@ describe("选人", () => {
       verified("b", { c1: 3, c2: 2 }),
       verified("c", { c1: 3, c2: 2 }),
     ];
-    ledger.recordExposure(["star", "star"], 1);
-    const mid = selectPicks(candidates, options(ledger));
+    ledger.recordExposure(Array(DEFAULT_EXPOSURE.windowCap - 1).fill("star"), 1);
+    // 只测窗口：全天上限放大，否则 19 次曝光已经命中全天上限
+    const windowOnly = { ...DEFAULT_EXPOSURE, dailyCap: 1000 };
+    const mid = selectPicks(candidates, { ...options(ledger), config: windowOnly });
     expect(mid.picks.map((p) => p.userId)).toEqual(["star", "b", "c"]);
     ledger.recordExposure(["star"], 2);
-    const full = selectPicks(candidates, options(ledger));
+    const full = selectPicks(candidates, { ...options(ledger), config: windowOnly });
     expect(full.picks.map((p) => p.userId)).toEqual(["b", "c"]);
     expect(full.trace).toContainEqual({ userId: "star", stage: "blocked", reason: "window_cap" });
   });
@@ -320,7 +324,7 @@ describe("多个角度", () => {
 
   it("同一个人只出现一次；他也受窗口封顶约束", () => {
     const ledger = state();
-    ledger.recordExposure(["x", "x", "x"], 1);
+    ledger.recordExposure(Array(DEFAULT_EXPOSURE.windowCap).fill("x"), 1);
     const { picks } = selectPicks(
       [verified("x", { c1: 3 }, 3, "direct"), verified("y", { c1: 2 }, 0, "direct")],
       { angles: [direct], state: ledger },

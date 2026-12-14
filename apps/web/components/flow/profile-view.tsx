@@ -157,7 +157,7 @@ function Works({ pictures }: { pictures: { name: string; url: string }[] }) {
         {pictures.map((p, i) => (
           <li key={p.url}>
             <button type="button" aria-label={`查看 ${p.name}`} onClick={() => setAt(i)}>
-              {/* åç imgï¼本机临时预览 */}
+              {/* 原生 img：本机临时预览 */}
               <img src={p.url} alt="" />
             </button>
           </li>

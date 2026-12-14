@@ -262,7 +262,7 @@ export function Face({ name, handle, size }: { name: string; handle: string | nu
   }, [handle]);
   const style = size ? { width: size, height: size } : undefined;
   if (handle && !failed)
-    // åç imgï¼头像是接口返回的小图，不走 Next 图片优化
+    // 原生 img：头像是接口返回的小图，不走 Next 图片优化
     return <img className="tp-photo" src={`/api/avatars/${encodeURIComponent(handle)}${version ? `?v=${version}` : ""}`} alt="" style={style} onError={() => setFailed(true)} />;
   return <em style={style}>{name.slice(-1)}</em>;
 }
