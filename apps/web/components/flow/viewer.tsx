@@ -27,7 +27,7 @@ export function Viewer({ pictures, index, onIndex, onClose }: { pictures: Pictur
         <X aria-hidden />
       </button>
       <figure onClick={(e) => e.stopPropagation()}>
-        {/* åç imgï¼本机临时预览 */}
+        {/* 原生 img：本机临时预览 */}
         <img src={picture.url} alt={picture.name} />
         <figcaption>
           {picture.name}

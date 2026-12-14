@@ -20,7 +20,7 @@ export interface ExposureConfig {
 
 export const DEFAULT_EXPOSURE: ExposureConfig = {
   perQuery: 4,
-  windowCap: 3,
+  windowCap: 20,
   dailyCap: 12,
   pendingRequestCap: 5,
   defaultWindowMs: 60 * 60 * 1000,
