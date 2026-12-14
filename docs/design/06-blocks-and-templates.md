@@ -140,6 +140,30 @@ blocks/experience/
 3. AI 只能从枚举中选择（模板、变体、顺序），**不能生成样式代码**；
 4. 用户的手动调整优先，并且会被记住：之后 AI 不会再改回去。
 
+> 2026-12-12 更新（D51）：`manual` 模板的渲染已换成 Amber 模板和原型的原样移植，下面的规则参数全部可配置（`CompositionConfig`、`AmberOptions`），不再是写死的常量。
+
+### 4.2 选用规则（机器能判断的，写成代码）
+
+2026-12-12 起，页面怎么选积木、选变体不再只靠 Skill 里的文字，而是由 `packages/blocks` 的 `checkComposition(profile)` 逐条检查：给一份已经按访问者裁剪过的 profileData，返回违规列表（规则编号、级别、涉及的积木和事实、建议保留哪一条）。服务端写入前、编辑器和实验台预览用同一个函数。它检查的是“这位访问者实际会看到的页面”，草稿、撤回和被裁剪掉的事实不算。
+
+| 规则 | 级别 | 内容 |
+| --- | --- | --- |
+| `cover-required` | error | 必须有封面 |
+| `slot-once` | error | 同一个语义槽位一页只放一份（`text`、`quote`、`projects`、`links` 除外）：能力词、特点词、可以问我、能给、合作方式、数据卡……各一份 |
+| `fact-once` | error | 同一条事实只在一个栏目展示 |
+| `dup-text` | warn | 跨栏目、跨积木的近似重复文本（归一后相等、包含、或字二元组 Jaccard ≥ 0.75；词块类用“相等或包含”）。给出建议保留的一条：已确认的优先，其次来源更明确（本人编辑 > 访谈 > 资料 > 链接）。**代码只提建议，不静默删除**，由本人选择 |
+| `dup-media` / `dup-link` | warn | 同一张图、同一个链接（去协议、`www`、查询串、末尾斜杠后比较）用在多条事实里 |
+| `stat-basis` | error | 数据卡的数字必须写口径 |
+| `cloud-size` | warn | 词块不足 3 个词，页面退成一行标签 |
+| `page-length` | warn | 栏目超过 14 个 |
+
+另外两条不在检查器里，而在更靠近数据的地方：
+
+- **每组最多几条事实**：积木定义里的 `maxFacts`，由 `checkProfileIntegrity` 在写入时拒绝。词块类（`strengths`、`traits`）每组最多 5 个词。
+- **变体由数据形状决定**：`cloud` 只在“3–5 个词、每条都有短名”时才用，否则自动退回标签行 / 列表；作者显式指定的变体优先，但数据不适合时同样会退回，不会渲染出一堵墙。
+
+和原型规则（`prototypes/profile-module-selection.md`）的差别：原型把八条规则写成文字交给模型自觉；其中“无法判断是否重复就交给用户选择”没说怎么判断，“这场想认识”还和 D22（页面只写“这次来”，想找谁交给找人模块）冲突，所以页面上不采用 `seeking` 的词块版式。原型里 `strengths` / `traits` / `ask_me` 的“不可互换槽位”靠模型分辨，这里改成各自的积木类型和 `x-role`（能力词 `evidence`、特点词 `style`、话题 `interest`），由 `slot-once` 和 `dup-text` 兜底。
+
 ## 5. 与 Amber 模板的对照：保留什么，补什么
 
 参考：[`references/profile-template/`](../../references/profile-template/README.md)，模块标注图见 `module-map.png`。

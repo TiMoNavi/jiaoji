@@ -1,0 +1,64 @@
+{
+  "type": "bookshelf",
+  "label": "书影音",
+  "group": "personal",
+  "priority": "P2",
+  "role": "interest",
+  "cardinality": "many",
+  "eventScoped": false,
+  "variants": [
+    "list"
+  ],
+  "summary": "书、电影、音乐等具体条目，加一句为什么。只写本人确认的，不凭兴趣猜。",
+  "fieldRoles": [
+    {
+      "path": "title",
+      "role": "interest"
+    },
+    {
+      "path": "note",
+      "role": "interest"
+    }
+  ],
+  "item": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "title": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 80,
+        "x-role": "interest"
+      },
+      "kind": {
+        "default": "other",
+        "type": "string",
+        "enum": [
+          "book",
+          "film",
+          "music",
+          "other"
+        ]
+      },
+      "by": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 60
+      },
+      "note": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 160,
+        "x-role": "interest"
+      }
+    },
+    "required": [
+      "title"
+    ]
+  },
+  "props": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {}
+  }
+}

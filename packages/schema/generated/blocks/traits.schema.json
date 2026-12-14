@@ -1,0 +1,46 @@
+{
+  "type": "traits",
+  "label": "我的特点",
+  "group": "personal",
+  "priority": "P2",
+  "role": "style",
+  "cardinality": "many",
+  "eventScoped": false,
+  "variants": [
+    "cloud",
+    "chips"
+  ],
+  "summary": "3–5 个本人认下的特点词，每个词一条事实（≤12 字，最多 5 条）。写本人自己的说法，不由 AI 从言行里推断性格；和 strengths 的词不重复。",
+  "fieldRoles": [
+    {
+      "path": "word",
+      "role": "style"
+    }
+  ],
+  "item": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "word": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 12,
+        "x-role": "style",
+        "description": "一个词或短语，≤12 字"
+      },
+      "note": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 80
+      }
+    },
+    "required": [
+      "word"
+    ]
+  },
+  "props": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {}
+  }
+}

@@ -5,7 +5,6 @@ import { Input } from "./controls";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { eventPhase, useSession, type Phase } from "@/lib/session";
 import { api, ApiFailure, errorText } from "./api";
-import { describeTime } from "./format";
 import { LoginPrompt } from "./shell";
 import { Poster } from "./poster";
 import { TextReveal } from "@/components/effects/text-reveal";
@@ -78,7 +77,6 @@ function Rail({ label, children }: { label: string; children: React.ReactNode })
       watch.disconnect();
       cancelAnimationFrame(frame.current);
     };
-    // eslint-disable-next-line
   }, [children]);
   // 箭头一次走一张
   const move = (dir: 1 | -1) => {

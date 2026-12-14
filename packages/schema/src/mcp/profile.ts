@@ -25,11 +25,19 @@ export const ProposeOp = z
       value: z.record(z.string(), z.unknown()),
       /** 一句话可读文本（≤500 字），用于上下文、匹配卡和搜索 */
       text: z.string().min(1).max(500),
-      src: SourceRef,
+      /**
+       * said = 本人在对话里说的；material = 资料里写着的；inferred = AI 推断或概括的。
+       * inferred 的事实在本人确认前不上页面、不计入清单；said 的 quote 由服务端对照对话核对，对不上按 inferred 处理。
+       */
+      origin: z.enum(["said", "material", "inferred"]),
+      /** 本人原话或资料原文，≤200 字 */
+      quote: z.string().max(200).optional(),
+      /** 出处。省略时 said/inferred 记为本轮访谈；material 要带上（文件或链接） */
+      src: SourceRef.optional(),
       /** event = 只属于当前活动（seeking 积木默认就是 event） */
       scope: z.enum(["global", "event"]).optional(),
       /** AI 只能收紧受众（例如敏感信息设为 owner），不能放宽；放宽只能由人操作 */
-      audience: Audience.optional(),
+      audience: Audience.optional().describe("一般不要填，服务端有默认的可见范围。只有本人明确说“这条只给某些人看”时才收紧，并带上他的原话 quote；没有原话会被忽略"),
       ai_use: z.array(AiUse).optional(),
       /** 同一次调用中后续操作引用这条新事实用的临时 ID */
       ref: TempId.optional(),
@@ -48,14 +56,20 @@ export const ProposeOp = z
       path: DataPath.optional(),
       value: z.unknown(),
       text: z.string().min(1).max(500).optional(),
-      src: SourceRef,
+      origin: z.enum(["said", "material", "inferred"]).optional(),
+      quote: z.string().max(200).optional(),
+      src: SourceRef.optional(),
     }),
     z.object({
       op: z.literal("remove"),
       fact: FactId,
-      src: SourceRef,
+      src: SourceRef.optional(),
       reason: z.string().max(200).optional(),
     }),
+    /** 把本人在 ui.ask 卡片上点中的选项原样写入（origin 记为 picked，直接生效） */
+    z.object({ op: z.literal("pick"), card: z.string().max(60), choices: z.array(z.string().max(40)).min(1).max(8) }),
+    /** 本人在对话里明确说“对”之后标成已确认；界面上点“对”时由服务端直接完成，模型一般不需要调用 */
+    z.object({ op: z.literal("confirm"), fact: FactRef }),
     z.object({
       op: z.literal("add_block"),
       type: z.string(),
@@ -97,6 +111,11 @@ export const ProposeResult = z
         fact_id: FactId.optional(),
         block_id: BlockId.optional(),
         ref: TempId.optional(),
+        /** 写进去了，但要本人确认后才上页面 */
+        needs_confirm: z.boolean().optional(),
+        /** pick 时，对应的选项 */
+        choice: z.string().optional(),
+        note: z.string().optional(),
       }),
     ),
     rejected: z.array(
@@ -108,6 +127,8 @@ export const ProposeResult = z
     ),
     /** 例如“用户刚手动修改了 X，请以新内容为准” */
     notes: z.array(z.string()).default([]),
+    /** 这次动过的事实里内容太薄的（只有标题，缺描述、时间、做了什么）：接着问、补完 */
+    thin: z.array(z.string()).default([]),
     checklist: ChecklistState.optional(),
   })
   .meta({ id: "ProposeResult" });
@@ -155,7 +176,7 @@ export const profileGetContext = defineTool({
   namespace: "profile",
   status: "stable",
   sideEffect: "none",
-  description: "读取活动信息、镜头配置、当前阶段、清单进度，以及是否老用户。",
+  description: "读取活动信息、镜头配置、当前阶段、清单进度、是否老用户、这一页现在够不够发（readiness），以及本人交过的资料（materials：状态和开头一段正文）。对方说刚传了东西，就再调一次。",
   input: z.object({}),
   output: z.object({
     event: EventContext.nullable(),
@@ -164,6 +185,12 @@ export const profileGetContext = defineTool({
     phase: BuilderPhase,
     checklist: ChecklistState,
     returning_user: z.boolean(),
+    /** 这一页现在够不够发（只看已确认的内容）：thin 很少 / fair 能看 / good 够用 */
+    readiness: z.object({ level: z.enum(["thin", "fair", "good"]), missing: z.array(z.string()), thin: z.array(z.string()), message: z.string() }).optional(),
+    /** 本人交过的资料：状态和开头一段正文（联系方式已是占位符）。读完整份用 material.read */
+    materials: z
+      .array(z.object({ id: z.string(), kind: z.string(), title: z.string().optional(), url: z.string().optional(), status: z.string(), chunks: z.number(), excerpt: z.string().optional() }))
+      .default([]),
   }),
 });
 

@@ -111,9 +111,15 @@ importers:
       '@hugeicons/react':
         specifier: 1.1.10
         version: 1.1.10(react@19.3.1)
+      '@jiaoji/blocks':
+        specifier: workspace:*
+        version: link:../../packages/blocks
       '@jiaoji/motion':
         specifier: workspace:*
         version: link:../../packages/motion
+      '@jiaoji/policy':
+        specifier: workspace:*
+        version: link:../../packages/policy
       '@jiaoji/schema':
         specifier: workspace:*
         version: link:../../packages/schema
@@ -215,10 +221,44 @@ importers:
         version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@24.19.5)(msw@2.15.0(@types/node@24.19.5)(typescript@6.0.3))(vite@8.4.2(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15))
 
   packages/blocks:
+    dependencies:
+      '@jiaoji/motion':
+        specifier: workspace:*
+        version: link:../motion
+      '@jiaoji/schema':
+        specifier: workspace:*
+        version: link:../schema
+      lucide-react:
+        specifier: ^0.577
+        version: 0.577.0(react@19.3.1)
+      react:
+        specifier: ^19.2.0
+        version: 19.3.1
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
     devDependencies:
+      '@jiaoji/mocks':
+        specifier: workspace:*
+        version: link:../../mocks
+      '@jiaoji/policy':
+        specifier: workspace:*
+        version: link:../policy
+      '@types/react':
+        specifier: ^19.2.0
+        version: 19.3.3
+      '@types/react-dom':
+        specifier: ^19.2.0
+        version: 19.3.0(@types/react@19.3.3)
+      react-dom:
+        specifier: ^19.2.0
+        version: 19.3.1(react@19.3.1)
       typescript:
         specifier: ~6.0.3
         version: 6.0.3
+      vitest:
+        specifier: ^4.1.12
+        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@24.19.5)(msw@2.15.0(@types/node@24.19.5)(typescript@6.0.3))(vite@8.4.2(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15))
 
   packages/db:
     dependencies:

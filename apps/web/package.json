@@ -13,7 +13,9 @@
   "dependencies": {
     "@hugeicons/core-free-icons": "4.4.0",
     "@hugeicons/react": "1.1.10",
+    "@jiaoji/blocks": "workspace:*",
     "@jiaoji/motion": "workspace:*",
+    "@jiaoji/policy": "workspace:*",
     "@jiaoji/schema": "workspace:*",
     "@jiaoji/ui": "workspace:*",
     "class-variance-authority": "0.7.1",

@@ -1,0 +1,49 @@
+{
+  "type": "languages",
+  "label": "语言",
+  "group": "identity",
+  "priority": "P2",
+  "role": "identity",
+  "cardinality": "many",
+  "eventScoped": false,
+  "variants": [
+    "list"
+  ],
+  "summary": "会的语言和水平，水平用本人的说法（母语、流利、工作可用……）。不由所在地或姓名推断。",
+  "fieldRoles": [
+    {
+      "path": "language",
+      "role": "identity"
+    }
+  ],
+  "item": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "language": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 30,
+        "x-role": "identity"
+      },
+      "level": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 30
+      },
+      "note": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 80
+      }
+    },
+    "required": [
+      "language"
+    ]
+  },
+  "props": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {}
+  }
+}

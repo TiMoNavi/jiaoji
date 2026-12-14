@@ -22,10 +22,19 @@ import { createAgentRuntime } from "../src/agent";
 import { createApp } from "../src/app";
 import type { ApiModule } from "../src/app";
 import { createIdentityModule } from "../src/auth";
+import { createDbMatchData } from "../src/match/db-data";
+import { createMatchRuntime } from "../src/match/runtime";
 import { createMeModule } from "../src/me";
+import { createProfileModule } from "../src/profile";
+import { createMaterialModule, createMaterialRuntime, createMaterialTools } from "../src/materials";
+import { startMaterialWorker } from "../../worker/src/materials";
+import { AgeBand, MATERIAL_TOOLS, toJsonSchema, toMcpToolName } from "@jiaoji/schema";
+import { users } from "@jiaoji/db";
+import type { AgentTool } from "../src/mcp/gateway";
 import { createDrafterFromEnv, createEventModule } from "../src/events";
 import { createMemoryObjectStore, createObjectStoreFromEnv } from "../src/storage";
 import type { EventDrafter } from "../src/events/draft";
+import { createScriptedAgent } from "./scripted-agent";
 
 if (process.env.NODE_ENV === "production") throw new Error("测试登录服务不能用于生产环境");
 
@@ -97,6 +106,47 @@ identity.onInvite((userId, code) => events.service.join(userId, code));
 const me = createMeModule(db, identity.authenticate, origin, {
   contactKey: process.env.CONTACT_ENCRYPTION_KEY ?? "local-development-only-contact-key-0123456789",
 });
+// 画像：事实、草稿、确认、发布和访谈工具；镜头跟着用户加入的第一场活动走
+// 内存数据库只有一条连接：镜头查活动是在事务里再查一次库，会自己等自己，所以内存模式不接活动镜头（用默认镜头）
+const profile = createProfileModule(
+  db,
+  identity.authenticate,
+  origin,
+  real
+    ? {
+        defaultEvent: async (userId) => (await events.service.currentEventId(userId)) ?? null,
+        eventContext: (eventId) => events.service.context(eventId),
+      }
+    : {},
+);
+
+// 材料（文件解析、外链）：配了 MATERIAL_PARSER_URL 才开；worker 在本进程里一起跑
+async function materialOwner(userId: string) {
+  const [row] = await db.select({ ageBand: users.ageBand }).from(users).where(eq(users.id, userId));
+  const ageBand = AgeBand.safeParse(row?.ageBand);
+  return { userId, ageBand: ageBand.success ? ageBand.data : undefined };
+}
+const materials = real && process.env.MATERIAL_PARSER_URL ? createMaterialRuntime(db) : undefined;
+const materialTools: AgentTool[] = [];
+if (materials) {
+  const handlers = createMaterialTools(materials.service);
+  for (const contract of MATERIAL_TOOLS) {
+    const handler = handlers[contract.name as keyof typeof handlers];
+    if (!handler) continue;
+    materialTools.push({
+      namespace: contract.namespace,
+      auditName: contract.name,
+      definition: {
+        name: toMcpToolName(contract.name),
+        description: contract.description,
+        inputSchema: { ...toJsonSchema(contract.input, "input"), type: "object" as const },
+      },
+      run: async ({ userId }, input) => handler(await materialOwner(userId), input),
+    });
+  }
+  startMaterialWorker(process.env);
+}
+
 /**
  * 模拟“办活动”对话，没有 LibreChat 也能看右栏预览：
  *   POST /api/dev/event-chat                      新建对话，返回 { id }
@@ -138,9 +188,68 @@ const eventChat: ApiModule = (api) => {
   });
 };
 
+/**
+ * 模拟“画像访谈”，没有 LibreChat 也能走通 草稿 → 发布 → 分享页（只在内存数据库模式开）：
+ *   POST /api/dev/profile-chat                    新建画像对话，返回 { id }
+ *   POST /api/dev/profile-chat/:id/say  {text}    模拟本人说了一句话（工具的 quote 要能在这里找到）
+ *   POST /api/dev/profile-chat/:id/tool {name,input}  模拟 AI 调用 profile_* 工具，返回工具结果和发出的界面指令
+ */
+const profileChat: ApiModule = (api) => {
+  const who = async (request: Request) => {
+    const userId = await identity.authenticate(request);
+    if (!userId) throw new Error("请先登录");
+    return userId;
+  };
+  api.post("/dev/profile-chat", async (c) => {
+    const userId = await who(c.req.raw);
+    const id = randomUUID();
+    await db.insert(conversations).values({ id, userId, module: "profile" });
+    return c.json({ id });
+  });
+  api.post("/dev/profile-chat/:id/say", async (c) => {
+    await who(c.req.raw);
+    const id = c.req.param("id");
+    const { text } = (await c.req.json()) as { text: string };
+    const rows = await db.select().from(messages).where(eq(messages.conversationId, id));
+    await db.insert(messages).values({ conversationId: id, seq: rows.length + 1, role: "user", content: text });
+    return c.json({ ok: true });
+  });
+  api.post("/dev/profile-chat/:id/tool", async (c) => {
+    const userId = await who(c.req.raw);
+    const { name, input } = (await c.req.json()) as { name: string; input: unknown };
+    const tool = profile.tools.find((entry) => entry.definition.name === name);
+    if (!tool) return c.json({ error: "没有这个工具" }, 404);
+    const emitted: Array<{ tool: string; args: unknown }> = [];
+    const ctx = {
+      emitUi: async (directive: { tool: string; args: unknown }) => {
+        emitted.push({ tool: directive.tool, args: directive.args });
+        return randomUUID();
+      },
+    };
+    try {
+      const result = await tool.run({ userId, conversationId: c.req.param("id"), turn: 1 }, input, ctx as never);
+      return c.json({ result, emitted });
+    } catch (error) {
+      return c.json({ error: String(error) }, 400);
+    }
+  });
+};
+
 /** 真实模式下带上 AI 对话运行时：对话、实时流和 MCP 网关；没配齐就只开活动接口 */
+// 推荐：配了 DEEPSEEK_API_KEY 才开通；成员读库里已发布的画像，设了 MATCH_SEED_FILE 则改用虚构成员的 JSON
+const match = real
+  ? await createMatchRuntime(process.env, identity.authenticate, {
+      ...(process.env.MATCH_SEED_FILE ? {} : { data: createDbMatchData(db) }),
+      resolveEvent: async (owner) => (await events.service.matchEventId(owner.userId)) ?? undefined,
+    })
+  : undefined;
 const agent = real
-  ? await createAgentRuntime(db, identity.authenticate, process.env, events.tools)
+  ? await createAgentRuntime(db, identity.authenticate, process.env, [
+      ...events.tools,
+      ...profile.tools,
+      ...materialTools,
+      ...(match?.tools ?? []),
+    ])
   : undefined;
 if (real && !agent) console.warn("没有配齐 REDIS_URL 和 LIBRECHAT_*，AI 对话不可用，只开活动接口");
 
@@ -149,8 +258,18 @@ const { app } = createApp([
   testLoginPage,
   events.register,
   me.register,
-  ...(real ? [] : [eventChat]),
+  profile.register,
+  ...(materials
+    ? [
+        createMaterialModule(materials.service, async (request) => {
+          const userId = await identity.authenticate(request);
+          return userId ? materialOwner(userId) : null;
+        }),
+      ]
+    : []),
+  ...(real ? [] : [eventChat, profileChat, createScriptedAgent(db, identity.authenticate, profile.tools)]),
   ...(agent ? [agent.register] : []),
+  ...(match ? [match.register] : []),
 ]);
 if (agent) app.route("/mcp", agent.gateway);
 /**

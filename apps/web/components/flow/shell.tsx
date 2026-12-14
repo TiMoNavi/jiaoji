@@ -52,7 +52,7 @@ function PathWatcher({ onPath }: { onPath: (path: string) => void }) {
 }
 
 /** AffectUI 的 App Shell：左侧栏、中间对话、右侧可拖宽的面板。手机上两边自动收起。 */
-export function Shell({ current, userName, progress, onProfile, panel, panelTitle, children }: Props) {
+export function Shell({ current, userName, progress, panel, panelTitle, children }: Props) {
   const router = useRouter();
   // 窄屏上右侧面板默认收起，避免盖住对话
   const [wide, setWide] = useState<boolean | null>(null);
@@ -262,7 +262,7 @@ export function Face({ name, handle, size }: { name: string; handle: string | nu
   }, [handle]);
   const style = size ? { width: size, height: size } : undefined;
   if (handle && !failed)
-    // eslint-disable-next-line @next/next/no-img-element -- 头像是接口返回的小图，不走 Next 图片优化
+    // åç imgï¼头像是接口返回的小图，不走 Next 图片优化
     return <img className="tp-photo" src={`/api/avatars/${encodeURIComponent(handle)}${version ? `?v=${version}` : ""}`} alt="" style={style} onError={() => setFailed(true)} />;
   return <em style={style}>{name.slice(-1)}</em>;
 }

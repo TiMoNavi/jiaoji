@@ -28,6 +28,7 @@
 | 10 | 数据库与权限分层 | [08-data-model.md](08-data-model.md) |
 | — | 推荐架构（只定框架和接口） | [09-recommendation.md](09-recommendation.md) |
 | — | 活动创建与活动主页 | [11-event-creation.md](11-event-creation.md) |
+| — | 画像变成页面：现状、图片来源、组件缺口、实现计划 | [12-profile-to-page.md](12-profile-to-page.md) |
 | — | 已拍板的决定 | [10-decisions.md](10-decisions.md) |
 
 ## 总体架构

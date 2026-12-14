@@ -2,6 +2,22 @@
 
 改契约的提交必须同时更新本文件，并在受影响任务的 STATUS.md 中留言。日期用绝对日期。
 
+## 2026-12-13 · 任务 21/22 · 画像试跑后的修正
+
+- **`ProposeResult.thin`**（`mcp/profile.ts`，增量）：这次动过的事实里内容太薄的清单（只有标题，缺 `description` / `period` / `details` / `paragraphs` 等），模型据此接着问、补完。`ui.set_stage` 切到 `review` 时结果同样带 `thin`（该工具的输出本来就是 passthrough）。
+- `profile.propose` 的 `audience` 加了说明：模型一般不要填；收紧可见范围必须带本人要求收紧的原话 `quote`，否则服务端忽略并按默认保存。
+- **`profile.get_context`** 增加 `readiness`（`thin | fair | good` 加缺什么、哪些太薄、给本人看的一句话；只看已确认的内容）和 `materials`（本人交过的文件、链接：状态和开头一段正文，联系方式已是占位符）。`/me/profile/draft` 同样带 `readiness`，侧栏在发布前据此提醒（不拦）。`ui.set_stage` 切到 `review` 的结果带 `readiness`。
+- 工具给模型的参数说明不再含 `$ref`（服务端展开），否则真实模型不调用 `profile_propose`。
+
+## 2026-12-12 · 任务 21/22 · 画像服务与访谈工具（D52）
+
+- **新积木 `purpose`（这次来）**（`blocks/p3.ts`）：一句话 `statement`（≤120 字，`x-role: now`）加最多 3 个想聊的话题，每人一条，限定活动。页面上只写“这次来”，想找什么样的人属于找人模块（D22）。`P3_BLOCKS` 末尾追加。
+- **`profile.propose`**（`mcp/profile.ts`，**不兼容改动**）：`add` 必须带 `origin`（`said | material | inferred`），可带 `quote`（≤200 字原话，服务端去对话记录或资料里核对，对不上按推断处理）；`src` 改为可选（缺省为本轮访谈）。`set` 可带 `origin`、`quote`；`remove.src` 可选。新增两种操作：`pick {card, choices[]}`（把本人在选项卡上点中的写进页面）和 `confirm {fact}`（本人在确认卡之后回过话才被接受）。`ProposeResult.applied[]` 增加 `needs_confirm`、`choice`、`note`。
+- **`ui.*` 新增四个访谈工具**（`mcp/ui.ts`）：`ui.ask`（1–3 个问题，选项可带 `writes`，本人点选后由服务端直接写入页面）、`ui.confirm_facts`（确认卡）、`ui.show_preview`（预览卡）、`ui.set_stage`（切阶段；`publish` 不能由 AI 切）。`UiDirective` 联合增加对应四个分支。
+- **新增 `PROFILE_STAGES` 与 `ProfileStage`**（`flow.ts`）：opening / experience / purpose / extras / review / publish，对应 P1–P7。
+- PostgreSQL 增量迁移 `0007_builder_sessions`（并入 main 时由 0005 重编号，SQL 不变）：新增 `builder_sessions`（每人一行：阶段、已发的卡片、联系方式面板是否打开过、绑定的活动）。
+- 受影响：任务 14/23（渲染 `ui.ask`、`ui.confirm_facts`、`ui.show_preview`；调用 `/me/profile/draft` 等接口）、22（Skill 与实验台工具名已一致）、20（Amber 渲染 `purpose`）、`mocks`、`tools/eval-profile`（`add` 补 `origin`）。
+
 ## 2026-12-12 · 任务 30 / 32 · 广场图片上对象存储、帖子编辑与公告、板块设置（D51）
 
 - 新增 `PostKind`（`post` | `announcement`）、`UpdatePost`、`PostFilter`；`CreatePost` 增加 `kind`（默认 `post`）；`EventPost` 增加 `kind`、`edited_at`、`can_edit`。
@@ -48,6 +64,26 @@
 - 新增 `event.ts`：`EventInfo`（含地点、副标题、关键词、主办方名称、名额、费用、亮点、活动安排、参与须知）、`EventEdit`、`OwnedEvent`、`PublicEvent`、`EventSummary`、`MyEvents`、`EventMember`、`MemberAction`、`EventSuggestion`（AI 起草结果）、邀请码规则和 `missingForPublish`。
 - `PublicEvent` 不含面向人群。`EventContext`、`EventProfile`、`EventRead` 保持原样。
 - PostgreSQL 增量迁移增加 `events`、`event_profiles`、`event_members`。
+## 2026-12-12 · 任务 20 · 注册 8 个 P2 积木（原型的模块目录）
+
+- 新增并注册：`education`（教育经历）、`awards`（奖项与证书，`kind` 区分）、`languages`（语言）、`publications`（论文）、`talks`（演讲与采访）、`repos`（开源仓库，`href` 必填）、`bookshelf`（书影音）、`places`（地点）。字段和硬规则来自 `prototypes/profile-module-selection.md`；只增不改，旧数据不受影响。
+- 联系方式不进任何新积木；链接字段都是 `HttpUrl`，只放本人提交的公开地址。
+- `generated/blocks/` 增加 8 个，`skills/jiaoji-profile-builder/references/blocks.md` 已重新生成。
+- 影响：任务 22（Skill 可以用这些积木；学术镜头的“论文”覆盖项现在可以改用 `publications`，不必再借 `projects`，是否改由 22 决定）、任务 21（`profile.propose` 的积木类型列表变长）。
+
+## 2026-12-12 · 任务 20 · 词块积木、`maxFacts`、`ask_me.topic`
+
+- 新增并注册 P2 积木 `strengths`（我擅长的事，`x-role: evidence`）和 `traits`（我的特点，`x-role: style`）：每条事实是一个词（`word` ≤12 字，可带 `note`），变体 `cloud`（词块拼图）/ `chips`（标签行）。定义在 `src/blocks/p2.ts`。
+- `BlockDefinition` 新增可选字段 `maxFacts`：一个积木实例最多挂几条事实。`checkProfileIntegrity` 在写入时校验，超过就拒绝（文案“积木 X 最多挂 N 条事实”）。目前只有 `strengths` / `traits` 设为 5，其余积木不变。
+- `ask_me` 的 item 新增可选字段 `topic`（话题短名 ≤12 字），变体新增 `cloud`。旧数据不受影响（只增不改）。
+- `generated/blocks/` 增加 `strengths`、`traits`，更新 `ask_me`（`pnpm schema:export`）。
+- 影响：任务 22（Skill 的积木字典已重新生成；写词块时一词一条事实，写 `ask_me` 时尽量带 `topic`）、任务 21（`propose` 要处理 `maxFacts` 的拒绝；写入前可调用 `@jiaoji/blocks` 的 `checkComposition`）、任务 20（渲染和规则检查已实现）。各自的 STATUS 已留言。
+
+## 2026-12-12 · 任务 20 · 注册 4 个 P2 积木
+
+- 新增并注册 P2 积木：`stats`（数据卡，每个数字必带口径）、`ask_me`（可以问我，3–5 个破冰问题）、`stack`（技能与工具，按类别分组，熟练度三档 learning / working / strong）、`quote`（引言，本人喜欢的话；他人评价不用它）。定义在 `src/blocks/p2.ts`，`BLOCK_TYPES` 随之包含 P2；原有 13 个 P1 积木和所有字段不变（向后兼容，只增不改）。
+- `generated/blocks/` 增加 4 个积木的 JSON Schema（`pnpm schema:export`）。
+- 影响：任务 22（Skill 可以在访谈里使用这些积木，字段说明由 guide 自动生成；镜头的覆盖项可按需引用）、任务 21（`profile.propose` 接受新的 `block` 值；服务端按 `parseFactData` 校验）、任务 20（渲染已实现）。各自的 STATUS 已留言。
 
 ## 2026-12-11 · 任务 11 身份数据迁移
 

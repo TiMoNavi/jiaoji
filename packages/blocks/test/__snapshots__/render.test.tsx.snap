@@ -1,0 +1,38 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`页面模型：按访问者裁剪后的栏目 > 同一份数据，访客 / 本场成员 / 本人看到的栏目和事实不同 > amber-anyone 1`] = `
+[
+  "cover:1",
+  "about:7",
+  "links:4",
+  "experience:5",
+  "offers:3",
+  "projects:3",
+  "experience:1",
+  "featured:1",
+  "projects:4",
+  "collaboration:4",
+  "contact:0",
+  "interests:4",
+  "gallery:4",
+]
+`;
+
+exports[`页面模型：按访问者裁剪后的栏目 > 同一份数据，访客 / 本场成员 / 本人看到的栏目和事实不同 > amber-event 1`] = `
+[
+  "cover:1",
+  "about:8",
+  "links:4",
+  "experience:5",
+  "offers:3",
+  "projects:3",
+  "experience:1",
+  "featured:1",
+  "projects:4",
+  "collaboration:4",
+  "seeking:2",
+  "contact:0",
+  "interests:4",
+  "gallery:4",
+]
+`;

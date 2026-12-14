@@ -8,6 +8,8 @@ import { createIdentityModuleFromEnv } from "./auth";
 import { createDrafterFromEnv, createEventModule } from "./events";
 import { createObjectStoreFromEnv } from "./storage";
 import { createMeModule } from "./me";
+import { createProfileModule } from "./profile";
+import { createDbMatchData } from "./match/db-data";
 import { createMatchRuntime } from "./match/runtime";
 import { createMaterialModule, createMaterialRuntime, createMaterialTools } from "./materials";
 import type { AgentTool } from "./mcp/gateway";
@@ -62,8 +64,21 @@ const me =
       })
     : undefined;
 if (db && identity && !me) console.warn("没有配置 CONTACT_ENCRYPTION_KEY，个人主页接口未开启");
-// 推荐：需要 DEEPSEEK_API_KEY；成员数据在 21 的 ProfileRead 就绪前，用 MATCH_SEED_FILE 的本地联调数据
-const match = await createMatchRuntime(process.env, identity?.authenticate);
+// 画像：事实、草稿、确认、发布，以及画像访谈用的 profile.* / ui.* 工具
+const profile =
+  db && identity && process.env.AUTH_PUBLIC_ORIGIN
+    ? createProfileModule(db, identity.authenticate, new URL(process.env.AUTH_PUBLIC_ORIGIN).origin, {
+        defaultEvent: async (userId) => (await events?.service.currentEventId(userId)) ?? null,
+        eventContext: async (eventId) => (await events?.service.context(eventId)) ?? null,
+      })
+    : undefined;
+if (profile) tools.push(...profile.tools);
+// 推荐：需要 DEEPSEEK_API_KEY；成员数据读库里已发布的画像（createDbMatchData，经 policy 裁剪）。
+// 本地联调可以设 MATCH_SEED_FILE 改用虚构成员的 JSON（生产环境不允许）。
+const match = await createMatchRuntime(process.env, identity?.authenticate, {
+  ...(db && !process.env.MATCH_SEED_FILE ? { data: createDbMatchData(db) } : {}),
+  resolveEvent: async (owner) => (await events?.service.matchEventId(owner.userId)) ?? undefined,
+});
 if (match) tools.push(...match.tools);
 const agent = db
   ? await createAgentRuntime(db, identity?.authenticate, process.env, tools)
@@ -72,6 +87,7 @@ const { app } = createApp([
   ...(identity ? [identity.register] : []),
   ...(events ? [events.register] : []),
   ...(me ? [me.register] : []),
+  ...(profile ? [profile.register] : []),
   ...(agent ? [agent.register] : []),
   ...(match ? [match.register] : []),
   ...(materials && identity

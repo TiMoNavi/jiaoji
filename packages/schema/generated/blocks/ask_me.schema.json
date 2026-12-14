@@ -1,0 +1,63 @@
+{
+  "type": "ask_me",
+  "label": "可以问我",
+  "group": "collab",
+  "priority": "P2",
+  "role": "interest",
+  "cardinality": "many",
+  "eventScoped": false,
+  "variants": [
+    "list",
+    "cards",
+    "cloud"
+  ],
+  "summary": "3–5 个本人愿意聊的话题，适合线下破冰。写成问题，对方一看就知道怎么开口。",
+  "fieldRoles": [
+    {
+      "path": "question",
+      "role": "interest"
+    },
+    {
+      "path": "hint",
+      "role": "interest"
+    },
+    {
+      "path": "topic",
+      "role": "interest"
+    }
+  ],
+  "item": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "question": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 80,
+        "x-role": "interest",
+        "description": "一个可以直接拿来开口的问题"
+      },
+      "hint": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 200,
+        "x-role": "interest"
+      },
+      "topic": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 12,
+        "x-role": "interest",
+        "description": "话题的短名（≤12 字），例如“从想法到首版”。3–5 条都有短名时，页面可以排成词块"
+      }
+    },
+    "required": [
+      "question"
+    ]
+  },
+  "props": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {}
+  }
+}

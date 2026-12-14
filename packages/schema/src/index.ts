@@ -7,6 +7,8 @@ export * from "./ids";
 export * from "./fact";
 export * from "./blocks/define";
 export * from "./blocks/p1";
+export * from "./blocks/p2";
+export * from "./blocks/p3";
 export * from "./blocks/registry";
 export * from "./profile-data";
 export * from "./lens";

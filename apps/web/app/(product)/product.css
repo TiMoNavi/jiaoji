@@ -372,3 +372,13 @@ label.tp-tile { cursor: pointer; }
 
 /* 活动页面（/events、/organizer、/e/）是长页，要能滚动；对话页等整屏页面保持不滚 */
 body:has(.ev:not(.tp-page)) { overflow: auto; height: auto; }
+
+/* 联系方式：二次确认和格式提示 */
+.tp-kind-tip { font-size: 10.5px; color: #5b3df5; margin-left: 2px; }
+.tp-contact-problem { margin: 8px 4px 0; font-size: 13px; color: #c2415b; }
+.tp-confirm-mask { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 20px; background: rgba(29, 27, 47, 0.38); backdrop-filter: blur(6px); }
+.tp-confirm { width: min(420px, 100%); padding: 24px 22px 20px; border-radius: 22px; background: rgba(255, 255, 255, 0.96); box-shadow: 0 30px 80px -30px rgba(60, 40, 160, 0.55); }
+.tp-confirm h2 { margin: 0 0 8px; font-size: 18px; }
+.tp-confirm p { margin: 0 0 18px; font-size: 14px; line-height: 1.65; color: #5d5b6e; }
+.tp-confirm-actions { display: flex; flex-direction: column; gap: 8px; }
+.tp-confirm-actions button { width: 100%; justify-content: center; }

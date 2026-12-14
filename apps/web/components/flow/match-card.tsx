@@ -7,7 +7,7 @@ export function Avatar({ data, size }: { data: ProfileData; size: number }) {
   return (
     <span className="tp-face" style={{ width: size, height: size, fontSize: size * 0.42 }} aria-hidden>
       {data.avatar ? (
-        // eslint-disable-next-line @next/next/no-img-element -- 固定尺寸的演示头像
+        // åç imgï¼固定尺寸的演示头像
         <img src={data.avatar} alt="" width={size} height={size} />
       ) : (
         data.name.slice(-1)

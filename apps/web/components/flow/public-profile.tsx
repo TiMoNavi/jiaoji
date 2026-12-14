@@ -3,7 +3,11 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import type { PublicProfile } from "@jiaoji/schema";
+import { ProfilePage, type ContactChannel } from "@jiaoji/blocks";
+import type { ProfileData as BlocksProfile, PublicProfile } from "@jiaoji/schema";
+import "@jiaoji/motion/styles.css";
+import "@jiaoji/blocks/styles.css";
+import "@jiaoji/blocks/amber.css";
 import { everyone, type ProfileData } from "@/components/flow/profile-data";
 import { ProfileView } from "@/components/flow/profile-view";
 import { avatarUrl } from "@/lib/me";
@@ -31,15 +35,41 @@ function toData(profile: PublicProfile): ProfileData {
   };
 }
 
+/** 联系方式面板：只用本人设了、这位访客看得到的（服务端已筛过），不进画像数据 */
+function channelsOf(profile: PublicProfile | null): ContactChannel[] {
+  return (profile?.contacts ?? []).map((contact, i) => ({
+    id: `c${i}`,
+    kind: contact.kind === "wechat_id" ? "wechat" : contact.kind,
+    label: contact.label,
+    value: contact.value,
+  }));
+}
+
 /** 分享链接打开的主页：/p/{主页地址}。内容是本人发布过的画像，名字、头像和联系方式现读，联系方式按本人设的受众给 */
 export function PublicProfileView({ id }: { id: string }) {
   const router = useRouter();
   const [state, setState] = useState<{ profile: PublicProfile } | { demo: ProfileData } | "missing" | "loading">("loading");
   const [url, setUrl] = useState("");
+  /** 本人发布过的积木画像（服务端已按访问者裁剪）；没有就退回旧的快照 */
+  const [page, setPage] = useState<BlocksProfile | null>(null);
+  /** 窄屏用只有正文栏的版式；宽屏是带顶栏和目录的整页（模板是按 1440 宽的画布等比缩放的） */
+  const [narrow, setNarrow] = useState(false);
+
+  useEffect(() => {
+    const query = window.matchMedia("(max-width: 900px)");
+    const sync = () => setNarrow(query.matches);
+    sync();
+    query.addEventListener("change", sync);
+    return () => query.removeEventListener("change", sync);
+  }, []);
 
   useEffect(() => {
     setUrl(window.location.href);
     if (id === "me") return router.replace("/me");
+    api<{ profile: BlocksProfile }>(`/profiles/${encodeURIComponent(id)}/page`).then(
+      (result) => setPage(result.profile),
+      () => setPage(null),
+    );
     api<PublicProfile>(`/profiles/${encodeURIComponent(id)}`).then(
       (profile) => setState({ profile }),
       (failure) => {
@@ -55,12 +85,15 @@ export function PublicProfileView({ id }: { id: string }) {
 
   return (
     <main className="tp-full">
-      <div className="tp-full-page">
+      <div className={page ? "tp-full-wide" : "tp-full-page"}>
         {data ? (
           <>
-            {profile && !profile.profile && (
+            {profile && !profile.profile && !page && (
               <p className="tp-private tp-unpublished">{profile.is_owner ? "你还没有发布画像，别人现在只能看到名字和头像。" : "TA 还没有发布画像。"}</p>
             )}
+            {page ? (
+              <ProfilePage profile={page} channels={channelsOf(profile)} mode={narrow ? "embedded" : "page"} />
+            ) : (
             <ProfileView
               data={data}
               actions={
@@ -74,6 +107,13 @@ export function PublicProfileView({ id }: { id: string }) {
                 </>
               }
             />
+            )}
+            {page && (
+              <div className="tp-actions">
+                {profile?.is_owner ? <Link href="/me" className="tp-primary tp-link-button">编辑我的主页</Link> : <Link href="/start" className="tp-primary tp-link-button">我也做一张</Link>}
+                {profile && url && <CopyButton value={url} label="复制链接" />}
+              </div>
+            )}
           </>
         ) : (
           <div className="tp-missing">

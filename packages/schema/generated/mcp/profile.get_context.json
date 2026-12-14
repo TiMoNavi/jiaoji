@@ -3,7 +3,7 @@
   "namespace": "profile",
   "status": "stable",
   "sideEffect": "none",
-  "description": "读取活动信息、镜头配置、当前阶段、清单进度，以及是否老用户。",
+  "description": "读取活动信息、镜头配置、当前阶段、清单进度、是否老用户、这一页现在够不够发（readiness），以及本人交过的资料（materials：状态和开头一段正文）。对方说刚传了东西，就再调一次。",
   "inputSchema": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "type": "object",
@@ -37,6 +37,78 @@
       },
       "returning_user": {
         "type": "boolean"
+      },
+      "readiness": {
+        "type": "object",
+        "properties": {
+          "level": {
+            "type": "string",
+            "enum": [
+              "thin",
+              "fair",
+              "good"
+            ]
+          },
+          "missing": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "thin": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "level",
+          "missing",
+          "thin",
+          "message"
+        ],
+        "additionalProperties": false
+      },
+      "materials": {
+        "default": [],
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "kind": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "url": {
+              "type": "string"
+            },
+            "status": {
+              "type": "string"
+            },
+            "chunks": {
+              "type": "number"
+            },
+            "excerpt": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "kind",
+            "status",
+            "chunks"
+          ],
+          "additionalProperties": false
+        }
       }
     },
     "required": [
@@ -45,7 +117,8 @@
       "lens",
       "phase",
       "checklist",
-      "returning_user"
+      "returning_user",
+      "materials"
     ],
     "additionalProperties": false,
     "$defs": {

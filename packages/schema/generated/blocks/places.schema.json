@@ -1,0 +1,44 @@
+{
+  "type": "places",
+  "label": "地点",
+  "group": "personal",
+  "priority": "P2",
+  "role": "interest",
+  "cardinality": "many",
+  "eventScoped": false,
+  "variants": [
+    "list"
+  ],
+  "summary": "居住、到访或常去的地点，加一句话。不依据照片背景、IP 或工作地点补地点。",
+  "fieldRoles": [
+    {
+      "path": "name",
+      "role": "interest"
+    }
+  ],
+  "item": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "name": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 60,
+        "x-role": "interest"
+      },
+      "note": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 160
+      }
+    },
+    "required": [
+      "name"
+    ]
+  },
+  "props": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {}
+  }
+}

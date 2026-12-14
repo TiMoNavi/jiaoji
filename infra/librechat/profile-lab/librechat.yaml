@@ -1,0 +1,42 @@
+version: 1.3.19
+cache: true
+
+# 联系方式对画像访谈可见（见 CLAUDE.md、10-decisions D23）：实验台不做消息级过滤。推荐链路另行隔离。
+
+interface:
+  webSearch: false
+  memory: false
+  agents:
+    use: true
+    create: true
+    share: false
+    public: false
+
+mcpServers:
+  lab:
+    type: stdio
+    command: node
+    args: ["/app/lab/mcp.mjs"]
+    env:
+      LAB_STATE: /app/lab-data/state.json
+      # 用来核对 quote 是不是本人真说过的话（正式实现里由 API 服务对照对话记录核对）
+      MONGO_URI: "${MONGO_URI}"
+      MATERIAL_PARSER_URL: http://lab-parser:4052
+      MATERIAL_PARSER_TOKEN: "${MATERIAL_PARSER_TOKEN}"
+    timeout: 15000
+
+endpoints:
+  agents:
+    capabilities: ["skills", "tools"]
+  custom:
+    - name: "DeepSeek 官方"
+      apiKey: "${DEEPSEEK_API_KEY}"
+      baseURL: "https://api.deepseek.com/v1"
+      models:
+        default: ["deepseek-flash", "deepseek-v4-pro"]
+        fetch: false
+      titleConvo: false
+      modelDisplayLabel: "DeepSeek"
+      addParams:
+        thinking:
+          type: enabled

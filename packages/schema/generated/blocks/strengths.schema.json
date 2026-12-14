@@ -1,0 +1,46 @@
+{
+  "type": "strengths",
+  "label": "我擅长的事",
+  "group": "ability",
+  "priority": "P2",
+  "role": "evidence",
+  "cardinality": "many",
+  "eventScoped": false,
+  "variants": [
+    "cloud",
+    "chips"
+  ],
+  "summary": "3–5 个能力词，每个词一条事实（≤12 字，最多 5 条）。只写本人认下、并且经历里有依据的能力；不是技术熟练度（那是 stack），也不是性格（那是 traits）。第一条最大，放最拿得出手的。",
+  "fieldRoles": [
+    {
+      "path": "word",
+      "role": "evidence"
+    }
+  ],
+  "item": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "word": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 12,
+        "x-role": "evidence",
+        "description": "一个词或短语，≤12 字"
+      },
+      "note": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 80
+      }
+    },
+    "required": [
+      "word"
+    ]
+  },
+  "props": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {}
+  }
+}

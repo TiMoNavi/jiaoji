@@ -1,0 +1,58 @@
+{
+  "type": "purpose",
+  "label": "这次来",
+  "group": "collab",
+  "priority": "P1",
+  "role": "now",
+  "cardinality": "one",
+  "eventScoped": true,
+  "variants": [
+    "statement"
+  ],
+  "summary": "这一场活动本人为什么来、关心什么、想弄明白或体验什么，一两句本人口吻的话；可以带最多 3 个愿意聊的话题。写自己，不写“想找什么样的人”。",
+  "fieldRoles": [
+    {
+      "path": "statement",
+      "role": "now",
+      "scope": "event"
+    },
+    {
+      "path": "topics[]",
+      "role": "interest",
+      "scope": "event"
+    }
+  ],
+  "item": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "statement": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 120,
+        "x-role": "now",
+        "x-scope": "event"
+      },
+      "topics": {
+        "default": [],
+        "maxItems": 3,
+        "type": "array",
+        "items": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "x-role": "interest",
+          "x-scope": "event"
+        }
+      }
+    },
+    "required": [
+      "statement"
+    ]
+  },
+  "props": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {}
+  }
+}

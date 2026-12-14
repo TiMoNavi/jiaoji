@@ -1,0 +1,57 @@
+{
+  "type": "stats",
+  "label": "数据卡",
+  "group": "ability",
+  "priority": "P2",
+  "role": "evidence",
+  "cardinality": "many",
+  "eventScoped": false,
+  "variants": [
+    "strip",
+    "grid"
+  ],
+  "summary": "一个大数字 + 一句说明。**每个数字必须写口径**（basis：时间范围、统计范围）；口径不明的数字不写。团队成果不写成个人成果。",
+  "fieldRoles": [
+    {
+      "path": "value",
+      "role": "evidence"
+    },
+    {
+      "path": "label",
+      "role": "evidence"
+    }
+  ],
+  "item": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "value": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 20,
+        "x-role": "evidence",
+        "description": "例如 40k+、18 场、−38%"
+      },
+      "label": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 60,
+        "x-role": "evidence"
+      },
+      "basis": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 80
+      }
+    },
+    "required": [
+      "value",
+      "label"
+    ]
+  },
+  "props": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {}
+  }
+}

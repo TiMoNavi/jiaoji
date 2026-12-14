@@ -11,6 +11,7 @@ import {
 import type { ChatRequest } from "../src/match";
 import { createUiTools } from "../src/mcp/ui";
 import type { AgentTool, Delegation, ToolContext } from "../src/mcp/gateway";
+import { fakeChat } from "./support/fake-match-chat";
 
 const ids = {
   me: "00000000-0000-4000-8000-000000000001",
@@ -71,103 +72,6 @@ const seed = {
     },
   ],
 };
-
-/** 按提示词里的标签回话的假模型；同时记录所有发给模型的内容，用来检查联系方式没有进去 */
-function fakeChat() {
-  const sent: ChatRequest[] = [];
-  const chat = async (req: ChatRequest) => {
-    sent.push(req);
-    const text = req.user;
-    const factsOf = (block: string) =>
-      [...block.matchAll(/<fact id="([^"]+)"[^>]*>([^<]*)<\/fact>/gu)].map((m) => ({
-        id: m[1]!,
-        text: m[2]!,
-      }));
-    switch (req.label) {
-      case "意图理解":
-        return {
-          content: JSON.stringify({
-            status: "ok",
-            intent: { goal: "找强力的 MR 队友拿奖", helpKind: "队友" },
-          }),
-        };
-      case "需求推理":
-        return {
-          content: JSON.stringify([
-            {
-              id: "a1",
-              label: "补你缺的",
-              description: "有奖项的算法或设计队友",
-              concepts: ["算法", "设计", "获奖"],
-              criteria: [
-                { id: "c1", text: "有可核对的获奖或成果", importance: "must" },
-                { id: "c2", text: "技能能补上 MR 的短板", importance: "important" },
-              ],
-            },
-          ]),
-        };
-      case "批量评估": {
-        const candidates = [...text.matchAll(/<candidate id="([^"]+)">([\s\S]*?)<\/candidate>/gu)];
-        return {
-          content: JSON.stringify(
-            candidates.map(([, alias, body]) => {
-              const facts = factsOf(body!);
-              const first = facts[0]!;
-              return {
-                candidate: alias,
-                reasoning: "",
-                fits: [
-                  {
-                    criterion: "c1",
-                    level: 2,
-                    facts: [first.id],
-                    claim: "x",
-                    quote: first.text.slice(0, 8),
-                  },
-                  {
-                    criterion: "c2",
-                    level: 2,
-                    facts: [first.id],
-                    claim: "x",
-                    quote: first.text.slice(0, 8),
-                  },
-                ],
-                credibility: {
-                  level: 2,
-                  facts: [first.id],
-                  claim: "x",
-                  quote: first.text.slice(0, 8),
-                },
-                opener: "",
-              };
-            }),
-          ),
-        };
-      }
-      case "推荐文案": {
-        const ta = text.slice(text.indexOf("<ta>"));
-        const first = factsOf(ta)[0]!;
-        return {
-          content: JSON.stringify({
-            headline: "TA 有可核对的成果，正好补你的短板。",
-            evidence: [{ fact: first.id, quote: first.text.slice(0, 8) }],
-            caveat: "有获奖记录；具体分工聊了才知道。",
-            opener: "看到你的作品，想聊聊组队。",
-          }),
-        };
-      }
-      case "文案核对":
-        return { content: JSON.stringify({ unsupported: [] }) };
-      case "追问回答":
-        return { content: "TA 写了 Unity 和 Meta XR SDK，适合带你做 MR 的实现。" };
-      case "自我介绍":
-        return { content: JSON.stringify([{ role: "offer", text: "擅长做 MR" }]) };
-      default:
-        throw new Error(`未预期的调用：${req.label}`);
-    }
-  };
-  return { chat, sent };
-}
 
 function setup(options: { unsupported?: boolean } = {}) {
   const { chat, sent } = fakeChat();
@@ -237,15 +141,19 @@ describe("找人接入主链路：工具", () => {
         "match_find",
         "match_get_person",
         "match_introduce",
+        "ui_ask",
         "ui_ask_choice",
+        "ui_confirm_facts",
         "ui_focus_block",
         "ui_open_assessment",
         "ui_open_contact_settings",
         "ui_compare_people",
         "ui_open_person",
         "ui_request_upload",
+        "ui_set_stage",
         "ui_show_need",
         "ui_show_people",
+        "ui_show_preview",
         "ui_show_shortlist",
       ].toSorted(),
     );

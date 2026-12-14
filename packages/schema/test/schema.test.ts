@@ -43,7 +43,7 @@ describe("handle（D4）", () => {
 });
 
 describe("积木注册表", () => {
-  it("P1 积木都已注册", () => {
+  it("P1 和 P2 积木都已注册", () => {
     const types = listBlocks().map((b) => b.type);
     expect(types).toEqual([
       "cover",
@@ -59,6 +59,23 @@ describe("积木注册表", () => {
       "links",
       "contact",
       "text",
+      // P2
+      "stats",
+      "ask_me",
+      "stack",
+      "quote",
+      "strengths",
+      "traits",
+      // P3（原型的模块目录）
+      "education",
+      "awards",
+      "languages",
+      "publications",
+      "talks",
+      "repos",
+      "bookshelf",
+      "places",
+      "purpose",
     ]);
   });
 
@@ -123,6 +140,32 @@ describe("profileData 完整性", () => {
     bad.layout.blocks[0]!.variant = "fancy";
     expect(ProfileData.safeParse(bad).success).toBe(false);
   });
+  it("词块积木每组最多 5 个词，第 6 个被拒绝", () => {
+    const words = ["用户研究", "问题拆解", "团队协作", "原型验证", "产品策略", "多出来的"];
+    const make = (n: number) => {
+      const data = structuredClone(base) as unknown as {
+        layout: { blocks: Array<Record<string, unknown>> };
+        facts: Array<Record<string, unknown>>;
+      };
+      const ids = words.slice(0, n).map((_, i) => `f_abcdefg${"abcdef"[i]}`.slice(0, 10));
+      data.facts.push(
+        ...ids.map((id, i) => ({
+          id,
+          role: "evidence",
+          block: "strengths",
+          text: words[i],
+          data: { word: words[i] },
+          source: { kind: "user_edit" },
+        })),
+      );
+      data.layout.blocks.push({ id: "b_abcdeg", type: "strengths", factIds: ids });
+      return data;
+    };
+    expect(ProfileData.safeParse(make(5)).success).toBe(true);
+    const six = ProfileData.safeParse(make(6));
+    expect(six.success).toBe(false);
+    expect(JSON.stringify(six.error?.issues)).toContain("最多挂 5 条");
+  });
   it("applyCanvasOps 改主题时不重置未给出的字段", () => {
     const p = ProfileData.parse(base);
     const next = applyCanvasOps(p, [{ op: "layout.set", theme: { accent: "#112233" } }]);
@@ -175,13 +218,22 @@ describe("MCP 工具", () => {
             block: "offers",
             text: "x",
             value: { title: "x" },
+            origin: "said",
+            quote: "我能帮人做 x",
             src: { kind: "interview", turn: 1 },
           },
+          { op: "pick", card: "c1", choices: ["像素画"] },
         ],
       }).success,
     ).toBe(true);
     expect(
       ProposeInput.safeParse({ ops: [{ op: "add", block: "offers", value: {} }] }).success,
+    ).toBe(false);
+    // origin 必填：模型必须说明这条是本人说的、材料里的还是推断的
+    expect(
+      ProposeInput.safeParse({
+        ops: [{ op: "add", block: "offers", text: "x", value: { title: "x" } }],
+      }).success,
     ).toBe(false);
   });
 });

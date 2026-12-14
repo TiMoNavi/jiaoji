@@ -1,12 +1,16 @@
 "use client";
 
-import { useEffect, useState, type ChangeEvent, type KeyboardEvent } from "react";
-import { AtSign, FileText, Link2, Mail, MessageCircle, PenLine, Phone, Plus, QrCode, Smile, Upload, X } from "lucide-react";
+import { useState, type KeyboardEvent } from "react";
+import { FileText, Link2, Mail, MessageCircle, PenLine, Phone, Plus, Upload, X } from "lucide-react";
+import { checkContactValue } from "@jiaoji/schema";
+import type { ContactKind } from "@jiaoji/schema";
+import { api } from "@/src/modules/event/api";
 import { GitHubIcon } from "./github-icon";
+import { rejectReason } from "@/lib/materials";
 
 /* ---------- 做过的东西：简历、GitHub、链接、其他，全部选填 ---------- */
 
-export type Materials = { resume: string; repos: string[]; repoDraft: string; link: string; other: string };
+export type Materials = { resume: string; /** 选中的简历文件：进场结束时真的上传 */ resumeFile?: File; repos: string[]; repoDraft: string; link: string; other: string };
 
 export const noMaterials: Materials = { resume: "", repos: [], repoDraft: "", link: "", other: "" };
 
@@ -35,9 +39,14 @@ export function MaterialsForm({ value, onChange }: { value: Materials; onChange:
         <b>简历</b>
         <span className="tp-tile-drop">
           <Upload aria-hidden />
-          <span>{value.resume || "上传 PDF 或 Word"}</span>
+          <span>{value.resume || "上传 PDF、Word 或 Markdown"}</span>
         </span>
-        <input type="file" className="tp-hidden-file" accept=".pdf,.doc,.docx" onChange={(e) => set({ resume: e.target.files?.[0]?.name ?? "" })} />
+        <input type="file" className="tp-hidden-file" accept=".pdf,.docx,.md,.txt,.html" aria-label="上传简历" onChange={(e) => {
+            const file = e.target.files?.[0];
+            const reason = file ? rejectReason(file) : undefined;
+            set(file && !reason ? { resume: file.name, resumeFile: file } : { resume: "", resumeFile: undefined });
+            if (reason) window.alert(reason);
+          }} />
       </label>
 
       <div className="tp-tile tp-tile-github" data-on={value.repos.length || undefined}>
@@ -86,43 +95,56 @@ export function MaterialsForm({ value, onChange }: { value: Materials; onChange:
   );
 }
 
-/* ---------- 联系方式：只留在本机界面里，不传给 AI ---------- */
+/* ---------- 联系方式：必填一个（建议微信），由界面直接存给本人的联系方式面板，不经过 AI ---------- */
 
 const KINDS = [
-  { id: "wechat", label: "微信", icon: MessageCircle, placeholder: "输入微信号", mode: "text", qr: "微信二维码" },
-  { id: "qq", label: "QQ", icon: Smile, placeholder: "输入 QQ 号", mode: "numeric", qr: "QQ 二维码" },
-  { id: "phone", label: "手机号", icon: Phone, placeholder: "输入手机号", mode: "tel", qr: "" },
-  { id: "email", label: "邮箱", icon: Mail, placeholder: "输入邮箱", mode: "email", qr: "" },
-  { id: "other", label: "其他", icon: AtSign, placeholder: "飞书、小红书、Telegram…", mode: "text", qr: "二维码" },
-] as const;
+  { id: "wechat", api: "wechat_id", label: "微信", icon: MessageCircle, placeholder: "输入微信号", mode: "text" },
+  { id: "phone", api: "phone", label: "手机号", icon: Phone, placeholder: "输入手机号", mode: "tel" },
+  { id: "email", api: "email", label: "邮箱", icon: Mail, placeholder: "输入邮箱", mode: "email" },
+] as const satisfies readonly { id: string; api: ContactKind; label: string; icon: unknown; placeholder: string; mode: string }[];
 
 type Kind = (typeof KINDS)[number]["id"];
 
-export type Contacts = Record<Kind, string> & { qr: Partial<Record<Kind, File>> };
+export type Contacts = Record<Kind, string>;
 
-export const noContacts: Contacts = { wechat: "", qq: "", phone: "", email: "", other: "", qr: {} };
+export const noContacts: Contacts = { wechat: "", phone: "", email: "" };
 
-const filled = (c: Contacts, kind: Kind) => !!(c[kind].trim() || c.qr[kind]);
+const filled = (c: Contacts, kind: Kind) => !!c[kind].trim();
 
 export const hasContact = (c: Contacts) => KINDS.some((k) => filled(c, k.id));
 
+/** 填了但格式不对的第一项（给用户看的提示）；都没问题返回 null。没填的不算 */
+export function contactProblem(c: Contacts): string | null {
+  for (const k of KINDS) {
+    if (!filled(c, k.id)) continue;
+    const problem = checkContactValue(k.api, c[k.id].trim());
+    if (problem) return `${k.label}：${problem}`;
+  }
+  return null;
+}
+
+/**
+ * 存到本人的联系方式面板。默认只有同一场活动的人看得到（event），本人之后可以在面板里改。
+ * 返回没存成功的提示，全部成功返回空数组；这里只走联系方式接口，不会把联系方式交给 AI。
+ */
+export async function saveContacts(c: Contacts): Promise<string[]> {
+  const problems: string[] = [];
+  for (const k of KINDS) {
+    const value = c[k.id].trim();
+    if (!value) continue;
+    try {
+      await api("/me/contacts", "POST", { kind: k.api, value, label: "", audience: "event" });
+    } catch (error) {
+      problems.push(`${k.label}：${error instanceof Error ? error.message : "没存上"}`);
+    }
+  }
+  return problems;
+}
+
 export function ContactForm({ value, onChange }: { value: Contacts; onChange: (next: Contacts) => void }) {
   const [kind, setKind] = useState<Kind>("wechat");
-  const [preview, setPreview] = useState("");
   const current = KINDS.find((k) => k.id === kind)!;
-  const file = value.qr[kind];
-
-  useEffect(() => {
-    if (!file) return setPreview("");
-    const url = URL.createObjectURL(file);
-    setPreview(url);
-    return () => URL.revokeObjectURL(url);
-  }, [file]);
-
-  const pickQr = (e: ChangeEvent<HTMLInputElement>) => {
-    const picked = e.target.files?.[0];
-    if (picked) onChange({ ...value, qr: { ...value.qr, [kind]: picked } });
-  };
+  const problem = contactProblem(value);
 
   return (
     <div className="tp-contact">
@@ -131,37 +153,16 @@ export function ContactForm({ value, onChange }: { value: Contacts; onChange: (n
           <button key={id} type="button" aria-pressed={kind === id} data-filled={filled(value, id) || undefined} onClick={() => setKind(id)}>
             <Icon aria-hidden />
             {label}
+            {id === "wechat" && <small className="tp-kind-tip">建议</small>}
           </button>
         ))}
       </div>
 
       <input key={kind} className="tp-field" value={value[kind]} onChange={(e) => onChange({ ...value, [kind]: e.target.value })} placeholder={current.placeholder} inputMode={current.mode} aria-label={current.placeholder} autoComplete="off" />
-
-      {current.qr && (
-        <>
-          <span className="tp-or">或者</span>
-          <label className="tp-qrbox" data-on={preview ? true : undefined}>
-            <span className="tp-qr-inner">
-              {preview ? (
-                <>
-                  {/* eslint-disable-next-line @next/next/no-img-element -- 本机临时预览 */}
-                  <img src={preview} alt={`你上传的${current.qr}`} />
-                  <span className="tp-qr-change">换一张</span>
-                </>
-              ) : (
-                <>
-                  <span className="tp-qr-frame" aria-hidden>
-                    <QrCode />
-                    <i />
-                  </span>
-                  <b>上传{current.qr}</b>
-                  <small>点一下，从相册里选</small>
-                </>
-              )}
-            </span>
-            <input key={kind} type="file" className="tp-hidden-file" accept="image/*" onChange={pickQr} />
-          </label>
-        </>
+      {problem && (
+        <p className="tp-contact-problem" role="alert">
+          {problem}
+        </p>
       )}
     </div>
   );

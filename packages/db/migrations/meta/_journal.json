@@ -50,6 +50,13 @@
       "when": 1797128635931,
       "tag": "0006_event_plaza_objects",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797189382431,
+      "tag": "0007_builder_sessions",
+      "breakpoints": true
     }
   ]
 }

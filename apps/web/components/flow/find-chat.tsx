@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { EventPeople } from "@jiaoji/schema";
 import { useAgentThread } from "@/lib/agent";
-import { currentEvent, goLogin, useSession } from "@/lib/session";
+import { eventPhase, findableEvent, goLogin, useSession } from "@/lib/session";
 import { api } from "@/src/modules/event/api";
 import { avatarStyle, avatarText } from "@/src/modules/event/avatar";
 import { AgentView, agentItems } from "./agent-view";
@@ -15,13 +15,15 @@ const ASKS = ["我想找一个周末能一起熬夜做原型的后端", "想认�
 
 /**
  * 帮我找人：和 AI 聊想认识什么样的人，AI 通过 LibreChat 回话。
- * 推荐服务还没接，AI 不知道现场有谁，只帮你把“想找谁”说清楚，不会编造具体的人。
+ * AI 通过推荐服务（match.*）读本场已发布、并同意被推荐的成员，按你此刻的需要推理“谁能帮上忙”；
+ * 不会编造现场没有的人，也读不到联系方式。
  * 右边是这场活动真实的参加者名单（按主办方设置的可见范围）。
  */
 export function FindChat() {
   const { session } = useSession();
   const account = session.state === "signed-in" ? session.account : null;
-  const event = session.state === "signed-in" ? currentEvent(session.events) : null;
+  const event = session.state === "signed-in" ? findableEvent(session.events) : null;
+  const over = event ? eventPhase(event) === "ended" : false;
   const thread = useAgentThread("people", account?.id ?? null, { onUnauthorized: () => goLogin("/find") });
   const { conversationId, send } = thread;
   const items = useMemo(
@@ -46,7 +48,7 @@ export function FindChat() {
             {
               id: -1,
               from: "ai",
-              node: <Say text={event ? `想在「${event.title}」里认识什么样的人？说说看，我帮你把条件理清楚。` : "还没加入活动。拿到邀请码加入之后，我再帮你找人。"} />,
+              node: <Say text={event ? `想在「${event.title}」里认识什么样的人？${over ? "活动已经结束，不过大家的画像还在，照样可以找。" : ""}说说看，我帮你把条件理清楚。` : "还没加入活动。拿到邀请码加入之后，我再帮你找人。"} />,
             },
             ...items,
           ]}
@@ -74,7 +76,7 @@ function People({ code, title }: { code: string | null; title?: string }) {
   if (!data.visible)
     return (
       <p className="tp-resources-empty">
-        「{title}」已有 {data.total} 人报名。主办方没有开放名单，推荐功能接入后，AI 会按你的需要帮你找。
+        「{title}」已有 {data.total} 人报名。主办方没有开放名单，不过你可以直接告诉 AI 想找谁，它会按你的需要在场内帮你找。
       </p>
     );
   return (

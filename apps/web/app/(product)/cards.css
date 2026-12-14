@@ -155,6 +155,14 @@ button.tp-card:hover::after, button.tp-card:focus-visible::after { scale: 1 1; }
 /* 全屏版：宽一点，章节名放在左边 */
 .tp-full { position: fixed; inset: 0; z-index: 120; overflow-y: auto; background: var(--field-2), var(--field), var(--base); }
 .tp-full-page { width: min(780px, 100%); margin: 0 auto; padding: 66px 14px 40px; }
+/* 分享页里的积木画像：占满整个窗口宽度，模板自己按宽度等比缩放；操作按钮浮在右下角 */
+.tp-full-wide { width: 100%; min-height: 100dvh; }
+.tp-full-wide .tp-actions { position: fixed; right: 18px; bottom: 18px; z-index: 40; display: flex; gap: 8px; align-items: center; padding: 8px; border-radius: 999px; background: rgba(255, 255, 255, 0.86); backdrop-filter: blur(14px); box-shadow: 0 14px 40px -18px rgba(91, 61, 245, 0.55); }
+.tp-full-wide .tp-actions .tp-primary, .tp-full-wide .tp-actions button { min-height: 0; padding: 9px 16px; font-size: 14px; line-height: 1.2; }
+@media (max-width: 900px) {
+  .tp-full-wide .tp-actions { right: 12px; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); padding: 6px; gap: 6px; }
+  .tp-full-wide .tp-actions .tp-primary, .tp-full-wide .tp-actions button { padding: 7px 12px; font-size: 12px; }
+}
 .tp-full-page .tp-page { --pad: clamp(20px, 5vw, 48px); padding: 0 var(--pad) 38px; border-radius: 32px; overflow: hidden; background: rgba(255, 255, 255, 0.72); box-shadow: 0 40px 90px -50px rgba(124, 60, 230, 0.55); }
 .tp-full-page .tp-cover { margin: 0 calc(-1 * var(--pad)); padding: 40px var(--pad) 30px; }
 .tp-full-page .tp-hello { font-size: clamp(60px, 11vw, 96px); }
@@ -345,3 +353,10 @@ a.tp-side-event:hover b { color: var(--violet); }
 .tp-side-join-row button { height: 34px; padding: 0 12px; border: 0; border-radius: 9px; background: var(--violet); color: #fff; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
 .tp-side-join-row button:disabled { opacity: 0.45; cursor: default; }
 .tp-side-join small { font-size: 12px; color: var(--muted, #6b6b80); }
+
+/* 上传卡片里的“贴链接”一行 */
+.tp-up-link { display: flex; align-items: center; gap: 8px; margin-top: 10px; padding: 6px 8px 6px 12px; border: 1px solid rgb(17 24 39 / 0.12); border-radius: 12px; background: #fff; }
+.tp-up-link > svg { width: 16px; height: 16px; flex: none; color: #5b3df5; }
+.tp-up-link input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; font: inherit; font-size: 14px; }
+.tp-up-link button { border: 0; border-radius: 8px; padding: 6px 12px; font: inherit; font-size: 13px; font-weight: 600; color: #fff; background: #5b3df5; cursor: pointer; }
+.tp-up-link button:disabled { opacity: 0.4; cursor: default; }

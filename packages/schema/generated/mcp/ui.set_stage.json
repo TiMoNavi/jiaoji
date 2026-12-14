@@ -1,0 +1,61 @@
+{
+  "name": "ui.set_stage",
+  "namespace": "ui",
+  "status": "stable",
+  "sideEffect": "draft",
+  "description": "切换页面顶部显示的阶段（opening / experience / purpose / extras / review）。写进哪类积木，阶段会自动往前推；这个工具主要用来进入看初稿（会检查清单，缺必需项会被拒绝并说明缺什么）和跟着对方回头改。进入 review 时结果里的 thin 是内容还太薄的事实，先接着问、补完再让本人看。发布只能由本人在界面上点，不能切到 publish。",
+  "inputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "stage": {
+        "$ref": "#/$defs/ProfileStage"
+      },
+      "user_asked": {
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "stage"
+    ],
+    "$defs": {
+      "ProfileStage": {
+        "type": "string",
+        "enum": [
+          "opening",
+          "experience",
+          "purpose",
+          "extras",
+          "review",
+          "publish"
+        ]
+      }
+    }
+  },
+  "outputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "stage": {
+        "$ref": "#/$defs/ProfileStage"
+      }
+    },
+    "required": [
+      "stage"
+    ],
+    "additionalProperties": {},
+    "$defs": {
+      "ProfileStage": {
+        "type": "string",
+        "enum": [
+          "opening",
+          "experience",
+          "purpose",
+          "extras",
+          "review",
+          "publish"
+        ]
+      }
+    }
+  }
+}

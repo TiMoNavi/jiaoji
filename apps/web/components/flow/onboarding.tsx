@@ -7,7 +7,8 @@ import { IrisGradient } from "@/components/aui/iris-gradient";
 import { TextReveal } from "@/components/aui/text-reveal";
 import { Cloud } from "./cloud";
 import { KeywordAdder } from "./keyword-adder";
-import { ContactForm, MaterialsForm, hasContact, materialList, noContacts, noMaterials } from "./intro-forms";
+import { submitLink, uploadFile } from "@/lib/materials";
+import { ContactForm, MaterialsForm, contactProblem, hasContact, materialList, noContacts, noMaterials, saveContacts } from "./intro-forms";
 import { hideContacts, saveIntro } from "./store";
 import type { MemberState, PublicEvent } from "@jiaoji/schema";
 import { api, ApiFailure, errorText } from "@/src/modules/event/api";
@@ -57,6 +58,9 @@ export function Onboarding() {
   const [name, setName] = useState("");
   const [materials, setMaterials] = useState(noMaterials);
   const [contacts, setContacts] = useState(noContacts);
+  // 联系方式是必填的（建议微信），不想留要二次确认；确认过一次就不再弹
+  const [askNoContact, setAskNoContact] = useState(false);
+  const [noContactOk, setNoContactOk] = useState(false);
   const { session } = useSession();
   // 第一次登录、还没注册的人：身份服务留着一份待注册状态（任务 11 的 /auth/registration）
   const [pending, setPending] = useState<Pending | null>(null);
@@ -189,7 +193,25 @@ export function Onboarding() {
     }
   }
 
-  const finish = () => {
+  /** 简历文件直传、GitHub 和作品链接提交给资料服务；不阻塞太久，解析在后台继续，AI 开口时会看到状态 */
+  async function handOver() {
+    const jobs: Array<Promise<unknown>> = [];
+    if (materials.resumeFile) jobs.push(uploadFile(materials.resumeFile, () => {}));
+    // 没写 http(s):// 的（“github.com/xx/yy”）补上；看着不像网址的略过
+    const web = (u: string) => (/^https?:\/\//i.test(u) ? u : /^[\w-]+(\.[\w-]+)+(\/|$)/.test(u) ? `https://${u}` : "");
+    for (const url of [...materials.repos, materials.repoDraft.trim(), materials.link.trim()].map(web).filter(Boolean)) jobs.push(submitLink(url));
+    if (!jobs.length) return [] as string[];
+    const results = await Promise.race([Promise.allSettled(jobs), new Promise<PromiseSettledResult<unknown>[]>((r) => window.setTimeout(() => r([]), 20_000))]);
+    return results.flatMap((r) => (r.status === "rejected" ? [errorText(r.reason)] : []));
+  }
+
+  const finish = async () => {
+    setNotice("");
+    const problems = await handOver().catch(() => []);
+    // 联系方式直接存到本人的联系方式面板，不经过 AI；存不上也不挡着进场，进去后能在面板里再填
+    const contactProblems = await saveContacts(contacts).catch(() => ["没存上"]);
+    if (problems.length) setNotice(`有 ${problems.length} 项资料没收下（${problems[0]}），进去之后可以再发给 AI。`);
+    else if (contactProblems.length) setNotice(`联系方式没存上（${contactProblems[0]}），进去之后可以在联系方式面板里再填。`);
     saveIntro({
       name: name.trim() || "新朋友",
       role: roles.join(" / ") || "参与者",
@@ -202,16 +224,21 @@ export function Onboarding() {
     window.setTimeout(() => router.push("/chat"), 900);
   };
 
-  const next = async (event?: FormEvent) => {
+  const next = async (event?: FormEvent, confirmedNoContact = false) => {
     event?.preventDefault();
     setNotice("");
     if (key === "welcome" && needLogin) return goLogin(`/start${window.location.search}`);
     if (key === "welcome" && mustJoin) return void join();
     if (key === "invite") return void checkCode();
     if (key === "birth" && thisYear - age < 14) return setNotice("未满 14 周岁暂时不能注册，需要监护人同意。");
+    if (key === "contacts") {
+      const problem = contactProblem(contacts);
+      if (problem) return setNotice(problem);
+      if (!hasContact(contacts) && !noContactOk && !confirmedNoContact) return setAskNoContact(true);
+    }
     if (step < LAST) return setStep(step + 1);
     if (registering && !(await register())) return;
-    finish();
+    void finish();
   };
 
   const ready = {
@@ -223,7 +250,7 @@ export function Onboarding() {
     name: !!name.trim(),
     birth: yearOk,
     materials: true,
-    contacts: true,
+    contacts: !contactProblem(contacts),
     agree: agreed.privacy && agreed.terms && !busy,
   }[key];
   const label =
@@ -252,8 +279,10 @@ export function Onboarding() {
           : step === LAST
             ? hasContact(contacts)
               ? "好了，去和 AI 聊聊"
-              : "以后再填，先去聊聊"
-            : "下一步";
+              : "暂不留联系方式"
+            : key === "contacts" && !hasContact(contacts)
+              ? "暂不留联系方式"
+              : "下一步";
 
   let body: ReactNode;
   if (key === "welcome")
@@ -320,7 +349,7 @@ export function Onboarding() {
     );
   if (key === "contacts")
     body = (
-      <Question title="聊得来的话，怎么加你？" hint="你同意之后对方才看得到，AI 也看不到">
+      <Question title="聊得来的话，怎么加你？" hint="至少留一个，建议留微信。只有同场的人看得到，AI 也看不到，之后可以在联系方式里改">
         <ContactForm value={contacts} onChange={setContacts} />
       </Question>
     );
@@ -373,7 +402,7 @@ export function Onboarding() {
             <motion.i initial={false} animate={{ width: `${(step / LAST) * 100}%` }} transition={{ type: "spring", stiffness: 90, damping: 20 }} />
           </div>
           {/* 第一次来的人得先注册，“跳过”只跳过介绍、直接到最后确认 */}
-          <button type="button" className="tp-ghost" onClick={() => (needLogin ? goLogin(`/start${window.location.search}`) : registering ? setStep(flow.indexOf(name.trim() ? "birth" : "name")) : finish())}>
+          <button type="button" className="tp-ghost" onClick={() => (needLogin ? goLogin(`/start${window.location.search}`) : registering ? setStep(flow.indexOf(name.trim() ? "birth" : "name")) : setStep(flow.indexOf("contacts")))}>
             跳过
           </button>
         </header>
@@ -409,6 +438,30 @@ export function Onboarding() {
             </button>
           </footer>
         </form>
+        {askNoContact && (
+          <div className="tp-confirm-mask" role="presentation">
+            <div className="tp-confirm" role="alertdialog" aria-modal="true" aria-labelledby="tp-nocontact-title" aria-describedby="tp-nocontact-body">
+              <h2 id="tp-nocontact-title">确定不留联系方式吗？</h2>
+              <p id="tp-nocontact-body">没有联系方式，别人在现场认出你、想认识你的时候，没法联系到你。建议至少留一个微信号，只有同场的人看得到，之后随时可以改。</p>
+              <div className="tp-confirm-actions">
+                <button type="button" className="tp-primary" autoFocus onClick={() => setAskNoContact(false)}>
+                  去填一个
+                </button>
+                <button
+                  type="button"
+                  className="tp-ghost"
+                  onClick={() => {
+                    setAskNoContact(false);
+                    setNoContactOk(true);
+                    void next(undefined, true);
+                  }}
+                >
+                  确定不留
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       </main>
     </MotionConfig>
   );

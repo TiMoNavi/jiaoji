@@ -8,7 +8,7 @@ import { startDictation } from "./speech";
 import { hideContacts } from "./store";
 import { Viewer } from "./viewer";
 
-export type Attachment = { id: number; kind: "link" | "image" | "file"; name: string; url?: string };
+export type Attachment = { id: number; kind: "link" | "image" | "file"; name: string; url?: string; /** 真文件：发送时由画像对话上传到资料服务 */ file?: File };
 
 type Props = {
   value: string;
@@ -44,7 +44,7 @@ export function Composer({ value, onChange, onSend, placeholder, busy }: Props) 
   };
 
   const addFiles = (kind: "image" | "file") => (e: ChangeEvent<HTMLInputElement>) => {
-    const added = Array.from(e.target.files ?? []).map((f) => ({ id: ++next.current, kind, name: f.name, url: kind === "image" ? URL.createObjectURL(f) : undefined }));
+    const added = Array.from(e.target.files ?? []).map((f) => ({ id: ++next.current, kind, name: f.name, file: f, url: kind === "image" ? URL.createObjectURL(f) : undefined }));
     setFiles((list) => [...list, ...added].slice(0, 6));
     e.target.value = "";
   };
@@ -116,8 +116,8 @@ export function Composer({ value, onChange, onSend, placeholder, busy }: Props) 
           setFiles([]);
         }}
       />
-      <input ref={photos} type="file" accept="image/*" multiple className="tp-hidden-file" tabIndex={-1} aria-hidden onChange={addFiles("image")} />
-      <input ref={docs} type="file" accept=".pdf,.doc,.docx" className="tp-hidden-file" tabIndex={-1} aria-hidden onChange={addFiles("file")} />
+      <input ref={photos} type="file" accept="image/png,image/jpeg,image/webp" multiple aria-label="选择图片" className="tp-hidden-file" tabIndex={-1} aria-hidden onChange={addFiles("image")} />
+      <input ref={docs} type="file" accept=".pdf,.docx,.pptx,.xlsx,.md,.txt,.html" aria-label="选择文件" className="tp-hidden-file" tabIndex={-1} aria-hidden onChange={addFiles("file")} />
     </div>
   );
 }
@@ -128,7 +128,7 @@ export function FileThumb({ file }: { file: Attachment }) {
     return (
       <>
         <button type="button" className="tp-thumb" aria-label={`查看 ${file.name}`} onClick={() => setOpen(true)}>
-          {/* eslint-disable-next-line @next/next/no-img-element -- 本机临时预览 */}
+          {/* åç imgï¼本机临时预览 */}
           <img src={file.url} alt="" />
         </button>
         {open && <Viewer pictures={[{ url: file.url, name: file.name }]} index={0} onIndex={() => {}} onClose={() => setOpen(false)} />}

@@ -53,6 +53,18 @@
                 "minLength": 1,
                 "maxLength": 500
               },
+              "origin": {
+                "type": "string",
+                "enum": [
+                  "said",
+                  "material",
+                  "inferred"
+                ]
+              },
+              "quote": {
+                "type": "string",
+                "maxLength": 200
+              },
               "src": {
                 "$ref": "#/$defs/SourceRef"
               },
@@ -64,6 +76,7 @@
                 ]
               },
               "audience": {
+                "description": "一般不要填，服务端有默认的可见范围。只有本人明确说“这条只给某些人看”时才收紧，并带上他的原话 quote；没有原话会被忽略",
                 "$ref": "#/$defs/Audience"
               },
               "ai_use": {
@@ -101,7 +114,7 @@
               "block",
               "value",
               "text",
-              "src"
+              "origin"
             ]
           },
           {
@@ -131,6 +144,18 @@
                 "minLength": 1,
                 "maxLength": 500
               },
+              "origin": {
+                "type": "string",
+                "enum": [
+                  "said",
+                  "material",
+                  "inferred"
+                ]
+              },
+              "quote": {
+                "type": "string",
+                "maxLength": 200
+              },
               "src": {
                 "$ref": "#/$defs/SourceRef"
               }
@@ -138,8 +163,7 @@
             "required": [
               "op",
               "fact",
-              "value",
-              "src"
+              "value"
             ]
           },
           {
@@ -162,8 +186,57 @@
             },
             "required": [
               "op",
-              "fact",
-              "src"
+              "fact"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "op": {
+                "type": "string",
+                "const": "pick"
+              },
+              "card": {
+                "type": "string",
+                "maxLength": 60
+              },
+              "choices": {
+                "minItems": 1,
+                "maxItems": 8,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "maxLength": 40
+                }
+              }
+            },
+            "required": [
+              "op",
+              "card",
+              "choices"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "op": {
+                "type": "string",
+                "const": "confirm"
+              },
+              "fact": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/FactId"
+                  },
+                  {
+                    "$ref": "#/$defs/TempId"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "op",
+              "fact"
             ]
           },
           {
@@ -460,6 +533,15 @@
                 },
                 "ref": {
                   "$ref": "#/$defs/TempId"
+                },
+                "needs_confirm": {
+                  "type": "boolean"
+                },
+                "choice": {
+                  "type": "string"
+                },
+                "note": {
+                  "type": "string"
                 }
               },
               "required": [
@@ -507,6 +589,13 @@
               "type": "string"
             }
           },
+          "thin": {
+            "default": [],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "checklist": {
             "$ref": "#/$defs/ChecklistState"
           }
@@ -515,7 +604,8 @@
           "draft_version",
           "applied",
           "rejected",
-          "notes"
+          "notes",
+          "thin"
         ],
         "additionalProperties": false
       },

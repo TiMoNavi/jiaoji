@@ -10,6 +10,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { isPeopleDirective } from "@/src/modules/people/directive-view";
 import type { PeopleDirective } from "@/src/modules/people/directive-view";
+import { isProfileDirective } from "@/src/modules/profile/directives";
+import type { ProfileDirective } from "@/src/modules/profile/directives";
 import { OPEN_EVENT, recordThread } from "./threads";
 
 export type AgentModule = "profile" | "event" | "people";
@@ -18,10 +20,13 @@ export type ChoiceOption = { label: string; description?: string };
 export type Entry =
   | { id: number; kind: "me"; text: string }
   | { id: number; kind: "ai"; messageId: string; text: string }
-  | { id: number; kind: "tool"; callId: string; tool: string; summary: string; status: "running" | "success" | "error" }
+  | { id: number; kind: "tool"; callId: string; tool: string; summary: string; status: "running" | "success" | "error"; startedAt?: number }
   | { id: number; kind: "choice"; round: number; question: string; options: ChoiceOption[]; multi: boolean }
   /** 找人的界面指令（简卡、详情、对比表、我理解的需求、候选夹），由推荐模块渲染 */
   | { id: number; kind: "ui"; directive: PeopleDirective }
+  /** 画像访谈的选项卡、确认卡、预览卡；round 是它出现时的轮次 */
+  | { id: number; kind: "profile-ui"; round: number; directive: ProfileDirective }
+  | { id: number; kind: "upload"; round: number; kinds: Array<"file" | "link" | "photo">; hint?: string }
   | { id: number; kind: "error"; text: string };
 
 type Saved = { conversationId: string; entries: Entry[]; round: number };
@@ -44,6 +49,12 @@ type Options = {
   onToolFinished?: (tool: string, ok: boolean) => void;
   onUnauthorized?: () => void;
 };
+
+/** 上一轮中途断掉（刷新、断网、超时）时，工具卡片会一直转圈；收尾时把还在“进行中”的标成没完成 */
+function settle(entries: Entry[]): Entry[] {
+  if (!entries.some((entry) => entry.kind === "tool" && entry.status === "running")) return entries;
+  return entries.map((entry) => (entry.kind === "tool" && entry.status === "running" ? { ...entry, status: "error" as const, summary: "这一步没有做完" } : entry));
+}
 
 const storageKey = (module: AgentModule, scope: string) => `jiaoji-agent:${module}:${scope}`;
 
@@ -88,7 +99,7 @@ export function useAgentThread(module: AgentModule, scope: string | null, option
       } catch {
         saved = null;
       }
-      const next = saved?.conversationId ? saved : { conversationId: crypto.randomUUID(), entries: [], round: 0 };
+      const next = saved?.conversationId ? { ...saved, entries: settle(saved.entries) } : { conversationId: crypto.randomUUID(), entries: [], round: 0 };
       counter.current = next.entries.reduce((max, entry) => Math.max(max, entry.id), 0);
       setState(next);
     };
@@ -156,6 +167,7 @@ export function useAgentThread(module: AgentModule, scope: string | null, option
       } catch {
         fail("网络断了，稍后再发一次");
       } finally {
+        patch(settle);
         setBusy(false);
       }
     },
@@ -176,7 +188,7 @@ export function useAgentThread(module: AgentModule, scope: string | null, option
       const tool = String(data.tool);
       // ui.* 是前端指令，由 ui.directive 渲染成卡片，不再显示成工具调用
       if (tool.startsWith("ui.")) return;
-      patch((entries) => [...entries, { id: ++counter.current, kind: "tool", callId: String(data.call_id), tool, summary: String(data.summary ?? ""), status: "running" }]);
+      patch((entries) => [...entries, { id: ++counter.current, kind: "tool", callId: String(data.call_id), tool, summary: String(data.summary ?? ""), status: "running", startedAt: Date.now() }]);
     } else if (type === "tool.finished") {
       const tool = String(data.tool);
       const ok = data.ok === true;
@@ -186,8 +198,14 @@ export function useAgentThread(module: AgentModule, scope: string | null, option
       const args = (data.args ?? {}) as { question?: string; options?: ChoiceOption[]; multi?: boolean };
       if (!args.question || !Array.isArray(args.options) || args.options.length < 2) return;
       patch((entries) => [...entries, { id: ++counter.current, kind: "choice", round, question: args.question!, options: args.options!, multi: args.multi === true }]);
+    } else if (type === "ui.directive" && data.tool === "ui.request_upload") {
+      // AI 请对方发资料：对话里放一张真的上传卡片（文件直传、贴链接）
+      const args = (data.args ?? {}) as { kinds?: Array<"file" | "link" | "photo">; hint?: string };
+      patch((entries) => [...entries, { id: ++counter.current, kind: "upload", round, kinds: args.kinds?.length ? args.kinds : ["file", "link", "photo"], hint: args.hint }]);
     } else if (type === "ui.directive" && isPeopleDirective(data)) {
       patch((entries) => [...entries, { id: ++counter.current, kind: "ui", directive: data as PeopleDirective }]);
+    } else if (type === "ui.directive" && isProfileDirective(data)) {
+      patch((entries) => [...entries, { id: ++counter.current, kind: "profile-ui", round, directive: data as ProfileDirective }]);
     } else if (type === "run.error") {
       patch((entries) => [...entries, { id: ++counter.current, kind: "error", text: String(data.message ?? "这一轮没聊完，再发一次试试") }]);
     }

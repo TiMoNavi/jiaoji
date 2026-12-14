@@ -3,11 +3,14 @@
 import type { ReactNode } from "react";
 import { ToolCallCard } from "@/components/aui/tool-call-card-clean";
 import type { AgentThread, Entry } from "@/lib/agent";
+import { ProfileDirectiveView } from "@/src/modules/profile/cards";
+import type { DraftView } from "@/src/modules/profile/use-draft";
 import { PeopleDirectiveView } from "@/src/modules/people/directive-view";
 import { fetchPersonDetail } from "@/src/modules/people/fetch-detail";
 import { ChoiceQuestion } from "./ask-choice";
 import { ChatContext } from "./chat-context";
 import { Mine, type Item } from "./thread";
+import { UploadCard } from "./upload-card";
 
 /** 工具调用显示成人话。没列出来的显示工具名 */
 const TOOL_LABEL: Record<string, string> = {
@@ -22,8 +25,21 @@ const TOOL_LABEL: Record<string, string> = {
   "match.introduce": "起草一段介绍",
   "profile.get_context": "读活动和你的资料",
   "profile.propose": "写进画像",
+  "profile.get_draft": "看看现在的画像",
+  "material.list": "看你给了哪些资料",
+  "material.fetch_link": "读你给的链接",
   "material.read": "读你给的资料",
+  "material.describe_photo": "看你给的图片",
 };
+
+/** 这张卡之后你说的第一句话：卡片收起后显示“你的回答”，刷新页面后也还在 */
+function answerAfter(entries: Entry[], index: number): string | undefined {
+  for (let i = index + 1; i < entries.length; i++) {
+    const entry = entries[i]!;
+    if (entry.kind === "me") return entry.text.length > 80 ? `${entry.text.slice(0, 80)}…` : entry.text;
+  }
+  return undefined;
+}
 
 /** 把 AI 对话里的条目变成 Thread 能显示的消息 */
 export function agentItems(
@@ -31,8 +47,10 @@ export function agentItems(
   ownHint = "自己写一个",
   /** 找人的简卡点开详情要带上对话 ID，详情里才有这次的逐条对照 */
   people?: { conversationId: string; say: (text: string) => void },
+  /** 画像：卡片上的点选写进画像后，把新的草稿交回侧栏 */
+  profile?: { apply: (next: DraftView) => void },
 ): Item[] {
-  return entries.map((entry): Item => {
+  return entries.map((entry, index): Item => {
     switch (entry.kind) {
       case "me":
         return { id: entry.id, from: "me", node: <Mine text={entry.text} files={[]} /> };
@@ -42,7 +60,7 @@ export function agentItems(
         return {
           id: entry.id,
           from: "block",
-          node: <ToolCallCard name={TOOL_LABEL[entry.tool] ?? entry.tool} summary={entry.summary} status={entry.status} startedAt={entry.status === "running" ? Date.now() : undefined} />,
+          node: <ToolCallCard name={TOOL_LABEL[entry.tool] ?? entry.tool} summary={entry.summary} status={entry.status} startedAt={entry.status === "running" ? entry.startedAt : undefined} />,
         };
       case "choice":
         return {
@@ -51,7 +69,7 @@ export function agentItems(
           node: (
             <>
               <p className="tp-say tp-say-plain">{entry.question}</p>
-              <ChoiceQuestion turn={entry.round} options={entry.options.map((o) => ({ title: o.label, summary: o.description }))} multi={entry.multi} ownHint={ownHint} />
+              <ChoiceQuestion turn={entry.round} options={entry.options.map((o) => ({ title: o.label, summary: o.description }))} multi={entry.multi} ownHint={ownHint} answer={answerAfter(entries, index)} />
             </>
           ),
         };
@@ -61,6 +79,10 @@ export function agentItems(
           from: "wide",
           node: <PeopleDirectiveView directive={entry.directive} say={people?.say ?? (() => {})} load={(id) => fetchPersonDetail(id, people?.conversationId)} />,
         };
+      case "profile-ui":
+        return { id: entry.id, from: "wide", node: <ProfileDirectiveView directive={entry.directive} round={entry.round} apply={profile?.apply ?? (() => {})} answer={answerAfter(entries, index)} /> };
+      case "upload":
+        return { id: entry.id, from: "wide", node: <UploadCard turn={entry.round} kinds={entry.kinds} hint={entry.hint} answer={answerAfter(entries, index)} /> };
       case "error":
         return { id: entry.id, from: "ai", node: <p className="tp-register-error" role="status">{entry.text}</p> };
     }

@@ -83,6 +83,11 @@ export interface BlockDefinition<
   variants: readonly [string, ...string[]];
   /** 新事实默认只属于当前活动（例如 seeking） */
   eventScoped?: boolean;
+  /**
+   * 同一个积木实例最多挂几条事实。写入时由服务端校验（checkProfileIntegrity），
+   * 不靠 Skill 里的“不要超过 N 个”：词块拼图每组最多 5 个词，多了就不是词块而是一堵墙。
+   */
+  maxFacts?: number;
   /** 给 AI 的一句话说明，汇总进 Skill 的 blocks.md；详细 guide 在 packages/blocks */
   summary: string;
 }

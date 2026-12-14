@@ -148,7 +148,7 @@ export function DropdownMenu({
     if (!t.id) t.id = triggerId;
     if (!t.hasAttribute("aria-haspopup")) t.setAttribute("aria-haspopup", "menu");
     label.current = t.id;
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }, []);
 
   // Into the top layer and next to the trigger, before paint; it follows on scroll and resize
   useLayoutEffect(() => {
@@ -189,7 +189,7 @@ export function DropdownMenu({
     };
     document.addEventListener("pointerdown", down, true);
     return () => document.removeEventListener("pointerdown", down, true);
-  }); // eslint-disable-line react-hooks/exhaustive-deps
+  });
 
   // ↓ or ↑ on the closed trigger opens it, like Enter and Space do
   const onKeyDown = (e: ReactKeyboardEvent<HTMLSpanElement>) => {
@@ -539,7 +539,7 @@ function SubMenu({
       window.removeEventListener("scroll", update, true);
       hideLayer(el);
     };
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     if (focus) focusRow(itemsOf(panel.current?.querySelector(".ui-dmc__list") ?? null)[0]);
@@ -619,8 +619,8 @@ function place(el: HTMLElement, r: DOMRect, side: "top" | "bottom" | "left" | "r
     const fit = Math.min(h, Math.max(120, room[s]));
     top = s === "bottom" ? r.bottom + gap : r.top - gap - fit;
     left = a === "start" ? r.left : r.right - w;
-    if (a === "start" && left + w > vw - pad && r.right - w >= pad) (a = "end"), (left = r.right - w);
-    else if (a === "end" && left < pad && r.left + w <= vw - pad) (a = "start"), (left = r.left);
+    if (a === "start" && left + w > vw - pad && r.right - w >= pad) { a = "end"; left = r.right - w; }
+    else if (a === "end" && left < pad && r.left + w <= vw - pad) { a = "start"; left = r.left; }
     left = Math.min(Math.max(pad, left), vw - pad - w);
     if (h > fit) el.style.maxHeight = `${fit}px`;
   } else {

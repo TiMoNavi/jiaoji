@@ -3225,7 +3225,6 @@ function CtxPanel({ items, label, close, onBack, focusFirst }: { items: CtxItem[
     }
     if (focusFirst) (rows().find((b) => !b.hasAttribute("aria-disabled")) ?? rows()[0])?.focus({ preventScroll: true });
     return () => window.clearTimeout(wait.current);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const pick = (i: number, key: boolean) => {
     const it = items[i];
@@ -3444,7 +3443,6 @@ function DocEditor({ name, doc, edited, width, onChange }: { name: string; doc: 
     if (!ed.current) return;
     ed.current.innerHTML = docHtml(doc);
     measure();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   /** The element the caret is in, if it's inside the page and matches */
@@ -3480,7 +3478,6 @@ function DocEditor({ name, doc, edited, width, onChange }: { name: string; doc: 
     };
     document.addEventListener("selectionchange", read);
     return () => document.removeEventListener("selectionchange", read);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const announce = (text: string) => {
@@ -3607,7 +3604,7 @@ function DocEditor({ name, doc, edited, width, onChange }: { name: string; doc: 
     if (blk) r.setStart(blk, 0);
     else r.setStartBefore(top);
     r.setEnd(s.anchorNode, s.anchorOffset);
-    const before = r.toString().replace(/ /g, " ");
+    const before = r.toString().replace(/\u00a0/g, " ");
     const to = before.endsWith(" ") ? MARKS[before.slice(0, -1)] : undefined;
     if (!to) return;
     s.removeAllRanges();
@@ -4274,7 +4271,7 @@ const insertAt = (s: SheetModel, axis: "row" | "col", at: number): SheetModel =>
   const style = Array.from({ length: s.data.length }, (_, i) => [...(s.style[i] ?? [])]);
   if (axis === "row") {
     const data = [...s.data];
-    while (data.length < at) data.push(blankRow(cols)), style.push([]);
+    while (data.length < at) { data.push(blankRow(cols)); style.push([]); }
     data.splice(at, 0, blankRow(cols));
     style.splice(at, 0, []);
     return { ...s, data: rewriteAll(data, (r, c) => [r >= at ? r + 1 : r, c]), style };
@@ -4419,7 +4416,6 @@ function SheetView({
   useLayoutEffect(() => {
     if (meta?.widths?.length) return;
     setSheet((s) => ({ ...s, widths: (s.data[0] ?? []).map((_, c) => Math.max(COL_W, fitCol(s, c))) }));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   // The selection is still there when you come back to the tab
   const selRef = useRef(sel);
@@ -4476,10 +4472,10 @@ function SheetView({
     let x = c + dc;
     if (!inside(y, x)) return [r, c];
     if (full(r, c) && full(y, x)) {
-      while (inside(y + dr, x + dc) && full(y + dr, x + dc)) (y += dr), (x += dc);
+      while (inside(y + dr, x + dc) && full(y + dr, x + dc)) { y += dr; x += dc; }
       return [y, x];
     }
-    while (inside(y, x) && !full(y, x)) (y += dr), (x += dc);
+    while (inside(y, x) && !full(y, x)) { y += dr; x += dc; }
     return inside(y, x) ? [y, x] : [clamp(y, 0, R - 1), clamp(x, 0, C - 1)];
   };
   // The moving corner stays in sight – the sheet scrolls sideways inside itself, the panel up and down
@@ -4491,7 +4487,6 @@ function SheetView({
     if (left < w.scrollLeft) w.scrollLeft = left;
     else if (right > w.scrollLeft + w.clientWidth) w.scrollLeft = right - w.clientWidth;
     if (grid.current?.contains(document.activeElement)) revealY(document.getElementById(cellId(sel.r2, sel.c2)));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sel]);
 
   /* Editing */
@@ -5486,7 +5481,6 @@ function FolderView({
   };
   useEffect(() => {
     if (cur) document.getElementById(optId(cur))?.scrollIntoView({ block: "nearest", inline: "nearest" });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cur]);
   // Quick Look closes when you click anywhere else
   useEffect(() => {

@@ -1,0 +1,50 @@
+{
+  "type": "quote",
+  "label": "引言",
+  "group": "personal",
+  "priority": "P2",
+  "role": "style",
+  "cardinality": "many",
+  "eventScoped": false,
+  "variants": [
+    "pull",
+    "plain"
+  ],
+  "summary": "本人喜欢、认同的一句话（可注明出处）。他人对本人的评价不用这个积木——那需要对方亲自撰写并同意公开（testimonials）。",
+  "fieldRoles": [
+    {
+      "path": "text",
+      "role": "style"
+    }
+  ],
+  "item": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "text": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 300,
+        "x-role": "style"
+      },
+      "by": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 60
+      },
+      "source": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 80
+      }
+    },
+    "required": [
+      "text"
+    ]
+  },
+  "props": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {}
+  }
+}

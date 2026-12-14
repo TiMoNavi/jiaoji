@@ -192,7 +192,7 @@ export class DraftStore {
             audience,
             aiUse: op.ai_use ?? [...defaults.aiUse],
             eventId: eventScoped ? (ctx.eventId ?? null) : null,
-            source: op.src,
+            source: op.src ?? { kind: "interview" },
             status: "draft",
             rev: 1,
             updatedAt: now,
@@ -240,7 +240,7 @@ export class DraftStore {
               ...old,
               data: parsed.data,
               text: op.text ?? old.text,
-              source: op.src,
+              source: op.src ?? old.source,
               rev: old.rev + 1,
               updatedAt: now,
             },
@@ -314,7 +314,7 @@ export class DraftStore {
 
     if (allOps.length) this.apply(draftId, allOps);
     return {
-      result: { draft_version: rec.version, applied, rejected, notes },
+      result: { draft_version: rec.version, applied, rejected, notes, thin: [] },
       ops: allOps,
     };
   }

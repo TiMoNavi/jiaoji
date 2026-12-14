@@ -3,11 +3,16 @@
 import { useEffect, type ReactNode } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { ArrowLeft } from "lucide-react";
+import { ProfilePage } from "@jiaoji/blocks";
+import type { ProfileData as BlocksProfile } from "@jiaoji/schema";
+import "@jiaoji/motion/styles.css";
+import "@jiaoji/blocks/styles.css";
+import "@jiaoji/blocks/amber.css";
 import { ProfileView } from "./profile-view";
 import type { ProfileData } from "./profile-data";
 
 /** 全屏看一个人的完整画像。 */
-export function ProfileOverlay({ data, why, actions, onClose }: { data: ProfileData | null; why?: string; actions?: ReactNode; onClose: () => void }) {
+export function ProfileOverlay({ data, why, actions, page, onClose }: { data: ProfileData | null; why?: string; actions?: ReactNode; /** 有真实的积木画像就放它，没有才用简版 */ page?: BlocksProfile | null; onClose: () => void }) {
   useEffect(() => {
     if (!data) return;
     const esc = (e: KeyboardEvent) => e.key === "Escape" && onClose();
@@ -24,7 +29,7 @@ export function ProfileOverlay({ data, why, actions, onClose }: { data: ProfileD
             返回
           </button>
           <div className="tp-full-page">
-            <ProfileView data={data} why={why} actions={actions} />
+            {page ? <ProfilePage profile={page} mode="embedded" /> : <ProfileView data={data} why={why} actions={actions} />}
           </div>
         </motion.div>
       )}

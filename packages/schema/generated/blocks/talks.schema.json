@@ -1,0 +1,62 @@
+{
+  "type": "talks",
+  "label": "演讲与采访",
+  "group": "ability",
+  "priority": "P2",
+  "role": "evidence",
+  "cardinality": "many",
+  "eventScoped": false,
+  "variants": [
+    "list"
+  ],
+  "summary": "可核实的演讲、播客、采访记录。同一场活动只写一次。",
+  "fieldRoles": [
+    {
+      "path": "title",
+      "role": "evidence"
+    }
+  ],
+  "item": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "title": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 120,
+        "x-role": "evidence"
+      },
+      "kind": {
+        "default": "talk",
+        "type": "string",
+        "enum": [
+          "talk",
+          "podcast",
+          "interview"
+        ]
+      },
+      "event": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 80
+      },
+      "date": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 20
+      },
+      "href": {
+        "type": "string",
+        "format": "uri"
+      }
+    },
+    "required": [
+      "title"
+    ]
+  },
+  "props": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {}
+  }
+}

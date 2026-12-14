@@ -1,0 +1,56 @@
+{
+  "name": "ui.confirm_facts",
+  "namespace": "ui",
+  "status": "stable",
+  "sideEffect": "ui",
+  "description": "插入“对 / 改一下 / 不要”确认卡，列出 1–6 条草稿，并排显示本人原话和页面上的写法。本人点“对”由服务端直接确认；用来确认你推断的内容，也可以在看初稿时请他核对容易写偏的几条。",
+  "inputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "facts": {
+        "minItems": 1,
+        "maxItems": 6,
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/FactId"
+        }
+      },
+      "prompt": {
+        "type": "string",
+        "maxLength": 120
+      }
+    },
+    "required": [
+      "facts"
+    ],
+    "$defs": {
+      "FactId": {
+        "type": "string",
+        "pattern": "^f_[23456789A-HJ-NP-Za-km-np-z]{8}$",
+        "description": "事实短 ID：f_ + 8 位（去掉易混淆字符），例如 f_7Kx2mP9q"
+      }
+    }
+  },
+  "outputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "directive_id": {
+        "type": "string"
+      },
+      "delivered": {
+        "type": "boolean"
+      },
+      "card": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "directive_id",
+      "delivered",
+      "card"
+    ],
+    "additionalProperties": false
+  }
+}
