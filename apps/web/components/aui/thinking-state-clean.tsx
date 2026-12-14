@@ -97,7 +97,7 @@ export function ThinkingState({
     );
     if (loop) timers.push(window.setTimeout(() => !touched.current && setRun((r) => r + 1), at + 4000));
     return () => timers.forEach(clearTimeout);
-  }, [run, list, pace, loop]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [run, list, pace, loop]);
 
   const active = done ? -1 : shown - 1;
 

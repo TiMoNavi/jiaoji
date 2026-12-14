@@ -89,7 +89,7 @@ export function Popover({
       ro?.disconnect();
       hideLayer(el);
     };
-  }, [open, side, align, offset]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [open, side, align, offset]);
 
   // The focus moves in; however it closes, if the focus was inside, the trigger gets it back
   useEffect(() => {
@@ -107,7 +107,7 @@ export function Popover({
       el.removeEventListener("focusout", away);
       if (within) refocus(trigger);
     };
-  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -140,7 +140,7 @@ export function Popover({
       window.removeEventListener("keydown", key, true);
       document.removeEventListener("focusout", out);
     };
-  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [open]);
 
   if (!open) return null;
   const hasHead = shows(title) || shows(description);
@@ -245,15 +245,15 @@ function place(el: HTMLElement, r: DOMRect, side: "top" | "bottom" | "left" | "r
     const fit = Math.min(h, Math.max(120, room[s]));
     top = s === "bottom" ? r.bottom + gap : r.top - gap - fit;
     left = a === "start" ? r.left : a === "end" ? r.right - w : r.left + r.width / 2 - w / 2;
-    if (a === "start" && left + w > vw - pad && r.right - w >= pad) (a = "end"), (left = r.right - w);
-    else if (a === "end" && left < pad && r.left + w <= vw - pad) (a = "start"), (left = r.left);
+    if (a === "start" && left + w > vw - pad && r.right - w >= pad) { a = "end"; left = r.right - w; }
+    else if (a === "end" && left < pad && r.left + w <= vw - pad) { a = "start"; left = r.left; }
     left = Math.min(Math.max(pad, left), vw - pad - w);
     if (h > fit) el.style.maxHeight = `${fit}px`;
   } else {
     left = s === "right" ? r.right + gap : r.left - gap - w;
     top = a === "start" ? r.top : a === "end" ? r.bottom - h : r.top + r.height / 2 - h / 2;
-    if (a === "start" && top + h > vh - pad && r.bottom - h >= pad) (a = "end"), (top = r.bottom - h);
-    else if (a === "end" && top < pad && r.top + h <= vh - pad) (a = "start"), (top = r.top);
+    if (a === "start" && top + h > vh - pad && r.bottom - h >= pad) { a = "end"; top = r.bottom - h; }
+    else if (a === "end" && top < pad && r.top + h <= vh - pad) { a = "start"; top = r.top; }
     top = Math.min(Math.max(pad, top), Math.max(pad, vh - pad - h));
     if (h > vh - 2 * pad) el.style.maxHeight = `${vh - 2 * pad}px`;
   }

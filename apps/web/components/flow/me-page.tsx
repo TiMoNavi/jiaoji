@@ -6,7 +6,6 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { goLogin, logout } from "@/lib/session";
 import { AUDIENCE_NAME, AUDIENCE_ORDER, CONTACT_KIND_NAME, accountChanged, avatarUrl, contactsApi, squareJpeg, uploadAvatar, useMyHome } from "@/lib/me";
 import { api, errorText } from "@/src/modules/event/api";
-import { CopyButton } from "@/src/modules/event/copy-button";
 import "@/src/modules/event/event.css";
 import "@/src/modules/event/app.css";
 import { Button } from "@/components/aui/button-clean";
@@ -27,12 +26,6 @@ const PROVIDER_NAME: Record<string, string> = { phone: "手机号", email: "邮�
 const day = (iso: string) => new Date(iso).toLocaleDateString("zh-CN", { year: "numeric", month: "long", day: "numeric" });
 
 type Tab = "profile" | "contacts" | "account";
-const TABS: { id: Tab; name: string }[] = [
-  { id: "profile", name: "我的画像" },
-  { id: "contacts", name: "联系方式" },
-  { id: "account", name: "账号设置" },
-];
-
 /* ---------- 画像草稿（身份、标签…）。名字、头像、联系方式不在里面，每次现读 ---------- */
 
 type Draft = { role: string; tags: string; opening: string; storyTitle: string; storyText: string; offers: string[]; seeking: string; life: string };
@@ -313,7 +306,6 @@ function IdentityDialog({ open, home, onClose, onChange }: { open: boolean; home
     }
     if (!open && el.open) el.close();
     // 只在开关变化时同步，输入中途不覆盖
-    // eslint-disable-next-line
   }, [open]);
 
   async function choose(file: File | undefined) {

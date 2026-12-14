@@ -283,7 +283,7 @@ export function ChatComposer({
       duration: 460,
       easing: "cubic-bezier(0.25, 1, 0.5, 1)",
     });
-  }, [model?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [model?.id]);
 
   /* ---------- Voice input ---------- */
 
@@ -768,7 +768,7 @@ function PopMenu({
     setActive(Math.max(0, flat.findIndex((row) => row.checked)));
     setShown(false);
     setPlacing(true);
-  }, [open, parked]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [open, parked]);
 
   // Once the closed shape sits at the button, apply it, then open – so the browser has a start shape to morph from
   useLayoutEffect(() => {
@@ -776,7 +776,7 @@ function PopMenu({
     void getComputedStyle(panel.current).clipPath;
     setPlacing(false);
     setVisible(true);
-  }, [place]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [place]);
 
   useEffect(() => {
     if (visible) {
@@ -972,39 +972,10 @@ const FolderLineIcon = () => (
   </svg>
 );
 
-const GoalIcon = () => (
-  <svg viewBox="0 0 24 24" {...line} aria-hidden="true">
-    <path d="M21 12A9 9 0 1 1 12 3" />
-    <path d="M17 12A5 5 0 1 1 12 7" />
-    <path d="M12 12L19 5M16 4.5V8H19.5" />
-  </svg>
-);
-
-const BulbIcon = () => (
-  <svg viewBox="0 0 24 24" {...line} aria-hidden="true">
-    <path d="M9 18H15M10 21H14M12 3C8.7 3 6 5.6 6 8.9C6 11.1 7.2 12.6 8.4 13.8C9 14.4 9.4 15.2 9.4 16V16.5H14.6V16C14.6 15.2 15 14.4 15.6 13.8C16.8 12.6 18 11.1 18 8.9C18 5.6 15.3 3 12 3Z" />
-  </svg>
-);
-
-const RecordIcon = () => (
-  <svg viewBox="0 0 24 24" aria-hidden="true">
-    <circle cx="12" cy="12" r="8.2" fill="none" stroke="currentColor" strokeWidth="1.6" />
-    <circle cx="12" cy="12" r="4.6" fill="currentColor" />
-  </svg>
-);
-
 const DrawIcon = () => (
   <svg viewBox="0 0 24 24" {...line} stroke="#14b8a6" aria-hidden="true">
     <path d="M4 15C6 10 8.5 6 10 6.5C12 7.2 6 15 8 16C10 17 13.5 9 15.5 10C17.3 10.9 13 16 14.8 16.8C16 17.3 18 15 20 13" />
     <path d="M4 20H12" />
-  </svg>
-);
-
-const DocIcon = ({ color }: { color: string }) => (
-  <svg viewBox="0 0 24 24" aria-hidden="true">
-    <path d="M6.5 2.5H14L19.5 8V19.5C19.5 20.6 18.6 21.5 17.5 21.5H6.5C5.4 21.5 4.5 20.6 4.5 19.5V4.5C4.5 3.4 5.4 2.5 6.5 2.5Z" fill={color} />
-    <path d="M14 2.5V6.5C14 7.3 14.7 8 15.5 8H19.5" fill="#fff" fillOpacity="0.45" />
-    <path d="M8 13H16M8 16.5H13.5" stroke="#fff" strokeWidth="1.6" strokeLinecap="round" />
   </svg>
 );
 

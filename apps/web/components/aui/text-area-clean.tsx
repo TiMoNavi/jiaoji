@@ -108,7 +108,7 @@ export function TextArea({
     el.style.overflowY = needed > max + 1 ? "auto" : "hidden";
   };
 
-  useLayoutEffect(fit, [text, expanded, minRows, maxRows, expandedRows]); // eslint-disable-line react-hooks/exhaustive-deps
+  useLayoutEffect(fit, [text, expanded, minRows, maxRows, expandedRows]);
 
   // A narrower or wider field wraps differently – measure again
   useEffect(() => {
@@ -128,7 +128,7 @@ export function TextArea({
       ro.disconnect();
       mq.removeEventListener("change", fit);
     };
-  }); // eslint-disable-line react-hooks/exhaustive-deps
+  });
 
   // An uncontrolled field follows form.reset(), so the count and the height don't keep the old text
   useEffect(() => {

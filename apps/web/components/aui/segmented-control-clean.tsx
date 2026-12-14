@@ -203,7 +203,6 @@ export function SegmentedControl<T extends string = string>({
       cancelAnimationFrame(frame);
       cancelAnimationFrame(ready);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [options.length, fullWidth, variant, size]);
 
   // A new value: the pill glides there, focus follows if it was inside, and a scrolling control brings it into view
@@ -220,7 +219,6 @@ export function SegmentedControl<T extends string = string>({
     reveal(!first);
     const t = track.current;
     if (!first && t && t.contains(document.activeElement)) buttons()[activeIndex]?.focus({ preventScroll: true });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [current]);
 
   useEffect(() => () => clearTimeout(glideTimer.current), []);

@@ -128,7 +128,7 @@ export function FileThumb({ file }: { file: Attachment }) {
     return (
       <>
         <button type="button" className="tp-thumb" aria-label={`查看 ${file.name}`} onClick={() => setOpen(true)}>
-          {/* eslint-disable-next-line @next/next/no-img-element -- 本机临时预览 */}
+          {/* åç imgï¼本机临时预览 */}
           <img src={file.url} alt="" />
         </button>
         {open && <Viewer pictures={[{ url: file.url, name: file.name }]} index={0} onIndex={() => {}} onClose={() => setOpen(false)} />}
