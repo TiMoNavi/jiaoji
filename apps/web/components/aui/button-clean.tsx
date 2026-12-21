@@ -117,14 +117,20 @@ export function Button({
         onPointerEnter={(event) => {
           // A label cut short shows its full text on hover
           const label = event.currentTarget.querySelector<HTMLElement>(".ui-buttonc__label");
-          if (label && text && !rest.title) label.title = label.scrollWidth > label.clientWidth + 1 ? text : "";
+          if (label && text && !rest.title)
+            label.title = label.scrollWidth > label.clientWidth + 1 ? text : "";
           onPointerEnter?.(event);
         }}
         {...rest}
       >
         {/* New keys remount the parts that changed, which replays their enter animation */}
         {icon && (
-          <span className="ui-buttonc__icon" aria-hidden="true" key={`icon-${iconKey}`} onErrorCapture={hideBroken}>
+          <span
+            className="ui-buttonc__icon"
+            aria-hidden="true"
+            key={`icon-${iconKey}`}
+            onErrorCapture={hideBroken}
+          >
             {loading ? <Spinner /> : icon}
           </span>
         )}
@@ -134,7 +140,12 @@ export function Button({
           </span>
         )}
         {iconRight && (
-          <span className="ui-buttonc__icon" aria-hidden="true" key={`icon-right-${iconRightKey}`} onErrorCapture={hideBroken}>
+          <span
+            className="ui-buttonc__icon"
+            aria-hidden="true"
+            key={`icon-right-${iconRightKey}`}
+            onErrorCapture={hideBroken}
+          >
             {iconRight}
           </span>
         )}

@@ -43,7 +43,7 @@ const VIEWER_MAX_RANK: Record<Viewer["kind"], number> = {
 
 /** 未成年人（14–17）的事实受众最高为 event：public / members 按 event 处理（D5） */
 export function effectiveAudience(audience: Audience, ownerAgeBand: AgeBand): Audience {
-  if (ownerAgeBand === "14to17" && AUDIENCE_RANK[audience] < AUDIENCE_RANK.event) return "event";
+  if (ownerAgeBand !== "adult" && AUDIENCE_RANK[audience] < AUDIENCE_RANK.event) return "event";
   return audience;
 }
 
@@ -83,7 +83,7 @@ export function usableFor(purpose: AiUse, fact: PolicyFact, ctx: UseContext): bo
   // 带活动范围的事实只在该活动中可用
   if (fact.eventId && fact.eventId !== ctx.eventId) return false;
   // 未成年人只在活动内推荐，不参与跨活动推荐（D5）
-  if (ctx.ownerAgeBand === "14to17" && !ctx.eventId) return false;
+  if (ctx.ownerAgeBand !== "adult" && !ctx.eventId) return false;
   return true;
 }
 

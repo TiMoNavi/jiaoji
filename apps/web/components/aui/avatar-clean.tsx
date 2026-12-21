@@ -67,7 +67,9 @@ export function Avatar({
   const ready = showImage && loaded === src;
   const who = name?.trim();
   // "Mara Lindqvist, online" – an aria-label of your own wins; with no name at all it is left to the text beside it
-  const label = rest["aria-label"] ?? (who ? (status && STATUS_LABEL[status] ? `${who}, ${STATUS_LABEL[status]}` : who) : undefined);
+  const label =
+    rest["aria-label"] ??
+    (who ? (status && STATUS_LABEL[status] ? `${who}, ${STATUS_LABEL[status]}` : who) : undefined);
 
   return (
     <>
@@ -108,7 +110,9 @@ export function Avatar({
             />
           )}
         </span>
-        {status && STATUS_LABEL[status] && <span className="ui-avtc__status" data-status={status} aria-hidden="true" />}
+        {status && STATUS_LABEL[status] && (
+          <span className="ui-avtc__status" data-status={status} aria-hidden="true" />
+        )}
       </span>
     </>
   );
@@ -124,24 +128,43 @@ export type AvatarGroupProps = ComponentPropsWithRef<"div"> & {
 };
 
 /** Avatars that overlap, each cut out of the one before by a ring in the background color, ending in +N */
-export function AvatarGroup({ max = 4, size = 32, total, className, children, ...rest }: AvatarGroupProps) {
+export function AvatarGroup({
+  max = 4,
+  size = 32,
+  total,
+  className,
+  children,
+  ...rest
+}: AvatarGroupProps) {
   const items = Children.toArray(children).filter(isValidElement) as ReactElement<AvatarProps>[];
   const scale = SIZES.includes(size) ? size : 32;
   const limit = Math.max(1, Math.floor(Number.isFinite(max) ? max : 4));
   const all = Math.max(items.length, Math.floor(Number.isFinite(total) ? (total as number) : 0));
   const shown = items.slice(0, limit);
   const more = all - shown.length;
-  const last = shown[shown.length - 1]?.props.shape ?? (shown[shown.length - 1]?.props.kind === "agent" ? "square" : "circle");
+  const last =
+    shown[shown.length - 1]?.props.shape ??
+    (shown[shown.length - 1]?.props.kind === "agent" ? "square" : "circle");
 
   return (
     <>
       <style href="ui-avatar-clean" precedence="default">
         {css}
       </style>
-      <div role="group" className={["ui-avtc__group", className].filter(Boolean).join(" ")} data-size={scale} {...rest}>
+      <div
+        role="group"
+        className={["ui-avtc__group", className].filter(Boolean).join(" ")}
+        data-size={scale}
+        {...rest}
+      >
         {shown.map((item) => (item.type === Avatar ? cloneElement(item, { size: scale }) : item))}
         {more > 0 && (
-          <span className="ui-avtc__more" data-shape={last} role="img" aria-label={`${new Intl.NumberFormat().format(more)} more`}>
+          <span
+            className="ui-avtc__more"
+            data-shape={last}
+            role="img"
+            aria-label={`${new Intl.NumberFormat().format(more)} more`}
+          >
             {more > 99 ? "99+" : `+${more}`}
           </span>
         )}
@@ -167,7 +190,11 @@ let segmenter: Segmenter | null | undefined;
 /** Whole characters – "é", "👩🏽‍💻" and flags stay one – with Intl.Segmenter where it exists */
 const graphemes = (text: string): string[] => {
   if (segmenter === undefined) {
-    const S = (Intl as unknown as { Segmenter?: new (locale?: string, options?: { granularity: string }) => Segmenter }).Segmenter;
+    const S = (
+      Intl as unknown as {
+        Segmenter?: new (locale?: string, options?: { granularity: string }) => Segmenter;
+      }
+    ).Segmenter;
     segmenter = S ? new S(undefined, { granularity: "grapheme" }) : null;
   }
   return segmenter ? Array.from(segmenter.segment(text), (s) => s.segment) : Array.from(text);
@@ -199,7 +226,15 @@ function Initials({ name }: { name: string }) {
     <span className="ui-avtc__initials" dir="auto" aria-hidden="true">
       {text || (
         // No name: a person outline – Hugeicons Free (MIT, © Hugeicons, hugeicons.com)
-        <svg className="ui-avtc__anon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
+        <svg
+          className="ui-avtc__anon"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth={1.8}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
           <path d="M20 21C19.713 17.269 16.729 14.315 12.995 14.066L12 14C11.645 14.01 11.313 14.023 11.001 14.038C7.3 14.219 4.284 17.306 4 21" />
           <circle cx="12" cy="7" r="4" />
         </svg>

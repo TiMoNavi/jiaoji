@@ -1,38 +1,97 @@
 "use client";
 
-import { useEffect, type ReactNode } from "react";
-import { AnimatePresence, motion } from "motion/react";
-import { ArrowLeft } from "lucide-react";
-import { ProfilePage } from "@jiaoji/blocks";
-import type { ProfileData as BlocksProfile } from "@jiaoji/schema";
-import "@jiaoji/motion/styles.css";
-import "@jiaoji/blocks/styles.css";
-import "@jiaoji/blocks/amber.css";
-import { ProfileView } from "./profile-view";
-import type { ProfileData } from "./profile-data";
+import { useEffect, useRef, type ReactNode } from "react";
+import { ArrowUpRight, X } from "lucide-react";
+import type { ProfileData } from "@jiaoji/schema";
+import {
+  ProfilePaper,
+  PublishedPaper,
+  usePublishedProfile,
+} from "@/src/modules/profile/profile-paper";
 
-/** 全屏看一个人的完整画像。 */
-export function ProfileOverlay({ data, why, actions, page, onClose }: { data: ProfileData | null; why?: string; actions?: ReactNode; /** 有真实的积木画像就放它，没有才用简版 */ page?: BlocksProfile | null; onClose: () => void }) {
-  useEffect(() => {
-    if (!data) return;
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", esc);
-    return () => window.removeEventListener("keydown", esc);
-  }, [data, onClose]);
-
+export function ProfileOverlay({
+  name,
+  handle,
+  draft,
+  published,
+  onClose,
+  actions,
+  children,
+}: {
+  name: string;
+  handle?: string | null;
+  draft?: ProfileData;
+  published?: ProfileData;
+  onClose: () => void;
+  actions?: ReactNode;
+  children?: ReactNode;
+}) {
+  const profile = published ?? draft;
+  const source = usePublishedProfile(profile ? null : handle);
   return (
-    <AnimatePresence>
-      {data && (
-        <motion.div className="tp-full" role="dialog" aria-modal="true" aria-label={`${data.name}的画像`} initial={{ opacity: 0, y: 60, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 60, scale: 0.97 }} transition={{ type: "spring", stiffness: 190, damping: 25 }}>
-          <button type="button" className="tp-back" onClick={onClose}>
-            <ArrowLeft aria-hidden />
-            返回
-          </button>
-          <div className="tp-full-page">
-            {page ? <ProfilePage profile={page} mode="embedded" /> : <ProfileView data={data} why={why} actions={actions} />}
-          </div>
-        </motion.div>
-      )}
-    </AnimatePresence>
+    <PaperDialog label={`${name}的画像`} onClose={onClose}>
+      <header className="paper-bar">
+        <strong>
+          {name}的画像{draft && " · 草稿"}
+        </strong>
+        {handle && !draft && (
+          <a href={`/p/${encodeURIComponent(handle)}`} target="_blank" rel="noopener noreferrer">
+            打开主页 <ArrowUpRight size={16} />
+          </a>
+        )}
+        <button aria-label="关闭画像" onClick={onClose}>
+          <X size={19} />
+        </button>
+      </header>
+      <div className="paper-scroll">
+        {children}
+        {profile ? <ProfilePaper profile={profile} /> : <PublishedPaper source={source} />}
+      </div>
+      {actions && <footer className="paper-actions">{actions}</footer>}
+    </PaperDialog>
+  );
+}
+
+/** 详情、收件箱和介绍请求共用原生模态层，打开时不改变下方工作台的列宽。 */
+export function PaperDialog({
+  label,
+  className = "paper-drawer",
+  onClose,
+  children,
+}: {
+  label: string;
+  className?: string;
+  onClose: () => void;
+  children: ReactNode;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const node = dialog.current!;
+    node.showModal();
+    return () => node.close();
+  }, []);
+  return (
+    <dialog
+      ref={dialog}
+      className={className}
+      aria-label={label}
+      onCancel={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+      onClick={(event) => {
+        const node = event.currentTarget;
+        if (event.target !== node || !node.classList.contains("paper-drawer")) return;
+        const { left, top, right, bottom } = node.getBoundingClientRect();
+        if (
+          event.clientX < left ||
+          event.clientX >= right ||
+          event.clientY < top ||
+          event.clientY >= bottom
+        )
+          onClose();
+      }}
+    >
+      {children}
+    </dialog>
   );
 }

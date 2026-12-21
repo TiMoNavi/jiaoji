@@ -5,12 +5,25 @@ import { AnimatePresence, motion } from "motion/react";
 import { Plus, X } from "lucide-react";
 
 /** 词云下面：自己写关键词（一次可以写好几个），并列出已经选了哪些。 */
-export function KeywordAdder({ picked, onAdd, onRemove, placeholder }: { picked: string[]; onAdd: (words: string[]) => void; onRemove: (word: string) => void; placeholder: string }) {
+export function KeywordAdder({
+  picked,
+  onAdd,
+  onRemove,
+  placeholder,
+}: {
+  picked: string[];
+  onAdd: (words: string[]) => void;
+  onRemove: (word: string) => void;
+  placeholder: string;
+}) {
   const [draft, setDraft] = useState("");
 
   const add = () => {
     // 空格、逗号、顿号都能分开几个词
-    const words = draft.split(/[,，、;；\s]+/).map((w) => w.trim().slice(0, 16)).filter(Boolean);
+    const words = draft
+      .split(/[,，、;；\s]+/)
+      .map((w) => w.trim().slice(0, 16))
+      .filter(Boolean);
     if (words.length) onAdd(words);
     setDraft("");
   };
@@ -26,7 +39,13 @@ export function KeywordAdder({ picked, onAdd, onRemove, placeholder }: { picked:
       <ul className="tp-picked" aria-label="已经选了">
         <AnimatePresence initial={false} mode="popLayout">
           {picked.map((word) => (
-            <motion.li key={word} layout initial={{ opacity: 0, scale: 0.6 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.6 }}>
+            <motion.li
+              key={word}
+              layout
+              initial={{ opacity: 0, scale: 0.6 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.6 }}
+            >
               {word}
               <button type="button" aria-label={`去掉 ${word}`} onClick={() => onRemove(word)}>
                 <X aria-hidden />
@@ -37,7 +56,14 @@ export function KeywordAdder({ picked, onAdd, onRemove, placeholder }: { picked:
       </ul>
       <span className="tp-adder-field">
         <Plus aria-hidden />
-        <input value={draft} onChange={(e) => setDraft(e.target.value)} onKeyDown={onKeyDown} placeholder={placeholder} aria-label={placeholder} enterKeyHint="done" />
+        <input
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={onKeyDown}
+          placeholder={placeholder}
+          aria-label={placeholder}
+          enterKeyHint="done"
+        />
         {draft.trim() && (
           <button type="button" onClick={add}>
             添加

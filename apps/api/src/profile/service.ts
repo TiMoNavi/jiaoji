@@ -28,6 +28,7 @@ import {
 import type { Db } from "@jiaoji/db";
 import {
   API_PREFIX,
+  AUDIENCE_RANK,
   getBlock,
   listBlocks,
   newBlockId,
@@ -47,6 +48,7 @@ import type {
   ProposeResult,
 } from "@jiaoji/schema";
 import { AppError } from "../app";
+import { submittedForAI } from "../materials/service";
 import {
   advancedStage,
   checklistOf,
@@ -64,6 +66,37 @@ import {
 import type { FactMeta, FactRow, Origin } from "./model";
 
 type Tx = Db;
+
+function stricter(a: Fact["audience"], b: Fact["audience"]) {
+  return AUDIENCE_RANK[a] >= AUDIENCE_RANK[b] ? a : b;
+}
+
+export async function publicationDate(db: Db, userId: string) {
+  const [head] = await db
+    .select({ publishedPubNo: profileHeads.publishedPubNo })
+    .from(profileHeads)
+    .where(and(eq(profileHeads.userId, userId), eq(profileHeads.scope, "global")));
+  if (!head) return undefined;
+  if (!head.publishedPubNo) return null;
+  const [pub] = await db
+    .select({ at: publications.publishedAt })
+    .from(publications)
+    .where(
+      and(
+        eq(publications.userId, userId),
+        eq(publications.scope, "global"),
+        eq(publications.pubNo, head.publishedPubNo),
+      ),
+    );
+  return pub?.at ?? null;
+}
+
+export async function unpublish(db: Db, userId: string) {
+  await db
+    .update(profileHeads)
+    .set({ publishedPubNo: null })
+    .where(and(eq(profileHeads.userId, userId), eq(profileHeads.scope, "global")));
+}
 
 export interface Card {
   id: string;
@@ -106,14 +139,16 @@ class OpError extends Error {
 }
 
 /** 本人要求限制可见范围的说法；模型收紧可见范围必须带这样的原话 */
-/** 同一积木里“是不是同一条”的标签：项目、能给等看标题，经历看单位加职位 */
+/** 同一积木里“是不是同一条”的标签：项目、能给等看标题，经历看角色和时间段 */
 function labelKey(block: string, data: Record<string, unknown>): string | undefined {
-  const pick = (...keys: string[]) => keys.map((k) => data[k]).find((v) => typeof v === "string" && v.trim()) as string | undefined;
+  const pick = (...keys: string[]) =>
+    keys.map((k) => data[k]).find((v) => typeof v === "string" && v.trim()) as string | undefined;
   if (block === "experience") {
-    const org = pick("organization");
-    return org ? `${org}${pick("title") ?? ""}`.replace(/\s+/g, "") : undefined;
+    const period = pick("period") ?? [pick("start"), pick("end")].filter(Boolean).join("–");
+    return period ? `${pick("title")} · ${period}`.replace(/\s+/g, "") : undefined;
   }
-  if (["projects", "offers", "seeking", "interests", "links", "featured", "repos"].includes(block)) return pick("title", "name")?.replace(/\s+/g, "");
+  if (["projects", "offers", "seeking", "interests", "links", "featured", "repos"].includes(block))
+    return pick("title", "name")?.replace(/\s+/g, "");
   return undefined;
 }
 
@@ -121,8 +156,17 @@ function labelKey(block: string, data: Record<string, unknown>): string | undefi
 const NOTE_LIKE = /^\s*(补充|更新|修改|完善|改写|调整|补全|新增|添加)/u;
 function autoText(block: string, data: Record<string, unknown>): string {
   const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : undefined);
-  const label = ["title", "name", "organization", "headline", "statement", "school", "question", "word", "language"].map((k) => str(data[k])).find(Boolean);
-  const detail = [data.description, Array.isArray(data.details) ? data.details.find((x) => typeof x === "string") : undefined, data.detail, data.resources, data.note, data.text]
+  const label = ["title", "name", "headline", "statement", "school", "question", "word", "language"]
+    .map((k) => str(data[k]))
+    .find(Boolean);
+  const detail = [
+    data.description,
+    Array.isArray(data.details) ? data.details.find((x) => typeof x === "string") : undefined,
+    data.detail,
+    data.resources,
+    data.note,
+    data.text,
+  ]
     .map(str)
     .find((v) => v && v !== label);
   const text = [label, detail].filter(Boolean).join("：");
@@ -135,17 +179,23 @@ const EVIDENCE_BLOCKS = ["experience", "projects", "featured", "education"];
 const CARD_LIMIT = 40;
 
 function issuesText(error: { issues: Array<{ path: PropertyKey[]; message: string }> }) {
-  return error.issues.map((i) => (i.path.length ? `${i.path.join(".")}：${i.message}` : i.message)).join("；");
+  return error.issues
+    .map((i) => (i.path.length ? `${i.path.join(".")}：${i.message}` : i.message))
+    .join("；");
 }
 
 /** JSON Pointer 写入：/details/0 */
 function setAtPointer(data: Record<string, unknown>, pointer: string, value: unknown) {
   const next = structuredClone(data);
-  const parts = pointer.split("/").slice(1).map((p) => p.replace(/~1/g, "/").replace(/~0/g, "~"));
+  const parts = pointer
+    .split("/")
+    .slice(1)
+    .map((p) => p.replace(/~1/g, "/").replace(/~0/g, "~"));
   if (!parts.length) throw new OpError("validation_failed", "path 不能为空");
   let cursor = next as Record<string, unknown>;
   for (const part of parts.slice(0, -1)) {
-    if (cursor[part] === undefined || cursor[part] === null) throw new OpError("validation_failed", `path ${pointer} 指向的位置不存在`);
+    if (cursor[part] === undefined || cursor[part] === null)
+      throw new OpError("validation_failed", `path ${pointer} 指向的位置不存在`);
     cursor = cursor[part] as Record<string, unknown>;
   }
   cursor[parts.at(-1)!] = value;
@@ -197,7 +247,8 @@ export function createProfileService(db: Db, options: ServiceOptions = {}) {
   }
 
   /** 活动已经结束了吗（结束后画像照样能做，只是不再带这场活动的信息） */
-  const endedEvent = (found: { ends_at?: string | undefined } | null) => Boolean(found?.ends_at && Date.parse(found.ends_at) < clock().getTime());
+  const endedEvent = (found: { ends_at?: string | undefined } | null) =>
+    Boolean(found?.ends_at && Date.parse(found.ends_at) < clock().getTime());
 
   async function eventFor(sessionEventId: string | null, userId: string) {
     const eventId = sessionEventId ?? (await options.defaultEvent?.(userId)) ?? null;
@@ -210,22 +261,45 @@ export function createProfileService(db: Db, options: ServiceOptions = {}) {
    * 并发一多连接池就会互相等死。所以要先在事务外 `prefetchLens`，事务里把结果传进来直接用。
    */
   async function prefetchLens(userId: string) {
-    const [row] = await db.select({ eventId: builderSessions.eventId }).from(builderSessions).where(eq(builderSessions.userId, userId));
+    const [row] = await db
+      .select({ eventId: builderSessions.eventId })
+      .from(builderSessions)
+      .where(eq(builderSessions.userId, userId));
     const sessionEventId = row?.eventId ?? null;
     return { sessionEventId, ...(await eventFor(sessionEventId, userId)) };
   }
 
-  async function lensFor(userId: string, session: typeof builderSessions.$inferSelect, pre?: Awaited<ReturnType<typeof prefetchLens>>) {
+  async function lensFor(
+    userId: string,
+    session: typeof builderSessions.$inferSelect,
+    pre?: Awaited<ReturnType<typeof prefetchLens>>,
+  ) {
     // 事务外算好的结果还对得上这个会话（没有被别处改过活动）就直接用，否则现查一次
-    const { eventId, event } = pre && pre.sessionEventId === (session.eventId ?? null) ? pre : await eventFor(session.eventId ?? null, userId);
+    const { eventId, event } =
+      pre && pre.sessionEventId === (session.eventId ?? null)
+        ? pre
+        : await eventFor(session.eventId ?? null, userId);
     const lens: LensConfig = event?.profile.lens ?? defaultLens();
     return { eventId: event ? eventId : null, event, lens };
   }
 
   const hasAvatar = async (q: Tx, userId: string) =>
-    Boolean((await q.select({ id: userAvatars.userId }).from(userAvatars).where(eq(userAvatars.userId, userId)))[0]);
+    Boolean(
+      (
+        await q
+          .select({ id: userAvatars.userId })
+          .from(userAvatars)
+          .where(eq(userAvatars.userId, userId))
+      )[0],
+    );
 
-  async function checklistFor(q: Tx, userId: string, draft: Draft, session: typeof builderSessions.$inferSelect, lens: LensConfig): Promise<ChecklistState> {
+  async function checklistFor(
+    q: Tx,
+    userId: string,
+    draft: Draft,
+    session: typeof builderSessions.$inferSelect,
+    lens: LensConfig,
+  ): Promise<ChecklistState> {
     return checklistOf({
       lens,
       stage: session.stage,
@@ -238,19 +312,30 @@ export function createProfileService(db: Db, options: ServiceOptions = {}) {
   async function ownerOf(q: Tx, userId: string) {
     const [user] = await q.select().from(users).where(eq(users.id, userId));
     if (!user) throw new AppError("not_found", "找不到这位用户");
-    const [avatar] = await q.select({ at: userAvatars.updatedAt }).from(userAvatars).where(eq(userAvatars.userId, userId));
+    const [avatar] = await q
+      .select({ at: userAvatars.updatedAt })
+      .from(userAvatars)
+      .where(eq(userAvatars.userId, userId));
     return {
       handle: user.handle ?? undefined,
       displayName: user.displayName,
       avatar:
         avatar && user.handle
-          ? { src: `${API_PREFIX}/avatars/${user.handle}?v=${avatar.at.getTime()}`, alt: user.displayName }
+          ? {
+              src: `${API_PREFIX}/avatars/${user.handle}?v=${avatar.at.getTime()}`,
+              alt: user.displayName,
+            }
           : undefined,
     };
   }
 
   /** 把草稿拼成 profileData（本人视图，草稿也在里面）。写不进积木 schema 的旧数据跳过，不让整页挂掉 */
-  function assemble(owner: Awaited<ReturnType<typeof ownerOf>>, draft: Draft, lens: LensConfig, extra: { publishedNo?: number } = {}) {
+  function assemble(
+    owner: Awaited<ReturnType<typeof ownerOf>>,
+    draft: Draft,
+    lens: LensConfig,
+    extra: { publishedNo?: number } = {},
+  ) {
     const items: Fact[] = [];
     for (const row of draft.rows.values()) {
       const fact = toFact(row);
@@ -258,7 +343,10 @@ export function createProfileService(db: Db, options: ServiceOptions = {}) {
       if (def?.item?.safeParse(fact.data).success) items.push(fact);
     }
     const ids = new Set(items.map((f) => f.id));
-    const blocks = draft.nodes.map((n) => ({ ...n, factIds: n.factIds.filter((id) => ids.has(id)) }));
+    const blocks = draft.nodes.map((n) => ({
+      ...n,
+      factIds: n.factIds.filter((id) => ids.has(id)),
+    }));
     return ProfileData.parse({
       schemaVersion: 2,
       owner,
@@ -266,14 +354,24 @@ export function createProfileService(db: Db, options: ServiceOptions = {}) {
       lens: lens.lens,
       layout: { template: draft.template, theme: draft.theme, blocks },
       facts: items,
-      meta: { draftVersion: draft.rev, publishedNo: extra.publishedNo, updatedAt: clock().toISOString(), view: "owner" },
+      meta: {
+        draftVersion: draft.rev,
+        publishedNo: extra.publishedNo,
+        updatedAt: clock().toISOString(),
+        view: "owner",
+      },
     });
   }
 
   /* ------------------------------- 写入 ------------------------------- */
 
   /** 一个积木类型在版式里的位置：按镜头给的顺序插入 */
-  function newNode(draft: Draft, lens: LensConfig, type: string, extra: Partial<LayoutNode> = {}): LayoutNode {
+  function newNode(
+    draft: Draft,
+    lens: LensConfig,
+    type: string,
+    extra: Partial<LayoutNode> = {},
+  ): LayoutNode {
     const def = getBlock(type)!;
     const node: LayoutNode = {
       id: newBlockId(),
@@ -293,20 +391,41 @@ export function createProfileService(db: Db, options: ServiceOptions = {}) {
     return node;
   }
 
-  function nodeFor(draft: Draft, lens: LensConfig, block: string, place?: { block_id?: string; index?: number }, refs?: Map<string, string>) {
+  function nodeFor(
+    draft: Draft,
+    lens: LensConfig,
+    block: string,
+    place?: { block_id?: string; index?: number },
+    refs?: Map<string, string>,
+  ) {
     const wanted = place?.block_id ? (refs?.get(place.block_id) ?? place.block_id) : undefined;
-    let node = wanted ? draft.nodes.find((n) => n.id === wanted) : draft.nodes.find((n) => n.type === block);
+    let node = wanted
+      ? draft.nodes.find((n) => n.id === wanted)
+      : draft.nodes.find((n) => n.type === block);
     if (wanted && !node) throw new OpError("not_found", `找不到积木 ${wanted}`);
-    if (node && node.type !== block) throw new OpError("validation_failed", `积木 ${node.id} 是 ${node.type}，放不了 ${block} 的事实`);
+    if (node && node.type !== block)
+      throw new OpError(
+        "validation_failed",
+        `积木 ${node.id} 是 ${node.type}，放不了 ${block} 的事实`,
+      );
     node ??= newNode(draft, lens, block);
     return node;
   }
 
-  function place(draft: Draft, lens: LensConfig, row: FactRow, where?: { block_id?: string; index?: number }, refs?: Map<string, string>) {
+  function place(
+    draft: Draft,
+    lens: LensConfig,
+    row: FactRow,
+    where?: { block_id?: string; index?: number },
+    refs?: Map<string, string>,
+  ) {
     const def = getBlock(row.blockType)!;
     const node = nodeFor(draft, lens, row.blockType, where, refs);
     if (def.cardinality === "one" && node.factIds.length >= 1) {
-      throw new OpError("validation_failed", `${def.label}只能有一条，已经有了（${node.factIds[0]}），请用 set 修改它`);
+      throw new OpError(
+        "validation_failed",
+        `${def.label}只能有一条，已经有了（${node.factIds[0]}），请用 set 修改它`,
+      );
     }
     if (def.maxFacts !== undefined && node.factIds.length >= def.maxFacts) {
       throw new OpError("validation_failed", `${def.label}最多 ${def.maxFacts} 条，已经满了`);
@@ -338,7 +457,12 @@ export function createProfileService(db: Db, options: ServiceOptions = {}) {
   }
 
   /** 写入后的确认状态：本人原话核对得上、或本人点选的，直接生效；其余等本人确认 */
-  function settle(row: FactRow, origin: Origin, verbatim: boolean, promise: boolean): string | null {
+  function settle(
+    row: FactRow,
+    origin: Origin,
+    verbatim: boolean,
+    promise: boolean,
+  ): string | null {
     if (origin !== "picked" && origin !== "user" && promise) {
       meta(row, { origin });
       row.status = "draft";
@@ -360,18 +484,40 @@ export function createProfileService(db: Db, options: ServiceOptions = {}) {
   function validateItem(block: string, value: unknown, text?: string) {
     const def = getBlock(block);
     if (!def?.item) {
-      const names = listBlocks().filter((b) => b.item).map((b) => b.type).join("、");
+      const names = listBlocks()
+        .filter((b) => b.item)
+        .map((b) => b.type)
+        .join("、");
       throw new OpError("validation_failed", `没有可以挂事实的积木 ${block}，可用：${names}`);
     }
     const parsed = def.item.safeParse(value);
-    if (!parsed.success) throw new OpError("validation_failed", `${block}：${issuesText(parsed.error)}`);
+    if (!parsed.success)
+      throw new OpError("validation_failed", `${block}：${issuesText(parsed.error)}`);
     if (containsContact(parsed.data) || (text && containsContact(text))) {
-      throw new OpError("validation_failed", "内容里像是有微信、手机号或邮箱。联系方式请让本人在联系方式面板里填（ui.open_contact_settings），不要写进页面");
+      throw new OpError(
+        "validation_failed",
+        "内容里像是有微信、手机号或邮箱。联系方式请让本人在联系方式面板里填（ui.open_contact_settings），不要写进页面",
+      );
     }
     return { def, data: parsed.data as Record<string, unknown> };
   }
 
-  function rowFor(userId: string, block: string, data: Record<string, unknown>, text: string, init: { eventId: string | null; audience?: string; origin: Origin; src?: FactMeta["src"]; quote?: string; card?: string; by: "ai" | "user"; now: Date }): FactRow {
+  function rowFor(
+    userId: string,
+    block: string,
+    data: Record<string, unknown>,
+    text: string,
+    init: {
+      eventId: string | null;
+      audience?: string;
+      origin: Origin;
+      src?: FactMeta["src"];
+      quote?: string;
+      card?: string;
+      by: "ai" | "user";
+      now: Date;
+    },
+  ): FactRow {
     const def = getBlock(block)!;
     const eventScoped = Boolean(def.eventScoped) && init.eventId !== null;
     const row: FactRow = {
@@ -385,7 +531,13 @@ export function createProfileService(db: Db, options: ServiceOptions = {}) {
       aiUse: ["build", "match_rank", "match_cite"],
       eventId: eventScoped ? init.eventId : null,
       sourceKind: init.src?.kind ?? "interview",
-      sourceRef: { src: init.src, origin: init.origin, quote: init.quote, card: init.card, by: init.by } satisfies FactMeta,
+      sourceRef: {
+        src: init.src,
+        origin: init.origin,
+        quote: init.quote,
+        card: init.card,
+        by: init.by,
+      } satisfies FactMeta,
       status: "draft",
       rev: 0,
       updatedAt: init.now,
@@ -394,9 +546,19 @@ export function createProfileService(db: Db, options: ServiceOptions = {}) {
   }
 
   /** 落库：改动过的事实（带修订记录）、新的版式版本、阶段 */
-  async function save(q: Tx, userId: string, draft: Draft, session: typeof builderSessions.$inferSelect, lens: LensConfig, actor: string) {
+  async function save(
+    q: Tx,
+    userId: string,
+    draft: Draft,
+    session: typeof builderSessions.$inferSelect,
+    lens: LensConfig,
+    actor: string,
+  ) {
     for (const row of draft.changed.values()) {
-      await q.insert(factsTable).values(row).onConflictDoUpdate({ target: factsTable.id, set: row });
+      await q
+        .insert(factsTable)
+        .values(row)
+        .onConflictDoUpdate({ target: factsTable.id, set: row });
       await q.insert(factRevisions).values({
         factId: row.id,
         rev: row.rev,
@@ -421,24 +583,49 @@ export function createProfileService(db: Db, options: ServiceOptions = {}) {
       await q
         .insert(profileHeads)
         .values({ userId, scope: "global", draftLayoutRev: draft.rev })
-        .onConflictDoUpdate({ target: [profileHeads.userId, profileHeads.scope], set: { draftLayoutRev: draft.rev } });
+        .onConflictDoUpdate({
+          target: [profileHeads.userId, profileHeads.scope],
+          set: { draftLayoutRev: draft.rev },
+        });
     }
-    await q.update(builderSessions).set({ stage: session.stage, cards: session.cards, contactOpened: session.contactOpened, eventId: session.eventId, updatedAt: clock() }).where(eq(builderSessions.userId, userId));
+    await q
+      .update(builderSessions)
+      .set({
+        stage: session.stage,
+        cards: session.cards,
+        contactOpened: session.contactOpened,
+        eventId: session.eventId,
+        updatedAt: clock(),
+      })
+      .where(eq(builderSessions.userId, userId));
     void lens;
   }
 
   /** 第一次进来时给一份空草稿：只有“联系我”的入口，其余积木随事实出现 */
   function seedLayout(draft: Draft, lens: LensConfig) {
     if (draft.nodes.length === 0) {
-      draft.template = lens.default_layout === "manual" || lens.default_layout === "card" ? lens.default_layout : "manual";
+      draft.template =
+        lens.default_layout === "manual" || lens.default_layout === "card"
+          ? lens.default_layout
+          : "manual";
       newNode(draft, lens, "contact");
     }
   }
 
   /* ------------------------------- 卡片 ------------------------------- */
 
-  function pushCard(session: typeof builderSessions.$inferSelect, type: Card["type"], body: Record<string, unknown>): Card {
-    const card: Card = { id: randomUUID(), type, at: clock().toISOString(), stage: session.stage, ...body };
+  function pushCard(
+    session: typeof builderSessions.$inferSelect,
+    type: Card["type"],
+    body: Record<string, unknown>,
+  ): Card {
+    const card: Card = {
+      id: randomUUID(),
+      type,
+      at: clock().toISOString(),
+      stage: session.stage,
+      ...body,
+    };
     const cards = ((session.cards as Card[]) ?? []).concat(card);
     session.cards = cards.slice(-CARD_LIMIT);
     return card;
@@ -451,9 +638,19 @@ export function createProfileService(db: Db, options: ServiceOptions = {}) {
     const rows = await db
       .select({ id: materials.id })
       .from(materials)
-      .where(and(eq(materials.userId, userId), eq(materials.status, "ready"), inArray(materials.id, ids)));
+      .where(
+        and(
+          eq(materials.userId, userId),
+          eq(materials.status, "ready"),
+          inArray(materials.id, ids),
+        ),
+      );
     for (const { id } of rows) {
-      const chunks = await db.select({ text: materialChunks.text }).from(materialChunks).where(eq(materialChunks.materialId, id)).orderBy(asc(materialChunks.seq));
+      const chunks = await db
+        .select({ text: materialChunks.text })
+        .from(materialChunks)
+        .where(eq(materialChunks.materialId, id))
+        .orderBy(asc(materialChunks.seq));
       out.set(id, chunks.map((c) => c.text ?? "").join("\n"));
     }
     return out;
@@ -461,14 +658,24 @@ export function createProfileService(db: Db, options: ServiceOptions = {}) {
 
   /* ------------------------------- propose ------------------------------- */
 
-  async function propose(userId: string, input: ProposeInput, ctx: ProposeContext): Promise<ProposeResult> {
+  async function propose(
+    userId: string,
+    input: ProposeInput,
+    ctx: ProposeContext,
+  ): Promise<ProposeResult> {
     // 对话记录在事务外读好：事务里不能再走另一条连接
     const spoken = ctx.userTexts ? await ctx.userTexts() : null;
     const lastSpoken = ctx.latestUserAt ? await ctx.latestUserAt() : null;
     // 来自资料的内容：资料必须是本人自己的、已解析好的；原文在事务外读好
     const wanted = new Set<string>();
     for (const op of input.ops) {
-      if ((op.op === "add" || op.op === "set") && op.origin === "material" && op.src && "materialId" in op.src && op.src.materialId) {
+      if (
+        (op.op === "add" || op.op === "set") &&
+        op.origin === "material" &&
+        op.src &&
+        "materialId" in op.src &&
+        op.src.materialId
+      ) {
         wanted.add(op.src.materialId);
       }
     }
@@ -490,25 +697,36 @@ export function createProfileService(db: Db, options: ServiceOptions = {}) {
       const resolve = (id: string) => refs.get(id) ?? id;
       const rowOf = (id: string) => {
         const row = draft.rows.get(resolve(id));
-        if (!row) throw new OpError("not_found", `找不到 ${id}。先用 profile.get_draft 看一下现有的 id`);
+        if (!row)
+          throw new OpError("not_found", `找不到 ${id}。先用 profile.get_draft 看一下现有的 id`);
         return row;
       };
       const lockedByUser = (row: FactRow) => {
         if (ctx.actor === "ai" && metaOf(row).by === "user") {
-          throw new OpError("user_locked", `本人刚手动改过 ${row.id}，请以现有内容为准，不要再改回去`);
+          throw new OpError(
+            "user_locked",
+            `本人刚手动改过 ${row.id}，请以现有内容为准，不要再改回去`,
+          );
         }
       };
       /** 来自资料的写入必须带上本人已解析好的资料作为出处，并返回它的正文 */
       const materialOf = (src: unknown): string => {
-        const id = src && typeof src === "object" && "materialId" in src ? String((src as { materialId?: string }).materialId ?? "") : "";
+        const id =
+          src && typeof src === "object" && "materialId" in src
+            ? String((src as { materialId?: string }).materialId ?? "")
+            : "";
         const text = sources.get(id);
         if (text === undefined) {
-          throw new OpError("validation_failed", "来自资料的内容要在 src 里带上 file 或 link 的 materialId，而且得是他自己上传、已经解析好的资料。先用 material.list 看一下；读不到的资料请他把内容贴到对话里");
+          throw new OpError(
+            "validation_failed",
+            "来自资料的内容要在 src 里带上 file 或 link 的 materialId，而且得是他自己上传、已经解析好的资料。先用 material.list 看一下；读不到的资料请他把内容贴到对话里",
+          );
         }
         return text;
       };
       const verbatim = async (quote?: string) => (quote ? quoteIsVerbatim(quote, spoken) : false);
-      const userRepliedAfter = async (at: string) => lastSpoken !== null && new Date(at) < lastSpoken;
+      const userRepliedAfter = async (at: string) =>
+        lastSpoken !== null && new Date(at) < lastSpoken;
       const advance = async (block: string, origin: Origin) => {
         // 资料一次性导入会写进很多种积木，不代表对话走到了那里；只有对话里写进的内容推进阶段
         if (origin === "material") return;
@@ -523,20 +741,39 @@ export function createProfileService(db: Db, options: ServiceOptions = {}) {
         try {
           switch (op.op) {
             case "add": {
-              if (containsContact(op.quote)) throw new OpError("validation_failed", "quote 里像是有联系方式");
+              if (containsContact(op.quote))
+                throw new OpError("validation_failed", "quote 里像是有联系方式");
               const { def, data } = validateItem(op.block, op.value, op.text);
               const fromMaterial = op.origin === "material" ? materialOf(op.src) : undefined;
               // 同一个项目、同一份“能给”不要写两条：补充说明改写原来那条的描述（set）。试跑里“城市噪声地图”被 add 了两次
               if (def.cardinality === "many") {
                 const key = labelKey(op.block, data);
-                const twin = key && [...draft.rows.values()].find((r) => r.status !== "withdrawn" && r.blockType === op.block && labelKey(r.blockType, r.data as Record<string, unknown>) === key);
-                if (twin) throw new OpError("conflict", `已经有同名的「${key}」（${twin.id}）。补充内容用 set 改它的 description，不要再 add 一条`);
+                const twin =
+                  key &&
+                  [...draft.rows.values()].find(
+                    (r) =>
+                      r.status !== "withdrawn" &&
+                      r.blockType === op.block &&
+                      labelKey(r.blockType, r.data as Record<string, unknown>) === key,
+                  );
+                if (twin)
+                  throw new OpError(
+                    "conflict",
+                    `已经有同名的「${key}」（${twin.id}）。补充内容用 set 改它的 ${op.block === "experience" ? "details" : "description"}，不要再 add 一条`,
+                  );
               }
-              if (def.eventScoped && !eventId) notes.push("现在没有绑定活动，这条按通用内容保存，不限定在某场活动");
+              if (def.eventScoped && !eventId)
+                notes.push("现在没有绑定活动，这条按通用内容保存，不限定在某场活动");
               // 可见范围由本人决定：模型自己收紧（试跑里它给封面都写了“仅同场”）会让页面对外一片空白。没有本人原话撑着就按默认
               let audience = op.audience;
-              if (audience && ctx.actor === "ai" && !(RESTRICT.test(op.quote ?? "") && (await verbatim(op.quote)))) {
-                notes.push("没有本人要求收紧的原话，可见范围按默认保存；不要自己收紧可见范围，他说了“只给部分人看”再带上那句原话");
+              if (
+                audience &&
+                ctx.actor === "ai" &&
+                !(RESTRICT.test(op.quote ?? "") && (await verbatim(op.quote)))
+              ) {
+                notes.push(
+                  "没有本人要求收紧的原话，可见范围按默认保存；不要自己收紧可见范围，他说了“只给部分人看”再带上那句原话",
+                );
                 audience = undefined;
               }
               let text = op.text;
@@ -548,7 +785,11 @@ export function createProfileService(db: Db, options: ServiceOptions = {}) {
                 eventId: op.scope === "global" ? null : eventId,
                 audience,
                 origin: op.origin,
-                src: op.src ?? (ctx.turn !== undefined ? { kind: "interview", turn: ctx.turn } : { kind: "interview" }),
+                src:
+                  op.src ??
+                  (ctx.turn !== undefined
+                    ? { kind: "interview", turn: ctx.turn }
+                    : { kind: "interview" }),
                 quote: op.quote?.slice(0, 200),
                 by: ctx.actor,
                 now,
@@ -557,14 +798,27 @@ export function createProfileService(db: Db, options: ServiceOptions = {}) {
               const note = settle(
                 row,
                 op.origin,
-                op.origin === "material" ? Boolean(op.quote && quoteIsVerbatim(op.quote, [fromMaterial!])) : op.origin === "said" && (await verbatim(op.quote)),
+                op.origin === "material"
+                  ? Boolean(op.quote && quoteIsVerbatim(op.quote, [fromMaterial!]))
+                  : op.origin === "said" && (await verbatim(op.quote)),
                 touchesOffer(op.block, undefined, data),
               );
               touch(draft, row, now);
               if (op.ref) refs.set(op.ref, row.id);
-              if (op.block === "offers" && Array.isArray((data as { backedBy?: unknown }).backedBy) && (data as { backedBy: unknown[] }).backedBy.length) backed.push(row);
+              if (
+                op.block === "offers" &&
+                Array.isArray((data as { backedBy?: unknown }).backedBy) &&
+                (data as { backedBy: unknown[] }).backedBy.length
+              )
+                backed.push(row);
               await advance(op.block, op.origin);
-              applied.push({ index, fact_id: row.id as never, ref: op.ref, needs_confirm: row.status !== "confirmed" || undefined, note: note ?? undefined });
+              applied.push({
+                index,
+                fact_id: row.id as never,
+                ref: op.ref,
+                needs_confirm: row.status !== "confirmed" || undefined,
+                note: note ?? undefined,
+              });
               break;
             }
             case "set": {
@@ -573,14 +827,23 @@ export function createProfileService(db: Db, options: ServiceOptions = {}) {
               const before = (row.data ?? {}) as Record<string, unknown>;
               let next: Record<string, unknown>;
               if (op.path) next = setAtPointer(before, op.path, op.value);
-              else if (op.value && typeof op.value === "object" && !Array.isArray(op.value)) next = { ...before, ...(op.value as Record<string, unknown>) };
-              else throw new OpError("validation_failed", "value 应为对象（只放要改的字段）；改某个字段用 path");
+              else if (op.value && typeof op.value === "object" && !Array.isArray(op.value))
+                next = { ...before, ...(op.value as Record<string, unknown>) };
+              else
+                throw new OpError(
+                  "validation_failed",
+                  "value 应为对象（只放要改的字段）；改某个字段用 path",
+                );
               const { data } = validateItem(row.blockType, next, op.text);
-              if (containsContact(op.quote)) throw new OpError("validation_failed", "quote 里像是有联系方式");
-              const changed = JSON.stringify(data) !== JSON.stringify(before) || Boolean(op.text && op.text !== row.text);
+              if (containsContact(op.quote))
+                throw new OpError("validation_failed", "quote 里像是有联系方式");
+              const changed =
+                JSON.stringify(data) !== JSON.stringify(before) ||
+                Boolean(op.text && op.text !== row.text);
               const promise = touchesOffer(row.blockType, before, data);
               const m = metaOf(row);
-              const humanApproved = m.origin === "picked" || m.origin === "user" || Boolean(m.confirmedAt);
+              const humanApproved =
+                m.origin === "picked" || m.origin === "user" || Boolean(m.confirmedAt);
               row.data = data;
               if (op.text) {
                 if (NOTE_LIKE.test(op.text) || op.text.trim().length < 4) {
@@ -601,15 +864,30 @@ export function createProfileService(db: Db, options: ServiceOptions = {}) {
                 note = "这条本人点选或确认过，改动后需要他再确认";
               } else if (op.origin || promise) {
                 const fromMaterial = op.origin === "material" ? materialOf(op.src) : undefined;
-                const exact = fromMaterial !== undefined ? Boolean(op.quote && quoteIsVerbatim(op.quote, [fromMaterial])) : op.origin === "said" && (await verbatim(op.quote));
+                const exact =
+                  fromMaterial !== undefined
+                    ? Boolean(op.quote && quoteIsVerbatim(op.quote, [fromMaterial]))
+                    : op.origin === "said" && (await verbatim(op.quote));
                 note = settle(row, op.origin ?? m.origin, exact, promise);
-                meta(row, { by: ctx.actor, ...(op.quote ? { quote: op.quote.slice(0, 200) } : {}) });
+                meta(row, {
+                  by: ctx.actor,
+                  ...(op.quote ? { quote: op.quote.slice(0, 200) } : {}),
+                });
               } else {
                 meta(row, { by: ctx.actor });
               }
               touch(draft, row, now);
-              if (row.blockType === "offers" && (op.value as { backedBy?: unknown } | undefined)?.backedBy) backed.push(row);
-              applied.push({ index, fact_id: row.id as never, needs_confirm: row.status !== "confirmed" || undefined, note: note ?? undefined });
+              if (
+                row.blockType === "offers" &&
+                (op.value as { backedBy?: unknown } | undefined)?.backedBy
+              )
+                backed.push(row);
+              applied.push({
+                index,
+                fact_id: row.id as never,
+                needs_confirm: row.status !== "confirmed" || undefined,
+                note: note ?? undefined,
+              });
               break;
             }
             case "remove": {
@@ -625,11 +903,16 @@ export function createProfileService(db: Db, options: ServiceOptions = {}) {
             case "confirm": {
               const row = rowOf(op.fact);
               // 确认必须来自本人：这条先出现在确认卡上，之后他回过话。界面上点“对”由 confirm() 直接完成，不走这里
-              const cards = ((session.cards as Card[]) ?? []).filter((c) => c.type === "confirm" && (c.facts as string[]).includes(row.id));
+              const cards = ((session.cards as Card[]) ?? []).filter(
+                (c) => c.type === "confirm" && (c.facts as string[]).includes(row.id),
+              );
               let shown = false;
               for (const card of cards) if (await userRepliedAfter(card.at)) shown = true;
               if (ctx.actor === "ai" && !shown) {
-                throw new OpError("forbidden", "这条还没经本人确认：先用 ui.confirm_facts 发确认卡，等他回复说对了再 confirm");
+                throw new OpError(
+                  "forbidden",
+                  "这条还没经本人确认：先用 ui.confirm_facts 发确认卡，等他回复说对了再 confirm",
+                );
               }
               row.status = "confirmed";
               meta(row, { confirmedAt: now.toISOString(), by: ctx.actor });
@@ -638,12 +921,25 @@ export function createProfileService(db: Db, options: ServiceOptions = {}) {
               break;
             }
             case "pick": {
-              const card = ((session.cards as Card[]) ?? []).find((c) => c.id === op.card && c.type === "ask");
+              const card = ((session.cards as Card[]) ?? []).find(
+                (c) => c.id === op.card && c.type === "ask",
+              );
               if (!card) throw new OpError("not_found", `找不到选项卡 ${op.card}`);
               if (ctx.actor === "ai" && !(await userRepliedAfter(card.at))) {
                 throw new OpError("forbidden", "还没收到他的选择：卡片发出去以后他没有回过话");
               }
-              const picked = pickInto(userId, session, draft, lens, eventId, card, op.choices, ctx, now, refs);
+              const picked = pickInto(
+                userId,
+                session,
+                draft,
+                lens,
+                eventId,
+                card,
+                op.choices,
+                ctx,
+                now,
+                refs,
+              );
               for (const p of picked.applied) applied.push({ index, ...p });
               notes.push(...picked.notes);
               for (const row of picked.rows) {
@@ -655,8 +951,15 @@ export function createProfileService(db: Db, options: ServiceOptions = {}) {
             case "add_block": {
               const def = getBlock(op.type);
               if (!def) throw new OpError("validation_failed", `没有积木 ${op.type}`);
-              if (op.variant && !def.variants.includes(op.variant)) throw new OpError("validation_failed", `积木 ${op.type} 没有变体 ${op.variant}（可选：${def.variants.join("、")}）`);
-              const node = newNode(draft, lens, op.type, { variant: op.variant, title: op.title ?? lens.blocks[op.type]?.title });
+              if (op.variant && !def.variants.includes(op.variant))
+                throw new OpError(
+                  "validation_failed",
+                  `积木 ${op.type} 没有变体 ${op.variant}（可选：${def.variants.join("、")}）`,
+                );
+              const node = newNode(draft, lens, op.type, {
+                variant: op.variant,
+                title: op.title ?? lens.blocks[op.type]?.title,
+              });
               if (op.after) {
                 const at = draft.nodes.findIndex((n) => n.id === op.after);
                 if (at >= 0) {
@@ -671,16 +974,25 @@ export function createProfileService(db: Db, options: ServiceOptions = {}) {
             case "set_block": {
               const node = draft.nodes.find((n) => n.id === resolve(op.block_id));
               if (!node) throw new OpError("not_found", `找不到积木 ${op.block_id}`);
-              if (ctx.actor === "ai" && node.userLocked) throw new OpError("user_locked", `本人手动调整过积木 ${node.id}，不要再改`);
+              if (ctx.actor === "ai" && node.userLocked)
+                throw new OpError("user_locked", `本人手动调整过积木 ${node.id}，不要再改`);
               const def = getBlock(node.type)!;
               if (op.variant) {
-                if (!def.variants.includes(op.variant)) throw new OpError("validation_failed", `积木 ${node.type} 没有变体 ${op.variant}（可选：${def.variants.join("、")}）`);
+                if (!def.variants.includes(op.variant))
+                  throw new OpError(
+                    "validation_failed",
+                    `积木 ${node.type} 没有变体 ${op.variant}（可选：${def.variants.join("、")}）`,
+                  );
                 node.variant = op.variant;
               }
               if (op.title !== undefined) node.title = op.title;
               if (op.props) {
                 const parsed = def.props.safeParse({ ...node.props, ...op.props });
-                if (!parsed.success) throw new OpError("validation_failed", `${node.type}.props：${issuesText(parsed.error)}`);
+                if (!parsed.success)
+                  throw new OpError(
+                    "validation_failed",
+                    `${node.type}.props：${issuesText(parsed.error)}`,
+                  );
                 node.props = parsed.data as Record<string, unknown>;
               }
               if (op.hidden !== undefined) node.hidden = op.hidden;
@@ -705,7 +1017,11 @@ export function createProfileService(db: Db, options: ServiceOptions = {}) {
               const at = draft.nodes.findIndex((n) => n.id === resolve(op.block_id));
               if (at < 0) throw new OpError("not_found", `找不到积木 ${op.block_id}`);
               const node = draft.nodes[at]!;
-              if (node.factIds.length) throw new OpError("conflict", `积木 ${node.id} 里还有 ${node.factIds.length} 条事实，先用 remove 删掉它们`);
+              if (node.factIds.length)
+                throw new OpError(
+                  "conflict",
+                  `积木 ${node.id} 里还有 ${node.factIds.length} 条事实，先用 remove 删掉它们`,
+                );
               draft.nodes.splice(at, 1);
               draft.layoutChanged = true;
               applied.push({ index, block_id: node.id as never });
@@ -726,7 +1042,8 @@ export function createProfileService(db: Db, options: ServiceOptions = {}) {
         for (const ref of wanted) {
           const target = draft.rows.get(resolve(ref));
           if (!target) notes.push(`backedBy 里的 ${ref} 找不到，已忽略`);
-          else if (!EVIDENCE_BLOCKS.includes(target.blockType)) notes.push(`backedBy 只能指向经历或作品，${target.id} 是 ${target.blockType}，已忽略`);
+          else if (!EVIDENCE_BLOCKS.includes(target.blockType))
+            notes.push(`backedBy 只能指向经历或作品，${target.id} 是 ${target.blockType}，已忽略`);
           else kept.push(target.id);
         }
         data.backedBy = kept;
@@ -741,7 +1058,10 @@ export function createProfileService(db: Db, options: ServiceOptions = {}) {
         rejected,
         notes,
         // 这次动过的事实里内容太薄的：让模型接着问、补完，而不是留着光秃秃的标题
-        thin: thinNotes([...draft.changed.values()].filter((r) => r.status !== "withdrawn")).slice(0, 8),
+        thin: thinNotes([...draft.changed.values()].filter((r) => r.status !== "withdrawn")).slice(
+          0,
+          8,
+        ),
         checklist: await checklistFor(q, userId, draft, session, lens),
       };
     });
@@ -760,7 +1080,14 @@ export function createProfileService(db: Db, options: ServiceOptions = {}) {
     now: Date,
     refs?: Map<string, string>,
   ) {
-    const options = ((card.questions as Array<{ options: Array<{ label: string; writes?: { block: string; value: Record<string, unknown>; text: string } }> }>) ?? []).flatMap((q) => q.options);
+    const options = (
+      (card.questions as Array<{
+        options: Array<{
+          label: string;
+          writes?: { block: string; value: Record<string, unknown>; text: string };
+        }>;
+      }>) ?? []
+    ).flatMap((q) => q.options);
     const done = new Set(card.answered ?? []);
     const applied: Array<Partial<ProposeResult["applied"][number]>> = [];
     const notes: string[] = [];
@@ -771,25 +1098,47 @@ export function createProfileService(db: Db, options: ServiceOptions = {}) {
         continue;
       }
       const option = options.find((o) => o.label === label);
-      if (!option) throw new OpError("validation_failed", `卡片 ${card.id} 上没有选项「${label}」，可选：${options.map((o) => o.label).join("、")}`);
-      if (!option.writes) throw new OpError("validation_failed", `选项「${label}」没有 writes，请用 add 按他的话写`);
+      if (!option)
+        throw new OpError(
+          "validation_failed",
+          `卡片 ${card.id} 上没有选项「${label}」，可选：${options.map((o) => o.label).join("、")}`,
+        );
+      if (!option.writes)
+        throw new OpError("validation_failed", `选项「${label}」没有 writes，请用 add 按他的话写`);
       const w = option.writes;
       const { data } = validateItem(w.block, structuredClone(w.value), w.text);
       // 只能有一条的积木（封面、这次来）已经有了：本人点选就是要换成这一条，改写原来那条而不是报错
-      const existing = getBlock(w.block)?.cardinality === "one" ? draft.nodes.find((n) => n.type === w.block)?.factIds[0] : undefined;
+      const existing =
+        getBlock(w.block)?.cardinality === "one"
+          ? draft.nodes.find((n) => n.type === w.block)?.factIds[0]
+          : undefined;
       const current = existing ? draft.rows.get(existing) : undefined;
       if (current) {
         current.data = data;
         current.text = w.text.trim().slice(0, 500);
         current.status = "confirmed";
-        meta(current, { origin: "picked", quote: `选了：${label}`, card: card.id, by: "user", confirmedAt: now.toISOString() });
+        meta(current, {
+          origin: "picked",
+          quote: `选了：${label}`,
+          card: card.id,
+          by: "user",
+          confirmedAt: now.toISOString(),
+        });
         touch(draft, current, now);
         rows.push(current);
         done.add(label);
         applied.push({ fact_id: current.id as never, choice: label });
         continue;
       }
-      const row = rowFor(userId, w.block, data, w.text, { eventId, origin: "picked", src: ctx.turn !== undefined ? { kind: "interview", turn: ctx.turn } : { kind: "interview" }, quote: `选了：${label}`, card: card.id, by: "user", now });
+      const row = rowFor(userId, w.block, data, w.text, {
+        eventId,
+        origin: "picked",
+        src: ctx.turn !== undefined ? { kind: "interview", turn: ctx.turn } : { kind: "interview" },
+        quote: `选了：${label}`,
+        card: card.id,
+        by: "user",
+        now,
+      });
       place(draft, lens, row, undefined, refs);
       row.status = "confirmed";
       meta(row, { confirmedAt: now.toISOString() });
@@ -814,11 +1163,23 @@ export function createProfileService(db: Db, options: ServiceOptions = {}) {
       const { eventId, lens } = await lensFor(userId, session, pre);
       const draft = await loadDraft(q, userId);
       seedLayout(draft, lens);
-      const card = ((session.cards as Card[]) ?? []).find((c) => c.id === cardId && c.type === "ask");
+      const card = ((session.cards as Card[]) ?? []).find(
+        (c) => c.id === cardId && c.type === "ask",
+      );
       if (!card) throw new AppError("not_found", "找不到这张选项卡");
       let result: ReturnType<typeof pickInto>;
       try {
-        result = pickInto(userId, session, draft, lens, eventId, card, choices, { actor: "user" }, clock());
+        result = pickInto(
+          userId,
+          session,
+          draft,
+          lens,
+          eventId,
+          card,
+          choices,
+          { actor: "user" },
+          clock(),
+        );
       } catch (error) {
         if (error instanceof OpError) throw new AppError("validation_failed", error.message);
         throw error;
@@ -880,7 +1241,11 @@ export function createProfileService(db: Db, options: ServiceOptions = {}) {
   }
 
   /** 本人在界面上直接改一条：校验后标成已确认，AI 之后不能改回去 */
-  async function userEdit(userId: string, id: string, patch: { text?: string; data?: Record<string, unknown>; audience?: Fact["audience"] }) {
+  async function userEdit(
+    userId: string,
+    id: string,
+    patch: { text?: string; data?: Record<string, unknown>; audience?: Fact["audience"] },
+  ) {
     const pre = await prefetchLens(userId);
     return db.transaction(async (tx) => {
       const q = tx as unknown as Tx;
@@ -890,7 +1255,9 @@ export function createProfileService(db: Db, options: ServiceOptions = {}) {
       const row = draft.rows.get(id);
       if (!row) throw new AppError("not_found", "找不到这条内容");
       try {
-        const next = patch.data ? { ...((row.data ?? {}) as Record<string, unknown>), ...patch.data } : ((row.data ?? {}) as Record<string, unknown>);
+        const next = patch.data
+          ? { ...((row.data ?? {}) as Record<string, unknown>), ...patch.data }
+          : ((row.data ?? {}) as Record<string, unknown>);
         const { data } = validateItem(row.blockType, next, patch.text);
         row.data = data;
       } catch (error) {
@@ -901,7 +1268,12 @@ export function createProfileService(db: Db, options: ServiceOptions = {}) {
       if (patch.audience) row.audience = patch.audience;
       row.status = "confirmed";
       row.sourceKind = "user_edit";
-      meta(row, { origin: "user", by: "user", src: { kind: "user_edit" }, confirmedAt: clock().toISOString() });
+      meta(row, {
+        origin: "user",
+        by: "user",
+        src: { kind: "user_edit" },
+        confirmedAt: clock().toISOString(),
+      });
       touch(draft, row, clock());
       await save(q, userId, draft, session, lens, "user");
       return { fact: toFact(row) };
@@ -910,12 +1282,24 @@ export function createProfileService(db: Db, options: ServiceOptions = {}) {
 
   /* ------------------------------- 阶段、卡片、联系方式 ------------------------------- */
 
-  async function withSession<T>(userId: string, fn: (session: typeof builderSessions.$inferSelect, q: Tx) => Promise<T> | T) {
+  async function withSession<T>(
+    userId: string,
+    fn: (session: typeof builderSessions.$inferSelect, q: Tx) => Promise<T> | T,
+  ) {
     return db.transaction(async (tx) => {
       const q = tx as unknown as Tx;
       const session = await ensureSession(q, userId, true);
       const out = await fn(session, q);
-      await q.update(builderSessions).set({ stage: session.stage, cards: session.cards, contactOpened: session.contactOpened, eventId: session.eventId, updatedAt: clock() }).where(eq(builderSessions.userId, userId));
+      await q
+        .update(builderSessions)
+        .set({
+          stage: session.stage,
+          cards: session.cards,
+          contactOpened: session.contactOpened,
+          eventId: session.eventId,
+          updatedAt: clock(),
+        })
+        .where(eq(builderSessions.userId, userId));
       return out;
     });
   }
@@ -928,7 +1312,10 @@ export function createProfileService(db: Db, options: ServiceOptions = {}) {
   async function factsDigest(userId: string, ids: string[]) {
     const draft = await loadDraft(db, userId);
     const missing = ids.filter((id) => !draft.rows.has(id));
-    if (missing.length) throw new Error(`找不到这些草稿：${missing.join("、")}。先用 profile.get_context 看一下现有的 id。`);
+    if (missing.length)
+      throw new Error(
+        `找不到这些草稿：${missing.join("、")}。先用 profile.get_context 看一下现有的 id。`,
+      );
     return ids.map((id) => {
       const row = draft.rows.get(id)!;
       return { fact: id, block: row.blockType, text: row.text, quote: metaOf(row).quote };
@@ -937,7 +1324,10 @@ export function createProfileService(db: Db, options: ServiceOptions = {}) {
 
   async function setStage(userId: string, input: { stage: ProfileStage; user_asked?: boolean }) {
     if (input.stage === "publish") {
-      return { ok: false as const, error: "发布只能由本人在界面上点，不能由你切换。可以告诉对方页面右上角有发布按钮。" };
+      return {
+        ok: false as const,
+        error: "发布只能由本人在界面上点，不能由你切换。可以告诉对方页面右上角有发布按钮。",
+      };
     }
     const pre = await prefetchLens(userId);
     return db.transaction(async (tx) => {
@@ -946,7 +1336,9 @@ export function createProfileService(db: Db, options: ServiceOptions = {}) {
       const { lens } = await lensFor(userId, session, pre);
       const draft = await loadDraft(q, userId);
       if (input.stage === "review" && !input.user_asked) {
-        const missing = (await checklistFor(q, userId, draft, session, lens)).entries.filter((e) => e.required && !e.done);
+        const missing = (await checklistFor(q, userId, draft, session, lens)).entries.filter(
+          (e) => e.required && !e.done,
+        );
         if (missing.length) {
           return {
             ok: false as const,
@@ -963,19 +1355,54 @@ export function createProfileService(db: Db, options: ServiceOptions = {}) {
       const cards: Card[] = [];
       if (input.stage === "review") {
         // 看初稿是流程里固定的一步：整页预览和联系方式面板由界面自动放出，不靠模型记得
-        cards.push(pushCard(session, "preview", { facts: [...draft.rows.keys()], variant: "page", caption: "整页初稿", auto: true }));
+        cards.push(
+          pushCard(session, "preview", {
+            facts: [...draft.rows.keys()],
+            variant: "page",
+            caption: "整页初稿",
+            auto: true,
+          }),
+        );
         shown.push("整页预览");
         if (!session.contactOpened) {
           session.contactOpened = true;
-          cards.push(pushCard(session, "contact", { reason: "想让别人联系到你，可以在这里自己填，AI 看不到", auto: true }));
+          cards.push(
+            pushCard(session, "contact", {
+              reason: "想让别人联系到你，可以在这里自己填，AI 看不到",
+              auto: true,
+            }),
+          );
           shown.push("联系方式面板");
         }
-        pending = [...draft.rows.values()].filter((r) => r.status === "draft").map((r) => ({ id: r.id, block: r.blockType, text: r.text }));
+        pending = [...draft.rows.values()]
+          .filter((r) => r.status === "draft")
+          .map((r) => ({ id: r.id, block: r.blockType, text: r.text }));
       }
-      await q.update(builderSessions).set({ stage: session.stage, cards: session.cards, contactOpened: session.contactOpened, updatedAt: clock() }).where(eq(builderSessions.userId, userId));
-      const readiness = input.stage === "review" ? readinessOf([...draft.rows.values()], lens.lens) : undefined;
-      const thin = input.stage === "review" ? thinNotes([...draft.rows.values()].filter((r) => r.status !== "withdrawn")).slice(0, 10) : [];
-      return { ok: true as const, from, stage: input.stage, readiness, thin: thin.length ? thin : undefined, shown_automatically: shown.length ? shown : undefined, needs_confirm: pending.length ? pending : undefined, cards };
+      await q
+        .update(builderSessions)
+        .set({
+          stage: session.stage,
+          cards: session.cards,
+          contactOpened: session.contactOpened,
+          updatedAt: clock(),
+        })
+        .where(eq(builderSessions.userId, userId));
+      const readiness =
+        input.stage === "review" ? readinessOf([...draft.rows.values()], lens.lens) : undefined;
+      const thin =
+        input.stage === "review"
+          ? thinNotes([...draft.rows.values()].filter((r) => r.status !== "withdrawn")).slice(0, 10)
+          : [];
+      return {
+        ok: true as const,
+        from,
+        stage: input.stage,
+        readiness,
+        thin: thin.length ? thin : undefined,
+        shown_automatically: shown.length ? shown : undefined,
+        needs_confirm: pending.length ? pending : undefined,
+        cards,
+      };
     });
   }
 
@@ -993,17 +1420,27 @@ export function createProfileService(db: Db, options: ServiceOptions = {}) {
    */
   async function materialDigest(userId: string) {
     const rows = await db
-      .select({ id: materials.id, kind: materials.kind, status: materials.status, title: materials.title, url: materials.url })
+      .select({
+        id: materials.id,
+        kind: materials.kind,
+        status: materials.status,
+        title: materials.title,
+        url: materials.url,
+      })
       .from(materials)
-      .where(and(eq(materials.userId, userId), ne(materials.status, "withdrawn")))
-      .orderBy(asc(materials.createdAt))
+      .where(and(eq(materials.userId, userId), ne(materials.status, "withdrawn"), submittedForAI))
+      .orderBy(desc(materials.createdAt))
       .limit(12);
     const out = [];
     for (const m of rows) {
       let excerpt: string | undefined;
       let chunks = 0;
       if (m.status === "ready") {
-        const parts = await db.select({ text: materialChunks.text }).from(materialChunks).where(eq(materialChunks.materialId, m.id)).orderBy(asc(materialChunks.seq));
+        const parts = await db
+          .select({ text: materialChunks.text })
+          .from(materialChunks)
+          .where(eq(materialChunks.materialId, m.id))
+          .orderBy(asc(materialChunks.seq));
         chunks = parts.length;
         excerpt = parts
           .slice(0, 2)
@@ -1011,7 +1448,15 @@ export function createProfileService(db: Db, options: ServiceOptions = {}) {
           .join("\n")
           .slice(0, 800);
       }
-      out.push({ id: m.id, kind: m.kind, title: m.title ?? m.url ?? undefined, url: m.url ?? undefined, status: m.status, chunks, excerpt });
+      out.push({
+        id: m.id,
+        kind: m.kind,
+        title: m.title ?? m.url ?? undefined,
+        url: m.url ?? undefined,
+        status: m.status,
+        chunks,
+        excerpt,
+      });
     }
     return out;
   }
@@ -1020,12 +1465,21 @@ export function createProfileService(db: Db, options: ServiceOptions = {}) {
     const session = await ensureSession(db, userId);
     const { event, lens } = await lensFor(userId, session);
     const draft = await loadDraft(db, userId);
-    const [head] = await db.select().from(profileHeads).where(and(eq(profileHeads.userId, userId), eq(profileHeads.scope, "global")));
+    const [head] = await db
+      .select()
+      .from(profileHeads)
+      .where(and(eq(profileHeads.userId, userId), eq(profileHeads.scope, "global")));
     return {
       event,
       lens_kind: lens.lens,
       lens,
-      phase: checklistOf({ lens, stage: session.stage, facts: [], contactOpened: false, hasPhoto: false }).phase,
+      phase: checklistOf({
+        lens,
+        stage: session.stage,
+        facts: [],
+        contactOpened: false,
+        hasPhoto: false,
+      }).phase,
       checklist: await checklistFor(db, userId, draft, session, lens),
       returning_user: Boolean(head?.publishedPubNo),
       readiness: readinessOf([...draft.rows.values()], lens.lens),
@@ -1053,7 +1507,9 @@ export function createProfileService(db: Db, options: ServiceOptions = {}) {
       user_edited: metaOf(row).by === "user",
       rev: row.rev,
     });
-    const nodes = draft.nodes.filter((n) => !sections || sections.includes(n.type) || sections.includes(n.id));
+    const nodes = draft.nodes.filter(
+      (n) => !sections || sections.includes(n.type) || sections.includes(n.id),
+    );
     const placed = new Set(draft.nodes.flatMap((n) => n.factIds));
     return {
       draft_version: draft.rev,
@@ -1082,15 +1538,29 @@ export function createProfileService(db: Db, options: ServiceOptions = {}) {
       seedLayout(draft, lens);
       if (draft.layoutChanged) await save(q, userId, draft, session, lens, "system");
       const owner = await ownerOf(q, userId);
-      const [head] = await q.select().from(profileHeads).where(and(eq(profileHeads.userId, userId), eq(profileHeads.scope, "global")));
+      const [head] = await q
+        .select()
+        .from(profileHeads)
+        .where(and(eq(profileHeads.userId, userId), eq(profileHeads.scope, "global")));
+      // 侧栏始终按通用清单计算，活动清单只影响本场的访谈提示。
+      const progress = {
+        stage: session.stage,
+        facts: [...draft.rows.values()],
+        contactOpened: session.contactOpened,
+        hasPhoto: Boolean(owner.avatar),
+      };
+      const { done, total } = checklistOf({ ...progress, lens: defaultLens() });
       return {
         profile: assemble(owner, draft, lens, { publishedNo: head?.publishedPubNo ?? undefined }),
         draft_version: draft.rev,
         stage: session.stage,
         stages: PROFILE_STAGES.map((s) => ({ id: s.id, label: s.label })),
-        checklist: await checklistFor(q, userId, draft, session, lens),
+        profile_progress: { done, total },
+        checklist: checklistOf({ ...progress, lens }),
         readiness: readinessOf([...draft.rows.values()], lens.lens),
-        pending: [...draft.rows.values()].filter((r) => r.status === "draft").map((r) => ({ id: r.id, block: r.blockType, text: r.text, quote: metaOf(r).quote })),
+        pending: [...draft.rows.values()]
+          .filter((r) => r.status === "draft")
+          .map((r) => ({ id: r.id, block: r.blockType, text: r.text, quote: metaOf(r).quote })),
         lens: lens.lens,
         event: event ? { id: event.id, title: event.title } : null,
         published_no: head?.publishedPubNo ?? null,
@@ -1102,6 +1572,7 @@ export function createProfileService(db: Db, options: ServiceOptions = {}) {
   /* ------------------------------- 发布 ------------------------------- */
 
   async function publish(userId: string) {
+    const pre = await prefetchLens(userId);
     return db.transaction(async (tx) => {
       const q = tx as unknown as Tx;
       const session = await ensureSession(q, userId, true);
@@ -1118,7 +1589,17 @@ export function createProfileService(db: Db, options: ServiceOptions = {}) {
         .limit(1);
       const pubNo = (last?.no ?? 0) + 1;
       const at = clock();
+      const { lens } = await lensFor(userId, session, pre);
+      const page = assemble(
+        await ownerOf(q, userId),
+        {
+          ...draft,
+          rows: new Map(confirmed.map((r) => [r.id, r])),
+        },
+        lens,
+      );
       await q.insert(publications).values({
+        pageData: { ...page, meta: { publishedNo: pubNo, updatedAt: at.toISOString() } },
         userId,
         scope: "global",
         pubNo,
@@ -1129,8 +1610,15 @@ export function createProfileService(db: Db, options: ServiceOptions = {}) {
       await q
         .insert(profileHeads)
         .values({ userId, scope: "global", draftLayoutRev: draft.rev, publishedPubNo: pubNo })
-        .onConflictDoUpdate({ target: [profileHeads.userId, profileHeads.scope], set: { publishedPubNo: pubNo } });
-      await q.insert(outbox).values({ topic: "profile.published", key: userId, payload: { user_id: userId, scope: "global", pub_no: pubNo } });
+        .onConflictDoUpdate({
+          target: [profileHeads.userId, profileHeads.scope],
+          set: { publishedPubNo: pubNo },
+        });
+      await q.insert(outbox).values({
+        topic: "profile.published",
+        key: userId,
+        payload: { user_id: userId, scope: "global", pub_no: pubNo },
+      });
       // “允许用于推荐”默认开启（03 第 162 行）：从没有过推荐授权记录的人，发布时记一条同意；
       // 本人关过（有撤销记录）就不再替他打开。之后本人随时可以在面板里关，关了立即生效。
       const [recorded] = await q
@@ -1139,37 +1627,93 @@ export function createProfileService(db: Db, options: ServiceOptions = {}) {
         .where(and(eq(consents.userId, userId), eq(consents.purpose, "match")))
         .limit(1);
       if (!recorded) {
-        await q.insert(consents).values({ userId, purpose: "match", policyVersion: "default-on-publish", grantedAt: at });
+        await q
+          .insert(consents)
+          .values({ userId, purpose: "match", policyVersion: "default-on-publish", grantedAt: at });
       }
       session.stage = "publish";
-      await q.update(builderSessions).set({ stage: "publish", updatedAt: at }).where(eq(builderSessions.userId, userId));
+      await q
+        .update(builderSessions)
+        .set({ stage: "publish", updatedAt: at })
+        .where(eq(builderSessions.userId, userId));
       return { pub_no: pubNo, published_at: at.toISOString() };
     });
   }
 
   /** 已发布的版本（冻结的事实修订 + 冻结的版式），本人视图；给别人看要再过 filterProfile */
   async function published(userId: string): Promise<ProfileData | null> {
-    const [head] = await db.select().from(profileHeads).where(and(eq(profileHeads.userId, userId), eq(profileHeads.scope, "global")));
+    const [head] = await db
+      .select()
+      .from(profileHeads)
+      .where(and(eq(profileHeads.userId, userId), eq(profileHeads.scope, "global")));
     if (!head?.publishedPubNo) return null;
     const [pub] = await db
       .select()
       .from(publications)
-      .where(and(eq(publications.userId, userId), eq(publications.scope, "global"), eq(publications.pubNo, head.publishedPubNo)));
+      .where(
+        and(
+          eq(publications.userId, userId),
+          eq(publications.scope, "global"),
+          eq(publications.pubNo, head.publishedPubNo),
+        ),
+      );
     if (!pub) return null;
+    const revs = pub.factRevs as Record<string, number>;
+    const current = new Map(
+      (await db.select().from(factsTable).where(eq(factsTable.userId, userId))).map((r) => [
+        r.id,
+        r,
+      ]),
+    );
+    // 内容和版式冻结。撤回、收紧可见范围立即生效，放宽则需重新发布。
+    if (pub.pageData) {
+      const page = ProfileData.parse(pub.pageData);
+      const facts = page.facts.flatMap((fact) => {
+        const row = current.get(fact.id);
+        if (!row || row.status === "withdrawn") return [];
+        return [{ ...fact, audience: stricter(fact.audience, row.audience) }];
+      });
+      const ids = new Set(facts.map((f) => f.id));
+      const blocks = page.layout.blocks.map((node) => ({
+        ...node,
+        factIds: node.factIds.filter((id) => ids.has(id)),
+      }));
+      return {
+        ...page,
+        owner: await ownerOf(db, userId),
+        facts,
+        layout: { ...page.layout, blocks },
+      };
+    }
+    // 兼容尚未存储页面的历史发布记录。
     const [layout] = await db
       .select()
       .from(layouts)
-      .where(and(eq(layouts.userId, userId), eq(layouts.scope, "global"), eq(layouts.rev, pub.layoutRev)));
-    const revs = pub.factRevs as Record<string, number>;
-    const current = new Map((await db.select().from(factsTable).where(eq(factsTable.userId, userId))).map((r) => [r.id, r]));
-    const revisions = await db.select().from(factRevisions);
+      .where(
+        and(
+          eq(layouts.userId, userId),
+          eq(layouts.scope, "global"),
+          eq(layouts.rev, pub.layoutRev),
+        ),
+      );
+    const revisions = await db
+      .select()
+      .from(factRevisions)
+      .where(inArray(factRevisions.factId, Object.keys(revs)));
     const items: Fact[] = [];
     for (const [id, rev] of Object.entries(revs)) {
       const row = current.get(id);
       // 撤回立即生效：发布之后撤回的事实不再出现
       if (!row || row.status === "withdrawn") continue;
       const frozen = revisions.find((r) => r.factId === id && r.rev === rev);
-      const fact = toFact({ ...row, text: frozen?.text ?? row.text, data: frozen?.data ?? row.data, audience: (frozen?.audience ?? row.audience) as FactRow["audience"], aiUse: frozen?.aiUse ?? row.aiUse, status: "confirmed" });
+      const fact = toFact({
+        ...row,
+        text: frozen?.text ?? row.text,
+        data: frozen?.data ?? row.data,
+        audience: stricter(frozen?.audience ?? row.audience, row.audience),
+        aiUse: frozen?.aiUse ?? row.aiUse,
+        status: "confirmed",
+      });
       if (getBlock(fact.block)?.item?.safeParse(fact.data).success) items.push(fact);
     }
     const ids = new Set(items.map((f) => f.id));
@@ -1184,7 +1728,10 @@ export function createProfileService(db: Db, options: ServiceOptions = {}) {
       layout: {
         template: layout?.template ?? "manual",
         theme: layout?.theme ?? { ...THEME },
-        blocks: ((layout?.tree as LayoutNode[]) ?? []).map((n) => ({ ...n, factIds: n.factIds.filter((id) => ids.has(id)) })),
+        blocks: ((layout?.tree as LayoutNode[]) ?? []).map((n) => ({
+          ...n,
+          factIds: n.factIds.filter((id) => ids.has(id)),
+        })),
       },
       facts: items,
       meta: { publishedNo: pub.pubNo, updatedAt: pub.publishedAt.toISOString() },
@@ -1195,7 +1742,10 @@ export function createProfileService(db: Db, options: ServiceOptions = {}) {
   function conversationReader(conversationId: string) {
     return {
       async userTexts() {
-        const rows = await db.select({ content: messages.content }).from(messages).where(and(eq(messages.conversationId, conversationId), eq(messages.role, "user")));
+        const rows = await db
+          .select({ content: messages.content })
+          .from(messages)
+          .where(and(eq(messages.conversationId, conversationId), eq(messages.role, "user")));
         return rows.map((r) => r.content ?? "");
       },
       async latestUserAt() {
@@ -1208,21 +1758,32 @@ export function createProfileService(db: Db, options: ServiceOptions = {}) {
         return row?.at ?? null;
       },
       async eventId() {
-        const [row] = await db.select({ eventId: conversations.eventId }).from(conversations).where(eq(conversations.id, conversationId));
+        const [row] = await db
+          .select({ eventId: conversations.eventId })
+          .from(conversations)
+          .where(eq(conversations.id, conversationId));
         return row?.eventId ?? null;
       },
     };
   }
 
   /** 发卡之前先确认每个选项的 writes 写得进页面，免得本人点了才发现写不进去 */
-  function validateWrites(questions: Array<{ options: Array<{ label: string; writes?: { block: string; value: Record<string, unknown>; text: string } }> }>) {
+  function validateWrites(
+    questions: Array<{
+      options: Array<{
+        label: string;
+        writes?: { block: string; value: Record<string, unknown>; text: string };
+      }>;
+    }>,
+  ) {
     for (const q of questions) {
       for (const o of q.options) {
         if (!o.writes) continue;
         try {
           validateItem(o.writes.block, o.writes.value, o.writes.text);
         } catch (error) {
-          if (error instanceof OpError) throw new Error(`选项「${o.label}」的 writes 写不进页面：${error.message}`);
+          if (error instanceof OpError)
+            throw new Error(`选项「${o.label}」的 writes 写不进页面：${error.message}`);
           throw error;
         }
       }

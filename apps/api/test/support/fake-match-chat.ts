@@ -100,4 +100,3 @@ export function fakeChat(options: { concepts?: string[] } = {}) {
   };
   return { chat, sent };
 }
-

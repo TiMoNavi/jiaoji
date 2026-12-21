@@ -54,18 +54,31 @@ export function createProfileModule(
       throw new AppError("bad_request", "请求体必须是 JSON");
     });
     const result = schema.safeParse(value);
-    if (!result.success) throw new AppError("validation_failed", "请检查填写的内容", result.error.issues);
+    if (!result.success)
+      throw new AppError("validation_failed", "请检查填写的内容", result.error.issues);
     return result.data;
   }
 
   /** 同一场活动的有效成员；返回共同的活动（给访客视图当 eventId） */
   async function sharedEvent(a: string, b: string): Promise<string | null> {
-    const mine = await db.select({ id: eventMembers.eventId }).from(eventMembers).where(and(eq(eventMembers.userId, a), eq(eventMembers.state, "active")));
+    const mine = await db
+      .select({ id: eventMembers.eventId })
+      .from(eventMembers)
+      .where(and(eq(eventMembers.userId, a), eq(eventMembers.state, "active")));
     if (!mine.length) return null;
     const [hit] = await db
       .select({ id: eventMembers.eventId })
       .from(eventMembers)
-      .where(and(eq(eventMembers.userId, b), eq(eventMembers.state, "active"), inArray(eventMembers.eventId, mine.map((r) => r.id))))
+      .where(
+        and(
+          eq(eventMembers.userId, b),
+          eq(eventMembers.state, "active"),
+          inArray(
+            eventMembers.eventId,
+            mine.map((r) => r.id),
+          ),
+        ),
+      )
       .limit(1);
     return hit?.id ?? null;
   }
@@ -76,7 +89,10 @@ export function createProfileModule(
       .where(
         and(
           eq(contactGrants.status, "accepted"),
-          or(and(eq(contactGrants.requesterId, a), eq(contactGrants.targetId, b)), and(eq(contactGrants.requesterId, b), eq(contactGrants.targetId, a))),
+          or(
+            and(eq(contactGrants.requesterId, a), eq(contactGrants.targetId, b)),
+            and(eq(contactGrants.requesterId, b), eq(contactGrants.targetId, a)),
+          ),
         ),
       )
       .limit(1);
@@ -85,7 +101,15 @@ export function createProfileModule(
 
   const register: ApiModule = (api: Hono) => {
     for (const path of ["/me/profile/*"]) {
-      api.use(path, bodyLimit({ maxSize: 64 * 1024, onError: () => { throw new AppError("payload_too_large", "内容太长了"); } }));
+      api.use(
+        path,
+        bodyLimit({
+          maxSize: 64 * 1024,
+          onError: () => {
+            throw new AppError("payload_too_large", "内容太长了");
+          },
+        }),
+      );
       api.use(path, async (c, next) => {
         c.header("Cache-Control", "no-store");
         await next();
@@ -140,17 +164,22 @@ export function createProfileModule(
       else if (viewerId) {
         const eventId = await sharedEvent(viewerId, owner.id);
         shared = eventId !== null;
-        if (await connected(viewerId, owner.id)) viewer = { kind: "connected", ...(eventId ? { eventId } : {}) } as Viewer;
+        if (await connected(viewerId, owner.id))
+          viewer = { kind: "connected", ...(eventId ? { eventId } : {}) } as Viewer;
         else if (eventId) viewer = { kind: "event", eventId };
         else viewer = { kind: "member" };
       }
       // 未成年人的主页只对同场活动的人开放（D5）
       const age = AgeBand.safeParse(owner.ageBand);
-      if (viewer.kind !== "owner" && owner.ageBand !== "adult" && !shared) throw new AppError("not_found", "没有这个主页");
+      if (viewer.kind !== "owner" && owner.ageBand !== "adult" && !shared)
+        throw new AppError("not_found", "没有这个主页");
       const published = await service.published(owner.id);
       if (!published) throw new AppError("not_found", "这位还没有发布画像");
       return c.json({
-        profile: filterProfile(published, viewer, { ownerAgeBand: age.success ? age.data : "unknown", sharedEvent: shared }),
+        profile: filterProfile(published, viewer, {
+          ownerAgeBand: age.success ? age.data : "unknown",
+          sharedEvent: shared,
+        }),
         viewer: viewer.kind,
       });
     });

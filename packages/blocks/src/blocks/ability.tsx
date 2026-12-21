@@ -29,9 +29,9 @@ const STAGE: Record<string, string> = {
 };
 
 /**
- * 经历：时间轴。每段是“时间地点 / 组织 / 角色 / 要点 / 核心资源”，有配图时图在右侧（占 40%），
+ * 经历：时间轴。每段是“时间地点 / 角色 / 要点 / 核心资源”，有配图时图在右侧（占 40%），
  * 没有配图文字占满整行——时间轴本身就是结构，不需要图来撑。
- * 变体：timeline（默认）、compact（只留组织和角色）、cards（两列）。
+ * 变体：timeline（默认）、compact（只留角色和时间地点）、cards（两列）。
  */
 export function Experience({ section, ctx, variant, props }: BlockProps) {
   const p = props as ExperienceProps;
@@ -57,16 +57,13 @@ export function Experience({ section, ctx, variant, props }: BlockProps) {
                   {d.location}
                 </p>
               ) : null}
-              <h3 className="jp-xp-org">
-                {d.organization}
-                <DraftMark show={ctx.ownerView && f.status === "draft"} />
-              </h3>
-              <p className="jp-xp-role">
+              <h3 className="jp-xp-title">
                 {d.title}
                 {d.contribution ? (
                   <span className="jp-xp-contrib">{CONTRIBUTION[d.contribution]}</span>
                 ) : null}
-              </p>
+                <DraftMark show={ctx.ownerView && f.status === "draft"} />
+              </h3>
               {!compact && d.details.length > 0 ? (
                 <ul className="jp-xp-details">
                   {d.details.map((line, i) => (

@@ -23,7 +23,11 @@ export function useMatchConsent(published: boolean) {
       (data) => {
         const match = data.consents.filter((c) => c.purpose === "match");
         const granted = match.some((c) => !c.revokedAt);
-        server.current = { recorded: match.length > 0, granted, version: data.policy_versions.match };
+        server.current = {
+          recorded: match.length > 0,
+          granted,
+          version: data.policy_versions.match,
+        };
         // 已发布却从没勾选过：当作没开，不替本人默认打开
         setOn(match.length > 0 || published ? granted : true);
         setReady(true);
@@ -38,18 +42,37 @@ export function useMatchConsent(published: boolean) {
     const current = server.current;
     if (!current) return;
     if (current.recorded ? current.granted === value : !value && !current.granted) return;
-    await api("/account/consents/match", "PATCH", value ? { granted: true, policy_version: current.version } : { granted: false });
+    await api(
+      "/account/consents/match",
+      "PATCH",
+      value ? { granted: true, policy_version: current.version } : { granted: false },
+    );
     server.current = { ...current, recorded: true, granted: value };
   }, []);
 
   return { on, ready, setOn, save };
 }
 
-export function MatchConsentBox({ on, ready, onChange, busy }: { on: boolean; ready: boolean; onChange: (value: boolean) => void; busy?: boolean }) {
+export function MatchConsentBox({
+  on,
+  ready,
+  onChange,
+  busy,
+}: {
+  on: boolean;
+  ready: boolean;
+  onChange: (value: boolean) => void;
+  busy?: boolean;
+}) {
   if (!ready) return null;
   return (
     <label className="pp-consent">
-      <input type="checkbox" checked={on} disabled={busy} onChange={(event) => onChange(event.target.checked)} />
+      <input
+        type="checkbox"
+        checked={on}
+        disabled={busy}
+        onChange={(event) => onChange(event.target.checked)}
+      />
       <span>
         允许同场的人用 AI 找到我<small>联系方式不参与，可随时关闭</small>
       </span>

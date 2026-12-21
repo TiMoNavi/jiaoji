@@ -14,8 +14,12 @@ export function AmberRuntime({ rootId }: { rootId: string }) {
     if (!root) return;
     const sidebar = root.querySelector<HTMLElement>("#sidebar");
     const links = new Map<string, Element>();
-    root.querySelectorAll<HTMLAnchorElement>("#contents a").forEach((a) => links.set(a.hash.slice(1), a));
-    const sections = [...links.keys()].map((id) => root.querySelector(`#${CSS.escape(id)}`)).filter((n): n is Element => !!n);
+    root
+      .querySelectorAll<HTMLAnchorElement>("#contents a")
+      .forEach((a) => links.set(a.hash.slice(1), a));
+    const sections = [...links.keys()]
+      .map((id) => root.querySelector(`#${CSS.escape(id)}`))
+      .filter((n): n is Element => !!n);
 
     const observer = new IntersectionObserver(
       (entries) => {

@@ -120,7 +120,11 @@ export function ToolCallCard({
   const ms = status === "running" ? (measured ?? 0) : (duration ?? measured);
 
   const announce =
-    status === "running" ? `${name} 进行中` : status === "success" ? `${name} 已完成` : `${name} 没成功${error ? `：${error}` : ""}`;
+    status === "running"
+      ? `${name} 进行中`
+      : status === "success"
+        ? `${name} 已完成`
+        : `${name} 没成功${error ? `：${error}` : ""}`;
   /** 工具事件只带一句摘要，没有内容和结果可看时，卡片不用展开 */
   const hasBody = args !== undefined || result !== undefined || status === "error";
 
@@ -158,7 +162,11 @@ export function ToolCallCard({
             {name}
           </code>
           {summary != null && (
-            <span className="ui-tclc__summary" dir="auto" title={typeof summary === "string" ? summary : undefined}>
+            <span
+              className="ui-tclc__summary"
+              dir="auto"
+              title={typeof summary === "string" ? summary : undefined}
+            >
               {summary}
             </span>
           )}
@@ -185,7 +193,9 @@ export function ToolCallCard({
             {status === "error" && (
               <div className="ui-tclc__error">
                 <ErrorIcon />
-                <p className="ui-tclc__error-text" dir="auto">{error ?? "这一步没有成功"}</p>
+                <p className="ui-tclc__error-text" dir="auto">
+                  {error ?? "这一步没有成功"}
+                </p>
                 {onRetry && (
                   <button type="button" className="ui-tclc__retry" onClick={onRetry}>
                     <svg viewBox="0 0 16 16" aria-hidden="true">
@@ -244,11 +254,17 @@ export function ToolCallGroup({
   // Time spent with tools running, added up across stretches (e.g. a pause before a retry)
   // Counts from the earliest running card that knows when it started, so the group never shows less than its cards
   const since = calls.reduce<number | undefined>(
-    (min, c) => (c.status === "running" && c.startedAt != null && (min == null || c.startedAt < min) ? c.startedAt : min),
+    (min, c) =>
+      c.status === "running" && c.startedAt != null && (min == null || c.startedAt < min)
+        ? c.startedAt
+        : min,
     undefined,
   );
   const measured = useStopwatch(running, since, true);
-  const sum = calls.length && calls.every((c) => c.duration != null) ? calls.reduce((t, c) => t + (c.duration ?? 0), 0) : null;
+  const sum =
+    calls.length && calls.every((c) => c.duration != null)
+      ? calls.reduce((t, c) => t + (c.duration ?? 0), 0)
+      : null;
   const ms = running ? measured : (duration ?? sum ?? measured);
 
   const count = `Used ${calls.length.toLocaleString("en-US")} ${calls.length === 1 ? "tool" : "tools"}`;
@@ -286,10 +302,15 @@ export function ToolCallGroup({
           ))}
         </span>
         <span className="ui-tclc-group__title" key={running ? "busy" : "done"}>
-          <span className={running ? "ui-tclc-group__label ui-tclc__shine" : "ui-tclc-group__label"} data-text={title}>
+          <span
+            className={running ? "ui-tclc-group__label ui-tclc__shine" : "ui-tclc-group__label"}
+            data-text={title}
+          >
             {title}
           </span>
-          {!running && failed > 0 && <span className="ui-tclc-group__failed">· {failed} failed</span>}
+          {!running && failed > 0 && (
+            <span className="ui-tclc-group__failed">· {failed} failed</span>
+          )}
           {ms != null && <span className="ui-tclc-group__time">· {formatMs(ms, running)}</span>}
         </span>
         <Chevron />
@@ -345,7 +366,12 @@ function CodeSection({ label, value, cap }: { label: string; value: unknown; cap
         <code>{json ? highlight(text) : text}</code>
       </pre>
       {capped && (
-        <button type="button" className="ui-tclc__more" aria-expanded={full} onClick={() => setFull(!full)}>
+        <button
+          type="button"
+          className="ui-tclc__more"
+          aria-expanded={full}
+          onClick={() => setFull(!full)}
+        >
           {full ? "Show less" : "Show all"}
         </button>
       )}
@@ -473,7 +499,8 @@ function toText(value: unknown): { text: string; json: boolean } {
 }
 
 // Strings (keys when followed by a colon), literals and numbers – everything else stays punctuation
-const TOKEN = /("(?:[^"\\]|\\.)*")(\s*:)?|\b(?:true|false|null)\b|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/g;
+const TOKEN =
+  /("(?:[^"\\]|\\.)*")(\s*:)?|\b(?:true|false|null)\b|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/g;
 
 function highlight(text: string): ReactNode[] {
   const out: ReactNode[] = [];

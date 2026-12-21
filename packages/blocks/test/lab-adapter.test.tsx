@@ -43,7 +43,7 @@ describe("实验台草稿 → ProfileData", () => {
 
   it("本人视图能渲染，未确认的标成草稿；访客视图看不到草稿", () => {
     const own = renderToStaticMarkup(<ProfilePage profile={out.profile} />);
-    expect(own).toContain("某高校智能感知实验室");
+    expect(own).toContain("硕士研究生");
     expect(own).toContain("骑行");
     expect(own).toContain("草稿");
     const visitor = filterProfile(
@@ -53,7 +53,7 @@ describe("实验台草稿 → ProfileData", () => {
     );
     const pub = renderToStaticMarkup(<ProfilePage profile={visitor} />);
     expect(pub).not.toContain("骑行");
-    expect(pub).toContain("某高校智能感知实验室");
+    expect(pub).toContain("硕士研究生");
   });
 
   it("没有任何事实时也能渲染（访谈刚开始）", () => {
@@ -75,7 +75,7 @@ describe("旧版实验台的事实 ID", () => {
     const backed = (offer.data as { backedBy: string[] }).backedBy[0];
     expect(ids).toContain(backed);
     expect(renderToStaticMarkup(<ProfilePage profile={out.profile} />)).toContain(
-      "依据：某高校智能感知实验室",
+      "依据：硕士研究生",
     );
   });
 });

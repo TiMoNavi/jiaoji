@@ -9,7 +9,7 @@
   "variants": [
     "timeline"
   ],
-  "summary": "学校、专业、学位和时间。同一段经历不要同时写进工作经历。",
+  "summary": "专业、学位和时间。学校可省略，同一段经历只记一次。",
   "fieldRoles": [
     {
       "path": "school",
@@ -64,10 +64,7 @@
           "maxLength": 160
         }
       }
-    },
-    "required": [
-      "school"
-    ]
+    }
   },
   "props": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",

@@ -1,17 +1,22 @@
 "use client";
 
 import { useState } from "react";
-import { ProfilePage } from "@jiaoji/blocks";
-import "@jiaoji/motion/styles.css";
-import "@jiaoji/blocks/styles.css";
-import "@jiaoji/blocks/amber.css";
+import { ProfilePaper } from "./profile-paper";
 import "./profile.css";
 import { api, errorText } from "@/src/modules/event/api";
 import { MatchConsentBox, useMatchConsent } from "./match-consent";
 import type { DraftView } from "./use-draft";
 
 /** 侧栏里的画像：积木渲染的整页草稿（含没确认的），上面是阶段和清单，下面是发布 */
-export function ProfilePanel({ view, onPublished, onChange }: { view: DraftView; onPublished: (next: DraftView) => void; /** 在侧栏里确认、去掉待确认的内容后，把新草稿交回去 */ onChange?: (next: DraftView) => void }) {
+export function ProfilePanel({
+  view,
+  onPublished,
+  onChange,
+}: {
+  view: DraftView;
+  onPublished: (next: DraftView) => void;
+  /** 在侧栏里确认、去掉待确认的内容后，把新草稿交回去 */ onChange?: (next: DraftView) => void;
+}) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [reviewing, setReviewing] = useState(false);
@@ -38,7 +43,11 @@ export function ProfilePanel({ view, onPublished, onChange }: { view: DraftView;
     setReviewing(true);
     setError("");
     try {
-      const next = await api<DraftView>(keep ? "/me/profile/facts/confirm" : "/me/profile/facts/reject", "POST", { facts: [fact] });
+      const next = await api<DraftView>(
+        keep ? "/me/profile/facts/confirm" : "/me/profile/facts/reject",
+        "POST",
+        { facts: [fact] },
+      );
       (onChange ?? (() => {}))(next);
     } catch (failure) {
       setError(errorText(failure));
@@ -52,13 +61,17 @@ export function ProfilePanel({ view, onPublished, onChange }: { view: DraftView;
       <header className="pp-head">
         <ol className="pp-stages" aria-label="画像进度">
           {view.stages.map((stage, i) => (
-            <li key={stage.id} data-state={i < current ? "done" : i === current ? "now" : "next"} aria-current={i === current ? "step" : undefined}>
+            <li
+              key={stage.id}
+              data-state={i < current ? "done" : i === current ? "now" : "next"}
+              aria-current={i === current ? "step" : undefined}
+            >
               {stage.label}
             </li>
           ))}
         </ol>
         <p className="pp-meta">
-          清单 {view.checklist.done}/{view.checklist.total}
+          {view.event ? "本场清单" : "通用清单"} {view.checklist.done}/{view.checklist.total}
           {view.pending.length > 0 && <strong> · {view.pending.length} 条等你确认</strong>}
         </p>
         {view.pending.length > 0 && (
@@ -72,10 +85,18 @@ export function ProfilePanel({ view, onPublished, onChange }: { view: DraftView;
                     {item.quote && <small>你说过：{item.quote}</small>}
                   </span>
                   <span className="pp-pending-act">
-                    <button type="button" disabled={reviewing} onClick={() => void review(item.id, true)}>
+                    <button
+                      type="button"
+                      disabled={reviewing}
+                      onClick={() => void review(item.id, true)}
+                    >
                       对
                     </button>
-                    <button type="button" disabled={reviewing} onClick={() => void review(item.id, false)}>
+                    <button
+                      type="button"
+                      disabled={reviewing}
+                      onClick={() => void review(item.id, false)}
+                    >
                       不要
                     </button>
                   </span>
@@ -86,7 +107,7 @@ export function ProfilePanel({ view, onPublished, onChange }: { view: DraftView;
         )}
       </header>
       <div className="pp-body">
-        <ProfilePage profile={view.profile} mode="embedded" />
+        <ProfilePaper profile={view.profile} />
       </div>
       <footer className="pp-foot">
         <Readiness view={view} missing={missing.map((m) => m.label)} />
@@ -102,9 +123,18 @@ export function ProfilePanel({ view, onPublished, onChange }: { view: DraftView;
           onChange={(value) => {
             consent.setOn(value);
             // 已经发布的，开关立刻生效；还没发布的，等发布时一起存
-            if (view.published_no) void consent.save(value).catch((failure) => setError(errorText(failure)));
+            if (view.published_no)
+              void consent.save(value).catch((failure) => setError(errorText(failure)));
           }}
         />
+        <details className="pp-privacy-note">
+          <summary>画像和联系方式的可见范围</summary>
+          <ul>
+            <li>已发布的画像按公开主页权限展示，未发布的修改只在你的草稿中。</li>
+            <li>联系方式按你单独设置的权限展示，不会用于 AI 找人。</li>
+            <li>上方开关控制同场成员能否通过 AI 找到你，关闭后会立即停止推荐。</li>
+          </ul>
+        </details>
         <button type="button" className="tp-primary" disabled={busy} onClick={publish}>
           {view.published_no ? "更新已发布的画像" : "发布我的画像"}
         </button>
@@ -122,7 +152,12 @@ function Readiness({ view, missing }: { view: DraftView; missing: string[] }) {
   const level = readiness?.level ?? "good";
   const reasons = readiness && level !== "good" ? readiness.missing : [];
   if (level === "good" && missing.length === 0) return null;
-  const headline = level === "thin" ? "内容还少，页面会比较空" : level === "fair" ? "已经能看了，再补几条会更好" : `还差 ${missing.length} 项必填`;
+  const headline =
+    level === "thin"
+      ? "内容还少，页面会比较空"
+      : level === "fair"
+        ? "已经能看了，再补几条会更好"
+        : `还差 ${missing.length} 项必填`;
   const detail = missing.length > 0 || reasons.length > 0;
   const count = missing.length || reasons.length;
   return (

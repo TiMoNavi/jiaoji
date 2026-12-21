@@ -23,13 +23,25 @@ describe("推荐的真实成员数据（读库 + policy）", () => {
   beforeAll(async () => {
     testDb = await createTestDb();
     db = testDb.db as unknown as Db;
-    profile = createProfileModule(db, async (request) => request.headers.get("X-Test-User"), origin);
+    profile = createProfileModule(
+      db,
+      async (request) => request.headers.get("X-Test-User"),
+      origin,
+    );
     app = createApp([profile.register]).app;
     const host = randomUUID();
-    await db.insert(users).values({ id: host, displayName: "主办方", handle: "host", ageBand: "adult" });
+    await db
+      .insert(users)
+      .values({ id: host, displayName: "主办方", handle: "host", ageBand: "adult" });
     const [first, second] = await Promise.all([
-      db.insert(events).values({ info: {} as never, createdBy: host }).returning({ id: events.id }),
-      db.insert(events).values({ info: {} as never, createdBy: host }).returning({ id: events.id }),
+      db
+        .insert(events)
+        .values({ info: {} as never, createdBy: host })
+        .returning({ id: events.id }),
+      db
+        .insert(events)
+        .values({ info: {} as never, createdBy: host })
+        .returning({ id: events.id }),
     ]);
     eventId = first[0]!.id;
     otherEventId = second[0]!.id;
@@ -58,32 +70,90 @@ describe("推荐的真实成员数据（读库 + policy）", () => {
     } = {},
   ) {
     const userId = randomUUID();
-    await db.insert(users).values({ id: userId, displayName: name, handle: `u${userId.slice(0, 8)}`, ageBand: opts.ageBand ?? "adult" });
+    await db.insert(users).values({
+      id: userId,
+      displayName: name,
+      handle: `u${userId.slice(0, 8)}`,
+      ageBand: opts.ageBand ?? "adult",
+    });
     if ((opts.member ?? "active") !== "none")
-      await db.insert(eventMembers).values({ eventId: opts.inEvent ?? eventId, userId, state: opts.member ?? "active", joinedAt: new Date() });
+      await db.insert(eventMembers).values({
+        eventId: opts.inEvent ?? eventId,
+        userId,
+        state: opts.member ?? "active",
+        joinedAt: new Date(),
+      });
     const consent = opts.consent ?? true;
     if (consent !== "none")
-      await db.insert(consents).values({ userId, purpose: "match", policyVersion: "t", grantedAt: new Date(), ...(consent ? {} : { revokedAt: new Date() }) });
+      await db.insert(consents).values({
+        userId,
+        purpose: "match",
+        policyVersion: "t",
+        grantedAt: new Date(),
+        ...(consent ? {} : { revokedAt: new Date() }),
+      });
     const conversationId = randomUUID();
     await db.insert(conversations).values({ id: conversationId, userId, module: "profile" });
-    const said = [`我是${name}，做数据可视化`, "我擅长 D3 做可视化","这条别让外人看：我平时爱好爬山", "联系我 13800000000"];
+    const said = [
+      `我是${name}，做数据可视化`,
+      "我擅长 D3 做可视化",
+      "这条别让外人看：我平时爱好爬山",
+      "联系我 13800000000",
+    ];
     for (const [i, content] of said.entries())
-      await db.insert(messages).values({ conversationId, seq: i + 1, role: "user", content, createdAt: new Date(Date.now() + i * 1000) });
+      await db.insert(messages).values({
+        conversationId,
+        seq: i + 1,
+        role: "user",
+        content,
+        createdAt: new Date(Date.now() + i * 1000),
+      });
     const ctx = { emitUi: async () => randomUUID() };
-    const run = async (n: string, input: unknown) => (await tool(n).run({ userId, conversationId, turn: 1 }, input, ctx)) as any;
+    const run = async (n: string, input: unknown) =>
+      (await tool(n).run({ userId, conversationId, turn: 1 }, input, ctx)) as any;
     const result = await run("profile_propose", {
       ops: [
-        { op: "add", origin: "said", block: "cover", value: { headline: `${name}：做数据可视化` }, text: `${name}：做数据可视化`, quote: `我是${name}，做数据可视化` },
-        { op: "add", origin: "said", block: "offers", value: { title: "D3", description: "擅长 D3 做可视化" }, text: "擅长 D3 做可视化", quote: "我擅长 D3 做可视化" },
-        { op: "add", origin: "said", block: "interests", value: { title: "爬山" }, text: "爬山", quote: "这条别让外人看：我平时爱好爬山", audience: "owner" },
+        {
+          op: "add",
+          origin: "said",
+          block: "cover",
+          value: { headline: `${name}：做数据可视化` },
+          text: `${name}：做数据可视化`,
+          quote: `我是${name}，做数据可视化`,
+        },
+        {
+          op: "add",
+          origin: "said",
+          block: "offers",
+          value: { title: "D3", description: "擅长 D3 做可视化" },
+          text: "擅长 D3 做可视化",
+          quote: "我擅长 D3 做可视化",
+        },
+        {
+          op: "add",
+          origin: "said",
+          block: "interests",
+          value: { title: "爬山" },
+          text: "爬山",
+          quote: "这条别让外人看：我平时爱好爬山",
+          audience: "owner",
+        },
       ],
     });
     expect(result.rejected).toEqual([]);
     const ids = result.applied.map((a: any) => a.fact_id as string);
-    if (opts.extra) await db.update(facts).set({ ...(opts.extra.audience ? { audience: opts.extra.audience as never } : {}), ...(opts.extra.aiUse ? { aiUse: opts.extra.aiUse } : {}) }).where(eq(facts.id, ids[1]!));
+    if (opts.extra)
+      await db
+        .update(facts)
+        .set({
+          ...(opts.extra.audience ? { audience: opts.extra.audience as never } : {}),
+          ...(opts.extra.aiUse ? { aiUse: opts.extra.aiUse } : {}),
+        })
+        .where(eq(facts.id, ids[1]!));
     // “能给”要本人确认才生效（AI 不能替他写）：模拟本人在界面上点“对”
     expect((await post(userId, "/me/profile/facts/confirm", { facts: [ids[1]] })).status).toBe(200);
-    if (opts.publish ?? true) expect((await post(userId, "/me/profile/publish", {})).status).toBe(200);
+    if (opts.publish ?? true)
+      expect((await post(userId, "/me/profile/publish", {})).status).toBe(200);
     return { userId, ids, name };
   }
 
@@ -103,10 +173,20 @@ describe("推荐的真实成员数据（读库 + policy）", () => {
     const cards = await data().members(eventId, me.userId);
     const ids = cards.map((c) => c.userId);
     expect(ids).toContain(ok.userId);
-    for (const gone of [me, ghost, noConsent, left, elsewhere, outsider]) expect(ids).not.toContain(gone.userId);
+    expect(await data().profile(eventId, me.userId, noConsent.userId)).toBeNull();
+    for (const gone of [me, ghost, noConsent, left, elsewhere, outsider])
+      expect(ids).not.toContain(gone.userId);
     const mine = texts(cards, ok.userId)!;
     expect(mine).toEqual(expect.arrayContaining(["甲：做数据可视化", "擅长 D3 做可视化"]));
     expect(mine).not.toContain("爬山");
+    const rendered = await data().profile(eventId, me.userId, ok.userId);
+    expect(rendered?.page?.facts.map((fact) => fact.text)).toEqual(
+      expect.arrayContaining(["甲：做数据可视化", "擅长 D3 做可视化"]),
+    );
+    expect(rendered?.page?.facts.map((fact) => fact.text)).not.toContain("爬山");
+    expect(rendered?.page?.layout.blocks.flatMap((block) => block.factIds)).not.toContain(
+      ok.ids[2],
+    );
     // 联系方式（访谈里说过）不在事实里，更不会进匹配卡
     expect(JSON.stringify(cards)).not.toMatch(/13800000000/);
   });
@@ -132,6 +212,12 @@ describe("推荐的真实成员数据（读库 + policy）", () => {
     const cards = await data().members(eventId, me.userId);
     expect(texts(cards, noCite.userId)).not.toContain("擅长 D3 做可视化");
     expect(texts(cards, narrow.userId)).not.toContain("擅长 D3 做可视化");
+    const visible = await data().profile(eventId, me.userId, noCite.userId);
+    expect(visible?.page?.facts.map((f) => f.text)).toContain("擅长 D3 做可视化");
+    const summary = await data().profile(eventId, me.userId, noCite.userId, "about");
+    expect(summary?.page?.facts.map((f) => f.block)).toEqual(["cover"]);
+    const restricted = await data().profile(eventId, me.userId, narrow.userId);
+    expect(restricted?.page?.facts.map((f) => f.text)).not.toContain("擅长 D3 做可视化");
   });
 
   it("发布后改草稿不影响推荐用的版本；撤回立即生效；关闭推荐后整个人消失", async () => {
@@ -141,11 +227,16 @@ describe("推荐的真实成员数据（读库 + policy）", () => {
     await app.request(`${origin}/api/me/profile/facts/${skill}`, {
       method: "PATCH",
       headers: { "X-Test-User": p.userId, Origin: origin, "Content-Type": "application/json" },
-      body: JSON.stringify({ data: { title: "D3", description: "改了的说法" }, text: "改了的说法" }),
+      body: JSON.stringify({
+        data: { title: "D3", description: "改了的说法" },
+        text: "改了的说法",
+      }),
     });
     expect(texts(await data().members(eventId, me.userId), p.userId)).toContain("擅长 D3 做可视化");
     await post(p.userId, "/me/profile/facts/reject", { facts: [skill] });
-    expect(texts(await data().members(eventId, me.userId), p.userId)).not.toContain("擅长 D3 做可视化");
+    expect(texts(await data().members(eventId, me.userId), p.userId)).not.toContain(
+      "擅长 D3 做可视化",
+    );
     await db.update(consents).set({ revokedAt: new Date() }).where(eq(consents.userId, p.userId));
     expect((await data().members(eventId, me.userId)).map((c) => c.userId)).not.toContain(p.userId);
   });
@@ -159,7 +250,9 @@ describe("推荐的真实成员数据（读库 + policy）", () => {
     expect(ids).not.toContain(closed.userId);
     // 关过的人再发布一次，也不会被默认打开
     expect((await post(closed.userId, "/me/profile/publish", {})).status).toBe(200);
-    expect((await data().members(eventId, me.userId)).map((c) => c.userId)).not.toContain(closed.userId);
+    expect((await data().members(eventId, me.userId)).map((c) => c.userId)).not.toContain(
+      closed.userId,
+    );
   });
 
   it("读者自己的卡：用已发布的事实，关闭推荐后为空；未发布为空", async () => {

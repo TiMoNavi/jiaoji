@@ -99,14 +99,12 @@ export const experienceBlock = defineBlock({
   priority: "P1",
   role: "evidence",
   cardinality: "many",
-  summary:
-    "一段工作或项目经历：组织、角色、做了什么、能提供的资源。resources 就是“能给”；数字必须带口径。",
+  summary: "一段工作、学习或项目经历，写角色、做了什么、能提供的资源。数字必须带口径。",
   item: z.object({
     period: shortText(40).optional(),
     start: YearMonth.optional(),
     end: YearMonth.optional(),
     location: shortText(40).optional(),
-    organization: role(shortText(80), "evidence"),
     title: role(shortText(80), "evidence", { description: "职位或角色" }),
     contribution: Contribution.optional(),
     details: z.array(role(RichLine, "evidence")).max(8).default([]),

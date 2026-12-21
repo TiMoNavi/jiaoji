@@ -171,7 +171,11 @@ export function containsContact(value: unknown): boolean {
   return CONTACT_PATTERNS.some((re) => re.test(text));
 }
 
-const squash = (text: string) => text.normalize("NFKC").toLowerCase().replace(/[\s\p{P}\p{S}]+/gu, "");
+const squash = (text: string) =>
+  text
+    .normalize("NFKC")
+    .toLowerCase()
+    .replace(/[\s\p{P}\p{S}]+/gu, "");
 
 /** quote 是不是本人在对话里真说过的话（去掉空白和标点后是某条消息的子串）。拿不到对话记录时不拦 */
 export function quoteIsVerbatim(quote: string, texts: string[] | null): boolean {
@@ -186,8 +190,13 @@ const top = (path: string) => path.split(/[.[]/)[0]!;
  * “能给”是在替本人对别人做承诺：offers、collaboration，以及别的积木里 x-role 为 offer 的字段（例如经历的 resources）。
  * 看的是这一次写入有没有碰到这些内容，而不是整条事实。
  */
-export function touchesOffer(block: string, before: Record<string, unknown> | undefined, after: Record<string, unknown>): boolean {
-  const changed = (a: unknown, b: unknown) => JSON.stringify(a ?? null) !== JSON.stringify(b ?? null);
+export function touchesOffer(
+  block: string,
+  before: Record<string, unknown> | undefined,
+  after: Record<string, unknown>,
+): boolean {
+  const changed = (a: unknown, b: unknown) =>
+    JSON.stringify(a ?? null) !== JSON.stringify(b ?? null);
   if (block === "offers" || block === "collaboration") return changed(before, after);
   if (block === "stack") return false;
   return blockFieldRoles(block)
@@ -206,33 +215,98 @@ export function orderIndex(lens: LensConfig, type: string): number {
  * 试跑里模型常常只填标题（例如“能给”只写“数据管线提速”），页面上就剩一行光秃秃的字。
  * 这里按块类型列出该补的字段，随 propose 的结果和“看初稿”的切换一起返回给模型，让它在本人面前补完。
  */
-const THIN_RULES: Record<string, Array<{ field: string; hint: string; any?: string[]; label: (d: Record<string, unknown>) => string }>> = {
+const THIN_RULES: Record<
+  string,
+  Array<{
+    field: string;
+    hint: string;
+    any?: string[];
+    label: (d: Record<string, unknown>) => string;
+  }>
+> = {
   experience: [
-    { field: "period", any: ["period", "start"], hint: "时间，例如 2021-07 至今", label: (d) => String(d.organization ?? "") },
-    { field: "details", any: ["details", "resources"], hint: "做了什么，1–3 句，写具体的事和结果", label: (d) => String(d.organization ?? "") },
+    {
+      field: "period",
+      any: ["period", "start"],
+      hint: "时间，例如 2021-07 至今",
+      label: (d) => String(d.title ?? ""),
+    },
+    {
+      field: "details",
+      any: ["details", "resources"],
+      hint: "做了什么，1–3 句，写具体的事和结果",
+      label: (d) => String(d.title ?? ""),
+    },
   ],
-  offers: [{ field: "description", hint: "什么情况下可以找他、能帮到什么程度，一两句", label: (d) => String(d.title ?? "") }],
-  projects: [{ field: "description", hint: "做了什么、他负责哪一块、结果怎样，一两句", label: (d) => String(d.title ?? "") }],
-  interests: [{ field: "description", any: ["description", "note"], hint: "具体怎么玩、玩到什么程度，一句话", label: (d) => String(d.title ?? "") }],
-  seeking: [{ field: "detail", hint: "想找什么样的人、要对方帮什么，一句话", label: (d) => String(d.title ?? "") }],
-  links: [{ field: "description", hint: "这个链接是什么、他在里面做了什么，一句话", label: (d) => String(d.title ?? "") }],
+  offers: [
+    {
+      field: "description",
+      hint: "什么情况下可以找他、能帮到什么程度，一两句",
+      label: (d) => String(d.title ?? ""),
+    },
+  ],
+  projects: [
+    {
+      field: "description",
+      hint: "做了什么、他负责哪一块、结果怎样，一两句",
+      label: (d) => String(d.title ?? ""),
+    },
+  ],
+  interests: [
+    {
+      field: "description",
+      any: ["description", "note"],
+      hint: "具体怎么玩、玩到什么程度，一句话",
+      label: (d) => String(d.title ?? ""),
+    },
+  ],
+  seeking: [
+    {
+      field: "detail",
+      hint: "想找什么样的人、要对方帮什么，一句话",
+      label: (d) => String(d.title ?? ""),
+    },
+  ],
+  links: [
+    {
+      field: "description",
+      hint: "这个链接是什么、他在里面做了什么，一句话",
+      label: (d) => String(d.title ?? ""),
+    },
+  ],
 };
 
-const BLOCK_LABEL: Record<string, string> = { experience: "经历", offers: "能给", projects: "作品", interests: "兴趣", seeking: "想找", links: "链接", about: "关于我" };
+const BLOCK_LABEL: Record<string, string> = {
+  experience: "经历",
+  offers: "能给",
+  projects: "作品",
+  interests: "兴趣",
+  seeking: "想找",
+  links: "链接",
+  about: "关于我",
+};
 
-const filled = (v: unknown) => (Array.isArray(v) ? v.length > 0 : typeof v === "string" ? v.trim().length > 0 : v != null);
+const filled = (v: unknown) =>
+  Array.isArray(v) ? v.length > 0 : typeof v === "string" ? v.trim().length > 0 : v != null;
 
 export function thinNotes(rows: Array<{ blockType: string; data: unknown }>): string[] {
   const out: string[] = [];
   for (const row of rows) {
     const d = (row.data ?? {}) as Record<string, unknown>;
     if (row.blockType === "about") {
-      if (d.kind === "now" && /^\s*now\s*$/i.test(String(d.position ?? ""))) out.push("关于我·现在在做什么：position 要写职位，例如“前端工程师 @ 小屋科技”，不要写 now");
-      else if (d.kind === "now" && !filled(d.paragraphs)) out.push("关于我·现在在做什么：只有一个职位，缺 paragraphs（现在手上做的事，1–2 句）");
+      if (d.kind === "now" && /^\s*now\s*$/i.test(String(d.position ?? "")))
+        out.push("关于我·现在在做什么：position 要写职位，例如“前端工程师 @ 小屋科技”，不要写 now");
+      else if (d.kind === "now" && !filled(d.paragraphs))
+        out.push("关于我·现在在做什么：只有一个职位，缺 paragraphs（现在手上做的事，1–2 句）");
       continue;
     }
-    const missing = (THIN_RULES[row.blockType] ?? []).filter((r) => !(r.any ?? [r.field]).some((k) => filled(d[k])));
-    if (missing.length) out.push(`${BLOCK_LABEL[row.blockType]}「${missing[0]!.label(d)}」缺 ${missing.map((m) => `${m.field}（${m.hint}）`).join("；")}`);
+    const missing = (THIN_RULES[row.blockType] ?? []).filter(
+      (r) => !(r.any ?? [r.field]).some((k) => filled(d[k])),
+    );
+    if (missing.length)
+      out.push(
+        `${BLOCK_LABEL[row.blockType]}「${missing[0]!.label(d)}」缺 ${missing.map((m) => `${m.field}（${m.hint}）`).join("；")}`,
+      );
   }
   return out;
 }
@@ -251,21 +325,43 @@ export interface Readiness {
   message: string;
 }
 
-export function readinessOf(rows: Array<{ blockType: string; data: unknown; status: string }>, lensKind?: string): Readiness {
+export function readinessOf(
+  rows: Array<{ blockType: string; data: unknown; status: string }>,
+  lensKind?: string,
+): Readiness {
   const confirmed = rows.filter((r) => r.status === "confirmed");
   const count = (...types: string[]) => confirmed.filter((r) => types.includes(r.blockType)).length;
   // 休闲局的页面本来就轻，门槛放低一点
   const casual = lensKind === "casual";
   const [floorThin, floorFair] = casual ? [5, 8] : [8, 12];
-  const evidence = count("experience", "education", "projects", "featured", "publications", "awards", "repos");
+  const evidence = count(
+    "experience",
+    "education",
+    "projects",
+    "featured",
+    "publications",
+    "awards",
+    "repos",
+  );
   const missing: string[] = [];
   if (!count("cover", "about")) missing.push("还没有一句话定位或自我介绍");
-  if (!casual && !count("experience", "education")) missing.push("没有工作或学业经历（单位、时间、做什么）");
-  if (!casual && !count("experience", "projects", "featured", "publications")) missing.push("没有经历或作品，别人看不到你做过什么");
+  if (!casual && !count("experience", "education"))
+    missing.push("没有工作或学业经历（角色、时间、做什么）");
+  if (!casual && !count("experience", "projects", "featured", "publications"))
+    missing.push("没有经历或作品，别人看不到你做过什么");
   if (!casual && !count("offers")) missing.push("没有“能给”，别人不知道能为什么事找你");
-  if (confirmed.length < floorThin) missing.push(`已确认的内容只有 ${confirmed.length} 条（至少要有 ${floorThin} 条才像一页）`);
+  if (confirmed.length < floorThin)
+    missing.push(`已确认的内容只有 ${confirmed.length} 条（至少要有 ${floorThin} 条才像一页）`);
   const thin = thinNotes(confirmed);
-  const level = missing.length >= 2 || confirmed.length < floorThin ? "thin" : missing.length === 1 || confirmed.length < floorFair || (!casual && evidence < 2) || thin.length >= 3 ? "fair" : "good";
+  const level =
+    missing.length >= 2 || confirmed.length < floorThin
+      ? "thin"
+      : missing.length === 1 ||
+          confirmed.length < floorFair ||
+          (!casual && evidence < 2) ||
+          thin.length >= 3
+        ? "fair"
+        : "good";
   const message =
     level === "thin"
       ? "现在内容还很少，发布后页面会比较空，别人很难看出你是谁、能找你做什么。"

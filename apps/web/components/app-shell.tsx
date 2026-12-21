@@ -1,7 +1,23 @@
 "use client";
 
 import { createPortal } from "react-dom";
-import { Fragment, createContext, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type DragEvent as ReactDragEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react";
+import {
+  Fragment,
+  createContext,
+  useContext,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type DragEvent as ReactDragEvent,
+  type PointerEvent as ReactPointerEvent,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
 import {
   ArrowDown01Icon,
@@ -138,9 +154,17 @@ import { CommandMenu, defaultGroups, type CommandGroup } from "@/components/aui/
  */
 
 /** Hugeicons, stroke + rounded with a slightly heavier stroke */
-export const Icon = ({ icon, size = 16, stroke = 1.9, color = "currentColor" }: { icon: IconSvgElement; size?: number; stroke?: number; color?: string }) => (
-  <HugeiconsIcon icon={icon} size={size} strokeWidth={stroke} color={color} aria-hidden />
-);
+export const Icon = ({
+  icon,
+  size = 16,
+  stroke = 1.9,
+  color = "currentColor",
+}: {
+  icon: IconSvgElement;
+  size?: number;
+  stroke?: number;
+  color?: string;
+}) => <HugeiconsIcon icon={icon} size={size} strokeWidth={stroke} color={color} aria-hidden />;
 
 /** Languages in the account menu, each with its flag */
 const languages = [
@@ -193,11 +217,17 @@ export type ShellNavItem = {
   count?: number;
   /** 交集：缩进的小一号子行（不带图标块），用来挂在上一行下面，比如某个模块的对话历史 */
   sub?: boolean;
+  /** Optional action shown at the end of a history row. */
+  onDelete?: () => void;
   /** 交集：整行变成一张高一点的彩色卡片（kicker 是小标签，meta 是下面一行，live 时标签带亮点）；label 仍是名字和高亮的依据 */
   feature?: { kicker: string; meta?: string; live?: boolean };
 };
 /** A labelled list under the menu – replaces Projects when given */
-export type ShellGroup = { label: string; items: ShellNavItem[]; /** Text shown while the list is empty */ empty?: string };
+export type ShellGroup = {
+  label: string;
+  items: ShellNavItem[];
+  /** Text shown while the list is empty */ empty?: string;
+};
 
 export const defaultNav: ShellNavItem[] = [
   { label: "New chat", icon: PencilEdit02Icon },
@@ -248,17 +278,29 @@ const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(mi
 const firstChar = (text: string) => {
   const t = text.trim();
   if (!t) return "";
-  const Segmenter = (Intl as unknown as { Segmenter?: new () => { segment: (s: string) => Iterable<{ segment: string }> } }).Segmenter;
+  const Segmenter = (
+    Intl as unknown as {
+      Segmenter?: new () => { segment: (s: string) => Iterable<{ segment: string }> };
+    }
+  ).Segmenter;
   if (Segmenter) for (const part of new Segmenter().segment(t)) return part.segment;
   return Array.from(t)[0];
 };
 /** Counts in the sidebar stay short: 999+ */
-const shortCount = (n: number) => (!Number.isFinite(n) ? "" : n > 999 ? "999+" : String(Math.max(0, Math.round(n))));
+const shortCount = (n: number) =>
+  !Number.isFinite(n) ? "" : n > 999 ? "999+" : String(Math.max(0, Math.round(n)));
 
-const cheer = (pct: number) => (pct >= 100 ? "All done!" : pct >= 60 ? "Almost there!" : pct > 0 ? "Great start!" : "Let's go!");
+const cheer = (pct: number) =>
+  pct >= 100 ? "All done!" : pct >= 60 ? "Almost there!" : pct > 0 ? "Great start!" : "Let's go!";
 
 /** A chat in the sidebar – `folder` puts it inside one of the projects, which then open and close like folders */
-export type ShellChat = { id: string; title: string; pinned?: boolean; unread?: boolean; folder?: string };
+export type ShellChat = {
+  id: string;
+  title: string;
+  pinned?: boolean;
+  unread?: boolean;
+  folder?: string;
+};
 
 export type AppShellProps = {
   children: ReactNode;
@@ -332,7 +374,11 @@ export type AppShellProps = {
    * own, split from the page by a line; it stays open and can be dragged wider or narrower. With it, the column's head
    * is a project switcher – "All projects" or one of `projects`, which narrows the chats to that project
    */
-  rail?: { items: ShellNavItem[]; /** Items at the bottom, above the account */ bottom?: ShellNavItem[]; /** The rail item that is open */ active?: string };
+  rail?: {
+    items: ShellNavItem[];
+    /** Items at the bottom, above the account */ bottom?: ShellNavItem[];
+    /** The rail item that is open */ active?: string;
+  };
   className?: string;
 };
 
@@ -376,7 +422,11 @@ export function AppShell({
   // The app's width: past PANE_BASE the work area's default and widest size grow with it, so it keeps its share
   const [appW, setAppW] = useState(0);
   const grow = Math.max(1, appW / PANE_BASE);
-  const pane = { min: base.min, default: Math.round(base.default * grow), max: Math.round(base.max * grow) };
+  const pane = {
+    min: base.min,
+    default: Math.round(base.default * grow),
+    max: Math.round(base.max * grow),
+  };
   // What you dragged it to – until then it follows the default
   const [paneDrag, setPaneDrag] = useState<number | null>(null);
   const paneW = Math.min(pane.max, Math.max(pane.min, paneDrag ?? pane.default));
@@ -384,7 +434,13 @@ export function AppShell({
   const [paneOpen, setPaneOpen] = useState(defaultPanelOpen);
   // The work area's tabs: the screen's workspace, or a plain panel as its one tab
   const given = isWorkArea(workArea) ? workArea : null;
-  const own = useWorkArea(given ? undefined : ((workArea as WorkAreaOptions | undefined) ?? { tabs: [{ id: "panel", title: panelTitle, label: panelHeading, content: panel }] }));
+  const own = useWorkArea(
+    given
+      ? undefined
+      : ((workArea as WorkAreaOptions | undefined) ?? {
+          tabs: [{ id: "panel", title: panelTitle, label: panelHeading, content: panel }],
+        }),
+  );
   const ws = given ?? (workArea || panel ? own : null);
   const wsCount = ws?.state.tabs.length ?? 0;
   const wsReveal = ws?.state.reveal ?? 0;
@@ -434,12 +490,19 @@ export function AppShell({
     lastOverlay.current = overlay;
     if (!el || was === overlay) return;
     if (overlay) {
-      const box = el.querySelector<HTMLElement>(overlay === "side" ? ":scope > .ui-as-side" : ":scope > .ui-as-panel");
+      const box = el.querySelector<HTMLElement>(
+        overlay === "side" ? ":scope > .ui-as-side" : ":scope > .ui-as-panel",
+      );
       if (box) firstFocusable(box)?.focus({ preventScroll: true });
     } else if (was) {
-      const box = el.querySelector(was === "side" ? ":scope > .ui-as-side" : ":scope > .ui-as-panel");
+      const box = el.querySelector(
+        was === "side" ? ":scope > .ui-as-side" : ":scope > .ui-as-panel",
+      );
       const at = document.activeElement;
-      if (!at || at === document.body || box?.contains(at)) el.querySelector<HTMLElement>(was === "side" ? ":scope > .ui-as-side-open" : ":scope > .ui-as-panel-open")?.focus({ preventScroll: true });
+      if (!at || at === document.body || box?.contains(at))
+        el.querySelector<HTMLElement>(
+          was === "side" ? ":scope > .ui-as-side-open" : ":scope > .ui-as-panel-open",
+        )?.focus({ preventScroll: true });
     }
   }, [overlay]);
   // Something asked to be seen in the work area – an artifact opened from the page: it opens if it's folded away
@@ -460,7 +523,9 @@ export function AppShell({
   useEffect(() => {
     if (paneOpen || !foldFocus.current) return;
     foldFocus.current = false;
-    root.current?.querySelector<HTMLElement>(":scope > .ui-as-panel-open")?.focus({ preventScroll: true });
+    root.current
+      ?.querySelector<HTMLElement>(":scope > .ui-as-panel-open")
+      ?.focus({ preventScroll: true });
   }, [paneOpen]);
   const openPane = () => {
     if (ws && ws.state.tabs.length === 0) ws.state.reset();
@@ -482,7 +547,10 @@ export function AppShell({
   const goTo: CommandGroup = {
     id: "go",
     label: "Go to",
-    commands: [...(groups ? groups.flatMap((g) => g.items) : nav), ...(groups ? [] : projects.map((label) => ({ label, icon: FolderOpenIcon })))].map((item, i) => ({
+    commands: [
+      ...(groups ? groups.flatMap((g) => g.items) : nav),
+      ...(groups ? [] : projects.map((label) => ({ label, icon: FolderOpenIcon }))),
+    ].map((item, i) => ({
       id: `go:${i}:${item.label}`,
       label: item.label,
       icon: <Icon icon={item.icon} size={16} />,
@@ -509,8 +577,10 @@ export function AppShell({
   useEffect(() => {
     const el = guideInner.current;
     if (!el) return;
-    if (guide === "open" && guideHadFocus.current) firstFocusable(el)?.focus({ preventScroll: true });
-    if (guide === "closed" && guideHadFocus.current) el.querySelector<HTMLElement>(".ui-as-steps")?.focus({ preventScroll: true });
+    if (guide === "open" && guideHadFocus.current)
+      firstFocusable(el)?.focus({ preventScroll: true });
+    if (guide === "closed" && guideHadFocus.current)
+      el.querySelector<HTMLElement>(".ui-as-steps")?.focus({ preventScroll: true });
     if (guide !== "closing") guideHadFocus.current = false;
   }, [guide]);
   const [guideHeight, setGuideHeight] = useState(0);
@@ -555,65 +625,83 @@ export function AppShell({
     document.addEventListener("keydown", key);
     return () => document.removeEventListener("keydown", key);
   }, [narrow, paneOpen]);
-  const [done, setDone] = useState(() => setup.flatMap((g) => g.tasks.filter((t) => t.done).map((t) => t.id)));
+  const [done, setDone] = useState(() =>
+    setup.flatMap((g) => g.tasks.filter((t) => t.done).map((t) => t.id)),
+  );
   const total = setup.reduce((n, g) => n + g.tasks.length, 0);
   const pct = total ? Math.round((done.length / total) * 100) : 0;
-  // First and last word, whole characters; empty names fall back to an icon and "Account"
+  // First and last word, whole characters; the avatar itself comes from the profile photo
   const workspace = workspaceName.trim() || "Workspace";
   const userName = user.name.trim();
-  // Suffixes like "III" or "Jr." don't make an initial – "Christopher Montgomery III" is CM
-  const words = userName.split(/\s+/).filter((w, i, all) => w && !(i > 0 && i === all.length - 1 && /^(jr\.?|sr\.?|i{2,3}|iv|v)$/i.test(w)));
-  const initials = words.length ? (firstChar(words[0]) + (words.length > 1 ? firstChar(words[words.length - 1]) : "")).toUpperCase() : "";
+  const words = userName.split(/\s+/).filter(Boolean);
   // An avatar that doesn't load falls back to the initials
   const [avatarFailed, setAvatarFailed] = useState<string | null>(null);
   const showAvatar = user.avatar && avatarFailed !== user.avatar;
   // Who is signed in, for the head of the account menu – the email made up from the name when none is given
-  const email = user.email ?? `${(words[0] ?? "you").toLowerCase().replace(/[^a-z0-9]/g, "") || "you"}@${workspace.toLowerCase().replace(/[^a-z0-9]/g, "") || "example"}.com`;
+  const email =
+    user.email ??
+    `${(words[0] ?? "you").toLowerCase().replace(/[^a-z0-9]/g, "") || "you"}@${workspace.toLowerCase().replace(/[^a-z0-9]/g, "") || "example"}.com`;
   const [language, setLanguage] = useState("English");
   const [appearance, setAppearance] = useState("System");
 
   // The workspace switcher – in the sidebar's head, or with a header in the sidebar's part of it.
   // A settings sidebar shows a way back instead
   const backLink = back && (
-    <button className="ui-as-side__back" type="button" aria-label={back.label ?? "Back to app"} onClick={() => go(back.label ?? "Back to app")}>
+    <button
+      className="ui-as-side__back"
+      type="button"
+      aria-label={back.label ?? "Back to app"}
+      onClick={() => go(back.label ?? "Back to app")}
+    >
       <Icon icon={ArrowLeft01Icon} size={15} />
       <span>{back.title}</span>
     </button>
   );
   const workspaceItems: MenuItem[] = workspaceActions ?? [
-        { label: "Invite people", icon: UserAdd01Icon, onSelect: () => go("Members") },
-        { label: "Workspace settings", icon: Settings01Icon, divider: true, onSelect: () => go("Members") },
-        { label: "Analytics", icon: Analytics01Icon, onSelect: () => go("Analytics") },
-        { label: "Billing", icon: CreditCardIcon, onSelect: () => go("Billing") },
-        { label: "Usage & limits", icon: Activity01Icon, onSelect: () => go("Billing") },
-        { label: "Members", icon: UserMultiple02Icon, onSelect: () => go("Members") },
-        {
-          label: "Learn more",
-          icon: InformationCircleIcon,
-          divider: true,
-          submenu: [
-            { label: "Documentation", icon: Book02Icon },
-            { label: "Changelog", icon: Clock01Icon },
-            { label: "Help & feedback", icon: HelpCircleIcon },
-          ],
-        },
-        {
-          label: "Switch workspace",
-          icon: ArrowLeftRightIcon,
-          divider: true,
-          submenu: [
-            { label: workspace, description: workspaceMeta, checked: true },
-            { label: "Personal", description: "Free", checked: false },
-            { label: "Create workspace", icon: PlusSignIcon, divider: true },
-          ],
-        },
-      ];
+    { label: "Invite people", icon: UserAdd01Icon, onSelect: () => go("Members") },
+    {
+      label: "Workspace settings",
+      icon: Settings01Icon,
+      divider: true,
+      onSelect: () => go("Members"),
+    },
+    { label: "Analytics", icon: Analytics01Icon, onSelect: () => go("Analytics") },
+    { label: "Billing", icon: CreditCardIcon, onSelect: () => go("Billing") },
+    { label: "Usage & limits", icon: Activity01Icon, onSelect: () => go("Billing") },
+    { label: "Members", icon: UserMultiple02Icon, onSelect: () => go("Members") },
+    {
+      label: "Learn more",
+      icon: InformationCircleIcon,
+      divider: true,
+      submenu: [
+        { label: "Documentation", icon: Book02Icon },
+        { label: "Changelog", icon: Clock01Icon },
+        { label: "Help & feedback", icon: HelpCircleIcon },
+      ],
+    },
+    {
+      label: "Switch workspace",
+      icon: ArrowLeftRightIcon,
+      divider: true,
+      submenu: [
+        { label: workspace, description: workspaceMeta, checked: true },
+        { label: "Personal", description: "Free", checked: false },
+        { label: "Create workspace", icon: PlusSignIcon, divider: true },
+      ],
+    },
+  ];
   const workspaceMenu = backLink || (
     <Dropdown
       className="ui-as-ws-menu"
       items={workspaceItems}
       trigger={({ open, toggle }) => (
-        <button className="ui-as-side__workspace" type="button" aria-haspopup="menu" aria-expanded={open} onClick={toggle}>
+        <button
+          className="ui-as-side__workspace"
+          type="button"
+          aria-haspopup="menu"
+          aria-expanded={open}
+          onClick={toggle}
+        >
           <span className="ui-as-side__logo">{firstChar(workspace).toUpperCase()}</span>
           <span className="ui-as-side__name" title={workspace}>
             {workspace}
@@ -624,10 +712,9 @@ export function AppShell({
     />
   );
 
-
   // The account: in the sidebar's foot, or as a picture at the bottom of the double sidebar's icon column
   const accountMenu = (
-          <Dropdown
+    <Dropdown
       side="top"
       className={railNav ? "ui-as-user-menu ui-as-rail__account" : "ui-as-user-menu"}
       header={
@@ -635,7 +722,9 @@ export function AppShell({
           {showAvatar ? (
             <img src={user.avatar} alt="" width={30} height={30} />
           ) : (
-            <span className="ui-as-user__initials">{initials || <Icon icon={UserIcon} size={14} />}</span>
+            <span className="ui-as-user__initials">
+              <Icon icon={UserIcon} size={14} />
+            </span>
           )}
           <span className="ui-as-account__text">
             <b>{userName || "Account"}</b>
@@ -643,43 +732,71 @@ export function AppShell({
           </span>
         </span>
       }
-      items={accountActions ?? [
-        {
-          label: "Language",
-          icon: TranslateIcon,
-          submenu: languages.map(({ label, flag }) => ({ label, logo: <Flag code={flag} />, checked: label === language, onSelect: () => setLanguage(label) })),
-        },
-        {
-          label: "Appearance",
-          icon: PaintBoardIcon,
-          submenu: (
-            [
-              ["System", ComputerIcon],
-              ["Light", Sun03Icon],
-              ["Dark", Moon02Icon],
-            ] as const
-          ).map(([m, icon]) => ({ label: m, icon, checked: m === appearance, onSelect: () => setAppearance(m) })),
-        },
-        { label: "Integrations", icon: Plug01Icon, onSelect: () => go("Integrations") },
-        { label: "Settings", icon: Settings01Icon, onSelect: () => go("Profile") },
-        { label: "Download apps", icon: Download04Icon, divider: true },
-        { label: "Changelog", icon: Clock01Icon, divider: true },
-        {
-          label: "Learn more",
-          icon: InformationCircleIcon,
-          submenu: [
-            { label: "Documentation", icon: Book02Icon },
-            { label: "Help & feedback", icon: HelpCircleIcon },
-          ],
-        },
-        { label: "Log out", icon: Logout01Icon, divider: true },
-      ]}
+      items={
+        accountActions ?? [
+          {
+            label: "Language",
+            icon: TranslateIcon,
+            submenu: languages.map(({ label, flag }) => ({
+              label,
+              logo: <Flag code={flag} />,
+              checked: label === language,
+              onSelect: () => setLanguage(label),
+            })),
+          },
+          {
+            label: "Appearance",
+            icon: PaintBoardIcon,
+            submenu: (
+              [
+                ["System", ComputerIcon],
+                ["Light", Sun03Icon],
+                ["Dark", Moon02Icon],
+              ] as const
+            ).map(([m, icon]) => ({
+              label: m,
+              icon,
+              checked: m === appearance,
+              onSelect: () => setAppearance(m),
+            })),
+          },
+          { label: "Integrations", icon: Plug01Icon, onSelect: () => go("Integrations") },
+          { label: "Settings", icon: Settings01Icon, onSelect: () => go("Profile") },
+          { label: "Download apps", icon: Download04Icon, divider: true },
+          { label: "Changelog", icon: Clock01Icon, divider: true },
+          {
+            label: "Learn more",
+            icon: InformationCircleIcon,
+            submenu: [
+              { label: "Documentation", icon: Book02Icon },
+              { label: "Help & feedback", icon: HelpCircleIcon },
+            ],
+          },
+          { label: "Log out", icon: Logout01Icon, divider: true },
+        ]
+      }
       trigger={({ open, toggle }) => (
-        <button type="button" className="ui-as-user" aria-haspopup="menu" aria-expanded={open} aria-label={railNav ? userName || "Account" : undefined} title={rail || railNav ? userName || "Account" : undefined} onClick={toggle}>
+        <button
+          type="button"
+          className="ui-as-user"
+          aria-haspopup="menu"
+          aria-expanded={open}
+          aria-label={railNav ? userName || "Account" : undefined}
+          title={rail || railNav ? userName || "Account" : undefined}
+          onClick={toggle}
+        >
           {showAvatar ? (
-            <img src={user.avatar} alt="" width={21} height={21} onError={() => setAvatarFailed(user.avatar ?? null)} />
+            <img
+              src={user.avatar}
+              alt=""
+              width={21}
+              height={21}
+              onError={() => setAvatarFailed(user.avatar ?? null)}
+            />
           ) : (
-            <span className="ui-as-user__initials">{initials || <Icon icon={UserIcon} size={12} />}</span>
+            <span className="ui-as-user__initials">
+              <Icon icon={UserIcon} size={12} />
+            </span>
           )}
           <span className="ui-as-user__name" title={userName || undefined}>
             {userName || "Account"}
@@ -692,8 +809,19 @@ export function AppShell({
 
   // The double sidebar: its head is a project switcher, with search and folding as icons
   const projectItems: MenuItem[] = [
-    { label: "All projects", icon: GridViewIcon, checked: !project, onSelect: () => setProject(null) },
-    ...projects.map((name, i) => ({ label: name, icon: FolderOpenIcon, checked: project === name, divider: i === 0, onSelect: () => setProject(name) })),
+    {
+      label: "All projects",
+      icon: GridViewIcon,
+      checked: !project,
+      onSelect: () => setProject(null),
+    },
+    ...projects.map((name, i) => ({
+      label: name,
+      icon: FolderOpenIcon,
+      checked: project === name,
+      divider: i === 0,
+      onSelect: () => setProject(name),
+    })),
     { label: "New project", icon: FolderAddIcon, divider: true, onSelect: () => go("New project") },
   ];
   const railHead = railNav && (
@@ -703,7 +831,13 @@ export function AppShell({
         title="Projects"
         items={projectItems}
         trigger={({ open, toggle }) => (
-          <button className="ui-as-side__workspace" type="button" aria-haspopup="menu" aria-expanded={open} onClick={toggle}>
+          <button
+            className="ui-as-side__workspace"
+            type="button"
+            aria-haspopup="menu"
+            aria-expanded={open}
+            onClick={toggle}
+          >
             <span className="ui-as-side__name" title={project ?? "All projects"}>
               {project ?? "All projects"}
             </span>
@@ -712,11 +846,26 @@ export function AppShell({
         )}
       />
       <span className="ui-as-side__tools">
-        <button ref={searchBtn} className="ui-as-icon-btn" type="button" aria-label="Search" aria-keyshortcuts="Meta+K" aria-haspopup="dialog" aria-expanded={search} title="Search ⌘K" onClick={() => setSearch(true)}>
+        <button
+          ref={searchBtn}
+          className="ui-as-icon-btn"
+          type="button"
+          aria-label="Search"
+          aria-keyshortcuts="Meta+K"
+          aria-haspopup="dialog"
+          aria-expanded={search}
+          title="Search ⌘K"
+          onClick={() => setSearch(true)}
+        >
           <Icon icon={Search01Icon} size={16} />
         </button>
         {narrow && (
-          <button className="ui-as-icon-btn" type="button" aria-label="Close sidebar" onClick={() => setDrawer(false)}>
+          <button
+            className="ui-as-icon-btn"
+            type="button"
+            aria-label="Close sidebar"
+            onClick={() => setDrawer(false)}
+          >
             <Icon icon={SidebarLeftIcon} size={16} />
           </button>
         )}
@@ -725,7 +874,15 @@ export function AppShell({
   );
   // The icon column: the workspace and the rail's items – the account at the bottom
   const railItem = (item: ShellNavItem, i: number) => (
-    <button key={`${i}-${item.label}`} type="button" className="ui-as-rail__item" aria-label={item.label} title={item.label} aria-current={railNav?.active === item.label ? "page" : undefined} onClick={() => go(item.label)}>
+    <button
+      key={`${i}-${item.label}`}
+      type="button"
+      className="ui-as-rail__item"
+      aria-label={item.label}
+      title={item.label}
+      aria-current={railNav?.active === item.label ? "page" : undefined}
+      onClick={() => go(item.label)}
+    >
       <Icon icon={item.icon} size={18} />
       {!!item.count && item.count > 0 && <span className="ui-as-rail__dot" aria-hidden="true" />}
     </button>
@@ -736,7 +893,15 @@ export function AppShell({
         className="ui-as-rail__ws"
         items={workspaceItems}
         trigger={({ open, toggle }) => (
-          <button className="ui-as-rail__logo" type="button" aria-haspopup="menu" aria-expanded={open} aria-label={workspace} title={workspace} onClick={toggle}>
+          <button
+            className="ui-as-rail__logo"
+            type="button"
+            aria-haspopup="menu"
+            aria-expanded={open}
+            aria-label={workspace}
+            title={workspace}
+            onClick={toggle}
+          >
             {firstChar(workspace).toUpperCase()}
           </button>
         )}
@@ -750,91 +915,140 @@ export function AppShell({
   );
   const sideContent = (
     <>
-          {railNav ? railHead : (
-            <>
+      {railNav ? (
+        railHead
+      ) : (
+        <>
           <header className="ui-as-side__head">
             {workspaceMenu}
             <span className="ui-as-side__tools">
-              <button className="ui-as-icon-btn" type="button" aria-label={narrow ? "Close sidebar" : rail ? "Expand sidebar" : "Collapse sidebar"} title={rail ? "Expand sidebar" : undefined} onClick={() => (narrow ? setDrawer(false) : setCollapsed((c) => !c))}>
+              <button
+                className="ui-as-icon-btn"
+                type="button"
+                aria-label={narrow ? "Close sidebar" : rail ? "Expand sidebar" : "Collapse sidebar"}
+                title={rail ? "Expand sidebar" : undefined}
+                onClick={() => (narrow ? setDrawer(false) : setCollapsed((c) => !c))}
+              >
                 <Icon icon={SidebarLeftIcon} size={16} />
               </button>
             </span>
           </header>
 
           {/* Search, like the affectUI library's: a field with its shortcut */}
-          <button ref={searchBtn} className="ui-as-side__search" type="button" title={rail ? "Search ⌘K" : undefined} aria-keyshortcuts="Meta+K" aria-haspopup="dialog" aria-expanded={search} onClick={() => setSearch(true)}>
+          <button
+            ref={searchBtn}
+            className="ui-as-side__search"
+            type="button"
+            title={rail ? "Search ⌘K" : undefined}
+            aria-keyshortcuts="Meta+K"
+            aria-haspopup="dialog"
+            aria-expanded={search}
+            onClick={() => setSearch(true)}
+          >
             <Icon icon={Search01Icon} size={15} />
             <span>搜索…</span>
             <kbd>⌘K</kbd>
           </button>
+        </>
+      )}
 
-            </>
-          )}
-
-          <nav className="ui-as-side__nav" aria-label="Main menu">
-            <div className="ui-as-side__group">
-              {nav.map((item, i) => (
-                <button
-                  key={`${i}-${item.label}`}
-                  type="button"
-                  className="ui-as-side__item"
-                  aria-current={active === item.label ? "page" : undefined}
-                  title={rail ? item.label : undefined}
-                  onClick={() => go(item.label)}
-                >
-                  <Icon icon={item.icon} size={16} />
-                  <span className="ui-as-side__text" title={item.label}>
-                    {item.label}
-                  </span>
-                  {!!item.count && item.count > 0 && <span className="ui-as-side__count" title={item.count.toLocaleString()}>{shortCount(item.count)}</span>}
-                </button>
-              ))}
-            </div>
-            {groups ? (
-              groups.map((group, gi) => (
-                <div key={`${gi}-${group.label}`} className="ui-as-side__group">
-                  <span className="ui-as-side__label">{group.label}</span>
-                  {group.items.length === 0 && group.empty && <span className="ui-as-side__empty">{group.empty}</span>}
-                  {group.items.map((item, i) =>
-                    item.feature ? (
-                      <button
-                        key={`${i}-${item.label}`}
-                        type="button"
-                        className="ui-as-side__item ui-as-side__feature"
-                        data-live={item.feature.live || undefined}
-                        aria-current={active === item.label ? "page" : undefined}
-                        title={item.label}
-                        onClick={() => go(item.label)}
-                      >
-                        <span className="ui-as-side__feature-kicker">
-                          {item.feature.live && <i aria-hidden="true" />}
-                          {item.feature.kicker}
-                        </span>
-                        <b>{item.label}</b>
-                        {item.feature.meta && <small>{item.feature.meta}</small>}
-                        <Icon icon={ArrowRight01Icon} size={16} />
-                      </button>
-                    ) : (
+      <nav className="ui-as-side__nav" aria-label="Main menu">
+        <div className="ui-as-side__group">
+          {nav.map((item, i) => (
+            <button
+              key={`${i}-${item.label}`}
+              type="button"
+              className="ui-as-side__item"
+              aria-current={active === item.label ? "page" : undefined}
+              title={rail ? item.label : undefined}
+              onClick={() => go(item.label)}
+            >
+              <Icon icon={item.icon} size={16} />
+              <span className="ui-as-side__text" title={item.label}>
+                {item.label}
+              </span>
+              {!!item.count && item.count > 0 && (
+                <span className="ui-as-side__count" title={item.count.toLocaleString()}>
+                  {shortCount(item.count)}
+                </span>
+              )}
+            </button>
+          ))}
+        </div>
+        {groups ? (
+          groups.map((group, gi) => (
+            <div key={`${gi}-${group.label}`} className="ui-as-side__group">
+              <span className="ui-as-side__label">{group.label}</span>
+              {group.items.length === 0 && group.empty && (
+                <span className="ui-as-side__empty">{group.empty}</span>
+              )}
+              {group.items.map((item, i) =>
+                item.feature ? (
+                  <button
+                    key={`${i}-${item.label}`}
+                    type="button"
+                    className="ui-as-side__item ui-as-side__feature"
+                    data-live={item.feature.live || undefined}
+                    aria-current={active === item.label ? "page" : undefined}
+                    title={item.label}
+                    onClick={() => go(item.label)}
+                  >
+                    <span className="ui-as-side__feature-kicker">
+                      {item.feature.live && <i aria-hidden="true" />}
+                      {item.feature.kicker}
+                    </span>
+                    <b>{item.label}</b>
+                    {item.feature.meta && <small>{item.feature.meta}</small>}
+                    <Icon icon={ArrowRight01Icon} size={16} />
+                  </button>
+                ) : item.onDelete ? (
+                  <div key={`${i}-${item.label}`} className="ui-as-side__history-row">
                     <button
-                      key={`${i}-${item.label}`}
                       type="button"
-                      className={item.sub ? "ui-as-side__item ui-as-side__sub" : "ui-as-side__item"}
+                      className="ui-as-side__item ui-as-side__sub"
                       aria-current={active === item.label ? "page" : undefined}
                       title={rail ? item.label : undefined}
                       onClick={() => go(item.label)}
                     >
-                      {!item.sub && <Icon icon={item.icon} size={16} />}
                       <span className="ui-as-side__text" title={item.label}>
                         {item.label}
                       </span>
-                      {!!item.count && item.count > 0 && <span className="ui-as-side__count" title={item.count.toLocaleString()}>{shortCount(item.count)}</span>}
                     </button>
-                    ),
-                  )}
-                </div>
-              ))
-            ) : chats ? null : (
-              <>
+                    <button
+                      type="button"
+                      className="ui-as-side__history-delete"
+                      aria-label={`删除对话：${item.label}`}
+                      title="删除对话"
+                      onClick={item.onDelete}
+                    >
+                      ×
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    key={`${i}-${item.label}`}
+                    type="button"
+                    className={item.sub ? "ui-as-side__item ui-as-side__sub" : "ui-as-side__item"}
+                    aria-current={active === item.label ? "page" : undefined}
+                    title={rail ? item.label : undefined}
+                    onClick={() => go(item.label)}
+                  >
+                    {!item.sub && <Icon icon={item.icon} size={16} />}
+                    <span className="ui-as-side__text" title={item.label}>
+                      {item.label}
+                    </span>
+                    {!!item.count && item.count > 0 && (
+                      <span className="ui-as-side__count" title={item.count.toLocaleString()}>
+                        {shortCount(item.count)}
+                      </span>
+                    )}
+                  </button>
+                ),
+              )}
+            </div>
+          ))
+        ) : chats ? null : (
+          <>
             <span className="ui-as-side__label">Projects</span>
             {projects.length === 0 && <span className="ui-as-side__empty">No projects yet</span>}
             {projects.map((name, i) => (
@@ -852,62 +1066,70 @@ export function AppShell({
                 </span>
               </button>
             ))}
-              </>
-            )}
-            {chats && chatsLoading ? (
-              <ChatsSkeleton />
-            ) : chats && (
-              <ChatList
-                key={project ?? "all"}
-                chats={project ? chats.filter((c) => c.folder === project) : chats}
-                projects={project ? [project] : projects}
+          </>
+        )}
+        {chats && chatsLoading ? (
+          <ChatsSkeleton />
+        ) : (
+          chats && (
+            <ChatList
+              key={project ?? "all"}
+              chats={project ? chats.filter((c) => c.folder === project) : chats}
+              projects={project ? [project] : projects}
               loose={!project}
-                rail={rail}
-                active={active}
-                side={sideRef}
-                app={root}
-                onOpen={(chat) => (onOpenChat ? onOpenChat(chat) : go(chat.title))}
-                onOpenFolder={go}
-              />
-            )}
-          </nav>
+              rail={rail}
+              active={active}
+              side={sideRef}
+              app={root}
+              onOpen={(chat) => (onOpenChat ? onOpenChat(chat) : go(chat.title))}
+              onOpenFolder={go}
+            />
+          )
+        )}
+      </nav>
 
-          <div className="ui-as-side__foot">
-            {!back && sideCards && news > 0 && (
-              <div className="ui-as-news" data-count={news}>
-                <div className="ui-as-news__card ui-as-news__card--back" aria-hidden="true">
-                  <span className="ui-as-news__kicker">New in {workspace}</span>
+      <div className="ui-as-side__foot">
+        {!back && sideCards && news > 0 && (
+          <div className="ui-as-news" data-count={news}>
+            <div className="ui-as-news__card ui-as-news__card--back" aria-hidden="true">
+              <span className="ui-as-news__kicker">New in {workspace}</span>
+              <Icon icon={Cancel01Icon} size={13} />
+            </div>
+            <div className="ui-as-news__card">
+              <div className="ui-as-news__top">
+                <span className="ui-as-news__kicker">New in {workspace}</span>
+                <button
+                  type="button"
+                  className="ui-as-news__close"
+                  aria-label="Dismiss"
+                  onClick={() => {
+                    // The last card goes away with its button – the focus moves on to Getting started (or the account)
+                    if (news === 1)
+                      refocus(
+                        root.current?.querySelector<HTMLElement>(".ui-as-steps, .ui-as-user"),
+                      );
+                    setNews((n) => n - 1);
+                  }}
+                >
                   <Icon icon={Cancel01Icon} size={13} />
-                </div>
-                <div className="ui-as-news__card">
-                  <div className="ui-as-news__top">
-                    <span className="ui-as-news__kicker">New in {workspace}</span>
-                    <button
-                      type="button"
-                      className="ui-as-news__close"
-                      aria-label="Dismiss"
-                      onClick={() => {
-                        // The last card goes away with its button – the focus moves on to Getting started (or the account)
-                        if (news === 1) refocus(root.current?.querySelector<HTMLElement>(".ui-as-steps, .ui-as-user"));
-                        setNews((n) => n - 1);
-                      }}
-                    >
-                      <Icon icon={Cancel01Icon} size={13} />
-                    </button>
-                  </div>
-                  <b className="ui-as-news__title">{news > 1 ? "Shared folders" : "Scheduled chats"}</b>
-                  <button type="button" className="ui-as-news__more">
-                    Full changelog
-                    <Icon icon={ArrowRight01Icon} size={13} />
-                  </button>
-                </div>
+                </button>
               </div>
-            )}
+              <b className="ui-as-news__title">{news > 1 ? "Shared folders" : "Scheduled chats"}</b>
+              <button type="button" className="ui-as-news__more">
+                Full changelog
+                <Icon icon={ArrowRight01Icon} size={13} />
+              </button>
+            </div>
+          </div>
+        )}
 
-            {/* The card itself grows upward into the full setup guide – one block that morphs, no second panel */}
-            {/* The slot keeps the closed card's height in the sidebar; the open card grows over the cards above it */}
-            {!back && sideCards && total > 0 && (
-            <div className="ui-as-guide-slot" style={closedHeight ? { height: closedHeight } : undefined}>
+        {/* The card itself grows upward into the full setup guide – one block that morphs, no second panel */}
+        {/* The slot keeps the closed card's height in the sidebar; the open card grows over the cards above it */}
+        {!back && sideCards && total > 0 && (
+          <div
+            className="ui-as-guide-slot"
+            style={closedHeight ? { height: closedHeight } : undefined}
+          >
             <div
               className="ui-as-guide"
               data-open={guide !== "closed" || undefined}
@@ -919,13 +1141,22 @@ export function AppShell({
                   <div className="ui-as-guide__content" key="guide">
                     <SetupGuide
                       title="Getting started"
-                      groups={setup.map((g) => ({ ...g, tasks: g.tasks.map((t) => ({ ...t, done: done.includes(t.id) })) }))}
+                      groups={setup.map((g) => ({
+                        ...g,
+                        tasks: g.tasks.map((t) => ({ ...t, done: done.includes(t.id) })),
+                      }))}
                       onChange={setDone}
                       onClose={() => setGuideOpen(false)}
                     />
                   </div>
                 ) : (
-                  <button type="button" className="ui-as-steps ui-as-guide__content" key="summary" aria-expanded={false} onClick={() => setGuideOpen(true)}>
+                  <button
+                    type="button"
+                    className="ui-as-steps ui-as-guide__content"
+                    key="summary"
+                    aria-expanded={false}
+                    onClick={() => setGuideOpen(true)}
+                  >
                     <span className="ui-as-steps__title">
                       Getting started
                       <Icon icon={ArrowRight01Icon} size={13} />
@@ -940,145 +1171,183 @@ export function AppShell({
                 )}
               </div>
             </div>
-            </div>
-            )}
-
-            {sideExtra}
-            {!railNav && accountMenu}
           </div>
+        )}
+
+        {sideExtra}
+        {!railNav && accountMenu}
+      </div>
     </>
   );
 
   return (
     <WorkAreaContext.Provider value={ws}>
-    <div
-      ref={root}
-      className={["ui-as", "ui-as-app", className].filter(Boolean).join(" ")}
-      style={{ "--side-w": `${sideW}px`, "--panel-w": `${paneW}px` } as CSSProperties}
-      data-collapsed={rail || undefined}
-      data-rail={railNav ? "" : undefined}
-      data-drawer={(narrow && drawer) || undefined}
-      data-panel={ws ? (paneOpen ? "open" : "closed") : undefined}
-      data-resizing={resizing || undefined}
-      data-header={header ? "" : undefined}
-      data-layout={layout}
-      onKeyDown={(e) => {
-        if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k" && !search) {
-          e.preventDefault();
-          e.stopPropagation();
-          setSearch(true);
-        }
-      }}
-    >
-      <style href="ui-app-shell" precedence="default">
-        {css}
-      </style>
-      {/* Search: the Command Menu over a soft scrim – a click outside or Esc in the empty field closes it */}
-      {search && (
-        <div className="ui-as-cmd" role="dialog" aria-modal="true" aria-label="Search" onPointerDown={(e) => e.target === e.currentTarget && closeSearch()}>
-          <CommandMenu
-            groups={commandGroups}
-            autoFocus
-            onClose={closeSearch}
-            onRun={(id) => {
-              closeSearch();
-              if (id.startsWith("go:")) go(id.split(":").slice(2).join(":"));
-            }}
-          />
-        </div>
-      )}
-      {/* With the sidebar hidden, the same icon sits in the top left corner of the main area to bring it back */}
-      <button
-        className="ui-as-icon-btn ui-as-side-open"
-        type="button"
-        aria-label="Open sidebar"
-        tabIndex={sideHidden ? 0 : -1}
-        inert={!!overlay}
-        onClick={() => (narrow ? setDrawer(true) : setCollapsed(false))}
-      >
-        <Icon icon={SidebarLeftIcon} size={16} />
-      </button>
-      {/* The same for the work area on the right: its icon waits in the top right corner while it's closed */}
-      {ws && (
-        <button
-          className="ui-as-icon-btn ui-as-panel-open"
-          type="button"
-          aria-label={`Open ${panelTitle.toLowerCase()}`}
-          tabIndex={paneOpen ? -1 : 0}
-          inert={!!overlay}
-          onClick={openPane}
-        >
-          <Icon icon={SidebarRightIcon} size={16} />
-        </button>
-      )}
-      {/* Narrow only: dims the main area behind the open drawer; a tap closes it */}
       <div
-        className="ui-as-scrim"
-        aria-hidden="true"
-        onClick={() => {
-          setDrawer(false);
-          if (narrow) setPaneOpen(false);
+        ref={root}
+        className={["ui-as", "ui-as-app", className].filter(Boolean).join(" ")}
+        style={{ "--side-w": `${sideW}px`, "--panel-w": `${paneW}px` } as CSSProperties}
+        data-collapsed={rail || undefined}
+        data-rail={railNav ? "" : undefined}
+        data-drawer={(narrow && drawer) || undefined}
+        data-panel={ws ? (paneOpen ? "open" : "closed") : undefined}
+        data-resizing={resizing || undefined}
+        data-header={header ? "" : undefined}
+        data-layout={layout}
+        onKeyDown={(e) => {
+          if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k" && !search) {
+            e.preventDefault();
+            e.stopPropagation();
+            setSearch(true);
+          }
         }}
-      />
-      {header && (
-        <>
-          <div ref={sideBarRef} className="ui-as-bar ui-as-bar--side" inert={sideHidden}>
-            {workspaceMenu}
-            <button className="ui-as-icon-btn" type="button" aria-label={rail ? "Expand sidebar" : "Collapse sidebar"} title={rail ? "Expand sidebar" : undefined} onClick={() => setCollapsed((c) => !c)}>
-              <Icon icon={SidebarLeftIcon} size={16} />
-            </button>
-          </div>
-          <div className="ui-as-bar ui-as-bar--main" inert={!!overlay}>
-            <div className="ui-as-bar__title">{header.title}</div>
-            {header.actions && <div className="ui-as-bar__actions">{header.actions}</div>}
-          </div>
-        </>
-      )}
-      <aside
-        ref={sideRef}
-        className="ui-as-side"
-        inert={sideHidden || overlay === "panel"}
-        onPointerEnter={() => sideBarRef.current?.setAttribute("data-hot", "")}
-        onPointerLeave={() => sideBarRef.current?.removeAttribute("data-hot")}
       >
-        {railNav ? (
+        <style href="ui-app-shell" precedence="default">
+          {css}
+        </style>
+        {/* Search: the Command Menu over a soft scrim – a click outside or Esc in the empty field closes it */}
+        {search && (
+          <div
+            className="ui-as-cmd"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Search"
+            onPointerDown={(e) => e.target === e.currentTarget && closeSearch()}
+          >
+            <CommandMenu
+              groups={commandGroups}
+              autoFocus
+              onClose={closeSearch}
+              onRun={(id) => {
+                closeSearch();
+                if (id.startsWith("go:")) go(id.split(":").slice(2).join(":"));
+              }}
+            />
+          </div>
+        )}
+        {/* With the sidebar hidden, the same icon sits in the top left corner of the main area to bring it back */}
+        <button
+          className="ui-as-icon-btn ui-as-side-open"
+          type="button"
+          aria-label="Open sidebar"
+          tabIndex={sideHidden ? 0 : -1}
+          inert={!!overlay}
+          onClick={() => (narrow ? setDrawer(true) : setCollapsed(false))}
+        >
+          <Icon icon={SidebarLeftIcon} size={16} />
+          <span className="ui-as-open-label">对话 · 设置</span>
+        </button>
+        {/* The same for the work area on the right: its icon waits in the top right corner while it's closed */}
+        {ws && (
+          <button
+            className="ui-as-icon-btn ui-as-panel-open"
+            type="button"
+            aria-label={`Open ${panelTitle.toLowerCase()}`}
+            tabIndex={paneOpen ? -1 : 0}
+            inert={!!overlay}
+            onClick={openPane}
+          >
+            <Icon icon={SidebarRightIcon} size={16} />
+            <span className="ui-as-open-label">{panelTitle}</span>
+          </button>
+        )}
+        {/* Narrow only: dims the main area behind the open drawer; a tap closes it */}
+        <div
+          className="ui-as-scrim"
+          aria-hidden="true"
+          onClick={() => {
+            setDrawer(false);
+            if (narrow) setPaneOpen(false);
+          }}
+        />
+        {header && (
           <>
-            {railColumn}
-            <div className="ui-as-side__col">
-              {sideContent}
+            <div ref={sideBarRef} className="ui-as-bar ui-as-bar--side" inert={sideHidden}>
+              {workspaceMenu}
+              <button
+                className="ui-as-icon-btn"
+                type="button"
+                aria-label={rail ? "Expand sidebar" : "Collapse sidebar"}
+                title={rail ? "Expand sidebar" : undefined}
+                onClick={() => setCollapsed((c) => !c)}
+              >
+                <Icon icon={SidebarLeftIcon} size={16} />
+              </button>
+            </div>
+            <div className="ui-as-bar ui-as-bar--main" inert={!!overlay}>
+              <div className="ui-as-bar__title">{header.title}</div>
+              {header.actions && <div className="ui-as-bar__actions">{header.actions}</div>}
             </div>
           </>
-        ) : (
-          sideContent
         )}
-      </aside>
-      {/* Drag handles on the edges of the main area – wide screens only; in the tab order after the sidebar and before the work area */}
-      {!sideHidden && !narrow && !rail && (
-        <Resizer edge="left" label="Resize sidebar" value={sideW} {...side} onChange={setSideW} onDrag={setResizing} root={root} />
-      )}
-      <main className="ui-as-main" inert={!!overlay}>
-        {children}
-      </main>
-      {ws && paneOpen && !narrow && (
-        <Resizer edge="right" label={`Resize ${panelTitle.toLowerCase()}`} value={paneW} {...pane} onChange={setPaneW} onDrag={setResizing} root={root} />
-      )}
-      {ws && (
-        <aside className="ui-as-panel" aria-label={panelTitle} data-ws="" inert={!paneOpen || overlay === "side"}>
-          <style href="ui-app-shell-artifacts" precedence="default">
-            {artifactCss}
-          </style>
-          <header className="ui-as-panel__head">
-            <WorkAreaTabs ws={ws} label={panelTitle} />
-            <button className="ui-as-icon-btn" type="button" aria-label={`Close ${panelTitle.toLowerCase()}`} onClick={() => setPaneOpen(false)}>
-              <Icon icon={SidebarRightIcon} size={16} />
-            </button>
-          </header>
-          <div className="ui-as-panel__body">
-            <WorkAreaBody ws={ws} />
-          </div>
+        <aside
+          ref={sideRef}
+          className="ui-as-side"
+          inert={sideHidden || overlay === "panel"}
+          onPointerEnter={() => sideBarRef.current?.setAttribute("data-hot", "")}
+          onPointerLeave={() => sideBarRef.current?.removeAttribute("data-hot")}
+        >
+          {railNav ? (
+            <>
+              {railColumn}
+              <div className="ui-as-side__col">{sideContent}</div>
+            </>
+          ) : (
+            sideContent
+          )}
         </aside>
-      )}
-    </div>
+        {/* Drag handles on the edges of the main area – wide screens only; in the tab order after the sidebar and before the work area */}
+        {!sideHidden && !narrow && !rail && (
+          <Resizer
+            edge="left"
+            label="Resize sidebar"
+            value={sideW}
+            {...side}
+            onChange={setSideW}
+            onDrag={setResizing}
+            root={root}
+          />
+        )}
+        <main className="ui-as-main" inert={!!overlay}>
+          {children}
+        </main>
+        {ws && paneOpen && !narrow && (
+          <Resizer
+            edge="right"
+            label={`Resize ${panelTitle.toLowerCase()}`}
+            value={paneW}
+            {...pane}
+            onChange={setPaneW}
+            onDrag={setResizing}
+            root={root}
+          />
+        )}
+        {ws && (
+          <aside
+            className="ui-as-panel"
+            aria-label={panelTitle}
+            data-ws=""
+            inert={!paneOpen || overlay === "side"}
+          >
+            <style href="ui-app-shell-artifacts" precedence="default">
+              {artifactCss}
+            </style>
+            <header className="ui-as-panel__head">
+              <WorkAreaTabs ws={ws} label={panelTitle} />
+              <button
+                className="ui-as-icon-btn"
+                type="button"
+                aria-label={`Close ${panelTitle.toLowerCase()}`}
+                onClick={() => setPaneOpen(false)}
+              >
+                <Icon icon={SidebarRightIcon} size={16} />
+              </button>
+            </header>
+            <div className="ui-as-panel__body">
+              <WorkAreaBody ws={ws} />
+            </div>
+          </aside>
+        )}
+      </div>
     </WorkAreaContext.Provider>
   );
 }
@@ -1167,9 +1436,12 @@ function Resizer({
 
 /* ---------- Shared parts ---------- */
 
-
 /** Value that works controlled (value + onChange) or on its own (defaultValue) */
-function useControlled<T>(value: T | undefined, fallback: T, onChange?: (v: T) => void): [T, (v: T) => void] {
+function useControlled<T>(
+  value: T | undefined,
+  fallback: T,
+  onChange?: (v: T) => void,
+): [T, (v: T) => void] {
   const [inner, setInner] = useState(fallback);
   return [value ?? inner, (v: T) => (setInner(v), onChange?.(v))];
 }
@@ -1178,14 +1450,27 @@ function useControlled<T>(value: T | undefined, fallback: T, onChange?: (v: T) =
  * Tabs and radio groups are one stop for Tab: the arrow keys (and Home, End) move between their options and pick
  * the one they land on – focus follows, inside the group's own buttons
  */
-export function rove<T extends string>(e: ReactKeyboardEvent<HTMLElement>, items: readonly T[], current: T, pick: (item: T) => void) {
+export function rove<T extends string>(
+  e: ReactKeyboardEvent<HTMLElement>,
+  items: readonly T[],
+  current: T,
+  pick: (item: T) => void,
+) {
   const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
   const at = items.indexOf(current);
-  const next = step ? items[(at + step + items.length) % items.length] : e.key === "Home" ? items[0] : e.key === "End" ? items[items.length - 1] : undefined;
+  const next = step
+    ? items[(at + step + items.length) % items.length]
+    : e.key === "Home"
+      ? items[0]
+      : e.key === "End"
+        ? items[items.length - 1]
+        : undefined;
   if (next === undefined) return;
   e.preventDefault();
   pick(next);
-  const buttons = [...e.currentTarget.querySelectorAll<HTMLElement>('[role="tab"], [role="radio"]')];
+  const buttons = [
+    ...e.currentTarget.querySelectorAll<HTMLElement>('[role="tab"], [role="radio"]'),
+  ];
   buttons[items.indexOf(next)]?.focus();
 }
 
@@ -1215,8 +1500,19 @@ export function Tabs({
   }, [current, items.join("|")]);
 
   return (
-    <div ref={list} className="ui-as-tabs" role="tablist" onKeyDown={(e) => rove(e, items, current, setCurrent)}>
-      {pill && <span className="ui-as-tabs__pill" style={{ transform: `translateX(${pill.x}px)`, width: pill.w }} aria-hidden="true" />}
+    <div
+      ref={list}
+      className="ui-as-tabs"
+      role="tablist"
+      onKeyDown={(e) => rove(e, items, current, setCurrent)}
+    >
+      {pill && (
+        <span
+          className="ui-as-tabs__pill"
+          style={{ transform: `translateX(${pill.x}px)`, width: pill.w }}
+          aria-hidden="true"
+        />
+      )}
       {items.map((item) => (
         <button
           key={item}
@@ -1238,7 +1534,12 @@ export function Tabs({
 /** The page's title in the header, with a chevron – a button, so it can open a menu (rename, move, delete…) */
 export function BarTitle({ children, onClick }: { children: ReactNode; onClick?: () => void }) {
   return (
-    <button type="button" className="ui-as-bar__pick" title={typeof children === "string" ? children : undefined} onClick={onClick}>
+    <button
+      type="button"
+      className="ui-as-bar__pick"
+      title={typeof children === "string" ? children : undefined}
+      onClick={onClick}
+    >
       <span>{children}</span>
       <Icon icon={ArrowDown01Icon} size={13} />
     </button>
@@ -1246,14 +1547,38 @@ export function BarTitle({ children, onClick }: { children: ReactNode; onClick?:
 }
 
 /** The library's Icon Button, secondary – white with the card's hairline shadow, like the toolbar's other tools */
-export function IconButton({ icon, label, onClick, pressed }: { icon: IconSvgElement; label: string; onClick?: () => void; pressed?: boolean }) {
-  return <IconButtonItem variant="secondary" icon={icon} label={label} pressed={pressed} onClick={onClick} />;
+export function IconButton({
+  icon,
+  label,
+  onClick,
+  pressed,
+}: {
+  icon: IconSvgElement;
+  label: string;
+  onClick?: () => void;
+  pressed?: boolean;
+}) {
+  return (
+    <IconButtonItem
+      variant="secondary"
+      icon={icon}
+      label={label}
+      pressed={pressed}
+      onClick={onClick}
+    />
+  );
 }
 
 export type SortDir = "asc" | "desc";
 
 /** Flips between A–Z and Z–A; the icon turns with it */
-export function SortButton({ value, onChange }: { value?: SortDir; onChange?: (dir: SortDir) => void }) {
+export function SortButton({
+  value,
+  onChange,
+}: {
+  value?: SortDir;
+  onChange?: (dir: SortDir) => void;
+}) {
   const [dir, setDir] = useControlled<SortDir>(value, "asc", onChange);
   return (
     <button
@@ -1271,10 +1596,22 @@ export function SortButton({ value, onChange }: { value?: SortDir; onChange?: (d
 
 export type ViewMode = "grid" | "list";
 
-export function ViewToggle({ value, onChange }: { value?: ViewMode; onChange?: (view: ViewMode) => void }) {
+export function ViewToggle({
+  value,
+  onChange,
+}: {
+  value?: ViewMode;
+  onChange?: (view: ViewMode) => void;
+}) {
   const [view, setView] = useControlled<ViewMode>(value, "grid", onChange);
   return (
-    <div className="ui-as-view" role="radiogroup" aria-label="View" data-view={view} onKeyDown={(e) => rove(e, ["grid", "list"] as const, view, setView)}>
+    <div
+      className="ui-as-view"
+      role="radiogroup"
+      aria-label="View"
+      data-view={view}
+      onKeyDown={(e) => rove(e, ["grid", "list"] as const, view, setView)}
+    >
       <span className="ui-as-view__pill" aria-hidden="true" />
       {(
         [
@@ -1282,7 +1619,16 @@ export function ViewToggle({ value, onChange }: { value?: ViewMode; onChange?: (
           ["list", LeftToRightListBulletIcon, "List"],
         ] as const
       ).map(([id, icon, label]) => (
-        <button key={id} type="button" role="radio" aria-checked={view === id} tabIndex={view === id ? 0 : -1} aria-label={label} className="ui-as-view__btn" onClick={() => setView(id)}>
+        <button
+          key={id}
+          type="button"
+          role="radio"
+          aria-checked={view === id}
+          tabIndex={view === id ? 0 : -1}
+          aria-label={label}
+          className="ui-as-view__btn"
+          onClick={() => setView(id)}
+        >
           <Icon icon={icon} size={15} />
         </button>
       ))}
@@ -1378,12 +1724,20 @@ export type MenuItem = {
 
 /** The items of one menu level – not the ones in its submenus */
 const menuItems = (menu: Element | null) =>
-  menu ? [...menu.querySelectorAll<HTMLElement>(':scope > [role^="menuitem"], :scope > .ui-as-menu__sub > [role^="menuitem"]')] : [];
+  menu
+    ? [
+        ...menu.querySelectorAll<HTMLElement>(
+          ':scope > [role^="menuitem"], :scope > .ui-as-menu__sub > [role^="menuitem"]',
+        ),
+      ]
+    : [];
 
 /** Focuses a menu's checked item, or its first one */
 function focusMenu(menu: HTMLElement | null) {
   const items = menuItems(menu);
-  (items.find((i) => i.getAttribute("aria-checked") === "true") ?? items[0])?.focus({ preventScroll: true });
+  (items.find((i) => i.getAttribute("aria-checked") === "true") ?? items[0])?.focus({
+    preventScroll: true,
+  });
 }
 
 /**
@@ -1408,10 +1762,16 @@ function onMenuKey(e: ReactKeyboardEvent<HTMLDivElement>) {
     e.preventDefault();
     e.stopPropagation();
     focusMenu(sub.querySelector<HTMLElement>('[role="menu"]'));
-  } else if (e.key === "ArrowLeft" && menu.parentElement?.classList.contains("ui-as-menu__subpanel")) {
+  } else if (
+    e.key === "ArrowLeft" &&
+    menu.parentElement?.classList.contains("ui-as-menu__subpanel")
+  ) {
     e.preventDefault();
     e.stopPropagation();
-    menu.closest(".ui-as-menu__sub")?.querySelector<HTMLElement>(':scope > [role^="menuitem"]')?.focus();
+    menu
+      .closest(".ui-as-menu__sub")
+      ?.querySelector<HTMLElement>(':scope > [role^="menuitem"]')
+      ?.focus();
   }
 }
 
@@ -1423,7 +1783,13 @@ export function MenuList({ items, onPick }: { items: MenuItem[]; onPick: () => v
       {items.map((item, i) => {
         const face = (
           <>
-            {item.logo ? <span className="ui-as-menu__logo" aria-hidden="true">{item.logo}</span> : item.icon && <Icon icon={item.icon} size={15} />}
+            {item.logo ? (
+              <span className="ui-as-menu__logo" aria-hidden="true">
+                {item.logo}
+              </span>
+            ) : (
+              item.icon && <Icon icon={item.icon} size={15} />
+            )}
             <span className="ui-as-menu__label" title={item.label}>
               <span className="ui-as-menu__text">{item.label}</span>
               {item.description && <small>{item.description}</small>}
@@ -1448,7 +1814,9 @@ export function MenuList({ items, onPick }: { items: MenuItem[]; onPick: () => v
                   // A click (or tap – no hover on touch) opens it too and keeps it open
                   onClick={(e) => {
                     const sub = e.currentTarget.parentElement;
-                    sub?.parentElement?.querySelectorAll(":scope > .ui-as-menu__sub[data-open]").forEach((other) => other !== sub && other.removeAttribute("data-open"));
+                    sub?.parentElement
+                      ?.querySelectorAll(":scope > .ui-as-menu__sub[data-open]")
+                      .forEach((other) => other !== sub && other.removeAttribute("data-open"));
                     sub?.toggleAttribute("data-open");
                   }}
                 >
@@ -1484,18 +1852,23 @@ export function MenuList({ items, onPick }: { items: MenuItem[]; onPick: () => v
 
 /** The first control inside an element that is shown and reachable by Tab */
 const firstFocusable = (root: Element) =>
-  [...root.querySelectorAll<HTMLElement>("button, [href], input, select, textarea, [tabindex]")].find(
-    (el) => el.tabIndex >= 0 && !(el as HTMLButtonElement).disabled && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== "hidden",
+  [
+    ...root.querySelectorAll<HTMLElement>("button, [href], input, select, textarea, [tabindex]"),
+  ].find(
+    (el) =>
+      el.tabIndex >= 0 &&
+      !(el as HTMLButtonElement).disabled &&
+      el.getClientRects().length > 0 &&
+      getComputedStyle(el).visibility !== "hidden",
   );
 
 /** After a pick the menu is gone – its trigger takes the focus back, unless the pick moved it somewhere (e.g. a rename field) */
 const refocus = (trigger: HTMLElement | null | undefined) =>
   window.setTimeout(() => {
     const at = document.activeElement;
-    if (trigger?.isConnected && (!at || at === document.body)) trigger.focus({ preventScroll: true });
+    if (trigger?.isConnected && (!at || at === document.body))
+      trigger.focus({ preventScroll: true });
   });
-
-
 
 /** Any trigger with a menu – the library's Dropdown Menu; the trigger gets the open state and a toggle */
 export function Dropdown({
@@ -1549,13 +1922,35 @@ export function FilterButton({
   const count = Object.values(value).reduce((n, ids) => n + ids.length, 0);
   return (
     <span className="ui-as-anchor">
-      <button type="button" className="ui-as-tool ui-as-tool--label" aria-expanded={open} data-active={count > 0 || undefined} onClick={() => setOpen((o) => !o)}>
+      <button
+        type="button"
+        className="ui-as-tool ui-as-tool--label"
+        aria-expanded={open}
+        data-active={count > 0 || undefined}
+        onClick={() => setOpen((o) => !o)}
+      >
         <Icon icon={FilterIcon} size={15} />
         {label}
-        {count > 0 ? <span className="ui-as-tool__count">{count}</span> : <Icon icon={ArrowDown01Icon} size={13} />}
+        {count > 0 ? (
+          <span className="ui-as-tool__count">{count}</span>
+        ) : (
+          <Icon icon={ArrowDown01Icon} size={13} />
+        )}
       </button>
-      <Popover open={open} onClose={() => setOpen(false)} align={align} className="ui-as-popover--filter">
-        <FilterMenu groups={groups} value={value} onChange={onChange} defaultOpen={groups.map((g) => g.id)} hints={false} title={label} />
+      <Popover
+        open={open}
+        onClose={() => setOpen(false)}
+        align={align}
+        className="ui-as-popover--filter"
+      >
+        <FilterMenu
+          groups={groups}
+          value={value}
+          onChange={onChange}
+          defaultOpen={groups.map((g) => g.id)}
+          hints={false}
+          title={label}
+        />
       </Popover>
     </span>
   );
@@ -1583,9 +1978,19 @@ export function MenuButton<T extends string>({
       align={align}
       className="ui-as-anchor"
       menuClassName="ui-as-popover ui-as-menu"
-      items={options.map((o) => ({ label: o.label, checked: o.value === value, onSelect: () => onChange(o.value) }))}
+      items={options.map((o) => ({
+        label: o.label,
+        checked: o.value === value,
+        onSelect: () => onChange(o.value),
+      }))}
       trigger={({ open, toggle, triggerProps }) => (
-        <button {...triggerProps} type="button" className={["ui-as-tool ui-as-tool--label", className].filter(Boolean).join(" ")} aria-expanded={open} onClick={() => toggle()}>
+        <button
+          {...triggerProps}
+          type="button"
+          className={["ui-as-tool ui-as-tool--label", className].filter(Boolean).join(" ")}
+          aria-expanded={open}
+          onClick={() => toggle()}
+        >
           {icon && <Icon icon={icon} size={15} />}
           {current?.label}
           <Icon icon={ArrowDown01Icon} size={13} />
@@ -1614,7 +2019,17 @@ export function useToast() {
 }
 
 /** A section's head: a small uppercase title (with an optional count), then its tabs and tools */
-export function SectionHead({ title, count, left, right }: { title: string; count?: number; left?: ReactNode; right?: ReactNode }) {
+export function SectionHead({
+  title,
+  count,
+  left,
+  right,
+}: {
+  title: string;
+  count?: number;
+  left?: ReactNode;
+  right?: ReactNode;
+}) {
   return (
     <div className="ui-as-section-head" data-inline={!left || undefined}>
       <h2 className="ui-as-section-head__title">
@@ -1632,8 +2047,30 @@ export function SectionHead({ title, count, left, right }: { title: string; coun
 }
 
 /** The library's Empty State. `bare`: without the frame – the page's only content, e.g. inside .ui-as-center */
-export function EmptyState({ title, text, action, icon = File02Icon, bare }: { title: string; text: string; action?: ReactNode; icon?: IconSvgElement; tall?: boolean; bare?: boolean }) {
-  return <EmptyStateItem className="ui-as-empty" title={title} text={text} action={action} icon={icon} bare={bare} />;
+export function EmptyState({
+  title,
+  text,
+  action,
+  icon = File02Icon,
+  bare,
+}: {
+  title: string;
+  text: string;
+  action?: ReactNode;
+  icon?: IconSvgElement;
+  tall?: boolean;
+  bare?: boolean;
+}) {
+  return (
+    <EmptyStateItem
+      className="ui-as-empty"
+      title={title}
+      text={text}
+      action={action}
+      icon={icon}
+      bare={bare}
+    />
+  );
 }
 
 /* ---------- Loading: one spinner, one skeleton for every screen ---------- */
@@ -1643,23 +2080,62 @@ export function EmptyState({ title, text, action, icon = File02Icon, bare }: { t
  * now (a run, a check, a connect). With `label` it is announced as a status; without it stays silent next to text
  * that says what happens. `className` lets a screen size or color it in place.
  */
-export function Spinner({ size = 14, label, className }: { size?: number; label?: string; className?: string }) {
-  return <SpinnerItem size={size} label={label} className={["ui-as-spin", className].filter(Boolean).join(" ")} />;
+export function Spinner({
+  size = 14,
+  label,
+  className,
+}: {
+  size?: number;
+  label?: string;
+  className?: string;
+}) {
+  return (
+    <SpinnerItem
+      size={size}
+      label={label}
+      className={["ui-as-spin", className].filter(Boolean).join(" ")}
+    />
+  );
 }
 
 /**
  * A gray placeholder for text or a shape while the page's data loads – the library's Skeleton; a soft sheen sweeps
  * across it. Give it the size of what it stands in for, so nothing jumps when the data lands.
  */
-export function Skeleton({ width = "100%", height = 12, radius, className }: { width?: number | string; height?: number | string; radius?: number | string; className?: string }) {
-  return <SkeletonItem width={width} height={height} radius={radius} className={["ui-as-skel", className].filter(Boolean).join(" ")} />;
+export function Skeleton({
+  width = "100%",
+  height = 12,
+  radius,
+  className,
+}: {
+  width?: number | string;
+  height?: number | string;
+  radius?: number | string;
+  className?: string;
+}) {
+  return (
+    <SkeletonItem
+      width={width}
+      height={height}
+      radius={radius}
+      className={["ui-as-skel", className].filter(Boolean).join(" ")}
+    />
+  );
 }
 
 /**
  * Wraps the skeletons that stand in for one area – the library's Loading: role="status", aria-busy, fades in a beat
  * late. Pass the real layout's class as `className`, so the grid or list is the same one.
  */
-export function Loading({ label = "Loading", className, children }: { label?: string; className?: string; children: ReactNode }) {
+export function Loading({
+  label = "Loading",
+  className,
+  children,
+}: {
+  label?: string;
+  className?: string;
+  children: ReactNode;
+}) {
   return (
     <LoadingItem label={label} className={["ui-as-loading", className].filter(Boolean).join(" ")}>
       {children}
@@ -1719,7 +2195,12 @@ function ChatList({
 }) {
   const [list, setList] = useState(chats);
   const [renaming, setRenaming] = useState<string | null>(null);
-  const [menu, setMenu] = useState<{ id: string; left: number; below: number; above: number } | null>(null);
+  const [menu, setMenu] = useState<{
+    id: string;
+    left: number;
+    below: number;
+    above: number;
+  } | null>(null);
   // What is being dragged: a chat (by id) or a folder (by name)
   const [drag, setDragState] = useState<{ kind: "chat" | "folder"; id: string } | null>(null);
   const setDrag = (id: string | null) => setDragState(id === null ? null : { kind: "chat", id });
@@ -1740,13 +2221,16 @@ function ChatList({
   const panel = useRef<HTMLDivElement>(null);
   const [toast, showToast] = useToast();
 
-  const update = (id: string, change: Partial<ShellChat>) => setList((l) => l.map((c) => (c.id === id ? { ...c, ...change } : c)));
+  const update = (id: string, change: Partial<ShellChat>) =>
+    setList((l) => l.map((c) => (c.id === id ? { ...c, ...change } : c)));
   const togglePin = (chat: ShellChat) => {
     // A newly pinned chat goes to the end of the pinned ones, an unpinned one to the top of the rest
     setList((l) => {
       const rest = l.filter((c) => c.id !== chat.id);
       const moved = { ...chat, pinned: !chat.pinned };
-      const at = moved.pinned ? rest.filter((c) => c.pinned).length : rest.findIndex((c) => !c.pinned);
+      const at = moved.pinned
+        ? rest.filter((c) => c.pinned).length
+        : rest.findIndex((c) => !c.pinned);
       rest.splice(at < 0 ? rest.length : at, 0, moved);
       return rest;
     });
@@ -1770,7 +2254,11 @@ function ChatList({
       if (!moving || !target) return l;
       const rest = l.filter((c) => c.id !== id);
       const at = rest.findIndex((c) => c.id === targetId) + (after ? 1 : 0);
-      rest.splice(at, 0, { ...moving, pinned: target.pinned, folder: target.pinned ? moving.folder : target.folder });
+      rest.splice(at, 0, {
+        ...moving,
+        pinned: target.pinned,
+        folder: target.pinned ? moving.folder : target.folder,
+      });
       return rest;
     });
   };
@@ -1793,7 +2281,10 @@ function ChatList({
       const target = f.find((x) => x.name === targetName);
       if (!moving || !target) return f;
       const rest = f.filter((x) => x.name !== name);
-      rest.splice(rest.findIndex((x) => x.name === targetName) + (after ? 1 : 0), 0, { ...moving, pinned: target.pinned });
+      rest.splice(rest.findIndex((x) => x.name === targetName) + (after ? 1 : 0), 0, {
+        ...moving,
+        pinned: target.pinned,
+      });
       return rest;
     });
   };
@@ -1803,7 +2294,9 @@ function ChatList({
       if (!moving) return f;
       const rest = f.filter((x) => x.name !== name);
       const moved = { ...moving, pinned: !moving.pinned };
-      const at = moved.pinned ? rest.filter((x) => x.pinned).length : rest.findIndex((x) => !x.pinned);
+      const at = moved.pinned
+        ? rest.filter((x) => x.pinned).length
+        : rest.findIndex((x) => !x.pinned);
       rest.splice(at < 0 ? rest.length : at, 0, moved);
       return rest;
     });
@@ -1820,15 +2313,29 @@ function ChatList({
   const folderItems = (name: string, pinned: boolean): MenuItem[] => {
     const inside = list.filter((c) => c.folder === name);
     return [
-      { label: pinned ? "Unpin" : "Pin", icon: pinned ? PinOffIcon : PinIcon, onSelect: () => togglePinFolder(name) },
+      {
+        label: pinned ? "Unpin" : "Pin",
+        icon: pinned ? PinOffIcon : PinIcon,
+        onSelect: () => togglePinFolder(name),
+      },
       { label: "Rename", icon: PencilEdit02Icon, onSelect: () => setRenamingFolder(name) },
       {
         label: "Section",
         icon: ListViewIcon,
         divider: true,
         submenu: [
-          { label: "Pinned", icon: PinIcon, checked: pinned, onSelect: () => !pinned && togglePinFolder(name) },
-          { label: "Projects", icon: Folder01Icon, checked: !pinned, onSelect: () => pinned && togglePinFolder(name) },
+          {
+            label: "Pinned",
+            icon: PinIcon,
+            checked: pinned,
+            onSelect: () => !pinned && togglePinFolder(name),
+          },
+          {
+            label: "Projects",
+            icon: Folder01Icon,
+            checked: !pinned,
+            onSelect: () => pinned && togglePinFolder(name),
+          },
         ],
       },
       { label: "Open project page", icon: FolderOpenIcon, onSelect: () => onOpenFolder(name) },
@@ -1838,7 +2345,11 @@ function ChatList({
         divider: true,
         onSelect: () => {
           setList((l) => l.filter((c) => c.folder !== name));
-          showToast(inside.length ? `${inside.length} ${inside.length === 1 ? "chat" : "chats"} archived` : "No chats to archive");
+          showToast(
+            inside.length
+              ? `${inside.length} ${inside.length === 1 ? "chat" : "chats"} archived`
+              : "No chats to archive",
+          );
         },
       },
       {
@@ -1889,7 +2400,11 @@ function ChatList({
     ghost.querySelectorAll<HTMLElement>("svg").forEach((svg) => (svg.style.flex = "none"));
     document.body.appendChild(ghost);
     const box = row.getBoundingClientRect();
-    e.dataTransfer.setDragImage(ghost, Math.min(e.clientX - box.left, item.offsetWidth), e.clientY - box.top);
+    e.dataTransfer.setDragImage(
+      ghost,
+      Math.min(e.clientX - box.left, item.offsetWidth),
+      e.clientY - box.top,
+    );
     e.dataTransfer.effectAllowed = "move";
     e.dataTransfer.setData("text/plain", label);
     setMenu(null);
@@ -1911,7 +2426,16 @@ function ChatList({
     if (!box || !side.current) return;
     const r = button.getBoundingClientRect();
     const scale = box.width / side.current.offsetWidth || 1;
-    setMenu((m) => (m?.id === id ? null : { id, left: (r.left - box.left) / scale, below: (r.bottom - box.top) / scale + 4, above: (r.top - box.top) / scale - 4 }));
+    setMenu((m) =>
+      m?.id === id
+        ? null
+        : {
+            id,
+            left: (r.left - box.left) / scale,
+            below: (r.bottom - box.top) / scale + 4,
+            above: (r.top - box.top) / scale - 4,
+          },
+    );
   };
   useLayoutEffect(() => {
     const el = panel.current;
@@ -1922,7 +2446,8 @@ function ChatList({
     el.style.left = `${Math.max(8, Math.min(menu.left, side.current.offsetWidth - el.offsetWidth - 8))}px`;
   }, [menu, side]);
   // The menu's ⋯ button – the focus returns to it when the menu closes from the keyboard
-  const menuButton = (id: string) => side.current?.querySelector<HTMLElement>(`[data-chat-menu="${CSS.escape(id)}"]`);
+  const menuButton = (id: string) =>
+    side.current?.querySelector<HTMLElement>(`[data-chat-menu="${CSS.escape(id)}"]`);
   const menuId = menu?.id;
   useEffect(() => {
     if (menuId) focusMenu(panel.current?.querySelector<HTMLElement>('[role="menu"]') ?? null);
@@ -1931,14 +2456,16 @@ function ChatList({
     if (!menu) return;
     const away = (e: PointerEvent) => {
       const t = e.target as Element;
-      if (!panel.current?.contains(t) && !t.closest?.(`[data-chat-menu="${CSS.escape(menu.id)}"]`)) setMenu(null);
+      if (!panel.current?.contains(t) && !t.closest?.(`[data-chat-menu="${CSS.escape(menu.id)}"]`))
+        setMenu(null);
     };
     // First in line, so the drawer around it stays open
     const key = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       e.preventDefault();
       e.stopPropagation();
-      if (panel.current?.contains(document.activeElement)) menuButton(menu.id)?.focus({ preventScroll: true });
+      if (panel.current?.contains(document.activeElement))
+        menuButton(menu.id)?.focus({ preventScroll: true });
       setMenu(null);
     };
     const scroll = () => setMenu(null);
@@ -1954,9 +2481,24 @@ function ChatList({
   }, [menu, side]);
 
   const itemsFor = (chat: ShellChat): MenuItem[] => [
-    { label: "Rename", icon: PencilEdit02Icon, shortcut: "⌥⌘R", onSelect: () => setRenaming(chat.id) },
-    { label: chat.pinned ? "Unpin" : "Pin", icon: chat.pinned ? PinOffIcon : PinIcon, shortcut: "⌥⌘P", onSelect: () => togglePin(chat) },
-    { label: chat.unread ? "Mark as read" : "Mark as unread", icon: ViewIcon, shortcut: "⇧⌘U", onSelect: () => update(chat.id, { unread: !chat.unread }) },
+    {
+      label: "Rename",
+      icon: PencilEdit02Icon,
+      shortcut: "⌥⌘R",
+      onSelect: () => setRenaming(chat.id),
+    },
+    {
+      label: chat.pinned ? "Unpin" : "Pin",
+      icon: chat.pinned ? PinOffIcon : PinIcon,
+      shortcut: "⌥⌘P",
+      onSelect: () => togglePin(chat),
+    },
+    {
+      label: chat.unread ? "Mark as read" : "Mark as unread",
+      icon: ViewIcon,
+      shortcut: "⇧⌘U",
+      onSelect: () => update(chat.id, { unread: !chat.unread }),
+    },
     {
       label: "Project",
       icon: Folder01Icon,
@@ -1970,29 +2512,72 @@ function ChatList({
             if (!chat.pinned) toggleFolder(name, true);
           },
         })),
-        { label: "No project", divider: true, checked: !chat.folder, onSelect: () => update(chat.id, { folder: undefined }) },
+        {
+          label: "No project",
+          divider: true,
+          checked: !chat.folder,
+          onSelect: () => update(chat.id, { folder: undefined }),
+        },
       ],
     },
     {
       label: "Section",
       icon: ListViewIcon,
       submenu: [
-        { label: "Pinned", icon: PinIcon, checked: !!chat.pinned, onSelect: () => !chat.pinned && togglePin(chat) },
-        { label: "Chats", icon: BubbleChatIcon, checked: !chat.pinned, onSelect: () => chat.pinned && togglePin(chat) },
+        {
+          label: "Pinned",
+          icon: PinIcon,
+          checked: !!chat.pinned,
+          onSelect: () => !chat.pinned && togglePin(chat),
+        },
+        {
+          label: "Chats",
+          icon: BubbleChatIcon,
+          checked: !chat.pinned,
+          onSelect: () => chat.pinned && togglePin(chat),
+        },
       ],
     },
-    { label: "Share", icon: Share08Icon, divider: true, onSelect: () => copy(`${location.origin}/chat/${chat.id}`, "Share link copied") },
+    {
+      label: "Share",
+      icon: Share08Icon,
+      divider: true,
+      onSelect: () => copy(`${location.origin}/chat/${chat.id}`, "Share link copied"),
+    },
     {
       label: "Copy",
       icon: Copy01Icon,
       submenu: [
-        { label: "Copy link", icon: Link01Icon, onSelect: () => copy(`${location.origin}/chat/${chat.id}`, "Link copied") },
-        { label: "Copy as Markdown", icon: File02Icon, onSelect: () => copy(`# ${chat.title}`, "Chat copied as Markdown") },
-        { label: "Copy chat ID", icon: Copy01Icon, onSelect: () => copy(chat.id, "Chat ID copied") },
+        {
+          label: "Copy link",
+          icon: Link01Icon,
+          onSelect: () => copy(`${location.origin}/chat/${chat.id}`, "Link copied"),
+        },
+        {
+          label: "Copy as Markdown",
+          icon: File02Icon,
+          onSelect: () => copy(`# ${chat.title}`, "Chat copied as Markdown"),
+        },
+        {
+          label: "Copy chat ID",
+          icon: Copy01Icon,
+          onSelect: () => copy(chat.id, "Chat ID copied"),
+        },
       ],
     },
-    { label: "Open in new window", icon: SquareArrowUpRight02Icon, divider: true, onSelect: () => showToast("Opening in a new window") },
-    { label: "Archive", icon: Archive02Icon, shortcut: "⇧⌘A", divider: true, onSelect: () => archive(chat) },
+    {
+      label: "Open in new window",
+      icon: SquareArrowUpRight02Icon,
+      divider: true,
+      onSelect: () => showToast("Opening in a new window"),
+    },
+    {
+      label: "Archive",
+      icon: Archive02Icon,
+      shortcut: "⇧⌘A",
+      divider: true,
+      onSelect: () => archive(chat),
+    },
   ];
 
   // The menu's shortcuts work on the focused row
@@ -2001,7 +2586,9 @@ function ChatList({
     const run = e.altKey
       ? { KeyR: () => setRenaming(chat.id), KeyP: () => togglePin(chat) }[e.code]
       : e.shiftKey
-        ? { KeyU: () => update(chat.id, { unread: !chat.unread }), KeyA: () => archive(chat) }[e.code]
+        ? { KeyU: () => update(chat.id, { unread: !chat.unread }), KeyA: () => archive(chat) }[
+            e.code
+          ]
         : undefined;
     if (run) {
       e.preventDefault();
@@ -2017,7 +2604,13 @@ function ChatList({
       data-indent={inFolder || undefined}
       draggable={renaming !== chat.id}
       data-dragging={drag?.id === chat.id || undefined}
-      data-drop={over?.id === chat.id && drag?.kind === "chat" && drag.id !== chat.id ? (over.after ? "after" : "before") : undefined}
+      data-drop={
+        over?.id === chat.id && drag?.kind === "chat" && drag.id !== chat.id
+          ? over.after
+            ? "after"
+            : "before"
+          : undefined
+      }
       data-menu={menu?.id === chat.id || undefined}
       data-pinned={chat.pinned || undefined}
       onKeyDown={onKey(chat)}
@@ -2123,7 +2716,8 @@ function ChatList({
             }
             const r = e.currentTarget.getBoundingClientRect();
             const after = e.clientY > r.top + r.height / 2;
-            if (over?.id !== `folder:${name}` || over.after !== after) setOver({ id: `folder:${name}`, after });
+            if (over?.id !== `folder:${name}` || over.after !== after)
+              setOver({ id: `folder:${name}`, after });
           }}
           onDragLeave={() => setDropFolder((f) => (f === name ? null : f))}
           onDrop={(e) => {
@@ -2195,7 +2789,11 @@ function ChatList({
         </div>
         {isOpen && (
           <div className="ui-as-chat-folder__chats">
-            {inside.length === 0 ? <span className="ui-as-side__empty ui-as-chat-folder__empty">No chats yet</span> : inside.map((c) => row(c, true))}
+            {inside.length === 0 ? (
+              <span className="ui-as-side__empty ui-as-chat-folder__empty">No chats yet</span>
+            ) : (
+              inside.map((c) => row(c, true))
+            )}
           </div>
         )}
       </Fragment>
@@ -2207,7 +2805,9 @@ function ChatList({
   const otherFolders = folders.filter((f) => !f.pinned);
   const loose = list.filter((c) => !c.pinned && !(c.folder && folderNames.includes(c.folder)));
   const open = menu && list.find((c) => c.id === menu.id);
-  const openFolder = menu?.id.startsWith("folder:") ? folders.find((f) => `folder:${f.name}` === menu.id) : undefined;
+  const openFolder = menu?.id.startsWith("folder:")
+    ? folders.find((f) => `folder:${f.name}` === menu.id)
+    : undefined;
   return (
     <>
       {/* Pinned folders and chats on top, then the other folders with their chats indented inside, then the loose chats */}
@@ -2248,7 +2848,13 @@ function ChatList({
             }}
           >
             <MenuList
-              items={open ? itemsFor(open) : openFolder ? folderItems(openFolder.name, openFolder.pinned) : []}
+              items={
+                open
+                  ? itemsFor(open)
+                  : openFolder
+                    ? folderItems(openFolder.name, openFolder.pinned)
+                    : []
+              }
               onPick={() => {
                 const button = menuButton(menu.id);
                 setMenu(null);
@@ -2269,13 +2875,34 @@ export type FileType = "DOC" | "PDF" | "XLS";
 export type FileItem = { name: string; type: FileType; edited?: string };
 
 /** Badge color and label per file type */
-const colors: Record<FileType, "blue" | "rose" | "emerald"> = { DOC: "blue", PDF: "rose", XLS: "emerald" };
-export const fileKind: Record<FileType, string> = { DOC: "Document", PDF: "PDF", XLS: "Spreadsheet" };
+const colors: Record<FileType, "blue" | "rose" | "emerald"> = {
+  DOC: "blue",
+  PDF: "rose",
+  XLS: "emerald",
+};
+export const fileKind: Record<FileType, string> = {
+  DOC: "Document",
+  PDF: "PDF",
+  XLS: "Spreadsheet",
+};
 
 /** A file as a card: preview on a gray stage, name and one line of details below */
-export function FileCard({ file, meta, onOpen }: { file: FileItem; meta: ReactNode; /** Called when the card is clicked or pressed */ onOpen?: (file: FileItem) => void }) {
+export function FileCard({
+  file,
+  meta,
+  onOpen,
+}: {
+  file: FileItem;
+  meta: ReactNode;
+  /** Called when the card is clicked or pressed */ onOpen?: (file: FileItem) => void;
+}) {
   return (
-    <button type="button" className="ui-as-template" title={file.name} onClick={onOpen && (() => onOpen(file))}>
+    <button
+      type="button"
+      className="ui-as-template"
+      title={file.name}
+      onClick={onOpen && (() => onOpen(file))}
+    >
       <span className="ui-as-template__preview">
         <DocPreview type={file.type} color={colors[file.type]} />
       </span>
@@ -2289,7 +2916,13 @@ export function FileCard({ file, meta, onOpen }: { file: FileItem; meta: ReactNo
 const docRows: Record<FileType, number[][]> = {
   DOC: [[100], [31, 31, 31], [48, 48], [31, 31, 31], [24, 48, 24], [31, 31]],
   PDF: [[100], [48, 48], [31, 62]],
-  XLS: [[31, 31, 31], [31, 31, 31], [31, 31, 31], [31, 31, 31], [31, 31, 31]],
+  XLS: [
+    [31, 31, 31],
+    [31, 31, 31],
+    [31, 31, 31],
+    [31, 31, 31],
+    [31, 31, 31],
+  ],
 };
 
 /**
@@ -2416,7 +3049,8 @@ export type WorkArea = {
 };
 
 const tabIdOf = (t: WorkAreaTab) => (t.artifact !== undefined ? (t.id ?? t.artifact) : t.id);
-const isWorkArea = (w: unknown): w is WorkArea => !!w && typeof w === "object" && "state" in w && "open" in w;
+const isWorkArea = (w: unknown): w is WorkArea =>
+  !!w && typeof w === "object" && "state" in w && "open" in w;
 
 /**
  * The work area's tabs and everything in them: which tabs are open, which one is in front, and what you changed in
@@ -2424,16 +3058,30 @@ const isWorkArea = (w: unknown): w is WorkArea => !!w && typeof w === "object" &
  * it to AppShell as `workspace`; open artifacts from anywhere in the page with `open(name)`
  */
 export function useWorkArea(options: WorkAreaOptions = {}): WorkArea {
-  const { tabs: pages = [], defaultTabs, initialTabs, artifacts = {}, onOpenArtifact, onArtifactChange, newTab = {}, loading = false } = options;
+  const {
+    tabs: pages = [],
+    defaultTabs,
+    initialTabs,
+    artifacts = {},
+    onOpenArtifact,
+    onArtifactChange,
+    newTab = {},
+    loading = false,
+  } = options;
   const uid = useId().replace(/:/g, "");
   const fresh = useRef(0);
   const defaultsOf = (start = false): OpenTab[] => {
-    const ids = (start ? initialTabs : undefined) ?? defaultTabs ?? (pages.length ? pages.map(tabIdOf) : ["new"]);
+    const ids =
+      (start ? initialTabs : undefined) ??
+      defaultTabs ??
+      (pages.length ? pages.map(tabIdOf) : ["new"]);
     return ids.flatMap((id): OpenTab[] => {
       if (id === "new") return newTab === false ? [] : [{ key: `n:${++fresh.current}` }];
       const t = pages.find((x) => tabIdOf(x) === id);
       if (!t) return [];
-      return t.artifact !== undefined ? [{ key: `a:${t.artifact}`, artifact: t.artifact, from: t.from }] : [{ key: `p:${t.id}`, page: t.id }];
+      return t.artifact !== undefined
+        ? [{ key: `a:${t.artifact}`, artifact: t.artifact, from: t.from }]
+        : [{ key: `p:${t.id}`, page: t.id }];
     });
   };
   const [s, setS] = useState<{ tabs: OpenTab[]; active: string | null }>(() => {
@@ -2455,13 +3103,19 @@ export function useWorkArea(options: WorkAreaOptions = {}): WorkArea {
     setS((x) => {
       // Opened after the last tab was closed: the screen's own tabs come back with it
       const base = x.tabs.length ? x.tabs : defaultsOf();
-      return { tabs: base.some((t) => t.key === key) ? base : [...base, { key, artifact: name, from }], active: key };
+      return {
+        tabs: base.some((t) => t.key === key) ? base : [...base, { key, artifact: name, from }],
+        active: key,
+      };
     });
     setReveal((n) => n + 1);
   };
   const show = (id: string) => {
     const key = `p:${id}`;
-    setS((x) => ({ tabs: x.tabs.some((t) => t.key === key) ? x.tabs : [...x.tabs, { key, page: id }], active: key }));
+    setS((x) => ({
+      tabs: x.tabs.some((t) => t.key === key) ? x.tabs : [...x.tabs, { key, page: id }],
+      active: key,
+    }));
     setReveal((n) => n + 1);
   };
   const openNew = () => {
@@ -2485,7 +3139,10 @@ export function useWorkArea(options: WorkAreaOptions = {}): WorkArea {
         if (at < 0) return x;
         const rest = x.tabs.filter((t) => t.key !== key);
         // Its neighbour comes to the front – the one after it, or the one before at the end
-        return { tabs: rest, active: x.active === key ? (rest[Math.min(at, rest.length - 1)]?.key ?? null) : x.active };
+        return {
+          tabs: rest,
+          active: x.active === key ? (rest[Math.min(at, rest.length - 1)]?.key ?? null) : x.active,
+        };
       }),
     reset: () =>
       setS(() => {
@@ -2499,7 +3156,10 @@ export function useWorkArea(options: WorkAreaOptions = {}): WorkArea {
       setS((x) =>
         x.tabs.some((t) => t.key === key)
           ? { tabs: x.tabs.filter((t) => t.key !== from), active: key }
-          : { tabs: x.tabs.map((t) => (t.key === from ? { key, artifact: name, from: origin } : t)), active: key },
+          : {
+              tabs: x.tabs.map((t) => (t.key === from ? { key, artifact: name, from: origin } : t)),
+              active: key,
+            },
       );
     },
     edited: (name) => name in edits,
@@ -2509,7 +3169,8 @@ export function useWorkArea(options: WorkAreaOptions = {}): WorkArea {
       setEdits((e) => ({ ...e, [name]: next }));
       onArtifactChange?.(name, next);
     },
-    seed: (name, a) => setSeeds((x) => (x[name] || edits[name] || artifacts[name] ? x : { ...x, [name]: a })),
+    seed: (name, a) =>
+      setSeeds((x) => (x[name] || edits[name] || artifacts[name] ? x : { ...x, [name]: a })),
   };
   return { open, show, openNew: () => void openNew(), artifact, state };
 }
@@ -2519,14 +3180,26 @@ const WorkAreaContext = createContext<WorkArea | null>(null);
 export const useShellWorkArea = () => useContext(WorkAreaContext);
 
 /** What a tab shows: its glyph, name and count */
-const tabFace = (s: WorkAreaState, t: OpenTab): { title: string; label?: ReactNode; glyph: ReactNode; count?: number } => {
+const tabFace = (
+  s: WorkAreaState,
+  t: OpenTab,
+): { title: string; label?: ReactNode; glyph: ReactNode; count?: number } => {
   if (t.artifact !== undefined)
     return s.loading
-      ? { title: "Loading", label: <Skeleton width={72} height={8} />, glyph: <Skeleton width={14} height={14} radius={4} /> }
+      ? {
+          title: "Loading",
+          label: <Skeleton width={72} height={8} />,
+          glyph: <Skeleton width={14} height={14} radius={4} />,
+        }
       : { title: t.artifact, glyph: <Icon icon={fileOutline(t.artifact)} size={14} /> };
   if (t.page !== undefined) {
     const p = s.page(t.page);
-    return { title: p?.title ?? t.page, label: p?.label, glyph: <Icon icon={p?.icon ?? DashboardSquare02Icon} size={14} />, count: p?.count };
+    return {
+      title: p?.title ?? t.page,
+      label: p?.label,
+      glyph: <Icon icon={p?.icon ?? DashboardSquare02Icon} size={14} />,
+      count: p?.count,
+    };
   }
   return { title: "New tab", glyph: <Icon icon={Globe02Icon} size={14} /> };
 };
@@ -2541,7 +3214,12 @@ function WorkAreaTabs({ ws, label }: { ws: WorkArea; label: string }) {
   const list = useRef<HTMLDivElement>(null);
   const keys = s.tabs.map((t) => t.key);
   const active = s.active ?? "";
-  const focus = (key: string) => window.setTimeout(() => list.current?.querySelector<HTMLElement>(`[data-tab="${CSS.escape(key)}"]`)?.focus({ preventScroll: true }));
+  const focus = (key: string) =>
+    window.setTimeout(() =>
+      list.current
+        ?.querySelector<HTMLElement>(`[data-tab="${CSS.escape(key)}"]`)
+        ?.focus({ preventScroll: true }),
+    );
   const close = (key: string, refocus: boolean) => {
     const at = keys.indexOf(key);
     const rest = keys.filter((k) => k !== key);
@@ -2617,9 +3295,17 @@ function WorkAreaTabs({ ws, label }: { ws: WorkArea; label: string }) {
                 <span className="ui-asw-ptab__name" dir="auto">
                   {face.label ?? face.title}
                 </span>
-                {!!face.count && <span className="ui-asw-ptab__count">{shortCount(face.count)}</span>}
+                {!!face.count && (
+                  <span className="ui-asw-ptab__count">{shortCount(face.count)}</span>
+                )}
               </button>
-              <button type="button" className="ui-asw-ptab__close" tabIndex={-1} aria-label={`Close ${face.title}`} onClick={() => close(t.key, false)}>
+              <button
+                type="button"
+                className="ui-asw-ptab__close"
+                tabIndex={-1}
+                aria-label={`Close ${face.title}`}
+                onClick={() => close(t.key, false)}
+              >
                 <Icon icon={Cancel01Icon} size={10} stroke={2.2} />
               </button>
             </span>
@@ -2657,7 +3343,13 @@ function ArtifactSkeleton() {
         </span>
       </div>
       <div className="ui-as-art-skel__body" data-skel="">
-        {[100, 92, 96, 64, 0, 100, 88, 72].map((w, i) => (w ? <Skeleton key={i} width={`${w}%`} height={10} /> : <span key={i} className="ui-as-art-skel__gap" />))}
+        {[100, 92, 96, 64, 0, 100, 88, 72].map((w, i) =>
+          w ? (
+            <Skeleton key={i} width={`${w}%`} height={10} />
+          ) : (
+            <span key={i} className="ui-as-art-skel__gap" />
+          ),
+        )}
       </div>
     </Loading>
   );
@@ -2673,7 +3365,14 @@ function WorkAreaBody({ ws }: { ws: WorkArea }) {
         const on = t.key === s.active;
         if (t.page === undefined && !on) return null;
         return (
-          <div key={t.key} className="ui-asw-pane" role="tabpanel" id={`${s.uid}-pane-${i}`} aria-labelledby={`${s.uid}-tab-${i}`} hidden={!on}>
+          <div
+            key={t.key}
+            className="ui-asw-pane"
+            role="tabpanel"
+            id={`${s.uid}-pane-${i}`}
+            aria-labelledby={`${s.uid}-tab-${i}`}
+            hidden={!on}
+          >
             {t.page !== undefined ? (
               s.page(t.page)?.content
             ) : t.artifact !== undefined && s.loading ? (
@@ -2765,7 +3464,13 @@ function ArtifactView({
       </header>
       {a.preview ??
         (a.doc ? (
-          <DocEditor name={file.name} doc={a.doc} edited={edited} width={width} onChange={(html) => onChange({ ...a, doc: { ...a.doc!, html } })} />
+          <DocEditor
+            name={file.name}
+            doc={a.doc}
+            edited={edited}
+            width={width}
+            onChange={(html) => onChange({ ...a, doc: { ...a.doc!, html } })}
+          />
         ) : a.table ? (
           <SheetView
             name={file.name}
@@ -2790,7 +3495,13 @@ function ArtifactView({
             onMemo={onMemo}
             onOpen={onOpen}
             onSeed={onSeed}
-            onChange={(files) => onChange({ ...a, files, updated: files.length === 1 ? "1 item" : `${files.length} items` })}
+            onChange={(files) =>
+              onChange({
+                ...a,
+                files,
+                updated: files.length === 1 ? "1 item" : `${files.length} items`,
+              })
+            }
           />
         ) : (
           <p className="ui-asw-art__none">No preview for this file yet.</p>
@@ -2800,7 +3511,13 @@ function ArtifactView({
 }
 
 /** Artifacts as soft gray file chips – a small two-gray glyph by type; each opens its artifact in the work area */
-export function ArtifactChips({ names, onOpen }: { names: string[]; onOpen: (name: string) => void }) {
+export function ArtifactChips({
+  names,
+  onOpen,
+}: {
+  names: string[];
+  onOpen: (name: string) => void;
+}) {
   return (
     <div className="ui-asw-files">
       <style href="ui-app-shell-artifacts" precedence="default">
@@ -2821,7 +3538,14 @@ const number0 = new Intl.NumberFormat("en");
 /* ---------- Artifacts in the workspace: types and the shared viewers ---------- */
 
 /** One gray block of an image drawn as a wireframe, on a 120 × 80 grid */
-export type ShellBlock = { x: number; y: number; w: number; h: number; /** Corner radius (default 2) */ r?: number; tone?: "ink" | "mid" | "soft" };
+export type ShellBlock = {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  /** Corner radius (default 2) */ r?: number;
+  tone?: "ink" | "mid" | "soft";
+};
 
 /** One entry of a folder: just its name, or with what Finder shows about it */
 export type ShellFolderEntry =
@@ -2873,15 +3597,39 @@ const middle = (label: string, max = 30) => {
 /** doc · sheet · code · folder · image – each glyph carries its type, and the type its color (--asw-file-*) */
 type GlyphType = "doc" | "sheet" | "code" | "folder" | "image";
 const FileGlyph = ({ type = "doc" }: { type?: GlyphType }) => (
-  <svg className="ui-asw-glyph" data-type={type} width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
-    <path d="M3.3 1h3.9L10 3.8v6.4c0 .72-.58 1.3-1.3 1.3H3.3c-.72 0-1.3-.58-1.3-1.3V2.3C2 1.58 2.58 1 3.3 1Z" fill="currentColor" opacity="0.45" />
+  <svg
+    className="ui-asw-glyph"
+    data-type={type}
+    width="12"
+    height="12"
+    viewBox="0 0 12 12"
+    fill="none"
+    aria-hidden="true"
+  >
+    <path
+      d="M3.3 1h3.9L10 3.8v6.4c0 .72-.58 1.3-1.3 1.3H3.3c-.72 0-1.3-.58-1.3-1.3V2.3C2 1.58 2.58 1 3.3 1Z"
+      fill="currentColor"
+      opacity="0.45"
+    />
     <path d="M7.2 1v1.8c0 .55.45 1 1 1H10Z" fill="currentColor" />
     <path d="M4 6.6h4M4 8.6h2.6" stroke="currentColor" strokeWidth="1.1" strokeLinecap="round" />
   </svg>
 );
 const TableGlyph = () => (
-  <svg className="ui-asw-glyph" data-type="sheet" width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
-    <path d="M3.3 1h3.9L10 3.8v6.4c0 .72-.58 1.3-1.3 1.3H3.3c-.72 0-1.3-.58-1.3-1.3V2.3C2 1.58 2.58 1 3.3 1Z" fill="currentColor" opacity="0.45" />
+  <svg
+    className="ui-asw-glyph"
+    data-type="sheet"
+    width="12"
+    height="12"
+    viewBox="0 0 12 12"
+    fill="none"
+    aria-hidden="true"
+  >
+    <path
+      d="M3.3 1h3.9L10 3.8v6.4c0 .72-.58 1.3-1.3 1.3H3.3c-.72 0-1.3-.58-1.3-1.3V2.3C2 1.58 2.58 1 3.3 1Z"
+      fill="currentColor"
+      opacity="0.45"
+    />
     <path d="M7.2 1v1.8c0 .55.45 1 1 1H10Z" fill="currentColor" />
     <rect x="3.4" y="5.6" width="2.3" height="1.6" rx="0.4" fill="currentColor" />
     <rect x="6.3" y="5.6" width="2.3" height="1.6" rx="0.4" fill="currentColor" />
@@ -2890,9 +3638,24 @@ const TableGlyph = () => (
   </svg>
 );
 const FolderGlyph = () => (
-  <svg className="ui-asw-glyph" data-type="folder" width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
-    <path d="M1.4 3.1c0-.72.58-1.3 1.3-1.3h1.72c.38 0 .73.19.94.5l.6.9h3.34c.72 0 1.3.58 1.3 1.3V6H1.4Z" fill="currentColor" />
-    <path d="M1 6.95C.86 6.3 1.36 5.7 2.02 5.7h7.96c.66 0 1.16.6 1.02 1.25l-.5 2.4a1.3 1.3 0 0 1-1.27 1.05H2.77A1.3 1.3 0 0 1 1.5 9.35Z" fill="currentColor" opacity="0.45" />
+  <svg
+    className="ui-asw-glyph"
+    data-type="folder"
+    width="12"
+    height="12"
+    viewBox="0 0 12 12"
+    fill="none"
+    aria-hidden="true"
+  >
+    <path
+      d="M1.4 3.1c0-.72.58-1.3 1.3-1.3h1.72c.38 0 .73.19.94.5l.6.9h3.34c.72 0 1.3.58 1.3 1.3V6H1.4Z"
+      fill="currentColor"
+    />
+    <path
+      d="M1 6.95C.86 6.3 1.36 5.7 2.02 5.7h7.96c.66 0 1.16.6 1.02 1.25l-.5 2.4a1.3 1.3 0 0 1-1.27 1.05H2.77A1.3 1.3 0 0 1 1.5 9.35Z"
+      fill="currentColor"
+      opacity="0.45"
+    />
   </svg>
 );
 /** Sheets get the table, a name without an extension the folder, everything else the page */
@@ -2902,7 +3665,24 @@ const fileOutline = (name: string): IconSvgElement => {
   if (!ext) return Folder01Icon;
   if (["csv", "xls", "xlsx", "ods", "tsv"].includes(ext)) return Table01Icon;
   if (["png", "jpg", "jpeg", "gif", "webp", "svg", "avif"].includes(ext)) return Image01Icon;
-  if (["json", "yaml", "yml", "js", "ts", "tsx", "jsx", "py", "sh", "toml", "sql", "css", "html"].includes(ext)) return FileCodeIcon;
+  if (
+    [
+      "json",
+      "yaml",
+      "yml",
+      "js",
+      "ts",
+      "tsx",
+      "jsx",
+      "py",
+      "sh",
+      "toml",
+      "sql",
+      "css",
+      "html",
+    ].includes(ext)
+  )
+    return FileCodeIcon;
   return File01Icon;
 };
 
@@ -2910,23 +3690,53 @@ export const fileGlyph = (name: string) => {
   const ext = name.includes(".") ? name.slice(name.lastIndexOf(".") + 1).toLowerCase() : "";
   if (!ext) return <FolderGlyph />;
   if (["csv", "xls", "xlsx", "ods", "tsv"].includes(ext)) return <TableGlyph />;
-  if (["png", "jpg", "jpeg", "gif", "webp", "svg", "avif"].includes(ext)) return <FileGlyph type="image" />;
-  if (["json", "yaml", "yml", "js", "ts", "tsx", "jsx", "py", "sh", "toml", "sql", "css", "html"].includes(ext)) return <FileGlyph type="code" />;
+  if (["png", "jpg", "jpeg", "gif", "webp", "svg", "avif"].includes(ext))
+    return <FileGlyph type="image" />;
+  if (
+    [
+      "json",
+      "yaml",
+      "yml",
+      "js",
+      "ts",
+      "tsx",
+      "jsx",
+      "py",
+      "sh",
+      "toml",
+      "sql",
+      "css",
+      "html",
+    ].includes(ext)
+  )
+    return <FileGlyph type="code" />;
   return <FileGlyph />;
 };
 
-
 export function Wireframe({ blocks }: { blocks: ShellBlock[] }) {
   return (
-    <svg className="ui-asw-wire" viewBox="0 0 120 80" aria-hidden="true" preserveAspectRatio="xMidYMid meet">
+    <svg
+      className="ui-asw-wire"
+      viewBox="0 0 120 80"
+      aria-hidden="true"
+      preserveAspectRatio="xMidYMid meet"
+    >
       <rect className="ui-asw-wire__frame" x="0.5" y="0.5" width="119" height="79" rx="6" />
       {blocks.map((b, i) => (
-        <rect key={i} className="ui-asw-wire__block" data-tone={b.tone ?? "soft"} x={b.x} y={b.y} width={b.w} height={b.h} rx={b.r ?? 2} />
+        <rect
+          key={i}
+          className="ui-asw-wire__block"
+          data-tone={b.tone ?? "soft"}
+          x={b.x}
+          y={b.y}
+          width={b.w}
+          height={b.h}
+          rx={b.r ?? 2}
+        />
       ))}
     </svg>
   );
 }
-
 
 function useWidth(ref: RefObject<HTMLElement | null>) {
   const [w, setW] = useState(0);
@@ -2944,7 +3754,8 @@ function useWidth(ref: RefObject<HTMLElement | null>) {
 
 /** The nearest ancestor that scrolls up and down – the panel's body */
 const scrollerOf = (el: HTMLElement | null) => {
-  for (let n = el?.parentElement; n; n = n.parentElement) if (/(auto|scroll)/.test(getComputedStyle(n).overflowY)) return n;
+  for (let n = el?.parentElement; n; n = n.parentElement)
+    if (/(auto|scroll)/.test(getComputedStyle(n).overflowY)) return n;
   return null;
 };
 /** Scrolls the panel just enough to show the element – never sideways */
@@ -2959,21 +3770,36 @@ const revealY = (el: HTMLElement | null) => {
 
 /* ---------- Toolbars: one Tab stop, ← → between the tools, a tip under each ---------- */
 
-const mac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+const mac =
+  typeof navigator !== "undefined" &&
+  /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
 const MOD = mac ? "⌘" : "Ctrl+";
 const SHIFT = mac ? "⇧" : "Shift+";
 /** A tool keeps the focus where you work – the sheet or the page – when it's clicked */
 const keep = (e: { preventDefault: () => void }) => e.preventDefault();
 
 /** The tools of a toolbar that are on screen – not the items of a menu that's open from it */
-const toolsOf = (bar: HTMLElement) => [...bar.querySelectorAll<HTMLElement>("[data-tool]")].filter((el) => !el.closest(".ui-as-popover") && el.getClientRects().length > 0);
+const toolsOf = (bar: HTMLElement) =>
+  [...bar.querySelectorAll<HTMLElement>("[data-tool]")].filter(
+    (el) => !el.closest(".ui-as-popover") && el.getClientRects().length > 0,
+  );
 
-function Toolbar({ label, className, children }: { label: string; className?: string; children: ReactNode }) {
+function Toolbar({
+  label,
+  className,
+  children,
+}: {
+  label: string;
+  className?: string;
+  children: ReactNode;
+}) {
   const bar = useRef<HTMLDivElement>(null);
   const stop = useRef(0);
   const tipEl = useRef<HTMLSpanElement>(null);
   const wait = useRef(0);
-  const [tip, setTip] = useState<{ text: string; keys?: string; x: number; y: number } | null>(null);
+  const [tip, setTip] = useState<{ text: string; keys?: string; x: number; y: number } | null>(
+    null,
+  );
   // Exactly one tool takes Tab – the last one you were on
   const sync = () => {
     const el = bar.current;
@@ -2997,7 +3823,12 @@ function Toolbar({ label, className, children }: { label: string; className?: st
     if (!el || !t.dataset.tip || t.getAttribute("aria-expanded") === "true") return setTip(null);
     const b = t.getBoundingClientRect();
     const h = el.getBoundingClientRect();
-    setTip({ text: t.dataset.tip, keys: t.dataset.keys, x: b.left - h.left + b.width / 2, y: b.bottom - h.top + 6 });
+    setTip({
+      text: t.dataset.tip,
+      keys: t.dataset.keys,
+      x: b.left - h.left + b.width / 2,
+      y: b.bottom - h.top + 6,
+    });
   };
   const hide = () => {
     window.clearTimeout(wait.current);
@@ -3016,7 +3847,13 @@ function Toolbar({ label, className, children }: { label: string; className?: st
         const tools = toolsOf(bar.current!);
         const at = tools.indexOf(t);
         const step = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
-        const to = step ? (at + step + tools.length) % tools.length : e.key === "Home" ? 0 : e.key === "End" ? tools.length - 1 : -1;
+        const to = step
+          ? (at + step + tools.length) % tools.length
+          : e.key === "Home"
+            ? 0
+            : e.key === "End"
+              ? tools.length - 1
+              : -1;
         if (at < 0 || to < 0) return;
         e.preventDefault();
         stop.current = to;
@@ -3055,7 +3892,21 @@ function Toolbar({ label, className, children }: { label: string; className?: st
 }
 
 /** A 28px icon button of a toolbar – its name in a tip, with the shortcut */
-function Tool({ icon, label, keys, pressed, disabled, onClick }: { icon: IconSvgElement; label: string; keys?: string; pressed?: boolean; disabled?: boolean; onClick: () => void }) {
+function Tool({
+  icon,
+  label,
+  keys,
+  pressed,
+  disabled,
+  onClick,
+}: {
+  icon: IconSvgElement;
+  label: string;
+  keys?: string;
+  pressed?: boolean;
+  disabled?: boolean;
+  onClick: () => void;
+}) {
   return (
     <button
       type="button"
@@ -3075,7 +3926,19 @@ function Tool({ icon, label, keys, pressed, disabled, onClick }: { icon: IconSvg
 }
 
 /** A tool that opens a menu – with what's chosen as text when there's room */
-function MenuTool({ icon, label, text, items, align = "start" }: { icon: IconSvgElement; label: string; text?: string; items: MenuItem[]; align?: "start" | "end" }) {
+function MenuTool({
+  icon,
+  label,
+  text,
+  items,
+  align = "start",
+}: {
+  icon: IconSvgElement;
+  label: string;
+  text?: string;
+  items: MenuItem[];
+  align?: "start" | "end";
+}) {
   return (
     <Dropdown
       align={align}
@@ -3120,7 +3983,8 @@ type CtxItem = {
 };
 type CtxAt<K extends string> = { x: number; y: number; kind: K; back: HTMLElement | null };
 /** Shift F10 and the context menu key open it from the keyboard */
-const isMenuKey = (e: { key: string; shiftKey: boolean }) => e.key === "ContextMenu" || (e.shiftKey && e.key === "F10");
+const isMenuKey = (e: { key: string; shiftKey: boolean }) =>
+  e.key === "ContextMenu" || (e.shiftKey && e.key === "F10");
 
 /**
  * A context menu for one viewer: open it at the pointer (or on an element, from the keyboard) with a kind, and render
@@ -3128,7 +3992,8 @@ const isMenuKey = (e: { key: string; shiftKey: boolean }) => e.key === "ContextM
  */
 function useContextMenu<K extends string>() {
   const [at, setAt] = useState<CtxAt<K> | null>(null);
-  const open = (x: number, y: number, kind: K, back?: HTMLElement | null) => setAt({ x, y, kind, back: back ?? (document.activeElement as HTMLElement | null) });
+  const open = (x: number, y: number, kind: K, back?: HTMLElement | null) =>
+    setAt({ x, y, kind, back: back ?? (document.activeElement as HTMLElement | null) });
   const openOn = (el: Element | null | undefined, kind: K, back?: HTMLElement | null) => {
     const r = el?.getBoundingClientRect();
     if (r) open(r.left + Math.min(12, r.width / 2), r.top + Math.min(r.height, 26), kind, back);
@@ -3155,7 +4020,21 @@ function useContextMenu<K extends string>() {
 }
 
 /** The menu itself: at the pointer, flipped to stay on screen; a click outside, a scroll or Esc closes it */
-function ContextMenu({ x, y, label, items, back, onClose }: { x: number; y: number; label: string; items: CtxItem[]; back: HTMLElement | null; onClose: (refocus: boolean) => void }) {
+function ContextMenu({
+  x,
+  y,
+  label,
+  items,
+  back,
+  onClose,
+}: {
+  x: number;
+  y: number;
+  label: string;
+  items: CtxItem[];
+  back: HTMLElement | null;
+  onClose: (refocus: boolean) => void;
+}) {
   const ref = useRef<HTMLDivElement>(null);
   const close = useRef(onClose);
   close.current = onClose;
@@ -3203,27 +4082,52 @@ function ContextMenu({ x, y, label, items, back, onClose }: { x: number; y: numb
       onClick={(e) => e.stopPropagation()}
       onDoubleClick={(e) => e.stopPropagation()}
     >
-      <CtxPanel items={items} label={label} close={(refocus) => close.current(refocus)} focusFirst />
+      <CtxPanel
+        items={items}
+        label={label}
+        close={(refocus) => close.current(refocus)}
+        focusFirst
+      />
     </div>,
     host,
   );
 }
 
 /** One level of a context menu: ↑ ↓ Home End move, → or Enter opens a submenu, ← or Esc goes back, Tab closes */
-function CtxPanel({ items, label, close, onBack, focusFirst }: { items: CtxItem[]; label: string; close: (refocus: boolean) => void; onBack?: () => void; focusFirst?: boolean }) {
+function CtxPanel({
+  items,
+  label,
+  close,
+  onBack,
+  focusFirst,
+}: {
+  items: CtxItem[];
+  label: string;
+  close: (refocus: boolean) => void;
+  onBack?: () => void;
+  focusFirst?: boolean;
+}) {
   const list = useRef<HTMLDivElement>(null);
   const [sub, setSub] = useState<{ at: number; key: boolean } | null>(null);
   const wait = useRef(0);
-  const rows = () => [...(list.current?.querySelectorAll<HTMLElement>(":scope > .ui-asw-ctx__row > [role^='menuitem']") ?? [])];
+  const rows = () => [
+    ...(list.current?.querySelectorAll<HTMLElement>(
+      ":scope > .ui-asw-ctx__row > [role^='menuitem']",
+    ) ?? []),
+  ];
   useLayoutEffect(() => {
     // A submenu that would leave the screen opens to the other side, and moves up when it's too low
     const panel = list.current?.parentElement;
     if (panel?.classList.contains("ui-asw-ctx__sub")) {
       const r = panel.getBoundingClientRect();
       if (r.right > window.innerWidth - 6) panel.dataset.flip = "";
-      if (r.bottom > window.innerHeight - 6) panel.style.top = `${window.innerHeight - 6 - r.bottom - 4}px`;
+      if (r.bottom > window.innerHeight - 6)
+        panel.style.top = `${window.innerHeight - 6 - r.bottom - 4}px`;
     }
-    if (focusFirst) (rows().find((b) => !b.hasAttribute("aria-disabled")) ?? rows()[0])?.focus({ preventScroll: true });
+    if (focusFirst)
+      (rows().find((b) => !b.hasAttribute("aria-disabled")) ?? rows()[0])?.focus({
+        preventScroll: true,
+      });
     return () => window.clearTimeout(wait.current);
   }, []);
   const pick = (i: number, key: boolean) => {
@@ -3252,7 +4156,10 @@ function CtxPanel({ items, label, close, onBack, focusFirst }: { items: CtxItem[
         else if (e.key === "ArrowUp") go(at < 0 ? -1 : at - 1);
         else if (e.key === "Home") go(0);
         else if (e.key === "End") go(-1);
-        else if ((e.key === "ArrowRight" && items[at]?.submenu) || ((e.key === "Enter" || e.key === " ") && at >= 0)) {
+        else if (
+          (e.key === "ArrowRight" && items[at]?.submenu) ||
+          ((e.key === "Enter" || e.key === " ") && at >= 0)
+        ) {
           e.preventDefault();
           pick(at, true);
         } else if (e.key === "ArrowLeft" && onBack) {
@@ -3286,7 +4193,10 @@ function CtxPanel({ items, label, close, onBack, focusFirst }: { items: CtxItem[
               onPointerEnter={(e) => {
                 if (e.pointerType === "mouse") e.currentTarget.focus({ preventScroll: true });
                 window.clearTimeout(wait.current);
-                wait.current = window.setTimeout(() => setSub(it.submenu && !it.disabled ? { at: i, key: false } : null), it.submenu ? 90 : 180);
+                wait.current = window.setTimeout(
+                  () => setSub(it.submenu && !it.disabled ? { at: i, key: false } : null),
+                  it.submenu ? 90 : 180,
+                );
               }}
               onClick={() => pick(i, false)}
             >
@@ -3337,7 +4247,17 @@ const fromClipboard = async () => {
 };
 
 /** Right-click on code or an image: Copy, and Select all for code */
-function StillView({ kind, code, image, name }: { kind: "code" | "image"; code?: string; image?: ShellBlock[]; name: string }) {
+function StillView({
+  kind,
+  code,
+  image,
+  name,
+}: {
+  kind: "code" | "image";
+  code?: string;
+  image?: ShellBlock[];
+  name: string;
+}) {
   const ref = useRef<HTMLElement>(null);
   const ctx = useContextMenu<"still">();
   const [said, setSaid] = useState("");
@@ -3353,9 +4273,21 @@ function StillView({ kind, code, image, name }: { kind: "code" | "image"; code?:
   const copy = () => {
     const s = window.getSelection();
     const picked = s && !s.isCollapsed && ref.current?.contains(s.anchorNode) ? s.toString() : "";
-    toClipboard(kind === "code" ? picked || code || "" : (ref.current?.querySelector("svg")?.outerHTML ?? ""));
+    toClipboard(
+      kind === "code" ? picked || code || "" : (ref.current?.querySelector("svg")?.outerHTML ?? ""),
+    );
     setSaid("");
-    window.setTimeout(() => setSaid(picked ? "Copied the selection" : kind === "code" ? "Copied the code" : "Copied the image"), 30);
+    window.setTimeout(
+      () =>
+        setSaid(
+          picked
+            ? "Copied the selection"
+            : kind === "code"
+              ? "Copied the code"
+              : "Copied the image",
+        ),
+      30,
+    );
   };
   const menu = (e: { preventDefault: () => void; clientX: number; clientY: number }) => {
     e.preventDefault();
@@ -3369,19 +4301,41 @@ function StillView({ kind, code, image, name }: { kind: "code" | "image"; code?:
   return (
     <>
       {kind === "code" ? (
-        <pre ref={ref as RefObject<HTMLPreElement>} className="ui-asw-art__code" tabIndex={0} aria-label={`${name}, code`} onContextMenu={menu} onKeyDown={keys}>
+        <pre
+          ref={ref as RefObject<HTMLPreElement>}
+          className="ui-asw-art__code"
+          tabIndex={0}
+          aria-label={`${name}, code`}
+          onContextMenu={menu}
+          onKeyDown={keys}
+        >
           {code}
         </pre>
       ) : (
-        <div ref={ref as RefObject<HTMLDivElement>} className="ui-asw-art__image" tabIndex={0} role="img" aria-label={`${name}, image`} onContextMenu={menu} onKeyDown={keys}>
+        <div
+          ref={ref as RefObject<HTMLDivElement>}
+          className="ui-asw-art__image"
+          tabIndex={0}
+          role="img"
+          aria-label={`${name}, image`}
+          onContextMenu={menu}
+          onKeyDown={keys}
+        >
           <Wireframe blocks={image ?? []} />
         </div>
       )}
       {ctx.render(() => ({
         label: name,
         items: [
-          { label: kind === "code" ? "Copy" : "Copy image", icon: Copy01Icon, keys: `${MOD}C`, onSelect: copy },
-          ...(kind === "code" ? [{ label: "Select all", icon: CursorTextIcon, keys: `${MOD}A`, onSelect: selectAll }] : []),
+          {
+            label: kind === "code" ? "Copy" : "Copy image",
+            icon: Copy01Icon,
+            keys: `${MOD}C`,
+            onSelect: copy,
+          },
+          ...(kind === "code"
+            ? [{ label: "Select all", icon: CursorTextIcon, keys: `${MOD}A`, onSelect: selectAll }]
+            : []),
         ],
       }))}
       <span className="ui-asw-sr" role="status" aria-live="polite">
@@ -3394,7 +4348,18 @@ function StillView({ kind, code, image, name }: { kind: "code" | "image"; code?:
 /* ---------- Document: a small Word ---------- */
 
 type DocBlock = "p" | "h1" | "h2" | "h3" | "blockquote";
-type DocState = { block: DocBlock; bold: boolean; italic: boolean; underline: boolean; strike: boolean; code: boolean; link: boolean; ul: boolean; ol: boolean; check: boolean };
+type DocState = {
+  block: DocBlock;
+  bold: boolean;
+  italic: boolean;
+  underline: boolean;
+  strike: boolean;
+  code: boolean;
+  link: boolean;
+  ul: boolean;
+  ol: boolean;
+  check: boolean;
+};
 const DOC_BLOCKS: { id: DocBlock; label: string; icon: IconSvgElement }[] = [
   { id: "p", label: "Text", icon: TextIcon },
   { id: "h1", label: "Heading 1", icon: Heading01Icon },
@@ -3402,8 +4367,20 @@ const DOC_BLOCKS: { id: DocBlock; label: string; icon: IconSvgElement }[] = [
   { id: "h3", label: "Heading 3", icon: Heading03Icon },
   { id: "blockquote", label: "Quote", icon: QuoteDownIcon },
 ];
-const DOC_IDLE: DocState = { block: "p", bold: false, italic: false, underline: false, strike: false, code: false, link: false, ul: false, ol: false, check: false };
-const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
+const DOC_IDLE: DocState = {
+  block: "p",
+  bold: false,
+  italic: false,
+  underline: false,
+  strike: false,
+  code: false,
+  link: false,
+  ul: false,
+  ol: false,
+  check: false,
+};
+const esc = (s: string) =>
+  s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 /** A document as HTML – what you wrote in it, or its title, paragraphs and points; points that start with "[ ] " or "[x] " are a checklist */
 const docHtml = (d: NonNullable<ShellArtifact["doc"]>) => {
   if (d.html !== undefined) return d.html;
@@ -3414,17 +4391,43 @@ const docHtml = (d: NonNullable<ShellArtifact["doc"]>) => {
       ? `<ul data-check>${points.map((b) => `<li${/^\[x\]/i.test(b) ? " data-done" : ""}>${esc(b.slice(4))}</li>`).join("")}</ul>`
       : `<ul>${points.map((b) => `<li>${esc(b)}</li>`).join("")}</ul>`
     : "";
-  return [`<h1>${esc(d.title)}</h1>`, ...(d.paragraphs ?? []).map((p) => `<p>${esc(p)}</p>`), list].join("");
+  return [
+    `<h1>${esc(d.title)}</h1>`,
+    ...(d.paragraphs ?? []).map((p) => `<p>${esc(p)}</p>`),
+    list,
+  ].join("");
 };
 /** Markdown as you type: what the line starts with, then a space */
-const MARKS: Record<string, DocBlock | "ul" | "ol" | "check"> = { "#": "h1", "##": "h2", "###": "h3", ">": "blockquote", "-": "ul", "*": "ul", "1.": "ol", "[ ]": "check", "[]": "check" };
+const MARKS: Record<string, DocBlock | "ul" | "ol" | "check"> = {
+  "#": "h1",
+  "##": "h2",
+  "###": "h3",
+  ">": "blockquote",
+  "-": "ul",
+  "*": "ul",
+  "1.": "ol",
+  "[ ]": "check",
+  "[]": "check",
+};
 
 /**
  * The document as a page you write in, like Word: a compact toolbar – undo, the block style, bold, italic, underline,
  * strikethrough, code, a link, three kinds of lists and clear – that shows what the selection is; Markdown as you type
  * ("# ", "- ", "1. ", "[ ] "); pastes come in as plain text. Under it the words, the characters and whether you edited it
  */
-function DocEditor({ name, doc, edited, width, onChange }: { name: string; doc: NonNullable<ShellArtifact["doc"]>; edited: boolean; width: number; onChange: (html: string) => void }) {
+function DocEditor({
+  name,
+  doc,
+  edited,
+  width,
+  onChange,
+}: {
+  name: string;
+  doc: NonNullable<ShellArtifact["doc"]>;
+  edited: boolean;
+  width: number;
+  onChange: (html: string) => void;
+}) {
   const ed = useRef<HTMLDivElement>(null);
   const saved = useRef<Range | null>(null);
   const [st, setSt] = useState<DocState>(DOC_IDLE);
@@ -3510,7 +4513,8 @@ function DocEditor({ name, doc, edited, width, onChange }: { name: string; doc: 
   };
   const block = (b: DocBlock) => {
     restore();
-    if (near("li") && b !== "p") document.execCommand(near("ol") ? "insertOrderedList" : "insertUnorderedList");
+    if (near("li") && b !== "p")
+      document.execCommand(near("ol") ? "insertOrderedList" : "insertUnorderedList");
     document.execCommand("formatBlock", false, `<${b === st.block && b !== "p" ? "p" : b}>`);
     changed();
   };
@@ -3526,7 +4530,9 @@ function DocEditor({ name, doc, edited, width, onChange }: { name: string; doc: 
       }
     } else if (kind === "ul" && isCheck && cur) {
       cur.removeAttribute("data-check");
-      cur.querySelectorAll(":scope > li[data-done]").forEach((li) => li.removeAttribute("data-done"));
+      cur
+        .querySelectorAll(":scope > li[data-done]")
+        .forEach((li) => li.removeAttribute("data-done"));
     } else {
       document.execCommand(kind === "ul" ? "insertUnorderedList" : "insertOrderedList");
       near("ol")?.removeAttribute("data-check");
@@ -3544,7 +4550,8 @@ function DocEditor({ name, doc, edited, width, onChange }: { name: string; doc: 
       s.removeAllRanges();
       s.addRange(r);
       document.execCommand("insertText", false, c.textContent ?? "");
-    } else if (!s.isCollapsed) document.execCommand("insertHTML", false, `<code>${esc(s.toString())}</code>`);
+    } else if (!s.isCollapsed)
+      document.execCommand("insertHTML", false, `<code>${esc(s.toString())}</code>`);
     else return announce("Select some text first");
     changed();
   };
@@ -3556,7 +4563,8 @@ function DocEditor({ name, doc, edited, width, onChange }: { name: string; doc: 
     // Code isn't a format to the browser – take it out by hand
     const r = s?.rangeCount ? s.getRangeAt(0) : null;
     ed.current?.querySelectorAll("code").forEach((c) => {
-      if (r && (r.intersectsNode(c) || c.contains(r.startContainer))) c.replaceWith(document.createTextNode(c.textContent ?? ""));
+      if (r && (r.intersectsNode(c) || c.contains(r.startContainer)))
+        c.replaceWith(document.createTextNode(c.textContent ?? ""));
     });
     changed();
     announce("Formatting cleared");
@@ -3587,7 +4595,8 @@ function DocEditor({ name, doc, edited, width, onChange }: { name: string; doc: 
     if (!u) document.execCommand("unlink");
     else {
       const href = /^([a-z][a-z0-9+.-]*:|\/|#)/i.test(u) ? u : `https://${u}`;
-      if (s?.isCollapsed) document.execCommand("insertHTML", false, `<a href="${esc(href)}">${esc(u)}</a>`);
+      if (s?.isCollapsed)
+        document.execCommand("insertHTML", false, `<a href="${esc(href)}">${esc(u)}</a>`);
       else document.execCommand("createLink", false, href);
     }
     changed();
@@ -3627,8 +4636,23 @@ function DocEditor({ name, doc, edited, width, onChange }: { name: string; doc: 
     if (mod && !e.altKey) {
       const k = e.key.toLowerCase();
       const act = !e.shiftKey
-        ? ({ b: () => run("bold"), i: () => run("italic"), u: () => run("underline"), k: () => openLink(true), e: code } as Record<string, () => void>)[k]
-        : ({ Digit7: () => list("ol"), Digit8: () => list("ul"), Digit9: () => list("check"), KeyX: () => run("strikeThrough") } as Record<string, () => void>)[e.code];
+        ? (
+            {
+              b: () => run("bold"),
+              i: () => run("italic"),
+              u: () => run("underline"),
+              k: () => openLink(true),
+              e: code,
+            } as Record<string, () => void>
+          )[k]
+        : (
+            {
+              Digit7: () => list("ol"),
+              Digit8: () => list("ul"),
+              Digit9: () => list("check"),
+              KeyX: () => run("strikeThrough"),
+            } as Record<string, () => void>
+          )[e.code];
       if (act) {
         // Ours, not the shell's (⌘K is its search everywhere else)
         e.preventDefault();
@@ -3659,13 +4683,21 @@ function DocEditor({ name, doc, edited, width, onChange }: { name: string; doc: 
   const wordAt = (x: number, y: number) => {
     const s = window.getSelection();
     if (!s) return;
-    const inSel = !s.isCollapsed && s.rangeCount > 0 && [...s.getRangeAt(0).getClientRects()].some((r) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom);
+    const inSel =
+      !s.isCollapsed &&
+      s.rangeCount > 0 &&
+      [...s.getRangeAt(0).getClientRects()].some(
+        (r) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom,
+      );
     if (inSel) return;
     const r = document.caretRangeFromPoint?.(x, y);
     if (!r || !ed.current?.contains(r.startContainer)) return;
     s.removeAllRanges();
     s.addRange(r);
-    if (/\S/.test(r.startContainer.textContent?.[r.startOffset] ?? "") || /\S/.test(r.startContainer.textContent?.[r.startOffset - 1] ?? "")) {
+    if (
+      /\S/.test(r.startContainer.textContent?.[r.startOffset] ?? "") ||
+      /\S/.test(r.startContainer.textContent?.[r.startOffset - 1] ?? "")
+    ) {
       s.modify("move", "forward", "character");
       s.modify("move", "backward", "word");
       s.modify("extend", "forward", "word");
@@ -3673,7 +4705,8 @@ function DocEditor({ name, doc, edited, width, onChange }: { name: string; doc: 
   };
   const paste = async () => {
     const text = await fromClipboard();
-    if (text === null) return announce(`Press ${MOD}V to paste – the browser keeps the clipboard to itself here`);
+    if (text === null)
+      return announce(`Press ${MOD}V to paste – the browser keeps the clipboard to itself here`);
     restore();
     document.execCommand("insertText", false, text);
     changed();
@@ -3687,8 +4720,20 @@ function DocEditor({ name, doc, edited, width, onChange }: { name: string; doc: 
     const picked = !!s && !s.isCollapsed && !!ed.current?.contains(s.anchorNode);
     const inList = st.ul || st.ol || st.check;
     return [
-      { label: "Cut", icon: Scissor01Icon, keys: `${MOD}X`, disabled: !picked, onSelect: () => run("cut") },
-      { label: "Copy", icon: Copy01Icon, keys: `${MOD}C`, disabled: !picked, onSelect: () => run("copy") },
+      {
+        label: "Cut",
+        icon: Scissor01Icon,
+        keys: `${MOD}X`,
+        disabled: !picked,
+        onSelect: () => run("cut"),
+      },
+      {
+        label: "Copy",
+        icon: Copy01Icon,
+        keys: `${MOD}C`,
+        disabled: !picked,
+        onSelect: () => run("copy"),
+      },
       { label: "Paste", icon: ClipboardIcon, keys: `${MOD}V`, onSelect: paste },
       // Paste always comes in as plain text – one entry is enough; the styles wait one level down
       {
@@ -3696,23 +4741,76 @@ function DocEditor({ name, doc, edited, width, onChange }: { name: string; doc: 
         icon: TextFontIcon,
         divider: true,
         submenu: [
-          { label: "Bold", icon: TextBoldIcon, keys: `${MOD}B`, checked: st.bold, onSelect: () => run("bold") },
-          { label: "Italic", icon: TextItalicIcon, keys: `${MOD}I`, checked: st.italic, onSelect: () => run("italic") },
-          { label: "Underline", icon: TextUnderlineIcon, keys: `${MOD}U`, checked: st.underline, onSelect: () => run("underline") },
+          {
+            label: "Bold",
+            icon: TextBoldIcon,
+            keys: `${MOD}B`,
+            checked: st.bold,
+            onSelect: () => run("bold"),
+          },
+          {
+            label: "Italic",
+            icon: TextItalicIcon,
+            keys: `${MOD}I`,
+            checked: st.italic,
+            onSelect: () => run("italic"),
+          },
+          {
+            label: "Underline",
+            icon: TextUnderlineIcon,
+            keys: `${MOD}U`,
+            checked: st.underline,
+            onSelect: () => run("underline"),
+          },
         ],
       },
       {
         label: "Turn into",
         icon: TextSelectionIcon,
         submenu: [
-          ...DOC_BLOCKS.map((b) => ({ label: b.label, icon: b.icon, checked: !inList && st.block === b.id, onSelect: () => (b.id === "p" ? turnText() : block(b.id)) })),
-          { label: "Bulleted list", icon: LeftToRightListBulletIcon, keys: `${SHIFT}${MOD}8`, checked: st.ul, divider: true, onSelect: () => !st.ul && list("ul") },
-          { label: "Numbered list", icon: LeftToRightListNumberIcon, keys: `${SHIFT}${MOD}7`, checked: st.ol, onSelect: () => !st.ol && list("ol") },
-          { label: "Checklist", icon: CheckListIcon, keys: `${SHIFT}${MOD}9`, checked: st.check, onSelect: () => !st.check && list("check") },
+          ...DOC_BLOCKS.map((b) => ({
+            label: b.label,
+            icon: b.icon,
+            checked: !inList && st.block === b.id,
+            onSelect: () => (b.id === "p" ? turnText() : block(b.id)),
+          })),
+          {
+            label: "Bulleted list",
+            icon: LeftToRightListBulletIcon,
+            keys: `${SHIFT}${MOD}8`,
+            checked: st.ul,
+            divider: true,
+            onSelect: () => !st.ul && list("ul"),
+          },
+          {
+            label: "Numbered list",
+            icon: LeftToRightListNumberIcon,
+            keys: `${SHIFT}${MOD}7`,
+            checked: st.ol,
+            onSelect: () => !st.ol && list("ol"),
+          },
+          {
+            label: "Checklist",
+            icon: CheckListIcon,
+            keys: `${SHIFT}${MOD}9`,
+            checked: st.check,
+            onSelect: () => !st.check && list("check"),
+          },
         ],
       },
-      { label: "Link…", icon: Link01Icon, keys: `${MOD}K`, divider: true, onSelect: () => openLink(true) },
-      { label: "Select all", icon: CursorTextIcon, keys: `${MOD}A`, onSelect: () => run("selectAll") },
+      {
+        label: "Link…",
+        icon: Link01Icon,
+        keys: `${MOD}K`,
+        divider: true,
+        onSelect: () => openLink(true),
+      },
+      {
+        label: "Select all",
+        icon: CursorTextIcon,
+        keys: `${MOD}A`,
+        onSelect: () => run("selectAll"),
+      },
     ];
   };
 
@@ -3724,11 +4822,32 @@ function DocEditor({ name, doc, edited, width, onChange }: { name: string; doc: 
     ...(roomy
       ? []
       : [
-          { label: "Bulleted list", icon: LeftToRightListBulletIcon, shortcut: `${SHIFT}${MOD}8`, onSelect: () => list("ul") },
-          { label: "Numbered list", icon: LeftToRightListNumberIcon, shortcut: `${SHIFT}${MOD}7`, onSelect: () => list("ol") },
-          { label: "Checklist", icon: CheckListIcon, shortcut: `${SHIFT}${MOD}9`, onSelect: () => list("check") },
+          {
+            label: "Bulleted list",
+            icon: LeftToRightListBulletIcon,
+            shortcut: `${SHIFT}${MOD}8`,
+            onSelect: () => list("ul"),
+          },
+          {
+            label: "Numbered list",
+            icon: LeftToRightListNumberIcon,
+            shortcut: `${SHIFT}${MOD}7`,
+            onSelect: () => list("ol"),
+          },
+          {
+            label: "Checklist",
+            icon: CheckListIcon,
+            shortcut: `${SHIFT}${MOD}9`,
+            onSelect: () => list("check"),
+          },
         ]),
-    { label: "Strikethrough", icon: TextStrikethroughIcon, shortcut: `${SHIFT}${MOD}X`, divider: !roomy, onSelect: () => run("strikeThrough") },
+    {
+      label: "Strikethrough",
+      icon: TextStrikethroughIcon,
+      shortcut: `${SHIFT}${MOD}X`,
+      divider: !roomy,
+      onSelect: () => run("strikeThrough"),
+    },
     { label: "Inline code", icon: SourceCodeIcon, shortcut: `${MOD}E`, onSelect: code },
     { label: "Clear formatting", icon: RemoveFormattingIcon, divider: true, onSelect: clear },
   ];
@@ -3739,22 +4858,56 @@ function DocEditor({ name, doc, edited, width, onChange }: { name: string; doc: 
       <Toolbar label="Formatting" className="ui-asw-dc__tools">
         <span className="ui-asw-tb__group">
           <Tool icon={Undo02Icon} label="Undo" keys={`${MOD}Z`} onClick={() => run("undo")} />
-          <Tool icon={Redo02Icon} label="Redo" keys={`${SHIFT}${MOD}Z`} onClick={() => run("redo")} />
+          <Tool
+            icon={Redo02Icon}
+            label="Redo"
+            keys={`${SHIFT}${MOD}Z`}
+            onClick={() => run("redo")}
+          />
         </span>
         <span className="ui-asw-tb__group">
           <MenuTool
             icon={blockNow.icon}
             label="Block style"
             text={showBlockText ? blockNow.label : undefined}
-            items={DOC_BLOCKS.map((b) => ({ label: b.label, icon: b.icon, checked: b.id === st.block, onSelect: () => block(b.id) }))}
+            items={DOC_BLOCKS.map((b) => ({
+              label: b.label,
+              icon: b.icon,
+              checked: b.id === st.block,
+              onSelect: () => block(b.id),
+            }))}
           />
         </span>
         <span className="ui-asw-tb__group">
-          <Tool icon={TextBoldIcon} label="Bold" keys={`${MOD}B`} pressed={st.bold} onClick={() => run("bold")} />
-          <Tool icon={TextItalicIcon} label="Italic" keys={`${MOD}I`} pressed={st.italic} onClick={() => run("italic")} />
-          <Tool icon={TextUnderlineIcon} label="Underline" keys={`${MOD}U`} pressed={st.underline} onClick={() => run("underline")} />
+          <Tool
+            icon={TextBoldIcon}
+            label="Bold"
+            keys={`${MOD}B`}
+            pressed={st.bold}
+            onClick={() => run("bold")}
+          />
+          <Tool
+            icon={TextItalicIcon}
+            label="Italic"
+            keys={`${MOD}I`}
+            pressed={st.italic}
+            onClick={() => run("italic")}
+          />
+          <Tool
+            icon={TextUnderlineIcon}
+            label="Underline"
+            keys={`${MOD}U`}
+            pressed={st.underline}
+            onClick={() => run("underline")}
+          />
           <span className="ui-as-anchor">
-            <Tool icon={Link01Icon} label="Link" keys={`${MOD}K`} pressed={st.link} onClick={() => (link ? setLink(null) : openLink(false))} />
+            <Tool
+              icon={Link01Icon}
+              label="Link"
+              keys={`${MOD}K`}
+              pressed={st.link}
+              onClick={() => (link ? setLink(null) : openLink(false))}
+            />
             <Popover
               open={!!link}
               onClose={() => {
@@ -3771,9 +4924,22 @@ function DocEditor({ name, doc, edited, width, onChange }: { name: string; doc: 
                     applyLink(new FormData(e.currentTarget).get("url")?.toString() ?? "");
                   }}
                 >
-                  <input name="url" type="text" inputMode="url" autoFocus defaultValue={link.url} placeholder="Paste or type a link" aria-label="Link address" spellCheck={false} />
+                  <input
+                    name="url"
+                    type="text"
+                    inputMode="url"
+                    autoFocus
+                    defaultValue={link.url}
+                    placeholder="Paste or type a link"
+                    aria-label="Link address"
+                    spellCheck={false}
+                  />
                   {link.had && (
-                    <button type="button" className="ui-asw-btn ui-asw-btn--quiet" onClick={() => applyLink("")}>
+                    <button
+                      type="button"
+                      className="ui-asw-btn ui-asw-btn--quiet"
+                      onClick={() => applyLink("")}
+                    >
                       Remove
                     </button>
                   )}
@@ -3786,20 +4952,54 @@ function DocEditor({ name, doc, edited, width, onChange }: { name: string; doc: 
           </span>
           {roomy && (
             <>
-              <Tool icon={TextStrikethroughIcon} label="Strikethrough" keys={`${SHIFT}${MOD}X`} pressed={st.strike} onClick={() => run("strikeThrough")} />
-              <Tool icon={SourceCodeIcon} label="Inline code" keys={`${MOD}E`} pressed={st.code} onClick={code} />
+              <Tool
+                icon={TextStrikethroughIcon}
+                label="Strikethrough"
+                keys={`${SHIFT}${MOD}X`}
+                pressed={st.strike}
+                onClick={() => run("strikeThrough")}
+              />
+              <Tool
+                icon={SourceCodeIcon}
+                label="Inline code"
+                keys={`${MOD}E`}
+                pressed={st.code}
+                onClick={code}
+              />
             </>
           )}
         </span>
         {roomy && (
           <span className="ui-asw-tb__group">
-            <Tool icon={LeftToRightListBulletIcon} label="Bulleted list" keys={`${SHIFT}${MOD}8`} pressed={st.ul} onClick={() => list("ul")} />
-            <Tool icon={LeftToRightListNumberIcon} label="Numbered list" keys={`${SHIFT}${MOD}7`} pressed={st.ol} onClick={() => list("ol")} />
-            <Tool icon={CheckListIcon} label="Checklist" keys={`${SHIFT}${MOD}9`} pressed={st.check} onClick={() => list("check")} />
+            <Tool
+              icon={LeftToRightListBulletIcon}
+              label="Bulleted list"
+              keys={`${SHIFT}${MOD}8`}
+              pressed={st.ul}
+              onClick={() => list("ul")}
+            />
+            <Tool
+              icon={LeftToRightListNumberIcon}
+              label="Numbered list"
+              keys={`${SHIFT}${MOD}7`}
+              pressed={st.ol}
+              onClick={() => list("ol")}
+            />
+            <Tool
+              icon={CheckListIcon}
+              label="Checklist"
+              keys={`${SHIFT}${MOD}9`}
+              pressed={st.check}
+              onClick={() => list("check")}
+            />
           </span>
         )}
         <span className="ui-asw-tb__group">
-          {roomy ? <Tool icon={RemoveFormattingIcon} label="Clear formatting" onClick={clear} /> : <MenuTool icon={MoreHorizontalIcon} label="More formatting" items={more} align="end" />}
+          {roomy ? (
+            <Tool icon={RemoveFormattingIcon} label="Clear formatting" onClick={clear} />
+          ) : (
+            <MenuTool icon={MoreHorizontalIcon} label="More formatting" items={more} align="end" />
+          )}
         </span>
       </Toolbar>
       <div
@@ -3817,7 +5017,8 @@ function DocEditor({ name, doc, edited, width, onChange }: { name: string; doc: 
           const ie = e.nativeEvent as InputEvent;
           if (ie.inputType === "insertText" && ie.data === " ") markdown();
           // A new item of a checklist starts unchecked
-          if (ie.inputType === "insertParagraph") near("ul[data-check] > li")?.removeAttribute("data-done");
+          if (ie.inputType === "insertParagraph")
+            near("ul[data-check] > li")?.removeAttribute("data-done");
           changed();
         }}
         onPaste={(e) => {
@@ -3880,20 +5081,30 @@ const NUM_W = 30;
 const COL_W = 76;
 const colName = (c: number) => {
   let s = "";
-  for (let n = c + 1; n > 0; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(65 + ((n - 1) % 26)) + s;
+  for (let n = c + 1; n > 0; n = Math.floor((n - 1) / 26))
+    s = String.fromCharCode(65 + ((n - 1) % 26)) + s;
   return s;
 };
-const colIndex = (s: string) => [...s.toUpperCase()].reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0) - 1;
+const colIndex = (s: string) =>
+  [...s.toUpperCase()].reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0) - 1;
 const cellName = (r: number, c: number) => `${colName(c)}${r + 1}`;
-const box = (s: Sel) => ({ r1: Math.min(s.r, s.r2), r2: Math.max(s.r, s.r2), c1: Math.min(s.c, s.c2), c2: Math.max(s.c, s.c2) });
-const isErr = (v: unknown): v is { err: string } => typeof v === "object" && v !== null && "err" in v;
-const hasStyle = (s?: ShellCellStyle) => !!s && (s.bold !== undefined || (!!s.format && s.format !== "general"));
+const box = (s: Sel) => ({
+  r1: Math.min(s.r, s.r2),
+  r2: Math.max(s.r, s.r2),
+  c1: Math.min(s.c, s.c2),
+  c2: Math.max(s.c, s.c2),
+});
+const isErr = (v: unknown): v is { err: string } =>
+  typeof v === "object" && v !== null && "err" in v;
+const hasStyle = (s?: ShellCellStyle) =>
+  !!s && (s.bold !== undefined || (!!s.format && s.format !== "general"));
 
 /**
  * A number as it's typed: "5,000", "1.8%" (0.018, like Excel) – and a number with a short unit after it, "38 ms",
  * "1.1 GB", counts as that number, so SUM over a column of timings works. "20k a minute" is text
  */
-const LEAD = /^\s*([+-]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?|[+-]?\.\d+)\s*(%?)\s*([A-Za-zµ/]{0,4})\s*$/;
+const LEAD =
+  /^\s*([+-]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?|[+-]?\.\d+)\s*(%?)\s*([A-Za-zµ/]{0,4})\s*$/;
 const leadNum = (s: string) => {
   const m = LEAD.exec(s);
   if (!m) return null;
@@ -3915,10 +5126,14 @@ function tokenize(s: string): Tok[] {
     if ((m = /^\s+/.exec(rest))) {
       /* space */
     } else if ((m = /^#REF!/i.exec(rest))) out.push({ t: "referr" });
-    else if ((m = /^"((?:[^"]|"")*)"/.exec(rest))) out.push({ t: "str", v: m[1].replace(/""/g, '"') });
-    else if ((m = /^\$?([A-Za-z]{1,3})\$?(\d+)(?![A-Za-z0-9_(])/.exec(rest))) out.push({ t: "ref", r: +m[2] - 1, c: colIndex(m[1]) });
-    else if ((m = /^(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?/.exec(rest))) out.push({ t: "num", v: parseFloat(m[0]) });
-    else if ((m = /^[A-Za-z_][A-Za-z0-9_.]*/.exec(rest))) out.push({ t: "id", v: m[0].toUpperCase() });
+    else if ((m = /^"((?:[^"]|"")*)"/.exec(rest)))
+      out.push({ t: "str", v: m[1].replace(/""/g, '"') });
+    else if ((m = /^\$?([A-Za-z]{1,3})\$?(\d+)(?![A-Za-z0-9_(])/.exec(rest)))
+      out.push({ t: "ref", r: +m[2] - 1, c: colIndex(m[1]) });
+    else if ((m = /^(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?/.exec(rest)))
+      out.push({ t: "num", v: parseFloat(m[0]) });
+    else if ((m = /^[A-Za-z_][A-Za-z0-9_.]*/.exec(rest)))
+      out.push({ t: "id", v: m[0].toUpperCase() });
     else if ((m = /^(?:<=|>=|<>|[-+*/^&=<>%(),:])/.exec(rest))) out.push({ t: m[0] });
     else throw { err: "#NAME?" };
     i += m[0].length;
@@ -3954,7 +5169,13 @@ function parseFormula(src: string): FNode {
       if (!is(":")) return { k: "ref", r: t.r!, c: t.c! };
       i++;
       const b = eat("ref");
-      return { k: "range", r1: Math.min(t.r!, b.r!), c1: Math.min(t.c!, b.c!), r2: Math.max(t.r!, b.r!), c2: Math.max(t.c!, b.c!) };
+      return {
+        k: "range",
+        r1: Math.min(t.r!, b.r!),
+        c1: Math.min(t.c!, b.c!),
+        r2: Math.max(t.r!, b.r!),
+        c2: Math.max(t.c!, b.c!),
+      };
     }
     if (t.t === "id") {
       if (is("(")) {
@@ -4084,7 +5305,8 @@ function makeEval(get: (r: number, c: number) => string) {
       } catch {
         continue;
       }
-      for (const x of Array.isArray(v) ? v : [v]) if (any ? x !== null && x !== "" : typeof x === "number") n++;
+      for (const x of Array.isArray(v) ? v : [v])
+        if (any ? x !== null && x !== "" : typeof x === "number") n++;
     }
     return n;
   };
@@ -4157,7 +5379,14 @@ function makeEval(get: (r: number, c: number) => string) {
         if (n.op === "&") return text(ev(n.a)) + text(ev(n.b));
         if (CMP.includes(n.op)) {
           const d = compare(scalar(ev(n.a)), scalar(ev(n.b)));
-          return { "=": d === 0, "<>": d !== 0, "<": d < 0, ">": d > 0, "<=": d <= 0, ">=": d >= 0 }[n.op as "="]!;
+          return {
+            "=": d === 0,
+            "<>": d !== 0,
+            "<": d < 0,
+            ">": d > 0,
+            "<=": d <= 0,
+            ">=": d >= 0,
+          }[n.op as "="]!;
         }
         const a = num(ev(n.a));
         const b = num(ev(n.b));
@@ -4182,11 +5411,30 @@ function makeEval(get: (r: number, c: number) => string) {
   return cell;
 }
 
-const NUM_FMT: Record<ShellNumberFormat, { label: string; icon: IconSvgElement; f: Intl.NumberFormat }> = {
-  general: { label: "General", icon: TextFontIcon, f: new Intl.NumberFormat("en", { maximumFractionDigits: 10 }) },
-  number: { label: "Number", icon: TextNumberSignIcon, f: new Intl.NumberFormat("en", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) },
-  percent: { label: "Percent", icon: PercentIcon, f: new Intl.NumberFormat("en", { style: "percent", maximumFractionDigits: 2 }) },
-  currency: { label: "Currency", icon: Dollar01Icon, f: new Intl.NumberFormat("en", { style: "currency", currency: "USD" }) },
+const NUM_FMT: Record<
+  ShellNumberFormat,
+  { label: string; icon: IconSvgElement; f: Intl.NumberFormat }
+> = {
+  general: {
+    label: "General",
+    icon: TextFontIcon,
+    f: new Intl.NumberFormat("en", { maximumFractionDigits: 10 }),
+  },
+  number: {
+    label: "Number",
+    icon: TextNumberSignIcon,
+    f: new Intl.NumberFormat("en", { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
+  },
+  percent: {
+    label: "Percent",
+    icon: PercentIcon,
+    f: new Intl.NumberFormat("en", { style: "percent", maximumFractionDigits: 2 }),
+  },
+  currency: {
+    label: "Currency",
+    icon: Dollar01Icon,
+    f: new Intl.NumberFormat("en", { style: "currency", currency: "USD" }),
+  },
 };
 const statFmt = new Intl.NumberFormat("en", { maximumFractionDigits: 4 });
 /** What a cell shows: a formula's result in the cell's number format; a typed value as typed, unless it's a plain number with a format */
@@ -4194,7 +5442,10 @@ const shown = (raw: string, v: Val, f: ShellNumberFormat = "general") => {
   if (isErr(v)) return v.err;
   if (typeof v === "boolean") return v ? "TRUE" : "FALSE";
   if (v === null) return "";
-  if (typeof v === "number") return !raw.startsWith("=") && (f === "general" || !plainNum(raw)) ? raw : NUM_FMT[f].f.format(v);
+  if (typeof v === "number")
+    return !raw.startsWith("=") && (f === "general" || !plainNum(raw))
+      ? raw
+      : NUM_FMT[f].f.format(v);
   return v;
 };
 
@@ -4203,7 +5454,11 @@ const blankRow = (n: number) => Array.from({ length: n }, () => "");
 const toModel = (table: string[][], meta?: ShellArtifact["sheet"]): SheetModel => {
   const cols = Math.max(1, ...table.map((r) => r.length));
   const data = table.map((r) => Array.from({ length: cols }, (_, j) => r[j] ?? ""));
-  return { data, style: data.map((r, i) => r.map((_, j) => meta?.styles?.[`${i}:${j}`])), widths: meta?.widths ?? [] };
+  return {
+    data,
+    style: data.map((r, i) => r.map((_, j) => meta?.styles?.[`${i}:${j}`])),
+    widths: meta?.widths ?? [],
+  };
 };
 /** Back to a table – trailing empty rows and columns trimmed – and the widths and styles beside it */
 const fromModel = (s: SheetModel) => {
@@ -4219,10 +5474,16 @@ const fromModel = (s: SheetModel) => {
   );
   const styles: Record<string, ShellCellStyle> = {};
   s.style.forEach((row, i) => row?.forEach((st, j) => hasStyle(st) && (styles[`${i}:${j}`] = st!)));
-  return { table: R ? s.data.slice(0, R).map((row) => row.slice(0, C)) : [[""]], sheet: { widths: s.widths, styles } };
+  return {
+    table: R ? s.data.slice(0, R).map((row) => row.slice(0, C)) : [[""]],
+    sheet: { widths: s.widths, styles },
+  };
 };
 /** Writes values and / or styles; the sheet grows to take them */
-const setCells = (s: SheetModel, cells: { r: number; c: number; v?: string; s?: ShellCellStyle }[]): SheetModel => {
+const setCells = (
+  s: SheetModel,
+  cells: { r: number; c: number; v?: string; s?: ShellCellStyle }[],
+): SheetModel => {
   const cols = Math.max(s.data[0]?.length ?? 0, ...cells.map((x) => x.c + 1));
   const rows = Math.max(s.data.length, ...cells.map((x) => x.r + 1));
   const data = Array.from({ length: rows }, (_, i) => {
@@ -4243,8 +5504,15 @@ const setCells = (s: SheetModel, cells: { r: number; c: number; v?: string; s?: 
   return { ...s, data, style };
 };
 
-type RefMap = (r: number, c: number, part: "one" | "start" | "end", fixedR: boolean, fixedC: boolean) => [number, number] | null;
-const REFS = /(?<![A-Za-z0-9_$.])(\$?)([A-Za-z]{1,3})(\$?)(\d+)(?::(\$?)([A-Za-z]{1,3})(\$?)(\d+))?(?![A-Za-z0-9_(])/g;
+type RefMap = (
+  r: number,
+  c: number,
+  part: "one" | "start" | "end",
+  fixedR: boolean,
+  fixedC: boolean,
+) => [number, number] | null;
+const REFS =
+  /(?<![A-Za-z0-9_$.])(\$?)([A-Za-z]{1,3})(\$?)(\d+)(?::(\$?)([A-Za-z]{1,3})(\$?)(\d+))?(?![A-Za-z0-9_(])/g;
 /** Rewrites the refs of a formula – after rows or columns moved, or when it's copied elsewhere. A ref that's gone is #REF! */
 const rewrite = (f: string, map: RefMap) =>
   f
@@ -4252,26 +5520,51 @@ const rewrite = (f: string, map: RefMap) =>
     .map((part, i) =>
       i % 2
         ? part
-        : part.replace(REFS, (_m, d1: string, c1: string, d2: string, r1: string, d3?: string, c2?: string, d4?: string, r2?: string) => {
-            const a = map(+r1 - 1, colIndex(c1), c2 === undefined ? "one" : "start", !!d2, !!d1);
-            if (c2 === undefined) return a ? `${d1}${colName(a[1])}${d2}${a[0] + 1}` : "#REF!";
-            const b = map(+r2! - 1, colIndex(c2), "end", !!d4, !!d3);
-            if (!a || !b || a[0] > b[0] || a[1] > b[1]) return "#REF!";
-            return `${d1}${colName(a[1])}${d2}${a[0] + 1}:${d3}${colName(b[1])}${d4}${b[0] + 1}`;
-          }),
+        : part.replace(
+            REFS,
+            (
+              _m,
+              d1: string,
+              c1: string,
+              d2: string,
+              r1: string,
+              d3?: string,
+              c2?: string,
+              d4?: string,
+              r2?: string,
+            ) => {
+              const a = map(+r1 - 1, colIndex(c1), c2 === undefined ? "one" : "start", !!d2, !!d1);
+              if (c2 === undefined) return a ? `${d1}${colName(a[1])}${d2}${a[0] + 1}` : "#REF!";
+              const b = map(+r2! - 1, colIndex(c2), "end", !!d4, !!d3);
+              if (!a || !b || a[0] > b[0] || a[1] > b[1]) return "#REF!";
+              return `${d1}${colName(a[1])}${d2}${a[0] + 1}:${d3}${colName(b[1])}${d4}${b[0] + 1}`;
+            },
+          ),
     )
     .join("");
-const rewriteAll = (data: string[][], map: RefMap) => data.map((row) => (row.some((v) => v.startsWith("=")) ? row.map((v) => (v.startsWith("=") ? rewrite(v, map) : v)) : row));
+const rewriteAll = (data: string[][], map: RefMap) =>
+  data.map((row) =>
+    row.some((v) => v.startsWith("="))
+      ? row.map((v) => (v.startsWith("=") ? rewrite(v, map) : v))
+      : row,
+  );
 /** Relative refs move with a copied formula, $-fixed ones stay */
 const shiftFormula = (v: string, dr: number, dc: number) =>
-  v.startsWith("=") ? rewrite(v, (r, c, _p, fr, fc) => (fr ? r : r + dr) < 0 || (fc ? c : c + dc) < 0 ? null : [fr ? r : r + dr, fc ? c : c + dc]) : v;
+  v.startsWith("=")
+    ? rewrite(v, (r, c, _p, fr, fc) =>
+        (fr ? r : r + dr) < 0 || (fc ? c : c + dc) < 0 ? null : [fr ? r : r + dr, fc ? c : c + dc],
+      )
+    : v;
 
 const insertAt = (s: SheetModel, axis: "row" | "col", at: number): SheetModel => {
   const cols = s.data[0]?.length ?? 1;
   const style = Array.from({ length: s.data.length }, (_, i) => [...(s.style[i] ?? [])]);
   if (axis === "row") {
     const data = [...s.data];
-    while (data.length < at) { data.push(blankRow(cols)); style.push([]); }
+    while (data.length < at) {
+      data.push(blankRow(cols));
+      style.push([]);
+    }
     data.splice(at, 0, blankRow(cols));
     style.splice(at, 0, []);
     return { ...s, data: rewriteAll(data, (r, c) => [r >= at ? r + 1 : r, c]), style };
@@ -4288,14 +5581,19 @@ const insertAt = (s: SheetModel, axis: "row" | "col", at: number): SheetModel =>
 };
 const removeAt = (s: SheetModel, axis: "row" | "col", a: number, b: number): SheetModel => {
   const n = b - a + 1;
-  const gone = (v: number, part: "one" | "start" | "end") => (v < a ? v : v > b ? v - n : part === "start" ? a : part === "end" ? a - 1 : null);
+  const gone = (v: number, part: "one" | "start" | "end") =>
+    v < a ? v : v > b ? v - n : part === "start" ? a : part === "end" ? a - 1 : null;
   if (axis === "row") {
     const keep = (_: unknown, i: number) => i < a || i > b;
     const map: RefMap = (r, c, p) => {
       const v = gone(r, p);
       return v === null || v < 0 ? null : [v, c];
     };
-    return { ...s, data: rewriteAll(s.data.filter(keep), map), style: Array.from({ length: s.data.length }, (_, i) => s.style[i] ?? []).filter(keep) };
+    return {
+      ...s,
+      data: rewriteAll(s.data.filter(keep), map),
+      style: Array.from({ length: s.data.length }, (_, i) => s.style[i] ?? []).filter(keep),
+    };
   }
   const keep = (_: unknown, j: number) => j < a || j > b;
   const map: RefMap = (r, c, p) => {
@@ -4303,13 +5601,22 @@ const removeAt = (s: SheetModel, axis: "row" | "col", a: number, b: number): She
     return v === null || v < 0 ? null : [r, v];
   };
   const data = s.data.map((row) => row.filter(keep));
-  return { data: rewriteAll(data[0]?.length ? data : data.map(() => [""]), map), style: s.style.map((row) => (row ?? []).filter(keep)), widths: s.widths.filter(keep) };
+  return {
+    data: rewriteAll(data[0]?.length ? data : data.map(() => [""]), map),
+    style: s.style.map((row) => (row ?? []).filter(keep)),
+    widths: s.widths.filter(keep),
+  };
 };
 /**
  * Sorts the rows under the header by one column – numbers before text, empty cells last – rows keep their styles.
  * Like Excel, only the block of data around the header: it ends at the first empty row, so totals below a gap stay put
  */
-const sortModel = (s: SheetModel, col: number, dir: 1 | -1, val: (r: number, c: number) => Val): SheetModel => {
+const sortModel = (
+  s: SheetModel,
+  col: number,
+  dir: 1 | -1,
+  val: (r: number, c: number) => Val,
+): SheetModel => {
   const gap = s.data.findIndex((row, i) => i > 0 && row.every((v) => v === ""));
   const n = gap < 0 ? s.data.length : gap;
   if (n < 3) return s;
@@ -4323,12 +5630,17 @@ const sortModel = (s: SheetModel, col: number, dir: 1 | -1, val: (r: number, c: 
     const y = key(b);
     if (x === null || y === null) return x === y ? a - b : x === null ? 1 : -1;
     if (typeof x === "number" && typeof y === "number") return (x - y) * dir || a - b;
-    if ((typeof x === "number") !== (typeof y === "number")) return (typeof x === "number" ? -1 : 1) * dir;
+    if ((typeof x === "number") !== (typeof y === "number"))
+      return (typeof x === "number" ? -1 : 1) * dir;
     const tx = isErr(x) ? x.err : String(x);
     const ty = isErr(y) ? y.err : String(y);
     return tx.localeCompare(ty, "en", { numeric: true, sensitivity: "base" }) * dir || a - b;
   });
-  return { ...s, data: [s.data[0], ...rows.map((i) => s.data[i]), ...s.data.slice(n)], style: [style[0], ...rows.map((i) => style[i]), ...style.slice(n)] };
+  return {
+    ...s,
+    data: [s.data[0], ...rows.map((i) => s.data[i]), ...s.data.slice(n)],
+    style: [style[0], ...rows.map((i) => style[i]), ...style.slice(n)],
+  };
 };
 
 let measureCtx: CanvasRenderingContext2D | null = null;
@@ -4343,7 +5655,14 @@ const fitWidth = (texts: { text: string; bold: boolean }[], font: string, min = 
   return Math.round(clamp(Math.max(0, ...texts.map((t) => w(t.text, t.bold))) + 20, min, 320));
 };
 
-type Clip = { text: string; raw: string[][]; style: (ShellCellStyle | undefined)[][]; r: number; c: number; cut: boolean };
+type Clip = {
+  text: string;
+  raw: string[][];
+  style: (ShellCellStyle | undefined)[][];
+  r: number;
+  c: number;
+  cut: boolean;
+};
 
 /**
  * The sheet as a small Excel: click, drag or Shift-click to select, the letters and numbers select whole columns and
@@ -4375,7 +5694,13 @@ function SheetView({
   const [sheet, setSheet] = useState(() => toModel(table, meta));
   const hist = useRef<{ past: SheetModel[]; future: SheetModel[] }>({ past: [], future: [] });
   const [sel, setSel] = useState<Sel>(memo?.sel ?? { r: 1, c: 0, r2: 1, c2: 0 });
-  const [edit, setEdit] = useState<{ r: number; c: number; text: string; mode: "enter" | "edit"; from: "cell" | "bar" } | null>(null);
+  const [edit, setEdit] = useState<{
+    r: number;
+    c: number;
+    text: string;
+    mode: "enter" | "edit";
+    from: "cell" | "bar";
+  } | null>(null);
   const editRef = useRef(edit);
   editRef.current = edit;
   const [nameBox, setNameBox] = useState<string | null>(null);
@@ -4402,11 +5727,15 @@ function SheetView({
   };
   const cellId = (r: number, c: number) => `${uid}-${r}-${c}`;
   const b = box(sel);
-  const font = () => (grid.current ? getComputedStyle(grid.current).fontFamily : "Inter, system-ui, sans-serif");
+  const font = () =>
+    grid.current ? getComputedStyle(grid.current).fontFamily : "Inter, system-ui, sans-serif";
   const fitCol = (s: SheetModel, c: number, min = 40) => {
     const ev = makeEval((r, j) => s.data[r]?.[j] ?? "");
     return fitWidth(
-      s.data.map((row, r) => ({ text: shown(row[c] ?? "", ev(r, c), s.style[r]?.[c]?.format), bold: s.style[r]?.[c]?.bold ?? r === 0 })),
+      s.data.map((row, r) => ({
+        text: shown(row[c] ?? "", ev(r, c), s.style[r]?.[c]?.format),
+        bold: s.style[r]?.[c]?.bold ?? r === 0,
+      })),
       font(),
       min,
     );
@@ -4415,7 +5744,10 @@ function SheetView({
   // A sheet without widths of its own opens with each column fitted to what's in it
   useLayoutEffect(() => {
     if (meta?.widths?.length) return;
-    setSheet((s) => ({ ...s, widths: (s.data[0] ?? []).map((_, c) => Math.max(COL_W, fitCol(s, c))) }));
+    setSheet((s) => ({
+      ...s,
+      widths: (s.data[0] ?? []).map((_, c) => Math.max(COL_W, fitCol(s, c))),
+    }));
   }, []);
   // The selection is still there when you come back to the tab
   const selRef = useRef(sel);
@@ -4463,7 +5795,8 @@ function SheetView({
     const nc = clamp(c, 0, C - 1);
     setSel({ r: nr, c: nc, r2: nr, c2: nc });
   };
-  const extendTo = (r: number, c: number) => setSel((s) => ({ ...s, r2: clamp(r, 0, R - 1), c2: clamp(c, 0, C - 1) }));
+  const extendTo = (r: number, c: number) =>
+    setSel((s) => ({ ...s, r2: clamp(r, 0, R - 1), c2: clamp(c, 0, C - 1) }));
   /** ⌘ + an arrow: to the edge of the data, like Excel – the end of this block, or the start of the next one */
   const jump = (r: number, c: number, dr: number, dc: number): [number, number] => {
     const inside = (y: number, x: number) => y >= 0 && y < R && x >= 0 && x < C;
@@ -4472,10 +5805,16 @@ function SheetView({
     let x = c + dc;
     if (!inside(y, x)) return [r, c];
     if (full(r, c) && full(y, x)) {
-      while (inside(y + dr, x + dc) && full(y + dr, x + dc)) { y += dr; x += dc; }
+      while (inside(y + dr, x + dc) && full(y + dr, x + dc)) {
+        y += dr;
+        x += dc;
+      }
       return [y, x];
     }
-    while (inside(y, x) && !full(y, x)) { y += dr; x += dc; }
+    while (inside(y, x) && !full(y, x)) {
+      y += dr;
+      x += dc;
+    }
     return inside(y, x) ? [y, x] : [clamp(y, 0, R - 1), clamp(x, 0, C - 1)];
   };
   // The moving corner stays in sight – the sheet scrolls sideways inside itself, the panel up and down
@@ -4486,11 +5825,13 @@ function SheetView({
     const right = xOf(sel.c2) + wOf(sel.c2);
     if (left < w.scrollLeft) w.scrollLeft = left;
     else if (right > w.scrollLeft + w.clientWidth) w.scrollLeft = right - w.clientWidth;
-    if (grid.current?.contains(document.activeElement)) revealY(document.getElementById(cellId(sel.r2, sel.c2)));
+    if (grid.current?.contains(document.activeElement))
+      revealY(document.getElementById(cellId(sel.r2, sel.c2)));
   }, [sel]);
 
   /* Editing */
-  const startEdit = (mode: "enter" | "edit", text?: string) => setEdit({ r: sel.r, c: sel.c, text: text ?? get(sel.r, sel.c), mode, from: "cell" });
+  const startEdit = (mode: "enter" | "edit", text?: string) =>
+    setEdit({ r: sel.r, c: sel.c, text: text ?? get(sel.r, sel.c), mode, from: "cell" });
   useLayoutEffect(() => {
     if (edit?.from !== "cell") return;
     const el = cellInput.current;
@@ -4503,7 +5844,13 @@ function SheetView({
     if (!e) return;
     editRef.current = null;
     setEdit(null);
-    if (e.text !== get(e.r, e.c)) commit(setCells(sheet, [{ r: e.r, c: e.c, v: e.text }]), e.text.startsWith("=") ? `${cellName(e.r, e.c)}: ${shown(e.text, makeEval((r, c) => (r === e.r && c === e.c ? e.text : get(r, c)))(e.r, e.c))}` : undefined);
+    if (e.text !== get(e.r, e.c))
+      commit(
+        setCells(sheet, [{ r: e.r, c: e.c, v: e.text }]),
+        e.text.startsWith("=")
+          ? `${cellName(e.r, e.c)}: ${shown(e.text, makeEval((r, c) => (r === e.r && c === e.c ? e.text : get(r, c)))(e.r, e.c))}`
+          : undefined,
+      );
     if (dr || dc) moveTo(e.r + dr, e.c + dc);
     if (refocus) grid.current?.focus({ preventScroll: true });
   };
@@ -4524,46 +5871,77 @@ function SheetView({
     } else if (k === "Escape") {
       e.preventDefault();
       cancelEdit();
-    } else if (editRef.current?.mode === "enter" && editRef.current.from === "cell" && k.startsWith("Arrow")) {
+    } else if (
+      editRef.current?.mode === "enter" &&
+      editRef.current.from === "cell" &&
+      k.startsWith("Arrow")
+    ) {
       // Typed into the cell: an arrow writes it and moves on, like Excel – after F2 it moves the caret
       e.preventDefault();
-      commitEdit(k === "ArrowDown" ? 1 : k === "ArrowUp" ? -1 : 0, k === "ArrowRight" ? 1 : k === "ArrowLeft" ? -1 : 0);
+      commitEdit(
+        k === "ArrowDown" ? 1 : k === "ArrowUp" ? -1 : 0,
+        k === "ArrowRight" ? 1 : k === "ArrowLeft" ? -1 : 0,
+      );
     }
   };
 
   /* Changes */
   const clearSel = () => {
     const cells = [];
-    for (let r = b.r1; r <= Math.min(b.r2, sheet.data.length - 1); r++) for (let c = b.c1; c <= b.c2; c++) if (get(r, c) !== "") cells.push({ r, c, v: "" });
+    for (let r = b.r1; r <= Math.min(b.r2, sheet.data.length - 1); r++)
+      for (let c = b.c1; c <= b.c2; c++) if (get(r, c) !== "") cells.push({ r, c, v: "" });
     if (cells.length) commit(setCells(sheet, cells), "Cleared");
   };
-  const styleSel = (patch: (s: ShellCellStyle | undefined, r: number, c: number) => ShellCellStyle, say: string) => {
+  const styleSel = (
+    patch: (s: ShellCellStyle | undefined, r: number, c: number) => ShellCellStyle,
+    say: string,
+  ) => {
     const cells = [];
-    for (let r = b.r1; r <= Math.min(b.r2, R - 5); r++) for (let c = b.c1; c <= Math.min(b.c2, C - 3); c++) cells.push({ r, c, s: patch(styleOf(r, c), r, c) });
+    for (let r = b.r1; r <= Math.min(b.r2, R - 5); r++)
+      for (let c = b.c1; c <= Math.min(b.c2, C - 3); c++)
+        cells.push({ r, c, s: patch(styleOf(r, c), r, c) });
     if (cells.length) commit(setCells(sheet, cells), say);
   };
   const toggleBold = () => {
     const on = !boldOf(sel.r, sel.c);
     styleSel((s) => ({ ...s, bold: on }), on ? "Bold" : "Not bold");
   };
-  const setFormat = (f: ShellNumberFormat) => styleSel((s) => ({ ...s, format: f }), `${NUM_FMT[f].label} format`);
+  const setFormat = (f: ShellNumberFormat) =>
+    styleSel((s) => ({ ...s, format: f }), `${NUM_FMT[f].label} format`);
   const sort = (dir: 1 | -1) => {
-    commit(sortModel(sheet, sel.c, dir, value), `Sorted by column ${colName(sel.c)}, ${dir === 1 ? "A to Z" : "Z to A"}`);
+    commit(
+      sortModel(sheet, sel.c, dir, value),
+      `Sorted by column ${colName(sel.c)}, ${dir === 1 ? "A to Z" : "Z to A"}`,
+    );
   };
   const insert = (axis: "row" | "col", after = false) => {
     const at = axis === "row" ? (after ? b.r2 + 1 : b.r1) : after ? b.c2 + 1 : b.c1;
     commit(
       insertAt(sheet, axis, at),
-      axis === "row" ? `Row inserted ${after ? "below" : "above"} ${(after ? b.r2 : b.r1) + 1}` : `Column inserted ${after ? "right" : "left"} of ${colName(after ? b.c2 : b.c1)}`,
+      axis === "row"
+        ? `Row inserted ${after ? "below" : "above"} ${(after ? b.r2 : b.r1) + 1}`
+        : `Column inserted ${after ? "right" : "left"} of ${colName(after ? b.c2 : b.c1)}`,
     );
-    if (!after) setSel((x) => (axis === "row" ? { ...x, r: x.r + 1, r2: x.r2 + 1 } : { ...x, c: x.c + 1, c2: x.c2 + 1 }));
+    if (!after)
+      setSel((x) =>
+        axis === "row" ? { ...x, r: x.r + 1, r2: x.r2 + 1 } : { ...x, c: x.c + 1, c2: x.c2 + 1 },
+      );
   };
   const remove = (axis: "row" | "col") => {
     const [a, z] = axis === "row" ? [b.r1, b.r2] : [b.c1, b.c2];
     const has = axis === "row" ? a < sheet.data.length : a < (sheet.data[0]?.length ?? 0);
     if (!has) return announce("Nothing to delete there");
     const next = removeAt(sheet, axis, a, z);
-    commit(next, axis === "row" ? (a === z ? `Row ${a + 1} deleted` : `Rows ${a + 1} to ${z + 1} deleted`) : a === z ? `Column ${colName(a)} deleted` : `Columns ${colName(a)} to ${colName(z)} deleted`);
+    commit(
+      next,
+      axis === "row"
+        ? a === z
+          ? `Row ${a + 1} deleted`
+          : `Rows ${a + 1} to ${z + 1} deleted`
+        : a === z
+          ? `Column ${colName(a)} deleted`
+          : `Columns ${colName(a)} to ${colName(z)} deleted`,
+    );
     moveTo(axis === "row" ? a : sel.r, axis === "row" ? sel.c : a);
   };
 
@@ -4586,7 +5964,9 @@ function SheetView({
     const text = rows.join("\n");
     clip.current = { text, raw, style, r: b.r1, c: b.c1, cut };
     const n = (b.r2 - b.r1 + 1) * (b.c2 - b.c1 + 1);
-    announce(`${cut ? "Cut" : "Copied"} ${n === 1 ? cellName(b.r1, b.c1) : `${number0.format(n)} cells`}`);
+    announce(
+      `${cut ? "Cut" : "Copied"} ${n === 1 ? cellName(b.r1, b.c1) : `${number0.format(n)} cells`}`,
+    );
     return text;
   };
   const pasteText = (text: string) => {
@@ -4597,15 +5977,30 @@ function SheetView({
     let next = sheet;
     if (own?.cut) {
       const gone = [];
-      for (let i = 0; i < own.raw.length; i++) for (let j = 0; j < own.raw[i].length; j++) gone.push({ r: own.r + i, c: own.c + j, v: "", s: undefined as ShellCellStyle | undefined });
+      for (let i = 0; i < own.raw.length; i++)
+        for (let j = 0; j < own.raw[i].length; j++)
+          gone.push({
+            r: own.r + i,
+            c: own.c + j,
+            v: "",
+            s: undefined as ShellCellStyle | undefined,
+          });
       next = setCells(next, gone);
     }
     const cells = [];
     for (let i = 0; i < rows.length; i++)
       for (let j = 0; j < rows[i].length; j++)
-        cells.push({ r: b.r1 + i, c: b.c1 + j, v: own && !own.cut ? shiftFormula(rows[i][j], b.r1 - own.r, b.c1 - own.c) : rows[i][j], ...(own ? { s: own.style[i]?.[j] } : {}) });
+        cells.push({
+          r: b.r1 + i,
+          c: b.c1 + j,
+          v: own && !own.cut ? shiftFormula(rows[i][j], b.r1 - own.r, b.c1 - own.c) : rows[i][j],
+          ...(own ? { s: own.style[i]?.[j] } : {}),
+        });
     const w = Math.max(...rows.map((r) => r.length));
-    commit(setCells(next, cells), `Pasted ${cells.length === 1 ? "1 cell" : `${number0.format(cells.length)} cells`}`);
+    commit(
+      setCells(next, cells),
+      `Pasted ${cells.length === 1 ? "1 cell" : `${number0.format(cells.length)} cells`}`,
+    );
     setSel({ r: b.r1, c: b.c1, r2: b.r1 + rows.length - 1, c2: b.c1 + w - 1 });
     if (own?.cut) clip.current = null;
   };
@@ -4620,17 +6015,25 @@ function SheetView({
     if (!down && !across) return;
     const h = b.r2 - b.r1 + 1;
     const w = b.c2 - b.c1 + 1;
-    const to = down >= across ? { r1: Math.min(b.r1, t.r), r2: Math.max(b.r2, t.r), c1: b.c1, c2: b.c2 } : { r1: b.r1, r2: b.r2, c1: Math.min(b.c1, t.c), c2: Math.max(b.c2, t.c) };
+    const to =
+      down >= across
+        ? { r1: Math.min(b.r1, t.r), r2: Math.max(b.r2, t.r), c1: b.c1, c2: b.c2 }
+        : { r1: b.r1, r2: b.r2, c1: Math.min(b.c1, t.c), c2: Math.max(b.c2, t.c) };
     const cells = [];
     for (let r = to.r1; r <= to.r2; r++)
       for (let c = to.c1; c <= to.c2; c++) {
         if (r >= b.r1 && r <= b.r2 && c >= b.c1 && c <= b.c2) continue;
-        const sr = b.r1 + (((r - b.r1) % h) + h) % h;
-        const sc = b.c1 + (((c - b.c1) % w) + w) % w;
+        const sr = b.r1 + ((((r - b.r1) % h) + h) % h);
+        const sc = b.c1 + ((((c - b.c1) % w) + w) % w);
         cells.push({ r, c, v: shiftFormula(get(sr, sc), r - sr, c - sc), s: styleOf(sr, sc) });
       }
     commit(setCells(sheet, cells), `Filled ${number0.format(cells.length)} cells`);
-    setSel({ r: b.r1, c: b.c1, r2: to.r1 < b.r1 ? to.r1 : to.r2, c2: to.c1 < b.c1 ? to.c1 : to.c2 });
+    setSel({
+      r: b.r1,
+      c: b.c1,
+      r2: to.r1 < b.r1 ? to.r1 : to.r2,
+      c2: to.c1 < b.c1 ? to.c1 : to.c2,
+    });
   };
   useEffect(() => {
     const up = () => {
@@ -4650,7 +6053,10 @@ function SheetView({
     const w0 = wOf(c);
     const el = e.currentTarget;
     // The pointer moves in screen pixels – in a scaled preview those are smaller or larger than the sheet's own
-    const k = wrap.current && wrap.current.offsetWidth ? wrap.current.getBoundingClientRect().width / wrap.current.offsetWidth || 1 : 1;
+    const k =
+      wrap.current && wrap.current.offsetWidth
+        ? wrap.current.getBoundingClientRect().width / wrap.current.offsetWidth || 1
+        : 1;
     el.setPointerCapture(e.pointerId);
     const widthsAt = (w: number) => {
       const widths = [...start.widths];
@@ -4658,7 +6064,8 @@ function SheetView({
       widths[c] = Math.round(clamp(w, 32, 480));
       return widths;
     };
-    const move = (ev: PointerEvent) => setSheet((s) => ({ ...s, widths: widthsAt(w0 + (ev.clientX - x0) / k) }));
+    const move = (ev: PointerEvent) =>
+      setSheet((s) => ({ ...s, widths: widthsAt(w0 + (ev.clientX - x0) / k) }));
     const end = (ev: PointerEvent) => {
       el.removeEventListener("pointermove", move);
       el.removeEventListener("pointerup", end);
@@ -4689,7 +6096,12 @@ function SheetView({
       return ctx.openOn(document.getElementById(cellId(sel.r, sel.c)), "cells", grid.current);
     }
     const k = e.key;
-    const arrow = ({ ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] } as Record<string, [number, number]>)[k];
+    const arrow = (
+      { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] } as Record<
+        string,
+        [number, number]
+      >
+    )[k];
     if (arrow) {
       e.preventDefault();
       const [dr, dc] = arrow;
@@ -4747,7 +6159,9 @@ function SheetView({
         // The copy event follows and fills the clipboard; where it doesn't, the Clipboard API does
         const text = copyText(key === "x");
         clipDone.current = false;
-        window.setTimeout(() => !clipDone.current && navigator.clipboard?.writeText(text).catch(() => {}));
+        window.setTimeout(
+          () => !clipDone.current && navigator.clipboard?.writeText(text).catch(() => {}),
+        );
       } else if (key === "v") {
         clipDone.current = false;
         window.setTimeout(async () => {
@@ -4773,7 +6187,12 @@ function SheetView({
   const pointCell = (r: number, c: number, e: ReactPointerEvent) => {
     const ed = editRef.current;
     // Writing a formula: a click puts that cell's name into it
-    if (ed && ed.text.startsWith("=") && /[=(+\-*/,:<>&^]$/.test(ed.text) && !(ed.r === r && ed.c === c)) {
+    if (
+      ed &&
+      ed.text.startsWith("=") &&
+      /[=(+\-*/,:<>&^]$/.test(ed.text) &&
+      !(ed.r === r && ed.c === c)
+    ) {
       e.preventDefault();
       setEdit({ ...ed, text: ed.text + cellName(r, c) });
       (ed.from === "bar" ? barInput : cellInput).current?.focus();
@@ -4822,14 +6241,20 @@ function SheetView({
   const active = styleOf(sel.r, sel.c);
   const fmt = active?.format ?? "general";
   const total = xOf(C);
-  const ring0 = { left: xOf(b.c1), top: HEAD_H + b.r1 * ROW_H, width: xOf(b.c2 + 1) - xOf(b.c1), height: (b.r2 - b.r1 + 1) * ROW_H };
+  const ring0 = {
+    left: xOf(b.c1),
+    top: HEAD_H + b.r1 * ROW_H,
+    width: xOf(b.c2 + 1) - xOf(b.c1),
+    height: (b.r2 - b.r1 + 1) * ROW_H,
+  };
   // The rings sit exactly on the cells' edges: measured from the cells themselves once they're laid out, so rounding,
   // the half-pixel gridlines or a taller row can never shift them
   const [boxes, setBoxes] = useState<{ range: CSSProperties; cell: CSSProperties } | null>(null);
   useLayoutEffect(() => {
     const box = wrap.current;
     if (!box) return;
-    const at = (r: number, c: number) => document.getElementById(cellId(r, c))?.getBoundingClientRect();
+    const at = (r: number, c: number) =>
+      document.getElementById(cellId(r, c))?.getBoundingClientRect();
     const a = at(b.r1, b.c1);
     const z = at(b.r2, b.c2);
     const one = at(sel.r, sel.c);
@@ -4840,7 +6265,12 @@ function SheetView({
     const x = (v: number) => (v - o.left) / k + box.scrollLeft;
     const y = (v: number) => (v - o.top) / k + box.scrollTop;
     const next = {
-      range: { left: x(a.left), top: y(a.top), width: (z.right - a.left) / k, height: (z.bottom - a.top) / k },
+      range: {
+        left: x(a.left),
+        top: y(a.top),
+        width: (z.right - a.left) / k,
+        height: (z.bottom - a.top) / k,
+      },
       cell: { left: x(one.left), top: y(one.top), width: one.width / k, height: one.height / k },
     };
     // Only when something moved – this runs after every render (column widths, edits and rows all shift cells)
@@ -4849,12 +6279,18 @@ function SheetView({
   const ring = boxes?.range ?? ring0;
   const fillBox = fill
     ? (() => {
-        const down = Math.max(fill.r - b.r2, b.r1 - fill.r, 0) >= Math.max(fill.c - b.c2, b.c1 - fill.c, 0);
+        const down =
+          Math.max(fill.r - b.r2, b.r1 - fill.r, 0) >= Math.max(fill.c - b.c2, b.c1 - fill.c, 0);
         const r1 = down ? Math.min(b.r1, fill.r) : b.r1;
         const r2 = down ? Math.max(b.r2, fill.r) : b.r2;
         const c1 = down ? b.c1 : Math.min(b.c1, fill.c);
         const c2 = down ? b.c2 : Math.max(b.c2, fill.c);
-        return { left: xOf(c1), top: HEAD_H + r1 * ROW_H, width: xOf(c2 + 1) - xOf(c1), height: (r2 - r1 + 1) * ROW_H };
+        return {
+          left: xOf(c1),
+          top: HEAD_H + r1 * ROW_H,
+          width: xOf(c2 + 1) - xOf(c1),
+          height: (r2 - r1 + 1) * ROW_H,
+        };
       })()
     : null;
   const L = colName(sel.c);
@@ -4862,8 +6298,17 @@ function SheetView({
   const rowsCols: MenuItem[] = [
     { label: "Insert row above", icon: InsertRowUpIcon, onSelect: () => insert("row") },
     { label: "Insert column left", icon: InsertColumnLeftIcon, onSelect: () => insert("col") },
-    { label: b.r1 === b.r2 ? "Delete row" : "Delete rows", icon: RowDeleteIcon, divider: !roomy, onSelect: () => remove("row") },
-    { label: b.c1 === b.c2 ? "Delete column" : "Delete columns", icon: ColumnDeleteIcon, onSelect: () => remove("col") },
+    {
+      label: b.r1 === b.r2 ? "Delete row" : "Delete rows",
+      icon: RowDeleteIcon,
+      divider: !roomy,
+      onSelect: () => remove("row"),
+    },
+    {
+      label: b.c1 === b.c2 ? "Delete column" : "Delete columns",
+      icon: ColumnDeleteIcon,
+      onSelect: () => remove("col"),
+    },
   ];
   const back = () => window.setTimeout(() => grid.current?.focus({ preventScroll: true }));
 
@@ -4871,15 +6316,28 @@ function SheetView({
   const ctx = useContextMenu<"cells">();
   const within = (r: number, c: number) => r >= b.r1 && r <= b.r2 && c >= b.c1 && c <= b.c2;
   const sheetMenu = (): CtxItem[] => [
-    { label: "Cut", icon: Scissor01Icon, keys: `${MOD}X`, onSelect: () => toClipboard(copyText(true)) },
-    { label: "Copy", icon: Copy01Icon, keys: `${MOD}C`, onSelect: () => toClipboard(copyText(false)) },
+    {
+      label: "Cut",
+      icon: Scissor01Icon,
+      keys: `${MOD}X`,
+      onSelect: () => toClipboard(copyText(true)),
+    },
+    {
+      label: "Copy",
+      icon: Copy01Icon,
+      keys: `${MOD}C`,
+      onSelect: () => toClipboard(copyText(false)),
+    },
     {
       label: "Paste",
       icon: ClipboardIcon,
       keys: `${MOD}V`,
       onSelect: async () => {
         const t = await fromClipboard();
-        if (t === null && !clip.current) return announce(`Press ${MOD}V to paste – the browser keeps the clipboard to itself here`);
+        if (t === null && !clip.current)
+          return announce(
+            `Press ${MOD}V to paste – the browser keeps the clipboard to itself here`,
+          );
         pasteText(t ?? clip.current?.text ?? "");
       },
     },
@@ -4891,7 +6349,12 @@ function SheetView({
       submenu: [
         { label: "Row above", icon: InsertRowUpIcon, onSelect: () => insert("row") },
         { label: "Row below", icon: InsertRowDownIcon, onSelect: () => insert("row", true) },
-        { label: "Column left", icon: InsertColumnLeftIcon, divider: true, onSelect: () => insert("col") },
+        {
+          label: "Column left",
+          icon: InsertColumnLeftIcon,
+          divider: true,
+          onSelect: () => insert("col"),
+        },
         { label: "Column right", icon: InsertColumnRightIcon, onSelect: () => insert("col", true) },
       ],
     },
@@ -4900,8 +6363,17 @@ function SheetView({
       icon: Delete02Icon,
       submenu: [
         { label: "Clear contents", icon: EraserIcon, keys: "⌫", onSelect: clearSel },
-        { label: b.r1 === b.r2 ? "Delete row" : "Delete rows", icon: RowDeleteIcon, divider: true, onSelect: () => remove("row") },
-        { label: b.c1 === b.c2 ? "Delete column" : "Delete columns", icon: ColumnDeleteIcon, onSelect: () => remove("col") },
+        {
+          label: b.r1 === b.r2 ? "Delete row" : "Delete rows",
+          icon: RowDeleteIcon,
+          divider: true,
+          onSelect: () => remove("row"),
+        },
+        {
+          label: b.c1 === b.c2 ? "Delete column" : "Delete columns",
+          icon: ColumnDeleteIcon,
+          onSelect: () => remove("col"),
+        },
       ],
     },
     {
@@ -4916,27 +6388,65 @@ function SheetView({
       label: "Format",
       icon: TextFontIcon,
       submenu: [
-        { label: "Bold", icon: TextBoldIcon, keys: `${MOD}B`, checked: boldOf(sel.r, sel.c), onSelect: toggleBold },
-        ...(Object.keys(NUM_FMT) as ShellNumberFormat[]).map((f, i) => ({ label: NUM_FMT[f].label, icon: NUM_FMT[f].icon, checked: f === fmt, divider: i === 0, onSelect: () => setFormat(f) })),
+        {
+          label: "Bold",
+          icon: TextBoldIcon,
+          keys: `${MOD}B`,
+          checked: boldOf(sel.r, sel.c),
+          onSelect: toggleBold,
+        },
+        ...(Object.keys(NUM_FMT) as ShellNumberFormat[]).map((f, i) => ({
+          label: NUM_FMT[f].label,
+          icon: NUM_FMT[f].icon,
+          checked: f === fmt,
+          divider: i === 0,
+          onSelect: () => setFormat(f),
+        })),
       ],
     },
   ];
-  const withFocus = (items: MenuItem[]) => items.map((i) => ({ ...i, onSelect: () => (i.onSelect?.(), back()) }));
+  const withFocus = (items: MenuItem[]) =>
+    items.map((i) => ({ ...i, onSelect: () => (i.onSelect?.(), back()) }));
 
   return (
     <div className="ui-asw-sh">
       <Toolbar label="Sheet" className="ui-asw-sh__tools">
         <span className="ui-asw-tb__group">
-          <Tool icon={Undo02Icon} label="Undo" keys={`${MOD}Z`} disabled={!hist.current.past.length} onClick={undo} />
-          <Tool icon={Redo02Icon} label="Redo" keys={`${SHIFT}${MOD}Z`} disabled={!hist.current.future.length} onClick={redo} />
+          <Tool
+            icon={Undo02Icon}
+            label="Undo"
+            keys={`${MOD}Z`}
+            disabled={!hist.current.past.length}
+            onClick={undo}
+          />
+          <Tool
+            icon={Redo02Icon}
+            label="Redo"
+            keys={`${SHIFT}${MOD}Z`}
+            disabled={!hist.current.future.length}
+            onClick={redo}
+          />
         </span>
         <span className="ui-asw-tb__group">
-          <Tool icon={TextBoldIcon} label="Bold" keys={`${MOD}B`} pressed={boldOf(sel.r, sel.c)} onClick={toggleBold} />
+          <Tool
+            icon={TextBoldIcon}
+            label="Bold"
+            keys={`${MOD}B`}
+            pressed={boldOf(sel.r, sel.c)}
+            onClick={toggleBold}
+          />
           <MenuTool
             icon={NUM_FMT[fmt].icon}
             label="Number format"
             text={width >= 400 ? NUM_FMT[fmt].label : undefined}
-            items={withFocus((Object.keys(NUM_FMT) as ShellNumberFormat[]).map((f) => ({ label: NUM_FMT[f].label, icon: NUM_FMT[f].icon, checked: f === fmt, onSelect: () => setFormat(f) })))}
+            items={withFocus(
+              (Object.keys(NUM_FMT) as ShellNumberFormat[]).map((f) => ({
+                label: NUM_FMT[f].label,
+                icon: NUM_FMT[f].icon,
+                checked: f === fmt,
+                onSelect: () => setFormat(f),
+              })),
+            )}
           />
         </span>
         <span className="ui-asw-tb__group">
@@ -4947,11 +6457,25 @@ function SheetView({
           {roomy ? (
             <>
               <Tool icon={InsertRowUpIcon} label="Insert row above" onClick={() => insert("row")} />
-              <Tool icon={InsertColumnLeftIcon} label="Insert column left" onClick={() => insert("col")} />
-              <MenuTool icon={Delete02Icon} label="Delete" items={withFocus(rowsCols.slice(2))} align="end" />
+              <Tool
+                icon={InsertColumnLeftIcon}
+                label="Insert column left"
+                onClick={() => insert("col")}
+              />
+              <MenuTool
+                icon={Delete02Icon}
+                label="Delete"
+                items={withFocus(rowsCols.slice(2))}
+                align="end"
+              />
             </>
           ) : (
-            <MenuTool icon={GridTableIcon} label="Rows and columns" items={withFocus(rowsCols)} align="end" />
+            <MenuTool
+              icon={GridTableIcon}
+              label="Rows and columns"
+              items={withFocus(rowsCols)}
+              align="end"
+            />
           )}
         </span>
       </Toolbar>
@@ -4981,7 +6505,12 @@ function SheetView({
             if (!m) return announce("Not a cell reference");
             const r = +m[2] - 1;
             const c = colIndex(m[1]);
-            setSel({ r: clamp(r, 0, R - 1), c: clamp(c, 0, C - 1), r2: clamp(m[4] ? +m[4] - 1 : r, 0, R - 1), c2: clamp(m[3] ? colIndex(m[3]) : c, 0, C - 1) });
+            setSel({
+              r: clamp(r, 0, R - 1),
+              c: clamp(c, 0, C - 1),
+              r2: clamp(m[4] ? +m[4] - 1 : r, 0, R - 1),
+              c2: clamp(m[3] ? colIndex(m[3]) : c, 0, C - 1),
+            });
             grid.current?.focus();
           }}
         />
@@ -4994,8 +6523,17 @@ function SheetView({
           aria-label={`Contents of ${cellName(sel.r, sel.c)}`}
           value={edit ? edit.text : get(sel.r, sel.c)}
           spellCheck={false}
-          onFocus={() => !editRef.current && setEdit({ r: sel.r, c: sel.c, text: get(sel.r, sel.c), mode: "edit", from: "bar" })}
-          onChange={(e) => setEdit((x) => ({ ...(x ?? { r: sel.r, c: sel.c, mode: "edit" as const }), from: "bar", text: e.target.value }))}
+          onFocus={() =>
+            !editRef.current &&
+            setEdit({ r: sel.r, c: sel.c, text: get(sel.r, sel.c), mode: "edit", from: "bar" })
+          }
+          onChange={(e) =>
+            setEdit((x) => ({
+              ...(x ?? { r: sel.r, c: sel.c, mode: "edit" as const }),
+              from: "bar",
+              text: e.target.value,
+            }))
+          }
           onKeyDown={onEditKey}
           onBlur={() => commitEdit(0, 0, false)}
         />
@@ -5082,11 +6620,20 @@ function SheetView({
                   aria-label={`Column ${colName(c)}`}
                   data-on={(c >= b.c1 && c <= b.c2) || undefined}
                   onPointerDown={(e) => pointCol(c, e)}
-                  onContextMenu={() => !within(0, c) || b.r1 !== 0 || b.r2 !== R - 1 ? setSel({ r: 0, c, r2: R - 1, c2: c }) : undefined}
+                  onContextMenu={() =>
+                    !within(0, c) || b.r1 !== 0 || b.r2 !== R - 1
+                      ? setSel({ r: 0, c, r2: R - 1, c2: c })
+                      : undefined
+                  }
                   onPointerEnter={() => drag.current === "cols" && setSel((s) => ({ ...s, c2: c }))}
                 >
                   {colName(c)}
-                  <span className="ui-asw-sh__resize" aria-hidden="true" onPointerDown={resize(c)} onDoubleClick={() => autofit(c)} />
+                  <span
+                    className="ui-asw-sh__resize"
+                    aria-hidden="true"
+                    onPointerDown={resize(c)}
+                    onDoubleClick={() => autofit(c)}
+                  />
                 </th>
               ))}
               <th className="ui-asw-sh__pad" aria-hidden="true" />
@@ -5101,7 +6648,11 @@ function SheetView({
                   aria-label={`Row ${r + 1}`}
                   data-on={(r >= b.r1 && r <= b.r2) || undefined}
                   onPointerDown={(e) => pointRow(r, e)}
-                  onContextMenu={() => !within(r, 0) || b.c1 !== 0 || b.c2 !== C - 1 ? setSel({ r, c: 0, r2: r, c2: C - 1 }) : undefined}
+                  onContextMenu={() =>
+                    !within(r, 0) || b.c1 !== 0 || b.c2 !== C - 1
+                      ? setSel({ r, c: 0, r2: r, c2: C - 1 })
+                      : undefined
+                  }
                   onPointerEnter={() => drag.current === "rows" && setSel((s) => ({ ...s, r2: r }))}
                 >
                   {r + 1}
@@ -5146,7 +6697,8 @@ function SheetView({
                           onChange={(e) => setEdit((x) => x && { ...x, text: e.target.value })}
                           onKeyDown={onEditKey}
                           onBlur={(e) => {
-                            if (e.relatedTarget === barInput.current) setEdit((x) => x && { ...x, from: "bar" });
+                            if (e.relatedTarget === barInput.current)
+                              setEdit((x) => x && { ...x, from: "bar" });
                             else commitEdit(0, 0, false);
                           }}
                         />
@@ -5164,8 +6716,19 @@ function SheetView({
           </tbody>
         </table>
         {/* Like Google Sheets: the first cell gets the strong ring, the rest of the range a thin one */}
-        {many && <div className="ui-asw-sh__ring ui-asw-sh__ring--cell" style={boxes?.cell} aria-hidden="true" />}
-        <div className="ui-asw-sh__ring" data-range={many || undefined} style={ring} aria-hidden="true">
+        {many && (
+          <div
+            className="ui-asw-sh__ring ui-asw-sh__ring--cell"
+            style={boxes?.cell}
+            aria-hidden="true"
+          />
+        )}
+        <div
+          className="ui-asw-sh__ring"
+          data-range={many || undefined}
+          style={ring}
+          aria-hidden="true"
+        >
           <span
             className="ui-asw-sh__handle"
             onPointerDown={(e) => {
@@ -5229,17 +6792,39 @@ const KINDS: Record<string, string> = {
   txt: "Plain text",
 };
 const isFolder = (e: Entry) => e.kind === "Folder" || !!e.files || !extOf(e.name);
-const kindOf = (e: Entry) => e.kind ?? (isFolder(e) ? "Folder" : (KINDS[extOf(e.name)] ?? `${extOf(e.name).toUpperCase()} file`));
-const bytesOf = (s: Entry["size"]) => (typeof s === "number" ? s : typeof s === "string" ? (leadNum(s) ?? 0) * ({ k: 1e3, m: 1e6, g: 1e9 }[/([kmg])b/i.exec(s)?.[1].toLowerCase() ?? ""] ?? 1) : -1);
+const kindOf = (e: Entry) =>
+  e.kind ??
+  (isFolder(e) ? "Folder" : (KINDS[extOf(e.name)] ?? `${extOf(e.name).toUpperCase()} file`));
+const bytesOf = (s: Entry["size"]) =>
+  typeof s === "number"
+    ? s
+    : typeof s === "string"
+      ? (leadNum(s) ?? 0) *
+        ({ k: 1e3, m: 1e6, g: 1e9 }[/([kmg])b/i.exec(s)?.[1].toLowerCase() ?? ""] ?? 1)
+      : -1;
 const sizeText = (e: Entry, inside?: number) => {
-  if (isFolder(e)) return inside === undefined ? "--" : inside === 1 ? "1 item" : `${number0.format(inside)} items`;
+  if (isFolder(e))
+    return inside === undefined
+      ? "--"
+      : inside === 1
+        ? "1 item"
+        : `${number0.format(inside)} items`;
   if (typeof e.size === "string") return e.size;
   if (typeof e.size !== "number") return "--";
   if (e.size < 1000) return `${e.size} bytes`;
-  const [n, u] = e.size < 1e6 ? [e.size / 1e3, "KB"] : e.size < 1e9 ? [e.size / 1e6, "MB"] : [e.size / 1e9, "GB"];
+  const [n, u] =
+    e.size < 1e6
+      ? [e.size / 1e3, "KB"]
+      : e.size < 1e9
+        ? [e.size / 1e6, "MB"]
+        : [e.size / 1e9, "GB"];
   return `${n < 10 ? n.toFixed(1).replace(/\.0$/, "") : Math.round(n)} ${u}`;
 };
-const timeFmt = new Intl.DateTimeFormat("en", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+const timeFmt = new Intl.DateTimeFormat("en", {
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+});
 const dayFmt = new Intl.DateTimeFormat("en", { month: "short", day: "numeric" });
 const yearFmt = new Intl.DateTimeFormat("en", { month: "short", day: "numeric", year: "numeric" });
 /** Today, 09:41 · Yesterday, 17:02 · Nov 3 – as Finder says it, a bit shorter */
@@ -5330,7 +6915,11 @@ function FolderView({
       const name = a.name.localeCompare(b.name, "en", { numeric: true, sensitivity: "base" });
       if (sort.key === "kind") return kindOf(a).localeCompare(kindOf(b)) || name;
       if (sort.key === "size") return bytesOf(a.size) - bytesOf(b.size) || name;
-      if (sort.key === "modified") return (new Date(a.modified ?? 0).getTime() || 0) - (new Date(b.modified ?? 0).getTime() || 0) || name;
+      if (sort.key === "modified")
+        return (
+          (new Date(a.modified ?? 0).getTime() || 0) - (new Date(b.modified ?? 0).getTime() || 0) ||
+          name
+        );
       return name;
     };
     // Folders stay on top, like Finder's "Keep folders on top"
@@ -5347,7 +6936,11 @@ function FolderView({
   const go = (next: string[], how: "push" | "back" | "fwd" = "push", focusOn?: string) => {
     if (!listAt(next)) return;
     setHist((h) =>
-      how === "push" ? { back: [...h.back, path], fwd: [] } : how === "back" ? { back: h.back.slice(0, -1), fwd: [...h.fwd, path] } : { back: [...h.back, path], fwd: h.fwd.slice(0, -1) },
+      how === "push"
+        ? { back: [...h.back, path], fwd: [] }
+        : how === "back"
+          ? { back: h.back.slice(0, -1), fwd: [...h.fwd, path] }
+          : { back: [...h.back, path], fwd: h.fwd.slice(0, -1) },
     );
     setPath(next);
     setQ("");
@@ -5358,10 +6951,23 @@ function FolderView({
     const n = listAt(next)!.length;
     announce(`${next.at(-1) ?? name}, ${n === 1 ? "1 item" : `${n} items`}`);
   };
-  const goBack = () => hist.back.length && go(hist.back[hist.back.length - 1], "back", path.length > hist.back[hist.back.length - 1].length ? path[hist.back[hist.back.length - 1].length] : undefined);
+  const goBack = () =>
+    hist.back.length &&
+    go(
+      hist.back[hist.back.length - 1],
+      "back",
+      path.length > hist.back[hist.back.length - 1].length
+        ? path[hist.back[hist.back.length - 1].length]
+        : undefined,
+    );
   const goFwd = () => hist.fwd.length && go(hist.fwd[hist.fwd.length - 1], "fwd");
   const goUp = () => path.length && go(path.slice(0, -1), "push", path[path.length - 1]);
-  const open = (e: Entry) => (isFolder(e) ? (inside(e) ? go([...path, e.name]) : announce(`${e.name} is empty`)) : onOpen(e.name));
+  const open = (e: Entry) =>
+    isFolder(e)
+      ? inside(e)
+        ? go([...path, e.name])
+        : announce(`${e.name} is empty`)
+      : onOpen(e.name);
   /** A subfolder in its own tab: it takes its entries along */
   const openInTab = (e: Entry) => {
     if (isFolder(e)) {
@@ -5373,7 +6979,10 @@ function FolderView({
 
   /* Changes to the folder – here, at the path you're in */
   const editHere = (fn: (l: Entry[]) => Entry[], say: string) => {
-    const at = (list: Entry[], p: string[]): Entry[] => (p.length ? list.map((e) => (e.name === p[0] ? { ...e, files: at(inside(e) ?? [], p.slice(1)) } : e)) : fn(list));
+    const at = (list: Entry[], p: string[]): Entry[] =>
+      p.length
+        ? list.map((e) => (e.name === p[0] ? { ...e, files: at(inside(e) ?? [], p.slice(1)) } : e))
+        : fn(list);
     onChange(at(entries.map(entryOf), path));
     announce(say);
   };
@@ -5395,10 +7004,14 @@ function FolderView({
     const next = to.trim();
     window.setTimeout(() => listRef.current?.focus({ preventScroll: true }));
     if (!next || next === from) return;
-    if (here.some((e) => e.name.toLowerCase() === next.toLowerCase() && e.name !== from)) return announce(`“${next}” is already taken`);
+    if (here.some((e) => e.name.toLowerCase() === next.toLowerCase() && e.name !== from))
+      return announce(`“${next}” is already taken`);
     const a = lookup(from);
     if (a) onSeed(next, a);
-    editHere((l) => l.map((e) => (e.name === from ? { ...e, name: next, modified: Date.now() } : e)), `Renamed to ${next}`);
+    editHere(
+      (l) => l.map((e) => (e.name === from ? { ...e, name: next, modified: Date.now() } : e)),
+      `Renamed to ${next}`,
+    );
     setSel([next]);
     setCur(next);
     anchor.current = next;
@@ -5407,20 +7020,23 @@ function FolderView({
     const picked = targets();
     if (!picked.length) return;
     const made: string[] = [];
-    editHere((l) => {
-      const out = [...l];
-      for (const n of picked) {
-        const e = l.find((x) => x.name === n);
-        if (!e) continue;
-        const dot = n.lastIndexOf(".") > 0 && !isFolder(e) ? n.lastIndexOf(".") : n.length;
-        const copy = free(`${n.slice(0, dot)} copy${n.slice(dot)}`);
-        const a = lookup(n);
-        if (a) onSeed(copy, a);
-        out.push({ ...e, name: copy, modified: Date.now() });
-        made.push(copy);
-      }
-      return out;
-    }, picked.length === 1 ? `Duplicated ${picked[0]}` : `Duplicated ${picked.length} items`);
+    editHere(
+      (l) => {
+        const out = [...l];
+        for (const n of picked) {
+          const e = l.find((x) => x.name === n);
+          if (!e) continue;
+          const dot = n.lastIndexOf(".") > 0 && !isFolder(e) ? n.lastIndexOf(".") : n.length;
+          const copy = free(`${n.slice(0, dot)} copy${n.slice(dot)}`);
+          const a = lookup(n);
+          if (a) onSeed(copy, a);
+          out.push({ ...e, name: copy, modified: Date.now() });
+          made.push(copy);
+        }
+        return out;
+      },
+      picked.length === 1 ? `Duplicated ${picked[0]}` : `Duplicated ${picked.length} items`,
+    );
     setSel(made);
     setCur(made[made.length - 1] ?? null);
   };
@@ -5429,7 +7045,12 @@ function FolderView({
     if (!picked.length) return;
     const at = names.indexOf(picked[0]);
     const rest = names.filter((n) => !picked.includes(n));
-    editHere((l) => l.filter((e) => !picked.includes(e.name)), picked.length === 1 ? `Moved ${picked[0]} to the trash` : `Moved ${picked.length} items to the trash`);
+    editHere(
+      (l) => l.filter((e) => !picked.includes(e.name)),
+      picked.length === 1
+        ? `Moved ${picked[0]} to the trash`
+        : `Moved ${picked.length} items to the trash`,
+    );
     const next = rest[Math.min(at, rest.length - 1)] ?? null;
     setSel(next ? [next] : []);
     setCur(next);
@@ -5437,7 +7058,10 @@ function FolderView({
   };
   const newFolder = () => {
     const n = free("untitled folder");
-    editHere((l) => [...l, { name: n, kind: "Folder", files: [], modified: Date.now() }], `New folder ${n}`);
+    editHere(
+      (l) => [...l, { name: n, kind: "Folder", files: [], modified: Date.now() }],
+      `New folder ${n}`,
+    );
     setQ("");
     setSel([n]);
     setCur(n);
@@ -5468,7 +7092,8 @@ function FolderView({
   const moveBy = (step: number, extend: boolean) => {
     if (!names.length) return;
     const at = cur ? names.indexOf(cur) : -1;
-    const to = names[clamp(at < 0 ? (step > 0 ? 0 : names.length - 1) : at + step, 0, names.length - 1)];
+    const to =
+      names[clamp(at < 0 ? (step > 0 ? 0 : names.length - 1) : at + step, 0, names.length - 1)];
     pick(to, { shiftKey: extend });
     if (!extend) anchor.current = to;
   };
@@ -5480,7 +7105,8 @@ function FolderView({
     return n < 0 ? tiles.length || 1 : n;
   };
   useEffect(() => {
-    if (cur) document.getElementById(optId(cur))?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    if (cur)
+      document.getElementById(optId(cur))?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }, [cur]);
   // Quick Look closes when you click anywhere else
   useEffect(() => {
@@ -5561,7 +7187,13 @@ function FolderView({
       return searchRef.current?.focus();
     }
     const grid = view === "icons";
-    const step = ({ ArrowDown: grid ? perRow() : 1, ArrowUp: grid ? -perRow() : -1, ...(grid ? { ArrowRight: 1, ArrowLeft: -1 } : {}) } as Record<string, number>)[k];
+    const step = (
+      {
+        ArrowDown: grid ? perRow() : 1,
+        ArrowUp: grid ? -perRow() : -1,
+        ...(grid ? { ArrowRight: 1, ArrowLeft: -1 } : {}),
+      } as Record<string, number>
+    )[k];
     if (step) {
       e.preventDefault();
       return moveBy(step, e.shiftKey);
@@ -5582,9 +7214,25 @@ function FolderView({
   const showDate = width >= 260;
   const shortDate = width < 420;
   const sortItems: MenuItem[] = [
-    ...SORTS.map((s) => ({ label: s.label, icon: s.icon, checked: sort.key === s.key, onSelect: () => setSort((x) => ({ ...x, key: s.key })) })),
-    { label: "Ascending", icon: SortByUp01Icon, checked: sort.dir === 1, divider: true, onSelect: () => setSort((x) => ({ ...x, dir: 1 })) },
-    { label: "Descending", icon: SortByDown01Icon, checked: sort.dir === -1, onSelect: () => setSort((x) => ({ ...x, dir: -1 })) },
+    ...SORTS.map((s) => ({
+      label: s.label,
+      icon: s.icon,
+      checked: sort.key === s.key,
+      onSelect: () => setSort((x) => ({ ...x, key: s.key })),
+    })),
+    {
+      label: "Ascending",
+      icon: SortByUp01Icon,
+      checked: sort.dir === 1,
+      divider: true,
+      onSelect: () => setSort((x) => ({ ...x, dir: 1 })),
+    },
+    {
+      label: "Descending",
+      icon: SortByDown01Icon,
+      checked: sort.dir === -1,
+      onSelect: () => setSort((x) => ({ ...x, dir: -1 })),
+    },
   ];
   const head = (key: SortKey, label: string) => (
     <button
@@ -5592,10 +7240,14 @@ function FolderView({
       className="ui-asw-fd__sort"
       data-on={sort.key === key || undefined}
       aria-label={`${label}${sort.key === key ? `, sorted ${sort.dir === 1 ? "ascending" : "descending"}` : ""} – sort by ${label.toLowerCase()}`}
-      onClick={() => setSort((x) => (x.key === key ? { key, dir: x.dir === 1 ? -1 : 1 } : { key, dir: 1 }))}
+      onClick={() =>
+        setSort((x) => (x.key === key ? { key, dir: x.dir === 1 ? -1 : 1 } : { key, dir: 1 }))
+      }
     >
       {label}
-      {sort.key === key && <Icon icon={sort.dir === 1 ? ArrowUp01Icon : ArrowDown01Icon} size={12} />}
+      {sort.key === key && (
+        <Icon icon={sort.dir === 1 ? ArrowUp01Icon : ArrowDown01Icon} size={12} />
+      )}
     </button>
   );
   const crumbs = [name, ...path];
@@ -5603,7 +7255,13 @@ function FolderView({
 
   /* Right-click: on an item (selected first, unless it already is) or on the empty space around them – like Finder */
   const ctx = useContextMenu<"item" | "space">();
-  const sortMenu: CtxItem[] = sortItems.map((i) => ({ label: i.label, icon: i.icon!, checked: i.checked, divider: i.divider, onSelect: i.onSelect }));
+  const sortMenu: CtxItem[] = sortItems.map((i) => ({
+    label: i.label,
+    icon: i.icon!,
+    checked: i.checked,
+    divider: i.divider,
+    onSelect: i.onSelect,
+  }));
   const folderMenu = (kind: "item" | "space"): { label: string; items: CtxItem[] } => {
     const picked = targets();
     const one = picked.length === 1 ? items.find((e) => e.name === picked[0]) : undefined;
@@ -5611,23 +7269,79 @@ function FolderView({
       return {
         label: one?.name ?? `${picked.length} items`,
         items: [
-          { label: "Open", icon: FolderOpenIcon, keys: "↵", disabled: !one, onSelect: () => one && open(one) },
-          { label: "Open in new tab", icon: ArrowUpRight01Icon, disabled: !one, onSelect: () => one && openInTab(one) },
-          { label: "Quick Look", icon: ViewIcon, keys: "Space", disabled: !one, onSelect: () => one && (setCur(one.name), setLook(true)) },
-          { label: picked.length === 1 ? "Copy name" : "Copy names", icon: Copy01Icon, keys: `${MOD}C`, divider: true, onSelect: copyNames },
-          { label: "Rename", icon: PencilEdit01Icon, keys: "F2", disabled: !one, onSelect: () => one && setRenaming(one.name) },
+          {
+            label: "Open",
+            icon: FolderOpenIcon,
+            keys: "↵",
+            disabled: !one,
+            onSelect: () => one && open(one),
+          },
+          {
+            label: "Open in new tab",
+            icon: ArrowUpRight01Icon,
+            disabled: !one,
+            onSelect: () => one && openInTab(one),
+          },
+          {
+            label: "Quick Look",
+            icon: ViewIcon,
+            keys: "Space",
+            disabled: !one,
+            onSelect: () => one && (setCur(one.name), setLook(true)),
+          },
+          {
+            label: picked.length === 1 ? "Copy name" : "Copy names",
+            icon: Copy01Icon,
+            keys: `${MOD}C`,
+            divider: true,
+            onSelect: copyNames,
+          },
+          {
+            label: "Rename",
+            icon: PencilEdit01Icon,
+            keys: "F2",
+            disabled: !one,
+            onSelect: () => one && setRenaming(one.name),
+          },
           { label: "Duplicate", icon: Copy02Icon, keys: `${MOD}D`, onSelect: duplicate },
-          { label: "Move to trash", icon: Delete02Icon, keys: `${MOD}⌫`, danger: true, divider: true, onSelect: trash },
+          {
+            label: "Move to trash",
+            icon: Delete02Icon,
+            keys: `${MOD}⌫`,
+            danger: true,
+            divider: true,
+            onSelect: trash,
+          },
         ],
       };
     return {
       label: crumbs[crumbs.length - 1],
       items: [
         { label: "New folder", icon: FolderAddIcon, keys: `${SHIFT}${MOD}N`, onSelect: newFolder },
-        { label: "View as list", icon: ListViewIcon, keys: `${MOD}1`, checked: view === "list", divider: true, onSelect: () => setView("list") },
-        { label: "View as icons", icon: GridViewIcon, keys: `${MOD}2`, checked: view === "icons", onSelect: () => setView("icons") },
+        {
+          label: "View as list",
+          icon: ListViewIcon,
+          keys: `${MOD}1`,
+          checked: view === "list",
+          divider: true,
+          onSelect: () => setView("list"),
+        },
+        {
+          label: "View as icons",
+          icon: GridViewIcon,
+          keys: `${MOD}2`,
+          checked: view === "icons",
+          onSelect: () => setView("icons"),
+        },
         { label: "Sort by", icon: Sorting05Icon, submenu: sortMenu },
-        { label: "Select all", icon: CursorTextIcon, keys: `${MOD}A`, divider: true, disabled: !names.length, onSelect: () => (setSel(names), announce(`${names.length} selected`)) },
+        {
+          label: "Select all",
+          icon: CursorTextIcon,
+          keys: `${MOD}A`,
+          divider: true,
+          disabled: !names.length,
+          onSelect: () => (setSel(names), announce(`${names.length} selected`)),
+        },
       ],
     };
   };
@@ -5636,8 +7350,20 @@ function FolderView({
     <div className="ui-asw-fd">
       <Toolbar label="Folder" className="ui-asw-fd__tools">
         <span className="ui-asw-tb__group">
-          <Tool icon={ArrowLeft01Icon} label="Back" keys={`${MOD}[`} disabled={!hist.back.length} onClick={goBack} />
-          <Tool icon={ArrowRight01Icon} label="Forward" keys={`${MOD}]`} disabled={!hist.fwd.length} onClick={goFwd} />
+          <Tool
+            icon={ArrowLeft01Icon}
+            label="Back"
+            keys={`${MOD}[`}
+            disabled={!hist.back.length}
+            onClick={goBack}
+          />
+          <Tool
+            icon={ArrowRight01Icon}
+            label="Forward"
+            keys={`${MOD}]`}
+            disabled={!hist.fwd.length}
+            onClick={goFwd}
+          />
         </span>
         <span className="ui-asw-fd__crumbs">
           {crumbs.map((c, i) => (
@@ -5663,8 +7389,18 @@ function FolderView({
           ))}
         </span>
         <span className="ui-asw-tb__group">
-          <Tool icon={ListViewIcon} label="As list" pressed={view === "list"} onClick={() => setView("list")} />
-          <Tool icon={GridViewIcon} label="As icons" pressed={view === "icons"} onClick={() => setView("icons")} />
+          <Tool
+            icon={ListViewIcon}
+            label="As list"
+            pressed={view === "list"}
+            onClick={() => setView("list")}
+          />
+          <Tool
+            icon={GridViewIcon}
+            label="As icons"
+            pressed={view === "icons"}
+            onClick={() => setView("icons")}
+          />
           <MenuTool icon={Sorting05Icon} label="Sort by" items={sortItems} align="end" />
         </span>
       </Toolbar>
@@ -5773,7 +7509,15 @@ function FolderView({
                       aria-label={`Rename ${e.name}`}
                       spellCheck={false}
                       autoFocus
-                      onFocus={(ev) => (renameOnce.current = e.name) && ev.currentTarget.setSelectionRange(0, folder || e.name.lastIndexOf(".") <= 0 ? e.name.length : e.name.lastIndexOf("."))}
+                      onFocus={(ev) =>
+                        (renameOnce.current = e.name) &&
+                        ev.currentTarget.setSelectionRange(
+                          0,
+                          folder || e.name.lastIndexOf(".") <= 0
+                            ? e.name.length
+                            : e.name.lastIndexOf("."),
+                        )
+                      }
                       onPointerDown={(ev) => ev.stopPropagation()}
                       onDoubleClick={(ev) => ev.stopPropagation()}
                       onKeyDown={(ev) => {
@@ -5796,14 +7540,22 @@ function FolderView({
                     </span>
                   )}
                 </span>
-                {view === "list" && <span className="ui-asw-fd__meta">{sizeText(e, sub?.length)}</span>}
-                {view === "list" && showDate && <span className="ui-asw-fd__meta">{whenText(e.modified, now, shortDate)}</span>}
+                {view === "list" && (
+                  <span className="ui-asw-fd__meta">{sizeText(e, sub?.length)}</span>
+                )}
+                {view === "list" && showDate && (
+                  <span className="ui-asw-fd__meta">{whenText(e.modified, now, shortDate)}</span>
+                )}
               </div>
             );
           })}
         </div>
         {ctx.render(folderMenu)}
-        {count === 0 && <p className="ui-asw-fd__empty">{q ? `Nothing in ${crumbs[crumbs.length - 1]} matches “${q}”` : "This folder is empty"}</p>}
+        {count === 0 && (
+          <p className="ui-asw-fd__empty">
+            {q ? `Nothing in ${crumbs[crumbs.length - 1]} matches “${q}”` : "This folder is empty"}
+          </p>
+        )}
         {look && current && (
           <QuickLook
             entry={current}
@@ -5828,7 +7580,17 @@ function FolderView({
 }
 
 /** Quick Look: a look into the selected file without opening it – Space or Esc closes it */
-function QuickLook({ entry, artifact, inside, onClose }: { entry: Entry; artifact?: ShellArtifact; inside?: Entry[]; onClose: () => void }) {
+function QuickLook({
+  entry,
+  artifact,
+  inside,
+  onClose,
+}: {
+  entry: Entry;
+  artifact?: ShellArtifact;
+  inside?: Entry[];
+  onClose: () => void;
+}) {
   const a = artifact;
   const table = a?.table;
   const ev = useMemo(() => (table ? makeEval((r, c) => table[r]?.[c] ?? "") : null), [table]);
@@ -5848,7 +7610,12 @@ function QuickLook({ entry, artifact, inside, onClose }: { entry: Entry; artifac
             {sizeText(entry, inside?.length)}
           </span>
         </span>
-        <button type="button" className="ui-asw-ql__close" aria-label="Close Quick Look" onClick={onClose}>
+        <button
+          type="button"
+          className="ui-asw-ql__close"
+          aria-label="Close Quick Look"
+          onClick={onClose}
+        >
           <Icon icon={Cancel01Icon} size={12} stroke={2.2} />
         </button>
       </header>
@@ -5865,7 +7632,10 @@ function QuickLook({ entry, artifact, inside, onClose }: { entry: Entry; artifac
         ) : a?.preview ? (
           a.preview
         ) : a?.doc ? (
-          <div className="ui-asw-doc ui-asw-doc--still" dangerouslySetInnerHTML={{ __html: docHtml(a.doc) }} />
+          <div
+            className="ui-asw-doc ui-asw-doc--still"
+            dangerouslySetInnerHTML={{ __html: docHtml(a.doc) }}
+          />
         ) : table && ev ? (
           <div className="ui-asw-ql__sheet">
             <table>
@@ -5898,7 +7668,12 @@ function QuickLook({ entry, artifact, inside, onClose }: { entry: Entry; artifac
 
 /* ---------- Workspace: the work area's default content ---------- */
 
-export type WorkspaceTool = { id: string; label: string; icon: Parameters<typeof Icon>[0]["icon"]; shortcut?: string };
+export type WorkspaceTool = {
+  id: string;
+  label: string;
+  icon: Parameters<typeof Icon>[0]["icon"];
+  shortcut?: string;
+};
 export type WorkspaceSource = {
   id: string;
   title: string;
@@ -5926,8 +7701,16 @@ export const sampleArtifacts: Record<string, ShellArtifact> = {
     updated: "Updated 2h ago",
     doc: {
       title: "Q3 launch checklist",
-      paragraphs: ["Everything that has to be true before the launch on Sep 30. Tick it off as it lands."],
-      bullets: ["[x] Pricing page copy final", "[x] Changelog drafted", "[ ] Onboarding emails scheduled", "[ ] Support macros updated", "[ ] Launch post reviewed"],
+      paragraphs: [
+        "Everything that has to be true before the launch on Sep 30. Tick it off as it lands.",
+      ],
+      bullets: [
+        "[x] Pricing page copy final",
+        "[x] Changelog drafted",
+        "[ ] Onboarding emails scheduled",
+        "[ ] Support macros updated",
+        "[ ] Launch post reviewed",
+      ],
     },
   },
   "q3-launch-budget.csv": {
@@ -5940,14 +7723,29 @@ export const sampleArtifacts: Record<string, ShellArtifact> = {
       ["Events", "2,500", "1", "=B5*C5"],
       ["Total", "=SUM(B2:B5)", "", "=SUM(D2:D5)"],
     ],
-    sheet: { styles: { "5:0": { bold: true }, "1:3": { format: "currency" }, "2:3": { format: "currency" }, "3:3": { format: "currency" }, "4:3": { format: "currency" }, "5:3": { format: "currency", bold: true } } },
+    sheet: {
+      styles: {
+        "5:0": { bold: true },
+        "1:3": { format: "currency" },
+        "2:3": { format: "currency" },
+        "3:3": { format: "currency" },
+        "4:3": { format: "currency" },
+        "5:3": { format: "currency", bold: true },
+      },
+    },
   },
   "design-tokens-naming.md": {
     updated: "Updated Mon",
     doc: {
       title: "Design tokens – naming guide",
-      paragraphs: ["Tokens are named for what they do, not for how they look: color-text-muted, not gray-500. A name reads from the general to the specific."],
-      bullets: ["Category first: color, space, radius, shadow", "Then the role: text, surface, line", "State last: hover, pressed, disabled"],
+      paragraphs: [
+        "Tokens are named for what they do, not for how they look: color-text-muted, not gray-500. A name reads from the general to the specific.",
+      ],
+      bullets: [
+        "Category first: color, space, radius, shadow",
+        "Then the role: text, surface, line",
+        "State last: hover, pressed, disabled",
+      ],
     },
   },
 };
@@ -5957,7 +7755,13 @@ export const sampleSources: WorkspaceSource[] = [
   defaultSources[0],
   { ...defaultSources[1], artifact: "design-tokens-naming.md" },
   { ...defaultSources[2], artifact: "q3-launch-checklist.md" },
-  { id: "budget", title: "Q3 launch budget", source: "sheets.google.com", mark: "S", artifact: "q3-launch-budget.csv" },
+  {
+    id: "budget",
+    title: "Q3 launch budget",
+    source: "sheets.google.com",
+    mark: "S",
+    artifact: "q3-launch-budget.csv",
+  },
 ];
 
 export type WorkspacePanelProps = {
@@ -5968,7 +7772,11 @@ export type WorkspacePanelProps = {
 };
 
 /** The pane's content: an address field, the tools, and suggested sources – each row opens its item */
-export function WorkspacePanel({ tools = defaultTools, sources = defaultSources, onOpen }: WorkspacePanelProps) {
+export function WorkspacePanel({
+  tools = defaultTools,
+  sources = defaultSources,
+  onOpen,
+}: WorkspacePanelProps) {
   const [query, setQuery] = useState("");
   return (
     <div className="ui-asw">
@@ -5977,31 +7785,40 @@ export function WorkspacePanel({ tools = defaultTools, sources = defaultSources,
       </style>
       <label className="ui-asw__address">
         <Icon icon={Search01Icon} size={14} />
-        <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search or enter URL" aria-label="Search or enter URL" />
+        <input
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="Search or enter URL"
+          aria-label="Search or enter URL"
+        />
       </label>
 
       <section className="ui-asw__section" aria-label="Tools">
         <h3 className="ui-asw__label">Tools</h3>
         {tools.length === 0 && <p className="ui-asw__empty">No tools connected yet</p>}
         {tools.length > 0 && (
-        <div className="ui-asw__list">
-          {tools.map((tool) => (
-            <div key={tool.id} className="ui-asw__row">
-              <button type="button" className="ui-asw__open" onClick={() => onOpen?.(tool.id)}>
-                <span className="ui-asw__tile">
-                  <Icon icon={tool.icon} size={15} />
-                </span>
-                <span className="ui-asw__name" title={tool.label}>
-                  {tool.label}
-                </span>
-                {tool.shortcut && <kbd className="ui-asw__kbd">{tool.shortcut}</kbd>}
-              </button>
-              <button type="button" className="ui-asw__more" aria-label={`More for ${tool.label}`}>
-                <Icon icon={MoreHorizontalIcon} size={15} />
-              </button>
-            </div>
-          ))}
-        </div>
+          <div className="ui-asw__list">
+            {tools.map((tool) => (
+              <div key={tool.id} className="ui-asw__row">
+                <button type="button" className="ui-asw__open" onClick={() => onOpen?.(tool.id)}>
+                  <span className="ui-asw__tile">
+                    <Icon icon={tool.icon} size={15} />
+                  </span>
+                  <span className="ui-asw__name" title={tool.label}>
+                    {tool.label}
+                  </span>
+                  {tool.shortcut && <kbd className="ui-asw__kbd">{tool.shortcut}</kbd>}
+                </button>
+                <button
+                  type="button"
+                  className="ui-asw__more"
+                  aria-label={`More for ${tool.label}`}
+                >
+                  <Icon icon={MoreHorizontalIcon} size={15} />
+                </button>
+              </div>
+            ))}
+          </div>
         )}
       </section>
 
@@ -6009,24 +7826,31 @@ export function WorkspacePanel({ tools = defaultTools, sources = defaultSources,
         <h3 className="ui-asw__label">Suggested</h3>
         {sources.length === 0 && <p className="ui-asw__empty">Nothing suggested right now</p>}
         {sources.length > 0 && (
-        <div className="ui-asw__list">
-          {sources.map((item) => (
-            <button key={item.id} type="button" className="ui-asw__row ui-asw__open ui-asw__source" onClick={() => onOpen?.(item.id)}>
-              <span className="ui-asw__tile ui-asw__tile--mark">{item.mark ?? firstChar(item.title).toUpperCase()}</span>
-              <span className="ui-asw__text">
-                <span className="ui-asw__name" title={item.title}>
-                  {item.title}
+          <div className="ui-asw__list">
+            {sources.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                className="ui-asw__row ui-asw__open ui-asw__source"
+                onClick={() => onOpen?.(item.id)}
+              >
+                <span className="ui-asw__tile ui-asw__tile--mark">
+                  {item.mark ?? firstChar(item.title).toUpperCase()}
                 </span>
-                <span className="ui-asw__meta" title={item.source}>
-                  {item.source}
+                <span className="ui-asw__text">
+                  <span className="ui-asw__name" title={item.title}>
+                    {item.title}
+                  </span>
+                  <span className="ui-asw__meta" title={item.source}>
+                    {item.source}
+                  </span>
                 </span>
-              </span>
-              <span className="ui-asw__go">
-                <Icon icon={ArrowUpRight01Icon} size={14} />
-              </span>
-            </button>
-          ))}
-        </div>
+                <span className="ui-asw__go">
+                  <Icon icon={ArrowUpRight01Icon} size={14} />
+                </span>
+              </button>
+            ))}
+          </div>
         )}
       </section>
     </div>
@@ -6835,6 +8659,11 @@ const css = /* css */ `
 .ui-as-side__item[aria-current="page"] { background: var(--select); color: var(--ink); font-weight: 500; }
 .ui-as-side__item[aria-current="page"] svg { color: var(--ink); }
 a.ui-as-side__item { text-decoration: none; cursor: pointer; }
+.ui-as-side__history-row { display: flex; align-items: center; position: relative; }
+.ui-as-side__history-row .ui-as-side__item { flex: 1; min-width: 0; padding-right: 30px; }
+.ui-as-side__history-delete { position: absolute; right: 4px; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 6px; color: var(--muted); opacity: 0; }
+.ui-as-side__history-row:hover .ui-as-side__history-delete, .ui-as-side__history-delete:focus-visible { opacity: 1; }
+.ui-as-side__history-delete:hover { background: var(--select); color: var(--ink); }
 .ui-as-side__label {
   margin: 16px 0 4px;
   padding: 0 6px;
@@ -7551,6 +9380,7 @@ div.ui-as-empty:where([data-bare]) { margin-top: 0; }
 .ui-as-app[data-header][data-panel="closed"] > .ui-as-bar--panel { opacity: 0; }
 .ui-as-app[data-header][data-panel="closed"] > .ui-as-bar--main { padding-right: 50px; }
 .ui-as-app[data-header] > :is(.ui-as-side-open, .ui-as-panel-open) { top: calc((var(--bar-h) - 28px) / 2); }
+.ui-as-open-label { display: none; }
 
 /* A page that is just one centred block, e.g. an empty state */
 .ui-as-center { display: grid; place-items: center; min-height: 100%; padding: 48px 32px; }
@@ -7653,6 +9483,7 @@ div.ui-as-empty:where([data-bare]) { margin-top: 0; }
   .ui-as-app[data-header] > .ui-as-main { grid-area: 2 / 1 / 3 / -1; }
   .ui-as-app[data-header] > .ui-as-bar--main { grid-area: 1 / 1 / 2 / -1; padding-left: 50px; }
   .ui-as-app[data-header][data-panel] > .ui-as-bar--main { padding-right: 50px; }
+  .ui-as-app[data-header] > .ui-as-bar--main { justify-content: center; }
   .ui-as-app[data-header] > :is(.ui-as-bar--side, .ui-as-bar--panel) { display: none; }
   /* The drawers cover the full height, over the bar too – not just their grid row */
   .ui-as-app[data-header] > :is(.ui-as-side, .ui-as-panel) { grid-area: auto; }
@@ -7681,6 +9512,15 @@ div.ui-as-empty:where([data-bare]) { margin-top: 0; }
   /* It stays put while the panel scrolls, so it gets the panel's color behind it */
   .ui-as-app > .ui-as-side-open { left: calc(var(--frame-gap) + 9px); background: var(--panel); }
   .ui-as-app > .ui-as-side-open:hover { background: var(--chip); }
+  .ui-as-app[data-header] > :is(.ui-as-side-open, .ui-as-panel-open) {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    width: auto;
+    padding: 0 7px;
+    white-space: nowrap;
+  }
+  .ui-as-open-label { display: inline; font-size: 10px; line-height: 1; color: var(--muted); }
 
   /* Page parts: less padding, toolbars wrap */
   .ui-as-page { padding: 46px 24px 48px; }

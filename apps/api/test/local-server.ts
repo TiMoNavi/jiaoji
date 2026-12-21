@@ -24,6 +24,7 @@ import type { ApiModule } from "../src/app";
 import { createIdentityModule } from "../src/auth";
 import { createDbMatchData } from "../src/match/db-data";
 import { createMatchRuntime } from "../src/match/runtime";
+import { createContactModule } from "../src/contacts";
 import { createMeModule } from "../src/me";
 import { createProfileModule } from "../src/profile";
 import { createMaterialModule, createMaterialRuntime, createMaterialTools } from "../src/materials";
@@ -64,7 +65,7 @@ const identity = createIdentityModule(
     clientId: "local",
     clientSecret: "local",
     identityKey: "local-development-only-identity-key",
-    secure: false,
+    secure: origin.startsWith("https://"),
     activateWechat: false,
     wechatTargets: { mp: "wechat", open: "wechat-web" },
     versions: { terms: "local", privacy: "local", match: "local" },
@@ -103,9 +104,9 @@ const events = createEventModule(db, identity.authenticate, origin, {
 });
 identity.onInvite((userId, code) => events.service.join(userId, code));
 // 个人主页：联系方式在库里是密文，本机联调用一把固定的开发密钥
-const me = createMeModule(db, identity.authenticate, origin, {
-  contactKey: process.env.CONTACT_ENCRYPTION_KEY ?? "local-development-only-contact-key-0123456789",
-});
+const contactKey =
+  process.env.CONTACT_ENCRYPTION_KEY ?? "local-development-only-contact-key-0123456789";
+const me = createMeModule(db, identity.authenticate, origin, { contactKey });
 // 画像：事实、草稿、确认、发布和访谈工具；镜头跟着用户加入的第一场活动走
 // 内存数据库只有一条连接：镜头查活动是在事务里再查一次库，会自己等自己，所以内存模式不接活动镜头（用默认镜头）
 const profile = createProfileModule(
@@ -211,7 +212,9 @@ const profileChat: ApiModule = (api) => {
     const id = c.req.param("id");
     const { text } = (await c.req.json()) as { text: string };
     const rows = await db.select().from(messages).where(eq(messages.conversationId, id));
-    await db.insert(messages).values({ conversationId: id, seq: rows.length + 1, role: "user", content: text });
+    await db
+      .insert(messages)
+      .values({ conversationId: id, seq: rows.length + 1, role: "user", content: text });
     return c.json({ ok: true });
   });
   api.post("/dev/profile-chat/:id/tool", async (c) => {
@@ -227,7 +230,11 @@ const profileChat: ApiModule = (api) => {
       },
     };
     try {
-      const result = await tool.run({ userId, conversationId: c.req.param("id"), turn: 1 }, input, ctx as never);
+      const result = await tool.run(
+        { userId, conversationId: c.req.param("id"), turn: 1 },
+        input,
+        ctx as never,
+      );
       return c.json({ result, emitted });
     } catch (error) {
       return c.json({ error: String(error) }, 400);
@@ -241,6 +248,7 @@ const match = real
   ? await createMatchRuntime(process.env, identity.authenticate, {
       ...(process.env.MATCH_SEED_FILE ? {} : { data: createDbMatchData(db) }),
       resolveEvent: async (owner) => (await events.service.matchEventId(owner.userId)) ?? undefined,
+      eventContext: (eventId) => events.service.context(eventId),
     })
   : undefined;
 const agent = real
@@ -258,6 +266,7 @@ const { app } = createApp([
   testLoginPage,
   events.register,
   me.register,
+  createContactModule(db, identity.authenticate, origin, contactKey),
   profile.register,
   ...(materials
     ? [
@@ -267,7 +276,9 @@ const { app } = createApp([
         }),
       ]
     : []),
-  ...(real ? [] : [eventChat, profileChat, createScriptedAgent(db, identity.authenticate, profile.tools)]),
+  ...(real
+    ? []
+    : [eventChat, profileChat, createScriptedAgent(db, identity.authenticate, profile.tools)]),
   ...(agent ? [agent.register] : []),
   ...(match ? [match.register] : []),
 ]);
@@ -280,8 +291,9 @@ if (agent) {
   const mcpOnly = new Hono();
   mcpOnly.route("/mcp", agent.gateway);
   const mcpPort = Number(process.env.MCP_PORT ?? 4010);
-  serve({ fetch: mcpOnly.fetch, port: mcpPort, hostname: "0.0.0.0" }, (info) => {
-    console.info(`MCP 网关（给 LibreChat 用）：0.0.0.0:${info.port}`);
+  const mcpHost = process.env.MCP_HOST ?? "0.0.0.0";
+  serve({ fetch: mcpOnly.fetch, port: mcpPort, hostname: mcpHost }, (info) => {
+    console.info(`MCP 网关（给 LibreChat 用）：${mcpHost}:${info.port}`);
   });
 }
 

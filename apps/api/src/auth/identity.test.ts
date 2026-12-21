@@ -21,8 +21,10 @@ const settings = {
   wechatTargets: { mp: "wechat", open: "wechat-web" },
   versions: { terms: "v1", privacy: "v1", match: "v1" },
 };
+let lastLoginHint: string | undefined;
 const fakeLogin = {
-  async start(returnTo: string) {
+  async start(returnTo: string, loginHint?: string) {
+    lastLoginHint = loginHint;
     return {
       flow: { returnTo, state: "verified", nonce: "nonce", verifier: "verifier" },
       url: new URL("https://logto.test/oidc/auth"),
@@ -62,8 +64,10 @@ describe("身份与账号", () => {
 
   afterAll(async () => testDb?.pg.close());
 
-  async function login() {
-    const start = await app.request(`${origin}/api/auth/login?return_to=%2Fworkspace`);
+  async function login(returnTo = "/workspace") {
+    const start = await app.request(
+      `${origin}/api/auth/login?return_to=${encodeURIComponent(returnTo)}`,
+    );
     expect(start.status).toBe(303);
     expect(start.headers.getSetCookie().join(" ")).toMatch(/HttpOnly; Secure; SameSite=Lax/i);
     const headers = { Cookie: cookie(start, "jiaoji_login") };
@@ -73,7 +77,7 @@ describe("身份与账号", () => {
     ] as const;
   }
 
-  it("拒绝未满 14 岁，完成注册后可访问受保护接口，重复登录使用同一账号", async () => {
+  it("不填写出生年份完成注册，重复登录使用同一账号", async () => {
     const [callback, callbackHeaders] = await login();
     expect(callback.headers.get("Location")).toBe("/api/auth/register");
     expect(
@@ -90,26 +94,18 @@ describe("身份与账号", () => {
     const headers = { Cookie: registration, Origin: origin, "Content-Type": "application/json" };
     const form = {
       display_name: "张三",
-      birth_year: 2015,
       terms_version: "v1",
       privacy_version: "v1",
     };
-    const underage = await app.request(`${origin}/api/auth/register`, {
+    const registered = await app.request(`${origin}/api/auth/register`, {
       method: "POST",
       headers,
       body: JSON.stringify(form),
     });
-    expect(underage.status).toBe(451);
-    expect(await testDb.db.select().from(users)).toHaveLength(0);
-    const registered = await app.request(`${origin}/api/auth/register`, {
-      method: "POST",
-      headers,
-      body: JSON.stringify({ ...form, birth_year: 2008 }),
-    });
     expect(registered.status).toBe(201);
     const user = (await registered.json()) as { id: string };
     expect(user).toMatchObject({
-      age_band: "adult",
+      age_band: "unknown",
       handle: expect.stringMatching(/^zhang-san-[a-z0-9]{4}$/),
     });
     expect(user).not.toHaveProperty("birth_year");
@@ -119,8 +115,9 @@ describe("身份与账号", () => {
     expect(await identity.authenticate(new Request(origin, { headers: { Cookie: session } }))).toBe(
       user.id,
     );
-    const [repeat] = await login();
-    expect(repeat.headers.get("Location")).toBe("/workspace");
+    const returnTo = "/start?code=BMDKJY";
+    const [repeat] = await login(returnTo);
+    expect(repeat.headers.get("Location")).toBe(returnTo);
     expect(
       await identity.authenticate(
         new Request(origin, { headers: { Cookie: cookie(repeat, "jiaoji_session") } }),
@@ -129,6 +126,24 @@ describe("身份与账号", () => {
     const claims = await testDb.db.select().from(identities);
     expect(claims).toHaveLength(2);
     expect(claims.every((claim) => !claim.subject.includes("13800012345"))).toBe(true);
+  });
+
+  it("登录入口只把格式安全的账号提示交给身份服务", async () => {
+    lastLoginHint = undefined;
+    const response = await app.request(`${origin}/api/auth/login`, {
+      method: "POST",
+      headers: { Origin: origin, "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ return_to: "/start", login_hint: "hello@example.com" }),
+    });
+    expect(response.status).toBe(303);
+    expect(lastLoginHint).toBe("hello@example.com");
+
+    await app.request(`${origin}/api/auth/login`, {
+      method: "POST",
+      headers: { Origin: origin, "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ login_hint: "bad\nheader" }),
+    });
+    expect(lastLoginHint).toBeUndefined();
   });
 
   it("处理保留词、地址冲突、90 天跳转和 30 天改名限制", async () => {
@@ -305,7 +320,12 @@ describe("前端注册页与邀请码", () => {
     return cookie(callback, "jiaoji_registration");
   }
 
-  const form = { display_name: "李四", birth_year: 2000, terms_version: "v1", privacy_version: "v1" };
+  const form = {
+    display_name: "李四",
+    birth_year: 2000,
+    terms_version: "v1",
+    privacy_version: "v1",
+  };
   const post = (registration: string, body: object) =>
     app.request(`${origin}/api/auth/register`, {
       method: "POST",
@@ -323,6 +343,12 @@ describe("前端注册页与邀请码", () => {
       policy_versions: { terms: "v1", privacy: "v1", match: "v1" },
       return_to: "/start?code=ABC234",
     });
+
+    const eventRegistration = await pendingRegistration("/start?code=BMDKJY");
+    const eventInfo = await app.request(`${origin}/api/auth/registration`, {
+      headers: { Cookie: eventRegistration },
+    });
+    expect(await eventInfo.json()).toMatchObject({ return_to: "/start?code=BMDKJY" });
   });
 
   it("带邀请码注册后加入活动；码不可用时账号照建，并说明原因", async () => {
@@ -332,7 +358,10 @@ describe("前端注册页与邀请码", () => {
     expect(user.invite).toEqual({ state: "active" });
     expect(joined).toEqual([{ userId: user.id, code: "ABC234" }]);
 
-    const full = await post(await pendingRegistration("/start"), { ...form, invite_code: "FULL88" });
+    const full = await post(await pendingRegistration("/start"), {
+      ...form,
+      invite_code: "FULL88",
+    });
     expect(full.status).toBe(201);
     expect(((await full.json()) as { invite: unknown }).invite).toEqual({
       error: { code: "conflict", message: "名额已满" },

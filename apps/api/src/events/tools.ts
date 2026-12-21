@@ -55,6 +55,8 @@ function view(event: OwnedEvent, now: Date): EventDraftView {
   return {
     event_id: event.id,
     status: event.status,
+    pending_changes: Boolean(event.pending),
+    has_poster_background: Boolean(event.settings.poster_id),
     kind: event.kind,
     audience: event.audience,
     join_policy: event.join_policy,
@@ -174,7 +176,10 @@ export function createEventTools(
       },
       async run(owner) {
         return eventGetDraft.output.parse(
-          view(await service.get(owner.userId, await draftId(owner)), clock()),
+          view(
+            await service.chat(owner.userId, await draftId(owner), owner.conversationId),
+            clock(),
+          ),
         );
       },
     },
@@ -195,7 +200,7 @@ export function createEventTools(
         // 面向人群以这一批里写的为准，没写就用草稿里已有的
         const audience =
           ops.find((op) => op.field === "audience" && typeof op.value === "string")?.value ??
-          (await service.get(owner.userId, id)).audience;
+          (await service.chat(owner.userId, id, owner.conversationId)).audience;
         for (const op of ops) {
           const reason = await reject(owner, op, String(audience).trim());
           const value = isClear(op.value) ? (CLEARED[op.field] ?? op.value) : op.value;
@@ -208,7 +213,9 @@ export function createEventTools(
 
         if (accepted.size > 0) {
           try {
-            await service.update(owner.userId, id, Object.fromEntries(accepted) as EventEdit);
+            await service.chat(owner.userId, id, owner.conversationId, {
+              propose: EventEdit.parse(Object.fromEntries(accepted)),
+            });
           } catch (error) {
             if (!(error instanceof AppError)) throw error;
             for (const field of accepted.keys()) rejected.push({ field, reason: error.message });
@@ -219,7 +226,7 @@ export function createEventTools(
         return eventPropose.output.parse({
           applied: [...accepted.keys()],
           rejected,
-          draft: view(await service.get(owner.userId, id), clock()),
+          draft: view(await service.chat(owner.userId, id, owner.conversationId), clock()),
         });
       },
     },

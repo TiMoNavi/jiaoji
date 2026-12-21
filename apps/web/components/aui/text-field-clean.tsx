@@ -1,6 +1,13 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type ComponentPropsWithRef, type ReactNode } from "react";
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type ComponentPropsWithRef,
+  type ReactNode,
+} from "react";
 
 /*
  * Text Field – a single self-contained file, clean style.
@@ -79,13 +86,19 @@ export function TextField({
   const copyTimer = useRef(0);
   useEffect(() => () => window.clearTimeout(copyTimer.current), []);
 
-  const invalid = Boolean(error) || rest["aria-invalid"] === true || rest["aria-invalid"] === "true";
+  const invalid =
+    Boolean(error) || rest["aria-invalid"] === true || rest["aria-invalid"] === "true";
   // Only text or elements count – error={true} marks the field invalid without leaving an empty line
   const message = shows(error) ? error : shows(hint) ? hint : null;
   const showCount = counter && typeof maxLength === "number";
   // Without a label, the placeholder names the field for screen readers
   const fallbackName =
-    label == null && !rest["aria-label"] && !rest["aria-labelledby"] && typeof rest.placeholder === "string" ? rest.placeholder : undefined;
+    label == null &&
+    !rest["aria-label"] &&
+    !rest["aria-labelledby"] &&
+    typeof rest.placeholder === "string"
+      ? rest.placeholder
+      : undefined;
 
   // An uncontrolled field follows form.reset(), so the count and the × don't show the old text
   useEffect(() => {
@@ -153,7 +166,11 @@ export function TextField({
         {prefix != null && (
           <span className="ui-tfc__affix" data-side="start">
             {/* Long text is cut at its start – the part next to the value is the one that matters */}
-            {typeof prefix === "string" ? <span className="ui-tfc__affix-text">{prefix}</span> : prefix}
+            {typeof prefix === "string" ? (
+              <span className="ui-tfc__affix-text">{prefix}</span>
+            ) : (
+              prefix
+            )}
           </span>
         )}
         <input
@@ -173,7 +190,11 @@ export function TextField({
           maxLength={maxLength}
           aria-label={rest["aria-label"] ?? fallbackName}
           aria-invalid={invalid || undefined}
-          aria-describedby={[describedBy, message ? messageId : null, showCount ? counterId : null].filter(Boolean).join(" ") || undefined}
+          aria-describedby={
+            [describedBy, message ? messageId : null, showCount ? counterId : null]
+              .filter(Boolean)
+              .join(" ") || undefined
+          }
           dir={rest.dir ?? "auto"}
           data-revealed={isPassword ? (revealed ? "true" : "false") : undefined}
           onKeyDown={(e) => {
@@ -189,9 +210,19 @@ export function TextField({
             onChange?.(e);
           }}
         />
-        {suffix != null && <span className="ui-tfc__affix" data-side="end">{suffix}</span>}
+        {suffix != null && (
+          <span className="ui-tfc__affix" data-side="end">
+            {suffix}
+          </span>
+        )}
         {showClear && (
-          <button type="button" className="ui-tfc__action" aria-label="Clear" tabIndex={-1} onClick={clear}>
+          <button
+            type="button"
+            className="ui-tfc__action"
+            aria-label="Clear"
+            tabIndex={-1}
+            onClick={clear}
+          >
             <ClearIcon />
           </button>
         )}
@@ -231,7 +262,13 @@ export function TextField({
       {(message || showCount) && (
         <div className="ui-tfc__foot">
           {/* The error swaps in where the hint was, so the form below doesn't move */}
-          <p className="ui-tfc__message" id={messageId} key={shows(error) ? "error" : "hint"} dir="auto" aria-live={shows(error) ? "polite" : undefined}>
+          <p
+            className="ui-tfc__message"
+            id={messageId}
+            key={shows(error) ? "error" : "hint"}
+            dir="auto"
+            aria-live={shows(error) ? "polite" : undefined}
+          >
             {message}
           </p>
           {showCount && (
@@ -264,7 +301,17 @@ function ClearIcon() {
 }
 function EyeIcon() {
   return (
-    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg
+      viewBox="0 0 24 24"
+      width="16"
+      height="16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.6"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
       <path d="M21.544 11.045C21.848 11.471 22 11.685 22 12c0 .316-.152.529-.456.955C20.178 14.871 16.689 19 12 19c-4.69 0-8.178-4.13-9.544-6.045C2.152 12.529 2 12.315 2 12c0-.316.152-.529.456-.955C3.822 9.129 7.311 5 12 5c4.69 0 8.178 4.13 9.544 6.045Z" />
       <path d="M15 12a3 3 0 1 0-6 0 3 3 0 0 0 6 0Z" />
     </svg>
@@ -272,7 +319,17 @@ function EyeIcon() {
 }
 function EyeOffIcon() {
   return (
-    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg
+      viewBox="0 0 24 24"
+      width="16"
+      height="16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.6"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
       <path d="M19.439 15.439c.996-.91 1.719-1.82 2.105-2.36.304-.426.456-.64.456-.955 0-.316-.152-.529-.456-.955C20.178 9.253 16.689 5.124 12 5.124c-.908 0-1.77.155-2.582.418M6.74 6.869c-2.09 1.267-3.6 3.083-4.284 4.04-.304.426-.456.64-.456.955 0 .316.152.529.456.955C3.822 14.735 7.311 18.864 12 18.864c2.008 0 3.786-.757 5.26-1.746" />
       <path d="M9.858 10a2.98 2.98 0 0 0-.858 2.124 3 3 0 0 0 5.124 2.12M3 3l18 18" />
     </svg>
@@ -280,7 +337,17 @@ function EyeOffIcon() {
 }
 function CopyIcon() {
   return (
-    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg
+      viewBox="0 0 24 24"
+      width="16"
+      height="16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.6"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
       <path d="M9 15c0-2.828 0-4.243.879-5.121C10.757 9 12.172 9 15 9h1c2.828 0 4.243 0 5.121.879C22 10.757 22 12.172 22 15v1c0 2.828 0 4.243-.879 5.121C20.243 22 18.828 22 16 22h-1c-2.828 0-4.243 0-5.121-.879C9 20.243 9 18.828 9 16v-1Z" />
       <path d="M17 9c-.003-2.957-.047-4.489-.908-5.538a4 4 0 0 0-.554-.554C14.43 2 12.788 2 9.5 2c-3.287 0-4.931 0-6.038.908a4 4 0 0 0-.554.554C2 4.57 2 6.212 2 9.5c0 3.287 0 4.931.908 6.038a4 4 0 0 0 .554.554c1.05.86 2.58.906 5.538.908" />
     </svg>
@@ -288,7 +355,17 @@ function CopyIcon() {
 }
 function CheckIcon() {
   return (
-    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg
+      viewBox="0 0 24 24"
+      width="16"
+      height="16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
       <path className="ui-tfc__check" d="M5 12.5 9.5 17 19 7" pathLength={1} />
     </svg>
   );

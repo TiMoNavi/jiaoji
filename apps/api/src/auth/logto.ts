@@ -105,7 +105,7 @@ export function createLogto(settings: OidcSettings) {
   };
 
   return {
-    async start(returnTo: string) {
+    async start(returnTo: string, loginHint?: string) {
       const flow: LoginFlow = {
         state: oidc.randomState(),
         nonce: oidc.randomNonce(),
@@ -126,6 +126,8 @@ export function createLogto(settings: OidcSettings) {
         nonce: flow.nonce,
         code_challenge: await oidc.calculatePKCECodeChallenge(flow.verifier),
         code_challenge_method: "S256",
+        ...(loginHint ? { login_hint: loginHint } : {}),
+        ui_locales: "zh-CN",
         prompt: "login",
       });
       return { flow, url };

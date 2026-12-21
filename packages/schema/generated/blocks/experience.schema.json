@@ -11,12 +11,8 @@
     "compact",
     "cards"
   ],
-  "summary": "一段工作或项目经历：组织、角色、做了什么、能提供的资源。resources 就是“能给”；数字必须带口径。",
+  "summary": "一段工作、学习或项目经历，写角色、做了什么、能提供的资源。数字必须带口径。",
   "fieldRoles": [
-    {
-      "path": "organization",
-      "role": "evidence"
-    },
     {
       "path": "title",
       "role": "evidence"
@@ -51,12 +47,6 @@
         "type": "string",
         "minLength": 1,
         "maxLength": 40
-      },
-      "organization": {
-        "type": "string",
-        "minLength": 1,
-        "maxLength": 80,
-        "x-role": "evidence"
       },
       "title": {
         "type": "string",
@@ -97,7 +87,6 @@
       }
     },
     "required": [
-      "organization",
       "title"
     ],
     "$defs": {

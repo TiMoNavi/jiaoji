@@ -7,7 +7,7 @@ import { parse } from "hono/utils/cookie";
 import type { Context } from "hono";
 import { AppError } from "../app";
 import type { ApiModule } from "../app";
-import { ageBand, createAccountService, day, presentAccount } from "../account/service";
+import { createAccountService, day, presentAccount } from "../account/service";
 import type { Identity, PolicyVersions } from "../account/service";
 import { createLogto } from "./logto";
 import type { LoginFlow, OidcSettings } from "./logto";
@@ -29,6 +29,13 @@ type IdentitySettings = OidcSettings & {
 export type JoinByInvite = (userId: string, code: string) => Promise<{ state: string }>;
 const INVITE_CODE = /^[A-Za-z0-9]{4,16}$/;
 type LoginProvider = ReturnType<typeof createLogto>;
+
+function hasControlCharacters(value: string) {
+  return [...value].some((character) => {
+    const code = character.charCodeAt(0);
+    return code < 32 || code === 127;
+  });
+}
 
 function internalPath(value: string | null | undefined, origin: string) {
   if (!value?.startsWith("/") || value.startsWith("//") || value.includes("\\")) return "/";
@@ -72,7 +79,6 @@ function registrationPage(versions: PolicyVersions, message?: string) {
     <main><h1>完成注册</h1>${message ? `<p role="alert">${htmlEscape(message)}</p>` : ""}
     <form method="post" action="/api/auth/register">
       <p><label>昵称 <input name="display_name" autocomplete="nickname" required maxlength="40"></label></p>
-      <p><label>出生年份 <input name="birth_year" type="number" inputmode="numeric" required></label></p>
       <p><label><input type="checkbox" name="privacy_version" value="${htmlEscape(versions.privacy)}" required> 我同意 <a href="/privacy">隐私政策</a></label></p>
       <p><label><input type="checkbox" name="terms_version" value="${htmlEscape(versions.terms)}" required> 我同意 <a href="/terms">服务条款</a></label></p>
       <button type="submit">完成注册</button>
@@ -118,7 +124,12 @@ export function createIdentityModule(
     c.header("Cache-Control", "no-store");
     await next();
   });
-  for (const path of ["/auth/register", "/account/handle", "/account/consents/match"]) {
+  for (const path of [
+    "/auth/login",
+    "/auth/register",
+    "/account/handle",
+    "/account/consents/match",
+  ]) {
     routes.use(
       path,
       bodyLimit({
@@ -130,21 +141,37 @@ export function createIdentityModule(
     );
   }
 
-  routes.get("/auth/login", async (c) => {
+  async function beginLogin(c: Context, returnTo: string | undefined, rawHint: string | undefined) {
     if (!(await store.allow("login", 120, 60_000))) {
       c.header("Retry-After", "60");
       throw new AppError("rate_limited", "登录请求过多，请稍后再试");
     }
     const existingFlow = getCookie(c, flowCookie);
     if (existingFlow) await store.consumeFlow(existingFlow);
+    const hint = rawHint?.trim();
+    const loginHint = hint && hint.length <= 254 && !hasControlCharacters(hint) ? hint : undefined;
     const { flow, url } = await login
       // 没说回哪里的登录（比如从别处直接点“登录”），回到 /go 按身份分流
-      .start(internalPath(c.req.query("return_to") ?? "/go", origin))
+      .start(internalPath(returnTo ?? "/go", origin), loginHint)
       .catch(() => {
         throw new AppError("upstream_failed", "身份服务暂不可用");
       });
     issue(c, flowCookie, await store.issueFlow(flow, loginLifetime), loginLifetime);
     return c.redirect(url.href, 303);
+  }
+
+  routes.get("/auth/login", (c) =>
+    beginLogin(c, c.req.query("return_to"), c.req.query("login_hint")),
+  );
+
+  routes.post("/auth/login", async (c) => {
+    writeOrigin(c, origin);
+    const body = await readInput(c);
+    return beginLogin(
+      c,
+      typeof body.return_to === "string" ? body.return_to : undefined,
+      typeof body.login_hint === "string" ? body.login_hint : undefined,
+    );
   });
 
   routes.get("/auth/callback", async (c) => {
@@ -209,7 +236,11 @@ export function createIdentityModule(
     if (!token || !(await store.readFlow<Registration>(token))) {
       throw new AppError("unauthorized", "注册已过期，请重新登录");
     }
-    if (displayName.length < 1 || displayName.length > 40 || typeof birthYear !== "number") {
+    if (
+      displayName.length < 1 ||
+      displayName.length > 40 ||
+      (birthYear !== undefined && typeof birthYear !== "number")
+    ) {
       return onboardingError(new AppError("validation_failed", "请输入昵称和有效出生年份"));
     }
     if (
@@ -220,22 +251,12 @@ export function createIdentityModule(
         new AppError("validation_failed", "请先同意当前版本的隐私政策和服务条款"),
       );
     }
-    try {
-      if (ageBand(birthYear, clock()) === "under14") {
-        return onboardingError(
-          new AppError("age_restricted", "未满 14 周岁需要监护人同意，暂无法注册"),
-        );
-      }
-    } catch (error) {
-      if (error instanceof AppError) return onboardingError(error);
-      throw error;
-    }
     const registration = await store.consumeFlow<Registration>(token);
     if (!registration) throw new AppError("unauthorized", "注册已过期，请重新登录");
     clear(c, registrationCookie);
     const user = await accounts.onboard(registration.claims, {
       displayName,
-      birthYear,
+      ...(typeof birthYear === "number" ? { birthYear } : {}),
       privacyVersion: accounts.versions.privacy,
       termsVersion: accounts.versions.terms,
     });

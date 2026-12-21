@@ -23,6 +23,14 @@
 | `GET /api/invites/:code` | 任何人 | 公开的活动信息，**不含面向人群** |
 | `POST /api/invites/:code/join` | 登录用户 | 报名，返回 `active` 或 `pending` |
 
+## 发布后对话与海报背景
+
+- POST /api/events/:id/conversation 由主办方新建活动关联对话。
+- POST /api/events/:id/conversation/:conversationId/review 接收 { id, apply }，确认或放弃待确认修改。
+- POST /api/events/:id/poster 上传或替换背景图，DELETE 移除。请求体为图片字节，最大 1.5 MB，支持 JPEG、PNG、WebP。
+- GET /api/events/:id/poster/:posterId 仅主办方可读取未发布活动背景；GET /api/invites/:code/poster/:posterId 可公开读取已发布活动背景。
+- 背景 ID 只由主办方上传接口写入 events.settings，图片本体保存在 ObjectStore。发布活动的 AI 修改保留原邀请码、报名和成员关系，必须由主办方通过 review 接口确认。
+
 ## 广场（决定 D50）
 
 只有本场已入场的成员和主办方能读写，其余返回 403（没登录 401，活动没发布 404）。逻辑在 `plaza.ts`。

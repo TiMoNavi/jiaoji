@@ -35,7 +35,16 @@ export function PersonPick({ options }: { options: Match[] }) {
   const rows: [string, React.ReactNode][] = [
     ["能帮你", why || data.offers?.[0]],
     ...(data.seeking ? ([["在找", data.seeking]] as [string, string][]) : []),
-    ...(data.story ? ([["在做", <>{data.story.title}。<span>{data.story.text}</span></>]] as [string, React.ReactNode][]) : []),
+    ...(data.story
+      ? ([
+          [
+            "在做",
+            <>
+              {data.story.title}。<span>{data.story.text}</span>
+            </>,
+          ],
+        ] as [string, React.ReactNode][])
+      : []),
     ["开场白", <q key="q">{opener(match)}</q>],
   ];
 
@@ -95,7 +104,13 @@ export function PersonPick({ options }: { options: Match[] }) {
         )}
         {options.length > 1 && !done && (
           <span className="tp-pick-alt">
-            <button type="button" className="tp-pick-btn" aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu((m) => !m)}>
+            <button
+              type="button"
+              className="tp-pick-btn"
+              aria-haspopup="menu"
+              aria-expanded={menu}
+              onClick={() => setMenu((m) => !m)}
+            >
               <ArrowDownUp aria-hidden />
               换一个
             </button>

@@ -11,8 +11,9 @@
  * 联系方式不会出现在任何输入或输出里。
  */
 import { z } from "zod";
-import { Uuid } from "../common";
+import { IsoDateTime, Uuid } from "../common";
 import { FactRole } from "../fact";
+import { ProfileData } from "../profile-data";
 import { defineTool } from "./define";
 
 /** 对口程度：direct 必须项都有明确依据；partial 都至少沾边且至少一半有明确依据；weak 其余（只在没有更合适的人时作为“最接近”出现） */
@@ -42,6 +43,8 @@ export const PersonBrief = z
     note: z.string().max(120).optional(),
     /** 开场话 */
     opener: z.string().max(120).optional(),
+    /** 仅供 UI 简卡渲染的已发布封面和关于我，按同场权限裁剪。 */
+    page: ProfileData.optional(),
   })
   .meta({ id: "PersonBrief" });
 export type PersonBrief = z.infer<typeof PersonBrief>;
@@ -70,6 +73,8 @@ export type PersonFact = z.infer<typeof PersonFact>;
 export const PersonDetail = z
   .object({
     brief: PersonBrief,
+    /** 发布的画像页面，供详情抽屉与介绍请求复用。 */
+    page: ProfileData.optional(),
     facts: z.array(PersonFact).max(60),
     /** 来自这次找人的结果；浏览或没有找过时没有 */
     coverage: z.array(PersonCoverage).max(6).optional(),
@@ -140,6 +145,10 @@ export const ShortlistView = z
   .meta({ id: "ShortlistView" });
 export type ShortlistView = z.infer<typeof ShortlistView>;
 
+// 仅界面可以读取发布页，模型工具结果的契约也排除它。
+const AgentBrief = PersonBrief.omit({ page: true });
+const AgentDetail = PersonDetail.omit({ page: true }).extend({ brief: AgentBrief });
+
 export const MatchFindArgs = z.object({
   /** 用户此刻想找什么样的人，用用户自己的话；联系方式会被服务端遮蔽 */
   query: z.string().min(1).max(300),
@@ -153,9 +162,21 @@ export const MatchFindOutput = z.object({
   run_id: Uuid,
   /** 有没有人完全满足主要要求；false 时给的是“比较接近”的人，要如实说 */
   solved: z.boolean(),
-  /** 开头那句话，已经由服务端写好，直接说即可 */
+  /** 开头那句话，已经由服务端写好，直接说即可；表示可匹配画像，不是报名人数 */
   summary: z.string(),
-  people: z.array(PersonBrief).max(4),
+  people: z.array(AgentBrief).max(4),
+});
+
+export const MatchEventInfoOutput = z.object({
+  title: z.string().max(80),
+  description: z.string().max(2000),
+  starts_at: IsoDateTime.optional(),
+  ends_at: IsoDateTime.optional(),
+  location: z.string().max(80).optional(),
+  /** 已入场成员数，不含待审批申请 */
+  registered_count: z.int().nonnegative(),
+  /** 已发布且允许向当前用户推荐的画像数 */
+  discoverable_count: z.int().nonnegative(),
 });
 
 export const MatchBrowseArgs = z.object({
@@ -166,7 +187,7 @@ export const MatchBrowseArgs = z.object({
 });
 export const MatchBrowseOutput = z.object({
   total: z.int().nonnegative(),
-  people: z.array(PersonBrief).max(12),
+  people: z.array(AgentBrief).max(12),
 });
 
 export const MatchGetPersonArgs = z.object({ id: Uuid });
@@ -207,9 +228,19 @@ export const matchFind = defineTool({
   status: "stable",
   sideEffect: "ui",
   description:
-    "按用户此刻的需要找人。服务端完成理解、召回、评估、校验和限流，并把最多 4 张人物简卡直接推到对话里，你不要重复卡片上的内容，只用一两句话引入，再用 ui.ask_choice 问下一步。需要追问时返回 status=clarify 和一个问题，用一句话问用户。不要自己排序、不要自己挑人。",
+    "按用户此刻的需要找人。服务端完成理解、召回、评估、校验和限流，并把最多 4 张人物简卡直接推到对话里，你不要重复卡片上的内容，只用一两句话引入，再用 ui.ask_choice 问下一步。需要追问时返回 status=clarify 和一个问题，用一句话问用户。不要自己排序、不要自己挑人。结果只覆盖有可见画像且同意匹配的成员，不等于活动报名人数；没有候选时不要说无人报名。",
   input: MatchFindArgs,
   output: MatchFindOutput,
+});
+export const matchEventInfo = defineTool({
+  name: "match.event_info",
+  namespace: "match",
+  status: "stable",
+  sideEffect: "none",
+  description:
+    "读取当前活动的事实信息，包括活动时间、地点、报名人数和可推荐画像数。用户询问活动事实或报名统计时必须先调用此工具，报名人数与可推荐画像数是不同指标。",
+  input: z.object({}),
+  output: MatchEventInfoOutput,
 });
 export const matchBrowse = defineTool({
   name: "match.browse",
@@ -217,7 +248,7 @@ export const matchBrowse = defineTool({
   status: "stable",
   sideEffect: "none",
   description:
-    "按标签或关键词浏览本场成员的简卡（兜底列表）。返回简卡摘要；要展示给用户，把选中的 id 交给 ui.show_people。",
+    "按标签或关键词浏览本场可用于匹配的成员简卡（兜底列表）。total 是有可见画像且同意匹配的人数，不是报名总人数。total 为 0 时只能说暂时没有可匹配的画像，不能说无人报名。返回简卡摘要；要展示给用户，把选中的 id 交给 ui.show_people。",
   input: MatchBrowseArgs,
   output: MatchBrowseOutput,
 });
@@ -229,7 +260,7 @@ export const matchGetPerson = defineTool({
   description:
     "读取某个人对你可见、可以引用的全部资料（TA 自己写的事实）。只用来了解情况；回答用户关于某人的问题请用 match.ask_about。",
   input: MatchGetPersonArgs,
-  output: PersonDetail,
+  output: AgentDetail,
 });
 export const matchAskAbout = defineTool({
   name: "match.ask_about",
@@ -272,6 +303,7 @@ export const matchIntroduce = defineTool({
 });
 
 export const MATCH_TOOLS = [
+  matchEventInfo,
   matchFind,
   matchBrowse,
   matchGetPerson,

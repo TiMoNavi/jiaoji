@@ -65,19 +65,25 @@ function toc(data: AmberData, order: readonly AmberModule[]): TocEntry[] {
     if (m === "about" && data.about) {
       out.push({ id: "about", label: data.about.title });
       if (data.about.bioTitle) out.push({ id: "bio-intro", label: data.about.bioTitle, sub: true });
-      if (data.about.current) out.push({ id: "current-work", label: data.about.current.title, sub: true });
+      if (data.about.current)
+        out.push({ id: "current-work", label: data.about.current.title, sub: true });
     }
     if (m === "social" && data.social) out.push({ id: "social", label: data.social.title });
     if (m === "clouds") for (const c of data.clouds ?? []) out.push({ id: c.id, label: c.title });
-    if (m === "experience" && data.experience) out.push({ id: "experience", label: data.experience.title });
-    if (m === "education" && data.education) out.push({ id: "education", label: data.education.title });
+    if (m === "experience" && data.experience)
+      out.push({ id: "experience", label: data.experience.title });
+    if (m === "education" && data.education)
+      out.push({ id: "education", label: data.education.title });
     if (m === "cases" && data.cases) out.push({ id: "cases", label: data.cases.title });
-    if (m === "featuredProject" && data.featuredProject) out.push({ id: "featured-project", label: data.featuredProject.title });
+    if (m === "featuredProject" && data.featuredProject)
+      out.push({ id: "featured-project", label: data.featuredProject.title });
     if (m === "products" && data.products) out.push({ id: "products", label: data.products.title });
     if (m === "lists") for (const l of data.lists ?? []) out.push({ id: l.id, label: l.title });
-    if (m === "collaboration" && data.collaboration) out.push({ id: "collaboration", label: data.collaboration.title });
+    if (m === "collaboration" && data.collaboration)
+      out.push({ id: "collaboration", label: data.collaboration.title });
     if (m === "stack" && data.stack) out.push({ id: "stack", label: data.stack.title });
-    if (m === "text") for (const t of data.text ?? []) if (t.title) out.push({ id: t.id, label: t.title });
+    if (m === "text")
+      for (const t of data.text ?? []) if (t.title) out.push({ id: t.id, label: t.title });
     if (m === "stats" && data.stats) out.push({ id: "stats", label: data.stats.title });
     if (m === "quote" && data.quote) out.push({ id: "quote", label: data.quote.title });
     if (m === "contact" && data.contact) out.push({ id: "contact", label: data.contact.title });
@@ -86,7 +92,14 @@ function toc(data: AmberData, order: readonly AmberModule[]): TocEntry[] {
   return out;
 }
 
-export function AmberPage({ data, mode = "page", chrome = true, order = DEFAULT_ORDER, cloudMin = 3, rootId = "amber-root" }: AmberPageProps) {
+export function AmberPage({
+  data,
+  mode = "page",
+  chrome = true,
+  order = DEFAULT_ORDER,
+  cloudMin = 3,
+  rootId = "amber-root",
+}: AmberPageProps) {
   const has = presence(data);
   const render: Record<AmberModule, () => ReactNode> = {
     opening: () => <Opening data={data} has={has} />,

@@ -1,6 +1,13 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
 
 /*
  * Blur Crossfade – swaps content with a soft blur while the box glides to the new size,
@@ -27,7 +34,8 @@ export type BlurCrossfadeProps = {
 
 type Exit = { id: string | number; node: ReactNode; n: number; w: number; h: number };
 
-const reduced = () => typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+const reduced = () =>
+  typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
 export function BlurCrossfade({
   id,
@@ -75,7 +83,13 @@ export function BlurCrossfade({
     // Mid-swap the box is already animating – start from where it is right now
     const r = root.getBoundingClientRect();
     const from = busy.current ? { w: r.width, h: r.height } : size.current;
-    setExit({ id: lastId.current, node: leaving, n: ++counter.current, w: size.current.w, h: size.current.h });
+    setExit({
+      id: lastId.current,
+      node: leaving,
+      n: ++counter.current,
+      w: size.current.w,
+      h: size.current.h,
+    });
     size.current = to;
     busy.current = true;
     root.setAttribute("data-busy", "");

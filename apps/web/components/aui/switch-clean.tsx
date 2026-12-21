@@ -21,7 +21,18 @@ export type SwitchProps = Omit<ComponentPropsWithRef<"input">, "type" | "size" |
   size?: "sm" | "md";
 };
 
-export function Switch({ label, description, placement = "start", size = "md", className, id, disabled, ref, "aria-describedby": describedBy, ...rest }: SwitchProps) {
+export function Switch({
+  label,
+  description,
+  placement = "start",
+  size = "md",
+  className,
+  id,
+  disabled,
+  ref,
+  "aria-describedby": describedBy,
+  ...rest
+}: SwitchProps) {
   const autoId = useId();
   const inputId = id ?? `${autoId}-input`;
   const descId = `${autoId}-desc`;
@@ -47,7 +58,9 @@ export function Switch({ label, description, placement = "start", size = "md", c
             role="switch"
             className="ui-swc__input"
             disabled={disabled}
-            aria-describedby={[describedBy, description ? descId : null].filter(Boolean).join(" ") || undefined}
+            aria-describedby={
+              [describedBy, description ? descId : null].filter(Boolean).join(" ") || undefined
+            }
           />
           <span className="ui-swc__track" aria-hidden="true">
             <span className="ui-swc__thumb" />

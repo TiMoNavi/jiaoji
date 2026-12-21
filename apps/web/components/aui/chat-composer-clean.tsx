@@ -109,19 +109,54 @@ export const defaultModels: ChatModel[] = [
 ];
 
 /** The approval menu – the button shows the picked mode */
-const approvalModes: { id: ApprovalMode; label: string; description: string; Icon: ComponentType; tone?: "alert" }[] = [
-  { id: "ask", label: "Request approval", description: "Always ask before editing outside files or using the internet", Icon: () => <HandIcon /> },
-  { id: "auto", label: "Approve for me", description: "Only ask for potentially unsafe actions", Icon: () => <AutoIcon /> },
-  { id: "full", label: "Full access", description: "Unrestricted access to the internet and all files on your computer", Icon: () => <ShieldIcon />, tone: "alert" },
+const approvalModes: {
+  id: ApprovalMode;
+  label: string;
+  description: string;
+  Icon: ComponentType;
+  tone?: "alert";
+}[] = [
+  {
+    id: "ask",
+    label: "Request approval",
+    description: "Always ask before editing outside files or using the internet",
+    Icon: () => <HandIcon />,
+  },
+  {
+    id: "auto",
+    label: "Approve for me",
+    description: "Only ask for potentially unsafe actions",
+    Icon: () => <AutoIcon />,
+  },
+  {
+    id: "full",
+    label: "Full access",
+    description: "Unrestricted access to the internet and all files on your computer",
+    Icon: () => <ShieldIcon />,
+    tone: "alert",
+  },
 ];
 
 /** The plus menu: things to add to the chat, then plugins */
-const addSections: { title: string; rows: { id: string; label: string; description?: string; Icon: ComponentType }[] }[] = [
+const addSections: {
+  title: string;
+  rows: { id: string; label: string; description?: string; Icon: ComponentType }[];
+}[] = [
   {
     title: "添加",
     rows: [
-      { id: "resume", label: "传一份简历", description: "PDF 或 Word", Icon: () => <PaperclipIcon /> },
-      { id: "link", label: "贴作品链接", description: "只读你给的链接", Icon: () => <FolderLineIcon /> },
+      {
+        id: "resume",
+        label: "传一份简历",
+        description: "PDF 或 Word",
+        Icon: () => <PaperclipIcon />,
+      },
+      {
+        id: "link",
+        label: "贴作品链接",
+        description: "只读你给的链接",
+        Icon: () => <FolderLineIcon />,
+      },
       { id: "photo", label: "传一张照片", Icon: () => <DrawIcon /> },
     ],
   },
@@ -134,9 +169,16 @@ const silentTrace = () => Array.from({ length: TRACE }, () => 0);
 const MIN_LINES = 2;
 const MAX_LINES = 4;
 
-
 // The hidden copy of the message field the line count is measured on (see the composer's layout effect)
-const MIRROR: CSSProperties = { position: "absolute", visibility: "hidden", height: 0, minHeight: 0, transition: "none", pointerEvents: "none", overflow: "hidden" };
+const MIRROR: CSSProperties = {
+  position: "absolute",
+  visibility: "hidden",
+  height: 0,
+  minHeight: 0,
+  transition: "none",
+  pointerEvents: "none",
+  overflow: "hidden",
+};
 export function ChatComposer({
   placeholder = "Start by typing...",
   models = defaultModels,
@@ -292,7 +334,11 @@ export function ChatComposer({
     if (!recording) return;
     if (dictate) {
       const stop = dictate(setHeard);
-      const wave = window.setInterval(() => setTrace((t) => [...t.slice(1), Math.random() > 0.3 ? 0.3 + Math.random() * 0.7 : 0.1]), 120);
+      const wave = window.setInterval(
+        () =>
+          setTrace((t) => [...t.slice(1), Math.random() > 0.3 ? 0.3 + Math.random() * 0.7 : 0.1]),
+        120,
+      );
       return () => {
         stop();
         clearInterval(wave);
@@ -391,7 +437,17 @@ export function ChatComposer({
         <div className="ui-ccc__write" onPointerDown={focusMessage}>
           {header}
           <div className="ui-ccc__field">
-            <textarea ref={mirror} className="ui-ccc__message" value={message} readOnly tabIndex={-1} aria-hidden="true" inert dir="auto" style={MIRROR} />
+            <textarea
+              ref={mirror}
+              className="ui-ccc__message"
+              value={message}
+              readOnly
+              tabIndex={-1}
+              aria-hidden="true"
+              inert
+              dir="auto"
+              style={MIRROR}
+            />
             <textarea
               ref={textarea}
               className="ui-ccc__message"
@@ -437,7 +493,11 @@ export function ChatComposer({
                 onKeyDown={openOnArrow("approval")}
               >
                 {/* A new key per mode replays the morph-in of icon and label */}
-                <span className="ui-ccc__approval-face" key={mode.id} data-morph={approvalMorph || undefined}>
+                <span
+                  className="ui-ccc__approval-face"
+                  key={mode.id}
+                  data-morph={approvalMorph || undefined}
+                >
                   <span className="ui-ccc__approval-icon" aria-hidden="true">
                     <mode.Icon />
                   </span>
@@ -449,50 +509,79 @@ export function ChatComposer({
             <div className="ui-ccc__swap">
               <div className="ui-ccc__group ui-ccc__group--end" inert={recording}>
                 {model && (
-                <button
-                  ref={modelButton}
-                  type="button"
-                  className="ui-ccc__model"
-                  aria-haspopup="listbox"
-                  aria-expanded={menu === "model"}
-                  onClick={() => toggleMenu("model")}
-                  onKeyDown={openOnArrow("model")}
-                >
-                  {/* A new key per model replays the morph-in of logo and name */}
-                  <span className="ui-ccc__model-face" key={model.id} data-morph={modelMorph || undefined}>
-                    {model.Logo && model.id !== "auto" && (
-                      <span className="ui-ccc__model-logo" aria-hidden="true">
-                        <model.Logo />
+                  <button
+                    ref={modelButton}
+                    type="button"
+                    className="ui-ccc__model"
+                    aria-haspopup="listbox"
+                    aria-expanded={menu === "model"}
+                    onClick={() => toggleMenu("model")}
+                    onKeyDown={openOnArrow("model")}
+                  >
+                    {/* A new key per model replays the morph-in of logo and name */}
+                    <span
+                      className="ui-ccc__model-face"
+                      key={model.id}
+                      data-morph={modelMorph || undefined}
+                    >
+                      {model.Logo && model.id !== "auto" && (
+                        <span className="ui-ccc__model-logo" aria-hidden="true">
+                          <model.Logo />
+                        </span>
+                      )}
+                      {/* A long model name shortens – the full name is in the tooltip and the menu */}
+                      <span className="ui-ccc__model-name" title={model.name} dir="auto">
+                        {model.name}
                       </span>
-                    )}
-                    {/* A long model name shortens – the full name is in the tooltip and the menu */}
-                    <span className="ui-ccc__model-name" title={model.name} dir="auto">
-                      {model.name}
                     </span>
-                  </span>
-                  <span className="ui-ccc__chevron" aria-hidden="true">
-                    <ChevronIcon />
-                  </span>
-                </button>
+                    <span className="ui-ccc__chevron" aria-hidden="true">
+                      <ChevronIcon />
+                    </span>
+                  </button>
                 )}
-                <button type="button" className="ui-ccc__icon-btn" aria-label="语音输入" title="语音输入" onClick={startRecording}>
+                <button
+                  type="button"
+                  className="ui-ccc__icon-btn"
+                  aria-label="语音输入"
+                  title="语音输入"
+                  onClick={startRecording}
+                >
                   <MicIcon />
                 </button>
-                <button type="button" className="ui-ccc__send" aria-label="发送" disabled={!canSend} onClick={send}>
+                <button
+                  type="button"
+                  className="ui-ccc__send"
+                  aria-label="发送"
+                  disabled={!canSend}
+                  onClick={send}
+                >
                   <ArrowUpIcon />
                 </button>
               </div>
 
-              <div className="ui-ccc__group ui-ccc__group--end ui-ccc__group--voice" inert={!recording}>
+              <div
+                className="ui-ccc__group ui-ccc__group--end ui-ccc__group--voice"
+                inert={!recording}
+              >
                 <span className="ui-ccc__trace" aria-hidden="true">
                   {trace.map((level, i) => (
                     <span key={i} style={{ height: Math.max(2, level * 16) }} />
                   ))}
                 </span>
-                <button type="button" className="ui-ccc__button" aria-label="不要这段语音" onClick={() => stopRecording(false)}>
+                <button
+                  type="button"
+                  className="ui-ccc__button"
+                  aria-label="不要这段语音"
+                  onClick={() => stopRecording(false)}
+                >
                   <CancelIcon />
                 </button>
-                <button type="button" className="ui-ccc__send" aria-label="用这段语音" onClick={() => stopRecording(true)}>
+                <button
+                  type="button"
+                  className="ui-ccc__send"
+                  aria-label="用这段语音"
+                  onClick={() => stopRecording(true)}
+                >
                   <TickIcon />
                 </button>
               </div>
@@ -563,7 +652,14 @@ export function ChatComposer({
                 if (!tray && row.id === "folder") {
                   if (!apps.length) return [];
                   const First = apps[0].Logo;
-                  return [{ id: "apps", label: "Connect apps", description: connected.length ? `${connected.length} connected` : undefined, icon: <First /> }];
+                  return [
+                    {
+                      id: "apps",
+                      label: "Connect apps",
+                      description: connected.length ? `${connected.length} connected` : undefined,
+                      icon: <First />,
+                    },
+                  ];
                 }
                 return [
                   {
@@ -595,7 +691,18 @@ export function ChatComposer({
           }
           width={468}
           align="start"
-          sections={[{ rows: approvalModes.map((m) => ({ id: m.id, label: m.label, description: m.description, icon: <m.Icon />, tone: m.tone, checked: m.id === approval })) }]}
+          sections={[
+            {
+              rows: approvalModes.map((m) => ({
+                id: m.id,
+                label: m.label,
+                description: m.description,
+                icon: <m.Icon />,
+                tone: m.tone,
+                checked: m.id === approval,
+              })),
+            },
+          ]}
           anchor={approvalButton}
           container={body}
           onPick={(id) => pickApproval(id as ApprovalMode)}
@@ -605,7 +712,17 @@ export function ChatComposer({
           <PopMenu
             open={menu === "model"}
             label="Select a model"
-            sections={[{ rows: models.map((m) => ({ id: m.id, label: m.name, description: m.description, icon: m.Logo && <m.Logo />, checked: m.id === model.id })) }]}
+            sections={[
+              {
+                rows: models.map((m) => ({
+                  id: m.id,
+                  label: m.name,
+                  description: m.description,
+                  icon: m.Logo && <m.Logo />,
+                  checked: m.id === model.id,
+                })),
+              },
+            ]}
             anchor={modelButton}
             container={body}
             onPick={(id) => pickModel(models.find((m) => m.id === id) ?? model)}
@@ -617,7 +734,17 @@ export function ChatComposer({
             open={menu === "folder"}
             label="Work in a folder"
             align="start"
-            sections={[{ title: "Work in a folder", rows: folders.map((name) => ({ id: name, label: name, icon: <FolderLineIcon />, checked: name === folder })) }]}
+            sections={[
+              {
+                title: "Work in a folder",
+                rows: folders.map((name) => ({
+                  id: name,
+                  label: name,
+                  icon: <FolderLineIcon />,
+                  checked: name === folder,
+                })),
+              },
+            ]}
             anchor={folderButton}
             container={body}
             onPick={pickFolder}
@@ -630,7 +757,17 @@ export function ChatComposer({
             role="menu"
             label="Apps"
             align={tray ? undefined : "start"}
-            sections={[{ title: "Apps", rows: apps.map((app) => ({ id: app.id, label: app.name, icon: <app.Logo />, checked: connected.includes(app.id) })) }]}
+            sections={[
+              {
+                title: "Apps",
+                rows: apps.map((app) => ({
+                  id: app.id,
+                  label: app.name,
+                  icon: <app.Logo />,
+                  checked: connected.includes(app.id),
+                })),
+              },
+            ]}
             anchor={tray ? appsButton : addButton}
             container={body}
             onPick={toggleApp}
@@ -652,7 +789,12 @@ function clippingFrame(from: HTMLElement) {
     if (overflowX !== "visible" || overflowY !== "visible") {
       // …and never past the edge of the window
       const r = el.getBoundingClientRect();
-      return { top: Math.max(r.top, 0), left: Math.max(r.left, 0), right: Math.min(r.right, window.innerWidth), bottom: Math.min(r.bottom, window.innerHeight) };
+      return {
+        top: Math.max(r.top, 0),
+        left: Math.max(r.left, 0),
+        right: Math.min(r.right, window.innerWidth),
+        bottom: Math.min(r.bottom, window.innerHeight),
+      };
     }
   }
   return { top: 0, left: 0, right: window.innerWidth, bottom: window.innerHeight };
@@ -660,7 +802,14 @@ function clippingFrame(from: HTMLElement) {
 
 /* ---------- Menus: open upward, or downward when there is no room above ---------- */
 
-type MenuRow = { id: string; label: string; description?: string; icon?: ReactNode; tone?: "alert"; checked?: boolean };
+type MenuRow = {
+  id: string;
+  label: string;
+  description?: string;
+  icon?: ReactNode;
+  tone?: "alert";
+  checked?: boolean;
+};
 
 function PopMenu({
   open,
@@ -701,7 +850,15 @@ function PopMenu({
   const rows = useRef<(HTMLDivElement | null)[]>([]);
   const flat = sections.flatMap((section) => section.rows);
   const [active, setActive] = useState(0);
-  const [place, setPlace] = useState({ top: 0, left: 0, width, up: true, fromTop: 0, fromLeft: 0, fromRadius: 0 });
+  const [place, setPlace] = useState({
+    top: 0,
+    left: 0,
+    width,
+    up: true,
+    fromTop: 0,
+    fromLeft: 0,
+    fromRadius: 0,
+  });
   const [fill, setFill] = useState({ y: 0, h: 0, glide: false });
   // The fill only shows while the pointer is over a row (or the keyboard moves through the list)
   const [shown, setShown] = useState(false);
@@ -738,7 +895,10 @@ function PopMenu({
     // Inside a scaled preview (a CSS transform) the measured pixels are scaled too – work in those, then scale back
     const scale = box.width / (container.current.offsetWidth || box.width) || 1;
     // Never wider than the visible frame
-    const layoutWidth = Math.min(wide ? container.current.offsetWidth : width, (frame.right - frame.left) / scale - 16);
+    const layoutWidth = Math.min(
+      wide ? container.current.offsetWidth : width,
+      (frame.right - frame.left) / scale - 16,
+    );
     panel.current.style.width = `${layoutWidth}px`;
     panel.current.style.maxHeight = "";
     const menuWidth = layoutWidth * scale;
@@ -753,19 +913,42 @@ function PopMenu({
     const roomAbove = edge.top + tuck - (frame.top + inset);
     const roomBelow = frame.bottom - inset - (edge.bottom + gap);
     // The plus menu stays above the composer while a few rows fit there; the others take the side with more room
-    const up = wide ? roomAbove >= Math.min(natural, 160 * scale) || roomAbove >= roomBelow : roomAbove >= natural || roomAbove >= roomBelow;
+    const up = wide
+      ? roomAbove >= Math.min(natural, 160 * scale) || roomAbove >= roomBelow
+      : roomAbove >= natural || roomAbove >= roomBelow;
     // Too long for its side: it ends before the frame's edge and scrolls inside
     const height = Math.min(natural, Math.max(0, up ? roomAbove : roomBelow));
     const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(value, max));
-    const top = clamp(up ? edge.top + tuck - height : edge.bottom + gap, frame.top + inset, frame.bottom - inset - height);
-    const left = clamp(wide ? box.left : align === "start" ? button.left : button.right - menuWidth, frame.left + inset, frame.right - inset - menuWidth);
+    const top = clamp(
+      up ? edge.top + tuck - height : edge.bottom + gap,
+      frame.top + inset,
+      frame.bottom - inset - height,
+    );
+    const left = clamp(
+      wide ? box.left : align === "start" ? button.left : button.right - menuWidth,
+      frame.left + inset,
+      frame.right - inset - menuWidth,
+    );
 
     // The morph starts as a button-sized piece in the corner closest to the button
     const fromLeft = clamp(button.left - left, 0, menuWidth - 1) / scale;
     const fromTop = (up ? clamp(height - button.height, 0, height - 1) : 0) / scale;
     panel.current.style.maxHeight = `${height / scale}px`;
-    setPlace({ top: (top - box.top) / scale, left: (left - box.left) / scale, width: layoutWidth, up, fromTop, fromLeft, fromRadius: 6 });
-    setActive(Math.max(0, flat.findIndex((row) => row.checked)));
+    setPlace({
+      top: (top - box.top) / scale,
+      left: (left - box.left) / scale,
+      width: layoutWidth,
+      up,
+      fromTop,
+      fromLeft,
+      fromRadius: 6,
+    });
+    setActive(
+      Math.max(
+        0,
+        flat.findIndex((row) => row.checked),
+      ),
+    );
     setShown(false);
     setPlacing(true);
   }, [open, parked]);
@@ -795,7 +978,8 @@ function PopMenu({
     const list = panel.current;
     if (row && list && open) {
       if (row.offsetTop < list.scrollTop) list.scrollTop = row.offsetTop - 4;
-      else if (row.offsetTop + row.offsetHeight > list.scrollTop + list.clientHeight) list.scrollTop = row.offsetTop + row.offsetHeight - list.clientHeight + 4;
+      else if (row.offsetTop + row.offsetHeight > list.scrollTop + list.clientHeight)
+        list.scrollTop = row.offsetTop + row.offsetHeight - list.clientHeight + 4;
     }
     wasShown.current = shown;
   }, [active, open, shown]);
@@ -906,9 +1090,17 @@ function PopMenu({
                     rows.current[i] = el;
                   }}
                   id={`${id}-${i}`}
-                  role={role === "listbox" ? "option" : row.checked === undefined ? "menuitem" : "menuitemcheckbox"}
+                  role={
+                    role === "listbox"
+                      ? "option"
+                      : row.checked === undefined
+                        ? "menuitem"
+                        : "menuitemcheckbox"
+                  }
                   aria-selected={role === "listbox" ? !!row.checked : undefined}
-                  aria-checked={role === "menu" && row.checked !== undefined ? row.checked : undefined}
+                  aria-checked={
+                    role === "menu" && row.checked !== undefined ? row.checked : undefined
+                  }
                   data-checked={row.checked || undefined}
                   data-tone={row.tone}
                   className="ui-ccc__option"
@@ -1070,7 +1262,13 @@ const ChevronIcon = () => (
 
 const ArrowUpIcon = () => (
   <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
-    <path d="M12 5.5V19" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+    <path
+      d="M12 5.5V19"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
     <path
       d="M18 11C18 11 13.5811 5.00001 12 5C10.4188 4.99999 6 11 6 11"
       stroke="currentColor"
@@ -1084,9 +1282,23 @@ const ArrowUpIcon = () => (
 /* A folder in two blues – its tab on top, the open front below – for "Work in a folder" */
 const FolderIcon = () => (
   <svg viewBox="0 0 67 67" fill="none" aria-hidden="true">
-    <path d="M11.17 15.35v15.36h44.67v-6.98c0-3.86-3.13-6.98-6.98-6.98H33.5l-3.93-5.89a5.58 5.58 0 0 0-4.64-2.49h-6.78c-3.86 0-6.98 3.13-6.98 6.98Z" fill="#00A1FF" />
-    <path d="M33.5 16.75l-3.93-5.89a5.58 5.58 0 0 0-4.64-2.49h-6.78c-3.86 0-6.98 3.13-6.98 6.98v15.36h44.67v-6.98c0-3.86-3.13-6.98-6.98-6.98H33.5Zm0 0h-9.77" stroke="#00A1FF" strokeWidth="4.19" strokeLinecap="round" strokeLinejoin="round" />
-    <path d="M6.59 42.38c-1.05-5.26-1.57-7.89-.08-9.67l.31-.34c1.66-1.66 4.59-1.66 10.45-1.66h32.46c5.86 0 8.79 0 10.45 1.66l.31.34c1.49 1.78.97 4.41-.08 9.67-1.51 7.56-2.26 11.34-5.1 13.66l-.6.46c-3.01 2.13-7.23 2.13-15.66 2.13h-11.1c-8.43 0-12.64 0-15.66-2.13l-.6-.46c-2.84-2.32-3.6-6.1-5.1-13.66Z" fill="#3CC7FF" stroke="#3CC7FF" strokeWidth="4.19" />
+    <path
+      d="M11.17 15.35v15.36h44.67v-6.98c0-3.86-3.13-6.98-6.98-6.98H33.5l-3.93-5.89a5.58 5.58 0 0 0-4.64-2.49h-6.78c-3.86 0-6.98 3.13-6.98 6.98Z"
+      fill="#00A1FF"
+    />
+    <path
+      d="M33.5 16.75l-3.93-5.89a5.58 5.58 0 0 0-4.64-2.49h-6.78c-3.86 0-6.98 3.13-6.98 6.98v15.36h44.67v-6.98c0-3.86-3.13-6.98-6.98-6.98H33.5Zm0 0h-9.77"
+      stroke="#00A1FF"
+      strokeWidth="4.19"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+    <path
+      d="M6.59 42.38c-1.05-5.26-1.57-7.89-.08-9.67l.31-.34c1.66-1.66 4.59-1.66 10.45-1.66h32.46c5.86 0 8.79 0 10.45 1.66l.31.34c1.49 1.78.97 4.41-.08 9.67-1.51 7.56-2.26 11.34-5.1 13.66l-.6.46c-3.01 2.13-7.23 2.13-15.66 2.13h-11.1c-8.43 0-12.64 0-15.66-2.13l-.6-.46c-2.84-2.32-3.6-6.1-5.1-13.66Z"
+      fill="#3CC7FF"
+      stroke="#3CC7FF"
+      strokeWidth="4.19"
+    />
   </svg>
 );
 
@@ -1209,7 +1421,14 @@ const ClickUpLogo = () => {
         fill={`url(#${id}-1)`}
       />
       <defs>
-        <linearGradient id={`${id}-0`} x1="0" y1="49.2666" x2="49.75" y2="49.2666" gradientUnits="userSpaceOnUse">
+        <linearGradient
+          id={`${id}-0`}
+          x1="0"
+          y1="49.2666"
+          x2="49.75"
+          y2="49.2666"
+          gradientUnits="userSpaceOnUse"
+        >
           <stop stopColor="#8930FD" />
           <stop offset="1" stopColor="#49CCF9" />
         </linearGradient>

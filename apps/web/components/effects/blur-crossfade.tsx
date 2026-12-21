@@ -1,6 +1,13 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
 import { useMotionPreference } from "@/components/motion-preference";
 
 /*
@@ -87,7 +94,13 @@ export function BlurCrossfade({
     const r = root.getBoundingClientRect();
     const from = busy.current ? { w: r.width, h: r.height } : size.current;
     // Mount the measured outgoing snapshot before paint to prevent a new-content flash.
-    setExit({ id: leavingId, node: leaving, n: ++counter.current, w: size.current.w, h: size.current.h });
+    setExit({
+      id: leavingId,
+      node: leaving,
+      n: ++counter.current,
+      w: size.current.w,
+      h: size.current.h,
+    });
     size.current = to;
     busy.current = true;
     root.setAttribute("data-busy", "");

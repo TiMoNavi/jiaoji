@@ -52,7 +52,7 @@ let last="";
 function factBody(f){const v=f.value||{};
  if(f.block==="cover")return '<p class="headline">'+esc(v.headline)+'</p>'+(v.intro?'<div>'+esc(v.intro)+'</div>':"");
  if(f.block==="about"){if(v.kind==="now")return '<b>现在在做</b> '+esc(v.position)+(v.paragraphs||[]).map(p=>'<div>'+esc(p)+'</div>').join("");if(v.kind==="info")return '<b>'+esc(v.label)+'</b> '+esc(v.value);if(v.kind==="tags")return (v.tags||[]).map(t=>'<span class="badge b-material">'+esc(t)+'</span>').join(" ");return esc(v.motto)}
- if(f.block==="experience")return '<b>'+esc(v.organization)+'</b> · '+esc(v.title)+(v.period?' <span class="empty">'+esc(v.period)+'</span>':"")+(v.details||[]).map(d=>'<div>· '+esc(d)+'</div>').join("")+(v.resources?'<div class="res">能为你提供：'+esc(v.resources)+'</div>':"");
+ if(f.block==="experience")return '<b>'+esc(v.title)+'</b>'+(v.period?' <span class="empty">'+esc(v.period)+'</span>':"")+(v.details||[]).map(d=>'<div>· '+esc(d)+'</div>').join("")+(v.resources?'<div class="res">能为你提供：'+esc(v.resources)+'</div>':"");
  if(f.block==="projects")return '<b>'+esc(v.title)+'</b>'+(v.note?' — '+esc(v.note):"")+(v.description?'<div>'+esc(v.description)+'</div>':"");
  if(f.block==="links")return '<b>'+esc(v.title)+'</b> <span class="empty">'+esc(v.href)+'</span>';
  if(f.block==="text")return esc(v.markdown);
@@ -87,7 +87,10 @@ createServer((req, res) => {
   }
   if (req.method === "GET" && url.pathname === "/state") {
     const state = load();
-    res.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
+    res.writeHead(200, {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store",
+    });
     return res.end(JSON.stringify({ ...state, checklist: checklist(state) }));
   }
   if (req.method === "POST" && url.pathname === "/reset") {

@@ -1,6 +1,17 @@
 "use client";
 
-import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type SyntheticEvent } from "react";
+import {
+  memo,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+  type SyntheticEvent,
+} from "react";
 
 /*
  * Command Menu (Clean) – search and run anything from one field, in a single self-contained file.
@@ -68,7 +79,10 @@ const SparkTile = () => (
         <stop offset="1" stopColor="#2F9BFF" />
       </linearGradient>
     </defs>
-    <path fill="url(#ui-cmc-spark)" d="M12 2.5c.6 3.9 2.1 6.4 4.4 7.6 1.1.6 2.4.9 4.1 1.1v1.6c-4.6.6-7.3 3-8.5 8.7h-1.6c-.6-3.9-2.1-6.4-4.4-7.6-1.1-.6-2.4-.9-4.1-1.1v-1.6c4.6-.6 7.3-3 8.5-8.7z" />
+    <path
+      fill="url(#ui-cmc-spark)"
+      d="M12 2.5c.6 3.9 2.1 6.4 4.4 7.6 1.1.6 2.4.9 4.1 1.1v1.6c-4.6.6-7.3 3-8.5 8.7h-1.6c-.6-3.9-2.1-6.4-4.4-7.6-1.1-.6-2.4-.9-4.1-1.1v-1.6c4.6-.6 7.3-3 8.5-8.7z"
+    />
   </svg>
 );
 
@@ -192,7 +206,14 @@ const ClickUpLogo = () => {
         fill={`url(#${id}-1)`}
       />
       <defs>
-        <linearGradient id={`${id}-0`} x1="0" y1="49.2666" x2="49.75" y2="49.2666" gradientUnits="userSpaceOnUse">
+        <linearGradient
+          id={`${id}-0`}
+          x1="0"
+          y1="49.2666"
+          x2="49.75"
+          y2="49.2666"
+          gradientUnits="userSpaceOnUse"
+        >
           <stop stopColor="#8930FD" />
           <stop offset="1" stopColor="#49CCF9" />
         </linearGradient>
@@ -211,8 +232,6 @@ const ClickUpLogo = () => {
     </svg>
   );
 };
-
-
 
 const HubSpotLogo = () => (
   <svg viewBox="0 0 24 24" fill="#FF7A59" aria-hidden="true">
@@ -236,19 +255,61 @@ export const defaultGroups: CommandGroup[] = [
     id: "suggestions",
     label: "Suggestions",
     commands: [
-      { id: "email", label: "Write an email", hint: "Gmail", logo: <GmailLogo />, keywords: "mail send compose" },
-      { id: "ask", label: "Ask assistant", hint: "Summaries, drafts, answers", logo: <SparkTile />, keywords: "ai chat question" },
-      { id: "task", label: "Create a task", hint: "ClickUp", logo: <ClickUpLogo />, keywords: "todo issue" },
-      { id: "crm", label: "Add contact to CRM", hint: "HubSpot", logo: <HubSpotLogo />, keywords: "lead deal company" },
-      { id: "meet", label: "Schedule a meeting", hint: "Google Calendar", logo: <CalendarLogo />, keywords: "call invite event" },
+      {
+        id: "email",
+        label: "Write an email",
+        hint: "Gmail",
+        logo: <GmailLogo />,
+        keywords: "mail send compose",
+      },
+      {
+        id: "ask",
+        label: "Ask assistant",
+        hint: "Summaries, drafts, answers",
+        logo: <SparkTile />,
+        keywords: "ai chat question",
+      },
+      {
+        id: "task",
+        label: "Create a task",
+        hint: "ClickUp",
+        logo: <ClickUpLogo />,
+        keywords: "todo issue",
+      },
+      {
+        id: "crm",
+        label: "Add contact to CRM",
+        hint: "HubSpot",
+        logo: <HubSpotLogo />,
+        keywords: "lead deal company",
+      },
+      {
+        id: "meet",
+        label: "Schedule a meeting",
+        hint: "Google Calendar",
+        logo: <CalendarLogo />,
+        keywords: "call invite event",
+      },
     ],
   },
   {
     id: "share",
     label: "Share",
     commands: [
-      { id: "slack", label: "Post an update", hint: "#team-updates", logo: <SlackLogo />, keywords: "message channel" },
-      { id: "notion", label: "Save as page", hint: "Notion · Meeting notes", logo: <NotionLogo />, keywords: "doc wiki" },
+      {
+        id: "slack",
+        label: "Post an update",
+        hint: "#team-updates",
+        logo: <SlackLogo />,
+        keywords: "message channel",
+      },
+      {
+        id: "notion",
+        label: "Save as page",
+        hint: "Notion · Meeting notes",
+        logo: <NotionLogo />,
+        keywords: "doc wiki",
+      },
     ],
   },
   {
@@ -258,7 +319,13 @@ export const defaultGroups: CommandGroup[] = [
       { id: "new-doc", label: "New document", icon: <Glyph d={icons.doc} />, keys: ["N"] },
       { id: "invite", label: "Invite teammates", icon: <Glyph d={icons.person} />, keys: ["I"] },
       { id: "upload", label: "Upload files", icon: <Glyph d={icons.upload} />, keys: ["U"] },
-      { id: "theme", label: "Switch to dark mode", icon: <Glyph d={icons.moon} />, keywords: "theme appearance light", keys: ["⇧", "D"] },
+      {
+        id: "theme",
+        label: "Switch to dark mode",
+        icon: <Glyph d={icons.moon} />,
+        keywords: "theme appearance light",
+        keys: ["⇧", "D"],
+      },
     ],
   },
   {
@@ -411,7 +478,21 @@ export function CommandMenu({
       }))
       .filter((g) => g.commands.length);
     // With text typed, the first row always offers to ask the assistant about it
-    if (needle) result.unshift({ key: "ask", id: "ask-about", label: "Assistant", commands: [{ key: "ask", n: 0, id: "ask-about", label: `Ask assistant about “${q}”`, logo: <SparkTile /> }] });
+    if (needle)
+      result.unshift({
+        key: "ask",
+        id: "ask-about",
+        label: "Assistant",
+        commands: [
+          {
+            key: "ask",
+            n: 0,
+            id: "ask-about",
+            label: `Ask assistant about “${q}”`,
+            logo: <SparkTile />,
+          },
+        ],
+      });
     return result;
   }, [all, q]);
   const order = useMemo(() => shown.flatMap((g) => g.commands), [shown]);
@@ -431,11 +512,14 @@ export function CommandMenu({
     byKeyboard.current = false;
     // Scroll only the list (never the page), keeping a little room and the group title above the first row in view
     const pad = 8;
-    const label = row.previousElementSibling?.classList.contains("ui-cmc__label") ? (row.previousElementSibling as HTMLElement).offsetHeight : 0;
+    const label = row.previousElementSibling?.classList.contains("ui-cmc__label")
+      ? (row.previousElementSibling as HTMLElement).offsetHeight
+      : 0;
     const top = row.offsetTop - pad - label;
     const bottom = row.offsetTop + row.offsetHeight + pad;
     if (top < list.scrollTop) list.scrollTop = top;
-    else if (bottom > list.scrollTop + list.clientHeight) list.scrollTop = bottom - list.clientHeight;
+    else if (bottom > list.scrollTop + list.clientHeight)
+      list.scrollTop = bottom - list.clientHeight;
   }, [current?.key, order.length]);
 
   // The list's height follows its rows (up to its max height), so searching makes the menu glide smaller, not jump
@@ -481,7 +565,10 @@ export function CommandMenu({
 
   const run = (cmd: Row) => {
     setActive(cmd.key);
-    setRan({ id: cmd.key, label: cmd.key === "ask" ? `Asked the assistant about “${q}”` : cmd.label });
+    setRan({
+      id: cmd.key,
+      label: cmd.key === "ask" ? `Asked the assistant about “${q}”` : cmd.label,
+    });
     if (cmd.key === "ask") onRun?.("ask", q);
     else onRun?.(cmd.id);
   };
@@ -579,29 +666,36 @@ export function CommandMenu({
           style={listHeight ? { height: listHeight } : undefined}
           onMouseLeave={() => setLit(false)}
         >
-          {pill && <span className="ui-cmc__pill" data-lit={lit || undefined} style={{ transform: `translateY(${pill.y}px)`, height: pill.h }} aria-hidden="true" />}
+          {pill && (
+            <span
+              className="ui-cmc__pill"
+              data-lit={lit || undefined}
+              style={{ transform: `translateY(${pill.y}px)`, height: pill.h }}
+              aria-hidden="true"
+            />
+          )}
           <div ref={innerRef} className="ui-cmc__inner">
-          {shown.map((group) => (
-            <div key={group.key} role="group" aria-label={group.label} className="ui-cmc__group">
-              {group.key !== "ask" && group.label && (
-                <span className="ui-cmc__label" dir="auto">
-                  {group.label}
-                </span>
-              )}
-              {group.commands.map((cmd) => (
-                <Item
-                  key={cmd.key}
-                  cmd={cmd}
-                  domId={`${id}-${cmd.key}`}
-                  selected={cmd.key === current?.key}
-                  ran={ran?.id === cmd.key}
-                  mod={mod}
-                  q={q}
-                  on={on}
-                />
-              ))}
-            </div>
-          ))}
+            {shown.map((group) => (
+              <div key={group.key} role="group" aria-label={group.label} className="ui-cmc__group">
+                {group.key !== "ask" && group.label && (
+                  <span className="ui-cmc__label" dir="auto">
+                    {group.label}
+                  </span>
+                )}
+                {group.commands.map((cmd) => (
+                  <Item
+                    key={cmd.key}
+                    cmd={cmd}
+                    domId={`${id}-${cmd.key}`}
+                    selected={cmd.key === current?.key}
+                    ran={ran?.id === cmd.key}
+                    mod={mod}
+                    q={q}
+                    on={on}
+                  />
+                ))}
+              </div>
+            ))}
           </div>
         </div>
 

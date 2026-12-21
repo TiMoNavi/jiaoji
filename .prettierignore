@@ -8,6 +8,8 @@ pnpm-lock.yaml
 node_modules/
 .turbo/
 .next/
+.next-release/
+.next-avatar-release/
 dist/
 coverage/
 # 生成物

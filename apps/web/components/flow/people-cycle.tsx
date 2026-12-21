@@ -13,7 +13,13 @@ import { Avatar } from "./match-card";
 const FULL = 172;
 const STRIP = 46;
 const GAP = 8;
-const SLOT_TOP = { above: -22, top: 0, open: STRIP + GAP, bottom: STRIP + GAP * 2 + FULL, below: STRIP + GAP * 2 + FULL + 22 };
+const SLOT_TOP = {
+  above: -22,
+  top: 0,
+  open: STRIP + GAP,
+  bottom: STRIP + GAP * 2 + FULL,
+  below: STRIP + GAP * 2 + FULL + 22,
+};
 type Slot = keyof typeof SLOT_TOP;
 
 /** rel：排在展开那张后面第几个 */
@@ -25,7 +31,13 @@ function slotOf(rel: number, n: number): Slot {
   return "above";
 }
 
-export function PeopleCycle({ people, onOpen }: { people: Match[]; onOpen: (match: Match) => void }) {
+export function PeopleCycle({
+  people,
+  onOpen,
+}: {
+  people: Match[];
+  onOpen: (match: Match) => void;
+}) {
   const n = people.length;
   const [front, setFront] = useState(0);
   const [held, setHeld] = useState(false);
@@ -56,13 +68,30 @@ export function PeopleCycle({ people, onOpen }: { people: Match[]; onOpen: (matc
         const slot = n === 1 ? "open" : slotOf((i - front + n) % n, n);
         const open = slot === "open";
         return (
-          <article key={data.id} className="tp-cycle-card" data-slot={slot} style={{ top: n === 1 ? 0 : SLOT_TOP[slot] }} aria-hidden={slot === "above" || slot === "below" || undefined}>
-            <button type="button" className="tp-cycle-strip" tabIndex={slot === "top" || slot === "bottom" ? 0 : -1} onClick={() => setFront(i)}>
+          <article
+            key={data.id}
+            className="tp-cycle-card"
+            data-slot={slot}
+            style={{ top: n === 1 ? 0 : SLOT_TOP[slot] }}
+            aria-hidden={slot === "above" || slot === "below" || undefined}
+          >
+            <button
+              type="button"
+              className="tp-cycle-strip"
+              tabIndex={slot === "top" || slot === "bottom" ? 0 : -1}
+              onClick={() => setFront(i)}
+            >
               <Avatar data={data} size={28} />
               <b>{data.name}</b>
               <span>{why}</span>
             </button>
-            <button type="button" className="tp-cycle-full" tabIndex={open ? 0 : -1} onClick={() => onOpen(match)} aria-label={`${data.name}：${why}，看完整画像`}>
+            <button
+              type="button"
+              className="tp-cycle-full"
+              tabIndex={open ? 0 : -1}
+              onClick={() => onOpen(match)}
+              aria-label={`${data.name}：${why}，看完整画像`}
+            >
               <span className="tp-cycle-head">
                 <Avatar data={data} size={36} />
                 <span>
@@ -74,7 +103,11 @@ export function PeopleCycle({ people, onOpen }: { people: Match[]; onOpen: (matc
                 </em>
               </span>
               <strong>{why}</strong>
-              {data.story && <span className="tp-cycle-text">在做「{data.story.title}」。{data.story.text}</span>}
+              {data.story && (
+                <span className="tp-cycle-text">
+                  在做「{data.story.title}」。{data.story.text}
+                </span>
+              )}
               <span className="tp-cycle-foot">
                 <span>{data.tags.join(" · ")}</span>
                 <i>

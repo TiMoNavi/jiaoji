@@ -23,6 +23,15 @@ export const contactChannels = pgTable("contact_channels", {
   expiresAt: timestamp("expires_at", { withTimezone: true }),
 });
 
+/** 联系方式二维码独立保存，图片不会进入材料解析或 AI 对话。 */
+export const contactQrCodes = pgTable("contact_qr_codes", {
+  userId: uuid("user_id")
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
+  wechat: bytea("wechat"),
+  social: bytea("social"),
+});
+
 export const contactGrants = pgTable(
   "contact_grants",
   {

@@ -1,6 +1,14 @@
 "use client";
 
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ComponentPropsWithRef, type ReactNode } from "react";
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ComponentPropsWithRef,
+  type ReactNode,
+} from "react";
 
 /*
  * Text Area – a single self-contained file, clean style.
@@ -82,11 +90,17 @@ export function TextArea({
   const glideTimer = useRef(0);
   useEffect(() => () => window.clearTimeout(glideTimer.current), []);
 
-  const invalid = Boolean(error) || rest["aria-invalid"] === true || rest["aria-invalid"] === "true";
+  const invalid =
+    Boolean(error) || rest["aria-invalid"] === true || rest["aria-invalid"] === "true";
   const message = shows(error) ? error : shows(hint) ? hint : null;
   const showCount = counter && typeof maxLength === "number";
   const fallbackName =
-    label == null && !rest["aria-label"] && !rest["aria-labelledby"] && typeof rest.placeholder === "string" ? rest.placeholder : undefined;
+    label == null &&
+    !rest["aria-label"] &&
+    !rest["aria-labelledby"] &&
+    typeof rest.placeholder === "string"
+      ? rest.placeholder
+      : undefined;
 
   // Fits the height to the text: at least minRows (expandedRows while expanded), at most maxRows, then it scrolls
   const fit = () => {
@@ -96,7 +110,8 @@ export function TextArea({
     const line = parseFloat(cs.lineHeight) || 20;
     const pad = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom);
     const min = (expanded ? Math.max(expandedRows, minRows) : minRows) * line + pad;
-    const max = (expanded ? Math.max(expandedRows, maxRows) : Math.max(maxRows, minRows)) * line + pad;
+    const max =
+      (expanded ? Math.max(expandedRows, maxRows) : Math.max(maxRows, minRows)) * line + pad;
     const before = el.style.height;
     el.style.height = "auto";
     const needed = el.scrollHeight;
@@ -187,15 +202,26 @@ export function TextArea({
           dir={rest.dir ?? "auto"}
           aria-label={rest["aria-label"] ?? fallbackName}
           aria-invalid={invalid || undefined}
-          aria-describedby={[describedBy, message ? messageId : null, showCount ? counterId : null].filter(Boolean).join(" ") || undefined}
-          aria-keyshortcuts={onSubmitShortcut ? "Meta+Enter Control+Enter" : rest["aria-keyshortcuts"]}
+          aria-describedby={
+            [describedBy, message ? messageId : null, showCount ? counterId : null]
+              .filter(Boolean)
+              .join(" ") || undefined
+          }
+          aria-keyshortcuts={
+            onSubmitShortcut ? "Meta+Enter Control+Enter" : rest["aria-keyshortcuts"]
+          }
           data-gliding={gliding || undefined}
           onChange={(e) => {
             if (value === undefined) setOwn(e.target.value);
             onChange?.(e);
           }}
           onKeyDown={(e) => {
-            if (onSubmitShortcut && e.key === "Enter" && (e.metaKey || e.ctrlKey) && !e.nativeEvent.isComposing) {
+            if (
+              onSubmitShortcut &&
+              e.key === "Enter" &&
+              (e.metaKey || e.ctrlKey) &&
+              !e.nativeEvent.isComposing
+            ) {
               e.preventDefault();
               onSubmitShortcut(e.currentTarget.value);
             }
@@ -220,7 +246,13 @@ export function TextArea({
       {(message || showCount) && (
         <div className="ui-tac__foot">
           {/* The error swaps in where the hint was, so the form below doesn't move */}
-          <p className="ui-tac__message" id={messageId} key={shows(error) ? "error" : "hint"} dir="auto" aria-live={shows(error) ? "polite" : undefined}>
+          <p
+            className="ui-tac__message"
+            id={messageId}
+            key={shows(error) ? "error" : "hint"}
+            dir="auto"
+            aria-live={shows(error) ? "polite" : undefined}
+          >
             {message}
           </p>
           {showCount && (
@@ -245,14 +277,34 @@ const shows = (v: ReactNode) => v != null && typeof v !== "boolean" && v !== "";
 /* Icons: Hugeicons Free (MIT), drawn at 16px */
 function ExpandIcon() {
   return (
-    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg
+      viewBox="0 0 24 24"
+      width="16"
+      height="16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.6"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
       <path d="M16.5 3h4.5v4.5M21 3l-6 6M7.5 21H3v-4.5M3 21l6-6" />
     </svg>
   );
 }
 function CollapseIcon() {
   return (
-    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg
+      viewBox="0 0 24 24"
+      width="16"
+      height="16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.6"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
       <path d="M14.5 5v4.5H19M14.5 9.5 20 4M9.5 19v-4.5H5M9.5 14.5 4 20" />
     </svg>
   );

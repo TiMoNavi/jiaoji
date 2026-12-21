@@ -1,4 +1,4 @@
-import { PixelAvatar } from "../avatar-art";
+import { DefaultAvatar } from "../avatar-art";
 import { dataOf } from "../model";
 import { DraftMark, Icon, Img, Mesh } from "../parts";
 import type { AboutItem, AboutProps, BlockProps, CoverItem, CoverProps } from "../types";
@@ -76,7 +76,7 @@ export function Cover({ section, ctx, variant, props }: BlockProps) {
 /**
  * 关于我（版式参考模板的“关于”）：有照片时左边是照片、右边是文字；
  * 基本信息是“标签：内容”的圆点列表，“现在在做”用斜体职位，标签是淡紫底，座右铭是淡紫提示框。
- * 没有头像照片时用默认头像（像素风小人）占位，版式不变。
+ * 没有头像照片时用长方形卡通默认图占位，版式不变。
  */
 export function About({ section, ctx, props }: BlockProps) {
   const p = props as AboutProps;
@@ -94,8 +94,8 @@ export function About({ section, ctx, props }: BlockProps) {
           <Img image={portrait} ctx={ctx} />
         </figure>
       ) : (
-        <figure className="jp-bio-portrait jp-bio-portrait-art" data-placeholder="avatar" aria-hidden="true">
-          <PixelAvatar crop="tall" />
+        <figure className="jp-bio-portrait">
+          <DefaultAvatar shape="rect" />
         </figure>
       )}
       <div className="jp-bio">

@@ -2,7 +2,15 @@
 
 import { useCallback, useRef, useState } from "react";
 import { errorText } from "@/src/modules/event/api";
-import { STATUS_TEXT, rejectReason, submitLink, uploadFile, waitParsed, type MaterialStatus } from "@/lib/materials";
+import {
+  STATUS_TEXT,
+  materialProblem,
+  rejectReason,
+  submitLink,
+  uploadFile,
+  waitParsed,
+  type MaterialStatus,
+} from "@/lib/materials";
 
 export type UploadRow = {
   key: number;
@@ -25,14 +33,27 @@ export type UploadRow = {
 export function useUploads() {
   const [rows, setRows] = useState<UploadRow[]>([]);
   const next = useRef(0);
-  const patch = useCallback((key: number, change: Partial<UploadRow>) => setRows((list) => list.map((r) => (r.key === key ? { ...r, ...change } : r))), []);
+  const patch = useCallback(
+    (key: number, change: Partial<UploadRow>) =>
+      setRows((list) => list.map((r) => (r.key === key ? { ...r, ...change } : r))),
+    [],
+  );
 
   /** 解析：每个文件上传完就各自等自己的结果 */
   const watch = useCallback(
     async (key: number, id: string) => {
       try {
-        const [item] = await waitParsed([id], ([m]) => m && patch(key, { status: m.status, text: STATUS_TEXT[m.status], error: m.status === "failed" ? (m.error ?? "没读成") : undefined }));
-        if (item?.status !== "ready" && item?.status !== "failed") patch(key, { text: "还在读，先发给 AI 也行" });
+        const [item] = await waitParsed(
+          [id],
+          ([m]) =>
+            m &&
+            patch(key, {
+              status: m.status,
+              text: STATUS_TEXT[m.status],
+              error: m.status === "failed" ? (m.error ?? "没读成") : undefined,
+            }),
+        );
+        patch(key, { error: materialProblem(item) });
       } catch (failure) {
         patch(key, { error: errorText(failure) });
       }
@@ -46,11 +67,35 @@ export function useUploads() {
         const key = ++next.current;
         const reason = rejectReason(file);
         const isImage = file.type.startsWith("image/");
-        setRows((list) => [...list, { key, kind: (isImage ? "photo" : "file") as UploadRow["kind"], name: file.name, size: file.size, progress: 0, text: reason ?? "上传中", error: reason, preview: isImage && !reason ? URL.createObjectURL(file) : undefined }].slice(-8));
+        setRows((list) =>
+          [
+            ...list,
+            {
+              key,
+              kind: (isImage ? "photo" : "file") as UploadRow["kind"],
+              name: file.name,
+              size: file.size,
+              progress: 0,
+              text: reason ?? "上传中",
+              error: reason,
+              preview: isImage && !reason ? URL.createObjectURL(file) : undefined,
+            },
+          ].slice(-8),
+        );
         if (reason) continue;
-        void uploadFile(file, (done) => patch(key, { progress: done, text: done < 1 ? `上传中 ${Math.round(done * 100)}%` : "已上传，等服务端读" }))
+        void uploadFile(file, (done) =>
+          patch(key, {
+            progress: done,
+            text: done < 1 ? `上传中 ${Math.round(done * 100)}%` : "已上传，等服务端读",
+          }),
+        )
           .then((id) => {
-            patch(key, { progress: 1, materialId: id, status: "uploaded", text: STATUS_TEXT.uploaded });
+            patch(key, {
+              progress: 1,
+              materialId: id,
+              status: "uploaded",
+              text: STATUS_TEXT.uploaded,
+            });
             return watch(key, id);
           })
           .catch((failure) => patch(key, { error: errorText(failure), text: "没传成" }));
@@ -62,7 +107,12 @@ export function useUploads() {
   const addLink = useCallback(
     async (url: string) => {
       const key = ++next.current;
-      setRows((list) => [...list, { key, kind: "link" as const, name: url, size: 0, progress: 1, text: "提交中" }].slice(-8));
+      setRows((list) =>
+        [
+          ...list,
+          { key, kind: "link" as const, name: url, size: 0, progress: 1, text: "提交中" },
+        ].slice(-8),
+      );
       try {
         const id = await submitLink(url);
         patch(key, { materialId: id, status: "uploaded", text: STATUS_TEXT.uploaded });
@@ -74,9 +124,11 @@ export function useUploads() {
     [patch, watch],
   );
 
-  const remove = useCallback((key: number) => setRows((list) => list.filter((r) => r.key !== key)), []);
-  const good = rows.filter((r) => !r.error);
-  /** 还在上传、或还在读：发给 AI 之前最好等一等 */
-  const busy = good.some((r) => r.progress < 1 || !r.status || !["ready", "failed", "withdrawn"].includes(r.status));
+  const remove = useCallback(
+    (key: number) => setRows((list) => list.filter((r) => r.key !== key)),
+    [],
+  );
+  const good = rows.filter((r) => !r.error && r.status === "ready");
+  const busy = rows.some((r) => !r.error && r.status !== "ready");
   return { rows, good, busy, addFiles, addLink, remove };
 }

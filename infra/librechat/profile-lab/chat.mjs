@@ -24,7 +24,8 @@ async function call(path, { method = "GET", body, token, timeout = 30000 } = {})
     signal: AbortSignal.timeout(timeout),
   });
   const raw = await response.text();
-  if (!response.ok) throw new Error(`${method} ${path}: HTTP ${response.status} ${raw.slice(0, 300)}`);
+  if (!response.ok)
+    throw new Error(`${method} ${path}: HTTP ${response.status} ${raw.slice(0, 300)}`);
   return raw;
 }
 const json = (raw) => (raw ? JSON.parse(raw) : {});
@@ -44,7 +45,9 @@ function render(message) {
   const lines = content.map((part, i) => {
     if (part.type === "tool_call") return `  ⚙ ${part.tool_call?.name ?? "tool"}`;
     if (part.type !== "text" || !part.text?.trim()) return null;
-    return i < lastTool ? `  （过程，界面折叠）${part.text.trim().replace(/\n+/g, " ")}` : part.text.trim();
+    return i < lastTool
+      ? `  （过程，界面折叠）${part.text.trim().replace(/\n+/g, " ")}`
+      : part.text.trim();
   });
   return `【AI】\n${lines.filter(Boolean).join("\n")}`;
 }
@@ -62,7 +65,9 @@ if (!text) {
   process.exit(0);
 }
 
-const parentMessageId = history.length ? history[history.length - 1].messageId : "00000000-0000-0000-0000-000000000000";
+const parentMessageId = history.length
+  ? history[history.length - 1].messageId
+  : "00000000-0000-0000-0000-000000000000";
 const payload = {
   text,
   sender: "User",
@@ -74,7 +79,12 @@ const payload = {
   agent_id: agent.id,
   isContinued: false,
 };
-const started = await call("/api/agents/chat/agents", { method: "POST", body: payload, token, timeout: 300000 });
+const started = await call("/api/agents/chat/agents", {
+  method: "POST",
+  body: payload,
+  token,
+  timeout: 300000,
+});
 
 // 新版接口先返回 streamId，再从 stream 读 SSE；旧版直接返回 SSE
 let sse = started;
@@ -90,12 +100,17 @@ for (const event of sse.split(/\r?\n\r?\n/)) {
   const line = event.split(/\r?\n/).find((l) => l.startsWith("data: "));
   if (!line) continue;
   let data;
-  try { data = JSON.parse(line.slice(6)); } catch { continue; }
+  try {
+    data = JSON.parse(line.slice(6));
+  } catch {
+    continue;
+  }
   if (data.final) {
     payload.conversationId = data.conversation?.conversationId ?? payload.conversationId;
     finalId = data.responseMessage?.messageId;
   }
-  if (event.startsWith("event: error") || data.error) console.error("错误：", JSON.stringify(data).slice(0, 500));
+  if (event.startsWith("event: error") || data.error)
+    console.error("错误：", JSON.stringify(data).slice(0, 500));
 }
 
 const convId = payload.conversationId;

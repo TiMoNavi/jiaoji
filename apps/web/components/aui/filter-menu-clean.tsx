@@ -1,6 +1,13 @@
 "use client";
 
-import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from "react";
+import {
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type RefObject,
+} from "react";
 
 /*
  * Filter Menu (Clean) – grouped filters with chips, in a single self-contained file.
@@ -40,7 +47,9 @@ export type FilterMenuProps = {
   className?: string;
 };
 
-type Row = { kind: "group"; group: FilterGroup; gi: number } | { kind: "option"; group: FilterGroup; option: FilterOption; gi: number; oi: number };
+type Row =
+  | { kind: "group"; group: FilterGroup; gi: number }
+  | { kind: "option"; group: FilterGroup; option: FilterOption; gi: number; oi: number };
 
 /** Gap between chips, in px – matches the CSS */
 const CHIP_GAP = 4;
@@ -61,12 +70,16 @@ export function FilterMenu({
     .map((g) => ({
       ...g,
       label: String(g.label ?? ""),
-      options: (Array.isArray(g.options) ? g.options : []).filter((o): o is FilterOption => !!o && typeof o === "object").map((o) => ({ ...o, label: String(o.label ?? "") })),
+      options: (Array.isArray(g.options) ? g.options : [])
+        .filter((o): o is FilterOption => !!o && typeof o === "object")
+        .map((o) => ({ ...o, label: String(o.label ?? "") })),
     }));
   const uid = useId();
   const [inner, setInner] = useState<FilterValue>(defaultValue);
   const picked = value ?? inner;
-  const [open, setOpen] = useState<Set<string>>(() => new Set(defaultOpen ?? groups.slice(0, 1).map((g) => g.id)));
+  const [open, setOpen] = useState<Set<string>>(
+    () => new Set(defaultOpen ?? groups.slice(0, 1).map((g) => g.id)),
+  );
   const [focus, setFocus] = useState<string | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const chipsInner = useRef<HTMLDivElement>(null);
@@ -97,7 +110,12 @@ export function FilterMenu({
   const seen = new Set<string>();
   const chips = groups.flatMap((g) =>
     g.options
-      .filter((o) => isOn(g.id, o.id) && !seen.has(`${g.id}\u0000${o.id}`) && !!seen.add(`${g.id}\u0000${o.id}`))
+      .filter(
+        (o) =>
+          isOn(g.id, o.id) &&
+          !seen.has(`${g.id}\u0000${o.id}`) &&
+          !!seen.add(`${g.id}\u0000${o.id}`),
+      )
       .map((o) => ({ group: g, option: o, label: `${g.chipPrefix ?? ""}${o.label}` })),
   );
   const chipKey = chips.map((c) => `${c.group.id}:${c.option.id}:${c.label}`).join("|");
@@ -112,7 +130,8 @@ export function FilterMenu({
       const widths = [...list.children].map((el) => (el as HTMLElement).offsetWidth + CHIP_GAP);
       const more = widths.pop() ?? 0;
       const style = getComputedStyle(row);
-      const room = row.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) + CHIP_GAP;
+      const room =
+        row.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) + CHIP_GAP;
       let used = 0;
       let n = 0;
       for (; n < widths.length; n++) {
@@ -135,7 +154,9 @@ export function FilterMenu({
   // Keys come from positions, so groups or options that share an id stay reachable
   const rows: Row[] = groups.flatMap((g, gi) => [
     { kind: "group", group: g, gi } as Row,
-    ...(open.has(g.id) ? g.options.map((o, oi) => ({ kind: "option", group: g, option: o, gi, oi }) as Row) : []),
+    ...(open.has(g.id)
+      ? g.options.map((o, oi) => ({ kind: "option", group: g, option: o, gi, oi }) as Row)
+      : []),
   ]);
   const keyOf = (r: Row) => (r.kind === "group" ? `g:${r.gi}` : `o:${r.gi}:${r.oi}`);
 
@@ -149,7 +170,9 @@ export function FilterMenu({
     const row = rows[i];
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
-      const next = rows[Math.max(0, Math.min(rows.length - 1, i + (e.key === "ArrowDown" ? 1 : -1)))] ?? rows[0];
+      const next =
+        rows[Math.max(0, Math.min(rows.length - 1, i + (e.key === "ArrowDown" ? 1 : -1)))] ??
+        rows[0];
       moveTo(keyOf(next));
     } else if (e.key === "Home" || e.key === "End") {
       e.preventDefault();
@@ -180,14 +203,24 @@ export function FilterMenu({
         <span className="ui-fmc__title" dir="auto" title={title}>
           {title}
         </span>
-        <button type="button" className="ui-fmc__clear" disabled={chips.length === 0} onClick={() => commit({})}>
+        <button
+          type="button"
+          className="ui-fmc__clear"
+          disabled={chips.length === 0}
+          onClick={() => commit({})}
+        >
           Clear all
         </button>
       </div>
 
       {/* Active filters on one line – the box glides to its new height as the line appears or goes */}
       <div className="ui-fmc__chips-outer" ref={chipsOuter}>
-        <div className="ui-fmc__chips" ref={chipsInner} data-empty={chips.length === 0 || undefined} aria-live="polite">
+        <div
+          className="ui-fmc__chips"
+          ref={chipsInner}
+          data-empty={chips.length === 0 || undefined}
+          aria-live="polite"
+        >
           {/* Hidden copy, only to measure how many chips fit on the line */}
           <div className="ui-fmc__measure" ref={measure} aria-hidden="true">
             {chips.map((c, i) => (
@@ -203,7 +236,12 @@ export function FilterMenu({
               <span className="ui-fmc__chip-label" dir="auto" title={c.label}>
                 {c.label}
               </span>
-              <button type="button" className="ui-fmc__chip-x" aria-label={`Remove ${c.label}`} onClick={() => toggle(c.group.id, c.option.id)}>
+              <button
+                type="button"
+                className="ui-fmc__chip-x"
+                aria-label={`Remove ${c.label}`}
+                onClick={() => toggle(c.group.id, c.option.id)}
+              >
                 <svg viewBox="0 0 16 16" aria-hidden="true">
                   <path d="M4.5 4.5l7 7M11.5 4.5l-7 7" />
                 </svg>
@@ -227,10 +265,15 @@ export function FilterMenu({
       <div className="ui-fmc__groups" ref={listRef} onKeyDown={onKeyDown}>
         {groups.map((g, gi) => {
           const isOpen = open.has(g.id);
-          const count = new Set(pickedIn(g.id).filter((id) => g.options.some((o) => o.id === id))).size;
+          const count = new Set(pickedIn(g.id).filter((id) => g.options.some((o) => o.id === id)))
+            .size;
           const gKey = `g:${gi}`;
           return (
-            <section key={`${g.id}#${gi}`} className="ui-fmc__group" data-open={isOpen ? "" : undefined}>
+            <section
+              key={`${g.id}#${gi}`}
+              className="ui-fmc__group"
+              data-open={isOpen ? "" : undefined}
+            >
               <button
                 type="button"
                 className="ui-fmc__group-head"
@@ -247,7 +290,9 @@ export function FilterMenu({
                 <span className="ui-fmc__group-label" dir="auto" title={g.label}>
                   {g.label}
                 </span>
-                <span className="ui-fmc__group-count">{g.options.length.toLocaleString("en-US")}</span>
+                <span className="ui-fmc__group-count">
+                  {g.options.length.toLocaleString("en-US")}
+                </span>
                 <span className="ui-fmc__group-picked" aria-live="polite">
                   {count > 0 && (
                     <span key={count} className="ui-fmc__roll">

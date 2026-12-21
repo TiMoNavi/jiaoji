@@ -1,6 +1,15 @@
 "use client";
 
-import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type Ref } from "react";
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+  type Ref,
+} from "react";
 
 /*
  * Select – a single self-contained file, clean style.
@@ -80,7 +89,13 @@ export function Select({
 
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
-  const [place, setPlace] = useState<{ top: number; left: number; width: number; maxHeight: number; up: boolean } | null>(null);
+  const [place, setPlace] = useState<{
+    top: number;
+    left: number;
+    width: number;
+    maxHeight: number;
+    up: boolean;
+  } | null>(null);
   const [glow, setGlow] = useState<{ top: number; height: number } | null>(null);
 
   const trigger = useRef<HTMLButtonElement | null>(null);
@@ -98,7 +113,8 @@ export function Select({
     return -1;
   };
   const step = (from: number, dir: 1 | -1) => {
-    for (let i = from + dir; i >= 0 && i < options.length; i += dir) if (!options[i].disabled) return i;
+    for (let i = from + dir; i >= 0 && i < options.length; i += dir)
+      if (!options[i].disabled) return i;
     return from;
   };
 
@@ -135,7 +151,13 @@ export function Select({
     const up = below < Math.min(want, 160) && above > below;
     const width = Math.max(r.width, 180);
     const left = Math.min(Math.max(edge, r.left), window.innerWidth - width - edge);
-    setPlace({ top: up ? r.top - gap : r.bottom + gap, left, width, maxHeight: Math.max(120, Math.min(288, up ? above : below)), up });
+    setPlace({
+      top: up ? r.top - gap : r.bottom + gap,
+      left,
+      width,
+      maxHeight: Math.max(120, Math.min(288, up ? above : below)),
+      up,
+    });
   };
 
   useLayoutEffect(() => {
@@ -182,7 +204,9 @@ export function Select({
     typed.current.at = now;
     const q = typed.current.text.toLowerCase();
     const start = open ? active : options.findIndex((o) => o.value === value);
-    const order = [...options.keys()].map((k) => (k + start + (q.length === 1 ? 1 : 0) + options.length) % options.length);
+    const order = [...options.keys()].map(
+      (k) => (k + start + (q.length === 1 ? 1 : 0) + options.length) % options.length,
+    );
     const hit = order.find((i) => enabled(i) && options[i].label.toLowerCase().startsWith(q));
     if (hit === undefined) return;
     if (open) setActive(hit);
@@ -270,7 +294,9 @@ export function Select({
         aria-controls={listId}
         aria-activedescendant={open && active >= 0 ? optionId(active) : undefined}
         aria-label={ariaLabel}
-        aria-labelledby={ariaLabel ? undefined : label != null ? `${labelId} ${triggerId}` : undefined}
+        aria-labelledby={
+          ariaLabel ? undefined : label != null ? `${labelId} ${triggerId}` : undefined
+        }
         aria-describedby={message ? messageId : undefined}
         aria-invalid={invalid || undefined}
         aria-required={required || undefined}
@@ -298,13 +324,29 @@ export function Select({
           className="ui-selc__list"
           role="listbox"
           aria-labelledby={label != null ? labelId : undefined}
-          aria-label={label == null ? ariaLabel ?? placeholder : undefined}
+          aria-label={label == null ? (ariaLabel ?? placeholder) : undefined}
           popover="manual"
           data-up={place?.up || undefined}
-          style={place ? { top: place.up ? undefined : place.top, bottom: place.up ? window.innerHeight - place.top : undefined, left: place.left, width: place.width, maxHeight: place.maxHeight } : undefined}
+          style={
+            place
+              ? {
+                  top: place.up ? undefined : place.top,
+                  bottom: place.up ? window.innerHeight - place.top : undefined,
+                  left: place.left,
+                  width: place.width,
+                  maxHeight: place.maxHeight,
+                }
+              : undefined
+          }
           onPointerLeave={() => setActive(-1)}
         >
-          {glow && <span className="ui-selc__glow" aria-hidden="true" style={{ transform: `translateY(${glow.top}px)`, height: glow.height }} />}
+          {glow && (
+            <span
+              className="ui-selc__glow"
+              aria-hidden="true"
+              style={{ transform: `translateY(${glow.top}px)`, height: glow.height }}
+            />
+          )}
           {options.map((o, i) => (
             <div
               key={o.value}
@@ -336,7 +378,12 @@ export function Select({
         </div>
       )}
       {message && (
-        <p className="ui-selc__message" id={messageId} key={shows(error) ? "error" : "hint"} aria-live={shows(error) ? "polite" : undefined}>
+        <p
+          className="ui-selc__message"
+          id={messageId}
+          key={shows(error) ? "error" : "hint"}
+          aria-live={shows(error) ? "polite" : undefined}
+        >
           {message}
         </p>
       )}
@@ -351,14 +398,34 @@ const shows = (v: ReactNode) => v != null && typeof v !== "boolean" && v !== "";
 /* Icons: Hugeicons Free (MIT) */
 function ChevronIcon() {
   return (
-    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg
+      viewBox="0 0 24 24"
+      width="14"
+      height="14"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
       <path d="m7 10 5 5 5-5" />
     </svg>
   );
 }
 function CheckIcon() {
   return (
-    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg
+      viewBox="0 0 24 24"
+      width="14"
+      height="14"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
       <path className="ui-selc__tick" d="M5 12.5 9.5 17 19 7" pathLength={1} />
     </svg>
   );

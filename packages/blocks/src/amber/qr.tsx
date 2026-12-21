@@ -28,7 +28,13 @@ export function QrList({ codes }: { codes: AmberContact["qrCodes"] }) {
                 dialog.current?.showModal();
               }}
             >
-                            <img className="qr-image" src={code.image.src} alt={code.image.alt ?? ""} loading="lazy" decoding="async" />
+              <img
+                className="qr-image"
+                src={code.image.src}
+                alt={code.image.alt ?? ""}
+                loading="lazy"
+                decoding="async"
+              />
             </button>
           </li>
         ))}

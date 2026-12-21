@@ -1,7 +1,17 @@
 "use client";
 
 import { useState, type KeyboardEvent } from "react";
-import { FileText, Link2, Mail, MessageCircle, PenLine, Phone, Plus, Upload, X } from "lucide-react";
+import {
+  FileText,
+  Link2,
+  Mail,
+  MessageCircle,
+  PenLine,
+  Phone,
+  Plus,
+  Upload,
+  X,
+} from "lucide-react";
 import { checkContactValue } from "@jiaoji/schema";
 import type { ContactKind } from "@jiaoji/schema";
 import { api } from "@/src/modules/event/api";
@@ -10,7 +20,14 @@ import { rejectReason } from "@/lib/materials";
 
 /* ---------- 做过的东西：简历、GitHub、链接、其他，全部选填 ---------- */
 
-export type Materials = { resume: string; /** 选中的简历文件：进场结束时真的上传 */ resumeFile?: File; repos: string[]; repoDraft: string; link: string; other: string };
+export type Materials = {
+  resume: string;
+  /** 选中的简历文件：进场结束时真的上传 */ resumeFile?: File;
+  repos: string[];
+  repoDraft: string;
+  link: string;
+  other: string;
+};
 
 export const noMaterials: Materials = { resume: "", repos: [], repoDraft: "", link: "", other: "" };
 
@@ -18,12 +35,22 @@ export function materialList(m: Materials) {
   return [m.resume, ...m.repos, m.repoDraft.trim(), m.link.trim(), m.other.trim()].filter(Boolean);
 }
 
-export function MaterialsForm({ value, onChange }: { value: Materials; onChange: (next: Materials) => void }) {
+export function MaterialsForm({
+  value,
+  onChange,
+}: {
+  value: Materials;
+  onChange: (next: Materials) => void;
+}) {
   const set = (patch: Partial<Materials>) => onChange({ ...value, ...patch });
 
   const addRepo = () => {
     const repo = value.repoDraft.trim();
-    if (repo) set({ repos: value.repos.includes(repo) ? value.repos : [...value.repos, repo], repoDraft: "" });
+    if (repo)
+      set({
+        repos: value.repos.includes(repo) ? value.repos : [...value.repos, repo],
+        repoDraft: "",
+      });
   };
   // 在 GitHub 里按回车：把这个仓库记下，接着可以贴下一个
   const onRepoKey = (e: KeyboardEvent<HTMLInputElement>) => {
@@ -41,12 +68,22 @@ export function MaterialsForm({ value, onChange }: { value: Materials; onChange:
           <Upload aria-hidden />
           <span>{value.resume || "上传 PDF、Word 或 Markdown"}</span>
         </span>
-        <input type="file" className="tp-hidden-file" accept=".pdf,.docx,.md,.txt,.html" aria-label="上传简历" onChange={(e) => {
+        <input
+          type="file"
+          className="tp-hidden-file"
+          accept=".pdf,.docx,.md,.txt,.html"
+          aria-label="上传简历"
+          onChange={(e) => {
             const file = e.target.files?.[0];
             const reason = file ? rejectReason(file) : undefined;
-            set(file && !reason ? { resume: file.name, resumeFile: file } : { resume: "", resumeFile: undefined });
+            set(
+              file && !reason
+                ? { resume: file.name, resumeFile: file }
+                : { resume: "", resumeFile: undefined },
+            );
             if (reason) window.alert(reason);
-          }} />
+          }}
+        />
       </label>
 
       <div className="tp-tile tp-tile-github" data-on={value.repos.length || undefined}>
@@ -58,7 +95,11 @@ export function MaterialsForm({ value, onChange }: { value: Materials; onChange:
             {value.repos.map((repo) => (
               <li key={repo}>
                 <span>{repo.replace(/^https?:\/\/(www\.)?github\.com\//, "")}</span>
-                <button type="button" aria-label={`去掉 ${repo}`} onClick={() => set({ repos: value.repos.filter((r) => r !== repo) })}>
+                <button
+                  type="button"
+                  aria-label={`去掉 ${repo}`}
+                  onClick={() => set({ repos: value.repos.filter((r) => r !== repo) })}
+                >
                   <X aria-hidden />
                 </button>
               </li>
@@ -68,7 +109,14 @@ export function MaterialsForm({ value, onChange }: { value: Materials; onChange:
           <p>放几个你得意的仓库</p>
         )}
         <span className="tp-tile-field">
-          <input value={value.repoDraft} onChange={(e) => set({ repoDraft: e.target.value })} onKeyDown={onRepoKey} placeholder={value.repos.length ? "再贴一个仓库" : "贴仓库链接"} inputMode="url" aria-label="GitHub 仓库或主页链接" />
+          <input
+            value={value.repoDraft}
+            onChange={(e) => set({ repoDraft: e.target.value })}
+            onKeyDown={onRepoKey}
+            placeholder={value.repos.length ? "再贴一个仓库" : "贴仓库链接"}
+            inputMode="url"
+            aria-label="GitHub 仓库或主页链接"
+          />
           {value.repoDraft.trim() && (
             <button type="button" aria-label="添加这个仓库" onClick={addRepo}>
               <Plus aria-hidden />
@@ -82,14 +130,26 @@ export function MaterialsForm({ value, onChange }: { value: Materials; onChange:
         <b>作品链接</b>
         <p>个人网站、作品集、文章</p>
         <span className="tp-tile-field">
-          <input value={value.link} onChange={(e) => set({ link: e.target.value })} placeholder="https://" inputMode="url" aria-label="作品链接" />
+          <input
+            value={value.link}
+            onChange={(e) => set({ link: e.target.value })}
+            placeholder="https://"
+            inputMode="url"
+            aria-label="作品链接"
+          />
         </span>
       </label>
 
       <label className="tp-tile tp-tile-other" data-on={value.other.trim() || undefined}>
         <PenLine className="tp-tile-icon" aria-hidden />
         <b>其他</b>
-        <textarea value={value.other} onChange={(e) => set({ other: e.target.value })} placeholder="得过的奖、正在做的事" rows={2} aria-label="其他" />
+        <textarea
+          value={value.other}
+          onChange={(e) => set({ other: e.target.value })}
+          placeholder="得过的奖、正在做的事"
+          rows={2}
+          aria-label="其他"
+        />
       </label>
     </div>
   );
@@ -98,16 +158,40 @@ export function MaterialsForm({ value, onChange }: { value: Materials; onChange:
 /* ---------- 联系方式：必填一个（建议微信），由界面直接存给本人的联系方式面板，不经过 AI ---------- */
 
 const KINDS = [
-  { id: "wechat", api: "wechat_id", label: "微信", icon: MessageCircle, placeholder: "输入微信号", mode: "text" },
-  { id: "phone", api: "phone", label: "手机号", icon: Phone, placeholder: "输入手机号", mode: "tel" },
+  {
+    id: "wechat",
+    api: "wechat_id",
+    label: "微信",
+    icon: MessageCircle,
+    placeholder: "输入微信号",
+    mode: "text",
+  },
+  {
+    id: "phone",
+    api: "phone",
+    label: "手机号",
+    icon: Phone,
+    placeholder: "输入手机号",
+    mode: "tel",
+  },
   { id: "email", api: "email", label: "邮箱", icon: Mail, placeholder: "输入邮箱", mode: "email" },
-] as const satisfies readonly { id: string; api: ContactKind; label: string; icon: unknown; placeholder: string; mode: string }[];
+] as const satisfies readonly {
+  id: string;
+  api: ContactKind;
+  label: string;
+  icon: unknown;
+  placeholder: string;
+  mode: string;
+}[];
 
 type Kind = (typeof KINDS)[number]["id"];
 
 export type Contacts = Record<Kind, string>;
 
 export const noContacts: Contacts = { wechat: "", phone: "", email: "" };
+
+export type ContactQrFiles = { wechat: File | null; social: File | null };
+export const noContactQrFiles: ContactQrFiles = { wechat: null, social: null };
 
 const filled = (c: Contacts, kind: Kind) => !!c[kind].trim();
 
@@ -141,7 +225,31 @@ export async function saveContacts(c: Contacts): Promise<string[]> {
   return problems;
 }
 
-export function ContactForm({ value, onChange }: { value: Contacts; onChange: (next: Contacts) => void }) {
+export async function saveContactQrFiles(files: ContactQrFiles): Promise<string[]> {
+  const problems: string[] = [];
+  for (const kind of ["wechat", "social"] as const) {
+    const file = files[kind];
+    if (!file) continue;
+    try {
+      await api(`/me/contact-qrs/${kind}`, "PUT", file);
+    } catch (error) {
+      problems.push(`${kind === "wechat" ? "微信二维码" : "社交媒体二维码"}：${error instanceof Error ? error.message : "没存上"}`);
+    }
+  }
+  return problems;
+}
+
+export function ContactForm({
+  value,
+  onChange,
+  qrFiles,
+  onQrFilesChange,
+}: {
+  value: Contacts;
+  onChange: (next: Contacts) => void;
+  qrFiles: ContactQrFiles;
+  onQrFilesChange: (next: ContactQrFiles) => void;
+}) {
   const [kind, setKind] = useState<Kind>("wechat");
   const current = KINDS.find((k) => k.id === kind)!;
   const problem = contactProblem(value);
@@ -150,7 +258,13 @@ export function ContactForm({ value, onChange }: { value: Contacts; onChange: (n
     <div className="tp-contact">
       <div className="tp-kinds" role="group" aria-label="联系方式类型">
         {KINDS.map(({ id, label, icon: Icon }) => (
-          <button key={id} type="button" aria-pressed={kind === id} data-filled={filled(value, id) || undefined} onClick={() => setKind(id)}>
+          <button
+            key={id}
+            type="button"
+            aria-pressed={kind === id}
+            data-filled={filled(value, id) || undefined}
+            onClick={() => setKind(id)}
+          >
             <Icon aria-hidden />
             {label}
             {id === "wechat" && <small className="tp-kind-tip">建议</small>}
@@ -158,12 +272,52 @@ export function ContactForm({ value, onChange }: { value: Contacts; onChange: (n
         ))}
       </div>
 
-      <input key={kind} className="tp-field" value={value[kind]} onChange={(e) => onChange({ ...value, [kind]: e.target.value })} placeholder={current.placeholder} inputMode={current.mode} aria-label={current.placeholder} autoComplete="off" />
+      <input
+        key={kind}
+        className="tp-field"
+        value={value[kind]}
+        onChange={(e) => onChange({ ...value, [kind]: e.target.value })}
+        placeholder={current.placeholder}
+        inputMode={current.mode}
+        aria-label={current.placeholder}
+        autoComplete="off"
+      />
       {problem && (
         <p className="tp-contact-problem" role="alert">
           {problem}
         </p>
       )}
+      <div className="tp-contact-qrs">
+        {([
+          ["wechat", "微信二维码", "让别人扫码添加你的微信"],
+          ["social", "社交媒体二维码", "小红书、抖音、微博等"],
+        ] as const).map(([id, title, hint]) => (
+          <label className="tp-contact-qr" key={id} data-on={qrFiles[id] ? "true" : undefined}>
+            <input
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              aria-label={`上传${title}`}
+              onChange={(event) => {
+                const file = event.target.files?.[0] ?? null;
+                if (file && !["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+                  window.alert("请选择 JPG、PNG 或 WebP 图片");
+                  event.target.value = "";
+                  return;
+                }
+                if (file && file.size > 1024 * 1024) {
+                  window.alert("图片不能超过 1MB");
+                  event.target.value = "";
+                  return;
+                }
+                onQrFilesChange({ ...qrFiles, [id]: file });
+              }}
+            />
+            <span className="tp-contact-qr-icon"><Upload aria-hidden /></span>
+            <b>{title}</b>
+            <small>{qrFiles[id]?.name ?? hint}</small>
+          </label>
+        ))}
+      </div>
     </div>
   );
 }

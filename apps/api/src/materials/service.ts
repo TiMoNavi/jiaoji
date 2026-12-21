@@ -12,7 +12,7 @@ import type { Db } from "@jiaoji/db";
 import { canSee, usableFor } from "@jiaoji/policy";
 import { AgeBand, AiUse, DOMAIN_EVENTS, MaterialSummary } from "@jiaoji/schema";
 import type { MaterialStatus as MaterialStatusSchema } from "@jiaoji/schema";
-import { and, asc, count, desc, eq, gt, gte, lt, ne } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, gte, lt, ne, or } from "drizzle-orm";
 import { z } from "zod";
 import { AppError } from "../app";
 import { LinkError, normalizeLink } from "./fetch";
@@ -32,6 +32,10 @@ const cacheTime = 24 * 60 * 60 * 1000;
 const locator = z.record(z.string(), z.unknown());
 const photoMeta = z.object({ blocks: z.array(z.string()).max(3), focus: z.string() });
 const uuidPattern = /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i;
+
+// 文件签发直传表单时就有 uploaded 记录，传输中断时甚至没有对象。
+// 等工作进程确认接手后再让 AI 看见文件。链接提交时已经有可用的 URL。
+export const submittedForAI = or(ne(materials.status, "uploaded"), eq(materials.kind, "link"));
 
 export function createMaterialService(deps: {
   db: Db;
@@ -150,7 +154,13 @@ export function createMaterialService(deps: {
     const rows = await db
       .select()
       .from(materials)
-      .where(and(eq(materials.userId, owner.userId), ne(materials.status, "withdrawn")))
+      .where(
+        and(
+          eq(materials.userId, owner.userId),
+          ne(materials.status, "withdrawn"),
+          ai ? submittedForAI : undefined,
+        ),
+      )
       .orderBy(desc(materials.createdAt));
     return Promise.all(
       rows
@@ -233,10 +243,43 @@ export function createMaterialService(deps: {
     };
   }
 
+  async function avatarImage(owner: MaterialOwner, id: string) {
+    const row = await rowFor(owner, id, true);
+    if (row.kind !== "photo" || row.status !== "ready")
+      throw new AppError("conflict", "这张照片尚未就绪");
+    const [image] = await db.select().from(media).where(eq(media.materialId, id));
+    if (!image) throw new AppError("not_found", "未找到照片");
+    if (image.moderation === "reject")
+      throw new AppError("forbidden", "这张照片未通过内容检查，不能用作头像");
+    const variants = z
+      .object({
+        variants: z.array(z.object({ width: z.number().int().positive(), key: z.string() })),
+      })
+      .parse(image.variants)
+      .variants.toSorted((a, b) => a.width - b.width);
+    for (const variant of variants) {
+      if (!variant.key.startsWith(`media/${id}/`)) throw new AppError("not_found", "未找到照片");
+      try {
+        const bytes = await storage.read(variant.key, 256 * 1024);
+        return {
+          bytes,
+          contentType: "image/webp" as const,
+          filename: row.title,
+          description: image.alt || image.caption || undefined,
+          face_count: image.faceCount ?? 0,
+        };
+      } catch (error) {
+        if (!(error instanceof AppError) || error.code !== "payload_too_large") throw error;
+      }
+    }
+    throw new AppError("payload_too_large", "照片处理后的头像仍超过 256KB");
+  }
+
   return {
     list,
     read,
     describe,
+    avatarImage,
     async createUpload(
       owner: MaterialOwner,
       input: {
@@ -478,6 +521,7 @@ export function createMaterialService(deps: {
             };
           } else {
             pages = (await parser.document(bytes, row.mime)).pages;
+            if (!pages.some((page) => page.text.trim())) throw new Error("未能从文档中提取正文");
             await setStatus(row, "parsing");
           }
         }

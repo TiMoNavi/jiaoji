@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useState } from "react";
 import type { PersonBrief, PersonDetail, UiDirective } from "@jiaoji/schema";
 import {
   CompareTableView,
@@ -23,9 +23,9 @@ export const isPeopleDirective = (d: { tool?: unknown }): d is PeopleDirective =
   PEOPLE_TOOLS.includes(d.tool as never);
 
 /**
- * 渲染找人相关的 ui.directive：简卡、详情（在对话中间以对话框打开，不离开对话）、对比表、
+ * 渲染找人相关的 ui.directive：简卡、详情（在对话上方打开画像）、对比表、
  * “我理解的需求”、候选夹。选择题（ui.ask_choice）仍由对话页自己的选项卡处理。
- * 用户的点击通过 `say` 作为下一条用户消息回到对话；详情通过 `load` 直接请求 REST，不经过模型。
+ * 修改找人条件通过 `say` 回到对话。打开详情和起草介绍直接使用所选人员的 ID。
  */
 export function PeopleDirectiveView({
   directive,
@@ -39,17 +39,26 @@ export function PeopleDirectiveView({
   const [opened, setOpened] = useState<PersonBrief | undefined>(
     directive.tool === "ui.open_person" ? directive.args.person : undefined,
   );
-  const open = useCallback((person: PersonBrief) => setOpened(person), []);
-  const actions: PeopleActions = { say, open };
-  const detail = (
+  const [draft, setDraft] = useState(
+    directive.tool === "ui.open_person" ? directive.args.intro_draft : undefined,
+  );
+  const actions: PeopleActions = {
+    open(person) {
+      setDraft(undefined);
+      setOpened(person);
+    },
+    introduce(person) {
+      setDraft({ draft_id: person.id, note: person.opener ?? "" });
+      setOpened(person);
+    },
+  };
+  const detail = opened && (
     <PersonDetailDialog
       person={opened}
       {...(directive.tool === "ui.open_person" && directive.args.focus
         ? { focus: directive.args.focus }
         : {})}
-      {...(directive.tool === "ui.open_person" && directive.args.intro_draft
-        ? { introDraft: directive.args.intro_draft }
-        : {})}
+      {...(draft ? { introDraft: draft } : {})}
       load={load}
       onClose={() => setOpened(undefined)}
       actions={actions}

@@ -68,7 +68,9 @@ export function IconButton({
 const VARIANTS = ["ghost", "secondary", "primary"];
 
 const isHugeIcon = (icon: unknown): icon is HugeIcon =>
-  Array.isArray(icon) && icon.length > 0 && icon.every((part) => Array.isArray(part) && typeof part[0] === "string");
+  Array.isArray(icon) &&
+  icon.length > 0 &&
+  icon.every((part) => Array.isArray(part) && typeof part[0] === "string");
 
 /** Draws a Hugeicons icon object as an inline SVG at the button's stroke; anything else is shown as it is */
 function Glyph({ icon }: { icon: ReactNode | HugeIcon }) {
@@ -76,7 +78,11 @@ function Glyph({ icon }: { icon: ReactNode | HugeIcon }) {
   return (
     <svg viewBox="0 0 24 24" fill="none" focusable="false">
       {icon.map(([tag, { key, ...attrs }], i) =>
-        createElement(tag, { ...attrs, key: String(key ?? i), ...("strokeWidth" in attrs ? { strokeWidth: STROKE } : null) }),
+        createElement(tag, {
+          ...attrs,
+          key: String(key ?? i),
+          ...("strokeWidth" in attrs ? { strokeWidth: STROKE } : null),
+        }),
       )}
     </svg>
   );

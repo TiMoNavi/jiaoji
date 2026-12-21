@@ -38,7 +38,7 @@ export function ProfileView({ data, meter, why, actions }: Props) {
           </p>
         )}
         {meter && (
-          <div className="tp-cover-meter" aria-label={`画像完成 ${percent}%`}>
+          <div className="tp-cover-meter" aria-label={`主页内容填写 ${percent}%`}>
             <i style={{ width: `${percent}%` }} />
             <span>{percent}%</span>
           </div>
@@ -95,7 +95,10 @@ export function ProfileView({ data, meter, why, actions }: Props) {
             <ul className="tp-contacts">
               {data.contacts.map((c, i) => (
                 <li key={`${c.kind}-${i}`}>
-                  <span>{CONTACT_NAME[c.kind] ?? c.kind}{c.label && ` · ${c.label}`}</span>
+                  <span>
+                    {CONTACT_NAME[c.kind] ?? c.kind}
+                    {c.label && ` · ${c.label}`}
+                  </span>
                   <b>{c.value}</b>
                   {c.audience && <small>{AUDIENCE_NAME[c.audience] ?? c.audience}</small>}
                 </li>
@@ -112,10 +115,27 @@ export function ProfileView({ data, meter, why, actions }: Props) {
   );
 }
 
-const CONTACT_NAME: Record<string, string> = { wechat_id: "微信号", phone: "手机号", email: "邮箱" };
-const AUDIENCE_NAME: Record<string, string> = { public: "所有人可见", event: "同一场活动的人可见", connected: "互相同意后可见", owner: "只有我" };
+const CONTACT_NAME: Record<string, string> = {
+  wechat_id: "微信号",
+  phone: "手机号",
+  email: "邮箱",
+};
+const AUDIENCE_NAME: Record<string, string> = {
+  public: "所有人可见",
+  event: "同一场活动的人可见",
+  connected: "互相同意后可见",
+  owner: "只有我",
+};
 
-function Chapter({ index, title, children }: { index: string; title: string; children: ReactNode }) {
+function Chapter({
+  index,
+  title,
+  children,
+}: {
+  index: string;
+  title: string;
+  children: ReactNode;
+}) {
   return (
     <div className="tp-chapter">
       <h2>
@@ -127,17 +147,37 @@ function Chapter({ index, title, children }: { index: string; title: string; chi
   );
 }
 
-function Block({ title, value, lines, children }: { title: string; value?: string; lines: number[]; children: ReactNode }) {
+function Block({
+  title,
+  value,
+  lines,
+  children,
+}: {
+  title: string;
+  value?: string;
+  lines: number[];
+  children: ReactNode;
+}) {
   return (
     <section className="tp-block" data-filled={value ? true : undefined}>
       <h3>{title}</h3>
       <AnimatePresence mode="wait" initial={false}>
         {value ? (
-          <motion.div key={value} initial={{ opacity: 0, y: 14, filter: "blur(10px)" }} animate={{ opacity: 1, y: 0, filter: "blur(0px)" }} transition={{ duration: 0.8, ease: [0.22, 1, 0.36, 1] }}>
+          <motion.div
+            key={value}
+            initial={{ opacity: 0, y: 14, filter: "blur(10px)" }}
+            animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
+            transition={{ duration: 0.8, ease: [0.22, 1, 0.36, 1] }}
+          >
             {children}
           </motion.div>
         ) : (
-          <motion.div key="empty" className="tp-ghost-lines" exit={{ opacity: 0 }} aria-label="还没聊到">
+          <motion.div
+            key="empty"
+            className="tp-ghost-lines"
+            exit={{ opacity: 0 }}
+            aria-label="还没聊到"
+          >
             {lines.map((w, i) => (
               <i key={i} style={{ width: `${w}%` }} />
             ))}
@@ -163,7 +203,9 @@ function Works({ pictures }: { pictures: { name: string; url: string }[] }) {
           </li>
         ))}
       </ul>
-      {at !== null && <Viewer pictures={pictures} index={at} onIndex={setAt} onClose={() => setAt(null)} />}
+      {at !== null && (
+        <Viewer pictures={pictures} index={at} onIndex={setAt} onClose={() => setAt(null)} />
+      )}
     </>
   );
 }

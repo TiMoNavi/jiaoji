@@ -23,7 +23,14 @@ export type GradientTextProps = {
   className?: string;
 };
 
-export function GradientText({ children, colors, speed = 8, sweep = true, as: Tag = "span", className }: GradientTextProps) {
+export function GradientText({
+  children,
+  colors,
+  speed = 8,
+  sweep = true,
+  as: Tag = "span",
+  className,
+}: GradientTextProps) {
   const ref = useRef<HTMLElement>(null);
   const { paused } = useMotionPreference();
   // "idle" – plain text, waiting to be seen; "in" – the color sweeps (or simply is) in

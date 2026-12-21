@@ -11,6 +11,8 @@ export default tseslint.config(
       "**/node_modules/**",
       "**/dist/**",
       "**/.next/**",
+      "**/.next-release/**",
+      "**/.next-avatar-release/**",
       "**/.turbo/**",
       "**/coverage/**",
       "**/next-env.d.ts",

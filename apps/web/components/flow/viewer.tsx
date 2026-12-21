@@ -7,7 +7,17 @@ import { ChevronLeft, ChevronRight, X } from "lucide-react";
 export type Picture = { url: string; name: string };
 
 /** 看大图。几张图时可以左右翻，Esc 关掉。盖在整个页面上，所以挂到 body。 */
-export function Viewer({ pictures, index, onIndex, onClose }: { pictures: Picture[]; index: number; onIndex: (i: number) => void; onClose: () => void }) {
+export function Viewer({
+  pictures,
+  index,
+  onIndex,
+  onClose,
+}: {
+  pictures: Picture[];
+  index: number;
+  onIndex: (i: number) => void;
+  onClose: () => void;
+}) {
   const n = pictures.length;
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
@@ -22,7 +32,13 @@ export function Viewer({ pictures, index, onIndex, onClose }: { pictures: Pictur
   const picture = pictures[index];
   if (!picture) return null;
   return createPortal(
-    <div className="tp-viewer" role="dialog" aria-modal="true" aria-label={`查看 ${picture.name}`} onClick={onClose}>
+    <div
+      className="tp-viewer"
+      role="dialog"
+      aria-modal="true"
+      aria-label={`查看 ${picture.name}`}
+      onClick={onClose}
+    >
       <button type="button" className="tp-viewer-close" aria-label="关闭" onClick={onClose}>
         <X aria-hidden />
       </button>
@@ -36,10 +52,22 @@ export function Viewer({ pictures, index, onIndex, onClose }: { pictures: Pictur
       </figure>
       {n > 1 && (
         <>
-          <button type="button" className="tp-viewer-go" data-side="prev" aria-label="上一张" onClick={(e) => (e.stopPropagation(), onIndex((index - 1 + n) % n))}>
+          <button
+            type="button"
+            className="tp-viewer-go"
+            data-side="prev"
+            aria-label="上一张"
+            onClick={(e) => (e.stopPropagation(), onIndex((index - 1 + n) % n))}
+          >
             <ChevronLeft aria-hidden />
           </button>
-          <button type="button" className="tp-viewer-go" data-side="next" aria-label="下一张" onClick={(e) => (e.stopPropagation(), onIndex((index + 1) % n))}>
+          <button
+            type="button"
+            className="tp-viewer-go"
+            data-side="next"
+            aria-label="下一张"
+            onClick={(e) => (e.stopPropagation(), onIndex((index + 1) % n))}
+          >
             <ChevronRight aria-hidden />
           </button>
         </>

@@ -14,11 +14,23 @@ const PACE = [34, 47, 29, 53];
 
 /** 弹幕：大大小小的词分几层飘过，点一下就选中。鼠标停上去那一层会停住。 */
 export function Danmaku({ words, picked, onPick }: FieldProps) {
-  const lanes = [0, 1, 2, 3].map((lane) => words.map((word, n) => ({ word, n })).filter(({ n }) => n % 4 === lane));
+  const lanes = [0, 1, 2, 3].map((lane) =>
+    words.map((word, n) => ({ word, n })).filter(({ n }) => n % 4 === lane),
+  );
   return (
     <div className="tp-danmaku">
       {lanes.map((lane, i) => (
-        <div key={i} className="tp-lane" style={{ "--speed": `${PACE[i]}s`, "--start": `${-i * 7.3}s`, "--dir": i % 2 ? "reverse" : "normal" } as CSSProperties}>
+        <div
+          key={i}
+          className="tp-lane"
+          style={
+            {
+              "--speed": `${PACE[i]}s`,
+              "--start": `${-i * 7.3}s`,
+              "--dir": i % 2 ? "reverse" : "normal",
+            } as CSSProperties
+          }
+        >
           <div className="tp-lane-track">
             {[0, 1, 2, 3].map((copy) =>
               lane.map(({ word, n }) => {
@@ -33,7 +45,11 @@ export function Danmaku({ words, picked, onPick }: FieldProps) {
                     aria-pressed={picked.includes(word)}
                     aria-hidden={copy > 0 || undefined}
                     tabIndex={copy > 0 ? -1 : 0}
-                    style={{ fontSize: size, marginLeft: GAPS[(n * 3 + i) % GAPS.length], top: LIFTS[(n * 5 + i) % LIFTS.length] }}
+                    style={{
+                      fontSize: size,
+                      marginLeft: GAPS[(n * 3 + i) % GAPS.length],
+                      top: LIFTS[(n * 5 + i) % LIFTS.length],
+                    }}
                     onClick={() => onPick(word)}
                   >
                     {word}
@@ -52,7 +68,17 @@ export function Danmaku({ words, picked, onPick }: FieldProps) {
 export function WordSphere({ words, picked, onPick }: FieldProps) {
   const box = useRef<HTMLDivElement>(null);
   const items = useRef<(HTMLButtonElement | null)[]>([]);
-  const spin = useRef({ x: -0.25, y: 0, vx: 0, vy: 0.0022, dragging: false, moved: 0, px: 0, py: 0, hover: false });
+  const spin = useRef({
+    x: -0.25,
+    y: 0,
+    vx: 0,
+    vy: 0.0022,
+    dragging: false,
+    moved: 0,
+    px: 0,
+    py: 0,
+    hover: false,
+  });
 
   useEffect(() => {
     const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -101,7 +127,9 @@ export function WordSphere({ words, picked, onPick }: FieldProps) {
       className="tp-sphere"
       onPointerEnter={() => (spin.current.hover = true)}
       onPointerLeave={() => Object.assign(spin.current, { hover: false, dragging: false })}
-      onPointerDown={(e) => Object.assign(spin.current, { dragging: true, moved: 0, px: e.clientX, py: e.clientY })}
+      onPointerDown={(e) =>
+        Object.assign(spin.current, { dragging: true, moved: 0, px: e.clientX, py: e.clientY })
+      }
       onPointerUp={() => (spin.current.dragging = false)}
       onPointerMove={(e) => {
         const s = spin.current;

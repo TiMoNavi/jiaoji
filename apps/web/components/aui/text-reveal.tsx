@@ -29,10 +29,23 @@ export type TextRevealProps = {
 };
 
 /** Letters as people see them – a family emoji or a Thai syllable with its marks stays one piece */
-const segmenter = typeof Intl !== "undefined" && "Segmenter" in Intl ? new Intl.Segmenter(undefined, { granularity: "grapheme" }) : null;
-const graphemes = (s: string) => (segmenter ? Array.from(segmenter.segment(s), (x) => x.segment) : Array.from(s));
+const segmenter =
+  typeof Intl !== "undefined" && "Segmenter" in Intl
+    ? new Intl.Segmenter(undefined, { granularity: "grapheme" })
+    : null;
+const graphemes = (s: string) =>
+  segmenter ? Array.from(segmenter.segment(s), (x) => x.segment) : Array.from(s);
 
-export function TextReveal({ text, by = "word", stagger = 40, delay = 0, duration = 700, as: Tag = "p", once = true, className }: TextRevealProps) {
+export function TextReveal({
+  text,
+  by = "word",
+  stagger = 40,
+  delay = 0,
+  duration = 700,
+  as: Tag = "p",
+  once = true,
+  className,
+}: TextRevealProps) {
   const ref = useRef<HTMLElement>(null);
   const [shown, setShown] = useState(false);
 

@@ -130,7 +130,7 @@ export function dataOf<T>(fact: Fact): T {
 }
 
 /**
- * 封面图形旁悬浮的几个标签：优先本人写的标签，其次“能给”，最后经历里的组织。
+ * 封面图形旁悬浮的几个标签：优先本人写的标签，其次“能给”，最后经历里的角色。
  * 只取已有的事实原文（截短），不生成新内容。
  */
 export function pickChips(model: PageModel, max = 3): string[] {
@@ -141,11 +141,9 @@ export function pickChips(model: PageModel, max = 3): string[] {
     return d.kind === "tags" ? (d.tags ?? []) : [];
   });
   const offers = pool("offers").map((f) => String((f.data as { title?: string }).title ?? ""));
-  const orgs = pool("experience").map((f) =>
-    String((f.data as { organization?: string }).organization ?? ""),
-  );
+  const roles = pool("experience").map((f) => String((f.data as { title?: string }).title ?? ""));
   const short = (t: string) => (t.length > 14 ? `${t.slice(0, 13)}…` : t);
-  return [...tags, ...offers, ...orgs]
+  return [...tags, ...offers, ...roles]
     .filter(Boolean)
     .map(short)
     .filter((t, i, a) => a.indexOf(t) === i)

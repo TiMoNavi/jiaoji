@@ -1,6 +1,26 @@
 # @jiaoji/schema 变更记录
 
+## 未发布
+
+- 2026-12-20 推荐简卡增加可选的 `PersonBrief.page`，供界面显示封面和关于我。REST 详情增加可选的 `PersonDetail.page`，返回读者有权查看的发布画像。MCP 工具输出不包含这两个页面字段。
+
+- 2026-12-18 画像访谈新增 `ui.confirm_avatar` 指令。头像工具只展示照片和确认卡，本人点击后才替换账号头像。
+- 2026-12-18 个人联系方式增加微信二维码和社交媒体二维码上传，图片仅本人可管理，不进入 AI；数据库新增 `contact_qr_codes`。
+- 2026-12-18 移除 `experience.organization`，经历以角色为标题。教育经历允许省略校名，至少提供学校、专业、学位或学习内容中的一项。
+
+- 新增 `match.event_info`，供活动内事实问答读取活动时间、地点、报名人数和可推荐画像数；扩展 `EventContext` 提供地点和报名人数。
+
+## 2026-12-16 · 活动发布后 AI 修改与海报背景
+
+- `EventSettings.poster_id` 记录主办方上传的海报背景；公开活动海报经邀请码读取。
+- 活动对话草稿增加 `pending_changes`、`has_poster_background` 状态；`OwnedEvent.pending` 表示待主办方核对的修改。
+- 已发布活动的 AI 建议先存为对话待确认状态，主办方确认后才更新活动。
+
 改契约的提交必须同时更新本文件，并在受影响任务的 STATUS.md 中留言。日期用绝对日期。
+
+## 2026-12-16 · 找人结果说明
+
+- `match.find`、`match.browse` 的工具说明明确区分可匹配画像人数与活动报名人数，避免没有可用画像时被表述成无人报名。
 
 ## 2026-12-13 · 任务 21/22 · 画像试跑后的修正
 
@@ -108,3 +128,7 @@
 - SSE 事件：message.started/delta/done、tool.started/finished、canvas.patch、ui.directive、checklist、material.updated、run.error。
 - API 前缀与错误格式；领域事件；`Viewer`、`ProfileRead`、`EventRead`。
 - JSON Schema 导出（`generated/`）。
+
+## 2026-12-20 · 发布画像页面快照
+
+数据库迁移 0010_published_profile_page 为 publications 增加可空 page_data，用于保存本人确认并发布的结构化画像页面与版式。读取时撤回事实和收紧受众立即生效，旧发布记录继续兼容原版式重建。

@@ -3,7 +3,7 @@
   "namespace": "event",
   "status": "stable",
   "sideEffect": "draft",
-  "description": "把信息写进活动草稿，一次可以提交多条。时间、地点、名额、费用、亮点、安排、须知、报名方式是事实：只能写主办方说过的，origin 填 said，并在 quote 里放他的原话；你不确定的先问他，不要猜。名称、副标题、关键词、简介、面向人群、类型可以由你起草，origin 填 ai。写入后右边的预览会马上更新，不用在聊天里把内容再念一遍。被拒绝的条目会说明原因，改好再写一次。",
+  "description": "起草或修改活动，一次可提交多条。草稿里的普通字段会更新右侧预览，活动类型变更会先待主办方确认；已发布活动的修改都先待确认，主办方确认后生效。时间、地点、名额、费用、亮点、安排、须知、报名方式是事实：只能写主办方说过的，origin 填 said，并在 quote 里放他的原话；你不确定的先问他，不要猜。名称、副标题、关键词、简介、面向人群、类型可以由你起草，origin 填 ai。写入后右边的预览会马上更新，不用在聊天里把内容再念一遍。被拒绝的条目会说明原因，改好再写一次。",
   "inputSchema": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "type": "object",
@@ -126,6 +126,12 @@
               "draft",
               "published"
             ]
+          },
+          "pending_changes": {
+            "type": "boolean"
+          },
+          "has_poster_background": {
+            "type": "boolean"
           },
           "kind": {
             "$ref": "#/$defs/EventKind"

@@ -7,6 +7,7 @@
  * 对话所在的活动：MATCH_EVENT_ID（本地联调）；线上由对话和活动的关联给出（14、30）。
  */
 import { Uuid } from "@jiaoji/schema";
+import type { EventContext } from "@jiaoji/schema";
 import { createClient } from "redis";
 import type { ApiModule } from "../app";
 import { sameSecret } from "../mcp/gateway";
@@ -31,7 +32,11 @@ export async function createMatchRuntime(
     data?: MatchData;
     sessions?: MatchSessions;
     /** 对话所在的活动；缺省用 MATCH_EVENT_ID（本地联调） */
-    resolveEvent?: (owner: { userId: string; conversationId?: string }) => Promise<string | undefined>;
+    resolveEvent?: (owner: {
+      userId: string;
+      conversationId?: string;
+    }) => Promise<string | undefined>;
+    eventContext?: (eventId: string) => Promise<EventContext | null>;
   } = {},
 ): Promise<MatchRuntime | undefined> {
   if (!env.DEEPSEEK_API_KEY) return undefined;
@@ -64,6 +69,7 @@ export async function createMatchRuntime(
         usage.set(label, (usage.get(label) ?? 0) + prompt + completion),
     }),
     resolveEvent: overrides.resolveEvent ?? (async () => eventId),
+    ...(overrides.eventContext ? { eventContext: overrides.eventContext } : {}),
   });
   const devUser = Uuid.safeParse(env.JIAOJI_AGENT_DEV_USER_ID);
   const auth =

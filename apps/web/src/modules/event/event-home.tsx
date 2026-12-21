@@ -66,7 +66,13 @@ export function EventHome({
           defaultTab={inside ? "plaza" : "about"}
           poster={
             <div className="ev-poster">
-              <Poster id="main" info={info} code={code} url={url} />
+              <Poster
+                posterId={event.settings.poster_id}
+                id="main"
+                info={info}
+                code={code}
+                url={url}
+              />
             </div>
           }
           head={
@@ -195,7 +201,13 @@ export function EventHome({
           actions={
             <div className="ev-actions">
               <PosterDialog title={info.title} className="ev-ghost">
-                <Poster id="share" info={info} code={code} url={url} />
+                <Poster
+                  posterId={event.settings.poster_id}
+                  id="share"
+                  info={info}
+                  code={code}
+                  url={url}
+                />
               </PosterDialog>
               <JoinButton event={event} ended={ended} />
             </div>

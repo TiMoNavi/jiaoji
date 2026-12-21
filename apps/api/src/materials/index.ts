@@ -7,7 +7,7 @@ import {
   materialRead,
   Uuid,
 } from "@jiaoji/schema";
-import { Queue } from "bullmq";
+import { Queue, Worker } from "bullmq";
 import Redis from "ioredis";
 import { z } from "zod";
 import { AppError } from "../app";
@@ -103,7 +103,18 @@ export function createMaterialRuntime(
       },
     }),
   });
-  return { service, queue, redis, connection };
+  // The API enqueues completed uploads. Keep a real consumer beside the queue
+  // so uploaded materials progress through scanning/parsing to ready/failed.
+  const worker = new Worker<{ id: string }>(
+    MATERIAL_QUEUE,
+    async (job) => service.process(job.data),
+    { connection, concurrency: 2, maxStalledCount: 2 },
+  );
+  worker.on("error", () => console.warn("材料解析 Worker 暂不可用"));
+  worker.on("failed", (job, error) =>
+    console.warn("材料解析失败", job?.data.id, error.message),
+  );
+  return { service, queue, worker, redis, connection };
 }
 
 export function createMaterialRuntimeFromEnv(env: NodeJS.ProcessEnv = process.env) {

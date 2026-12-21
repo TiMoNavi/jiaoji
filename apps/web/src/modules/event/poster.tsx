@@ -104,12 +104,23 @@ export interface PosterProps {
   /** 同一页面上有多张海报时用来区分内部引用 */
   id: string;
   info: EventInfo;
+  eventId?: string;
+  posterId?: string;
+  preview?: string | null;
   /** 还没发布时为空，二维码位置显示占位 */
   code: string | null;
   url: string | null;
 }
 
-export function Poster({ id, info, code, url }: PosterProps) {
+export function Poster({ id, info, code, url, eventId, posterId, preview }: PosterProps) {
+  const background =
+    preview !== undefined
+      ? preview
+      : posterId
+        ? code
+          ? `/api/invites/${code}/poster/${posterId}`
+          : `/api/events/${eventId}/poster/${posterId}`
+        : null;
   const title = fitTitle(info.title || "活动名称", INNER, 54);
   const titleLine = title.size * 1.15;
   const subtitle = info.subtitle ? truncate(info.subtitle, 16, INNER) : "";
@@ -177,16 +188,59 @@ export function Poster({ id, info, code, url }: PosterProps) {
           <stop offset=".48" stopColor="#a445e8" />
           <stop offset="1" stopColor="#ea4c97" />
         </linearGradient>
+        <linearGradient
+          id={`${id}-veil`}
+          gradientUnits="userSpaceOnUse"
+          x1="0"
+          x2="0"
+          y1={Math.max(0, titleTop - 65)}
+          y2={titleTop + 110}
+        >
+          <stop offset="0" stopColor="#fff" stopOpacity=".35" />
+          <stop offset=".42" stopColor="#fff" stopOpacity=".88" />
+          <stop offset="1" stopColor="#fff" stopOpacity=".72" />
+        </linearGradient>
         <pattern id={`${id}-dots`} width="11" height="11" patternUnits="userSpaceOnUse">
           <circle cx="2" cy="2" r="1.4" fill={VIOLET} fillOpacity=".34" />
         </pattern>
       </defs>
 
       <rect width={WIDTH} height={HEIGHT} fill="#fff" />
-      {GLOWS.map(([cx, cy, rx, ry], index) => (
-        <ellipse key={index} cx={cx} cy={cy} rx={rx} ry={ry} fill={`url(#${id}-glow${index})`} />
-      ))}
-      <Decorations id={id} />
+      {background ? (
+        <>
+          <image
+            href={background}
+            width={WIDTH}
+            height={HEIGHT}
+            preserveAspectRatio="xMidYMid slice"
+          />
+          <rect
+            x="12"
+            y={Math.max(8, titleTop - 50)}
+            width={WIDTH - 24}
+            height={Math.max(160, infoTop - titleTop + 30)}
+            rx="24"
+            fill={`url(#${id}-veil)`}
+          />
+          {info.organizer_name && (
+            <rect x="20" y="19" width="219" height="30" rx="10" fill="#fff" opacity=".8" />
+          )}
+        </>
+      ) : (
+        <>
+          {GLOWS.map(([cx, cy, rx, ry], index) => (
+            <ellipse
+              key={index}
+              cx={cx}
+              cy={cy}
+              rx={rx}
+              ry={ry}
+              fill={`url(#${id}-glow${index})`}
+            />
+          ))}
+          <Decorations id={id} />
+        </>
+      )}
 
       {info.organizer_name && (
         <g>

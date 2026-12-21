@@ -47,7 +47,13 @@ async function listFiles() {
       if (!match) continue;
       const path = join(dir, name);
       const info = await stat(path);
-      files.push({ file_id: match[1], filename: match[2], path, bytes: info.size, type: TYPES[extname(match[2])] ?? "未知" });
+      files.push({
+        file_id: match[1],
+        filename: match[2],
+        path,
+        bytes: info.size,
+        type: TYPES[extname(match[2])] ?? "未知",
+      });
     }
   }
   return files;
@@ -66,7 +72,10 @@ export async function materialRead(fileId) {
   const file = (await listFiles()).find((f) => f.file_id === fileId);
   if (!file) throw new Error(`找不到文件 ${fileId}。先用 material_list 看一下有哪些文件。`);
   const mime = TYPES[extname(file.filename)];
-  if (!mime) throw new Error(`实验台暂不支持读取 ${extname(file.filename) || "无扩展名"} 文件，请对方改成 PDF 或 Word 再传。`);
+  if (!mime)
+    throw new Error(
+      `实验台暂不支持读取 ${extname(file.filename) || "无扩展名"} 文件，请对方改成 PDF 或 Word 再传。`,
+    );
   const url = process.env.MATERIAL_PARSER_URL;
   const token = process.env.MATERIAL_PARSER_TOKEN;
   if (!url || !token) throw new Error("解析服务没有配置，实验台暂时不能读取文件。");
@@ -78,10 +87,17 @@ export async function materialRead(fileId) {
     signal: AbortSignal.timeout(120000),
   });
   if (!response.ok) {
-    const reason = response.status === 422 ? "文件无法解析（可能是扫描件或格式有问题）" : `解析服务返回 ${response.status}`;
+    const reason =
+      response.status === 422
+        ? "文件无法解析（可能是扫描件或格式有问题）"
+        : `解析服务返回 ${response.status}`;
     throw new Error(`${file.filename}：${reason}。请对方把内容直接粘贴到对话里。`);
   }
   const { pages } = await response.json();
   const out = pages.map((p) => ({ page: p.page, text: p.text.slice(0, 12000) }));
-  return { filename: file.filename, pages: out, note: "访谈里可以用联系方式帮本人填写，但不要写进页面；页面上的联系方式由联系方式面板负责" };
+  return {
+    filename: file.filename,
+    pages: out,
+    note: "访谈里可以用联系方式帮本人填写，但不要写进页面；页面上的联系方式由联系方式面板负责",
+  };
 }

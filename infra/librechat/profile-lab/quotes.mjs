@@ -8,10 +8,17 @@ async function userTexts() {
   if (!process.env.MONGO_URI) return null;
   client ??= new MongoClient(process.env.MONGO_URI, { serverSelectionTimeoutMS: 3000 });
   const messages = client.db().collection("messages");
-  const latest = await messages.find({ isCreatedByUser: true }).sort({ createdAt: -1 }).limit(1).next();
+  const latest = await messages
+    .find({ isCreatedByUser: true })
+    .sort({ createdAt: -1 })
+    .limit(1)
+    .next();
   if (!latest) return [];
   const all = await messages
-    .find({ conversationId: latest.conversationId, isCreatedByUser: true }, { projection: { text: 1 } })
+    .find(
+      { conversationId: latest.conversationId, isCreatedByUser: true },
+      { projection: { text: 1 } },
+    )
     .toArray();
   return all.map((m) => m.text ?? "");
 }
@@ -21,8 +28,13 @@ export async function latestUserMessageAt() {
   try {
     if (!process.env.MONGO_URI) return null;
     client ??= new MongoClient(process.env.MONGO_URI, { serverSelectionTimeoutMS: 3000 });
-    const latest = await client.db().collection("messages")
-      .find({ isCreatedByUser: true }).sort({ createdAt: -1 }).limit(1).next();
+    const latest = await client
+      .db()
+      .collection("messages")
+      .find({ isCreatedByUser: true })
+      .sort({ createdAt: -1 })
+      .limit(1)
+      .next();
     return latest ? new Date(latest.createdAt) : null;
   } catch {
     return null;
@@ -31,7 +43,10 @@ export async function latestUserMessageAt() {
 
 // 只比文字本身：去掉空白和标点，全角半角统一
 const normalize = (s) =>
-  s.normalize("NFKC").toLowerCase().replace(/[\s\p{P}\p{S}]+/gu, "");
+  s
+    .normalize("NFKC")
+    .toLowerCase()
+    .replace(/[\s\p{P}\p{S}]+/gu, "");
 
 /** 找不到对话记录时（没配 MONGO_URI）不拦，返回 true */
 export async function quoteIsVerbatim(quote) {

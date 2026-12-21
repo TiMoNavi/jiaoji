@@ -1,6 +1,15 @@
 "use client";
 
-import { useEffect, useId, useLayoutEffect, useRef, type ComponentPropsWithoutRef, type ReactNode, type Ref, type RefObject } from "react";
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  type ComponentPropsWithoutRef,
+  type ReactNode,
+  type Ref,
+  type RefObject,
+} from "react";
 
 /*
  * Popover – a single self-contained file, clean style.
@@ -67,7 +76,8 @@ export function Popover({
   if (!open) wasClosed.current = true;
 
   const anchorEl = () => anchor?.current ?? panel.current?.parentElement ?? null;
-  const inside = (n: Node | null) => !!n && (!!panel.current?.contains(n) || !!anchorEl()?.contains(n));
+  const inside = (n: Node | null) =>
+    !!n && (!!panel.current?.contains(n) || !!anchorEl()?.contains(n));
 
   // Into the top layer and next to the anchor, before paint; it follows on scroll and resize
   useLayoutEffect(() => {
@@ -95,11 +105,13 @@ export function Popover({
   useEffect(() => {
     const el = panel.current;
     if (!open || !el) return;
-    if (focusOnOpen && wasClosed.current && !el.contains(document.activeElement)) (firstControl(el) ?? el).focus({ preventScroll: true });
+    if (focusOnOpen && wasClosed.current && !el.contains(document.activeElement))
+      (firstControl(el) ?? el).focus({ preventScroll: true });
     const trigger = triggerOf(anchorEl(), el);
     let within = el.contains(document.activeElement);
     const into = () => (within = true);
-    const away = (e: FocusEvent) => (within = !!e.relatedTarget && el.contains(e.relatedTarget as Node));
+    const away = (e: FocusEvent) =>
+      (within = !!e.relatedTarget && el.contains(e.relatedTarget as Node));
     el.addEventListener("focusin", into);
     el.addEventListener("focusout", away);
     return () => {
@@ -193,15 +205,19 @@ const shows = (v: ReactNode) => v != null && typeof v !== "boolean" && v !== "";
 
 /** The first control inside that is shown and reachable by Tab */
 const firstControl = (root: Element) =>
-  [...root.querySelectorAll<HTMLElement>("input, textarea, select, button, [href], [tabindex]")].find(
-    (el) => el.tabIndex >= 0 && !(el as HTMLButtonElement).disabled && el.getClientRects().length > 0,
+  [
+    ...root.querySelectorAll<HTMLElement>("input, textarea, select, button, [href], [tabindex]"),
+  ].find(
+    (el) =>
+      el.tabIndex >= 0 && !(el as HTMLButtonElement).disabled && el.getClientRects().length > 0,
   );
 
 /** The trigger: the anchor itself when it is a control, or its first control that isn't inside the popover */
 function triggerOf(anchor: HTMLElement | null, panel: HTMLElement | null) {
   if (!anchor) return null;
   if (anchor.matches("button, [href], input, [tabindex]")) return anchor;
-  for (const el of anchor.querySelectorAll<HTMLElement>("button, [href], input, [tabindex]")) if (!panel?.contains(el)) return el;
+  for (const el of anchor.querySelectorAll<HTMLElement>("button, [href], input, [tabindex]"))
+    if (!panel?.contains(el)) return el;
   return null;
 }
 
@@ -209,7 +225,8 @@ function triggerOf(anchor: HTMLElement | null, panel: HTMLElement | null) {
 const refocus = (trigger: HTMLElement | null) =>
   window.setTimeout(() => {
     const at = document.activeElement;
-    if (trigger?.isConnected && (!at || at === document.body)) trigger.focus({ preventScroll: true });
+    if (trigger?.isConnected && (!at || at === document.body))
+      trigger.focus({ preventScroll: true });
   });
 
 /** The top layer, so no overflow cuts it and no z-index fights it */
@@ -225,35 +242,57 @@ function hideLayer(el: HTMLElement) {
  * it lines up with switches when it would stick out, and it is pushed inside the window as a last resort. Too tall
  * for the room it gets: it scrolls.
  */
-function place(el: HTMLElement, r: DOMRect, side: "top" | "bottom" | "left" | "right", align: "start" | "center" | "end", gap: number) {
+function place(
+  el: HTMLElement,
+  r: DOMRect,
+  side: "top" | "bottom" | "left" | "right",
+  align: "start" | "center" | "end",
+  gap: number,
+) {
   const pad = 8;
   const vw = document.documentElement.clientWidth || window.innerWidth;
   const vh = window.innerHeight;
   el.style.maxHeight = "";
   const w = el.offsetWidth;
   const h = el.offsetHeight;
-  const room = { bottom: vh - r.bottom - gap - pad, top: r.top - gap - pad, right: vw - r.right - gap - pad, left: r.left - gap - pad };
+  const room = {
+    bottom: vh - r.bottom - gap - pad,
+    top: r.top - gap - pad,
+    right: vw - r.right - gap - pad,
+    left: r.left - gap - pad,
+  };
   const flip = { top: "bottom", bottom: "top", left: "right", right: "left" } as const;
   let s: keyof typeof room = side;
   let a = align;
   if (room[s] < (s === "top" || s === "bottom" ? h : w) && room[flip[s]] > room[s]) s = flip[s];
   // Beside it but no room either way (a phone): under it instead
-  if ((s === "left" || s === "right") && room[s] < w) s = room.bottom >= room.top ? "bottom" : "top";
+  if ((s === "left" || s === "right") && room[s] < w)
+    s = room.bottom >= room.top ? "bottom" : "top";
   let top: number;
   let left: number;
   if (s === "top" || s === "bottom") {
     const fit = Math.min(h, Math.max(120, room[s]));
     top = s === "bottom" ? r.bottom + gap : r.top - gap - fit;
     left = a === "start" ? r.left : a === "end" ? r.right - w : r.left + r.width / 2 - w / 2;
-    if (a === "start" && left + w > vw - pad && r.right - w >= pad) { a = "end"; left = r.right - w; }
-    else if (a === "end" && left < pad && r.left + w <= vw - pad) { a = "start"; left = r.left; }
+    if (a === "start" && left + w > vw - pad && r.right - w >= pad) {
+      a = "end";
+      left = r.right - w;
+    } else if (a === "end" && left < pad && r.left + w <= vw - pad) {
+      a = "start";
+      left = r.left;
+    }
     left = Math.min(Math.max(pad, left), vw - pad - w);
     if (h > fit) el.style.maxHeight = `${fit}px`;
   } else {
     left = s === "right" ? r.right + gap : r.left - gap - w;
     top = a === "start" ? r.top : a === "end" ? r.bottom - h : r.top + r.height / 2 - h / 2;
-    if (a === "start" && top + h > vh - pad && r.bottom - h >= pad) { a = "end"; top = r.bottom - h; }
-    else if (a === "end" && top < pad && r.top + h <= vh - pad) { a = "start"; top = r.top; }
+    if (a === "start" && top + h > vh - pad && r.bottom - h >= pad) {
+      a = "end";
+      top = r.bottom - h;
+    } else if (a === "end" && top < pad && r.top + h <= vh - pad) {
+      a = "start";
+      top = r.top;
+    }
     top = Math.min(Math.max(pad, top), Math.max(pad, vh - pad - h));
     if (h > vh - 2 * pad) el.style.maxHeight = `${vh - 2 * pad}px`;
   }

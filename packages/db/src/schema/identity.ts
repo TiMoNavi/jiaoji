@@ -4,6 +4,7 @@ import {
   check,
   index,
   integer,
+  jsonb,
   pgTable,
   primaryKey,
   text,
@@ -31,6 +32,24 @@ export const users = pgTable(
     check("users_status_check", sql`${t.status} IN ('active','suspended','deleting')`),
   ],
 );
+
+/** 用户完成进场资料填写后的权威副本，供登录分流和画像对话复用。 */
+export const onboardingProfiles = pgTable("onboarding_profiles", {
+  userId: uuid("user_id")
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
+  data: jsonb("data")
+    .$type<{
+      name: string;
+      role: string;
+      skills: string[];
+      interests: string[];
+      material: string;
+    }>()
+    .notNull(),
+  completedAt: timestamp("completed_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
 
 /** 一个人多种登录方式 */
 export const identities = pgTable(

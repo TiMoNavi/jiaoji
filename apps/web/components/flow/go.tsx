@@ -8,14 +8,14 @@ import { api } from "@/src/modules/event/api";
 
 /**
  * 登录后、点首页“进入”后都先到这里，按身份决定去哪（规则见 lib/session.ts 的 landingFor）：
- * 没登录 → 进场页；第一次来 → 进场页（有邀请码一步）；有当前活动 → 活动首页或做画像；活动都结束了 → 活动列表。
+ * 没登录 → 交集登录页；登录后按身份分流到首次进场、当前活动或活动列表。
  */
 export function Go() {
   const router = useRouter();
   const { session } = useSession();
 
   useEffect(() => {
-    if (session.state === "anonymous") return router.replace("/start");
+    if (session.state === "anonymous") return goLogin("/go");
     if (session.state !== "signed-in") return;
     // 有没有画像以服务器为准（本人发布过画像快照）；读不到时退回本机的记录
     const { events, account } = session;

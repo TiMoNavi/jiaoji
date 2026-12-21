@@ -11,7 +11,7 @@ export type Identity = { provider: string; subject: string; unionId?: string };
 export type PolicyVersions = { privacy: string; terms: string; match: string };
 export type Onboarding = {
   displayName: string;
-  birthYear: number;
+  birthYear?: number;
   privacyVersion: string;
   termsVersion: string;
 };
@@ -137,9 +137,7 @@ export function createAccountService(db: Db, versions: PolicyVersions, clock = (
     },
     async onboard(claims: Identity[], input: Onboarding) {
       const now = clock();
-      const band = ageBand(input.birthYear, now);
-      if (band === "under14")
-        throw new AppError("age_restricted", "未满 14 周岁需要监护人同意，暂无法注册");
+      const band = input.birthYear === undefined ? "unknown" : ageBand(input.birthYear, now);
       if (versions.privacy !== input.privacyVersion || versions.terms !== input.termsVersion) {
         throw new AppError("validation_failed", "请阅读并同意当前版本的隐私政策和服务条款");
       }

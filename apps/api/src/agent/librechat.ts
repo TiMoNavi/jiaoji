@@ -42,7 +42,13 @@ export function createLibreChat(baseUrl: string, apiKey: string) {
             error?: unknown;
             choices?: { delta?: { content?: unknown }; finish_reason?: string }[];
           };
-          if (data.error) throw new Error("LibreChat stream error");
+          if (data.error) {
+            const detail =
+              typeof data.error === "object" && data.error !== null && "message" in data.error
+                ? String(data.error.message)
+                : "LibreChat stream error";
+            throw new Error(detail.slice(0, 500));
+          }
           const choice = data.choices?.[0];
           if (typeof choice?.delta?.content === "string" && choice.delta.content) {
             yield { text: choice.delta.content };

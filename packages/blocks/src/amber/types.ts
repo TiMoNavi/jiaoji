@@ -25,7 +25,7 @@ export interface AmberExperienceEntry {
   period?: string;
   start?: string;
   location?: string;
-  organization: string;
+  title: string;
   role?: string;
   details?: AmberLine[];
   resources?: string;
@@ -113,12 +113,22 @@ export interface AmberData {
   };
   products?: { title: string; subtitle?: string; items: AmberPreviewItem[] };
   /** “我能帮你什么”“本场想找”“可以问我”（列表形式）：沿用模板里“具体合作方式”的版式 */
-  lists?: Array<{ id: string; title: string; subtitle?: string; icon: string; items: AmberInterest[] }>;
+  lists?: Array<{
+    id: string;
+    title: string;
+    subtitle?: string;
+    icon: string;
+    items: AmberInterest[];
+  }>;
   collaboration?: { title: string; subtitle?: string; items: AmberInterest[] };
   /** 技能与工具：沿用基本信息表的版式 */
   stack?: { title: string; rows: Array<[string, string]> };
   text?: Array<{ id: string; title?: string; markdown: string }>;
-  stats?: { title: string; subtitle?: string; items: Array<{ value: string; label: string; basis?: string }> };
+  stats?: {
+    title: string;
+    subtitle?: string;
+    items: Array<{ value: string; label: string; basis?: string }>;
+  };
   quote?: { title: string; subtitle?: string; text: string; by?: string };
   contact?: AmberContact;
   life?: {

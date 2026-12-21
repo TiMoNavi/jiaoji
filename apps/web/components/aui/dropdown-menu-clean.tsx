@@ -63,7 +63,11 @@ export type DropdownMenuTriggerProps = {
 
 export type DropdownMenuProps = {
   /** Draws the trigger – it gets the open state, a toggle and the props to spread on it */
-  trigger: (props: { open: boolean; toggle: (event?: { detail?: number }) => void; triggerProps: DropdownMenuTriggerProps }) => ReactNode;
+  trigger: (props: {
+    open: boolean;
+    toggle: (event?: { detail?: number }) => void;
+    triggerProps: DropdownMenuTriggerProps;
+  }) => ReactNode;
   items: DropdownMenuItem[];
   /** start: the menu's left edge on the trigger's · end: the right edges line up */
   align?: "start" | "end";
@@ -155,7 +159,8 @@ export function DropdownMenu({
     const el = panel.current;
     if (!open || !el) return;
     showLayer(el);
-    const update = () => anchor.current && place(el, anchor.current.getBoundingClientRect(), side, align, 6);
+    const update = () =>
+      anchor.current && place(el, anchor.current.getBoundingClientRect(), side, align, 6);
     update();
     window.addEventListener("resize", update);
     window.addEventListener("scroll", update, true);
@@ -193,7 +198,12 @@ export function DropdownMenu({
 
   // ↓ or ↑ on the closed trigger opens it, like Enter and Space do
   const onKeyDown = (e: ReactKeyboardEvent<HTMLSpanElement>) => {
-    if (open || (e.key !== "ArrowDown" && e.key !== "ArrowUp") || panel.current?.contains(e.target as Node)) return;
+    if (
+      open ||
+      (e.key !== "ArrowDown" && e.key !== "ArrowUp") ||
+      panel.current?.contains(e.target as Node)
+    )
+      return;
     e.preventDefault();
     start.current = e.key === "ArrowUp" ? "last" : "first";
     setOpen(true);
@@ -213,14 +223,26 @@ export function DropdownMenu({
   };
 
   return (
-    <span ref={anchor} className={["ui-dmc", className].filter(Boolean).join(" ")} onKeyDown={onKeyDown} onBlur={onBlur}>
+    <span
+      ref={anchor}
+      className={["ui-dmc", className].filter(Boolean).join(" ")}
+      onKeyDown={onKeyDown}
+      onBlur={onBlur}
+    >
       {/* React 19 hoists this into <head> once, no matter how many menus render */}
       <style href="ui-dropdown-menu-clean" precedence="default">
         {css}
       </style>
       {trigger({ open, toggle, triggerProps })}
       {open && (
-        <div ref={panel} className={["ui-dmc__panel", menuClassName].filter(Boolean).join(" ")} popover="manual" data-side={side} data-align={align} style={width != null ? { width, maxWidth: "calc(100vw - 16px)" } : undefined}>
+        <div
+          ref={panel}
+          className={["ui-dmc__panel", menuClassName].filter(Boolean).join(" ")}
+          popover="manual"
+          data-side={side}
+          data-align={align}
+          style={width != null ? { width, maxWidth: "calc(100vw - 16px)" } : undefined}
+        >
           {header}
           {title && (
             <span className="ui-dmc__title" id={titleId}>
@@ -282,12 +304,16 @@ function MenuLevel({ id, items, empty, labelledBy, label, onPick, onClose, onBac
     }, ms);
   };
 
-  const rowAt = (i: number) => list.current?.querySelector<HTMLElement>(`:scope > [data-index="${i}"]`) ?? null;
+  const rowAt = (i: number) =>
+    list.current?.querySelector<HTMLElement>(`:scope > [data-index="${i}"]`) ?? null;
   const openSub = (index: number, focus: boolean) => {
     stopTimer();
     setSub((s) => (s?.index === index ? (focus ? { index, focus } : s) : { index, focus }));
     // Already open from a hover: the keyboard steps into it right away
-    if (focus && sub?.index === index) focusRow(itemsOf(document.getElementById(`${uid}-sub`)?.querySelector(".ui-dmc__list") ?? null)[0]);
+    if (focus && sub?.index === index)
+      focusRow(
+        itemsOf(document.getElementById(`${uid}-sub`)?.querySelector(".ui-dmc__list") ?? null)[0],
+      );
   };
   const back = () => {
     const at = sub?.index;
@@ -318,7 +344,8 @@ function MenuLevel({ id, items, empty, labelledBy, label, onPick, onClose, onBac
     const from = q.length === 1 ? at + 1 : Math.max(at, 0);
     for (let k = 0; k < rows.length; k++) {
       const row = rows[(from + k) % rows.length];
-      if ((items[Number(row.dataset.index)]?.label ?? "").toLowerCase().startsWith(q)) return focusRow(row);
+      if ((items[Number(row.dataset.index)]?.label ?? "").toLowerCase().startsWith(q))
+        return focusRow(row);
     }
   };
 
@@ -383,7 +410,11 @@ function MenuLevel({ id, items, empty, labelledBy, label, onPick, onClose, onBac
   const onFocus = (e: ReactFocusEvent<HTMLDivElement>) => {
     const row = e.target as HTMLElement;
     if (row === list.current || row.parentElement !== list.current) return setGlow(null);
-    setGlow({ top: row.offsetTop, height: row.offsetHeight, danger: row.hasAttribute("data-danger") });
+    setGlow({
+      top: row.offsetTop,
+      height: row.offsetHeight,
+      danger: row.hasAttribute("data-danger"),
+    });
   };
   const onBlur = (e: ReactFocusEvent<HTMLDivElement>) => {
     const to = e.relatedTarget as HTMLElement | null;
@@ -409,14 +440,29 @@ function MenuLevel({ id, items, empty, labelledBy, label, onPick, onClose, onBac
         onPointerLeave={() => {
           stopTimer();
           // The pointer left: the highlight goes, the keys start again from the menu
-          if (list.current?.contains(document.activeElement) && document.activeElement !== list.current) list.current?.focus({ preventScroll: true });
+          if (
+            list.current?.contains(document.activeElement) &&
+            document.activeElement !== list.current
+          )
+            list.current?.focus({ preventScroll: true });
         }}
       >
-        {glow && <span className="ui-dmc__glow" aria-hidden="true" data-danger={glow.danger || undefined} style={{ transform: `translateY(${glow.top}px)`, height: glow.height }} />}
+        {glow && (
+          <span
+            className="ui-dmc__glow"
+            aria-hidden="true"
+            data-danger={glow.danger || undefined}
+            style={{ transform: `translateY(${glow.top}px)`, height: glow.height }}
+          />
+        )}
         {items.length === 0 && <span className="ui-dmc__empty">{empty}</span>}
         {items.map((item, i) => {
           const choice = item.checked !== undefined && !item.submenu;
-          const role = !choice ? "menuitem" : item.type === "checkbox" ? "menuitemcheckbox" : "menuitemradio";
+          const role = !choice
+            ? "menuitem"
+            : item.type === "checkbox"
+              ? "menuitemcheckbox"
+              : "menuitemradio";
           const isOpen = sub?.index === i;
           return (
             <Fragment key={`${i}-${item.label}`}>
@@ -438,7 +484,8 @@ function MenuLevel({ id, items, empty, labelledBy, label, onPick, onClose, onBac
                 onPointerMove={(e) => {
                   const row = e.currentTarget;
                   if (item.disabled) {
-                    if (document.activeElement !== list.current) list.current?.focus({ preventScroll: true });
+                    if (document.activeElement !== list.current)
+                      list.current?.focus({ preventScroll: true });
                     return;
                   }
                   if (document.activeElement !== row) row.focus({ preventScroll: true });
@@ -452,7 +499,11 @@ function MenuLevel({ id, items, empty, labelledBy, label, onPick, onClose, onBac
                 onClick={(e) => activate(i, e.detail === 0)}
               >
                 {(item.logo || item.icon) && (
-                  <span className="ui-dmc__icon" data-logo={item.logo ? "" : undefined} aria-hidden="true">
+                  <span
+                    className="ui-dmc__icon"
+                    data-logo={item.logo ? "" : undefined}
+                    aria-hidden="true"
+                  >
                     {item.logo ?? <Glyph icon={item.icon} />}
                   </span>
                 )}
@@ -460,7 +511,11 @@ function MenuLevel({ id, items, empty, labelledBy, label, onPick, onClose, onBac
                   <span className="ui-dmc__text" title={item.label}>
                     {item.label}
                   </span>
-                  {item.description && <span className="ui-dmc__desc" title={item.description}>{item.description}</span>}
+                  {item.description && (
+                    <span className="ui-dmc__desc" title={item.description}>
+                      {item.description}
+                    </span>
+                  )}
                 </span>
                 {item.shortcut && <kbd className="ui-dmc__kbd">{item.shortcut}</kbd>}
                 {item.submenu && (
@@ -529,7 +584,14 @@ function SubMenu({
     const update = () => {
       const r = row()?.getBoundingClientRect();
       // Its first item lines up with the item that opened it: the panel's 4px padding sits above it
-      if (r) place(el, new DOMRect(r.left - 4, r.top - 4, r.width + 8, r.height + 8), "right", "start", 4);
+      if (r)
+        place(
+          el,
+          new DOMRect(r.left - 4, r.top - 4, r.width + 8, r.height + 8),
+          "right",
+          "start",
+          4,
+        );
     };
     update();
     window.addEventListener("resize", update);
@@ -546,8 +608,22 @@ function SubMenu({
   }, [focus]);
 
   return (
-    <div ref={panel} id={id} className="ui-dmc__panel" data-sub="" popover="manual" onPointerEnter={onEnter}>
-      <MenuLevel id={listId} items={items} label={label} onPick={onPick} onClose={onClose} onBack={onBack} />
+    <div
+      ref={panel}
+      id={id}
+      className="ui-dmc__panel"
+      data-sub=""
+      popover="manual"
+      onPointerEnter={onEnter}
+    >
+      <MenuLevel
+        id={listId}
+        items={items}
+        label={label}
+        onPick={onPick}
+        onClose={onClose}
+        onBack={onBack}
+      />
     </div>
   );
 }
@@ -556,7 +632,13 @@ function SubMenu({
 
 /** The rows of one level that can be focused – not separators, not disabled ones, not a submenu's */
 const itemsOf = (menu: Element | null) =>
-  menu ? [...menu.querySelectorAll<HTMLElement>(':scope > [role^="menuitem"]:not([aria-disabled="true"])')] : [];
+  menu
+    ? [
+        ...menu.querySelectorAll<HTMLElement>(
+          ':scope > [role^="menuitem"]:not([aria-disabled="true"])',
+        ),
+      ]
+    : [];
 
 function focusRow(row: HTMLElement | null | undefined) {
   if (!row) return;
@@ -576,7 +658,8 @@ function triggerOf(anchor: HTMLElement | null, panel: HTMLElement | null) {
 const refocus = (trigger: HTMLElement | null) =>
   window.setTimeout(() => {
     const at = document.activeElement;
-    if (trigger?.isConnected && (!at || at === document.body)) trigger.focus({ preventScroll: true });
+    if (trigger?.isConnected && (!at || at === document.body))
+      trigger.focus({ preventScroll: true });
   });
 
 /** The top layer, so no overflow cuts it and no z-index fights it */
@@ -592,7 +675,13 @@ function hideLayer(el: HTMLElement) {
  * edge it lines up with switches when it would stick out, and it is pushed inside the window as a last resort.
  * Too tall for the room it gets: it scrolls.
  */
-function place(el: HTMLElement, r: DOMRect, side: "top" | "bottom" | "left" | "right", align: "start" | "end", gap: number) {
+function place(
+  el: HTMLElement,
+  r: DOMRect,
+  side: "top" | "bottom" | "left" | "right",
+  align: "start" | "end",
+  gap: number,
+) {
   const pad = 8;
   // The trigger's width, for a menu that should be at least as wide: min-width: var(--ui-dmc-trigger-w)
   el.style.setProperty("--ui-dmc-trigger-w", `${Math.round(r.width)}px`);
@@ -601,7 +690,12 @@ function place(el: HTMLElement, r: DOMRect, side: "top" | "bottom" | "left" | "r
   el.style.maxHeight = "";
   const w = el.offsetWidth;
   const h = el.offsetHeight;
-  const room = { bottom: vh - r.bottom - gap - pad, top: r.top - gap - pad, right: vw - r.right - gap - pad, left: r.left - gap - pad };
+  const room = {
+    bottom: vh - r.bottom - gap - pad,
+    top: r.top - gap - pad,
+    right: vw - r.right - gap - pad,
+    left: r.left - gap - pad,
+  };
   const flip = { top: "bottom", bottom: "top", left: "right", right: "left" } as const;
   let s: keyof typeof room = side;
   let a = align;
@@ -619,8 +713,13 @@ function place(el: HTMLElement, r: DOMRect, side: "top" | "bottom" | "left" | "r
     const fit = Math.min(h, Math.max(120, room[s]));
     top = s === "bottom" ? r.bottom + gap : r.top - gap - fit;
     left = a === "start" ? r.left : r.right - w;
-    if (a === "start" && left + w > vw - pad && r.right - w >= pad) { a = "end"; left = r.right - w; }
-    else if (a === "end" && left < pad && r.left + w <= vw - pad) { a = "start"; left = r.left; }
+    if (a === "start" && left + w > vw - pad && r.right - w >= pad) {
+      a = "end";
+      left = r.right - w;
+    } else if (a === "end" && left < pad && r.left + w <= vw - pad) {
+      a = "start";
+      left = r.left;
+    }
     left = Math.min(Math.max(pad, left), vw - pad - w);
     if (h > fit) el.style.maxHeight = `${fit}px`;
   } else {
@@ -637,14 +736,18 @@ function place(el: HTMLElement, r: DOMRect, side: "top" | "bottom" | "left" | "r
 }
 
 const isHugeIcon = (icon: unknown): icon is HugeIcon =>
-  Array.isArray(icon) && icon.length > 0 && icon.every((part) => Array.isArray(part) && typeof part[0] === "string");
+  Array.isArray(icon) &&
+  icon.length > 0 &&
+  icon.every((part) => Array.isArray(part) && typeof part[0] === "string");
 
 /** Draws a Hugeicons icon object as an inline SVG; anything else is shown as it is */
 function Glyph({ icon }: { icon: ReactNode | HugeIcon }) {
   if (!isHugeIcon(icon)) return <>{icon}</>;
   return (
     <svg viewBox="0 0 24 24" fill="none" focusable="false">
-      {icon.map(([tag, { key, ...attrs }], i) => createElement(tag, { ...attrs, key: String(key ?? i) }))}
+      {icon.map(([tag, { key, ...attrs }], i) =>
+        createElement(tag, { ...attrs, key: String(key ?? i) }),
+      )}
     </svg>
   );
 }
@@ -652,14 +755,30 @@ function Glyph({ icon }: { icon: ReactNode | HugeIcon }) {
 /* Icons: Hugeicons Free (MIT, © Hugeicons, hugeicons.com) */
 function ChevronIcon() {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
       <path d="M9 6s6 4.42 6 6-6 6-6 6" />
     </svg>
   );
 }
 function CheckIcon() {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
       <path className="ui-dmc__tick" d="M5 14 8.5 17.5 19 6.5" pathLength={1} />
     </svg>
   );

@@ -5,11 +5,13 @@
  * 业务上的“找不到、没权限”作为正常结果返回给 Agent（带 error），其他错误由网关统一处理（不泄露细节）。
  */
 import {
+  type PersonBrief,
   MatchAskAboutArgs,
   MatchBrowseArgs,
   MatchCompareArgs,
   MatchFeedbackArgs,
   MatchFindArgs,
+  matchEventInfo,
   MatchGetPersonArgs,
   MatchIntroduceArgs,
   UiComparePeopleArgs,
@@ -44,8 +46,14 @@ async function guarded<T>(work: () => Promise<T>): Promise<T | { error: string }
   }
 }
 
+// 发布页仅由 UI 渲染，其中可能有读者可见但未授权 AI 引用的内容。
+function forAgent({ page: _page, ...brief }: PersonBrief) {
+  return brief;
+}
+
 export function createMatchTools(service: MatchService): AgentTool[] {
   return [
+    agentTool(matchEventInfo, (owner) => guarded(() => service.eventInfo(owner))),
     agentTool(matchFind, (owner, input, ctx) =>
       guarded(async () => {
         const args = MatchFindArgs.parse(input);
@@ -57,14 +65,23 @@ export function createMatchTools(service: MatchService): AgentTool[] {
             args: { run_id: result.run_id, people: result.people },
           });
         }
-        return result;
+        return { ...result, people: result.people.map(forAgent) };
       }),
     ),
     agentTool(matchBrowse, (owner, input) =>
-      guarded(() => service.browse(owner, MatchBrowseArgs.parse(input))),
+      guarded(async () => {
+        const result = await service.browse(owner, MatchBrowseArgs.parse(input));
+        return { ...result, people: result.people.map(forAgent) };
+      }),
     ),
     agentTool(matchGetPerson, (owner, input) =>
-      guarded(() => service.getPerson(owner, MatchGetPersonArgs.parse(input).id)),
+      guarded(async () => {
+        const { brief, facts, coverage } = await service.getPerson(
+          owner,
+          MatchGetPersonArgs.parse(input).id,
+        );
+        return { brief: forAgent(brief), facts, coverage };
+      }),
     ),
     agentTool(matchAskAbout, (owner, input) =>
       guarded(() => {

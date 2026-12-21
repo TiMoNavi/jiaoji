@@ -95,6 +95,10 @@ export const EventContext = z
     code: z.string().max(16).optional(),
     starts_at: IsoDateTime.optional(),
     ends_at: IsoDateTime.optional(),
+    /** 活动地点，供活动内 AI 回答事实问题 */
+    location: z.string().max(80).optional(),
+    /** 活动当前已入场成员数，不含待审批申请 */
+    registered_count: z.int().nonnegative().optional(),
     /** 当前时段 id */
     current_phase: z.string().optional(),
     profile: EventProfile,

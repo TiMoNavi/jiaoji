@@ -30,5 +30,14 @@ export function SectionPreview({
     channels: channels ?? [],
   };
   const data = toAmberData(profile, ctx, options, model);
-  return <AmberPage data={data} mode="embedded" chrome={false} rootId={rootId} cloudMin={options?.cloudMin} order={options?.order} />;
+  return (
+    <AmberPage
+      data={data}
+      mode="embedded"
+      chrome={false}
+      rootId={rootId}
+      cloudMin={options?.cloudMin}
+      order={options?.order}
+    />
+  );
 }

@@ -4,6 +4,7 @@ import { useContext, useState } from "react";
 import Link from "next/link";
 import { Check } from "lucide-react";
 import { ChatContext } from "@/components/flow/chat-context";
+import { notifyAvatarChanged } from "@/lib/me";
 import { api, errorText } from "@/src/modules/event/api";
 import "./profile.css";
 import type { ProfileDirective } from "./directives";
@@ -14,8 +15,95 @@ type Ask = Extract<ProfileDirective, { tool: "ui.ask" }>["args"];
 type Confirm = Extract<ProfileDirective, { tool: "ui.confirm_facts" }>["args"];
 type Preview = Extract<ProfileDirective, { tool: "ui.show_preview" }>["args"];
 
+type AvatarConfirmation = Extract<ProfileDirective, { tool: "ui.confirm_avatar" }>["args"];
+
+function AvatarConfirmationCard({
+  args,
+  round,
+  answer,
+}: {
+  args: AvatarConfirmation;
+  round: number;
+  answer?: string;
+}) {
+  const { send, turn, waiting } = useContext(ChatContext);
+  const [state, setState] = useState<"open" | "saving" | "done" | "declined">("open");
+  const [error, setError] = useState("");
+  const [preview, setPreview] = useState<"loading" | "ready" | "failed">("loading");
+  const live = state === "open" && !waiting && turn === round;
+  if (state === "done" || answer === "我已在确认卡上更换了头像，请继续访谈。")
+    return <p className="tp-ask-done">头像已更换</p>;
+  if (state === "declined" || answer === "我先不换头像。")
+    return <p className="tp-ask-done">保留了原头像</p>;
+  if (turn > round || answer) return <p className="tp-ask-done">这次头像确认已结束</p>;
+  async function choose(usePhoto: boolean) {
+    if (!live || (usePhoto && preview !== "ready")) return;
+    if (!usePhoto) {
+      setState("declined");
+      send("我先不换头像。", []);
+      return;
+    }
+    setState("saving");
+    setError("");
+    try {
+      const home = await api<{ avatar_version: number | null }>("/me/avatar/material", "POST", {
+        material_id: args.material_id,
+        conversation_id: args.conversation_id,
+      });
+      notifyAvatarChanged(home);
+      setState("done");
+      send("我已在确认卡上更换了头像，请继续访谈。", []);
+    } catch (failure) {
+      setError(errorText(failure));
+      setState("open");
+    }
+  }
+  return (
+    <section className="tp-ask" role="group" aria-label="更换头像确认">
+      <header>
+        <b>要把这张照片设为你的头像吗？</b>
+        <span>只有点击确认后才会替换</span>
+      </header>
+      <img
+        src={`/api/me/avatar/material/${args.material_id}?conversation_id=${args.conversation_id}`}
+        onLoad={() => setPreview("ready")}
+        onError={() => setPreview("failed")}
+        alt={args.description ?? args.filename}
+        width={160}
+        height={160}
+        style={{ width: 160, height: 160, objectFit: "cover", borderRadius: "50%" }}
+      />
+      <p>
+        {args.filename}
+        {args.description ? ` · ${args.description}` : ""}
+      </p>
+      {args.face_count > 1 && <p>照片里检测到多个人，请确认这是你要使用的照片。</p>}
+      {preview === "failed" && <p role="alert">照片预览加载失败，请重新选择照片。</p>}
+      <footer>
+        <button
+          type="button"
+          className="tp-ask-go"
+          disabled={!live || preview !== "ready"}
+          onClick={() => void choose(true)}
+        >
+          设为头像
+        </button>
+        <button type="button" disabled={!live} onClick={() => void choose(false)}>
+          先不换
+        </button>
+        {error && <span role="alert">{error}</span>}
+      </footer>
+    </section>
+  );
+}
+
 /** 选项卡：点中的选项如果带“写进页面的内容”，由服务端直接写入；然后把选择作为一条消息告诉 AI */
-function AskCard({ round, args, apply, answer }: { round: number; args: Ask; answer?: string } & Actions) {
+function AskCard({
+  round,
+  args,
+  apply,
+  answer,
+}: { round: number; args: Ask; answer?: string } & Actions) {
   const { turn, waiting, send } = useContext(ChatContext);
   const [chosen, setChosen] = useState<string[][]>(() => args.questions.map(() => []));
   const [own, setOwn] = useState("");
@@ -25,7 +113,17 @@ function AskCard({ round, args, apply, answer }: { round: number; args: Ask; ans
 
   const toggle = (q: number, label: string, multi: boolean) => {
     if (!live) return;
-    setChosen((all) => all.map((now, i) => (i !== q ? now : multi ? (now.includes(label) ? now.filter((x) => x !== label) : [...now, label]) : [label])));
+    setChosen((all) =>
+      all.map((now, i) =>
+        i !== q
+          ? now
+          : multi
+            ? now.includes(label)
+              ? now.filter((x) => x !== label)
+              : [...now, label]
+            : [label],
+      ),
+    );
   };
   const ready = chosen.every((c) => c.length > 0) || own.trim().length > 0;
 
@@ -35,9 +133,20 @@ function AskCard({ round, args, apply, answer }: { round: number; args: Ask; ans
     setError("");
     try {
       // 只有带 writes 的选项才写进页面；其余的只是回答，交给 AI 往下问
-      const writing = args.questions.flatMap((q, i) => chosen[i]!.filter((label) => q.options.find((o) => o.label === label)?.writes_text));
-      if (writing.length) apply(await api<DraftView>(`/me/profile/cards/${args.card_id}/pick`, "POST", { choices: writing }));
-      const said = args.questions.map((q, i) => (chosen[i]!.length ? `${q.header ?? q.question}：${chosen[i]!.join("、")}` : "")).filter(Boolean);
+      const writing = args.questions.flatMap((q, i) =>
+        chosen[i]!.filter((label) => q.options.find((o) => o.label === label)?.writes_text),
+      );
+      if (writing.length)
+        apply(
+          await api<DraftView>(`/me/profile/cards/${args.card_id}/pick`, "POST", {
+            choices: writing,
+          }),
+        );
+      const said = args.questions
+        .map((q, i) =>
+          chosen[i]!.length ? `${q.header ?? q.question}：${chosen[i]!.join("、")}` : "",
+        )
+        .filter(Boolean);
       if (own.trim()) said.push(`补充：${own.trim()}`);
       setState("done");
       send(said.join("；"), []);
@@ -51,7 +160,11 @@ function AskCard({ round, args, apply, answer }: { round: number; args: Ask; ans
     return (
       <p className="tp-ask-done">
         <Check aria-hidden />
-        {state === "done" ? "你选好了" : answer && args.questions.some((q) => answer.includes(q.header ?? q.question)) ? `你的回答：${answer}` : "这一题先放下了，你已经往下聊了"}
+        {state === "done"
+          ? "你选好了"
+          : answer && args.questions.some((q) => answer.includes(q.header ?? q.question))
+            ? `你的回答：${answer}`
+            : "这一题先放下了，你已经往下聊了"}
       </p>
     );
   }
@@ -65,7 +178,15 @@ function AskCard({ round, args, apply, answer }: { round: number; args: Ask; ans
           </header>
           <div role="listbox" aria-multiselectable={q.multi}>
             {q.options.map((o, i) => (
-              <button key={o.label} type="button" role="option" aria-selected={chosen[qi]!.includes(o.label)} data-on={chosen[qi]!.includes(o.label) || undefined} disabled={!live} onClick={() => toggle(qi, o.label, q.multi)}>
+              <button
+                key={o.label}
+                type="button"
+                role="option"
+                aria-selected={chosen[qi]!.includes(o.label)}
+                data-on={chosen[qi]!.includes(o.label) || undefined}
+                disabled={!live}
+                onClick={() => toggle(qi, o.label, q.multi)}
+              >
                 <kbd>{i + 1}</kbd>
                 <span>
                   <b>
@@ -81,7 +202,14 @@ function AskCard({ round, args, apply, answer }: { round: number; args: Ask; ans
         </div>
       ))}
       <div className="tp-ask-own">
-        <input value={own} maxLength={80} disabled={!live} placeholder="都不太对？自己说" aria-label="自己说" onChange={(e) => setOwn(e.target.value)} />
+        <input
+          value={own}
+          maxLength={80}
+          disabled={!live}
+          placeholder="都不太对？自己说"
+          aria-label="自己说"
+          onChange={(e) => setOwn(e.target.value)}
+        />
       </div>
       <footer>
         <button type="button" className="tp-ask-go" disabled={!live || !ready} onClick={submit}>
@@ -106,11 +234,23 @@ function ConfirmCard({ args, apply, answer }: { args: Confirm; answer?: string }
     setError("");
     try {
       let next: DraftView | undefined;
-      if (keep.length) next = await api<DraftView>("/me/profile/facts/confirm", "POST", { facts: keep.map((i) => i.fact) });
-      if (drop.length) next = await api<DraftView>("/me/profile/facts/reject", "POST", { facts: drop });
+      if (keep.length)
+        next = await api<DraftView>("/me/profile/facts/confirm", "POST", {
+          facts: keep.map((i) => i.fact),
+        });
+      if (drop.length)
+        next = await api<DraftView>("/me/profile/facts/reject", "POST", { facts: drop });
       if (next) apply(next);
       setState("done");
-      send(drop.length ? `确认了 ${keep.length} 条，这几条不要：${args.items.filter((i) => drop.includes(i.fact)).map((i) => i.text).join("；")}` : `这 ${keep.length} 条都对`, []);
+      send(
+        drop.length
+          ? `确认了 ${keep.length} 条，这几条不要：${args.items
+              .filter((i) => drop.includes(i.fact))
+              .map((i) => i.text)
+              .join("；")}`
+          : `这 ${keep.length} 条都对`,
+        [],
+      );
     } catch (failure) {
       setError(errorText(failure));
       setState("open");
@@ -126,7 +266,10 @@ function ConfirmCard({ args, apply, answer }: { args: Confirm; answer?: string }
     );
   }
   // 刷新页面后“点过了”的状态没了：从你之后说的话认出来。没点过的卡不收起，里面的内容还等你确认
-  if (answer && /^(这 \d+ 条都对|确认了 \d+ 条|这几条我想改一改)/.test(answer.replace(/^\s+/, ""))) {
+  if (
+    answer &&
+    /^(这 \d+ 条都对|确认了 \d+ 条|这几条我想改一改)/.test(answer.replace(/^\s+/, ""))
+  ) {
     return (
       <p className="tp-ask-done">
         <Check aria-hidden />
@@ -147,17 +290,35 @@ function ConfirmCard({ args, apply, answer }: { args: Confirm; answer?: string }
               {item.text}
               {item.quote && <small>你说过：{item.quote}</small>}
             </span>
-            <button type="button" disabled={state !== "open"} aria-pressed={drop.includes(item.fact)} onClick={() => setDrop((d) => (d.includes(item.fact) ? d.filter((x) => x !== item.fact) : [...d, item.fact]))}>
+            <button
+              type="button"
+              disabled={state !== "open"}
+              aria-pressed={drop.includes(item.fact)}
+              onClick={() =>
+                setDrop((d) =>
+                  d.includes(item.fact) ? d.filter((x) => x !== item.fact) : [...d, item.fact],
+                )
+              }
+            >
               {drop.includes(item.fact) ? "改回来" : "不要"}
             </button>
           </li>
         ))}
       </ul>
       <footer>
-        <button type="button" className="tp-ask-go" disabled={state !== "open" || waiting || args.items.length === 0} onClick={submit}>
+        <button
+          type="button"
+          className="tp-ask-go"
+          disabled={state !== "open" || waiting || args.items.length === 0}
+          onClick={submit}
+        >
           {drop.length ? `确认 ${keep.length} 条` : "都对"}
         </button>
-        <button type="button" disabled={state !== "open" || waiting} onClick={() => send("这几条我想改一改", [])}>
+        <button
+          type="button"
+          disabled={state !== "open" || waiting}
+          onClick={() => send("这几条我想改一改", [])}
+        >
           我想改一下
         </button>
         {error && <span role="alert">{error}</span>}
@@ -204,7 +365,12 @@ function ContactCard({ reason }: { reason?: string }) {
   );
 }
 
-export function ProfileDirectiveView({ directive, round, apply, answer }: { directive: ProfileDirective; round: number; answer?: string } & Actions) {
+export function ProfileDirectiveView({
+  directive,
+  round,
+  apply,
+  answer,
+}: { directive: ProfileDirective; round: number; answer?: string } & Actions) {
   switch (directive.tool) {
     case "ui.ask":
       return <AskCard round={round} args={directive.args} apply={apply} answer={answer} />;
@@ -214,5 +380,14 @@ export function ProfileDirectiveView({ directive, round, apply, answer }: { dire
       return <PreviewCard args={directive.args} />;
     case "ui.open_contact_settings":
       return <ContactCard reason={directive.args.reason} />;
+    case "ui.confirm_avatar":
+      return (
+        <AvatarConfirmationCard
+          key={directive.directive_id}
+          args={directive.args}
+          round={round}
+          answer={answer}
+        />
+      );
   }
 }

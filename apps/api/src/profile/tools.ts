@@ -43,7 +43,11 @@ export function inlineRefs(schema: Json): Json {
       const { $ref: _ref, ...rest } = object;
       return target ? walk({ ...target, ...rest }, depth + 1) : rest;
     }
-    return Object.fromEntries(Object.entries(object).filter(([key]) => key !== "$defs" && key !== "$schema").map(([key, value]) => [key, walk(value, depth + 1)]));
+    return Object.fromEntries(
+      Object.entries(object)
+        .filter(([key]) => key !== "$defs" && key !== "$schema")
+        .map(([key, value]) => [key, walk(value, depth + 1)]),
+    );
   };
   return walk(schema, 0) as Json;
 }
@@ -58,7 +62,10 @@ function wrap(
     definition: {
       name: toMcpToolName(contract.name),
       description: contract.description,
-      inputSchema: { ...inlineRefs(toJsonSchema(contract.input, "input") as Json), type: "object" as const },
+      inputSchema: {
+        ...inlineRefs(toJsonSchema(contract.input, "input") as Json),
+        type: "object" as const,
+      },
     },
     run: async (owner, input, ctx) => {
       if (!ctx) throw new Error("这个工具需要网关提供的运行环境（ctx）");
@@ -73,8 +80,15 @@ export function createProfileTools(db: Db, service: ProfileService): AgentTool[]
     const [conversation] = await db
       .select()
       .from(conversations)
-      .where(and(eq(conversations.id, owner.conversationId), eq(conversations.userId, owner.userId), isNull(conversations.deletedAt)));
-    if (!conversation || conversation.module !== "profile") throw new AppError("forbidden", "这不是做画像的对话");
+      .where(
+        and(
+          eq(conversations.id, owner.conversationId),
+          eq(conversations.userId, owner.userId),
+          isNull(conversations.deletedAt),
+        ),
+      );
+    if (!conversation || conversation.module !== "profile")
+      throw new AppError("forbidden", "这不是做画像的对话");
     if (conversation.eventId) await service.bindEvent(owner.userId, conversation.eventId);
     return service.conversationReader(owner.conversationId);
   }
@@ -123,7 +137,12 @@ export function createProfileTools(db: Db, service: ProfileService): AgentTool[]
           })),
         },
       });
-      return { directive_id, delivered: true, card: card.id, next: "对方的选择会作为下一条消息发回来；他点的选项已由服务端直接写进页面，不用再 pick" };
+      return {
+        directive_id,
+        delivered: true,
+        card: card.id,
+        next: "对方的选择会作为下一条消息发回来；他点的选项已由服务端直接写进页面，不用再 pick",
+      };
     }),
     wrap(uiConfirmFacts, async (owner, raw, ctx) => {
       await guard(owner);
@@ -134,9 +153,20 @@ export function createProfileTools(db: Db, service: ProfileService): AgentTool[]
       } catch (error) {
         return { ok: false, error: error instanceof Error ? error.message : String(error) };
       }
-      const card = await service.addCard(owner.userId, "confirm", { facts: input.facts, prompt: input.prompt });
-      const directive_id = await ctx.emitUi({ tool: "ui.confirm_facts", args: { card_id: card.id, prompt: input.prompt, items } });
-      return { directive_id, delivered: true, card: card.id, next: "他点“对”由服务端直接确认；点“改一下”或“不要”的结果会作为下一条消息回来" };
+      const card = await service.addCard(owner.userId, "confirm", {
+        facts: input.facts,
+        prompt: input.prompt,
+      });
+      const directive_id = await ctx.emitUi({
+        tool: "ui.confirm_facts",
+        args: { card_id: card.id, prompt: input.prompt, items },
+      });
+      return {
+        directive_id,
+        delivered: true,
+        card: card.id,
+        next: "他点“对”由服务端直接确认；点“改一下”或“不要”的结果会作为下一条消息回来",
+      };
     }),
     wrap(uiShowPreview, async (owner, raw, ctx) => {
       await guard(owner);
@@ -147,10 +177,18 @@ export function createProfileTools(db: Db, service: ProfileService): AgentTool[]
       } catch (error) {
         return { ok: false, error: error instanceof Error ? error.message : String(error) };
       }
-      await service.addCard(owner.userId, "preview", { facts: input.facts, variant: input.variant, caption: input.caption });
+      await service.addCard(owner.userId, "preview", {
+        facts: input.facts,
+        variant: input.variant,
+        caption: input.caption,
+      });
       const directive_id = await ctx.emitUi({
         tool: "ui.show_preview",
-        args: { variant: input.variant, caption: input.caption, items: items.map(({ fact, block, text }) => ({ fact, block, text })) },
+        args: {
+          variant: input.variant,
+          caption: input.caption,
+          items: items.map(({ fact, block, text }) => ({ fact, block, text })),
+        },
       });
       return { directive_id, delivered: true };
     }),
@@ -162,8 +200,16 @@ export function createProfileTools(db: Db, service: ProfileService): AgentTool[]
       await ctx.emitUi({ tool: "ui.set_stage", args: { from: result.from, to: result.stage } });
       // 进入看初稿：整页预览和联系方式面板由服务端自动放出
       for (const card of result.cards) {
-        if (card.type === "preview") await ctx.emitUi({ tool: "ui.show_preview", args: { variant: "page", caption: "整页初稿", items: [] } });
-        if (card.type === "contact") await ctx.emitUi({ tool: "ui.open_contact_settings", args: { reason: String(card.reason ?? "") || undefined } });
+        if (card.type === "preview")
+          await ctx.emitUi({
+            tool: "ui.show_preview",
+            args: { variant: "page", caption: "整页初稿", items: [] },
+          });
+        if (card.type === "contact")
+          await ctx.emitUi({
+            tool: "ui.open_contact_settings",
+            args: { reason: String(card.reason ?? "") || undefined },
+          });
       }
       const { cards: _cards, ...rest } = result;
       return rest;

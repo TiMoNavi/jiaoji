@@ -98,7 +98,13 @@ void main(){
 
 const TAU = Math.PI * 2;
 const RES = 0.35; // drawn at about a third of its size – the blur hides it and every frame costs a tenth
-const VARS = ["--ui-irg-paper", "--ui-irg-light", "--ui-irg-mid", "--ui-irg-deep", "--ui-irg-accent"];
+const VARS = [
+  "--ui-irg-paper",
+  "--ui-irg-light",
+  "--ui-irg-mid",
+  "--ui-irg-deep",
+  "--ui-irg-accent",
+];
 
 /** "#rrggbb" or "rgb(r, g, b)" → [0–1, 0–1, 0–1] */
 function toRgb(value: string): [number, number, number] {
@@ -129,7 +135,11 @@ export function IrisGradient({
     const canvas = document.createElement("canvas");
     canvas.className = "ui-irg-canvas";
     canvas.setAttribute("aria-hidden", "true");
-    const gl = canvas.getContext("webgl", { antialias: false, alpha: false, preserveDrawingBuffer: false });
+    const gl = canvas.getContext("webgl", {
+      antialias: false,
+      alpha: false,
+      preserveDrawingBuffer: false,
+    });
     if (!gl) return; // the CSS gradient underneath stays
     el.insertBefore(canvas, el.querySelector(".ui-irg-content"));
 
@@ -155,7 +165,13 @@ export function IrisGradient({
     gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
     const U = (n: string) => gl.getUniformLocation(prog, n);
     const u = {
-      res: U("uRes"), phase: U("uPhase"), gain: U("uGain"), tilt: U("uTilt"), fade: U("uFade"), strength: U("uStrength"), dither: U("uDither"),
+      res: U("uRes"),
+      phase: U("uPhase"),
+      gain: U("uGain"),
+      tilt: U("uTilt"),
+      fade: U("uFade"),
+      strength: U("uStrength"),
+      dither: U("uDither"),
       c: [0, 1, 2, 3, 4].map((i) => U("uC" + i)),
     };
 
@@ -189,12 +205,23 @@ export function IrisGradient({
       if (px.length !== w * h * 4) px = new Uint8Array(w * h * 4);
       gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
       const p0 = paper.map((v) => v * 255);
-      let left = 0, right = 0, nl = 0, nr = 0;
+      let left = 0,
+        right = 0,
+        nl = 0,
+        nr = 0;
       for (let y = 0; y < h; y += 4) {
         for (let x = 0; x < w; x += 4) {
           const i = (y * w + x) * 4;
-          const a = (Math.abs(px[i] - p0[0]) + Math.abs(px[i + 1] - p0[1]) + Math.abs(px[i + 2] - p0[2])) / 765;
-          if (x < w / 2) { left += a; nl++; } else { right += a; nr++; }
+          const a =
+            (Math.abs(px[i] - p0[0]) + Math.abs(px[i + 1] - p0[1]) + Math.abs(px[i + 2] - p0[2])) /
+            765;
+          if (x < w / 2) {
+            left += a;
+            nl++;
+          } else {
+            right += a;
+            nr++;
+          }
         }
       }
       left /= nl || 1;
@@ -277,7 +304,10 @@ export function IrisGradient({
 
     let sized = false;
     const ro = new ResizeObserver(() => {
-      if (!sized) { sized = true; return; } // the first call is the size restart() already used
+      if (!sized) {
+        sized = true;
+        return;
+      } // the first call is the size restart() already used
       resize();
       if (still || !visible) settle();
     });

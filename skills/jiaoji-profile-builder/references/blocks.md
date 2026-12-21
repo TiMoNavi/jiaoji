@@ -27,11 +27,10 @@
 
 ## 经历 · `experience`
 
-一段工作或项目经历：组织、角色、做了什么、能提供的资源。resources 就是“能给”；数字必须带口径。
+一段工作、学习或项目经历，写角色、做了什么、能提供的资源。数字必须带口径。
 
 版式 `timeline`、`compact`、`cards`
 
-- `organization` · `evidence`
 - `title` · `evidence`
 - `details[]` · `evidence`
 - `resources` · `offer`
@@ -185,7 +184,7 @@ Coffee Chat、播客、演讲……每种方式附一句说明。
 
 ## 教育经历 · `education`
 
-学校、专业、学位和时间。同一段经历不要同时写进工作经历。
+专业、学位和时间。学校可省略，同一段经历只记一次。
 
 版式 `timeline`
 

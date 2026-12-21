@@ -4,6 +4,8 @@ import type { NextConfig } from "next";
 // Next.js 16 的破坏性变更见 node_modules/next/dist/docs/app/guides/upgrading/version-16.md
 //（Turbopack 默认开启、next lint 移除、middleware 改名 proxy、params 等请求 API 异步化）。
 const nextConfig: NextConfig = {
+  // 支持隔离构建，避免构建期间改写正在服务的版本。
+  distDir: process.env.NEXT_DIST_DIR ?? ".next",
   cacheComponents: true,
   devIndicators: false,
   partialPrefetching: true,

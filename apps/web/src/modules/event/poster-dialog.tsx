@@ -11,6 +11,21 @@ async function toPng(svg: SVGSVGElement) {
   const copy = svg.cloneNode(true) as SVGSVGElement;
   copy.setAttribute("width", String(WIDTH));
   copy.setAttribute("height", String(HEIGHT));
+  // SVG 作为图片解码时不会加载外部资源，导出前把背景嵌进 SVG。
+  const background = copy.querySelector("image");
+  const href = background?.getAttribute("href");
+  if (background && href) {
+    const response = await fetch(href);
+    if (!response.ok) throw new Error("无法读取背景图");
+    const blob = await response.blob();
+    const data = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result));
+      reader.onerror = () => reject(reader.error);
+      reader.readAsDataURL(blob);
+    });
+    background.setAttribute("href", data);
+  }
   const source = new XMLSerializer().serializeToString(copy);
   const url = URL.createObjectURL(new Blob([source], { type: "image/svg+xml;charset=utf-8" }));
   try {
@@ -45,6 +60,7 @@ export function PosterDialog({
   const [failed, setFailed] = useState(false);
 
   async function open() {
+    setImage("");
     setFailed(false);
     dialog.current?.showModal();
     const svg = source.current?.querySelector("svg");

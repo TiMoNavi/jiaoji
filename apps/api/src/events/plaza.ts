@@ -211,10 +211,7 @@ export function createPlazaService(
             .select({ n: sql<number>`count(*)::int` })
             .from(eventPostComments)
             .where(
-              and(
-                eq(eventPostComments.authorId, userId),
-                gt(eventPostComments.createdAt, since),
-              ),
+              and(eq(eventPostComments.authorId, userId), gt(eventPostComments.createdAt, since)),
             );
     return row?.n ?? 0;
   }

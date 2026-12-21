@@ -39,6 +39,11 @@ const DATA_TYPES: DataType[] = [
     ownerAgeBand: "adult",
   },
   {
+    name: "年龄未知的全局事实",
+    fact: (audience) => ({ audience, aiUse: [...AI_USES], eventId: null, status: "confirmed" }),
+    ownerAgeBand: "unknown",
+  },
+  {
     name: "14–17 周岁的全局事实",
     fact: (audience) => ({ audience, aiUse: [...AI_USES], eventId: null, status: "confirmed" }),
     ownerAgeBand: "14to17",
@@ -59,7 +64,7 @@ function expectedSee(dt: DataType, audience: Audience, viewer: Viewer): boolean 
   if (viewer.kind === "owner") return true;
   const f = dt.fact(audience);
   if (f.status !== "confirmed") return false;
-  const eff = dt.ownerAgeBand === "14to17" && RANK[audience] < 2 ? "event" : audience;
+  const eff = dt.ownerAgeBand !== "adult" && RANK[audience] < 2 ? "event" : audience;
   if (f.eventId) {
     if (viewer.eventId !== f.eventId) return false;
     if (VIEWER_RANK[viewer.kind] < 2) return false;
@@ -73,7 +78,7 @@ function expectedUse(dt: DataType, audience: Audience, purpose: AiUse, eventId: 
   if (purpose === "build") return true;
   if (f.status !== "confirmed") return false;
   if (f.eventId && f.eventId !== eventId) return false;
-  if (dt.ownerAgeBand === "14to17" && !eventId) return false;
+  if (dt.ownerAgeBand !== "adult" && !eventId) return false;
   return true;
 }
 

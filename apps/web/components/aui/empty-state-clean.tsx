@@ -27,14 +27,28 @@ export type EmptyStateProps = Omit<ComponentPropsWithRef<"div">, "title"> & {
   tall?: boolean;
 };
 
-export function EmptyState({ title, text, action, icon = FILE, bare, tall, className, ...rest }: EmptyStateProps) {
+export function EmptyState({
+  title,
+  text,
+  action,
+  icon = FILE,
+  bare,
+  tall,
+  className,
+  ...rest
+}: EmptyStateProps) {
   return (
     <>
       {/* React 19 hoists this into <head> once, no matter how many render */}
       <style href="ui-empty-state-clean" precedence="default">
         {css}
       </style>
-      <div className={["ui-estc", className].filter(Boolean).join(" ")} data-bare={bare || undefined} data-tall={tall || undefined} {...rest}>
+      <div
+        className={["ui-estc", className].filter(Boolean).join(" ")}
+        data-bare={bare || undefined}
+        data-tall={tall || undefined}
+        {...rest}
+      >
         {/* icon={null}: no tile at all, the title moves up */}
         {icon != null && icon !== false && (
           <span className="ui-estc__icon" aria-hidden="true">
@@ -50,7 +64,9 @@ export function EmptyState({ title, text, action, icon = FILE, bare, tall, class
 }
 
 const isHugeIcon = (icon: unknown): icon is HugeIcon =>
-  Array.isArray(icon) && icon.length > 0 && icon.every((part) => Array.isArray(part) && typeof part[0] === "string");
+  Array.isArray(icon) &&
+  icon.length > 0 &&
+  icon.every((part) => Array.isArray(part) && typeof part[0] === "string");
 
 /** Draws a Hugeicons icon object as an inline SVG; anything else is shown as it is */
 function Glyph({ icon }: { icon: ReactNode | HugeIcon }) {
@@ -58,7 +74,11 @@ function Glyph({ icon }: { icon: ReactNode | HugeIcon }) {
   return (
     <svg viewBox="0 0 24 24" fill="none" focusable="false">
       {icon.map(([tag, { key, ...attrs }], i) =>
-        createElement(tag, { ...attrs, key: String(key ?? i), ...("strokeWidth" in attrs ? { strokeWidth: STROKE } : null) }),
+        createElement(tag, {
+          ...attrs,
+          key: String(key ?? i),
+          ...("strokeWidth" in attrs ? { strokeWidth: STROKE } : null),
+        }),
       )}
     </svg>
   );
@@ -66,7 +86,12 @@ function Glyph({ icon }: { icon: ReactNode | HugeIcon }) {
 const STROKE = 1.9;
 
 /** The default glyph: a file – Hugeicons Free (MIT, © Hugeicons, hugeicons.com) */
-const line = { stroke: "currentColor", strokeLinecap: "round", strokeLinejoin: "round", strokeWidth: "1.5" };
+const line = {
+  stroke: "currentColor",
+  strokeLinecap: "round",
+  strokeLinejoin: "round",
+  strokeWidth: "1.5",
+};
 const FILE: HugeIcon = [
   ["path", { d: "M8 17H16", ...line }],
   ["path", { d: "M8 13H12", ...line }],

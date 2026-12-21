@@ -1,13 +1,21 @@
 import { randomUUID } from "node:crypto";
-import { eventProfiles, outbox, users } from "@jiaoji/db";
+import { eventProfiles, outbox, profileSnapshots, users } from "@jiaoji/db";
 import type { Db } from "@jiaoji/db";
 import { createTestDb } from "@jiaoji/db/testing";
-import { EventContext, EventPeople, InviteCode, MyEvents, OwnedEvent, PublicEvent } from "@jiaoji/schema";
+import {
+  EventContext,
+  EventPeople,
+  InviteCode,
+  MyEvents,
+  OwnedEvent,
+  PublicEvent,
+} from "@jiaoji/schema";
 import type { EventEdit } from "@jiaoji/schema";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApp } from "../src/app";
 import { createEventModule, createModelDrafter } from "../src/events";
+import { createMemoryObjectStore } from "../src/storage";
 
 const origin = "https://jiaoji.test";
 const now = new Date("2026-12-11T00:00:00Z");
@@ -27,6 +35,7 @@ describe("活动", () => {
   let db: Db;
   let app: ReturnType<typeof createApp>["app"];
   let events: ReturnType<typeof createEventModule>;
+  const objects = createMemoryObjectStore();
 
   beforeAll(async () => {
     testDb = await createTestDb();
@@ -34,6 +43,7 @@ describe("活动", () => {
     // 测试里直接用请求头表示当前用户
     events = createEventModule(db, async (request) => request.headers.get("X-Test-User"), origin, {
       clock: () => now,
+      objects,
       drafter: createModelDrafter({
         baseUrl: "https://model.test/v1",
         key: "test",
@@ -100,6 +110,51 @@ describe("活动", () => {
     });
   });
 
+  it("背景图仅主办方可上传，公开海报可读，替换和移除会清理旧图片", async () => {
+    const owner = await person("海报主办方");
+    const guest = await person("访客");
+    const event = await published(owner);
+    const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0x00, 0x01]);
+    const unauthorized = await app.request(`${origin}/api/events/${event.id}/poster`, {
+      method: "POST",
+      headers: { Origin: origin, "Content-Type": "image/jpeg", "X-Test-User": guest },
+      body: jpeg,
+    });
+    expect(unauthorized.status).toBe(404);
+    const changed = await app.request(`${origin}/api/events/${event.id}/poster`, {
+      method: "POST",
+      headers: { Origin: origin, "Content-Type": "image/jpeg", "X-Test-User": owner },
+      body: jpeg,
+    });
+    expect(changed.status).toBe(200);
+    const owned = OwnedEvent.parse(await changed.json());
+    expect(owned.settings.poster_id).toBeTruthy();
+    const publicPage = PublicEvent.parse(
+      await (await app.request(`${origin}/api/invites/${event.code}`)).json(),
+    );
+    expect(publicPage.settings.poster_id).toBe(owned.settings.poster_id);
+    const publicImage = await app.request(
+      `${origin}/api/invites/${event.code}/poster/${owned.settings.poster_id}`,
+    );
+    expect(publicImage.status).toBe(200);
+    expect(publicImage.headers.get("Content-Type")).toBe("image/jpeg");
+    expect(new Uint8Array(await publicImage.arrayBuffer())).toEqual(jpeg);
+    const oldKeys = objects.keys();
+    expect(oldKeys).toHaveLength(1);
+    await app.request(`${origin}/api/events/${event.id}/poster`, {
+      method: "DELETE",
+      headers: { Origin: origin, "X-Test-User": owner },
+    });
+    expect(objects.keys()).toEqual([]);
+    expect(
+      (
+        await app.request(`${origin}/api/events/${event.id}/poster/${owned.settings.poster_id}`, {
+          headers: { "X-Test-User": owner },
+        })
+      ).status,
+    ).toBe(404);
+  });
+
   it("结束时间不能早于开始时间", async () => {
     const owner = await person("主办方");
     const response = await call(owner, "POST", "/events", {
@@ -115,6 +170,8 @@ describe("活动", () => {
     expect(InviteCode.safeParse(event.code).success).toBe(true);
     const context = EventContext.parse(await events.read.context(event.id));
     expect(context.description).toBe(complete.description);
+    expect(context.location).toBe(complete.location);
+    expect(context.registered_count).toBe(0);
     expect(context.profile.audience).toBe(complete.audience);
     expect(context.profile.lens.lens).toBe("hackathon");
     expect(await events.read.lensOf(event.id)).toBe("hackathon");
@@ -192,6 +249,23 @@ describe("活动", () => {
       body: "{}",
     });
     expect(response.status).toBe(403);
+  });
+
+  it("允许当前页面通过反向代理使用的站点别名提交", async () => {
+    const owner = await person("主办方");
+    const aliasOrigin = "https://39.106.114.152";
+    const response = await app.request("http://api.internal/api/events", {
+      method: "POST",
+      headers: {
+        Origin: aliasOrigin,
+        "X-Forwarded-Proto": "https",
+        "X-Forwarded-Host": "39.106.114.152",
+        "Content-Type": "application/json",
+        "X-Test-User": owner,
+      },
+      body: JSON.stringify(complete),
+    });
+    expect(response.status).toBe(201);
   });
 
   it("草稿活动没有公开页面", async () => {
@@ -338,7 +412,16 @@ describe("活动", () => {
     const inside = await people(adult);
     expect(inside.visibility).toBe("members");
     expect(names(inside)).toEqual(["名单主办方", "成年成员", "高中生"].sort());
+    expect(inside.items.every((item) => item.has_profile === false)).toBe(true);
     expect(inside.total).toBe(2);
+    const managed = await call(owner, "GET", `/events/${event.id}/members`);
+    expect(managed.status).toBe(200);
+    const managedItems = (await managed.json()) as { items: Array<{ has_profile: boolean }> };
+    expect(managedItems.items.every((item) => !item.has_profile)).toBe(true);
+    await db.insert(profileSnapshots).values({ userId: adult, data: {} });
+    expect(
+      (await people(adult)).items.find((item) => item.display_name === "成年成员")?.has_profile,
+    ).toBe(true);
     for (const viewer of [waiting, stranger, null]) {
       const outside = await people(viewer);
       expect(outside).toMatchObject({ visible: false, total: 2, items: [] });
@@ -351,14 +434,19 @@ describe("活动", () => {
     await call(owner, "PATCH", `/events/${event.id}`, { people_visibility: "public" });
     expect(names(await people(null))).toEqual(["名单主办方", "成年成员"].sort());
     expect(names(await people(teen))).toContain("高中生");
-    const publicPage = PublicEvent.parse(await (await call(null, "GET", `/invites/${event.code}`)).json());
+    const publicPage = PublicEvent.parse(
+      await (await call(null, "GET", `/invites/${event.code}`)).json(),
+    );
     expect(publicPage.people_visibility).toBe("public");
     // 只有公开字段
-    const raw = JSON.stringify(await (await call(null, "GET", `/invites/${event.code}/people`)).json());
+    const raw = JSON.stringify(
+      await (await call(null, "GET", `/invites/${event.code}/people`)).json(),
+    );
     expect(raw).not.toMatch(/age_band|user_id|phone|email|wechat/);
     // 只有主办方能改可见范围
     expect(
-      (await call(adult, "PATCH", `/events/${event.id}`, { people_visibility: "organizer" })).status,
+      (await call(adult, "PATCH", `/events/${event.id}`, { people_visibility: "organizer" }))
+        .status,
     ).toBe(404);
   });
 
@@ -366,13 +454,27 @@ describe("活动", () => {
     const owner = await person("选项主办方");
     const guest = await person("想报名的人");
     const late = await person("来晚了的人");
-    const event = await published(owner, { ...complete, starts_at: "2026-12-10T09:00:00+08:00", ends_at: "2026-12-30T18:00:00+08:00" });
+    const event = await published(owner, {
+      ...complete,
+      starts_at: "2026-12-10T09:00:00+08:00",
+      ends_at: "2026-12-30T18:00:00+08:00",
+    });
     const code = event.code!;
-    expect(event).toMatchObject({ registration_paused: false, join_deadline: null, announcement: "" });
+    expect(event).toMatchObject({
+      registration_paused: false,
+      join_deadline: null,
+      announcement: "",
+    });
 
     // 暂停报名：新的人进不来，公开页显示 paused
-    const paused = await call(owner, "PATCH", `/events/${event.id}`, { registration_paused: true, announcement: "场地临时调整，细节见群" });
-    expect(OwnedEvent.parse(await paused.json())).toMatchObject({ registration_paused: true, announcement: "场地临时调整，细节见群" });
+    const paused = await call(owner, "PATCH", `/events/${event.id}`, {
+      registration_paused: true,
+      announcement: "场地临时调整，细节见群",
+    });
+    expect(OwnedEvent.parse(await paused.json())).toMatchObject({
+      registration_paused: true,
+      announcement: "场地临时调整，细节见群",
+    });
     const view = PublicEvent.parse(await (await call(null, "GET", `/invites/${code}`)).json());
     expect(view).toMatchObject({ registration: "paused", announcement: "场地临时调整，细节见群" });
     const refused = await call(guest, "POST", `/invites/${code}/join`);
@@ -382,24 +484,34 @@ describe("活动", () => {
     await call(owner, "PATCH", `/events/${event.id}`, { registration_paused: false });
     expect((await call(guest, "POST", `/invites/${code}/join`)).status).toBe(200);
     await call(owner, "PATCH", `/events/${event.id}`, { join_deadline: "2026-12-10T00:00:00Z" });
-    expect(PublicEvent.parse(await (await call(null, "GET", `/invites/${code}`)).json()).registration).toBe("closed");
+    expect(
+      PublicEvent.parse(await (await call(null, "GET", `/invites/${code}`)).json()).registration,
+    ).toBe("closed");
     expect((await call(late, "POST", `/invites/${code}/join`)).status).toBe(409);
     // null 清掉截止时间
-    const cleared = OwnedEvent.parse(await (await call(owner, "PATCH", `/events/${event.id}`, { join_deadline: null })).json());
+    const cleared = OwnedEvent.parse(
+      await (await call(owner, "PATCH", `/events/${event.id}`, { join_deadline: null })).json(),
+    );
     expect(cleared.join_deadline).toBeNull();
 
     // 只有主办方能改选项
-    expect((await call(guest, "PATCH", `/events/${event.id}`, { announcement: "我来改" })).status).toBe(404);
+    expect(
+      (await call(guest, "PATCH", `/events/${event.id}`, { announcement: "我来改" })).status,
+    ).toBe(404);
 
     // 复制：成草稿，没有邀请码、没有日期，主办方是自己
-    const copy = OwnedEvent.parse(await (await call(owner, "POST", `/events/${event.id}/duplicate`)).json());
+    const copy = OwnedEvent.parse(
+      await (await call(owner, "POST", `/events/${event.id}/duplicate`)).json(),
+    );
     expect(copy).toMatchObject({ status: "draft", code: null, member_count: 0 });
     expect(copy.info.title).toContain("（复制）");
     expect(copy.info.starts_at).toBeNull();
     expect((await call(guest, "POST", `/events/${event.id}/duplicate`)).status).toBe(404);
 
     // 提前结束：已经开始的才行，结束后活动主页显示结束，报名关闭
-    const ended = OwnedEvent.parse(await (await call(owner, "POST", `/events/${event.id}/end`)).json());
+    const ended = OwnedEvent.parse(
+      await (await call(owner, "POST", `/events/${event.id}/end`)).json(),
+    );
     expect(Date.parse(ended.info.ends_at!)).toBe(now.getTime());
     expect((await call(owner, "POST", `/events/${event.id}/end`)).status).toBe(409);
     const future = await published(owner);

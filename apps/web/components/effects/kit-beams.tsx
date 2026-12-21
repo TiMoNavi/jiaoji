@@ -19,7 +19,7 @@ type BeamOptions = {
 export function BackgroundBeamsWithCollision({
   children,
   className,
-  beams: customBeams
+  beams: customBeams,
 }: {
   children: React.ReactNode;
   className?: string;
@@ -35,13 +35,14 @@ export function BackgroundBeamsWithCollision({
     { initialX: 400, translateX: 400, duration: 5, repeatDelay: 14, delay: 4 },
     { initialX: 800, translateX: 800, duration: 11, repeatDelay: 2, className: "h-20" },
     { initialX: 1000, translateX: 1000, duration: 4, repeatDelay: 2, className: "h-12" },
-    { initialX: 1200, translateX: 1200, duration: 6, repeatDelay: 4, delay: 2, className: "h-6" }
+    { initialX: 1200, translateX: 1200, duration: 6, repeatDelay: 4, delay: 2, className: "h-6" },
   ];
 
   return (
     <div
       ref={parentRef}
-      className={cn("relative flex w-full items-center justify-center overflow-hidden", className)}>
+      className={cn("relative flex w-full items-center justify-center overflow-hidden", className)}
+    >
       {beams.map((beam, i) => (
         <CollisionBeam
           key={`beam-${i}`}
@@ -64,7 +65,7 @@ export function BackgroundBeamsWithCollision({
 function CollisionBeam({
   beamOptions = {},
   containerRef,
-  parentRef
+  parentRef,
 }: {
   beamOptions: BeamOptions;
   containerRef: React.RefObject<HTMLDivElement | null>;
@@ -120,12 +121,12 @@ function CollisionBeam({
         initial={{
           translateY: beamOptions.initialY ?? -200,
           translateX: beamOptions.initialX ?? 0,
-          rotate: beamOptions.rotate ?? 0
+          rotate: beamOptions.rotate ?? 0,
         }}
         animate={{
           translateY: beamOptions.translateY ?? 1800,
           translateX: beamOptions.translateX ?? 0,
-          rotate: beamOptions.rotate ?? 0
+          rotate: beamOptions.rotate ?? 0,
         }}
         transition={{
           duration: beamOptions.duration ?? 8,
@@ -133,11 +134,11 @@ function CollisionBeam({
           repeatType: "loop",
           ease: "linear",
           delay: beamOptions.delay ?? 0,
-          repeatDelay: beamOptions.repeatDelay ?? 0
+          repeatDelay: beamOptions.repeatDelay ?? 0,
         }}
         className={cn(
           "from-primary via-secondary absolute top-20 left-0 h-14 w-px rounded-full bg-linear-to-t to-transparent",
-          beamOptions.className
+          beamOptions.className,
         )}
       />
       <AnimatePresence>
@@ -147,7 +148,7 @@ function CollisionBeam({
             style={{
               left: `${collision.coordinates.x}px`,
               top: `${collision.coordinates.y}px`,
-              transform: "translate(-50%, -50%)"
+              transform: "translate(-50%, -50%)",
             }}
           />
         )}
@@ -160,7 +161,7 @@ function Explosion(props: React.HTMLProps<HTMLDivElement>) {
   const particles = Array.from({ length: 20 }, (_, i) => ({
     id: i,
     dx: Math.sin(i * 2.399963) * (18 + i * 1.2),
-    dy: -(12 + (i * 17) % 48)
+    dy: -(12 + ((i * 17) % 48)),
   }));
 
   return (

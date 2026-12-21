@@ -10,7 +10,10 @@ import type { ComponentPropsWithRef } from "react";
  * The styles are injected below, so no extra files are needed.
  */
 
-export type SpinnerProps = Omit<ComponentPropsWithRef<"svg">, "children" | "width" | "height" | "viewBox"> & {
+export type SpinnerProps = Omit<
+  ComponentPropsWithRef<"svg">,
+  "children" | "width" | "height" | "viewBox"
+> & {
   /** Width and height in px */
   size?: number;
   /** Announced to screen readers as a status – leave it out when text next to it already says what happens */
@@ -32,8 +35,22 @@ export function Spinner({ size = 14, label, className, ...rest }: SpinnerProps) 
         height={size}
         {...(label ? { role: "status", "aria-label": label } : { "aria-hidden": true })}
       >
-        <circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" strokeOpacity="0.18" strokeWidth="1.8" />
-        <path d="M8 2a6 6 0 0 1 6 6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+        <circle
+          cx="8"
+          cy="8"
+          r="6"
+          fill="none"
+          stroke="currentColor"
+          strokeOpacity="0.18"
+          strokeWidth="1.8"
+        />
+        <path
+          d="M8 2a6 6 0 0 1 6 6"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.8"
+          strokeLinecap="round"
+        />
       </svg>
     </>
   );

@@ -36,7 +36,14 @@ export type SetupGuideProps = {
 
 const count = new Intl.NumberFormat("en");
 
-export function SetupGuide({ title = "Setup guide", groups, onEdit, onClose, onChange, className }: SetupGuideProps) {
+export function SetupGuide({
+  title = "Setup guide",
+  groups,
+  onEdit,
+  onClose,
+  onChange,
+  className,
+}: SetupGuideProps) {
   const [done, setDone] = useState(
     () => new Set(groups.flatMap((g) => g.tasks.filter((t) => t.done).map((t) => t.id))),
   );
@@ -88,7 +95,12 @@ export function SetupGuide({ title = "Setup guide", groups, onEdit, onClose, onC
               {minimized ? <ExpandIcon /> : <MinimizeIcon />}
             </button>
             {onClose && (
-              <button type="button" className="ui-sgdc__icon-btn" aria-label="Close setup guide" onClick={onClose}>
+              <button
+                type="button"
+                className="ui-sgdc__icon-btn"
+                aria-label="Close setup guide"
+                onClick={onClose}
+              >
                 <CloseIcon />
               </button>
             )}
@@ -121,7 +133,11 @@ export function SetupGuide({ title = "Setup guide", groups, onEdit, onClose, onC
               const currentIndex = group.tasks.findIndex((t) => t.id === current);
               const panelId = `ui-sgdc-${group.id}`;
               return (
-                <div key={`${groupIndex}-${group.id}`} className="ui-sgdc__group" data-open={isOpen || undefined}>
+                <div
+                  key={`${groupIndex}-${group.id}`}
+                  className="ui-sgdc__group"
+                  data-open={isOpen || undefined}
+                >
                   <button
                     type="button"
                     className="ui-sgdc__group-head"
@@ -129,7 +145,11 @@ export function SetupGuide({ title = "Setup guide", groups, onEdit, onClose, onC
                     aria-controls={panelId}
                     onClick={() => setOpen(isOpen ? null : group.id)}
                   >
-                    <span className="ui-sgdc__group-title" data-done={finished || undefined} dir="auto">
+                    <span
+                      className="ui-sgdc__group-title"
+                      data-done={finished || undefined}
+                      dir="auto"
+                    >
                       {group.title}
                     </span>
                     <ChevronIcon />
@@ -151,7 +171,11 @@ export function SetupGuide({ title = "Setup guide", groups, onEdit, onClose, onC
                               onClick={() => toggle(group, task.id)}
                             >
                               <span className="ui-sgdc__mark" aria-hidden="true">
-                                {state === "done" ? <CheckIcon /> : state === "locked" ? <LockedIcon /> : null}
+                                {state === "done" ? (
+                                  <CheckIcon />
+                                ) : state === "locked" ? (
+                                  <LockedIcon />
+                                ) : null}
                               </span>
                               <span className="ui-sgdc__task-label" dir="auto">
                                 {task.label}
@@ -175,25 +199,57 @@ export function SetupGuide({ title = "Setup guide", groups, onEdit, onClose, onC
 /* ---------- Icons (16px, thin lines) ---------- */
 
 const ChevronIcon = () => (
-  <svg className="ui-sgdc__chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+  <svg
+    className="ui-sgdc__chevron"
+    viewBox="0 0 16 16"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.3"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+  >
     <path d="m4.5 6.25 3.5 3.5 3.5-3.5" />
   </svg>
 );
 
 const MinimizeIcon = () => (
-  <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+  <svg
+    viewBox="0 0 16 16"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+  >
     <path d="M9.5 2.5v4h4M9.5 6.5l4.5-4.5M6.5 13.5v-4h-4M6.5 9.5 2 14" />
   </svg>
 );
 
 const ExpandIcon = () => (
-  <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+  <svg
+    viewBox="0 0 16 16"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+  >
     <path d="M10 2h4v4M14 2 9.5 6.5M6 14H2v-4M2 14l4.5-4.5" />
   </svg>
 );
 
 const CloseIcon = () => (
-  <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" aria-hidden="true">
+  <svg
+    viewBox="0 0 16 16"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.2"
+    strokeLinecap="round"
+    aria-hidden="true"
+  >
     <path d="m4 4 8 8M12 4l-8 8" />
   </svg>
 );
@@ -201,7 +257,14 @@ const CloseIcon = () => (
 const CheckIcon = () => (
   <svg viewBox="0 0 16 16" aria-hidden="true">
     <circle cx="8" cy="8" r="7" fill="currentColor" />
-    <path d="m5.2 8.2 1.9 1.9 3.7-3.9" fill="none" stroke="var(--ui-sgdc-on-accent)" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+    <path
+      d="m5.2 8.2 1.9 1.9 3.7-3.9"
+      fill="none"
+      stroke="var(--ui-sgdc-on-accent)"
+      strokeWidth="1.4"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
   </svg>
 );
 

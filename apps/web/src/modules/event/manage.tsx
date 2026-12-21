@@ -17,6 +17,8 @@ import { Poster } from "./poster";
 import { PosterDialog } from "./poster-dialog";
 import { Input } from "./controls";
 import { LoginPrompt } from "./shell";
+import { api as eventApi } from "./api";
+import { ProfileStatusMark } from "./profile-status";
 
 export function CreateEvent() {
   const [checked, setChecked] = useState<"loading" | "in" | "out">("loading");
@@ -101,9 +103,40 @@ export function ManageEvent({ id }: { id: string }) {
             <a className="ev-ghost" href={`/e/${event.code}`}>
               查看主页
             </a>
+            <button
+              type="button"
+              className="ev-ghost"
+              onClick={async () => {
+                try {
+                  const [chat, account] = await Promise.all([
+                    eventApi<{ id: string }>(`/events/${event.id}/conversation`, "POST"),
+                    eventApi<{ id: string }>("/account/me"),
+                  ]);
+                  localStorage.setItem(
+                    "jiaoji-event-chat-target",
+                    JSON.stringify({
+                      eventId: event.id,
+                      conversationId: chat.id,
+                      ask: "我想继续修改这场已发布的活动，请先读取当前活动内容。",
+                    }),
+                  );
+                  localStorage.setItem(
+                    `jiaoji-agent:event:${account.id}`,
+                    JSON.stringify({ conversationId: chat.id, entries: [], round: 0 }),
+                  );
+                  window.location.assign("/organizer/new");
+                } catch (failure) {
+                  window.alert(failure instanceof Error ? failure.message : "打开活动对话失败");
+                }
+              }}
+            >
+              AI 对话修改
+            </button>
             <PosterDialog title={event.info.title} label="分享海报" className="ev-primary">
               <Poster
                 id="share"
+                eventId={event.id}
+                posterId={event.settings.poster_id}
                 info={event.info}
                 code={event.code}
                 url={`${window.location.origin}/e/${event.code}`}
@@ -137,6 +170,14 @@ export function ManageEvent({ id }: { id: string }) {
         <div className="ap-dash-grid">
           <Members event={event} onChange={load} />
           <aside className="ap-dash-side">
+            <nav className="ap-settings-nav" aria-label="活动管理设置">
+              <a href="#event-members">成员</a>
+              <a href="#event-invite">邀请</a>
+              <a href="#event-registration">报名</a>
+              <a href="#event-content">活动内容</a>
+              <a href="#event-announcement">公告</a>
+              <a href="#event-visibility">名单权限</a>
+            </nav>
             <SharePanel event={event} code={event.code} onChange={setEvent} />
             <Registration event={event} onChange={setEvent} />
             <Sections event={event} onChange={setEvent} />
@@ -185,7 +226,7 @@ function SharePanel({
   }
 
   return (
-    <section className="ap-card ap-share">
+    <section id="event-invite" className="ap-card ap-share">
       <h2>邀请别人参加</h2>
       <div className="ap-share-code">
         <span>{code}</span>
@@ -254,7 +295,7 @@ function Visibility({
   }
 
   return (
-    <section className="ap-card ap-visibility">
+    <section id="event-visibility" className="ap-card ap-visibility">
       <h2>参加者名单给谁看</h2>
       <div role="radiogroup" aria-label="参加者名单给谁看">
         {VISIBILITY.map((option) => (
@@ -362,7 +403,7 @@ function Members({ event, onChange }: { event: OwnedEvent; onChange: () => void 
   );
 
   return (
-    <section className="ap-card ap-people">
+    <section id="event-members" className="ap-card ap-people">
       <div className="ap-people-head">
         <h2>成员</h2>
         <button
@@ -429,6 +470,7 @@ function Members({ event, onChange }: { event: OwnedEvent; onChange: () => void 
             </b>
             <span className="ap-member-name">
               {member.display_name}
+              {!member.has_profile && <ProfileStatusMark />}
               <small>
                 {member.state === "pending"
                   ? "等你通过"
@@ -523,7 +565,7 @@ function Registration({
   }
 
   return (
-    <section className="ap-card ap-registration">
+    <section id="event-registration" className="ap-card ap-registration">
       <h2>报名设置</h2>
 
       <div className="ap-switch-row">
@@ -569,6 +611,10 @@ function Registration({
           <i />
         </button>
       </div>
+
+      <p className="ap-hint">
+        暂停报名控制能否继续报名，审批方式控制新报名是否需要你通过，两项设置可以同时生效。
+      </p>
 
       <label className="ap-field-row">
         <span>名额</span>
@@ -648,7 +694,7 @@ function Sections({
   }
 
   return (
-    <section className="ap-card ap-registration">
+    <section id="event-content" className="ap-card ap-registration">
       <h2>活动主页的板块</h2>
 
       <div className="ap-switch-row">
@@ -754,7 +800,7 @@ function Announcement({
   }
 
   return (
-    <section className="ap-card">
+    <section id="event-announcement" className="ap-card">
       <h2>活动公告</h2>
       <textarea
         className="ap-textarea"

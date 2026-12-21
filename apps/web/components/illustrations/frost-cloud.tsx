@@ -50,7 +50,8 @@ const GLANCES = [
   { x: -0.7, y: 0.35 },
 ];
 
-const about = (x: number, y: number, t: string) => `translate(${x} ${y}) ${t} translate(${-x} ${-y})`;
+const about = (x: number, y: number, t: string) =>
+  `translate(${x} ${y}) ${t} translate(${-x} ${-y})`;
 /** A gradient stop whose color comes from a CSS variable, so the palette can change */
 const Stop = ({ offset, color, opacity }: { offset: number; color: string; opacity?: number }) => (
   <stop offset={offset} style={{ stopColor: `var(--ui-fc-${color})`, stopOpacity: opacity }} />
@@ -94,26 +95,54 @@ export function FrostCloud({
     let last = 0;
     let time = 0;
 
-    const blinkScale = (since: number, length = 0.16) => (since < 0 || since > length ? 1 : 1 - 0.9 * Math.sin((since / length) * Math.PI));
+    const blinkScale = (since: number, length = 0.16) =>
+      since < 0 || since > length ? 1 : 1 - 0.9 * Math.sin((since / length) * Math.PI);
 
     const draw = () => {
       const float = still ? 0 : Math.sin(time * 1.1) * 5;
       const breathe = still ? 0 : Math.sin(time * 1.1 + Math.PI / 2) * 0.012;
       const sy = 1 + breathe - squish.p * 0.12;
       const sx = 1 - breathe + squish.p * 0.1;
-      floatRef.current?.setAttribute("transform", `translate(0 ${float.toFixed(2)}) ${about(CX, BOTTOM, `scale(${sx.toFixed(4)} ${sy.toFixed(4)})`)}`);
+      floatRef.current?.setAttribute(
+        "transform",
+        `translate(0 ${float.toFixed(2)}) ${about(CX, BOTTOM, `scale(${sx.toFixed(4)} ${sy.toFixed(4)})`)}`,
+      );
       // Turning: the body shifts and tilts a little, the eyes move further, the shine slides the other way
-      turnRef.current?.setAttribute("transform", `translate(${(look.x * 4).toFixed(2)} ${(look.y * 2).toFixed(2)}) ${about(CX, CY, `rotate(${(look.x * 2.5).toFixed(2)}) scale(${(1 - Math.abs(look.x) * 0.025).toFixed(4)} 1)`)}`);
-      eyesRef.current?.setAttribute("transform", `translate(${(look.x * 12).toFixed(2)} ${(look.y * 7).toFixed(2)})`);
-      shineRef.current?.setAttribute("transform", `translate(${(-look.x * 7).toFixed(2)} ${(-look.y * 3).toFixed(2)})`);
-      const both = blinkAt < 0 ? 1 : Math.min(blinkScale(time - blinkAt), blinkTwice ? blinkScale(time - blinkAt - 0.26) : 1);
+      turnRef.current?.setAttribute(
+        "transform",
+        `translate(${(look.x * 4).toFixed(2)} ${(look.y * 2).toFixed(2)}) ${about(CX, CY, `rotate(${(look.x * 2.5).toFixed(2)}) scale(${(1 - Math.abs(look.x) * 0.025).toFixed(4)} 1)`)}`,
+      );
+      eyesRef.current?.setAttribute(
+        "transform",
+        `translate(${(look.x * 12).toFixed(2)} ${(look.y * 7).toFixed(2)})`,
+      );
+      shineRef.current?.setAttribute(
+        "transform",
+        `translate(${(-look.x * 7).toFixed(2)} ${(-look.y * 3).toFixed(2)})`,
+      );
+      const both =
+        blinkAt < 0
+          ? 1
+          : Math.min(
+              blinkScale(time - blinkAt),
+              blinkTwice ? blinkScale(time - blinkAt - 0.26) : 1,
+            );
       const wink = blinkScale(time - winkAt, 0.34);
       const eyeY = EYES.y + EYES.h / 2;
-      leftEye.current?.setAttribute("transform", about(EYES.left + EYES.w / 2, eyeY, `scale(1 ${both.toFixed(3)})`));
-      rightEye.current?.setAttribute("transform", about(EYES.right + EYES.w / 2, eyeY, `scale(1 ${Math.min(both, wink).toFixed(3)})`));
+      leftEye.current?.setAttribute(
+        "transform",
+        about(EYES.left + EYES.w / 2, eyeY, `scale(1 ${both.toFixed(3)})`),
+      );
+      rightEye.current?.setAttribute(
+        "transform",
+        about(EYES.right + EYES.w / 2, eyeY, `scale(1 ${Math.min(both, wink).toFixed(3)})`),
+      );
       // The shadow shrinks and fades as the cloud rises
       const lift = (float + 5) / 10;
-      shadowRef.current?.setAttribute("transform", about(CX, 210, `scale(${(1 - lift * 0.12).toFixed(3)} 1)`));
+      shadowRef.current?.setAttribute(
+        "transform",
+        about(CX, 210, `scale(${(1 - lift * 0.12).toFixed(3)} 1)`),
+      );
       shadowRef.current?.setAttribute("opacity", (0.34 - lift * 0.1).toFixed(3));
     };
 
@@ -201,12 +230,29 @@ export function FrostCloud({
     return (
       <g ref={ref}>
         {/* A soft shade around the hole, then the sky color inside with a slightly darker inner edge at the top */}
-        <rect {...pill} x={x - 1.5} y={EYES.y - 1} width={EYES.w + 3} height={EYES.h + 3} rx={EYES.w / 2 + 1.5} className="ui-fc__eye-drop" filter={`url(#${id("edge")})`} />
+        <rect
+          {...pill}
+          x={x - 1.5}
+          y={EYES.y - 1}
+          width={EYES.w + 3}
+          height={EYES.h + 3}
+          rx={EYES.w / 2 + 1.5}
+          className="ui-fc__eye-drop"
+          filter={`url(#${id("edge")})`}
+        />
         <rect {...pill} fill={`url(#${id("hole")})`} />
         <clipPath id={id(`clip-${side}`)}>
           <rect {...pill} />
         </clipPath>
-        <rect {...pill} y={EYES.y + 2.5} className="ui-fc__eye-shade" fill="none" strokeWidth="5" filter={`url(#${id("edge")})`} clipPath={`url(#${id(`clip-${side}`)})`} />
+        <rect
+          {...pill}
+          y={EYES.y + 2.5}
+          className="ui-fc__eye-shade"
+          fill="none"
+          strokeWidth="5"
+          filter={`url(#${id("edge")})`}
+          clipPath={`url(#${id(`clip-${side}`)})`}
+        />
       </g>
     );
   };
@@ -240,7 +286,14 @@ export function FrostCloud({
           <filter id={id("edge")} x="0" y="0" width="240" height="240" filterUnits="userSpaceOnUse">
             <feGaussianBlur stdDeviation="1.6" />
           </filter>
-          <filter id={id("shade")} x="0" y="0" width="240" height="240" filterUnits="userSpaceOnUse">
+          <filter
+            id={id("shade")}
+            x="0"
+            y="0"
+            width="240"
+            height="240"
+            filterUnits="userSpaceOnUse"
+          >
             <feGaussianBlur stdDeviation="5" />
           </filter>
           <g id={id("shape")} filter={`url(#${id("goo")})`}>
@@ -250,7 +303,14 @@ export function FrostCloud({
           <mask id={id("mask")} maskUnits="userSpaceOnUse" x="0" y="0" width="240" height="240">
             <use href={`#${id("shape")}`} fill="#fff" />
           </mask>
-          <linearGradient id={id("frost")} x1="0" y1="50" x2="0" y2="192" gradientUnits="userSpaceOnUse">
+          <linearGradient
+            id={id("frost")}
+            x1="0"
+            y1="50"
+            x2="0"
+            y2="192"
+            gradientUnits="userSpaceOnUse"
+          >
             <Stop offset={0} color="white" />
             <Stop offset={1} color="frost" opacity={0.97} />
           </linearGradient>
@@ -260,7 +320,15 @@ export function FrostCloud({
           </linearGradient>
         </defs>
 
-        <ellipse ref={shadowRef} className="ui-fc__shadow" cx={CX} cy="210" rx="54" ry="7" filter={`url(#${id("shade")})`} />
+        <ellipse
+          ref={shadowRef}
+          className="ui-fc__shadow"
+          cx={CX}
+          cy="210"
+          rx="54"
+          ry="7"
+          filter={`url(#${id("shade")})`}
+        />
 
         <g ref={floatRef}>
           <g ref={turnRef}>
@@ -270,11 +338,24 @@ export function FrostCloud({
             <g mask={`url(#${id("mask")})`}>
               <rect width="240" height="240" fill={`url(#${id("frost")})`} />
               {/* The sky shines through softly towards the bottom left; the edge stays bright white all around */}
-              <g filter={`url(#${id("soft")})`} className="ui-fc__tint" transform={`translate(-6 18) ${about(CX, CY, "scale(0.84 0.78)")}`}>
+              <g
+                filter={`url(#${id("soft")})`}
+                className="ui-fc__tint"
+                transform={`translate(-6 18) ${about(CX, CY, "scale(0.84 0.78)")}`}
+              >
                 {puffs}
                 <rect {...CORE} />
               </g>
-              <ellipse ref={shineRef} cx="108" cy="78" rx="34" ry="14" fill="#fff" opacity="0.75" filter={`url(#${id("shade")})`} />
+              <ellipse
+                ref={shineRef}
+                cx="108"
+                cy="78"
+                rx="34"
+                ry="14"
+                fill="#fff"
+                opacity="0.75"
+                filter={`url(#${id("shade")})`}
+              />
             </g>
             <g ref={eyesRef}>
               {eye(EYES.left, leftEye, "l")}
@@ -367,4 +448,3 @@ const css = /* css */ `
   --ui-fc-edge: rgba(255, 255, 255, 0.25);
 }
 `;
-

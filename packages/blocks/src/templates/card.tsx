@@ -26,9 +26,7 @@ export function CardTemplate({ model, ctx }: { model: PageModel; ctx: RenderCont
   const headline =
     (cover ? dataOf<CoverItem>(cover).headline : undefined) ??
     (now && now.kind === "now" ? now.position : undefined) ??
-    (exp
-      ? `${dataOf<ExperienceItem>(exp).title} · ${dataOf<ExperienceItem>(exp).organization}`
-      : undefined);
+    (exp ? dataOf<ExperienceItem>(exp).title : undefined);
 
   // 标签只取本人写的标签；“能给”单独占一行，不在两处重复
   const tags = abouts.flatMap((a) => (a.kind === "tags" ? a.tags : [])).slice(0, 3);

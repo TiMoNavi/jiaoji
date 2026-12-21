@@ -12,6 +12,7 @@ import type { ReactNode } from "react";
 import { api } from "./api";
 import { avatarStyle, avatarText } from "./avatar";
 import { PersonCard } from "./person-card";
+import { ProfileStatusMark } from "./profile-status";
 
 const ORB_LIMIT = 36;
 const LIST_STEP = 30;
@@ -295,6 +296,7 @@ function Orb({
                 >
                   <b style={avatarStyle(person.display_name)}>{avatarText(person.display_name)}</b>
                   {person.display_name}
+                  {!person.has_profile && <ProfileStatusMark />}
                 </span>
               );
             })
@@ -345,6 +347,7 @@ function PeopleList({
                 {avatarText(person.display_name)}
               </b>
               <span>{person.display_name}</span>
+              {!person.has_profile && <ProfileStatusMark />}
               {person.role === "organizer" && <small>主办方</small>}
             </button>
           </li>

@@ -1,4 +1,4 @@
-import { UiDirective } from "@jiaoji/schema";
+import { ProfileData, UiDirective } from "@jiaoji/schema";
 import { describe, expect, it } from "vitest";
 import { createApp } from "../src/app";
 import {
@@ -73,7 +73,7 @@ const seed = {
   ],
 };
 
-function setup(options: { unsupported?: boolean } = {}) {
+function setup(options: { unsupported?: boolean; empty?: boolean; withPage?: boolean } = {}) {
   const { chat, sent } = fakeChat();
   const wrapped = options.unsupported
     ? async (req: ChatRequest) =>
@@ -82,11 +82,37 @@ function setup(options: { unsupported?: boolean } = {}) {
           : chat(req)
     : chat;
   const sessions = new MemorySessions();
+  const data = createSeedMatchData(seed as never);
+  if (options.withPage) {
+    const profile = data.profile.bind(data);
+    data.profile = async (...args) => {
+      const p = await profile(...args);
+      if (!p) return null;
+      const page = ProfileData.parse({
+        schemaVersion: 2,
+        owner: { displayName: "仅供界面查看" },
+        layout: { template: "manual", blocks: [] },
+        facts: [],
+      });
+      return { ...p, page };
+    };
+  }
+  if (options.empty) data.members = async () => [];
   const service = createMatchService({
-    data: createSeedMatchData(seed as never),
+    data,
     chat: wrapped,
     sessions,
     resolveEvent: async () => "e1",
+    eventContext: async () =>
+      ({
+        title: "AI 产品共创活动",
+        description: "用 AI 与产品方法组队完成原型",
+        starts_at: "2026-12-18T06:00:00.000Z",
+        ends_at: "2026-12-18T09:30:00.000Z",
+        location: "上海市徐汇区",
+        registered_count: 2,
+        profile: { audience: "AI 与产品实践者", match_goals: ["组队共创"], phases: [] },
+      }) as never,
     random: () => 0,
   });
   const directives: unknown[] = [];
@@ -134,6 +160,7 @@ describe("找人接入主链路：工具", () => {
     const { tools } = setup();
     expect([...tools.keys()].toSorted()).toEqual(
       [
+        "match_event_info",
         "match_ask_about",
         "match_browse",
         "match_compare",
@@ -166,6 +193,11 @@ describe("找人接入主链路：工具", () => {
       about_me: "我擅长做 MR，邮箱 a@b.com",
     });
     expect(result.status).toBe("ok");
+    expect(result.event).toMatchObject({
+      title: "AI 产品共创活动",
+      audience: "AI 与产品实践者",
+      match_goals: ["组队共创"],
+    });
     expect(result.people.length).toBeGreaterThan(0);
     expect(result.people[0]).toMatchObject({ angle: "补你缺的", fit: "direct" });
     expect(result.people.every((p: { reason?: string }) => p.reason)).toBe(true);
@@ -176,6 +208,38 @@ describe("找人接入主链路：工具", () => {
     });
     const everything = JSON.stringify({ result, directives, sent });
     expect(everything).not.toMatch(/13812345678|13900001111|a@b\.com/u);
+  });
+
+  it("发布页只进入界面，不进入 AI 工具返回值和模型输入", async () => {
+    const { call, directives, sent } = setup({ withPage: true });
+    const found = await call("match_find", { query: "找个能和我做 MR 的队友" });
+    const browse = await call("match_browse", {});
+    const detail = await call("match_get_person", { id: ids.algo });
+    expect(JSON.stringify(directives)).toContain("仅供界面查看");
+    expect(browse.people.length).toBeGreaterThan(0);
+    expect(detail.brief.id).toBe(ids.algo);
+    expect(JSON.stringify({ found, browse, detail, sent })).not.toContain("仅供界面查看");
+  });
+
+  it("无匹配画像时明确说明 0 不代表无人报名，并返回活动信息", async () => {
+    const { call } = setup({ empty: true });
+    const result = await call("match_find", { query: "想认识做硬件的人" });
+    expect(result.status).toBe("empty");
+    expect(result.matchable_profile_count).toBe(0);
+    expect(result.empty_reason).toContain("不代表活动无人报名");
+    expect(result.event.title).toBe("AI 产品共创活动");
+  });
+
+  it("match.event_info：分别返回报名人数与可推荐画像数", async () => {
+    const { call } = setup();
+    await expect(call("match_event_info", {})).resolves.toMatchObject({
+      title: "AI 产品共创活动",
+      starts_at: "2026-12-18T06:00:00.000Z",
+      ends_at: "2026-12-18T09:30:00.000Z",
+      location: "上海市徐汇区",
+      registered_count: 2,
+      discoverable_count: 3,
+    });
   });
 
   it("match.get_person：详情里是 TA 自己写的事实，联系方式已遮蔽；找过之后带逐条对照", async () => {
@@ -198,6 +262,8 @@ describe("找人接入主链路：工具", () => {
     const { call, directives } = setup();
     const list = await call("match_browse", { tag: "MR", limit: 8, offset: 0 });
     expect(list.total).toBe(1);
+    expect(list.meaning).toContain("不是活动报名人数");
+    expect(list.event.title).toBe("AI 产品共创活动");
     expect(list.people[0].name).toBe("林夏");
     const shown = await call("ui_show_people", { ids: [ids.mr, ids.algo], title: "你问到的两位" });
     expect(shown).toEqual({ directive_id: "d1", delivered: true });

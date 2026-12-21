@@ -46,21 +46,31 @@ describe("活动的完整生命周期", { timeout: 30_000 }, () => {
       random: () => 0,
       now: () => now.getTime(),
     });
-    find = (userId, query, aboutMe) => service.find({ userId, conversationId: randomUUID() }, { query, ...(aboutMe ? { about_me: aboutMe } : {}) });
+    find = (userId, query, aboutMe) =>
+      service.find(
+        { userId, conversationId: randomUUID() },
+        { query, ...(aboutMe ? { about_me: aboutMe } : {}) },
+      );
   }, 60_000);
   afterAll(async () => testDb?.pg.close());
 
   const call = (userId: string | null, method: string, path: string, body?: unknown) =>
     app.request(`${origin}/api${path}`, {
       method,
-      headers: { Origin: origin, "Content-Type": "application/json", ...(userId ? { "X-Test-User": userId } : {}) },
+      headers: {
+        Origin: origin,
+        "Content-Type": "application/json",
+        ...(userId ? { "X-Test-User": userId } : {}),
+      },
       ...(body ? { body: JSON.stringify(body) } : {}),
     });
   const json = async (res: Response) => (await res.json()) as any;
 
   async function user(name: string) {
     const id = randomUUID();
-    await db.insert(users).values({ id, displayName: name, handle: `u${id.slice(0, 8)}`, ageBand: "adult" });
+    await db
+      .insert(users)
+      .values({ id, displayName: name, handle: `u${id.slice(0, 8)}`, ageBand: "adult" });
     return id;
   }
 
@@ -71,27 +81,53 @@ describe("活动的完整生命周期", { timeout: 30_000 }, () => {
     await db.insert(conversations).values({ id: conversationId, userId, module: "profile" });
     const said = [cover, offer];
     for (const [i, content] of said.entries())
-      await db.insert(messages).values({ conversationId, seq: i + 1, role: "user", content, createdAt: new Date(Date.now() + i * 1000) });
+      await db.insert(messages).values({
+        conversationId,
+        seq: i + 1,
+        role: "user",
+        content,
+        createdAt: new Date(Date.now() + i * 1000),
+      });
     const ctx = { emitUi: async () => randomUUID() };
     const result = (await tool("profile_propose").run(
       { userId, conversationId, turn: 1 },
       {
         ops: [
-          { op: "add", origin: "said", block: "cover", value: { headline: cover }, text: cover, quote: cover },
-          { op: "add", origin: "said", block: "offers", value: { title: "能给", description: offer }, text: offer, quote: offer },
+          {
+            op: "add",
+            origin: "said",
+            block: "cover",
+            value: { headline: cover },
+            text: cover,
+            quote: cover,
+          },
+          {
+            op: "add",
+            origin: "said",
+            block: "offers",
+            value: { title: "能给", description: offer },
+            text: offer,
+            quote: offer,
+          },
         ],
       },
       ctx,
     )) as any;
     expect(result.rejected).toEqual([]);
     const ids = result.applied.map((a: any) => a.fact_id as string);
-    expect((await call(userId, "POST", "/me/profile/facts/confirm", { facts: [ids[1]] })).status).toBe(200);
+    expect(
+      (await call(userId, "POST", "/me/profile/facts/confirm", { facts: [ids[1]] })).status,
+    ).toBe(200);
     return { ids, conversationId };
   }
-  const publish = async (userId: string) => expect((await call(userId, "POST", "/me/profile/publish", {})).status).toBe(200);
-  const members = (viewer: string, eventId: string) => createDbMatchData(db).members(eventId, viewer);
+  const publish = async (userId: string) =>
+    expect((await call(userId, "POST", "/me/profile/publish", {})).status).toBe(200);
+  const members = (viewer: string, eventId: string) =>
+    createDbMatchData(db).members(eventId, viewer);
   const factsOf = async (viewer: string, eventId: string, target: string) =>
-    (await members(viewer, eventId)).find((card) => card.userId === target)?.facts.map((f) => f.text) ?? [];
+    (await members(viewer, eventId))
+      .find((card) => card.userId === target)
+      ?.facts.map((f) => f.text) ?? [];
 
   it("A 建活动、发布、拿邀请码；BCDE 凭码加入；各自做带活动镜头的画像", async () => {
     const A = await user("A 主办方");
@@ -114,8 +150,37 @@ describe("活动的完整生命周期", { timeout: 30_000 }, () => {
     expect(page.info.title).toBe("城市数据黑客松");
     expect(JSON.stringify(page)).not.toContain("会写代码或做设计的人");
 
-    const [B, C, D, E] = (await Promise.all(["B", "C", "D", "E"].map((name) => user(name)))) as [string, string, string, string];
-    for (const who of [B, C, D, E]) expect(await json(await call(who, "POST", `/invites/${code}/join`))).toEqual({ state: "active" });
+    const [B, C, D, E] = (await Promise.all(["B", "C", "D", "E"].map((name) => user(name)))) as [
+      string,
+      string,
+      string,
+      string,
+    ];
+    // 先有一份全局画像，再加入活动。切换活动镜头不能让原有画像内容消失。
+    const F = await user("F");
+    const existing = await buildProfile(F, "已经完成的个人介绍", "可以帮忙做数据可视化");
+    await publish(F);
+    const beforePage = await profile.service.published(F);
+    const beforeJoin = await json(await call(F, "GET", "/me/profile/draft"));
+    const beforeFacts = beforeJoin.profile.facts.map((fact: any) => fact.text);
+    for (const who of [B, C, D, E])
+      expect(await json(await call(who, "POST", `/invites/${code}/join`))).toEqual({
+        state: "active",
+      });
+    expect(await json(await call(F, "POST", `/invites/${code}/join`))).toEqual({ state: "active" });
+    const afterJoin = await json(await call(F, "GET", "/me/profile/draft"));
+    expect(afterJoin.event).toMatchObject({ id: draft.id, title: "城市数据黑客松" });
+    expect(afterJoin.profile.facts.map((fact: any) => fact.text)).toEqual(beforeFacts);
+    expect(afterJoin.profile.facts.map((fact: any) => fact.id)).toEqual(existing.ids);
+    expect(beforeJoin.profile_progress).toMatchObject({
+      done: beforeJoin.checklist.done,
+      total: beforeJoin.checklist.total,
+    });
+    expect(afterJoin.profile_progress).toEqual(beforeJoin.profile_progress);
+    expect(afterJoin.profile.layout).toEqual(beforeJoin.profile.layout);
+    expect(await profile.service.published(F)).toEqual(beforePage);
+    const memberPage = await createDbMatchData(db).profile(draft.id, B, F);
+    expect(memberPage?.page?.facts.map((f) => f.id)).toEqual(existing.ids);
     Object.assign(state, { A, B, C, D, E, code, eventId: draft.id as string });
 
     // 画像带着这场活动的信息（镜头）
@@ -142,12 +207,22 @@ describe("活动的完整生命周期", { timeout: 30_000 }, () => {
     const draft = await json(await call(B, "GET", "/me/profile/draft"));
     const cover = draft.profile.facts.find((f: any) => f.block === "cover");
     const offer = draft.profile.facts.find((f: any) => f.block === "offers");
-    await call(B, "PATCH", `/me/profile/facts/${cover.id}`, { data: { headline: "做城市数据叙事的设计师" }, text: "做城市数据叙事的设计师" });
-    await call(B, "PATCH", `/me/profile/facts/${offer.id}`, { data: { title: "能给", description: "把杂乱数据讲成故事，做可演示原型" }, text: "把杂乱数据讲成故事，做可演示原型" });
+    await call(B, "PATCH", `/me/profile/facts/${cover.id}`, {
+      data: { headline: "做城市数据叙事的设计师" },
+      text: "做城市数据叙事的设计师",
+    });
+    await call(B, "PATCH", `/me/profile/facts/${offer.id}`, {
+      data: { title: "能给", description: "把杂乱数据讲成故事，做可演示原型" },
+      text: "把杂乱数据讲成故事，做可演示原型",
+    });
 
     // 更新中：C、D、E 找人，D 和 E 还没有自己的已发布画像，E 只说了一句自我介绍
     for (const viewer of [C, D, E]) {
-      const result = await find(viewer, "我想找一个懂数据可视化、能做原型的人", viewer === E ? "我是做前端的学生" : undefined);
+      const result = await find(
+        viewer,
+        "我想找一个懂数据可视化、能做原型的人",
+        viewer === E ? "我是做前端的学生" : undefined,
+      );
       expect(result.status).not.toBe("clarify");
       expect(result.people.map((p: any) => p.id)).toContain(B);
       expect(await factsOf(viewer, eventId, B)).toEqual(expect.arrayContaining(before));
@@ -157,16 +232,29 @@ describe("活动的完整生命周期", { timeout: 30_000 }, () => {
     // B 重新发布：之后读到的才是新版本
     await publish(B);
     const after = await factsOf(D, eventId, B);
-    expect(after).toEqual(expect.arrayContaining(["做城市数据叙事的设计师", "把杂乱数据讲成故事，做可演示原型"]));
+    expect(after).toEqual(
+      expect.arrayContaining(["做城市数据叙事的设计师", "把杂乱数据讲成故事，做可演示原型"]),
+    );
     expect(after).not.toContain("做数据可视化的设计师");
   });
 
   it("活动期间：成员在广场发帖；不是成员的人发不了", async () => {
     const { C, D, eventId } = state;
     const stranger = await user("路人");
-    expect((await call(C, "POST", `/events/${eventId}/posts`, { body: "大家好，我是 C，在找做前端的搭档" })).status).toBe(201);
-    expect((await call(D, "POST", `/events/${eventId}/posts`, { body: "D：想要一起做教育方向的" })).status).toBe(201);
-    expect((await call(stranger, "POST", `/events/${eventId}/posts`, { body: "我不在活动里" })).status).toBeGreaterThanOrEqual(400);
+    expect(
+      (
+        await call(C, "POST", `/events/${eventId}/posts`, {
+          body: "大家好，我是 C，在找做前端的搭档",
+        })
+      ).status,
+    ).toBe(201);
+    expect(
+      (await call(D, "POST", `/events/${eventId}/posts`, { body: "D：想要一起做教育方向的" }))
+        .status,
+    ).toBe(201);
+    expect(
+      (await call(stranger, "POST", `/events/${eventId}/posts`, { body: "我不在活动里" })).status,
+    ).toBeGreaterThanOrEqual(400);
   });
 
   it("A 提前结束活动；再有人想加入不行，已经在里面的人不受影响", async () => {
@@ -219,12 +307,19 @@ describe("活动的完整生命周期", { timeout: 30_000 }, () => {
 
   it("活动结束后广场照样能发帖、评论；非成员依旧不行", async () => {
     const { C, E, late, eventId } = state;
-    const post = await call(C, "POST", `/events/${eventId}/posts`, { body: "活动结束了，谢谢大家，之后继续聊" });
+    const post = await call(C, "POST", `/events/${eventId}/posts`, {
+      body: "活动结束了，谢谢大家，之后继续聊",
+    });
     expect(post.status).toBe(201);
     const id = (await json(post)).id as string;
-    expect((await call(E, "POST", `/events/${eventId}/posts/${id}/comments`, { body: "下次再约" })).status).toBe(201);
+    expect(
+      (await call(E, "POST", `/events/${eventId}/posts/${id}/comments`, { body: "下次再约" }))
+        .status,
+    ).toBe(201);
     expect((await call(E, "POST", `/events/${eventId}/posts/${id}/like`)).status).toBeLessThan(300);
-    expect((await call(late, "POST", `/events/${eventId}/posts`, { body: "我没加入过" })).status).toBeGreaterThanOrEqual(400);
+    expect(
+      (await call(late, "POST", `/events/${eventId}/posts`, { body: "我没加入过" })).status,
+    ).toBeGreaterThanOrEqual(400);
     const list = await json(await call(E, "GET", `/events/${eventId}/posts`));
     expect(list.items.length).toBeGreaterThanOrEqual(3);
   });

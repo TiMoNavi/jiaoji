@@ -4,7 +4,8 @@ import { readFileSync, writeFileSync, renameSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { randomInt } from "node:crypto";
 
-export const STATE_PATH = process.env.LAB_STATE || new URL("./.local/state.json", import.meta.url).pathname;
+export const STATE_PATH =
+  process.env.LAB_STATE || new URL("./.local/state.json", import.meta.url).pathname;
 export const EVENTS = JSON.parse(readFileSync(new URL("./events.json", import.meta.url), "utf8"));
 
 export const STAGES = [
@@ -18,17 +19,30 @@ export const STAGES = [
 
 /** 写进哪种积木，说明访谈走到了哪一段。阶段由服务端按写入推进，模型只在看初稿和往回走时切换。 */
 const STAGE_OF_BLOCK = {
-  cover: "opening", about: "opening",
-  experience: "experience", projects: "experience", featured: "experience", offers: "experience", collaboration: "experience",
+  cover: "opening",
+  about: "opening",
+  experience: "experience",
+  projects: "experience",
+  featured: "experience",
+  offers: "experience",
+  collaboration: "experience",
   purpose: "purpose",
-  interests: "extras", links: "extras", gallery: "extras", text: "extras",
+  interests: "extras",
+  links: "extras",
+  gallery: "extras",
+  text: "extras",
 };
 export function advanceStage(state, block) {
   const order = STAGES.map((s) => s.id);
   const target = STAGE_OF_BLOCK[block];
   const from = state.stage;
   // 只往前推，不自动进入看初稿；已经在看初稿时补写内容也不往回跳
-  if (!target || order.indexOf(target) <= order.indexOf(from) || order.indexOf(from) >= order.indexOf("review")) return null;
+  if (
+    !target ||
+    order.indexOf(target) <= order.indexOf(from) ||
+    order.indexOf(from) >= order.indexOf("review")
+  )
+    return null;
   state.stage = target;
   return { from, to: target };
 }
@@ -42,30 +56,50 @@ export const BLOCKS = {
   experience: {
     label: "经历",
     fields: {
-      organization: [1, 80], title: [1, 80], period: [0, 40], start: ["ym"], end: ["ym"],
-      location: [0, 40], contribution: ["enum", CONTRIBUTION], details: ["list", 8, 300], resources: [0, 300],
+      title: [1, 80],
+      period: [0, 40],
+      start: ["ym"],
+      end: ["ym"],
+      location: [0, 40],
+      contribution: ["enum", CONTRIBUTION],
+      details: ["list", 8, 300],
+      resources: [0, 300],
     },
   },
   projects: {
     label: "作品与案例",
     fields: {
-      title: [1, 80], note: [0, 120], description: [0, 500], href: ["url"],
-      contribution: ["enum", CONTRIBUTION], stage: ["enum", STAGE_VALUES], stack: ["list", 12, 40],
+      title: [1, 80],
+      note: [0, 120],
+      description: [0, 500],
+      href: ["url"],
+      contribution: ["enum", CONTRIBUTION],
+      stage: ["enum", STAGE_VALUES],
+      stack: ["list", 12, 40],
     },
   },
-  offers: { label: "能给", fields: { title: [1, 80], description: [0, 300], backedBy: ["refs", 5] } },
+  offers: {
+    label: "能给",
+    fields: { title: [1, 80], description: [0, 300], backedBy: ["refs", 5] },
+  },
   // 这次来：写本人自己——为什么来、关心什么、想弄明白或体验什么。按活动区分。
   // 不写“想找什么样的人”：那会随时段变化，放在找人模块里随时说、随时改。
   purpose: {
     label: "这次来",
     fields: { statement: [1, 120], topics: ["list", 3, 40] },
   },
-  collaboration: { label: "合作方式", fields: { title: [1, 40], note: [0, 60], description: [0, 300] } },
+  collaboration: {
+    label: "合作方式",
+    fields: { title: [1, 40], note: [0, 60], description: [0, 300] },
+  },
   interests: {
     label: "兴趣",
     fields: { title: [1, 40], note: [0, 60], description: [0, 300], links: ["links", 5] },
   },
-  links: { label: "外链", fields: { title: [1, 60], href: ["url", true], platform: [0, 30], description: [0, 160] } },
+  links: {
+    label: "外链",
+    fields: { title: [1, 60], href: ["url", true], platform: [0, 30], description: [0, 160] },
+  },
   text: { label: "文本", fields: { markdown: [1, 2000] } },
 };
 const ABOUT_KINDS = {
@@ -84,23 +118,38 @@ const CONTACT_PATTERNS = [
 /** 各镜头的清单：[key, 标签, 至少几条, 是否必需] */
 export const CHECKLISTS = {
   hackathon: [
-    ["headline", "一句话定位", 1, true], ["now", "现在在做", 1, true], ["evidence", "经历或作品", 1, true],
-    ["offers", "能给（本人确认）", 1, true], ["purpose", "这次来", 1, true],
-    ["interests", "兴趣", 1, false], ["contact", "联系方式", 1, false],
+    ["headline", "一句话定位", 1, true],
+    ["now", "现在在做", 1, true],
+    ["evidence", "经历或作品", 1, true],
+    ["offers", "能给（本人确认）", 1, true],
+    ["purpose", "这次来", 1, true],
+    ["interests", "兴趣", 1, false],
+    ["contact", "联系方式", 1, false],
   ],
   academic: [
-    ["headline", "一句话定位", 1, true], ["now", "在研究什么", 1, true], ["evidence", "论文或项目", 1, true],
-    ["offers", "能给（本人确认）", 1, true], ["purpose", "这次来", 1, true],
-    ["interests", "兴趣", 1, false], ["contact", "联系方式", 1, false],
+    ["headline", "一句话定位", 1, true],
+    ["now", "在研究什么", 1, true],
+    ["evidence", "论文或项目", 1, true],
+    ["offers", "能给（本人确认）", 1, true],
+    ["purpose", "这次来", 1, true],
+    ["interests", "兴趣", 1, false],
+    ["contact", "联系方式", 1, false],
   ],
   casual: [
-    ["headline", "一句话介绍", 1, true], ["purpose", "这次来", 1, true], ["interests", "兴趣", 3, true],
-    ["now", "现在在做", 1, false], ["contact", "联系方式", 1, false],
+    ["headline", "一句话介绍", 1, true],
+    ["purpose", "这次来", 1, true],
+    ["interests", "兴趣", 3, true],
+    ["now", "现在在做", 1, false],
+    ["contact", "联系方式", 1, false],
   ],
   pro: [
-    ["headline", "一句话定位", 1, true], ["now", "现在在做", 1, true], ["evidence", "经历或作品", 2, true],
-    ["offers", "能给（本人确认）", 2, true], ["purpose", "这次来", 1, true],
-    ["interests", "兴趣", 1, false], ["contact", "联系方式", 1, false],
+    ["headline", "一句话定位", 1, true],
+    ["now", "现在在做", 1, true],
+    ["evidence", "经历或作品", 2, true],
+    ["offers", "能给（本人确认）", 2, true],
+    ["purpose", "这次来", 1, true],
+    ["interests", "兴趣", 1, false],
+    ["contact", "联系方式", 1, false],
   ],
 };
 
@@ -111,8 +160,16 @@ export function eventById(id) {
 export function freshState(eventId = EVENTS[0].id) {
   const now = new Date().toISOString();
   return {
-    version: 1, eventId: eventById(eventId).id, startedAt: now, updatedAt: now,
-    stage: "opening", facts: [], cards: [], log: [], contactOpened: false, seq: 0,
+    version: 1,
+    eventId: eventById(eventId).id,
+    startedAt: now,
+    updatedAt: now,
+    stage: "opening",
+    facts: [],
+    cards: [],
+    log: [],
+    contactOpened: false,
+    seq: 0,
   };
 }
 
@@ -148,20 +205,25 @@ function checkText(path, v, [min, max], errors) {
 
 function checkFields(prefix, value, spec, errors) {
   for (const key of Object.keys(value)) {
-    if (!(key in spec)) errors.push(`${prefix}${key} 不是这个积木的字段，可用字段：${Object.keys(spec).join("、")}`);
+    if (!(key in spec))
+      errors.push(`${prefix}${key} 不是这个积木的字段，可用字段：${Object.keys(spec).join("、")}`);
   }
   for (const [key, rule] of Object.entries(spec)) {
     const v = value[key];
-    const required = (typeof rule[0] === "number" && rule[0] > 0) || rule[1] === true || rule[3] === true;
+    const required =
+      (typeof rule[0] === "number" && rule[0] > 0) || rule[1] === true || rule[3] === true;
     if (v === undefined || v === null || v === "") {
       if (required) errors.push(`缺少必填字段 ${prefix}${key}`);
       continue;
     }
     const p = `${prefix}${key}`;
     if (typeof rule[0] === "number") checkText(p, v, rule, errors);
-    else if (rule[0] === "ym" && !/^\d{4}(-\d{2})?$/u.test(String(v))) errors.push(`${p} 写成 YYYY 或 YYYY-MM（例如 2025-09）；口语的时间写在 period 里`);
-    else if (rule[0] === "enum" && !rule[1].includes(v)) errors.push(`${p} 只能是 ${rule[1].join(" / ")}`);
-    else if (rule[0] === "url" && !/^https?:\/\/\S+$/u.test(String(v))) errors.push(`${p} 应为 http(s) 链接`);
+    else if (rule[0] === "ym" && !/^\d{4}(-\d{2})?$/u.test(String(v)))
+      errors.push(`${p} 写成 YYYY 或 YYYY-MM（例如 2025-09）；口语的时间写在 period 里`);
+    else if (rule[0] === "enum" && !rule[1].includes(v))
+      errors.push(`${p} 只能是 ${rule[1].join(" / ")}`);
+    else if (rule[0] === "url" && !/^https?:\/\/\S+$/u.test(String(v)))
+      errors.push(`${p} 应为 http(s) 链接`);
     else if (rule[0] === "list") {
       if (!Array.isArray(v)) errors.push(`${p} 应为数组`);
       else {
@@ -169,12 +231,16 @@ function checkFields(prefix, value, spec, errors) {
         v.forEach((x, i) => checkText(`${p}[${i}]`, x, [1, rule[2]], errors));
       }
     } else if (rule[0] === "refs") {
-      if (!Array.isArray(v) || v.length > rule[1]) errors.push(`${p} 应为最多 ${rule[1]} 个事实 ID 的数组`);
+      if (!Array.isArray(v) || v.length > rule[1])
+        errors.push(`${p} 应为最多 ${rule[1]} 个事实 ID 的数组`);
     } else if (rule[0] === "links") {
-      if (!Array.isArray(v) || v.length > rule[1]) errors.push(`${p} 应为最多 ${rule[1]} 个 {title, href} 的数组`);
-      else v.forEach((l, i) => {
-        if (!l || typeof l.title !== "string" || !/^https?:\/\//u.test(l.href ?? "")) errors.push(`${p}[${i}] 应为 {title, href}`);
-      });
+      if (!Array.isArray(v) || v.length > rule[1])
+        errors.push(`${p} 应为最多 ${rule[1]} 个 {title, href} 的数组`);
+      else
+        v.forEach((l, i) => {
+          if (!l || typeof l.title !== "string" || !/^https?:\/\//u.test(l.href ?? ""))
+            errors.push(`${p}[${i}] 应为 {title, href}`);
+        });
     }
   }
 }
@@ -193,7 +259,9 @@ export function validateValue(block, value) {
     checkFields("", value, def.fields, errors);
   }
   if (CONTACT_PATTERNS.some((re) => re.test(JSON.stringify(value)))) {
-    errors.push("内容里像是有微信、手机号或邮箱。联系方式请让本人在联系方式面板里填（ui_open_contact_settings），不要写进页面");
+    errors.push(
+      "内容里像是有微信、手机号或邮箱。联系方式请让本人在联系方式面板里填（ui_open_contact_settings），不要写进页面",
+    );
   }
   return errors;
 }
@@ -213,13 +281,21 @@ export function checklist(state) {
     contact: state.contactOpened ? 1 : 0,
   };
   return CHECKLISTS[lens].map(([key, label, min, required]) => ({
-    key, label, min, required, count: count[key], done: count[key] >= min,
+    key,
+    label,
+    min,
+    required,
+    count: count[key],
+    done: count[key] >= min,
   }));
 }
 
 export function compactFact(f) {
   return {
-    id: f.id, block: f.block, text: f.text, origin: f.origin,
+    id: f.id,
+    block: f.block,
+    text: f.text,
+    origin: f.origin,
     ...(f.confirmed ? {} : { needs_confirm: true }),
   };
 }

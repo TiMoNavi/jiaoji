@@ -16,7 +16,9 @@ const conversationId = crypto.randomUUID();
 const say = async (text: string) => {
   console.info(`\n【我】${text}`);
   const events = await turn(s, conversationId, text, false, "people");
-  const tools = events.filter((e) => e.type === "tool.started" || e.type === "tool.finished").map((e) => `${e.type}:${e.data?.name ?? ""}`);
+  const tools = events
+    .filter((e) => e.type === "tool.started" || e.type === "tool.finished")
+    .map((e) => `${e.type}:${e.data?.name ?? ""}`);
   const ui = events.filter((e) => e.type === "ui.directive" || e.type === "ui");
   const reply = events
     .filter((e) => e.type === "message.delta" || e.type === "message.done")
@@ -26,7 +28,8 @@ const say = async (text: string) => {
   console.info("界面指令:", JSON.stringify(ui.map((e) => e.data)).slice(0, 1800) || "（无）");
   console.info("回复:", reply.slice(0, 600));
   const errors = events.filter((e) => e.type === "run.error");
-  if (errors.length) console.info("run.error:", JSON.stringify(errors.map((e) => e.data)).slice(0, 400));
+  if (errors.length)
+    console.info("run.error:", JSON.stringify(errors.map((e) => e.data)).slice(0, 400));
   return events;
 };
 void Session;
@@ -35,7 +38,9 @@ if (needs.length) {
   for (const n of needs) await say(n);
   await say("第一个人能详细说说吗？为什么是 TA？");
 } else {
-  await say("我想做一个手机上能玩的 AR 小项目，现在缺一个懂 Unity 和头显开发的人，最好还有人能帮我判断技术路线靠不靠谱。");
+  await say(
+    "我想做一个手机上能玩的 AR 小项目，现在缺一个懂 Unity 和头显开发的人，最好还有人能帮我判断技术路线靠不靠谱。",
+  );
   await say("就是这周末的黑客松，我一个人，会写前端，三维这块是空白。");
   await say("第一个人能详细说说吗？为什么是 TA？");
 }

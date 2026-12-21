@@ -10,7 +10,11 @@
 import type { AgentModule } from "./agent";
 
 export type ThreadMeta = { id: string; module: AgentModule; title: string; updatedAt: number };
-type SavedThread = { conversationId: string; entries: { kind: string; text?: string }[]; round: number };
+type SavedThread = {
+  conversationId: string;
+  entries: { kind: string; text?: string }[];
+  round: number;
+};
 
 /** 历史列表变了（侧栏监听） */
 export const HISTORY_EVENT = "jiaoji-thread-index";
@@ -22,8 +26,16 @@ const currentKey = (module: AgentModule, scope: string) => `jiaoji-agent:${modul
 const blobKey = (id: string) => `jiaoji-agent-thread:${id}`;
 const indexKey = (scope: string) => `jiaoji-agent-history:${scope}`;
 
-export const MODULE_TITLE: Record<AgentModule, string> = { profile: "聊出我的画像", people: "找人", event: "办活动" };
-export const MODULE_PATH: Record<AgentModule, string> = { profile: "/chat", people: "/find", event: "/organizer/new" };
+export const MODULE_TITLE: Record<AgentModule, string> = {
+  profile: "聊出我的画像",
+  people: "找人",
+  event: "办活动",
+};
+export const MODULE_PATH: Record<AgentModule, string> = {
+  profile: "/chat",
+  people: "/find",
+  event: "/organizer/new",
+};
 
 function read<T>(key: string, fallback: T): T {
   try {
@@ -42,7 +54,12 @@ export function recordThread(scope: string, module: AgentModule, saved: SavedThr
   if (!saved.conversationId || saved.entries.length === 0) return;
   try {
     const first = saved.entries.find((entry) => entry.kind === "me" && entry.text)?.text?.trim();
-    const meta: ThreadMeta = { id: saved.conversationId, module, title: first ? first.slice(0, 22) : MODULE_TITLE[module], updatedAt: Date.now() };
+    const meta: ThreadMeta = {
+      id: saved.conversationId,
+      module,
+      title: first ? first.slice(0, 22) : MODULE_TITLE[module],
+      updatedAt: Date.now(),
+    };
     localStorage.setItem(blobKey(meta.id), JSON.stringify(saved));
     const rest = listThreads(scope).filter((item) => item.id !== meta.id);
     const next = [meta, ...rest].sort((a, b) => b.updatedAt - a.updatedAt);
@@ -64,7 +81,28 @@ export function openThread(scope: string, meta: ThreadMeta) {
 }
 
 export function deleteThread(scope: string, id: string) {
+  // Remove the server-side transcript too. It may not exist for a conversation
+  // that never completed its first turn, so local deletion must stay immediate.
+  void fetch(`/api/conversations/${encodeURIComponent(id)}`, { method: "DELETE" }).catch(() => {});
   localStorage.removeItem(blobKey(id));
-  localStorage.setItem(indexKey(scope), JSON.stringify(listThreads(scope).filter((item) => item.id !== id)));
+  localStorage.setItem(
+    indexKey(scope),
+    JSON.stringify(listThreads(scope).filter((item) => item.id !== id)),
+  );
+  let module: AgentModule | undefined;
+  try {
+    const active = JSON.parse(localStorage.getItem(currentKey("profile", scope)) ?? "null");
+    if (active?.conversationId === id) module = "profile";
+    for (const candidate of ["people", "event"] as const) {
+      const saved = JSON.parse(localStorage.getItem(currentKey(candidate, scope)) ?? "null");
+      if (saved?.conversationId === id) module = candidate;
+    }
+  } catch {
+    // A malformed local entry should not prevent removing the history row.
+  }
+  if (module) {
+    localStorage.removeItem(currentKey(module, scope));
+    window.dispatchEvent(new CustomEvent(OPEN_EVENT, { detail: { module, scope } }));
+  }
   window.dispatchEvent(new Event(HISTORY_EVENT));
 }

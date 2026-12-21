@@ -84,7 +84,9 @@ export function ThinkingState({
     let at = 0;
     list.forEach((step, i) => {
       if (i > 0) timers.push(window.setTimeout(() => setShown(i + 1), at));
-      at += pace + (step.kind === "search" ? (Math.min(step.sources.length, MAX_STAGGER) + 1) * CHIP_MS : 0);
+      at +=
+        pace +
+        (step.kind === "search" ? (Math.min(step.sources.length, MAX_STAGGER) + 1) * CHIP_MS : 0);
     });
     timers.push(
       window.setTimeout(() => {
@@ -95,20 +97,30 @@ export function ThinkingState({
         onDone?.(s);
       }, at),
     );
-    if (loop) timers.push(window.setTimeout(() => !touched.current && setRun((r) => r + 1), at + 4000));
+    if (loop)
+      timers.push(window.setTimeout(() => !touched.current && setRun((r) => r + 1), at + 4000));
     return () => timers.forEach(clearTimeout);
   }, [run, list, pace, loop]);
 
   const active = done ? -1 : shown - 1;
 
   return (
-    <div className={["ui-thinkc", className].filter(Boolean).join(" ")} data-done={done || undefined} key={run}>
+    <div
+      className={["ui-thinkc", className].filter(Boolean).join(" ")}
+      data-done={done || undefined}
+      key={run}
+    >
       {/* React 19 hoists this into <head> once, no matter how many panels render */}
       <style href="ui-thinking-state-clean" precedence="default">
         {css}
       </style>
 
-      <button type="button" className="ui-thinkc__head" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+      <button
+        type="button"
+        className="ui-thinkc__head"
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+      >
         {/* A 3×3 pixel mark: the squares twinkle while it thinks and settle once it's done */}
         <span className="ui-thinkc__mark" aria-hidden="true">
           {Array.from({ length: 9 }, (_, i) => (
@@ -143,9 +155,15 @@ export function ThinkingState({
           <ol className="ui-thinkc__list" aria-live="polite">
             {list.slice(0, shown).map((step, i) => {
               const isActive = i === active;
-              const label = step.kind === "search" && isActive ? (step.activeLabel ?? "Searching") : step.label;
+              const label =
+                step.kind === "search" && isActive ? (step.activeLabel ?? "Searching") : step.label;
               return (
-                <li key={i} className="ui-thinkc__item" data-kind={step.kind} data-active={isActive || undefined}>
+                <li
+                  key={i}
+                  className="ui-thinkc__item"
+                  data-kind={step.kind}
+                  data-active={isActive || undefined}
+                >
                   <span className="ui-thinkc__node" aria-hidden="true">
                     {step.kind === "search" ? (
                       <svg viewBox="0 0 24 24" className="ui-thinkc__globe">
@@ -160,7 +178,9 @@ export function ThinkingState({
                   </span>
                   <div className="ui-thinkc__content">
                     <span
-                      className={isActive ? "ui-thinkc__label ui-thinkc__shimmer" : "ui-thinkc__label"}
+                      className={
+                        isActive ? "ui-thinkc__label ui-thinkc__shimmer" : "ui-thinkc__label"
+                      }
                       data-text={label}
                       dir="auto"
                     >
@@ -168,12 +188,19 @@ export function ThinkingState({
                     </span>
                     {step.kind === "search" && (
                       <div className="ui-thinkc__sources">
-                        {[...step.sources, ...(expanded.has(i) ? (step.moreSources ?? []) : [])].map((source, j) => (
+                        {[
+                          ...step.sources,
+                          ...(expanded.has(i) ? (step.moreSources ?? []) : []),
+                        ].map((source, j) => (
                           <Source
                             key={source.label + j}
                             source={source}
                             // Extra sources pop in quickly after a click, the first ones follow the search
-                            delay={j < step.sources.length ? 120 + Math.min(j, MAX_STAGGER) * CHIP_MS : Math.min(j - step.sources.length, MAX_STAGGER) * 70}
+                            delay={
+                              j < step.sources.length
+                                ? 120 + Math.min(j, MAX_STAGGER) * CHIP_MS
+                                : Math.min(j - step.sources.length, MAX_STAGGER) * 70
+                            }
                           />
                         ))}
                         {step.moreSources?.length ? (
@@ -181,7 +208,9 @@ export function ThinkingState({
                             type="button"
                             className="ui-thinkc__source ui-thinkc__more"
                             aria-expanded={expanded.has(i)}
-                            style={{ animationDelay: `${120 + Math.min(step.sources.length, MAX_STAGGER) * CHIP_MS}ms` }}
+                            style={{
+                              animationDelay: `${120 + Math.min(step.sources.length, MAX_STAGGER) * CHIP_MS}ms`,
+                            }}
                             onClick={() => {
                               touched.current = true;
                               setExpanded((prev) => {
@@ -192,7 +221,9 @@ export function ThinkingState({
                               });
                             }}
                           >
-                            {expanded.has(i) ? "Show less" : `+${step.moreSources.length.toLocaleString("en-US")} more`}
+                            {expanded.has(i)
+                              ? "Show less"
+                              : `+${step.moreSources.length.toLocaleString("en-US")} more`}
                           </button>
                         ) : null}
                       </div>
@@ -211,8 +242,8 @@ export function ThinkingState({
                 </span>
                 <div className="ui-thinkc__content">
                   <span className="ui-thinkc__label" dir="auto">
-                  {doneLabel}
-                </span>
+                    {doneLabel}
+                  </span>
                 </div>
               </li>
             )}
@@ -230,7 +261,10 @@ function Source({ source, delay }: { source: ThinkingSource; delay: number }) {
     <>
       {source.icon && (
         // A logo that fails to load hides its tile instead of showing a broken image
-        <span className="ui-thinkc__favicon" onErrorCapture={(e) => (e.currentTarget.style.display = "none")}>
+        <span
+          className="ui-thinkc__favicon"
+          onErrorCapture={(e) => (e.currentTarget.style.display = "none")}
+        >
           {source.icon}
         </span>
       )}
@@ -287,7 +321,9 @@ const MAX_STAGGER = 12;
 
 const sourcesOf = (value: unknown): ThinkingSource[] =>
   Array.isArray(value)
-    ? value.filter((s) => s && typeof s === "object").map((s) => ({ ...s, label: String(s.label ?? "") }))
+    ? value
+        .filter((s) => s && typeof s === "object")
+        .map((s) => ({ ...s, label: String(s.label ?? "") }))
     : [];
 
 const tidy = (steps: unknown): ThinkingStep[] =>
@@ -296,7 +332,12 @@ const tidy = (steps: unknown): ThinkingStep[] =>
         .filter((s) => s && typeof s === "object")
         .map((s) =>
           s.kind === "search"
-            ? { ...s, label: String(s.label ?? ""), sources: sourcesOf(s.sources), moreSources: sourcesOf(s.moreSources) }
+            ? {
+                ...s,
+                label: String(s.label ?? ""),
+                sources: sourcesOf(s.sources),
+                moreSources: sourcesOf(s.moreSources),
+              }
             : { kind: "step" as const, label: String(s.label ?? "") },
         )
     : [];

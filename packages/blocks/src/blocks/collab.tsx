@@ -17,7 +17,7 @@ export function Offers({ section, model, ctx, variant }: BlockProps) {
       .map((id) => model.factIndex.get(id))
       .map((b) => {
         if (!b) return undefined;
-        if (b.block === "experience") return dataOf<ExperienceItem>(b).organization;
+        if (b.block === "experience") return dataOf<ExperienceItem>(b).title;
         if (b.block === "projects") return dataOf<ProjectItem>(b).title;
         return undefined;
       })

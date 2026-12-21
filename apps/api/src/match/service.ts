@@ -10,7 +10,9 @@
  * 找人的卡片内容（理由、依据、提醒、开场话）由服务端按流水线结果生成，Agent 只能引用 id，改不了内容。
  */
 import { randomUUID } from "node:crypto";
+import type { EventContext } from "@jiaoji/schema";
 import type {
+  ProfileData,
   CompareTable,
   NeedView,
   PersonBrief,
@@ -37,6 +39,7 @@ export interface PersonProfile {
   handle?: string;
   tagline?: string;
   tags?: string[];
+  page?: ProfileData;
 }
 
 export interface MatchData {
@@ -46,7 +49,12 @@ export interface MatchData {
   card(eventId: string, viewerId: string, userId: string): Promise<MatchCard | null>;
   /** 读者自己的匹配卡；没有已发布的画像时返回 null */
   ownCard(eventId: string, viewerId: string): Promise<MatchCard | null>;
-  profile(eventId: string, viewerId: string, userId: string): Promise<PersonProfile | null>;
+  profile(
+    eventId: string,
+    viewerId: string,
+    userId: string,
+    view?: "none" | "about" | "full",
+  ): Promise<PersonProfile | null>;
 }
 
 export interface RunRecord {
@@ -118,6 +126,8 @@ export interface MatchServiceOptions {
   sessions: MatchSessions;
   /** 这个读者此刻在哪场活动里 */
   resolveEvent: (owner: { userId: string; conversationId?: string }) => Promise<string | undefined>;
+  /** 活动主题和推荐目标传给找人 AI 使用。 */
+  eventContext?: (eventId: string) => Promise<EventContext | null>;
   now?: () => number;
   random?: () => number;
   /** 召回候选上限，默认 50 */
@@ -178,17 +188,38 @@ export function createMatchService(options: MatchServiceOptions) {
     return eventId;
   }
 
+  async function eventBrief(eventId: string) {
+    const event = await options.eventContext?.(eventId);
+    if (!event) return null;
+    const at = now();
+    return {
+      title: event.title,
+      description: event.description,
+      starts_at: event.starts_at,
+      ends_at: event.ends_at,
+      audience: event.profile.audience,
+      match_goals: event.profile.match_goals,
+      current_phase: event.profile.phases.find(
+        (phase) =>
+          (!phase.starts_at || Date.parse(phase.starts_at) <= at) &&
+          (!phase.until || Date.parse(phase.until) > at),
+      )?.goal,
+    };
+  }
+
   async function briefOf(
     eventId: string,
     viewerId: string,
     userId: string,
     extra: Partial<PersonBrief> = {},
+    view: "none" | "about" | "full" = "about",
   ): Promise<PersonBrief | null> {
-    const profile = await data.profile(eventId, viewerId, userId);
+    const profile = await data.profile(eventId, viewerId, userId, view);
     if (!profile) return null;
     return {
       id: profile.id,
       name: profile.name,
+      ...(profile.page ? { page: profile.page } : {}),
       ...(profile.handle ? { handle: profile.handle } : {}),
       tagline: clip(redactForModel(profile.tagline ?? ""), 120),
       tags: (profile.tags ?? []).slice(0, 5),
@@ -226,9 +257,28 @@ role：offer=会做什么/擅长什么；interest=兴趣爱好、关心的话题
   }
 
   return {
+    /** 当前活动事实与可推荐画像统计，供事实问答使用 */
+    async eventInfo(owner: Owner) {
+      const eventId = await eventOf(owner);
+      const event = await options.eventContext?.(eventId);
+      if (!event) throw new MatchError("找不到当前活动信息");
+      // 事实统计读实时权限裁剪后的成员数据，不能复用找人索引的 60 秒缓存。
+      const cards = await data.members(eventId, owner.userId);
+      return {
+        title: event.title,
+        description: event.description,
+        ...(event.starts_at ? { starts_at: event.starts_at } : {}),
+        ...(event.ends_at ? { ends_at: event.ends_at } : {}),
+        ...(event.location ? { location: event.location } : {}),
+        registered_count: event.registered_count ?? 0,
+        discoverable_count: cards.length,
+      };
+    },
+
     /** 找人：整条流水线，并生成人物简卡（由工具层推到对话里） */
     async find(owner: Owner, args: { query: string; about_me?: string }) {
       const eventId = await eventOf(owner);
+      const event = await eventBrief(eventId);
       const state = await sessions.get(sessionKey(owner));
       const at = now();
       const { cards, index } = await indexFor(eventId, owner.userId);
@@ -268,6 +318,7 @@ role：offer=会做什么/擅长什么；interest=兴趣爱好、关心的话题
         await sessions.set(sessionKey(owner), state);
         return {
           status: "clarify" as const,
+          event,
           question: result.question,
           run_id: runId,
           solved: false,
@@ -341,6 +392,16 @@ role：offer=会做什么/擅长什么；interest=兴趣爱好、关心的话题
       await sessions.set(sessionKey(owner), state);
       return {
         status: items.length > 0 ? ("ok" as const) : ("empty" as const),
+        event,
+        matchable_profile_count: cards.length,
+        ...(items.length === 0
+          ? {
+              empty_reason:
+                cards.length === 0
+                  ? "本场没有可供 AI 推荐的画像。这表示缺少已发布且同意参与推荐的可见画像，不代表活动无人报名。报名人数和名单以活动页面为准。"
+                  : "本次需求没有找到合适画像，不代表活动无人报名。可以放宽条件或浏览本场可推荐画像。",
+            }
+          : {}),
         run_id: runId,
         solved: result.solved,
         summary: summaryLine(items.map((x) => ({ fit: x.pick.fit }))),
@@ -354,9 +415,12 @@ role：offer=会做什么/擅长什么；interest=兴趣爱好、关心的话题
       args: { tag?: string; text?: string; limit: number; offset: number },
     ) {
       const eventId = await eventOf(owner);
+      const event = await eventBrief(eventId);
       const { cards } = await indexFor(eventId, owner.userId);
       const all = (
-        await Promise.all(cards.map((card) => briefOf(eventId, owner.userId, card.userId)))
+        await Promise.all(
+          cards.map((card) => briefOf(eventId, owner.userId, card.userId, {}, "none")),
+        )
       ).filter((b): b is PersonBrief => b !== null);
       const text = args.text?.trim().toLowerCase();
       const matched = all.filter(
@@ -365,7 +429,9 @@ role：offer=会做什么/擅长什么；interest=兴趣爱好、关心的话题
           (!text || `${b.name} ${b.tagline} ${b.tags.join(" ")}`.toLowerCase().includes(text)),
       );
       return {
+        event,
         total: matched.length,
+        meaning: "total 只统计有可见画像且同意参与推荐的成员，不是活动报名人数。",
         people: matched.slice(args.offset, args.offset + args.limit),
       };
     },
@@ -378,11 +444,15 @@ role：offer=会做什么/擅长什么；interest=兴趣爱好、关心的话题
       const eventId = await eventOf(viewer);
       const card = await data.card(eventId, viewer.userId, id);
       const state = viewer.conversationId ? await sessions.get(sessionKey(viewer)) : undefined;
-      const brief = card ? await briefOf(eventId, viewer.userId, id, runBrief(state, id)) : null;
+      const brief = card
+        ? await briefOf(eventId, viewer.userId, id, runBrief(state, id), "full")
+        : null;
       if (!card || !brief) throw new MatchError("找不到这个人，或你没有权限查看");
       const rec = state?.runs.flatMap((r) => r.people.filter((p) => p.id === id))[0];
+      const { page, ...summary } = brief;
       return {
-        brief,
+        brief: summary,
+        ...(page ? { page } : {}),
         facts: card.facts.slice(0, 60).map((f) => ({
           id: f.id.slice(0, 40),
           role: f.role,
@@ -481,7 +551,7 @@ role：offer=会做什么/擅长什么；interest=兴趣爱好、关心的话题
           [...new Set(ids)].map(async (id) => {
             const [card, profile] = await Promise.all([
               data.card(eventId, owner.userId, id),
-              data.profile(eventId, owner.userId, id),
+              data.profile(eventId, owner.userId, id, "none"),
             ]);
             return card && profile ? { label: profile.name, card } : undefined;
           }),

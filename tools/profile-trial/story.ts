@@ -16,7 +16,16 @@
  */
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { Session, addContact, createEvents, signUp, simulate, turn, uploadFile, waitMaterials } from "./run";
+import {
+  Session,
+  addContact,
+  createEvents,
+  signUp,
+  simulate,
+  turn,
+  uploadFile,
+  waitMaterials,
+} from "./run";
 import { STORY } from "./story-persona";
 
 const OUT = new URL("./.local/out-story/", import.meta.url).pathname;
@@ -42,20 +51,39 @@ async function round(text: string | null, style?: string) {
   const persona = style ? { ...p, style } : p;
   const events = await turn(s, conversationId, text ?? "好的，继续");
   turnNo++;
-  const aiText = events.filter((e) => e.type === "message.delta").map((e) => e.data.delta).join("");
+  const aiText = events
+    .filter((e) => e.type === "message.delta")
+    .map((e) => e.data.delta)
+    .join("");
   for (const e of events) {
     if (e.type === "tool.started") toolLog.push({ turn: turnNo, tool: e.data.tool });
-    if (e.type === "tool.finished") toolLog.push({ turn: turnNo, finished: e.data.tool, ok: e.data.ok });
+    if (e.type === "tool.finished")
+      toolLog.push({ turn: turnNo, finished: e.data.tool, ok: e.data.ok });
     if (e.type === "run.error") say(`第 ${turnNo} 轮出错：${JSON.stringify(e.data).slice(0, 160)}`);
   }
   transcript.push(`AI：${aiText || "（没有文字，只有工具调用或卡片）"}`);
-  say(`第 ${turnNo} 轮 AI：${aiText.slice(0, 70).replace(/\n/g, " ")}  [${events.filter((e) => e.type === "tool.started").map((e) => e.data.tool).join(",")}]`);
+  say(
+    `第 ${turnNo} 轮 AI：${aiText.slice(0, 70).replace(/\n/g, " ")}  [${events
+      .filter((e) => e.type === "tool.started")
+      .map((e) => e.data.tool)
+      .join(",")}]`,
+  );
   const directives = events.filter((e) => e.type === "ui.directive").map((e) => e.data);
   const asks = directives.filter((d: any) => d.tool === "ui.ask");
   const confirms = directives.filter((d: any) => d.tool === "ui.confirm_facts");
   lastCards = [
-    ...asks.map((d: any) => d.args.questions.map((q: any, i: number) => `选项卡 问题${i + 1}：${q.question}（${q.multi ? "可多选" : "单选"}）选项：${q.options.map((o: any) => `「${o.label}」${o.description ? "—" + o.description : ""}`).join("、")}`).join("\n")),
-    ...confirms.map((d: any) => `确认卡「${d.args.prompt ?? "请确认"}」：\n${d.args.items.map((it: any, i: number) => `${i + 1}. ${it.text}`).join("\n")}`),
+    ...asks.map((d: any) =>
+      d.args.questions
+        .map(
+          (q: any, i: number) =>
+            `选项卡 问题${i + 1}：${q.question}（${q.multi ? "可多选" : "单选"}）选项：${q.options.map((o: any) => `「${o.label}」${o.description ? "—" + o.description : ""}`).join("、")}`,
+        )
+        .join("\n"),
+    ),
+    ...confirms.map(
+      (d: any) =>
+        `确认卡「${d.args.prompt ?? "请确认"}」：\n${d.args.items.map((it: any, i: number) => `${i + 1}. ${it.text}`).join("\n")}`,
+    ),
   ].join("\n");
   return { events, aiText, asks, confirms, cards: lastCards, persona };
 }
@@ -67,23 +95,52 @@ async function answer(r: Awaited<ReturnType<typeof round>>) {
   for (const d of r.asks) {
     const chosen: string[] = [];
     for (const [qi, q] of d.args.questions.entries()) {
-      const said = (sim.ask ?? []).find((a: any) => a.question === q.question) ?? (sim.ask ?? [])[qi];
-      const labels = (said?.labels ?? []).filter((l: string) => q.options.some((o: any) => o.label === l));
+      const said =
+        (sim.ask ?? []).find((a: any) => a.question === q.question) ?? (sim.ask ?? [])[qi];
+      const labels = (said?.labels ?? []).filter((l: string) =>
+        q.options.some((o: any) => o.label === l),
+      );
       if (labels.length) {
-        chosen.push(...labels.filter((l: string) => q.options.find((o: any) => o.label === l)?.writes_text));
+        chosen.push(
+          ...labels.filter((l: string) => q.options.find((o: any) => o.label === l)?.writes_text),
+        );
         parts.push(`${q.header ?? q.question}：${labels.join("、")}`);
       }
     }
-    if (chosen.length) await s.json(`/me/profile/cards/${d.args.card_id}/pick`, { method: "POST", json: { choices: chosen } }).catch((e) => say(`点选失败 ${String(e).slice(0, 100)}`));
+    if (chosen.length)
+      await s
+        .json(`/me/profile/cards/${d.args.card_id}/pick`, {
+          method: "POST",
+          json: { choices: chosen },
+        })
+        .catch((e) => say(`点选失败 ${String(e).slice(0, 100)}`));
   }
   for (const d of r.confirms) {
     const n = d.args.items.length;
     const drop = new Set<number>((sim.confirm?.drop ?? []).map(Number));
     const keepAll = sim.confirm?.keep === "all" || !sim.confirm?.keep;
-    const keep = keepAll ? [...Array(n).keys()].map((i) => i + 1).filter((i) => !drop.has(i)) : (sim.confirm.keep as unknown[]).map(Number).filter((i) => !drop.has(i));
-    if (keep.length) await s.json("/me/profile/facts/confirm", { method: "POST", json: { facts: keep.map((i) => d.args.items[i - 1].fact) } }).catch((e) => say(`确认失败 ${String(e).slice(0, 100)}`));
-    if (drop.size) await s.json("/me/profile/facts/reject", { method: "POST", json: { facts: [...drop].map((i) => d.args.items[i - 1]?.fact).filter(Boolean) } }).catch(() => {});
-    parts.push(drop.size ? `确认了 ${keep.length} 条，这几条不要：${[...drop].map((i) => d.args.items[i - 1]?.text).join("；")}` : `这 ${keep.length} 条都对`);
+    const keep = keepAll
+      ? [...Array(n).keys()].map((i) => i + 1).filter((i) => !drop.has(i))
+      : (sim.confirm.keep as unknown[]).map(Number).filter((i) => !drop.has(i));
+    if (keep.length)
+      await s
+        .json("/me/profile/facts/confirm", {
+          method: "POST",
+          json: { facts: keep.map((i) => d.args.items[i - 1].fact) },
+        })
+        .catch((e) => say(`确认失败 ${String(e).slice(0, 100)}`));
+    if (drop.size)
+      await s
+        .json("/me/profile/facts/reject", {
+          method: "POST",
+          json: { facts: [...drop].map((i) => d.args.items[i - 1]?.fact).filter(Boolean) },
+        })
+        .catch(() => {});
+    parts.push(
+      drop.size
+        ? `确认了 ${keep.length} 条，这几条不要：${[...drop].map((i) => d.args.items[i - 1]?.text).join("；")}`
+        : `这 ${keep.length} 条都对`,
+    );
   }
   if (sim.message?.trim()) parts.push(sim.message.trim());
   return parts.join("；") || "好的，继续";
@@ -97,7 +154,13 @@ async function snapshot(label: string, extra: Record<string, unknown> = {}) {
   snapNo++;
   const id = `s${String(snapNo).padStart(2, "0")}`;
   const entry = {
-    persona: { id, name: `${p.name} · ${label}`, handle: p.handle, event: "城市数据黑客松", probes: p.probes },
+    persona: {
+      id,
+      name: `${p.name} · ${label}`,
+      handle: p.handle,
+      event: "城市数据黑客松",
+      probes: p.probes,
+    },
     turns: turnNo,
     draft,
     page: (extra.page as any) ?? undefined,
@@ -111,7 +174,9 @@ async function snapshot(label: string, extra: Record<string, unknown> = {}) {
   snaps.push(entry);
   await writeFile(join(OUT, `${id}.json`), JSON.stringify(entry, null, 2));
   const facts = draft.profile.facts;
-  say(`快照 ${id}「${label}」：事实 ${facts.length}（已确认 ${facts.filter((f: any) => f.status === "confirmed").length}），够不够发=${draft.readiness?.level}，缺：${(draft.readiness?.missing ?? []).join("；") || "无"}`);
+  say(
+    `快照 ${id}「${label}」：事实 ${facts.length}（已确认 ${facts.filter((f: any) => f.status === "confirmed").length}），够不够发=${draft.readiness?.level}，缺：${(draft.readiness?.missing ?? []).join("；") || "无"}`,
+  );
 }
 
 /** 本人说一句话（脚本里写死的），收一轮，再按卡片回应 */
@@ -143,28 +208,49 @@ try {
 } catch (error) {
   say(`B：发布被拒绝：${String(error).slice(0, 200)}`);
 }
-const forcedPage = await new Session().json(`/profiles/${p.handle}/page`).catch((e) => ({ error: String(e).slice(0, 160) }));
-await snapshot("B3 内容很少时强行发布，陌生访客看到的", { page: forcedPage, publishResult: forced });
+const forcedPage = await new Session()
+  .json(`/profiles/${p.handle}/page`)
+  .catch((e) => ({ error: String(e).slice(0, 160) }));
+await snapshot("B3 内容很少时强行发布，陌生访客看到的", {
+  page: forcedPage,
+  publishResult: forced,
+});
 
 /* ---------------------------------- C 改主意，交简历 ---------------------------------- */
 say("C：改主意，交简历、博客和外链");
 transcript.push("我：我想了想，还是传简历吧，这样更准。");
 await turn(s, conversationId, "我想了想，还是传简历吧，这样更准。").then((ev) => {
-  const t = ev.filter((e) => e.type === "message.delta").map((e) => e.data.delta).join("");
+  const t = ev
+    .filter((e) => e.type === "message.delta")
+    .map((e) => e.data.delta)
+    .join("");
   transcript.push(`AI：${t || "（没有文字）"}`);
   turnNo++;
   say(`第 ${turnNo} 轮 AI：${t.slice(0, 70).replace(/\n/g, " ")}`);
 });
 for (const f of p.files) await uploadFile(s, join(DOCS, p.id, f.name), f.name);
-for (const url of p.links) await s.json("/materials/links", { method: "POST", json: { url } }).catch((e) => say(`链接：${String(e).slice(0, 80)}`));
+for (const url of p.links)
+  await s
+    .json("/materials/links", { method: "POST", json: { url } })
+    .catch((e) => say(`链接：${String(e).slice(0, 80)}`));
 const mats = await waitMaterials(s);
 say(`材料：${mats.map((m: any) => `${m.title ?? m.url}=${m.status}`).join("；")}`);
-({ r, next } = await userSays("我传好了：一份简历 PDF、一篇博客，还有一个 GitHub 链接，你看一下。", "这次认真聊，愿意讲细节，问到什么就具体回答，不再只说“还行”。"));
-await snapshot("C 交了简历、博客、外链，AI 读完后", { aiAnswer: r.aiText, materials: mats.map((m: any) => ({ title: m.title ?? m.url, status: m.status })) });
+({ r, next } = await userSays(
+  "我传好了：一份简历 PDF、一篇博客，还有一个 GitHub 链接，你看一下。",
+  "这次认真聊，愿意讲细节，问到什么就具体回答，不再只说“还行”。",
+));
+await snapshot("C 交了简历、博客、外链，AI 读完后", {
+  aiAnswer: r.aiText,
+  materials: mats.map((m: any) => ({ title: m.title ?? m.url, status: m.status })),
+});
 
 /* ---------------------------------- D 详细聊 ---------------------------------- */
 say("D：详细聊");
-for (let i = 0; i < 5; i++) ({ r, next } = await userSays(next, "这次认真聊，愿意讲细节，问到什么就具体回答，不再只说“还行”。"));
+for (let i = 0; i < 5; i++)
+  ({ r, next } = await userSays(
+    next,
+    "这次认真聊，愿意讲细节，问到什么就具体回答，不再只说“还行”。",
+  ));
 await snapshot("D 详细聊了几轮");
 
 /* ---------------------------------- E 看初稿、发布 ---------------------------------- */
@@ -179,8 +265,29 @@ try {
 } catch (error) {
   say(`E：发布失败：${String(error).slice(0, 200)}`);
 }
-const finalPage = await new Session().json(`/profiles/${p.handle}/page`).catch((e) => ({ error: String(e).slice(0, 160) }));
+const finalPage = await new Session()
+  .json(`/profiles/${p.handle}/page`)
+  .catch((e) => ({ error: String(e).slice(0, 160) }));
 await snapshot("E2 补完简历后发布，陌生访客看到的", { page: finalPage, publishResult: final });
 
-await writeFile(join(OUT, "story.json"), JSON.stringify({ persona: p.id, handle: p.handle, turns: turnNo, transcript, toolLog, snaps: snaps.map((x) => ({ id: x.persona.id, label: x.label, readiness: x.readiness, aiAnswer: x.aiAnswer })) }, null, 2));
+await writeFile(
+  join(OUT, "story.json"),
+  JSON.stringify(
+    {
+      persona: p.id,
+      handle: p.handle,
+      turns: turnNo,
+      transcript,
+      toolLog,
+      snaps: snaps.map((x) => ({
+        id: x.persona.id,
+        label: x.label,
+        readiness: x.readiness,
+        aiAnswer: x.aiAnswer,
+      })),
+    },
+    null,
+    2,
+  ),
+);
 say("完成");

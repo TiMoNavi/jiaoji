@@ -78,7 +78,14 @@ export function Cloud({
       {words.map((w, i) => {
         const area = pattern[i]!;
         return (
-          <li key={w.fact.id} className="jp-word" data-slot={i} data-size={sizeOf(area)} style={{ gridArea: area }} title={w.note}>
+          <li
+            key={w.fact.id}
+            className="jp-word"
+            data-slot={i}
+            data-size={sizeOf(area)}
+            style={{ gridArea: area }}
+            title={w.note}
+          >
             {w.text}
             <DraftMark show={ownerView && w.fact.status === "draft"} />
           </li>
@@ -108,7 +115,9 @@ export function WordBlock({ section, ctx, variant }: BlockProps) {
   });
   const fits = words.length >= CLOUD_MIN && words.length <= CLOUD_MAX;
   if (variant === "cloud" && fits) {
-    return <Cloud words={words} seed={section.node.id} ownerView={ctx.ownerView} label={section.title} />;
+    return (
+      <Cloud words={words} seed={section.node.id} ownerView={ctx.ownerView} label={section.title} />
+    );
   }
   return <WordChips words={words} />;
 }
@@ -121,6 +130,10 @@ export function askMeCloud(section: BlockProps["section"], ownerView: boolean) {
   const items = section.facts.map((f) => ({ f, d: dataOf<AskMeItem>(f) }));
   if (items.length < CLOUD_MIN || items.length > CLOUD_MAX) return null;
   if (!items.every(({ d }) => d.topic)) return null;
-  const words: CloudWord[] = items.map(({ f, d }) => ({ fact: f, text: d.topic!, note: d.question }));
+  const words: CloudWord[] = items.map(({ f, d }) => ({
+    fact: f,
+    text: d.topic!,
+    note: d.question,
+  }));
   return <Cloud words={words} seed={section.node.id} ownerView={ownerView} label={section.title} />;
 }

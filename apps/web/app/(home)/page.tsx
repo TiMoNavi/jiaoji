@@ -6,4 +6,20 @@ import Recommendations from "@/components/sections/recommendations";
 import Community from "@/components/sections/community";
 import Footer from "@/components/sections/footer";
 import { Presentation } from "@/components/presentation";
-export default function Home() { return <MotionPreferenceProvider><a href="#people" className="skip-link">跳到正文</a><Presentation><Hero /><People /><Profile /><Recommendations /><Community /><Footer /></Presentation></MotionPreferenceProvider>; }
+export default function Home() {
+  return (
+    <MotionPreferenceProvider>
+      <a href="#people" className="skip-link">
+        跳到正文
+      </a>
+      <Presentation>
+        <Hero />
+        <People />
+        <Profile />
+        <Recommendations />
+        <Community />
+        <Footer />
+      </Presentation>
+    </MotionPreferenceProvider>
+  );
+}

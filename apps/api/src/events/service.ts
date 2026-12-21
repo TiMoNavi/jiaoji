@@ -1,5 +1,14 @@
-import { randomInt } from "node:crypto";
-import { conversations, eventMembers, eventProfiles, events, outbox, users } from "@jiaoji/db";
+import { randomInt, randomUUID } from "node:crypto";
+import {
+  conversations,
+  eventMembers,
+  eventProfiles,
+  events,
+  outbox,
+  profileHeads,
+  profileSnapshots,
+  users,
+} from "@jiaoji/db";
 import type { Db } from "@jiaoji/db";
 import {
   EMPTY_EVENT_INFO,
@@ -30,7 +39,9 @@ import type {
   PublicEvent,
   RegistrationState,
 } from "@jiaoji/schema";
-import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
+import { isDeepStrictEqual } from "node:util";
+import type { ObjectStore } from "../storage";
 import { AppError } from "../app";
 import { buildEventProfile } from "./defaults";
 
@@ -197,7 +208,60 @@ async function assertSeat(tx: Transaction, row: EventRow) {
   }
 }
 
-export function createEventService(db: Db, clock = () => new Date()) {
+export function createEventService(db: Db, clock = () => new Date(), objects?: ObjectStore) {
+  const posterKey = (eventId: string, id: string) => `posters/${eventId}/${id}`;
+  async function dropPoster(eventId: string, id?: string) {
+    if (id) await objects?.delete([posterKey(eventId, id)]).catch(() => undefined);
+  }
+
+  async function save(tx: Transaction, current: EventRow, edit: EventEdit) {
+    const {
+      kind,
+      audience,
+      join_policy: joinPolicy,
+      people_visibility: peopleVisibility,
+      registration_paused: registrationPaused,
+      join_deadline: joinDeadline,
+      announcement,
+      settings,
+      ...changes
+    } = edit;
+    const eventId = current.id;
+    const info = EventInfo.parse({ ...current.info, ...changes });
+    checkTimes(info);
+    if (current.status === "published") checkComplete(info);
+    const [row] = await tx
+      .update(events)
+      .set({
+        info,
+        kind,
+        audience,
+        joinPolicy,
+        peopleVisibility,
+        registrationPaused,
+        // null 表示清掉截止时间，undefined 表示不改
+        joinDeadline: toDate(joinDeadline),
+        announcement,
+        // 只改传来的项，其余保持
+        settings: settings
+          ? {
+              ...current.settings,
+              plaza: { ...current.settings.plaza, ...settings.plaza },
+              album: { ...current.settings.album, ...settings.album },
+            }
+          : undefined,
+        updatedAt: clock(),
+      })
+      .where(eq(events.id, eventId))
+      .returning();
+    const profileChanged =
+      row!.kind !== current.kind ||
+      row!.audience !== current.audience ||
+      info.capacity !== current.info.capacity;
+    if (row!.status === "published" && profileChanged) await saveProfile(tx, row!);
+    return present(tx, row!);
+  }
+
   /** 我是有效成员或主办方的已发布活动，最近创建的在前 */
   async function memberEvents(userId: string): Promise<EventRow[]> {
     const rows = await db
@@ -259,52 +323,168 @@ export function createEventService(db: Db, clock = () => new Date()) {
     },
 
     async update(userId: string, eventId: string, edit: EventEdit) {
-      const {
-        kind,
-        audience,
-        join_policy: joinPolicy,
-        people_visibility: peopleVisibility,
-        registration_paused: registrationPaused,
-        join_deadline: joinDeadline,
-        announcement,
-        settings,
-        ...changes
-      } = edit;
+      return db.transaction(async (tx) =>
+        save(tx, await ownedForUpdate(tx, userId, eventId), edit),
+      );
+    },
+
+    async openChat(userId: string, eventId: string) {
+      await this.get(userId, eventId);
+      const [created] = await db
+        .insert(conversations)
+        .values({ userId, eventId, module: "event" })
+        .returning({ id: conversations.id });
+      return created!;
+    },
+
+    /** 草稿可直接写，已发布的活动只把改动保存在本段对话里。确认时锁住同一场活动和对话。 */
+    async chat(
+      userId: string,
+      eventId: string,
+      conversationId: string,
+      action?: { propose: EventEdit } | { id: string; apply: boolean },
+    ): Promise<OwnedEvent> {
       return db.transaction(async (tx) => {
-        const current = await ownedForUpdate(tx, userId, eventId);
-        const info = EventInfo.parse({ ...current.info, ...changes });
-        checkTimes(info);
-        if (current.status === "published") checkComplete(info);
-        const [row] = await tx
-          .update(events)
-          .set({
-            info,
-            kind,
-            audience,
-            joinPolicy,
-            peopleVisibility,
-            registrationPaused,
-            // null 表示清掉截止时间，undefined 表示不改
-            joinDeadline: toDate(joinDeadline),
-            announcement,
-            // 只改传来的项，其余保持
-            settings: settings
-              ? {
-                  plaza: { ...current.settings.plaza, ...settings.plaza },
-                  album: { ...current.settings.album, ...settings.album },
-                }
-              : undefined,
-            updatedAt: clock(),
-          })
-          .where(eq(events.id, eventId))
-          .returning();
-        const profileChanged =
-          row!.kind !== current.kind ||
-          row!.audience !== current.audience ||
-          info.capacity !== current.info.capacity;
-        if (row!.status === "published" && profileChanged) await saveProfile(tx, row!);
-        return present(tx, row!);
+        const row = await ownedForUpdate(tx, userId, eventId);
+        const [chat] = await tx
+          .select()
+          .from(conversations)
+          .where(
+            and(
+              eq(conversations.id, conversationId),
+              eq(conversations.eventId, eventId),
+              eq(conversations.userId, userId),
+              eq(conversations.module, "event"),
+              isNull(conversations.deletedAt),
+            ),
+          )
+          .for("update");
+        if (!chat) throw notFound();
+        const state = (chat.state ?? {}) as {
+          pending?: { id: string; edit: EventEdit; base: EventEdit } | null;
+        };
+        const current = await present(tx, row);
+        const base = {
+          ...row.info,
+          kind: current.kind,
+          audience: row.audience,
+          join_policy: current.join_policy,
+        };
+        let pending = state.pending;
+        if (action && "id" in action) {
+          if (!pending || pending.id !== action.id)
+            throw new AppError("conflict", "修改已变化，请重新核对预览");
+          if (action.apply && !isDeepStrictEqual(base, pending.base)) {
+            throw new AppError("conflict", "活动已在其他页面修改，请放弃这次修改后重新提出");
+          }
+          await tx
+            .update(conversations)
+            .set({ state: { ...state, pending: null } })
+            .where(eq(conversations.id, conversationId));
+          return action.apply ? save(tx, row, pending.edit) : current;
+        }
+        if (row.status === "draft") {
+          if (action) {
+            const { kind, ...immediate } = action.propose;
+            const updated =
+              Object.keys(immediate).length > 0 ? await save(tx, row, immediate) : current;
+            const nextBase = {
+              ...updated.info,
+              kind: updated.kind,
+              audience: updated.audience,
+              join_policy: updated.join_policy,
+            };
+            if (kind && kind !== updated.kind) {
+              pending = {
+                id: randomUUID(),
+                edit: { ...pending?.edit, kind },
+                base: nextBase,
+              };
+            } else if (pending) {
+              // Other draft fields stay editable in the live preview. Keep the pending type
+              // confirmation based on that latest preview so confirming it does not conflict.
+              pending = { ...pending, base: nextBase };
+            }
+            await tx
+              .update(conversations)
+              .set({ state: { ...state, pending: pending ?? null } })
+              .where(eq(conversations.id, conversationId));
+            if (!pending) return updated;
+            return {
+              ...updated,
+              pending: { id: pending.id, edit: pending.edit },
+              kind: pending.edit.kind ?? updated.kind,
+            };
+          }
+          if (!pending) return current;
+          return {
+            ...current,
+            pending: { id: pending.id, edit: pending.edit },
+            kind: pending.edit.kind ?? current.kind,
+          };
+        }
+        if (action) {
+          const edit = { ...pending?.edit, ...action.propose };
+          const info = EventInfo.parse({ ...row.info, ...edit });
+          checkTimes(info);
+          checkComplete(info);
+          pending = { id: randomUUID(), edit, base: pending?.base ?? base };
+          await tx
+            .update(conversations)
+            .set({ state: { ...state, pending } })
+            .where(eq(conversations.id, conversationId));
+        }
+        if (!pending) return current;
+        const { id, edit } = pending;
+        return {
+          ...current,
+          pending: { id, edit },
+          info: EventInfo.parse({ ...row.info, ...edit }),
+          kind: edit.kind ?? current.kind,
+          audience: edit.audience ?? current.audience,
+          join_policy: edit.join_policy ?? current.join_policy,
+        };
       });
+    },
+
+    async replacePoster(
+      userId: string,
+      eventId: string,
+      image?: { bytes: Uint8Array; contentType: string },
+    ) {
+      if (!objects) throw new AppError("unavailable", "图片存储暂不可用");
+      const posterId = image ? randomUUID() : undefined;
+      if (image && posterId) {
+        await this.get(userId, eventId);
+        await objects.put(posterKey(eventId, posterId), image.bytes, image.contentType);
+      }
+      const result = await db
+        .transaction(async (tx) => {
+          const current = await ownedForUpdate(tx, userId, eventId);
+          const [next] = await tx
+            .update(events)
+            .set({ settings: { ...current.settings, poster_id: posterId }, updatedAt: clock() })
+            .where(eq(events.id, eventId))
+            .returning();
+          return { old: current.settings.poster_id, event: await present(tx, next!) };
+        })
+        .catch(async (error) => {
+          await dropPoster(eventId, posterId);
+          throw error;
+        });
+      await dropPoster(eventId, result.old);
+      return result.event;
+    },
+
+    async poster(id: string, source: { code: string } | { userId: string; eventId: string }) {
+      const row =
+        "code" in source
+          ? await publishedByCode(db, source.code)
+          : await this.get(source.userId, source.eventId);
+      if (row.settings.poster_id !== id) throw notFound();
+      const image = await objects?.get(posterKey(row.id, id));
+      if (!image) throw notFound();
+      return image;
     },
 
     async publish(userId: string, eventId: string) {
@@ -352,7 +532,7 @@ export function createEventService(db: Db, clock = () => new Date()) {
             audience: source.audience,
             joinPolicy: source.joinPolicy,
             peopleVisibility: source.peopleVisibility,
-            settings: source.settings,
+            settings: { ...source.settings, poster_id: undefined },
             createdBy: userId,
           })
           .returning();
@@ -370,7 +550,7 @@ export function createEventService(db: Db, clock = () => new Date()) {
 
     /** 只能删草稿。发布过的活动有人报名、有邀请码，不能删 */
     async remove(userId: string, eventId: string) {
-      await db.transaction(async (tx) => {
+      const poster = await db.transaction(async (tx) => {
         const row = await ownedForUpdate(tx, userId, eventId);
         if (row.status !== "draft") {
           throw new AppError("conflict", "已发布的活动不能删除，可以提前结束它");
@@ -382,7 +562,9 @@ export function createEventService(db: Db, clock = () => new Date()) {
         await tx.delete(eventProfiles).where(eq(eventProfiles.eventId, eventId));
         await tx.delete(eventMembers).where(eq(eventMembers.eventId, eventId));
         await tx.delete(events).where(eq(events.id, eventId));
+        return row.settings.poster_id;
       });
+      await dropPoster(eventId, poster);
     },
 
     /** 提前结束：把结束时间改成现在。已经开始的活动才能提前结束 */
@@ -502,6 +684,7 @@ export function createEventService(db: Db, clock = () => new Date()) {
       if (!visible) return { visibility, visible: false, total, items: [] };
       const rows = await db
         .select({
+          userId: eventMembers.userId,
           role: eventMembers.role,
           joinedAt: eventMembers.joinedAt,
           name: users.displayName,
@@ -518,6 +701,27 @@ export function createEventService(db: Db, clock = () => new Date()) {
           ),
         )
         .orderBy(asc(eventMembers.joinedAt));
+      const publishedIds = new Set<string>();
+      if (rows.length) {
+        const ids = rows.map((person) => person.userId);
+        const [heads, snapshots] = await Promise.all([
+          db
+            .select({ userId: profileHeads.userId })
+            .from(profileHeads)
+            .where(
+              and(
+                inArray(profileHeads.userId, ids),
+                eq(profileHeads.scope, "global"),
+                isNotNull(profileHeads.publishedPubNo),
+              ),
+            ),
+          db
+            .select({ userId: profileSnapshots.userId })
+            .from(profileSnapshots)
+            .where(inArray(profileSnapshots.userId, ids)),
+        ]);
+        for (const row of [...heads, ...snapshots]) publishedIds.add(row.userId);
+      }
       return {
         visibility,
         visible: true,
@@ -527,6 +731,7 @@ export function createEventService(db: Db, clock = () => new Date()) {
           .map((person) => ({
             handle: person.handle,
             display_name: person.name,
+            has_profile: publishedIds.has(person.userId),
             role: person.role as EventRole,
             joined_at: person.joinedAt?.toISOString() ?? null,
           })),
@@ -590,9 +795,31 @@ export function createEventService(db: Db, clock = () => new Date()) {
             ),
           )
           .orderBy(asc(eventMembers.createdAt));
+        const publishedIds = new Set<string>();
+        if (rows.length) {
+          const ids = rows.map(({ member }) => member.userId);
+          const [heads, snapshots] = await Promise.all([
+            tx
+              .select({ userId: profileHeads.userId })
+              .from(profileHeads)
+              .where(
+                and(
+                  inArray(profileHeads.userId, ids),
+                  eq(profileHeads.scope, "global"),
+                  isNotNull(profileHeads.publishedPubNo),
+                ),
+              ),
+            tx
+              .select({ userId: profileSnapshots.userId })
+              .from(profileSnapshots)
+              .where(inArray(profileSnapshots.userId, ids)),
+          ]);
+          for (const row of [...heads, ...snapshots]) publishedIds.add(row.userId);
+        }
         return rows.map(({ member, name }) => ({
           user_id: member.userId,
           display_name: name,
+          has_profile: publishedIds.has(member.userId),
           role: member.role as EventRole,
           state: member.state as MemberState,
           joined_at: member.joinedAt?.toISOString() ?? null,
@@ -643,6 +870,8 @@ export function createEventService(db: Db, clock = () => new Date()) {
         code: row.inviteCode ?? undefined,
         starts_at: row.info.starts_at ?? undefined,
         ends_at: row.info.ends_at ?? undefined,
+        location: row.info.location,
+        registered_count: (await countsOf(db, eventId)).active,
         profile: latest.profile,
       });
     },

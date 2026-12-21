@@ -18,4 +18,3 @@ export function WorkspacePage({ children }: { children: ReactNode }) {
     </Shell>
   );
 }
-

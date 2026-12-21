@@ -35,6 +35,8 @@ export const PostingRule = z.enum(POSTING_RULES);
 export type PostingRule = z.infer<typeof PostingRule>;
 
 export const EventSettings = z.object({
+  /** 只由海报上传接口生成，普通 settings 编辑不能指定图片 */
+  poster_id: Uuid.optional(),
   plaza: z.object({ enabled: z.boolean(), posting: PostingRule }),
   album: z.object({ enabled: z.boolean() }),
 });
@@ -55,8 +57,11 @@ export const EventSettingsEdit = z
 export type EventSettingsEdit = z.infer<typeof EventSettingsEdit>;
 
 /** 把库里存的（可能缺项的）设置补成完整的，新增板块不用改旧数据 */
-export function resolveEventSettings(stored: EventSettingsEdit | null | undefined): EventSettings {
+export function resolveEventSettings(
+  stored: (EventSettingsEdit & { poster_id?: string }) | null | undefined,
+): EventSettings {
   return {
+    ...(stored?.poster_id ? { poster_id: stored.poster_id } : {}),
     plaza: { ...DEFAULT_EVENT_SETTINGS.plaza, ...stored?.plaza },
     album: { ...DEFAULT_EVENT_SETTINGS.album, ...stored?.album },
   };
@@ -143,6 +148,8 @@ export type EventEdit = z.infer<typeof EventEdit>;
 
 /** 主办方看到的活动 */
 export const OwnedEvent = z.object({
+  /** 仅对话预览返回，尚未应用到公开活动 */
+  pending: z.object({ id: Uuid, edit: EventEdit }).optional(),
   id: Uuid,
   status: EventStatus,
   code: InviteCode.nullable(),
@@ -206,6 +213,7 @@ export type MyEvents = z.infer<typeof MyEvents>;
 export const EventMember = z.object({
   user_id: Uuid,
   display_name: z.string(),
+  has_profile: z.boolean(),
   role: EventRole,
   state: MemberState,
   joined_at: IsoDateTime.nullable(),
@@ -217,6 +225,7 @@ export const EventPerson = z.object({
   /** 画像主页地址 /p/{handle}；还没有 handle 时为 null */
   handle: z.string().nullable(),
   display_name: z.string(),
+  has_profile: z.boolean(),
   role: EventRole,
   joined_at: IsoDateTime.nullable(),
 });

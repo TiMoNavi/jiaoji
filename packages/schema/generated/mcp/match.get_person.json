@@ -20,89 +20,9 @@
   },
   "outputSchema": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "$ref": "#/$defs/PersonDetail",
-    "$defs": {
-      "PersonDetail": {
-        "type": "object",
-        "properties": {
-          "brief": {
-            "$ref": "#/$defs/PersonBrief"
-          },
-          "facts": {
-            "maxItems": 60,
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "id": {
-                  "type": "string",
-                  "maxLength": 40
-                },
-                "role": {
-                  "$ref": "#/$defs/FactRole"
-                },
-                "block": {
-                  "type": "string",
-                  "maxLength": 40
-                },
-                "text": {
-                  "type": "string",
-                  "maxLength": 600
-                }
-              },
-              "required": [
-                "id",
-                "role",
-                "block",
-                "text"
-              ],
-              "additionalProperties": false
-            }
-          },
-          "coverage": {
-            "maxItems": 6,
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "text": {
-                  "type": "string",
-                  "maxLength": 80
-                },
-                "importance": {
-                  "type": "string",
-                  "enum": [
-                    "must",
-                    "important",
-                    "nice"
-                  ]
-                },
-                "level": {
-                  "type": "integer",
-                  "minimum": 0,
-                  "maximum": 3
-                },
-                "quote": {
-                  "type": "string",
-                  "maxLength": 200
-                }
-              },
-              "required": [
-                "text",
-                "importance",
-                "level"
-              ],
-              "additionalProperties": false
-            }
-          }
-        },
-        "required": [
-          "brief",
-          "facts"
-        ],
-        "additionalProperties": false
-      },
-      "PersonBrief": {
+    "type": "object",
+    "properties": {
+      "brief": {
         "type": "object",
         "properties": {
           "id": {
@@ -165,6 +85,80 @@
         ],
         "additionalProperties": false
       },
+      "facts": {
+        "maxItems": 60,
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "maxLength": 40
+            },
+            "role": {
+              "$ref": "#/$defs/FactRole"
+            },
+            "block": {
+              "type": "string",
+              "maxLength": 40
+            },
+            "text": {
+              "type": "string",
+              "maxLength": 600
+            }
+          },
+          "required": [
+            "id",
+            "role",
+            "block",
+            "text"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "coverage": {
+        "maxItems": 6,
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "text": {
+              "type": "string",
+              "maxLength": 80
+            },
+            "importance": {
+              "type": "string",
+              "enum": [
+                "must",
+                "important",
+                "nice"
+              ]
+            },
+            "level": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 3
+            },
+            "quote": {
+              "type": "string",
+              "maxLength": 200
+            }
+          },
+          "required": [
+            "text",
+            "importance",
+            "level"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    "required": [
+      "brief",
+      "facts"
+    ],
+    "additionalProperties": false,
+    "$defs": {
       "MatchFit": {
         "type": "string",
         "enum": [

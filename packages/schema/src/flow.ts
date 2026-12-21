@@ -48,7 +48,6 @@ export const ChecklistState = z
   .meta({ id: "ChecklistState" });
 export type ChecklistState = z.infer<typeof ChecklistState>;
 
-
 /**
  * 访谈在对话顶部显示的阶段（比 BuilderPhase 粗一档，面向用户）。
  * 服务端按写入的积木自动往前推；`review` 由 ui.set_stage 进入（要过清单），`publish` 只能由人点发布按钮。
@@ -61,5 +60,7 @@ export const PROFILE_STAGES = [
   { id: "review", label: "看初稿", phase: "P6_confirm" },
   { id: "publish", label: "发布", phase: "P7_publish" },
 ] as const;
-export const ProfileStage = z.enum(["opening", "experience", "purpose", "extras", "review", "publish"]).meta({ id: "ProfileStage" });
+export const ProfileStage = z
+  .enum(["opening", "experience", "purpose", "extras", "review", "publish"])
+  .meta({ id: "ProfileStage" });
 export type ProfileStage = z.infer<typeof ProfileStage>;

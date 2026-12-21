@@ -38,6 +38,10 @@ export async function eventsAfter(redis: Redis, conversationId: string, id: numb
   );
 }
 
+export async function latestEventId(redis: Redis, conversationId: string) {
+  return Number((await redis.get(`${key(conversationId)}:seq`)) ?? 0);
+}
+
 export const turnLock = (id: string) => `${key(id)}:lock`;
 
 export async function releaseTurn(redis: Redis, id: string, runId: string) {

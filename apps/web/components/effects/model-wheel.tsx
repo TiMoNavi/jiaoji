@@ -29,7 +29,6 @@ const STEP = 20; // degrees between two rows on the drum
 const RADIUS = ROW / 2 / Math.tan(((STEP / 2) * Math.PI) / 180);
 const VISIBLE = 4; // rows above and below the middle that are drawn
 
-
 export function ModelWheel({
   models,
   hold = 1500,
@@ -56,11 +55,16 @@ export function ModelWheel({
         const angle = rel * STEP;
         const hidden = Math.abs(rel) > VISIBLE;
         row.style.transform = `translateZ(${-RADIUS}px) rotateX(${-angle}deg) translateZ(${RADIUS}px)`;
-        row.style.opacity = hidden ? "0" : String(Math.max(0, Math.cos((angle * Math.PI) / 180)) ** 1.6);
+        row.style.opacity = hidden
+          ? "0"
+          : String(Math.max(0, Math.cos((angle * Math.PI) / 180)) ** 1.6);
         const active = Math.abs(rel) < 0.5;
         if (active && !row.hasAttribute("data-active")) {
           // The fill grows or shrinks to the new model's name
-          el.style.setProperty("--ui-mw-fill-w", `${row.querySelector(".ui-mw-label")!.getBoundingClientRect().width + 28}px`);
+          el.style.setProperty(
+            "--ui-mw-fill-w",
+            `${row.querySelector(".ui-mw-label")!.getBoundingClientRect().width + 28}px`,
+          );
         }
         row.toggleAttribute("data-active", active);
       });
@@ -161,12 +165,27 @@ export function ModelWheel({
       run();
     };
 
-    const visibility = () => { if (document.hidden) { window.clearTimeout(timer); cancelAnimationFrame(frame); frame = 0; } else { target = Math.round(offset); spring(140, .68); run(); schedule(); } };
+    const visibility = () => {
+      if (document.hidden) {
+        window.clearTimeout(timer);
+        cancelAnimationFrame(frame);
+        frame = 0;
+      } else {
+        target = Math.round(offset);
+        spring(140, 0.68);
+        run();
+        schedule();
+      }
+    };
     document.addEventListener("visibilitychange", visibility);
     const io = new IntersectionObserver(([e]) => {
       visible = e.isIntersecting;
       if (visible) schedule();
-      else { window.clearTimeout(timer); cancelAnimationFrame(frame); frame = 0; }
+      else {
+        window.clearTimeout(timer);
+        cancelAnimationFrame(frame);
+        frame = 0;
+      }
     });
     io.observe(el);
     const enter = () => {
@@ -207,7 +226,12 @@ export function ModelWheel({
   }, [models, hold, paused]);
 
   return (
-    <div ref={root} className={["ui-mw", className].filter(Boolean).join(" ")} role="img" aria-label={label}>
+    <div
+      ref={root}
+      className={["ui-mw", className].filter(Boolean).join(" ")}
+      role="img"
+      aria-label={label}
+    >
       {/* React 19 hoists this into <head> once, no matter how many instances render */}
       <style href="ui-model-wheel" precedence="default">
         {css}
@@ -224,7 +248,10 @@ export function ModelWheel({
             style={{ opacity: i === 0 ? 1 : 0 }}
           >
             <span className="ui-mw-label">
-              <svg viewBox={m.viewBox} style={{ color: m.color === "currentColor" ? undefined : m.color }}>
+              <svg
+                viewBox={m.viewBox}
+                style={{ color: m.color === "currentColor" ? undefined : m.color }}
+              >
                 <path d={m.d} fill="currentColor" />
               </svg>
               {m.name}

@@ -2,7 +2,7 @@
 
 import type { MemberState, PublicEvent } from "@jiaoji/schema";
 import { useEffect, useRef, useState } from "react";
-import { api, ApiFailure, errorText, loginUrl } from "./api";
+import { api, ApiFailure, errorText } from "./api";
 
 /** 主页底部的主按钮。加入活动只能由本人点“确认报名” */
 export function JoinButton({ event, ended }: { event: PublicEvent; ended: boolean }) {
@@ -13,7 +13,8 @@ export function JoinButton({ event, ended }: { event: PublicEvent; ended: boolea
   const [done, setDone] = useState(false);
   const approval = event.join_policy === "approval";
 
-  const open = !ended && !event.full && event.registration === "open" && (state === null || state === "left");
+  const open =
+    !ended && !event.full && event.registration === "open" && (state === null || state === "left");
 
   // 登录回来后接着报名
   useEffect(() => {
@@ -34,7 +35,7 @@ export function JoinButton({ event, ended }: { event: PublicEvent; ended: boolea
 
   function start() {
     if (!event.viewer) {
-      window.location.assign(loginUrl(`/e/${event.code}?join=1`));
+      window.location.assign(`/start?code=${encodeURIComponent(event.code)}`);
       return;
     }
     setError("");
@@ -50,7 +51,7 @@ export function JoinButton({ event, ended }: { event: PublicEvent; ended: boolea
       setDone(true);
     } catch (failure) {
       if (failure instanceof ApiFailure && failure.code === "unauthorized") {
-        window.location.assign(loginUrl(`/e/${event.code}?join=1`));
+        window.location.assign(`/start?code=${encodeURIComponent(event.code)}`);
         return;
       }
       setError(errorText(failure));

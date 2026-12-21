@@ -27,7 +27,15 @@ export type SkeletonProps = Omit<ComponentPropsWithRef<"span">, "children"> & {
   line?: boolean | Length;
 };
 
-export function Skeleton({ width = "100%", height = 12, radius, line, className, style, ...rest }: SkeletonProps) {
+export function Skeleton({
+  width = "100%",
+  height = 12,
+  radius,
+  line,
+  className,
+  style,
+  ...rest
+}: SkeletonProps) {
   const bar = (
     <span
       {...(line ? {} : rest)}
@@ -69,7 +77,13 @@ export type LoadingProps = Omit<ComponentPropsWithRef<"div">, "role"> & {
  */
 export function Loading({ label = "Loading", className, children, ...rest }: LoadingProps) {
   return (
-    <div {...rest} className={["ui-sklc-loading", className].filter(Boolean).join(" ")} role="status" aria-busy="true" aria-label={label}>
+    <div
+      {...rest}
+      className={["ui-sklc-loading", className].filter(Boolean).join(" ")}
+      role="status"
+      aria-busy="true"
+      aria-label={label}
+    >
       <style href="ui-skeleton-clean" precedence="default">
         {css}
       </style>

@@ -1,0 +1,1 @@
+ALTER TABLE "publications" ADD COLUMN "page_data" jsonb;

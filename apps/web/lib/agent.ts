@@ -20,13 +20,34 @@ export type ChoiceOption = { label: string; description?: string };
 export type Entry =
   | { id: number; kind: "me"; text: string }
   | { id: number; kind: "ai"; messageId: string; text: string }
-  | { id: number; kind: "tool"; callId: string; tool: string; summary: string; status: "running" | "success" | "error"; startedAt?: number }
-  | { id: number; kind: "choice"; round: number; question: string; options: ChoiceOption[]; multi: boolean }
+  | {
+      id: number;
+      kind: "tool";
+      callId: string;
+      tool: string;
+      summary: string;
+      status: "running" | "success" | "error";
+      startedAt?: number;
+    }
+  | {
+      id: number;
+      kind: "choice";
+      round: number;
+      question: string;
+      options: ChoiceOption[];
+      multi: boolean;
+    }
   /** 找人的界面指令（简卡、详情、对比表、我理解的需求、候选夹），由推荐模块渲染 */
   | { id: number; kind: "ui"; directive: PeopleDirective }
   /** 画像访谈的选项卡、确认卡、预览卡；round 是它出现时的轮次 */
   | { id: number; kind: "profile-ui"; round: number; directive: ProfileDirective }
-  | { id: number; kind: "upload"; round: number; kinds: Array<"file" | "link" | "photo">; hint?: string }
+  | {
+      id: number;
+      kind: "upload";
+      round: number;
+      kinds: Array<"file" | "link" | "photo">;
+      hint?: string;
+    }
   | { id: number; kind: "error"; text: string };
 
 type Saved = { conversationId: string; entries: Entry[]; round: number };
@@ -53,7 +74,11 @@ type Options = {
 /** 上一轮中途断掉（刷新、断网、超时）时，工具卡片会一直转圈；收尾时把还在“进行中”的标成没完成 */
 function settle(entries: Entry[]): Entry[] {
   if (!entries.some((entry) => entry.kind === "tool" && entry.status === "running")) return entries;
-  return entries.map((entry) => (entry.kind === "tool" && entry.status === "running" ? { ...entry, status: "error" as const, summary: "这一步没有做完" } : entry));
+  return entries.map((entry) =>
+    entry.kind === "tool" && entry.status === "running"
+      ? { ...entry, status: "error" as const, summary: "这一步没有做完" }
+      : entry,
+  );
 }
 
 const storageKey = (module: AgentModule, scope: string) => `jiaoji-agent:${module}:${scope}`;
@@ -80,7 +105,11 @@ function* blocks(text: string): Generator<{ type: string; data: unknown }> {
  * scope 是账号 ID，没读到账号前传 null，这时什么都不做。
  * 刚打开页面时先用本机存的那段对话；没有就新开一段。
  */
-export function useAgentThread(module: AgentModule, scope: string | null, options: Options = {}): AgentThread {
+export function useAgentThread(
+  module: AgentModule,
+  scope: string | null,
+  options: Options = {},
+): AgentThread {
   const [state, setState] = useState<Saved>({ conversationId: "", entries: [], round: 0 });
   const [busy, setBusy] = useState(false);
   const counter = useRef(0);
@@ -99,7 +128,9 @@ export function useAgentThread(module: AgentModule, scope: string | null, option
       } catch {
         saved = null;
       }
-      const next = saved?.conversationId ? { ...saved, entries: settle(saved.entries) } : { conversationId: crypto.randomUUID(), entries: [], round: 0 };
+      const next = saved?.conversationId
+        ? { ...saved, entries: settle(saved.entries) }
+        : { conversationId: crypto.randomUUID(), entries: [], round: 0 };
       counter.current = next.entries.reduce((max, entry) => Math.max(max, entry.id), 0);
       setState(next);
     };
@@ -124,7 +155,11 @@ export function useAgentThread(module: AgentModule, scope: string | null, option
   }, [module, scope, state, busy]);
 
   const patch = useCallback((change: (entries: Entry[]) => Entry[], round?: number) => {
-    setState((current) => ({ ...current, entries: change(current.entries), round: round ?? current.round }));
+    setState((current) => ({
+      ...current,
+      entries: change(current.entries),
+      round: round ?? current.round,
+    }));
   }, []);
 
   const send = useCallback(
@@ -134,9 +169,14 @@ export function useAgentThread(module: AgentModule, scope: string | null, option
       if (!message || !conversationId || busy) return;
       setBusy(true);
       const next = round + 1;
-      patch((entries) => (silent ? entries : [...entries, { id: ++counter.current, kind: "me", text: message }]), next);
+      patch(
+        (entries) =>
+          silent ? entries : [...entries, { id: ++counter.current, kind: "me", text: message }],
+        next,
+      );
 
-      const fail = (reason: string) => patch((entries) => [...entries, { id: ++counter.current, kind: "error", text: reason }]);
+      const fail = (reason: string) =>
+        patch((entries) => [...entries, { id: ++counter.current, kind: "error", text: reason }]);
       try {
         const response = await fetch(`/api/conversations/${conversationId}/turns`, {
           method: "POST",
@@ -162,7 +202,8 @@ export function useAgentThread(module: AgentModule, scope: string | null, option
           if (cut === -1) continue;
           const ready = pending.slice(0, cut + 2);
           pending = pending.slice(cut + 2);
-          for (const { type, data } of blocks(ready)) handle(type, data as Record<string, unknown>, next);
+          for (const { type, data } of blocks(ready))
+            handle(type, data as Record<string, unknown>, next);
         }
       } catch {
         fail("网络断了，稍后再发一次");
@@ -180,34 +221,96 @@ export function useAgentThread(module: AgentModule, scope: string | null, option
       const delta = String(data.delta ?? "");
       // 第一段文字到了才建这条，这样它排在前面的工具卡片后面
       patch((entries) => {
-        const at = entries.findIndex((entry) => entry.kind === "ai" && entry.messageId === messageId);
-        if (at === -1) return [...entries, { id: ++counter.current, kind: "ai", messageId, text: delta }];
-        return entries.map((entry, i) => (i === at && entry.kind === "ai" ? { ...entry, text: entry.text + delta } : entry));
+        const at = entries.findIndex(
+          (entry) => entry.kind === "ai" && entry.messageId === messageId,
+        );
+        if (at === -1)
+          return [...entries, { id: ++counter.current, kind: "ai", messageId, text: delta }];
+        return entries.map((entry, i) =>
+          i === at && entry.kind === "ai" ? { ...entry, text: entry.text + delta } : entry,
+        );
       });
     } else if (type === "tool.started") {
       const tool = String(data.tool);
       // ui.* 是前端指令，由 ui.directive 渲染成卡片，不再显示成工具调用
       if (tool.startsWith("ui.")) return;
-      patch((entries) => [...entries, { id: ++counter.current, kind: "tool", callId: String(data.call_id), tool, summary: String(data.summary ?? ""), status: "running", startedAt: Date.now() }]);
+      patch((entries) => [
+        ...entries,
+        {
+          id: ++counter.current,
+          kind: "tool",
+          callId: String(data.call_id),
+          tool,
+          summary: String(data.summary ?? ""),
+          status: "running",
+          startedAt: Date.now(),
+        },
+      ]);
     } else if (type === "tool.finished") {
       const tool = String(data.tool);
       const ok = data.ok === true;
-      patch((entries) => entries.map((entry) => (entry.kind === "tool" && entry.callId === String(data.call_id) ? { ...entry, status: ok ? "success" : "error", summary: String(data.summary ?? entry.summary) } : entry)));
+      patch((entries) =>
+        entries.map((entry) =>
+          entry.kind === "tool" && entry.callId === String(data.call_id)
+            ? {
+                ...entry,
+                status: ok ? "success" : "error",
+                summary: String(data.summary ?? entry.summary),
+              }
+            : entry,
+        ),
+      );
       opts.current.onToolFinished?.(tool, ok);
     } else if (type === "ui.directive" && data.tool === "ui.ask_choice") {
-      const args = (data.args ?? {}) as { question?: string; options?: ChoiceOption[]; multi?: boolean };
+      const args = (data.args ?? {}) as {
+        question?: string;
+        options?: ChoiceOption[];
+        multi?: boolean;
+      };
       if (!args.question || !Array.isArray(args.options) || args.options.length < 2) return;
-      patch((entries) => [...entries, { id: ++counter.current, kind: "choice", round, question: args.question!, options: args.options!, multi: args.multi === true }]);
+      patch((entries) => [
+        ...entries,
+        {
+          id: ++counter.current,
+          kind: "choice",
+          round,
+          question: args.question!,
+          options: args.options!,
+          multi: args.multi === true,
+        },
+      ]);
     } else if (type === "ui.directive" && data.tool === "ui.request_upload") {
       // AI 请对方发资料：对话里放一张真的上传卡片（文件直传、贴链接）
       const args = (data.args ?? {}) as { kinds?: Array<"file" | "link" | "photo">; hint?: string };
-      patch((entries) => [...entries, { id: ++counter.current, kind: "upload", round, kinds: args.kinds?.length ? args.kinds : ["file", "link", "photo"], hint: args.hint }]);
+      patch((entries) => [
+        ...entries,
+        {
+          id: ++counter.current,
+          kind: "upload",
+          round,
+          kinds: args.kinds?.length ? args.kinds : ["file", "link", "photo"],
+          hint: args.hint,
+        },
+      ]);
     } else if (type === "ui.directive" && isPeopleDirective(data)) {
-      patch((entries) => [...entries, { id: ++counter.current, kind: "ui", directive: data as PeopleDirective }]);
+      patch((entries) => [
+        ...entries,
+        { id: ++counter.current, kind: "ui", directive: data as PeopleDirective },
+      ]);
     } else if (type === "ui.directive" && isProfileDirective(data)) {
-      patch((entries) => [...entries, { id: ++counter.current, kind: "profile-ui", round, directive: data as ProfileDirective }]);
+      patch((entries) => [
+        ...entries,
+        { id: ++counter.current, kind: "profile-ui", round, directive: data as ProfileDirective },
+      ]);
     } else if (type === "run.error") {
-      patch((entries) => [...entries, { id: ++counter.current, kind: "error", text: String(data.message ?? "这一轮没聊完，再发一次试试") }]);
+      patch((entries) => [
+        ...entries,
+        {
+          id: ++counter.current,
+          kind: "error",
+          text: "这轮对话中断了。工具卡片里标记为完成的步骤已执行，请核对页面当前状态后再继续。",
+        },
+      ]);
     }
   }
 
@@ -217,7 +320,19 @@ export function useAgentThread(module: AgentModule, scope: string | null, option
     setState({ conversationId: crypto.randomUUID(), entries: [], round: 0 });
   }, [module, scope]);
 
-  const notice = useCallback((text: string) => patch((entries) => [...entries, { id: ++counter.current, kind: "error", text }]), [patch]);
+  const notice = useCallback(
+    (text: string) =>
+      patch((entries) => [...entries, { id: ++counter.current, kind: "error", text }]),
+    [patch],
+  );
 
-  return { conversationId: state.conversationId, entries: state.entries, round: state.round, busy, send, notice, reset };
+  return {
+    conversationId: state.conversationId,
+    entries: state.entries,
+    round: state.round,
+    busy,
+    send,
+    notice,
+    reset,
+  };
 }

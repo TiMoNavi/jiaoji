@@ -130,7 +130,6 @@
       "block": "experience",
       "text": "在 Bilibili 做达人营销与美食内容项目",
       "data": {
-        "organization": "Bilibili",
         "title": "高级达人营销",
         "details": ["做过美食文化 IP 与达人合作"]
       },
@@ -151,7 +150,6 @@
       "block": "experience",
       "text": "在美团点评做内容运营与必吃榜个性测试",
       "data": {
-        "organization": "美团点评",
         "title": "内容运营",
         "details": ["做过必吃榜个性测试"]
       },

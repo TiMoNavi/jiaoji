@@ -5,6 +5,7 @@ import { Check, FileText, ImagePlus, Link2, X } from "lucide-react";
 import { ChatContext } from "./chat-context";
 import { useUploads, type UploadRow } from "./use-uploads";
 import { Viewer } from "./viewer";
+import { hideContacts } from "./store";
 
 /*
  * 上传：AI 在对话里请你发资料（ui.request_upload）。拖进来或点一下选，也能贴链接；
@@ -13,14 +14,27 @@ import { Viewer } from "./viewer";
  * 版式改自 AffectUI 的 Dropzone。
  */
 
-const size = (n: number) => (n > 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
+const size = (n: number) =>
+  n > 1024 * 1024
+    ? `${(n / 1024 / 1024).toFixed(1)} MB`
+    : `${Math.max(1, Math.round(n / 1024))} KB`;
 
-export function UploadCard({ turn, kinds = ["file", "link", "photo"], hint, answer }: { turn: number; kinds?: Array<"file" | "link" | "photo">; hint?: string; answer?: string }) {
+export function UploadCard({
+  turn,
+  kinds = ["file", "link", "photo"],
+  hint,
+  answer,
+}: {
+  turn: number;
+  kinds?: Array<"file" | "link" | "photo">;
+  hint?: string;
+  answer?: string;
+}) {
   const { turn: now, waiting, send } = useContext(ChatContext);
   const live = now === turn && !waiting;
   const { rows, good, busy, addFiles, addLink, remove } = useUploads();
   const [over, setOver] = useState(false);
-  const [sent, setSent] = useState(false);
+  const [sent, setSent] = useState<"sent" | "skipped">();
   const [link, setLink] = useState("");
   const [viewing, setViewing] = useState<number | null>(null);
   const input = useRef<HTMLInputElement>(null);
@@ -38,23 +52,31 @@ export function UploadCard({ turn, kinds = ["file", "link", "photo"], hint, answ
     setLink("");
   };
 
-  const pictures = rows.filter((r) => r.preview && !r.error).map((r) => ({ url: r.preview!, name: r.name }));
+  const pictures = rows
+    .filter((r) => r.preview && !r.error)
+    .map((r) => ({ url: r.preview!, name: r.name }));
   const view = (row: UploadRow) => setViewing(pictures.findIndex((p) => p.url === row.preview));
 
   const submit = () => {
-    if (!live || good.length === 0) return;
-    setSent(true);
-    const files = good.filter((r) => r.kind !== "link").map((r) => r.name);
-    const links = good.filter((r) => r.kind === "link").map((r) => r.name);
-    const failed = good.filter((r) => r.status === "failed").map((r) => r.name);
+    if (!live || busy || good.length === 0) return;
+    setSent("sent");
+    const files = good.filter((r) => r.kind !== "link").map((r) => hideContacts(r.name));
+    const links = good.filter((r) => r.kind === "link").map((r) => hideContacts(r.name));
     send(
-      [files.length ? `我传好了：${files.join("、")}` : "", links.length ? `我给了链接：${links.join(" ")}` : "", failed.length ? `（${failed.join("、")} 没读成）` : "", "你看一下。"].filter(Boolean).join("，").replace("，你看一下。", "。你看一下。"),
+      [
+        files.length ? `我传好了：${files.join("、")}` : "",
+        links.length ? `我给了链接：${links.join(" ")}` : "",
+        "你看一下。",
+      ]
+        .filter(Boolean)
+        .join("，")
+        .replace("，你看一下。", "。你看一下。"),
       [],
     );
   };
   const skip = () => {
     if (!live) return;
-    setSent(true);
+    setSent("skipped");
     send("没有，先跳过", []);
   };
 
@@ -63,9 +85,13 @@ export function UploadCard({ turn, kinds = ["file", "link", "photo"], hint, answ
       <div className="tp-up-done">
         <p className="tp-ask-done">
           <Check aria-hidden />
-          {good.length ? `已经发给 AI：${good.length} 项资料` : answer && /^(我传好了|我给了链接|没有，先跳过)/.test(answer) ? `你的回答：${answer}` : "这一步先放下了"}
+          {sent === "sent"
+            ? `已经发给 AI：${good.length} 项资料`
+            : answer && /^(我传好了|我给了链接|没有，先跳过)/.test(answer)
+              ? `你的回答：${answer}`
+              : "这一步先放下了"}
         </p>
-        {good.length > 0 && (
+        {sent === "sent" && (
           <ul>
             {good.map((r) => (
               <li key={r.key}>
@@ -74,7 +100,14 @@ export function UploadCard({ turn, kinds = ["file", "link", "photo"], hint, answ
             ))}
           </ul>
         )}
-        {viewing !== null && viewing >= 0 && <Viewer pictures={pictures} index={viewing} onIndex={setViewing} onClose={() => setViewing(null)} />}
+        {viewing !== null && viewing >= 0 && (
+          <Viewer
+            pictures={pictures}
+            index={viewing}
+            onIndex={setViewing}
+            onClose={() => setViewing(null)}
+          />
+        )}
       </div>
     );
   }
@@ -84,7 +117,16 @@ export function UploadCard({ turn, kinds = ["file", "link", "photo"], hint, answ
       {hint && <p className="pp-hint">{hint}</p>}
       {wantsFiles && (
         <>
-          <button type="button" className="tp-up-drop" data-over={over || undefined} disabled={!live} onClick={() => input.current?.click()} onDragOver={(e) => (e.preventDefault(), setOver(true))} onDragLeave={() => setOver(false)} onDrop={drop}>
+          <button
+            type="button"
+            className="tp-up-drop"
+            data-over={over || undefined}
+            disabled={!live}
+            onClick={() => input.current?.click()}
+            onDragOver={(e) => (e.preventDefault(), setOver(true))}
+            onDragLeave={() => setOver(false)}
+            onDrop={drop}
+          >
             <span className="tp-up-fan" aria-hidden>
               <i />
               <i />
@@ -95,13 +137,40 @@ export function UploadCard({ turn, kinds = ["file", "link", "photo"], hint, answ
             <b>{over ? "松手就收到了" : "把简历、作品集、截图拖到这里"}</b>
             <small>或者点一下选择。PDF、Word、Markdown、图片，每个不超过 20 MB</small>
           </button>
-          <input ref={input} type="file" multiple accept={[".pdf", ".docx", ".pptx", ".xlsx", ".md", ".txt", ".html", "image/png", "image/jpeg", "image/webp"].join(",")} className="tp-hidden-file" tabIndex={-1} aria-label="选择文件" onChange={(e) => (addFiles(Array.from(e.target.files ?? [])), (e.target.value = ""))} />
+          <input
+            ref={input}
+            type="file"
+            multiple
+            accept={[
+              ".pdf",
+              ".docx",
+              ".pptx",
+              ".xlsx",
+              ".md",
+              ".txt",
+              ".html",
+              "image/png",
+              "image/jpeg",
+              "image/webp",
+            ].join(",")}
+            className="tp-hidden-file"
+            tabIndex={-1}
+            aria-label="选择文件"
+            onChange={(e) => (addFiles(Array.from(e.target.files ?? [])), (e.target.value = ""))}
+          />
         </>
       )}
       {kinds.includes("link") && (
         <form className="tp-up-link" onSubmit={submitLink}>
           <Link2 aria-hidden />
-          <input value={link} disabled={!live} placeholder="贴一个你的作品、主页或开源项目的链接" aria-label="链接" inputMode="url" onChange={(e) => setLink(e.target.value)} />
+          <input
+            value={link}
+            disabled={!live}
+            placeholder="贴一个你的作品、主页或开源项目的链接"
+            aria-label="链接"
+            inputMode="url"
+            onChange={(e) => setLink(e.target.value)}
+          />
           <button type="submit" disabled={!live || !link.trim()}>
             添加
           </button>
@@ -119,7 +188,13 @@ export function UploadCard({ turn, kinds = ["file", "link", "photo"], hint, answ
                   {r.error ?? r.text}
                   {r.size > 0 && !r.error ? ` · ${size(r.size)}` : ""}
                 </small>
-                {!r.error && r.kind !== "link" && <i className="tp-up-bar" data-done={r.progress >= 1 || undefined} style={{ width: `${Math.round(r.progress * 100)}%` }} />}
+                {!r.error && r.kind !== "link" && (
+                  <i
+                    className="tp-up-bar"
+                    data-done={r.progress >= 1 || undefined}
+                    style={{ width: `${Math.round(r.progress * 100)}%` }}
+                  />
+                )}
               </span>
               {r.status === "ready" && !r.error && <Check className="tp-up-ok" aria-hidden />}
               <button type="button" aria-label={`去掉 ${r.name}`} onClick={() => remove(r.key)}>
@@ -131,14 +206,28 @@ export function UploadCard({ turn, kinds = ["file", "link", "photo"], hint, answ
       )}
 
       <footer>
-        <button type="button" className="tp-ask-go" disabled={!live || good.length === 0} onClick={submit}>
-          {busy ? `还在读，先发给 AI（${good.length}）` : `发给 AI 看看${good.length ? `（${good.length}）` : ""}`}
+        <button
+          type="button"
+          className="tp-ask-go"
+          disabled={!live || busy || good.length === 0}
+          onClick={submit}
+        >
+          {busy
+            ? `正在读取资料（已读完 ${good.length} 项）`
+            : `发给 AI 看看${good.length ? `（${good.length}）` : ""}`}
         </button>
         <button type="button" className="tp-ask-skip" disabled={!live} onClick={skip}>
           没有，先跳过
         </button>
       </footer>
-      {viewing !== null && viewing >= 0 && <Viewer pictures={pictures} index={viewing} onIndex={setViewing} onClose={() => setViewing(null)} />}
+      {viewing !== null && viewing >= 0 && (
+        <Viewer
+          pictures={pictures}
+          index={viewing}
+          onIndex={setViewing}
+          onClose={() => setViewing(null)}
+        />
+      )}
     </section>
   );
 }
@@ -147,7 +236,12 @@ export function UploadCard({ turn, kinds = ["file", "link", "photo"], hint, answ
 function Thumb({ row, onView }: { row: UploadRow; onView: () => void }) {
   if (row.preview && !row.error)
     return (
-      <button type="button" className="tp-up-thumb" aria-label={`查看 ${row.name}`} onClick={onView}>
+      <button
+        type="button"
+        className="tp-up-thumb"
+        aria-label={`查看 ${row.name}`}
+        onClick={onView}
+      >
         <img src={row.preview} alt="" />
       </button>
     );

@@ -16,6 +16,7 @@ import { UploadCard } from "./upload-card";
 const TOOL_LABEL: Record<string, string> = {
   "event.get_draft": "查看活动草稿",
   "event.propose": "写进活动草稿",
+  "match.event_info": "查看当前活动信息",
   "match.find": "在这场活动里找人",
   "match.browse": "翻看这场的人",
   "match.get_person": "读 TA 写的资料",
@@ -29,6 +30,7 @@ const TOOL_LABEL: Record<string, string> = {
   "material.list": "看你给了哪些资料",
   "material.fetch_link": "读你给的链接",
   "material.read": "读你给的资料",
+  "material.request_avatar": "准备头像预览",
   "material.describe_photo": "看你给的图片",
 };
 
@@ -36,7 +38,8 @@ const TOOL_LABEL: Record<string, string> = {
 function answerAfter(entries: Entry[], index: number): string | undefined {
   for (let i = index + 1; i < entries.length; i++) {
     const entry = entries[i]!;
-    if (entry.kind === "me") return entry.text.length > 80 ? `${entry.text.slice(0, 80)}…` : entry.text;
+    if (entry.kind === "me")
+      return entry.text.length > 80 ? `${entry.text.slice(0, 80)}…` : entry.text;
   }
   return undefined;
 }
@@ -55,12 +58,23 @@ export function agentItems(
       case "me":
         return { id: entry.id, from: "me", node: <Mine text={entry.text} files={[]} /> };
       case "ai":
-        return { id: entry.id, from: "ai", node: <p className="tp-say tp-say-plain">{entry.text}</p> };
+        return {
+          id: entry.id,
+          from: "ai",
+          node: <p className="tp-say tp-say-plain">{entry.text}</p>,
+        };
       case "tool":
         return {
           id: entry.id,
           from: "block",
-          node: <ToolCallCard name={TOOL_LABEL[entry.tool] ?? entry.tool} summary={entry.summary} status={entry.status} startedAt={entry.status === "running" ? entry.startedAt : undefined} />,
+          node: (
+            <ToolCallCard
+              name={TOOL_LABEL[entry.tool] ?? entry.tool}
+              summary={entry.summary}
+              status={entry.status}
+              startedAt={entry.status === "running" ? entry.startedAt : undefined}
+            />
+          ),
         };
       case "choice":
         return {
@@ -69,7 +83,13 @@ export function agentItems(
           node: (
             <>
               <p className="tp-say tp-say-plain">{entry.question}</p>
-              <ChoiceQuestion turn={entry.round} options={entry.options.map((o) => ({ title: o.label, summary: o.description }))} multi={entry.multi} ownHint={ownHint} answer={answerAfter(entries, index)} />
+              <ChoiceQuestion
+                turn={entry.round}
+                options={entry.options.map((o) => ({ title: o.label, summary: o.description }))}
+                multi={entry.multi}
+                ownHint={ownHint}
+                answer={answerAfter(entries, index)}
+              />
             </>
           ),
         };
@@ -77,19 +97,61 @@ export function agentItems(
         return {
           id: entry.id,
           from: "wide",
-          node: <PeopleDirectiveView directive={entry.directive} say={people?.say ?? (() => {})} load={(id) => fetchPersonDetail(id, people?.conversationId)} />,
+          node: (
+            <PeopleDirectiveView
+              directive={entry.directive}
+              say={people?.say ?? (() => {})}
+              load={(id) => fetchPersonDetail(id, people?.conversationId)}
+            />
+          ),
         };
       case "profile-ui":
-        return { id: entry.id, from: "wide", node: <ProfileDirectiveView directive={entry.directive} round={entry.round} apply={profile?.apply ?? (() => {})} answer={answerAfter(entries, index)} /> };
+        return {
+          id: entry.id,
+          from: "wide",
+          node: (
+            <ProfileDirectiveView
+              directive={entry.directive}
+              round={entry.round}
+              apply={profile?.apply ?? (() => {})}
+              answer={answerAfter(entries, index)}
+            />
+          ),
+        };
       case "upload":
-        return { id: entry.id, from: "wide", node: <UploadCard turn={entry.round} kinds={entry.kinds} hint={entry.hint} answer={answerAfter(entries, index)} /> };
+        return {
+          id: entry.id,
+          from: "wide",
+          node: (
+            <UploadCard
+              turn={entry.round}
+              kinds={entry.kinds}
+              hint={entry.hint}
+              answer={answerAfter(entries, index)}
+            />
+          ),
+        };
       case "error":
-        return { id: entry.id, from: "ai", node: <p className="tp-register-error" role="status">{entry.text}</p> };
+        return {
+          id: entry.id,
+          from: "ai",
+          node: (
+            <p className="tp-register-error" role="status">
+              {entry.text}
+            </p>
+          ),
+        };
     }
   });
 }
 
 /** 让对话里的选项卡能把答案交回这段对话 */
 export function AgentView({ thread, children }: { thread: AgentThread; children: ReactNode }) {
-  return <ChatContext.Provider value={{ turn: thread.round, waiting: thread.busy, send: (text) => void thread.send(text) }}>{children}</ChatContext.Provider>;
+  return (
+    <ChatContext.Provider
+      value={{ turn: thread.round, waiting: thread.busy, send: (text) => void thread.send(text) }}
+    >
+      {children}
+    </ChatContext.Provider>
+  );
 }

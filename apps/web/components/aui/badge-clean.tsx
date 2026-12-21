@@ -31,12 +31,29 @@ export type BadgeProps = ComponentPropsWithRef<"span"> & {
   max?: number;
 };
 
-export function Badge({ tone = "neutral", size = "sm", dot, live, icon, count, max = 99, className, children, ...rest }: BadgeProps) {
+export function Badge({
+  tone = "neutral",
+  size = "sm",
+  dot,
+  live,
+  icon,
+  count,
+  max = 99,
+  className,
+  children,
+  ...rest
+}: BadgeProps) {
   // Unknown values fall back to the defaults instead of an unstyled badge
   const hue = TONES.includes(tone) ? tone : "neutral";
   const scale = size === "md" ? "md" : "sm";
   const isCount = typeof count === "number" && Number.isFinite(count);
-  const lead = isCount ? null : live || dot ? "dot" : icon != null && icon !== false ? "icon" : null;
+  const lead = isCount
+    ? null
+    : live || dot
+      ? "dot"
+      : icon != null && icon !== false
+        ? "icon"
+        : null;
   // Nothing to say – no text, no count, no mark: no empty pill either (e.g. count={NaN} from missing data)
   const empty = !isCount && !lead && (children == null || children === false || children === "");
   if (empty) return null;
@@ -55,7 +72,9 @@ export function Badge({ tone = "neutral", size = "sm", dot, live, icon, count, m
         data-lead={lead ?? undefined}
         {...rest}
       >
-        {lead === "dot" && <span className="ui-bdgc__dot" data-live={live ? "" : undefined} aria-hidden="true" />}
+        {lead === "dot" && (
+          <span className="ui-bdgc__dot" data-live={live ? "" : undefined} aria-hidden="true" />
+        )}
         {lead === "icon" && (
           <span className="ui-bdgc__icon" aria-hidden="true">
             <Glyph icon={icon} />
@@ -78,7 +97,9 @@ const formatCount = (count: number, max: number) => {
 };
 
 const isHugeIcon = (icon: unknown): icon is HugeIcon =>
-  Array.isArray(icon) && icon.length > 0 && icon.every((part) => Array.isArray(part) && typeof part[0] === "string");
+  Array.isArray(icon) &&
+  icon.length > 0 &&
+  icon.every((part) => Array.isArray(part) && typeof part[0] === "string");
 
 /** Draws a Hugeicons icon object as an inline SVG at the badge's stroke; anything else is shown as it is */
 function Glyph({ icon }: { icon: ReactNode | HugeIcon }) {
@@ -86,7 +107,11 @@ function Glyph({ icon }: { icon: ReactNode | HugeIcon }) {
   return (
     <svg viewBox="0 0 24 24" fill="none" focusable="false">
       {icon.map(([tag, { key, ...attrs }], i) =>
-        createElement(tag, { ...attrs, key: String(key ?? i), ...("strokeWidth" in attrs ? { strokeWidth: STROKE } : null) }),
+        createElement(tag, {
+          ...attrs,
+          key: String(key ?? i),
+          ...("strokeWidth" in attrs ? { strokeWidth: STROKE } : null),
+        }),
       )}
     </svg>
   );

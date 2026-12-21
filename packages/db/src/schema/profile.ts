@@ -114,6 +114,8 @@ export const publications = pgTable(
     layoutRev: integer("layout_rev").notNull(),
     /** {"f_7Kx2mP9q": 3, ...} */
     factRevs: jsonb("fact_revs").notNull(),
+    /** 发布时独立保存的页面数据，旧版本按修订号还原。 */
+    pageData: jsonb("page_data"),
     publishedAt: timestamp("published_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [primaryKey({ columns: [t.userId, t.scope, t.pubNo] })],
@@ -146,7 +148,9 @@ export const builderSessions = pgTable("builder_sessions", {
   /** opening | experience | purpose | extras | review */
   stage: text("stage").notNull().default("opening"),
   /** 发给本人的卡片：ask（带 writes 的选项）、confirm、preview。点选和确认都对照这里 */
-  cards: jsonb("cards").notNull().default(sql`'[]'::jsonb`),
+  cards: jsonb("cards")
+    .notNull()
+    .default(sql`'[]'::jsonb`),
   contactOpened: boolean("contact_opened").notNull().default(false),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });

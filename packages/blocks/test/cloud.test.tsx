@@ -13,18 +13,36 @@ const page = (type: string, variant: string | undefined, seeds: ReturnType<typeo
 
 describe("词块（原型的 cloud-block）", () => {
   it("3–5 个词排成词块：个数对应 tile，拼法按个数选", () => {
-    const pattern = { 3: "trio", 4: /mosaic-(person|people|topics|research)/, 5: /mosaic-(product|design|engineering|operations)/ };
+    const pattern = {
+      3: "trio",
+      4: /mosaic-(person|people|topics|research)/,
+      5: /mosaic-(product|design|engineering|operations)/,
+    };
     for (const n of [3, 4, 5] as const) {
-      const html = page("strengths", "cloud", words("strengths", "evidence", ["用户研究", "产品策略", "问题拆解", "团队协作", "原型验证"].slice(0, n)));
+      const html = page(
+        "strengths",
+        "cloud",
+        words(
+          "strengths",
+          "evidence",
+          ["用户研究", "产品策略", "问题拆解", "团队协作", "原型验证"].slice(0, n),
+        ),
+      );
       expect(html).toContain('class="cloud-block cloud-sample"');
       expect(html.match(/class="tile tile-[a-e]"/g)).toHaveLength(n);
       const want = pattern[n];
-      expect(typeof want === "string" ? html.includes(`mosaic-${want}`) : want.test(html)).toBe(true);
+      expect(typeof want === "string" ? html.includes(`mosaic-${want}`) : want.test(html)).toBe(
+        true,
+      );
     }
   });
 
   it("词块不再带 mosaic 类名：模板的 Gallup 马赛克样式会把整块左右翻转（原型里的缺陷）", () => {
-    const html = page("strengths", "cloud", words("strengths", "evidence", ["甲甲", "乙乙", "丙丙"]));
+    const html = page(
+      "strengths",
+      "cloud",
+      words("strengths", "evidence", ["甲甲", "乙乙", "丙丙"]),
+    );
     expect(html).toContain('class="word-cloud mosaic-trio"');
     expect(html).not.toMatch(/class="mosaic[ "]/);
   });

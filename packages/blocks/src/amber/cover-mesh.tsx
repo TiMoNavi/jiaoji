@@ -36,16 +36,28 @@ const SPECKS: Array<[number, number, number, number, number]> = [
 const f = (n: number) => n.toFixed(2);
 /** 一圈里等间隔取样，SVG 在样点之间线性插值，肉眼上是平滑的椭圆 */
 function track(base: number, amp: number, index: number, fn: (x: number) => number, k: number) {
-  return Array.from({ length: STEPS + 1 }, (_, i) => f(base + amp * fn((i / STEPS) * 2 * Math.PI + index * k))).join(";");
+  return Array.from({ length: STEPS + 1 }, (_, i) =>
+    f(base + amp * fn((i / STEPS) * 2 * Math.PI + index * k)),
+  ).join(";");
 }
 
 function Mesh({ live }: { live: boolean }) {
   const dur = `${f(PERIOD)}s`;
-  const anim = (attr: string, values: string) => (live ? <animate attributeName={attr} values={values} dur={dur} repeatCount="indefinite" /> : null);
+  const anim = (attr: string, values: string) =>
+    live ? (
+      <animate attributeName={attr} values={values} dur={dur} repeatCount="indefinite" />
+    ) : null;
   const cx = track(CENTER[0], 3, 0, Math.sin, 0);
   const cy = track(CENTER[1], 3, 0, Math.cos, 0);
   return (
-    <svg className={`cover-mesh ${live ? "mesh-live" : "mesh-still"}`} viewBox="0 0 420 246" width="420" height="246" aria-hidden="true" focusable="false">
+    <svg
+      className={`cover-mesh ${live ? "mesh-live" : "mesh-still"}`}
+      viewBox="0 0 420 246"
+      width="420"
+      height="246"
+      aria-hidden="true"
+      focusable="false"
+    >
       <defs>
         <filter id={`mesh-glow-${live ? "l" : "s"}`} x="-200%" y="-200%" width="500%" height="500%">
           <feGaussianBlur stdDeviation="6" />
@@ -58,7 +70,14 @@ function Mesh({ live }: { live: boolean }) {
         const y0 = by + 6 * Math.cos(i * 1.1);
         return (
           <g key={i}>
-            <line x1={CENTER[0]} y1={CENTER[1]} x2={f(x0)} y2={f(y0)} stroke="rgba(117, 42, 248, .28)" strokeWidth="1">
+            <line
+              x1={CENTER[0]}
+              y1={CENTER[1]}
+              x2={f(x0)}
+              y2={f(y0)}
+              stroke="rgba(117, 42, 248, .28)"
+              strokeWidth="1"
+            >
               {anim("x1", cx)}
               {anim("y1", cy)}
               {anim("x2", x)}
@@ -71,7 +90,13 @@ function Mesh({ live }: { live: boolean }) {
           </g>
         );
       })}
-      <circle cx={CENTER[0]} cy={CENTER[1]} r="9" fill="rgba(131, 55, 255, .55)" filter={`url(#mesh-glow-${live ? "l" : "s"})`}>
+      <circle
+        cx={CENTER[0]}
+        cy={CENTER[1]}
+        r="9"
+        fill="rgba(131, 55, 255, .55)"
+        filter={`url(#mesh-glow-${live ? "l" : "s"})`}
+      >
         {anim("cx", cx)}
         {anim("cy", cy)}
       </circle>
@@ -80,7 +105,14 @@ function Mesh({ live }: { live: boolean }) {
         {anim("cy", cy)}
       </circle>
       {SPECKS.map(([x, y, r, d, delay], i) => (
-        <circle key={`s${i}`} className="speck" cx={x} cy={y} r={r} style={{ animationDuration: `${d}s`, animationDelay: `-${delay}s` }} />
+        <circle
+          key={`s${i}`}
+          className="speck"
+          cx={x}
+          cy={y}
+          r={r}
+          style={{ animationDuration: `${d}s`, animationDelay: `-${delay}s` }}
+        />
       ))}
     </svg>
   );

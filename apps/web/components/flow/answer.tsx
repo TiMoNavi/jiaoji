@@ -62,8 +62,24 @@ export function Answer({ reply, round }: { reply: Reply; round?: number }) {
         ))}
       </p>
       {done && (reply.people || reply.pick) && (
-        <motion.div className="tp-widget" data-wide={reply.pick ? "" : undefined} initial={{ opacity: 0, y: 22, scale: 0.96, filter: "blur(10px)" }} animate={{ opacity: 1, y: 0, scale: 1, filter: "blur(0px)", transitionEnd: { filter: "none" } }} transition={{ delay: 0.15, duration: 0.65, ease: [0.22, 1, 0.36, 1] }}>
-          {reply.people ? <PeopleCycle people={reply.people} onOpen={open} /> : <PersonPick options={reply.pick!} />}
+        <motion.div
+          className="tp-widget"
+          data-wide={reply.pick ? "" : undefined}
+          initial={{ opacity: 0, y: 22, scale: 0.96, filter: "blur(10px)" }}
+          animate={{
+            opacity: 1,
+            y: 0,
+            scale: 1,
+            filter: "blur(0px)",
+            transitionEnd: { filter: "none" },
+          }}
+          transition={{ delay: 0.15, duration: 0.65, ease: [0.22, 1, 0.36, 1] }}
+        >
+          {reply.people ? (
+            <PeopleCycle people={reply.people} onOpen={open} />
+          ) : (
+            <PersonPick options={reply.pick!} />
+          )}
         </motion.div>
       )}
       {done && reply.next && (
@@ -82,7 +98,11 @@ export function Answer({ reply, round }: { reply: Reply; round?: number }) {
 
 /** 一个字一个字往外冒。开了“减少动态效果”就直接给全文。 */
 function useTyped(total: number) {
-  const [typed, setTyped] = useState(() => (typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches ? total : 0));
+  const [typed, setTyped] = useState(() =>
+    typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches
+      ? total
+      : 0,
+  );
   useEffect(() => {
     if (typed >= total) return;
     const timer = window.setTimeout(() => setTyped((n) => n + 1), 32);

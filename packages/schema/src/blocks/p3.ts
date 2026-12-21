@@ -20,16 +20,21 @@ export const educationBlock = defineBlock({
   priority: "P2",
   role: "evidence",
   cardinality: "many",
-  summary: "学校、专业、学位和时间。同一段经历不要同时写进工作经历。",
-  item: z.object({
-    school: role(shortText(80), "evidence"),
-    major: role(shortText(60), "evidence").optional(),
-    degree: shortText(30).optional(),
-    period: shortText(40).optional(),
-    start: YearMonth.optional(),
-    end: YearMonth.optional(),
-    details: z.array(longText(160)).max(4).default([]),
-  }),
+  summary: "专业、学位和时间。学校可省略，同一段经历只记一次。",
+  item: z
+    .object({
+      school: role(shortText(80), "evidence").optional(),
+      major: role(shortText(60), "evidence").optional(),
+      degree: shortText(30).optional(),
+      period: shortText(40).optional(),
+      start: YearMonth.optional(),
+      end: YearMonth.optional(),
+      details: z.array(longText(160)).max(4).default([]),
+    })
+    .refine(
+      (x) => x.school || x.major || x.degree || x.details.length,
+      "请写明专业、学位或学习内容",
+    ),
   props: z.object({}),
   variants: ["timeline"],
 });
@@ -81,7 +86,10 @@ export const publicationsBlock = defineBlock({
   item: z.object({
     title: role(shortText(160), "evidence"),
     venue: shortText(80).optional(),
-    year: z.string().regex(/^\d{4}$/, "YYYY").optional(),
+    year: z
+      .string()
+      .regex(/^\d{4}$/, "YYYY")
+      .optional(),
     authorship: shortText(40).optional(),
     href: HttpUrl.optional(),
   }),
@@ -177,7 +185,10 @@ export const purposeBlock = defineBlock({
     "这一场活动本人为什么来、关心什么、想弄明白或体验什么，一两句本人口吻的话；可以带最多 3 个愿意聊的话题。写自己，不写“想找什么样的人”。",
   item: z.object({
     statement: role(shortText(120), "now", { scope: "event" }),
-    topics: z.array(role(shortText(40), "interest", { scope: "event" })).max(3).default([]),
+    topics: z
+      .array(role(shortText(40), "interest", { scope: "event" }))
+      .max(3)
+      .default([]),
   }),
   props: z.object({}),
   variants: ["statement"],

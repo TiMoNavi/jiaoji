@@ -354,7 +354,8 @@ const GROUPS: Group[] = [
   {
     id: "traits",
     title: "我的特点 traits（P2）",
-    summary: "和 strengths 同一种词块，写本人自己的说法；两组的词不重复（composition 规则 dup-text 会提示）。",
+    summary:
+      "和 strengths 同一种词块，写本人自己的说法；两组的词不重复（composition 规则 dup-text 会提示）。",
     entries: [
       {
         label: "cloud · 4 个词",
@@ -401,10 +402,30 @@ const GROUPS: Group[] = [
       {
         label: "cloud · 词块（每条带短名）",
         profile: custom("可以问我", "ask_me", "cloud", [
-          { block: "ask_me", role: "interest", text: "量化", data: { question: "怎么把检测模型塞进只有 512KB 内存的单片机？", topic: "模型量化" } },
-          { block: "ask_me", role: "interest", text: "骑行", data: { question: "环湖骑行路线怎么排补给点？", topic: "环湖骑行" } },
-          { block: "ask_me", role: "interest", text: "黑胶", data: { question: "入门黑胶，第一张该买什么？", topic: "入门黑胶" } },
-          { block: "ask_me", role: "interest", text: "周末项目", data: { question: "周末项目怎么坚持做完？", topic: "周末项目" } },
+          {
+            block: "ask_me",
+            role: "interest",
+            text: "量化",
+            data: { question: "怎么把检测模型塞进只有 512KB 内存的单片机？", topic: "模型量化" },
+          },
+          {
+            block: "ask_me",
+            role: "interest",
+            text: "骑行",
+            data: { question: "环湖骑行路线怎么排补给点？", topic: "环湖骑行" },
+          },
+          {
+            block: "ask_me",
+            role: "interest",
+            text: "黑胶",
+            data: { question: "入门黑胶，第一张该买什么？", topic: "入门黑胶" },
+          },
+          {
+            block: "ask_me",
+            role: "interest",
+            text: "周末项目",
+            data: { question: "周末项目怎么坚持做完？", topic: "周末项目" },
+          },
         ]),
       },
       {
@@ -490,8 +511,25 @@ const GROUPS: Group[] = [
       {
         label: "timeline",
         profile: custom("", "education", "timeline", [
-          { block: "education", role: "evidence", text: "某大学", data: {"school": "某大学", "major": "电子信息工程", "degree": "本科", "period": "2021 – 2025", "start": "2021", "details": ["毕业设计：低功耗视觉检测"]} },
-          { block: "education", role: "evidence", text: "某高中", data: {"school": "某高中", "period": "2018 – 2021", "start": "2018"} },
+          {
+            block: "education",
+            role: "evidence",
+            text: "某大学",
+            data: {
+              school: "某大学",
+              major: "电子信息工程",
+              degree: "本科",
+              period: "2021 – 2025",
+              start: "2021",
+              details: ["毕业设计：低功耗视觉检测"],
+            },
+          },
+          {
+            block: "education",
+            role: "evidence",
+            text: "某高中",
+            data: { school: "某高中", period: "2018 – 2021", start: "2018" },
+          },
         ]),
       },
     ],
@@ -504,8 +542,23 @@ const GROUPS: Group[] = [
       {
         label: "list",
         profile: custom("", "awards", "list", [
-          { block: "awards", role: "evidence", text: "省赛一等奖", data: {"title": "嵌入式设计大赛 一等奖", "kind": "award", "issuer": "某省教育厅", "date": "2024"} },
-          { block: "awards", role: "evidence", text: "证书", data: {"title": "软件设计师", "kind": "certificate", "issuer": "某考试中心", "date": "2023"} },
+          {
+            block: "awards",
+            role: "evidence",
+            text: "省赛一等奖",
+            data: {
+              title: "嵌入式设计大赛 一等奖",
+              kind: "award",
+              issuer: "某省教育厅",
+              date: "2024",
+            },
+          },
+          {
+            block: "awards",
+            role: "evidence",
+            text: "证书",
+            data: { title: "软件设计师", kind: "certificate", issuer: "某考试中心", date: "2023" },
+          },
         ]),
       },
     ],
@@ -518,8 +571,18 @@ const GROUPS: Group[] = [
       {
         label: "list",
         profile: custom("", "languages", "list", [
-          { block: "languages", role: "identity", text: "中文", data: {"language": "中文", "level": "母语"} },
-          { block: "languages", role: "identity", text: "英语", data: {"language": "英语", "level": "工作可用", "note": "能读论文、做英文演示"} },
+          {
+            block: "languages",
+            role: "identity",
+            text: "中文",
+            data: { language: "中文", level: "母语" },
+          },
+          {
+            block: "languages",
+            role: "identity",
+            text: "英语",
+            data: { language: "英语", level: "工作可用", note: "能读论文、做英文演示" },
+          },
         ]),
       },
     ],
@@ -532,7 +595,18 @@ const GROUPS: Group[] = [
       {
         label: "list",
         profile: custom("", "publications", "list", [
-          { block: "publications", role: "evidence", text: "论文", data: {"title": "面向微控制器的轻量目标检测", "venue": "某学术会议", "year": "2025", "authorship": "第二作者", "href": "https://example.com/paper"} },
+          {
+            block: "publications",
+            role: "evidence",
+            text: "论文",
+            data: {
+              title: "面向微控制器的轻量目标检测",
+              venue: "某学术会议",
+              year: "2025",
+              authorship: "第二作者",
+              href: "https://example.com/paper",
+            },
+          },
         ]),
       },
     ],
@@ -545,8 +619,24 @@ const GROUPS: Group[] = [
       {
         label: "list",
         profile: custom("", "talks", "list", [
-          { block: "talks", role: "evidence", text: "分享", data: {"title": "从想法到首版", "kind": "talk", "event": "某开发者大会", "date": "2025-10", "href": "https://example.com/talk"} },
-          { block: "talks", role: "evidence", text: "播客", data: {"title": "做硬件的第一年", "kind": "podcast", "event": "某播客"} },
+          {
+            block: "talks",
+            role: "evidence",
+            text: "分享",
+            data: {
+              title: "从想法到首版",
+              kind: "talk",
+              event: "某开发者大会",
+              date: "2025-10",
+              href: "https://example.com/talk",
+            },
+          },
+          {
+            block: "talks",
+            role: "evidence",
+            text: "播客",
+            data: { title: "做硬件的第一年", kind: "podcast", event: "某播客" },
+          },
         ]),
       },
     ],
@@ -559,7 +649,18 @@ const GROUPS: Group[] = [
       {
         label: "list",
         profile: custom("", "repos", "list", [
-          { block: "repos", role: "evidence", text: "仓库", data: {"name": "tinydet", "description": "微控制器上的目标检测", "language": "C++", "contribution": "量化与部署", "href": "https://example.com/tinydet"} },
+          {
+            block: "repos",
+            role: "evidence",
+            text: "仓库",
+            data: {
+              name: "tinydet",
+              description: "微控制器上的目标检测",
+              language: "C++",
+              contribution: "量化与部署",
+              href: "https://example.com/tinydet",
+            },
+          },
         ]),
       },
     ],
@@ -572,8 +673,23 @@ const GROUPS: Group[] = [
       {
         label: "list",
         profile: custom("", "bookshelf", "list", [
-          { block: "bookshelf", role: "interest", text: "书", data: {"title": "设计心理学", "kind": "book", "by": "唐纳德·诺曼", "note": "改变了我看按钮的方式"} },
-          { block: "bookshelf", role: "interest", text: "电影", data: {"title": "想见你", "kind": "film"} },
+          {
+            block: "bookshelf",
+            role: "interest",
+            text: "书",
+            data: {
+              title: "设计心理学",
+              kind: "book",
+              by: "唐纳德·诺曼",
+              note: "改变了我看按钮的方式",
+            },
+          },
+          {
+            block: "bookshelf",
+            role: "interest",
+            text: "电影",
+            data: { title: "想见你", kind: "film" },
+          },
         ]),
       },
     ],
@@ -586,8 +702,18 @@ const GROUPS: Group[] = [
       {
         label: "list",
         profile: custom("", "places", "list", [
-          { block: "places", role: "interest", text: "上海", data: {"name": "上海", "note": "住了三年，最爱的是梧桐区"} },
-          { block: "places", role: "interest", text: "大理", data: {"name": "大理", "note": "每年冬天去工作一个月"} },
+          {
+            block: "places",
+            role: "interest",
+            text: "上海",
+            data: { name: "上海", note: "住了三年，最爱的是梧桐区" },
+          },
+          {
+            block: "places",
+            role: "interest",
+            text: "大理",
+            data: { name: "大理", note: "每年冬天去工作一个月" },
+          },
         ]),
       },
     ],

@@ -1,6 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { TextReveal } from "@/components/aui/text-reveal";
 import { Cloud } from "./cloud";
@@ -21,8 +28,15 @@ export function useThread() {
     setItems((list) => [...list, { id, from, node }]);
     return id;
   }, []);
-  const replace = useCallback((id: number, node: ReactNode) => setItems((list) => list.map((x) => (x.id === id ? { ...x, node } : x))), []);
-  const remove = useCallback((id: number) => setItems((list) => list.filter((x) => x.id !== id)), []);
+  const replace = useCallback(
+    (id: number, node: ReactNode) =>
+      setItems((list) => list.map((x) => (x.id === id ? { ...x, node } : x))),
+    [],
+  );
+  const remove = useCallback(
+    (id: number) => setItems((list) => list.filter((x) => x.id !== id)),
+    [],
+  );
   const later = useCallback((ms: number, run: () => void) => {
     timers.current.push(window.setTimeout(run, ms));
   }, []);
@@ -72,7 +86,16 @@ type ThreadProps = {
   onSend: (text: string, files: Attachment[]) => void;
 };
 
-export function Thread({ title, top, items, phrases, extra, placeholder, busy, onSend }: ThreadProps) {
+export function Thread({
+  title,
+  top,
+  items,
+  phrases,
+  extra,
+  placeholder,
+  busy,
+  onSend,
+}: ThreadProps) {
   const scroller = useRef<HTMLDivElement>(null);
   const column = useRef<HTMLDivElement>(null);
   const dock = useRef<HTMLDivElement>(null);
@@ -83,16 +106,22 @@ export function Thread({ title, top, items, phrases, extra, placeholder, busy, o
     const el = scroller.current;
     const col = column.current;
     if (!el || !col) return;
-    const follow = new ResizeObserver(() => el.scrollTo({ top: el.scrollHeight, behavior: "smooth" }));
+    const follow = new ResizeObserver(() =>
+      el.scrollTo({ top: el.scrollHeight, behavior: "smooth" }),
+    );
     follow.observe(col);
     return () => follow.disconnect();
   }, []);
 
   // 点一句开场白：填进输入框，让用户改完自己发。同一句只填一次。
   const fill = (phrase: string) => {
-    setDraft((d) => (d.includes(phrase) ? d : d.trim() ? `${d.replace(/[，,。；\s]+$/, "")}，${phrase}` : phrase));
+    setDraft((d) =>
+      d.includes(phrase) ? d : d.trim() ? `${d.replace(/[，,。；\s]+$/, "")}，${phrase}` : phrase,
+    );
     window.setTimeout(() => {
-      const input = dock.current?.querySelector<HTMLTextAreaElement>(".tp-composer textarea:not([aria-hidden])");
+      const input = dock.current?.querySelector<HTMLTextAreaElement>(
+        ".tp-composer textarea:not([aria-hidden])",
+      );
       input?.focus();
       input?.setSelectionRange(input.value.length, input.value.length);
     }, 0);
@@ -108,12 +137,26 @@ export function Thread({ title, top, items, phrases, extra, placeholder, busy, o
       <div ref={scroller} className="tp-scroll">
         <div ref={column} className="tp-col" aria-live="polite">
           <AnimatePresence initial={false}>
-          {items.map((item) => (
-            <motion.div key={item.id} className="tp-msg" data-from={item.from} initial={{ opacity: 0, y: 16, filter: "blur(8px)" }} animate={{ opacity: 1, y: 0, filter: "blur(0px)" }} exit={{ opacity: 0, height: 0, marginTop: -18, overflow: "hidden", transition: { duration: 0.4 } }} transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}>
-              {item.from === "ai" && <Cloud className="tp-avatar" />}
-              <div className="tp-msg-body">{item.node}</div>
-            </motion.div>
-          ))}
+            {items.map((item) => (
+              <motion.div
+                key={item.id}
+                className="tp-msg"
+                data-from={item.from}
+                initial={{ opacity: 0, y: 16, filter: "blur(8px)" }}
+                animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
+                exit={{
+                  opacity: 0,
+                  height: 0,
+                  marginTop: -18,
+                  overflow: "hidden",
+                  transition: { duration: 0.4 },
+                }}
+                transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
+              >
+                {item.from === "ai" && <Cloud className="tp-avatar" />}
+                <div className="tp-msg-body">{item.node}</div>
+              </motion.div>
+            ))}
           </AnimatePresence>
         </div>
       </div>
@@ -121,7 +164,9 @@ export function Thread({ title, top, items, phrases, extra, placeholder, busy, o
       <div ref={dock} className="tp-dock">
         <div className="tp-suggest">
           {extra}
-          {phrases && !busy && <Phrases key={phrases[0]} options={phrases} draft={draft} onPick={fill} />}
+          {phrases && !busy && (
+            <Phrases key={phrases[0]} options={phrases} draft={draft} onPick={fill} />
+          )}
         </div>
         <Composer
           value={draft}
@@ -139,17 +184,52 @@ export function Thread({ title, top, items, phrases, extra, placeholder, busy, o
 }
 
 /** 输入框上面飘过的开场白，只有文字。 */
-function Phrases({ options, draft, onPick }: { options: string[]; draft: string; onPick: (text: string) => void }) {
+function Phrases({
+  options,
+  draft,
+  onPick,
+}: {
+  options: string[];
+  draft: string;
+  onPick: (text: string) => void;
+}) {
   // 句子多就分两行，朝相反方向飘
-  const rows = options.length > 4 ? [options.filter((_, i) => i % 2 === 0), options.filter((_, i) => i % 2 === 1)] : [options];
+  const rows =
+    options.length > 4
+      ? [options.filter((_, i) => i % 2 === 0), options.filter((_, i) => i % 2 === 1)]
+      : [options];
   return (
-    <motion.div className="tp-stream" initial={{ opacity: 0, y: 12, filter: "blur(6px)" }} animate={{ opacity: 1, y: 0, filter: "blur(0px)" }} transition={{ delay: 0.4, duration: 0.6 }}>
+    <motion.div
+      className="tp-stream"
+      initial={{ opacity: 0, y: 12, filter: "blur(6px)" }}
+      animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
+      transition={{ delay: 0.4, duration: 0.6 }}
+    >
       {rows.map((row, r) => (
-        <div key={r} className="tp-stream-row" style={{ "--speed": `${r ? 46 : 36}s`, "--dir": r ? "reverse" : "normal" } as CSSProperties}>
+        <div
+          key={r}
+          className="tp-stream-row"
+          style={
+            { "--speed": `${r ? 46 : 36}s`, "--dir": r ? "reverse" : "normal" } as CSSProperties
+          }
+        >
           <div className="tp-stream-track">
             {[0, 1, 2, 3].map((copy) =>
               row.map((text, i) => (
-                <button key={`${copy}-${text}`} type="button" className="tp-phrase" data-size={(i + r * 2) % 3} data-used={draft.includes(text) || undefined} aria-hidden={copy > 0 || undefined} tabIndex={copy > 0 ? -1 : 0} onClick={() => onPick(text)}>
+                <button
+                  key={`${copy}-${text}`}
+                  type="button"
+                  className="tp-phrase"
+                  data-size={(i + r * 2) % 3}
+                  data-used={draft.includes(text) || undefined}
+                  aria-hidden={copy > 0 || undefined}
+                  tabIndex={copy > 0 ? -1 : 0}
+                  onClick={(event) => {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    onPick(text);
+                  }}
+                >
                   {text}
                 </button>
               )),

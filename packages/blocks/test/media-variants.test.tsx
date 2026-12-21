@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { ProfileData } from "@jiaoji/schema";
-import { MEDIA_SAMPLES, ProfilePage, SAMPLE_CHANNELS, buildPageModel, sampleProfile } from "../src";
+import {
+  MEDIA_SAMPLES,
+  ProfilePage,
+  SAMPLE_CHANNELS,
+  buildPageModel,
+  sampleProfile,
+} from "../src";
+import { DefaultAvatar } from "../src/avatar-art";
 
 const render = (key: string) =>
   renderToStaticMarkup(<ProfilePage profile={ProfileData.parse(MEDIA_SAMPLES[key]!.data)} />);
@@ -42,7 +49,12 @@ describe("照片情况：同一个积木按照片多 / 少 / 无自动换版式"
   });
 
   it("照片墙：每张照片一格，照片的说明跟着照片", () => {
-    for (const [key, n] of [["gallery-1", 1], ["gallery-2", 2], ["gallery-3", 3], ["gallery-6", 6]] as const) {
+    for (const [key, n] of [
+      ["gallery-1", 1],
+      ["gallery-2", 2],
+      ["gallery-3", 3],
+      ["gallery-6", 6],
+    ] as const) {
       expect(render(key).match(/<figure/g), key).toHaveLength(n);
     }
   });
@@ -61,21 +73,32 @@ describe("照片情况：同一个积木按照片多 / 少 / 无自动换版式"
     expect(out).not.toContain('id="products"');
   });
 
-  it("没有头像时用默认头像（像素风小人），有头像时用头像", () => {
+  it("没有头像时用圆形卡通默认头像，有头像时优先用本人照片", () => {
     // 有“关于我”的画像里，头像位置不空着，版式不变
     const about = ProfileData.parse(
       sampleProfile("关于我", "about", undefined, [
-        { block: "about", role: "identity", text: "bio", data: { kind: "bio", text: "做点小东西。" } },
+        {
+          block: "about",
+          role: "identity",
+          text: "bio",
+          data: { kind: "bio", text: "做点小东西。" },
+        },
       ]),
     );
     const html = renderToStaticMarkup(<ProfilePage profile={about} />);
     expect(html).toContain('data-placeholder="avatar"');
-    expect(html).toContain('shape-rendering="crispEdges"');
+    expect(html).toContain('data-shape="rect"');
+    expect(html).toContain('src="/avatars/default-rect.png"');
     const withAvatar = ProfileData.parse(structuredClone(about));
     withAvatar.owner.avatar = { src: "/mock-media/sample/cover.jpg", alt: "头像" };
     const out = renderToStaticMarkup(<ProfilePage profile={withAvatar} />);
     expect(out).not.toContain('data-placeholder="avatar"');
     expect(out).toContain("/mock-media/sample/cover.jpg");
+  });
+
+  it("圆形头像默认组件使用圆形卡通素材", () => {
+    const out = renderToStaticMarkup(<DefaultAvatar shape="circle" />);
+    expect(out).toContain('src="/avatars/default-circle.png"');
   });
 
   it("嵌入模式没有顶栏和目录栏（给积木总览和画布用）", () => {
@@ -120,7 +143,12 @@ describe("联系面板：渠道由外部传入，不在画像数据里", () => {
         profile={withContact}
         channels={[
           ...SAMPLE_CHANNELS,
-          { id: "ch-qr", kind: "wechat", label: "微信群", qr: { src: "/qr/demo-1.png", alt: "群二维码" } },
+          {
+            id: "ch-qr",
+            kind: "wechat",
+            label: "微信群",
+            qr: { src: "/qr/demo-1.png", alt: "群二维码" },
+          },
         ]}
       />,
     );

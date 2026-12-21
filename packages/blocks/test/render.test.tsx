@@ -66,7 +66,9 @@ describe("渲染输出", () => {
     ]) {
       expect(out).toContain(text);
     }
-    const tocLinks = [...out.matchAll(/<a href="#([^"]+)"/g)].map((m) => m[1]).filter((id) => id !== "main-content");
+    const tocLinks = [...out.matchAll(/<a href="#([^"]+)"/g)]
+      .map((m) => m[1])
+      .filter((id) => id !== "main-content");
     for (const id of tocLinks) expect(out).toContain(`id="${id}"`);
     expect(tocLinks.length).toBeGreaterThan(8);
   });

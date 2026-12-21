@@ -76,7 +76,19 @@ function Photo({ media, className }: { media?: AmberImage | null; className?: st
   );
 }
 
-function Heading({ id, title, subtitle, icon, draft }: { id: string; title: string; subtitle?: string; icon?: string; draft?: number }) {
+function Heading({
+  id,
+  title,
+  subtitle,
+  icon,
+  draft,
+}: {
+  id: string;
+  title: string;
+  subtitle?: string;
+  icon?: string;
+  draft?: number;
+}) {
   return (
     <div className="section-heading">
       <h2 className="heading-with-icon" id={`${id}-heading`}>
@@ -112,7 +124,12 @@ function Section({
   children: ReactNode;
 }) {
   return (
-    <section id={id} className={`section ${className}`.trim()} aria-labelledby={`${id}-heading`} data-draft={draft || undefined}>
+    <section
+      id={id}
+      className={`section ${className}`.trim()}
+      aria-labelledby={`${id}-heading`}
+      data-draft={draft || undefined}
+    >
       <Heading id={id} title={title} subtitle={subtitle} icon={icon} draft={draft} />
       {children}
     </section>
@@ -120,7 +137,15 @@ function Section({
 }
 
 /** 有字数限制的文字：超出两行省略，完整文字放在 title 里（template.js 的 limitedText） */
-function Limited({ as: Tag, className, text }: { as: "h3" | "p" | "strong" | "small" | "span"; className: string; text: string }) {
+function Limited({
+  as: Tag,
+  className,
+  text,
+}: {
+  as: "h3" | "p" | "strong" | "small" | "span";
+  className: string;
+  text: string;
+}) {
   return (
     <Tag className={className} title={text}>
       {text}
@@ -198,7 +223,9 @@ export function About({ data }: { data: AmberData }) {
   const a = data.about;
   if (!a) return null;
   const hasPortrait = a.portrait !== undefined;
-  const heading = <Heading id="about" title={a.title} subtitle={a.subtitle} draft={data.drafts?.["about"]} />;
+  const heading = (
+    <Heading id="about" title={a.title} subtitle={a.subtitle} draft={data.drafts?.["about"]} />
+  );
   const body = (
     <>
       {a.bioTitle ? (
@@ -239,12 +266,30 @@ export function About({ data }: { data: AmberData }) {
   // 有头像时，标题放进右列和正文一起，头像顶端和标题对齐；没有头像就走模板原来的结构
   if (hasPortrait) {
     // 文字少的时候头像跟着缩小，左右布局不变：按正文的字数分三档
-    const weight = [...(a.bioText ?? []), a.bioTitle ?? "", ...(a.current?.paragraphs ?? []), a.current?.role ?? "", ...(a.facts ?? []).flat(), ...(a.tags ?? []), a.motto ?? ""].join("").length;
+    const weight = [
+      ...(a.bioText ?? []),
+      a.bioTitle ?? "",
+      ...(a.current?.paragraphs ?? []),
+      a.current?.role ?? "",
+      ...(a.facts ?? []).flat(),
+      ...(a.tags ?? []),
+      a.motto ?? "",
+    ].join("").length;
     const size = weight < 70 ? "s" : weight < 180 ? "m" : "l";
     return (
-      <section id="about" className="section about-portrait" data-portrait={size} aria-labelledby="about-heading" data-draft={data.drafts?.["about"] || undefined}>
+      <section
+        id="about"
+        className="section about-portrait"
+        data-portrait={size}
+        aria-labelledby="about-heading"
+        data-draft={data.drafts?.["about"] || undefined}
+      >
         <div className="bio-layout has-portrait">
-          {a.portrait ? <Photo media={a.portrait} className="portrait" /> : <DefaultAvatar shape="rect" className="portrait" src={data.avatarUrls?.rect} />}
+          {a.portrait ? (
+            <Photo media={a.portrait} className="portrait" />
+          ) : (
+            <DefaultAvatar shape="rect" className="portrait" src={data.avatarUrls?.rect} />
+          )}
           <div className="bio">
             {heading}
             {body}
@@ -276,13 +321,19 @@ export function Previews({ id, data }: { id: "social" | "cases"; data: AmberData
       <ul className={`preview-grid ${id}-grid`}>
         {p.items.map((item, i) => {
           const title = <Limited key="t" as="h3" className="preview-title" text={item.title} />;
-          const note = item.note ? <Limited key="n" as="p" className="preview-note" text={item.note} /> : null;
+          const note = item.note ? (
+            <Limited key="n" as="p" className="preview-note" text={item.note} />
+          ) : null;
           const image = <Photo key="i" media={item.image} className="preview-image" />;
           const content = id === "social" ? [title, image, note] : [image, title, note];
           return (
             <li key={`${item.title}-${i}`} className="preview-item">
               {item.href ? (
-                <a href={item.href} className="preview-body preview-link" rel="noopener noreferrer nofollow">
+                <a
+                  href={item.href}
+                  className="preview-body preview-link"
+                  rel="noopener noreferrer nofollow"
+                >
                   {content}
                 </a>
               ) : (
@@ -315,7 +366,9 @@ function ProductItem({ item, featured }: { item: AmberPreviewItem; featured?: bo
       {image ? <div className="product-media">{image}</div> : null}
       <div className="product-copy">
         {item.note ? <Limited as="p" className="product-note" text={item.note} /> : null}
-        {item.description ? <Limited as="p" className="product-description" text={item.description} /> : null}
+        {item.description ? (
+          <Limited as="p" className="product-description" text={item.description} />
+        ) : null}
       </div>
     </Tag>
   );
@@ -348,12 +401,20 @@ function Details({ line }: { line: AmberLine }) {
   const parts = [line].flat();
   return (
     <>
-      {parts.map((part, i) => (typeof part === "string" ? part : <strong key={i}>{part.emphasis}</strong>))}
+      {parts.map((part, i) =>
+        typeof part === "string" ? part : <strong key={i}>{part.emphasis}</strong>,
+      )}
     </>
   );
 }
 
-export function Experience({ data, which = "experience" }: { data: AmberData; which?: "experience" | "education" }) {
+export function Experience({
+  data,
+  which = "experience",
+}: {
+  data: AmberData;
+  which?: "experience" | "education";
+}) {
   const e = data[which];
   if (!e) return null;
   return (
@@ -368,7 +429,7 @@ export function Experience({ data, which = "experience" }: { data: AmberData; wh
             </span>
           ) : null;
           return (
-            <li key={`${entry.organization}-${i}`} className="timeline-node">
+            <li key={`${entry.title}-${i}`} className="timeline-node">
               <div className="timeline-entry">
                 <div className="timeline-copy">
                   {entry.period || entry.location ? (
@@ -377,7 +438,7 @@ export function Experience({ data, which = "experience" }: { data: AmberData; wh
                       {entry.location ? (entry.period ? " · " : "") + entry.location : null}
                     </p>
                   ) : null}
-                  <h3>{entry.organization}</h3>
+                  <h3>{entry.title}</h3>
                   {entry.role || (!details.length && resources) ? (
                     <p className="role">
                       {entry.role}
@@ -415,7 +476,12 @@ export function FeaturedProject({ data }: { data: AmberData }) {
   const p = data.featuredProject;
   if (!p) return null;
   return (
-    <Section id="featured-project" draft={data.drafts?.["featured-project"]} title={p.title} subtitle={p.subtitle}>
+    <Section
+      id="featured-project"
+      draft={data.drafts?.["featured-project"]}
+      title={p.title}
+      subtitle={p.subtitle}
+    >
       <article className={p.image?.src ? "project has-image" : "project"}>
         <div className="project-copy">
           {p.lead ? <p className="project-lead">{p.lead.replace(/\n/g, " ")}</p> : null}
@@ -454,7 +520,9 @@ export function InterestList({ items }: { items: AmberInterest[] }) {
             )}
           </h3>
           {note ? <Limited as="p" className="role" text={note} /> : null}
-          {description ? <Limited as="p" className="interest-description" text={description} /> : null}
+          {description ? (
+            <Limited as="p" className="interest-description" text={description} />
+          ) : null}
         </li>
       ))}
     </ul>
@@ -465,7 +533,12 @@ export function Collaboration({ data }: { data: AmberData }) {
   const c = data.collaboration;
   if (!c) return null;
   return (
-    <Section id="collaboration" draft={data.drafts?.["collaboration"]} title={c.title} subtitle={c.subtitle}>
+    <Section
+      id="collaboration"
+      draft={data.drafts?.["collaboration"]}
+      title={c.title}
+      subtitle={c.subtitle}
+    >
       <InterestList items={c.items} />
     </Section>
   );
@@ -476,7 +549,14 @@ export function Lists({ data }: { data: AmberData }) {
   return (
     <>
       {(data.lists ?? []).map((l) => (
-        <Section key={l.id} id={l.id} draft={data.drafts?.[l.id]} title={l.title} subtitle={l.subtitle} icon={l.icon}>
+        <Section
+          key={l.id}
+          id={l.id}
+          draft={data.drafts?.[l.id]}
+          title={l.title}
+          subtitle={l.subtitle}
+          icon={l.icon}
+        >
           <InterestList items={l.items} />
         </Section>
       ))}
@@ -535,7 +615,11 @@ export function Cloud({ cloud }: { cloud: AmberCloud }) {
   const pattern = cloudPattern(words.length, cloud.id);
   if (!pattern) return null;
   return (
-    <section className="cloud-block cloud-sample" id={cloud.id} aria-labelledby={`${cloud.id}-heading`}>
+    <section
+      className="cloud-block cloud-sample"
+      id={cloud.id}
+      aria-labelledby={`${cloud.id}-heading`}
+    >
       <h2 id={`${cloud.id}-heading`}>
         <AmberIcon name={cloud.icon} />
         {cloud.title}
@@ -571,7 +655,11 @@ export function Clouds({ data, min }: { data: AmberData; min: number }) {
   return (
     <>
       {(data.clouds ?? []).map((c) =>
-        c.words.length >= min ? <Cloud key={c.id} cloud={c} /> : <CloudFallback key={c.id} cloud={c} />,
+        c.words.length >= min ? (
+          <Cloud key={c.id} cloud={c} />
+        ) : (
+          <CloudFallback key={c.id} cloud={c} />
+        ),
       )}
     </>
   );
@@ -631,7 +719,13 @@ export function Contact({ data }: { data: AmberData }) {
   return (
     <section className="section" id="contact" aria-labelledby="contact-heading">
       <div className="contact-card">
-        <Heading id="contact" title={c.title} subtitle={c.subtitle} icon="mail" draft={data.drafts?.["contact"]} />
+        <Heading
+          id="contact"
+          title={c.title}
+          subtitle={c.subtitle}
+          icon="mail"
+          draft={data.drafts?.["contact"]}
+        />
         <div className="contact-card-body">
           <div className="contact-intro has-avatar">
             <div>
@@ -640,7 +734,14 @@ export function Contact({ data }: { data: AmberData }) {
               {c.description ? <p>{c.description}</p> : null}
             </div>
             <div className="contact-portrait">
-              {c.avatar ? <Photo media={c.avatar} /> : <DefaultAvatar shape="square" src={data.avatarUrls?.contact ?? DEFAULT_AVATAR_URLS.contact} />}
+              {c.avatar ? (
+                <Photo media={c.avatar} />
+              ) : (
+                <DefaultAvatar
+                  shape="square"
+                  src={data.avatarUrls?.contact ?? DEFAULT_AVATAR_URLS.contact}
+                />
+              )}
             </div>
           </div>
           {hasCodes ? <QrList codes={c.qrCodes} /> : null}

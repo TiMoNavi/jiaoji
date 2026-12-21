@@ -7,8 +7,18 @@ import "./presentation.css";
 import "./navigation.css";
 
 // Exact Google font binaries from the original Signalry preview cache.
-const body = localFont({ src: "../fonts/inter-latin.woff2", variable: "--font-body", weight: "400 700", display: "swap" });
-const display = localFont({ src: "../fonts/bricolage-grotesque-latin.woff2", variable: "--font-display", weight: "500 700", display: "swap" });
+const body = localFont({
+  src: "../fonts/inter-latin.woff2",
+  variable: "--font-body",
+  weight: "400 700",
+  display: "swap",
+});
+const display = localFont({
+  src: "../fonts/bricolage-grotesque-latin.woff2",
+  variable: "--font-display",
+  weight: "500 700",
+  display: "swap",
+});
 
 export const metadata: Metadata = {
   title: "交集｜你的下一个队友，也在找你",

@@ -24,7 +24,14 @@ export type TiltCardProps = {
   className?: string;
 };
 
-export function TiltCard({ children, maxTilt = 10, glare = true, scale = 1.02, perspective = 900, className }: TiltCardProps) {
+export function TiltCard({
+  children,
+  maxTilt = 10,
+  glare = true,
+  scale = 1.02,
+  perspective = 900,
+  className,
+}: TiltCardProps) {
   const root = useRef<HTMLDivElement>(null);
   const card = useRef<HTMLDivElement>(null);
   const frame = useRef(0);
@@ -45,7 +52,9 @@ export function TiltCard({ children, maxTilt = 10, glare = true, scale = 1.02, p
   // Read the pointer relative to the untransformed wrapper, so the tilt itself never feeds back
   const apply = () => {
     frame.current = 0;
-    const r = root.current, c = card.current, p = point.current;
+    const r = root.current,
+      c = card.current,
+      p = point.current;
     if (!r || !c || !p) return;
     const box = r.getBoundingClientRect();
     const x = Math.min(Math.max((p.x - box.left) / box.width, 0), 1);

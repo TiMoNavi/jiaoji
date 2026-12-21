@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import type { ImageRef, RichLine } from "@jiaoji/schema";
 import { Sparkles, icons as LUCIDE, type LucideIcon } from "lucide-react";
-import { PixelAvatar } from "./avatar-art";
+import { DefaultAvatar } from "./avatar-art";
 import { SCENE_ART, type ArtName } from "./scene-art";
 import type { RenderContext } from "./context";
 
@@ -95,7 +95,7 @@ export function hueOf(seed: string): number {
 }
 
 /**
- * 头像：有照片用照片；没有就用默认头像（中性的像素风小人，见 avatar-art.tsx），页面不会因为缺头像出现空洞。
+ * 头像：有照片用照片；没有就用圆形卡通默认图，加载失败时由像素图兜底。
  * 外层尺寸、圆角由 CSS 决定。带 data-placeholder，导出分享卡时可以识别。
  */
 export function Portrait({
@@ -117,11 +117,7 @@ export function Portrait({
       </span>
     );
   }
-  return (
-    <span className={`jp-portrait jp-portrait-art ${className ?? ""}`} data-placeholder="avatar" aria-hidden="true">
-      <PixelAvatar crop="square" />
-    </span>
-  );
+  return <DefaultAvatar shape="circle" className={`jp-portrait ${className ?? ""}`} />;
 }
 
 /**
@@ -195,10 +191,16 @@ export function Scene({
   icon?: string;
   className?: string;
 }) {
-  const art = ART_OF[resolveIconName(icon ?? seed)] ?? ART_FALLBACK[hueOf(seed) % ART_FALLBACK.length]!;
+  const art =
+    ART_OF[resolveIconName(icon ?? seed)] ?? ART_FALLBACK[hueOf(seed) % ART_FALLBACK.length]!;
   const { viewBox, inner } = SCENE_ART[art];
   return (
-    <span className={`jp-scene ${className ?? ""}`} data-placeholder="image" data-art={art} aria-hidden="true">
+    <span
+      className={`jp-scene ${className ?? ""}`}
+      data-placeholder="image"
+      data-art={art}
+      aria-hidden="true"
+    >
       <svg
         viewBox={viewBox}
         preserveAspectRatio="xMidYMid slice"

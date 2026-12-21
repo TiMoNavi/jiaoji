@@ -78,6 +78,8 @@ export type EventDraftOp = z.infer<typeof EventDraftOp>;
 export const EventDraftView = z.object({
   event_id: Uuid,
   status: EventStatus,
+  pending_changes: z.boolean().optional(),
+  has_poster_background: z.boolean().optional(),
   kind: EventKind,
   /** 面向人群：不在页面上展示 */
   audience: z.string(),
@@ -96,7 +98,7 @@ export const eventGetDraft = defineTool({
   status: "stable",
   sideEffect: "none",
   description:
-    "读取这场对话里正在起草的活动：已经写了什么、发布前还缺什么。第一次调用时自动新建一份空草稿。每次开口前先读一遍。",
+    "读取本场活动及待确认的修改。published 表示已经发布，pending_changes 表示有待确认修改，has_poster_background 表示已上传海报背景。第一次调用时自动新建一份空草稿。每次开口前先读一遍。",
   input: z.object({}),
   output: EventDraftView,
 });
@@ -107,7 +109,7 @@ export const eventPropose = defineTool({
   status: "stable",
   sideEffect: "draft",
   description:
-    "把信息写进活动草稿，一次可以提交多条。时间、地点、名额、费用、亮点、安排、须知、报名方式是事实：" +
+    "起草或修改活动，一次可提交多条。草稿里的普通字段会更新右侧预览，活动类型变更会先待主办方确认；已发布活动的修改都先待确认，主办方确认后生效。时间、地点、名额、费用、亮点、安排、须知、报名方式是事实：" +
     "只能写主办方说过的，origin 填 said，并在 quote 里放他的原话；你不确定的先问他，不要猜。" +
     "名称、副标题、关键词、简介、面向人群、类型可以由你起草，origin 填 ai。" +
     "写入后右边的预览会马上更新，不用在聊天里把内容再念一遍。被拒绝的条目会说明原因，改好再写一次。",

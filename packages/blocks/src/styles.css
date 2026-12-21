@@ -359,8 +359,43 @@
   height: 100%;
   object-fit: cover;
 }
+.jp-portrait.default-avatar {
+  width: 100%;
+  height: 100%;
+}
+.jp-portrait.default-avatar > img {
+  position: relative;
+  z-index: 1;
+}
 .jp-portrait-art {
   background: #f6efdd;
+}
+.jp-page .default-avatar {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  background: #fff;
+}
+.jp-page .default-avatar[data-shape="square"],
+.jp-page .default-avatar[data-shape="circle"] {
+  aspect-ratio: 1 / 1;
+}
+.jp-page .default-avatar[data-shape="rect"] {
+  aspect-ratio: 3 / 4;
+}
+.jp-page .default-avatar[data-shape="circle"] {
+  border-radius: 50%;
+}
+.jp-page .default-avatar > svg,
+.jp-page .default-avatar > img {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.jp-page .default-avatar > img {
+  object-fit: cover;
 }
 .jp-portrait-art svg,
 .jp-bio-portrait-art svg {
@@ -509,6 +544,15 @@
   height: 100%;
   object-fit: cover;
 }
+.jp-bio-portrait > .default-avatar {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.jp-bio-portrait > .default-avatar > img {
+  position: relative;
+  z-index: 1;
+}
 .jp-bio-text {
   margin-bottom: calc(8 * var(--u));
 }
@@ -602,16 +646,11 @@
   color: var(--jp-ink);
   font-weight: 700;
 }
-.jp-xp-org {
+.jp-xp-title {
   margin: calc(2 * var(--u)) 0 calc(3 * var(--u));
   font-size: calc(25 * var(--u));
   font-weight: 750;
   line-height: 1.3;
-}
-.jp-xp-role {
-  color: var(--jp-deep);
-  font-size: calc(18 * var(--u));
-  font-weight: 700;
 }
 .jp-xp-contrib {
   margin-inline-start: calc(8 * var(--u));
@@ -642,11 +681,8 @@
   color: var(--jp-deep);
   white-space: nowrap;
 }
-.jp-xp-compact .jp-xp-org {
+.jp-xp-compact .jp-xp-title {
   font-size: calc(19 * var(--u));
-}
-.jp-xp-compact .jp-xp-role {
-  font-size: calc(16 * var(--u));
 }
 .jp-xp-cards {
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1571,8 +1607,10 @@
   background:
     radial-gradient(ellipse at 74% 22%, #e4deff80, transparent 52%),
     radial-gradient(ellipse at 22% 6%, #d9f85f1c, transparent 40%),
-    linear-gradient(to right, #6830db14 1px, transparent 1px) 0 0 / calc(56 * var(--u)) calc(56 * var(--u)),
-    linear-gradient(to bottom, #6830db14 1px, transparent 1px) 0 0 / calc(56 * var(--u)) calc(56 * var(--u));
+    linear-gradient(to right, #6830db14 1px, transparent 1px) 0 0 / calc(56 * var(--u))
+      calc(56 * var(--u)),
+    linear-gradient(to bottom, #6830db14 1px, transparent 1px) 0 0 / calc(56 * var(--u))
+      calc(56 * var(--u));
   mask-image: radial-gradient(ellipse at 50% 28%, #000 18%, transparent 78%);
   animation: jp-grid-drift 18s linear infinite;
 }

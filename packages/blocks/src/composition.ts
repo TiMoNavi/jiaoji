@@ -122,7 +122,11 @@ function bigrams(text: string): Set<string> {
 }
 
 /** 两段文字像不像：归一后相等、或者短的被长的包含（≥4 字）、或者字二元组的 Jaccard ≥ 0.75 */
-export function similar(a: string, b: string, t: CompositionConfig["similarity"] = DEFAULT_COMPOSITION.similarity): boolean {
+export function similar(
+  a: string,
+  b: string,
+  t: CompositionConfig["similarity"] = DEFAULT_COMPOSITION.similarity,
+): boolean {
   const x = normalize(a);
   const y = normalize(b);
   if (!x || !y) return false;
@@ -168,12 +172,17 @@ function walk(value: unknown, onImage: (key: string) => void, onLink: (key: stri
   if (typeof o.mediaId === "string") onImage(`media:${o.mediaId}`);
   else if (typeof o.src === "string") onImage(`src:${o.src}`);
   for (const [k, v] of Object.entries(o)) {
-    if ((k === "url" || k === "href") && typeof v === "string" && /^https?:\/\//i.test(v)) onLink(urlKey(v));
+    if ((k === "url" || k === "href") && typeof v === "string" && /^https?:\/\//i.test(v))
+      onLink(urlKey(v));
     else walk(v, onImage, onLink);
   }
 }
 
-function owners<K>(map: Map<K, Array<{ section: Section; fact: Fact }>>, key: K, entry: { section: Section; fact: Fact }) {
+function owners<K>(
+  map: Map<K, Array<{ section: Section; fact: Fact }>>,
+  key: K,
+  entry: { section: Section; fact: Fact },
+) {
   const list = map.get(key);
   if (list) list.push(entry);
   else map.set(key, [entry]);
@@ -202,7 +211,13 @@ export function checkComposition(
 
   // 1. cover 必须存在
   if (!sections.some((s) => s.node.type === "cover")) {
-    issues.push({ rule: "cover-required", severity: "error", message: "页面没有封面（cover）", blockIds: [], factIds: [] });
+    issues.push({
+      rule: "cover-required",
+      severity: "error",
+      message: "页面没有封面（cover）",
+      blockIds: [],
+      factIds: [],
+    });
   }
 
   // 2. 同一个语义槽位只放一份
@@ -222,7 +237,8 @@ export function checkComposition(
 
   // 3. 同一条事实只在一个地方展示
   const shown = new Map<string, Section[]>();
-  for (const s of sections) for (const f of s.facts) shown.set(f.id, [...(shown.get(f.id) ?? []), s]);
+  for (const s of sections)
+    for (const f of s.facts) shown.set(f.id, [...(shown.get(f.id) ?? []), s]);
   for (const [id, list] of shown) {
     if (list.length > 1) {
       issues.push({
@@ -249,7 +265,9 @@ export function checkComposition(
       const wordA = WORD_BLOCKS.has(a.section.node.type);
       const wordB = WORD_BLOCKS.has(b.section.node.type);
       if (wordA !== wordB) continue; // 词和长文本不比
-      const same = word ? wordsSimilar(a.fact.text, b.fact.text, cfg.similarity.wordContainMin) : similar(a.fact.text, b.fact.text, cfg.similarity);
+      const same = word
+        ? wordsSimilar(a.fact.text, b.fact.text, cfg.similarity.wordContainMin)
+        : similar(a.fact.text, b.fact.text, cfg.similarity);
       if (!same) continue;
       const key = [a.fact.id, b.fact.id].sort().join("|");
       if (seen.has(key)) continue;
@@ -277,14 +295,20 @@ export function checkComposition(
       (k) => !mineLinks.has(k) && (mineLinks.add(k), owners(links, k, e)),
     );
   }
-  for (const [kind, map] of [["dup-media", images], ["dup-link", links]] as const) {
+  for (const [kind, map] of [
+    ["dup-media", images],
+    ["dup-link", links],
+  ] as const) {
     for (const [key, list] of map) {
       const ids = [...new Set(list.map((e) => e.fact.id))];
       if (ids.length < 2) continue;
       issues.push({
         rule: kind,
         severity: "warn",
-        message: kind === "dup-media" ? `同一张图（${key.slice(0, 40)}）用在了 ${ids.length} 条事实里` : `同一个链接（${key.slice(0, 40)}）出现了 ${ids.length} 次`,
+        message:
+          kind === "dup-media"
+            ? `同一张图（${key.slice(0, 40)}）用在了 ${ids.length} 条事实里`
+            : `同一个链接（${key.slice(0, 40)}）出现了 ${ids.length} 次`,
         blockIds: [...new Set(list.map((e) => e.section.node.id))],
         factIds: ids,
         keep: list.slice().sort((a, b) => rank(b.fact) - rank(a.fact))[0]!.fact.id,

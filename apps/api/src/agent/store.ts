@@ -22,6 +22,20 @@ export function createAgentStore(db: Db) {
         .where(eq(conversations.id, id));
       return row?.module;
     },
+    async remove(id: string, userId: string) {
+      const [row] = await db
+        .update(conversations)
+        .set({ deletedAt: new Date(), updatedAt: new Date() })
+        .where(
+          and(
+            eq(conversations.id, id),
+            eq(conversations.userId, userId),
+            isNull(conversations.deletedAt),
+          ),
+        )
+        .returning({ id: conversations.id });
+      return Boolean(row);
+    },
     async begin(input: {
       conversationId: string;
       runId: string;

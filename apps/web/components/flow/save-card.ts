@@ -9,7 +9,8 @@ export function saveCardImage(data: ProfileData) {
   canvas.height = 720;
   const g = canvas.getContext("2d");
   if (!g) return false;
-  const font = (size: number, weight = 400) => `${weight} ${size}px "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif`;
+  const font = (size: number, weight = 400) =>
+    `${weight} ${size}px "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif`;
 
   g.fillStyle = "#fbfaff";
   g.fillRect(0, 0, 1280, 720);
@@ -79,7 +80,11 @@ export function saveCardImage(data: ProfileData) {
     if (g.measureText(lines[lines.length - 1] + char).width > 1080) lines.push("");
     lines[lines.length - 1] += char;
   }
-  lines.slice(0, 2).forEach((line, i) => g.fillText(i === 1 && lines.length > 2 ? `${line.slice(0, -1)}…` : line, 96, 408 + i * 78));
+  lines
+    .slice(0, 2)
+    .forEach((line, i) =>
+      g.fillText(i === 1 && lines.length > 2 ? `${line.slice(0, -1)}…` : line, 96, 408 + i * 78),
+    );
 
   g.fillStyle = "#8a85a8";
   g.font = font(24);

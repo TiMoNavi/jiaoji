@@ -29,9 +29,28 @@ export async function generateMetadata({
 
 export default function EventRoute({ params }: { params: Promise<{ code: string }> }) {
   return (
-    <Suspense fallback={<Message title="正在打开活动…" />}>
+    <Suspense fallback={<EventLoading />}>
       <EventContent params={params} />
     </Suspense>
+  );
+}
+
+function EventLoading() {
+  return (
+    <main className="ev ev-loading" aria-label="正在加载活动" aria-busy="true">
+      <div className="ev-loading-poster" />
+      <section className="ev-loading-content">
+        <div className="ev-loading-line ev-loading-short" />
+        <div className="ev-loading-line ev-loading-title" />
+        <div className="ev-loading-facts">
+          <div />
+          <div />
+        </div>
+        <div className="ev-loading-line" />
+        <div className="ev-loading-line" />
+        <p role="status">正在加载活动信息…</p>
+      </section>
+    </main>
   );
 }
 

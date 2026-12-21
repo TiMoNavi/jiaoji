@@ -16,16 +16,37 @@ export function ProfileOrbit({ activeSource }: { activeSource: string }) {
       <div className="profile-orbit__stage">
         <div className="profile-orbit__halo" aria-hidden />
         <div className="profile-orbit__ring profile-orbit__ring--inner" aria-hidden>
-          <span className="profile-orbit__satellite profile-orbit__satellite--top"><span className="profile-orbit__counter"><Sparkles /></span></span>
+          <span className="profile-orbit__satellite profile-orbit__satellite--top">
+            <span className="profile-orbit__counter">
+              <Sparkles />
+            </span>
+          </span>
           <span className="profile-orbit__light" />
         </div>
         <div className="profile-orbit__ring profile-orbit__ring--outer" aria-hidden>
-          <span className="profile-orbit__satellite profile-orbit__satellite--top"><span className="profile-orbit__counter" data-active={activeSource === "github"}><Code2 /></span></span>
-          <span className="profile-orbit__satellite profile-orbit__satellite--right"><span className="profile-orbit__counter" data-active={activeSource === "portfolio"}><Globe /></span></span>
-          <span className="profile-orbit__satellite profile-orbit__satellite--left"><span className="profile-orbit__counter" data-active={activeSource === "resume"}><FileText /></span></span>
+          <span className="profile-orbit__satellite profile-orbit__satellite--top">
+            <span className="profile-orbit__counter" data-active={activeSource === "github"}>
+              <Code2 />
+            </span>
+          </span>
+          <span className="profile-orbit__satellite profile-orbit__satellite--right">
+            <span className="profile-orbit__counter" data-active={activeSource === "portfolio"}>
+              <Globe />
+            </span>
+          </span>
+          <span className="profile-orbit__satellite profile-orbit__satellite--left">
+            <span className="profile-orbit__counter" data-active={activeSource === "resume"}>
+              <FileText />
+            </span>
+          </span>
         </div>
-        <div className="profile-orbit__companion"><AiCompanion className="h-auto w-full" /></div>
-        <span className="profile-orbit__thought">原来你还会这个！<Sparkles className="size-3.5 text-primary" aria-hidden /></span>
+        <div className="profile-orbit__companion">
+          <AiCompanion className="h-auto w-full" />
+        </div>
+        <span className="profile-orbit__thought">
+          原来你还会这个！
+          <Sparkles className="size-3.5 text-primary" aria-hidden />
+        </span>
       </div>
       <style>{`
         /* The rounded scene clips the whole illustration; clipping this inner

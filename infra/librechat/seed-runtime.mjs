@@ -160,9 +160,13 @@ if (process.env.JIAOJI_PROFILE_BUILDER === "1") {
       "ui_open_contact_settings",
     ].map((tool) => `${tool}_mcp_jiaoji-ui`),
     ...(process.env.JIAOJI_MATERIALS === "1"
-      ? ["material_list", "material_read", "material_fetch_link"].map(
-          (tool) => `${tool}_mcp_jiaoji-material`,
-        )
+      ? [
+          "material_list",
+          "material_read",
+          "material_fetch_link",
+          "material_describe_photo",
+          "material_request_avatar",
+        ].map((tool) => `${tool}_mcp_jiaoji-material`)
       : []),
   ];
   const existingProfile = (list.agents ?? list.data ?? list).find(
@@ -183,7 +187,10 @@ if (process.env.JIAOJI_PROFILE_BUILDER === "1") {
     },
     existingProfile ? "PATCH" : "POST",
   );
-  if (!profileAgentFinal.id || !profileTools.every((tool) => profileAgentFinal.tools?.includes(tool))) {
+  if (
+    !profileAgentFinal.id ||
+    !profileTools.every((tool) => profileAgentFinal.tools?.includes(tool))
+  ) {
     throw new Error("未能给画像 Agent 配置工具");
   }
 }
@@ -200,29 +207,31 @@ const genericPeopleAgent = await genericAgent(
 // 找人用 jiaoji-people-finder Skill 和 match.*、ui.* 推荐工具；否则仍用上面的通用助手。
 // 没接入时不要打开：工具列表里引用不存在的工具，LibreChat 会拒绝保存。
 let peopleAgent = genericPeopleAgent;
+let peopleSkillId;
+const peopleTools = [
+  "match_event_info",
+  "match_find",
+  "match_browse",
+  "match_get_person",
+  "match_ask_about",
+  "match_compare",
+  "match_feedback",
+  "match_introduce",
+]
+  .map((tool) => `${tool}_mcp_jiaoji-match`)
+  .concat(
+    [
+      "ui_ask_choice",
+      "ui_show_people",
+      "ui_open_person",
+      "ui_compare_people",
+      "ui_show_need",
+      "ui_show_shortlist",
+    ].map((tool) => `${tool}_mcp_jiaoji-ui`),
+  );
 if (process.env.JIAOJI_PEOPLE_MATCH === "1") {
-  const peopleSkillId = await importSkill("jiaoji-people-finder");
+  peopleSkillId = await importSkill("jiaoji-people-finder");
   const peopleName = "交集找人";
-  const peopleTools = [
-    "match_find",
-    "match_browse",
-    "match_get_person",
-    "match_ask_about",
-    "match_compare",
-    "match_feedback",
-    "match_introduce",
-  ]
-    .map((tool) => `${tool}_mcp_jiaoji-match`)
-    .concat(
-      [
-        "ui_ask_choice",
-        "ui_show_people",
-        "ui_open_person",
-        "ui_compare_people",
-        "ui_show_need",
-        "ui_show_shortlist",
-      ].map((tool) => `${tool}_mcp_jiaoji-ui`),
-    );
   const existingPeople = (list.agents ?? list.data ?? list).find(
     (item) => item.name === peopleName,
   );
@@ -245,6 +254,34 @@ if (process.env.JIAOJI_PEOPLE_MATCH === "1") {
     throw new Error("未能给找人 Agent 配置工具");
   }
 }
+// 活动事实问答仍由模型回答。复用完整找人工具集，避免 LibreChat 的单工具 Agent 返回 503。
+const factAgentName = "交集活动事实查询";
+const factTools = peopleTools;
+let factAgent;
+if (process.env.JIAOJI_PEOPLE_MATCH === "1") {
+  const existingFactAgent = (list.agents ?? list.data ?? list).find(
+    (item) => item.name === factAgentName,
+  );
+  factAgent = await request(
+    existingFactAgent ? `/api/agents/${existingFactAgent.id}` : "/api/agents",
+    {
+      name: factAgentName,
+      provider: "DeepSeek 官方",
+      model: "deepseek-flash",
+      model_parameters: {},
+      tools: factTools,
+      ...(process.env.JIAOJI_PEOPLE_MATCH === "1"
+        ? { skills_enabled: true, skills: [peopleSkillId] }
+        : {}),
+      instructions:
+        "你负责回答当前活动的事实问题。用户问时间、日期、地点、简介、报名人数或可推荐画像数时，必须调用 match_event_info_mcp_jiaoji-match 获取事实，然后用中文简洁作答。不要猜测。",
+    },
+    existingFactAgent ? "PATCH" : "POST",
+  );
+  if (!factAgent.id || !factTools.every((tool) => factAgent.tools?.includes(tool))) {
+    throw new Error("未能给活动事实查询 Agent 配置工具");
+  }
+}
 let key = env.match(/^LIBRECHAT_API_KEY=(.+)$/m)?.[1]?.trim();
 if (!key || key === "bootstrap") {
   ({ key } = await request("/api/api-keys", { name: "jiaoji-agent-runtime" }));
@@ -256,6 +293,7 @@ const settings = new Map([
   ["LIBRECHAT_EVENT_AGENT_ID", eventAgent.id],
   ["LIBRECHAT_PROFILE_AGENT_ID", profileAgentFinal.id],
   ["LIBRECHAT_PEOPLE_AGENT_ID", peopleAgent.id],
+  ...(factAgent ? [["LIBRECHAT_EVENT_FACT_AGENT_ID", factAgent.id]] : []),
 ]);
 const lines = env
   .trimEnd()
@@ -264,5 +302,5 @@ const lines = env
 for (const [name, value] of settings) lines.push(`${name}=${value}`);
 await writeFile(envFile, lines.join("\n") + "\n");
 console.info(
-  `回声 Agent、办活动 Agent${process.env.JIAOJI_PEOPLE_MATCH === "1" ? "、找人 Agent" : ""} 与服务密钥已写入本地运行时环境文件`,
+  `回声 Agent、办活动 Agent${process.env.JIAOJI_PEOPLE_MATCH === "1" ? "、找人 Agent 和活动事实查询 Agent" : "、活动事实查询 Agent"} 与服务密钥已写入本地运行时环境文件`,
 );

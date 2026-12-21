@@ -19,13 +19,18 @@ async function request(path, { method = "GET", body, token = "" } = {}) {
     signal: AbortSignal.timeout(30000),
   });
   const text = await response.text();
-  if (!response.ok) throw new Error(`${method} ${path}: HTTP ${response.status} ${text.slice(0, 300)}`);
+  if (!response.ok)
+    throw new Error(`${method} ${path}: HTTP ${response.status} ${text.slice(0, 300)}`);
   if (text.trimStart().startsWith("event:")) {
-    for (const event of text.trim().split(/\r?\n\r?\n/).reverse()) {
+    for (const event of text
+      .trim()
+      .split(/\r?\n\r?\n/)
+      .reverse()) {
       const data = event.split(/\r?\n/).find((line) => line.startsWith("data: "));
       if (!data) continue;
       const payload = JSON.parse(data.slice(6));
-      if (event.startsWith("event: error")) throw new Error(`${method} ${path}: ${payload.message ?? payload.error}`);
+      if (event.startsWith("event: error"))
+        throw new Error(`${method} ${path}: ${payload.message ?? payload.error}`);
       return payload;
     }
     throw new Error(`${method} ${path}: 响应为空`);
@@ -39,7 +44,8 @@ const { token } = await request("/api/auth/login", { method: "POST", body: crede
 // 导入 Skill：每轮自动载入（always-apply），不依赖模型自己去调用
 const skillName = "jiaoji-profile-builder";
 for (const skill of list(await request("/api/skills", { token }), "skills")) {
-  if (skill.name === skillName) await request(`/api/skills/${skill._id ?? skill.id}`, { method: "DELETE", token });
+  if (skill.name === skillName)
+    await request(`/api/skills/${skill._id ?? skill.id}`, { method: "DELETE", token });
 }
 const raw = await readFile(`/app/lab-skills/${skillName}/SKILL.md`, "utf8");
 const body = raw.replace(/^---\r?\n/u, "---\nalways-apply: true\n");
@@ -51,12 +57,22 @@ const skillId = skill._id ?? skill.id;
 if (!skillId) throw new Error(`导入后拿不到 Skill ID：${JSON.stringify(imported).slice(0, 300)}`);
 
 const toolNames = [
-  "profile_get_context", "profile_propose", "ui_ask", "ui_confirm_facts", "ui_show_preview",
-  "ui_set_stage", "ui_request_upload", "ui_open_contact_settings", "material_list", "material_read",
+  "profile_get_context",
+  "profile_propose",
+  "ui_ask",
+  "ui_confirm_facts",
+  "ui_show_preview",
+  "ui_set_stage",
+  "ui_request_upload",
+  "ui_open_contact_settings",
+  "material_list",
+  "material_read",
 ].map((name) => `${name}_mcp_lab`);
 
 const name = "画像访谈实验";
-const existing = list(await request("/api/agents", { token }), "agents").find((a) => a.name === name);
+const existing = list(await request("/api/agents", { token }), "agents").find(
+  (a) => a.name === name,
+);
 const agent = await request(existing ? `/api/agents/${existing.id}` : "/api/agents", {
   method: existing ? "PATCH" : "POST",
   token,
@@ -73,4 +89,6 @@ const agent = await request(existing ? `/api/agents/${existing.id}` : "/api/agen
       "你在一场线下活动里帮参与者做个人主页，按 jiaoji-profile-builder 技能进行。回复用中文。",
   },
 });
-console.info(JSON.stringify({ agentId: agent.id ?? agent.agent?.id, skillId, model, tools: toolNames.length }));
+console.info(
+  JSON.stringify({ agentId: agent.id ?? agent.agent?.id, skillId, model, tools: toolNames.length }),
+);

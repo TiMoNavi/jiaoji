@@ -1,7 +1,13 @@
 import type { Metadata } from "next";
 import { readFile } from "node:fs/promises";
 import { Suspense } from "react";
-import { ProfilePage, checkComposition, labDraftToProfile, type LabLens, type LabState } from "@jiaoji/blocks";
+import {
+  ProfilePage,
+  checkComposition,
+  labDraftToProfile,
+  type LabLens,
+  type LabState,
+} from "@jiaoji/blocks";
 import { filterProfile } from "@jiaoji/policy";
 import type { TemplateId } from "@jiaoji/schema";
 import "@jiaoji/motion/styles.css";
@@ -101,7 +107,10 @@ async function Lab({ searchParams }: { searchParams: Promise<Search> }) {
           </p>
         ))}
         {issues.map((i, k) => (
-          <p key={k} style={{ margin: "4px 0", color: i.severity === "error" ? "#ffb4b4" : "#ffe29a" }}>
+          <p
+            key={k}
+            style={{ margin: "4px 0", color: i.severity === "error" ? "#ffb4b4" : "#ffe29a" }}
+          >
             [{i.rule}] {i.message}
           </p>
         ))}

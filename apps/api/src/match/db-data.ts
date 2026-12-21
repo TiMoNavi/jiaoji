@@ -19,8 +19,10 @@ import {
   users,
 } from "@jiaoji/db";
 import type { Db } from "@jiaoji/db";
-import { canCite, usableFor } from "@jiaoji/policy";
+import { canCite, filterProfile, usableFor } from "@jiaoji/policy";
 import type { PolicyFact } from "@jiaoji/policy";
+import { createProfileService } from "../profile/service";
+import { AUDIENCE_RANK } from "@jiaoji/schema";
 import type { AgeBand, Viewer } from "@jiaoji/schema";
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import type { MatchData, PersonProfile } from "./service";
@@ -44,6 +46,7 @@ const asAgeBand = (value: string): AgeBand =>
   value === "under14" || value === "14to17" || value === "adult" ? value : "unknown";
 
 export function createDbMatchData(db: Db): MatchData {
+  const profiles = createProfileService(db);
   /** 本场的有效成员；读者自己不是有效成员时返回 null */
   async function activeMembers(eventId: string, viewerId: string): Promise<string[] | null> {
     const rows = await db
@@ -59,7 +62,12 @@ export function createDbMatchData(db: Db): MatchData {
     const out = new Map<string, Person>();
     if (ids.length === 0) return out;
     const people = await db
-      .select({ id: users.id, name: users.displayName, handle: users.handle, ageBand: users.ageBand })
+      .select({
+        id: users.id,
+        name: users.displayName,
+        handle: users.handle,
+        ageBand: users.ageBand,
+      })
       .from(users)
       .where(and(inArray(users.id, ids), eq(users.status, "active")));
     const granted = new Set(
@@ -80,17 +88,24 @@ export function createDbMatchData(db: Db): MatchData {
       .select()
       .from(profileHeads)
       .where(and(inArray(profileHeads.userId, ids), eq(profileHeads.scope, "global")));
-    const pubNo = new Map(heads.flatMap((h) => (h.publishedPubNo ? [[h.userId, h.publishedPubNo] as const] : [])));
+    const pubNo = new Map(
+      heads.flatMap((h) => (h.publishedPubNo ? [[h.userId, h.publishedPubNo] as const] : [])),
+    );
     const pubs = pubNo.size
       ? await db
-          .select()
+          .select({
+            userId: publications.userId,
+            pubNo: publications.pubNo,
+            factRevs: publications.factRevs,
+          })
           .from(publications)
-          .where(and(inArray(publications.userId, [...pubNo.keys()]), eq(publications.scope, "global")))
+          .where(
+            and(inArray(publications.userId, [...pubNo.keys()]), eq(publications.scope, "global")),
+          )
       : [];
+    const currentPubs = pubs.filter((p) => pubNo.get(p.userId) === p.pubNo);
     const frozen = new Map(
-      pubs
-        .filter((p) => pubNo.get(p.userId) === p.pubNo)
-        .map((p) => [p.userId, p.factRevs as Record<string, number>] as const),
+      currentPubs.map((p) => [p.userId, p.factRevs as Record<string, number>] as const),
     );
     const factIds = [...new Set([...frozen.values()].flatMap((revs) => Object.keys(revs)))];
     const rows = factIds.length
@@ -111,6 +126,11 @@ export function createDbMatchData(db: Db): MatchData {
         if (!current || current.userId !== person.id || current.status === "withdrawn") continue;
         if (current.blockType === "contact") continue;
         const snapshot = revision.get(`${id}#${rev}`);
+        const revisionAudience = snapshot?.audience ?? current.audience;
+        const audience =
+          AUDIENCE_RANK[current.audience] > AUDIENCE_RANK[revisionAudience]
+            ? current.audience
+            : revisionAudience;
         items.push({
           id,
           role: current.role as CardFact["role"],
@@ -118,7 +138,7 @@ export function createDbMatchData(db: Db): MatchData {
           text: snapshot?.text ?? current.text,
           data: snapshot?.data ?? current.data,
           policy: {
-            audience: snapshot?.audience ?? current.audience,
+            audience,
             aiUse: (snapshot?.aiUse ?? current.aiUse) as PolicyFact["aiUse"],
             eventId: current.eventId,
             status: current.status as PolicyFact["status"],
@@ -157,7 +177,9 @@ export function createDbMatchData(db: Db): MatchData {
     );
     const tags = person.facts.flatMap((f) => {
       const data = f.data as { kind?: string; tags?: unknown } | null;
-      return card.facts.some((c) => c.id === f.id) && data?.kind === "tags" && Array.isArray(data.tags)
+      return card.facts.some((c) => c.id === f.id) &&
+        data?.kind === "tags" &&
+        Array.isArray(data.tags)
         ? data.tags.filter((t): t is string => typeof t === "string")
         : [];
     });
@@ -198,12 +220,36 @@ export function createDbMatchData(db: Db): MatchData {
         .map(({ id, role, block, text }) => ({ id, role, block, text }));
       return mine.length > 0 ? { userId: viewerId, eventId, facts: mine } : null;
     },
-    async profile(eventId, viewerId, userId) {
+    async profile(eventId, viewerId, userId, view = "full") {
       const ids = await activeMembers(eventId, viewerId);
       if (!ids?.includes(userId)) return null;
       const person = (await loadPublished([userId])).get(userId);
-      if (!person) return null;
-      return profileOf(person, cardFor(eventId, viewerId, person));
+      if (!person?.matchConsent) return null;
+      const card = cardFor(eventId, viewerId, person);
+      if (!card.facts.length) return null;
+      const profile = profileOf(person, card);
+      if (view === "none") return profile;
+      const published = await profiles.published(userId);
+      if (!published) return null;
+      // 用户可见的发布页与模型可引用的匹配事实分别授权。
+      const page = filterProfile(
+        published,
+        { kind: "event", userId: viewerId, eventId },
+        { ownerAgeBand: person.ageBand, sharedEvent: true },
+      );
+      const blocks = page.layout.blocks.filter(
+        (b) =>
+          b.type !== "contact" && (view === "full" || b.type === "about" || b.type === "cover"),
+      );
+      const visibleIds = new Set(blocks.flatMap((b) => b.factIds));
+      return {
+        ...profile,
+        page: {
+          ...page,
+          layout: { ...page.layout, blocks },
+          facts: page.facts.filter((f) => visibleIds.has(f.id)),
+        },
+      };
     },
   };
 }

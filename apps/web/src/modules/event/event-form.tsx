@@ -8,6 +8,7 @@ import type { ReactNode } from "react";
 import { api, errorText } from "./api";
 import { checkForm, previewInfo, toFormState } from "./form-state";
 import type { FormState } from "./form-state";
+import { PosterBackground, usePosterBackground } from "./poster-background";
 import { Poster } from "./poster";
 
 const KINDS = [
@@ -52,6 +53,8 @@ export function EventForm({
   const [form, setForm] = useState<FormState>(() => toFormState(event));
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState({ text: "", failed: false });
+  const background = usePosterBackground();
+  const [createdId, setCreatedId] = useState<string>();
   const published = event?.status === "published";
 
   function set<K extends keyof FormState>(key: K, value: FormState[K]) {
@@ -70,12 +73,13 @@ export function EventForm({
     }
     setBusy(true);
     try {
-      let saved = event
-        ? await api<OwnedEvent>(`/events/${event.id}`, "PATCH", edit)
+      const id = event?.id ?? createdId;
+      let saved = id
+        ? await api<OwnedEvent>(`/events/${id}`, "PATCH", edit)
         : await api<OwnedEvent>("/events", "POST", edit);
+      if (!id) setCreatedId(saved.id);
+      saved = await background.save(saved);
       if (publish) {
-        // 草稿已经存下了，发布失败时也要让页面知道它的存在
-        onSaved(saved);
         saved = await api<OwnedEvent>(`/events/${saved.id}/publish`, "POST");
       }
       onSaved(saved);
@@ -88,6 +92,15 @@ export function EventForm({
   }
 
   function applySuggestion(draft: EventSuggestion) {
+    const kindLabel = (kind: FormState["kind"]) =>
+      KINDS.find(([value]) => value === kind)?.[1] ?? "其他";
+    const confirmation = [
+      "确认把这份 AI 建议写入活动草稿吗？",
+      `活动名称：${form.title || "（空）"} → ${draft.title}`,
+      `活动类型：${kindLabel(form.kind)} → ${kindLabel(draft.kind)}`,
+      "确认后仍可在表单里继续修改，发布前会再次由你确认。",
+    ].join("\n");
+    if (!window.confirm(confirmation)) return;
     setForm((current) => ({
       ...current,
       title: draft.title,
@@ -311,11 +324,16 @@ export function EventForm({
         )}
         <div className="ap-buttons">
           {!published && (
-            <button type="button" className="ev-ghost" disabled={busy} onClick={() => save(false)}>
+            <button
+              type="button"
+              className="ev-ghost"
+              disabled={busy || background.processing}
+              onClick={() => save(false)}
+            >
               保存草稿
             </button>
           )}
-          <button type="submit" className="ev-primary" disabled={busy}>
+          <button type="submit" className="ev-primary" disabled={busy || background.processing}>
             {busy ? "保存中…" : published ? "保存修改" : "发布活动"}
           </button>
         </div>
@@ -326,12 +344,20 @@ export function EventForm({
         <div className="ap-poster">
           <Poster
             id="preview"
+            eventId={event?.id}
+            posterId={event?.settings.poster_id}
+            preview={background.preview}
             info={previewInfo(form)}
             code={event?.code ?? null}
             // 有邀请码说明数据来自接口，这时一定在浏览器里
             url={event?.code ? `${window.location.origin}/e/${event.code}` : null}
           />
         </div>
+        <PosterBackground
+          background={background}
+          hasImage={!!event?.settings.poster_id}
+          disabled={busy}
+        />
       </aside>
     </div>
   );

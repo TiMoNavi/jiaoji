@@ -37,7 +37,9 @@ export const ProposeOp = z
       /** event = 只属于当前活动（seeking 积木默认就是 event） */
       scope: z.enum(["global", "event"]).optional(),
       /** AI 只能收紧受众（例如敏感信息设为 owner），不能放宽；放宽只能由人操作 */
-      audience: Audience.optional().describe("一般不要填，服务端有默认的可见范围。只有本人明确说“这条只给某些人看”时才收紧，并带上他的原话 quote；没有原话会被忽略"),
+      audience: Audience.optional().describe(
+        "一般不要填，服务端有默认的可见范围。只有本人明确说“这条只给某些人看”时才收紧，并带上他的原话 quote；没有原话会被忽略",
+      ),
       ai_use: z.array(AiUse).optional(),
       /** 同一次调用中后续操作引用这条新事实用的临时 ID */
       ref: TempId.optional(),
@@ -67,7 +69,11 @@ export const ProposeOp = z
       reason: z.string().max(200).optional(),
     }),
     /** 把本人在 ui.ask 卡片上点中的选项原样写入（origin 记为 picked，直接生效） */
-    z.object({ op: z.literal("pick"), card: z.string().max(60), choices: z.array(z.string().max(40)).min(1).max(8) }),
+    z.object({
+      op: z.literal("pick"),
+      card: z.string().max(60),
+      choices: z.array(z.string().max(40)).min(1).max(8),
+    }),
     /** 本人在对话里明确说“对”之后标成已确认；界面上点“对”时由服务端直接完成，模型一般不需要调用 */
     z.object({ op: z.literal("confirm"), fact: FactRef }),
     z.object({
@@ -176,7 +182,8 @@ export const profileGetContext = defineTool({
   namespace: "profile",
   status: "stable",
   sideEffect: "none",
-  description: "读取活动信息、镜头配置、当前阶段、清单进度、是否老用户、这一页现在够不够发（readiness），以及本人交过的资料（materials：状态和开头一段正文）。对方说刚传了东西，就再调一次。",
+  description:
+    "读取活动信息、镜头配置、当前阶段、清单进度、是否老用户、这一页现在够不够发（readiness），以及本人交过的资料（materials：状态和开头一段正文）。对方说刚传了东西，就再调一次。",
   input: z.object({}),
   output: z.object({
     event: EventContext.nullable(),
@@ -186,10 +193,27 @@ export const profileGetContext = defineTool({
     checklist: ChecklistState,
     returning_user: z.boolean(),
     /** 这一页现在够不够发（只看已确认的内容）：thin 很少 / fair 能看 / good 够用 */
-    readiness: z.object({ level: z.enum(["thin", "fair", "good"]), missing: z.array(z.string()), thin: z.array(z.string()), message: z.string() }).optional(),
+    readiness: z
+      .object({
+        level: z.enum(["thin", "fair", "good"]),
+        missing: z.array(z.string()),
+        thin: z.array(z.string()),
+        message: z.string(),
+      })
+      .optional(),
     /** 本人交过的资料：状态和开头一段正文（联系方式已是占位符）。读完整份用 material.read */
     materials: z
-      .array(z.object({ id: z.string(), kind: z.string(), title: z.string().optional(), url: z.string().optional(), status: z.string(), chunks: z.number(), excerpt: z.string().optional() }))
+      .array(
+        z.object({
+          id: z.string(),
+          kind: z.string(),
+          title: z.string().optional(),
+          url: z.string().optional(),
+          status: z.string(),
+          chunks: z.number(),
+          excerpt: z.string().optional(),
+        }),
+      )
       .default([]),
   }),
 });

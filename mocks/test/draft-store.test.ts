@@ -36,10 +36,17 @@ describe("DraftStore / profile.* 工具桩", () => {
     const store = createMockStore();
     const { result } = store.propose("amber", {
       ops: [
-        { op: "add", origin: "said", block: "offers", text: "x", value: { nope: 1 }, src: { kind: "user_edit" } },
         {
           op: "add",
-            origin: "said",
+          origin: "said",
+          block: "offers",
+          text: "x",
+          value: { nope: 1 },
+          src: { kind: "user_edit" },
+        },
+        {
+          op: "add",
+          origin: "said",
           block: "interests",
           text: "攀岩",
           value: { title: "攀岩" },
@@ -57,7 +64,7 @@ describe("DraftStore / profile.* 工具桩", () => {
       ops: [
         {
           op: "add",
-            origin: "said",
+          origin: "said",
           block: "interests",
           text: "x",
           value: { title: "冥想" },

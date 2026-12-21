@@ -22,7 +22,7 @@ import { AppError } from "../app";
 import type { ApiModule } from "../app";
 import type { EventDrafter } from "./draft";
 import type { ObjectStore } from "../storage";
-import { createPlazaService } from "./plaza";
+import { createPlazaService, imageType } from "./plaza";
 import { createEventRead, createEventService } from "./service";
 import { createEventTools } from "./tools";
 
@@ -48,7 +48,7 @@ export function createEventModule(
     objects,
   }: { clock?: () => Date; drafter?: EventDrafter; objects?: ObjectStore } = {},
 ) {
-  const service = createEventService(db, clock);
+  const service = createEventService(db, clock, objects);
   const plaza = createPlazaService(db, { clock, objects });
   const drafted = new Map<string, number[]>();
 
@@ -67,8 +67,22 @@ export function createEventModule(
     return userId;
   }
 
+  function requestOrigin(c: Context) {
+    const requestUrl = new URL(c.req.url);
+    const forwardedProto = c.req.header("X-Forwarded-Proto")?.split(",")[0]?.trim();
+    const forwardedHost = c.req.header("X-Forwarded-Host")?.split(",")[0]?.trim();
+    const protocol =
+      forwardedProto === "https" || forwardedProto === "http"
+        ? forwardedProto
+        : requestUrl.protocol.slice(0, -1);
+    return `${protocol}://${forwardedHost || requestUrl.host}`;
+  }
+
   async function writer(c: Context) {
-    if (c.req.header("Origin") !== origin) throw new AppError("forbidden", "请从本站页面提交");
+    const requestOriginHeader = c.req.header("Origin");
+    if (requestOriginHeader !== origin && requestOriginHeader !== requestOrigin(c)) {
+      throw new AppError("forbidden", "请从本站页面提交");
+    }
     return signedIn(c);
   }
 
@@ -116,7 +130,7 @@ export function createEventModule(
     });
     for (const path of ["/events", "/events/*", "/invites/*"]) {
       api.use(path, (c, next) =>
-        c.req.method === "POST" && /\/events\/[^/]+\/images$/.test(c.req.path)
+        c.req.method === "POST" && /\/events\/[^/]+\/(?:images|poster)$/.test(c.req.path)
           ? imageLimit(c, next)
           : limit(c, next),
       );
@@ -156,7 +170,38 @@ export function createEventModule(
           ),
         );
       if (!conversation?.eventId) throw new AppError("not_found", "这场对话还没有开始起草活动");
-      return c.json(await service.get(userId, conversation.eventId));
+      return c.json(await service.chat(userId, conversation.eventId, id.data));
+    });
+    api.post("/events/:id/conversation", async (c) =>
+      c.json(await service.openChat(await writer(c), eventId(c))),
+    );
+    api.post("/events/:id/conversation/:conversationId/review", async (c) => {
+      const userId = await writer(c);
+      const decision = await body(c, z.object({ id: Uuid, apply: z.boolean() }));
+      return c.json(await service.chat(userId, eventId(c), pathId(c, "conversationId"), decision));
+    });
+    api.post("/events/:id/poster", async (c) => {
+      const userId = await writer(c);
+      const bytes = new Uint8Array(await c.req.arrayBuffer());
+      if (bytes.length > POST_IMAGE_BYTES)
+        throw new AppError("payload_too_large", "图片太大了，请换一张小一点的");
+      const contentType = imageType(bytes);
+      if (!contentType) throw new AppError("validation_failed", "请选择 JPEG、PNG 或 WebP 图片");
+      return c.json(await service.replacePoster(userId, eventId(c), { bytes, contentType }));
+    });
+    api.delete("/events/:id/poster", async (c) =>
+      c.json(await service.replacePoster(await writer(c), eventId(c))),
+    );
+    async function poster(c: Context, source: Parameters<typeof service.poster>[1]) {
+      const image = await service.poster(pathId(c, "posterId"), source);
+      return c.body(Buffer.from(image.bytes), 200, {
+        "Content-Type": image.contentType,
+        "X-Content-Type-Options": "nosniff",
+      });
+    }
+    api.get("/invites/:code/poster/:posterId", (c) => poster(c, { code: c.req.param("code") }));
+    api.get("/events/:id/poster/:posterId", async (c) => {
+      return poster(c, { eventId: eventId(c), userId: await signedIn(c) });
     });
     api.get("/events/:id", async (c) => c.json(await service.get(await signedIn(c), eventId(c))));
     api.patch("/events/:id", async (c) => {

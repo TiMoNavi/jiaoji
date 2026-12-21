@@ -112,7 +112,6 @@
       "block": "experience",
       "text": "社区手册测试，参与访客走查",
       "data": {
-        "organization": "社区展陈组（虚构）",
         "title": "访客走查",
         "details": []
       },
@@ -132,7 +131,6 @@
       "block": "experience",
       "text": "为工坊设计志愿者流程",
       "data": {
-        "organization": "城南工坊（虚构）",
         "title": "志愿者流程",
         "details": []
       },

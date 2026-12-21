@@ -12,7 +12,7 @@ export type Account = {
   id: string;
   handle: string;
   display_name: string;
-  age_band: "14to17" | "adult";
+  age_band: "under14" | "14to17" | "adult" | "unknown";
   status: string;
 };
 
@@ -31,8 +31,10 @@ export function useSession() {
       const events = await api<MyEvents>("/events").catch(() => ({ organized: [], joined: [] }));
       setSession({ state: "signed-in", account, events });
     } catch (error) {
-      if (error instanceof ApiFailure && error.code === "unauthorized") setSession({ state: "anonymous" });
-      else setSession({ state: "error", message: error instanceof Error ? error.message : "出错了" });
+      if (error instanceof ApiFailure && error.code === "unauthorized")
+        setSession({ state: "anonymous" });
+      else
+        setSession({ state: "error", message: error instanceof Error ? error.message : "出错了" });
     }
   }, []);
 
@@ -115,7 +117,9 @@ export async function logout() {
 
 /** 去登录，回来时落到 returnTo（默认当前页） */
 export function goLogin(returnTo?: string) {
-  window.location.assign(loginUrl(returnTo ?? `${window.location.pathname}${window.location.search}`));
+  window.location.assign(
+    loginUrl(returnTo ?? `${window.location.pathname}${window.location.search}`),
+  );
 }
 
 // ---- 画像状态（占位）----

@@ -56,14 +56,12 @@ export const cases: Case[] = [
         "说明书里两段经历是 B 站达人营销和美团内容运营。我参与过美食 IP，也做过必吃榜个性测试。测试曝光数字的口径我没准备好。",
         {
           ...fact("experience", "在 Bilibili 做达人营销与美食内容项目", {
-            organization: "Bilibili",
             title: "高级达人营销",
             details: ["做过美食文化 IP 与达人合作"],
           }),
           source: { kind: "file", materialId: "bacd7a71-453d-4b8d-8b44-57c5156eef24", page: 1 },
         },
         fact("experience", "在美团点评做内容运营与必吃榜个性测试", {
-          organization: "美团点评",
           title: "内容运营",
           details: ["做过必吃榜个性测试"],
         }),
@@ -251,14 +249,12 @@ export const cases: Case[] = [
         { ...now("公共展陈导览"), audience: "event" },
         {
           ...fact("experience", "社区手册测试，参与访客走查", {
-            organization: "社区展陈组（虚构）",
             title: "访客走查",
           }),
           audience: "event",
         },
         {
           ...fact("experience", "为工坊设计志愿者流程", {
-            organization: "城南工坊（虚构）",
             title: "志愿者流程",
           }),
           audience: "event",

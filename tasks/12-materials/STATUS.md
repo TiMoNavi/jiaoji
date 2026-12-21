@@ -22,7 +22,7 @@
 ## 阻塞与待决
 
 - 本机网络默认把 GitHub 解析到保留地址段，抓取器会拒绝这类地址。真实 GitHub 验证使用单独核对的公网 DNS 答案。部署工作进程时应配置可返回真实公网地址的 DNS。
-- 浏览器直传需要在 S3 服务配置允许应用来源请求的 CORS。解析器和 ClamAV 启动条件见 [解析器 README](../../apps/parser/README.md)。
+- 浏览器跨域直传时，S3 服务需配置允许应用来源请求的 CORS。同源反代可直接转发签名 POST。解析器和 ClamAV 启动条件见 [解析器 README](../../apps/parser/README.md)。
 
 ## 对其他任务的请求
 
@@ -31,6 +31,18 @@
 
 ## 交接说明
 
+- 2026-12-18 修复正式站上传仍指向预览 IP 的问题。切换域名时同步更新 API 的 `S3_UPLOAD_ENDPOINT` 为网站 HTTPS 地址（不含桶名），保留服务端内网 `S3_ENDPOINT`，重启 API。已用 Chromium 经正式站同源入口上传 PNG 和 JPEG，均返回 204，读回的大小、类型及 SHA-256 一致，测试对象已删除。
+
 - 用 `createMaterialRuntime(db, env, githubIdentity?)` 初始化服务。将 `createMaterialModule(service, authenticate)` 注册到 API。认证回调接收 `Request`，返回 `{ userId, ageBand? }` 或 `null`。启动工作进程时设置 `MATERIAL_WORKER_ENABLED=1`。
 - API 和 Worker 共用 `MATERIAL_PARSER_URL`、`MATERIAL_PARSER_TOKEN`、`MATERIAL_REDACTION_KEY`（64 位十六进制字符）、`REDIS_URL`、`DATABASE_URL`、`S3_ENDPOINT`、`S3_BUCKET`、`S3_ACCESS_KEY_ID`、`S3_SECRET_ACCESS_KEY`。可选 `S3_UPLOAD_ENDPOINT`、`MATERIAL_PROFILE_URL`、`GITHUB_API_TOKEN`、`MATERIAL_VISION_URL` 和 `MATERIAL_VISION_TOKEN`。
 - 上传走 `POST /api/materials/uploads`，客户端把返回的 `upload.fields` 放进 multipart 表单，最后加上 `file`。传完后调用 `POST /api/materials/{id}/complete`。登记外链走 `POST /api/materials/links`。
+
+
+## 2026-12-18 · 仓库和简历一起提交
+
+签发上传表单只代表预留了材料记录。文件和图片在工作进程接手前只向上传者返回，不进入 material.list 和 profile.get_context。空白文档解析失败。用 Chromium 上传生成的测试 PDF，经同源存储、真实解析服务和隔离数据库，已通过 material.read 核实正文。
+
+
+## 2026-12-18 · 访谈头像
+
+画像访谈通过 `material.request_avatar` 发送 `ui.confirm_avatar` 预览，用户点击后才写入账号头像。照片描述不可用时仍可预览和更换。

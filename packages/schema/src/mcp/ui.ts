@@ -298,6 +298,17 @@ export const UiDirective = z
     }),
     z.object({
       directive_id: z.string(),
+      tool: z.literal("ui.confirm_avatar"),
+      args: z.object({
+        material_id: Uuid,
+        conversation_id: Uuid,
+        filename: z.string().max(200),
+        description: z.string().max(240).optional(),
+        face_count: z.number().int().nonnegative(),
+      }),
+    }),
+    z.object({
+      directive_id: z.string(),
       tool: z.literal("ui.focus_block"),
       args: UiFocusBlockArgs,
     }),
@@ -359,7 +370,9 @@ export const UiDirective = z
                 label: z.string(),
                 description: z.string().optional(),
                 recommended: z.boolean().optional(),
-                preview: z.object({ fact: z.string().optional(), text: z.string().optional() }).optional(),
+                preview: z
+                  .object({ fact: z.string().optional(), text: z.string().optional() })
+                  .optional(),
                 /** 点了会写进页面的那句话（界面显示“点了会写进页面：……”） */
                 writes_text: z.string().optional(),
               }),
@@ -374,7 +387,14 @@ export const UiDirective = z
       args: z.object({
         card_id: z.string(),
         prompt: z.string().optional(),
-        items: z.array(z.object({ fact: z.string(), block: z.string(), text: z.string(), quote: z.string().optional() })),
+        items: z.array(
+          z.object({
+            fact: z.string(),
+            block: z.string(),
+            text: z.string(),
+            quote: z.string().optional(),
+          }),
+        ),
       }),
     }),
     z.object({

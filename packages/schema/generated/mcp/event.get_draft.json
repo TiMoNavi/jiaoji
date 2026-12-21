@@ -3,7 +3,7 @@
   "namespace": "event",
   "status": "stable",
   "sideEffect": "none",
-  "description": "读取这场对话里正在起草的活动：已经写了什么、发布前还缺什么。第一次调用时自动新建一份空草稿。每次开口前先读一遍。",
+  "description": "读取本场活动及待确认的修改。published 表示已经发布，pending_changes 表示有待确认修改，has_poster_background 表示已上传海报背景。第一次调用时自动新建一份空草稿。每次开口前先读一遍。",
   "inputSchema": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "type": "object",
@@ -24,6 +24,12 @@
           "draft",
           "published"
         ]
+      },
+      "pending_changes": {
+        "type": "boolean"
+      },
+      "has_poster_background": {
+        "type": "boolean"
       },
       "kind": {
         "$ref": "#/$defs/EventKind"

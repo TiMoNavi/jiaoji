@@ -171,8 +171,7 @@ const expNoumena = fact("experience", {
     period: "2026 至今",
     start: "2026",
     location: "上海",
-    organization: "Noumena",
-    title: "AI 转型专家",
+    title: "AI 转型专家 @ Noumena",
     details: [
       "融资公关：公司对外发声的出口，融资通稿、媒体计划、CEO 播客、技术联创访谈，自己拉 CEO、CTO 写官网。",
     ],
@@ -188,8 +187,7 @@ const expBili = fact("experience", {
     period: "2025–2026",
     start: "2025",
     location: "上海",
-    organization: "Bilibili",
-    title: "高级达人营销",
+    title: "高级达人营销 @ Bilibili",
     details: [
       [
         "操盘「跟着老高吃东西」美食文化 IP，",
@@ -213,8 +211,7 @@ const expMeituan = fact("experience", {
     period: "2024–2025",
     start: "2024",
     location: "上海",
-    organization: "美团点评",
-    title: "内容运营",
+    title: "内容运营 @ 美团点评",
     details: [
       [
         "操盘「风味小城出道计划」小城出行 IP，拉动话题下 ",
@@ -235,8 +232,7 @@ const expTiktal = fact("experience", {
     period: "2023–2024",
     start: "2023",
     location: "伦敦",
-    organization: "TIKTAL",
-    title: "出海达人营销",
+    title: "出海达人营销 @ TIKTAL",
     details: [
       "APAC 市场 0→1 冷启动，通过 LinkedIn / X / Reddit / 线下展会多渠道商业拓展。",
       "操盘元气森林、TEMU、Pop Mart、PetSmart 等百万美元级 KA 战役。",
@@ -252,8 +248,7 @@ const expCbs = fact("experience", {
     period: "2022",
     start: "2022",
     location: "圣地亚哥",
-    organization: "CBS News 8 · TEGNA",
-    title: "Digital Marketing Intern",
+    title: "Digital Marketing Intern @ CBS News 8 · TEGNA",
     contribution: "member",
     details: [
       "Web & app ad modules at CBS News 8. Twitter / Meta campaigns drove 100k+ flow. Operated Comic-Con + Pride coverage.",
@@ -265,8 +260,7 @@ const expUsc = fact("experience", {
   role: "evidence",
   text: "PandaPal 联合创始人 + USC Annenberg 数字媒体硕士：搭建海外学生社群",
   data: {
-    organization: "PandaPal 创始人 + USC Annenberg 数字媒体硕士",
-    title: "联合创始人",
+    title: "联合创始人 @ PandaPal 创始人 + USC Annenberg 数字媒体硕士",
     contribution: "core",
     details: [
       [

@@ -29,7 +29,16 @@ export type TextRevealProps = {
   className?: string;
 };
 
-export function TextReveal({ text, by = "word", stagger = 40, delay = 0, duration = 700, as: Tag = "p", once = true, className }: TextRevealProps) {
+export function TextReveal({
+  text,
+  by = "word",
+  stagger = 40,
+  delay = 0,
+  duration = 700,
+  as: Tag = "p",
+  once = true,
+  className,
+}: TextRevealProps) {
   const ref = useRef<HTMLElement>(null);
   const { paused } = useMotionPreference();
   const [shown, setShown] = useState(false);

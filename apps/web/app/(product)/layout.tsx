@@ -4,8 +4,18 @@ import "./product.css";
 import "./cards.css";
 import "./polish.css";
 
-const body = localFont({ src: "../fonts/inter-latin.woff2", variable: "--font-body", weight: "400 700", display: "swap" });
-const display = localFont({ src: "../fonts/bricolage-grotesque-latin.woff2", variable: "--font-display", weight: "500 700", display: "swap" });
+const body = localFont({
+  src: "../fonts/inter-latin.woff2",
+  variable: "--font-body",
+  weight: "400 700",
+  display: "swap",
+});
+const display = localFont({
+  src: "../fonts/bricolage-grotesque-latin.woff2",
+  variable: "--font-display",
+  weight: "500 700",
+  display: "swap",
+});
 
 export const metadata: Metadata = {
   title: "交集｜和 AI 聊出你的画像",

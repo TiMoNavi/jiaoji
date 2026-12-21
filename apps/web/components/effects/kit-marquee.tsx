@@ -8,8 +8,18 @@ import { useMotionPreference } from "@/components/motion-preference";
  * on the browser compositor. Native playback controls retain the exact position
  * across React motion-preference changes, hover, and offscreen/hidden-tab pauses.
  */
-export function KitMarquee({ children, speed = 26, reverse = false, phase = 0, className = "" }: {
-  children: ReactNode; speed?: number; reverse?: boolean; phase?: number; className?: string;
+export function KitMarquee({
+  children,
+  speed = 26,
+  reverse = false,
+  phase = 0,
+  className = "",
+}: {
+  children: ReactNode;
+  speed?: number;
+  reverse?: boolean;
+  phase?: number;
+  className?: string;
 }) {
   const root = useRef<HTMLDivElement>(null);
   const group = useRef<HTMLDivElement>(null);
@@ -36,22 +46,33 @@ export function KitMarquee({ children, speed = 26, reverse = false, phase = 0, c
       if (!distance || Math.abs(distance - lastWidth) < 1) return;
       lastWidth = distance;
       playback.current?.cancel();
-      const duration = distance / speed * 1000;
-      playback.current = strip.animate([
-        { transform: "translateX(" + (reverse ? -distance : 0) + "px)" },
-        { transform: "translateX(" + (reverse ? 0 : -distance) + "px)" },
-      ], { easing: "linear", duration, iterations: Infinity });
+      const duration = (distance / speed) * 1000;
+      playback.current = strip.animate(
+        [
+          { transform: "translateX(" + (reverse ? -distance : 0) + "px)" },
+          { transform: "translateX(" + (reverse ? 0 : -distance) + "px)" },
+        ],
+        { easing: "linear", duration, iterations: Infinity },
+      );
       playback.current.currentTime = duration * phase;
       playback.current.playbackRate = rate.current;
       sync();
     };
     const resize = new ResizeObserver(measure);
     resize.observe(content);
-    const observer = new IntersectionObserver(([entry]) => { onScreen.current = entry.isIntersecting; sync(); });
+    const observer = new IntersectionObserver(([entry]) => {
+      onScreen.current = entry.isIntersecting;
+      sync();
+    });
     observer.observe(node);
     document.addEventListener("visibilitychange", sync);
     measure();
-    return () => { resize.disconnect(); observer.disconnect(); playback.current?.cancel(); document.removeEventListener("visibilitychange", sync); };
+    return () => {
+      resize.disconnect();
+      observer.disconnect();
+      playback.current?.cancel();
+      document.removeEventListener("visibilitychange", sync);
+    };
   }, [speed, reverse, phase]);
 
   useLayoutEffect(() => {
@@ -63,15 +84,24 @@ export function KitMarquee({ children, speed = 26, reverse = false, phase = 0, c
   }, [paused]);
 
   const changeSpeed = (slow: boolean) => {
-    rate.current = slow ? .16 : 1;
+    rate.current = slow ? 0.16 : 1;
     if (playback.current) playback.current.playbackRate = rate.current;
   };
 
   return (
-    <div ref={root} className={className} onMouseEnter={() => changeSpeed(true)} onMouseLeave={() => changeSpeed(false)}>
+    <div
+      ref={root}
+      className={className}
+      onMouseEnter={() => changeSpeed(true)}
+      onMouseLeave={() => changeSpeed(false)}
+    >
       <div ref={track} className="hero-lane-track">
-        <div ref={group} className="hero-lane-group">{children}</div>
-        <div className="hero-lane-group" aria-hidden="true">{children}</div>
+        <div ref={group} className="hero-lane-group">
+          {children}
+        </div>
+        <div className="hero-lane-group" aria-hidden="true">
+          {children}
+        </div>
       </div>
     </div>
   );

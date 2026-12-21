@@ -5,7 +5,11 @@ import type { ProfileData } from "./profile-data";
 /** 圆头像。没有照片的人用名字的最后一个字。 */
 export function Avatar({ data, size }: { data: ProfileData; size: number }) {
   return (
-    <span className="tp-face" style={{ width: size, height: size, fontSize: size * 0.42 }} aria-hidden>
+    <span
+      className="tp-face"
+      style={{ width: size, height: size, fontSize: size * 0.42 }}
+      aria-hidden
+    >
       {data.avatar ? (
         // åç imgï¼固定尺寸的演示头像
         <img src={data.avatar} alt="" width={size} height={size} />
@@ -33,7 +37,17 @@ export function MatchCard({ data, headline, onClick, tabIndex }: Props) {
   const keywords = [...new Set([data.role, ...data.tags])].filter(Boolean).slice(0, 3);
   const Tag = onClick ? "button" : "div";
   return (
-    <Tag className="tp-card" {...(onClick ? { type: "button" as const, onClick, tabIndex, "aria-label": `${data.name}：${line}，看 TA 的画像` } : {})}>
+    <Tag
+      className="tp-card"
+      {...(onClick
+        ? {
+            type: "button" as const,
+            onClick,
+            tabIndex,
+            "aria-label": `${data.name}：${line}，看 TA 的画像`,
+          }
+        : {})}
+    >
       <span className="tp-card-head">
         <Avatar data={data} size={44} />
         <span className="tp-card-who">

@@ -12,8 +12,10 @@ import { createUiTools } from "../mcp/ui";
 import { createGateway, delegate, revoke, sameSecret } from "../mcp/gateway";
 import type { AgentTool } from "../mcp/gateway";
 import { createLibreChat } from "./librechat";
+import { isEventFactQuestion } from "./event-question";
+import { AssistantOutputFilter, sanitizeAssistantOutput } from "./output";
 import { redactContacts } from "./privacy";
-import { appendEvent, eventsAfter, releaseTurn, turnLock } from "./replay";
+import { appendEvent, eventsAfter, latestEventId, releaseTurn, turnLock } from "./replay";
 import { createAgentStore } from "./store";
 
 export type Authenticate = (request: Request) => Promise<string | null>;
@@ -46,7 +48,8 @@ export async function createAgentRuntime(
    * 每种对话用自己的 Agent：办活动挂 jiaoji-event-planner Skill 和 event 工具；
    * 画像、找人先用通用助手（还没有正式的画像 Skill 和推荐工具）。哪个没配就沿用默认的。
    */
-  const agentFor = (module: string | undefined) =>
+  const agentFor = (module: string | undefined, eventFacts = false) =>
+    (module === "people" && eventFacts && env.LIBRECHAT_EVENT_FACT_AGENT_ID) ||
     (module === "event" && env.LIBRECHAT_EVENT_AGENT_ID) ||
     (module === "profile" && env.LIBRECHAT_PROFILE_AGENT_ID) ||
     (module === "people" && env.LIBRECHAT_PEOPLE_AGENT_ID) ||
@@ -141,11 +144,12 @@ export async function createAgentRuntime(
     let answer = "";
     let finish: Extract<SseEvent, { type: "message.done" }>["data"]["finish_reason"] = "stop";
     try {
+      const eventQuestion = module === "people" && isEventFactQuestion(content.text);
       const turn = await store.begin({
         conversationId: id,
         runId,
         messageId: randomUUID(),
-        model: agentFor(module),
+        model: agentFor(module, eventQuestion),
         content: content.text,
       });
       seq = turn.seq;
@@ -164,22 +168,58 @@ export async function createAgentRuntime(
         });
       }
       await delegate(redis, runId, { userId, conversationId: id, turn: seq });
+      const output = new AssistantOutputFilter();
+      const emit = async (text: string) => {
+        const visible = output.push(text);
+        if (!visible) return;
+        answer += visible;
+        await appendEvent(redis, id, {
+          type: "message.delta",
+          data: { message_id: messageId, delta: visible },
+        });
+      };
+      const messages = [
+        ...(eventQuestion
+          ? [
+              {
+                role: "system" as const,
+                content:
+                  "当前用户询问的是本场活动的事实。必须先调用 match_event_info_mcp_jiaoji-match，拿到工具返回后再用中文简短回答。不得用 match.find、match.browse 或记忆代替。工具失败时，明确说明查询失败，不得编造或声称没有工具。",
+              },
+            ]
+          : []),
+        ...turn.context,
+        { role: "user" as const, content: content.text },
+      ];
       for await (const delta of callAgent(
-        agentFor(module),
+        agentFor(module, eventQuestion),
         runId,
-        [...turn.context, { role: "user", content: content.text }],
+        messages,
         AbortSignal.timeout(TURN_TIMEOUT_MS),
       )) {
-        if (delta.text) {
-          answer += delta.text;
-          await appendEvent(redis, id, {
-            type: "message.delta",
-            data: { message_id: messageId, delta: delta.text },
-          });
-        }
+        if (delta.text) await emit(delta.text);
         if (delta.finish) finish = delta.finish;
       }
-    } catch {
+      const tail = output.flush();
+      if (tail) {
+        answer += tail;
+        await appendEvent(redis, id, {
+          type: "message.delta",
+          data: { message_id: messageId, delta: tail },
+        });
+      }
+      if (!answer.trim() && module === "profile") {
+        answer = "我们继续聊刚才的话题。你可以直接告诉我你的想法。";
+        await appendEvent(redis, id, {
+          type: "message.delta",
+          data: { message_id: messageId, delta: answer },
+        });
+      }
+    } catch (error) {
+      console.warn(
+        "Agent 本轮执行失败",
+        error instanceof Error ? error.message : "未知错误",
+      );
       finish = "error";
     } finally {
       await revoke(redis, runId).catch(() => undefined);
@@ -190,7 +230,7 @@ export async function createAgentRuntime(
             runId,
             messageId,
             seq: seq + 1,
-            content: redactContacts(answer).text,
+            content: redactContacts(sanitizeAssistantOutput(answer)).text,
             status: finish === "error" ? "failed" : "completed",
           });
         }
@@ -215,6 +255,11 @@ export async function createAgentRuntime(
   }
 
   function register(api: Hono) {
+    api.delete("/conversations/:id", async (c) => {
+      const { userId, id } = await identify(c);
+      if (!(await store.remove(id, userId))) throw new AppError("not_found", "找不到此对话");
+      return c.body(null, 204);
+    });
     api.use(
       "/conversations/:id/turns",
       bodyLimit({
@@ -231,7 +276,7 @@ export async function createAgentRuntime(
       if (typeof value !== "string" || !value.trim() || value.length > 8000) {
         throw new AppError("validation_failed", "请输入 1 至 8000 字符的消息");
       }
-      const after = cursor(c);
+      const requestedCursor = c.req.header("Last-Event-ID") === undefined ? undefined : cursor(c);
       const asked = body && typeof body === "object" && "module" in body ? body.module : undefined;
       if (asked !== undefined && asked !== "profile" && asked !== "event" && asked !== "people") {
         throw new AppError("validation_failed", "module 只能是 profile、event 或 people");
@@ -243,6 +288,13 @@ export async function createAgentRuntime(
       const messageId = randomUUID();
       if (!(await redis.set(turnLock(id), runId, { NX: true, EX: TURN_LOCK_SECONDS }))) {
         throw new AppError("conflict", "此对话已有一轮正在运行");
+      }
+      let after: number;
+      try {
+        after = requestedCursor ?? (await latestEventId(redis, id));
+      } catch (error) {
+        await releaseTurn(redis, id, runId);
+        throw error;
       }
       void runTurn(id, userId, runId, redactContacts(value), messageId, module).catch(() => {
         console.warn("Agent 本轮状态写入失败");

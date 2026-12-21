@@ -1,8 +1,20 @@
 import { randomBytes, randomUUID, createDecipheriv } from "node:crypto";
 import { beforeAll, afterAll, describe, expect, it, vi } from "vitest";
 import { createTestDb } from "@jiaoji/db/testing";
-import { materialRedactions, outbox, users } from "@jiaoji/db";
+import {
+  conversations,
+  materials,
+  media,
+  userAvatars,
+  materialRedactions,
+  outbox,
+  users,
+} from "@jiaoji/db";
 import type { Db } from "@jiaoji/db";
+import { eq } from "drizzle-orm";
+import { createInterviewAvatar } from "../src/me/interview-avatar";
+import { createMeModule } from "../src/me";
+import { UiDirective } from "@jiaoji/schema";
 import { createApp } from "../src/app";
 import { createMaterialModule, createMaterialService, createMaterialTools } from "../src/materials";
 import { createMaterialRedactor, sha256 } from "../src/materials/files";
@@ -60,6 +72,7 @@ describe("材料路由与工具", () => {
   const owner = { userId: randomUUID() };
   const other = { userId: randomUUID() };
   const upload = Buffer.from("%PDF-test fixture");
+  const objects = new Map<string, Buffer>();
   const queue: { id: string }[] = [];
   let service: ReturnType<typeof createMaterialService>;
 
@@ -69,7 +82,7 @@ describe("材料路由与工具", () => {
       { id: owner.userId, displayName: "材料所有者", ageBand: "adult" },
       { id: other.userId, displayName: "其他人", ageBand: "adult" },
     ]);
-    const objects = new Map<string, Buffer>();
+    objects.clear();
     service = createMaterialService({
       db: testDb as unknown as Db,
       redactionKey: randomBytes(32),
@@ -131,6 +144,9 @@ describe("材料路由与工具", () => {
     expect(submitted.status).toBe(201);
     const { material } = (await submitted.json()) as { material: { id: string } };
     const { id } = material;
+    // 签发了表单却没有上传文件时，浏览器仍能查状态，助手不能声称已收到。
+    expect(await service.list(owner)).toContainEqual(expect.objectContaining({ id }));
+    expect((await service.list(owner, true)).some((m) => m.id === id)).toBe(false);
     expect(
       (
         await app.request(`/api/materials/${id}/complete`, {
@@ -183,5 +199,74 @@ describe("材料路由与工具", () => {
       ok: false,
       reason: "blocked",
     });
+  });
+
+  it("访谈只展示本人选中的照片，确认时重新校验来源、会话和材料后才更换头像", async () => {
+    const id = randomUUID(),
+      conversationId = randomUUID(),
+      origin = "https://example.org";
+    const db = testDb as unknown as Db;
+    const auth = async () => owner.userId;
+    const me = createMeModule(db, auth, origin, { contactKey: randomBytes(32).toString("hex") });
+    const avatar = createInterviewAvatar(
+      db,
+      auth,
+      origin,
+      async (userId, id) => service.avatarImage({ userId }, id),
+      me.setAvatar,
+    );
+    const { app } = createApp([me.register, avatar.register]);
+    await db
+      .insert(conversations)
+      .values({ userId: owner.userId, id: conversationId, module: "profile" });
+    await db.insert(materials).values([
+      { id, userId: owner.userId, kind: "photo", status: "parsing", title: "photo.jpg" },
+      { userId: other.userId, kind: "photo", status: "ready", title: "photo.jpg" },
+    ]);
+    const key = `media/${id}/small.webp`;
+    const bytes = Buffer.from("RIFF0000WEBPtest");
+    objects.set(key, bytes);
+    await db
+      .insert(media)
+      .values({
+        materialId: id,
+        moderation: "pending",
+        variants: { variants: [{ width: 320, key }] },
+      });
+    const select = { conversation_id: conversationId, material_id: id };
+    const save = (source = origin) =>
+      app.request("/api/me/avatar/material", {
+        method: "POST",
+        headers: { Origin: source, "Content-Type": "application/json" },
+        body: JSON.stringify(select),
+      });
+    expect((await save()).status).toBe(409);
+    await db.update(materials).set({ status: "ready" }).where(eq(materials.id, id));
+    await expect(service.avatarImage(other, id)).rejects.toMatchObject({ code: "not_found" });
+    const emitUi = vi.fn(
+      async (d: unknown) =>
+        UiDirective.parse({ ...(d as object), directive_id: randomUUID() }).directive_id,
+    );
+    await avatar.tool.run({ ...owner, conversationId, turn: 1 }, { id }, { emitUi });
+    expect(emitUi).toHaveBeenCalledWith(
+      expect.objectContaining({ tool: "ui.confirm_avatar", args: expect.objectContaining(select) }),
+    );
+    const preview = await app.request(
+      `/api/me/avatar/material/${id}?conversation_id=${conversationId}`,
+    );
+    expect(Buffer.from(await preview.arrayBuffer())).toEqual(bytes);
+    expect((await save("https://other.example.org")).status).toBe(403);
+    expect(await db.select().from(userAvatars)).toHaveLength(0);
+    expect((await save()).status).toBe(200);
+    expect(Buffer.from((await db.select().from(userAvatars))[0]!.bytes)).toEqual(bytes);
+    await db.update(media).set({ moderation: "reject" }).where(eq(media.materialId, id));
+    expect((await save()).status).toBe(403);
+    await db.update(materials).set({ status: "withdrawn" }).where(eq(materials.id, id));
+    expect((await save()).status).toBe(404);
+    await db
+      .update(conversations)
+      .set({ deletedAt: new Date() })
+      .where(eq(conversations.id, conversationId));
+    expect((await save()).status).toBe(403);
   });
 });

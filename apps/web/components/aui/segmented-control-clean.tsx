@@ -83,7 +83,9 @@ export function SegmentedControl<T extends string = string>({
   // Unknown sizes and variants fall back to the defaults
   const size = sizeProp === "sm" || sizeProp === "lg" ? sizeProp : "md";
   const variant = variantProp === "tray" || variantProp === "underline" ? variantProp : "buttons";
-  const [inner, setInner] = useState<T | undefined>(() => defaultValue ?? options.find((o) => !o.disabled)?.value);
+  const [inner, setInner] = useState<T | undefined>(
+    () => defaultValue ?? options.find((o) => !o.disabled)?.value,
+  );
   const current = value !== undefined ? value : inner;
 
   const root = useRef<HTMLDivElement>(null);
@@ -96,9 +98,16 @@ export function SegmentedControl<T extends string = string>({
   const gliding = useRef(false);
   const glideTimer = useRef(0);
   const placed = useRef<T | undefined>(undefined);
-  const press = useRef<{ id: number; touch: boolean; drag: boolean; x: number; moved: boolean } | null>(null);
+  const press = useRef<{
+    id: number;
+    touch: boolean;
+    drag: boolean;
+    x: number;
+    moved: boolean;
+  } | null>(null);
 
-  const buttons = () => Array.from(track.current?.querySelectorAll<HTMLElement>(":scope > .ui-segc__opt") ?? []);
+  const buttons = () =>
+    Array.from(track.current?.querySelectorAll<HTMLElement>(":scope > .ui-segc__opt") ?? []);
   const activeIndex = options.findIndex((o) => o.value === current);
   const tabbable = activeIndex >= 0 ? activeIndex : options.findIndex((o) => !o.disabled);
 
@@ -218,7 +227,8 @@ export function SegmentedControl<T extends string = string>({
     place(!first);
     reveal(!first);
     const t = track.current;
-    if (!first && t && t.contains(document.activeElement)) buttons()[activeIndex]?.focus({ preventScroll: true });
+    if (!first && t && t.contains(document.activeElement))
+      buttons()[activeIndex]?.focus({ preventScroll: true });
   }, [current]);
 
   useEffect(() => () => clearTimeout(glideTimer.current), []);
@@ -359,7 +369,12 @@ export function SegmentedControl<T extends string = string>({
               >
                 <span className="ui-segc__content">
                   {o.icon && (
-                    <span className="ui-segc__icon" onErrorCapture={(e) => ((e.target as HTMLElement).style.visibility = "hidden")}>
+                    <span
+                      className="ui-segc__icon"
+                      onErrorCapture={(e) =>
+                        ((e.target as HTMLElement).style.visibility = "hidden")
+                      }
+                    >
                       {o.icon}
                     </span>
                   )}
@@ -385,9 +400,9 @@ export function SegmentedControl<T extends string = string>({
   );
 }
 
-
 /** 1284 → "1,284"; NaN and Infinity show nothing */
-const countText = (c: number | string | undefined) => (typeof c === "number" ? (Number.isFinite(c) ? c.toLocaleString("en-US") : null) : c);
+const countText = (c: number | string | undefined) =>
+  typeof c === "number" ? (Number.isFinite(c) ? c.toLocaleString("en-US") : null) : c;
 
 const css = /* css */ `
 /* Animatable custom properties: the equal segment width and the soft edges glide too */

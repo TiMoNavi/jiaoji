@@ -81,6 +81,46 @@ describe("对话里起草活动的工具", () => {
     expect(result.draft.kind).toBe("casual");
   });
 
+  it("草稿的活动类型先进入预览，主办方确认后才保存", async () => {
+    const { owner, userId, conversationId } = await chat(["想办个读书会"]);
+    const result = await propose(owner, [
+      { field: "title", value: "周末读书会", origin: "ai" },
+      { field: "kind", value: "academic", origin: "ai" },
+    ]);
+    expect(result.rejected).toEqual([]);
+    expect(result.draft.info.title).toBe("周末读书会");
+    expect(result.draft.kind).toBe("academic");
+    expect(result.draft.pending_changes).toBe(true);
+
+    const preview = (await (
+      await app.request(`${origin}/api/events/by-conversation/${conversationId}`, {
+        headers: { "X-Test-User": userId },
+      })
+    ).json()) as { id: string; pending?: { id: string }; kind: string };
+    expect(preview.kind).toBe("academic");
+    expect(preview.pending).toBeDefined();
+
+    const before = await app.request(`${origin}/api/events/${result.draft.event_id}`, {
+      headers: { "X-Test-User": userId },
+    });
+    expect(((await before.json()) as { kind: string }).kind).toBe("custom");
+
+    const confirmed = await app.request(
+      `${origin}/api/events/${result.draft.event_id}/conversation/${conversationId}/review`,
+      {
+        method: "POST",
+        headers: {
+          Origin: origin,
+          "X-Test-User": userId,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ id: preview.pending!.id, apply: true }),
+      },
+    );
+    expect(confirmed.status).toBe(200);
+    expect(((await confirmed.json()) as { kind: string }).kind).toBe("academic");
+  });
+
   it("事实不能由 AI 编：没有原话、原话对不上，都会被拒绝", async () => {
     const { owner } = await chat(["想在杭州办个读书会，下周六下午两点"]);
     const result = await propose(owner, [
@@ -238,5 +278,99 @@ describe("对话里起草活动的工具", () => {
     expect(
       (await app.request(`${origin}/api/events/by-conversation/${conversationId}`)).status,
     ).toBe(401);
+  });
+  it("发布后的对话先生成待确认修改，确认后更新原活动", async () => {
+    const quote = "读书会，2027年3月20日下午两点到五点，在杭州西湖边";
+    const { owner, userId } = await chat([quote]);
+    const draft = await draftOf(owner);
+    const initial = await propose(owner, [
+      { field: "title", value: "周末读书会", origin: "ai" },
+      { field: "description", value: "带一本书来聊聊。", origin: "ai" },
+      { field: "starts_at", value: "2027-03-20T14:00:00+08:00", origin: "said", quote },
+      { field: "ends_at", value: "2027-03-20T17:00:00+08:00", origin: "said", quote },
+      { field: "location", value: "杭州西湖边", origin: "said", quote },
+    ]);
+    expect(initial.rejected).toEqual([]);
+    const publish = await app.request(`${origin}/api/events/${draft.event_id}/publish`, {
+      method: "POST",
+      headers: { Origin: origin, "X-Test-User": userId },
+    });
+    expect(publish.status).toBe(200);
+    const changed = await propose(owner, [
+      { field: "title", value: "杭州周末读书会", origin: "ai" },
+    ]);
+    expect(changed.rejected).toEqual([]);
+    expect(changed.draft.status).toBe("published");
+    expect(changed.draft.info.title).toBe("杭州周末读书会");
+    const event = (await (
+      await app.request(`${origin}/api/events/${draft.event_id}`, {
+        headers: { "X-Test-User": userId },
+      })
+    ).json()) as { info: { title: string }; code: string };
+    expect(event.info.title).toBe("周末读书会");
+    const review = (await (
+      await app.request(`${origin}/api/events/by-conversation/${owner.conversationId}`, {
+        headers: { "X-Test-User": userId },
+      })
+    ).json()) as { pending?: { id: string } };
+    expect(review.pending).toBeDefined();
+    const confirmed = await app.request(
+      `${origin}/api/events/${draft.event_id}/conversation/${owner.conversationId}/review`,
+      {
+        method: "POST",
+        headers: { Origin: origin, "X-Test-User": userId, "Content-Type": "application/json" },
+        body: JSON.stringify({ id: review.pending!.id, apply: true }),
+      },
+    );
+    expect(confirmed.status).toBe(200);
+    expect(((await confirmed.json()) as { info: { title: string } }).info.title).toBe(
+      "杭州周末读书会",
+    );
+    const anotherOwner = await chat([quote]);
+    const anotherDraft = await draftOf(anotherOwner.owner);
+    const initialAgain = await propose(anotherOwner.owner, [
+      { field: "title", value: "周末读书会", origin: "ai" },
+      { field: "description", value: "带一本书来聊聊。", origin: "ai" },
+      { field: "starts_at", value: "2027-03-20T14:00:00+08:00", origin: "said", quote },
+      { field: "ends_at", value: "2027-03-20T17:00:00+08:00", origin: "said", quote },
+      { field: "location", value: "杭州西湖边", origin: "said", quote },
+    ]);
+    expect(initialAgain.rejected).toEqual([]);
+    const publishedAgain = await app.request(
+      `${origin}/api/events/${anotherDraft.event_id}/publish`,
+      {
+        method: "POST",
+        headers: { Origin: origin, "X-Test-User": anotherOwner.userId },
+      },
+    );
+    expect(publishedAgain.status).toBe(200);
+    const pendingAgain = await propose(anotherOwner.owner, [
+      { field: "title", value: "新标题", origin: "ai" },
+    ]);
+    const pendingView = (await (
+      await app.request(`${origin}/api/events/by-conversation/${anotherOwner.conversationId}`, {
+        headers: { "X-Test-User": anotherOwner.userId },
+      })
+    ).json()) as { pending?: { id: string } };
+    const discarded = await app.request(
+      `${origin}/api/events/${anotherDraft.event_id}/conversation/${anotherOwner.conversationId}/review`,
+      {
+        method: "POST",
+        headers: {
+          Origin: origin,
+          "X-Test-User": anotherOwner.userId,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ id: pendingView.pending!.id, apply: false }),
+      },
+    );
+    expect(discarded.status).toBe(200);
+    const afterDiscard = (await (
+      await app.request(`${origin}/api/events/by-conversation/${anotherOwner.conversationId}`, {
+        headers: { "X-Test-User": anotherOwner.userId },
+      })
+    ).json()) as { pending?: { id: string }; info: { title: string } };
+    expect(afterDiscard.pending).toBeUndefined();
+    expect(afterDiscard.info.title).toBe("周末读书会");
   });
 });

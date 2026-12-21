@@ -1,5 +1,9 @@
 # 22 · 画像 Skill、标杆画像与评测 · 进度
 
+## 2026-12-18 · 经历字段调整
+
+访谈不再收集单位，教育经历可省略校名。已同步积木字典与实验台。
+
 > 由负责本任务的会话维护。每次停下前更新。任务书见 [README.md](README.md)。
 
 ## 状态
@@ -76,6 +80,8 @@
 - 新注册 8 个 P2 积木：`education`、`awards`、`languages`、`publications`、`talks`、`repos`、`bookshelf`、`places`（见 `packages/schema/CHANGELOG.md`）。Skill 的积木字典（`references/blocks.md`）已重新生成；学术镜头的论文可以改用 `publications`。
 
 ## 交接说明
+
+- 2026-12-18：头像更换由访谈发出带照片预览的确认卡，本人点击才会执行；Skill 说明照片理解边界、头像与 cover 的区别和工具调用规则。真实模型读图效果仍需在登录状态下实测。
 
 - 从 [评测工具说明](../../tools/eval-profile/README.md) 复跑，更新样例时复核报告和期望视图。
 - 20、23 可先用虚构标杆做渲染或演示。Amber 样例仅用于私有评测。

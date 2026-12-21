@@ -10,17 +10,26 @@ export class ApiFailure extends Error {
   }
 }
 
-export async function api<T>(path: string, method = "GET", body?: unknown): Promise<T> {
+export async function api<T>(
+  path: string,
+  method = "GET",
+  body?: unknown,
+  signal?: AbortSignal,
+): Promise<T> {
   let response: Response;
   try {
     response = await fetch(`/api${path}`, {
       method,
+      signal,
       cache: "no-store",
       ...(body === undefined
         ? {}
-        : { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
+        : body instanceof Blob
+          ? { body }
+          : { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
     });
   } catch {
+    if (signal?.aborted) throw new ApiFailure("network", "请求超时，请稍后重试");
     throw new ApiFailure("network", "网络连接失败，请稍后再试");
   }
   if (response.status === 204) return undefined as T;
@@ -35,7 +44,7 @@ export async function api<T>(path: string, method = "GET", body?: unknown): Prom
 }
 
 export function loginUrl(returnTo: string) {
-  return `/api/auth/login?return_to=${encodeURIComponent(returnTo)}`;
+  return `/login?return_to=${encodeURIComponent(returnTo)}`;
 }
 
 export function errorText(error: unknown) {

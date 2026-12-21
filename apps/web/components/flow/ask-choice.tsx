@@ -12,7 +12,21 @@ import { ChatContext } from "./chat-context";
 
 export type Option = { title: string; summary?: string };
 
-export function ChoiceQuestion({ turn, options, multi, max = 3, ownHint, answer }: { turn: number; options: Option[]; multi?: boolean; max?: number; ownHint: string; answer?: string }) {
+export function ChoiceQuestion({
+  turn,
+  options,
+  multi,
+  max = 3,
+  ownHint,
+  answer,
+}: {
+  turn: number;
+  options: Option[];
+  multi?: boolean;
+  max?: number;
+  ownHint: string;
+  answer?: string;
+}) {
   const { turn: now, waiting, send } = useContext(ChatContext);
   const live = now === turn && !waiting;
   const [picked, setPicked] = useState<number[]>([]);
@@ -58,14 +72,28 @@ export function ChoiceQuestion({ turn, options, multi, max = 3, ownHint, answer 
   }
 
   return (
-    <section className="tp-ask" role="group" aria-label="选择题" onKeyDown={onKey} data-idle={!live || undefined}>
+    <section
+      className="tp-ask"
+      role="group"
+      aria-label="选择题"
+      onKeyDown={onKey}
+      data-idle={!live || undefined}
+    >
       <header>
         <b>{multi ? `选 1 到 ${max} 个` : "选一个"}</b>
         <span>数字键也行，或者自己写</span>
       </header>
       <div role="listbox" aria-multiselectable={multi}>
         {options.map((o, i) => (
-          <button key={o.title} type="button" role="option" aria-selected={picked.includes(i)} data-on={picked.includes(i) || undefined} disabled={!live} onClick={() => choose(i)}>
+          <button
+            key={o.title}
+            type="button"
+            role="option"
+            aria-selected={picked.includes(i)}
+            data-on={picked.includes(i) || undefined}
+            disabled={!live}
+            onClick={() => choose(i)}
+          >
             <kbd>{i + 1}</kbd>
             <span>
               <b>{o.title}</b>
@@ -75,7 +103,15 @@ export function ChoiceQuestion({ turn, options, multi, max = 3, ownHint, answer 
           </button>
         ))}
         {extra.map((text) => (
-          <button key={text} type="button" role="option" aria-selected data-on onClick={() => setExtra((e) => e.filter((x) => x !== text))} title="再点一下去掉">
+          <button
+            key={text}
+            type="button"
+            role="option"
+            aria-selected
+            data-on
+            onClick={() => setExtra((e) => e.filter((x) => x !== text))}
+            title="再点一下去掉"
+          >
             <kbd>
               <PencilLine aria-hidden />
             </kbd>
@@ -101,13 +137,23 @@ export function ChoiceQuestion({ turn, options, multi, max = 3, ownHint, answer 
             addOwn();
           }}
         />
-        <button type="button" aria-label="加上这一条" disabled={!own.trim() || !live} onClick={addOwn}>
+        <button
+          type="button"
+          aria-label="加上这一条"
+          disabled={!own.trim() || !live}
+          onClick={addOwn}
+        >
           <CornerDownLeft aria-hidden />
         </button>
       </div>
       {multi && (
         <footer>
-          <button type="button" className="tp-ask-go" disabled={!live || count === 0} onClick={() => submit([...picked.map((i) => options[i].title), ...extra])}>
+          <button
+            type="button"
+            className="tp-ask-go"
+            disabled={!live || count === 0}
+            onClick={() => submit([...picked.map((i) => options[i].title), ...extra])}
+          >
             就这些{count > 0 && `（${count}）`}
           </button>
         </footer>

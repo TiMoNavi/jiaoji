@@ -4,7 +4,16 @@ import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import {
-  BLOCKS, STAGES, advanceStage, checklist, compactFact, eventById, load, newId, save, validateValue,
+  BLOCKS,
+  STAGES,
+  advanceStage,
+  checklist,
+  compactFact,
+  eventById,
+  load,
+  newId,
+  save,
+  validateValue,
 } from "./state.mjs";
 import { latestUserMessageAt, quoteIsVerbatim } from "./quotes.mjs";
 import { materialList, materialRead } from "./materials.mjs";
@@ -12,7 +21,7 @@ import { materialList, materialRead } from "./materials.mjs";
 const FIELD_GUIDE = `各积木的 value 字段（* 为必填）：
 - cover：headline*（一句话定位 ≤160）、motto、intro（开场段落 ≤400）
 - about：四选一 {kind:"now", position*（现在在做什么 ≤120）, title, paragraphs:[…]}；{kind:"info", label*, value*}；{kind:"tags", tags*:[…]}；{kind:"motto", motto*}
-- experience：organization*、title*（职位或角色）、period、start、end（YYYY 或 YYYY-MM）、location、details:[…]、resources（这段经历让本人能提供的资源或帮助 ≤300）、contribution
+- experience：title*（职位或角色）、period、start、end（YYYY 或 YYYY-MM）、location、details:[…]、resources（这段经历让本人能提供的资源或帮助 ≤300）、contribution
 - projects：title*、note（≤120）、description（≤500）、href、stack:[…]、contribution、stage
 - offers（能给，别人可以来找本人帮的忙）：title*（≤80）、description、backedBy:[支撑它的经历或作品的 id 或本次调用里的 ref]
 - purpose（这次来）：statement*（≤120，用本人的口吻写他为什么来、关心什么、想弄明白或体验什么）、topics:[想聊的话题，≤3 个，每个 ≤40]
@@ -25,12 +34,14 @@ contribution 只能是 individual / lead / core / member / contributor；stage �
 const tools = [
   {
     name: "material_list",
-    description: "列出对方上传过的材料（文件名、file_id、类型、大小）。对方说传了简历或作品时先调用这个，再用 material_read 读取。",
+    description:
+      "列出对方上传过的材料（文件名、file_id、类型、大小）。对方说传了简历或作品时先调用这个，再用 material_read 读取。",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
   },
   {
     name: "material_read",
-    description: "读取一份上传材料的正文（PDF、Word、PPT、Excel、Markdown、文本）。联系方式已替换成占位符，读到的内容照常用来写草稿，但占位符不写进页面。读不出来时会告诉你原因，这时请对方把内容粘贴到对话里。",
+    description:
+      "读取一份上传材料的正文（PDF、Word、PPT、Excel、Markdown、文本）。联系方式已替换成占位符，读到的内容照常用来写草稿，但占位符不写进页面。读不出来时会告诉你原因，这时请对方把内容粘贴到对话里。",
     inputSchema: {
       type: "object",
       properties: { file_id: { type: "string", description: "material_list 返回的 file_id" } },
@@ -121,7 +132,8 @@ ${FIELD_GUIDE}`,
                     },
                     writes: {
                       type: "object",
-                      description: "点了这个选项就写进页面的一条：{block, value, text}，字段同 profile_propose 的 add；offers 可在 value.backedBy 里写经历 id",
+                      description:
+                        "点了这个选项就写进页面的一条：{block, value, text}，字段同 profile_propose 的 add；offers 可在 value.backedBy 里写经历 id",
                       properties: {
                         block: { type: "string", enum: Object.keys(BLOCKS) },
                         value: { type: "object" },
@@ -173,7 +185,11 @@ ${FIELD_GUIDE}`,
   },
   {
     name: "ui_set_stage",
-    description: `切换页面顶部显示的阶段：${STAGES.filter((s) => s.id !== "publish").map((s) => `${s.id}（${s.label}）`).join("、")}。可以来回切换。进入 review 时会检查清单，缺必需项会被拒绝并告诉你缺什么；对方明确说要先看稿时带上 user_asked:true。发布只能由本人在界面上点，不能切到 publish。`,
+    description: `切换页面顶部显示的阶段：${STAGES.filter((s) => s.id !== "publish")
+      .map((s) => `${s.id}（${s.label}）`)
+      .join(
+        "、",
+      )}。可以来回切换。进入 review 时会检查清单，缺必需项会被拒绝并告诉你缺什么；对方明确说要先看稿时带上 user_asked:true。发布只能由本人在界面上点，不能切到 publish。`,
     inputSchema: {
       type: "object",
       properties: {
@@ -191,7 +207,9 @@ ${FIELD_GUIDE}`,
       type: "object",
       properties: {
         kinds: {
-          type: "array", minItems: 1, maxItems: 3,
+          type: "array",
+          minItems: 1,
+          maxItems: 3,
           items: { type: "string", enum: ["file", "link", "photo"] },
         },
         hint: { type: "string", description: "≤120 字，可选" },
@@ -224,8 +242,13 @@ function context(state) {
   const event = eventById(state.eventId);
   return {
     event: {
-      name: event.name, type: event.lens, summary: event.summary, audience: event.audience,
-      organizer_note: event.organizer_note, phases: event.phases, style: event.style,
+      name: event.name,
+      type: event.lens,
+      summary: event.summary,
+      audience: event.audience,
+      organizer_note: event.organizer_note,
+      phases: event.phases,
+      style: event.style,
     },
     stage: state.stage,
     stages: STAGES.map((s) => `${s.id}（${s.label}）`),
@@ -241,7 +264,9 @@ const EVIDENCE_BLOCKS = ["experience", "projects", "featured"];
 /** “能给”是在替本人对别人做承诺（x-role: offer），只有本人点选或确认过才生效。
  *  看的是这一次写入有没有碰到 offer 角色的内容：offers 积木，或经历里的 resources。 */
 const touchesOffer = (block, before, after) =>
-  block === "offers" ? JSON.stringify(before) !== JSON.stringify(after) : Boolean(after?.resources) && after.resources !== before?.resources;
+  block === "offers"
+    ? JSON.stringify(before) !== JSON.stringify(after)
+    : Boolean(after?.resources) && after.resources !== before?.resources;
 
 /** 写入后的确认状态：本人原话核对得上、或本人在卡片上点选的，直接生效；其余等本人确认。 */
 async function settle(fact, origin, quote, offerTouched) {
@@ -264,8 +289,13 @@ function addFact(state, { block, value, text, origin, quote, scope }) {
   const errors = validateValue(block, value);
   if (errors.length) throw new Error(errors.join("；"));
   const fact = {
-    id: newId("f"), block, value, text: text.trim().slice(0, 500), origin,
-    quote: quote?.slice(0, 200), confirmed: origin !== "inferred",
+    id: newId("f"),
+    block,
+    value,
+    text: text.trim().slice(0, 500),
+    origin,
+    quote: quote?.slice(0, 200),
+    confirmed: origin !== "inferred",
     scope: block === "purpose" ? "event" : (scope ?? "global"),
     createdAt: new Date().toISOString(),
   };
@@ -282,7 +312,10 @@ async function propose(state, ops) {
   const byId = (id) => state.facts.find((f) => f.id === (refs.get(id) ?? id));
   const pendingBackedBy = [];
   const report = (fact, extra = {}) => ({
-    ok: true, id: fact.id, ...(fact.confirmed ? {} : { needs_confirm: true }), ...extra,
+    ok: true,
+    id: fact.id,
+    ...(fact.confirmed ? {} : { needs_confirm: true }),
+    ...extra,
   });
 
   for (const op of ops) {
@@ -291,20 +324,37 @@ async function propose(state, ops) {
         if (!op.text?.trim()) throw new Error("add 需要 text");
         if (!op.origin) throw new Error("add 需要 origin（said / material / inferred）");
         const fact = addFact(state, { ...op, value: { ...(op.value ?? {}) } });
-        const note = await settle(fact, op.origin, op.quote, touchesOffer(fact.block, undefined, fact.value));
+        const note = await settle(
+          fact,
+          op.origin,
+          op.quote,
+          touchesOffer(fact.block, undefined, fact.value),
+        );
         if (op.block === "offers" && fact.value.backedBy?.length) pendingBackedBy.push(fact);
         if (op.ref) refs.set(op.ref, fact.id);
-        results.push({ op: "add", ...report(fact, { ...(op.ref ? { ref: op.ref } : {}), ...(note ? { note } : {}) }) });
+        results.push({
+          op: "add",
+          ...report(fact, { ...(op.ref ? { ref: op.ref } : {}), ...(note ? { note } : {}) }),
+        });
       } else if (op.op === "pick") {
         const card = state.cards.find((c) => c.id === op.card && c.type === "ask");
         if (!card) throw new Error(`找不到选项卡 ${op.card}`);
         const options = card.questions.flatMap((q) => q.options);
         for (const label of op.choices ?? []) {
           const option = options.find((o) => o.label === label);
-          if (!option) throw new Error(`卡片 ${op.card} 上没有选项「${label}」，可选：${options.map((o) => o.label).join("、")}`);
+          if (!option)
+            throw new Error(
+              `卡片 ${op.card} 上没有选项「${label}」，可选：${options.map((o) => o.label).join("、")}`,
+            );
           if (!option.writes) throw new Error(`选项「${label}」没有 writes，请用 add 按他的话写`);
           const w = option.writes;
-          const fact = addFact(state, { block: w.block, value: structuredClone(w.value), text: w.text, origin: "picked", quote: `选了：${label}` });
+          const fact = addFact(state, {
+            block: w.block,
+            value: structuredClone(w.value),
+            text: w.text,
+            origin: "picked",
+            quote: `选了：${label}`,
+          });
           fact.confirmed = true;
           fact.card = card.id;
           if (w.block === "offers" && fact.value.backedBy?.length) pendingBackedBy.push(fact);
@@ -316,14 +366,17 @@ async function propose(state, ops) {
         const value = { ...fact.value, ...(op.value ?? {}) };
         const errors = validateValue(fact.block, value);
         if (errors.length) throw new Error(errors.join("；"));
-        const changed = JSON.stringify(value) !== JSON.stringify(fact.value) || (op.text && op.text !== fact.text);
+        const changed =
+          JSON.stringify(value) !== JSON.stringify(fact.value) ||
+          (op.text && op.text !== fact.text);
         const offerTouched = touchesOffer(fact.block, fact.value, value);
         const wasHumanApproved = fact.origin === "picked" || Boolean(fact.confirmedAt);
         fact.value = value;
         if (op.text) fact.text = op.text.slice(0, 500);
         if (op.quote) fact.quote = op.quote.slice(0, 200);
         let note = null;
-        const backedByHisWords = op.origin === "said" && op.quote && !offerTouched && (await quoteIsVerbatim(op.quote));
+        const backedByHisWords =
+          op.origin === "said" && op.quote && !offerTouched && (await quoteIsVerbatim(op.quote));
         if (changed && wasHumanApproved && backedByHisWords) {
           // 本人自己补充或纠正的：照他的话改，直接生效
           fact.origin = "said";
@@ -350,8 +403,16 @@ async function propose(state, ops) {
         if (!fact) throw new Error(`找不到 ${op.fact}`);
         // 确认必须来自本人：这条先出现在确认卡上，之后他回过话。正式前端里由点击“对”直接完成，模型不碰。
         const repliedAt = await latestUserMessageAt();
-        const shown = state.cards.some((c) => c.type === "confirm" && c.facts.includes(fact.id) && (!repliedAt || new Date(c.at) < repliedAt));
-        if (!shown) throw new Error("这条还没经本人确认：先用 ui_confirm_facts 发确认卡，等他回复说对了再 confirm");
+        const shown = state.cards.some(
+          (c) =>
+            c.type === "confirm" &&
+            c.facts.includes(fact.id) &&
+            (!repliedAt || new Date(c.at) < repliedAt),
+        );
+        if (!shown)
+          throw new Error(
+            "这条还没经本人确认：先用 ui_confirm_facts 发确认卡，等他回复说对了再 confirm",
+          );
         fact.confirmed = true;
         fact.confirmedAt = new Date().toISOString();
         results.push({ op: "confirm", ok: true, id: fact.id });
@@ -359,7 +420,13 @@ async function propose(state, ops) {
         throw new Error(`不认识的 op：${op.op}`);
       }
     } catch (error) {
-      results.push({ op: op.op, ok: false, error: error.message, ...(op.fact ? { fact: op.fact } : {}), ...(op.block ? { block: op.block } : {}) });
+      results.push({
+        op: op.op,
+        ok: false,
+        error: error.message,
+        ...(op.fact ? { fact: op.fact } : {}),
+        ...(op.block ? { block: op.block } : {}),
+      });
     }
   }
 
@@ -367,9 +434,20 @@ async function propose(state, ops) {
     const resolved = [];
     for (const ref of fact.value.backedBy) {
       const target = byId(ref);
-      if (!target) results.push({ op: "backedBy", ok: false, id: fact.id, error: `backedBy 里的 ${ref} 找不到，已忽略` });
+      if (!target)
+        results.push({
+          op: "backedBy",
+          ok: false,
+          id: fact.id,
+          error: `backedBy 里的 ${ref} 找不到，已忽略`,
+        });
       else if (!EVIDENCE_BLOCKS.includes(target.block)) {
-        results.push({ op: "backedBy", ok: false, id: fact.id, error: `backedBy 只能指向经历或作品，${target.id} 是 ${target.block}，已忽略` });
+        results.push({
+          op: "backedBy",
+          ok: false,
+          id: fact.id,
+          error: `backedBy 只能指向经历或作品，${target.id} 是 ${target.block}，已忽略`,
+        });
       } else resolved.push(target.id);
     }
     fact.value.backedBy = resolved;
@@ -379,7 +457,10 @@ async function propose(state, ops) {
 
 function factsOrError(state, ids) {
   const missing = ids.filter((id) => !state.facts.some((f) => f.id === id));
-  if (missing.length) throw new Error(`找不到这些草稿：${missing.join("、")}。先用 profile_get_context 看一下现有的 id。`);
+  if (missing.length)
+    throw new Error(
+      `找不到这些草稿：${missing.join("、")}。先用 profile_get_context 看一下现有的 id。`,
+    );
   return ids;
 }
 
@@ -397,42 +478,55 @@ const handlers = {
     const results = await propose(state, args.ops ?? []);
     const failed = results.filter((r) => !r.ok).length;
     return ok({
-      results, stage: state.stage,
+      results,
+      stage: state.stage,
       ...(failed ? { note: `${failed} 条没有写进去，按 error 改好后可以重新提交这几条` } : {}),
       checklist: checklist(state),
     });
   },
   ui_ask: (state, args) => {
     for (const q of args.questions ?? []) {
-      if (!q.options || q.options.length < 2 || q.options.length > 4) throw new Error("每个问题需要 2–4 个选项");
+      if (!q.options || q.options.length < 2 || q.options.length > 4)
+        throw new Error("每个问题需要 2–4 个选项");
       for (const o of q.options) {
         if (!o.writes) continue;
         const errors = validateValue(o.writes.block, o.writes.value ?? {});
-        if (errors.length) throw new Error(`选项「${o.label}」的 writes 写不进页面：${errors.join("；")}`);
+        if (errors.length)
+          throw new Error(`选项「${o.label}」的 writes 写不进页面：${errors.join("；")}`);
       }
     }
     const card = addCard(state, "ask", { questions: args.questions });
     return ok({ card: card.id, shown: true, next: "对方的选择会作为下一条消息发回来" });
   },
   ui_confirm_facts: (state, args) => {
-    const card = addCard(state, "confirm", { facts: factsOrError(state, args.facts ?? []), prompt: args.prompt });
+    const card = addCard(state, "confirm", {
+      facts: factsOrError(state, args.facts ?? []),
+      prompt: args.prompt,
+    });
     return ok({ card: card.id, shown: true, next: "对方的选择会作为下一条消息发回来" });
   },
   ui_show_preview: (state, args) => {
-    const card = addCard(state, "preview", { facts: factsOrError(state, args.facts ?? []), variant: args.variant, caption: args.caption });
+    const card = addCard(state, "preview", {
+      facts: factsOrError(state, args.facts ?? []),
+      variant: args.variant,
+      caption: args.caption,
+    });
     return ok({ card: card.id, shown: true });
   },
   ui_set_stage: (state, args) => {
-    if (args.stage === "publish") return fail("发布只能由本人在界面上点，不能由你切换。可以告诉对方页面右上角有发布按钮。");
+    if (args.stage === "publish")
+      return fail("发布只能由本人在界面上点，不能由你切换。可以告诉对方页面右上角有发布按钮。");
     if (!STAGES.some((s) => s.id === args.stage)) return fail(`没有阶段 ${args.stage}`);
     if (args.stage === "review" && !args.user_asked) {
       const missing = checklist(state).filter((c) => c.required && !c.done);
       if (missing.length) {
-        return fail(JSON.stringify({
-          refused: true,
-          missing: missing.map((m) => `${m.label}：已有 ${m.count}，至少 ${m.min}`),
-          note: "可以先补问；如果对方明确想先看稿，带上 user_asked:true 再切换。",
-        }));
+        return fail(
+          JSON.stringify({
+            refused: true,
+            missing: missing.map((m) => `${m.label}：已有 ${m.count}，至少 ${m.min}`),
+            note: "可以先补问；如果对方明确想先看稿，带上 user_asked:true 再切换。",
+          }),
+        );
       }
     }
     const from = state.stage;
@@ -441,11 +535,19 @@ const handlers = {
     if (args.stage !== "review") return ok({ stage: state.stage });
     // 看初稿是流程里固定的一步：整页预览和联系方式面板由界面自动放出，不靠模型记得
     const shown = [];
-    addCard(state, "preview", { facts: state.facts.map((f) => f.id), variant: "page", caption: "整页初稿", auto: true });
+    addCard(state, "preview", {
+      facts: state.facts.map((f) => f.id),
+      variant: "page",
+      caption: "整页初稿",
+      auto: true,
+    });
     shown.push("整页预览");
     if (!state.contactOpened) {
       state.contactOpened = true;
-      addCard(state, "contact", { reason: "想让别人联系到你，可以在这里自己填，AI 看不到", auto: true });
+      addCard(state, "contact", {
+        reason: "想让别人联系到你，可以在这里自己填，AI 看不到",
+        auto: true,
+      });
       shown.push("联系方式面板");
     }
     const pending = state.facts.filter((f) => !f.confirmed).map(compactFact);
@@ -453,7 +555,11 @@ const handlers = {
   },
   ui_request_upload: (state, args) => {
     const card = addCard(state, "upload", { kinds: args.kinds, hint: args.hint });
-    return ok({ card: card.id, shown: true, note: "实验台没有接材料解析，对方可以直接把内容粘贴到对话里" });
+    return ok({
+      card: card.id,
+      shown: true,
+      note: "实验台没有接材料解析，对方可以直接把内容粘贴到对话里",
+    });
   },
   ui_open_contact_settings: (state, args) => {
     state.contactOpened = true;
@@ -462,7 +568,10 @@ const handlers = {
   },
 };
 
-const server = new Server({ name: "jiaoji-profile-lab", version: "0.1.0" }, { capabilities: { tools: {} } });
+const server = new Server(
+  { name: "jiaoji-profile-lab", version: "0.1.0" },
+  { capabilities: { tools: {} } },
+);
 server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools }));
 server.setRequestHandler(CallToolRequestSchema, async ({ params }) => {
   const handler = handlers[params.name];
@@ -475,8 +584,11 @@ server.setRequestHandler(CallToolRequestSchema, async ({ params }) => {
     result = fail(error instanceof Error ? error.message : String(error));
   }
   state.log.push({
-    at: new Date().toISOString(), tool: params.name, args: params.arguments ?? {},
-    ok: !result.isError, result: result.content?.[0]?.text?.slice(0, 2000),
+    at: new Date().toISOString(),
+    tool: params.name,
+    args: params.arguments ?? {},
+    ok: !result.isError,
+    result: result.content?.[0]?.text?.slice(0, 2000),
   });
   save(state);
   return result;

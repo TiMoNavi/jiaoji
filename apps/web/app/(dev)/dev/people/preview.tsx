@@ -5,15 +5,97 @@
  * 不连后端；真实对话里这些指令来自 SSE 的 ui.directive。
  */
 import { useCallback, useState } from "react";
-import type { PersonBrief, PersonDetail } from "@jiaoji/schema";
+import type { PersonBrief, PersonDetail, ProfileData } from "@jiaoji/schema";
 import { PeopleDirectiveView } from "@/src/modules/people/directive-view";
 import type { PeopleDirective } from "@/src/modules/people/directive-view";
 
 const id = (n: number) => `00000000-0000-4000-8000-0000000000a${n}`;
+const page: ProfileData = {
+  schemaVersion: 2,
+  owner: {
+    handle: "zhouyan",
+    displayName: "周衍",
+    avatar: { src: "/avatars/avatar-2.jpg", alt: "周衍" },
+  },
+  scope: "global",
+  lens: "casual",
+  layout: {
+    template: "manual",
+    theme: { name: "default", accent: "#6847e8", cover: "gradient" },
+    blocks: [
+      {
+        id: "00000000-0000-4000-8000-000000000901",
+        type: "cover",
+        factIds: ["00000000-0000-4000-8000-000000000801"],
+        props: { style: "gradient" },
+        hidden: false,
+        userLocked: false,
+      },
+      {
+        id: "00000000-0000-4000-8000-000000000902",
+        type: "about",
+        factIds: ["00000000-0000-4000-8000-000000000802"],
+        props: {},
+        hidden: false,
+        userLocked: false,
+      },
+    ],
+  },
+  facts: [
+    {
+      id: "00000000-0000-4000-8000-000000000801",
+      role: "identity",
+      block: "cover",
+      text: "把算法落地到真实场景的计算机视觉工程师",
+      data: { greeting: "你好，我是周衍", headline: "把算法落地到真实场景的计算机视觉工程师" },
+      audience: "public",
+      aiUse: ["build", "match_rank", "match_cite"],
+      eventId: null,
+      source: { kind: "user_edit" },
+      status: "confirmed",
+      rev: 1,
+    },
+    {
+      id: "00000000-0000-4000-8000-000000000802",
+      role: "interest",
+      block: "about",
+      text: "关注视觉算法、产品体验与摄影",
+      data: {
+        kind: "bio",
+        text: "关注视觉算法、产品体验与摄影，喜欢把抽象问题做成真正能用的工具。",
+      },
+      audience: "public",
+      aiUse: ["build", "match_rank", "match_cite"],
+      eventId: null,
+      source: { kind: "user_edit" },
+      status: "confirmed",
+      rev: 1,
+    },
+  ],
+  meta: { publishedNo: 1, view: "anyone" },
+};
+
+function sample(name: string, number: number, headline: string, bio: string): ProfileData {
+  return {
+    ...page,
+    owner: { displayName: name, avatar: { src: `/avatars/avatar-${number}.jpg`, alt: name } },
+    facts: page.facts.map((f) =>
+      f.block === "cover"
+        ? { ...f, text: headline, data: { headline, greeting: "你好，我是" + name } }
+        : { ...f, text: bio, data: { kind: "bio", text: bio } },
+    ),
+  };
+}
 const people: PersonBrief[] = [
   {
     id: id(1),
     name: "林夏",
+    page: sample(
+      "林夏",
+      1,
+      "做 MR 和空间计算",
+      "我用 Unity 做空间交互，最近在试着把房间里的桌椅变成游戏里的道具。",
+    ),
     tagline: "做 MR 和空间计算",
     tags: ["MR", "Unity"],
     angle: "同方向的强手",
@@ -26,6 +108,8 @@ const people: PersonBrief[] = [
   {
     id: id(2),
     name: "周衍",
+    handle: "zhouyan",
+    page,
     tagline: "算法",
     tags: ["算法", "视觉"],
     angle: "补你缺的",
@@ -38,6 +122,12 @@ const people: PersonBrief[] = [
   {
     id: id(3),
     name: "何晴",
+    page: sample(
+      "何晴",
+      3,
+      "产品设计与交互原型",
+      "喜欢把模糊的想法做成交互原型，正在研究手势和声音怎么配合更自然。",
+    ),
     tagline: "产品设计与交互原型",
     tags: ["设计"],
     angle: "补你缺的",
@@ -52,6 +142,7 @@ const details: Record<string, PersonDetail> = Object.fromEntries(
     p.id,
     {
       brief: p,
+      ...(p.page ? { page: p.page } : {}),
       facts: [
         {
           id: `${p.id}-1`,
@@ -220,7 +311,7 @@ export function PeoplePreview() {
     });
   };
   return (
-    <main className="pp mx-auto flex max-w-3xl flex-col gap-4 p-4 md:p-8">
+    <main className="pp mx-auto flex max-w-6xl flex-col gap-4 p-4 md:p-8">
       <h1 className="font-heading text-xl font-medium">找人对话预览（虚构数据）</h1>
       {messages.map((message, index) => {
         if (message.role === "ui") {

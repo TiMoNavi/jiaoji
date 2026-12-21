@@ -47,7 +47,6 @@ export const labState: LabState = {
       block: "experience",
       text: "实验室：视觉组",
       value: {
-        organization: "某高校智能感知实验室",
         title: "硕士研究生",
         period: "2025.9 至今",
         start: "2025-09",
@@ -103,7 +102,7 @@ export const labState: LabState = {
       id: "f_AaaaCCCC",
       block: "experience",
       text: "时间格式不对",
-      value: { organization: "某公司", title: "实习生", start: "去年夏天" },
+      value: { title: "实习生", start: "去年夏天" },
       origin: "said",
       confirmed: true,
     },

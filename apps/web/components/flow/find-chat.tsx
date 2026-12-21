@@ -10,8 +10,14 @@ import { AgentView, agentItems } from "./agent-view";
 import { hideContacts } from "./store";
 import { Say, Thread } from "./thread";
 import { Shell } from "./shell";
+import { ProfileStatusMark } from "@/src/modules/event/profile-status";
 
-const ASKS = ["我想找一个周末能一起熬夜做原型的后端", "想认识做过硬件的产品经理", "有没有人想一起组队", "想找人聊聊怎么路演"];
+const ASKS = [
+  "我想找一个周末能一起熬夜做原型的后端",
+  "想认识做过硬件的产品经理",
+  "有没有人想一起组队",
+  "想找人聊聊怎么路演",
+];
 
 /**
  * 帮我找人：和 AI 聊想认识什么样的人，AI 通过 LibreChat 回话。
@@ -24,22 +30,37 @@ export function FindChat() {
   const account = session.state === "signed-in" ? session.account : null;
   const event = session.state === "signed-in" ? findableEvent(session.events) : null;
   const over = event ? eventPhase(event) === "ended" : false;
-  const thread = useAgentThread("people", account?.id ?? null, { onUnauthorized: () => goLogin("/find") });
+  const thread = useAgentThread("people", account?.id ?? null, {
+    onUnauthorized: () => goLogin("/find"),
+  });
   const { conversationId, send } = thread;
   const items = useMemo(
-    () => agentItems(thread.entries, undefined, { conversationId, say: (text) => void send(hideContacts(text)) }),
+    () =>
+      agentItems(thread.entries, undefined, {
+        conversationId,
+        say: (text) => void send(hideContacts(text)),
+      }),
     [thread.entries, conversationId, send],
   );
   const first = thread.entries.length === 0;
 
   return (
     <AgentView thread={thread}>
-      <Shell current="find" panelTitle={event ? "现场的人" : "现场"} panel={<People code={event?.code ?? null} title={event?.title} />}>
+      <Shell
+        current="find"
+        panelTitle={event ? "现场的人" : "现场"}
+        panel={<People code={event?.code ?? null} title={event?.title} />}
+      >
         <Thread
           title="帮我找人"
           top={
             !first && (
-              <button type="button" className="tp-ghost" disabled={thread.busy} onClick={thread.reset}>
+              <button
+                type="button"
+                className="tp-ghost"
+                disabled={thread.busy}
+                onClick={thread.reset}
+              >
                 重新聊
               </button>
             )
@@ -48,7 +69,15 @@ export function FindChat() {
             {
               id: -1,
               from: "ai",
-              node: <Say text={event ? `想在「${event.title}」里认识什么样的人？${over ? "活动已经结束，不过大家的画像还在，照样可以找。" : ""}说说看，我帮你把条件理清楚。` : "还没加入活动。拿到邀请码加入之后，我再帮你找人。"} />,
+              node: (
+                <Say
+                  text={
+                    event
+                      ? `想在「${event.title}」里认识什么样的人？${over ? "活动已经结束，不过大家的画像还在，照样可以找。" : ""}说说看，我帮你把条件理清楚。`
+                      : "还没加入活动。拿到邀请码加入之后，我再帮你找人。"
+                  }
+                />
+              ),
             },
             ...items,
           ]}
@@ -68,20 +97,24 @@ function People({ code, title }: { code: string | null; title?: string }) {
 
   useEffect(() => {
     if (!code) return setData(null);
-    api<EventPeople>(`/invites/${encodeURIComponent(code)}/people`).then(setData, () => setData(null));
+    api<EventPeople>(`/invites/${encodeURIComponent(code)}/people`).then(setData, () =>
+      setData(null),
+    );
   }, [code]);
 
   if (data === undefined) return <p className="tp-resources-empty">正在看现场有谁…</p>;
-  if (!code || !data) return <p className="tp-resources-empty">加入一场活动后，这里会列出现场的人。</p>;
+  if (!code || !data)
+    return <p className="tp-resources-empty">加入一场活动后，这里会列出现场的人。</p>;
   if (!data.visible)
     return (
       <p className="tp-resources-empty">
-        「{title}」已有 {data.total} 人报名。主办方没有开放名单，不过你可以直接告诉 AI 想找谁，它会按你的需要在场内帮你找。
+        「{title}」已有 {data.total} 人报名。主办方没有开放名单，不过你可以直接告诉 AI
+        想找谁，它会按你的需要在场内帮你找。
       </p>
     );
   return (
     <div className="tp-people">
-      <p className="tp-people-note">共 {data.total} 人。推荐功能还没接入，这里先按入场顺序列出。</p>
+      <p className="tp-people-note">共 {data.total} 人报名，名单按入场顺序列出。</p>
       <ul>
         {data.items.map((person, index) => (
           <li key={`${person.display_name}-${index}`}>
@@ -90,6 +123,7 @@ function People({ code, title }: { code: string | null; title?: string }) {
             </b>
             <span>
               {person.display_name}
+              {!person.has_profile && <ProfileStatusMark />}
               {person.role === "organizer" && <small>主办方</small>}
             </span>
           </li>

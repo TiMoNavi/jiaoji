@@ -1,7 +1,13 @@
 "use client";
 
 /** 进场时选的内容，带到对话页。只存在浏览器里，演示用。联系方式不进这里。 */
-export type Intro = { name: string; role: string; skills: string[]; interests: string[]; material: string };
+export type Intro = {
+  name: string;
+  role: string;
+  skills: string[];
+  interests: string[];
+  material: string;
+};
 
 const KEY = "jiaoji-intro";
 
@@ -21,13 +27,17 @@ export function saveIntro(intro: Intro) {
   }
 }
 
-export function loadIntro(): Intro {
+export function loadSavedIntro(): Intro | null {
   try {
     const raw = sessionStorage.getItem(KEY);
-    return raw ? { ...sampleIntro, ...(JSON.parse(raw) as Partial<Intro>) } : sampleIntro;
+    return raw ? { ...sampleIntro, ...(JSON.parse(raw) as Partial<Intro>) } : null;
   } catch {
-    return sampleIntro;
+    return null;
   }
+}
+
+export function loadIntro(): Intro {
+  return loadSavedIntro() ?? sampleIntro;
 }
 
 /** 手机号、邮箱、微信号、QQ 号在发给模型前换成占位符（项目规则）。 */

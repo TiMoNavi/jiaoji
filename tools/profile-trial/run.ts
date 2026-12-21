@@ -34,7 +34,12 @@ export class Session {
       headers.set("Content-Type", "application/json");
       body = JSON.stringify(init.json);
     }
-    const res = await fetch(path.startsWith("http") ? path : API + path, { ...init, headers, body, redirect: "manual" });
+    const res = await fetch(path.startsWith("http") ? path : API + path, {
+      ...init,
+      headers,
+      body,
+      redirect: "manual",
+    });
     for (const line of res.headers.getSetCookie?.() ?? []) {
       const [pair] = line.split(";");
       const at = pair!.indexOf("=");
@@ -48,7 +53,8 @@ export class Session {
   async json<T = any>(path: string, init: RequestInit & { json?: unknown } = {}): Promise<T> {
     const res = await this.raw(path, init);
     const text = await res.text();
-    if (!res.ok) throw new Error(`${init.method ?? "GET"} ${path} → ${res.status} ${text.slice(0, 300)}`);
+    if (!res.ok)
+      throw new Error(`${init.method ?? "GET"} ${path} → ${res.status} ${text.slice(0, 300)}`);
     return text ? JSON.parse(text) : (undefined as T);
   }
 }
@@ -60,7 +66,13 @@ export async function signUp(name: string, birthYear: number, invite?: string) {
   await s.raw(`/auth/callback?as=${encodeURIComponent(`${name}-${RUN}`)}`);
   const account = await s.json("/auth/register", {
     method: "POST",
-    json: { display_name: name, birth_year: birthYear, privacy_version: "local", terms_version: "local", ...(invite ? { invite_code: invite } : {}) },
+    json: {
+      display_name: name,
+      birth_year: birthYear,
+      privacy_version: "local",
+      terms_version: "local",
+      ...(invite ? { invite_code: invite } : {}),
+    },
   });
   return { s, account };
 }
@@ -70,8 +82,20 @@ export async function signUp(name: string, birthYear: number, invite?: string) {
  * 试跑用的都是明显的假值：微信号 demo_ 开头，手机号 138-0000-0000。
  */
 export async function addContact(s: Session, who: string, phone = false) {
-  await s.json("/me/contacts", { method: "POST", json: { kind: "wechat_id", value: `demo_${who}`.replace(/[^\w-]/g, "_").slice(0, 20), label: "", audience: "event" } });
-  if (phone) await s.json("/me/contacts", { method: "POST", json: { kind: "phone", value: "138-0000-0000", label: "", audience: "event" } });
+  await s.json("/me/contacts", {
+    method: "POST",
+    json: {
+      kind: "wechat_id",
+      value: `demo_${who}`.replace(/[^\w-]/g, "_").slice(0, 20),
+      label: "",
+      audience: "event",
+    },
+  });
+  if (phone)
+    await s.json("/me/contacts", {
+      method: "POST",
+      json: { kind: "phone", value: "138-0000-0000", label: "", audience: "event" },
+    });
 }
 
 /* ------------------------------ 活动 ------------------------------ */
@@ -116,7 +140,13 @@ export async function uploadFile(s: Session, path: string, name: string) {
   const ext = name.split(".").pop()!;
   const created = await s.json("/materials/uploads", {
     method: "POST",
-    json: { kind: "file", title: name, mime: MIME[ext], size_bytes: bytes.length, sha256: createHash("sha256").update(bytes).digest("hex") },
+    json: {
+      kind: "file",
+      title: name,
+      mime: MIME[ext],
+      size_bytes: bytes.length,
+      sha256: createHash("sha256").update(bytes).digest("hex"),
+    },
   });
   const form = new FormData();
   for (const [k, v] of Object.entries<string>(created.upload.fields)) form.set(k, v);
@@ -131,7 +161,11 @@ export async function waitMaterials(s: Session, timeoutMs = 150_000) {
   const t0 = Date.now();
   for (;;) {
     const { items } = await s.json("/materials");
-    if (items.every((m: any) => ["ready", "failed", "withdrawn"].includes(m.status)) || Date.now() - t0 > timeoutMs) return items;
+    if (
+      items.every((m: any) => ["ready", "failed", "withdrawn"].includes(m.status)) ||
+      Date.now() - t0 > timeoutMs
+    )
+      return items;
     await new Promise((r) => setTimeout(r, 3000));
   }
 }
@@ -142,15 +176,32 @@ type Ev = { type: string; data: any };
 /** 每段对话读到哪条事件了；不带 Last-Event-ID 的话，接口会把整段对话的旧事件再放一遍 */
 const lastEvent = new Map<string, number>();
 
-export async function turn(s: Session, conversationId: string, text: string, retried = false, module: "profile" | "people" = "profile"): Promise<Ev[]> {
+export async function turn(
+  s: Session,
+  conversationId: string,
+  text: string,
+  retried = false,
+  module: "profile" | "people" = "profile",
+): Promise<Ev[]> {
   const headers = () => ({ "Last-Event-ID": String(lastEvent.get(conversationId) ?? 0) });
-  let res = await s.raw(`/conversations/${conversationId}/turns`, { method: "POST", headers: headers(), json: { text, module }, signal: AbortSignal.timeout(420_000) });
+  let res = await s.raw(`/conversations/${conversationId}/turns`, {
+    method: "POST",
+    headers: headers(),
+    json: { text, module },
+    signal: AbortSignal.timeout(420_000),
+  });
   // 上一轮的锁在 message.done 之后才释放，紧接着发下一轮会撞上
   for (let tries = 0; res.status === 409 && tries < 90; tries++) {
     await new Promise((r) => setTimeout(r, 1500));
-    res = await s.raw(`/conversations/${conversationId}/turns`, { method: "POST", headers: headers(), json: { text, module }, signal: AbortSignal.timeout(420_000) });
+    res = await s.raw(`/conversations/${conversationId}/turns`, {
+      method: "POST",
+      headers: headers(),
+      json: { text, module },
+      signal: AbortSignal.timeout(420_000),
+    });
   }
-  if (!res.ok || !res.body) throw new Error(`turn → ${res.status} ${(await res.text()).slice(0, 200)}`);
+  if (!res.ok || !res.body)
+    throw new Error(`turn → ${res.status} ${(await res.text()).slice(0, 200)}`);
   const events: Ev[] = [];
   const reader = res.body.getReader();
   const decoder = new TextDecoder();
@@ -214,12 +265,25 @@ export async function simulate(p: Persona, transcript: string, cards: string, tu
 只输出 JSON：{"message": "你这一轮说的话（可以为空字符串，如果只是点选卡片）", "ask": [{"question": "卡片上的问题原文", "labels": ["选中的选项标签原文"]}], "confirm": {"keep": "all" | ["要确认的条目序号，从 1 开始"], "drop": ["要去掉的条目序号"]}, "done": true或false（你觉得画像可以发布了）}`;
   const user = `这是到现在的对话（最近的在最后）：\n${transcript}\n\n【现在页面上等你回答的卡片】\n${cards || "（没有卡片）"}\n\n现在是第 ${turnNo} 轮。请回复 JSON。`;
   // 网络偶尔被重置（ECONNRESET）：重试几次，别让一次抖动毁掉一整条流程
-  const res = await retry(() => fetch("https://api.deepseek.com/v1/chat/completions", {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${process.env.DEEPSEEK_API_KEY}` },
-    body: JSON.stringify({ model: SIM_MODEL, response_format: { type: "json_object" }, temperature: 0.7, messages: [{ role: "system", content: system }, { role: "user", content: user }] }),
-    signal: AbortSignal.timeout(120_000),
-  }));
+  const res = await retry(() =>
+    fetch("https://api.deepseek.com/v1/chat/completions", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${process.env.DEEPSEEK_API_KEY}`,
+      },
+      body: JSON.stringify({
+        model: SIM_MODEL,
+        response_format: { type: "json_object" },
+        temperature: 0.7,
+        messages: [
+          { role: "system", content: system },
+          { role: "user", content: user },
+        ],
+      }),
+      signal: AbortSignal.timeout(120_000),
+    }),
+  );
   if (!res.ok) throw new Error(`扮演模型 → ${res.status} ${(await res.text()).slice(0, 200)}`);
   const body: any = await res.json();
   try {
@@ -230,7 +294,11 @@ export async function simulate(p: Persona, transcript: string, cards: string, tu
 }
 
 /* ------------------------------ 一个人的全程 ------------------------------ */
-export async function run(p: Persona, codes: string[], pre?: { s: Session; account: any; quiet?: boolean }) {
+export async function run(
+  p: Persona,
+  codes: string[],
+  pre?: { s: Session; account: any; quiet?: boolean },
+) {
   const log: string[] = [];
   const note = (line: string) => {
     log.push(line);
@@ -250,19 +318,26 @@ export async function run(p: Persona, codes: string[], pre?: { s: Session; accou
   const linkResults: any[] = [];
   for (const url of p.links) {
     try {
-      linkResults.push({ url, ...(await s.json("/materials/links", { method: "POST", json: { url } })) });
+      linkResults.push({
+        url,
+        ...(await s.json("/materials/links", { method: "POST", json: { url } })),
+      });
     } catch (error) {
       linkResults.push({ url, rejected: String(error).slice(0, 200) });
     }
   }
   const materials = uploaded.length || p.links.length ? await waitMaterials(s) : [];
-  note(`材料：${materials.map((m: any) => `${m.title ?? m.url ?? m.kind}=${m.status}`).join("；") || "无"}；链接提交：${linkResults.map((l) => (l.rejected ? "被拒绝" : l.status ?? "ok")).join("/") || "无"}`);
+  note(
+    `材料：${materials.map((m: any) => `${m.title ?? m.url ?? m.kind}=${m.status}`).join("；") || "无"}；链接提交：${linkResults.map((l) => (l.rejected ? "被拒绝" : (l.status ?? "ok"))).join("/") || "无"}`,
+  );
 
   const conversationId = crypto.randomUUID();
   const opening = [
     `我是${p.name}。`,
     `我要参加的活动是「${event.title}」。`,
-    p.files.length ? `我上传了这些文件：${p.files.map((f) => f.name).join("、")}。` : "我没有现成的资料。",
+    p.files.length
+      ? `我上传了这些文件：${p.files.map((f) => f.name).join("、")}。`
+      : "我没有现成的资料。",
     p.links.length ? `我的链接：${p.links.join(" ")}。` : "",
     "请开始帮我聊出画像，一次只问我一个问题。",
   ].join("");
@@ -276,21 +351,44 @@ export async function run(p: Persona, codes: string[], pre?: { s: Session; accou
   for (; turns < MAX_TURNS; turns++) {
     transcript.push(`我：${say}`);
     const events = await turn(s, conversationId, say);
-    const aiText = events.filter((e) => e.type === "message.delta").map((e) => e.data.delta).join("");
+    const aiText = events
+      .filter((e) => e.type === "message.delta")
+      .map((e) => e.data.delta)
+      .join("");
     for (const e of events) {
-      if (e.type === "tool.started") toolLog.push({ turn: turns + 1, tool: e.data.tool, summary: e.data.summary });
-      if (e.type === "tool.finished") toolLog.push({ turn: turns + 1, finished: e.data.tool, ok: e.data.ok, summary: e.data.summary });
-      if (e.type === "run.error") note(`第 ${turns + 1} 轮出错：${JSON.stringify(e.data).slice(0, 200)}`);
+      if (e.type === "tool.started")
+        toolLog.push({ turn: turns + 1, tool: e.data.tool, summary: e.data.summary });
+      if (e.type === "tool.finished")
+        toolLog.push({
+          turn: turns + 1,
+          finished: e.data.tool,
+          ok: e.data.ok,
+          summary: e.data.summary,
+        });
+      if (e.type === "run.error")
+        note(`第 ${turns + 1} 轮出错：${JSON.stringify(e.data).slice(0, 200)}`);
     }
     transcript.push(`AI：${aiText || "（没有文字，只有工具调用或卡片）"}`);
-    note(`第 ${turns + 1} 轮 事件：${[...new Set(events.map((e) => e.type))].join(",")}；AI：${aiText.slice(0, 60).replace(/\n/g, " ")}`);
+    note(
+      `第 ${turns + 1} 轮 事件：${[...new Set(events.map((e) => e.type))].join(",")}；AI：${aiText.slice(0, 60).replace(/\n/g, " ")}`,
+    );
     const directives = events.filter((e) => e.type === "ui.directive").map((e) => e.data);
     cardsSeen.push(...directives.map((d: any) => ({ turn: turns + 1, tool: d.tool })));
     const asks = directives.filter((d: any) => d.tool === "ui.ask");
     const confirms = directives.filter((d: any) => d.tool === "ui.confirm_facts");
     const cardText = [
-      ...asks.map((d: any) => d.args.questions.map((q: any, i: number) => `选项卡 问题${i + 1}：${q.question}（${q.multi ? "可多选" : "单选"}）选项：${q.options.map((o: any) => `「${o.label}」${o.description ? "—" + o.description : ""}`).join("、")}`).join("\n")),
-      ...confirms.map((d: any) => `确认卡「${d.args.prompt ?? "请确认"}」：\n${d.args.items.map((it: any, i: number) => `${i + 1}. ${it.text}${it.quote ? `（原话：${it.quote}）` : ""}`).join("\n")}`),
+      ...asks.map((d: any) =>
+        d.args.questions
+          .map(
+            (q: any, i: number) =>
+              `选项卡 问题${i + 1}：${q.question}（${q.multi ? "可多选" : "单选"}）选项：${q.options.map((o: any) => `「${o.label}」${o.description ? "—" + o.description : ""}`).join("、")}`,
+          )
+          .join("\n"),
+      ),
+      ...confirms.map(
+        (d: any) =>
+          `确认卡「${d.args.prompt ?? "请确认"}」：\n${d.args.items.map((it: any, i: number) => `${i + 1}. ${it.text}${it.quote ? `（原话：${it.quote}）` : ""}`).join("\n")}`,
+      ),
     ].join("\n");
 
     const sim = await simulate(p, transcript.slice(-16).join("\n"), cardText, turns + 1);
@@ -300,16 +398,24 @@ export async function run(p: Persona, codes: string[], pre?: { s: Session; accou
     for (const d of asks) {
       const chosen: string[] = [];
       for (const [qi, q] of d.args.questions.entries()) {
-        const said = (sim.ask ?? []).find((a: any) => a.question === q.question) ?? (sim.ask ?? [])[qi];
-        const labels = (said?.labels ?? []).filter((l: string) => q.options.some((o: any) => o.label === l));
+        const said =
+          (sim.ask ?? []).find((a: any) => a.question === q.question) ?? (sim.ask ?? [])[qi];
+        const labels = (said?.labels ?? []).filter((l: string) =>
+          q.options.some((o: any) => o.label === l),
+        );
         if (labels.length) {
-          chosen.push(...labels.filter((l: string) => q.options.find((o: any) => o.label === l)?.writes_text));
+          chosen.push(
+            ...labels.filter((l: string) => q.options.find((o: any) => o.label === l)?.writes_text),
+          );
           parts.push(`${q.header ?? q.question}：${labels.join("、")}`);
         }
       }
       if (chosen.length) {
         try {
-          await s.json(`/me/profile/cards/${d.args.card_id}/pick`, { method: "POST", json: { choices: chosen } });
+          await s.json(`/me/profile/cards/${d.args.card_id}/pick`, {
+            method: "POST",
+            json: { choices: chosen },
+          });
         } catch (error) {
           note(`点选写入失败：${String(error).slice(0, 160)}`);
         }
@@ -320,14 +426,28 @@ export async function run(p: Persona, codes: string[], pre?: { s: Session; accou
       const n = d.args.items.length;
       const drop = new Set<number>((sim.confirm?.drop ?? []).map(Number));
       const keepAll = sim.confirm?.keep === "all" || !sim.confirm?.keep;
-      const keep = keepAll ? [...Array(n).keys()].map((i) => i + 1).filter((i) => !drop.has(i)) : (sim.confirm.keep as unknown[]).map(Number).filter((i) => !drop.has(i));
+      const keep = keepAll
+        ? [...Array(n).keys()].map((i) => i + 1).filter((i) => !drop.has(i))
+        : (sim.confirm.keep as unknown[]).map(Number).filter((i) => !drop.has(i));
       try {
-        if (keep.length) await s.json("/me/profile/facts/confirm", { method: "POST", json: { facts: keep.map((i) => d.args.items[i - 1].fact) } });
-        if (drop.size) await s.json("/me/profile/facts/reject", { method: "POST", json: { facts: [...drop].map((i) => d.args.items[i - 1]?.fact).filter(Boolean) } });
+        if (keep.length)
+          await s.json("/me/profile/facts/confirm", {
+            method: "POST",
+            json: { facts: keep.map((i) => d.args.items[i - 1].fact) },
+          });
+        if (drop.size)
+          await s.json("/me/profile/facts/reject", {
+            method: "POST",
+            json: { facts: [...drop].map((i) => d.args.items[i - 1]?.fact).filter(Boolean) },
+          });
       } catch (error) {
         note(`确认失败：${String(error).slice(0, 160)}`);
       }
-      parts.push(drop.size ? `确认了 ${keep.length} 条，这几条不要：${[...drop].map((i) => d.args.items[i - 1]?.text).join("；")}` : `这 ${keep.length} 条都对`);
+      parts.push(
+        drop.size
+          ? `确认了 ${keep.length} 条，这几条不要：${[...drop].map((i) => d.args.items[i - 1]?.text).join("；")}`
+          : `这 ${keep.length} 条都对`,
+      );
     }
     if (sim.message?.trim()) parts.push(sim.message.trim());
     say = parts.join("；") || "好的，继续";
@@ -336,8 +456,16 @@ export async function run(p: Persona, codes: string[], pre?: { s: Session; accou
       transcript.push(`我：${say}`);
       // 让 AI 再回应一次（看初稿 / 收尾），然后发布
       const last = await turn(s, conversationId, say);
-      transcript.push(`AI：${last.filter((e) => e.type === "message.delta").map((e) => e.data.delta).join("") || "（工具调用或卡片）"}`);
-      for (const e of last) if (e.type === "tool.started") toolLog.push({ turn: turns + 2, tool: e.data.tool });
+      transcript.push(
+        `AI：${
+          last
+            .filter((e) => e.type === "message.delta")
+            .map((e) => e.data.delta)
+            .join("") || "（工具调用或卡片）"
+        }`,
+      );
+      for (const e of last)
+        if (e.type === "tool.started") toolLog.push({ turn: turns + 2, tool: e.data.tool });
       break;
     }
   }
@@ -345,7 +473,9 @@ export async function run(p: Persona, codes: string[], pre?: { s: Session; accou
 
   // 看看画像现在什么样；仍有待确认的，本人在界面上一并确认（相当于看初稿时过一遍）
   let draft = await s.json("/me/profile/draft");
-  note(`阶段 ${draft.stage}，待确认 ${draft.pending.length}，清单 ${draft.checklist.done}/${draft.checklist.total}`);
+  note(
+    `阶段 ${draft.stage}，待确认 ${draft.pending.length}，清单 ${draft.checklist.done}/${draft.checklist.total}`,
+  );
   let publishResult: any;
   try {
     publishResult = await s.json("/me/profile/publish", { method: "POST", json: {} });
@@ -356,8 +486,24 @@ export async function run(p: Persona, codes: string[], pre?: { s: Session; accou
   }
   draft = await s.json("/me/profile/draft");
   const anon = new Session();
-  const page = await anon.json(`/profiles/${p.handle}/page`).catch((error) => ({ error: String(error).slice(0, 200) }));
-  const result = { conversationId, persona: { id: p.id, name: p.name, handle: p.handle, event: event.title, probes: p.probes }, account, materials, linkResults, turns: turns + 1, transcript, toolLog, cardsSeen, draft, publishResult, page, log };
+  const page = await anon
+    .json(`/profiles/${p.handle}/page`)
+    .catch((error) => ({ error: String(error).slice(0, 200) }));
+  const result = {
+    conversationId,
+    persona: { id: p.id, name: p.name, handle: p.handle, event: event.title, probes: p.probes },
+    account,
+    materials,
+    linkResults,
+    turns: turns + 1,
+    transcript,
+    toolLog,
+    cardsSeen,
+    draft,
+    publishResult,
+    page,
+    log,
+  };
   await mkdir(OUT, { recursive: true });
   await writeFile(join(OUT, `${p.id}.json`), JSON.stringify(result, null, 2));
   // 把本人的会话也交回去：后面的流程（比如中途改画像）还要用同一个账号
@@ -366,31 +512,34 @@ export async function run(p: Persona, codes: string[], pre?: { s: Session; accou
 
 /* ------------------------------ 主流程 ------------------------------ */
 if (process.argv[1]?.endsWith("run.ts")) {
-await mkdir(OUT, { recursive: true });
-const only = process.argv.slice(2);
-const list = PERSONAS.filter((p) => !only.length || only.includes(p.id));
-const stamp = Date.now() % 100000;
-// 每次跑，用户名带上后缀避免和上次的账号撞；handle 同理
-for (const p of list) {
-  p.handle = `${p.handle}-${stamp}`.slice(0, 30);
-}
-const codes = await createEvents();
-await writeFile(join(OUT, "codes.json"), JSON.stringify(Object.fromEntries(EVENTS.map((e, i) => [e.title, codes[i]]))));
-console.info("活动邀请码已生成", codes.length);
-const queue = [...list];
-const results: unknown[] = [];
-await Promise.all(
-  Array.from({ length: CONCURRENCY }, async () => {
-    for (let p = queue.shift(); p; p = queue.shift()) {
-      try {
-        results.push(await run(p, codes));
-      } catch (error) {
-        console.error(`[${p.id}] 失败：`, error);
-        await writeFile(join(OUT, `${p.id}.error.txt`), String(error));
+  await mkdir(OUT, { recursive: true });
+  const only = process.argv.slice(2);
+  const list = PERSONAS.filter((p) => !only.length || only.includes(p.id));
+  const stamp = Date.now() % 100000;
+  // 每次跑，用户名带上后缀避免和上次的账号撞；handle 同理
+  for (const p of list) {
+    p.handle = `${p.handle}-${stamp}`.slice(0, 30);
+  }
+  const codes = await createEvents();
+  await writeFile(
+    join(OUT, "codes.json"),
+    JSON.stringify(Object.fromEntries(EVENTS.map((e, i) => [e.title, codes[i]]))),
+  );
+  console.info("活动邀请码已生成", codes.length);
+  const queue = [...list];
+  const results: unknown[] = [];
+  await Promise.all(
+    Array.from({ length: CONCURRENCY }, async () => {
+      for (let p = queue.shift(); p; p = queue.shift()) {
+        try {
+          results.push(await run(p, codes));
+        } catch (error) {
+          console.error(`[${p.id}] 失败：`, error);
+          await writeFile(join(OUT, `${p.id}.error.txt`), String(error));
+        }
       }
-    }
-  }),
-);
-console.info(`完成 ${results.length}/${list.length}`);
+    }),
+  );
+  console.info(`完成 ${results.length}/${list.length}`);
 }
 void basename;
