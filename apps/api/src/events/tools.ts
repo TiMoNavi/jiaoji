@@ -4,7 +4,8 @@
  * 草稿跟着对话走：对话行的 event_id 指向它在写的那场活动，第一次读草稿时自动新建。
  * 事实类字段必须带主办方的原话，并且这句话要能在他自己的消息里找到。
  */
-import { conversations, messages } from "@jiaoji/db";
+import { createConversations } from "../agent/public";
+
 import type { Db } from "@jiaoji/db";
 import {
   EventEdit,
@@ -16,7 +17,7 @@ import {
   toMcpToolName,
 } from "@jiaoji/schema";
 import type { EventDraftField, EventDraftOp, EventDraftView, OwnedEvent } from "@jiaoji/schema";
-import { and, desc, eq, isNull } from "drizzle-orm";
+
 import { redactContacts } from "../agent/privacy";
 import { AppError } from "../app";
 import type { AgentTool, Delegation } from "../mcp/gateway";
@@ -96,46 +97,20 @@ export function createEventTools(
 ): AgentTool[] {
   /** 对话在写的那场活动；没有就新建一份空草稿 */
   async function draftId(owner: Delegation) {
-    const [conversation] = await db
-      .select()
-      .from(conversations)
-      .where(
-        and(
-          eq(conversations.id, owner.conversationId),
-          eq(conversations.userId, owner.userId),
-          isNull(conversations.deletedAt),
-        ),
-      );
-    if (!conversation || conversation.module !== "event") {
-      throw new AppError("forbidden", "这不是办活动的对话");
-    }
+    const chats = createConversations(db);
+    const conversation = await chats.find(owner.userId, owner.conversationId, "event");
+    if (!conversation) throw new AppError("forbidden", "这不是办活动的对话");
     if (conversation.eventId) return conversation.eventId;
     const created = await service.create(owner.userId, {});
-    const [linked] = await db
-      .update(conversations)
-      .set({ eventId: created.id })
-      .where(and(eq(conversations.id, conversation.id), isNull(conversations.eventId)))
-      .returning({ eventId: conversations.eventId });
-    if (linked?.eventId) return linked.eventId;
-    // 同时来了两次调用，另一次先写进去了
-    const [current] = await db
-      .select({ eventId: conversations.eventId })
-      .from(conversations)
-      .where(eq(conversations.id, conversation.id));
-    return current!.eventId!;
+    return chats.bindEvent(conversation.id, created.id);
   }
 
   /** 这句话是不是主办方自己在这场对话里说过的 */
   async function saidInConversation(conversationId: string, quote: string) {
     const wanted = squash(quote);
     if (wanted.length < 2) return false;
-    const rows = await db
-      .select({ content: messages.content })
-      .from(messages)
-      .where(and(eq(messages.conversationId, conversationId), eq(messages.role, "user")))
-      .orderBy(desc(messages.seq))
-      .limit(100);
-    return rows.some((row) => squash(row.content ?? "").includes(wanted));
+    const rows = await createConversations(db).userTexts(conversationId, 100);
+    return rows.some((row) => squash(row).includes(wanted));
   }
 
   async function reject(

@@ -4,14 +4,15 @@
  * 本人的操作（点选、确认、编辑、发布）只在这里有接口，没有对应的 AI 工具：
  * 发布、确认、放宽可见范围都只能由人在界面上点击（CLAUDE.md 的规则）。
  */
+import { createIdentityReader } from "../account/public";
 import { createConnectionReader } from "../contacts/public";
 import { createMembershipReader } from "../events/public";
-import { users } from "@jiaoji/db";
+
 import type { Db } from "@jiaoji/db";
 import { filterProfile } from "@jiaoji/policy";
 import { AgeBand, Audience, FactId, Handle } from "@jiaoji/schema";
 import type { Viewer } from "@jiaoji/schema";
-import { eq } from "drizzle-orm";
+
 import { bodyLimit } from "hono/body-limit";
 import type { Context, Hono } from "hono";
 import { z } from "zod";
@@ -120,7 +121,7 @@ export function createProfileModule(
       c.header("Cache-Control", "no-store");
       const handle = Handle.safeParse(c.req.param("handle"));
       if (!handle.success) throw new AppError("not_found", "没有这个主页");
-      const [owner] = await db.select().from(users).where(eq(users.handle, handle.data));
+      const owner = await createIdentityReader(db).byHandle(handle.data);
       if (!owner || owner.status !== "active") throw new AppError("not_found", "没有这个主页");
       const viewerId = await authenticate(c.req.raw);
       let viewer: Viewer = { kind: "anyone" };

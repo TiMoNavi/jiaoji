@@ -1,3 +1,4 @@
+import { createConversations } from "../agent/public";
 import { createIdentityReader } from "../account/public";
 import { createPublicationReader } from "../profile/public";
 import { randomInt, randomUUID } from "node:crypto";
@@ -323,11 +324,8 @@ export function createEventService(db: Db, clock = () => new Date(), objects?: O
 
     async openChat(userId: string, eventId: string) {
       await this.get(userId, eventId);
-      const [created] = await db
-        .insert(conversations)
-        .values({ userId, eventId, module: "event" })
-        .returning({ id: conversations.id });
-      return created!;
+      const created = await createConversations(db).create(userId, "event", eventId);
+      return created;
     },
 
     /** 草稿可直接写，已发布的活动只把改动保存在本段对话里。确认时锁住同一场活动和对话。 */
