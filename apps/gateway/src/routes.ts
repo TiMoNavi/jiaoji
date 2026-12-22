@@ -1,0 +1,48 @@
+/** 哪个路径归哪个服务。还没拆出去的服务都落到 core。 */
+export const SERVICES = [
+  "identity",
+  "event",
+  "material",
+  "contact",
+  "profile",
+  "match",
+  "agent",
+] as const;
+export type Service = (typeof SERVICES)[number];
+
+/**
+ * 路径前缀（不带 /api）到归属服务。`/me`、`/profiles` 由多个服务的数据拼成，
+ * 在网关能自己拼装之前留在 core。
+ */
+const PREFIXES: ReadonlyArray<readonly [string, Service]> = [
+  ["/account", "identity"],
+  ["/auth", "identity"],
+  ["/events", "event"],
+  ["/invites", "event"],
+  ["/materials", "material"],
+  ["/contacts", "contact"],
+  ["/match", "match"],
+  ["/conversations", "agent"],
+];
+
+export interface Upstreams {
+  core: string;
+  /** 已经单独部署的服务；没填的走 core */
+  services?: Partial<Record<Service, string>>;
+}
+
+export function upstreamFor(pathname: string, upstreams: Upstreams): string {
+  const path = pathname.slice("/api".length);
+  const hit = PREFIXES.find(([prefix]) => path === prefix || path.startsWith(`${prefix}/`));
+  return (hit && upstreams.services?.[hit[1]]) || upstreams.core;
+}
+
+/** UPSTREAM_CORE 之外，UPSTREAM_EVENT、UPSTREAM_MATCH 等按需填 */
+export function upstreamsFromEnv(env: Record<string, string | undefined>): Upstreams {
+  const services: Partial<Record<Service, string>> = {};
+  for (const name of SERVICES) {
+    const url = env[`UPSTREAM_${name.toUpperCase()}`];
+    if (url) services[name] = new URL(url).origin;
+  }
+  return { core: new URL(env.UPSTREAM_CORE ?? "http://127.0.0.1:4000").origin, services };
+}
