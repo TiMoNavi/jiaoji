@@ -65,42 +65,30 @@ const SHARED_IMPORTS = ["app", "storage", "mcp/gateway", "mcp/tool"];
 
 const KNOWN: string[] = [
   "contacts 引用 me/seal",
-  "contacts 读表 eventMembers",
-  "contacts 读表 userAvatars",
-  "contacts 读表 users",
   "events 引用 agent/privacy",
   "events 读表 conversations",
   "events 读表 messages",
-  "events 读表 profileHeads",
-  "events 读表 users",
   "match 引用 materials/files",
   "match 引用 profile/service",
-  "match 读表 consents",
-  "match 读表 eventMembers",
   "match 读表 factRevisions",
   "match 读表 facts",
   "match 读表 profileHeads",
   "match 读表 publications",
-  "match 读表 users",
   "materials 读表 users",
   "me 引用 agent/privacy",
   "me 引用 materials/service",
   "me 引用 profile/service",
   "me 读表 contactAccessLog",
   "me 读表 contactChannels",
-  "me 读表 contactGrants",
   "me 读表 contactQrCodes",
   "me 读表 conversations",
-  "me 读表 eventMembers",
   "me 读表 identities",
   "me 读表 onboardingProfiles",
   "me 读表 userAvatars",
   "me 读表 users",
   "profile 引用 materials/service",
   "profile 读表 consents",
-  "profile 读表 contactGrants",
   "profile 读表 conversations",
-  "profile 读表 eventMembers",
   "profile 读表 materialChunks",
   "profile 读表 materials",
   "profile 读表 messages",
@@ -139,6 +127,8 @@ function violations() {
       for (const [, path] of source.matchAll(/from\s+"\.\.\/([^"]+)"/g)) {
         const target = path!.split("/")[0]!;
         if (SHARED_IMPORTS.includes(path!) || SHARED_IMPORTS.includes(target)) continue;
+        // 每个模块的 public.ts 是给别人用的读接口
+        if (path === `${target}/public`) continue;
         if (SERVICE_OF[target] === service) continue;
         found.add(`${module} 引用 ${path}`);
       }

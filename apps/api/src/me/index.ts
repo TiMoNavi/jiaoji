@@ -5,12 +5,12 @@
  * - 14–17 周岁（决定 D5）：不能设“所有人可见”，头像、主页和联系方式只对同一场活动的人开放。
  * - 画像快照是画像服务（任务 21）接入前的过渡：本人点“发布”才存，写入前把正文里的联系方式换成占位符。
  */
+import { createConnectionReader } from "../contacts/public";
+import { createMembershipReader } from "../events/public";
 import {
   contactAccessLog,
   contactChannels,
-  contactGrants,
   contactQrCodes,
-  eventMembers,
   identities,
   onboardingProfiles,
   userAvatars,
@@ -26,7 +26,7 @@ import {
   Uuid,
 } from "@jiaoji/schema";
 import type { ContactAudience, ContactKind, MyHome, PublicProfile } from "@jiaoji/schema";
-import { and, asc, eq, inArray, or } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import type { Context, Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { publicationDate, unpublish } from "../profile/service";
@@ -111,46 +111,9 @@ export function createMeModule(
     return home(userId);
   }
 
-  /** 两个人有没有同在一场活动里（都已入场） */
-  async function sharesEvent(a: string, b: string) {
-    const mine = await db
-      .select({ id: eventMembers.eventId })
-      .from(eventMembers)
-      .where(and(eq(eventMembers.userId, a), eq(eventMembers.state, "active")));
-    if (!mine.length) return false;
-    const [hit] = await db
-      .select({ id: eventMembers.eventId })
-      .from(eventMembers)
-      .where(
-        and(
-          eq(eventMembers.userId, b),
-          eq(eventMembers.state, "active"),
-          inArray(
-            eventMembers.eventId,
-            mine.map((row) => row.id),
-          ),
-        ),
-      )
-      .limit(1);
-    return Boolean(hit);
-  }
-
-  async function connected(a: string, b: string) {
-    const [hit] = await db
-      .select({ id: contactGrants.id })
-      .from(contactGrants)
-      .where(
-        and(
-          eq(contactGrants.status, "accepted"),
-          or(
-            and(eq(contactGrants.requesterId, a), eq(contactGrants.targetId, b)),
-            and(eq(contactGrants.requesterId, b), eq(contactGrants.targetId, a)),
-          ),
-        ),
-      )
-      .limit(1);
-    return Boolean(hit);
-  }
+  const { sharedEvent } = createMembershipReader(db);
+  const { connected } = createConnectionReader(db);
+  const sharesEvent = async (a: string, b: string) => (await sharedEvent(a, b)) !== null;
 
   /** 这位访问者能不能看这个人（头像、主页）。未成年人只对同场活动的人开放（D5） */
   async function canSee(viewer: string | null, owner: typeof users.$inferSelect) {

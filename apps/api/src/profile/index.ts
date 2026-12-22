@@ -4,12 +4,14 @@
  * 本人的操作（点选、确认、编辑、发布）只在这里有接口，没有对应的 AI 工具：
  * 发布、确认、放宽可见范围都只能由人在界面上点击（CLAUDE.md 的规则）。
  */
-import { contactGrants, eventMembers, users } from "@jiaoji/db";
+import { createConnectionReader } from "../contacts/public";
+import { createMembershipReader } from "../events/public";
+import { users } from "@jiaoji/db";
 import type { Db } from "@jiaoji/db";
 import { filterProfile } from "@jiaoji/policy";
 import { AgeBand, Audience, FactId, Handle } from "@jiaoji/schema";
 import type { Viewer } from "@jiaoji/schema";
-import { and, eq, inArray, or } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { bodyLimit } from "hono/body-limit";
 import type { Context, Hono } from "hono";
 import { z } from "zod";
@@ -59,45 +61,8 @@ export function createProfileModule(
     return result.data;
   }
 
-  /** 同一场活动的有效成员；返回共同的活动（给访客视图当 eventId） */
-  async function sharedEvent(a: string, b: string): Promise<string | null> {
-    const mine = await db
-      .select({ id: eventMembers.eventId })
-      .from(eventMembers)
-      .where(and(eq(eventMembers.userId, a), eq(eventMembers.state, "active")));
-    if (!mine.length) return null;
-    const [hit] = await db
-      .select({ id: eventMembers.eventId })
-      .from(eventMembers)
-      .where(
-        and(
-          eq(eventMembers.userId, b),
-          eq(eventMembers.state, "active"),
-          inArray(
-            eventMembers.eventId,
-            mine.map((r) => r.id),
-          ),
-        ),
-      )
-      .limit(1);
-    return hit?.id ?? null;
-  }
-  async function connected(a: string, b: string) {
-    const [hit] = await db
-      .select({ id: contactGrants.id })
-      .from(contactGrants)
-      .where(
-        and(
-          eq(contactGrants.status, "accepted"),
-          or(
-            and(eq(contactGrants.requesterId, a), eq(contactGrants.targetId, b)),
-            and(eq(contactGrants.requesterId, b), eq(contactGrants.targetId, a)),
-          ),
-        ),
-      )
-      .limit(1);
-    return Boolean(hit);
-  }
+  const { sharedEvent } = createMembershipReader(db);
+  const { connected } = createConnectionReader(db);
 
   const register: ApiModule = (api: Hono) => {
     for (const path of ["/me/profile/*"]) {

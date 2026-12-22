@@ -1,13 +1,7 @@
+import { createIdentityReader } from "../account/public";
+import { createPublicationReader } from "../profile/public";
 import { randomInt, randomUUID } from "node:crypto";
-import {
-  conversations,
-  eventMembers,
-  eventProfiles,
-  events,
-  outbox,
-  profileHeads,
-  users,
-} from "@jiaoji/db";
+import { conversations, eventMembers, eventProfiles, events, outbox } from "@jiaoji/db";
 import type { Db } from "@jiaoji/db";
 import {
   EMPTY_EVENT_INFO,
@@ -38,7 +32,7 @@ import type {
   PublicEvent,
   RegistrationState,
 } from "@jiaoji/schema";
-import { and, asc, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { isDeepStrictEqual } from "node:util";
 import type { ObjectStore } from "../storage";
 import { AppError } from "../app";
@@ -681,40 +675,25 @@ export function createEventService(db: Db, clock = () => new Date(), objects?: O
       const total = (await countsOf(db, row.id)).active;
       const visible = organizer || visibility === "public" || (visibility === "members" && insider);
       if (!visible) return { visibility, visible: false, total, items: [] };
-      const rows = await db
+      const joined = await db
         .select({
           userId: eventMembers.userId,
           role: eventMembers.role,
           joinedAt: eventMembers.joinedAt,
-          name: users.displayName,
-          handle: users.handle,
-          ageBand: users.ageBand,
         })
         .from(eventMembers)
-        .innerJoin(users, eq(users.id, eventMembers.userId))
-        .where(
-          and(
-            eq(eventMembers.eventId, row.id),
-            eq(eventMembers.state, "active"),
-            eq(users.status, "active"),
-          ),
-        )
+        .where(and(eq(eventMembers.eventId, row.id), eq(eventMembers.state, "active")))
         .orderBy(asc(eventMembers.joinedAt));
-      const publishedIds = new Set<string>();
-      if (rows.length) {
-        const ids = rows.map((person) => person.userId);
-        const heads = await db
-          .select({ userId: profileHeads.userId })
-          .from(profileHeads)
-          .where(
-            and(
-              inArray(profileHeads.userId, ids),
-              eq(profileHeads.scope, "global"),
-              isNotNull(profileHeads.publishedPubNo),
-            ),
-          );
-        for (const row of heads) publishedIds.add(row.userId);
-      }
+      const cards = await createIdentityReader(db).cards(joined.map((m) => m.userId));
+      const rows = joined.flatMap((member) => {
+        const card = cards.get(member.userId);
+        return card?.status === "active"
+          ? [{ ...member, name: card.displayName, handle: card.handle, ageBand: card.ageBand }]
+          : [];
+      });
+      const publishedIds = await createPublicationReader(db).publishedUserIds(
+        rows.map((person) => person.userId),
+      );
       return {
         visibility,
         visible: true,
@@ -777,10 +756,9 @@ export function createEventService(db: Db, clock = () => new Date(), objects?: O
     async members(userId: string, eventId: string): Promise<EventMember[]> {
       return db.transaction(async (tx) => {
         await ownedForUpdate(tx, userId, eventId);
-        const rows = await tx
-          .select({ member: eventMembers, name: users.displayName })
+        const members = await tx
+          .select()
           .from(eventMembers)
-          .innerJoin(users, eq(users.id, eventMembers.userId))
           .where(
             and(
               eq(eventMembers.eventId, eventId),
@@ -788,21 +766,13 @@ export function createEventService(db: Db, clock = () => new Date(), objects?: O
             ),
           )
           .orderBy(asc(eventMembers.createdAt));
-        const publishedIds = new Set<string>();
-        if (rows.length) {
-          const ids = rows.map(({ member }) => member.userId);
-          const heads = await tx
-            .select({ userId: profileHeads.userId })
-            .from(profileHeads)
-            .where(
-              and(
-                inArray(profileHeads.userId, ids),
-                eq(profileHeads.scope, "global"),
-                isNotNull(profileHeads.publishedPubNo),
-              ),
-            );
-          for (const row of heads) publishedIds.add(row.userId);
-        }
+        const ids = members.map((member) => member.userId);
+        const cards = await createIdentityReader(tx).cards(ids);
+        const publishedIds = await createPublicationReader(tx).publishedUserIds(ids);
+        const rows = members.flatMap((member) => {
+          const card = cards.get(member.userId);
+          return card ? [{ member, name: card.displayName }] : [];
+        });
         return rows.map(({ member, name }) => ({
           user_id: member.userId,
           display_name: name,
