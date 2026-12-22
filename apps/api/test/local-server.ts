@@ -32,6 +32,8 @@ import {
   createMaterialModule,
   createMaterialRuntime,
 } from "../src/materials";
+import { createIdentityApi } from "../src/account/public";
+import { createMaterialApi } from "../src/materials/public";
 import { startMaterialWorker } from "../../worker/src/materials";
 import { AgeBand } from "@jiaoji/schema";
 import { users } from "@jiaoji/db";
@@ -131,7 +133,11 @@ async function materialOwner(userId: string) {
   return { userId, ageBand: ageBand.success ? ageBand.data : undefined };
 }
 const materials = real && process.env.MATERIAL_PARSER_URL ? createMaterialRuntime(db) : undefined;
-const materialTools = materials ? createMaterialAgentTools(db, materials.service) : [];
+const materialTools = materials
+  ? createMaterialAgentTools(
+      createMaterialApi(db, { service: materials.service, identity: createIdentityApi(db) }),
+    )
+  : [];
 if (materials) {
   startMaterialWorker(process.env);
 }

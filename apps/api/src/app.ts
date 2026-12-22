@@ -3,22 +3,12 @@
  *   apps/api/src/agent/（10）· auth/、account/（11）· materials/（12）· profile/（21）· events/（30）· mcp/（10 网关）
  */
 import { API_PREFIX, ApiError, apiError } from "@jiaoji/schema";
-import type { ApiErrorCode } from "@jiaoji/schema";
-import { InternalCallError } from "@jiaoji/service-kit";
+import { AppError, InternalCallError } from "@jiaoji/service-kit";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { requestId } from "hono/request-id";
 
-/** 在处理函数里抛出，统一转成 { error: { code, message, details } } */
-export class AppError extends Error {
-  constructor(
-    public readonly code: ApiErrorCode,
-    message: string,
-    public readonly details?: unknown,
-  ) {
-    super(message);
-  }
-}
+export { AppError };
 
 /** 各模块注册自己的 /api 路由：(api) => { api.route("/drafts", drafts) } */
 export type ApiModule = (api: Hono) => void;

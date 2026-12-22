@@ -1,4 +1,5 @@
-import { createIdentityReader, createIdentityWriter } from "../account/public";
+import type { IDENTITY_INTERNAL, InternalApi } from "@jiaoji/schema";
+import { createIdentityApi } from "../account/public";
 import { randomUUID } from "node:crypto";
 import {
   linkSnapshots,
@@ -12,7 +13,7 @@ import type { Db } from "@jiaoji/db";
 import { canSee, usableFor } from "@jiaoji/policy";
 import { AgeBand, AiUse, DOMAIN_EVENTS, MaterialSummary } from "@jiaoji/schema";
 import type { MaterialStatus as MaterialStatusSchema } from "@jiaoji/schema";
-import { and, asc, count, desc, eq, gt, gte, lt, ne, or } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, gte, lt, ne, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { AppError } from "../app";
 import { LinkError, normalizeLink } from "./fetch";
@@ -37,7 +38,11 @@ const uuidPattern = /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i
 // 等工作进程确认接手后再让 AI 看见文件。链接提交时已经有可用的 URL。
 export const submittedForAI = or(ne(materials.status, "uploaded"), eq(materials.kind, "link"));
 
+/** 材料模块对账号的全部需要：状态、年龄段、主页短名 */
+export type MaterialIdentity = Pick<InternalApi<typeof IDENTITY_INTERNAL>, "cards">;
+
 export function createMaterialService(deps: {
+  identity?: MaterialIdentity;
   db: Db;
   storage: MaterialStorage;
   enqueue: (job: Job) => Promise<unknown>;
@@ -49,6 +54,9 @@ export function createMaterialService(deps: {
   githubIdentity?: (userId: string) => Promise<string | null>;
 }) {
   const { db, storage } = deps;
+  const identity = deps.identity ?? createIdentityApi(db);
+  const accountOf = async (userId: string) =>
+    (await identity.cards({ ids: [userId] })).cards[0] ?? null;
   function predicate(id: string, userId: string) {
     return and(
       eq(materials.id, id),
@@ -73,12 +81,16 @@ export function createMaterialService(deps: {
     owner: MaterialOwner,
     value: Omit<typeof materials.$inferInsert, "userId">,
   ) {
+    // 账号归 identity，先问清楚再开事务
+    const user = await accountOf(owner.userId);
+    if (user?.status !== "active" || user.ageBand === "under14") {
+      throw new AppError("forbidden", "当前账号无法提交材料");
+    }
     return db.transaction(async (tx) => {
-      // Serialize all quota checks for this owner.
-      const user = await createIdentityWriter(tx).lockAccount(owner.userId);
-      if (user?.status !== "active" || user.ageBand === "under14") {
-        throw new AppError("forbidden", "当前账号无法提交材料");
-      }
+      // 同一个人的配额检查排队。用材料库自己的锁，不锁别的服务的账号行
+      await tx.execute(
+        sql`select pg_advisory_xact_lock(hashtextextended(${`material:${owner.userId}`}, 0))`,
+      );
       const active = and(eq(materials.userId, owner.userId), ne(materials.status, "withdrawn"));
       if (value.url) {
         const [existing] = await tx
@@ -407,7 +419,7 @@ export function createMaterialService(deps: {
       const source = new URL(row.url);
       const subject =
         source.hostname === "github.com" ? await deps.githubIdentity?.(owner.userId) : null;
-      const account = await createIdentityReader(db).card(owner.userId);
+      const account = await accountOf(owner.userId);
       const target =
         deps.profileURL && account?.handle
           ? new URL(`/p/${account.handle}`, deps.profileURL).href

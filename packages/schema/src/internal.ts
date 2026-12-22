@@ -6,10 +6,12 @@ import { z } from "zod";
 import { ContactAudience, Uuid } from "./common";
 import { ContactInput, ContactKind } from "./me";
 
-const method = <I extends z.ZodType, O extends z.ZodType>(input: I, output: O) => ({
-  input,
-  output,
-});
+const method = <I extends z.ZodType, O extends z.ZodType>(
+  input: I,
+  output: O,
+  /** 默认 5 秒；抓网页、读图这类慢操作单独放宽 */
+  timeoutMs?: number,
+) => ({ input, output, timeoutMs });
 const Done = z.object({});
 
 export const InternalUserCard = z.object({
@@ -59,7 +61,55 @@ export const CONTACT_INTERNAL = {
   removeQr: method(z.object({ user_id: Uuid, kind: QrKind }), Done),
 };
 
-export type InternalContract = Record<string, { input: z.ZodType; output: z.ZodType }>;
+const MaterialDigest = z.object({
+  id: Uuid,
+  kind: z.string(),
+  title: z.string().optional(),
+  url: z.string().optional(),
+  status: z.string(),
+  chunks: z.number().int(),
+  excerpt: z.string().optional(),
+});
+
+export const MaterialToolName = z.enum([
+  "material.list",
+  "material.read",
+  "material.fetch_link",
+  "material.describe_photo",
+]);
+
+export const MATERIAL_INTERNAL = {
+  /** 本人已解析好的资料正文；核对引文用 */
+  texts: method(
+    z.object({ user_id: Uuid, ids: z.array(Uuid) }),
+    z.object({ items: z.array(z.object({ id: Uuid, text: z.string() })) }),
+  ),
+  /** 本人交过的资料：状态和开头一段 */
+  digest: method(z.object({ user_id: Uuid }), z.object({ items: z.array(MaterialDigest) })),
+  /** AI 的 material.* 工具；参数和返回按工具契约在提供方校验 */
+  tool: method(
+    z.object({ user_id: Uuid, name: MaterialToolName, input: z.unknown() }),
+    z.object({ output: z.unknown() }),
+    90_000,
+  ),
+  /** 可用作头像的照片（不超过 256KB） */
+  avatarImage: method(
+    z.object({ user_id: Uuid, id: Uuid }),
+    z.object({
+      base64: z.string(),
+      content_type: z.literal("image/webp"),
+      filename: z.string().optional(),
+      description: z.string().optional(),
+      face_count: z.number().int(),
+    }),
+    30_000,
+  ),
+};
+
+export type InternalContract = Record<
+  string,
+  { input: z.ZodType; output: z.ZodType; timeoutMs?: number }
+>;
 
 /** 一组内部接口的实现或客户端 */
 export type InternalApi<C extends InternalContract> = {

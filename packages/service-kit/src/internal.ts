@@ -3,7 +3,8 @@
  * 服务间用同一个密钥。两端都按契约校验，不合约定就报错，不放行半截数据。
  */
 import { timingSafeEqual } from "node:crypto";
-import type { InternalApi, InternalContract } from "@jiaoji/schema";
+import type { ApiErrorCode, InternalApi, InternalContract } from "@jiaoji/schema";
+import { AppError } from "./errors";
 
 const TIMEOUT_MS = 5_000;
 
@@ -33,8 +34,14 @@ export function internalHandler<C extends InternalContract>(
     }
     const input = contract[name]!.input.safeParse(await request.json().catch(() => undefined));
     if (!input.success) return Response.json({ error: "参数不符合约定" }, { status: 400 });
-    const output = await implementation[name]!(input.data as never);
-    return Response.json(contract[name]!.output.parse(output));
+    try {
+      const output = await implementation[name]!(input.data as never);
+      return Response.json(contract[name]!.output.parse(output));
+    } catch (error) {
+      if (!(error instanceof AppError)) throw error;
+      const { code, message, details } = error;
+      return Response.json({ error: { code, message, details } }, { status: 422 });
+    }
   };
 }
 
@@ -52,7 +59,7 @@ export function internalClient<C extends InternalContract>(
   const send = options.fetch ?? fetch;
   const base = new URL(options.url).origin;
   return Object.fromEntries(
-    Object.entries(contract).map(([name, { output }]) => [
+    Object.entries(contract).map(([name, { output, timeoutMs }]) => [
       name,
       async (input: unknown) => {
         const call = `内部接口 ${service}.${name}`;
@@ -63,10 +70,17 @@ export function internalClient<C extends InternalContract>(
             "content-type": "application/json",
           },
           body: JSON.stringify(input),
-          signal: AbortSignal.timeout(TIMEOUT_MS),
+          signal: AbortSignal.timeout(timeoutMs ?? TIMEOUT_MS),
         }).catch((cause: unknown) => {
           throw new InternalCallError(`${call} 连不上`, { cause });
         });
+        // 422 是对方给出的业务结论（找不到、不允许等），照原样抛给调用方
+        if (response.status === 422) {
+          const { error } = (await response.json()) as {
+            error: { code: ApiErrorCode; message: string; details?: unknown };
+          };
+          throw new AppError(error.code, error.message, error.details);
+        }
         if (!response.ok) throw new InternalCallError(`${call} 返回 ${response.status}`);
         return output.parse(await response.json());
       },

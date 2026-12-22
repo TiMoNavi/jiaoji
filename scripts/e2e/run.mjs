@@ -22,10 +22,9 @@ if (!new URL(databaseUrl).pathname.includes("e2e")) {
 }
 
 const origin = process.env.E2E_ORIGIN ?? "http://localhost:3000";
-const ports = { core: 14000, contact: 14003, gateway: 14200, oidc: 14400 };
+const ports = { core: 14000, contact: 14003, material: 14004, gateway: 14200, oidc: 14400 };
 const gateway = `http://127.0.0.1:${ports.gateway}`;
 const secret = () => randomBytes(32).toString("hex");
-const contactPassword = secret();
 const shared = {
   PATH: process.env.PATH,
   HOME: process.env.HOME,
@@ -37,10 +36,15 @@ const shared = {
 const contactKey = secret();
 const client = { id: "jiaoji-e2e", secret: secret() };
 
-const contactDatabaseUrl = Object.assign(new URL(databaseUrl), {
-  username: "jiaoji_contact_e2e",
-  password: contactPassword,
-}).href;
+/** 拆出去的服务各用一个只能碰自己表的登录账号 */
+const serviceLogin = (role) => {
+  const password = secret();
+  const username = `${role}_e2e`;
+  const url = Object.assign(new URL(databaseUrl), { username, password }).href;
+  return { role, username, password, url };
+};
+const contactLogin = serviceLogin("jiaoji_contact");
+const materialLogin = serviceLogin("jiaoji_material");
 
 function step(title) {
   console.info(`✔ ${title}`);
@@ -218,6 +222,12 @@ async function scenario(sql) {
   );
   step("个人主页经内部接口带出联系方式");
 
+  const materials = await alice.request("/api/materials", { expect: 200 });
+  assert(materials.data.items.length === 0, "材料列表应该是空的", materials.data);
+  // 访谈视图在 core，资料摘要经内部接口问材料服务
+  await alice.request("/api/me/profile/draft", { expect: 200 });
+  step("材料服务：经网关列资料（认人来自 core）");
+
   await bob.request("/api/account/me", { method: "DELETE", expect: 202 });
   await bob.request("/api/account/me", { expect: 401 });
   await until("注销删除清掉联系方式", async () => {
@@ -255,13 +265,15 @@ async function main() {
   run("packages/db", "scripts/roles.ts");
   const postgres = createRequire(`${root}/packages/db/package.json`)("postgres");
   const sql = postgres(databaseUrl, { max: 1, onnotice: () => {} });
-  await sql.unsafe(`DO $$ BEGIN
-    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'jiaoji_contact_e2e') THEN
-      CREATE ROLE jiaoji_contact_e2e LOGIN;
-    END IF;
-  END $$`);
-  await sql.unsafe(`ALTER ROLE jiaoji_contact_e2e LOGIN PASSWORD '${contactPassword}'`);
-  await sql.unsafe("GRANT jiaoji_contact TO jiaoji_contact_e2e");
+  for (const { role, username, password } of [contactLogin, materialLogin]) {
+    await sql.unsafe(`DO $$ BEGIN
+      IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '${username}') THEN
+        CREATE ROLE ${username} LOGIN;
+      END IF;
+    END $$`);
+    await sql.unsafe(`ALTER ROLE ${username} LOGIN PASSWORD '${password}'`);
+    await sql.unsafe(`GRANT ${role} TO ${username}`);
+  }
 
   const oidc = await startMockOidc({
     port: ports.oidc,
@@ -273,6 +285,7 @@ async function main() {
       DATABASE_URL: databaseUrl,
       API_PORT: String(ports.core),
       CONTACT_SERVICE_URL: `http://127.0.0.1:${ports.contact}`,
+      MATERIAL_SERVICE_URL: `http://127.0.0.1:${ports.material}`,
       LOGTO_ISSUER: oidc.issuer,
       LOGTO_CLIENT_ID: client.id,
       LOGTO_CLIENT_SECRET: client.secret,
@@ -283,15 +296,29 @@ async function main() {
       AUTH_REGISTER_PAGE: "/register",
     });
     const contact = start("contact", "apps/api", "src/contact-service.ts", {
-      DATABASE_URL: contactDatabaseUrl,
+      DATABASE_URL: contactLogin.url,
       CONTACT_PORT: String(ports.contact),
       CONTACT_ENCRYPTION_KEY: contactKey,
       CORE_INTERNAL_URL: `http://127.0.0.1:${ports.core}`,
+    });
+    // 解析器和对象存储给的是空地址：这里只验证接线和账号权限，不传文件
+    start("material", "apps/api", "src/material-service.ts", {
+      DATABASE_URL: materialLogin.url,
+      MATERIAL_PORT: String(ports.material),
+      CORE_INTERNAL_URL: `http://127.0.0.1:${ports.core}`,
+      MATERIAL_REDACTION_KEY: secret(),
+      MATERIAL_PARSER_URL: "http://127.0.0.1:9",
+      MATERIAL_PARSER_TOKEN: secret(),
+      S3_ENDPOINT: "http://127.0.0.1:9",
+      S3_BUCKET: "e2e",
+      S3_ACCESS_KEY_ID: "e2e",
+      S3_SECRET_ACCESS_KEY: secret(),
     });
     start("gateway", "apps/gateway", "src/index.ts", {
       GATEWAY_PORT: String(ports.gateway),
       UPSTREAM_CORE: `http://127.0.0.1:${ports.core}`,
       UPSTREAM_CONTACT: `http://127.0.0.1:${ports.contact}`,
+      UPSTREAM_MATERIAL: `http://127.0.0.1:${ports.material}`,
     });
     start("worker", "apps/worker", "src/index.ts", {
       DATABASE_URL: databaseUrl,
@@ -300,6 +327,10 @@ async function main() {
     // 先直接问 core，免得启动期间网关刷一屏“上游不可用”
     await until("core 就绪", async () => {
       const response = await fetch(`http://127.0.0.1:${ports.core}/api/health`);
+      return response.ok;
+    });
+    await until("material 就绪", async () => {
+      const response = await fetch(`http://127.0.0.1:${ports.material}/api/health`);
       return response.ok;
     });
     await until("网关就绪", async () => (await fetch(`${gateway}/api/health`)).ok);
