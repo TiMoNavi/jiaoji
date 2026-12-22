@@ -171,6 +171,29 @@ services:
       # 浏览器直传用的地址仍是宿主机上发布的端口
       S3_UPLOAD_ENDPOINT: http://localhost:${S3_PORT:-9000}
       MATERIAL_PARSER_URL: ${APP_MATERIAL_PARSER_URL:-}
+      CONTACT_SERVICE_URL: ${APP_CONTACT_SERVICE_URL:-}
+
+  # 联系方式单独成服务：
+  #   APP_CONTACT_SERVICE_URL=http://contact:4003 pnpm infra --profile app --profile split up -d --wait
+  # 需要 .env 里有 INTERNAL_SERVICE_TOKEN（至少 32 个字符）。生产环境应给它单独的数据库账号
+  # （APP_CONTACT_DATABASE_URL）：迁移后跑 packages/db 的 roles 脚本，再建登录用户并
+  # GRANT jiaoji_contact。
+  contact:
+    image: jiaoji-server:dev
+    profiles: [split]
+    restart: on-failure
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+    env_file:
+      - path: ./.env
+        required: false
+    command: ["node_modules/.bin/tsx", "src/contact-service.ts"]
+    environment:
+      DATABASE_URL: ${APP_CONTACT_DATABASE_URL:-postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}}
+      REDIS_URL: redis://redis:6379
+      API_HOST: 0.0.0.0
+      CORE_INTERNAL_URL: http://api:4000
 
   gateway:
     image: jiaoji-server:dev
@@ -182,6 +205,8 @@ services:
     environment:
       GATEWAY_HOST: 0.0.0.0
       UPSTREAM_CORE: http://api:4000
+      # 拆出联系方式服务时设 APP_CONTACT_SERVICE_URL=http://contact:4003
+      UPSTREAM_CONTACT: ${APP_CONTACT_SERVICE_URL:-}
     ports: ["127.0.0.1:${GATEWAY_PORT:-4200}:4200"]
 
   worker:

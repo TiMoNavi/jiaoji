@@ -1,4 +1,5 @@
 /** event 对其他模块开放的读接口（13 第 4 节）。其他模块不直接查它的表。 */
+import type { EVENT_INTERNAL, InternalApi } from "@jiaoji/schema";
 import { eventPostComments, eventPostImages, eventPostLikes, eventPosts, events } from "@jiaoji/db";
 import { or } from "drizzle-orm";
 import { eventMembers, type Db } from "@jiaoji/db";
@@ -79,4 +80,9 @@ export async function eraseEventContent(
       .delete(eventMembers)
       .where(and(eq(eventMembers.userId, userId), inArray(eventMembers.eventId, leaving)));
   }
+}
+
+export function createEventApi(db: Db): InternalApi<typeof EVENT_INTERNAL> {
+  const reader = createMembershipReader(db);
+  return { sharedEvent: async ({ a, b }) => ({ event_id: await reader.sharedEvent(a, b) }) };
 }

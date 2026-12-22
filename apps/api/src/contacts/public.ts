@@ -2,6 +2,7 @@
  * contact 对外开放的接口（13 第 4 节）。联系方式的明文只给本人，或按受众给访问者；
  * 推荐链路没有理由使用这里的任何东西。
  */
+import type { CONTACT_INTERNAL, InternalApi } from "@jiaoji/schema";
 import {
   contactAccessLog,
   contactChannels,
@@ -97,17 +98,15 @@ export function createContactBook(db: Db, contactKey: string) {
         .where(and(eq(contactChannels.id, id), eq(contactChannels.userId, userId)));
     },
     /** 访问者按受众看得到的联系方式；看到别人的会留访问记录 */
-    async visibleTo(
-      viewerId: string | null,
-      ownerId: string,
-      relation: () => Promise<{ sameEvent: boolean; connected: boolean }>,
-    ) {
+    async visibleTo(viewerId: string | null, ownerId: string, sameEvent: boolean) {
       const all = await list(ownerId);
       if (viewerId === ownerId)
         return all.map(({ kind, label, value }) => ({ kind, label, value }));
       const visible: { kind: ContactKind; label: string; value: string }[] = [];
       if (!all.length) return visible;
-      const { sameEvent, connected } = await relation();
+      const connected = viewerId
+        ? await createConnectionReader(db).connected(viewerId, ownerId)
+        : false;
       for (const item of all) {
         const allowed =
           item.audience === "public" ||
@@ -155,4 +154,32 @@ export async function eraseContacts(db: Pick<Db, "delete">, userId: string) {
     .where(or(eq(contactGrants.requesterId, userId), eq(contactGrants.targetId, userId)));
   await db.delete(contactChannels).where(eq(contactChannels.userId, userId));
   await db.delete(contactQrCodes).where(eq(contactQrCodes.userId, userId));
+}
+
+/** contact 的内部接口。联系方式单独部署时，只有那个进程能解密和读这些表 */
+export function createContactApi(db: Db, contactKey: string): InternalApi<typeof CONTACT_INTERNAL> {
+  const book = createContactBook(db, contactKey);
+  const connections = createConnectionReader(db);
+  return {
+    connected: async ({ a, b }) => ({ connected: await connections.connected(a, b) }),
+    list: async ({ user_id }) => ({ items: await book.list(user_id) }),
+    add: async ({ user_id, input }) => ({ id: await book.add(user_id, input) }),
+    update: async ({ user_id, id, input }) => ({ found: await book.update(user_id, id, input) }),
+    async remove({ user_id, id }) {
+      await book.remove(user_id, id);
+      return {};
+    },
+    visibleTo: async ({ viewer_id, owner_id, same_event }) => ({
+      items: await book.visibleTo(viewer_id, owner_id, same_event),
+    }),
+    qrStatus: ({ user_id }) => book.qrStatus(user_id),
+    async saveQr({ user_id, kind, base64 }) {
+      await book.saveQr(user_id, kind, Buffer.from(base64, "base64"));
+      return {};
+    },
+    async removeQr({ user_id, kind }) {
+      await book.removeQr(user_id, kind);
+      return {};
+    },
+  };
 }

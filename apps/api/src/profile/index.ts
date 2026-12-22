@@ -6,6 +6,7 @@
  */
 import { createIdentityReader } from "../account/public";
 import { createConnectionReader } from "../contacts/public";
+import type { CONTACT_INTERNAL, InternalApi } from "@jiaoji/schema";
 import { createMembershipReader } from "../events/public";
 
 import type { Db } from "@jiaoji/db";
@@ -39,7 +40,10 @@ export function createProfileModule(
   authenticate: (request: Request) => Promise<string | null>,
   /** 写接口只接受来自本站页面的请求 */
   origin: string,
-  options: ServiceOptions = {},
+  options: ServiceOptions & {
+    /** 联系方式单独部署时传远程客户端 */
+    contacts?: InternalApi<typeof CONTACT_INTERNAL>;
+  } = {},
 ) {
   const service = createProfileService(db, options);
 
@@ -63,7 +67,18 @@ export function createProfileModule(
   }
 
   const { sharedEvent } = createMembershipReader(db);
-  const { connected } = createConnectionReader(db);
+  const local = createConnectionReader(db);
+  // 连不上联系方式服务时按“没交换过”处理：只会看得更少，不会多看
+  const connected = (a: string, b: string) =>
+    options.contacts
+      ? options.contacts
+          .connected({ a, b })
+          .then((result) => result.connected)
+          .catch((error) => {
+            console.warn("联系方式服务不可用", error);
+            return false;
+          })
+      : local.connected(a, b);
 
   const register: ApiModule = (api: Hono) => {
     for (const path of ["/me/profile/*"]) {

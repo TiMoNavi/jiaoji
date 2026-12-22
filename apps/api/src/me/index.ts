@@ -1,3 +1,4 @@
+import type { CONTACT_INTERNAL, InternalApi } from "@jiaoji/schema";
 import type { Db } from "@jiaoji/db";
 /**
  * 个人主页的接口：账号信息、头像、联系方式、已发布的画像。
@@ -6,7 +7,7 @@ import type { Db } from "@jiaoji/db";
  * - 14–17 周岁（决定 D5）：不能设“所有人可见”，头像、主页和联系方式只对同一场活动的人开放。
  * - 画像快照是画像服务（任务 21）接入前的过渡：本人点“发布”才存，写入前把正文里的联系方式换成占位符。
  */
-import { createConnectionReader, createContactBook } from "../contacts/public";
+import { createContactApi } from "../contacts/public";
 import { createAccountCard, createIdentityReader, type UserCard } from "../account/public";
 import { createOnboarding, createPublicationControl } from "../profile/public";
 import { createMembershipReader } from "../events/public";
@@ -53,10 +54,20 @@ export function createMeModule(
   authenticate: MeAuthentication,
   /** 写接口只接受来自本站页面的请求 */
   origin: string,
-  { contactKey, clock = () => new Date() }: { contactKey: string; clock?: () => Date },
+  {
+    contactKey,
+    contacts,
+    clock = () => new Date(),
+  }: {
+    /** 联系方式在本进程时给密钥；单独部署时给远程客户端 */
+    contactKey?: string;
+    contacts?: InternalApi<typeof CONTACT_INTERNAL>;
+    clock?: () => Date;
+  },
 ) {
   const card = createAccountCard(db);
-  const book = createContactBook(db, contactKey);
+  if (!contacts && !contactKey) throw new Error("需要联系方式密钥或联系方式服务");
+  const book = contacts ?? createContactApi(db, contactKey!);
   const onboarding = createOnboarding(db);
   const publication = createPublicationControl(db);
 
@@ -99,7 +110,6 @@ export function createMeModule(
   }
 
   const { sharedEvent } = createMembershipReader(db);
-  const { connected } = createConnectionReader(db);
   const sharesEvent = async (a: string, b: string) => (await sharedEvent(a, b)) !== null;
 
   /** 这位访问者能不能看这个人（头像、主页）。未成年人只对同场活动的人开放（D5） */
@@ -226,7 +236,9 @@ export function createMeModule(
     });
 
     // ---- 联系方式二维码（不进入材料、画像或 AI）----
-    api.get("/me/contact-qrs", async (c) => c.json(await book.qrStatus(await signedIn(c))));
+    api.get("/me/contact-qrs", async (c) =>
+      c.json(await book.qrStatus({ user_id: await signedIn(c) })),
+    );
     api.put("/me/contact-qrs/:kind", async (c) => {
       const userId = await writer(c);
       const kind = c.req.param("kind");
@@ -238,7 +250,11 @@ export function createMeModule(
         throw new AppError("validation_failed", "请选一张 JPG、PNG 或 WebP 二维码图片");
       if (bytes.length > CONTACT_QR_LIMIT)
         throw new AppError("payload_too_large", "二维码图片不能超过 1MB");
-      await book.saveQr(userId, kind, bytes);
+      await book.saveQr({
+        user_id: userId,
+        kind,
+        base64: Buffer.from(bytes).toString("base64"),
+      });
       return c.json({ kind, uploaded: true });
     });
     api.delete("/me/contact-qrs/:kind", async (c) => {
@@ -246,7 +262,7 @@ export function createMeModule(
       const kind = c.req.param("kind");
       if (kind !== "wechat" && kind !== "social")
         throw new AppError("not_found", "没有这个二维码类型");
-      await book.removeQr(userId, kind);
+      await book.removeQr({ user_id: userId, kind });
       return c.body(null, 204);
     });
     api.get("/avatars/:handle", async (c) => {
@@ -268,19 +284,19 @@ export function createMeModule(
     });
 
     // ---- 联系方式（只有本人能管理）----
-    api.get("/me/contacts", async (c) => c.json({ items: await book.list(await signedIn(c)) }));
+    api.get("/me/contacts", async (c) => c.json(await book.list({ user_id: await signedIn(c) })));
     api.post("/me/contacts", async (c) => {
       const userId = await writer(c);
       const input = await json(c, ContactInput);
       const user = await account(userId);
       checkContact(input, user.ageBand);
-      const existing = await book.list(userId);
+      const existing = (await book.list({ user_id: userId })).items;
       if (existing.length >= MAX_CONTACTS)
         throw new AppError("conflict", `最多留 ${MAX_CONTACTS} 个联系方式`);
       if (existing.some((item) => item.kind === input.kind && item.value === input.value)) {
         throw new AppError("conflict", "这个联系方式已经添加过了");
       }
-      const id = await book.add(userId, input);
+      const { id } = await book.add({ user_id: userId, input });
       return c.json({ id, ...input }, 201);
     });
     api.patch("/me/contacts/:id", async (c) => {
@@ -290,7 +306,7 @@ export function createMeModule(
       const input = await json(c, ContactInput);
       const user = await account(userId);
       checkContact(input, user.ageBand);
-      if (!(await book.update(userId, id.data, input)))
+      if (!(await book.update({ user_id: userId, id: id.data, input })).found)
         throw new AppError("not_found", "没有这个联系方式");
       return c.json({ id: id.data, ...input });
     });
@@ -298,7 +314,7 @@ export function createMeModule(
       const userId = await writer(c);
       const id = Uuid.safeParse(c.req.param("id"));
       if (!id.success) throw new AppError("not_found", "没有这个联系方式");
-      await book.remove(userId, id.data);
+      await book.remove({ user_id: userId, id: id.data });
       return c.body(null, 204);
     });
 
@@ -316,15 +332,16 @@ export function createMeModule(
       if (!(await canSee(viewer, owner))) throw new AppError("not_found", "没有这个主页");
       const isOwner = viewer === owner.id;
       const publishedAt = await publication.publishedAt(owner.id);
-      // 联系方式：本人看全部；别人只看受众允许的，并留访问记录
-      const visible: PublicProfile["contacts"] = await book.visibleTo(
-        viewer,
-        owner.id,
-        async () => ({
-          sameEvent: viewer ? await sharesEvent(viewer, owner.id) : false,
-          connected: viewer ? await connected(viewer, owner.id) : false,
-        }),
-      );
+      // 联系方式：本人看全部；别人只看受众允许的，并留访问记录。
+      // 联系方式服务连不上时主页照常打开，只是不显示联系方式。
+      const sameEvent = viewer && !isOwner ? await sharesEvent(viewer, owner.id) : false;
+      const visible: PublicProfile["contacts"] = await book
+        .visibleTo({ viewer_id: viewer, owner_id: owner.id, same_event: sameEvent })
+        .then((result) => result.items)
+        .catch((error) => {
+          console.warn("联系方式服务不可用", error);
+          return [];
+        });
 
       return c.json({
         handle: owner.handle!,
