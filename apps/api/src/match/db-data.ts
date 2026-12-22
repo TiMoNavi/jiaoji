@@ -11,21 +11,16 @@
  */
 import { createIdentityReader } from "../account/public";
 import { createMembershipReader } from "../events/public";
-import { factRevisions, facts as factsTable, profileHeads, publications } from "@jiaoji/db";
 import type { Db } from "@jiaoji/db";
 import { canCite, filterProfile, usableFor } from "@jiaoji/policy";
-import type { PolicyFact } from "@jiaoji/policy";
-import { createProfileService } from "../profile/service";
-import { AUDIENCE_RANK } from "@jiaoji/schema";
+import {
+  createPublicationReader,
+  createPublishedPageReader,
+  type PublishedFact,
+} from "../profile/public";
 import type { AgeBand, Viewer } from "@jiaoji/schema";
-import { and, eq, inArray } from "drizzle-orm";
 import type { MatchData, PersonProfile } from "./service";
-import type { CardFact, MatchCard } from "./types";
-
-interface PublishedFact extends CardFact {
-  policy: PolicyFact;
-  data: unknown;
-}
+import type { MatchCard } from "./types";
 
 interface Person {
   id: string;
@@ -40,7 +35,7 @@ const asAgeBand = (value: string): AgeBand =>
   value === "under14" || value === "14to17" || value === "adult" ? value : "unknown";
 
 export function createDbMatchData(db: Db): MatchData {
-  const profiles = createProfileService(db);
+  const publishedPage = createPublishedPageReader(db);
   /** 本场的有效成员；读者自己不是有效成员时返回 null */
   async function activeMembers(eventId: string, viewerId: string): Promise<string[] | null> {
     const ids = await createMembershipReader(db).activeMemberIds(eventId);
@@ -61,67 +56,10 @@ export function createDbMatchData(db: Db): MatchData {
         ageBand: card.ageBand,
       }));
     const granted = await identity.matchConsented(ids);
-    const heads = await db
-      .select()
-      .from(profileHeads)
-      .where(and(inArray(profileHeads.userId, ids), eq(profileHeads.scope, "global")));
-    const pubNo = new Map(
-      heads.flatMap((h) => (h.publishedPubNo ? [[h.userId, h.publishedPubNo] as const] : [])),
-    );
-    const pubs = pubNo.size
-      ? await db
-          .select({
-            userId: publications.userId,
-            pubNo: publications.pubNo,
-            factRevs: publications.factRevs,
-          })
-          .from(publications)
-          .where(
-            and(inArray(publications.userId, [...pubNo.keys()]), eq(publications.scope, "global")),
-          )
-      : [];
-    const currentPubs = pubs.filter((p) => pubNo.get(p.userId) === p.pubNo);
-    const frozen = new Map(
-      currentPubs.map((p) => [p.userId, p.factRevs as Record<string, number>] as const),
-    );
-    const factIds = [...new Set([...frozen.values()].flatMap((revs) => Object.keys(revs)))];
-    const rows = factIds.length
-      ? await db.select().from(factsTable).where(inArray(factsTable.id, factIds))
-      : [];
-    const revisions = factIds.length
-      ? await db.select().from(factRevisions).where(inArray(factRevisions.factId, factIds))
-      : [];
-    const row = new Map(rows.map((r) => [r.id, r]));
-    const revision = new Map(revisions.map((r) => [`${r.factId}#${r.rev}`, r]));
-
+    const published = await createPublicationReader(db).publishedFacts(ids);
     for (const person of people) {
-      const revs = frozen.get(person.id);
-      if (!revs) continue;
-      const items: PublishedFact[] = [];
-      for (const [id, rev] of Object.entries(revs)) {
-        const current = row.get(id);
-        if (!current || current.userId !== person.id || current.status === "withdrawn") continue;
-        if (current.blockType === "contact") continue;
-        const snapshot = revision.get(`${id}#${rev}`);
-        const revisionAudience = snapshot?.audience ?? current.audience;
-        const audience =
-          AUDIENCE_RANK[current.audience] > AUDIENCE_RANK[revisionAudience]
-            ? current.audience
-            : revisionAudience;
-        items.push({
-          id,
-          role: current.role as CardFact["role"],
-          block: current.blockType,
-          text: snapshot?.text ?? current.text,
-          data: snapshot?.data ?? current.data,
-          policy: {
-            audience,
-            aiUse: (snapshot?.aiUse ?? current.aiUse) as PolicyFact["aiUse"],
-            eventId: current.eventId,
-            status: current.status as PolicyFact["status"],
-          },
-        });
-      }
+      const items = published.get(person.id);
+      if (!items) continue;
       out.set(person.id, {
         id: person.id,
         name: person.name,
@@ -206,7 +144,7 @@ export function createDbMatchData(db: Db): MatchData {
       if (!card.facts.length) return null;
       const profile = profileOf(person, card);
       if (view === "none") return profile;
-      const published = await profiles.published(userId);
+      const published = await publishedPage(userId);
       if (!published) return null;
       // 用户可见的发布页与模型可引用的匹配事实分别授权。
       const page = filterProfile(

@@ -1,8 +1,9 @@
 /**
  * 活动模块的路由。接口说明见 ./README.md。
  */
+import { createConversations } from "../agent/public";
 import type { Db } from "@jiaoji/db";
-import { conversations } from "@jiaoji/db";
+
 import {
   CreateComment,
   CreatePost,
@@ -14,7 +15,7 @@ import {
   UpdatePost,
   Uuid,
 } from "@jiaoji/schema";
-import { and, eq, isNull } from "drizzle-orm";
+
 import type { Context, Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
@@ -158,17 +159,7 @@ export function createEventModule(
       const userId = await signedIn(c);
       const id = Uuid.safeParse(c.req.param("conversationId"));
       if (!id.success) throw new AppError("not_found", "对话不存在");
-      const [conversation] = await db
-        .select({ eventId: conversations.eventId })
-        .from(conversations)
-        .where(
-          and(
-            eq(conversations.id, id.data),
-            eq(conversations.userId, userId),
-            eq(conversations.module, "event"),
-            isNull(conversations.deletedAt),
-          ),
-        );
+      const conversation = await createConversations(db).find(userId, id.data, "event");
       if (!conversation?.eventId) throw new AppError("not_found", "这场对话还没有开始起草活动");
       return c.json(await service.chat(userId, conversation.eventId, id.data));
     });
