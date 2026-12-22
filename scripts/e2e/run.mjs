@@ -1,0 +1,328 @@
+/**
+ * 整套联调：真实的进程、真实的 Postgres 和 Redis，经网关走一遍注册、建活动、
+ * 交换联系方式、注销删除。登录用 mock-oidc.mjs。
+ *
+ *   E2E_DATABASE_URL=postgres://…/jiaoji_e2e E2E_REDIS_URL=redis://…/9 node scripts/e2e/run.mjs
+ *
+ * 数据库和 Redis 库要是专门为联调建的空库：脚本会跑迁移、建账号、删数据。
+ * E2E_KEEP=1 时跑完不退出，供前端接上来手动看（API_ORIGIN=http://127.0.0.1:14200）。
+ */
+import { spawn, spawnSync } from "node:child_process";
+import { randomBytes } from "node:crypto";
+import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
+import { startMockOidc } from "./mock-oidc.mjs";
+
+const root = fileURLToPath(new URL("../..", import.meta.url));
+const databaseUrl = process.env.E2E_DATABASE_URL;
+const redisUrl = process.env.E2E_REDIS_URL;
+if (!databaseUrl || !redisUrl) throw new Error("需要 E2E_DATABASE_URL 和 E2E_REDIS_URL");
+if (!new URL(databaseUrl).pathname.includes("e2e")) {
+  throw new Error("E2E_DATABASE_URL 的库名要带 e2e，避免对开发库动手");
+}
+
+const origin = process.env.E2E_ORIGIN ?? "http://localhost:3000";
+const ports = { core: 14000, contact: 14003, gateway: 14200, oidc: 14400 };
+const gateway = `http://127.0.0.1:${ports.gateway}`;
+const secret = () => randomBytes(32).toString("hex");
+const contactPassword = secret();
+const shared = {
+  PATH: process.env.PATH,
+  HOME: process.env.HOME,
+  REDIS_URL: redisUrl,
+  AUTH_PUBLIC_ORIGIN: origin,
+  INTERNAL_SERVICE_TOKEN: secret(),
+  EVENT_CONSUMERS_ENABLED: "1",
+};
+const contactKey = secret();
+const client = { id: "jiaoji-e2e", secret: secret() };
+
+const contactDatabaseUrl = Object.assign(new URL(databaseUrl), {
+  username: "jiaoji_contact_e2e",
+  password: contactPassword,
+}).href;
+
+function step(title) {
+  console.info(`✔ ${title}`);
+}
+function assert(condition, message, detail) {
+  if (!condition) throw new Error(`${message}${detail ? `：${JSON.stringify(detail)}` : ""}`);
+}
+
+function run(directory, script) {
+  const result = spawnSync("node_modules/.bin/tsx", [script], {
+    cwd: `${root}/${directory}`,
+    env: { PATH: process.env.PATH, HOME: process.env.HOME, DATABASE_URL: databaseUrl },
+    stdio: "inherit",
+  });
+  assert(result.status === 0, `${script} 失败`);
+}
+
+const children = [];
+function start(name, directory, script, env) {
+  const child = spawn("node_modules/.bin/tsx", [script], {
+    cwd: `${root}/${directory}`,
+    env: { ...shared, ...env },
+    stdio: ["ignore", "pipe", "pipe"],
+    detached: true,
+  });
+  for (const stream of [child.stdout, child.stderr]) {
+    stream.on("data", (chunk) => process.stdout.write(`  [${name}] ${chunk}`));
+  }
+  children.push(child);
+  return child;
+}
+function stop(child) {
+  try {
+    process.kill(-child.pid, "SIGTERM");
+  } catch {
+    // 已经退出了
+  }
+}
+function stopAll() {
+  children.forEach(stop);
+}
+
+async function until(label, check, seconds = 90) {
+  const deadline = Date.now() + seconds * 1000;
+  let last;
+  while (Date.now() < deadline) {
+    try {
+      if (await check()) return;
+    } catch (error) {
+      last = error;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 500));
+  }
+  throw new Error(`等不到：${label}${last ? `（${last.message}）` : ""}`);
+}
+
+/** 一个浏览器：自己的 Cookie，经网关访问 */
+function browser() {
+  const jar = new Map();
+  return async (path, { method = "GET", body, expect } = {}) => {
+    const response = await fetch(`${gateway}${path}`, {
+      method,
+      redirect: "manual",
+      headers: {
+        Origin: origin,
+        Cookie: [...jar].map(([name, value]) => `${name}=${value}`).join("; "),
+        ...(body ? { "Content-Type": "application/json" } : {}),
+      },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    for (const cookie of response.headers.getSetCookie()) {
+      const [pair] = cookie.split(";");
+      const at = pair.indexOf("=");
+      const name = pair.slice(0, at);
+      if (pair.slice(at + 1)) jar.set(name, pair.slice(at + 1));
+      else jar.delete(name);
+    }
+    const text = await response.text();
+    if (expect) {
+      assert(response.status === expect, `${method} ${path} 应该返回 ${expect}`, {
+        status: response.status,
+        body: text.slice(0, 500),
+      });
+    }
+    const json = response.headers.get("content-type")?.includes("json");
+    return {
+      status: response.status,
+      headers: response.headers,
+      data: json ? JSON.parse(text) : text,
+    };
+  };
+}
+
+async function register(name, displayName) {
+  const request = browser();
+  const login = await request(`/api/auth/login?return_to=/workspace&login_hint=${name}`, {
+    expect: 303,
+  });
+  const provider = await fetch(login.headers.get("location"), { redirect: "manual" });
+  const callback = new URL(provider.headers.get("location"));
+  assert(callback.origin === origin, "回调没有指向站点来源", callback.href);
+  await request(`${callback.pathname}${callback.search}`, { expect: 303 });
+  const { data } = await request("/api/auth/registration", { expect: 200 });
+  const account = await request("/api/auth/register", {
+    method: "POST",
+    expect: 201,
+    body: {
+      display_name: displayName,
+      birth_year: 1995,
+      terms_version: data.policy_versions.terms,
+      privacy_version: data.policy_versions.privacy,
+    },
+  });
+  await request("/api/account/me", { expect: 200 });
+  return { request, id: account.data.id };
+}
+
+async function scenario(sql) {
+  const alice = await register("alice", "联调甲");
+  const bob = await register("bob", "联调乙");
+  step("两个账号经网关完成登录和注册");
+
+  const event = await alice.request("/api/events", {
+    method: "POST",
+    expect: 201,
+    body: {
+      title: "联调活动",
+      description: "只在联调库里存在",
+      starts_at: new Date(Date.now() + 3600_000).toISOString(),
+      ends_at: new Date(Date.now() + 7200_000).toISOString(),
+      location: "本机",
+      organizer_name: "联调甲",
+    },
+  });
+  const published = await alice.request(`/api/events/${event.data.id}/publish`, {
+    method: "POST",
+    expect: 200,
+  });
+  await bob.request(`/api/invites/${published.data.code}/join`, {
+    method: "POST",
+    expect: 200,
+  });
+  step("建活动、发布、凭邀请码加入");
+
+  // core 经内部接口写进联系方式服务
+  await bob.request("/api/me/contacts", {
+    method: "POST",
+    expect: 201,
+    body: { kind: "wechat_id", value: "e2e_bob_wx", label: "", audience: "connected" },
+  });
+  const sent = await alice.request("/api/contacts/requests", {
+    method: "POST",
+    expect: 201,
+    body: { target_id: bob.id, message: "想认识一下" },
+  });
+  await bob.request(`/api/contacts/requests/${sent.data.id}`, {
+    method: "PATCH",
+    expect: 200,
+    body: { decision: "accepted" },
+  });
+  const inbox = await alice.request("/api/contacts/inbox", { expect: 200 });
+  assert(
+    inbox.data.contacts[0]?.channels[0]?.value === "e2e_bob_wx",
+    "同意后应该看到对方的联系方式",
+    inbox.data,
+  );
+  step("联系方式服务：添加、发请求、同意、查看（认人和同场来自 core）");
+
+  const bobAccount = await bob.request("/api/account/me", { expect: 200 });
+  const page = await alice.request(`/api/profiles/${bobAccount.data.handle}`, { expect: 200 });
+  assert(
+    page.data.contacts.some((item) => item.value === "e2e_bob_wx"),
+    "主页应该带出已交换的联系方式",
+    page.data,
+  );
+  step("个人主页经内部接口带出联系方式");
+
+  await bob.request("/api/account/me", { method: "DELETE", expect: 202 });
+  await bob.request("/api/account/me", { expect: 401 });
+  await until("注销删除清掉联系方式", async () => {
+    const [row] = await sql`select
+      (select count(*) from contact_channels where user_id = ${bob.id})::int as channels,
+      (select count(*) from contact_grants where target_id = ${bob.id}
+         or requester_id = ${bob.id})::int as grants,
+      (select count(*) from event_members where user_id = ${bob.id})::int as members`;
+    if (row.channels || row.grants || row.members) throw new Error(JSON.stringify(row));
+    return true;
+  });
+  step("注销：事件经 Redis 投递，core 和联系方式服务各删各的");
+  return { alice };
+}
+
+/** 联系方式服务挂掉：主页照常打开，只有联系方式相关的接口报暂时不可用 */
+async function outage(contact, { alice }) {
+  stop(contact);
+  await until("联系方式服务停下", async () =>
+    fetch(`http://127.0.0.1:${ports.contact}/api/health`).then(
+      () => false,
+      () => true,
+    ),
+  );
+  const { data } = await alice.request("/api/account/me", { expect: 200 });
+  const page = await alice.request(`/api/profiles/${data.handle}`, { expect: 200 });
+  assert(page.data.contacts.length === 0, "服务停了还返回了联系方式", page.data);
+  await alice.request("/api/me/contacts", { expect: 503 });
+  await alice.request("/api/contacts/inbox", { expect: 502 });
+  step("联系方式服务停掉：主页照常，相关接口报暂时不可用");
+}
+
+async function main() {
+  run("packages/db", "scripts/migrate.ts");
+  run("packages/db", "scripts/roles.ts");
+  const postgres = createRequire(`${root}/packages/db/package.json`)("postgres");
+  const sql = postgres(databaseUrl, { max: 1, onnotice: () => {} });
+  await sql.unsafe(`DO $$ BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'jiaoji_contact_e2e') THEN
+      CREATE ROLE jiaoji_contact_e2e LOGIN;
+    END IF;
+  END $$`);
+  await sql.unsafe(`ALTER ROLE jiaoji_contact_e2e LOGIN PASSWORD '${contactPassword}'`);
+  await sql.unsafe("GRANT jiaoji_contact TO jiaoji_contact_e2e");
+
+  const oidc = await startMockOidc({
+    port: ports.oidc,
+    clientId: client.id,
+    redirectUri: `${origin}/api/auth/callback`,
+  });
+  try {
+    start("core", "apps/api", "src/index.ts", {
+      DATABASE_URL: databaseUrl,
+      API_PORT: String(ports.core),
+      CONTACT_SERVICE_URL: `http://127.0.0.1:${ports.contact}`,
+      LOGTO_ISSUER: oidc.issuer,
+      LOGTO_CLIENT_ID: client.id,
+      LOGTO_CLIENT_SECRET: client.secret,
+      IDENTITY_HASH_KEY: secret(),
+      TERMS_POLICY_VERSION: "e2e",
+      PRIVACY_POLICY_VERSION: "e2e",
+      MATCH_POLICY_VERSION: "e2e",
+      AUTH_REGISTER_PAGE: "/register",
+    });
+    const contact = start("contact", "apps/api", "src/contact-service.ts", {
+      DATABASE_URL: contactDatabaseUrl,
+      CONTACT_PORT: String(ports.contact),
+      CONTACT_ENCRYPTION_KEY: contactKey,
+      CORE_INTERNAL_URL: `http://127.0.0.1:${ports.core}`,
+    });
+    start("gateway", "apps/gateway", "src/index.ts", {
+      GATEWAY_PORT: String(ports.gateway),
+      UPSTREAM_CORE: `http://127.0.0.1:${ports.core}`,
+      UPSTREAM_CONTACT: `http://127.0.0.1:${ports.contact}`,
+    });
+    start("worker", "apps/worker", "src/index.ts", {
+      DATABASE_URL: databaseUrl,
+      EVENT_RELAY_ENABLED: "1",
+    });
+    // 先直接问 core，免得启动期间网关刷一屏“上游不可用”
+    await until("core 就绪", async () => {
+      const response = await fetch(`http://127.0.0.1:${ports.core}/api/health`);
+      return response.ok;
+    });
+    await until("网关就绪", async () => (await fetch(`${gateway}/api/health`)).ok);
+    await until("contact 就绪", async () => {
+      const response = await fetch(`http://127.0.0.1:${ports.contact}/api/health`);
+      return response.ok;
+    });
+    const people = await scenario(sql);
+    // 保持运行时要留着联系方式服务给人看，不做停机检查
+    if (process.env.E2E_KEEP !== "1") await outage(contact, people);
+    console.info("联调通过");
+    if (process.env.E2E_KEEP === "1") {
+      console.info(`进程保持运行：网关 ${gateway}。Ctrl+C 结束`);
+      await new Promise((resolve) => {
+        process.once("SIGINT", resolve);
+        process.once("SIGTERM", resolve);
+      });
+    }
+  } finally {
+    stopAll();
+    oidc.close();
+    await sql.end();
+  }
+}
+
+await main();
