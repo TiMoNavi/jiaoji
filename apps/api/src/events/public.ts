@@ -1,3 +1,4 @@
+import { createEventService } from "./service";
 /** event 对其他模块开放的读接口（13 第 4 节）。其他模块不直接查它的表。 */
 import type { EVENT_INTERNAL, InternalApi } from "@jiaoji/schema";
 import { eventPostComments, eventPostImages, eventPostLikes, eventPosts, events } from "@jiaoji/db";
@@ -84,5 +85,11 @@ export async function eraseEventContent(
 
 export function createEventApi(db: Db): InternalApi<typeof EVENT_INTERNAL> {
   const reader = createMembershipReader(db);
-  return { sharedEvent: async ({ a, b }) => ({ event_id: await reader.sharedEvent(a, b) }) };
+  const service = createEventService(db);
+  return {
+    sharedEvent: async ({ a, b }) => ({ event_id: await reader.sharedEvent(a, b) }),
+    activeMembers: async ({ event_id }) => ({ ids: await reader.activeMemberIds(event_id) }),
+    matchEvent: async ({ user_id }) => ({ event_id: await service.matchEventId(user_id) }),
+    context: async ({ event_id }) => ({ context: await service.context(event_id) }),
+  };
 }

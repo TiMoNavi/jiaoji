@@ -22,7 +22,14 @@ if (!new URL(databaseUrl).pathname.includes("e2e")) {
 }
 
 const origin = process.env.E2E_ORIGIN ?? "http://localhost:3000";
-const ports = { core: 14000, contact: 14003, material: 14004, gateway: 14200, oidc: 14400 };
+const ports = {
+  core: 14000,
+  contact: 14003,
+  material: 14004,
+  match: 14005,
+  gateway: 14200,
+  oidc: 14400,
+};
 const gateway = `http://127.0.0.1:${ports.gateway}`;
 const secret = () => randomBytes(32).toString("hex");
 const shared = {
@@ -228,6 +235,11 @@ async function scenario(sql) {
   await alice.request("/api/me/profile/draft", { expect: 200 });
   step("材料服务：经网关列资料（认人来自 core）");
 
+  // bob 没发布画像，所以是“找不到”；能走到这一步说明认人、同场和取画像都经内部接口通了
+  const person = await alice.request(`/api/match/people/${bob.id}`, { expect: 404 });
+  assert(person.data.error.message.includes("找不到这个人"), "应该是推荐服务的回答", person.data);
+  step("推荐服务：经网关取人（认人、同场、画像来自 core）");
+
   await bob.request("/api/account/me", { method: "DELETE", expect: 202 });
   await bob.request("/api/account/me", { expect: 401 });
   await until("注销删除清掉联系方式", async () => {
@@ -286,6 +298,7 @@ async function main() {
       API_PORT: String(ports.core),
       CONTACT_SERVICE_URL: `http://127.0.0.1:${ports.contact}`,
       MATERIAL_SERVICE_URL: `http://127.0.0.1:${ports.material}`,
+      MATCH_SERVICE_URL: `http://127.0.0.1:${ports.match}`,
       LOGTO_ISSUER: oidc.issuer,
       LOGTO_CLIENT_ID: client.id,
       LOGTO_CLIENT_SECRET: client.secret,
@@ -314,11 +327,19 @@ async function main() {
       S3_ACCESS_KEY_ID: "e2e",
       S3_SECRET_ACCESS_KEY: secret(),
     });
+    // 模型地址是空的：这里只验证接线和取数，不做找人
+    start("match", "apps/api", "src/match-service.ts", {
+      MATCH_PORT: String(ports.match),
+      CORE_INTERNAL_URL: `http://127.0.0.1:${ports.core}`,
+      DEEPSEEK_API_KEY: "e2e",
+      DEEPSEEK_BASE_URL: "http://127.0.0.1:9",
+    });
     start("gateway", "apps/gateway", "src/index.ts", {
       GATEWAY_PORT: String(ports.gateway),
       UPSTREAM_CORE: `http://127.0.0.1:${ports.core}`,
       UPSTREAM_CONTACT: `http://127.0.0.1:${ports.contact}`,
       UPSTREAM_MATERIAL: `http://127.0.0.1:${ports.material}`,
+      UPSTREAM_MATCH: `http://127.0.0.1:${ports.match}`,
     });
     start("worker", "apps/worker", "src/index.ts", {
       DATABASE_URL: databaseUrl,
@@ -331,6 +352,10 @@ async function main() {
     });
     await until("material 就绪", async () => {
       const response = await fetch(`http://127.0.0.1:${ports.material}/api/health`);
+      return response.ok;
+    });
+    await until("match 就绪", async () => {
+      const response = await fetch(`http://127.0.0.1:${ports.match}/api/health`);
       return response.ok;
     });
     await until("网关就绪", async () => (await fetch(`${gateway}/api/health`)).ok);

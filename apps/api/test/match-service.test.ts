@@ -1,0 +1,163 @@
+/**
+ * 推荐单独部署：推荐服务不连数据库，成员、同意和画像经内部接口问 core。这里用真实的
+ * core 实现走一遍取人和工具调用，并核对结果和单进程时一样受权限裁剪。
+ */
+import { randomUUID } from "node:crypto";
+import { conversations, eventMembers, events, messages, users, type Db } from "@jiaoji/db";
+import { createTestDb } from "@jiaoji/db/testing";
+import {
+  EMPTY_EVENT_INFO,
+  EVENT_INTERNAL,
+  IDENTITY_INTERNAL,
+  MATCH_INTERNAL,
+  PROFILE_INTERNAL,
+} from "@jiaoji/schema";
+import { internalClient, internalHandler } from "@jiaoji/service-kit";
+import { Hono } from "hono";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createIdentityApi } from "../src/account/public";
+import { createApp } from "../src/app";
+import { createEventApi } from "../src/events/public";
+import { createMatchData } from "../src/match/member-data";
+import { MemorySessions, createMatchService } from "../src/match/service";
+import { remoteMatchTools } from "../src/match/tools";
+import { coreSources, createMatchServiceApp } from "../src/match-service";
+import { createProfileModule } from "../src/profile";
+import { createProfileApi } from "../src/profile/public";
+import { fakeChat } from "./support/fake-match-chat";
+
+const origin = "https://jiaoji.test";
+const token = "t".repeat(32);
+const via = (app: Hono): typeof fetch =>
+  (async (input, init) => app.request(String(input), init)) as typeof fetch;
+
+describe("推荐服务单独部署", () => {
+  let core: Awaited<ReturnType<typeof createTestDb>>;
+  let service: ReturnType<typeof createMatchServiceApp>;
+  const alice = randomUUID();
+  const bob = randomUUID();
+
+  beforeAll(async () => {
+    core = await createTestDb();
+    const db = core.db as unknown as Db;
+    await db.insert(users).values([
+      { id: alice, displayName: "甲", handle: "alice", ageBand: "adult" },
+      { id: bob, displayName: "乙", handle: "bob", ageBand: "adult" },
+    ]);
+    const [event] = await db
+      .insert(events)
+      .values({
+        info: { ...EMPTY_EVENT_INFO, title: "场" },
+        status: "published",
+        createdBy: alice,
+      })
+      .returning();
+    await db
+      .insert(eventMembers)
+      .values([alice, bob].map((userId) => ({ eventId: event!.id, userId, state: "active" })));
+
+    // bob 经正常流程写一条封面并发布
+    const profile = createProfileModule(db, async (r) => r.headers.get("X-Test-User"), origin);
+    const conversationId = randomUUID();
+    const said = "做数据产品的工程师";
+    await db.insert(conversations).values({ id: conversationId, userId: bob, module: "profile" });
+    await db.insert(messages).values({ conversationId, seq: 1, role: "user", content: said });
+    await profile.tools
+      .find((t) => t.definition.name === "profile_propose")!
+      .run(
+        { userId: bob, conversationId, turn: 1 },
+        {
+          ops: [
+            {
+              op: "add",
+              origin: "said",
+              block: "cover",
+              value: { headline: said },
+              text: said,
+              quote: said,
+            },
+          ],
+        },
+        { emitUi: async () => randomUUID() },
+      );
+    const published = await createApp([profile.register]).app.request(
+      `${origin}/api/me/profile/publish`,
+      {
+        method: "POST",
+        headers: { "X-Test-User": bob, Origin: origin, "Content-Type": "application/json" },
+        body: "{}",
+      },
+    );
+    expect(published.status).toBe(200);
+
+    const coreApp = new Hono();
+    const apis = {
+      identity: internalHandler(
+        IDENTITY_INTERNAL,
+        createIdentityApi(db, async (request) => {
+          const match = /user=([\w-]+)/.exec(request.headers.get("Cookie") ?? "");
+          return match?.[1] ?? null;
+        }),
+        token,
+      ),
+      event: internalHandler(EVENT_INTERNAL, createEventApi(db), token),
+      profile: internalHandler(PROFILE_INTERNAL, createProfileApi(db), token),
+    };
+    for (const [name, handle] of Object.entries(apis)) {
+      coreApp.post(`/internal/${name}/:method`, (c) => handle(c.req.param("method"), c.req.raw));
+    }
+
+    const connection = { coreUrl: "http://core", token, fetch: via(coreApp) };
+    const sources = coreSources(connection);
+    service = createMatchServiceApp({
+      ...connection,
+      service: createMatchService({
+        data: createMatchData(sources),
+        chat: fakeChat({ concepts: ["数据"] }).chat,
+        sessions: new MemorySessions(),
+        resolveEvent: async ({ userId }) =>
+          (await sources.events.matchEvent({ user_id: userId })).event_id ?? undefined,
+      }),
+    });
+  }, 90_000);
+
+  afterAll(async () => core?.pg.close());
+
+  const person = (viewer: string | null, id: string) =>
+    service.request(`${origin}/api/match/people/${id}`, {
+      headers: viewer ? { Cookie: `user=${viewer}` } : {},
+    });
+
+  it("经内部接口拿到同场成员的已发布画像", async () => {
+    const response = await person(alice, bob);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      brief: { id: bob, name: "乙" },
+      facts: [{ text: "做数据产品的工程师" }],
+    });
+    expect((await person(null, bob)).status).toBe(401);
+    expect((await person(alice, randomUUID())).status).toBe(404);
+  });
+
+  it("远程工具：指令由持有对话的一方推送，返回里换成真实的 directive_id", async () => {
+    const api = internalClient("match", MATCH_INTERNAL, {
+      url: "http://match",
+      token,
+      fetch: via(service),
+    });
+    const open = remoteMatchTools(api).find((t) => t.definition.name === "ui_open_person")!;
+    const pushed: unknown[] = [];
+    const result = await open.run(
+      { userId: alice, conversationId: randomUUID(), turn: 1 },
+      { id: bob },
+      {
+        emitUi: async (directive) => {
+          pushed.push(directive);
+          return "d-1";
+        },
+      },
+    );
+    expect(result).toEqual({ directive_id: "d-1", delivered: true });
+    expect(pushed).toMatchObject([{ tool: "ui.open_person", args: { person: { id: bob } } }]);
+  });
+});

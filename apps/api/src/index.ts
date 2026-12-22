@@ -15,6 +15,8 @@ import {
   MATERIAL_INTERNAL,
   EVENT_INTERNAL,
   IDENTITY_INTERNAL,
+  MATCH_INTERNAL,
+  PROFILE_INTERNAL,
 } from "@jiaoji/schema";
 import { createIdentityApi, createIdentityReader } from "./account/public";
 import { createEventApi } from "./events/public";
@@ -29,6 +31,8 @@ import { createProfileModule } from "./profile";
 import { createContactModule } from "./contacts";
 import { createDbMatchData } from "./match/db-data";
 import { createMatchRuntime } from "./match/runtime";
+import { remoteMatchTools } from "./match/tools";
+import { createProfileApi } from "./profile/public";
 import { createMaterialAgentTools, createMaterialModule, createMaterialRuntime } from "./materials";
 import { createMaterialApi } from "./materials/public";
 import type { AgentTool } from "./mcp/gateway";
@@ -144,12 +148,22 @@ const contacts =
     : undefined;
 // 推荐：需要 DEEPSEEK_API_KEY；成员数据读库里已发布的画像（createDbMatchData，经 policy 裁剪）。
 // 本地联调可以设 MATCH_SEED_FILE 改用虚构成员的 JSON（生产环境不允许）。
-const match = await createMatchRuntime(process.env, identity?.authenticate, {
-  ...(db && !process.env.MATCH_SEED_FILE ? { data: createDbMatchData(db) } : {}),
-  resolveEvent: async (owner) => (await events?.service.matchEventId(owner.userId)) ?? undefined,
-  eventContext: async (eventId) => (await events?.service.context(eventId)) ?? null,
-});
+const remoteMatch = process.env.MATCH_SERVICE_URL
+  ? internalClient("match", MATCH_INTERNAL, {
+      url: process.env.MATCH_SERVICE_URL,
+      token: requireInternalToken(internalToken),
+    })
+  : undefined;
+const match = remoteMatch
+  ? undefined
+  : await createMatchRuntime(process.env, identity?.authenticate, {
+      ...(db && !process.env.MATCH_SEED_FILE ? { data: createDbMatchData(db) } : {}),
+      resolveEvent: async (owner) =>
+        (await events?.service.matchEventId(owner.userId)) ?? undefined,
+      eventContext: async (eventId) => (await events?.service.context(eventId)) ?? null,
+    });
 if (match) tools.push(...match.tools);
+if (remoteMatch) tools.push(...remoteMatchTools(remoteMatch));
 const agent = db
   ? await createAgentRuntime(db, identity?.authenticate, process.env, tools)
   : undefined;
@@ -159,6 +173,7 @@ const selected = enabledServices(process.env.SERVICES);
 const remote: Partial<Record<ServiceName, unknown>> = {
   contact: remoteContacts,
   material: remoteMaterials,
+  match: remoteMatch,
 };
 const enabled = (name: ServiceName) => selected(name) && !remote[name];
 const when = <T>(service: ServiceName, value: T): T[] => (enabled(service) ? [value] : []);
@@ -192,6 +207,8 @@ if (db && internalToken) {
   const eventApi = internalHandler(EVENT_INTERNAL, createEventApi(db), internalToken);
   app.post("/internal/identity/:method", (c) => identityApi(c.req.param("method"), c.req.raw));
   app.post("/internal/event/:method", (c) => eventApi(c.req.param("method"), c.req.raw));
+  const profileApi = internalHandler(PROFILE_INTERNAL, createProfileApi(db), internalToken);
+  app.post("/internal/profile/:method", (c) => profileApi(c.req.param("method"), c.req.raw));
 }
 
 serve({ fetch: app.fetch, port, hostname: process.env.API_HOST ?? "127.0.0.1" }, (info) => {

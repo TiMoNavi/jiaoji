@@ -16,11 +16,12 @@ import { loadSeedMatchData } from "./data";
 import { createDeepseekClient } from "./llm";
 import { createMatchModule } from "./routes";
 import { MemorySessions, createMatchService } from "./service";
-import type { MatchData, MatchSessions } from "./service";
+import type { MatchData, MatchService, MatchSessions } from "./service";
 import { RedisSessions } from "./sessions";
 import { createMatchTools } from "./tools";
 
 export interface MatchRuntime {
+  service: MatchService;
   tools: AgentTool[];
   register: ApiModule;
 }
@@ -84,5 +85,9 @@ export async function createMatchRuntime(
       )
         ? devUser.data
         : null);
-  return { tools: createMatchTools(service), register: createMatchModule(service, auth) };
+  return {
+    service,
+    tools: createMatchTools(service),
+    register: createMatchModule(service, auth),
+  };
 }
