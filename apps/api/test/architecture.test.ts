@@ -2,8 +2,8 @@
  * 模块边界（13 第 3、4 节）：一张表只属于一个服务；模块之间不直接读表、不互相引用内部文件。
  * KNOWN 现在是空的（2026-12-22 清零）。任何越界都会让这里失败。
  */
-import { readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
@@ -122,5 +122,39 @@ describe("模块边界", () => {
 
   it("不新增越界；修掉的越界要从清单删除", () => {
     expect(found).toEqual([...KNOWN].sort());
+  });
+});
+
+/** 从一个目录出发，沿运行时 import 能到达的代码里用到了哪些表 */
+function reachableTables(directory: string): string[] {
+  const seen = new Set<string>();
+  const tables = new Set<string>();
+  const stack = files(join(SRC, directory)).filter((file) => file.endsWith(".ts"));
+  while (stack.length) {
+    const file = stack.pop()!;
+    if (seen.has(file)) continue;
+    seen.add(file);
+    const source = readFileSync(file, "utf8");
+    for (const [, typeOnly, names, spec] of source.matchAll(
+      /(?:import|export)\s+(type\s+)?([^;]*?)\s+from\s+"([^"]+)"/g,
+    )) {
+      if (typeOnly) continue;
+      if (spec === "@jiaoji/db") {
+        for (const [name] of names!.matchAll(/\w+/g)) tables.add(name);
+      } else if (spec!.startsWith(".")) {
+        const base = join(dirname(file), spec!);
+        const next = [`${base}.ts`, join(base, "index.ts")].find((path) => existsSync(path));
+        if (next) stack.push(next);
+      }
+    }
+  }
+  return [...tables];
+}
+
+describe("推荐链路不读联系方式", () => {
+  it.each(["match", "agent"])("%s 的代码够不到联系方式表", (directory) => {
+    const tables = reachableTables(directory);
+    expect(tables.length).toBeGreaterThan(0);
+    expect(tables.filter((name) => TABLES.contact!.includes(name))).toEqual([]);
   });
 });
