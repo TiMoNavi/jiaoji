@@ -1,3 +1,4 @@
+import type { Db } from "@jiaoji/db";
 /**
  * 个人主页的接口：账号信息、头像、联系方式、已发布的画像。
  *
@@ -5,18 +6,10 @@
  * - 14–17 周岁（决定 D5）：不能设“所有人可见”，头像、主页和联系方式只对同一场活动的人开放。
  * - 画像快照是画像服务（任务 21）接入前的过渡：本人点“发布”才存，写入前把正文里的联系方式换成占位符。
  */
-import { createConnectionReader } from "../contacts/public";
+import { createConnectionReader, createContactBook } from "../contacts/public";
+import { createAccountCard, createIdentityReader, type UserCard } from "../account/public";
+import { createOnboarding, createPublicationControl } from "../profile/public";
 import { createMembershipReader } from "../events/public";
-import {
-  contactAccessLog,
-  contactChannels,
-  contactQrCodes,
-  identities,
-  onboardingProfiles,
-  userAvatars,
-  users,
-} from "@jiaoji/db";
-import type { Db } from "@jiaoji/db";
 import {
   ContactInput,
   DisplayNameInput,
@@ -25,16 +18,13 @@ import {
   checkContactValue,
   Uuid,
 } from "@jiaoji/schema";
-import type { ContactAudience, ContactKind, MyHome, PublicProfile } from "@jiaoji/schema";
-import { and, asc, eq } from "drizzle-orm";
+import type { MyHome, PublicProfile } from "@jiaoji/schema";
+
 import type { Context, Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
-import { publicationDate, unpublish } from "../profile/service";
 import { z } from "zod";
 import { AppError } from "../app";
 import type { ApiModule } from "../app";
-import { redactContacts } from "../shared/privacy";
-import { createSealer } from "../shared/seal";
 
 export type MeAuthentication = (request: Request) => Promise<string | null>;
 
@@ -65,7 +55,10 @@ export function createMeModule(
   origin: string,
   { contactKey, clock = () => new Date() }: { contactKey: string; clock?: () => Date },
 ) {
-  const sealer = createSealer(contactKey);
+  const card = createAccountCard(db);
+  const book = createContactBook(db, contactKey);
+  const onboarding = createOnboarding(db);
+  const publication = createPublicationControl(db);
 
   async function viewerId(c: Context) {
     return authenticate(c.req.raw);
@@ -90,7 +83,7 @@ export function createMeModule(
   }
 
   async function account(userId: string) {
-    const [row] = await db.select().from(users).where(eq(users.id, userId));
+    const row = await card.details(userId);
     if (!row || row.status !== "active") throw new AppError("unauthorized", "请先登录");
     return row;
   }
@@ -101,13 +94,7 @@ export function createMeModule(
       throw new AppError("validation_failed", "头像图片无效或超过 256KB");
     await account(userId);
     const updatedAt = clock();
-    await db
-      .insert(userAvatars)
-      .values({ userId, contentType: type, bytes, updatedAt })
-      .onConflictDoUpdate({
-        target: userAvatars.userId,
-        set: { contentType: type, bytes, updatedAt },
-      });
+    await card.saveAvatar(userId, type, bytes, updatedAt);
     return home(userId);
   }
 
@@ -116,7 +103,7 @@ export function createMeModule(
   const sharesEvent = async (a: string, b: string) => (await sharedEvent(a, b)) !== null;
 
   /** 这位访问者能不能看这个人（头像、主页）。未成年人只对同场活动的人开放（D5） */
-  async function canSee(viewer: string | null, owner: typeof users.$inferSelect) {
+  async function canSee(viewer: string | null, owner: UserCard) {
     if (viewer === owner.id) return true;
     if (owner.status !== "active") return false;
     if (owner.ageBand === "adult") return true;
@@ -126,55 +113,28 @@ export function createMeModule(
   async function byHandle(handle: string) {
     const parsed = Handle.safeParse(handle);
     if (!parsed.success) throw new AppError("not_found", "没有这个主页");
-    const [row] = await db.select().from(users).where(eq(users.handle, parsed.data));
+    const row = await createIdentityReader(db).byHandle(parsed.data);
     if (!row) throw new AppError("not_found", "没有这个主页");
     return row;
   }
 
   async function home(userId: string): Promise<MyHome> {
     const user = await account(userId);
-    const providers = await db
-      .select({ provider: identities.provider })
-      .from(identities)
-      .where(eq(identities.userId, userId));
-    const [avatar] = await db
-      .select({ updatedAt: userAvatars.updatedAt })
-      .from(userAvatars)
-      .where(eq(userAvatars.userId, userId));
-    const publishedAt = await publicationDate(db, userId);
+    const providers = await card.providers(userId);
+    const avatar = await card.avatar(userId);
+    const publishedAt = await publication.publishedAt(userId);
     return {
       id: user.id,
       handle: user.handle,
       display_name: user.displayName,
       age_band: user.ageBand as MyHome["age_band"],
       created_at: user.createdAt.toISOString(),
-      providers: [...new Set(providers.map((row) => row.provider))],
+      providers,
       has_avatar: Boolean(avatar),
       avatar_version: avatar?.updatedAt.getTime() ?? null,
       share_path: user.handle ? `/p/${user.handle}` : null,
       profile_published_at: publishedAt?.toISOString() ?? null,
     };
-  }
-
-  async function contactsOf(userId: string) {
-    const rows = await db
-      .select()
-      .from(contactChannels)
-      .where(eq(contactChannels.userId, userId))
-      .orderBy(asc(contactChannels.id));
-    return rows.flatMap((row) =>
-      row.valueCiphertext
-        ? [
-            {
-              id: row.id,
-              kind: row.kind as ContactKind,
-              label: row.label ?? "",
-              value: sealer.open(row.valueCiphertext),
-              audience: row.audience as ContactAudience,
-            },
-          ]
-        : [],
-    );
   }
 
   function checkContact(input: ContactInput, ageBand: string) {
@@ -235,45 +195,18 @@ export function createMeModule(
     api.get("/me", async (c) => c.json(await home(await signedIn(c))));
 
     // 进场资料由服务端持久化，切换登录域名或设备后仍能交给画像对话。
-    api.get("/me/onboarding", async (c) => {
-      const userId = await signedIn(c);
-      const [row] = await db
-        .select()
-        .from(onboardingProfiles)
-        .where(eq(onboardingProfiles.userId, userId));
-      return c.json({
-        profile: row?.data ?? null,
-        updated_at: row?.updatedAt.toISOString() ?? null,
-      });
-    });
+    api.get("/me/onboarding", async (c) => c.json(await onboarding.get(await signedIn(c))));
     api.put("/me/onboarding", async (c) => {
       const userId = await writer(c);
       const data = await json(c, onboardingInput);
-      // 进场文本也执行服务端脱敏，避免联系方式进入 AI 画像上下文。
-      const redact = (value: string) => redactContacts(value).text;
-      const safeData = {
-        name: redact(data.name),
-        role: redact(data.role),
-        skills: data.skills.map(redact),
-        interests: data.interests.map(redact),
-        material: redact(data.material),
-      };
-      const now = clock();
-      await db
-        .insert(onboardingProfiles)
-        .values({ userId, data: safeData, completedAt: now, updatedAt: now })
-        .onConflictDoUpdate({
-          target: onboardingProfiles.userId,
-          set: { data: safeData, completedAt: now, updatedAt: now },
-        });
-      return c.json({ profile: safeData, updated_at: now.toISOString() });
+      return c.json(await onboarding.save(userId, data, clock()));
     });
 
     api.patch("/me", async (c) => {
       const userId = await writer(c);
       const { display_name: name } = await json(c, DisplayNameInput);
       await account(userId);
-      await db.update(users).set({ displayName: name }).where(eq(users.id, userId));
+      await card.rename(userId, name);
       return c.json(await home(userId));
     });
 
@@ -288,19 +221,12 @@ export function createMeModule(
     });
     api.delete("/me/avatar", async (c) => {
       const userId = await writer(c);
-      await db.delete(userAvatars).where(eq(userAvatars.userId, userId));
+      await card.removeAvatar(userId);
       return c.json(await home(userId));
     });
 
     // ---- 联系方式二维码（不进入材料、画像或 AI）----
-    api.get("/me/contact-qrs", async (c) => {
-      const userId = await signedIn(c);
-      const [row] = await db
-        .select({ wechat: contactQrCodes.wechat, social: contactQrCodes.social })
-        .from(contactQrCodes)
-        .where(eq(contactQrCodes.userId, userId));
-      return c.json({ wechat: Boolean(row?.wechat), social: Boolean(row?.social) });
-    });
+    api.get("/me/contact-qrs", async (c) => c.json(await book.qrStatus(await signedIn(c))));
     api.put("/me/contact-qrs/:kind", async (c) => {
       const userId = await writer(c);
       const kind = c.req.param("kind");
@@ -312,18 +238,7 @@ export function createMeModule(
         throw new AppError("validation_failed", "请选一张 JPG、PNG 或 WebP 二维码图片");
       if (bytes.length > CONTACT_QR_LIMIT)
         throw new AppError("payload_too_large", "二维码图片不能超过 1MB");
-      const [existing] = await db
-        .select({ userId: contactQrCodes.userId })
-        .from(contactQrCodes)
-        .where(eq(contactQrCodes.userId, userId));
-      if (existing) {
-        await db
-          .update(contactQrCodes)
-          .set(kind === "wechat" ? { wechat: bytes } : { social: bytes })
-          .where(eq(contactQrCodes.userId, userId));
-      } else {
-        await db.insert(contactQrCodes).values({ userId, [kind]: bytes });
-      }
+      await book.saveQr(userId, kind, bytes);
       return c.json({ kind, uploaded: true });
     });
     api.delete("/me/contact-qrs/:kind", async (c) => {
@@ -331,22 +246,13 @@ export function createMeModule(
       const kind = c.req.param("kind");
       if (kind !== "wechat" && kind !== "social")
         throw new AppError("not_found", "没有这个二维码类型");
-      const [row] = await db
-        .select({ wechat: contactQrCodes.wechat, social: contactQrCodes.social })
-        .from(contactQrCodes)
-        .where(eq(contactQrCodes.userId, userId));
-      if (row) {
-        const update = kind === "wechat" ? { wechat: null } : { social: null };
-        await db.update(contactQrCodes).set(update).where(eq(contactQrCodes.userId, userId));
-        if (kind === "wechat" ? !row.social : !row.wechat)
-          await db.delete(contactQrCodes).where(eq(contactQrCodes.userId, userId));
-      }
+      await book.removeQr(userId, kind);
       return c.body(null, 204);
     });
     api.get("/avatars/:handle", async (c) => {
       const owner = await byHandle(c.req.param("handle"));
       if (!(await canSee(await viewerId(c), owner))) throw new AppError("not_found", "没有头像");
-      const [row] = await db.select().from(userAvatars).where(eq(userAvatars.userId, owner.id));
+      const row = await card.avatar(owner.id);
       if (!row) {
         // 与个人画像页共用默认头像。头像 URL 可直接用于 img.src，避免空头像产生 404。
         c.header("Cache-Control", "public, max-age=86400");
@@ -362,29 +268,20 @@ export function createMeModule(
     });
 
     // ---- 联系方式（只有本人能管理）----
-    api.get("/me/contacts", async (c) => c.json({ items: await contactsOf(await signedIn(c)) }));
+    api.get("/me/contacts", async (c) => c.json({ items: await book.list(await signedIn(c)) }));
     api.post("/me/contacts", async (c) => {
       const userId = await writer(c);
       const input = await json(c, ContactInput);
       const user = await account(userId);
       checkContact(input, user.ageBand);
-      const existing = await contactsOf(userId);
+      const existing = await book.list(userId);
       if (existing.length >= MAX_CONTACTS)
         throw new AppError("conflict", `最多留 ${MAX_CONTACTS} 个联系方式`);
       if (existing.some((item) => item.kind === input.kind && item.value === input.value)) {
         throw new AppError("conflict", "这个联系方式已经添加过了");
       }
-      const [row] = await db
-        .insert(contactChannels)
-        .values({
-          userId,
-          kind: input.kind,
-          label: input.label || null,
-          valueCiphertext: sealer.seal(input.value),
-          audience: input.audience,
-        })
-        .returning({ id: contactChannels.id });
-      return c.json({ id: row!.id, ...input }, 201);
+      const id = await book.add(userId, input);
+      return c.json({ id, ...input }, 201);
     });
     api.patch("/me/contacts/:id", async (c) => {
       const userId = await writer(c);
@@ -393,33 +290,22 @@ export function createMeModule(
       const input = await json(c, ContactInput);
       const user = await account(userId);
       checkContact(input, user.ageBand);
-      const updated = await db
-        .update(contactChannels)
-        .set({
-          kind: input.kind,
-          label: input.label || null,
-          valueCiphertext: sealer.seal(input.value),
-          audience: input.audience,
-        })
-        .where(and(eq(contactChannels.id, id.data), eq(contactChannels.userId, userId)))
-        .returning({ id: contactChannels.id });
-      if (!updated.length) throw new AppError("not_found", "没有这个联系方式");
+      if (!(await book.update(userId, id.data, input)))
+        throw new AppError("not_found", "没有这个联系方式");
       return c.json({ id: id.data, ...input });
     });
     api.delete("/me/contacts/:id", async (c) => {
       const userId = await writer(c);
       const id = Uuid.safeParse(c.req.param("id"));
       if (!id.success) throw new AppError("not_found", "没有这个联系方式");
-      await db
-        .delete(contactChannels)
-        .where(and(eq(contactChannels.id, id.data), eq(contactChannels.userId, userId)));
+      await book.remove(userId, id.data);
       return c.body(null, 204);
     });
 
     // 取消发布。读写已发布画像走 profile 模块。
     api.delete("/me/profile", async (c) => {
       const userId = await writer(c);
-      await db.transaction(async (tx) => unpublish(tx as unknown as Db, userId));
+      await publication.unpublish(userId);
       return c.json(await home(userId));
     });
 
@@ -429,40 +315,22 @@ export function createMeModule(
       const owner = await byHandle(c.req.param("handle"));
       if (!(await canSee(viewer, owner))) throw new AppError("not_found", "没有这个主页");
       const isOwner = viewer === owner.id;
-      const publishedAt = await publicationDate(db, owner.id);
-      const [avatar] = await db
-        .select({ updatedAt: userAvatars.updatedAt })
-        .from(userAvatars)
-        .where(eq(userAvatars.userId, owner.id));
-
+      const publishedAt = await publication.publishedAt(owner.id);
       // 联系方式：本人看全部；别人只看受众允许的，并留访问记录
-      const visible: PublicProfile["contacts"] = [];
-      const all = await contactsOf(owner.id);
-      if (isOwner) visible.push(...all.map(({ kind, label, value }) => ({ kind, label, value })));
-      else if (all.length) {
-        const insider = viewer ? await sharesEvent(viewer, owner.id) : false;
-        const linked = viewer ? await connected(viewer, owner.id) : false;
-        for (const item of all) {
-          const allowed =
-            item.audience === "public" ||
-            (item.audience === "event" && insider) ||
-            (item.audience === "connected" && linked);
-          if (!allowed) continue;
-          visible.push({ kind: item.kind, label: item.label, value: item.value });
-          await db.insert(contactAccessLog).values({
-            viewerId: viewer,
-            ownerId: owner.id,
-            channelId: item.id,
-            context: "profile",
-          });
-        }
-      }
+      const visible: PublicProfile["contacts"] = await book.visibleTo(
+        viewer,
+        owner.id,
+        async () => ({
+          sameEvent: viewer ? await sharesEvent(viewer, owner.id) : false,
+          connected: viewer ? await connected(viewer, owner.id) : false,
+        }),
+      );
 
       return c.json({
         handle: owner.handle!,
         display_name: owner.displayName,
-        has_avatar: Boolean(avatar),
-        avatar_version: avatar?.updatedAt.getTime() ?? null,
+        has_avatar: Boolean(owner.avatarUpdatedAt),
+        avatar_version: owner.avatarUpdatedAt?.getTime() ?? null,
         published_at: publishedAt?.toISOString() ?? null,
         contacts: visible,
         is_owner: isOwner,

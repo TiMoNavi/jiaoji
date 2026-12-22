@@ -2,6 +2,7 @@
 import {
   factRevisions,
   facts as factsTable,
+  onboardingProfiles,
   profileHeads,
   publications,
   type Db,
@@ -9,7 +10,8 @@ import {
 import type { PolicyFact } from "@jiaoji/policy";
 import { AUDIENCE_RANK, type FactRole } from "@jiaoji/schema";
 import { and, eq, inArray, isNotNull } from "drizzle-orm";
-import { createProfileService } from "./service";
+import { redactContacts } from "../shared/privacy";
+import { createProfileService, publicationDate, unpublish } from "./service";
 
 /** 一条已发布（冻结修订）的事实，带权限判定要用的字段；不做权限判断 */
 export interface PublishedFact {
@@ -117,4 +119,54 @@ export function createPublicationReader(db: Pick<Db, "select">) {
 export function createPublishedPageReader(db: Db) {
   const profiles = createProfileService(db);
   return (userId: string) => profiles.published(userId);
+}
+
+/** 进场资料：服务端持久化，换设备后仍能交给画像对话。写入前脱敏，联系方式不进 AI 上下文。 */
+export function createOnboarding(db: Db) {
+  return {
+    async get(userId: string) {
+      const [row] = await db
+        .select()
+        .from(onboardingProfiles)
+        .where(eq(onboardingProfiles.userId, userId));
+      return { profile: row?.data ?? null, updated_at: row?.updatedAt.toISOString() ?? null };
+    },
+    async save(
+      userId: string,
+      data: {
+        name: string;
+        role: string;
+        skills: string[];
+        interests: string[];
+        material: string;
+      },
+      now: Date,
+    ) {
+      const redact = (value: string) => redactContacts(value).text;
+      const safe = {
+        name: redact(data.name),
+        role: redact(data.role),
+        skills: data.skills.map(redact),
+        interests: data.interests.map(redact),
+        material: redact(data.material),
+      };
+      await db
+        .insert(onboardingProfiles)
+        .values({ userId, data: safe, completedAt: now, updatedAt: now })
+        .onConflictDoUpdate({
+          target: onboardingProfiles.userId,
+          set: { data: safe, completedAt: now, updatedAt: now },
+        });
+      return { profile: safe, updated_at: now.toISOString() };
+    },
+  };
+}
+
+/** 本人对自己发布状态的查询和撤下 */
+export function createPublicationControl(db: Db) {
+  return {
+    publishedAt: (userId: string) => publicationDate(db, userId),
+    unpublish: (userId: string) =>
+      db.transaction(async (tx) => unpublish(tx as unknown as Db, userId)),
+  };
 }
