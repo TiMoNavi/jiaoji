@@ -6,6 +6,8 @@ import { and, asc, desc, eq, inArray, ne, or } from "drizzle-orm";
 // 等工作进程确认接手后再让 AI 看见文件。链接提交时已经有可用的 URL。
 export const submittedForAI = or(ne(materials.status, "uploaded"), eq(materials.kind, "link"));
 
+export { redactMaterial } from "./files";
+
 export function createMaterialReader(db: Db) {
   /** 本人的、已解析好的资料的正文（链接抓取的网页也在这里）；别人的资料、没解析好的、已撤回的都读不到 */
   async function materialTexts(userId: string, ids: string[]): Promise<Map<string, string>> {

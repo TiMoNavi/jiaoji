@@ -33,8 +33,8 @@ import { publicationDate, unpublish } from "../profile/service";
 import { z } from "zod";
 import { AppError } from "../app";
 import type { ApiModule } from "../app";
-import { redactContacts } from "../agent/privacy";
-import { createSealer } from "./seal";
+import { redactContacts } from "../shared/privacy";
+import { createSealer } from "../shared/seal";
 
 export type MeAuthentication = (request: Request) => Promise<string | null>;
 

@@ -14,7 +14,7 @@ import type { AgentTool } from "../mcp/gateway";
 import { createLibreChat } from "./librechat";
 import { isEventFactQuestion } from "./event-question";
 import { AssistantOutputFilter, sanitizeAssistantOutput } from "./output";
-import { redactContacts } from "./privacy";
+import { redactContacts } from "../shared/privacy";
 import { appendEvent, eventsAfter, latestEventId, releaseTurn, turnLock } from "./replay";
 import { createAgentStore } from "./store";
 

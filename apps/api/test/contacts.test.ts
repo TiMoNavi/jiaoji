@@ -15,7 +15,7 @@ import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApp } from "../src/app";
 import { createContactModule } from "../src/contacts";
-import { createSealer } from "../src/me/seal";
+import { createSealer } from "../src/shared/seal";
 
 const origin = "https://jiaoji.test";
 

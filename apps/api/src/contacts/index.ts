@@ -8,7 +8,7 @@ import type { Context } from "hono";
 import { z } from "zod";
 import { AppError } from "../app";
 import type { ApiModule } from "../app";
-import { createSealer } from "../me/seal";
+import { createSealer } from "../shared/seal";
 
 const requestInput = z.object({
   target_id: z.string().uuid(),
