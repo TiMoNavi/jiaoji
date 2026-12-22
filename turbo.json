@@ -15,6 +15,7 @@
       "outputs": []
     },
     "test": {
+      "passThroughEnv": ["TEST_REDIS_URL", "CI"],
       "outputs": []
     }
   }
