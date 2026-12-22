@@ -233,7 +233,9 @@ export async function saveContactQrFiles(files: ContactQrFiles): Promise<string[
     try {
       await api(`/me/contact-qrs/${kind}`, "PUT", file);
     } catch (error) {
-      problems.push(`${kind === "wechat" ? "微信二维码" : "社交媒体二维码"}：${error instanceof Error ? error.message : "没存上"}`);
+      problems.push(
+        `${kind === "wechat" ? "微信二维码" : "社交媒体二维码"}：${error instanceof Error ? error.message : "没存上"}`,
+      );
     }
   }
   return problems;
@@ -288,10 +290,12 @@ export function ContactForm({
         </p>
       )}
       <div className="tp-contact-qrs">
-        {([
-          ["wechat", "微信二维码", "让别人扫码添加你的微信"],
-          ["social", "社交媒体二维码", "小红书、抖音、微博等"],
-        ] as const).map(([id, title, hint]) => (
+        {(
+          [
+            ["wechat", "微信二维码", "让别人扫码添加你的微信"],
+            ["social", "社交媒体二维码", "小红书、抖音、微博等"],
+          ] as const
+        ).map(([id, title, hint]) => (
           <label className="tp-contact-qr" key={id} data-on={qrFiles[id] ? "true" : undefined}>
             <input
               type="file"
@@ -312,7 +316,9 @@ export function ContactForm({
                 onQrFilesChange({ ...qrFiles, [id]: file });
               }}
             />
-            <span className="tp-contact-qr-icon"><Upload aria-hidden /></span>
+            <span className="tp-contact-qr-icon">
+              <Upload aria-hidden />
+            </span>
             <b>{title}</b>
             <small>{qrFiles[id]?.name ?? hint}</small>
           </label>

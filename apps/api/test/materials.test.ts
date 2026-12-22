@@ -226,13 +226,11 @@ describe("材料路由与工具", () => {
     const key = `media/${id}/small.webp`;
     const bytes = Buffer.from("RIFF0000WEBPtest");
     objects.set(key, bytes);
-    await db
-      .insert(media)
-      .values({
-        materialId: id,
-        moderation: "pending",
-        variants: { variants: [{ width: 320, key }] },
-      });
+    await db.insert(media).values({
+      materialId: id,
+      moderation: "pending",
+      variants: { variants: [{ width: 320, key }] },
+    });
     const select = { conversation_id: conversationId, material_id: id };
     const save = (source = origin) =>
       app.request("/api/me/avatar/material", {

@@ -111,9 +111,7 @@ export function createMaterialRuntime(
     { connection, concurrency: 2, maxStalledCount: 2 },
   );
   worker.on("error", () => console.warn("材料解析 Worker 暂不可用"));
-  worker.on("failed", (job, error) =>
-    console.warn("材料解析失败", job?.data.id, error.message),
-  );
+  worker.on("failed", (job, error) => console.warn("材料解析失败", job?.data.id, error.message));
   return { service, queue, worker, redis, connection };
 }
 

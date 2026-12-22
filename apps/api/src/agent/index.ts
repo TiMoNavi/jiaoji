@@ -216,10 +216,7 @@ export async function createAgentRuntime(
         });
       }
     } catch (error) {
-      console.warn(
-        "Agent 本轮执行失败",
-        error instanceof Error ? error.message : "未知错误",
-      );
+      console.warn("Agent 本轮执行失败", error instanceof Error ? error.message : "未知错误");
       finish = "error";
     } finally {
       await revoke(redis, runId).catch(() => undefined);
