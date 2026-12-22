@@ -146,3 +146,13 @@ export function createContactBook(db: Db, contactKey: string) {
     },
   };
 }
+
+/** 删掉一个人的联系方式、二维码、交换授权，以及别人访问这些联系方式的记录 */
+export async function eraseContacts(db: Pick<Db, "delete">, userId: string) {
+  await db.delete(contactAccessLog).where(eq(contactAccessLog.ownerId, userId));
+  await db
+    .delete(contactGrants)
+    .where(or(eq(contactGrants.requesterId, userId), eq(contactGrants.targetId, userId)));
+  await db.delete(contactChannels).where(eq(contactChannels.userId, userId));
+  await db.delete(contactQrCodes).where(eq(contactQrCodes.userId, userId));
+}

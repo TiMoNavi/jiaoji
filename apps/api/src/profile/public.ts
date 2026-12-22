@@ -1,4 +1,5 @@
 /** profile 对其他模块开放的读接口（13 第 4 节）。 */
+import { builderSessions, layouts, profileSnapshots } from "@jiaoji/db";
 import {
   factRevisions,
   facts as factsTable,
@@ -169,4 +170,24 @@ export function createPublicationControl(db: Db) {
     unpublish: (userId: string) =>
       db.transaction(async (tx) => unpublish(tx as unknown as Db, userId)),
   };
+}
+
+/** 删掉一个人的全部画像数据：事实、历史版本、版式、发布记录、进场资料 */
+export async function eraseProfile(db: Pick<Db, "select" | "delete">, userId: string) {
+  const own = db
+    .select({ id: factsTable.id })
+    .from(factsTable)
+    .where(eq(factsTable.userId, userId));
+  await db.delete(factRevisions).where(inArray(factRevisions.factId, own));
+  for (const table of [
+    builderSessions,
+    profileHeads,
+    publications,
+    layouts,
+    factsTable,
+    onboardingProfiles,
+    profileSnapshots,
+  ]) {
+    await db.delete(table).where(eq(table.userId, userId));
+  }
 }

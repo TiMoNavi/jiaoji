@@ -2,6 +2,7 @@
  * identity 对其他模块开放的读接口（13 第 4 节）。其他模块不直接查它的表；
  * 拆成独立服务时，把这里换成 HTTP 客户端，调用方不用改。
  */
+import { handleRedirects, identitySessions } from "@jiaoji/db";
 import { consents, identities, userAvatars, users, type Db } from "@jiaoji/db";
 import { and, eq, inArray, isNull } from "drizzle-orm";
 
@@ -124,4 +125,25 @@ export function createAccountCard(db: Db) {
       return row ?? null;
     },
   };
+}
+
+/** 注销的账号才返回 true：各模块删数据前都要先确认这一点 */
+export async function isDeleting(db: Pick<Db, "select">, userId: string): Promise<boolean> {
+  const [row] = await db.select({ status: users.status }).from(users).where(eq(users.id, userId));
+  return row?.status === "deleting";
+}
+
+/**
+ * 清掉账号里能认出人的信息。users 行保留（主办过的活动还指着它），同意记录作为
+ * 法律证明保留（08 第 285 行）。
+ */
+export async function eraseIdentity(db: Pick<Db, "delete" | "update">, userId: string) {
+  await db.delete(identities).where(eq(identities.userId, userId));
+  await db.delete(identitySessions).where(eq(identitySessions.userId, userId));
+  await db.delete(handleRedirects).where(eq(handleRedirects.userId, userId));
+  await db.delete(userAvatars).where(eq(userAvatars.userId, userId));
+  await db
+    .update(users)
+    .set({ displayName: "已注销用户", handle: null, ageBand: "unknown" })
+    .where(eq(users.id, userId));
 }

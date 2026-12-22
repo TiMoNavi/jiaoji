@@ -1,0 +1,60 @@
+/**
+ * 账号注销的数据删除（13 第 7.3 节）。每个模块一个消费组，各删各的；
+ * 一个模块失败只重试它自己。拆服务后，这里的每一项搬进对应服务。
+ */
+import type { Db } from "@jiaoji/db";
+import { createConsumer, type EventTx } from "@jiaoji/service-kit";
+import type { Redis } from "ioredis";
+import { eraseIdentity, isDeleting } from "./account/public";
+import { eraseConversations } from "./agent/public";
+import { eraseContacts } from "./contacts/public";
+import { eraseEventContent } from "./events/public";
+import { eraseMaterials } from "./materials/public";
+import { eraseProfile } from "./profile/public";
+
+export interface ErasureStorage {
+  /** 材料的私有桶；没有材料功能的环境传 null */
+  materials: { delete: (key: string) => Promise<unknown> } | null;
+  /** 广场图片所在的对象存储 */
+  objects: { delete: (keys: string[]) => Promise<unknown> } | null;
+}
+
+export function erasers({ materials, objects }: ErasureStorage) {
+  return {
+    "identity-erase": eraseIdentity,
+    "profile-erase": eraseProfile,
+    "contact-erase": eraseContacts,
+    "agent-erase": eraseConversations,
+    "event-erase": (tx: EventTx, userId: string) => eraseEventContent(tx, objects, userId),
+    "material-erase": (tx: EventTx, userId: string) =>
+      eraseMaterials(
+        tx,
+        materials ?? {
+          delete: async () => {
+            throw new Error("没有配置材料存储，原件删不掉");
+          },
+        },
+        userId,
+      ),
+  };
+}
+
+export function createErasureConsumers(
+  options: { db: Db; redis: Redis; stream?: string } & ErasureStorage,
+) {
+  const { db, redis, stream } = options;
+  return Object.entries(erasers(options)).map(([name, erase]) =>
+    createConsumer({
+      db,
+      redis,
+      stream,
+      name,
+      handlers: {
+        "account.deletion_requested": async ({ payload }, tx) => {
+          // 账号不在“注销中”就什么都不删
+          if (await isDeleting(tx, payload.user_id)) await erase(tx, payload.user_id);
+        },
+      },
+    }),
+  );
+}

@@ -1,4 +1,5 @@
 /** material 对其他模块开放的读接口（13 第 4 节）。只给本人的、可供 AI 使用的文本。 */
+import { materialRedactions, media } from "@jiaoji/db";
 import { materialChunks, materials, type Db } from "@jiaoji/db";
 import { and, asc, desc, eq, inArray, ne, or } from "drizzle-orm";
 
@@ -85,3 +86,32 @@ export function createMaterialReader(db: Db) {
 }
 
 export type { MaterialService } from "./service";
+
+/**
+ * 删掉一个人的材料：对象存储里的原件和缩略图、解析文本、遮蔽项、数据库行。
+ * 先删对象再删行，中途失败重试时还找得到对象键。共享的抓取缓存按过期时间清理。
+ */
+export async function eraseMaterials(
+  db: Pick<Db, "select" | "delete">,
+  storage: { delete: (key: string) => Promise<unknown> },
+  userId: string,
+) {
+  const rows = await db
+    .select({ id: materials.id, storageKey: materials.storageKey })
+    .from(materials)
+    .where(eq(materials.userId, userId));
+  for (const row of rows) {
+    const files = await db.select().from(media).where(eq(media.materialId, row.id));
+    for (const file of files) {
+      const keys = (file.variants as { keys?: string[] } | null)?.keys ?? [];
+      for (const key of keys) {
+        if (key.startsWith(`media/${row.id}/`)) await storage.delete(key);
+      }
+    }
+    if (row.storageKey) await storage.delete(row.storageKey);
+    await db.delete(media).where(eq(media.materialId, row.id));
+    await db.delete(materialChunks).where(eq(materialChunks.materialId, row.id));
+    await db.delete(materialRedactions).where(eq(materialRedactions.materialId, row.id));
+  }
+  await db.delete(materials).where(eq(materials.userId, userId));
+}
