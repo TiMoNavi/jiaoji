@@ -9,22 +9,16 @@
  * - 联系方式不在 facts 里（联系方式面板单独存放），这里也不读 contact_* 表，
  *   并且丢掉 contact 积木的事实，作为双保险。
  */
-import {
-  consents,
-  eventMembers,
-  factRevisions,
-  facts as factsTable,
-  profileHeads,
-  publications,
-  users,
-} from "@jiaoji/db";
+import { createIdentityReader } from "../account/public";
+import { createMembershipReader } from "../events/public";
+import { factRevisions, facts as factsTable, profileHeads, publications } from "@jiaoji/db";
 import type { Db } from "@jiaoji/db";
 import { canCite, filterProfile, usableFor } from "@jiaoji/policy";
 import type { PolicyFact } from "@jiaoji/policy";
 import { createProfileService } from "../profile/service";
 import { AUDIENCE_RANK } from "@jiaoji/schema";
 import type { AgeBand, Viewer } from "@jiaoji/schema";
-import { and, eq, inArray, isNull } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import type { MatchData, PersonProfile } from "./service";
 import type { CardFact, MatchCard } from "./types";
 
@@ -49,11 +43,7 @@ export function createDbMatchData(db: Db): MatchData {
   const profiles = createProfileService(db);
   /** 本场的有效成员；读者自己不是有效成员时返回 null */
   async function activeMembers(eventId: string, viewerId: string): Promise<string[] | null> {
-    const rows = await db
-      .select({ userId: eventMembers.userId })
-      .from(eventMembers)
-      .where(and(eq(eventMembers.eventId, eventId), eq(eventMembers.state, "active")));
-    const ids = rows.map((r) => r.userId);
+    const ids = await createMembershipReader(db).activeMemberIds(eventId);
     return ids.includes(viewerId) ? ids : null;
   }
 
@@ -61,29 +51,16 @@ export function createDbMatchData(db: Db): MatchData {
   async function loadPublished(ids: string[]): Promise<Map<string, Person>> {
     const out = new Map<string, Person>();
     if (ids.length === 0) return out;
-    const people = await db
-      .select({
-        id: users.id,
-        name: users.displayName,
-        handle: users.handle,
-        ageBand: users.ageBand,
-      })
-      .from(users)
-      .where(and(inArray(users.id, ids), eq(users.status, "active")));
-    const granted = new Set(
-      (
-        await db
-          .select({ userId: consents.userId })
-          .from(consents)
-          .where(
-            and(
-              inArray(consents.userId, ids),
-              eq(consents.purpose, "match"),
-              isNull(consents.revokedAt),
-            ),
-          )
-      ).map((r) => r.userId),
-    );
+    const identity = createIdentityReader(db);
+    const people = [...(await identity.cards(ids)).values()]
+      .filter((card) => card.status === "active")
+      .map((card) => ({
+        id: card.id,
+        name: card.displayName,
+        handle: card.handle,
+        ageBand: card.ageBand,
+      }));
+    const granted = await identity.matchConsented(ids);
     const heads = await db
       .select()
       .from(profileHeads)

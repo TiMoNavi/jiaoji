@@ -7,6 +7,7 @@
  * - 内容不进模型、不进推荐，也不发领域事件。
  * - 图片放对象存储，库里只存 key；先上传后发帖，没挂上帖子的图片过一小时清掉。
  */
+import { createIdentityReader } from "../account/public";
 import { randomUUID } from "node:crypto";
 import {
   eventMembers,
@@ -15,7 +16,6 @@ import {
   eventPostLikes,
   eventPosts,
   events,
-  users,
 } from "@jiaoji/db";
 import type { Db } from "@jiaoji/db";
 import {
@@ -112,24 +112,17 @@ export function createPlazaService(
   async function authorsOf(eventId: string, ids: string[]) {
     const map = new Map<string, PlazaAuthor>();
     if (!ids.length) return map;
-    const rows = await db
-      .select({
-        id: users.id,
-        name: users.displayName,
-        handle: users.handle,
-        role: eventMembers.role,
-      })
-      .from(users)
-      .leftJoin(
-        eventMembers,
-        and(eq(eventMembers.userId, users.id), eq(eventMembers.eventId, eventId)),
-      )
-      .where(inArray(users.id, ids));
-    for (const row of rows) {
-      map.set(row.id, {
-        handle: row.handle,
-        display_name: row.name,
-        role: (row.role ?? "member") as EventRole,
+    const cards = await createIdentityReader(db).cards(ids);
+    const roles = await db
+      .select({ userId: eventMembers.userId, role: eventMembers.role })
+      .from(eventMembers)
+      .where(and(eq(eventMembers.eventId, eventId), inArray(eventMembers.userId, ids)));
+    const roleOf = new Map(roles.map((row) => [row.userId, row.role]));
+    for (const card of cards.values()) {
+      map.set(card.id, {
+        handle: card.handle,
+        display_name: card.displayName,
+        role: (roleOf.get(card.id) ?? "member") as EventRole,
       });
     }
     return map;

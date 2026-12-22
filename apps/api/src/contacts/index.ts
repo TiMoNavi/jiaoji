@@ -1,14 +1,9 @@
 /** 人工发起的联系方式交换请求。AI 只起草来意，不具备发送请求的工具。 */
-import {
-  contactAccessLog,
-  contactChannels,
-  contactGrants,
-  eventMembers,
-  userAvatars,
-  users,
-} from "@jiaoji/db";
+import { createIdentityReader } from "../account/public";
+import { createMembershipReader } from "../events/public";
+import { contactAccessLog, contactChannels, contactGrants } from "@jiaoji/db";
 import type { Db } from "@jiaoji/db";
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import type { Context } from "hono";
 import { z } from "zod";
 import { AppError } from "../app";
@@ -40,39 +35,56 @@ export function createContactModule(
       c.header("Cache-Control", "private, no-store");
       const userId = await authenticate(c.req.raw);
       if (!userId) throw new AppError("unauthorized", "请先登录");
-      const rows = await db
-        .select({
-          id: contactGrants.id,
-          requesterId: contactGrants.requesterId,
-          targetId: contactGrants.targetId,
-          message: contactGrants.message,
-          status: contactGrants.status,
-          createdAt: contactGrants.createdAt,
-          requesterName: users.displayName,
-          requesterHandle: users.handle,
-          avatarUpdatedAt: userAvatars.updatedAt,
-        })
+      const identity = createIdentityReader(db);
+      const incomingGrants = await db
+        .select()
         .from(contactGrants)
-        .innerJoin(users, eq(users.id, contactGrants.requesterId))
-        .leftJoin(userAvatars, eq(userAvatars.userId, users.id))
         .where(eq(contactGrants.targetId, userId))
         .orderBy(desc(contactGrants.createdAt));
-      const outgoing = await db
-        .select({
-          id: contactGrants.id,
-          targetId: contactGrants.targetId,
-          message: contactGrants.message,
-          status: contactGrants.status,
-          createdAt: contactGrants.createdAt,
-          targetName: users.displayName,
-          targetHandle: users.handle,
-          avatarUpdatedAt: userAvatars.updatedAt,
-        })
+      const outgoingGrants = await db
+        .select()
         .from(contactGrants)
-        .innerJoin(users, eq(users.id, contactGrants.targetId))
-        .leftJoin(userAvatars, eq(userAvatars.userId, users.id))
         .where(eq(contactGrants.requesterId, userId))
         .orderBy(desc(contactGrants.createdAt));
+      const cards = await identity.cards([
+        ...incomingGrants.map((grant) => grant.requesterId),
+        ...outgoingGrants.map((grant) => grant.targetId),
+      ]);
+      const summary = ({ id, message, status, createdAt }: (typeof incomingGrants)[number]) => ({
+        id,
+        message,
+        status,
+        createdAt,
+      });
+      const rows = incomingGrants.flatMap((grant) => {
+        const card = cards.get(grant.requesterId);
+        return card
+          ? [
+              {
+                ...summary(grant),
+                requesterId: grant.requesterId,
+                targetId: grant.targetId,
+                requesterName: card.displayName,
+                requesterHandle: card.handle,
+                avatarUpdatedAt: card.avatarUpdatedAt,
+              },
+            ]
+          : [];
+      });
+      const outgoing = outgoingGrants.flatMap((grant) => {
+        const card = cards.get(grant.targetId);
+        return card
+          ? [
+              {
+                ...summary(grant),
+                targetId: grant.targetId,
+                targetName: card.displayName,
+                targetHandle: card.handle,
+                avatarUpdatedAt: card.avatarUpdatedAt,
+              },
+            ]
+          : [];
+      });
       // 被忽略时只给发起人保留“已发送”，不透露对方的选择。
       const outgoingView = outgoing.map(({ avatarUpdatedAt, ...row }) => ({
         ...row,
@@ -179,32 +191,12 @@ export function createContactModule(
       const { target_id: targetId, message } = input.data;
       if (targetId === requesterId) throw new AppError("bad_request", "不能向自己发送介绍请求");
 
-      const [target] = await db
-        .select({ id: users.id, status: users.status })
-        .from(users)
-        .where(eq(users.id, targetId))
-        .limit(1);
+      const target = await createIdentityReader(db).card(targetId);
       if (!target || target.status !== "active") throw new AppError("not_found", "找不到这位成员");
 
-      const mine = await db
-        .select({ eventId: eventMembers.eventId })
-        .from(eventMembers)
-        .where(and(eq(eventMembers.userId, requesterId), eq(eventMembers.state, "active")));
-      const sharedEvents = mine.map((row) => row.eventId);
-      if (sharedEvents.length === 0)
-        throw new AppError("forbidden", "只有同场活动成员可以发送介绍请求");
-      const [shared] = await db
-        .select({ eventId: eventMembers.eventId })
-        .from(eventMembers)
-        .where(
-          and(
-            eq(eventMembers.userId, targetId),
-            eq(eventMembers.state, "active"),
-            inArray(eventMembers.eventId, sharedEvents),
-          ),
-        )
-        .limit(1);
-      if (!shared) throw new AppError("forbidden", "只有同场活动成员可以发送介绍请求");
+      const eventId = await createMembershipReader(db).sharedEvent(requesterId, targetId);
+      if (!eventId) throw new AppError("forbidden", "只有同场活动成员可以发送介绍请求");
+      const shared = { eventId };
 
       const pair = await db
         .select()
