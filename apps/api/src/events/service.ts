@@ -6,7 +6,6 @@ import {
   events,
   outbox,
   profileHeads,
-  profileSnapshots,
   users,
 } from "@jiaoji/db";
 import type { Db } from "@jiaoji/db";
@@ -704,23 +703,17 @@ export function createEventService(db: Db, clock = () => new Date(), objects?: O
       const publishedIds = new Set<string>();
       if (rows.length) {
         const ids = rows.map((person) => person.userId);
-        const [heads, snapshots] = await Promise.all([
-          db
-            .select({ userId: profileHeads.userId })
-            .from(profileHeads)
-            .where(
-              and(
-                inArray(profileHeads.userId, ids),
-                eq(profileHeads.scope, "global"),
-                isNotNull(profileHeads.publishedPubNo),
-              ),
+        const heads = await db
+          .select({ userId: profileHeads.userId })
+          .from(profileHeads)
+          .where(
+            and(
+              inArray(profileHeads.userId, ids),
+              eq(profileHeads.scope, "global"),
+              isNotNull(profileHeads.publishedPubNo),
             ),
-          db
-            .select({ userId: profileSnapshots.userId })
-            .from(profileSnapshots)
-            .where(inArray(profileSnapshots.userId, ids)),
-        ]);
-        for (const row of [...heads, ...snapshots]) publishedIds.add(row.userId);
+          );
+        for (const row of heads) publishedIds.add(row.userId);
       }
       return {
         visibility,
@@ -798,23 +791,17 @@ export function createEventService(db: Db, clock = () => new Date(), objects?: O
         const publishedIds = new Set<string>();
         if (rows.length) {
           const ids = rows.map(({ member }) => member.userId);
-          const [heads, snapshots] = await Promise.all([
-            tx
-              .select({ userId: profileHeads.userId })
-              .from(profileHeads)
-              .where(
-                and(
-                  inArray(profileHeads.userId, ids),
-                  eq(profileHeads.scope, "global"),
-                  isNotNull(profileHeads.publishedPubNo),
-                ),
+          const heads = await tx
+            .select({ userId: profileHeads.userId })
+            .from(profileHeads)
+            .where(
+              and(
+                inArray(profileHeads.userId, ids),
+                eq(profileHeads.scope, "global"),
+                isNotNull(profileHeads.publishedPubNo),
               ),
-            tx
-              .select({ userId: profileSnapshots.userId })
-              .from(profileSnapshots)
-              .where(inArray(profileSnapshots.userId, ids)),
-          ]);
-          for (const row of [...heads, ...snapshots]) publishedIds.add(row.userId);
+            );
+          for (const row of heads) publishedIds.add(row.userId);
         }
         return rows.map(({ member, name }) => ({
           user_id: member.userId,

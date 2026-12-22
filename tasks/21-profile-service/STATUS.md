@@ -68,3 +68,8 @@ publications.page_data 保存发布时确认的结构化画像与积木版式；
 ## 2026-12-20 · 入场前后画像回归
 
 草稿接口分开返回通用画像进度 profile_progress 和当前访谈清单 checklist。event-lifecycle.test.ts 覆盖已有发布记录的用户入场，检查事实、布局、发布页、同场可见内容和通用进度。测试中未复现事实丢失。
+
+## 2026-12-22 画像只留一套发布数据（13 的 M1）
+
+- `profile_snapshots` 停止读写；`GET/PUT /me/profile` 和 `PublicProfile.profile` 已删除。“有没有画像”只看 `profile_heads.published_pub_no`。
+- 活动成员简卡改读 `/profiles/{handle}/page`。

@@ -262,22 +262,11 @@ describe("个人主页", () => {
     expect((await call(mate, "GET", "/avatars/xiaopy-8")).status).toBe(200);
   });
 
-  it("画像快照：发布时把正文里的联系方式换成占位符，别人在主页上看得到", async () => {
+  it("取消发布对没发布过的人也成功，主页只给账号信息和联系方式", async () => {
     const id = await person("发布者", "fabu-11");
-    const put = await call(id, "PUT", "/me/profile", {
-      data: {
-        name: "发布者",
-        opening: "找我可以发 a@b.com 或者 13800138000",
-        works: [{ name: "项目" }],
-      },
-    });
-    expect(put.status).toBe(200);
-    expect((await put.json()).profile_published_at).not.toBeNull();
-    const seen = await (await call(null, "GET", "/profiles/fabu-11")).json();
-    expect(JSON.stringify(seen.profile)).not.toContain("a@b.com");
-    expect(JSON.stringify(seen.profile)).not.toContain("13800138000");
-    expect(seen.profile.opening).toContain("CONTACT_EMAIL");
     expect((await call(id, "DELETE", "/me/profile")).status).toBe(200);
-    expect((await (await call(null, "GET", "/profiles/fabu-11")).json()).profile).toBeNull();
+    const seen = await (await call(null, "GET", "/profiles/fabu-11")).json();
+    expect(seen.published_at).toBeNull();
+    expect(seen).not.toHaveProperty("profile");
   });
 });

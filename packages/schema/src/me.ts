@@ -55,17 +55,12 @@ export const MyHome = z.object({
 });
 export type MyHome = z.infer<typeof MyHome>;
 
-/** 画像快照最大体积。画像服务接入前，本人点“发布”时整份存下来 */
-export const MAX_PROFILE_BYTES = 48 * 1024;
-
 /** 别人打开 /p/{handle} 看到的 */
 export const PublicProfile = z.object({
   handle: Handle,
   display_name: z.string(),
   has_avatar: z.boolean(),
   avatar_version: z.number().nullable(),
-  /** 渲染画像的数据；没发布过为 null */
-  profile: z.record(z.string(), z.unknown()).nullable(),
   published_at: IsoDateTime.nullable(),
   /** 这位访问者看得到的联系方式 */
   contacts: z.array(z.object({ kind: ContactKind, label: z.string(), value: z.string() })),
