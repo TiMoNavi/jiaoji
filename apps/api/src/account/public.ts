@@ -2,7 +2,7 @@
  * identity 对其他模块开放的读接口（13 第 4 节）。其他模块不直接查它的表；
  * 拆成独立服务时，把这里换成 HTTP 客户端，调用方不用改。
  */
-import { consents, userAvatars, users, type Db } from "@jiaoji/db";
+import { consents, identities, userAvatars, users, type Db } from "@jiaoji/db";
 import { and, eq, inArray, isNull } from "drizzle-orm";
 
 export interface UserCard {
@@ -86,6 +86,42 @@ export function createIdentityWriter(tx: Pick<Db, "select" | "insert">) {
       await tx
         .insert(consents)
         .values({ userId, purpose: "match", policyVersion: "default-on-publish", grantedAt: at });
+    },
+  };
+}
+
+/** 本人名片信息：显示名、头像、已绑定的登录方式 */
+export function createAccountCard(db: Db) {
+  return {
+    async details(userId: string) {
+      const [row] = await db.select().from(users).where(eq(users.id, userId));
+      return row ?? null;
+    },
+    async providers(userId: string): Promise<string[]> {
+      const rows = await db
+        .select({ provider: identities.provider })
+        .from(identities)
+        .where(eq(identities.userId, userId));
+      return [...new Set(rows.map((row) => row.provider))];
+    },
+    async rename(userId: string, displayName: string) {
+      await db.update(users).set({ displayName }).where(eq(users.id, userId));
+    },
+    async saveAvatar(userId: string, contentType: string, bytes: Uint8Array, updatedAt: Date) {
+      await db
+        .insert(userAvatars)
+        .values({ userId, contentType, bytes, updatedAt })
+        .onConflictDoUpdate({
+          target: userAvatars.userId,
+          set: { contentType, bytes, updatedAt },
+        });
+    },
+    async removeAvatar(userId: string) {
+      await db.delete(userAvatars).where(eq(userAvatars.userId, userId));
+    },
+    async avatar(userId: string) {
+      const [row] = await db.select().from(userAvatars).where(eq(userAvatars.userId, userId));
+      return row ?? null;
     },
   };
 }

@@ -1,6 +1,6 @@
 /**
  * 模块边界（13 第 3、4 节）：一张表只属于一个服务；模块之间不直接读表、不互相引用内部文件。
- * 现有的越界记在 KNOWN 里，只许减少：新增越界会失败，已经修掉却没从清单删掉也会失败。
+ * KNOWN 现在是空的（2026-12-22 清零）。任何越界都会让这里失败。
  */
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -9,7 +9,7 @@ import { describe, expect, it } from "vitest";
 
 const SRC = fileURLToPath(new URL("../src", import.meta.url));
 
-/** 目录属于哪个服务。me 是待拆分的混合模块，不拥有任何表。 */
+/** 目录属于哪个服务。 */
 const SERVICE_OF: Record<string, string> = {
   account: "identity",
   auth: "identity",
@@ -20,7 +20,8 @@ const SERVICE_OF: Record<string, string> = {
   materials: "material",
   profile: "profile",
   match: "match",
-  me: "me",
+  // 网关（BFF）的雏形：只做路由和页面拼装，只能用各模块的 public 接口
+  me: "gateway",
 };
 
 const TABLES: Record<string, string[]> = {
@@ -63,17 +64,7 @@ const SHARED_TABLES = ["outbox", "processedEvents"];
 /** 允许跨目录引用的公共代码 */
 const SHARED_IMPORTS = ["app", "storage", "shared", "mcp/gateway", "mcp/tool"];
 
-const KNOWN: string[] = [
-  "me 引用 materials/service",
-  "me 引用 profile/service",
-  "me 读表 contactAccessLog",
-  "me 读表 contactChannels",
-  "me 读表 contactQrCodes",
-  "me 读表 identities",
-  "me 读表 onboardingProfiles",
-  "me 读表 userAvatars",
-  "me 读表 users",
-];
+const KNOWN: string[] = [];
 
 function files(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>

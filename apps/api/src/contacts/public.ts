@@ -1,6 +1,17 @@
-/** contact 对其他模块开放的读接口（13 第 4 节）。只回答关系，不给联系方式。 */
-import { contactGrants, type Db } from "@jiaoji/db";
-import { and, eq, or } from "drizzle-orm";
+/**
+ * contact 对外开放的接口（13 第 4 节）。联系方式的明文只给本人，或按受众给访问者；
+ * 推荐链路没有理由使用这里的任何东西。
+ */
+import {
+  contactAccessLog,
+  contactChannels,
+  contactGrants,
+  contactQrCodes,
+  type Db,
+} from "@jiaoji/db";
+import type { ContactAudience, ContactInput, ContactKind } from "@jiaoji/schema";
+import { createSealer } from "../shared/seal";
+import { and, asc, eq, or } from "drizzle-orm";
 
 export function createConnectionReader(db: Pick<Db, "select">) {
   return {
@@ -20,6 +31,118 @@ export function createConnectionReader(db: Pick<Db, "select">) {
         )
         .limit(1);
       return Boolean(hit);
+    },
+  };
+}
+
+export type QrKind = "wechat" | "social";
+
+export function createContactBook(db: Db, contactKey: string) {
+  const sealer = createSealer(contactKey);
+
+  async function list(userId: string) {
+    const rows = await db
+      .select()
+      .from(contactChannels)
+      .where(eq(contactChannels.userId, userId))
+      .orderBy(asc(contactChannels.id));
+    return rows.flatMap((row) =>
+      row.valueCiphertext
+        ? [
+            {
+              id: row.id,
+              kind: row.kind as ContactKind,
+              label: row.label ?? "",
+              value: sealer.open(row.valueCiphertext),
+              audience: row.audience as ContactAudience,
+            },
+          ]
+        : [],
+    );
+  }
+  const values = (input: ContactInput) => ({
+    kind: input.kind,
+    label: input.label || null,
+    valueCiphertext: sealer.seal(input.value),
+    audience: input.audience,
+  });
+  const qrRow = async (userId: string) => {
+    const [row] = await db
+      .select({ wechat: contactQrCodes.wechat, social: contactQrCodes.social })
+      .from(contactQrCodes)
+      .where(eq(contactQrCodes.userId, userId));
+    return row ?? null;
+  };
+
+  return {
+    list,
+    async add(userId: string, input: ContactInput): Promise<string> {
+      const [row] = await db
+        .insert(contactChannels)
+        .values({ userId, ...values(input) })
+        .returning({ id: contactChannels.id });
+      return row!.id;
+    },
+    async update(userId: string, id: string, input: ContactInput): Promise<boolean> {
+      const rows = await db
+        .update(contactChannels)
+        .set(values(input))
+        .where(and(eq(contactChannels.id, id), eq(contactChannels.userId, userId)))
+        .returning({ id: contactChannels.id });
+      return rows.length > 0;
+    },
+    async remove(userId: string, id: string) {
+      await db
+        .delete(contactChannels)
+        .where(and(eq(contactChannels.id, id), eq(contactChannels.userId, userId)));
+    },
+    /** 访问者按受众看得到的联系方式；看到别人的会留访问记录 */
+    async visibleTo(
+      viewerId: string | null,
+      ownerId: string,
+      relation: () => Promise<{ sameEvent: boolean; connected: boolean }>,
+    ) {
+      const all = await list(ownerId);
+      if (viewerId === ownerId)
+        return all.map(({ kind, label, value }) => ({ kind, label, value }));
+      const visible: { kind: ContactKind; label: string; value: string }[] = [];
+      if (!all.length) return visible;
+      const { sameEvent, connected } = await relation();
+      for (const item of all) {
+        const allowed =
+          item.audience === "public" ||
+          (item.audience === "event" && sameEvent) ||
+          (item.audience === "connected" && connected);
+        if (!allowed) continue;
+        visible.push({ kind: item.kind, label: item.label, value: item.value });
+        await db
+          .insert(contactAccessLog)
+          .values({ viewerId, ownerId, channelId: item.id, context: "profile" });
+      }
+      return visible;
+    },
+    async qrStatus(userId: string) {
+      const row = await qrRow(userId);
+      return { wechat: Boolean(row?.wechat), social: Boolean(row?.social) };
+    },
+    async saveQr(userId: string, kind: QrKind, bytes: Uint8Array) {
+      await db
+        .insert(contactQrCodes)
+        .values({ userId, [kind]: bytes })
+        .onConflictDoUpdate({ target: contactQrCodes.userId, set: { [kind]: bytes } });
+    },
+    async removeQr(userId: string, kind: QrKind) {
+      const row = await qrRow(userId);
+      if (!row) return;
+      const other = kind === "wechat" ? row.social : row.wechat;
+      if (other) {
+        await db
+          .update(contactQrCodes)
+          .set({ [kind]: null })
+          .where(eq(contactQrCodes.userId, userId));
+      } else {
+        await db.delete(contactQrCodes).where(eq(contactQrCodes.userId, userId));
+      }
     },
   };
 }

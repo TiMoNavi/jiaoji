@@ -83,3 +83,5 @@ export function createMaterialReader(db: Db) {
 
   return { materialTexts, materialDigest };
 }
+
+export type { MaterialService } from "./service";

@@ -7,7 +7,7 @@ import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
 import { AppError } from "../app";
 import type { ApiModule } from "../app";
-import type { MaterialService } from "../materials/service";
+import type { MaterialService } from "../materials/public";
 import type { AgentTool } from "../mcp/gateway";
 import type { createMeModule, MeAuthentication } from "./index";
 
