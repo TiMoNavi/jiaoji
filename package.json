@@ -15,6 +15,7 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "check": "pnpm format:check && pnpm lint && turbo run typecheck test",
+    "e2e": "node scripts/e2e/run.mjs",
     "schema:export": "pnpm --filter @jiaoji/schema export",
     "db:generate": "pnpm --filter @jiaoji/db generate",
     "db:migrate": "pnpm --filter @jiaoji/db migrate",

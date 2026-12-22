@@ -38,6 +38,11 @@ export function internalHandler<C extends InternalContract>(
   };
 }
 
+/** 对方连不上、超时或没有正常回应。API 层据此回 503，而不是当成自己的故障 */
+export class InternalCallError extends Error {
+  override name = "InternalCallError";
+}
+
 /** 调用方：和本地实现同一个类型。出错和超时都抛异常，由调用处决定怎么降级 */
 export function internalClient<C extends InternalContract>(
   service: string,
@@ -50,6 +55,7 @@ export function internalClient<C extends InternalContract>(
     Object.entries(contract).map(([name, { output }]) => [
       name,
       async (input: unknown) => {
+        const call = `内部接口 ${service}.${name}`;
         const response = await send(`${base}/internal/${service}/${name}`, {
           method: "POST",
           headers: {
@@ -58,8 +64,10 @@ export function internalClient<C extends InternalContract>(
           },
           body: JSON.stringify(input),
           signal: AbortSignal.timeout(TIMEOUT_MS),
+        }).catch((cause: unknown) => {
+          throw new InternalCallError(`${call} 连不上`, { cause });
         });
-        if (!response.ok) throw new Error(`内部接口 ${service}.${name} 返回 ${response.status}`);
+        if (!response.ok) throw new InternalCallError(`${call} 返回 ${response.status}`);
         return output.parse(await response.json());
       },
     ]),

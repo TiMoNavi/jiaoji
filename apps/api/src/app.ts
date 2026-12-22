@@ -4,6 +4,7 @@
  */
 import { API_PREFIX, ApiError, apiError } from "@jiaoji/schema";
 import type { ApiErrorCode } from "@jiaoji/schema";
+import { InternalCallError } from "@jiaoji/service-kit";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { requestId } from "hono/request-id";
@@ -43,7 +44,10 @@ export function createApp(modules: ApiModule[] = []) {
     if (err instanceof AppError) e = apiError(err.code, err.message, err.details);
     else if (err instanceof HTTPException && err.status < 500)
       e = apiError(err.status === 401 ? "unauthorized" : "bad_request", err.message);
-    else {
+    else if (err instanceof InternalCallError) {
+      console.error(err);
+      e = apiError("unavailable", "服务暂时不可用，请稍后再试");
+    } else {
       console.error(err);
       e = apiError("internal", "服务器出错了，请稍后再试");
     }

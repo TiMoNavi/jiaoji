@@ -11,6 +11,7 @@ import { internalClient, internalHandler } from "@jiaoji/service-kit";
 import { Hono } from "hono";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createIdentityApi } from "../src/account/public";
+import { createApp } from "../src/app";
 import { createContactService } from "../src/contact-service";
 import { createEventApi } from "../src/events/public";
 import { EVENT_INTERNAL, IDENTITY_INTERNAL } from "@jiaoji/schema";
@@ -114,6 +115,22 @@ describe("联系方式服务单独部署", () => {
     expect((await contacts.connected({ a: bob, b: alice })).connected).toBe(true);
     // 主库里没有任何联系方式
     expect(await (core.db as unknown as Db).select().from(contactChannels)).toEqual([]);
+  });
+
+  it("依赖的服务连不上时回 503，而不是服务器出错", async () => {
+    const down = internalClient("contact", CONTACT_INTERNAL, {
+      url: "http://contact",
+      token,
+      fetch: (async () => {
+        throw new TypeError("fetch failed");
+      }) as typeof fetch,
+    });
+    const { app } = createApp([
+      (api) => api.get("/x", async (c) => c.json(await down.list({ user_id: bob }))),
+    ]);
+    const response = await app.request("/api/x");
+    expect(response.status).toBe(503);
+    expect(await response.json()).toMatchObject({ error: { code: "unavailable" } });
   });
 
   it("没登录拿不到收件箱；内部接口没有密钥进不来", async () => {
