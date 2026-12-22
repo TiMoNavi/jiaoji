@@ -21,6 +21,7 @@ export * from "./canvas";
 export * from "./sse";
 export * from "./api";
 export * from "./domain-events";
+export * from "./internal";
 export * from "./read";
 export * from "./mcp/index";
 export * from "./json-schema";

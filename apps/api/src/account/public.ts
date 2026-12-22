@@ -2,6 +2,7 @@
  * identity 对其他模块开放的读接口（13 第 4 节）。其他模块不直接查它的表；
  * 拆成独立服务时，把这里换成 HTTP 客户端，调用方不用改。
  */
+import type { IDENTITY_INTERNAL, InternalApi } from "@jiaoji/schema";
 import { handleRedirects, identitySessions } from "@jiaoji/db";
 import { consents, identities, userAvatars, users, type Db } from "@jiaoji/db";
 import { and, eq, inArray, isNull } from "drizzle-orm";
@@ -146,4 +147,20 @@ export async function eraseIdentity(db: Pick<Db, "delete" | "update">, userId: s
     .update(users)
     .set({ displayName: "已注销用户", handle: null, ageBand: "unknown" })
     .where(eq(users.id, userId));
+}
+
+/** identity 的内部接口。`session` 由持有会话的进程提供 */
+export function createIdentityApi(
+  db: Db,
+  session: (request: Request) => Promise<string | null> = async () => null,
+): InternalApi<typeof IDENTITY_INTERNAL> {
+  const reader = createIdentityReader(db);
+  return {
+    async authenticate({ cookie }) {
+      const request = new Request("http://internal/", { headers: { Cookie: cookie } });
+      return { user_id: await session(request) };
+    },
+    cards: async ({ ids }) => ({ cards: [...(await reader.cards(ids)).values()] }),
+    isDeleting: async ({ user_id }) => ({ deleting: await isDeleting(db, user_id) }),
+  };
 }

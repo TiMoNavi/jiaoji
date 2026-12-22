@@ -15,14 +15,31 @@ export const CONTACT_TABLES = [
   "material_redactions",
 ] as const;
 
-export const roleStatements: string[] = [
-  `DO $$ BEGIN
-     IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '${NO_CONTACTS_ROLE}') THEN
-       CREATE ROLE ${NO_CONTACTS_ROLE} NOLOGIN;
+/** 联系方式服务进程的角色：只碰自己的表和事件去重表 */
+export const CONTACT_ROLE = "jiaoji_contact";
+
+export const CONTACT_SERVICE_TABLES = [
+  "contact_channels",
+  "contact_qr_codes",
+  "contact_grants",
+  "contact_access_log",
+  "processed_events",
+] as const;
+
+const createRole = (role: string) => `DO $$ BEGIN
+     IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '${role}') THEN
+       CREATE ROLE ${role} NOLOGIN;
      END IF;
-   END $$`,
+   END $$`;
+
+export const roleStatements: string[] = [
+  createRole(NO_CONTACTS_ROLE),
   `GRANT USAGE ON SCHEMA public TO ${NO_CONTACTS_ROLE}`,
   `GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO ${NO_CONTACTS_ROLE}`,
   `GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO ${NO_CONTACTS_ROLE}`,
   `REVOKE ALL ON ${CONTACT_TABLES.join(", ")} FROM ${NO_CONTACTS_ROLE}`,
+  createRole(CONTACT_ROLE),
+  `GRANT USAGE ON SCHEMA public TO ${CONTACT_ROLE}`,
+  `GRANT SELECT, INSERT, UPDATE, DELETE ON ${CONTACT_SERVICE_TABLES.join(", ")} TO ${CONTACT_ROLE}`,
+  `GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO ${CONTACT_ROLE}`,
 ];

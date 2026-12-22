@@ -1,6 +1,7 @@
 /** 人工发起的联系方式交换请求。AI 只起草来意，不具备发送请求的工具。 */
-import { createIdentityReader } from "../account/public";
-import { createMembershipReader } from "../events/public";
+import { createIdentityApi } from "../account/public";
+import { createEventApi } from "../events/public";
+import type { EVENT_INTERNAL, IDENTITY_INTERNAL, InternalApi } from "@jiaoji/schema";
 import { contactAccessLog, contactChannels, contactGrants } from "@jiaoji/db";
 import type { Db } from "@jiaoji/db";
 import { and, desc, eq } from "drizzle-orm";
@@ -21,6 +22,14 @@ export function createContactModule(
   authenticate: (request: Request) => Promise<string | null>,
   origin: string,
   contactKey: string,
+  {
+    identity = createIdentityApi(db),
+    events = createEventApi(db),
+  }: {
+    /** 单独部署时传远程客户端 */
+    identity?: InternalApi<typeof IDENTITY_INTERNAL>;
+    events?: InternalApi<typeof EVENT_INTERNAL>;
+  } = {},
 ): ApiModule {
   const sealer = createSealer(contactKey);
   async function writer(c: Context) {
@@ -35,7 +44,6 @@ export function createContactModule(
       c.header("Cache-Control", "private, no-store");
       const userId = await authenticate(c.req.raw);
       if (!userId) throw new AppError("unauthorized", "请先登录");
-      const identity = createIdentityReader(db);
       const incomingGrants = await db
         .select()
         .from(contactGrants)
@@ -46,10 +54,13 @@ export function createContactModule(
         .from(contactGrants)
         .where(eq(contactGrants.requesterId, userId))
         .orderBy(desc(contactGrants.createdAt));
-      const cards = await identity.cards([
-        ...incomingGrants.map((grant) => grant.requesterId),
-        ...outgoingGrants.map((grant) => grant.targetId),
-      ]);
+      const found = await identity.cards({
+        ids: [
+          ...incomingGrants.map((grant) => grant.requesterId),
+          ...outgoingGrants.map((grant) => grant.targetId),
+        ],
+      });
+      const cards = new Map(found.cards.map((card) => [card.id, card]));
       const summary = ({ id, message, status, createdAt }: (typeof incomingGrants)[number]) => ({
         id,
         message,
@@ -191,10 +202,10 @@ export function createContactModule(
       const { target_id: targetId, message } = input.data;
       if (targetId === requesterId) throw new AppError("bad_request", "不能向自己发送介绍请求");
 
-      const target = await createIdentityReader(db).card(targetId);
+      const target = (await identity.cards({ ids: [targetId] })).cards[0];
       if (!target || target.status !== "active") throw new AppError("not_found", "找不到这位成员");
 
-      const eventId = await createMembershipReader(db).sharedEvent(requesterId, targetId);
+      const { event_id: eventId } = await events.sharedEvent({ a: requesterId, b: targetId });
       if (!eventId) throw new AppError("forbidden", "只有同场活动成员可以发送介绍请求");
       const shared = { eventId };
 
