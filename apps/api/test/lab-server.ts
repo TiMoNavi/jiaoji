@@ -1,7 +1,7 @@
 /**
  * 办活动实验台的 API：真实的 Postgres、Redis、对话运行时和 MCP 网关，
  * 工具是真实的 event.* 和 ui.*（ui.* 由对话运行时自己带上）。没有登录模块，用本地联调令牌。
- * 由 tools/eval-event/lab/compose.yaml 里的 evlab-api 容器运行，说明见 tools/eval-event/lab/README.md。
+ * 由 infra/compose.yaml 里的 evlab-api 容器（profile event-lab）运行，说明见 tools/eval-event/lab/README.md。
  */
 import { serve } from "@hono/node-server";
 import { createDb, users } from "@jiaoji/db";

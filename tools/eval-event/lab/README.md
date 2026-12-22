@@ -12,14 +12,14 @@
                         真实的 event.get_draft / event.propose，以及 ui.ask_choice
 ```
 
-- LibreChat 是独立实例（端口 3085，Mongo 库 `JiaojiEventLab`），不动其他容器。
+- 是主 compose（`infra/compose.yaml`）里的 `event-lab` profile。LibreChat 是独立实例（端口 3085，Mongo 库 `JiaojiEventLab`），不动其他容器。
 - 复用主 compose 的 PostgreSQL（库 `jiaoji_eventlab`，需要先建）、Redis（库 5）、MongoDB。
 - 服务名特意叫 `evlab-*`：同一个 Docker 网络里还有画像实验台的 `lab-librechat`，重名会让 DNS 在两个容器间轮流解析，一半请求打到别人的 LibreChat，表现为 API key 交替 401。
 - 密钥（`MCP_SERVICE_KEY`、联调令牌、LibreChat 密钥）和登录信息都写在被忽略的 `.local/`，不入库。
 
 ## 第一次启动
 
-从仓库根目录执行，`<主仓库>` 是有 `infra/.env`（含 `DEEPSEEK_API_KEY`）的那份检出。
+在主检出目录执行（它的 `infra/.env` 里有 `DEEPSEEK_API_KEY`）。下面的 `pnpm infra` 等于 `docker compose -f infra/compose.yaml --env-file infra/.env`。
 
 1. 构建 API 镜像（需要一份已经 `pnpm install` 过的 Linux 副本）：`sh tools/eval-event/lab/build.sh <副本>`。
 2. 建库：`docker exec jiaoji-postgres-1 sh -c 'psql -U "$POSTGRES_USER" -d postgres -c "create database jiaoji_eventlab"'`，再在新库里 `create extension vector; create extension citext;`。
@@ -27,12 +27,12 @@
 4. 先起 API（它会在新库上跑迁移），再起 LibreChat，建用户，导入 Skill 和 Agent：
 
 ```bash
-docker compose -f tools/eval-event/lab/compose.yaml --env-file <主仓库>/infra/.env up -d evlab-api
-docker compose -f tools/eval-event/lab/compose.yaml --env-file <主仓库>/infra/.env up -d --wait evlab-librechat
-docker exec jiaoji-event-lab-evlab-librechat-1 sh -c 'node config/create-user.js <email> "Event Lab" eventlab <密码> --email-verified=true </dev/null'
-docker exec jiaoji-event-lab-evlab-librechat-1 node /app/lab/seed.mjs
-docker compose -f tools/eval-event/lab/compose.yaml --env-file <主仓库>/infra/.env up -d --force-recreate evlab-api
-docker restart jiaoji-event-lab-evlab-librechat-1    # LibreChat 在 API 起来之后重连 MCP
+pnpm infra --profile event-lab up -d evlab-api
+pnpm infra --profile event-lab up -d --wait evlab-librechat
+docker exec jiaoji-evlab-librechat-1 sh -c 'node config/create-user.js <email> "Event Lab" eventlab <密码> --email-verified=true </dev/null'
+docker exec jiaoji-evlab-librechat-1 node /app/lab/seed.mjs
+pnpm infra --profile event-lab up -d --force-recreate evlab-api
+docker restart jiaoji-evlab-librechat-1    # LibreChat 在 API 起来之后重连 MCP
 ```
 
 日志里出现 `[jiaoji-event] Tools: event_get_draft, event_propose` 和 `[jiaoji-ui] Tools: ui_request_upload, ui_ask_choice, ...` 就说明工具接通了。
@@ -40,7 +40,7 @@ docker restart jiaoji-event-lab-evlab-librechat-1    # LibreChat 在 API 起来�
 ## 跑评测
 
 ```bash
-docker exec jiaoji-event-lab-evlab-api-1 sh -c 'cd /app && node_modules/.bin/tsx tools/eval-event/lab/drive.ts [--case casual] [--runs 2]'
+docker exec jiaoji-evlab-api-1 sh -c 'cd /app && node_modules/.bin/tsx tools/eval-event/lab/drive.ts [--case casual] [--runs 2]'
 ```
 
 源码目录（`tools/eval-event`、`apps/api/src`、`apps/api/test`、`packages/schema/src`、`skills`）都挂进了容器：
@@ -55,4 +55,4 @@ docker exec jiaoji-event-lab-evlab-api-1 sh -c 'cd /app && node_modules/.bin/tsx
 - 选项卡是运行时自带的真实 `ui.ask_choice`（MCP 路径 `/mcp/ui`，一个问题一张卡），LibreChat 里登记为 `jiaoji-ui`；事件工具登记为 `jiaoji-event`。
 - 事件流会回放整场对话的旧事件，驱动用 `Last-Event-ID` 只读本轮新事件；前端接入时也要这样，否则会把旧回复重复显示。
 - 同一轮里，调用工具前后的文字会拼在一起，回复看起来像说了两遍。画像那边的结论是交给前端处理（最后一次工具调用之后的文字才是回复）。
-- 停掉：`docker compose -f tools/eval-event/lab/compose.yaml --env-file <主仓库>/infra/.env down`。
+- 停掉：`pnpm infra stop evlab-api evlab-librechat`。

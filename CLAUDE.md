@@ -90,6 +90,15 @@
 - **仓库必须私有**：`references/` 中有商业模板代码（Signalry），还有 Amber 的真实联系二维码。二维码不得用于演示、测试截图或任何公开场合。
 - 计划中的目录（见决定 D2）：`apps/{web,api,worker,parser}`、`packages/{schema,blocks,ui,motion,policy,db}`、`skills/`、`benchmarks/`、`infra/`。技术栈：TypeScript 全栈（pnpm + Turborepo、Next.js、Hono、Drizzle、Postgres + pgvector、BullMQ），文档解析和网页抓取用 Python（Docling、Crawl4AI），登录用 Logto。
 
+## 本机 Docker 环境
+
+- **compose 只有一份** `infra/compose.yaml`：`pnpm infra:up` 启动核心服务，实验台和材料解析用 profile 启用，见 [infra/README.md](infra/README.md)。
+- **Docker 引擎不一定在会话所在的机器上**（可能经 docker context 连到另一台主机）。先用 `docker context show` 和 `docker ps` 确认。连接方式、隧道重建命令、主机细节写在主检出目录的 `infra/.local/docker-host.md`，该文件不进 git。**不要把这些细节写进会提交的文件。**
+- **在主检出目录启动，不要在 worktree 里起 `jiaoji` 项目**：主检出目录的 `infra/.env` 与现有数据卷的密钥一致；在 worktree 里启动，容器会挂到 worktree 路径上，worktree 删掉后挂载就断了。要在 worktree 里试改过的 compose，用 `--project-directory <主检出目录>/infra --env-file <主检出目录>/infra/.env`。
+- **端口发布在 Docker 主机的 127.0.0.1 上**。引擎在另一台机器时，会话里的 `localhost:5432` 等端口连不通，需要 `ssh -L` 转发，或者在 Docker 主机上跑应用。
+- **Windows 会动态保留端口**，报错是 `bind: An attempt was made to access a socket in a way forbidden by its access permissions`。用 `netsh interface ipv4 show excludedportrange protocol=tcp` 查看，再在 `infra/.env` 里用 `*_PORT` 换开。重启服务、预留端口等系统设置要先问用户。
+- 旧结构的容器和数据卷（compose 文件已于 2026-12-21 删除）还留在 Docker 主机上。不要擅自删除，先问用户。
+
 ## 工作约定
 
 - **文档和界面文案用中文**；文档中写绝对日期。

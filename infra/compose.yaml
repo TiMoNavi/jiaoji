@@ -1,19 +1,56 @@
-# 本地开发环境（任务 00）。用法：
-#   sh infra/gen-env.sh            # 生成 infra/.env
-#   docker compose -f infra/compose.yaml --env-file infra/.env up -d --wait
-#   docker compose -f infra/compose.yaml --env-file infra/.env ps
+# 本地开发环境：唯一的 compose 文件（2026-12-21 起，原来的 5 个文件合并到这里）。
 #
-# 只保证“能启动起来”；LibreChat 的 Agent / MCP 配置由任务 10 完成（infra/librechat/），
-# Logto 的连接器与应用由任务 11 完成（infra/logto/）。镜像版本可在 .env 中覆盖，上线前由 90 固定。
+#   sh infra/gen-env.sh                          # 生成 infra/.env（随机密钥）
+#   pnpm infra:up                                # 核心 6 项：postgres redis storage mongodb librechat logto
+#   pnpm infra --profile parser up -d --wait     # 再加材料解析：clamav + parser
+#   pnpm infra --profile profile-lab up -d --wait    # 画像实验台（LibreChat 3081 + 预览 3082，自动带上解析）
+#   pnpm infra --profile event-lab up -d --wait      # 办活动实验台（LibreChat 3085 + API 4100）
+#   pnpm infra --profile identity-mock up -d --wait  # Logto 短信/邮件回调的模拟服务
+#   pnpm infra ps / pnpm infra logs -f librechat
+#   pnpm infra:down                              # 停掉所有 profile 的容器，数据卷保留
+#
+# 一整套隔离的试跑环境（原 profile-trial）：换项目名和端口即可，数据卷互不相干，试完 down -v 清空：
+#   docker compose -f infra/compose.yaml -p jiaoji-trial --env-file infra/.env --env-file infra/.local/trial.env \
+#     --profile parser up -d --wait
+#
+# 规则：
+# - 密钥一律来自 env 文件，本文件不写默认密码；核心服务缺密钥会直接报错（:?）。
+# - 镜像版本固定到具体版本，升级时改这里的默认值或在 .env 里覆盖 *_TAG。
+# - 端口只绑 127.0.0.1，都可以用 *_PORT 覆盖（Windows 会动态保留端口，见 CLAUDE.md「本机 Docker 环境」）。
+# - profile 服务用到的变量只能用 :-，因为整份文件都会做变量替换，:? 会让没启用的 profile 也报错。
 name: jiaoji
 
+x-librechat-image: &librechat-image ghcr.io/librechat-ai/librechat:${LIBRECHAT_TAG:-v0.8.9}
+
+x-librechat-env: &librechat-env
+  HOST: 0.0.0.0
+  PORT: 3080
+  CREDS_KEY: ${LIBRECHAT_CREDS_KEY:?在 infra/.env 中设置（sh infra/gen-env.sh）}
+  CREDS_IV: ${LIBRECHAT_CREDS_IV:?在 infra/.env 中设置}
+  JWT_SECRET: ${LIBRECHAT_JWT_SECRET:?在 infra/.env 中设置}
+  JWT_REFRESH_SECRET: ${LIBRECHAT_JWT_REFRESH_SECRET:?在 infra/.env 中设置}
+  SEARCH: "false"
+  ALLOW_REGISTRATION: "false"
+  ALLOW_EMAIL_LOGIN: "true"
+  ENDPOINTS: "agents,custom"
+  DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+
+x-librechat-health: &librechat-health
+  test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3080/health || exit 1"]
+  interval: 10s
+  timeout: 5s
+  start_period: 60s
+  retries: 20
+
 services:
+  # ───────────────────────── 核心（默认启动） ─────────────────────────
+
   postgres:
     image: pgvector/pgvector:${PG_TAG:-pg16}
     environment:
-      POSTGRES_USER: ${POSTGRES_USER:-jiaoji}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-jiaoji}
-      POSTGRES_DB: ${POSTGRES_DB:-jiaoji}
+      POSTGRES_USER: ${POSTGRES_USER:?在 infra/.env 中设置}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?在 infra/.env 中设置}
+      POSTGRES_DB: ${POSTGRES_DB:?在 infra/.env 中设置}
     ports: ["127.0.0.1:${PG_PORT:-5432}:5432"]
     volumes:
       - pg-data:/var/lib/postgresql/data
@@ -39,8 +76,8 @@ services:
     image: chrislusf/seaweedfs:${SEAWEEDFS_TAG:-4.57}
     command: ["mini", "-dir=/data"]
     environment:
-      AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-jiaoji}
-      AWS_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-jiaoji-dev-secret}
+      AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:?在 infra/.env 中设置}
+      AWS_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:?在 infra/.env 中设置}
       S3_BUCKET: ${S3_BUCKET:-jiaoji-private}
     ports: ["127.0.0.1:${S3_PORT:-9000}:8333"]
     volumes: [storage-data:/data]
@@ -61,44 +98,33 @@ services:
       timeout: 5s
       retries: 20
 
+  # 无头运行时。默认用占位配置 librechat.yaml；联调时在 .env 里设
+  # LIBRECHAT_CONFIG_PATH=/app/jiaoji/.local/runtime.yaml 和 MCP_SERVICE_KEY（原 runtime.compose.yaml）
   librechat:
-    image: ghcr.io/librechat-ai/librechat:${LIBRECHAT_TAG:-latest}
+    image: *librechat-image
     depends_on:
       mongodb: { condition: service_healthy }
     environment:
-      HOST: 0.0.0.0
-      PORT: 3080
+      <<: *librechat-env
       MONGO_URI: mongodb://mongodb:27017/LibreChat
-      # 下列密钥只用于本地开发；生产环境由 90 管理
-      CREDS_KEY: ${LIBRECHAT_CREDS_KEY:?在 infra/.env 中设置}
-      CREDS_IV: ${LIBRECHAT_CREDS_IV:?在 infra/.env 中设置}
-      JWT_SECRET: ${LIBRECHAT_JWT_SECRET:?在 infra/.env 中设置}
-      JWT_REFRESH_SECRET: ${LIBRECHAT_JWT_REFRESH_SECRET:?在 infra/.env 中设置}
-      SEARCH: "false"
-      ALLOW_REGISTRATION: "false"
-      ALLOW_EMAIL_LOGIN: "true"
-      ENDPOINTS: "agents,custom"
-      CONFIG_PATH: /app/jiaoji/librechat.yaml
-      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+      CONFIG_PATH: ${LIBRECHAT_CONFIG_PATH:-/app/jiaoji/librechat.yaml}
+      MCP_SERVICE_KEY: ${MCP_SERVICE_KEY:-}
     volumes:
       - ./librechat:/app/jiaoji:ro
     ports: ["127.0.0.1:${LIBRECHAT_PORT:-3080}:3080"]
-    healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3080/health || exit 1"]
-      interval: 10s
-      timeout: 5s
-      start_period: 60s
-      retries: 20
+    # MCP 网关跑在 Docker 主机上的 API（4010）
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    healthcheck: *librechat-health
 
   # 身份中心（D3）。使用 postgres 中单独的 logto 库（init.sql 创建）
   logto:
-    image: ghcr.io/logto-io/logto:${LOGTO_TAG:-latest}
+    image: ghcr.io/logto-io/logto:${LOGTO_TAG:-1.47.0}
     depends_on:
       postgres: { condition: service_healthy }
     entrypoint: ["sh", "-c", "npm run cli db seed -- --swe && npm start"]
     environment:
       TRUST_PROXY_HEADER: 1
-      DB_URL: postgres://${POSTGRES_USER:-jiaoji}:${POSTGRES_PASSWORD:-jiaoji}@postgres:5432/logto
+      DB_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/logto
       ENDPOINT: http://localhost:${LOGTO_PORT:-3001}
       ADMIN_ENDPOINT: http://localhost:${LOGTO_ADMIN_PORT:-3002}
     ports: ["127.0.0.1:${LOGTO_PORT:-3001}:3001", "127.0.0.1:${LOGTO_ADMIN_PORT:-3002}:3002"]
@@ -108,6 +134,128 @@ services:
       timeout: 5s
       start_period: 60s
       retries: 20
+
+  # ───────────────────────── 材料解析（profile: parser） ─────────────────────────
+
+  # 病毒库要占 1 GB 以上内存，首次启动下载病毒库要几分钟
+  clamav:
+    image: clamav/clamav:${CLAMAV_TAG:-1.5.5}
+    profiles: [parser, profile-lab]
+    healthcheck:
+      test: ["CMD-SHELL", "clamdcheck.sh || exit 1"]
+      interval: 30s
+      timeout: 10s
+      start_period: 300s
+      retries: 10
+
+  # apps/parser（Docling + OCR）。宿主机上的 API 用 MATERIAL_PARSER_URL=http://localhost:4052
+  parser:
+    build: ../apps/parser
+    image: jiaoji-parser:dev
+    profiles: [parser, profile-lab]
+    environment:
+      MATERIAL_PARSER_TOKEN: ${MATERIAL_PARSER_TOKEN:-}
+      CLAMAV_HOST: clamav
+      CLAMAV_PORT: "3310"
+    depends_on: [clamav]
+    ports: ["127.0.0.1:${PARSER_PORT:-4052}:4052"]
+
+  # ───────────────────────── 画像实验台（profile: profile-lab） ─────────────────────────
+  # 说明见 infra/librechat/profile-lab/README.md。共用上面的 MongoDB（库 JiaojiProfileLab）。
+
+  lab-librechat:
+    image: *librechat-image
+    profiles: [profile-lab]
+    depends_on:
+      mongodb: { condition: service_healthy }
+    environment:
+      <<: *librechat-env
+      MONGO_URI: mongodb://mongodb:27017/JiaojiProfileLab
+      CONFIG_PATH: /app/lab/librechat.yaml
+      MATERIAL_PARSER_TOKEN: ${MATERIAL_PARSER_TOKEN:-}
+    env_file:
+      - path: ./librechat/profile-lab/.local/parser.env
+        required: false
+    volumes:
+      - ./librechat/profile-lab:/app/lab:ro
+      - ./librechat/profile-lab/.local:/app/lab-data
+      - ./librechat/profile-lab/.local/uploads:/app/uploads
+      - ../skills:/app/lab-skills:ro
+    ports: ["127.0.0.1:${LAB_LIBRECHAT_PORT:-3081}:3080"]
+    healthcheck: *librechat-health
+
+  lab-preview:
+    image: *librechat-image
+    profiles: [profile-lab]
+    entrypoint: ["node", "/app/lab/preview.mjs"]
+    environment:
+      LAB_STATE: /app/lab-data/state.json
+    volumes:
+      - ./librechat/profile-lab:/app/lab:ro
+      - ./librechat/profile-lab/.local:/app/lab-data
+    ports: ["127.0.0.1:${LAB_PREVIEW_PORT:-3082}:3082"]
+
+  # ───────────────────────── 办活动实验台（profile: event-lab） ─────────────────────────
+  # 说明见 tools/eval-event/lab/README.md。共用上面的 Postgres（库 jiaoji_eventlab）、Redis（库 5）、MongoDB（库 JiaojiEventLab）。
+
+  evlab-librechat:
+    image: *librechat-image
+    profiles: [event-lab]
+    depends_on:
+      mongodb: { condition: service_healthy }
+    env_file:
+      - path: ../tools/eval-event/lab/.local/lab.env
+        required: false
+    environment:
+      <<: *librechat-env
+      MONGO_URI: mongodb://mongodb:27017/JiaojiEventLab
+      CONFIG_PATH: /app/lab/librechat.yaml
+    volumes:
+      - ../tools/eval-event/lab:/app/lab:ro
+      - ../tools/eval-event/lab/.local:/app/lab-data
+      - ../skills:/app/lab-skills:ro
+    ports: ["127.0.0.1:${EVLAB_LIBRECHAT_PORT:-3085}:3080"]
+    healthcheck: *librechat-health
+
+  # 镜像由 tools/eval-event/lab/build.sh 构建
+  evlab-api:
+    image: jiaoji-event-lab-api:dev
+    profiles: [event-lab]
+    restart: on-failure
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    working_dir: /app
+    command:
+      - sh
+      - -c
+      - cd packages/db && ../../node_modules/.bin/tsx scripts/migrate.ts && cd ../../apps/api && ../../node_modules/.bin/tsx test/lab-server.ts
+    env_file:
+      - path: ../tools/eval-event/lab/.local/lab.env
+        required: false
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/jiaoji_eventlab
+      REDIS_URL: redis://redis:6379/5
+      LIBRECHAT_URL: http://evlab-librechat:3080
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+    # 源码挂进来：改 Skill、工具和评测不用重建镜像，重启容器即可
+    volumes:
+      - ../tools/eval-event:/app/tools/eval-event
+      - ../apps/api/src:/app/apps/api/src:ro
+      - ../apps/api/test:/app/apps/api/test:ro
+      - ../packages/schema/src:/app/packages/schema/src:ro
+      - ../skills:/app/skills:ro
+    ports: ["127.0.0.1:${EVLAB_API_PORT:-4100}:4100"]
+
+  # ───────────────────────── 身份模拟（profile: identity-mock） ─────────────────────────
+  # Logto 的短信、邮件连接器回调到 http://verification:8080，见 infra/logto/README.md
+
+  verification:
+    image: node:${NODE_TAG:-24-alpine}
+    profiles: [identity-mock]
+    command: ["node", "/mock/verification.mjs"]
+    volumes:
+      - ./logto/mock-verification.mjs:/mock/verification.mjs:ro
 
 volumes:
   pg-data:
