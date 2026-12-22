@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { consents, conversations, eventMembers, events, facts, messages, users } from "@jiaoji/db";
 import type { Db } from "@jiaoji/db";
 import { createTestDb } from "@jiaoji/db/testing";
+import { CONTACT_TABLES, NO_CONTACTS_ROLE, roleStatements } from "@jiaoji/db/roles";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApp } from "../src/app";
@@ -263,5 +264,26 @@ describe("推荐的真实成员数据（读库 + policy）", () => {
     expect((await d.ownCard(eventId, a.userId))?.facts.length).toBeGreaterThan(0);
     expect(await d.ownCard(eventId, b.userId)).toBeNull();
     expect(await d.ownCard(eventId, c.userId)).toBeNull();
+  });
+
+  it("读不到联系方式的数据库账号下，推荐数据照常可读，联系方式表拒绝访问", async () => {
+    for (const statement of roleStatements) await testDb.pg.exec(statement);
+    const [member] = await db
+      .select({ userId: eventMembers.userId })
+      .from(eventMembers)
+      .where(eq(eventMembers.eventId, eventId));
+    await testDb.pg.exec(`SET ROLE ${NO_CONTACTS_ROLE}`);
+    try {
+      const data = createDbMatchData(db);
+      expect(await data.members(eventId, member!.userId)).not.toBeNull();
+      await data.ownCard(eventId, member!.userId);
+      for (const table of CONTACT_TABLES) {
+        await expect(testDb.pg.query(`SELECT 1 FROM ${table}`)).rejects.toThrow(
+          /permission denied/,
+        );
+      }
+    } finally {
+      await testDb.pg.exec("RESET ROLE");
+    }
   });
 });
