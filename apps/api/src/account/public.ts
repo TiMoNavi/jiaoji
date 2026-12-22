@@ -162,5 +162,6 @@ export function createIdentityApi(
     },
     cards: async ({ ids }) => ({ cards: [...(await reader.cards(ids)).values()] }),
     isDeleting: async ({ user_id }) => ({ deleting: await isDeleting(db, user_id) }),
+    matchConsented: async ({ ids }) => ({ ids: [...(await reader.matchConsented(ids))] }),
   };
 }

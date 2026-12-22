@@ -3,7 +3,10 @@
  * 调本地实现，拆开后经 HTTP。只在内网暴露，前端和网关都到不了。
  */
 import { z } from "zod";
-import { ContactAudience, Uuid } from "./common";
+import { AiUse, Audience, ContactAudience, Uuid } from "./common";
+import { FactRole, FactStatus } from "./fact";
+import { EventContext } from "./lens";
+import { ProfileData } from "./profile-data";
 import { ContactInput, ContactKind } from "./me";
 
 const method = <I extends z.ZodType, O extends z.ZodType>(
@@ -28,11 +31,55 @@ export const IDENTITY_INTERNAL = {
   authenticate: method(z.object({ cookie: z.string() }), z.object({ user_id: Uuid.nullable() })),
   cards: method(z.object({ ids: z.array(Uuid) }), z.object({ cards: z.array(InternalUserCard) })),
   isDeleting: method(z.object({ user_id: Uuid }), z.object({ deleting: z.boolean() })),
+  /** 这批人里没关闭“允许用于推荐”的 */
+  matchConsented: method(z.object({ ids: z.array(Uuid) }), z.object({ ids: z.array(Uuid) })),
 };
 
 export const EVENT_INTERNAL = {
   /** 两个人都已入场的一场活动 */
   sharedEvent: method(z.object({ a: Uuid, b: Uuid }), z.object({ event_id: Uuid.nullable() })),
+  /** 本场已入场的成员 */
+  activeMembers: method(z.object({ event_id: Uuid }), z.object({ ids: z.array(Uuid) })),
+  /** 找人默认用哪一场 */
+  matchEvent: method(z.object({ user_id: Uuid }), z.object({ event_id: Uuid.nullable() })),
+  context: method(z.object({ event_id: Uuid }), z.object({ context: EventContext.nullable() })),
+};
+
+const PublishedFact = z.object({
+  id: z.string(),
+  role: FactRole,
+  block: z.string(),
+  text: z.string(),
+  data: z.unknown(),
+  policy: z.object({
+    audience: Audience,
+    aiUse: z.array(AiUse),
+    eventId: z.string().nullable(),
+    status: FactStatus,
+  }),
+});
+
+/** 只给推荐用。事实带着各自的可见范围和 AI 用途，读者能看什么由调用方经 policy 裁剪 */
+export const PROFILE_INTERNAL = {
+  publishedFacts: method(
+    z.object({ ids: z.array(Uuid) }),
+    z.object({ people: z.array(z.object({ user_id: Uuid, facts: z.array(PublishedFact) })) }),
+    15_000,
+  ),
+  publishedPage: method(z.object({ user_id: Uuid }), z.object({ page: ProfileData.nullable() })),
+};
+
+export const MATCH_INTERNAL = {
+  /** AI 的 match.* 和找人用的 ui.* 工具。要推给前端的指令随结果带回，由持有对话的一方推送 */
+  tool: method(
+    z.object({
+      owner: z.object({ userId: Uuid, conversationId: z.string(), turn: z.number().int() }),
+      name: z.string(),
+      input: z.unknown(),
+    }),
+    z.object({ output: z.unknown(), directives: z.array(z.unknown()) }),
+    120_000,
+  ),
 };
 
 const Visible = z.object({ kind: ContactKind, label: z.string(), value: z.string() });

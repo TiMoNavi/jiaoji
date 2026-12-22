@@ -173,6 +173,7 @@ services:
       MATERIAL_PARSER_URL: ${APP_MATERIAL_PARSER_URL:-}
       CONTACT_SERVICE_URL: ${APP_CONTACT_SERVICE_URL:-}
       MATERIAL_SERVICE_URL: ${APP_MATERIAL_SERVICE_URL:-}
+      MATCH_SERVICE_URL: ${APP_MATCH_SERVICE_URL:-}
 
   # 联系方式单独成服务：
   #   APP_CONTACT_SERVICE_URL=http://contact:4003 pnpm infra --profile app --profile split up -d --wait
@@ -218,6 +219,25 @@ services:
       S3_UPLOAD_ENDPOINT: http://localhost:${S3_PORT:-9000}
       MATERIAL_PARSER_URL: ${APP_MATERIAL_PARSER_URL:-}
 
+  # 推荐单独成服务（APP_MATCH_SERVICE_URL=http://match:4005），需要 DEEPSEEK_API_KEY。
+  # 它不连数据库，这里把 .env 带进来的库地址和密钥清掉。
+  match:
+    image: jiaoji-server:dev
+    profiles: [split]
+    restart: on-failure
+    depends_on:
+      redis: { condition: service_healthy }
+    env_file:
+      - path: ./.env
+        required: false
+    command: ["node_modules/.bin/tsx", "src/match-service.ts"]
+    environment:
+      DATABASE_URL: ""
+      CONTACT_ENCRYPTION_KEY: ""
+      REDIS_URL: redis://redis:6379
+      API_HOST: 0.0.0.0
+      CORE_INTERNAL_URL: http://api:4000
+
   gateway:
     image: jiaoji-server:dev
     profiles: [app]
@@ -231,6 +251,7 @@ services:
       # 拆出联系方式服务时设 APP_CONTACT_SERVICE_URL=http://contact:4003
       UPSTREAM_CONTACT: ${APP_CONTACT_SERVICE_URL:-}
       UPSTREAM_MATERIAL: ${APP_MATERIAL_SERVICE_URL:-}
+      UPSTREAM_MATCH: ${APP_MATCH_SERVICE_URL:-}
     ports: ["127.0.0.1:${GATEWAY_PORT:-4200}:4200"]
 
   worker:

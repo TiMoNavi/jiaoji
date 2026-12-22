@@ -1,3 +1,4 @@
+import type { InternalApi, PROFILE_INTERNAL } from "@jiaoji/schema";
 /** profile 对其他模块开放的读接口（13 第 4 节）。 */
 import { builderSessions, layouts, profileSnapshots } from "@jiaoji/db";
 import {
@@ -120,6 +121,21 @@ export function createPublicationReader(db: Pick<Db, "select">) {
 export function createPublishedPageReader(db: Db) {
   const profiles = createProfileService(db);
   return (userId: string) => profiles.published(userId);
+}
+
+/** profile 对推荐服务的接口：已发布的事实和发布页 */
+export function createProfileApi(db: Db): InternalApi<typeof PROFILE_INTERNAL> {
+  const reader = createPublicationReader(db);
+  const page = createPublishedPageReader(db);
+  return {
+    async publishedFacts({ ids }) {
+      const found = await reader.publishedFacts(ids);
+      return { people: [...found].map(([user_id, facts]) => ({ user_id, facts })) };
+    },
+    async publishedPage({ user_id }) {
+      return { page: await page(user_id) };
+    },
+  };
 }
 
 /** 进场资料：服务端持久化，换设备后仍能交给画像对话。写入前脱敏，联系方式不进 AI 上下文。 */
