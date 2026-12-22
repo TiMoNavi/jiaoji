@@ -47,6 +47,7 @@ const TABLES: Record<string, string[]> = {
   material: ["materials", "materialChunks", "materialRedactions", "linkSnapshots", "media"],
   contact: ["contactChannels", "contactQrCodes", "contactGrants", "contactAccessLog"],
   profile: [
+    "profileSnapshots",
     "facts",
     "factRevisions",
     "layouts",
