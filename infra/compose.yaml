@@ -135,6 +135,72 @@ services:
       start_period: 60s
       retries: 20
 
+  # ───────────────────────── 应用（profile: app） ─────────────────────────
+  # 后端跑在容器里：pnpm infra --profile app up -d --wait
+  # 应用的其余配置（AUTH_*、DEEPSEEK_API_KEY、CONTACT_ENCRYPTION_KEY 等）取自 infra/.env；
+  # 容器里的地址在下面覆盖掉 .env 里给宿主机用的 localhost。前端仍在宿主机 pnpm dev，
+  # 把 API_ORIGIN 指到网关 http://127.0.0.1:4200。
+
+  migrate:
+    build: { context: .., dockerfile: apps/Dockerfile }
+    image: jiaoji-server:dev
+    profiles: [app]
+    depends_on:
+      postgres: { condition: service_healthy }
+    working_dir: /app/packages/db
+    command: ["node_modules/.bin/tsx", "scripts/migrate.ts"]
+    environment: &app-env
+      DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      REDIS_URL: redis://redis:6379
+
+  api:
+    image: jiaoji-server:dev
+    profiles: [app]
+    restart: on-failure
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+    env_file:
+      - path: ./.env
+        required: false
+    environment:
+      <<: *app-env
+      API_HOST: 0.0.0.0
+      LIBRECHAT_URL: http://librechat:3080
+      S3_ENDPOINT: http://storage:9000
+      # 浏览器直传用的地址仍是宿主机上发布的端口
+      S3_UPLOAD_ENDPOINT: http://localhost:${S3_PORT:-9000}
+      MATERIAL_PARSER_URL: ${APP_MATERIAL_PARSER_URL:-}
+
+  gateway:
+    image: jiaoji-server:dev
+    profiles: [app]
+    restart: on-failure
+    depends_on: [api]
+    working_dir: /app/apps/gateway
+    command: ["node_modules/.bin/tsx", "src/index.ts"]
+    environment:
+      GATEWAY_HOST: 0.0.0.0
+      UPSTREAM_CORE: http://api:4000
+    ports: ["127.0.0.1:${GATEWAY_PORT:-4200}:4200"]
+
+  worker:
+    image: jiaoji-server:dev
+    profiles: [app]
+    restart: on-failure
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+    env_file:
+      - path: ./.env
+        required: false
+    working_dir: /app/apps/worker
+    command: ["node_modules/.bin/tsx", "src/index.ts"]
+    environment:
+      <<: *app-env
+      S3_ENDPOINT: http://storage:9000
+      MATERIAL_PARSER_URL: ${APP_MATERIAL_PARSER_URL:-}
+
   # ───────────────────────── 材料解析（profile: parser） ─────────────────────────
 
   # 病毒库要占 1 GB 以上内存，首次启动下载病毒库要几分钟
