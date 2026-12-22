@@ -293,7 +293,7 @@ for (let index = 0; index < accounts.length; index++) {
 
 for (const account of accounts.slice(1)) await eventService.join(account.id, activity.code);
 const members = await eventService.members(accounts[0]!.id, activity.id);
-console.log(
+console.info(
   JSON.stringify(
     {
       event: {

@@ -29,7 +29,8 @@ body .logto_page-container {
   margin: 16px 16px 16px 0;
   border-radius: 32px;
   background:
-    url("https://intersectioncommunity.bohack.cn/intersection-login-scene.svg") center 54% / min(88%, 720px) auto no-repeat,
+    url("https://intersectioncommunity.bohack.cn/intersection-login-scene.svg") center 54% /
+      min(88%, 720px) auto no-repeat,
     radial-gradient(ellipse at 50% 49%, #ffffffeb, #ffffff96 32%, transparent 64%),
     linear-gradient(#7353fc0c 1px, transparent 1px) center / 52px 52px,
     linear-gradient(90deg, #7353fc0c 1px, transparent 1px) center / 52px 52px,
@@ -71,15 +72,22 @@ body .logto_main-content {
   text-decoration-thickness: 5px;
   text-underline-offset: 10px;
   text-decoration-skip-ink: none;
-  font: 650 clamp(24px, 2.65vw, 38px)/1.5 "PingFang SC", "Microsoft YaHei", sans-serif;
-  letter-spacing: -.045em;
+  font:
+    650 clamp(24px, 2.65vw, 38px)/1.5 "PingFang SC",
+    "Microsoft YaHei",
+    sans-serif;
+  letter-spacing: -0.045em;
   pointer-events: none;
 }
 
-body .logto_main-content { z-index: 2; }
+body .logto_main-content {
+  z-index: 2;
+}
 
 /* 移除 Logto 预留的空白占位，品牌和表单作为一个整体居中。 */
-.logto_main-content > div[class*="placeholder"] { display: none; }
+.logto_main-content > div[class*="placeholder"] {
+  display: none;
+}
 
 body .logto_branding-header {
   align-items: flex-start;
@@ -99,8 +107,11 @@ body .logto_branding-header > div:first-child:not(:last-child) {
 }
 
 body .logto_branding-header > div + div {
-  font: 700 30px/1.35 "PingFang SC", "Microsoft YaHei", sans-serif;
-  letter-spacing: -.035em;
+  font:
+    700 30px/1.35 "PingFang SC",
+    "Microsoft YaHei",
+    sans-serif;
+  letter-spacing: -0.035em;
   text-align: left;
 }
 
@@ -108,7 +119,10 @@ body .logto_branding-header::after {
   content: "留一个位置给好奇心，看看会遇见谁。";
   margin-top: 12px;
   color: #6e6c7e;
-  font: 400 14px/1.8 "PingFang SC", "Microsoft YaHei", sans-serif;
+  font:
+    400 14px/1.8 "PingFang SC",
+    "Microsoft YaHei",
+    sans-serif;
   letter-spacing: 0;
 }
 
@@ -133,12 +147,18 @@ body .logto_branding-header::after {
   height: 52px;
   margin-top: 6px;
   border-radius: 14px;
-  font: 600 16px/1.5 "PingFang SC", "Microsoft YaHei", sans-serif;
+  font:
+    600 16px/1.5 "PingFang SC",
+    "Microsoft YaHei",
+    sans-serif;
 }
 
 .logto_main-content form button[type="submit"]:enabled {
   background-image: linear-gradient(110deg, #ffffff15, transparent 65%, #301ab522);
-  box-shadow: 0 6px 16px #5638e82b, 0 2px 4px #5638e821, inset 0 1px 2px #ffffff42;
+  box-shadow:
+    0 6px 16px #5638e82b,
+    0 2px 4px #5638e821,
+    inset 0 1px 2px #ffffff42;
 }
 
 .logto_main-content form button[type="submit"]::after {
@@ -259,8 +279,12 @@ body .logto_branding-header {
   align-items: center !important;
   margin-bottom: 30px !important;
 }
-body .logto_branding-header > div + div { text-align: center !important; }
-body .logto_branding-header::after { text-align: center; }
+body .logto_branding-header > div + div {
+  text-align: center !important;
+}
+body .logto_branding-header::after {
+  text-align: center;
+}
 body .logto_custom-content {
   display: block !important;
   grid-area: 1 / 2 !important;
@@ -272,11 +296,19 @@ body .logto_custom-content {
   overflow: hidden;
   background: linear-gradient(180deg, #e4deff 0%, #f4f1ff 60%, #fbfaff 100%);
 }
-body .jiaoji-login-visual { position: absolute; inset: 0; overflow: hidden; }
+body .jiaoji-login-visual {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
 body .jiaoji-login-aurora,
 body .jiaoji-login-grid,
 body .jiaoji-login-messages,
-body .jiaoji-login-quiet { position: absolute; inset: 0; pointer-events: none; }
+body .jiaoji-login-quiet {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
 body .jiaoji-login-aurora {
   background:
     radial-gradient(ellipse at 7% 42%, #7a60f545, transparent 45%),
@@ -285,52 +317,266 @@ body .jiaoji-login-aurora {
   filter: blur(8px);
 }
 body .jiaoji-login-grid {
-  opacity: .55;
-  background: linear-gradient(#7353fc14 1px, transparent 1px) center / 52px 52px, linear-gradient(90deg, #7353fc14 1px, transparent 1px) center / 52px 52px;
+  opacity: 0.55;
+  background:
+    linear-gradient(#7353fc14 1px, transparent 1px) center / 52px 52px,
+    linear-gradient(90deg, #7353fc14 1px, transparent 1px) center / 52px 52px;
 }
-body .jiaoji-login-messages { inset: -8% -14% -6%; mask-image: radial-gradient(ellipse 40% 37% at 50% 47%, transparent 0%, transparent 44%, #000 78%); }
-body .jiaoji-login-lane { position: absolute; left: -10%; width: 120%; padding-block: 24px; transform: rotate(-6deg); overflow: hidden; }
-body .jiaoji-login-lane-a { top: 8%; opacity: .65; transform: rotate(-5deg) scale(.86); }
-body .jiaoji-login-lane-b { top: 53%; opacity: .9; }
-body .jiaoji-login-lane-c { top: 77%; opacity: .52; transform: rotate(-4deg) scale(.88); }
-body .jiaoji-login-lane-track { display: flex; width: max-content; animation: jiaoji-login-marquee 42s linear infinite; }
-body .jiaoji-login-lane-b .jiaoji-login-lane-track { animation-direction: reverse; animation-duration: 48s; }
-body .jiaoji-login-lane-group { display: flex; align-items: center; gap: 44px; padding-right: 44px; flex-shrink: 0; }
-body .jiaoji-story { display: flex; align-items: center; gap: 11px; flex-shrink: 0; padding: 12px 17px 12px 12px; border-radius: 16px; white-space: nowrap; background: #fffffff0; box-shadow: 0 14px 36px -15px #5b3df53d, inset 0 1px #fff; backdrop-filter: blur(10px); color: #13111c; }
-body .jiaoji-story-lime { background: #e9fa91; }
-body .jiaoji-story-featured { padding: 17px 19px; border-radius: 19px; gap: 13px; }
-body .jiaoji-avatars { display: flex; align-items: center; padding-right: 4px; }
-body .jiaoji-avatars img { width: 32px; height: 32px; object-fit: cover; border-radius: 50%; box-shadow: 0 0 0 3px #f7f5ff; }
-body .jiaoji-avatars img + img { margin-left: -10px; }
-body .jiaoji-story-featured .jiaoji-avatars img { width: 42px; height: 42px; }
-body .jiaoji-story b { font: 600 13px/1.3 Inter, "PingFang SC", sans-serif; }
-body .jiaoji-story-featured b { font-size: 14px; }
-body .jiaoji-story small { display: block; margin-top: 4px; color: #6e6c7e; font: 400 11px/1.3 Inter, "PingFang SC", sans-serif; }
-body .jiaoji-story i { margin-left: 4px; color: #5b3df5; font-style: normal; font-size: 16px; }
-body .jiaoji-login-quiet { background: radial-gradient(ellipse 38% 40% at 50% 47%, #f7f5fff5 18%, #f7f5ffdb 50%, transparent 100%); }
-body .jiaoji-login-copy { position: absolute; z-index: 2; top: 22%; right: 8%; left: 8%; text-align: center; color: #13111c; }
-body .jiaoji-login-invite { display: inline-flex; align-items: center; gap: 9px; padding: 8px 14px; border-radius: 28px; background: #ffffffe6; box-shadow: 0 4px 22px -10px #5b3df53d; color: #6e6c7e; font: 400 12px/1.3 Inter, "PingFang SC", sans-serif; }
-body .jiaoji-login-invite em { width: 6px; height: 6px; border-radius: 50%; background: #5b3df5; box-shadow: 0 0 0 4px #5b3df51c; }
-body .jiaoji-login-invite strong { color: #5b3df5; font-size: 16px; font-weight: 500; }
-body .jiaoji-login-copy h2 { margin: 22px 0 0; font: 650 clamp(30px, 3.1vw, 48px)/1.22 "PingFang SC", "Microsoft YaHei", sans-serif; letter-spacing: -.055em; }
-body .jiaoji-login-copy h2 b { position: relative; color: #5b3df5; font-weight: 650; }
-body .jiaoji-login-copy h2 b::after { content: ""; position: absolute; left: 0; right: -6px; bottom: -9px; height: 8px; border-radius: 50%; background: #d9f85f; transform: rotate(-1deg); }
-body .jiaoji-login-copy p { margin: 28px 0 0; color: #6e6c7e; font: 400 14px/1.9 "PingFang SC", "Microsoft YaHei", sans-serif; }
-body .jiaoji-login-proof { position: absolute; z-index: 2; right: 0; bottom: 8%; left: 0; display: flex; align-items: center; justify-content: center; gap: 11px; color: #6e6c7e; font: 400 12px/1.3 "PingFang SC", sans-serif; }
-body .jiaoji-login-proof span { display: flex; }
-body .jiaoji-login-proof img { width: 30px; height: 30px; object-fit: cover; border: 3px solid #f7f5ff; border-radius: 50%; margin-left: -7px; }
-body .jiaoji-login-proof img:first-child { margin-left: 0; }
-@keyframes jiaoji-login-marquee { from { transform: translateX(0); } to { transform: translateX(-50%); } }
-@media (prefers-reduced-motion: reduce) { body .jiaoji-login-lane-track { animation-play-state: paused; } }
+body .jiaoji-login-messages {
+  inset: -8% -14% -6%;
+  mask-image: radial-gradient(
+    ellipse 40% 37% at 50% 47%,
+    transparent 0%,
+    transparent 44%,
+    #000 78%
+  );
+}
+body .jiaoji-login-lane {
+  position: absolute;
+  left: -10%;
+  width: 120%;
+  padding-block: 24px;
+  transform: rotate(-6deg);
+  overflow: hidden;
+}
+body .jiaoji-login-lane-a {
+  top: 8%;
+  opacity: 0.65;
+  transform: rotate(-5deg) scale(0.86);
+}
+body .jiaoji-login-lane-b {
+  top: 53%;
+  opacity: 0.9;
+}
+body .jiaoji-login-lane-c {
+  top: 77%;
+  opacity: 0.52;
+  transform: rotate(-4deg) scale(0.88);
+}
+body .jiaoji-login-lane-track {
+  display: flex;
+  width: max-content;
+  animation: jiaoji-login-marquee 42s linear infinite;
+}
+body .jiaoji-login-lane-b .jiaoji-login-lane-track {
+  animation-direction: reverse;
+  animation-duration: 48s;
+}
+body .jiaoji-login-lane-group {
+  display: flex;
+  align-items: center;
+  gap: 44px;
+  padding-right: 44px;
+  flex-shrink: 0;
+}
+body .jiaoji-story {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  flex-shrink: 0;
+  padding: 12px 17px 12px 12px;
+  border-radius: 16px;
+  white-space: nowrap;
+  background: #fffffff0;
+  box-shadow:
+    0 14px 36px -15px #5b3df53d,
+    inset 0 1px #fff;
+  backdrop-filter: blur(10px);
+  color: #13111c;
+}
+body .jiaoji-story-lime {
+  background: #e9fa91;
+}
+body .jiaoji-story-featured {
+  padding: 17px 19px;
+  border-radius: 19px;
+  gap: 13px;
+}
+body .jiaoji-avatars {
+  display: flex;
+  align-items: center;
+  padding-right: 4px;
+}
+body .jiaoji-avatars img {
+  width: 32px;
+  height: 32px;
+  object-fit: cover;
+  border-radius: 50%;
+  box-shadow: 0 0 0 3px #f7f5ff;
+}
+body .jiaoji-avatars img + img {
+  margin-left: -10px;
+}
+body .jiaoji-story-featured .jiaoji-avatars img {
+  width: 42px;
+  height: 42px;
+}
+body .jiaoji-story b {
+  font:
+    600 13px/1.3 Inter,
+    "PingFang SC",
+    sans-serif;
+}
+body .jiaoji-story-featured b {
+  font-size: 14px;
+}
+body .jiaoji-story small {
+  display: block;
+  margin-top: 4px;
+  color: #6e6c7e;
+  font:
+    400 11px/1.3 Inter,
+    "PingFang SC",
+    sans-serif;
+}
+body .jiaoji-story i {
+  margin-left: 4px;
+  color: #5b3df5;
+  font-style: normal;
+  font-size: 16px;
+}
+body .jiaoji-login-quiet {
+  background: radial-gradient(
+    ellipse 38% 40% at 50% 47%,
+    #f7f5fff5 18%,
+    #f7f5ffdb 50%,
+    transparent 100%
+  );
+}
+body .jiaoji-login-copy {
+  position: absolute;
+  z-index: 2;
+  top: 22%;
+  right: 8%;
+  left: 8%;
+  text-align: center;
+  color: #13111c;
+}
+body .jiaoji-login-invite {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 14px;
+  border-radius: 28px;
+  background: #ffffffe6;
+  box-shadow: 0 4px 22px -10px #5b3df53d;
+  color: #6e6c7e;
+  font:
+    400 12px/1.3 Inter,
+    "PingFang SC",
+    sans-serif;
+}
+body .jiaoji-login-invite em {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #5b3df5;
+  box-shadow: 0 0 0 4px #5b3df51c;
+}
+body .jiaoji-login-invite strong {
+  color: #5b3df5;
+  font-size: 16px;
+  font-weight: 500;
+}
+body .jiaoji-login-copy h2 {
+  margin: 22px 0 0;
+  font:
+    650 clamp(30px, 3.1vw, 48px)/1.22 "PingFang SC",
+    "Microsoft YaHei",
+    sans-serif;
+  letter-spacing: -0.055em;
+}
+body .jiaoji-login-copy h2 b {
+  position: relative;
+  color: #5b3df5;
+  font-weight: 650;
+}
+body .jiaoji-login-copy h2 b::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: -6px;
+  bottom: -9px;
+  height: 8px;
+  border-radius: 50%;
+  background: #d9f85f;
+  transform: rotate(-1deg);
+}
+body .jiaoji-login-copy p {
+  margin: 28px 0 0;
+  color: #6e6c7e;
+  font:
+    400 14px/1.9 "PingFang SC",
+    "Microsoft YaHei",
+    sans-serif;
+}
+body .jiaoji-login-proof {
+  position: absolute;
+  z-index: 2;
+  right: 0;
+  bottom: 8%;
+  left: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 11px;
+  color: #6e6c7e;
+  font:
+    400 12px/1.3 "PingFang SC",
+    sans-serif;
+}
+body .jiaoji-login-proof span {
+  display: flex;
+}
+body .jiaoji-login-proof img {
+  width: 30px;
+  height: 30px;
+  object-fit: cover;
+  border: 3px solid #f7f5ff;
+  border-radius: 50%;
+  margin-left: -7px;
+}
+body .jiaoji-login-proof img:first-child {
+  margin-left: 0;
+}
+@keyframes jiaoji-login-marquee {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  body .jiaoji-login-lane-track {
+    animation-play-state: paused;
+  }
+}
 @media (max-width: 850px) {
-  body .logto_page-container { display: flex !important; height: auto !important; min-height: 100dvh !important; padding: 28px 16px !important; overflow: auto; }
-  body .logto_custom-content { display: none !important; }
-  body .logto_main-content { width: min(100%, 456px) !important; height: auto !important; min-height: 0 !important; padding: 40px clamp(20px, 6vw, 38px) 28px !important; }
+  body .logto_page-container {
+    display: flex !important;
+    height: auto !important;
+    min-height: 100dvh !important;
+    padding: 28px 16px !important;
+    overflow: auto;
+  }
+  body .logto_custom-content {
+    display: none !important;
+  }
+  body .logto_main-content {
+    width: min(100%, 456px) !important;
+    height: auto !important;
+    min-height: 0 !important;
+    padding: 40px clamp(20px, 6vw, 38px) 28px !important;
+  }
 }
 
 /* 旧版 CSS 的伪元素只在过渡期间使用，首页 Hero 视觉接管后关闭它们。 */
 body .logto_page-container::before,
-body .logto_page-container::after { content: none !important; display: none !important; }
+body .logto_page-container::after {
+  content: none !important;
+  display: none !important;
+}
 
 /* 精确以左栏本身为参照居中，绕过 Logto 首屏布局的预留占位和默认边距。 */
 @media (min-width: 851px) {

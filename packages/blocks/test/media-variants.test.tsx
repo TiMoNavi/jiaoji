@@ -1,13 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { ProfileData } from "@jiaoji/schema";
-import {
-  MEDIA_SAMPLES,
-  ProfilePage,
-  SAMPLE_CHANNELS,
-  buildPageModel,
-  sampleProfile,
-} from "../src";
+import { MEDIA_SAMPLES, ProfilePage, SAMPLE_CHANNELS, buildPageModel, sampleProfile } from "../src";
 import { DefaultAvatar } from "../src/avatar-art";
 
 const render = (key: string) =>

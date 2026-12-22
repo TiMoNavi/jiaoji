@@ -13,9 +13,31 @@
   background: #fff;
   line-height: 1.8;
 }
-.policy-document h1 { margin: 0 0 8px; font-size: clamp(30px, 5vw, 44px); line-height: 1.2; }
-.policy-document h2 { margin: 32px 0 8px; font-size: 20px; line-height: 1.4; }
-.policy-document p, .policy-document li { color: #514e49; }
-.policy-document a { color: #5e4ac7; text-underline-offset: 3px; }
-.policy-meta { margin: 0 0 28px; color: #77716a !important; font-size: 14px; }
-.policy-note { padding: 14px 16px; border-left: 3px solid #9a85eb; background: #f7f4ff; }
+.policy-document h1 {
+  margin: 0 0 8px;
+  font-size: clamp(30px, 5vw, 44px);
+  line-height: 1.2;
+}
+.policy-document h2 {
+  margin: 32px 0 8px;
+  font-size: 20px;
+  line-height: 1.4;
+}
+.policy-document p,
+.policy-document li {
+  color: #514e49;
+}
+.policy-document a {
+  color: #5e4ac7;
+  text-underline-offset: 3px;
+}
+.policy-meta {
+  margin: 0 0 28px;
+  color: #77716a !important;
+  font-size: 14px;
+}
+.policy-note {
+  padding: 14px 16px;
+  border-left: 3px solid #9a85eb;
+  background: #f7f4ff;
+}

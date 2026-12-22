@@ -33,7 +33,10 @@ export const events = pgTable(
     /** 主办方的公告，显示在活动主页上 */
     announcement: text("announcement").notNull().default(""),
     /** 板块设置（广场、相册开不开，谁能发帖）。只存改过的项，读的时候补默认值 */
-    settings: jsonb("settings").$type<EventSettingsEdit & { poster_id?: string }>().notNull().default({}),
+    settings: jsonb("settings")
+      .$type<EventSettingsEdit & { poster_id?: string }>()
+      .notNull()
+      .default({}),
     /** 活动主页和海报上展示的内容 */
     info: jsonb("info").$type<EventInfo>().notNull(),
     /** 面向人群：单独一列，公开读接口从不选它 */

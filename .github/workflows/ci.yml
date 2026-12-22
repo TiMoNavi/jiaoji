@@ -1,5 +1,5 @@
-# 合并前检查：pnpm check（格式、lint、类型检查、测试）。
-# 仓库目前没有远端；推到 GitHub（私有仓库）后自动生效。
+# 合并前检查，内容与本地 pnpm check 相同。
+# 四项并行、互不影响，一次就能看到全部问题。
 name: CI
 
 on:
@@ -13,8 +13,21 @@ concurrency:
 
 jobs:
   check:
+    name: ${{ matrix.name }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: format
+            run: pnpm format:check
+          - name: lint
+            run: pnpm lint
+          - name: typecheck
+            run: pnpm exec turbo run typecheck --continue
+          - name: test
+            run: pnpm exec turbo run test --continue
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -23,4 +36,4 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm check
+      - run: ${{ matrix.run }}

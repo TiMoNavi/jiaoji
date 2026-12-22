@@ -347,6 +347,7 @@ describe("对话里起草活动的工具", () => {
     const pendingAgain = await propose(anotherOwner.owner, [
       { field: "title", value: "新标题", origin: "ai" },
     ]);
+    expect(pendingAgain.rejected).toEqual([]);
     const pendingView = (await (
       await app.request(`${origin}/api/events/by-conversation/${anotherOwner.conversationId}`, {
         headers: { "X-Test-User": anotherOwner.userId },
