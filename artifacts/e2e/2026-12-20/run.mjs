@@ -99,6 +99,9 @@ await page.getByRole("button", { name: "确认发送" }).click();
 await page.waitForTimeout(250);
 await page.screenshot({ path: `${out}/06-send-request-sent-390.png`, fullPage: true });
 await page.getByText("介绍请求已发送。", { exact: false }).waitFor({ state: "visible" });
-console.log("send state", (await page.getByText("介绍请求已发送。", { exact: false }).count()) > 0);
+console.info(
+  "send state",
+  (await page.getByText("介绍请求已发送。", { exact: false }).count()) > 0,
+);
 await browser.close();
-console.log(out);
+console.info(out);

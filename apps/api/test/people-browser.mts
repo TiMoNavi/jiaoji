@@ -221,7 +221,11 @@ try {
     const snap = async (name: string) => {
       await page.waitForTimeout(500);
       await page.locator(".paper-drawer[open]").evaluateAll(async (drawers) => {
-        await Promise.all(drawers.flatMap((el) => el.getAnimations().map((a) => a.finished)));
+        await Promise.all(
+          drawers.flatMap((el) =>
+            el.getAnimations().map((a: { finished: Promise<unknown> }) => a.finished),
+          ),
+        );
       });
       await page.screenshot({ path: out + "/db-" + name + ".png" });
     };

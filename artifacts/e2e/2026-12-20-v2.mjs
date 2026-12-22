@@ -512,7 +512,7 @@ for (const width of [1440, 390, 320, 375, 768, 1024, 1920]) {
     .locator(".pp-track")
     .waitFor()
     .catch(async (e) => {
-      console.log(
+      console.info(
         errors,
         await page.locator("body").innerText(),
         await page.evaluate(() => Object.keys(localStorage)),
@@ -541,7 +541,7 @@ for (const width of [1440, 390, 320, 375, 768, 1024, 1920]) {
       };
     }),
   );
-  console.log(
+  console.info(
     width,
     stats.map(({ x, y, w, h, lines, fits, avatar }) => [x, y, w, h, lines, fits, avatar]),
   );
@@ -666,6 +666,6 @@ for (const width of [1440, 390, 320, 375, 768, 1024, 1920]) {
   }
 }
 await browser.close();
-console.log(
+console.info(
   "PASS inbox, public and own pages, /find, touch swipe, desktop navigation, detail, both profiles, review and send",
 );
