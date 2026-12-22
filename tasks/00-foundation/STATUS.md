@@ -68,4 +68,5 @@
 ## 2026-12-22 领域事件投递（13 的 M1）
 
 - `packages/db` 新增 `processed_events` 表；新包 `packages/service-kit` 负责投递和消费 `outbox`。
-- `apps/worker` 设 `EVENT_RELAY_ENABLED=1` 时运行投递器。目前还没有业务消费者。
+- `apps/worker` 设 `EVENT_RELAY_ENABLED=1` 时运行投递器。
+- 2026-12-22：API 设 `EVENT_CONSUMERS_ENABLED=1` 时消费 `account.deletion_requested`，六个模块各删自己的数据（`apps/api/src/erasure.ts`）。还没做：删 LibreChat 里的对话副本和 Logto 账号、`deletion_jobs` 进度核对、超期告警；主办过的活动保留，归属待定。

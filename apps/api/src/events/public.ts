@@ -1,4 +1,6 @@
 /** event 对其他模块开放的读接口（13 第 4 节）。其他模块不直接查它的表。 */
+import { eventPostComments, eventPostImages, eventPostLikes, eventPosts, events } from "@jiaoji/db";
+import { or } from "drizzle-orm";
 import { eventMembers, type Db } from "@jiaoji/db";
 import { and, eq, inArray } from "drizzle-orm";
 
@@ -36,4 +38,45 @@ export function createMembershipReader(db: Pick<Db, "select">) {
       return rows.map((row) => row.userId);
     },
   };
+}
+
+/**
+ * 删掉一个人在活动里留下的内容：帖子（连带其下的评论和图片）、评论、点赞、上传的图片，
+ * 以及他参加别人活动的成员记录。他主办的活动不随账号删除（13 第 12 节，待定）。
+ */
+export async function eraseEventContent(
+  db: Pick<Db, "select" | "delete">,
+  objects: { delete: (keys: string[]) => Promise<unknown> } | null,
+  userId: string,
+) {
+  const posts = db
+    .select({ id: eventPosts.id })
+    .from(eventPosts)
+    .where(eq(eventPosts.authorId, userId));
+  const images = await db
+    .select({ key: eventPostImages.storageKey })
+    .from(eventPostImages)
+    .where(or(eq(eventPostImages.uploaderId, userId), inArray(eventPostImages.postId, posts)));
+  if (images.length) {
+    if (!objects) throw new Error("没有配置对象存储，广场图片删不掉");
+    await objects.delete(images.map((image) => image.key));
+  }
+  await db
+    .delete(eventPostImages)
+    .where(or(eq(eventPostImages.uploaderId, userId), inArray(eventPostImages.postId, posts)));
+  await db.delete(eventPostLikes).where(eq(eventPostLikes.userId, userId));
+  await db.delete(eventPostComments).where(eq(eventPostComments.authorId, userId));
+  await db.delete(eventPosts).where(eq(eventPosts.authorId, userId));
+  const owned = db.select({ id: events.id }).from(events).where(eq(events.createdBy, userId));
+  const joined = await db
+    .select({ eventId: eventMembers.eventId })
+    .from(eventMembers)
+    .where(eq(eventMembers.userId, userId));
+  const mine = new Set((await owned).map((row) => row.id));
+  const leaving = joined.map((row) => row.eventId).filter((id) => !mine.has(id));
+  if (leaving.length) {
+    await db
+      .delete(eventMembers)
+      .where(and(eq(eventMembers.userId, userId), inArray(eventMembers.eventId, leaving)));
+  }
 }

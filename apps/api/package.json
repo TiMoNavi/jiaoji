@@ -18,6 +18,7 @@
     "@jiaoji/db": "workspace:*",
     "@jiaoji/policy": "workspace:*",
     "@jiaoji/schema": "workspace:*",
+    "@jiaoji/service-kit": "workspace:*",
     "@modelcontextprotocol/sdk": "1.32.2",
     "bullmq": "^6.7.13",
     "cheerio": "^1.2.0",

@@ -1,0 +1,129 @@
+/** 注销删除：删完之后，这个人的数据只能留在明确列出的地方，别人的数据一条不少。 */
+import * as schema from "@jiaoji/db";
+import { createTestDb } from "@jiaoji/db/testing";
+import type { Db } from "@jiaoji/db";
+import { EMPTY_EVENT_INFO } from "@jiaoji/schema";
+import { eq, getTableColumns, getTableName } from "drizzle-orm";
+import { PgTable } from "drizzle-orm/pg-core";
+import { describe, expect, it } from "vitest";
+import { erasers } from "../src/erasure";
+
+/** 注销后仍然保留的引用，每一项都要有理由 */
+const KEPT: Record<string, string> = {
+  "consents.userId": "同意记录是法律证明（08 第 285 行）",
+  "events.createdBy": "主办过的活动不随账号删除（13 第 12 节，待定）",
+  "event_members.userId": "只保留本人主办活动里的那条",
+  "contact_access_log.viewerId": "别人联系方式的访问审计",
+};
+
+/** 带用户编号的列名 */
+const USER_COLUMNS = [
+  "userId",
+  "ownerId",
+  "viewerId",
+  "requesterId",
+  "targetId",
+  "authorId",
+  "uploaderId",
+  "createdBy",
+];
+
+const userColumns = () =>
+  Object.values(schema as Record<string, unknown>)
+    .filter((value): value is PgTable => value instanceof PgTable)
+    .flatMap((table) =>
+      Object.entries(getTableColumns(table))
+        .filter(([name]) => USER_COLUMNS.includes(name))
+        .map(([name, column]) => ({ table, column, key: `${getTableName(table)}.${name}` })),
+    );
+
+describe("注销删除", () => {
+  it("删掉本人的数据，保留清单之外不留任何引用，别人的数据不动", async () => {
+    const db = (await createTestDb()).db as unknown as Db;
+    const [leaving, staying] = await db
+      .insert(schema.users)
+      .values([
+        { displayName: "要走的人", handle: "leaving", status: "deleting", ageBand: "adult" },
+        { displayName: "留下的人", handle: "staying", ageBand: "adult" },
+      ])
+      .returning();
+    for (const user of [leaving!, staying!]) {
+      const userId = user.id;
+      await db.insert(schema.identities).values({ userId, provider: "logto", subject: userId });
+      await db
+        .insert(schema.consents)
+        .values({ userId, purpose: "terms", policyVersion: "1", grantedAt: new Date() });
+      await db
+        .insert(schema.userAvatars)
+        .values({ userId, contentType: "image/png", bytes: new Uint8Array([1]) });
+      await db.insert(schema.contactChannels).values({ userId, kind: "wechat", audience: "owner" });
+      const [chat] = await db
+        .insert(schema.conversations)
+        .values({ userId, module: "profile" })
+        .returning();
+      await db.insert(schema.messages).values({ conversationId: chat!.id, content: "你好" });
+      await db
+        .insert(schema.materials)
+        .values({ userId, kind: "file", status: "ready", storageKey: `files/${userId}` });
+    }
+
+    // 两场活动：一场是要走的人主办的，一场是留下的人主办的；两人都在里面发帖互评
+    const [mine, theirs] = await db
+      .insert(schema.events)
+      .values([leaving!, staying!].map((user) => ({ createdBy: user.id, info: EMPTY_EVENT_INFO })))
+      .returning();
+    for (const event of [mine!, theirs!]) {
+      for (const user of [leaving!, staying!]) {
+        await db
+          .insert(schema.eventMembers)
+          .values({ eventId: event.id, userId: user.id, state: "active" });
+        const [post] = await db
+          .insert(schema.eventPosts)
+          .values({ eventId: event.id, authorId: user.id, body: "帖子" })
+          .returning();
+        await db
+          .insert(schema.eventPostComments)
+          .values({ postId: post!.id, authorId: staying!.id, body: "评论" });
+      }
+    }
+
+    const removed: string[] = [];
+    const run = erasers({
+      materials: { delete: async (key) => removed.push(key) },
+      objects: { delete: async () => {} },
+    });
+    await db.transaction(async (tx) => {
+      for (const erase of Object.values(run)) await erase(tx, leaving!.id);
+    });
+
+    for (const { table, column, key } of userColumns()) {
+      if (key in KEPT) continue;
+      const left = await db.select().from(table).where(eq(column, leaving!.id));
+      expect(left, `${key} 还有注销用户的数据`).toEqual([]);
+    }
+    expect(removed).toEqual([`files/${leaving!.id}`]);
+    const [account] = await db.select().from(schema.users).where(eq(schema.users.id, leaving!.id));
+    expect(account).toMatchObject({ displayName: "已注销用户", handle: null, ageBand: "unknown" });
+
+    for (const table of [
+      schema.identities,
+      schema.userAvatars,
+      schema.contactChannels,
+      schema.conversations,
+      schema.materials,
+    ]) {
+      const left = await db.select().from(table).where(eq(table.userId, staying!.id));
+      expect(left).toHaveLength(1);
+    }
+    expect(await db.select().from(schema.messages)).toHaveLength(1);
+    // 本人的帖子连同下面的评论删掉；别人的帖子和评论还在
+    expect(await db.select().from(schema.eventPosts)).toHaveLength(2);
+    expect(await db.select().from(schema.eventPostComments)).toHaveLength(2);
+    // 主办的活动和自己的主办人身份保留，别人活动里的成员记录删掉
+    const memberships = await db
+      .select()
+      .from(schema.eventMembers)
+      .where(eq(schema.eventMembers.userId, leaving!.id));
+    expect(memberships.map((row) => row.eventId)).toEqual([mine!.id]);
+  });
+});

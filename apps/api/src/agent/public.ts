@@ -2,8 +2,9 @@
  * agent 对其他模块开放的接口（13 第 4、5.3 节）。对话和消息只归 agent；
  * 拆进程后，核对原话用的数据改由 agent 放进工具调用信封。
  */
+import { toolCalls, agentRuns } from "@jiaoji/db";
 import { conversations, messages, type Db } from "@jiaoji/db";
-import { and, desc, eq, isNull } from "drizzle-orm";
+import { and, desc, eq, isNull, inArray } from "drizzle-orm";
 
 export type ConversationModule = typeof conversations.$inferSelect.module;
 
@@ -89,4 +90,19 @@ export function createConversations(db: Pick<Db, "select" | "insert" | "update">
       return row?.at ?? null;
     },
   };
+}
+
+/** 删掉一个人的对话和工具调用记录。用量记录（agent_runs）留着记账，但对不回人。 */
+export async function eraseConversations(db: Pick<Db, "select" | "delete">, userId: string) {
+  const own = db
+    .select({ id: conversations.id })
+    .from(conversations)
+    .where(eq(conversations.userId, userId));
+  const runs = db
+    .select({ id: agentRuns.runId })
+    .from(agentRuns)
+    .where(inArray(agentRuns.conversationId, own));
+  await db.delete(toolCalls).where(inArray(toolCalls.runId, runs));
+  await db.delete(messages).where(inArray(messages.conversationId, own));
+  await db.delete(conversations).where(eq(conversations.userId, userId));
 }

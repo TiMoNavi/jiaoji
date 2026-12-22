@@ -116,7 +116,7 @@ export function createMaterialRuntime(
   );
   worker.on("error", () => console.warn("材料解析 Worker 暂不可用"));
   worker.on("failed", (job, error) => console.warn("材料解析失败", job?.data.id, error.message));
-  return { service, queue, worker, redis, connection };
+  return { service, queue, worker, redis, connection, storage };
 }
 
 export function createMaterialRuntimeFromEnv(env: NodeJS.ProcessEnv = process.env) {

@@ -1,3 +1,6 @@
+import { runLoop } from "@jiaoji/service-kit";
+import { Redis } from "ioredis";
+import { createErasureConsumers } from "./erasure";
 import { createDb } from "@jiaoji/db";
 import { serve } from "@hono/node-server";
 import { AgeBand } from "@jiaoji/schema";
@@ -29,12 +32,13 @@ const materialOwner = async (userId: string) => {
 // 每个模块自己提供工具清单，这里只做汇总。
 const tools: AgentTool[] = [];
 if (db && materials) tools.push(...createMaterialAgentTools(db, materials.service));
+const objects = createObjectStoreFromEnv();
 const events =
   db && identity && process.env.AUTH_PUBLIC_ORIGIN
     ? createEventModule(db, identity.authenticate, new URL(process.env.AUTH_PUBLIC_ORIGIN).origin, {
         drafter: createDrafterFromEnv(),
         // 广场图片放对象存储（和材料模块共用 S3_* 配置）；没配就没有图片功能，文字帖不受影响
-        objects: createObjectStoreFromEnv(),
+        objects,
       })
     : undefined;
 if (events) {
@@ -115,3 +119,19 @@ if (agent) app.route("/mcp", agent.gateway);
 serve({ fetch: app.fetch, port, hostname: process.env.API_HOST ?? "127.0.0.1" }, (info) => {
   console.info(`api 已启动：http://localhost:${info.port}`);
 });
+
+// 注销删除。删了就找不回来，所以要显式打开；worker 那边同时要开事件投递。
+if (process.env.EVENT_CONSUMERS_ENABLED === "1") {
+  if (!db || !process.env.REDIS_URL) throw new Error("事件消费需要 DATABASE_URL 和 REDIS_URL");
+  const redis = new Redis(process.env.REDIS_URL);
+  const consumers = createErasureConsumers({
+    db,
+    redis,
+    materials: materials?.storage ?? null,
+    objects: objects ?? null,
+  });
+  for (const consumer of consumers) {
+    await consumer.ensureGroup();
+    runLoop("注销删除", () => consumer.poll(), 2_000);
+  }
+}
