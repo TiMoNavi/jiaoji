@@ -387,3 +387,10 @@ Tailwind CSS 和 Turbopack CSS loader 使用 4.3。基础组件沿用 Radix Vega
 - 隔离试跑改为同一份 compose 换项目名（`-p jiaoji-trial`）和端口（`infra/trial.env.example`）；运行时配置改为 `.env` 里的 `LIBRECHAT_CONFIG_PATH`、`MCP_SERVICE_KEY`；Logto 开发不再单独起库，用主 Logto 加 `verification`。
 - compose 不写默认密码，核心服务缺值报错；`gen-env.sh` 为所有密钥生成随机值。镜像固定版本：LibreChat v0.8.9、Logto 1.47.0、ClamAV 1.5.5。
 - `apps/parser/Dockerfile` 是第一个应用镜像。api、worker、web 的镜像和生产部署方式（托管服务还是单机）尚未决定。
+
+## D57 后端拆成微服务，前端拆成三个应用（2026-12-22，用户指示）
+
+- 后端为网关加 7 个业务服务：identity、event、material、contact、profile、match、agent；parser 保持独立。前端为 site、app、admin。目标架构见 [13](13-microservices.md)。
+- 原因：现有模块直接读彼此的表，领域事件没有消费者，注销不会删除数据。拆分用独立数据和独立权限来保证边界。
+- 每个服务一个 schema 和一个数据库账号，先共用一个 Postgres 实例。服务之间只用内部接口和领域事件。推荐服务没有访问联系方式的权限。
+- 逐个服务迁移：先在现有程序内切清边界（M3），再拆进程。部署平台、主办方注销时活动的归属、运营后台范围尚未决定。

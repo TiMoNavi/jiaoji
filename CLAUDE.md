@@ -31,6 +31,7 @@
 | 数据库、权限 | [08-data-model.md](docs/design/08-data-model.md) |
 | 推荐 | [09-recommendation.md](docs/design/09-recommendation.md) |
 | 活动创建 | [11-event-creation.md](docs/design/11-event-creation.md) |
+| 服务拆分、跨模块调用、迁移步骤 | [13-microservices.md](docs/design/13-microservices.md) |
 
 ## 核心心智模型
 

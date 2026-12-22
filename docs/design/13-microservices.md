@@ -1,0 +1,315 @@
+# 13 · 微服务架构：前后端拆分
+
+> 2026-12-22 起草，方向由产品方决定（[10 · D57](10-decisions.md)）。本文是目标架构和迁移路线，**代码尚未按此修改**。第 12 节列出还没定的事。
+
+## 1. 结论
+
+- **后端**拆成 1 个网关和 7 个业务服务：`identity`、`event`、`material`、`contact`、`profile`、`match`、`agent`。文档解析（`parser`，Python）保持独立。
+- **前端**拆成 3 个应用：公开站 `site`、工作台 `app`、运营后台 `admin`。不用微前端框架。
+- **数据**归各服务所有：先共用一个 Postgres 实例，每个服务一个 schema 和一个数据库账号，数据库层面就读不到别人的表。
+- **通信**只有两种：内部 HTTP 接口（要立即得到结果时）和领域事件（通知别人“变了”时）。
+- **迁移**逐个服务搬，不停机重写。先在现有程序里把边界切干净，再拆进程。
+
+![总体架构](diagrams/13-system.svg)
+
+## 2. 为什么这样切
+
+现在的 `apps/api` 是一个进程，10 个业务目录共用一套表。要解决的问题都来自边界不清：
+
+| 现状（2026-12-22 核对 `main`） | 拆分后 |
+| --- | --- |
+| 推荐直接读 `users`、`consents`、`event_members`、`facts`、`publications` 等表 | 推荐只有自己的 schema，画像事实经 `profile` 接口按用途取 |
+| 各模块往 `outbox` 写事件，没有代码消费 | 每个服务自带投递器，事件真正送达 |
+| 注销只标记账号状态，数据没有删除 | 各服务收到事件后删自己的数据，`identity` 逐项核对 |
+| 曝光计数在内存里，重启清零 | `match` 的表里持久保存 |
+| 画像有 `publications` 和 `profile_snapshots` 两套发布数据 | 只留 `publications` |
+| `me` 模块混着头像、联系方式、画像快照、引导资料 | 按归属分到 `identity`、`contact`、`profile` |
+
+切分依据有三条：
+
+1. **谁拥有这份数据**，就由谁负责。一张表只属于一个服务。
+2. **安全要求不同的分开**：`contact` 保管联系方式的加密密钥，`material` 处理不可信文件。
+3. **负载特点不同的分开**：`agent` 维持长连接，`match` 等待模型，`material` 消耗 CPU 和内存。
+
+广场（帖子、评论、相册）暂留在 `event`：它完全依赖活动成员身份，单独拆出来几乎每次请求都要回查。
+
+## 3. 服务清单
+
+| 服务 | 职责 | 拥有的表 | 现有代码 |
+| --- | --- | --- | --- |
+| **gateway** | 验证会话、来源检查、限流、路由、聚合页面数据、SSE 透传。**没有数据库，不写业务规则** | 无 | `app.ts` 和各模块重复的 `signedIn`、`writer` |
+| **identity** | 登录、会话、同意、主页地址、名片信息（姓名、头像、年龄段）、注销编排 | `users` `identities` `identity_sessions` `identity_flows` `identity_rate_limits` `handle_redirects` `consents` `user_avatars`，新增 `deletion_jobs` | `auth/` `account/`、`me/` 的头像 |
+| **event** | 活动、活动档案、成员、邀请码、海报、广场 | `events` `event_profiles` `event_members` `event_posts` `event_post_images` `event_post_comments` `event_post_likes` | `events/` |
+| **material** | 上传、扫描、解析、抓取链接、脱敏、照片说明 | `materials` `material_chunks` `material_redactions` `link_snapshots` `media` | `materials/`、`apps/worker` |
+| **contact** | 联系方式加密、二维码、交换请求、访问记录 | `contact_channels` `contact_qr_codes` `contact_grants` `contact_access_log` | `contacts/`、`me/` 的联系方式 |
+| **profile** | 事实、版式、发布、访谈状态、按访问者裁剪 | `facts` `fact_revisions` `layouts` `publications` `profile_heads` `builder_sessions` `onboarding_profiles` | `profile/`、`me/` 的引导资料 |
+| **match** | 需求推理、召回、评分、曝光控制、找人会话 | 新增 `match_cards` `exposures` `personal_limits`；会话状态在 Redis | `match/` |
+| **agent** | 对话与历史、LibreChat 代理、SSE、MCP 网关、AI 审计与用量 | `conversations` `messages` `agent_runs` `tool_calls` | `agent/` `mcp/` |
+
+另外，每个业务服务都有自己的 `outbox` 和 `processed_events`。`profile_snapshots` 迁移完成后删除。
+
+## 4. 依赖规则
+
+箭头表示**同步调用**。只允许从上往下调，不允许反向或成环。
+
+```mermaid
+flowchart TD
+  gateway[gateway] --> agent
+  agent --> match
+  agent --> profile
+  agent --> material
+  agent --> event
+  match --> profile
+  match --> event
+  profile --> contact
+  profile --> material
+  profile --> event
+  contact --> event
+  profile --> identity
+  match --> identity
+  contact --> identity
+  event --> identity
+```
+
+`gateway` 可以调用全部服务，图中只画一条线。
+
+- **反方向一律用事件**。例如“首次发布时默认允许被推荐”，由 `identity` 消费 `profile.published` 来记录，`profile` 不写 `consents`。
+- **页面拼装放在 gateway**。例如成员名单要显示姓名、头像、是否有画像，由网关分别取 `event`、`identity`、`profile` 再合并；`event` 不去查画像。
+- **`match` 不能调用 `contact`**：不给调用权限，部署时也不放在同一个内部网络。这样“推荐不读取联系方式”不再只靠代码自觉。
+
+现有的跨模块读表这样替换：
+
+| 现在 | 替换为 |
+| --- | --- |
+| `profile` 查 `event_members`、`contact_grants` 判断访问者身份 | `event` 的“是否同场”、`contact` 的“是否已交换”接口；查不到结果时按最低权限处理 |
+| `profile` 和 `event` 查 `messages` 核对本人原话 | `agent` 调工具时把本人原话放进调用信封（第 5.3 节） |
+| `profile` 查 `material_chunks` | `material` 的“取可供 AI 使用的文本”接口 |
+| `match` 查 `users`、`consents`、`facts` 等 | 现有的 `MatchData` 接口换成 HTTP 实现；召回用自己的 `match_cards` |
+| `contact`、`event` 查 `users`、`user_avatars` | `identity` 的批量名片接口，或由网关合并 |
+| 办活动时 `event` 改写 `conversations.event_id` | 工具返回 `bind_event`，由 `agent` 更新自己的表 |
+
+## 5. 通信约定
+
+### 5.1 内部 HTTP 接口
+
+- 请求和响应用 zod 定义在 `packages/contracts`，同时生成服务端校验和调用方客户端。**后端改了字段，调用方编译失败。**
+- 路径为 `/internal/v1/...`，不对公网开放。破坏性变更新增 `v2`，旧版等调用方迁完再删。
+- 每次调用都有超时（默认 2 秒，模型类单独设定）。只有读操作和带幂等键的写操作可以重试。
+- 错误沿用现有的 `{ error: { code, message, details, request_id } }`，`request_id` 全程透传。
+
+### 5.2 身份
+
+1. 浏览器只带会话 Cookie。网关向 `identity` 验证会话。
+2. 网关签发 60 秒有效的内部令牌：用户编号、年龄段、目标服务。
+3. 服务之间调用用各自的服务身份，附上“代表哪个用户”。每个接口声明允许哪些服务调用，未声明的一律拒绝。
+4. 权限仍由**拥有数据的服务**判定，网关不替它们放行。`packages/policy` 继续作为共用的判定规则。
+
+### 5.3 AI 工具调用
+
+只有 `agent` 对 LibreChat 暴露 `/mcp/{namespace}`，它再转给对应服务的 `/internal/v1/tools/{name}`。请求信封：
+
+```ts
+{
+  user_id, conversation_id, module, event_id, run_id, turn,
+  user_texts,      // 本人在这段对话里说过的话，用来核对引文
+  latest_user_at,
+  input            // 工具参数，按 packages/contracts 校验
+}
+```
+
+返回 `{ output, effects }`。`effects` 目前有两种：`ui`（让对话里出现卡片）和 `bind_event`（对话绑定活动）。服务不直接写 SSE 流，也不直接改对话。
+
+### 5.4 领域事件
+
+- 业务写入和 `outbox` 写入在**同一个事务**里。投递器把它发到 Redis Streams，发送成功后标记 `delivered_at`。
+- 至少送达一次。消费者用 `processed_events` 去重。
+- **事件只是通知，消费者按编号回读最新状态**，所以乱序到达也不会写错。
+- 连续失败 5 次进入死信并告警。`outbox` 保留 7 天，Redis 丢数据时可以重放。
+
+| 事件 | 发布者 | 消费者 |
+| --- | --- | --- |
+| `profile.published`、`profile.fact.changed`、`profile.withdrawn` | profile | match、identity |
+| `consent.changed` | identity | match |
+| `event.member.changed`、`event.phase.changed` | event | match |
+| `contact.requested`、`contact.resolved`（**新增**） | contact | match（待处理请求上限） |
+| `contact.granted`、`contact.revoked` | contact | 暂无，留给通知 |
+| `material.status.changed` | material | 暂无，留给通知 |
+| `account.deletion_requested` | identity | 其余 6 个业务服务 |
+| `account.data_deleted`（**新增**） | 其余 6 个业务服务 | identity |
+
+## 6. 数据
+
+- **一个实例，七个 schema，七个账号**。账号只对自己的 schema 有权限，应用账号不能建表，迁移用单独的账号。
+- **去掉跨服务外键**。现在有 21 处外键指向 `users`，其中 16 处跨服务，都改为只存用户编号。原来靠级联删除的数据，改由注销流程处理。
+- **不做跨服务事务**。一次操作要改多个服务时，先完成主操作，其余用事件跟进。
+- **备份仍是整库一份**，恢复点一致。某个服务以后需要独立扩容，再把它的 schema 迁到单独实例。
+
+各类读取能接受多旧的数据：
+
+| 场景 | 要求 | 做法 |
+| --- | --- | --- |
+| 撤回事实、关闭“允许用于推荐” | **立即生效** | 展示推荐前向 `profile` 复核；`profile` 复核时查 `identity` 的同意状态 |
+| 退出活动、被移出活动 | 立即生效 | 同步查询 `event` |
+| 新发布的画像出现在推荐里 | 可以晚几秒 | 事件更新 `match_cards` |
+| 姓名、头像更新 | 可以晚几秒 | 短缓存 |
+
+## 7. 关键流程
+
+### 7.1 画像访谈的一轮对话
+
+```mermaid
+sequenceDiagram
+  participant W as app 工作台
+  participant G as gateway
+  participant A as agent
+  participant L as LibreChat
+  participant P as profile
+  W->>G: 发送一句话
+  G->>A: 内部令牌 + 消息
+  A->>A: 加对话锁，存消息，记录本轮
+  A->>L: 请求本轮回复
+  L->>A: MCP 调用 profile.propose
+  A->>P: 工具信封（含本人原话）
+  P->>P: 核对引文，写草稿和 outbox
+  P-->>A: 结果 + 卡片
+  A-->>L: 工具结果
+  L-->>A: 回复文字流
+  A-->>G: SSE（文字、卡片）
+  G-->>W: 原样透传
+  A->>A: 存回复、工具审计、用量
+```
+
+### 7.2 发布画像与找人
+
+```mermaid
+sequenceDiagram
+  participant P as profile
+  participant B as 事件总线
+  participant M as match
+  participant E as event
+  Note over P,B: 本人点击发布，同时写 outbox
+  P-->>B: profile.published
+  B-->>M: 通知
+  M->>P: 取 match_rank 用途的事实
+  M->>M: 更新 match_cards
+  Note over M: 之后有人发起找人
+  M->>E: 确认读者和候选人都是有效成员
+  M->>M: 召回、模型评分、曝光控制
+  M->>P: 复核要引用的事实（读者 + match_cite）
+  P-->>M: 只返回此刻仍可引用的原文
+  M->>M: 记录曝光，生成卡片
+```
+
+复核失败或 `profile` 不可用时，**不展示这次推荐**，不拿缓存顶替。
+
+### 7.3 注销账号
+
+```mermaid
+sequenceDiagram
+  participant U as 本人
+  participant I as identity
+  participant B as 事件总线
+  participant S as 其余 6 个业务服务
+  U->>I: 确认注销
+  I->>I: 停用账号，删除会话，建 deletion_jobs
+  I-->>B: account.deletion_requested
+  B-->>S: 各自收到
+  S->>S: 删除自己的表和文件（agent 还要删 LibreChat 副本）
+  S-->>B: account.data_deleted
+  B-->>I: 逐项打勾
+  I->>I: 全部完成后删除账号和 Logto 用户
+  Note over I: 超期未完成则告警，由运营后台处理
+```
+
+用户创建的活动不能随账号直接删除，处理方式见第 12 节。
+
+## 8. 前端
+
+![前端拆分](diagrams/13-frontend.svg)
+
+| 应用 | 内容 | 为什么单独拆 |
+| --- | --- | --- |
+| **site** | 首页、活动页 `/e/{邀请码}`、画像主页 `/p/{主页地址}`、协议 | 在微信里被打开的第一屏，要快、能被分享预览读取。不加载工作台代码 |
+| **app** | 登录、访谈、找人、收件箱、办活动、个人主页 | 登录后使用，交互重。主办方和参与者是同一个账号，共用一个壳，所以不拆成两个应用 |
+| **admin** | 内容处置、举报、注销进度、用量 | 权限和用户完全不同。内容审核上线时需要 |
+
+- **不用微前端**（Module Federation 等）。三个应用按路径分流，各自构建和发布，跨应用跳转就是普通链接。
+- **画像主页改为服务端渲染**。现在 `/p/[id]` 是浏览器加载后再请求数据，微信首屏和分享预览都吃亏。
+- **请求只有一个出口** `packages/api-client`，由契约生成。页面里不再手写 `fetch` 和返回类型。
+- **对话历史以服务端为准**，由 `agent` 提供读取接口。`localStorage` 只作缓存。
+- **`app-shell.tsx`（9,683 行）按职责拆开**：导航、对话栏、画布容器、菜单、通用组件，并删掉模板自带的演示内容。
+- **功能包之间不互相引用**，用 lint 强制。
+- 开发预览页 `(dev)` 移到单独的 `apps/devtools`，不进生产包。
+
+## 9. 仓库结构
+
+仍然是一个仓库，各服务独立构建镜像、独立发布。
+
+```
+apps/
+  site/  app/  admin/  devtools/        前端
+  gateway/                              网关与 BFF
+services/
+  identity/  event/  material/  contact/
+  profile/   match/  agent/             每个服务：src/  migrations/  test/  Dockerfile
+  parser/                               Python 文档解析（由 apps/parser 移入）
+packages/
+  contracts/       内部接口、公开接口、事件、工具（由 schema 扩展）
+  service-kit/     鉴权、配置校验、错误、日志、追踪、outbox 投递与消费
+  api-client/      前端客户端
+  policy/  blocks/  ui/  motion/        沿用
+```
+
+`service-kit` 只放技术能力，**不放业务规则**，否则又会变成共享的大泥球。CI 强制三条：服务之间不能互相 import；只能访问自己的 schema；契约的破坏性变更必须升版本。
+
+## 10. 部署与运行
+
+- **起步用单机容器**，每个服务一个容器，网关之外都不开放端口。数据库和对象存储建议用托管服务。规模需要时再上容器编排，服务本身不用改。
+- **本地开发不用起 8 个进程**：每个服务导出 `createService()`，`pnpm dev` 用一个进程装载全部服务、监听不同端口。现在 Docker 主机只有约 4 GB 可用内存，这一点是必要的。
+- **资源估算**（上线前以压测为准）：8 个 Node 进程合计约 2 GB，内存大头是 LibreChat、Logto、parser 和 ClamAV。单机按 16 GB 起步。
+- **发布顺序**：先迁移数据库（只做兼容旧版本的改动），再发服务，最后发前端。
+- **可观测**：统一的 `request_id` 和链路追踪、每个接口的错误率和耗时、事件积压、死信数、每场活动的模型成本。
+
+某个服务出故障时的表现：
+
+| 故障 | 仍可用 | 受影响 |
+| --- | --- | --- |
+| match | 访谈、活动、交换联系方式 | 找人暂不可用 |
+| agent 或 LibreChat | 活动、画像主页、收件箱、表单建活动 | 所有对话 |
+| material | 访谈（纯文字）、找人 | 上传和链接解析 |
+| contact | 访谈、找人 | 联系方式不显示；“已交换”身份降为较低权限 |
+| profile | 活动、收件箱 | 访谈、画像主页、找人 |
+| event | 登录、已公开的画像主页 | 活动、找人、同场可见的内容 |
+| identity | 无 | 全站，**可用性要求最高** |
+| Redis | 公开页面 | 对话、找人；事件延后，恢复后补投 |
+
+## 11. 迁移路线
+
+现有程序在迁移期间称为 `core`。网关按路径把请求发给 `core` 或新服务，切换和回退都只改路由。
+
+| 步骤 | 做什么 | 完成标准 |
+| --- | --- | --- |
+| **M0 止血** | 仓库改私有；修好 CI 并设为合并前必过 | `main` 全绿 |
+| **M1 打底** | `contracts`、`service-kit`；事件投递跑通；画像只留一套发布数据 | 事件能送达并去重；`profile_snapshots` 停止读写 |
+| **M2 网关** | 网关上线，所有请求先原样转给 `core` | 现有端到端流程全部通过 |
+| **M3 进程内切边界** | 在 `core` 里按第 4 节替换全部跨模块读表；拆 schema 和数据库账号 | 各模块只用自己的账号，测试仍全部通过 |
+| **M4 拆 material、contact** | 依赖少，隔离收益高 | 两个服务独立发布；`match` 的账号读不到联系方式 |
+| **M5 拆 match、agent** | `match_cards` 投影、曝光入库、工具信封 | 重启后曝光计数不丢；访谈和找人评测成绩不低于拆分前 |
+| **M6 拆 event、profile、identity** | 剩余部分成为独立服务，`core` 下线 | 注销后逐个 schema 核对无残留 |
+| **M7 上线准备** | 监控、备份恢复演练、内容审核、300 人压测 | 通过任务 90 的上线检查表 |
+
+- **M3 是关键**：边界问题在一个进程里暴露，修起来最便宜。M3 没完成就拆进程，只会把读表变成大量零碎的网络请求。
+- **前端从 M2 之后并行推进**：先 `api-client`，再拆 `site`，再拆 `app-shell`。
+- **拆 schema 用 `ALTER TABLE ... SET SCHEMA`**，不搬数据，可以回退。
+- M1–M3 期间暂停新功能；M3 之后每个服务可以交给不同会话并行。
+
+## 12. 代价与未定事项
+
+**代价**：多服务意味着更多网络调用、更复杂的排错和部署，数据也不再时刻一致。单场 200–300 人的流量本身不需要微服务，收益主要是边界、安全隔离和并行开发。所以路线设计成**走到 M3、M4 或 M5 都可以停下来**，剩余部分留在 `core` 里照常运行。
+
+**未定**：
+
+1. 部署在哪家境内云，数据库和对象存储是否用托管服务。
+2. 主办方注销时，已发布或进行中的活动怎么办：要求先转交，还是平台接管。
+3. `admin` 的首版范围，以及内容审核用哪家服务。
+4. 运营人员的账号来源：Logto 里单独的组织，还是独立账号。

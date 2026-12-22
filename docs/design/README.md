@@ -29,9 +29,12 @@
 | — | 推荐架构（只定框架和接口） | [09-recommendation.md](09-recommendation.md) |
 | — | 活动创建与活动主页 | [11-event-creation.md](11-event-creation.md) |
 | — | 画像变成页面：现状、图片来源、组件缺口、实现计划 | [12-profile-to-page.md](12-profile-to-page.md) |
+| — | 微服务架构：前后端拆分、数据归属、迁移路线（目标架构） | [13-microservices.md](13-microservices.md) |
 | — | 已拍板的决定 | [10-decisions.md](10-decisions.md) |
 
 ## 总体架构
+
+> 下图是起步时的单体 API 架构。2026-12-22 决定改为微服务（D57），目标架构和迁移步骤见 [13](13-microservices.md)。
 
 ```
                      ┌──────────────────────── 前端（自研，不改 LibreChat UI）───────────────────────┐
