@@ -61,15 +61,9 @@ const TABLES: Record<string, string[]> = {
 const SHARED_TABLES = ["outbox", "processedEvents"];
 
 /** 允许跨目录引用的公共代码 */
-const SHARED_IMPORTS = ["app", "storage", "mcp/gateway", "mcp/tool"];
+const SHARED_IMPORTS = ["app", "storage", "shared", "mcp/gateway", "mcp/tool"];
 
 const KNOWN: string[] = [
-  "contacts 引用 me/seal",
-  "events 引用 agent/privacy",
-  "events 读表 conversations",
-  "match 引用 materials/files",
-  "materials 读表 users",
-  "me 引用 agent/privacy",
   "me 引用 materials/service",
   "me 引用 profile/service",
   "me 读表 contactAccessLog",
@@ -79,7 +73,6 @@ const KNOWN: string[] = [
   "me 读表 onboardingProfiles",
   "me 读表 userAvatars",
   "me 读表 users",
-  "profile 读表 consents",
 ];
 
 function files(dir: string): string[] {

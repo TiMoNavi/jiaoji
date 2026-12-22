@@ -7,14 +7,13 @@
  * - 发布 = 冻结一组事实修订号 + 一个版式修订号；发布只能由本人点击，没有 AI 工具。
  * - 联系方式永远不进事实（D23）：写入时拦下，让本人去联系方式面板填。
  */
-import { createIdentityReader } from "../account/public";
+import { createIdentityReader, createIdentityWriter } from "../account/public";
 import { createConversations } from "../agent/public";
 import { createMaterialReader } from "../materials/public";
 import { randomUUID } from "node:crypto";
 import { and, desc, eq, inArray, ne } from "drizzle-orm";
 import {
   builderSessions,
-  consents,
   factRevisions,
   facts as factsTable,
   layouts,
@@ -1535,18 +1534,8 @@ export function createProfileService(db: Db, options: ServiceOptions = {}) {
         key: userId,
         payload: { user_id: userId, scope: "global", pub_no: pubNo },
       });
-      // “允许用于推荐”默认开启（03 第 162 行）：从没有过推荐授权记录的人，发布时记一条同意；
-      // 本人关过（有撤销记录）就不再替他打开。之后本人随时可以在面板里关，关了立即生效。
-      const [recorded] = await q
-        .select({ purpose: consents.purpose })
-        .from(consents)
-        .where(and(eq(consents.userId, userId), eq(consents.purpose, "match")))
-        .limit(1);
-      if (!recorded) {
-        await q
-          .insert(consents)
-          .values({ userId, purpose: "match", policyVersion: "default-on-publish", grantedAt: at });
-      }
+      // 发布时默认允许用于推荐；关过的人不会被重新打开。
+      await createIdentityWriter(q).recordDefaultMatchConsent(userId, at);
       session.stage = "publish";
       await q
         .update(builderSessions)

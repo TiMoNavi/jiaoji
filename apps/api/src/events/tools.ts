@@ -18,7 +18,7 @@ import {
 } from "@jiaoji/schema";
 import type { EventDraftField, EventDraftOp, EventDraftView, OwnedEvent } from "@jiaoji/schema";
 
-import { redactContacts } from "../agent/privacy";
+import { redactContacts } from "../shared/privacy";
 import { AppError } from "../app";
 import type { AgentTool, Delegation } from "../mcp/gateway";
 import type { EventService } from "./service";

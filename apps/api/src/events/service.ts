@@ -2,7 +2,7 @@ import { createConversations } from "../agent/public";
 import { createIdentityReader } from "../account/public";
 import { createPublicationReader } from "../profile/public";
 import { randomInt, randomUUID } from "node:crypto";
-import { conversations, eventMembers, eventProfiles, events, outbox } from "@jiaoji/db";
+import { eventMembers, eventProfiles, events, outbox } from "@jiaoji/db";
 import type { Db } from "@jiaoji/db";
 import {
   EMPTY_EVENT_INFO,
@@ -33,7 +33,7 @@ import type {
   PublicEvent,
   RegistrationState,
 } from "@jiaoji/schema";
-import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { isDeepStrictEqual } from "node:util";
 import type { ObjectStore } from "../storage";
 import { AppError } from "../app";
@@ -337,19 +337,8 @@ export function createEventService(db: Db, clock = () => new Date(), objects?: O
     ): Promise<OwnedEvent> {
       return db.transaction(async (tx) => {
         const row = await ownedForUpdate(tx, userId, eventId);
-        const [chat] = await tx
-          .select()
-          .from(conversations)
-          .where(
-            and(
-              eq(conversations.id, conversationId),
-              eq(conversations.eventId, eventId),
-              eq(conversations.userId, userId),
-              eq(conversations.module, "event"),
-              isNull(conversations.deletedAt),
-            ),
-          )
-          .for("update");
+        const chats = createConversations(tx);
+        const chat = await chats.lockEventChat(userId, conversationId, eventId);
         if (!chat) throw notFound();
         const state = (chat.state ?? {}) as {
           pending?: { id: string; edit: EventEdit; base: EventEdit } | null;
@@ -368,10 +357,7 @@ export function createEventService(db: Db, clock = () => new Date(), objects?: O
           if (action.apply && !isDeepStrictEqual(base, pending.base)) {
             throw new AppError("conflict", "活动已在其他页面修改，请放弃这次修改后重新提出");
           }
-          await tx
-            .update(conversations)
-            .set({ state: { ...state, pending: null } })
-            .where(eq(conversations.id, conversationId));
+          await chats.setState(conversationId, { ...state, pending: null });
           return action.apply ? save(tx, row, pending.edit) : current;
         }
         if (row.status === "draft") {
@@ -396,10 +382,7 @@ export function createEventService(db: Db, clock = () => new Date(), objects?: O
               // confirmation based on that latest preview so confirming it does not conflict.
               pending = { ...pending, base: nextBase };
             }
-            await tx
-              .update(conversations)
-              .set({ state: { ...state, pending: pending ?? null } })
-              .where(eq(conversations.id, conversationId));
+            await chats.setState(conversationId, { ...state, pending: pending ?? null });
             if (!pending) return updated;
             return {
               ...updated,
@@ -420,10 +403,7 @@ export function createEventService(db: Db, clock = () => new Date(), objects?: O
           checkTimes(info);
           checkComplete(info);
           pending = { id: randomUUID(), edit, base: pending?.base ?? base };
-          await tx
-            .update(conversations)
-            .set({ state: { ...state, pending } })
-            .where(eq(conversations.id, conversationId));
+          await chats.setState(conversationId, { ...state, pending });
         }
         if (!pending) return current;
         const { id, edit } = pending;
@@ -546,10 +526,7 @@ export function createEventService(db: Db, clock = () => new Date(), objects?: O
         if (row.status !== "draft") {
           throw new AppError("conflict", "已发布的活动不能删除，可以提前结束它");
         }
-        await tx
-          .update(conversations)
-          .set({ eventId: null })
-          .where(eq(conversations.eventId, eventId));
+        await createConversations(tx).unbindEvent(eventId);
         await tx.delete(eventProfiles).where(eq(eventProfiles.eventId, eventId));
         await tx.delete(eventMembers).where(eq(eventMembers.eventId, eventId));
         await tx.delete(events).where(eq(events.id, eventId));

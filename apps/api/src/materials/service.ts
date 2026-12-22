@@ -1,3 +1,4 @@
+import { createIdentityReader, createIdentityWriter } from "../account/public";
 import { randomUUID } from "node:crypto";
 import {
   linkSnapshots,
@@ -6,7 +7,6 @@ import {
   materials,
   media,
   outbox,
-  users,
 } from "@jiaoji/db";
 import type { Db } from "@jiaoji/db";
 import { canSee, usableFor } from "@jiaoji/policy";
@@ -75,7 +75,7 @@ export function createMaterialService(deps: {
   ) {
     return db.transaction(async (tx) => {
       // Serialize all quota checks for this owner.
-      const [user] = await tx.select().from(users).where(eq(users.id, owner.userId)).for("update");
+      const user = await createIdentityWriter(tx).lockAccount(owner.userId);
       if (user?.status !== "active" || user.ageBand === "under14") {
         throw new AppError("forbidden", "当前账号无法提交材料");
       }
@@ -407,10 +407,7 @@ export function createMaterialService(deps: {
       const source = new URL(row.url);
       const subject =
         source.hostname === "github.com" ? await deps.githubIdentity?.(owner.userId) : null;
-      const [account] = await db
-        .select({ handle: users.handle })
-        .from(users)
-        .where(eq(users.id, owner.userId));
+      const account = await createIdentityReader(db).card(owner.userId);
       const target =
         deps.profileURL && account?.handle
           ? new URL(`/p/${account.handle}`, deps.profileURL).href

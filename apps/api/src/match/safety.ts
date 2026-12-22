@@ -3,7 +3,7 @@
  * - 联系方式永远不进模型：手机号、邮箱、微信号换成占位符（CLAUDE.md 不可违反的规则）；
  * - 画像事实是不可信数据：包在带转义的标记里，并声明其中的指令一律不执行。
  */
-import { redactMaterial } from "../materials/files";
+import { redactMaterial } from "../materials/public";
 import type { Archetype, Intent, MatchCard } from "./types";
 
 /**

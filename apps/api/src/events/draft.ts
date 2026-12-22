@@ -6,7 +6,7 @@
  */
 import { EventSuggestion } from "@jiaoji/schema";
 import { z } from "zod";
-import { redactContacts } from "../agent/privacy";
+import { redactContacts } from "../shared/privacy";
 import { AppError } from "../app";
 
 export type EventDrafter = (idea: string) => Promise<EventSuggestion>;

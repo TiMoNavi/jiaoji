@@ -20,7 +20,7 @@ import { createApp } from "../src/app";
 import { createProfileModule } from "../src/profile";
 import { createContactModule } from "../src/contacts";
 import { createMeModule } from "../src/me";
-import { createSealer } from "../src/me/seal";
+import { createSealer } from "../src/shared/seal";
 import {
   createDbMatchData,
   createMatchModule,

@@ -59,3 +59,33 @@ export function createIdentityReader(db: Pick<Db, "select">) {
     },
   };
 }
+
+/** 需要在调用方事务里完成的写操作。拆进程后改为事件或幂等接口（13 第 5 节） */
+export function createIdentityWriter(tx: Pick<Db, "select" | "insert">) {
+  return {
+    /** 锁住账号行，让同一个人的并发配额检查排队；返回账号状态 */
+    async lockAccount(id: string): Promise<{ status: string; ageBand: string } | null> {
+      const [row] = await tx
+        .select({ status: users.status, ageBand: users.ageBand })
+        .from(users)
+        .where(eq(users.id, id))
+        .for("update");
+      return row ?? null;
+    },
+    /**
+     * “允许用于推荐”默认开启（03 第 162 行）：从没有过推荐授权记录的人，记一条同意；
+     * 本人关过（有撤销记录）就不再替他打开。
+     */
+    async recordDefaultMatchConsent(userId: string, at: Date): Promise<void> {
+      const [recorded] = await tx
+        .select({ purpose: consents.purpose })
+        .from(consents)
+        .where(and(eq(consents.userId, userId), eq(consents.purpose, "match")))
+        .limit(1);
+      if (recorded) return;
+      await tx
+        .insert(consents)
+        .values({ userId, purpose: "match", policyVersion: "default-on-publish", grantedAt: at });
+    },
+  };
+}

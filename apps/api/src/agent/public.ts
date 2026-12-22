@@ -7,7 +7,7 @@ import { and, desc, eq, isNull } from "drizzle-orm";
 
 export type ConversationModule = typeof conversations.$inferSelect.module;
 
-export function createConversations(db: Db) {
+export function createConversations(db: Pick<Db, "select" | "insert" | "update">) {
   const own = (userId: string, id: string, module: ConversationModule) =>
     and(
       eq(conversations.id, id),
@@ -33,6 +33,25 @@ export function createConversations(db: Db) {
         .values({ userId, eventId, module })
         .returning({ id: conversations.id });
       return row!;
+    },
+    /** 在调用方事务里锁住本人的一段活动对话，取它的附加状态 */
+    async lockEventChat(userId: string, id: string, eventId: string) {
+      const [row] = await db
+        .select({ state: conversations.state })
+        .from(conversations)
+        .where(and(own(userId, id, "event"), eq(conversations.eventId, eventId)))
+        .for("update");
+      return row ?? null;
+    },
+    async setState(id: string, state: Record<string, unknown>) {
+      await db.update(conversations).set({ state }).where(eq(conversations.id, id));
+    },
+    /** 活动被删除后，相关对话解除绑定 */
+    async unbindEvent(eventId: string) {
+      await db
+        .update(conversations)
+        .set({ eventId: null })
+        .where(eq(conversations.eventId, eventId));
     },
     async eventId(id: string): Promise<string | null> {
       const [row] = await db

@@ -41,7 +41,7 @@ import type {
   UploadedImage,
 } from "@jiaoji/schema";
 import { and, asc, desc, eq, gt, inArray, isNull, lt, sql } from "drizzle-orm";
-import { redactContacts } from "../agent/privacy";
+import { redactContacts } from "../shared/privacy";
 import { AppError } from "../app";
 import type { ObjectStore } from "../storage";
 
