@@ -1,3 +1,4 @@
+import type { InternalApi, MATERIAL_INTERNAL } from "@jiaoji/schema";
 /**
  * 画像领域服务（任务 21）：事实、草稿、版本、确认、发布。
  *
@@ -9,7 +10,7 @@
  */
 import { createIdentityReader, createIdentityWriter } from "../account/public";
 import { createConversations } from "../agent/public";
-import { createMaterialReader } from "../materials/public";
+import { createMaterialApi } from "../materials/public";
 import { randomUUID } from "node:crypto";
 import { and, desc, eq, inArray, ne } from "drizzle-orm";
 import {
@@ -119,6 +120,8 @@ export interface ProposeContext {
 }
 
 export interface ServiceOptions {
+  /** 材料单独部署时传远程客户端 */
+  materials?: Pick<InternalApi<typeof MATERIAL_INTERNAL>, "texts" | "digest">;
   clock?: () => Date;
   /** 这位用户当前该用的活动（没有在会话里指定时） */
   defaultEvent?: (userId: string) => Promise<string | null>;
@@ -209,7 +212,21 @@ interface Draft {
 }
 
 export function createProfileService(db: Db, options: ServiceOptions = {}) {
-  const { materialTexts, materialDigest } = createMaterialReader(db);
+  const materials = options.materials ?? createMaterialApi(db);
+  const materialTexts = async (userId: string, ids: string[]) => {
+    if (!ids.length) return new Map<string, string>();
+    const { items } = await materials.texts({ user_id: userId, ids });
+    return new Map(items.map((item) => [item.id, item.text]));
+  };
+  // 材料服务连不上时访谈照常进行，只是这一轮看不到资料
+  const materialDigest = (userId: string) =>
+    materials.digest({ user_id: userId }).then(
+      (result) => result.items,
+      (error: unknown) => {
+        console.warn("材料服务不可用", error);
+        return [];
+      },
+    );
   const clock = options.clock ?? (() => new Date());
 
   /* ------------------------------- 读取 ------------------------------- */

@@ -1,37 +1,27 @@
-import { createIdentityReader } from "../account/public";
 import { agentTool } from "../mcp/tool";
 import type { AgentTool } from "../mcp/gateway";
-import { AgeBand, MATERIAL_TOOLS } from "@jiaoji/schema";
+import { MATERIAL_TOOLS, MaterialToolName } from "@jiaoji/schema";
+import type { InternalApi, MATERIAL_INTERNAL } from "@jiaoji/schema";
 import { createDb } from "@jiaoji/db";
 import type { Db } from "@jiaoji/db";
-import {
-  materialDescribePhoto,
-  materialFetchLink,
-  materialList,
-  materialRead,
-  Uuid,
-} from "@jiaoji/schema";
+import { Uuid } from "@jiaoji/schema";
 import { Queue, Worker } from "bullmq";
 import Redis from "ioredis";
 import { z } from "zod";
 import { AppError } from "../app";
 import type { ApiModule } from "../app";
 import { LinkError } from "./fetch";
-import {
-  createMaterialStorage,
-  MAX_FILE_BYTES,
-  redactMaterial,
-  sha256,
-  supportsMaterialFile,
-} from "./files";
+import { createMaterialStorage, MAX_FILE_BYTES, sha256, supportsMaterialFile } from "./files";
 import { createLinkReader } from "./links";
 import { createDeepseekPhotoDescriber, createParser, createPhotoDescriber } from "./parser";
 import { createMaterialService } from "./service";
-import type { MaterialOwner, MaterialService } from "./service";
+import type { MaterialIdentity, MaterialOwner, MaterialService } from "./service";
+import { validated } from "./tools";
 
 export const MATERIAL_QUEUE = "material.process";
 export type MaterialAuthentication = (request: Request) => Promise<MaterialOwner | null>;
 export { createMaterialService };
+export { createMaterialTools } from "./tools";
 
 export function materialConnection(url: string) {
   const address = new URL(url);
@@ -50,6 +40,8 @@ export function createMaterialRuntime(
   db: Db,
   env: NodeJS.ProcessEnv = process.env,
   githubIdentity?: (userId: string) => Promise<string | null>,
+  /** 单独部署时传 identity 的远程客户端；不传就读同一个库 */
+  identity?: MaterialIdentity,
 ) {
   function required(name: string) {
     const value = env[name];
@@ -93,6 +85,7 @@ export function createMaterialRuntime(
     redactionKey,
     profileURL: env.MATERIAL_PROFILE_URL,
     githubIdentity,
+    identity,
     enqueue: (job) => queue.add("process", job, { deduplication: { id: job.id } }),
     readLink: createLinkReader({
       githubToken: env.GITHUB_API_TOKEN,
@@ -133,12 +126,6 @@ const uploadInput = z.object({
 });
 
 const linkInput = z.object({ url: z.string().min(1).max(2048) });
-
-function validated<T extends z.ZodType>(schema: T, value: unknown): z.infer<T> {
-  const result = schema.safeParse(value);
-  if (!result.success) throw new AppError("validation_failed", "材料请求的格式无效");
-  return result.data;
-}
 
 async function readJson(request: Request) {
   if (!request.body) throw new AppError("bad_request", "请求体为空");
@@ -208,44 +195,19 @@ export function createMaterialModule(
   };
 }
 
-export function createMaterialTools(service: MaterialService) {
-  return {
-    "material.list": async (owner: MaterialOwner, raw: unknown) => {
-      validated(materialList.input, raw);
-      return materialList.output.parse({ items: await service.list(owner, true) });
-    },
-    "material.read": async (owner: MaterialOwner, raw: unknown) => {
-      const { id, range } = validated(materialRead.input, raw);
-      return materialRead.output.parse(await service.read(owner, id, range));
-    },
-    "material.fetch_link": async (owner: MaterialOwner, raw: unknown) => {
-      const { url, purpose } = validated(materialFetchLink.input, raw);
-      return materialFetchLink.output.parse(await service.fetchLink(owner, url, purpose));
-    },
-    "material.describe_photo": async (owner: MaterialOwner, raw: unknown) => {
-      const { id } = validated(materialDescribePhoto.input, raw);
-      const photo = await service.describe(owner, id);
-      return materialDescribePhoto.output.parse({
-        ...photo,
-        caption: redactMaterial(photo.caption ?? ""),
-        alt: redactMaterial(photo.alt ?? ""),
-      });
-    },
-  };
-}
-
-/** 挂到工具网关上的材料工具。年龄段每次现查，账号状态变化立即生效。 */
-export function createMaterialAgentTools(db: Db, service: MaterialService): AgentTool[] {
-  const handlers = createMaterialTools(service);
-  const identity = createIdentityReader(db);
-  const ownerOf = async (userId: string): Promise<MaterialOwner> => {
-    const ageBand = AgeBand.safeParse((await identity.card(userId))?.ageBand);
-    return { userId, ageBand: ageBand.success ? ageBand.data : undefined };
-  };
+/** 挂到工具网关上的材料工具。实现可能在本进程，也可能在材料服务里 */
+export function createMaterialAgentTools(
+  api: Pick<InternalApi<typeof MATERIAL_INTERNAL>, "tool">,
+): AgentTool[] {
   return MATERIAL_TOOLS.flatMap((contract) => {
-    const handler = handlers[contract.name as keyof typeof handlers];
-    return handler
-      ? [agentTool(contract, async ({ userId }, input) => handler(await ownerOf(userId), input))]
+    const name = MaterialToolName.safeParse(contract.name);
+    return name.success
+      ? [
+          agentTool(contract, async ({ userId }, input) => {
+            const result = await api.tool({ user_id: userId, name: name.data, input });
+            return result.output;
+          }),
+        ]
       : [];
   });
 }

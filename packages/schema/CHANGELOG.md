@@ -2,6 +2,7 @@
 
 ## 未发布
 
+- 2026-12-22 内部接口契约增加 `MATERIAL_INTERNAL` 和 `MaterialToolName`；契约方法可单独设超时。业务错误经内部接口原样带回。不影响前端接口。
 - 2026-12-22 新增服务间内部接口契约 `internal.ts`（identity、event、contact）。只用于后端服务之间，不影响前端接口。
 - 2026-12-22 画像只留一套发布数据（`publications`）。删除 `PublicProfile.profile`、`MAX_PROFILE_BYTES` 和接口 `GET/PUT /me/profile`；页面内容读 `GET /profiles/{handle}/page`。`DELETE /me/profile`（取消发布）不变。表 `profile_snapshots` 停止读写，数据暂时保留。
 - 2026-12-22 数据库新增 `processed_events`（领域事件消费去重）。新包 `@jiaoji/service-kit` 负责把 `outbox` 投递到 Redis Streams 和按消费组消费；事件的 topic 与 payload 不变。

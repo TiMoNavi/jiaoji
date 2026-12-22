@@ -6,7 +6,7 @@
  */
 import { createIdentityReader } from "../account/public";
 import { createConnectionReader } from "../contacts/public";
-import type { CONTACT_INTERNAL, InternalApi } from "@jiaoji/schema";
+import type { CONTACT_INTERNAL, MATERIAL_INTERNAL, InternalApi } from "@jiaoji/schema";
 import { createMembershipReader } from "../events/public";
 
 import type { Db } from "@jiaoji/db";
@@ -43,6 +43,7 @@ export function createProfileModule(
   options: ServiceOptions & {
     /** 联系方式单独部署时传远程客户端 */
     contacts?: InternalApi<typeof CONTACT_INTERNAL>;
+    materials?: InternalApi<typeof MATERIAL_INTERNAL>;
   } = {},
 ) {
   const service = createProfileService(db, options);

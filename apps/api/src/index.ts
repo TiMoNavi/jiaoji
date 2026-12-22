@@ -9,7 +9,13 @@ import { Redis } from "ioredis";
 import { createErasureConsumers } from "./erasure";
 import { createDb } from "@jiaoji/db";
 import { serve } from "@hono/node-server";
-import { AgeBand, CONTACT_INTERNAL, EVENT_INTERNAL, IDENTITY_INTERNAL } from "@jiaoji/schema";
+import {
+  AgeBand,
+  CONTACT_INTERNAL,
+  MATERIAL_INTERNAL,
+  EVENT_INTERNAL,
+  IDENTITY_INTERNAL,
+} from "@jiaoji/schema";
 import { createIdentityApi, createIdentityReader } from "./account/public";
 import { createEventApi } from "./events/public";
 import { createApp } from "./app";
@@ -24,12 +30,29 @@ import { createContactModule } from "./contacts";
 import { createDbMatchData } from "./match/db-data";
 import { createMatchRuntime } from "./match/runtime";
 import { createMaterialAgentTools, createMaterialModule, createMaterialRuntime } from "./materials";
+import { createMaterialApi } from "./materials/public";
 import type { AgentTool } from "./mcp/gateway";
 
 const port = Number(process.env.API_PORT ?? 4000);
 const db = process.env.DATABASE_URL ? createDb().db : undefined;
 const identity = createIdentityModuleFromEnv();
-const materials = db && process.env.MATERIAL_PARSER_URL ? createMaterialRuntime(db) : undefined;
+// 有服务单独部署时，本进程经内部接口用它
+const internalToken = process.env.INTERNAL_SERVICE_TOKEN
+  ? requireInternalToken(process.env.INTERNAL_SERVICE_TOKEN)
+  : undefined;
+const remoteMaterials = process.env.MATERIAL_SERVICE_URL
+  ? internalClient("material", MATERIAL_INTERNAL, {
+      url: process.env.MATERIAL_SERVICE_URL,
+      token: requireInternalToken(internalToken),
+    })
+  : undefined;
+const materials =
+  db && !remoteMaterials && process.env.MATERIAL_PARSER_URL ? createMaterialRuntime(db) : undefined;
+const materialApi =
+  remoteMaterials ??
+  (db && materials
+    ? createMaterialApi(db, { service: materials.service, identity: createIdentityApi(db) })
+    : undefined);
 const materialOwner = async (userId: string) => {
   const card = db ? await createIdentityReader(db).card(userId) : null;
   const ageBand = AgeBand.safeParse(card?.ageBand);
@@ -38,7 +61,7 @@ const materialOwner = async (userId: string) => {
 
 // 每个模块自己提供工具清单，这里只做汇总。
 const tools: AgentTool[] = [];
-if (db && materials) tools.push(...createMaterialAgentTools(db, materials.service));
+if (materialApi) tools.push(...createMaterialAgentTools(materialApi));
 const objects = createObjectStoreFromEnv();
 const events =
   db && identity && process.env.AUTH_PUBLIC_ORIGIN
@@ -53,9 +76,6 @@ if (events) {
   identity?.onInvite((userId, code) => events.service.join(userId, code));
 }
 // 联系方式单独部署时（contact-service.ts），本进程经内部接口用它，不需要解密密钥。
-const internalToken = process.env.INTERNAL_SERVICE_TOKEN
-  ? requireInternalToken(process.env.INTERNAL_SERVICE_TOKEN)
-  : undefined;
 const remoteContacts = process.env.CONTACT_SERVICE_URL
   ? internalClient("contact", CONTACT_INTERNAL, {
       url: process.env.CONTACT_SERVICE_URL,
@@ -74,12 +94,21 @@ const me =
     : undefined;
 if (db && identity && !me) console.warn("没有配置 CONTACT_ENCRYPTION_KEY，个人主页接口未开启");
 const avatar =
-  db && materials && me && identity && process.env.AUTH_PUBLIC_ORIGIN
+  db && materialApi && me && identity && process.env.AUTH_PUBLIC_ORIGIN
     ? createInterviewAvatar(
         db,
         identity.authenticate,
         new URL(process.env.AUTH_PUBLIC_ORIGIN).origin,
-        async (userId, id) => materials.service.avatarImage(await materialOwner(userId), id),
+        async (userId, id) => {
+          const image = await materialApi.avatarImage({ user_id: userId, id });
+          return {
+            bytes: Buffer.from(image.base64, "base64"),
+            contentType: image.content_type,
+            filename: image.filename ?? null,
+            description: image.description,
+            face_count: image.face_count,
+          };
+        },
         me.setAvatar,
       )
     : undefined;
@@ -95,6 +124,7 @@ const profile =
           defaultEvent: async (userId) => (await events?.service.currentEventId(userId)) ?? null,
           eventContext: async (eventId) => (await events?.service.context(eventId)) ?? null,
           contacts: remoteContacts,
+          materials: remoteMaterials,
         },
       )
     : undefined;
@@ -126,7 +156,11 @@ const agent = db
 // SERVICES 决定这个进程对外开放哪些模块的接口；没设就是全部。
 const selected = enabledServices(process.env.SERVICES);
 // 配了远程联系方式服务，它的接口和消费者就都不归本进程
-const enabled = (name: ServiceName) => selected(name) && !(name === "contact" && remoteContacts);
+const remote: Partial<Record<ServiceName, unknown>> = {
+  contact: remoteContacts,
+  material: remoteMaterials,
+};
+const enabled = (name: ServiceName) => selected(name) && !remote[name];
 const when = <T>(service: ServiceName, value: T): T[] => (enabled(service) ? [value] : []);
 
 const { app } = createApp([
