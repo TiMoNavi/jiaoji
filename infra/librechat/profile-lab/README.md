@@ -11,21 +11,21 @@ LibreChat 渲染不了我们的卡片，所以对话里只看得到工具调用�
 
 ## 启动
 
-依赖主 compose 已经在运行（共用 `jiaoji_default` 网络里的 MongoDB，库名 `JiaojiProfileLab`）。环境变量用主仓库的 `infra/.env`。
+实验台是主 compose（`infra/compose.yaml`）里的 `profile-lab` profile，共用主环境的 MongoDB（库名 `JiaojiProfileLab`），会自动带上材料解析（`clamav` + `parser`）。环境变量用主检出目录的 `infra/.env`，解析凭据用其中的 `MATERIAL_PARSER_TOKEN`。
 
 ```bash
-docker compose -f infra/librechat/profile-lab/compose.yaml --env-file <主仓库>/infra/.env up -d --wait
+pnpm infra --profile profile-lab up -d --wait
 ```
 
 第一次启动时，在本机忽略文件 `infra/librechat/profile-lab/.local/login.json` 里写入 `{"email": "...", "password": "..."}`，然后创建管理员并导入 Skill 与 Agent：
 
 ```bash
-docker exec jiaoji-profile-lab-lab-librechat-1 sh -c 'node config/create-user.js <email> "Profile Lab" lab <password> --email-verified=true </dev/null'
+docker exec jiaoji-lab-librechat-1 sh -c 'node config/create-user.js <email> "Profile Lab" lab <password> --email-verified=true </dev/null'
 docker exec jiaoji-mongodb-1 mongosh --quiet JiaojiProfileLab --eval 'db.users.updateOne({email:"<email>"},{$set:{role:"ADMIN"}})'
-docker exec -e LAB_URL=http://127.0.0.1:3080 jiaoji-profile-lab-lab-librechat-1 node /app/lab/seed.mjs
+docker exec -e LAB_URL=http://127.0.0.1:3080 jiaoji-lab-librechat-1 node /app/lab/seed.mjs
 ```
 
-**改了 SKILL.md 之后**，再跑一次最后那条 `seed.mjs` 就行：它会删除旧版 Skill，重新导入并挂到 Agent 上。Skill 导入时会自动加上 `always-apply: true`，每轮都载入，不依赖模型自己去调用。改了 `mcp.mjs`、`quotes.mjs` 或 `state.mjs` 要重启容器：`docker restart jiaoji-profile-lab-lab-librechat-1`。
+**改了 SKILL.md 之后**，再跑一次最后那条 `seed.mjs` 就行：它会删除旧版 Skill，重新导入并挂到 Agent 上。Skill 导入时会自动加上 `always-apply: true`，每轮都载入，不依赖模型自己去调用。改了 `mcp.mjs`、`quotes.mjs` 或 `state.mjs` 要重启容器：`docker restart jiaoji-lab-librechat-1`。
 
 Docker 跑在远端主机上时，先把端口转发到本机：`ssh -N -L 3081:127.0.0.1:3081 -L 3082:127.0.0.1:3082 <docker 主机>`。
 
@@ -37,8 +37,8 @@ Docker 跑在远端主机上时，先把端口转发到本机：`ssh -N -L 3081:
 也可以不开浏览器，用脚本聊（登录信息从 `.local/login.json` 读，不会打印出来）：
 
 ```bash
-docker exec jiaoji-profile-lab-lab-librechat-1 node /app/lab/chat.mjs new "第一句话"
-docker exec jiaoji-profile-lab-lab-librechat-1 node /app/lab/chat.mjs <conversationId> "接着说"
+docker exec jiaoji-lab-librechat-1 node /app/lab/chat.mjs new "第一句话"
+docker exec jiaoji-lab-librechat-1 node /app/lab/chat.mjs <conversationId> "接着说"
 ```
 
 脚本按前端的显示规则打印：最后一次工具调用之前的文字标成“过程”，之后的才是回复。

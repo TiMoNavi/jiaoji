@@ -81,6 +81,7 @@
 
 ## 交接说明
 
+- **来自 Docker 结构整理（2026-12-21，D56）**：`infra/librechat/profile-lab/compose.yaml` 和 `profile-trial/compose.yaml` 已删除。实验台改为 `pnpm infra --profile profile-lab up -d --wait`，容器名变成 `jiaoji-lab-librechat-1` 等；解析服务改名为 `parser`（实验台 `librechat.yaml` 已改成 `http://parser:4052`），凭据用 `infra/.env` 的 `MATERIAL_PARSER_TOKEN`。隔离试跑见 `infra/README.md`。
 - 2026-12-18：头像更换由访谈发出带照片预览的确认卡，本人点击才会执行；Skill 说明照片理解边界、头像与 cover 的区别和工具调用规则。真实模型读图效果仍需在登录状态下实测。
 
 - 从 [评测工具说明](../../tools/eval-profile/README.md) 复跑，更新样例时复核报告和期望视图。

@@ -4,20 +4,43 @@
 | --- | --- | --- |
 | `compose.yaml`、`postgres/`、`.env.example` | 00 | 本地开发环境：Postgres 16 + pgvector、Redis、SeaweedFS、MongoDB、LibreChat、Logto |
 | `librechat/` | 10 | librechat.yaml、Agent 与 Skill 导入脚本 |
-| `logto/` | 11 | 连接器与应用配置 |
+| `logto/` | 11 | 连接器与应用配置、验证码模拟服务 |
 
 LibreChat 本地联调的模型、画布、Skill 和 MCP 见 [联调指南](librechat/README.md)。
 
 ## 启动
 
+**只有一个 compose 文件** `infra/compose.yaml`（2026-12-21 由原来的 5 个合并而成）。核心服务默认启动，实验台和可选服务按 profile 启用。
+
 ```bash
-sh infra/gen-env.sh               # 生成 infra/.env（含随机的 LibreChat 本地密钥）
-pnpm infra:up
-docker compose -f infra/compose.yaml --env-file infra/.env ps
+sh infra/gen-env.sh               # 生成 infra/.env：所有密钥都是随机值，compose 里不写默认密码
+pnpm infra:up                      # 核心 6 项，等健康检查通过
+pnpm infra ps                      # pnpm infra = docker compose -f infra/compose.yaml --env-file infra/.env
 pnpm db:migrate                    # 需要 DATABASE_URL，见 .env.example
+pnpm infra:down                    # 停掉所有 profile 的容器，数据卷保留
 ```
 
-Windows 上用 Git Bash 运行 `sh infra/gen-env.sh`。本地服务端口绑定到回环地址。SeaweedFS 在启动时创建 `S3_BUCKET`；客户端使用 `S3_ACCESS_KEY_ID`、`S3_SECRET_ACCESS_KEY` 和路径式寻址。
+| profile | 服务 | 用途 |
+| --- | --- | --- |
+| （默认） | postgres、redis、storage、mongodb、librechat、logto | 运行所需的基础设施 |
+| `parser` | clamav、parser | 材料解析；parser 由 `apps/parser/Dockerfile` 构建，端口 4052 |
+| `profile-lab` | lab-librechat（3081）、lab-preview（3082），以及 clamav、parser | [画像实验台](librechat/profile-lab/README.md) |
+| `event-lab` | evlab-librechat（3085）、evlab-api（4100） | [办活动实验台](../tools/eval-event/lab/README.md) |
+| `identity-mock` | verification | [Logto 短信/邮件回调模拟](logto/README.md) |
+
+例：`pnpm infra --profile parser up -d --wait`。
+
+- **联调真实运行时**（原 `librechat/runtime.compose.yaml`）：在 `infra/.env` 里设 `LIBRECHAT_CONFIG_PATH=/app/jiaoji/.local/runtime.yaml` 和 `MCP_SERVICE_KEY`，再 `pnpm infra:up`。
+- **隔离的试跑环境**（原 `librechat/profile-trial`）：同一份 compose 换项目名和端口，数据卷互不相干。复制 [trial.env.example](trial.env.example) 为 `infra/.local/trial.env`，然后：
+
+  ```bash
+  docker compose -f infra/compose.yaml -p jiaoji-trial --env-file infra/.env --env-file infra/.local/trial.env --profile parser up -d --wait
+  ```
+
+- **镜像版本**都已固定（LibreChat v0.8.9、Logto 1.47.0、ClamAV 1.5.5 等），升级时改 compose 里的默认值，或在 `.env` 里覆盖 `*_TAG`。
+- **端口**都只绑 127.0.0.1，可用 `*_PORT` 覆盖。
+
+Windows 上用 Git Bash 运行 `sh infra/gen-env.sh`。SeaweedFS 在启动时创建 `S3_BUCKET`；客户端使用 `S3_ACCESS_KEY_ID`、`S3_SECRET_ACCESS_KEY` 和路径式寻址。
 
 不需要 Docker 的测试（迁移、模拟 API）用 PGlite 和 MSW，`pnpm check` 即可。
 

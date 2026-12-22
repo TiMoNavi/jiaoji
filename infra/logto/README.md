@@ -4,21 +4,21 @@
 
 ## 本机手机号和邮箱联调
 
-独立的开发栈发布 `3311` 和 `3312` 到宿主机回环地址，使用单独的数据库。原有 `jiaoji` Compose 可以继续运行。短信和邮件回调只在开发栈的容器网络内可访问。
+2026-12-21 起不再有独立的 Logto 开发栈（原 `compose.dev.yaml`）。用主 compose 里的 Logto（`3001`，管理台 `3002`），再启用模拟投递服务 `verification`。短信和邮件回调只在 compose 网络内可访问。
 
-```powershell
-docker compose -f infra/logto/compose.dev.yaml up -d --wait
+```bash
+pnpm infra:up --profile identity-mock
 ```
 
-1. 打开 [Logto 管理台](http://localhost:3312) 并完成管理员初始化。
+1. 打开 [Logto 管理台](http://localhost:3002) 并完成管理员初始化。
 2. 在「应用」中新建传统 Web 应用。把 `http://localhost:4000/api/auth/callback` 加进回调白名单。
 3. 在「连接器」中添加 HTTP SMS 和 HTTP Email。SMS 的 `endpoint` 用 `http://verification:8080/sms`，Email 用 `http://verification:8080/email`。模拟投递服务在容器日志中提供验证码。
 4. 在「登录体验」里启用手机号验证码和邮箱验证码，注册要求验证相应标识。Logto 执行发送与验证码尝试限制，本地模拟服务对每个收件地址每 60 秒接受一次发送。
 5. 将 [环境字段](.env.example) 加到本地 API 环境。使用第 2 步的应用 ID 和密钥。通过 `node -p "require('node:crypto').randomBytes(32).toString('hex')"` 生成并持久保存 `IDENTITY_HASH_KEY`。三个政策变量填写用户实际看到的政策版本。
 6. 运行业务库增量迁移，启动 API，打开 [本地登录](http://localhost:4000/api/auth/login)。
 
-```powershell
-docker compose -f infra/logto/compose.dev.yaml logs --tail 20 verification
+```bash
+docker compose -f infra/compose.yaml --env-file infra/.env logs --tail 20 verification
 ```
 
 完成 Logto 验证后，首次登录进入注册补全页。回访登录复用账号，`GET /api/account/me` 返回项目用户 UUID。HTTP 登录和非 Secure Cookie 仅适用于开发环境的回环地址。

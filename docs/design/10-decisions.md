@@ -379,3 +379,11 @@ Tailwind CSS 和 Turbopack CSS loader 使用 4.3。基础组件沿用 Radix Vega
 - 事实字段继续要求活动主办方在本对话明确说过并由服务端核对原话。AI 文案仍遵从 D31。已发布修改不触发再次发布。
 - 主办方可在活动表单或对话预览上传、替换、移除海报背景。图片放入私有对象存储，公开海报经活动邀请码读取，未发布活动只能由主办方读取。海报下载内嵌背景图，保留现有文字与二维码。
 - 这项能力限于回答活动相关问题和维护活动内容，不扩展成策划案、筹备清单或会议纪要管理。
+
+## D56 本地 Docker 环境收成一份 compose（2026-12-21，用户指示）
+
+- `infra/compose.yaml` 是唯一的 compose 文件。核心 6 项默认启动；材料解析（`parser`）、画像实验台（`profile-lab`）、办活动实验台（`event-lab`）、Logto 回调模拟（`identity-mock`）改为 profile。删除 `infra/librechat/profile-lab/compose.yaml`、`infra/librechat/profile-trial/compose.yaml`、`infra/librechat/runtime.compose.yaml`、`infra/logto/compose.dev.yaml`、`tools/eval-event/lab/compose.yaml`。
+- 原因：同时存在 3 套 Postgres、3 套 Mongo、2 套 LibreChat、2 套 Logto，启动顺序要靠人记（外部网络 `jiaoji_default`、试跑栈依赖实验台先构建解析镜像），版本有的用 `latest` 有的固定 sha。
+- 隔离试跑改为同一份 compose 换项目名（`-p jiaoji-trial`）和端口（`infra/trial.env.example`）；运行时配置改为 `.env` 里的 `LIBRECHAT_CONFIG_PATH`、`MCP_SERVICE_KEY`；Logto 开发不再单独起库，用主 Logto 加 `verification`。
+- compose 不写默认密码，核心服务缺值报错；`gen-env.sh` 为所有密钥生成随机值。镜像固定版本：LibreChat v0.8.9、Logto 1.47.0、ClamAV 1.5.5。
+- `apps/parser/Dockerfile` 是第一个应用镜像。api、worker、web 的镜像和生产部署方式（托管服务还是单机）尚未决定。

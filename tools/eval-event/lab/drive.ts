@@ -2,7 +2,7 @@
  * 在办活动实验台里跑评测：模拟主办方（DeepSeek）通过真实 API → LibreChat Agent（DeepSeek + Skill + 工具）对话，
  * 最后读数据库里的草稿，用同一套检查打分。在 evlab-api 容器里运行，用法见 README.md。
  *
- *   docker exec jiaoji-event-lab-evlab-api-1 node_modules/.bin/tsx tools/eval-event/lab/drive.ts [--case casual] [--runs 2]
+ *   docker exec jiaoji-evlab-api-1 node_modules/.bin/tsx tools/eval-event/lab/drive.ts [--case casual] [--runs 2]
  */
 import { randomUUID } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
