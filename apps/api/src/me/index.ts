@@ -13,7 +13,6 @@ import {
   eventMembers,
   identities,
   onboardingProfiles,
-  profileSnapshots,
   userAvatars,
   users,
 } from "@jiaoji/db";
@@ -23,7 +22,6 @@ import {
   DisplayNameInput,
   Handle,
   MAX_CONTACTS,
-  MAX_PROFILE_BYTES,
   checkContactValue,
   Uuid,
 } from "@jiaoji/schema";
@@ -52,16 +50,6 @@ function imageType(bytes: Uint8Array) {
   return null;
 }
 
-/** 画像里所有文字里的联系方式换成占位符（联系方式只放在“联系方式”里） */
-function scrub(value: unknown): unknown {
-  if (typeof value === "string") return redactContacts(value).text;
-  if (Array.isArray(value)) return value.map(scrub);
-  if (value && typeof value === "object")
-    return Object.fromEntries(Object.entries(value).map(([key, inner]) => [key, scrub(inner)]));
-  return value;
-}
-
-const profileInput = z.object({ data: z.record(z.string(), z.unknown()) });
 const onboardingInput = z.object({
   name: z.string().trim().min(1).max(40),
   role: z.string().trim().min(1).max(160),
@@ -190,12 +178,7 @@ export function createMeModule(
       .select({ updatedAt: userAvatars.updatedAt })
       .from(userAvatars)
       .where(eq(userAvatars.userId, userId));
-    const [snapshot] = await db
-      .select({ publishedAt: profileSnapshots.publishedAt })
-      .from(profileSnapshots)
-      .where(eq(profileSnapshots.userId, userId));
     const publishedAt = await publicationDate(db, userId);
-    const publishedDate = publishedAt === undefined ? (snapshot?.publishedAt ?? null) : publishedAt;
     return {
       id: user.id,
       handle: user.handle,
@@ -206,7 +189,7 @@ export function createMeModule(
       has_avatar: Boolean(avatar),
       avatar_version: avatar?.updatedAt.getTime() ?? null,
       share_path: user.handle ? `/p/${user.handle}` : null,
-      profile_published_at: publishedDate?.toISOString() ?? null,
+      profile_published_at: publishedAt?.toISOString() ?? null,
     };
   }
 
@@ -276,15 +259,6 @@ export function createMeModule(
         maxSize: CONTACT_QR_LIMIT,
         onError: () => {
           throw new AppError("payload_too_large", "二维码图片不能超过 1MB");
-        },
-      }),
-    );
-    api.use(
-      "/me/profile",
-      bodyLimit({
-        maxSize: MAX_PROFILE_BYTES + 4096,
-        onError: () => {
-          throw new AppError("payload_too_large", "画像内容太大了");
         },
       }),
     );
@@ -479,42 +453,10 @@ export function createMeModule(
       return c.body(null, 204);
     });
 
-    // ---- 画像快照 ----
-    api.get("/me/profile", async (c) => {
-      const userId = await signedIn(c);
-      const [row] = await db
-        .select()
-        .from(profileSnapshots)
-        .where(eq(profileSnapshots.userId, userId));
-      return c.json({
-        profile: row?.data ?? null,
-        published_at: row?.publishedAt.toISOString() ?? null,
-      });
-    });
-    api.put("/me/profile", async (c) => {
-      const userId = await writer(c);
-      const { data } = await json(c, profileInput);
-      const clean = scrub(data) as Record<string, unknown>;
-      if (JSON.stringify(clean).length > MAX_PROFILE_BYTES)
-        throw new AppError("payload_too_large", "画像内容太大了");
-      const now = clock();
-      const [current] = await db
-        .select({ version: profileSnapshots.version })
-        .from(profileSnapshots)
-        .where(eq(profileSnapshots.userId, userId));
-      const values = { data: clean, version: (current?.version ?? 0) + 1, publishedAt: now };
-      await db
-        .insert(profileSnapshots)
-        .values({ userId, ...values })
-        .onConflictDoUpdate({ target: profileSnapshots.userId, set: values });
-      return c.json(await home(userId));
-    });
+    // 取消发布。读写已发布画像走 profile 模块。
     api.delete("/me/profile", async (c) => {
       const userId = await writer(c);
-      await db.transaction(async (tx) => {
-        await unpublish(tx as unknown as Db, userId);
-        await tx.delete(profileSnapshots).where(eq(profileSnapshots.userId, userId));
-      });
+      await db.transaction(async (tx) => unpublish(tx as unknown as Db, userId));
       return c.json(await home(userId));
     });
 
@@ -525,10 +467,6 @@ export function createMeModule(
       if (!(await canSee(viewer, owner))) throw new AppError("not_found", "没有这个主页");
       const isOwner = viewer === owner.id;
       const publishedAt = await publicationDate(db, owner.id);
-      const [snapshot] = await db
-        .select()
-        .from(profileSnapshots)
-        .where(eq(profileSnapshots.userId, owner.id));
       const [avatar] = await db
         .select({ updatedAt: userAvatars.updatedAt })
         .from(userAvatars)
@@ -562,9 +500,7 @@ export function createMeModule(
         display_name: owner.displayName,
         has_avatar: Boolean(avatar),
         avatar_version: avatar?.updatedAt.getTime() ?? null,
-        profile: publishedAt === undefined ? (snapshot?.data ?? null) : null,
-        published_at:
-          (publishedAt === undefined ? snapshot?.publishedAt : publishedAt)?.toISOString() ?? null,
+        published_at: publishedAt?.toISOString() ?? null,
         contacts: visible,
         is_owner: isOwner,
       } satisfies PublicProfile);

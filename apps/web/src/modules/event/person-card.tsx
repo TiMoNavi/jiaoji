@@ -2,24 +2,31 @@
 
 /**
  * 点开一个人的简卡：头像、名字、一句话、标签、能给什么、想找什么，再给一个去完整主页的入口。
- * 内容读 GET /profiles/{handle}（本人发布过的画像，按访问者的身份裁剪）。
+ * 内容读 GET /profiles/{handle}/page（本人发布过的画像，按访问者的身份裁剪）。
  * 这里不显示联系方式：交换联系方式只能由本人在界面上点击，不在活动主页上露出。
  */
-import type { EventPerson, PublicProfile } from "@jiaoji/schema";
+import type { EventPerson, ProfileData } from "@jiaoji/schema";
 import { useEffect, useRef, useState } from "react";
-import { avatarUrl } from "@/lib/me";
 import { api } from "./api";
 import { avatarStyle, avatarText } from "./avatar";
 
-type Snapshot = {
-  role?: string;
-  tags?: string[];
-  opening?: string;
-  offers?: string[];
-  seeking?: string;
-};
+type Loaded = { state: "loading" } | { state: "none" } | { state: "ready"; page: ProfileData };
 
-type Loaded = { state: "loading" } | { state: "none" } | { state: "ready"; profile: PublicProfile };
+/** 从发布页的事实里取简卡要显示的几项 */
+function summarize(page: ProfileData) {
+  const of = (block: string) => page.facts.filter((f) => f.block === block).map((f) => f.text);
+  return {
+    tagline: of("cover")[0],
+    tags: page.facts.flatMap((f) => {
+      const data = f.data as { kind?: string; tags?: unknown };
+      return data.kind === "tags" && Array.isArray(data.tags)
+        ? data.tags.filter((t): t is string => typeof t === "string")
+        : [];
+    }),
+    offers: of("offers"),
+    seeking: of("seeking")[0],
+  };
+}
 
 export function PersonCard({
   person,
@@ -45,8 +52,8 @@ export function PersonCard({
     }
     setLoaded({ state: "loading" });
     let current = true;
-    api<PublicProfile>(`/profiles/${encodeURIComponent(person.handle)}`).then(
-      (profile) => current && setLoaded({ state: "ready", profile }),
+    api<{ profile: ProfileData }>(`/profiles/${encodeURIComponent(person.handle)}/page`).then(
+      ({ profile }) => current && setLoaded({ state: "ready", page: profile }),
       () => current && setLoaded({ state: "none" }),
     );
     return () => {
@@ -54,10 +61,10 @@ export function PersonCard({
     };
   }, [person]);
 
-  const profile = loaded.state === "ready" ? loaded.profile : null;
-  const snapshot = (profile?.profile ?? null) as Snapshot | null;
+  const page = loaded.state === "ready" ? loaded.page : null;
+  const summary = page ? summarize(page) : null;
   const name = person?.display_name ?? "";
-  const photo = profile ? avatarUrl(profile.handle, profile.avatar_version) : undefined;
+  const photo = page?.owner.avatar?.src;
 
   return (
     <dialog
@@ -88,7 +95,7 @@ export function PersonCard({
                 {name}
                 {person.role === "organizer" && <small>主办方</small>}
               </h3>
-              {snapshot?.role && <p>{snapshot.role}</p>}
+              {summary?.tagline && <p>{summary.tagline}</p>}
             </div>
           </header>
 
@@ -96,34 +103,29 @@ export function PersonCard({
           {loaded.state === "none" && (
             <p className="ev-person-note">TA 还没有公开的画像主页，现在只能看到名字。</p>
           )}
-          {profile && !snapshot && (
-            <p className="ev-person-note">TA 还没有发布画像，现在只能看到名字。</p>
-          )}
-
-          {snapshot && (
+          {summary && (
             <div className="ev-person-body">
-              {snapshot.tags && snapshot.tags.length > 0 && (
+              {summary.tags.length > 0 && (
                 <ul className="ev-person-tags" aria-label="标签">
-                  {snapshot.tags.slice(0, 5).map((tag) => (
+                  {summary.tags.slice(0, 5).map((tag) => (
                     <li key={tag}>{tag}</li>
                   ))}
                 </ul>
               )}
-              {snapshot.opening && <p className="ev-person-opening">{snapshot.opening}</p>}
-              {snapshot.offers && snapshot.offers.length > 0 && (
+              {summary.offers.length > 0 && (
                 <section>
                   <h4>能给</h4>
                   <ul>
-                    {snapshot.offers.slice(0, 3).map((offer) => (
+                    {summary.offers.slice(0, 3).map((offer) => (
                       <li key={offer}>{offer}</li>
                     ))}
                   </ul>
                 </section>
               )}
-              {snapshot.seeking && (
+              {summary.seeking && (
                 <section>
                   <h4>想找</h4>
-                  <p>{snapshot.seeking}</p>
+                  <p>{summary.seeking}</p>
                 </section>
               )}
             </div>

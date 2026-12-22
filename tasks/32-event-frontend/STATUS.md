@@ -61,3 +61,8 @@
   - 已知：`my-events.tsx` 有一个 main 上原有的 lint 错误（`describeTime` 未使用），不在本次改动里。
 - 2026-12-12：活动主页重排（决定 D50）：海报和基本信息一块，下面切换条「广场 / 成员 / 活动 / 相册」。新增 `plaza.tsx`（发帖、图片、评论、点赞、置顶、删除）、`album.tsx`、`lightbox.tsx`、`plaza-api.ts`（图片压缩上传）、`plaza.css`；`event-tabs.tsx` 改为四区。入场成员默认落在广场，访客默认落在“活动”。`PublicEvent.viewer.event_id` 现在对入场成员也给出。
 - 2026-12-12：（D51）广场重做：`post-card.tsx`（长帖收起、菜单：编辑/置顶/删除、评论）、`post-editor.tsx`（发帖/编辑弹层，手机整屏、电脑居中，多选/拖入/粘贴图片，新帖本机草稿）、`post-detail.tsx`（详情弹层）、`plaza.tsx`（筛选 全部/公告/我的）。`event-tabs.tsx` 改为注册表驱动（`SECTIONS`），按 `event.settings` 隐藏被关掉的板块；管理页新增“活动主页的板块”设置。
+
+## 2026-12-22 画像只留一套发布数据（13 的 M1）
+
+- `profile_snapshots` 停止读写；`GET/PUT /me/profile` 和 `PublicProfile.profile` 已删除。“有没有画像”只看 `profile_heads.published_pub_no`。
+- 活动成员简卡改读 `/profiles/{handle}/page`。

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { eventProfiles, outbox, profileSnapshots, users } from "@jiaoji/db";
+import { eventProfiles, outbox, profileHeads, users } from "@jiaoji/db";
 import type { Db } from "@jiaoji/db";
 import { createTestDb } from "@jiaoji/db/testing";
 import {
@@ -418,7 +418,9 @@ describe("活动", () => {
     expect(managed.status).toBe(200);
     const managedItems = (await managed.json()) as { items: Array<{ has_profile: boolean }> };
     expect(managedItems.items.every((item) => !item.has_profile)).toBe(true);
-    await db.insert(profileSnapshots).values({ userId: adult, data: {} });
+    await db
+      .insert(profileHeads)
+      .values({ userId: adult, scope: "global", draftLayoutRev: 1, publishedPubNo: 1 });
     expect(
       (await people(adult)).items.find((item) => item.display_name === "成年成员")?.has_profile,
     ).toBe(true);

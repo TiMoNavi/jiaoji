@@ -59,3 +59,8 @@
 - 完整流程测试：`apps/api/test/event-lifecycle.test.ts`（7 项，建活动 → BCDE 加入、做画像、B 中途更新、推荐、广场 → 结束后各项）；真实 LibreChat + DeepSeek 上的 `tools/profile-trial/lifecycle.ts` 跑出 35/36 项通过，唯一没过的是曝光控制（同一个人每小时最多被推荐 3 次）拦下了第 4 次，是设计行为，已改成说明。
 - 顺手修了：广场发帖在真实 Postgres 上 500（限流查询把 `Date` 直接塞进原始 SQL，postgres-js 不认，内存库认，所以单元测试没发现）；画像服务在事务里去查活动服务，并发多了连接池会互相等死，改为事务外先取（`prefetchLens`）。
 - 建议：广场相关的集成测试最好也跑一遍真实 Postgres（目前只有内存库）。
+
+## 2026-12-22 画像只留一套发布数据（13 的 M1）
+
+- `profile_snapshots` 停止读写；`GET/PUT /me/profile` 和 `PublicProfile.profile` 已删除。“有没有画像”只看 `profile_heads.published_pub_no`。
+- 活动成员简卡改读 `/profiles/{handle}/page`。

@@ -5,7 +5,6 @@ import {
   contactGrants,
   eventMembers,
   events,
-  profileSnapshots,
   userAvatars,
   users,
 } from "@jiaoji/db";
@@ -59,10 +58,6 @@ describe("介绍请求", () => {
       { eventId, userId: requester, state: "active" },
       { eventId, userId: target, state: "active" },
     ]);
-    await db.insert(profileSnapshots).values({
-      userId: requester,
-      data: { name: "小林", role: "产品运营", tags: ["访谈"], opening: "喜欢跑用户现场" },
-    });
     await db.insert(userAvatars).values({
       userId: requester,
       contentType: "image/jpeg",

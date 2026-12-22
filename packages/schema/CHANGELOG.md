@@ -2,6 +2,7 @@
 
 ## 未发布
 
+- 2026-12-22 画像只留一套发布数据（`publications`）。删除 `PublicProfile.profile`、`MAX_PROFILE_BYTES` 和接口 `GET/PUT /me/profile`；页面内容读 `GET /profiles/{handle}/page`。`DELETE /me/profile`（取消发布）不变。表 `profile_snapshots` 停止读写，数据暂时保留。
 - 2026-12-22 数据库新增 `processed_events`（领域事件消费去重）。新包 `@jiaoji/service-kit` 负责把 `outbox` 投递到 Redis Streams 和按消费组消费；事件的 topic 与 payload 不变。
 - 2026-12-20 推荐简卡增加可选的 `PersonBrief.page`，供界面显示封面和关于我。REST 详情增加可选的 `PersonDetail.page`，返回读者有权查看的发布画像。MCP 工具输出不包含这两个页面字段。
 

@@ -1,8 +1,8 @@
 /**
- * 个人主页：头像和已发布的画像快照。
+ * 个人主页：头像。
  *
- * 画像快照是画像服务（任务 21）接入前的过渡：本人在主页点“发布”时，把渲染画像用的那份数据整份存下来，
- * 别人打开 /p/{handle} 看到的就是它。画像服务做好后由事实和版式组装的视图取代，这张表可以删。
+ * profile_snapshots 是任务 21 之前的旧发布数据，2026-12-22 起代码不再读写（已发布画像只看
+ * publications）。表和数据先保留，确认不需要后另开迁移删除。
  */
 import { integer, jsonb, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
 import { bytea } from "./_types";
