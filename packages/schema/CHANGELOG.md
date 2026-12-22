@@ -2,6 +2,7 @@
 
 ## 未发布
 
+- 2026-12-22 数据库新增 `processed_events`（领域事件消费去重）。新包 `@jiaoji/service-kit` 负责把 `outbox` 投递到 Redis Streams 和按消费组消费；事件的 topic 与 payload 不变。
 - 2026-12-20 推荐简卡增加可选的 `PersonBrief.page`，供界面显示封面和关于我。REST 详情增加可选的 `PersonDetail.page`，返回读者有权查看的发布画像。MCP 工具输出不包含这两个页面字段。
 
 - 2026-12-18 画像访谈新增 `ui.confirm_avatar` 指令。头像工具只展示照片和确认卡，本人点击后才替换账号头像。

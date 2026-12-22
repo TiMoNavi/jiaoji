@@ -1,0 +1,24 @@
+{
+  "name": "@jiaoji/service-kit",
+  "version": "0.1.0",
+  "private": true,
+  "description": "各服务共用的技术能力，不放业务规则（13 第 9 节）。目前只有领域事件的投递与消费。",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@jiaoji/db": "workspace:*",
+    "@jiaoji/schema": "workspace:*",
+    "drizzle-orm": "^0.45.4",
+    "ioredis": "^6.1.1"
+  },
+  "devDependencies": {
+    "typescript": "~6.0.3",
+    "vitest": "^4.1.12"
+  }
+}

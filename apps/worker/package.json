@@ -6,11 +6,13 @@
   "type": "module",
   "scripts": {
     "dev": "tsx watch src/index.ts",
+    "start": "tsx src/index.ts",
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
     "@jiaoji/db": "workspace:*",
     "@jiaoji/schema": "workspace:*",
+    "@jiaoji/service-kit": "workspace:*",
     "bullmq": "^6.7.13",
     "ioredis": "^6.1.1"
   },

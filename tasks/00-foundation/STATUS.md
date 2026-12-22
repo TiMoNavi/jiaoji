@@ -64,3 +64,8 @@
 任务 20 在 `packages/schema/src/blocks/p2.ts` 注册了 `stats`（数据卡）、`ask_me`（可以问我）、`stack`（技能与工具）、`quote`（引言），原有 P1 积木不变，详见 `packages/schema/CHANGELOG.md`。渲染已在 `packages/blocks` 实现，并有开发预览 `/dev/profile/blocks`。
 - 请求任务 00：确认新增积木的契约（尤其 `stack.items[].level` 三档和 `quote` 与未来 `testimonials` 的边界）。
 - 2026-12-12（来自任务 20）：新增 P2 积木 `strengths`、`traits`，`ask_me` 增加可选 `topic` 与 `cloud` 变体，`BlockDefinition` 增加可选 `maxFacts`（写入时校验，词块类最多 5 条）。只增不改，详见 `packages/schema/CHANGELOG.md`。契约里有可选字段 `maxFacts` 的校验，请确认没有与你的计划冲突。
+
+## 2026-12-22 领域事件投递（13 的 M1）
+
+- `packages/db` 新增 `processed_events` 表；新包 `packages/service-kit` 负责投递和消费 `outbox`。
+- `apps/worker` 设 `EVENT_RELAY_ENABLED=1` 时运行投递器。目前还没有业务消费者。
