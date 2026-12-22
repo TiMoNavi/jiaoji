@@ -1,0 +1,18 @@
+# 镜像里只要源码和依赖清单；密钥、参考素材和个人文件一律不进构建上下文
+**
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!tsconfig.base.json
+!apps/**
+!packages/**
+!mocks/**
+!skills/**
+apps/parser/**
+**/node_modules
+**/.next*
+**/dist
+**/.turbo
+**/.env*
+**/.local
+**/test

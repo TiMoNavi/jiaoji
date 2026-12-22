@@ -1,3 +1,4 @@
+import { enabledServices, type ServiceName } from "./services";
 import { runLoop } from "@jiaoji/service-kit";
 import { Redis } from "ioredis";
 import { createErasureConsumers } from "./erasure";
@@ -97,16 +98,20 @@ if (match) tools.push(...match.tools);
 const agent = db
   ? await createAgentRuntime(db, identity?.authenticate, process.env, tools)
   : undefined;
+// SERVICES 决定这个进程对外开放哪些模块的接口；没设就是全部。
+const enabled = enabledServices(process.env.SERVICES);
+const when = <T>(service: ServiceName, value: T): T[] => (enabled(service) ? [value] : []);
+
 const { app } = createApp([
-  ...(identity ? [identity.register] : []),
-  ...(events ? [events.register] : []),
-  ...(me ? [me.register] : []),
-  ...(avatar ? [avatar.register] : []),
-  ...(profile ? [profile.register] : []),
-  ...(contacts ? [contacts] : []),
-  ...(agent ? [agent.register] : []),
-  ...(match ? [match.register] : []),
-  ...(materials && identity
+  ...(identity ? when("identity", identity.register) : []),
+  ...(events ? when("event", events.register) : []),
+  ...(me ? when("me", me.register) : []),
+  ...(avatar ? when("me", avatar.register) : []),
+  ...(profile ? when("profile", profile.register) : []),
+  ...(contacts ? when("contact", contacts) : []),
+  ...(agent ? when("agent", agent.register) : []),
+  ...(match ? when("match", match.register) : []),
+  ...(materials && identity && enabled("material")
     ? [
         createMaterialModule(materials.service, async (request) => {
           const userId = await identity.authenticate(request);
@@ -115,7 +120,7 @@ const { app } = createApp([
       ]
     : []),
 ]);
-if (agent) app.route("/mcp", agent.gateway);
+if (agent && enabled("agent")) app.route("/mcp", agent.gateway);
 serve({ fetch: app.fetch, port, hostname: process.env.API_HOST ?? "127.0.0.1" }, (info) => {
   console.info(`api 已启动：http://localhost:${info.port}`);
 });
@@ -129,6 +134,7 @@ if (process.env.EVENT_CONSUMERS_ENABLED === "1") {
     redis,
     materials: materials?.storage ?? null,
     objects: objects ?? null,
+    enabled,
   });
   for (const consumer of consumers) {
     await consumer.ensureGroup();

@@ -11,6 +11,7 @@ import { eraseContacts } from "./contacts/public";
 import { eraseEventContent } from "./events/public";
 import { eraseMaterials } from "./materials/public";
 import { eraseProfile } from "./profile/public";
+import type { ServiceName } from "./services";
 
 export interface ErasureStorage {
   /** 材料的私有桶；没有材料功能的环境传 null */
@@ -40,10 +41,19 @@ export function erasers({ materials, objects }: ErasureStorage) {
 }
 
 export function createErasureConsumers(
-  options: { db: Db; redis: Redis; stream?: string } & ErasureStorage,
+  options: {
+    db: Db;
+    redis: Redis;
+    stream?: string;
+    /** 只跑本进程开启的模块的消费者 */
+    enabled?: (service: ServiceName) => boolean;
+  } & ErasureStorage,
 ) {
-  const { db, redis, stream } = options;
-  return Object.entries(erasers(options)).map(([name, erase]) =>
+  const { db, redis, stream, enabled = () => true } = options;
+  const mine = Object.entries(erasers(options)).filter(([name]) =>
+    enabled(name.replace("-erase", "") as ServiceName),
+  );
+  return mine.map(([name, erase]) =>
     createConsumer({
       db,
       redis,
