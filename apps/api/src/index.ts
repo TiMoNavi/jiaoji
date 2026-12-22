@@ -1,7 +1,7 @@
-import { createDb, users } from "@jiaoji/db";
+import { createDb } from "@jiaoji/db";
 import { serve } from "@hono/node-server";
-import { AgeBand, MATERIAL_TOOLS, toJsonSchema, toMcpToolName } from "@jiaoji/schema";
-import { eq } from "drizzle-orm";
+import { AgeBand } from "@jiaoji/schema";
+import { createIdentityReader } from "./account/public";
 import { createApp } from "./app";
 import { createInterviewAvatar } from "./me/interview-avatar";
 import { createAgentRuntime } from "./agent";
@@ -13,40 +13,22 @@ import { createProfileModule } from "./profile";
 import { createContactModule } from "./contacts";
 import { createDbMatchData } from "./match/db-data";
 import { createMatchRuntime } from "./match/runtime";
-import { createMaterialModule, createMaterialRuntime, createMaterialTools } from "./materials";
+import { createMaterialAgentTools, createMaterialModule, createMaterialRuntime } from "./materials";
 import type { AgentTool } from "./mcp/gateway";
 
 const port = Number(process.env.API_PORT ?? 4000);
 const db = process.env.DATABASE_URL ? createDb().db : undefined;
 const identity = createIdentityModuleFromEnv();
 const materials = db && process.env.MATERIAL_PARSER_URL ? createMaterialRuntime(db) : undefined;
-const materialHandlers = materials ? createMaterialTools(materials.service) : undefined;
-
-async function materialOwner(userId: string) {
-  const [row] = db
-    ? await db.select({ ageBand: users.ageBand }).from(users).where(eq(users.id, userId))
-    : [];
-  const ageBand = AgeBand.safeParse(row?.ageBand);
+const materialOwner = async (userId: string) => {
+  const card = db ? await createIdentityReader(db).card(userId) : null;
+  const ageBand = AgeBand.safeParse(card?.ageBand);
   return { userId, ageBand: ageBand.success ? ageBand.data : undefined };
-}
+};
 
+// 每个模块自己提供工具清单，这里只做汇总。
 const tools: AgentTool[] = [];
-if (materialHandlers) {
-  for (const contract of MATERIAL_TOOLS) {
-    const handler = materialHandlers[contract.name as keyof typeof materialHandlers];
-    if (!handler) continue;
-    tools.push({
-      namespace: contract.namespace,
-      auditName: contract.name,
-      definition: {
-        name: toMcpToolName(contract.name),
-        description: contract.description,
-        inputSchema: { ...toJsonSchema(contract.input, "input"), type: "object" },
-      },
-      run: async ({ userId }, input) => handler(await materialOwner(userId), input),
-    });
-  }
-}
+if (db && materials) tools.push(...createMaterialAgentTools(db, materials.service));
 const events =
   db && identity && process.env.AUTH_PUBLIC_ORIGIN
     ? createEventModule(db, identity.authenticate, new URL(process.env.AUTH_PUBLIC_ORIGIN).origin, {

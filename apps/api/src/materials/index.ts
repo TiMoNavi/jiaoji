@@ -1,3 +1,7 @@
+import { createIdentityReader } from "../account/public";
+import { agentTool } from "../mcp/tool";
+import type { AgentTool } from "../mcp/gateway";
+import { AgeBand, MATERIAL_TOOLS } from "@jiaoji/schema";
 import { createDb } from "@jiaoji/db";
 import type { Db } from "@jiaoji/db";
 import {
@@ -228,4 +232,20 @@ export function createMaterialTools(service: MaterialService) {
       });
     },
   };
+}
+
+/** 挂到工具网关上的材料工具。年龄段每次现查，账号状态变化立即生效。 */
+export function createMaterialAgentTools(db: Db, service: MaterialService): AgentTool[] {
+  const handlers = createMaterialTools(service);
+  const identity = createIdentityReader(db);
+  const ownerOf = async (userId: string): Promise<MaterialOwner> => {
+    const ageBand = AgeBand.safeParse((await identity.card(userId))?.ageBand);
+    return { userId, ageBand: ageBand.success ? ageBand.data : undefined };
+  };
+  return MATERIAL_TOOLS.flatMap((contract) => {
+    const handler = handlers[contract.name as keyof typeof handlers];
+    return handler
+      ? [agentTool(contract, async ({ userId }, input) => handler(await ownerOf(userId), input))]
+      : [];
+  });
 }

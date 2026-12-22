@@ -27,11 +27,14 @@ import { createMatchRuntime } from "../src/match/runtime";
 import { createContactModule } from "../src/contacts";
 import { createMeModule } from "../src/me";
 import { createProfileModule } from "../src/profile";
-import { createMaterialModule, createMaterialRuntime, createMaterialTools } from "../src/materials";
+import {
+  createMaterialAgentTools,
+  createMaterialModule,
+  createMaterialRuntime,
+} from "../src/materials";
 import { startMaterialWorker } from "../../worker/src/materials";
-import { AgeBand, MATERIAL_TOOLS, toJsonSchema, toMcpToolName } from "@jiaoji/schema";
+import { AgeBand } from "@jiaoji/schema";
 import { users } from "@jiaoji/db";
-import type { AgentTool } from "../src/mcp/gateway";
 import { createDrafterFromEnv, createEventModule } from "../src/events";
 import { createMemoryObjectStore, createObjectStoreFromEnv } from "../src/storage";
 import type { EventDrafter } from "../src/events/draft";
@@ -128,23 +131,8 @@ async function materialOwner(userId: string) {
   return { userId, ageBand: ageBand.success ? ageBand.data : undefined };
 }
 const materials = real && process.env.MATERIAL_PARSER_URL ? createMaterialRuntime(db) : undefined;
-const materialTools: AgentTool[] = [];
+const materialTools = materials ? createMaterialAgentTools(db, materials.service) : [];
 if (materials) {
-  const handlers = createMaterialTools(materials.service);
-  for (const contract of MATERIAL_TOOLS) {
-    const handler = handlers[contract.name as keyof typeof handlers];
-    if (!handler) continue;
-    materialTools.push({
-      namespace: contract.namespace,
-      auditName: contract.name,
-      definition: {
-        name: toMcpToolName(contract.name),
-        description: contract.description,
-        inputSchema: { ...toJsonSchema(contract.input, "input"), type: "object" as const },
-      },
-      run: async ({ userId }, input) => handler(await materialOwner(userId), input),
-    });
-  }
   startMaterialWorker(process.env);
 }
 
