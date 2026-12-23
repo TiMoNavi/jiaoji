@@ -38,6 +38,17 @@ export const MATERIAL_SERVICE_TABLES = [
   "processed_events",
 ] as const;
 
+/** 对话服务进程的角色：对话、消息和用量记录 */
+export const AGENT_ROLE = "jiaoji_agent";
+
+export const AGENT_SERVICE_TABLES = [
+  "conversations",
+  "messages",
+  "agent_runs",
+  "tool_calls",
+  "processed_events",
+] as const;
+
 const createRole = (role: string) => `DO $$ BEGIN
      IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '${role}') THEN
        CREATE ROLE ${role} NOLOGIN;
@@ -59,4 +70,8 @@ export const roleStatements: string[] = [
   `GRANT SELECT, INSERT, UPDATE, DELETE ON ${MATERIAL_SERVICE_TABLES.join(", ")} TO ${MATERIAL_ROLE}`,
   `GRANT INSERT ON outbox TO ${MATERIAL_ROLE}`,
   `GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO ${MATERIAL_ROLE}`,
+  createRole(AGENT_ROLE),
+  `GRANT USAGE ON SCHEMA public TO ${AGENT_ROLE}`,
+  `GRANT SELECT, INSERT, UPDATE, DELETE ON ${AGENT_SERVICE_TABLES.join(", ")} TO ${AGENT_ROLE}`,
+  `GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO ${AGENT_ROLE}`,
 ];

@@ -2,6 +2,7 @@
 
 ## 未发布
 
+- 2026-12-22 内部接口契约增加 `AGENT_INTERNAL`（对话读写）和 `TOOL_INTERNAL`（跨进程的 AI 工具清单与调用）。数据库新增 `event_chat_edits`（迁移 0012）：办活动对话里待确认的修改从 `conversations.state` 搬到活动模块自己的表。不影响前端接口。
 - 2026-12-22 内部接口契约增加 `PROFILE_INTERNAL`、`MATCH_INTERNAL`，`IDENTITY_INTERNAL` 加 `matchConsented`，`EVENT_INTERNAL` 加 `activeMembers`、`matchEvent`、`context`。不影响前端接口。
 - 2026-12-22 内部接口契约增加 `MATERIAL_INTERNAL` 和 `MaterialToolName`；契约方法可单独设超时。业务错误经内部接口原样带回。不影响前端接口。
 - 2026-12-22 新增服务间内部接口契约 `internal.ts`（identity、event、contact）。只用于后端服务之间，不影响前端接口。

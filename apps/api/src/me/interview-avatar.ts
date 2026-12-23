@@ -1,4 +1,4 @@
-import { createConversations } from "../agent/public";
+import { createConversations, type Conversations } from "../agent/public";
 
 import type { Db } from "@jiaoji/db";
 import { Uuid } from "@jiaoji/schema";
@@ -19,13 +19,14 @@ export function createInterviewAvatar(
   origin: string,
   read: (userId: string, id: string) => ReturnType<MaterialService["avatarImage"]>,
   save: ReturnType<typeof createMeModule>["setAvatar"],
+  chats: Conversations = createConversations(db),
 ) {
   async function photo(userId: string | null, raw: unknown) {
     if (!userId) throw new AppError("unauthorized", "请先登录");
     const parsed = selection.safeParse(raw);
     if (!parsed.success) throw new AppError("validation_failed", "请选择访谈中的照片");
     const { conversation_id, material_id } = parsed.data;
-    const conversation = await createConversations(db).find(userId, conversation_id, "profile");
+    const conversation = await chats.find(userId, conversation_id, "profile");
     if (!conversation) throw new AppError("forbidden", "只能在本人的画像访谈里确认头像");
     return { userId, image: await read(userId, material_id) };
   }

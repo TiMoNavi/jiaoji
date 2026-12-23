@@ -10,7 +10,7 @@ import type { Context, Hono } from "hono";
 import { AppError } from "../app";
 import { createUiTools } from "../mcp/ui";
 import { createGateway, delegate, revoke, sameSecret } from "../mcp/gateway";
-import type { AgentTool } from "../mcp/gateway";
+import type { ToolSource } from "../mcp/gateway";
 import { createLibreChat } from "./librechat";
 import { isEventFactQuestion } from "./event-question";
 import { AssistantOutputFilter, sanitizeAssistantOutput } from "./output";
@@ -40,7 +40,7 @@ export async function createAgentRuntime(
   db: Db,
   authenticate: Authenticate | undefined,
   env = process.env,
-  tools: AgentTool[] = [],
+  tools: ToolSource = [],
 ) {
   const { LIBRECHAT_URL, LIBRECHAT_API_KEY, LIBRECHAT_ECHO_AGENT_ID, MCP_SERVICE_KEY, REDIS_URL } =
     env;
@@ -90,11 +90,12 @@ export async function createAgentRuntime(
   const callAgent = createLibreChat(LIBRECHAT_URL, LIBRECHAT_API_KEY);
   // ui.* 只发前端指令，需要写事件流，所以在这里和 Redis 一起创建
   // 内容要读数据、由服务端生成的 ui 工具（ui.show_people 等）由各模块自己提供，这里只补通用的
-  const provided = new Set(tools.map((tool) => tool.definition.name));
-  const gateway = createGateway(redis, store, MCP_SERVICE_KEY, [
-    ...tools,
-    ...createUiTools(redis).filter((tool) => !provided.has(tool.definition.name)),
-  ]);
+  const uiTools = createUiTools(redis);
+  const gateway = createGateway(redis, store, MCP_SERVICE_KEY, async () => {
+    const own = typeof tools === "function" ? await tools() : tools;
+    const provided = new Set(own.map((tool) => tool.definition.name));
+    return [...own, ...uiTools.filter((tool) => !provided.has(tool.definition.name))];
+  });
 
   async function identify(c: Context) {
     const userId = await authenticateUser(c.req.raw);

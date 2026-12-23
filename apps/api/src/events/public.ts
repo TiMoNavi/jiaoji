@@ -1,7 +1,14 @@
 import { createEventService } from "./service";
 /** event 对其他模块开放的读接口（13 第 4 节）。其他模块不直接查它的表。 */
 import type { EVENT_INTERNAL, InternalApi } from "@jiaoji/schema";
-import { eventPostComments, eventPostImages, eventPostLikes, eventPosts, events } from "@jiaoji/db";
+import {
+  eventChatEdits,
+  eventPostComments,
+  eventPostImages,
+  eventPostLikes,
+  eventPosts,
+  events,
+} from "@jiaoji/db";
 import { or } from "drizzle-orm";
 import { eventMembers, type Db } from "@jiaoji/db";
 import { and, eq, inArray } from "drizzle-orm";
@@ -67,6 +74,7 @@ export async function eraseEventContent(
     .delete(eventPostImages)
     .where(or(eq(eventPostImages.uploaderId, userId), inArray(eventPostImages.postId, posts)));
   await db.delete(eventPostLikes).where(eq(eventPostLikes.userId, userId));
+  await db.delete(eventChatEdits).where(eq(eventChatEdits.userId, userId));
   await db.delete(eventPostComments).where(eq(eventPostComments.authorId, userId));
   await db.delete(eventPosts).where(eq(eventPosts.authorId, userId));
   const owned = db.select({ id: events.id }).from(events).where(eq(events.createdBy, userId));

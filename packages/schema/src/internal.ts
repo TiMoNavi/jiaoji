@@ -153,6 +153,60 @@ export const MATERIAL_INTERNAL = {
   ),
 };
 
+const ConversationModuleName = z.enum(["profile", "event", "people"]);
+const Maybe = z.object({ event_id: Uuid.nullable() });
+
+/** 对话和消息归 agent；别的服务要用时走这里 */
+export const AGENT_INTERNAL = {
+  /** 本人的、指定模块的对话 */
+  find: method(
+    z.object({ user_id: Uuid, id: Uuid, module: ConversationModuleName }),
+    z.object({ conversation: z.object({ id: Uuid, event_id: Uuid.nullable() }).nullable() }),
+  ),
+  create: method(
+    z.object({ user_id: Uuid, module: ConversationModuleName, event_id: Uuid }),
+    z.object({ id: Uuid }),
+  ),
+  eventId: method(z.object({ id: Uuid }), Maybe),
+  /** 只绑还没绑定的对话；返回最终生效的活动 */
+  bindEvent: method(z.object({ id: Uuid, event_id: Uuid }), z.object({ event_id: Uuid })),
+  unbindEvent: method(z.object({ event_id: Uuid }), Done),
+  /** 本人在这场对话里说过的话（已遮蔽联系方式），新的在前 */
+  userTexts: method(
+    z.object({ id: Uuid, limit: z.number().int().positive().optional() }),
+    z.object({ texts: z.array(z.string()) }),
+  ),
+  latestUserAt: method(z.object({ id: Uuid }), z.object({ at: z.coerce.date().nullable() })),
+};
+
+const ToolOwner = z.object({ userId: Uuid, conversationId: z.string(), turn: z.number().int() });
+
+/** 提供 AI 工具的服务都实现这一组；只有 agent 调用 */
+export const TOOL_INTERNAL = {
+  list: method(
+    z.object({}),
+    z.object({
+      tools: z.array(
+        z.object({
+          namespace: z.string(),
+          auditName: z.string().optional(),
+          definition: z.looseObject({
+            name: z.string(),
+            description: z.string().optional(),
+            inputSchema: z.looseObject({ type: z.literal("object") }),
+          }),
+        }),
+      ),
+    }),
+  ),
+  /** 要推给前端的指令随结果带回，由持有对话的一方推送 */
+  call: method(
+    z.object({ owner: ToolOwner, namespace: z.string(), name: z.string(), input: z.unknown() }),
+    z.object({ output: z.unknown(), directives: z.array(z.unknown()) }),
+    120_000,
+  ),
+};
+
 export type InternalContract = Record<
   string,
   { input: z.ZodType; output: z.ZodType; timeoutMs?: number }

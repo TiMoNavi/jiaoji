@@ -4,7 +4,7 @@
  * 草稿跟着对话走：对话行的 event_id 指向它在写的那场活动，第一次读草稿时自动新建。
  * 事实类字段必须带主办方的原话，并且这句话要能在他自己的消息里找到。
  */
-import { createConversations } from "../agent/public";
+import { createConversations, type Conversations } from "../agent/public";
 
 import type { Db } from "@jiaoji/db";
 import {
@@ -94,10 +94,10 @@ export function createEventTools(
   db: Db,
   service: EventService,
   clock = () => new Date(),
+  chats: Conversations = createConversations(db),
 ): AgentTool[] {
   /** 对话在写的那场活动；没有就新建一份空草稿 */
   async function draftId(owner: Delegation) {
-    const chats = createConversations(db);
     const conversation = await chats.find(owner.userId, owner.conversationId, "event");
     if (!conversation) throw new AppError("forbidden", "这不是办活动的对话");
     if (conversation.eventId) return conversation.eventId;
@@ -109,7 +109,7 @@ export function createEventTools(
   async function saidInConversation(conversationId: string, quote: string) {
     const wanted = squash(quote);
     if (wanted.length < 2) return false;
-    const rows = await createConversations(db).userTexts(conversationId, 100);
+    const rows = await chats.userTexts(conversationId, 100);
     return rows.some((row) => squash(row).includes(wanted));
   }
 

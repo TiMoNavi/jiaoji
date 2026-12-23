@@ -1,5 +1,5 @@
 /** 活动（11 第 9 节）。任务 30。 */
-import type { EventInfo, EventProfile, EventSettingsEdit } from "@jiaoji/schema";
+import type { EventEdit, EventInfo, EventProfile, EventSettingsEdit } from "@jiaoji/schema";
 import { sql } from "drizzle-orm";
 import {
   check,
@@ -181,3 +181,14 @@ export const eventPostLikes = pgTable(
   },
   (t) => [primaryKey({ columns: [t.postId, t.userId] })],
 );
+
+/** 办活动对话里等主办方确认的修改。按对话存，对话本身归 agent，这里只记编号。 */
+export const eventChatEdits = pgTable("event_chat_edits", {
+  conversationId: uuid("conversation_id").primaryKey(),
+  eventId: uuid("event_id").notNull(),
+  userId: uuid("user_id").notNull(),
+  state: jsonb("state")
+    .$type<{ pending?: { id: string; edit: EventEdit; base: EventEdit } | null }>()
+    .notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});

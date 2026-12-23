@@ -20,6 +20,7 @@ type DirectiveBody = UiDirective extends infer D
     ? Omit<D, "directive_id">
     : never
   : never;
+export type ToolSource = AgentTool[] | (() => Promise<AgentTool[]>);
 export type AgentTool = {
   namespace: string;
   auditName?: string;
@@ -59,16 +60,16 @@ export function createGateway(
   redis: Redis,
   store: ReturnType<typeof createAgentStore>,
   secret: string,
-  tools: AgentTool[] = [],
+  tools: ToolSource = [],
 ) {
   const gateway = new Hono();
-  const available = [echo, ...tools];
+  const load = typeof tools === "function" ? tools : async () => tools;
   gateway.post("/:namespace", async (c) => {
     if (!sameSecret(c.req.header("authorization"), `Bearer ${secret}`)) {
       return c.json({ error: "未授权的 MCP 服务" }, 401);
     }
     const namespace = c.req.param("namespace");
-    const exposed = available.filter((tool) => tool.namespace === namespace);
+    const exposed = [echo, ...(await load())].filter((tool) => tool.namespace === namespace);
     if (exposed.length === 0) return c.notFound();
     const runId = c.req.header("x-run-id");
     const server = new Server(

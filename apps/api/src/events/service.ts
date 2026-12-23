@@ -1,8 +1,8 @@
-import { createConversations } from "../agent/public";
+import { createConversations, type Conversations } from "../agent/public";
 import { createIdentityReader } from "../account/public";
 import { createPublicationReader } from "../profile/public";
 import { randomInt, randomUUID } from "node:crypto";
-import { eventMembers, eventProfiles, events, outbox } from "@jiaoji/db";
+import { eventChatEdits, eventMembers, eventProfiles, events, outbox } from "@jiaoji/db";
 import type { Db } from "@jiaoji/db";
 import {
   EMPTY_EVENT_INFO,
@@ -202,7 +202,12 @@ async function assertSeat(tx: Transaction, row: EventRow) {
   }
 }
 
-export function createEventService(db: Db, clock = () => new Date(), objects?: ObjectStore) {
+export function createEventService(
+  db: Db,
+  clock = () => new Date(),
+  objects?: ObjectStore,
+  chats: Conversations = createConversations(db),
+) {
   const posterKey = (eventId: string, id: string) => `posters/${eventId}/${id}`;
   async function dropPoster(eventId: string, id?: string) {
     if (id) await objects?.delete([posterKey(eventId, id)]).catch(() => undefined);
@@ -324,8 +329,7 @@ export function createEventService(db: Db, clock = () => new Date(), objects?: O
 
     async openChat(userId: string, eventId: string) {
       await this.get(userId, eventId);
-      const created = await createConversations(db).create(userId, "event", eventId);
-      return created;
+      return chats.create(userId, "event", eventId);
     },
 
     /** 草稿可直接写，已发布的活动只把改动保存在本段对话里。确认时锁住同一场活动和对话。 */
@@ -335,13 +339,24 @@ export function createEventService(db: Db, clock = () => new Date(), objects?: O
       conversationId: string,
       action?: { propose: EventEdit } | { id: string; apply: boolean },
     ): Promise<OwnedEvent> {
+      const found = await chats.find(userId, conversationId, "event");
+      if (!found || found.eventId !== eventId) throw notFound();
       return db.transaction(async (tx) => {
+        // 活动行的锁同时挡住对待确认修改的并发读写
         const row = await ownedForUpdate(tx, userId, eventId);
-        const chats = createConversations(tx);
-        const chat = await chats.lockEventChat(userId, conversationId, eventId);
-        if (!chat) throw notFound();
-        const state = (chat.state ?? {}) as {
-          pending?: { id: string; edit: EventEdit; base: EventEdit } | null;
+        const [saved] = await tx
+          .select({ state: eventChatEdits.state })
+          .from(eventChatEdits)
+          .where(eq(eventChatEdits.conversationId, conversationId));
+        const state = saved?.state ?? {};
+        const setState = async (next: typeof state) => {
+          await tx
+            .insert(eventChatEdits)
+            .values({ conversationId, eventId, userId, state: next })
+            .onConflictDoUpdate({
+              target: eventChatEdits.conversationId,
+              set: { state: next, updatedAt: clock() },
+            });
         };
         const current = await present(tx, row);
         const base = {
@@ -357,7 +372,7 @@ export function createEventService(db: Db, clock = () => new Date(), objects?: O
           if (action.apply && !isDeepStrictEqual(base, pending.base)) {
             throw new AppError("conflict", "活动已在其他页面修改，请放弃这次修改后重新提出");
           }
-          await chats.setState(conversationId, { ...state, pending: null });
+          await setState({ ...state, pending: null });
           return action.apply ? save(tx, row, pending.edit) : current;
         }
         if (row.status === "draft") {
@@ -382,7 +397,7 @@ export function createEventService(db: Db, clock = () => new Date(), objects?: O
               // confirmation based on that latest preview so confirming it does not conflict.
               pending = { ...pending, base: nextBase };
             }
-            await chats.setState(conversationId, { ...state, pending: pending ?? null });
+            await setState({ ...state, pending: pending ?? null });
             if (!pending) return updated;
             return {
               ...updated,
@@ -403,7 +418,7 @@ export function createEventService(db: Db, clock = () => new Date(), objects?: O
           checkTimes(info);
           checkComplete(info);
           pending = { id: randomUUID(), edit, base: pending?.base ?? base };
-          await chats.setState(conversationId, { ...state, pending });
+          await setState({ ...state, pending });
         }
         if (!pending) return current;
         const { id, edit } = pending;
@@ -521,12 +536,19 @@ export function createEventService(db: Db, clock = () => new Date(), objects?: O
 
     /** 只能删草稿。发布过的活动有人报名、有邀请码，不能删 */
     async remove(userId: string, eventId: string) {
-      const poster = await db.transaction(async (tx) => {
+      const draft = async (tx: Transaction) => {
         const row = await ownedForUpdate(tx, userId, eventId);
         if (row.status !== "draft") {
           throw new AppError("conflict", "已发布的活动不能删除，可以提前结束它");
         }
-        await createConversations(tx).unbindEvent(eventId);
+        return row;
+      };
+      // 解绑对话可能跨服务，不能夹在事务里：先确认能删，解绑，再删
+      await db.transaction(draft);
+      await chats.unbindEvent(eventId);
+      const poster = await db.transaction(async (tx) => {
+        const row = await draft(tx);
+        await tx.delete(eventChatEdits).where(eq(eventChatEdits.eventId, eventId));
         await tx.delete(eventProfiles).where(eq(eventProfiles.eventId, eventId));
         await tx.delete(eventMembers).where(eq(eventMembers.eventId, eventId));
         await tx.delete(events).where(eq(events.id, eventId));

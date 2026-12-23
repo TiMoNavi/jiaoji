@@ -27,6 +27,7 @@ const ports = {
   contact: 14003,
   material: 14004,
   match: 14005,
+  agent: 14006,
   gateway: 14200,
   oidc: 14400,
 };
@@ -52,6 +53,8 @@ const serviceLogin = (role) => {
 };
 const contactLogin = serviceLogin("jiaoji_contact");
 const materialLogin = serviceLogin("jiaoji_material");
+const agentLogin = serviceLogin("jiaoji_agent");
+const mcpKey = secret();
 
 function step(title) {
   console.info(`✔ ${title}`);
@@ -240,6 +243,30 @@ async function scenario(sql) {
   assert(person.data.error.message.includes("找不到这个人"), "应该是推荐服务的回答", person.data);
   step("推荐服务：经网关取人（认人、同场、画像来自 core）");
 
+  // 对话归 agent：新对话经它建，core 起草活动的预览经内部接口读它
+  const chat = await alice.request(`/api/events/${event.data.id}/conversation`, {
+    method: "POST",
+    expect: 200,
+  });
+  await alice.request(`/api/events/by-conversation/${chat.data.id}`, { expect: 200 });
+  const tools = await fetch(`http://127.0.0.1:${ports.agent}/mcp/profile`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${mcpKey}`,
+      "Content-Type": "application/json",
+      Accept: "application/json, text/event-stream",
+    },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
+  });
+  const listed = await tools.json();
+  assert(
+    listed.result?.tools?.some((tool) => tool.name === "profile_propose"),
+    "agent 应该从 core 拿到画像工具",
+    listed,
+  );
+  await alice.request(`/api/conversations/${chat.data.id}`, { method: "DELETE", expect: 204 });
+  step("对话服务：建对话、core 经内部接口读、从 core 取 AI 工具、删对话");
+
   await bob.request("/api/account/me", { method: "DELETE", expect: 202 });
   await bob.request("/api/account/me", { expect: 401 });
   await until("注销删除清掉联系方式", async () => {
@@ -277,7 +304,7 @@ async function main() {
   run("packages/db", "scripts/roles.ts");
   const postgres = createRequire(`${root}/packages/db/package.json`)("postgres");
   const sql = postgres(databaseUrl, { max: 1, onnotice: () => {} });
-  for (const { role, username, password } of [contactLogin, materialLogin]) {
+  for (const { role, username, password } of [contactLogin, materialLogin, agentLogin]) {
     await sql.unsafe(`DO $$ BEGIN
       IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '${username}') THEN
         CREATE ROLE ${username} LOGIN;
@@ -299,6 +326,7 @@ async function main() {
       CONTACT_SERVICE_URL: `http://127.0.0.1:${ports.contact}`,
       MATERIAL_SERVICE_URL: `http://127.0.0.1:${ports.material}`,
       MATCH_SERVICE_URL: `http://127.0.0.1:${ports.match}`,
+      AGENT_SERVICE_URL: `http://127.0.0.1:${ports.agent}`,
       LOGTO_ISSUER: oidc.issuer,
       LOGTO_CLIENT_ID: client.id,
       LOGTO_CLIENT_SECRET: client.secret,
@@ -334,12 +362,23 @@ async function main() {
       DEEPSEEK_API_KEY: "e2e",
       DEEPSEEK_BASE_URL: "http://127.0.0.1:9",
     });
+    // LibreChat 给的是空地址：这里只验证接线、账号权限和工具清单，不跑对话
+    start("agent", "apps/api", "src/agent-service.ts", {
+      DATABASE_URL: agentLogin.url,
+      AGENT_PORT: String(ports.agent),
+      CORE_INTERNAL_URL: `http://127.0.0.1:${ports.core}`,
+      LIBRECHAT_URL: "http://127.0.0.1:9",
+      LIBRECHAT_API_KEY: "e2e",
+      LIBRECHAT_ECHO_AGENT_ID: "e2e",
+      MCP_SERVICE_KEY: mcpKey,
+    });
     start("gateway", "apps/gateway", "src/index.ts", {
       GATEWAY_PORT: String(ports.gateway),
       UPSTREAM_CORE: `http://127.0.0.1:${ports.core}`,
       UPSTREAM_CONTACT: `http://127.0.0.1:${ports.contact}`,
       UPSTREAM_MATERIAL: `http://127.0.0.1:${ports.material}`,
       UPSTREAM_MATCH: `http://127.0.0.1:${ports.match}`,
+      UPSTREAM_AGENT: `http://127.0.0.1:${ports.agent}`,
     });
     start("worker", "apps/worker", "src/index.ts", {
       DATABASE_URL: databaseUrl,
@@ -356,6 +395,10 @@ async function main() {
     });
     await until("match 就绪", async () => {
       const response = await fetch(`http://127.0.0.1:${ports.match}/api/health`);
+      return response.ok;
+    });
+    await until("agent 就绪", async () => {
+      const response = await fetch(`http://127.0.0.1:${ports.agent}/api/health`);
       return response.ok;
     });
     await until("网关就绪", async () => (await fetch(`${gateway}/api/health`)).ok);

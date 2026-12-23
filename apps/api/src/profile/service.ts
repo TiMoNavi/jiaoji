@@ -9,7 +9,7 @@ import type { InternalApi, MATERIAL_INTERNAL } from "@jiaoji/schema";
  * - 联系方式永远不进事实（D23）：写入时拦下，让本人去联系方式面板填。
  */
 import { createIdentityReader, createIdentityWriter } from "../account/public";
-import { createConversations } from "../agent/public";
+import { createConversations, type Conversations } from "../agent/public";
 import { createMaterialApi } from "../materials/public";
 import { randomUUID } from "node:crypto";
 import { and, desc, eq, inArray, ne } from "drizzle-orm";
@@ -120,6 +120,8 @@ export interface ProposeContext {
 }
 
 export interface ServiceOptions {
+  /** agent 单独部署时传远程实现 */
+  conversations?: Conversations;
   /** 材料单独部署时传远程客户端 */
   materials?: Pick<InternalApi<typeof MATERIAL_INTERNAL>, "texts" | "digest">;
   clock?: () => Date;
@@ -1662,7 +1664,7 @@ export function createProfileService(db: Db, options: ServiceOptions = {}) {
 
   /** 本人在这场对话里发过的话（已去掉联系方式）和最近一次发话时间，核对 quote 和确认用 */
   function conversationReader(conversationId: string) {
-    const chats = createConversations(db);
+    const chats = options.conversations ?? createConversations(db);
     return {
       userTexts: () => chats.userTexts(conversationId),
       latestUserAt: () => chats.latestUserAt(conversationId),
