@@ -43,6 +43,7 @@ const TABLES: Record<string, string[]> = {
     "eventPostImages",
     "eventPostComments",
     "eventPostLikes",
+    "eventChatEdits",
   ],
   material: ["materials", "materialChunks", "materialRedactions", "linkSnapshots", "media"],
   contact: ["contactChannels", "contactQrCodes", "contactGrants", "contactAccessLog"],

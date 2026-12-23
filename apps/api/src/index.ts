@@ -10,7 +10,9 @@ import { createErasureConsumers } from "./erasure";
 import { createDb } from "@jiaoji/db";
 import { serve } from "@hono/node-server";
 import {
+  AGENT_INTERNAL,
   AgeBand,
+  TOOL_INTERNAL,
   CONTACT_INTERNAL,
   MATERIAL_INTERNAL,
   EVENT_INTERNAL,
@@ -23,6 +25,8 @@ import { createEventApi } from "./events/public";
 import { createApp } from "./app";
 import { createInterviewAvatar } from "./me/interview-avatar";
 import { createAgentRuntime } from "./agent";
+import { createAgentApi, createConversations, remoteConversations } from "./agent/public";
+import { createToolApi } from "./mcp/remote";
 import { createIdentityModuleFromEnv } from "./auth";
 import { createDrafterFromEnv, createEventModule } from "./events";
 import { createObjectStoreFromEnv } from "./storage";
@@ -50,6 +54,18 @@ const remoteMaterials = process.env.MATERIAL_SERVICE_URL
       token: requireInternalToken(internalToken),
     })
   : undefined;
+const remoteAgent = process.env.AGENT_SERVICE_URL
+  ? internalClient("agent", AGENT_INTERNAL, {
+      url: process.env.AGENT_SERVICE_URL,
+      token: requireInternalToken(internalToken),
+    })
+  : undefined;
+// 对话归 agent；它单独部署时别的模块经内部接口读写
+const conversations = remoteAgent
+  ? remoteConversations(remoteAgent)
+  : db
+    ? createConversations(db)
+    : undefined;
 const materials =
   db && !remoteMaterials && process.env.MATERIAL_PARSER_URL ? createMaterialRuntime(db) : undefined;
 const materialApi =
@@ -73,6 +89,7 @@ const events =
         drafter: createDrafterFromEnv(),
         // 广场图片放对象存储（和材料模块共用 S3_* 配置）；没配就没有图片功能，文字帖不受影响
         objects,
+        conversations,
       })
     : undefined;
 if (events) {
@@ -114,6 +131,7 @@ const avatar =
           };
         },
         me.setAvatar,
+        conversations,
       )
     : undefined;
 if (avatar) tools.push(avatar.tool);
@@ -129,6 +147,7 @@ const profile =
           eventContext: async (eventId) => (await events?.service.context(eventId)) ?? null,
           contacts: remoteContacts,
           materials: remoteMaterials,
+          conversations,
         },
       )
     : undefined;
@@ -164,9 +183,10 @@ const match = remoteMatch
     });
 if (match) tools.push(...match.tools);
 if (remoteMatch) tools.push(...remoteMatchTools(remoteMatch));
-const agent = db
-  ? await createAgentRuntime(db, identity?.authenticate, process.env, tools)
-  : undefined;
+const agent =
+  db && !remoteAgent
+    ? await createAgentRuntime(db, identity?.authenticate, process.env, tools)
+    : undefined;
 // SERVICES 决定这个进程对外开放哪些模块的接口；没设就是全部。
 const selected = enabledServices(process.env.SERVICES);
 // 配了远程联系方式服务，它的接口和消费者就都不归本进程
@@ -174,6 +194,7 @@ const remote: Partial<Record<ServiceName, unknown>> = {
   contact: remoteContacts,
   material: remoteMaterials,
   match: remoteMatch,
+  agent: remoteAgent,
 };
 const enabled = (name: ServiceName) => selected(name) && !remote[name];
 const when = <T>(service: ServiceName, value: T): T[] => (enabled(service) ? [value] : []);
@@ -209,6 +230,13 @@ if (db && internalToken) {
   app.post("/internal/event/:method", (c) => eventApi(c.req.param("method"), c.req.raw));
   const profileApi = internalHandler(PROFILE_INTERNAL, createProfileApi(db), internalToken);
   app.post("/internal/profile/:method", (c) => profileApi(c.req.param("method"), c.req.raw));
+  // 本进程的 AI 工具，给单独部署的 agent 调用
+  const toolApi = internalHandler(TOOL_INTERNAL, createToolApi(tools), internalToken);
+  app.post("/internal/tools/:method", (c) => toolApi(c.req.param("method"), c.req.raw));
+  if (!remoteAgent) {
+    const agentApi = internalHandler(AGENT_INTERNAL, createAgentApi(db), internalToken);
+    app.post("/internal/agent/:method", (c) => agentApi(c.req.param("method"), c.req.raw));
+  }
 }
 
 serve({ fetch: app.fetch, port, hostname: process.env.API_HOST ?? "127.0.0.1" }, (info) => {

@@ -4,7 +4,7 @@
  * 网关会把工具抛出的错误统一成“工具调用失败”，模型看不到原因；所以需要让模型知道原因的情况
  * （清单没满足、writes 写不进页面……）一律返回 { ok: false, error } 而不是抛错。
  */
-import { createConversations } from "../agent/public";
+import { createConversations, type Conversations } from "../agent/public";
 
 import type { Db } from "@jiaoji/db";
 import {
@@ -75,14 +75,14 @@ function wrap(
   };
 }
 
-export function createProfileTools(db: Db, service: ProfileService): AgentTool[] {
+export function createProfileTools(
+  db: Db,
+  service: ProfileService,
+  chats: Conversations = createConversations(db),
+): AgentTool[] {
   /** 只有画像对话能用这些工具；对话行里指定了活动的话，镜头跟着活动走 */
   async function guard(owner: Delegation) {
-    const conversation = await createConversations(db).find(
-      owner.userId,
-      owner.conversationId,
-      "profile",
-    );
+    const conversation = await chats.find(owner.userId, owner.conversationId, "profile");
     if (!conversation) throw new AppError("forbidden", "这不是做画像的对话");
     if (conversation.eventId) await service.bindEvent(owner.userId, conversation.eventId);
     return service.conversationReader(owner.conversationId);

@@ -167,5 +167,5 @@ export function createProfileModule(
     });
   };
 
-  return { register, service, tools: createProfileTools(db, service) };
+  return { register, service, tools: createProfileTools(db, service, options.conversations) };
 }

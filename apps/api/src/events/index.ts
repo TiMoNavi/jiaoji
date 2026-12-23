@@ -1,7 +1,7 @@
 /**
  * 活动模块的路由。接口说明见 ./README.md。
  */
-import { createConversations } from "../agent/public";
+import { createConversations, type Conversations } from "../agent/public";
 import type { Db } from "@jiaoji/db";
 
 import {
@@ -47,9 +47,16 @@ export function createEventModule(
     clock = () => new Date(),
     drafter,
     objects,
-  }: { clock?: () => Date; drafter?: EventDrafter; objects?: ObjectStore } = {},
+    conversations = createConversations(db),
+  }: {
+    clock?: () => Date;
+    drafter?: EventDrafter;
+    objects?: ObjectStore;
+    /** agent 单独部署时传远程实现 */
+    conversations?: Conversations;
+  } = {},
 ) {
-  const service = createEventService(db, clock, objects);
+  const service = createEventService(db, clock, objects, conversations);
   const plaza = createPlazaService(db, { clock, objects });
   const drafted = new Map<string, number[]>();
 
@@ -159,7 +166,7 @@ export function createEventModule(
       const userId = await signedIn(c);
       const id = Uuid.safeParse(c.req.param("conversationId"));
       if (!id.success) throw new AppError("not_found", "对话不存在");
-      const conversation = await createConversations(db).find(userId, id.data, "event");
+      const conversation = await conversations.find(userId, id.data, "event");
       if (!conversation?.eventId) throw new AppError("not_found", "这场对话还没有开始起草活动");
       return c.json(await service.chat(userId, conversation.eventId, id.data));
     });
@@ -328,6 +335,6 @@ export function createEventModule(
     service,
     plaza,
     read: createEventRead(db, service),
-    tools: createEventTools(db, service, clock),
+    tools: createEventTools(db, service, clock, conversations),
   };
 }

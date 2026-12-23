@@ -5,10 +5,26 @@
 import { toolCalls, agentRuns } from "@jiaoji/db";
 import { conversations, messages, type Db } from "@jiaoji/db";
 import { and, desc, eq, isNull, inArray } from "drizzle-orm";
+import type { AGENT_INTERNAL, InternalApi } from "@jiaoji/schema";
 
-export type ConversationModule = typeof conversations.$inferSelect.module;
+export type ConversationModule = "profile" | "event" | "people";
 
-export function createConversations(db: Pick<Db, "select" | "insert" | "update">) {
+/** 其他模块用到的对话读写。agent 单独部署时换成经内部接口的实现 */
+export interface Conversations {
+  find(
+    userId: string,
+    id: string,
+    module: ConversationModule,
+  ): Promise<{ id: string; eventId: string | null } | null>;
+  create(userId: string, module: ConversationModule, eventId: string): Promise<{ id: string }>;
+  unbindEvent(eventId: string): Promise<void>;
+  eventId(id: string): Promise<string | null>;
+  bindEvent(id: string, eventId: string): Promise<string>;
+  userTexts(id: string, limit?: number): Promise<string[]>;
+  latestUserAt(id: string): Promise<Date | null>;
+}
+
+export function createConversations(db: Pick<Db, "select" | "insert" | "update">): Conversations {
   const own = (userId: string, id: string, module: ConversationModule) =>
     and(
       eq(conversations.id, id),
@@ -34,18 +50,6 @@ export function createConversations(db: Pick<Db, "select" | "insert" | "update">
         .values({ userId, eventId, module })
         .returning({ id: conversations.id });
       return row!;
-    },
-    /** 在调用方事务里锁住本人的一段活动对话，取它的附加状态 */
-    async lockEventChat(userId: string, id: string, eventId: string) {
-      const [row] = await db
-        .select({ state: conversations.state })
-        .from(conversations)
-        .where(and(own(userId, id, "event"), eq(conversations.eventId, eventId)))
-        .for("update");
-      return row ?? null;
-    },
-    async setState(id: string, state: Record<string, unknown>) {
-      await db.update(conversations).set({ state }).where(eq(conversations.id, id));
     },
     /** 活动被删除后，相关对话解除绑定 */
     async unbindEvent(eventId: string) {
@@ -89,6 +93,42 @@ export function createConversations(db: Pick<Db, "select" | "insert" | "update">
         .limit(1);
       return row?.at ?? null;
     },
+  };
+}
+
+export function createAgentApi(db: Db): InternalApi<typeof AGENT_INTERNAL> {
+  const chats = createConversations(db);
+  return {
+    async find({ user_id, id, module }) {
+      const row = await chats.find(user_id, id, module);
+      return { conversation: row ? { id: row.id, event_id: row.eventId } : null };
+    },
+    create: ({ user_id, module, event_id }) => chats.create(user_id, module, event_id),
+    eventId: async ({ id }) => ({ event_id: await chats.eventId(id) }),
+    bindEvent: async ({ id, event_id }) => ({ event_id: await chats.bindEvent(id, event_id) }),
+    async unbindEvent({ event_id }) {
+      await chats.unbindEvent(event_id);
+      return {};
+    },
+    userTexts: async ({ id, limit }) => ({ texts: await chats.userTexts(id, limit) }),
+    latestUserAt: async ({ id }) => ({ at: await chats.latestUserAt(id) }),
+  };
+}
+
+export function remoteConversations(api: InternalApi<typeof AGENT_INTERNAL>): Conversations {
+  return {
+    async find(userId, id, module) {
+      const { conversation } = await api.find({ user_id: userId, id, module });
+      return conversation ? { id: conversation.id, eventId: conversation.event_id } : null;
+    },
+    create: (userId, module, eventId) => api.create({ user_id: userId, module, event_id: eventId }),
+    async unbindEvent(eventId) {
+      await api.unbindEvent({ event_id: eventId });
+    },
+    eventId: async (id) => (await api.eventId({ id })).event_id,
+    bindEvent: async (id, eventId) => (await api.bindEvent({ id, event_id: eventId })).event_id,
+    userTexts: async (id, limit) => (await api.userTexts({ id, limit })).texts,
+    latestUserAt: async (id) => (await api.latestUserAt({ id })).at,
   };
 }
 
