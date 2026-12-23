@@ -315,7 +315,7 @@ packages/
 | 注销删除（原属 M6） | 六个模块各删自己的数据（默认关闭）。未覆盖 LibreChat 副本、Logto 账号、进度核对 |
 | M5–M7 | 未开始 |
 
-拆下一个服务照这三个的做法：在 `packages/schema/src/internal.ts` 写契约，模块的 `public.ts` 给出本地实现，进程入口用远程客户端。还欠的：内部调用的监控和重试。
+服务之间只经内部接口和领域事件打交道：契约在 `packages/schema/src/internal.ts`，模块的 `public.ts` 给出本地实现，进程入口用远程客户端。还欠的：内部调用的监控和重试。
 
 **代码与镜像（2026-12-22）**：七个服务各是一个工作区包 `services/<名>`，只依赖公共包（`db`、`schema`、`policy`、`service-kit`、`server`），彼此不引用，由 `apps/api/test/architecture.test.ts` 守住。`packages/server` 放应用骨架、对象存储、脱敏、AI 工具形状和远程适配器。`apps/api` 只剩 core：单进程部署时的装配（`src/local/`）、个人主页拼装和注销消费。`apps/Dockerfile` 用 `turbo prune` 为每个服务单独出镜像，CI 的 `images` 任务逐个构建。
 
