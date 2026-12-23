@@ -33,6 +33,8 @@ export interface ProfileServiceOptions {
   origin: string;
   /** core 的内网地址（identity、event） */
   coreUrl: string;
+  /** identity 单独部署时的内网地址；不填就问 core */
+  identityUrl?: string;
   agentUrl: string;
   contactUrl: string;
   materialUrl: string;
@@ -44,7 +46,11 @@ function clients(options: ProfileServiceOptions) {
   const { token, fetch } = options;
   const at = (url: string) => ({ url, token, fetch });
   return {
-    identity: internalClient("identity", IDENTITY_INTERNAL, at(options.coreUrl)),
+    identity: internalClient(
+      "identity",
+      IDENTITY_INTERNAL,
+      at(options.identityUrl ?? options.coreUrl),
+    ),
     events: internalClient("event", EVENT_INTERNAL, at(options.coreUrl)),
     agent: internalClient("agent", AGENT_INTERNAL, at(options.agentUrl)),
     contacts: internalClient("contact", CONTACT_INTERNAL, at(options.contactUrl)),
@@ -106,6 +112,7 @@ async function main(env = process.env) {
     db: createDb(required("DATABASE_URL")).db,
     origin: new URL(required("AUTH_PUBLIC_ORIGIN")).origin,
     coreUrl: required("CORE_INTERNAL_URL"),
+    identityUrl: env.IDENTITY_SERVICE_URL || undefined,
     agentUrl: required("AGENT_SERVICE_URL"),
     contactUrl: required("CONTACT_SERVICE_URL"),
     materialUrl: required("MATERIAL_SERVICE_URL"),

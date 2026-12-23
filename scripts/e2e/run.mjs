@@ -24,6 +24,7 @@ if (!new URL(databaseUrl).pathname.includes("e2e")) {
 const origin = process.env.E2E_ORIGIN ?? "http://localhost:3000";
 const ports = {
   core: 14000,
+  identity: 14002,
   contact: 14003,
   material: 14004,
   match: 14005,
@@ -56,6 +57,9 @@ const contactLogin = serviceLogin("jiaoji_contact");
 const materialLogin = serviceLogin("jiaoji_material");
 const agentLogin = serviceLogin("jiaoji_agent");
 const profileLogin = serviceLogin("jiaoji_profile");
+const identityLogin = serviceLogin("jiaoji_identity");
+// 账号单独部署：其余进程都向它认人
+shared.IDENTITY_SERVICE_URL = `http://127.0.0.1:${ports.identity}`;
 const mcpKey = secret();
 
 function step(title) {
@@ -150,7 +154,7 @@ function browser() {
   };
 }
 
-async function register(name, displayName) {
+async function register(name, displayName, extra = {}) {
   const request = browser();
   const login = await request(`/api/auth/login?return_to=/workspace&login_hint=${name}`, {
     expect: 303,
@@ -168,10 +172,11 @@ async function register(name, displayName) {
       birth_year: 1995,
       terms_version: data.policy_versions.terms,
       privacy_version: data.policy_versions.privacy,
+      ...extra,
     },
   });
   await request("/api/account/me", { expect: 200 });
-  return { request, id: account.data.id };
+  return { request, id: account.data.id, invite: account.data.invite };
 }
 
 async function scenario(sql) {
@@ -200,6 +205,9 @@ async function scenario(sql) {
     expect: 200,
   });
   step("建活动、发布、凭邀请码加入");
+  const carol = await register("carol", "联调丙", { invite_code: published.data.code });
+  assert(carol.invite && "state" in carol.invite, "注册时的邀请码没有生效", carol.invite);
+  step("注册时带邀请码：账号服务请活动模块加人");
 
   // 画像服务自己的接口经网关到它；进场资料在 core 收下后经内部接口存进画像服务
   const draft = await alice.request("/api/me/profile/draft", { expect: 200 });
@@ -289,11 +297,13 @@ async function scenario(sql) {
       (select count(*) from contact_channels where user_id = ${bob.id})::int as channels,
       (select count(*) from contact_grants where target_id = ${bob.id}
          or requester_id = ${bob.id})::int as grants,
-      (select count(*) from event_members where user_id = ${bob.id})::int as members`;
-    if (row.channels || row.grants || row.members) throw new Error(JSON.stringify(row));
+      (select count(*) from event_members where user_id = ${bob.id})::int as members,
+      (select count(*) from identities where user_id = ${bob.id})::int as logins`;
+    if (row.channels || row.grants || row.members || row.logins)
+      throw new Error(JSON.stringify(row));
     return true;
   });
-  step("注销：事件经 Redis 投递，core 和联系方式服务各删各的");
+  step("注销：事件经 Redis 投递，账号、联系方式等服务各删各的");
   return { alice };
 }
 
@@ -324,6 +334,7 @@ async function main() {
     materialLogin,
     agentLogin,
     profileLogin,
+    identityLogin,
   ]) {
     await sql.unsafe(`DO $$ BEGIN
       IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '${username}') THEN
@@ -348,6 +359,11 @@ async function main() {
       MATCH_SERVICE_URL: `http://127.0.0.1:${ports.match}`,
       AGENT_SERVICE_URL: `http://127.0.0.1:${ports.agent}`,
       PROFILE_SERVICE_URL: `http://127.0.0.1:${ports.profile}`,
+    });
+    start("identity", "apps/api", "src/identity-service.ts", {
+      DATABASE_URL: identityLogin.url,
+      IDENTITY_PORT: String(ports.identity),
+      CORE_INTERNAL_URL: `http://127.0.0.1:${ports.core}`,
       LOGTO_ISSUER: oidc.issuer,
       LOGTO_CLIENT_ID: client.id,
       LOGTO_CLIENT_SECRET: client.secret,
@@ -411,6 +427,7 @@ async function main() {
       UPSTREAM_MATCH: `http://127.0.0.1:${ports.match}`,
       UPSTREAM_AGENT: `http://127.0.0.1:${ports.agent}`,
       UPSTREAM_PROFILE: `http://127.0.0.1:${ports.profile}`,
+      UPSTREAM_IDENTITY: `http://127.0.0.1:${ports.identity}`,
     });
     start("worker", "apps/worker", "src/index.ts", {
       DATABASE_URL: databaseUrl,
@@ -435,6 +452,10 @@ async function main() {
     });
     await until("profile 就绪", async () => {
       const response = await fetch(`http://127.0.0.1:${ports.profile}/api/health`);
+      return response.ok;
+    });
+    await until("identity 就绪", async () => {
+      const response = await fetch(`http://127.0.0.1:${ports.identity}/api/health`);
       return response.ok;
     });
     await until("网关就绪", async () => (await fetch(`${gateway}/api/health`)).ok);

@@ -20,7 +20,7 @@ import {
   MATCH_INTERNAL,
   PROFILE_INTERNAL,
 } from "@jiaoji/schema";
-import { createIdentityApi, createIdentityReader } from "./account/public";
+import { cardReader, createIdentityApi, identityDirectory, remoteSession } from "./account/public";
 import { createEventApi } from "./events/public";
 import { createApp } from "./app";
 import { createInterviewAvatar } from "./me/interview-avatar";
@@ -43,11 +43,24 @@ import type { AgentTool } from "./mcp/gateway";
 
 const port = Number(process.env.API_PORT ?? 4000);
 const db = process.env.DATABASE_URL ? createDb().db : undefined;
-const identity = createIdentityModuleFromEnv();
 // 有服务单独部署时，本进程经内部接口用它
 const internalToken = process.env.INTERNAL_SERVICE_TOKEN
   ? requireInternalToken(process.env.INTERNAL_SERVICE_TOKEN)
   : undefined;
+// 账号单独部署时（identity-service.ts），本进程不持有会话，也不需要 Logto 配置
+const remoteIdentity = process.env.IDENTITY_SERVICE_URL
+  ? internalClient("identity", IDENTITY_INTERNAL, {
+      url: process.env.IDENTITY_SERVICE_URL,
+      token: requireInternalToken(internalToken),
+    })
+  : undefined;
+const localIdentity = remoteIdentity ? undefined : createIdentityModuleFromEnv();
+const identity = remoteIdentity
+  ? { authenticate: remoteSession(remoteIdentity), register: () => {}, onInvite: () => {} }
+  : localIdentity;
+const identityApi =
+  remoteIdentity ?? (db ? createIdentityApi(db, localIdentity?.authenticate) : undefined);
+const cards = identityApi && cardReader(identityApi);
 const remoteMaterials = process.env.MATERIAL_SERVICE_URL
   ? internalClient("material", MATERIAL_INTERNAL, {
       url: process.env.MATERIAL_SERVICE_URL,
@@ -67,14 +80,16 @@ const conversations = remoteAgent
     ? createConversations(db)
     : undefined;
 const materials =
-  db && !remoteMaterials && process.env.MATERIAL_PARSER_URL ? createMaterialRuntime(db) : undefined;
+  db && !remoteMaterials && process.env.MATERIAL_PARSER_URL
+    ? createMaterialRuntime(db, process.env, undefined, identityApi)
+    : undefined;
 const materialApi =
   remoteMaterials ??
   (db && materials
-    ? createMaterialApi(db, { service: materials.service, identity: createIdentityApi(db) })
+    ? createMaterialApi(db, { service: materials.service, identity: identityApi! })
     : undefined);
 const materialOwner = async (userId: string) => {
-  const card = db ? await createIdentityReader(db).card(userId) : null;
+  const card = (await cards?.([userId]))?.get(userId);
   const ageBand = AgeBand.safeParse(card?.ageBand);
   return { userId, ageBand: ageBand.success ? ageBand.data : undefined };
 };
@@ -99,6 +114,7 @@ const events =
         objects,
         conversations,
         publications: remoteProfile,
+        cards,
       })
     : undefined;
 if (events) {
@@ -121,6 +137,7 @@ const me =
         contactKey: process.env.CONTACT_ENCRYPTION_KEY,
         contacts: remoteContacts,
         profiles: remoteProfile,
+        identity: identityApi,
       })
     : undefined;
 if (db && identity && !me) console.warn("没有配置 CONTACT_ENCRYPTION_KEY，个人主页接口未开启");
@@ -158,6 +175,7 @@ const profile =
           contacts: remoteContacts,
           materials: remoteMaterials,
           conversations,
+          identity: identityDirectory(identityApi!),
         },
       )
     : undefined;
@@ -173,6 +191,7 @@ const contacts =
         identity.authenticate,
         new URL(process.env.AUTH_PUBLIC_ORIGIN).origin,
         process.env.CONTACT_ENCRYPTION_KEY,
+        { identity: identityApi },
       )
     : undefined;
 // 推荐：需要 DEEPSEEK_API_KEY；成员数据读库里已发布的画像（createDbMatchData，经 policy 裁剪）。
@@ -186,7 +205,9 @@ const remoteMatch = process.env.MATCH_SERVICE_URL
 const match = remoteMatch
   ? undefined
   : await createMatchRuntime(process.env, identity?.authenticate, {
-      ...(db && !process.env.MATCH_SEED_FILE ? { data: createDbMatchData(db, remoteProfile) } : {}),
+      ...(db && !process.env.MATCH_SEED_FILE
+        ? { data: createDbMatchData(db, remoteProfile, identityApi) }
+        : {}),
       resolveEvent: async (owner) =>
         (await events?.service.matchEventId(owner.userId)) ?? undefined,
       eventContext: async (eventId) => (await events?.service.context(eventId)) ?? null,
@@ -215,6 +236,7 @@ const agent =
 const selected = enabledServices(process.env.SERVICES);
 // 配了远程联系方式服务，它的接口和消费者就都不归本进程
 const remote: Partial<Record<ServiceName, unknown>> = {
+  identity: remoteIdentity,
   contact: remoteContacts,
   material: remoteMaterials,
   match: remoteMatch,
@@ -245,13 +267,11 @@ const { app } = createApp([
 if (agent && enabled("agent")) app.route("/mcp", agent.gateway);
 // 给拆出去的服务用。路径不在 /api 下，网关和前端都转不到。
 if (db && internalToken) {
-  const identityApi = internalHandler(
-    IDENTITY_INTERNAL,
-    createIdentityApi(db, identity?.authenticate),
-    internalToken,
-  );
-  const eventApi = internalHandler(EVENT_INTERNAL, createEventApi(db), internalToken);
-  app.post("/internal/identity/:method", (c) => identityApi(c.req.param("method"), c.req.raw));
+  if (!remoteIdentity) {
+    const handler = internalHandler(IDENTITY_INTERNAL, identityApi!, internalToken);
+    app.post("/internal/identity/:method", (c) => handler(c.req.param("method"), c.req.raw));
+  }
+  const eventApi = internalHandler(EVENT_INTERNAL, createEventApi(db, cards), internalToken);
   app.post("/internal/event/:method", (c) => eventApi(c.req.param("method"), c.req.raw));
   if (!remoteProfile) {
     const profileApi = internalHandler(
@@ -284,6 +304,9 @@ if (process.env.EVENT_CONSUMERS_ENABLED === "1") {
     materials: materials?.storage ?? null,
     objects: objects ?? null,
     enabled,
+    deleting:
+      remoteIdentity &&
+      (async (userId) => (await remoteIdentity.isDeleting({ user_id: userId })).deleting),
   });
   for (const consumer of consumers) {
     await consumer.ensureGroup();

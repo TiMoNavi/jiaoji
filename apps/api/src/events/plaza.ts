@@ -7,7 +7,7 @@
  * - 内容不进模型、不进推荐，也不发领域事件。
  * - 图片放对象存储，库里只存 key；先上传后发帖，没挂上帖子的图片过一小时清掉。
  */
-import { createIdentityReader } from "../account/public";
+import { createIdentityReader, type CardReader } from "../account/public";
 import { randomUUID } from "node:crypto";
 import {
   eventMembers,
@@ -81,7 +81,11 @@ type PostRow = typeof eventPosts.$inferSelect;
 
 export function createPlazaService(
   db: Db,
-  { clock = () => new Date(), objects }: { clock?: () => Date; objects?: ObjectStore } = {},
+  {
+    clock = () => new Date(),
+    objects,
+    cards: cardsOf = (ids) => createIdentityReader(db).cards(ids),
+  }: { clock?: () => Date; objects?: ObjectStore; cards?: CardReader } = {},
 ) {
   /** 能进广场的人：已入场的成员和主办方。返回他是不是主办方，以及这场活动的板块设置 */
   async function access(eventId: string, userId: string, section: "plaza" | "album" = "plaza") {
@@ -112,7 +116,7 @@ export function createPlazaService(
   async function authorsOf(eventId: string, ids: string[]) {
     const map = new Map<string, PlazaAuthor>();
     if (!ids.length) return map;
-    const cards = await createIdentityReader(db).cards(ids);
+    const cards = await cardsOf(ids);
     const roles = await db
       .select({ userId: eventMembers.userId, role: eventMembers.role })
       .from(eventMembers)

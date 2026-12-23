@@ -168,6 +168,46 @@ export function createIdentityApi(
       await createIdentityWriter(db).recordDefaultMatchConsent(user_id, at);
       return {};
     },
+    async account({ user_id }) {
+      const account = createAccountCard(db);
+      const row = await account.details(user_id);
+      if (!row) return { account: null };
+      return {
+        account: {
+          id: row.id,
+          displayName: row.displayName,
+          handle: row.handle,
+          ageBand: row.ageBand,
+          status: row.status,
+          createdAt: row.createdAt,
+          providers: await account.providers(user_id),
+          avatarUpdatedAt: (await account.avatar(user_id))?.updatedAt ?? null,
+        },
+      };
+    },
+    async rename({ user_id, display_name }) {
+      await createAccountCard(db).rename(user_id, display_name);
+      return {};
+    },
+    async avatar({ user_id }) {
+      const row = await createAccountCard(db).avatar(user_id);
+      return {
+        avatar: row && {
+          content_type: row.contentType,
+          base64: Buffer.from(row.bytes).toString("base64"),
+          updated_at: row.updatedAt,
+        },
+      };
+    },
+    async saveAvatar({ user_id, content_type, base64, updated_at }) {
+      const bytes = Buffer.from(base64, "base64");
+      await createAccountCard(db).saveAvatar(user_id, content_type, bytes, updated_at);
+      return {};
+    },
+    async removeAvatar({ user_id }) {
+      await createAccountCard(db).removeAvatar(user_id);
+      return {};
+    },
   };
 }
 
@@ -189,3 +229,21 @@ export function identityDirectory(api: CardApi) {
   };
 }
 export type IdentityDirectory = ReturnType<typeof identityDirectory>;
+
+/** 一批账号的名片，按编号取。其他模块只需要这个能力时注入它 */
+export type CardReader = (ids: string[]) => Promise<Map<string, UserCard>>;
+
+export function cardReader(api: Pick<InternalApi<typeof IDENTITY_INTERNAL>, "cards">): CardReader {
+  return async (ids) => {
+    if (!ids.length) return new Map();
+    return new Map((await api.cards({ ids })).cards.map((card) => [card.id, card]));
+  };
+}
+
+/** 按 Cookie 认人：持有会话的是 identity 服务时用它 */
+export function remoteSession(api: Pick<InternalApi<typeof IDENTITY_INTERNAL>, "authenticate">) {
+  return async (request: Request): Promise<string | null> => {
+    const cookie = request.headers.get("Cookie") ?? "";
+    return cookie ? (await api.authenticate({ cookie })).user_id : null;
+  };
+}

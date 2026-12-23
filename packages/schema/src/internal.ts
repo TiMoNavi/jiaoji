@@ -26,6 +26,17 @@ export const InternalUserCard = z.object({
   avatarUpdatedAt: z.coerce.date().nullable(),
 });
 
+export const InternalAccount = z.object({
+  id: Uuid,
+  displayName: z.string(),
+  handle: z.string().nullable(),
+  ageBand: z.string(),
+  status: z.string(),
+  createdAt: z.coerce.date(),
+  providers: z.array(z.string()),
+  avatarUpdatedAt: z.coerce.date().nullable(),
+});
+
 export const IDENTITY_INTERNAL = {
   /** 按请求带来的 Cookie 认人 */
   authenticate: method(z.object({ cookie: z.string() }), z.object({ user_id: Uuid.nullable() })),
@@ -39,6 +50,27 @@ export const IDENTITY_INTERNAL = {
   defaultMatchConsent: method(z.object({ user_id: Uuid, at: z.coerce.date() }), z.object({})),
   /** 这批人里没关闭“允许用于推荐”的 */
   matchConsented: method(z.object({ ids: z.array(Uuid) }), z.object({ ids: z.array(Uuid) })),
+  /** 本人的账号资料（个人主页用） */
+  account: method(z.object({ user_id: Uuid }), z.object({ account: InternalAccount.nullable() })),
+  rename: method(z.object({ user_id: Uuid, display_name: z.string() }), z.object({})),
+  avatar: method(
+    z.object({ user_id: Uuid }),
+    z.object({
+      avatar: z
+        .object({ content_type: z.string(), base64: z.string(), updated_at: z.coerce.date() })
+        .nullable(),
+    }),
+  ),
+  saveAvatar: method(
+    z.object({
+      user_id: Uuid,
+      content_type: z.string(),
+      base64: z.string(),
+      updated_at: z.coerce.date(),
+    }),
+    z.object({}),
+  ),
+  removeAvatar: method(z.object({ user_id: Uuid }), z.object({})),
 };
 
 export const EVENT_INTERNAL = {
@@ -51,6 +83,8 @@ export const EVENT_INTERNAL = {
   context: method(z.object({ event_id: Uuid }), z.object({ context: EventContext.nullable() })),
   /** 画像访谈默认跟哪一场（还没结束的） */
   currentEvent: method(z.object({ user_id: Uuid }), z.object({ event_id: Uuid.nullable() })),
+  /** 注册时带的邀请码：identity 请 event 把人加进活动 */
+  join: method(z.object({ user_id: Uuid, code: z.string() }), z.object({ state: z.string() })),
 };
 
 const PublishedFact = z.object({

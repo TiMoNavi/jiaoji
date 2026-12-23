@@ -1,3 +1,4 @@
+import type { CardReader } from "../account/public";
 import { createEventService } from "./service";
 /** event 对其他模块开放的读接口（13 第 4 节）。其他模块不直接查它的表。 */
 import type { EVENT_INTERNAL, InternalApi } from "@jiaoji/schema";
@@ -91,10 +92,15 @@ export async function eraseEventContent(
   }
 }
 
-export function createEventApi(db: Db): InternalApi<typeof EVENT_INTERNAL> {
+export function createEventApi(
+  db: Db,
+  /** 账号单独部署时传远程实现 */
+  cards?: CardReader,
+): InternalApi<typeof EVENT_INTERNAL> {
   const reader = createMembershipReader(db);
-  const service = createEventService(db);
+  const service = createEventService(db, undefined, undefined, undefined, undefined, cards);
   return {
+    join: async ({ user_id, code }) => ({ state: (await service.join(user_id, code)).state }),
     sharedEvent: async ({ a, b }) => ({ event_id: await reader.sharedEvent(a, b) }),
     activeMembers: async ({ event_id }) => ({ ids: await reader.activeMemberIds(event_id) }),
     matchEvent: async ({ user_id }) => ({ event_id: await service.matchEventId(user_id) }),

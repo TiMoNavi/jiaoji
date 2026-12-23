@@ -47,9 +47,11 @@ export function createErasureConsumers(
     stream?: string;
     /** 只跑本进程开启的模块的消费者 */
     enabled?: (service: ServiceName) => boolean;
+    /** 账号单独部署时经内部接口确认账号确实在注销中 */
+    deleting?: (userId: string) => Promise<boolean>;
   } & ErasureStorage,
 ) {
-  const { db, redis, stream, enabled = () => true } = options;
+  const { db, redis, stream, enabled = () => true, deleting } = options;
   const mine = Object.entries(erasers(options)).filter(([name]) =>
     enabled(name.replace("-erase", "") as ServiceName),
   );
@@ -62,7 +64,10 @@ export function createErasureConsumers(
       handlers: {
         "account.deletion_requested": async ({ payload }, tx) => {
           // 账号不在“注销中”就什么都不删
-          if (await isDeleting(tx, payload.user_id)) await erase(tx, payload.user_id);
+          const confirmed = deleting
+            ? await deleting(payload.user_id)
+            : await isDeleting(tx, payload.user_id);
+          if (confirmed) await erase(tx, payload.user_id);
         },
       },
     }),

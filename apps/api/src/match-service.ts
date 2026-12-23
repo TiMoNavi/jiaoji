@@ -21,15 +21,18 @@ import { createMatchApi } from "./match/tools";
 export interface CoreConnection {
   /** core 的内网地址 */
   coreUrl: string;
+  /** identity 单独部署时的内网地址；不填就问 core */
+  identityUrl?: string;
   token: string;
   /** 画像单独部署时的地址；没填就问 core */
   profileUrl?: string;
   fetch?: typeof fetch;
 }
 
-export function coreSources({ coreUrl: url, token, fetch, profileUrl }: CoreConnection) {
+export function coreSources(connection: CoreConnection) {
+  const { coreUrl: url, identityUrl = url, token, fetch, profileUrl } = connection;
   return {
-    identity: internalClient("identity", IDENTITY_INTERNAL, { url, token, fetch }),
+    identity: internalClient("identity", IDENTITY_INTERNAL, { url: identityUrl, token, fetch }),
     events: internalClient("event", EVENT_INTERNAL, { url, token, fetch }),
     profiles: internalClient("profile", PROFILE_INTERNAL, {
       url: profileUrl || url,
@@ -60,6 +63,7 @@ async function main(env = process.env) {
   };
   const core = {
     coreUrl: required("CORE_INTERNAL_URL"),
+    identityUrl: env.IDENTITY_SERVICE_URL || undefined,
     token: requireInternalToken(env.INTERNAL_SERVICE_TOKEN),
     profileUrl: env.PROFILE_SERVICE_URL,
   };
