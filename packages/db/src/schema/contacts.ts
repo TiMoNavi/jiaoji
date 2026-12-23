@@ -9,8 +9,7 @@ import { contactSchema } from "./namespaces";
 
 export const contactChannels = contactSchema.table("contact_channels", {
   id: uuid("id").primaryKey().defaultRandom(),
-  userId: uuid("user_id")
-    .notNull(),
+  userId: uuid("user_id").notNull(),
   /** wechat_id | wechat_qr | phone | email | feishu | group_qr … */
   kind: text("kind").notNull(),
   label: text("label"),
@@ -24,8 +23,7 @@ export const contactChannels = contactSchema.table("contact_channels", {
 
 /** 联系方式二维码独立保存，图片不会进入材料解析或 AI 对话。 */
 export const contactQrCodes = contactSchema.table("contact_qr_codes", {
-  userId: uuid("user_id")
-    .primaryKey(),
+  userId: uuid("user_id").primaryKey(),
   wechat: bytea("wechat"),
   social: bytea("social"),
 });

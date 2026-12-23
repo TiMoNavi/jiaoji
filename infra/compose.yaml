@@ -151,7 +151,12 @@ services:
     env_file:
       - path: ./.env
         required: false
-    command: ["sh", "-c", "node_modules/.bin/tsx scripts/migrate.ts && node_modules/.bin/tsx scripts/roles.ts"]
+    command:
+      [
+        "sh",
+        "-c",
+        "node_modules/.bin/tsx scripts/migrate.ts && node_modules/.bin/tsx scripts/roles.ts",
+      ]
     environment: &app-env
       DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
       REDIS_URL: redis://redis:6379

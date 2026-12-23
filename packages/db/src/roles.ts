@@ -83,6 +83,10 @@ export function loginStatements(env: Record<string, string | undefined>): string
       throw new Error(`${variable} 要至少 16 位，只用字母、数字、下划线和连字符`);
     }
     const login = `${role}_app`;
-    return [createRole(login), `ALTER ROLE ${login} LOGIN PASSWORD '${password}'`, `GRANT ${role} TO ${login}`];
+    return [
+      createRole(login),
+      `ALTER ROLE ${login} LOGIN PASSWORD '${password}'`,
+      `GRANT ${role} TO ${login}`,
+    ];
   });
 }

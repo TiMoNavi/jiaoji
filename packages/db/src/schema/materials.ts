@@ -17,8 +17,7 @@ export const materials = materialSchema.table(
   "materials",
   {
     id: uuid("id").primaryKey().defaultRandom(),
-    userId: uuid("user_id")
-      .notNull(),
+    userId: uuid("user_id").notNull(),
     /** file | link | photo */
     kind: text("kind").notNull(),
     /** uploaded | scanning | parsing | ready | failed | withdrawn */

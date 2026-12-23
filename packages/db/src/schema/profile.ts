@@ -19,8 +19,7 @@ export const facts = profileSchema.table(
   {
     /** 短 ID，例如 f_7Kx2mP9q（D9），在推荐理由和画布中引用 */
     id: text("id").primaryKey(),
-    userId: uuid("user_id")
-      .notNull(),
+    userId: uuid("user_id").notNull(),
     /** identity | now | offer | seek | evidence | interest | style | link | none */
     role: text("role").notNull(),
     /** 归属的积木类型 */
@@ -83,8 +82,7 @@ export const factRevisions = profileSchema.table(
 export const layouts = profileSchema.table(
   "layouts",
   {
-    userId: uuid("user_id")
-      .notNull(),
+    userId: uuid("user_id").notNull(),
     /** 'global' | 'event:<id>'（活动覆盖层） */
     scope: text("scope").notNull(),
     rev: integer("rev").notNull(),
@@ -103,8 +101,7 @@ export const layouts = profileSchema.table(
 export const publications = profileSchema.table(
   "publications",
   {
-    userId: uuid("user_id")
-      .notNull(),
+    userId: uuid("user_id").notNull(),
     scope: text("scope").notNull(),
     pubNo: integer("pub_no").notNull(),
     layoutRev: integer("layout_rev").notNull(),
@@ -121,8 +118,7 @@ export const publications = profileSchema.table(
 export const profileHeads = profileSchema.table(
   "profile_heads",
   {
-    userId: uuid("user_id")
-      .notNull(),
+    userId: uuid("user_id").notNull(),
     scope: text("scope").notNull(),
     draftLayoutRev: integer("draft_layout_rev"),
     publishedPubNo: integer("published_pub_no"),
@@ -135,8 +131,7 @@ export const profileHeads = profileSchema.table(
  * 一个人一行；草稿本身在 facts 和 layouts 里。
  */
 export const builderSessions = profileSchema.table("builder_sessions", {
-  userId: uuid("user_id")
-    .primaryKey(),
+  userId: uuid("user_id").primaryKey(),
   /** 正在为哪场活动做画像（决定镜头）；空 = 通用画像 */
   eventId: uuid("event_id"),
   /** opening | experience | purpose | extras | review */

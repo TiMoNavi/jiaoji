@@ -40,8 +40,7 @@ export const events = eventSchema.table(
     info: jsonb("info").$type<EventInfo>().notNull(),
     /** 面向人群：单独一列，公开读接口从不选它 */
     audience: text("audience").notNull().default(""),
-    createdBy: uuid("created_by")
-      .notNull(),
+    createdBy: uuid("created_by").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -79,8 +78,7 @@ export const eventMembers = eventSchema.table(
     eventId: uuid("event_id")
       .notNull()
       .references(() => events.id, { onDelete: "cascade" }),
-    userId: uuid("user_id")
-      .notNull(),
+    userId: uuid("user_id").notNull(),
     role: text("role").notNull().default("member"),
     state: text("state").notNull(),
     joinedAt: timestamp("joined_at", { withTimezone: true }),
@@ -105,8 +103,7 @@ export const eventPosts = eventSchema.table(
     eventId: uuid("event_id")
       .notNull()
       .references(() => events.id, { onDelete: "cascade" }),
-    authorId: uuid("author_id")
-      .notNull(),
+    authorId: uuid("author_id").notNull(),
     /** 写入前已拒绝联系方式 */
     body: text("body").notNull().default(""),
     /** post | announcement（公告只有主办方能发） */
@@ -129,8 +126,7 @@ export const eventPostImages = eventSchema.table(
     eventId: uuid("event_id")
       .notNull()
       .references(() => events.id, { onDelete: "cascade" }),
-    uploaderId: uuid("uploader_id")
-      .notNull(),
+    uploaderId: uuid("uploader_id").notNull(),
     /** 发帖前为空 */
     postId: uuid("post_id").references(() => eventPosts.id, { onDelete: "cascade" }),
     position: integer("position").notNull().default(0),
@@ -154,8 +150,7 @@ export const eventPostComments = eventSchema.table(
     postId: uuid("post_id")
       .notNull()
       .references(() => eventPosts.id, { onDelete: "cascade" }),
-    authorId: uuid("author_id")
-      .notNull(),
+    authorId: uuid("author_id").notNull(),
     body: text("body").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -168,8 +163,7 @@ export const eventPostLikes = eventSchema.table(
     postId: uuid("post_id")
       .notNull()
       .references(() => eventPosts.id, { onDelete: "cascade" }),
-    userId: uuid("user_id")
-      .notNull(),
+    userId: uuid("user_id").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [primaryKey({ columns: [t.postId, t.userId] })],

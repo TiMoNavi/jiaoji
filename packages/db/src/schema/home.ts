@@ -19,8 +19,7 @@ export const userAvatars = identitySchema.table("user_avatars", {
 });
 
 export const profileSnapshots = profileSchema.table("profile_snapshots", {
-  userId: uuid("user_id")
-    .primaryKey(),
+  userId: uuid("user_id").primaryKey(),
   /** 渲染画像用的数据，写入前已把联系方式换成占位符 */
   data: jsonb("data").$type<Record<string, unknown>>().notNull(),
   version: integer("version").notNull().default(1),

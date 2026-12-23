@@ -35,8 +35,7 @@ export const users = identitySchema.table(
 
 /** 用户完成进场资料填写后的权威副本，供登录分流和画像对话复用。 */
 export const onboardingProfiles = profileSchema.table("onboarding_profiles", {
-  userId: uuid("user_id")
-    .primaryKey(),
+  userId: uuid("user_id").primaryKey(),
   data: jsonb("data")
     .$type<{
       name: string;
