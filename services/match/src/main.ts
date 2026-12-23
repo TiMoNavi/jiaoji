@@ -3,7 +3,6 @@
  * 都经内部接口问 core，自己只用 Redis 存找人会话。所以它在任何情况下都碰不到联系方式。
  * 会话和曝光计数都在 Redis 里，可以多开实例。
  */
-import { serve } from "@hono/node-server";
 import {
   EVENT_INTERNAL,
   IDENTITY_INTERNAL,
@@ -11,7 +10,7 @@ import {
   PROFILE_INTERNAL,
 } from "@jiaoji/schema";
 import { internalClient, internalHandler, requireInternalToken } from "@jiaoji/service-kit";
-import { createApp } from "@jiaoji/server";
+import { createApp, serveService } from "@jiaoji/server";
 import { createMatchData } from "./member-data";
 import { createMatchModule } from "./routes";
 import { createMatchRuntime } from "./runtime";
@@ -82,8 +81,12 @@ async function main(env = process.env) {
   if (!runtime) throw new Error("推荐没有启动起来，检查配置");
   const app = createMatchServiceApp({ service: runtime.service, ...core });
   const port = Number(env.MATCH_PORT ?? 4005);
-  serve({ fetch: app.fetch, port, hostname: env.API_HOST ?? "127.0.0.1" }, (info) => {
-    console.info(`match 已启动：http://localhost:${info.port}`);
+  serveService({
+    app,
+    name: "match",
+    port,
+    host: env.API_HOST,
+    redisUrl: env.REDIS_URL,
   });
 }
 

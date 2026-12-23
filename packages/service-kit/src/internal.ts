@@ -5,8 +5,12 @@
 import { timingSafeEqual } from "node:crypto";
 import type { ApiErrorCode, InternalApi, InternalContract } from "@jiaoji/schema";
 import { AppError } from "./errors";
+import { currentRequestId } from "./runtime";
 
 const TIMEOUT_MS = 5_000;
+const RETRY_DELAY_MS = 200;
+/** 这些状态说明对方暂时不在，不是请求本身有问题 */
+const TRANSIENT = [502, 503, 504];
 
 export function requireInternalToken(value: string | undefined): string {
   if (!value || value.length < 32) throw new Error("INTERNAL_SERVICE_TOKEN 至少 32 个字符");
@@ -59,21 +63,35 @@ export function internalClient<C extends InternalContract>(
   const send = options.fetch ?? fetch;
   const base = new URL(options.url).origin;
   return Object.fromEntries(
-    Object.entries(contract).map(([name, { output, timeoutMs }]) => [
+    Object.entries(contract).map(([name, { output, timeoutMs, retry }]) => [
       name,
       async (input: unknown) => {
         const call = `内部接口 ${service}.${name}`;
-        const response = await send(`${base}/internal/${service}/${name}`, {
-          method: "POST",
-          headers: {
-            authorization: `Bearer ${options.token}`,
-            "content-type": "application/json",
-          },
-          body: JSON.stringify(input),
-          signal: AbortSignal.timeout(timeoutMs ?? TIMEOUT_MS),
-        }).catch((cause: unknown) => {
-          throw new InternalCallError(`${call} 连不上`, { cause });
-        });
+        const requestId = currentRequestId();
+        const attempt = () =>
+          send(`${base}/internal/${service}/${name}`, {
+            method: "POST",
+            headers: {
+              authorization: `Bearer ${options.token}`,
+              "content-type": "application/json",
+              ...(requestId ? { "x-request-id": requestId } : {}),
+            },
+            body: JSON.stringify(input),
+            signal: AbortSignal.timeout(timeoutMs ?? TIMEOUT_MS),
+          });
+        // 只重试只读方法，且只在连不上或对方暂时不在时；超时不重试，免得把等待翻倍
+        let response = await attempt().catch((cause: unknown) => cause as Error);
+        const transient =
+          response instanceof Response
+            ? TRANSIENT.includes(response.status)
+            : response.name !== "TimeoutError";
+        if (retry && transient) {
+          await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS));
+          response = await attempt().catch((cause: unknown) => cause as Error);
+        }
+        if (!(response instanceof Response)) {
+          throw new InternalCallError(`${call} 连不上`, { cause: response });
+        }
         // 422 是对方给出的业务结论（找不到、不允许等），照原样抛给调用方
         if (response.status === 422) {
           const { error } = (await response.json()) as {

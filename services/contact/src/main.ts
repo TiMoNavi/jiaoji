@@ -2,7 +2,6 @@
  * 联系方式服务的进程入口（13 第 3 节）。它只读写 contact_* 表（和事件去重表）：
  * 认人、名片、是否同场都经内部接口问 core。数据库账号见 packages/db/src/roles.ts。
  */
-import { serve } from "@hono/node-server";
 import { createDb, type Db } from "@jiaoji/db";
 import { CONTACT_INTERNAL, EVENT_INTERNAL, IDENTITY_INTERNAL } from "@jiaoji/schema";
 import {
@@ -11,10 +10,11 @@ import {
   internalHandler,
   requireInternalToken,
   runLoop,
+  onShutdown,
 } from "@jiaoji/service-kit";
 import type { Redis } from "ioredis";
 import { Redis as RedisClient } from "ioredis";
-import { createApp } from "@jiaoji/server";
+import { createApp, serveService } from "@jiaoji/server";
 import { createContactModule } from "./index";
 import { createContactApi, eraseContacts } from "./public";
 
@@ -88,14 +88,18 @@ async function main(env = process.env) {
     token: requireInternalToken(env.INTERNAL_SERVICE_TOKEN),
   };
   const port = Number(env.CONTACT_PORT ?? 4003);
-  serve(
-    { fetch: createContactService(options).fetch, port, hostname: env.API_HOST ?? "127.0.0.1" },
-    (info) => console.info(`contact 已启动：http://localhost:${info.port}`),
-  );
+  serveService({
+    app: createContactService(options),
+    name: "contact",
+    port,
+    host: env.API_HOST,
+    databaseUrl: env.DATABASE_URL,
+    redisUrl: env.REDIS_URL,
+  });
   if (env.EVENT_CONSUMERS_ENABLED === "1") {
     const consumer = createContactEraser(options, new RedisClient(required("REDIS_URL")));
     await consumer.ensureGroup();
-    runLoop("注销删除", () => consumer.poll(), 2_000);
+    onShutdown(runLoop("注销删除", () => consumer.poll(), 2_000));
   }
 }
 

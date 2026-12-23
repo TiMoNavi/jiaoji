@@ -3,7 +3,6 @@
  * 它只读写自己的表；认人问 identity，别的模块的 AI 工具经 /internal/tools 调用。
  * LibreChat 的 MCP 地址要指到这个进程（JIAOJI_MCP_AUTHORITY）。
  */
-import { serve } from "@hono/node-server";
 import { createDb, type Db } from "@jiaoji/db";
 import { AGENT_INTERNAL, IDENTITY_INTERNAL, TOOL_INTERNAL } from "@jiaoji/schema";
 import {
@@ -11,10 +10,11 @@ import {
   internalClient,
   internalHandler,
   requireInternalToken,
+  onShutdown,
   runLoop,
 } from "@jiaoji/service-kit";
 import { Redis } from "ioredis";
-import { createApp } from "@jiaoji/server";
+import { createApp, serveService } from "@jiaoji/server";
 import { createAgentRuntime } from "./index";
 import { createAgentApi, eraseConversations } from "./public";
 import { remoteTools } from "@jiaoji/server";
@@ -100,13 +100,18 @@ async function main(env = process.env) {
   };
   const { app } = await createAgentServiceApp(options);
   const port = Number(env.AGENT_PORT ?? 4006);
-  serve({ fetch: app.fetch, port, hostname: env.API_HOST ?? "127.0.0.1" }, (info) => {
-    console.info(`agent 已启动：http://localhost:${info.port}`);
+  serveService({
+    app,
+    name: "agent",
+    port,
+    host: env.API_HOST,
+    databaseUrl: env.DATABASE_URL,
+    redisUrl: env.REDIS_URL,
   });
   if (env.EVENT_CONSUMERS_ENABLED === "1") {
     const consumer = createAgentEraser(options, new Redis(required("REDIS_URL")));
     await consumer.ensureGroup();
-    runLoop("注销删除", () => consumer.poll(), 2_000);
+    onShutdown(runLoop("注销删除", () => consumer.poll(), 2_000));
   }
 }
 

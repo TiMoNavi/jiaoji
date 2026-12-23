@@ -1,13 +1,13 @@
 /** 各服务提供给对话服务的 AI 工具的内部接口。改这里只影响它的提供方和调用方。 */
 import { z } from "zod";
 import { Uuid } from "../common";
-import { method } from "./common";
+import { method, query } from "./common";
 
 const ToolOwner = z.object({ userId: Uuid, conversationId: z.string(), turn: z.number().int() });
 
 /** 提供 AI 工具的服务都实现这一组；只有 agent 调用 */
 export const TOOL_INTERNAL = {
-  list: method(
+  list: query(
     z.object({}),
     z.object({
       tools: z.array(

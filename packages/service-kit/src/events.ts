@@ -10,6 +10,8 @@ import { DOMAIN_EVENTS, type DomainEventPayload, type DomainEventTopic } from "@
 import { asc, inArray, isNull, lt } from "drizzle-orm";
 import type { Redis } from "ioredis";
 
+import { log } from "./runtime";
+
 export const EVENT_STREAM = "jiaoji:events";
 
 /** 事务内的数据库句柄 */
@@ -219,7 +221,7 @@ export function runLoop(label: string, step: () => Promise<number>, idleMs = 500
       try {
         if ((await step()) > 0) wait = 0;
       } catch (error) {
-        console.error(`${label} 出错`, error);
+        log("error", `${label} 出错`, { error });
         wait = Math.max(idleMs, 5_000);
       }
       if (wait > 0 && !stopped) {

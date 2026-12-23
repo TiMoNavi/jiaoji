@@ -2,18 +2,18 @@
 import { z } from "zod";
 import { Uuid } from "../common";
 import { EventContext } from "../lens";
-import { method } from "./common";
+import { method, query } from "./common";
 
 export const EVENT_INTERNAL = {
   /** 两个人都已入场的一场活动 */
-  sharedEvent: method(z.object({ a: Uuid, b: Uuid }), z.object({ event_id: Uuid.nullable() })),
+  sharedEvent: query(z.object({ a: Uuid, b: Uuid }), z.object({ event_id: Uuid.nullable() })),
   /** 本场已入场的成员 */
-  activeMembers: method(z.object({ event_id: Uuid }), z.object({ ids: z.array(Uuid) })),
+  activeMembers: query(z.object({ event_id: Uuid }), z.object({ ids: z.array(Uuid) })),
   /** 找人默认用哪一场 */
-  matchEvent: method(z.object({ user_id: Uuid }), z.object({ event_id: Uuid.nullable() })),
-  context: method(z.object({ event_id: Uuid }), z.object({ context: EventContext.nullable() })),
+  matchEvent: query(z.object({ user_id: Uuid }), z.object({ event_id: Uuid.nullable() })),
+  context: query(z.object({ event_id: Uuid }), z.object({ context: EventContext.nullable() })),
   /** 画像访谈默认跟哪一场（还没结束的） */
-  currentEvent: method(z.object({ user_id: Uuid }), z.object({ event_id: Uuid.nullable() })),
+  currentEvent: query(z.object({ user_id: Uuid }), z.object({ event_id: Uuid.nullable() })),
   /** 注册时带的邀请码：identity 请 event 把人加进活动 */
   join: method(z.object({ user_id: Uuid, code: z.string() }), z.object({ state: z.string() })),
 };

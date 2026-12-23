@@ -9,13 +9,20 @@ export const method = <I extends z.ZodType, O extends z.ZodType>(
   output: O,
   /** 默认 5 秒；抓网页、读图这类慢操作单独放宽 */
   timeoutMs?: number,
-) => ({ input, output, timeoutMs });
+) => ({ input, output, timeoutMs, retry: false });
+
+/** 只读方法：没有副作用，对方暂时连不上时调用方可以再试一次 */
+export const query = <I extends z.ZodType, O extends z.ZodType>(
+  input: I,
+  output: O,
+  timeoutMs?: number,
+) => ({ input, output, timeoutMs, retry: true });
 
 export const Done = z.object({});
 
 export type InternalContract = Record<
   string,
-  { input: z.ZodType; output: z.ZodType; timeoutMs?: number }
+  { input: z.ZodType; output: z.ZodType; timeoutMs?: number; retry?: boolean }
 >;
 
 /** 一组内部接口的实现或客户端 */

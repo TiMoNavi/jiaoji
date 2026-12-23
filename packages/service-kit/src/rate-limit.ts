@@ -16,8 +16,16 @@ export interface RateLimit {
 
 export function memoryRateLimiter({ limit, windowMs }: RateLimit): RateLimiter {
   const hits = new Map<string, number[]>();
+  let sweptAt = 0;
   return {
     async take(key, now = Date.now()) {
+      // 键来自访问者，过了窗口就扔掉，内存不随来过的人数增长
+      if (now - sweptAt >= windowMs) {
+        sweptAt = now;
+        for (const [other, times] of hits) {
+          if (times.every((at) => now - at >= windowMs)) hits.delete(other);
+        }
+      }
       const recent = (hits.get(key) ?? []).filter((at) => now - at < windowMs);
       const allowed = recent.length < limit;
       hits.set(key, allowed ? [...recent, now] : recent);
