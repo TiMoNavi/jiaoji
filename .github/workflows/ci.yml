@@ -83,7 +83,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: build
-        run: docker compose -f infra/compose.yaml --env-file infra/.env.example --profile app --profile split build migrate api gateway worker identity event material contact profile match agent
+        run: |
+          sh infra/gen-env.sh
+          docker compose -f infra/compose.yaml --env-file infra/.env --profile app --profile split build migrate api gateway worker identity event material contact profile match agent
       - name: start without configuration
         run: |
           # 没给任何配置：服务应当报缺配置或正常监听，而不是找不到模块
