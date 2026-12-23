@@ -24,6 +24,7 @@ import { AppError } from "../app";
 import type { ApiModule } from "../app";
 import type { EventDrafter } from "./draft";
 import type { ObjectStore } from "../storage";
+import type { CardReader } from "../account/public";
 import { createPlazaService, imageType } from "./plaza";
 import { createEventRead, createEventService } from "./service";
 import { createEventTools } from "./tools";
@@ -50,6 +51,7 @@ export function createEventModule(
     objects,
     conversations = createConversations(db),
     publications,
+    cards,
   }: {
     clock?: () => Date;
     drafter?: EventDrafter;
@@ -58,10 +60,11 @@ export function createEventModule(
     conversations?: Conversations;
     /** 画像单独部署时传远程客户端 */
     publications?: Pick<InternalApi<typeof PROFILE_INTERNAL>, "publishedUserIds">;
+    cards?: CardReader;
   } = {},
 ) {
-  const service = createEventService(db, clock, objects, conversations, publications);
-  const plaza = createPlazaService(db, { clock, objects });
+  const service = createEventService(db, clock, objects, conversations, publications, cards);
+  const plaza = createPlazaService(db, { clock, objects, cards });
   const drafted = new Map<string, number[]>();
 
   function countDraft(userId: string) {

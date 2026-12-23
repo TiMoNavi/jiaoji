@@ -176,6 +176,28 @@ services:
       MATCH_SERVICE_URL: ${APP_MATCH_SERVICE_URL:-}
       AGENT_SERVICE_URL: ${APP_AGENT_SERVICE_URL:-}
       PROFILE_SERVICE_URL: ${APP_PROFILE_SERVICE_URL:-}
+      IDENTITY_SERVICE_URL: ${APP_IDENTITY_SERVICE_URL:-}
+
+  # 账号单独成服务（APP_IDENTITY_SERVICE_URL=http://identity:4002）。Logto 配置从 .env 读；
+  # 前端的 API_ORIGIN 要指到网关。数据库账号用 APP_IDENTITY_DATABASE_URL，GRANT jiaoji_identity。
+  identity:
+    image: jiaoji-server:dev
+    profiles: [split]
+    restart: on-failure
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+    env_file:
+      - path: ./.env
+        required: false
+    command: ["node_modules/.bin/tsx", "src/identity-service.ts"]
+    environment:
+      DATABASE_URL: ${APP_IDENTITY_DATABASE_URL:-postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}}
+      CONTACT_ENCRYPTION_KEY: ""
+      REDIS_URL: redis://redis:6379
+      API_HOST: 0.0.0.0
+      CORE_INTERNAL_URL: http://api:4000
+    ports: ["127.0.0.1:${IDENTITY_PORT:-4002}:4002"]
 
   # 联系方式单独成服务：
   #   APP_CONTACT_SERVICE_URL=http://contact:4003 pnpm infra --profile app --profile split up -d --wait
@@ -198,6 +220,7 @@ services:
       REDIS_URL: redis://redis:6379
       API_HOST: 0.0.0.0
       CORE_INTERNAL_URL: http://api:4000
+      IDENTITY_SERVICE_URL: ${APP_IDENTITY_SERVICE_URL:-}
 
   # 材料单独成服务（APP_MATERIAL_SERVICE_URL=http://material:4004），同样走 split profile。
   # 单独的数据库账号用 APP_MATERIAL_DATABASE_URL，GRANT jiaoji_material。
@@ -217,6 +240,7 @@ services:
       REDIS_URL: redis://redis:6379
       API_HOST: 0.0.0.0
       CORE_INTERNAL_URL: http://api:4000
+      IDENTITY_SERVICE_URL: ${APP_IDENTITY_SERVICE_URL:-}
       S3_ENDPOINT: http://storage:9000
       S3_UPLOAD_ENDPOINT: http://localhost:${S3_PORT:-9000}
       MATERIAL_PARSER_URL: ${APP_MATERIAL_PARSER_URL:-}
@@ -239,6 +263,7 @@ services:
       REDIS_URL: redis://redis:6379
       API_HOST: 0.0.0.0
       CORE_INTERNAL_URL: http://api:4000
+      IDENTITY_SERVICE_URL: ${APP_IDENTITY_SERVICE_URL:-}
       PROFILE_SERVICE_URL: ${APP_PROFILE_SERVICE_URL:-}
 
   # 对话单独成服务（APP_AGENT_SERVICE_URL=http://agent:4006）。LibreChat 的 MCP 地址也要指到它：
@@ -261,6 +286,7 @@ services:
       API_HOST: 0.0.0.0
       LIBRECHAT_URL: http://librechat:3080
       CORE_INTERNAL_URL: http://api:4000
+      IDENTITY_SERVICE_URL: ${APP_IDENTITY_SERVICE_URL:-}
       TOOL_SERVICE_URLS: ${APP_PROFILE_SERVICE_URL:-}
     ports: ["127.0.0.1:${AGENT_PORT:-4006}:4006"]
 
@@ -283,6 +309,7 @@ services:
       REDIS_URL: redis://redis:6379
       API_HOST: 0.0.0.0
       CORE_INTERNAL_URL: http://api:4000
+      IDENTITY_SERVICE_URL: ${APP_IDENTITY_SERVICE_URL:-}
       AGENT_SERVICE_URL: ${APP_AGENT_SERVICE_URL:-}
       CONTACT_SERVICE_URL: ${APP_CONTACT_SERVICE_URL:-}
       MATERIAL_SERVICE_URL: ${APP_MATERIAL_SERVICE_URL:-}
@@ -304,6 +331,7 @@ services:
       UPSTREAM_MATCH: ${APP_MATCH_SERVICE_URL:-}
       UPSTREAM_AGENT: ${APP_AGENT_SERVICE_URL:-}
       UPSTREAM_PROFILE: ${APP_PROFILE_SERVICE_URL:-}
+      UPSTREAM_IDENTITY: ${APP_IDENTITY_SERVICE_URL:-}
     ports: ["127.0.0.1:${GATEWAY_PORT:-4200}:4200"]
 
   worker:

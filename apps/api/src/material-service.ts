@@ -23,14 +23,16 @@ export interface MaterialServiceOptions {
   service: MaterialService;
   /** core 的内网地址 */
   coreUrl: string;
+  /** identity 单独部署时的内网地址；不填就问 core */
+  identityUrl?: string;
   token: string;
   fetch?: typeof fetch;
 }
 
 export function identityClient(
-  options: Pick<MaterialServiceOptions, "coreUrl" | "token" | "fetch">,
+  options: Pick<MaterialServiceOptions, "coreUrl" | "identityUrl" | "token" | "fetch">,
 ) {
-  const { coreUrl: url, token, fetch } = options;
+  const { coreUrl, identityUrl: url = coreUrl, token, fetch } = options;
   return internalClient("identity", IDENTITY_INTERNAL, { url, token, fetch });
 }
 
@@ -83,6 +85,7 @@ async function main(env = process.env) {
   const { db } = createDb(required("DATABASE_URL"));
   const core = {
     coreUrl: required("CORE_INTERNAL_URL"),
+    identityUrl: env.IDENTITY_SERVICE_URL || undefined,
     token: requireInternalToken(env.INTERNAL_SERVICE_TOKEN),
   };
   const runtime = createMaterialRuntime(db, env, undefined, identityClient(core));

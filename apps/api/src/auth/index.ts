@@ -343,7 +343,7 @@ export function createIdentityModule(
   };
 }
 
-export function createIdentityModuleFromEnv(env = process.env) {
+export function createIdentityModuleFromEnv(env = process.env, shared?: Db) {
   if (!env.LOGTO_ISSUER) return;
   const issuer = new URL(env.LOGTO_ISSUER);
   if (
@@ -374,7 +374,7 @@ export function createIdentityModuleFromEnv(env = process.env) {
       throw new Error("OIDC issuer 和账号入口需要 HTTPS，本地回环地址可用 HTTP");
     }
   }
-  const { db } = createDb(env.DATABASE_URL);
+  const db = shared ?? createDb(env.DATABASE_URL).db;
   return createIdentityModule(db, {
     issuer,
     callback,

@@ -1,4 +1,9 @@
-import type { PROFILE_INTERNAL, CONTACT_INTERNAL, InternalApi } from "@jiaoji/schema";
+import type {
+  PROFILE_INTERNAL,
+  CONTACT_INTERNAL,
+  IDENTITY_INTERNAL,
+  InternalApi,
+} from "@jiaoji/schema";
 import type { Db } from "@jiaoji/db";
 /**
  * 个人主页的接口：账号信息、头像、联系方式、已发布的画像。
@@ -8,7 +13,7 @@ import type { Db } from "@jiaoji/db";
  * - 画像快照是画像服务（任务 21）接入前的过渡：本人点“发布”才存，写入前把正文里的联系方式换成占位符。
  */
 import { createContactApi } from "../contacts/public";
-import { createAccountCard, createIdentityReader, type UserCard } from "../account/public";
+import { createIdentityApi, type UserCard } from "../account/public";
 import { createProfileApi } from "../profile/public";
 import { createMembershipReader } from "../events/public";
 import {
@@ -58,6 +63,7 @@ export function createMeModule(
     contactKey,
     contacts,
     profiles,
+    identity,
     clock = () => new Date(),
   }: {
     /** 联系方式在本进程时给密钥；单独部署时给远程客户端 */
@@ -65,10 +71,12 @@ export function createMeModule(
     contacts?: InternalApi<typeof CONTACT_INTERNAL>;
     /** 画像单独部署时传远程客户端 */
     profiles?: InternalApi<typeof PROFILE_INTERNAL>;
+    /** 账号单独部署时传远程客户端 */
+    identity?: InternalApi<typeof IDENTITY_INTERNAL>;
     clock?: () => Date;
   },
 ) {
-  const card = createAccountCard(db);
+  const accounts = identity ?? createIdentityApi(db);
   if (!contacts && !contactKey) throw new Error("需要联系方式密钥或联系方式服务");
   const book = contacts ?? createContactApi(db, contactKey!);
   const profile = profiles ?? createProfileApi(db, { clock });
@@ -105,7 +113,7 @@ export function createMeModule(
   }
 
   async function account(userId: string) {
-    const row = await card.details(userId);
+    const { account: row } = await accounts.account({ user_id: userId });
     if (!row || row.status !== "active") throw new AppError("unauthorized", "请先登录");
     return row;
   }
@@ -116,7 +124,12 @@ export function createMeModule(
       throw new AppError("validation_failed", "头像图片无效或超过 256KB");
     await account(userId);
     const updatedAt = clock();
-    await card.saveAvatar(userId, type, bytes, updatedAt);
+    await accounts.saveAvatar({
+      user_id: userId,
+      content_type: type,
+      base64: Buffer.from(bytes).toString("base64"),
+      updated_at: updatedAt,
+    });
     return home(userId);
   }
 
@@ -134,15 +147,13 @@ export function createMeModule(
   async function byHandle(handle: string) {
     const parsed = Handle.safeParse(handle);
     if (!parsed.success) throw new AppError("not_found", "没有这个主页");
-    const row = await createIdentityReader(db).byHandle(parsed.data);
+    const { card: row } = await accounts.byHandle({ handle: parsed.data });
     if (!row) throw new AppError("not_found", "没有这个主页");
     return row;
   }
 
   async function home(userId: string): Promise<MyHome> {
     const user = await account(userId);
-    const providers = await card.providers(userId);
-    const avatar = await card.avatar(userId);
     const published = await publishedAt(userId);
     return {
       id: user.id,
@@ -150,9 +161,9 @@ export function createMeModule(
       display_name: user.displayName,
       age_band: user.ageBand as MyHome["age_band"],
       created_at: user.createdAt.toISOString(),
-      providers,
-      has_avatar: Boolean(avatar),
-      avatar_version: avatar?.updatedAt.getTime() ?? null,
+      providers: user.providers,
+      has_avatar: Boolean(user.avatarUpdatedAt),
+      avatar_version: user.avatarUpdatedAt?.getTime() ?? null,
       share_path: user.handle ? `/p/${user.handle}` : null,
       profile_published_at: published?.toISOString() ?? null,
     };
@@ -229,7 +240,7 @@ export function createMeModule(
       const userId = await writer(c);
       const { display_name: name } = await json(c, DisplayNameInput);
       await account(userId);
-      await card.rename(userId, name);
+      await accounts.rename({ user_id: userId, display_name: name });
       return c.json(await home(userId));
     });
 
@@ -244,7 +255,7 @@ export function createMeModule(
     });
     api.delete("/me/avatar", async (c) => {
       const userId = await writer(c);
-      await card.removeAvatar(userId);
+      await accounts.removeAvatar({ user_id: userId });
       return c.json(await home(userId));
     });
 
@@ -281,15 +292,15 @@ export function createMeModule(
     api.get("/avatars/:handle", async (c) => {
       const owner = await byHandle(c.req.param("handle"));
       if (!(await canSee(await viewerId(c), owner))) throw new AppError("not_found", "没有头像");
-      const row = await card.avatar(owner.id);
+      const { avatar: row } = await accounts.avatar({ user_id: owner.id });
       if (!row) {
         // 与个人画像页共用默认头像。头像 URL 可直接用于 img.src，避免空头像产生 404。
         c.header("Cache-Control", "public, max-age=86400");
         return c.redirect("/avatars/default-circle.png", 302);
       }
       // 带 ?v= 的地址换头像后会变，可以放心缓存；未成年人的只让本人浏览器缓存
-      return c.body(Buffer.from(row.bytes), 200, {
-        "Content-Type": row.contentType,
+      return c.body(Buffer.from(row.base64, "base64"), 200, {
+        "Content-Type": row.content_type,
         "Cache-Control":
           owner.ageBand === "adult" ? "public, max-age=86400" : "private, max-age=3600",
         "X-Content-Type-Options": "nosniff",

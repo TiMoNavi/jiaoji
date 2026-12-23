@@ -23,6 +23,8 @@ export interface AgentServiceOptions {
   db: Db;
   /** core 的内网地址 */
   coreUrl: string;
+  /** identity 单独部署时的内网地址；不填就问 core */
+  identityUrl?: string;
   /** 还有哪些服务提供 AI 工具（core 之外） */
   toolUrls?: string[];
   token: string;
@@ -30,7 +32,12 @@ export interface AgentServiceOptions {
   fetch?: typeof fetch;
 }
 
-export function identityClient({ coreUrl: url, token, fetch }: AgentServiceOptions) {
+export function identityClient({
+  coreUrl,
+  identityUrl: url = coreUrl,
+  token,
+  fetch,
+}: AgentServiceOptions) {
   return internalClient("identity", IDENTITY_INTERNAL, { url, token, fetch });
 }
 
@@ -84,6 +91,7 @@ async function main(env = process.env) {
   const options: AgentServiceOptions = {
     db: createDb(required("DATABASE_URL")).db,
     coreUrl: required("CORE_INTERNAL_URL"),
+    identityUrl: env.IDENTITY_SERVICE_URL || undefined,
     toolUrls: (env.TOOL_SERVICE_URLS ?? "")
       .split(",")
       .map((url) => url.trim())

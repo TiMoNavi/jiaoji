@@ -1,5 +1,5 @@
 import { createConversations, type Conversations } from "../agent/public";
-import { createIdentityReader } from "../account/public";
+import { createIdentityReader, type CardReader } from "../account/public";
 import { createProfileApi } from "../profile/public";
 import type { InternalApi, PROFILE_INTERNAL } from "@jiaoji/schema";
 import { randomInt, randomUUID } from "node:crypto";
@@ -212,6 +212,8 @@ export function createEventService(
   publications: Pick<InternalApi<typeof PROFILE_INTERNAL>, "publishedUserIds"> = createProfileApi(
     db,
   ),
+  /** 账号单独部署时传远程实现 */
+  cardsOf: CardReader = (ids) => createIdentityReader(db).cards(ids),
 ) {
   // 画像服务连不上时名单照常返回，只是不标“有画像”
   const publishedAmong = (ids: string[]) =>
@@ -695,7 +697,7 @@ export function createEventService(
         .from(eventMembers)
         .where(and(eq(eventMembers.eventId, row.id), eq(eventMembers.state, "active")))
         .orderBy(asc(eventMembers.joinedAt));
-      const cards = await createIdentityReader(db).cards(joined.map((m) => m.userId));
+      const cards = await cardsOf(joined.map((m) => m.userId));
       const rows = joined.flatMap((member) => {
         const card = cards.get(member.userId);
         return card?.status === "active"
@@ -778,7 +780,7 @@ export function createEventService(
       });
       // 名字和发布状态归别的服务，锁放开后再问
       const ids = members.map((member) => member.userId);
-      const cards = await createIdentityReader(db).cards(ids);
+      const cards = await cardsOf(ids);
       const publishedIds = await publishedAmong(ids);
       return members.flatMap((member) => {
         const card = cards.get(member.userId);

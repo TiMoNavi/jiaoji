@@ -10,9 +10,11 @@ export function createDbMatchData(
   db: Db,
   /** 画像单独部署时传远程客户端 */
   profiles: Parameters<typeof createMatchData>[0]["profiles"] = createProfileApi(db),
+  /** 账号单独部署时传远程客户端 */
+  identity: Parameters<typeof createMatchData>[0]["identity"] = createIdentityApi(db),
 ): MatchData {
   return createMatchData({
-    identity: createIdentityApi(db),
+    identity,
     events: createEventApi(db),
     profiles,
   });

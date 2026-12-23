@@ -25,13 +25,15 @@ export interface ContactServiceOptions {
   origin: string;
   /** core 的内网地址 */
   coreUrl: string;
+  /** identity 单独部署时的内网地址；不填就问 core */
+  identityUrl?: string;
   token: string;
   fetch?: typeof fetch;
 }
 
-function coreClients({ coreUrl: url, token, fetch }: ContactServiceOptions) {
+function coreClients({ coreUrl: url, identityUrl = url, token, fetch }: ContactServiceOptions) {
   return {
-    identity: internalClient("identity", IDENTITY_INTERNAL, { url, token, fetch }),
+    identity: internalClient("identity", IDENTITY_INTERNAL, { url: identityUrl, token, fetch }),
     events: internalClient("event", EVENT_INTERNAL, { url, token, fetch }),
   };
 }
@@ -78,6 +80,7 @@ async function main(env = process.env) {
     contactKey: required("CONTACT_ENCRYPTION_KEY"),
     origin: new URL(required("AUTH_PUBLIC_ORIGIN")).origin,
     coreUrl: required("CORE_INTERNAL_URL"),
+    identityUrl: env.IDENTITY_SERVICE_URL || undefined,
     token: requireInternalToken(env.INTERNAL_SERVICE_TOKEN),
   };
   const port = Number(env.CONTACT_PORT ?? 4003);

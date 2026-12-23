@@ -64,6 +64,21 @@ export const PROFILE_SERVICE_TABLES = [
   "processed_events",
 ] as const;
 
+/** 账号服务进程的角色：账号、会话、授权记录和头像；发件箱只能写入 */
+export const IDENTITY_ROLE = "jiaoji_identity";
+
+export const IDENTITY_SERVICE_TABLES = [
+  "users",
+  "identities",
+  "identity_sessions",
+  "identity_flows",
+  "identity_rate_limits",
+  "handle_redirects",
+  "consents",
+  "user_avatars",
+  "processed_events",
+] as const;
+
 const createRole = (role: string) => `DO $$ BEGIN
      IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '${role}') THEN
        CREATE ROLE ${role} NOLOGIN;
@@ -94,4 +109,9 @@ export const roleStatements: string[] = [
   `GRANT SELECT, INSERT, UPDATE, DELETE ON ${PROFILE_SERVICE_TABLES.join(", ")} TO ${PROFILE_ROLE}`,
   `GRANT INSERT ON outbox TO ${PROFILE_ROLE}`,
   `GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO ${PROFILE_ROLE}`,
+  createRole(IDENTITY_ROLE),
+  `GRANT USAGE ON SCHEMA public TO ${IDENTITY_ROLE}`,
+  `GRANT SELECT, INSERT, UPDATE, DELETE ON ${IDENTITY_SERVICE_TABLES.join(", ")} TO ${IDENTITY_ROLE}`,
+  `GRANT INSERT ON outbox TO ${IDENTITY_ROLE}`,
+  `GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO ${IDENTITY_ROLE}`,
 ];
