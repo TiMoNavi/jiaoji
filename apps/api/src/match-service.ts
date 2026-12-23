@@ -26,14 +26,16 @@ export interface CoreConnection {
   token: string;
   /** 画像单独部署时的地址；没填就问 core */
   profileUrl?: string;
+  /** 活动单独部署时的地址；没填就问 core */
+  eventUrl?: string;
   fetch?: typeof fetch;
 }
 
 export function coreSources(connection: CoreConnection) {
-  const { coreUrl: url, identityUrl = url, token, fetch, profileUrl } = connection;
+  const { coreUrl: url, identityUrl = url, token, fetch, profileUrl, eventUrl } = connection;
   return {
     identity: internalClient("identity", IDENTITY_INTERNAL, { url: identityUrl, token, fetch }),
-    events: internalClient("event", EVENT_INTERNAL, { url, token, fetch }),
+    events: internalClient("event", EVENT_INTERNAL, { url: eventUrl || url, token, fetch }),
     profiles: internalClient("profile", PROFILE_INTERNAL, {
       url: profileUrl || url,
       token,
@@ -66,6 +68,7 @@ async function main(env = process.env) {
     identityUrl: env.IDENTITY_SERVICE_URL || undefined,
     token: requireInternalToken(env.INTERNAL_SERVICE_TOKEN),
     profileUrl: env.PROFILE_SERVICE_URL,
+    eventUrl: env.EVENT_SERVICE_URL,
   };
   required("DEEPSEEK_API_KEY");
   required("REDIS_URL");

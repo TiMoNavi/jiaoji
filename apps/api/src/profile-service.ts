@@ -35,6 +35,8 @@ export interface ProfileServiceOptions {
   coreUrl: string;
   /** identity 单独部署时的内网地址；不填就问 core */
   identityUrl?: string;
+  /** event 单独部署时的内网地址；不填就问 core */
+  eventUrl?: string;
   agentUrl: string;
   contactUrl: string;
   materialUrl: string;
@@ -51,7 +53,7 @@ function clients(options: ProfileServiceOptions) {
       IDENTITY_INTERNAL,
       at(options.identityUrl ?? options.coreUrl),
     ),
-    events: internalClient("event", EVENT_INTERNAL, at(options.coreUrl)),
+    events: internalClient("event", EVENT_INTERNAL, at(options.eventUrl ?? options.coreUrl)),
     agent: internalClient("agent", AGENT_INTERNAL, at(options.agentUrl)),
     contacts: internalClient("contact", CONTACT_INTERNAL, at(options.contactUrl)),
     materials: internalClient("material", MATERIAL_INTERNAL, at(options.materialUrl)),
@@ -113,6 +115,7 @@ async function main(env = process.env) {
     origin: new URL(required("AUTH_PUBLIC_ORIGIN")).origin,
     coreUrl: required("CORE_INTERNAL_URL"),
     identityUrl: env.IDENTITY_SERVICE_URL || undefined,
+    eventUrl: env.EVENT_SERVICE_URL || undefined,
     agentUrl: required("AGENT_SERVICE_URL"),
     contactUrl: required("CONTACT_SERVICE_URL"),
     materialUrl: required("MATERIAL_SERVICE_URL"),

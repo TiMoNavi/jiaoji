@@ -30,6 +30,7 @@ const ports = {
   match: 14005,
   agent: 14006,
   profile: 14007,
+  event: 14008,
   gateway: 14200,
   oidc: 14400,
 };
@@ -60,6 +61,8 @@ const profileLogin = serviceLogin("jiaoji_profile");
 const identityLogin = serviceLogin("jiaoji_identity");
 // 账号单独部署：其余进程都向它认人
 shared.IDENTITY_SERVICE_URL = `http://127.0.0.1:${ports.identity}`;
+const eventLogin = serviceLogin("jiaoji_event");
+shared.EVENT_SERVICE_URL = `http://127.0.0.1:${ports.event}`;
 const mcpKey = secret();
 
 function step(title) {
@@ -209,6 +212,15 @@ async function scenario(sql) {
   assert(carol.invite && "state" in carol.invite, "注册时的邀请码没有生效", carol.invite);
   step("注册时带邀请码：账号服务请活动模块加人");
 
+  await alice.request(`/api/events/${event.data.id}/posts`, {
+    method: "POST",
+    expect: 201,
+    body: { body: "广场能发帖" },
+  });
+  const posts = await bob.request(`/api/events/${event.data.id}/posts`, { expect: 200 });
+  assert(posts.data.items?.length === 1, "广场里应该有一条帖子", posts.data);
+  step("活动服务：广场发帖、成员可读（名片来自账号服务）");
+
   // 画像服务自己的接口经网关到它；进场资料在 core 收下后经内部接口存进画像服务
   const draft = await alice.request("/api/me/profile/draft", { expect: 200 });
   assert(draft.data.profile.owner.displayName === "联调甲", "画像草稿没拿到名片", draft.data);
@@ -287,6 +299,21 @@ async function scenario(sql) {
     "agent 应该从 core 拿到画像工具",
     listed,
   );
+  const eventTools = await fetch(`http://127.0.0.1:${ports.agent}/mcp/event`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${mcpKey}`,
+      "Content-Type": "application/json",
+      Accept: "application/json, text/event-stream",
+    },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/list" }),
+  });
+  const eventListed = await eventTools.json();
+  assert(
+    eventListed.result?.tools?.some((tool) => tool.name === "event_propose"),
+    "agent 应该从活动服务拿到办活动工具",
+    eventListed,
+  );
   await alice.request(`/api/conversations/${chat.data.id}`, { method: "DELETE", expect: 204 });
   step("对话服务：建对话、core 经内部接口读、从 core 取 AI 工具、删对话");
 
@@ -335,6 +362,7 @@ async function main() {
     agentLogin,
     profileLogin,
     identityLogin,
+    eventLogin,
   ]) {
     await sql.unsafe(`DO $$ BEGIN
       IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '${username}') THEN
@@ -379,6 +407,14 @@ async function main() {
       CONTACT_ENCRYPTION_KEY: contactKey,
       CORE_INTERNAL_URL: `http://127.0.0.1:${ports.core}`,
     });
+    // 对象存储没配：文字帖不受影响，这里不传图
+    start("event", "apps/api", "src/event-service.ts", {
+      DATABASE_URL: eventLogin.url,
+      EVENT_PORT: String(ports.event),
+      CORE_INTERNAL_URL: `http://127.0.0.1:${ports.core}`,
+      AGENT_SERVICE_URL: `http://127.0.0.1:${ports.agent}`,
+      PROFILE_SERVICE_URL: `http://127.0.0.1:${ports.profile}`,
+    });
     // 解析器和对象存储给的是空地址：这里只验证接线和账号权限，不传文件
     start("material", "apps/api", "src/material-service.ts", {
       DATABASE_URL: materialLogin.url,
@@ -413,7 +449,7 @@ async function main() {
       DATABASE_URL: agentLogin.url,
       AGENT_PORT: String(ports.agent),
       CORE_INTERNAL_URL: `http://127.0.0.1:${ports.core}`,
-      TOOL_SERVICE_URLS: `http://127.0.0.1:${ports.profile}`,
+      TOOL_SERVICE_URLS: `http://127.0.0.1:${ports.profile},http://127.0.0.1:${ports.event}`,
       LIBRECHAT_URL: "http://127.0.0.1:9",
       LIBRECHAT_API_KEY: "e2e",
       LIBRECHAT_ECHO_AGENT_ID: "e2e",
@@ -428,6 +464,7 @@ async function main() {
       UPSTREAM_AGENT: `http://127.0.0.1:${ports.agent}`,
       UPSTREAM_PROFILE: `http://127.0.0.1:${ports.profile}`,
       UPSTREAM_IDENTITY: `http://127.0.0.1:${ports.identity}`,
+      UPSTREAM_EVENT: `http://127.0.0.1:${ports.event}`,
     });
     start("worker", "apps/worker", "src/index.ts", {
       DATABASE_URL: databaseUrl,
@@ -456,6 +493,10 @@ async function main() {
     });
     await until("identity 就绪", async () => {
       const response = await fetch(`http://127.0.0.1:${ports.identity}/api/health`);
+      return response.ok;
+    });
+    await until("event 就绪", async () => {
+      const response = await fetch(`http://127.0.0.1:${ports.event}/api/health`);
       return response.ok;
     });
     await until("网关就绪", async () => (await fetch(`${gateway}/api/health`)).ok);

@@ -96,9 +96,10 @@ export function createEventApi(
   db: Db,
   /** 账号单独部署时传远程实现 */
   cards?: CardReader,
+  /** 活动模块自己的进程传它装配好的那一个 */
+  service = createEventService(db, undefined, undefined, undefined, undefined, cards),
 ): InternalApi<typeof EVENT_INTERNAL> {
   const reader = createMembershipReader(db);
-  const service = createEventService(db, undefined, undefined, undefined, undefined, cards);
   return {
     join: async ({ user_id, code }) => ({ state: (await service.join(user_id, code)).state }),
     sharedEvent: async ({ a, b }) => ({ event_id: await reader.sharedEvent(a, b) }),
