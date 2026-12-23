@@ -55,6 +55,14 @@ describe("内部调用", () => {
     expect(sent).toHaveLength(1);
   });
 
+  it("回应对象不是当前全局的 Response 也认得出", async () => {
+    const foreign = () =>
+      ({ ok: true, status: 200, json: async () => ({ n: 1 }) }) as unknown as Response;
+    const { api, sent } = client([foreign]);
+    await expect(api.write({})).resolves.toEqual({ n: 1 });
+    expect(sent).toHaveLength(1);
+  });
+
   it("带上当前请求号", async () => {
     const { api, sent } = client([up]);
     await withRequestId("req-1", () => api.read({}));
