@@ -22,6 +22,7 @@ import type {
 } from "@jiaoji/schema";
 import { InMemoryExposure } from "./exposure";
 import { find } from "./pipeline";
+import type { ExposureLedger } from "./pipeline";
 import type { MatchModels } from "./pipeline";
 import { answerFromCards, createMatchModels, createPresenter } from "./models";
 import type { ChatFn } from "./models";
@@ -132,6 +133,8 @@ export interface MatchServiceOptions {
   random?: () => number;
   /** 召回候选上限，默认 50 */
   recallLimit?: number;
+  /** 曝光账本；多实例部署要传共用的（exposure-redis.ts） */
+  exposure?: (at: number) => ExposureLedger;
 }
 
 export class MatchError extends Error {}
@@ -154,9 +157,10 @@ export function createMatchService(options: MatchServiceOptions) {
   const models = createMatchModels(chat);
   const presenter = createPresenter(chat);
 
-  /** 曝光计数：进程内，按天一份；落库（Postgres）在 M1 */
+  /** 没给账本时计在进程内，按天一份（只适合单实例和测试） */
   const ledgers = new Map<string, InMemoryExposure>();
-  function ledgerFor(at: number) {
+  function ledgerFor(at: number): ExposureLedger {
+    if (options.exposure) return options.exposure(at);
     const day = new Date(at).toISOString().slice(0, 10);
     let ledger = ledgers.get(day);
     if (!ledger) {

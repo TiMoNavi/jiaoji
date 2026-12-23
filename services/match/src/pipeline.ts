@@ -37,7 +37,13 @@ export interface Recall {
 }
 
 export interface ExposureLedger extends ExposureState {
-  recordExposure(userIds: readonly string[], at: number): void;
+  /** 计数放在进程外的账本：读上面几个计数之前，先把这些人的取回来 */
+  load?(userIds: readonly string[]): Promise<void>;
+  /**
+   * 记一次曝光。多实例共用的账本在这里原子地复核上限，返回实际记上的人；
+   * 没返回值表示全部记上。
+   */
+  recordExposure(userIds: readonly string[], at: number): void | Promise<readonly string[]>;
 }
 
 export interface FindInput {
@@ -166,16 +172,22 @@ export async function find(input: FindInput): Promise<FindResult> {
     verified.push(v);
   }
 
-  const { picks, solved, trace } = selectPicks(verified, {
+  await input.ledger.load?.(verified.map((v) => v.candidate));
+  const selected = selectPicks(verified, {
     angles: archetypes,
     state: input.ledger,
     ...(input.random ? { random: input.random } : {}),
     config,
   });
-  input.ledger.recordExposure(
-    picks.map((pick) => pick.userId),
+  const accepted = await input.ledger.recordExposure(
+    selected.picks.map((pick) => pick.userId),
     input.now,
   );
+  // 别的实例在这一会儿里把某人推满了：这次不再展示他
+  const kept = accepted && new Set(accepted);
+  const picks = kept ? selected.picks.filter((pick) => kept.has(pick.userId)) : selected.picks;
+  const solved = selected.solved && picks.some((pick) => pick.fit === "direct");
+  const { trace } = selected;
   progress("done");
   return {
     status: picks.length > 0 ? "ok" : "empty",
