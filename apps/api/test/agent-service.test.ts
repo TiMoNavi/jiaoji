@@ -51,7 +51,7 @@ describe("对话服务单独部署", () => {
     expect(await chats.eventId(id)).toBeNull();
     expect(await chats.userTexts(id)).toEqual([]);
     expect(await chats.latestUserAt(id)).toBeNull();
-    await expect(own.pg.query("select * from users")).rejects.toThrow(/permission denied/);
+    await expect(own.pg.query("select * from identity.users")).rejects.toThrow(/permission denied/);
   });
 });
 

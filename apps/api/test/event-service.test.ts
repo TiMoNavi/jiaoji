@@ -88,7 +88,7 @@ describe("活动服务单独部署", () => {
     expect((await events.activeMembers({ event_id: id })).ids.sort()).toEqual([alice, bob].sort());
     expect(await events.currentEvent({ user_id: bob })).toEqual({ event_id: id });
     expect((await as(alice, `/api/events/${id}/members`)).status).toBe(200);
-    await expect(own.pg.query("select * from users")).rejects.toThrow(/permission denied/);
+    await expect(own.pg.query("select * from identity.users")).rejects.toThrow(/permission denied/);
   });
 
   it("AI 工具经内部接口提供给 agent", async () => {

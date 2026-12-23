@@ -122,6 +122,6 @@ describe("账号服务单独部署", () => {
     await identity.removeAvatar({ user_id: account.id });
     expect((await identity.account({ user_id: randomUUID() })).account).toBeNull();
 
-    await expect(own.pg.query("select * from events")).rejects.toThrow(/permission denied/);
+    await expect(own.pg.query("select * from event.events")).rejects.toThrow(/permission denied/);
   });
 });

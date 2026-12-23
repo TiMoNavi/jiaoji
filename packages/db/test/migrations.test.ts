@@ -17,34 +17,46 @@ describe("基线迁移", () => {
 
   it("在空库上执行成功，建出全部基线表", async () => {
     const r = await t.pg.query<{ table_name: string }>(
-      "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' ORDER BY 1",
+      "SELECT table_schema || '.' || table_name AS table_name FROM information_schema.tables ORDER BY 1",
     );
     const tables = r.rows.map((x) => x.table_name);
     for (const name of [
-      "users",
-      "identities",
-      "consents",
-      "facts",
-      "fact_revisions",
-      "layouts",
-      "publications",
-      "profile_heads",
-      "materials",
-      "material_chunks",
-      "material_redactions",
-      "link_snapshots",
-      "media",
-      "contact_channels",
-      "contact_grants",
-      "contact_access_log",
-      "conversations",
-      "messages",
-      "agent_runs",
-      "tool_calls",
-      "outbox",
+      "identity.users",
+      "identity.identities",
+      "identity.consents",
+      "profile.facts",
+      "profile.fact_revisions",
+      "profile.layouts",
+      "profile.publications",
+      "profile.profile_heads",
+      "material.materials",
+      "material.material_chunks",
+      "material.material_redactions",
+      "material.link_snapshots",
+      "material.media",
+      "contact.contact_channels",
+      "contact.contact_grants",
+      "contact.contact_access_log",
+      "agent.conversations",
+      "agent.messages",
+      "agent.agent_runs",
+      "agent.tool_calls",
+      "shared.outbox",
     ]) {
       expect(tables).toContain(name);
     }
+  });
+
+  it("没有跨服务 schema 的外键", async () => {
+    const r = await t.pg.query<{ source: string; target: string }>(
+      `SELECT n.nspname AS source, fn.nspname AS target
+       FROM pg_constraint c
+       JOIN pg_class rel ON rel.oid = c.conrelid JOIN pg_namespace n ON n.oid = rel.relnamespace
+       JOIN pg_class f ON f.oid = c.confrelid JOIN pg_namespace fn ON fn.oid = f.relnamespace
+       WHERE c.contype = 'f'`,
+    );
+    expect(r.rows.length).toBeGreaterThan(0);
+    expect(r.rows.filter((row) => row.source !== row.target)).toEqual([]);
   });
 
   it("启用了 citext 和 vector 扩展", async () => {
@@ -120,7 +132,7 @@ describe("基线迁移", () => {
         .insert(contactGrants)
         .values({ requesterId: b!.id, targetId: a!.id, via: "request", status: "pending" }),
     ).rejects.toThrow();
-    await t.db.execute(sql`UPDATE contact_grants SET status = 'ignored'`);
+    await t.db.execute(sql`UPDATE contact.contact_grants SET status = 'ignored'`);
     await t.db
       .insert(contactGrants)
       .values({ requesterId: b!.id, targetId: a!.id, via: "qr_mutual", status: "accepted" });

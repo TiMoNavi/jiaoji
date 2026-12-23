@@ -148,7 +148,10 @@ services:
     depends_on:
       postgres: { condition: service_healthy }
     working_dir: /app/packages/db
-    command: ["node_modules/.bin/tsx", "scripts/migrate.ts"]
+    env_file:
+      - path: ./.env
+        required: false
+    command: ["sh", "-c", "node_modules/.bin/tsx scripts/migrate.ts && node_modules/.bin/tsx scripts/roles.ts"]
     environment: &app-env
       DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
       REDIS_URL: redis://redis:6379
@@ -165,6 +168,8 @@ services:
         required: false
     environment:
       <<: *app-env
+      # 七个服务都拆开后设成 jiaoji_core_app 的连接串：core 不需要读任何业务表
+      DATABASE_URL: ${APP_CORE_DATABASE_URL:-postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}}
       API_HOST: 0.0.0.0
       LIBRECHAT_URL: http://librechat:3080
       S3_ENDPOINT: http://storage:9000
@@ -193,7 +198,7 @@ services:
         required: false
     command: ["node_modules/.bin/tsx", "src/event-service.ts"]
     environment:
-      DATABASE_URL: ${APP_EVENT_DATABASE_URL:-postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}}
+      DATABASE_URL: ${APP_EVENT_DATABASE_URL:-postgres://jiaoji_event_app:${DB_PASSWORD_EVENT:-}@postgres:5432/${POSTGRES_DB}}
       CONTACT_ENCRYPTION_KEY: ""
       REDIS_URL: redis://redis:6379
       API_HOST: 0.0.0.0
@@ -204,7 +209,7 @@ services:
     ports: ["127.0.0.1:${EVENT_PORT:-4008}:4008"]
 
   # 账号单独成服务（APP_IDENTITY_SERVICE_URL=http://identity:4002）。Logto 配置从 .env 读；
-  # 前端的 API_ORIGIN 要指到网关。数据库账号用 APP_IDENTITY_DATABASE_URL，GRANT jiaoji_identity。
+  # 前端的 API_ORIGIN 要指到网关。数据库账号见 .env 的 DB_PASSWORD_IDENTITY。
   identity:
     image: jiaoji-server:dev
     profiles: [split]
@@ -217,7 +222,7 @@ services:
         required: false
     command: ["node_modules/.bin/tsx", "src/identity-service.ts"]
     environment:
-      DATABASE_URL: ${APP_IDENTITY_DATABASE_URL:-postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}}
+      DATABASE_URL: ${APP_IDENTITY_DATABASE_URL:-postgres://jiaoji_identity_app:${DB_PASSWORD_IDENTITY:-}@postgres:5432/${POSTGRES_DB}}
       CONTACT_ENCRYPTION_KEY: ""
       REDIS_URL: redis://redis:6379
       API_HOST: 0.0.0.0
@@ -226,9 +231,8 @@ services:
 
   # 联系方式单独成服务：
   #   APP_CONTACT_SERVICE_URL=http://contact:4003 pnpm infra --profile app --profile split up -d --wait
-  # 需要 .env 里有 INTERNAL_SERVICE_TOKEN（至少 32 个字符）。生产环境应给它单独的数据库账号
-  # （APP_CONTACT_DATABASE_URL）：迁移后跑 packages/db 的 roles 脚本，再建登录用户并
-  # GRANT jiaoji_contact。
+  # 需要 .env 里有 INTERNAL_SERVICE_TOKEN（至少 32 个字符）。拆开部署的服务各用自己的数据库账号：
+  # .env 里给 DB_PASSWORD_<服务>，migrate 会建出 jiaoji_<服务>_app。
   contact:
     image: jiaoji-server:dev
     profiles: [split]
@@ -241,7 +245,7 @@ services:
         required: false
     command: ["node_modules/.bin/tsx", "src/contact-service.ts"]
     environment:
-      DATABASE_URL: ${APP_CONTACT_DATABASE_URL:-postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}}
+      DATABASE_URL: ${APP_CONTACT_DATABASE_URL:-postgres://jiaoji_contact_app:${DB_PASSWORD_CONTACT:-}@postgres:5432/${POSTGRES_DB}}
       REDIS_URL: redis://redis:6379
       API_HOST: 0.0.0.0
       CORE_INTERNAL_URL: http://api:4000
@@ -249,7 +253,7 @@ services:
       EVENT_SERVICE_URL: ${APP_EVENT_SERVICE_URL:-}
 
   # 材料单独成服务（APP_MATERIAL_SERVICE_URL=http://material:4004），同样走 split profile。
-  # 单独的数据库账号用 APP_MATERIAL_DATABASE_URL，GRANT jiaoji_material。
+  # 数据库账号见 .env 的 DB_PASSWORD_MATERIAL。
   material:
     image: jiaoji-server:dev
     profiles: [split]
@@ -262,7 +266,7 @@ services:
         required: false
     command: ["node_modules/.bin/tsx", "src/material-service.ts"]
     environment:
-      DATABASE_URL: ${APP_MATERIAL_DATABASE_URL:-postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}}
+      DATABASE_URL: ${APP_MATERIAL_DATABASE_URL:-postgres://jiaoji_material_app:${DB_PASSWORD_MATERIAL:-}@postgres:5432/${POSTGRES_DB}}
       REDIS_URL: redis://redis:6379
       API_HOST: 0.0.0.0
       CORE_INTERNAL_URL: http://api:4000
@@ -295,7 +299,7 @@ services:
       PROFILE_SERVICE_URL: ${APP_PROFILE_SERVICE_URL:-}
 
   # 对话单独成服务（APP_AGENT_SERVICE_URL=http://agent:4006）。LibreChat 的 MCP 地址也要指到它：
-  # 生成运行配置时设 JIAOJI_MCP_AUTHORITY。数据库账号用 APP_AGENT_DATABASE_URL，GRANT jiaoji_agent。
+  # 生成运行配置时设 JIAOJI_MCP_AUTHORITY。数据库账号见 .env 的 DB_PASSWORD_AGENT。
   agent:
     image: jiaoji-server:dev
     profiles: [split]
@@ -308,7 +312,7 @@ services:
         required: false
     command: ["node_modules/.bin/tsx", "src/agent-service.ts"]
     environment:
-      DATABASE_URL: ${APP_AGENT_DATABASE_URL:-postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}}
+      DATABASE_URL: ${APP_AGENT_DATABASE_URL:-postgres://jiaoji_agent_app:${DB_PASSWORD_AGENT:-}@postgres:5432/${POSTGRES_DB}}
       CONTACT_ENCRYPTION_KEY: ""
       REDIS_URL: redis://redis:6379
       API_HOST: 0.0.0.0
@@ -320,7 +324,7 @@ services:
     ports: ["127.0.0.1:${AGENT_PORT:-4006}:4006"]
 
   # 画像单独成服务（APP_PROFILE_SERVICE_URL=http://profile:4007）。要和联系方式、材料、对话服务
-  # 一起拆开部署。数据库账号用 APP_PROFILE_DATABASE_URL，GRANT jiaoji_profile。
+  # 一起拆开部署。数据库账号见 .env 的 DB_PASSWORD_PROFILE。
   profile:
     image: jiaoji-server:dev
     profiles: [split]
@@ -333,7 +337,7 @@ services:
         required: false
     command: ["node_modules/.bin/tsx", "src/profile-service.ts"]
     environment:
-      DATABASE_URL: ${APP_PROFILE_DATABASE_URL:-postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}}
+      DATABASE_URL: ${APP_PROFILE_DATABASE_URL:-postgres://jiaoji_profile_app:${DB_PASSWORD_PROFILE:-}@postgres:5432/${POSTGRES_DB}}
       CONTACT_ENCRYPTION_KEY: ""
       REDIS_URL: redis://redis:6379
       API_HOST: 0.0.0.0

@@ -62,6 +62,7 @@ const identityLogin = serviceLogin("jiaoji_identity");
 // 账号单独部署：其余进程都向它认人
 shared.IDENTITY_SERVICE_URL = `http://127.0.0.1:${ports.identity}`;
 const eventLogin = serviceLogin("jiaoji_event");
+const coreLogin = serviceLogin("jiaoji_core");
 shared.EVENT_SERVICE_URL = `http://127.0.0.1:${ports.event}`;
 const mcpKey = secret();
 
@@ -321,11 +322,11 @@ async function scenario(sql) {
   await bob.request("/api/account/me", { expect: 401 });
   await until("注销删除清掉联系方式", async () => {
     const [row] = await sql`select
-      (select count(*) from contact_channels where user_id = ${bob.id})::int as channels,
-      (select count(*) from contact_grants where target_id = ${bob.id}
+      (select count(*) from contact.contact_channels where user_id = ${bob.id})::int as channels,
+      (select count(*) from contact.contact_grants where target_id = ${bob.id}
          or requester_id = ${bob.id})::int as grants,
-      (select count(*) from event_members where user_id = ${bob.id})::int as members,
-      (select count(*) from identities where user_id = ${bob.id})::int as logins`;
+      (select count(*) from event.event_members where user_id = ${bob.id})::int as members,
+      (select count(*) from identity.identities where user_id = ${bob.id})::int as logins`;
     if (row.channels || row.grants || row.members || row.logins)
       throw new Error(JSON.stringify(row));
     return true;
@@ -363,6 +364,7 @@ async function main() {
     profileLogin,
     identityLogin,
     eventLogin,
+    coreLogin,
   ]) {
     await sql.unsafe(`DO $$ BEGIN
       IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '${username}') THEN
@@ -380,7 +382,8 @@ async function main() {
   });
   try {
     start("core", "apps/api", "src/index.ts", {
-      DATABASE_URL: databaseUrl,
+      // 全部拆开后 core 的账号读不到任何业务表
+      DATABASE_URL: coreLogin.url,
       API_PORT: String(ports.core),
       CONTACT_SERVICE_URL: `http://127.0.0.1:${ports.contact}`,
       MATERIAL_SERVICE_URL: `http://127.0.0.1:${ports.material}`,

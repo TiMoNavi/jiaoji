@@ -7,3 +7,4 @@ export * from "./conversations";
 export * from "./outbox";
 export * from "./events";
 export * from "./home";
+export * from "./namespaces";

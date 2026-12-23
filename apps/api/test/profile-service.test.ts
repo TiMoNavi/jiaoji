@@ -75,7 +75,7 @@ describe("画像服务单独部署", () => {
     expect(response.status).toBe(200);
     const view = (await response.json()) as { profile: { owner: { displayName: string } } };
     expect(view.profile.owner.displayName).toBe("甲");
-    await expect(own.pg.query("select * from users")).rejects.toThrow(/permission denied/);
+    await expect(own.pg.query("select * from identity.users")).rejects.toThrow(/permission denied/);
   });
 
   it("别的服务经内部接口读发布状态、存进场资料", async () => {

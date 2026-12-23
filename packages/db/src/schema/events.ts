@@ -7,15 +7,14 @@ import {
   boolean,
   integer,
   jsonb,
-  pgTable,
   primaryKey,
   text,
   timestamp,
   uuid,
 } from "drizzle-orm/pg-core";
-import { users } from "./identity";
+import { eventSchema } from "./namespaces";
 
-export const events = pgTable(
+export const events = eventSchema.table(
   "events",
   {
     id: uuid("id").primaryKey().defaultRandom(),
@@ -42,8 +41,7 @@ export const events = pgTable(
     /** 面向人群：单独一列，公开读接口从不选它 */
     audience: text("audience").notNull().default(""),
     createdBy: uuid("created_by")
-      .notNull()
-      .references(() => users.id),
+      .notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -62,7 +60,7 @@ export const events = pgTable(
 );
 
 /** 活动档案，按版本保存 */
-export const eventProfiles = pgTable(
+export const eventProfiles = eventSchema.table(
   "event_profiles",
   {
     eventId: uuid("event_id")
@@ -75,15 +73,14 @@ export const eventProfiles = pgTable(
   (t) => [primaryKey({ columns: [t.eventId, t.version] })],
 );
 
-export const eventMembers = pgTable(
+export const eventMembers = eventSchema.table(
   "event_members",
   {
     eventId: uuid("event_id")
       .notNull()
       .references(() => events.id, { onDelete: "cascade" }),
     userId: uuid("user_id")
-      .notNull()
-      .references(() => users.id, { onDelete: "cascade" }),
+      .notNull(),
     role: text("role").notNull().default("member"),
     state: text("state").notNull(),
     joinedAt: timestamp("joined_at", { withTimezone: true }),
@@ -101,7 +98,7 @@ export const eventMembers = pgTable(
  * 活动广场（决定 D50）：帖子、图片、评论、点赞。只有本场的成员和主办方读得到，不进推荐，也不给模型读。
  * 图片放在对象存储里，这里只存对象的 key；上传后先不挂帖子，发帖时再关联，没挂上的过一会儿清掉。
  */
-export const eventPosts = pgTable(
+export const eventPosts = eventSchema.table(
   "event_posts",
   {
     id: uuid("id").primaryKey().defaultRandom(),
@@ -109,8 +106,7 @@ export const eventPosts = pgTable(
       .notNull()
       .references(() => events.id, { onDelete: "cascade" }),
     authorId: uuid("author_id")
-      .notNull()
-      .references(() => users.id, { onDelete: "cascade" }),
+      .notNull(),
     /** 写入前已拒绝联系方式 */
     body: text("body").notNull().default(""),
     /** post | announcement（公告只有主办方能发） */
@@ -126,7 +122,7 @@ export const eventPosts = pgTable(
   ],
 );
 
-export const eventPostImages = pgTable(
+export const eventPostImages = eventSchema.table(
   "event_post_images",
   {
     id: uuid("id").primaryKey().defaultRandom(),
@@ -134,8 +130,7 @@ export const eventPostImages = pgTable(
       .notNull()
       .references(() => events.id, { onDelete: "cascade" }),
     uploaderId: uuid("uploader_id")
-      .notNull()
-      .references(() => users.id, { onDelete: "cascade" }),
+      .notNull(),
     /** 发帖前为空 */
     postId: uuid("post_id").references(() => eventPosts.id, { onDelete: "cascade" }),
     position: integer("position").notNull().default(0),
@@ -152,7 +147,7 @@ export const eventPostImages = pgTable(
   ],
 );
 
-export const eventPostComments = pgTable(
+export const eventPostComments = eventSchema.table(
   "event_post_comments",
   {
     id: uuid("id").primaryKey().defaultRandom(),
@@ -160,30 +155,28 @@ export const eventPostComments = pgTable(
       .notNull()
       .references(() => eventPosts.id, { onDelete: "cascade" }),
     authorId: uuid("author_id")
-      .notNull()
-      .references(() => users.id, { onDelete: "cascade" }),
+      .notNull(),
     body: text("body").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("event_post_comments_post_idx").on(t.postId, t.createdAt)],
 );
 
-export const eventPostLikes = pgTable(
+export const eventPostLikes = eventSchema.table(
   "event_post_likes",
   {
     postId: uuid("post_id")
       .notNull()
       .references(() => eventPosts.id, { onDelete: "cascade" }),
     userId: uuid("user_id")
-      .notNull()
-      .references(() => users.id, { onDelete: "cascade" }),
+      .notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [primaryKey({ columns: [t.postId, t.userId] })],
 );
 
 /** 办活动对话里等主办方确认的修改。按对话存，对话本身归 agent，这里只记编号。 */
-export const eventChatEdits = pgTable("event_chat_edits", {
+export const eventChatEdits = eventSchema.table("event_chat_edits", {
   conversationId: uuid("conversation_id").primaryKey(),
   eventId: uuid("event_id").notNull(),
   userId: uuid("user_id").notNull(),
