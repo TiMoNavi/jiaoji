@@ -23,12 +23,14 @@ export interface IdentityServiceOptions {
   identity: NonNullable<ReturnType<typeof createIdentityModuleFromEnv>>;
   /** core 的内网地址（event） */
   coreUrl: string;
+  /** event 单独部署时的内网地址；不填就问 core */
+  eventUrl?: string;
   token: string;
   fetch?: typeof fetch;
 }
 
 export function createIdentityServiceApp(options: IdentityServiceOptions) {
-  const { db, identity, coreUrl: url, token, fetch } = options;
+  const { db, identity, coreUrl, eventUrl: url = coreUrl, token, fetch } = options;
   const events = internalClient("event", EVENT_INTERNAL, { url, token, fetch });
   identity.onInvite((userId, code) => events.join({ user_id: userId, code }));
   const { app } = createApp([identity.register]);
@@ -68,6 +70,7 @@ async function main(env = process.env) {
     db,
     identity,
     coreUrl: required("CORE_INTERNAL_URL"),
+    eventUrl: env.EVENT_SERVICE_URL || undefined,
     token: requireInternalToken(env.INTERNAL_SERVICE_TOKEN),
   });
   const port = Number(env.IDENTITY_PORT ?? 4002);

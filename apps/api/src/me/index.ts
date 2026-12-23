@@ -1,6 +1,7 @@
 import type {
   PROFILE_INTERNAL,
   CONTACT_INTERNAL,
+  EVENT_INTERNAL,
   IDENTITY_INTERNAL,
   InternalApi,
 } from "@jiaoji/schema";
@@ -64,6 +65,7 @@ export function createMeModule(
     contacts,
     profiles,
     identity,
+    events,
     clock = () => new Date(),
   }: {
     /** 联系方式在本进程时给密钥；单独部署时给远程客户端 */
@@ -73,6 +75,8 @@ export function createMeModule(
     profiles?: InternalApi<typeof PROFILE_INTERNAL>;
     /** 账号单独部署时传远程客户端 */
     identity?: InternalApi<typeof IDENTITY_INTERNAL>;
+    /** 活动单独部署时传远程客户端 */
+    events?: Pick<InternalApi<typeof EVENT_INTERNAL>, "sharedEvent">;
     clock?: () => Date;
   },
 ) {
@@ -134,7 +138,17 @@ export function createMeModule(
   }
 
   const { sharedEvent } = createMembershipReader(db);
-  const sharesEvent = async (a: string, b: string) => (await sharedEvent(a, b)) !== null;
+  // 连不上活动服务时按“不同场”处理：只会看得更少，不会多看
+  const sharesEvent = async (a: string, b: string) =>
+    events
+      ? events.sharedEvent({ a, b }).then(
+          (result) => result.event_id !== null,
+          (error: unknown) => {
+            console.warn("活动服务不可用", error);
+            return false;
+          },
+        )
+      : (await sharedEvent(a, b)) !== null;
 
   /** 这位访问者能不能看这个人（头像、主页）。未成年人只对同场活动的人开放（D5） */
   async function canSee(viewer: string | null, owner: UserCard) {

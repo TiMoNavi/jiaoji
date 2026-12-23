@@ -79,6 +79,21 @@ export const IDENTITY_SERVICE_TABLES = [
   "processed_events",
 ] as const;
 
+/** 活动服务进程的角色：活动、成员和广场的表、事件去重表，发件箱只能写入 */
+export const EVENT_ROLE = "jiaoji_event";
+
+export const EVENT_SERVICE_TABLES = [
+  "events",
+  "event_profiles",
+  "event_members",
+  "event_posts",
+  "event_post_images",
+  "event_post_comments",
+  "event_post_likes",
+  "event_chat_edits",
+  "processed_events",
+] as const;
+
 const createRole = (role: string) => `DO $$ BEGIN
      IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '${role}') THEN
        CREATE ROLE ${role} NOLOGIN;
@@ -114,4 +129,9 @@ export const roleStatements: string[] = [
   `GRANT SELECT, INSERT, UPDATE, DELETE ON ${IDENTITY_SERVICE_TABLES.join(", ")} TO ${IDENTITY_ROLE}`,
   `GRANT INSERT ON outbox TO ${IDENTITY_ROLE}`,
   `GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO ${IDENTITY_ROLE}`,
+  createRole(EVENT_ROLE),
+  `GRANT USAGE ON SCHEMA public TO ${EVENT_ROLE}`,
+  `GRANT SELECT, INSERT, UPDATE, DELETE ON ${EVENT_SERVICE_TABLES.join(", ")} TO ${EVENT_ROLE}`,
+  `GRANT INSERT ON outbox TO ${EVENT_ROLE}`,
+  `GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO ${EVENT_ROLE}`,
 ];

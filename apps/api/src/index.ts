@@ -104,10 +104,17 @@ const remoteProfile = process.env.PROFILE_SERVICE_URL
 
 // 每个模块自己提供工具清单，这里只做汇总。
 const tools: AgentTool[] = [];
+// 活动单独部署时（event-service.ts），别的模块经内部接口问它
+const remoteEvents = process.env.EVENT_SERVICE_URL
+  ? internalClient("event", EVENT_INTERNAL, {
+      url: process.env.EVENT_SERVICE_URL,
+      token: requireInternalToken(internalToken),
+    })
+  : undefined;
 if (materialApi) tools.push(...createMaterialAgentTools(materialApi));
 const objects = createObjectStoreFromEnv();
 const events =
-  db && identity && process.env.AUTH_PUBLIC_ORIGIN
+  db && identity && !remoteEvents && process.env.AUTH_PUBLIC_ORIGIN
     ? createEventModule(db, identity.authenticate, new URL(process.env.AUTH_PUBLIC_ORIGIN).origin, {
         drafter: createDrafterFromEnv(),
         // 广场图片放对象存储（和材料模块共用 S3_* 配置）；没配就没有图片功能，文字帖不受影响
@@ -117,9 +124,10 @@ const events =
         cards,
       })
     : undefined;
-if (events) {
-  tools.push(...events.tools);
-  identity?.onInvite((userId, code) => events.service.join(userId, code));
+if (events) tools.push(...events.tools);
+const eventApi = remoteEvents ?? (db ? createEventApi(db, cards, events?.service) : undefined);
+if (eventApi && (events || remoteEvents)) {
+  identity?.onInvite((userId, code) => eventApi.join({ user_id: userId, code }));
 }
 // 联系方式单独部署时（contact-service.ts），本进程经内部接口用它，不需要解密密钥。
 const remoteContacts = process.env.CONTACT_SERVICE_URL
@@ -138,6 +146,7 @@ const me =
         contacts: remoteContacts,
         profiles: remoteProfile,
         identity: identityApi,
+        events: remoteEvents,
       })
     : undefined;
 if (db && identity && !me) console.warn("没有配置 CONTACT_ENCRYPTION_KEY，个人主页接口未开启");
@@ -170,8 +179,10 @@ const profile =
         identity.authenticate,
         new URL(process.env.AUTH_PUBLIC_ORIGIN).origin,
         {
-          defaultEvent: async (userId) => (await events?.service.currentEventId(userId)) ?? null,
-          eventContext: async (eventId) => (await events?.service.context(eventId)) ?? null,
+          defaultEvent: async (userId) =>
+            (await eventApi!.currentEvent({ user_id: userId })).event_id,
+          eventContext: async (eventId) => (await eventApi!.context({ event_id: eventId })).context,
+          events: remoteEvents,
           contacts: remoteContacts,
           materials: remoteMaterials,
           conversations,
@@ -191,7 +202,7 @@ const contacts =
         identity.authenticate,
         new URL(process.env.AUTH_PUBLIC_ORIGIN).origin,
         process.env.CONTACT_ENCRYPTION_KEY,
-        { identity: identityApi },
+        { identity: identityApi, events: remoteEvents },
       )
     : undefined;
 // 推荐：需要 DEEPSEEK_API_KEY；成员数据读库里已发布的画像（createDbMatchData，经 policy 裁剪）。
@@ -206,22 +217,29 @@ const match = remoteMatch
   ? undefined
   : await createMatchRuntime(process.env, identity?.authenticate, {
       ...(db && !process.env.MATCH_SEED_FILE
-        ? { data: createDbMatchData(db, remoteProfile, identityApi) }
+        ? { data: createDbMatchData(db, remoteProfile, identityApi, remoteEvents) }
         : {}),
       resolveEvent: async (owner) =>
-        (await events?.service.matchEventId(owner.userId)) ?? undefined,
-      eventContext: async (eventId) => (await events?.service.context(eventId)) ?? null,
+        (await eventApi?.matchEvent({ user_id: owner.userId }))?.event_id ?? undefined,
+      eventContext: async (eventId) =>
+        (await eventApi?.context({ event_id: eventId }))?.context ?? null,
     });
 if (match) tools.push(...match.tools);
 if (remoteMatch) tools.push(...remoteMatchTools(remoteMatch));
-// 画像单独部署而对话还在本进程时，它的工具经内部接口取
-const profileTools = remoteProfile
-  ? remoteTools([
-      internalClient("tools", TOOL_INTERNAL, {
-        url: process.env.PROFILE_SERVICE_URL!,
-        token: requireInternalToken(internalToken),
-      }),
-    ])
+// 画像、活动单独部署而对话还在本进程时，它们的工具经内部接口取
+const toolUrls = [
+  remoteProfile && process.env.PROFILE_SERVICE_URL,
+  remoteEvents && process.env.EVENT_SERVICE_URL,
+].filter((url): url is string => Boolean(url));
+const remoteOwnTools = toolUrls.length
+  ? remoteTools(
+      toolUrls.map((url) =>
+        internalClient("tools", TOOL_INTERNAL, {
+          url,
+          token: requireInternalToken(internalToken),
+        }),
+      ),
+    )
   : undefined;
 const agent =
   db && !remoteAgent
@@ -229,7 +247,7 @@ const agent =
         db,
         identity?.authenticate,
         process.env,
-        profileTools ? async () => [...tools, ...(await profileTools())] : tools,
+        remoteOwnTools ? async () => [...tools, ...(await remoteOwnTools())] : tools,
       )
     : undefined;
 // SERVICES 决定这个进程对外开放哪些模块的接口；没设就是全部。
@@ -242,6 +260,7 @@ const remote: Partial<Record<ServiceName, unknown>> = {
   match: remoteMatch,
   agent: remoteAgent,
   profile: remoteProfile,
+  event: remoteEvents,
 };
 const enabled = (name: ServiceName) => selected(name) && !remote[name];
 const when = <T>(service: ServiceName, value: T): T[] => (enabled(service) ? [value] : []);
@@ -271,8 +290,10 @@ if (db && internalToken) {
     const handler = internalHandler(IDENTITY_INTERNAL, identityApi!, internalToken);
     app.post("/internal/identity/:method", (c) => handler(c.req.param("method"), c.req.raw));
   }
-  const eventApi = internalHandler(EVENT_INTERNAL, createEventApi(db, cards), internalToken);
-  app.post("/internal/event/:method", (c) => eventApi(c.req.param("method"), c.req.raw));
+  if (!remoteEvents) {
+    const handler = internalHandler(EVENT_INTERNAL, eventApi!, internalToken);
+    app.post("/internal/event/:method", (c) => handler(c.req.param("method"), c.req.raw));
+  }
   if (!remoteProfile) {
     const profileApi = internalHandler(
       PROFILE_INTERNAL,

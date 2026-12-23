@@ -12,10 +12,12 @@ export function createDbMatchData(
   profiles: Parameters<typeof createMatchData>[0]["profiles"] = createProfileApi(db),
   /** 账号单独部署时传远程客户端 */
   identity: Parameters<typeof createMatchData>[0]["identity"] = createIdentityApi(db),
+  /** 活动单独部署时传远程客户端 */
+  events: Parameters<typeof createMatchData>[0]["events"] = createEventApi(db),
 ): MatchData {
   return createMatchData({
     identity,
-    events: createEventApi(db),
+    events,
     profiles,
   });
 }
