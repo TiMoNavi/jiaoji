@@ -310,12 +310,12 @@ packages/
 | M0 | CI 四项全绿；私有仓库不能设强制检查（需要 GitHub Pro） |
 | M1 | 事件投递和去重已实现（默认关闭）；画像只剩一套发布数据。`contracts` 未做 |
 | M2 网关 | `apps/gateway` 已实现（默认端口 4200）。2026-12-22 做过整套联调：前端经网关登录（模拟登录服务）、注册、加入活动、交换联系方式均正常；`pnpm e2e` 已进 CI。**真实 Logto、AI 对话、材料解析、compose 整套仍未验证**。页面拼装仍在 `core` 的 `me` 模块 |
-| M3 | 模块间不再直接读写对方的表；推荐链路在代码测试和数据库角色两层读不到联系方式。**按模块拆 schema 和账号未做** |
-| M4 | `SERVICES` 可让进程只开部分模块；后端有镜像和 compose `app` profile。**contact、material、match、agent、profile、identity、event 七个业务服务都可以独立运行**（默认关闭，compose `split` profile）：经内部接口访问其他模块，contact、material 各用只能读写自己表的数据库角色，match 不连数据库。material 的工具、资料正文和照片，以及 match 的 AI 工具由 core 经内部接口调用。agent 用只能读写对话表的角色，经 `TOOL_INTERNAL` 从其他服务取 AI 工具，LibreChat 的 MCP 地址指向它。办活动对话的待确认修改移到 `event_chat_edits`，不再有跨服务事务。profile 要和 contact、material、agent 一起拆开部署。identity 单独部署时，其余进程经内部接口认人和读写账号资料，`me`（个人主页拼装）仍在 `core`；前端转发要指到网关。event 单独部署时要和 agent 一起拆开，它的 event.* 工具由 agent 经内部接口取，广场图片和海报的对象存储归它。七个都拆开后，`core` 只剩 `me`（个人主页拼装）和访谈头像。match 的曝光计数仍在内存里，只能跑一个实例 |
+| M3 | 模块间不再直接读写对方的表；推荐链路在代码测试和数据库角色两层读不到联系方式。按服务分 schema 和账号（迁移 0013）：每个服务一个 schema，事件表在 `shared`，跨服务外键已删，各服务角色只碰自己的 schema，拆开后的 `core` 账号读不到任何业务表。**已部署的库迁移后要重跑 roles 脚本** |
+| M4 | `SERVICES` 可让进程只开部分模块；后端有镜像和 compose `app` profile。**contact、material、match、agent、profile、identity、event 七个业务服务都可以独立运行**（默认关闭，compose `split` profile）：经内部接口访问其他模块，各用只能读写自己 schema 的数据库角色，match 不连数据库。material 的工具、资料正文和照片，以及 match 的 AI 工具由 core 经内部接口调用。agent 经 `TOOL_INTERNAL` 从其他服务取 AI 工具，LibreChat 的 MCP 地址指向它。办活动对话的待确认修改移到 `event_chat_edits`，不再有跨服务事务。profile 要和 contact、material、agent 一起拆开部署。identity 单独部署时，其余进程经内部接口认人和读写账号资料，`me`（个人主页拼装）仍在 `core`；前端转发要指到网关。event 单独部署时要和 agent 一起拆开，它的 event.* 工具由 agent 经内部接口取，广场图片和海报的对象存储归它。七个都拆开后，`core` 只剩 `me`（个人主页拼装）和访谈头像。match 的曝光计数仍在内存里，只能跑一个实例 |
 | 注销删除（原属 M6） | 六个模块各删自己的数据（默认关闭）。未覆盖 LibreChat 副本、Logto 账号、进度核对 |
 | M5–M7 | 未开始 |
 
-拆下一个服务照这三个的做法：在 `packages/schema/src/internal.ts` 写契约，模块的 `public.ts` 给出本地实现，进程入口用远程客户端。还欠的：独立的数据库或 schema（现在是同一个库靠角色隔离）、独立镜像、内部调用的监控和重试。
+拆下一个服务照这三个的做法：在 `packages/schema/src/internal.ts` 写契约，模块的 `public.ts` 给出本地实现，进程入口用远程客户端。还欠的：独立镜像、内部调用的监控和重试。
 
 ## 12. 代价与未定事项
 

@@ -5,22 +5,19 @@ import {
   check,
   integer,
   jsonb,
-  pgTable,
   primaryKey,
   text,
   timestamp,
   uuid,
 } from "drizzle-orm/pg-core";
 import { audienceEnum, bytea } from "./_types";
-import { users } from "./identity";
+import { materialSchema } from "./namespaces";
 
-export const materials = pgTable(
+export const materials = materialSchema.table(
   "materials",
   {
     id: uuid("id").primaryKey().defaultRandom(),
-    userId: uuid("user_id")
-      .notNull()
-      .references(() => users.id),
+    userId: uuid("user_id").notNull(),
     /** file | link | photo */
     kind: text("kind").notNull(),
     /** uploaded | scanning | parsing | ready | failed | withdrawn */
@@ -53,7 +50,7 @@ export const materials = pgTable(
 );
 
 /** 解析后的正文（已遮蔽联系方式），按页或段 */
-export const materialChunks = pgTable(
+export const materialChunks = materialSchema.table(
   "material_chunks",
   {
     materialId: uuid("material_id")
@@ -67,7 +64,7 @@ export const materialChunks = pgTable(
 );
 
 /** 遮蔽掉的联系方式，等待用户决定是否保存 */
-export const materialRedactions = pgTable("material_redactions", {
+export const materialRedactions = materialSchema.table("material_redactions", {
   materialId: uuid("material_id")
     .notNull()
     .references(() => materials.id, { onDelete: "cascade" }),
@@ -77,7 +74,7 @@ export const materialRedactions = pgTable("material_redactions", {
 });
 
 /** 抓取缓存（按规范化 URL，多人共享） */
-export const linkSnapshots = pgTable("link_snapshots", {
+export const linkSnapshots = materialSchema.table("link_snapshots", {
   urlNorm: text("url_norm").primaryKey(),
   fetchedAt: timestamp("fetched_at", { withTimezone: true }),
   httpStatus: integer("http_status"),
@@ -87,7 +84,7 @@ export const linkSnapshots = pgTable("link_snapshots", {
   expiresAt: timestamp("expires_at", { withTimezone: true }),
 });
 
-export const media = pgTable("media", {
+export const media = materialSchema.table("media", {
   id: uuid("id").primaryKey().defaultRandom(),
   materialId: uuid("material_id").references(() => materials.id),
   /** 各尺寸的对象键 */

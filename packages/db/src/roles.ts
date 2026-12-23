@@ -1,97 +1,38 @@
 /**
- * 数据库账号的权限隔离（13 第 6 节）。推荐和对话进程用这个角色连库时，
- * 在数据库这一层就读不到联系方式，不依赖代码自觉。
+ * 数据库账号的权限隔离（13 第 6 节）。每个服务一个 schema、一个角色，角色只碰自己的 schema，
+ * 外加 `shared` 里的两张事件表。跨服务读数据在数据库这一层就会被拒绝，不依赖代码自觉。
  *
- * 角色本身不能登录；部署时建一个登录用户并 GRANT 给它。每次迁移后重跑一遍（幂等）。
+ * 角色本身不能登录；部署时建一个登录用户并 GRANT 给它（roles 脚本可按环境变量代建）。
+ * 每次迁移后重跑一遍（幂等）。
  */
+export const CONTACT_ROLE = "jiaoji_contact";
+export const MATERIAL_ROLE = "jiaoji_material";
+export const AGENT_ROLE = "jiaoji_agent";
+export const PROFILE_ROLE = "jiaoji_profile";
+export const IDENTITY_ROLE = "jiaoji_identity";
+export const EVENT_ROLE = "jiaoji_event";
+/** 七个服务都拆开后的 core：只做页面拼装，一张业务表都读不到 */
+export const CORE_ROLE = "jiaoji_core";
+/** 单进程或几个服务同进程时可用：除了联系方式什么都能读写 */
 export const NO_CONTACTS_ROLE = "jiaoji_no_contacts";
 
 /** 联系方式，以及材料里遮蔽下来的联系方式原文 */
 export const CONTACT_TABLES = [
-  "contact_channels",
-  "contact_qr_codes",
-  "contact_grants",
-  "contact_access_log",
-  "material_redactions",
+  "contact.contact_channels",
+  "contact.contact_qr_codes",
+  "contact.contact_grants",
+  "contact.contact_access_log",
+  "material.material_redactions",
 ] as const;
 
-/** 联系方式服务进程的角色：只碰自己的表和事件去重表 */
-export const CONTACT_ROLE = "jiaoji_contact";
-
-export const CONTACT_SERVICE_TABLES = [
-  "contact_channels",
-  "contact_qr_codes",
-  "contact_grants",
-  "contact_access_log",
-  "processed_events",
-] as const;
-
-/** 材料服务进程的角色：自己的表、事件去重表，发件箱只能写入 */
-export const MATERIAL_ROLE = "jiaoji_material";
-
-export const MATERIAL_SERVICE_TABLES = [
-  "materials",
-  "material_chunks",
-  "material_redactions",
-  "link_snapshots",
-  "media",
-  "processed_events",
-] as const;
-
-/** 对话服务进程的角色：对话、消息和用量记录 */
-export const AGENT_ROLE = "jiaoji_agent";
-
-export const AGENT_SERVICE_TABLES = [
-  "conversations",
-  "messages",
-  "agent_runs",
-  "tool_calls",
-  "processed_events",
-] as const;
-
-/** 画像服务进程的角色：画像事实、版式、发布和进场资料；发件箱只能写入 */
-export const PROFILE_ROLE = "jiaoji_profile";
-
-export const PROFILE_SERVICE_TABLES = [
-  "builder_sessions",
-  "facts",
-  "fact_revisions",
-  "layouts",
-  "publications",
-  "profile_heads",
-  "onboarding_profiles",
-  "profile_snapshots",
-  "processed_events",
-] as const;
-
-/** 账号服务进程的角色：账号、会话、授权记录和头像；发件箱只能写入 */
-export const IDENTITY_ROLE = "jiaoji_identity";
-
-export const IDENTITY_SERVICE_TABLES = [
-  "users",
-  "identities",
-  "identity_sessions",
-  "identity_flows",
-  "identity_rate_limits",
-  "handle_redirects",
-  "consents",
-  "user_avatars",
-  "processed_events",
-] as const;
-
-/** 活动服务进程的角色：活动、成员和广场的表、事件去重表，发件箱只能写入 */
-export const EVENT_ROLE = "jiaoji_event";
-
-export const EVENT_SERVICE_TABLES = [
-  "events",
-  "event_profiles",
-  "event_members",
-  "event_posts",
-  "event_post_images",
-  "event_post_comments",
-  "event_post_likes",
-  "event_chat_edits",
-  "processed_events",
+/** 服务角色 → 自己的 schema；emits 表示它要往发件箱写事件 */
+export const SERVICE_ROLES = [
+  { role: CONTACT_ROLE, schema: "contact", emits: false },
+  { role: MATERIAL_ROLE, schema: "material", emits: true },
+  { role: AGENT_ROLE, schema: "agent", emits: false },
+  { role: PROFILE_ROLE, schema: "profile", emits: true },
+  { role: IDENTITY_ROLE, schema: "identity", emits: true },
+  { role: EVENT_ROLE, schema: "event", emits: true },
 ] as const;
 
 const createRole = (role: string) => `DO $$ BEGIN
@@ -100,38 +41,52 @@ const createRole = (role: string) => `DO $$ BEGIN
      END IF;
    END $$`;
 
+const ownSchema = (role: string, schema: string) => [
+  `GRANT USAGE ON SCHEMA ${schema} TO ${role}`,
+  `GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA ${schema} TO ${role}`,
+  `GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA ${schema} TO ${role}`,
+];
+
+const serviceStatements = ({ role, schema, emits }: (typeof SERVICE_ROLES)[number]) => [
+  createRole(role),
+  ...ownSchema(role, schema),
+  `GRANT USAGE ON SCHEMA shared TO ${role}`,
+  `GRANT SELECT, INSERT, UPDATE, DELETE ON shared.processed_events TO ${role}`,
+  ...(emits
+    ? [
+        `GRANT INSERT ON shared.outbox TO ${role}`,
+        `GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA shared TO ${role}`,
+      ]
+    : []),
+];
+
 export const roleStatements: string[] = [
   createRole(NO_CONTACTS_ROLE),
-  `GRANT USAGE ON SCHEMA public TO ${NO_CONTACTS_ROLE}`,
-  `GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO ${NO_CONTACTS_ROLE}`,
-  `GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO ${NO_CONTACTS_ROLE}`,
-  `REVOKE ALL ON ${CONTACT_TABLES.join(", ")} FROM ${NO_CONTACTS_ROLE}`,
-  createRole(CONTACT_ROLE),
-  `GRANT USAGE ON SCHEMA public TO ${CONTACT_ROLE}`,
-  `GRANT SELECT, INSERT, UPDATE, DELETE ON ${CONTACT_SERVICE_TABLES.join(", ")} TO ${CONTACT_ROLE}`,
-  `GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO ${CONTACT_ROLE}`,
-  createRole(MATERIAL_ROLE),
-  `GRANT USAGE ON SCHEMA public TO ${MATERIAL_ROLE}`,
-  `GRANT SELECT, INSERT, UPDATE, DELETE ON ${MATERIAL_SERVICE_TABLES.join(", ")} TO ${MATERIAL_ROLE}`,
-  `GRANT INSERT ON outbox TO ${MATERIAL_ROLE}`,
-  `GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO ${MATERIAL_ROLE}`,
-  createRole(AGENT_ROLE),
-  `GRANT USAGE ON SCHEMA public TO ${AGENT_ROLE}`,
-  `GRANT SELECT, INSERT, UPDATE, DELETE ON ${AGENT_SERVICE_TABLES.join(", ")} TO ${AGENT_ROLE}`,
-  `GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO ${AGENT_ROLE}`,
-  createRole(PROFILE_ROLE),
-  `GRANT USAGE ON SCHEMA public TO ${PROFILE_ROLE}`,
-  `GRANT SELECT, INSERT, UPDATE, DELETE ON ${PROFILE_SERVICE_TABLES.join(", ")} TO ${PROFILE_ROLE}`,
-  `GRANT INSERT ON outbox TO ${PROFILE_ROLE}`,
-  `GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO ${PROFILE_ROLE}`,
-  createRole(IDENTITY_ROLE),
-  `GRANT USAGE ON SCHEMA public TO ${IDENTITY_ROLE}`,
-  `GRANT SELECT, INSERT, UPDATE, DELETE ON ${IDENTITY_SERVICE_TABLES.join(", ")} TO ${IDENTITY_ROLE}`,
-  `GRANT INSERT ON outbox TO ${IDENTITY_ROLE}`,
-  `GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO ${IDENTITY_ROLE}`,
-  createRole(EVENT_ROLE),
-  `GRANT USAGE ON SCHEMA public TO ${EVENT_ROLE}`,
-  `GRANT SELECT, INSERT, UPDATE, DELETE ON ${EVENT_SERVICE_TABLES.join(", ")} TO ${EVENT_ROLE}`,
-  `GRANT INSERT ON outbox TO ${EVENT_ROLE}`,
-  `GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO ${EVENT_ROLE}`,
+  ...["identity", "event", "material", "profile", "agent", "shared"].flatMap((schema) =>
+    ownSchema(NO_CONTACTS_ROLE, schema),
+  ),
+  `REVOKE ALL ON material.material_redactions FROM ${NO_CONTACTS_ROLE}`,
+  ...SERVICE_ROLES.flatMap(serviceStatements),
+  createRole(CORE_ROLE),
 ];
+
+/**
+ * 按环境变量建登录账号：`DB_PASSWORD_CONTACT=…` 建出 `jiaoji_contact_app` 并授予 `jiaoji_contact`。
+ * 密码拼进 SQL，所以只收字母、数字、下划线和连字符。
+ */
+export function loginStatements(env: Record<string, string | undefined>): string[] {
+  return [CORE_ROLE, ...SERVICE_ROLES.map((entry) => entry.role)].flatMap((role) => {
+    const variable = `DB_PASSWORD_${role.replace("jiaoji_", "").toUpperCase()}`;
+    const password = env[variable];
+    if (!password) return [];
+    if (!/^[A-Za-z0-9_-]{16,}$/.test(password)) {
+      throw new Error(`${variable} 要至少 16 位，只用字母、数字、下划线和连字符`);
+    }
+    const login = `${role}_app`;
+    return [
+      createRole(login),
+      `ALTER ROLE ${login} LOGIN PASSWORD '${password}'`,
+      `GRANT ${role} TO ${login}`,
+    ];
+  });
+}

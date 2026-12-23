@@ -4,14 +4,14 @@ import {
   boolean,
   integer,
   jsonb,
-  pgTable,
   primaryKey,
   text,
   timestamp,
   uuid,
 } from "drizzle-orm/pg-core";
+import { agentSchema } from "./namespaces";
 
-export const conversations = pgTable("conversations", {
+export const conversations = agentSchema.table("conversations", {
   id: uuid("id").primaryKey().defaultRandom(),
   userId: uuid("user_id").notNull(),
   /** profile | event | people */
@@ -26,7 +26,7 @@ export const conversations = pgTable("conversations", {
   deletedAt: timestamp("deleted_at", { withTimezone: true }),
 });
 
-export const messages = pgTable("messages", {
+export const messages = agentSchema.table("messages", {
   id: uuid("id").primaryKey().defaultRandom(),
   conversationId: uuid("conversation_id").references(() => conversations.id),
   seq: integer("seq"),
@@ -38,7 +38,7 @@ export const messages = pgTable("messages", {
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
 });
 
-export const agentRuns = pgTable("agent_runs", {
+export const agentRuns = agentSchema.table("agent_runs", {
   runId: uuid("run_id").primaryKey(),
   conversationId: uuid("conversation_id"),
   model: text("model"),
@@ -51,7 +51,7 @@ export const agentRuns = pgTable("agent_runs", {
 });
 
 /** 模型读了什么、写了什么 */
-export const toolCalls = pgTable(
+export const toolCalls = agentSchema.table(
   "tool_calls",
   {
     runId: uuid("run_id").notNull(),

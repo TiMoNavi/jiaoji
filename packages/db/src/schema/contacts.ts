@@ -3,15 +3,13 @@
  * 注意：contact_channels 没有 ai_use 列——从结构上保证 AI 读不到联系方式。
  */
 import { sql } from "drizzle-orm";
-import { pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { bytea, contactAudienceEnum } from "./_types";
-import { users } from "./identity";
+import { contactSchema } from "./namespaces";
 
-export const contactChannels = pgTable("contact_channels", {
+export const contactChannels = contactSchema.table("contact_channels", {
   id: uuid("id").primaryKey().defaultRandom(),
-  userId: uuid("user_id")
-    .notNull()
-    .references(() => users.id),
+  userId: uuid("user_id").notNull(),
   /** wechat_id | wechat_qr | phone | email | feishu | group_qr … */
   kind: text("kind").notNull(),
   label: text("label"),
@@ -24,15 +22,13 @@ export const contactChannels = pgTable("contact_channels", {
 });
 
 /** 联系方式二维码独立保存，图片不会进入材料解析或 AI 对话。 */
-export const contactQrCodes = pgTable("contact_qr_codes", {
-  userId: uuid("user_id")
-    .primaryKey()
-    .references(() => users.id, { onDelete: "cascade" }),
+export const contactQrCodes = contactSchema.table("contact_qr_codes", {
+  userId: uuid("user_id").primaryKey(),
   wechat: bytea("wechat"),
   social: bytea("social"),
 });
 
-export const contactGrants = pgTable(
+export const contactGrants = contactSchema.table(
   "contact_grants",
   {
     id: uuid("id").primaryKey().defaultRandom(),
@@ -58,7 +54,7 @@ export const contactGrants = pgTable(
   ],
 );
 
-export const contactAccessLog = pgTable("contact_access_log", {
+export const contactAccessLog = contactSchema.table("contact_access_log", {
   viewerId: uuid("viewer_id"),
   ownerId: uuid("owner_id"),
   channelId: uuid("channel_id"),

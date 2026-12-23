@@ -5,7 +5,6 @@ import {
   index,
   integer,
   jsonb,
-  pgTable,
   primaryKey,
   text,
   timestamp,
@@ -13,8 +12,9 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 import { citext } from "./_types";
+import { identitySchema, profileSchema } from "./namespaces";
 
-export const users = pgTable(
+export const users = identitySchema.table(
   "users",
   {
     id: uuid("id").primaryKey().defaultRandom(),
@@ -34,10 +34,8 @@ export const users = pgTable(
 );
 
 /** 用户完成进场资料填写后的权威副本，供登录分流和画像对话复用。 */
-export const onboardingProfiles = pgTable("onboarding_profiles", {
-  userId: uuid("user_id")
-    .primaryKey()
-    .references(() => users.id, { onDelete: "cascade" }),
+export const onboardingProfiles = profileSchema.table("onboarding_profiles", {
+  userId: uuid("user_id").primaryKey(),
   data: jsonb("data")
     .$type<{
       name: string;
@@ -52,7 +50,7 @@ export const onboardingProfiles = pgTable("onboarding_profiles", {
 });
 
 /** 一个人多种登录方式 */
-export const identities = pgTable(
+export const identities = identitySchema.table(
   "identities",
   {
     id: uuid("id").primaryKey().defaultRandom(),
@@ -75,7 +73,7 @@ export const identities = pgTable(
   ],
 );
 
-export const handleRedirects = pgTable(
+export const handleRedirects = identitySchema.table(
   "handle_redirects",
   {
     handle: citext("handle").primaryKey(),
@@ -87,7 +85,7 @@ export const handleRedirects = pgTable(
   (t) => [index("handle_redirects_user_idx").on(t.userId)],
 );
 
-export const identitySessions = pgTable(
+export const identitySessions = identitySchema.table(
   "identity_sessions",
   {
     tokenHash: text("token_hash").primaryKey(),
@@ -102,7 +100,7 @@ export const identitySessions = pgTable(
   ],
 );
 
-export const identityFlows = pgTable(
+export const identityFlows = identitySchema.table(
   "identity_flows",
   {
     tokenHash: text("token_hash").primaryKey(),
@@ -112,13 +110,13 @@ export const identityFlows = pgTable(
   (t) => [index("identity_flows_expiry_idx").on(t.expiresAt)],
 );
 
-export const identityRateLimits = pgTable("identity_rate_limits", {
+export const identityRateLimits = identitySchema.table("identity_rate_limits", {
   key: text("key").primaryKey(),
   count: integer("count").notNull(),
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
 });
 
-export const consents = pgTable(
+export const consents = identitySchema.table(
   "consents",
   {
     userId: uuid("user_id")

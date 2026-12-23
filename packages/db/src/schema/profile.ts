@@ -6,23 +6,20 @@ import {
   boolean,
   integer,
   jsonb,
-  pgTable,
   primaryKey,
   text,
   timestamp,
   uuid,
 } from "drizzle-orm/pg-core";
 import { audienceEnum } from "./_types";
-import { users } from "./identity";
+import { profileSchema } from "./namespaces";
 
-export const facts = pgTable(
+export const facts = profileSchema.table(
   "facts",
   {
     /** 短 ID，例如 f_7Kx2mP9q（D9），在推荐理由和画布中引用 */
     id: text("id").primaryKey(),
-    userId: uuid("user_id")
-      .notNull()
-      .references(() => users.id),
+    userId: uuid("user_id").notNull(),
     /** identity | now | offer | seek | evidence | interest | style | link | none */
     role: text("role").notNull(),
     /** 归属的积木类型 */
@@ -63,7 +60,7 @@ export const facts = pgTable(
 );
 
 /** 每次修改都留痕：谁改的、改成什么 */
-export const factRevisions = pgTable(
+export const factRevisions = profileSchema.table(
   "fact_revisions",
   {
     factId: text("fact_id")
@@ -82,12 +79,10 @@ export const factRevisions = pgTable(
 );
 
 /** 版式：积木树，只引用事实 ID */
-export const layouts = pgTable(
+export const layouts = profileSchema.table(
   "layouts",
   {
-    userId: uuid("user_id")
-      .notNull()
-      .references(() => users.id),
+    userId: uuid("user_id").notNull(),
     /** 'global' | 'event:<id>'（活动覆盖层） */
     scope: text("scope").notNull(),
     rev: integer("rev").notNull(),
@@ -103,12 +98,10 @@ export const layouts = pgTable(
 );
 
 /** 发布 = 冻结一组事实修订号 + 一个版式修订号 */
-export const publications = pgTable(
+export const publications = profileSchema.table(
   "publications",
   {
-    userId: uuid("user_id")
-      .notNull()
-      .references(() => users.id),
+    userId: uuid("user_id").notNull(),
     scope: text("scope").notNull(),
     pubNo: integer("pub_no").notNull(),
     layoutRev: integer("layout_rev").notNull(),
@@ -122,12 +115,10 @@ export const publications = pgTable(
 );
 
 /** 当前草稿和已发布版本的指针 */
-export const profileHeads = pgTable(
+export const profileHeads = profileSchema.table(
   "profile_heads",
   {
-    userId: uuid("user_id")
-      .notNull()
-      .references(() => users.id),
+    userId: uuid("user_id").notNull(),
     scope: text("scope").notNull(),
     draftLayoutRev: integer("draft_layout_rev"),
     publishedPubNo: integer("published_pub_no"),
@@ -139,10 +130,8 @@ export const profileHeads = pgTable(
  * 画像访谈的会话状态（21）：当前阶段、发过的卡片（点选时据此写入）、联系方式面板有没有打开过。
  * 一个人一行；草稿本身在 facts 和 layouts 里。
  */
-export const builderSessions = pgTable("builder_sessions", {
-  userId: uuid("user_id")
-    .primaryKey()
-    .references(() => users.id, { onDelete: "cascade" }),
+export const builderSessions = profileSchema.table("builder_sessions", {
+  userId: uuid("user_id").primaryKey(),
   /** 正在为哪场活动做画像（决定镜头）；空 = 通用画像 */
   eventId: uuid("event_id"),
   /** opening | experience | purpose | extras | review */
