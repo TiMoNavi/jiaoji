@@ -10,6 +10,13 @@ export const SERVICES = [
 ] as const;
 export type Service = (typeof SERVICES)[number];
 
+/** 同一个前缀下只有一部分归某个服务时，按整条路径匹配；优先于前缀 */
+const PATTERNS: ReadonlyArray<readonly [RegExp, Service]> = [
+  // /me/profile 本身（撤下发布）仍归拼页面的 core
+  [/^\/me\/profile\/.+/, "profile"],
+  [/^\/profiles\/[^/]+\/page$/, "profile"],
+];
+
 /**
  * 路径前缀（不带 /api）到归属服务。`/me`、`/profiles` 由多个服务的数据拼成，
  * 在网关能自己拼装之前留在 core。
@@ -33,7 +40,9 @@ export interface Upstreams {
 
 export function upstreamFor(pathname: string, upstreams: Upstreams): string {
   const path = pathname.slice("/api".length);
-  const hit = PREFIXES.find(([prefix]) => path === prefix || path.startsWith(`${prefix}/`));
+  const hit =
+    PATTERNS.find(([pattern]) => pattern.test(path)) ??
+    PREFIXES.find(([prefix]) => path === prefix || path.startsWith(`${prefix}/`));
   return (hit && upstreams.services?.[hit[1]]) || upstreams.core;
 }
 

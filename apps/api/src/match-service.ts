@@ -22,14 +22,20 @@ export interface CoreConnection {
   /** core 的内网地址 */
   coreUrl: string;
   token: string;
+  /** 画像单独部署时的地址；没填就问 core */
+  profileUrl?: string;
   fetch?: typeof fetch;
 }
 
-export function coreSources({ coreUrl: url, token, fetch }: CoreConnection) {
+export function coreSources({ coreUrl: url, token, fetch, profileUrl }: CoreConnection) {
   return {
     identity: internalClient("identity", IDENTITY_INTERNAL, { url, token, fetch }),
     events: internalClient("event", EVENT_INTERNAL, { url, token, fetch }),
-    profiles: internalClient("profile", PROFILE_INTERNAL, { url, token, fetch }),
+    profiles: internalClient("profile", PROFILE_INTERNAL, {
+      url: profileUrl || url,
+      token,
+      fetch,
+    }),
   };
 }
 
@@ -55,6 +61,7 @@ async function main(env = process.env) {
   const core = {
     coreUrl: required("CORE_INTERNAL_URL"),
     token: requireInternalToken(env.INTERNAL_SERVICE_TOKEN),
+    profileUrl: env.PROFILE_SERVICE_URL,
   };
   required("DEEPSEEK_API_KEY");
   required("REDIS_URL");

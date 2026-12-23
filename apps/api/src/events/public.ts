@@ -99,5 +99,6 @@ export function createEventApi(db: Db): InternalApi<typeof EVENT_INTERNAL> {
     activeMembers: async ({ event_id }) => ({ ids: await reader.activeMemberIds(event_id) }),
     matchEvent: async ({ user_id }) => ({ event_id: await service.matchEventId(user_id) }),
     context: async ({ event_id }) => ({ context: await service.context(event_id) }),
+    currentEvent: async ({ user_id }) => ({ event_id: await service.currentEventId(user_id) }),
   };
 }

@@ -49,6 +49,21 @@ export const AGENT_SERVICE_TABLES = [
   "processed_events",
 ] as const;
 
+/** 画像服务进程的角色：画像事实、版式、发布和进场资料；发件箱只能写入 */
+export const PROFILE_ROLE = "jiaoji_profile";
+
+export const PROFILE_SERVICE_TABLES = [
+  "builder_sessions",
+  "facts",
+  "fact_revisions",
+  "layouts",
+  "publications",
+  "profile_heads",
+  "onboarding_profiles",
+  "profile_snapshots",
+  "processed_events",
+] as const;
+
 const createRole = (role: string) => `DO $$ BEGIN
      IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '${role}') THEN
        CREATE ROLE ${role} NOLOGIN;
@@ -74,4 +89,9 @@ export const roleStatements: string[] = [
   `GRANT USAGE ON SCHEMA public TO ${AGENT_ROLE}`,
   `GRANT SELECT, INSERT, UPDATE, DELETE ON ${AGENT_SERVICE_TABLES.join(", ")} TO ${AGENT_ROLE}`,
   `GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO ${AGENT_ROLE}`,
+  createRole(PROFILE_ROLE),
+  `GRANT USAGE ON SCHEMA public TO ${PROFILE_ROLE}`,
+  `GRANT SELECT, INSERT, UPDATE, DELETE ON ${PROFILE_SERVICE_TABLES.join(", ")} TO ${PROFILE_ROLE}`,
+  `GRANT INSERT ON outbox TO ${PROFILE_ROLE}`,
+  `GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO ${PROFILE_ROLE}`,
 ];

@@ -1,4 +1,4 @@
-import type { CONTACT_INTERNAL, InternalApi } from "@jiaoji/schema";
+import type { PROFILE_INTERNAL, CONTACT_INTERNAL, InternalApi } from "@jiaoji/schema";
 import type { Db } from "@jiaoji/db";
 /**
  * 个人主页的接口：账号信息、头像、联系方式、已发布的画像。
@@ -9,7 +9,7 @@ import type { Db } from "@jiaoji/db";
  */
 import { createContactApi } from "../contacts/public";
 import { createAccountCard, createIdentityReader, type UserCard } from "../account/public";
-import { createOnboarding, createPublicationControl } from "../profile/public";
+import { createProfileApi } from "../profile/public";
 import { createMembershipReader } from "../events/public";
 import {
   ContactInput,
@@ -57,19 +57,30 @@ export function createMeModule(
   {
     contactKey,
     contacts,
+    profiles,
     clock = () => new Date(),
   }: {
     /** 联系方式在本进程时给密钥；单独部署时给远程客户端 */
     contactKey?: string;
     contacts?: InternalApi<typeof CONTACT_INTERNAL>;
+    /** 画像单独部署时传远程客户端 */
+    profiles?: InternalApi<typeof PROFILE_INTERNAL>;
     clock?: () => Date;
   },
 ) {
   const card = createAccountCard(db);
   if (!contacts && !contactKey) throw new Error("需要联系方式密钥或联系方式服务");
   const book = contacts ?? createContactApi(db, contactKey!);
-  const onboarding = createOnboarding(db);
-  const publication = createPublicationControl(db);
+  const profile = profiles ?? createProfileApi(db, { clock });
+  // 画像服务连不上时主页照常打开，只是看不到发布时间
+  const publishedAt = (userId: string) =>
+    profile.publishedAt({ user_id: userId }).then(
+      (result) => result.at,
+      (error: unknown) => {
+        console.warn("画像服务不可用", error);
+        return null;
+      },
+    );
 
   async function viewerId(c: Context) {
     return authenticate(c.req.raw);
@@ -132,7 +143,7 @@ export function createMeModule(
     const user = await account(userId);
     const providers = await card.providers(userId);
     const avatar = await card.avatar(userId);
-    const publishedAt = await publication.publishedAt(userId);
+    const published = await publishedAt(userId);
     return {
       id: user.id,
       handle: user.handle,
@@ -143,7 +154,7 @@ export function createMeModule(
       has_avatar: Boolean(avatar),
       avatar_version: avatar?.updatedAt.getTime() ?? null,
       share_path: user.handle ? `/p/${user.handle}` : null,
-      profile_published_at: publishedAt?.toISOString() ?? null,
+      profile_published_at: published?.toISOString() ?? null,
     };
   }
 
@@ -205,11 +216,13 @@ export function createMeModule(
     api.get("/me", async (c) => c.json(await home(await signedIn(c))));
 
     // 进场资料由服务端持久化，切换登录域名或设备后仍能交给画像对话。
-    api.get("/me/onboarding", async (c) => c.json(await onboarding.get(await signedIn(c))));
+    api.get("/me/onboarding", async (c) =>
+      c.json(await profile.onboarding({ user_id: await signedIn(c) })),
+    );
     api.put("/me/onboarding", async (c) => {
       const userId = await writer(c);
       const data = await json(c, onboardingInput);
-      return c.json(await onboarding.save(userId, data, clock()));
+      return c.json(await profile.saveOnboarding({ user_id: userId, data }));
     });
 
     api.patch("/me", async (c) => {
@@ -321,7 +334,7 @@ export function createMeModule(
     // 取消发布。读写已发布画像走 profile 模块。
     api.delete("/me/profile", async (c) => {
       const userId = await writer(c);
-      await publication.unpublish(userId);
+      await profile.unpublish({ user_id: userId });
       return c.json(await home(userId));
     });
 
@@ -331,7 +344,7 @@ export function createMeModule(
       const owner = await byHandle(c.req.param("handle"));
       if (!(await canSee(viewer, owner))) throw new AppError("not_found", "没有这个主页");
       const isOwner = viewer === owner.id;
-      const publishedAt = await publication.publishedAt(owner.id);
+      const published = await publishedAt(owner.id);
       // 联系方式：本人看全部；别人只看受众允许的，并留访问记录。
       // 联系方式服务连不上时主页照常打开，只是不显示联系方式。
       const sameEvent = viewer && !isOwner ? await sharesEvent(viewer, owner.id) : false;
@@ -348,7 +361,7 @@ export function createMeModule(
         display_name: owner.displayName,
         has_avatar: Boolean(owner.avatarUpdatedAt),
         avatar_version: owner.avatarUpdatedAt?.getTime() ?? null,
-        published_at: publishedAt?.toISOString() ?? null,
+        published_at: published?.toISOString() ?? null,
         contacts: visible,
         is_owner: isOwner,
       } satisfies PublicProfile);

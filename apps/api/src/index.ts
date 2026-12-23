@@ -26,7 +26,7 @@ import { createApp } from "./app";
 import { createInterviewAvatar } from "./me/interview-avatar";
 import { createAgentRuntime } from "./agent";
 import { createAgentApi, createConversations, remoteConversations } from "./agent/public";
-import { createToolApi } from "./mcp/remote";
+import { createToolApi, remoteTools } from "./mcp/remote";
 import { createIdentityModuleFromEnv } from "./auth";
 import { createDrafterFromEnv, createEventModule } from "./events";
 import { createObjectStoreFromEnv } from "./storage";
@@ -79,6 +79,14 @@ const materialOwner = async (userId: string) => {
   return { userId, ageBand: ageBand.success ? ageBand.data : undefined };
 };
 
+// 画像单独部署时，别的模块经内部接口读发布状态和进场资料
+const remoteProfile = process.env.PROFILE_SERVICE_URL
+  ? internalClient("profile", PROFILE_INTERNAL, {
+      url: process.env.PROFILE_SERVICE_URL,
+      token: requireInternalToken(internalToken),
+    })
+  : undefined;
+
 // 每个模块自己提供工具清单，这里只做汇总。
 const tools: AgentTool[] = [];
 if (materialApi) tools.push(...createMaterialAgentTools(materialApi));
@@ -90,6 +98,7 @@ const events =
         // 广场图片放对象存储（和材料模块共用 S3_* 配置）；没配就没有图片功能，文字帖不受影响
         objects,
         conversations,
+        publications: remoteProfile,
       })
     : undefined;
 if (events) {
@@ -111,6 +120,7 @@ const me =
     ? createMeModule(db, identity.authenticate, new URL(process.env.AUTH_PUBLIC_ORIGIN).origin, {
         contactKey: process.env.CONTACT_ENCRYPTION_KEY,
         contacts: remoteContacts,
+        profiles: remoteProfile,
       })
     : undefined;
 if (db && identity && !me) console.warn("没有配置 CONTACT_ENCRYPTION_KEY，个人主页接口未开启");
@@ -137,7 +147,7 @@ const avatar =
 if (avatar) tools.push(avatar.tool);
 // 画像：事实、草稿、确认、发布，以及画像访谈用的 profile.* / ui.* 工具
 const profile =
-  db && identity && process.env.AUTH_PUBLIC_ORIGIN
+  db && identity && !remoteProfile && process.env.AUTH_PUBLIC_ORIGIN
     ? createProfileModule(
         db,
         identity.authenticate,
@@ -176,16 +186,30 @@ const remoteMatch = process.env.MATCH_SERVICE_URL
 const match = remoteMatch
   ? undefined
   : await createMatchRuntime(process.env, identity?.authenticate, {
-      ...(db && !process.env.MATCH_SEED_FILE ? { data: createDbMatchData(db) } : {}),
+      ...(db && !process.env.MATCH_SEED_FILE ? { data: createDbMatchData(db, remoteProfile) } : {}),
       resolveEvent: async (owner) =>
         (await events?.service.matchEventId(owner.userId)) ?? undefined,
       eventContext: async (eventId) => (await events?.service.context(eventId)) ?? null,
     });
 if (match) tools.push(...match.tools);
 if (remoteMatch) tools.push(...remoteMatchTools(remoteMatch));
+// 画像单独部署而对话还在本进程时，它的工具经内部接口取
+const profileTools = remoteProfile
+  ? remoteTools([
+      internalClient("tools", TOOL_INTERNAL, {
+        url: process.env.PROFILE_SERVICE_URL!,
+        token: requireInternalToken(internalToken),
+      }),
+    ])
+  : undefined;
 const agent =
   db && !remoteAgent
-    ? await createAgentRuntime(db, identity?.authenticate, process.env, tools)
+    ? await createAgentRuntime(
+        db,
+        identity?.authenticate,
+        process.env,
+        profileTools ? async () => [...tools, ...(await profileTools())] : tools,
+      )
     : undefined;
 // SERVICES 决定这个进程对外开放哪些模块的接口；没设就是全部。
 const selected = enabledServices(process.env.SERVICES);
@@ -195,6 +219,7 @@ const remote: Partial<Record<ServiceName, unknown>> = {
   material: remoteMaterials,
   match: remoteMatch,
   agent: remoteAgent,
+  profile: remoteProfile,
 };
 const enabled = (name: ServiceName) => selected(name) && !remote[name];
 const when = <T>(service: ServiceName, value: T): T[] => (enabled(service) ? [value] : []);
@@ -228,8 +253,14 @@ if (db && internalToken) {
   const eventApi = internalHandler(EVENT_INTERNAL, createEventApi(db), internalToken);
   app.post("/internal/identity/:method", (c) => identityApi(c.req.param("method"), c.req.raw));
   app.post("/internal/event/:method", (c) => eventApi(c.req.param("method"), c.req.raw));
-  const profileApi = internalHandler(PROFILE_INTERNAL, createProfileApi(db), internalToken);
-  app.post("/internal/profile/:method", (c) => profileApi(c.req.param("method"), c.req.raw));
+  if (!remoteProfile) {
+    const profileApi = internalHandler(
+      PROFILE_INTERNAL,
+      createProfileApi(db, { page: profile && ((id) => profile.service.published(id)) }),
+      internalToken,
+    );
+    app.post("/internal/profile/:method", (c) => profileApi(c.req.param("method"), c.req.raw));
+  }
   // 本进程的 AI 工具，给单独部署的 agent 调用
   const toolApi = internalHandler(TOOL_INTERNAL, createToolApi(tools), internalToken);
   app.post("/internal/tools/:method", (c) => toolApi(c.req.param("method"), c.req.raw));

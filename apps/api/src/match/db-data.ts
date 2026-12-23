@@ -6,10 +6,14 @@ import { createProfileApi } from "../profile/public";
 import { createMatchData } from "./member-data";
 import type { MatchData } from "./service";
 
-export function createDbMatchData(db: Db): MatchData {
+export function createDbMatchData(
+  db: Db,
+  /** 画像单独部署时传远程客户端 */
+  profiles: Parameters<typeof createMatchData>[0]["profiles"] = createProfileApi(db),
+): MatchData {
   return createMatchData({
     identity: createIdentityApi(db),
     events: createEventApi(db),
-    profiles: createProfileApi(db),
+    profiles,
   });
 }
