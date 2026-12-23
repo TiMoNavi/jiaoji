@@ -28,6 +28,7 @@ const ports = {
   material: 14004,
   match: 14005,
   agent: 14006,
+  profile: 14007,
   gateway: 14200,
   oidc: 14400,
 };
@@ -54,6 +55,7 @@ const serviceLogin = (role) => {
 const contactLogin = serviceLogin("jiaoji_contact");
 const materialLogin = serviceLogin("jiaoji_material");
 const agentLogin = serviceLogin("jiaoji_agent");
+const profileLogin = serviceLogin("jiaoji_profile");
 const mcpKey = secret();
 
 function step(title) {
@@ -199,6 +201,19 @@ async function scenario(sql) {
   });
   step("建活动、发布、凭邀请码加入");
 
+  // 画像服务自己的接口经网关到它；进场资料在 core 收下后经内部接口存进画像服务
+  const draft = await alice.request("/api/me/profile/draft", { expect: 200 });
+  assert(draft.data.profile.owner.displayName === "联调甲", "画像草稿没拿到名片", draft.data);
+  await alice.request("/api/me/onboarding", {
+    method: "PUT",
+    expect: 200,
+    body: { name: "联调甲", role: "测试", skills: ["联调"], interests: [], material: "" },
+  });
+  const stored = await alice.request("/api/me/onboarding", { expect: 200 });
+  assert(stored.data.profile?.role === "测试", "进场资料没有存下来", stored.data);
+  await alice.request("/api/events/" + event.data.id + "/members", { expect: 200 });
+  step("画像服务：草稿、进场资料、主办方看名单");
+
   // core 经内部接口写进联系方式服务
   await bob.request("/api/me/contacts", {
     method: "POST",
@@ -304,7 +319,12 @@ async function main() {
   run("packages/db", "scripts/roles.ts");
   const postgres = createRequire(`${root}/packages/db/package.json`)("postgres");
   const sql = postgres(databaseUrl, { max: 1, onnotice: () => {} });
-  for (const { role, username, password } of [contactLogin, materialLogin, agentLogin]) {
+  for (const { role, username, password } of [
+    contactLogin,
+    materialLogin,
+    agentLogin,
+    profileLogin,
+  ]) {
     await sql.unsafe(`DO $$ BEGIN
       IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '${username}') THEN
         CREATE ROLE ${username} LOGIN;
@@ -327,6 +347,7 @@ async function main() {
       MATERIAL_SERVICE_URL: `http://127.0.0.1:${ports.material}`,
       MATCH_SERVICE_URL: `http://127.0.0.1:${ports.match}`,
       AGENT_SERVICE_URL: `http://127.0.0.1:${ports.agent}`,
+      PROFILE_SERVICE_URL: `http://127.0.0.1:${ports.profile}`,
       LOGTO_ISSUER: oidc.issuer,
       LOGTO_CLIENT_ID: client.id,
       LOGTO_CLIENT_SECRET: client.secret,
@@ -356,7 +377,16 @@ async function main() {
       S3_SECRET_ACCESS_KEY: secret(),
     });
     // 模型地址是空的：这里只验证接线和取数，不做找人
+    start("profile", "apps/api", "src/profile-service.ts", {
+      DATABASE_URL: profileLogin.url,
+      PROFILE_PORT: String(ports.profile),
+      CORE_INTERNAL_URL: `http://127.0.0.1:${ports.core}`,
+      AGENT_SERVICE_URL: `http://127.0.0.1:${ports.agent}`,
+      CONTACT_SERVICE_URL: `http://127.0.0.1:${ports.contact}`,
+      MATERIAL_SERVICE_URL: `http://127.0.0.1:${ports.material}`,
+    });
     start("match", "apps/api", "src/match-service.ts", {
+      PROFILE_SERVICE_URL: `http://127.0.0.1:${ports.profile}`,
       MATCH_PORT: String(ports.match),
       CORE_INTERNAL_URL: `http://127.0.0.1:${ports.core}`,
       DEEPSEEK_API_KEY: "e2e",
@@ -367,6 +397,7 @@ async function main() {
       DATABASE_URL: agentLogin.url,
       AGENT_PORT: String(ports.agent),
       CORE_INTERNAL_URL: `http://127.0.0.1:${ports.core}`,
+      TOOL_SERVICE_URLS: `http://127.0.0.1:${ports.profile}`,
       LIBRECHAT_URL: "http://127.0.0.1:9",
       LIBRECHAT_API_KEY: "e2e",
       LIBRECHAT_ECHO_AGENT_ID: "e2e",
@@ -379,6 +410,7 @@ async function main() {
       UPSTREAM_MATERIAL: `http://127.0.0.1:${ports.material}`,
       UPSTREAM_MATCH: `http://127.0.0.1:${ports.match}`,
       UPSTREAM_AGENT: `http://127.0.0.1:${ports.agent}`,
+      UPSTREAM_PROFILE: `http://127.0.0.1:${ports.profile}`,
     });
     start("worker", "apps/worker", "src/index.ts", {
       DATABASE_URL: databaseUrl,
@@ -399,6 +431,10 @@ async function main() {
     });
     await until("agent 就绪", async () => {
       const response = await fetch(`http://127.0.0.1:${ports.agent}/api/health`);
+      return response.ok;
+    });
+    await until("profile 就绪", async () => {
+      const response = await fetch(`http://127.0.0.1:${ports.profile}/api/health`);
       return response.ok;
     });
     await until("网关就绪", async () => (await fetch(`${gateway}/api/health`)).ok);

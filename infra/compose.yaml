@@ -175,6 +175,7 @@ services:
       MATERIAL_SERVICE_URL: ${APP_MATERIAL_SERVICE_URL:-}
       MATCH_SERVICE_URL: ${APP_MATCH_SERVICE_URL:-}
       AGENT_SERVICE_URL: ${APP_AGENT_SERVICE_URL:-}
+      PROFILE_SERVICE_URL: ${APP_PROFILE_SERVICE_URL:-}
 
   # 联系方式单独成服务：
   #   APP_CONTACT_SERVICE_URL=http://contact:4003 pnpm infra --profile app --profile split up -d --wait
@@ -238,6 +239,7 @@ services:
       REDIS_URL: redis://redis:6379
       API_HOST: 0.0.0.0
       CORE_INTERNAL_URL: http://api:4000
+      PROFILE_SERVICE_URL: ${APP_PROFILE_SERVICE_URL:-}
 
   # 对话单独成服务（APP_AGENT_SERVICE_URL=http://agent:4006）。LibreChat 的 MCP 地址也要指到它：
   # 生成运行配置时设 JIAOJI_MCP_AUTHORITY。数据库账号用 APP_AGENT_DATABASE_URL，GRANT jiaoji_agent。
@@ -259,7 +261,32 @@ services:
       API_HOST: 0.0.0.0
       LIBRECHAT_URL: http://librechat:3080
       CORE_INTERNAL_URL: http://api:4000
+      TOOL_SERVICE_URLS: ${APP_PROFILE_SERVICE_URL:-}
     ports: ["127.0.0.1:${AGENT_PORT:-4006}:4006"]
+
+  # 画像单独成服务（APP_PROFILE_SERVICE_URL=http://profile:4007）。要和联系方式、材料、对话服务
+  # 一起拆开部署。数据库账号用 APP_PROFILE_DATABASE_URL，GRANT jiaoji_profile。
+  profile:
+    image: jiaoji-server:dev
+    profiles: [split]
+    restart: on-failure
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+    env_file:
+      - path: ./.env
+        required: false
+    command: ["node_modules/.bin/tsx", "src/profile-service.ts"]
+    environment:
+      DATABASE_URL: ${APP_PROFILE_DATABASE_URL:-postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}}
+      CONTACT_ENCRYPTION_KEY: ""
+      REDIS_URL: redis://redis:6379
+      API_HOST: 0.0.0.0
+      CORE_INTERNAL_URL: http://api:4000
+      AGENT_SERVICE_URL: ${APP_AGENT_SERVICE_URL:-}
+      CONTACT_SERVICE_URL: ${APP_CONTACT_SERVICE_URL:-}
+      MATERIAL_SERVICE_URL: ${APP_MATERIAL_SERVICE_URL:-}
+    ports: ["127.0.0.1:${PROFILE_PORT:-4007}:4007"]
 
   gateway:
     image: jiaoji-server:dev
@@ -276,6 +303,7 @@ services:
       UPSTREAM_MATERIAL: ${APP_MATERIAL_SERVICE_URL:-}
       UPSTREAM_MATCH: ${APP_MATCH_SERVICE_URL:-}
       UPSTREAM_AGENT: ${APP_AGENT_SERVICE_URL:-}
+      UPSTREAM_PROFILE: ${APP_PROFILE_SERVICE_URL:-}
     ports: ["127.0.0.1:${GATEWAY_PORT:-4200}:4200"]
 
   worker:

@@ -1,6 +1,7 @@
 import { createConversations, type Conversations } from "../agent/public";
 import { createIdentityReader } from "../account/public";
-import { createPublicationReader } from "../profile/public";
+import { createProfileApi } from "../profile/public";
+import type { InternalApi, PROFILE_INTERNAL } from "@jiaoji/schema";
 import { randomInt, randomUUID } from "node:crypto";
 import { eventChatEdits, eventMembers, eventProfiles, events, outbox } from "@jiaoji/db";
 import type { Db } from "@jiaoji/db";
@@ -207,7 +208,20 @@ export function createEventService(
   clock = () => new Date(),
   objects?: ObjectStore,
   chats: Conversations = createConversations(db),
+  /** 画像单独部署时传远程客户端 */
+  publications: Pick<InternalApi<typeof PROFILE_INTERNAL>, "publishedUserIds"> = createProfileApi(
+    db,
+  ),
 ) {
+  // 画像服务连不上时名单照常返回，只是不标“有画像”
+  const publishedAmong = (ids: string[]) =>
+    publications.publishedUserIds({ ids }).then(
+      (result) => new Set(result.ids),
+      (error: unknown) => {
+        console.warn("画像服务不可用", error);
+        return new Set<string>();
+      },
+    );
   const posterKey = (eventId: string, id: string) => `posters/${eventId}/${id}`;
   async function dropPoster(eventId: string, id?: string) {
     if (id) await objects?.delete([posterKey(eventId, id)]).catch(() => undefined);
@@ -688,9 +702,7 @@ export function createEventService(
           ? [{ ...member, name: card.displayName, handle: card.handle, ageBand: card.ageBand }]
           : [];
       });
-      const publishedIds = await createPublicationReader(db).publishedUserIds(
-        rows.map((person) => person.userId),
-      );
+      const publishedIds = await publishedAmong(rows.map((person) => person.userId));
       return {
         visibility,
         visible: true,
@@ -751,9 +763,9 @@ export function createEventService(
     },
 
     async members(userId: string, eventId: string): Promise<EventMember[]> {
-      return db.transaction(async (tx) => {
+      const members = await db.transaction(async (tx) => {
         await ownedForUpdate(tx, userId, eventId);
-        const members = await tx
+        return tx
           .select()
           .from(eventMembers)
           .where(
@@ -763,21 +775,24 @@ export function createEventService(
             ),
           )
           .orderBy(asc(eventMembers.createdAt));
-        const ids = members.map((member) => member.userId);
-        const cards = await createIdentityReader(tx).cards(ids);
-        const publishedIds = await createPublicationReader(tx).publishedUserIds(ids);
-        const rows = members.flatMap((member) => {
-          const card = cards.get(member.userId);
-          return card ? [{ member, name: card.displayName }] : [];
-        });
-        return rows.map(({ member, name }) => ({
-          user_id: member.userId,
-          display_name: name,
-          has_profile: publishedIds.has(member.userId),
-          role: member.role as EventRole,
-          state: member.state as MemberState,
-          joined_at: member.joinedAt?.toISOString() ?? null,
-        }));
+      });
+      // 名字和发布状态归别的服务，锁放开后再问
+      const ids = members.map((member) => member.userId);
+      const cards = await createIdentityReader(db).cards(ids);
+      const publishedIds = await publishedAmong(ids);
+      return members.flatMap((member) => {
+        const card = cards.get(member.userId);
+        if (!card) return [];
+        return [
+          {
+            user_id: member.userId,
+            display_name: card.displayName,
+            has_profile: publishedIds.has(member.userId),
+            role: member.role as EventRole,
+            state: member.state as MemberState,
+            joined_at: member.joinedAt?.toISOString() ?? null,
+          },
+        ];
       });
     },
 

@@ -100,3 +100,15 @@ describe("网关", () => {
     expect(upstreamFor("/api/me", upstreams)).toBe("http://core:4000");
   });
 });
+
+describe("画像服务的路由", () => {
+  const upstreams = { core: "http://core", services: { profile: "http://profile" } };
+  it("只有画像自己的子路径转给它", () => {
+    for (const path of ["/api/me/profile/draft", "/api/profiles/alice/page"]) {
+      expect(upstreamFor(path, upstreams)).toBe("http://profile");
+    }
+    for (const path of ["/api/me/profile", "/api/profiles/alice", "/api/me"]) {
+      expect(upstreamFor(path, upstreams)).toBe("http://core");
+    }
+  });
+});

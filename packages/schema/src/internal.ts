@@ -31,6 +31,12 @@ export const IDENTITY_INTERNAL = {
   authenticate: method(z.object({ cookie: z.string() }), z.object({ user_id: Uuid.nullable() })),
   cards: method(z.object({ ids: z.array(Uuid) }), z.object({ cards: z.array(InternalUserCard) })),
   isDeleting: method(z.object({ user_id: Uuid }), z.object({ deleting: z.boolean() })),
+  byHandle: method(
+    z.object({ handle: z.string() }),
+    z.object({ card: InternalUserCard.nullable() }),
+  ),
+  /** “允许用于推荐”默认开启：从没记录过才记一条同意，重复调用无副作用 */
+  defaultMatchConsent: method(z.object({ user_id: Uuid, at: z.coerce.date() }), z.object({})),
   /** 这批人里没关闭“允许用于推荐”的 */
   matchConsented: method(z.object({ ids: z.array(Uuid) }), z.object({ ids: z.array(Uuid) })),
 };
@@ -43,6 +49,8 @@ export const EVENT_INTERNAL = {
   /** 找人默认用哪一场 */
   matchEvent: method(z.object({ user_id: Uuid }), z.object({ event_id: Uuid.nullable() })),
   context: method(z.object({ event_id: Uuid }), z.object({ context: EventContext.nullable() })),
+  /** 画像访谈默认跟哪一场（还没结束的） */
+  currentEvent: method(z.object({ user_id: Uuid }), z.object({ event_id: Uuid.nullable() })),
 };
 
 const PublishedFact = z.object({
@@ -59,7 +67,16 @@ const PublishedFact = z.object({
   }),
 });
 
-/** 只给推荐用。事实带着各自的可见范围和 AI 用途，读者能看什么由调用方经 policy 裁剪 */
+const Onboarding = z.object({
+  name: z.string(),
+  role: z.string(),
+  skills: z.array(z.string()),
+  interests: z.array(z.string()),
+  material: z.string(),
+});
+const StoredOnboarding = z.object({ profile: z.unknown(), updated_at: z.string().nullable() });
+
+/** 事实带着各自的可见范围和 AI 用途，读者能看什么由调用方经 policy 裁剪 */
 export const PROFILE_INTERNAL = {
   publishedFacts: method(
     z.object({ ids: z.array(Uuid) }),
@@ -67,6 +84,13 @@ export const PROFILE_INTERNAL = {
     15_000,
   ),
   publishedPage: method(z.object({ user_id: Uuid }), z.object({ page: ProfileData.nullable() })),
+  /** 这批人里发布过画像的 */
+  publishedUserIds: method(z.object({ ids: z.array(Uuid) }), z.object({ ids: z.array(Uuid) })),
+  publishedAt: method(z.object({ user_id: Uuid }), z.object({ at: z.coerce.date().nullable() })),
+  /** 本人撤下发布；只给持有本人会话的一方调用 */
+  unpublish: method(z.object({ user_id: Uuid }), z.object({})),
+  onboarding: method(z.object({ user_id: Uuid }), StoredOnboarding),
+  saveOnboarding: method(z.object({ user_id: Uuid, data: Onboarding }), StoredOnboarding),
 };
 
 export const MATCH_INTERNAL = {

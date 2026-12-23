@@ -4,9 +4,14 @@
  * 本人的操作（点选、确认、编辑、发布）只在这里有接口，没有对应的 AI 工具：
  * 发布、确认、放宽可见范围都只能由人在界面上点击（CLAUDE.md 的规则）。
  */
-import { createIdentityReader } from "../account/public";
+import { createIdentityApi, identityDirectory } from "../account/public";
 import { createConnectionReader } from "../contacts/public";
-import type { CONTACT_INTERNAL, MATERIAL_INTERNAL, InternalApi } from "@jiaoji/schema";
+import type {
+  CONTACT_INTERNAL,
+  EVENT_INTERNAL,
+  MATERIAL_INTERNAL,
+  InternalApi,
+} from "@jiaoji/schema";
 import { createMembershipReader } from "../events/public";
 
 import type { Db } from "@jiaoji/db";
@@ -44,9 +49,12 @@ export function createProfileModule(
     /** 联系方式单独部署时传远程客户端 */
     contacts?: InternalApi<typeof CONTACT_INTERNAL>;
     materials?: InternalApi<typeof MATERIAL_INTERNAL>;
+    /** 本模块单独部署时传远程客户端 */
+    events?: Pick<InternalApi<typeof EVENT_INTERNAL>, "sharedEvent">;
   } = {},
 ) {
-  const service = createProfileService(db, options);
+  const identity = options.identity ?? identityDirectory(createIdentityApi(db));
+  const service = createProfileService(db, { ...options, identity });
 
   async function signedIn(c: Context) {
     const userId = await authenticate(c.req.raw);
@@ -67,7 +75,11 @@ export function createProfileModule(
     return result.data;
   }
 
-  const { sharedEvent } = createMembershipReader(db);
+  const membership = createMembershipReader(db);
+  const sharedEvent = async (a: string, b: string) =>
+    options.events
+      ? (await options.events.sharedEvent({ a, b })).event_id
+      : membership.sharedEvent(a, b);
   const local = createConnectionReader(db);
   // 连不上联系方式服务时按“没交换过”处理：只会看得更少，不会多看
   const connected = (a: string, b: string) =>
@@ -137,7 +149,7 @@ export function createProfileModule(
       c.header("Cache-Control", "no-store");
       const handle = Handle.safeParse(c.req.param("handle"));
       if (!handle.success) throw new AppError("not_found", "没有这个主页");
-      const owner = await createIdentityReader(db).byHandle(handle.data);
+      const owner = await identity.byHandle(handle.data);
       if (!owner || owner.status !== "active") throw new AppError("not_found", "没有这个主页");
       const viewerId = await authenticate(c.req.raw);
       let viewer: Viewer = { kind: "anyone" };

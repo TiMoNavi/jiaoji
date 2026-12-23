@@ -123,10 +123,22 @@ export function createPublishedPageReader(db: Db) {
   return (userId: string) => profiles.published(userId);
 }
 
-/** profile 对推荐服务的接口：已发布的事实和发布页 */
-export function createProfileApi(db: Db): InternalApi<typeof PROFILE_INTERNAL> {
+/**
+ * profile 的内部接口。`page` 在单独部署时传本进程配好的服务（历史发布记录要按活动镜头组装）。
+ */
+export function createProfileApi(
+  db: Db,
+  {
+    page = createPublishedPageReader(db),
+    clock = () => new Date(),
+  }: {
+    page?: ReturnType<typeof createPublishedPageReader>;
+    clock?: () => Date;
+  } = {},
+): InternalApi<typeof PROFILE_INTERNAL> {
   const reader = createPublicationReader(db);
-  const page = createPublishedPageReader(db);
+  const onboarding = createOnboarding(db);
+  const control = createPublicationControl(db);
   return {
     async publishedFacts({ ids }) {
       const found = await reader.publishedFacts(ids);
@@ -135,6 +147,18 @@ export function createProfileApi(db: Db): InternalApi<typeof PROFILE_INTERNAL> {
     async publishedPage({ user_id }) {
       return { page: await page(user_id) };
     },
+    async publishedUserIds({ ids }) {
+      return { ids: [...(await reader.publishedUserIds(ids))] };
+    },
+    async publishedAt({ user_id }) {
+      return { at: (await control.publishedAt(user_id)) ?? null };
+    },
+    async unpublish({ user_id }) {
+      await control.unpublish(user_id);
+      return {};
+    },
+    onboarding: ({ user_id }) => onboarding.get(user_id),
+    saveOnboarding: ({ user_id, data }) => onboarding.save(user_id, data, clock()),
   };
 }
 

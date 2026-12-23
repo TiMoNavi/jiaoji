@@ -1,3 +1,4 @@
+import type { InternalApi, PROFILE_INTERNAL } from "@jiaoji/schema";
 /**
  * 活动模块的路由。接口说明见 ./README.md。
  */
@@ -48,15 +49,18 @@ export function createEventModule(
     drafter,
     objects,
     conversations = createConversations(db),
+    publications,
   }: {
     clock?: () => Date;
     drafter?: EventDrafter;
     objects?: ObjectStore;
     /** agent 单独部署时传远程实现 */
     conversations?: Conversations;
+    /** 画像单独部署时传远程客户端 */
+    publications?: Pick<InternalApi<typeof PROFILE_INTERNAL>, "publishedUserIds">;
   } = {},
 ) {
-  const service = createEventService(db, clock, objects, conversations);
+  const service = createEventService(db, clock, objects, conversations, publications);
   const plaza = createPlazaService(db, { clock, objects });
   const drafted = new Map<string, number[]>();
 

@@ -163,5 +163,29 @@ export function createIdentityApi(
     cards: async ({ ids }) => ({ cards: [...(await reader.cards(ids)).values()] }),
     isDeleting: async ({ user_id }) => ({ deleting: await isDeleting(db, user_id) }),
     matchConsented: async ({ ids }) => ({ ids: [...(await reader.matchConsented(ids))] }),
+    byHandle: async ({ handle }) => ({ card: await reader.byHandle(handle) }),
+    async defaultMatchConsent({ user_id, at }) {
+      await createIdentityWriter(db).recordDefaultMatchConsent(user_id, at);
+      return {};
+    },
   };
 }
+
+type CardApi = Pick<
+  InternalApi<typeof IDENTITY_INTERNAL>,
+  "cards" | "byHandle" | "defaultMatchConsent"
+>;
+
+/** 把内部接口包成按人取名片的样子；本进程和远程实现都走它 */
+export function identityDirectory(api: CardApi) {
+  return {
+    card: async (id: string): Promise<UserCard | null> =>
+      (await api.cards({ ids: [id] })).cards[0] ?? null,
+    byHandle: async (handle: string): Promise<UserCard | null> =>
+      (await api.byHandle({ handle })).card,
+    async defaultMatchConsent(userId: string, at: Date): Promise<void> {
+      await api.defaultMatchConsent({ user_id: userId, at });
+    },
+  };
+}
+export type IdentityDirectory = ReturnType<typeof identityDirectory>;

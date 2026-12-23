@@ -8,7 +8,8 @@ import type { InternalApi, MATERIAL_INTERNAL } from "@jiaoji/schema";
  * - 发布 = 冻结一组事实修订号 + 一个版式修订号；发布只能由本人点击，没有 AI 工具。
  * - 联系方式永远不进事实（D23）：写入时拦下，让本人去联系方式面板填。
  */
-import { createIdentityReader, createIdentityWriter } from "../account/public";
+import { createIdentityApi, identityDirectory } from "../account/public";
+import type { IdentityDirectory, UserCard } from "../account/public";
 import { createConversations, type Conversations } from "../agent/public";
 import { createMaterialApi } from "../materials/public";
 import { randomUUID } from "node:crypto";
@@ -122,6 +123,8 @@ export interface ProposeContext {
 export interface ServiceOptions {
   /** agent 单独部署时传远程实现 */
   conversations?: Conversations;
+  /** 账号名片和推荐授权归 identity；单独部署时传远程实现 */
+  identity?: IdentityDirectory;
   /** 材料单独部署时传远程客户端 */
   materials?: Pick<InternalApi<typeof MATERIAL_INTERNAL>, "texts" | "digest">;
   clock?: () => Date;
@@ -230,6 +233,8 @@ export function createProfileService(db: Db, options: ServiceOptions = {}) {
       },
     );
   const clock = options.clock ?? (() => new Date());
+  // 名片一律在事务外取：事务占着连接时不去问别的服务
+  const identity = options.identity ?? identityDirectory(createIdentityApi(db));
 
   /* ------------------------------- 读取 ------------------------------- */
 
@@ -282,7 +287,11 @@ export function createProfileService(db: Db, options: ServiceOptions = {}) {
       .from(builderSessions)
       .where(eq(builderSessions.userId, userId));
     const sessionEventId = row?.eventId ?? null;
-    return { sessionEventId, ...(await eventFor(sessionEventId, userId)) };
+    const [event, user] = await Promise.all([
+      eventFor(sessionEventId, userId),
+      identity.card(userId),
+    ]);
+    return { sessionEventId, user, ...event };
   }
 
   async function lensFor(
@@ -299,27 +308,22 @@ export function createProfileService(db: Db, options: ServiceOptions = {}) {
     return { eventId: event ? eventId : null, event, lens };
   }
 
-  const hasAvatar = async (q: Tx, userId: string) =>
-    Boolean((await createIdentityReader(q).card(userId))?.avatarUpdatedAt);
-
-  async function checklistFor(
-    q: Tx,
-    userId: string,
+  function checklistFor(
     draft: Draft,
     session: typeof builderSessions.$inferSelect,
     lens: LensConfig,
-  ): Promise<ChecklistState> {
+    user: UserCard | null,
+  ): ChecklistState {
     return checklistOf({
       lens,
       stage: session.stage,
       facts: [...draft.rows.values()],
       contactOpened: session.contactOpened,
-      hasPhoto: await hasAvatar(q, userId),
+      hasPhoto: Boolean(user?.avatarUpdatedAt),
     });
   }
 
-  async function ownerOf(q: Tx, userId: string) {
-    const user = await createIdentityReader(q).card(userId);
+  function ownerOf(user: UserCard | null) {
     if (!user) throw new AppError("not_found", "找不到这位用户");
     const avatar = user.avatarUpdatedAt ? { at: user.avatarUpdatedAt } : undefined;
     return {
@@ -1043,7 +1047,7 @@ export function createProfileService(db: Db, options: ServiceOptions = {}) {
           0,
           8,
         ),
-        checklist: await checklistFor(q, userId, draft, session, lens),
+        checklist: await checklistFor(draft, session, lens, pre.user),
       };
     });
   }
@@ -1317,7 +1321,7 @@ export function createProfileService(db: Db, options: ServiceOptions = {}) {
       const { lens } = await lensFor(userId, session, pre);
       const draft = await loadDraft(q, userId);
       if (input.stage === "review" && !input.user_asked) {
-        const missing = (await checklistFor(q, userId, draft, session, lens)).entries.filter(
+        const missing = checklistFor(draft, session, lens, pre.user).entries.filter(
           (e) => e.required && !e.done,
         );
         if (missing.length) {
@@ -1414,7 +1418,7 @@ export function createProfileService(db: Db, options: ServiceOptions = {}) {
         contactOpened: false,
         hasPhoto: false,
       }).phase,
-      checklist: await checklistFor(db, userId, draft, session, lens),
+      checklist: checklistFor(draft, session, lens, await identity.card(userId)),
       returning_user: Boolean(head?.publishedPubNo),
       readiness: readinessOf([...draft.rows.values()], lens.lens),
       materials: await materialDigest(userId),
@@ -1471,7 +1475,7 @@ export function createProfileService(db: Db, options: ServiceOptions = {}) {
       const draft = await loadDraft(q, userId);
       seedLayout(draft, lens);
       if (draft.layoutChanged) await save(q, userId, draft, session, lens, "system");
-      const owner = await ownerOf(q, userId);
+      const owner = ownerOf(pre.user);
       const [head] = await q
         .select()
         .from(profileHeads)
@@ -1507,7 +1511,7 @@ export function createProfileService(db: Db, options: ServiceOptions = {}) {
 
   async function publish(userId: string) {
     const pre = await prefetchLens(userId);
-    return db.transaction(async (tx) => {
+    const result = await db.transaction(async (tx) => {
       const q = tx as unknown as Tx;
       const session = await ensureSession(q, userId, true);
       const draft = await loadDraft(q, userId);
@@ -1525,7 +1529,7 @@ export function createProfileService(db: Db, options: ServiceOptions = {}) {
       const at = clock();
       const { lens } = await lensFor(userId, session, pre);
       const page = assemble(
-        await ownerOf(q, userId),
+        ownerOf(pre.user),
         {
           ...draft,
           rows: new Map(confirmed.map((r) => [r.id, r])),
@@ -1553,8 +1557,6 @@ export function createProfileService(db: Db, options: ServiceOptions = {}) {
         key: userId,
         payload: { user_id: userId, scope: "global", pub_no: pubNo },
       });
-      // 发布时默认允许用于推荐；关过的人不会被重新打开。
-      await createIdentityWriter(q).recordDefaultMatchConsent(userId, at);
       session.stage = "publish";
       await q
         .update(builderSessions)
@@ -1562,6 +1564,12 @@ export function createProfileService(db: Db, options: ServiceOptions = {}) {
         .where(eq(builderSessions.userId, userId));
       return { pub_no: pubNo, published_at: at.toISOString() };
     });
+    // 发布时默认允许用于推荐；关过的人不会被重新打开。授权归 identity，提交后再记；
+    // 记不上不影响这次发布，下次发布会再记（接口可重复调用）。
+    await identity
+      .defaultMatchConsent(userId, new Date(result.published_at))
+      .catch((error) => console.warn("记录推荐授权失败", error));
+    return result;
   }
 
   /** 已发布的版本（冻结的事实修订 + 冻结的版式），本人视图；给别人看要再过 filterProfile */
@@ -1604,7 +1612,7 @@ export function createProfileService(db: Db, options: ServiceOptions = {}) {
       }));
       return {
         ...page,
-        owner: await ownerOf(db, userId),
+        owner: ownerOf(await identity.card(userId)),
         facts,
         layout: { ...page.layout, blocks },
       };
@@ -1641,7 +1649,7 @@ export function createProfileService(db: Db, options: ServiceOptions = {}) {
       if (getBlock(fact.block)?.item?.safeParse(fact.data).success) items.push(fact);
     }
     const ids = new Set(items.map((f) => f.id));
-    const owner = await ownerOf(db, userId);
+    const owner = ownerOf(await identity.card(userId));
     const session = await ensureSession(db, userId);
     const { lens } = await lensFor(userId, session);
     return ProfileData.parse({
