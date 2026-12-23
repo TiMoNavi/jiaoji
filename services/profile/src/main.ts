@@ -2,7 +2,6 @@
  * 画像服务的进程入口（13 第 3 节）：画像事实、版式、确认与发布，以及访谈用的 profile.* / ui.* 工具。
  * 它只读写自己的表；认人和名片问 identity，活动问 event，对话、联系方式、材料各问归属的服务。
  */
-import { serve } from "@hono/node-server";
 import { createDb, type Db } from "@jiaoji/db";
 import {
   AGENT_INTERNAL,
@@ -19,9 +18,10 @@ import {
   internalHandler,
   requireInternalToken,
   runLoop,
+  onShutdown,
 } from "@jiaoji/service-kit";
 import { Redis } from "ioredis";
-import { identityDirectory } from "@jiaoji/server";
+import { identityDirectory, serveService } from "@jiaoji/server";
 import { remoteConversations } from "@jiaoji/server";
 import { createApp } from "@jiaoji/server";
 import { createToolApi } from "@jiaoji/server";
@@ -123,13 +123,18 @@ async function main(env = process.env) {
   };
   const app = createProfileServiceApp(options);
   const port = Number(env.PROFILE_PORT ?? 4007);
-  serve({ fetch: app.fetch, port, hostname: env.API_HOST ?? "127.0.0.1" }, (info) => {
-    console.info(`profile 已启动：http://localhost:${info.port}`);
+  serveService({
+    app,
+    name: "profile",
+    port,
+    host: env.API_HOST,
+    databaseUrl: env.DATABASE_URL,
+    redisUrl: env.REDIS_URL,
   });
   if (env.EVENT_CONSUMERS_ENABLED === "1") {
     const consumer = createProfileEraser(options, new Redis(required("REDIS_URL")));
     await consumer.ensureGroup();
-    runLoop("注销删除", () => consumer.poll(), 2_000);
+    onShutdown(runLoop("注销删除", () => consumer.poll(), 2_000));
   }
 }
 

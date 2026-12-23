@@ -1,6 +1,7 @@
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { memoryRateLimiter } from "@jiaoji/service-kit";
 import { createGateway } from "../src/app";
 import { upstreamFor, upstreamsFromEnv } from "../src/routes";
 
@@ -110,5 +111,37 @@ describe("画像服务的路由", () => {
     for (const path of ["/api/me/profile", "/api/profiles/alice", "/api/me"]) {
       expect(upstreamFor(path, upstreams)).toBe("http://core");
     }
+  });
+});
+
+describe("限流", () => {
+  const gateway = () =>
+    createGateway({
+      upstreams: { core: origin },
+      limits: {
+        session: memoryRateLimiter({ limit: 2, windowMs: 60_000 }),
+        address: memoryRateLimiter({ limit: 4, windowMs: 60_000 }),
+      },
+      addressOf: (request) => request.headers.get("x-test-address") ?? undefined,
+    });
+  const call = (app: ReturnType<typeof createGateway>, cookie: string, address = "10.0.0.1") =>
+    app.request("/api/me", { headers: { cookie, "x-test-address": address } });
+
+  it("一个会话超限回 429，同一地址的别人不受影响", async () => {
+    const app = gateway();
+    expect((await call(app, "s=a")).status).toBe(200);
+    expect((await call(app, "s=a")).status).toBe(200);
+    const limited = await call(app, "s=a");
+    expect(limited.status).toBe(429);
+    expect(limited.headers.get("retry-after")).toBe("60");
+    expect(await limited.json()).toMatchObject({ error: { code: "rate_limited" } });
+    expect((await call(app, "s=b")).status).toBe(200);
+  });
+
+  it("换着会话刷也过不了地址上限", async () => {
+    const app = gateway();
+    for (const n of [1, 2, 3, 4]) expect((await call(app, `s=${n}`)).status).toBe(200);
+    expect((await call(app, "s=5")).status).toBe(429);
+    expect((await call(app, "s=5", "10.0.0.2")).status).toBe(200);
   });
 });

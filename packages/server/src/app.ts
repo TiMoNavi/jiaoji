@@ -3,7 +3,7 @@
  *   services/identity、event、material、contact、profile、match、agent 各注册自己的路由；core（apps/api）在单进程部署时把它们拼在一起。
  */
 import { API_PREFIX, ApiError, apiError } from "@jiaoji/schema";
-import { AppError, InternalCallError } from "@jiaoji/service-kit";
+import { AppError, InternalCallError, log, withRequestId } from "@jiaoji/service-kit";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { requestId } from "hono/request-id";
@@ -16,6 +16,22 @@ export type ApiModule = (api: Hono) => void;
 export function createApp(modules: ApiModule[] = []) {
   const app = new Hono();
   app.use("*", requestId());
+  app.use("*", async (c, next) => {
+    const started = Date.now();
+    await withRequestId(c.get("requestId"), async () => {
+      await next();
+      // 探针每几秒一次，不记
+      if (c.req.path === "/healthz" || c.req.path === "/readyz") return;
+      log("info", "请求", {
+        method: c.req.method,
+        path: c.req.path,
+        status: c.res.status,
+        ms: Date.now() - started,
+      });
+    });
+  });
+  // 存活：进程还在响应。依赖是否可用看 /readyz（serveService 注册）
+  app.get("/healthz", (c) => c.json({ ok: true }));
 
   const api = new Hono();
   api.get("/health", (c) => c.json({ ok: true, service: "api" }));
@@ -35,10 +51,10 @@ export function createApp(modules: ApiModule[] = []) {
     else if (err instanceof HTTPException && err.status < 500)
       e = apiError(err.status === 401 ? "unauthorized" : "bad_request", err.message);
     else if (err instanceof InternalCallError) {
-      console.error(err);
+      log("error", "请求出错", { error: err });
       e = apiError("unavailable", "服务暂时不可用，请稍后再试");
     } else {
-      console.error(err);
+      log("error", "请求出错", { error: err });
       e = apiError("internal", "服务器出错了，请稍后再试");
     }
     e.body.error.request_id = c.get("requestId");

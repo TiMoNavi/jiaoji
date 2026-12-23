@@ -4,6 +4,7 @@ export * from "./identity";
 export * from "./privacy";
 export * from "./published-fact";
 export * from "./remote-tools";
+export * from "./serve";
 export * from "./storage";
 export * from "./tool";
 export * from "./tool-types";

@@ -2,7 +2,6 @@
  * 材料服务的进程入口（13 第 3 节）：上传、链接、解析和给 AI 的资料工具。只读写材料自己的表
  * （和事件发件箱、去重表）：认人和账号状态经内部接口问 core。数据库账号见 packages/db/src/roles.ts。
  */
-import { serve } from "@hono/node-server";
 import { createDb, type Db } from "@jiaoji/db";
 import { AgeBand, IDENTITY_INTERNAL, MATERIAL_INTERNAL } from "@jiaoji/schema";
 import {
@@ -11,10 +10,11 @@ import {
   internalHandler,
   requireInternalToken,
   runLoop,
+  onShutdown,
 } from "@jiaoji/service-kit";
 import type { Redis } from "ioredis";
 import { Redis as RedisClient } from "ioredis";
-import { createApp } from "@jiaoji/server";
+import { createApp, serveService } from "@jiaoji/server";
 import { createMaterialModule, createMaterialRuntime } from "./index";
 import { createMaterialApi, eraseMaterials, type MaterialService } from "./public";
 
@@ -92,8 +92,13 @@ async function main(env = process.env) {
   const options: MaterialServiceOptions = { db, service: runtime.service, ...core };
   const app = createMaterialServiceApp(options);
   const port = Number(env.MATERIAL_PORT ?? 4004);
-  serve({ fetch: app.fetch, port, hostname: env.API_HOST ?? "127.0.0.1" }, (info) => {
-    console.info(`material 已启动：http://localhost:${info.port}`);
+  serveService({
+    app,
+    name: "material",
+    port,
+    host: env.API_HOST,
+    databaseUrl: env.DATABASE_URL,
+    redisUrl: env.REDIS_URL,
   });
   if (env.EVENT_CONSUMERS_ENABLED === "1") {
     const consumer = createMaterialEraser(
@@ -102,7 +107,7 @@ async function main(env = process.env) {
       new RedisClient(required("REDIS_URL")),
     );
     await consumer.ensureGroup();
-    runLoop("注销删除", () => consumer.poll(), 2_000);
+    onShutdown(runLoop("注销删除", () => consumer.poll(), 2_000));
   }
 }
 

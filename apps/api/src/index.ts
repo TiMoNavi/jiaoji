@@ -4,13 +4,13 @@ import {
   internalHandler,
   requireInternalToken,
   runLoop,
+  onShutdown,
   redisRateLimiter,
 } from "@jiaoji/service-kit";
 import { DRAFT_RULE } from "@jiaoji/event";
 import { Redis } from "ioredis";
 import { createErasureConsumers } from "./erasure";
 import { createDb } from "@jiaoji/db";
-import { serve } from "@hono/node-server";
 import {
   AGENT_INTERNAL,
   AgeBand,
@@ -25,7 +25,7 @@ import {
 import { cardReader, identityDirectory, remoteSession } from "@jiaoji/server";
 import { createIdentityApi } from "@jiaoji/identity/account/public";
 import { createEventApi, createEventService } from "./local/events";
-import { createApp } from "@jiaoji/server";
+import { createApp, serveService } from "@jiaoji/server";
 import { createInterviewAvatar } from "./me/interview-avatar";
 import { createAgentRuntime } from "@jiaoji/agent";
 import { remoteConversations } from "@jiaoji/server";
@@ -333,8 +333,13 @@ if (db && internalToken) {
   }
 }
 
-serve({ fetch: app.fetch, port, hostname: process.env.API_HOST ?? "127.0.0.1" }, (info) => {
-  console.info(`api 已启动：http://localhost:${info.port}`);
+serveService({
+  app,
+  name: "api",
+  port,
+  host: process.env.API_HOST,
+  databaseUrl: process.env.DATABASE_URL,
+  redisUrl: process.env.REDIS_URL,
 });
 
 // 注销删除。删了就找不回来，所以要显式打开；worker 那边同时要开事件投递。
@@ -353,6 +358,6 @@ if (process.env.EVENT_CONSUMERS_ENABLED === "1") {
   });
   for (const consumer of consumers) {
     await consumer.ensureGroup();
-    runLoop("注销删除", () => consumer.poll(), 2_000);
+    onShutdown(runLoop("注销删除", () => consumer.poll(), 2_000));
   }
 }

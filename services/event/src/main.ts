@@ -2,7 +2,6 @@
  * 活动服务的进程入口（13 第 3 节）：活动、成员、邀请码、广场，以及办活动对话用的 event.* 工具。
  * 它只读写自己的表；认人和名片问 identity，对话问 agent，谁发布过画像问 profile。
  */
-import { serve } from "@hono/node-server";
 import { createDb, type Db } from "@jiaoji/db";
 import {
   AGENT_INTERNAL,
@@ -18,9 +17,10 @@ import {
   redisRateLimiter,
   requireInternalToken,
   runLoop,
+  onShutdown,
 } from "@jiaoji/service-kit";
 import { Redis } from "ioredis";
-import { cardReader, remoteSession } from "@jiaoji/server";
+import { cardReader, remoteSession, serveService } from "@jiaoji/server";
 import { remoteConversations } from "@jiaoji/server";
 import { createApp } from "@jiaoji/server";
 import { createDrafterFromEnv, createEventModule, DRAFT_RULE } from "./index";
@@ -108,13 +108,18 @@ async function main(env = process.env) {
   };
   const app = createEventServiceApp(options);
   const port = Number(env.EVENT_PORT ?? 4008);
-  serve({ fetch: app.fetch, port, hostname: env.API_HOST ?? "127.0.0.1" }, (info) => {
-    console.info(`event 已启动：http://localhost:${info.port}`);
+  serveService({
+    app,
+    name: "event",
+    port,
+    host: env.API_HOST,
+    databaseUrl: env.DATABASE_URL,
+    redisUrl: env.REDIS_URL,
   });
   if (env.EVENT_CONSUMERS_ENABLED === "1") {
     const consumer = createEventEraser(options, new Redis(required("REDIS_URL")));
     await consumer.ensureGroup();
-    runLoop("注销删除", () => consumer.poll(), 2_000);
+    onShutdown(runLoop("注销删除", () => consumer.poll(), 2_000));
   }
 }
 

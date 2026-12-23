@@ -3,7 +3,7 @@ import { z } from "zod";
 import { AiUse, Audience, Uuid } from "../common";
 import { FactRole, FactStatus } from "../fact";
 import { ProfileData } from "../profile-data";
-import { method } from "./common";
+import { method, query } from "./common";
 
 const PublishedFact = z.object({
   id: z.string(),
@@ -31,17 +31,17 @@ const StoredOnboarding = z.object({ profile: z.unknown(), updated_at: z.string()
 
 /** 事实带着各自的可见范围和 AI 用途，读者能看什么由调用方经 policy 裁剪 */
 export const PROFILE_INTERNAL = {
-  publishedFacts: method(
+  publishedFacts: query(
     z.object({ ids: z.array(Uuid) }),
     z.object({ people: z.array(z.object({ user_id: Uuid, facts: z.array(PublishedFact) })) }),
     15_000,
   ),
-  publishedPage: method(z.object({ user_id: Uuid }), z.object({ page: ProfileData.nullable() })),
+  publishedPage: query(z.object({ user_id: Uuid }), z.object({ page: ProfileData.nullable() })),
   /** 这批人里发布过画像的 */
-  publishedUserIds: method(z.object({ ids: z.array(Uuid) }), z.object({ ids: z.array(Uuid) })),
-  publishedAt: method(z.object({ user_id: Uuid }), z.object({ at: z.coerce.date().nullable() })),
+  publishedUserIds: query(z.object({ ids: z.array(Uuid) }), z.object({ ids: z.array(Uuid) })),
+  publishedAt: query(z.object({ user_id: Uuid }), z.object({ at: z.coerce.date().nullable() })),
   /** 本人撤下发布；只给持有本人会话的一方调用 */
   unpublish: method(z.object({ user_id: Uuid }), z.object({})),
-  onboarding: method(z.object({ user_id: Uuid }), StoredOnboarding),
+  onboarding: query(z.object({ user_id: Uuid }), StoredOnboarding),
   saveOnboarding: method(z.object({ user_id: Uuid, data: Onboarding }), StoredOnboarding),
 };

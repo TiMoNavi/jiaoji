@@ -2,7 +2,6 @@
  * 账号服务的进程入口（13 第 3 节）：登录、注册、会话、授权记录和名片。它只读写自己的表；
  * 注册时带的邀请码请 event 处理。别的服务经内部接口问它“这是谁”。
  */
-import { serve } from "@hono/node-server";
 import { createDb, type Db } from "@jiaoji/db";
 import { EVENT_INTERNAL, IDENTITY_INTERNAL } from "@jiaoji/schema";
 import {
@@ -11,10 +10,11 @@ import {
   internalHandler,
   requireInternalToken,
   runLoop,
+  onShutdown,
 } from "@jiaoji/service-kit";
 import { Redis } from "ioredis";
 import { createIdentityApi, eraseIdentity, isDeleting } from "./account/public";
-import { createApp } from "@jiaoji/server";
+import { createApp, serveService } from "@jiaoji/server";
 import { createIdentityModuleFromEnv } from "./auth";
 
 export interface IdentityServiceOptions {
@@ -74,13 +74,18 @@ async function main(env = process.env) {
     token: requireInternalToken(env.INTERNAL_SERVICE_TOKEN),
   });
   const port = Number(env.IDENTITY_PORT ?? 4002);
-  serve({ fetch: app.fetch, port, hostname: env.API_HOST ?? "127.0.0.1" }, (info) => {
-    console.info(`identity 已启动：http://localhost:${info.port}`);
+  serveService({
+    app,
+    name: "identity",
+    port,
+    host: env.API_HOST,
+    databaseUrl: env.DATABASE_URL,
+    redisUrl: env.REDIS_URL,
   });
   if (env.EVENT_CONSUMERS_ENABLED === "1") {
     const consumer = createIdentityEraser(db, new Redis(required("REDIS_URL")));
     await consumer.ensureGroup();
-    runLoop("注销删除", () => consumer.poll(), 2_000);
+    onShutdown(runLoop("注销删除", () => consumer.poll(), 2_000));
   }
 }
 

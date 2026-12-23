@@ -35,6 +35,13 @@ x-librechat-env: &librechat-env
   ENDPOINTS: "agents,custom"
   DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
 
+# 应用进程：/healthz 只看进程在不在，/readyz 还查数据库和 Redis
+x-app-health: &app-health
+  interval: 10s
+  timeout: 5s
+  start_period: 30s
+  retries: 6
+
 x-librechat-health: &librechat-health
   test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3080/health || exit 1"]
   interval: 10s
@@ -172,6 +179,7 @@ services:
     image: jiaoji-server:dev
     profiles: [app]
     restart: on-failure
+    healthcheck: { <<: *app-health, test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4000/readyz"] }
     depends_on:
       migrate: { condition: service_completed_successfully }
       redis: { condition: service_healthy }
@@ -206,6 +214,7 @@ services:
     image: jiaoji-event:dev
     profiles: [split]
     restart: on-failure
+    healthcheck: { <<: *app-health, test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4008/readyz"] }
     depends_on:
       migrate: { condition: service_completed_successfully }
       redis: { condition: service_healthy }
@@ -233,6 +242,7 @@ services:
     image: jiaoji-identity:dev
     profiles: [split]
     restart: on-failure
+    healthcheck: { <<: *app-health, test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4002/readyz"] }
     depends_on:
       migrate: { condition: service_completed_successfully }
       redis: { condition: service_healthy }
@@ -259,6 +269,7 @@ services:
     image: jiaoji-contact:dev
     profiles: [split]
     restart: on-failure
+    healthcheck: { <<: *app-health, test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4003/readyz"] }
     depends_on:
       migrate: { condition: service_completed_successfully }
       redis: { condition: service_healthy }
@@ -283,6 +294,7 @@ services:
     image: jiaoji-material:dev
     profiles: [split]
     restart: on-failure
+    healthcheck: { <<: *app-health, test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4004/readyz"] }
     depends_on:
       migrate: { condition: service_completed_successfully }
       redis: { condition: service_healthy }
@@ -310,6 +322,7 @@ services:
     image: jiaoji-match:dev
     profiles: [split]
     restart: on-failure
+    healthcheck: { <<: *app-health, test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4005/readyz"] }
     depends_on:
       redis: { condition: service_healthy }
     env_file:
@@ -335,6 +348,7 @@ services:
     image: jiaoji-agent:dev
     profiles: [split]
     restart: on-failure
+    healthcheck: { <<: *app-health, test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4006/readyz"] }
     depends_on:
       migrate: { condition: service_completed_successfully }
       redis: { condition: service_healthy }
@@ -363,6 +377,7 @@ services:
     image: jiaoji-profile:dev
     profiles: [split]
     restart: on-failure
+    healthcheck: { <<: *app-health, test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4007/readyz"] }
     depends_on:
       migrate: { condition: service_completed_successfully }
       redis: { condition: service_healthy }
@@ -390,6 +405,7 @@ services:
     image: jiaoji-gateway:dev
     profiles: [app]
     restart: on-failure
+    healthcheck: { <<: *app-health, test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4200/healthz"] }
     depends_on: [api]
     environment:
       GATEWAY_HOST: 0.0.0.0
