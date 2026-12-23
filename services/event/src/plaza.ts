@@ -16,7 +16,7 @@ import {
   eventPostLikes,
   eventPosts,
   events,
-} from "@jiaoji/db";
+} from "./db";
 import type { Db } from "@jiaoji/db";
 import {
   COMMENT_BODY_MAX,

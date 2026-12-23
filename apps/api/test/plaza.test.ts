@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { eventPostImages, users } from "@jiaoji/db";
+import { eventPostImages } from "@jiaoji/event/db";
+import { users } from "@jiaoji/identity/db";
 import type { Db } from "@jiaoji/db";
 import { createTestDb } from "@jiaoji/db/testing";
 import { EventPhotos, EventPost, OwnedEvent, PostComment, PostPage } from "@jiaoji/schema";

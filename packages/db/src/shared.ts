@@ -1,10 +1,38 @@
 /**
- * 模块间通信（08 第 2.7 节）。与业务写入同一事务；由投递器发到消息总线。
- * topic 与 payload 的契约见 @jiaoji/schema 的 DOMAIN_EVENTS。
+ * 各服务共用的部分：事件发件箱、消费去重表（schema `shared`），以及列类型和枚举。
+ * 业务表不放这里，放在各服务的 `services/<名字>/src/db.ts`。
  */
-import { bigserial, index, jsonb, primaryKey, text, timestamp } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
-import { sharedSchema } from "./namespaces";
+import {
+  customType,
+  pgEnum,
+  bigserial,
+  index,
+  jsonb,
+  primaryKey,
+  text,
+  timestamp,
+  pgSchema,
+} from "drizzle-orm/pg-core";
+import { AUDIENCES, CONTACT_AUDIENCES } from "@jiaoji/schema";
+
+export const sharedSchema = pgSchema("shared");
+
+/** 需要 citext 扩展（迁移开头创建） */
+export const citext = customType<{ data: string }>({
+  dataType() {
+    return "citext";
+  },
+});
+
+export const bytea = customType<{ data: Uint8Array; driverData: Uint8Array }>({
+  dataType() {
+    return "bytea";
+  },
+});
+
+export const audienceEnum = pgEnum("audience", AUDIENCES);
+export const contactAudienceEnum = pgEnum("contact_audience", CONTACT_AUDIENCES);
 
 export const outbox = sharedSchema.table(
   "outbox",

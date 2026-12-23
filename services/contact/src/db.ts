@@ -1,11 +1,10 @@
-/**
- * 联系方式（08 第 2.4 节；07）。24 在此基础上增量修改。
- * 注意：contact_channels 没有 ai_use 列——从结构上保证 AI 读不到联系方式。
- */
+/** contact 服务自己的表：联系方式。推荐链路绝不读取这些表。改完跑 `pnpm db:generate contact` 生成本服务的迁移。 */
 import { sql } from "drizzle-orm";
-import { text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
-import { bytea, contactAudienceEnum } from "./_types";
-import { contactSchema } from "./namespaces";
+import { text, timestamp, uniqueIndex, uuid, pgSchema } from "drizzle-orm/pg-core";
+import { bytea, contactAudienceEnum } from "@jiaoji/db/shared";
+
+/** 本服务的 Postgres schema；数据库账号只能碰它和 shared */
+export const contactSchema = pgSchema("contact");
 
 export const contactChannels = contactSchema.table("contact_channels", {
   id: uuid("id").primaryKey().defaultRandom(),

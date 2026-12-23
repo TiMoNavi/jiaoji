@@ -2,20 +2,22 @@
   "name": "@jiaoji/db",
   "version": "0.1.0",
   "private": true,
-  "description": "Drizzle schema 与迁移（基线：身份、画像、材料、联系方式、对话、outbox）。活动和推荐的表由各自任务增量添加。",
+  "description": "数据库连接、服务间共用的表和枚举、角色与迁移。业务表在各服务自己的包里。",
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./schema": "./src/schema/index.ts",
+    "./shared": "./src/shared.ts",
+    "./migrations": "./src/migrations.ts",
     "./testing": "./src/testing.ts",
     "./roles": "./src/roles.ts"
   },
   "scripts": {
-    "generate": "drizzle-kit generate",
+    "generate": "tsx scripts/generate.ts",
     "migrate": "tsx scripts/migrate.ts",
     "roles": "tsx scripts/roles.ts",
     "typecheck": "tsc -p tsconfig.json",
-    "test": "vitest run"
+    "test": "vitest run",
+    "check": "tsx scripts/generate.ts --check"
   },
   "dependencies": {
     "@jiaoji/schema": "workspace:*",

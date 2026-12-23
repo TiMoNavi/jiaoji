@@ -1,5 +1,8 @@
 import { randomUUID } from "node:crypto";
-import { eventProfiles, outbox, profileHeads, users } from "@jiaoji/db";
+import { eventProfiles } from "@jiaoji/event/db";
+import { outbox } from "@jiaoji/db";
+import { profileHeads } from "@jiaoji/profile/db";
+import { users } from "@jiaoji/identity/db";
 import type { Db } from "@jiaoji/db";
 import { createTestDb } from "@jiaoji/db/testing";
 import {

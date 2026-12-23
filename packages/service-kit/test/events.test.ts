@@ -1,14 +1,21 @@
 /** 需要一个真实的 Redis：设置 TEST_REDIS_URL。CI 里由服务容器提供。 */
 import { randomUUID } from "node:crypto";
-import { outbox, processedEvents, users, type Db } from "@jiaoji/db";
+import { outbox, processedEvents, type Db } from "@jiaoji/db";
 import { createTestDb } from "@jiaoji/db/testing";
 import { outboxMessage } from "@jiaoji/schema";
 import { eq } from "drizzle-orm";
+import { pgTable, text, uuid } from "drizzle-orm/pg-core";
 import { Redis } from "ioredis";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createConsumer, purgeEvents, relayOutbox, type EventHandlers } from "../src";
 
 const url = process.env.TEST_REDIS_URL;
+
+/** 代表“消费者自己的业务表” */
+const demoRows = pgTable("demo_rows", {
+  id: uuid("id").primaryKey(),
+  displayName: text("display_name").notNull(),
+});
 
 if (process.env.CI && !url) {
   it("CI 必须提供 Redis", () => expect.fail("缺少 TEST_REDIS_URL"));
@@ -22,6 +29,9 @@ describe.skipIf(!url)("领域事件投递", () => {
 
   beforeAll(async () => {
     testDb = await createTestDb();
+    await testDb.pg.exec(
+      "CREATE TABLE demo_rows (id uuid PRIMARY KEY, display_name text NOT NULL)",
+    );
     db = testDb.db as unknown as Db;
     redis = new Redis(url!);
   }, 60_000);
@@ -101,16 +111,16 @@ describe.skipIf(!url)("领域事件投递", () => {
     let attempts = 0;
     const c = await consumer("match", {
       "profile.published": async (_event, tx) => {
-        await tx.insert(users).values({ id, displayName: "重试", ageBand: "adult" });
+        await tx.insert(demoRows).values({ id, displayName: "重试" });
         attempts += 1;
         if (attempts === 1) throw new Error("第一次失败");
       },
     });
     await c.poll();
-    expect(await db.select().from(users).where(eq(users.id, id))).toHaveLength(0);
+    expect(await db.select().from(demoRows).where(eq(demoRows.id, id))).toHaveLength(0);
     await c.poll();
     expect(attempts).toBe(2);
-    expect(await db.select().from(users).where(eq(users.id, id))).toHaveLength(1);
+    expect(await db.select().from(demoRows).where(eq(demoRows.id, id))).toHaveLength(1);
   });
 
   it("超过次数进死信，之后不再重试", async () => {

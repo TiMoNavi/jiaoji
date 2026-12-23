@@ -1,4 +1,4 @@
-/** 画像：事实 + 版式 + 发布（08 第 2.2 节）。21 在此基础上增量修改（builder_sessions、RLS 等）。 */
+/** profile 服务自己的表：画像事实、版式和发布。profile_snapshots 是 2026-12-22 起不再读写的旧发布数据，表和数据先保留。改完跑 `pnpm db:generate profile` 生成本服务的迁移。 */
 import { sql } from "drizzle-orm";
 import {
   check,
@@ -10,9 +10,12 @@ import {
   text,
   timestamp,
   uuid,
+  pgSchema,
 } from "drizzle-orm/pg-core";
-import { audienceEnum } from "./_types";
-import { profileSchema } from "./namespaces";
+import { audienceEnum } from "@jiaoji/db/shared";
+
+/** 本服务的 Postgres schema；数据库账号只能碰它和 shared */
+export const profileSchema = pgSchema("profile");
 
 export const facts = profileSchema.table(
   "facts",
@@ -142,4 +145,28 @@ export const builderSessions = profileSchema.table("builder_sessions", {
     .default(sql`'[]'::jsonb`),
   contactOpened: boolean("contact_opened").notNull().default(false),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** 用户完成进场资料填写后的权威副本，供登录分流和画像对话复用。 */
+export const onboardingProfiles = profileSchema.table("onboarding_profiles", {
+  userId: uuid("user_id").primaryKey(),
+  data: jsonb("data")
+    .$type<{
+      name: string;
+      role: string;
+      skills: string[];
+      interests: string[];
+      material: string;
+    }>()
+    .notNull(),
+  completedAt: timestamp("completed_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const profileSnapshots = profileSchema.table("profile_snapshots", {
+  userId: uuid("user_id").primaryKey(),
+  /** 渲染画像用的数据，写入前已把联系方式换成占位符 */
+  data: jsonb("data").$type<Record<string, unknown>>().notNull(),
+  version: integer("version").notNull().default(1),
+  publishedAt: timestamp("published_at", { withTimezone: true }).notNull().defaultNow(),
 });

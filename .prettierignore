@@ -14,4 +14,6 @@ dist/
 coverage/
 # 生成物
 packages/db/migrations/
+packages/db/changes/
+services/*/migrations/
 packages/schema/generated/

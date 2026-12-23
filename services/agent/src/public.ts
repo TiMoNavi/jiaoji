@@ -2,8 +2,9 @@
  * agent 对其他模块开放的接口（13 第 4、5.3 节）。对话和消息只归 agent；
  * 拆进程后，核对原话用的数据改由 agent 放进工具调用信封。
  */
-import { toolCalls, agentRuns } from "@jiaoji/db";
-import { conversations, messages, type Db } from "@jiaoji/db";
+import { toolCalls, agentRuns } from "./db";
+import { conversations, messages } from "./db";
+import { type Db } from "@jiaoji/db";
 import { and, desc, eq, isNull, inArray } from "drizzle-orm";
 import type { AGENT_INTERNAL, InternalApi } from "@jiaoji/schema";
 import type { ConversationModule, Conversations } from "@jiaoji/server";

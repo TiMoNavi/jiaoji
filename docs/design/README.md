@@ -31,6 +31,7 @@
 | — | 画像变成页面：现状、图片来源、组件缺口、实现计划 | [12-profile-to-page.md](12-profile-to-page.md) |
 | — | 微服务架构：前后端拆分、数据归属、迁移路线（目标架构） | [13-microservices.md](13-microservices.md) |
 | — | 活动板块：开源项目调研与接入方式（建议稿） | [14-activity-options.md](14-activity-options.md) |
+| — | 在现有后端上新增和修改功能（改表、加工具、加服务、分库） | [15-extending.md](15-extending.md) |
 | — | 已拍板的决定 | [10-decisions.md](10-decisions.md) |
 
 ## 总体架构

@@ -3,13 +3,8 @@
  * 推荐链路没有理由使用这里的任何东西。
  */
 import type { CONTACT_INTERNAL, InternalApi } from "@jiaoji/schema";
-import {
-  contactAccessLog,
-  contactChannels,
-  contactGrants,
-  contactQrCodes,
-  type Db,
-} from "@jiaoji/db";
+import { contactAccessLog, contactChannels, contactGrants, contactQrCodes } from "./db";
+import { type Db } from "@jiaoji/db";
 import type { ContactAudience, ContactInput, ContactKind } from "@jiaoji/schema";
 import { createSealer } from "./seal";
 import { and, asc, eq, or } from "drizzle-orm";

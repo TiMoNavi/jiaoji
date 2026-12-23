@@ -4,7 +4,8 @@
  * 由 infra/compose.yaml 里的 evlab-api 容器（profile event-lab）运行，说明见 tools/eval-event/lab/README.md。
  */
 import { serve } from "@hono/node-server";
-import { createDb, users } from "@jiaoji/db";
+import { createDb } from "@jiaoji/db";
+import { users } from "@jiaoji/identity/db";
 import { createAgentRuntime } from "@jiaoji/agent";
 import { createApp } from "@jiaoji/server";
 import { createEventService, createEventTools } from "../src/local/events";

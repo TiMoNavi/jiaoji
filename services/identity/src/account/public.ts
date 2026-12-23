@@ -7,8 +7,9 @@ import type { UserCard } from "@jiaoji/server";
 
 export { cardReader, identityDirectory, remoteSession } from "@jiaoji/server";
 export type { CardReader, IdentityDirectory, UserCard } from "@jiaoji/server";
-import { handleRedirects, identitySessions } from "@jiaoji/db";
-import { consents, identities, userAvatars, users, type Db } from "@jiaoji/db";
+import { handleRedirects, identitySessions } from "../db";
+import { consents, identities, userAvatars, users } from "../db";
+import { type Db } from "@jiaoji/db";
 import { and, eq, inArray, isNull } from "drizzle-orm";
 
 export function createIdentityReader(db: Pick<Db, "select">) {

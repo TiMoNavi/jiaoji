@@ -1,8 +1,8 @@
 /** 对 DATABASE_URL 指向的库执行全部迁移：pnpm db:migrate */
 import { drizzle } from "drizzle-orm/postgres-js";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
-import { fileURLToPath } from "node:url";
 import postgres from "postgres";
+import { migrationUnits } from "../src/migrations";
 
 const url = process.env.DATABASE_URL;
 if (!url) {
@@ -10,8 +10,8 @@ if (!url) {
   process.exit(1);
 }
 const client = postgres(url, { max: 1 });
-await migrate(drizzle(client), {
-  migrationsFolder: fileURLToPath(new URL("../migrations", import.meta.url)),
-});
+for (const unit of migrationUnits()) {
+  await migrate(drizzle(client), unit);
+  console.info(`迁移完成：${unit.name}`);
+}
 await client.end();
-console.info("迁移完成");

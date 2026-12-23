@@ -3,7 +3,8 @@
  * 它们的 AI 工具经内部接口调用，卡片由 agent 这边推送。
  */
 import { randomUUID } from "node:crypto";
-import { users, type Db } from "@jiaoji/db";
+import { users } from "@jiaoji/identity/db";
+import { type Db } from "@jiaoji/db";
 import { AGENT_ROLE, roleStatements } from "@jiaoji/db/roles";
 import { createTestDb } from "@jiaoji/db/testing";
 import { AGENT_INTERNAL, TOOL_INTERNAL } from "@jiaoji/schema";

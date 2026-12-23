@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { conversations, messages, users } from "@jiaoji/db";
+import { conversations, messages } from "@jiaoji/agent/db";
+import { users } from "@jiaoji/identity/db";
 import type { Db } from "@jiaoji/db";
 import { createTestDb } from "@jiaoji/db/testing";
 import { EventDraftView, OwnedEvent } from "@jiaoji/schema";

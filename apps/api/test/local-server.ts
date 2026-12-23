@@ -13,7 +13,8 @@
  */
 import { randomUUID } from "node:crypto";
 import { serve } from "@hono/node-server";
-import { conversations, createDb, messages } from "@jiaoji/db";
+import { conversations, messages } from "@jiaoji/agent/db";
+import { createDb } from "@jiaoji/db";
 import type { Db } from "@jiaoji/db";
 import { createTestDb } from "@jiaoji/db/testing";
 import { eq } from "drizzle-orm";
@@ -36,7 +37,7 @@ import { createIdentityApi } from "@jiaoji/identity/account/public";
 import { createMaterialApi } from "@jiaoji/material/public";
 import { startMaterialWorker } from "../../worker/src/materials";
 import { AgeBand } from "@jiaoji/schema";
-import { users } from "@jiaoji/db";
+import { users } from "@jiaoji/identity/db";
 import { createEventModule } from "../src/local/events";
 import { createDrafterFromEnv } from "@jiaoji/event";
 import { createMemoryObjectStore, createObjectStoreFromEnv } from "@jiaoji/server";

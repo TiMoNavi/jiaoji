@@ -1,4 +1,4 @@
-/** 材料（08 第 2.3 节）。12 在此基础上增量修改。 */
+/** material 服务自己的表：材料、链接和照片。改完跑 `pnpm db:generate material` 生成本服务的迁移。 */
 import { sql } from "drizzle-orm";
 import {
   bigint,
@@ -9,9 +9,12 @@ import {
   text,
   timestamp,
   uuid,
+  pgSchema,
 } from "drizzle-orm/pg-core";
-import { audienceEnum, bytea } from "./_types";
-import { materialSchema } from "./namespaces";
+import { audienceEnum, bytea } from "@jiaoji/db/shared";
+
+/** 本服务的 Postgres schema；数据库账号只能碰它和 shared */
+export const materialSchema = pgSchema("material");
 
 export const materials = materialSchema.table(
   "materials",

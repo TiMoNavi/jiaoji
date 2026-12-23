@@ -21,7 +21,8 @@
     "db:migrate": "pnpm --filter @jiaoji/db migrate",
     "infra": "docker compose -f infra/compose.yaml --env-file infra/.env",
     "infra:up": "pnpm infra up -d --wait",
-    "infra:down": "pnpm infra --profile \"*\" down"
+    "infra:down": "pnpm infra --profile \"*\" down",
+    "db:check": "pnpm --filter @jiaoji/db check"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",

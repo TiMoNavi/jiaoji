@@ -3,7 +3,8 @@
  * 发布状态问 profile，别的模块经内部接口问它成员关系。
  */
 import { randomUUID } from "node:crypto";
-import { users, type Db } from "@jiaoji/db";
+import { users } from "@jiaoji/identity/db";
+import { type Db } from "@jiaoji/db";
 import { EVENT_ROLE, roleStatements } from "@jiaoji/db/roles";
 import { createTestDb } from "@jiaoji/db/testing";
 import { EVENT_INTERNAL, IDENTITY_INTERNAL, TOOL_INTERNAL } from "@jiaoji/schema";

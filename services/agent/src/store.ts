@@ -1,4 +1,4 @@
-import { agentRuns, conversations, messages, toolCalls } from "@jiaoji/db";
+import { agentRuns, conversations, messages, toolCalls } from "./db";
 import type { Db } from "@jiaoji/db";
 import { and, desc, eq, isNull } from "drizzle-orm";
 import type { AgentMessage } from "./librechat";

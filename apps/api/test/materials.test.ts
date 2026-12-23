@@ -1,15 +1,10 @@
 import { randomBytes, randomUUID, createDecipheriv } from "node:crypto";
 import { beforeAll, afterAll, describe, expect, it, vi } from "vitest";
 import { createTestDb } from "@jiaoji/db/testing";
-import {
-  conversations,
-  materials,
-  media,
-  userAvatars,
-  materialRedactions,
-  outbox,
-  users,
-} from "@jiaoji/db";
+import { conversations } from "@jiaoji/agent/db";
+import { materials, media, materialRedactions } from "@jiaoji/material/db";
+import { userAvatars, users } from "@jiaoji/identity/db";
+import { outbox } from "@jiaoji/db";
 import type { Db } from "@jiaoji/db";
 import { eq } from "drizzle-orm";
 import { createInterviewAvatar } from "../src/me/interview-avatar";

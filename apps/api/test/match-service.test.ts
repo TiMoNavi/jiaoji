@@ -3,7 +3,10 @@
  * core 实现走一遍取人和工具调用，并核对结果和单进程时一样受权限裁剪。
  */
 import { randomUUID } from "node:crypto";
-import { conversations, eventMembers, events, messages, users, type Db } from "@jiaoji/db";
+import { conversations, messages } from "@jiaoji/agent/db";
+import { eventMembers, events } from "@jiaoji/event/db";
+import { users } from "@jiaoji/identity/db";
+import { type Db } from "@jiaoji/db";
 import { createTestDb } from "@jiaoji/db/testing";
 import {
   EMPTY_EVENT_INFO,

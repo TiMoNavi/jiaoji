@@ -5,6 +5,7 @@
  *   E2E_DATABASE_URL=postgres://…/jiaoji_e2e E2E_REDIS_URL=redis://…/9 node scripts/e2e/run.mjs
  *
  * 数据库和 Redis 库要是专门为联调建的空库：脚本会跑迁移、建账号、删数据。
+ * E2E_SPLIT_DATABASES=1 时每个服务各用一个库（库名加后缀），验证服务之间没有暗中依赖同一个库。
  * E2E_KEEP=1 时跑完不退出，供前端接上来手动看（API_ORIGIN=http://127.0.0.1:14200）。
  */
 import { spawn, spawnSync } from "node:child_process";
@@ -47,11 +48,23 @@ const shared = {
 const contactKey = secret();
 const client = { id: "jiaoji-e2e", secret: secret() };
 
+const split = process.env.E2E_SPLIT_DATABASES === "1";
+const serviceNames = ["identity", "event", "material", "contact", "profile", "agent"];
+/** 某个服务的库：共用时就是那一个，分库时库名加服务名 */
+const databaseOf = (name) => {
+  if (!split || !serviceNames.includes(name)) return databaseUrl;
+  const url = new URL(databaseUrl);
+  url.pathname = `${url.pathname}_${name}`;
+  return url.href;
+};
+const databases = [...new Set(["core", ...serviceNames].map(databaseOf))];
+
 /** 拆出去的服务各用一个只能碰自己表的登录账号 */
 const serviceLogin = (role) => {
   const password = secret();
   const username = `${role}_e2e`;
-  const url = Object.assign(new URL(databaseUrl), { username, password }).href;
+  const at = databaseOf(role.replace("jiaoji_", ""));
+  const url = Object.assign(new URL(at), { username, password }).href;
   return { role, username, password, url };
 };
 const contactLogin = serviceLogin("jiaoji_contact");
@@ -73,10 +86,10 @@ function assert(condition, message, detail) {
   if (!condition) throw new Error(`${message}${detail ? `：${JSON.stringify(detail)}` : ""}`);
 }
 
-function run(directory, script) {
+function run(directory, script, url) {
   const result = spawnSync("node_modules/.bin/tsx", [script], {
     cwd: `${root}/${directory}`,
-    env: { PATH: process.env.PATH, HOME: process.env.HOME, DATABASE_URL: databaseUrl },
+    env: { PATH: process.env.PATH, HOME: process.env.HOME, DATABASE_URL: url },
     stdio: "inherit",
   });
   assert(result.status === 0, `${script} 失败`);
@@ -183,7 +196,7 @@ async function register(name, displayName, extra = {}) {
   return { request, id: account.data.id, invite: account.data.invite };
 }
 
-async function scenario(sql) {
+async function scenario(sqlOf) {
   const alice = await register("alice", "联调甲");
   const bob = await register("bob", "联调乙");
   step("两个账号经网关完成登录和注册");
@@ -321,12 +334,15 @@ async function scenario(sql) {
   await bob.request("/api/account/me", { method: "DELETE", expect: 202 });
   await bob.request("/api/account/me", { expect: 401 });
   await until("注销删除清掉联系方式", async () => {
-    const [row] = await sql`select
+    const [contacts] = await sqlOf("contact")`select
       (select count(*) from contact.contact_channels where user_id = ${bob.id})::int as channels,
       (select count(*) from contact.contact_grants where target_id = ${bob.id}
-         or requester_id = ${bob.id})::int as grants,
-      (select count(*) from event.event_members where user_id = ${bob.id})::int as members,
-      (select count(*) from identity.identities where user_id = ${bob.id})::int as logins`;
+         or requester_id = ${bob.id})::int as grants`;
+    const [events] = await sqlOf("event")`select
+      count(*)::int as members from event.event_members where user_id = ${bob.id}`;
+    const [accounts] = await sqlOf("identity")`select
+      count(*)::int as logins from identity.identities where user_id = ${bob.id}`;
+    const row = { ...contacts, ...events, ...accounts };
     if (row.channels || row.grants || row.members || row.logins)
       throw new Error(JSON.stringify(row));
     return true;
@@ -353,10 +369,18 @@ async function outage(contact, { alice }) {
 }
 
 async function main() {
-  run("packages/db", "scripts/migrate.ts");
-  run("packages/db", "scripts/roles.ts");
   const postgres = createRequire(`${root}/packages/db/package.json`)("postgres");
-  const sql = postgres(databaseUrl, { max: 1, onnotice: () => {} });
+  const connect = (url) => postgres(url, { max: 1, onnotice: () => {} });
+  const sql = connect(databaseUrl);
+  for (const url of databases) {
+    const name = new URL(url).pathname.slice(1);
+    const [found] = await sql`select 1 from pg_database where datname = ${name}`;
+    if (!found) await sql.unsafe(`CREATE DATABASE "${name}"`);
+    run("packages/db", "scripts/migrate.ts", url);
+    run("packages/db", "scripts/roles.ts", url);
+  }
+  const pools = new Map(databases.map((url) => [url, url === databaseUrl ? sql : connect(url)]));
+  const sqlOf = (name) => pools.get(databaseOf(name));
   for (const { role, username, password } of [
     contactLogin,
     materialLogin,
@@ -471,6 +495,13 @@ async function main() {
     });
     start("worker", "apps/worker", "src/index.ts", {
       DATABASE_URL: databaseUrl,
+      ...(split
+        ? {
+            OUTBOX_DATABASES: ["core", ...serviceNames]
+              .map((name) => `${name}=${databaseOf(name)}`)
+              .join(","),
+          }
+        : {}),
       EVENT_RELAY_ENABLED: "1",
     });
     // 先直接问 core，免得启动期间网关刷一屏“上游不可用”
@@ -507,7 +538,7 @@ async function main() {
       const response = await fetch(`http://127.0.0.1:${ports.contact}/api/health`);
       return response.ok;
     });
-    const people = await scenario(sql);
+    const people = await scenario(sqlOf);
     // 保持运行时要留着联系方式服务给人看，不做停机检查
     if (process.env.E2E_KEEP !== "1") await outage(contact, people);
     console.info("联调通过");
@@ -521,7 +552,7 @@ async function main() {
   } finally {
     stopAll();
     oidc.close();
-    await sql.end();
+    await Promise.all([...pools.values()].map((pool) => pool.end()));
   }
 }
 

@@ -1,6 +1,6 @@
 /** 人工发起的联系方式交换请求。AI 只起草来意，不具备发送请求的工具。 */
 import type { EVENT_INTERNAL, IDENTITY_INTERNAL, InternalApi } from "@jiaoji/schema";
-import { contactAccessLog, contactChannels, contactGrants } from "@jiaoji/db";
+import { contactAccessLog, contactChannels, contactGrants } from "./db";
 import type { Db } from "@jiaoji/db";
 import { and, desc, eq } from "drizzle-orm";
 import type { Context } from "hono";

@@ -15,6 +15,7 @@ import {
   createConsumer,
   internalClient,
   internalHandler,
+  redisRateLimiter,
   requireInternalToken,
   runLoop,
 } from "@jiaoji/service-kit";
@@ -22,7 +23,7 @@ import { Redis } from "ioredis";
 import { cardReader, remoteSession } from "@jiaoji/server";
 import { remoteConversations } from "@jiaoji/server";
 import { createApp } from "@jiaoji/server";
-import { createDrafterFromEnv, createEventModule } from "./index";
+import { createDrafterFromEnv, createEventModule, DRAFT_RULE } from "./index";
 import { createEventApi, eraseEventContent } from "./public";
 import { createToolApi } from "@jiaoji/server";
 import { createObjectStoreFromEnv, type ObjectStore } from "@jiaoji/server";
@@ -37,6 +38,7 @@ export interface EventServiceOptions {
   objects?: ObjectStore;
   drafter?: ReturnType<typeof createDrafterFromEnv>;
   fetch?: typeof fetch;
+  drafts?: Parameters<typeof createEventModule>[3]["drafts"];
 }
 
 function clients({ identityUrl, agentUrl, profileUrl, token, fetch }: EventServiceOptions) {
@@ -58,6 +60,7 @@ export function createEventServiceApp(options: EventServiceOptions) {
     conversations: remoteConversations(agent),
     publications: profiles,
     cards,
+    drafts: options.drafts,
   });
   const { app } = createApp([events.register]);
   const api = internalHandler(EVENT_INTERNAL, createEventApi(db, events.service), token);
@@ -98,6 +101,10 @@ async function main(env = process.env) {
     token: requireInternalToken(env.INTERNAL_SERVICE_TOKEN),
     objects: createObjectStoreFromEnv(env),
     drafter: createDrafterFromEnv(env),
+    // 配了 Redis 时限频记在 Redis，活动服务可以多开几个实例
+    ...(env.REDIS_URL
+      ? { drafts: redisRateLimiter(new Redis(env.REDIS_URL), "event-draft", DRAFT_RULE) }
+      : {}),
   };
   const app = createEventServiceApp(options);
   const port = Number(env.EVENT_PORT ?? 4008);

@@ -1,0 +1,61 @@
+/**
+ * 新增一个服务要接的地方（docs/design/15-extending.md）。漏了哪一处，这里直接说出来，
+ * 不用等到部署时才发现。
+ */
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { migrationUnits } from "@jiaoji/db/migrations";
+import { SERVICE_ROLES } from "@jiaoji/db/roles";
+import { describe, expect, it } from "vitest";
+import { SERVICES as ROUTED } from "../../gateway/src/routes";
+
+const ROOT = fileURLToPath(new URL("../../..", import.meta.url));
+const read = (path: string) => readFileSync(join(ROOT, path), "utf8");
+const SERVICES = readdirSync(join(ROOT, "services"), { withFileTypes: true })
+  .filter((entry) => entry.isDirectory())
+  .map((entry) => entry.name);
+
+const compose = read("infra/compose.yaml");
+const ci = read(".github/workflows/ci.yml");
+
+describe.each(SERVICES)("%s 接线完整", (name) => {
+  const hasTables = existsSync(join(ROOT, "services", name, "src", "db.ts"));
+
+  it("有进程入口、compose 服务和镜像检查", () => {
+    expect(existsSync(join(ROOT, "services", name, "src", "main.ts"))).toBe(true);
+    expect(compose).toMatch(new RegExp(`^  ${name}:$`, "m"));
+    expect(compose).toContain(`APP_DIR: services/${name}`);
+    expect(ci).toMatch(new RegExp(`build [^\\n]*\\b${name}\\b`));
+    expect(ci).toMatch(new RegExp(`for image in [^\\n]*\\b${name}\\b`));
+  });
+
+  it("网关能把请求转给它", () => {
+    expect(ROUTED).toContain(name);
+  });
+
+  it("内部接口有自己的契约文件", () => {
+    expect(existsSync(join(ROOT, "packages/schema/src/internal", `${name}.ts`))).toBe(true);
+  });
+
+  it.runIf(hasTables)("有自己的迁移和数据库账号", () => {
+    expect(migrationUnits().map((unit) => unit.name)).toContain(name);
+    expect(SERVICE_ROLES.map((entry) => entry.schema)).toContain(name);
+  });
+});
+
+describe("迁移按归属分开", () => {
+  it("历史在最前，之后一个归属一份，记录表互不相同", () => {
+    const units = migrationUnits();
+    expect(units[0]!.name).toBe("history");
+    const tables = units.map((unit) => unit.migrationsTable);
+    expect(new Set(tables).size).toBe(tables.length);
+  });
+
+  it("历史迁移已冻结，新改动不要加在这里", () => {
+    const journal = JSON.parse(read("packages/db/migrations/meta/_journal.json")) as {
+      entries: { tag: string }[];
+    };
+    expect(journal.entries.at(-1)!.tag).toBe("0013_service_schemas");
+  });
+});

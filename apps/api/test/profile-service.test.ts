@@ -3,7 +3,8 @@
  * 别的模块经内部接口读发布状态、存进场资料。
  */
 import { randomUUID } from "node:crypto";
-import { users, type Db } from "@jiaoji/db";
+import { users } from "@jiaoji/identity/db";
+import { type Db } from "@jiaoji/db";
 import { PROFILE_ROLE, roleStatements } from "@jiaoji/db/roles";
 import { createTestDb } from "@jiaoji/db/testing";
 import { EVENT_INTERNAL, IDENTITY_INTERNAL, PROFILE_INTERNAL } from "@jiaoji/schema";

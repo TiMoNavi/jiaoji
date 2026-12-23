@@ -1,5 +1,4 @@
-/** 活动（11 第 9 节）。任务 30。 */
-import type { EventEdit, EventInfo, EventProfile, EventSettingsEdit } from "@jiaoji/schema";
+/** event 服务自己的表：活动、成员和广场。改完跑 `pnpm db:generate event` 生成本服务的迁移。 */
 import { sql } from "drizzle-orm";
 import {
   check,
@@ -11,8 +10,12 @@ import {
   text,
   timestamp,
   uuid,
+  pgSchema,
 } from "drizzle-orm/pg-core";
-import { eventSchema } from "./namespaces";
+import type { EventEdit, EventInfo, EventProfile, EventSettingsEdit } from "@jiaoji/schema";
+
+/** 本服务的 Postgres schema；数据库账号只能碰它和 shared */
+export const eventSchema = pgSchema("event");
 
 export const events = eventSchema.table(
   "events",
