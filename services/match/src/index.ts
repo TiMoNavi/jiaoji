@@ -1,5 +1,6 @@
 export * from "./types";
 export * from "./exposure";
+export * from "./exposure-redis";
 export * from "./verify";
 export * from "./score";
 export * from "./safety";

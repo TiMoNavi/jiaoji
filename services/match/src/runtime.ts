@@ -13,6 +13,7 @@ import type { ApiModule } from "@jiaoji/server";
 import { sameSecret } from "@jiaoji/server";
 import { type AgentTool } from "@jiaoji/server";
 import { loadSeedMatchData } from "./data";
+import { redisExposure } from "./exposure-redis";
 import { createDeepseekClient } from "./llm";
 import { createMatchModule } from "./routes";
 import { MemorySessions, createMatchService } from "./service";
@@ -48,21 +49,22 @@ export async function createMatchRuntime(
     data = await loadSeedMatchData(env.MATCH_SEED_FILE, eventId);
   }
   if (!data) return undefined;
+  // 会话和曝光计数都放 Redis，推荐才能多开几个实例；没配 Redis 时两者都在进程内
   let sessions = overrides.sessions;
-  if (!sessions) {
-    if (env.REDIS_URL) {
-      const redis = createClient({ url: env.REDIS_URL });
-      redis.on("error", () => console.warn("推荐会话 Redis 暂不可用"));
-      await redis.connect();
-      sessions = new RedisSessions(redis);
-    } else {
-      sessions = new MemorySessions();
-    }
+  let exposure: ReturnType<typeof redisExposure> | undefined;
+  if (env.REDIS_URL) {
+    const redis = createClient({ url: env.REDIS_URL });
+    redis.on("error", () => console.warn("推荐会话 Redis 暂不可用"));
+    await redis.connect();
+    sessions ??= new RedisSessions(redis);
+    exposure = redisExposure(redis);
   }
+  sessions ??= new MemorySessions();
   const usage = new Map<string, number>();
   const service = createMatchService({
     data,
     sessions,
+    ...(exposure ? { exposure } : {}),
     chat: createDeepseekClient({
       apiKey: env.DEEPSEEK_API_KEY,
       ...(env.DEEPSEEK_BASE_URL ? { baseUrl: env.DEEPSEEK_BASE_URL } : {}),
