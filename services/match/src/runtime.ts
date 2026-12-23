@@ -60,7 +60,6 @@ export async function createMatchRuntime(
     exposure = redisExposure(redis);
   }
   sessions ??= new MemorySessions();
-  const usage = new Map<string, number>();
   const service = createMatchService({
     data,
     sessions,
@@ -68,8 +67,9 @@ export async function createMatchRuntime(
     chat: createDeepseekClient({
       apiKey: env.DEEPSEEK_API_KEY,
       ...(env.DEEPSEEK_BASE_URL ? { baseUrl: env.DEEPSEEK_BASE_URL } : {}),
+      // 用量打到日志里，多个实例的合计交给日志系统
       onUsage: ({ label, prompt, completion }) =>
-        usage.set(label, (usage.get(label) ?? 0) + prompt + completion),
+        console.info("match.usage", { label, prompt, completion }),
     }),
     resolveEvent: overrides.resolveEvent ?? (async () => eventId),
     ...(overrides.eventContext ? { eventContext: overrides.eventContext } : {}),

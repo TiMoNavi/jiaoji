@@ -1,5 +1,6 @@
 import { randomInt } from "node:crypto";
-import { consents, handleRedirects, identities, identitySessions, outbox, users } from "@jiaoji/db";
+import { consents, handleRedirects, identities, identitySessions, users } from "../db";
+import { outbox } from "@jiaoji/db";
 import type { Db } from "@jiaoji/db";
 import { Handle, outboxMessage } from "@jiaoji/schema";
 import { and, eq, gt, isNull, or, sql } from "drizzle-orm";

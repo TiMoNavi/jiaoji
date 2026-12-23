@@ -1,13 +1,7 @@
 import { randomUUID } from "node:crypto";
-import {
-  contactAccessLog,
-  contactChannels,
-  contactGrants,
-  eventMembers,
-  events,
-  userAvatars,
-  users,
-} from "@jiaoji/db";
+import { contactAccessLog, contactChannels, contactGrants } from "@jiaoji/contact/db";
+import { eventMembers, events } from "@jiaoji/event/db";
+import { userAvatars, users } from "@jiaoji/identity/db";
 import type { Db } from "@jiaoji/db";
 import { createTestDb } from "@jiaoji/db/testing";
 import { EMPTY_EVENT_INFO } from "@jiaoji/schema";

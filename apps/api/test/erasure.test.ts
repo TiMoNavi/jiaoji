@@ -1,5 +1,11 @@
 /** 注销删除：删完之后，这个人的数据只能留在明确列出的地方，别人的数据一条不少。 */
-import * as schema from "@jiaoji/db";
+import * as shared from "@jiaoji/db";
+import * as agent from "@jiaoji/agent/db";
+import * as contact from "@jiaoji/contact/db";
+import * as event from "@jiaoji/event/db";
+import * as identity from "@jiaoji/identity/db";
+import * as material from "@jiaoji/material/db";
+import * as profile from "@jiaoji/profile/db";
 import { createTestDb } from "@jiaoji/db/testing";
 import type { Db } from "@jiaoji/db";
 import { EMPTY_EVENT_INFO } from "@jiaoji/schema";
@@ -15,6 +21,8 @@ const KEPT: Record<string, string> = {
   "event_members.userId": "只保留本人主办活动里的那条",
   "contact_access_log.viewerId": "别人联系方式的访问审计",
 };
+
+const schema = { ...shared, ...agent, ...contact, ...event, ...identity, ...material, ...profile };
 
 /** 带用户编号的列名 */
 const USER_COLUMNS = [

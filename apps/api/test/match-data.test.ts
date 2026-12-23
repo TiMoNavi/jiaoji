@@ -1,6 +1,9 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- 测试里直接读 JSON 响应和工具返回，不逐个声明类型 */
 import { randomUUID } from "node:crypto";
-import { consents, conversations, eventMembers, events, facts, messages, users } from "@jiaoji/db";
+import { consents, users } from "@jiaoji/identity/db";
+import { conversations, messages } from "@jiaoji/agent/db";
+import { eventMembers, events } from "@jiaoji/event/db";
+import { facts } from "@jiaoji/profile/db";
 import type { Db } from "@jiaoji/db";
 import { createTestDb } from "@jiaoji/db/testing";
 import { CONTACT_TABLES, NO_CONTACTS_ROLE, roleStatements } from "@jiaoji/db/roles";

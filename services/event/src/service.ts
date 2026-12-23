@@ -2,7 +2,8 @@ import { type Conversations } from "@jiaoji/server";
 import { type CardReader } from "@jiaoji/server";
 import type { InternalApi, PROFILE_INTERNAL } from "@jiaoji/schema";
 import { randomInt, randomUUID } from "node:crypto";
-import { eventChatEdits, eventMembers, eventProfiles, events, outbox } from "@jiaoji/db";
+import { eventChatEdits, eventMembers, eventProfiles, events } from "./db";
+import { outbox } from "@jiaoji/db";
 import type { Db } from "@jiaoji/db";
 import {
   EMPTY_EVENT_INFO,

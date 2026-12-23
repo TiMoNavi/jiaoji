@@ -1,8 +1,10 @@
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { newFactId } from "@jiaoji/schema";
-import { contactGrants, facts, users } from "../src/schema/index";
-import { createTestDb } from "../src/testing";
+import { contactGrants } from "@jiaoji/contact/db";
+import { createTestDb } from "@jiaoji/db/testing";
+import { users } from "@jiaoji/identity/db";
+import { facts } from "@jiaoji/profile/db";
 
 type TestDb = Awaited<ReturnType<typeof createTestDb>>;
 

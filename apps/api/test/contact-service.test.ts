@@ -3,7 +3,10 @@
  * 只能访问自己那几张表的数据库角色下跑，用来证明它确实没有直接读别人的表。
  */
 import { randomUUID } from "node:crypto";
-import { contactChannels, eventMembers, events, users, type Db } from "@jiaoji/db";
+import { contactChannels } from "@jiaoji/contact/db";
+import { eventMembers, events } from "@jiaoji/event/db";
+import { users } from "@jiaoji/identity/db";
+import { type Db } from "@jiaoji/db";
 import { CONTACT_ROLE, roleStatements } from "@jiaoji/db/roles";
 import { createTestDb } from "@jiaoji/db/testing";
 import { CONTACT_INTERNAL, EMPTY_EVENT_INFO } from "@jiaoji/schema";

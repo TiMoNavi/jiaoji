@@ -1,13 +1,7 @@
 import type { IDENTITY_INTERNAL, InternalApi } from "@jiaoji/schema";
 import { randomUUID } from "node:crypto";
-import {
-  linkSnapshots,
-  materialChunks,
-  materialRedactions,
-  materials,
-  media,
-  outbox,
-} from "@jiaoji/db";
+import { linkSnapshots, materialChunks, materialRedactions, materials, media } from "./db";
+import { outbox } from "@jiaoji/db";
 import type { Db } from "@jiaoji/db";
 import { canSee, usableFor } from "@jiaoji/policy";
 import { AgeBand, AiUse, DOMAIN_EVENTS, MaterialSummary } from "@jiaoji/schema";

@@ -4,7 +4,7 @@
  */
 import { blockFieldRoles, BUILTIN_LENSES, getBlock, PROFILE_STAGES } from "@jiaoji/schema";
 import type { ChecklistState, Fact, LensConfig, ProfileStage, SourceRef } from "@jiaoji/schema";
-import type { facts as factsTable } from "@jiaoji/db";
+import type { facts as factsTable } from "./db";
 import { parseChecklistItem } from "@jiaoji/schema";
 
 export type FactRow = typeof factsTable.$inferSelect;

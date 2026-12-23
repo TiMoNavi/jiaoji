@@ -6,8 +6,9 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { CONTACT_ROLE, CORE_ROLE, loginStatements, roleStatements } from "../src/roles";
-import { MIGRATIONS_DIR } from "../src/testing";
+import { migrationUnits } from "../src/migrations";
 
+const MIGRATIONS_DIR = migrationUnits()[0]!.migrationsFolder;
 const journal = JSON.parse(readFileSync(join(MIGRATIONS_DIR, "meta/_journal.json"), "utf8")) as {
   entries: { tag: string }[];
 };

@@ -17,6 +17,8 @@ export default tseslint.config(
       "**/coverage/**",
       "**/next-env.d.ts",
       "packages/db/migrations/**",
+      "packages/db/changes/**",
+      "services/*/migrations/**",
       "packages/schema/generated/**",
       "apps/parser/**",
     ],

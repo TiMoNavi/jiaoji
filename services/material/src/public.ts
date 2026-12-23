@@ -1,11 +1,12 @@
 /** material 对其他模块开放的读接口（13 第 4 节）。只给本人的、可供 AI 使用的文本。 */
-import { materialRedactions, media } from "@jiaoji/db";
+import { materialRedactions, media } from "./db";
 import { AgeBand } from "@jiaoji/schema";
 import type { InternalApi, MATERIAL_INTERNAL } from "@jiaoji/schema";
 import { AppError } from "@jiaoji/server";
 import type { MaterialIdentity, MaterialOwner, MaterialService } from "./service";
 import { createMaterialTools } from "./tools";
-import { materialChunks, materials, type Db } from "@jiaoji/db";
+import { materialChunks, materials } from "./db";
+import { type Db } from "@jiaoji/db";
 import { and, asc, desc, eq, inArray, ne, or } from "drizzle-orm";
 
 // 文件签发直传表单时就有 uploaded 记录，传输中断时甚至没有对象。

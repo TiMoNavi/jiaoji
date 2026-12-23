@@ -1,14 +1,14 @@
 import type { InternalApi, PROFILE_INTERNAL } from "@jiaoji/schema";
 /** profile 对其他模块开放的读接口（13 第 4 节）。 */
-import { builderSessions, layouts, profileSnapshots } from "@jiaoji/db";
+import { builderSessions, layouts, profileSnapshots } from "./db";
 import {
   factRevisions,
   facts as factsTable,
   onboardingProfiles,
   profileHeads,
   publications,
-  type Db,
-} from "@jiaoji/db";
+} from "./db";
+import { type Db } from "@jiaoji/db";
 import type { PolicyFact } from "@jiaoji/policy";
 import { AUDIENCE_RANK, type FactRole } from "@jiaoji/schema";
 import { and, eq, inArray, isNotNull } from "drizzle-orm";

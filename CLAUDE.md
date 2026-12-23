@@ -89,7 +89,7 @@
 - `references/` **只读**。需要用到时，提炼进 `packages/ui`、`packages/motion` 或 `packages/blocks`，并在文件中注明来源。
 - **旧项目** `D:\code\WechatDeveloper\jiaoji-profile` 只读：不引用、不复制代码，也不沿用它的架构。
 - **仓库必须私有**：`references/` 中有商业模板代码（Signalry），还有 Amber 的真实联系二维码。二维码不得用于演示、测试截图或任何公开场合。
-- 目录（见决定 D2、D57）：`apps/{web,api,gateway,worker,parser}`（`api` 是单进程装配和个人主页拼装）、`services/{identity,event,material,contact,profile,match,agent}`（七个业务服务，彼此不引用）、`packages/{schema,db,policy,service-kit,server,blocks,ui,motion}`、`skills/`、`benchmarks/`、`infra/`。技术栈：TypeScript 全栈（pnpm + Turborepo、Next.js、Hono、Drizzle、Postgres + pgvector、BullMQ），文档解析和网页抓取用 Python（Docling、Crawl4AI），登录用 Logto。
+- 目录（见决定 D2、D57）：`apps/{web,api,gateway,worker,parser}`（`api` 是单进程装配和个人主页拼装）、`services/{identity,event,material,contact,profile,match,agent}`（七个业务服务，彼此不引用）、`packages/{schema,db,policy,service-kit,server,blocks,ui,motion}`（表定义在各服务的 `src/db.ts`，扩展方法见 [15](docs/design/15-extending.md)）、`skills/`、`benchmarks/`、`infra/`。技术栈：TypeScript 全栈（pnpm + Turborepo、Next.js、Hono、Drizzle、Postgres + pgvector、BullMQ），文档解析和网页抓取用 Python（Docling、Crawl4AI），登录用 Logto。
 
 ## 本机 Docker 环境
 

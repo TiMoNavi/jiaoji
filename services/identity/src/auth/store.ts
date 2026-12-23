@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
-import { identityFlows, identityRateLimits, identitySessions, users } from "@jiaoji/db";
+import { identityFlows, identityRateLimits, identitySessions, users } from "../db";
 import type { Db } from "@jiaoji/db";
 import { and, eq, gt, lte, sql } from "drizzle-orm";
 

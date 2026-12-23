@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { contactChannels, contactQrCodes, eventMembers, events, users } from "@jiaoji/db";
+import { contactChannels, contactQrCodes } from "@jiaoji/contact/db";
+import { eventMembers, events } from "@jiaoji/event/db";
+import { users } from "@jiaoji/identity/db";
 import type { Db } from "@jiaoji/db";
 import { createTestDb } from "@jiaoji/db/testing";
 import { eq } from "drizzle-orm";

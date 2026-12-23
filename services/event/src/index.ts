@@ -17,6 +17,7 @@ import {
   Uuid,
 } from "@jiaoji/schema";
 
+import { memoryRateLimiter, type RateLimiter } from "@jiaoji/service-kit";
 import type { Context, Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
@@ -37,8 +38,7 @@ export type EventAuthentication = (request: Request) => Promise<string | null>;
 const memberInput = z.object({ action: MemberAction });
 const draftInput = z.object({ idea: z.string().trim().min(2).max(500) });
 /** 每人每 10 分钟最多让 AI 起草几次 */
-const DRAFT_LIMIT = 10;
-const DRAFT_WINDOW = 10 * 60 * 1000;
+export const DRAFT_RULE = { limit: 10, windowMs: 10 * 60 * 1000 };
 
 export function createEventModule(
   db: Db,
@@ -52,6 +52,7 @@ export function createEventModule(
     conversations,
     publications,
     cards,
+    drafts = memoryRateLimiter(DRAFT_RULE),
   }: {
     clock?: () => Date;
     drafter?: EventDrafter;
@@ -59,19 +60,16 @@ export function createEventModule(
     conversations: Conversations;
     publications: Pick<InternalApi<typeof PROFILE_INTERNAL>, "publishedUserIds">;
     cards: CardReader;
+    /** 起草限频；多实例部署要传 Redis 版 */
+    drafts?: RateLimiter;
   },
 ) {
   const service = createEventService(db, clock, objects, conversations, publications, cards);
   const plaza = createPlazaService(db, { clock, objects, cards });
-  const drafted = new Map<string, number[]>();
-
-  function countDraft(userId: string) {
-    const now = clock().getTime();
-    const recent = (drafted.get(userId) ?? []).filter((at) => now - at < DRAFT_WINDOW);
-    if (recent.length >= DRAFT_LIMIT) {
+  async function countDraft(userId: string) {
+    if (!(await drafts.take(userId, clock().getTime()))) {
       throw new AppError("rate_limited", "起草得太频繁了，过一会儿再试");
     }
-    drafted.set(userId, [...recent, now]);
   }
 
   async function signedIn(c: Context) {
@@ -163,7 +161,7 @@ export function createEventModule(
       const userId = await writer(c);
       const { idea } = await body(c, draftInput);
       if (!drafter) throw new AppError("unavailable", "AI 起草还没有开通，直接填表就行");
-      countDraft(userId);
+      await countDraft(userId);
       return c.json(await drafter(idea));
     });
     // 对话里正在起草的活动，给右栏预览用。路径里的不是活动编号，要排在 :id 之前

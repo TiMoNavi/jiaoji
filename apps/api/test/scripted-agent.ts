@@ -5,7 +5,7 @@
  * 只用来测界面，不是 AI 写的内容。
  */
 import { randomUUID } from "node:crypto";
-import { conversations, messages } from "@jiaoji/db";
+import { conversations, messages } from "@jiaoji/agent/db";
 import type { Db } from "@jiaoji/db";
 import { encodeSse } from "@jiaoji/schema";
 import { eq } from "drizzle-orm";

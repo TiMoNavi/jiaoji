@@ -1,4 +1,4 @@
-/** 对话与 AI 审计（08 第 2.6 节）。10 在此基础上增量修改。 */
+/** agent 服务自己的表：对话、消息和工具调用。改完跑 `pnpm db:generate agent` 生成本服务的迁移。 */
 import {
   bigint,
   boolean,
@@ -8,8 +8,11 @@ import {
   text,
   timestamp,
   uuid,
+  pgSchema,
 } from "drizzle-orm/pg-core";
-import { agentSchema } from "./namespaces";
+
+/** 本服务的 Postgres schema；数据库账号只能碰它和 shared */
+export const agentSchema = pgSchema("agent");
 
 export const conversations = agentSchema.table("conversations", {
   id: uuid("id").primaryKey().defaultRandom(),

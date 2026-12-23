@@ -1,18 +1,20 @@
-/** 身份与同意（08 第 2.1 节）。11 在此基础上增量修改。 */
+/** identity 服务自己的表：账号、登录会话和同意记录。改完跑 `pnpm db:generate identity` 生成本服务的迁移。 */
 import { sql } from "drizzle-orm";
 import {
   check,
   index,
   integer,
-  jsonb,
   primaryKey,
   text,
   timestamp,
   unique,
   uuid,
+  pgSchema,
 } from "drizzle-orm/pg-core";
-import { citext } from "./_types";
-import { identitySchema, profileSchema } from "./namespaces";
+import { citext, bytea } from "@jiaoji/db/shared";
+
+/** 本服务的 Postgres schema；数据库账号只能碰它和 shared */
+export const identitySchema = pgSchema("identity");
 
 export const users = identitySchema.table(
   "users",
@@ -32,22 +34,6 @@ export const users = identitySchema.table(
     check("users_status_check", sql`${t.status} IN ('active','suspended','deleting')`),
   ],
 );
-
-/** 用户完成进场资料填写后的权威副本，供登录分流和画像对话复用。 */
-export const onboardingProfiles = profileSchema.table("onboarding_profiles", {
-  userId: uuid("user_id").primaryKey(),
-  data: jsonb("data")
-    .$type<{
-      name: string;
-      role: string;
-      skills: string[];
-      interests: string[];
-      material: string;
-    }>()
-    .notNull(),
-  completedAt: timestamp("completed_at", { withTimezone: true }).notNull().defaultNow(),
-  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-});
 
 /** 一个人多种登录方式 */
 export const identities = identitySchema.table(
@@ -130,3 +116,12 @@ export const consents = identitySchema.table(
   },
   (t) => [primaryKey({ columns: [t.userId, t.purpose, t.policyVersion] })],
 );
+
+export const userAvatars = identitySchema.table("user_avatars", {
+  userId: uuid("user_id")
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
+  contentType: text("content_type").notNull(),
+  bytes: bytea("bytes").notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});

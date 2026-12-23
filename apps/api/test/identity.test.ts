@@ -1,5 +1,6 @@
 import { createTestDb } from "@jiaoji/db/testing";
-import { identities, outbox, users } from "@jiaoji/db";
+import { identities, users } from "@jiaoji/identity/db";
+import { outbox } from "@jiaoji/db";
 import type { Db } from "@jiaoji/db";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApp } from "@jiaoji/server";

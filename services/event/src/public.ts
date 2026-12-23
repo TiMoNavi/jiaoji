@@ -8,9 +8,10 @@ import {
   eventPostLikes,
   eventPosts,
   events,
-} from "@jiaoji/db";
+} from "./db";
 import { or } from "drizzle-orm";
-import { eventMembers, type Db } from "@jiaoji/db";
+import { eventMembers } from "./db";
+import { type Db } from "@jiaoji/db";
 import { and, eq, inArray } from "drizzle-orm";
 
 export function createMembershipReader(db: Pick<Db, "select">) {

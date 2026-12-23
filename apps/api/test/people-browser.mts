@@ -3,17 +3,12 @@ import { randomUUID } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
-import {
-  users,
-  eventMembers,
-  events,
-  conversations,
-  messages,
-  contactChannels,
-  contactGrants,
-  publications,
-  type Db,
-} from "@jiaoji/db";
+import { users } from "@jiaoji/identity/db";
+import { eventMembers, events } from "@jiaoji/event/db";
+import { conversations, messages } from "@jiaoji/agent/db";
+import { contactChannels, contactGrants } from "@jiaoji/contact/db";
+import { publications } from "@jiaoji/profile/db";
+import { type Db } from "@jiaoji/db";
 import { createTestDb } from "@jiaoji/db/testing";
 import { UiDirective, EMPTY_EVENT_INFO } from "@jiaoji/schema";
 import { createApp } from "@jiaoji/server";

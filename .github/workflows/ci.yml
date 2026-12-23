@@ -32,7 +32,7 @@ jobs:
           - name: lint
             run: pnpm lint
           - name: typecheck
-            run: pnpm exec turbo run typecheck --continue
+            run: pnpm exec turbo run typecheck --continue && pnpm db:check
           - name: test
             run: pnpm exec turbo run test --continue
     steps:
@@ -74,6 +74,11 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm e2e
+      - name: e2e（每个服务一个库）
+        run: pnpm e2e
+        env:
+          E2E_SPLIT_DATABASES: "1"
+          E2E_REDIS_URL: redis://127.0.0.1:6379/1
 
   # 每个服务的镜像都要能构建，并且启动时找得到全部代码
   images:

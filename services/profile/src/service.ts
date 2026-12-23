@@ -17,10 +17,10 @@ import {
   factRevisions,
   facts as factsTable,
   layouts,
-  outbox,
   profileHeads,
   publications,
-} from "@jiaoji/db";
+} from "./db";
+import { outbox } from "@jiaoji/db";
 import type { Db } from "@jiaoji/db";
 import {
   API_PREFIX,

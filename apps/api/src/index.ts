@@ -4,7 +4,9 @@ import {
   internalHandler,
   requireInternalToken,
   runLoop,
+  redisRateLimiter,
 } from "@jiaoji/service-kit";
+import { DRAFT_RULE } from "@jiaoji/event";
 import { Redis } from "ioredis";
 import { createErasureConsumers } from "./erasure";
 import { createDb } from "@jiaoji/db";
@@ -129,6 +131,11 @@ const events =
         conversations,
         publications: remoteProfile,
         cards,
+        ...(process.env.REDIS_URL
+          ? {
+              drafts: redisRateLimiter(new Redis(process.env.REDIS_URL), "event-draft", DRAFT_RULE),
+            }
+          : {}),
       })
     : undefined;
 if (events) tools.push(...events.tools);

@@ -3,7 +3,8 @@
  * 自己那几张表的数据库角色下跑，用来证明提交和读取资料不需要碰别人的表。
  */
 import { randomUUID } from "node:crypto";
-import { users, type Db } from "@jiaoji/db";
+import { users } from "@jiaoji/identity/db";
+import { type Db } from "@jiaoji/db";
 import { MATERIAL_ROLE, roleStatements } from "@jiaoji/db/roles";
 import { createTestDb } from "@jiaoji/db/testing";
 import { IDENTITY_INTERNAL, MATERIAL_INTERNAL } from "@jiaoji/schema";
