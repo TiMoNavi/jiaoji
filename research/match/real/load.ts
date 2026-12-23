@@ -13,7 +13,7 @@ import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { FACT_TEXT_MAX } from "../../../packages/schema/src/index";
-import type { CardFact, MatchCard } from "../../../apps/api/src/match/types";
+import type { CardFact, MatchCard } from "../../../services/match/src/types";
 
 export const dataDir = () => process.env.HACKATHON_DATA_DIR ?? "references/黑客松测试资料";
 

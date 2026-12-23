@@ -4,8 +4,8 @@ import { conversations, messages, users } from "../../packages/db/src/index";
 import type { Db } from "../../packages/db/src/index";
 import { EventDraftView } from "../../packages/schema/src/index";
 import type { EventDraftOp } from "../../packages/schema/src/index";
-import { createEventService } from "../../apps/api/src/events/service";
-import { createEventTools } from "../../apps/api/src/events/tools";
+import { createEventService } from "../../apps/api/src/local/events";
+import { createEventTools } from "../../apps/api/src/local/events";
 import { TODAY } from "./cases";
 
 export type Owner = { userId: string; conversationId: string; turn: number };

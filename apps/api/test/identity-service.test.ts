@@ -10,9 +10,9 @@ import { IDENTITY_INTERNAL } from "@jiaoji/schema";
 import { internalClient } from "@jiaoji/service-kit";
 import { Hono } from "hono";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createIdentityModule } from "../src/auth";
-import { verifiedIdentities } from "../src/auth/logto";
-import { createIdentityServiceApp } from "../src/identity-service";
+import { createIdentityModule } from "@jiaoji/identity/auth";
+import { verifiedIdentities } from "@jiaoji/identity/auth/logto";
+import { createIdentityServiceApp } from "@jiaoji/identity/main";
 
 const token = "i".repeat(32);
 const origin = "https://jiaoji.test";

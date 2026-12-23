@@ -5,10 +5,11 @@ import type { Db } from "@jiaoji/db";
 import { createTestDb } from "@jiaoji/db/testing";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createApp } from "../src/app";
-import { createEventModule } from "../src/events";
-import { MemorySessions, createDbMatchData, createMatchService } from "../src/match";
-import { createProfileModule } from "../src/profile";
+import { createApp } from "@jiaoji/server";
+import { createEventModule } from "../src/local/events";
+import { MemorySessions, createMatchService } from "@jiaoji/match";
+import { createDbMatchData } from "../src/local/match-data";
+import { createProfileModule } from "../src/local/profile";
 import { fakeChat } from "./support/fake-match-chat";
 
 const origin = "https://jiaoji.test";

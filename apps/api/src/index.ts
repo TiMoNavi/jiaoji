@@ -20,26 +20,33 @@ import {
   MATCH_INTERNAL,
   PROFILE_INTERNAL,
 } from "@jiaoji/schema";
-import { cardReader, createIdentityApi, identityDirectory, remoteSession } from "./account/public";
-import { createEventApi } from "./events/public";
-import { createApp } from "./app";
+import { cardReader, identityDirectory, remoteSession } from "@jiaoji/server";
+import { createIdentityApi } from "@jiaoji/identity/account/public";
+import { createEventApi, createEventService } from "./local/events";
+import { createApp } from "@jiaoji/server";
 import { createInterviewAvatar } from "./me/interview-avatar";
-import { createAgentRuntime } from "./agent";
-import { createAgentApi, createConversations, remoteConversations } from "./agent/public";
-import { createToolApi, remoteTools } from "./mcp/remote";
-import { createIdentityModuleFromEnv } from "./auth";
-import { createDrafterFromEnv, createEventModule } from "./events";
-import { createObjectStoreFromEnv } from "./storage";
+import { createAgentRuntime } from "@jiaoji/agent";
+import { remoteConversations } from "@jiaoji/server";
+import { createAgentApi, createConversations } from "@jiaoji/agent/public";
+import { createToolApi, remoteTools } from "@jiaoji/server";
+import { createIdentityModuleFromEnv } from "@jiaoji/identity/auth";
+import { createEventModule } from "./local/events";
+import { createDrafterFromEnv } from "@jiaoji/event";
+import { createObjectStoreFromEnv } from "@jiaoji/server";
 import { createMeModule } from "./me";
-import { createProfileModule } from "./profile";
-import { createContactModule } from "./contacts";
-import { createDbMatchData } from "./match/db-data";
-import { createMatchRuntime } from "./match/runtime";
-import { remoteMatchTools } from "./match/tools";
-import { createProfileApi } from "./profile/public";
-import { createMaterialAgentTools, createMaterialModule, createMaterialRuntime } from "./materials";
-import { createMaterialApi } from "./materials/public";
-import type { AgentTool } from "./mcp/gateway";
+import { createProfileModule } from "./local/profile";
+import { createContactModule } from "./local/contacts";
+import { createDbMatchData } from "./local/match-data";
+import { createMatchRuntime } from "@jiaoji/match/runtime";
+import { remoteMatchTools } from "@jiaoji/match/tools";
+import { createProfileApi } from "./local/profile";
+import {
+  createMaterialAgentTools,
+  createMaterialModule,
+  createMaterialRuntime,
+} from "@jiaoji/material";
+import { createMaterialApi } from "@jiaoji/material/public";
+import { type AgentTool } from "@jiaoji/server";
 
 const port = Number(process.env.API_PORT ?? 4000);
 const db = process.env.DATABASE_URL ? createDb().db : undefined;
@@ -81,7 +88,7 @@ const conversations = remoteAgent
     : undefined;
 const materials =
   db && !remoteMaterials && process.env.MATERIAL_PARSER_URL
-    ? createMaterialRuntime(db, process.env, undefined, identityApi)
+    ? createMaterialRuntime(db, process.env, undefined, identityApi!)
     : undefined;
 const materialApi =
   remoteMaterials ??
@@ -125,7 +132,15 @@ const events =
       })
     : undefined;
 if (events) tools.push(...events.tools);
-const eventApi = remoteEvents ?? (db ? createEventApi(db, cards, events?.service) : undefined);
+const eventApi =
+  remoteEvents ??
+  (db
+    ? createEventApi(
+        db,
+        events?.service ??
+          createEventService(db, undefined, objects, conversations, undefined, cards),
+      )
+    : undefined);
 if (eventApi && (events || remoteEvents)) {
   identity?.onInvite((userId, code) => eventApi.join({ user_id: userId, code }));
 }

@@ -10,10 +10,10 @@ import { CONTACT_INTERNAL, EMPTY_EVENT_INFO } from "@jiaoji/schema";
 import { internalClient, internalHandler } from "@jiaoji/service-kit";
 import { Hono } from "hono";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createIdentityApi } from "../src/account/public";
-import { createApp } from "../src/app";
-import { createContactService } from "../src/contact-service";
-import { createEventApi } from "../src/events/public";
+import { createIdentityApi } from "@jiaoji/identity/account/public";
+import { createApp } from "@jiaoji/server";
+import { createContactService } from "@jiaoji/contact/main";
+import { createEventApi } from "../src/local/events";
 import { EVENT_INTERNAL, IDENTITY_INTERNAL } from "@jiaoji/schema";
 
 const origin = "https://jiaoji.test";

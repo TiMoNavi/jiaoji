@@ -1,33 +1,30 @@
-# 后端的三个 Node 进程（api、gateway、worker）共用一个镜像，启动命令不同。
-# 在仓库根目录构建：docker build -f apps/Dockerfile -t jiaoji-server .
-FROM node:24-alpine
+# 一个服务一个镜像：只装这个服务和它依赖的包。core、网关、worker 用同一份配方。
+# 在仓库根目录构建，例如：
+#   docker build -f apps/Dockerfile --build-arg APP=@jiaoji/match --build-arg APP_DIR=services/match \
+#     --build-arg APP_ENTRY=src/main.ts -t jiaoji-match .
+FROM node:24-alpine AS base
 WORKDIR /app
 RUN corepack enable
 
+# 按依赖关系裁出这个服务需要的那部分仓库
+FROM base AS prune
+ARG APP=@jiaoji/api
+RUN apk add --no-cache libc6-compat
+COPY . .
+RUN npx --yes turbo@2 prune "$APP" --docker
+
+FROM base
+ARG APP=@jiaoji/api
 # 先装依赖，源码变了不用重装
-COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
-COPY apps/api/package.json apps/api/
-COPY apps/gateway/package.json apps/gateway/
-COPY apps/worker/package.json apps/worker/
-COPY packages/db/package.json packages/db/
-COPY packages/policy/package.json packages/policy/
-COPY packages/schema/package.json packages/schema/
-COPY packages/service-kit/package.json packages/service-kit/
-RUN pnpm install --frozen-lockfile \
-  --filter @jiaoji/api... --filter @jiaoji/gateway... --filter @jiaoji/worker...
-
+COPY --from=prune /app/out/json/ ./
+RUN pnpm install --frozen-lockfile --filter "$APP..."
+COPY --from=prune /app/out/full/ ./
 COPY tsconfig.base.json ./
-COPY apps/api apps/api
-COPY apps/gateway apps/gateway
-COPY apps/worker apps/worker
-COPY packages/db packages/db
-COPY packages/policy packages/policy
-COPY packages/schema packages/schema
-COPY packages/service-kit packages/service-kit
-COPY skills skills
 
-ENV NODE_ENV=production
+ARG APP_DIR=apps/api
+ARG APP_ENTRY=src/index.ts
+ENV NODE_ENV=production APP_ENTRY=$APP_ENTRY
 USER node
-WORKDIR /app/apps/api
+WORKDIR /app/$APP_DIR
 # 直接用包里的 tsx，运行时不需要 pnpm 联网
-CMD ["node_modules/.bin/tsx", "src/index.ts"]
+CMD ["sh", "-c", "exec node_modules/.bin/tsx \"$APP_ENTRY\""]

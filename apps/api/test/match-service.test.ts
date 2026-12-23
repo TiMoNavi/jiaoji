@@ -15,15 +15,15 @@ import {
 import { internalClient, internalHandler } from "@jiaoji/service-kit";
 import { Hono } from "hono";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createIdentityApi } from "../src/account/public";
-import { createApp } from "../src/app";
-import { createEventApi } from "../src/events/public";
-import { createMatchData } from "../src/match/member-data";
-import { MemorySessions, createMatchService } from "../src/match/service";
-import { remoteMatchTools } from "../src/match/tools";
-import { coreSources, createMatchServiceApp } from "../src/match-service";
-import { createProfileModule } from "../src/profile";
-import { createProfileApi } from "../src/profile/public";
+import { createIdentityApi } from "@jiaoji/identity/account/public";
+import { createApp } from "@jiaoji/server";
+import { createEventApi } from "../src/local/events";
+import { createMatchData } from "@jiaoji/match/member-data";
+import { MemorySessions, createMatchService } from "@jiaoji/match/service";
+import { remoteMatchTools } from "@jiaoji/match/tools";
+import { coreSources, createMatchServiceApp } from "@jiaoji/match/main";
+import { createProfileModule } from "../src/local/profile";
+import { createProfileApi } from "../src/local/profile";
 import { fakeChat } from "./support/fake-match-chat";
 
 const origin = "https://jiaoji.test";

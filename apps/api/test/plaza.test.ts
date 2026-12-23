@@ -5,9 +5,9 @@ import { createTestDb } from "@jiaoji/db/testing";
 import { EventPhotos, EventPost, OwnedEvent, PostComment, PostPage } from "@jiaoji/schema";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createApp } from "../src/app";
-import { createEventModule } from "../src/events";
-import { createMemoryObjectStore } from "../src/storage";
+import { createApp } from "@jiaoji/server";
+import { createEventModule } from "../src/local/events";
+import { createMemoryObjectStore } from "@jiaoji/server";
 
 const origin = "https://jiaoji.test";
 let clockNow = new Date("2026-12-11T00:00:00Z");

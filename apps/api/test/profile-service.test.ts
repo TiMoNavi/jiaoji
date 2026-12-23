@@ -10,9 +10,9 @@ import { EVENT_INTERNAL, IDENTITY_INTERNAL, PROFILE_INTERNAL } from "@jiaoji/sch
 import { internalClient, internalHandler } from "@jiaoji/service-kit";
 import { Hono } from "hono";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createIdentityApi } from "../src/account/public";
-import { createEventApi } from "../src/events/public";
-import { createProfileServiceApp } from "../src/profile-service";
+import { createIdentityApi } from "@jiaoji/identity/account/public";
+import { createEventApi } from "../src/local/events";
+import { createProfileServiceApp } from "@jiaoji/profile/main";
 
 const token = "p".repeat(32);
 const origin = "http://web.test";

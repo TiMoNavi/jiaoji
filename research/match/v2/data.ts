@@ -5,8 +5,8 @@
  * 标注是“生成设定”：每个人是哪一类样例，在生成时就已确定，不由任何排序代码决定。
  * 另一家模型的裁判和 50 对人工抽检见 README，尚未完成。
  */
-import { MOTIVE_BLOCK } from "../../../apps/api/src/match/types";
-import type { CardFact, MatchCard } from "../../../apps/api/src/match/types";
+import { MOTIVE_BLOCK } from "../../../services/match/src/types";
+import type { CardFact, MatchCard } from "../../../services/match/src/types";
 import { randomSource } from "../data";
 import { fillerOffers, fillerPurposes, injections, needs, traitGroups } from "./needs";
 import type { NeedSpec } from "./needs";

@@ -47,33 +47,42 @@ importers:
       '@aws-sdk/client-s3':
         specifier: ^3.1189.0
         version: 3.1189.0
-      '@aws-sdk/s3-presigned-post':
-        specifier: ^3.1189.0
-        version: 3.1189.0
       '@hono/node-server':
         specifier: ^1.19.19
         version: 1.19.19(hono@4.13.24)
+      '@jiaoji/agent':
+        specifier: workspace:*
+        version: link:../../services/agent
+      '@jiaoji/contact':
+        specifier: workspace:*
+        version: link:../../services/contact
       '@jiaoji/db':
         specifier: workspace:*
         version: link:../../packages/db
-      '@jiaoji/policy':
+      '@jiaoji/event':
         specifier: workspace:*
-        version: link:../../packages/policy
+        version: link:../../services/event
+      '@jiaoji/identity':
+        specifier: workspace:*
+        version: link:../../services/identity
+      '@jiaoji/match':
+        specifier: workspace:*
+        version: link:../../services/match
+      '@jiaoji/material':
+        specifier: workspace:*
+        version: link:../../services/material
+      '@jiaoji/profile':
+        specifier: workspace:*
+        version: link:../../services/profile
       '@jiaoji/schema':
         specifier: workspace:*
         version: link:../../packages/schema
+      '@jiaoji/server':
+        specifier: workspace:*
+        version: link:../../packages/server
       '@jiaoji/service-kit':
         specifier: workspace:*
         version: link:../../packages/service-kit
-      '@modelcontextprotocol/sdk':
-        specifier: 1.32.2
-        version: 1.32.2(zod@4.6.7)
-      bullmq:
-        specifier: ^6.7.13
-        version: 6.7.13(ioredis@6.1.1)(redis@5.12.5(@opentelemetry/api@1.9.1))
-      cheerio:
-        specifier: ^1.2.0
-        version: 1.2.0
       drizzle-orm:
         specifier: 0.45.4
         version: 0.45.4(@electric-sql/pglite@0.3.16)(@opentelemetry/api@1.9.1)(postgres@3.4.11)
@@ -83,18 +92,6 @@ importers:
       ioredis:
         specifier: ^6.1.1
         version: 6.1.1
-      ipaddr.js:
-        specifier: ^2.5.0
-        version: 2.5.0
-      openid-client:
-        specifier: ^6.9.1
-        version: 6.9.1
-      pinyin-pro:
-        specifier: 3.27.0
-        version: 3.27.0
-      redis:
-        specifier: ^5.12.5
-        version: 5.12.5(@opentelemetry/api@1.9.1)
       zod:
         specifier: ~4.6.7
         version: 4.6.7
@@ -212,6 +209,12 @@ importers:
       '@jiaoji/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@jiaoji/identity':
+        specifier: workspace:*
+        version: link:../../services/identity
+      '@jiaoji/material':
+        specifier: workspace:*
+        version: link:../../services/material
       '@jiaoji/schema':
         specifier: workspace:*
         version: link:../../packages/schema
@@ -370,6 +373,34 @@ importers:
         specifier: ^4.1.12
         version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@24.19.5)(msw@2.15.0(@types/node@24.19.5)(typescript@6.0.3))(vite@8.4.2(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15))
 
+  packages/server:
+    dependencies:
+      '@aws-sdk/client-s3':
+        specifier: ^3.1189.0
+        version: 3.1189.0
+      '@jiaoji/policy':
+        specifier: workspace:*
+        version: link:../policy
+      '@jiaoji/schema':
+        specifier: workspace:*
+        version: link:../schema
+      '@jiaoji/service-kit':
+        specifier: workspace:*
+        version: link:../service-kit
+      '@modelcontextprotocol/sdk':
+        specifier: 1.32.2
+        version: 1.32.2(zod@4.6.7)
+      hono:
+        specifier: ^4.13.24
+        version: 4.13.24
+      zod:
+        specifier: ~4.6.7
+        version: 4.6.7
+    devDependencies:
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+
   packages/service-kit:
     dependencies:
       '@jiaoji/db':
@@ -425,6 +456,283 @@ importers:
       '@types/react':
         specifier: ^19.2.0
         version: 19.3.3
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+
+  services/agent:
+    dependencies:
+      '@hono/node-server':
+        specifier: ^1.19.19
+        version: 1.19.19(hono@4.13.24)
+      '@jiaoji/db':
+        specifier: workspace:*
+        version: link:../../packages/db
+      '@jiaoji/schema':
+        specifier: workspace:*
+        version: link:../../packages/schema
+      '@jiaoji/server':
+        specifier: workspace:*
+        version: link:../../packages/server
+      '@jiaoji/service-kit':
+        specifier: workspace:*
+        version: link:../../packages/service-kit
+      '@modelcontextprotocol/sdk':
+        specifier: 1.32.2
+        version: 1.32.2(zod@4.6.7)
+      drizzle-orm:
+        specifier: 0.45.4
+        version: 0.45.4(@electric-sql/pglite@0.3.16)(@opentelemetry/api@1.9.1)(postgres@3.4.11)
+      hono:
+        specifier: ^4.13.24
+        version: 4.13.24
+      ioredis:
+        specifier: ^6.1.1
+        version: 6.1.1
+      redis:
+        specifier: ^5.12.5
+        version: 5.12.5(@opentelemetry/api@1.9.1)
+    devDependencies:
+      tsx:
+        specifier: ^4.23.15
+        version: 4.23.15
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+
+  services/contact:
+    dependencies:
+      '@hono/node-server':
+        specifier: ^1.19.19
+        version: 1.19.19(hono@4.13.24)
+      '@jiaoji/db':
+        specifier: workspace:*
+        version: link:../../packages/db
+      '@jiaoji/schema':
+        specifier: workspace:*
+        version: link:../../packages/schema
+      '@jiaoji/server':
+        specifier: workspace:*
+        version: link:../../packages/server
+      '@jiaoji/service-kit':
+        specifier: workspace:*
+        version: link:../../packages/service-kit
+      drizzle-orm:
+        specifier: 0.45.4
+        version: 0.45.4(@electric-sql/pglite@0.3.16)(@opentelemetry/api@1.9.1)(postgres@3.4.11)
+      hono:
+        specifier: ^4.13.24
+        version: 4.13.24
+      ioredis:
+        specifier: ^6.1.1
+        version: 6.1.1
+      zod:
+        specifier: ~4.6.7
+        version: 4.6.7
+    devDependencies:
+      tsx:
+        specifier: ^4.23.15
+        version: 4.23.15
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+
+  services/event:
+    dependencies:
+      '@hono/node-server':
+        specifier: ^1.19.19
+        version: 1.19.19(hono@4.13.24)
+      '@jiaoji/db':
+        specifier: workspace:*
+        version: link:../../packages/db
+      '@jiaoji/schema':
+        specifier: workspace:*
+        version: link:../../packages/schema
+      '@jiaoji/server':
+        specifier: workspace:*
+        version: link:../../packages/server
+      '@jiaoji/service-kit':
+        specifier: workspace:*
+        version: link:../../packages/service-kit
+      drizzle-orm:
+        specifier: 0.45.4
+        version: 0.45.4(@electric-sql/pglite@0.3.16)(@opentelemetry/api@1.9.1)(postgres@3.4.11)
+      hono:
+        specifier: ^4.13.24
+        version: 4.13.24
+      ioredis:
+        specifier: ^6.1.1
+        version: 6.1.1
+      zod:
+        specifier: ~4.6.7
+        version: 4.6.7
+    devDependencies:
+      tsx:
+        specifier: ^4.23.15
+        version: 4.23.15
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+
+  services/identity:
+    dependencies:
+      '@hono/node-server':
+        specifier: ^1.19.19
+        version: 1.19.19(hono@4.13.24)
+      '@jiaoji/db':
+        specifier: workspace:*
+        version: link:../../packages/db
+      '@jiaoji/schema':
+        specifier: workspace:*
+        version: link:../../packages/schema
+      '@jiaoji/server':
+        specifier: workspace:*
+        version: link:../../packages/server
+      '@jiaoji/service-kit':
+        specifier: workspace:*
+        version: link:../../packages/service-kit
+      drizzle-orm:
+        specifier: 0.45.4
+        version: 0.45.4(@electric-sql/pglite@0.3.16)(@opentelemetry/api@1.9.1)(postgres@3.4.11)
+      hono:
+        specifier: ^4.13.24
+        version: 4.13.24
+      ioredis:
+        specifier: ^6.1.1
+        version: 6.1.1
+      openid-client:
+        specifier: ^6.9.1
+        version: 6.9.1
+      pinyin-pro:
+        specifier: 3.27.0
+        version: 3.27.0
+    devDependencies:
+      tsx:
+        specifier: ^4.23.15
+        version: 4.23.15
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+
+  services/match:
+    dependencies:
+      '@hono/node-server':
+        specifier: ^1.19.19
+        version: 1.19.19(hono@4.13.24)
+      '@jiaoji/policy':
+        specifier: workspace:*
+        version: link:../../packages/policy
+      '@jiaoji/schema':
+        specifier: workspace:*
+        version: link:../../packages/schema
+      '@jiaoji/server':
+        specifier: workspace:*
+        version: link:../../packages/server
+      '@jiaoji/service-kit':
+        specifier: workspace:*
+        version: link:../../packages/service-kit
+      redis:
+        specifier: ^5.12.5
+        version: 5.12.5(@opentelemetry/api@1.9.1)
+      zod:
+        specifier: ~4.6.7
+        version: 4.6.7
+    devDependencies:
+      tsx:
+        specifier: ^4.23.15
+        version: 4.23.15
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+
+  services/material:
+    dependencies:
+      '@aws-sdk/client-s3':
+        specifier: ^3.1189.0
+        version: 3.1189.0
+      '@aws-sdk/s3-presigned-post':
+        specifier: ^3.1189.0
+        version: 3.1189.0
+      '@hono/node-server':
+        specifier: ^1.19.19
+        version: 1.19.19(hono@4.13.24)
+      '@jiaoji/db':
+        specifier: workspace:*
+        version: link:../../packages/db
+      '@jiaoji/policy':
+        specifier: workspace:*
+        version: link:../../packages/policy
+      '@jiaoji/schema':
+        specifier: workspace:*
+        version: link:../../packages/schema
+      '@jiaoji/server':
+        specifier: workspace:*
+        version: link:../../packages/server
+      '@jiaoji/service-kit':
+        specifier: workspace:*
+        version: link:../../packages/service-kit
+      bullmq:
+        specifier: ^6.7.13
+        version: 6.7.13(ioredis@6.1.1)(redis@5.12.5(@opentelemetry/api@1.9.1))
+      cheerio:
+        specifier: ^1.2.0
+        version: 1.2.0
+      drizzle-orm:
+        specifier: 0.45.4
+        version: 0.45.4(@electric-sql/pglite@0.3.16)(@opentelemetry/api@1.9.1)(postgres@3.4.11)
+      ioredis:
+        specifier: ^6.1.1
+        version: 6.1.1
+      ipaddr.js:
+        specifier: ^2.5.0
+        version: 2.5.0
+      zod:
+        specifier: ~4.6.7
+        version: 4.6.7
+    devDependencies:
+      tsx:
+        specifier: ^4.23.15
+        version: 4.23.15
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+
+  services/profile:
+    dependencies:
+      '@hono/node-server':
+        specifier: ^1.19.19
+        version: 1.19.19(hono@4.13.24)
+      '@jiaoji/db':
+        specifier: workspace:*
+        version: link:../../packages/db
+      '@jiaoji/policy':
+        specifier: workspace:*
+        version: link:../../packages/policy
+      '@jiaoji/schema':
+        specifier: workspace:*
+        version: link:../../packages/schema
+      '@jiaoji/server':
+        specifier: workspace:*
+        version: link:../../packages/server
+      '@jiaoji/service-kit':
+        specifier: workspace:*
+        version: link:../../packages/service-kit
+      drizzle-orm:
+        specifier: 0.45.4
+        version: 0.45.4(@electric-sql/pglite@0.3.16)(@opentelemetry/api@1.9.1)(postgres@3.4.11)
+      hono:
+        specifier: ^4.13.24
+        version: 4.13.24
+      ioredis:
+        specifier: ^6.1.1
+        version: 6.1.1
+      zod:
+        specifier: ~4.6.7
+        version: 4.6.7
+    devDependencies:
+      tsx:
+        specifier: ^4.23.15
+        version: 4.23.15
       typescript:
         specifier: ~6.0.3
         version: 6.0.3

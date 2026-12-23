@@ -13,9 +13,9 @@ import { createTestDb } from "@jiaoji/db/testing";
 import { EMPTY_EVENT_INFO } from "@jiaoji/schema";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createApp } from "../src/app";
-import { createContactModule } from "../src/contacts";
-import { createSealer } from "../src/shared/seal";
+import { createApp } from "@jiaoji/server";
+import { createContactModule } from "../src/local/contacts";
+import { createSealer } from "@jiaoji/contact/seal";
 
 const origin = "https://jiaoji.test";
 

@@ -1,15 +1,15 @@
 /**
  * 评测用的模型装配与词面召回（任务 41 · 真实模型评测）。
- * 模型实现在 apps/api/src/match/models.ts（线上和评测共用同一份提示词），这里只接上带缓存和预算的客户端。
+ * 模型实现在 services/match/src/models.ts（线上和评测共用同一份提示词），这里只接上带缓存和预算的客户端。
  */
 import {
   answerFromCards,
   createMatchModels,
   createPresenter,
-} from "../../../apps/api/src/match/models";
-import type { AnswerInput } from "../../../apps/api/src/match/models";
-import type { MatchModels, Recall } from "../../../apps/api/src/match/pipeline";
-import type { MatchCard } from "../../../apps/api/src/match/types";
+} from "../../../services/match/src/models";
+import type { AnswerInput } from "../../../services/match/src/models";
+import type { MatchModels, Recall } from "../../../services/match/src/pipeline";
+import type { MatchCard } from "../../../services/match/src/types";
 import { similarity } from "../v2/baseline";
 import { chat } from "./llm";
 

@@ -10,8 +10,8 @@ import { EVENT_INTERNAL, IDENTITY_INTERNAL, TOOL_INTERNAL } from "@jiaoji/schema
 import { internalClient, internalHandler } from "@jiaoji/service-kit";
 import { Hono } from "hono";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createIdentityApi } from "../src/account/public";
-import { createEventServiceApp } from "../src/event-service";
+import { createIdentityApi } from "@jiaoji/identity/account/public";
+import { createEventServiceApp } from "@jiaoji/event/main";
 
 const token = "e".repeat(32);
 const origin = "http://web.test";

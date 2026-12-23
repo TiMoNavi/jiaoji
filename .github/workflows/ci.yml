@@ -74,3 +74,25 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm e2e
+
+  # 每个服务的镜像都要能构建，并且启动时找得到全部代码
+  images:
+    name: images
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: build
+        run: |
+          sh infra/gen-env.sh
+          docker compose -f infra/compose.yaml --env-file infra/.env --profile app --profile split build migrate api gateway worker identity event material contact profile match agent
+      - name: start without configuration
+        run: |
+          # 没给任何配置：服务应当报缺配置或正常监听，而不是找不到模块
+          for image in server gateway worker identity event material contact profile match agent; do
+            output=$(timeout 20 docker run --rm "jiaoji-$image:dev" 2>&1) || true
+            echo "== $image"; echo "$output" | head -20
+            if echo "$output" | grep -qE "ERR_MODULE_NOT_FOUND|Cannot find (module|package)|SyntaxError|does not provide an export"; then
+              exit 1
+            fi
+          done

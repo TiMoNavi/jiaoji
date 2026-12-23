@@ -1,9 +1,17 @@
 import { Worker } from "bullmq";
 import Redis from "ioredis";
-import { createMaterialRuntimeFromEnv, MATERIAL_QUEUE } from "../../../api/src/materials";
+import { createDb } from "@jiaoji/db";
+import { createIdentityApi } from "@jiaoji/identity/account/public";
+import { createMaterialRuntime, MATERIAL_QUEUE } from "@jiaoji/material";
 
 export function startMaterialWorker(env: NodeJS.ProcessEnv = process.env) {
-  const { service, queue, redis, connection, client } = createMaterialRuntimeFromEnv(env);
+  const { db, client } = createDb(env.DATABASE_URL);
+  const { service, queue, redis, connection } = createMaterialRuntime(
+    db,
+    env,
+    undefined,
+    createIdentityApi(db),
+  );
   const workerRedis = new Redis({ ...connection, maxRetriesPerRequest: null });
   workerRedis.on("error", () => console.warn("材料任务 Redis 暂不可用"));
   const worker = new Worker<{ id: string }>(MATERIAL_QUEUE, (job) => service.process(job.data), {

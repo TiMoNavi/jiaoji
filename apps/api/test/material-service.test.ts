@@ -10,9 +10,9 @@ import { IDENTITY_INTERNAL, MATERIAL_INTERNAL } from "@jiaoji/schema";
 import { internalClient, internalHandler } from "@jiaoji/service-kit";
 import { Hono } from "hono";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createIdentityApi } from "../src/account/public";
-import { createMaterialService, createMaterialAgentTools } from "../src/materials";
-import { createMaterialServiceApp, identityClient } from "../src/material-service";
+import { createIdentityApi } from "@jiaoji/identity/account/public";
+import { createMaterialService, createMaterialAgentTools } from "@jiaoji/material";
+import { createMaterialServiceApp, identityClient } from "@jiaoji/material/main";
 
 const origin = "https://jiaoji.test";
 const token = "t".repeat(32);

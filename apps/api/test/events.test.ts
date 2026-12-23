@@ -13,9 +13,10 @@ import {
 import type { EventEdit } from "@jiaoji/schema";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createApp } from "../src/app";
-import { createEventModule, createModelDrafter } from "../src/events";
-import { createMemoryObjectStore } from "../src/storage";
+import { createApp } from "@jiaoji/server";
+import { createEventModule } from "../src/local/events";
+import { createModelDrafter } from "@jiaoji/event";
+import { createMemoryObjectStore } from "@jiaoji/server";
 
 const origin = "https://jiaoji.test";
 const now = new Date("2026-12-11T00:00:00Z");

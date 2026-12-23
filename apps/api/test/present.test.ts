@@ -6,8 +6,8 @@ import {
   summaryLine,
   templatePresentation,
   verifyPresentation,
-} from "../src/match";
-import type { Archetype, CardFact, MatchCard, Pick } from "../src/match";
+} from "@jiaoji/match";
+import type { Archetype, CardFact, MatchCard, Pick } from "@jiaoji/match";
 
 const facts: CardFact[] = [
   {

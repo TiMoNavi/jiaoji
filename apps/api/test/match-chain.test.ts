@@ -1,16 +1,16 @@
 import { ProfileData, UiDirective } from "@jiaoji/schema";
 import { describe, expect, it } from "vitest";
-import { createApp } from "../src/app";
+import { createApp } from "@jiaoji/server";
 import {
   MemorySessions,
   createMatchModule,
   createMatchService,
   createMatchTools,
   createSeedMatchData,
-} from "../src/match";
-import type { ChatRequest } from "../src/match";
-import { createUiTools } from "../src/mcp/ui";
-import type { AgentTool, Delegation, ToolContext } from "../src/mcp/gateway";
+} from "@jiaoji/match";
+import type { ChatRequest } from "@jiaoji/match";
+import { createUiTools } from "@jiaoji/agent/ui";
+import { type AgentTool, type Delegation, type ToolContext } from "@jiaoji/server";
 import { fakeChat } from "./support/fake-match-chat";
 
 const ids = {
@@ -455,7 +455,7 @@ describe("找人接入主链路：REST 详情", () => {
 describe("找人接入主链路：经过 MCP 网关", () => {
   it("委派有效时，match_find 的卡片作为 ui.directive 进入这一轮的事件流；无委派被拒绝", async () => {
     const { tools } = setup();
-    const { createGateway, delegate } = await import("../src/mcp/gateway");
+    const { createGateway, delegate } = await import("@jiaoji/agent/gateway");
     const store = new Map<string, string>();
     const events: { type: string; data: Record<string, unknown> }[] = [];
     const redis = {

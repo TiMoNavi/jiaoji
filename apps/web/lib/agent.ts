@@ -2,7 +2,7 @@
 
 /**
  * 和 AI 对话：发一轮、读实时流，把事件整理成对话里的条目（我说的、AI 说的、工具卡片、选项卡）。
- * 接口见 apps/api/src/agent（任务 10）：POST /api/conversations/{id}/turns 返回 SSE，事件格式见 @jiaoji/schema 的 sse.ts。
+ * 接口见 services/agent/src（任务 10）：POST /api/conversations/{id}/turns 返回 SSE，事件格式见 @jiaoji/schema 的 sse.ts。
  *
  * 一个模块（办活动、画像、找人）在一个账号下对应一段对话，条目存在本机，刷新页面后接着聊；
  * 服务端有完整历史，但还没有读历史的接口，所以界面上的记录以本机为准。

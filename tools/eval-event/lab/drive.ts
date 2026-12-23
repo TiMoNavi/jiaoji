@@ -7,8 +7,8 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import { createDb } from "../../../packages/db/src/index";
-import { createEventService } from "../../../apps/api/src/events/service";
-import { createEventTools } from "../../../apps/api/src/events/tools";
+import { createEventService } from "../../../apps/api/src/local/events";
+import { createEventTools } from "../../../apps/api/src/local/events";
 import { EventDraftView } from "../../../packages/schema/src/index";
 import { renderCards } from "../ask-tool";
 import { cases } from "../cases";

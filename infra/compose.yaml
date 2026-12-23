@@ -142,7 +142,10 @@ services:
   # 把 API_ORIGIN 指到网关 http://127.0.0.1:4200。
 
   migrate:
-    build: { context: .., dockerfile: apps/Dockerfile }
+    build:
+      context: ..
+      dockerfile: apps/Dockerfile
+      args: { APP: "@jiaoji/api", APP_DIR: apps/api, APP_ENTRY: src/index.ts }
     image: jiaoji-server:dev
     profiles: [app]
     depends_on:
@@ -162,6 +165,10 @@ services:
       REDIS_URL: redis://redis:6379
 
   api:
+    build:
+      context: ..
+      dockerfile: apps/Dockerfile
+      args: { APP: "@jiaoji/api", APP_DIR: apps/api, APP_ENTRY: src/index.ts }
     image: jiaoji-server:dev
     profiles: [app]
     restart: on-failure
@@ -192,7 +199,11 @@ services:
   # 活动单独成服务（APP_EVENT_SERVICE_URL=http://event:4008）。要和对话服务一起拆；
   # 广场图片和海报用对象存储的 S3_* 配置。
   event:
-    image: jiaoji-server:dev
+    build:
+      context: ..
+      dockerfile: apps/Dockerfile
+      args: { APP: "@jiaoji/event", APP_DIR: services/event, APP_ENTRY: src/main.ts }
+    image: jiaoji-event:dev
     profiles: [split]
     restart: on-failure
     depends_on:
@@ -201,7 +212,6 @@ services:
     env_file:
       - path: ./.env
         required: false
-    command: ["node_modules/.bin/tsx", "src/event-service.ts"]
     environment:
       DATABASE_URL: ${APP_EVENT_DATABASE_URL:-postgres://jiaoji_event_app:${DB_PASSWORD_EVENT:-}@postgres:5432/${POSTGRES_DB}}
       CONTACT_ENCRYPTION_KEY: ""
@@ -216,7 +226,11 @@ services:
   # 账号单独成服务（APP_IDENTITY_SERVICE_URL=http://identity:4002）。Logto 配置从 .env 读；
   # 前端的 API_ORIGIN 要指到网关。数据库账号见 .env 的 DB_PASSWORD_IDENTITY。
   identity:
-    image: jiaoji-server:dev
+    build:
+      context: ..
+      dockerfile: apps/Dockerfile
+      args: { APP: "@jiaoji/identity", APP_DIR: services/identity, APP_ENTRY: src/main.ts }
+    image: jiaoji-identity:dev
     profiles: [split]
     restart: on-failure
     depends_on:
@@ -225,7 +239,6 @@ services:
     env_file:
       - path: ./.env
         required: false
-    command: ["node_modules/.bin/tsx", "src/identity-service.ts"]
     environment:
       DATABASE_URL: ${APP_IDENTITY_DATABASE_URL:-postgres://jiaoji_identity_app:${DB_PASSWORD_IDENTITY:-}@postgres:5432/${POSTGRES_DB}}
       CONTACT_ENCRYPTION_KEY: ""
@@ -239,7 +252,11 @@ services:
   # 需要 .env 里有 INTERNAL_SERVICE_TOKEN（至少 32 个字符）。拆开部署的服务各用自己的数据库账号：
   # .env 里给 DB_PASSWORD_<服务>，migrate 会建出 jiaoji_<服务>_app。
   contact:
-    image: jiaoji-server:dev
+    build:
+      context: ..
+      dockerfile: apps/Dockerfile
+      args: { APP: "@jiaoji/contact", APP_DIR: services/contact, APP_ENTRY: src/main.ts }
+    image: jiaoji-contact:dev
     profiles: [split]
     restart: on-failure
     depends_on:
@@ -248,7 +265,6 @@ services:
     env_file:
       - path: ./.env
         required: false
-    command: ["node_modules/.bin/tsx", "src/contact-service.ts"]
     environment:
       DATABASE_URL: ${APP_CONTACT_DATABASE_URL:-postgres://jiaoji_contact_app:${DB_PASSWORD_CONTACT:-}@postgres:5432/${POSTGRES_DB}}
       REDIS_URL: redis://redis:6379
@@ -260,7 +276,11 @@ services:
   # 材料单独成服务（APP_MATERIAL_SERVICE_URL=http://material:4004），同样走 split profile。
   # 数据库账号见 .env 的 DB_PASSWORD_MATERIAL。
   material:
-    image: jiaoji-server:dev
+    build:
+      context: ..
+      dockerfile: apps/Dockerfile
+      args: { APP: "@jiaoji/material", APP_DIR: services/material, APP_ENTRY: src/main.ts }
+    image: jiaoji-material:dev
     profiles: [split]
     restart: on-failure
     depends_on:
@@ -269,7 +289,6 @@ services:
     env_file:
       - path: ./.env
         required: false
-    command: ["node_modules/.bin/tsx", "src/material-service.ts"]
     environment:
       DATABASE_URL: ${APP_MATERIAL_DATABASE_URL:-postgres://jiaoji_material_app:${DB_PASSWORD_MATERIAL:-}@postgres:5432/${POSTGRES_DB}}
       REDIS_URL: redis://redis:6379
@@ -284,7 +303,11 @@ services:
   # 推荐单独成服务（APP_MATCH_SERVICE_URL=http://match:4005），需要 DEEPSEEK_API_KEY。
   # 它不连数据库，这里把 .env 带进来的库地址和密钥清掉。
   match:
-    image: jiaoji-server:dev
+    build:
+      context: ..
+      dockerfile: apps/Dockerfile
+      args: { APP: "@jiaoji/match", APP_DIR: services/match, APP_ENTRY: src/main.ts }
+    image: jiaoji-match:dev
     profiles: [split]
     restart: on-failure
     depends_on:
@@ -292,7 +315,6 @@ services:
     env_file:
       - path: ./.env
         required: false
-    command: ["node_modules/.bin/tsx", "src/match-service.ts"]
     environment:
       DATABASE_URL: ""
       CONTACT_ENCRYPTION_KEY: ""
@@ -306,7 +328,11 @@ services:
   # 对话单独成服务（APP_AGENT_SERVICE_URL=http://agent:4006）。LibreChat 的 MCP 地址也要指到它：
   # 生成运行配置时设 JIAOJI_MCP_AUTHORITY。数据库账号见 .env 的 DB_PASSWORD_AGENT。
   agent:
-    image: jiaoji-server:dev
+    build:
+      context: ..
+      dockerfile: apps/Dockerfile
+      args: { APP: "@jiaoji/agent", APP_DIR: services/agent, APP_ENTRY: src/main.ts }
+    image: jiaoji-agent:dev
     profiles: [split]
     restart: on-failure
     depends_on:
@@ -315,7 +341,6 @@ services:
     env_file:
       - path: ./.env
         required: false
-    command: ["node_modules/.bin/tsx", "src/agent-service.ts"]
     environment:
       DATABASE_URL: ${APP_AGENT_DATABASE_URL:-postgres://jiaoji_agent_app:${DB_PASSWORD_AGENT:-}@postgres:5432/${POSTGRES_DB}}
       CONTACT_ENCRYPTION_KEY: ""
@@ -331,7 +356,11 @@ services:
   # 画像单独成服务（APP_PROFILE_SERVICE_URL=http://profile:4007）。要和联系方式、材料、对话服务
   # 一起拆开部署。数据库账号见 .env 的 DB_PASSWORD_PROFILE。
   profile:
-    image: jiaoji-server:dev
+    build:
+      context: ..
+      dockerfile: apps/Dockerfile
+      args: { APP: "@jiaoji/profile", APP_DIR: services/profile, APP_ENTRY: src/main.ts }
+    image: jiaoji-profile:dev
     profiles: [split]
     restart: on-failure
     depends_on:
@@ -340,7 +369,6 @@ services:
     env_file:
       - path: ./.env
         required: false
-    command: ["node_modules/.bin/tsx", "src/profile-service.ts"]
     environment:
       DATABASE_URL: ${APP_PROFILE_DATABASE_URL:-postgres://jiaoji_profile_app:${DB_PASSWORD_PROFILE:-}@postgres:5432/${POSTGRES_DB}}
       CONTACT_ENCRYPTION_KEY: ""
@@ -355,12 +383,14 @@ services:
     ports: ["127.0.0.1:${PROFILE_PORT:-4007}:4007"]
 
   gateway:
-    image: jiaoji-server:dev
+    build:
+      context: ..
+      dockerfile: apps/Dockerfile
+      args: { APP: "@jiaoji/gateway", APP_DIR: apps/gateway, APP_ENTRY: src/index.ts }
+    image: jiaoji-gateway:dev
     profiles: [app]
     restart: on-failure
     depends_on: [api]
-    working_dir: /app/apps/gateway
-    command: ["node_modules/.bin/tsx", "src/index.ts"]
     environment:
       GATEWAY_HOST: 0.0.0.0
       UPSTREAM_CORE: http://api:4000
@@ -375,7 +405,11 @@ services:
     ports: ["127.0.0.1:${GATEWAY_PORT:-4200}:4200"]
 
   worker:
-    image: jiaoji-server:dev
+    build:
+      context: ..
+      dockerfile: apps/Dockerfile
+      args: { APP: "@jiaoji/worker", APP_DIR: apps/worker, APP_ENTRY: src/index.ts }
+    image: jiaoji-worker:dev
     profiles: [app]
     restart: on-failure
     depends_on:
@@ -384,8 +418,6 @@ services:
     env_file:
       - path: ./.env
         required: false
-    working_dir: /app/apps/worker
-    command: ["node_modules/.bin/tsx", "src/index.ts"]
     environment:
       <<: *app-env
       S3_ENDPOINT: http://storage:9000
@@ -499,6 +531,14 @@ services:
       - ../tools/eval-event:/app/tools/eval-event
       - ../apps/api/src:/app/apps/api/src:ro
       - ../apps/api/test:/app/apps/api/test:ro
+      - ../services/identity/src:/app/services/identity/src:ro
+      - ../services/event/src:/app/services/event/src:ro
+      - ../services/material/src:/app/services/material/src:ro
+      - ../services/contact/src:/app/services/contact/src:ro
+      - ../services/profile/src:/app/services/profile/src:ro
+      - ../services/match/src:/app/services/match/src:ro
+      - ../services/agent/src:/app/services/agent/src:ro
+      - ../packages/server/src:/app/packages/server/src:ro
       - ../packages/schema/src:/app/packages/schema/src:ro
       - ../skills:/app/skills:ro
     ports: ["127.0.0.1:${EVLAB_API_PORT:-4100}:4100"]

@@ -15,14 +15,14 @@
  */
 import { readFileSync } from "node:fs";
 import { createInterface } from "node:readline/promises";
-import { InMemoryExposure } from "../../../apps/api/src/match/exposure";
-import { find } from "../../../apps/api/src/match/pipeline";
-import type { MatchModels } from "../../../apps/api/src/match/pipeline";
-import { coverage, present, summaryLine } from "../../../apps/api/src/match/present";
-import type { Presentation } from "../../../apps/api/src/match/present";
-import { RecallIndex, hybridRecall } from "../../../apps/api/src/match/recall";
-import { redactForModel } from "../../../apps/api/src/match/safety";
-import type { Archetype, CardFact, MatchCard, Pick } from "../../../apps/api/src/match/types";
+import { InMemoryExposure } from "../../../services/match/src/exposure";
+import { find } from "../../../services/match/src/pipeline";
+import type { MatchModels } from "../../../services/match/src/pipeline";
+import { coverage, present, summaryLine } from "../../../services/match/src/present";
+import type { Presentation } from "../../../services/match/src/present";
+import { RecallIndex, hybridRecall } from "../../../services/match/src/recall";
+import { redactForModel } from "../../../services/match/src/safety";
+import type { Archetype, CardFact, MatchCard, Pick } from "../../../services/match/src/types";
 import { readConcepts } from "./concepts";
 import { chat, extractJson, usageSummary } from "./llm";
 import { loadReal } from "./load";

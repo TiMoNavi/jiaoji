@@ -1,14 +1,15 @@
-import { createConversations, type Conversations } from "../agent/public";
+import { type Conversations } from "@jiaoji/server";
+import { createConversations } from "@jiaoji/agent/public";
 
 import type { Db } from "@jiaoji/db";
 import { Uuid } from "@jiaoji/schema";
 
 import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
-import { AppError } from "../app";
-import type { ApiModule } from "../app";
-import type { MaterialService } from "../materials/public";
-import type { AgentTool } from "../mcp/gateway";
+import { AppError } from "@jiaoji/server";
+import type { ApiModule } from "@jiaoji/server";
+import type { MaterialService } from "@jiaoji/material/public";
+import { type AgentTool } from "@jiaoji/server";
 import type { createMeModule, MeAuthentication } from "./index";
 
 const selection = z.object({ material_id: Uuid, conversation_id: Uuid }).strict();

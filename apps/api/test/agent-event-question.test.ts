@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isEventFactQuestion } from "../src/agent/event-question";
+import { isEventFactQuestion } from "@jiaoji/agent/event-question";
 
 describe("event fact question detection", () => {
   it.each([

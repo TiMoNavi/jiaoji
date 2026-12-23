@@ -1,0 +1,31 @@
+{
+  "name": "@jiaoji/contact",
+  "version": "0.1.0",
+  "private": true,
+  "description": "联系方式与交换请求（13 第 3 节）。",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./*": "./src/*.ts"
+  },
+  "scripts": {
+    "dev": "tsx watch src/main.ts",
+    "start": "tsx src/main.ts",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@hono/node-server": "^1.19.19",
+    "@jiaoji/db": "workspace:*",
+    "@jiaoji/schema": "workspace:*",
+    "@jiaoji/server": "workspace:*",
+    "@jiaoji/service-kit": "workspace:*",
+    "drizzle-orm": "0.45.4",
+    "hono": "^4.13.24",
+    "ioredis": "^6.1.1",
+    "zod": "~4.6.7"
+  },
+  "devDependencies": {
+    "tsx": "^4.23.15",
+    "typescript": "~6.0.3"
+  }
+}
