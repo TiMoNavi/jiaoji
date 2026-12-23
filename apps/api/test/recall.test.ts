@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { RecallIndex, fuse, hybridRecall, tokenize } from "../src/match";
-import type { CardFact, Intent, MatchCard } from "../src/match";
+import { RecallIndex, fuse, hybridRecall, tokenize } from "@jiaoji/match";
+import type { CardFact, Intent, MatchCard } from "@jiaoji/match";
 
 const fact = (id: string, role: CardFact["role"], text: string): CardFact => ({
   id,

@@ -5,12 +5,12 @@
 import type { Db } from "@jiaoji/db";
 import { createConsumer, type EventTx } from "@jiaoji/service-kit";
 import type { Redis } from "ioredis";
-import { eraseIdentity, isDeleting } from "./account/public";
-import { eraseConversations } from "./agent/public";
-import { eraseContacts } from "./contacts/public";
-import { eraseEventContent } from "./events/public";
-import { eraseMaterials } from "./materials/public";
-import { eraseProfile } from "./profile/public";
+import { eraseIdentity, isDeleting } from "@jiaoji/identity/account/public";
+import { eraseConversations } from "@jiaoji/agent/public";
+import { eraseContacts } from "@jiaoji/contact/public";
+import { eraseEventContent } from "@jiaoji/event/public";
+import { eraseMaterials } from "@jiaoji/material/public";
+import { eraseProfile } from "@jiaoji/profile/public";
 import type { ServiceName } from "./services";
 
 export interface ErasureStorage {

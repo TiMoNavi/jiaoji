@@ -13,10 +13,11 @@ import type { Db } from "@jiaoji/db";
  * - 14–17 周岁（决定 D5）：不能设“所有人可见”，头像、主页和联系方式只对同一场活动的人开放。
  * - 画像快照是画像服务（任务 21）接入前的过渡：本人点“发布”才存，写入前把正文里的联系方式换成占位符。
  */
-import { createContactApi } from "../contacts/public";
-import { createIdentityApi, type UserCard } from "../account/public";
-import { createProfileApi } from "../profile/public";
-import { createMembershipReader } from "../events/public";
+import { createContactApi } from "@jiaoji/contact/public";
+import { type UserCard } from "@jiaoji/server";
+import { createIdentityApi } from "@jiaoji/identity/account/public";
+import { createProfileApi } from "../local/profile";
+import { createMembershipReader } from "@jiaoji/event/public";
 import {
   ContactInput,
   DisplayNameInput,
@@ -30,8 +31,8 @@ import type { MyHome, PublicProfile } from "@jiaoji/schema";
 import type { Context, Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
-import { AppError } from "../app";
-import type { ApiModule } from "../app";
+import { AppError } from "@jiaoji/server";
+import type { ApiModule } from "@jiaoji/server";
 
 export type MeAuthentication = (request: Request) => Promise<string | null>;
 

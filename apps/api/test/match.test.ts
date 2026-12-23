@@ -11,7 +11,7 @@ import {
   renderCandidates,
   selectPicks,
   verifyJudgment,
-} from "../src/match";
+} from "@jiaoji/match";
 import type {
   Archetype,
   CardFact,
@@ -22,7 +22,7 @@ import type {
   MatchModels,
   Recall,
   Verified,
-} from "../src/match";
+} from "@jiaoji/match";
 
 const fact = (id: string, role: CardFact["role"], text = id, block = "offers"): CardFact => ({
   id,

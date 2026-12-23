@@ -1,0 +1,185 @@
+/**
+ * contact 对外开放的接口（13 第 4 节）。联系方式的明文只给本人，或按受众给访问者；
+ * 推荐链路没有理由使用这里的任何东西。
+ */
+import type { CONTACT_INTERNAL, InternalApi } from "@jiaoji/schema";
+import {
+  contactAccessLog,
+  contactChannels,
+  contactGrants,
+  contactQrCodes,
+  type Db,
+} from "@jiaoji/db";
+import type { ContactAudience, ContactInput, ContactKind } from "@jiaoji/schema";
+import { createSealer } from "./seal";
+import { and, asc, eq, or } from "drizzle-orm";
+
+export function createConnectionReader(db: Pick<Db, "select">) {
+  return {
+    /** 两人是否已经交换过联系方式 */
+    async connected(a: string, b: string): Promise<boolean> {
+      const [hit] = await db
+        .select({ id: contactGrants.id })
+        .from(contactGrants)
+        .where(
+          and(
+            eq(contactGrants.status, "accepted"),
+            or(
+              and(eq(contactGrants.requesterId, a), eq(contactGrants.targetId, b)),
+              and(eq(contactGrants.requesterId, b), eq(contactGrants.targetId, a)),
+            ),
+          ),
+        )
+        .limit(1);
+      return Boolean(hit);
+    },
+  };
+}
+
+export type QrKind = "wechat" | "social";
+
+export function createContactBook(db: Db, contactKey: string) {
+  const sealer = createSealer(contactKey);
+
+  async function list(userId: string) {
+    const rows = await db
+      .select()
+      .from(contactChannels)
+      .where(eq(contactChannels.userId, userId))
+      .orderBy(asc(contactChannels.id));
+    return rows.flatMap((row) =>
+      row.valueCiphertext
+        ? [
+            {
+              id: row.id,
+              kind: row.kind as ContactKind,
+              label: row.label ?? "",
+              value: sealer.open(row.valueCiphertext),
+              audience: row.audience as ContactAudience,
+            },
+          ]
+        : [],
+    );
+  }
+  const values = (input: ContactInput) => ({
+    kind: input.kind,
+    label: input.label || null,
+    valueCiphertext: sealer.seal(input.value),
+    audience: input.audience,
+  });
+  const qrRow = async (userId: string) => {
+    const [row] = await db
+      .select({ wechat: contactQrCodes.wechat, social: contactQrCodes.social })
+      .from(contactQrCodes)
+      .where(eq(contactQrCodes.userId, userId));
+    return row ?? null;
+  };
+
+  return {
+    list,
+    async add(userId: string, input: ContactInput): Promise<string> {
+      const [row] = await db
+        .insert(contactChannels)
+        .values({ userId, ...values(input) })
+        .returning({ id: contactChannels.id });
+      return row!.id;
+    },
+    async update(userId: string, id: string, input: ContactInput): Promise<boolean> {
+      const rows = await db
+        .update(contactChannels)
+        .set(values(input))
+        .where(and(eq(contactChannels.id, id), eq(contactChannels.userId, userId)))
+        .returning({ id: contactChannels.id });
+      return rows.length > 0;
+    },
+    async remove(userId: string, id: string) {
+      await db
+        .delete(contactChannels)
+        .where(and(eq(contactChannels.id, id), eq(contactChannels.userId, userId)));
+    },
+    /** 访问者按受众看得到的联系方式；看到别人的会留访问记录 */
+    async visibleTo(viewerId: string | null, ownerId: string, sameEvent: boolean) {
+      const all = await list(ownerId);
+      if (viewerId === ownerId)
+        return all.map(({ kind, label, value }) => ({ kind, label, value }));
+      const visible: { kind: ContactKind; label: string; value: string }[] = [];
+      if (!all.length) return visible;
+      const connected = viewerId
+        ? await createConnectionReader(db).connected(viewerId, ownerId)
+        : false;
+      for (const item of all) {
+        const allowed =
+          item.audience === "public" ||
+          (item.audience === "event" && sameEvent) ||
+          (item.audience === "connected" && connected);
+        if (!allowed) continue;
+        visible.push({ kind: item.kind, label: item.label, value: item.value });
+        await db
+          .insert(contactAccessLog)
+          .values({ viewerId, ownerId, channelId: item.id, context: "profile" });
+      }
+      return visible;
+    },
+    async qrStatus(userId: string) {
+      const row = await qrRow(userId);
+      return { wechat: Boolean(row?.wechat), social: Boolean(row?.social) };
+    },
+    async saveQr(userId: string, kind: QrKind, bytes: Uint8Array) {
+      await db
+        .insert(contactQrCodes)
+        .values({ userId, [kind]: bytes })
+        .onConflictDoUpdate({ target: contactQrCodes.userId, set: { [kind]: bytes } });
+    },
+    async removeQr(userId: string, kind: QrKind) {
+      const row = await qrRow(userId);
+      if (!row) return;
+      const other = kind === "wechat" ? row.social : row.wechat;
+      if (other) {
+        await db
+          .update(contactQrCodes)
+          .set({ [kind]: null })
+          .where(eq(contactQrCodes.userId, userId));
+      } else {
+        await db.delete(contactQrCodes).where(eq(contactQrCodes.userId, userId));
+      }
+    },
+  };
+}
+
+/** 删掉一个人的联系方式、二维码、交换授权，以及别人访问这些联系方式的记录 */
+export async function eraseContacts(db: Pick<Db, "delete">, userId: string) {
+  await db.delete(contactAccessLog).where(eq(contactAccessLog.ownerId, userId));
+  await db
+    .delete(contactGrants)
+    .where(or(eq(contactGrants.requesterId, userId), eq(contactGrants.targetId, userId)));
+  await db.delete(contactChannels).where(eq(contactChannels.userId, userId));
+  await db.delete(contactQrCodes).where(eq(contactQrCodes.userId, userId));
+}
+
+/** contact 的内部接口。联系方式单独部署时，只有那个进程能解密和读这些表 */
+export function createContactApi(db: Db, contactKey: string): InternalApi<typeof CONTACT_INTERNAL> {
+  const book = createContactBook(db, contactKey);
+  const connections = createConnectionReader(db);
+  return {
+    connected: async ({ a, b }) => ({ connected: await connections.connected(a, b) }),
+    list: async ({ user_id }) => ({ items: await book.list(user_id) }),
+    add: async ({ user_id, input }) => ({ id: await book.add(user_id, input) }),
+    update: async ({ user_id, id, input }) => ({ found: await book.update(user_id, id, input) }),
+    async remove({ user_id, id }) {
+      await book.remove(user_id, id);
+      return {};
+    },
+    visibleTo: async ({ viewer_id, owner_id, same_event }) => ({
+      items: await book.visibleTo(viewer_id, owner_id, same_event),
+    }),
+    qrStatus: ({ user_id }) => book.qrStatus(user_id),
+    async saveQr({ user_id, kind, base64 }) {
+      await book.saveQr(user_id, kind, Buffer.from(base64, "base64"));
+      return {};
+    },
+    async removeQr({ user_id, kind }) {
+      await book.removeQr(user_id, kind);
+      return {};
+    },
+  };
+}

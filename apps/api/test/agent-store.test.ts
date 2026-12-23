@@ -4,7 +4,7 @@ import type { Db } from "@jiaoji/db";
 import { createTestDb } from "@jiaoji/db/testing";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createAgentStore } from "../src/agent/store";
+import { createAgentStore } from "@jiaoji/agent/store";
 
 describe("agent 对话存储", () => {
   let testDb: Awaited<ReturnType<typeof createTestDb>>;

@@ -391,7 +391,7 @@ async function main() {
       AGENT_SERVICE_URL: `http://127.0.0.1:${ports.agent}`,
       PROFILE_SERVICE_URL: `http://127.0.0.1:${ports.profile}`,
     });
-    start("identity", "apps/api", "src/identity-service.ts", {
+    start("identity", "services/identity", "src/main.ts", {
       DATABASE_URL: identityLogin.url,
       IDENTITY_PORT: String(ports.identity),
       CORE_INTERNAL_URL: `http://127.0.0.1:${ports.core}`,
@@ -404,14 +404,14 @@ async function main() {
       MATCH_POLICY_VERSION: "e2e",
       AUTH_REGISTER_PAGE: "/register",
     });
-    const contact = start("contact", "apps/api", "src/contact-service.ts", {
+    const contact = start("contact", "services/contact", "src/main.ts", {
       DATABASE_URL: contactLogin.url,
       CONTACT_PORT: String(ports.contact),
       CONTACT_ENCRYPTION_KEY: contactKey,
       CORE_INTERNAL_URL: `http://127.0.0.1:${ports.core}`,
     });
     // 对象存储没配：文字帖不受影响，这里不传图
-    start("event", "apps/api", "src/event-service.ts", {
+    start("event", "services/event", "src/main.ts", {
       DATABASE_URL: eventLogin.url,
       EVENT_PORT: String(ports.event),
       CORE_INTERNAL_URL: `http://127.0.0.1:${ports.core}`,
@@ -419,7 +419,7 @@ async function main() {
       PROFILE_SERVICE_URL: `http://127.0.0.1:${ports.profile}`,
     });
     // 解析器和对象存储给的是空地址：这里只验证接线和账号权限，不传文件
-    start("material", "apps/api", "src/material-service.ts", {
+    start("material", "services/material", "src/main.ts", {
       DATABASE_URL: materialLogin.url,
       MATERIAL_PORT: String(ports.material),
       CORE_INTERNAL_URL: `http://127.0.0.1:${ports.core}`,
@@ -432,7 +432,7 @@ async function main() {
       S3_SECRET_ACCESS_KEY: secret(),
     });
     // 模型地址是空的：这里只验证接线和取数，不做找人
-    start("profile", "apps/api", "src/profile-service.ts", {
+    start("profile", "services/profile", "src/main.ts", {
       DATABASE_URL: profileLogin.url,
       PROFILE_PORT: String(ports.profile),
       CORE_INTERNAL_URL: `http://127.0.0.1:${ports.core}`,
@@ -440,7 +440,7 @@ async function main() {
       CONTACT_SERVICE_URL: `http://127.0.0.1:${ports.contact}`,
       MATERIAL_SERVICE_URL: `http://127.0.0.1:${ports.material}`,
     });
-    start("match", "apps/api", "src/match-service.ts", {
+    start("match", "services/match", "src/main.ts", {
       PROFILE_SERVICE_URL: `http://127.0.0.1:${ports.profile}`,
       MATCH_PORT: String(ports.match),
       CORE_INTERNAL_URL: `http://127.0.0.1:${ports.core}`,
@@ -448,7 +448,7 @@ async function main() {
       DEEPSEEK_BASE_URL: "http://127.0.0.1:9",
     });
     // LibreChat 给的是空地址：这里只验证接线、账号权限和工具清单，不跑对话
-    start("agent", "apps/api", "src/agent-service.ts", {
+    start("agent", "services/agent", "src/main.ts", {
       DATABASE_URL: agentLogin.url,
       AGENT_PORT: String(ports.agent),
       CORE_INTERNAL_URL: `http://127.0.0.1:${ports.core}`,

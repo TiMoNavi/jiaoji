@@ -9,8 +9,8 @@ import { conversations, messages } from "@jiaoji/db";
 import type { Db } from "@jiaoji/db";
 import { encodeSse } from "@jiaoji/schema";
 import { eq } from "drizzle-orm";
-import type { ApiModule } from "../src/app";
-import type { AgentTool } from "../src/mcp/gateway";
+import type { ApiModule } from "@jiaoji/server";
+import { type AgentTool } from "@jiaoji/server";
 
 type Emit = (type: string, data: Record<string, unknown>) => Promise<void>;
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));

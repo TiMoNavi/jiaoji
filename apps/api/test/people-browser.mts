@@ -16,17 +16,13 @@ import {
 } from "@jiaoji/db";
 import { createTestDb } from "@jiaoji/db/testing";
 import { UiDirective, EMPTY_EVENT_INFO } from "@jiaoji/schema";
-import { createApp } from "../src/app";
-import { createProfileModule } from "../src/profile";
-import { createContactModule } from "../src/contacts";
+import { createApp } from "@jiaoji/server";
+import { createProfileModule } from "../src/local/profile";
+import { createContactModule } from "../src/local/contacts";
 import { createMeModule } from "../src/me";
-import { createSealer } from "../src/shared/seal";
-import {
-  createDbMatchData,
-  createMatchModule,
-  createMatchService,
-  MemorySessions,
-} from "../src/match";
+import { createSealer } from "@jiaoji/contact/seal";
+import { createMatchModule, createMatchService, MemorySessions } from "@jiaoji/match";
+import { createDbMatchData } from "../src/local/match-data";
 import { fakeChat } from "./support/fake-match-chat";
 
 const base = process.env.E2E_BASE_URL ?? "http://localhost:3000";

@@ -11,6 +11,8 @@
   },
   "dependencies": {
     "@jiaoji/db": "workspace:*",
+    "@jiaoji/identity": "workspace:*",
+    "@jiaoji/material": "workspace:*",
     "@jiaoji/schema": "workspace:*",
     "@jiaoji/service-kit": "workspace:*",
     "bullmq": "^6.7.13",

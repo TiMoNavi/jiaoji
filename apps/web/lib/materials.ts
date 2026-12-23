@@ -1,6 +1,6 @@
 /**
  * 浏览器里的资料上传：文件直传到对象存储（预签名 POST），再通知服务端开始解析；链接直接提交。
- * 服务端接口见 apps/api/src/materials/index.ts：POST /materials/uploads → 直传 → POST /materials/:id/complete，
+ * 服务端接口见 services/material/src/index.ts：POST /materials/uploads → 直传 → POST /materials/:id/complete，
  * 之后轮询 GET /materials，直到 ready（可读）或 failed。
  */
 import { api, errorText } from "../src/modules/event/api";

@@ -13,7 +13,7 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { randomSource } from "../data";
-import { renderCandidates } from "../../../apps/api/src/match/safety";
+import { renderCandidates } from "../../../services/match/src/safety";
 import { chat, extractJson, localDir, mapLimit, usageSummary } from "./llm";
 import { hash, loadReal } from "./load";
 

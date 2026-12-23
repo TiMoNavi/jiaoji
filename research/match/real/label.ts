@@ -13,8 +13,8 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { randomSource } from "../data";
-import { redactForModel, renderCandidates } from "../../../apps/api/src/match/safety";
-import type { MatchCard } from "../../../apps/api/src/match/types";
+import { redactForModel, renderCandidates } from "../../../services/match/src/safety";
+import type { MatchCard } from "../../../services/match/src/types";
 import { chat, extractJson, localDir, mapLimit, usageSummary } from "./llm";
 import type { ModelName } from "./llm";
 import { loadReal } from "./load";

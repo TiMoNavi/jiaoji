@@ -10,9 +10,9 @@
  *   pnpm exec tsx --env-file=infra/.env research/match/real/recall-eval.ts
  */
 import { writeFile } from "node:fs/promises";
-import { Intent } from "../../../apps/api/src/match/types";
-import type { Archetype } from "../../../apps/api/src/match/types";
-import { RecallIndex, channelsFor, fuse } from "../../../apps/api/src/match/recall";
+import { Intent } from "../../../services/match/src/types";
+import type { Archetype } from "../../../services/match/src/types";
+import { RecallIndex, channelsFor, fuse } from "../../../services/match/src/recall";
 import { readConcepts } from "./concepts";
 import { readLabels, readNeeds } from "./label";
 import { mapLimit, usageSummary } from "./llm";

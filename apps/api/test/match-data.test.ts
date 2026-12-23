@@ -6,9 +6,9 @@ import { createTestDb } from "@jiaoji/db/testing";
 import { CONTACT_TABLES, NO_CONTACTS_ROLE, roleStatements } from "@jiaoji/db/roles";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createApp } from "../src/app";
-import { createDbMatchData } from "../src/match/db-data";
-import { createProfileModule } from "../src/profile";
+import { createApp } from "@jiaoji/server";
+import { createDbMatchData } from "../src/local/match-data";
+import { createProfileModule } from "../src/local/profile";
 
 const origin = "https://jiaoji.test";
 

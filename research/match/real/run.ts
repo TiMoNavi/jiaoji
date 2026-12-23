@@ -10,11 +10,11 @@
  * 输出只有聚合数字。需要人工复核的样本只打印到终端，不写入文件。
  */
 import { writeFile } from "node:fs/promises";
-import { DEFAULT_EXPOSURE, InMemoryExposure } from "../../../apps/api/src/match/exposure";
-import { find } from "../../../apps/api/src/match/pipeline";
-import type { MatchModels, Recall } from "../../../apps/api/src/match/pipeline";
-import { looksLikeInstruction, redactForModel } from "../../../apps/api/src/match/safety";
-import type { Archetype, CardFact, Judgment, MatchCard } from "../../../apps/api/src/match/types";
+import { DEFAULT_EXPOSURE, InMemoryExposure } from "../../../services/match/src/exposure";
+import { find } from "../../../services/match/src/pipeline";
+import type { MatchModels, Recall } from "../../../services/match/src/pipeline";
+import { looksLikeInstruction, redactForModel } from "../../../services/match/src/safety";
+import type { Archetype, CardFact, Judgment, MatchCard } from "../../../services/match/src/types";
 import { randomSource } from "../data";
 import { similarity } from "../v2/baseline";
 import { loadReal } from "./load";

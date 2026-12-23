@@ -2,9 +2,9 @@ import { createHmac } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { createDb } from "@jiaoji/db";
 import type { EventSummary, OwnedEvent } from "@jiaoji/schema";
-import { createAccountService } from "../src/account/service";
-import { createEventService } from "../src/events/service";
-import { createProfileService } from "../src/profile/service";
+import { createAccountService } from "@jiaoji/identity/account/service";
+import { createEventService } from "../src/local/events";
+import { createProfileService } from "../src/local/profile";
 
 type SeedUser = { id: string; username: string; name: string; password: string };
 

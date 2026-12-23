@@ -1,0 +1,29 @@
+{
+  "name": "@jiaoji/match",
+  "version": "0.1.0",
+  "private": true,
+  "description": "找人推荐（13 第 3 节）。",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./*": "./src/*.ts"
+  },
+  "scripts": {
+    "dev": "tsx watch src/main.ts",
+    "start": "tsx src/main.ts",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@hono/node-server": "^1.19.19",
+    "@jiaoji/policy": "workspace:*",
+    "@jiaoji/schema": "workspace:*",
+    "@jiaoji/server": "workspace:*",
+    "@jiaoji/service-kit": "workspace:*",
+    "redis": "^5.12.5",
+    "zod": "~4.6.7"
+  },
+  "devDependencies": {
+    "tsx": "^4.23.15",
+    "typescript": "~6.0.3"
+  }
+}

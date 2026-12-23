@@ -18,28 +18,29 @@ import type { Db } from "@jiaoji/db";
 import { createTestDb } from "@jiaoji/db/testing";
 import { eq } from "drizzle-orm";
 import { Hono } from "hono";
-import { createAgentRuntime } from "../src/agent";
-import { createApp } from "../src/app";
-import type { ApiModule } from "../src/app";
-import { createIdentityModule } from "../src/auth";
-import { createDbMatchData } from "../src/match/db-data";
-import { createMatchRuntime } from "../src/match/runtime";
-import { createContactModule } from "../src/contacts";
+import { createAgentRuntime } from "@jiaoji/agent";
+import { createApp } from "@jiaoji/server";
+import type { ApiModule } from "@jiaoji/server";
+import { createIdentityModule } from "@jiaoji/identity/auth";
+import { createDbMatchData } from "../src/local/match-data";
+import { createMatchRuntime } from "@jiaoji/match/runtime";
+import { createContactModule } from "../src/local/contacts";
 import { createMeModule } from "../src/me";
-import { createProfileModule } from "../src/profile";
+import { createProfileModule } from "../src/local/profile";
 import {
   createMaterialAgentTools,
   createMaterialModule,
   createMaterialRuntime,
-} from "../src/materials";
-import { createIdentityApi } from "../src/account/public";
-import { createMaterialApi } from "../src/materials/public";
+} from "@jiaoji/material";
+import { createIdentityApi } from "@jiaoji/identity/account/public";
+import { createMaterialApi } from "@jiaoji/material/public";
 import { startMaterialWorker } from "../../worker/src/materials";
 import { AgeBand } from "@jiaoji/schema";
 import { users } from "@jiaoji/db";
-import { createDrafterFromEnv, createEventModule } from "../src/events";
-import { createMemoryObjectStore, createObjectStoreFromEnv } from "../src/storage";
-import type { EventDrafter } from "../src/events/draft";
+import { createEventModule } from "../src/local/events";
+import { createDrafterFromEnv } from "@jiaoji/event";
+import { createMemoryObjectStore, createObjectStoreFromEnv } from "@jiaoji/server";
+import type { EventDrafter } from "@jiaoji/event/draft";
 import { createScriptedAgent } from "./scripted-agent";
 
 if (process.env.NODE_ENV === "production") throw new Error("测试登录服务不能用于生产环境");
@@ -132,7 +133,10 @@ async function materialOwner(userId: string) {
   const ageBand = AgeBand.safeParse(row?.ageBand);
   return { userId, ageBand: ageBand.success ? ageBand.data : undefined };
 }
-const materials = real && process.env.MATERIAL_PARSER_URL ? createMaterialRuntime(db) : undefined;
+const materials =
+  real && process.env.MATERIAL_PARSER_URL
+    ? createMaterialRuntime(db, process.env, undefined, createIdentityApi(db))
+    : undefined;
 const materialTools = materials
   ? createMaterialAgentTools(
       createMaterialApi(db, { service: materials.service, identity: createIdentityApi(db) }),

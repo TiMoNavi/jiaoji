@@ -2,7 +2,7 @@
 
 /**
  * 当前登录用户和他的活动。产品页（进场、对话、找人、活动）共用。
- * 接口见 apps/api/src/auth（任务 11）和 apps/api/src/events（任务 30），同源请求，登录态走 Cookie。
+ * 接口见 services/identity/src/auth（任务 11）和 services/event/src（任务 30），同源请求，登录态走 Cookie。
  */
 import type { EventSummary, MyEvents } from "@jiaoji/schema";
 import { useCallback, useEffect, useState } from "react";

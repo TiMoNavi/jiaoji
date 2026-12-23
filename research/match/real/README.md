@@ -97,7 +97,7 @@ MATCH_LOCAL_DIR=<路径> HACKATHON_DATA_DIR=<数据目录> pnpm exec tsx researc
 | 只用概念匹配（flash 提取的概念词） | 29% | 36% | 45% | 49% | 52% |
 | **融合：全文 + 概念匹配** | 50% | **69%** | 79% | 86% | **84%** |
 
-BM25 是主要提升；概念匹配单独很弱，融合后只多一点点。性格类需求召回最低（前 40 人 54%，能力类 76%）。概念提取约 7.6 万 token，需求理解与推理约 13 万 token。代码在 `apps/api/src/match/recall.ts`，评测在 `recall-eval.ts`。
+BM25 是主要提升；概念匹配单独很弱，融合后只多一点点。性格类需求召回最低（前 40 人 54%，能力类 76%）。概念提取约 7.6 万 token，需求理解与推理约 13 万 token。代码在 `services/match/src/recall.ts`，评测在 `recall-eval.ts`。
 
 ### 用新召回（取 60 人）重跑流水线
 

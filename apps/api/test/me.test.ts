@@ -4,7 +4,7 @@ import type { Db } from "@jiaoji/db";
 import { createTestDb } from "@jiaoji/db/testing";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createApp } from "../src/app";
+import { createApp } from "@jiaoji/server";
 import { createMeModule } from "../src/me";
 
 const origin = "https://jiaoji.test";

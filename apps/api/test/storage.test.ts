@@ -4,7 +4,7 @@ import {
   createMemoryObjectStore,
   createObjectStoreFromEnv,
   createS3ObjectStore,
-} from "../src/storage";
+} from "@jiaoji/server";
 
 const config = {
   endpoint: "http://storage.test",

@@ -4,14 +4,14 @@
  * 它按标注直接给出三个维度，用来测流水线里确定性的部分：校验、门槛、打分、曝光控制、注入防线。
  * 它不代表真实模型的水平：真实水平要在 M2 接上 DeepSeek 后用同一套指标测。
  */
-import type { MatchModels, Recall } from "../../../apps/api/src/match/pipeline";
+import type { MatchModels, Recall } from "../../../services/match/src/pipeline";
 import type {
   Archetype,
   CardFact,
   Criterion,
   Judgment,
   MatchCard,
-} from "../../../apps/api/src/match/types";
+} from "../../../services/match/src/types";
 import type { Corpus } from "./data";
 import { injections } from "./needs";
 import type { NeedSpec } from "./needs";

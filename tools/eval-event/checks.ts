@@ -6,7 +6,7 @@
  */
 import { EventInfo } from "../../packages/schema/src/index";
 import type { EventDraftView } from "../../packages/schema/src/index";
-import { redactContacts } from "../../apps/api/src/agent/privacy";
+import { redactContacts } from "../../packages/server/src/privacy";
 import type { EvalCase, Facts } from "./cases";
 
 export type Finding = { name: string; ok: boolean; detail?: string };

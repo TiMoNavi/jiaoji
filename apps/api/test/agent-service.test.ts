@@ -10,9 +10,10 @@ import { AGENT_INTERNAL, TOOL_INTERNAL } from "@jiaoji/schema";
 import { internalClient, internalHandler } from "@jiaoji/service-kit";
 import { Hono } from "hono";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createAgentApi, remoteConversations } from "../src/agent/public";
-import type { AgentTool } from "../src/mcp/gateway";
-import { createToolApi, remoteTools } from "../src/mcp/remote";
+import { remoteConversations } from "@jiaoji/server";
+import { createAgentApi } from "@jiaoji/agent/public";
+import { type AgentTool } from "@jiaoji/server";
+import { createToolApi, remoteTools } from "@jiaoji/server";
 
 const token = "t".repeat(32);
 const via = (app: Hono): typeof fetch =>

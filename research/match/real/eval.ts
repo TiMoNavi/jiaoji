@@ -15,18 +15,18 @@
  */
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { DEFAULT_EXPOSURE, InMemoryExposure } from "../../../apps/api/src/match/exposure";
-import type { ExposureConfig } from "../../../apps/api/src/match/exposure";
-import { find } from "../../../apps/api/src/match/pipeline";
-import { selectPicks } from "../../../apps/api/src/match/score";
-import type { Archetype, MatchCard, Verified } from "../../../apps/api/src/match/types";
+import { DEFAULT_EXPOSURE, InMemoryExposure } from "../../../services/match/src/exposure";
+import type { ExposureConfig } from "../../../services/match/src/exposure";
+import { find } from "../../../services/match/src/pipeline";
+import { selectPicks } from "../../../services/match/src/score";
+import type { Archetype, MatchCard, Verified } from "../../../services/match/src/types";
 import { randomSource } from "../data";
 import { similarity } from "../v2/baseline";
 import { readLabels, readNeeds } from "./label";
 import { localDir, usageSummary } from "./llm";
 import { loadReal } from "./load";
-import { RecallIndex, hybridRecall } from "../../../apps/api/src/match/recall";
-import type { Recall } from "../../../apps/api/src/match/pipeline";
+import { RecallIndex, hybridRecall } from "../../../services/match/src/recall";
+import type { Recall } from "../../../services/match/src/pipeline";
 import { readConcepts } from "./concepts";
 import { deepseekModels } from "./models";
 

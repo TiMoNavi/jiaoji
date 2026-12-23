@@ -15,10 +15,11 @@ import { eq } from "drizzle-orm";
 import { createInterviewAvatar } from "../src/me/interview-avatar";
 import { createMeModule } from "../src/me";
 import { UiDirective } from "@jiaoji/schema";
-import { createApp } from "../src/app";
-import { createMaterialModule, createMaterialService, createMaterialTools } from "../src/materials";
-import { createMaterialRedactor, sha256 } from "../src/materials/files";
-import { normalizeLink, resolvePublicHost } from "../src/materials/fetch";
+import { createApp } from "@jiaoji/server";
+import { createIdentityApi } from "@jiaoji/identity/account/public";
+import { createMaterialModule, createMaterialService, createMaterialTools } from "@jiaoji/material";
+import { createMaterialRedactor, sha256 } from "@jiaoji/material/files";
+import { normalizeLink, resolvePublicHost } from "@jiaoji/material/fetch";
 
 describe("材料网络和遮蔽", () => {
   it("只规范化公开 HTTP(S) URL，拒绝本机、保留网络和混合 DNS 回答", async () => {
@@ -84,6 +85,7 @@ describe("材料路由与工具", () => {
     ]);
     objects.clear();
     service = createMaterialService({
+      identity: createIdentityApi(testDb as unknown as Db),
       db: testDb as unknown as Db,
       redactionKey: randomBytes(32),
       storage: {

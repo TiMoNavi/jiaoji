@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AppError, createApp } from "../src/app";
+import { AppError, createApp } from "@jiaoji/server";
 
 describe("API 骨架", () => {
   it("健康检查在 /api 前缀下", async () => {

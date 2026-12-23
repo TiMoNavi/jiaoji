@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AssistantOutputFilter, sanitizeAssistantOutput } from "../src/agent/output";
+import { AssistantOutputFilter, sanitizeAssistantOutput } from "@jiaoji/agent/output";
 
 describe("assistant output filtering", () => {
   it("removes the internal status from a complete reply", () => {

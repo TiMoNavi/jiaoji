@@ -160,7 +160,7 @@ export async function chat(req: ChatRequest): Promise<ChatResult> {
   throw new Error(`调用 ${req.model} 失败：${lastError}`);
 }
 
-export { extractJson } from "../../../apps/api/src/match/json";
+export { extractJson } from "../../../services/match/src/json";
 
 /** 有限并发地处理一组任务，保持结果顺序 */
 export async function mapLimit<T, R>(

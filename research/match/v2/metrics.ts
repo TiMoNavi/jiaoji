@@ -1,7 +1,7 @@
 /**
  * 第二版评测指标（09 第 7 节）。排序结果统一成“按优先级排好的用户编号列表”。
  */
-import { DEFAULT_EXPOSURE, InMemoryExposure } from "../../../apps/api/src/match/exposure";
+import { DEFAULT_EXPOSURE, InMemoryExposure } from "../../../services/match/src/exposure";
 import type { Corpus, Kind } from "./data";
 
 // “能解决”角度里不该出现的：同样在找、只是提到过、话题相邻。动机相悖的人仍能解决，不算（D43）

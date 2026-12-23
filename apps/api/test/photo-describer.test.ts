@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createDeepseekPhotoDescriber } from "../src/materials/parser";
+import { createDeepseekPhotoDescriber } from "@jiaoji/material/parser";
 
 const reply = (content: string, ok = true) =>
   vi.fn(

@@ -4,8 +4,8 @@
  * 真实模型的成绩在 M2 接上 DeepSeek 后，用同一套指标补测。
  */
 import { writeFile } from "node:fs/promises";
-import { InMemoryExposure } from "../../../apps/api/src/match/exposure";
-import { find } from "../../../apps/api/src/match/pipeline";
+import { InMemoryExposure } from "../../../services/match/src/exposure";
+import { find } from "../../../services/match/src/pipeline";
 import { rankKeyword, rankRoleAware, similarity } from "./baseline";
 import type { Ranker } from "./baseline";
 import { generate } from "./data";
@@ -40,7 +40,7 @@ async function runPipeline(options: {
   const config =
     options.exposure === false
       ? {
-          ...(await import("../../../apps/api/src/match/exposure")).DEFAULT_EXPOSURE,
+          ...(await import("../../../services/match/src/exposure")).DEFAULT_EXPOSURE,
           windowCap: 1e9,
           dailyCap: 1e9,
         }

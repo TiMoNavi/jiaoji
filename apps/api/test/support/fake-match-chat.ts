@@ -1,4 +1,4 @@
-import type { ChatRequest } from "../../src/match";
+import type { ChatRequest } from "@jiaoji/match";
 
 /** 按提示词里的标签回话的假模型；同时记录所有发给模型的内容，用来检查联系方式没有进去 */
 /** `concepts`：需求推理给出的概念词（召回靠它找人），不给就用 MR 场景那组 */

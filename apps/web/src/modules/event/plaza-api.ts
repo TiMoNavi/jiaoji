@@ -1,4 +1,4 @@
-/** 广场用到的请求和图片处理。接口见 apps/api/src/events/README.md 的“广场”一节。 */
+/** 广场用到的请求和图片处理。接口见 services/event/src/README.md 的“广场”一节。 */
 import type { UploadedImage } from "@jiaoji/schema";
 import { ApiFailure } from "./api";
 

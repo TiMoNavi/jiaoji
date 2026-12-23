@@ -1,7 +1,7 @@
 import { SseEvent, UI_TOOLS } from "@jiaoji/schema";
 import { describe, expect, it } from "vitest";
-import type { Redis } from "../src/agent/replay";
-import { createUiTools } from "../src/mcp/ui";
+import type { Redis } from "@jiaoji/agent/replay";
+import { createUiTools } from "@jiaoji/agent/ui";
 
 /** 假的 Redis：只记下 appendEvent 写进去的事件 */
 function fakeRedis() {

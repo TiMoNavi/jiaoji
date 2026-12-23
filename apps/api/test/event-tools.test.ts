@@ -5,8 +5,8 @@ import { createTestDb } from "@jiaoji/db/testing";
 import { EventDraftView, OwnedEvent } from "@jiaoji/schema";
 import type { EventDraftOp } from "@jiaoji/schema";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createApp } from "../src/app";
-import { createEventModule } from "../src/events";
+import { createApp } from "@jiaoji/server";
+import { createEventModule } from "../src/local/events";
 
 const origin = "https://jiaoji.test";
 

@@ -5,9 +5,9 @@
  */
 import { serve } from "@hono/node-server";
 import { createDb, users } from "@jiaoji/db";
-import { createAgentRuntime } from "../src/agent";
-import { createApp } from "../src/app";
-import { createEventService, createEventTools } from "../src/events";
+import { createAgentRuntime } from "@jiaoji/agent";
+import { createApp } from "@jiaoji/server";
+import { createEventService, createEventTools } from "../src/local/events";
 
 if (process.env.NODE_ENV === "production") throw new Error("实验台不能用于生产环境");
 const userId = process.env.JIAOJI_AGENT_DEV_USER_ID;

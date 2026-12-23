@@ -4,9 +4,10 @@
 set -e
 SRC=${1:?用法：build.sh <已 pnpm install 的仓库副本>}
 CTX=$(mktemp -d)
-mkdir -p "$CTX/apps" "$CTX/tools"
-cp "$SRC/package.json" "$SRC/pnpm-workspace.yaml" "$CTX/"
+mkdir -p "$CTX/apps" "$CTX/services" "$CTX/tools"
+cp "$SRC/package.json" "$SRC/pnpm-workspace.yaml" "$SRC/tsconfig.base.json" "$CTX/"
 rsync -a --exclude 'node_modules/.cache' --exclude '.next' "$SRC/apps/api" "$CTX/apps/"
+rsync -a "$SRC/services/" "$CTX/services/"
 rsync -a "$SRC/packages" "$SRC/mocks" "$SRC/skills" "$CTX/"
 rsync -a --exclude '.runs' --exclude '.local' "$SRC/tools/eval-event" "$CTX/tools/"
 rsync -a \
