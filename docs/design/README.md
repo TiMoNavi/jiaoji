@@ -32,6 +32,7 @@
 | — | 微服务架构：前后端拆分、数据归属、迁移路线（目标架构） | [13-microservices.md](13-microservices.md) |
 | — | 活动板块：开源项目调研与接入方式（建议稿） | [14-activity-options.md](14-activity-options.md) |
 | — | 在现有后端上新增和修改功能（改表、加工具、加服务、分库） | [15-extending.md](15-extending.md) |
+| — | 活动功能规划：签到、日程、组队、作品、挑战等（建议稿） | [16-activity-plan.md](16-activity-plan.md) |
 | — | 已拍板的决定 | [10-decisions.md](10-decisions.md) |
 
 ## 总体架构
