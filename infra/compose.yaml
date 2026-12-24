@@ -255,6 +255,7 @@ services:
       REDIS_URL: redis://redis:6379
       API_HOST: 0.0.0.0
       CORE_INTERNAL_URL: http://api:4000
+      EVENT_SERVICE_URL: ${APP_EVENT_SERVICE_URL:-}
     ports: ["127.0.0.1:${IDENTITY_PORT:-4002}:4002"]
 
   # 联系方式单独成服务：
@@ -310,7 +311,8 @@ services:
       EVENT_SERVICE_URL: ${APP_EVENT_SERVICE_URL:-}
       S3_ENDPOINT: http://storage:9000
       S3_UPLOAD_ENDPOINT: http://localhost:${S3_PORT:-9000}
-      MATERIAL_PARSER_URL: ${APP_MATERIAL_PARSER_URL:-}
+      # 材料服务没有解析器地址起不来，所以这里给默认值；解析要另开 --profile parser
+      MATERIAL_PARSER_URL: ${APP_MATERIAL_PARSER_URL:-http://parser:4052}
 
   # 推荐单独成服务（APP_MATCH_SERVICE_URL=http://match:4005），需要 DEEPSEEK_API_KEY。
   # 它不连数据库，这里把 .env 带进来的库地址和密钥清掉。

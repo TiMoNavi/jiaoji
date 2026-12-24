@@ -1,0 +1,41 @@
+/**
+ * 部署配置和代码要对得上。整套实测（2026-12-23）发现过两处漏配：账号服务没拿到
+ * EVENT_SERVICE_URL，材料服务要的密钥不在 .env.example 里。
+ */
+import { readdirSync, readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it } from "vitest";
+
+const ROOT = fileURLToPath(new URL("../../..", import.meta.url));
+const read = (path: string) => readFileSync(`${ROOT}${path}`, "utf8");
+const SERVICES = ["identity", "event", "material", "contact", "profile", "match", "agent"];
+const compose = read("infra/compose.yaml");
+const example = read("infra/.env.example");
+
+const sources = (service: string) =>
+  readdirSync(`${ROOT}services/${service}/src`)
+    .filter((file) => file.endsWith(".ts"))
+    .map((file) => read(`services/${service}/src/${file}`))
+    .join("\n");
+
+/** compose 里某个服务那一段 */
+const block = (service: string) =>
+  compose.split(new RegExp(`\n  ${service}:\n`))[1]!.split(/\n {2}[\w-]+:\n|\n {2}# /)[0]!;
+
+describe.each(SERVICES)("%s 的部署配置", (service) => {
+  it("代码读的其他服务地址，compose 都给了", () => {
+    const read = sources(service).match(/\b[A-Z]+_SERVICE_URLS?\b|\bCORE_INTERNAL_URL\b/g) ?? [];
+    const missing = [...new Set(read)].filter((name) => !block(service).includes(`${name}:`));
+    expect(missing).toEqual([]);
+  });
+
+  it("必需的变量，compose 或 .env.example 里有", () => {
+    const required = [...sources(service).matchAll(/required\("([A-Z0-9_]+)"\)/g)].map(
+      (match) => match[1]!,
+    );
+    const missing = required.filter(
+      (name) => !block(service).includes(`${name}:`) && !new RegExp(`^${name}=`, "m").test(example),
+    );
+    expect(missing).toEqual([]);
+  });
+});
