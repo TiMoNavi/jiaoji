@@ -4,6 +4,7 @@
 import type { ActivityKind, ActivityView, EventMember, ScheduleItem } from "@jiaoji/schema";
 import { useEffect, useState } from "react";
 import { ContestSettings } from "./activity-contest";
+import { LotterySettings, TasksSettings } from "./activity-play";
 import { activityAction, clockText, newId, useActivities } from "./activity-api";
 import { api, errorText } from "./api";
 
@@ -36,6 +37,14 @@ export function ActivityManager({ eventId }: { eventId: string }) {
 
   const add = (kind: ActivityKind) =>
     run(() => api(`/events/${eventId}/activities`, "POST", { kind }));
+  const patch = (item: { id: string; version: number }, change: Record<string, unknown>) =>
+    run(() =>
+      api(`/events/${eventId}/activities/${item.id}`, "PATCH", {
+        version: item.version,
+        ...change,
+      }),
+    );
+  const sources = (kind: ActivityKind) => (items ?? []).filter((item) => item.kind === kind);
   const boards = (items ?? []).filter((item): item is Board => item.kind === "board");
   const teams = (items ?? []).filter((item): item is Team => item.kind === "team");
   const schedules = (items ?? []).filter((item): item is Schedule => item.kind === "schedule");
@@ -94,6 +103,31 @@ export function ActivityManager({ eventId }: { eventId: string }) {
             >
               {(onSave) => <Deadline value={item.config.closes_at} busy={busy} onSave={onSave} />}
             </ContestSettings>
+          ) : item.kind === "tasks" ? (
+            <>
+              <Deadline
+                value={item.config.closes_at}
+                busy={busy}
+                onSave={(closes_at) => void patch(item, { config: { ...item.config, closes_at } })}
+              />
+              <TasksSettings
+                eventId={eventId}
+                activity={item}
+                run={run}
+                busy={busy}
+                onSaveConfig={(config) => void patch(item, { config })}
+              />
+            </>
+          ) : item.kind === "lottery" ? (
+            <LotterySettings
+              eventId={eventId}
+              activity={item}
+              checkins={sources("checkin")}
+              taskLists={sources("tasks")}
+              run={run}
+              busy={busy}
+              onSave={(change) => void patch(item, change)}
+            />
           ) : (
             <CheckinBoard
               eventId={eventId}
@@ -120,6 +154,12 @@ export function ActivityManager({ eventId }: { eventId: string }) {
         </button>
         <button type="button" className="ev-ghost" disabled={busy} onClick={() => add("contest")}>
           ＋ 比赛
+        </button>
+        <button type="button" className="ev-ghost" disabled={busy} onClick={() => add("tasks")}>
+          ＋ 打卡任务
+        </button>
+        <button type="button" className="ev-ghost" disabled={busy} onClick={() => add("lottery")}>
+          ＋ 抽奖
         </button>
       </div>
       {(failure || error) && (

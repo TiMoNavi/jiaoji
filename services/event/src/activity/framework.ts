@@ -30,6 +30,10 @@ export interface TeamResource {
 export interface Resources {
   teams: TeamResource[];
   entries: EntryResource[];
+  /** 已签到的人 */
+  attendees: string[];
+  /** 每个人完成了几项任务 */
+  completions: { user_id: string; done: number }[];
 }
 
 export interface EntryResource {

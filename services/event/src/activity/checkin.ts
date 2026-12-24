@@ -102,6 +102,11 @@ export const checkin: ActivityModule<CheckinConfig, State> = {
       },
     },
   },
+  provide: {
+    async attendees({ state }) {
+      return Object.keys(state.present);
+    },
+  },
   forget(state, userId) {
     const { [userId]: _removed, ...present } = state.present;
     return { ...state, present };
