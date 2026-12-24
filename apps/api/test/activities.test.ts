@@ -228,6 +228,68 @@ describe("活动功能模块：日程和签到", { timeout: 30_000 }, () => {
     expect(JSON.stringify(after.items)).not.toContain(hong);
   });
 
+  it("比赛：评委打分、观众投票，公布前成员看不到汇总", async () => {
+    const event = await ok(call(host, "GET", `/events/${eventId}`));
+    const [judge, lan, fei] = [await user("评委"), await user("小兰"), await user("小飞")];
+    for (const id of [judge, lan, fei]) await ok(call(id, "POST", `/invites/${event.code}/join`));
+    const projects = await ok(call(host, "POST", base(), { kind: "board", title: "作品" }));
+    for (const [owner, title] of [
+      [lan, "甲项目"],
+      [fei, "乙项目"],
+    ] as const) {
+      await ok(act(owner, projects.id, "submit", { title, summary: "", url: "" }));
+    }
+    const created = await ok(
+      call(host, "POST", base(), { kind: "contest", links: { entries: projects.id } }),
+    );
+    const criterion = created.config.criteria[0].id;
+    const config = { ...created.config, judges: [judge, lan], audience_votes: 1 };
+    const saved = await ok(
+      call(host, "PATCH", `${base()}/${created.id}`, { version: created.version, config }),
+    );
+    const [first, second] = saved.data.entries;
+    const give = (who: string, entry: string, points: number) =>
+      act(who, created.id, "score", { entry_id: entry, scores: { [criterion]: points } });
+
+    expect((await give(ming, first.id, 8)).status).toBe(403);
+    expect((await give(lan, first.id, 8)).status).toBe(403);
+    expect((await give(judge, first.id, 11)).status).toBe(422);
+    await ok(give(judge, first.id, 6));
+    await ok(give(judge, second.id, 9));
+    await ok(give(lan, second.id, 8));
+
+    await ok(act(ming, created.id, "vote", { entry_id: first.id, on: true }));
+    expect((await act(ming, created.id, "vote", { entry_id: second.id, on: true })).status).toBe(
+      409,
+    );
+
+    const mine = async (who: string) =>
+      (await ok(call(who, "GET", base()))).items.find((i: any) => i.id === created.id).data;
+    expect((await mine(ming)).results).toBeNull();
+    expect((await mine(judge)).results).toBeNull();
+    expect((await mine(judge)).my_scores[second.id]).toEqual({ [criterion]: 9 });
+    expect((await mine(host)).results).toHaveLength(2);
+
+    // 有人打过分之后，评分项不能改
+    const changed = await call(host, "PATCH", `${base()}/${created.id}`, {
+      version: saved.version,
+      config: { ...config, criteria: [{ ...config.criteria[0], max: 100 }] },
+    });
+    expect(changed.status).toBe(409);
+
+    expect((await act(ming, created.id, "publish", {})).status).toBe(403);
+    await ok(act(host, created.id, "publish", {}));
+    expect((await mine(ming)).results).toMatchObject([
+      { title: second.title, rank: 1, score: 8.5, judged_by: 2, votes: 0 },
+      { title: first.title, rank: 2, score: 6, judged_by: 1, votes: 1 },
+    ]);
+    expect((await give(judge, first.id, 10)).status).toBe(409);
+
+    await eraseEventContent(db, null, judge);
+    const after = await ok(call(host, "GET", base()));
+    expect(JSON.stringify(after.items)).not.toContain(judge);
+  });
+
   it("关闭后成员不能再操作；注销删掉本人的记录", async () => {
     const { items } = await ok(call(host, "GET", base()));
     const [first] = items;

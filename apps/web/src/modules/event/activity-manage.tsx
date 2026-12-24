@@ -3,6 +3,7 @@
 /** 主办方管理页的“现场板块”：开各个模块、排环节、看签到和队伍、管理项目。 */
 import type { ActivityKind, ActivityView, EventMember, ScheduleItem } from "@jiaoji/schema";
 import { useEffect, useState } from "react";
+import { ContestSettings } from "./activity-contest";
 import { activityAction, clockText, newId, useActivities } from "./activity-api";
 import { api, errorText } from "./api";
 
@@ -35,6 +36,7 @@ export function ActivityManager({ eventId }: { eventId: string }) {
 
   const add = (kind: ActivityKind) =>
     run(() => api(`/events/${eventId}/activities`, "POST", { kind }));
+  const boards = (items ?? []).filter((item): item is Board => item.kind === "board");
   const teams = (items ?? []).filter((item): item is Team => item.kind === "team");
   const schedules = (items ?? []).filter((item): item is Schedule => item.kind === "schedule");
 
@@ -82,6 +84,16 @@ export function ActivityManager({ eventId }: { eventId: string }) {
             <TeamSettings eventId={eventId} activity={item} run={run} busy={busy} />
           ) : item.kind === "board" ? (
             <BoardSettings eventId={eventId} activity={item} teams={teams} run={run} busy={busy} />
+          ) : item.kind === "contest" ? (
+            <ContestSettings
+              eventId={eventId}
+              activity={item}
+              boards={boards}
+              run={run}
+              busy={busy}
+            >
+              {(onSave) => <Deadline value={item.config.closes_at} busy={busy} onSave={onSave} />}
+            </ContestSettings>
           ) : (
             <CheckinBoard
               eventId={eventId}
@@ -105,6 +117,9 @@ export function ActivityManager({ eventId }: { eventId: string }) {
         </button>
         <button type="button" className="ev-ghost" disabled={busy} onClick={() => add("board")}>
           ＋ 项目看板
+        </button>
+        <button type="button" className="ev-ghost" disabled={busy} onClick={() => add("contest")}>
+          ＋ 比赛
         </button>
       </div>
       {(failure || error) && (

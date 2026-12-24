@@ -5,12 +5,12 @@
 import { z } from "zod";
 import { IsoDateTime, Uuid } from "./common";
 
-export const ACTIVITY_KINDS = ["schedule", "checkin", "team", "board"] as const;
+export const ACTIVITY_KINDS = ["schedule", "checkin", "team", "board", "contest"] as const;
 export const ActivityKind = z.enum(ACTIVITY_KINDS);
 export type ActivityKind = z.infer<typeof ActivityKind>;
 
 /** 模块之间能传递的几样东西；加模块时按需增加 */
-export const ACTIVITY_RESOURCES = ["sessions", "attendees", "teams", "entries"] as const;
+export const ACTIVITY_RESOURCES = ["sessions", "attendees", "teams", "entries", "results"] as const;
 export type ActivityResource = (typeof ACTIVITY_RESOURCES)[number];
 
 export const ACTIVITY_LIMIT = 20;
@@ -60,6 +60,60 @@ export const BoardConfig = z.object({
   closes_at: IsoDateTime.nullable(),
 });
 export type BoardConfig = z.infer<typeof BoardConfig>;
+
+export const ContestCriterion = z.object({
+  id: Uuid,
+  name: z.string().trim().min(1).max(20),
+  max: z.int().min(1).max(100),
+});
+export type ContestCriterion = z.infer<typeof ContestCriterion>;
+
+export const ContestConfig = z.object({
+  /** 赛道名；空表示不分赛道 */
+  tracks: z.array(z.string().trim().min(1).max(20)).max(8),
+  criteria: z.array(ContestCriterion).min(1).max(8),
+  /** 评委的账号 */
+  judges: z.array(Uuid).max(30),
+  /** 每个成员能投几票；0 表示不开观众投票 */
+  audience_votes: z.int().min(0).max(10),
+  /** 打分和投票截止时间；空表示不设 */
+  closes_at: IsoDateTime.nullable(),
+});
+export type ContestConfig = z.infer<typeof ContestConfig>;
+
+export interface ContestEntry {
+  id: string;
+  title: string;
+  by: string;
+  track: string;
+  /** 本人参与的项目：不能给自己打分和投票 */
+  mine: boolean;
+}
+
+export interface ContestResult {
+  entry_id: string;
+  title: string;
+  by: string;
+  track: string;
+  /** 同一赛道内的名次；并列同名次。没有评委打分的不排名 */
+  rank: number | null;
+  /** 各评委总分的平均 */
+  score: number | null;
+  judged_by: number;
+  votes: number;
+}
+
+export interface ContestData {
+  entries: ContestEntry[];
+  is_judge: boolean;
+  /** 本人打过的分：项目 → 评分项 → 分数 */
+  my_scores: Record<string, Record<string, number>>;
+  my_votes: string[];
+  /** 公布时间；没公布是 null */
+  published_at: string | null;
+  /** 公布后所有人可见；公布前只有主办方能看到实时汇总 */
+  results: ContestResult[] | null;
+}
 
 export interface Person {
   user_id: string;
@@ -165,6 +219,7 @@ export type ActivityView = ActivityBase &
     | { kind: "checkin"; config: CheckinConfig; data: CheckinData }
     | { kind: "team"; config: TeamConfig; data: TeamData }
     | { kind: "board"; config: BoardConfig; data: BoardData }
+    | { kind: "contest"; config: ContestConfig; data: ContestData }
   );
 
 export interface ActivityList {

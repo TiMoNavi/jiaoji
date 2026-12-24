@@ -46,6 +46,19 @@ export const board: ActivityModule<BoardConfig, State> = {
   defaultConfig: () => ({ closes_at: null }),
   initialState: () => ({ entries: {} }),
   linksLocked: (state) => Object.keys(state.entries).length > 0,
+  provide: {
+    async entries({ state }) {
+      return Object.entries(state.entries)
+        .sort(([, a], [, b]) => a.title.localeCompare(b.title, "zh-CN"))
+        .map(([id, { title, team_name, owner, members }]) => ({
+          id,
+          title,
+          team_name,
+          owner,
+          members,
+        }));
+    },
+  },
   actions: {
     submit: {
       input: submit,
