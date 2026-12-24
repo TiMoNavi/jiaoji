@@ -2,12 +2,12 @@
  * MCP 工具契约。每个工具的输入和输出都用 zod 定义一份，同时用于：
  * API 服务的参数校验（10 的 MCP 网关）、导出给 LibreChat 的 JSON Schema、Skill 文档。
  *
- * 命名：`<namespace>.<name>`，namespace ∈ profile | material | ui | event | match。
+ * 命名：`<namespace>.<name>`，namespace ∈ profile | material | ui | event | activity | match。
  * 传给 MCP SDK 时，工具名中的 "." 可按需转换为 "_"（见 toMcpToolName）。
  */
 import type { z } from "zod";
 
-export type ToolNamespace = "profile" | "material" | "ui" | "event" | "match";
+export type ToolNamespace = "profile" | "material" | "ui" | "event" | "activity" | "match";
 
 export interface ToolDefinition<I extends z.ZodType = z.ZodType, O extends z.ZodType = z.ZodType> {
   name: `${ToolNamespace}.${string}`;

@@ -46,6 +46,10 @@ export function createSeedMatchData(file: z.infer<typeof SeedFile>, eventId = "s
       const p = find(viewerId);
       return p ? cardOf(p) : null;
     },
+    /** 联调数据里没有签到和组队 */
+    async pool() {
+      return null;
+    },
     async profile(_event, _viewer, userId) {
       const p = find(userId);
       return p

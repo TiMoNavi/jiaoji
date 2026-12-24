@@ -11,7 +11,7 @@
  * 联系方式不会出现在任何输入或输出里。
  */
 import { z } from "zod";
-import { IsoDateTime, Uuid } from "../common";
+import { Uuid } from "../common";
 import { FactRole } from "../fact";
 import { ProfileData } from "../profile-data";
 import { defineTool } from "./define";
@@ -154,6 +154,11 @@ export const MatchFindArgs = z.object({
   query: z.string().min(1).max(300),
   /** 用户自己没有已发布画像时，可以带上一两句自我介绍，用来判断“和你互补、相似” */
   about_me: z.string().max(300).optional(),
+  /** 从哪些人里找。只在用户明确要求时才限定 */
+  scope: z
+    .enum(["all", "checked_in", "no_team"])
+    .default("all")
+    .describe("all 全场；checked_in 只找已签到、人在现场的；no_team 只找还没有队伍的"),
 });
 export const MatchFindOutput = z.object({
   status: z.enum(["ok", "empty", "clarify"]),
@@ -170,8 +175,9 @@ export const MatchFindOutput = z.object({
 export const MatchEventInfoOutput = z.object({
   title: z.string().max(80),
   description: z.string().max(2000),
-  starts_at: IsoDateTime.optional(),
-  ends_at: IsoDateTime.optional(),
+  /** 写好的北京时间，直接转述 */
+  starts_at: z.string().optional(),
+  ends_at: z.string().optional(),
   location: z.string().max(80).optional(),
   /** 已入场成员数，不含待审批申请 */
   registered_count: z.int().nonnegative(),

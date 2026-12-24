@@ -20,11 +20,11 @@ import type {
 } from "@jiaoji/schema";
 import { type PublishedFact } from "@jiaoji/server";
 import type { MatchData, PersonProfile } from "./service";
-import type { MatchCard } from "./types";
+import type { CardFact, MatchCard } from "./types";
 
 export interface MatchSources {
   identity: Pick<InternalApi<typeof IDENTITY_INTERNAL>, "cards" | "matchConsented">;
-  events: Pick<InternalApi<typeof EVENT_INTERNAL>, "activeMembers">;
+  events: Pick<InternalApi<typeof EVENT_INTERNAL>, "activeMembers" | "pool" | "projects">;
   profiles: InternalApi<typeof PROFILE_INTERNAL>;
 }
 
@@ -78,6 +78,30 @@ export function createMatchData({ identity, events, profiles }: MatchSources): M
     return out;
   }
 
+  /**
+   * 本场项目看板上的项目，按人分好。它本来就对本场成员公开，不需要逐条授权；
+   * 但只补给已经同意推荐、并且有可引用画像的人。写清几个人做的，免得把团队成果算成个人的。
+   */
+  async function projectsOf(eventId: string): Promise<Map<string, CardFact[]>> {
+    const byPerson = new Map<string, CardFact[]>();
+    for (const item of (await events.projects({ event_id: eventId })).items) {
+      const by = item.members.length > 1 ? `${item.members.length} 人一起做` : "一个人做";
+      const fact: CardFact = {
+        id: `p_${item.id}`,
+        role: "evidence",
+        block: "本场项目",
+        text: `在本场活动提交的项目《${item.title}》（${by}）${item.summary ? `：${item.summary}` : ""}`,
+      };
+      for (const id of item.members) byPerson.set(id, [...(byPerson.get(id) ?? []), fact]);
+    }
+    return byPerson;
+  }
+
+  const withProjects = (card: MatchCard, projects: Map<string, CardFact[]>): MatchCard =>
+    card.facts.length
+      ? { ...card, facts: [...card.facts, ...(projects.get(card.userId) ?? [])] }
+      : card;
+
   /** 对读者可见、允许引用的事实，做成匹配卡 */
   function cardFor(eventId: string, viewerId: string, person: Person): MatchCard {
     const viewer: Viewer = { kind: "event", userId: viewerId, eventId };
@@ -118,9 +142,9 @@ export function createMatchData({ identity, events, profiles }: MatchSources): M
       const ids = await activeMembers(eventId, viewerId);
       if (!ids) return [];
       const others = ids.filter((id) => id !== viewerId);
-      const people = await loadPublished(others);
+      const [people, projects] = await Promise.all([loadPublished(others), projectsOf(eventId)]);
       return [...people.values()]
-        .map((p) => cardFor(eventId, viewerId, p))
+        .map((p) => withProjects(cardFor(eventId, viewerId, p), projects))
         .filter((card) => card.facts.length > 0);
     },
     async card(eventId, viewerId, userId) {
@@ -129,7 +153,7 @@ export function createMatchData({ identity, events, profiles }: MatchSources): M
       const person = (await loadPublished([userId])).get(userId);
       if (!person) return null;
       const card = cardFor(eventId, viewerId, person);
-      return card.facts.length > 0 ? card : null;
+      return card.facts.length > 0 ? withProjects(card, await projectsOf(eventId)) : null;
     },
     async ownCard(eventId, viewerId) {
       if (!(await activeMembers(eventId, viewerId))) return null;
@@ -139,8 +163,11 @@ export function createMatchData({ identity, events, profiles }: MatchSources): M
       const mine = person.facts
         .filter((f) => usableFor("match_rank", f.policy, use))
         .map(({ id, role, block, text }) => ({ id, role, block, text }));
-      return mine.length > 0 ? { userId: viewerId, eventId, facts: mine } : null;
+      return mine.length > 0
+        ? withProjects({ userId: viewerId, eventId, facts: mine }, await projectsOf(eventId))
+        : null;
     },
+    pool: async (eventId, scope) => (await events.pool({ event_id: eventId, scope })).ids,
     async profile(eventId, viewerId, userId, view = "full") {
       const ids = await activeMembers(eventId, viewerId);
       if (!ids?.includes(userId)) return null;

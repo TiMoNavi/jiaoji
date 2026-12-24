@@ -11,6 +11,7 @@
  */
 import { randomUUID } from "node:crypto";
 import type { EventContext } from "@jiaoji/schema";
+import { spokenTime } from "@jiaoji/server";
 import type {
   ProfileData,
   CompareTable,
@@ -56,6 +57,8 @@ export interface MatchData {
     userId: string,
     view?: "none" | "about" | "full",
   ): Promise<PersonProfile | null>;
+  /** 限定范围找人时，范围里有哪些人；活动没开签到或组队时返回 null */
+  pool(eventId: string, scope: "checked_in" | "no_team"): Promise<string[] | null>;
 }
 
 export interface RunRecord {
@@ -137,6 +140,8 @@ export interface MatchServiceOptions {
   exposure?: (at: number) => ExposureLedger;
 }
 
+export type FindScope = "all" | "checked_in" | "no_team";
+
 export class MatchError extends Error {}
 
 /** 会话状态按“用户 + 对话”存，别人猜到对话 ID 也读不到 */
@@ -186,6 +191,19 @@ export function createMatchService(options: MatchServiceOptions) {
     return entry;
   }
 
+  /** 只在某个范围里找。范围随时在变，不缓存 */
+  async function scoped(eventId: string, viewerId: string, scope: FindScope) {
+    const everyone = await indexFor(eventId, viewerId);
+    if (scope === "all") return everyone;
+    const ids = await data.pool(eventId, scope);
+    const board = scope === "checked_in" ? "签到" : "组队";
+    if (!ids) throw new MatchError(`这场活动没有开${board}，不能按这个范围找，可以改成全场`);
+    const allowed = new Set(ids);
+    const cards = everyone.cards.filter((card) => allowed.has(card.userId));
+    if (!cards.length) throw new MatchError("这个范围里暂时没有可以推荐的人，可以改成全场");
+    return { cards, index: new RecallIndex(cards) };
+  }
+
   async function eventOf(owner: { userId: string; conversationId?: string }) {
     const eventId = await options.resolveEvent(owner);
     if (!eventId) throw new MatchError("这个对话没有关联的活动，无法找人");
@@ -199,8 +217,8 @@ export function createMatchService(options: MatchServiceOptions) {
     return {
       title: event.title,
       description: event.description,
-      starts_at: event.starts_at,
-      ends_at: event.ends_at,
+      starts_at: event.starts_at && spokenTime(event.starts_at),
+      ends_at: event.ends_at && spokenTime(event.ends_at),
       audience: event.profile.audience,
       match_goals: event.profile.match_goals,
       current_phase: event.profile.phases.find(
@@ -271,8 +289,8 @@ role：offer=会做什么/擅长什么；interest=兴趣爱好、关心的话题
       return {
         title: event.title,
         description: event.description,
-        ...(event.starts_at ? { starts_at: event.starts_at } : {}),
-        ...(event.ends_at ? { ends_at: event.ends_at } : {}),
+        ...(event.starts_at ? { starts_at: spokenTime(event.starts_at) } : {}),
+        ...(event.ends_at ? { ends_at: spokenTime(event.ends_at) } : {}),
         ...(event.location ? { location: event.location } : {}),
         registered_count: event.registered_count ?? 0,
         discoverable_count: cards.length,
@@ -280,12 +298,12 @@ role：offer=会做什么/擅长什么；interest=兴趣爱好、关心的话题
     },
 
     /** 找人：整条流水线，并生成人物简卡（由工具层推到对话里） */
-    async find(owner: Owner, args: { query: string; about_me?: string }) {
+    async find(owner: Owner, args: { query: string; about_me?: string; scope?: FindScope }) {
       const eventId = await eventOf(owner);
       const event = await eventBrief(eventId);
       const state = await sessions.get(sessionKey(owner));
       const at = now();
-      const { cards, index } = await indexFor(eventId, owner.userId);
+      const { cards, index } = await scoped(eventId, owner.userId, args.scope ?? "all");
       let asker = (await data.ownCard(eventId, owner.userId)) ?? state.asker;
       if (!asker && args.about_me?.trim()) {
         asker = await askerFromIntro(args.about_me).catch(() => undefined);

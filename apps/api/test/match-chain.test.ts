@@ -234,8 +234,8 @@ describe("找人接入主链路：工具", () => {
     const { call } = setup();
     await expect(call("match_event_info", {})).resolves.toMatchObject({
       title: "AI 产品共创活动",
-      starts_at: "2026-12-18T06:00:00.000Z",
-      ends_at: "2026-12-18T09:30:00.000Z",
+      starts_at: "12月18日（周五）下午2:00",
+      ends_at: "12月18日（周五）下午5:30",
       location: "上海市徐汇区",
       registered_count: 2,
       discoverable_count: 3,

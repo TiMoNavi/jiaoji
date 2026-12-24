@@ -16,6 +16,16 @@
       "about_me": {
         "type": "string",
         "maxLength": 300
+      },
+      "scope": {
+        "default": "all",
+        "description": "all 全场；checked_in 只找已签到、人在现场的；no_team 只找还没有队伍的",
+        "type": "string",
+        "enum": [
+          "all",
+          "checked_in",
+          "no_team"
+        ]
       }
     },
     "required": [

@@ -171,7 +171,7 @@ describe("调用时的检查", () => {
     const { assistant } = await api.resolve({ user_id: member, preset: "people" });
     const binding = { ref: assistant.ref, event_id: eventId };
     await save(organizer, eventId, "people", settings);
-    expect((await call("match.find", member, binding)).denied).toContain("找人推荐");
+    expect((await call("match.find", member, binding)).denied).toContain("搜索合适的人");
     expect((await call("match.event_info", member, binding)).denied).toBeNull();
     expect((await call("match.event_info", outsider, binding)).denied).toContain("不在这场活动");
     await save(organizer, eventId, "people", { ...settings, enabled: false, version: 1 });
@@ -253,7 +253,7 @@ describe("对话服务的网关", () => {
     // 卡片已经由网关推送，占位编号换成了真实编号
     expect((await run("match.find", binding)).card).toMatch(/^[0-9a-f-]{36}$/);
     await service().save(organizer, eventId, "people", settings);
-    expect((await run("match.find", binding)).error).toContain("找人推荐");
+    expect((await run("match.find", binding)).error).toContain("搜索合适的人");
     expect(await run("profile.get_context")).toEqual({ ok: true });
     expect(ran).toEqual([`match.find:${member}`, `profile.get_context:${member}`]);
   });

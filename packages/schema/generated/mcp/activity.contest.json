@@ -1,0 +1,127 @@
+{
+  "name": "activity.contest",
+  "namespace": "activity",
+  "status": "stable",
+  "sideEffect": "none",
+  "description": "查比赛安排：赛道、评分项、截止时间，以及已经公布的名次。results 为 null 表示主办方还没公布，照实说，不要猜。",
+  "inputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {}
+  },
+  "outputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "contests": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "open": {
+              "type": "boolean"
+            },
+            "closes_at": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "tracks": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "criteria": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "votes_per_person": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "entry_count": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "results": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "title": {
+                        "type": "string"
+                      },
+                      "by": {
+                        "type": "string"
+                      },
+                      "track": {
+                        "type": "string"
+                      },
+                      "rank": {
+                        "anyOf": [
+                          {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "votes": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      }
+                    },
+                    "required": [
+                      "title",
+                      "by",
+                      "track",
+                      "rank",
+                      "votes"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "name",
+            "open",
+            "closes_at",
+            "tracks",
+            "criteria",
+            "votes_per_person",
+            "entry_count",
+            "results"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "note": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "contests"
+    ],
+    "additionalProperties": false
+  }
+}

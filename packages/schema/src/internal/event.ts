@@ -14,6 +14,26 @@ export const EVENT_INTERNAL = {
     z.object({ event_id: Uuid, user_id: Uuid }),
     z.object({ role: z.enum(["organizer", "member"]).nullable() }),
   ),
+  /** 找人时限定范围：已签到的人、还没有队伍的人。活动没开对应的板块时 ids 为 null */
+  pool: query(
+    z.object({ event_id: Uuid, scope: z.enum(["checked_in", "no_team"]) }),
+    z.object({ ids: z.array(Uuid).nullable() }),
+  ),
+  /** 本场项目看板上的项目，推荐时当作依据 */
+  projects: query(
+    z.object({ event_id: Uuid }),
+    z.object({
+      items: z.array(
+        z.object({
+          id: Uuid,
+          title: z.string(),
+          summary: z.string(),
+          team_name: z.string().nullable(),
+          members: z.array(Uuid),
+        }),
+      ),
+    }),
+  ),
   /** 找人默认用哪一场 */
   matchEvent: query(z.object({ user_id: Uuid }), z.object({ event_id: Uuid.nullable() })),
   context: query(z.object({ event_id: Uuid }), z.object({ context: EventContext.nullable() })),

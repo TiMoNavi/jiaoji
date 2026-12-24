@@ -39,7 +39,7 @@
 
 - **LibreChat 只作无头的 Agent 运行时**：负责多轮对话、Skill、MCP 客户端、文件解析和网页抓取，模型用 DeepSeek。**不改造、也不暴露它的界面**；用户只看到我们自己的前端。
 - **Skill 规定“怎么聊”**，每个模块一个：`jiaoji-profile-builder`、`jiaoji-event-planner`、`jiaoji-people-finder`。
-- **MCP 工具规定“能做什么”**，由 API 服务校验后执行。按 namespace 划分：`profile.*`、`material.*`、`ui.*`、`event.*`、`match.*`。其中 `ui.*` 让对话里出现按钮、上传卡片和表单（生成式 UI）。
+- **MCP 工具规定“能做什么”**，由 API 服务校验后执行。按 namespace 划分：`profile.*`、`material.*`、`ui.*`、`event.*`、`activity.*`、`match.*`。其中 `ui.*` 让对话里出现按钮、上传卡片和表单（生成式 UI）。
 - **画布是对话旁边的实时产物**：画像主页、找人看板。AI 与人编辑同一份数据，按版本号同步。
 - **模块之间解耦**：只通过读接口（按用途过滤）和领域事件（outbox）通信，**不跨模块读表**。推荐模块只能拿到权限裁剪后的画像事实。
 

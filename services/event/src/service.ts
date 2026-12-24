@@ -717,6 +717,36 @@ export function createEventService(
       };
     },
 
+    /** 主办方信息，给本场成员的助手用。负责人的名字和参加者名单同一条规则：名单不公开就不给 */
+    async hosts(userId: string, eventId: string) {
+      const [row] = await db.select().from(events).where(eq(events.id, eventId));
+      const viewer = row && (await memberRow(db, row.id, userId));
+      const organizer = viewer?.role === "organizer";
+      if (!row || (!organizer && (viewer?.state !== "active" || row.status !== "published"))) {
+        throw notFound();
+      }
+      const visible = organizer || row.peopleVisibility !== "organizer";
+      const hosts = visible
+        ? await db
+            .select({ userId: eventMembers.userId })
+            .from(eventMembers)
+            .where(and(eq(eventMembers.eventId, eventId), eq(eventMembers.role, "organizer")))
+        : [];
+      const cards = await cardsOf(hosts.map((host) => host.userId));
+      return {
+        organizer_name: row.info.organizer_name,
+        announcement: row.announcement,
+        notes: row.info.notes,
+        highlights: row.info.highlights.map(({ title, text }) => ({ title, text })),
+        fee: row.info.fee,
+        capacity: row.info.capacity,
+        people: [...cards.values()]
+          .filter((card) => card.status === "active")
+          .map((card) => ({ id: card.id, name: card.displayName })),
+        ...(visible ? {} : { note: "这场活动的名单不对参与者公开，只能告诉用户主办方名称" }),
+      };
+    },
+
     async join(userId: string, code: string): Promise<{ state: MemberState }> {
       return db.transaction(async (tx) => {
         const row = await publishedByCode(tx, code, true);

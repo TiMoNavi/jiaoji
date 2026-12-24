@@ -34,6 +34,14 @@ mcpServers:
     requestHeaders:
       X-Run-Id: "{{LIBRECHAT_BODY_PARENTMESSAGEID}}"
     timeout: 15000
+  jiaoji-activity:
+    type: streamable-http
+    url: "http://${authority}/mcp/activity"
+    headers:
+      Authorization: "Bearer \${MCP_SERVICE_KEY}"
+    requestHeaders:
+      X-Run-Id: "{{LIBRECHAT_BODY_PARENTMESSAGEID}}"
+    timeout: 15000
   jiaoji-match:
     type: streamable-http
     url: "http://${authority}/mcp/match"

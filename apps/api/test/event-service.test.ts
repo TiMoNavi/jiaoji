@@ -7,7 +7,13 @@ import { users } from "@jiaoji/identity/db";
 import { type Db } from "@jiaoji/db";
 import { EVENT_ROLE, roleStatements } from "@jiaoji/db/roles";
 import { createTestDb } from "@jiaoji/db/testing";
-import { EVENT_INTERNAL, IDENTITY_INTERNAL, TOOL_INTERNAL } from "@jiaoji/schema";
+import {
+  ACTIVITY_TOOLS,
+  EVENT_INTERNAL,
+  IDENTITY_INTERNAL,
+  TOOL_INTERNAL,
+  toMcpToolName,
+} from "@jiaoji/schema";
 import { internalClient, internalHandler } from "@jiaoji/service-kit";
 import { Hono } from "hono";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -94,9 +100,12 @@ describe("活动服务单独部署", () => {
 
   it("AI 工具经内部接口提供给 agent", async () => {
     const { tools } = await internalClient("tools", TOOL_INTERNAL, at).list({});
-    expect(tools.map((tool) => tool.definition.name).sort()).toEqual([
-      "event_get_draft",
-      "event_propose",
-    ]);
+    expect(tools.map((tool) => tool.definition.name).sort()).toEqual(
+      [
+        ...ACTIVITY_TOOLS.map((tool) => toMcpToolName(tool.name)),
+        "event_get_draft",
+        "event_propose",
+      ].sort(),
+    );
   });
 });

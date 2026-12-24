@@ -236,6 +236,8 @@ match_limits       (event_id, user_id, max_intros_per_day, quiet_hours)
 
 **向量模型**：DeepSeek 没有向量接口。建议在 Python 解析服务（`apps/parser`）中自托管开源中文向量模型（例如 BAAI 的 bge-m3），在 M1 评测后定下。**中文全文**沿用 40 的双字切分写入 `simple` 配置的 tsvector，评测后再决定是否换分词器。
 
+**找人推荐助手**还能用 `activity.*` 工具查日程、队伍、项目和某人的活动轨迹，见 [17 第 4.2 节](17-assistants.md)。
+
 **工具**（已实现，D49；契约见 `packages/schema/src/mcp/match.ts`，网关挂在 `/mcp/match` 和 `/mcp/ui`）：
 
 | 工具 | 作用 |

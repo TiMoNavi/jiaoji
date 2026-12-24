@@ -221,6 +221,18 @@ const peopleTools = [
   .map((tool) => `${tool}_mcp_jiaoji-match`)
   .concat(
     [
+      "activity_organizer",
+      "activity_schedule",
+      "activity_teams",
+      "activity_projects",
+      "activity_contest",
+      "activity_games",
+      "activity_mine",
+      "activity_person",
+    ].map((tool) => `${tool}_mcp_jiaoji-activity`),
+  )
+  .concat(
+    [
       "ui_ask_choice",
       "ui_show_people",
       "ui_open_person",
@@ -246,7 +258,7 @@ if (process.env.JIAOJI_PEOPLE_MATCH === "1") {
       skills: [peopleSkillId],
       tools: peopleTools,
       instructions:
-        "你在帮活动参与者找到这场活动里值得认识的人，按 jiaoji-people-finder 技能进行。回复用中文，简短。",
+        "你在帮活动参与者找到这场活动里值得认识的人，也回答这场活动的日程、队伍、项目等问题，按 jiaoji-people-finder 技能进行。回复用中文，简短。",
     },
     existingPeople ? "PATCH" : "POST",
   );

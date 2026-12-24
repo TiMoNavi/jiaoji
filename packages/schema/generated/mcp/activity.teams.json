@@ -1,0 +1,108 @@
+{
+  "name": "activity.teams",
+  "namespace": "activity",
+  "status": "stable",
+  "sideEffect": "none",
+  "description": "查本场的队伍：名字、招募要求、成员、队伍还收不收人（joinable）。申请加入由用户在界面上点，你不能代为申请。",
+  "inputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "text": {
+        "description": "关键词，只留包含它的；不填就是全部",
+        "type": "string",
+        "maxLength": 60
+      },
+      "joinable_only": {
+        "default": false,
+        "description": "只看还能申请加入的队伍",
+        "type": "boolean"
+      }
+    }
+  },
+  "outputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "teams": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "name": {
+              "type": "string"
+            },
+            "recruiting": {
+              "type": "string"
+            },
+            "members": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "name"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "max_size": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "closes_at": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "joinable": {
+              "type": "boolean"
+            },
+            "mine": {
+              "type": "boolean"
+            },
+            "applied": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "id",
+            "name",
+            "recruiting",
+            "members",
+            "max_size",
+            "closes_at",
+            "joinable",
+            "mine",
+            "applied"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "note": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "teams"
+    ],
+    "additionalProperties": false
+  }
+}

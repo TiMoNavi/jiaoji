@@ -1,0 +1,101 @@
+{
+  "name": "activity.schedule",
+  "namespace": "activity",
+  "status": "stable",
+  "sideEffect": "none",
+  "description": "查本场日程：现在在进行什么、接下来是什么、某个环节在哪里、谁来讲、用户收藏了哪些。",
+  "inputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "when": {
+        "default": "all",
+        "description": "now 正在进行，next 接下来的几个，favorites 用户自己收藏的",
+        "type": "string",
+        "enum": [
+          "all",
+          "now",
+          "next",
+          "favorites"
+        ]
+      },
+      "text": {
+        "description": "关键词，只留包含它的；不填就是全部",
+        "type": "string",
+        "maxLength": 60
+      }
+    }
+  },
+  "outputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "now": {
+        "type": "string"
+      },
+      "items": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "title": {
+              "type": "string"
+            },
+            "starts_at": {
+              "type": "string"
+            },
+            "ends_at": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "past",
+                "now",
+                "upcoming"
+              ]
+            },
+            "track": {
+              "type": "string"
+            },
+            "location": {
+              "type": "string"
+            },
+            "speaker": {
+              "type": "string"
+            },
+            "description": {
+              "type": "string"
+            },
+            "favorite": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "title",
+            "starts_at",
+            "ends_at",
+            "status",
+            "track",
+            "location",
+            "speaker",
+            "description",
+            "favorite"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "note": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "now",
+      "items"
+    ],
+    "additionalProperties": false
+  }
+}

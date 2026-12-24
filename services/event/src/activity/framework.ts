@@ -39,6 +39,7 @@ export interface Resources {
 export interface EntryResource {
   id: string;
   title: string;
+  summary: string;
   /** 队伍项目的队名；个人项目为空，名字按 owner 查 */
   team_name: string | null;
   owner: string;

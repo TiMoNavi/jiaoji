@@ -1,3 +1,4 @@
+import { ACTIVITY_TOOLS } from "./activity";
 import type { ToolDefinition, ToolNamespace } from "./define";
 import { MATERIAL_TOOLS } from "./material";
 import { EVENT_TOOLS } from "./event";
@@ -5,6 +6,7 @@ import { MATCH_TOOLS } from "./match";
 import { PROFILE_TOOLS } from "./profile";
 import { UI_TOOLS } from "./ui";
 
+export * from "./activity";
 export * from "./define";
 export * from "./event";
 export * from "./match";
@@ -19,6 +21,7 @@ export const TOOLS_BY_NAMESPACE: Record<ToolNamespace, readonly ToolDefinition[]
   material: MATERIAL_TOOLS,
   ui: UI_TOOLS,
   event: EVENT_TOOLS,
+  activity: ACTIVITY_TOOLS,
   match: MATCH_TOOLS,
 };
 
