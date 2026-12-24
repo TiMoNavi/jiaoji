@@ -36,7 +36,7 @@ export function createActivityReader(db: Pick<Db, "select">) {
           activityId: row.id,
           config: row.config as never,
           state: row.state as never,
-          actor: { userId: "", role: "member" },
+          actor: { userId: "", role: "member", participant: false, onsite: false },
           now: new Date(),
           members: async () => members,
           names: async () => new Map(),

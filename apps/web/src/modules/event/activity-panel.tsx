@@ -11,8 +11,10 @@ import { errorText } from "./api";
 
 type Schedule = Extract<ActivityView, { kind: "schedule" }>;
 
-export function ActivityPanel({ eventId }: { eventId: string }) {
-  const { items, role, error, load } = useActivities(eventId, 30_000);
+export function ActivityPanel({ eventId, code }: { eventId: string; code: string }) {
+  const { items, role, participant, onsite, error, load } = useActivities(eventId, 30_000);
+  // 管理员也是参加者，打卡和抽奖按成员显示
+  const playAs = participant ? "member" : role;
   if (!items) {
     return error ? (
       <p role="alert" className="ev-error">
@@ -36,10 +38,10 @@ export function ActivityPanel({ eventId }: { eventId: string }) {
           return <ContestBlock key={item.id} {...shared} activity={item} />;
         }
         if (item.kind === "tasks") {
-          return <TasksBlock key={item.id} {...shared} activity={item} role={role} />;
+          return <TasksBlock key={item.id} {...shared} activity={item} role={playAs} />;
         }
         if (item.kind === "lottery") {
-          return <LotteryBlock key={item.id} activity={item} role={role} />;
+          return <LotteryBlock key={item.id} activity={item} role={playAs} />;
         }
         return (
           <div key={item.id} className="act-card">
@@ -51,6 +53,14 @@ export function ActivityPanel({ eventId }: { eventId: string }) {
                   ? "还没签到。到场后用手机扫主办方屏幕上的二维码。"
                   : "签到已经关闭。"}
             </p>
+            {onsite && (
+              <a
+                className="ev-primary"
+                href={`/organizer/${eventId}/checkin/${item.id}?code=${code}`}
+              >
+                打开签到大屏
+              </a>
+            )}
           </div>
         );
       })}

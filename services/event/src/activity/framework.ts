@@ -9,7 +9,11 @@ export interface ModuleContext<Config, State> {
   activityId: string;
   config: Config;
   state: State;
-  actor: { userId: string; role: EventRole };
+  /**
+   * role 是对外身份：能管理活动的人是 organizer。participant 是作为成员参加（管理员同时也参加）；
+   * onsite 是能做现场补签和任务确认的人。
+   */
+  actor: { userId: string; role: EventRole; participant: boolean; onsite: boolean };
   now: Date;
   /** 本场已入场的人（含主办方） */
   members: () => Promise<Map<string, EventRole>>;
@@ -49,6 +53,8 @@ export interface EntryResource {
 export interface ModuleAction<Config, State> {
   input: z.ZodType;
   roles: EventRole[];
+  /** 工作人员也能做 */
+  onsite?: boolean;
   /** 返回新状态；没有变化时原样返回传入的 state */
   apply: (context: ModuleContext<Config, State>, input: never) => State | Promise<State>;
 }
@@ -81,7 +87,11 @@ export interface ActivityModule<Config, State> {
   /** 只读查询（例如签到码） */
   queries?: Record<
     string,
-    { roles: EventRole[]; run: (context: ModuleContext<Config, State>) => unknown }
+    {
+      roles: EventRole[];
+      onsite?: boolean;
+      run: (context: ModuleContext<Config, State>) => unknown;
+    }
   >;
   /** 账号注销时删掉这个人的数据 */
   forget: (state: State, userId: string) => State;

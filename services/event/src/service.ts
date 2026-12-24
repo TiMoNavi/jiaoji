@@ -4,9 +4,11 @@ import type { InternalApi, PROFILE_INTERNAL } from "@jiaoji/schema";
 import { randomInt, randomUUID } from "node:crypto";
 import { eventChatEdits, eventMembers, eventProfiles, events } from "./db";
 import { outbox } from "@jiaoji/db";
+import { canInEvent, type EventPermission } from "@jiaoji/policy";
 import type { Db } from "@jiaoji/db";
 import {
   EMPTY_EVENT_INFO,
+  type EventDuty,
   EventContext,
   EventInfo,
   INVITE_CODE_ALPHABET,
@@ -100,7 +102,18 @@ async function countsOf(tx: Db | Transaction, eventId: string) {
   return (await counts(tx, [eventId])).get(eventId) ?? { active: 0, pending: 0 };
 }
 
-async function present(tx: Db | Transaction, row: EventRow): Promise<OwnedEvent> {
+/** 这个人对这场活动有没有这项权限。创建者之外的人必须还在场 */
+function allowed(member: MemberRow | undefined, permission: EventPermission): boolean {
+  if (!member) return false;
+  if (member.role === "organizer") return true;
+  return member.state === "active" && canInEvent(member, permission);
+}
+
+/** 对外的身份：能管理活动的人按主办方对待 */
+const roleOf = (member: MemberRow): EventRole =>
+  allowed(member, "manage") ? "organizer" : "member";
+
+async function present(tx: Db | Transaction, row: EventRow, userId: string): Promise<OwnedEvent> {
   const count = await countsOf(tx, row.id);
   return {
     id: row.id,
@@ -117,14 +130,21 @@ async function present(tx: Db | Transaction, row: EventRow): Promise<OwnedEvent>
     info: row.info,
     member_count: count.active,
     pending_count: count.pending,
+    is_owner: row.createdBy === userId,
   };
 }
 
-/** 只有主办方能拿到活动本身；对其他人一律当作不存在 */
-async function ownedForUpdate(tx: Transaction, userId: string, eventId: string) {
+/** 只有能管理的人拿得到活动本身，对其他人一律当作不存在；own 类操作对管理员说明原因 */
+async function ownedForUpdate(
+  tx: Transaction,
+  userId: string,
+  eventId: string,
+  permission: "own" | "manage" = "manage",
+) {
   const [row] = await tx.select().from(events).where(eq(events.id, eventId)).for("update");
   const member = row && (await memberRow(tx, eventId, userId));
-  if (!row || member?.role !== "organizer") throw notFound();
+  if (!row || !allowed(member, "manage")) throw notFound();
+  if (!allowed(member, permission)) throw new AppError("forbidden", "只有创建者能做这个操作");
   return row;
 }
 
@@ -225,7 +245,7 @@ export function createEventService(
     if (id) await objects?.delete([posterKey(eventId, id)]).catch(() => undefined);
   }
 
-  async function save(tx: Transaction, current: EventRow, edit: EventEdit) {
+  async function save(tx: Transaction, userId: string, current: EventRow, edit: EventEdit) {
     const {
       kind,
       audience,
@@ -270,7 +290,7 @@ export function createEventService(
       row!.audience !== current.audience ||
       info.capacity !== current.info.capacity;
     if (row!.status === "published" && profileChanged) await saveProfile(tx, row!);
-    return present(tx, row!);
+    return present(tx, row!, userId);
   }
 
   /** 我是有效成员或主办方的已发布活动，最近创建的在前 */
@@ -325,17 +345,19 @@ export function createEventService(
           state: "active",
           joinedAt: clock(),
         });
-        return present(tx, row);
+        return present(tx, row, userId);
       });
     },
 
     async get(userId: string, eventId: string) {
-      return db.transaction(async (tx) => present(tx, await ownedForUpdate(tx, userId, eventId)));
+      return db.transaction(async (tx) =>
+        present(tx, await ownedForUpdate(tx, userId, eventId), userId),
+      );
     },
 
     async update(userId: string, eventId: string, edit: EventEdit) {
       return db.transaction(async (tx) =>
-        save(tx, await ownedForUpdate(tx, userId, eventId), edit),
+        save(tx, userId, await ownedForUpdate(tx, userId, eventId), edit),
       );
     },
 
@@ -370,7 +392,7 @@ export function createEventService(
               set: { state: next, updatedAt: clock() },
             });
         };
-        const current = await present(tx, row);
+        const current = await present(tx, row, userId);
         const base = {
           ...row.info,
           kind: current.kind,
@@ -385,13 +407,13 @@ export function createEventService(
             throw new AppError("conflict", "活动已在其他页面修改，请放弃这次修改后重新提出");
           }
           await setState({ ...state, pending: null });
-          return action.apply ? save(tx, row, pending.edit) : current;
+          return action.apply ? save(tx, userId, row, pending.edit) : current;
         }
         if (row.status === "draft") {
           if (action) {
             const { kind, ...immediate } = action.propose;
             const updated =
-              Object.keys(immediate).length > 0 ? await save(tx, row, immediate) : current;
+              Object.keys(immediate).length > 0 ? await save(tx, userId, row, immediate) : current;
             const nextBase = {
               ...updated.info,
               kind: updated.kind,
@@ -464,7 +486,7 @@ export function createEventService(
             .set({ settings: { ...current.settings, poster_id: posterId }, updatedAt: clock() })
             .where(eq(events.id, eventId))
             .returning();
-          return { old: current.settings.poster_id, event: await present(tx, next!) };
+          return { old: current.settings.poster_id, event: await present(tx, next!, userId) };
         })
         .catch(async (error) => {
           await dropPoster(eventId, posterId);
@@ -488,7 +510,7 @@ export function createEventService(
     async publish(userId: string, eventId: string) {
       return db.transaction(async (tx) => {
         const current = await ownedForUpdate(tx, userId, eventId);
-        if (current.status === "published") return present(tx, current);
+        if (current.status === "published") return present(tx, current, userId);
         checkComplete(current.info);
         const [row] = await tx
           .update(events)
@@ -496,7 +518,7 @@ export function createEventService(
           .where(eq(events.id, eventId))
           .returning();
         await saveProfile(tx, row!);
-        return present(tx, row!);
+        return present(tx, row!, userId);
       });
     },
 
@@ -512,14 +534,14 @@ export function createEventService(
           .set({ inviteCode: await freeCode(tx), updatedAt: clock() })
           .where(eq(events.id, eventId))
           .returning();
-        return present(tx, row!);
+        return present(tx, row!, userId);
       });
     },
 
     /** 复制成一场新的草稿：内容、类型、报名方式都带过去，日期、邀请码和成员不带 */
     async duplicate(userId: string, eventId: string) {
       return db.transaction(async (tx) => {
-        const source = await ownedForUpdate(tx, userId, eventId);
+        const source = await ownedForUpdate(tx, userId, eventId, "own");
         const title = `${source.info.title}（复制）`.slice(0, 40);
         const info = { ...source.info, title, starts_at: null, ends_at: null };
         const [row] = await tx
@@ -542,14 +564,14 @@ export function createEventService(
           state: "active",
           joinedAt: clock(),
         });
-        return present(tx, row);
+        return present(tx, row, userId);
       });
     },
 
     /** 只能删草稿。发布过的活动有人报名、有邀请码，不能删 */
     async remove(userId: string, eventId: string) {
       const draft = async (tx: Transaction) => {
-        const row = await ownedForUpdate(tx, userId, eventId);
+        const row = await ownedForUpdate(tx, userId, eventId, "own");
         if (row.status !== "draft") {
           throw new AppError("conflict", "已发布的活动不能删除，可以提前结束它");
         }
@@ -572,7 +594,7 @@ export function createEventService(
     /** 提前结束：把结束时间改成现在。已经开始的活动才能提前结束 */
     async endNow(userId: string, eventId: string) {
       return db.transaction(async (tx) => {
-        const current = await ownedForUpdate(tx, userId, eventId);
+        const current = await ownedForUpdate(tx, userId, eventId, "own");
         const now = clock();
         if (current.status !== "published") throw new AppError("conflict", "发布之后才能结束");
         const { starts_at: start, ends_at: end } = current.info;
@@ -587,7 +609,7 @@ export function createEventService(
           .set({ info, updatedAt: now })
           .where(eq(events.id, eventId))
           .returning();
-        return present(tx, row!);
+        return present(tx, row!, userId);
       });
     },
 
@@ -605,7 +627,7 @@ export function createEventService(
         rows.map((row) => row.event.id),
       );
       const summarize = ({ event, member }: { event: EventRow; member: MemberRow }) => {
-        const role = member.role as EventRole;
+        const role = roleOf(member);
         const state = member.state as MemberState;
         const summary: EventSummary = {
           id: event.id,
@@ -662,7 +684,8 @@ export function createEventService(
         full: capacity !== null && (await countsOf(db, row.id)).active >= capacity,
         viewer: userId
           ? {
-              role: (member?.role as EventRole | undefined) ?? null,
+              role: member ? roleOf(member) : null,
+              duties: (member?.state === "active" ? member.duties : []) as EventDuty[],
               state: (member?.state as MemberState | undefined) ?? null,
               event_id: member?.role === "organizer" || member?.state === "active" ? row.id : null,
             }
@@ -678,7 +701,7 @@ export function createEventService(
     async people(code: string, userId: string | null): Promise<EventPeople> {
       const row = await publishedByCode(db, code);
       const viewer = userId ? await memberRow(db, row.id, userId) : undefined;
-      const organizer = viewer?.role === "organizer";
+      const organizer = allowed(viewer, "manage");
       const insider = organizer || viewer?.state === "active";
       const visibility = row.peopleVisibility as PeopleVisibility;
       const total = (await countsOf(db, row.id)).active;
@@ -721,7 +744,7 @@ export function createEventService(
     async hosts(userId: string, eventId: string) {
       const [row] = await db.select().from(events).where(eq(events.id, eventId));
       const viewer = row && (await memberRow(db, row.id, userId));
-      const organizer = viewer?.role === "organizer";
+      const organizer = allowed(viewer, "manage");
       if (!row || (!organizer && (viewer?.state !== "active" || row.status !== "published"))) {
         throw notFound();
       }
@@ -784,7 +807,7 @@ export function createEventService(
         if (member.state === "left" || member.state === "removed") return;
         await tx
           .update(eventMembers)
-          .set({ state: "left" })
+          .set({ state: "left", duties: [] })
           .where(and(eq(eventMembers.eventId, eventId), eq(eventMembers.userId, userId)));
         await announce(tx, eventId, userId, "left");
       });
@@ -817,6 +840,7 @@ export function createEventService(
             display_name: card.displayName,
             has_profile: publishedIds.has(member.userId),
             role: member.role as EventRole,
+            duties: member.duties as EventDuty[],
             state: member.state as MemberState,
             joined_at: member.joinedAt?.toISOString() ?? null,
           },
@@ -832,6 +856,9 @@ export function createEventService(
           throw new AppError("not_found", "这位成员不在活动中");
         }
         if (target.role === "organizer") throw new AppError("conflict", "不能对主办方做这个操作");
+        if (target.duties.includes("admin") && row.createdBy !== userId) {
+          throw new AppError("forbidden", "只有创建者能移出管理员");
+        }
         if (action === "reject" && target.state !== "pending") {
           throw new AppError("conflict", "只能拒绝待审批的申请");
         }
@@ -840,9 +867,32 @@ export function createEventService(
         if (state === "active") await assertSeat(tx, row);
         await tx
           .update(eventMembers)
-          .set({ state, joinedAt: state === "active" ? clock() : target.joinedAt })
+          .set({
+            state,
+            joinedAt: state === "active" ? clock() : target.joinedAt,
+            ...(state === "removed" ? { duties: [] } : {}),
+          })
           .where(and(eq(eventMembers.eventId, eventId), eq(eventMembers.userId, targetId)));
         await announce(tx, eventId, targetId, state);
+      });
+    },
+
+    async setDuties(userId: string, eventId: string, targetId: string, duties: EventDuty[]) {
+      await db.transaction(async (tx) => {
+        const row = await ownedForUpdate(tx, userId, eventId);
+        const target = await memberRow(tx, eventId, targetId);
+        if (!target || target.state !== "active") {
+          throw new AppError("not_found", "这位成员不在活动中");
+        }
+        if (target.role === "organizer") throw new AppError("conflict", "创建者不需要另设身份");
+        const touchesAdmin = target.duties.includes("admin") || duties.includes("admin");
+        if (touchesAdmin && row.createdBy !== userId) {
+          throw new AppError("forbidden", "只有创建者能任免管理员");
+        }
+        await tx
+          .update(eventMembers)
+          .set({ duties: [...new Set(duties)] })
+          .where(and(eq(eventMembers.eventId, eventId), eq(eventMembers.userId, targetId)));
       });
     },
 

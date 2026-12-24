@@ -287,5 +287,9 @@ export type ActivityView = ActivityBase &
 
 export interface ActivityList {
   role: "organizer" | "member";
+  /** 作为成员参加（管理员同时也参加） */
+  participant: boolean;
+  /** 能做现场补签和任务确认 */
+  onsite: boolean;
   items: ActivityView[];
 }

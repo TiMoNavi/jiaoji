@@ -84,6 +84,11 @@ export const eventMembers = eventSchema.table(
       .references(() => events.id, { onDelete: "cascade" }),
     userId: uuid("user_id").notNull(),
     role: text("role").notNull().default("member"),
+    /** 身份之外的职责（admin、staff、judge、guest）；离开活动时清空 */
+    duties: text("duties")
+      .array()
+      .notNull()
+      .default(sql`'{}'::text[]`),
     state: text("state").notNull(),
     joinedAt: timestamp("joined_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),

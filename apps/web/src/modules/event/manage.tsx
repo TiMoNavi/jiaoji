@@ -1,6 +1,8 @@
 "use client";
 
+import { EVENT_DUTIES } from "@jiaoji/schema";
 import type {
+  EventDuty,
   EventMember,
   EventSettingsEdit,
   MemberAction,
@@ -329,6 +331,13 @@ function Visibility({
 
 type Filter = "all" | "pending" | "removed";
 
+const DUTY_LABELS: Record<EventDuty, string> = {
+  admin: "管理员",
+  staff: "工作人员",
+  judge: "评委",
+  guest: "嘉宾",
+};
+
 function Members({ event, onChange }: { event: OwnedEvent; onChange: () => void }) {
   const [items, setItems] = useState<EventMember[] | null>(null);
   const [removing, setRemoving] = useState("");
@@ -346,6 +355,16 @@ function Members({ event, onChange }: { event: OwnedEvent; onChange: () => void 
   useEffect(() => {
     void load();
   }, [load]);
+
+  async function setDuties(userId: string, duties: EventDuty[]) {
+    setError("");
+    try {
+      await api(`/events/${event.id}/members/${userId}/duties`, "PUT", { duties });
+      await load();
+    } catch (failure) {
+      setError(errorText(failure));
+    }
+  }
 
   async function act(userId: string, action: MemberAction) {
     setError("");
@@ -486,6 +505,39 @@ function Members({ event, onChange }: { event: OwnedEvent; onChange: () => void 
                       : "已加入"}
               </small>
             </span>
+            {member.state === "active" && (
+              <details className="ap-duties">
+                <summary>
+                  {member.duties.length
+                    ? member.duties.map((duty) => DUTY_LABELS[duty]).join("、")
+                    : "设身份"}
+                </summary>
+                <span>
+                  {EVENT_DUTIES.map((duty) => {
+                    const on = member.duties.includes(duty);
+                    return (
+                      <button
+                        key={duty}
+                        type="button"
+                        className={on ? "ap-pill ap-pill-primary" : "ap-pill"}
+                        aria-pressed={on}
+                        disabled={duty === "admin" && !event.is_owner}
+                        onClick={() =>
+                          void setDuties(
+                            member.user_id,
+                            on
+                              ? member.duties.filter((item) => item !== duty)
+                              : [...member.duties, duty],
+                          )
+                        }
+                      >
+                        {DUTY_LABELS[duty]}
+                      </button>
+                    );
+                  })}
+                </span>
+              </details>
+            )}
             <span className="ap-member-actions">
               {member.state === "pending" && (
                 <>
@@ -884,6 +936,9 @@ function MoreActions({
       setConfirming("");
     }
   }
+
+  // 结束、复制、删除只有创建者能做
+  if (!event.is_owner) return null;
 
   return (
     <section className="ap-card ap-more">

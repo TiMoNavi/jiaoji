@@ -118,3 +118,29 @@ export function filterProfile(profile: ProfileData, viewer: Viewer, ctx: ViewCon
     meta: { ...profile.meta, view: viewer.kind },
   };
 }
+
+/**
+ * 活动里谁能做什么（18 第 4 节）。各服务只问“能不能做这件事”，不自己比较身份。
+ * - own：删除、结束、复制活动，任免管理员。只有创建者；
+ * - manage：改活动、管板块、审批、看名单、设其他职责。创建者和管理员；
+ * - onsite：现场补签、确认任务。以上的人加工作人员。
+ */
+export type EventPermission = "own" | "manage" | "onsite";
+
+export interface EventStanding {
+  role: string;
+  duties?: readonly string[] | null;
+}
+
+export function canInEvent(who: EventStanding, permission: EventPermission): boolean {
+  if (who.role === "organizer") return true;
+  if (who.role !== "member" || permission === "own") return false;
+  const duties = who.duties ?? [];
+  if (duties.includes("admin")) return true;
+  return permission === "onsite" && duties.includes("staff");
+}
+
+/** 对外的身份：能管理活动的人按主办方对待 */
+export function eventRoleOf(who: EventStanding): "organizer" | "member" {
+  return canInEvent(who, "manage") ? "organizer" : "member";
+}
