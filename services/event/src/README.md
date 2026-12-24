@@ -23,6 +23,19 @@
 | `GET /api/invites/:code` | 任何人 | 公开的活动信息，**不含面向人群** |
 | `POST /api/invites/:code/join` | 登录用户 | 报名，返回 `active` 或 `pending` |
 
+## 功能模块（决定 D60，[16](../../../docs/design/16-activity-plan.md)）
+
+日程、签到等按场开启，代码在 `activity/`。加一种模块：写一个实现 `ActivityModule` 的文件，在 `registry.ts` 登记，在 `@jiaoji/schema` 的 `ACTIVITY_KINDS` 里加名字，再补前端界面。不改表。
+
+| 方法与路由 | 谁能用 | 作用 |
+| --- | --- | --- |
+| `GET /api/events/:id/activities` | 本场成员、主办方 | 模块列表，按访问者裁剪 |
+| `POST /api/events/:id/activities` | 主办方 | 开一个模块 |
+| `PATCH /api/events/:id/activities/:activityId` | 主办方 | 改标题、配置、接线、开关；要带读到的 `version` |
+| `DELETE /api/events/:id/activities/:activityId` | 主办方 | 删除；有别的模块接着时拒绝 |
+| `POST /api/events/:id/activities/:activityId/actions` | 按动作 | 收藏、扫码签到、补签等；`request_id` 保证重发不重复执行 |
+| `GET /api/events/:id/activities/:activityId/code` | 主办方 | 当前签到码 |
+
 ## 发布后对话与海报背景
 
 - POST /api/events/:id/conversation 由主办方新建活动关联对话。

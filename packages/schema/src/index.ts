@@ -12,6 +12,7 @@ export * from "./blocks/p3";
 export * from "./blocks/registry";
 export * from "./profile-data";
 export * from "./lens";
+export * from "./activity";
 export * from "./event";
 export * from "./event-plaza";
 export * from "./me";

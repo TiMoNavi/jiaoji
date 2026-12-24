@@ -1,3 +1,4 @@
+import { eraseActivityData } from "./activity/service";
 import type { createEventService } from "./service";
 /** event 对其他模块开放的读接口（13 第 4 节）。其他模块不直接查它的表。 */
 import type { EVENT_INTERNAL, InternalApi } from "@jiaoji/schema";
@@ -55,10 +56,11 @@ export function createMembershipReader(db: Pick<Db, "select">) {
  * 以及他参加别人活动的成员记录。他主办的活动不随账号删除（13 第 12 节，待定）。
  */
 export async function eraseEventContent(
-  db: Pick<Db, "select" | "delete">,
+  db: Pick<Db, "select" | "delete" | "update">,
   objects: { delete: (keys: string[]) => Promise<unknown> } | null,
   userId: string,
 ) {
+  await eraseActivityData(db, userId);
   const posts = db
     .select({ id: eventPosts.id })
     .from(eventPosts)

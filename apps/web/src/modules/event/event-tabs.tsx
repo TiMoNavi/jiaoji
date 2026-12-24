@@ -11,7 +11,7 @@ import type { KeyboardEvent, ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
 import { usePeople } from "./people-orb";
 
-export type EventTab = "plaza" | "people" | "about" | "album";
+export type EventTab = "plaza" | "live" | "people" | "about" | "album";
 
 /**
  * 板块注册表：以后加新板块（投票、签到…）在这里加一项、在 event-home 里给一个 panel 即可。
@@ -22,9 +22,11 @@ const SECTIONS: {
   id: EventTab;
   label: string;
   insideOnly: boolean;
-  enabled: (settings: EventSettings) => boolean;
+  enabled: (settings: EventSettings, inside: boolean) => boolean;
 }[] = [
   { id: "plaza", label: "广场", insideOnly: true, enabled: (s) => s.plaza.enabled },
+  // 日程和签到只给本场的人，没入场的不显示这一页
+  { id: "live", label: "现场", insideOnly: true, enabled: (_, inside) => inside },
   { id: "people", label: "成员", insideOnly: false, enabled: () => true },
   { id: "about", label: "活动", insideOnly: false, enabled: () => true },
   {
@@ -53,7 +55,7 @@ export function EventTabs({
   settings: EventSettings;
   defaultTab: EventTab;
 }) {
-  const sections = SECTIONS.filter((section) => section.enabled(settings));
+  const sections = SECTIONS.filter((section) => section.enabled(settings, inside));
   const tabIds = sections.map((section) => section.id);
   const peopleCount = usePeople().data?.total ?? 0;
   const first = tabIds.includes(defaultTab) ? defaultTab : (tabIds[0] ?? "about");
