@@ -192,7 +192,7 @@ services:
       DATABASE_URL: ${APP_CORE_DATABASE_URL:-postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}}
       API_HOST: 0.0.0.0
       LIBRECHAT_URL: http://librechat:3080
-      S3_ENDPOINT: http://storage:9000
+      S3_ENDPOINT: http://storage:8333
       # 浏览器直传用的地址仍是宿主机上发布的端口
       S3_UPLOAD_ENDPOINT: http://localhost:${S3_PORT:-9000}
       MATERIAL_PARSER_URL: ${APP_MATERIAL_PARSER_URL:-}
@@ -226,6 +226,7 @@ services:
       CONTACT_ENCRYPTION_KEY: ""
       REDIS_URL: redis://redis:6379
       API_HOST: 0.0.0.0
+      S3_ENDPOINT: http://storage:8333
       CORE_INTERNAL_URL: http://api:4000
       IDENTITY_SERVICE_URL: ${APP_IDENTITY_SERVICE_URL:-}
       AGENT_SERVICE_URL: ${APP_AGENT_SERVICE_URL:-}
@@ -309,7 +310,7 @@ services:
       CORE_INTERNAL_URL: http://api:4000
       IDENTITY_SERVICE_URL: ${APP_IDENTITY_SERVICE_URL:-}
       EVENT_SERVICE_URL: ${APP_EVENT_SERVICE_URL:-}
-      S3_ENDPOINT: http://storage:9000
+      S3_ENDPOINT: http://storage:8333
       S3_UPLOAD_ENDPOINT: http://localhost:${S3_PORT:-9000}
       # 材料服务没有解析器地址起不来，所以这里给默认值；解析要另开 --profile parser
       MATERIAL_PARSER_URL: ${APP_MATERIAL_PARSER_URL:-http://parser:4052}
@@ -438,7 +439,7 @@ services:
         required: false
     environment:
       <<: *app-env
-      S3_ENDPOINT: http://storage:9000
+      S3_ENDPOINT: http://storage:8333
       MATERIAL_PARSER_URL: ${APP_MATERIAL_PARSER_URL:-}
 
   # ───────────────────────── 材料解析（profile: parser） ─────────────────────────

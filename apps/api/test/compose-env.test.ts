@@ -39,3 +39,12 @@ describe.each(SERVICES)("%s 的部署配置", (service) => {
     expect(missing).toEqual([]);
   });
 });
+
+describe("对象存储地址", () => {
+  // 发布到宿主机的端口和容器里监听的端口不一样，容器之间要用后者
+  const port = /\$\{S3_PORT:-9000\}:(\d+)/.exec(compose)![1];
+
+  it.each(["api", "worker", "material", "event"])("%s 用容器里的端口连 storage", (service) => {
+    expect(block(service)).toContain(`S3_ENDPOINT: http://storage:${port}`);
+  });
+});
