@@ -1,0 +1,1 @@
+ALTER TABLE "event"."event_members" ADD COLUMN "duties" text[] DEFAULT '{}'::text[] NOT NULL;

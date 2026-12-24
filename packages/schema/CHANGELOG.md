@@ -1,5 +1,9 @@
 # @jiaoji/schema 变更记录
 
+## 2026-12-24 活动里的多种身份
+
+- `event.ts` 新增 `EVENT_DUTIES`、`EventDuty`、`EventDuties`。`EventMember` 和公开活动的 `viewer` 加 `duties`，`OwnedEvent` 加 `is_owner`，`ActivityList` 加 `participant`、`onsite`。`role` 仍是 `organizer | member`，管理员对外按 `organizer`。
+
 ## 2026-12-23 内部接口区分只读方法
 
 - 新增 `query()`：声明只读方法，对方暂时连不上时调用方重试一次；会写数据的仍用 `method()`。新增方法时拿不准就用 `method()`。

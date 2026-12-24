@@ -600,6 +600,9 @@ importers:
       '@jiaoji/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@jiaoji/policy':
+        specifier: workspace:*
+        version: link:../../packages/policy
       '@jiaoji/schema':
         specifier: workspace:*
         version: link:../../packages/schema

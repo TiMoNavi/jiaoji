@@ -80,6 +80,7 @@ export const tasks: ActivityModule<TasksConfig, State> = {
     mark: {
       input: mark,
       roles: ["organizer"],
+      onsite: true,
       async apply(
         { state, config, now, members }: ModuleContext<TasksConfig, State>,
         input: z.infer<typeof mark>,
@@ -96,7 +97,7 @@ export const tasks: ActivityModule<TasksConfig, State> = {
   },
   async view({ state, config, actor, members, names }): Promise<TasksData> {
     const mine = { done: state.done[actor.userId] ?? {} };
-    if (actor.role !== "organizer") return mine;
+    if (!actor.onsite) return mine;
     const present = await members();
     const active = Object.keys(state.done).filter(
       (userId) => present.get(userId) === "member" && doneOf(config, state, userId).length,

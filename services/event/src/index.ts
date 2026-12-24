@@ -18,6 +18,7 @@ import {
   UpdateActivity,
   UpdatePost,
   Uuid,
+  EventDuties,
 } from "@jiaoji/schema";
 
 import { memoryRateLimiter, type RateLimiter } from "@jiaoji/service-kit";
@@ -255,6 +256,13 @@ export function createEventModule(
       const target = parse(Uuid, c.req.param("userId"));
       const { action } = await body(c, memberInput);
       await service.setMember(userId, eventId(c), target, action);
+      return c.body(null, 204);
+    });
+    api.put("/events/:id/members/:userId/duties", async (c) => {
+      const userId = await writer(c);
+      const target = parse(Uuid, c.req.param("userId"));
+      const { duties } = await body(c, EventDuties);
+      await service.setDuties(userId, eventId(c), target, duties);
       return c.body(null, 204);
     });
     // 含面向人群，只给主办方看；画像和推荐模块在服务端直接用 EventRead

@@ -76,6 +76,17 @@ export const EVENT_ROLES = ["organizer", "member"] as const;
 export const EventRole = z.enum(EVENT_ROLES);
 export type EventRole = z.infer<typeof EventRole>;
 
+/**
+ * 身份之外的职责，一个人可以有多个（18 第 4 节）。创建者的身份是 organizer，其余人是 member。
+ * - admin 管理员：和创建者一样管理活动，但不能删除、结束活动，也不能任免管理员；
+ * - staff 工作人员：现场补签、确认打卡任务；
+ * - judge 评委、guest 嘉宾：名单上的标记，评哪个比赛仍在比赛板块里指定。
+ */
+export const EVENT_DUTIES = ["admin", "staff", "judge", "guest"] as const;
+export const EventDuty = z.enum(EVENT_DUTIES);
+export type EventDuty = z.infer<typeof EventDuty>;
+export const EventDuties = z.object({ duties: z.array(EventDuty).max(EVENT_DUTIES.length) });
+
 export const MEMBER_STATES = ["active", "pending", "left", "removed"] as const;
 export const MemberState = z.enum(MEMBER_STATES);
 export type MemberState = z.infer<typeof MemberState>;
@@ -164,6 +175,8 @@ export const OwnedEvent = z.object({
   info: EventInfo,
   member_count: z.int().nonnegative(),
   pending_count: z.int().nonnegative(),
+  /** 看这页的人是不是创建者：删除、结束、复制和任免管理员只有创建者能做 */
+  is_owner: z.boolean(),
 });
 export type OwnedEvent = z.infer<typeof OwnedEvent>;
 
@@ -181,6 +194,7 @@ export const PublicEvent = z.object({
   viewer: z
     .object({
       role: EventRole.nullable(),
+      duties: z.array(EventDuty),
       state: MemberState.nullable(),
       /** 主办方和已入场的成员能拿到：主办方用它进管理页，成员用它进广场。能不能读写由服务端按成员身份判断 */
       event_id: Uuid.nullable(),
@@ -215,6 +229,7 @@ export const EventMember = z.object({
   display_name: z.string(),
   has_profile: z.boolean(),
   role: EventRole,
+  duties: z.array(EventDuty),
   state: MemberState,
   joined_at: IsoDateTime.nullable(),
 });

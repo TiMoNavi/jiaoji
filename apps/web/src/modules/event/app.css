@@ -1484,3 +1484,15 @@
     padding-right: 33%;
   }
 }
+
+.ap-duties summary {
+  cursor: pointer;
+  font-size: 12px;
+  opacity: 0.7;
+}
+.ap-duties span {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}

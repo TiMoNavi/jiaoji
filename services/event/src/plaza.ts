@@ -18,6 +18,7 @@ import {
   events,
 } from "./db";
 import type { Db } from "@jiaoji/db";
+import { canInEvent } from "@jiaoji/policy";
 import {
   COMMENT_BODY_MAX,
   POST_IMAGE_BYTES,
@@ -102,10 +103,15 @@ export function createPlazaService(
       );
     }
     const [member] = await db
-      .select({ role: eventMembers.role, state: eventMembers.state })
+      .select({
+        role: eventMembers.role,
+        duties: eventMembers.duties,
+        state: eventMembers.state,
+      })
       .from(eventMembers)
       .where(and(eq(eventMembers.eventId, eventId), eq(eventMembers.userId, userId)));
-    const organizer = member?.role === "organizer";
+    const organizer =
+      member?.role === "organizer" || (member?.state === "active" && canInEvent(member, "manage"));
     if (!organizer && member?.state !== "active") {
       throw new AppError("forbidden", "报名入场后才能看广场");
     }

@@ -65,6 +65,7 @@ export const checkin: ActivityModule<CheckinConfig, State> = {
     mark: {
       input: mark,
       roles: ["organizer"],
+      onsite: true,
       async apply({ state, now, members }, { user_id, present }: z.infer<typeof mark>) {
         if (Boolean(state.present[user_id]) === present) return state;
         if (!present) {
@@ -81,7 +82,7 @@ export const checkin: ActivityModule<CheckinConfig, State> = {
   },
   async view({ state, actor, members }): Promise<CheckinData> {
     const mine = { checked_in_at: state.present[actor.userId]?.at ?? null };
-    if (actor.role !== "organizer") return mine;
+    if (!actor.onsite) return mine;
     // 只算还在场的普通成员：退出或被移出的人不计入
     const attendees = [...(await members())].filter(([, role]) => role === "member");
     const present = attendees.flatMap(([userId]) => {
@@ -93,6 +94,7 @@ export const checkin: ActivityModule<CheckinConfig, State> = {
   queries: {
     code: {
       roles: ["organizer"],
+      onsite: true,
       run({ activityId, state, now }): CheckinCode {
         const elapsed = now.getTime() % CODE_WINDOW_MS;
         return {

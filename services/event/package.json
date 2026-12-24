@@ -16,6 +16,7 @@
   "dependencies": {
     "@hono/node-server": "^1.19.19",
     "@jiaoji/db": "workspace:*",
+    "@jiaoji/policy": "workspace:*",
     "@jiaoji/schema": "workspace:*",
     "@jiaoji/server": "workspace:*",
     "@jiaoji/service-kit": "workspace:*",

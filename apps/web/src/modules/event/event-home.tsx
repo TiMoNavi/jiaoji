@@ -138,7 +138,7 @@ export function EventHome({
                 canPost={viewer?.role === "organizer" || event.settings.plaza.posting === "members"}
               />
             ) : null,
-            live: eventId && inside ? <ActivityPanel eventId={eventId} /> : null,
+            live: eventId && inside ? <ActivityPanel eventId={eventId} code={event.code} /> : null,
             people: <PeopleSection code={code} />,
             about: (
               <>

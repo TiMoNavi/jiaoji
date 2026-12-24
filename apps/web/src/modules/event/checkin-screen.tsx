@@ -19,7 +19,10 @@ export function CheckinScreen({ eventId, activityId }: { eventId: string; activi
     async function refresh() {
       try {
         const [event, code] = await Promise.all([
-          api<OwnedEvent>(`/events/${eventId}`),
+          // 工作人员读不到活动管理信息，邀请码从链接里带过来
+          api<OwnedEvent>(`/events/${eventId}`).catch(() => ({
+            code: new URLSearchParams(window.location.search).get("code"),
+          })),
           api<CheckinCode>(`/events/${eventId}/activities/${activityId}/code`),
         ]);
         if (stopped) return;

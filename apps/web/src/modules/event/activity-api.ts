@@ -28,13 +28,17 @@ export const activityAction = (
 export function useActivities(eventId: string, refreshMs?: number) {
   const [items, setItems] = useState<ActivityView[] | null>(null);
   const [error, setError] = useState("");
-  const [role, setRole] = useState<ActivityList["role"]>("member");
+  const [me, setMe] = useState<Omit<ActivityList, "items">>({
+    role: "member",
+    participant: true,
+    onsite: false,
+  });
   const load = useCallback(
     () =>
       api<ActivityList>(`/events/${eventId}/activities`).then(
-        (list) => {
-          setItems(list.items);
-          setRole(list.role);
+        ({ items: next, ...who }) => {
+          setItems(next);
+          setMe(who);
           setError("");
         },
         (failure) => setError(errorText(failure)),
@@ -47,7 +51,7 @@ export function useActivities(eventId: string, refreshMs?: number) {
     const timer = setInterval(() => void load(), refreshMs);
     return () => clearInterval(timer);
   }, [load, refreshMs]);
-  return { items, role, error, load };
+  return { items, ...me, error, load };
 }
 
 export const clockText = (iso: string) =>

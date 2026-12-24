@@ -14,6 +14,7 @@ import {
   type UpdateActivity,
 } from "@jiaoji/schema";
 import { AppError, type CardReader } from "@jiaoji/server";
+import { canInEvent, eventRoleOf } from "@jiaoji/policy";
 import { and, asc, eq, sql } from "drizzle-orm";
 import { activities, activityActions, eventMembers, events } from "../db";
 import type { AnyModule, ModuleContext, Resources } from "./framework";
@@ -21,7 +22,13 @@ import { MODULES } from "./registry";
 
 type Transaction = Parameters<Parameters<Db["transaction"]>[0]>[0];
 type Row = typeof activities.$inferSelect;
-type Viewer = { userId: string; role: EventRole };
+type Viewer = ModuleContext<unknown, unknown>["actor"];
+
+/** 这个人能不能做这个操作或查询 */
+const permits = (rule: { roles: EventRole[]; onsite?: boolean }, actor: Viewer) =>
+  rule.roles.includes(actor.role) ||
+  (actor.participant && rule.roles.includes("member")) ||
+  Boolean(rule.onsite && actor.onsite);
 type Snapshot = { actor: Viewer; rows: Row[]; members: Map<string, EventRole> };
 
 const notFound = () => new AppError("not_found", "没有这个板块");
@@ -43,7 +50,12 @@ export function createActivityService(db: Db, clock: () => Date, cards: CardRead
   /** 不是本场的人，一律当作活动不存在 */
   async function viewer(tx: Db | Transaction, eventId: string, userId: string): Promise<Viewer> {
     const [row] = await tx
-      .select({ role: eventMembers.role, state: eventMembers.state, status: events.status })
+      .select({
+        role: eventMembers.role,
+        duties: eventMembers.duties,
+        state: eventMembers.state,
+        status: events.status,
+      })
       .from(eventMembers)
       .innerJoin(events, eq(events.id, eventMembers.eventId))
       .where(and(eq(eventMembers.eventId, eventId), eq(eventMembers.userId, userId)));
@@ -51,7 +63,12 @@ export function createActivityService(db: Db, clock: () => Date, cards: CardRead
     if (!row || (!organizer && (row.state !== "active" || row.status !== "published"))) {
       throw new AppError("not_found", "活动不存在");
     }
-    return { userId, role: organizer ? "organizer" : "member" };
+    return {
+      userId,
+      role: eventRoleOf(row),
+      participant: row.role === "member",
+      onsite: canInEvent(row, "onsite"),
+    };
   }
 
   async function organizer(tx: Transaction, eventId: string, userId: string) {
@@ -178,7 +195,8 @@ export function createActivityService(db: Db, clock: () => Date, cards: CardRead
         members: await membersOf(tx, eventId),
       }));
       const items = await Promise.all(snapshot.rows.map((row) => present(row, snapshot)));
-      return { role: snapshot.actor.role, items };
+      const { role, participant, onsite } = snapshot.actor;
+      return { role, participant, onsite, items };
     },
 
     async create(userId: string, eventId: string, input: CreateActivity) {
@@ -269,7 +287,7 @@ export function createActivityService(db: Db, clock: () => Date, cards: CardRead
         const actions = moduleOf(row.kind).actions;
         const action = Object.hasOwn(actions, request.action) ? actions[request.action] : undefined;
         if (!action) throw new AppError("not_found", "没有这个操作");
-        if (!action.roles.includes(actor.role)) {
+        if (!permits(action, actor)) {
           throw new AppError("forbidden", "你不能做这个操作");
         }
         const [done] = await tx
@@ -284,7 +302,7 @@ export function createActivityService(db: Db, clock: () => Date, cards: CardRead
           );
         if (done) return { actor, row };
         // 关闭后成员不能再操作；主办方仍可补录
-        if (!row.open && actor.role !== "organizer") {
+        if (!row.open && actor.role !== "organizer" && !(action.onsite && actor.onsite)) {
           throw new AppError("conflict", `“${row.title}”已经关闭了`);
         }
         const input = parse(action.input, request.input ?? {});
@@ -318,7 +336,7 @@ export function createActivityService(db: Db, clock: () => Date, cards: CardRead
       const queries = moduleOf(row.kind).queries ?? {};
       const query = Object.hasOwn(queries, name) ? queries[name] : undefined;
       if (!query) throw new AppError("not_found", "没有这个查询");
-      if (!query.roles.includes(snapshot.actor.role)) {
+      if (!permits(query, snapshot.actor)) {
         throw new AppError("forbidden", "你不能查看这个");
       }
       return query.run(await context(row, snapshot));
