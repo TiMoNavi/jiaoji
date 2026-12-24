@@ -5,12 +5,12 @@
 import { z } from "zod";
 import { IsoDateTime, Uuid } from "./common";
 
-export const ACTIVITY_KINDS = ["schedule", "checkin"] as const;
+export const ACTIVITY_KINDS = ["schedule", "checkin", "team", "board"] as const;
 export const ActivityKind = z.enum(ACTIVITY_KINDS);
 export type ActivityKind = z.infer<typeof ActivityKind>;
 
 /** 模块之间能传递的几样东西；加模块时按需增加 */
-export const ACTIVITY_RESOURCES = ["sessions", "attendees"] as const;
+export const ACTIVITY_RESOURCES = ["sessions", "attendees", "teams", "entries"] as const;
 export type ActivityResource = (typeof ACTIVITY_RESOURCES)[number];
 
 export const ACTIVITY_LIMIT = 20;
@@ -44,6 +44,64 @@ export const CheckinConfig = z.object({
   item_id: Uuid.nullable(),
 });
 export type CheckinConfig = z.infer<typeof CheckinConfig>;
+
+export const TEAM_SIZE_LIMIT = 50;
+
+export const TeamConfig = z.object({
+  /** 一支队伍最多几个人 */
+  max_size: z.int().min(2).max(TEAM_SIZE_LIMIT),
+  /** 组队截止时间；空表示不设 */
+  closes_at: IsoDateTime.nullable(),
+});
+export type TeamConfig = z.infer<typeof TeamConfig>;
+
+export const BoardConfig = z.object({
+  /** 提交截止时间；空表示不设 */
+  closes_at: IsoDateTime.nullable(),
+});
+export type BoardConfig = z.infer<typeof BoardConfig>;
+
+export interface Person {
+  user_id: string;
+  display_name: string;
+}
+
+export interface TeamView {
+  id: string;
+  name: string;
+  recruiting: string;
+  leader_id: string;
+  members: Person[];
+  /** 只有队长和主办方能看到 */
+  applicants?: (Person & { note: string })[];
+}
+
+export interface TeamData {
+  teams: TeamView[];
+  /** 本人所在的队伍 */
+  my_team_id: string | null;
+  /** 本人申请中的队伍 */
+  applied: string[];
+}
+
+export interface EntryView {
+  id: string;
+  title: string;
+  summary: string;
+  url: string;
+  /** 队伍项目是队名，个人项目是本人昵称 */
+  by: string;
+  team_id: string | null;
+  members: Person[];
+  updated_at: string;
+  mine: boolean;
+}
+
+export interface BoardData {
+  entries: EntryView[];
+  /** 接了组队板块时按队伍提交 */
+  by_team: boolean;
+}
 
 const title = z.string().trim().min(1).max(30);
 const links = z.record(z.string().max(20), Uuid);
@@ -105,6 +163,8 @@ export type ActivityView = ActivityBase &
   (
     | { kind: "schedule"; config: ScheduleConfig; data: ScheduleData }
     | { kind: "checkin"; config: CheckinConfig; data: CheckinData }
+    | { kind: "team"; config: TeamConfig; data: TeamData }
+    | { kind: "board"; config: BoardConfig; data: BoardData }
   );
 
 export interface ActivityList {

@@ -1,7 +1,9 @@
 /** 全部功能模块。新模块在这里登记。 */
 import type { ActivityKind } from "@jiaoji/schema";
+import { board } from "./board";
 import { checkin } from "./checkin";
 import type { AnyModule } from "./framework";
 import { schedule } from "./schedule";
+import { team } from "./team";
 
-export const MODULES: Record<ActivityKind, AnyModule> = { schedule, checkin };
+export const MODULES: Record<ActivityKind, AnyModule> = { schedule, checkin, team, board };

@@ -13,15 +13,16 @@ import {
   type EventRole,
   type UpdateActivity,
 } from "@jiaoji/schema";
-import { AppError } from "@jiaoji/server";
+import { AppError, type CardReader } from "@jiaoji/server";
 import { and, asc, eq, sql } from "drizzle-orm";
 import { activities, activityActions, eventMembers, events } from "../db";
-import type { AnyModule, ModuleContext } from "./framework";
+import type { AnyModule, ModuleContext, Resources } from "./framework";
 import { MODULES } from "./registry";
 
 type Transaction = Parameters<Parameters<Db["transaction"]>[0]>[0];
 type Row = typeof activities.$inferSelect;
 type Viewer = { userId: string; role: EventRole };
+type Snapshot = { actor: Viewer; rows: Row[]; members: Map<string, EventRole> };
 
 const notFound = () => new AppError("not_found", "没有这个板块");
 const moduleOf = (kind: string): AnyModule => {
@@ -38,7 +39,7 @@ function parse(schema: AnyModule["config"], value: unknown) {
   return result.data;
 }
 
-export function createActivityService(db: Db, clock: () => Date = () => new Date()) {
+export function createActivityService(db: Db, clock: () => Date, cards: CardReader) {
   /** 不是本场的人，一律当作活动不存在 */
   async function viewer(tx: Db | Transaction, eventId: string, userId: string): Promise<Viewer> {
     const [row] = await tx
@@ -61,24 +62,49 @@ export function createActivityService(db: Db, clock: () => Date = () => new Date
     return who;
   }
 
-  function context(tx: Db | Transaction, row: Row, actor: Viewer): ModuleContext<never, never> {
-    let cached: Promise<Map<string, EventRole>> | undefined;
+  /** 本场已入场的人。在事务里一次读好，之后算视图时不再占着连接 */
+  async function membersOf(tx: Db | Transaction, eventId: string) {
+    const found = await tx
+      .select({ userId: eventMembers.userId, role: eventMembers.role })
+      .from(eventMembers)
+      .where(and(eq(eventMembers.eventId, eventId), eq(eventMembers.state, "active")));
+    return new Map(found.map((m) => [m.userId, m.role as EventRole]));
+  }
+
+  /** 算视图和执行动作要用的东西；snapshot.rows 是本场全部板块，用来取上游给的内容 */
+  async function context(row: Row, snapshot: Snapshot): Promise<ModuleContext<never, never>> {
+    const base = {
+      actor: snapshot.actor,
+      now: clock(),
+      members: async () => snapshot.members,
+      // 昵称归账号服务：只在事务结束后算视图时用
+      names: async (ids: string[]) =>
+        new Map([...(await cards(ids))].map(([id, card]) => [id, card.displayName])),
+    };
+    const upstream: Partial<Resources> = {};
+    for (const [slot, id] of Object.entries(row.links)) {
+      const source = snapshot.rows.find((other) => other.id === id);
+      const name = moduleOf(row.kind).needs[slot] as keyof Resources;
+      const provide = source && moduleOf(source.kind).provide?.[name];
+      if (!source || !provide) continue;
+      upstream[name] = await provide({
+        ...base,
+        activityId: source.id,
+        config: source.config as never,
+        state: source.state as never,
+        upstream: {},
+      });
+    }
     return {
+      ...base,
       activityId: row.id,
       config: row.config as never,
       state: row.state as never,
-      actor,
-      now: clock(),
-      members: () =>
-        (cached ??= tx
-          .select({ userId: eventMembers.userId, role: eventMembers.role })
-          .from(eventMembers)
-          .where(and(eq(eventMembers.eventId, row.eventId), eq(eventMembers.state, "active")))
-          .then((rows) => new Map(rows.map((m) => [m.userId, m.role as EventRole])))),
+      upstream,
     };
   }
 
-  async function present(tx: Db | Transaction, row: Row, actor: Viewer): Promise<ActivityView> {
+  async function present(row: Row, snapshot: Snapshot): Promise<ActivityView> {
     return {
       id: row.id,
       kind: row.kind,
@@ -87,8 +113,22 @@ export function createActivityService(db: Db, clock: () => Date = () => new Date
       version: row.version,
       links: row.links,
       config: row.config,
-      data: await moduleOf(row.kind).view(context(tx, row, actor)),
+      data: await moduleOf(row.kind).view(await context(row, snapshot)),
     } as ActivityView;
+  }
+
+  /** 事务里改完，带着当时的快照出来，再按访问者算视图 */
+  async function change(
+    eventId: string,
+    work: (tx: Transaction) => Promise<{ actor: Viewer; row: Row }>,
+  ) {
+    const { row, snapshot } = await db.transaction(async (tx) => {
+      const { actor, row } = await work(tx);
+      const rows = await listRows(tx, eventId);
+      const snapshot = { actor, rows, members: await membersOf(tx, eventId) };
+      return { row, snapshot };
+    });
+    return present(row, snapshot);
   }
 
   const listRows = (tx: Db | Transaction, eventId: string) =>
@@ -131,16 +171,17 @@ export function createActivityService(db: Db, clock: () => Date = () => new Date
 
   return {
     async list(userId: string, eventId: string): Promise<ActivityList> {
-      return db.transaction(async (tx) => {
-        const actor = await viewer(tx, eventId, userId);
-        const items = [];
-        for (const row of await listRows(tx, eventId)) items.push(await present(tx, row, actor));
-        return { role: actor.role, items };
-      });
+      const snapshot = await db.transaction(async (tx) => ({
+        actor: await viewer(tx, eventId, userId),
+        rows: await listRows(tx, eventId),
+        members: await membersOf(tx, eventId),
+      }));
+      const items = await Promise.all(snapshot.rows.map((row) => present(row, snapshot)));
+      return { role: snapshot.actor.role, items };
     },
 
     async create(userId: string, eventId: string, input: CreateActivity) {
-      return db.transaction(async (tx) => {
+      return change(eventId, async (tx) => {
         const actor = await organizer(tx, eventId, userId);
         const existing = await listRows(tx, eventId);
         if (existing.length >= ACTIVITY_LIMIT) {
@@ -162,12 +203,12 @@ export function createActivityService(db: Db, clock: () => Date = () => new Date
             state: module.initialState(),
           })
           .returning();
-        return present(tx, row!, actor);
+        return { actor, row: row! };
       });
     },
 
     async update(userId: string, eventId: string, id: string, input: UpdateActivity) {
-      return db.transaction(async (tx) => {
+      return change(eventId, async (tx) => {
         const actor = await organizer(tx, eventId, userId);
         const current = await find(tx, eventId, id, true);
         if (current.version !== input.version) {
@@ -177,6 +218,10 @@ export function createActivityService(db: Db, clock: () => Date = () => new Date
         const config =
           input.config === undefined ? current.config : parse(module.config, input.config);
         const links = input.links ?? current.links;
+        const relinked = JSON.stringify(links) !== JSON.stringify(current.links);
+        if (relinked && module.linksLocked?.(current.state)) {
+          throw new AppError("conflict", "里面已经有内容了，不能再换接入的板块");
+        }
         const next = {
           ...current,
           title: input.title ?? current.title,
@@ -199,7 +244,7 @@ export function createActivityService(db: Db, clock: () => Date = () => new Date
             updatedAt: clock(),
           })
           .where(eq(activities.id, id));
-        return present(tx, next, actor);
+        return { actor, row: next };
       });
     },
 
@@ -216,7 +261,7 @@ export function createActivityService(db: Db, clock: () => Date = () => new Date
     },
 
     async act(userId: string, eventId: string, id: string, request: ActivityAction) {
-      return db.transaction(async (tx) => {
+      return change(eventId, async (tx) => {
         const actor = await viewer(tx, eventId, userId);
         const row = await find(tx, eventId, id, true);
         const actions = moduleOf(row.kind).actions;
@@ -235,13 +280,18 @@ export function createActivityService(db: Db, clock: () => Date = () => new Date
               eq(activityActions.requestId, request.request_id),
             ),
           );
-        if (done) return present(tx, row, actor);
+        if (done) return { actor, row };
         // 关闭后成员不能再操作；主办方仍可补录
         if (!row.open && actor.role !== "organizer") {
           throw new AppError("conflict", `“${row.title}”已经关闭了`);
         }
         const input = parse(action.input, request.input ?? {});
-        const state = await action.apply(context(tx, row, actor), input as never);
+        const snapshot = {
+          actor,
+          rows: await listRows(tx, eventId),
+          members: await membersOf(tx, eventId),
+        };
+        const state = await action.apply(await context(row, snapshot), input as never);
         await tx.insert(activityActions).values({
           activityId: id,
           actorId: userId,
@@ -249,23 +299,27 @@ export function createActivityService(db: Db, clock: () => Date = () => new Date
           input: input as Record<string, unknown>,
           requestId: request.request_id,
         });
-        if (state === row.state) return present(tx, row, actor);
+        if (state === row.state) return { actor, row };
         // version 只随主办方改配置而变：成员操作不应让主办方的编辑撞版本
         await tx.update(activities).set({ state, updatedAt: clock() }).where(eq(activities.id, id));
-        return present(tx, { ...row, state }, actor);
+        return { actor, row: { ...row, state } };
       });
     },
 
     async query(userId: string, eventId: string, id: string, name: string) {
-      return db.transaction(async (tx) => {
+      const { row, snapshot } = await db.transaction(async (tx) => {
         const actor = await viewer(tx, eventId, userId);
         const row = await find(tx, eventId, id);
-        const queries = moduleOf(row.kind).queries ?? {};
-        const query = Object.hasOwn(queries, name) ? queries[name] : undefined;
-        if (!query) throw new AppError("not_found", "没有这个查询");
-        if (!query.roles.includes(actor.role)) throw new AppError("forbidden", "你不能查看这个");
-        return query.run(context(tx, row, actor));
+        const rows = await listRows(tx, eventId);
+        return { row, snapshot: { actor, rows, members: await membersOf(tx, eventId) } };
       });
+      const queries = moduleOf(row.kind).queries ?? {};
+      const query = Object.hasOwn(queries, name) ? queries[name] : undefined;
+      if (!query) throw new AppError("not_found", "没有这个查询");
+      if (!query.roles.includes(snapshot.actor.role)) {
+        throw new AppError("forbidden", "你不能查看这个");
+      }
+      return query.run(await context(row, snapshot));
     },
   };
 }

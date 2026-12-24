@@ -122,3 +122,38 @@
   font-size: 56px;
   color: #5b3df5;
 }
+.act-team {
+  display: grid;
+  gap: 6px;
+  padding: 12px;
+  border: 1px solid #e8e6f4;
+  border-radius: 12px;
+}
+.act-team[data-mine] {
+  border-color: #5b3df5;
+}
+.act-team p {
+  overflow-wrap: anywhere;
+}
+.act-team em {
+  margin-left: 8px;
+  padding: 1px 8px;
+  border-radius: 99px;
+  background: #d9f85f;
+  font-size: 12px;
+  font-style: normal;
+}
+.act-rows-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: space-between;
+}
+.act-team input {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid #d8d5ea;
+  border-radius: 10px;
+  font: inherit;
+}
