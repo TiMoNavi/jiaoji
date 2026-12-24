@@ -33,6 +33,7 @@
 | — | 活动板块：开源项目调研与接入方式（建议稿） | [14-activity-options.md](14-activity-options.md) |
 | — | 在现有后端上新增和修改功能（改表、加工具、加服务、分库） | [15-extending.md](15-extending.md) |
 | — | 活动功能规划：签到、日程、组队、作品、挑战等（建议稿） | [16-activity-plan.md](16-activity-plan.md) |
+| — | 活动助手：可配置的助手与能力（设计稿） | [17-assistants.md](17-assistants.md) |
 | — | 已拍板的决定 | [10-decisions.md](10-decisions.md) |
 
 ## 总体架构
