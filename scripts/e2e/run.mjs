@@ -344,7 +344,7 @@ async function scenario(sqlOf) {
     before.data.capabilities,
   );
   await bob.request(assistantsPath, { expect: 403 });
-  const { preset, audience, ...settings } = people;
+  const { preset, audience: _audience, ...settings } = people;
   await alice.request(`${assistantsPath}/${preset}`, {
     method: "PUT",
     body: { ...settings, capabilities: ["event.info"] },
