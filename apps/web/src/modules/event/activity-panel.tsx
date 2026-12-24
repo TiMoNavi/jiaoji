@@ -5,13 +5,14 @@ import type { ActivityView, ScheduleItem } from "@jiaoji/schema";
 import { useState } from "react";
 import { activityAction, clockText, dayText, useActivities } from "./activity-api";
 import { ContestBlock } from "./activity-contest";
+import { LotteryBlock, TasksBlock } from "./activity-play";
 import { BoardBlock, TeamBlock } from "./activity-teams";
 import { errorText } from "./api";
 
 type Schedule = Extract<ActivityView, { kind: "schedule" }>;
 
 export function ActivityPanel({ eventId }: { eventId: string }) {
-  const { items, error, load } = useActivities(eventId, 30_000);
+  const { items, role, error, load } = useActivities(eventId, 30_000);
   if (!items) {
     return error ? (
       <p role="alert" className="ev-error">
@@ -33,6 +34,12 @@ export function ActivityPanel({ eventId }: { eventId: string }) {
         if (item.kind === "board") return <BoardBlock key={item.id} {...shared} activity={item} />;
         if (item.kind === "contest") {
           return <ContestBlock key={item.id} {...shared} activity={item} />;
+        }
+        if (item.kind === "tasks") {
+          return <TasksBlock key={item.id} {...shared} activity={item} role={role} />;
+        }
+        if (item.kind === "lottery") {
+          return <LotteryBlock key={item.id} activity={item} role={role} />;
         }
         return (
           <div key={item.id} className="act-card">

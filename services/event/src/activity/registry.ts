@@ -4,7 +4,17 @@ import { board } from "./board";
 import { checkin } from "./checkin";
 import { contest } from "./contest";
 import type { AnyModule } from "./framework";
+import { lottery } from "./lottery";
 import { schedule } from "./schedule";
+import { tasks } from "./tasks";
 import { team } from "./team";
 
-export const MODULES: Record<ActivityKind, AnyModule> = { schedule, checkin, team, board, contest };
+export const MODULES: Record<ActivityKind, AnyModule> = {
+  schedule,
+  checkin,
+  team,
+  board,
+  contest,
+  tasks,
+  lottery,
+};

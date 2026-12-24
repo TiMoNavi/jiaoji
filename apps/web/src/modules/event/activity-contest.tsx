@@ -195,7 +195,7 @@ export function ContestSettings({
   useEffect(() => {
     setCriteria(config.criteria);
     setTracks(config.tracks.join("、"));
-  }, [activity.version]);
+  }, [JSON.stringify([config.criteria, config.tracks])]);
 
   const patch = (change: Record<string, unknown>) =>
     run(() =>

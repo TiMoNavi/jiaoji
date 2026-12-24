@@ -164,3 +164,10 @@
   border-radius: 10px;
   font: inherit;
 }
+.act-add select {
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid #d8d5ea;
+  border-radius: 10px;
+  font: inherit;
+}

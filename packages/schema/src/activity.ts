@@ -5,12 +5,27 @@
 import { z } from "zod";
 import { IsoDateTime, Uuid } from "./common";
 
-export const ACTIVITY_KINDS = ["schedule", "checkin", "team", "board", "contest"] as const;
+export const ACTIVITY_KINDS = [
+  "schedule",
+  "checkin",
+  "team",
+  "board",
+  "contest",
+  "tasks",
+  "lottery",
+] as const;
 export const ActivityKind = z.enum(ACTIVITY_KINDS);
 export type ActivityKind = z.infer<typeof ActivityKind>;
 
 /** 模块之间能传递的几样东西；加模块时按需增加 */
-export const ACTIVITY_RESOURCES = ["sessions", "attendees", "teams", "entries", "results"] as const;
+export const ACTIVITY_RESOURCES = [
+  "sessions",
+  "attendees",
+  "teams",
+  "entries",
+  "results",
+  "completions",
+] as const;
 export type ActivityResource = (typeof ACTIVITY_RESOURCES)[number];
 
 export const ACTIVITY_LIMIT = 20;
@@ -113,6 +128,52 @@ export interface ContestData {
   published_at: string | null;
   /** 公布后所有人可见；公布前只有主办方能看到实时汇总 */
   results: ContestResult[] | null;
+}
+
+export const TaskItem = z.object({
+  id: Uuid,
+  title: z.string().trim().min(1).max(40),
+  description: z.string().trim().max(200),
+  /** self：本人点完成；code：输入现场公布的口令；organizer：只能由主办方确认 */
+  verify: z.enum(["self", "code", "organizer"]),
+});
+export type TaskItem = z.infer<typeof TaskItem>;
+
+export const TasksConfig = z.object({
+  tasks: z.array(TaskItem).max(30),
+  closes_at: IsoDateTime.nullable(),
+});
+export type TasksConfig = z.infer<typeof TasksConfig>;
+
+export interface TasksData {
+  /** 本人完成的任务 → 完成时间 */
+  done: Record<string, string>;
+  /** 只有主办方能看到：口令任务的口令 */
+  codes?: Record<string, string>;
+  /** 只有主办方能看到：做过任务的成员 */
+  progress?: { user_id: string; name: string; done: string[] }[];
+}
+
+export const LotteryPrize = z.object({
+  id: Uuid,
+  name: z.string().trim().min(1).max(40),
+  count: z.int().min(1).max(100),
+});
+export type LotteryPrize = z.infer<typeof LotteryPrize>;
+
+export const LotteryConfig = z.object({
+  prizes: z.array(LotteryPrize).max(10),
+  /** 接了打卡任务时，至少完成几项才有资格 */
+  min_tasks: z.int().min(1).max(30),
+});
+export type LotteryConfig = z.infer<typeof LotteryConfig>;
+
+export interface LotteryData {
+  winners: { prize_id: string; user_id: string; name: string }[];
+  /** 本人现在是否在抽奖范围里 */
+  eligible: boolean;
+  /** 只有主办方能看到：还能抽中的人数 */
+  remaining?: number;
 }
 
 export interface Person {
@@ -220,6 +281,8 @@ export type ActivityView = ActivityBase &
     | { kind: "team"; config: TeamConfig; data: TeamData }
     | { kind: "board"; config: BoardConfig; data: BoardData }
     | { kind: "contest"; config: ContestConfig; data: ContestData }
+    | { kind: "tasks"; config: TasksConfig; data: TasksData }
+    | { kind: "lottery"; config: LotteryConfig; data: LotteryData }
   );
 
 export interface ActivityList {

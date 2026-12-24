@@ -290,6 +290,66 @@ describe("活动功能模块：日程和签到", { timeout: 30_000 }, () => {
     expect(JSON.stringify(after.items)).not.toContain(judge);
   });
 
+  it("打卡任务和抽奖：口令完成、按资格抽、作废后重抽", async () => {
+    const event = await ok(call(host, "GET", `/events/${eventId}`));
+    const [lan, fei] = [await user("打卡小兰"), await user("打卡小飞")];
+    for (const id of [lan, fei]) await ok(call(id, "POST", `/invites/${event.code}/join`));
+    const [booth, self] = [
+      "00000000-0000-4000-8000-00000000000a",
+      "00000000-0000-4000-8000-00000000000b",
+    ];
+    const made = await ok(call(host, "POST", base(), { kind: "tasks" }));
+    const config = {
+      closes_at: null,
+      tasks: [
+        { id: booth, title: "逛展台", description: "", verify: "code" },
+        { id: self, title: "认识一个人", description: "", verify: "self" },
+      ],
+    };
+    const saved = await ok(
+      call(host, "PATCH", `${base()}/${made.id}`, { version: made.version, config }),
+    );
+    const code = saved.data.codes[booth];
+    expect(code).toMatch(/^[A-Z2-9]{6}$/);
+
+    const mine = async (who: string, id: string) =>
+      (await ok(call(who, "GET", base()))).items.find((i: any) => i.id === id);
+    expect(JSON.stringify(await mine(lan, made.id))).not.toContain(code);
+    expect((await act(lan, made.id, "complete", { task_id: booth, code: "000000" })).status).toBe(
+      422,
+    );
+    await ok(act(lan, made.id, "complete", { task_id: booth, code: code.toLowerCase() }));
+    await ok(act(lan, made.id, "complete", { task_id: self }));
+    await ok(act(fei, made.id, "complete", { task_id: self }));
+
+    const raffle = await ok(
+      call(host, "POST", base(), { kind: "lottery", links: { completions: made.id } }),
+    );
+    const prize = "00000000-0000-4000-8000-00000000000c";
+    await ok(
+      call(host, "PATCH", `${base()}/${raffle.id}`, {
+        version: raffle.version,
+        config: { min_tasks: 2, prizes: [{ id: prize, name: "周边", count: 2 }] },
+      }),
+    );
+    expect((await mine(lan, raffle.id)).data.eligible).toBe(true);
+    expect((await mine(fei, raffle.id)).data.eligible).toBe(false);
+    expect((await act(lan, raffle.id, "draw", { prize_id: prize })).status).toBe(403);
+    // 只有小兰够资格，名额有 2 个也只能抽出她
+    const drawn = await ok(act(host, raffle.id, "draw", { prize_id: prize }));
+    expect(drawn.data.winners).toMatchObject([{ user_id: lan }]);
+    expect((await act(host, raffle.id, "draw", { prize_id: prize })).status).toBe(409);
+
+    await ok(act(host, made.id, "mark", { user_id: fei, task_id: booth, done: true }));
+    await ok(act(host, raffle.id, "void", { user_id: lan }));
+    const again = await ok(act(host, raffle.id, "draw", { prize_id: prize }));
+    expect(again.data.winners).toMatchObject([{ user_id: fei }]);
+
+    await eraseEventContent(db, null, fei);
+    const after = await ok(call(host, "GET", base()));
+    expect(JSON.stringify(after.items)).not.toContain(fei);
+  });
+
   it("关闭后成员不能再操作；注销删掉本人的记录", async () => {
     const { items } = await ok(call(host, "GET", base()));
     const [first] = items;
