@@ -9,6 +9,11 @@ export const EVENT_INTERNAL = {
   sharedEvent: query(z.object({ a: Uuid, b: Uuid }), z.object({ event_id: Uuid.nullable() })),
   /** 本场已入场的成员 */
   activeMembers: query(z.object({ event_id: Uuid }), z.object({ ids: z.array(Uuid) })),
+  /** 这个人在这场活动里的身份；不在本场（或还没通过审批）为 null */
+  role: query(
+    z.object({ event_id: Uuid, user_id: Uuid }),
+    z.object({ role: z.enum(["organizer", "member"]).nullable() }),
+  ),
   /** 找人默认用哪一场 */
   matchEvent: query(z.object({ user_id: Uuid }), z.object({ event_id: Uuid.nullable() })),
   context: query(z.object({ event_id: Uuid }), z.object({ context: EventContext.nullable() })),

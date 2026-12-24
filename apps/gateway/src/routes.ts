@@ -7,6 +7,7 @@ export const SERVICES = [
   "profile",
   "match",
   "agent",
+  "assistant",
 ] as const;
 export type Service = (typeof SERVICES)[number];
 
@@ -30,6 +31,7 @@ const PREFIXES: ReadonlyArray<readonly [string, Service]> = [
   ["/contacts", "contact"],
   ["/match", "match"],
   ["/conversations", "agent"],
+  ["/assistants", "assistant"],
 ];
 
 export interface Upstreams {

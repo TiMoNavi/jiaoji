@@ -50,9 +50,11 @@ powershell -NoProfile -File infra/librechat/submit-link.ps1 -Url https://github.
 node infra/librechat/seed-runtime.mjs
 ```
 
+初始化脚本还会把服务账号写成 `LIBRECHAT_SERVICE_EMAIL`、`LIBRECHAT_SERVICE_PASSWORD`。对话服务用它登录 LibreChat，给主办方改过配置的助手各建一个 Agent（见 [17 第 8 节](../../docs/design/17-assistants.md)）；没配时这些助手退回共用的找人 Agent，未授权的能力仍会被助手服务拒绝。
+
 初始化脚本会创建或更新回声、办活动、画像通用助手和找人通用助手。回声脚本 `scripts/agents/smoke.mjs` 只适用于未启用身份模块的开发 API。生产模式会关闭开发 Bearer token，应通过 LibreChat 登录和真实对话验证。
 
-API 从自己的数据库重建消息历史。LibreChat 通过 `parent_message_id` 将本轮 ID 带到 Streamable HTTP 的 `X-Run-Id`。网关同时校验服务密钥，委派最长有效两分钟。Redis 保留最近 2048 条 SSE 事件，最后一条事件的一小时后过期。
+API 从自己的数据库重建消息历史。LibreChat 通过 `parent_message_id` 将本轮 ID 带到 Streamable HTTP 的 `X-Run-Id`。网关同时校验服务密钥，委派最长有效四分半钟（一轮对话最长四分钟）。Redis 保留最近 2048 条 SSE 事件，最后一条事件的一小时后过期。
 
 ## 带真服务的本机联调
 

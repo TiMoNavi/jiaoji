@@ -3,7 +3,11 @@ import { z } from "zod";
 import { Uuid } from "../common";
 import { method, query } from "./common";
 
-const ToolOwner = z.object({ userId: Uuid, conversationId: z.string(), turn: z.number().int() });
+export const ToolOwner = z.object({
+  userId: Uuid,
+  conversationId: z.string(),
+  turn: z.number().int(),
+});
 
 /** 提供 AI 工具的服务都实现这一组；只有 agent 调用 */
 export const TOOL_INTERNAL = {

@@ -8,7 +8,16 @@ import { describe, expect, it } from "vitest";
 
 const ROOT = fileURLToPath(new URL("../../..", import.meta.url));
 const read = (path: string) => readFileSync(`${ROOT}${path}`, "utf8");
-const SERVICES = ["identity", "event", "material", "contact", "profile", "match", "agent"];
+const SERVICES = [
+  "identity",
+  "event",
+  "material",
+  "contact",
+  "profile",
+  "match",
+  "agent",
+  "assistant",
+];
 const compose = read("infra/compose.yaml");
 const example = read("infra/.env.example");
 

@@ -28,6 +28,8 @@
 ## 加一个 AI 工具
 
 在 `packages/schema/src/mcp/` 定义名称、参数和描述，在服务的 `tools.ts` 里用 `agentTool` 包装实现。服务已经在对话服务的 `TOOL_SERVICE_URLS` 里时不用改别处。
+
+想让主办方能给助手勾选它，再在 `packages/schema/src/capabilities.ts` 把工具归进一项能力。归进去之后，它只能经 `assistant` 服务检查后执行（见 [17](17-assistants.md)）。
 发布、交换联系方式、发放邀请码不做成工具。
 
 ## 加一个内部接口方法或事件

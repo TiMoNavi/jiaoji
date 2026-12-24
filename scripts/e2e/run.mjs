@@ -32,6 +32,7 @@ const ports = {
   agent: 14006,
   profile: 14007,
   event: 14008,
+  assistant: 14009,
   gateway: 14200,
   oidc: 14400,
 };
@@ -49,7 +50,7 @@ const contactKey = secret();
 const client = { id: "jiaoji-e2e", secret: secret() };
 
 const split = process.env.E2E_SPLIT_DATABASES === "1";
-const serviceNames = ["identity", "event", "material", "contact", "profile", "agent"];
+const serviceNames = ["identity", "event", "material", "contact", "profile", "agent", "assistant"];
 /** 某个服务的库：共用时就是那一个，分库时库名加服务名 */
 const databaseOf = (name) => {
   if (!split || !serviceNames.includes(name)) return databaseUrl;
@@ -70,6 +71,7 @@ const serviceLogin = (role) => {
 const contactLogin = serviceLogin("jiaoji_contact");
 const materialLogin = serviceLogin("jiaoji_material");
 const agentLogin = serviceLogin("jiaoji_agent");
+const assistantLogin = serviceLogin("jiaoji_assistant");
 const profileLogin = serviceLogin("jiaoji_profile");
 const identityLogin = serviceLogin("jiaoji_identity");
 // 账号单独部署：其余进程都向它认人
@@ -331,6 +333,49 @@ async function scenario(sqlOf) {
   await alice.request(`/api/conversations/${chat.data.id}`, { method: "DELETE", expect: 204 });
   step("对话服务：建对话、core 经内部接口读、从 core 取 AI 工具、删对话");
 
+  // 助手：主办方关掉“找人推荐”后，同一个调用被助手服务拦下
+  const assistantsPath = `/api/assistants/events/${event.data.id}`;
+  const before = await alice.request(assistantsPath, { expect: 200 });
+  const [people] = before.data.assistants;
+  assert(people.version === 0 && people.enabled, "没改过的助手应该是默认配置", before.data);
+  assert(
+    before.data.capabilities.every((capability) => capability.available),
+    "能力都应该有服务提供",
+    before.data.capabilities,
+  );
+  await bob.request(assistantsPath, { expect: 403 });
+  const { preset, audience, ...settings } = people;
+  await alice.request(`${assistantsPath}/${preset}`, {
+    method: "PUT",
+    body: { ...settings, capabilities: ["event.info"] },
+    expect: 200,
+  });
+  const ask = async (name) => {
+    const internal = (method, input) =>
+      fetch(`http://127.0.0.1:${ports.assistant}/internal/assistant/${method}`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${shared.INTERNAL_SERVICE_TOKEN}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(input),
+      }).then((response) => response.json());
+    const { assistant } = await internal("resolve", { user_id: bob.id, preset });
+    return internal("call", {
+      ref: assistant.ref,
+      event_id: assistant.event_id,
+      owner: { userId: bob.id, conversationId: chat.data.id, turn: 1 },
+      namespace: "match",
+      name,
+      input: {},
+    });
+  };
+  const allowed = await ask("match_event_info");
+  assert(allowed.denied === null, "活动信息应该可用", allowed);
+  const refused = await ask("match_browse");
+  assert(refused.denied?.includes("找人推荐"), "没开放的能力应该被拒绝", refused);
+  step("助手：主办方勾选能力，没勾的由助手服务拦下");
+
   await bob.request("/api/account/me", { method: "DELETE", expect: 202 });
   await bob.request("/api/account/me", { expect: 401 });
   await until("注销删除清掉联系方式", async () => {
@@ -385,6 +430,7 @@ async function main() {
     contactLogin,
     materialLogin,
     agentLogin,
+    assistantLogin,
     profileLogin,
     identityLogin,
     eventLogin,
@@ -413,6 +459,7 @@ async function main() {
       MATERIAL_SERVICE_URL: `http://127.0.0.1:${ports.material}`,
       MATCH_SERVICE_URL: `http://127.0.0.1:${ports.match}`,
       AGENT_SERVICE_URL: `http://127.0.0.1:${ports.agent}`,
+      ASSISTANT_SERVICE_URL: `http://127.0.0.1:${ports.assistant}`,
       PROFILE_SERVICE_URL: `http://127.0.0.1:${ports.profile}`,
     });
     start("identity", "services/identity", "src/main.ts", {
@@ -477,10 +524,17 @@ async function main() {
       AGENT_PORT: String(ports.agent),
       CORE_INTERNAL_URL: `http://127.0.0.1:${ports.core}`,
       TOOL_SERVICE_URLS: `http://127.0.0.1:${ports.profile},http://127.0.0.1:${ports.event}`,
+      ASSISTANT_SERVICE_URL: `http://127.0.0.1:${ports.assistant}`,
       LIBRECHAT_URL: "http://127.0.0.1:9",
       LIBRECHAT_API_KEY: "e2e",
       LIBRECHAT_ECHO_AGENT_ID: "e2e",
       MCP_SERVICE_KEY: mcpKey,
+    });
+    start("assistant", "services/assistant", "src/main.ts", {
+      DATABASE_URL: assistantLogin.url,
+      ASSISTANT_PORT: String(ports.assistant),
+      CORE_INTERNAL_URL: `http://127.0.0.1:${ports.core}`,
+      TOOL_SERVICE_URLS: `http://127.0.0.1:${ports.profile},http://127.0.0.1:${ports.event}`,
     });
     start("gateway", "apps/gateway", "src/index.ts", {
       GATEWAY_PORT: String(ports.gateway),
@@ -489,6 +543,7 @@ async function main() {
       UPSTREAM_MATERIAL: `http://127.0.0.1:${ports.material}`,
       UPSTREAM_MATCH: `http://127.0.0.1:${ports.match}`,
       UPSTREAM_AGENT: `http://127.0.0.1:${ports.agent}`,
+      UPSTREAM_ASSISTANT: `http://127.0.0.1:${ports.assistant}`,
       UPSTREAM_PROFILE: `http://127.0.0.1:${ports.profile}`,
       UPSTREAM_IDENTITY: `http://127.0.0.1:${ports.identity}`,
       UPSTREAM_EVENT: `http://127.0.0.1:${ports.event}`,
@@ -519,6 +574,10 @@ async function main() {
     });
     await until("agent 就绪", async () => {
       const response = await fetch(`http://127.0.0.1:${ports.agent}/api/health`);
+      return response.ok;
+    });
+    await until("assistant 就绪", async () => {
+      const response = await fetch(`http://127.0.0.1:${ports.assistant}/api/health`);
       return response.ok;
     });
     await until("profile 就绪", async () => {

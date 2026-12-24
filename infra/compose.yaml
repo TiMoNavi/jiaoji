@@ -200,6 +200,7 @@ services:
       MATERIAL_SERVICE_URL: ${APP_MATERIAL_SERVICE_URL:-}
       MATCH_SERVICE_URL: ${APP_MATCH_SERVICE_URL:-}
       AGENT_SERVICE_URL: ${APP_AGENT_SERVICE_URL:-}
+      ASSISTANT_SERVICE_URL: ${APP_ASSISTANT_SERVICE_URL:-}
       PROFILE_SERVICE_URL: ${APP_PROFILE_SERVICE_URL:-}
       IDENTITY_SERVICE_URL: ${APP_IDENTITY_SERVICE_URL:-}
       EVENT_SERVICE_URL: ${APP_EVENT_SERVICE_URL:-}
@@ -367,8 +368,34 @@ services:
       CORE_INTERNAL_URL: http://api:4000
       IDENTITY_SERVICE_URL: ${APP_IDENTITY_SERVICE_URL:-}
       EVENT_SERVICE_URL: ${APP_EVENT_SERVICE_URL:-}
+      ASSISTANT_SERVICE_URL: ${APP_ASSISTANT_SERVICE_URL:-}
       TOOL_SERVICE_URLS: ${APP_PROFILE_SERVICE_URL:-},${APP_EVENT_SERVICE_URL:-}
     ports: ["127.0.0.1:${AGENT_PORT:-4006}:4006"]
+
+  # 助手的配置和能力授权单独成服务（APP_ASSISTANT_SERVICE_URL=http://assistant:4009）。
+  # 数据库账号见 .env 的 DB_PASSWORD_ASSISTANT。
+  assistant:
+    build:
+      context: ..
+      dockerfile: apps/Dockerfile
+      args: { APP: "@jiaoji/assistant", APP_DIR: services/assistant, APP_ENTRY: src/main.ts }
+    image: jiaoji-assistant:dev
+    profiles: [split]
+    restart: on-failure
+    healthcheck: { <<: *app-health, test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4009/readyz"] }
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    env_file:
+      - path: ./.env
+        required: false
+    environment:
+      DATABASE_URL: ${APP_ASSISTANT_DATABASE_URL:-postgres://jiaoji_assistant_app:${DB_PASSWORD_ASSISTANT:-}@postgres:5432/${POSTGRES_DB}}
+      CONTACT_ENCRYPTION_KEY: ""
+      API_HOST: 0.0.0.0
+      CORE_INTERNAL_URL: http://api:4000
+      IDENTITY_SERVICE_URL: ${APP_IDENTITY_SERVICE_URL:-}
+      EVENT_SERVICE_URL: ${APP_EVENT_SERVICE_URL:-}
+      TOOL_SERVICE_URLS: ${APP_PROFILE_SERVICE_URL:-},${APP_EVENT_SERVICE_URL:-}
 
   # 画像单独成服务（APP_PROFILE_SERVICE_URL=http://profile:4007）。要和联系方式、材料、对话服务
   # 一起拆开部署。数据库账号见 .env 的 DB_PASSWORD_PROFILE。
@@ -418,6 +445,7 @@ services:
       UPSTREAM_MATERIAL: ${APP_MATERIAL_SERVICE_URL:-}
       UPSTREAM_MATCH: ${APP_MATCH_SERVICE_URL:-}
       UPSTREAM_AGENT: ${APP_AGENT_SERVICE_URL:-}
+      UPSTREAM_ASSISTANT: ${APP_ASSISTANT_SERVICE_URL:-}
       UPSTREAM_PROFILE: ${APP_PROFILE_SERVICE_URL:-}
       UPSTREAM_IDENTITY: ${APP_IDENTITY_SERVICE_URL:-}
       UPSTREAM_EVENT: ${APP_EVENT_SERVICE_URL:-}

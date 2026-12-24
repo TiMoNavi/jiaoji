@@ -53,6 +53,16 @@ export const agentRuns = agentSchema.table("agent_runs", {
   finishedAt: timestamp("finished_at", { withTimezone: true }),
 });
 
+/** 改过配置的助手在 LibreChat 里对应哪个 Agent（17 第 8 节） */
+export const runtimeAgents = agentSchema.table("runtime_agents", {
+  /** 助手编号 */
+  ref: text("ref").primaryKey(),
+  agentId: text("agent_id").notNull(),
+  /** 建它时用的全部设置的摘要；对不上就要更新 */
+  fingerprint: text("fingerprint").notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull(),
+});
+
 /** 模型读了什么、写了什么 */
 export const toolCalls = agentSchema.table(
   "tool_calls",

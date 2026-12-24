@@ -7,6 +7,7 @@
 
 ## 未发布
 
+- 2026-12-24 新增助手服务的契约：能力目录 `CAPABILITIES`、`SaveAssistant`、`AssistantConfig`、`EventAssistants`，内部接口 `ASSISTANT_INTERNAL`；`EVENT_INTERNAL` 加只读方法 `role`。找人的工具改由 `assistant` 检查后转发，工具名称和参数不变。数据库新增 `assistant` schema 和 `agent.runtime_agents`。现有前端接口不变。
 - 2026-12-23 内部接口契约按服务拆成 `internal/<服务>.ts`，导出不变。数据库表定义从 `@jiaoji/db` 搬到各服务的 `services/<名字>/src/db.ts`（从 `@jiaoji/<名字>/db` 引用），之后的迁移按服务分开。表结构没有变化。不影响前端接口。
 - 2026-12-22 账号可单独部署：`IDENTITY_INTERNAL` 加 `account`、`rename`、`avatar`、`saveAvatar`、`removeAvatar`，`EVENT_INTERNAL` 加 `join`（注册时的邀请码）。不影响前端接口。
 - 2026-12-22 画像可单独部署：`IDENTITY_INTERNAL` 加 `byHandle`、`defaultMatchConsent`，`EVENT_INTERNAL` 加 `currentEvent`，`PROFILE_INTERNAL` 加 `publishedUserIds`、`publishedAt`、`unpublish`、`onboarding`、`saveOnboarding`。发布画像时的默认推荐授权改为发布事务提交后记录。不影响前端接口。

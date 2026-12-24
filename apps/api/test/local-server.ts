@@ -20,6 +20,7 @@ import { createTestDb } from "@jiaoji/db/testing";
 import { eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { createAgentRuntime } from "@jiaoji/agent";
+import { createAssistantModule, createAssistantService } from "@jiaoji/assistant";
 import { createApp } from "@jiaoji/server";
 import type { ApiModule } from "@jiaoji/server";
 import { createIdentityModule } from "@jiaoji/identity/auth";
@@ -38,7 +39,7 @@ import { createMaterialApi } from "@jiaoji/material/public";
 import { startMaterialWorker } from "../../worker/src/materials";
 import { AgeBand } from "@jiaoji/schema";
 import { users } from "@jiaoji/identity/db";
-import { createEventModule } from "../src/local/events";
+import { createEventApi, createEventModule } from "../src/local/events";
 import { createDrafterFromEnv } from "@jiaoji/event";
 import { createMemoryObjectStore, createObjectStoreFromEnv } from "@jiaoji/server";
 import type { EventDrafter } from "@jiaoji/event/draft";
@@ -250,13 +251,10 @@ const match = real
       eventContext: (eventId) => events.service.context(eventId),
     })
   : undefined;
+const agentTools = [...events.tools, ...profile.tools, ...materialTools, ...(match?.tools ?? [])];
+const assistants = createAssistantService(db, { events: createEventApi(db), tools: agentTools });
 const agent = real
-  ? await createAgentRuntime(db, identity.authenticate, process.env, [
-      ...events.tools,
-      ...profile.tools,
-      ...materialTools,
-      ...(match?.tools ?? []),
-    ])
+  ? await createAgentRuntime(db, identity.authenticate, process.env, agentTools, assistants.api)
   : undefined;
 if (real && !agent) console.warn("没有配齐 REDIS_URL 和 LIBRECHAT_*，AI 对话不可用，只开活动接口");
 
@@ -280,6 +278,7 @@ const { app } = createApp([
     : [eventChat, profileChat, createScriptedAgent(db, identity.authenticate, profile.tools)]),
   ...(agent ? [agent.register] : []),
   ...(match ? [match.register] : []),
+  createAssistantModule(assistants, identity.authenticate, origin),
 ]);
 if (agent) app.route("/mcp", agent.gateway);
 /**

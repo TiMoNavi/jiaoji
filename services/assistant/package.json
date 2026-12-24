@@ -1,0 +1,28 @@
+{
+  "name": "@jiaoji/assistant",
+  "version": "0.1.0",
+  "private": true,
+  "description": "活动助手的配置、能力授权和调用转发（17）。",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./*": "./src/*.ts"
+  },
+  "scripts": {
+    "dev": "tsx watch src/main.ts",
+    "start": "tsx src/main.ts",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@jiaoji/db": "workspace:*",
+    "@jiaoji/schema": "workspace:*",
+    "@jiaoji/server": "workspace:*",
+    "@jiaoji/service-kit": "workspace:*",
+    "drizzle-orm": "0.45.4",
+    "hono": "^4.13.24"
+  },
+  "devDependencies": {
+    "tsx": "^4.23.15",
+    "typescript": "~6.0.3"
+  }
+}
