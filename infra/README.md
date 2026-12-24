@@ -42,6 +42,15 @@ pnpm infra:down                    # 停掉所有 profile 的容器，数据卷�
 
 Windows 上用 Git Bash 运行 `sh infra/gen-env.sh`。SeaweedFS 在启动时创建 `S3_BUCKET`；客户端使用 `S3_ACCESS_KEY_ID`、`S3_SECRET_ACCESS_KEY` 和路径式寻址。
 
+## 整套应用在容器里跑
+
+`--profile app` 起迁移、core、worker、网关；再加 `--profile split` 和各服务的 `APP_*_SERVICE_URL`，七个服务分开跑（见 compose 里每个服务的注释）。2026-12-23 按拆开部署实测过登录注册、画像对话、发布和找人。要注意：
+
+- **旧的 `infra/.env` 缺新变量**：`gen-env.sh` 不改已有文件，对照 `.env.example` 手工补上（`MATERIAL_REDACTION_KEY`、`IDENTITY_HASH_KEY`、登录那一组等）。
+- **本机用 HTTP 地址登录**要设 `NODE_ENV=development`，镜像默认是 `production`，只接受 HTTPS。
+- **对话服务有先后顺序**：它要 LibreChat 的密钥和 Agent ID，而 LibreChat 要连上它的 MCP 地址。先起 LibreChat，跑 `infra/librechat/seed-runtime.mjs`，把得到的 ID 写进配置，起对话服务，再重启一次 LibreChat。生成运行配置时设 `JIAOJI_MCP_AUTHORITY=agent:4006`。
+- **材料解析**另开 `--profile parser`；ClamAV 和解析器合计要两三 GB 内存。
+
 不需要 Docker 的测试（迁移、模拟 API）用 PGlite 和 MSW，`pnpm check` 即可。
 
 | 服务 | 地址 |
