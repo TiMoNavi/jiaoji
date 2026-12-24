@@ -4,6 +4,7 @@
 import type { ActivityView, ScheduleItem } from "@jiaoji/schema";
 import { useState } from "react";
 import { activityAction, clockText, dayText, useActivities } from "./activity-api";
+import { ContestBlock } from "./activity-contest";
 import { BoardBlock, TeamBlock } from "./activity-teams";
 import { errorText } from "./api";
 
@@ -30,6 +31,9 @@ export function ActivityPanel({ eventId }: { eventId: string }) {
         }
         if (item.kind === "team") return <TeamBlock key={item.id} {...shared} activity={item} />;
         if (item.kind === "board") return <BoardBlock key={item.id} {...shared} activity={item} />;
+        if (item.kind === "contest") {
+          return <ContestBlock key={item.id} {...shared} activity={item} />;
+        }
         return (
           <div key={item.id} className="act-card">
             <h2>{item.title}</h2>

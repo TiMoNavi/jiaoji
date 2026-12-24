@@ -87,13 +87,14 @@ export function createActivityService(db: Db, clock: () => Date, cards: CardRead
       const name = moduleOf(row.kind).needs[slot] as keyof Resources;
       const provide = source && moduleOf(source.kind).provide?.[name];
       if (!source || !provide) continue;
-      upstream[name] = await provide({
+      const given = await provide({
         ...base,
         activityId: source.id,
         config: source.config as never,
         state: source.state as never,
         upstream: {},
       });
+      Object.assign(upstream, { [name]: given });
     }
     return {
       ...base,
@@ -222,6 +223,7 @@ export function createActivityService(db: Db, clock: () => Date, cards: CardRead
         if (relinked && module.linksLocked?.(current.state)) {
           throw new AppError("conflict", "里面已经有内容了，不能再换接入的板块");
         }
+        module.checkChange?.(current.state, current.config, config);
         const next = {
           ...current,
           title: input.title ?? current.title,
@@ -337,12 +339,18 @@ export async function eraseActivityData(
   const rows = await db
     .select()
     .from(activities)
-    .where(sql`strpos(${activities.state}::text, ${userId}) > 0`)
+    .where(
+      sql`strpos(${activities.state}::text, ${userId}) > 0 or strpos(${activities.config}::text, ${userId}) > 0`,
+    )
     .for("update");
   for (const row of rows) {
+    const module = moduleOf(row.kind);
     await db
       .update(activities)
-      .set({ state: moduleOf(row.kind).forget(row.state, userId) })
+      .set({
+        state: module.forget(row.state, userId),
+        config: module.forgetConfig?.(row.config, userId) ?? row.config,
+      })
       .where(eq(activities.id, row.id));
   }
 }

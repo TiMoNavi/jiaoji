@@ -29,6 +29,16 @@ export interface TeamResource {
 /** 模块之间能传递的内容。上游只给这些，下游读不到上游的状态 */
 export interface Resources {
   teams: TeamResource[];
+  entries: EntryResource[];
+}
+
+export interface EntryResource {
+  id: string;
+  title: string;
+  /** 队伍项目的队名；个人项目为空，名字按 owner 查 */
+  team_name: string | null;
+  owner: string;
+  members: string[];
 }
 
 export interface ModuleAction<Config, State> {
@@ -57,6 +67,10 @@ export interface ActivityModule<Config, State> {
   provide?: {
     [Name in keyof Resources]?: (context: ModuleContext<Config, State>) => Promise<Resources[Name]>;
   };
+  /** 改配置会让已有数据对不上时，抛出说明原因的错误 */
+  checkChange?: (state: State, before: Config, after: Config) => void;
+  /** 账号注销时删掉配置里的这个人（例如评委名单） */
+  forgetConfig?: (config: Config, userId: string) => Config;
   /** 已经有数据、换上游会对不上时返回 true */
   linksLocked?: (state: State) => boolean;
   /** 只读查询（例如签到码） */

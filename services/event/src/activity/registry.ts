@@ -2,8 +2,9 @@
 import type { ActivityKind } from "@jiaoji/schema";
 import { board } from "./board";
 import { checkin } from "./checkin";
+import { contest } from "./contest";
 import type { AnyModule } from "./framework";
 import { schedule } from "./schedule";
 import { team } from "./team";
 
-export const MODULES: Record<ActivityKind, AnyModule> = { schedule, checkin, team, board };
+export const MODULES: Record<ActivityKind, AnyModule> = { schedule, checkin, team, board, contest };
