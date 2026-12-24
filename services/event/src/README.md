@@ -25,7 +25,7 @@
 
 ## 功能模块（决定 D60，[16](../../../docs/design/16-activity-plan.md)）
 
-日程、签到等按场开启，代码在 `activity/`。加一种模块：写一个实现 `ActivityModule` 的文件，在 `registry.ts` 登记，在 `@jiaoji/schema` 的 `ACTIVITY_KINDS` 里加名字，再补前端界面。不改表。
+日程、签到、组队、项目看板按场开启，代码在 `activity/`。加一种模块：写一个实现 `ActivityModule` 的文件，在 `registry.ts` 登记，在 `@jiaoji/schema` 的 `ACTIVITY_KINDS` 里加名字，再补前端界面。不改表。
 
 | 方法与路由 | 谁能用 | 作用 |
 | --- | --- | --- |

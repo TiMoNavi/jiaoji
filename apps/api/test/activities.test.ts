@@ -166,6 +166,68 @@ describe("活动功能模块：日程和签到", { timeout: 30_000 }, () => {
     await ok(call(host, "DELETE", `${base()}/${schedule.id}`));
   });
 
+  it("组队和项目看板：申请、队长同意、按队伍提交，各自的规则", async () => {
+    const hong = await user("小红");
+    const event = await ok(call(host, "GET", `/events/${eventId}`));
+    await ok(call(hong, "POST", `/invites/${event.code}/join`));
+
+    const teams = await ok(
+      call(host, "POST", base(), { kind: "team", config: { max_size: 2, closes_at: null } }),
+    );
+    const projects = await ok(
+      call(host, "POST", base(), { kind: "board", links: { teams: teams.id } }),
+    );
+    const project = { title: "离线地图", summary: "两天的原型", url: "https://example.com/map" };
+    expect((await act(ming, projects.id, "submit", project)).status).toBe(409);
+    expect(
+      (await act(ming, teams.id, "create", { name: "地图队", recruiting: "加微信 abc12345" }))
+        .status,
+    ).toBe(422);
+
+    const made = await ok(
+      act(ming, teams.id, "create", { name: "地图队", recruiting: "缺一个前端" }),
+    );
+    const teamId = made.data.my_team_id;
+    const applied = await ok(act(hong, teams.id, "apply", { team_id: teamId, note: "会前端" }));
+    expect(applied.data.applied).toEqual([teamId]);
+    expect(applied.data.teams[0].applicants).toBeUndefined();
+    expect((await act(hong, teams.id, "accept", { team_id: teamId, user_id: hong })).status).toBe(
+      403,
+    );
+    const accepted = await ok(act(ming, teams.id, "accept", { team_id: teamId, user_id: hong }));
+    expect(accepted.data.teams[0].members.map((m: any) => m.display_name)).toEqual([
+      "小明",
+      "小红",
+    ]);
+
+    expect(
+      (await act(hong, projects.id, "submit", { ...project, url: "javascript:alert(1)" })).status,
+    ).toBe(422);
+    await ok(act(ming, projects.id, "submit", project));
+    const edited = await ok(act(hong, projects.id, "submit", { ...project, title: "离线地图 2" }));
+    expect(edited.data.entries).toHaveLength(1);
+    expect(edited.data.entries[0]).toMatchObject({ title: "离线地图 2", by: "地图队", mine: true });
+
+    // 接着看板的组队板块删不掉；已经有项目的看板不能换成按个人提交
+    expect((await call(host, "DELETE", `${base()}/${teams.id}`)).status).toBe(409);
+    expect(
+      (
+        await call(host, "PATCH", `${base()}/${projects.id}`, {
+          version: projects.version,
+          links: {},
+        })
+      ).status,
+    ).toBe(409);
+
+    // 队长退出由下一位接任；注销后名字从队伍和项目里消失
+    const left = await ok(act(ming, teams.id, "leave", { team_id: teamId }));
+    expect(left.data.teams[0].leader_id).toBe(hong);
+    await eraseEventContent(db, null, hong);
+    const after = await ok(call(host, "GET", base()));
+    expect(after.items.find((i: any) => i.id === teams.id).data.teams).toEqual([]);
+    expect(JSON.stringify(after.items)).not.toContain(hong);
+  });
+
   it("关闭后成员不能再操作；注销删掉本人的记录", async () => {
     const { items } = await ok(call(host, "GET", base()));
     const [first] = items;

@@ -13,6 +13,22 @@ export interface ModuleContext<Config, State> {
   now: Date;
   /** 本场已入场的人（含主办方） */
   members: () => Promise<Map<string, EventRole>>;
+  /** 昵称；查不到的人（已注销）不在结果里 */
+  names: (ids: string[]) => Promise<Map<string, string>>;
+  /** 接入的上游提供的东西，按接口名；没接就没有 */
+  upstream: Partial<Resources>;
+}
+
+export interface TeamResource {
+  id: string;
+  name: string;
+  leader: string;
+  members: string[];
+}
+
+/** 模块之间能传递的内容。上游只给这些，下游读不到上游的状态 */
+export interface Resources {
+  teams: TeamResource[];
 }
 
 export interface ModuleAction<Config, State> {
@@ -37,6 +53,12 @@ export interface ActivityModule<Config, State> {
   actions: Record<string, ModuleAction<Config, State>>;
   /** 按访问者裁剪后能看到什么 */
   view: (context: ModuleContext<Config, State>) => unknown;
+  /** 给下游的内容 */
+  provide?: {
+    [Name in keyof Resources]?: (context: ModuleContext<Config, State>) => Promise<Resources[Name]>;
+  };
+  /** 已经有数据、换上游会对不上时返回 true */
+  linksLocked?: (state: State) => boolean;
   /** 只读查询（例如签到码） */
   queries?: Record<
     string,

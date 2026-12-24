@@ -70,7 +70,7 @@ export function createEventModule(
 ) {
   const service = createEventService(db, clock, objects, conversations, publications, cards);
   const plaza = createPlazaService(db, { clock, objects, cards });
-  const activity = createActivityService(db, clock);
+  const activity = createActivityService(db, clock, cards);
   async function countDraft(userId: string) {
     if (!(await drafts.take(userId, clock().getTime()))) {
       throw new AppError("rate_limited", "起草得太频繁了，过一会儿再试");

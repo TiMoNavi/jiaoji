@@ -4,6 +4,7 @@
 import type { ActivityView, ScheduleItem } from "@jiaoji/schema";
 import { useState } from "react";
 import { activityAction, clockText, dayText, useActivities } from "./activity-api";
+import { BoardBlock, TeamBlock } from "./activity-teams";
 import { errorText } from "./api";
 
 type Schedule = Extract<ActivityView, { kind: "schedule" }>;
@@ -19,13 +20,17 @@ export function ActivityPanel({ eventId }: { eventId: string }) {
       <p role="status">正在加载…</p>
     );
   }
-  if (items.length === 0) return <p className="act-empty">主办方还没有开启日程或签到。</p>;
+  if (items.length === 0) return <p className="act-empty">主办方还没有开启现场板块。</p>;
   return (
     <div className="act-list">
-      {items.map((item) =>
-        item.kind === "schedule" ? (
-          <ScheduleBlock key={item.id} eventId={eventId} activity={item} onChange={load} />
-        ) : (
+      {items.map((item) => {
+        const shared = { eventId, onChange: load };
+        if (item.kind === "schedule") {
+          return <ScheduleBlock key={item.id} {...shared} activity={item} />;
+        }
+        if (item.kind === "team") return <TeamBlock key={item.id} {...shared} activity={item} />;
+        if (item.kind === "board") return <BoardBlock key={item.id} {...shared} activity={item} />;
+        return (
           <div key={item.id} className="act-card">
             <h2>{item.title}</h2>
             <p>
@@ -36,8 +41,8 @@ export function ActivityPanel({ eventId }: { eventId: string }) {
                   : "签到已经关闭。"}
             </p>
           </div>
-        ),
-      )}
+        );
+      })}
     </div>
   );
 }
