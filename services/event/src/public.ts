@@ -1,3 +1,4 @@
+import { createActivityReader } from "./activity/read";
 import { eraseActivityData } from "./activity/service";
 import type { createEventService } from "./service";
 /** event 对其他模块开放的读接口（13 第 4 节）。其他模块不直接查它的表。 */
@@ -109,11 +110,24 @@ export function createEventApi(
   service: ReturnType<typeof createEventService>,
 ): InternalApi<typeof EVENT_INTERNAL> {
   const reader = createMembershipReader(db);
+  const activity = createActivityReader(db);
   return {
     join: async ({ user_id, code }) => ({ state: (await service.join(user_id, code)).state }),
     sharedEvent: async ({ a, b }) => ({ event_id: await reader.sharedEvent(a, b) }),
     activeMembers: async ({ event_id }) => ({ ids: await reader.activeMemberIds(event_id) }),
     role: async ({ event_id, user_id }) => ({ role: await reader.role(event_id, user_id) }),
+    pool: async ({ event_id, scope }) => ({ ids: await activity.pool(event_id, scope) }),
+    projects: async ({ event_id }) => ({
+      items: (await activity.projects(event_id)).map(
+        ({ id, title, summary, team_name, members }) => ({
+          id,
+          title,
+          summary,
+          team_name,
+          members,
+        }),
+      ),
+    }),
     matchEvent: async ({ user_id }) => ({ event_id: await service.matchEventId(user_id) }),
     context: async ({ event_id }) => ({ context: await service.context(event_id) }),
     currentEvent: async ({ user_id }) => ({ event_id: await service.currentEventId(user_id) }),

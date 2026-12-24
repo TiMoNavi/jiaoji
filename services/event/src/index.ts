@@ -27,6 +27,7 @@ import { z } from "zod";
 import { AppError } from "@jiaoji/server";
 import type { ApiModule } from "@jiaoji/server";
 import { createActivityService } from "./activity/service";
+import { createActivityTools } from "./activity/tools";
 import type { EventDrafter } from "./draft";
 import type { ObjectStore } from "@jiaoji/server";
 import { type CardReader } from "@jiaoji/server";
@@ -380,6 +381,9 @@ export function createEventModule(
     service,
     plaza,
     read: createEventRead(db, service),
-    tools: createEventTools(db, service, clock, conversations),
+    tools: [
+      ...createEventTools(db, service, clock, conversations),
+      ...createActivityTools(service, activity, clock),
+    ],
   };
 }

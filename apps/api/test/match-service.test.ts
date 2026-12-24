@@ -4,7 +4,7 @@
  */
 import { randomUUID } from "node:crypto";
 import { conversations, messages } from "@jiaoji/agent/db";
-import { eventMembers, events } from "@jiaoji/event/db";
+import { activities, eventMembers, events } from "@jiaoji/event/db";
 import { users } from "@jiaoji/identity/db";
 import { type Db } from "@jiaoji/db";
 import { createTestDb } from "@jiaoji/db/testing";
@@ -16,6 +16,7 @@ import {
   PROFILE_INTERNAL,
 } from "@jiaoji/schema";
 import { internalClient, internalHandler } from "@jiaoji/service-kit";
+import { eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createIdentityApi } from "@jiaoji/identity/account/public";
@@ -37,17 +38,19 @@ const via = (app: Hono): typeof fetch =>
 describe("推荐服务单独部署", () => {
   let core: Awaited<ReturnType<typeof createTestDb>>;
   let service: ReturnType<typeof createMatchServiceApp>;
+  let db: Db;
+  let event: typeof events.$inferSelect;
   const alice = randomUUID();
   const bob = randomUUID();
 
   beforeAll(async () => {
     core = await createTestDb();
-    const db = core.db as unknown as Db;
+    db = core.db as unknown as Db;
     await db.insert(users).values([
       { id: alice, displayName: "甲", handle: "alice", ageBand: "adult" },
       { id: bob, displayName: "乙", handle: "bob", ageBand: "adult" },
     ]);
-    const [event] = await db
+    const [created] = await db
       .insert(events)
       .values({
         info: { ...EMPTY_EVENT_INFO, title: "场" },
@@ -55,9 +58,10 @@ describe("推荐服务单独部署", () => {
         createdBy: alice,
       })
       .returning();
+    event = created!;
     await db
       .insert(eventMembers)
-      .values([alice, bob].map((userId) => ({ eventId: event!.id, userId, state: "active" })));
+      .values([alice, bob].map((userId) => ({ eventId: event.id, userId, state: "active" })));
 
     // bob 经正常流程写一条封面并发布
     const profile = createProfileModule(db, async (r) => r.headers.get("X-Test-User"), origin);
@@ -131,6 +135,21 @@ describe("推荐服务单独部署", () => {
       headers: viewer ? { Cookie: `user=${viewer}` } : {},
     });
 
+  /** 经内部接口调用 match.find */
+  const ask = async (query: string, scope: string) => {
+    const api = internalClient("match", MATCH_INTERNAL, {
+      url: "http://match",
+      token,
+      fetch: via(service),
+    });
+    const find = remoteMatchTools(api).find((t) => t.definition.name === "match_find")!;
+    return find.run(
+      { userId: alice, conversationId: randomUUID(), turn: 1 },
+      { query, scope },
+      { emitUi: async () => "d-2" },
+    );
+  };
+
   it("经内部接口拿到同场成员的已发布画像", async () => {
     const response = await person(alice, bob);
     expect(response.status).toBe(200);
@@ -140,6 +159,55 @@ describe("推荐服务单独部署", () => {
     });
     expect((await person(null, bob)).status).toBe(401);
     expect((await person(alice, randomUUID())).status).toBe(404);
+  });
+
+  it("本场项目当作依据，写明几个人做的；只在还没有队伍的人里找", async () => {
+    const at = { eventId: event.id, kindVersion: 1 };
+    const none = await ask("找做数据的人", "no_team");
+    expect(none).toMatchObject({ error: expect.stringContaining("没有开组队") });
+
+    const teamId = randomUUID();
+    const team = { name: "数据队", recruiting: "", leader: bob, members: [bob], applicants: {} };
+    const [teams] = await db
+      .insert(activities)
+      .values({
+        ...at,
+        kind: "team",
+        title: "组队",
+        config: { max_size: 5, closes_at: null },
+        state: { teams: {} },
+      })
+      .returning();
+    await db.insert(activities).values({
+      ...at,
+      kind: "board",
+      title: "作品",
+      config: { closes_at: null },
+      state: {
+        entries: {
+          [randomUUID()]: {
+            title: "离线地图",
+            summary: "没有网也能用",
+            url: "",
+            team_name: null,
+            owner: bob,
+            members: [bob, alice],
+          },
+        },
+      },
+    });
+    const detail = (await (await person(alice, bob)).json()) as { facts: { text: string }[] };
+    expect(detail.facts.map((f) => f.text)).toContain(
+      "在本场活动提交的项目《离线地图》（2 人一起做）：没有网也能用",
+    );
+    expect(await ask("找做数据的人", "no_team")).not.toHaveProperty("error");
+    await db
+      .update(activities)
+      .set({ state: { teams: { [teamId]: team } } })
+      .where(eq(activities.id, teams!.id));
+    expect(await ask("找做数据的人", "no_team")).toMatchObject({
+      error: expect.stringContaining("没有可以推荐的人"),
+    });
   });
 
   it("远程工具：指令由持有对话的一方推送，返回里换成真实的 directive_id", async () => {

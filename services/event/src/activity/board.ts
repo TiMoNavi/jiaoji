@@ -50,9 +50,10 @@ export const board: ActivityModule<BoardConfig, State> = {
     async entries({ state }) {
       return Object.entries(state.entries)
         .sort(([, a], [, b]) => a.title.localeCompare(b.title, "zh-CN"))
-        .map(([id, { title, team_name, owner, members }]) => ({
+        .map(([id, { title, summary, team_name, owner, members }]) => ({
           id,
           title,
+          summary,
           team_name,
           owner,
           members,

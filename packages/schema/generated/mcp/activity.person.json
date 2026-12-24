@@ -1,0 +1,142 @@
+{
+  "name": "activity.person",
+  "namespace": "activity",
+  "status": "stable",
+  "sideEffect": "none",
+  "description": "查某个人在本场活动里公开的轨迹：在哪支队伍、做了什么项目、公布的名次、中的奖。id 来自推荐卡片、队伍或项目成员；只知道名字时，先用 activity.teams、activity.projects 或 match.browse 找到这个人。查到的只是本场的情况，TA 的经历用 match.ask_about。",
+  "inputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string",
+        "format": "uuid",
+        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+      }
+    },
+    "required": [
+      "id"
+    ]
+  },
+  "outputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "teams": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "recruiting": {
+              "type": "string"
+            },
+            "leader": {
+              "type": "boolean"
+            },
+            "size": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "max_size": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            }
+          },
+          "required": [
+            "name",
+            "recruiting",
+            "leader",
+            "size",
+            "max_size"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "projects": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "title": {
+              "type": "string"
+            },
+            "summary": {
+              "type": "string"
+            },
+            "made_by": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "team_name": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "title",
+            "summary",
+            "made_by",
+            "team_name"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "results": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "title": {
+              "type": "string"
+            },
+            "track": {
+              "type": "string"
+            },
+            "rank": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "title",
+            "track",
+            "rank"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "prizes": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "note": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "teams",
+      "projects",
+      "results",
+      "prizes"
+    ],
+    "additionalProperties": false
+  }
+}

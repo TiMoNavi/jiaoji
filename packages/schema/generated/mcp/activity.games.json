@@ -1,0 +1,108 @@
+{
+  "name": "activity.games",
+  "namespace": "activity",
+  "status": "stable",
+  "sideEffect": "none",
+  "description": "查现场的打卡任务和抽奖：有哪些任务、怎么完成、用户做了哪些、有什么奖、谁中了奖。",
+  "inputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {}
+  },
+  "outputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "tasks": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "title": {
+              "type": "string"
+            },
+            "description": {
+              "type": "string"
+            },
+            "how": {
+              "type": "string"
+            },
+            "closes_at": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "done": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "title",
+            "description",
+            "how",
+            "closes_at",
+            "done"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "lotteries": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "eligible": {
+              "type": "boolean"
+            },
+            "prizes": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "count": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "winners": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "name",
+                  "count",
+                  "winners"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "name",
+            "eligible",
+            "prizes"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "note": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "tasks",
+      "lotteries"
+    ],
+    "additionalProperties": false
+  }
+}

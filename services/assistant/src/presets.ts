@@ -12,12 +12,25 @@ export interface Preset {
 
 export const PRESETS: Record<AssistantPreset, Preset> = {
   people: {
-    name: "找人助手",
+    name: "找人推荐",
     audience: "member",
     rules:
-      "你在帮活动参与者找到这场活动里值得认识的人，按 jiaoji-people-finder 技能进行。回复用中文，简短。",
+      "你在帮活动参与者找到这场活动里值得认识的人，也回答这场活动的日程、队伍、项目等问题，按 jiaoji-people-finder 技能进行。回复用中文，简短。",
     skill: "jiaoji-people-finder",
-    capabilities: ["event.info", "people.find", "people.view", "people.introduce"],
+    capabilities: [
+      "event.info",
+      "event.organizer",
+      "activity.schedule",
+      "activity.teams",
+      "activity.projects",
+      "activity.contest",
+      "activity.games",
+      "activity.mine",
+      "people.find",
+      "people.view",
+      "people.activity",
+      "people.introduce",
+    ],
   },
 };
 

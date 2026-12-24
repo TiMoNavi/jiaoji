@@ -1,0 +1,138 @@
+{
+  "name": "activity.mine",
+  "namespace": "activity",
+  "status": "stable",
+  "sideEffect": "none",
+  "description": "查用户自己在本场的进度：签到、收藏的环节、所在队伍和招募要求、交了什么项目、完成了几项任务。替用户找队友或搭档之前先看它。",
+  "inputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {}
+  },
+  "outputSchema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "checkins": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "at": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "name",
+            "at"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "favorites": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "teams": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "recruiting": {
+              "type": "string"
+            },
+            "size": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "max_size": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            }
+          },
+          "required": [
+            "name",
+            "recruiting",
+            "size",
+            "max_size"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "applied_teams": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "projects": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "title": {
+              "type": "string"
+            },
+            "summary": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "title",
+            "summary"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "tasks": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "done": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "total": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            }
+          },
+          "required": [
+            "name",
+            "done",
+            "total"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    "required": [
+      "checkins",
+      "favorites",
+      "teams",
+      "applied_teams",
+      "projects",
+      "tasks"
+    ],
+    "additionalProperties": false
+  }
+}

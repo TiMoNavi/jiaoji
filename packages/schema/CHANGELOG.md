@@ -7,6 +7,7 @@
 
 ## 未发布
 
+- 2026-12-24 新增命名空间 `activity.*`，由活动服务提供 8 个只读工具：`schedule`、`teams`、`projects`、`contest`、`games`、`mine`、`person`、`organizer`；能力目录相应增加 8 项，原来的能力“找人推荐”改叫“搜索合适的人”，“找人推荐”现在是助手的名字。`match.find` 增加可选参数 `scope`（全场、已签到、没有队伍），`EVENT_INTERNAL` 加只读方法 `pool`、`projects`。`match.event_info` 的 `starts_at`、`ends_at` 从 ISO 时间改成写好的北京时间文字（只有模型读它），修正模型把 UTC 时间直接念出来的问题。部署时要重新生成 LibreChat 配置并重跑初始化脚本。现有前端接口不变。
 - 2026-12-24 新增助手服务的契约：能力目录 `CAPABILITIES`、`SaveAssistant`、`AssistantConfig`、`EventAssistants`，内部接口 `ASSISTANT_INTERNAL`；`EVENT_INTERNAL` 加只读方法 `role`。找人的工具改由 `assistant` 检查后转发，工具名称和参数不变。数据库新增 `assistant` schema 和 `agent.runtime_agents`。现有前端接口不变。
 - 2026-12-23 内部接口契约按服务拆成 `internal/<服务>.ts`，导出不变。数据库表定义从 `@jiaoji/db` 搬到各服务的 `services/<名字>/src/db.ts`（从 `@jiaoji/<名字>/db` 引用），之后的迁移按服务分开。表结构没有变化。不影响前端接口。
 - 2026-12-22 账号可单独部署：`IDENTITY_INTERNAL` 加 `account`、`rename`、`avatar`、`saveAvatar`、`removeAvatar`，`EVENT_INTERNAL` 加 `join`（注册时的邀请码）。不影响前端接口。

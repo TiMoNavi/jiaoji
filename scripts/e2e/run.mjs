@@ -333,7 +333,7 @@ async function scenario(sqlOf) {
   await alice.request(`/api/conversations/${chat.data.id}`, { method: "DELETE", expect: 204 });
   step("对话服务：建对话、core 经内部接口读、从 core 取 AI 工具、删对话");
 
-  // 助手：主办方关掉“找人推荐”后，同一个调用被助手服务拦下
+  // 助手：主办方关掉“搜索合适的人”后，同一个调用被助手服务拦下
   const assistantsPath = `/api/assistants/events/${event.data.id}`;
   const before = await alice.request(assistantsPath, { expect: 200 });
   const [people] = before.data.assistants;
@@ -373,7 +373,7 @@ async function scenario(sqlOf) {
   const allowed = await ask("match_event_info");
   assert(allowed.denied === null, "活动信息应该可用", allowed);
   const refused = await ask("match_browse");
-  assert(refused.denied?.includes("找人推荐"), "没开放的能力应该被拒绝", refused);
+  assert(refused.denied?.includes("搜索合适的人"), "没开放的能力应该被拒绝", refused);
   step("助手：主办方勾选能力，没勾的由助手服务拦下");
 
   await bob.request("/api/account/me", { method: "DELETE", expect: 202 });
