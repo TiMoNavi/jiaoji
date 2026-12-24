@@ -193,6 +193,13 @@ describe("调用时的检查", () => {
     expect(ran).toEqual([]);
   });
 
+  it("回答到一半切换了活动，旧活动的授权不能用来查新活动", async () => {
+    const binding = { ref: "preset:people", event_id: eventId };
+    eventId = randomUUID();
+    expect((await call("match.find", member, binding)).denied).toContain("切换到另一场活动");
+    expect(ran).toEqual([]);
+  });
+
   it("服务账号读不到别的服务的表", async () => {
     await expect(own.pg.query("select * from event.events")).rejects.toThrow(/permission denied/);
   });

@@ -124,7 +124,11 @@ export function createAssistantService(db: Db, dependencies: AssistantDependenci
     }
     const { role } = await events.role({ event_id: binding.event_id, user_id: userId });
     if (!role) return "你不在这场活动里";
-    return capability.audience === "organizer" && role !== "organizer" ? "只有主办方能使用" : null;
+    if (capability.audience === "organizer")
+      return role === "organizer" ? null : "只有主办方能使用";
+    // 参与者的工具按“当前活动”查数据。回答到一半换了活动，就不能再用旧活动的授权去查新活动
+    const now = await events.matchEvent({ user_id: userId });
+    return now.event_id === binding.event_id ? null : "你已经切换到另一场活动，请重新提问";
   }
 
   const api: InternalApi<typeof ASSISTANT_INTERNAL> = {
