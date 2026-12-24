@@ -1,0 +1,124 @@
+/* 现场板块：日程、签到 */
+.act-list,
+.act-manage {
+  display: grid;
+  gap: 12px;
+}
+.act-card {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid #e8e6f4;
+  border-radius: 16px;
+  background: #fff;
+}
+.act-card h2,
+.act-card h3,
+.act-card p {
+  margin: 0;
+}
+.act-card header,
+.act-rows li,
+.act-add {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+}
+.act-add {
+  justify-content: flex-start;
+}
+.act-hint,
+.act-empty {
+  color: #5b5775;
+}
+.act-schedule,
+.act-rows {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.act-schedule h3 {
+  margin: 6px 0;
+  font-size: 14px;
+  color: #5b5775;
+}
+.act-row {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 12px;
+  align-items: start;
+}
+.act-row time {
+  font-variant-numeric: tabular-nums;
+  color: #5b3df5;
+  font-weight: 600;
+}
+.act-row small,
+.act-row p {
+  display: block;
+  color: #5b5775;
+}
+.act-row em {
+  margin-left: 8px;
+  padding: 1px 8px;
+  border-radius: 99px;
+  background: #d9f85f;
+  color: #17142e;
+  font-size: 12px;
+  font-style: normal;
+}
+.act-schedule li[data-status="done"] {
+  opacity: 0.55;
+}
+.act-star {
+  border: 0;
+  background: none;
+  color: #5b3df5;
+  font-size: 22px;
+  cursor: pointer;
+}
+.act-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 8px;
+}
+.act-form label,
+.act-link {
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+  color: #5b5775;
+}
+.act-form input,
+.act-link select {
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid #d8d5ea;
+  border-radius: 10px;
+  font: inherit;
+  color: #17142e;
+  background: #fff;
+}
+.act-screen {
+  display: grid;
+  justify-items: center;
+  gap: 16px;
+  padding: 32px 16px;
+  text-align: center;
+}
+.act-qr {
+  width: min(70vmin, 520px);
+  height: auto;
+  border-radius: 16px;
+}
+.act-count {
+  font-size: 28px;
+}
+.act-count b {
+  font-size: 56px;
+  color: #5b3df5;
+}

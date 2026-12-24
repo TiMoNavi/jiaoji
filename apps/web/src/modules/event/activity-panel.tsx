@@ -1,0 +1,132 @@
+"use client";
+
+/** 活动主页的“现场”页：成员看日程、收藏环节、看自己的签到状态。 */
+import type { ActivityView, ScheduleItem } from "@jiaoji/schema";
+import { useState } from "react";
+import { activityAction, clockText, dayText, useActivities } from "./activity-api";
+import { errorText } from "./api";
+
+type Schedule = Extract<ActivityView, { kind: "schedule" }>;
+
+export function ActivityPanel({ eventId }: { eventId: string }) {
+  const { items, error, load } = useActivities(eventId, 30_000);
+  if (!items) {
+    return error ? (
+      <p role="alert" className="ev-error">
+        {error}
+      </p>
+    ) : (
+      <p role="status">正在加载…</p>
+    );
+  }
+  if (items.length === 0) return <p className="act-empty">主办方还没有开启日程或签到。</p>;
+  return (
+    <div className="act-list">
+      {items.map((item) =>
+        item.kind === "schedule" ? (
+          <ScheduleBlock key={item.id} eventId={eventId} activity={item} onChange={load} />
+        ) : (
+          <div key={item.id} className="act-card">
+            <h2>{item.title}</h2>
+            <p>
+              {item.data.checked_in_at
+                ? `已签到（${clockText(item.data.checked_in_at)}）`
+                : item.open
+                  ? "还没签到。到场后用手机扫主办方屏幕上的二维码。"
+                  : "签到已经关闭。"}
+            </p>
+          </div>
+        ),
+      )}
+    </div>
+  );
+}
+
+/** 正在进行的环节；没有结束时间的按开始后一小时算 */
+function statusOf(item: ScheduleItem, now: number) {
+  const start = Date.parse(item.starts_at);
+  const end = item.ends_at ? Date.parse(item.ends_at) : start + 3_600_000;
+  return now < start ? "next" : now < end ? "now" : "done";
+}
+
+function ScheduleBlock({
+  eventId,
+  activity,
+  onChange,
+}: {
+  eventId: string;
+  activity: Schedule;
+  onChange: () => Promise<unknown>;
+}) {
+  const [busy, setBusy] = useState("");
+  const [error, setError] = useState("");
+  const now = Date.now();
+  const sorted = [...activity.config.items].sort(
+    (a, b) => Date.parse(a.starts_at) - Date.parse(b.starts_at),
+  );
+
+  async function toggle(item: ScheduleItem, on: boolean) {
+    setBusy(item.id);
+    setError("");
+    try {
+      await activityAction(eventId, activity.id, "favorite", { item_id: item.id, on });
+      await onChange();
+    } catch (failure) {
+      setError(errorText(failure));
+    } finally {
+      setBusy("");
+    }
+  }
+
+  let day = "";
+  return (
+    <div className="act-card">
+      <h2>{activity.title}</h2>
+      {sorted.length === 0 && <p>还没有排环节。</p>}
+      <ol className="act-schedule">
+        {sorted.map((item) => {
+          const heading = dayText(item.starts_at);
+          const showDay = heading !== day;
+          day = heading;
+          const status = statusOf(item, now);
+          const favorite = activity.data.favorites.includes(item.id);
+          const meta = [item.track, item.location, item.speaker].filter(Boolean).join(" · ");
+          return (
+            <li key={item.id} data-status={status}>
+              {showDay && <h3>{heading}</h3>}
+              <div className="act-row">
+                <time>
+                  {clockText(item.starts_at)}
+                  {item.ends_at && `–${clockText(item.ends_at)}`}
+                </time>
+                <div>
+                  <b>
+                    {item.title}
+                    {status === "now" && <em>进行中</em>}
+                  </b>
+                  {meta && <small>{meta}</small>}
+                  {item.description && <p>{item.description}</p>}
+                </div>
+                <button
+                  type="button"
+                  className="act-star"
+                  aria-pressed={favorite}
+                  aria-label={`收藏 ${item.title}`}
+                  disabled={busy === item.id || !activity.open}
+                  onClick={() => void toggle(item, !favorite)}
+                >
+                  {favorite ? "★" : "☆"}
+                </button>
+              </div>
+            </li>
+          );
+        })}
+      </ol>
+      {error && (
+        <p role="alert" className="ev-error">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}

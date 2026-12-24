@@ -1,0 +1,183 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- 测试里直接读 JSON 响应 */
+import { eraseEventContent } from "@jiaoji/event/public";
+import { activities, activityActions } from "@jiaoji/event/db";
+import { users } from "@jiaoji/identity/db";
+import type { Db } from "@jiaoji/db";
+import { createTestDb } from "@jiaoji/db/testing";
+import { createApp } from "@jiaoji/server";
+import { randomUUID } from "node:crypto";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createEventModule } from "../src/local/events";
+
+const origin = "https://jiaoji.test";
+
+describe("活动功能模块：日程和签到", { timeout: 30_000 }, () => {
+  let testDb: Awaited<ReturnType<typeof createTestDb>>;
+  let db: Db;
+  let app: ReturnType<typeof createApp>["app"];
+  let now = new Date("2027-03-19T10:00:00+08:00");
+  let host: string;
+  let ming: string;
+  let outsider: string;
+  let eventId: string;
+
+  const call = (userId: string, method: string, path: string, body?: unknown) =>
+    app.request(`${origin}/api${path}`, {
+      method,
+      headers: { Origin: origin, "Content-Type": "application/json", "X-Test-User": userId },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    });
+  const ok = async (response: Response | Promise<Response>) => {
+    const res = await response;
+    const data = res.status === 204 ? null : ((await res.json()) as any);
+    expect(res.ok, JSON.stringify(data)).toBe(true);
+    return data;
+  };
+  const base = () => `/events/${eventId}/activities`;
+  const act = (
+    userId: string,
+    id: string,
+    action: string,
+    input: unknown,
+    request = randomUUID(),
+  ) => call(userId, "POST", `${base()}/${id}/actions`, { action, input, request_id: request });
+
+  async function user(name: string) {
+    const id = randomUUID();
+    await db
+      .insert(users)
+      .values({ id, displayName: name, handle: `u${id.slice(0, 8)}`, ageBand: "adult" });
+    return id;
+  }
+
+  const session = {
+    id: randomUUID(),
+    title: "开幕式",
+    starts_at: "2027-03-19T10:00:00+08:00",
+    ends_at: "2027-03-19T10:30:00+08:00",
+    track: "主会场",
+    location: "一楼",
+    speaker: "",
+    description: "",
+  };
+
+  beforeAll(async () => {
+    testDb = await createTestDb();
+    db = testDb.db as unknown as Db;
+    const events = createEventModule(db, async (r) => r.headers.get("X-Test-User"), origin, {
+      clock: () => now,
+    });
+    app = createApp([events.register]).app;
+    [host, ming, outsider] = [await user("主办"), await user("小明"), await user("路人")];
+    const event = await ok(
+      call(host, "POST", "/events", {
+        title: "春季黑客松",
+        description: "两天做出原型",
+        starts_at: "2027-03-19T09:00:00+08:00",
+        ends_at: "2027-03-20T18:00:00+08:00",
+        location: "杭州",
+      }),
+    );
+    eventId = event.id;
+    const published = await ok(call(host, "POST", `/events/${eventId}/publish`));
+    await ok(call(ming, "POST", `/invites/${published.code}/join`));
+  }, 60_000);
+  afterAll(async () => testDb?.pg.close());
+
+  it("只有主办方能开板块，只有本场的人能看", async () => {
+    expect((await call(ming, "POST", base(), { kind: "schedule" })).status).toBe(403);
+    expect((await call(outsider, "GET", base())).status).toBe(404);
+    expect((await ok(call(ming, "GET", base()))).items).toEqual([]);
+  });
+
+  it("日程：主办方排环节，成员收藏，旧版本的修改被拒绝", async () => {
+    const created = await ok(call(host, "POST", base(), { kind: "schedule" }));
+    const saved = await ok(
+      call(host, "PATCH", `${base()}/${created.id}`, {
+        version: created.version,
+        config: { items: [session] },
+      }),
+    );
+    expect(saved.config.items).toHaveLength(1);
+    const stale = await call(host, "PATCH", `${base()}/${created.id}`, {
+      version: created.version,
+      title: "另一个人改的",
+    });
+    expect(stale.status).toBe(409);
+    const mine = await ok(act(ming, created.id, "favorite", { item_id: session.id, on: true }));
+    expect(mine.data.favorites).toEqual([session.id]);
+    expect((await ok(call(host, "GET", base()))).items[0].data.favorites).toEqual([]);
+  });
+
+  it("签到：扫现场的码；过期的码不行；主办方能补签和撤销", async () => {
+    const created = await ok(call(host, "POST", base(), { kind: "checkin" }));
+    expect((await call(ming, "GET", `${base()}/${created.id}/code`)).status).toBe(403);
+    const { token } = await ok(call(host, "GET", `${base()}/${created.id}/code`));
+    expect((await act(ming, created.id, "scan", { token: "wrong" })).status).toBe(422);
+
+    now = new Date(now.getTime() + 10 * 60_000);
+    expect((await act(ming, created.id, "scan", { token })).status).toBe(422);
+
+    const fresh = await ok(call(host, "GET", `${base()}/${created.id}/code`));
+    const request = randomUUID();
+    const done = await ok(act(ming, created.id, "scan", { token: fresh.token }, request));
+    expect(done.data.checked_in_at).toBe(now.toISOString());
+    expect(done.data.present).toBeUndefined();
+    expect(JSON.stringify(done)).not.toContain("secret");
+    await ok(act(ming, created.id, "scan", { token: fresh.token }, request));
+
+    const view = async () =>
+      (await ok(call(host, "GET", base()))).items.find((i: any) => i.id === created.id).data;
+    expect(await view()).toMatchObject({ expected: 1, present: [{ user_id: ming, by: "scan" }] });
+    expect((await act(ming, created.id, "mark", { user_id: ming, present: false })).status).toBe(
+      403,
+    );
+    await ok(act(host, created.id, "mark", { user_id: ming, present: false }));
+    expect((await view()).present).toEqual([]);
+    expect((await act(host, created.id, "mark", { user_id: outsider, present: true })).status).toBe(
+      404,
+    );
+    await ok(act(host, created.id, "mark", { user_id: ming, present: true }));
+  });
+
+  it("分场签到接在日程上：接着的时候删不掉环节和日程", async () => {
+    const { items } = await ok(call(host, "GET", base()));
+    const schedule = items.find((i: any) => i.kind === "schedule");
+    const bad = await call(host, "POST", base(), {
+      kind: "checkin",
+      config: { item_id: session.id },
+    });
+    expect(bad.status).toBe(422);
+    const linked = await ok(
+      call(host, "POST", base(), {
+        kind: "checkin",
+        title: "开幕式签到",
+        config: { item_id: session.id },
+        links: { sessions: schedule.id },
+      }),
+    );
+    const emptied = await call(host, "PATCH", `${base()}/${schedule.id}`, {
+      version: schedule.version,
+      config: { items: [] },
+    });
+    expect(emptied.status).toBe(422);
+    expect((await call(host, "DELETE", `${base()}/${schedule.id}`)).status).toBe(409);
+    await ok(call(host, "DELETE", `${base()}/${linked.id}`));
+    await ok(call(host, "DELETE", `${base()}/${schedule.id}`));
+  });
+
+  it("关闭后成员不能再操作；注销删掉本人的记录", async () => {
+    const { items } = await ok(call(host, "GET", base()));
+    const [first] = items;
+    await ok(call(host, "PATCH", `${base()}/${first.id}`, { version: first.version, open: false }));
+    const { token } = await ok(call(host, "GET", `${base()}/${first.id}/code`));
+    expect((await act(ming, first.id, "scan", { token })).status).toBe(409);
+
+    await eraseEventContent(db, null, ming);
+    const stored = JSON.stringify([
+      await db.select().from(activities),
+      await db.select().from(activityActions),
+    ]);
+    expect(stored).not.toContain(ming);
+  });
+});

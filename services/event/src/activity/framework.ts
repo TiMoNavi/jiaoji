@@ -1,0 +1,51 @@
+/**
+ * 活动功能模块的约定（13 第 13.2 节、16 第 8 节）。加一种功能 = 写一个模块文件并在 registry 里登记，
+ * 不改表、不改别的模块。
+ */
+import type { ActivityKind, ActivityResource, EventRole } from "@jiaoji/schema";
+import type { z } from "zod";
+
+export interface ModuleContext<Config, State> {
+  activityId: string;
+  config: Config;
+  state: State;
+  actor: { userId: string; role: EventRole };
+  now: Date;
+  /** 本场已入场的人（含主办方） */
+  members: () => Promise<Map<string, EventRole>>;
+}
+
+export interface ModuleAction<Config, State> {
+  input: z.ZodType;
+  roles: EventRole[];
+  /** 返回新状态；没有变化时原样返回传入的 state */
+  apply: (context: ModuleContext<Config, State>, input: never) => State | Promise<State>;
+}
+
+export interface ActivityModule<Config, State> {
+  kind: ActivityKind;
+  version: number;
+  title: string;
+  provides: ActivityResource[];
+  /** 可以接入的上游：名字到资源类型。都是选接 */
+  needs: Record<string, ActivityResource>;
+  config: z.ZodType<Config>;
+  defaultConfig: () => Config;
+  initialState: () => State;
+  /** 检查配置和接入的上游对不对得上 */
+  validate?: (config: Config, upstream: Record<string, { kind: string; config: unknown }>) => void;
+  actions: Record<string, ModuleAction<Config, State>>;
+  /** 按访问者裁剪后能看到什么 */
+  view: (context: ModuleContext<Config, State>) => unknown;
+  /** 只读查询（例如签到码） */
+  queries?: Record<
+    string,
+    { roles: EventRole[]; run: (context: ModuleContext<Config, State>) => unknown }
+  >;
+  /** 账号注销时删掉这个人的数据 */
+  forget: (state: State, userId: string) => State;
+}
+
+/** 注册表里不关心各模块具体的类型 */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export type AnyModule = ActivityModule<any, any>;

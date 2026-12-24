@@ -8,6 +8,7 @@ import type {
   PeopleVisibility,
 } from "@jiaoji/schema";
 import { useCallback, useEffect, useState } from "react";
+import { ActivityManager } from "./activity-manage";
 import { api, ApiFailure, errorText } from "./api";
 import { avatarStyle, avatarText } from "./avatar";
 import { CopyButton } from "./copy-button";
@@ -168,9 +169,13 @@ export function ManageEvent({ id }: { id: string }) {
 
       {published && event.code ? (
         <div className="ap-dash-grid">
-          <Members event={event} onChange={load} />
+          <div className="act-list">
+            <ActivityManager eventId={event.id} />
+            <Members event={event} onChange={load} />
+          </div>
           <aside className="ap-dash-side">
             <nav className="ap-settings-nav" aria-label="活动管理设置">
+              <a href="#event-activities">现场</a>
               <a href="#event-members">成员</a>
               <a href="#event-invite">邀请</a>
               <a href="#event-registration">报名</a>

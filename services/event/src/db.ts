@@ -9,6 +9,7 @@ import {
   primaryKey,
   text,
   timestamp,
+  unique,
   uuid,
   pgSchema,
 } from "drizzle-orm/pg-core";
@@ -170,6 +171,46 @@ export const eventPostLikes = eventSchema.table(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [primaryKey({ columns: [t.postId, t.userId] })],
+);
+
+/** 活动里开启的功能模块实例（16 第 8 节）。配置归主办方，state 由模块自己维护 */
+export const activities = eventSchema.table(
+  "activities",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    eventId: uuid("event_id")
+      .notNull()
+      .references(() => events.id, { onDelete: "cascade" }),
+    kind: text("kind").notNull(),
+    kindVersion: integer("kind_version").notNull(),
+    title: text("title").notNull(),
+    config: jsonb("config").$type<unknown>().notNull(),
+    /** 接入的上游：名字到另一个实例的 id */
+    links: jsonb("links").$type<Record<string, string>>().notNull().default({}),
+    state: jsonb("state").$type<unknown>().notNull(),
+    open: boolean("open").notNull().default(true),
+    version: integer("version").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("activities_event_idx").on(t.eventId, t.createdAt)],
+);
+
+/** 只追加的动作记录；(实例, 人, 请求号) 唯一，重发不会执行两次 */
+export const activityActions = eventSchema.table(
+  "activity_actions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    activityId: uuid("activity_id")
+      .notNull()
+      .references(() => activities.id, { onDelete: "cascade" }),
+    actorId: uuid("actor_id").notNull(),
+    action: text("action").notNull(),
+    input: jsonb("input").$type<Record<string, unknown>>().notNull(),
+    requestId: uuid("request_id").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [unique("activity_actions_request").on(t.activityId, t.actorId, t.requestId)],
 );
 
 /** 办活动对话里等主办方确认的修改。按对话存，对话本身归 agent，这里只记编号。 */

@@ -6,6 +6,7 @@ import type { PublicEvent } from "@jiaoji/schema";
 import { CopyButton } from "./copy-button";
 import { describeTime } from "./format";
 import { JoinButton } from "./join-button";
+import { ActivityPanel } from "./activity-panel";
 import { Album } from "./album";
 import { EventTabs } from "./event-tabs";
 import { PeopleProvider, PeopleSection } from "./people-orb";
@@ -137,6 +138,7 @@ export function EventHome({
                 canPost={viewer?.role === "organizer" || event.settings.plaza.posting === "members"}
               />
             ) : null,
+            live: eventId && inside ? <ActivityPanel eventId={eventId} /> : null,
             people: <PeopleSection code={code} />,
             about: (
               <>

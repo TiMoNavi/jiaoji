@@ -7,6 +7,7 @@ import { EventHome } from "@/src/modules/event/event-home";
 import { WorkspacePage } from "@/components/flow/workspace-page";
 import "@/src/modules/event/event.css";
 import "@/src/modules/event/app.css";
+import "@/src/modules/event/activity.css";
 import "@/src/modules/event/people.css";
 import "@/src/modules/event/plaza.css";
 
