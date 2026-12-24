@@ -44,7 +44,7 @@ Windows 上用 Git Bash 运行 `sh infra/gen-env.sh`。SeaweedFS 在启动时创
 
 ## 整套应用在容器里跑
 
-`--profile app` 起迁移、core、worker、网关；再加 `--profile split` 和各服务的 `APP_*_SERVICE_URL`，七个服务分开跑（见 compose 里每个服务的注释）。2026-12-23 按拆开部署实测过登录注册、画像对话、发布和找人。要注意：
+`--profile app` 起迁移、core、worker、网关；再加 `--profile split` 和各服务的 `APP_*_SERVICE_URL`，八个服务分开跑（见 compose 里每个服务的注释）。2026-12-23 按拆开部署实测过登录注册、画像对话、发布和找人。要注意：
 
 - **旧的 `infra/.env` 缺新变量**：`gen-env.sh` 不改已有文件，对照 `.env.example` 手工补上（`MATERIAL_REDACTION_KEY`、`IDENTITY_HASH_KEY`、登录那一组等）。
 - **本机用 HTTP 地址登录**要设 `NODE_ENV=development`，镜像默认是 `production`，只接受 HTTPS。

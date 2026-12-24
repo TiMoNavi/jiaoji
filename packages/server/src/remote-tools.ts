@@ -38,6 +38,20 @@ export function createToolApi(tools: AgentTool[]): InternalApi<typeof TOOL_INTER
   };
 }
 
+/** 把另一个进程执行的结果落到本轮对话：推送它带回的卡片，并把占位编号换成真实编号 */
+export async function deliverToolResult(
+  result: { output?: unknown; directives: unknown[] },
+  ctx: ToolContext,
+): Promise<unknown> {
+  const { value, placeholders } = result.output as { value: unknown; placeholders: string[] };
+  let text = JSON.stringify(value ?? null);
+  for (const [index, directive] of result.directives.entries()) {
+    const id = await ctx.emitUi(directive as Parameters<ToolContext["emitUi"]>[0]);
+    text = text.replaceAll(placeholders[index]!, id);
+  }
+  return JSON.parse(text) as unknown;
+}
+
 type Listed = Awaited<ReturnType<InternalApi<typeof TOOL_INTERNAL>["list"]>>["tools"][number];
 
 function remoteTool(api: InternalApi<typeof TOOL_INTERNAL>, listed: Listed): AgentTool {
@@ -50,13 +64,7 @@ function remoteTool(api: InternalApi<typeof TOOL_INTERNAL>, listed: Listed): Age
     async run(owner, input, ctx) {
       if (!ctx) throw new Error("这个工具需要网关提供的运行环境（ctx）");
       const result = await api.call({ owner, namespace, name: definition.name, input });
-      const { value, placeholders } = result.output as { value: unknown; placeholders: string[] };
-      let text = JSON.stringify(value ?? null);
-      for (const [index, directive] of result.directives.entries()) {
-        const id = await ctx.emitUi(directive as Parameters<ToolContext["emitUi"]>[0]);
-        text = text.replaceAll(placeholders[index]!, id);
-      }
-      return JSON.parse(text) as unknown;
+      return deliverToolResult(result, ctx);
     },
   };
 }

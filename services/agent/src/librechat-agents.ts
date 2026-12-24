@@ -1,0 +1,153 @@
+/**
+ * 给主办方改过配置的助手各建一个 LibreChat Agent，只挂它获准的工具（17 第 8 节）。
+ * 用到时才建，配置变了就更新。没改过配置的助手共用初始化脚本建好的那一个。
+ *
+ * LibreChat 的管理接口不收 API key，要用服务账号登录。
+ */
+import { createHash } from "node:crypto";
+import { getTool, toMcpToolName, type ResolvedAssistant } from "@jiaoji/schema";
+
+/** LibreChat 会拒绝不像浏览器的请求 */
+const USER_AGENT =
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+const SKILL_TTL_MS = 60_000;
+
+export interface RuntimeAgents {
+  get(ref: string): Promise<{ agentId: string; fingerprint: string } | undefined>;
+  /** 已经有别的进程登记了就不写，返回登记在案的那个 */
+  claim(ref: string, agentId: string, fingerprint: string): Promise<string>;
+  update(ref: string, agentId: string, fingerprint: string): Promise<void>;
+}
+
+/** 契约名 match.find → LibreChat 里的 match_find_mcp_jiaoji-match */
+export function libreChatTool(name: string) {
+  const tool = getTool(name);
+  if (!tool) throw new Error(`契约里没有工具 ${name}`);
+  return `${toMcpToolName(name)}_mcp_jiaoji-${tool.namespace}`;
+}
+
+export function createLibreChatAgents(options: {
+  baseUrl: string;
+  email: string;
+  password: string;
+  store: RuntimeAgents;
+  provider?: string;
+  model?: string;
+  fetch?: typeof fetch;
+  now?: () => number;
+}) {
+  const { baseUrl, email, password, store, now = Date.now } = options;
+  const { provider = "DeepSeek 官方", model = "deepseek-flash", fetch: send = fetch } = options;
+  let token: string | undefined;
+  let skills: { at: number; ids: Map<string, string> } | undefined;
+  const running = new Map<string, Promise<string>>();
+
+  const raw = (method: string, path: string, body?: unknown) =>
+    send(new URL(path, baseUrl), {
+      method,
+      redirect: "error",
+      headers: {
+        "User-Agent": USER_AGENT,
+        "Content-Type": "application/json",
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal: AbortSignal.timeout(20_000),
+    });
+
+  async function login() {
+    token = undefined;
+    const response = await raw("POST", "/api/auth/login", { email, password });
+    const value = response.ok ? ((await response.json()) as { token?: string }) : {};
+    if (!value.token) throw new Error(`LibreChat 服务账号登录失败（HTTP ${response.status}）`);
+    token = value.token;
+  }
+
+  /** 登录过期就重新登录一次；404 返回 null */
+  async function call<T>(method: string, path: string, body?: unknown): Promise<T | null> {
+    if (!token) await login();
+    let response = await raw(method, path, body);
+    if (response.status === 401) {
+      await login();
+      response = await raw(method, path, body);
+    }
+    if (response.status === 404) return null;
+    if (!response.ok) throw new Error(`LibreChat ${method} ${path} HTTP ${response.status}`);
+    return (await response.json()) as T;
+  }
+
+  async function skillId(name: string) {
+    // 初始化脚本重跑会换掉编号，所以只缓存一小会儿
+    if (!skills || now() - skills.at > SKILL_TTL_MS) {
+      const found = await call<{ skills?: { _id?: string; id?: string; name: string }[] }>(
+        "GET",
+        "/api/skills",
+      );
+      skills = {
+        at: now(),
+        ids: new Map((found?.skills ?? []).map((skill) => [skill.name, (skill._id ?? skill.id)!])),
+      };
+    }
+    const id = skills.ids.get(name);
+    if (!id) throw new Error(`LibreChat 里没有导入技能 ${name}`);
+    return id;
+  }
+
+  async function sync(assistant: ResolvedAssistant): Promise<string> {
+    const settings = {
+      name: `交集助手 ${assistant.ref}`,
+      provider,
+      model,
+      model_parameters: {},
+      tools: assistant.tools.map(libreChatTool),
+      instructions: assistant.instructions,
+      ...(assistant.skill
+        ? { skills_enabled: true, skills: [await skillId(assistant.skill)] }
+        : {}),
+    };
+    const fingerprint = createHash("sha256").update(JSON.stringify(settings)).digest("hex");
+    const known = await store.get(assistant.ref);
+    if (known?.fingerprint === fingerprint) return known.agentId;
+
+    type Agent = { id?: string; tools?: string[] };
+    const checked = (agent: Agent) => {
+      // LibreChat 可能悄悄去掉它不认的工具；少了就当失败，不让助手缺着能力上线
+      if (!agent.id || !settings.tools.every((tool) => agent.tools?.includes(tool)))
+        throw new Error("LibreChat 没有给助手配上全部工具");
+      return agent.id;
+    };
+    if (known) {
+      const updated = await call<Agent>("PATCH", `/api/agents/${known.agentId}`, settings);
+      if (updated) {
+        const id = checked(updated);
+        await store.update(assistant.ref, id, fingerprint);
+        return id;
+      }
+    }
+    const created = await call<Agent>("POST", "/api/agents", settings);
+    const id = checked(created ?? {});
+    if (known) {
+      // 原来那个在 LibreChat 里已经被删掉了
+      await store.update(assistant.ref, id, fingerprint);
+      return id;
+    }
+    const winner = await store.claim(assistant.ref, id, fingerprint);
+    if (winner !== id) await call("DELETE", `/api/agents/${id}`);
+    return winner;
+  }
+
+  return {
+    /** 返回这份配置对应的 Agent 编号；没有就建，变了就更新 */
+    ensure(assistant: ResolvedAssistant): Promise<string> {
+      const current = running.get(assistant.ref);
+      const next = (current ?? Promise.resolve(""))
+        .catch(() => "")
+        .then(() => sync(assistant))
+        .finally(() => {
+          if (running.get(assistant.ref) === next) running.delete(assistant.ref);
+        });
+      running.set(assistant.ref, next);
+      return next;
+    },
+  };
+}

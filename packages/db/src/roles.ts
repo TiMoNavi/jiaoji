@@ -11,7 +11,8 @@ export const AGENT_ROLE = "jiaoji_agent";
 export const PROFILE_ROLE = "jiaoji_profile";
 export const IDENTITY_ROLE = "jiaoji_identity";
 export const EVENT_ROLE = "jiaoji_event";
-/** 七个服务都拆开后的 core：只做页面拼装，一张业务表都读不到 */
+export const ASSISTANT_ROLE = "jiaoji_assistant";
+/** 所有服务都拆开后的 core：只做页面拼装，一张业务表都读不到 */
 export const CORE_ROLE = "jiaoji_core";
 /** 单进程或几个服务同进程时可用：除了联系方式什么都能读写 */
 export const NO_CONTACTS_ROLE = "jiaoji_no_contacts";
@@ -33,6 +34,7 @@ export const SERVICE_ROLES = [
   { role: PROFILE_ROLE, schema: "profile", emits: true },
   { role: IDENTITY_ROLE, schema: "identity", emits: true },
   { role: EVENT_ROLE, schema: "event", emits: true },
+  { role: ASSISTANT_ROLE, schema: "assistant", emits: false },
 ] as const;
 
 const createRole = (role: string) => `DO $$ BEGIN
@@ -62,8 +64,8 @@ const serviceStatements = ({ role, schema, emits }: (typeof SERVICE_ROLES)[numbe
 
 export const roleStatements: string[] = [
   createRole(NO_CONTACTS_ROLE),
-  ...["identity", "event", "material", "profile", "agent", "shared"].flatMap((schema) =>
-    ownSchema(NO_CONTACTS_ROLE, schema),
+  ...["identity", "event", "material", "profile", "agent", "assistant", "shared"].flatMap(
+    (schema) => ownSchema(NO_CONTACTS_ROLE, schema),
   ),
   `REVOKE ALL ON material.material_redactions FROM ${NO_CONTACTS_ROLE}`,
   ...SERVICE_ROLES.flatMap(serviceStatements),

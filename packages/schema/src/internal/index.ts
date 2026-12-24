@@ -7,4 +7,5 @@ export * from "./match";
 export * from "./contact";
 export * from "./material";
 export * from "./agent";
+export * from "./assistant";
 export * from "./tool";

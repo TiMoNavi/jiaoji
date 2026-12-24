@@ -40,6 +40,16 @@ export function createMembershipReader(db: Pick<Db, "select">) {
         .limit(1);
       return hit?.id ?? null;
     },
+    /** 在这场活动里的身份。和活动板块同一条规则：普通成员要已入场，且活动已发布 */
+    async role(eventId: string, userId: string): Promise<"organizer" | "member" | null> {
+      const [row] = await db
+        .select({ role: eventMembers.role, state: eventMembers.state, status: events.status })
+        .from(eventMembers)
+        .innerJoin(events, eq(events.id, eventMembers.eventId))
+        .where(and(eq(eventMembers.eventId, eventId), eq(eventMembers.userId, userId)));
+      if (row?.role === "organizer") return "organizer";
+      return row?.state === "active" && row.status === "published" ? "member" : null;
+    },
     /** 一场活动里已入场的人 */
     async activeMemberIds(eventId: string): Promise<string[]> {
       const rows = await db
@@ -103,6 +113,7 @@ export function createEventApi(
     join: async ({ user_id, code }) => ({ state: (await service.join(user_id, code)).state }),
     sharedEvent: async ({ a, b }) => ({ event_id: await reader.sharedEvent(a, b) }),
     activeMembers: async ({ event_id }) => ({ ids: await reader.activeMemberIds(event_id) }),
+    role: async ({ event_id, user_id }) => ({ role: await reader.role(event_id, user_id) }),
     matchEvent: async ({ user_id }) => ({ event_id: await service.matchEventId(user_id) }),
     context: async ({ event_id }) => ({ context: await service.context(event_id) }),
     currentEvent: async ({ user_id }) => ({ event_id: await service.currentEventId(user_id) }),

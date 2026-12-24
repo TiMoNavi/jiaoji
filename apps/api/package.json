@@ -15,6 +15,7 @@
     "@aws-sdk/client-s3": "^3.1189.0",
     "@hono/node-server": "^1.19.19",
     "@jiaoji/agent": "workspace:*",
+    "@jiaoji/assistant": "workspace:*",
     "@jiaoji/contact": "workspace:*",
     "@jiaoji/db": "workspace:*",
     "@jiaoji/event": "workspace:*",

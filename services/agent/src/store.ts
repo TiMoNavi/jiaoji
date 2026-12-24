@@ -1,7 +1,31 @@
-import { agentRuns, conversations, messages, toolCalls } from "./db";
+import { agentRuns, conversations, messages, runtimeAgents, toolCalls } from "./db";
 import type { Db } from "@jiaoji/db";
 import { and, desc, eq, isNull } from "drizzle-orm";
 import type { AgentMessage } from "./librechat";
+import type { RuntimeAgents } from "./librechat-agents";
+
+export function createRuntimeAgents(db: Db): RuntimeAgents {
+  const get: RuntimeAgents["get"] = async (ref) => {
+    const [row] = await db.select().from(runtimeAgents).where(eq(runtimeAgents.ref, ref));
+    return row;
+  };
+  return {
+    get,
+    async claim(ref, agentId, fingerprint) {
+      await db
+        .insert(runtimeAgents)
+        .values({ ref, agentId, fingerprint, updatedAt: new Date() })
+        .onConflictDoNothing();
+      return (await get(ref))!.agentId;
+    },
+    async update(ref, agentId, fingerprint) {
+      await db
+        .update(runtimeAgents)
+        .set({ agentId, fingerprint, updatedAt: new Date() })
+        .where(eq(runtimeAgents.ref, ref));
+    },
+  };
+}
 
 export function createAgentStore(db: Db) {
   return {

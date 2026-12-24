@@ -53,6 +53,9 @@ importers:
       '@jiaoji/agent':
         specifier: workspace:*
         version: link:../../services/agent
+      '@jiaoji/assistant':
+        specifier: workspace:*
+        version: link:../../services/assistant
       '@jiaoji/contact':
         specifier: workspace:*
         version: link:../../services/contact
@@ -516,6 +519,34 @@ importers:
       redis:
         specifier: ^5.12.5
         version: 5.12.5(@opentelemetry/api@1.9.1)
+    devDependencies:
+      tsx:
+        specifier: ^4.23.15
+        version: 4.23.15
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+
+  services/assistant:
+    dependencies:
+      '@jiaoji/db':
+        specifier: workspace:*
+        version: link:../../packages/db
+      '@jiaoji/schema':
+        specifier: workspace:*
+        version: link:../../packages/schema
+      '@jiaoji/server':
+        specifier: workspace:*
+        version: link:../../packages/server
+      '@jiaoji/service-kit':
+        specifier: workspace:*
+        version: link:../../packages/service-kit
+      drizzle-orm:
+        specifier: 0.45.4
+        version: 0.45.4(@electric-sql/pglite@0.3.16)(@opentelemetry/api@1.9.1)(postgres@3.4.11)
+      hono:
+        specifier: ^4.13.24
+        version: 4.13.24
     devDependencies:
       tsx:
         specifier: ^4.23.15

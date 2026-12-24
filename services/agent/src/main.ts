@@ -4,7 +4,12 @@
  * LibreChat 的 MCP 地址要指到这个进程（JIAOJI_MCP_AUTHORITY）。
  */
 import { createDb, type Db } from "@jiaoji/db";
-import { AGENT_INTERNAL, IDENTITY_INTERNAL, TOOL_INTERNAL } from "@jiaoji/schema";
+import {
+  AGENT_INTERNAL,
+  ASSISTANT_INTERNAL,
+  IDENTITY_INTERNAL,
+  TOOL_INTERNAL,
+} from "@jiaoji/schema";
 import {
   createConsumer,
   internalClient,
@@ -25,6 +30,8 @@ export interface AgentServiceOptions {
   coreUrl: string;
   /** identity 单独部署时的内网地址；不填就问 core */
   identityUrl?: string;
+  /** 助手服务单独部署时的内网地址；不填就问 core */
+  assistantUrl?: string;
   /** 还有哪些服务提供 AI 工具（core 之外） */
   toolUrls?: string[];
   token: string;
@@ -53,7 +60,12 @@ export async function createAgentServiceApp(options: AgentServiceOptions) {
       internalClient("tools", TOOL_INTERNAL, { url, token, fetch }),
     ),
   );
-  const agent = await createAgentRuntime(db, authenticate, env, tools);
+  const assistants = internalClient("assistant", ASSISTANT_INTERNAL, {
+    url: options.assistantUrl || options.coreUrl,
+    token,
+    fetch,
+  });
+  const agent = await createAgentRuntime(db, authenticate, env, tools, assistants);
   if (!agent) {
     throw new Error(
       "对话服务缺配置：LIBRECHAT_URL、LIBRECHAT_API_KEY、LIBRECHAT_ECHO_AGENT_ID、MCP_SERVICE_KEY、REDIS_URL",
@@ -92,6 +104,7 @@ async function main(env = process.env) {
     db: createDb(required("DATABASE_URL")).db,
     coreUrl: required("CORE_INTERNAL_URL"),
     identityUrl: env.IDENTITY_SERVICE_URL || undefined,
+    assistantUrl: env.ASSISTANT_SERVICE_URL || undefined,
     toolUrls: (env.TOOL_SERVICE_URLS ?? "")
       .split(",")
       .map((url) => url.trim())

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { setTimeout as wait } from "node:timers/promises";
 import { encodeSse, Uuid } from "@jiaoji/schema";
-import type { SseEvent } from "@jiaoji/schema";
+import type { ResolvedAssistant, SseEvent } from "@jiaoji/schema";
 import type { Db } from "@jiaoji/db";
 import { stream } from "hono/streaming";
 import { bodyLimit } from "hono/body-limit";
@@ -11,13 +11,15 @@ import { AppError } from "@jiaoji/server";
 import { createUiTools } from "./ui";
 import { sameSecret } from "@jiaoji/server";
 import { createGateway, delegate, revoke } from "./gateway";
+import type { AssistantApi } from "./gateway";
 import type { ToolSource } from "@jiaoji/server";
 import { createLibreChat } from "./librechat";
+import { createLibreChatAgents } from "./librechat-agents";
 import { isEventFactQuestion } from "./event-question";
 import { AssistantOutputFilter, sanitizeAssistantOutput } from "./output";
 import { redactContacts } from "@jiaoji/server";
 import { appendEvent, eventsAfter, latestEventId, releaseTurn, turnLock } from "./replay";
-import { createAgentStore } from "./store";
+import { createAgentStore, createRuntimeAgents } from "./store";
 
 export type Authenticate = (request: Request) => Promise<string | null>;
 
@@ -42,6 +44,8 @@ export async function createAgentRuntime(
   authenticate: Authenticate | undefined,
   env = process.env,
   tools: ToolSource = [],
+  /** 助手服务。不传时找人对话不做能力授权：只用于测试和实验台 */
+  assistants?: AssistantApi,
 ) {
   const { LIBRECHAT_URL, LIBRECHAT_API_KEY, LIBRECHAT_ECHO_AGENT_ID, MCP_SERVICE_KEY, REDIS_URL } =
     env;
@@ -89,14 +93,45 @@ export async function createAgentRuntime(
   await redis.connect();
   const store = createAgentStore(db);
   const callAgent = createLibreChat(LIBRECHAT_URL, LIBRECHAT_API_KEY);
+  const { LIBRECHAT_SERVICE_EMAIL: email, LIBRECHAT_SERVICE_PASSWORD: password } = env;
+  const ownAgents =
+    email && password
+      ? createLibreChatAgents({
+          baseUrl: LIBRECHAT_URL,
+          email,
+          password,
+          store: createRuntimeAgents(db),
+          provider: env.LIBRECHAT_AGENT_PROVIDER || undefined,
+          model: env.LIBRECHAT_AGENT_MODEL || undefined,
+        })
+      : undefined;
+  /** 主办方改过配置的助手用它自己的 Agent，其余用部署时建好的 */
+  async function agentOf(
+    module: string | undefined,
+    eventQuestion: boolean,
+    assistant: ResolvedAssistant | undefined,
+  ) {
+    if (assistant?.customized) {
+      if (ownAgents) return ownAgents.ensure(assistant);
+      // 能力仍由助手服务拦着，只是名字和补充说明不起作用
+      console.warn("没有配置 LIBRECHAT_SERVICE_EMAIL，主办方改过的助手暂时用默认 Agent");
+    }
+    return agentFor(module, eventQuestion);
+  }
   // ui.* 只发前端指令，需要写事件流，所以在这里和 Redis 一起创建
   // 内容要读数据、由服务端生成的 ui 工具（ui.show_people 等）由各模块自己提供，这里只补通用的
   const uiTools = createUiTools(redis);
-  const gateway = createGateway(redis, store, MCP_SERVICE_KEY, async () => {
-    const own = typeof tools === "function" ? await tools() : tools;
-    const provided = new Set(own.map((tool) => tool.definition.name));
-    return [...own, ...uiTools.filter((tool) => !provided.has(tool.definition.name))];
-  });
+  const gateway = createGateway(
+    redis,
+    store,
+    MCP_SERVICE_KEY,
+    async () => {
+      const own = typeof tools === "function" ? await tools() : tools;
+      const provided = new Set(own.map((tool) => tool.definition.name));
+      return [...own, ...uiTools.filter((tool) => !provided.has(tool.definition.name))];
+    },
+    assistants,
+  );
 
   async function identify(c: Context) {
     const userId = await authenticateUser(c.req.raw);
@@ -141,17 +176,22 @@ export async function createAgentRuntime(
     content: ReturnType<typeof redactContacts>,
     messageId: string,
     module?: string,
+    assistant?: ResolvedAssistant,
   ) {
     let seq: number | undefined;
     let answer = "";
     let finish: Extract<SseEvent, { type: "message.done" }>["data"]["finish_reason"] = "stop";
     try {
-      const eventQuestion = module === "people" && isEventFactQuestion(content.text);
+      const eventQuestion =
+        module === "people" &&
+        isEventFactQuestion(content.text) &&
+        (!assistant || assistant.tools.includes("match.event_info"));
+      const agentId = await agentOf(module, eventQuestion, assistant);
       const turn = await store.begin({
         conversationId: id,
         runId,
         messageId: randomUUID(),
-        model: agentFor(module, eventQuestion),
+        model: agentId,
         content: content.text,
       });
       seq = turn.seq;
@@ -169,7 +209,12 @@ export async function createAgentRuntime(
           },
         });
       }
-      await delegate(redis, runId, { userId, conversationId: id, turn: seq });
+      await delegate(redis, runId, {
+        userId,
+        conversationId: id,
+        turn: seq,
+        ...(assistant ? { assistant: { ref: assistant.ref, event_id: assistant.event_id } } : {}),
+      });
       const output = new AssistantOutputFilter();
       const emit = async (text: string) => {
         const visible = output.push(text);
@@ -194,7 +239,7 @@ export async function createAgentRuntime(
         { role: "user" as const, content: content.text },
       ];
       for await (const delta of callAgent(
-        agentFor(module, eventQuestion),
+        agentId,
         runId,
         messages,
         AbortSignal.timeout(TURN_TIMEOUT_MS),
@@ -283,6 +328,13 @@ export async function createAgentRuntime(
       await store.create(id, userId, asked);
       if ((await store.owner(id)) !== userId) throw new AppError("not_found", "找不到此对话");
       const module = await store.module(id);
+      const assistant =
+        module === "people" && assistants
+          ? (await assistants.resolve({ user_id: userId, preset: "people" })).assistant
+          : undefined;
+      if (assistant && !assistant.enabled) {
+        throw new AppError("forbidden", "主办方没有开启这个助手");
+      }
       const runId = randomUUID();
       const messageId = randomUUID();
       if (!(await redis.set(turnLock(id), runId, { NX: true, EX: TURN_LOCK_SECONDS }))) {
@@ -295,9 +347,11 @@ export async function createAgentRuntime(
         await releaseTurn(redis, id, runId);
         throw error;
       }
-      void runTurn(id, userId, runId, redactContacts(value), messageId, module).catch(() => {
-        console.warn("Agent 本轮状态写入失败");
-      });
+      void runTurn(id, userId, runId, redactContacts(value), messageId, module, assistant).catch(
+        () => {
+          console.warn("Agent 本轮状态写入失败");
+        },
+      );
       return eventStream(c, id, after, messageId);
     });
     api.get("/conversations/:id/stream", async (c) => {

@@ -8,7 +8,16 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 const ROOT = fileURLToPath(new URL("../../..", import.meta.url));
-const SERVICES = ["identity", "event", "material", "contact", "profile", "match", "agent"];
+const SERVICES = [
+  "identity",
+  "event",
+  "material",
+  "contact",
+  "profile",
+  "match",
+  "agent",
+  "assistant",
+];
 const source = (service: string) => join(ROOT, "services", service, "src");
 /** 服务能用的公共包；别的 @jiaoji/* 都不行 */
 const SHARED_PACKAGES = ["db", "schema", "policy", "service-kit", "server"];

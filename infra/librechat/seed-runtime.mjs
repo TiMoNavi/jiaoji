@@ -293,6 +293,9 @@ const settings = new Map([
   ["LIBRECHAT_EVENT_AGENT_ID", eventAgent.id],
   ["LIBRECHAT_PROFILE_AGENT_ID", profileAgentFinal.id],
   ["LIBRECHAT_PEOPLE_AGENT_ID", peopleAgent.id],
+  // 主办方改过配置的助手，要用服务账号在 LibreChat 里建它自己的 Agent
+  ["LIBRECHAT_SERVICE_EMAIL", credentials.email],
+  ["LIBRECHAT_SERVICE_PASSWORD", credentials.password],
   ...(factAgent ? [["LIBRECHAT_EVENT_FACT_AGENT_ID", factAgent.id]] : []),
 ]);
 const lines = env

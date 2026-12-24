@@ -14,6 +14,7 @@ import { createDb } from "@jiaoji/db";
 import {
   AGENT_INTERNAL,
   AgeBand,
+  ASSISTANT_INTERNAL,
   TOOL_INTERNAL,
   CONTACT_INTERNAL,
   MATERIAL_INTERNAL,
@@ -28,6 +29,7 @@ import { createEventApi, createEventService } from "./local/events";
 import { createApp, serveService } from "@jiaoji/server";
 import { createInterviewAvatar } from "./me/interview-avatar";
 import { createAgentRuntime } from "@jiaoji/agent";
+import { createAssistantModule, createAssistantService } from "@jiaoji/assistant";
 import { remoteConversations } from "@jiaoji/server";
 import { createAgentApi, createConversations } from "@jiaoji/agent/public";
 import { createToolApi, remoteTools } from "@jiaoji/server";
@@ -263,13 +265,26 @@ const remoteOwnTools = toolUrls.length
       ),
     )
   : undefined;
+const allTools = remoteOwnTools ? async () => [...tools, ...(await remoteOwnTools())] : tools;
+// 助手的配置和能力授权（17）。找人对话的工具都要先过它
+const remoteAssistant = process.env.ASSISTANT_SERVICE_URL
+  ? internalClient("assistant", ASSISTANT_INTERNAL, {
+      url: process.env.ASSISTANT_SERVICE_URL,
+      token: requireInternalToken(internalToken),
+    })
+  : undefined;
+const assistants =
+  db && eventApi && !remoteAssistant
+    ? createAssistantService(db, { events: eventApi, tools: allTools })
+    : undefined;
 const agent =
   db && !remoteAgent
     ? await createAgentRuntime(
         db,
         identity?.authenticate,
         process.env,
-        remoteOwnTools ? async () => [...tools, ...(await remoteOwnTools())] : tools,
+        allTools,
+        remoteAssistant ?? assistants?.api,
       )
     : undefined;
 // SERVICES 决定这个进程对外开放哪些模块的接口；没设就是全部。
@@ -281,6 +296,7 @@ const remote: Partial<Record<ServiceName, unknown>> = {
   material: remoteMaterials,
   match: remoteMatch,
   agent: remoteAgent,
+  assistant: remoteAssistant,
   profile: remoteProfile,
   event: remoteEvents,
 };
@@ -296,6 +312,16 @@ const { app } = createApp([
   ...(contacts ? when("contact", contacts) : []),
   ...(agent ? when("agent", agent.register) : []),
   ...(match ? when("match", match.register) : []),
+  ...(assistants && identity && process.env.AUTH_PUBLIC_ORIGIN
+    ? when(
+        "assistant",
+        createAssistantModule(
+          assistants,
+          identity.authenticate,
+          new URL(process.env.AUTH_PUBLIC_ORIGIN).origin,
+        ),
+      )
+    : []),
   ...(materials && identity && enabled("material")
     ? [
         createMaterialModule(materials.service, async (request) => {
@@ -327,6 +353,10 @@ if (db && internalToken) {
   // 本进程的 AI 工具，给单独部署的 agent 调用
   const toolApi = internalHandler(TOOL_INTERNAL, createToolApi(tools), internalToken);
   app.post("/internal/tools/:method", (c) => toolApi(c.req.param("method"), c.req.raw));
+  if (assistants) {
+    const handler = internalHandler(ASSISTANT_INTERNAL, assistants.api, internalToken);
+    app.post("/internal/assistant/:method", (c) => handler(c.req.param("method"), c.req.raw));
+  }
   if (!remoteAgent) {
     const agentApi = internalHandler(AGENT_INTERNAL, createAgentApi(db), internalToken);
     app.post("/internal/agent/:method", (c) => agentApi(c.req.param("method"), c.req.raw));

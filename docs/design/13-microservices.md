@@ -4,7 +4,7 @@
 
 ## 1. 结论
 
-- **后端**拆成 1 个网关和 7 个业务服务：`identity`、`event`、`material`、`contact`、`profile`、`match`、`agent`。文档解析（`parser`，Python）保持独立。
+- **后端**拆成 1 个网关和 8 个业务服务：`identity`、`event`、`material`、`contact`、`profile`、`match`、`agent`、`assistant`。文档解析（`parser`，Python）保持独立。
 - **前端**拆成 3 个应用：公开站 `site`、工作台 `app`、运营后台 `admin`。不用微前端框架。
 - **数据**归各服务所有：先共用一个 Postgres 实例，每个服务一个 schema 和一个数据库账号，数据库层面就读不到别人的表。
 - **通信**只有两种：内部 HTTP 接口（要立即得到结果时）和领域事件（通知别人“变了”时）。
@@ -45,6 +45,7 @@
 | **profile** | 事实、版式、发布、访谈状态、按访问者裁剪 | `facts` `fact_revisions` `layouts` `publications` `profile_heads` `builder_sessions` `onboarding_profiles` | `profile/`、`me/` 的引导资料 |
 | **match** | 需求推理、召回、评分、曝光控制、找人会话 | 新增 `match_cards` `exposures` `personal_limits`；会话状态在 Redis | `match/` |
 | **agent** | 对话与历史、LibreChat 代理、SSE、MCP 网关、AI 审计与用量 | `conversations` `messages` `agent_runs` `tool_calls` | `agent/` `mcp/` |
+| **assistant** | 能力目录、每场活动的助手配置、检查并转发 AI 的工具调用（见 [17](17-assistants.md)） | `assistants` `capability_calls` | `services/assistant` |
 
 另外，每个业务服务都有自己的 `outbox` 和 `processed_events`。`profile_snapshots` 迁移完成后删除。
 
@@ -55,7 +56,9 @@
 ```mermaid
 flowchart TD
   gateway[gateway] --> agent
-  agent --> match
+  agent --> assistant
+  assistant --> match
+  assistant --> event
   agent --> profile
   agent --> material
   agent --> event
@@ -139,7 +142,7 @@ flowchart TD
 
 ## 6. 数据
 
-- **一个实例，七个 schema，七个账号**。账号只对自己的 schema 有权限，应用账号不能建表，迁移用单独的账号。
+- **一个实例，八个 schema，八个账号**。账号只对自己的 schema 有权限，应用账号不能建表，迁移用单独的账号。
 - **去掉跨服务外键**。现在有 21 处外键指向 `users`，其中 16 处跨服务，都改为只存用户编号。原来靠级联删除的数据，改由注销流程处理。
 - **不做跨服务事务**。一次操作要改多个服务时，先完成主操作，其余用事件跟进。
 - **备份仍是整库一份**，恢复点一致。某个服务以后需要独立扩容，再把它的 schema 迁到单独实例。

@@ -8,20 +8,24 @@ import { describe, expect, it } from "vitest";
 import { CONTACT_ROLE, CORE_ROLE, loginStatements, roleStatements } from "../src/roles";
 import { migrationUnits } from "../src/migrations";
 
-const MIGRATIONS_DIR = migrationUnits()[0]!.migrationsFolder;
-const journal = JSON.parse(readFileSync(join(MIGRATIONS_DIR, "meta/_journal.json"), "utf8")) as {
-  entries: { tag: string }[];
-};
+const [history, ...services] = migrationUnits().map((unit) => unit.migrationsFolder);
 
-async function apply(pg: PGlite, tag: string) {
-  const file = readFileSync(join(MIGRATIONS_DIR, `${tag}.sql`), "utf8");
+function tagsOf(folder: string) {
+  const journal = JSON.parse(readFileSync(join(folder, "meta/_journal.json"), "utf8")) as {
+    entries: { tag: string }[];
+  };
+  return journal.entries.map((entry) => entry.tag);
+}
+
+async function apply(pg: PGlite, tag: string, folder = history!) {
+  const file = readFileSync(join(folder, `${tag}.sql`), "utf8");
   for (const statement of file.split("--> statement-breakpoint")) await pg.exec(statement);
 }
 
 describe("分 schema 迁移", () => {
   it("旧库里的数据搬到各自的 schema，受限账号只碰得到自己的", async () => {
     const pg = new PGlite({ extensions: { vector, citext } });
-    const tags = journal.entries.map((entry) => entry.tag);
+    const tags = tagsOf(history!);
     const at = tags.indexOf("0013_service_schemas");
     for (const tag of tags.slice(0, at)) await apply(pg, tag);
 
@@ -33,6 +37,10 @@ describe("分 schema 迁移", () => {
     `);
     await apply(pg, "0013_service_schemas");
     for (const tag of tags.slice(at + 1)) await apply(pg, tag);
+    // 之后各服务自己的迁移：后来新增的服务在这里建自己的 schema，建完才能授权
+    for (const folder of services) {
+      for (const tag of tagsOf(folder)) await apply(pg, tag, folder);
+    }
 
     const moved = await pg.query<{ users: number; channels: number; events: number }>(`
       SELECT (SELECT count(*) FROM identity.users)::int AS users,

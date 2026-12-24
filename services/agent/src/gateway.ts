@@ -1,19 +1,45 @@
 import { randomUUID } from "node:crypto";
-import { UiDirective, Uuid } from "@jiaoji/schema";
+import { capabilityOfTool, contractToolName, UiDirective, Uuid } from "@jiaoji/schema";
+import type { ASSISTANT_INTERNAL, AssistantBinding, InternalApi } from "@jiaoji/schema";
 import { Hono } from "hono";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
-import { sameSecret } from "@jiaoji/server";
+import { deliverToolResult, sameSecret } from "@jiaoji/server";
 import type { AgentTool, Delegation, ToolContext, ToolSource } from "@jiaoji/server";
 import { appendEvent } from "./replay";
 import type { Redis } from "./replay";
 import type { createAgentStore } from "./store";
 
 const delegationKey = (id: string) => `jiaoji:delegation:${id}`;
-export const delegate = (redis: Redis, runId: string, value: Delegation) =>
-  redis.set(delegationKey(runId), JSON.stringify(value), { EX: 120 });
+/** 委派要活得比一轮对话久（index.ts 的 TURN_TIMEOUT_MS），否则这一轮后半段的工具全会被拒 */
+const DELEGATION_SECONDS = 270;
+/** 本轮代表谁；用助手的对话还带上是哪个助手 */
+export type TurnDelegation = Delegation & { assistant?: AssistantBinding };
+export const delegate = (redis: Redis, runId: string, value: TurnDelegation) =>
+  redis.set(delegationKey(runId), JSON.stringify(value), { EX: DELEGATION_SECONDS });
 export const revoke = (redis: Redis, runId: string) => redis.del(delegationKey(runId));
+
+export type AssistantApi = InternalApi<typeof ASSISTANT_INTERNAL>;
+
+/** 归助手管的工具不直接执行，交给助手服务检查授权后转发 */
+async function callThroughAssistant(
+  assistants: AssistantApi,
+  tool: AgentTool,
+  { assistant, ...owner }: TurnDelegation,
+  input: unknown,
+  ctx: ToolContext,
+) {
+  if (!assistant) return { error: "这个对话不能使用这项能力" };
+  const { denied, ...result } = await assistants.call({
+    ...assistant,
+    owner,
+    namespace: tool.namespace,
+    name: tool.definition.name,
+    input,
+  });
+  return denied ? { error: denied } : deliverToolResult(result, ctx);
+}
 
 const echo: AgentTool = {
   namespace: "test",
@@ -35,6 +61,8 @@ export function createGateway(
   store: ReturnType<typeof createAgentStore>,
   secret: string,
   tools: ToolSource = [],
+  /** 不传时工具直接执行，不做能力授权：只用于测试和实验台 */
+  assistants?: AssistantApi,
 ) {
   const gateway = new Hono();
   const load = typeof tools === "function" ? tools : async () => tools;
@@ -63,7 +91,7 @@ export function createGateway(
       const delegated =
         runId && Uuid.safeParse(runId).success ? await redis.get(delegationKey(runId)) : null;
       if (!delegated || !runId) return result("本轮委派无效或已过期", true);
-      const owner = JSON.parse(delegated) as Delegation;
+      const owner = JSON.parse(delegated) as TurnDelegation;
       const callId = randomUUID();
       const auditName = tool.auditName ?? `${namespace}.${tool.definition.name}`;
       const seq = await appendEvent(redis, owner.conversationId, {
@@ -80,7 +108,14 @@ export function createGateway(
       };
       let output: string | undefined;
       try {
-        output = JSON.stringify(await tool.run(owner, params.arguments ?? {}, ctx));
+        const input = params.arguments ?? {};
+        const contract = contractToolName(namespace, tool.definition.name);
+        const governed = assistants && contract && capabilityOfTool(contract);
+        output = JSON.stringify(
+          governed
+            ? await callThroughAssistant(assistants, tool, owner, input, ctx)
+            : await tool.run(owner, input, ctx),
+        );
       } catch {
         // 工具的原始错误可能带有受限数据。
       }
