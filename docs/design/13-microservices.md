@@ -303,19 +303,28 @@ packages/
 - **拆 schema 用 `ALTER TABLE ... SET SCHEMA`**，不搬数据，可以回退。
 - M1–M3 期间暂停新功能；M3 之后每个服务可以交给不同会话并行。
 
-### 11.1 进度（2026-12-22）
+### 11.1 进度（2026-12-23）
 
 | 项 | 状态 |
 | --- | --- |
 | M0 | CI 四项全绿；私有仓库不能设强制检查（需要 GitHub Pro） |
 | M1 | 事件投递和去重已实现（默认关闭）；画像只剩一套发布数据。`contracts` 未做 |
-| M2 网关 | `apps/gateway` 已实现（默认端口 4200）。2026-12-22 做过整套联调：前端经网关登录（模拟登录服务）、注册、加入活动、交换联系方式均正常；`pnpm e2e` 已进 CI。**真实 Logto、AI 对话、材料解析、compose 整套仍未验证**。页面拼装仍在 `core` 的 `me` 模块 |
+| M2 网关 | `apps/gateway` 已实现（默认端口 4200）。2026-12-22 做过整套联调：前端经网关登录（模拟登录服务）、注册、加入活动、交换联系方式均正常；`pnpm e2e` 已进 CI。2026-12-23 用 compose 把网关、core、七个服务和 worker 分开启动实测：模拟登录、画像对话（真实模型）、发布、找人通过；另开一轮（core、材料、网关、解析器）测了文本、PDF、扫描件和照片。**真实 Logto 和浏览器里拆开部署的完整流程仍未验证**。页面拼装仍在 `core` 的 `me` 模块 |
 | M3 | 模块间不再直接读写对方的表；推荐链路在代码测试和数据库角色两层读不到联系方式。按服务分 schema 和账号（迁移 0013）：每个服务一个 schema，事件表在 `shared`，跨服务外键已删，各服务角色只碰自己的 schema，拆开后的 `core` 账号读不到任何业务表。**已部署的库迁移后要重跑 roles 脚本** |
 | M4 | `SERVICES` 可让进程只开部分模块；后端有镜像和 compose `app` profile。**contact、material、match、agent、profile、identity、event 七个业务服务都可以独立运行**（默认关闭，compose `split` profile）：经内部接口访问其他模块，各用只能读写自己 schema 的数据库角色，match 不连数据库。material 的工具、资料正文和照片，以及 match 的 AI 工具由 core 经内部接口调用。agent 经 `TOOL_INTERNAL` 从其他服务取 AI 工具，LibreChat 的 MCP 地址指向它。办活动对话的待确认修改移到 `event_chat_edits`，不再有跨服务事务。profile 要和 contact、material、agent 一起拆开部署。identity 单独部署时，其余进程经内部接口认人和读写账号资料，`me`（个人主页拼装）仍在 `core`；前端转发要指到网关。event 单独部署时要和 agent 一起拆开，它的 event.* 工具由 agent 经内部接口取，广场图片和海报的对象存储归它。七个都拆开后，`core` 只剩 `me`（个人主页拼装）和访谈头像。match 的会话和曝光计数在 Redis 里，可以多开实例（召回索引和用量统计仍是各实例自己的） |
 | 注销删除（原属 M6） | 六个模块各删自己的数据（默认关闭）。未覆盖 LibreChat 副本、Logto 账号、进度核对 |
 | M5–M7 | 未开始 |
 
 服务之间只经内部接口和领域事件打交道：契约在 `packages/schema/src/internal.ts`，模块的 `public.ts` 给出本地实现，进程入口用远程客户端。还欠的：内部调用的监控和重试。
+
+**和本文目标的差距（2026-12-23 核对）**：服务拆分和按服务分数据已完成，下面这些还没做。
+
+- 内部调用共用一个 `INTERNAL_SERVICE_TOKEN`，没有按服务区分身份和允许的调用方（第 5.2 节）；`match` 不能调 `contact` 目前只靠代码约束和数据库账号。
+- 网关只做转发和限流，不验证会话、不拼装页面（拼装仍在 `core` 的 `me`）。
+- `match_cards` 投影、`deletion_jobs` 进度核对、注销时清理 LibreChat 副本和 Logto 账号。
+- 监控和报警、备份恢复演练、内容审核、压测（M7）。
+- 前端仍是一个应用（第 8 节整节未开始）。
+- 活动玩法框架（第 13 节）未开始。
 
 **代码与镜像（2026-12-22）**：七个服务各是一个工作区包 `services/<名>`，只依赖公共包（`db`、`schema`、`policy`、`service-kit`、`server`），彼此不引用，由 `apps/api/test/architecture.test.ts` 守住。`packages/server` 放应用骨架、对象存储、脱敏、AI 工具形状和远程适配器。`apps/api` 只剩 core：单进程部署时的装配（`src/local/`）、个人主页拼装和注销消费。`apps/Dockerfile` 用 `turbo prune` 为每个服务单独出镜像，CI 的 `images` 任务逐个构建。
 
