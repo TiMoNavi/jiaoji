@@ -13,6 +13,7 @@ const SERVICES = [
   "identity",
   "event",
   "activity",
+  "file",
   "material",
   "contact",
   "profile",

@@ -95,6 +95,11 @@ export interface ActivityModule<Config, State> {
   >;
   /** 账号注销时删掉这个人的数据 */
   forget: (state: State, userId: string) => State;
+  /** 里面的项目能挂附件的板块实现它。slot 不存在返回 null */
+  attachments?: (
+    context: ModuleContext<Config, State>,
+    slot: string,
+  ) => { writable: boolean; team_name: string | null } | null;
 }
 
 /** 注册表里不关心各模块具体的类型 */

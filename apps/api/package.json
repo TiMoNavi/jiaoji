@@ -27,6 +27,7 @@
     "@jiaoji/contact": "workspace:*",
     "@jiaoji/db": "workspace:*",
     "@jiaoji/event": "workspace:*",
+    "@jiaoji/file": "workspace:*",
     "@jiaoji/identity": "workspace:*",
     "@jiaoji/match": "workspace:*",
     "@jiaoji/material": "workspace:*",

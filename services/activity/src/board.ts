@@ -127,6 +127,15 @@ export const board: ActivityModule<BoardConfig, State> = {
         .sort((a, b) => b.updated_at.localeCompare(a.updated_at)),
     };
   },
+  attachments({ state, config, actor, now, upstream }, entryId) {
+    const entry = Object.hasOwn(state.entries, entryId) ? state.entries[entryId] : undefined;
+    if (!entry) return null;
+    const team = upstream.teams?.find((t) => t.members.includes(actor.userId));
+    const open = !config.closes_at || now.getTime() < Date.parse(config.closes_at);
+    // 截止后锁定；主办方随时能撤下
+    const writable = actor.role === "organizer" || (open && owns(entry, actor.userId, team?.id));
+    return { writable, team_name: entry.team_name };
+  },
   forget(state, userId) {
     const entries: State["entries"] = {};
     for (const [id, entry] of Object.entries(state.entries)) {

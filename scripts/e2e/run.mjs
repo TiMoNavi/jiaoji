@@ -9,7 +9,7 @@
  * E2E_KEEP=1 时跑完不退出，供前端接上来手动看（API_ORIGIN=http://127.0.0.1:14200）。
  */
 import { spawn, spawnSync } from "node:child_process";
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { startMockOidc } from "./mock-oidc.mjs";
@@ -34,6 +34,7 @@ const ports = {
   event: 14008,
   assistant: 14009,
   activity: 14010,
+  file: 14011,
   gateway: 14200,
   oidc: 14400,
 };
@@ -74,6 +75,7 @@ const serviceNames = [
   "agent",
   "assistant",
   "activity",
+  "file",
 ];
 /** 某个服务的库：共用时就是那一个，分库时库名加服务名 */
 const databaseOf = (name) => {
@@ -100,6 +102,7 @@ const profileLogin = serviceLogin("jiaoji_profile");
 const identityLogin = serviceLogin("jiaoji_identity");
 const eventLogin = serviceLogin("jiaoji_event");
 const activityLogin = serviceLogin("jiaoji_activity");
+const fileLogin = serviceLogin("jiaoji_file");
 const mcpKey = secret();
 
 function step(title) {
@@ -264,6 +267,33 @@ async function scenario(sqlOf) {
   await bob.request(activitiesPath, { method: "POST", body: { kind: "team" }, expect: 403 });
   await bob.request(activitiesPath, { expect: 200 });
   step("活动板块服务：主办方开组队板块，成员可读");
+
+  // 项目附件：看板判断权限，位置记在 file 服务自己的表里
+  const board = await alice.request(activitiesPath, {
+    method: "POST",
+    body: { kind: "board" },
+    expect: 201,
+  });
+  const boardPath = `${activitiesPath}/${board.data.id}`;
+  const submitted = await bob.request(`${boardPath}/actions`, {
+    method: "POST",
+    body: {
+      action: "submit",
+      input: { title: "联调项目", summary: "", url: "" },
+      request_id: randomUUID(),
+    },
+    expect: 200,
+  });
+  const entry = submitted.data.data.entries[0].id;
+  const ticket = await bob.request(`${boardPath}/entries/${entry}/files`, {
+    method: "POST",
+    body: { name: "说明.pdf", size: 1024 },
+    expect: 201,
+  });
+  assert(ticket.data.url && ticket.data.fields, "没拿到直传凭据", ticket.data);
+  const attached = await alice.request(`${boardPath}/files`, { expect: 200 });
+  assert(attached.data.files.length === 0, "没传完的附件不该出现", attached.data);
+  step("附件服务：经看板拿上传凭据，没传完的不显示");
 
   // 画像服务自己的接口经网关到它；进场资料在 core 收下后经内部接口存进画像服务
   const draft = await alice.request("/api/me/profile/draft", { expect: 200 });
@@ -463,6 +493,7 @@ async function main() {
     identityLogin,
     eventLogin,
     activityLogin,
+    fileLogin,
   ]) {
     await sql.unsafe(`DO $$ BEGIN
       IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '${username}') THEN
@@ -505,6 +536,16 @@ async function main() {
     start("activity", "services/activity", "src/main.ts", {
       DATABASE_URL: activityLogin.url,
       ACTIVITY_PORT: String(ports.activity),
+    });
+    // 签上传地址不用连对象存储；这里不真的传文件，也不需要扫描
+    start("file", "services/file", "src/main.ts", {
+      DATABASE_URL: fileLogin.url,
+      FILE_PORT: String(ports.file),
+      CLAMAV_HOST: "127.0.0.1",
+      S3_ENDPOINT: "http://127.0.0.1:9",
+      S3_BUCKET: "e2e",
+      S3_ACCESS_KEY_ID: "e2e",
+      S3_SECRET_ACCESS_KEY: secret(),
     });
     // 解析器和对象存储给的是空地址：这里只验证接线和账号权限，不传文件
     start("material", "services/material", "src/main.ts", {
@@ -600,6 +641,10 @@ async function main() {
     });
     await until("activity 就绪", async () => {
       const response = await fetch(`http://127.0.0.1:${ports.activity}/api/health`);
+      return response.ok;
+    });
+    await until("file 就绪", async () => {
+      const response = await fetch(`http://127.0.0.1:${ports.file}/api/health`);
       return response.ok;
     });
     await until("网关就绪", async () => (await fetch(`${gateway}/api/health`)).ok);

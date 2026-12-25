@@ -49,6 +49,7 @@
 4. `apps/gateway/src/routes.ts` 加服务名和路径前缀。
 5. `infra/compose.yaml` 加服务；`.github/workflows/ci.yml` 的镜像构建和启动检查加上它。
 6. 有 AI 工具就把它的内网地址加进 `TOOL_SERVICE_URLS`。
+7. `packages/service-kit/src/callers.ts` 登记它调谁、谁调它（没登记的调用运行时被拒绝）。compose 里只列它自己用到的变量，`gen-env.sh` 和 `.env.example` 加 `SERVICE_TOKEN_<名>`。
 
 漏了哪一步，`apps/api/test/service-wiring.test.ts` 和 `architecture.test.ts` 会失败并指出是哪一项。`scripts/e2e/run.mjs` 需要手动加上新服务。
 

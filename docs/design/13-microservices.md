@@ -46,6 +46,7 @@
 | **match** | 需求推理、召回、评分、曝光控制、找人会话 | 新增 `match_cards` `exposures` `personal_limits`；会话状态在 Redis | `match/` |
 | **agent** | 对话与历史、LibreChat 代理、SSE、MCP 网关、AI 审计与用量 | `conversations` `messages` `agent_runs` `tool_calls` | `agent/` `mcp/` |
 | **activity** | 日程、签到、组队、项目、比赛、打卡、抽奖板块和它们的 AI 工具（见 [16](16-activity-plan.md)） | `activities` `activity_actions` | `services/activity` |
+| **file** | 项目附件：直传凭据、类型识别、病毒扫描、版本与归属、短时下载链接。只有内部接口 | `files` | `services/file` |
 | **assistant** | 能力目录、每场活动的助手配置、检查并转发 AI 的工具调用（见 [17](17-assistants.md)） | `assistants` `capability_calls` | `services/assistant` |
 
 另外，每个业务服务都有自己的 `outbox` 和 `processed_events`。`profile_snapshots` 迁移完成后删除。
@@ -57,10 +58,11 @@
 | 服务 | 同步调用 |
 | --- | --- |
 | `identity` | `event`（注册时带邀请码） |
+| `file` | `identity` |
 | `material` | `identity` |
 | `contact` | `identity`、`event` |
 | `event` | `identity`、`agent`、`profile` |
-| `activity` | `identity`、`event` |
+| `activity` | `identity`、`event`、`file` |
 | `match` | `identity`、`event`、`activity`、`profile` |
 | `profile` | `identity`、`event`、`agent`、`contact`、`material` |
 | `assistant` | `identity`、`event`、提供 AI 工具的服务 |
@@ -75,7 +77,7 @@ flowchart TD
   agent -. 工具 .-> profile & event & activity & match
   assistant -. 工具 .-> profile & event & activity & match
   assistant --> event
-  activity --> event
+  activity --> event & file
   match --> activity & event & profile
   profile --> contact & material & event & agent
   contact --> event
@@ -87,6 +89,8 @@ flowchart TD
 **已知的互相调用**：`event` 和 `identity`、`event` 和 `profile`。都是单个只读查询或带幂等的写入，不会递归；要拆开的话，前者把邀请码入场改成事件，后者把成员名单的拼装挪到网关。
 
 - **`match` 不能调用 `contact`**：推荐不读取联系方式。
+- **运行时也按这张表放行**：每个服务有自己的内部密钥，被调用方只持有各家密钥的哈希，没登记的调用方返回 401。表在 `packages/service-kit/src/callers.ts`。
+- **每个容器只拿自己用到的变量**，数据库密码和加密密钥不串门。
 - 只需要“某件事发生了”的地方用事件，不用调用。例如首次发布后默认允许被推荐，由 `identity` 订阅 `profile.published`。
 
 现有的跨模块读表这样替换：
@@ -322,7 +326,6 @@ packages/
 
 **和本文目标的差距（2026-12-23 核对）**：服务拆分和按服务分数据已完成，下面这些还没做。
 
-- 内部调用共用一个 `INTERNAL_SERVICE_TOKEN`，没有按服务区分身份和允许的调用方（第 5.2 节）；`match` 不能调 `contact` 目前只靠代码约束和数据库账号。
 - 网关只做转发和限流，不验证会话、不拼装页面（拼装仍在 `core` 的 `me`）。
 - `match_cards` 投影、`deletion_jobs` 进度核对、注销时清理 LibreChat 副本和 Logto 账号。
 - 监控和报警、备份恢复演练、内容审核、压测（M7）。
