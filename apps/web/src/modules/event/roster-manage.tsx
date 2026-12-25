@@ -192,7 +192,7 @@ export function RosterManager({ eventId, code }: { eventId: string; code: string
 
       {draft && (
         <form
-          className="act-add"
+          className="act-add act-stack"
           onSubmit={(event) => {
             event.preventDefault();
             void importDraft(draft);
@@ -275,7 +275,7 @@ export function RosterManager({ eventId, code }: { eventId: string; code: string
 
       {overview && overview.total > 0 && (
         <>
-          <div className="ev-actions">
+          <div className="act-row">
             {overview.methods.includes("student_code") && (
               <button
                 type="button"
