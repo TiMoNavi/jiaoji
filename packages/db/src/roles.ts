@@ -66,7 +66,7 @@ const serviceStatements = ({ role, schema, emits }: (typeof SERVICE_ROLES)[numbe
 
 export const roleStatements: string[] = [
   createRole(NO_CONTACTS_ROLE),
-  ...["identity", "event", "material", "profile", "agent", "assistant", "shared"].flatMap(
+  ...["identity", "event", "activity", "material", "profile", "agent", "assistant", "shared"].flatMap(
     (schema) => ownSchema(NO_CONTACTS_ROLE, schema),
   ),
   `REVOKE ALL ON material.material_redactions FROM ${NO_CONTACTS_ROLE}`,
