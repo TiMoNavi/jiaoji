@@ -15,9 +15,11 @@ import {
   internalClient,
   internalHandler,
   redisRateLimiter,
-  requireInternalToken,
+  internalGuard,
   runLoop,
   onShutdown,
+  serviceAuth,
+  type CallerHashes,
 } from "@jiaoji/service-kit";
 import { Redis } from "ioredis";
 import { cardReader, remoteSession, serveService, requiredEnv } from "@jiaoji/server";
@@ -35,6 +37,7 @@ export interface EventServiceOptions {
   agentUrl: string;
   profileUrl: string;
   token: string;
+  callers?: CallerHashes;
   objects?: ObjectStore;
   drafter?: ReturnType<typeof createDrafterFromEnv>;
   fetch?: typeof fetch;
@@ -63,9 +66,17 @@ export function createEventServiceApp(options: EventServiceOptions) {
     drafts: options.drafts,
   });
   const { app } = createApp([events.register]);
-  const api = internalHandler(EVENT_INTERNAL, createEventApi(db, events.service), token);
+  const api = internalHandler(
+    EVENT_INTERNAL,
+    createEventApi(db, events.service),
+    internalGuard("event", "api", options),
+  );
   app.post("/internal/event/:method", (c) => api(c.req.param("method"), c.req.raw));
-  const tools = internalHandler(TOOL_INTERNAL, createToolApi(events.tools), token);
+  const tools = internalHandler(
+    TOOL_INTERNAL,
+    createToolApi(events.tools),
+    internalGuard("event", "tools", options),
+  );
   app.post("/internal/tools/:method", (c) => tools(c.req.param("method"), c.req.raw));
   return app;
 }
@@ -94,7 +105,7 @@ async function main(env = process.env) {
     identityUrl: required("IDENTITY_SERVICE_URL"),
     agentUrl: required("AGENT_SERVICE_URL"),
     profileUrl: required("PROFILE_SERVICE_URL"),
-    token: requireInternalToken(env.INTERNAL_SERVICE_TOKEN),
+    ...serviceAuth(env, "event"),
     objects: createObjectStoreFromEnv(env),
     drafter: createDrafterFromEnv(env),
     // 配了 Redis 时限频记在 Redis，活动服务可以多开几个实例

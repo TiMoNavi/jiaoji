@@ -15,6 +15,7 @@
 #     --profile parser up -d --wait
 #
 # 规则：
+# - 应用容器不挂整份 .env，只列自己用到的变量（只写变量名表示从 .env 取）。新增变量要在这里登记。
 # - 密钥一律来自 env 文件，本文件不写默认密码；核心服务缺密钥会直接报错（:?）。
 # - 镜像版本固定到具体版本，升级时改这里的默认值或在 .env 里覆盖 *_TAG。
 # - 端口只绑 127.0.0.1，都可以用 *_PORT 覆盖（Windows 会动态保留端口，见 CLAUDE.md「本机 Docker 环境」）。
@@ -173,9 +174,6 @@ services:
     depends_on:
       postgres: { condition: service_healthy }
     working_dir: /app/packages/db
-    env_file:
-      - path: ./.env
-        required: false
     command:
       [
         "sh",
@@ -185,6 +183,14 @@ services:
     environment: &app-env
       DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
       REDIS_URL: redis://redis:6379
+      DB_PASSWORD_IDENTITY:
+      DB_PASSWORD_EVENT:
+      DB_PASSWORD_ACTIVITY:
+      DB_PASSWORD_MATERIAL:
+      DB_PASSWORD_CONTACT:
+      DB_PASSWORD_PROFILE:
+      DB_PASSWORD_AGENT:
+      DB_PASSWORD_ASSISTANT:
 
   # core：个人主页等页面拼装，不连数据库
   api:
@@ -196,14 +202,13 @@ services:
     profiles: [app]
     restart: on-failure
     healthcheck: { <<: *app-health, test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4000/readyz"] }
-    env_file:
-      - path: ./.env
-        required: false
     environment:
       <<: *urls
-      DATABASE_URL: ""
-      CONTACT_ENCRYPTION_KEY: ""
       API_HOST: 0.0.0.0
+      SERVICE_TOKEN: ${SERVICE_TOKEN_API:-}
+      AUTH_PUBLIC_ORIGIN:
+      INTERNAL_CALLER_HASHES:
+      NODE_ENV:
 
   # 活动、成员、广场
   event:
@@ -218,16 +223,25 @@ services:
     depends_on:
       migrate: { condition: service_completed_successfully }
       redis: { condition: service_healthy }
-    env_file:
-      - path: ./.env
-        required: false
     environment:
       <<: *urls
       DATABASE_URL: ${APP_EVENT_DATABASE_URL:-postgres://jiaoji_event_app:${DB_PASSWORD_EVENT:-}@postgres:5432/${POSTGRES_DB}}
-      CONTACT_ENCRYPTION_KEY: ""
       REDIS_URL: redis://redis:6379
       API_HOST: 0.0.0.0
       S3_ENDPOINT: http://storage:8333
+      SERVICE_TOKEN: ${SERVICE_TOKEN_EVENT:-}
+      AUTH_PUBLIC_ORIGIN:
+      EVENT_CONSUMERS_ENABLED:
+      DEEPSEEK_API_KEY:
+      EVENT_DRAFT_API_KEY:
+      EVENT_DRAFT_BASE_URL:
+      EVENT_DRAFT_MODEL:
+      S3_ACCESS_KEY_ID:
+      S3_SECRET_ACCESS_KEY:
+      S3_BUCKET:
+      S3_REGION:
+      INTERNAL_CALLER_HASHES:
+      NODE_ENV:
     ports: ["127.0.0.1:${EVENT_PORT:-4008}:4008"]
 
   # 活动板块：日程、签到、组队等
@@ -243,15 +257,16 @@ services:
     depends_on:
       migrate: { condition: service_completed_successfully }
       redis: { condition: service_healthy }
-    env_file:
-      - path: ./.env
-        required: false
     environment:
       <<: *urls
       DATABASE_URL: ${APP_ACTIVITY_DATABASE_URL:-postgres://jiaoji_activity_app:${DB_PASSWORD_ACTIVITY:-}@postgres:5432/${POSTGRES_DB}}
-      CONTACT_ENCRYPTION_KEY: ""
       REDIS_URL: redis://redis:6379
       API_HOST: 0.0.0.0
+      SERVICE_TOKEN: ${SERVICE_TOKEN_ACTIVITY:-}
+      AUTH_PUBLIC_ORIGIN:
+      EVENT_CONSUMERS_ENABLED:
+      INTERNAL_CALLER_HASHES:
+      NODE_ENV:
     ports: ["127.0.0.1:${ACTIVITY_PORT:-4010}:4010"]
 
   # 账号和登录：Logto 配置从 .env 读
@@ -267,15 +282,27 @@ services:
     depends_on:
       migrate: { condition: service_completed_successfully }
       redis: { condition: service_healthy }
-    env_file:
-      - path: ./.env
-        required: false
     environment:
       <<: *urls
       DATABASE_URL: ${APP_IDENTITY_DATABASE_URL:-postgres://jiaoji_identity_app:${DB_PASSWORD_IDENTITY:-}@postgres:5432/${POSTGRES_DB}}
-      CONTACT_ENCRYPTION_KEY: ""
       REDIS_URL: redis://redis:6379
       API_HOST: 0.0.0.0
+      SERVICE_TOKEN: ${SERVICE_TOKEN_IDENTITY:-}
+      AUTH_PUBLIC_ORIGIN:
+      EVENT_CONSUMERS_ENABLED:
+      AUTH_REGISTER_PAGE:
+      IDENTITY_HASH_KEY:
+      LOGTO_ISSUER:
+      LOGTO_CLIENT_ID:
+      LOGTO_CLIENT_SECRET:
+      LOGTO_WECHAT_ENABLED:
+      LOGTO_WECHAT_MP_TARGET:
+      LOGTO_WECHAT_OPEN_TARGET:
+      TERMS_POLICY_VERSION:
+      PRIVACY_POLICY_VERSION:
+      MATCH_POLICY_VERSION:
+      INTERNAL_CALLER_HASHES:
+      NODE_ENV:
     ports: ["127.0.0.1:${IDENTITY_PORT:-4002}:4002"]
 
   # 联系方式
@@ -291,14 +318,17 @@ services:
     depends_on:
       migrate: { condition: service_completed_successfully }
       redis: { condition: service_healthy }
-    env_file:
-      - path: ./.env
-        required: false
     environment:
       <<: *urls
       DATABASE_URL: ${APP_CONTACT_DATABASE_URL:-postgres://jiaoji_contact_app:${DB_PASSWORD_CONTACT:-}@postgres:5432/${POSTGRES_DB}}
       REDIS_URL: redis://redis:6379
       API_HOST: 0.0.0.0
+      SERVICE_TOKEN: ${SERVICE_TOKEN_CONTACT:-}
+      AUTH_PUBLIC_ORIGIN:
+      EVENT_CONSUMERS_ENABLED:
+      CONTACT_ENCRYPTION_KEY:
+      INTERNAL_CALLER_HASHES:
+      NODE_ENV:
 
   # 材料：上传、链接、解析。解析要另开 --profile parser；没有解析器地址起不来，所以给默认值
   material:
@@ -313,9 +343,6 @@ services:
     depends_on:
       migrate: { condition: service_completed_successfully }
       redis: { condition: service_healthy }
-    env_file:
-      - path: ./.env
-        required: false
     environment:
       <<: *urls
       DATABASE_URL: ${APP_MATERIAL_DATABASE_URL:-postgres://jiaoji_material_app:${DB_PASSWORD_MATERIAL:-}@postgres:5432/${POSTGRES_DB}}
@@ -325,8 +352,24 @@ services:
       S3_UPLOAD_ENDPOINT: http://localhost:${S3_PORT:-9000}
       # 材料服务没有解析器地址起不来，所以这里给默认值；解析要另开 --profile parser
       MATERIAL_PARSER_URL: ${APP_MATERIAL_PARSER_URL:-http://parser:4052}
+      SERVICE_TOKEN: ${SERVICE_TOKEN_MATERIAL:-}
+      EVENT_CONSUMERS_ENABLED:
+      DEEPSEEK_API_KEY:
+      DEEPSEEK_BASE_URL:
+      GITHUB_API_TOKEN:
+      MATERIAL_PARSER_TOKEN:
+      MATERIAL_PROFILE_URL:
+      MATERIAL_REDACTION_KEY:
+      MATERIAL_VISION_TOKEN:
+      MATERIAL_VISION_URL:
+      S3_ACCESS_KEY_ID:
+      S3_SECRET_ACCESS_KEY:
+      S3_BUCKET:
+      S3_REGION:
+      INTERNAL_CALLER_HASHES:
+      NODE_ENV:
 
-  # 推荐：需要 DEEPSEEK_API_KEY。不连数据库，这里把 .env 带进来的库地址和密钥清掉
+  # 推荐：需要 DEEPSEEK_API_KEY。不连数据库
   match:
     build:
       context: ..
@@ -338,15 +381,18 @@ services:
     healthcheck: { <<: *app-health, test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4005/readyz"] }
     depends_on:
       redis: { condition: service_healthy }
-    env_file:
-      - path: ./.env
-        required: false
     environment:
       <<: *urls
-      DATABASE_URL: ""
-      CONTACT_ENCRYPTION_KEY: ""
       REDIS_URL: redis://redis:6379
       API_HOST: 0.0.0.0
+      SERVICE_TOKEN: ${SERVICE_TOKEN_MATCH:-}
+      DEEPSEEK_API_KEY:
+      DEEPSEEK_BASE_URL:
+      MATCH_EVENT_ID:
+      JIAOJI_AGENT_DEV_TOKEN:
+      JIAOJI_AGENT_DEV_USER_ID:
+      INTERNAL_CALLER_HASHES:
+      NODE_ENV:
 
   # 对话：LibreChat 的 MCP 地址指向它（infra/librechat/prepare-runtime.mjs）
   agent:
@@ -361,16 +407,29 @@ services:
     depends_on:
       migrate: { condition: service_completed_successfully }
       redis: { condition: service_healthy }
-    env_file:
-      - path: ./.env
-        required: false
     environment:
       <<: *urls
       DATABASE_URL: ${APP_AGENT_DATABASE_URL:-postgres://jiaoji_agent_app:${DB_PASSWORD_AGENT:-}@postgres:5432/${POSTGRES_DB}}
-      CONTACT_ENCRYPTION_KEY: ""
       REDIS_URL: redis://redis:6379
       API_HOST: 0.0.0.0
       LIBRECHAT_URL: http://librechat:3080
+      SERVICE_TOKEN: ${SERVICE_TOKEN_AGENT:-}
+      EVENT_CONSUMERS_ENABLED:
+      JIAOJI_AGENT_DEV_TOKEN:
+      JIAOJI_AGENT_DEV_USER_ID:
+      LIBRECHAT_API_KEY:
+      LIBRECHAT_AGENT_MODEL:
+      LIBRECHAT_AGENT_PROVIDER:
+      LIBRECHAT_ECHO_AGENT_ID:
+      LIBRECHAT_EVENT_AGENT_ID:
+      LIBRECHAT_EVENT_FACT_AGENT_ID:
+      LIBRECHAT_PEOPLE_AGENT_ID:
+      LIBRECHAT_PROFILE_AGENT_ID:
+      LIBRECHAT_SERVICE_EMAIL:
+      LIBRECHAT_SERVICE_PASSWORD:
+      MCP_SERVICE_KEY:
+      INTERNAL_CALLER_HASHES:
+      NODE_ENV:
     ports: ["127.0.0.1:${AGENT_PORT:-4006}:4006"]
 
   # 助手的配置和能力授权
@@ -385,14 +444,14 @@ services:
     healthcheck: { <<: *app-health, test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4009/readyz"] }
     depends_on:
       migrate: { condition: service_completed_successfully }
-    env_file:
-      - path: ./.env
-        required: false
     environment:
       <<: *urls
       DATABASE_URL: ${APP_ASSISTANT_DATABASE_URL:-postgres://jiaoji_assistant_app:${DB_PASSWORD_ASSISTANT:-}@postgres:5432/${POSTGRES_DB}}
-      CONTACT_ENCRYPTION_KEY: ""
       API_HOST: 0.0.0.0
+      SERVICE_TOKEN: ${SERVICE_TOKEN_ASSISTANT:-}
+      AUTH_PUBLIC_ORIGIN:
+      INTERNAL_CALLER_HASHES:
+      NODE_ENV:
 
   # 画像
   profile:
@@ -407,15 +466,16 @@ services:
     depends_on:
       migrate: { condition: service_completed_successfully }
       redis: { condition: service_healthy }
-    env_file:
-      - path: ./.env
-        required: false
     environment:
       <<: *urls
       DATABASE_URL: ${APP_PROFILE_DATABASE_URL:-postgres://jiaoji_profile_app:${DB_PASSWORD_PROFILE:-}@postgres:5432/${POSTGRES_DB}}
-      CONTACT_ENCRYPTION_KEY: ""
       REDIS_URL: redis://redis:6379
       API_HOST: 0.0.0.0
+      SERVICE_TOKEN: ${SERVICE_TOKEN_PROFILE:-}
+      AUTH_PUBLIC_ORIGIN:
+      EVENT_CONSUMERS_ENABLED:
+      INTERNAL_CALLER_HASHES:
+      NODE_ENV:
     ports: ["127.0.0.1:${PROFILE_PORT:-4007}:4007"]
 
   gateway:
@@ -453,13 +513,26 @@ services:
     depends_on:
       migrate: { condition: service_completed_successfully }
       redis: { condition: service_healthy }
-    env_file:
-      - path: ./.env
-        required: false
     environment:
       <<: *app-env
       S3_ENDPOINT: http://storage:8333
       MATERIAL_PARSER_URL: ${APP_MATERIAL_PARSER_URL:-}
+      EVENT_RELAY_ENABLED:
+      MATERIAL_WORKER_ENABLED:
+      OUTBOX_DATABASES:
+      DEEPSEEK_API_KEY:
+      DEEPSEEK_BASE_URL:
+      GITHUB_API_TOKEN:
+      MATERIAL_PARSER_TOKEN:
+      MATERIAL_PROFILE_URL:
+      MATERIAL_REDACTION_KEY:
+      MATERIAL_VISION_TOKEN:
+      MATERIAL_VISION_URL:
+      S3_ACCESS_KEY_ID:
+      S3_SECRET_ACCESS_KEY:
+      S3_BUCKET:
+      S3_REGION:
+      NODE_ENV:
 
   # ───────────────────────── 材料解析（profile: parser） ─────────────────────────
 

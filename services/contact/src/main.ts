@@ -8,9 +8,11 @@ import {
   createConsumer,
   internalClient,
   internalHandler,
-  requireInternalToken,
+  internalGuard,
   runLoop,
   onShutdown,
+  serviceAuth,
+  type CallerHashes,
 } from "@jiaoji/service-kit";
 import type { Redis } from "ioredis";
 import { Redis as RedisClient } from "ioredis";
@@ -26,6 +28,7 @@ export interface ContactServiceOptions {
   identityUrl: string;
   eventUrl: string;
   token: string;
+  callers?: CallerHashes;
   fetch?: typeof fetch;
 }
 
@@ -47,7 +50,11 @@ export function createContactService(options: ContactServiceOptions) {
   const { app } = createApp([
     createContactModule(db, authenticate, origin, contactKey, { identity, events }),
   ]);
-  const internal = internalHandler(CONTACT_INTERNAL, createContactApi(db, contactKey), token);
+  const internal = internalHandler(
+    CONTACT_INTERNAL,
+    createContactApi(db, contactKey),
+    internalGuard("contact", "api", options),
+  );
   app.post("/internal/contact/:method", (c) => internal(c.req.param("method"), c.req.raw));
   return app;
 }
@@ -76,7 +83,7 @@ async function main(env = process.env) {
     origin: new URL(required("AUTH_PUBLIC_ORIGIN")).origin,
     identityUrl: required("IDENTITY_SERVICE_URL"),
     eventUrl: required("EVENT_SERVICE_URL"),
-    token: requireInternalToken(env.INTERNAL_SERVICE_TOKEN),
+    ...serviceAuth(env, "contact"),
   };
   const port = Number(env.CONTACT_PORT ?? 4003);
   serveService({

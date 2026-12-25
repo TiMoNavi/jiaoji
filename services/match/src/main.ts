@@ -10,7 +10,13 @@ import {
   TOOL_INTERNAL,
   PROFILE_INTERNAL,
 } from "@jiaoji/schema";
-import { internalClient, internalHandler, requireInternalToken } from "@jiaoji/service-kit";
+import {
+  internalClient,
+  internalHandler,
+  internalGuard,
+  serviceAuth,
+  type CallerHashes,
+} from "@jiaoji/service-kit";
 import { createApp, createToolApi, serveService, requiredEnv } from "@jiaoji/server";
 import { createMatchData } from "./member-data";
 import { createMatchModule } from "./routes";
@@ -24,6 +30,7 @@ export interface Connections {
   activityUrl: string;
   profileUrl: string;
   token: string;
+  callers?: CallerHashes;
   fetch?: typeof fetch;
 }
 
@@ -48,7 +55,11 @@ export function createMatchServiceApp(options: Connections & { service: MatchSer
   };
   const { app } = createApp([createMatchModule(service, authenticate)]);
   // AI 工具和其他服务一样从 /internal/tools 提供
-  const tools = internalHandler(TOOL_INTERNAL, createToolApi(createMatchTools(service)), token);
+  const tools = internalHandler(
+    TOOL_INTERNAL,
+    createToolApi(createMatchTools(service)),
+    internalGuard("match", "tools", options),
+  );
   app.post("/internal/tools/:method", (c) => tools(c.req.param("method"), c.req.raw));
   return app;
 }
@@ -60,7 +71,7 @@ async function main(env = process.env) {
     eventUrl: required("EVENT_SERVICE_URL"),
     activityUrl: required("ACTIVITY_SERVICE_URL"),
     profileUrl: required("PROFILE_SERVICE_URL"),
-    token: requireInternalToken(env.INTERNAL_SERVICE_TOKEN),
+    ...serviceAuth(env, "match"),
   };
   required("DEEPSEEK_API_KEY");
   required("REDIS_URL");

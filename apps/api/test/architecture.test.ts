@@ -2,6 +2,7 @@
  * 模块边界（13 第 3、4 节）：一张表只属于一个服务；模块之间不直接读表、不互相引用内部文件。
  * KNOWN 现在是空的（2026-12-22 清零）。任何越界都会让这里失败。
  */
+import { SERVICE_CALLS } from "@jiaoji/service-kit";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -111,17 +112,6 @@ describe("表的归属", () => {
 });
 
 /** 服务之间的同步调用（13 第 4 节的表）。tools 指经通用接口调提供 AI 工具的服务 */
-const CALLS: Record<string, string[]> = {
-  activity: ["event", "identity"],
-  agent: ["assistant", "identity", "tools"],
-  assistant: ["event", "identity", "tools"],
-  contact: ["event", "identity"],
-  event: ["agent", "identity", "profile"],
-  identity: ["event"],
-  match: ["activity", "event", "identity", "profile"],
-  material: ["identity"],
-  profile: ["agent", "contact", "event", "identity", "material"],
-};
 
 describe("服务之间的依赖", () => {
   it.each(SERVICES)("%s 只调用登记过的服务", (service) => {
@@ -129,7 +119,9 @@ describe("服务之间的依赖", () => {
       .map((file) => readFileSync(file, "utf8"))
       .join("\n");
     const called = [...code.matchAll(/internalClient\(\s*"(\w+)"/g)].map((m) => m[1]!);
-    expect([...new Set(called)].sort()).toEqual(CALLS[service]);
+    expect([...new Set(called)].sort()).toEqual(
+      (SERVICE_CALLS as Record<string, readonly string[]>)[service],
+    );
   });
 });
 

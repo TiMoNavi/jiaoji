@@ -39,7 +39,7 @@ describe.each(SERVICES)("%s 接线完整", (name) => {
   });
 
   const main = read(`services/${name}/src/main.ts`);
-  const givesTools = main.includes("TOOL_INTERNAL, createToolApi");
+  const givesTools = /internalHandler\(\s*TOOL_INTERNAL/.test(main);
 
   it("对外的内部接口有契约：自己的契约文件，或者通用的工具接口", () => {
     const own = existsSync(join(ROOT, "packages/schema/src/internal", `${name}.ts`));

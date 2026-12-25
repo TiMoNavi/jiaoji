@@ -14,9 +14,11 @@ import {
   createConsumer,
   internalClient,
   internalHandler,
-  requireInternalToken,
+  internalGuard,
   onShutdown,
   runLoop,
+  serviceAuth,
+  type CallerHashes,
 } from "@jiaoji/service-kit";
 import { Redis } from "ioredis";
 import { createApp, serveService, requiredEnv } from "@jiaoji/server";
@@ -31,6 +33,7 @@ export interface AgentServiceOptions {
   /** 提供 AI 工具的进程（含 core：访谈里确认头像的工具在那里） */
   toolUrls: string[];
   token: string;
+  callers?: CallerHashes;
   env?: NodeJS.ProcessEnv;
   fetch?: typeof fetch;
 }
@@ -62,7 +65,11 @@ export async function createAgentServiceApp(options: AgentServiceOptions) {
   }
   const { app } = createApp([agent.register]);
   app.route("/mcp", agent.gateway);
-  const internal = internalHandler(AGENT_INTERNAL, createAgentApi(db), token);
+  const internal = internalHandler(
+    AGENT_INTERNAL,
+    createAgentApi(db),
+    internalGuard("agent", "api", options),
+  );
   app.post("/internal/agent/:method", (c) => internal(c.req.param("method"), c.req.raw));
   return { app, close: agent.close };
 }
@@ -93,7 +100,7 @@ async function main(env = process.env) {
       .split(",")
       .map((url) => url.trim())
       .filter(Boolean),
-    token: requireInternalToken(env.INTERNAL_SERVICE_TOKEN),
+    ...serviceAuth(env, "agent"),
   };
   const { app } = await createAgentServiceApp(options);
   const port = Number(env.AGENT_PORT ?? 4006);

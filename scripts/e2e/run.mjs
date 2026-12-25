@@ -9,7 +9,7 @@
  * E2E_KEEP=1 时跑完不退出，供前端接上来手动看（API_ORIGIN=http://127.0.0.1:14200）。
  */
 import { spawn, spawnSync } from "node:child_process";
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { startMockOidc } from "./mock-oidc.mjs";
@@ -44,7 +44,6 @@ const shared = {
   HOME: process.env.HOME,
   REDIS_URL: redisUrl,
   AUTH_PUBLIC_ORIGIN: origin,
-  INTERNAL_SERVICE_TOKEN: secret(),
   EVENT_CONSUMERS_ENABLED: "1",
 };
 // 和 compose 一样：每个进程拿到全部服务的地址
@@ -52,6 +51,13 @@ for (const [name, port] of Object.entries(ports)) {
   if (name === "core" || name === "gateway" || name === "oidc") continue;
   shared[`${name.toUpperCase()}_SERVICE_URL`] = `http://127.0.0.1:${port}`;
 }
+// 和 gen-env.sh 一样：每个服务一个密钥，各家拿到的是哈希
+const tokens = Object.fromEntries(
+  Object.keys(ports).map((name) => [name === "core" ? "api" : name, secret()]),
+);
+shared.INTERNAL_CALLER_HASHES = Object.entries(tokens)
+  .map(([name, token]) => `${name}:${createHash("sha256").update(token).digest("hex")}`)
+  .join(",");
 shared.TOOL_SERVICE_URLS = ["core", "profile", "event", "activity", "match", "material"]
   .map((name) => `http://127.0.0.1:${ports[name]}`)
   .join(",");
@@ -116,7 +122,7 @@ const children = [];
 function start(name, directory, script, env) {
   const child = spawn("node_modules/.bin/tsx", [script], {
     cwd: `${root}/${directory}`,
-    env: { ...shared, ...env },
+    env: { ...shared, SERVICE_TOKEN: tokens[name === "core" ? "api" : name], ...env },
     stdio: ["ignore", "pipe", "pipe"],
     detached: true,
   });
@@ -377,7 +383,7 @@ async function scenario(sqlOf) {
       fetch(`http://127.0.0.1:${ports.assistant}/internal/assistant/${method}`, {
         method: "POST",
         headers: {
-          Authorization: `Bearer ${shared.INTERNAL_SERVICE_TOKEN}`,
+          Authorization: `Bearer agent.${tokens.agent}`,
           "Content-Type": "application/json",
         },
         body: JSON.stringify(input),

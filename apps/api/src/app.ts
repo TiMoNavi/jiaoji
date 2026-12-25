@@ -11,7 +11,12 @@ import {
   PROFILE_INTERNAL,
   TOOL_INTERNAL,
 } from "@jiaoji/schema";
-import { internalClient, internalHandler } from "@jiaoji/service-kit";
+import {
+  internalClient,
+  internalHandler,
+  internalGuard,
+  type CallerHashes,
+} from "@jiaoji/service-kit";
 import { createApp, createToolApi, remoteConversations, remoteSession } from "@jiaoji/server";
 import { createMeModule } from "./me";
 import { createInterviewAvatar } from "./me/interview-avatar";
@@ -26,6 +31,7 @@ export interface CoreOptions {
   materialUrl: string;
   agentUrl: string;
   token: string;
+  callers?: CallerHashes;
   fetch?: typeof fetch;
 }
 
@@ -59,7 +65,11 @@ export function createCoreApp(options: CoreOptions) {
   );
   const { app } = createApp([me.register, avatar.register]);
   // 访谈里确认头像的 AI 工具在这里：它要读材料、写账号头像
-  const tools = internalHandler(TOOL_INTERNAL, createToolApi([avatar.tool]), token);
+  const tools = internalHandler(
+    TOOL_INTERNAL,
+    createToolApi([avatar.tool]),
+    internalGuard("api", "tools", options),
+  );
   app.post("/internal/tools/:method", (c) => tools(c.req.param("method"), c.req.raw));
   return app;
 }

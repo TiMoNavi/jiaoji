@@ -1,9 +1,11 @@
 /**
- * 内部接口的传输（13 第 5.2 节）：POST /internal/<服务>/<方法>，JSON 进出，
- * 服务间用同一个密钥。两端都按契约校验，不合约定就报错，不放行半截数据。
+ * 内部接口的传输（13 第 5.2 节）：POST /internal/<服务>/<方法>，JSON 进出。
+ * 每个服务有自己的密钥，被调用方只拿到各家密钥的哈希：能认出是谁，但冒充不了别人。
+ * 两端都按契约校验，不合约定就报错，不放行半截数据。
  */
-import { timingSafeEqual } from "node:crypto";
+import { createHash, timingSafeEqual } from "node:crypto";
 import type { ApiErrorCode, InternalApi, InternalContract } from "@jiaoji/schema";
+import { allowedCallers, type ServiceName } from "./callers";
 import { AppError } from "./errors";
 import { currentRequestId } from "./runtime";
 
@@ -12,25 +14,68 @@ const RETRY_DELAY_MS = 200;
 /** 这些状态说明对方暂时不在，不是请求本身有问题 */
 const TRANSIENT = [502, 503, 504];
 
-export function requireInternalToken(value: string | undefined): string {
-  if (!value || value.length < 32) throw new Error("INTERNAL_SERVICE_TOKEN 至少 32 个字符");
-  return value;
+/** 调用方的名字 → 它密钥的 SHA-256（十六进制） */
+export type CallerHashes = Record<string, string>;
+
+export interface ServiceAuth {
+  /** 调别人时带的凭据："服务名.密钥" */
+  token: string;
+  /** 不填时（测试里几个模块装在一个进程）改为比对同一个 token */
+  callers?: CallerHashes;
 }
 
-function authorized(header: string | null, token: string): boolean {
-  const given = Buffer.from(header ?? "");
-  const wanted = Buffer.from(`Bearer ${token}`);
-  return given.length === wanted.length && timingSafeEqual(given, wanted);
+/** 生产进程的凭据：自己的密钥在 SERVICE_TOKEN，各家的哈希在 INTERNAL_CALLER_HASHES */
+export function serviceAuth(
+  env: Record<string, string | undefined>,
+  self: ServiceName,
+): Required<ServiceAuth> {
+  const secret = env.SERVICE_TOKEN;
+  if (!secret || secret.length < 32) throw new Error("SERVICE_TOKEN 至少 32 个字符");
+  const callers = Object.fromEntries(
+    (env.INTERNAL_CALLER_HASHES ?? "")
+      .split(",")
+      .map((entry) => entry.trim().split(":"))
+      .filter(([name, hash]) => name && /^[0-9a-f]{64}$/.test(hash ?? "")),
+  ) as CallerHashes;
+  if (Object.keys(callers).length === 0) {
+    throw new Error("INTERNAL_CALLER_HASHES 没有配置（运行 sh infra/gen-env.sh）");
+  }
+  return { token: `${self}.${secret}`, callers };
+}
+
+export type Verify = (authorization: string) => boolean;
+
+function equal(left: string, right: string) {
+  const a = Buffer.from(left);
+  const b = Buffer.from(right);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+/** 这个服务的业务接口或工具接口接受谁 */
+export function internalGuard(
+  self: ServiceName,
+  kind: "api" | "tools",
+  { token, callers }: ServiceAuth,
+): string | Verify {
+  if (!callers) return token;
+  const allowed: string[] = allowedCallers(self, kind);
+  return (authorization) => {
+    const [, name, secret] = /^Bearer ([a-z]+)\.(.+)$/.exec(authorization) ?? [];
+    if (!name || !secret || !allowed.includes(name) || !callers[name]) return false;
+    return equal(createHash("sha256").update(secret).digest("hex"), callers[name]);
+  };
 }
 
 /** 提供方：返回处理函数，挂到 POST /internal/<服务>/:method 上 */
 export function internalHandler<C extends InternalContract>(
   contract: C,
   implementation: InternalApi<C>,
-  token: string,
+  auth: string | Verify,
 ) {
+  const authorized: Verify =
+    typeof auth === "string" ? (header) => equal(header, `Bearer ${auth}`) : auth;
   return async (name: string, request: Request): Promise<Response> => {
-    if (!authorized(request.headers.get("authorization"), token)) {
+    if (!authorized(request.headers.get("authorization") ?? "")) {
       return Response.json({ error: "未授权" }, { status: 401 });
     }
     if (!Object.hasOwn(contract, name)) {

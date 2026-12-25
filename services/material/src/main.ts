@@ -8,9 +8,11 @@ import {
   createConsumer,
   internalClient,
   internalHandler,
-  requireInternalToken,
+  internalGuard,
   runLoop,
   onShutdown,
+  serviceAuth,
+  type CallerHashes,
 } from "@jiaoji/service-kit";
 import type { Redis } from "ioredis";
 import { Redis as RedisClient } from "ioredis";
@@ -23,6 +25,7 @@ export interface MaterialServiceOptions {
   service: MaterialService;
   identityUrl: string;
   token: string;
+  callers?: CallerHashes;
   fetch?: typeof fetch;
 }
 
@@ -45,8 +48,16 @@ export function createMaterialServiceApp(options: MaterialServiceOptions) {
   };
   const { app } = createApp([createMaterialModule(service, authenticate)]);
   const api = createMaterialApi(db, { service, identity });
-  const internal = internalHandler(MATERIAL_INTERNAL, api, token);
-  const tools = internalHandler(TOOL_INTERNAL, createToolApi(createMaterialAgentTools(api)), token);
+  const internal = internalHandler(
+    MATERIAL_INTERNAL,
+    api,
+    internalGuard("material", "api", options),
+  );
+  const tools = internalHandler(
+    TOOL_INTERNAL,
+    createToolApi(createMaterialAgentTools(api)),
+    internalGuard("material", "tools", options),
+  );
   app.post("/internal/tools/:method", (c) => tools(c.req.param("method"), c.req.raw));
   app.post("/internal/material/:method", (c) => internal(c.req.param("method"), c.req.raw));
   return app;
@@ -77,7 +88,7 @@ async function main(env = process.env) {
   const { db } = createDb(required("DATABASE_URL"));
   const connections = {
     identityUrl: required("IDENTITY_SERVICE_URL"),
-    token: requireInternalToken(env.INTERNAL_SERVICE_TOKEN),
+    ...serviceAuth(env, "material"),
   };
   const runtime = createMaterialRuntime(db, env, undefined, identityClient(connections));
   const options: MaterialServiceOptions = { db, service: runtime.service, ...connections };
