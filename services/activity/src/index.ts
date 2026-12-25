@@ -125,5 +125,10 @@ export function createActivityModule(
     });
   };
 
-  return { register, service, tools: createActivityTools(events, service, clock) };
+  return {
+    report: service.report,
+    register,
+    service,
+    tools: createActivityTools(events, service, clock),
+  };
 }

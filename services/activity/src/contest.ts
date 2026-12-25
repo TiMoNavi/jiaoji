@@ -198,6 +198,33 @@ export const contest: ActivityModule<ContestConfig, State> = {
       },
     },
   },
+  async report({ state, config, upstream, names }) {
+    const entries = upstream.entries ?? [];
+    const judged = entries.filter((entry) =>
+      config.judges.some((judge) => state.scores[judge]?.[entry.id]),
+    );
+    const results = state.published?.results ?? tally(config, state, entries);
+    const cards = await names(results.map((row) => row.owner));
+    return {
+      metrics: [
+        { label: "已有评分的项目", value: `${judged.length} / ${entries.length}` },
+        { label: "投票人数", value: String(Object.keys(state.votes).length) },
+        { label: "名次", value: state.published ? "已公布" : "未公布" },
+      ],
+      table: {
+        columns: ["赛道", "名次", "项目", "队伍或个人", "平均分", "评委数", "票数"],
+        rows: results.map((row) => [
+          row.track,
+          row.rank === null ? "" : String(row.rank),
+          row.title,
+          row.team_name ?? cards.get(row.owner) ?? "已注销",
+          row.score === null ? "" : String(row.score),
+          String(row.judged_by),
+          String(row.votes),
+        ]),
+      },
+    };
+  },
   async view({ state, config, actor, upstream, names }): Promise<ContestData> {
     const entries = upstream.entries ?? [];
     const placed =

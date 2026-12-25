@@ -69,7 +69,7 @@
 | `profile` | `identity`、`event`、`agent`、`contact`、`material` |
 | `assistant` | `identity`、`event`、提供 AI 工具的服务 |
 | `agent` | `identity`、`assistant`、提供 AI 工具的服务 |
-| `core`（页面拼装） | `identity`、`contact`、`profile`、`event`、`material`、`agent` |
+| `core`（页面拼装） | `identity`、`contact`、`profile`、`event`、`material`、`agent`、`activity`、`roster`（后两个用于主办方统计） |
 
 提供 AI 工具的服务：`profile`、`event`、`activity`、`match`、`material`，以及 `core`（只有访谈里确认头像这一个）。它们用同一套接口（第 5.3 节），对话和助手服务经 `TOOL_SERVICE_URLS` 发现它们。
 
@@ -80,6 +80,7 @@ flowchart TD
   assistant -. 工具 .-> profile & event & activity & match
   assistant --> event
   activity --> event & file
+  api --> activity & roster
   roster --> identity & event & profile
   match --> activity & event & profile
   profile --> contact & material & event & agent

@@ -11,6 +11,11 @@ const Stored = Visible.extend({ id: Uuid, audience: ContactAudience });
 const QrKind = z.enum(["wechat", "social"]);
 
 export const CONTACT_INTERNAL = {
+  /** 本场发出和接受的介绍数。只有总数 */
+  introductions: query(
+    z.object({ event_id: Uuid }),
+    z.object({ sent: z.number().int(), accepted: z.number().int() }),
+  ),
   connected: query(z.object({ a: Uuid, b: Uuid }), z.object({ connected: z.boolean() })),
   list: query(z.object({ user_id: Uuid }), z.object({ items: z.array(Stored) })),
   add: method(z.object({ user_id: Uuid, input: ContactInput }), z.object({ id: Uuid })),

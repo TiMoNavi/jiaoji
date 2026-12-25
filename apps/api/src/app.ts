@@ -1,14 +1,16 @@
 /**
- * core 只做页面拼装（13 第 3 节）：个人主页由账号、联系方式、画像、活动几个服务的数据拼成，
+ * core 只做页面拼装（13 第 3 节）：个人主页和主办方统计由几个服务的数据拼成，
  * 外加访谈里确认头像。它不连数据库，全部经内部接口取。
  */
 import {
+  ACTIVITY_INTERNAL,
   AGENT_INTERNAL,
   CONTACT_INTERNAL,
   EVENT_INTERNAL,
   IDENTITY_INTERNAL,
   MATERIAL_INTERNAL,
   PROFILE_INTERNAL,
+  ROSTER_INTERNAL,
   TOOL_INTERNAL,
 } from "@jiaoji/schema";
 import {
@@ -19,6 +21,7 @@ import {
 } from "@jiaoji/service-kit";
 import { createApp, createToolApi, remoteConversations, remoteSession } from "@jiaoji/server";
 import { createMeModule } from "./me";
+import { createReports } from "./reports";
 import { createInterviewAvatar } from "./me/interview-avatar";
 
 export interface CoreOptions {
@@ -30,6 +33,8 @@ export interface CoreOptions {
   eventUrl: string;
   materialUrl: string;
   agentUrl: string;
+  activityUrl: string;
+  rosterUrl: string;
   token: string;
   callers?: CallerHashes;
   fetch?: typeof fetch;
@@ -41,11 +46,17 @@ export function createCoreApp(options: CoreOptions) {
   const identity = internalClient("identity", IDENTITY_INTERNAL, at(options.identityUrl));
   const materials = internalClient("material", MATERIAL_INTERNAL, at(options.materialUrl));
   const authenticate = remoteSession(identity);
-  const me = createMeModule(authenticate, origin, {
+  const contacts = internalClient("contact", CONTACT_INTERNAL, at(options.contactUrl));
+  const profiles = internalClient("profile", PROFILE_INTERNAL, at(options.profileUrl));
+  const events = internalClient("event", EVENT_INTERNAL, at(options.eventUrl));
+  const me = createMeModule(authenticate, origin, { identity, contacts, profiles, events });
+  const reports = createReports(authenticate, origin, {
     identity,
-    contacts: internalClient("contact", CONTACT_INTERNAL, at(options.contactUrl)),
-    profiles: internalClient("profile", PROFILE_INTERNAL, at(options.profileUrl)),
-    events: internalClient("event", EVENT_INTERNAL, at(options.eventUrl)),
+    contacts,
+    profiles,
+    events,
+    activities: internalClient("activity", ACTIVITY_INTERNAL, at(options.activityUrl)),
+    rosters: internalClient("roster", ROSTER_INTERNAL, at(options.rosterUrl)),
   });
   const avatar = createInterviewAvatar(
     authenticate,
@@ -63,7 +74,7 @@ export function createCoreApp(options: CoreOptions) {
     me.setAvatar,
     remoteConversations(internalClient("agent", AGENT_INTERNAL, at(options.agentUrl))),
   );
-  const { app } = createApp([me.register, avatar.register]);
+  const { app } = createApp([me.register, avatar.register, reports.register]);
   // 访谈里确认头像的 AI 工具在这里：它要读材料、写账号头像
   const tools = internalHandler(
     TOOL_INTERNAL,

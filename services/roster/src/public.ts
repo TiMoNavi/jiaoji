@@ -1,7 +1,20 @@
 /** 账号注销和活动删除时清掉本服务的数据。 */
 import type { Db } from "@jiaoji/db";
+import { type InternalApi, type ROSTER_INTERNAL } from "@jiaoji/schema";
 import { eq } from "drizzle-orm";
 import { accessLog, entries, rosters } from "./db";
+
+export function createRosterApi(db: Db): InternalApi<typeof ROSTER_INTERNAL> {
+  return {
+    async summary({ event_id }) {
+      const rows = await db
+        .select({ status: entries.status })
+        .from(entries)
+        .where(eq(entries.eventId, event_id));
+      return { total: rows.length, claimed: rows.filter((row) => row.status === "claimed").length };
+    },
+  };
+}
 
 export async function eraseRosterUser(db: Pick<Db, "delete">, userId: string) {
   await db.delete(entries).where(eq(entries.claimedBy, userId));

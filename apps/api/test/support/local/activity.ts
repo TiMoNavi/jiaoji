@@ -25,5 +25,6 @@ export function createActivityApi(
   db: Db,
   events: Parameters<typeof createApi>[1] = createEventApi(db),
 ) {
-  return createApi(db, events);
+  const { report } = createActivityModule(db, async () => null, "http://localhost");
+  return createApi(db, events, report);
 }

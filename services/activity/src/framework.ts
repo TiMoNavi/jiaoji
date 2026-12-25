@@ -2,7 +2,13 @@
  * 活动功能模块的约定（13 第 13.2 节、16 第 8 节）。加一种功能 = 写一个模块文件并在 registry 里登记，
  * 不改表、不改别的模块。
  */
-import type { ActivityKind, ActivityResource, EventRole } from "@jiaoji/schema";
+import type {
+  ActivityKind,
+  ActivityResource,
+  EventRole,
+  ReportSection,
+  ReportTable,
+} from "@jiaoji/schema";
 import type { z } from "zod";
 
 export interface ModuleContext<Config, State> {
@@ -93,6 +99,11 @@ export interface ActivityModule<Config, State> {
       run: (context: ModuleContext<Config, State>) => unknown;
     }
   >;
+  /** 主办方看的总数，和可以导出的一张表 */
+  report?: (context: ModuleContext<Config, State>) => Promise<{
+    metrics: ReportSection["metrics"];
+    table?: Omit<ReportTable, "name">;
+  }>;
   /** 账号注销时删掉这个人的数据 */
   forget: (state: State, userId: string) => State;
   /** 里面的项目能挂附件的板块实现它。slot 不存在返回 null */

@@ -57,6 +57,20 @@ export const lottery: ActivityModule<LotteryConfig, State> = {
     }
     rejectContacts(...config.prizes.map((prize) => prize.name));
   },
+  async report({ state, config, names }) {
+    const cards = await names(state.winners.map((winner) => winner.user_id));
+    const prizes = new Map(config.prizes.map((prize) => [prize.id, prize.name]));
+    return {
+      metrics: [{ label: "已抽出", value: String(state.winners.length) }],
+      table: {
+        columns: ["奖项", "姓名"],
+        rows: state.winners.map((winner) => [
+          prizes.get(winner.prize_id) ?? "",
+          cards.get(winner.user_id) ?? "已注销",
+        ]),
+      },
+    };
+  },
   checkChange(state, _before, after) {
     for (const id of new Set(state.winners.map((winner) => winner.prize_id))) {
       const drawn = state.winners.filter((winner) => winner.prize_id === id).length;

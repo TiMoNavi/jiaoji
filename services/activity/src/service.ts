@@ -17,6 +17,8 @@ import {
   type InternalApi,
   type EventRole,
   type UpdateActivity,
+  type ReportSection,
+  type ReportTable,
 } from "@jiaoji/schema";
 import { AppError, type CardReader } from "@jiaoji/server";
 import { log } from "@jiaoji/service-kit";
@@ -291,6 +293,27 @@ export function createActivityService(
       const items = await Promise.all(snapshot.rows.map((row) => present(row, snapshot)));
       const { role, participant, onsite } = snapshot.actor;
       return { role, participant, onsite, items };
+    },
+
+    async report(userId: string, eventId: string) {
+      const actor = await manager(eventId, userId);
+      const members = await membersOf(eventId);
+      const snapshot = { actor, members, rows: await listRows(db, eventId) };
+      const sections: ReportSection[] = [];
+      const tables: ReportTable[] = [];
+      const counts = new Map<string, number>();
+      for (const row of snapshot.rows) {
+        const module = moduleOf(row.kind);
+        if (!module.report) continue;
+        // 同一种板块开了几个时，表名带上序号
+        const nth = (counts.get(row.kind) ?? 0) + 1;
+        counts.set(row.kind, nth);
+        const title = nth > 1 ? `${module.title} ${nth}` : module.title;
+        const { metrics, table } = await module.report(await context(row, snapshot));
+        sections.push({ title, metrics });
+        if (table) tables.push({ name: title, ...table });
+      }
+      return { sections, tables };
     },
 
     async create(userId: string, eventId: string, input: CreateActivity) {

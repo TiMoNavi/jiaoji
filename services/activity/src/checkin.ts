@@ -80,6 +80,27 @@ export const checkin: ActivityModule<CheckinConfig, State> = {
       },
     },
   },
+  async report({ state, members, names }) {
+    const attendees = [...(await members())].filter(([, role]) => role === "member");
+    const present = attendees
+      .flatMap(([userId]) => {
+        const entry = state.present[userId];
+        return entry ? [{ userId, ...entry }] : [];
+      })
+      .sort((a, b) => a.at.localeCompare(b.at));
+    const cards = await names(present.map((item) => item.userId));
+    return {
+      metrics: [{ label: "已签到", value: `${present.length} / ${attendees.length}` }],
+      table: {
+        columns: ["姓名", "签到时间", "方式"],
+        rows: present.map((item) => [
+          cards.get(item.userId) ?? "已注销",
+          item.at,
+          item.by === "scan" ? "扫码" : "补签",
+        ]),
+      },
+    };
+  },
   async view({ state, actor, members }): Promise<CheckinData> {
     const mine = { checked_in_at: state.present[actor.userId]?.at ?? null };
     if (!actor.onsite) return mine;

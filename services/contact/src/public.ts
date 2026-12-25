@@ -157,6 +157,16 @@ export function createContactApi(db: Db, contactKey: string): InternalApi<typeof
   const connections = createConnectionReader(db);
   return {
     connected: async ({ a, b }) => ({ connected: await connections.connected(a, b) }),
+    async introductions({ event_id }) {
+      const rows = await db
+        .select({ status: contactGrants.status })
+        .from(contactGrants)
+        .where(and(eq(contactGrants.eventId, event_id), eq(contactGrants.via, "request")));
+      return {
+        sent: rows.length,
+        accepted: rows.filter((row) => row.status === "accepted").length,
+      };
+    },
     list: async ({ user_id }) => ({ items: await book.list(user_id) }),
     add: async ({ user_id, input }) => ({ id: await book.add(user_id, input) }),
     update: async ({ user_id, id, input }) => ({ found: await book.update(user_id, id, input) }),

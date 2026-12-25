@@ -42,6 +42,22 @@ export const EVENT_INTERNAL = {
   context: query(z.object({ event_id: Uuid }), z.object({ context: EventContext.nullable() })),
   /** 画像访谈默认跟哪一场（还没结束的） */
   currentEvent: query(z.object({ user_id: Uuid }), z.object({ event_id: Uuid.nullable() })),
+  /** 统计和导出用。调用方先用 standing 确认提问的人是主办方 */
+  report: query(
+    z.object({ event_id: Uuid }),
+    z.object({
+      title: z.string(),
+      members: z.array(
+        z.object({
+          id: Uuid,
+          state: z.string(),
+          organizer: z.boolean(),
+          duties: z.array(z.string()),
+          joined_at: z.string().nullable(),
+        }),
+      ),
+    }),
+  ),
   /** 名单服务用：按邀请码（只认已发布的）或编号查活动 */
   brief: query(
     z.object({ event_id: Uuid.optional(), invite_code: z.string().max(20).optional() }),

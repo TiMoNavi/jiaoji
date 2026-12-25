@@ -4,10 +4,18 @@
  */
 import { createDb, type Db } from "@jiaoji/db";
 import { createApp, remoteSession, requiredEnv, serveService } from "@jiaoji/server";
-import { EVENT_INTERNAL, IDENTITY_INTERNAL, PROFILE_INTERNAL } from "@jiaoji/schema";
+import {
+  EVENT_INTERNAL,
+  IDENTITY_INTERNAL,
+  PROFILE_INTERNAL,
+  ROSTER_INTERNAL,
+} from "@jiaoji/schema";
 import {
   createConsumer,
   internalClient,
+  internalGuard,
+  internalHandler,
+  type CallerHashes,
   memoryRateLimiter,
   onShutdown,
   redisRateLimiter,
@@ -17,7 +25,7 @@ import {
 } from "@jiaoji/service-kit";
 import { Redis } from "ioredis";
 import { createRosterModule } from "./index";
-import { eraseRosterUser, removeEventRoster } from "./public";
+import { createRosterApi, eraseRosterUser, removeEventRoster } from "./public";
 import { createRosterService } from "./service";
 
 /** 学号、核验码、链接认领：每人每场一小时 10 次 */
@@ -30,6 +38,7 @@ export interface RosterServiceOptions {
   eventUrl: string;
   profileUrl: string;
   token: string;
+  callers?: CallerHashes;
   attempts?: RateLimiter;
   clock?: () => Date;
   fetch?: typeof fetch;
@@ -50,6 +59,12 @@ export function createRosterServiceApp(options: RosterServiceOptions) {
   const { app } = createApp([
     createRosterModule(service, remoteSession(identity), origin).register,
   ]);
+  const api = internalHandler(
+    ROSTER_INTERNAL,
+    createRosterApi(db),
+    internalGuard("roster", "api", options),
+  );
+  app.post("/internal/roster/:method", (c) => api(c.req.param("method"), c.req.raw));
   return { app, sweep: service.sweep };
 }
 
@@ -81,7 +96,7 @@ async function main(env = process.env) {
     eventUrl: required("EVENT_SERVICE_URL"),
     profileUrl: required("PROFILE_SERVICE_URL"),
     attempts: redisRateLimiter(new Redis(redisUrl), "roster-claim", ATTEMPTS),
-    token: serviceAuth(env, "roster").token,
+    ...serviceAuth(env, "roster"),
   };
   const { app, sweep } = createRosterServiceApp(options);
   serveService({

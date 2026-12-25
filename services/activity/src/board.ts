@@ -103,6 +103,24 @@ export const board: ActivityModule<BoardConfig, State> = {
       },
     },
   },
+  async report({ state, names }) {
+    const entries = Object.values(state.entries);
+    const cards = await names([...new Set(entries.flatMap((entry) => entry.members))]);
+    return {
+      metrics: [{ label: "提交的项目", value: String(entries.length) }],
+      table: {
+        columns: ["项目", "队伍", "成员", "简介", "链接", "最后修改"],
+        rows: entries.map((entry) => [
+          entry.title,
+          entry.team_name ?? "",
+          entry.members.map((id) => cards.get(id) ?? "已注销").join("、"),
+          entry.summary,
+          entry.url,
+          entry.updated_at,
+        ]),
+      },
+    };
+  },
   async view({ state, actor, names, upstream }): Promise<BoardData> {
     const mine = upstream.teams?.find((t) => t.members.includes(actor.userId));
     const entries = Object.entries(state.entries);
