@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { contactChannels, contactQrCodes } from "@jiaoji/contact/db";
 import { eventMembers, events } from "@jiaoji/event/db";
 import { users } from "@jiaoji/identity/db";
+import { createOnboardingModule } from "@jiaoji/onboarding";
 import type { Db } from "@jiaoji/db";
 import { createTestDb } from "@jiaoji/db/testing";
 import { eq } from "drizzle-orm";
@@ -29,7 +30,12 @@ describe("个人主页", () => {
     const me = createMeModule(db, async (request) => request.headers.get("X-Test-User"), origin, {
       contactKey: "test-contact-key-0123456789-0123456789",
     });
-    app = createApp([me.register]).app;
+    const onboarding = createOnboardingModule(
+      db,
+      async (request) => request.headers.get("X-Test-User"),
+      origin,
+    );
+    app = createApp([me.register, onboarding.register]).app;
   }, 60_000);
   afterAll(async () => testDb?.pg.close());
 

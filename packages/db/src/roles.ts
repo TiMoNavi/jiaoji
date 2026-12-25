@@ -28,6 +28,7 @@ export const CONTACT_TABLES = [
 /** 服务角色 → 自己的 schema；emits 表示它要往发件箱写事件 */
 export const SERVICE_ROLES = [
   { role: "jiaoji_file", schema: "file", emits: false },
+  { role: "jiaoji_onboarding", schema: "onboarding", emits: false },
   { role: "jiaoji_roster", schema: "roster", emits: false },
   { role: CONTACT_ROLE, schema: "contact", emits: false },
   { role: MATERIAL_ROLE, schema: "material", emits: true },
@@ -74,6 +75,7 @@ export const roleStatements: string[] = [
     "profile",
     "agent",
     "assistant",
+    "onboarding",
     "shared",
   ].flatMap((schema) => ownSchema(NO_CONTACTS_ROLE, schema)),
   `REVOKE ALL ON material.material_redactions FROM ${NO_CONTACTS_ROLE}`,

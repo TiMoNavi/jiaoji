@@ -80,13 +80,10 @@ describe("画像服务单独部署", () => {
     await expect(own.pg.query("select * from identity.users")).rejects.toThrow(/permission denied/);
   });
 
-  it("别的服务经内部接口读发布状态、存进场资料", async () => {
+  it("别的服务经内部接口读发布状态", async () => {
     const profiles = api();
     expect(await profiles.publishedUserIds({ ids: [alice] })).toEqual({ ids: [] });
     expect(await profiles.publishedAt({ user_id: alice })).toEqual({ at: null });
-    const data = { name: "甲", role: "设计", skills: ["画图"], interests: [], material: "" };
-    await profiles.saveOnboarding({ user_id: alice, data });
-    expect((await profiles.onboarding({ user_id: alice })).profile).toEqual(data);
     await profiles.unpublish({ user_id: alice });
   });
 });

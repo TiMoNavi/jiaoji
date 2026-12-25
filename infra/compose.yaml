@@ -57,6 +57,7 @@ x-service-urls: &urls
   ACTIVITY_SERVICE_URL: http://activity:4010
   FILE_SERVICE_URL: http://file:4011
   ROSTER_SERVICE_URL: http://roster:4012
+  ONBOARDING_SERVICE_URL: http://onboarding:4013
   # 提供 AI 工具的进程：api 是访谈里确认头像的那一个
   TOOL_SERVICE_URLS: http://api:4000,http://profile:4007,http://event:4008,http://activity:4010,http://match:4005,http://material:4004
 
@@ -537,6 +538,30 @@ services:
       NODE_ENV:
     ports: ["127.0.0.1:${ROSTER_PORT:-4012}:4012"]
 
+  onboarding:
+    build:
+      context: ..
+      dockerfile: apps/Dockerfile
+      args: { APP: "@jiaoji/onboarding", APP_DIR: services/onboarding, APP_ENTRY: src/main.ts }
+    image: jiaoji-onboarding:dev
+    profiles: [app]
+    restart: on-failure
+    healthcheck: { <<: *app-health, test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4013/readyz"] }
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+    environment:
+      <<: *urls
+      DATABASE_URL: ${APP_ONBOARDING_DATABASE_URL:-postgres://jiaoji_onboarding_app:${DB_PASSWORD_ONBOARDING:-}@postgres:5432/${POSTGRES_DB}}
+      REDIS_URL: redis://redis:6379
+      API_HOST: 0.0.0.0
+      SERVICE_TOKEN: ${SERVICE_TOKEN_ONBOARDING:-}
+      AUTH_PUBLIC_ORIGIN:
+      INTERNAL_CALLER_HASHES:
+      EVENT_CONSUMERS_ENABLED:
+      NODE_ENV:
+    ports: ["127.0.0.1:${ONBOARDING_PORT:-4013}:4013"]
+
   gateway:
     build:
       context: ..
@@ -556,6 +581,7 @@ services:
       UPSTREAM_MATCH: http://match:4005
       UPSTREAM_AGENT: http://agent:4006
       UPSTREAM_PROFILE: http://profile:4007
+      UPSTREAM_ONBOARDING: http://onboarding:4013
       UPSTREAM_EVENT: http://event:4008
       UPSTREAM_ASSISTANT: http://assistant:4009
       UPSTREAM_ACTIVITY: http://activity:4010

@@ -32,6 +32,7 @@ for path in \
   "/api/events/$id" \
   "/api/events/$id/activities" \
   "/api/events/$id/roster" \
+  /api/me/onboarding \
   "/api/reports/events/$id" \
   /api/materials \
   /api/contacts/inbox \

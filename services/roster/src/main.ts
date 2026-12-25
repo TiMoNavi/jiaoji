@@ -1,13 +1,13 @@
 /**
  * 名单服务的进程入口（13 第 3 节）。只读写 roster schema；认人和换摘要问 identity，
- * 入场问 event，进场资料写进 profile。
+ * 入场问 event，初步资料写进 onboarding。
  */
 import { createDb, type Db } from "@jiaoji/db";
 import { createApp, remoteSession, requiredEnv, serveService } from "@jiaoji/server";
 import {
   EVENT_INTERNAL,
   IDENTITY_INTERNAL,
-  PROFILE_INTERNAL,
+  ONBOARDING_INTERNAL,
   ROSTER_INTERNAL,
 } from "@jiaoji/schema";
 import {
@@ -36,7 +36,7 @@ export interface RosterServiceOptions {
   origin: string;
   identityUrl: string;
   eventUrl: string;
-  profileUrl: string;
+  onboardingUrl: string;
   token: string;
   callers?: CallerHashes;
   attempts?: RateLimiter;
@@ -44,18 +44,22 @@ export interface RosterServiceOptions {
   fetch?: typeof fetch;
 }
 
-function clients({ identityUrl, eventUrl, profileUrl, token, fetch }: RosterServiceOptions) {
+function clients({ identityUrl, eventUrl, onboardingUrl, token, fetch }: RosterServiceOptions) {
   return {
     identity: internalClient("identity", IDENTITY_INTERNAL, { url: identityUrl, token, fetch }),
     events: internalClient("event", EVENT_INTERNAL, { url: eventUrl, token, fetch }),
-    profile: internalClient("profile", PROFILE_INTERNAL, { url: profileUrl, token, fetch }),
+    onboarding: internalClient("onboarding", ONBOARDING_INTERNAL, {
+      url: onboardingUrl,
+      token,
+      fetch,
+    }),
   };
 }
 
 export function createRosterServiceApp(options: RosterServiceOptions) {
   const { db, origin, clock, attempts = memoryRateLimiter(ATTEMPTS) } = options;
-  const { identity, events, profile } = clients(options);
-  const service = createRosterService(db, { identity, events, profile, attempts, clock });
+  const { identity, events, onboarding } = clients(options);
+  const service = createRosterService(db, { identity, events, onboarding, attempts, clock });
   const { app } = createApp([
     createRosterModule(service, remoteSession(identity), origin).register,
   ]);
@@ -94,7 +98,7 @@ async function main(env = process.env) {
     origin: new URL(required("AUTH_PUBLIC_ORIGIN")).origin,
     identityUrl: required("IDENTITY_SERVICE_URL"),
     eventUrl: required("EVENT_SERVICE_URL"),
-    profileUrl: required("PROFILE_SERVICE_URL"),
+    onboardingUrl: required("ONBOARDING_SERVICE_URL"),
     attempts: redisRateLimiter(new Redis(redisUrl), "roster-claim", ATTEMPTS),
     ...serviceAuth(env, "roster"),
   };

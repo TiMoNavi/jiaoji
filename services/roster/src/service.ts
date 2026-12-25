@@ -8,7 +8,7 @@ import {
   type EVENT_INTERNAL,
   type IDENTITY_INTERNAL,
   type InternalApi,
-  type PROFILE_INTERNAL,
+  type ONBOARDING_INTERNAL,
   type RosterClaim,
   type RosterClaimResult,
   type RosterField,
@@ -32,7 +32,7 @@ type Duty = "staff" | "judge" | "guest";
 export interface RosterDeps {
   events: Pick<InternalApi<typeof EVENT_INTERNAL>, "brief" | "admit" | "standing">;
   identity: Pick<InternalApi<typeof IDENTITY_INTERNAL>, "digest" | "verified" | "cards">;
-  profile: Pick<InternalApi<typeof PROFILE_INTERNAL>, "onboarding" | "saveOnboarding">;
+  onboarding: InternalApi<typeof ONBOARDING_INTERNAL>;
   /** 凭学号、核验码、链接认领的次数限制 */
   attempts: RateLimiter;
   clock?: () => Date;
@@ -104,7 +104,7 @@ function prefillOf(cells: Partial<Record<RosterField, string>>): RosterPrefill {
 
 export function createRosterService(
   db: Db,
-  { events, identity, profile, attempts, clock = () => new Date() }: RosterDeps,
+  { events, identity, onboarding, attempts, clock = () => new Date() }: RosterDeps,
 ) {
   /** 只有主办方和管理员能看和改名单 */
   async function manager(userId: string, eventId: string) {
@@ -454,11 +454,11 @@ export function createRosterService(
     async confirm(userId: string, eventId: string, prefill: RosterPrefill) {
       const entry = await claimedBy(eventId, userId);
       if (entry?.status !== "claimed") throw new AppError("not_found", "名单里没有你的资料");
-      const stored = (await profile.onboarding({ user_id: userId }))
+      const stored = (await onboarding.onboarding({ user_id: userId }))
         .profile as Partial<RosterPrefill> | null;
       const keep = <T extends string | string[]>(old: T | undefined, next: T) =>
         old && old.length ? old : next;
-      await profile.saveOnboarding({
+      await onboarding.saveOnboarding({
         user_id: userId,
         data: {
           name: keep(stored?.name, prefill.name),

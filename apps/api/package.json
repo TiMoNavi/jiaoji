@@ -32,6 +32,7 @@
     "@jiaoji/match": "workspace:*",
     "@jiaoji/material": "workspace:*",
     "@jiaoji/profile": "workspace:*",
+    "@jiaoji/onboarding": "workspace:*",
     "@jiaoji/roster": "workspace:*",
     "drizzle-orm": "0.45.4",
     "ioredis": "^6.1.1",
