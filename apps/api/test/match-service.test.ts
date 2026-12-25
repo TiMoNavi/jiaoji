@@ -23,13 +23,13 @@ import { Hono } from "hono";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createIdentityApi } from "@jiaoji/identity/account/public";
 import { createApp, remoteTools } from "@jiaoji/server";
-import { createActivityApi } from "../src/local/activity";
-import { createEventApi } from "../src/local/events";
+import { createActivityApi } from "./support/local/activity";
+import { createEventApi } from "./support/local/events";
 import { createMatchData } from "@jiaoji/match/member-data";
 import { MemorySessions, createMatchService } from "@jiaoji/match/service";
-import { coreSources, createMatchServiceApp } from "@jiaoji/match/main";
-import { createProfileModule } from "../src/local/profile";
-import { createProfileApi } from "../src/local/profile";
+import { remoteSources, createMatchServiceApp } from "@jiaoji/match/main";
+import { createProfileModule } from "./support/local/profile";
+import { createProfileApi } from "./support/local/profile";
 import { fakeChat } from "./support/fake-match-chat";
 
 const origin = "https://jiaoji.test";
@@ -117,8 +117,15 @@ describe("推荐服务单独部署", () => {
       coreApp.post(`/internal/${name}/:method`, (c) => handle(c.req.param("method"), c.req.raw));
     }
 
-    const connection = { coreUrl: "http://core", token, fetch: via(coreApp) };
-    const sources = coreSources(connection);
+    const connection = {
+      identityUrl: "http://core",
+      eventUrl: "http://core",
+      activityUrl: "http://core",
+      profileUrl: "http://core",
+      token,
+      fetch: via(coreApp),
+    };
+    const sources = remoteSources(connection);
     service = createMatchServiceApp({
       ...connection,
       service: createMatchService({

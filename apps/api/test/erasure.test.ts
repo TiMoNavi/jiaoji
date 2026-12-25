@@ -12,7 +12,7 @@ import { EMPTY_EVENT_INFO } from "@jiaoji/schema";
 import { eq, getTableColumns, getTableName } from "drizzle-orm";
 import { PgTable } from "drizzle-orm/pg-core";
 import { describe, expect, it } from "vitest";
-import { erasers } from "../src/erasure";
+import { erasers } from "./support/erasure";
 
 /** 注销后仍然保留的引用，每一项都要有理由 */
 const KEPT: Record<string, string> = {

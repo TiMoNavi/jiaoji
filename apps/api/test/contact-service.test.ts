@@ -16,7 +16,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createIdentityApi } from "@jiaoji/identity/account/public";
 import { createApp } from "@jiaoji/server";
 import { createContactService } from "@jiaoji/contact/main";
-import { createEventApi } from "../src/local/events";
+import { createEventApi } from "./support/local/events";
 import { EVENT_INTERNAL, IDENTITY_INTERNAL } from "@jiaoji/schema";
 
 const origin = "https://jiaoji.test";
@@ -71,7 +71,8 @@ describe("联系方式服务单独部署", () => {
       db: own.db as unknown as Db,
       contactKey: key,
       origin,
-      coreUrl: "http://core",
+      identityUrl: "http://core",
+      eventUrl: "http://core",
       token,
       fetch: via(coreApp),
     });

@@ -23,18 +23,14 @@ export interface ContactServiceOptions {
   contactKey: string;
   /** 站点来源，写接口只接受本站页面的请求 */
   origin: string;
-  /** core 的内网地址 */
-  coreUrl: string;
-  /** identity 单独部署时的内网地址；不填就问 core */
-  identityUrl?: string;
-  /** event 单独部署时的内网地址；不填就问 core */
-  eventUrl?: string;
+  identityUrl: string;
+  eventUrl: string;
   token: string;
   fetch?: typeof fetch;
 }
 
-function coreClients(options: ContactServiceOptions) {
-  const { coreUrl: url, identityUrl = url, eventUrl = url, token, fetch } = options;
+function clients(options: ContactServiceOptions) {
+  const { identityUrl, eventUrl, token, fetch } = options;
   return {
     identity: internalClient("identity", IDENTITY_INTERNAL, { url: identityUrl, token, fetch }),
     events: internalClient("event", EVENT_INTERNAL, { url: eventUrl, token, fetch }),
@@ -43,7 +39,7 @@ function coreClients(options: ContactServiceOptions) {
 
 export function createContactService(options: ContactServiceOptions) {
   const { db, contactKey, origin, token } = options;
-  const { identity, events } = coreClients(options);
+  const { identity, events } = clients(options);
   const authenticate = async (request: Request) => {
     const cookie = request.headers.get("Cookie") ?? "";
     return cookie ? (await identity.authenticate({ cookie })).user_id : null;
@@ -58,7 +54,7 @@ export function createContactService(options: ContactServiceOptions) {
 
 /** 注销删除里联系方式那一份，和 core 里同一个消费组名 */
 export function createContactEraser(options: ContactServiceOptions, redis: Redis) {
-  const { identity } = coreClients(options);
+  const { identity } = clients(options);
   return createConsumer({
     db: options.db,
     redis,
@@ -78,9 +74,8 @@ async function main(env = process.env) {
     db: createDb(required("DATABASE_URL")).db,
     contactKey: required("CONTACT_ENCRYPTION_KEY"),
     origin: new URL(required("AUTH_PUBLIC_ORIGIN")).origin,
-    coreUrl: required("CORE_INTERNAL_URL"),
-    identityUrl: env.IDENTITY_SERVICE_URL || undefined,
-    eventUrl: env.EVENT_SERVICE_URL || undefined,
+    identityUrl: required("IDENTITY_SERVICE_URL"),
+    eventUrl: required("EVENT_SERVICE_URL"),
     token: requireInternalToken(env.INTERNAL_SERVICE_TOKEN),
   };
   const port = Number(env.CONTACT_PORT ?? 4003);

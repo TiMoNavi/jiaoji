@@ -24,11 +24,11 @@ import { createAssistantModule, createAssistantService } from "@jiaoji/assistant
 import { createApp } from "@jiaoji/server";
 import type { ApiModule } from "@jiaoji/server";
 import { createIdentityModule } from "@jiaoji/identity/auth";
-import { createDbMatchData } from "../src/local/match-data";
+import { createDbMatchData } from "./support/local/match-data";
 import { createMatchRuntime } from "@jiaoji/match/runtime";
-import { createContactModule } from "../src/local/contacts";
-import { createMeModule } from "../src/me";
-import { createProfileModule } from "../src/local/profile";
+import { createContactModule } from "./support/local/contacts";
+import { createMeModule } from "./support/local/me";
+import { createProfileModule } from "./support/local/profile";
 import {
   createMaterialAgentTools,
   createMaterialModule,
@@ -39,7 +39,7 @@ import { createMaterialApi } from "@jiaoji/material/public";
 import { startMaterialWorker } from "../../worker/src/materials";
 import { AgeBand } from "@jiaoji/schema";
 import { users } from "@jiaoji/identity/db";
-import { createEventApi, createEventModule } from "../src/local/events";
+import { createEventApi, createEventModule } from "./support/local/events";
 import { createDrafterFromEnv } from "@jiaoji/event";
 import { createMemoryObjectStore, createObjectStoreFromEnv } from "@jiaoji/server";
 import type { EventDrafter } from "@jiaoji/event/draft";

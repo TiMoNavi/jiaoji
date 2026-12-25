@@ -44,11 +44,15 @@ Windows 上用 Git Bash 运行 `sh infra/gen-env.sh`。SeaweedFS 在启动时创
 
 ## 整套应用在容器里跑
 
-`--profile app` 起迁移、core、worker、网关；再加 `--profile split` 和各服务的 `APP_*_SERVICE_URL`，八个服务分开跑（见 compose 里每个服务的注释）。2026-12-23 按拆开部署实测过登录注册、画像对话、发布和找人。要注意：
+`pnpm infra --profile app up -d --wait` 起迁移、网关、core、九个服务和 worker（2026-12-24 起没有单进程模式）。要注意：
 
-- **旧的 `infra/.env` 缺新变量**：`gen-env.sh` 不改已有文件，对照 `.env.example` 手工补上（`MATERIAL_REDACTION_KEY`、`IDENTITY_HASH_KEY`、登录那一组等）。
+- **已有的 `infra/.env`**：再跑一次 `sh infra/gen-env.sh`，它只补缺的内部密钥和数据库密码，不改已有的值；其他新变量对照 `.env.example`。
 - **本机用 HTTP 地址登录**要设 `NODE_ENV=development`，镜像默认是 `production`，只接受 HTTPS。
 - **对话服务有先后顺序**：它要 LibreChat 的密钥和 Agent ID，而 LibreChat 要连上它的 MCP 地址。先起 LibreChat，跑 `infra/librechat/seed-runtime.mjs`，把得到的 ID 写进配置，起对话服务，再重启一次 LibreChat。生成运行配置时设 `JIAOJI_MCP_AUTHORITY=agent:4006`。
+
+## 本机直接跑代码
+
+`pnpm infra:up` 起基础设施，`pnpm dev` 在本机起全部后端进程和前端，改代码自动重启；只起一部分用 `node scripts/dev.mjs event activity`。前端经网关（4200）访问后端。只调界面、不想装 Docker 时用 `pnpm --filter @jiaoji/api dev:local`（内存数据库、测试登录）。
 - **材料解析**另开 `--profile parser`；ClamAV 和解析器合计要两三 GB 内存。
 
 不需要 Docker 的测试（迁移、模拟 API）用 PGlite 和 MSW，`pnpm check` 即可。

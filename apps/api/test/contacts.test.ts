@@ -8,7 +8,7 @@ import { EMPTY_EVENT_INFO } from "@jiaoji/schema";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApp } from "@jiaoji/server";
-import { createContactModule } from "../src/local/contacts";
+import { createContactModule } from "./support/local/contacts";
 import { createSealer } from "@jiaoji/contact/seal";
 
 const origin = "https://jiaoji.test";

@@ -26,25 +26,16 @@ import { remoteTools } from "@jiaoji/server";
 
 export interface AgentServiceOptions {
   db: Db;
-  /** core 的内网地址 */
-  coreUrl: string;
-  /** identity 单独部署时的内网地址；不填就问 core */
-  identityUrl?: string;
-  /** 助手服务单独部署时的内网地址；不填就问 core */
-  assistantUrl?: string;
-  /** 还有哪些服务提供 AI 工具（core 之外） */
-  toolUrls?: string[];
+  identityUrl: string;
+  assistantUrl: string;
+  /** 提供 AI 工具的进程（含 core：访谈里确认头像的工具在那里） */
+  toolUrls: string[];
   token: string;
   env?: NodeJS.ProcessEnv;
   fetch?: typeof fetch;
 }
 
-export function identityClient({
-  coreUrl,
-  identityUrl: url = coreUrl,
-  token,
-  fetch,
-}: AgentServiceOptions) {
+export function identityClient({ identityUrl: url, token, fetch }: AgentServiceOptions) {
   return internalClient("identity", IDENTITY_INTERNAL, { url, token, fetch });
 }
 
@@ -56,12 +47,10 @@ export async function createAgentServiceApp(options: AgentServiceOptions) {
     return cookie ? (await identity.authenticate({ cookie })).user_id : null;
   };
   const tools = remoteTools(
-    [options.coreUrl, ...(options.toolUrls ?? [])].map((url) =>
-      internalClient("tools", TOOL_INTERNAL, { url, token, fetch }),
-    ),
+    options.toolUrls.map((url) => internalClient("tools", TOOL_INTERNAL, { url, token, fetch })),
   );
   const assistants = internalClient("assistant", ASSISTANT_INTERNAL, {
-    url: options.assistantUrl || options.coreUrl,
+    url: options.assistantUrl,
     token,
     fetch,
   });
@@ -98,10 +87,9 @@ async function main(env = process.env) {
   const required = requiredEnv(env);
   const options: AgentServiceOptions = {
     db: createDb(required("DATABASE_URL")).db,
-    coreUrl: required("CORE_INTERNAL_URL"),
-    identityUrl: env.IDENTITY_SERVICE_URL || undefined,
-    assistantUrl: env.ASSISTANT_SERVICE_URL || undefined,
-    toolUrls: (env.TOOL_SERVICE_URLS ?? "")
+    identityUrl: required("IDENTITY_SERVICE_URL"),
+    assistantUrl: required("ASSISTANT_SERVICE_URL"),
+    toolUrls: required("TOOL_SERVICE_URLS")
       .split(",")
       .map((url) => url.trim())
       .filter(Boolean),

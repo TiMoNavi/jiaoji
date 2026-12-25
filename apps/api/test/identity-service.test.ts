@@ -63,7 +63,7 @@ describe("账号服务单独部署", () => {
     app = createIdentityServiceApp({
       db,
       identity: createIdentityModule(db, settings, login),
-      coreUrl: "http://core",
+      eventUrl: "http://core",
       token,
       fetch: (async (input, init) => peers.request(String(input), init)) as typeof fetch,
     });

@@ -16,27 +16,22 @@ import { createAssistantModule, createAssistantService } from "./index";
 export interface AssistantServiceOptions {
   db: Db;
   origin: string;
-  /** core 的内网地址 */
-  coreUrl: string;
-  /** identity、event 单独部署时的内网地址；不填就问 core */
-  identityUrl?: string;
-  eventUrl?: string;
-  /** 还有哪些服务提供 AI 工具（core 之外） */
-  toolUrls?: string[];
+  identityUrl: string;
+  eventUrl: string;
+  /** 提供 AI 工具的服务 */
+  toolUrls: string[];
   token: string;
   fetch?: typeof fetch;
 }
 
 export function createAssistantServiceApp(options: AssistantServiceOptions) {
-  const { db, origin, coreUrl, token, fetch } = options;
-  const at = (url: string | undefined) => ({ url: url || coreUrl, token, fetch });
+  const { db, origin, token, fetch } = options;
+  const at = (url: string) => ({ url, token, fetch });
   const identity = internalClient("identity", IDENTITY_INTERNAL, at(options.identityUrl));
   const service = createAssistantService(db, {
     events: internalClient("event", EVENT_INTERNAL, at(options.eventUrl)),
     tools: remoteTools(
-      [coreUrl, ...(options.toolUrls ?? [])].map((url) =>
-        internalClient("tools", TOOL_INTERNAL, at(url)),
-      ),
+      options.toolUrls.map((url) => internalClient("tools", TOOL_INTERNAL, at(url))),
     ),
   });
   const { app } = createApp([createAssistantModule(service, remoteSession(identity), origin)]);
@@ -50,10 +45,9 @@ function main(env = process.env) {
   const app = createAssistantServiceApp({
     db: createDb(required("DATABASE_URL")).db,
     origin: new URL(required("AUTH_PUBLIC_ORIGIN")).origin,
-    coreUrl: required("CORE_INTERNAL_URL"),
-    identityUrl: env.IDENTITY_SERVICE_URL,
-    eventUrl: env.EVENT_SERVICE_URL,
-    toolUrls: (env.TOOL_SERVICE_URLS ?? "")
+    identityUrl: required("IDENTITY_SERVICE_URL"),
+    eventUrl: required("EVENT_SERVICE_URL"),
+    toolUrls: required("TOOL_SERVICE_URLS")
       .split(",")
       .map((url) => url.trim())
       .filter(Boolean),

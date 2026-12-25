@@ -2,7 +2,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 
 const root = new URL("./", import.meta.url);
 let base = await readFile(new URL("librechat.yaml", root), "utf8");
-const authority = process.env.JIAOJI_MCP_AUTHORITY ?? "host.docker.internal:4000";
+const authority = process.env.JIAOJI_MCP_AUTHORITY ?? "host.docker.internal:4006";
 if (!/^[a-z\d.-]+:[1-9]\d{0,4}$/i.test(authority)) throw new Error("无效的 MCP 主机和端口");
 if (process.env.JIAOJI_INCLUDE_STDIO_MCP !== "1") {
   base = base.replace(

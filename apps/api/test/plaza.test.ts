@@ -7,7 +7,7 @@ import { EventPhotos, EventPost, OwnedEvent, PostComment, PostPage } from "@jiao
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApp } from "@jiaoji/server";
-import { createEventModule } from "../src/local/events";
+import { createEventModule } from "./support/local/events";
 import { createMemoryObjectStore } from "@jiaoji/server";
 
 const origin = "https://jiaoji.test";

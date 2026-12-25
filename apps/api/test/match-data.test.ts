@@ -10,8 +10,8 @@ import { CONTACT_TABLES, NO_CONTACTS_ROLE, roleStatements } from "@jiaoji/db/rol
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApp } from "@jiaoji/server";
-import { createDbMatchData } from "../src/local/match-data";
-import { createProfileModule } from "../src/local/profile";
+import { createDbMatchData } from "./support/local/match-data";
+import { createProfileModule } from "./support/local/profile";
 
 const origin = "https://jiaoji.test";
 

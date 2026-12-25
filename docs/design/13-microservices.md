@@ -65,8 +65,9 @@
 | `profile` | `identity`、`event`、`agent`、`contact`、`material` |
 | `assistant` | `identity`、`event`、提供 AI 工具的服务 |
 | `agent` | `identity`、`assistant`、提供 AI 工具的服务 |
+| `core`（页面拼装） | `identity`、`contact`、`profile`、`event`、`material`、`agent` |
 
-提供 AI 工具的服务：`profile`、`event`、`activity`、`match`。它们用同一套接口（第 5.3 节），对话和助手服务经 `TOOL_SERVICE_URLS` 发现它们。
+提供 AI 工具的服务：`profile`、`event`、`activity`、`match`、`material`，以及 `core`（只有访谈里确认头像这一个）。它们用同一套接口（第 5.3 节），对话和助手服务经 `TOOL_SERVICE_URLS` 发现它们。
 
 ```mermaid
 flowchart TD
@@ -303,7 +304,9 @@ packages/
 - **拆 schema 用 `ALTER TABLE ... SET SCHEMA`**，不搬数据，可以回退。
 - M1–M3 期间暂停新功能；M3 之后每个服务可以交给不同会话并行。
 
-### 11.1 进度（2026-12-23）
+### 11.1 进度（2026-12-24）
+
+**2026-12-24：单进程模式已删除（D63）。** 九个业务服务、网关、core、worker 各是一个进程，compose 只有 `app` 这一个应用 profile；core 不连数据库，只经内部接口拼页面。下表里 2026-12-23 及以前提到的“默认关闭”“`split` profile”“`SERVICES`”是当时的状态。
 
 | 项 | 状态 |
 | --- | --- |

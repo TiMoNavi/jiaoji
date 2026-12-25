@@ -10,7 +10,7 @@ import { createTestDb } from "@jiaoji/db/testing";
 import type { ProposeOp } from "@jiaoji/schema";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApp } from "@jiaoji/server";
-import { createProfileModule } from "../src/local/profile";
+import { createProfileModule } from "./support/local/profile";
 
 const origin = "https://jiaoji.test";
 

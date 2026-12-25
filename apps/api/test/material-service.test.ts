@@ -53,7 +53,7 @@ describe("材料服务单独部署", () => {
     );
     coreApp.post("/internal/identity/:method", (c) => identity(c.req.param("method"), c.req.raw));
 
-    const connection = { coreUrl: "http://core", token, fetch: via(coreApp) };
+    const connection = { identityUrl: "http://core", token, fetch: via(coreApp) };
     const ownDb = own.db as unknown as Db;
     service = createMaterialServiceApp({
       db: ownDb,

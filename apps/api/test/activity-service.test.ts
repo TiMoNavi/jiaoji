@@ -21,7 +21,7 @@ import { internalClient, internalHandler } from "@jiaoji/service-kit";
 import { Hono } from "hono";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createEventApi } from "../src/local/events";
+import { createEventApi } from "./support/local/events";
 
 const token = "a".repeat(32);
 const origin = "http://web.test";

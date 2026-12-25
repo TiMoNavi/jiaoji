@@ -15,10 +15,10 @@ curl -I http://127.0.0.1:3109/
 
 ```bash
 node --env-file=infra/.local/runtime.env infra/librechat/prepare-runtime.mjs
-node --env-file=infra/.local/runtime.env --import tsx apps/api/src/index.ts
+node --env-file=infra/.local/runtime.env scripts/dev.mjs
 ```
 
-生产 API 应通过自己的运行服务加载 `infra/.env`、`infra/.local/runtime.env` 和身份服务配置。本机已安装的服务可用 `systemctl status jiaoji-api jiaoji-librechat jiaoji-web` 查看；不要为联调重复启动同一端口上的进程。
+生产环境里每个服务进程通过自己的运行服务加载 `infra/.env`、`infra/.local/runtime.env` 和身份服务配置。本机已安装的服务可用 `systemctl status jiaoji-api jiaoji-librechat jiaoji-web` 查看（2026-12-24 起 `apps/api` 只剩页面拼装，按单进程装好的旧 `jiaoji-api` 服务要换成逐个服务启动）；不要为联调重复启动同一端口上的进程。
 
 本地 LibreChat 管理员可在 LibreChat 页面创建。`node infra/librechat/seed.mjs` 读取 `infra/.local/librechat-login.json`，导入占位 Skill 并创建或更新「交集本地联调」Agent。
 

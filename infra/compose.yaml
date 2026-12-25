@@ -6,6 +6,7 @@
 #   pnpm infra --profile profile-lab up -d --wait    # 画像实验台（LibreChat 3081 + 预览 3082，自动带上解析）
 #   pnpm infra --profile event-lab up -d --wait      # 办活动实验台（LibreChat 3085 + API 4100）
 #   pnpm infra --profile identity-mock up -d --wait  # Logto 短信/邮件回调的模拟服务
+#   pnpm infra --profile app up -d --wait            # 整套应用：网关、core 和九个服务、worker
 #   pnpm infra ps / pnpm infra logs -f librechat
 #   pnpm infra:down                              # 停掉所有 profile 的容器，数据卷保留
 #
@@ -41,6 +42,20 @@ x-app-health: &app-health
   timeout: 5s
   start_period: 30s
   retries: 6
+
+# 服务之间的内网地址。每个进程都拿到同一份，依赖谁见 docs/design/13 第 4 节
+x-service-urls: &urls
+  IDENTITY_SERVICE_URL: http://identity:4002
+  CONTACT_SERVICE_URL: http://contact:4003
+  MATERIAL_SERVICE_URL: http://material:4004
+  MATCH_SERVICE_URL: http://match:4005
+  AGENT_SERVICE_URL: http://agent:4006
+  PROFILE_SERVICE_URL: http://profile:4007
+  EVENT_SERVICE_URL: http://event:4008
+  ASSISTANT_SERVICE_URL: http://assistant:4009
+  ACTIVITY_SERVICE_URL: http://activity:4010
+  # 提供 AI 工具的进程：api 是访谈里确认头像的那一个
+  TOOL_SERVICE_URLS: http://api:4000,http://profile:4007,http://event:4008,http://activity:4010,http://match:4005,http://material:4004
 
 x-librechat-health: &librechat-health
   test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3080/health || exit 1"]
@@ -171,6 +186,7 @@ services:
       DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
       REDIS_URL: redis://redis:6379
 
+  # core：个人主页等页面拼装，不连数据库
   api:
     build:
       context: ..
@@ -180,41 +196,23 @@ services:
     profiles: [app]
     restart: on-failure
     healthcheck: { <<: *app-health, test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4000/readyz"] }
-    depends_on:
-      migrate: { condition: service_completed_successfully }
-      redis: { condition: service_healthy }
     env_file:
       - path: ./.env
         required: false
     environment:
-      <<: *app-env
-      # 七个服务都拆开后设成 jiaoji_core_app 的连接串：core 不需要读任何业务表
-      DATABASE_URL: ${APP_CORE_DATABASE_URL:-postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}}
+      <<: *urls
+      DATABASE_URL: ""
+      CONTACT_ENCRYPTION_KEY: ""
       API_HOST: 0.0.0.0
-      LIBRECHAT_URL: http://librechat:3080
-      S3_ENDPOINT: http://storage:8333
-      # 浏览器直传用的地址仍是宿主机上发布的端口
-      S3_UPLOAD_ENDPOINT: http://localhost:${S3_PORT:-9000}
-      MATERIAL_PARSER_URL: ${APP_MATERIAL_PARSER_URL:-}
-      CONTACT_SERVICE_URL: ${APP_CONTACT_SERVICE_URL:-}
-      MATERIAL_SERVICE_URL: ${APP_MATERIAL_SERVICE_URL:-}
-      MATCH_SERVICE_URL: ${APP_MATCH_SERVICE_URL:-}
-      AGENT_SERVICE_URL: ${APP_AGENT_SERVICE_URL:-}
-      ASSISTANT_SERVICE_URL: ${APP_ASSISTANT_SERVICE_URL:-}
-      PROFILE_SERVICE_URL: ${APP_PROFILE_SERVICE_URL:-}
-      IDENTITY_SERVICE_URL: ${APP_IDENTITY_SERVICE_URL:-}
-      EVENT_SERVICE_URL: ${APP_EVENT_SERVICE_URL:-}
-      ACTIVITY_SERVICE_URL: ${APP_ACTIVITY_SERVICE_URL:-}
 
-  # 活动单独成服务（APP_EVENT_SERVICE_URL=http://event:4008）。要和对话服务一起拆；
-  # 广场图片和海报用对象存储的 S3_* 配置。
+  # 活动、成员、广场
   event:
     build:
       context: ..
       dockerfile: apps/Dockerfile
       args: { APP: "@jiaoji/event", APP_DIR: services/event, APP_ENTRY: src/main.ts }
     image: jiaoji-event:dev
-    profiles: [split]
+    profiles: [app]
     restart: on-failure
     healthcheck: { <<: *app-health, test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4008/readyz"] }
     depends_on:
@@ -224,26 +222,22 @@ services:
       - path: ./.env
         required: false
     environment:
+      <<: *urls
       DATABASE_URL: ${APP_EVENT_DATABASE_URL:-postgres://jiaoji_event_app:${DB_PASSWORD_EVENT:-}@postgres:5432/${POSTGRES_DB}}
       CONTACT_ENCRYPTION_KEY: ""
       REDIS_URL: redis://redis:6379
       API_HOST: 0.0.0.0
       S3_ENDPOINT: http://storage:8333
-      CORE_INTERNAL_URL: http://api:4000
-      IDENTITY_SERVICE_URL: ${APP_IDENTITY_SERVICE_URL:-}
-      AGENT_SERVICE_URL: ${APP_AGENT_SERVICE_URL:-}
-      PROFILE_SERVICE_URL: ${APP_PROFILE_SERVICE_URL:-}
     ports: ["127.0.0.1:${EVENT_PORT:-4008}:4008"]
 
-  # 活动板块（日程、签到、组队等）单独成服务（APP_ACTIVITY_SERVICE_URL=http://activity:4010）。
-  # 要和活动、对话服务一起拆。数据库账号见 .env 的 DB_PASSWORD_ACTIVITY。
+  # 活动板块：日程、签到、组队等
   activity:
     build:
       context: ..
       dockerfile: apps/Dockerfile
       args: { APP: "@jiaoji/activity", APP_DIR: services/activity, APP_ENTRY: src/main.ts }
     image: jiaoji-activity:dev
-    profiles: [split]
+    profiles: [app]
     restart: on-failure
     healthcheck: { <<: *app-health, test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4010/readyz"] }
     depends_on:
@@ -253,26 +247,21 @@ services:
       - path: ./.env
         required: false
     environment:
+      <<: *urls
       DATABASE_URL: ${APP_ACTIVITY_DATABASE_URL:-postgres://jiaoji_activity_app:${DB_PASSWORD_ACTIVITY:-}@postgres:5432/${POSTGRES_DB}}
       CONTACT_ENCRYPTION_KEY: ""
       REDIS_URL: redis://redis:6379
       API_HOST: 0.0.0.0
-      CORE_INTERNAL_URL: http://api:4000
-      IDENTITY_SERVICE_URL: ${APP_IDENTITY_SERVICE_URL:-}
-      EVENT_SERVICE_URL: ${APP_EVENT_SERVICE_URL:-}
-      ACTIVITY_SERVICE_URL: ${APP_ACTIVITY_SERVICE_URL:-}
-      ACTIVITY_CONSUMERS_ENABLED: ${APP_ACTIVITY_CONSUMERS_ENABLED:-1}
     ports: ["127.0.0.1:${ACTIVITY_PORT:-4010}:4010"]
 
-  # 账号单独成服务（APP_IDENTITY_SERVICE_URL=http://identity:4002）。Logto 配置从 .env 读；
-  # 前端的 API_ORIGIN 要指到网关。数据库账号见 .env 的 DB_PASSWORD_IDENTITY。
+  # 账号和登录：Logto 配置从 .env 读
   identity:
     build:
       context: ..
       dockerfile: apps/Dockerfile
       args: { APP: "@jiaoji/identity", APP_DIR: services/identity, APP_ENTRY: src/main.ts }
     image: jiaoji-identity:dev
-    profiles: [split]
+    profiles: [app]
     restart: on-failure
     healthcheck: { <<: *app-health, test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4002/readyz"] }
     depends_on:
@@ -282,26 +271,21 @@ services:
       - path: ./.env
         required: false
     environment:
+      <<: *urls
       DATABASE_URL: ${APP_IDENTITY_DATABASE_URL:-postgres://jiaoji_identity_app:${DB_PASSWORD_IDENTITY:-}@postgres:5432/${POSTGRES_DB}}
       CONTACT_ENCRYPTION_KEY: ""
       REDIS_URL: redis://redis:6379
       API_HOST: 0.0.0.0
-      CORE_INTERNAL_URL: http://api:4000
-      EVENT_SERVICE_URL: ${APP_EVENT_SERVICE_URL:-}
-      ACTIVITY_SERVICE_URL: ${APP_ACTIVITY_SERVICE_URL:-}
     ports: ["127.0.0.1:${IDENTITY_PORT:-4002}:4002"]
 
-  # 联系方式单独成服务：
-  #   APP_CONTACT_SERVICE_URL=http://contact:4003 pnpm infra --profile app --profile split up -d --wait
-  # 需要 .env 里有 INTERNAL_SERVICE_TOKEN（至少 32 个字符）。拆开部署的服务各用自己的数据库账号：
-  # .env 里给 DB_PASSWORD_<服务>，migrate 会建出 jiaoji_<服务>_app。
+  # 联系方式
   contact:
     build:
       context: ..
       dockerfile: apps/Dockerfile
       args: { APP: "@jiaoji/contact", APP_DIR: services/contact, APP_ENTRY: src/main.ts }
     image: jiaoji-contact:dev
-    profiles: [split]
+    profiles: [app]
     restart: on-failure
     healthcheck: { <<: *app-health, test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4003/readyz"] }
     depends_on:
@@ -311,23 +295,19 @@ services:
       - path: ./.env
         required: false
     environment:
+      <<: *urls
       DATABASE_URL: ${APP_CONTACT_DATABASE_URL:-postgres://jiaoji_contact_app:${DB_PASSWORD_CONTACT:-}@postgres:5432/${POSTGRES_DB}}
       REDIS_URL: redis://redis:6379
       API_HOST: 0.0.0.0
-      CORE_INTERNAL_URL: http://api:4000
-      IDENTITY_SERVICE_URL: ${APP_IDENTITY_SERVICE_URL:-}
-      EVENT_SERVICE_URL: ${APP_EVENT_SERVICE_URL:-}
-      ACTIVITY_SERVICE_URL: ${APP_ACTIVITY_SERVICE_URL:-}
 
-  # 材料单独成服务（APP_MATERIAL_SERVICE_URL=http://material:4004），同样走 split profile。
-  # 数据库账号见 .env 的 DB_PASSWORD_MATERIAL。
+  # 材料：上传、链接、解析。解析要另开 --profile parser；没有解析器地址起不来，所以给默认值
   material:
     build:
       context: ..
       dockerfile: apps/Dockerfile
       args: { APP: "@jiaoji/material", APP_DIR: services/material, APP_ENTRY: src/main.ts }
     image: jiaoji-material:dev
-    profiles: [split]
+    profiles: [app]
     restart: on-failure
     healthcheck: { <<: *app-health, test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4004/readyz"] }
     depends_on:
@@ -337,27 +317,23 @@ services:
       - path: ./.env
         required: false
     environment:
+      <<: *urls
       DATABASE_URL: ${APP_MATERIAL_DATABASE_URL:-postgres://jiaoji_material_app:${DB_PASSWORD_MATERIAL:-}@postgres:5432/${POSTGRES_DB}}
       REDIS_URL: redis://redis:6379
       API_HOST: 0.0.0.0
-      CORE_INTERNAL_URL: http://api:4000
-      IDENTITY_SERVICE_URL: ${APP_IDENTITY_SERVICE_URL:-}
-      EVENT_SERVICE_URL: ${APP_EVENT_SERVICE_URL:-}
-      ACTIVITY_SERVICE_URL: ${APP_ACTIVITY_SERVICE_URL:-}
       S3_ENDPOINT: http://storage:8333
       S3_UPLOAD_ENDPOINT: http://localhost:${S3_PORT:-9000}
       # 材料服务没有解析器地址起不来，所以这里给默认值；解析要另开 --profile parser
       MATERIAL_PARSER_URL: ${APP_MATERIAL_PARSER_URL:-http://parser:4052}
 
-  # 推荐单独成服务（APP_MATCH_SERVICE_URL=http://match:4005），需要 DEEPSEEK_API_KEY。
-  # 它不连数据库，这里把 .env 带进来的库地址和密钥清掉。
+  # 推荐：需要 DEEPSEEK_API_KEY。不连数据库，这里把 .env 带进来的库地址和密钥清掉
   match:
     build:
       context: ..
       dockerfile: apps/Dockerfile
       args: { APP: "@jiaoji/match", APP_DIR: services/match, APP_ENTRY: src/main.ts }
     image: jiaoji-match:dev
-    profiles: [split]
+    profiles: [app]
     restart: on-failure
     healthcheck: { <<: *app-health, test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4005/readyz"] }
     depends_on:
@@ -366,25 +342,20 @@ services:
       - path: ./.env
         required: false
     environment:
+      <<: *urls
       DATABASE_URL: ""
       CONTACT_ENCRYPTION_KEY: ""
       REDIS_URL: redis://redis:6379
       API_HOST: 0.0.0.0
-      CORE_INTERNAL_URL: http://api:4000
-      IDENTITY_SERVICE_URL: ${APP_IDENTITY_SERVICE_URL:-}
-      EVENT_SERVICE_URL: ${APP_EVENT_SERVICE_URL:-}
-      ACTIVITY_SERVICE_URL: ${APP_ACTIVITY_SERVICE_URL:-}
-      PROFILE_SERVICE_URL: ${APP_PROFILE_SERVICE_URL:-}
 
-  # 对话单独成服务（APP_AGENT_SERVICE_URL=http://agent:4006）。LibreChat 的 MCP 地址也要指到它：
-  # 生成运行配置时设 JIAOJI_MCP_AUTHORITY。数据库账号见 .env 的 DB_PASSWORD_AGENT。
+  # 对话：LibreChat 的 MCP 地址指向它（infra/librechat/prepare-runtime.mjs）
   agent:
     build:
       context: ..
       dockerfile: apps/Dockerfile
       args: { APP: "@jiaoji/agent", APP_DIR: services/agent, APP_ENTRY: src/main.ts }
     image: jiaoji-agent:dev
-    profiles: [split]
+    profiles: [app]
     restart: on-failure
     healthcheck: { <<: *app-health, test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4006/readyz"] }
     depends_on:
@@ -394,28 +365,22 @@ services:
       - path: ./.env
         required: false
     environment:
+      <<: *urls
       DATABASE_URL: ${APP_AGENT_DATABASE_URL:-postgres://jiaoji_agent_app:${DB_PASSWORD_AGENT:-}@postgres:5432/${POSTGRES_DB}}
       CONTACT_ENCRYPTION_KEY: ""
       REDIS_URL: redis://redis:6379
       API_HOST: 0.0.0.0
       LIBRECHAT_URL: http://librechat:3080
-      CORE_INTERNAL_URL: http://api:4000
-      IDENTITY_SERVICE_URL: ${APP_IDENTITY_SERVICE_URL:-}
-      EVENT_SERVICE_URL: ${APP_EVENT_SERVICE_URL:-}
-      ACTIVITY_SERVICE_URL: ${APP_ACTIVITY_SERVICE_URL:-}
-      ASSISTANT_SERVICE_URL: ${APP_ASSISTANT_SERVICE_URL:-}
-      TOOL_SERVICE_URLS: ${APP_PROFILE_SERVICE_URL:-},${APP_EVENT_SERVICE_URL:-},${APP_ACTIVITY_SERVICE_URL:-},${APP_MATCH_SERVICE_URL:-}
     ports: ["127.0.0.1:${AGENT_PORT:-4006}:4006"]
 
-  # 助手的配置和能力授权单独成服务（APP_ASSISTANT_SERVICE_URL=http://assistant:4009）。
-  # 数据库账号见 .env 的 DB_PASSWORD_ASSISTANT。
+  # 助手的配置和能力授权
   assistant:
     build:
       context: ..
       dockerfile: apps/Dockerfile
       args: { APP: "@jiaoji/assistant", APP_DIR: services/assistant, APP_ENTRY: src/main.ts }
     image: jiaoji-assistant:dev
-    profiles: [split]
+    profiles: [app]
     restart: on-failure
     healthcheck: { <<: *app-health, test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4009/readyz"] }
     depends_on:
@@ -424,24 +389,19 @@ services:
       - path: ./.env
         required: false
     environment:
+      <<: *urls
       DATABASE_URL: ${APP_ASSISTANT_DATABASE_URL:-postgres://jiaoji_assistant_app:${DB_PASSWORD_ASSISTANT:-}@postgres:5432/${POSTGRES_DB}}
       CONTACT_ENCRYPTION_KEY: ""
       API_HOST: 0.0.0.0
-      CORE_INTERNAL_URL: http://api:4000
-      IDENTITY_SERVICE_URL: ${APP_IDENTITY_SERVICE_URL:-}
-      EVENT_SERVICE_URL: ${APP_EVENT_SERVICE_URL:-}
-      ACTIVITY_SERVICE_URL: ${APP_ACTIVITY_SERVICE_URL:-}
-      TOOL_SERVICE_URLS: ${APP_PROFILE_SERVICE_URL:-},${APP_EVENT_SERVICE_URL:-},${APP_ACTIVITY_SERVICE_URL:-},${APP_MATCH_SERVICE_URL:-}
 
-  # 画像单独成服务（APP_PROFILE_SERVICE_URL=http://profile:4007）。要和联系方式、材料、对话服务
-  # 一起拆开部署。数据库账号见 .env 的 DB_PASSWORD_PROFILE。
+  # 画像
   profile:
     build:
       context: ..
       dockerfile: apps/Dockerfile
       args: { APP: "@jiaoji/profile", APP_DIR: services/profile, APP_ENTRY: src/main.ts }
     image: jiaoji-profile:dev
-    profiles: [split]
+    profiles: [app]
     restart: on-failure
     healthcheck: { <<: *app-health, test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4007/readyz"] }
     depends_on:
@@ -451,17 +411,11 @@ services:
       - path: ./.env
         required: false
     environment:
+      <<: *urls
       DATABASE_URL: ${APP_PROFILE_DATABASE_URL:-postgres://jiaoji_profile_app:${DB_PASSWORD_PROFILE:-}@postgres:5432/${POSTGRES_DB}}
       CONTACT_ENCRYPTION_KEY: ""
       REDIS_URL: redis://redis:6379
       API_HOST: 0.0.0.0
-      CORE_INTERNAL_URL: http://api:4000
-      IDENTITY_SERVICE_URL: ${APP_IDENTITY_SERVICE_URL:-}
-      EVENT_SERVICE_URL: ${APP_EVENT_SERVICE_URL:-}
-      ACTIVITY_SERVICE_URL: ${APP_ACTIVITY_SERVICE_URL:-}
-      AGENT_SERVICE_URL: ${APP_AGENT_SERVICE_URL:-}
-      CONTACT_SERVICE_URL: ${APP_CONTACT_SERVICE_URL:-}
-      MATERIAL_SERVICE_URL: ${APP_MATERIAL_SERVICE_URL:-}
     ports: ["127.0.0.1:${PROFILE_PORT:-4007}:4007"]
 
   gateway:
@@ -477,16 +431,15 @@ services:
     environment:
       GATEWAY_HOST: 0.0.0.0
       UPSTREAM_CORE: http://api:4000
-      # 拆出联系方式服务时设 APP_CONTACT_SERVICE_URL=http://contact:4003
-      UPSTREAM_CONTACT: ${APP_CONTACT_SERVICE_URL:-}
-      UPSTREAM_MATERIAL: ${APP_MATERIAL_SERVICE_URL:-}
-      UPSTREAM_MATCH: ${APP_MATCH_SERVICE_URL:-}
-      UPSTREAM_AGENT: ${APP_AGENT_SERVICE_URL:-}
-      UPSTREAM_ASSISTANT: ${APP_ASSISTANT_SERVICE_URL:-}
-      UPSTREAM_PROFILE: ${APP_PROFILE_SERVICE_URL:-}
-      UPSTREAM_IDENTITY: ${APP_IDENTITY_SERVICE_URL:-}
-      UPSTREAM_EVENT: ${APP_EVENT_SERVICE_URL:-}
-      UPSTREAM_ACTIVITY: ${APP_ACTIVITY_SERVICE_URL:-}
+      UPSTREAM_IDENTITY: http://identity:4002
+      UPSTREAM_CONTACT: http://contact:4003
+      UPSTREAM_MATERIAL: http://material:4004
+      UPSTREAM_MATCH: http://match:4005
+      UPSTREAM_AGENT: http://agent:4006
+      UPSTREAM_PROFILE: http://profile:4007
+      UPSTREAM_EVENT: http://event:4008
+      UPSTREAM_ASSISTANT: http://assistant:4009
+      UPSTREAM_ACTIVITY: http://activity:4010
     ports: ["127.0.0.1:${GATEWAY_PORT:-4200}:4200"]
 
   worker:

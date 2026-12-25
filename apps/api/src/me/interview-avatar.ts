@@ -1,26 +1,31 @@
 import { type Conversations } from "@jiaoji/server";
-import { createConversations } from "@jiaoji/agent/public";
 
-import type { Db } from "@jiaoji/db";
-import { Uuid } from "@jiaoji/schema";
+import { Uuid, type InternalApi, type MATERIAL_INTERNAL } from "@jiaoji/schema";
 
 import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
 import { AppError } from "@jiaoji/server";
 import type { ApiModule } from "@jiaoji/server";
-import type { MaterialService } from "@jiaoji/material/public";
 import { type AgentTool } from "@jiaoji/server";
 import type { createMeModule, MeAuthentication } from "./index";
+
+type Image = Awaited<ReturnType<InternalApi<typeof MATERIAL_INTERNAL>["avatarImage"]>>;
+type Photo = {
+  bytes: Buffer<ArrayBuffer>;
+  contentType: string;
+  filename: string | null;
+  description: Image["description"];
+  face_count: Image["face_count"];
+};
 
 const selection = z.object({ material_id: Uuid, conversation_id: Uuid }).strict();
 
 export function createInterviewAvatar(
-  db: Db,
   authenticate: MeAuthentication,
   origin: string,
-  read: (userId: string, id: string) => ReturnType<MaterialService["avatarImage"]>,
+  read: (userId: string, id: string) => Promise<Photo>,
   save: ReturnType<typeof createMeModule>["setAvatar"],
-  chats: Conversations = createConversations(db),
+  chats: Conversations,
 ) {
   async function photo(userId: string | null, raw: unknown) {
     if (!userId) throw new AppError("unauthorized", "请先登录");
