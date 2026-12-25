@@ -39,9 +39,10 @@
 | --- | --- | --- | --- |
 | **gateway** | 验证会话、来源检查、限流、路由、聚合页面数据、SSE 透传。**没有数据库，不写业务规则** | 无 | `app.ts` 和各模块重复的 `signedIn`、`writer` |
 | **identity** | 登录、会话、同意、主页地址、名片信息（姓名、头像、年龄段）、注销编排 | `users` `identities` `identity_sessions` `identity_flows` `identity_rate_limits` `handle_redirects` `consents` `user_avatars`，新增 `deletion_jobs` | `auth/` `account/`、`me/` 的头像 |
-| **event** | 活动、活动档案、邀请页、海报、广场 | `events` `event_profiles` `event_posts` `event_post_images` `event_post_comments` `event_post_likes` | `events/` |
+| **event** | 活动、活动档案、邀请码、广场 | `events` `event_profiles` `event_posts` `event_post_images` `event_post_comments` `event_post_likes` | `events/` |
 | **onboarding** | 注册登录后的初步资料 | `onboarding_profiles` | `services/onboarding` |
 | **signup** | 报名、审批、退出、成员身份、参加者名单 | `event_members` | `services/signup` |
+| **share** | 邀请页、活动海报。没有数据库 | 无 | `services/share` |
 | **material** | 上传、扫描、解析、抓取链接、脱敏、照片说明 | `materials` `material_chunks` `material_redactions` `link_snapshots` `media` | `materials/`、`apps/worker` |
 | **contact** | 联系方式加密、二维码、交换请求、访问记录 | `contact_channels` `contact_qr_codes` `contact_grants` `contact_access_log` | `contacts/`、`me/` 的联系方式 |
 | **profile** | 事实、版式、发布、访谈状态、按访问者裁剪 | `facts` `fact_revisions` `layouts` `publications` `profile_heads` `builder_sessions` | `profile/` |

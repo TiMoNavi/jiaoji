@@ -16,7 +16,7 @@ import {
 } from "@jiaoji/schema";
 
 import { memoryRateLimiter, type RateLimiter } from "@jiaoji/service-kit";
-import type { Context, Hono } from "hono";
+import type { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
 import { AppError } from "@jiaoji/server";
@@ -24,7 +24,7 @@ import type { ApiModule } from "@jiaoji/server";
 import type { EventDrafter } from "./draft";
 import type { ObjectStore } from "@jiaoji/server";
 import { type CardReader } from "@jiaoji/server";
-import { createPlazaService, imageType } from "./plaza";
+import { createPlazaService } from "./plaza";
 import { createEventRead, createEventService, type EventSignups } from "./service";
 import { createEventTools } from "./tools";
 
@@ -86,9 +86,9 @@ export function createEventModule(
         throw new AppError("payload_too_large", "图片太大了，请换一张小一点的");
       },
     });
-    for (const path of ["/events", "/events/*", "/invites/*"]) {
+    for (const path of ["/events", "/events/*"]) {
       api.use(path, (c, next) =>
-        c.req.method === "POST" && /\/events\/[^/]+\/(?:images|poster)$/.test(c.req.path)
+        c.req.method === "POST" && /\/events\/[^/]+\/images$/.test(c.req.path)
           ? imageLimit(c, next)
           : // 活动板块归 activity 服务，它有自己的大小限制
             /\/events\/[^/]+\/activities(\/|$)/.test(c.req.path)
@@ -138,34 +138,6 @@ export function createEventModule(
         ),
       );
     });
-    api.post("/events/:id/poster", async (c) => {
-      const userId = await writer(c);
-      const bytes = new Uint8Array(await c.req.arrayBuffer());
-      if (bytes.length > POST_IMAGE_BYTES)
-        throw new AppError("payload_too_large", "图片太大了，请换一张小一点的");
-      const contentType = imageType(bytes);
-      if (!contentType) throw new AppError("validation_failed", "请选择 JPEG、PNG 或 WebP 图片");
-      return c.json(
-        await service.replacePoster(userId, uuidParam(c, "id", "活动不存在"), {
-          bytes,
-          contentType,
-        }),
-      );
-    });
-    api.delete("/events/:id/poster", async (c) =>
-      c.json(await service.replacePoster(await writer(c), uuidParam(c, "id", "活动不存在"))),
-    );
-    async function poster(c: Context, source: Parameters<typeof service.poster>[1]) {
-      const image = await service.poster(uuidParam(c, "posterId"), source);
-      return c.body(Buffer.from(image.bytes), 200, {
-        "Content-Type": image.contentType,
-        "X-Content-Type-Options": "nosniff",
-      });
-    }
-    api.get("/invites/:code/poster/:posterId", (c) => poster(c, { code: c.req.param("code") }));
-    api.get("/events/:id/poster/:posterId", async (c) => {
-      return poster(c, { eventId: uuidParam(c, "id", "活动不存在"), userId: await signedIn(c) });
-    });
     api.get("/events/:id", async (c) =>
       c.json(await service.get(await signedIn(c), uuidParam(c, "id", "活动不存在"))),
     );
@@ -207,9 +179,6 @@ export function createEventModule(
       return c.json(context);
     });
 
-    api.get("/invites/:code", async (c) =>
-      c.json(await service.publicByCode(c.req.param("code"), await authenticate(c.req.raw))),
-    );
     // ---- 功能模块：日程、签到……（只有本场成员和主办方）----
     api.get("/events/:id/posts", async (c) => {
       const kind = PostKind.safeParse(c.req.query("kind"));

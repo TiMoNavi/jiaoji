@@ -38,6 +38,7 @@ const ports = {
   roster: 14012,
   onboarding: 14013,
   signup: 14014,
+  share: 14015,
   gateway: 14200,
   oidc: 14400,
 };
@@ -625,6 +626,8 @@ async function main() {
       DATABASE_URL: signupLogin.url,
       SIGNUP_PORT: String(ports.signup),
     });
+    // 对象存储没配：邀请页照常，这里不传海报
+    start("share", "services/share", "src/main.ts", { SHARE_PORT: String(ports.share) });
     // 解析器和对象存储给的是空地址：这里只验证接线和账号权限，不传文件
     start("material", "services/material", "src/main.ts", {
       DATABASE_URL: materialLogin.url,
@@ -671,6 +674,7 @@ async function main() {
       UPSTREAM_ROSTER: `http://127.0.0.1:${ports.roster}`,
       UPSTREAM_ONBOARDING: `http://127.0.0.1:${ports.onboarding}`,
       UPSTREAM_SIGNUP: `http://127.0.0.1:${ports.signup}`,
+      UPSTREAM_SHARE: `http://127.0.0.1:${ports.share}`,
       UPSTREAM_PROFILE: `http://127.0.0.1:${ports.profile}`,
       UPSTREAM_IDENTITY: `http://127.0.0.1:${ports.identity}`,
       UPSTREAM_EVENT: `http://127.0.0.1:${ports.event}`,
@@ -718,6 +722,10 @@ async function main() {
     });
     await until("signup 就绪", async () => {
       const response = await fetch(`http://127.0.0.1:${ports.signup}/api/health`);
+      return response.ok;
+    });
+    await until("share 就绪", async () => {
+      const response = await fetch(`http://127.0.0.1:${ports.share}/api/health`);
       return response.ok;
     });
     await until("identity 就绪", async () => {

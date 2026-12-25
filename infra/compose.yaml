@@ -59,6 +59,7 @@ x-service-urls: &urls
   ROSTER_SERVICE_URL: http://roster:4012
   ONBOARDING_SERVICE_URL: http://onboarding:4013
   SIGNUP_SERVICE_URL: http://signup:4014
+  SHARE_SERVICE_URL: http://share:4015
   # 提供 AI 工具的进程：api 是访谈里确认头像的那一个
   TOOL_SERVICE_URLS: http://api:4000,http://profile:4007,http://event:4008,http://activity:4010,http://match:4005,http://material:4004
 
@@ -589,6 +590,31 @@ services:
       NODE_ENV:
     ports: ["127.0.0.1:${SIGNUP_PORT:-4014}:4014"]
 
+  share:
+    build:
+      context: ..
+      dockerfile: apps/Dockerfile
+      args: { APP: "@jiaoji/share", APP_DIR: services/share, APP_ENTRY: src/main.ts }
+    image: jiaoji-share:dev
+    profiles: [app]
+    restart: on-failure
+    healthcheck: { <<: *app-health, test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4015/readyz"] }
+    depends_on:
+      identity: { condition: service_started }
+    environment:
+      <<: *urls
+      API_HOST: 0.0.0.0
+      SERVICE_TOKEN: ${SERVICE_TOKEN_SHARE:-}
+      AUTH_PUBLIC_ORIGIN:
+      INTERNAL_CALLER_HASHES:
+      S3_ENDPOINT: http://storage:8333
+      S3_ACCESS_KEY_ID:
+      S3_SECRET_ACCESS_KEY:
+      S3_BUCKET:
+      S3_REGION:
+      NODE_ENV:
+    ports: ["127.0.0.1:${SHARE_PORT:-4015}:4015"]
+
   gateway:
     build:
       context: ..
@@ -610,6 +636,7 @@ services:
       UPSTREAM_PROFILE: http://profile:4007
       UPSTREAM_ONBOARDING: http://onboarding:4013
       UPSTREAM_SIGNUP: http://signup:4014
+      UPSTREAM_SHARE: http://share:4015
       UPSTREAM_EVENT: http://event:4008
       UPSTREAM_ASSISTANT: http://assistant:4009
       UPSTREAM_ACTIVITY: http://activity:4010

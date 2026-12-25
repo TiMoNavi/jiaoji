@@ -17,6 +17,7 @@ const SERVICES = [
   "roster",
   "onboarding",
   "signup",
+  "share",
   "material",
   "contact",
   "profile",
@@ -110,7 +111,7 @@ describe("表的归属", () => {
   });
 
   it("读到了各服务的表", () => {
-    for (const service of SERVICES.filter((name) => name !== "match"))
+    for (const service of SERVICES.filter((name) => name !== "match" && name !== "share"))
       expect(TABLES[service]!.length).toBeGreaterThan(0);
   });
 });
