@@ -1,5 +1,9 @@
 # @jiaoji/schema 变更记录
 
+## 2026-12-25 报名内部接口增加 `admitPending`
+
+活动改成“直接加入”后，`event` 请 `signup` 放行待审批的人。HTTP 接口不变；“拒绝”现在把成员记成 `left`（可重新申请），不再是 `removed`。
+
 ## 2026-12-24 推荐的 AI 工具改走通用工具接口
 
 - 删除 `MATCH_INTERNAL`。`match` 和其他服务一样用 `TOOL_INTERNAL` 提供工具，`core` 不再代为转发。页面接口和工具本身没有变化。

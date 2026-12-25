@@ -32,6 +32,16 @@ const submit = z.object({
 });
 const remove = z.object({ entry_id: Uuid });
 
+/** 项目里还有人在场才展示和参赛；全员退出或被移出的先收起来，放回来就恢复 */
+function shown(state: State, present: ReadonlyMap<string, unknown>) {
+  return Object.entries(state.entries).flatMap(([id, entry]) => {
+    const staying = entry.members.filter((userId) => present.has(userId));
+    if (!staying.length) return [];
+    const owner = staying.includes(entry.owner) ? entry.owner : staying[0]!;
+    return [[id, { ...entry, owner }] as const];
+  });
+}
+
 /** 队伍项目归队里现在的人和最后提交时的人；个人项目归本人 */
 const owns = (entry: Entry, userId: string, teamId: string | undefined) =>
   entry.team_id ? entry.team_id === teamId : entry.owner === userId;
@@ -47,8 +57,8 @@ export const board: ActivityModule<BoardConfig, State> = {
   initialState: () => ({ entries: {} }),
   linksLocked: (state) => Object.keys(state.entries).length > 0,
   provide: {
-    async entries({ state }) {
-      return Object.entries(state.entries)
+    async entries({ state, members }) {
+      return shown(state, await members())
         .sort(([, a], [, b]) => a.title.localeCompare(b.title, "zh-CN"))
         .map(([id, { title, summary, team_name, owner, members }]) => ({
           id,
@@ -121,9 +131,9 @@ export const board: ActivityModule<BoardConfig, State> = {
       },
     };
   },
-  async view({ state, actor, names, upstream }): Promise<BoardData> {
+  async view({ state, actor, names, upstream, members }): Promise<BoardData> {
     const mine = upstream.teams?.find((t) => t.members.includes(actor.userId));
-    const entries = Object.entries(state.entries);
+    const entries = shown(state, await members());
     const cards = await names([...new Set(entries.flatMap(([, entry]) => entry.members))]);
     return {
       by_team: Boolean(upstream.teams),

@@ -42,7 +42,14 @@ type EventRow = typeof events.$inferSelect;
 /** 成员记录归 signup 服务 */
 export type EventSignups = Pick<
   InternalApi<typeof SIGNUP_INTERNAL>,
-  "membership" | "memberships" | "roles" | "counts" | "organizers" | "found" | "drop"
+  | "membership"
+  | "memberships"
+  | "roles"
+  | "counts"
+  | "organizers"
+  | "found"
+  | "drop"
+  | "admitPending"
 >;
 
 const notFound = () => new AppError("not_found", "活动不存在");
@@ -206,6 +213,13 @@ export function createEventService(
     if (id) await objects?.delete([posterKey(eventId, id)]).catch(() => undefined);
   }
 
+  /** 改成直接加入后放行待审批的人。没放成不影响这次修改，主办方还能手动通过 */
+  async function admitPending(eventId: string) {
+    await signups.admitPending({ event_id: eventId }).catch((error: unknown) => {
+      console.warn("待审批的人没有自动放行", error);
+    });
+  }
+
   async function save(tx: Transaction, current: EventRow, edit: EventEdit) {
     const {
       kind,
@@ -312,6 +326,7 @@ export function createEventService(
     async update(userId: string, eventId: string, edit: EventEdit) {
       await requireManager(signups, userId, eventId);
       const row = await db.transaction(async (tx) => save(tx, await lockedRow(tx, eventId), edit));
+      if (edit.join_policy === "open" && row.status === "published") await admitPending(eventId);
       return present(signups, row, userId);
     },
 
@@ -331,7 +346,7 @@ export function createEventService(
       if (!found || found.eventId !== eventId) throw notFound();
       await requireManager(signups, userId, eventId);
       const count = await countsOf(signups, eventId);
-      return db.transaction(async (tx): Promise<OwnedEvent> => {
+      const result = await db.transaction(async (tx): Promise<OwnedEvent> => {
         // 活动行的锁同时挡住对待确认修改的并发读写
         const row = await lockedRow(tx, eventId);
         const [saved] = await tx
@@ -423,6 +438,11 @@ export function createEventService(
           join_policy: edit.join_policy ?? current.join_policy,
         };
       });
+      const applied = action && "id" in action && action.apply;
+      if (applied && result.status === "published" && result.join_policy === "open") {
+        await admitPending(eventId);
+      }
+      return result;
     },
 
     async posterOf(userId: string, eventId: string): Promise<string | null> {

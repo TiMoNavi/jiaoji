@@ -76,6 +76,8 @@ export const SIGNUP_INTERNAL = {
       ),
     }),
   ),
+  /** 报名方式改成直接加入后，放行等审批的人 */
+  admitPending: method(z.object({ event_id: Uuid }), z.object({})),
   /** 按主办方的名单入场：不走审批和名额限制，角色并到已有的上面 */
   admit: method(
     z.object({
