@@ -204,6 +204,7 @@ services:
       PROFILE_SERVICE_URL: ${APP_PROFILE_SERVICE_URL:-}
       IDENTITY_SERVICE_URL: ${APP_IDENTITY_SERVICE_URL:-}
       EVENT_SERVICE_URL: ${APP_EVENT_SERVICE_URL:-}
+      ACTIVITY_SERVICE_URL: ${APP_ACTIVITY_SERVICE_URL:-}
 
   # 活动单独成服务（APP_EVENT_SERVICE_URL=http://event:4008）。要和对话服务一起拆；
   # 广场图片和海报用对象存储的 S3_* 配置。
@@ -234,6 +235,35 @@ services:
       PROFILE_SERVICE_URL: ${APP_PROFILE_SERVICE_URL:-}
     ports: ["127.0.0.1:${EVENT_PORT:-4008}:4008"]
 
+  # 活动板块（日程、签到、组队等）单独成服务（APP_ACTIVITY_SERVICE_URL=http://activity:4010）。
+  # 要和活动、对话服务一起拆。数据库账号见 .env 的 DB_PASSWORD_ACTIVITY。
+  activity:
+    build:
+      context: ..
+      dockerfile: apps/Dockerfile
+      args: { APP: "@jiaoji/activity", APP_DIR: services/activity, APP_ENTRY: src/main.ts }
+    image: jiaoji-activity:dev
+    profiles: [split]
+    restart: on-failure
+    healthcheck: { <<: *app-health, test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4010/readyz"] }
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+    env_file:
+      - path: ./.env
+        required: false
+    environment:
+      DATABASE_URL: ${APP_ACTIVITY_DATABASE_URL:-postgres://jiaoji_activity_app:${DB_PASSWORD_ACTIVITY:-}@postgres:5432/${POSTGRES_DB}}
+      CONTACT_ENCRYPTION_KEY: ""
+      REDIS_URL: redis://redis:6379
+      API_HOST: 0.0.0.0
+      CORE_INTERNAL_URL: http://api:4000
+      IDENTITY_SERVICE_URL: ${APP_IDENTITY_SERVICE_URL:-}
+      EVENT_SERVICE_URL: ${APP_EVENT_SERVICE_URL:-}
+      ACTIVITY_SERVICE_URL: ${APP_ACTIVITY_SERVICE_URL:-}
+      ACTIVITY_CONSUMERS_ENABLED: ${APP_ACTIVITY_CONSUMERS_ENABLED:-1}
+    ports: ["127.0.0.1:${ACTIVITY_PORT:-4010}:4010"]
+
   # 账号单独成服务（APP_IDENTITY_SERVICE_URL=http://identity:4002）。Logto 配置从 .env 读；
   # 前端的 API_ORIGIN 要指到网关。数据库账号见 .env 的 DB_PASSWORD_IDENTITY。
   identity:
@@ -258,6 +288,7 @@ services:
       API_HOST: 0.0.0.0
       CORE_INTERNAL_URL: http://api:4000
       EVENT_SERVICE_URL: ${APP_EVENT_SERVICE_URL:-}
+      ACTIVITY_SERVICE_URL: ${APP_ACTIVITY_SERVICE_URL:-}
     ports: ["127.0.0.1:${IDENTITY_PORT:-4002}:4002"]
 
   # 联系方式单独成服务：
@@ -286,6 +317,7 @@ services:
       CORE_INTERNAL_URL: http://api:4000
       IDENTITY_SERVICE_URL: ${APP_IDENTITY_SERVICE_URL:-}
       EVENT_SERVICE_URL: ${APP_EVENT_SERVICE_URL:-}
+      ACTIVITY_SERVICE_URL: ${APP_ACTIVITY_SERVICE_URL:-}
 
   # 材料单独成服务（APP_MATERIAL_SERVICE_URL=http://material:4004），同样走 split profile。
   # 数据库账号见 .env 的 DB_PASSWORD_MATERIAL。
@@ -311,6 +343,7 @@ services:
       CORE_INTERNAL_URL: http://api:4000
       IDENTITY_SERVICE_URL: ${APP_IDENTITY_SERVICE_URL:-}
       EVENT_SERVICE_URL: ${APP_EVENT_SERVICE_URL:-}
+      ACTIVITY_SERVICE_URL: ${APP_ACTIVITY_SERVICE_URL:-}
       S3_ENDPOINT: http://storage:8333
       S3_UPLOAD_ENDPOINT: http://localhost:${S3_PORT:-9000}
       # 材料服务没有解析器地址起不来，所以这里给默认值；解析要另开 --profile parser
@@ -340,6 +373,7 @@ services:
       CORE_INTERNAL_URL: http://api:4000
       IDENTITY_SERVICE_URL: ${APP_IDENTITY_SERVICE_URL:-}
       EVENT_SERVICE_URL: ${APP_EVENT_SERVICE_URL:-}
+      ACTIVITY_SERVICE_URL: ${APP_ACTIVITY_SERVICE_URL:-}
       PROFILE_SERVICE_URL: ${APP_PROFILE_SERVICE_URL:-}
 
   # 对话单独成服务（APP_AGENT_SERVICE_URL=http://agent:4006）。LibreChat 的 MCP 地址也要指到它：
@@ -368,8 +402,9 @@ services:
       CORE_INTERNAL_URL: http://api:4000
       IDENTITY_SERVICE_URL: ${APP_IDENTITY_SERVICE_URL:-}
       EVENT_SERVICE_URL: ${APP_EVENT_SERVICE_URL:-}
+      ACTIVITY_SERVICE_URL: ${APP_ACTIVITY_SERVICE_URL:-}
       ASSISTANT_SERVICE_URL: ${APP_ASSISTANT_SERVICE_URL:-}
-      TOOL_SERVICE_URLS: ${APP_PROFILE_SERVICE_URL:-},${APP_EVENT_SERVICE_URL:-}
+      TOOL_SERVICE_URLS: ${APP_PROFILE_SERVICE_URL:-},${APP_EVENT_SERVICE_URL:-},${APP_ACTIVITY_SERVICE_URL:-}
     ports: ["127.0.0.1:${AGENT_PORT:-4006}:4006"]
 
   # 助手的配置和能力授权单独成服务（APP_ASSISTANT_SERVICE_URL=http://assistant:4009）。
@@ -395,7 +430,8 @@ services:
       CORE_INTERNAL_URL: http://api:4000
       IDENTITY_SERVICE_URL: ${APP_IDENTITY_SERVICE_URL:-}
       EVENT_SERVICE_URL: ${APP_EVENT_SERVICE_URL:-}
-      TOOL_SERVICE_URLS: ${APP_PROFILE_SERVICE_URL:-},${APP_EVENT_SERVICE_URL:-}
+      ACTIVITY_SERVICE_URL: ${APP_ACTIVITY_SERVICE_URL:-}
+      TOOL_SERVICE_URLS: ${APP_PROFILE_SERVICE_URL:-},${APP_EVENT_SERVICE_URL:-},${APP_ACTIVITY_SERVICE_URL:-}
 
   # 画像单独成服务（APP_PROFILE_SERVICE_URL=http://profile:4007）。要和联系方式、材料、对话服务
   # 一起拆开部署。数据库账号见 .env 的 DB_PASSWORD_PROFILE。
@@ -422,6 +458,7 @@ services:
       CORE_INTERNAL_URL: http://api:4000
       IDENTITY_SERVICE_URL: ${APP_IDENTITY_SERVICE_URL:-}
       EVENT_SERVICE_URL: ${APP_EVENT_SERVICE_URL:-}
+      ACTIVITY_SERVICE_URL: ${APP_ACTIVITY_SERVICE_URL:-}
       AGENT_SERVICE_URL: ${APP_AGENT_SERVICE_URL:-}
       CONTACT_SERVICE_URL: ${APP_CONTACT_SERVICE_URL:-}
       MATERIAL_SERVICE_URL: ${APP_MATERIAL_SERVICE_URL:-}
@@ -449,6 +486,7 @@ services:
       UPSTREAM_PROFILE: ${APP_PROFILE_SERVICE_URL:-}
       UPSTREAM_IDENTITY: ${APP_IDENTITY_SERVICE_URL:-}
       UPSTREAM_EVENT: ${APP_EVENT_SERVICE_URL:-}
+      UPSTREAM_ACTIVITY: ${APP_ACTIVITY_SERVICE_URL:-}
     ports: ["127.0.0.1:${GATEWAY_PORT:-4200}:4200"]
 
   worker:

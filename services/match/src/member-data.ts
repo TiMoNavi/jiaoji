@@ -12,6 +12,7 @@
 import { canCite, filterProfile, usableFor } from "@jiaoji/policy";
 import type {
   AgeBand,
+  ACTIVITY_INTERNAL,
   EVENT_INTERNAL,
   IDENTITY_INTERNAL,
   InternalApi,
@@ -24,7 +25,9 @@ import type { CardFact, MatchCard } from "./types";
 
 export interface MatchSources {
   identity: Pick<InternalApi<typeof IDENTITY_INTERNAL>, "cards" | "matchConsented">;
-  events: Pick<InternalApi<typeof EVENT_INTERNAL>, "activeMembers" | "pool" | "projects">;
+  events: Pick<InternalApi<typeof EVENT_INTERNAL>, "activeMembers">;
+  /** 项目和分组范围归活动板块服务 */
+  activities: InternalApi<typeof ACTIVITY_INTERNAL>;
   profiles: InternalApi<typeof PROFILE_INTERNAL>;
 }
 
@@ -40,7 +43,8 @@ interface Person {
 const asAgeBand = (value: string): AgeBand =>
   value === "under14" || value === "14to17" || value === "adult" ? value : "unknown";
 
-export function createMatchData({ identity, events, profiles }: MatchSources): MatchData {
+export function createMatchData(sources: MatchSources): MatchData {
+  const { identity, events, activities, profiles } = sources;
   /** 本场的有效成员；读者自己不是有效成员时返回 null */
   async function activeMembers(eventId: string, viewerId: string): Promise<string[] | null> {
     const { ids } = await events.activeMembers({ event_id: eventId });
@@ -84,7 +88,7 @@ export function createMatchData({ identity, events, profiles }: MatchSources): M
    */
   async function projectsOf(eventId: string): Promise<Map<string, CardFact[]>> {
     const byPerson = new Map<string, CardFact[]>();
-    for (const item of (await events.projects({ event_id: eventId })).items) {
+    for (const item of (await activities.projects({ event_id: eventId })).items) {
       const by = item.members.length > 1 ? `${item.members.length} 人一起做` : "一个人做";
       const fact: CardFact = {
         id: `p_${item.id}`,
@@ -167,7 +171,7 @@ export function createMatchData({ identity, events, profiles }: MatchSources): M
         ? withProjects({ userId: viewerId, eventId, facts: mine }, await projectsOf(eventId))
         : null;
     },
-    pool: async (eventId, scope) => (await events.pool({ event_id: eventId, scope })).ids,
+    pool: async (eventId, scope) => (await activities.pool({ event_id: eventId, scope })).ids,
     async profile(eventId, viewerId, userId, view = "full") {
       const ids = await activeMembers(eventId, viewerId);
       if (!ids?.includes(userId)) return null;

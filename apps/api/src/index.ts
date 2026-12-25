@@ -19,6 +19,7 @@ import {
   CONTACT_INTERNAL,
   MATERIAL_INTERNAL,
   EVENT_INTERNAL,
+  ACTIVITY_INTERNAL,
   IDENTITY_INTERNAL,
   MATCH_INTERNAL,
   PROFILE_INTERNAL,
@@ -26,6 +27,7 @@ import {
 import { cardReader, identityDirectory, remoteSession } from "@jiaoji/server";
 import { createIdentityApi } from "@jiaoji/identity/account/public";
 import { createEventApi, createEventService } from "./local/events";
+import { createActivityApi, createActivityModule } from "./local/activity";
 import { createApp, serveService } from "@jiaoji/server";
 import { createInterviewAvatar } from "./me/interview-avatar";
 import { createAgentRuntime } from "@jiaoji/agent";
@@ -153,6 +155,25 @@ const eventApi =
 if (eventApi && (events || remoteEvents)) {
   identity?.onInvite((userId, code) => eventApi.join({ user_id: userId, code }));
 }
+// 活动板块单独部署时，本进程不开它的接口，它的工具和读接口经内部接口取
+const remoteActivity = process.env.ACTIVITY_SERVICE_URL
+  ? internalClient("activity", ACTIVITY_INTERNAL, {
+      url: process.env.ACTIVITY_SERVICE_URL,
+      token: requireInternalToken(internalToken),
+    })
+  : undefined;
+const activity =
+  db && identity && eventApi && !remoteActivity && process.env.AUTH_PUBLIC_ORIGIN
+    ? createActivityModule(
+        db,
+        identity.authenticate,
+        new URL(process.env.AUTH_PUBLIC_ORIGIN).origin,
+        { events: eventApi, cards },
+      )
+    : undefined;
+if (activity) tools.push(...activity.tools);
+const activityApi =
+  remoteActivity ?? (db && eventApi ? createActivityApi(db, eventApi) : undefined);
 // 联系方式单独部署时（contact-service.ts），本进程经内部接口用它，不需要解密密钥。
 const remoteContacts = process.env.CONTACT_SERVICE_URL
   ? internalClient("contact", CONTACT_INTERNAL, {
@@ -241,7 +262,7 @@ const match = remoteMatch
   ? undefined
   : await createMatchRuntime(process.env, identity?.authenticate, {
       ...(db && !process.env.MATCH_SEED_FILE
-        ? { data: createDbMatchData(db, remoteProfile, identityApi, remoteEvents) }
+        ? { data: createDbMatchData(db, remoteProfile, identityApi, remoteEvents, activityApi) }
         : {}),
       resolveEvent: async (owner) =>
         (await eventApi?.matchEvent({ user_id: owner.userId }))?.event_id ?? undefined,
@@ -254,6 +275,7 @@ if (remoteMatch) tools.push(...remoteMatchTools(remoteMatch));
 const toolUrls = [
   remoteProfile && process.env.PROFILE_SERVICE_URL,
   remoteEvents && process.env.EVENT_SERVICE_URL,
+  remoteActivity && process.env.ACTIVITY_SERVICE_URL,
 ].filter((url): url is string => Boolean(url));
 const remoteOwnTools = toolUrls.length
   ? remoteTools(
@@ -299,6 +321,7 @@ const remote: Partial<Record<ServiceName, unknown>> = {
   assistant: remoteAssistant,
   profile: remoteProfile,
   event: remoteEvents,
+  activity: remoteActivity,
 };
 const enabled = (name: ServiceName) => selected(name) && !remote[name];
 const when = <T>(service: ServiceName, value: T): T[] => (enabled(service) ? [value] : []);
@@ -306,6 +329,7 @@ const when = <T>(service: ServiceName, value: T): T[] => (enabled(service) ? [va
 const { app } = createApp([
   ...(identity ? when("identity", identity.register) : []),
   ...(events ? when("event", events.register) : []),
+  ...(activity ? when("activity", activity.register) : []),
   ...(me ? when("me", me.register) : []),
   ...(avatar ? when("me", avatar.register) : []),
   ...(profile ? when("profile", profile.register) : []),
@@ -341,6 +365,10 @@ if (db && internalToken) {
   if (!remoteEvents) {
     const handler = internalHandler(EVENT_INTERNAL, eventApi!, internalToken);
     app.post("/internal/event/:method", (c) => handler(c.req.param("method"), c.req.raw));
+  }
+  if (!remoteActivity && activityApi) {
+    const handler = internalHandler(ACTIVITY_INTERNAL, activityApi, internalToken);
+    app.post("/internal/activity/:method", (c) => handler(c.req.param("method"), c.req.raw));
   }
   if (!remoteProfile) {
     const profileApi = internalHandler(

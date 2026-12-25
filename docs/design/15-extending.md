@@ -41,11 +41,11 @@
 
 ## 新增一个服务
 
-例如以后把活动玩法做成 `activity` 服务：
+例如以后做附件的 `file` 服务：
 
-1. `services/activity/`：`package.json`、`tsconfig.json`、`src/main.ts`，有表就加 `src/db.ts`（`pgSchema("activity")`）。
-2. `packages/db/src/roles.ts` 的 `SERVICE_ROLES` 加一项；第一个迁移由 `pnpm db:generate activity` 生成（要包含 `CREATE SCHEMA`）。
-3. `packages/schema/src/internal/activity.ts` 加契约并在 `internal/index.ts` 导出。
+1. `services/file/`：`package.json`、`tsconfig.json`、`src/main.ts`，有表就加 `src/db.ts`（`pgSchema("file")`）。
+2. `packages/db/src/roles.ts` 的 `SERVICE_ROLES` 加一项；第一个迁移由 `pnpm db:generate file` 生成（要包含 `CREATE SCHEMA`）。
+3. `packages/schema/src/internal/file.ts` 加契约并在 `internal/index.ts` 导出。
 4. `apps/gateway/src/routes.ts` 加服务名和路径前缀。
 5. `infra/compose.yaml` 加服务；`.github/workflows/ci.yml` 的镜像构建和启动检查加上它。
 6. 有 AI 工具就把它的内网地址加进 `TOOL_SERVICE_URLS`。
@@ -53,6 +53,8 @@
 漏了哪一步，`apps/api/test/service-wiring.test.ts` 和 `architecture.test.ts` 会失败并指出是哪一项。`scripts/e2e/run.mjs` 需要手动加上新服务。
 
 单进程部署（`apps/api`）是另一处装配：新服务如果也要能在单进程里跑，在 `apps/api/src/local/` 里接上。只独立部署的新服务可以不接。
+
+**把表从一个服务搬到另一个**（`activity` 从 `event` 拆出时的做法）：接收方的第一个迁移发现旧表还在就 `ALTER TABLE … SET SCHEMA` 连数据搬过来，否则新建；原服务的迁移只删空表，里面还有数据就报错停下。两边分库时要先手工搬数据。
 
 ## 把一个服务分到独立的数据库
 

@@ -1,12 +1,14 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- 测试里直接读 JSON 响应 */
 import { eraseEventContent } from "@jiaoji/event/public";
-import { activities, activityActions } from "@jiaoji/event/db";
+import { activities, activityActions } from "@jiaoji/activity/db";
+import { eraseActivityData } from "@jiaoji/activity/public";
 import { users } from "@jiaoji/identity/db";
 import type { Db } from "@jiaoji/db";
 import { createTestDb } from "@jiaoji/db/testing";
 import { createApp } from "@jiaoji/server";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createActivityModule } from "../src/local/activity";
 import { createEventModule } from "../src/local/events";
 
 const origin = "https://jiaoji.test";
@@ -67,7 +69,10 @@ describe("活动功能模块：日程和签到", { timeout: 30_000 }, () => {
     const events = createEventModule(db, async (r) => r.headers.get("X-Test-User"), origin, {
       clock: () => now,
     });
-    app = createApp([events.register]).app;
+    const activity = createActivityModule(db, async (r) => r.headers.get("X-Test-User"), origin, {
+      clock: () => now,
+    });
+    app = createApp([events.register, activity.register]).app;
     [host, ming, outsider] = [await user("主办"), await user("小明"), await user("路人")];
     const event = await ok(
       call(host, "POST", "/events", {
@@ -222,6 +227,7 @@ describe("活动功能模块：日程和签到", { timeout: 30_000 }, () => {
     // 队长退出由下一位接任；注销后名字从队伍和项目里消失
     const left = await ok(act(ming, teams.id, "leave", { team_id: teamId }));
     expect(left.data.teams[0].leader_id).toBe(hong);
+    await eraseActivityData(db, hong);
     await eraseEventContent(db, null, hong);
     const after = await ok(call(host, "GET", base()));
     expect(after.items.find((i: any) => i.id === teams.id).data.teams).toEqual([]);
@@ -285,6 +291,7 @@ describe("活动功能模块：日程和签到", { timeout: 30_000 }, () => {
     ]);
     expect((await give(judge, first.id, 10)).status).toBe(409);
 
+    await eraseActivityData(db, judge);
     await eraseEventContent(db, null, judge);
     const after = await ok(call(host, "GET", base()));
     expect(JSON.stringify(after.items)).not.toContain(judge);
@@ -345,6 +352,7 @@ describe("活动功能模块：日程和签到", { timeout: 30_000 }, () => {
     const again = await ok(act(host, raffle.id, "draw", { prize_id: prize }));
     expect(again.data.winners).toMatchObject([{ user_id: fei }]);
 
+    await eraseActivityData(db, fei);
     await eraseEventContent(db, null, fei);
     const after = await ok(call(host, "GET", base()));
     expect(JSON.stringify(after.items)).not.toContain(fei);
@@ -357,6 +365,7 @@ describe("活动功能模块：日程和签到", { timeout: 30_000 }, () => {
     const { token } = await ok(call(host, "GET", `${base()}/${first.id}/code`));
     expect((await act(ming, first.id, "scan", { token })).status).toBe(409);
 
+    await eraseActivityData(db, ming);
     await eraseEventContent(db, null, ming);
     const stored = JSON.stringify([
       await db.select().from(activities),

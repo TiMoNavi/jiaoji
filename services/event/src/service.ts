@@ -586,6 +586,9 @@ export function createEventService(
         await tx.delete(eventProfiles).where(eq(eventProfiles.eventId, eventId));
         await tx.delete(eventMembers).where(eq(eventMembers.eventId, eventId));
         await tx.delete(events).where(eq(events.id, eventId));
+        await tx
+          .insert(outbox)
+          .values(outboxMessage("event.deleted", eventId, { event_id: eventId }));
         return row.settings.poster_id;
       });
       await dropPoster(eventId, poster);

@@ -4,6 +4,7 @@
  * 会话和曝光计数都在 Redis 里，可以多开实例。
  */
 import {
+  ACTIVITY_INTERNAL,
   EVENT_INTERNAL,
   IDENTITY_INTERNAL,
   MATCH_INTERNAL,
@@ -27,14 +28,22 @@ export interface CoreConnection {
   profileUrl?: string;
   /** 活动单独部署时的地址；没填就问 core */
   eventUrl?: string;
+  /** 活动板块单独部署时的地址；没填就问 core */
+  activityUrl?: string;
   fetch?: typeof fetch;
 }
 
 export function coreSources(connection: CoreConnection) {
   const { coreUrl: url, identityUrl = url, token, fetch, profileUrl, eventUrl } = connection;
+  const { activityUrl } = connection;
   return {
     identity: internalClient("identity", IDENTITY_INTERNAL, { url: identityUrl, token, fetch }),
     events: internalClient("event", EVENT_INTERNAL, { url: eventUrl || url, token, fetch }),
+    activities: internalClient("activity", ACTIVITY_INTERNAL, {
+      url: activityUrl || url,
+      token,
+      fetch,
+    }),
     profiles: internalClient("profile", PROFILE_INTERNAL, {
       url: profileUrl || url,
       token,
@@ -68,6 +77,7 @@ async function main(env = process.env) {
     token: requireInternalToken(env.INTERNAL_SERVICE_TOKEN),
     profileUrl: env.PROFILE_SERVICE_URL,
     eventUrl: env.EVENT_SERVICE_URL,
+    activityUrl: env.ACTIVITY_SERVICE_URL,
   };
   required("DEEPSEEK_API_KEY");
   required("REDIS_URL");

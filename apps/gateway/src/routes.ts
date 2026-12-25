@@ -8,11 +8,13 @@ export const SERVICES = [
   "match",
   "agent",
   "assistant",
+  "activity",
 ] as const;
 export type Service = (typeof SERVICES)[number];
 
 /** 同一个前缀下只有一部分归某个服务时，按整条路径匹配；优先于前缀 */
 const PATTERNS: ReadonlyArray<readonly [RegExp, Service]> = [
+  [/^\/events\/[^/]+\/activities(\/|$)/, "activity"],
   // /me/profile 本身（撤下发布）仍归拼页面的 core
   [/^\/me\/profile\/.+/, "profile"],
   [/^\/profiles\/[^/]+\/page$/, "profile"],

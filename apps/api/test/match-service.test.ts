@@ -4,11 +4,13 @@
  */
 import { randomUUID } from "node:crypto";
 import { conversations, messages } from "@jiaoji/agent/db";
-import { activities, eventMembers, events } from "@jiaoji/event/db";
+import { activities } from "@jiaoji/activity/db";
+import { eventMembers, events } from "@jiaoji/event/db";
 import { users } from "@jiaoji/identity/db";
 import { type Db } from "@jiaoji/db";
 import { createTestDb } from "@jiaoji/db/testing";
 import {
+  ACTIVITY_INTERNAL,
   EMPTY_EVENT_INFO,
   EVENT_INTERNAL,
   IDENTITY_INTERNAL,
@@ -21,6 +23,7 @@ import { Hono } from "hono";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createIdentityApi } from "@jiaoji/identity/account/public";
 import { createApp } from "@jiaoji/server";
+import { createActivityApi } from "../src/local/activity";
 import { createEventApi } from "../src/local/events";
 import { createMatchData } from "@jiaoji/match/member-data";
 import { MemorySessions, createMatchService } from "@jiaoji/match/service";
@@ -109,6 +112,7 @@ describe("推荐服务单独部署", () => {
       ),
       event: internalHandler(EVENT_INTERNAL, createEventApi(db), token),
       profile: internalHandler(PROFILE_INTERNAL, createProfileApi(db), token),
+      activity: internalHandler(ACTIVITY_INTERNAL, createActivityApi(db), token),
     };
     for (const [name, handle] of Object.entries(apis)) {
       coreApp.post(`/internal/${name}/:method`, (c) => handle(c.req.param("method"), c.req.raw));

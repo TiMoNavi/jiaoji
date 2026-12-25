@@ -33,6 +33,7 @@ const ports = {
   profile: 14007,
   event: 14008,
   assistant: 14009,
+  activity: 14010,
   gateway: 14200,
   oidc: 14400,
 };
@@ -50,7 +51,16 @@ const contactKey = secret();
 const client = { id: "jiaoji-e2e", secret: secret() };
 
 const split = process.env.E2E_SPLIT_DATABASES === "1";
-const serviceNames = ["identity", "event", "material", "contact", "profile", "agent", "assistant"];
+const serviceNames = [
+  "identity",
+  "event",
+  "material",
+  "contact",
+  "profile",
+  "agent",
+  "assistant",
+  "activity",
+];
 /** 某个服务的库：共用时就是那一个，分库时库名加服务名 */
 const databaseOf = (name) => {
   if (!split || !serviceNames.includes(name)) return databaseUrl;
@@ -77,6 +87,8 @@ const identityLogin = serviceLogin("jiaoji_identity");
 // 账号单独部署：其余进程都向它认人
 shared.IDENTITY_SERVICE_URL = `http://127.0.0.1:${ports.identity}`;
 const eventLogin = serviceLogin("jiaoji_event");
+const activityLogin = serviceLogin("jiaoji_activity");
+shared.ACTIVITY_SERVICE_URL = `http://127.0.0.1:${ports.activity}`;
 const coreLogin = serviceLogin("jiaoji_core");
 shared.EVENT_SERVICE_URL = `http://127.0.0.1:${ports.event}`;
 const mcpKey = secret();
@@ -236,6 +248,13 @@ async function scenario(sqlOf) {
   const posts = await bob.request(`/api/events/${event.data.id}/posts`, { expect: 200 });
   assert(posts.data.items?.length === 1, "广场里应该有一条帖子", posts.data);
   step("活动服务：广场发帖、成员可读（名片来自账号服务）");
+
+  // 板块归 activity 服务：身份和名单经内部接口问活动服务
+  const activitiesPath = `/api/events/${event.data.id}/activities`;
+  await alice.request(activitiesPath, { method: "POST", body: { kind: "team" }, expect: 201 });
+  await bob.request(activitiesPath, { method: "POST", body: { kind: "team" }, expect: 403 });
+  await bob.request(activitiesPath, { expect: 200 });
+  step("活动板块服务：主办方开组队板块，成员可读");
 
   // 画像服务自己的接口经网关到它；进场资料在 core 收下后经内部接口存进画像服务
   const draft = await alice.request("/api/me/profile/draft", { expect: 200 });
@@ -434,6 +453,7 @@ async function main() {
     profileLogin,
     identityLogin,
     eventLogin,
+    activityLogin,
     coreLogin,
   ]) {
     await sql.unsafe(`DO $$ BEGIN
@@ -489,6 +509,12 @@ async function main() {
       AGENT_SERVICE_URL: `http://127.0.0.1:${ports.agent}`,
       PROFILE_SERVICE_URL: `http://127.0.0.1:${ports.profile}`,
     });
+    start("activity", "services/activity", "src/main.ts", {
+      DATABASE_URL: activityLogin.url,
+      ACTIVITY_PORT: String(ports.activity),
+      CORE_INTERNAL_URL: `http://127.0.0.1:${ports.core}`,
+      ACTIVITY_CONSUMERS_ENABLED: "1",
+    });
     // 解析器和对象存储给的是空地址：这里只验证接线和账号权限，不传文件
     start("material", "services/material", "src/main.ts", {
       DATABASE_URL: materialLogin.url,
@@ -523,7 +549,9 @@ async function main() {
       DATABASE_URL: agentLogin.url,
       AGENT_PORT: String(ports.agent),
       CORE_INTERNAL_URL: `http://127.0.0.1:${ports.core}`,
-      TOOL_SERVICE_URLS: `http://127.0.0.1:${ports.profile},http://127.0.0.1:${ports.event}`,
+      TOOL_SERVICE_URLS: [ports.profile, ports.event, ports.activity]
+        .map((port) => `http://127.0.0.1:${port}`)
+        .join(","),
       ASSISTANT_SERVICE_URL: `http://127.0.0.1:${ports.assistant}`,
       LIBRECHAT_URL: "http://127.0.0.1:9",
       LIBRECHAT_API_KEY: "e2e",
@@ -534,7 +562,9 @@ async function main() {
       DATABASE_URL: assistantLogin.url,
       ASSISTANT_PORT: String(ports.assistant),
       CORE_INTERNAL_URL: `http://127.0.0.1:${ports.core}`,
-      TOOL_SERVICE_URLS: `http://127.0.0.1:${ports.profile},http://127.0.0.1:${ports.event}`,
+      TOOL_SERVICE_URLS: [ports.profile, ports.event, ports.activity]
+        .map((port) => `http://127.0.0.1:${port}`)
+        .join(","),
     });
     start("gateway", "apps/gateway", "src/index.ts", {
       GATEWAY_PORT: String(ports.gateway),
@@ -547,6 +577,7 @@ async function main() {
       UPSTREAM_PROFILE: `http://127.0.0.1:${ports.profile}`,
       UPSTREAM_IDENTITY: `http://127.0.0.1:${ports.identity}`,
       UPSTREAM_EVENT: `http://127.0.0.1:${ports.event}`,
+      UPSTREAM_ACTIVITY: `http://127.0.0.1:${ports.activity}`,
     });
     start("worker", "apps/worker", "src/index.ts", {
       DATABASE_URL: databaseUrl,
@@ -590,6 +621,10 @@ async function main() {
     });
     await until("event 就绪", async () => {
       const response = await fetch(`http://127.0.0.1:${ports.event}/api/health`);
+      return response.ok;
+    });
+    await until("activity 就绪", async () => {
+      const response = await fetch(`http://127.0.0.1:${ports.activity}/api/health`);
       return response.ok;
     });
     await until("网关就绪", async () => (await fetch(`${gateway}/api/health`)).ok);

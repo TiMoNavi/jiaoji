@@ -12,6 +12,7 @@ export const PROFILE_ROLE = "jiaoji_profile";
 export const IDENTITY_ROLE = "jiaoji_identity";
 export const EVENT_ROLE = "jiaoji_event";
 export const ASSISTANT_ROLE = "jiaoji_assistant";
+export const ACTIVITY_ROLE = "jiaoji_activity";
 /** 所有服务都拆开后的 core：只做页面拼装，一张业务表都读不到 */
 export const CORE_ROLE = "jiaoji_core";
 /** 单进程或几个服务同进程时可用：除了联系方式什么都能读写 */
@@ -35,6 +36,7 @@ export const SERVICE_ROLES = [
   { role: IDENTITY_ROLE, schema: "identity", emits: true },
   { role: EVENT_ROLE, schema: "event", emits: true },
   { role: ASSISTANT_ROLE, schema: "assistant", emits: false },
+  { role: ACTIVITY_ROLE, schema: "activity", emits: false },
 ] as const;
 
 const createRole = (role: string) => `DO $$ BEGIN

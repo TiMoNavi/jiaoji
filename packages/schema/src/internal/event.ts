@@ -2,6 +2,7 @@
 import { z } from "zod";
 import { Uuid } from "../common";
 import { EventContext } from "../lens";
+import { ActivityOrganizerOutput } from "../mcp/activity";
 import { method, query } from "./common";
 
 export const EVENT_INTERNAL = {
@@ -14,26 +15,28 @@ export const EVENT_INTERNAL = {
     z.object({ event_id: Uuid, user_id: Uuid }),
     z.object({ role: z.enum(["organizer", "member"]).nullable() }),
   ),
-  /** 找人时限定范围：已签到的人、还没有队伍的人。活动没开对应的板块时 ids 为 null */
-  pool: query(
-    z.object({ event_id: Uuid, scope: z.enum(["checked_in", "no_team"]) }),
-    z.object({ ids: z.array(Uuid).nullable() }),
-  ),
-  /** 本场项目看板上的项目，推荐时当作依据 */
-  projects: query(
-    z.object({ event_id: Uuid }),
+  /** 活动板块用：这个人在本场能做什么。不在本场为 null；创建者在草稿阶段也算 */
+  standing: query(
+    z.object({ event_id: Uuid, user_id: Uuid }),
     z.object({
-      items: z.array(
-        z.object({
-          id: Uuid,
-          title: z.string(),
-          summary: z.string(),
-          team_name: z.string().nullable(),
-          members: z.array(Uuid),
-        }),
-      ),
+      standing: z
+        .object({
+          role: z.enum(["organizer", "member"]),
+          participant: z.boolean(),
+          onsite: z.boolean(),
+        })
+        .nullable(),
     }),
   ),
+  /** 本场已入场的人和他们的身份（organizer 是创建者） */
+  roster: query(
+    z.object({ event_id: Uuid }),
+    z.object({
+      members: z.array(z.object({ id: Uuid, role: z.enum(["organizer", "member"]) })),
+    }),
+  ),
+  /** 主办方信息，按提问的人裁剪 */
+  hosts: query(z.object({ user_id: Uuid, event_id: Uuid }), ActivityOrganizerOutput),
   /** 找人默认用哪一场 */
   matchEvent: query(z.object({ user_id: Uuid }), z.object({ event_id: Uuid.nullable() })),
   context: query(z.object({ event_id: Uuid }), z.object({ context: EventContext.nullable() })),

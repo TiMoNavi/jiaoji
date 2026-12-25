@@ -2,6 +2,7 @@
 export { method, query, type InternalApi, type InternalContract } from "./common";
 export * from "./identity";
 export * from "./event";
+export * from "./activity";
 export * from "./profile";
 export * from "./match";
 export * from "./contact";

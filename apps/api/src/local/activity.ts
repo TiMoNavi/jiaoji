@@ -1,0 +1,28 @@
+/** 单进程部署时的活动板块装配。独立部署的 activity 服务只能传远程客户端。 */
+import { createActivityModule as createModule } from "@jiaoji/activity";
+import { createActivityApi as createApi } from "@jiaoji/activity/public";
+import type { Db } from "@jiaoji/db";
+import { createEventApi } from "./events";
+import { localCards } from "./identity";
+
+type ModuleOptions = Parameters<typeof createModule>[3];
+
+export function createActivityModule(
+  db: Db,
+  authenticate: Parameters<typeof createModule>[1],
+  origin: string,
+  options: Partial<ModuleOptions> = {},
+) {
+  return createModule(db, authenticate, origin, {
+    ...options,
+    events: options.events ?? createEventApi(db),
+    cards: options.cards ?? localCards(db),
+  });
+}
+
+export function createActivityApi(
+  db: Db,
+  events: Parameters<typeof createApi>[1] = createEventApi(db),
+) {
+  return createApi(db, events);
+}

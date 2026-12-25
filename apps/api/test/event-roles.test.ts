@@ -5,6 +5,7 @@ import { createTestDb } from "@jiaoji/db/testing";
 import { createApp } from "@jiaoji/server";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createActivityModule } from "../src/local/activity";
 import { createEventModule } from "../src/local/events";
 
 const origin = "https://jiaoji.test";
@@ -50,7 +51,10 @@ describe("活动里的多种身份", { timeout: 30_000 }, () => {
     const events = createEventModule(db, async (r) => r.headers.get("X-Test-User"), origin, {
       clock: () => new Date("2027-03-19T10:00:00+08:00"),
     });
-    app = createApp([events.register]).app;
+    const activity = createActivityModule(db, async (r) => r.headers.get("X-Test-User"), origin, {
+      clock: () => new Date("2027-03-19T10:00:00+08:00"),
+    });
+    app = createApp([events.register, activity.register]).app;
     [owner, admin, staff, guest] = [
       await user("老师"),
       await user("班长"),

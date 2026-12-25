@@ -8,6 +8,7 @@ import type { Redis } from "ioredis";
 import { eraseIdentity, isDeleting } from "@jiaoji/identity/account/public";
 import { eraseConversations } from "@jiaoji/agent/public";
 import { eraseContacts } from "@jiaoji/contact/public";
+import { eraseActivityData, removeEventActivities } from "@jiaoji/activity/public";
 import { eraseEventContent } from "@jiaoji/event/public";
 import { eraseMaterials } from "@jiaoji/material/public";
 import { eraseProfile } from "@jiaoji/profile/public";
@@ -26,6 +27,7 @@ export function erasers({ materials, objects }: ErasureStorage) {
     "profile-erase": eraseProfile,
     "contact-erase": eraseContacts,
     "agent-erase": eraseConversations,
+    "activity-erase": eraseActivityData,
     "event-erase": (tx: EventTx, userId: string) => eraseEventContent(tx, objects, userId),
     "material-erase": (tx: EventTx, userId: string) =>
       eraseMaterials(
@@ -69,6 +71,13 @@ export function createErasureConsumers(
             : await isDeleting(tx, payload.user_id);
           if (confirmed) await erase(tx, payload.user_id);
         },
+        ...(name === "activity-erase"
+          ? {
+              "event.deleted": async ({ payload }, tx) => {
+                await removeEventActivities(tx, payload.event_id);
+              },
+            }
+          : {}),
       },
     }),
   );
