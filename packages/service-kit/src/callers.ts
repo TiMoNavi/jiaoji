@@ -27,6 +27,7 @@ export const SERVICE_CALLS = {
   onboarding: ["identity"],
   profile: ["agent", "contact", "event", "identity", "material", "signup"],
   roster: ["event", "identity", "onboarding", "signup"],
+  share: ["event", "identity", "signup"],
   signup: ["event", "identity", "profile"],
 } as const satisfies Record<string, readonly string[]>;
 

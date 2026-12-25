@@ -279,3 +279,6 @@ export function missingForPublish(info: EventInfo): string[] {
   if (!info.location) missing.push("地点");
   return missing;
 }
+
+/** 海报在对象存储里的位置。分享服务写入和读取，活动服务删草稿时清掉 */
+export const posterKey = (eventId: string, posterId: string) => `posters/${eventId}/${posterId}`;

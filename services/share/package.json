@@ -1,0 +1,28 @@
+{
+  "name": "@jiaoji/share",
+  "version": "0.1.0",
+  "private": true,
+  "description": "活动分享：邀请页、活动海报。没有自己的数据库。",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./*": "./src/*.ts"
+  },
+  "scripts": {
+    "dev": "tsx watch src/main.ts",
+    "start": "tsx src/main.ts",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@jiaoji/policy": "workspace:*",
+    "@jiaoji/schema": "workspace:*",
+    "@jiaoji/server": "workspace:*",
+    "@jiaoji/service-kit": "workspace:*",
+    "hono": "^4.13.24",
+    "zod": "~4.6.7"
+  },
+  "devDependencies": {
+    "tsx": "^4.23.15",
+    "typescript": "~6.0.3"
+  }
+}

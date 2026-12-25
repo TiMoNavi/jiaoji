@@ -47,6 +47,12 @@ export function createEventApi(
   return {
     gates: async (input) => ({ events: await service.gates(input) }),
     brief: async (input) => ({ event: await service.brief(input) }),
+    invite: async ({ code }) => ({ invite: await service.invite(code) }),
+    poster: async ({ user_id, event_id }) => ({
+      poster_id: await service.posterOf(user_id, event_id),
+    }),
+    setPoster: ({ user_id, event_id, poster_id }) =>
+      service.setPoster(user_id, event_id, poster_id),
     hosts: ({ user_id, event_id }) => service.hosts(user_id, event_id),
     context: async ({ event_id }) => ({ context: await service.context(event_id) }),
   };

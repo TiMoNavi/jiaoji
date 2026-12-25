@@ -96,7 +96,7 @@ describe("网关", () => {
       UPSTREAM_EVENT: "http://event:4002/",
     });
     expect(upstreamFor("/api/events/1", upstreams)).toBe("http://event:4002");
-    expect(upstreamFor("/api/invites/abc", upstreams)).toBe("http://event:4002");
+    expect(upstreamFor("/api/invites/abc", upstreams)).toBe("http://core:4000");
     expect(upstreamFor("/api/events-export", upstreams)).toBe("http://core:4000");
     expect(upstreamFor("/api/me", upstreams)).toBe("http://core:4000");
   });
@@ -107,7 +107,7 @@ describe("画像服务的路由", () => {
   it("报名和成员的路径转给 signup，活动本身和邀请页仍归 event", () => {
     const upstreams = {
       core: "http://core",
-      services: { event: "http://event", signup: "http://signup" },
+      services: { event: "http://event", signup: "http://signup", share: "http://share" },
     };
     for (const path of [
       "/api/events/1/leave",
@@ -118,8 +118,9 @@ describe("画像服务的路由", () => {
     ]) {
       expect(upstreamFor(path, upstreams)).toBe("http://signup");
     }
-    for (const path of ["/api/events/1", "/api/invites/abc", "/api/invites/abc/poster/2"]) {
-      expect(upstreamFor(path, upstreams)).toBe("http://event");
+    expect(upstreamFor("/api/events/1", upstreams)).toBe("http://event");
+    for (const path of ["/api/invites/abc", "/api/invites/abc/poster/2", "/api/events/1/poster"]) {
+      expect(upstreamFor(path, upstreams)).toBe("http://share");
     }
   });
 

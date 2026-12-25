@@ -11,3 +11,4 @@ export * from "./serve";
 export * from "./storage";
 export * from "./tool";
 export * from "./tool-types";
+export * from "./image";

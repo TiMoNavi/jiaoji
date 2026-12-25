@@ -8,11 +8,11 @@ import { memberCan, registrationState, type EventPermission } from "@jiaoji/poli
 import type { Db } from "@jiaoji/db";
 import {
   EMPTY_EVENT_INFO,
-  type EventDuty,
   EventContext,
   EventInfo,
   INVITE_CODE_ALPHABET,
   INVITE_CODE_LENGTH,
+  posterKey,
   InviteCode,
   missingForPublish,
   outboxMessage,
@@ -30,7 +30,6 @@ import type {
   MyEvents,
   OwnedEvent,
   PeopleVisibility,
-  PublicEvent,
 } from "@jiaoji/schema";
 import { and, desc, eq, inArray } from "drizzle-orm";
 import { isDeepStrictEqual } from "node:util";
@@ -202,7 +201,7 @@ export function createEventService(
   signups: EventSignups,
   cardsOf: CardReader,
 ) {
-  const posterKey = (eventId: string, id: string) => `posters/${eventId}/${id}`;
+  /** 删草稿时顺手把海报图清掉 */
   async function dropPoster(eventId: string, id?: string) {
     if (id) await objects?.delete([posterKey(eventId, id)]).catch(() => undefined);
   }
@@ -426,45 +425,26 @@ export function createEventService(
       });
     },
 
-    async replacePoster(
-      userId: string,
-      eventId: string,
-      image?: { bytes: Uint8Array; contentType: string },
-    ) {
-      if (!objects) throw new AppError("unavailable", "图片存储暂不可用");
-      const posterId = image ? randomUUID() : undefined;
-      if (image && posterId) {
-        await this.get(userId, eventId);
-        await objects.put(posterKey(eventId, posterId), image.bytes, image.contentType);
-      }
-      await requireManager(signups, userId, eventId);
-      const result = await db
-        .transaction(async (tx) => {
-          const current = await lockedRow(tx, eventId);
-          const [next] = await tx
-            .update(events)
-            .set({ settings: { ...current.settings, poster_id: posterId }, updatedAt: clock() })
-            .where(eq(events.id, eventId))
-            .returning();
-          return { old: current.settings.poster_id, row: next! };
-        })
-        .catch(async (error) => {
-          await dropPoster(eventId, posterId);
-          throw error;
-        });
-      await dropPoster(eventId, result.old);
-      return present(signups, result.row, userId);
+    async posterOf(userId: string, eventId: string): Promise<string | null> {
+      return (await this.get(userId, eventId)).settings.poster_id ?? null;
     },
 
-    async poster(id: string, source: { code: string } | { userId: string; eventId: string }) {
-      const row =
-        "code" in source
-          ? await publishedByCode(db, source.code)
-          : await this.get(source.userId, source.eventId);
-      if (row.settings.poster_id !== id) throw notFound();
-      const image = await objects?.get(posterKey(row.id, id));
-      if (!image) throw notFound();
-      return image;
+    /** 图片归分享服务存取，这里只记当前用哪一张 */
+    async setPoster(userId: string, eventId: string, posterId: string | null) {
+      await requireManager(signups, userId, eventId);
+      const result = await db.transaction(async (tx) => {
+        const current = await lockedRow(tx, eventId);
+        const [next] = await tx
+          .update(events)
+          .set({
+            settings: { ...current.settings, poster_id: posterId ?? undefined },
+            updatedAt: clock(),
+          })
+          .where(eq(events.id, eventId))
+          .returning();
+        return { old: current.settings.poster_id ?? null, row: next! };
+      });
+      return { old: result.old, event: await present(signups, result.row, userId) };
     },
 
     async publish(userId: string, eventId: string) {
@@ -623,11 +603,15 @@ export function createEventService(
       };
     },
 
-    async publicByCode(code: string, userId: string | null): Promise<PublicEvent> {
-      const row = await publishedByCode(db, code);
-      const member = userId ? await memberOf(signups, row.id, userId) : undefined;
-      const { capacity } = row.info;
+    /** 邀请页上活动这一侧的内容；报名情况归报名服务，由分享服务拼 */
+    async invite(code: string) {
+      const row = await publishedByCode(db, code).catch((error: unknown) => {
+        if (error instanceof AppError && error.code === "not_found") return undefined;
+        throw error;
+      });
+      if (!row) return null;
       return {
+        id: row.id,
         code: row.inviteCode!,
         join_policy: row.joinPolicy as JoinPolicy,
         people_visibility: row.peopleVisibility as PeopleVisibility,
@@ -636,15 +620,6 @@ export function createEventService(
         registration: registrationState(gateOf(row), clock()),
         join_deadline: row.joinDeadline?.toISOString() ?? null,
         info: row.info,
-        full: capacity !== null && (await countsOf(signups, row.id)).active >= capacity,
-        viewer: userId
-          ? {
-              role: member ? roleOf(member) : null,
-              duties: (member?.state === "active" ? member.duties : []) as EventDuty[],
-              state: (member?.state as MemberState | undefined) ?? null,
-              event_id: member?.role === "organizer" || member?.state === "active" ? row.id : null,
-            }
-          : null,
       };
     },
 

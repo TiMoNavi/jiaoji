@@ -10,6 +10,7 @@ import { createEventApi as createApi } from "@jiaoji/event/public";
 import { createEventService as createService } from "@jiaoji/event/service";
 import { createEventTools as createTools } from "@jiaoji/event/tools";
 import { createPublicationReader } from "@jiaoji/profile/public";
+import { createShareModule } from "@jiaoji/share";
 import { createSignupModule } from "@jiaoji/signup";
 import {
   createSignupApi as createSignupHandlers,
@@ -103,13 +104,23 @@ export function createEventModule(
     signups: options.signups ?? createSignupHandlers(signup.service),
     cards,
   });
+  const share = createShareModule(authenticate, origin, {
+    events: createApi(event.service),
+    signups: createSignupHandlers(signup.service),
+    objects: options.objects,
+  });
   const register: typeof event.register = (api) => {
+    share.register(api);
     signup.register(api);
     event.register(api);
   };
   const { join, leave, members, setMember, setDuties, people, admit } = signup.service;
   const { currentEventId, matchEventId } = signup.service;
+  const { publicByCode, replacePoster, poster } = share.service;
   const service = Object.assign({}, event.service, {
+    publicByCode,
+    replacePoster,
+    poster,
     join,
     leave,
     members,

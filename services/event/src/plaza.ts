@@ -7,7 +7,7 @@
  * - 内容不进模型、不进推荐，也不发领域事件。
  * - 图片放对象存储，库里只存 key；先上传后发帖，没挂上帖子的图片过一小时清掉。
  */
-import { type CardReader } from "@jiaoji/server";
+import { imageType, type CardReader } from "@jiaoji/server";
 import type { EventSignups } from "./service";
 import { randomUUID } from "node:crypto";
 import { eventPostComments, eventPostImages, eventPostLikes, eventPosts, events } from "./db";
@@ -50,16 +50,6 @@ const HOUR = 60 * 60 * 1000;
 const PHOTO_LIMIT = 120;
 
 const EXTENSION = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" } as const;
-
-/** 图片的前几个字节：JPEG、PNG、WebP */
-export function imageType(bytes: Uint8Array) {
-  if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return "image/jpeg";
-  if (bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47)
-    return "image/png";
-  const riff = String.fromCharCode(...bytes.subarray(0, 4)) === "RIFF";
-  if (riff && String.fromCharCode(...bytes.subarray(8, 12)) === "WEBP") return "image/webp";
-  return null;
-}
 
 const PLACEHOLDER = /\[(?:CONTACT_[A-Z_]+\d*|手机号\d*|邮箱\d*|微信号\d*)\]/;
 
