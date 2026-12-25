@@ -1,6 +1,6 @@
 /**
  * API 服务的骨架：路由前缀、统一错误格式。各模块把自己的路由挂到这里：
- *   services/identity、event、material、contact、profile、match、agent 各注册自己的路由；core（apps/api）在单进程部署时把它们拼在一起。
+ *   services/ 下各服务注册自己的路由；core（apps/api）注册页面拼装的路由。
  */
 import { API_PREFIX, ApiError, apiError } from "@jiaoji/schema";
 import { AppError, InternalCallError, log, withRequestId } from "@jiaoji/service-kit";

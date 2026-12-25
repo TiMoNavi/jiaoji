@@ -13,7 +13,7 @@ export const IDENTITY_ROLE = "jiaoji_identity";
 export const EVENT_ROLE = "jiaoji_event";
 export const ASSISTANT_ROLE = "jiaoji_assistant";
 export const ACTIVITY_ROLE = "jiaoji_activity";
-/** 单进程或几个服务同进程时可用：除了联系方式什么都能读写 */
+/** 除了联系方式什么都能读写：测试用它核对推荐链路读不到联系方式 */
 export const NO_CONTACTS_ROLE = "jiaoji_no_contacts";
 
 /** 联系方式，以及材料里遮蔽下来的联系方式原文 */
