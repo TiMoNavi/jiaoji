@@ -2,6 +2,7 @@
 
 import { EVENT_DUTIES } from "@jiaoji/schema";
 import type {
+  JoinPolicy,
   EventDuty,
   EventMember,
   EventSettingsEdit,
@@ -24,6 +25,12 @@ import { Input } from "./controls";
 import { LoginPrompt } from "./shell";
 import { api as eventApi } from "./api";
 import { ProfileStatusMark } from "./profile-status";
+
+const JOIN_HINTS: Record<JoinPolicy, string> = {
+  open: "凭邀请码直接加入",
+  approval: "报名需要你通过",
+  roster: "只有名单上的人能进，先导入名单",
+};
 
 export function CreateEvent() {
   const [checked, setChecked] = useState<"loading" | "in" | "out">("loading");
@@ -161,7 +168,7 @@ export function ManageEvent({ id }: { id: string }) {
           <div data-alert={event.pending_count > 0 || undefined}>
             <small>待审批</small>
             <b>{event.pending_count}</b>
-            <span>{event.join_policy === "approval" ? "报名需要你通过" : "凭邀请码直接加入"}</span>
+            <span>{JOIN_HINTS[event.join_policy]}</span>
           </div>
           <div>
             <small>邀请码</small>
@@ -655,31 +662,25 @@ function Registration({
         </button>
       </div>
 
-      <div className="ap-switch-row">
-        <div>
-          <b>需要我审批</b>
-          <small>
-            {event.join_policy === "approval"
-              ? "报名的人先进待审批，你通过才算入场"
-              : "凭邀请码直接加入"}
-          </small>
-        </div>
-        <button
-          type="button"
-          role="switch"
-          aria-checked={event.join_policy === "approval"}
-          className="ap-switch"
+      <label className="ap-field-row">
+        <span>
+          <b>谁能进场</b>
+          <small>{JOIN_HINTS[event.join_policy]}</small>
+        </span>
+        <select
+          className="ap-select"
+          value={event.join_policy}
           disabled={saving}
-          onClick={() =>
-            void save({ join_policy: event.join_policy === "approval" ? "open" : "approval" })
-          }
+          onChange={(e) => void save({ join_policy: e.target.value as JoinPolicy })}
         >
-          <i />
-        </button>
-      </div>
+          <option value="open">凭邀请码直接加入</option>
+          <option value="approval">需要我审批</option>
+          <option value="roster">仅限名单上的人</option>
+        </select>
+      </label>
 
       <p className="ap-hint">
-        暂停报名控制能否继续报名，审批方式控制新报名是否需要你通过，两项设置可以同时生效。
+        暂停报名控制能否继续报名，进场方式控制新的人怎么进来，两项设置可以同时生效。
       </p>
 
       <label className="ap-field-row">

@@ -4,6 +4,7 @@ import {
   RosterCredentialKind,
   RosterImport,
   RosterPrefill,
+  RosterSettings,
   RosterUpload,
 } from "@jiaoji/schema";
 import { AppError, type ApiModule, httpGuards, jsonBody, uuidParam } from "@jiaoji/server";
@@ -68,6 +69,11 @@ export function createRosterModule(
     api.get(`${BASE}/mine`, async (c) =>
       c.json(await service.mine(await signedIn(c), uuidParam(c, "id"))),
     );
+    api.patch(BASE, async (c) => {
+      const userId = await writer(c);
+      await service.configure(userId, uuidParam(c, "id"), await jsonBody(c, RosterSettings));
+      return c.body(null, 204);
+    });
     api.put(`${BASE}/mine`, async (c) => {
       const userId = await writer(c);
       await service.confirm(userId, uuidParam(c, "id"), await jsonBody(c, RosterPrefill));

@@ -38,6 +38,8 @@ export type RosterMapping = z.infer<typeof RosterMapping>;
 export const RosterImport = RosterUpload.extend({
   mapping: RosterMapping,
   methods: z.array(RosterMethod).min(1),
+  /** 核验通过是否直接入场；false 时名单只用来帮本人填资料。不传则保持原样，新名单默认 true */
+  admits: z.boolean().optional(),
   /** 主办方确认已经告知名单上的人 */
   informed: z.literal(true),
 });
@@ -71,8 +73,11 @@ export const RosterEntry = z.object({
   claimant: z.string().nullable(),
 });
 export type RosterEntry = z.infer<typeof RosterEntry>;
+export const RosterSettings = z.object({ admits: z.boolean() });
+export type RosterSettings = z.infer<typeof RosterSettings>;
 export const RosterOverview = z.object({
   methods: z.array(RosterMethod),
+  admits: z.boolean(),
   total: z.number().int(),
   claimed: z.number().int(),
   awaiting: z.number().int(),
@@ -102,6 +107,8 @@ export const RosterLookup = z.object({
   event_id: Uuid,
   title: z.string(),
   methods: z.array(RosterMethod),
+  /** 核验通过会不会直接入场 */
+  admits: z.boolean(),
 });
 
 export const RosterClaim = z.object({
@@ -116,6 +123,8 @@ export type RosterClaim = z.infer<typeof RosterClaim>;
 export const RosterClaimResult = z.object({
   state: z.enum(["claimed", "awaiting", "not_found"]),
   event_id: Uuid,
+  /** 这次核验是否已经让本人入场 */
+  admitted: z.boolean(),
   prefill: RosterPrefill.nullable(),
 });
 export type RosterClaimResult = z.infer<typeof RosterClaimResult>;

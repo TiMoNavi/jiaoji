@@ -280,6 +280,40 @@ describe("名单", { timeout: 30_000 }, () => {
     });
   });
 
+  it("只帮着填资料：认领不入场；改回直接入场后再打开就进来了", async () => {
+    await service.import(host, eventId, { ...upload(["phone"]), admits: false });
+    await service.configure(host, eventId, { admits: false });
+    const person = randomUUID();
+    await db.insert(users).values({
+      id: person,
+      displayName: "赵工",
+      handle: `r${person.slice(0, 8)}`,
+      ageBand: "adult",
+    });
+    await db.insert(identities).values({
+      userId: person,
+      provider: "phone",
+      subject: identifierDigest(KEY, "phone", "+8613800000003"),
+      verifiedAt: new Date(),
+    });
+    const claim = await service.claim(person, { invite_code: code, method: "phone" });
+    expect(claim).toMatchObject({ state: "claimed", admitted: false, prefill: { name: "赵工" } });
+    expect(await member(person)).toBeUndefined();
+
+    await service.configure(host, eventId, { admits: true });
+    const again = await service.claim(person, { invite_code: code, method: "phone" });
+    expect(again).toMatchObject({ state: "claimed", admitted: true });
+    expect(await member(person)).toMatchObject({ state: "active" });
+  });
+
+  it("仅限名单的活动：普通报名进不来，认领总是入场", async () => {
+    await db.update(events).set({ joinPolicy: "roster" }).where(eq(events.id, eventId));
+    await service.configure(host, eventId, { admits: false });
+    expect((await service.lookup(code)).admits).toBe(true);
+    await expect(createSignupApi(db).join({ user_id: stranger, code })).rejects.toThrow("名单");
+    expect(await member(stranger)).toBeUndefined();
+  });
+
   it("删除名单不影响已经入场的人", async () => {
     await service.destroy(host, eventId);
     expect((await service.overview(host, eventId)).total).toBe(0);

@@ -53,7 +53,7 @@ export const events = eventSchema.table(
       "events_kind_check",
       sql`${t.kind} IN ('hackathon','academic','casual','forum','custom')`,
     ),
-    check("events_join_policy_check", sql`${t.joinPolicy} IN ('open','approval')`),
+    check("events_join_policy_check", sql`${t.joinPolicy} IN ('open','approval','roster')`),
     check(
       "events_people_visibility_check",
       sql`${t.peopleVisibility} IN ('organizer','members','public')`,

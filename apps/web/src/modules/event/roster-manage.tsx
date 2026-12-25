@@ -172,9 +172,32 @@ export function RosterManager({ eventId, code }: { eventId: string; code: string
         )}
       </header>
       <p className="act-hint">
-        上传 Excel 或
-        CSV。名单上的人凭邀请码加下面选的方式核验，直接入场并带出资料，不受名额和报名截止限制。
+        上传 Excel 或 CSV。名单上的人凭邀请码加下面选的方式核验，带出资料。
       </p>
+
+      {overview && overview.total > 0 && (
+        <label className="ap-field-row">
+          <span>
+            <b>核验通过后</b>
+            <small>
+              {overview.admits
+                ? "直接入场，不受审批、名额和报名截止限制"
+                : "只帮本人填资料，能不能进场仍按报名设置；名单里的嘉宾、评委身份不会自动给。活动设为“仅限名单”时照常入场"}
+            </small>
+          </span>
+          <select
+            className="ap-select"
+            value={overview.admits ? "admit" : "prefill"}
+            disabled={busy}
+            onChange={(event) =>
+              void run(() => api(base, "PATCH", { admits: event.target.value === "admit" }))
+            }
+          >
+            <option value="admit">直接入场</option>
+            <option value="prefill">只帮着填资料</option>
+          </select>
+        </label>
+      )}
 
       <label className="ev-ghost">
         {busy && !draft ? "处理中…" : "选择名单文件"}
