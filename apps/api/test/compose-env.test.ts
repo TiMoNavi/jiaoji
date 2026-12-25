@@ -86,6 +86,17 @@ describe("密钥不串门", () => {
   });
 });
 
+describe("数据库账号", () => {
+  // migrate 容器没拿到密码，账号就建不出来，对应服务起来后连不上库
+  it("连库的服务，migrate 都拿到了它的密码", () => {
+    const needed = [...compose.matchAll(/:\$\{(DB_PASSWORD_[A-Z]+):-\}@postgres/g)].map(
+      (match) => match[1]!,
+    );
+    expect(needed.length).toBeGreaterThan(0);
+    expect(needed.filter((name) => !gives("migrate", name))).toEqual([]);
+  });
+});
+
 describe("对象存储地址", () => {
   // 发布到宿主机的端口和容器里监听的端口不一样，容器之间要用后者
   const port = /\$\{S3_PORT:-9000\}:(\d+)/.exec(compose)![1];
