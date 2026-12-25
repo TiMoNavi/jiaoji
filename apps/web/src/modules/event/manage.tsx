@@ -11,6 +11,7 @@ import type {
 } from "@jiaoji/schema";
 import { useCallback, useEffect, useState } from "react";
 import { ActivityManager } from "./activity-manage";
+import { ReportPanel } from "./report-panel";
 import { RosterManager } from "./roster-manage";
 import { api, ApiFailure, errorText } from "./api";
 import { avatarStyle, avatarText } from "./avatar";
@@ -176,12 +177,14 @@ export function ManageEvent({ id }: { id: string }) {
             <ActivityManager eventId={event.id} />
             <Members event={event} onChange={load} />
             <RosterManager eventId={event.id} code={event.code} />
+            <ReportPanel eventId={event.id} />
           </div>
           <aside className="ap-dash-side">
             <nav className="ap-settings-nav" aria-label="活动管理设置">
               <a href="#event-activities">现场</a>
               <a href="#event-members">成员</a>
               <a href="#event-roster">名单</a>
+              <a href="#event-report">数据</a>
               <a href="#event-invite">邀请</a>
               <a href="#event-registration">报名</a>
               <a href="#event-content">活动内容</a>

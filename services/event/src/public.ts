@@ -75,6 +75,21 @@ export function createMembershipReader(db: Pick<Db, "select">) {
         onsite: canInEvent(row, "onsite"),
       };
     },
+    /** 统计和导出：报过名的每个人（退出和移出的也算在记录里） */
+    async report(eventId: string) {
+      const [event] = await db.select().from(events).where(eq(events.id, eventId));
+      const rows = await db.select().from(eventMembers).where(eq(eventMembers.eventId, eventId));
+      return {
+        title: event?.info.title ?? "",
+        members: rows.map((row) => ({
+          id: row.userId,
+          state: row.state,
+          organizer: row.role === "organizer",
+          duties: row.duties,
+          joined_at: row.joinedAt?.toISOString() ?? null,
+        })),
+      };
+    },
     async roster(eventId: string) {
       const rows = await db
         .select({ id: eventMembers.userId, role: eventMembers.role })
@@ -143,6 +158,7 @@ export function createEventApi(
   return {
     join: async ({ user_id, code }) => ({ state: (await service.join(user_id, code)).state }),
     brief: async (input) => ({ event: await service.brief(input) }),
+    report: ({ event_id }) => reader.report(event_id),
     async admit({ event_id, user_id, duties }) {
       await service.admit(user_id, event_id, duties);
       return {};

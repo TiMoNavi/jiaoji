@@ -4,6 +4,7 @@ export * from "./identity";
 export * from "./event";
 export * from "./activity";
 export * from "./file";
+export * from "./roster";
 export * from "./profile";
 export * from "./contact";
 export * from "./material";

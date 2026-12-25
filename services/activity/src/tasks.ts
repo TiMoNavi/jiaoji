@@ -95,6 +95,25 @@ export const tasks: ActivityModule<TasksConfig, State> = {
       },
     },
   },
+  async report({ state, config, members, names }) {
+    const people = [...(await members())].filter(([, role]) => role === "member");
+    const rows = people
+      .map(([id]) => ({ id, done: doneOf(config, state, id).length }))
+      .filter((row) => row.done > 0)
+      .sort((a, b) => b.done - a.done);
+    const cards = await names(rows.map((row) => row.id));
+    const total = config.tasks.length;
+    return {
+      metrics: [
+        { label: "做过任务的人", value: `${rows.length} / ${people.length}` },
+        { label: "全部完成", value: String(rows.filter((row) => row.done === total).length) },
+      ],
+      table: {
+        columns: ["姓名", "完成任务数"],
+        rows: rows.map((row) => [cards.get(row.id) ?? "已注销", String(row.done)]),
+      },
+    };
+  },
   async view({ state, config, actor, members, names }): Promise<TasksData> {
     const mine = { done: state.done[actor.userId] ?? {} };
     if (!actor.onsite) return mine;

@@ -337,6 +337,21 @@ async function scenario(sqlOf) {
   assert(rosterNow.data.claimed === 1, "名单应该记下认领", rosterNow.data);
   step("名单服务：导入、发核验码、认领、预填资料");
 
+  // 统计：core 向各服务要总数
+  const reportPath = `/api/reports/events/${event.data.id}`;
+  await bob.request(reportPath, { expect: 403 });
+  const report = await alice.request(reportPath, { expect: 200 });
+  const titles = report.data.sections.map((section) => section.title);
+  for (const title of ["报名", "画像", "组队", "项目看板", "连接"]) {
+    assert(
+      titles.some((item) => item.includes(title.slice(0, 2))),
+      `统计里缺 ${title}`,
+      titles,
+    );
+  }
+  assert(report.data.tables.includes("报名表"), "应该能导出报名表", report.data);
+  step("活动统计：账号、活动、板块、名单、联系方式的总数拼在一起");
+
   // 画像服务自己的接口经网关到它；进场资料在 core 收下后经内部接口存进画像服务
   const draft = await alice.request("/api/me/profile/draft", { expect: 200 });
   assert(draft.data.profile.owner.displayName === "联调甲", "画像草稿没拿到名片", draft.data);

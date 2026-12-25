@@ -14,6 +14,8 @@ serveService({
     eventUrl: required("EVENT_SERVICE_URL"),
     materialUrl: required("MATERIAL_SERVICE_URL"),
     agentUrl: required("AGENT_SERVICE_URL"),
+    activityUrl: required("ACTIVITY_SERVICE_URL"),
+    rosterUrl: required("ROSTER_SERVICE_URL"),
     ...serviceAuth(env, "api"),
   }),
   name: "api",

@@ -4,7 +4,7 @@
  */
 export const SERVICE_CALLS = {
   /** core：个人主页等页面拼装 */
-  api: ["agent", "contact", "event", "identity", "material", "profile"],
+  api: ["activity", "agent", "contact", "event", "identity", "material", "profile", "roster"],
   activity: ["event", "file", "identity"],
   agent: ["assistant", "identity", "tools"],
   assistant: ["event", "identity", "tools"],

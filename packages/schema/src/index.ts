@@ -15,6 +15,7 @@ export * from "./lens";
 export * from "./activity";
 export * from "./files";
 export * from "./roster";
+export * from "./report";
 export * from "./assistant";
 export * from "./event";
 export * from "./event-plaza";

@@ -215,6 +215,18 @@ export const team: ActivityModule<TeamConfig, State> = {
       },
     },
   },
+  async report({ state, members }) {
+    const present = await members();
+    const teams = Object.values(active(state, present).teams);
+    const grouped = new Set(teams.flatMap((item) => item.members));
+    const alone = [...present].filter(([id, role]) => role === "member" && !grouped.has(id));
+    return {
+      metrics: [
+        { label: "队伍", value: String(teams.length) },
+        { label: "还没组队", value: String(alone.length) },
+      ],
+    };
+  },
   async view({ state, actor, members, names }): Promise<TeamData> {
     const { teams } = active(state, await members());
     const ids = Object.values(teams).flatMap((t) => [...t.members, ...Object.keys(t.applicants)]);
