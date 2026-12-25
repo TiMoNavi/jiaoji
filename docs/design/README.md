@@ -18,6 +18,7 @@
 
 | # | 主题 | 文档 |
 | --- | --- | --- |
+| — | 项目全局与交接：意图、进度、缺口（先读这个） | [../handoff.md](../handoff.md) |
 | 1 | 标杆画像（示例模板，同时作为评测基线） | [01-benchmark-profiles.md](01-benchmark-profiles.md) |
 | 2–3 | 统一 Skill 与引导流程 | [02-skill-and-flow.md](02-skill-and-flow.md) |
 | 4 | 平台搭建：LibreChat、DeepSeek、视觉模型、外链、文档、登录 | [03-platform.md](03-platform.md) |
