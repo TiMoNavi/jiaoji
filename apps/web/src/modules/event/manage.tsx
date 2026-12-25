@@ -178,9 +178,9 @@ export function ManageEvent({ id }: { id: string }) {
             <Members event={event} onChange={load} />
             <RosterManager eventId={event.id} code={event.code} />
             <ReportPanel
-            eventId={event.id}
-            version={`${event.member_count}-${event.pending_count}`}
-          />
+              eventId={event.id}
+              version={`${event.member_count}-${event.pending_count}`}
+            />
           </div>
           <aside className="ap-dash-side">
             <nav className="ap-settings-nav" aria-label="活动管理设置">
