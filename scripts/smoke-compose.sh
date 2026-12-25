@@ -13,6 +13,9 @@ set_env DEEPSEEK_API_KEY smoke-not-a-key
 set_env LOGTO_ISSUER http://localhost:3001/oidc
 set_env LOGTO_CLIENT_ID smoke
 set_env LOGTO_CLIENT_SECRET smoke-not-a-secret
+set_env LIBRECHAT_API_KEY smoke-not-a-key
+set_env LIBRECHAT_ECHO_AGENT_ID smoke-agent
+set_env MCP_SERVICE_KEY smoke-not-a-key-0123456789abcdef0123456789abcdef
 set_env EVENT_RELAY_ENABLED 1
 set_env EVENT_CONSUMERS_ENABLED 1
 
