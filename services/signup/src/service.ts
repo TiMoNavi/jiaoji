@@ -338,6 +338,32 @@ export function createSignupService(
       });
     },
 
+    /** 报名方式改成直接加入后，把等审批的人按申请先后放进来，名额满了就停 */
+    async admitPending(eventId: string) {
+      const event = await gate(eventId);
+      if (!event || event.status !== "published" || event.join_policy !== "open") return;
+      if (ended(event, clock())) return;
+      await db.transaction(async (tx) => {
+        await lockEvent(tx, eventId);
+        const waiting = await tx
+          .select({ userId: eventMembers.userId })
+          .from(eventMembers)
+          .where(and(eq(eventMembers.eventId, eventId), eq(eventMembers.state, "pending")))
+          .orderBy(asc(eventMembers.createdAt));
+        const free =
+          event.capacity === null
+            ? waiting.length
+            : Math.max(0, event.capacity - (await activeCount(tx, eventId)));
+        for (const { userId } of waiting.slice(0, free)) {
+          await tx
+            .update(eventMembers)
+            .set({ state: "active", joinedAt: clock() })
+            .where(and(eq(eventMembers.eventId, eventId), eq(eventMembers.userId, userId)));
+          await announce(tx, eventId, userId, "active");
+        }
+      });
+    },
+
     async leave(userId: string, eventId: string) {
       await db.transaction(async (tx) => {
         const member = await memberRow(tx, eventId, userId);
@@ -402,7 +428,9 @@ export function createSignupService(
         if (action === "reject" && target.state !== "pending") {
           throw new AppError("conflict", "只能拒绝待审批的申请");
         }
-        const state: MemberState = action === "approve" ? "active" : "removed";
+        // 拒绝只是这次不通过，对方可以重新申请；移出才挡住以后的报名
+        const state: MemberState =
+          action === "approve" ? "active" : action === "reject" ? "left" : "removed";
         if (target.state === state) return;
         if (state === "active") await assertSeat(tx, event);
         await tx
@@ -410,7 +438,7 @@ export function createSignupService(
           .set({
             state,
             joinedAt: state === "active" ? clock() : target.joinedAt,
-            ...(state === "removed" ? { duties: [] } : {}),
+            ...(state === "active" ? {} : { duties: [] }),
           })
           .where(and(eq(eventMembers.eventId, eventId), eq(eventMembers.userId, targetId)));
         await announce(tx, eventId, targetId, state);

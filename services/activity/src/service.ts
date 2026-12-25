@@ -11,6 +11,7 @@ import {
   type ActivityView,
   type CreateActivity,
   type SIGNUP_INTERNAL,
+  type EVENT_INTERNAL,
   type EntryFileList,
   type FILE_INTERNAL,
   type StartFileUpload,
@@ -57,7 +58,10 @@ function parse(schema: AnyModule["config"], value: unknown) {
 /** 附件的字节和记录归 file 服务 */
 export type ActivityFiles = InternalApi<typeof FILE_INTERNAL>;
 
-/** 身份和名单归 event 服务 */
+/** 结束时间归 event 服务 */
+export type ActivityEvents = Pick<InternalApi<typeof EVENT_INTERNAL>, "gates">;
+
+/** 身份和名单归报名服务 */
 export type ActivitySignups = Pick<InternalApi<typeof SIGNUP_INTERNAL>, "standing" | "roster">;
 
 export function createActivityService(
@@ -65,8 +69,18 @@ export function createActivityService(
   clock: () => Date,
   cards: CardReader,
   signups: ActivitySignups,
+  events: ActivityEvents,
   files?: ActivityFiles,
 ) {
+  /** 活动结束后只留主办方补录。和身份一样，要在开事务之前问 */
+  async function assertRunning(eventId: string, actor: Viewer) {
+    if (actor.role === "organizer") return;
+    const [event] = (await events.gates({ event_ids: [eventId] })).events;
+    if (event?.ends_at && Date.parse(event.ends_at) < clock().getTime()) {
+      throw new AppError("conflict", "活动已经结束了，需要补录请找主办方");
+    }
+  }
+
   /** 不是本场的人，一律当作活动不存在。要在开事务之前问，别占着连接等别的服务 */
   async function viewer(eventId: string, userId: string): Promise<Viewer> {
     const { standing } = await signups.standing({ event_id: eventId, user_id: userId });
@@ -160,7 +174,7 @@ export function createActivityService(
       .where(eq(activities.eventId, eventId))
       .orderBy(asc(activities.createdAt), asc(activities.id));
 
-  async function find(tx: Transaction, eventId: string, id: string, lock = false) {
+  async function find(tx: Db | Transaction, eventId: string, id: string, lock = false) {
     const query = tx
       .select()
       .from(activities)
@@ -258,6 +272,7 @@ export function createActivityService(
       input: StartFileUpload,
     ) {
       const found = await attachable(userId, eventId, id);
+      await assertRunning(eventId, found.actor);
       const slot = writableSlot(found.slot(entryId), found.row.open, found.actor.role);
       rejectContacts(input.name);
       return found.files.reserve({
@@ -282,6 +297,7 @@ export function createActivityService(
 
     async fileRemove(userId: string, eventId: string, id: string, fileId: string) {
       const found = await attached(userId, eventId, id, fileId);
+      await assertRunning(eventId, found.actor);
       writableSlot(found.slot(found.file.slot), found.row.open, found.actor.role);
       await found.files.remove({ scope: id, id: fileId });
     },
@@ -409,6 +425,9 @@ export function createActivityService(
     async act(userId: string, eventId: string, id: string, request: ActivityAction) {
       const actor = await viewer(eventId, userId);
       const members = await membersOf(eventId);
+      // 板块种类不会变，事务外先看一眼这个操作结束后还开不开
+      const kind = (await find(db, eventId, id)).kind;
+      if (!moduleOf(kind).actions[request.action]?.afterEnd) await assertRunning(eventId, actor);
       return change(eventId, actor, members, async (tx) => {
         const row = await find(tx, eventId, id, true);
         const actions = moduleOf(row.kind).actions;

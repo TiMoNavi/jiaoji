@@ -41,7 +41,7 @@ export function createActivityModule(
     files?: ActivityFiles;
   },
 ) {
-  const service = createActivityService(db, clock, cards, signups, files);
+  const service = createActivityService(db, clock, cards, signups, events, files);
   const { signedIn, writer } = httpGuards(authenticate, origin, { sameHost: true });
 
   const register: ApiModule = (api: Hono) => {

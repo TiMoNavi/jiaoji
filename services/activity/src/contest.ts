@@ -35,9 +35,23 @@ const trackOf = (config: ContestConfig, state: State, entryId: string) => {
   return config.tracks.includes(track) ? track : "";
 };
 
-function tally(config: ContestConfig, state: State, entries: EntryResource[]): Placed[] {
+/** 只算还在场的评委和投票人：退出或被移出的人，打过的分和投过的票先不计 */
+function counted(config: ContestConfig, state: State, present: ReadonlyMap<string, unknown>) {
+  return {
+    judges: config.judges.filter((id) => present.has(id)),
+    votes: Object.entries(state.votes).flatMap(([id, list]) => (present.has(id) ? [list] : [])),
+  };
+}
+
+function tally(
+  config: ContestConfig,
+  state: State,
+  entries: EntryResource[],
+  present: ReadonlyMap<string, unknown>,
+): Placed[] {
+  const { judges, votes } = counted(config, state, present);
   const rows = entries.map((entry) => {
-    const totals = config.judges.flatMap((judge) => {
+    const totals = judges.flatMap((judge) => {
       const given = state.scores[judge]?.[entry.id];
       if (!given) return [];
       return [config.criteria.reduce((sum, item) => sum + (given[item.id] ?? 0), 0)];
@@ -53,7 +67,7 @@ function tally(config: ContestConfig, state: State, entries: EntryResource[]): P
       track: trackOf(config, state, entry.id),
       score: average,
       judged_by: totals.length,
-      votes: Object.values(state.votes).filter((list) => list.includes(entry.id)).length,
+      votes: votes.filter((list) => list.includes(entry.id)).length,
       rank: null as number | null,
     };
   });
@@ -126,6 +140,7 @@ export const contest: ActivityModule<ContestConfig, State> = {
     score: {
       input: score,
       roles: everyone,
+      afterEnd: true,
       apply(context, input: z.infer<typeof score>) {
         const { state, config, actor } = context;
         if (!config.judges.includes(actor.userId)) {
@@ -183,10 +198,10 @@ export const contest: ActivityModule<ContestConfig, State> = {
     publish: {
       input: nothing,
       roles: ["organizer"],
-      apply({ state, config, now, upstream }) {
+      async apply({ state, config, now, upstream, members }) {
         if (state.published) return state;
         if (!upstream.entries?.length) throw new AppError("conflict", "还没有项目可以公布");
-        const results = tally(config, state, upstream.entries);
+        const results = tally(config, state, upstream.entries, await members());
         return { ...state, published: { at: now.toISOString(), results } };
       },
     },
@@ -198,17 +213,19 @@ export const contest: ActivityModule<ContestConfig, State> = {
       },
     },
   },
-  async report({ state, config, upstream, names }) {
+  async report({ state, config, upstream, names, members }) {
     const entries = upstream.entries ?? [];
+    const present = await members();
+    const { judges, votes } = counted(config, state, present);
     const judged = entries.filter((entry) =>
-      config.judges.some((judge) => state.scores[judge]?.[entry.id]),
+      judges.some((judge) => state.scores[judge]?.[entry.id]),
     );
-    const results = state.published?.results ?? tally(config, state, entries);
+    const results = state.published?.results ?? tally(config, state, entries, present);
     const cards = await names(results.map((row) => row.owner));
     return {
       metrics: [
         { label: "已有评分的项目", value: `${judged.length} / ${entries.length}` },
-        { label: "投票人数", value: String(Object.keys(state.votes).length) },
+        { label: "投票人数", value: String(votes.length) },
         { label: "名次", value: state.published ? "已公布" : "未公布" },
       ],
       table: {
@@ -225,11 +242,11 @@ export const contest: ActivityModule<ContestConfig, State> = {
       },
     };
   },
-  async view({ state, config, actor, upstream, names }): Promise<ContestData> {
+  async view({ state, config, actor, upstream, names, members }): Promise<ContestData> {
     const entries = upstream.entries ?? [];
     const placed =
       state.published?.results ??
-      (actor.role === "organizer" ? tally(config, state, entries) : null);
+      (actor.role === "organizer" ? tally(config, state, entries, await members()) : null);
     const cards = await names([
       ...new Set([...entries, ...(placed ?? [])].map((entry) => entry.owner).filter(Boolean)),
     ]);

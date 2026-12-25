@@ -172,7 +172,8 @@ export function RosterManager({ eventId, code }: { eventId: string; code: string
         )}
       </header>
       <p className="act-hint">
-        上传 Excel 或 CSV。名单上的人凭邀请码加下面选的方式核验，直接入场并带出资料。
+        上传 Excel 或
+        CSV。名单上的人凭邀请码加下面选的方式核验，直接入场并带出资料，不受名额和报名截止限制。
       </p>
 
       <label className="ev-ghost">

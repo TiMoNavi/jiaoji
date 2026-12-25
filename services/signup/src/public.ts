@@ -34,6 +34,10 @@ export function createSignupApi(service: SignupService): InternalApi<typeof SIGN
     matchEvent: async ({ user_id }) => ({ event_id: await service.matchEventId(user_id) }),
     currentEvent: async ({ user_id }) => ({ event_id: await service.currentEventId(user_id) }),
     report: ({ event_id }) => service.report(event_id),
+    async admitPending({ event_id }) {
+      await service.admitPending(event_id);
+      return {};
+    },
     async admit({ event_id, user_id, duties }) {
       await service.admit(user_id, event_id, duties);
       return {};

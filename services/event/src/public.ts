@@ -7,8 +7,9 @@ import {
   eventPostImages,
   eventPostLikes,
   eventPosts,
+  events,
 } from "./db";
-import { eq, inArray, or } from "drizzle-orm";
+import { and, eq, inArray, or } from "drizzle-orm";
 import { type Db } from "@jiaoji/db";
 
 /**
@@ -39,6 +40,11 @@ export async function eraseEventContent(
   await db.delete(eventChatEdits).where(eq(eventChatEdits.userId, userId));
   await db.delete(eventPostComments).where(eq(eventPostComments.authorId, userId));
   await db.delete(eventPosts).where(eq(eventPosts.authorId, userId));
+  // 创建者不在了就没有人能审批和管理，停止接收新的报名
+  await db
+    .update(events)
+    .set({ registrationPaused: true })
+    .where(and(eq(events.createdBy, userId), eq(events.status, "published")));
 }
 
 export function createEventApi(

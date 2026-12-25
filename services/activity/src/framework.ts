@@ -61,6 +61,8 @@ export interface ModuleAction<Config, State> {
   roles: EventRole[];
   /** 工作人员也能做 */
   onsite?: boolean;
+  /** 活动结束后仍开放给非主办方，例如评委打分 */
+  afterEnd?: boolean;
   /** 返回新状态；没有变化时原样返回传入的 state */
   apply: (context: ModuleContext<Config, State>, input: never) => State | Promise<State>;
 }

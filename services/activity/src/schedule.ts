@@ -28,6 +28,7 @@ export const schedule: ActivityModule<ScheduleConfig, State> = {
     favorite: {
       input: favorite,
       roles: ["organizer", "member"],
+      afterEnd: true,
       apply({ config, state, actor }, { item_id, on }: z.infer<typeof favorite>) {
         if (!config.items.some((item) => item.id === item_id)) {
           throw new AppError("not_found", "这个环节不在日程里");
