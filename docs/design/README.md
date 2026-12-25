@@ -35,6 +35,7 @@
 | — | 活动功能规划：签到、日程、组队、作品、挑战等（建议稿） | [16-activity-plan.md](16-activity-plan.md) |
 | — | 活动助手：可配置的助手与能力（第 1 步已实现） | [17-assistants.md](17-assistants.md) |
 | — | 活动组织：名单导入与核验、角色、附件、统计，以及服务怎么拆（建议稿） | [18-event-operations.md](18-event-operations.md) |
+| — | 现在的后端架构（按代码核对）和已复现的逻辑问题 | [19-as-built.md](19-as-built.md) |
 | — | 已拍板的决定 | [10-decisions.md](10-decisions.md) |
 
 ## 总体架构
