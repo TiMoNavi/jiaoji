@@ -26,7 +26,7 @@
 gh pr checks 45 --repo TiMoNavi/jiaoji
 ```
 
-**注意**：#45 的“整套启动”这一步是新加的，写下本文时还在第一次运行，**还不知道能不能过**。如果失败或超时，看任务日志末尾的 `compose ps` 和各服务日志；多半是某个容器缺配置或健康检查不过。改 `claude/compose-smoke`，再合进后两个分支。
+**2026-12-25 更新**：三个 PR 的 `images` 都失败了，其余五项通过。#45 的日志显示 `agent` 容器启动即退出：`对话服务缺配置：LIBRECHAT_URL、LIBRECHAT_API_KEY、LIBRECHAT_ECHO_AGENT_ID、MCP_SERVICE_KEY、REDIS_URL`。`scripts/smoke-compose.sh` 只给了 DeepSeek 和 Logto 的假值，缺对话服务这几项。下一步：在脚本里补假值（compose 已固定 `LIBRECHAT_URL` 和 `REDIS_URL`），看 CI；后面可能还有别的缺项。修在 `claude/compose-smoke`，再合进后两个分支。
 
 ## 验证到什么程度
 
