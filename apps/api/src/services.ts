@@ -12,6 +12,7 @@ export const SERVICE_NAMES = [
   "match",
   "agent",
   "assistant",
+  "activity",
   /** 个人主页等由多个模块拼成的接口 */
   "me",
 ] as const;

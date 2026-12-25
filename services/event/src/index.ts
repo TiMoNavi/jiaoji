@@ -6,8 +6,6 @@ import { type Conversations } from "@jiaoji/server";
 import type { Db } from "@jiaoji/db";
 
 import {
-  ActivityAction,
-  CreateActivity,
   CreateComment,
   CreatePost,
   EventEdit,
@@ -15,7 +13,6 @@ import {
   POST_IMAGE_BYTES,
   PostKind,
   PostPin,
-  UpdateActivity,
   UpdatePost,
   Uuid,
   EventDuties,
@@ -27,8 +24,6 @@ import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
 import { AppError } from "@jiaoji/server";
 import type { ApiModule } from "@jiaoji/server";
-import { createActivityService } from "./activity/service";
-import { createActivityTools } from "./activity/tools";
 import type { EventDrafter } from "./draft";
 import type { ObjectStore } from "@jiaoji/server";
 import { type CardReader } from "@jiaoji/server";
@@ -72,7 +67,6 @@ export function createEventModule(
 ) {
   const service = createEventService(db, clock, objects, conversations, publications, cards);
   const plaza = createPlazaService(db, { clock, objects, cards });
-  const activity = createActivityService(db, clock, cards);
   async function countDraft(userId: string) {
     if (!(await drafts.take(userId, clock().getTime()))) {
       throw new AppError("rate_limited", "起草得太频繁了，过一会儿再试");
@@ -139,13 +133,6 @@ export function createEventModule(
         throw new AppError("payload_too_large", "内容太长了");
       },
     });
-    // 一份完整的日程比别的请求大
-    const activityLimit = bodyLimit({
-      maxSize: 256 * 1024,
-      onError: () => {
-        throw new AppError("payload_too_large", "内容太长了");
-      },
-    });
     // 上传图片的接口放宽体积，其余都是小的 JSON
     const imageLimit = bodyLimit({
       maxSize: POST_IMAGE_BYTES + 1024,
@@ -157,8 +144,9 @@ export function createEventModule(
       api.use(path, (c, next) =>
         c.req.method === "POST" && /\/events\/[^/]+\/(?:images|poster)$/.test(c.req.path)
           ? imageLimit(c, next)
-          : /\/events\/[^/]+\/activities(\/|$)/.test(c.req.path)
-            ? activityLimit(c, next)
+          : // 活动板块归 activity 服务，它有自己的大小限制
+            /\/events\/[^/]+\/activities(\/|$)/.test(c.req.path)
+            ? next()
             : limit(c, next),
       );
       api.use(path, async (c, next) => {
@@ -285,34 +273,6 @@ export function createEventModule(
     );
 
     // ---- 功能模块：日程、签到……（只有本场成员和主办方）----
-    api.get("/events/:id/activities", async (c) =>
-      c.json(await activity.list(await signedIn(c), eventId(c))),
-    );
-    api.post("/events/:id/activities", async (c) => {
-      const userId = await writer(c);
-      return c.json(await activity.create(userId, eventId(c), await body(c, CreateActivity)), 201);
-    });
-    api.patch("/events/:id/activities/:activityId", async (c) => {
-      const userId = await writer(c);
-      const input = await body(c, UpdateActivity);
-      return c.json(await activity.update(userId, eventId(c), pathId(c, "activityId"), input));
-    });
-    api.delete("/events/:id/activities/:activityId", async (c) => {
-      await activity.remove(await writer(c), eventId(c), pathId(c, "activityId"));
-      return c.body(null, 204);
-    });
-    api.post("/events/:id/activities/:activityId/actions", async (c) => {
-      const userId = await writer(c);
-      const input = await body(c, ActivityAction);
-      return c.json(await activity.act(userId, eventId(c), pathId(c, "activityId"), input));
-    });
-    api.get("/events/:id/activities/:activityId/:query", async (c) => {
-      const userId = await signedIn(c);
-      const id = pathId(c, "activityId");
-      return c.json(await activity.query(userId, eventId(c), id, c.req.param("query")));
-    });
-
-    // ---- 广场：帖子、评论、点赞、图片、相册（只有本场成员和主办方）----
     api.get("/events/:id/posts", async (c) => {
       const kind = PostKind.safeParse(c.req.query("kind"));
       const filter = {
@@ -389,9 +349,6 @@ export function createEventModule(
     service,
     plaza,
     read: createEventRead(db, service),
-    tools: [
-      ...createEventTools(db, service, clock, conversations),
-      ...createActivityTools(service, activity, clock),
-    ],
+    tools: [...createEventTools(db, service, clock, conversations)],
   };
 }

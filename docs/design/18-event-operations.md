@@ -195,7 +195,7 @@ flowchart LR
 
 第 1 步先做，否则角色判断和附件要写两遍。
 
-**进度（2026-12-24）**：第 1 步的角色和权限表已实现（`packages/policy` 的 `canInEvent`，接口 `PUT /api/events/:id/members/:userId/duties`）。尚未做：转让创建者、工作人员在页面上逐个补签（接口已支持）、嘉宾在主页单独展示、抽奖把嘉宾算进去的开关。拆出 `activity` 服务是第 1 步的后半部分。
+**进度（2026-12-24）**：第 1 步完成：`activity` 已从 `event` 拆出（端口 4010，数据迁移会把两张表搬过去）；角色和权限表已实现（`packages/policy` 的 `canInEvent`，接口 `PUT /api/events/:id/members/:userId/duties`）。尚未做：转让创建者、工作人员在页面上逐个补签（接口已支持）、嘉宾在主页单独展示、抽奖把嘉宾算进去的开关。拆出 `activity` 服务是第 1 步的后半部分。
 
 ## 9. 前提和风险
 

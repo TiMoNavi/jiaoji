@@ -10,13 +10,14 @@ import {
   type ActivityList,
   type ActivityView,
   type CreateActivity,
+  type EVENT_INTERNAL,
+  type InternalApi,
   type EventRole,
   type UpdateActivity,
 } from "@jiaoji/schema";
 import { AppError, type CardReader } from "@jiaoji/server";
-import { canInEvent, eventRoleOf } from "@jiaoji/policy";
 import { and, asc, eq, sql } from "drizzle-orm";
-import { activities, activityActions, eventMembers, events } from "../db";
+import { activities, activityActions } from "./db";
 import type { AnyModule, ModuleContext, Resources } from "./framework";
 import { MODULES } from "./registry";
 
@@ -46,46 +47,36 @@ function parse(schema: AnyModule["config"], value: unknown) {
   return result.data;
 }
 
-export function createActivityService(db: Db, clock: () => Date, cards: CardReader) {
-  /** 不是本场的人，一律当作活动不存在 */
-  async function viewer(tx: Db | Transaction, eventId: string, userId: string): Promise<Viewer> {
-    const [row] = await tx
-      .select({
-        role: eventMembers.role,
-        duties: eventMembers.duties,
-        state: eventMembers.state,
-        status: events.status,
-      })
-      .from(eventMembers)
-      .innerJoin(events, eq(events.id, eventMembers.eventId))
-      .where(and(eq(eventMembers.eventId, eventId), eq(eventMembers.userId, userId)));
-    const organizer = row?.role === "organizer";
-    if (!row || (!organizer && (row.state !== "active" || row.status !== "published"))) {
-      throw new AppError("not_found", "活动不存在");
-    }
-    return {
-      userId,
-      role: eventRoleOf(row),
-      participant: row.role === "member",
-      onsite: canInEvent(row, "onsite"),
-    };
+/** 身份和名单归 event 服务 */
+export type ActivityEvents = Pick<InternalApi<typeof EVENT_INTERNAL>, "standing" | "roster">;
+
+export function createActivityService(
+  db: Db,
+  clock: () => Date,
+  cards: CardReader,
+  events: ActivityEvents,
+) {
+  /** 不是本场的人，一律当作活动不存在。要在开事务之前问，别占着连接等别的服务 */
+  async function viewer(eventId: string, userId: string): Promise<Viewer> {
+    const { standing } = await events.standing({ event_id: eventId, user_id: userId });
+    if (!standing) throw new AppError("not_found", "活动不存在");
+    return { userId, ...standing };
   }
 
-  async function organizer(tx: Transaction, eventId: string, userId: string) {
-    // 锁住活动：同一场的板块增删改排队，数量上限和接线检查才作数
-    await tx.select({ id: events.id }).from(events).where(eq(events.id, eventId)).for("update");
-    const who = await viewer(tx, eventId, userId);
+  async function manager(eventId: string, userId: string) {
+    const who = await viewer(eventId, userId);
     if (who.role !== "organizer") throw new AppError("forbidden", "只有主办方能做这个操作");
     return who;
   }
 
-  /** 本场已入场的人。在事务里一次读好，之后算视图时不再占着连接 */
-  async function membersOf(tx: Db | Transaction, eventId: string) {
-    const found = await tx
-      .select({ userId: eventMembers.userId, role: eventMembers.role })
-      .from(eventMembers)
-      .where(and(eq(eventMembers.eventId, eventId), eq(eventMembers.state, "active")));
-    return new Map(found.map((m) => [m.userId, m.role as EventRole]));
+  /** 同一场的板块增删改排队，数量上限和接线检查才作数 */
+  const lockEvent = (tx: Transaction, eventId: string) =>
+    tx.execute(sql`select pg_advisory_xact_lock(hashtext(${eventId}))`);
+
+  /** 本场已入场的人 */
+  async function membersOf(eventId: string) {
+    const { members } = await events.roster({ event_id: eventId });
+    return new Map(members.map((m) => [m.id, m.role]));
   }
 
   /** 算视图和执行动作要用的东西；snapshot.rows 是本场全部板块，用来取上游给的内容 */
@@ -138,12 +129,14 @@ export function createActivityService(db: Db, clock: () => Date, cards: CardRead
   /** 事务里改完，带着当时的快照出来，再按访问者算视图 */
   async function change(
     eventId: string,
-    work: (tx: Transaction) => Promise<{ actor: Viewer; row: Row }>,
+    actor: Viewer,
+    members: Snapshot["members"],
+    work: (tx: Transaction) => Promise<Row>,
   ) {
     const { row, snapshot } = await db.transaction(async (tx) => {
-      const { actor, row } = await work(tx);
+      const row = await work(tx);
       const rows = await listRows(tx, eventId);
-      const snapshot = { actor, rows, members: await membersOf(tx, eventId) };
+      const snapshot = { actor, rows, members };
       return { row, snapshot };
     });
     return present(row, snapshot);
@@ -189,19 +182,19 @@ export function createActivityService(db: Db, clock: () => Date, cards: CardRead
 
   return {
     async list(userId: string, eventId: string): Promise<ActivityList> {
-      const snapshot = await db.transaction(async (tx) => ({
-        actor: await viewer(tx, eventId, userId),
-        rows: await listRows(tx, eventId),
-        members: await membersOf(tx, eventId),
-      }));
+      const actor = await viewer(eventId, userId);
+      const members = await membersOf(eventId);
+      const snapshot = { actor, members, rows: await listRows(db, eventId) };
       const items = await Promise.all(snapshot.rows.map((row) => present(row, snapshot)));
       const { role, participant, onsite } = snapshot.actor;
       return { role, participant, onsite, items };
     },
 
     async create(userId: string, eventId: string, input: CreateActivity) {
-      return change(eventId, async (tx) => {
-        const actor = await organizer(tx, eventId, userId);
+      const actor = await manager(eventId, userId);
+      const members = await membersOf(eventId);
+      return change(eventId, actor, members, async (tx) => {
+        await lockEvent(tx, eventId);
         const existing = await listRows(tx, eventId);
         if (existing.length >= ACTIVITY_LIMIT) {
           throw new AppError("conflict", `一场活动最多开 ${ACTIVITY_LIMIT} 个板块`);
@@ -222,13 +215,15 @@ export function createActivityService(db: Db, clock: () => Date, cards: CardRead
             state: module.initialState(),
           })
           .returning();
-        return { actor, row: row! };
+        return row!;
       });
     },
 
     async update(userId: string, eventId: string, id: string, input: UpdateActivity) {
-      return change(eventId, async (tx) => {
-        const actor = await organizer(tx, eventId, userId);
+      const actor = await manager(eventId, userId);
+      const members = await membersOf(eventId);
+      return change(eventId, actor, members, async (tx) => {
+        await lockEvent(tx, eventId);
         const current = await find(tx, eventId, id, true);
         if (current.version !== input.version) {
           throw new AppError("conflict", "这个板块刚被改过，请刷新后再试");
@@ -264,13 +259,14 @@ export function createActivityService(db: Db, clock: () => Date, cards: CardRead
             updatedAt: clock(),
           })
           .where(eq(activities.id, id));
-        return { actor, row: next };
+        return next;
       });
     },
 
     async remove(userId: string, eventId: string, id: string) {
+      await manager(eventId, userId);
       await db.transaction(async (tx) => {
-        await organizer(tx, eventId, userId);
+        await lockEvent(tx, eventId);
         await find(tx, eventId, id, true);
         const user = (await listRows(tx, eventId)).find((row) =>
           Object.values(row.links).includes(id),
@@ -281,8 +277,9 @@ export function createActivityService(db: Db, clock: () => Date, cards: CardRead
     },
 
     async act(userId: string, eventId: string, id: string, request: ActivityAction) {
-      return change(eventId, async (tx) => {
-        const actor = await viewer(tx, eventId, userId);
+      const actor = await viewer(eventId, userId);
+      const members = await membersOf(eventId);
+      return change(eventId, actor, members, async (tx) => {
         const row = await find(tx, eventId, id, true);
         const actions = moduleOf(row.kind).actions;
         const action = Object.hasOwn(actions, request.action) ? actions[request.action] : undefined;
@@ -300,17 +297,13 @@ export function createActivityService(db: Db, clock: () => Date, cards: CardRead
               eq(activityActions.requestId, request.request_id),
             ),
           );
-        if (done) return { actor, row };
+        if (done) return row;
         // 关闭后成员不能再操作；主办方仍可补录
         if (!row.open && actor.role !== "organizer" && !(action.onsite && actor.onsite)) {
           throw new AppError("conflict", `“${row.title}”已经关闭了`);
         }
         const input = parse(action.input, request.input ?? {});
-        const snapshot = {
-          actor,
-          rows: await listRows(tx, eventId),
-          members: await membersOf(tx, eventId),
-        };
+        const snapshot = { actor, rows: await listRows(tx, eventId), members };
         const state = await action.apply(await context(row, snapshot), input as never);
         await tx.insert(activityActions).values({
           activityId: id,
@@ -319,19 +312,19 @@ export function createActivityService(db: Db, clock: () => Date, cards: CardRead
           input: input as Record<string, unknown>,
           requestId: request.request_id,
         });
-        if (state === row.state) return { actor, row };
+        if (state === row.state) return row;
         // version 只随主办方改配置而变：成员操作不应让主办方的编辑撞版本
         await tx.update(activities).set({ state, updatedAt: clock() }).where(eq(activities.id, id));
-        return { actor, row: { ...row, state } };
+        return { ...row, state };
       });
     },
 
     async query(userId: string, eventId: string, id: string, name: string) {
+      const actor = await viewer(eventId, userId);
+      const members = await membersOf(eventId);
       const { row, snapshot } = await db.transaction(async (tx) => {
-        const actor = await viewer(tx, eventId, userId);
         const row = await find(tx, eventId, id);
-        const rows = await listRows(tx, eventId);
-        return { row, snapshot: { actor, rows, members: await membersOf(tx, eventId) } };
+        return { row, snapshot: { actor, members, rows: await listRows(tx, eventId) } };
       });
       const queries = moduleOf(row.kind).queries ?? {};
       const query = Object.hasOwn(queries, name) ? queries[name] : undefined;
@@ -371,4 +364,10 @@ export async function eraseActivityData(
       })
       .where(eq(activities.id, row.id));
   }
+}
+
+/** 活动删掉了（只有草稿能删）：它的板块一起清掉 */
+export async function removeEventActivities(db: Pick<Db, "delete">, eventId: string) {
+  // 动作记录随板块级联删除
+  await db.delete(activities).where(eq(activities.eventId, eventId));
 }

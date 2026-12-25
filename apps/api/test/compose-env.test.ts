@@ -11,6 +11,7 @@ const read = (path: string) => readFileSync(`${ROOT}${path}`, "utf8");
 const SERVICES = [
   "identity",
   "event",
+  "activity",
   "material",
   "contact",
   "profile",

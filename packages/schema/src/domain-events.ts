@@ -42,6 +42,8 @@ export const DOMAIN_EVENTS = {
     user_id: Uuid,
     state: z.enum(["active", "pending", "left", "removed"]),
   }),
+  /** 草稿活动被删掉了，存着它的数据的服务跟着清 */
+  "event.deleted": z.object({ event_id: Uuid }),
   "event.phase.changed": z.object({ event_id: Uuid, phase_id: z.string() }),
   "material.status.changed": z.object({
     material_id: Uuid,

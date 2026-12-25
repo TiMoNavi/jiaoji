@@ -1,5 +1,3 @@
-import { createActivityReader } from "./activity/read";
-import { eraseActivityData } from "./activity/service";
 import type { createEventService } from "./service";
 /** event 对其他模块开放的读接口（13 第 4 节）。其他模块不直接查它的表。 */
 import type { EVENT_INTERNAL, InternalApi } from "@jiaoji/schema";
@@ -14,7 +12,7 @@ import {
 import { or } from "drizzle-orm";
 import { eventMembers } from "./db";
 import { type Db } from "@jiaoji/db";
-import { eventRoleOf } from "@jiaoji/policy";
+import { canInEvent, eventRoleOf } from "@jiaoji/policy";
 import { and, eq, inArray } from "drizzle-orm";
 
 export function createMembershipReader(db: Pick<Db, "select">) {
@@ -57,6 +55,33 @@ export function createMembershipReader(db: Pick<Db, "select">) {
       if (row?.role === "organizer") return "organizer";
       return row?.state === "active" && row.status === "published" ? eventRoleOf(row) : null;
     },
+    /** 活动板块按这个判断能不能看、能做什么 */
+    async standing(eventId: string, userId: string) {
+      const [row] = await db
+        .select({
+          role: eventMembers.role,
+          duties: eventMembers.duties,
+          state: eventMembers.state,
+          status: events.status,
+        })
+        .from(eventMembers)
+        .innerJoin(events, eq(events.id, eventMembers.eventId))
+        .where(and(eq(eventMembers.eventId, eventId), eq(eventMembers.userId, userId)));
+      const owner = row?.role === "organizer";
+      if (!row || (!owner && (row.state !== "active" || row.status !== "published"))) return null;
+      return {
+        role: eventRoleOf(row),
+        participant: row.role === "member",
+        onsite: canInEvent(row, "onsite"),
+      };
+    },
+    async roster(eventId: string) {
+      const rows = await db
+        .select({ id: eventMembers.userId, role: eventMembers.role })
+        .from(eventMembers)
+        .where(and(eq(eventMembers.eventId, eventId), eq(eventMembers.state, "active")));
+      return rows.map((row) => ({ id: row.id, role: row.role as "organizer" | "member" }));
+    },
     /** 一场活动里已入场的人 */
     async activeMemberIds(eventId: string): Promise<string[]> {
       const rows = await db
@@ -77,7 +102,6 @@ export async function eraseEventContent(
   objects: { delete: (keys: string[]) => Promise<unknown> } | null,
   userId: string,
 ) {
-  await eraseActivityData(db, userId);
   const posts = db
     .select({ id: eventPosts.id })
     .from(eventPosts)
@@ -116,24 +140,16 @@ export function createEventApi(
   service: ReturnType<typeof createEventService>,
 ): InternalApi<typeof EVENT_INTERNAL> {
   const reader = createMembershipReader(db);
-  const activity = createActivityReader(db);
   return {
     join: async ({ user_id, code }) => ({ state: (await service.join(user_id, code)).state }),
     sharedEvent: async ({ a, b }) => ({ event_id: await reader.sharedEvent(a, b) }),
     activeMembers: async ({ event_id }) => ({ ids: await reader.activeMemberIds(event_id) }),
     role: async ({ event_id, user_id }) => ({ role: await reader.role(event_id, user_id) }),
-    pool: async ({ event_id, scope }) => ({ ids: await activity.pool(event_id, scope) }),
-    projects: async ({ event_id }) => ({
-      items: (await activity.projects(event_id)).map(
-        ({ id, title, summary, team_name, members }) => ({
-          id,
-          title,
-          summary,
-          team_name,
-          members,
-        }),
-      ),
+    standing: async ({ event_id, user_id }) => ({
+      standing: await reader.standing(event_id, user_id),
     }),
+    roster: async ({ event_id }) => ({ members: await reader.roster(event_id) }),
+    hosts: ({ user_id, event_id }) => service.hosts(user_id, event_id),
     matchEvent: async ({ user_id }) => ({ event_id: await service.matchEventId(user_id) }),
     context: async ({ event_id }) => ({ context: await service.context(event_id) }),
     currentEvent: async ({ user_id }) => ({ event_id: await service.currentEventId(user_id) }),

@@ -7,7 +7,8 @@ import { ACTIVITY_TOOLS, toMcpToolName } from "@jiaoji/schema";
 import { createApp, spokenTime } from "@jiaoji/server";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createEventApi, createEventModule } from "../src/local/events";
+import { createActivityApi, createActivityModule } from "../src/local/activity";
+import { createEventModule } from "../src/local/events";
 
 const origin = "https://jiaoji.test";
 
@@ -16,6 +17,7 @@ describe("activity.* 工具：助手查活动现场", { timeout: 30_000 }, () =>
   let db: Db;
   let app: ReturnType<typeof createApp>["app"];
   let events: ReturnType<typeof createEventModule>;
+  let activity: ReturnType<typeof createActivityModule>;
   const now = new Date("2027-03-19T10:10:00+08:00");
   let eventId: string;
   const who: Record<"host" | "ming" | "hong" | "lan" | "outsider", string> = {} as never;
@@ -43,7 +45,7 @@ describe("activity.* 工具：助手查活动现场", { timeout: 30_000 }, () =>
 
   /** 以某个人的身份调用工具 */
   const ask = async (userId: string, name: string, input: unknown = {}) => {
-    const tool = events.tools.find((t) => t.definition.name === `activity_${name}`)!;
+    const tool = activity.tools.find((t) => t.definition.name === `activity_${name}`)!;
     const owner = { userId, conversationId: randomUUID(), turn: 1 };
     return (await tool.run(owner, input, { emitUi: async () => randomUUID() })) as any;
   };
@@ -82,7 +84,10 @@ describe("activity.* 工具：助手查活动现场", { timeout: 30_000 }, () =>
     events = createEventModule(db, async (r) => r.headers.get("X-Test-User"), origin, {
       clock: () => now,
     });
-    app = createApp([events.register]).app;
+    activity = createActivityModule(db, async (r) => r.headers.get("X-Test-User"), origin, {
+      clock: () => now,
+    });
+    app = createApp([events.register, activity.register]).app;
     const event = await call(who.host, "POST", "/events", {
       title: "春季黑客松",
       description: "两天做出原型",
@@ -97,7 +102,7 @@ describe("activity.* 工具：助手查活动现场", { timeout: 30_000 }, () =>
   afterAll(async () => testDb?.pg.close());
 
   it("契约里的每个工具都有实现", () => {
-    const names = events.tools.map((t) => t.definition.name);
+    const names = activity.tools.map((t) => t.definition.name);
     for (const tool of ACTIVITY_TOOLS) expect(names).toContain(toMcpToolName(tool.name));
   });
 
@@ -113,7 +118,7 @@ describe("activity.* 工具：助手查活动现场", { timeout: 30_000 }, () =>
     });
     expect((await ask(who.ming, "contest")).note).toContain("没有开比赛");
     expect((await ask(who.ming, "games")).note).toContain("没有打卡任务");
-    const api = createEventApi(db, events.service);
+    const api = createActivityApi(db);
     expect(await api.pool({ event_id: eventId, scope: "checked_in" })).toEqual({ ids: null });
     expect(await api.pool({ event_id: eventId, scope: "no_team" })).toEqual({ ids: null });
     expect(await api.projects({ event_id: eventId })).toEqual({ items: [] });
@@ -271,7 +276,7 @@ describe("activity.* 工具：助手查活动现场", { timeout: 30_000 }, () =>
   });
 
   it("给推荐用的范围和项目", async () => {
-    const api = createEventApi(db, events.service);
+    const api = createActivityApi(db);
     expect(await api.pool({ event_id: eventId, scope: "checked_in" })).toEqual({ ids: [who.lan] });
     const free = (await api.pool({ event_id: eventId, scope: "no_team" })).ids!;
     expect(free).toContain(who.lan);

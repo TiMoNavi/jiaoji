@@ -18,6 +18,8 @@ import {
   activitySchedule,
   activityTeams,
   type ActivityKind,
+  type EVENT_INTERNAL,
+  type InternalApi,
   type ActivityView,
   type ToolDefinition,
 } from "@jiaoji/schema";
@@ -29,7 +31,6 @@ import {
   type AgentTool,
   type Delegation,
 } from "@jiaoji/server";
-import type { EventService } from "../service";
 import type { createActivityService } from "./service";
 
 type Of<Kind extends ActivityKind> = Extract<ActivityView, { kind: Kind }>;
@@ -66,7 +67,7 @@ function forModel<T>(value: T): T {
 }
 
 export function createActivityTools(
-  service: Pick<EventService, "matchEventId" | "hosts">,
+  events: Pick<InternalApi<typeof EVENT_INTERNAL>, "matchEvent" | "hosts">,
   activity: Pick<ReturnType<typeof createActivityService>, "list">,
   clock: () => Date,
 ): AgentTool[] {
@@ -88,7 +89,7 @@ export function createActivityTools(
   function tool(contract: ToolDefinition, run: (board: Board, input: unknown) => unknown) {
     return agentTool(contract, async ({ userId }: Delegation, input) => {
       try {
-        const eventId = await service.matchEventId(userId);
+        const { event_id: eventId } = await events.matchEvent({ user_id: userId });
         if (!eventId) return { error: "用户现在没有参加活动" };
         const { items } = await activity.list(userId, eventId);
         const board: Board = {
@@ -303,6 +304,8 @@ export function createActivityTools(
       };
     }),
 
-    tool(activityOrganizer, ({ userId, eventId }) => service.hosts(userId, eventId)),
+    tool(activityOrganizer, ({ userId, eventId }) =>
+      events.hosts({ user_id: userId, event_id: eventId }),
+    ),
   ];
 }

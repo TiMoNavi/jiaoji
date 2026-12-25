@@ -1,5 +1,12 @@
 # @jiaoji/schema 变更记录
 
+## 2026-12-24 活动板块拆成独立服务
+
+- 新增 `ACTIVITY_INTERNAL`（`pool`、`projects`），这两个方法从 `EVENT_INTERNAL` 移出。
+- `EVENT_INTERNAL` 新增 `standing`、`roster`、`hosts`，供活动板块确认身份和名单。
+- 领域事件新增 `event.deleted`。
+- `activity.*` 工具改由 `activity` 服务提供，工具本身没有变化。页面接口的地址不变。
+
 ## 2026-12-24 活动里的多种身份
 
 - `event.ts` 新增 `EVENT_DUTIES`、`EventDuty`、`EventDuties`。`EventMember` 和公开活动的 `viewer` 加 `duties`，`OwnedEvent` 加 `is_owner`，`ActivityList` 加 `participant`、`onsite`。`role` 仍是 `organizer | member`，管理员对外按 `organizer`。

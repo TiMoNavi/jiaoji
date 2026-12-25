@@ -11,6 +11,7 @@ const ROOT = fileURLToPath(new URL("../../..", import.meta.url));
 const SERVICES = [
   "identity",
   "event",
+  "activity",
   "material",
   "contact",
   "profile",
