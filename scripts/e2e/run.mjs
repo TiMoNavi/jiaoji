@@ -504,8 +504,8 @@ async function scenario(sqlOf) {
       (select count(*) from contact.contact_channels where user_id = ${bob.id})::int as channels,
       (select count(*) from contact.contact_grants where target_id = ${bob.id}
          or requester_id = ${bob.id})::int as grants`;
-    const [events] = await sqlOf("event")`select
-      count(*)::int as members from event.event_members where user_id = ${bob.id}`;
+    const [events] = await sqlOf("signup")`select
+      count(*)::int as members from signup.event_members where user_id = ${bob.id}`;
     const [accounts] = await sqlOf("identity")`select
       count(*)::int as logins from identity.identities where user_id = ${bob.id}`;
     const row = { ...contacts, ...events, ...accounts };
