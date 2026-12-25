@@ -10,6 +10,8 @@ LibreChat 本地联调的模型、画布、Skill 和 MCP 见 [联调指南](libr
 
 ## 启动
 
+CI 的 `images` 任务会用 [scripts/smoke-compose.sh](../scripts/smoke-compose.sh) 把整套容器启动一遍。
+
 **只有一个 compose 文件** `infra/compose.yaml`（2026-12-21 由原来的 5 个合并而成）。核心服务默认启动，实验台和可选服务按 profile 启用。
 
 ```bash

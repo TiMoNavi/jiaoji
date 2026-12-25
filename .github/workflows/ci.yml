@@ -104,3 +104,6 @@ jobs:
               exit 1
             fi
           done
+      # 整套容器真的启动一遍，经网关问到每个服务
+      - name: start the whole stack
+        run: sh scripts/smoke-compose.sh
