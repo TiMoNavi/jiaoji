@@ -52,3 +52,19 @@ sh infra/gen-env.sh
 - 远程 Docker 通道在最后几次检查时连不上，重建方法见主检出目录的 `infra/.local/docker-host.md`。
 - 本地机器内存紧，整套测试并行跑会把应用弄退出；用 `--maxWorkers=1`，或交给 CI。
 - 设计文档：[13 微服务](design/13-microservices.md)、[18 活动运营](design/18-event-operations.md)、[15 扩展方法](design/15-extending.md)。
+
+## 2026-12-25 用户的新要求：创建、分享、报名、初步资料各成服务
+
+| 服务 | 内容 | 状态 |
+| --- | --- | --- |
+| `onboarding` | 注册登录后填的初步资料 | [#48](https://github.com/TiMoNavi/jiaoji/pull/48)，叠在 #47 上，本地检查通过 |
+| `signup` | 报名、审批、退出、成员和身份（`event_members` 整表搬走） | 未开始 |
+| `share` | 凭邀请码看的活动页、名单预览、海报 | 未开始 |
+| `event` | 只剩创建和管理（广场暂时留着） | — |
+
+做 `signup` 时要注意：
+
+- `services/event/src/service.ts` 里几乎每个操作都查 `event_members`（主办方权限、人数、我的活动、当前活动），`plaza.ts` 和 `public.ts` 也直接查。
+- `EVENT_INTERNAL` 里关于成员的方法（`role`、`standing`、`roster`、`activeMembers`、`sharedEvent`、`currentEvent`、`matchEvent`、`join`、`admit`）要移到 `signup`，约十个服务要改调用方。
+- `signup` 报名时向 `event` 问状态、审批方式、暂停、截止和名额；`event` 向 `signup` 问谁能管理，两者互相调用。名额校验改用 `signup` 库里按活动加锁。
+- 搬表照 `services/activity/migrations/0000_activities.sql` 的做法。
