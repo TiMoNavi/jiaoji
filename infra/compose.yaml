@@ -6,7 +6,7 @@
 #   pnpm infra --profile profile-lab up -d --wait    # 画像实验台（LibreChat 3081 + 预览 3082，自动带上解析）
 #   pnpm infra --profile event-lab up -d --wait      # 办活动实验台（LibreChat 3085 + API 4100）
 #   pnpm infra --profile identity-mock up -d --wait  # Logto 短信/邮件回调的模拟服务
-#   pnpm infra --profile app up -d --wait            # 整套应用：网关、core 和九个服务、worker
+#   pnpm infra --profile app --profile files up -d --wait   # 整套应用（网关、core、十个服务、worker）和病毒扫描
 #   pnpm infra ps / pnpm infra logs -f librechat
 #   pnpm infra:down                              # 停掉所有 profile 的容器，数据卷保留
 #
@@ -55,6 +55,7 @@ x-service-urls: &urls
   EVENT_SERVICE_URL: http://event:4008
   ASSISTANT_SERVICE_URL: http://assistant:4009
   ACTIVITY_SERVICE_URL: http://activity:4010
+  FILE_SERVICE_URL: http://file:4011
   # 提供 AI 工具的进程：api 是访谈里确认头像的那一个
   TOOL_SERVICE_URLS: http://api:4000,http://profile:4007,http://event:4008,http://activity:4010,http://match:4005,http://material:4004
 
@@ -183,6 +184,7 @@ services:
     environment: &app-env
       DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
       REDIS_URL: redis://redis:6379
+      DB_PASSWORD_FILE:
       DB_PASSWORD_IDENTITY:
       DB_PASSWORD_EVENT:
       DB_PASSWORD_ACTIVITY:
@@ -478,6 +480,36 @@ services:
       NODE_ENV:
     ports: ["127.0.0.1:${PROFILE_PORT:-4007}:4007"]
 
+  # 附件：只有内部接口。扫描用 clamav，要另开 --profile files
+  file:
+    build:
+      context: ..
+      dockerfile: apps/Dockerfile
+      args: { APP: "@jiaoji/file", APP_DIR: services/file, APP_ENTRY: src/main.ts }
+    image: jiaoji-file:dev
+    profiles: [app]
+    restart: on-failure
+    healthcheck: { <<: *app-health, test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4011/readyz"] }
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+    environment:
+      <<: *urls
+      DATABASE_URL: ${APP_FILE_DATABASE_URL:-postgres://jiaoji_file_app:${DB_PASSWORD_FILE:-}@postgres:5432/${POSTGRES_DB}}
+      REDIS_URL: redis://redis:6379
+      API_HOST: 0.0.0.0
+      S3_ENDPOINT: http://storage:8333
+      S3_UPLOAD_ENDPOINT: http://localhost:${S3_PORT:-9000}
+      CLAMAV_HOST: clamav
+      SERVICE_TOKEN: ${SERVICE_TOKEN_FILE:-}
+      INTERNAL_CALLER_HASHES:
+      EVENT_CONSUMERS_ENABLED:
+      S3_ACCESS_KEY_ID:
+      S3_SECRET_ACCESS_KEY:
+      S3_BUCKET:
+      S3_REGION:
+      NODE_ENV:
+
   gateway:
     build:
       context: ..
@@ -538,8 +570,10 @@ services:
 
   # 病毒库要占 1 GB 以上内存，首次启动下载病毒库要几分钟
   clamav:
+    # 附件最大 50 MB，clamd 默认只扫 25 MB
+    environment: { CLAMD_CONF_StreamMaxLength: 100M }
     image: clamav/clamav:${CLAMAV_TAG:-1.5.5}
-    profiles: [parser, profile-lab]
+    profiles: [parser, profile-lab, files]
     healthcheck:
       test: ["CMD-SHELL", "clamdcheck.sh || exit 1"]
       interval: 30s

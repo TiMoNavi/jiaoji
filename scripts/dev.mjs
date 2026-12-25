@@ -30,6 +30,7 @@ const PORTS = {
   event: 4008,
   assistant: 4009,
   activity: 4010,
+  file: 4011,
   gateway: 4200,
 };
 const url = (name) => `http://127.0.0.1:${PORTS[name]}`;

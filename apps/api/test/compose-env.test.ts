@@ -13,6 +13,7 @@ const SERVICES = [
   "identity",
   "event",
   "activity",
+  "file",
   "material",
   "contact",
   "profile",
@@ -40,7 +41,7 @@ const block = (service: string) => {
 const gives = (service: string, name: string) =>
   new RegExp(`^ +${name}:( |$)`, "m").test(block(service));
 /** 端口有默认值；开发和评测用的开关不在容器里配 */
-const NOT_NEEDED = /_PORT$|^MATCH_SEED_FILE$/;
+const NOT_NEEDED = /_PORT$|^MATCH_SEED_FILE$|^S3_UPLOAD_ENDPOINT$/;
 
 describe.each(SERVICES)("%s 的部署配置", (service) => {
   it("代码读的每个变量，compose 都给了", () => {

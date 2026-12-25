@@ -34,7 +34,8 @@ describe.each(SERVICES)("%s 接线完整", (name) => {
     expect(compose).toContain(`  ${name.toUpperCase()}_SERVICE_URL: http://${name}:`);
   });
 
-  it("网关能把请求转给它", () => {
+  // file 只有内部接口，浏览器经板块所在的服务访问它
+  it.runIf(name !== "file")("网关能把请求转给它", () => {
     expect(ROUTED).toContain(name);
   });
 

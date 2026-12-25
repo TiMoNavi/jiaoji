@@ -3,6 +3,7 @@ import type { Db } from "@jiaoji/db";
 import {
   ActivityAction,
   CreateActivity,
+  StartFileUpload,
   UpdateActivity,
   type EVENT_INTERNAL,
   type InternalApi,
@@ -17,7 +18,7 @@ import {
 } from "@jiaoji/server";
 import type { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
-import { createActivityService } from "./service";
+import { createActivityService, type ActivityFiles } from "./service";
 import { createActivityTools } from "./tools";
 
 export function createActivityModule(
@@ -28,13 +29,16 @@ export function createActivityModule(
     clock = () => new Date(),
     events,
     cards,
+    files,
   }: {
     clock?: () => Date;
     events: InternalApi<typeof EVENT_INTERNAL>;
     cards: CardReader;
+    /** 不给就没有附件 */
+    files?: ActivityFiles;
   },
 ) {
-  const service = createActivityService(db, clock, cards, events);
+  const service = createActivityService(db, clock, cards, events, files);
   const { signedIn, writer } = httpGuards(authenticate, origin, { sameHost: true });
 
   const register: ApiModule = (api: Hono) => {
@@ -79,6 +83,38 @@ export function createActivityModule(
       return c.json(
         await service.act(userId, uuidParam(c, "id"), uuidParam(c, "activityId"), input),
       );
+    });
+    const BOARD = "/events/:id/activities/:activityId";
+    api.get(`${BOARD}/files`, async (c) =>
+      c.json(
+        await service.fileList(await signedIn(c), uuidParam(c, "id"), uuidParam(c, "activityId")),
+      ),
+    );
+    api.post(`${BOARD}/entries/:entryId/files`, async (c) => {
+      const userId = await writer(c);
+      const input = await jsonBody(c, StartFileUpload);
+      const [eventId, id] = [uuidParam(c, "id"), uuidParam(c, "activityId")];
+      return c.json(
+        await service.fileStart(userId, eventId, id, uuidParam(c, "entryId"), input),
+        201,
+      );
+    });
+    api.post(`${BOARD}/files/:fileId/complete`, async (c) => {
+      const userId = await writer(c);
+      const [eventId, id] = [uuidParam(c, "id"), uuidParam(c, "activityId")];
+      await service.fileComplete(userId, eventId, id, uuidParam(c, "fileId"));
+      return c.body(null, 204);
+    });
+    api.get(`${BOARD}/files/:fileId`, async (c) => {
+      const userId = await signedIn(c);
+      const [eventId, id] = [uuidParam(c, "id"), uuidParam(c, "activityId")];
+      return c.json(await service.fileLink(userId, eventId, id, uuidParam(c, "fileId")));
+    });
+    api.delete(`${BOARD}/files/:fileId`, async (c) => {
+      const userId = await writer(c);
+      const [eventId, id] = [uuidParam(c, "id"), uuidParam(c, "activityId")];
+      await service.fileRemove(userId, eventId, id, uuidParam(c, "fileId"));
+      return c.body(null, 204);
     });
     api.get("/events/:id/activities/:activityId/:query", async (c) => {
       const userId = await signedIn(c);

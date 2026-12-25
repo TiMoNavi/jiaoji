@@ -6,6 +6,7 @@ import { createDb, type Db } from "@jiaoji/db";
 import {
   ACTIVITY_INTERNAL,
   EVENT_INTERNAL,
+  FILE_INTERNAL,
   IDENTITY_INTERNAL,
   TOOL_INTERNAL,
 } from "@jiaoji/schema";
@@ -36,25 +37,30 @@ export interface ActivityServiceOptions {
   origin: string;
   identityUrl: string;
   eventUrl: string;
+  fileUrl?: string;
   token: string;
   callers?: CallerHashes;
   clock?: () => Date;
   fetch?: typeof fetch;
 }
 
-function clients({ identityUrl, eventUrl, token, fetch }: ActivityServiceOptions) {
+function clients({ identityUrl, eventUrl, fileUrl, token, fetch }: ActivityServiceOptions) {
   return {
     identity: internalClient("identity", IDENTITY_INTERNAL, { url: identityUrl, token, fetch }),
     events: internalClient("event", EVENT_INTERNAL, { url: eventUrl, token, fetch }),
+    files: fileUrl
+      ? internalClient("file", FILE_INTERNAL, { url: fileUrl, token, fetch })
+      : undefined,
   };
 }
 
 export function createActivityServiceApp(options: ActivityServiceOptions) {
   const { db, origin, clock } = options;
-  const { identity, events } = clients(options);
+  const { identity, events, files } = clients(options);
   const activity = createActivityModule(db, remoteSession(identity), origin, {
     clock,
     events,
+    files,
     cards: cardReader(identity),
   });
   const { app } = createApp([activity.register]);
@@ -99,6 +105,7 @@ async function main(env = process.env) {
     origin: new URL(required("AUTH_PUBLIC_ORIGIN")).origin,
     identityUrl: required("IDENTITY_SERVICE_URL"),
     eventUrl: required("EVENT_SERVICE_URL"),
+    fileUrl: required("FILE_SERVICE_URL"),
     ...serviceAuth(env, "activity"),
   };
   serveService({

@@ -7,6 +7,7 @@ import { localCards } from "./identity";
 
 type ModuleOptions = Parameters<typeof createModule>[3];
 
+/** files 不给就没有附件 */
 export function createActivityModule(
   db: Db,
   authenticate: Parameters<typeof createModule>[1],

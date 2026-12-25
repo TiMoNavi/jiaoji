@@ -11,15 +11,20 @@ import {
   type ActivityView,
   type CreateActivity,
   type EVENT_INTERNAL,
+  type EntryFileList,
+  type FILE_INTERNAL,
+  type StartFileUpload,
   type InternalApi,
   type EventRole,
   type UpdateActivity,
 } from "@jiaoji/schema";
 import { AppError, type CardReader } from "@jiaoji/server";
+import { log } from "@jiaoji/service-kit";
 import { and, asc, eq, sql } from "drizzle-orm";
 import { activities, activityActions } from "./db";
 import type { AnyModule, ModuleContext, Resources } from "./framework";
 import { MODULES } from "./registry";
+import { rejectContacts } from "./text";
 
 type Transaction = Parameters<Parameters<Db["transaction"]>[0]>[0];
 type Row = typeof activities.$inferSelect;
@@ -47,6 +52,9 @@ function parse(schema: AnyModule["config"], value: unknown) {
   return result.data;
 }
 
+/** 附件的字节和记录归 file 服务 */
+export type ActivityFiles = InternalApi<typeof FILE_INTERNAL>;
+
 /** 身份和名单归 event 服务 */
 export type ActivityEvents = Pick<InternalApi<typeof EVENT_INTERNAL>, "standing" | "roster">;
 
@@ -55,6 +63,7 @@ export function createActivityService(
   clock: () => Date,
   cards: CardReader,
   events: ActivityEvents,
+  files?: ActivityFiles,
 ) {
   /** 不是本场的人，一律当作活动不存在。要在开事务之前问，别占着连接等别的服务 */
   async function viewer(eventId: string, userId: string): Promise<Viewer> {
@@ -180,7 +189,101 @@ export function createActivityService(
     }
   }
 
+  /** 附件挂在某个板块的某一项上：先确认身份，再问板块这一项能不能挂 */
+  async function attachable(userId: string, eventId: string, id: string) {
+    if (!files) throw new AppError("not_found", "这里不能传附件");
+    const actor = await viewer(eventId, userId);
+    const members = await membersOf(eventId);
+    const { row, rows } = await db.transaction(async (tx) => ({
+      row: await find(tx, eventId, id),
+      rows: await listRows(tx, eventId),
+    }));
+    const module = moduleOf(row.kind);
+    if (!module.attachments) throw new AppError("not_found", "这个板块不能传附件");
+    const ctx = await context(row, { actor, members, rows });
+    const slot = (entryId: string) => module.attachments!(ctx, entryId);
+    return { files, row, actor, slot, names: ctx.names };
+  }
+
+  function writableSlot(
+    slot: ReturnType<Awaited<ReturnType<typeof attachable>>["slot"]>,
+    open: boolean,
+    role: EventRole,
+  ) {
+    if (!slot) throw new AppError("not_found", "没有这一项");
+    if (!slot.writable || (!open && role !== "organizer")) {
+      throw new AppError("forbidden", "现在不能改这一项的附件");
+    }
+    return slot;
+  }
+
+  /** 这个附件在本板块里、挂着的项还在 */
+  async function attached(userId: string, eventId: string, id: string, fileId: string) {
+    const found = await attachable(userId, eventId, id);
+    const file = (await found.files.list({ scope: id })).files.find((one) => one.id === fileId);
+    if (!file || !found.slot(file.slot)) throw new AppError("not_found", "没有这个附件");
+    return { ...found, file };
+  }
+
   return {
+    async fileList(userId: string, eventId: string, id: string): Promise<EntryFileList> {
+      const found = await attachable(userId, eventId, id);
+      const all = (await found.files.list({ scope: id })).files;
+      const shown = all.filter((file) => found.slot(file.slot));
+      const names = await found.names([...new Set(shown.map((file) => file.uploader_id))]);
+      return {
+        files: shown.map((file) => ({
+          id: file.id,
+          entry_id: file.slot,
+          name: file.name,
+          size: file.size,
+          uploader_name: names.get(file.uploader_id) ?? "已注销",
+          team_name: file.team_name,
+          created_at: file.created_at,
+          superseded: file.superseded,
+          removable:
+            Boolean(found.slot(file.slot)?.writable) &&
+            (found.row.open || found.actor.role === "organizer"),
+        })),
+      };
+    },
+
+    async fileStart(
+      userId: string,
+      eventId: string,
+      id: string,
+      entryId: string,
+      input: StartFileUpload,
+    ) {
+      const found = await attachable(userId, eventId, id);
+      const slot = writableSlot(found.slot(entryId), found.row.open, found.actor.role);
+      rejectContacts(input.name);
+      return found.files.reserve({
+        scope: id,
+        slot: entryId,
+        event_id: eventId,
+        uploader_id: userId,
+        team_name: slot.team_name,
+        ...input,
+      });
+    },
+
+    async fileComplete(userId: string, eventId: string, id: string, fileId: string) {
+      const found = await attachable(userId, eventId, id);
+      await found.files.complete({ scope: id, id: fileId, uploader_id: userId });
+    },
+
+    async fileLink(userId: string, eventId: string, id: string, fileId: string) {
+      const found = await attached(userId, eventId, id, fileId);
+      return found.files.link({ scope: id, id: fileId });
+    },
+
+    async fileRemove(userId: string, eventId: string, id: string, fileId: string) {
+      const found = await attached(userId, eventId, id, fileId);
+      writableSlot(found.slot(found.file.slot), found.row.open, found.actor.role);
+      await found.files.remove({ scope: id, id: fileId });
+    },
+
     async list(userId: string, eventId: string): Promise<ActivityList> {
       const actor = await viewer(eventId, userId);
       const members = await membersOf(eventId);
@@ -273,6 +376,10 @@ export function createActivityService(
         );
         if (user) throw new AppError("conflict", `“${user.title}”接着这个板块，先断开再删`);
         await tx.delete(activities).where(eq(activities.id, id));
+      });
+      // 板块没了，附件跟着删。删不掉只记日志：没有板块就拿不到下载地址
+      await files?.removeScope({ scope: id }).catch((error: unknown) => {
+        log("warn", "板块附件没有删掉", { activity: id, error });
       });
     },
 

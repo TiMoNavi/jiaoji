@@ -4,6 +4,7 @@
 import type { ActivityView, TeamView } from "@jiaoji/schema";
 import { useState, type FormEvent } from "react";
 import { activityAction } from "./activity-api";
+import { EntryFiles, useEntryFiles } from "./activity-files";
 import { errorText } from "./api";
 
 type TeamActivity = Extract<ActivityView, { kind: "team" }>;
@@ -290,6 +291,7 @@ export function BoardBlock({
   const [editing, setEditing] = useState(false);
   const { entries, by_team } = activity.data;
   const mine = entries.find((entry) => entry.mine);
+  const attached = useEntryFiles(eventId, activity.id, entries.length);
   const locked = closed(activity.open, activity.config.closes_at);
   return (
     <div className="act-card">
@@ -324,6 +326,13 @@ export function BoardBlock({
             {entry.team_id && `（${entry.members.map((m) => m.display_name).join("、")}）`}
           </p>
           {entry.summary && <p>{entry.summary}</p>}
+          <EntryFiles
+            base={attached.base}
+            entryId={entry.id}
+            files={attached.files.filter((file) => file.entry_id === entry.id)}
+            canUpload={entry.mine && !locked}
+            onChange={attached.load}
+          />
           <div className="act-add">
             {entry.url && (
               <a className="ap-link" href={entry.url} target="_blank" rel="noopener noreferrer">
