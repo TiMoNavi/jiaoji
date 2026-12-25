@@ -28,6 +28,7 @@ export const CONTACT_TABLES = [
 /** 服务角色 → 自己的 schema；emits 表示它要往发件箱写事件 */
 export const SERVICE_ROLES = [
   { role: "jiaoji_file", schema: "file", emits: false },
+  { role: "jiaoji_roster", schema: "roster", emits: false },
   { role: CONTACT_ROLE, schema: "contact", emits: false },
   { role: MATERIAL_ROLE, schema: "material", emits: true },
   { role: AGENT_ROLE, schema: "agent", emits: false },

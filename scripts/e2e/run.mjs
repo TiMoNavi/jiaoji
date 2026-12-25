@@ -35,6 +35,7 @@ const ports = {
   assistant: 14009,
   activity: 14010,
   file: 14011,
+  roster: 14012,
   gateway: 14200,
   oidc: 14400,
 };
@@ -76,6 +77,7 @@ const serviceNames = [
   "assistant",
   "activity",
   "file",
+  "roster",
 ];
 /** 某个服务的库：共用时就是那一个，分库时库名加服务名 */
 const databaseOf = (name) => {
@@ -103,6 +105,7 @@ const identityLogin = serviceLogin("jiaoji_identity");
 const eventLogin = serviceLogin("jiaoji_event");
 const activityLogin = serviceLogin("jiaoji_activity");
 const fileLogin = serviceLogin("jiaoji_file");
+const rosterLogin = serviceLogin("jiaoji_roster");
 const mcpKey = secret();
 
 function step(title) {
@@ -294,6 +297,45 @@ async function scenario(sqlOf) {
   const attached = await alice.request(`${boardPath}/files`, { expect: 200 });
   assert(attached.data.files.length === 0, "没传完的附件不该出现", attached.data);
   step("附件服务：经看板拿上传凭据，没传完的不显示");
+
+  // 名单：roster 服务经内部接口问账号、活动和画像服务
+  const rosterPath = `/api/events/${event.data.id}/roster`;
+  await alice.request(`${rosterPath}/import`, {
+    method: "POST",
+    expect: 200,
+    body: {
+      filename: "名单.csv",
+      content: Buffer.from("姓名,学号,单位\n联调乙,E2E001,联调学院").toString("base64"),
+      mapping: { 姓名: "name", 学号: "student_id", 单位: "org" },
+      methods: ["student_code"],
+      informed: true,
+    },
+  });
+  await bob.request(rosterPath, { expect: 403 });
+  const codes = await alice.request(`${rosterPath}/credentials`, {
+    method: "POST",
+    expect: 200,
+    body: { kind: "code" },
+  });
+  const claimed = await bob.request("/api/roster/claim", {
+    method: "POST",
+    expect: 200,
+    body: {
+      invite_code: published.data.code,
+      method: "student_code",
+      student_id: "E2E001",
+      secret: codes.data.items[0].secret,
+    },
+  });
+  assert(claimed.data.state === "claimed", "核验码应该能认领", claimed.data);
+  await bob.request(`${rosterPath}/mine`, {
+    method: "PUT",
+    expect: 204,
+    body: claimed.data.prefill,
+  });
+  const rosterNow = await alice.request(rosterPath, { expect: 200 });
+  assert(rosterNow.data.claimed === 1, "名单应该记下认领", rosterNow.data);
+  step("名单服务：导入、发核验码、认领、预填资料");
 
   // 画像服务自己的接口经网关到它；进场资料在 core 收下后经内部接口存进画像服务
   const draft = await alice.request("/api/me/profile/draft", { expect: 200 });
@@ -494,6 +536,7 @@ async function main() {
     eventLogin,
     activityLogin,
     fileLogin,
+    rosterLogin,
   ]) {
     await sql.unsafe(`DO $$ BEGIN
       IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '${username}') THEN
@@ -547,6 +590,10 @@ async function main() {
       S3_ACCESS_KEY_ID: "e2e",
       S3_SECRET_ACCESS_KEY: secret(),
     });
+    start("roster", "services/roster", "src/main.ts", {
+      DATABASE_URL: rosterLogin.url,
+      ROSTER_PORT: String(ports.roster),
+    });
     // 解析器和对象存储给的是空地址：这里只验证接线和账号权限，不传文件
     start("material", "services/material", "src/main.ts", {
       DATABASE_URL: materialLogin.url,
@@ -590,6 +637,7 @@ async function main() {
       UPSTREAM_MATCH: `http://127.0.0.1:${ports.match}`,
       UPSTREAM_AGENT: `http://127.0.0.1:${ports.agent}`,
       UPSTREAM_ASSISTANT: `http://127.0.0.1:${ports.assistant}`,
+      UPSTREAM_ROSTER: `http://127.0.0.1:${ports.roster}`,
       UPSTREAM_PROFILE: `http://127.0.0.1:${ports.profile}`,
       UPSTREAM_IDENTITY: `http://127.0.0.1:${ports.identity}`,
       UPSTREAM_EVENT: `http://127.0.0.1:${ports.event}`,
@@ -645,6 +693,10 @@ async function main() {
     });
     await until("file 就绪", async () => {
       const response = await fetch(`http://127.0.0.1:${ports.file}/api/health`);
+      return response.ok;
+    });
+    await until("roster 就绪", async () => {
+      const response = await fetch(`http://127.0.0.1:${ports.roster}/api/health`);
       return response.ok;
     });
     await until("网关就绪", async () => (await fetch(`${gateway}/api/health`)).ok);

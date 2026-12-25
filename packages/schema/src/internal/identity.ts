@@ -56,5 +56,16 @@ export const IDENTITY_INTERNAL = {
     }),
     z.object({}),
   ),
+  /** 名单核验用：把手机号、邮箱换成和登录身份一致的摘要，格式不对的给 null */
+  digest: query(
+    z.object({ phones: z.array(z.string().max(40)), emails: z.array(z.string().max(200)) }),
+    z.object({ phones: z.array(z.string().nullable()), emails: z.array(z.string().nullable()) }),
+    15_000,
+  ),
+  /** 本人登录时验证过的手机号和邮箱（摘要） */
+  verified: query(
+    z.object({ user_id: Uuid }),
+    z.object({ phones: z.array(z.string()), emails: z.array(z.string()) }),
+  ),
   removeAvatar: method(z.object({ user_id: Uuid }), z.object({})),
 };

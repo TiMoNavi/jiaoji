@@ -42,6 +42,22 @@ export const EVENT_INTERNAL = {
   context: query(z.object({ event_id: Uuid }), z.object({ context: EventContext.nullable() })),
   /** 画像访谈默认跟哪一场（还没结束的） */
   currentEvent: query(z.object({ user_id: Uuid }), z.object({ event_id: Uuid.nullable() })),
+  /** 名单服务用：按邀请码（只认已发布的）或编号查活动 */
+  brief: query(
+    z.object({ event_id: Uuid.optional(), invite_code: z.string().max(20).optional() }),
+    z.object({
+      event: z.object({ id: Uuid, title: z.string(), ends_at: z.string().nullable() }).nullable(),
+    }),
+  ),
+  /** 按主办方的名单入场：不走审批和名额限制，角色并到已有的上面 */
+  admit: method(
+    z.object({
+      event_id: Uuid,
+      user_id: Uuid,
+      duties: z.array(z.enum(["staff", "judge", "guest"])),
+    }),
+    z.object({}),
+  ),
   /** 注册时带的邀请码：identity 请 event 把人加进活动 */
   join: method(z.object({ user_id: Uuid, code: z.string() }), z.object({ state: z.string() })),
 };

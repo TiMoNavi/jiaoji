@@ -24,6 +24,8 @@ export interface IdentityServiceOptions {
   /** 会话和登录接口；测试里可以换掉 Logto */
   identity: NonNullable<ReturnType<typeof createIdentityModuleFromEnv>>;
   eventUrl: string;
+  /** IDENTITY_HASH_KEY：名单核验要用同一把密钥换摘要 */
+  hashKey?: string;
   token: string;
   callers?: CallerHashes;
   fetch?: typeof fetch;
@@ -36,7 +38,7 @@ export function createIdentityServiceApp(options: IdentityServiceOptions) {
   const { app } = createApp([identity.register]);
   const api = internalHandler(
     IDENTITY_INTERNAL,
-    createIdentityApi(db, identity.authenticate),
+    createIdentityApi(db, identity.authenticate, options.hashKey),
     internalGuard("identity", "api", options),
   );
   app.post("/internal/identity/:method", (c) => api(c.req.param("method"), c.req.raw));
@@ -66,6 +68,7 @@ async function main(env = process.env) {
     db,
     identity,
     eventUrl: required("EVENT_SERVICE_URL"),
+    hashKey: env.IDENTITY_HASH_KEY,
     ...serviceAuth(env, "identity"),
   });
   const port = Number(env.IDENTITY_PORT ?? 4002);

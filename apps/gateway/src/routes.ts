@@ -9,12 +9,14 @@ export const SERVICES = [
   "agent",
   "assistant",
   "activity",
+  "roster",
 ] as const;
 export type Service = (typeof SERVICES)[number];
 
 /** 同一个前缀下只有一部分归某个服务时，按整条路径匹配；优先于前缀 */
 const PATTERNS: ReadonlyArray<readonly [RegExp, Service]> = [
   [/^\/events\/[^/]+\/activities(\/|$)/, "activity"],
+  [/^\/events\/[^/]+\/roster(\/|$)/, "roster"],
   // /me/profile 本身（撤下发布）仍归拼页面的 core
   [/^\/me\/profile\/.+/, "profile"],
   [/^\/profiles\/[^/]+\/page$/, "profile"],
@@ -34,6 +36,7 @@ const PREFIXES: ReadonlyArray<readonly [string, Service]> = [
   ["/match", "match"],
   ["/conversations", "agent"],
   ["/assistants", "assistant"],
+  ["/roster", "roster"],
 ];
 
 export interface Upstreams {

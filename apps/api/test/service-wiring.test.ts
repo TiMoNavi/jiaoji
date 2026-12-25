@@ -42,10 +42,14 @@ describe.each(SERVICES)("%s 接线完整", (name) => {
   const main = read(`services/${name}/src/main.ts`);
   const givesTools = /internalHandler\(\s*TOOL_INTERNAL/.test(main);
 
-  it("对外的内部接口有契约：自己的契约文件，或者通用的工具接口", () => {
-    const own = existsSync(join(ROOT, "packages/schema/src/internal", `${name}.ts`));
-    expect(own || givesTools).toBe(true);
-  });
+  // roster 只对页面开接口，别的服务不调它
+  it.runIf(main.includes("internalHandler("))(
+    "对外的内部接口有契约：自己的契约文件，或者通用的工具接口",
+    () => {
+      const own = existsSync(join(ROOT, "packages/schema/src/internal", `${name}.ts`));
+      expect(own || givesTools).toBe(true);
+    },
+  );
 
   it.runIf(givesTools)("提供 AI 工具的，对话和助手服务都知道它的地址", () => {
     const list = compose.split("\n").find((line) => line.includes("TOOL_SERVICE_URLS:"));
