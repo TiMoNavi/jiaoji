@@ -41,7 +41,7 @@ function clients(options: ContactServiceOptions) {
 }
 
 export function createContactService(options: ContactServiceOptions) {
-  const { db, contactKey, origin, token } = options;
+  const { db, contactKey, origin } = options;
   const { identity, events } = clients(options);
   const authenticate = async (request: Request) => {
     const cookie = request.headers.get("Cookie") ?? "";

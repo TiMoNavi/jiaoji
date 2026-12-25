@@ -56,7 +56,7 @@ function clients(options: ProfileServiceOptions) {
 }
 
 export function createProfileServiceApp(options: ProfileServiceOptions) {
-  const { db, origin, token } = options;
+  const { db, origin } = options;
   const { identity, events, agent, contacts, materials } = clients(options);
   const authenticate = async (request: Request) => {
     const cookie = request.headers.get("Cookie") ?? "";

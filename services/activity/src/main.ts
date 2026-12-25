@@ -50,7 +50,7 @@ function clients({ identityUrl, eventUrl, token, fetch }: ActivityServiceOptions
 }
 
 export function createActivityServiceApp(options: ActivityServiceOptions) {
-  const { db, origin, token, clock } = options;
+  const { db, origin, clock } = options;
   const { identity, events } = clients(options);
   const activity = createActivityModule(db, remoteSession(identity), origin, {
     clock,

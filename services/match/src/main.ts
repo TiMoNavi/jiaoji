@@ -47,7 +47,7 @@ export function remoteSources(connection: Connections) {
 }
 
 export function createMatchServiceApp(options: Connections & { service: MatchService }) {
-  const { service, token } = options;
+  const { service } = options;
   const { identity } = remoteSources(options);
   const authenticate = async (request: Request) => {
     const cookie = request.headers.get("Cookie") ?? "";

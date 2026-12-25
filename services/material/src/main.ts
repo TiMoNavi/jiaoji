@@ -37,7 +37,7 @@ export function identityClient(
 }
 
 export function createMaterialServiceApp(options: MaterialServiceOptions) {
-  const { db, service, token } = options;
+  const { db, service } = options;
   const identity = identityClient(options);
   const authenticate = async (request: Request) => {
     const cookie = request.headers.get("Cookie") ?? "";

@@ -54,7 +54,7 @@ function clients({ identityUrl, agentUrl, profileUrl, token, fetch }: EventServi
 }
 
 export function createEventServiceApp(options: EventServiceOptions) {
-  const { db, origin, token, objects, drafter } = options;
+  const { db, origin, objects, drafter } = options;
   const { identity, agent, profiles } = clients(options);
   const cards = cardReader(identity);
   const events = createEventModule(db, remoteSession(identity), origin, {
