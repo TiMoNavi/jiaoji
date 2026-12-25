@@ -29,16 +29,23 @@ type UpstreamClaims = {
   identities?: unknown;
 };
 
+export function identifierDigest(key: string, type: string, value: string) {
+  return createHmac("sha256", key).update(type).update("\0").update(value).digest("hex");
+}
+
+/** 国内手机号可以不写区号；不像手机号返回 null */
+export function normalizePhone(value: string): string | null {
+  const digits = value.replace(/[\s()-]/g, "");
+  const e164 = /^1\d{10}$/.test(digits) ? `+86${digits}` : digits;
+  const full = e164.startsWith("+") ? e164 : `+${e164}`;
+  return /^\+[1-9]\d{6,14}$/.test(full) ? full : null;
+}
+
 export function verifiedIdentities(
   claims: UpstreamClaims,
   settings: Pick<OidcSettings, "issuer" | "identityKey" | "activateWechat" | "wechatTargets">,
 ) {
-  const hash = (type: string, value: string) =>
-    createHmac("sha256", settings.identityKey)
-      .update(type)
-      .update("\0")
-      .update(value)
-      .digest("hex");
+  const hash = (type: string, value: string) => identifierDigest(settings.identityKey, type, value);
   const result: Identity[] = [
     { provider: "logto", subject: hash("logto", `${settings.issuer}:${claims.sub}`) },
   ];

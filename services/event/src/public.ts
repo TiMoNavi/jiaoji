@@ -142,6 +142,11 @@ export function createEventApi(
   const reader = createMembershipReader(db);
   return {
     join: async ({ user_id, code }) => ({ state: (await service.join(user_id, code)).state }),
+    brief: async (input) => ({ event: await service.brief(input) }),
+    async admit({ event_id, user_id, duties }) {
+      await service.admit(user_id, event_id, duties);
+      return {};
+    },
     sharedEvent: async ({ a, b }) => ({ event_id: await reader.sharedEvent(a, b) }),
     activeMembers: async ({ event_id }) => ({ ids: await reader.activeMemberIds(event_id) }),
     role: async ({ event_id, user_id }) => ({ role: await reader.role(event_id, user_id) }),

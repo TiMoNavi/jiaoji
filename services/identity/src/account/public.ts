@@ -1,3 +1,5 @@
+import { AppError } from "@jiaoji/server";
+import { identifierDigest, normalizePhone } from "../auth/logto";
 /**
  * identity 对其他模块开放的读接口（13 第 4 节）。其他模块不直接查它的表；
  * 拆成独立服务时，把这里换成 HTTP 客户端，调用方不用改。
@@ -10,7 +12,7 @@ export type { CardReader, IdentityDirectory, UserCard } from "@jiaoji/server";
 import { handleRedirects, identitySessions } from "../db";
 import { consents, identities, userAvatars, users } from "../db";
 import { type Db } from "@jiaoji/db";
-import { and, eq, inArray, isNull } from "drizzle-orm";
+import { and, eq, inArray, isNull, isNotNull } from "drizzle-orm";
 
 export function createIdentityReader(db: Pick<Db, "select">) {
   const card = () =>
@@ -149,6 +151,8 @@ export async function eraseIdentity(db: Pick<Db, "delete" | "update">, userId: s
 export function createIdentityApi(
   db: Db,
   session: (request: Request) => Promise<string | null> = async () => null,
+  /** IDENTITY_HASH_KEY；不给就不能换摘要 */
+  hashKey?: string,
 ): InternalApi<typeof IDENTITY_INTERNAL> {
   const reader = createIdentityReader(db);
   return {
@@ -157,6 +161,28 @@ export function createIdentityApi(
       return { user_id: await session(request) };
     },
     cards: async ({ ids }) => ({ cards: [...(await reader.cards(ids)).values()] }),
+    async digest({ phones, emails }) {
+      if (!hashKey) throw new AppError("internal", "账号服务没有配置 IDENTITY_HASH_KEY");
+      return {
+        phones: phones.map((value) => {
+          const phone = normalizePhone(value);
+          return phone && identifierDigest(hashKey, "phone", phone);
+        }),
+        emails: emails.map((value) => {
+          const email = value.trim().toLowerCase();
+          return /^[^@\s]+@[^@\s]+$/.test(email) ? identifierDigest(hashKey, "email", email) : null;
+        }),
+      };
+    },
+    async verified({ user_id }) {
+      const rows = await db
+        .select({ provider: identities.provider, subject: identities.subject })
+        .from(identities)
+        .where(and(eq(identities.userId, user_id), isNotNull(identities.verifiedAt)));
+      const of = (provider: string) =>
+        rows.filter((row) => row.provider === provider).map((row) => row.subject);
+      return { phones: of("phone"), emails: of("email") };
+    },
     isDeleting: async ({ user_id }) => ({ deleting: await isDeleting(db, user_id) }),
     matchConsented: async ({ ids }) => ({ ids: [...(await reader.matchConsented(ids))] }),
     byHandle: async ({ handle }) => ({ card: await reader.byHandle(handle) }),

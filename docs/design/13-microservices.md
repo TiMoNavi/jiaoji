@@ -46,6 +46,7 @@
 | **match** | 需求推理、召回、评分、曝光控制、找人会话 | 新增 `match_cards` `exposures` `personal_limits`；会话状态在 Redis | `match/` |
 | **agent** | 对话与历史、LibreChat 代理、SSE、MCP 网关、AI 审计与用量 | `conversations` `messages` `agent_runs` `tool_calls` | `agent/` `mcp/` |
 | **activity** | 日程、签到、组队、项目、比赛、打卡、抽奖板块和它们的 AI 工具（见 [16](16-activity-plan.md)） | `activities` `activity_actions` | `services/activity` |
+| **roster** | 主办方名单：Excel/CSV 导入、核验认领、资料预填、表单。没有 AI 工具 | `rosters`、`entries`、`access_log` | `services/roster` |
 | **file** | 项目附件：直传凭据、类型识别、病毒扫描、版本与归属、短时下载链接。只有内部接口 | `files` | `services/file` |
 | **assistant** | 能力目录、每场活动的助手配置、检查并转发 AI 的工具调用（见 [17](17-assistants.md)） | `assistants` `capability_calls` | `services/assistant` |
 
@@ -59,6 +60,7 @@
 | --- | --- |
 | `identity` | `event`（注册时带邀请码） |
 | `file` | `identity` |
+| `roster` | `identity`、`event`、`profile` |
 | `material` | `identity` |
 | `contact` | `identity`、`event` |
 | `event` | `identity`、`agent`、`profile` |
@@ -78,6 +80,7 @@ flowchart TD
   assistant -. 工具 .-> profile & event & activity & match
   assistant --> event
   activity --> event & file
+  roster --> identity & event & profile
   match --> activity & event & profile
   profile --> contact & material & event & agent
   contact --> event

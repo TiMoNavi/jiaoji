@@ -1,0 +1,112 @@
+/**
+ * 名单服务的进程入口（13 第 3 节）。只读写 roster schema；认人和换摘要问 identity，
+ * 入场问 event，进场资料写进 profile。
+ */
+import { createDb, type Db } from "@jiaoji/db";
+import { createApp, remoteSession, requiredEnv, serveService } from "@jiaoji/server";
+import { EVENT_INTERNAL, IDENTITY_INTERNAL, PROFILE_INTERNAL } from "@jiaoji/schema";
+import {
+  createConsumer,
+  internalClient,
+  memoryRateLimiter,
+  onShutdown,
+  redisRateLimiter,
+  runLoop,
+  serviceAuth,
+  type RateLimiter,
+} from "@jiaoji/service-kit";
+import { Redis } from "ioredis";
+import { createRosterModule } from "./index";
+import { eraseRosterUser, removeEventRoster } from "./public";
+import { createRosterService } from "./service";
+
+/** 学号、核验码、链接认领：每人每场一小时 10 次 */
+const ATTEMPTS = { limit: 10, windowMs: 3600_000 };
+
+export interface RosterServiceOptions {
+  db: Db;
+  origin: string;
+  identityUrl: string;
+  eventUrl: string;
+  profileUrl: string;
+  token: string;
+  attempts?: RateLimiter;
+  clock?: () => Date;
+  fetch?: typeof fetch;
+}
+
+function clients({ identityUrl, eventUrl, profileUrl, token, fetch }: RosterServiceOptions) {
+  return {
+    identity: internalClient("identity", IDENTITY_INTERNAL, { url: identityUrl, token, fetch }),
+    events: internalClient("event", EVENT_INTERNAL, { url: eventUrl, token, fetch }),
+    profile: internalClient("profile", PROFILE_INTERNAL, { url: profileUrl, token, fetch }),
+  };
+}
+
+export function createRosterServiceApp(options: RosterServiceOptions) {
+  const { db, origin, clock, attempts = memoryRateLimiter(ATTEMPTS) } = options;
+  const { identity, events, profile } = clients(options);
+  const service = createRosterService(db, { identity, events, profile, attempts, clock });
+  const { app } = createApp([
+    createRosterModule(service, remoteSession(identity), origin).register,
+  ]);
+  return { app, sweep: service.sweep };
+}
+
+export function createRosterCleaner(options: RosterServiceOptions, redis: Redis) {
+  const { identity } = clients(options);
+  return createConsumer({
+    db: options.db,
+    redis,
+    name: "roster-erase",
+    handlers: {
+      "account.deletion_requested": async ({ payload }, tx) => {
+        const { deleting } = await identity.isDeleting({ user_id: payload.user_id });
+        if (deleting) await eraseRosterUser(tx, payload.user_id);
+      },
+      "event.deleted": async ({ payload }, tx) => {
+        await removeEventRoster(tx, payload.event_id);
+      },
+    },
+  });
+}
+
+async function main(env = process.env) {
+  const required = requiredEnv(env);
+  const redisUrl = required("REDIS_URL");
+  const options: RosterServiceOptions = {
+    db: createDb(required("DATABASE_URL")).db,
+    origin: new URL(required("AUTH_PUBLIC_ORIGIN")).origin,
+    identityUrl: required("IDENTITY_SERVICE_URL"),
+    eventUrl: required("EVENT_SERVICE_URL"),
+    profileUrl: required("PROFILE_SERVICE_URL"),
+    attempts: redisRateLimiter(new Redis(redisUrl), "roster-claim", ATTEMPTS),
+    token: serviceAuth(env, "roster").token,
+  };
+  const { app, sweep } = createRosterServiceApp(options);
+  serveService({
+    app,
+    name: "roster",
+    port: Number(env.ROSTER_PORT ?? 4012),
+    host: env.API_HOST,
+    databaseUrl: env.DATABASE_URL,
+    redisUrl,
+  });
+  onShutdown(
+    runLoop(
+      "清理过期名单",
+      async () => {
+        await sweep();
+        return 0;
+      },
+      3600_000,
+    ),
+  );
+  if (env.EVENT_CONSUMERS_ENABLED === "1") {
+    const consumer = createRosterCleaner(options, new Redis(redisUrl));
+    await consumer.ensureGroup();
+    onShutdown(runLoop("注销删除", () => consumer.poll(), 2_000));
+  }
+}
+
+if (process.argv[1]?.endsWith("roster/src/main.ts")) await main();

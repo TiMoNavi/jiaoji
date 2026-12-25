@@ -773,6 +773,44 @@ export function createEventService(
       };
     },
 
+    async brief(input: { event_id?: string; invite_code?: string }) {
+      let row;
+      if (input.invite_code) {
+        row = await publishedByCode(db, input.invite_code).catch((error: unknown) => {
+          if (error instanceof AppError && error.code === "not_found") return undefined;
+          throw error;
+        });
+      } else if (input.event_id) {
+        [row] = await db.select().from(events).where(eq(events.id, input.event_id));
+      }
+      return row ? { id: row.id, title: row.info.title, ends_at: row.info.ends_at ?? null } : null;
+    },
+
+    /** 主办方名单里核对上的人：直接入场。被移出过的仍然进不来 */
+    async admit(userId: string, eventId: string, duties: EventDuty[]) {
+      await db.transaction(async (tx) => {
+        const [row] = await tx.select().from(events).where(eq(events.id, eventId)).for("update");
+        if (!row || row.status !== "published") throw new AppError("not_found", "活动不存在");
+        if (row.info.ends_at && Date.parse(row.info.ends_at) < clock().getTime()) {
+          throw new AppError("gone", "活动已经结束");
+        }
+        const member = await memberRow(tx, eventId, userId);
+        if (member?.state === "removed") {
+          throw new AppError("forbidden", "主办方已经把你移出这场活动");
+        }
+        const merged = [...new Set([...(member?.duties ?? []), ...duties])] as EventDuty[];
+        const joinedAt = member?.state === "active" ? member.joinedAt : clock();
+        await tx
+          .insert(eventMembers)
+          .values({ eventId, userId, state: "active", joinedAt, duties: merged })
+          .onConflictDoUpdate({
+            target: [eventMembers.eventId, eventMembers.userId],
+            set: { state: "active", joinedAt, duties: merged },
+          });
+        if (member?.state !== "active") await announce(tx, eventId, userId, "active");
+      });
+    },
+
     async join(userId: string, code: string): Promise<{ state: MemberState }> {
       return db.transaction(async (tx) => {
         const row = await publishedByCode(tx, code, true);

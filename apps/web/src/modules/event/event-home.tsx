@@ -6,6 +6,7 @@ import type { PublicEvent } from "@jiaoji/schema";
 import { CopyButton } from "./copy-button";
 import { describeTime } from "./format";
 import { JoinButton } from "./join-button";
+import { RosterClaim } from "./roster-claim";
 import { ActivityPanel } from "./activity-panel";
 import { Album } from "./album";
 import { EventTabs } from "./event-tabs";
@@ -211,6 +212,7 @@ export function EventHome({
                   url={url}
                 />
               </PosterDialog>
+              {!ended && <RosterClaim event={event} />}
               <JoinButton event={event} ended={ended} />
             </div>
           }

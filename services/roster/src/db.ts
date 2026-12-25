@@ -1,0 +1,50 @@
+/** roster 服务自己的表。改完跑 `pnpm db:generate roster` 生成本服务的迁移。 */
+import { index, jsonb, pgSchema, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+
+/** 本服务的 Postgres schema；有学号等敏感信息，别的服务账号连不上 */
+export const rosterSchema = pgSchema("roster");
+
+export const rosters = rosterSchema.table("rosters", {
+  eventId: uuid("event_id").primaryKey(),
+  methods: jsonb("methods").$type<string[]>().notNull(),
+  createdBy: uuid("created_by").notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const entries = rosterSchema.table(
+  "entries",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    eventId: uuid("event_id").notNull(),
+    /** 再次导入时认出同一个人：学号、手机、邮箱摘要依次取第一个，都没有用姓名加单位 */
+    identityKey: text("identity_key").notNull(),
+    studentId: text("student_id"),
+    /** 手机号、邮箱只存摘要，和账号服务的登录身份一致 */
+    phoneDigest: text("phone_digest"),
+    phoneTail: text("phone_tail"),
+    emailDigest: text("email_digest"),
+    codeDigest: text("code_digest"),
+    linkDigest: text("link_digest"),
+    duties: jsonb("duties").$type<string[]>().notNull().default([]),
+    prefill: jsonb("prefill").$type<Record<string, unknown>>().notNull(),
+    status: text("status")
+      .$type<"unclaimed" | "awaiting" | "claimed">()
+      .notNull()
+      .default("unclaimed"),
+    claimedBy: uuid("claimed_by"),
+    claimedAt: timestamp("claimed_at", { withTimezone: true }),
+  },
+  (t) => [
+    uniqueIndex("entries_identity_idx").on(t.eventId, t.identityKey),
+    index("entries_claimed_idx").on(t.claimedBy),
+  ],
+);
+
+/** 主办方看过、导出过名单的记录 */
+export const accessLog = rosterSchema.table("access_log", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  eventId: uuid("event_id").notNull(),
+  actorId: uuid("actor_id").notNull(),
+  action: text("action").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
