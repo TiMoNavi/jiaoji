@@ -7,6 +7,7 @@ import {
   AGENT_INTERNAL,
   CONTACT_INTERNAL,
   EVENT_INTERNAL,
+  SIGNUP_INTERNAL,
   IDENTITY_INTERNAL,
   MATERIAL_INTERNAL,
   PROFILE_INTERNAL,
@@ -35,6 +36,7 @@ export interface ProfileServiceOptions {
   origin: string;
   identityUrl: string;
   eventUrl: string;
+  signupUrl: string;
   agentUrl: string;
   contactUrl: string;
   materialUrl: string;
@@ -49,6 +51,7 @@ function clients(options: ProfileServiceOptions) {
   return {
     identity: internalClient("identity", IDENTITY_INTERNAL, at(options.identityUrl)),
     events: internalClient("event", EVENT_INTERNAL, at(options.eventUrl)),
+    signups: internalClient("signup", SIGNUP_INTERNAL, at(options.signupUrl)),
     agent: internalClient("agent", AGENT_INTERNAL, at(options.agentUrl)),
     contacts: internalClient("contact", CONTACT_INTERNAL, at(options.contactUrl)),
     materials: internalClient("material", MATERIAL_INTERNAL, at(options.materialUrl)),
@@ -57,18 +60,18 @@ function clients(options: ProfileServiceOptions) {
 
 export function createProfileServiceApp(options: ProfileServiceOptions) {
   const { db, origin } = options;
-  const { identity, events, agent, contacts, materials } = clients(options);
+  const { identity, events, signups, agent, contacts, materials } = clients(options);
   const authenticate = async (request: Request) => {
     const cookie = request.headers.get("Cookie") ?? "";
     return cookie ? (await identity.authenticate({ cookie })).user_id : null;
   };
   const profile = createProfileModule(db, authenticate, origin, {
     identity: identityDirectory(identity),
-    events,
+    signups,
     contacts,
     materials,
     conversations: remoteConversations(agent),
-    defaultEvent: async (userId) => (await events.currentEvent({ user_id: userId })).event_id,
+    defaultEvent: async (userId) => (await signups.currentEvent({ user_id: userId })).event_id,
     eventContext: async (eventId) => (await events.context({ event_id: eventId })).context,
   });
   const { app } = createApp([profile.register]);
@@ -110,6 +113,7 @@ async function main(env = process.env) {
     origin: new URL(required("AUTH_PUBLIC_ORIGIN")).origin,
     identityUrl: required("IDENTITY_SERVICE_URL"),
     eventUrl: required("EVENT_SERVICE_URL"),
+    signupUrl: required("SIGNUP_SERVICE_URL"),
     agentUrl: required("AGENT_SERVICE_URL"),
     contactUrl: required("CONTACT_SERVICE_URL"),
     materialUrl: required("MATERIAL_SERVICE_URL"),

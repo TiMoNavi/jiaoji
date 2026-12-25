@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { createDb } from "@jiaoji/db";
 import type { EventSummary, OwnedEvent } from "@jiaoji/schema";
 import { createAccountService } from "@jiaoji/identity/account/service";
-import { createEventService } from "./support/local/events";
+import { createEventService, localSignups } from "./support/local/events";
 import { createProfileService } from "./support/local/profile";
 
 type SeedUser = { id: string; username: string; name: string; password: string };
@@ -30,6 +30,7 @@ const accountService = createAccountService(db, {
   match: process.env.MATCH_POLICY_VERSION!,
 });
 const eventService = createEventService(db);
+const signups = localSignups(db);
 const title = "交集测试｜AI × 产品共创局（虚构测试活动）";
 
 function subjectHash(sub: string) {
@@ -291,8 +292,9 @@ for (let index = 0; index < accounts.length; index++) {
   }
 }
 
-for (const account of accounts.slice(1)) await eventService.join(account.id, activity.code);
-const members = await eventService.members(accounts[0]!.id, activity.id);
+for (const account of accounts.slice(1))
+  await signups.join({ user_id: account.id, code: activity.code! });
+const members = await signups.roster({ event_id: activity.id });
 console.info(
   JSON.stringify(
     {
@@ -303,7 +305,7 @@ console.info(
         member_count: activity.member_count,
       },
       users: seeded,
-      active_members: members.filter((m) => m.state === "active").length,
+      active_members: members.members.length,
     },
     null,
     2,

@@ -5,7 +5,8 @@
 import { randomUUID } from "node:crypto";
 import { conversations, messages } from "@jiaoji/agent/db";
 import { activities } from "@jiaoji/activity/db";
-import { eventMembers, events } from "@jiaoji/event/db";
+import { events } from "@jiaoji/event/db";
+import { eventMembers } from "@jiaoji/signup/db";
 import { users } from "@jiaoji/identity/db";
 import { type Db } from "@jiaoji/db";
 import { createTestDb } from "@jiaoji/db/testing";
@@ -13,6 +14,7 @@ import {
   ACTIVITY_INTERNAL,
   EMPTY_EVENT_INFO,
   EVENT_INTERNAL,
+  SIGNUP_INTERNAL,
   IDENTITY_INTERNAL,
   TOOL_INTERNAL,
   PROFILE_INTERNAL,
@@ -24,7 +26,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createIdentityApi } from "@jiaoji/identity/account/public";
 import { createApp, remoteTools } from "@jiaoji/server";
 import { createActivityApi } from "./support/local/activity";
-import { createEventApi } from "./support/local/events";
+import { createEventApi, createSignupApi } from "./support/local/events";
 import { createMatchData } from "@jiaoji/match/member-data";
 import { MemorySessions, createMatchService } from "@jiaoji/match/service";
 import { remoteSources, createMatchServiceApp } from "@jiaoji/match/main";
@@ -110,6 +112,7 @@ describe("推荐服务单独部署", () => {
         token,
       ),
       event: internalHandler(EVENT_INTERNAL, createEventApi(db), token),
+      signup: internalHandler(SIGNUP_INTERNAL, createSignupApi(db), token),
       profile: internalHandler(PROFILE_INTERNAL, createProfileApi(db), token),
       activity: internalHandler(ACTIVITY_INTERNAL, createActivityApi(db), token),
     };
@@ -120,6 +123,7 @@ describe("推荐服务单独部署", () => {
     const connection = {
       identityUrl: "http://core",
       eventUrl: "http://core",
+      signupUrl: "http://core",
       activityUrl: "http://core",
       profileUrl: "http://core",
       token,
@@ -133,7 +137,7 @@ describe("推荐服务单独部署", () => {
         chat: fakeChat({ concepts: ["数据"] }).chat,
         sessions: new MemorySessions(),
         resolveEvent: async ({ userId }) =>
-          (await sources.events.matchEvent({ user_id: userId })).event_id ?? undefined,
+          (await sources.signups.matchEvent({ user_id: userId })).event_id ?? undefined,
       }),
     });
   }, 90_000);

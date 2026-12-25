@@ -4,8 +4,10 @@
 import { type Db } from "@jiaoji/db";
 import { roleStatements } from "@jiaoji/db/roles";
 import { createTestDb } from "@jiaoji/db/testing";
-import { eventMembers, events } from "@jiaoji/event/db";
+import { events } from "@jiaoji/event/db";
+import { eventMembers } from "@jiaoji/signup/db";
 import { createEventApi } from "@jiaoji/event/public";
+import { createSignupApi, localSignups } from "./support/local/events";
 import { createEventService } from "@jiaoji/event/service";
 import { createIdentityApi } from "@jiaoji/identity/account/public";
 import { identifierDigest } from "@jiaoji/identity/auth/logto";
@@ -162,12 +164,13 @@ describe("名单", { timeout: 30_000 }, () => {
       () => new Date(),
       undefined,
       { conversations: async () => ({ conversations: [] }) } as never,
-      { publishedUserIds: async () => ({ ids: [] }) },
+      localSignups(db),
       (async () => new Map()) as never,
     );
     onboarding = createOnboarding(db);
     service = createRosterService(own.db as unknown as Db, {
-      events: createEventApi(db, eventService),
+      events: createEventApi(eventService),
+      signups: createSignupApi(db),
       identity: createIdentityApi(db, async () => null, KEY),
       onboarding: {
         onboarding: ({ user_id }) => onboarding.get(user_id),

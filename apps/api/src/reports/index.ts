@@ -5,7 +5,7 @@
 import {
   type ACTIVITY_INTERNAL,
   type CONTACT_INTERNAL,
-  type EVENT_INTERNAL,
+  type SIGNUP_INTERNAL,
   type EventReport,
   type IDENTITY_INTERNAL,
   type InternalApi,
@@ -19,7 +19,7 @@ import { log } from "@jiaoji/service-kit";
 import type { Hono } from "hono";
 
 export interface ReportSources {
-  events: InternalApi<typeof EVENT_INTERNAL>;
+  signups: InternalApi<typeof SIGNUP_INTERNAL>;
   identity: InternalApi<typeof IDENTITY_INTERNAL>;
   profiles: InternalApi<typeof PROFILE_INTERNAL>;
   contacts: InternalApi<typeof CONTACT_INTERNAL>;
@@ -53,7 +53,7 @@ const DUTIES: Record<string, string> = {
 export function createReports(
   authenticate: (request: Request) => Promise<string | null>,
   origin: string,
-  { events, identity, profiles, contacts, activities, rosters }: ReportSources,
+  { signups, identity, profiles, contacts, activities, rosters }: ReportSources,
 ) {
   const { signedIn } = httpGuards(authenticate, origin);
 
@@ -64,12 +64,12 @@ export function createReports(
     });
 
   async function build(userId: string, eventId: string) {
-    const { standing } = await events.standing({ event_id: eventId, user_id: userId });
+    const { standing } = await signups.standing({ event_id: eventId, user_id: userId });
     if (!standing) throw new AppError("not_found", "活动不存在");
     if (standing.role !== "organizer") {
       throw new AppError("forbidden", "只有主办方能看统计");
     }
-    const { members } = await events.report({ event_id: eventId });
+    const { members } = await signups.report({ event_id: eventId });
     const people = members.filter((member) => !member.organizer);
     const active = people.filter((member) => member.state === "active");
     const ids = active.map((member) => member.id);

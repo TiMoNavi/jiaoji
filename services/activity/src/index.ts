@@ -6,6 +6,7 @@ import {
   StartFileUpload,
   UpdateActivity,
   type EVENT_INTERNAL,
+  type SIGNUP_INTERNAL,
   type InternalApi,
 } from "@jiaoji/schema";
 import {
@@ -28,17 +29,19 @@ export function createActivityModule(
   {
     clock = () => new Date(),
     events,
+    signups,
     cards,
     files,
   }: {
     clock?: () => Date;
     events: InternalApi<typeof EVENT_INTERNAL>;
+    signups: InternalApi<typeof SIGNUP_INTERNAL>;
     cards: CardReader;
     /** 不给就没有附件 */
     files?: ActivityFiles;
   },
 ) {
-  const service = createActivityService(db, clock, cards, events, files);
+  const service = createActivityService(db, clock, cards, signups, files);
   const { signedIn, writer } = httpGuards(authenticate, origin, { sameHost: true });
 
   const register: ApiModule = (api: Hono) => {
@@ -129,6 +132,6 @@ export function createActivityModule(
     report: service.report,
     register,
     service,
-    tools: createActivityTools(events, service, clock),
+    tools: createActivityTools(events, signups, service, clock),
   };
 }

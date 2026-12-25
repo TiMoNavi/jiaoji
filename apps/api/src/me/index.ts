@@ -1,7 +1,7 @@
 import type {
   PROFILE_INTERNAL,
   CONTACT_INTERNAL,
-  EVENT_INTERNAL,
+  SIGNUP_INTERNAL,
   IDENTITY_INTERNAL,
   InternalApi,
 } from "@jiaoji/schema";
@@ -50,13 +50,13 @@ export function createMeModule(
     contacts: book,
     profiles: profile,
     identity: accounts,
-    events,
+    signups,
     clock = () => new Date(),
   }: {
     contacts: InternalApi<typeof CONTACT_INTERNAL>;
     profiles: InternalApi<typeof PROFILE_INTERNAL>;
     identity: InternalApi<typeof IDENTITY_INTERNAL>;
-    events: Pick<InternalApi<typeof EVENT_INTERNAL>, "sharedEvent">;
+    signups: Pick<InternalApi<typeof SIGNUP_INTERNAL>, "sharedEvent">;
     clock?: () => Date;
   },
 ) {
@@ -96,7 +96,7 @@ export function createMeModule(
 
   // 连不上活动服务时按“不同场”处理：只会看得更少，不会多看
   const sharesEvent = async (a: string, b: string) =>
-    events.sharedEvent({ a, b }).then(
+    signups.sharedEvent({ a, b }).then(
       (result) => result.event_id !== null,
       (error: unknown) => {
         console.warn("活动服务不可用", error);

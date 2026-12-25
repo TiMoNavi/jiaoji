@@ -3,6 +3,7 @@ import * as shared from "@jiaoji/db";
 import * as agent from "@jiaoji/agent/db";
 import * as contact from "@jiaoji/contact/db";
 import * as event from "@jiaoji/event/db";
+import * as signup from "@jiaoji/signup/db";
 import * as identity from "@jiaoji/identity/db";
 import * as material from "@jiaoji/material/db";
 import * as profile from "@jiaoji/profile/db";
@@ -22,7 +23,16 @@ const KEPT: Record<string, string> = {
   "contact_access_log.viewerId": "别人联系方式的访问审计",
 };
 
-const schema = { ...shared, ...agent, ...contact, ...event, ...identity, ...material, ...profile };
+const schema = {
+  ...shared,
+  ...agent,
+  ...contact,
+  ...event,
+  ...identity,
+  ...material,
+  ...profile,
+  ...signup,
+};
 
 /** 带用户编号的列名 */
 const USER_COLUMNS = [
@@ -82,9 +92,13 @@ describe("注销删除", () => {
       .returning();
     for (const event of [mine!, theirs!]) {
       for (const user of [leaving!, staying!]) {
-        await db
-          .insert(schema.eventMembers)
-          .values({ eventId: event.id, userId: user.id, state: "active" });
+        await db.insert(schema.eventMembers).values({
+          eventId: event.id,
+          userId: user.id,
+          state: "active",
+          // 创建者在报名记录里就是主办方
+          role: user.id === event.createdBy ? "organizer" : "member",
+        });
         const [post] = await db
           .insert(schema.eventPosts)
           .values({ eventId: event.id, authorId: user.id, body: "帖子" })

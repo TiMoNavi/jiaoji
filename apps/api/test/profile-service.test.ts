@@ -7,12 +7,17 @@ import { users } from "@jiaoji/identity/db";
 import { type Db } from "@jiaoji/db";
 import { PROFILE_ROLE, roleStatements } from "@jiaoji/db/roles";
 import { createTestDb } from "@jiaoji/db/testing";
-import { EVENT_INTERNAL, IDENTITY_INTERNAL, PROFILE_INTERNAL } from "@jiaoji/schema";
+import {
+  EVENT_INTERNAL,
+  IDENTITY_INTERNAL,
+  PROFILE_INTERNAL,
+  SIGNUP_INTERNAL,
+} from "@jiaoji/schema";
 import { internalClient, internalHandler } from "@jiaoji/service-kit";
 import { Hono } from "hono";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createIdentityApi } from "@jiaoji/identity/account/public";
-import { createEventApi } from "./support/local/events";
+import { createEventApi, createSignupApi } from "./support/local/events";
 import { createProfileServiceApp } from "@jiaoji/profile/main";
 
 const token = "p".repeat(32);
@@ -45,11 +50,14 @@ describe("画像服务单独部署", () => {
     const events = internalHandler(EVENT_INTERNAL, createEventApi(coreDb), token);
     peers.post("/internal/identity/:method", (c) => identity(c.req.param("method"), c.req.raw));
     peers.post("/internal/event/:method", (c) => events(c.req.param("method"), c.req.raw));
+    const signups = internalHandler(SIGNUP_INTERNAL, createSignupApi(coreDb), token);
+    peers.post("/internal/signup/:method", (c) => signups(c.req.param("method"), c.req.raw));
     app = createProfileServiceApp({
       db: own.db as unknown as Db,
       origin,
       identityUrl: "http://core",
       eventUrl: "http://core",
+      signupUrl: "http://core",
       agentUrl: "http://core",
       contactUrl: "http://core",
       materialUrl: "http://core",

@@ -2,7 +2,8 @@
 import { randomUUID } from "node:crypto";
 import { consents, users } from "@jiaoji/identity/db";
 import { conversations, messages } from "@jiaoji/agent/db";
-import { eventMembers, events } from "@jiaoji/event/db";
+import { events } from "@jiaoji/event/db";
+import { eventMembers } from "@jiaoji/signup/db";
 import { facts } from "@jiaoji/profile/db";
 import type { Db } from "@jiaoji/db";
 import { createTestDb } from "@jiaoji/db/testing";

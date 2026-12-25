@@ -6,13 +6,13 @@ import type { Db } from "@jiaoji/db";
 import type { EventRole } from "@jiaoji/schema";
 import { and, eq, inArray } from "drizzle-orm";
 import { activities } from "./db";
-import type { ActivityEvents } from "./service";
+import type { ActivitySignups } from "./service";
 import type { Resources } from "./framework";
 import { MODULES } from "./registry";
 
 export function createActivityReader(
   db: Pick<Db, "select">,
-  events: Pick<ActivityEvents, "roster">,
+  signups: Pick<ActivitySignups, "roster">,
 ) {
   /** 本场某几类板块提供的内容；没开这类板块时返回 null */
   async function collect<Name extends "attendees" | "teams" | "entries">(
@@ -52,7 +52,7 @@ export function createActivityReader(
   }
 
   async function membersOf(eventId: string) {
-    const { members } = await events.roster({ event_id: eventId });
+    const { members } = await signups.roster({ event_id: eventId });
     return new Map(members.map((m) => [m.id, m.role]));
   }
 

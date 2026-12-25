@@ -104,6 +104,25 @@ describe("网关", () => {
 
 describe("画像服务的路由", () => {
   const upstreams = { core: "http://core", services: { profile: "http://profile" } };
+  it("报名和成员的路径转给 signup，活动本身和邀请页仍归 event", () => {
+    const upstreams = {
+      core: "http://core",
+      services: { event: "http://event", signup: "http://signup" },
+    };
+    for (const path of [
+      "/api/events/1/leave",
+      "/api/events/1/members",
+      "/api/events/1/members/2/duties",
+      "/api/invites/abc/join",
+      "/api/invites/abc/people",
+    ]) {
+      expect(upstreamFor(path, upstreams)).toBe("http://signup");
+    }
+    for (const path of ["/api/events/1", "/api/invites/abc", "/api/invites/abc/poster/2"]) {
+      expect(upstreamFor(path, upstreams)).toBe("http://event");
+    }
+  });
+
   it("只有画像自己的子路径转给它", () => {
     for (const path of ["/api/me/profile/draft", "/api/profiles/alice/page"]) {
       expect(upstreamFor(path, upstreams)).toBe("http://profile");

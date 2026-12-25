@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { contactChannels, contactQrCodes } from "@jiaoji/contact/db";
-import { eventMembers, events } from "@jiaoji/event/db";
+import { events } from "@jiaoji/event/db";
+import { eventMembers } from "@jiaoji/signup/db";
 import { users } from "@jiaoji/identity/db";
 import { createOnboardingModule } from "@jiaoji/onboarding";
 import type { Db } from "@jiaoji/db";

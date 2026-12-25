@@ -1,0 +1,50 @@
+/** signup 对其他服务开放的接口。其他服务不直接查它的表。 */
+import type { Db } from "@jiaoji/db";
+import type { InternalApi, SIGNUP_INTERNAL } from "@jiaoji/schema";
+import { and, eq, ne } from "drizzle-orm";
+import { eventMembers } from "./db";
+import type { SignupService } from "./service";
+
+export { createSignupService } from "./service";
+
+export function createSignupApi(service: SignupService): InternalApi<typeof SIGNUP_INTERNAL> {
+  return {
+    membership: async ({ event_id, user_id }) => ({
+      member: await service.membership(event_id, user_id),
+    }),
+    memberships: async ({ user_id }) => ({ items: await service.memberships(user_id) }),
+    roles: async ({ event_id, ids }) => ({ roles: await service.roles(event_id, ids) }),
+    counts: async ({ event_ids }) => ({ items: await service.counts(event_ids) }),
+    organizers: async ({ event_id }) => ({ ids: await service.organizers(event_id) }),
+    async found({ event_id, user_id }) {
+      await service.found(event_id, user_id);
+      return {};
+    },
+    async drop({ event_id }) {
+      await service.drop(event_id);
+      return {};
+    },
+    sharedEvent: async ({ a, b }) => ({ event_id: await service.sharedEvent(a, b) }),
+    activeMembers: async ({ event_id }) => ({ ids: await service.activeIds(event_id) }),
+    role: async ({ event_id, user_id }) => ({ role: await service.role(event_id, user_id) }),
+    standing: async ({ event_id, user_id }) => ({
+      standing: await service.standing(event_id, user_id),
+    }),
+    roster: async ({ event_id }) => ({ members: await service.roster(event_id) }),
+    matchEvent: async ({ user_id }) => ({ event_id: await service.matchEventId(user_id) }),
+    currentEvent: async ({ user_id }) => ({ event_id: await service.currentEventId(user_id) }),
+    report: ({ event_id }) => service.report(event_id),
+    async admit({ event_id, user_id, duties }) {
+      await service.admit(user_id, event_id, duties);
+      return {};
+    },
+    join: async ({ user_id, code }) => ({ state: (await service.join(user_id, code)).state }),
+  };
+}
+
+/** 账号注销：参加别人活动的记录删掉。自己主办的活动不随账号删除（13 第 12 节，待定） */
+export async function eraseSignups(db: Pick<Db, "delete">, userId: string) {
+  await db
+    .delete(eventMembers)
+    .where(and(eq(eventMembers.userId, userId), ne(eventMembers.role, "organizer")));
+}

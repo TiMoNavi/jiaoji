@@ -39,10 +39,12 @@
 | --- | --- | --- | --- |
 | **gateway** | 验证会话、来源检查、限流、路由、聚合页面数据、SSE 透传。**没有数据库，不写业务规则** | 无 | `app.ts` 和各模块重复的 `signedIn`、`writer` |
 | **identity** | 登录、会话、同意、主页地址、名片信息（姓名、头像、年龄段）、注销编排 | `users` `identities` `identity_sessions` `identity_flows` `identity_rate_limits` `handle_redirects` `consents` `user_avatars`，新增 `deletion_jobs` | `auth/` `account/`、`me/` 的头像 |
-| **event** | 活动、活动档案、成员、邀请码、海报、广场 | `events` `event_profiles` `event_members` `event_posts` `event_post_images` `event_post_comments` `event_post_likes` | `events/` |
+| **event** | 活动、活动档案、邀请页、海报、广场 | `events` `event_profiles` `event_posts` `event_post_images` `event_post_comments` `event_post_likes` | `events/` |
+| **onboarding** | 注册登录后的初步资料 | `onboarding_profiles` | `services/onboarding` |
+| **signup** | 报名、审批、退出、成员身份、参加者名单 | `event_members` | `services/signup` |
 | **material** | 上传、扫描、解析、抓取链接、脱敏、照片说明 | `materials` `material_chunks` `material_redactions` `link_snapshots` `media` | `materials/`、`apps/worker` |
 | **contact** | 联系方式加密、二维码、交换请求、访问记录 | `contact_channels` `contact_qr_codes` `contact_grants` `contact_access_log` | `contacts/`、`me/` 的联系方式 |
-| **profile** | 事实、版式、发布、访谈状态、按访问者裁剪 | `facts` `fact_revisions` `layouts` `publications` `profile_heads` `builder_sessions` `onboarding_profiles` | `profile/`、`me/` 的引导资料 |
+| **profile** | 事实、版式、发布、访谈状态、按访问者裁剪 | `facts` `fact_revisions` `layouts` `publications` `profile_heads` `builder_sessions` | `profile/` |
 | **match** | 需求推理、召回、评分、曝光控制、找人会话 | 新增 `match_cards` `exposures` `personal_limits`；会话状态在 Redis | `match/` |
 | **agent** | 对话与历史、LibreChat 代理、SSE、MCP 网关、AI 审计与用量 | `conversations` `messages` `agent_runs` `tool_calls` | `agent/` `mcp/` |
 | **activity** | 日程、签到、组队、项目、比赛、打卡、抽奖板块和它们的 AI 工具（见 [16](16-activity-plan.md)） | `activities` `activity_actions` | `services/activity` |

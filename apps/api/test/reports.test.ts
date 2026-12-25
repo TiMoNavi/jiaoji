@@ -11,7 +11,7 @@ const origin = "http://localhost";
 
 function setup(overrides: Partial<ReportSources> = {}) {
   const sources = {
-    events: {
+    signups: {
       standing: async ({ user_id }: { user_id: string }) => ({
         standing:
           user_id === host

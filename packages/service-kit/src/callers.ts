@@ -4,19 +4,30 @@
  */
 export const SERVICE_CALLS = {
   /** core：个人主页等页面拼装 */
-  api: ["activity", "agent", "contact", "event", "identity", "material", "profile", "roster"],
-  activity: ["event", "file", "identity"],
+  api: [
+    "activity",
+    "agent",
+    "contact",
+    "event",
+    "identity",
+    "material",
+    "profile",
+    "roster",
+    "signup",
+  ],
+  activity: ["event", "file", "identity", "signup"],
   agent: ["assistant", "identity", "tools"],
-  assistant: ["event", "identity", "tools"],
-  contact: ["event", "identity"],
-  event: ["agent", "identity", "profile"],
+  assistant: ["identity", "signup", "tools"],
+  contact: ["identity", "signup"],
+  event: ["agent", "identity", "signup"],
   file: ["identity"],
-  identity: ["event"],
-  match: ["activity", "event", "identity", "profile"],
+  identity: ["signup"],
+  match: ["activity", "event", "identity", "profile", "signup"],
   material: ["identity"],
   onboarding: ["identity"],
-  profile: ["agent", "contact", "event", "identity", "material"],
-  roster: ["event", "identity", "onboarding"],
+  profile: ["agent", "contact", "event", "identity", "material", "signup"],
+  roster: ["event", "identity", "onboarding", "signup"],
+  signup: ["event", "identity", "profile"],
 } as const satisfies Record<string, readonly string[]>;
 
 export type ServiceName = keyof typeof SERVICE_CALLS;

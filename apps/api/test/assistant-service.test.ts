@@ -57,7 +57,7 @@ const events = {
   }),
 };
 const service = (registry?: readonly Capability[]) =>
-  createAssistantService(db, { events, tools, registry });
+  createAssistantService(db, { signups: events, tools, registry });
 
 const settings = {
   name: "本场向导",

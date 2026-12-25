@@ -5,7 +5,7 @@
 import { createDb, type Db } from "@jiaoji/db";
 import {
   ASSISTANT_INTERNAL,
-  EVENT_INTERNAL,
+  SIGNUP_INTERNAL,
   IDENTITY_INTERNAL,
   TOOL_INTERNAL,
 } from "@jiaoji/schema";
@@ -23,7 +23,7 @@ export interface AssistantServiceOptions {
   db: Db;
   origin: string;
   identityUrl: string;
-  eventUrl: string;
+  signupUrl: string;
   /** 提供 AI 工具的服务 */
   toolUrls: string[];
   token: string;
@@ -36,7 +36,7 @@ export function createAssistantServiceApp(options: AssistantServiceOptions) {
   const at = (url: string) => ({ url, token, fetch });
   const identity = internalClient("identity", IDENTITY_INTERNAL, at(options.identityUrl));
   const service = createAssistantService(db, {
-    events: internalClient("event", EVENT_INTERNAL, at(options.eventUrl)),
+    signups: internalClient("signup", SIGNUP_INTERNAL, at(options.signupUrl)),
     tools: remoteTools(
       options.toolUrls.map((url) => internalClient("tools", TOOL_INTERNAL, at(url))),
     ),
@@ -57,7 +57,7 @@ function main(env = process.env) {
     db: createDb(required("DATABASE_URL")).db,
     origin: new URL(required("AUTH_PUBLIC_ORIGIN")).origin,
     identityUrl: required("IDENTITY_SERVICE_URL"),
-    eventUrl: required("EVENT_SERVICE_URL"),
+    signupUrl: required("SIGNUP_SERVICE_URL"),
     toolUrls: required("TOOL_SERVICE_URLS")
       .split(",")
       .map((url) => url.trim())

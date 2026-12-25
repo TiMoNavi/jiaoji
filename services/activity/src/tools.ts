@@ -19,6 +19,7 @@ import {
   activityTeams,
   type ActivityKind,
   type EVENT_INTERNAL,
+  type SIGNUP_INTERNAL,
   type InternalApi,
   type ActivityView,
   type ToolDefinition,
@@ -67,7 +68,8 @@ function forModel<T>(value: T): T {
 }
 
 export function createActivityTools(
-  events: Pick<InternalApi<typeof EVENT_INTERNAL>, "matchEvent" | "hosts">,
+  events: Pick<InternalApi<typeof EVENT_INTERNAL>, "hosts">,
+  signups: Pick<InternalApi<typeof SIGNUP_INTERNAL>, "matchEvent">,
   activity: Pick<ReturnType<typeof createActivityService>, "list">,
   clock: () => Date,
 ): AgentTool[] {
@@ -89,7 +91,7 @@ export function createActivityTools(
   function tool(contract: ToolDefinition, run: (board: Board, input: unknown) => unknown) {
     return agentTool(contract, async ({ userId }: Delegation, input) => {
       try {
-        const { event_id: eventId } = await events.matchEvent({ user_id: userId });
+        const { event_id: eventId } = await signups.matchEvent({ user_id: userId });
         if (!eventId) return { error: "用户现在没有参加活动" };
         const { items } = await activity.list(userId, eventId);
         const board: Board = {

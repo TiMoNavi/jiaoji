@@ -13,6 +13,7 @@ import { eraseEventContent } from "@jiaoji/event/public";
 import { eraseMaterials } from "@jiaoji/material/public";
 import { eraseOnboarding } from "@jiaoji/onboarding/public";
 import { eraseProfile } from "@jiaoji/profile/public";
+import { eraseSignups } from "@jiaoji/signup/public";
 
 export interface ErasureStorage {
   /** 材料的私有桶；没有材料功能的环境传 null */
@@ -26,6 +27,7 @@ export function erasers({ materials, objects }: ErasureStorage) {
     "identity-erase": eraseIdentity,
     "profile-erase": eraseProfile,
     "onboarding-erase": eraseOnboarding,
+    "signup-erase": eraseSignups,
     "contact-erase": eraseContacts,
     "agent-erase": eraseConversations,
     "activity-erase": eraseActivityData,
