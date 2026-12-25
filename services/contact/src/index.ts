@@ -3,9 +3,8 @@ import type { EVENT_INTERNAL, IDENTITY_INTERNAL, InternalApi } from "@jiaoji/sch
 import { contactAccessLog, contactChannels, contactGrants } from "./db";
 import type { Db } from "@jiaoji/db";
 import { and, desc, eq } from "drizzle-orm";
-import type { Context } from "hono";
 import { z } from "zod";
-import { AppError } from "@jiaoji/server";
+import { AppError, httpGuards } from "@jiaoji/server";
 import type { ApiModule } from "@jiaoji/server";
 import { createSealer } from "./seal";
 
@@ -29,18 +28,12 @@ export function createContactModule(
   },
 ): ApiModule {
   const sealer = createSealer(contactKey);
-  async function writer(c: Context) {
-    if (c.req.header("Origin") !== origin) throw new AppError("forbidden", "请从本站页面提交");
-    const userId = await authenticate(c.req.raw);
-    if (!userId) throw new AppError("unauthorized", "请先登录");
-    return userId;
-  }
+  const { signedIn, writer } = httpGuards(authenticate, origin);
 
   return (api) => {
     api.get("/contacts/inbox", async (c) => {
       c.header("Cache-Control", "private, no-store");
-      const userId = await authenticate(c.req.raw);
-      if (!userId) throw new AppError("unauthorized", "请先登录");
+      const userId = await signedIn(c);
       const incomingGrants = await db
         .select()
         .from(contactGrants)

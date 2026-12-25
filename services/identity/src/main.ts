@@ -14,7 +14,7 @@ import {
 } from "@jiaoji/service-kit";
 import { Redis } from "ioredis";
 import { createIdentityApi, eraseIdentity, isDeleting } from "./account/public";
-import { createApp, serveService } from "@jiaoji/server";
+import { createApp, serveService, requiredEnv } from "@jiaoji/server";
 import { createIdentityModuleFromEnv } from "./auth";
 
 export interface IdentityServiceOptions {
@@ -58,11 +58,7 @@ export function createIdentityEraser(db: Db, redis: Redis) {
 }
 
 async function main(env = process.env) {
-  const required = (name: string) => {
-    const value = env[name];
-    if (!value) throw new Error(`缺少 ${name}`);
-    return value;
-  };
+  const required = requiredEnv(env);
   const { db } = createDb(required("DATABASE_URL"));
   const identity = createIdentityModuleFromEnv(env, db);
   if (!identity) throw new Error("缺少 LOGTO_ISSUER");

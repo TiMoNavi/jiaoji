@@ -549,7 +549,7 @@ async function main() {
       DATABASE_URL: agentLogin.url,
       AGENT_PORT: String(ports.agent),
       CORE_INTERNAL_URL: `http://127.0.0.1:${ports.core}`,
-      TOOL_SERVICE_URLS: [ports.profile, ports.event, ports.activity]
+      TOOL_SERVICE_URLS: [ports.profile, ports.event, ports.activity, ports.match]
         .map((port) => `http://127.0.0.1:${port}`)
         .join(","),
       ASSISTANT_SERVICE_URL: `http://127.0.0.1:${ports.assistant}`,
@@ -562,7 +562,7 @@ async function main() {
       DATABASE_URL: assistantLogin.url,
       ASSISTANT_PORT: String(ports.assistant),
       CORE_INTERNAL_URL: `http://127.0.0.1:${ports.core}`,
-      TOOL_SERVICE_URLS: [ports.profile, ports.event, ports.activity]
+      TOOL_SERVICE_URLS: [ports.profile, ports.event, ports.activity, ports.match]
         .map((port) => `http://127.0.0.1:${port}`)
         .join(","),
     });

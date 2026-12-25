@@ -110,6 +110,29 @@ describe("表的归属", () => {
   });
 });
 
+/** 服务之间的同步调用（13 第 4 节的表）。tools 指经通用接口调提供 AI 工具的服务 */
+const CALLS: Record<string, string[]> = {
+  activity: ["event", "identity"],
+  agent: ["assistant", "identity", "tools"],
+  assistant: ["event", "identity", "tools"],
+  contact: ["event", "identity"],
+  event: ["agent", "identity", "profile"],
+  identity: ["event"],
+  match: ["activity", "event", "identity", "profile"],
+  material: ["identity"],
+  profile: ["agent", "contact", "event", "identity", "material"],
+};
+
+describe("服务之间的依赖", () => {
+  it.each(SERVICES)("%s 只调用登记过的服务", (service) => {
+    const code = typescript(source(service))
+      .map((file) => readFileSync(file, "utf8"))
+      .join("\n");
+    const called = [...code.matchAll(/internalClient\(\s*"(\w+)"/g)].map((m) => m[1]!);
+    expect([...new Set(called)].sort()).toEqual(CALLS[service]);
+  });
+});
+
 describe("core 的页面拼装", () => {
   it("me 不直接读任何表", () => {
     const text = typescript(join(ROOT, "apps", "api", "src", "me"))

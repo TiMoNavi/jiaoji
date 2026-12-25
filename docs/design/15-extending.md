@@ -56,6 +56,8 @@
 
 **把表从一个服务搬到另一个**（`activity` 从 `event` 拆出时的做法）：接收方的第一个迁移发现旧表还在就 `ALTER TABLE … SET SCHEMA` 连数据搬过来，否则新建；原服务的迁移只删空表，里面还有数据就报错停下。两边分库时要先手工搬数据。
 
+**公共部分直接用**：页面接口的登录和来源检查、请求体和路径参数校验用 `@jiaoji/server` 的 `httpGuards`、`jsonBody`、`uuidParam`；进程入口读必需的环境变量用 `requiredEnv`。要调用别的服务，先在 `architecture.test.ts` 的 `CALLS` 和 [13 第 4 节](13-microservices.md)的表里登记。
+
 ## 把一个服务分到独立的数据库
 
 默认所有服务共用一个 Postgres 库，各用各的 schema 和账号。要分开某一个：

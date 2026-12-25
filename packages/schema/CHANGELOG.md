@@ -1,5 +1,9 @@
 # @jiaoji/schema 变更记录
 
+## 2026-12-24 推荐的 AI 工具改走通用工具接口
+
+- 删除 `MATCH_INTERNAL`。`match` 和其他服务一样用 `TOOL_INTERNAL` 提供工具，`core` 不再代为转发。页面接口和工具本身没有变化。
+
 ## 2026-12-24 活动板块拆成独立服务
 
 - 新增 `ACTIVITY_INTERNAL`（`pool`、`projects`），这两个方法从 `EVENT_INTERNAL` 移出。

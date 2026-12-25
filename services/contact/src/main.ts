@@ -14,7 +14,7 @@ import {
 } from "@jiaoji/service-kit";
 import type { Redis } from "ioredis";
 import { Redis as RedisClient } from "ioredis";
-import { createApp, serveService } from "@jiaoji/server";
+import { createApp, serveService, requiredEnv } from "@jiaoji/server";
 import { createContactModule } from "./index";
 import { createContactApi, eraseContacts } from "./public";
 
@@ -73,11 +73,7 @@ export function createContactEraser(options: ContactServiceOptions, redis: Redis
 }
 
 async function main(env = process.env) {
-  const required = (name: string) => {
-    const value = env[name];
-    if (!value) throw new Error(`缺少 ${name}`);
-    return value;
-  };
+  const required = requiredEnv(env);
   const options: ContactServiceOptions = {
     db: createDb(required("DATABASE_URL")).db,
     contactKey: required("CONTACT_ENCRYPTION_KEY"),

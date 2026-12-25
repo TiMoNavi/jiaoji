@@ -14,7 +14,7 @@ import {
 } from "@jiaoji/service-kit";
 import type { Redis } from "ioredis";
 import { Redis as RedisClient } from "ioredis";
-import { createApp, serveService } from "@jiaoji/server";
+import { createApp, serveService, requiredEnv } from "@jiaoji/server";
 import { createMaterialModule, createMaterialRuntime } from "./index";
 import { createMaterialApi, eraseMaterials, type MaterialService } from "./public";
 
@@ -77,11 +77,7 @@ export function createMaterialEraser(
 }
 
 async function main(env = process.env) {
-  const required = (name: string) => {
-    const value = env[name];
-    if (!value) throw new Error(`缺少 ${name}`);
-    return value;
-  };
+  const required = requiredEnv(env);
   const { db } = createDb(required("DATABASE_URL"));
   const core = {
     coreUrl: required("CORE_INTERNAL_URL"),
