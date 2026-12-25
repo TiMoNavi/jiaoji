@@ -19,7 +19,7 @@ import {
   runLoop,
 } from "@jiaoji/service-kit";
 import { Redis } from "ioredis";
-import { createApp, serveService } from "@jiaoji/server";
+import { createApp, serveService, requiredEnv } from "@jiaoji/server";
 import { createAgentRuntime } from "./index";
 import { createAgentApi, eraseConversations } from "./public";
 import { remoteTools } from "@jiaoji/server";
@@ -95,11 +95,7 @@ export function createAgentEraser(options: AgentServiceOptions, redis: Redis) {
 }
 
 async function main(env = process.env) {
-  const required = (name: string) => {
-    const value = env[name];
-    if (!value) throw new Error(`缺少 ${name}`);
-    return value;
-  };
+  const required = requiredEnv(env);
   const options: AgentServiceOptions = {
     db: createDb(required("DATABASE_URL")).db,
     coreUrl: required("CORE_INTERNAL_URL"),

@@ -14,7 +14,7 @@ import {
   EMPTY_EVENT_INFO,
   EVENT_INTERNAL,
   IDENTITY_INTERNAL,
-  MATCH_INTERNAL,
+  TOOL_INTERNAL,
   PROFILE_INTERNAL,
 } from "@jiaoji/schema";
 import { internalClient, internalHandler } from "@jiaoji/service-kit";
@@ -22,12 +22,11 @@ import { eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createIdentityApi } from "@jiaoji/identity/account/public";
-import { createApp } from "@jiaoji/server";
+import { createApp, remoteTools } from "@jiaoji/server";
 import { createActivityApi } from "../src/local/activity";
 import { createEventApi } from "../src/local/events";
 import { createMatchData } from "@jiaoji/match/member-data";
 import { MemorySessions, createMatchService } from "@jiaoji/match/service";
-import { remoteMatchTools } from "@jiaoji/match/tools";
 import { coreSources, createMatchServiceApp } from "@jiaoji/match/main";
 import { createProfileModule } from "../src/local/profile";
 import { createProfileApi } from "../src/local/profile";
@@ -139,14 +138,19 @@ describe("推荐服务单独部署", () => {
       headers: viewer ? { Cookie: `user=${viewer}` } : {},
     });
 
-  /** 经内部接口调用 match.find */
-  const ask = async (query: string, scope: string) => {
-    const api = internalClient("match", MATCH_INTERNAL, {
+  /** 经通用的工具接口取推荐的 AI 工具，和对话服务用的是同一条路 */
+  const tool = async (name: string) => {
+    const api = internalClient("tools", TOOL_INTERNAL, {
       url: "http://match",
       token,
       fetch: via(service),
     });
-    const find = remoteMatchTools(api).find((t) => t.definition.name === "match_find")!;
+    return (await remoteTools([api])()).find((t) => t.definition.name === name)!;
+  };
+
+  /** 经内部接口调用 match.find */
+  const ask = async (query: string, scope: string) => {
+    const find = await tool("match_find");
     return find.run(
       { userId: alice, conversationId: randomUUID(), turn: 1 },
       { query, scope },
@@ -215,12 +219,7 @@ describe("推荐服务单独部署", () => {
   });
 
   it("远程工具：指令由持有对话的一方推送，返回里换成真实的 directive_id", async () => {
-    const api = internalClient("match", MATCH_INTERNAL, {
-      url: "http://match",
-      token,
-      fetch: via(service),
-    });
-    const open = remoteMatchTools(api).find((t) => t.definition.name === "ui_open_person")!;
+    const open = await tool("ui_open_person");
     const pushed: unknown[] = [];
     const result = await open.run(
       { userId: alice, conversationId: randomUUID(), turn: 1 },

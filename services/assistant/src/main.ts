@@ -9,7 +9,7 @@ import {
   IDENTITY_INTERNAL,
   TOOL_INTERNAL,
 } from "@jiaoji/schema";
-import { createApp, remoteSession, remoteTools, serveService } from "@jiaoji/server";
+import { createApp, remoteSession, remoteTools, serveService, requiredEnv } from "@jiaoji/server";
 import { internalClient, internalHandler, requireInternalToken } from "@jiaoji/service-kit";
 import { createAssistantModule, createAssistantService } from "./index";
 
@@ -46,11 +46,7 @@ export function createAssistantServiceApp(options: AssistantServiceOptions) {
 }
 
 function main(env = process.env) {
-  const required = (name: string) => {
-    const value = env[name];
-    if (!value) throw new Error(`缺少 ${name}`);
-    return value;
-  };
+  const required = requiredEnv(env);
   const app = createAssistantServiceApp({
     db: createDb(required("DATABASE_URL")).db,
     origin: new URL(required("AUTH_PUBLIC_ORIGIN")).origin,

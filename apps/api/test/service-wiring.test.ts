@@ -34,8 +34,18 @@ describe.each(SERVICES)("%s 接线完整", (name) => {
     expect(ROUTED).toContain(name);
   });
 
-  it("内部接口有自己的契约文件", () => {
-    expect(existsSync(join(ROOT, "packages/schema/src/internal", `${name}.ts`))).toBe(true);
+  const main = read(`services/${name}/src/main.ts`);
+  const givesTools = main.includes("TOOL_INTERNAL, createToolApi");
+
+  it("对外的内部接口有契约：自己的契约文件，或者通用的工具接口", () => {
+    const own = existsSync(join(ROOT, "packages/schema/src/internal", `${name}.ts`));
+    expect(own || givesTools).toBe(true);
+  });
+
+  it.runIf(givesTools)("提供 AI 工具的，对话和助手服务都知道它的地址", () => {
+    const lists = compose.split("\n").filter((line) => line.includes("TOOL_SERVICE_URLS:"));
+    expect(lists.length).toBe(2);
+    for (const line of lists) expect(line).toContain(`APP_${name.toUpperCase()}_SERVICE_URL`);
   });
 
   it.runIf(hasTables)("有自己的迁移和数据库账号", () => {

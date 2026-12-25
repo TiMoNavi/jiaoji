@@ -14,7 +14,7 @@ import type { Db } from "@jiaoji/db";
  * - 画像快照是画像服务（任务 21）接入前的过渡：本人点“发布”才存，写入前把正文里的联系方式换成占位符。
  */
 import { createContactApi } from "@jiaoji/contact/public";
-import { type UserCard } from "@jiaoji/server";
+import { type UserCard, httpGuards, jsonBody } from "@jiaoji/server";
 import { createIdentityApi } from "@jiaoji/identity/account/public";
 import { createProfileApi } from "../local/profile";
 import { createMembershipReader } from "@jiaoji/event/public";
@@ -98,25 +98,6 @@ export function createMeModule(
   async function viewerId(c: Context) {
     return authenticate(c.req.raw);
   }
-  async function signedIn(c: Context) {
-    const userId = await viewerId(c);
-    if (!userId) throw new AppError("unauthorized", "请先登录");
-    return userId;
-  }
-  async function writer(c: Context) {
-    if (c.req.header("Origin") !== origin) throw new AppError("forbidden", "请从本站页面提交");
-    return signedIn(c);
-  }
-  async function json<T extends z.ZodType>(c: Context, schema: T) {
-    const value: unknown = await c.req.json().catch(() => {
-      throw new AppError("bad_request", "请求体必须是 JSON");
-    });
-    const result = schema.safeParse(value);
-    if (!result.success)
-      throw new AppError("validation_failed", "请检查填写的内容", result.error.issues);
-    return result.data;
-  }
-
   async function account(userId: string) {
     const { account: row } = await accounts.account({ user_id: userId });
     if (!row || row.status !== "active") throw new AppError("unauthorized", "请先登录");
@@ -195,6 +176,8 @@ export function createMeModule(
     }
   }
 
+  const { signedIn, writer } = httpGuards(authenticate, origin);
+
   const register: ApiModule = (api: Hono) => {
     api.use(
       "/me",
@@ -247,13 +230,13 @@ export function createMeModule(
     );
     api.put("/me/onboarding", async (c) => {
       const userId = await writer(c);
-      const data = await json(c, onboardingInput);
+      const data = await jsonBody(c, onboardingInput);
       return c.json(await profile.saveOnboarding({ user_id: userId, data }));
     });
 
     api.patch("/me", async (c) => {
       const userId = await writer(c);
-      const { display_name: name } = await json(c, DisplayNameInput);
+      const { display_name: name } = await jsonBody(c, DisplayNameInput);
       await account(userId);
       await accounts.rename({ user_id: userId, display_name: name });
       return c.json(await home(userId));
@@ -326,7 +309,7 @@ export function createMeModule(
     api.get("/me/contacts", async (c) => c.json(await book.list({ user_id: await signedIn(c) })));
     api.post("/me/contacts", async (c) => {
       const userId = await writer(c);
-      const input = await json(c, ContactInput);
+      const input = await jsonBody(c, ContactInput);
       const user = await account(userId);
       checkContact(input, user.ageBand);
       const existing = (await book.list({ user_id: userId })).items;
@@ -342,7 +325,7 @@ export function createMeModule(
       const userId = await writer(c);
       const id = Uuid.safeParse(c.req.param("id"));
       if (!id.success) throw new AppError("not_found", "没有这个联系方式");
-      const input = await json(c, ContactInput);
+      const input = await jsonBody(c, ContactInput);
       const user = await account(userId);
       checkContact(input, user.ageBand);
       if (!(await book.update({ user_id: userId, id: id.data, input })).found)

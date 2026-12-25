@@ -5,7 +5,7 @@ import { bodyLimit } from "hono/body-limit";
 import { getCookie, setCookie } from "hono/cookie";
 import { parse } from "hono/utils/cookie";
 import type { Context } from "hono";
-import { AppError } from "@jiaoji/server";
+import { AppError, requireOrigin } from "@jiaoji/server";
 import type { ApiModule } from "@jiaoji/server";
 import { createAccountService, day, presentAccount } from "../account/service";
 import type { Identity, PolicyVersions } from "../account/service";
@@ -45,10 +45,6 @@ function internalPath(value: string | null | undefined, origin: string) {
   } catch {
     return "/";
   }
-}
-
-function writeOrigin(c: Context, origin: string) {
-  if (c.req.header("Origin") !== origin) throw new AppError("forbidden", "请从本站页面提交");
 }
 
 async function readInput(c: Context): Promise<Record<string, unknown>> {
@@ -165,7 +161,7 @@ export function createIdentityModule(
   );
 
   routes.post("/auth/login", async (c) => {
-    writeOrigin(c, origin);
+    requireOrigin(c, origin);
     const body = await readInput(c);
     return beginLogin(
       c,
@@ -210,7 +206,7 @@ export function createIdentityModule(
   });
 
   routes.post("/auth/register", async (c) => {
-    writeOrigin(c, origin);
+    requireOrigin(c, origin);
     const body = await readInput(c);
     const displayName = typeof body.display_name === "string" ? body.display_name.trim() : "";
     const inviteCode = typeof body.invite_code === "string" ? body.invite_code.trim() : "";
@@ -277,7 +273,7 @@ export function createIdentityModule(
   });
 
   routes.post("/auth/logout", async (c) => {
-    writeOrigin(c, origin);
+    requireOrigin(c, origin);
     const token = getCookie(c, sessionCookie);
     if (token) await store.revokeSession(token);
     clear(c, sessionCookie);
@@ -293,7 +289,7 @@ export function createIdentityModule(
     });
   });
   routes.patch("/account/consents/match", async (c) => {
-    writeOrigin(c, origin);
+    requireOrigin(c, origin);
     const user = await requireAccount(c);
     const { granted, policy_version: version } = await readInput(c);
     if (typeof granted !== "boolean" || (granted && typeof version !== "string")) {
@@ -303,7 +299,7 @@ export function createIdentityModule(
     return c.body(null, 204);
   });
   routes.patch("/account/handle", async (c) => {
-    writeOrigin(c, origin);
+    requireOrigin(c, origin);
     const user = await requireAccount(c);
     const { handle } = await readInput(c);
     if (typeof handle !== "string") throw new AppError("validation_failed", "请输入主页地址");
@@ -320,7 +316,7 @@ export function createIdentityModule(
     return c.json(await accounts.exportAccount(user));
   });
   routes.delete("/account/me", async (c) => {
-    writeOrigin(c, origin);
+    requireOrigin(c, origin);
     const user = await requireAccount(c);
     await accounts.requestDeletion(user.id);
     clear(c, sessionCookie);

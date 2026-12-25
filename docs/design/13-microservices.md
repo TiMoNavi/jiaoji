@@ -52,37 +52,41 @@
 
 ## 4. 依赖规则
 
-箭头表示**同步调用**。只允许从上往下调，不允许反向或成环。
+下面是**代码里实际的同步调用**（2026-12-24 核对）。`apps/api/test/architecture.test.ts` 里有同一张表，多出一条依赖测试就失败；要加依赖，两处一起改。
+
+| 服务 | 同步调用 |
+| --- | --- |
+| `identity` | `event`（注册时带邀请码） |
+| `material` | `identity` |
+| `contact` | `identity`、`event` |
+| `event` | `identity`、`agent`、`profile` |
+| `activity` | `identity`、`event` |
+| `match` | `identity`、`event`、`activity`、`profile` |
+| `profile` | `identity`、`event`、`agent`、`contact`、`material` |
+| `assistant` | `identity`、`event`、提供 AI 工具的服务 |
+| `agent` | `identity`、`assistant`、提供 AI 工具的服务 |
+
+提供 AI 工具的服务：`profile`、`event`、`activity`、`match`。它们用同一套接口（第 5.3 节），对话和助手服务经 `TOOL_SERVICE_URLS` 发现它们。
 
 ```mermaid
 flowchart TD
-  gateway[gateway] --> agent
   agent --> assistant
-  assistant --> match
+  agent -. 工具 .-> profile & event & activity & match
+  assistant -. 工具 .-> profile & event & activity & match
   assistant --> event
-  assistant --> activity
   activity --> event
-  match --> activity
-  agent --> profile
-  agent --> material
-  agent --> event
-  match --> profile
-  match --> event
-  profile --> contact
-  profile --> material
-  profile --> event
+  match --> activity & event & profile
+  profile --> contact & material & event & agent
   contact --> event
-  profile --> identity
-  match --> identity
-  contact --> identity
-  event --> identity
+  event --> profile & agent
 ```
 
-`gateway` 可以调用全部服务，图中只画一条线。
+图里省了两样：`gateway` 可以调用全部服务；除 `identity` 外每个服务都向 `identity` 认人。
 
-- **反方向一律用事件**。例如“首次发布时默认允许被推荐”，由 `identity` 消费 `profile.published` 来记录，`profile` 不写 `consents`。
-- **页面拼装放在 gateway**。例如成员名单要显示姓名、头像、是否有画像，由网关分别取 `event`、`identity`、`profile` 再合并；`event` 不去查画像。
-- **`match` 不能调用 `contact`**：不给调用权限，部署时也不放在同一个内部网络。这样“推荐不读取联系方式”不再只靠代码自觉。
+**已知的互相调用**：`event` 和 `identity`、`event` 和 `profile`。都是单个只读查询或带幂等的写入，不会递归；要拆开的话，前者把邀请码入场改成事件，后者把成员名单的拼装挪到网关。
+
+- **`match` 不能调用 `contact`**：推荐不读取联系方式。
+- 只需要“某件事发生了”的地方用事件，不用调用。例如首次发布后默认允许被推荐，由 `identity` 订阅 `profile.published`。
 
 现有的跨模块读表这样替换：
 
@@ -113,18 +117,7 @@ flowchart TD
 
 ### 5.3 AI 工具调用
 
-只有 `agent` 对 LibreChat 暴露 `/mcp/{namespace}`，它再转给对应服务的 `/internal/v1/tools/{name}`。请求信封：
-
-```ts
-{
-  user_id, conversation_id, module, event_id, run_id, turn,
-  user_texts,      // 本人在这段对话里说过的话，用来核对引文
-  latest_user_at,
-  input            // 工具参数，按 packages/contracts 校验
-}
-```
-
-返回 `{ output, effects }`。`effects` 目前有两种：`ui`（让对话里出现卡片）和 `bind_event`（对话绑定活动）。服务不直接写 SSE 流，也不直接改对话。
+只有 `agent` 对 LibreChat 暴露 `/mcp/{namespace}`。提供工具的服务在 `/internal/tools` 上实现 `TOOL_INTERNAL`：`list` 报出工具定义，`call` 执行一个工具，入参带用户、对话和轮次，返回结果和要推给前端的卡片；卡片由 `agent` 推进对话。服务不直接写 SSE 流，也不直接改对话。新服务要提供工具，实现这一组接口，再把地址加进 `TOOL_SERVICE_URLS`。
 
 ### 5.4 领域事件
 

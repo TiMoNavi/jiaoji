@@ -12,9 +12,9 @@ import { AgeBand, Audience, FactId, Handle } from "@jiaoji/schema";
 import type { Viewer } from "@jiaoji/schema";
 
 import { bodyLimit } from "hono/body-limit";
-import type { Context, Hono } from "hono";
+import type { Hono } from "hono";
 import { z } from "zod";
-import { AppError } from "@jiaoji/server";
+import { AppError, httpGuards, jsonBody } from "@jiaoji/server";
 import type { ApiModule } from "@jiaoji/server";
 import { createProfileService } from "./service";
 import type { ServiceOptions } from "./service";
@@ -45,25 +45,6 @@ export function createProfileModule(
   const { identity } = options;
   const service = createProfileService(db, options);
 
-  async function signedIn(c: Context) {
-    const userId = await authenticate(c.req.raw);
-    if (!userId) throw new AppError("unauthorized", "请先登录");
-    return userId;
-  }
-  async function writer(c: Context) {
-    if (c.req.header("Origin") !== origin) throw new AppError("forbidden", "请从本站页面提交");
-    return signedIn(c);
-  }
-  async function body<T extends z.ZodType>(c: Context, schema: T): Promise<z.infer<T>> {
-    const value: unknown = await c.req.json().catch(() => {
-      throw new AppError("bad_request", "请求体必须是 JSON");
-    });
-    const result = schema.safeParse(value);
-    if (!result.success)
-      throw new AppError("validation_failed", "请检查填写的内容", result.error.issues);
-    return result.data;
-  }
-
   const sharedEvent = async (a: string, b: string) =>
     (await options.events.sharedEvent({ a, b })).event_id;
   // 连不上联系方式服务时按“没交换过”处理：只会看得更少，不会多看
@@ -75,6 +56,8 @@ export function createProfileModule(
         console.warn("联系方式服务不可用", error);
         return false;
       });
+
+  const { signedIn, writer } = httpGuards(authenticate, origin);
 
   const register: ApiModule = (api: Hono) => {
     for (const path of ["/me/profile/*"]) {
@@ -98,26 +81,26 @@ export function createProfileModule(
     // 本人在选项卡上点选：服务端直接写入
     api.post("/me/profile/cards/:id/pick", async (c) => {
       const userId = await writer(c);
-      const { choices } = await body(c, pickInput);
+      const { choices } = await jsonBody(c, pickInput);
       const result = await service.pick(userId, c.req.param("id"), choices);
       return c.json({ ...result, ...(await service.view(userId)) });
     });
     // 本人点“对” / “不要” / 自己改
     api.post("/me/profile/facts/confirm", async (c) => {
       const userId = await writer(c);
-      await service.confirm(userId, (await body(c, idsInput)).facts);
+      await service.confirm(userId, (await jsonBody(c, idsInput)).facts);
       return c.json(await service.view(userId));
     });
     api.post("/me/profile/facts/reject", async (c) => {
       const userId = await writer(c);
-      await service.reject(userId, (await body(c, idsInput)).facts);
+      await service.reject(userId, (await jsonBody(c, idsInput)).facts);
       return c.json(await service.view(userId));
     });
     api.patch("/me/profile/facts/:id", async (c) => {
       const userId = await writer(c);
       const id = FactId.safeParse(c.req.param("id"));
       if (!id.success) throw new AppError("not_found", "找不到这条内容");
-      await service.userEdit(userId, id.data, await body(c, editInput));
+      await service.userEdit(userId, id.data, await jsonBody(c, editInput));
       return c.json(await service.view(userId));
     });
     // 发布只能由本人点击

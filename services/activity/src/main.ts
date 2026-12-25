@@ -17,7 +17,14 @@ import {
   requireInternalToken,
   runLoop,
 } from "@jiaoji/service-kit";
-import { cardReader, createApp, createToolApi, remoteSession, serveService } from "@jiaoji/server";
+import {
+  cardReader,
+  createApp,
+  createToolApi,
+  remoteSession,
+  serveService,
+  requiredEnv,
+} from "@jiaoji/server";
 import { Redis } from "ioredis";
 import { createActivityModule } from "./index";
 import { createActivityApi, eraseActivityData, removeEventActivities } from "./public";
@@ -75,11 +82,7 @@ export function createActivityCleaner(options: ActivityServiceOptions, redis: Re
 }
 
 async function main(env = process.env) {
-  const required = (name: string) => {
-    const value = env[name];
-    if (!value) throw new Error(`缺少 ${name}`);
-    return value;
-  };
+  const required = requiredEnv(env);
   const options: ActivityServiceOptions = {
     db: createDb(required("DATABASE_URL")).db,
     origin: new URL(required("AUTH_PUBLIC_ORIGIN")).origin,

@@ -7,16 +7,16 @@ import {
   ACTIVITY_INTERNAL,
   EVENT_INTERNAL,
   IDENTITY_INTERNAL,
-  MATCH_INTERNAL,
+  TOOL_INTERNAL,
   PROFILE_INTERNAL,
 } from "@jiaoji/schema";
 import { internalClient, internalHandler, requireInternalToken } from "@jiaoji/service-kit";
-import { createApp, serveService } from "@jiaoji/server";
+import { createApp, createToolApi, serveService, requiredEnv } from "@jiaoji/server";
 import { createMatchData } from "./member-data";
 import { createMatchModule } from "./routes";
 import { createMatchRuntime } from "./runtime";
 import type { MatchService } from "./service";
-import { createMatchApi } from "./tools";
+import { createMatchTools } from "./tools";
 
 export interface CoreConnection {
   /** core 的内网地址 */
@@ -60,17 +60,14 @@ export function createMatchServiceApp(options: CoreConnection & { service: Match
     return cookie ? (await identity.authenticate({ cookie })).user_id : null;
   };
   const { app } = createApp([createMatchModule(service, authenticate)]);
-  const internal = internalHandler(MATCH_INTERNAL, createMatchApi(service), token);
-  app.post("/internal/match/:method", (c) => internal(c.req.param("method"), c.req.raw));
+  // AI 工具和其他服务一样从 /internal/tools 提供
+  const tools = internalHandler(TOOL_INTERNAL, createToolApi(createMatchTools(service)), token);
+  app.post("/internal/tools/:method", (c) => tools(c.req.param("method"), c.req.raw));
   return app;
 }
 
 async function main(env = process.env) {
-  const required = (name: string) => {
-    const value = env[name];
-    if (!value) throw new Error(`缺少 ${name}`);
-    return value;
-  };
+  const required = requiredEnv(env);
   const core = {
     coreUrl: required("CORE_INTERNAL_URL"),
     identityUrl: env.IDENTITY_SERVICE_URL || undefined,

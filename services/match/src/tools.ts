@@ -32,8 +32,6 @@ import {
   uiShowPeople,
   uiShowShortlist,
 } from "@jiaoji/schema";
-import type { InternalApi, MATCH_INTERNAL } from "@jiaoji/schema";
-import { AppError } from "@jiaoji/server";
 import { agentTool } from "@jiaoji/server";
 import { type AgentTool } from "@jiaoji/server";
 import { MatchError } from "./service";
@@ -51,44 +49,6 @@ async function guarded<T>(work: () => Promise<T>): Promise<T | { error: string }
 // 发布页仅由 UI 渲染，其中可能有读者可见但未授权 AI 引用的内容。
 function forAgent({ page: _page, ...brief }: PersonBrief) {
   return brief;
-}
-
-/** 提供方：跑一个工具，把要推给前端的指令攒起来随结果带回 */
-export function createMatchApi(service: MatchService): InternalApi<typeof MATCH_INTERNAL> {
-  const tools = createMatchTools(service);
-  return {
-    async tool({ owner, name, input }) {
-      const tool = tools.find((candidate) => candidate.definition.name === name);
-      if (!tool) throw new AppError("not_found", "没有这个工具");
-      const directives: unknown[] = [];
-      const output = await tool.run(owner, input, {
-        emitUi: async (directive) => `pending-${directives.push(directive)}`,
-      });
-      return { output, directives };
-    },
-  };
-}
-
-/** 调用方（持有对话的进程）：工具定义照旧，执行交给推荐服务，指令在这里推进对话 */
-export function remoteMatchTools(
-  api: Pick<InternalApi<typeof MATCH_INTERNAL>, "tool">,
-): AgentTool[] {
-  // 只取定义；实现里用到的 service 不会在本进程执行
-  return createMatchTools({} as MatchService).map((tool) => ({
-    ...tool,
-    run: async (owner, input, ctx) => {
-      if (!ctx) throw new Error("这个工具需要网关提供的运行环境（ctx）");
-      const name = tool.definition.name;
-      const { output, directives } = await api.tool({ owner, name, input });
-      let directiveId: string | undefined;
-      for (const directive of directives) {
-        directiveId = await ctx.emitUi(directive as Parameters<typeof ctx.emitUi>[0]);
-      }
-      return directiveId && output && typeof output === "object" && "directive_id" in output
-        ? { ...output, directive_id: directiveId }
-        : output;
-    },
-  }));
 }
 
 export function createMatchTools(service: MatchService): AgentTool[] {

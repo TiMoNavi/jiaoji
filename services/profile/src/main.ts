@@ -21,7 +21,7 @@ import {
   onShutdown,
 } from "@jiaoji/service-kit";
 import { Redis } from "ioredis";
-import { identityDirectory, serveService } from "@jiaoji/server";
+import { identityDirectory, serveService, requiredEnv } from "@jiaoji/server";
 import { remoteConversations } from "@jiaoji/server";
 import { createApp } from "@jiaoji/server";
 import { createToolApi } from "@jiaoji/server";
@@ -105,11 +105,7 @@ export function createProfileEraser(options: ProfileServiceOptions, redis: Redis
 }
 
 async function main(env = process.env) {
-  const required = (name: string) => {
-    const value = env[name];
-    if (!value) throw new Error(`缺少 ${name}`);
-    return value;
-  };
+  const required = requiredEnv(env);
   const options: ProfileServiceOptions = {
     db: createDb(required("DATABASE_URL")).db,
     origin: new URL(required("AUTH_PUBLIC_ORIGIN")).origin,

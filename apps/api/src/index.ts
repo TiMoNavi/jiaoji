@@ -21,7 +21,6 @@ import {
   EVENT_INTERNAL,
   ACTIVITY_INTERNAL,
   IDENTITY_INTERNAL,
-  MATCH_INTERNAL,
   PROFILE_INTERNAL,
 } from "@jiaoji/schema";
 import { cardReader, identityDirectory, remoteSession } from "@jiaoji/server";
@@ -44,7 +43,6 @@ import { createProfileModule } from "./local/profile";
 import { createContactModule } from "./local/contacts";
 import { createDbMatchData } from "./local/match-data";
 import { createMatchRuntime } from "@jiaoji/match/runtime";
-import { remoteMatchTools } from "@jiaoji/match/tools";
 import { createProfileApi } from "./local/profile";
 import {
   createMaterialAgentTools,
@@ -252,12 +250,7 @@ const contacts =
     : undefined;
 // 推荐：需要 DEEPSEEK_API_KEY；成员数据读库里已发布的画像（createDbMatchData，经 policy 裁剪）。
 // 本地联调可以设 MATCH_SEED_FILE 改用虚构成员的 JSON（生产环境不允许）。
-const remoteMatch = process.env.MATCH_SERVICE_URL
-  ? internalClient("match", MATCH_INTERNAL, {
-      url: process.env.MATCH_SERVICE_URL,
-      token: requireInternalToken(internalToken),
-    })
-  : undefined;
+const remoteMatch = Boolean(process.env.MATCH_SERVICE_URL);
 const match = remoteMatch
   ? undefined
   : await createMatchRuntime(process.env, identity?.authenticate, {
@@ -270,12 +263,12 @@ const match = remoteMatch
         (await eventApi?.context({ event_id: eventId }))?.context ?? null,
     });
 if (match) tools.push(...match.tools);
-if (remoteMatch) tools.push(...remoteMatchTools(remoteMatch));
-// 画像、活动单独部署而对话还在本进程时，它们的工具经内部接口取
+// 画像、活动、推荐单独部署而对话还在本进程时，它们的工具经内部接口取
 const toolUrls = [
   remoteProfile && process.env.PROFILE_SERVICE_URL,
   remoteEvents && process.env.EVENT_SERVICE_URL,
   remoteActivity && process.env.ACTIVITY_SERVICE_URL,
+  process.env.MATCH_SERVICE_URL,
 ].filter((url): url is string => Boolean(url));
 const remoteOwnTools = toolUrls.length
   ? remoteTools(
