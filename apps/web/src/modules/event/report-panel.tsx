@@ -5,7 +5,8 @@ import type { EventReport } from "@jiaoji/schema";
 import { useEffect, useState } from "react";
 import { api, errorText } from "./api";
 
-export function ReportPanel({ eventId }: { eventId: string }) {
+/** version：报名人数一变就换，卡片跟着重新取数 */
+export function ReportPanel({ eventId, version }: { eventId: string; version: string }) {
   const [report, setReport] = useState<EventReport | null>(null);
   const [error, setError] = useState("");
 
@@ -13,7 +14,7 @@ export function ReportPanel({ eventId }: { eventId: string }) {
     api<EventReport>(`/reports/events/${eventId}`).then(setReport, (failure) =>
       setError(errorText(failure)),
     );
-  }, [eventId]);
+  }, [eventId, version]);
 
   return (
     <section className="act-card" id="event-report">
