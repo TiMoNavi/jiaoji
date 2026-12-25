@@ -4,7 +4,7 @@
  * 本人的操作（点选、确认、编辑、发布）只在这里有接口，没有对应的 AI 工具：
  * 发布、确认、放宽可见范围都只能由人在界面上点击（CLAUDE.md 的规则）。
  */
-import type { CONTACT_INTERNAL, EVENT_INTERNAL, InternalApi } from "@jiaoji/schema";
+import type { CONTACT_INTERNAL, SIGNUP_INTERNAL, InternalApi } from "@jiaoji/schema";
 
 import type { Db } from "@jiaoji/db";
 import { filterProfile } from "@jiaoji/policy";
@@ -39,14 +39,14 @@ export function createProfileModule(
   origin: string,
   options: ServiceOptions & {
     contacts: Pick<InternalApi<typeof CONTACT_INTERNAL>, "connected">;
-    events: Pick<InternalApi<typeof EVENT_INTERNAL>, "sharedEvent">;
+    signups: Pick<InternalApi<typeof SIGNUP_INTERNAL>, "sharedEvent">;
   },
 ) {
   const { identity } = options;
   const service = createProfileService(db, options);
 
   const sharedEvent = async (a: string, b: string) =>
-    (await options.events.sharedEvent({ a, b })).event_id;
+    (await options.signups.sharedEvent({ a, b })).event_id;
   // 连不上联系方式服务时按“没交换过”处理：只会看得更少，不会多看
   const connected = (a: string, b: string) =>
     options.contacts

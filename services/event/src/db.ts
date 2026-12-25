@@ -1,4 +1,4 @@
-/** event 服务自己的表：活动、成员和广场。改完跑 `pnpm db:generate event` 生成本服务的迁移。 */
+/** event 服务自己的表：活动和广场。改完跑 `pnpm db:generate event` 生成本服务的迁移。 */
 import { sql } from "drizzle-orm";
 import {
   check,
@@ -73,31 +73,6 @@ export const eventProfiles = eventSchema.table(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [primaryKey({ columns: [t.eventId, t.version] })],
-);
-
-export const eventMembers = eventSchema.table(
-  "event_members",
-  {
-    eventId: uuid("event_id")
-      .notNull()
-      .references(() => events.id, { onDelete: "cascade" }),
-    userId: uuid("user_id").notNull(),
-    role: text("role").notNull().default("member"),
-    /** 身份之外的职责（admin、staff、judge、guest）；离开活动时清空 */
-    duties: text("duties")
-      .array()
-      .notNull()
-      .default(sql`'{}'::text[]`),
-    state: text("state").notNull(),
-    joinedAt: timestamp("joined_at", { withTimezone: true }),
-    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-  },
-  (t) => [
-    primaryKey({ columns: [t.eventId, t.userId] }),
-    index("event_members_user_idx").on(t.userId),
-    check("event_members_role_check", sql`${t.role} IN ('organizer','member')`),
-    check("event_members_state_check", sql`${t.state} IN ('active','pending','left','removed')`),
-  ],
 );
 
 /**

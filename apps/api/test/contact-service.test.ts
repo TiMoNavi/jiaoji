@@ -4,7 +4,8 @@
  */
 import { randomUUID } from "node:crypto";
 import { contactChannels } from "@jiaoji/contact/db";
-import { eventMembers, events } from "@jiaoji/event/db";
+import { events } from "@jiaoji/event/db";
+import { eventMembers } from "@jiaoji/signup/db";
 import { users } from "@jiaoji/identity/db";
 import { type Db } from "@jiaoji/db";
 import { CONTACT_ROLE, roleStatements } from "@jiaoji/db/roles";
@@ -16,8 +17,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createIdentityApi } from "@jiaoji/identity/account/public";
 import { createApp } from "@jiaoji/server";
 import { createContactService } from "@jiaoji/contact/main";
-import { createEventApi } from "./support/local/events";
-import { EVENT_INTERNAL, IDENTITY_INTERNAL } from "@jiaoji/schema";
+import { createSignupApi } from "./support/local/events";
+import { SIGNUP_INTERNAL, IDENTITY_INTERNAL } from "@jiaoji/schema";
 
 const origin = "https://jiaoji.test";
 const token = "t".repeat(32);
@@ -61,9 +62,9 @@ describe("联系方式服务单独部署", () => {
       }),
       token,
     );
-    const eventApi = internalHandler(EVENT_INTERNAL, createEventApi(coreDb), token);
+    const signupApi = internalHandler(SIGNUP_INTERNAL, createSignupApi(coreDb), token);
     coreApp.post("/internal/identity/:method", (c) => identity(c.req.param("method"), c.req.raw));
-    coreApp.post("/internal/event/:method", (c) => eventApi(c.req.param("method"), c.req.raw));
+    coreApp.post("/internal/signup/:method", (c) => signupApi(c.req.param("method"), c.req.raw));
 
     const via = (app: Hono): typeof fetch =>
       (async (input, init) => app.request(String(input), init)) as typeof fetch;
@@ -72,7 +73,7 @@ describe("联系方式服务单独部署", () => {
       contactKey: key,
       origin,
       identityUrl: "http://core",
-      eventUrl: "http://core",
+      signupUrl: "http://core",
       token,
       fetch: via(coreApp),
     });

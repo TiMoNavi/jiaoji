@@ -1,5 +1,5 @@
 /** 人工发起的联系方式交换请求。AI 只起草来意，不具备发送请求的工具。 */
-import type { EVENT_INTERNAL, IDENTITY_INTERNAL, InternalApi } from "@jiaoji/schema";
+import type { SIGNUP_INTERNAL, IDENTITY_INTERNAL, InternalApi } from "@jiaoji/schema";
 import { contactAccessLog, contactChannels, contactGrants } from "./db";
 import type { Db } from "@jiaoji/db";
 import { and, desc, eq } from "drizzle-orm";
@@ -21,10 +21,10 @@ export function createContactModule(
   contactKey: string,
   {
     identity,
-    events,
+    signups,
   }: {
     identity: Pick<InternalApi<typeof IDENTITY_INTERNAL>, "cards">;
-    events: Pick<InternalApi<typeof EVENT_INTERNAL>, "sharedEvent">;
+    signups: Pick<InternalApi<typeof SIGNUP_INTERNAL>, "sharedEvent">;
   },
 ): ApiModule {
   const sealer = createSealer(contactKey);
@@ -195,7 +195,7 @@ export function createContactModule(
       const target = (await identity.cards({ ids: [targetId] })).cards[0];
       if (!target || target.status !== "active") throw new AppError("not_found", "找不到这位成员");
 
-      const { event_id: eventId } = await events.sharedEvent({ a: requesterId, b: targetId });
+      const { event_id: eventId } = await signups.sharedEvent({ a: requesterId, b: targetId });
       if (!eventId) throw new AppError("forbidden", "只有同场活动成员可以发送介绍请求");
       const shared = { eventId };
 

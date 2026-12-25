@@ -6,6 +6,7 @@ import { createDb, type Db } from "@jiaoji/db";
 import {
   ACTIVITY_INTERNAL,
   EVENT_INTERNAL,
+  SIGNUP_INTERNAL,
   FILE_INTERNAL,
   IDENTITY_INTERNAL,
   TOOL_INTERNAL,
@@ -37,6 +38,7 @@ export interface ActivityServiceOptions {
   origin: string;
   identityUrl: string;
   eventUrl: string;
+  signupUrl: string;
   fileUrl?: string;
   token: string;
   callers?: CallerHashes;
@@ -44,10 +46,18 @@ export interface ActivityServiceOptions {
   fetch?: typeof fetch;
 }
 
-function clients({ identityUrl, eventUrl, fileUrl, token, fetch }: ActivityServiceOptions) {
+function clients({
+  identityUrl,
+  eventUrl,
+  signupUrl,
+  fileUrl,
+  token,
+  fetch,
+}: ActivityServiceOptions) {
   return {
     identity: internalClient("identity", IDENTITY_INTERNAL, { url: identityUrl, token, fetch }),
     events: internalClient("event", EVENT_INTERNAL, { url: eventUrl, token, fetch }),
+    signups: internalClient("signup", SIGNUP_INTERNAL, { url: signupUrl, token, fetch }),
     files: fileUrl
       ? internalClient("file", FILE_INTERNAL, { url: fileUrl, token, fetch })
       : undefined,
@@ -56,17 +66,18 @@ function clients({ identityUrl, eventUrl, fileUrl, token, fetch }: ActivityServi
 
 export function createActivityServiceApp(options: ActivityServiceOptions) {
   const { db, origin, clock } = options;
-  const { identity, events, files } = clients(options);
+  const { identity, events, signups, files } = clients(options);
   const activity = createActivityModule(db, remoteSession(identity), origin, {
     clock,
     events,
+    signups,
     files,
     cards: cardReader(identity),
   });
   const { app } = createApp([activity.register]);
   const api = internalHandler(
     ACTIVITY_INTERNAL,
-    createActivityApi(db, events, activity.report),
+    createActivityApi(db, signups, activity.report),
     internalGuard("activity", "api", options),
   );
   app.post("/internal/activity/:method", (c) => api(c.req.param("method"), c.req.raw));
@@ -105,6 +116,7 @@ async function main(env = process.env) {
     origin: new URL(required("AUTH_PUBLIC_ORIGIN")).origin,
     identityUrl: required("IDENTITY_SERVICE_URL"),
     eventUrl: required("EVENT_SERVICE_URL"),
+    signupUrl: required("SIGNUP_SERVICE_URL"),
     fileUrl: required("FILE_SERVICE_URL"),
     ...serviceAuth(env, "activity"),
   };

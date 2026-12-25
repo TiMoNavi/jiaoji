@@ -5,7 +5,7 @@
 import { createConversations } from "@jiaoji/agent/public";
 import { createContactApi } from "@jiaoji/contact/public";
 import type { Db } from "@jiaoji/db";
-import { createMembershipReader } from "@jiaoji/event/public";
+import { localSignups } from "./events";
 import { createIdentityApi } from "@jiaoji/identity/account/public";
 import { createMeModule as createModule } from "../../../src/me";
 import { createInterviewAvatar as createAvatar } from "../../../src/me/interview-avatar";
@@ -19,15 +19,12 @@ export function createMeModule(
   origin: string,
   { contactKey, ...options }: Options = {},
 ) {
-  const membership = createMembershipReader(db);
   return createModule(authenticate, origin, {
     ...options,
     contacts: options.contacts ?? createContactApi(db, contactKey!),
     profiles: options.profiles ?? createProfileApi(db, { clock: options.clock }),
     identity: options.identity ?? createIdentityApi(db),
-    events: options.events ?? {
-      sharedEvent: async ({ a, b }) => ({ event_id: await membership.sharedEvent(a, b) }),
-    },
+    signups: options.signups ?? localSignups(db, options.clock),
   });
 }
 

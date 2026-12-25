@@ -6,6 +6,7 @@
 import {
   ACTIVITY_INTERNAL,
   EVENT_INTERNAL,
+  SIGNUP_INTERNAL,
   IDENTITY_INTERNAL,
   TOOL_INTERNAL,
   PROFILE_INTERNAL,
@@ -27,6 +28,7 @@ import { createMatchTools } from "./tools";
 export interface Connections {
   identityUrl: string;
   eventUrl: string;
+  signupUrl: string;
   activityUrl: string;
   profileUrl: string;
   token: string;
@@ -41,6 +43,7 @@ export function remoteSources(connection: Connections) {
   return {
     identity: internalClient("identity", IDENTITY_INTERNAL, at(connection.identityUrl)),
     events: internalClient("event", EVENT_INTERNAL, at(connection.eventUrl)),
+    signups: internalClient("signup", SIGNUP_INTERNAL, at(connection.signupUrl)),
     activities: internalClient("activity", ACTIVITY_INTERNAL, at(connection.activityUrl)),
     profiles: internalClient("profile", PROFILE_INTERNAL, at(connection.profileUrl)),
   };
@@ -69,6 +72,7 @@ async function main(env = process.env) {
   const connections = {
     identityUrl: required("IDENTITY_SERVICE_URL"),
     eventUrl: required("EVENT_SERVICE_URL"),
+    signupUrl: required("SIGNUP_SERVICE_URL"),
     activityUrl: required("ACTIVITY_SERVICE_URL"),
     profileUrl: required("PROFILE_SERVICE_URL"),
     ...serviceAuth(env, "match"),
@@ -79,7 +83,7 @@ async function main(env = process.env) {
   const runtime = await createMatchRuntime(env, undefined, {
     data: createMatchData(sources),
     resolveEvent: async ({ userId }) =>
-      (await sources.events.matchEvent({ user_id: userId })).event_id ?? undefined,
+      (await sources.signups.matchEvent({ user_id: userId })).event_id ?? undefined,
     eventContext: async (eventId) => (await sources.events.context({ event_id: eventId })).context,
   });
   if (!runtime) throw new Error("推荐没有启动起来，检查配置");

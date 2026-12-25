@@ -13,6 +13,7 @@ export const IDENTITY_ROLE = "jiaoji_identity";
 export const EVENT_ROLE = "jiaoji_event";
 export const ASSISTANT_ROLE = "jiaoji_assistant";
 export const ACTIVITY_ROLE = "jiaoji_activity";
+export const SIGNUP_ROLE = "jiaoji_signup";
 /** 除了联系方式什么都能读写：测试用它核对推荐链路读不到联系方式 */
 export const NO_CONTACTS_ROLE = "jiaoji_no_contacts";
 
@@ -30,6 +31,7 @@ export const SERVICE_ROLES = [
   { role: "jiaoji_file", schema: "file", emits: false },
   { role: "jiaoji_onboarding", schema: "onboarding", emits: false },
   { role: "jiaoji_roster", schema: "roster", emits: false },
+  { role: SIGNUP_ROLE, schema: "signup", emits: true },
   { role: CONTACT_ROLE, schema: "contact", emits: false },
   { role: MATERIAL_ROLE, schema: "material", emits: true },
   { role: AGENT_ROLE, schema: "agent", emits: false },
@@ -76,6 +78,7 @@ export const roleStatements: string[] = [
     "agent",
     "assistant",
     "onboarding",
+    "signup",
     "shared",
   ].flatMap((schema) => ownSchema(NO_CONTACTS_ROLE, schema)),
   `REVOKE ALL ON material.material_redactions FROM ${NO_CONTACTS_ROLE}`,

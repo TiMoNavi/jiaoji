@@ -1,4 +1,3 @@
-import type { InternalApi, PROFILE_INTERNAL } from "@jiaoji/schema";
 /**
  * 活动模块的路由。接口说明见 ./README.md。
  */
@@ -9,13 +8,11 @@ import {
   CreateComment,
   CreatePost,
   EventEdit,
-  MemberAction,
   POST_IMAGE_BYTES,
   PostKind,
   PostPin,
   UpdatePost,
   Uuid,
-  EventDuties,
 } from "@jiaoji/schema";
 
 import { memoryRateLimiter, type RateLimiter } from "@jiaoji/service-kit";
@@ -28,7 +25,7 @@ import type { EventDrafter } from "./draft";
 import type { ObjectStore } from "@jiaoji/server";
 import { type CardReader } from "@jiaoji/server";
 import { createPlazaService, imageType } from "./plaza";
-import { createEventRead, createEventService } from "./service";
+import { createEventRead, createEventService, type EventSignups } from "./service";
 import { createEventTools } from "./tools";
 
 export { createEventRead, createEventService, createEventTools };
@@ -36,7 +33,6 @@ export { createDrafterFromEnv, createModelDrafter } from "./draft";
 
 export type EventAuthentication = (request: Request) => Promise<string | null>;
 
-const memberInput = z.object({ action: MemberAction });
 const draftInput = z.object({ idea: z.string().trim().min(2).max(500) });
 /** 每人每 10 分钟最多让 AI 起草几次 */
 export const DRAFT_RULE = { limit: 10, windowMs: 10 * 60 * 1000 };
@@ -51,7 +47,7 @@ export function createEventModule(
     drafter,
     objects,
     conversations,
-    publications,
+    signups,
     cards,
     drafts = memoryRateLimiter(DRAFT_RULE),
   }: {
@@ -59,26 +55,18 @@ export function createEventModule(
     drafter?: EventDrafter;
     objects?: ObjectStore;
     conversations: Conversations;
-    publications: Pick<InternalApi<typeof PROFILE_INTERNAL>, "publishedUserIds">;
+    signups: EventSignups;
     cards: CardReader;
     /** 起草限频；多实例部署要传 Redis 版 */
     drafts?: RateLimiter;
   },
 ) {
-  const service = createEventService(db, clock, objects, conversations, publications, cards);
-  const plaza = createPlazaService(db, { clock, objects, cards });
+  const service = createEventService(db, clock, objects, conversations, signups, cards);
+  const plaza = createPlazaService(db, { clock, objects, cards, signups });
   async function countDraft(userId: string) {
     if (!(await drafts.take(userId, clock().getTime()))) {
       throw new AppError("rate_limited", "起草得太频繁了，过一会儿再试");
     }
-  }
-
-  function parse<T extends z.ZodType>(schema: T, value: unknown): z.infer<T> {
-    const result = schema.safeParse(value);
-    if (!result.success) {
-      throw new AppError("validation_failed", "请检查填写的内容", result.error.issues);
-    }
-    return result.data;
   }
 
   // 邀请页可能经局域网地址或备用域名打开
@@ -210,27 +198,6 @@ export function createEventModule(
     api.post("/events/:id/code", async (c) =>
       c.json(await service.resetCode(await writer(c), uuidParam(c, "id", "活动不存在"))),
     );
-    api.post("/events/:id/leave", async (c) => {
-      await service.leave(await writer(c), uuidParam(c, "id", "活动不存在"));
-      return c.body(null, 204);
-    });
-    api.get("/events/:id/members", async (c) =>
-      c.json({ items: await service.members(await signedIn(c), uuidParam(c, "id", "活动不存在")) }),
-    );
-    api.patch("/events/:id/members/:userId", async (c) => {
-      const userId = await writer(c);
-      const target = parse(Uuid, c.req.param("userId"));
-      const { action } = await jsonBody(c, memberInput);
-      await service.setMember(userId, uuidParam(c, "id", "活动不存在"), target, action);
-      return c.body(null, 204);
-    });
-    api.put("/events/:id/members/:userId/duties", async (c) => {
-      const userId = await writer(c);
-      const target = parse(Uuid, c.req.param("userId"));
-      const { duties } = await jsonBody(c, EventDuties);
-      await service.setDuties(userId, uuidParam(c, "id", "活动不存在"), target, duties);
-      return c.body(null, 204);
-    });
     // 含面向人群，只给主办方看；画像和推荐模块在服务端直接用 EventRead
     api.get("/events/:id/context", async (c) => {
       const id = uuidParam(c, "id", "活动不存在");
@@ -243,13 +210,6 @@ export function createEventModule(
     api.get("/invites/:code", async (c) =>
       c.json(await service.publicByCode(c.req.param("code"), await authenticate(c.req.raw))),
     );
-    api.get("/invites/:code/people", async (c) =>
-      c.json(await service.people(c.req.param("code"), await authenticate(c.req.raw))),
-    );
-    api.post("/invites/:code/join", async (c) =>
-      c.json(await service.join(await writer(c), c.req.param("code"))),
-    );
-
     // ---- 功能模块：日程、签到……（只有本场成员和主办方）----
     api.get("/events/:id/posts", async (c) => {
       const kind = PostKind.safeParse(c.req.query("kind"));
@@ -380,7 +340,7 @@ export function createEventModule(
     register,
     service,
     plaza,
-    read: createEventRead(db, service),
+    read: createEventRead(signups, service),
     tools: [...createEventTools(db, service, clock, conversations)],
   };
 }

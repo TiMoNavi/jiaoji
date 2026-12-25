@@ -10,7 +10,7 @@ import {
   type ActivityList,
   type ActivityView,
   type CreateActivity,
-  type EVENT_INTERNAL,
+  type SIGNUP_INTERNAL,
   type EntryFileList,
   type FILE_INTERNAL,
   type StartFileUpload,
@@ -58,18 +58,18 @@ function parse(schema: AnyModule["config"], value: unknown) {
 export type ActivityFiles = InternalApi<typeof FILE_INTERNAL>;
 
 /** 身份和名单归 event 服务 */
-export type ActivityEvents = Pick<InternalApi<typeof EVENT_INTERNAL>, "standing" | "roster">;
+export type ActivitySignups = Pick<InternalApi<typeof SIGNUP_INTERNAL>, "standing" | "roster">;
 
 export function createActivityService(
   db: Db,
   clock: () => Date,
   cards: CardReader,
-  events: ActivityEvents,
+  signups: ActivitySignups,
   files?: ActivityFiles,
 ) {
   /** 不是本场的人，一律当作活动不存在。要在开事务之前问，别占着连接等别的服务 */
   async function viewer(eventId: string, userId: string): Promise<Viewer> {
-    const { standing } = await events.standing({ event_id: eventId, user_id: userId });
+    const { standing } = await signups.standing({ event_id: eventId, user_id: userId });
     if (!standing) throw new AppError("not_found", "活动不存在");
     return { userId, ...standing };
   }
@@ -86,7 +86,7 @@ export function createActivityService(
 
   /** 本场已入场的人 */
   async function membersOf(eventId: string) {
-    const { members } = await events.roster({ event_id: eventId });
+    const { members } = await signups.roster({ event_id: eventId });
     return new Map(members.map((m) => [m.id, m.role]));
   }
 

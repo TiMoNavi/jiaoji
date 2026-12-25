@@ -56,14 +56,14 @@ describe("账号服务单独部署", () => {
     const db = own.db as unknown as Db;
 
     const peers = new Hono();
-    peers.post("/internal/event/join", async (c) => {
+    peers.post("/internal/signup/join", async (c) => {
       joins.push(await c.req.json());
       return c.json({ state: "active" });
     });
     app = createIdentityServiceApp({
       db,
       identity: createIdentityModule(db, settings, login),
-      eventUrl: "http://core",
+      signupUrl: "http://core",
       token,
       fetch: (async (input, init) => peers.request(String(input), init)) as typeof fetch,
     });

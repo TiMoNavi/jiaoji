@@ -3,7 +3,7 @@
  * 注册时带的邀请码请 event 处理。别的服务经内部接口问它“这是谁”。
  */
 import { createDb, type Db } from "@jiaoji/db";
-import { EVENT_INTERNAL, IDENTITY_INTERNAL } from "@jiaoji/schema";
+import { IDENTITY_INTERNAL, SIGNUP_INTERNAL } from "@jiaoji/schema";
 import {
   createConsumer,
   internalClient,
@@ -23,7 +23,7 @@ export interface IdentityServiceOptions {
   db: Db;
   /** 会话和登录接口；测试里可以换掉 Logto */
   identity: NonNullable<ReturnType<typeof createIdentityModuleFromEnv>>;
-  eventUrl: string;
+  signupUrl: string;
   /** IDENTITY_HASH_KEY：名单核验要用同一把密钥换摘要 */
   hashKey?: string;
   token: string;
@@ -32,9 +32,9 @@ export interface IdentityServiceOptions {
 }
 
 export function createIdentityServiceApp(options: IdentityServiceOptions) {
-  const { db, identity, eventUrl: url, token, fetch } = options;
-  const events = internalClient("event", EVENT_INTERNAL, { url, token, fetch });
-  identity.onInvite((userId, code) => events.join({ user_id: userId, code }));
+  const { db, identity, signupUrl: url, token, fetch } = options;
+  const signups = internalClient("signup", SIGNUP_INTERNAL, { url, token, fetch });
+  identity.onInvite((userId, code) => signups.join({ user_id: userId, code }));
   const { app } = createApp([identity.register]);
   const api = internalHandler(
     IDENTITY_INTERNAL,
@@ -67,7 +67,7 @@ async function main(env = process.env) {
   const app = createIdentityServiceApp({
     db,
     identity,
-    eventUrl: required("EVENT_SERVICE_URL"),
+    signupUrl: required("SIGNUP_SERVICE_URL"),
     hashKey: env.IDENTITY_HASH_KEY,
     ...serviceAuth(env, "identity"),
   });

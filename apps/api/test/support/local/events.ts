@@ -1,6 +1,6 @@
 /**
- * 单进程部署时的活动模块装配：对话、画像发布状态、账号名片没传的就用同一个库里的实现。
- * 独立部署的活动服务（services/event）没有这些默认值，只能传远程客户端。
+ * 单进程部署时的活动与报名装配：对话、画像发布状态、账号名片没传的就用同一个库里的实现。
+ * 独立部署的服务（services/event、services/signup）没有这些默认值，只能传远程客户端。
  */
 import { createConversations } from "@jiaoji/agent/public";
 import type { Db } from "@jiaoji/db";
@@ -10,6 +10,11 @@ import { createEventApi as createApi } from "@jiaoji/event/public";
 import { createEventService as createService } from "@jiaoji/event/service";
 import { createEventTools as createTools } from "@jiaoji/event/tools";
 import { createPublicationReader } from "@jiaoji/profile/public";
+import { createSignupModule } from "@jiaoji/signup";
+import {
+  createSignupApi as createSignupHandlers,
+  createSignupService,
+} from "@jiaoji/signup/public";
 import { localCards } from "./identity";
 
 export type { EventAuthentication } from "@jiaoji/event";
@@ -21,16 +26,47 @@ const publicationsOf = (db: Db) => ({
 });
 
 type ServiceArgs = Parameters<typeof createService>;
+type SignupDeps = Parameters<typeof createSignupService>[1];
+
+/** 活动只在问它的时候才建服务，免得活动和报名两个服务互相等对方先建好 */
+const gatesOf = (db: Db, clock?: () => Date): SignupDeps["events"] => ({
+  gates: async (input) => ({
+    events: await createEventService(db, clock).gates(input),
+  }),
+});
+
+function signupDeps(
+  db: Db,
+  clock?: () => Date,
+  publications: SignupDeps["publications"] = publicationsOf(db),
+  cards: SignupDeps["cards"] = localCards(db),
+): SignupDeps {
+  return { clock, events: gatesOf(db, clock), publications, cards };
+}
+
+export function createSignupApi(db: Db, clock?: () => Date) {
+  return createSignupHandlers(createSignupService(db, signupDeps(db, clock)));
+}
+
+/** 给别的模块用的报名接口 */
+export const localSignups = createSignupApi;
 
 export function createEventService(
   db: Db,
   clock?: ServiceArgs[1],
   objects?: ServiceArgs[2],
   conversations: ServiceArgs[3] = createConversations(db),
-  publications: ServiceArgs[4] = publicationsOf(db),
+  signups?: ServiceArgs[4],
   cards: ServiceArgs[5] = localCards(db),
-) {
-  return createService(db, clock, objects, conversations, publications, cards);
+): ReturnType<typeof createService> {
+  return createService(
+    db,
+    clock,
+    objects,
+    conversations,
+    signups ?? localSignups(db, clock),
+    cards,
+  );
 }
 
 export function createEventTools(
@@ -43,34 +79,67 @@ export function createEventTools(
 }
 
 type ModuleOptions = Parameters<typeof createModule>[3];
-type Optional = "conversations" | "publications" | "cards";
+type Optional = "conversations" | "signups" | "cards";
 
+/** 活动和报名两个服务的路由装在一起；service 上两边的方法都有 */
 export function createEventModule(
   db: Db,
   authenticate: Parameters<typeof createModule>[1],
   origin: string,
-  options: Omit<ModuleOptions, Optional> & Partial<Pick<ModuleOptions, Optional>> = {},
+  options: Omit<ModuleOptions, Optional> &
+    Partial<Pick<ModuleOptions, Optional>> & { publications?: SignupDeps["publications"] } = {},
 ) {
-  return createModule(db, authenticate, origin, {
-    ...options,
+  const { publications, ...rest } = options;
+  const cards = options.cards ?? localCards(db);
+  const signup = createSignupModule(
+    db,
+    authenticate,
+    origin,
+    signupDeps(db, options.clock, publications, cards),
+  );
+  const event = createModule(db, authenticate, origin, {
+    ...rest,
     conversations: options.conversations ?? createConversations(db),
-    publications: options.publications ?? publicationsOf(db),
-    cards: options.cards ?? localCards(db),
+    signups: options.signups ?? createSignupHandlers(signup.service),
+    cards,
   });
+  const register: typeof event.register = (api) => {
+    signup.register(api);
+    event.register(api);
+  };
+  const { join, leave, members, setMember, setDuties, people, admit } = signup.service;
+  const { currentEventId, matchEventId } = signup.service;
+  const service = Object.assign({}, event.service, {
+    join,
+    leave,
+    members,
+    setMember,
+    setDuties,
+    people,
+    admit,
+    currentEventId,
+    matchEventId,
+  });
+  return { ...event, register, service };
 }
 
 type PlazaOptions = Parameters<typeof createPlaza>[1];
+type PlazaOptional = "cards" | "signups";
 
 export function createPlazaService(
   db: Db,
-  options: Omit<PlazaOptions, "cards"> & Partial<Pick<PlazaOptions, "cards">> = {},
+  options: Omit<PlazaOptions, PlazaOptional> & Partial<Pick<PlazaOptions, PlazaOptional>> = {},
 ) {
-  return createPlaza(db, { ...options, cards: options.cards ?? localCards(db) });
+  return createPlaza(db, {
+    ...options,
+    cards: options.cards ?? localCards(db),
+    signups: options.signups ?? localSignups(db, options.clock),
+  });
 }
 
 export function createEventApi(
   db: Db,
-  service: Parameters<typeof createApi>[1] = createEventService(db),
+  service: Parameters<typeof createApi>[0] = createEventService(db),
 ) {
-  return createApi(db, service);
+  return createApi(service);
 }

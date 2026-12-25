@@ -8,17 +8,11 @@
  * - 图片放对象存储，库里只存 key；先上传后发帖，没挂上帖子的图片过一小时清掉。
  */
 import { type CardReader } from "@jiaoji/server";
+import type { EventSignups } from "./service";
 import { randomUUID } from "node:crypto";
-import {
-  eventMembers,
-  eventPostComments,
-  eventPostImages,
-  eventPostLikes,
-  eventPosts,
-  events,
-} from "./db";
+import { eventPostComments, eventPostImages, eventPostLikes, eventPosts, events } from "./db";
 import type { Db } from "@jiaoji/db";
-import { canInEvent } from "@jiaoji/policy";
+import { memberCan } from "@jiaoji/policy";
 import {
   COMMENT_BODY_MAX,
   POST_IMAGE_BYTES,
@@ -86,7 +80,13 @@ export function createPlazaService(
     clock = () => new Date(),
     objects,
     cards: cardsOf,
-  }: { clock?: () => Date; objects?: ObjectStore; cards: CardReader },
+    signups,
+  }: {
+    clock?: () => Date;
+    objects?: ObjectStore;
+    cards: CardReader;
+    signups: EventSignups;
+  },
 ) {
   /** 能进广场的人：已入场的成员和主办方。返回他是不是主办方，以及这场活动的板块设置 */
   async function access(eventId: string, userId: string, section: "plaza" | "album" = "plaza") {
@@ -102,16 +102,8 @@ export function createPlazaService(
         section === "album" ? "这场活动没有开启相册" : "这场活动没有开启广场",
       );
     }
-    const [member] = await db
-      .select({
-        role: eventMembers.role,
-        duties: eventMembers.duties,
-        state: eventMembers.state,
-      })
-      .from(eventMembers)
-      .where(and(eq(eventMembers.eventId, eventId), eq(eventMembers.userId, userId)));
-    const organizer =
-      member?.role === "organizer" || (member?.state === "active" && canInEvent(member, "manage"));
+    const { member } = await signups.membership({ event_id: eventId, user_id: userId });
+    const organizer = memberCan(member, "manage");
     if (!organizer && member?.state !== "active") {
       throw new AppError("forbidden", "报名入场后才能看广场");
     }
@@ -123,11 +115,8 @@ export function createPlazaService(
     const map = new Map<string, PlazaAuthor>();
     if (!ids.length) return map;
     const cards = await cardsOf(ids);
-    const roles = await db
-      .select({ userId: eventMembers.userId, role: eventMembers.role })
-      .from(eventMembers)
-      .where(and(eq(eventMembers.eventId, eventId), inArray(eventMembers.userId, ids)));
-    const roleOf = new Map(roles.map((row) => [row.userId, row.role]));
+    const { roles } = await signups.roles({ event_id: eventId, ids });
+    const roleOf = new Map(roles.map((row) => [row.id, row.role]));
     for (const card of cards.values()) {
       map.set(card.id, {
         handle: card.handle,

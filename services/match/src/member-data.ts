@@ -13,7 +13,7 @@ import { canCite, filterProfile, usableFor } from "@jiaoji/policy";
 import type {
   AgeBand,
   ACTIVITY_INTERNAL,
-  EVENT_INTERNAL,
+  SIGNUP_INTERNAL,
   IDENTITY_INTERNAL,
   InternalApi,
   PROFILE_INTERNAL,
@@ -25,7 +25,7 @@ import type { CardFact, MatchCard } from "./types";
 
 export interface MatchSources {
   identity: Pick<InternalApi<typeof IDENTITY_INTERNAL>, "cards" | "matchConsented">;
-  events: Pick<InternalApi<typeof EVENT_INTERNAL>, "activeMembers">;
+  signups: Pick<InternalApi<typeof SIGNUP_INTERNAL>, "activeMembers">;
   /** 项目和分组范围归活动板块服务 */
   activities: InternalApi<typeof ACTIVITY_INTERNAL>;
   profiles: InternalApi<typeof PROFILE_INTERNAL>;
@@ -44,10 +44,10 @@ const asAgeBand = (value: string): AgeBand =>
   value === "under14" || value === "14to17" || value === "adult" ? value : "unknown";
 
 export function createMatchData(sources: MatchSources): MatchData {
-  const { identity, events, activities, profiles } = sources;
+  const { identity, signups, activities, profiles } = sources;
   /** 本场的有效成员；读者自己不是有效成员时返回 null */
   async function activeMembers(eventId: string, viewerId: string): Promise<string[] | null> {
-    const { ids } = await events.activeMembers({ event_id: eventId });
+    const { ids } = await signups.activeMembers({ event_id: eventId });
     return ids.includes(viewerId) ? ids : null;
   }
 

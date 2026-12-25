@@ -1,13 +1,13 @@
 /**
  * 活动服务的进程入口（13 第 3 节）：活动、成员、邀请码、广场，以及办活动对话用的 event.* 工具。
- * 它只读写自己的表；认人和名片问 identity，对话问 agent，谁发布过画像问 profile。
+ * 它只读写自己的表；认人和名片问 identity，对话问 agent，谁报了名问 signup。
  */
 import { createDb, type Db } from "@jiaoji/db";
 import {
   AGENT_INTERNAL,
   EVENT_INTERNAL,
   IDENTITY_INTERNAL,
-  PROFILE_INTERNAL,
+  SIGNUP_INTERNAL,
   TOOL_INTERNAL,
 } from "@jiaoji/schema";
 import {
@@ -35,7 +35,7 @@ export interface EventServiceOptions {
   origin: string;
   identityUrl: string;
   agentUrl: string;
-  profileUrl: string;
+  signupUrl: string;
   token: string;
   callers?: CallerHashes;
   objects?: ObjectStore;
@@ -44,31 +44,31 @@ export interface EventServiceOptions {
   drafts?: Parameters<typeof createEventModule>[3]["drafts"];
 }
 
-function clients({ identityUrl, agentUrl, profileUrl, token, fetch }: EventServiceOptions) {
+function clients({ identityUrl, agentUrl, signupUrl, token, fetch }: EventServiceOptions) {
   const at = (url: string) => ({ url, token, fetch });
   return {
     identity: internalClient("identity", IDENTITY_INTERNAL, at(identityUrl)),
     agent: internalClient("agent", AGENT_INTERNAL, at(agentUrl)),
-    profiles: internalClient("profile", PROFILE_INTERNAL, at(profileUrl)),
+    signups: internalClient("signup", SIGNUP_INTERNAL, at(signupUrl)),
   };
 }
 
 export function createEventServiceApp(options: EventServiceOptions) {
   const { db, origin, objects, drafter } = options;
-  const { identity, agent, profiles } = clients(options);
+  const { identity, agent, signups } = clients(options);
   const cards = cardReader(identity);
   const events = createEventModule(db, remoteSession(identity), origin, {
     drafter,
     objects,
     conversations: remoteConversations(agent),
-    publications: profiles,
+    signups,
     cards,
     drafts: options.drafts,
   });
   const { app } = createApp([events.register]);
   const api = internalHandler(
     EVENT_INTERNAL,
-    createEventApi(db, events.service),
+    createEventApi(events.service),
     internalGuard("event", "api", options),
   );
   app.post("/internal/event/:method", (c) => api(c.req.param("method"), c.req.raw));
@@ -104,7 +104,7 @@ async function main(env = process.env) {
     origin: new URL(required("AUTH_PUBLIC_ORIGIN")).origin,
     identityUrl: required("IDENTITY_SERVICE_URL"),
     agentUrl: required("AGENT_SERVICE_URL"),
-    profileUrl: required("PROFILE_SERVICE_URL"),
+    signupUrl: required("SIGNUP_SERVICE_URL"),
     ...serviceAuth(env, "event"),
     objects: createObjectStoreFromEnv(env),
     drafter: createDrafterFromEnv(env),

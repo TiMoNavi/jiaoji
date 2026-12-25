@@ -52,7 +52,7 @@ import { createMaterialApi } from "@jiaoji/material/public";
 import { startMaterialWorker } from "../../worker/src/materials";
 import { AgeBand } from "@jiaoji/schema";
 import { users } from "@jiaoji/identity/db";
-import { createEventApi, createEventModule } from "./support/local/events";
+import { createEventApi, createEventModule, localSignups } from "./support/local/events";
 import { createDrafterFromEnv } from "@jiaoji/event";
 import { createMemoryObjectStore, createObjectStoreFromEnv } from "@jiaoji/server";
 import type { EventDrafter } from "@jiaoji/event/draft";
@@ -265,7 +265,7 @@ const match = real
     })
   : undefined;
 const agentTools = [...events.tools, ...profile.tools, ...materialTools, ...(match?.tools ?? [])];
-const assistants = createAssistantService(db, { events: createEventApi(db), tools: agentTools });
+const assistants = createAssistantService(db, { signups: localSignups(db), tools: agentTools });
 const agent = real
   ? await createAgentRuntime(db, identity.authenticate, process.env, agentTools, assistants.api)
   : undefined;
@@ -282,6 +282,7 @@ const onboarding = createOnboarding(db);
 const publications = createPublicationReader(db);
 const roster = createRosterService(db, {
   events: createEventApi(db),
+  signups: localSignups(db),
   identity: identityApi,
   onboarding: {
     onboarding: ({ user_id }) => onboarding.get(user_id),
@@ -290,7 +291,7 @@ const roster = createRosterService(db, {
   attempts: memoryRateLimiter({ limit: 10, windowMs: 3600_000 }),
 });
 const reports = createReports(identity.authenticate, origin, {
-  events: createEventApi(db),
+  signups: localSignups(db),
   identity: identityApi,
   contacts: contactApi,
   profiles: {

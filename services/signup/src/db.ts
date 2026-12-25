@@ -1,0 +1,30 @@
+/** signup 服务自己的表：谁在哪场活动里。改完跑 `pnpm db:generate signup` 生成本服务的迁移。 */
+import { sql } from "drizzle-orm";
+import { check, index, pgSchema, primaryKey, text, timestamp, uuid } from "drizzle-orm/pg-core";
+
+/** 本服务的 Postgres schema；数据库账号只能碰它和 shared */
+export const signupSchema = pgSchema("signup");
+
+export const eventMembers = signupSchema.table(
+  "event_members",
+  {
+    /** 活动归 event 服务，这里只记编号 */
+    eventId: uuid("event_id").notNull(),
+    userId: uuid("user_id").notNull(),
+    role: text("role").notNull().default("member"),
+    /** 身份之外的职责（admin、staff、judge、guest）；离开活动时清空 */
+    duties: text("duties")
+      .array()
+      .notNull()
+      .default(sql`'{}'::text[]`),
+    state: text("state").notNull(),
+    joinedAt: timestamp("joined_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.eventId, t.userId] }),
+    index("event_members_user_idx").on(t.userId),
+    check("event_members_role_check", sql`${t.role} IN ('organizer','member')`),
+    check("event_members_state_check", sql`${t.state} IN ('active','pending','left','removed')`),
+  ],
+);

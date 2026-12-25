@@ -3,7 +3,7 @@
  * 认人、名片、是否同场都经内部接口问 core。数据库账号见 packages/db/src/roles.ts。
  */
 import { createDb, type Db } from "@jiaoji/db";
-import { CONTACT_INTERNAL, EVENT_INTERNAL, IDENTITY_INTERNAL } from "@jiaoji/schema";
+import { CONTACT_INTERNAL, SIGNUP_INTERNAL, IDENTITY_INTERNAL } from "@jiaoji/schema";
 import {
   createConsumer,
   internalClient,
@@ -26,29 +26,29 @@ export interface ContactServiceOptions {
   /** 站点来源，写接口只接受本站页面的请求 */
   origin: string;
   identityUrl: string;
-  eventUrl: string;
+  signupUrl: string;
   token: string;
   callers?: CallerHashes;
   fetch?: typeof fetch;
 }
 
 function clients(options: ContactServiceOptions) {
-  const { identityUrl, eventUrl, token, fetch } = options;
+  const { identityUrl, signupUrl, token, fetch } = options;
   return {
     identity: internalClient("identity", IDENTITY_INTERNAL, { url: identityUrl, token, fetch }),
-    events: internalClient("event", EVENT_INTERNAL, { url: eventUrl, token, fetch }),
+    signups: internalClient("signup", SIGNUP_INTERNAL, { url: signupUrl, token, fetch }),
   };
 }
 
 export function createContactService(options: ContactServiceOptions) {
   const { db, contactKey, origin } = options;
-  const { identity, events } = clients(options);
+  const { identity, signups } = clients(options);
   const authenticate = async (request: Request) => {
     const cookie = request.headers.get("Cookie") ?? "";
     return cookie ? (await identity.authenticate({ cookie })).user_id : null;
   };
   const { app } = createApp([
-    createContactModule(db, authenticate, origin, contactKey, { identity, events }),
+    createContactModule(db, authenticate, origin, contactKey, { identity, signups }),
   ]);
   const internal = internalHandler(
     CONTACT_INTERNAL,
@@ -82,7 +82,7 @@ async function main(env = process.env) {
     contactKey: required("CONTACT_ENCRYPTION_KEY"),
     origin: new URL(required("AUTH_PUBLIC_ORIGIN")).origin,
     identityUrl: required("IDENTITY_SERVICE_URL"),
-    eventUrl: required("EVENT_SERVICE_URL"),
+    signupUrl: required("SIGNUP_SERVICE_URL"),
     ...serviceAuth(env, "contact"),
   };
   const port = Number(env.CONTACT_PORT ?? 4003);

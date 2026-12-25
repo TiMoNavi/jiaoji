@@ -5,7 +5,7 @@
 import { createConversations } from "@jiaoji/agent/public";
 import { createConnectionReader } from "@jiaoji/contact/public";
 import type { Db } from "@jiaoji/db";
-import { createMembershipReader } from "@jiaoji/event/public";
+import { localSignups } from "./events";
 import { createMaterialApi } from "@jiaoji/material/public";
 import { createProfileModule as createModule } from "@jiaoji/profile";
 import {
@@ -41,7 +41,7 @@ export function createProfileTools(
 }
 
 type ModuleOptions = Parameters<typeof createModule>[3];
-type Remote = Local | "contacts" | "events";
+type Remote = Local | "contacts" | "signups";
 
 export function createProfileModule(
   db: Db,
@@ -49,7 +49,6 @@ export function createProfileModule(
   origin: string,
   options: Omit<ModuleOptions, Remote> & Partial<Pick<ModuleOptions, Remote>> = {},
 ) {
-  const membership = createMembershipReader(db);
   const connections = createConnectionReader(db);
   return createModule(db, authenticate, origin, {
     ...options,
@@ -57,9 +56,7 @@ export function createProfileModule(
     contacts: options.contacts ?? {
       connected: async ({ a, b }) => ({ connected: await connections.connected(a, b) }),
     },
-    events: options.events ?? {
-      sharedEvent: async ({ a, b }) => ({ event_id: await membership.sharedEvent(a, b) }),
-    },
+    signups: options.signups ?? localSignups(db, options.clock),
   });
 }
 

@@ -6,6 +6,7 @@ import type { Db } from "@jiaoji/db";
 import {
   ROSTER_MAX_BYTES,
   type EVENT_INTERNAL,
+  type SIGNUP_INTERNAL,
   type IDENTITY_INTERNAL,
   type InternalApi,
   type ONBOARDING_INTERNAL,
@@ -30,7 +31,8 @@ type Entry = typeof entries.$inferSelect;
 type Duty = "staff" | "judge" | "guest";
 
 export interface RosterDeps {
-  events: Pick<InternalApi<typeof EVENT_INTERNAL>, "brief" | "admit" | "standing">;
+  events: Pick<InternalApi<typeof EVENT_INTERNAL>, "brief">;
+  signups: Pick<InternalApi<typeof SIGNUP_INTERNAL>, "admit" | "standing">;
   identity: Pick<InternalApi<typeof IDENTITY_INTERNAL>, "digest" | "verified" | "cards">;
   onboarding: InternalApi<typeof ONBOARDING_INTERNAL>;
   /** 凭学号、核验码、链接认领的次数限制 */
@@ -104,11 +106,11 @@ function prefillOf(cells: Partial<Record<RosterField, string>>): RosterPrefill {
 
 export function createRosterService(
   db: Db,
-  { events, identity, onboarding, attempts, clock = () => new Date() }: RosterDeps,
+  { events, signups, identity, onboarding, attempts, clock = () => new Date() }: RosterDeps,
 ) {
   /** 只有主办方和管理员能看和改名单 */
   async function manager(userId: string, eventId: string) {
-    const { standing } = await events.standing({ event_id: eventId, user_id: userId });
+    const { standing } = await signups.standing({ event_id: eventId, user_id: userId });
     if (!standing) throw new AppError("not_found", "活动不存在");
     if (standing.role !== "organizer") throw new AppError("forbidden", "只有主办方能管理名单");
   }
@@ -213,7 +215,7 @@ export function createRosterService(
       .returning();
     if (!updated) return false;
     try {
-      await events.admit({ event_id: entry.eventId, user_id: userId, duties });
+      await signups.admit({ event_id: entry.eventId, user_id: userId, duties });
     } catch (error) {
       await db
         .update(entries)

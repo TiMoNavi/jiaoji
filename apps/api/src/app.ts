@@ -6,7 +6,7 @@ import {
   ACTIVITY_INTERNAL,
   AGENT_INTERNAL,
   CONTACT_INTERNAL,
-  EVENT_INTERNAL,
+  SIGNUP_INTERNAL,
   IDENTITY_INTERNAL,
   MATERIAL_INTERNAL,
   PROFILE_INTERNAL,
@@ -30,7 +30,7 @@ export interface CoreOptions {
   identityUrl: string;
   contactUrl: string;
   profileUrl: string;
-  eventUrl: string;
+  signupUrl: string;
   materialUrl: string;
   agentUrl: string;
   activityUrl: string;
@@ -48,13 +48,13 @@ export function createCoreApp(options: CoreOptions) {
   const authenticate = remoteSession(identity);
   const contacts = internalClient("contact", CONTACT_INTERNAL, at(options.contactUrl));
   const profiles = internalClient("profile", PROFILE_INTERNAL, at(options.profileUrl));
-  const events = internalClient("event", EVENT_INTERNAL, at(options.eventUrl));
-  const me = createMeModule(authenticate, origin, { identity, contacts, profiles, events });
+  const signups = internalClient("signup", SIGNUP_INTERNAL, at(options.signupUrl));
+  const me = createMeModule(authenticate, origin, { identity, contacts, profiles, signups });
   const reports = createReports(authenticate, origin, {
     identity,
     contacts,
     profiles,
-    events,
+    signups,
     activities: internalClient("activity", ACTIVITY_INTERNAL, at(options.activityUrl)),
     rosters: internalClient("roster", ROSTER_INTERNAL, at(options.rosterUrl)),
   });

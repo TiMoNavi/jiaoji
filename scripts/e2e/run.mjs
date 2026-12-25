@@ -37,6 +37,7 @@ const ports = {
   file: 14011,
   roster: 14012,
   onboarding: 14013,
+  signup: 14014,
   gateway: 14200,
   oidc: 14400,
 };
@@ -80,6 +81,7 @@ const serviceNames = [
   "file",
   "roster",
   "onboarding",
+  "signup",
 ];
 /** 某个服务的库：共用时就是那一个，分库时库名加服务名 */
 const databaseOf = (name) => {
@@ -109,6 +111,7 @@ const activityLogin = serviceLogin("jiaoji_activity");
 const fileLogin = serviceLogin("jiaoji_file");
 const rosterLogin = serviceLogin("jiaoji_roster");
 const onboardingLogin = serviceLogin("jiaoji_onboarding");
+const signupLogin = serviceLogin("jiaoji_signup");
 const mcpKey = secret();
 
 function step(title) {
@@ -556,6 +559,7 @@ async function main() {
     fileLogin,
     rosterLogin,
     onboardingLogin,
+    signupLogin,
   ]) {
     await sql.unsafe(`DO $$ BEGIN
       IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '${username}') THEN
@@ -617,6 +621,10 @@ async function main() {
       DATABASE_URL: onboardingLogin.url,
       ONBOARDING_PORT: String(ports.onboarding),
     });
+    start("signup", "services/signup", "src/main.ts", {
+      DATABASE_URL: signupLogin.url,
+      SIGNUP_PORT: String(ports.signup),
+    });
     // 解析器和对象存储给的是空地址：这里只验证接线和账号权限，不传文件
     start("material", "services/material", "src/main.ts", {
       DATABASE_URL: materialLogin.url,
@@ -662,6 +670,7 @@ async function main() {
       UPSTREAM_ASSISTANT: `http://127.0.0.1:${ports.assistant}`,
       UPSTREAM_ROSTER: `http://127.0.0.1:${ports.roster}`,
       UPSTREAM_ONBOARDING: `http://127.0.0.1:${ports.onboarding}`,
+      UPSTREAM_SIGNUP: `http://127.0.0.1:${ports.signup}`,
       UPSTREAM_PROFILE: `http://127.0.0.1:${ports.profile}`,
       UPSTREAM_IDENTITY: `http://127.0.0.1:${ports.identity}`,
       UPSTREAM_EVENT: `http://127.0.0.1:${ports.event}`,
@@ -705,6 +714,10 @@ async function main() {
     });
     await until("onboarding 就绪", async () => {
       const response = await fetch(`http://127.0.0.1:${ports.onboarding}/api/health`);
+      return response.ok;
+    });
+    await until("signup 就绪", async () => {
+      const response = await fetch(`http://127.0.0.1:${ports.signup}/api/health`);
       return response.ok;
     });
     await until("identity 就绪", async () => {

@@ -14,7 +14,7 @@ import {
   type AssistantBinding,
   type AssistantConfig,
   type Capability,
-  type EVENT_INTERNAL,
+  type SIGNUP_INTERNAL,
   type EventAssistants,
   type InternalApi,
   type SaveAssistant,
@@ -28,7 +28,7 @@ type Row = typeof assistants.$inferSelect;
 type Loaded = AssistantConfig & { ref: string; customized: boolean };
 
 export interface AssistantDependencies {
-  events: Pick<InternalApi<typeof EVENT_INTERNAL>, "matchEvent" | "role">;
+  signups: Pick<InternalApi<typeof SIGNUP_INTERNAL>, "matchEvent" | "role">;
   /** 各服务提供的工具，未经授权检查 */
   tools: ToolSource;
   clock?: () => Date;
@@ -72,7 +72,7 @@ const configOf = ({ ref: _ref, customized: _customized, ...config }: Loaded): As
   config;
 
 export function createAssistantService(db: Db, dependencies: AssistantDependencies) {
-  const { events, tools, clock = () => new Date(), registry = CAPABILITIES } = dependencies;
+  const { signups, tools, clock = () => new Date(), registry = CAPABILITIES } = dependencies;
   const load = typeof tools === "function" ? tools : async () => tools;
 
   /** 这场活动现在生效的配置；没改过就是模板默认值 */
@@ -100,7 +100,7 @@ export function createAssistantService(db: Db, dependencies: AssistantDependenci
   }
 
   async function requireOrganizer(userId: string, eventId: string) {
-    const { role } = await events.role({ event_id: eventId, user_id: userId });
+    const { role } = await signups.role({ event_id: eventId, user_id: userId });
     if (!role) throw new AppError("not_found", "活动不存在");
     if (role !== "organizer") throw new AppError("forbidden", "只有主办方能设置助手");
   }
@@ -122,18 +122,18 @@ export function createAssistantService(db: Db, dependencies: AssistantDependenci
       // 还没参加任何活动：主办方能力一律不行；其余交给工具自己说明“没有活动”
       return capability.audience === "organizer" ? "只有主办方能使用" : null;
     }
-    const { role } = await events.role({ event_id: binding.event_id, user_id: userId });
+    const { role } = await signups.role({ event_id: binding.event_id, user_id: userId });
     if (!role) return "你不在这场活动里";
     if (capability.audience === "organizer")
       return role === "organizer" ? null : "只有主办方能使用";
     // 参与者的工具按“当前活动”查数据。回答到一半换了活动，就不能再用旧活动的授权去查新活动
-    const now = await events.matchEvent({ user_id: userId });
+    const now = await signups.matchEvent({ user_id: userId });
     return now.event_id === binding.event_id ? null : "你已经切换到另一场活动，请重新提问";
   }
 
   const api: InternalApi<typeof ASSISTANT_INTERNAL> = {
     async resolve({ user_id, preset }) {
-      const { event_id } = await events.matchEvent({ user_id });
+      const { event_id } = await signups.matchEvent({ user_id });
       const assistant = await current(event_id, preset);
       const { rules, skill } = PRESETS[assistant.preset];
       return {

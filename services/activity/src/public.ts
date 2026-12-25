@@ -2,7 +2,7 @@
 import type { Db } from "@jiaoji/db";
 import type { ACTIVITY_INTERNAL, InternalApi } from "@jiaoji/schema";
 import { createActivityReader } from "./read";
-import type { ActivityEvents, createActivityService } from "./service";
+import type { ActivitySignups, createActivityService } from "./service";
 
 type ActivityReport = ReturnType<typeof createActivityService>["report"];
 
@@ -10,10 +10,10 @@ export { eraseActivityData, removeEventActivities } from "./service";
 
 export function createActivityApi(
   db: Db,
-  events: Pick<ActivityEvents, "roster">,
+  signups: Pick<ActivitySignups, "roster">,
   report: (userId: string, eventId: string) => ReturnType<ActivityReport>,
 ): InternalApi<typeof ACTIVITY_INTERNAL> {
-  const reader = createActivityReader(db, events);
+  const reader = createActivityReader(db, signups);
   return {
     report: ({ event_id, user_id }) => report(user_id, event_id),
     pool: async ({ event_id, scope }) => ({ ids: await reader.pool(event_id, scope) }),

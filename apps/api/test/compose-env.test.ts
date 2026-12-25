@@ -16,6 +16,7 @@ const SERVICES = [
   "file",
   "roster",
   "onboarding",
+  "signup",
   "material",
   "contact",
   "profile",

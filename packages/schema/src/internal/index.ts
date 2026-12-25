@@ -12,3 +12,4 @@ export * from "./material";
 export * from "./agent";
 export * from "./assistant";
 export * from "./tool";
+export * from "./signup";

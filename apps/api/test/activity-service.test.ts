@@ -5,7 +5,8 @@ import { createActivityServiceApp } from "@jiaoji/activity/main";
 import { type Db } from "@jiaoji/db";
 import { ACTIVITY_ROLE, roleStatements } from "@jiaoji/db/roles";
 import { createTestDb } from "@jiaoji/db/testing";
-import { eventMembers, events } from "@jiaoji/event/db";
+import { events } from "@jiaoji/event/db";
+import { eventMembers } from "@jiaoji/signup/db";
 import { createIdentityApi } from "@jiaoji/identity/account/public";
 import { users } from "@jiaoji/identity/db";
 import {
@@ -13,6 +14,7 @@ import {
   ACTIVITY_TOOLS,
   EMPTY_EVENT_INFO,
   EVENT_INTERNAL,
+  SIGNUP_INTERNAL,
   IDENTITY_INTERNAL,
   TOOL_INTERNAL,
   toMcpToolName,
@@ -21,7 +23,7 @@ import { internalClient, internalHandler } from "@jiaoji/service-kit";
 import { Hono } from "hono";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createEventApi } from "./support/local/events";
+import { createEventApi, createSignupApi } from "./support/local/events";
 
 const token = "a".repeat(32);
 const origin = "http://web.test";
@@ -68,11 +70,14 @@ describe("活动板块服务单独部署", () => {
     peers.post("/internal/identity/:method", (c) => identity(c.req.param("method"), c.req.raw));
     const eventApi = internalHandler(EVENT_INTERNAL, createEventApi(db), token);
     peers.post("/internal/event/:method", (c) => eventApi(c.req.param("method"), c.req.raw));
+    const signupApi = internalHandler(SIGNUP_INTERNAL, createSignupApi(db), token);
+    peers.post("/internal/signup/:method", (c) => signupApi(c.req.param("method"), c.req.raw));
     app = createActivityServiceApp({
       db: own.db as unknown as Db,
       origin,
       identityUrl: "http://identity",
       eventUrl: "http://event",
+      signupUrl: "http://signup",
       token,
       fetch: (async (input, init) => peers.request(String(input), init)) as typeof fetch,
     });
