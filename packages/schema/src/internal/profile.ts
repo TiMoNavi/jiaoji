@@ -19,16 +19,6 @@ const PublishedFact = z.object({
   }),
 });
 
-const Onboarding = z.object({
-  name: z.string(),
-  role: z.string(),
-  skills: z.array(z.string()),
-  interests: z.array(z.string()),
-  material: z.string(),
-});
-
-const StoredOnboarding = z.object({ profile: z.unknown(), updated_at: z.string().nullable() });
-
 /** 事实带着各自的可见范围和 AI 用途，读者能看什么由调用方经 policy 裁剪 */
 export const PROFILE_INTERNAL = {
   publishedFacts: query(
@@ -42,6 +32,4 @@ export const PROFILE_INTERNAL = {
   publishedAt: query(z.object({ user_id: Uuid }), z.object({ at: z.coerce.date().nullable() })),
   /** 本人撤下发布；只给持有本人会话的一方调用 */
   unpublish: method(z.object({ user_id: Uuid }), z.object({})),
-  onboarding: query(z.object({ user_id: Uuid }), StoredOnboarding),
-  saveOnboarding: method(z.object({ user_id: Uuid, data: Onboarding }), StoredOnboarding),
 };

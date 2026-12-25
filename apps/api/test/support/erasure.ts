@@ -11,6 +11,7 @@ import { eraseContacts } from "@jiaoji/contact/public";
 import { eraseActivityData, removeEventActivities } from "@jiaoji/activity/public";
 import { eraseEventContent } from "@jiaoji/event/public";
 import { eraseMaterials } from "@jiaoji/material/public";
+import { eraseOnboarding } from "@jiaoji/onboarding/public";
 import { eraseProfile } from "@jiaoji/profile/public";
 
 export interface ErasureStorage {
@@ -24,6 +25,7 @@ export function erasers({ materials, objects }: ErasureStorage) {
   return {
     "identity-erase": eraseIdentity,
     "profile-erase": eraseProfile,
+    "onboarding-erase": eraseOnboarding,
     "contact-erase": eraseContacts,
     "agent-erase": eraseConversations,
     "activity-erase": eraseActivityData,

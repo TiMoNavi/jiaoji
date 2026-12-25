@@ -10,7 +10,7 @@ import { createEventService } from "@jiaoji/event/service";
 import { createIdentityApi } from "@jiaoji/identity/account/public";
 import { identifierDigest } from "@jiaoji/identity/auth/logto";
 import { identities, users } from "@jiaoji/identity/db";
-import { createOnboarding } from "@jiaoji/profile/public";
+import { createOnboarding } from "@jiaoji/onboarding/public";
 import { createRosterService, type RosterService } from "@jiaoji/roster/service";
 import { readSheet } from "@jiaoji/roster/sheet";
 import { EMPTY_EVENT_INFO, type RosterImport } from "@jiaoji/schema";
@@ -169,7 +169,7 @@ describe("名单", { timeout: 30_000 }, () => {
     service = createRosterService(own.db as unknown as Db, {
       events: createEventApi(db, eventService),
       identity: createIdentityApi(db, async () => null, KEY),
-      profile: {
+      onboarding: {
         onboarding: ({ user_id }) => onboarding.get(user_id),
         saveOnboarding: ({ user_id, data }) => onboarding.save(user_id, data, new Date()),
       },

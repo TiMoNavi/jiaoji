@@ -27,7 +27,9 @@ import { createIdentityModule } from "@jiaoji/identity/auth";
 import { createDbMatchData } from "./support/local/match-data";
 import { createActivityApi, createActivityModule } from "./support/local/activity";
 import { createContactApi } from "@jiaoji/contact/public";
-import { createOnboarding, createPublicationReader } from "@jiaoji/profile/public";
+import { createPublicationReader } from "@jiaoji/profile/public";
+import { createOnboardingModule } from "@jiaoji/onboarding";
+import { createOnboarding } from "@jiaoji/onboarding/public";
 import { createRosterModule } from "@jiaoji/roster";
 import { createRosterApi } from "@jiaoji/roster/public";
 import { createRosterService } from "@jiaoji/roster/service";
@@ -281,7 +283,7 @@ const publications = createPublicationReader(db);
 const roster = createRosterService(db, {
   events: createEventApi(db),
   identity: identityApi,
-  profile: {
+  onboarding: {
     onboarding: ({ user_id }) => onboarding.get(user_id),
     saveOnboarding: ({ user_id, data }) => onboarding.save(user_id, data, new Date()),
   },
@@ -346,6 +348,7 @@ const { app } = createApp([
   testLoginPage,
   events.register,
   me.register,
+  createOnboardingModule(db, identity.authenticate, origin).register,
   createContactModule(db, identity.authenticate, origin, contactKey),
   profile.register,
   ...(materials

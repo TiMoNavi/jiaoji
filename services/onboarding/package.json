@@ -1,0 +1,30 @@
+{
+  "name": "@jiaoji/onboarding",
+  "version": "0.1.0",
+  "private": true,
+  "description": "注册登录后的初步资料：填写、读取、注销删除。",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./*": "./src/*.ts"
+  },
+  "scripts": {
+    "dev": "tsx watch src/main.ts",
+    "start": "tsx src/main.ts",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@jiaoji/db": "workspace:*",
+    "@jiaoji/schema": "workspace:*",
+    "@jiaoji/server": "workspace:*",
+    "@jiaoji/service-kit": "workspace:*",
+    "drizzle-orm": "0.45.4",
+    "hono": "^4.13.24",
+    "ioredis": "^6.1.1",
+    "zod": "~4.6.7"
+  },
+  "devDependencies": {
+    "tsx": "^4.23.15",
+    "typescript": "~6.0.3"
+  }
+}

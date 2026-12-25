@@ -10,6 +10,7 @@ export const SERVICES = [
   "assistant",
   "activity",
   "roster",
+  "onboarding",
 ] as const;
 export type Service = (typeof SERVICES)[number];
 
@@ -17,6 +18,7 @@ export type Service = (typeof SERVICES)[number];
 const PATTERNS: ReadonlyArray<readonly [RegExp, Service]> = [
   [/^\/events\/[^/]+\/activities(\/|$)/, "activity"],
   [/^\/events\/[^/]+\/roster(\/|$)/, "roster"],
+  [/^\/me\/onboarding$/, "onboarding"],
   // /me/profile 本身（撤下发布）仍归拼页面的 core
   [/^\/me\/profile\/.+/, "profile"],
   [/^\/profiles\/[^/]+\/page$/, "profile"],

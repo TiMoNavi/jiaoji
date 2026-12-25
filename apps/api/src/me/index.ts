@@ -25,7 +25,6 @@ import type { MyHome, PublicProfile } from "@jiaoji/schema";
 
 import type { Context, Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
-import { z } from "zod";
 import { AppError } from "@jiaoji/server";
 import type { ApiModule } from "@jiaoji/server";
 
@@ -42,14 +41,6 @@ function imageType(bytes: Uint8Array) {
   if (riff && String.fromCharCode(...bytes.subarray(8, 12)) === "WEBP") return "image/webp";
   return null;
 }
-
-const onboardingInput = z.object({
-  name: z.string().trim().min(1).max(40),
-  role: z.string().trim().min(1).max(160),
-  skills: z.array(z.string().trim().min(1).max(80)).max(8),
-  interests: z.array(z.string().trim().min(1).max(80)).max(8),
-  material: z.string().max(2000),
-});
 
 export function createMeModule(
   authenticate: MeAuthentication,
@@ -204,16 +195,6 @@ export function createMeModule(
     }
 
     api.get("/me", async (c) => c.json(await home(await signedIn(c))));
-
-    // 进场资料由服务端持久化，切换登录域名或设备后仍能交给画像对话。
-    api.get("/me/onboarding", async (c) =>
-      c.json(await profile.onboarding({ user_id: await signedIn(c) })),
-    );
-    api.put("/me/onboarding", async (c) => {
-      const userId = await writer(c);
-      const data = await jsonBody(c, onboardingInput);
-      return c.json(await profile.saveOnboarding({ user_id: userId, data }));
-    });
 
     api.patch("/me", async (c) => {
       const userId = await writer(c);

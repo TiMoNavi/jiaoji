@@ -147,22 +147,6 @@ export const builderSessions = profileSchema.table("builder_sessions", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
-/** 用户完成进场资料填写后的权威副本，供登录分流和画像对话复用。 */
-export const onboardingProfiles = profileSchema.table("onboarding_profiles", {
-  userId: uuid("user_id").primaryKey(),
-  data: jsonb("data")
-    .$type<{
-      name: string;
-      role: string;
-      skills: string[];
-      interests: string[];
-      material: string;
-    }>()
-    .notNull(),
-  completedAt: timestamp("completed_at", { withTimezone: true }).notNull().defaultNow(),
-  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-});
-
 export const profileSnapshots = profileSchema.table("profile_snapshots", {
   userId: uuid("user_id").primaryKey(),
   /** 渲染画像用的数据，写入前已把联系方式换成占位符 */

@@ -15,6 +15,7 @@ const SERVICES = [
   "activity",
   "file",
   "roster",
+  "onboarding",
   "material",
   "contact",
   "profile",
@@ -82,6 +83,17 @@ describe("密钥不串门", () => {
       expect(block(app)).toContain(`SERVICE_TOKEN: \${SERVICE_TOKEN_${app.toUpperCase()}:-}`);
       expect(block(app).match(/SERVICE_TOKEN_[A-Z]+/g)).toHaveLength(1);
     }
+  });
+});
+
+describe("数据库账号", () => {
+  // migrate 容器没拿到密码，账号就建不出来，对应服务起来后连不上库
+  it("连库的服务，migrate 都拿到了它的密码", () => {
+    const needed = [...compose.matchAll(/:\$\{(DB_PASSWORD_[A-Z]+):-\}@postgres/g)].map(
+      (match) => match[1]!,
+    );
+    expect(needed.length).toBeGreaterThan(0);
+    expect(needed.filter((name) => !gives("migrate", name))).toEqual([]);
   });
 });
 
