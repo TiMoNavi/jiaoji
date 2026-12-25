@@ -5,7 +5,7 @@ import { vector } from "@electric-sql/pglite/vector";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { CONTACT_ROLE, CORE_ROLE, loginStatements, roleStatements } from "../src/roles";
+import { CONTACT_ROLE, loginStatements, roleStatements } from "../src/roles";
 import { migrationUnits } from "../src/migrations";
 
 const [history, ...services] = migrationUnits().map((unit) => unit.migrationsFolder);
@@ -55,10 +55,6 @@ describe("分 schema 迁移", () => {
     await pg.exec(`SET ROLE ${CONTACT_ROLE}`);
     await pg.query("SELECT * FROM contact.contact_channels");
     await expect(pg.query("SELECT * FROM identity.users")).rejects.toThrow(/permission denied/);
-    await pg.exec(`SET ROLE ${CORE_ROLE}`);
-    for (const table of ["identity.users", "contact.contact_channels", "shared.outbox"]) {
-      await expect(pg.query(`SELECT * FROM ${table}`)).rejects.toThrow(/permission denied/);
-    }
     await pg.close();
   }, 60_000);
 
@@ -67,6 +63,6 @@ describe("分 schema 迁移", () => {
     expect(loginStatements({ DB_PASSWORD_CONTACT: "a".repeat(16) }).at(-1)).toBe(
       "GRANT jiaoji_contact TO jiaoji_contact_app",
     );
-    expect(() => loginStatements({ DB_PASSWORD_CORE: "x'; DROP ROLE jiaoji; --" })).toThrow();
+    expect(() => loginStatements({ DB_PASSWORD_EVENT: "x'; DROP ROLE jiaoji; --" })).toThrow();
   });
 });

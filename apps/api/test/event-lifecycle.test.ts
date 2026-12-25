@@ -7,10 +7,10 @@ import { createTestDb } from "@jiaoji/db/testing";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApp } from "@jiaoji/server";
-import { createEventModule } from "../src/local/events";
+import { createEventModule } from "./support/local/events";
 import { MemorySessions, createMatchService } from "@jiaoji/match";
-import { createDbMatchData } from "../src/local/match-data";
-import { createProfileModule } from "../src/local/profile";
+import { createDbMatchData } from "./support/local/match-data";
+import { createProfileModule } from "./support/local/profile";
 import { fakeChat } from "./support/fake-match-chat";
 
 const origin = "https://jiaoji.test";

@@ -86,8 +86,8 @@ async function main(env = process.env) {
   const options: ActivityServiceOptions = {
     db: createDb(required("DATABASE_URL")).db,
     origin: new URL(required("AUTH_PUBLIC_ORIGIN")).origin,
-    identityUrl: env.IDENTITY_SERVICE_URL || required("CORE_INTERNAL_URL"),
-    eventUrl: env.EVENT_SERVICE_URL || required("CORE_INTERNAL_URL"),
+    identityUrl: required("IDENTITY_SERVICE_URL"),
+    eventUrl: required("EVENT_SERVICE_URL"),
     token: requireInternalToken(env.INTERNAL_SERVICE_TOKEN),
   };
   serveService({
@@ -98,7 +98,7 @@ async function main(env = process.env) {
     databaseUrl: env.DATABASE_URL,
     redisUrl: env.REDIS_URL,
   });
-  if (env.ACTIVITY_CONSUMERS_ENABLED === "1") {
+  if (env.EVENT_CONSUMERS_ENABLED === "1") {
     const consumer = createActivityCleaner(options, new Redis(required("REDIS_URL")));
     await consumer.ensureGroup();
     onShutdown(runLoop("活动数据清理", () => consumer.poll(), 2_000));

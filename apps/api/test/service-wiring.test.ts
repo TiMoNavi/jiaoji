@@ -30,6 +30,10 @@ describe.each(SERVICES)("%s 接线完整", (name) => {
     expect(ci).toMatch(new RegExp(`for image in [^\\n]*\\b${name}\\b`));
   });
 
+  it("compose 把它的内网地址发给各进程", () => {
+    expect(compose).toContain(`  ${name.toUpperCase()}_SERVICE_URL: http://${name}:`);
+  });
+
   it("网关能把请求转给它", () => {
     expect(ROUTED).toContain(name);
   });
@@ -43,9 +47,8 @@ describe.each(SERVICES)("%s 接线完整", (name) => {
   });
 
   it.runIf(givesTools)("提供 AI 工具的，对话和助手服务都知道它的地址", () => {
-    const lists = compose.split("\n").filter((line) => line.includes("TOOL_SERVICE_URLS:"));
-    expect(lists.length).toBe(2);
-    for (const line of lists) expect(line).toContain(`APP_${name.toUpperCase()}_SERVICE_URL`);
+    const list = compose.split("\n").find((line) => line.includes("TOOL_SERVICE_URLS:"));
+    expect(list).toContain(`http://${name}:`);
   });
 
   it.runIf(hasTables)("有自己的迁移和数据库账号", () => {

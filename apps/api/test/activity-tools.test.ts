@@ -7,8 +7,8 @@ import { ACTIVITY_TOOLS, toMcpToolName } from "@jiaoji/schema";
 import { createApp, spokenTime } from "@jiaoji/server";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createActivityApi, createActivityModule } from "../src/local/activity";
-import { createEventModule } from "../src/local/events";
+import { createActivityApi, createActivityModule } from "./support/local/activity";
+import { createEventModule } from "./support/local/events";
 
 const origin = "https://jiaoji.test";
 

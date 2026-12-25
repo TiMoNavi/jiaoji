@@ -52,7 +52,7 @@
 
 漏了哪一步，`apps/api/test/service-wiring.test.ts` 和 `architecture.test.ts` 会失败并指出是哪一项。`scripts/e2e/run.mjs` 需要手动加上新服务。
 
-单进程部署（`apps/api`）是另一处装配：新服务如果也要能在单进程里跑，在 `apps/api/src/local/` 里接上。只独立部署的新服务可以不接。
+后端只有一种部署方式：每个服务一个进程（D63）。新服务还要在 `infra/compose.yaml` 顶部的 `x-service-urls` 加地址，在 `scripts/dev.mjs` 和 `scripts/e2e/run.mjs` 的端口表里登记，`infra/gen-env.sh` 和 `.env.example` 加数据库密码。测试要把几个模块装在同一个进程里时，写在 `apps/api/test/support/`，生产代码里不做这种装配。
 
 **把表从一个服务搬到另一个**（`activity` 从 `event` 拆出时的做法）：接收方的第一个迁移发现旧表还在就 `ALTER TABLE … SET SCHEMA` 连数据搬过来，否则新建；原服务的迁移只删空表，里面还有数据就报错停下。两边分库时要先手工搬数据。
 

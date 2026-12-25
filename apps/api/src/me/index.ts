@@ -5,7 +5,6 @@ import type {
   IDENTITY_INTERNAL,
   InternalApi,
 } from "@jiaoji/schema";
-import type { Db } from "@jiaoji/db";
 /**
  * 个人主页的接口：账号信息、头像、联系方式、已发布的画像。
  *
@@ -13,11 +12,7 @@ import type { Db } from "@jiaoji/db";
  * - 14–17 周岁（决定 D5）：不能设“所有人可见”，头像、主页和联系方式只对同一场活动的人开放。
  * - 画像快照是画像服务（任务 21）接入前的过渡：本人点“发布”才存，写入前把正文里的联系方式换成占位符。
  */
-import { createContactApi } from "@jiaoji/contact/public";
 import { type UserCard, httpGuards, jsonBody } from "@jiaoji/server";
-import { createIdentityApi } from "@jiaoji/identity/account/public";
-import { createProfileApi } from "../local/profile";
-import { createMembershipReader } from "@jiaoji/event/public";
 import {
   ContactInput,
   DisplayNameInput,
@@ -57,34 +52,23 @@ const onboardingInput = z.object({
 });
 
 export function createMeModule(
-  db: Db,
   authenticate: MeAuthentication,
   /** 写接口只接受来自本站页面的请求 */
   origin: string,
   {
-    contactKey,
-    contacts,
-    profiles,
-    identity,
+    contacts: book,
+    profiles: profile,
+    identity: accounts,
     events,
     clock = () => new Date(),
   }: {
-    /** 联系方式在本进程时给密钥；单独部署时给远程客户端 */
-    contactKey?: string;
-    contacts?: InternalApi<typeof CONTACT_INTERNAL>;
-    /** 画像单独部署时传远程客户端 */
-    profiles?: InternalApi<typeof PROFILE_INTERNAL>;
-    /** 账号单独部署时传远程客户端 */
-    identity?: InternalApi<typeof IDENTITY_INTERNAL>;
-    /** 活动单独部署时传远程客户端 */
-    events?: Pick<InternalApi<typeof EVENT_INTERNAL>, "sharedEvent">;
+    contacts: InternalApi<typeof CONTACT_INTERNAL>;
+    profiles: InternalApi<typeof PROFILE_INTERNAL>;
+    identity: InternalApi<typeof IDENTITY_INTERNAL>;
+    events: Pick<InternalApi<typeof EVENT_INTERNAL>, "sharedEvent">;
     clock?: () => Date;
   },
 ) {
-  const accounts = identity ?? createIdentityApi(db);
-  if (!contacts && !contactKey) throw new Error("需要联系方式密钥或联系方式服务");
-  const book = contacts ?? createContactApi(db, contactKey!);
-  const profile = profiles ?? createProfileApi(db, { clock });
   // 画像服务连不上时主页照常打开，只是看不到发布时间
   const publishedAt = (userId: string) =>
     profile.publishedAt({ user_id: userId }).then(
@@ -119,18 +103,15 @@ export function createMeModule(
     return home(userId);
   }
 
-  const { sharedEvent } = createMembershipReader(db);
   // 连不上活动服务时按“不同场”处理：只会看得更少，不会多看
   const sharesEvent = async (a: string, b: string) =>
-    events
-      ? events.sharedEvent({ a, b }).then(
-          (result) => result.event_id !== null,
-          (error: unknown) => {
-            console.warn("活动服务不可用", error);
-            return false;
-          },
-        )
-      : (await sharedEvent(a, b)) !== null;
+    events.sharedEvent({ a, b }).then(
+      (result) => result.event_id !== null,
+      (error: unknown) => {
+        console.warn("活动服务不可用", error);
+        return false;
+      },
+    );
 
   /** 这位访问者能不能看这个人（头像、主页）。未成年人只对同场活动的人开放（D5） */
   async function canSee(viewer: string | null, owner: UserCard) {

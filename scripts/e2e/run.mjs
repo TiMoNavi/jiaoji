@@ -47,6 +47,14 @@ const shared = {
   INTERNAL_SERVICE_TOKEN: secret(),
   EVENT_CONSUMERS_ENABLED: "1",
 };
+// 和 compose 一样：每个进程拿到全部服务的地址
+for (const [name, port] of Object.entries(ports)) {
+  if (name === "core" || name === "gateway" || name === "oidc") continue;
+  shared[`${name.toUpperCase()}_SERVICE_URL`] = `http://127.0.0.1:${port}`;
+}
+shared.TOOL_SERVICE_URLS = ["core", "profile", "event", "activity", "match", "material"]
+  .map((name) => `http://127.0.0.1:${ports[name]}`)
+  .join(",");
 const contactKey = secret();
 const client = { id: "jiaoji-e2e", secret: secret() };
 
@@ -84,13 +92,8 @@ const agentLogin = serviceLogin("jiaoji_agent");
 const assistantLogin = serviceLogin("jiaoji_assistant");
 const profileLogin = serviceLogin("jiaoji_profile");
 const identityLogin = serviceLogin("jiaoji_identity");
-// 账号单独部署：其余进程都向它认人
-shared.IDENTITY_SERVICE_URL = `http://127.0.0.1:${ports.identity}`;
 const eventLogin = serviceLogin("jiaoji_event");
 const activityLogin = serviceLogin("jiaoji_activity");
-shared.ACTIVITY_SERVICE_URL = `http://127.0.0.1:${ports.activity}`;
-const coreLogin = serviceLogin("jiaoji_core");
-shared.EVENT_SERVICE_URL = `http://127.0.0.1:${ports.event}`;
 const mcpKey = secret();
 
 function step(title) {
@@ -454,7 +457,6 @@ async function main() {
     identityLogin,
     eventLogin,
     activityLogin,
-    coreLogin,
   ]) {
     await sql.unsafe(`DO $$ BEGIN
       IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '${username}') THEN
@@ -471,21 +473,10 @@ async function main() {
     redirectUri: `${origin}/api/auth/callback`,
   });
   try {
-    start("core", "apps/api", "src/index.ts", {
-      // 全部拆开后 core 的账号读不到任何业务表
-      DATABASE_URL: coreLogin.url,
-      API_PORT: String(ports.core),
-      CONTACT_SERVICE_URL: `http://127.0.0.1:${ports.contact}`,
-      MATERIAL_SERVICE_URL: `http://127.0.0.1:${ports.material}`,
-      MATCH_SERVICE_URL: `http://127.0.0.1:${ports.match}`,
-      AGENT_SERVICE_URL: `http://127.0.0.1:${ports.agent}`,
-      ASSISTANT_SERVICE_URL: `http://127.0.0.1:${ports.assistant}`,
-      PROFILE_SERVICE_URL: `http://127.0.0.1:${ports.profile}`,
-    });
+    start("core", "apps/api", "src/index.ts", { API_PORT: String(ports.core) });
     start("identity", "services/identity", "src/main.ts", {
       DATABASE_URL: identityLogin.url,
       IDENTITY_PORT: String(ports.identity),
-      CORE_INTERNAL_URL: `http://127.0.0.1:${ports.core}`,
       LOGTO_ISSUER: oidc.issuer,
       LOGTO_CLIENT_ID: client.id,
       LOGTO_CLIENT_SECRET: client.secret,
@@ -499,27 +490,20 @@ async function main() {
       DATABASE_URL: contactLogin.url,
       CONTACT_PORT: String(ports.contact),
       CONTACT_ENCRYPTION_KEY: contactKey,
-      CORE_INTERNAL_URL: `http://127.0.0.1:${ports.core}`,
     });
     // 对象存储没配：文字帖不受影响，这里不传图
     start("event", "services/event", "src/main.ts", {
       DATABASE_URL: eventLogin.url,
       EVENT_PORT: String(ports.event),
-      CORE_INTERNAL_URL: `http://127.0.0.1:${ports.core}`,
-      AGENT_SERVICE_URL: `http://127.0.0.1:${ports.agent}`,
-      PROFILE_SERVICE_URL: `http://127.0.0.1:${ports.profile}`,
     });
     start("activity", "services/activity", "src/main.ts", {
       DATABASE_URL: activityLogin.url,
       ACTIVITY_PORT: String(ports.activity),
-      CORE_INTERNAL_URL: `http://127.0.0.1:${ports.core}`,
-      ACTIVITY_CONSUMERS_ENABLED: "1",
     });
     // 解析器和对象存储给的是空地址：这里只验证接线和账号权限，不传文件
     start("material", "services/material", "src/main.ts", {
       DATABASE_URL: materialLogin.url,
       MATERIAL_PORT: String(ports.material),
-      CORE_INTERNAL_URL: `http://127.0.0.1:${ports.core}`,
       MATERIAL_REDACTION_KEY: secret(),
       MATERIAL_PARSER_URL: "http://127.0.0.1:9",
       MATERIAL_PARSER_TOKEN: secret(),
@@ -532,15 +516,9 @@ async function main() {
     start("profile", "services/profile", "src/main.ts", {
       DATABASE_URL: profileLogin.url,
       PROFILE_PORT: String(ports.profile),
-      CORE_INTERNAL_URL: `http://127.0.0.1:${ports.core}`,
-      AGENT_SERVICE_URL: `http://127.0.0.1:${ports.agent}`,
-      CONTACT_SERVICE_URL: `http://127.0.0.1:${ports.contact}`,
-      MATERIAL_SERVICE_URL: `http://127.0.0.1:${ports.material}`,
     });
     start("match", "services/match", "src/main.ts", {
-      PROFILE_SERVICE_URL: `http://127.0.0.1:${ports.profile}`,
       MATCH_PORT: String(ports.match),
-      CORE_INTERNAL_URL: `http://127.0.0.1:${ports.core}`,
       DEEPSEEK_API_KEY: "e2e",
       DEEPSEEK_BASE_URL: "http://127.0.0.1:9",
     });
@@ -548,11 +526,6 @@ async function main() {
     start("agent", "services/agent", "src/main.ts", {
       DATABASE_URL: agentLogin.url,
       AGENT_PORT: String(ports.agent),
-      CORE_INTERNAL_URL: `http://127.0.0.1:${ports.core}`,
-      TOOL_SERVICE_URLS: [ports.profile, ports.event, ports.activity, ports.match]
-        .map((port) => `http://127.0.0.1:${port}`)
-        .join(","),
-      ASSISTANT_SERVICE_URL: `http://127.0.0.1:${ports.assistant}`,
       LIBRECHAT_URL: "http://127.0.0.1:9",
       LIBRECHAT_API_KEY: "e2e",
       LIBRECHAT_ECHO_AGENT_ID: "e2e",
@@ -561,10 +534,6 @@ async function main() {
     start("assistant", "services/assistant", "src/main.ts", {
       DATABASE_URL: assistantLogin.url,
       ASSISTANT_PORT: String(ports.assistant),
-      CORE_INTERNAL_URL: `http://127.0.0.1:${ports.core}`,
-      TOOL_SERVICE_URLS: [ports.profile, ports.event, ports.activity, ports.match]
-        .map((port) => `http://127.0.0.1:${port}`)
-        .join(","),
     });
     start("gateway", "apps/gateway", "src/index.ts", {
       GATEWAY_PORT: String(ports.gateway),

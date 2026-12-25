@@ -17,7 +17,7 @@ import type { EventEdit } from "@jiaoji/schema";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApp } from "@jiaoji/server";
-import { createEventModule } from "../src/local/events";
+import { createEventModule } from "./support/local/events";
 import { createModelDrafter } from "@jiaoji/event";
 import { createMemoryObjectStore } from "@jiaoji/server";
 

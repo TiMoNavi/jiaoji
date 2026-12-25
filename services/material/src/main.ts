@@ -3,7 +3,7 @@
  * （和事件发件箱、去重表）：认人和账号状态经内部接口问 core。数据库账号见 packages/db/src/roles.ts。
  */
 import { createDb, type Db } from "@jiaoji/db";
-import { AgeBand, IDENTITY_INTERNAL, MATERIAL_INTERNAL } from "@jiaoji/schema";
+import { AgeBand, IDENTITY_INTERNAL, TOOL_INTERNAL, MATERIAL_INTERNAL } from "@jiaoji/schema";
 import {
   createConsumer,
   internalClient,
@@ -14,25 +14,22 @@ import {
 } from "@jiaoji/service-kit";
 import type { Redis } from "ioredis";
 import { Redis as RedisClient } from "ioredis";
-import { createApp, serveService, requiredEnv } from "@jiaoji/server";
-import { createMaterialModule, createMaterialRuntime } from "./index";
+import { createApp, createToolApi, serveService, requiredEnv } from "@jiaoji/server";
+import { createMaterialModule, createMaterialRuntime, createMaterialAgentTools } from "./index";
 import { createMaterialApi, eraseMaterials, type MaterialService } from "./public";
 
 export interface MaterialServiceOptions {
   db: Db;
   service: MaterialService;
-  /** core 的内网地址 */
-  coreUrl: string;
-  /** identity 单独部署时的内网地址；不填就问 core */
-  identityUrl?: string;
+  identityUrl: string;
   token: string;
   fetch?: typeof fetch;
 }
 
 export function identityClient(
-  options: Pick<MaterialServiceOptions, "coreUrl" | "identityUrl" | "token" | "fetch">,
+  options: Pick<MaterialServiceOptions, "identityUrl" | "token" | "fetch">,
 ) {
-  const { coreUrl, identityUrl: url = coreUrl, token, fetch } = options;
+  const { identityUrl: url, token, fetch } = options;
   return internalClient("identity", IDENTITY_INTERNAL, { url, token, fetch });
 }
 
@@ -47,11 +44,10 @@ export function createMaterialServiceApp(options: MaterialServiceOptions) {
     return { userId, ageBand: ageBand.success ? ageBand.data : undefined };
   };
   const { app } = createApp([createMaterialModule(service, authenticate)]);
-  const internal = internalHandler(
-    MATERIAL_INTERNAL,
-    createMaterialApi(db, { service, identity }),
-    token,
-  );
+  const api = createMaterialApi(db, { service, identity });
+  const internal = internalHandler(MATERIAL_INTERNAL, api, token);
+  const tools = internalHandler(TOOL_INTERNAL, createToolApi(createMaterialAgentTools(api)), token);
+  app.post("/internal/tools/:method", (c) => tools(c.req.param("method"), c.req.raw));
   app.post("/internal/material/:method", (c) => internal(c.req.param("method"), c.req.raw));
   return app;
 }
@@ -79,13 +75,12 @@ export function createMaterialEraser(
 async function main(env = process.env) {
   const required = requiredEnv(env);
   const { db } = createDb(required("DATABASE_URL"));
-  const core = {
-    coreUrl: required("CORE_INTERNAL_URL"),
-    identityUrl: env.IDENTITY_SERVICE_URL || undefined,
+  const connections = {
+    identityUrl: required("IDENTITY_SERVICE_URL"),
     token: requireInternalToken(env.INTERNAL_SERVICE_TOKEN),
   };
-  const runtime = createMaterialRuntime(db, env, undefined, identityClient(core));
-  const options: MaterialServiceOptions = { db, service: runtime.service, ...core };
+  const runtime = createMaterialRuntime(db, env, undefined, identityClient(connections));
+  const options: MaterialServiceOptions = { db, service: runtime.service, ...connections };
   const app = createMaterialServiceApp(options);
   const port = Number(env.MATERIAL_PORT ?? 4004);
   serveService({

@@ -12,7 +12,7 @@ import { internalClient, internalHandler } from "@jiaoji/service-kit";
 import { Hono } from "hono";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createIdentityApi } from "@jiaoji/identity/account/public";
-import { createEventApi } from "../src/local/events";
+import { createEventApi } from "./support/local/events";
 import { createProfileServiceApp } from "@jiaoji/profile/main";
 
 const token = "p".repeat(32);
@@ -48,7 +48,8 @@ describe("画像服务单独部署", () => {
     app = createProfileServiceApp({
       db: own.db as unknown as Db,
       origin,
-      coreUrl: "http://core",
+      identityUrl: "http://core",
+      eventUrl: "http://core",
       agentUrl: "http://core",
       contactUrl: "http://core",
       materialUrl: "http://core",

@@ -3,8 +3,8 @@ import { readFile } from "node:fs/promises";
 import { createDb } from "@jiaoji/db";
 import type { EventSummary, OwnedEvent } from "@jiaoji/schema";
 import { createAccountService } from "@jiaoji/identity/account/service";
-import { createEventService } from "../src/local/events";
-import { createProfileService } from "../src/local/profile";
+import { createEventService } from "./support/local/events";
+import { createProfileService } from "./support/local/profile";
 
 type SeedUser = { id: string; username: string; name: string; password: string };
 

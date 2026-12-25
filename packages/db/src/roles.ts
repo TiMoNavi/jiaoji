@@ -13,9 +13,7 @@ export const IDENTITY_ROLE = "jiaoji_identity";
 export const EVENT_ROLE = "jiaoji_event";
 export const ASSISTANT_ROLE = "jiaoji_assistant";
 export const ACTIVITY_ROLE = "jiaoji_activity";
-/** 所有服务都拆开后的 core：只做页面拼装，一张业务表都读不到 */
-export const CORE_ROLE = "jiaoji_core";
-/** 单进程或几个服务同进程时可用：除了联系方式什么都能读写 */
+/** 除了联系方式什么都能读写：测试用它核对推荐链路读不到联系方式 */
 export const NO_CONTACTS_ROLE = "jiaoji_no_contacts";
 
 /** 联系方式，以及材料里遮蔽下来的联系方式原文 */
@@ -78,7 +76,6 @@ export const roleStatements: string[] = [
   ].flatMap((schema) => ownSchema(NO_CONTACTS_ROLE, schema)),
   `REVOKE ALL ON material.material_redactions FROM ${NO_CONTACTS_ROLE}`,
   ...SERVICE_ROLES.flatMap(serviceStatements),
-  createRole(CORE_ROLE),
 ];
 
 /**
@@ -86,7 +83,7 @@ export const roleStatements: string[] = [
  * 密码拼进 SQL，所以只收字母、数字、下划线和连字符。
  */
 export function loginStatements(env: Record<string, string | undefined>): string[] {
-  return [CORE_ROLE, ...SERVICE_ROLES.map((entry) => entry.role)].flatMap((role) => {
+  return SERVICE_ROLES.map((entry) => entry.role).flatMap((role) => {
     const variable = `DB_PASSWORD_${role.replace("jiaoji_", "").toUpperCase()}`;
     const password = env[variable];
     if (!password) return [];

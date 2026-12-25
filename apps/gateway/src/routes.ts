@@ -1,4 +1,4 @@
-/** 哪个路径归哪个服务。还没拆出去的服务都落到 core。 */
+/** 哪个路径归哪个服务；没列出的路径归 core（页面拼装）。 */
 export const SERVICES = [
   "identity",
   "event",

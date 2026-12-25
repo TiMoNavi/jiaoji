@@ -29,8 +29,14 @@ const sources = (service: string) =>
     .join("\n");
 
 /** compose 里某个服务那一段 */
-const block = (service: string) =>
-  compose.split(new RegExp(`\n  ${service}:\n`))[1]!.split(/\n {2}[\w-]+:\n|\n {2}# /)[0]!;
+const block = (service: string) => {
+  const own = compose
+    .split(new RegExp(`\n  ${service}:\n`))[1]!
+    .split(/\n {2}[\w-]+:\n|\n {2}# /)[0]!;
+  // 合并进来的公共地址表
+  const urls = compose.split("\nx-service-urls: &urls\n")[1]!.split(/\n\n/)[0]!;
+  return own.includes("<<: *urls") ? `${own}\n${urls}` : own;
+};
 
 describe.each(SERVICES)("%s 的部署配置", (service) => {
   it("代码读的其他服务地址，compose 都给了", () => {
@@ -54,7 +60,7 @@ describe("对象存储地址", () => {
   // 发布到宿主机的端口和容器里监听的端口不一样，容器之间要用后者
   const port = /\$\{S3_PORT:-9000\}:(\d+)/.exec(compose)![1];
 
-  it.each(["api", "worker", "material", "event"])("%s 用容器里的端口连 storage", (service) => {
+  it.each(["worker", "material", "event"])("%s 用容器里的端口连 storage", (service) => {
     expect(block(service)).toContain(`S3_ENDPOINT: http://storage:${port}`);
   });
 });

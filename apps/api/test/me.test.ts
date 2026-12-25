@@ -7,7 +7,7 @@ import { createTestDb } from "@jiaoji/db/testing";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApp } from "@jiaoji/server";
-import { createMeModule } from "../src/me";
+import { createMeModule } from "./support/local/me";
 
 const origin = "https://jiaoji.test";
 /** 测试里读响应体不逐个写类型，当成任意 JSON 用 */

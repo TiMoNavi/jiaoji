@@ -91,9 +91,9 @@ async function main(env = process.env) {
   const options: EventServiceOptions = {
     db: createDb(required("DATABASE_URL")).db,
     origin: new URL(required("AUTH_PUBLIC_ORIGIN")).origin,
-    identityUrl: env.IDENTITY_SERVICE_URL || required("CORE_INTERNAL_URL"),
+    identityUrl: required("IDENTITY_SERVICE_URL"),
     agentUrl: required("AGENT_SERVICE_URL"),
-    profileUrl: env.PROFILE_SERVICE_URL || required("CORE_INTERNAL_URL"),
+    profileUrl: required("PROFILE_SERVICE_URL"),
     token: requireInternalToken(env.INTERNAL_SERVICE_TOKEN),
     objects: createObjectStoreFromEnv(env),
     drafter: createDrafterFromEnv(env),

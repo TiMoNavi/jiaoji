@@ -8,8 +8,8 @@ import { createTestDb } from "@jiaoji/db/testing";
 import { createApp } from "@jiaoji/server";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createActivityModule } from "../src/local/activity";
-import { createEventModule } from "../src/local/events";
+import { createActivityModule } from "./support/local/activity";
+import { createEventModule } from "./support/local/events";
 
 const origin = "https://jiaoji.test";
 

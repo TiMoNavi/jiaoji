@@ -7,7 +7,7 @@ import { EventDraftView, OwnedEvent } from "@jiaoji/schema";
 import type { EventDraftOp } from "@jiaoji/schema";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApp } from "@jiaoji/server";
-import { createEventModule } from "../src/local/events";
+import { createEventModule } from "./support/local/events";
 
 const origin = "https://jiaoji.test";
 

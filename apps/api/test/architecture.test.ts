@@ -134,6 +134,16 @@ describe("服务之间的依赖", () => {
 });
 
 describe("core 的页面拼装", () => {
+  it("生产代码不连数据库，也不装配别的服务", () => {
+    const manifest = JSON.parse(
+      readFileSync(join(ROOT, "apps", "api", "package.json"), "utf8"),
+    ) as {
+      dependencies: Record<string, string>;
+    };
+    const workspace = Object.keys(manifest.dependencies).filter((n) => n.startsWith("@jiaoji/"));
+    expect(workspace.sort()).toEqual(["@jiaoji/schema", "@jiaoji/server", "@jiaoji/service-kit"]);
+  });
+
   it("me 不直接读任何表", () => {
     const text = typescript(join(ROOT, "apps", "api", "src", "me"))
       .map((file) => readFileSync(file, "utf8"))

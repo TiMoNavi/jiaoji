@@ -1,6 +1,6 @@
 /**
- * 账号注销的数据删除（13 第 7.3 节）。每个模块一个消费组，各删各的；
- * 一个模块失败只重试它自己。拆服务后，这里的每一项搬进对应服务。
+ * 测试用：把各服务的删除处理跑在同一个库上，核对账号注销（13 第 7.3 节）删得干净。
+ * 生产里每个服务在自己的 main.ts 里起自己的消费组。
  */
 import type { Db } from "@jiaoji/db";
 import { createConsumer, type EventTx } from "@jiaoji/service-kit";
@@ -12,7 +12,6 @@ import { eraseActivityData, removeEventActivities } from "@jiaoji/activity/publi
 import { eraseEventContent } from "@jiaoji/event/public";
 import { eraseMaterials } from "@jiaoji/material/public";
 import { eraseProfile } from "@jiaoji/profile/public";
-import type { ServiceName } from "./services";
 
 export interface ErasureStorage {
   /** 材料的私有桶；没有材料功能的环境传 null */
@@ -48,14 +47,14 @@ export function createErasureConsumers(
     redis: Redis;
     stream?: string;
     /** 只跑本进程开启的模块的消费者 */
-    enabled?: (service: ServiceName) => boolean;
+    enabled?: (service: string) => boolean;
     /** 账号单独部署时经内部接口确认账号确实在注销中 */
     deleting?: (userId: string) => Promise<boolean>;
   } & ErasureStorage,
 ) {
   const { db, redis, stream, enabled = () => true, deleting } = options;
   const mine = Object.entries(erasers(options)).filter(([name]) =>
-    enabled(name.replace("-erase", "") as ServiceName),
+    enabled(name.replace("-erase", "")),
   );
   return mine.map(([name, erase]) =>
     createConsumer({

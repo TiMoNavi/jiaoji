@@ -17,4 +17,4 @@ sh infra/gen-env.sh && pnpm infra:up   # 本地依赖服务（Docker），见 in
 | [docs/design/](docs/design/README.md) | **设计方案**：架构、Skill 与流程、平台、测评、前端、积木、分享、数据库、推荐、活动创建，以及[已拍板的决定](docs/design/10-decisions.md) |
 | [references/](references/README.md) | 两份参考：[画像模板](references/profile-template/README.md)（定信息结构）和[首页](references/homepage/README.md)（定美术与动效） |
 | 旧项目 | 保留在原仓库 `D:\code\WechatDeveloper\jiaoji-profile`，只读，不沿用、不迁移 |
-| `apps/`、`services/`、`packages/`、`mocks/`、`infra/` | 代码（`services/` 是八个后端服务，`apps/api` 是单进程装配）：目录规划见 [决定 D2](docs/design/10-decisions.md)，版本与约定见 [决定 D9](docs/design/10-decisions.md)；数据契约见 [packages/schema](packages/schema/README.md) |
+| `apps/`、`services/`、`packages/`、`mocks/`、`infra/` | 代码（`services/` 是九个后端服务，`apps/api` 只做页面拼装，`apps/gateway` 是唯一入口）：目录规划见 [决定 D2](docs/design/10-decisions.md)，版本与约定见 [决定 D9](docs/design/10-decisions.md)；数据契约见 [packages/schema](packages/schema/README.md) |
