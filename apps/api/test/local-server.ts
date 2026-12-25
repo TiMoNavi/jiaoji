@@ -25,6 +25,17 @@ import { createApp } from "@jiaoji/server";
 import type { ApiModule } from "@jiaoji/server";
 import { createIdentityModule } from "@jiaoji/identity/auth";
 import { createDbMatchData } from "./support/local/match-data";
+import { createActivityApi, createActivityModule } from "./support/local/activity";
+import { createContactApi } from "@jiaoji/contact/public";
+import { createOnboarding, createPublicationReader } from "@jiaoji/profile/public";
+import { createRosterModule } from "@jiaoji/roster";
+import { createRosterApi } from "@jiaoji/roster/public";
+import { createRosterService } from "@jiaoji/roster/service";
+import { memoryRateLimiter } from "@jiaoji/service-kit";
+import { createReports } from "../src/reports";
+import { createFileServiceApp } from "@jiaoji/file/main";
+import { FILE_INTERNAL } from "@jiaoji/schema";
+import { internalClient } from "@jiaoji/service-kit";
 import { createMatchRuntime } from "@jiaoji/match/runtime";
 import { createContactModule } from "./support/local/contacts";
 import { createMeModule } from "./support/local/me";
@@ -258,8 +269,80 @@ const agent = real
   : undefined;
 if (real && !agent) console.warn("没有配齐 REDIS_URL 和 LIBRECHAT_*，AI 对话不可用，只开活动接口");
 
+// 名单和统计：线上经内部接口调用的几个服务，这里在进程内直接接上
+const identityApi = createIdentityApi(
+  db,
+  identity.authenticate,
+  "local-development-only-identity-key",
+);
+const contactApi = createContactApi(db, contactKey);
+const onboarding = createOnboarding(db);
+const publications = createPublicationReader(db);
+const roster = createRosterService(db, {
+  events: createEventApi(db),
+  identity: identityApi,
+  profile: {
+    onboarding: ({ user_id }) => onboarding.get(user_id),
+    saveOnboarding: ({ user_id, data }) => onboarding.save(user_id, data, new Date()),
+  },
+  attempts: memoryRateLimiter({ limit: 10, windowMs: 3600_000 }),
+});
+const reports = createReports(identity.authenticate, origin, {
+  events: createEventApi(db),
+  identity: identityApi,
+  contacts: contactApi,
+  profiles: {
+    publishedUserIds: async ({ ids }: { ids: string[] }) => ({
+      ids: [...(await publications.publishedUserIds(ids))],
+    }),
+  } as never,
+  activities: createActivityApi(db),
+  rosters: createRosterApi(db),
+});
+
+// 附件：没有对象存储和病毒扫描，字节放内存，上传下载地址指回本服务
+const stored = new Map<string, Buffer>();
+const storageUrl = (key: string) => `${origin}/api/dev/storage?key=${encodeURIComponent(key)}`;
+const devStorage: ApiModule = (api) => {
+  api.post("/dev/storage", async (c) => {
+    const { file } = await c.req.parseBody();
+    if (!(file instanceof File)) return c.body(null, 400);
+    stored.set(c.req.query("key")!, Buffer.from(await file.arrayBuffer()));
+    return c.body(null, 204);
+  });
+  api.get("/dev/storage", (c) => {
+    const bytes = stored.get(c.req.query("key") ?? "");
+    if (!bytes) return c.body(null, 404);
+    c.header("Content-Disposition", "attachment");
+    return c.body(new Uint8Array(bytes));
+  });
+};
+const internalToken = "local-development-only-internal-token";
+const fileApp = createFileServiceApp({
+  db,
+  storage: {
+    signUpload: async (key) => ({ url: storageUrl(key), fields: {} }),
+    size: async (key) => stored.get(key)?.length ?? null,
+    read: async (key) => stored.get(key)!,
+    signDownload: async (key) => storageUrl(key),
+    delete: async (key) => void stored.delete(key),
+  },
+  scan: async () => {},
+  identityUrl: "http://identity.local",
+  token: internalToken,
+});
+const files = internalClient("file", FILE_INTERNAL, {
+  url: "http://file.local",
+  token: internalToken,
+  fetch: (async (input, init) => fileApp.request(String(input), init)) as typeof fetch,
+});
+
 const { app } = createApp([
+  devStorage,
   identity.register,
+  createActivityModule(db, identity.authenticate, origin, { files }).register,
+  createRosterModule(roster, identity.authenticate, origin).register,
+  reports.register,
   testLoginPage,
   events.register,
   me.register,

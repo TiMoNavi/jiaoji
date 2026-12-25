@@ -171,3 +171,35 @@
   border-radius: 10px;
   font: inherit;
 }
+
+/* 名单和数据卡片：一行放几个操作；表单一项一行 */
+.act-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: center;
+}
+.act-add.act-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+}
+.act-stack label:has(input[type="checkbox"]) {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.act-stack label:has(select) {
+  display: grid;
+  grid-template-columns: minmax(80px, 1fr) 2fr;
+  gap: 10px;
+  align-items: center;
+}
+.act-stack label:has(input:not([type="checkbox"])) {
+  display: grid;
+  gap: 4px;
+}
+.act-stack > button {
+  align-self: flex-start;
+}

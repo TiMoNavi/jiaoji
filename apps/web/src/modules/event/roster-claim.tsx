@@ -97,7 +97,7 @@ export function RosterClaim({ event }: { event: PublicEvent }) {
         <h3 id="roster-title">名单核验</h3>
         {!result || result.state === "not_found" ? (
           <form
-            className="act-add"
+            className="act-add act-stack"
             onSubmit={(e) => {
               e.preventDefault();
               void claim();
@@ -145,7 +145,7 @@ export function RosterClaim({ event }: { event: PublicEvent }) {
           <p>已入场。资料里空着的部分已经按名单补上，发布画像前都可以改。</p>
         ) : (
           <form
-            className="act-add"
+            className="act-add act-stack"
             onSubmit={(e) => {
               e.preventDefault();
               void confirm(prefill);

@@ -32,7 +32,7 @@ export function ReportPanel({ eventId }: { eventId: string }) {
         </p>
       ))}
       {report && (
-        <div className="ev-actions">
+        <div className="act-row">
           {report.tables.map((name) => (
             <a
               key={name}
