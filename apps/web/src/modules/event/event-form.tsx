@@ -197,7 +197,7 @@ export function EventForm({
               </select>
             )}
           </Field>
-          <Field label="报名方式" hint="邀请码印在海报上，需要把关请选审批">
+          <Field label="报名方式" hint="邀请码印在海报上，需要把关请选审批或仅限名单">
             {(id) => (
               <select
                 id={id}
@@ -207,6 +207,7 @@ export function EventForm({
               >
                 <option value="open">凭邀请码直接加入</option>
                 <option value="approval">需要我审批</option>
+                <option value="roster">仅限名单上的人</option>
               </select>
             )}
           </Field>

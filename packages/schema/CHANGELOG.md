@@ -1,5 +1,9 @@
 # @jiaoji/schema 变更记录
 
+## 2026-12-25 进场方式和名单用途分开
+
+`join_policy` 增加 `roster`（仅限名单）。名单多一个设置 `admits`（`PATCH /events/:id/roster`）；`RosterOverview`、`RosterLookup` 带 `admits`，认领结果带 `admitted`。内部接口 `event.brief` 多返回 `join_policy`。
+
 ## 2026-12-25 报名内部接口增加 `admitPending`
 
 活动改成“直接加入”后，`event` 请 `signup` 放行待审批的人。HTTP 接口不变；“拒绝”现在把成员记成 `left`（可重新申请），不再是 `removed`。

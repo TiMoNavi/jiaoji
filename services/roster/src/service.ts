@@ -19,6 +19,7 @@ import {
   type RosterMethod,
   type RosterOverview,
   type RosterPrefill,
+  type RosterSettings,
 } from "@jiaoji/schema";
 import { AppError } from "@jiaoji/server";
 import type { RateLimiter } from "@jiaoji/service-kit";
@@ -206,7 +207,14 @@ export function createRosterService(
     return { good, issues };
   }
 
-  /** 把这一行记到账号名下并入场。可靠程度决定能带哪些角色 */
+  /** “仅限名单”的活动名单是唯一入口，不看“只补资料”的设置 */
+  async function admitting(eventId: string) {
+    const { event } = await events.brief({ event_id: eventId });
+    if (event?.join_policy === "roster") return true;
+    return (await settings(eventId))?.admits ?? true;
+  }
+
+  /** 把这一行记到账号名下，需要时入场。可靠程度决定能带哪些角色 */
   async function grant(entry: Entry, userId: string, duties: Duty[]) {
     const [updated] = await db
       .update(entries)
@@ -215,7 +223,9 @@ export function createRosterService(
       .returning();
     if (!updated) return false;
     try {
-      await signups.admit({ event_id: entry.eventId, user_id: userId, duties });
+      if (await admitting(entry.eventId)) {
+        await signups.admit({ event_id: entry.eventId, user_id: userId, duties });
+      }
     } catch (error) {
       await db
         .update(entries)
@@ -249,6 +259,7 @@ export function createRosterService(
       await record(eventId, userId, "view");
       return {
         methods: (config?.methods ?? []) as RosterMethod[],
+        admits: config?.admits ?? true,
         total: rows.length,
         claimed: rows.filter((row) => row.status === "claimed").length,
         awaiting: rows.filter((row) => row.status === "awaiting").length,
@@ -286,6 +297,7 @@ export function createRosterService(
           methods: [...new Set(input.methods)],
           createdBy: userId,
           updatedAt: clock(),
+          ...(input.admits === undefined ? {} : { admits: input.admits }),
         };
         await tx
           .insert(rosters)
@@ -318,6 +330,16 @@ export function createRosterService(
     },
 
     /** 给还没认领的人发核验码或链接令牌；旧的作废，明文只返回这一次 */
+    async configure(userId: string, eventId: string, { admits }: RosterSettings) {
+      await manager(userId, eventId);
+      const [updated] = await db
+        .update(rosters)
+        .set({ admits, updatedAt: clock() })
+        .where(eq(rosters.eventId, eventId))
+        .returning();
+      if (!updated) throw new AppError("conflict", "先导入名单");
+    },
+
     async credentials(userId: string, eventId: string, kind: "code" | "link") {
       await manager(userId, eventId);
       const rows = await db
@@ -377,14 +399,17 @@ export function createRosterService(
         event_id: event.id,
         title: event.title,
         methods: (config?.methods ?? []) as RosterMethod[],
+        admits: await admitting(event.id),
       };
     },
 
     async claim(userId: string, input: RosterClaim): Promise<RosterClaimResult> {
       const event = await eventByCode(input.invite_code);
+      const admits = await admitting(event.id);
       const result = (state: RosterClaimResult["state"], entry?: Entry): RosterClaimResult => ({
         state,
         event_id: event.id,
+        admitted: state === "claimed" && admits,
         prefill: state === "claimed" && entry ? (entry.prefill as RosterPrefill) : null,
       });
       const config = await settings(event.id);
@@ -392,7 +417,17 @@ export function createRosterService(
         throw new AppError("forbidden", "这场活动没有开这种核验方式");
       }
       const mine = await claimedBy(event.id, userId);
-      if (mine) return result(mine.status === "claimed" ? "claimed" : "awaiting", mine);
+      if (mine) {
+        // 认领过但还不在场：名单改成直接入场了，或本人退出后回来
+        if (mine.status === "claimed" && admits) {
+          const { standing } = await signups.standing({ event_id: event.id, user_id: userId });
+          if (!standing?.participant) {
+            const duties = mine.duties.filter((duty): duty is "guest" => duty === "guest");
+            await signups.admit({ event_id: event.id, user_id: userId, duties });
+          }
+        }
+        return result(mine.status === "claimed" ? "claimed" : "awaiting", mine);
+      }
 
       const here = and(eq(entries.eventId, event.id), ne(entries.status, "claimed"));
       let found: Entry | undefined;

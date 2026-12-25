@@ -320,6 +320,9 @@ export function createSignupService(
         }
         if (member && member.state !== "left") return { state: member.state as MemberState };
         if (ended(event, clock())) throw new AppError("gone", "活动已经结束");
+        if (event.join_policy === "roster") {
+          throw new AppError("forbidden", "这场活动只让名单上的人加入，请在活动页做名单核验");
+        }
         const registration = registrationState(event, clock());
         if (registration === "paused") throw new AppError("conflict", "主办方暂时停止了报名");
         if (registration === "closed") throw new AppError("conflict", "报名已经截止");

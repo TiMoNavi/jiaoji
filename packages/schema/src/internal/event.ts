@@ -50,7 +50,14 @@ export const EVENT_INTERNAL = {
   brief: query(
     z.object({ event_id: Uuid.optional(), invite_code: z.string().max(20).optional() }),
     z.object({
-      event: z.object({ id: Uuid, title: z.string(), ends_at: z.string().nullable() }).nullable(),
+      event: z
+        .object({
+          id: Uuid,
+          title: z.string(),
+          ends_at: z.string().nullable(),
+          join_policy: z.string(),
+        })
+        .nullable(),
     }),
   ),
 };

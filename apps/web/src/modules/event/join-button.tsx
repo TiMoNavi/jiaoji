@@ -13,8 +13,12 @@ export function JoinButton({ event, ended }: { event: PublicEvent; ended: boolea
   const [done, setDone] = useState(false);
   const approval = event.join_policy === "approval";
 
-  const open =
-    !ended && !event.full && event.registration === "open" && (state === null || state === "left");
+  const listOnly = event.join_policy === "roster";
+  const outside = state === null || state === "left";
+  // 仅限名单：没登录的先去登录，登录后走旁边的名单核验
+  const open = listOnly
+    ? !ended && outside && !event.viewer
+    : !ended && !event.full && event.registration === "open" && outside;
 
   // 登录回来后接着报名
   useEffect(() => {
@@ -69,13 +73,17 @@ export function JoinButton({ event, ended }: { event: PublicEvent; ended: boolea
           ? "无法报名"
           : ended
             ? "活动已结束"
-            : event.registration === "paused"
-              ? "报名暂停中"
-              : event.registration === "closed"
-                ? "报名已截止"
-                : event.full
-                  ? "名额已满"
-                  : "立即报名";
+            : listOnly
+              ? event.viewer
+                ? "仅限名单上的人"
+                : "登录后核验名单"
+              : event.registration === "paused"
+                ? "报名暂停中"
+                : event.registration === "closed"
+                  ? "报名已截止"
+                  : event.full
+                    ? "名额已满"
+                    : "立即报名";
 
   return (
     <>

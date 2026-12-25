@@ -11,8 +11,8 @@ export const EVENT_STATUSES = ["draft", "published"] as const;
 export const EventStatus = z.enum(EVENT_STATUSES);
 export type EventStatus = z.infer<typeof EventStatus>;
 
-/** open：凭邀请码直接加入；approval：主办方审批 */
-export const JOIN_POLICIES = ["open", "approval"] as const;
+/** open：凭邀请码直接加入；approval：主办方审批；roster：只有名单上的人能进 */
+export const JOIN_POLICIES = ["open", "approval", "roster"] as const;
 export const JoinPolicy = z.enum(JOIN_POLICIES);
 export type JoinPolicy = z.infer<typeof JoinPolicy>;
 

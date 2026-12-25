@@ -678,7 +678,14 @@ export function createEventService(
       } else if (input.event_id) {
         [row] = await db.select().from(events).where(eq(events.id, input.event_id));
       }
-      return row ? { id: row.id, title: row.info.title, ends_at: row.info.ends_at ?? null } : null;
+      return row
+        ? {
+            id: row.id,
+            title: row.info.title,
+            ends_at: row.info.ends_at ?? null,
+            join_policy: row.joinPolicy,
+          }
+        : null;
     },
 
     /** 报名服务判断能不能报名时要看的几项 */

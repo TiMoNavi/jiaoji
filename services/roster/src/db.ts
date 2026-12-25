@@ -1,5 +1,14 @@
 /** roster 服务自己的表。改完跑 `pnpm db:generate roster` 生成本服务的迁移。 */
-import { index, jsonb, pgSchema, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import {
+  boolean,
+  index,
+  jsonb,
+  pgSchema,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+} from "drizzle-orm/pg-core";
 
 /** 本服务的 Postgres schema；有学号等敏感信息，别的服务账号连不上 */
 export const rosterSchema = pgSchema("roster");
@@ -8,6 +17,8 @@ export const rosters = rosterSchema.table("rosters", {
   eventId: uuid("event_id").primaryKey(),
   methods: jsonb("methods").$type<string[]>().notNull(),
   createdBy: uuid("created_by").notNull(),
+  /** 核验通过是否直接入场；活动设成“仅限名单”时总是入场 */
+  admits: boolean("admits").notNull().default(true),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
