@@ -10,7 +10,13 @@ import {
   TOOL_INTERNAL,
 } from "@jiaoji/schema";
 import { createApp, remoteSession, remoteTools, serveService, requiredEnv } from "@jiaoji/server";
-import { internalClient, internalHandler, requireInternalToken } from "@jiaoji/service-kit";
+import {
+  internalClient,
+  internalHandler,
+  internalGuard,
+  serviceAuth,
+  type CallerHashes,
+} from "@jiaoji/service-kit";
 import { createAssistantModule, createAssistantService } from "./index";
 
 export interface AssistantServiceOptions {
@@ -21,6 +27,7 @@ export interface AssistantServiceOptions {
   /** 提供 AI 工具的服务 */
   toolUrls: string[];
   token: string;
+  callers?: CallerHashes;
   fetch?: typeof fetch;
 }
 
@@ -35,7 +42,11 @@ export function createAssistantServiceApp(options: AssistantServiceOptions) {
     ),
   });
   const { app } = createApp([createAssistantModule(service, remoteSession(identity), origin)]);
-  const internal = internalHandler(ASSISTANT_INTERNAL, service.api, token);
+  const internal = internalHandler(
+    ASSISTANT_INTERNAL,
+    service.api,
+    internalGuard("assistant", "api", options),
+  );
   app.post("/internal/assistant/:method", (c) => internal(c.req.param("method"), c.req.raw));
   return app;
 }
@@ -51,7 +62,7 @@ function main(env = process.env) {
       .split(",")
       .map((url) => url.trim())
       .filter(Boolean),
-    token: requireInternalToken(env.INTERNAL_SERVICE_TOKEN),
+    ...serviceAuth(env, "assistant"),
   });
   serveService({
     app,

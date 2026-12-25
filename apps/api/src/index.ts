@@ -1,4 +1,4 @@
-import { requireInternalToken } from "@jiaoji/service-kit";
+import { serviceAuth } from "@jiaoji/service-kit";
 import { requiredEnv, serveService } from "@jiaoji/server";
 import { createCoreApp } from "./app";
 
@@ -14,7 +14,7 @@ serveService({
     eventUrl: required("EVENT_SERVICE_URL"),
     materialUrl: required("MATERIAL_SERVICE_URL"),
     agentUrl: required("AGENT_SERVICE_URL"),
-    token: requireInternalToken(env.INTERNAL_SERVICE_TOKEN),
+    ...serviceAuth(env, "api"),
   }),
   name: "api",
   port: Number(env.API_PORT ?? 4000),

@@ -8,9 +8,11 @@ import {
   createConsumer,
   internalClient,
   internalHandler,
-  requireInternalToken,
+  internalGuard,
   runLoop,
   onShutdown,
+  serviceAuth,
+  type CallerHashes,
 } from "@jiaoji/service-kit";
 import { Redis } from "ioredis";
 import { createIdentityApi, eraseIdentity, isDeleting } from "./account/public";
@@ -23,6 +25,7 @@ export interface IdentityServiceOptions {
   identity: NonNullable<ReturnType<typeof createIdentityModuleFromEnv>>;
   eventUrl: string;
   token: string;
+  callers?: CallerHashes;
   fetch?: typeof fetch;
 }
 
@@ -34,7 +37,7 @@ export function createIdentityServiceApp(options: IdentityServiceOptions) {
   const api = internalHandler(
     IDENTITY_INTERNAL,
     createIdentityApi(db, identity.authenticate),
-    token,
+    internalGuard("identity", "api", options),
   );
   app.post("/internal/identity/:method", (c) => api(c.req.param("method"), c.req.raw));
   return app;
@@ -63,7 +66,7 @@ async function main(env = process.env) {
     db,
     identity,
     eventUrl: required("EVENT_SERVICE_URL"),
-    token: requireInternalToken(env.INTERNAL_SERVICE_TOKEN),
+    ...serviceAuth(env, "identity"),
   });
   const port = Number(env.IDENTITY_PORT ?? 4002);
   serveService({

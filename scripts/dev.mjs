@@ -3,6 +3,7 @@
  * 环境变量读 infra/.env，已经在环境里的优先。只起一部分：`node scripts/dev.mjs event activity`。
  */
 import { spawn } from "node:child_process";
+import { createHash, randomBytes } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
@@ -46,6 +47,17 @@ const env = {
   LIBRECHAT_URL: process.env.LIBRECHAT_URL ?? "http://127.0.0.1:3080",
 };
 
+// 内部接口的密钥：.env 里有就用，没有就临时生成
+const tokens = Object.fromEntries(
+  ["api", ...services].map((name) => [
+    name,
+    env[`SERVICE_TOKEN_${name.toUpperCase()}`] ?? randomBytes(32).toString("hex"),
+  ]),
+);
+env.INTERNAL_CALLER_HASHES = Object.entries(tokens)
+  .map(([name, token]) => `${name}:${createHash("sha256").update(token).digest("hex")}`)
+  .join(",");
+
 const directory = (name) =>
   name === "api" || name === "gateway" || name === "worker" ? `apps/${name}` : `services/${name}`;
 const all = [...Object.keys(PORTS), "worker", "web"];
@@ -61,7 +73,7 @@ for (const name of wanted) {
     web ? ["--filter", "@jiaoji/web", "dev"] : ["watch", `src/${main}.ts`],
     {
       cwd: web ? root : `${root}/${directory(name)}`,
-      env,
+      env: { ...env, SERVICE_TOKEN: tokens[name] },
       shell: process.platform === "win32",
       stdio: ["ignore", "pipe", "pipe"],
     },

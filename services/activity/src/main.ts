@@ -14,8 +14,10 @@ import {
   internalClient,
   internalHandler,
   onShutdown,
-  requireInternalToken,
+  internalGuard,
   runLoop,
+  serviceAuth,
+  type CallerHashes,
 } from "@jiaoji/service-kit";
 import {
   cardReader,
@@ -35,6 +37,7 @@ export interface ActivityServiceOptions {
   identityUrl: string;
   eventUrl: string;
   token: string;
+  callers?: CallerHashes;
   clock?: () => Date;
   fetch?: typeof fetch;
 }
@@ -47,7 +50,7 @@ function clients({ identityUrl, eventUrl, token, fetch }: ActivityServiceOptions
 }
 
 export function createActivityServiceApp(options: ActivityServiceOptions) {
-  const { db, origin, token, clock } = options;
+  const { db, origin, clock } = options;
   const { identity, events } = clients(options);
   const activity = createActivityModule(db, remoteSession(identity), origin, {
     clock,
@@ -55,9 +58,17 @@ export function createActivityServiceApp(options: ActivityServiceOptions) {
     cards: cardReader(identity),
   });
   const { app } = createApp([activity.register]);
-  const api = internalHandler(ACTIVITY_INTERNAL, createActivityApi(db, events), token);
+  const api = internalHandler(
+    ACTIVITY_INTERNAL,
+    createActivityApi(db, events),
+    internalGuard("activity", "api", options),
+  );
   app.post("/internal/activity/:method", (c) => api(c.req.param("method"), c.req.raw));
-  const tools = internalHandler(TOOL_INTERNAL, createToolApi(activity.tools), token);
+  const tools = internalHandler(
+    TOOL_INTERNAL,
+    createToolApi(activity.tools),
+    internalGuard("activity", "tools", options),
+  );
   app.post("/internal/tools/:method", (c) => tools(c.req.param("method"), c.req.raw));
   return app;
 }
@@ -88,7 +99,7 @@ async function main(env = process.env) {
     origin: new URL(required("AUTH_PUBLIC_ORIGIN")).origin,
     identityUrl: required("IDENTITY_SERVICE_URL"),
     eventUrl: required("EVENT_SERVICE_URL"),
-    token: requireInternalToken(env.INTERNAL_SERVICE_TOKEN),
+    ...serviceAuth(env, "activity"),
   };
   serveService({
     app: createActivityServiceApp(options),

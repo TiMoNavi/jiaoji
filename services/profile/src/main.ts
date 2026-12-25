@@ -16,9 +16,11 @@ import {
   createConsumer,
   internalClient,
   internalHandler,
-  requireInternalToken,
+  internalGuard,
   runLoop,
   onShutdown,
+  serviceAuth,
+  type CallerHashes,
 } from "@jiaoji/service-kit";
 import { Redis } from "ioredis";
 import { identityDirectory, serveService, requiredEnv } from "@jiaoji/server";
@@ -37,6 +39,7 @@ export interface ProfileServiceOptions {
   contactUrl: string;
   materialUrl: string;
   token: string;
+  callers?: CallerHashes;
   fetch?: typeof fetch;
 }
 
@@ -53,7 +56,7 @@ function clients(options: ProfileServiceOptions) {
 }
 
 export function createProfileServiceApp(options: ProfileServiceOptions) {
-  const { db, origin, token } = options;
+  const { db, origin } = options;
   const { identity, events, agent, contacts, materials } = clients(options);
   const authenticate = async (request: Request) => {
     const cookie = request.headers.get("Cookie") ?? "";
@@ -72,10 +75,14 @@ export function createProfileServiceApp(options: ProfileServiceOptions) {
   const api = internalHandler(
     PROFILE_INTERNAL,
     createProfileApi(db, { page: (id) => profile.service.published(id) }),
-    token,
+    internalGuard("profile", "api", options),
   );
   app.post("/internal/profile/:method", (c) => api(c.req.param("method"), c.req.raw));
-  const tools = internalHandler(TOOL_INTERNAL, createToolApi(profile.tools), token);
+  const tools = internalHandler(
+    TOOL_INTERNAL,
+    createToolApi(profile.tools),
+    internalGuard("profile", "tools", options),
+  );
   app.post("/internal/tools/:method", (c) => tools(c.req.param("method"), c.req.raw));
   return app;
 }
@@ -106,7 +113,7 @@ async function main(env = process.env) {
     agentUrl: required("AGENT_SERVICE_URL"),
     contactUrl: required("CONTACT_SERVICE_URL"),
     materialUrl: required("MATERIAL_SERVICE_URL"),
-    token: requireInternalToken(env.INTERNAL_SERVICE_TOKEN),
+    ...serviceAuth(env, "profile"),
   };
   const app = createProfileServiceApp(options);
   const port = Number(env.PROFILE_PORT ?? 4007);
