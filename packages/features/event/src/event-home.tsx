@@ -31,26 +31,20 @@ const HIGHLIGHT_STYLES = [
   },
 ];
 
-export function EventHome({
-  event,
-  url,
-  ended,
-  embedded = false,
-  activityPanel,
-}: {
+type EventHomeProps = {
   event: PublicEvent;
   url: string;
   ended: boolean;
   /** 已经在工作台壳里（登录后的成员和主办方）：外层不再是 main */
   embedded?: boolean;
   activityPanel: ReactNode;
-}) {
-  const Page = embedded ? "div" : "main";
-  const viewer = event.viewer;
-  const eventId = viewer?.event_id ?? null;
-  const inside =
-    !!viewer && (viewer.role === "organizer" || viewer.state === "active") && !!eventId;
-  const { info, code } = event;
+};
+
+type EventSummary = Pick<EventHomeProps, "event">;
+type EventDetails = { info: PublicEvent["info"] };
+
+function Facts({ event }: EventSummary) {
+  const { info } = event;
   const time = describeTime(info.starts_at, info.ends_at);
   const facts = [
     { label: "时间", value: time.date, note: time.hours },
@@ -60,7 +54,186 @@ export function EventHome({
       : []),
     ...(info.fee ? [{ label: "费用", value: info.fee, note: "" }] : []),
   ];
+  return (
+    <dl className="ev-facts">
+      {facts.map((fact) => (
+        <div key={fact.label}>
+          <dt>{fact.label}</dt>
+          <dd>
+            {fact.value}
+            {fact.note && <small>{fact.note}</small>}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
 
+function NextActions({ ended }: Pick<EventHomeProps, "ended">) {
+  return (
+    <nav className="ev-next" aria-label="接下来">
+      {ended ? (
+        <p>这场活动已经结束。你的画像还在，找人已经关闭。</p>
+      ) : (
+        <>
+          <a className="ev-primary" href="/find">
+            让 AI 帮我找人
+          </a>
+          <a className="ev-ghost" href="/chat">
+            完善我的画像
+          </a>
+        </>
+      )}
+    </nav>
+  );
+}
+
+function EventHeading({
+  event,
+  inside,
+  ended,
+}: EventSummary & { inside: boolean; ended: boolean }) {
+  const { info } = event;
+  return (
+    <>
+      {event.announcement && (
+        <aside className="ev-announce" role="note" aria-label="主办方公告">
+          <b>主办方公告</b>
+          <p>{event.announcement}</p>
+        </aside>
+      )}
+      <header>
+        {info.keywords.length > 0 && (
+          <ul className="ev-tags" aria-label="关键词">
+            {info.keywords.map((word) => (
+              <li key={word}>{word}</li>
+            ))}
+          </ul>
+        )}
+        <h1>{info.title}</h1>
+        {info.subtitle && <p className="ev-lead">{info.subtitle}</p>}
+        <Facts event={event} />
+      </header>
+      {inside && <NextActions ended={ended} />}
+      <div className="ev-about">
+        <h2>活动简介</h2>
+        {info.description.split(/\n+/).map((paragraph, index) => (
+          <p key={index}>{paragraph}</p>
+        ))}
+      </div>
+    </>
+  );
+}
+
+function Highlights({ info }: EventDetails) {
+  if (!info.highlights.length) return null;
+  return (
+    <div>
+      <h2>活动亮点</h2>
+      <ul className="ev-highlights">
+        {info.highlights.map((item, index) => {
+          const style = HIGHLIGHT_STYLES[index % HIGHLIGHT_STYLES.length]!;
+          return (
+            <li key={index} style={{ background: style.color }}>
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d={style.icon} />
+              </svg>
+              <b>{item.title}</b>
+              {item.text && <span>{item.text}</span>}
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
+function Agenda({ info }: EventDetails) {
+  if (!info.agenda.length) return null;
+  return (
+    <div>
+      <h2>活动安排</h2>
+      <ol className="ev-agenda">
+        {info.agenda.map((item, index) => (
+          <li key={index}>
+            <time>{item.time}</time>
+            <span>{item.title}</span>
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}
+
+function About({ event }: EventSummary) {
+  const { info, code } = event;
+  return (
+    <>
+      <Highlights info={info} />
+      <Agenda info={info} />
+      {info.notes.length > 0 && (
+        <div>
+          <h2>参与须知</h2>
+          <ul className="ev-notes">
+            {info.notes.map((note, index) => (
+              <li key={index}>{note}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      <div className="ev-invite">
+        <div>
+          <div className="ev-invite-label">
+            {info.organizer_name ? `主办：${info.organizer_name} · ` : ""}邀请码
+          </div>
+          <div className="ev-invite-code">{code}</div>
+        </div>
+        <CopyButton value={code} />
+      </div>
+    </>
+  );
+}
+
+function eventPanels({ event, activityPanel }: EventHomeProps, inside: boolean) {
+  const { viewer, code } = event;
+  const eventId = viewer?.event_id ?? null;
+  return {
+    plaza: eventId ? (
+      <Plaza
+        eventId={eventId}
+        organizer={viewer?.role === "organizer"}
+        canPost={viewer?.role === "organizer" || event.settings.plaza.posting === "members"}
+      />
+    ) : null,
+    live: eventId && inside ? activityPanel : null,
+    people: <PeopleSection code={code} />,
+    about: <About event={event} />,
+    album: eventId ? <Album eventId={eventId} /> : null,
+  };
+}
+
+function EventActions({ event, ended, url }: EventHomeProps) {
+  const { info, code } = event;
+  return (
+    <div className="ev-actions">
+      <PosterDialog title={info.title} className="ev-ghost">
+        <Poster posterId={event.settings.poster_id} id="share" info={info} code={code} url={url} />
+      </PosterDialog>
+      {!ended && <RosterClaim event={event} />}
+      <JoinButton event={event} ended={ended} />
+    </div>
+  );
+}
+
+export function EventHome(props: EventHomeProps) {
+  const { event, url, ended, embedded = false } = props;
+  const Page = embedded ? "div" : "main";
+  const viewer = event.viewer;
+  const eventId = viewer?.event_id ?? null;
+  const inside =
+    !!viewer && (viewer.role === "organizer" || viewer.state === "active") && !!eventId;
+  const { info, code } = event;
   return (
     <Page className="ev ev-frame">
       <PeopleProvider code={code}>
@@ -79,145 +252,9 @@ export function EventHome({
               />
             </div>
           }
-          head={
-            <>
-              {event.announcement && (
-                <aside className="ev-announce" role="note" aria-label="主办方公告">
-                  <b>主办方公告</b>
-                  <p>{event.announcement}</p>
-                </aside>
-              )}
-              <header>
-                {info.keywords.length > 0 && (
-                  <ul className="ev-tags" aria-label="关键词">
-                    {info.keywords.map((word) => (
-                      <li key={word}>{word}</li>
-                    ))}
-                  </ul>
-                )}
-                <h1>{info.title}</h1>
-                {info.subtitle && <p className="ev-lead">{info.subtitle}</p>}
-                <dl className="ev-facts">
-                  {facts.map((fact) => (
-                    <div key={fact.label}>
-                      <dt>{fact.label}</dt>
-                      <dd>
-                        {fact.value}
-                        {fact.note && <small>{fact.note}</small>}
-                      </dd>
-                    </div>
-                  ))}
-                </dl>
-              </header>
-              {inside && (
-                <nav className="ev-next" aria-label="接下来">
-                  {ended ? (
-                    <p>这场活动已经结束。你的画像还在，找人已经关闭。</p>
-                  ) : (
-                    <>
-                      <a className="ev-primary" href="/find">
-                        让 AI 帮我找人
-                      </a>
-                      <a className="ev-ghost" href="/chat">
-                        完善我的画像
-                      </a>
-                    </>
-                  )}
-                </nav>
-              )}
-              <div className="ev-about">
-                <h2>活动简介</h2>
-                {info.description.split(/\n+/).map((paragraph, index) => (
-                  <p key={index}>{paragraph}</p>
-                ))}
-              </div>
-            </>
-          }
-          panels={{
-            plaza: eventId ? (
-              <Plaza
-                eventId={eventId}
-                organizer={viewer?.role === "organizer"}
-                canPost={viewer?.role === "organizer" || event.settings.plaza.posting === "members"}
-              />
-            ) : null,
-            live: eventId && inside ? activityPanel : null,
-            people: <PeopleSection code={code} />,
-            about: (
-              <>
-                {info.highlights.length > 0 && (
-                  <div>
-                    <h2>活动亮点</h2>
-                    <ul className="ev-highlights">
-                      {info.highlights.map((item, index) => {
-                        const style = HIGHLIGHT_STYLES[index % HIGHLIGHT_STYLES.length]!;
-                        return (
-                          <li key={index} style={{ background: style.color }}>
-                            <svg viewBox="0 0 24 24" aria-hidden="true">
-                              <path d={style.icon} />
-                            </svg>
-                            <b>{item.title}</b>
-                            {item.text && <span>{item.text}</span>}
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  </div>
-                )}
-
-                {info.agenda.length > 0 && (
-                  <div>
-                    <h2>活动安排</h2>
-                    <ol className="ev-agenda">
-                      {info.agenda.map((item, index) => (
-                        <li key={index}>
-                          <time>{item.time}</time>
-                          <span>{item.title}</span>
-                        </li>
-                      ))}
-                    </ol>
-                  </div>
-                )}
-
-                {info.notes.length > 0 && (
-                  <div>
-                    <h2>参与须知</h2>
-                    <ul className="ev-notes">
-                      {info.notes.map((note, index) => (
-                        <li key={index}>{note}</li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-
-                <div className="ev-invite">
-                  <div>
-                    <div className="ev-invite-label">
-                      {info.organizer_name ? `主办：${info.organizer_name} · ` : ""}邀请码
-                    </div>
-                    <div className="ev-invite-code">{code}</div>
-                  </div>
-                  <CopyButton value={code} />
-                </div>
-              </>
-            ),
-            album: eventId ? <Album eventId={eventId} /> : null,
-          }}
-          actions={
-            <div className="ev-actions">
-              <PosterDialog title={info.title} className="ev-ghost">
-                <Poster
-                  posterId={event.settings.poster_id}
-                  id="share"
-                  info={info}
-                  code={code}
-                  url={url}
-                />
-              </PosterDialog>
-              {!ended && <RosterClaim event={event} />}
-              <JoinButton event={event} ended={ended} />
-            </div>
-          }
+          head={<EventHeading event={event} inside={inside} ended={ended} />}
+          panels={eventPanels(props, inside)}
+          actions={<EventActions {...props} />}
         />
       </PeopleProvider>
     </Page>

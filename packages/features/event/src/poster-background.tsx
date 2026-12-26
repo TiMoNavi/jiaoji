@@ -5,7 +5,7 @@ import type { OwnedEvent } from "@jiaoji/schema";
 import { api, errorText } from "@jiaoji/api-client";
 import { prepareImage } from "./plaza-api";
 
-export function usePosterBackground() {
+function useBackgroundSelection() {
   // undefined 沿用原背景，null 恢复默认，Blob 是尚未保存的新图。
   const [change, setChange] = useState<Blob | null>();
   const [url, setUrl] = useState<string>();
@@ -39,7 +39,11 @@ export function usePosterBackground() {
     setError("");
     setProcessing(false);
   }
+  return { change, url, processing, error, setError, select, reset };
+}
 
+export function usePosterBackground() {
+  const { change, url, processing, error, setError, select, reset } = useBackgroundSelection();
   async function save(event: OwnedEvent) {
     if (change === undefined) return event;
     try {
@@ -67,17 +71,70 @@ export function usePosterBackground() {
   };
 }
 
-export function PosterBackground({
-  background,
-  hasImage,
-  disabled,
-  onSave,
-}: {
+type BackgroundProps = {
   background: ReturnType<typeof usePosterBackground>;
   hasImage: boolean;
   disabled: boolean;
   onSave?: () => void;
-}) {
+};
+
+function BackgroundActions({ background, hasImage, disabled: busy, onSave }: BackgroundProps) {
+  return (
+    <>
+      {background.dirty ? (
+        <>
+          <button
+            type="button"
+            className="ev-ghost"
+            disabled={busy}
+            onClick={() => background.reset()}
+          >
+            取消
+          </button>
+          {onSave && (
+            <button type="button" className="ev-primary" disabled={busy} onClick={onSave}>
+              保存背景
+            </button>
+          )}
+        </>
+      ) : (
+        hasImage && (
+          <button
+            type="button"
+            className="ev-ghost"
+            disabled={busy}
+            onClick={() => background.reset(null)}
+          >
+            恢复默认
+          </button>
+        )
+      )}
+    </>
+  );
+}
+
+function BackgroundNotice({ background, onSave }: BackgroundProps) {
+  return (
+    <>
+      {background.error ? (
+        <p role="alert" className="ev-error">
+          {background.error}
+        </p>
+      ) : (
+        <p className="ec-note">
+          {background.dirty
+            ? onSave
+              ? "保存后，分享海报将使用此背景"
+              : "背景将随活动一起保存"
+            : "建议使用 9:16 竖图，图片会居中裁剪"}
+        </p>
+      )}
+    </>
+  );
+}
+
+export function PosterBackground(props: BackgroundProps) {
+  const { background, hasImage, disabled } = props;
   const picker = useRef<HTMLInputElement>(null);
   const busy = disabled || background.processing;
   return (
@@ -106,48 +163,9 @@ export function PosterBackground({
               ? "更换背景图"
               : "上传背景图"}
         </button>
-        {background.dirty ? (
-          <>
-            <button
-              type="button"
-              className="ev-ghost"
-              disabled={busy}
-              onClick={() => background.reset()}
-            >
-              取消
-            </button>
-            {onSave && (
-              <button type="button" className="ev-primary" disabled={busy} onClick={onSave}>
-                保存背景
-              </button>
-            )}
-          </>
-        ) : (
-          hasImage && (
-            <button
-              type="button"
-              className="ev-ghost"
-              disabled={busy}
-              onClick={() => background.reset(null)}
-            >
-              恢复默认
-            </button>
-          )
-        )}
+        <BackgroundActions {...props} disabled={busy} />
       </div>
-      {background.error ? (
-        <p role="alert" className="ev-error">
-          {background.error}
-        </p>
-      ) : (
-        <p className="ec-note">
-          {background.dirty
-            ? onSave
-              ? "保存后，分享海报将使用此背景"
-              : "背景将随活动一起保存"
-            : "建议使用 9:16 竖图，图片会居中裁剪"}
-        </p>
-      )}
+      <BackgroundNotice {...props} />
     </div>
   );
 }

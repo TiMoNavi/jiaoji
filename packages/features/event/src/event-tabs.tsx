@@ -37,15 +37,7 @@ const SECTIONS: {
   },
 ];
 
-export function EventTabs({
-  poster,
-  head,
-  panels,
-  actions,
-  inside,
-  settings,
-  defaultTab,
-}: {
+type EventTabsProps = {
   poster: ReactNode;
   head: ReactNode;
   panels: Record<EventTab, ReactNode>;
@@ -54,7 +46,9 @@ export function EventTabs({
   inside: boolean;
   settings: EventSettings;
   defaultTab: EventTab;
-}) {
+};
+
+function useEventTabs({ settings, inside, defaultTab }: EventTabsProps) {
   const sections = SECTIONS.filter((section) => section.enabled(settings, inside));
   const tabIds = sections.map((section) => section.id);
   const peopleCount = usePeople().data?.total ?? 0;
@@ -88,19 +82,47 @@ export function EventTabs({
       }
     });
   }
+  return { tab, seen, bar, choose, peopleCount, sections };
+}
 
-  function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
-    const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
-    if (!step) return;
-    const buttons = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>("button"));
-    const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
-    const target = buttons[(index + step + buttons.length) % buttons.length];
-    if (!target) return;
-    event.preventDefault();
-    target.focus();
-    target.click();
-  }
+function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+  const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
+  if (!step) return;
+  const buttons = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>("button"));
+  const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
+  const target = buttons[(index + step + buttons.length) % buttons.length];
+  if (!target) return;
+  event.preventDefault();
+  target.focus();
+  target.click();
+}
 
+function TabBar({ tab, bar, choose, peopleCount, sections }: ReturnType<typeof useEventTabs>) {
+  return (
+    <div ref={bar} className="ev-tabs" role="tablist" aria-label="活动内容" onKeyDown={onKeyDown}>
+      {sections.map(({ id, label }) => (
+        <button
+          key={id}
+          type="button"
+          role="tab"
+          id={`ev-tab-${id}`}
+          aria-selected={tab === id}
+          aria-controls={`ev-panel-${id}`}
+          className="ev-tab"
+          onClick={() => choose(id)}
+        >
+          {label}
+          {id === "people" && peopleCount > 0 && <em>{peopleCount}</em>}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export function EventTabs(props: EventTabsProps) {
+  const { poster, head, inside, panels, actions } = props;
+  const navigation = useEventTabs(props);
+  const { tab, seen, sections } = navigation;
   return (
     <div className="ev-page" data-tab={tab}>
       <section className="ev-pane-poster" aria-label="活动海报">
@@ -110,30 +132,7 @@ export function EventTabs({
       <div className="ev-detail">
         <div className="ev-head">{head}</div>
 
-        <div
-          ref={bar}
-          className="ev-tabs"
-          role="tablist"
-          aria-label="活动内容"
-          onKeyDown={onKeyDown}
-        >
-          {sections.map(({ id, label }) => (
-            <button
-              key={id}
-              type="button"
-              role="tab"
-              id={`ev-tab-${id}`}
-              aria-selected={tab === id}
-              aria-controls={`ev-panel-${id}`}
-              className="ev-tab"
-              onClick={() => choose(id)}
-            >
-              {label}
-              {id === "people" && peopleCount > 0 && <em>{peopleCount}</em>}
-            </button>
-          ))}
-        </div>
-
+        <TabBar {...navigation} />
         {sections.map(({ id, label, insideOnly }) => (
           <section
             key={id}

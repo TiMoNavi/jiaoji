@@ -3,18 +3,15 @@
 /** 点开图片看大图：可以左右翻，点空白处或按 Esc 关掉。 */
 import { useEffect, useRef } from "react";
 
-export function Lightbox({
-  images,
-  index,
-  onIndex,
-  onClose,
-}: {
+type LightboxProps = {
   /** 图片地址；为空数组时不显示 */
   images: string[];
   index: number;
   onIndex: (next: number) => void;
   onClose: () => void;
-}) {
+};
+
+function useLightbox({ images, index, onIndex }: LightboxProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   const open = images.length > 0;
 
@@ -34,7 +31,41 @@ export function Lightbox({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [open, index, images.length, onIndex]);
+  return { dialog, open };
+}
 
+function LightboxNavigation({ images, index, onIndex }: LightboxProps) {
+  if (images.length <= 1) return null;
+  return (
+    <>
+      <button
+        type="button"
+        className="ev-lightbox-nav"
+        data-side="prev"
+        aria-label="上一张"
+        onClick={() => onIndex((index - 1 + images.length) % images.length)}
+      >
+        ‹
+      </button>
+      <button
+        type="button"
+        className="ev-lightbox-nav"
+        data-side="next"
+        aria-label="下一张"
+        onClick={() => onIndex((index + 1) % images.length)}
+      >
+        ›
+      </button>
+      <p className="ev-lightbox-count">
+        {index + 1} / {images.length}
+      </p>
+    </>
+  );
+}
+
+export function Lightbox(props: LightboxProps) {
+  const { images, index, onClose } = props;
+  const { dialog, open } = useLightbox(props);
   return (
     <dialog
       ref={dialog}
@@ -54,31 +85,7 @@ export function Lightbox({
           >
             ×
           </button>
-          {images.length > 1 && (
-            <>
-              <button
-                type="button"
-                className="ev-lightbox-nav"
-                data-side="prev"
-                aria-label="上一张"
-                onClick={() => onIndex((index - 1 + images.length) % images.length)}
-              >
-                ‹
-              </button>
-              <button
-                type="button"
-                className="ev-lightbox-nav"
-                data-side="next"
-                aria-label="下一张"
-                onClick={() => onIndex((index + 1) % images.length)}
-              >
-                ›
-              </button>
-              <p className="ev-lightbox-count">
-                {index + 1} / {images.length}
-              </p>
-            </>
-          )}
+          <LightboxNavigation {...props} />
         </>
       )}
     </dialog>

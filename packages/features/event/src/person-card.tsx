@@ -28,13 +28,12 @@ function summarize(page: ProfileData) {
   };
 }
 
-export function PersonCard({
-  person,
-  onClose,
-}: {
+type PersonCardProps = {
   person: EventPerson | null;
   onClose: () => void;
-}) {
+};
+
+function usePersonCard(person: EventPerson | null) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [loaded, setLoaded] = useState<Loaded>({ state: "loading" });
 
@@ -60,7 +59,79 @@ export function PersonCard({
       current = false;
     };
   }, [person]);
+  return { dialog, loaded };
+}
 
+type Summary = ReturnType<typeof summarize>;
+
+function PersonHeading({
+  name,
+  photo,
+  person,
+  summary,
+}: {
+  name: string;
+  photo?: string;
+  person: EventPerson;
+  summary: Summary | null;
+}) {
+  return (
+    <header>
+      {photo ? <img src={photo} alt="" /> : <b style={avatarStyle(name)}>{avatarText(name)}</b>}
+      <div>
+        <h3>
+          {name}
+          {person.role === "organizer" && <small>主办方</small>}
+        </h3>
+        {summary?.tagline && <p>{summary.tagline}</p>}
+      </div>
+    </header>
+  );
+}
+
+function PersonSummary({ summary }: { summary: Summary }) {
+  return (
+    <div className="ev-person-body">
+      {summary.tags.length > 0 && (
+        <ul className="ev-person-tags" aria-label="标签">
+          {summary.tags.slice(0, 5).map((tag) => (
+            <li key={tag}>{tag}</li>
+          ))}
+        </ul>
+      )}
+      {summary.offers.length > 0 && (
+        <section>
+          <h4>能给</h4>
+          <ul>
+            {summary.offers.slice(0, 3).map((offer) => (
+              <li key={offer}>{offer}</li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {summary.seeking && (
+        <section>
+          <h4>想找</h4>
+          <p>{summary.seeking}</p>
+        </section>
+      )}
+    </div>
+  );
+}
+
+function ProfileStatus({ loaded }: { loaded: Loaded }) {
+  return (
+    <>
+      {loaded.state === "loading" && <p className="ev-person-note">正在打开…</p>}
+      {loaded.state === "none" && (
+        <p className="ev-person-note">TA 还没有公开的画像主页，现在只能看到名字。</p>
+      )}
+    </>
+  );
+}
+
+export function PersonCard({ person, onClose }: PersonCardProps) {
+  const { dialog, loaded } = usePersonCard(person);
   const page = loaded.state === "ready" ? loaded.page : null;
   const summary = page ? summarize(page) : null;
   const name = person?.display_name ?? "";
@@ -84,53 +155,9 @@ export function PersonCard({
           >
             ×
           </button>
-          <header>
-            {photo ? (
-              <img src={photo} alt="" />
-            ) : (
-              <b style={avatarStyle(name)}>{avatarText(name)}</b>
-            )}
-            <div>
-              <h3>
-                {name}
-                {person.role === "organizer" && <small>主办方</small>}
-              </h3>
-              {summary?.tagline && <p>{summary.tagline}</p>}
-            </div>
-          </header>
-
-          {loaded.state === "loading" && <p className="ev-person-note">正在打开…</p>}
-          {loaded.state === "none" && (
-            <p className="ev-person-note">TA 还没有公开的画像主页，现在只能看到名字。</p>
-          )}
-          {summary && (
-            <div className="ev-person-body">
-              {summary.tags.length > 0 && (
-                <ul className="ev-person-tags" aria-label="标签">
-                  {summary.tags.slice(0, 5).map((tag) => (
-                    <li key={tag}>{tag}</li>
-                  ))}
-                </ul>
-              )}
-              {summary.offers.length > 0 && (
-                <section>
-                  <h4>能给</h4>
-                  <ul>
-                    {summary.offers.slice(0, 3).map((offer) => (
-                      <li key={offer}>{offer}</li>
-                    ))}
-                  </ul>
-                </section>
-              )}
-              {summary.seeking && (
-                <section>
-                  <h4>想找</h4>
-                  <p>{summary.seeking}</p>
-                </section>
-              )}
-            </div>
-          )}
-
+          <PersonHeading name={name} photo={photo} person={person} summary={summary} />
+          <ProfileStatus loaded={loaded} />
+          {summary && <PersonSummary summary={summary} />}
           {person.handle && (
             <a className="ev-primary" href={`/p/${encodeURIComponent(person.handle)}`}>
               看完整主页
