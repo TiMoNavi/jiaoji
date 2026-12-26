@@ -3,6 +3,7 @@ import { ACTIVITY_LIMIT, type CreateActivity, type UpdateActivity } from "@jiaoj
 import { AppError } from "@jiaoji/server";
 import { membersOf, moduleOf, parse } from "./states";
 import type { ActivityRuntime } from "./runtime";
+import { appointedState, currentAppointments } from "./judges";
 import { manager } from "./permissions";
 import { change, checkDownstream, find, listRows, lockEvent, wire } from "./store";
 import { activities } from "../db";
@@ -50,6 +51,7 @@ export async function create(
     const config = parse(module.config, input.config ?? module.defaultConfig());
     const links = input.links ?? {};
     wire(module, config, links, existing);
+    const initial = { kind: module.kind, config, state: module.initialState() };
     const [row] = await tx
       .insert(activities)
       .values({
@@ -59,7 +61,7 @@ export async function create(
         title: input.title ?? module.title,
         config,
         links,
-        state: module.initialState(),
+        state: appointedState(initial, members.admissions),
       })
       .returning();
     return row!;
@@ -79,24 +81,27 @@ export async function update(
   const members = await membersOf(runtime, eventId);
   return change(runtime, eventId, actor, members, async (tx) => {
     await lockEvent(tx, eventId);
-    const current = await find(tx, eventId, id, true);
+    const stored = await find(tx, eventId, id, true);
+    const current = currentAppointments(stored, members.admissions);
     const { next, module } = editedActivity(current, input);
     const { links, config } = next;
     const rows = (await listRows(tx, eventId)).map((row) => (row.id === id ? next : row));
     wire(module, config, links, rows);
     checkDownstream(rows);
+    const state = appointedState(next, members.admissions);
     await tx
       .update(activities)
       .set({
         title: next.title,
         open: next.open,
+        ...(next.kind === "contest" ? { state } : {}),
         config,
         links,
         version: next.version,
         updatedAt: clock(),
       })
       .where(eq(activities.id, id));
-    return next;
+    return { ...next, state };
   });
 }
 

@@ -7,6 +7,7 @@ import type { Db } from "@jiaoji/db";
 import {
   CreateComment,
   CreatePost,
+  EventCreate,
   EventEdit,
   POST_IMAGE_BYTES,
   PostKind,
@@ -82,7 +83,7 @@ function registerDraft(
   api.get("/events", async (c) => c.json(await service.mine(await signedIn(c))));
   api.post("/events", async (c) => {
     const userId = await writer(c);
-    return c.json(await service.create(userId, await jsonBody(c, EventEdit)), 201);
+    return c.json(await service.create(userId, await jsonBody(c, EventCreate)), 201);
   });
   // 只返回建议内容，不写数据库；主办方改过、保存了才算数
   api.post("/events/ai-draft", async (c) => {
@@ -121,6 +122,24 @@ function registerConversation(api: Hono, { service, writer }: EventRoutes) {
   });
 }
 
+function registerSetup(api: Hono, { service, signedIn, writer }: EventRoutes) {
+  api.get("/events/:id/setup", async (c) =>
+    c.json(await service.setup(await signedIn(c), uuidParam(c, "id", "活动不存在"))),
+  );
+  api.post("/events/:id/setup/resume", async (c) =>
+    c.json(await service.resume(await writer(c), uuidParam(c, "id", "活动不存在"))),
+  );
+  api.post("/events/:id/duplicate", async (c) => {
+    const userId = await writer(c);
+    const request = z.uuid().optional().safeParse(c.req.query("request_id"));
+    if (!request.success) throw new AppError("validation_failed", "请使用有效的操作编号");
+    return c.json(
+      await service.duplicate(userId, uuidParam(c, "id", "活动不存在"), request.data),
+      201,
+    );
+  });
+}
+
 function registerEvent(api: Hono, { service, signedIn, writer }: EventRoutes) {
   api.get("/events/:id", async (c) =>
     c.json(await service.get(await signedIn(c), uuidParam(c, "id", "活动不存在"))),
@@ -130,10 +149,6 @@ function registerEvent(api: Hono, { service, signedIn, writer }: EventRoutes) {
     return c.json(
       await service.update(userId, uuidParam(c, "id", "活动不存在"), await jsonBody(c, EventEdit)),
     );
-  });
-  api.post("/events/:id/duplicate", async (c) => {
-    const userId = await writer(c);
-    return c.json(await service.duplicate(userId, uuidParam(c, "id", "活动不存在")), 201);
   });
   api.post("/events/:id/end", async (c) => {
     const userId = await writer(c);
@@ -302,6 +317,7 @@ function registerImages(api: Hono, { plaza, signedIn, writer }: EventRoutes) {
 }
 type EventModuleOptions = {
   rosters: Parameters<typeof createEventService>[6];
+  activities?: Parameters<typeof createEventService>[7];
   clock?: () => Date;
   drafter?: EventDrafter;
   objects?: ObjectStore;
@@ -317,6 +333,7 @@ function registerRoutes(routes: EventRoutes): ApiModule {
     registerDraft(api, routes);
     registerConversation(api, routes);
     registerEvent(api, routes);
+    registerSetup(api, routes);
     registerContext(api, routes);
     registerPhaseRoutes(api, routes);
     registerPostQueries(api, routes);
@@ -360,6 +377,7 @@ export function createEventModule(
     signups,
     cards,
     options.rosters,
+    options.activities,
   );
   const plaza = createPlazaService(db, { clock, objects, cards, signups });
   const countDraft = draftCounter(drafts, clock);

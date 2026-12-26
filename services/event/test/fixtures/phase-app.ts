@@ -46,6 +46,8 @@ const signups: EventSignups = {
 };
 
 type EnrollmentOptions = {
+  activities?: Parameters<typeof createEventModule>[3]["activities"];
+  found?: EventSignups["found"];
   rosters?: Parameters<typeof createEventModule>[3]["rosters"];
   counts?: EventSignups["counts"];
 };
@@ -53,14 +55,19 @@ type EnrollmentOptions = {
 export function phaseServer(db: Db, clock: () => Date, options: EnrollmentOptions = {}) {
   const module = createEventModule(db, session, origin, {
     clock,
-    signups: { ...signups, counts: options.counts ?? signups.counts },
+    activities: options.activities,
+    signups: {
+      ...signups,
+      found: options.found ?? signups.found,
+      counts: options.counts ?? signups.counts,
+    },
     rosters: options.rosters ?? { enrollment: unexpected },
     conversations: chats,
     cards: async () => new Map(),
   });
   const app = createApp([module.register]).app;
   const call = async (who: string, method: string, path: string, body?: unknown) =>
-    app.request(origin + "/api/events/" + path, {
+    app.request(origin + "/api/events" + (path ? "/" + path : ""), {
       method,
       headers: { origin, "Content-Type": "application/json", "x-person": who },
       body: body === undefined ? undefined : JSON.stringify(body),

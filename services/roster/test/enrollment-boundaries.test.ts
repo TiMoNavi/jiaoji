@@ -20,8 +20,29 @@ beforeAll(async () => {
 }, 60000);
 afterAll(async () => memory?.pg.close());
 
+async function seedPriorClaims() {
+  await memory.pg.exec(`
+   INSERT INTO roster_upgrade_test.entries(event_id,identity_key,status,claimed_by,claimed_at,prefill)
+   SELECT event_id, value, value,
+      CASE WHEN value='awaiting' THEN '1aa2aaa1-0000-4000-8000-111111111111'::uuid ELSE gen_random_uuid() END,
+      '2027-01-01T01:02:03Z','{}'
+   FROM roster_upgrade_test.rosters CROSS JOIN (values ('awaiting'), ('claimed')) as rows(value)
+ `);
+}
+async function verifyPriorClaims() {
+  const migrated = await memory.pg.query(`
+    SELECT e.status, e.claimed_by IS NULL AS released, e.claimed_at IS NULL AS cleared,
+           COALESCE(a.user_id='1aa2aaa1-0000-4000-8000-111111111111',false) AS pending, a.submitted_at='2027-01-01T01:02:03Z' AS original_time
+    FROM roster_upgrade_test.entries e LEFT JOIN roster_upgrade_test.student_applications a
+       ON e.event_id=a.event_id AND e.id=a.entry_id ORDER BY e.identity_key`);
+  expect(migrated.rows).toEqual([
+    { status: "unclaimed", released: true, cleared: true, pending: true, original_time: true },
+    { status: "claimed", released: false, cleared: false, pending: false, original_time: null },
+  ]);
+}
+
 it("0001 前导入的名单升级后仍然直通，并保留原来的核验方式", async () => {
-  // 仅隔离内存库中的模式名，执行原始三份 SQL，不受同一次测试其他名单影响。
+  // 仅隔离内存库中的模式名，执行原始四份 SQL，不受同一次测试其他名单影响。
   const migration = async (name: string) => {
     const source = await readFile(new URL("../migrations/" + name, import.meta.url), "utf8");
     await memory.pg.exec(source.replaceAll('"roster"', '"roster_upgrade_test"'));
@@ -31,6 +52,9 @@ it("0001 前导入的名单升级后仍然直通，并保留原来的核验方�
  values (gen_random_uuid(),'["student_code"]',gen_random_uuid())`);
   await migration("0001_roster_admits.sql");
   await migration("0002_claim_reservations.sql");
+  await seedPriorClaims();
+  await migration("0003_student_applications.sql");
+  await verifyPriorClaims();
   expect(
     (await memory.pg.query("select * from roster_upgrade_test.claim_reservations")).rows,
   ).toEqual([]);
@@ -77,7 +101,7 @@ it("同一条人工审批并发通过时只处理一次，另一份确认会提�
   await importRows(upload(["student"]));
   await service.claim(visitor, claimStudent);
   const entry = (await overview()).entries[0]!;
-  const approve = () => service.approve(host, event.id, entry.id);
+  const approve = () => service.approve(host, event.id, entry.applications[0]!.id);
   const results = await Promise.allSettled([approve(), approve()]);
   expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
   expect(results.find((result) => result.status === "rejected")).toMatchObject({
@@ -91,7 +115,7 @@ it("人工核对后报名失败回到原申请，同一申请可以重新确认"
   await importRows(upload(["student"]));
   await service.claim(visitor, claimStudent);
   const entry = (await overview()).entries[0]!;
-  const approve = () => service.approve(host, event.id, entry.id);
+  const approve = () => service.approve(host, event.id, entry.applications[0]!.id);
   admit.mockRejectedValueOnce(new AppError("unavailable", "报名暂时不可用"));
   await expect(approve()).rejects.toMatchObject({ code: "unavailable" });
   expect(await service.mine(visitor, event.id)).toEqual({ state: "awaiting", prefill: null });

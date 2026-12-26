@@ -1,62 +1,20 @@
 import type { RosterRuntime } from "./runtime";
-import type { RosterImport, RosterMethod, RosterOverview } from "@jiaoji/schema";
-import { manager, record, settings } from "./access";
-import { entries, rosters } from "../db";
-import { asc, eq, ne, sql } from "drizzle-orm";
+import type { RosterImport } from "@jiaoji/schema";
+import { manager } from "./access";
+import {
+  claimReservations,
+  entries,
+  rosters,
+  studentApplications,
+  registrationClearances,
+} from "../db";
+import { and, eq, inArray, ne, notInArray, sql } from "drizzle-orm";
 import { readSheet } from "../sheet";
-import { decode, parse, suggest } from "./columns";
+import { AppError } from "@jiaoji/server";
+import { decode, identifiers, parse, suggest } from "./columns";
 
-import type { Entry, Transaction } from "./types";
+import type { Transaction } from "./types";
 import { changeRoster } from "./settings";
-
-async function claimantNames(identity: RosterRuntime["identity"], rows: Entry[]) {
-  const ids = [...new Set(rows.flatMap((row) => (row.claimedBy ? [row.claimedBy] : [])))];
-  return new Map(
-    (ids.length ? (await identity.cards({ ids })).cards : []).map((card) => [
-      card.id,
-      card.displayName,
-    ]),
-  );
-}
-
-export async function overview(
-  runtime: RosterRuntime,
-  userId: string,
-  eventId: string,
-): Promise<RosterOverview> {
-  const { db, identity } = runtime;
-
-  await manager(runtime, userId, eventId);
-  const [config, rows] = await Promise.all([
-    settings(db, eventId),
-    db.select().from(entries).where(eq(entries.eventId, eventId)).orderBy(asc(entries.id)),
-  ]);
-  const names = await claimantNames(identity, rows);
-  await record(runtime, eventId, userId, "view");
-  return {
-    admits: config?.admits ?? true,
-    methods: (config?.methods ?? []) as RosterMethod[],
-    total: rows.length,
-    claimed: rows.filter((row) => row.status === "claimed").length,
-    awaiting: rows.filter((row) => row.status === "awaiting").length,
-    entries: rows
-      .map((row) => ({
-        id: row.id,
-        name: String(row.prefill.name ?? ""),
-        student_id: row.studentId,
-        phone_tail: row.phoneTail,
-        duties: row.duties,
-        status: row.status,
-        claimant: row.claimedBy ? (names.get(row.claimedBy) ?? "已注销") : null,
-      }))
-      // 要主办方处理的排在前面
-      .sort(
-        (a, b) =>
-          Number(b.status === "awaiting") - Number(a.status === "awaiting") ||
-          a.name.localeCompare(b.name, "zh-CN"),
-      ),
-  };
-}
 
 export async function preview(
   runtime: RosterRuntime,
@@ -84,6 +42,16 @@ async function saveImportSettings(
     ...(input.admits === undefined ? {} : { admits: input.admits }),
   };
   await tx
+    .delete(registrationClearances)
+    .where(
+      and(
+        eq(registrationClearances.eventId, eventId),
+        input.admits === false
+          ? undefined
+          : notInArray(registrationClearances.method, config.methods),
+      ),
+    );
+  await tx
     .insert(rosters)
     .values({ eventId, ...config })
     .onConflictDoUpdate({ target: rosters.eventId, set: config });
@@ -91,15 +59,64 @@ async function saveImportSettings(
 
 type IncomingRows = Awaited<ReturnType<typeof parse>>["good"];
 
-/** 批量写入不重置已发凭据和归属。已认领的行即使再次导入也不改。 */
-async function saveRows(tx: Transaction, eventId: string, rows: IncomingRows) {
+async function checkExisting(tx: Transaction, eventId: string, rows: IncomingRows) {
   const previous = await tx
-    .select({ key: entries.identityKey, status: entries.status })
+    .select({
+      id: entries.id,
+      name: sql<string>`${entries.prefill}->>'name'`,
+      identityKey: entries.identityKey,
+      studentId: entries.studentId,
+      phoneDigest: entries.phoneDigest,
+      emailDigest: entries.emailDigest,
+      status: entries.status,
+    })
     .from(entries)
     .where(eq(entries.eventId, eventId));
-  const existing = new Map(previous.map((row) => [row.key, row.status]));
-  const writable = rows.filter((row) => existing.get(row.identityKey) !== "claimed");
+  const owners = new Map<string, string>();
+  for (const row of previous) {
+    for (const key of identifiers(row)) owners.set(key, row.identityKey);
+  }
+  for (const row of rows) {
+    if (identifiers(row).some((key) => owners.has(key) && owners.get(key) !== row.identityKey))
+      throw new AppError(
+        "conflict",
+        "核验字段与已导入的另一人重复，请核对手机号、邮箱和学号后重导",
+      );
+  }
+  return new Map(previous.map((row) => [row.identityKey, row]));
+}
+
+type Existing = Awaited<ReturnType<typeof checkExisting>>;
+
+// 同一学号可能换人。核验信息已改时，旧链接、核验码和审批操作不能指向新资料。
+async function clearChangedProofs(tx: Transaction, existing: Existing, rows: IncomingRows) {
+  const changed = rows.flatMap((row) => {
+    const prior = existing.get(row.identityKey);
+    if (!prior) return [];
+    const unchanged =
+      prior.name === row.prefill.name &&
+      prior.studentId === row.studentId &&
+      prior.emailDigest === row.emailDigest &&
+      prior.phoneDigest === row.phoneDigest;
+    return unchanged ? [] : [prior.id];
+  });
+  if (!changed.length) return;
+  await tx
+    .update(entries)
+    .set({ codeDigest: null, linkDigest: null })
+    .where(inArray(entries.id, changed));
+  await tx.delete(registrationClearances).where(inArray(registrationClearances.entryId, changed));
+  await tx.delete(studentApplications).where(inArray(studentApplications.entryId, changed));
+  // changeRoster 已挡住所有进行中的确认，这里只剩已过期的旧凭据记录。
+  await tx.delete(claimReservations).where(inArray(claimReservations.entryId, changed));
+}
+
+/** 重复导入不改已认领的行，核验信息相同的行保留原凭据。 */
+async function saveRows(tx: Transaction, eventId: string, rows: IncomingRows) {
+  const existing = await checkExisting(tx, eventId, rows);
+  const writable = rows.filter((row) => existing.get(row.identityKey)?.status !== "claimed");
   if (writable.length) {
+    await clearChangedProofs(tx, existing, writable);
     await tx
       .insert(entries)
       .values(writable.map((row) => ({ eventId, ...row })))

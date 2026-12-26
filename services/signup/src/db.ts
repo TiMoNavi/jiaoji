@@ -11,6 +11,8 @@ export const eventMembers = signupSchema.table(
     /** 活动归 event 服务，这里只记编号 */
     eventId: uuid("event_id").notNull(),
     userId: uuid("user_id").notNull(),
+    /** 仅用于内部核对本次入场。退出或移出后原来的比赛任命失效。 */
+    admissionId: uuid("admission_id").notNull().defaultRandom(),
     role: text("role").notNull().default("member"),
     /** 身份之外的职责（admin、staff、judge、guest）；离开活动时清空 */
     duties: text("duties")
