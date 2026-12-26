@@ -8,6 +8,7 @@ import {
   EVENT_INTERNAL,
   IDENTITY_INTERNAL,
   SIGNUP_INTERNAL,
+  ROSTER_INTERNAL,
   TOOL_INTERNAL,
 } from "@jiaoji/schema";
 import {
@@ -37,6 +38,7 @@ export interface EventServiceOptions {
   identityUrl: string;
   agentUrl: string;
   signupUrl: string;
+  rosterUrl: string;
   token: string;
   callers?: CallerHashes;
   objects?: ObjectStore;
@@ -45,24 +47,33 @@ export interface EventServiceOptions {
   drafts?: Parameters<typeof createEventModule>[3]["drafts"];
 }
 
-function clients({ identityUrl, agentUrl, signupUrl, token, fetch }: EventServiceOptions) {
+function clients({
+  identityUrl,
+  agentUrl,
+  signupUrl,
+  rosterUrl,
+  token,
+  fetch,
+}: EventServiceOptions) {
   const at = (url: string) => ({ url, token, fetch });
   return {
     identity: internalClient("identity", IDENTITY_INTERNAL, at(identityUrl)),
     agent: internalClient("agent", AGENT_INTERNAL, at(agentUrl)),
+    rosters: internalClient("roster", ROSTER_INTERNAL, at(rosterUrl)),
     signups: internalClient("signup", SIGNUP_INTERNAL, at(signupUrl)),
   };
 }
 
 export function createEventServiceApp(options: EventServiceOptions) {
   const { db, origin, objects, drafter } = options;
-  const { identity, agent, signups } = clients(options);
+  const { identity, agent, signups, rosters } = clients(options);
   const cards = cardReader(identity);
   const events = createEventModule(db, remoteSession(identity), origin, {
     drafter,
     objects,
     conversations: remoteConversations(agent),
     signups,
+    rosters,
     cards,
     drafts: options.drafts,
   });
@@ -106,6 +117,7 @@ async function main(env = process.env) {
     identityUrl: required("IDENTITY_SERVICE_URL"),
     agentUrl: required("AGENT_SERVICE_URL"),
     signupUrl: required("SIGNUP_SERVICE_URL"),
+    rosterUrl: required("ROSTER_SERVICE_URL"),
     ...serviceAuth(env, "event"),
     objects: createObjectStoreFromEnv(env),
     drafter: createDrafterFromEnv(env),

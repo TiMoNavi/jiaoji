@@ -1,3 +1,4 @@
+import { inspectEnrollment, verifyEnrollment, type EnrollmentCheck } from "./enrollment";
 import type { EventRow, Transaction } from "./types";
 import { EMPTY_EVENT_INFO, EventInfo, resolveEventSettings, type EventEdit } from "@jiaoji/schema";
 import { checkComplete, checkTimes, toDate } from "./validation";
@@ -53,11 +54,14 @@ export async function save(
   tx: Transaction,
   current: EventRow,
   edit: EventEdit,
+  review?: EnrollmentCheck,
 ) {
   const { clock } = runtime;
 
   const eventId = current.id;
   const patch = eventChanges(current, edit);
+  if (patch.joinPolicy === "roster" && current.joinPolicy !== "roster")
+    verifyEnrollment(current, clock(), review, current.status === "published");
   if (
     current.status === "published" &&
     endedAt(current.info, clock()) &&
@@ -152,8 +156,10 @@ export async function update(
   const { signups, db } = runtime;
 
   await requireManager(signups, userId, eventId);
+  const review =
+    edit.join_policy === "roster" ? await inspectEnrollment(runtime, eventId, "switch") : undefined;
   const row = await db.transaction(async (tx) =>
-    save(runtime, tx, await lockedRow(tx, eventId), edit),
+    save(runtime, tx, await lockedRow(tx, eventId), edit, review),
   );
   if (edit.join_policy === "open" && row.status === "published")
     await admitPending(runtime, eventId);

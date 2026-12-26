@@ -31,6 +31,9 @@ export const events = eventSchema.table(
     /** 发布时生成；作废后换新码 */
     inviteCode: text("invite_code").unique(),
     joinPolicy: text("join_policy").notNull().default("open"),
+    /** 结束时保留上次编号，让正在核对旧名单的请求能识别并发修改。 */
+    rosterChange: uuid("roster_change"),
+    rosterChangeUntil: timestamp("roster_change_until", { withTimezone: true }),
     /** 参加者名单给谁看：organizer | members | public（见 @jiaoji/schema 的 PeopleVisibility） */
     peopleVisibility: text("people_visibility").notNull().default("members"),
     /** 主办方暂停了报名：已报名的不受影响，新的人暂时进不来 */
@@ -61,7 +64,7 @@ export const events = eventSchema.table(
       "events_kind_check",
       sql`${t.kind} IN ('hackathon','academic','casual','forum','custom')`,
     ),
-    check("events_join_policy_check", sql`${t.joinPolicy} IN ('open','approval')`),
+    check("events_join_policy_check", sql`${t.joinPolicy} IN ('open','approval','roster')`),
     check(
       "events_people_visibility_check",
       sql`${t.peopleVisibility} IN ('organizer','members','public')`,
