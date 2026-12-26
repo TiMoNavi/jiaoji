@@ -16,7 +16,7 @@ export async function assertRunning(runtime: ActivityRuntime, eventId: string, a
 
 /** 不是本场的人，一律当作活动不存在。要在开事务之前问，别占着连接等别的服务 */
 export async function viewer(
-  runtime: ActivityRuntime,
+  runtime: Pick<ActivityRuntime, "signups">,
   eventId: string,
   userId: string,
 ): Promise<Viewer> {
@@ -27,7 +27,11 @@ export async function viewer(
   return { userId, ...standing };
 }
 
-export async function manager(runtime: ActivityRuntime, eventId: string, userId: string) {
+export async function manager(
+  runtime: Pick<ActivityRuntime, "signups">,
+  eventId: string,
+  userId: string,
+) {
   const who = await viewer(runtime, eventId, userId);
   if (who.role !== "organizer") throw new AppError("forbidden", "只有主办方能做这个操作");
   return who;

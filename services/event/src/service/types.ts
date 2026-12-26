@@ -1,6 +1,11 @@
 import type { Db } from "@jiaoji/db";
 import type { events } from "../db";
-import type { InternalApi, ROSTER_INTERNAL, SIGNUP_INTERNAL } from "@jiaoji/schema";
+import type {
+  ACTIVITY_INTERNAL,
+  InternalApi,
+  ROSTER_INTERNAL,
+  SIGNUP_INTERNAL,
+} from "@jiaoji/schema";
 
 export type Transaction = Parameters<Parameters<Db["transaction"]>[0]>[0];
 
@@ -19,5 +24,10 @@ export type EventSignups = Pick<
   | "admitPending"
 >;
 
-export type EventRosters = Pick<InternalApi<typeof ROSTER_INTERNAL>, "enrollment">;
+export type EventRosters = Pick<InternalApi<typeof ROSTER_INTERNAL>, "enrollment"> &
+  Partial<Pick<InternalApi<typeof ROSTER_INTERNAL>, "copyRegistrationForm">>;
+export type EventActivities = Pick<
+  InternalApi<typeof ACTIVITY_INTERNAL>,
+  "applyPreset" | "presetStatus" | "copyConfiguration"
+>;
 export type Counts = { active: number; pending: number };
