@@ -1,13 +1,17 @@
-/** 三个 Next 进程各自构建，对外只需访问应用端口。 */
+/** 各个 Next 进程独立构建，对外只需访问应用端口。 */
 import { spawn } from "node:child_process";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 
 const mode = process.argv[2];
 if (!["dev", "start"].includes(mode)) throw new Error("请选择 dev 或 start");
+const previews =
+  mode === "dev" &&
+  process.env.NODE_ENV !== "production" &&
+  process.env.JIAOJI_ENABLE_PREVIEW === "1";
 const zones = [
   ["site", process.env.SITE_PORT ?? "3101"],
-  ["devtools", process.env.DEVTOOLS_PORT ?? "3102"],
+  ...(previews ? [["devtools", process.env.DEVTOOLS_PORT ?? "3102"]] : []),
   ["app", process.env.APP_PORT ?? "3000"],
 ];
 const children = [];

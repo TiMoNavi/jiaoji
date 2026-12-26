@@ -12,6 +12,7 @@ $env:SITE_ORIGIN = 'http://127.0.0.1:14772'
 $env:APP_PORT = "14772"
 $env:SITE_PORT = "14773"
 $env:DEVTOOLS_PORT = "14774"
+$env:JIAOJI_ENABLE_PREVIEW = "1"
 pnpm --filter @jiaoji/web dev
 ```
 
@@ -39,6 +40,17 @@ node apps/app/test/pages/previews.mjs
 
 ## 分站核对
 
-外部只用一个入口。`pnpm --filter @jiaoji/web dev` 在本机拉起三个进程，默认登录应用 3000、公开站 3101、预览 3102。上面的端口供浏览器测试独占。`zones.mjs` 会带着虚构的成员会话和访客会话打开同一个邀请地址，检查工作台资源、现场、个人主页与退出后的结果。`previews.mjs` 只点纯虚构人物和通用组件两页。
+外部只用一个入口。`pnpm --filter @jiaoji/web dev` 默认只启动登录应用 3000 和公开站 3101。开发时显式设 `JIAOJI_ENABLE_PREVIEW=1` 才额外启动预览 3102。上面的端口供浏览器测试独占。`zones.mjs` 会带着虚构的成员会话和访客会话打开同一个邀请地址，检查工作台资源、现场、个人主页与退出后的结果。`previews.mjs` 只点纯虚构人物和通用组件两页。
 
 按相同的四个地址设置（`API_ORIGIN`、`APP_PORT`、`SITE_PORT` 和 `DEVTOOLS_PORT`），分别执行 `pnpm --filter @jiaoji/site build`、`pnpm --filter @jiaoji/web build` 和 `pnpm --filter @jiaoji/devtools build` 后可运行 `node apps/app/test/pages/routes.mjs` 核对三份正式构建的入口。`SITE_ORIGIN` 始终是对外分享用的地址。
+
+## 正式构建的预览隔离
+
+即使构建和启动时误设 `JIAOJI_ENABLE_PREVIEW=1`，`pnpm --filter @jiaoji/web start` 也只启动两个产品站点。按上一节完成三个构建后，在仓库根目录执行下面的测试。
+
+```powershell
+pnpm --filter @jiaoji/web test --maxWorkers=1
+node apps/app/test/pages/production.mjs
+```
+
+第一条包含开发与正式开关的 7 种组合。第二条先核对路由、转发和构建产物中的样例标记，再在进程内把请求送给正式构建。它不监听端口。测试用访客、模拟成员与模拟管理员的会话头，覆盖 `/dev`、七个页面、媒体与静态资源的 HTML 和组件数据请求。三个站点各 60 次必须全部返回 404，且登录和条款页各返回一次 200。测试核对的是路由在鉴权前已关闭，不连接真实账号服务。升级 Next 后应同步检查测试用的请求与响应适配器。
