@@ -130,8 +130,13 @@ function dependenciesFor(joinPolicy: JoinPolicy) {
   return { dependencies, event, events, advance, signups, saveOnboarding, states, admit };
 }
 
-export function enrollmentFixture(db: Db, joinPolicy: JoinPolicy = "open") {
+export function enrollmentFixture(
+  db: Db,
+  joinPolicy: JoinPolicy = "open",
+  identityOverrides: Partial<RosterDeps["identity"]> = {},
+) {
   const { dependencies, ...fixture } = dependenciesFor(joinPolicy);
+  dependencies.identity = { ...dependencies.identity, ...identityOverrides };
   const { event } = fixture;
   const service = createRosterService(db, dependencies);
   const peer = createRosterService(db, dependencies);

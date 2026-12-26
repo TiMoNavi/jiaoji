@@ -66,6 +66,24 @@ export const claimReservations = rosterSchema.table(
   (table) => [uniqueIndex("claim_reservations_user_idx").on(table.eventId, table.userId)],
 );
 
+/** 仅凭学号只记录申请。未匹配的只记提交状态，不保存所填学号。 */
+export const studentApplications = rosterSchema.table(
+  "student_applications",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    eventId: uuid("event_id")
+      .notNull()
+      .references(() => rosters.eventId, { onDelete: "cascade" }),
+    entryId: uuid("entry_id").references(() => entries.id, { onDelete: "cascade" }),
+    userId: uuid("user_id").notNull(),
+    submittedAt: timestamp("submitted_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("student_applications_entry_user_idx").on(table.entryId, table.userId),
+    index("student_applications_event_user_idx").on(table.eventId, table.userId),
+  ],
+);
+
 /** 主办方看过、导出过名单的记录 */
 export const accessLog = rosterSchema.table("access_log", {
   id: uuid("id").primaryKey().defaultRandom(),

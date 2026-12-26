@@ -1,7 +1,9 @@
 import { createRosterRuntime, type RosterRuntime } from "./runtime";
 import { configure } from "./settings";
-import { importRoster, overview, preview } from "./importing";
-import { approve, credentials, destroy, reject } from "./credentials";
+import { importRoster, preview } from "./importing";
+import { overview } from "./overview";
+import { approve, reject } from "./applications";
+import { credentials, destroy } from "./credentials";
 import { claim, confirm, lookup, mine, sweep } from "./claim";
 import type { Db } from "@jiaoji/db";
 import type { RosterDeps } from "./types";

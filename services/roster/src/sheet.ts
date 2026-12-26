@@ -35,6 +35,7 @@ export function parseCsv(text: string): string[][] {
       cell = "";
     } else cell += char;
   }
+  if (quoted) bad("CSV 的引号未闭合，请检查表格后再导入");
   if (cell !== "" || row.length) rows.push([...row, cell]);
   return rows;
 }
@@ -121,6 +122,13 @@ function parseXlsx(bytes: Buffer): string[][] {
   return rows;
 }
 
+function validateColumns(columns: string[], rows: string[][]) {
+  const names = columns.filter(Boolean);
+  if (new Set(names).size !== names.length) bad("列名重复，请把每一列改为不同的名称后再导入");
+  if (rows.some((row) => row.some((value, index) => value && !columns[index])))
+    bad("有数据的列缺少列名，请补齐第一行后再导入");
+}
+
 /** 第一行是列名；空行丢掉 */
 export function readSheet(filename: string, bytes: Buffer) {
   const extension = filename.toLowerCase().split(".").pop();
@@ -131,5 +139,6 @@ export function readSheet(filename: string, bytes: Buffer) {
   const rows = rest.filter((row) => row.some(Boolean));
   if (!header.some(Boolean) || !rows.length) bad("表里没有数据");
   if (rows.length > ROSTER_MAX_ROWS) bad(`一次最多导入 ${ROSTER_MAX_ROWS} 行`);
+  validateColumns(header, rows);
   return { columns: header, rows };
 }
