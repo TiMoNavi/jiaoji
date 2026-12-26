@@ -4,13 +4,15 @@
 
 - **办活动**。从建场、邀请、报名和名单，到日程、签到、组队、项目看板、比赛、打卡、抽奖、广场和复盘。取得资格后先入场，需审批时等通过。
 - **我的画像**。活动里最主要的板块。AI 先请本人交资料，再聊几轮、交照片，主页边聊边成形。本人发布后可用于推荐、个人主页和同设计的分享长图，下一场沿用。
-- **推荐**。只对已发布画像的人开放。告诉你此刻谁能帮上忙、互补在哪，点头像或卡片看完整主页。对方的需要为私密时，只说他能帮你什么。
+- **帮我找人**。这是 AI 推荐的入口。发布画像后，按当前阶段找队友、找人帮忙或认识作品作者。点头像或卡片看完整的个人说明书。对方的需要为私密时，只说他能帮你什么。
 
-## 停点 1 修订 · 2026-12-26
+## 停点 1 第二轮修订 · 2026-12-26
 
-[产品定义与打开方法](docs/product/README.md#怎样试走) · [五场活动](docs/product/scenarios.md) · [20 对互补样例](docs/product/pairs.md) · [十项批复](docs/product/questions.md) · [开发与验收](docs/product/plan.md) · [进度和检查结果](docs/progress.md)
+[第二轮批复](docs/reviews/stop-1.md) · [打开线框](docs/product/README.md#怎样试走) · [逐段主线](docs/product/scenarios.md#phase-walk) · [八格状态](docs/product/mechanisms.md#slots) · [七项缺口](docs/product/plan.md#review-gaps) · [20 对互补样例](docs/product/pairs.md) · [待确认的两件事](docs/product/questions.md#age) · [检查结果](docs/progress.md)
 
-本地用浏览器打开 `docs/product/wireframes/index.html`。先从活动首页点签到，再点推荐。发布示例画像后可看完整主页、下载 PNG、模拟未登录访客和跨场沿用。全部采用虚构资料，刷新后清空。停点 1 退修后仍等仓库主人复核，阶段 2 尚未开始。
+在本地用浏览器打开 `docs/product/wireframes/index.html`，选“河岸创作夜”的活动主页。点海报下的五个阶段，核对主线、八格状态、两条通知和当前环节。再换到学院活动、会议、论坛、休闲局或自定义示例。手机从上往下看，电脑能在右边同时看见通知和日程。
+
+点“帮我找人”，用虚构资料确认发布，回到原入口。点推荐卡头像，和本人的主页、访客页、下载长图对照。不想填表可直接看[个人说明书样张](docs/product/wireframes/index.html#manual/owner)。刷新清空本地输入。原[合并请求 #54](https://github.com/TiMoNavi/jiaoji/pull/54)等待产品方确认，阶段 2 尚未开始。
 
 以上是目标体验。现有应用仍可能把无画像用户送去访谈，当前导出仍是 1280×720 简卡。修订只改方案和离线线框。真实登录、真实模型、整套容器启动和并发仍待验证。详见[全局与交接](docs/handoff.md)。
 
