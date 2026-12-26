@@ -11,7 +11,8 @@ function record(name, directory, script, env) {
 }
 
 equal(startServices({ issuer: "test" }, record), "contact");
-equal(launches.size, 17);
+equal(launches.size, 18);
+equal(ports.notify, 24116);
 equal(ports.onboarding, 24113);
 if (process.argv.includes("move")) {
   equal(ports.core, 19400);
@@ -30,6 +31,7 @@ for (const [name, { directory, script, env }] of launches) {
   ok(env.SERVICE_TOKEN === tokens[name === "core" ? "api" : name]);
   equal(env.ONBOARDING_SERVICE_URL, "http://127.0.0.1:24113");
   equal(env.EVENT_CONSUMERS_ENABLED, "1");
+  equal(env.NOTIFY_SERVICE_URL, "http://127.0.0.1:24116");
   if (serviceNames.includes(name)) {
     const db = new URL(env.DATABASE_URL);
     equal(db.pathname, split ? "/test_e2e_" + name : "/test_e2e");
@@ -39,6 +41,7 @@ for (const [name, { directory, script, env }] of launches) {
 }
 const gateway = launches.get("gateway").env;
 equal(gateway.UPSTREAM_ONBOARDING, "http://127.0.0.1:24113");
+equal(gateway.UPSTREAM_NOTIFY, "http://127.0.0.1:24116");
 const worker = launches.get("worker").env;
 const relayUrls = ["core", ...serviceNames].map((name) => name + "=" + databaseOf(name)).join(",");
 ok(split ? worker.OUTBOX_DATABASES === relayUrls : !worker.OUTBOX_DATABASES);

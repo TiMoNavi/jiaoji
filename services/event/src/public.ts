@@ -1,3 +1,4 @@
+import type { createPlazaService } from "./plaza";
 import type { createEventService } from "./service";
 /** event 对其他模块开放的读接口（13 第 4 节）。其他模块不直接查它的表。 */
 import type { EVENT_INTERNAL, InternalApi } from "@jiaoji/schema";
@@ -6,6 +7,7 @@ import {
   eventPostComments,
   eventPostImages,
   eventPostLikes,
+  eventPostReports,
   eventPosts,
   events,
 } from "./db";
@@ -36,6 +38,12 @@ export async function eraseEventContent(
   await db
     .delete(eventPostImages)
     .where(or(eq(eventPostImages.uploaderId, userId), inArray(eventPostImages.postId, posts)));
+  // 隐藏状态保存在帖子本身。注销后不再保留举报人或处理人身份。
+  await db.delete(eventPostReports).where(eq(eventPostReports.reporterId, userId));
+  await db
+    .update(eventPostReports)
+    .set({ decidedBy: null, decisionId: null })
+    .where(eq(eventPostReports.decidedBy, userId));
   await db.delete(eventPostLikes).where(eq(eventPostLikes.userId, userId));
   await db.delete(eventChatEdits).where(eq(eventChatEdits.userId, userId));
   await db.delete(eventPostComments).where(eq(eventPostComments.authorId, userId));
@@ -49,8 +57,12 @@ export async function eraseEventContent(
 
 export function createEventApi(
   service: ReturnType<typeof createEventService>,
+  plaza?: Pick<ReturnType<typeof createPlazaService>, "notificationAvailable">,
 ): InternalApi<typeof EVENT_INTERNAL> {
   return {
+    notificationTarget: async (input) => ({
+      available: plaza ? await plaza.notificationAvailable(input) : false,
+    }),
     beginJoin: ({ invite_code }) => service.beginJoin(invite_code),
     finishJoin: ({ token }) => service.finishJoin(token),
     beginRosterChange: ({ event_id }) => service.beginRosterChange(event_id),

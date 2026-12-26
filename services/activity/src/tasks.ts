@@ -1,5 +1,5 @@
 /**
- * 打卡任务：主办方发任务，参与者完成后集章。完成方式三种：本人点完成、输入现场公布的口令、主办方确认。
+ * 打卡任务：主办方发任务，参与者完成后集章。完成方式三种：本人点完成、输入现场公布的口令、现场人员确认。
  * 口令由模块密钥算出来，不放在配置里（配置本场成员都看得到）。
  */
 import { TasksConfig, Uuid, type TaskItem, type TasksData } from "@jiaoji/schema";
@@ -7,12 +7,18 @@ import { AppError } from "@jiaoji/server";
 import { createHmac, randomBytes } from "node:crypto";
 import { z } from "zod";
 import type { ActivityModule, ModuleContext } from "./framework";
-import { assertBefore, rejectContacts } from "./text";
+import { rejectContacts } from "./text";
+
+interface Completion {
+  at: string;
+  verify: TaskItem["verify"];
+  admissionId?: string;
+}
 
 interface State {
   secret: string;
-  /** 成员 → 任务 → 完成时间 */
-  done: Record<string, Record<string, string>>;
+  /** 旧记录只有完成时间，新记录绑定当次入场和验证方式。 */
+  done: Record<string, Record<string, string | Completion>>;
 }
 
 /** 去掉了容易看混的 0 O 1 I L */
@@ -29,14 +35,69 @@ function taskOf(config: TasksConfig, id: string): TaskItem {
   return task;
 }
 
-/** 删掉了的任务不再计数 */
-const doneOf = (config: TasksConfig, state: State, userId: string) =>
-  config.tasks.filter((task) => state.done[userId]?.[task.id]).map((task) => task.id);
+type Context = ModuleContext<TasksConfig, State>;
 
-function record(state: State, userId: string, taskId: string, at: string | null): State {
-  const { [taskId]: _old, ...rest } = state.done[userId] ?? {};
-  const mine = at ? { ...rest, [taskId]: at } : rest;
-  return { ...state, done: { ...state.done, [userId]: mine } };
+function completed({ config, state, admissions }: Context, userId: string): Record<string, string> {
+  const done: Record<string, string> = {};
+  for (const task of config.tasks) {
+    const record = state.done[userId]?.[task.id];
+    if (!record) continue;
+    if (typeof record === "string") {
+      done[task.id] = record;
+      continue;
+    }
+    if (record.verify !== task.verify) continue;
+    if (record.admissionId && record.admissionId !== admissions.get(userId)) continue;
+    done[task.id] = record.at;
+  }
+  return done;
+}
+
+function record(
+  { state, now, admissions }: Context,
+  userId: string,
+  task: TaskItem,
+  finished: boolean,
+): State {
+  const entries = { ...state.done[userId] };
+  if (finished) {
+    entries[task.id] = {
+      at: now.toISOString(),
+      verify: task.verify,
+      admissionId: admissions.get(userId),
+    };
+  } else {
+    delete entries[task.id];
+  }
+  const done = { ...state.done };
+  if (Object.keys(entries).length) done[userId] = entries;
+  else delete done[userId];
+  return { ...state, done };
+}
+
+function ended({ config, now }: Context) {
+  return config.closes_at !== null && Date.parse(config.closes_at) <= now.getTime();
+}
+
+function assertOpen(context: Context) {
+  if (!context.open) throw new AppError("conflict", "打卡已关闭，请联系主办方");
+  if (ended(context)) throw new AppError("conflict", "打卡已截止，需要补录请联系主办方");
+}
+
+async function requireMember(context: Context, userId: string) {
+  if ((await context.members()).get(userId) !== "member") {
+    throw new AppError("not_found", "这位成员不在活动中");
+  }
+  if (!context.admissions.has(userId)) {
+    throw new AppError("conflict", "暂时无法核对入场记录，请刷新后再试");
+  }
+}
+
+function activeProgress(context: Context, people: ReadonlyMap<string, string>) {
+  return Object.keys(context.state.done)
+    .filter((userId) => people.get(userId) === "member")
+    .map((userId) => ({ user_id: userId, done: Object.keys(completed(context, userId)) }))
+    .filter((item) => item.done.length > 0);
 }
 
 const complete = z.object({ task_id: Uuid, code: z.string().trim().max(12).optional() });
@@ -57,48 +118,64 @@ export const tasks: ActivityModule<TasksConfig, State> = {
     }
     rejectContacts(...config.tasks.flatMap((task) => [task.title, task.description]));
   },
+  onEdit({ state, before, after }) {
+    // 旧版只存完成时间。任务改验证方式或移除前，记住原方式，避免旧打卡充当新凭据。
+    const next = new Map(after.config.tasks.map(({ id, verify }) => [id, verify]));
+    const changed = before.config.tasks.filter(({ id, verify }) => verify !== next.get(id));
+    if (!changed.length) return { state };
+    const done = { ...state.done };
+    for (const [userId, entries] of Object.entries(state.done)) {
+      const updated = { ...entries };
+      for (const { id, verify } of changed) {
+        const at = entries[id];
+        if (typeof at === "string") updated[id] = { at, verify };
+      }
+      done[userId] = updated;
+    }
+    return { state: { ...state, done } };
+  },
   actions: {
     complete: {
       input: complete,
       roles: ["member"],
-      apply(
-        { state, config, actor, now }: ModuleContext<TasksConfig, State>,
-        { task_id, code }: z.infer<typeof complete>,
-      ) {
-        const task = taskOf(config, task_id);
-        if (state.done[actor.userId]?.[task_id]) return state;
-        assertBefore(config.closes_at, now, "打卡");
-        if (task.verify === "organizer") {
-          throw new AppError("forbidden", "这个任务要找主办方确认");
+      afterEnd: false,
+      async apply(context: Context, { task_id, code }: z.infer<typeof complete>) {
+        const task = taskOf(context.config, task_id);
+        const { userId } = context.actor;
+        assertOpen(context);
+        await requireMember(context, userId);
+        if (task.verify === "organizer")
+          throw new AppError("forbidden", "请找现场人员确认这个任务");
+        if (completed(context, userId)[task_id]) return context.state;
+        if (
+          task.verify === "code" &&
+          code?.toUpperCase() !== codeOf(context.state.secret, task_id)
+        ) {
+          throw new AppError("validation_failed", "口令不对，请核对现场口令");
         }
-        if (task.verify === "code" && code?.toUpperCase() !== codeOf(state.secret, task_id)) {
-          throw new AppError("validation_failed", "口令不对");
-        }
-        return record(state, actor.userId, task_id, now.toISOString());
+        return record(context, userId, task, true);
       },
     },
     mark: {
       input: mark,
       roles: ["organizer"],
       onsite: true,
-      async apply(
-        { state, config, now, members }: ModuleContext<TasksConfig, State>,
-        input: z.infer<typeof mark>,
-      ) {
-        taskOf(config, input.task_id);
-        if (Boolean(state.done[input.user_id]?.[input.task_id]) === input.done) return state;
-        if (input.done && (await members()).get(input.user_id) !== "member") {
-          throw new AppError("not_found", "这位成员不在活动中");
-        }
-        const at = input.done ? now.toISOString() : null;
-        return record(state, input.user_id, input.task_id, at);
+      async apply(context: Context, { user_id, task_id, done }: z.infer<typeof mark>) {
+        const task = taskOf(context.config, task_id);
+        if (context.actor.role !== "organizer") assertOpen(context);
+        if (context.actor.userId === user_id)
+          throw new AppError("forbidden", "请其他现场人员确认你的任务");
+        await requireMember(context, user_id);
+        if (Boolean(completed(context, user_id)[task_id]) === done) return context.state;
+        return record(context, user_id, task, done);
       },
     },
   },
-  async report({ state, config, members, names }) {
+  async report(context) {
+    const { config, members, names } = context;
     const people = [...(await members())].filter(([, role]) => role === "member");
     const rows = people
-      .map(([id]) => ({ id, done: doneOf(config, state, id).length }))
+      .map(([id]) => ({ id, done: Object.keys(completed(context, id)).length }))
       .filter((row) => row.done > 0)
       .sort((a, b) => b.done - a.done);
     const cards = await names(rows.map((row) => row.id));
@@ -114,34 +191,29 @@ export const tasks: ActivityModule<TasksConfig, State> = {
       },
     };
   },
-  async view({ state, config, actor, members, names }): Promise<TasksData> {
-    const mine = { done: state.done[actor.userId] ?? {} };
+  async view(context): Promise<TasksData> {
+    const { state, config, actor, names, members } = context;
+    const mine = { done: completed(context, actor.userId) };
     if (!actor.onsite) return mine;
-    const present = await members();
-    const active = Object.keys(state.done).filter(
-      (userId) => present.get(userId) === "member" && doneOf(config, state, userId).length,
-    );
-    const cards = await names(active);
+    const progress = activeProgress(context, await members());
+    const cards = await names(progress.map((row) => row.user_id));
+    const codeTasks = config.tasks.filter((task) => task.verify === "code");
     return {
       ...mine,
-      codes: Object.fromEntries(
-        config.tasks
-          .filter((task) => task.verify === "code")
-          .map((task) => [task.id, codeOf(state.secret, task.id)]),
-      ),
-      progress: active.map((userId) => ({
-        user_id: userId,
-        name: cards.get(userId) ?? "已注销",
-        done: doneOf(config, state, userId),
-      })),
+      ...(context.open && !ended(context)
+        ? {
+            codes: Object.fromEntries(
+              codeTasks.map((task) => [task.id, codeOf(state.secret, task.id)]),
+            ),
+          }
+        : {}),
+      progress: progress.map((row) => ({ ...row, name: cards.get(row.user_id) ?? "已注销" })),
     };
   },
   provide: {
-    async completions({ state, config }) {
-      return Object.keys(state.done).map((userId) => ({
-        user_id: userId,
-        done: doneOf(config, state, userId).length,
-      }));
+    async completions(context) {
+      const progress = activeProgress(context, await context.members());
+      return progress.map(({ user_id, done }) => ({ user_id, done: done.length }));
     },
   },
   forget(state, userId) {

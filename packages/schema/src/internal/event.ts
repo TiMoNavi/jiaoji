@@ -5,6 +5,7 @@ import { EventStatus, JoinPolicy, OwnedEvent, PublicEvent } from "../event";
 import { EventContext } from "../lens";
 import { ActivityOrganizerOutput } from "../mcp/activity";
 import { method, query } from "./common";
+import { NOTIFICATION_TARGET } from "./notify";
 
 /** 报名服务判断能不能报名、名额和截止时间时要看的几项 */
 export const EventGate = z.object({
@@ -35,6 +36,8 @@ const RosterEvent = z.object({
 export type RosterEvent = z.infer<typeof RosterEvent>;
 
 export const EVENT_INTERNAL = {
+  /** 核实公告、广场举报处理结果对收件人是否仍可见。 */
+  notificationTarget: NOTIFICATION_TARGET,
   /** 报名服务用最新的活动设置处理一次申请。变更规则时须重查途中完成的申请。 */
   beginJoin: method(
     z.object({ invite_code: z.string().max(20) }),

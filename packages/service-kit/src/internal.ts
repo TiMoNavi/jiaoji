@@ -43,13 +43,22 @@ export function serviceAuth(
   return { token: `${self}.${secret}`, callers };
 }
 
-export type Verify = (authorization: string) => boolean;
+export type Verify = (authorization: string, method?: string) => boolean;
 
 function equal(left: string, right: string) {
   const a = Buffer.from(left);
   const b = Buffer.from(right);
   return a.length === b.length && timingSafeEqual(a, b);
 }
+
+// 站内提醒只需要收件人和目标是否仍可用，不能借它取得联系渠道或执行审批。
+const noticeMethods: Partial<Record<ServiceName, readonly string[]>> = {
+  identity: ["authenticate", "cards", "isDeleting"],
+  signup: ["activeMembers", "membership"],
+  event: ["gates", "context", "notificationTarget"],
+  activity: ["notificationTarget"],
+  contact: ["notificationTarget"],
+};
 
 /** 这个服务的业务接口或工具接口接受谁 */
 export function internalGuard(
@@ -59,9 +68,10 @@ export function internalGuard(
 ): string | Verify {
   if (!callers) return token;
   const allowed: string[] = allowedCallers(self, kind);
-  return (authorization) => {
+  return (authorization, method) => {
     const [, name, secret] = /^Bearer ([a-z]+)\.(.+)$/.exec(authorization) ?? [];
     if (!name || !secret || !allowed.includes(name) || !callers[name]) return false;
+    if (name === "notify" && (!method || !noticeMethods[self]?.includes(method))) return false;
     return equal(createHash("sha256").update(secret).digest("hex"), callers[name]);
   };
 }
@@ -75,7 +85,7 @@ export function internalHandler<C extends InternalContract>(
   const authorized: Verify =
     typeof auth === "string" ? (header) => equal(header, `Bearer ${auth}`) : auth;
   return async (name: string, request: Request): Promise<Response> => {
-    if (!authorized(request.headers.get("authorization") ?? "")) {
+    if (!authorized(request.headers.get("authorization") ?? "", name)) {
       return Response.json({ error: "未授权" }, { status: 401 });
     }
     if (!Object.hasOwn(contract, name)) {

@@ -52,7 +52,7 @@ export function createContactService(options: ContactServiceOptions) {
   ]);
   const internal = internalHandler(
     CONTACT_INTERNAL,
-    createContactApi(db, contactKey),
+    createContactApi(db, contactKey, { identity, signups }),
     internalGuard("contact", "api", options),
   );
   app.post("/internal/contact/:method", (c) => internal(c.req.param("method"), c.req.raw));

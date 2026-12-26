@@ -1,3 +1,5 @@
+import { outbox } from "@jiaoji/db";
+import { outboxMessage } from "@jiaoji/schema";
 import { createFromTemplate } from "../setup/service";
 import type { EventCreate } from "@jiaoji/schema";
 import { inspectEnrollment, verifyEnrollment, type EnrollmentCheck } from "./enrollment";
@@ -54,6 +56,26 @@ function eventChanges(current: EventRow, edit: EventEdit) {
   };
 }
 
+function homeAnnouncementVersion(current: EventRow, announcement?: string) {
+  const changed = announcement !== undefined && current.announcement !== announcement;
+  // 清空也使旧版本失效，避免日后粘回原文时旧通知重新生效。
+  return current.announcementRevision + (changed && current.status === "published" ? 1 : 0);
+}
+
+async function notifyHomeChange(tx: Transaction, current: EventRow, row: EventRow) {
+  if (current.announcementRevision === row.announcementRevision || !row.announcement.trim()) return;
+  await tx.insert(outbox).values(
+    outboxMessage("notification.requested", row.id, {
+      event_id: row.id,
+      kind: "announcement",
+      target_id: row.id,
+      version: row.announcementRevision,
+      occurred_at: row.updatedAt.toISOString(),
+      recipient_ids: "active",
+    }),
+  );
+}
+
 export async function save(
   runtime: EventRuntime,
   tx: Transaction,
@@ -78,10 +100,12 @@ export async function save(
     .update(events)
     .set({
       ...patch,
+      announcementRevision: homeAnnouncementVersion(current, patch.announcement),
       updatedAt: clock(),
     })
     .where(eq(events.id, eventId))
     .returning();
+  await notifyHomeChange(tx, current, row!);
   return alignProfile(tx, current, row!, clock());
 }
 
