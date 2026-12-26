@@ -24,7 +24,7 @@ export const SERVICE_CALLS = {
   identity: ["signup"],
   match: ["activity", "event", "identity", "profile", "signup"],
   material: ["identity"],
-  notify: ["event", "identity", "signup"],
+  notify: ["activity", "contact", "event", "identity", "signup"],
   onboarding: ["identity"],
   profile: ["agent", "contact", "event", "identity", "material", "signup"],
   roster: ["event", "identity", "onboarding", "signup"],

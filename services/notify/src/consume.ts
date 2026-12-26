@@ -1,6 +1,6 @@
 import type { Db } from "@jiaoji/db";
 import type { NotificationRequest } from "@jiaoji/schema";
-import { createConsumer, type EventTx } from "@jiaoji/service-kit";
+import { createConsumer, type ConsumerOptions, type EventTx } from "@jiaoji/service-kit";
 import { eq, isNull, or, sql } from "drizzle-orm";
 import type { Redis } from "ioredis";
 import { now, type NotifySources } from "./access";
@@ -60,8 +60,14 @@ async function stagePhase(
   );
 }
 
-export function createNotifyConsumer(db: Db, redis: Redis, sources: NotifySources) {
+export function createNotifyConsumer(
+  db: Db,
+  redis: Redis,
+  sources: NotifySources,
+  options: Pick<ConsumerOptions, "stream" | "instance" | "retryAfterMs"> = {},
+) {
   return createConsumer({
+    ...options,
     db,
     redis,
     name: "notify-inbox",

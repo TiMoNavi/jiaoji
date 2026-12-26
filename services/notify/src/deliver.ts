@@ -21,7 +21,21 @@ async function audience(job: Job, sources: NotifySources) {
   return selected;
 }
 
+/** 介绍只有一名收件人。消费延迟时，对方可能已处理或撤销，不能再补发旧提醒。 */
+async function stillRelevant(job: Job, sources: NotifySources, userId: string) {
+  const result = await sources.notificationTarget?.({
+    event_id: job.eventId,
+    user_id: userId,
+    target_id: job.targetId,
+    version: job.version,
+    kind: job.kind,
+  });
+  return result?.available === true;
+}
+
 async function recipients(job: Job, sources: NotifySources) {
+  const introduction = job.kind === "introduction" || job.kind === "introduction_result";
+  if (introduction && job.recipientIds?.length !== 1) return [];
   if (job.recipientIds?.length === 0 || !(await published(sources, job.eventId))) return [];
   if (job.kind === "phase" && !(await currentPhase(sources, job))) return [];
   if (job.kind === "approval" && job.targetId !== job.eventId) return [];
@@ -31,7 +45,9 @@ async function recipients(job: Job, sources: NotifySources) {
   const eligible = new Set(
     cards.filter((person) => person.status === "active").map((person) => person.id),
   );
-  return ids.filter((id) => eligible.has(id));
+  const selected = ids.filter((id) => eligible.has(id));
+  if (introduction && selected[0] && !(await stillRelevant(job, sources, selected[0]))) return [];
+  return selected;
 }
 
 function unchanged(job: Job) {

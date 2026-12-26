@@ -1,5 +1,7 @@
 import { createDb, type Db } from "@jiaoji/db";
 import {
+  ACTIVITY_INTERNAL,
+  CONTACT_INTERNAL,
   EVENT_INTERNAL,
   IDENTITY_INTERNAL,
   NOTIFY_INTERNAL,
@@ -18,7 +20,7 @@ import {
 import { Redis } from "ioredis";
 import { createNotifyModule } from "./index";
 import { createNotifyConsumer, notificationPoll } from "./consume";
-import type { NotifySources } from "./service";
+import { targetResolver } from "./targets";
 
 export interface NotifyServiceOptions {
   db: Db;
@@ -26,21 +28,29 @@ export interface NotifyServiceOptions {
   identityUrl: string;
   eventUrl: string;
   signupUrl: string;
+  activityUrl: string;
+  contactUrl: string;
   token: string;
   callers?: CallerHashes;
   clock?: () => Date;
   fetch?: typeof fetch;
-  notificationTarget?: NotifySources["notificationTarget"];
 }
 
 function clients(options: NotifyServiceOptions) {
   const at = (url: string) => ({ url, token: options.token, fetch: options.fetch });
+  const events = internalClient("event", EVENT_INTERNAL, at(options.eventUrl));
+  const activities = internalClient("activity", ACTIVITY_INTERNAL, at(options.activityUrl));
+  const contacts = internalClient("contact", CONTACT_INTERNAL, at(options.contactUrl));
   return {
     identity: internalClient("identity", IDENTITY_INTERNAL, at(options.identityUrl)),
-    events: internalClient("event", EVENT_INTERNAL, at(options.eventUrl)),
+    events,
     signups: internalClient("signup", SIGNUP_INTERNAL, at(options.signupUrl)),
     clock: options.clock,
-    notificationTarget: options.notificationTarget,
+    notificationTarget: targetResolver({
+      event: events.notificationTarget,
+      activity: activities.notificationTarget,
+      contact: contacts.notificationTarget,
+    }),
   };
 }
 
@@ -70,6 +80,8 @@ async function main(env = process.env) {
     identityUrl: required("IDENTITY_SERVICE_URL"),
     eventUrl: required("EVENT_SERVICE_URL"),
     signupUrl: required("SIGNUP_SERVICE_URL"),
+    activityUrl: required("ACTIVITY_SERVICE_URL"),
+    contactUrl: required("CONTACT_SERVICE_URL"),
     ...serviceAuth(env, "notify"),
   };
   const { app, service, sources } = assemble(options);
