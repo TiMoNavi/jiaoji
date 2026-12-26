@@ -4,6 +4,18 @@
 - 状态：进行中
 - 产品方最近一次答复原话：尚未收到本轮停点答复。2026-12-25 的方向与协作约定见 [D68、D69](design/10-decisions.md)。
 
+## 2026-12-26 · 本机启动和验证基线 · `codex/p1-baseline`
+
+- Node 24.22.1、pnpm 10.34.9。`pnpm install --frozen-lockfile` 首次下载停在 678 / 679，按锁文件校验 Windows SWC 包后，`pnpm install --offline --frozen-lockfile` 在原检出耗时 81.0 秒。随后在原目录补齐同一锁定包并验证载入。独立 LF 副本离线安装耗时 66.8 秒，直接验证 SWC 可载入。没有改变依赖或锁文件。
+- `pnpm check` 首轮 98.6 秒退出 1，生成文件逐字比对遇到 CRLF，schema 包 29 通过、1 失败，整套提前停止。另建同一提交的干净 LF 检出，使用独立 Redis、`VITEST_MAX_WORKERS=1`、`TURBO_CONCURRENCY=2`、`TURBO_ENV_MODE=loose` 重跑。552.1 秒退出 0，37/37 任务成功，0 缓存，66 个测试文件，944 项通过、0 失败、13 跳过。
+- `pnpm --filter @jiaoji/api exec vitest run test/service-wiring.test.ts test/match-exposure.test.ts --reporter=verbose --maxWorkers=1` 复核 15.1 秒，75 通过、13 原有条件跳过。13 项全是 [service-wiring](../apps/api/test/service-wiring.test.ts) 按服务是否有表、网关路径、内部接口或工具决定的组合。Redis 两项都跑了。未改断言。
+- `pnpm db:check` 原生 Windows 4.2 秒退出 1，无法启动无扩展名的 drizzle-kit。用仓库外的 Node 启动适配直接运行同版本工具入口，32.5 秒退出 0，公共部分及 12 个有表服务均报告 `No schema changes`。
+- `pnpm e2e` 连接独立 PostgreSQL 17.12（citext、pgvector 0.8.1）及 Redis 8.12.2。原命令 2.5 秒在启动迁移时失败，第一次适配 113.8 秒等不到材料服务。原因包括无扩展名的 tsx、Windows 入口路径分隔符、进程组退出方式和一个已占用端口。仅在本机临时启动器中改用 Node 加载同版 tsx、标准化入口路径、按本次子进程退出、把 onboarding 改到空闲端口。未改仓库脚本、业务代码或断言。
+- 按上述适配重跑 `pnpm e2e`，单库 36.7 秒，`E2E_SPLIT_DATABASES=1` 分库 132.2 秒，各 17/17 步通过，均输出“联调通过”。登录是模拟的。覆盖注册、活动、组队、名单、统计、联系方式、注销和停服务后的降级等；没有验证真实存储、病毒扫描、升级已有数据、并发或真实 AI。
+- `sh scripts/smoke-compose.sh` 运行前已在内存中备份配置，0.9 秒退出 127，`docker: command not found`，还原后逐字节相同。没有可用容器环境，未安装系统组件。没有部署。
+- `pnpm --filter @jiaoji/api dev:local` 和 `pnpm --filter @jiaoji/web dev --hostname 127.0.0.1` 按 README 的本机地址启动。API 健康、网页转发健康及活动页均为 HTTP 200。Chrome 390×844 和 1440×900 以虚构用户走完测试登录、注册、活动列表和建场入口。内存数据库，不是真实登录。
+- 仅检查到模型密钥本机已配置，未验证有效性。独立输入脚本以虚构值检查 19 项通过，不随仓库提交。等真实 AI 环境和费用确认的项目包括访谈、活动起草、找人、照片说明和相应评测。下一步核对场景与线框图。
+
 ## 2026-12-26 · 开工核对 · `codex/p1-baseline`
 
 - 从 `origin/main` 的 `8d909a6` 建立 `codex/phase-1`。拦截推送的本地钩子用两条模拟输入测试，主干退出码 1，阶段分支退出码 0。没有推送主干。

@@ -1,6 +1,8 @@
 # LibreChat 本地联调
 
-本机使用原生进程运行完整服务。LibreChat 在 `http://127.0.0.1:3080`，交集 API 在 `http://127.0.0.1:4000`，Web 在 `http://127.0.0.1:3109`。服务由 `jiaoji-librechat.service`、`jiaoji-api.service` 和 `jiaoji-web.service` 管理，数据库、Redis、MongoDB 也以本机服务运行。
+下面的原生进程和 systemd 命令只记录原开发机的配置。新电脑克隆后没有这些服务。只想试页面时先按[根目录说明](../../README.md#在本机跑起来)启动内存版。填写模型密钥不会自动启动 LibreChat 或创建助手。
+
+原开发机上 LibreChat 在 `http://127.0.0.1:3080`，交集 API 在 `http://127.0.0.1:4000`，Web 在 `http://127.0.0.1:3109`。服务由 `jiaoji-librechat.service`、`jiaoji-api.service` 和 `jiaoji-web.service` 管理，数据库、Redis、MongoDB 也以本机服务运行。
 
 检查现有服务：
 
