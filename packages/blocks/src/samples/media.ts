@@ -26,6 +26,18 @@ export type SampleFactSeed = {
   data: Record<string, unknown>;
 };
 
+function sampleCover(cover: string) {
+  return {
+    id: cover,
+    role: "identity",
+    block: "cover",
+    text: "示例",
+    data: { headline: "周末做点小东西，平时爱折腾各种爱好" },
+    source: { kind: "interview" },
+    status: "confirmed",
+  };
+}
+
 export function sampleProfile(
   title: string,
   type: string,
@@ -55,15 +67,7 @@ export function sampleProfile(
       ],
     },
     facts: [
-      {
-        id: cover,
-        role: "identity",
-        block: "cover",
-        text: "示例",
-        data: { headline: "周末做点小东西，平时爱折腾各种爱好" },
-        source: { kind: "interview" },
-        status: "confirmed",
-      },
+      sampleCover(cover),
       ...facts.map((f) => ({
         ...f,
         source: { kind: "interview" as const },
