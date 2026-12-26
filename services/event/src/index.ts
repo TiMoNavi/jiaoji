@@ -26,6 +26,7 @@ import type { ObjectStore } from "@jiaoji/server";
 import { type CardReader } from "@jiaoji/server";
 import { createPlazaService } from "./plaza";
 import { createEventRead, createEventService, type EventSignups } from "./service";
+import { registerPhaseRoutes } from "./phases/routes";
 import { createEventTools } from "./tools";
 
 export { createEventRead, createEventService, createEventTools };
@@ -316,6 +317,7 @@ function registerRoutes(routes: EventRoutes): ApiModule {
     registerConversation(api, routes);
     registerEvent(api, routes);
     registerContext(api, routes);
+    registerPhaseRoutes(api, routes);
     registerPostQueries(api, routes);
     registerPostChanges(api, routes);
     registerReactions(api, routes);

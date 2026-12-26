@@ -36,7 +36,7 @@ export const present = async (signups: EventSignups, row: EventRow, userId: stri
 
 /** 活动是不是已经结束（填了结束时间，并且已经过了）。没填结束时间的活动不会自己结束，要主办方点“结束” */
 export function endedAt(info: { ends_at: string | null }, now: Date) {
-  return info.ends_at !== null && Date.parse(info.ends_at) < now.getTime();
+  return info.ends_at !== null && Date.parse(info.ends_at) <= now.getTime();
 }
 
 export const gateOf = (row: EventRow): EventGate => ({

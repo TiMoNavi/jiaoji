@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { mcpKey, ports, tokens } from "./config.mjs";
 import { register, step, assert, until, requestUrl } from "./http.mjs";
+import { verifyPhaseSwitch } from "./phases.mjs";
 import { stop } from "./processes.mjs";
 
 export async function scenario(sqlOf) {
@@ -8,6 +9,7 @@ export async function scenario(sqlOf) {
   const bob = await register("bob", "联调乙");
   step("两个账号经网关完成登录和注册");
   const { event, published } = await createEvent(alice, bob);
+  await verifyPhaseSwitch(alice, bob, event.data.id);
   await postAndRead(alice, bob, event);
   const activitiesPath = await openTeams(alice, bob, event);
   await submitProject(alice, bob, activitiesPath);

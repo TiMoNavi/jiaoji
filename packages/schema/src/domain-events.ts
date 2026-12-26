@@ -44,7 +44,11 @@ export const DOMAIN_EVENTS = {
   }),
   /** 草稿活动被删掉了，存着它的数据的服务跟着清 */
   "event.deleted": z.object({ event_id: Uuid }),
-  "event.phase.changed": z.object({ event_id: Uuid, phase_id: z.string() }),
+  "event.phase.changed": z.object({
+    event_id: Uuid,
+    phase_id: z.string(),
+    phase_version: z.int().positive().optional(),
+  }),
   "material.status.changed": z.object({
     material_id: Uuid,
     user_id: Uuid,

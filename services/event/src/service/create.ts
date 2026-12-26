@@ -1,3 +1,5 @@
+import { readSchedule } from "../phases/read";
+import { editSchedule } from "../phases/manage";
 import { createEventRuntime, type EventRuntime } from "./runtime";
 import { create, get, update } from "./draft";
 import { chat } from "./conversation";
@@ -14,6 +16,8 @@ function expose(runtime: EventRuntime) {
   const { chats } = runtime;
   return {
     create: create.bind(null, runtime),
+    phases: readSchedule.bind(null, runtime),
+    editPhases: editSchedule.bind(null, runtime),
     get: get.bind(null, runtime),
     update: update.bind(null, runtime),
     async openChat(userId: string, eventId: string) {

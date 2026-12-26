@@ -68,17 +68,26 @@
 - **图片在对象存储里**（决定 D51）：`src/storage` 的 `ObjectStore`，环境里配了 `S3_ENDPOINT / S3_BUCKET / S3_ACCESS_KEY_ID / S3_SECRET_ACCESS_KEY`（可选 `S3_REGION`）就用 S3，否则没有图片功能（上传 503）。读图仍经过 API 判权限。没发出去的图一小时后在下次上传时清掉。
 - **板块设置**：`events.settings`（`PATCH /events/{id}` 的 `settings`，只传要改的项）：`plaza.enabled`、`plaza.posting`（`members` | `organizer`）、`album.enabled`。广场关了，帖子和相册接口都返回 404；只有主办方能发帖时，成员发帖和传图返回 403，评论和点赞照常。
 
+## 时段
+
+- `GET /api/events/:id/phases` 返回本场已存的时段、当前编号、版本、下次刷新时间和是否处于空档。主办方可读草稿预览，其他人须已入场。没有面向人群、名单和联系方式。
+- `PUT /api/events/:id/phases` 接受 `revision`、`time_zone`、`template_id`、`phases`，仅管理者可改。旧活动保留原值，管理者另见升级预览。选用预览时须带 `confirm_upgrade: true`。从旧学术会议升级时，晚宴归入交流，旧编号和记录仍保存在原版本。日程和地点不随时段改写。
+- `POST /api/events/:id/phases/switch` 仅管理者可用。传 `revision` 和 `phase_id`，手动保持到恢复自动或活动结束。传 `phase_id: null` 恢复自动。版本过期返回 409，刷新后按新安排决定。活动结束后始终为回顾。
+- 时间带时区偏移，以时间点比较，`time_zone` 供显示。报名到开场，现场三段默认均分，回顾从结束开始。开始时刻计入新段，间隙维持上一段，环节提示自由交流。自定义安排与新活动时间冲突时整次修改回滚，需先调整时段。切段不授予投票、签到等权限。
+- 自动推进默认每 5 秒查一次到期项，读取遇到边界也会推进。活动行、下一次刷新时间与 `event.phase.changed` 在同一事务更新，实际时段编号改变才发消息。版本指本场时段修订号，配置、模式和空档变化也会刷新，不能用通知数推算。
+- 虚构样例见 [五段时间](../test/fixtures/phase-samples.ts)与[六套入口](../test/guides-examples.ts)。在 [phases](phases/) 查看读写、时钟和定时检查。
+
 ## AI 起草
 
 设置了 `DEEPSEEK_API_KEY`（或 `EVENT_DRAFT_API_KEY`）才开通。`EVENT_DRAFT_BASE_URL`、`EVENT_DRAFT_MODEL` 可以换成别的兼容 OpenAI 聊天接口的服务。发给模型之前会遮掉联系方式。
 
 ## 给其他模块
 
-画像和推荐模块在服务端用 `createEventModule(...).read`（实现 `EventRead`），不要直接读 `events` 表，也不要经 HTTP。
+跨进程经 `EVENT_INTERNAL.context` 取已发布活动的类型、主题、目标、时段和版本。本地装配用同一语义的 `EventRead`。服务不直接读其他服务的表。
 
 ## 还没做
 
-邀请码的有效期和次数上限、时段切换（`event.phase.changed`）、主办方转交、微信群码、邀请码查询的限流。
+邀请码的有效期和次数上限、主办方转交、微信群码、邀请码查询的限流。
 
 ## 对话里起草（决定 D31）
 

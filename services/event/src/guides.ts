@@ -1,31 +1,8 @@
-import type { ActivityKind, EventKind } from "@jiaoji/schema";
+import type { EventTemplateId as TemplateId, PhaseGuide } from "@jiaoji/schema";
 
-type TemplateId = EventKind | "academy";
-type Slot = ActivityKind | "plaza";
-type Target =
-  | Slot
-  | "profile"
-  | "recommend"
-  | "inbox"
-  | "album"
-  | "announcement"
-  | "feedback"
-  | "recap"
-  | "info"
-  | "registration"
-  | "materials"
-  | "members";
-
-type Action = { label: string; target: Target };
-type Link = [label: string, target: Target];
-
-export type PhaseGuide = {
-  headline: string;
-  steps: [Action, Action, Action];
-  button: Action;
-  focus: Slot[];
-  via: "discover" | "talk" | "team";
-};
+type Action = PhaseGuide["button"];
+type Link = [label: string, target: Action["target"]];
+type Slot = PhaseGuide["focus"][number];
 
 function action([label, target]: Link): Action {
   return { label, target };

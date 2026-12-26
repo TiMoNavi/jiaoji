@@ -12,6 +12,8 @@ export * from "./blocks/p3";
 export * from "./blocks/registry";
 export * from "./profile-data";
 export * from "./lens";
+export * from "./phase-guide";
+export * from "./event-phases";
 export * from "./activity";
 export * from "./files";
 export * from "./roster";

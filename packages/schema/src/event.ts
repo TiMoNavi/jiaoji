@@ -235,7 +235,7 @@ export const EventMember = z.object({
 });
 export type EventMember = z.infer<typeof EventMember>;
 
-/** 活动主页上的一位参加者。只有公开字段，不含联系方式和年龄段 */
+/** 活动主页上的一位参加者。只有公开字段，不含联系方式 */
 export const EventPerson = z.object({
   /** 画像主页地址 /p/{handle}；还没有 handle 时为 null */
   handle: z.string().nullable(),

@@ -26,6 +26,7 @@ import { cardReader, remoteSession, serveService, requiredEnv } from "@jiaoji/se
 import { remoteConversations } from "@jiaoji/server";
 import { createApp } from "@jiaoji/server";
 import { createDrafterFromEnv, createEventModule, DRAFT_RULE } from "./index";
+import { advanceDuePhases } from "./phases/advance";
 import { createEventApi, eraseEventContent } from "./public";
 import { createToolApi } from "@jiaoji/server";
 import { createObjectStoreFromEnv, type ObjectStore } from "@jiaoji/server";
@@ -123,6 +124,7 @@ async function main(env = process.env) {
     databaseUrl: env.DATABASE_URL,
     redisUrl: env.REDIS_URL,
   });
+  onShutdown(runLoop("时段切换", () => advanceDuePhases(options.db), 5_000));
   if (env.EVENT_CONSUMERS_ENABLED === "1") {
     const consumer = createEventEraser(options, new Redis(required("REDIS_URL")));
     await consumer.ensureGroup();

@@ -23,6 +23,11 @@ export const events = eventSchema.table(
     id: uuid("id").primaryKey().defaultRandom(),
     status: text("status").notNull().default("draft"),
     kind: text("kind").notNull().default("custom"),
+    /** 时间表沿用档案中的 phases，这里只记调度状态，旧活动默认为未启用。 */
+    phaseRevision: integer("phase_revision").notNull().default(0),
+    activePhase: text("active_phase"),
+    manualPhase: text("manual_phase"),
+    nextPhaseAt: timestamp("next_phase_at", { withTimezone: true }),
     /** 发布时生成；作废后换新码 */
     inviteCode: text("invite_code").unique(),
     joinPolicy: text("join_policy").notNull().default("open"),
@@ -48,6 +53,9 @@ export const events = eventSchema.table(
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
+    index("events_phase_due_idx")
+      .on(t.nextPhaseAt)
+      .where(sql`${t.nextPhaseAt} is not null`),
     check("events_status_check", sql`${t.status} IN ('draft','published')`),
     check(
       "events_kind_check",

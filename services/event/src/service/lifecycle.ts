@@ -5,7 +5,8 @@ import { checkComplete } from "./validation";
 import { eventChatEdits, eventProfiles, events } from "../db";
 import { freeCode } from "./invitation";
 import { eq } from "drizzle-orm";
-import { saveProfile } from "./profile";
+import { saveProfile, latestProfile } from "./profile";
+import { settle } from "../phases/advance";
 import { present } from "./presentation";
 import { AppError } from "@jiaoji/server";
 import type { Transaction } from "./types";
@@ -40,8 +41,8 @@ export async function publish(runtime: EventRuntime, userId: string, eventId: st
       .set({ status: "published", inviteCode: await freeCode(tx), updatedAt: clock() })
       .where(eq(events.id, eventId))
       .returning();
-    await saveProfile(tx, row!);
-    return row!;
+    const profile = await saveProfile(tx, row!);
+    return settle(tx, row!, profile, clock(), { revised: true });
   });
   return present(signups, changed, userId);
 }
@@ -143,7 +144,8 @@ export async function endNow(runtime: EventRuntime, userId: string, eventId: str
       .set({ info, updatedAt: now })
       .where(eq(events.id, eventId))
       .returning();
-    return row!;
+    const profile = await latestProfile(tx, row!.id);
+    return profile ? settle(tx, row!, profile, now, { revised: true }) : row!;
   });
   return present(signups, ended, userId);
 }

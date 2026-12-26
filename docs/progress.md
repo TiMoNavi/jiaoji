@@ -6,6 +6,12 @@
 - 产品方上一轮答复原话（2026-12-26，经对话转达并在 Codex 提问中明确）：“停点 1 通过”。“不要任何年龄逻辑”。“AI测试用deepseek”。付费总上限为“总计最多 20 元人民币”。
 - 当前范围见 [KICKOFF](../KICKOFF.md) 第 6 节、[开发步骤](product/plan.md)和 [D74](design/10-decisions.md)。停点 1 已通过。2A 保持旧行为，2B 执行新行为。DeepSeek 验证用虚构资料，实际验证前仍按要求通过 Codex 提问。
 
+## 2026-12-27 · B09 五个时段和手动切换 · `codex/p2-event-phases`、`codex/p2-phase-guides`
+
+- 复用 `EventProfile.phases`，给六种模板补齐五段。保留原推荐目标，主线和按钮独立。旧活动读原版，主办方确认才升级。定时、读取和手动切换共用同一版本与发件事务。[能力对照](phase-2/capabilities.md)列出样例。日程、板块权限和收件人通知待 U02、B18 复验。
+- 先写时间用例，未实现时缺少 `phases/clock`。`964a0f0` 的 30 组文案和 240 格重点在本机独立测 275 项通过。接入后执行 `pnpm --filter @jiaoji/event test --maxWorkers=1` 299 通过，schema 30 通过。`pnpm --filter @jiaoji/api exec vitest run … --maxWorkers=1` 11 组 226 通过、13 条件跳过。类型、ESLint、格式与 `pnpm check:architecture` 通过。`pnpm db:generate event -- --name phase_clock` 生成递增迁移，`pnpm db:check` 13 份无差异。`pnpm schema:export` 仅改 4 份产物。
+- 第一次独立执行 `pnpm e2e` 发现本机临时启动脚本指向了总检 Redis，修正端口并加启动前验证。此前单库、分库测试实际用了总检的独立逻辑库。关闭总检 Redis 后重跑，单库 18 步 22.808 秒，分库 18 步 85.731 秒。同版本同时切换只有一次成功，普通成员不能切，恢复自动回到报名。登录与模型仍用替身。下一步整合 D74 和验证建场发布。
+
 ## 2026-12-27 · R07 正式构建关闭开发预览 · `codex/p2-production-previews`
 
 - 原构建在新增的路由检查中报“app 仍转发开发预览”。现在只有开发模式显式设 `JIAOJI_ENABLE_PREVIEW=1` 才启动并转发。单独构建预览站也不含预览页和媒体路由。配置单测覆盖 7 种开关，`pnpm --filter @jiaoji/web test --maxWorkers=1` 19 通过，类型、ESLint 和架构检查通过。

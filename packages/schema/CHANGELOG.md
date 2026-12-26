@@ -1,5 +1,9 @@
 # @jiaoji/schema 变更记录
 
+## 2026-12-27 活动档案沿用原时段，新增时间表和切换接口
+
+在 `EventPhase` 增加可选主线 `guide`，档案可记录模板、时区和配置来源。`EventContext.current_phase` 使用原编号，配合 `phase_version`、`phase_gap` 和 `next_phase_at` 读同一时刻的状态。`PhaseSchedule` 提供只读视图，`SavePhaseSchedule`、`SwitchEventPhase` 以修订号防止覆盖。`event.phase.changed` 新消息带上版本，兼容旧消息。
+
 ## 2026-12-25 报名内部接口增加 `admitPending`
 
 活动改成“直接加入”后，`event` 请 `signup` 放行待审批的人。HTTP 接口不变；“拒绝”现在把成员记成 `left`（可重新申请），不再是 `removed`。

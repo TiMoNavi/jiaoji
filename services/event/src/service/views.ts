@@ -12,8 +12,10 @@ import {
   type PeopleVisibility,
 } from "@jiaoji/schema";
 import { countsOf, memberOf, roleOf } from "./members";
-import { eventProfiles, events } from "../db";
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { events } from "../db";
+import { currentSchedule } from "../phases/advance";
+import { gapAt } from "../phases/read";
+import { desc, eq, inArray } from "drizzle-orm";
 import { publishedByCode } from "./invitation";
 import { AppError } from "@jiaoji/server";
 import { memberCan, registrationState } from "@jiaoji/policy";
@@ -170,18 +172,9 @@ export async function context(
 ): Promise<EventContext | null> {
   const { db, signups } = runtime;
 
-  const [row] = await db
-    .select()
-    .from(events)
-    .where(and(eq(events.id, eventId), eq(events.status, "published")));
-  if (!row) return null;
-  const [latest] = await db
-    .select()
-    .from(eventProfiles)
-    .where(eq(eventProfiles.eventId, eventId))
-    .orderBy(desc(eventProfiles.version))
-    .limit(1);
-  if (!latest) return null;
+  const state = await currentSchedule(db, eventId, runtime.clock);
+  if (!state || state.row.status !== "published" || !state.profile) return null;
+  const { row, profile, now } = state;
   return EventContext.parse({
     id: row.id,
     title: row.info.title,
@@ -191,6 +184,10 @@ export async function context(
     ends_at: row.info.ends_at ?? undefined,
     location: row.info.location,
     registered_count: (await countsOf(signups, eventId)).active,
-    profile: latest.profile,
+    profile,
+    current_phase: row.activePhase ?? undefined,
+    phase_version: row.phaseRevision,
+    phase_gap: gapAt(row, profile, now),
+    next_phase_at: row.nextPhaseAt?.toISOString(),
   });
 }

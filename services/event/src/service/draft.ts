@@ -4,7 +4,9 @@ import { checkComplete, checkTimes, toDate } from "./validation";
 import type { EventRuntime } from "./runtime";
 import { events } from "../db";
 import { eq } from "drizzle-orm";
-import { saveProfile } from "./profile";
+import { saveProfile, latestProfile } from "./profile";
+import { settle } from "../phases/advance";
+import { endedAt } from "./presentation";
 import { AppError } from "@jiaoji/server";
 import { found, lockedRow, notFound, requireManager } from "./access";
 import { present } from "./presentation";
@@ -56,7 +58,13 @@ export async function save(
 
   const eventId = current.id;
   const patch = eventChanges(current, edit);
-  const { info } = patch;
+  if (
+    current.status === "published" &&
+    endedAt(current.info, clock()) &&
+    (patch.info.ends_at !== current.info.ends_at || patch.info.starts_at !== current.info.starts_at)
+  ) {
+    throw new AppError("conflict", "活动已结束，请复制为新的活动再安排时间");
+  }
   const [row] = await tx
     .update(events)
     .set({
@@ -65,12 +73,27 @@ export async function save(
     })
     .where(eq(events.id, eventId))
     .returning();
-  const profileChanged =
-    row!.kind !== current.kind ||
-    row!.audience !== current.audience ||
-    info.capacity !== current.info.capacity;
-  if (row!.status === "published" && profileChanged) await saveProfile(tx, row!);
-  return row!;
+  return alignProfile(tx, current, row!, clock());
+}
+
+async function alignProfile(tx: Transaction, current: EventRow, row: EventRow, now: Date) {
+  const changed =
+    row.kind !== current.kind ||
+    row.audience !== current.audience ||
+    row.info.capacity !== current.info.capacity ||
+    row.info.starts_at !== current.info.starts_at ||
+    row.info.ends_at !== current.info.ends_at;
+  if (!changed) return row;
+  if (row.status === "draft" && !(await latestProfile(tx, row.id))) {
+    const phaseRevision = row.phaseRevision + 1;
+    await tx.update(events).set({ phaseRevision }).where(eq(events.id, row.id));
+    return { ...row, phaseRevision };
+  }
+  const profile = await saveProfile(tx, row);
+  return settle(tx, row, profile, now, {
+    revised: true,
+    manual: row.kind !== current.kind ? null : row.manualPhase,
+  });
 }
 
 export async function create(runtime: EventRuntime, userId: string, edit: EventEdit) {
