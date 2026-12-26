@@ -1,6 +1,6 @@
 /** 报名与成员（signup）的内部接口。改这里只影响它的提供方和调用方。 */
 import { z } from "zod";
-import { Uuid } from "../common";
+import { IsoDateTime, Uuid } from "../common";
 import { method, query } from "./common";
 
 const Role = z.enum(["organizer", "member"]);
@@ -58,7 +58,14 @@ export const SIGNUP_INTERNAL = {
   roster: query(
     EventRef,
     z.object({
-      members: z.array(z.object({ id: Uuid, role: Role, admission_id: Uuid.optional() })),
+      members: z.array(
+        z.object({
+          id: Uuid,
+          role: Role,
+          admission_id: Uuid.optional(),
+          joined_at: IsoDateTime.nullable().optional(),
+        }),
+      ),
     }),
   ),
   /** 找人默认用哪一场 */

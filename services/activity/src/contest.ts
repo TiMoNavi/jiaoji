@@ -2,98 +2,30 @@
  * 比赛：给一批项目分赛道、评委打分、观众投票，由主办方点公布。
  * 评委只看得到自己打的分；公布前成员看不到任何汇总。公布时把名次固定下来。
  */
-import {
-  ContestConfig,
-  Uuid,
-  type ContestData,
-  type ContestResult,
-  type EventRole,
-} from "@jiaoji/schema";
+import { ContestConfig, Uuid, type EventRole } from "@jiaoji/schema";
 import { AppError } from "@jiaoji/server";
 import { z } from "zod";
-import type { ActivityModule, EntryResource, ModuleContext } from "./framework";
-import { assertBefore } from "./text";
+import type { ActivityModule } from "./framework";
+import {
+  isJudge,
+  completeScore,
+  currentBallot,
+  scored,
+  voted,
+  tally,
+  report,
+  view,
+  type Context,
+  type ContestState,
+} from "./contest-results";
+export type { ContestState } from "./contest-results";
 
-/** 公布时固定下来的一行；名字在看的时候再查 */
-type Placed = Omit<ContestResult, "by"> & {
-  team_name: string | null;
-  owner: string;
-};
-
-export interface ContestState {
-  /** 仅服务端保存，旧版比赛没有这两个字段。 */
-  judgeAdmissions?: Record<string, string>;
-  criteriaLocked?: boolean;
-  /** 评委 → 项目 → 评分项 → 分数 */
-  scores: Record<string, Record<string, Record<string, number>>>;
-  votes: Record<string, string[]>;
-  tracks: Record<string, string>;
-  published: { at: string; results: Placed[] } | null;
-}
-
-type Context = ModuleContext<ContestConfig, ContestState>;
-
-const trackOf = (config: ContestConfig, state: ContestState, entryId: string) => {
-  const track = state.tracks[entryId] ?? "";
-  return config.tracks.includes(track) ? track : "";
-};
-
-/** 只算还在场的评委和投票人：退出或被移出的人，打过的分和投过的票先不计 */
-function counted(
-  config: ContestConfig,
-  state: ContestState,
-  present: ReadonlyMap<string, unknown>,
-) {
-  return {
-    judges: config.judges.filter((id) => present.has(id)),
-    votes: Object.entries(state.votes).flatMap(([id, list]) => (present.has(id) ? [list] : [])),
-  };
-}
-
-function rankResults(rows: Placed[]) {
-  rows.sort(
-    (a, b) =>
-      a.track.localeCompare(b.track, "zh-CN") ||
-      (b.score ?? -1) - (a.score ?? -1) ||
-      b.votes - a.votes,
-  );
-  for (const row of rows) {
-    if (row.score === null) continue;
-    row.rank =
-      rows.filter((other) => other.track === row.track && (other.score ?? -1) > row.score!).length +
-      1;
-  }
-  return rows;
-}
-function tally(
-  config: ContestConfig,
-  state: ContestState,
-  entries: EntryResource[],
-  present: ReadonlyMap<string, unknown>,
-): Placed[] {
-  const { judges, votes } = counted(config, state, present);
-  const rows = entries.map((entry) => {
-    const totals = judges.flatMap((judge) => {
-      const given = state.scores[judge]?.[entry.id];
-      if (!given) return [];
-      return [config.criteria.reduce((sum, item) => sum + (given[item.id] ?? 0), 0)];
-    });
-    const average = totals.length
-      ? Math.round((totals.reduce((a, b) => a + b, 0) / totals.length) * 100) / 100
-      : null;
-    return {
-      entry_id: entry.id,
-      title: entry.title,
-      team_name: entry.team_name,
-      owner: entry.owner,
-      track: trackOf(config, state, entry.id),
-      score: average,
-      judged_by: totals.length,
-      votes: votes.filter((list) => list.includes(entry.id)).length,
-      rank: null as number | null,
-    };
-  });
-  return rankResults(rows);
+export function contestTiming(config: ContestConfig, now: Date) {
+  if (config.opens_at && Date.parse(config.opens_at) > now.getTime())
+    return "比赛尚未开始，请到开放时间再试";
+  if (config.closes_at && Date.parse(config.closes_at) <= now.getTime())
+    return "评审已经截止了，请等待主办方公布结果";
+  return null;
 }
 
 function entryOf({ upstream }: Context, id: string) {
@@ -102,9 +34,12 @@ function entryOf({ upstream }: Context, id: string) {
   return entry;
 }
 
-function assertOpen({ state, config, now }: Context) {
+function assertOpen({ state, config, now, open, upstream }: Context) {
+  if (!open) throw new AppError("conflict", "比赛已经关闭，请联系主办方");
+  if (!upstream.entries) throw new AppError("conflict", "比赛还没接入项目看板，请联系主办方");
   if (state.published) throw new AppError("conflict", "名次已经公布了");
-  assertBefore(config.closes_at, now, "评审");
+  const problem = contestTiming(config, now);
+  if (problem) throw new AppError("conflict", problem);
 }
 
 /** PostgreSQL 的 JSONB 会调整对象键顺序，改评委时按评分项内容和次序核对。 */
@@ -149,13 +84,22 @@ export const contest: ActivityModule<ContestConfig, ContestState> = {
       throw new AppError("validation_failed", "赛道、评分项和评委都不能重复");
     }
   },
-  checkChange(state, before, after) {
-    const scored = Object.values(state.scores).some((given) => Object.keys(given).length);
-    if ((scored || state.criteriaLocked) && !sameCriteria(before.criteria, after.criteria)) {
+  checkChange(state, before, after, { admissions }) {
+    if (
+      after.audience_votes < before.audience_votes &&
+      Object.keys(state.votes).some(
+        (id) => currentBallot(state, admissions, id).length > after.audience_votes,
+      )
+    ) {
+      throw new AppError("conflict", "已有成员投出的票数超过新上限，请保留原上限或调高票数");
+    }
+    const hasScores = Object.values(state.scores).some((given) => Object.keys(given).length);
+    if ((hasScores || state.criteriaLocked) && !sameCriteria(before.criteria, after.criteria)) {
       throw new AppError("conflict", "已经有评委打分了，不能再改评分项");
     }
   },
   linksLocked: (state) =>
+    Boolean(state.published) ||
     Boolean(state.criteriaLocked) ||
     Object.keys(state.scores).length > 0 ||
     Object.keys(state.votes).length > 0,
@@ -166,18 +110,17 @@ export const contest: ActivityModule<ContestConfig, ContestState> = {
       afterEnd: true,
       apply(context, input: z.infer<typeof score>) {
         const { state, config, actor } = context;
-        if (!config.judges.includes(actor.userId)) {
+        if (!isJudge(context, actor.userId)) {
           throw new AppError("forbidden", "只有评委能打分");
         }
         assertOpen(context);
         if (entryOf(context, input.entry_id).members.includes(actor.userId)) {
           throw new AppError("forbidden", "不能给自己参与的项目打分");
         }
-        const complete =
-          Object.keys(input.scores).length === config.criteria.length &&
-          config.criteria.every((item) => (input.scores[item.id] ?? Infinity) <= item.max);
-        if (!complete) throw new AppError("validation_failed", "每一项都要打分，且不能超过满分");
-        const mine = { ...state.scores[actor.userId], [input.entry_id]: input.scores };
+        if (!completeScore(config.criteria, input.scores)) {
+          throw new AppError("validation_failed", "每一项都要打分，且不能超过满分");
+        }
+        const mine = { ...scored(context, actor.userId), [input.entry_id]: input.scores };
         return {
           ...state,
           criteriaLocked: true,
@@ -189,13 +132,12 @@ export const contest: ActivityModule<ContestConfig, ContestState> = {
       input: vote,
       roles: everyone,
       apply(context, { entry_id, on }: z.infer<typeof vote>) {
-        const { state, config, actor, upstream } = context;
+        const { state, config, actor, admissions } = context;
         assertOpen(context);
         const entry = entryOf(context, entry_id);
-        // 撤回了的项目占着的票还给本人
-        const mine = (state.votes[actor.userId] ?? []).filter((id) =>
-          upstream.entries?.some((item) => item.id === id),
-        );
+        const admission = admissions.get(actor.userId);
+        if (!admission) throw new AppError("forbidden", "无法确认本次入场资格，请刷新后再试");
+        const mine = voted(context, actor.userId);
         if (mine.includes(entry_id) === on) return state;
         if (on) {
           if (entry.members.includes(actor.userId)) {
@@ -206,7 +148,11 @@ export const contest: ActivityModule<ContestConfig, ContestState> = {
           }
         }
         const next = on ? [...mine, entry_id] : mine.filter((id) => id !== entry_id);
-        return { ...state, votes: { ...state.votes, [actor.userId]: next } };
+        return {
+          ...state,
+          voterAdmissions: { ...state.voterAdmissions, [actor.userId]: admission },
+          votes: { ...state.votes, [actor.userId]: next },
+        };
       },
     },
     assign: {
@@ -225,11 +171,11 @@ export const contest: ActivityModule<ContestConfig, ContestState> = {
     publish: {
       input: nothing,
       roles: ["organizer"],
-      async apply({ state, config, now, upstream, members }) {
+      apply(context) {
+        const { state, now, upstream } = context;
         if (state.published) return state;
         if (!upstream.entries?.length) throw new AppError("conflict", "还没有项目可以公布");
-        const results = tally(config, state, upstream.entries, await members());
-        return { ...state, published: { at: now.toISOString(), results } };
+        return { ...state, published: { at: now.toISOString(), ...tally(context) } };
       },
     },
     unpublish: {
@@ -240,68 +186,11 @@ export const contest: ActivityModule<ContestConfig, ContestState> = {
       },
     },
   },
-  async report({ state, config, upstream, names, members }) {
-    const entries = upstream.entries ?? [];
-    const present = await members();
-    const { judges, votes } = counted(config, state, present);
-    const judged = entries.filter((entry) =>
-      judges.some((judge) => state.scores[judge]?.[entry.id]),
-    );
-    const results = state.published?.results ?? tally(config, state, entries, present);
-    const cards = await names(results.map((row) => row.owner));
-    return {
-      metrics: [
-        { label: "已有评分的项目", value: `${judged.length} / ${entries.length}` },
-        { label: "投票人数", value: String(votes.length) },
-        { label: "名次", value: state.published ? "已公布" : "未公布" },
-      ],
-      table: {
-        columns: ["赛道", "名次", "项目", "队伍或个人", "平均分", "评委数", "票数"],
-        rows: results.map((row) => [
-          row.track,
-          row.rank === null ? "" : String(row.rank),
-          row.title,
-          row.team_name ?? cards.get(row.owner) ?? "已注销",
-          row.score === null ? "" : String(row.score),
-          String(row.judged_by),
-          String(row.votes),
-        ]),
-      },
-    };
-  },
-  async view({ state, config, actor, upstream, names, members }): Promise<ContestData> {
-    const entries = upstream.entries ?? [];
-    const placed =
-      state.published?.results ??
-      (actor.role === "organizer" ? tally(config, state, entries, await members()) : null);
-    const cards = await names([
-      ...new Set([...entries, ...(placed ?? [])].map((entry) => entry.owner).filter(Boolean)),
-    ]);
-    const by = (item: { team_name: string | null; owner: string }) =>
-      item.team_name ?? cards.get(item.owner) ?? "已注销";
-    const judge = config.judges.includes(actor.userId);
-    const known = new Set(entries.map((entry) => entry.id));
-    return {
-      entries: entries.map((entry) => ({
-        id: entry.id,
-        title: entry.title,
-        by: by(entry),
-        track: trackOf(config, state, entry.id),
-        mine: entry.members.includes(actor.userId),
-      })),
-      is_judge: judge,
-      my_scores: judge ? (state.scores[actor.userId] ?? {}) : {},
-      my_votes: (state.votes[actor.userId] ?? []).filter((id) => known.has(id)),
-      published_at: state.published?.at ?? null,
-      results:
-        placed?.map(({ team_name, owner, ...row }) => ({
-          ...row,
-          by: by({ team_name, owner }),
-        })) ?? null,
-    };
-  },
+  report,
+  view,
   forget(state, userId) {
     const { [userId]: _admission, ...judgeAdmissions } = state.judgeAdmissions ?? {};
+    const { [userId]: _voter, ...voterAdmissions } = state.voterAdmissions ?? {};
     const { [userId]: _scores, ...scores } = state.scores;
     const { [userId]: _votes, ...votes } = state.votes;
     const published = state.published && {
@@ -310,7 +199,7 @@ export const contest: ActivityModule<ContestConfig, ContestState> = {
         row.owner === userId ? { ...row, owner: "" } : row,
       ),
     };
-    return { ...state, judgeAdmissions, scores, votes, published };
+    return { ...state, judgeAdmissions, voterAdmissions, scores, votes, published };
   },
   forgetConfig: (config, userId) => ({
     ...config,

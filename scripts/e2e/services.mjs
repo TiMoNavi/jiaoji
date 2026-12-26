@@ -65,6 +65,10 @@ function startActivities(start) {
     DATABASE_URL: logins.onboarding.url,
     ONBOARDING_PORT: String(ports.onboarding),
   });
+  start("notify", "services/notify", "src/main.ts", {
+    DATABASE_URL: logins.notify.url,
+    NOTIFY_PORT: String(ports.notify),
+  });
   start("signup", "services/signup", "src/main.ts", {
     DATABASE_URL: logins.signup.url,
     SIGNUP_PORT: String(ports.signup),
@@ -122,6 +126,7 @@ function startGatewayAndWorker(start) {
     UPSTREAM_ASSISTANT: `http://127.0.0.1:${ports.assistant}`,
     UPSTREAM_ROSTER: `http://127.0.0.1:${ports.roster}`,
     UPSTREAM_ONBOARDING: `http://127.0.0.1:${ports.onboarding}`,
+    UPSTREAM_NOTIFY: `http://127.0.0.1:${ports.notify}`,
     UPSTREAM_SIGNUP: `http://127.0.0.1:${ports.signup}`,
     UPSTREAM_SHARE: `http://127.0.0.1:${ports.share}`,
     UPSTREAM_PROFILE: `http://127.0.0.1:${ports.profile}`,
@@ -167,6 +172,7 @@ export async function waitForServices() {
     "profile",
     "onboarding",
     "signup",
+    "notify",
     "share",
     "identity",
     "event",
