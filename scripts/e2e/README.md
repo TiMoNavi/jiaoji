@@ -29,6 +29,17 @@ E2E_ENROLLMENT_UPGRADE=1 E2E_SPLIT_DATABASES=1 pnpm e2e
 
 只用原迁移器，先对活动执行至 0006、名单执行至 0000，填入虚构的两种旧活动、邀请码和已认领/未认领记录，再执行正式迁移两遍。检查直通默认、旧引用和约束后，仍须经网关跑报名矩阵、并发最后一席和注销。入口见 [database.mjs](database.mjs)，矩阵见 [enrollment.mjs](enrollment.mjs)。可用 `node --test --test-concurrency=1 scripts/e2e/enrollment-upgrade.test.mjs` 在内存里验证保护条件和迁移顺序。
 
+## 浏览器检查真实邀请链路
+
+使用本机 Chrome 和前面的专用测试库。第一个终端启动页面，第二个终端在设置好测试库地址后执行联调。模拟登录只创建虚构账号，浏览器检查 390 和 1440 两种宽度。前端和网关须严格使用下列本机地址。
+
+```sh
+API_ORIGIN=http://127.0.0.1:14200 SITE_ORIGIN=http://127.0.0.1:14772 APP_HOST=127.0.0.1 APP_PORT=14772 SITE_PORT=14773 DEVTOOLS_PORT=14774 pnpm --filter @jiaoji/web dev
+E2E_INVITATIONS=1 E2E_ORIGIN=http://127.0.0.1:14772 API_ORIGIN=http://127.0.0.1:14200 pnpm e2e
+```
+
+浏览器跑在停机检查之前，覆盖邀请注册、待批隔离、获批入场、原账号重登与名单核验。网关和后台进程会随联调退出。页面另在第一个终端用 Ctrl+C 关闭。
+
 ## 接前端手动看
 
 加 `E2E_KEEP=1`，跑完后保留服务并跳过最后的联系方式停机步骤。另开终端。

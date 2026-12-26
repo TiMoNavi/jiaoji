@@ -9,7 +9,7 @@
 | D74、B21 基础权限 | 报名不采集出生信息。每次发布单选是否对外公开，关闭后旧链接和场外名单不显示本人，图里不回填私人草稿。 | [虚构注册](../../services/identity/test/registration.test.ts)、[发布](../../services/profile/test/publication.test.ts)、[受众](../../packages/policy/test/matrix.test.ts)、[保留真实出处](../../mocks/test/draft-store.test.ts)、[两个屏宽](../../apps/app/test/pages/visibility.mjs) |
 | B01 | 创建者可自己填表、请助手起草、改草稿，再亲自发布。链接、海报和邀请码属于同一场，换下来的号码不会分配给其他场次。 | [虚构建场、并发及旧库](../../services/event/test/publish.test.ts)、[起草超时和邀请](../../apps/api/test/publish-invite.test.ts)、[活动接口](../../apps/api/test/events.test.ts) |
 | B02 | 重新申请按本次时间排队，重复点不会多占名额。移出拦住再加入，放回时不带回原职责，活动一结束就停止新入场。 | [报名时间与权限](../../packages/policy/test/event.test.ts)、[审批与重试](../../services/signup/test/admission.test.ts)、[虚构的最后一席、放回和职责](../../apps/api/test/signup-admission.test.ts) |
-| U01 | 受邀者注册或登录后回原场，名单核验目标保留，批准后无需先做画像。没指定活动就看本人的活动。 | [回跳规则](../../packages/web-kit/test/invite-return.test.ts)、[两宽新老账号、审批和退出](../../apps/app/test/pages/invite-return.mjs) |
+| U01 | 受邀者注册或登录后回原场，名单核验目标保留，批准后无需先做画像。没指定活动就看本人的活动。 | [回跳规则](../../packages/web-kit/test/invite-return.test.ts)、[两宽新老账号、审批和退出](../../apps/app/test/pages/invite-return.mjs)、[浏览器与本机网关联调](../../apps/app/test/pages/invitation-live.mjs) |
 | B03 | 直接、审批和仅名单能分别搭配直通或只填资料。冲突会被挡住，核验成功不代表已入场。重复申请不多占席位。 | [虚构名单](../../services/roster/test/fixtures/enrollment.ts)、[入口互斥](../../services/event/test/enrollment.test.ts)、[多实例确认](../../services/roster/test/claim-confirm.test.ts)、[五处页面](../../apps/app/test/pages/enrollment.mjs)、[旧库升级](../../scripts/e2e/enrollment-upgrade.test.mjs)、[真实网关](../../scripts/e2e/enrollment.mjs) |
 
 ## 怎么复查

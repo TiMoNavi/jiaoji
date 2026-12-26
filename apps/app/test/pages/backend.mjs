@@ -101,3 +101,13 @@ export async function finish(test) {
   assert.deepEqual(test.errors, []);
   assert.deepEqual([...test.missing], []);
 }
+
+/** 先看服务端发来的 HTML，再允许交互脚本接管。 */
+export async function delayScripts(page) {
+  const scripts = Promise.withResolvers();
+  await page.route("**/*", async (route) => {
+    if (route.request().resourceType() === "script") await scripts.promise;
+    return route.fallback();
+  });
+  return scripts.resolve;
+}

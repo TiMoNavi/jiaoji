@@ -3,7 +3,7 @@ import { chromium } from "playwright";
 import { createServer } from "node:http";
 import { once } from "node:events";
 import assert from "node:assert/strict";
-import { setup, origin, finish } from "./backend.mjs";
+import { setup, origin, finish, delayScripts } from "./backend.mjs";
 import { eventId, invite, date } from "./fixtures.mjs";
 import { cases } from "./actions.mjs";
 
@@ -316,6 +316,23 @@ async function expiredRegistration(test) {
   assert.deepEqual(test.logins, [joinTarget]);
 }
 
+async function lazyScripts(test) {
+  setViewer(test, null);
+  const { page } = test;
+  const resume = await delayScripts(page);
+  const join = button(page, "立即报名");
+  try {
+    await page.goto(origin + target, { waitUntil: "commit" });
+    await join.waitFor({ state: "attached" });
+    assert(await join.isDisabled(), "报名按钮尚不能响应，请勿提前启用");
+  } finally {
+    resume();
+  }
+  await join.click();
+  await button(page, "确认报名").waitFor();
+  assert(!test.calls.some(({ key }) => key.endsWith("/join")));
+}
+
 async function unspecified(test) {
   const forward = cases.find(([id]) => id === "go")[3];
   await test.page.goto(origin + "/go");
@@ -355,6 +372,7 @@ try {
   try {
     const scenarios = [
       unspecified,
+      lazyScripts,
       newAccount,
       manualInvitation,
       rosterRegistration,

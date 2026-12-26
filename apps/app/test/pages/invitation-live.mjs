@@ -26,6 +26,18 @@ const isMock = (url) => url.origin + url.pathname === mockLogin;
 const onSite = (path) => (url) => url.origin === site && url.pathname === path;
 let phase = "检查本机地址";
 let width = 0;
+const trace = [];
+function navigationLabel(value) {
+  const url = new URL(value);
+  if (isMock(url)) return "mock";
+  if (url.origin !== site) return "unexpected";
+  if (url.pathname.startsWith("/e/")) return "invite";
+  return (
+    ["/api/auth/login", "/api/auth/callback", "/register", "/events"].find(
+      (p) => p === url.pathname,
+    ) ?? "site"
+  );
+}
 
 async function localOnly(context, health) {
   await context.route("**/*", (route) => {
@@ -45,6 +57,13 @@ async function localOnly(context, health) {
 }
 
 function monitor(page, health) {
+  page.on("response", (r) => {
+    if (r.request().isNavigationRequest())
+      trace.push([r.status(), navigationLabel(r.url())].join(" "));
+  });
+  page.on("requestfailed", (r) => {
+    if (r.isNavigationRequest()) trace.push("failed " + navigationLabel(r.url()));
+  });
   page.on("pageerror", () => {
     health.exception = true;
   });
@@ -52,6 +71,7 @@ function monitor(page, health) {
     const url = new URL(request.url());
     if (url.origin !== site && !isMock(url)) health.blocked = true;
     if (request.isNavigationRequest()) {
+      trace.push("go " + navigationLabel(request.url()));
       if (
         url.pathname === "/chat" ||
         (url.pathname === "/start" && !url.searchParams.has("code"))
@@ -93,9 +113,11 @@ async function isolated(browser, exercise) {
 }
 
 async function chooseAccount(page, hint) {
-  phase = "等待本机模拟登录页，请核对联调回调地址和端口";
-  await page.waitForURL(isMock, { waitUntil: "domcontentloaded" });
+  // 登录前有一个短暂的 /start 中转页，等待最终页内容，避免把中转页的取消当成失败。
+  phase = "等待模拟登录选择";
   await page.getByRole("link", { name: "以测试用户 alice 登录" }).waitFor();
+  check(isMock(new URL(page.url())), "没有到达预定的本机模拟登录页");
+  phase = "选择虚构账号";
   // 模拟登录页只列两个固定账号。用它支持的 login_hint 选择本轮的虚构用户。
   await page.evaluate(
     ({ hint, mockLogin }) => {
@@ -246,6 +268,17 @@ try {
         ? "等待超时，请核对本机服务和页面状态"
         : "执行失败，请检查本机浏览器、模拟登录和网关是否可用";
   // 原始浏览器报错可能含邀请参数、核验内容或回调信息。
-  console.error("邀请联调失败", width || "", phase, message);
+  const category = error instanceof Error ? error.message : "";
+  const marker = category.match(
+    /net::ERR_[A-Z_]+|strict mode violation|Target closed|Execution context was destroyed|__name is not defined|Protocol error|Cannot read properties of undefined|Invalid URL|Target page, context or browser has been closed/,
+  )?.[0];
+  console.error(
+    "邀请联调失败",
+    width || "",
+    phase,
+    marker ?? "",
+    trace.slice(-5).reverse().join(" "),
+    message,
+  );
   process.exitCode = 1;
 }

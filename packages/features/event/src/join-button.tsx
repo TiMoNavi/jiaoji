@@ -1,7 +1,7 @@
 "use client";
 
 import type { MemberState, PublicEvent } from "@jiaoji/schema";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { api, ApiFailure, errorText } from "@jiaoji/api-client";
 import { refreshInvitation, rememberRosterLink, startFromInvite } from "./invite-route";
 
@@ -150,8 +150,16 @@ function JoinDialog({ event, registration }: { event: PublicEvent; registration:
   );
 }
 
+// HTML 先于交互脚本到达，按钮准备好响应前不接受首次点击。
+const subscribe = () => () => undefined;
+
 /** 普通报名必须本人确认，仅名单则引导核验。 */
 export function JoinButton({ event, ended }: { event: PublicEvent; ended: boolean }) {
+  const ready = useSyncExternalStore(
+    subscribe,
+    () => true,
+    () => false,
+  );
   const registration = useRegistration(event, ended);
   const { state, open, start } = registration;
   if (event.viewer?.role === "organizer") {
@@ -176,7 +184,7 @@ export function JoinButton({ event, ended }: { event: PublicEvent; ended: boolea
       <button
         type="button"
         className="ev-primary"
-        disabled={!open}
+        disabled={!open || !ready}
         title={state === "pending" ? "点击刷新审批进度" : undefined}
         onClick={start}
       >
