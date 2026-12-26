@@ -2,6 +2,7 @@ import { Input, Label } from "./controls";
 import { useId } from "react";
 import type { ReactNode } from "react";
 import type { FormState } from "./form-state";
+import { PolicyOptions } from "./enrollment-rules";
 
 export const KINDS = [
   ["hackathon", "黑客松"],
@@ -99,7 +100,7 @@ export function EventTime(fields: FormFields) {
   );
 }
 
-export function EnrollmentFields({ form, set }: FormFields) {
+export function EnrollmentFields({ form, set, blocked }: FormFields & { blocked: string }) {
   return (
     <div className="ap-pair">
       <Field label="活动类型" hint="决定 AI 访谈问什么">
@@ -118,7 +119,7 @@ export function EnrollmentFields({ form, set }: FormFields) {
           </select>
         )}
       </Field>
-      <Field label="报名方式" hint="邀请码印在海报上，需要把关请选审批">
+      <Field label="报名方式" hint={blocked || "邀请码印在海报上，需要把关请选审批或仅限名单"}>
         {(id) => (
           <select
             id={id}
@@ -126,8 +127,7 @@ export function EnrollmentFields({ form, set }: FormFields) {
             value={form.join_policy}
             onChange={(e) => set("join_policy", e.target.value as FormState["join_policy"])}
           >
-            <option value="open">凭邀请码直接加入</option>
-            <option value="approval">需要我审批</option>
+            <PolicyOptions blocked={blocked} />
           </select>
         )}
       </Field>
