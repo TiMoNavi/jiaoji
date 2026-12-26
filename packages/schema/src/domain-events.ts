@@ -5,8 +5,10 @@
 import { z } from "zod";
 import { Uuid } from "./common";
 import { FactId } from "./ids";
+import { NotificationRequest } from "./notify";
 
 export const DOMAIN_EVENTS = {
+  "notification.requested": NotificationRequest,
   "profile.fact.changed": z.object({
     user_id: Uuid,
     fact_ids: z.array(FactId).min(1),

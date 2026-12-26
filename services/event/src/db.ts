@@ -14,6 +14,8 @@ import {
   pgSchema,
 } from "drizzle-orm/pg-core";
 import type {
+  ContentReportReason,
+  ContentReportStatus,
   EventEdit,
   EventInfo,
   EventProfile,
@@ -138,13 +140,55 @@ export const eventPosts = eventSchema.table(
     /** post | announcement（公告只有主办方能发） */
     kind: text("kind").notNull().default("post"),
     pinned: boolean("pinned").notNull().default(false),
+    version: integer("version").notNull().default(1),
+    hiddenAt: timestamp("hidden_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     /** 作者改过正文或图片的时间 */
     editedAt: timestamp("edited_at", { withTimezone: true }),
   },
   (t) => [
     index("event_posts_event_idx").on(t.eventId, t.pinned, t.createdAt),
+    check("event_posts_version_check", sql`${t.version} > 0`),
     check("event_posts_kind_check", sql`${t.kind} IN ('post','announcement')`),
+  ],
+);
+
+/** 不复制帖子或截图。删帖后仍可按事件和举报编号查结果。 */
+export const eventPostReports = eventSchema.table(
+  "event_post_reports",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    eventId: uuid("event_id")
+      .notNull()
+      .references(() => events.id, { onDelete: "cascade" }),
+    targetId: uuid("target_id").notNull(),
+    reporterId: uuid("reporter_id").notNull(),
+    requestId: uuid("request_id").notNull(),
+    reason: text("reason").$type<ContentReportReason>().notNull(),
+    status: text("status").$type<ContentReportStatus>().notNull().default("pending"),
+    version: integer("version").notNull().default(1),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+    decidedBy: uuid("decided_by"),
+    decisionId: uuid("decision_id"),
+  },
+  (t) => [
+    uniqueIndex("event_reports_submit").on(t.eventId, t.reporterId, t.requestId),
+    uniqueIndex("event_reports_pending")
+      .on(t.eventId, t.targetId, t.reporterId)
+      .where(sql`${t.status} = 'pending'`),
+    index("event_reports_queue").on(t.eventId, t.createdAt, t.id),
+    check("event_reports_reason", sql`${t.reason} in ('advertising','harassment','personal_data')`),
+    check(
+      "event_reports_resolution",
+      sql`(
+      ${t.status}='pending' and ${t.version}=1 and ${t.resolvedAt} is null
+      and ${t.decidedBy} is null and ${t.decisionId} is null
+    ) or (
+      ${t.status} in ('hidden','kept') and ${t.version}=2 and ${t.resolvedAt} is not null
+      and (${t.decidedBy} is null) = (${t.decisionId} is null)
+    )`,
+    ),
   ],
 );
 
