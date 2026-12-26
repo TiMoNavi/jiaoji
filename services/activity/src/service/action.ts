@@ -1,6 +1,6 @@
 import type { Transaction, Row, Viewer } from "./types";
 import { outbox } from "@jiaoji/db";
-import { type ActivityAction, outboxMessage } from "@jiaoji/schema";
+import { type ActivityAction, outboxMessage, Uuid } from "@jiaoji/schema";
 import type { ActionNotice } from "../framework";
 import { activities, activityActions } from "../db";
 import { and, eq } from "drizzle-orm";
@@ -39,6 +39,13 @@ function permittedAction(row: Row, actor: Viewer, request: ActivityAction) {
   return action;
 }
 
+// 判重只看请求号。注销还需要清理针对本人的操作，其他输入不留副本。
+function receipt(input: unknown): Record<string, string> {
+  if (!input || typeof input !== "object" || !("user_id" in input)) return {};
+  const target = Uuid.safeParse(input.user_id);
+  return target.success ? { user_id: target.data.toLowerCase() } : {};
+}
+
 async function saveAction(
   tx: Transaction,
   id: string,
@@ -50,7 +57,7 @@ async function saveAction(
     activityId: id,
     actorId: userId,
     action: request.action,
-    input: input as Record<string, unknown>,
+    input: receipt(input),
     requestId: request.request_id,
   });
 }
