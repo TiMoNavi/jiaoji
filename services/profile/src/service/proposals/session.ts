@@ -1,3 +1,4 @@
+import { availableToBuilder } from "../interview-policy";
 import type { LensConfig, ProposeInput, ProposeResult } from "@jiaoji/schema";
 import type { ProfileRuntime } from "../runtime";
 import { OpError, type Draft, type ProposeContext, type SessionRow } from "../types";
@@ -68,7 +69,7 @@ export function proposalSession(
   const resolve = (id: string) => refs.get(id) ?? id;
   const rowOf = (id: string) => {
     const row = draft.rows.get(resolve(id));
-    if (!row)
+    if (!row || (proposer.actor === "ai" && !availableToBuilder(row)))
       throw new OpError("not_found", `找不到 ${id}。先用 profile.get_draft 看一下现有的 id`);
     return row;
   };
