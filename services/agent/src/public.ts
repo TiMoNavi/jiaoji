@@ -12,7 +12,9 @@ import type { ConversationModule, Conversations } from "@jiaoji/server";
 export { remoteConversations } from "@jiaoji/server";
 export type { ConversationModule, Conversations } from "@jiaoji/server";
 
-export function createConversations(db: Pick<Db, "select" | "insert" | "update">): Conversations {
+type ConversationDb = Pick<Db, "select" | "insert" | "update">;
+
+function conversationHeads(db: ConversationDb) {
   const own = (userId: string, id: string, module: ConversationModule) =>
     and(
       eq(conversations.id, id),
@@ -20,9 +22,6 @@ export function createConversations(db: Pick<Db, "select" | "insert" | "update">
       eq(conversations.module, module),
       isNull(conversations.deletedAt),
     );
-  const userMessages = (conversationId: string) =>
-    and(eq(messages.conversationId, conversationId), eq(messages.role, "user"));
-
   return {
     /** 本人的、指定模块的对话；不是则 null */
     async find(userId: string, id: string, module: ConversationModule) {
@@ -39,6 +38,11 @@ export function createConversations(db: Pick<Db, "select" | "insert" | "update">
         .returning({ id: conversations.id });
       return row!;
     },
+  };
+}
+
+function eventBindings(db: ConversationDb) {
+  return {
     /** 活动被删除后，相关对话解除绑定 */
     async unbindEvent(eventId: string) {
       await db
@@ -62,6 +66,13 @@ export function createConversations(db: Pick<Db, "select" | "insert" | "update">
         .returning({ eventId: conversations.eventId });
       return linked?.eventId ?? (await this.eventId(id))!;
     },
+  };
+}
+
+function messageHistory(db: ConversationDb) {
+  const userMessages = (conversationId: string) =>
+    and(eq(messages.conversationId, conversationId), eq(messages.role, "user"));
+  return {
     /** 本人在这场对话里说过的话，新的在前 */
     async userTexts(id: string, limit?: number): Promise<string[]> {
       const query = db
@@ -82,6 +93,10 @@ export function createConversations(db: Pick<Db, "select" | "insert" | "update">
       return row?.at ?? null;
     },
   };
+}
+
+export function createConversations(db: Pick<Db, "select" | "insert" | "update">): Conversations {
+  return { ...conversationHeads(db), ...eventBindings(db), ...messageHistory(db) };
 }
 
 export function createAgentApi(db: Db): InternalApi<typeof AGENT_INTERNAL> {

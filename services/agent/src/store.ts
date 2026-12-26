@@ -27,7 +27,7 @@ export function createRuntimeAgents(db: Db): RuntimeAgents {
   };
 }
 
-export function createAgentStore(db: Db) {
+function conversationRows(db: Db) {
   return {
     async owner(id: string) {
       const [row] = await db
@@ -60,6 +60,11 @@ export function createAgentStore(db: Db) {
         .returning({ id: conversations.id });
       return Boolean(row);
     },
+  };
+}
+
+function turnHistory(db: Db) {
+  return {
     async begin(input: {
       conversationId: string;
       runId: string;
@@ -90,6 +95,11 @@ export function createAgentStore(db: Db) {
         return { seq, context };
       });
     },
+  };
+}
+
+function turnResults(db: Db) {
+  return {
     async finish(input: {
       conversationId: string;
       runId: string;
@@ -120,4 +130,8 @@ export function createAgentStore(db: Db) {
       await db.insert(toolCalls).values({ runId, seq, tool, ok, createdAt: new Date() });
     },
   };
+}
+
+export function createAgentStore(db: Db) {
+  return { ...conversationRows(db), ...turnHistory(db), ...turnResults(db) };
 }

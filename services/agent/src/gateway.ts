@@ -12,7 +12,7 @@ import type { Redis } from "./replay";
 import type { createAgentStore } from "./store";
 
 const delegationKey = (id: string) => `jiaoji:delegation:${id}`;
-/** 委派要活得比一轮对话久（index.ts 的 TURN_TIMEOUT_MS），否则这一轮后半段的工具全会被拒 */
+/** 委派要活得比一轮对话久（turn.ts 的 TURN_TIMEOUT_MS），否则这一轮后半段的工具全会被拒 */
 const DELEGATION_SECONDS = 270;
 /** 本轮代表谁；用助手的对话还带上是哪个助手 */
 export type TurnDelegation = Delegation & { assistant?: AssistantBinding };
@@ -56,6 +56,99 @@ const echo: AgentTool = {
   },
 };
 
+type GatewayRequest = {
+  redis: Redis;
+  store: ReturnType<typeof createAgentStore>;
+  assistants?: AssistantApi;
+  namespace: string;
+  exposed: AgentTool[];
+  runId?: string;
+};
+
+function result(text: string, isError = false) {
+  return { content: [{ type: "text" as const, text }], isError };
+}
+
+function toolContext(redis: Redis, conversationId: string): ToolContext {
+  return {
+    async emitUi(directive) {
+      const directiveId = randomUUID();
+      const checked = UiDirective.parse({ ...directive, directive_id: directiveId });
+      await appendEvent(redis, conversationId, { type: "ui.directive", data: checked });
+      return directiveId;
+    },
+  };
+}
+
+async function invokeTool(
+  { redis, namespace, assistants }: GatewayRequest,
+  tool: AgentTool,
+  owner: TurnDelegation,
+  args: unknown,
+) {
+  const ctx = toolContext(redis, owner.conversationId);
+  try {
+    const input = args ?? {};
+    const contract = contractToolName(namespace, tool.definition.name);
+    const governed = assistants && contract && capabilityOfTool(contract);
+    return JSON.stringify(
+      governed
+        ? await callThroughAssistant(assistants, tool, owner, input, ctx)
+        : await tool.run(owner, input, ctx),
+    );
+  } catch {
+    // 工具的原始错误可能带有受限数据。
+  }
+}
+
+async function callTool(request: GatewayRequest, name: string, args: unknown) {
+  const { exposed, redis, runId, namespace, store } = request;
+  const tool = exposed.find((entry) => entry.definition.name === name);
+  if (!tool) return result("不存在此工具", true);
+  const delegated =
+    runId && Uuid.safeParse(runId).success ? await redis.get(delegationKey(runId)) : null;
+  if (!delegated || !runId) return result("本轮委派无效或已过期", true);
+  const owner = JSON.parse(delegated) as TurnDelegation;
+  const callId = randomUUID();
+  const auditName = tool.auditName ?? `${namespace}.${tool.definition.name}`;
+  const seq = await appendEvent(redis, owner.conversationId, {
+    type: "tool.started",
+    data: { call_id: callId, tool: auditName, summary: "正在调用工具" },
+  });
+  const output = await invokeTool(request, tool, owner, args);
+  const ok = output !== undefined;
+  await store.audit(runId, seq, auditName, ok);
+  await appendEvent(redis, owner.conversationId, {
+    type: "tool.finished",
+    data: { call_id: callId, tool: auditName, ok, summary: ok ? "工具已完成" : "工具调用失败" },
+  });
+  return output === undefined ? result("工具调用失败", true) : result(output);
+}
+
+async function serveTools(request: GatewayRequest, raw: Request) {
+  const { namespace, exposed } = request;
+  const server = new Server(
+    { name: `jiaoji-${namespace}`, version: "0.1.0" },
+    { capabilities: { tools: {} } },
+  );
+  server.setRequestHandler(ListToolsRequestSchema, async () => ({
+    tools: exposed.map((tool) => tool.definition),
+  }));
+  server.setRequestHandler(CallToolRequestSchema, async ({ params }) =>
+    callTool(request, params.name, params.arguments),
+  );
+  const transport = new WebStandardStreamableHTTPServerTransport({
+    sessionIdGenerator: undefined,
+    enableJsonResponse: true,
+  });
+  await server.connect(transport);
+  try {
+    return await transport.handleRequest(raw);
+  } finally {
+    await server.close();
+  }
+}
+
 export function createGateway(
   redis: Redis,
   store: ReturnType<typeof createAgentStore>,
@@ -74,69 +167,7 @@ export function createGateway(
     const exposed = [echo, ...(await load())].filter((tool) => tool.namespace === namespace);
     if (exposed.length === 0) return c.notFound();
     const runId = c.req.header("x-run-id");
-    const server = new Server(
-      { name: `jiaoji-${namespace}`, version: "0.1.0" },
-      { capabilities: { tools: {} } },
-    );
-    server.setRequestHandler(ListToolsRequestSchema, async () => ({
-      tools: exposed.map((tool) => tool.definition),
-    }));
-    server.setRequestHandler(CallToolRequestSchema, async ({ params }) => {
-      const result = (text: string, isError = false) => ({
-        content: [{ type: "text" as const, text }],
-        isError,
-      });
-      const tool = exposed.find((entry) => entry.definition.name === params.name);
-      if (!tool) return result("不存在此工具", true);
-      const delegated =
-        runId && Uuid.safeParse(runId).success ? await redis.get(delegationKey(runId)) : null;
-      if (!delegated || !runId) return result("本轮委派无效或已过期", true);
-      const owner = JSON.parse(delegated) as TurnDelegation;
-      const callId = randomUUID();
-      const auditName = tool.auditName ?? `${namespace}.${tool.definition.name}`;
-      const seq = await appendEvent(redis, owner.conversationId, {
-        type: "tool.started",
-        data: { call_id: callId, tool: auditName, summary: "正在调用工具" },
-      });
-      const ctx: ToolContext = {
-        async emitUi(directive) {
-          const directiveId = randomUUID();
-          const checked = UiDirective.parse({ ...directive, directive_id: directiveId });
-          await appendEvent(redis, owner.conversationId, { type: "ui.directive", data: checked });
-          return directiveId;
-        },
-      };
-      let output: string | undefined;
-      try {
-        const input = params.arguments ?? {};
-        const contract = contractToolName(namespace, tool.definition.name);
-        const governed = assistants && contract && capabilityOfTool(contract);
-        output = JSON.stringify(
-          governed
-            ? await callThroughAssistant(assistants, tool, owner, input, ctx)
-            : await tool.run(owner, input, ctx),
-        );
-      } catch {
-        // 工具的原始错误可能带有受限数据。
-      }
-      const ok = output !== undefined;
-      await store.audit(runId, seq, auditName, ok);
-      await appendEvent(redis, owner.conversationId, {
-        type: "tool.finished",
-        data: { call_id: callId, tool: auditName, ok, summary: ok ? "工具已完成" : "工具调用失败" },
-      });
-      return output === undefined ? result("工具调用失败", true) : result(output);
-    });
-    const transport = new WebStandardStreamableHTTPServerTransport({
-      sessionIdGenerator: undefined,
-      enableJsonResponse: true,
-    });
-    await server.connect(transport);
-    try {
-      return await transport.handleRequest(c.req.raw);
-    } finally {
-      await server.close();
-    }
+    return serveTools({ redis, store, assistants, namespace, exposed, runId }, c.req.raw);
   });
   return gateway;
 }
