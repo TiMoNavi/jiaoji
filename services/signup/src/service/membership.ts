@@ -1,5 +1,6 @@
 import type { SignupRuntime } from "./runtime";
-import { countsOf, memberRow, present, standingRow } from "./members";
+import { countsOf, memberRow, present } from "./members";
+import { standingRow } from "./access";
 import { eventMembers } from "../db";
 import { and, eq, inArray } from "drizzle-orm";
 import type { EventRole } from "@jiaoji/schema";

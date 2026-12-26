@@ -2,7 +2,7 @@ import type { SignupRuntime } from "./runtime";
 import type { EventGate, EventRole, Membership } from "@jiaoji/schema";
 import { eventMembers } from "../db";
 import { and, eq, inArray, sql } from "drizzle-orm";
-import { gate } from "./access";
+
 import { AppError } from "@jiaoji/server";
 import type { Db } from "@jiaoji/db";
 import type { MemberRow, Transaction } from "./types";
@@ -32,16 +32,6 @@ export async function memberEvents(runtime: SignupRuntime, userId: string): Prom
   return found
     .filter((event) => event.status === "published")
     .sort((a, b) => b.created_at.localeCompare(a.created_at));
-}
-
-/** 创建者在任何时候都算；其他人要已入场，且活动已发布 */
-export async function standingRow(runtime: SignupRuntime, eventId: string, userId: string) {
-  const { db } = runtime;
-
-  const row = await memberRow(db, eventId, userId);
-  if (row?.role === "organizer") return row;
-  if (row?.state !== "active") return null;
-  return (await gate(runtime, eventId))?.status === "published" ? row : null;
 }
 
 export async function activeIds(runtime: SignupRuntime, eventId: string) {

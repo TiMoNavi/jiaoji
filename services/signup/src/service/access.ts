@@ -16,6 +16,16 @@ export async function gate(
   return (await events.gates({ event_ids: [eventId] })).events[0];
 }
 
+/** 创建者在任何时候都算；其他人要已入场，且活动已发布 */
+export async function standingRow(runtime: SignupRuntime, eventId: string, userId: string) {
+  const { db } = runtime;
+
+  const row = await memberRow(db, eventId, userId);
+  if (row?.role === "organizer") return row;
+  if (row?.state !== "active") return null;
+  return (await gate(runtime, eventId))?.status === "published" ? row : null;
+}
+
 export async function byCode(runtime: SignupRuntime, code: string): Promise<EventGate> {
   const { events } = runtime;
 

@@ -5,9 +5,10 @@ import { AppError, redactContacts } from "@jiaoji/server";
 import { resolveEventSettings } from "@jiaoji/schema";
 import { memberCan } from "@jiaoji/policy";
 import { HOUR } from "./limits";
-import { PLACEHOLDER } from "./media";
 
 /** 能进广场的人：已入场的成员和主办方。返回他是不是主办方，以及这场活动的板块设置 */
+const PLACEHOLDER = /\[(?:CONTACT_[A-Z_]+\d*|手机号\d*|邮箱\d*|微信号\d*)\]/;
+
 export async function access(
   runtime: PlazaRuntime,
   eventId: string,
