@@ -18,6 +18,17 @@ E2E_DATABASE_URL=postgres://用户:密码@localhost:5432/jiaoji_e2e E2E_REDIS_UR
 - 脚本用当前 Node 和工作区自己的 tsx 启动服务，无需额外的 `NODE_OPTIONS`。Windows 隐藏子进程窗口，退出时仅停止本轮启动的进程。Linux 仍按本轮创建的独立进程组停止。
 - 可以先跑 `node --test --test-concurrency=1 scripts/e2e/launch.test.mjs`。这组检查核对启动参数，并用不监听端口的 TypeScript 假进程验证路径和退出。它不连接数据库或 Redis。
 
+## 名单的旧库升级
+
+`pnpm e2e` 的正常路径从空库开始。用两个新的空环境另跑下面两轮，分库的每个目标也必须为空。升级测试检查本机回环地址、明确端口、库名含 `e2e`、没有附加查询参数和已有业务数据。每轮使用单独的测试 Redis 库。使用支持向量的 PostgreSQL。
+
+```bash
+E2E_ENROLLMENT_UPGRADE=1 pnpm e2e
+E2E_ENROLLMENT_UPGRADE=1 E2E_SPLIT_DATABASES=1 pnpm e2e
+```
+
+只用原迁移器，先对活动执行至 0006、名单执行至 0000，填入虚构的两种旧活动、邀请码和已认领/未认领记录，再执行正式迁移两遍。检查直通默认、旧引用和约束后，仍须经网关跑报名矩阵、并发最后一席和注销。入口见 [database.mjs](database.mjs)，矩阵见 [enrollment.mjs](enrollment.mjs)。可用 `node --test --test-concurrency=1 scripts/e2e/enrollment-upgrade.test.mjs` 在内存里验证保护条件和迁移顺序。
+
 ## 接前端手动看
 
 加 `E2E_KEEP=1`，跑完后保留服务并跳过最后的联系方式停机步骤。另开终端。
