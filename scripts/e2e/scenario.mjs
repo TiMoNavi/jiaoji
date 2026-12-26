@@ -205,13 +205,12 @@ async function exchangeContacts(alice, bob) {
   step("联系方式服务：添加、发请求、同意、查看（认人和同场来自 core）");
 
   const bobAccount = await bob.request("/api/account/me", { expect: 200 });
-  const page = await alice.request(`/api/profiles/${bobAccount.data.handle}`, { expect: 200 });
-  assert(
-    page.data.contacts.some((item) => item.value === "e2e_bob_wx"),
-    "主页应该带出已交换的联系方式",
-    page.data,
-  );
-  step("个人主页经内部接口带出联系方式");
+  const path = `/api/profiles/${bobAccount.data.handle}`;
+  for (const suffix of ["", "/page"]) {
+    const page = await alice.request(path + suffix, { expect: 404 });
+    assert(!JSON.stringify(page.data).includes("e2e_bob_wx"), "未发布的主页带出了联系方式");
+  }
+  step("同意交换后可在收件箱读联系方式，未发布的主页仍然关闭");
 }
 
 async function checkMaterialsAndMatch(alice, bob) {
