@@ -4,7 +4,7 @@
 
 ## 接口
 
-写接口要求登录，且 `Origin` 等于 `AUTH_PUBLIC_ORIGIN`。“主办方”以外的人访问管理接口一律返回 404。
+写接口要求登录，且 `Origin` 等于 `AUTH_PUBLIC_ORIGIN`。下表的“主办方”包括创建者和管理员。管理员可以改草稿，代替创建者发布会返回 403。其他已登录用户访问管理接口返回 404。
 
 | 方法与路由 | 谁能用 | 作用 |
 | --- | --- | --- |
@@ -14,7 +14,7 @@
 | `GET /api/events/by-conversation/:conversationId` | 对话主人 | 对话里正在起草的活动，给右栏预览读 |
 | `GET /api/events/:id` | 主办方 | 读活动（含面向人群） |
 | `PATCH /api/events/:id` | 主办方 | 改活动，只传要改的字段 |
-| `POST /api/events/:id/publish` | 主办方 | 发布，生成邀请码和活动档案 |
+| `POST /api/events/:id/publish` | 创建者本人 | 发布，生成邀请码和活动档案。重复提交返回当前版本 |
 | `POST /api/events/:id/code` | 主办方 | 换邀请码，旧码立即失效 |
 | `GET /api/events/:id/members` | 主办方 | 成员列表 |
 | `PATCH /api/events/:id/members/:userId` | 主办方 | `action`：`approve`、`reject`、`remove` |
@@ -35,6 +35,12 @@
 | `DELETE /api/events/:id/activities/:activityId` | 主办方 | 删除；有别的模块接着时拒绝 |
 | `POST /api/events/:id/activities/:activityId/actions` | 按动作 | 收藏、扫码签到、补签等；`request_id` 保证重发不重复执行 |
 | `GET /api/events/:id/activities/:activityId/code` | 主办方 | 当前签到码 |
+
+## 发布与邀请
+
+- 表单可以独立建场。起草服务不可用时仍能手动编辑并保存，草稿没有公开链接。创建者确认发布后，`/e/<邀请码>` 和海报背景都按同一个码读取，换码会同时停用旧邀请与旧图片地址。
+- 迁移 `0006` 把已有活动的当前码记入 `event.issued_invite_codes`。新码和活动在同一事务写入，换码保留原码，碰到已用码自动重抽。这张表只有码，不关联个人或活动。升级前已被替换的码没有历史记录，无法补录。
+- 虚构样例见[创建者与管理员](../test/publish.test.ts)及[河岸纸桥夜和原型黑客松](../../../apps/api/test/publish-invite.test.ts)。
 
 ## 发布后对话与海报背景
 

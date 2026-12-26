@@ -31,7 +31,7 @@ export async function admitPending(runtime: EventRuntime, eventId: string) {
 export async function publish(runtime: EventRuntime, userId: string, eventId: string) {
   const { signups, db, clock } = runtime;
 
-  await requireManager(signups, userId, eventId);
+  await requireManager(signups, userId, eventId, "own");
   const changed = await db.transaction(async (tx) => {
     const current = await lockedRow(tx, eventId);
     if (current.status === "published") return current;
@@ -59,7 +59,7 @@ export async function resetCode(runtime: EventRuntime, userId: string, eventId: 
     }
     const [row] = await tx
       .update(events)
-      .set({ inviteCode: await freeCode(tx), updatedAt: clock() })
+      .set({ inviteCode: await freeCode(tx, current.inviteCode), updatedAt: clock() })
       .where(eq(events.id, eventId))
       .returning();
     return row!;

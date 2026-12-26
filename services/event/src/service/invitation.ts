@@ -1,7 +1,7 @@
 import { INVITE_CODE_ALPHABET, INVITE_CODE_LENGTH, InviteCode } from "@jiaoji/schema";
 import { randomInt } from "node:crypto";
 import type { Transaction } from "./types";
-import { events } from "../db";
+import { events, issuedInviteCodes } from "../db";
 import { and, eq } from "drizzle-orm";
 import { AppError } from "@jiaoji/server";
 import type { Db } from "@jiaoji/db";
@@ -13,9 +13,23 @@ function newInviteCode() {
   ).join("");
 }
 
-export async function freeCode(tx: Transaction) {
+export async function freeCode(tx: Transaction, previous?: string | null) {
+  // 兼容升级后仍由旧版写入或手工导入的活动，换码时也保留原码。
+  if (previous) {
+    await tx
+      .insert(issuedInviteCodes)
+      .values({ code: previous.toUpperCase() })
+      .onConflictDoNothing();
+  }
   for (let attempt = 0; attempt < 8; attempt++) {
     const code = newInviteCode();
+    // 与发布、换码同一事务，占用失败重抽，发布失败一起回滚。
+    const [reserved] = await tx
+      .insert(issuedInviteCodes)
+      .values({ code })
+      .onConflictDoNothing()
+      .returning();
+    if (!reserved) continue;
     const [taken] = await tx
       .select({ id: events.id })
       .from(events)
