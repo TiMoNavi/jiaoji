@@ -229,6 +229,8 @@ export interface EntryView {
   id: string;
   title: string;
   summary: string;
+  /** 作者写的项目缺口。旧作品按空数组展示。 */
+  gaps: string[];
   url: string;
   /** 队伍项目是队名，个人项目是本人昵称 */
   by: string;

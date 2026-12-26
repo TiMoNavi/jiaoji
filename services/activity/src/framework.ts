@@ -133,7 +133,13 @@ export interface ActivityModule<Config, State> {
   attachments?: (
     context: ModuleContext<Config, State>,
     slot: string,
-  ) => { writable: boolean; team_name: string | null } | null;
+    present: ReadonlyMap<string, EventRole>,
+  ) => {
+    writable: boolean;
+    removable: boolean;
+    team_name: string | null;
+    deadline: string | null;
+  } | null;
 }
 
 /** 注册表里不关心各模块具体的类型 */

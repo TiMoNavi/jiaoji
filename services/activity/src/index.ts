@@ -77,6 +77,19 @@ function registerActions(api: Hono, { service, signedIn, writer }: ActivityRoute
   });
 }
 
+function registerDownloads(api: Hono, { service, signedIn }: ActivityRoutes) {
+  const path = "/events/:id/activities/:activityId/files/:fileId/download";
+  api.get(path, async (c) =>
+    service.fileDownload(
+      await signedIn(c),
+      uuidParam(c, "id"),
+      uuidParam(c, "activityId"),
+      uuidParam(c, "fileId"),
+      c.req.raw.signal,
+    ),
+  );
+}
+
 function registerFiles(api: Hono, { service, signedIn, writer }: ActivityRoutes) {
   const BOARD = "/events/:id/activities/:activityId";
   api.get(`${BOARD}/files`, async (c) =>
@@ -149,6 +162,7 @@ export function createActivityModule(
     registerReports(api, { signedIn, writer }, { db, clock, events, signups });
     registerActions(api, routes);
     registerFiles(api, routes);
+    registerDownloads(api, routes);
     registerQueries(api, routes);
   };
 
