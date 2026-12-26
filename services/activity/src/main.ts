@@ -77,7 +77,7 @@ export function createActivityServiceApp(options: ActivityServiceOptions) {
   const { app } = createApp([activity.register]);
   const api = internalHandler(
     ACTIVITY_INTERNAL,
-    createActivityApi(db, signups, activity.report),
+    createActivityApi(db, signups, activity.report, events),
     internalGuard("activity", "api", options),
   );
   app.post("/internal/activity/:method", (c) => api(c.req.param("method"), c.req.raw));

@@ -1,3 +1,4 @@
+import type { createPlazaService } from "./plaza";
 import type { createEventService } from "./service";
 /** event 对其他模块开放的读接口（13 第 4 节）。其他模块不直接查它的表。 */
 import type { EVENT_INTERNAL, InternalApi } from "@jiaoji/schema";
@@ -56,8 +57,12 @@ export async function eraseEventContent(
 
 export function createEventApi(
   service: ReturnType<typeof createEventService>,
+  plaza?: Pick<ReturnType<typeof createPlazaService>, "notificationAvailable">,
 ): InternalApi<typeof EVENT_INTERNAL> {
   return {
+    notificationTarget: async (input) => ({
+      available: plaza ? await plaza.notificationAvailable(input) : false,
+    }),
     beginJoin: ({ invite_code }) => service.beginJoin(invite_code),
     finishJoin: ({ token }) => service.finishJoin(token),
     beginRosterChange: ({ event_id }) => service.beginRosterChange(event_id),

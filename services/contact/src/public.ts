@@ -2,6 +2,7 @@
  * contact 对外开放的接口（13 第 4 节）。联系方式的明文只给本人，或按受众给访问者；
  * 推荐链路没有理由使用这里的任何东西。
  */
+import { canOpenIntroduction } from "./notifications";
 import type { CONTACT_INTERNAL, InternalApi } from "@jiaoji/schema";
 import { contactAccessLog, contactChannels, contactGrants, contactQrCodes } from "./db";
 import { type Db } from "@jiaoji/db";
@@ -167,22 +168,31 @@ export async function eraseContacts(db: Pick<Db, "delete">, userId: string) {
   await db.delete(contactQrCodes).where(eq(contactQrCodes.userId, userId));
 }
 
+async function introductionCounts(db: Db, eventId: string) {
+  const rows = await db
+    .select({ status: contactGrants.status })
+    .from(contactGrants)
+    .where(and(eq(contactGrants.eventId, eventId), eq(contactGrants.via, "request")));
+  return {
+    sent: rows.length,
+    accepted: rows.filter((row) => row.status === "accepted").length,
+  };
+}
+
 /** contact 的内部接口。联系方式单独部署时，只有那个进程能解密和读这些表 */
-export function createContactApi(db: Db, contactKey: string): InternalApi<typeof CONTACT_INTERNAL> {
+export function createContactApi(
+  db: Db,
+  contactKey: string,
+  sources?: Parameters<typeof canOpenIntroduction>[1],
+): InternalApi<typeof CONTACT_INTERNAL> {
   const book = createContactBook(db, contactKey);
   const connections = createConnectionReader(db);
   return {
+    notificationTarget: async (input) => ({
+      available: sources ? await canOpenIntroduction(db, sources, input) : false,
+    }),
     connected: async ({ a, b }) => ({ connected: await connections.connected(a, b) }),
-    async introductions({ event_id }) {
-      const rows = await db
-        .select({ status: contactGrants.status })
-        .from(contactGrants)
-        .where(and(eq(contactGrants.eventId, event_id), eq(contactGrants.via, "request")));
-      return {
-        sent: rows.length,
-        accepted: rows.filter((row) => row.status === "accepted").length,
-      };
-    },
+    introductions: ({ event_id }) => introductionCounts(db, event_id),
     list: async ({ user_id }) => ({ items: await book.list(user_id) }),
     add: async ({ user_id, input }) => ({ id: await book.add(user_id, input) }),
     update: async ({ user_id, id, input }) => ({ found: await book.update(user_id, id, input) }),
