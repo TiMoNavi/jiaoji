@@ -7,13 +7,29 @@ const postgres = createRequire(new URL("../../packages/db/package.json", import.
 );
 const connect = (url) => postgres(url, { max: 1, onnotice: () => {} });
 
-async function migrate(sql) {
+const migrateOne = (url) => runPreparation("packages/db", "scripts/migrate.ts", url);
+const prepareRoles = (url) => runPreparation("packages/db", "scripts/roles.ts", url);
+
+async function prepareDatabases(pool) {
+  if (process.env.E2E_ENROLLMENT_UPGRADE === "1") {
+    const { upgradeEnrollment } = await import("./enrollment-upgrade.mjs");
+    await upgradeEnrollment({
+      urls: databases,
+      eventUrl: databaseOf("event"),
+      rosterUrl: databaseOf("roster"),
+      connect: pool,
+      migrate: migrateOne,
+    });
+    for (const url of databases) prepareRoles(url);
+    return;
+  }
+  const sql = pool(databaseUrl);
   for (const url of databases) {
     const name = new URL(url).pathname.slice(1);
     const [found] = await sql`select 1 from pg_database where datname = ${name}`;
     if (!found) await sql.unsafe(`CREATE DATABASE "${name}"`);
-    runPreparation("packages/db", "scripts/migrate.ts", url);
-    runPreparation("packages/db", "scripts/roles.ts", url);
+    migrateOne(url);
+    prepareRoles(url);
   }
 }
 
@@ -30,14 +46,15 @@ async function prepareLogins(sql) {
 }
 
 export async function withDatabases(work) {
-  const sql = connect(databaseUrl);
-  const pools = new Map([[databaseUrl, sql]]);
+  const pools = new Map();
+  const pool = (url) => {
+    if (!pools.has(url)) pools.set(url, connect(url));
+    return pools.get(url);
+  };
   try {
-    await migrate(sql);
-    for (const url of databases) {
-      if (!pools.has(url)) pools.set(url, connect(url));
-    }
-    await prepareLogins(sql);
+    await prepareDatabases(pool);
+    for (const url of databases) pool(url);
+    await prepareLogins(pool(databaseUrl));
     const sqlOf = (name) => pools.get(databaseOf(name));
     await work(sqlOf);
   } finally {
