@@ -317,6 +317,7 @@ const fileApp = createFileServiceApp({
     signUpload: async (key) => ({ url: storageUrl(key), fields: {} }),
     size: async (key) => stored.get(key)?.length ?? null,
     read: async (key) => stored.get(key)!,
+    saveVerified: async (key, bytes) => void stored.set(key, Buffer.from(bytes)),
     signDownload: async (key) => storageUrl(key),
     delete: async (key) => void stored.delete(key),
   },

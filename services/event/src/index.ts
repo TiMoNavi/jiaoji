@@ -301,6 +301,7 @@ function registerImages(api: Hono, { plaza, signedIn, writer }: EventRoutes) {
   );
 }
 type EventModuleOptions = {
+  rosters: Parameters<typeof createEventService>[6];
   clock?: () => Date;
   drafter?: EventDrafter;
   objects?: ObjectStore;
@@ -327,6 +328,14 @@ function registerRoutes(routes: EventRoutes): ApiModule {
   return register;
 }
 
+function draftCounter(drafts: RateLimiter, clock: () => Date) {
+  return async function countDraft(userId: string) {
+    if (!(await drafts.take(userId, clock().getTime()))) {
+      throw new AppError("rate_limited", "起草得太频繁了，过一会儿再试");
+    }
+  };
+}
+
 export function createEventModule(
   db: Db,
   authenticate: EventAuthentication,
@@ -343,14 +352,17 @@ export function createEventModule(
     cards,
     drafts = memoryRateLimiter(DRAFT_RULE),
   } = options;
-  const service = createEventService(db, clock, objects, conversations, signups, cards);
+  const service = createEventService(
+    db,
+    clock,
+    objects,
+    conversations,
+    signups,
+    cards,
+    options.rosters,
+  );
   const plaza = createPlazaService(db, { clock, objects, cards, signups });
-  async function countDraft(userId: string) {
-    if (!(await drafts.take(userId, clock().getTime()))) {
-      throw new AppError("rate_limited", "起草得太频繁了，过一会儿再试");
-    }
-  }
-
+  const countDraft = draftCounter(drafts, clock);
   // 邀请页可能经局域网地址或备用域名打开
   const { signedIn, writer } = httpGuards(authenticate, origin, { sameHost: true });
   const routes = { service, plaza, signedIn, writer, drafter, countDraft, conversations };

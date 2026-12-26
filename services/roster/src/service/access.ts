@@ -1,3 +1,4 @@
+import type { Db } from "@jiaoji/db";
 import type { RosterRuntime } from "./runtime";
 import { AppError } from "@jiaoji/server";
 import { accessLog, entries, rosters } from "../db";
@@ -22,8 +23,7 @@ export const record = (
   return db.insert(accessLog).values({ eventId, actorId, action, createdAt: clock() });
 };
 
-export const settings = async (runtime: RosterRuntime, eventId: string) => {
-  const { db } = runtime;
+export const settings = async (db: Pick<Db, "select">, eventId: string) => {
   return (await db.select().from(rosters).where(eq(rosters.eventId, eventId)))[0];
 };
 
@@ -38,8 +38,7 @@ export const entryOf = async (runtime: RosterRuntime, eventId: string, entryId: 
   return entry;
 };
 
-export const claimedBy = async (runtime: RosterRuntime, eventId: string, userId: string) => {
-  const { db } = runtime;
+export const claimedBy = async (db: Pick<Db, "select">, eventId: string, userId: string) => {
   return (
     await db
       .select()
@@ -52,6 +51,6 @@ export async function eventByCode(runtime: RosterRuntime, code: string) {
   const { events } = runtime;
 
   const { event } = await events.brief({ invite_code: code });
-  if (!event) throw new AppError("not_found", "邀请码无效");
+  if (event?.status !== "published") throw new AppError("not_found", "邀请码无效");
   return event;
 }

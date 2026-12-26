@@ -50,6 +50,20 @@
       "when": 1798310444894,
       "tag": "0006_issued_invite_codes",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798311842376,
+      "tag": "0007_roster_only",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798312878452,
+      "tag": "0008_join_checks",
+      "breakpoints": true
     }
   ]
 }

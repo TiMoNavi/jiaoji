@@ -45,10 +45,16 @@ const signups: EventSignups = {
   admitPending: async () => ({}),
 };
 
-export function phaseServer(db: Db, clock: () => Date) {
+type EnrollmentOptions = {
+  rosters?: Parameters<typeof createEventModule>[3]["rosters"];
+  counts?: EventSignups["counts"];
+};
+
+export function phaseServer(db: Db, clock: () => Date, options: EnrollmentOptions = {}) {
   const module = createEventModule(db, session, origin, {
     clock,
-    signups,
+    signups: { ...signups, counts: options.counts ?? signups.counts },
+    rosters: options.rosters ?? { enrollment: unexpected },
     conversations: chats,
     cards: async () => new Map(),
   });

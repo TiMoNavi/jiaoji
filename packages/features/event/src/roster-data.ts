@@ -4,8 +4,9 @@ import {
   type RosterMapping,
   type RosterMethod,
   type RosterOverview,
+  type RosterSettings,
 } from "@jiaoji/schema";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiFailure, errorText } from "@jiaoji/api-client";
 
 export const METHOD_NAMES: Record<RosterMethod, string> = {
@@ -75,44 +76,76 @@ function useRosterState() {
   };
 }
 
-export function useRoster(eventId: string) {
-  const base = `/events/${eventId}/roster`;
-  const state = useRosterState();
-  const { setOverview, setMethods, setError, setBusy, setMessage } = state;
+function useOverview(base: string, state: ReturnType<typeof useRosterState>) {
+  const { setOverview, setMethods, setError } = state;
+  const version = useRef(0);
   const load = useCallback(
-    () =>
-      api<RosterOverview>(base).then(
+    (syncMethods = true) => {
+      const revision = ++version.current;
+      return api<RosterOverview>(base, "GET", undefined, AbortSignal.timeout(15000)).then(
         (value) => {
+          if (version.current !== revision) return;
           setOverview(value);
-          if (value.methods.length) setMethods(value.methods);
+          if (syncMethods) setMethods(value.methods.length ? value.methods : ["phone"]);
         },
-        (failure) => setError(errorText(failure)),
-      ),
-    [base],
+        (failure) => {
+          if (version.current !== revision) return;
+          setOverview(null);
+          setError(errorText(failure));
+        },
+      );
+    },
+    [base, setError, setMethods, setOverview],
   );
   useEffect(() => {
     void load();
+    return () => {
+      version.current++;
+    };
   }, [load]);
 
+  return load;
+}
+
+export function useRoster(eventId: string) {
+  const base = `/events/${eventId}/roster`;
+  const state = useRosterState();
+  const load = useOverview(base, state);
+  const { setError, setBusy, setMessage } = state;
   async function run(work: () => Promise<unknown>) {
+    if (state.busy) return;
     setBusy(true);
     setError("");
     setMessage("");
+    let completed = false;
     try {
       await work();
+      completed = true;
     } catch (failure) {
       setError(errorText(failure));
     } finally {
+      // 重试导入时保留已选的核验方式，不用重新勾选。
+      await load(completed || !state.draft);
       setBusy(false);
-      await load();
     }
   }
-  return { ...state, base, run };
+  const retry = () => {
+    setError("");
+    return load();
+  };
+  return { ...state, base, run, retry };
 }
 
 export type RosterState = ReturnType<typeof useRoster>;
 
-export function previewFile({ run, base, setIssues, setDraft }: RosterState, file: File) {
+export function configureRoster({ base, run }: RosterState, settings: RosterSettings) {
+  return run(() => api(base, "PATCH", settings, AbortSignal.timeout(15000)));
+}
+
+export function previewFile(
+  { run, base, setIssues, setDraft, setInformed }: RosterState,
+  file: File,
+) {
   return run(async () => {
     if (file.size > ROSTER_MAX_BYTES) throw new ApiFailure("validation_failed", "文件最多 5 MB");
     const upload = { filename: file.name, content: await toBase64(file) };
@@ -120,8 +153,10 @@ export function previewFile({ run, base, setIssues, setDraft }: RosterState, fil
       `${base}/preview`,
       "POST",
       upload,
+      AbortSignal.timeout(30000),
     );
     setIssues([]);
+    setInformed(false);
     setDraft({ ...upload, ...preview, mapping: preview.suggested });
   });
 }
@@ -129,6 +164,7 @@ export function previewFile({ run, base, setIssues, setDraft }: RosterState, fil
 export function importDraft(
   { run, base, setDraft, setInformed, setIssues, setMessage, methods }: RosterState,
   value: Draft,
+  admits: boolean,
 ) {
   return run(async () => {
     const result = await api<{
@@ -136,13 +172,19 @@ export function importDraft(
       updated: number;
       skipped: number;
       issues: RosterIssue[];
-    }>(`${base}/import`, "POST", {
-      filename: value.filename,
-      content: value.content,
-      mapping: value.mapping,
-      methods,
-      informed: true,
-    });
+    }>(
+      `${base}/import`,
+      "POST",
+      {
+        filename: value.filename,
+        content: value.content,
+        mapping: value.mapping,
+        methods,
+        admits,
+        informed: true,
+      },
+      AbortSignal.timeout(30000),
+    );
     setDraft(null);
     setInformed(false);
     setIssues(result.issues);
@@ -161,7 +203,7 @@ export function issueCredentials(
   return run(async () => {
     const { items } = await api<{
       items: { name: string; student_id: string | null; secret: string }[];
-    }>(`${base}/credentials`, "POST", { kind });
+    }>(`${base}/credentials`, "POST", { kind }, AbortSignal.timeout(30000));
     download(kind === "code" ? "核验码.csv" : "个人链接.csv", [
       ["姓名", "学号", kind === "code" ? "核验码" : "链接"],
       ...items.map((item) => [

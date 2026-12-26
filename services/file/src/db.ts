@@ -13,11 +13,16 @@ export const files = fileSchema.table(
     slot: uuid("slot").notNull(),
     eventId: uuid("event_id").notNull(),
     uploaderId: uuid("uploader_id").notNull(),
+    /** 入场批次和最初截止时间，重返或改期不能复用过期凭据。 */
+    admissionId: uuid("admission_id"),
+    deadline: timestamp("deadline", { withTimezone: true }),
+    /** 同名文件按占位顺序判定版本，不能用扫描完成的顺序。 */
+    revision: integer("revision").notNull().default(0),
     teamName: text("team_name"),
     name: text("name").notNull(),
     size: integer("size").notNull(),
     storageKey: text("storage_key").notNull(),
-    status: text("status").$type<"pending" | "ready">().notNull().default("pending"),
+    status: text("status").$type<"pending" | "checked" | "ready">().notNull().default("pending"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     supersededAt: timestamp("superseded_at", { withTimezone: true }),
   },

@@ -3,23 +3,24 @@
 import type { MemberState, PublicEvent } from "@jiaoji/schema";
 import { useEffect, useRef, useState } from "react";
 import { api, ApiFailure, errorText } from "@jiaoji/api-client";
+import { refreshInvitation, rememberRosterLink, startFromInvite } from "./invite-route";
 
 function joinLabel(event: PublicEvent, ended: boolean, state: MemberState | null) {
-  return state === "active"
-    ? "已报名"
-    : state === "pending"
-      ? "等待主办方通过"
-      : state === "removed"
-        ? "无法报名"
-        : ended
-          ? "活动已结束"
-          : event.registration === "paused"
-            ? "报名暂停中"
-            : event.registration === "closed"
-              ? "报名已截止"
-              : event.full
-                ? "名额已满"
-                : "立即报名";
+  if (state === "active") return "已报名";
+  if (state === "removed") return "无法报名";
+  if (ended) return "活动已结束";
+  if (state === "pending") return "等待主办方通过";
+  if (event.join_policy === "roster") return "登录后核验名单";
+  if (event.registration === "paused") return "报名暂停中";
+  if (event.registration === "closed") return "报名已截止";
+  return event.full ? "名额已满" : "立即报名";
+}
+
+function canApply(event: PublicEvent, ended: boolean, state: MemberState | null) {
+  if (ended || state === "active" || state === "removed") return false;
+  if (state === "pending") return true;
+  if (event.join_policy === "roster") return !event.viewer;
+  return !event.full && event.registration === "open";
 }
 
 function useRegistration(event: PublicEvent, ended: boolean) {
@@ -30,27 +31,25 @@ function useRegistration(event: PublicEvent, ended: boolean) {
   const [done, setDone] = useState(false);
   const approval = event.join_policy === "approval";
 
-  const open =
-    !ended && !event.full && event.registration === "open" && (state === null || state === "left");
-
-  // 登录回来后接着报名
+  const open = canApply(event, ended, state);
   useEffect(() => {
     const url = new URL(window.location.href);
-    if (!url.searchParams.has("join")) return;
+    if (!url.searchParams.has("join") || event.join_policy === "roster") return;
     url.searchParams.delete("join");
-    window.history.replaceState(null, "", url);
-    if (event.viewer && open && event.viewer.role !== "organizer") dialog.current?.showModal();
-  }, [event.viewer, open]);
+    window.history.replaceState(window.history.state, "", url);
+    if (!event.viewer || !open || state === "pending" || event.viewer.role === "organizer") return;
+    if (!rememberRosterLink(event.code)) dialog.current?.showModal();
+  }, [event, open, state]);
+
   function start() {
-    if (!event.viewer) {
-      window.location.assign(`/start?code=${encodeURIComponent(event.code)}`);
-      return;
-    }
+    if (!event.viewer) return startFromInvite(event.code);
+    if (state === "pending") return refreshInvitation(event.code);
     setError("");
     dialog.current?.showModal();
   }
+
   const confirm = () => submitRegistration(event, { setBusy, setError, setState, setDone });
-  return { dialog, open, state, busy, error, done, approval, start, confirm };
+  return { code: event.code, dialog, open, state, busy, error, done, approval, start, confirm };
 }
 
 type RegistrationActions = {
@@ -67,12 +66,19 @@ async function submitRegistration(
   setBusy(true);
   setError("");
   try {
-    const result = await api<{ state: MemberState }>(`/invites/${event.code}/join`, "POST");
+    const result = await api<{ state: MemberState }>(
+      `/invites/${event.code}/join`,
+      "POST",
+      undefined,
+      AbortSignal.timeout(15000),
+    );
+    if (result.state === "active") return refreshInvitation(event.code);
+    if (result.state !== "pending") return setError("暂时无法报名，请联系主办方。");
     setState(result.state);
     setDone(true);
   } catch (failure) {
     if (failure instanceof ApiFailure && failure.code === "unauthorized") {
-      window.location.assign(`/start?code=${encodeURIComponent(event.code)}`);
+      startFromInvite(event.code);
       return;
     }
     setError(errorText(failure));
@@ -83,17 +89,13 @@ async function submitRegistration(
 
 type Registration = ReturnType<typeof useRegistration>;
 function Confirmation({ registration, event }: { registration: Registration; event: PublicEvent }) {
-  const { state, done, approval, error } = registration;
+  const { done, approval, error } = registration;
   return (
     <>
-      <h3 id="join-title">
-        {done ? (state === "pending" ? "申请已提交" : "报名成功") : "报名参加"}
-      </h3>
+      <h3 id="join-title">{done ? "申请已提交" : "报名参加"}</h3>
       <p>
         {done
-          ? state === "pending"
-            ? "主办方通过后，这场活动会出现在你的活动列表里。"
-            : "这场活动已经加入你的活动列表。"
+          ? "等待主办方通过。刷新进度，获批后即可进入这场活动。"
           : approval
             ? `${event.info.title}。提交后需要主办方通过。`
             : `${event.info.title}。确认后就算报名成功。`}
@@ -111,12 +113,17 @@ function ConfirmationButtons({ registration }: { registration: Registration }) {
   const { dialog, done, busy, confirm } = registration;
   return (
     <div className="ev-dialog-row">
-      <button type="button" className="ev-ghost" onClick={() => dialog.current?.close()}>
+      <button
+        type="button"
+        className="ev-ghost"
+        disabled={busy}
+        onClick={() => dialog.current?.close()}
+      >
         {done ? "关闭" : "取消"}
       </button>
       {done ? (
-        <a className="ev-primary" href="/events">
-          看我的活动
+        <a className="ev-primary" href={`/e/${registration.code}`}>
+          刷新进度
         </a>
       ) : (
         <button type="button" className="ev-primary" disabled={busy} onClick={confirm}>
@@ -127,10 +134,26 @@ function ConfirmationButtons({ registration }: { registration: Registration }) {
   );
 }
 
-/** 主页底部的主按钮。加入活动只能由本人点“确认报名” */
+function JoinDialog({ event, registration }: { event: PublicEvent; registration: Registration }) {
+  return (
+    <dialog
+      ref={registration.dialog}
+      className="ev-dialog"
+      aria-labelledby="join-title"
+      onCancel={(e) => {
+        if (registration.busy) e.preventDefault();
+      }}
+    >
+      <Confirmation event={event} registration={registration} />
+      <ConfirmationButtons registration={registration} />
+    </dialog>
+  );
+}
+
+/** 普通报名必须本人确认，仅名单则引导核验。 */
 export function JoinButton({ event, ended }: { event: PublicEvent; ended: boolean }) {
   const registration = useRegistration(event, ended);
-  const { dialog, state, open, start } = registration;
+  const { state, open, start } = registration;
   if (event.viewer?.role === "organizer") {
     return (
       <a className="ev-primary" href={`/organizer/${event.viewer.event_id}`}>
@@ -138,16 +161,28 @@ export function JoinButton({ event, ended }: { event: PublicEvent; ended: boolea
       </a>
     );
   }
+  // 登录后仅限名单场次以核验按钮代替普通报名，不能在满员或暂停时挡住直通。
+  if (
+    event.join_policy === "roster" &&
+    event.viewer &&
+    !ended &&
+    (state === null || state === "left")
+  ) {
+    return null;
+  }
   const label = joinLabel(event, ended, state);
   return (
     <>
-      <button type="button" className="ev-primary" disabled={!open} onClick={start}>
+      <button
+        type="button"
+        className="ev-primary"
+        disabled={!open}
+        title={state === "pending" ? "点击刷新审批进度" : undefined}
+        onClick={start}
+      >
         {label}
       </button>
-      <dialog ref={dialog} className="ev-dialog" aria-labelledby="join-title">
-        <Confirmation event={event} registration={registration} />
-        <ConfirmationButtons registration={registration} />
-      </dialog>
+      <JoinDialog event={event} registration={registration} />
     </>
   );
 }

@@ -1,7 +1,7 @@
 /** 活动（event）的内部接口。改这里只影响它的提供方和调用方。 */
 import { z } from "zod";
 import { Uuid } from "../common";
-import { OwnedEvent, PublicEvent } from "../event";
+import { EventStatus, JoinPolicy, OwnedEvent, PublicEvent } from "../event";
 import { EventContext } from "../lens";
 import { ActivityOrganizerOutput } from "../mcp/activity";
 import { method, query } from "./common";
@@ -25,7 +25,22 @@ export type EventGate = z.infer<typeof EventGate>;
 /** 邀请页上活动这一侧的内容；不含面向人群。报名情况分享服务另问 signup */
 const Invite = PublicEvent.omit({ full: true, viewer: true }).extend({ id: Uuid });
 
+const RosterEvent = z.object({
+  id: Uuid,
+  title: z.string(),
+  ends_at: z.string().nullable(),
+  join_policy: JoinPolicy,
+  status: EventStatus,
+});
+export type RosterEvent = z.infer<typeof RosterEvent>;
+
 export const EVENT_INTERNAL = {
+  /** 报名服务用最新的活动设置处理一次申请。变更规则时须重查途中完成的申请。 */
+  beginJoin: method(
+    z.object({ invite_code: z.string().max(20) }),
+    z.object({ token: Uuid, event: EventGate.nullable() }),
+  ),
+  finishJoin: method(z.object({ token: Uuid }), z.object({})),
   /** 凭邀请码取已发布活动的公开内容；码无效为 null */
   invite: query(z.object({ code: z.string().max(20) }), z.object({ invite: Invite.nullable() })),
   /** 当前海报。提问的人不能管理这场活动时按活动不存在处理 */
@@ -50,7 +65,13 @@ export const EVENT_INTERNAL = {
   brief: query(
     z.object({ event_id: Uuid.optional(), invite_code: z.string().max(20).optional() }),
     z.object({
-      event: z.object({ id: Uuid, title: z.string(), ends_at: z.string().nullable() }).nullable(),
+      event: RosterEvent.nullable(),
     }),
   ),
+  /** 短时保留本场入场设置，防止导入/删除名单和切换入场方式互相覆盖。 */
+  beginRosterChange: method(
+    z.object({ event_id: Uuid }),
+    z.object({ token: Uuid, event: RosterEvent }),
+  ),
+  finishRosterChange: method(z.object({ event_id: Uuid, token: Uuid }), z.object({})),
 };
