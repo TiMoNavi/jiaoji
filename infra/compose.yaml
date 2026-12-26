@@ -59,6 +59,7 @@ x-service-urls: &urls
   ROSTER_SERVICE_URL: http://roster:4012
   ONBOARDING_SERVICE_URL: http://onboarding:4013
   SIGNUP_SERVICE_URL: http://signup:4014
+  NOTIFY_SERVICE_URL: http://notify:4016
   SHARE_SERVICE_URL: http://share:4015
   # 提供 AI 工具的进程：api 是访谈里确认头像的那一个
   TOOL_SERVICE_URLS: http://api:4000,http://profile:4007,http://event:4008,http://activity:4010,http://match:4005,http://material:4004
@@ -192,6 +193,7 @@ services:
       DB_PASSWORD_ROSTER:
       DB_PASSWORD_ONBOARDING:
       DB_PASSWORD_SIGNUP:
+      DB_PASSWORD_NOTIFY:
       DB_PASSWORD_IDENTITY:
       DB_PASSWORD_EVENT:
       DB_PASSWORD_ACTIVITY:
@@ -590,6 +592,30 @@ services:
       NODE_ENV:
     ports: ["127.0.0.1:${SIGNUP_PORT:-4014}:4014"]
 
+  notify:
+    build:
+      context: ..
+      dockerfile: apps/Dockerfile
+      args: { APP: "@jiaoji/notify", APP_DIR: services/notify, APP_ENTRY: src/main.ts }
+    image: jiaoji-notify:dev
+    profiles: [app]
+    restart: on-failure
+    healthcheck: { <<: *app-health, test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4016/readyz"] }
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+    environment:
+      <<: *urls
+      DATABASE_URL: ${APP_NOTIFY_DATABASE_URL:-postgres://jiaoji_notify_app:${DB_PASSWORD_NOTIFY:-}@postgres:5432/${POSTGRES_DB}}
+      REDIS_URL: redis://redis:6379
+      API_HOST: 0.0.0.0
+      SERVICE_TOKEN: ${SERVICE_TOKEN_NOTIFY:-}
+      AUTH_PUBLIC_ORIGIN:
+      INTERNAL_CALLER_HASHES:
+      EVENT_CONSUMERS_ENABLED:
+      NODE_ENV:
+    ports: ["127.0.0.1:${NOTIFY_PORT:-4016}:4016"]
+
   share:
     build:
       context: ..
@@ -636,6 +662,7 @@ services:
       UPSTREAM_PROFILE: http://profile:4007
       UPSTREAM_ONBOARDING: http://onboarding:4013
       UPSTREAM_SIGNUP: http://signup:4014
+      UPSTREAM_NOTIFY: http://notify:4016
       UPSTREAM_SHARE: http://share:4015
       UPSTREAM_EVENT: http://event:4008
       UPSTREAM_ASSISTANT: http://assistant:4009
