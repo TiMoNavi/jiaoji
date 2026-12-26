@@ -1,3 +1,4 @@
+import { guidance } from "./first-step/guide";
 import { builderDraft } from "./interview-policy";
 import type { ProfileRuntime } from "./runtime";
 import { ensureSession, loadDraft } from "./draft";
@@ -32,7 +33,8 @@ export async function context(runtime: ProfileRuntime, userId: string) {
     checklist: checklistFor(draft, session, lens, await identity.card(userId)),
     returning_user: Boolean(head?.publishedPubNo),
     readiness: readinessOf([...draft.rows.values()], lens.lens),
-    materials: await materialDigest(runtime, userId),
+    first_step: guidance(session.firstStep, draft, Boolean(head?.publishedPubNo)),
+    materials: await materialDigest(runtime, userId, session.firstStep?.materialIds),
     stage: session.stage,
     stages: PROFILE_STAGES.map((s) => `${s.id}（${s.label}）`),
     draft: [...draft.rows.values()].map((r) => ({

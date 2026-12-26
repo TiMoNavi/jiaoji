@@ -10,6 +10,7 @@ import type {
   ProfileCandidate,
   ProfileMatchEvidence,
 } from "@jiaoji/schema";
+import { ResourceKind } from "@jiaoji/schema";
 import { releasedPeople } from "./evidence-reader";
 import { publicationVersions, publicationStatus } from "./publication-status";
 import { projectPage } from "./photo-view";
@@ -33,7 +34,14 @@ function factsForReader(facts: PublishedFact[], query: Query) {
   for (const fact of facts) {
     const { id, role, block, text } = fact;
     if (role === "seek" || block === "contact" || block === "seeking") continue;
-    const item = { id, role, block, text };
+    const category = ResourceKind.safeParse((fact.data as { category?: unknown })?.category);
+    const item = {
+      id,
+      role,
+      block,
+      text,
+      ...(role === "offer" && category.success ? { category: category.data } : {}),
+    };
     if (usableFor("match_rank", fact.policy, use)) rank.push(item);
     if (!canCite(viewer, { sharedEvent: true }, fact.policy, use)) continue;
     const data = fact.data as { kind?: string; tags?: string[] };

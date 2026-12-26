@@ -101,6 +101,10 @@ async function release(runtime: ProfileRuntime, pub: Publication, draftRev: numb
   const page = pub.pageData
     ? filteredPage(pub.pageData, current, history)
     : await legacyPage(runtime, pub, legacyItems(pub, current, history), owner);
+  if ((pub.pageData as { customName?: boolean } | null)?.customName) {
+    owner.displayName = page.owner.displayName;
+    if (owner.avatar) owner.avatar.alt = page.owner.displayName;
+  }
   // 核对账号和照片期间，发布可能撤回，权限也可能在新草稿版本收紧。
   const approved = await approvedPage(runtime, pub.userId, { ...page, owner });
   const status = await publicationStatus(db, pub.userId);

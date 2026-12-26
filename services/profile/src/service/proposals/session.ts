@@ -2,7 +2,7 @@ import { availableToBuilder } from "../interview-policy";
 import type { LensConfig, ProposeInput, ProposeResult } from "@jiaoji/schema";
 import type { ProfileRuntime } from "../runtime";
 import { OpError, type Draft, type ProposeContext, type SessionRow } from "../types";
-import { materialTexts } from "../materials";
+import { materialEvidence, materialSource } from "../first-step/evidence";
 import { advancedStage, metaOf, quoteIsVerbatim, type FactRow, type Origin } from "../../model";
 
 export type Operation = ProposeInput["ops"][number];
@@ -31,27 +31,8 @@ export async function proposalEvidence(
       wanted.add(op.src.materialId);
     }
   }
-  const sources = await materialTexts(runtime, userId, [...wanted]);
+  const sources = await materialEvidence(runtime, userId, wanted);
   return { spoken, lastSpoken, sources };
-}
-
-function materialSource(sources: Map<string, string>) {
-  /** 来自资料的写入必须带上本人已解析好的资料作为出处，并返回它的正文 */
-  const materialOf = (src: unknown): string => {
-    const id =
-      src && typeof src === "object" && "materialId" in src
-        ? String((src as { materialId?: string }).materialId ?? "")
-        : "";
-    const text = sources.get(id);
-    if (text === undefined) {
-      throw new OpError(
-        "validation_failed",
-        "来自资料的内容要在 src 里带上 file 或 link 的 materialId，而且得是他自己上传、已经解析好的资料。先用 material.list 看一下；读不到的资料请他把内容贴到对话里",
-      );
-    }
-    return text;
-  };
-  return materialOf;
 }
 
 export function proposalSession(
@@ -73,7 +54,7 @@ export function proposalSession(
       throw new OpError("not_found", `找不到 ${id}。先用 profile.get_draft 看一下现有的 id`);
     return row;
   };
-  const materialOf = materialSource(sources);
+  const materialOf = materialSource(sources, session.firstStep);
   const verbatim = async (quote?: string) => (quote ? quoteIsVerbatim(quote, spoken) : false);
   const userRepliedAfter = async (at: string) => lastSpoken !== null && new Date(at) < lastSpoken;
   const { lockedByUser, advance } = proposalRules(session, proposer);

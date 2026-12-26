@@ -6,7 +6,7 @@ import { ensureSession, loadDraft, save } from "./draft";
 import { seedLayout, unplace } from "./layout";
 import { AppError } from "@jiaoji/server";
 import { pickInto } from "./choices";
-import { advancedStage, toFact, type FactRow } from "../model";
+import { advancedStage, toFact, metaOf, sourceOf, type FactRow } from "../model";
 import { meta, touch, validateItem } from "./facts";
 import type { Fact } from "@jiaoji/schema";
 
@@ -118,6 +118,13 @@ type EditedFields = {
   aiUse?: Fact["aiUse"];
 };
 
+function originalEvidence(row: FactRow) {
+  const prior = metaOf(row);
+  if (prior.original) return prior.original;
+  if (prior.origin === "user") return undefined;
+  return { source: sourceOf(row), origin: prior.origin, quote: prior.quote };
+}
+
 function applyOwnerEdit(runtime: ProfileRuntime, row: FactRow, patch: EditedFields) {
   const { clock } = runtime;
 
@@ -137,10 +144,12 @@ function applyOwnerEdit(runtime: ProfileRuntime, row: FactRow, patch: EditedFiel
   }
   if (patch.text) row.text = patch.text.slice(0, 500);
   row.status = "confirmed";
+  const original = originalEvidence(row);
   row.sourceKind = "user_edit";
   meta(row, {
     origin: "user",
     by: "user",
+    original,
     src: { kind: "user_edit" },
     confirmedAt: clock().toISOString(),
   });
