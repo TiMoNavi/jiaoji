@@ -57,7 +57,7 @@ const out: Record<string, unknown> = {};
 
 /* 1. A 创建活动 */
 console.info("\n== 1. A 创建活动");
-const A = await signUp("活动主办A", 1985);
+const A = await signUp("活动主办A");
 await addContact(A.s, "host");
 const hour = 3600_000;
 const draft = await A.s.json("/events", {
@@ -93,7 +93,7 @@ const pB = persona("p02"); // 陈知意：产品设计师
 const pC = persona("p01"); // 林舟：后端
 const pD = persona("p07"); // 孙悦：大二学生
 const pE = persona("p10"); // 郑晓雨：活动期间先加入，结束后才做画像
-const E = await signUp(pE.name, pE.birthYear, code);
+const E = await signUp(pE.name, code);
 await addContact(E.s, "e");
 const codes = [code, code, code, code];
 const [rB, rC, rD] = (await Promise.all([run(pB, codes), run(pC, codes), run(pD, codes)])) as any[];
@@ -206,7 +206,7 @@ console.info("\n== 5. A 结束活动");
 const ended = await A.s.raw(`/events/${eventId}/end`, { method: "POST", json: {} });
 check(ended.status === 200, "A 结束活动");
 await new Promise((r) => setTimeout(r, 1500));
-const F = await signUp("迟到的F", 1996);
+const F = await signUp("迟到的F");
 const late = await F.s.raw(`/invites/${code}/join`, { method: "POST", json: {} });
 check(late.status === 410, `F 想加入已结束的活动：被拒（${late.status}）`);
 const stillMember = await sC.json(`/invites/${code}/join`, { method: "POST", json: {} });

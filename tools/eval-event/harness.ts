@@ -14,7 +14,7 @@ type Propose = { applied: string[]; rejected: { field: string; reason: string }[
 export async function startEventChat(db: Db) {
   const userId = randomUUID();
   const conversationId = randomUUID();
-  await db.insert(users).values({ id: userId, displayName: "主办方", ageBand: "adult" });
+  await db.insert(users).values({ id: userId, displayName: "主办方" });
   await db.insert(conversations).values({ id: conversationId, userId, module: "event" });
   const owner: Owner = { userId, conversationId, turn: 1 };
   let seq = 0;

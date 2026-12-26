@@ -1,6 +1,6 @@
 # 交集 · 办好一场活动，带走一份主页，认识合适的人
 
-2026-12-26 · 停点 1 第二轮退修后待确认 ｜ [五场活动](scenarios.md) · [默认规则](mechanisms.md) · [开发与验收](plan.md) · [20 对互补样例](pairs.md) · [十项批复与待选项](questions.md)
+2026-12-26 · 停点 1 通过 ｜ [五场活动](scenarios.md) · [默认规则](mechanisms.md) · [开发与验收](plan.md) · [20 对互补样例](pairs.md) · [十项批复与补充决定](questions.md)
 
 交集是给 **100–300 人线下活动**用的软件。主办方可以建活动、收报名、核名单、排日程、签到、组队、收项目、办比赛、打卡、抽奖和管广场。参加者进场就能办事，还能在活动里做一份像设计过的简历一样的个人主页，用它找到此刻最值得认识的人。
 
@@ -52,8 +52,8 @@
 
 1. 直接进[河岸创作夜](wireframes/index.html#H/6)，点阶段名。看主线和状态一起变，点左上能切场，点完整海报、消息、全部通知和全部环节都能展开。最下面可继续原来的 69 步试走。若要看审批前，从[邀请与申请](wireframes/index.html#H/3)开始。
 2. 在[组队阶段](wireframes/index.html#H/6/stage/team)点“帮我找人”，或者点[未发布的推荐页](wireframes/index.html#H/6/discover)。快填，聊两轮，选照片，核对并确认。回到原推荐，看头像和整卡能否打开同一份完整主页。回到本人主页，试改本场需要和切换会议。
-3. 不填表也能对照[本人](wireframes/index.html#manual/owner)、[精简](wireframes/index.html#manual/short)、[访客](wireframes/index.html#manual/guest)、[长图](wireframes/index.html#manual/poster)、[链接卡片](wireframes/index.html#manual/share)和[年龄未知](wireframes/index.html#manual/age)。这组样张独立于试走身份。林禾的作品只给同场成员看，下载图、公开页与链接预览均不含它。
-4. 回到[修改对照](wireframes/index.html#review)，复核[七项缺口](plan.md#review-gaps)、[20 对互补样例](pairs.md)和[年龄选项](questions.md#age)。产品方仍须单独明确回复“停点 1 通过”才进入 2A。
+3. 不填表也能对照[本人](wireframes/index.html#manual/owner)、[精简](wireframes/index.html#manual/short)、[访客](wireframes/index.html#manual/guest)、[长图](wireframes/index.html#manual/poster)和[链接卡片](wireframes/index.html#manual/share)。这组样张独立于试走身份。林禾的作品只给同场成员看，下载图、公开页与链接预览均不含它。
+4. 回到[修改对照](wireframes/index.html#review)，复核[七项缺口](plan.md#review-gaps)、[20 对互补样例](pairs.md)和[补充决定](questions.md#visibility)。
 
 GitHub 在线查看 HTML 会显示源码。已有私有仓库副本时，在仓库根目录取出以下文件，解压后打开 `docs/product/wireframes/index.html`。保留目录结构，方便直接引用现有样式与图片，不需要切分支。
 
