@@ -1,0 +1,69 @@
+import type { Db } from "@jiaoji/db";
+import type { builderSessions } from "../db";
+import type { Conversations, IdentityDirectory } from "@jiaoji/server";
+import type {
+  EventContext,
+  InternalApi,
+  LayoutNode,
+  MATERIAL_INTERNAL,
+  ProposeResult,
+} from "@jiaoji/schema";
+import type { FactRow } from "../model";
+
+export type DraftTransaction = Db;
+
+export type SessionRow = typeof builderSessions.$inferSelect;
+
+export interface Card {
+  id: string;
+  type: "ask" | "confirm" | "preview" | "contact" | "upload";
+  at: string;
+  stage: string;
+  /** ask：本人点过的选项 */
+  answered?: string[];
+  [key: string]: unknown;
+}
+
+export interface ProposeContext {
+  /** ai：模型的调用；user：本人在界面上的操作（不受“本人改过的不能被 AI 改回去”的限制） */
+  actor: "ai" | "user";
+  runId?: string;
+  conversationId?: string;
+  turn?: number;
+  /** 本人在这场对话里发过的话（已去掉联系方式），用来核对 quote；null = 拿不到，不拦 */
+  userTexts?: () => Promise<string[] | null>;
+  /** 本人最近一次发消息的时间，用来判断“卡片之后他回过话” */
+  latestUserAt?: () => Promise<Date | null>;
+  /** 阶段自动推进时通知前端 */
+  onStage?: (from: string, to: string) => Promise<void> | void;
+}
+
+export interface ServiceOptions {
+  conversations: Conversations;
+  /** 账号名片和推荐授权归 identity */
+  identity: IdentityDirectory;
+  materials: Pick<InternalApi<typeof MATERIAL_INTERNAL>, "texts" | "digest">;
+  clock?: () => Date;
+  /** 这位用户当前该用的活动（没有在会话里指定时） */
+  defaultEvent?: (userId: string) => Promise<string | null>;
+  eventContext?: (eventId: string) => Promise<EventContext | null>;
+}
+
+export class OpError extends Error {
+  constructor(
+    public readonly code: ProposeResult["rejected"][number]["code"],
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+export interface Draft {
+  rev: number;
+  template: string;
+  theme: Record<string, unknown>;
+  nodes: LayoutNode[];
+  rows: Map<string, FactRow>;
+  changed: Map<string, FactRow>;
+  layoutChanged: boolean;
+}

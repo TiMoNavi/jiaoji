@@ -5,6 +5,12 @@
 - 产品方最近一次答复原话（2026-12-26，经对话转达并在 Codex 提问中明确）：“停点 1 通过”。“不要任何年龄逻辑”。“AI测试用deepseek”。付费总上限为“总计最多 20 元人民币”。
 - 当前范围见 [KICKOFF](../KICKOFF.md) 第 6 节、[开发步骤](product/plan.md)和 [D74](design/10-decisions.md)。停点 1 已通过。2A 保持旧行为，2B 执行新行为。DeepSeek 验证用虚构资料，实际验证前仍按要求通过 Codex 提问。
 
+## 2026-12-27 · 画像服务按职责拆开 · `codex/p2-profile-service`
+
+- 原 `services/profile/src/service.ts` 保留入口。把 9 种改稿操作、本人确认和冻结发布的读写分开，并拆出注册接口与工具的装配逻辑。未改表、地址或 AI 能力。
+- 在 `e7d0770` 和拆分后分别运行 `pnpm --filter @jiaoji/profile exec vitest run` 及 `@jiaoji/api` 下的 `profile`、`profile-service` 两组。原 25 条测试名称和结果完全一致；另加 [5 条测试](../services/profile/test/publication.test.ts)，两版均通过。最终 7 + 23 条全过。使用本机测试数据库和虚构资料，无付费请求。
+- `typecheck`、`eslint` 通过。编译器对照 7 个导出和 18 个方法的类型，25 项均双向兼容。该服务源码最大 382 行，329 个函数均未超 40 行。下一步拆活动、报名、名单。
+
 ## 2026-12-27 · 公开站、应用和开发预览各自构建 · `codex/p2-web-zones`
 
 - [A5](phase-2/refactor.md) 拆出三站、六个功能包和公共组件。旧入口仍是 3000。未改登录分流、画像规则、年龄相关行为和线上设置。

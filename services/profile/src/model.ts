@@ -325,6 +325,32 @@ export interface Readiness {
   message: string;
 }
 
+const EVIDENCE_TYPES = [
+  "experience",
+  "education",
+  "projects",
+  "featured",
+  "publications",
+  "awards",
+  "repos",
+];
+function readinessGaps(
+  count: (...types: string[]) => number,
+  casual: boolean,
+  total: number,
+  floorThin: number,
+) {
+  const missing: string[] = [];
+  if (!count("cover", "about")) missing.push("还没有一句话定位或自我介绍");
+  if (!casual && !count("experience", "education"))
+    missing.push("没有工作或学业经历（角色、时间、做什么）");
+  if (!casual && !count("experience", "projects", "featured", "publications"))
+    missing.push("没有经历或作品，别人看不到你做过什么");
+  if (!casual && !count("offers")) missing.push("没有“能给”，别人不知道能为什么事找你");
+  if (total < floorThin)
+    missing.push(`已确认的内容只有 ${total} 条（至少要有 ${floorThin} 条才像一页）`);
+  return missing;
+}
 export function readinessOf(
   rows: Array<{ blockType: string; data: unknown; status: string }>,
   lensKind?: string,
@@ -334,24 +360,8 @@ export function readinessOf(
   // 休闲局的页面本来就轻，门槛放低一点
   const casual = lensKind === "casual";
   const [floorThin, floorFair] = casual ? [5, 8] : [8, 12];
-  const evidence = count(
-    "experience",
-    "education",
-    "projects",
-    "featured",
-    "publications",
-    "awards",
-    "repos",
-  );
-  const missing: string[] = [];
-  if (!count("cover", "about")) missing.push("还没有一句话定位或自我介绍");
-  if (!casual && !count("experience", "education"))
-    missing.push("没有工作或学业经历（角色、时间、做什么）");
-  if (!casual && !count("experience", "projects", "featured", "publications"))
-    missing.push("没有经历或作品，别人看不到你做过什么");
-  if (!casual && !count("offers")) missing.push("没有“能给”，别人不知道能为什么事找你");
-  if (confirmed.length < floorThin)
-    missing.push(`已确认的内容只有 ${confirmed.length} 条（至少要有 ${floorThin} 条才像一页）`);
+  const evidence = count(...EVIDENCE_TYPES);
+  const missing = readinessGaps(count, casual, confirmed.length, floorThin);
   const thin = thinNotes(confirmed);
   const level =
     missing.length >= 2 || confirmed.length < floorThin

@@ -32,19 +32,15 @@ const editInput = z.object({
   audience: Audience.optional(),
 });
 
-export function createProfileModule(
-  db: Db,
-  authenticate: (request: Request) => Promise<string | null>,
-  /** 写接口只接受来自本站页面的请求 */
-  origin: string,
-  options: ServiceOptions & {
-    contacts: Pick<InternalApi<typeof CONTACT_INTERNAL>, "connected">;
-    signups: Pick<InternalApi<typeof SIGNUP_INTERNAL>, "sharedEvent">;
-  },
-) {
-  const { identity } = options;
-  const service = createProfileService(db, options);
+type ProfileRoutesOptions = ServiceOptions & {
+  contacts: Pick<InternalApi<typeof CONTACT_INTERNAL>, "connected">;
+  signups: Pick<InternalApi<typeof SIGNUP_INTERNAL>, "sharedEvent">;
+};
+type Authenticate = (request: Request) => Promise<string | null>;
+type ProfileHandlers = ReturnType<typeof createProfileService>;
+type ProfileGuards = ReturnType<typeof httpGuards>;
 
+function viewerRelationships(options: ProfileRoutesOptions) {
   const sharedEvent = async (a: string, b: string) =>
     (await options.signups.sharedEvent({ a, b })).event_id;
   // 连不上联系方式服务时按“没交换过”处理：只会看得更少，不会多看
@@ -56,94 +52,133 @@ export function createProfileModule(
         console.warn("联系方式服务不可用", error);
         return false;
       });
+  return { sharedEvent, connected };
+}
 
-  const { signedIn, writer } = httpGuards(authenticate, origin);
-
-  const register: ApiModule = (api: Hono) => {
-    for (const path of ["/me/profile/*"]) {
-      api.use(
-        path,
-        bodyLimit({
-          maxSize: 64 * 1024,
-          onError: () => {
-            throw new AppError("payload_too_large", "内容太长了");
-          },
-        }),
-      );
-      api.use(path, async (c, next) => {
-        c.header("Cache-Control", "no-store");
-        await next();
-      });
-    }
-
-    // 草稿（本人视图）、阶段、清单、待确认、最近的卡片
-    api.get("/me/profile/draft", async (c) => c.json(await service.view(await signedIn(c))));
-    // 本人在选项卡上点选：服务端直接写入
-    api.post("/me/profile/cards/:id/pick", async (c) => {
-      const userId = await writer(c);
-      const { choices } = await jsonBody(c, pickInput);
-      const result = await service.pick(userId, c.req.param("id"), choices);
-      return c.json({ ...result, ...(await service.view(userId)) });
-    });
-    // 本人点“对” / “不要” / 自己改
-    api.post("/me/profile/facts/confirm", async (c) => {
-      const userId = await writer(c);
-      await service.confirm(userId, (await jsonBody(c, idsInput)).facts);
-      return c.json(await service.view(userId));
-    });
-    api.post("/me/profile/facts/reject", async (c) => {
-      const userId = await writer(c);
-      await service.reject(userId, (await jsonBody(c, idsInput)).facts);
-      return c.json(await service.view(userId));
-    });
-    api.patch("/me/profile/facts/:id", async (c) => {
-      const userId = await writer(c);
-      const id = FactId.safeParse(c.req.param("id"));
-      if (!id.success) throw new AppError("not_found", "找不到这条内容");
-      await service.userEdit(userId, id.data, await jsonBody(c, editInput));
-      return c.json(await service.view(userId));
-    });
-    // 发布只能由本人点击
-    api.post("/me/profile/publish", async (c) => {
-      const userId = await writer(c);
-      const result = await service.publish(userId);
-      return c.json({ ...result, ...(await service.view(userId)) });
-    });
-
-    // 别人打开的画像页：冻结的已发布版本，按访问者裁剪
-    api.get("/profiles/:handle/page", async (c) => {
+function protectDraft(api: Hono) {
+  for (const path of ["/me/profile/*"]) {
+    api.use(
+      path,
+      bodyLimit({
+        maxSize: 64 * 1024,
+        onError: () => {
+          throw new AppError("payload_too_large", "内容太长了");
+        },
+      }),
+    );
+    api.use(path, async (c, next) => {
       c.header("Cache-Control", "no-store");
-      const handle = Handle.safeParse(c.req.param("handle"));
-      if (!handle.success) throw new AppError("not_found", "没有这个主页");
-      const owner = await identity.byHandle(handle.data);
-      if (!owner || owner.status !== "active") throw new AppError("not_found", "没有这个主页");
-      const viewerId = await authenticate(c.req.raw);
-      let viewer: Viewer = { kind: "anyone" };
-      let shared = false;
-      if (viewerId === owner.id) viewer = { kind: "owner" };
-      else if (viewerId) {
-        const eventId = await sharedEvent(viewerId, owner.id);
-        shared = eventId !== null;
-        if (await connected(viewerId, owner.id))
-          viewer = { kind: "connected", ...(eventId ? { eventId } : {}) } as Viewer;
-        else if (eventId) viewer = { kind: "event", eventId };
-        else viewer = { kind: "member" };
-      }
-      // 未成年人的主页只对同场活动的人开放（D5）
-      const age = AgeBand.safeParse(owner.ageBand);
-      if (viewer.kind !== "owner" && owner.ageBand !== "adult" && !shared)
-        throw new AppError("not_found", "没有这个主页");
-      const published = await service.published(owner.id);
-      if (!published) throw new AppError("not_found", "这位还没有发布画像");
-      return c.json({
-        profile: filterProfile(published, viewer, {
-          ownerAgeBand: age.success ? age.data : "unknown",
-          sharedEvent: shared,
-        }),
-        viewer: viewer.kind,
-      });
+      await next();
     });
-  };
+  }
+}
 
+function registerDraft(api: Hono, service: ProfileHandlers, { signedIn, writer }: ProfileGuards) {
+  // 草稿（本人视图）、阶段、清单、待确认、最近的卡片
+  api.get("/me/profile/draft", async (c) => c.json(await service.view(await signedIn(c))));
+  // 本人在选项卡上点选：服务端直接写入
+  api.post("/me/profile/cards/:id/pick", async (c) => {
+    const userId = await writer(c);
+    const { choices } = await jsonBody(c, pickInput);
+    const result = await service.pick(userId, c.req.param("id"), choices);
+    return c.json({ ...result, ...(await service.view(userId)) });
+  });
+}
+
+function registerFacts(api: Hono, service: ProfileHandlers, { writer }: ProfileGuards) {
+  // 本人点“对” / “不要” / 自己改
+  api.post("/me/profile/facts/confirm", async (c) => {
+    const userId = await writer(c);
+    await service.confirm(userId, (await jsonBody(c, idsInput)).facts);
+    return c.json(await service.view(userId));
+  });
+  api.post("/me/profile/facts/reject", async (c) => {
+    const userId = await writer(c);
+    await service.reject(userId, (await jsonBody(c, idsInput)).facts);
+    return c.json(await service.view(userId));
+  });
+  api.patch("/me/profile/facts/:id", async (c) => {
+    const userId = await writer(c);
+    const id = FactId.safeParse(c.req.param("id"));
+    if (!id.success) throw new AppError("not_found", "找不到这条内容");
+    await service.userEdit(userId, id.data, await jsonBody(c, editInput));
+    return c.json(await service.view(userId));
+  });
+  // 发布只能由本人点击
+  api.post("/me/profile/publish", async (c) => {
+    const userId = await writer(c);
+    const result = await service.publish(userId);
+    return c.json({ ...result, ...(await service.view(userId)) });
+  });
+}
+
+async function audienceFor(
+  viewerId: string | null,
+  ownerId: string,
+  { sharedEvent, connected }: ReturnType<typeof viewerRelationships>,
+) {
+  let viewer: Viewer = { kind: "anyone" };
+  let shared = false;
+  if (viewerId === ownerId) viewer = { kind: "owner" };
+  else if (viewerId) {
+    const eventId = await sharedEvent(viewerId, ownerId);
+    shared = eventId !== null;
+    if (await connected(viewerId, ownerId))
+      viewer = { kind: "connected", ...(eventId ? { eventId } : {}) } as Viewer;
+    else if (eventId) viewer = { kind: "event", eventId };
+    else viewer = { kind: "member" };
+  }
+
+  return { viewer, shared };
+}
+
+function registerPublicProfile(
+  api: Hono,
+  service: ProfileHandlers,
+  authenticate: Authenticate,
+  options: ProfileRoutesOptions,
+) {
+  const { identity } = options;
+  const relationships = viewerRelationships(options);
+  // 别人打开的画像页：冻结的已发布版本，按访问者裁剪
+  api.get("/profiles/:handle/page", async (c) => {
+    c.header("Cache-Control", "no-store");
+    const handle = Handle.safeParse(c.req.param("handle"));
+    if (!handle.success) throw new AppError("not_found", "没有这个主页");
+    const owner = await identity.byHandle(handle.data);
+    if (!owner || owner.status !== "active") throw new AppError("not_found", "没有这个主页");
+    const viewerId = await authenticate(c.req.raw);
+    const { viewer, shared } = await audienceFor(viewerId, owner.id, relationships);
+    // 未成年人的主页只对同场活动的人开放（D5）
+    const age = AgeBand.safeParse(owner.ageBand);
+    if (viewer.kind !== "owner" && owner.ageBand !== "adult" && !shared)
+      throw new AppError("not_found", "没有这个主页");
+    const published = await service.published(owner.id);
+    if (!published) throw new AppError("not_found", "这位还没有发布画像");
+    return c.json({
+      profile: filterProfile(published, viewer, {
+        ownerAgeBand: age.success ? age.data : "unknown",
+        sharedEvent: shared,
+      }),
+      viewer: viewer.kind,
+    });
+  });
+}
+
+export function createProfileModule(
+  db: Db,
+  authenticate: (request: Request) => Promise<string | null>,
+  /** 写接口只接受来自本站页面的请求 */
+  origin: string,
+  options: ProfileRoutesOptions,
+) {
+  const service = createProfileService(db, options);
+  const guards = httpGuards(authenticate, origin);
+  const register: ApiModule = (api: Hono) => {
+    protectDraft(api);
+    registerDraft(api, service, guards);
+    registerFacts(api, service, guards);
+    registerPublicProfile(api, service, authenticate, options);
+  };
   return { register, service, tools: createProfileTools(db, service, options.conversations) };
 }

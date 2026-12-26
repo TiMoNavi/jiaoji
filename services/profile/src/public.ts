@@ -12,6 +12,77 @@ export type { PublishedFact } from "@jiaoji/server";
 import { createProfileService, publicationDate, unpublish } from "./service";
 import type { ServiceOptions } from "./service";
 
+type ProfileReader = Pick<Db, "select">;
+async function publishedRevisions(db: ProfileReader, ids: string[]) {
+  const heads = await db
+    .select()
+    .from(profileHeads)
+    .where(and(inArray(profileHeads.userId, ids), eq(profileHeads.scope, "global")));
+  const pubNo = new Map(
+    heads.flatMap((h) => (h.publishedPubNo ? [[h.userId, h.publishedPubNo] as const] : [])),
+  );
+  const pubs = pubNo.size
+    ? await db
+        .select({
+          userId: publications.userId,
+          pubNo: publications.pubNo,
+          factRevs: publications.factRevs,
+        })
+        .from(publications)
+        .where(
+          and(inArray(publications.userId, [...pubNo.keys()]), eq(publications.scope, "global")),
+        )
+    : [];
+  const currentPubs = pubs.filter((p) => pubNo.get(p.userId) === p.pubNo);
+  return new Map(currentPubs.map((p) => [p.userId, p.factRevs as Record<string, number>] as const));
+}
+
+async function frozenFacts(db: ProfileReader, frozen: Map<string, Record<string, number>>) {
+  const factIds = [...new Set([...frozen.values()].flatMap((revs) => Object.keys(revs)))];
+  const rows = factIds.length
+    ? await db.select().from(factsTable).where(inArray(factsTable.id, factIds))
+    : [];
+  const revisions = factIds.length
+    ? await db.select().from(factRevisions).where(inArray(factRevisions.factId, factIds))
+    : [];
+  const row = new Map(rows.map((r) => [r.id, r]));
+  const revision = new Map(revisions.map((r) => [`${r.factId}#${r.rev}`, r]));
+  return { row, revision };
+}
+
+function factsForOwner(
+  id: string,
+  revs: Record<string, number>,
+  { row, revision }: Awaited<ReturnType<typeof frozenFacts>>,
+) {
+  const items: PublishedFact[] = [];
+  for (const [factId, rev] of Object.entries(revs)) {
+    const current = row.get(factId);
+    if (!current || current.userId !== id || current.status === "withdrawn") continue;
+    if (current.blockType === "contact") continue;
+    const snapshot = revision.get(`${factId}#${rev}`);
+    const revisionAudience = snapshot?.audience ?? current.audience;
+    const audience =
+      AUDIENCE_RANK[current.audience] > AUDIENCE_RANK[revisionAudience]
+        ? current.audience
+        : revisionAudience;
+    items.push({
+      id: factId,
+      role: current.role as FactRole,
+      block: current.blockType,
+      text: snapshot?.text ?? current.text,
+      data: snapshot?.data ?? current.data,
+      policy: {
+        audience,
+        aiUse: (snapshot?.aiUse ?? current.aiUse) as PolicyFact["aiUse"],
+        eventId: current.eventId,
+        status: current.status as PolicyFact["status"],
+      },
+    });
+  }
+  return items;
+}
+
 export function createPublicationReader(db: Pick<Db, "select">) {
   return {
     /** 这批人里发布过画像的 */
@@ -33,71 +104,12 @@ export function createPublicationReader(db: Pick<Db, "select">) {
     async publishedFacts(ids: string[]): Promise<Map<string, PublishedFact[]>> {
       const out = new Map<string, PublishedFact[]>();
       if (!ids.length) return out;
-      const heads = await db
-        .select()
-        .from(profileHeads)
-        .where(and(inArray(profileHeads.userId, ids), eq(profileHeads.scope, "global")));
-      const pubNo = new Map(
-        heads.flatMap((h) => (h.publishedPubNo ? [[h.userId, h.publishedPubNo] as const] : [])),
-      );
-      const pubs = pubNo.size
-        ? await db
-            .select({
-              userId: publications.userId,
-              pubNo: publications.pubNo,
-              factRevs: publications.factRevs,
-            })
-            .from(publications)
-            .where(
-              and(
-                inArray(publications.userId, [...pubNo.keys()]),
-                eq(publications.scope, "global"),
-              ),
-            )
-        : [];
-      const currentPubs = pubs.filter((p) => pubNo.get(p.userId) === p.pubNo);
-      const frozen = new Map(
-        currentPubs.map((p) => [p.userId, p.factRevs as Record<string, number>] as const),
-      );
-      const factIds = [...new Set([...frozen.values()].flatMap((revs) => Object.keys(revs)))];
-      const rows = factIds.length
-        ? await db.select().from(factsTable).where(inArray(factsTable.id, factIds))
-        : [];
-      const revisions = factIds.length
-        ? await db.select().from(factRevisions).where(inArray(factRevisions.factId, factIds))
-        : [];
-      const row = new Map(rows.map((r) => [r.id, r]));
-      const revision = new Map(revisions.map((r) => [`${r.factId}#${r.rev}`, r]));
-
+      const frozen = await publishedRevisions(db, ids);
+      const snapshots = await frozenFacts(db, frozen);
       for (const id of ids) {
         const revs = frozen.get(id);
         if (!revs) continue;
-        const items: PublishedFact[] = [];
-        for (const [factId, rev] of Object.entries(revs)) {
-          const current = row.get(factId);
-          if (!current || current.userId !== id || current.status === "withdrawn") continue;
-          if (current.blockType === "contact") continue;
-          const snapshot = revision.get(`${factId}#${rev}`);
-          const revisionAudience = snapshot?.audience ?? current.audience;
-          const audience =
-            AUDIENCE_RANK[current.audience] > AUDIENCE_RANK[revisionAudience]
-              ? current.audience
-              : revisionAudience;
-          items.push({
-            id: factId,
-            role: current.role as FactRole,
-            block: current.blockType,
-            text: snapshot?.text ?? current.text,
-            data: snapshot?.data ?? current.data,
-            policy: {
-              audience,
-              aiUse: (snapshot?.aiUse ?? current.aiUse) as PolicyFact["aiUse"],
-              eventId: current.eventId,
-              status: current.status as PolicyFact["status"],
-            },
-          });
-        }
-        out.set(id, items);
+        out.set(id, factsForOwner(id, revs, snapshots));
       }
       return out;
     },
