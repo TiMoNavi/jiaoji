@@ -7,7 +7,8 @@ import type {
 } from "@jiaoji/schema";
 import { AppError } from "@jiaoji/server";
 import { and, eq, inArray, isNull, ne, or, type SQL } from "drizzle-orm";
-import { entries } from "../db";
+import { hasApplication, requestStudent, referenceFor } from "./applications";
+import { entries, rosters, studentApplications } from "../db";
 import { claimedBy, eventByCode, settings } from "./access";
 import { sha } from "./credentials";
 import { assertAvailable, isReserved } from "./reservations";
@@ -51,19 +52,13 @@ async function proof(runtime: RosterRuntime, { event, userId, input }: Request) 
 
 type Outcome = { state: "awaiting" | "not_found" } | ({ state: "claimed" } & Ownership);
 
-async function requestStudent(tx: Transaction, match: SQL, userId: string, now: Date) {
-  // 仅凭学号不透露这行是否存在。正在直通确认时也不覆盖原归属。
-  const [row] = await tx
-    .select({ entryId: entries.id, eventId: entries.eventId })
+async function existingClaim(tx: Transaction, entryId: string, match: SQL | undefined) {
+  if (!match) return true;
+  const [verified] = await tx
+    .select({ id: entries.id })
     .from(entries)
-    .where(and(match, eq(entries.status, "unclaimed")))
-    .limit(1);
-  if (!row) return;
-  if (await isReserved(tx, row.eventId, now, { entryId: row.entryId })) return;
-  await tx
-    .update(entries)
-    .set({ status: "awaiting", claimedBy: userId, claimedAt: now })
-    .where(and(eq(entries.id, row.entryId), eq(entries.status, "unclaimed")));
+    .where(and(eq(entries.id, entryId), match));
+  return Boolean(verified);
 }
 
 async function saveClaim(
@@ -76,27 +71,27 @@ async function saveClaim(
   const { event, userId, input } = request;
   const { admits } = await requireMethod(tx, request);
   await assertAvailable(tx, event.id, now, { userId });
-  const mine = await claimedBy(tx, event.id, userId);
-  if (mine?.status === "awaiting") return { state: "awaiting" };
   const options = { userId, now, admits, state };
-  if (mine?.status === "claimed")
-    return {
-      state: "claimed",
-      ...(await prepareGrant(tx, { entry: mine, ...options, duties: [] })),
-    };
+  const mine = await claimedBy(tx, event.id, userId);
+  if (mine) {
+    if (!(await existingClaim(tx, mine.id, match)))
+      return { state: input.method === "student" ? "awaiting" : "not_found" };
+    const ownership = await prepareGrant(tx, { entry: mine, ...options, duties: [] });
+    return { state: "claimed", ...ownership };
+  }
   if (!match) return { state: "not_found" };
   const target = and(eq(entries.eventId, event.id), match)!;
   if (input.method === "student") {
-    await requestStudent(tx, target, userId, now);
+    await requestStudent(tx, event.id, userId, target, now);
     return { state: "awaiting" };
   }
-  const [entry] = await tx
-    .select()
-    .from(entries)
-    .where(and(target, ne(entries.status, "claimed")))
-    .limit(1);
-  // 别人的核验不能暴露这一行正在被谁认领。
-  if (!entry || (await isReserved(tx, event.id, now, { entryId: entry.id })))
+  const found = await tx.select().from(entries).where(target).limit(2);
+  const entry = found.length === 1 ? found[0] : undefined;
+  if (
+    !entry ||
+    entry.status === "claimed" ||
+    (await isReserved(tx, event.id, now, { entryId: entry.id }))
+  )
     return { state: "not_found" };
   const strong = input.method === "phone" || input.method === "email";
   const duties = entry.duties.filter(
@@ -125,12 +120,19 @@ async function claimOne(runtime: RosterRuntime, request: Request): Promise<Roste
   await requireMethod(runtime.db, request);
   await assertAvailable(runtime.db, event.id, runtime.clock(), { userId });
   const mine = await claimedBy(runtime.db, event.id, userId);
-  const match = mine ? undefined : await proof(runtime, request);
+  const needsProof = !mine || !["phone", "email"].includes(request.input.method);
+  const match = needsProof ? await proof(runtime, request) : undefined;
   const result = await rosterTransaction(runtime, event.id, (tx) =>
     saveClaim(tx, request, match, runtime.clock(), state),
   );
   if (result.state !== "claimed")
-    return { state: result.state, event_id: event.id, admitted: state === "active", prefill: null };
+    return {
+      state: result.state,
+      event_id: event.id,
+      admitted: state === "active",
+      prefill: null,
+      ...(result.state === "awaiting" ? { reference: referenceFor(event.id, userId) } : {}),
+    };
   const admitted = await grant(runtime, state, result);
   return {
     state: "claimed",
@@ -148,7 +150,11 @@ export async function claim(runtime: RosterRuntime, userId: string, input: Roste
 async function visibleEntry(runtime: RosterRuntime, userId: string, eventId: string) {
   const entry = await rosterTransaction(runtime, eventId, async (tx) => {
     await assertAvailable(tx, eventId, runtime.clock(), { userId });
-    return claimedBy(tx, eventId, userId);
+    const owned = await claimedBy(tx, eventId, userId);
+    if (owned) return owned;
+    return (await hasApplication(tx, eventId, userId))
+      ? { status: "awaiting" as const }
+      : undefined;
   });
   if (entry) await memberState(runtime, eventId, userId);
   return entry;
@@ -197,11 +203,12 @@ export async function confirm(
 export async function sweep(runtime: RosterRuntime) {
   const { db, events, clock } = runtime;
 
-  const ids = await db.selectDistinct({ eventId: entries.eventId }).from(entries);
+  const ids = await db.select({ eventId: rosters.eventId }).from(rosters);
   for (const { eventId } of ids) {
     const { event } = await events.brief({ event_id: eventId });
     const ended = event?.ends_at ? Date.parse(event.ends_at) : null;
     if (ended === null || clock().getTime() - ended < 30 * 24 * 3600 * 1000) continue;
+    await db.delete(studentApplications).where(eq(studentApplications.eventId, eventId));
     await db
       .delete(entries)
       .where(
