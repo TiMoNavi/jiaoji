@@ -3,6 +3,7 @@ import { sql } from "drizzle-orm";
 import {
   check,
   index,
+  uniqueIndex,
   boolean,
   integer,
   jsonb,
@@ -12,7 +13,13 @@ import {
   uuid,
   pgSchema,
 } from "drizzle-orm/pg-core";
-import type { EventEdit, EventInfo, EventProfile, EventSettingsEdit } from "@jiaoji/schema";
+import type {
+  EventEdit,
+  EventInfo,
+  EventProfile,
+  EventSettingsEdit,
+  EventTemplateId,
+} from "@jiaoji/schema";
 
 /** 本服务的 Postgres schema；数据库账号只能碰它和 shared */
 export const eventSchema = pgSchema("event");
@@ -22,6 +29,10 @@ export const events = eventSchema.table(
   {
     id: uuid("id").primaryKey().defaultRandom(),
     status: text("status").notNull().default("draft"),
+    templateId: text("template_id").$type<EventTemplateId>(),
+    setupRequest: uuid("setup_request"),
+    setupSourceId: uuid("setup_source_id"),
+    setupPending: boolean("setup_pending").notNull().default(false),
     kind: text("kind").notNull().default("custom"),
     /** 时间表沿用档案中的 phases，这里只记调度状态，旧活动默认为未启用。 */
     phaseRevision: integer("phase_revision").notNull().default(0),
@@ -31,6 +42,10 @@ export const events = eventSchema.table(
     /** 发布时生成；作废后换新码 */
     inviteCode: text("invite_code").unique(),
     joinPolicy: text("join_policy").notNull().default("open"),
+    /** 结束时保留上次编号，让正在核对旧名单的请求能识别并发修改。 */
+    rosterChange: uuid("roster_change"),
+    latestJoin: uuid("latest_join"),
+    rosterChangeUntil: timestamp("roster_change_until", { withTimezone: true }),
     /** 参加者名单给谁看：organizer | members | public（见 @jiaoji/schema 的 PeopleVisibility） */
     peopleVisibility: text("people_visibility").notNull().default("members"),
     /** 主办方暂停了报名：已报名的不受影响，新的人暂时进不来 */
@@ -53,6 +68,11 @@ export const events = eventSchema.table(
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
+    uniqueIndex("events_setup_request_idx").on(t.createdBy, t.setupRequest),
+    uniqueIndex("events_resume_copy_idx")
+      .on(t.createdBy, t.setupSourceId)
+      .where(sql`${t.setupPending} AND ${t.setupRequest} IS NULL`),
+    check("events_setup_draft", sql`NOT ${t.setupPending} OR ${t.status} = 'draft'`),
     index("events_phase_due_idx")
       .on(t.nextPhaseAt)
       .where(sql`${t.nextPhaseAt} is not null`),
@@ -61,12 +81,25 @@ export const events = eventSchema.table(
       "events_kind_check",
       sql`${t.kind} IN ('hackathon','academic','casual','forum','custom')`,
     ),
-    check("events_join_policy_check", sql`${t.joinPolicy} IN ('open','approval')`),
+    check("events_join_policy_check", sql`${t.joinPolicy} IN ('open','approval','roster')`),
     check(
       "events_people_visibility_check",
       sql`${t.peopleVisibility} IN ('organizer','members','public')`,
     ),
   ],
+);
+
+/** 只跟踪正在使用旧规则的报名，不记录申请人。 */
+export const joinChecks = eventSchema.table(
+  "join_checks",
+  {
+    token: uuid("token").primaryKey(),
+    eventId: uuid("event_id")
+      .notNull()
+      .references(() => events.id, { onDelete: "cascade" }),
+    until: timestamp("until", { withTimezone: true }).notNull(),
+  },
+  (t) => [index("join_checks_event_until").on(t.eventId, t.until)],
 );
 
 /** 换码后旧链接不能指向别场。只留已用的码，不关联用户或活动。 */

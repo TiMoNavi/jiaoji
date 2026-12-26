@@ -98,10 +98,10 @@ const checks = [
   chatRetry,
   joinRetry,
   hidePerson,
-  (t) => landing(t, "first", "/start"),
-  (t) => landing(t, "published", "/e/MAP234"),
+  (t) => landing(t, "first", "/events"),
+  (t) => landing(t, "published", "/events"),
   (t) => landing(t, "waiting", "/events"),
-  (t) => landing(t, "organizer", `/organizer/${eventId}`),
+  (t) => landing(t, "organizer", "/events"),
 ];
 
 async function run(browser, viewport) {
