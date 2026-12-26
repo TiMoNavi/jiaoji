@@ -3,7 +3,8 @@ import { editSchedule } from "../phases/manage";
 import { createEventRuntime, type EventRuntime } from "./runtime";
 import { create, get, update } from "./draft";
 import { chat } from "./conversation";
-import { setPoster } from "./poster";
+import { readPoster, setPoster } from "./poster";
+import { memberHome } from "./member-home";
 import { duplicate, setup, resume } from "../setup/service";
 import { endNow, publish, remove, resetCode } from "./lifecycle";
 import { brief, context, gates, hosts, invite, mine } from "./views";
@@ -31,6 +32,8 @@ function expose(runtime: EventRuntime) {
     async posterOf(userId: string, eventId: string): Promise<string | null> {
       return (await this.get(userId, eventId)).settings.poster_id ?? null;
     },
+    memberHome: memberHome.bind(null, runtime),
+    readPoster: readPoster.bind(null, runtime),
     setPoster: setPoster.bind(null, runtime),
     publish: publish.bind(null, runtime),
     resetCode: resetCode.bind(null, runtime),

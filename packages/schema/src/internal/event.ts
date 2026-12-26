@@ -1,8 +1,16 @@
 /** 活动（event）的内部接口。改这里只影响它的提供方和调用方。 */
 import { z } from "zod";
-import { Uuid } from "../common";
-import { EventStatus, JoinPolicy, OwnedEvent, PublicEvent } from "../event";
-import { EventContext } from "../lens";
+import { IsoDateTime, Uuid } from "../common";
+import {
+  EventInfo,
+  EventSettings,
+  EventStatus,
+  JoinPolicy,
+  OwnedEvent,
+  PublicEvent,
+} from "../event";
+import { EventContext, EventPhase, EventProfile } from "../lens";
+import { EventTemplateId } from "../phase-guide";
 import { ActivityOrganizerOutput } from "../mcp/activity";
 import { method, query } from "./common";
 import { NOTIFICATION_TARGET } from "./notify";
@@ -35,9 +43,34 @@ const RosterEvent = z.object({
 });
 export type RosterEvent = z.infer<typeof RosterEvent>;
 
+/** 只供本人首页拼装。不传面向人群、邀请码、名单和镜头。 */
+export const HomeEvent = z.strictObject({
+  id: Uuid,
+  info: EventInfo,
+  settings: EventSettings,
+  announcement: z.string(),
+  as_of: IsoDateTime,
+  ended: z.boolean(),
+  phases: EventProfile.shape.phases,
+  current_phase: EventPhase.shape.id.nullable(),
+  phase_version: z.int().nonnegative(),
+  phase_gap: z.boolean(),
+  next_phase_at: IsoDateTime.nullable(),
+  time_zone: z.string().min(1).max(80),
+  template_id: EventTemplateId.nullish(),
+});
+export type HomeEvent = z.infer<typeof HomeEvent>;
+
+const viewer = z.strictObject({ user_id: Uuid, event_id: Uuid });
+const currentPoster = z.object({ poster_id: Uuid.nullable() });
+
 export const EVENT_INTERNAL = {
   /** 核实公告、广场举报处理结果对收件人是否仍可见。 */
   notificationTarget: NOTIFICATION_TARGET,
+  /** 已发布且本人仍在场，才返回本场信息与当前时段。 */
+  memberHome: query(viewer, z.object({ event: HomeEvent.nullable() })),
+  /** 只读当前海报。草稿仅允许管理者，发布后允许已入场成员。 */
+  readPoster: query(viewer, currentPoster),
   /** 报名服务用最新的活动设置处理一次申请。变更规则时须重查途中完成的申请。 */
   beginJoin: method(
     z.object({ invite_code: z.string().max(20) }),
@@ -47,10 +80,7 @@ export const EVENT_INTERNAL = {
   /** 凭邀请码取已发布活动的公开内容；码无效为 null */
   invite: query(z.object({ code: z.string().max(20) }), z.object({ invite: Invite.nullable() })),
   /** 当前海报。提问的人不能管理这场活动时按活动不存在处理 */
-  poster: query(
-    z.object({ user_id: Uuid, event_id: Uuid }),
-    z.object({ poster_id: Uuid.nullable() }),
-  ),
+  poster: query(viewer, currentPoster),
   /** 换掉或去掉海报（图片本身归分享服务），返回原来那张的编号 */
   setPoster: method(
     z.object({ user_id: Uuid, event_id: Uuid, poster_id: Uuid.nullable() }),
