@@ -23,6 +23,7 @@ export * from "./files";
 export * from "./roster";
 export * from "./registration-form";
 export * from "./notify";
+export * from "./member-home";
 export * from "./moderation";
 export * from "./report";
 export * from "./assistant";
