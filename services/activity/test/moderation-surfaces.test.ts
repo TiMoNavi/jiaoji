@@ -16,6 +16,7 @@ import {
   moderationRoom,
   project,
   recruitment,
+  report,
   type Room,
 } from "./fixtures/moderation";
 
@@ -324,4 +325,32 @@ it("缺少有效活动或已失去原入场资格时，撤下队伍的退出也�
   room.gate.status = "published";
   room.roles.set(room.leader, randomUUID());
   await expect(leave()).rejects.toMatchObject({ code: "not_found" });
+});
+
+it("关板后普通操作不能凭旧请求号读板块，只有本人退出已撤下队伍能重试", async () => {
+  const room = moderationRoom(db);
+  const request = randomUUID();
+  const { id } = await room.create("team");
+  const create = () => room.act(room.leader, id, "create", recruitment, request);
+  const created = await create();
+  if (created.kind !== "team" || !created.data.my_team_id) throw Error("没有队伍");
+  const team_id = created.data.my_team_id;
+  await hide(room, report("team", id, team_id));
+  await room.service.update(room.host, room.id, id, { version: 0, open: false });
+  await expect(create()).rejects.toMatchObject({ code: "conflict" });
+  const exitId = randomUUID();
+  const leave = (who = room.leader, target = team_id) =>
+    room.act(who, id, "leave", { team_id: target }, exitId);
+  const left = await leave();
+  expect(left.data).toMatchObject({ my_team_id: null });
+  await expect(leave()).resolves.toMatchObject({ data: { my_team_id: null } });
+  await expect(leave(room.staff)).rejects.toMatchObject({ code: "conflict" });
+  await expect(leave(room.leader, randomUUID())).rejects.toMatchObject({ code: "conflict" });
+  room.now.setUTCFullYear(2031);
+  await expect(leave()).resolves.toMatchObject({ data: { my_team_id: null } });
+  await expect(room.act(room.leader, id, "disband", { team_id }, exitId)).rejects.toMatchObject({
+    code: "conflict",
+  });
+  room.roles.set(room.leader, randomUUID());
+  await expect(leave()).rejects.toMatchObject({ code: "conflict" });
 });

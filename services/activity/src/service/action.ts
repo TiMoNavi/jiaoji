@@ -17,14 +17,14 @@ import { context, membersOf, moduleOf, parse } from "./states";
 import { change, find, listRows } from "./store";
 import { AppError } from "@jiaoji/server";
 
-async function actionRecorded(
-  tx: Transaction,
+async function previousAction(
+  tx: Pick<Transaction, "select">,
   id: string,
   userId: string,
   request: ActivityAction,
 ) {
   const [done] = await tx
-    .select({ id: activityActions.id })
+    .select({ action: activityActions.action, input: activityActions.input })
     .from(activityActions)
     .where(
       and(
@@ -33,7 +33,25 @@ async function actionRecorded(
         eq(activityActions.requestId, request.request_id),
       ),
     );
-  return !!done;
+  return done;
+}
+
+type Receipt = Awaited<ReturnType<typeof previousAction>>;
+
+function targetTeam(input: unknown) {
+  if (!input || typeof input !== "object" || !("team_id" in input)) return;
+  return Uuid.safeParse(input.team_id).data?.toLowerCase();
+}
+
+function sameExit(done: Receipt, request: ActivityAction, admissionId?: string) {
+  return !!(
+    admissionId &&
+    done?.action === "leave" &&
+    request.action === "leave" &&
+    done.input.admission_id === admissionId &&
+    done.input.exited_team &&
+    done.input.exited_team === targetTeam(request.input)
+  );
 }
 
 function permittedAction(row: Row, actor: Viewer, request: ActivityAction) {
@@ -46,8 +64,12 @@ function permittedAction(row: Row, actor: Viewer, request: ActivityAction) {
   return action;
 }
 
-// 判重只看请求号。注销还需要清理针对本人的操作，其他输入不留副本。
-function receipt(input: unknown): Record<string, string> {
+// 已撤下队伍的退出允许在关板后重试。只记撤下目标与当次入场号，不保存自由文本。
+function receipt(input: unknown, exitAdmission?: string): Record<string, string> {
+  if (exitAdmission) {
+    const team = targetTeam(input);
+    if (team) return { exited_team: team, admission_id: exitAdmission };
+  }
   if (!input || typeof input !== "object" || !("user_id" in input)) return {};
   const target = Uuid.safeParse(input.user_id);
   return target.success ? { user_id: target.data.toLowerCase() } : {};
@@ -59,12 +81,13 @@ async function saveAction(
   userId: string,
   request: ActivityAction,
   input: unknown,
+  exitAdmission?: string,
 ) {
   await tx.insert(activityActions).values({
     activityId: id,
     actorId: userId,
     action: request.action,
-    input: receipt(input),
+    input: receipt(input, exitAdmission),
     requestId: request.request_id,
   });
 }
@@ -87,9 +110,19 @@ async function authorizeAction(
   row: Row,
   actor: Viewer,
   request: ActivityAction,
+  admissionId?: string,
 ) {
   const action = permittedAction(row, actor, request);
-  if (action.mayExitAfterClosure?.(row.state, actor.userId, request.input)) {
+  const canExit = action.mayExitAfterClosure;
+  if (
+    canExit &&
+    (canExit(row.state, actor.userId, request.input) ||
+      sameExit(
+        await previousAction(runtime.db, row.id, actor.userId, request),
+        request,
+        admissionId,
+      ))
+  ) {
     await publishedEvent(runtime, row.eventId);
     return { action, deadline: null, exitOnly: true };
   }
@@ -111,20 +144,24 @@ export async function act(
   const actor = await viewer(runtime, eventId, userId);
   const members = await membersOf(runtime, eventId);
   const before = await find(db, eventId, id);
-  const { action, deadline, exitOnly } = await authorizeAction(runtime, before, actor, request);
+  const admission = members.admissions.get(userId);
+  const scope = await authorizeAction(runtime, before, actor, request, admission);
+  const { action, deadline, exitOnly } = scope;
   return change(runtime, eventId, actor, members, async (tx) => {
     const row = await find(tx, eventId, id, true);
-    if (await actionRecorded(tx, id, userId, request)) return row;
+    if (!exitOnly) assertOpen(row, actor, action);
+    const done = await previousAction(tx, id, userId, request);
+    if (done && (!exitOnly || sameExit(done, request, admission))) return row;
+    if (done) throw new AppError("conflict", "请求编号已使用，请刷新后重试");
     if (exitOnly && !action.mayExitAfterClosure?.(row.state, userId, request.input)) {
       throw new AppError("not_found", "本次退出已失效，请刷新后查看");
     }
-    if (!exitOnly) assertOpen(row, actor, action);
     const input = parse(action.input, request.input ?? {});
     const snapshot = { actor, rows: await listRows(tx, eventId), members };
     const current = await context(runtime, row, snapshot);
     assertBeforeEnd(deadline, current.now);
     const state = await action.apply(current, input as never);
-    await saveAction(tx, id, userId, request, input);
+    await saveAction(tx, id, userId, request, input, exitOnly ? admission : undefined);
     if (state === row.state) return row;
     const notice = action.notification?.(current, state, input as never);
     if (notice) await queueNotice(tx, row.eventId, notice, current.now);
