@@ -22,20 +22,13 @@ export type PeopleDirective = Extract<UiDirective, { tool: (typeof PEOPLE_TOOLS)
 export const isPeopleDirective = (d: { tool?: unknown }): d is PeopleDirective =>
   PEOPLE_TOOLS.includes(d.tool as never);
 
-/**
- * 渲染找人相关的 ui.directive：简卡、详情（在对话上方打开画像）、对比表、
- * “我理解的需求”、候选夹。选择题（ui.ask_choice）仍由对话页自己的选项卡处理。
- * 修改找人条件通过 `say` 回到对话。打开详情和起草介绍直接使用所选人员的 ID。
- */
-export function PeopleDirectiveView({
-  directive,
-  say,
-  load,
-}: {
+type PeopleProps = {
   directive: PeopleDirective;
   say: (text: string) => void;
   load: (id: string) => Promise<PersonDetail>;
-}) {
+};
+
+function usePeopleDialog({ directive, load }: PeopleProps) {
   const [opened, setOpened] = useState<PersonBrief | undefined>(
     directive.tool === "ui.open_person" ? directive.args.person : undefined,
   );
@@ -64,6 +57,17 @@ export function PeopleDirectiveView({
       actions={actions}
     />
   );
+  return { actions, detail };
+}
+
+/**
+ * 渲染找人相关的 ui.directive：简卡、详情（在对话上方打开画像）、对比表、
+ * “我理解的需求”、候选夹。选择题（ui.ask_choice）仍由对话页自己的选项卡处理。
+ * 修改找人条件通过 `say` 回到对话。打开详情和起草介绍直接使用所选人员的 ID。
+ */
+export function PeopleDirectiveView(props: PeopleProps) {
+  const { directive, say } = props;
+  const { actions, detail } = usePeopleDialog(props);
   switch (directive.tool) {
     case "ui.show_people":
       return (
