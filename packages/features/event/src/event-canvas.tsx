@@ -25,25 +25,40 @@ const KIND_LABEL: Record<string, string> = {
   forum: "论坛 / 行业会",
   custom: "其他",
 };
+
 function backgroundError(_background: ReturnType<typeof usePosterBackground>, error: unknown) {
   console.error(error);
 }
 
-export function EventCanvas({
-  conversationId,
-  refreshKey,
-  siteOrigin,
-}: {
+type CanvasProps = {
   conversationId: string;
   /** 变化时立即重新读取 */
   refreshKey?: number;
   siteOrigin?: string;
-}) {
+};
+
+function useCanvasState() {
   const [event, setEvent] = useState<OwnedEvent | null>(null);
   const background = usePosterBackground();
   const [savingBackground, setSavingBackground] = useState(false);
   const [reviewError, setReviewError] = useState("");
   const [state, setState] = useState<"loading" | "empty" | "error" | "ready">("loading");
+  return {
+    event,
+    background,
+    savingBackground,
+    setSavingBackground,
+    reviewError,
+    setReviewError,
+    state,
+    setState,
+    setEvent,
+  };
+}
+
+function useCanvas({ conversationId, refreshKey }: CanvasProps) {
+  const canvas = useCanvasState();
+  const { setEvent, setState } = canvas;
   const alive = useRef(true);
 
   const load = useCallback(async () => {
@@ -68,21 +83,174 @@ export function EventCanvas({
       if (timer) clearInterval(timer);
     };
   }, [load, refreshKey]);
+  return { ...canvas, conversationId };
+}
 
-  async function publish() {
-    if (!event) return;
+type CanvasState = ReturnType<typeof useCanvas>;
+type ReadyCanvas = CanvasState & { event: OwnedEvent };
+
+async function publishEvent({
+  event,
+  background,
+  setSavingBackground,
+  setEvent,
+  setState,
+}: ReadyCanvas) {
+  try {
+    setSavingBackground(true);
+    await background.save(event);
+    const published = await api<OwnedEvent>(`/events/${event.id}/publish`, "POST");
+    setEvent(published);
+  } catch {
+    setState("error");
+  } finally {
+    setSavingBackground(false);
+  }
+}
+
+async function reviewChanges(canvas: ReadyCanvas, apply: boolean) {
+  const { event, conversationId, setReviewError, setSavingBackground, setEvent } = canvas;
+  setReviewError("");
+  setSavingBackground(true);
+  try {
+    const next = await api<OwnedEvent>(
+      `/events/${event.id}/conversation/${conversationId}/review`,
+      "POST",
+      { id: event.pending!.id, apply },
+    );
+    setEvent(next);
+  } catch (failure) {
+    setReviewError(
+      failure instanceof Error ? failure.message : apply ? "确认修改失败" : "放弃修改失败",
+    );
+  } finally {
+    setSavingBackground(false);
+  }
+}
+
+function ReviewNotice({ event }: { event: OwnedEvent }) {
+  if (!event.pending) return null;
+  return (
+    <>
+      <strong>
+        {event.status === "published"
+          ? "AI 修改预览 · 尚未更新到已发布活动"
+          : "请确认 AI 建议的活动类型"}
+      </strong>
+      <p>
+        {event.status === "published"
+          ? "检查活动内容。确认后，活动主页会同步更新。"
+          : `AI 建议的活动类型是“${KIND_LABEL[event.pending.edit.kind ?? ""] ?? "其他"}”。确认后会写入草稿，仍需你检查并点击“发布活动”才会公开。`}
+      </p>
+    </>
+  );
+}
+
+function PendingChanges({ canvas }: { canvas: ReadyCanvas }) {
+  const { event, savingBackground, reviewError } = canvas;
+  if (!event.pending) return null;
+  return (
+    <div className="ec-review" role="status">
+      <ReviewNotice event={event} />
+      <div>
+        <button
+          type="button"
+          className="ev-ghost"
+          disabled={savingBackground}
+          onClick={() => reviewChanges(canvas, false)}
+        >
+          {event.status === "published" ? "放弃这批修改" : "保留当前类型"}
+        </button>
+        <button
+          type="button"
+          className="ev-primary"
+          disabled={savingBackground}
+          onClick={() => reviewChanges(canvas, true)}
+        >
+          {event.status === "published" ? "确认更新活动" : "确认活动类型"}
+        </button>
+      </div>
+      {reviewError && (
+        <p role="alert" className="ev-error">
+          {reviewError}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function PublicationBar({ canvas }: { canvas: ReadyCanvas }) {
+  const { event, background, savingBackground } = canvas;
+  const missing = missingForPublish(event.info);
+  if (event.pending) return <PendingChanges canvas={canvas} />;
+  return event.status === "published" ? (
+    <div className="ec-bar">
+      <p>已发布，邀请码 {event.code}</p>
+      <Link className="ev-primary" href={`/organizer/${event.id}`}>
+        管理和分享
+      </Link>
+    </div>
+  ) : (
+    <div className="ec-bar">
+      {missing.length > 0 ? (
+        <p>
+          发布前还缺：<b>{missing.join("、")}</b>
+        </p>
+      ) : (
+        <p>必填项都齐了，看过没问题就发布。</p>
+      )}
+      <button
+        type="button"
+        className="ev-primary"
+        disabled={missing.length > 0 || background.processing || savingBackground}
+        onClick={() => publishEvent(canvas)}
+      >
+        发布活动
+      </button>
+    </div>
+  );
+}
+
+function CanvasPoster({ canvas, siteOrigin }: { canvas: ReadyCanvas; siteOrigin?: string }) {
+  const { event, background, savingBackground, setSavingBackground, setEvent } = canvas;
+  const url = event.code && siteOrigin ? `${siteOrigin}/e/${event.code}` : null;
+  async function saveBackground() {
+    setSavingBackground(true);
     try {
-      setSavingBackground(true);
-      await background.save(event);
-      const published = await api<OwnedEvent>(`/events/${event.id}/publish`, "POST");
-      setEvent(published);
-    } catch {
-      setState("error");
+      setEvent(await background.save(event));
+    } catch (e) {
+      backgroundError(background, e);
     } finally {
       setSavingBackground(false);
     }
   }
+  return (
+    <>
+      <div className="ec-poster">
+        <Poster
+          id="canvas"
+          info={event.info}
+          code={event.code}
+          url={url}
+          eventId={event.id}
+          posterId={event.settings.poster_id}
+          preview={background.preview}
+        />
+      </div>
 
+      <PosterBackground
+        background={background}
+        hasImage={!!event.settings.poster_id}
+        disabled={savingBackground}
+        onSave={event.status === "published" ? saveBackground : undefined}
+      />
+    </>
+  );
+}
+
+export function EventCanvas(props: CanvasProps) {
+  const canvas = useCanvas(props);
+  const { event, state } = canvas;
   if (state === "empty" || (state === "loading" && !event)) {
     return (
       <aside className="ec" aria-label="活动预览">
@@ -101,135 +269,11 @@ export function EventCanvas({
       </aside>
     );
   }
-
-  const missing = missingForPublish(event.info);
-  const url = event.code && siteOrigin ? `${siteOrigin}/e/${event.code}` : null;
-
+  const ready = { ...canvas, event };
   return (
     <aside className="ec" aria-label="活动预览">
-      <div className="ec-poster">
-        <Poster
-          id="canvas"
-          info={event.info}
-          code={event.code}
-          url={url}
-          eventId={event.id}
-          posterId={event.settings.poster_id}
-          preview={background.preview}
-        />
-      </div>
-
-      <PosterBackground
-        background={background}
-        hasImage={!!event.settings.poster_id}
-        disabled={savingBackground}
-        onSave={
-          event.status === "published"
-            ? async () => {
-                setSavingBackground(true);
-                try {
-                  setEvent(await background.save(event));
-                } catch (e) {
-                  backgroundError(background, e);
-                } finally {
-                  setSavingBackground(false);
-                }
-              }
-            : undefined
-        }
-      />
-      {event.pending ? (
-        <div className="ec-review" role="status">
-          <strong>
-            {event.status === "published"
-              ? "AI 修改预览 · 尚未更新到已发布活动"
-              : "请确认 AI 建议的活动类型"}
-          </strong>
-          <p>
-            {event.status === "published"
-              ? "检查活动内容。确认后，活动主页会同步更新。"
-              : `AI 建议的活动类型是“${KIND_LABEL[event.pending.edit.kind ?? ""] ?? "其他"}”。确认后会写入草稿，仍需你检查并点击“发布活动”才会公开。`}
-          </p>
-          <div>
-            <button
-              type="button"
-              className="ev-ghost"
-              disabled={savingBackground}
-              onClick={async () => {
-                setReviewError("");
-                setSavingBackground(true);
-                try {
-                  const next = await api<OwnedEvent>(
-                    `/events/${event.id}/conversation/${conversationId}/review`,
-                    "POST",
-                    { id: event.pending!.id, apply: false },
-                  );
-                  setEvent(next);
-                } catch (failure) {
-                  setReviewError(failure instanceof Error ? failure.message : "放弃修改失败");
-                } finally {
-                  setSavingBackground(false);
-                }
-              }}
-            >
-              {event.status === "published" ? "放弃这批修改" : "保留当前类型"}
-            </button>
-            <button
-              type="button"
-              className="ev-primary"
-              disabled={savingBackground}
-              onClick={async () => {
-                setReviewError("");
-                setSavingBackground(true);
-                try {
-                  const next = await api<OwnedEvent>(
-                    `/events/${event.id}/conversation/${conversationId}/review`,
-                    "POST",
-                    { id: event.pending!.id, apply: true },
-                  );
-                  setEvent(next);
-                } catch (failure) {
-                  setReviewError(failure instanceof Error ? failure.message : "确认修改失败");
-                } finally {
-                  setSavingBackground(false);
-                }
-              }}
-            >
-              {event.status === "published" ? "确认更新活动" : "确认活动类型"}
-            </button>
-          </div>
-          {reviewError && (
-            <p role="alert" className="ev-error">
-              {reviewError}
-            </p>
-          )}
-        </div>
-      ) : event.status === "published" ? (
-        <div className="ec-bar">
-          <p>已发布，邀请码 {event.code}</p>
-          <Link className="ev-primary" href={`/organizer/${event.id}`}>
-            管理和分享
-          </Link>
-        </div>
-      ) : (
-        <div className="ec-bar">
-          {missing.length > 0 ? (
-            <p>
-              发布前还缺：<b>{missing.join("、")}</b>
-            </p>
-          ) : (
-            <p>必填项都齐了，看过没问题就发布。</p>
-          )}
-          <button
-            type="button"
-            className="ev-primary"
-            disabled={missing.length > 0 || background.processing || savingBackground}
-            onClick={publish}
-          >
-            发布活动
-          </button>
-        </div>
-      )}
+      <CanvasPoster canvas={ready} siteOrigin={props.siteOrigin} />
+      <PublicationBar canvas={ready} />
       <p className="ec-note">
         {event.status === "published"
           ? "AI 对话中的修改先由你核对，确认后才会更新到活动主页。"

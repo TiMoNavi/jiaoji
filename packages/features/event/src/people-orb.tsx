@@ -7,14 +7,15 @@
  * 3D 球面的算法沿用进场页的词球（components/flow/word-fields.tsx）。
  */
 import type { EventPeople, EventPerson } from "@jiaoji/schema";
-import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import { api } from "@jiaoji/api-client";
 import { avatarStyle, avatarText } from "@jiaoji/web-kit/event/avatar";
 import { PersonCard } from "./person-card";
 import { ProfileStatusMark } from "@jiaoji/web-kit/event/profile-status";
 
-const ORB_LIMIT = 36;
+import { dragOrb, useOrbAnimation } from "./orb-animation";
+
 const LIST_STEP = 30;
 
 type PeopleState = { data: EventPeople | null; failed: boolean };
@@ -35,9 +36,22 @@ export function PeopleProvider({ code, children }: { code: string; children: Rea
 
 type View = "orb" | "list";
 
-/** “人员”区：星球和名单两种看法，点一个人出简卡 */
-export function PeopleSection({ code }: { code: string }) {
-  void code;
+function peopleCaption(people: EventPeople | null, failed: boolean, total: number) {
+  const caption = failed
+    ? "暂时看不到名单，稍后刷新再试"
+    : !people
+      ? "正在看看都有谁…"
+      : total === 0
+        ? "还没有人报名，来做第一个"
+        : people.visible
+          ? "转一转星球，点一个人看 TA 的简卡。到场后 AI 会告诉你先认识谁"
+          : people.visibility === "organizer"
+            ? "参加者名单只有主办方能看"
+            : "报名入场后就能看到都有谁";
+  return caption;
+}
+
+function usePeopleView() {
   const { data: people, failed } = usePeople();
   const [view, setView] = useState<View>("orb");
   const [query, setQuery] = useState("");
@@ -58,58 +72,63 @@ export function PeopleSection({ code }: { code: string }) {
       ? items.filter((person) => person.display_name.toLowerCase().includes(word))
       : items;
   }, [items, query]);
-
-  const caption = failed
-    ? "暂时看不到名单，稍后刷新再试"
-    : !people
-      ? "正在看看都有谁…"
-      : total === 0
-        ? "还没有人报名，来做第一个"
-        : people.visible
-          ? "转一转星球，点一个人看 TA 的简卡。到场后 AI 会告诉你先认识谁"
-          : people.visibility === "organizer"
-            ? "参加者名单只有主办方能看"
-            : "报名入场后就能看到都有谁";
+  const caption = peopleCaption(people, failed, total);
   const named = !!people?.visible && items.length > 0;
+  return { view, setView, query, setQuery, picked, setPicked, total, items, shown, caption, named };
+}
 
+type PeopleView = ReturnType<typeof usePeopleView>;
+function Headline({ total, caption }: PeopleView) {
+  return (
+    <header className="ev-people-head">
+      <h2>
+        {total > 0 ? (
+          <>
+            已经有 <em>{total}</em> 人报名
+          </>
+        ) : (
+          "都有谁"
+        )}
+      </h2>
+      <p>{caption}</p>
+    </header>
+  );
+}
+
+function ViewBar({ view, setView, query, setQuery }: PeopleView) {
+  return (
+    <div className="ev-people-bar">
+      <div className="ev-seg" role="group" aria-label="看法">
+        <button type="button" aria-pressed={view === "orb"} onClick={() => setView("orb")}>
+          星球
+        </button>
+        <button type="button" aria-pressed={view === "list"} onClick={() => setView("list")}>
+          名单
+        </button>
+      </div>
+      {view === "list" && (
+        <input
+          type="search"
+          className="ev-people-search"
+          placeholder="找一个名字"
+          aria-label="按名字找人"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+        />
+      )}
+    </div>
+  );
+}
+
+/** “人员”区：星球和名单两种看法，点一个人出简卡 */
+export function PeopleSection({ code }: { code: string }) {
+  void code;
+  const selection = usePeopleView();
+  const { named, view, items, total, setPicked, shown, query, picked } = selection;
   return (
     <section className="ev-people" aria-label="参加的人">
-      <header className="ev-people-head">
-        <h2>
-          {total > 0 ? (
-            <>
-              已经有 <em>{total}</em> 人报名
-            </>
-          ) : (
-            "都有谁"
-          )}
-        </h2>
-        <p>{caption}</p>
-      </header>
-
-      {named && (
-        <div className="ev-people-bar">
-          <div className="ev-seg" role="group" aria-label="看法">
-            <button type="button" aria-pressed={view === "orb"} onClick={() => setView("orb")}>
-              星球
-            </button>
-            <button type="button" aria-pressed={view === "list"} onClick={() => setView("list")}>
-              名单
-            </button>
-          </div>
-          {view === "list" && (
-            <input
-              type="search"
-              className="ev-people-search"
-              placeholder="找一个名字"
-              aria-label="按名字找人"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-            />
-          )}
-        </div>
-      )}
-
+      <Headline {...selection} />
+      {named && <ViewBar {...selection} />}
       {(!named || view === "orb") && (
         <Orb
           people={named ? items : []}
@@ -130,187 +149,115 @@ export function PeopleSection({ code }: { code: string }) {
   );
 }
 
-function Orb({
-  people,
-  dots,
-  onSelect,
-}: {
+type OrbProps = {
   people: EventPerson[];
   dots: number;
   onSelect?: (person: EventPerson) => void;
-}) {
-  const box = useRef<HTMLDivElement>(null);
-  const nodes = useRef<(HTMLElement | null)[]>([]);
-  const spin = useRef({
-    x: -0.32,
-    y: 0,
-    vx: 0,
-    vy: 0.0028,
-    dragging: false,
-    moved: 0,
-    px: 0,
-    py: 0,
-    hover: false,
+};
+
+function NameLanes({ lanes }: { lanes: string[][] }) {
+  if (!lanes.length) return null;
+  return (
+    <div className="ev-orb-lanes" aria-hidden="true">
+      {lanes.map((names, lane) => (
+        <div key={lane} className="ev-orb-lane" style={{ "--lane": lane } as React.CSSProperties}>
+          <div className="ev-orb-track">
+            {[...names, ...names].map((name, index) => (
+              <span key={index}>{name}</span>
+            ))}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+type OrbState = ReturnType<typeof useOrbAnimation>;
+type OrbPeopleProps = { orb: OrbState; onSelect: OrbProps["onSelect"] };
+function OrbPeople({ orb, onSelect }: OrbPeopleProps) {
+  const { shown, nodes, spot, spin } = orb;
+  return shown.map((person, i) => {
+    return (
+      <span
+        key={`${person.handle ?? person.display_name}-${i}`}
+        ref={(el) => {
+          nodes.current[i] = el;
+        }}
+        className="ev-orb-person"
+        role={onSelect ? "button" : undefined}
+        tabIndex={onSelect ? 0 : undefined}
+        onClick={() => onSelect && spin.current.moved < 8 && onSelect(person)}
+        onKeyDown={(event) => {
+          if (onSelect && (event.key === "Enter" || event.key === " ")) {
+            event.preventDefault();
+            onSelect(person);
+          }
+        }}
+        data-spot={spot === i || undefined}
+        data-organizer={person.role === "organizer" || undefined}
+        title={
+          person.role === "organizer" ? `${person.display_name}（主办方）` : person.display_name
+        }
+      >
+        <b style={avatarStyle(person.display_name)}>{avatarText(person.display_name)}</b>
+        {person.display_name}
+        {!person.has_profile && <ProfileStatusMark />}
+      </span>
+    );
   });
-  const [spot, setSpot] = useState<number | null>(null);
-  // 每个人当前离屏幕多近（0 背面，1 正面）：点亮时只挑转到正面的人
-  const depths = useRef<number[]>([]);
-  // 球上最多放这么多人，其余的在下面的名单里
-  const shown = useMemo(() => people.slice(0, ORB_LIMIT), [people]);
-  const count = shown.length || dots;
-  const lanes = useMemo(() => {
-    if (people.length < 4) return [];
-    const names = people.map((person) => person.display_name);
-    return [0, 1, 2].map((lane) => names.filter((_, index) => index % 3 === lane));
-  }, [people]);
+}
 
-  useEffect(() => {
-    const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    // 斐波那契球面：让人均匀铺开
-    const points = Array.from({ length: count }, (_, i) => {
-      const y = 1 - ((i + 0.5) / count) * 2;
-      const r = Math.sqrt(1 - y * y);
-      const a = i * Math.PI * (3 - Math.sqrt(5));
-      return [Math.cos(a) * r, y, Math.sin(a) * r] as const;
-    });
-    let frame = 0;
-    const draw = () => {
-      const s = spin.current;
-      if (!s.dragging && !calm) {
-        s.y += s.hover ? s.vy * 0.3 : s.vy;
-        s.x += s.vx;
-        s.vx *= 0.95;
-        s.vy += (0.0028 - s.vy) * 0.03;
+function OrbDots({ orb, dots }: { orb: OrbState; dots: number }) {
+  const { nodes } = orb;
+  return Array.from({ length: dots }, (_, i) => (
+    <span
+      key={i}
+      ref={(el) => {
+        nodes.current[i] = el;
+      }}
+      className="ev-orb-dot"
+      aria-hidden="true"
+    />
+  ));
+}
+
+function Globe({ orb, dots, onSelect }: OrbPeopleProps & { dots: number }) {
+  const { box, spin, shown } = orb;
+  return (
+    <div
+      ref={box}
+      className="ev-orb"
+      onPointerEnter={() => (spin.current.hover = true)}
+      onPointerLeave={() => Object.assign(spin.current, { hover: false, dragging: false })}
+      onPointerDown={(e) =>
+        Object.assign(spin.current, { dragging: true, moved: 0, px: e.clientX, py: e.clientY })
       }
-      const w = box.current?.clientWidth ?? 520;
-      const h = box.current?.clientHeight ?? 360;
-      const radius = Math.min(w * 0.4, h * 0.42, 230);
-      points.forEach(([x, y, z], i) => {
-        const el = nodes.current[i];
-        if (!el) return;
-        const x1 = x * Math.cos(s.y) + z * Math.sin(s.y);
-        const z1 = -x * Math.sin(s.y) + z * Math.cos(s.y);
-        const y1 = y * Math.cos(s.x) - z1 * Math.sin(s.x);
-        const z2 = y * Math.sin(s.x) + z1 * Math.cos(s.x);
-        const depth = (z2 + 1) / 2;
-        depths.current[i] = depth;
-        el.style.transform = `translate(-50%, -50%) translate3d(${x1 * radius}px, ${y1 * radius}px, 0) scale(${0.62 + depth * 0.5})`;
-        el.style.opacity = String(0.28 + depth * 0.72);
-        el.style.zIndex = String(Math.round(depth * 100));
-        // 转到背面的人名字淡掉，只留头像
-        if (depth < 0.42) el.dataset.back = "";
-        else delete el.dataset.back;
-      });
-      frame = requestAnimationFrame(draw);
-    };
-    draw();
-    // 每隔一会儿点亮一位，像在人群里认出一个人
-    const pick = () => {
-      const front = depths.current
-        .map((depth, i) => (depth > 0.6 ? i : -1))
-        .filter((i) => i >= 0 && i < shown.length);
-      const pool = front.length ? front : shown.map((_, i) => i);
-      setSpot(pool[Math.floor(Math.random() * pool.length)] ?? null);
-    };
-    const timer = calm || !shown.length ? 0 : window.setInterval(pick, 2600);
-    return () => {
-      cancelAnimationFrame(frame);
-      window.clearInterval(timer);
-    };
-  }, [count, shown.length]);
+      onPointerUp={() => (spin.current.dragging = false)}
+      onPointerMove={(event) => dragOrb(spin, event)}
+    >
+      <span className="ev-orb-core" aria-hidden="true">
+        <i />
+      </span>
+      <span className="ev-orb-ring" aria-hidden="true" />
+      <span className="ev-orb-ring ev-orb-ring-2" aria-hidden="true" />
+      {shown.length > 0 ? (
+        <OrbPeople orb={orb} onSelect={onSelect} />
+      ) : (
+        <OrbDots orb={orb} dots={dots} />
+      )}
+    </div>
+  );
+}
 
+function Orb({ people, dots, onSelect }: OrbProps) {
+  const orb = useOrbAnimation(people, dots);
+  const { spot, lanes, shown } = orb;
   const spotted = spot !== null ? shown[spot] : undefined;
 
   return (
     <div className="ev-orb-stage">
-      {lanes.length > 0 && (
-        <div className="ev-orb-lanes" aria-hidden="true">
-          {lanes.map((names, lane) => (
-            <div
-              key={lane}
-              className="ev-orb-lane"
-              style={{ "--lane": lane } as React.CSSProperties}
-            >
-              <div className="ev-orb-track">
-                {[...names, ...names].map((name, index) => (
-                  <span key={index}>{name}</span>
-                ))}
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-      <div
-        ref={box}
-        className="ev-orb"
-        onPointerEnter={() => (spin.current.hover = true)}
-        onPointerLeave={() => Object.assign(spin.current, { hover: false, dragging: false })}
-        onPointerDown={(e) =>
-          Object.assign(spin.current, { dragging: true, moved: 0, px: e.clientX, py: e.clientY })
-        }
-        onPointerUp={() => (spin.current.dragging = false)}
-        onPointerMove={(e) => {
-          const s = spin.current;
-          if (!s.dragging) return;
-          const dx = e.clientX - s.px;
-          const dy = e.clientY - s.py;
-          s.moved += Math.abs(dx) + Math.abs(dy);
-          s.y += dx * 0.006;
-          s.x -= dy * 0.006;
-          s.vy = dx * 0.002;
-          s.vx = -dy * 0.001;
-          s.px = e.clientX;
-          s.py = e.clientY;
-        }}
-      >
-        <span className="ev-orb-core" aria-hidden="true">
-          <i />
-        </span>
-        <span className="ev-orb-ring" aria-hidden="true" />
-        <span className="ev-orb-ring ev-orb-ring-2" aria-hidden="true" />
-        {shown.length > 0
-          ? shown.map((person, i) => {
-              return (
-                <span
-                  key={`${person.handle ?? person.display_name}-${i}`}
-                  ref={(el) => {
-                    nodes.current[i] = el;
-                  }}
-                  className="ev-orb-person"
-                  role={onSelect ? "button" : undefined}
-                  tabIndex={onSelect ? 0 : undefined}
-                  onClick={() => onSelect && spin.current.moved < 8 && onSelect(person)}
-                  onKeyDown={(event) => {
-                    if (onSelect && (event.key === "Enter" || event.key === " ")) {
-                      event.preventDefault();
-                      onSelect(person);
-                    }
-                  }}
-                  data-spot={spot === i || undefined}
-                  data-organizer={person.role === "organizer" || undefined}
-                  title={
-                    person.role === "organizer"
-                      ? `${person.display_name}（主办方）`
-                      : person.display_name
-                  }
-                >
-                  <b style={avatarStyle(person.display_name)}>{avatarText(person.display_name)}</b>
-                  {person.display_name}
-                  {!person.has_profile && <ProfileStatusMark />}
-                </span>
-              );
-            })
-          : Array.from({ length: dots }, (_, i) => (
-              <span
-                key={i}
-                ref={(el) => {
-                  nodes.current[i] = el;
-                }}
-                className="ev-orb-dot"
-                aria-hidden="true"
-              />
-            ))}
-      </div>
+      <NameLanes lanes={lanes} />
+      <Globe orb={orb} dots={dots} onSelect={onSelect} />
       <p className="ev-orb-flash" aria-live="polite">
         {spotted && (
           <span key={spot}>
@@ -322,15 +269,13 @@ function Orb({
   );
 }
 
-function PeopleList({
-  items,
-  empty,
-  onSelect,
-}: {
+type PeopleListProps = {
   items: EventPerson[];
   empty: string;
   onSelect: (person: EventPerson) => void;
-}) {
+};
+
+function PeopleList({ items, empty, onSelect }: PeopleListProps) {
   const [limit, setLimit] = useState(LIST_STEP);
   if (items.length === 0) return <p className="ev-people-empty">{empty}</p>;
   return (

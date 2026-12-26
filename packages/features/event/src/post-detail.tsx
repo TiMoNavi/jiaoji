@@ -5,15 +5,7 @@ import type { EventPost } from "@jiaoji/schema";
 import { useEffect, useRef } from "react";
 import { PostCard } from "./post-card";
 
-export function PostDetail({
-  eventId,
-  post,
-  onChange,
-  onRemove,
-  onEdit,
-  onView,
-  onClose,
-}: {
+type PostDetailProps = {
   eventId: string;
   post: EventPost;
   onChange: (post: EventPost) => void;
@@ -21,7 +13,10 @@ export function PostDetail({
   onEdit: () => void;
   onView: (images: string[], index: number) => void;
   onClose: () => void;
-}) {
+};
+
+export function PostDetail(props: PostDetailProps) {
+  const { eventId, post, onClose, onRemove, onEdit, onChange, onView } = props;
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     dialog.current?.showModal();
@@ -43,8 +38,9 @@ export function PostDetail({
       <PostCard
         eventId={eventId}
         post={post}
-        detail
         onChange={onChange}
+        onView={onView}
+        detail
         onRemove={() => {
           onRemove();
           dialog.current?.close();
@@ -53,7 +49,6 @@ export function PostDetail({
           dialog.current?.close();
           onEdit();
         }}
-        onView={onView}
       />
     </dialog>
   );

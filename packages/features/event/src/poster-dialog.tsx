@@ -42,17 +42,7 @@ async function toPng(svg: SVGSVGElement) {
 }
 
 /** children 是一张 <Poster>。打开后生成图片：电脑上点下载，手机上长按保存 */
-export function PosterDialog({
-  title,
-  label = "分享海报",
-  className,
-  children,
-}: {
-  title: string;
-  label?: string;
-  className?: string;
-  children: ReactNode;
-}) {
+function usePosterDownload() {
   const dialog = useRef<HTMLDialogElement>(null);
   const source = useRef<HTMLDivElement>(null);
   const [image, setImage] = useState("");
@@ -70,7 +60,23 @@ export function PosterDialog({
       setFailed(true);
     }
   }
+  return { dialog, source, open, image, failed };
+}
 
+type PosterDialogProps = {
+  title: string;
+  label?: string;
+  className?: string;
+  children: ReactNode;
+};
+
+export function PosterDialog({
+  title,
+  label = "分享海报",
+  className,
+  children,
+}: PosterDialogProps) {
+  const { dialog, source, open, image, failed } = usePosterDownload();
   return (
     <>
       <button type="button" className={className} onClick={open}>

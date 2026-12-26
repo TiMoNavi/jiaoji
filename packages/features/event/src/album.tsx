@@ -7,7 +7,7 @@ import { api, errorText } from "@jiaoji/api-client";
 import { Lightbox } from "./lightbox";
 import { imageUrl } from "./plaza-api";
 
-export function Album({ eventId }: { eventId: string }) {
+function useAlbum(eventId: string) {
   const [photos, setPhotos] = useState<EventPhotos["items"] | null>(null);
   const [error, setError] = useState("");
   const [viewing, setViewing] = useState<{ images: string[]; index: number }>({
@@ -21,7 +21,21 @@ export function Album({ eventId }: { eventId: string }) {
       (failure) => setError(errorText(failure)),
     );
   }, [eventId]);
+  return { photos, error, viewing, setViewing };
+}
 
+function EmptyAlbum() {
+  return (
+    <div className="pz-empty">
+      <b aria-hidden="true">🖼️</b>
+      <h3>相册还是空的</h3>
+      <p>在广场发帖时加上图片，它们会自动汇集到这里。</p>
+    </div>
+  );
+}
+
+export function Album({ eventId }: { eventId: string }) {
+  const { photos, error, viewing, setViewing } = useAlbum(eventId);
   if (error)
     return (
       <p className="pz-note" role="alert">
@@ -29,15 +43,7 @@ export function Album({ eventId }: { eventId: string }) {
       </p>
     );
   if (!photos) return <p className="pz-note">正在打开相册…</p>;
-  if (photos.length === 0) {
-    return (
-      <div className="pz-empty">
-        <b aria-hidden="true">🖼️</b>
-        <h3>相册还是空的</h3>
-        <p>在广场发帖时加上图片，它们会自动汇集到这里。</p>
-      </div>
-    );
-  }
+  if (photos.length === 0) return <EmptyAlbum />;
   const urls = photos.map((photo) => imageUrl(eventId, photo.id));
   return (
     <>
