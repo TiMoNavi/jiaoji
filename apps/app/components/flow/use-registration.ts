@@ -1,14 +1,11 @@
 import { useEffect, useState, type FormEvent } from "react";
 import type { PublicEvent } from "@jiaoji/schema";
 import { api, ApiFailure } from "@jiaoji/api-client";
+import { landingFor } from "@jiaoji/web-kit/lib/session";
 
 type Pending = {
   policy_versions: { terms: string; privacy: string; match: string };
   return_to: string;
-};
-type Registered = {
-  display_name: string;
-  invite?: { state: string } | { error: { message: string } };
 };
 type Invite =
   | { status: "idle" }
@@ -19,37 +16,11 @@ type Invite =
 const CODE = /^[2-9A-HJKMNP-Z]{6,8}$/;
 export const LAST = 2;
 
-/** return_to 里带的邀请码：/start?code=XXXX 或 /e/XXXX */
-function codeFrom(returnTo: string) {
-  try {
-    const url = new URL(returnTo, "http://local");
-    const fromPath = url.pathname.match(/^\/e\/([^/]+)/)?.[1];
-    return (url.searchParams.get("code") ?? fromPath ?? "").toUpperCase();
-  } catch {
-    return "";
-  }
-}
-
-/** 回到这些页面的是参与者，注册并进进场流程 */
-function participantStart(returnTo: string) {
-  const path = (returnTo || "/").split(/[?#]/)[0] ?? "/";
-  if (!/^\/($|go|start|chat|find|p\/|e\/)/.test(path)) return null;
-  const code = codeFrom(returnTo);
-  return code ? `/start?code=${encodeURIComponent(code)}` : "/start";
-}
-
-/**
- * 注册完成后去哪。首页没意义，换成进场；从活动页报名进来、并且已经凭邀请码入场（或提交了申请）的，
- * 直接去进场页做画像，不用回活动页再点一次报名。
- */
-function nextPage(returnTo: string, joinedCode: string | null) {
-  if (joinedCode && /^\/e\//.test(returnTo)) return `/start?code=${encodeURIComponent(joinedCode)}`;
-  return !returnTo || returnTo === "/" || returnTo === "/go" ? "/start" : returnTo;
-}
-
 function useRegistrationFields() {
   const [pending, setPending] = useState<Pending | null | "expired">(null);
   const [step, setStep] = useState(0);
+  const [retryTarget, setRetryTarget] = useState("/events");
+  const askCode = !!pending && pending !== "expired" && pending.return_to === "/events";
   const [name, setName] = useState("");
   const [code, setCode] = useState("");
   const [invite, setInvite] = useState<Invite>({ status: "idle" });
@@ -61,6 +32,9 @@ function useRegistrationFields() {
   return {
     pending,
     setPending,
+    retryTarget,
+    setRetryTarget,
+    askCode,
     step,
     setStep,
     name,
@@ -96,10 +70,7 @@ async function checkInvite(value: string, setInvite: Fields["setInvite"]): Promi
   setInvite({ status: "checking" });
   try {
     const event = await api<PublicEvent>(`/invites/${encodeURIComponent(text)}`);
-    if (event.full) {
-      setInvite({ status: "bad", message: `「${event.info.title}」名额已满` });
-      return false;
-    }
+
     setInvite({
       status: "ok",
       title: event.info.title,
@@ -118,76 +89,64 @@ async function checkInvite(value: string, setInvite: Fields["setInvite"]): Promi
   }
 }
 
-function usePendingRegistration({ setPending, setCode, setInvite }: Fields) {
+function usePendingRegistration({ setPending, setRetryTarget }: Fields) {
   useEffect(() => {
+    let live = true;
     api<Pending>("/auth/registration")
       .then((value) => {
-        const start = participantStart(value.return_to);
-        if (start) return window.location.replace(start);
-        setPending(value);
-        const prefilled = codeFrom(value.return_to);
-        if (prefilled) {
-          setCode(prefilled);
-          void checkInvite(prefilled, setInvite);
-        }
+        if (!live) return;
+        const target = landingFor(value.return_to);
+        setRetryTarget(target);
+        setPending({ ...value, return_to: target });
       })
-      .catch(() => setPending("expired"));
-  }, []);
+      .catch(() => {
+        if (live) setPending("expired");
+      });
+    return () => {
+      live = false;
+    };
+  }, [setPending, setRetryTarget]);
 }
 
-function leaveRegistration(
-  { invite, setLeaving, code }: Fields,
-  pending: Pending,
-  done: Registered,
-) {
-  const joined = done.invite && "state" in done.invite ? done.invite.state : null;
-  setLeaving(
-    done.invite && "error" in done.invite
-      ? `注册好了。不过没能加入活动：${done.invite.error.message}`
-      : joined === "pending"
-        ? "注册好了，已经提交入场申请，主办方通过后就能看到全场。"
-        : joined
-          ? `注册好了，已经加入「${invite.status === "ok" ? invite.title : "活动"}」。`
-          : "注册好了。",
-  );
-  const joinedCode = joined ? code.trim().toUpperCase() : null;
-  window.setTimeout(() => window.location.assign(nextPage(pending.return_to, joinedCode)), 1400);
+async function register(current: Fields, pending: Pending) {
+  const { setBusy, setError, setPending, setLeaving, setRetryTarget, name, code } = current;
+  const target = landingFor(pending.return_to, code);
+  setBusy(true);
+  setRetryTarget(target);
+  try {
+    // 只创建账号。回到邀请页后，由本人确认报名或核验名单。
+    await api("/auth/register", "POST", {
+      display_name: name.trim(),
+      privacy_version: pending.policy_versions.privacy,
+      terms_version: pending.policy_versions.terms,
+    });
+    setLeaving(target.startsWith("/e/") ? "注册好了，正在回到活动…" : "注册好了。");
+    window.location.replace(target);
+  } catch (failure) {
+    if (failure instanceof ApiFailure && failure.code === "unauthorized") setPending("expired");
+    else setError(failure instanceof Error ? failure.message : "没成功，请再试一次");
+  } finally {
+    setBusy(false);
+  }
 }
 
 function submitRegistration(current: Fields) {
   return async function next(event?: FormEvent) {
-    const { setError, step, code, setInvite, setStep, pending, setBusy, name, setPending } =
+    const { setError, step, setStep, code, setInvite, askCode, pending, busy, leaving, ready } =
       current;
     event?.preventDefault();
+    if (!pending || pending === "expired" || !ready || busy || leaving) return;
     setError("");
     if (step === 1 && code.trim() && !(await checkInvite(code, setInvite))) return;
-    if (step < LAST) {
-      setStep(step + 1);
-      return;
-    }
-    if (pending === null || pending === "expired") return;
-    setBusy(true);
-    try {
-      const done = await api<Registered>("/auth/register", "POST", {
-        display_name: name.trim(),
-        privacy_version: pending.policy_versions.privacy,
-        terms_version: pending.policy_versions.terms,
-        ...(code.trim() ? { invite_code: code.trim().toUpperCase() } : {}),
-      });
-      leaveRegistration(current, pending, done);
-    } catch (failure) {
-      if (failure instanceof ApiFailure && failure.code === "unauthorized") setPending("expired");
-      else setError(failure instanceof Error ? failure.message : "没成功，请再试一次");
-    } finally {
-      setBusy(false);
-    }
+    if (step < LAST) return setStep(askCode ? step + 1 : LAST);
+    await register(current, pending);
   };
 }
 
 export function useRegistration() {
   const fields = useRegistrationFields();
   usePendingRegistration(fields);
-  const { step, code, busy, setInvite } = fields;
+  const { step, code, busy } = fields;
   const label =
     step === 1 && !code.trim()
       ? "先跳过"
@@ -199,7 +158,6 @@ export function useRegistration() {
   return {
     ...fields,
     label,
-    check: (value: string) => checkInvite(value, setInvite),
     next: submitRegistration(fields),
   };
 }

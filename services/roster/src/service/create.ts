@@ -1,4 +1,5 @@
 import { createRosterRuntime, type RosterRuntime } from "./runtime";
+import { configure } from "./settings";
 import { importRoster, overview, preview } from "./importing";
 import { approve, credentials, destroy, reject } from "./credentials";
 import { claim, confirm, lookup, mine, sweep } from "./claim";
@@ -7,6 +8,7 @@ import type { RosterDeps } from "./types";
 
 function expose(runtime: RosterRuntime) {
   return {
+    configure: configure.bind(null, runtime),
     overview: overview.bind(null, runtime),
     preview: preview.bind(null, runtime),
     import: importRoster.bind(null, runtime),

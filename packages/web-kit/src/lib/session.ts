@@ -68,7 +68,7 @@ export function activeEvents(events: MyEvents): EventSummary[] {
   );
 }
 
-/** 侧栏、进场页和登录后分流用的“当前活动”：正在进行的优先，其次最近要开始的。已结束的不算 */
+/** 侧栏和对话用的“当前活动”：正在进行的优先，其次最近要开始的。已结束的不算 */
 export function currentEvent(events: MyEvents): EventSummary | null {
   const now = Date.now();
   const open = activeEvents(events).filter((e) => eventPhase(e, now) !== "ended");
@@ -93,20 +93,57 @@ export function isLive(event: EventSummary) {
   return eventPhase(event) === "live";
 }
 
-/**
- * 登录后去哪（/go 用）：
- * - 有当前活动：有画像去活动首页（主办方去管理页），没有画像去对话里做画像；
- * - 没有当前活动：从没参加过任何活动的人是第一次来，去进场页（里面有邀请码一步）；
- *   其余（活动都结束了，或只有草稿）去活动列表，那里有创建入口。
- */
-export function landingFor(events: MyEvents, hasProfile: boolean): string {
-  const current = currentEvent(events);
-  if (current) {
-    if (!hasProfile) return "/chat";
-    return current.role === "organizer" ? `/organizer/${current.id}` : `/e/${current.code}`;
+const INVITATION_CODE = /^[2-9A-HJKMNP-Z]{6,8}$/;
+const ROSTER_KEY = /^[A-Za-z0-9_-]{1,80}$/;
+
+function invitationPath(code: string, query: URLSearchParams, join: boolean) {
+  const normalized = code.trim().toUpperCase();
+  if (!INVITATION_CODE.test(normalized)) return "/events";
+  const path = `/e/${normalized}`;
+  const keys = query.getAll("roster");
+  if (keys.length) {
+    const [key] = keys;
+    return keys.length === 1 && key && ROSTER_KEY.test(key) ? `${path}?roster=${key}` : path;
   }
-  const everJoined = events.joined.length + events.organized.length > 0;
-  return everJoined || hasProfile ? "/events" : "/start";
+  return join || query.get("join") === "1" ? `${path}?join=1` : path;
+}
+
+function keepQuery(url: URL, keys: string[]) {
+  const query = new URLSearchParams();
+  for (const key of keys) {
+    const value = url.searchParams.get(key);
+    if (value) query.set(key, value);
+  }
+  return query.size ? `${url.pathname}?${query}` : url.pathname;
+}
+
+function explicitPage(url: URL) {
+  const { pathname, searchParams } = url;
+  if (pathname === "/start" && searchParams.get("edit") === "1") return "/start?edit=1";
+  if (pathname === "/checkin") return keepQuery(url, ["event", "activity", "t", "code"]);
+  if (/^\/organizer\/[\w-]+\/checkin\/[\w-]+$/.test(pathname)) return keepQuery(url, ["code"]);
+  if (
+    /^\/(events|start|chat|find|me|inbox|organizer\/(new\/form|[\w-]+)|p\/[^/]+)$/.test(pathname)
+  ) {
+    return pathname;
+  }
+  return "/events";
+}
+
+/** 登录、注册只恢复用户选定的入口。是否能进场由该场邀请页按本次会话核对。 */
+export function landingFor(requested?: string | null, enteredCode?: string): string {
+  const path = requested || "/go";
+  if (!path.startsWith("/") || path.startsWith("//") || /[\\\r\n\t]/.test(path)) return "/events";
+  const url = new URL(path, "https://local.invalid");
+  const { pathname, searchParams } = url;
+  const invite = pathname.match(/^\/e\/([^/]+)\/?$/)?.[1];
+  if (invite) return invitationPath(invite, searchParams, false);
+  if ((pathname === "/start" || pathname === "/go") && searchParams.has("code")) {
+    const codes = searchParams.getAll("code");
+    return codes.length === 1 ? invitationPath(codes[0]!, searchParams, true) : "/events";
+  }
+  if (enteredCode?.trim()) return invitationPath(enteredCode, new URLSearchParams(), true);
+  return explicitPage(url);
 }
 
 export async function logout() {
@@ -117,13 +154,11 @@ export async function logout() {
 /** 去登录，回来时落到 returnTo（默认当前页） */
 export function goLogin(returnTo?: string) {
   window.location.assign(
-    loginUrl(returnTo ?? `${window.location.pathname}${window.location.search}`),
+    loginUrl(landingFor(returnTo ?? `${window.location.pathname}${window.location.search}`)),
   );
 }
 
-// ---- 画像状态（占位）----
-// 画像服务还没做，“有没有画像”先记在本机：在对话里点了发布就记下这个账号。
-// 服务做好后换成读接口，调用的地方不用改。
+// 兼容旧版访谈的本机标记，不能作为活动或推荐的进入条件。
 const DONE_KEY = "jiaoji-profile-done";
 
 export function markProfileDone(accountId: string) {

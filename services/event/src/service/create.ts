@@ -6,7 +6,9 @@ import { chat } from "./conversation";
 import { setPoster } from "./poster";
 import { duplicate, endNow, publish, remove, resetCode } from "./lifecycle";
 import { brief, context, gates, hosts, invite, mine } from "./views";
-import type { EventSignups } from "./types";
+import { beginJoin, finishJoin } from "./join-checks";
+import { beginRosterChange, finishRosterChange } from "./enrollment";
+import type { EventSignups, EventRosters } from "./types";
 import type { EventRead } from "@jiaoji/schema";
 import { memberOf } from "./members";
 import type { Db } from "@jiaoji/db";
@@ -38,6 +40,10 @@ function expose(runtime: EventRuntime) {
     invite: invite.bind(null, runtime),
     hosts: hosts.bind(null, runtime),
     brief: brief.bind(null, runtime),
+    beginJoin: beginJoin.bind(null, runtime),
+    finishJoin: finishJoin.bind(null, runtime),
+    beginRosterChange: beginRosterChange.bind(null, runtime),
+    finishRosterChange: finishRosterChange.bind(null, runtime),
     gates: gates.bind(null, runtime),
     context: context.bind(null, runtime),
   };
@@ -64,6 +70,7 @@ export function createEventService(
   chats: Conversations,
   signups: EventSignups,
   cardsOf: CardReader,
+  rosters: EventRosters,
 ) {
-  return expose(createEventRuntime(db, clock, objects, chats, signups, cardsOf));
+  return expose(createEventRuntime(db, clock, objects, chats, signups, cardsOf, rosters));
 }

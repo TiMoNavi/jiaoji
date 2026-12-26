@@ -1,0 +1,1 @@
+ALTER TABLE "roster"."rosters" ADD COLUMN "admits" boolean DEFAULT true NOT NULL;

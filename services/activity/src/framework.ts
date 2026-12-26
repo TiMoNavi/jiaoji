@@ -6,6 +6,7 @@ import type {
   ActivityKind,
   ActivityResource,
   EventRole,
+  NotificationTarget,
   ReportSection,
   ReportTable,
 } from "@jiaoji/schema";
@@ -13,6 +14,9 @@ import type { z } from "zod";
 
 export interface ModuleContext<Config, State> {
   activityId: string;
+  open: boolean;
+  /** 从报名服务取本次入场标识，旧记录可能没有。 */
+  admissions: ReadonlyMap<string, string>;
   config: Config;
   state: State;
   /**
@@ -47,6 +51,8 @@ export interface Resources {
 }
 
 export interface EntryResource {
+  /** 公布成绩时保留来源，以便队名撤下后清除快照中的署名。 */
+  team_id?: string | null;
   id: string;
   title: string;
   summary: string;
@@ -55,6 +61,10 @@ export interface EntryResource {
   owner: string;
   members: string[];
 }
+
+export type ActionNotice = Pick<NotificationTarget, "kind" | "target_id" | "version"> & {
+  recipient_id: string;
+};
 
 export interface ModuleAction<Config, State> {
   input: z.ZodType;
@@ -65,6 +75,12 @@ export interface ModuleAction<Config, State> {
   afterEnd?: boolean;
   /** 返回新状态；没有变化时原样返回传入的 state */
   apply: (context: ModuleContext<Config, State>, input: never) => State | Promise<State>;
+  /** 仅在状态变化时调用。通知请求和动作一起提交，不在事务中请求其他服务。 */
+  notification?: (
+    context: ModuleContext<Config, State>,
+    next: State,
+    input: never,
+  ) => ActionNotice | null;
 }
 
 export interface ActivityModule<Config, State> {
@@ -87,7 +103,12 @@ export interface ActivityModule<Config, State> {
     [Name in keyof Resources]?: (context: ModuleContext<Config, State>) => Promise<Resources[Name]>;
   };
   /** 改配置会让已有数据对不上时，抛出说明原因的错误 */
-  checkChange?: (state: State, before: Config, after: Config) => void;
+  checkChange?: (
+    state: State,
+    before: Config,
+    after: Config,
+    members: { roles: ReadonlyMap<string, EventRole>; admissions: ReadonlyMap<string, string> },
+  ) => void;
   /** 账号注销时删掉配置里的这个人（例如评委名单） */
   forgetConfig?: (config: Config, userId: string) => Config;
   /** 已经有数据、换上游会对不上时返回 true */

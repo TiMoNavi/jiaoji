@@ -19,8 +19,14 @@ import {
 } from "@jiaoji/server";
 import type { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
-import { createActivityService, type ActivityFiles } from "./service";
+import {
+  createActivityService,
+  type ActivityEvents,
+  type ActivitySignups,
+  type ActivityFiles,
+} from "./service";
 import { createActivityTools } from "./tools";
+import { registerReports } from "./moderation/routes";
 
 type ActivityRoutes = ReturnType<typeof httpGuards> & {
   service: ReturnType<typeof createActivityService>;
@@ -127,8 +133,8 @@ export function createActivityModule(
     files,
   }: {
     clock?: () => Date;
-    events: InternalApi<typeof EVENT_INTERNAL>;
-    signups: InternalApi<typeof SIGNUP_INTERNAL>;
+    events: ActivityEvents & Pick<InternalApi<typeof EVENT_INTERNAL>, "hosts">;
+    signups: ActivitySignups & Pick<InternalApi<typeof SIGNUP_INTERNAL>, "matchEvent">;
     cards: CardReader;
     /** 不给就没有附件 */
     files?: ActivityFiles;
@@ -140,6 +146,7 @@ export function createActivityModule(
   const routes = { service, signedIn, writer };
   const register: ApiModule = (api: Hono) => {
     protectActivity(api);
+    registerReports(api, { signedIn, writer }, { db, clock, events, signups });
     registerActions(api, routes);
     registerFiles(api, routes);
     registerQueries(api, routes);

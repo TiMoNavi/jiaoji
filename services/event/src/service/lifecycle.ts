@@ -1,3 +1,4 @@
+import { inspectEnrollment, verifyEnrollment, ensureIdle } from "./enrollment";
 import type { EventRuntime } from "./runtime";
 import { outboxMessage, posterKey } from "@jiaoji/schema";
 import { found, lockedRow, requireManager } from "./access";
@@ -32,10 +33,12 @@ export async function publish(runtime: EventRuntime, userId: string, eventId: st
   const { signups, db, clock } = runtime;
 
   await requireManager(signups, userId, eventId, "own");
+  const review = await inspectEnrollment(runtime, eventId, "publish");
   const changed = await db.transaction(async (tx) => {
     const current = await lockedRow(tx, eventId);
     if (current.status === "published") return current;
     checkComplete(current.info);
+    if (current.joinPolicy === "roster") verifyEnrollment(current, clock(), review, true);
     const [row] = await tx
       .update(events)
       .set({ status: "published", inviteCode: await freeCode(tx), updatedAt: clock() })
@@ -100,6 +103,7 @@ export async function remove(runtime: EventRuntime, userId: string, eventId: str
 
   const draft = async (tx: Transaction) => {
     const row = await lockedRow(tx, eventId);
+    ensureIdle(row, runtime.clock());
     if (row.status !== "draft") {
       throw new AppError("conflict", "已发布的活动不能删除，可以提前结束它");
     }

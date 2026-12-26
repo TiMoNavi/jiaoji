@@ -1,5 +1,7 @@
 import type { Transaction, Row, Viewer } from "./types";
-import type { ActivityAction } from "@jiaoji/schema";
+import { outbox } from "@jiaoji/db";
+import { type ActivityAction, outboxMessage } from "@jiaoji/schema";
+import type { ActionNotice } from "../framework";
 import { activities, activityActions } from "../db";
 import { and, eq } from "drizzle-orm";
 import type { ActivityRuntime } from "./runtime";
@@ -36,6 +38,34 @@ function permittedAction(row: Row, actor: Viewer, request: ActivityAction) {
   }
   return action;
 }
+
+async function saveAction(
+  tx: Transaction,
+  id: string,
+  userId: string,
+  request: ActivityAction,
+  input: unknown,
+) {
+  await tx.insert(activityActions).values({
+    activityId: id,
+    actorId: userId,
+    action: request.action,
+    input: input as Record<string, unknown>,
+    requestId: request.request_id,
+  });
+}
+
+async function queueNotice(tx: Transaction, eventId: string, notice: ActionNotice, now: Date) {
+  const { recipient_id, ...target } = notice;
+  const message = outboxMessage("notification.requested", eventId, {
+    ...target,
+    event_id: eventId,
+    recipient_ids: [recipient_id],
+    occurred_at: now.toISOString(),
+  });
+  await tx.insert(outbox).values(message);
+}
+
 export async function act(
   runtime: ActivityRuntime,
   userId: string,
@@ -61,15 +91,12 @@ export async function act(
     }
     const input = parse(action.input, request.input ?? {});
     const snapshot = { actor, rows: await listRows(tx, eventId), members };
-    const state = await action.apply(await context(runtime, row, snapshot), input as never);
-    await tx.insert(activityActions).values({
-      activityId: id,
-      actorId: userId,
-      action: request.action,
-      input: input as Record<string, unknown>,
-      requestId: request.request_id,
-    });
+    const current = await context(runtime, row, snapshot);
+    const state = await action.apply(current, input as never);
+    await saveAction(tx, id, userId, request, input);
     if (state === row.state) return row;
+    const notice = action.notification?.(current, state, input as never);
+    if (notice) await queueNotice(tx, eventId, notice, current.now);
     // version 只随主办方改配置而变：成员操作不应让主办方的编辑撞版本
     await tx.update(activities).set({ state, updatedAt: clock() }).where(eq(activities.id, id));
     return { ...row, state };

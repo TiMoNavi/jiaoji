@@ -2,12 +2,13 @@ import type { RosterRuntime } from "./runtime";
 import type { RosterImport, RosterMethod, RosterOverview } from "@jiaoji/schema";
 import { manager, record, settings } from "./access";
 import { entries, rosters } from "../db";
-import { asc, eq } from "drizzle-orm";
+import { asc, eq, ne, sql } from "drizzle-orm";
 import { readSheet } from "../sheet";
 import { decode, parse, suggest } from "./columns";
 
-import type { Entry } from "./types";
-type Transaction = Parameters<Parameters<RosterRuntime["db"]["transaction"]>[0]>[0];
+import type { Entry, Transaction } from "./types";
+import { changeRoster } from "./settings";
+
 async function claimantNames(identity: RosterRuntime["identity"], rows: Entry[]) {
   const ids = [...new Set(rows.flatMap((row) => (row.claimedBy ? [row.claimedBy] : [])))];
   return new Map(
@@ -27,12 +28,13 @@ export async function overview(
 
   await manager(runtime, userId, eventId);
   const [config, rows] = await Promise.all([
-    settings(runtime, eventId),
+    settings(db, eventId),
     db.select().from(entries).where(eq(entries.eventId, eventId)).orderBy(asc(entries.id)),
   ]);
   const names = await claimantNames(identity, rows);
   await record(runtime, eventId, userId, "view");
   return {
+    admits: config?.admits ?? true,
     methods: (config?.methods ?? []) as RosterMethod[],
     total: rows.length,
     claimed: rows.filter((row) => row.status === "claimed").length,
@@ -68,23 +70,54 @@ export async function preview(
   return { columns, sample: rows.slice(0, 5), total: rows.length, suggested: suggest(columns) };
 }
 
-/** 再次导入按同一个人更新；已认领的行不动 */
 async function saveImportSettings(
   tx: Transaction,
   eventId: string,
   userId: string,
-  methods: RosterImport["methods"],
-  clock: RosterRuntime["clock"],
+  input: RosterImport,
+  now: Date,
 ) {
   const config = {
-    methods: [...new Set(methods)],
+    methods: [...new Set(input.methods)],
     createdBy: userId,
-    updatedAt: clock(),
+    updatedAt: now,
+    ...(input.admits === undefined ? {} : { admits: input.admits }),
   };
   await tx
     .insert(rosters)
     .values({ eventId, ...config })
     .onConflictDoUpdate({ target: rosters.eventId, set: config });
+}
+
+type IncomingRows = Awaited<ReturnType<typeof parse>>["good"];
+
+/** 批量写入不重置已发凭据和归属。已认领的行即使再次导入也不改。 */
+async function saveRows(tx: Transaction, eventId: string, rows: IncomingRows) {
+  const previous = await tx
+    .select({ key: entries.identityKey, status: entries.status })
+    .from(entries)
+    .where(eq(entries.eventId, eventId));
+  const existing = new Map(previous.map((row) => [row.key, row.status]));
+  const writable = rows.filter((row) => existing.get(row.identityKey) !== "claimed");
+  if (writable.length) {
+    await tx
+      .insert(entries)
+      .values(writable.map((row) => ({ eventId, ...row })))
+      .onConflictDoUpdate({
+        target: [entries.eventId, entries.identityKey],
+        set: {
+          studentId: sql`excluded.student_id`,
+          phoneDigest: sql`excluded.phone_digest`,
+          phoneTail: sql`excluded.phone_tail`,
+          emailDigest: sql`excluded.email_digest`,
+          duties: sql`excluded.duties`,
+          prefill: sql`excluded.prefill`,
+        },
+        setWhere: ne(entries.status, "claimed"),
+      });
+  }
+  const updated = writable.filter((row) => existing.has(row.identityKey)).length;
+  return { added: writable.length - updated, updated, skipped: rows.length - writable.length };
 }
 
 export async function importRoster(
@@ -93,34 +126,11 @@ export async function importRoster(
   eventId: string,
   input: RosterImport,
 ) {
-  const { db, clock } = runtime;
-
   await manager(runtime, userId, eventId);
   const { good, issues } = await parse(runtime, input);
-  const counts = await db.transaction(async (tx) => {
-    await saveImportSettings(tx, eventId, userId, input.methods, clock);
-    const existing = new Map(
-      (await tx.select().from(entries).where(eq(entries.eventId, eventId))).map((row) => [
-        row.identityKey,
-        row,
-      ]),
-    );
-    let added = 0;
-    let updated = 0;
-    let skipped = 0;
-    for (const row of good) {
-      const old = existing.get(row.identityKey);
-      if (old?.status === "claimed") skipped += 1;
-      else if (old) {
-        await tx.update(entries).set(row).where(eq(entries.id, old.id));
-        updated += 1;
-      } else {
-        await tx.insert(entries).values({ eventId, ...row });
-        added += 1;
-      }
-    }
-    return { added, updated, skipped };
+  const counts = await changeRoster(runtime, { userId, eventId, action: "import" }, async (tx) => {
+    await saveImportSettings(tx, eventId, userId, input, runtime.clock());
+    return saveRows(tx, eventId, good);
   });
-  await record(runtime, eventId, userId, "import");
   return { ...counts, issues: issues.slice(0, 100) };
 }
