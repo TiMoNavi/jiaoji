@@ -46,6 +46,8 @@ export const ActivityPresetStatus = z.object({
 export type ActivityPresetStatus = z.infer<typeof ActivityPresetStatus>;
 
 export const ACTIVITY_INTERNAL = {
+  /** 助手只需知道本场开启了哪些板块，不读配置和参与资料。 */
+  enabledKinds: query(z.object({ event_id: Uuid }), z.object({ kinds: z.array(ActivityKind) })),
   /** 新场第一次带出默认板块，已有内容时原样保留。 */
   applyPreset: method(ActivityPresetInput, ActivityPresetStatus),
   /** 主办方修改之后重新检查，发布前只读。 */
