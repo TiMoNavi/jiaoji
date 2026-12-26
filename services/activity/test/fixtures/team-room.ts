@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { publishedGate } from "./conference";
 import type { Db } from "@jiaoji/db";
 import type { ActivityView, UpdateActivity } from "@jiaoji/schema";
 import { createActivityService, type ActivitySignups } from "../../src/service";
@@ -56,7 +57,7 @@ function groupService(db: Db, signups: ActivitySignups, now: Date) {
     async () => new Map(),
     signups,
     {
-      gates: async () => ({ events: [] }),
+      gates: async ({ event_ids = [] }) => ({ events: event_ids.map(publishedGate) }),
     },
   );
 }

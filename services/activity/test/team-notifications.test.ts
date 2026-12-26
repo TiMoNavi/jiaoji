@@ -4,6 +4,7 @@ import { afterAll, beforeAll, expect, it } from "vitest";
 import { createTestDb } from "@jiaoji/db/testing";
 import { outbox, type Db } from "@jiaoji/db";
 import { NotificationRequest } from "@jiaoji/schema";
+import { activityActions } from "../src/db";
 import { canOpenTeamNotification } from "../src/team/notifications";
 import { eraseActivityData } from "../src/service";
 import { listRows } from "../src/service/store";
@@ -67,6 +68,32 @@ it.each(["accept", "reject"] as const)(
     expect(JSON.stringify(await view(guest))).not.toContain(id);
   },
 );
+
+it("组队回执不复制申请说明和申请编号，处理回执只保留待清理的用户编号", async () => {
+  const { activityId, eventId, leader, designer, act, create, apply } = await teamRoom(db);
+  const team_id = await create();
+  const note = "我能绘制会议路线";
+  const entry = await apply(designer, team_id, note);
+  const application_id = entry.teams[0]!.my_application!.id;
+  const decision = { user_id: designer, team_id, application_id };
+  const request = randomUUID();
+  await act(leader, "accept", decision, request);
+  await act(leader, "accept", decision, request);
+  const receipts = await db
+    .select({ action: activityActions.action, input: activityActions.input })
+    .from(activityActions)
+    .where(eq(activityActions.activityId, activityId))
+    .orderBy(activityActions.action);
+  expect(receipts).toEqual([
+    { action: "accept", input: { user_id: designer } },
+    { action: "apply", input: {} },
+    { action: "create", input: {} },
+  ]);
+  const sent = await messages(eventId);
+  expect(sent).toHaveLength(2);
+  expect(sent.every((notice) => notice.target_id === application_id)).toBe(true);
+  expect(JSON.stringify(sent)).not.toContain(note);
+});
 
 it("撤回后重申请是新目标。旧审批请求、越权和失效操作不写通知", async () => {
   const { leader, designer, guest, eventId, create, apply, act } = await teamRoom(db);

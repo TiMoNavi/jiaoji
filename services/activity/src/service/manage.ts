@@ -1,5 +1,11 @@
-import type { Row, Snapshot } from "./types";
-import { ACTIVITY_LIMIT, type CreateActivity, type UpdateActivity } from "@jiaoji/schema";
+import { outbox } from "@jiaoji/db";
+import type { Row, Snapshot, Transaction } from "./types";
+import {
+  ACTIVITY_LIMIT,
+  outboxMessage,
+  type CreateActivity,
+  type UpdateActivity,
+} from "@jiaoji/schema";
 import { AppError } from "@jiaoji/server";
 import { membersOf, moduleOf, parse } from "./states";
 import type { ActivityRuntime } from "./runtime";
@@ -68,6 +74,35 @@ export async function create(
   });
 }
 
+async function syncConfiguration(
+  tx: Transaction,
+  current: Row,
+  next: Row,
+  members: Snapshot["members"],
+  now: Date,
+) {
+  const edit = moduleOf(current.kind).onEdit;
+  if (!edit) return;
+  const { state, notification } = edit({
+    state: current.state,
+    before: current,
+    after: next,
+    version: next.version,
+    members: members.roles,
+  });
+  next.state = state;
+  if (!notification?.recipients.length) return;
+  const message = outboxMessage("notification.requested", next.eventId, {
+    event_id: next.eventId,
+    kind: notification.kind,
+    target_id: next.id,
+    version: next.version,
+    recipient_ids: notification.recipients,
+    occurred_at: now.toISOString(),
+  });
+  await tx.insert(outbox).values(message);
+}
+
 export async function update(
   runtime: ActivityRuntime,
   userId: string,
@@ -85,20 +120,22 @@ export async function update(
     const current = currentAppointments(stored, members.admissions);
     const { next, module } = editedActivity(current, input, members);
     const { links, config } = next;
-    const rows = (await listRows(tx, eventId)).map((row) => (row.id === id ? next : row));
+    const rows = (await listRows(tx, eventId)).map((row) => (row.id === current.id ? next : row));
     wire(module, config, links, rows);
     checkDownstream(rows);
+    const now = clock();
+    await syncConfiguration(tx, current, next, members, now);
     const state = appointedState(next, members.admissions);
     await tx
       .update(activities)
       .set({
         title: next.title,
         open: next.open,
-        ...(next.kind === "contest" ? { state } : {}),
         config,
         links,
         version: next.version,
-        updatedAt: clock(),
+        state: state === stored.state ? undefined : state,
+        updatedAt: now,
       })
       .where(eq(activities.id, id));
     return { ...next, state };
@@ -116,8 +153,10 @@ export async function remove(
   await manager(runtime, eventId, userId);
   await db.transaction(async (tx) => {
     await lockEvent(tx, eventId);
-    await find(tx, eventId, id, true);
-    const user = (await listRows(tx, eventId)).find((row) => Object.values(row.links).includes(id));
+    const current = await find(tx, eventId, id, true);
+    const user = (await listRows(tx, eventId)).find((row) =>
+      Object.values(row.links).includes(current.id),
+    );
     if (user) throw new AppError("conflict", `“${user.title}”接着这个板块，先断开再删`);
     await tx.delete(activities).where(eq(activities.id, id));
   });

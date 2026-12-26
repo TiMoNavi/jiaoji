@@ -6,6 +6,7 @@ import type {
   ActivityKind,
   ActivityResource,
   EventRole,
+  NotificationKind,
   NotificationTarget,
   ReportSection,
   ReportTable,
@@ -42,6 +43,8 @@ export interface TeamResource {
 
 /** 模块之间能传递的内容。上游只给这些，下游读不到上游的状态 */
 export interface Resources {
+  /** 分场签到只读开关、环节编号和对应版本，不传收藏者或讲者资料 */
+  sessions: { open: boolean; versions: ReadonlyMap<string, number> };
   teams: TeamResource[];
   entries: EntryResource[];
   /** 已签到的人 */
@@ -71,8 +74,10 @@ export interface ModuleAction<Config, State> {
   roles: EventRole[];
   /** 工作人员也能做 */
   onsite?: boolean;
-  /** 活动结束后仍开放给非主办方，例如评委打分 */
+  /** 活动结束后默认仅管理者补录，true 留给所有获准角色，false 全部停止 */
   afterEnd?: boolean;
+  /** 手动关闭后默认留给获准的现场人员和管理者 */
+  whenClosed?: "nobody" | "managers";
   /** 返回新状态；没有变化时原样返回传入的 state */
   apply: (context: ModuleContext<Config, State>, input: never) => State | Promise<State>;
   /** 仅在状态变化时调用。通知请求和动作一起提交，不在事务中请求其他服务。 */
@@ -81,6 +86,20 @@ export interface ModuleAction<Config, State> {
     next: State,
     input: never,
   ) => ActionNotice | null;
+}
+
+interface Settings<Config> {
+  open: boolean;
+  links: Record<string, string>;
+  config: Config;
+}
+
+export interface ActivityEdit<Config, State> {
+  state: State;
+  before: Settings<Config>;
+  after: Settings<Config>;
+  version: number;
+  members: ReadonlyMap<string, EventRole>;
 }
 
 export interface ActivityModule<Config, State> {
@@ -111,6 +130,11 @@ export interface ActivityModule<Config, State> {
   ) => void;
   /** 账号注销时删掉配置里的这个人（例如评委名单） */
   forgetConfig?: (config: Config, userId: string) => Config;
+  /** 接线验证后按新配置同步板块状态，同一次编辑最多发一轮通知 */
+  onEdit?: (edit: ActivityEdit<Config, State>) => {
+    state: State;
+    notification?: { kind: NotificationKind; recipients: string[] };
+  };
   /** 已经有数据、换上游会对不上时返回 true */
   linksLocked?: (state: State) => boolean;
   /** 只读查询（例如签到码） */
@@ -119,6 +143,8 @@ export interface ActivityModule<Config, State> {
     {
       roles: EventRole[];
       onsite?: boolean;
+      /** 关闭板块或活动结束后不再提供本查询 */
+      liveOnly?: boolean;
       run: (context: ModuleContext<Config, State>) => unknown;
     }
   >;

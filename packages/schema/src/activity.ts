@@ -147,7 +147,7 @@ export const TaskItem = z.object({
   id: Uuid,
   title: z.string().trim().min(1).max(40),
   description: z.string().trim().max(200),
-  /** self：本人点完成；code：输入现场公布的口令；organizer：只能由主办方确认 */
+  /** self：本人点完成；code：输入现场公布的口令；organizer：由管理者或现场工作人员确认 */
   verify: z.enum(["self", "code", "organizer"]),
 });
 export type TaskItem = z.infer<typeof TaskItem>;
@@ -161,9 +161,9 @@ export type TasksConfig = z.infer<typeof TasksConfig>;
 export interface TasksData {
   /** 本人完成的任务 → 完成时间 */
   done: Record<string, string>;
-  /** 只有主办方能看到：口令任务的口令 */
+  /** 管理者或现场工作人员可在开放期间查看口令 */
   codes?: Record<string, string>;
-  /** 只有主办方能看到：做过任务的成员 */
+  /** 管理者或现场工作人员可查看做过任务的成员 */
   progress?: { user_id: string; name: string; done: string[] }[];
 }
 
@@ -185,7 +185,11 @@ export interface LotteryData {
   winners: { prize_id: string; user_id: string; name: string }[];
   /** 本人现在是否在抽奖范围里 */
   eligible: boolean;
-  /** 只有主办方能看到：还能抽中的人数 */
+  /** 本人还未达标的条件或不能再参加的原因，符合条件时为空 */
+  eligibility_reasons: string[];
+  /** 尚有名额且无人可抽时的说明 */
+  empty_reason?: string;
+  /** 只有管理者能看到还能抽中的人数 */
   remaining?: number;
 }
 
@@ -278,13 +282,20 @@ export type ActivityAction = z.infer<typeof ActivityAction>;
 export interface ScheduleData {
   /** 本人收藏的环节 */
   favorites: string[];
+  /** 与本人其他收藏时间重叠的环节编号，不阻止收藏 */
+  conflicts?: string[];
 }
+
+/** 旧补签没有记录职责，按 manual 处理，不推断操作者身份。 */
+export type CheckinSource = "scan" | "owner" | "admin" | "staff" | "manual";
 
 export interface CheckinData {
   /** 本人签到时间 */
   checked_in_at: string | null;
-  /** 只有主办方能看到：已签到的成员和应到人数 */
-  present?: { user_id: string; at: string; by: "scan" | "organizer" }[];
+  /** 本人的签到来源，不包含补签人资料 */
+  source?: CheckinSource | null;
+  /** 管理者和现场工作人员可见，by 保留扫码与补签的既有分类 */
+  present?: { user_id: string; at: string; by: "scan" | "organizer"; source?: CheckinSource }[];
   expected?: number;
 }
 
