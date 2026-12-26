@@ -1,8 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { mcpKey, ports, tokens } from "./config.mjs";
 import { register, step, assert, until, requestUrl } from "./http.mjs";
+import { verifyDraftSetups } from "./preset-drafts.mjs";
 import { verifyPhaseSwitch } from "./phases.mjs";
 import { verifyEnrollment } from "./enrollment.mjs";
+import { verifyRegistration } from "./registration.mjs";
 import { stop } from "./processes.mjs";
 
 export async function scenario(sqlOf) {
@@ -22,6 +24,8 @@ export async function scenario(sqlOf) {
   const chat = await conversation(alice, event);
   await checkAssistant(alice, bob, event, chat);
   await verifyEnrollment(alice, bob);
+  await verifyRegistration(alice, bob);
+  await verifyDraftSetups(bob);
   await verifyErasure(bob, sqlOf);
   return { alice };
 }

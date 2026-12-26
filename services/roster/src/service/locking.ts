@@ -4,7 +4,7 @@ import type { Transaction } from "./types";
 
 /** 读写名单按场次串行。使用单独的锁名称，且不跨进程调用。 */
 export function rosterTransaction<T>(
-  runtime: RosterRuntime,
+  runtime: Pick<RosterRuntime, "db">,
   eventId: string,
   action: (tx: Transaction) => Promise<T>,
 ) {

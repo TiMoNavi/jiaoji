@@ -1,4 +1,5 @@
-import type { RosterEvent } from "@jiaoji/schema";
+import type { RosterEvent, RosterMethod } from "@jiaoji/schema";
+import { needsRegistration, revokeClearance } from "../forms/clearance";
 import { AppError } from "@jiaoji/server";
 import { assertAvailable, commit, markClaimed, release, reserve } from "./reservations";
 import type { RosterRuntime } from "./runtime";
@@ -9,7 +10,12 @@ export async function memberState(runtime: RosterRuntime, eventId: string, userI
     event_id: eventId.toLowerCase(),
     user_id: userId.toLowerCase(),
   });
-  if (member?.state === "removed") throw new AppError("forbidden", "主办方已经把你移出这场活动");
+  if (member && member.event_id.toLowerCase() !== eventId.toLowerCase())
+    throw new AppError("not_found", "活动不存在");
+  if (member?.state === "removed") {
+    await revokeClearance(runtime.db, eventId, userId);
+    throw new AppError("forbidden", "主办方已经把你移出这场活动");
+  }
   return member?.state;
 }
 
@@ -28,24 +34,28 @@ interface Request {
   admits: boolean;
   state: string | undefined;
   duties: Duty[];
+  method: RosterMethod;
+  applicationId?: string;
 }
 
 type Admission = Awaited<ReturnType<typeof reserve>> & { duties: Duty[] };
 export interface Ownership {
   entry: Entry;
   admission?: Admission;
+  registrationRequired?: boolean;
 }
 
 // 只填资料的归属可立即确认。需要远程入场时先占用，名单行仍然保持原状。
-export async function prepareGrant(
-  tx: Transaction,
-  { entry, userId, now, admits, state, duties }: Request,
-): Promise<Ownership> {
+export async function prepareGrant(tx: Transaction, request: Request): Promise<Ownership> {
+  const { entry, userId, now, admits, state, duties } = request;
   if (!admits || (state === "active" && entry.status === "claimed")) {
     await assertAvailable(tx, entry.eventId, now, { entryId: entry.id, userId });
     return {
       entry: entry.status === "claimed" ? entry : await markClaimed(tx, entry, userId, now),
     };
+  }
+  if (state !== "active" && (await needsRegistration(tx, request))) {
+    return { entry, registrationRequired: true };
   }
   const held = await reserve(tx, entry, userId, now);
   const returning = entry.status === "claimed" || state === "left";
@@ -104,6 +114,8 @@ export async function grant(
   } catch (error) {
     // 应答未定或复核中断时保留标记，以便下次区分入场成功和从未入场。
     if (!(error instanceof UnverifiedAdmission)) await release(runtime, reservation);
+    if (error instanceof AppError && error.code === "forbidden")
+      await revokeClearance(runtime.db, reservation.eventId, reservation.userId);
     throw error;
   }
   await commit(runtime, reservation, entry);

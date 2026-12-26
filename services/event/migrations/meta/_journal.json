@@ -64,6 +64,13 @@
       "when": 1798312878452,
       "tag": "0008_join_checks",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798314301378,
+      "tag": "0009_setup_drafts",
+      "breakpoints": true
     }
   ]
 }

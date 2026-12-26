@@ -1,6 +1,6 @@
 /** 主办方的名单（18 第 2 节）。名单和核验信息没有 AI 工具，推荐和助手都读不到。 */
 import { z } from "zod";
-import { Uuid } from "./common";
+import { IsoDateTime, Uuid } from "./common";
 
 export const ROSTER_MAX_ROWS = 2000;
 export const ROSTER_MAX_BYTES = 5 * 1024 * 1024;
@@ -61,6 +61,17 @@ export const RosterImported = z.object({
 });
 
 export const RosterStatus = z.enum(["unclaimed", "awaiting", "claimed"]);
+/** 本场的当面核对号，只用于区分同名申请人，不能作为入场凭证。 */
+const RosterReference = z.string().regex(/^[0-9A-F]{4}(-[0-9A-F]{4}){2}$/);
+export const RosterApplication = z.object({
+  /** 批准或拒绝时使用申请编号，不能使用名单行号。 */
+  id: Uuid,
+  claimant: z.string(),
+  submitted_at: IsoDateTime,
+  reference: RosterReference,
+});
+export type RosterApplication = z.infer<typeof RosterApplication>;
+
 export const RosterEntry = z.object({
   id: Uuid,
   name: z.string(),
@@ -71,6 +82,7 @@ export const RosterEntry = z.object({
   status: RosterStatus,
   /** 认领或等待确认的账号昵称 */
   claimant: z.string().nullable(),
+  applications: z.array(RosterApplication).default([]),
 });
 export type RosterEntry = z.infer<typeof RosterEntry>;
 export const RosterSettings = z.object({ admits: z.boolean() });
@@ -81,6 +93,7 @@ export const RosterOverview = z.object({
   methods: z.array(RosterMethod),
   total: z.number().int(),
   claimed: z.number().int(),
+  /** 待处理的申请份数，同一行可有多份。 */
   awaiting: z.number().int(),
   entries: z.array(RosterEntry),
 });
@@ -126,5 +139,7 @@ export const RosterClaimResult = z.object({
   state: z.enum(["claimed", "awaiting", "not_found"]),
   event_id: Uuid,
   prefill: RosterPrefill.nullable(),
+  /** 仅学号时提供本人核对号，无论是否匹配都相同。 */
+  reference: RosterReference.optional(),
 });
 export type RosterClaimResult = z.infer<typeof RosterClaimResult>;
