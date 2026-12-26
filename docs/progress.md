@@ -1,8 +1,14 @@
 # 交集进度
 
 - 阶段 1 · 重新定义产品和使用场景
-- 状态：进行中
+- 状态：等待确认
 - 产品方最近一次答复原话：尚未收到本轮停点答复。2026-12-25 的方向与协作约定见 [D68、D69](design/10-decisions.md)。
+
+## 2026-12-26 · 停点 1 · `codex/phase-1`
+
+- [产品定义与试走方法](product/README.md)、[五场使用场景](product/scenarios.md)、[机制](product/mechanisms.md)、[实施计划](product/plan.md)、[可点击线框](product/wireframes/index.html)和[十道题](product/questions.md)齐全。改动仅为说明和结构稿。未改产品、依赖、数据库或主干。
+- `git fetch --all --prune` 成功，`origin/main` 仍为 `8d909a6`。`git merge --no-edit origin/main` 输出 `Already up to date.`，`git diff --check origin/main HEAD` 通过。GitHub 复核仓库为私有，除本阶段分支外仍有 #53 和 #2 待定。
+- 当前等仓库主人答复。明确收到“停点 1 通过”后记录原话和日期，再进入阶段 2。部分同意则先修订并重提。真实 AI 仍待通过 Codex 单独询问，配置完成不等于验证通过。
 
 ## 2026-12-26 · 评审交接 · `codex/p1-handoff`
 
