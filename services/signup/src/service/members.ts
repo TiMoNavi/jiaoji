@@ -1,7 +1,7 @@
 import type { SignupRuntime } from "./runtime";
 import type { EventGate, EventRole, Membership } from "@jiaoji/schema";
 import { eventMembers } from "../db";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 
 import { AppError } from "@jiaoji/server";
 import type { Db } from "@jiaoji/db";
@@ -44,6 +44,9 @@ export async function activeIds(runtime: SignupRuntime, eventId: string) {
   return rows.map((row) => row.userId);
 }
 
+/** 管理列表与批量放行使用同一顺序，旧数据里的相同提交时间也能稳定排序。 */
+export const applicationOrder = [asc(eventMembers.createdAt), asc(eventMembers.userId)];
+
 export const notFound = () => new AppError("not_found", "活动不存在");
 
 export async function memberRow(tx: Db | Transaction, eventId: string, userId: string) {
@@ -76,7 +79,7 @@ export async function countsOf(tx: Db | Transaction, eventIds: string[]) {
 }
 
 export const activeCount = async (tx: Db | Transaction, eventId: string) =>
-  (await countsOf(tx, [eventId])).get(eventId)?.active ?? 0;
+  (await countsOf(tx, [eventId])).get(eventId.toLowerCase())?.active ?? 0;
 
 export const present = (row: MemberRow): Membership => ({
   event_id: row.eventId,

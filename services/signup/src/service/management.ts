@@ -10,8 +10,16 @@ import type {
   MemberState,
   PeopleVisibility,
 } from "@jiaoji/schema";
-import { announce, assertSeat, byCode, gate, lockEvent, requireManager } from "./access";
-import { activeCount, memberRow, notFound, publishedAmong } from "./members";
+import {
+  announce,
+  assertAdmission,
+  assertSeat,
+  byCode,
+  gate,
+  lockEvent,
+  requireManager,
+} from "./access";
+import { activeCount, applicationOrder, memberRow, notFound, publishedAmong } from "./members";
 import { AppError } from "@jiaoji/server";
 import { memberCan } from "@jiaoji/policy";
 
@@ -54,7 +62,7 @@ export async function members(
         inArray(eventMembers.state, ["active", "pending", "removed"]),
       ),
     )
-    .orderBy(asc(eventMembers.createdAt));
+    .orderBy(...applicationOrder);
   const ids = members.map((member) => member.userId);
   const cards = await cardsOf(ids);
   const publishedIds = await publishedAmong(runtime, ids);
@@ -116,13 +124,17 @@ export async function setMember(
     const state: MemberState =
       action === "approve" ? "active" : action === "reject" ? "left" : "removed";
     if (target.state === state) return;
-    if (state === "active") await assertSeat(tx, event);
+    const now = clock();
+    if (state === "active") {
+      assertAdmission(event, now);
+      await assertSeat(tx, event);
+    }
     await tx
       .update(eventMembers)
       .set({
         state,
-        joinedAt: state === "active" ? clock() : target.joinedAt,
-        ...(state === "active" ? {} : { duties: [] }),
+        joinedAt: state === "active" ? now : target.joinedAt,
+        duties: [],
       })
       .where(and(eq(eventMembers.eventId, eventId), eq(eventMembers.userId, targetId)));
     await announce(tx, eventId, targetId, state);
@@ -139,6 +151,7 @@ export async function setDuties(
   const { db } = runtime;
 
   await db.transaction(async (tx) => {
+    await lockEvent(tx, eventId);
     await requireManager(tx, userId, eventId);
     const owner = (await memberRow(tx, eventId, userId))?.role === "organizer";
     const target = await memberRow(tx, eventId, targetId);
