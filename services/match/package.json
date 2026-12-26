@@ -16,10 +16,14 @@
   },
   "dependencies": {
     "@hono/node-server": "^1.19.19",
+    "@jiaoji/db": "workspace:*",
     "@jiaoji/policy": "workspace:*",
     "@jiaoji/schema": "workspace:*",
     "@jiaoji/server": "workspace:*",
     "@jiaoji/service-kit": "workspace:*",
+    "drizzle-orm": "0.45.4",
+    "hono": "^4.13.24",
+    "ioredis": "^6.1.1",
     "redis": "^5.12.5",
     "zod": "~4.6.7"
   },
