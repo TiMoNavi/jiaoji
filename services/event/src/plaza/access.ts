@@ -9,12 +9,12 @@ import { HOUR } from "./limits";
 
 const PLACEHOLDER = /\[(?:CONTACT_[A-Z_]+\d*|手机号\d*|邮箱\d*|微信号\d*)\]/;
 
-/** 广场关闭后，已入场的成员和管理者仍能查询和处理已有举报。 */
+/** 广场关闭后，已入场者仍可查看活动主页公告并跟进已有举报。 */
 export async function access(
   runtime: PlazaRuntime,
   eventId: string,
   userId: string,
-  section: "plaza" | "album" | "reports" = "plaza",
+  section: "plaza" | "album" | "reports" | "home" = "plaza",
 ) {
   const { db, signups } = runtime;
 
@@ -25,7 +25,7 @@ export async function access(
   if (!event || event.status !== "published") throw new AppError("not_found", "活动不存在");
   const settings = resolveEventSettings(event.settings);
   if (
-    section !== "reports" &&
+    (section === "plaza" || section === "album") &&
     (!settings.plaza.enabled || (section === "album" && !settings.album.enabled))
   ) {
     throw new AppError(

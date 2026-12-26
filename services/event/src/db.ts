@@ -56,6 +56,7 @@ export const events = eventSchema.table(
     joinDeadline: timestamp("join_deadline", { withTimezone: true }),
     /** 主办方的公告，显示在活动主页上 */
     announcement: text("announcement").notNull().default(""),
+    announcementRevision: integer("announcement_revision").notNull().default(0),
     /** 板块设置（广场、相册开不开，谁能发帖）。只存改过的项，读的时候补默认值 */
     settings: jsonb("settings")
       .$type<EventSettingsEdit & { poster_id?: string }>()

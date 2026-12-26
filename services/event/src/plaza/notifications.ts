@@ -2,7 +2,7 @@ import { and, eq, isNull, ne } from "drizzle-orm";
 import { outbox } from "@jiaoji/db";
 import { outboxMessage, type NotificationTarget } from "@jiaoji/schema";
 import { AppError } from "@jiaoji/server";
-import { eventPostReports as reports, eventPosts as posts } from "../db";
+import { eventPostReports as reports, eventPosts as posts, events } from "../db";
 import { access } from "./access";
 import type { PlazaRuntime } from "./runtime";
 import type { PostRow, PostTransaction, ReportRow } from "./types";
@@ -55,6 +55,20 @@ async function canOpenReport(runtime: PlazaRuntime, target: Query) {
 }
 
 async function canOpenAnnouncement(runtime: PlazaRuntime, target: Query) {
+  if (target.event_id === target.target_id) {
+    await access(runtime, target.event_id, target.user_id, "home");
+    const [row] = await runtime.db
+      .select({ text: events.announcement })
+      .from(events)
+      .where(
+        and(
+          eq(events.id, target.event_id),
+          eq(events.status, "published"),
+          eq(events.announcementRevision, target.version),
+        ),
+      );
+    return !!row?.text.trim();
+  }
   await access(runtime, target.event_id, target.user_id);
   const records = await runtime.db
     .select({ id: posts.id })

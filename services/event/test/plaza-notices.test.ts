@@ -96,3 +96,52 @@ it("处理通知写失败，撤帖和结案一起回滚；用原编号重试只�
   expect(await hide()).toEqual(result);
   expect(await notifications()).toHaveLength(1);
 });
+
+function onHome(version: number, user_id = peer) {
+  return server.plaza.notificationAvailable({
+    event_id: eventId,
+    target_id: eventId,
+    user_id,
+    kind: "announcement",
+    version,
+  });
+}
+
+it("主页公告改动时只按版本通知入场者，关广场仍能看，清空后旧通知不能打开", async () => {
+  const change = (announcement: string) => server.service.update(admin, eventId, { announcement });
+  await expect(server.service.update(peer, eventId, { announcement: body })).rejects.toThrow();
+  await Promise.all([change(body), change(body)]);
+  await server.service.update(owner, eventId, { settings: { plaza: { enabled: false } } });
+  expect(await onHome(1)).toBe(true);
+  expect(await onHome(1, randomUUID())).toBe(false);
+  await change("纸桥移至四号桌");
+  expect(await onHome(1)).toBe(false);
+  expect(await onHome(2)).toBe(true);
+  await change("");
+  expect(await onHome(2)).toBe(false);
+  await change(body);
+  expect(await onHome(1)).toBe(false);
+  expect(await notifications()).toEqual(
+    [1, 2, 4].map((version) => ({
+      kind: "announcement",
+      event_id: eventId,
+      target_id: eventId,
+      recipient_ids: "active",
+      version,
+      occurred_at: clock().toISOString(),
+    })),
+  );
+});
+
+it("主页公告写入与通知同成同败，草稿内编辑不发通知", async () => {
+  const draft = await server.service.create(owner, riverStudio);
+  await server.service.update(owner, draft.id, { announcement: body });
+  await server.service.publish(owner, draft.id);
+  expect(await plazaNotifications(memory, draft.id)).toHaveLength(0);
+  await unavailableOutbox(async () => {
+    await expect(server.service.update(owner, eventId, { announcement: body })).rejects.toThrow();
+  });
+  await server.service.update(owner, eventId, { announcement: body });
+  expect(await notifications()).toHaveLength(1);
+  expect(await onHome(1)).toBe(true);
+});
