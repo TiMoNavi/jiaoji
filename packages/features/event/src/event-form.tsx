@@ -6,6 +6,7 @@ import { Input, Label } from "./controls";
 import { useState } from "react";
 import { api, errorText } from "@jiaoji/api-client";
 import { checkForm, previewInfo, toFormState } from "./form-state";
+import { AdmissionPreview, rosterProblem, type EnrollmentSource } from "./enrollment-rules";
 import type { FormState } from "./form-state";
 import { PosterBackground, usePosterBackground } from "./poster-background";
 import { Poster } from "./poster";
@@ -19,26 +20,40 @@ import {
   AdditionalFields,
 } from "./form-fields";
 
-type EventFormProps = {
-  event: OwnedEvent | null;
+type EventFormProps = EnrollmentSource & {
   onSaved: (event: OwnedEvent) => void;
 };
 
-function useEventEditor(event: OwnedEvent | null) {
-  const [form, setForm] = useState<FormState>(() => toFormState(event));
+function editorRules(source: EnrollmentSource, policy: FormState["join_policy"]) {
+  const published = source.event?.status === "published";
+  const blocked = rosterProblem(source, published);
+  const saveProblem = policy === "roster" ? blocked : "";
+  const publishProblem =
+    source.event?.is_owner === false
+      ? "请保存草稿，发布活动需要创建者本人确认。"
+      : policy === "roster"
+        ? rosterProblem(source, true)
+        : "";
+  return { published, blocked, saveProblem, publishProblem };
+}
+
+function useEventEditor(source: EnrollmentSource) {
+  // 只保留本人正在改的字段，管理栏切换的报名方式不能被旧表单覆盖。
+  const [changes, setChanges] = useState<Partial<FormState>>({});
+  const form = { ...toFormState(source.event), ...changes };
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState({ text: "", failed: false });
   const background = usePosterBackground();
   const [createdId, setCreatedId] = useState<string>();
-  const published = event?.status === "published";
 
   function set<K extends keyof FormState>(key: K, value: FormState[K]) {
-    setForm((current) => ({ ...current, [key]: value }));
+    setChanges((current) => ({ ...current, [key]: value }));
     setMessage({ text: "", failed: false });
   }
   return {
     form,
-    setForm,
+    setChanges,
+    clearSaved: () => setChanges((current) => (current === changes ? {} : current)),
     set,
     busy,
     setBusy,
@@ -47,38 +62,53 @@ function useEventEditor(event: OwnedEvent | null) {
     background,
     createdId,
     setCreatedId,
-    published,
+    ...editorRules(source, form.join_policy),
   };
 }
 
 type EventEditor = ReturnType<typeof useEventEditor>;
+
+function checkSubmission(
+  { form, published, saveProblem, publishProblem }: EventEditor,
+  publish: boolean,
+) {
+  const blocked = publish ? publishProblem : saveProblem;
+  if (blocked) return { edit: null, problem: blocked };
+  const checked = checkForm(form);
+  if (checked.edit && (publish || published)) {
+    const missing = missingForPublish(previewInfo(form));
+    if (missing.length) return { edit: null, problem: `还差：${missing.join("、")}` };
+  }
+  return checked;
+}
 
 async function saveEvent(
   editor: EventEditor,
   { event, onSaved }: EventFormProps,
   publish: boolean,
 ) {
-  const { form, setMessage, published, setBusy, createdId, setCreatedId, background } = editor;
-  const { edit, problem } = checkForm(form);
+  const { setMessage, setBusy, createdId, setCreatedId, background } = editor;
+  if (editor.busy || background.processing) return;
+  const { edit, problem } = checkSubmission(editor, publish);
   if (!edit) return setMessage({ text: problem, failed: true });
-  if (publish || published) {
-    const missing = missingForPublish(previewInfo(form));
-    if (missing.length) {
-      return setMessage({ text: `还差：${missing.join("、")}`, failed: true });
-    }
-  }
   setBusy(true);
   try {
     const id = event?.id ?? createdId;
     let saved = id
-      ? await api<OwnedEvent>(`/events/${id}`, "PATCH", edit)
-      : await api<OwnedEvent>("/events", "POST", edit);
+      ? await api<OwnedEvent>(`/events/${id}`, "PATCH", edit, AbortSignal.timeout(15000))
+      : await api<OwnedEvent>("/events", "POST", edit, AbortSignal.timeout(15000));
     if (!id) setCreatedId(saved.id);
     saved = await background.save(saved);
     if (publish) {
-      saved = await api<OwnedEvent>(`/events/${saved.id}/publish`, "POST");
+      saved = await api<OwnedEvent>(
+        `/events/${saved.id}/publish`,
+        "POST",
+        undefined,
+        AbortSignal.timeout(15000),
+      );
     }
     onSaved(saved);
+    editor.clearSaved();
     setMessage({ text: publish ? "发布成功" : "已保存", failed: false });
   } catch (error) {
     setMessage({ text: errorText(error), failed: true });
@@ -88,7 +118,7 @@ async function saveEvent(
 }
 
 function applySuggestion(editor: EventEditor, draft: EventSuggestion) {
-  const { form, setForm, setMessage } = editor;
+  const { form, setChanges, setMessage } = editor;
   const kindLabel = (kind: FormState["kind"]) =>
     KINDS.find(([value]) => value === kind)?.[1] ?? "其他";
   const confirmation = [
@@ -98,7 +128,7 @@ function applySuggestion(editor: EventEditor, draft: EventSuggestion) {
     "确认后仍可在表单里继续修改，发布前会再次由你确认。",
   ].join("\n");
   if (!window.confirm(confirmation)) return;
-  setForm((current) => ({
+  setChanges((current) => ({
     ...current,
     title: draft.title,
     subtitle: draft.subtitle,
@@ -117,20 +147,25 @@ function SaveButtons({
   editor: EventEditor;
   save: (publish: boolean) => Promise<void>;
 }) {
-  const { published, busy, background } = editor;
+  const { published, busy, background, saveProblem, publishProblem } = editor;
+  const unavailable = busy || background.processing;
   return (
     <div className="ap-buttons">
       {!published && (
         <button
           type="button"
           className="ev-ghost"
-          disabled={busy || background.processing}
+          disabled={unavailable || !!saveProblem}
           onClick={() => save(false)}
         >
           保存草稿
         </button>
       )}
-      <button type="submit" className="ev-primary" disabled={busy || background.processing}>
+      <button
+        type="submit"
+        className="ev-primary"
+        disabled={unavailable || !!(published ? saveProblem : publishProblem)}
+      >
         {busy ? "保存中…" : published ? "保存修改" : "发布活动"}
       </button>
     </div>
@@ -179,7 +214,7 @@ function SaveMessage({ message }: Pick<EventEditor, "message">) {
 }
 
 export function EventForm(props: EventFormProps) {
-  const editor = useEventEditor(props.event);
+  const editor = useEventEditor(props);
   const { form, set, published, message } = editor;
   const fields = { form, set };
   const save = (publish: boolean) => saveEvent(editor, props, publish);
@@ -204,8 +239,13 @@ export function EventForm(props: EventFormProps) {
           maxLength={80}
           placeholder="例如：杭州 未来科技城"
         />
-        <EnrollmentFields {...fields} />
+        <EnrollmentFields {...fields} blocked={editor.blocked} />
+        <AdmissionPreview
+          policy={form.join_policy}
+          admits={props.roster?.overview?.admits !== false}
+        />
         <AdditionalFields {...fields} />
+        {!published && editor.publishProblem && <p className="ap-hint">{editor.publishProblem}</p>}
         <SaveMessage message={message} />
         <SaveButtons editor={editor} save={save} />
       </form>
