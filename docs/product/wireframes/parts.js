@@ -19,8 +19,12 @@
     return String(value).replace(/[&<>"']/g, (symbol) => entities[symbol]);
   }
 
+  function storeFor(key) {
+    return key.startsWith("cv") ? state.person.draft : state.answers;
+  }
+
   function value(key, initial = "") {
-    return state.answers[key] ?? initial;
+    return storeFor(key)[key] ?? initial;
   }
 
   function shown(key, initial) {
@@ -106,7 +110,7 @@
   }
 
   function opinion() {
-    return choice("opinion", "这场活动怎么样？", ["值得再来", "还可以", "需要改善", "暂不回答"]) +
+    return choice("opinion", "这场活动怎么样？", ["值得再来", "还可以", "需要改善", "暂不回答"], "暂不回答") +
       choice("topic", "最希望改进哪一项？", ["流程", "场地", "找人", "没有意见"], "没有意见") +
       note("主办方只看分组汇总，暂不回答不计入满意度。此处不收集可识别身份的文字。");
   }
@@ -117,6 +121,6 @@
   }
 
   globalThis.wireframe = {
-    stories, phases, state, stepView, resolve, escapeValue, value, shown, row, note, lead, pair, metric, details, retry, field, choice, toggle, setChoice, invite, checkin, scanCheck, opinion, connectionReport
+    stories, phases, state, storeFor, stepView, resolve, escapeValue, value, shown, row, note, lead, pair, metric, details, retry, field, choice, toggle, setChoice, invite, checkin, scanCheck, opinion, connectionReport
   };
 }
