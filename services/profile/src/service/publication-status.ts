@@ -18,6 +18,7 @@ export async function publicationStatus(db: PublicationReader, userId: string) {
       at: publications.publishedAt,
       publicPage: publications.publicPage,
       pubNo: publications.pubNo,
+      draftRev: profileHeads.draftLayoutRev,
     })
     .from(profileHeads)
     .leftJoin(publications, currentPublication)
@@ -36,6 +37,7 @@ export async function publicationVersions(db: PublicationReader, ids: string[]) 
       userId: publications.userId,
       publicPage: publications.publicPage,
       pubNo: publications.pubNo,
+      draftRev: profileHeads.draftLayoutRev,
     })
     .from(profileHeads)
     .innerJoin(publications, currentPublication)

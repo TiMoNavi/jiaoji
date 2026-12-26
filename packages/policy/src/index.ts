@@ -89,7 +89,7 @@ export function canCite(
  * 按访问者裁剪 profileData：去掉看不到的事实，同时从版式中去掉引用；
  * 过滤后为空的积木整个隐藏（不挂事实的积木，如 contact，保留）；本人隐藏的栏目对访客也隐藏。
  */
-export function filterProfile(profile: ProfileData, viewer: Viewer, ctx: ViewContext): ProfileData {
+function visibleFacts(profile: ProfileData, viewer: Viewer, ctx: ViewContext): ProfileData {
   if (viewer.kind === "owner") {
     return { ...profile, meta: { ...profile.meta, view: "owner" } };
   }
@@ -108,6 +108,31 @@ export function filterProfile(profile: ProfileData, viewer: Viewer, ctx: ViewCon
     layout: { ...profile.layout, blocks },
     meta: { ...profile.meta, view: viewer.kind },
   };
+}
+
+function personalMedia(value: unknown) {
+  const image = ImageRef.safeParse(value);
+  if (!image.success) return false;
+  const { mediaId, src } = image.data;
+  return src?.startsWith("/api/me/") || Boolean(mediaId && !src?.startsWith("/api/profiles/"));
+}
+
+/** 兼容还在按本人页面二次裁剪的调用方，不转发本人专用的地址或私有依据。 */
+export function filterProfile(profile: ProfileData, viewer: Viewer, ctx: ViewContext): ProfileData {
+  if (viewer.kind === "owner") return visibleFacts(profile, viewer, ctx);
+  const portrait = profile.facts.find(isPortrait);
+  const privateAvatar =
+    personalMedia(profile.owner.avatar) || (portrait && !canSee(viewer, ctx, portrait));
+  const owner = privateAvatar ? { ...profile.owner, avatar: undefined } : profile.owner;
+  const facts = profile.facts.flatMap((fact) => {
+    if (isPortrait(fact)) return [];
+    if (!personalMedia(fact.data.image)) return [fact];
+    if (fact.block === "gallery") return [];
+    const data = { ...fact.data };
+    delete data.image;
+    return [{ ...fact, data }];
+  });
+  return stripPrivateReferences(visibleFacts({ ...profile, owner, facts }, viewer, ctx));
 }
 
 export function isProfileFact(fact: Pick<ProfileFact, "role" | "block">) {
@@ -149,7 +174,7 @@ export function profileForReader(
     .filter((block) => block.type !== "seeking" && !(withoutContact && block.type === "contact"))
     .map((block) => ({ ...block, factIds: block.factIds.filter((id) => ids.has(id)) }));
   const safe = { ...profile, owner, facts, layout: { ...profile.layout, blocks } };
-  return stripPrivateReferences(filterProfile(safe, viewer, ctx));
+  return stripPrivateReferences(visibleFacts(safe, viewer, ctx));
 }
 
 /**

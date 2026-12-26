@@ -16,6 +16,7 @@ export async function releasedHeads(db: Reader, ids: string[]) {
     .select({
       id: publications.userId,
       pubNo: publications.pubNo,
+      draftRev: profileHeads.draftLayoutRev,
       revisions: publications.factRevs,
       blocks: layouts.tree,
     })
@@ -36,6 +37,7 @@ export async function releasedHeads(db: Reader, ids: string[]) {
     const shown = blocks.filter((node) => !node.hidden).flatMap((node) => node.factIds);
     heads.set(row.id, {
       pubNo: row.pubNo,
+      draftRev: row.draftRev,
       revisions: row.revisions as Record<string, number>,
       shown: new Set(shown),
     });
@@ -43,7 +45,12 @@ export async function releasedHeads(db: Reader, ids: string[]) {
   return heads;
 }
 
-type Head = { pubNo: number; revisions: Record<string, number>; shown: Set<string> };
+type Head = {
+  pubNo: number;
+  draftRev: number | null;
+  revisions: Record<string, number>;
+  shown: Set<string>;
+};
 
 function releasedFact(row: FactRow, head: Head, history: History) {
   const rev = head.revisions[row.id];
@@ -73,13 +80,14 @@ function releasedFact(row: FactRow, head: Head, history: History) {
 }
 
 export async function releasedPeople(db: Reader, ids: string[]) {
-  const out = new Map<string, { pubNo: number; facts: PublishedFact[] }>();
+  const out = new Map<string, { pubNo: number; draftRev: number | null; facts: PublishedFact[] }>();
   const heads = await releasedHeads(db, ids);
   const owners = [...heads.keys()];
   if (!owners.length) return out;
   const rows = await db.select().from(facts).where(inArray(facts.userId, owners));
   const history = await permissionHistory(db, owners);
-  for (const [id, head] of heads) out.set(id, { pubNo: head.pubNo, facts: [] });
+  for (const [id, head] of heads)
+    out.set(id, { pubNo: head.pubNo, draftRev: head.draftRev, facts: [] });
   for (const row of rows) {
     const head = heads.get(row.userId);
     if (!head) continue;
