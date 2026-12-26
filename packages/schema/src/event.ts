@@ -5,21 +5,22 @@
  * 经 EventRead.context 读取。
  */
 import { z } from "zod";
+import { EventTemplateId } from "./phase-guide";
 import { EventKind, IsoDateTime, Uuid } from "./common";
 
 export const EVENT_STATUSES = ["draft", "published"] as const;
 export const EventStatus = z.enum(EVENT_STATUSES);
 export type EventStatus = z.infer<typeof EventStatus>;
 
-/** open：凭邀请码直接加入；approval：主办方审批 */
-export const JOIN_POLICIES = ["open", "approval"] as const;
+/** open：凭邀请码直接加入；approval：主办方审批；roster：仅限名单 */
+export const JOIN_POLICIES = ["open", "approval", "roster"] as const;
 export const JoinPolicy = z.enum(JOIN_POLICIES);
 export type JoinPolicy = z.infer<typeof JoinPolicy>;
 
 /**
  * 参加者名单给谁看（主办方在管理页设置，AI 工具不能改）：
  * organizer 只有主办方；members 已入场的成员（默认）；public 拿到链接的所有人。
- * 14–17 周岁的成员无论怎么设，都只对本场成员显示（决定 D5）。名单里只有昵称、主页地址和身份，没有联系方式。
+ * 场外读者还需本人在本版发布时同意公开。名单里只有昵称、主页地址和身份，没有联系方式。
  */
 export const PEOPLE_VISIBILITIES = ["organizer", "members", "public"] as const;
 export const PeopleVisibility = z.enum(PEOPLE_VISIBILITIES);
@@ -156,6 +157,16 @@ export const EventEdit = EventInfo.extend({
   settings: EventSettingsEdit,
 }).partial();
 export type EventEdit = z.infer<typeof EventEdit>;
+
+/** 模板只在创建时套用。重试同一操作须带回原编号。 */
+export const EventCreate = EventEdit.extend({
+  template_id: EventTemplateId.optional(),
+  request_id: Uuid.optional(),
+}).refine(
+  (input) => !!input.template_id === !!input.request_id,
+  "从模板创建时需同时提供模板和操作编号",
+);
+export type EventCreate = z.infer<typeof EventCreate>;
 
 /** 主办方看到的活动 */
 export const OwnedEvent = z.object({

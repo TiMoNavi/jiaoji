@@ -1,6 +1,9 @@
 "use client";
 
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
+import { Suspense } from "react";
+import { useSearchParams } from "next/navigation";
+import { Go } from "./go";
 import { IrisGradient } from "@jiaoji/web-kit/components/aui/iris-gradient";
 import { Cloud } from "@jiaoji/web-kit/components/flow/cloud";
 import { goLogin } from "@jiaoji/web-kit/lib/session";
@@ -8,8 +11,6 @@ import { LAYOUT } from "./onboarding/screens";
 import { useOnboarding, type OnboardingState } from "./onboarding/state";
 import { stepBody } from "./onboarding/steps";
 import { nextStep } from "./onboarding/actions";
-
-type Continue = ReturnType<typeof nextStep>;
 
 function cloud({ leaving, key, step }: OnboardingState) {
   return (
@@ -40,19 +41,13 @@ function cloud({ leaving, key, step }: OnboardingState) {
   );
 }
 
-function skipButton({ locked, needLogin, registering, setStep, flow, name }: OnboardingState) {
+function skipButton({ locked, needLogin, setStep, lastStep, session }: OnboardingState) {
   return (
     <button
       type="button"
       className="tp-ghost"
-      disabled={locked}
-      onClick={() =>
-        needLogin
-          ? goLogin(`/start${window.location.search}`)
-          : registering
-            ? setStep(flow.indexOf(name.trim() ? "agree" : "name"))
-            : setStep(flow.indexOf("contacts"))
-      }
+      disabled={locked || session.state === "loading"}
+      onClick={() => (needLogin ? goLogin() : setStep(lastStep))}
     >
       跳过
     </button>
@@ -80,7 +75,6 @@ function header(current: OnboardingState) {
           transition={{ type: "spring", stiffness: 90, damping: 20 }}
         />
       </div>
-      {/* 第一次来的人得先注册，“跳过”只跳过介绍、直接到最后确认 */}
       {skipButton(current)}
     </header>
   );
@@ -145,48 +139,7 @@ function footer({
   );
 }
 
-function contactOptions({ setAskNoContact, setNoContactOk }: OnboardingState, next: Continue) {
-  return (
-    <div className="tp-confirm-actions">
-      <button type="button" className="tp-primary" autoFocus onClick={() => setAskNoContact(false)}>
-        去填一个
-      </button>
-      <button
-        type="button"
-        className="tp-ghost"
-        onClick={() => {
-          setAskNoContact(false);
-          setNoContactOk(true);
-          void next(undefined, true);
-        }}
-      >
-        确定不留
-      </button>
-    </div>
-  );
-}
-
-function contactConfirmation(current: OnboardingState, next: Continue) {
-  return (
-    <div className="tp-confirm-mask" role="presentation">
-      <div
-        className="tp-confirm"
-        role="alertdialog"
-        aria-modal="true"
-        aria-labelledby="tp-nocontact-title"
-        aria-describedby="tp-nocontact-body"
-      >
-        <h2 id="tp-nocontact-title">确定不留联系方式吗？</h2>
-        <p id="tp-nocontact-body">
-          没有联系方式，别人在现场认出你、想认识你的时候，没法联系到你。建议至少留一个微信号，只有同场的人看得到，之后随时可以改。
-        </p>
-        {contactOptions(current, next)}
-      </div>
-    </div>
-  );
-}
-
-export function Onboarding() {
+function Introduction() {
   const current = useOnboarding();
   const next = nextStep(current);
   return (
@@ -204,8 +157,20 @@ export function Onboarding() {
           {questionSection(current)}
           {footer(current)}
         </form>
-        {current.askNoContact && contactConfirmation(current, next)}
       </main>
     </MotionConfig>
+  );
+}
+
+function StartRoute() {
+  const params = useSearchParams();
+  return params.has("code") ? <Go /> : <Introduction />;
+}
+
+export function Onboarding() {
+  return (
+    <Suspense fallback={<p role="status">正在进入…</p>}>
+      <StartRoute />
+    </Suspense>
   );
 }

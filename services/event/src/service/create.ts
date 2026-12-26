@@ -4,9 +4,12 @@ import { createEventRuntime, type EventRuntime } from "./runtime";
 import { create, get, update } from "./draft";
 import { chat } from "./conversation";
 import { setPoster } from "./poster";
-import { duplicate, endNow, publish, remove, resetCode } from "./lifecycle";
+import { duplicate, setup, resume } from "../setup/service";
+import { endNow, publish, remove, resetCode } from "./lifecycle";
 import { brief, context, gates, hosts, invite, mine } from "./views";
-import type { EventSignups } from "./types";
+import { beginJoin, finishJoin } from "./join-checks";
+import { beginRosterChange, finishRosterChange } from "./enrollment";
+import type { EventSignups, EventRosters, EventActivities } from "./types";
 import type { EventRead } from "@jiaoji/schema";
 import { memberOf } from "./members";
 import type { Db } from "@jiaoji/db";
@@ -31,6 +34,8 @@ function expose(runtime: EventRuntime) {
     setPoster: setPoster.bind(null, runtime),
     publish: publish.bind(null, runtime),
     resetCode: resetCode.bind(null, runtime),
+    setup: setup.bind(null, runtime),
+    resume: resume.bind(null, runtime),
     duplicate: duplicate.bind(null, runtime),
     remove: remove.bind(null, runtime),
     endNow: endNow.bind(null, runtime),
@@ -38,6 +43,10 @@ function expose(runtime: EventRuntime) {
     invite: invite.bind(null, runtime),
     hosts: hosts.bind(null, runtime),
     brief: brief.bind(null, runtime),
+    beginJoin: beginJoin.bind(null, runtime),
+    finishJoin: finishJoin.bind(null, runtime),
+    beginRosterChange: beginRosterChange.bind(null, runtime),
+    finishRosterChange: finishRosterChange.bind(null, runtime),
     gates: gates.bind(null, runtime),
     context: context.bind(null, runtime),
   };
@@ -64,6 +73,10 @@ export function createEventService(
   chats: Conversations,
   signups: EventSignups,
   cardsOf: CardReader,
+  rosters: EventRosters,
+  activities?: EventActivities,
 ) {
-  return expose(createEventRuntime(db, clock, objects, chats, signups, cardsOf));
+  return expose(
+    createEventRuntime(db, clock, objects, chats, signups, cardsOf, rosters, activities),
+  );
 }

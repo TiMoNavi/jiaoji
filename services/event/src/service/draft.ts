@@ -1,3 +1,6 @@
+import { createFromTemplate } from "../setup/service";
+import type { EventCreate } from "@jiaoji/schema";
+import { inspectEnrollment, verifyEnrollment, type EnrollmentCheck } from "./enrollment";
 import type { EventRow, Transaction } from "./types";
 import { EMPTY_EVENT_INFO, EventInfo, resolveEventSettings, type EventEdit } from "@jiaoji/schema";
 import { checkComplete, checkTimes, toDate } from "./validation";
@@ -24,6 +27,9 @@ function eventChanges(current: EventRow, edit: EventEdit) {
     settings,
     ...changes
   } = edit;
+  if (current.setupPending) throw new AppError("conflict", "请先完成草稿配置，再编辑活动");
+  if (current.templateId && kind && kind !== current.kind)
+    throw new AppError("conflict", "更换模板请另建活动，现有板块会保留");
   const info = EventInfo.parse({ ...current.info, ...changes });
   checkTimes(info);
   if (current.status === "published") checkComplete(info);
@@ -53,11 +59,14 @@ export async function save(
   tx: Transaction,
   current: EventRow,
   edit: EventEdit,
+  review?: EnrollmentCheck,
 ) {
   const { clock } = runtime;
 
   const eventId = current.id;
   const patch = eventChanges(current, edit);
+  if (patch.joinPolicy === "roster" && current.joinPolicy !== "roster")
+    verifyEnrollment(current, clock(), review, current.status === "published");
   if (
     current.status === "published" &&
     endedAt(current.info, clock()) &&
@@ -96,7 +105,8 @@ async function alignProfile(tx: Transaction, current: EventRow, row: EventRow, n
   });
 }
 
-export async function create(runtime: EventRuntime, userId: string, edit: EventEdit) {
+export async function create(runtime: EventRuntime, userId: string, edit: EventCreate) {
+  if (edit.template_id || edit.request_id) return createFromTemplate(runtime, userId, edit);
   const { db } = runtime;
 
   const {
@@ -152,8 +162,10 @@ export async function update(
   const { signups, db } = runtime;
 
   await requireManager(signups, userId, eventId);
+  const review =
+    edit.join_policy === "roster" ? await inspectEnrollment(runtime, eventId, "switch") : undefined;
   const row = await db.transaction(async (tx) =>
-    save(runtime, tx, await lockedRow(tx, eventId), edit),
+    save(runtime, tx, await lockedRow(tx, eventId), edit, review),
   );
   if (edit.join_policy === "open" && row.status === "published")
     await admitPending(runtime, eventId);
