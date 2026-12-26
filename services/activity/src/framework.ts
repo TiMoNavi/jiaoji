@@ -4,6 +4,7 @@
  */
 import type {
   ActivityKind,
+  ActivityCard,
   ActivityResource,
   EventRole,
   NotificationKind,
@@ -12,6 +13,7 @@ import type {
   ReportTable,
 } from "@jiaoji/schema";
 import type { z } from "zod";
+import type { CardInput } from "./cards/snapshot";
 
 export interface ModuleContext<Config, State> {
   activityId: string;
@@ -119,6 +121,8 @@ export interface ActivityModule<Config, State> {
   actions: Record<string, ModuleAction<Config, State>>;
   /** 按访问者裁剪后能看到什么 */
   view: (context: ModuleContext<Config, State>) => unknown;
+  /** 发现页的卡片。仅由开启且已复验本人资格的板块提供。 */
+  cards?: (input: CardInput) => ActivityCard[];
   /** 给下游的内容 */
   provide?: {
     [Name in keyof Resources]?: (context: ModuleContext<Config, State>) => Promise<Resources[Name]>;
