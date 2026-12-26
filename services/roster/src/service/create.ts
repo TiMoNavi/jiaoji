@@ -1,4 +1,5 @@
 import { createRosterRuntime, type RosterRuntime } from "./runtime";
+import { bindFormRoutes } from "../forms/routes";
 import { configure } from "./settings";
 import { importRoster, preview } from "./importing";
 import { overview } from "./overview";
@@ -10,6 +11,7 @@ import type { RosterDeps } from "./types";
 
 function expose(runtime: RosterRuntime) {
   return {
+    registerForms: bindFormRoutes(runtime),
     configure: configure.bind(null, runtime),
     overview: overview.bind(null, runtime),
     preview: preview.bind(null, runtime),

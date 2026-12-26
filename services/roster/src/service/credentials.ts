@@ -1,6 +1,6 @@
 import type { RosterRuntime } from "./runtime";
 import { manager } from "./access";
-import { entries, rosters } from "../db";
+import { entries, rosters, registrationClearances } from "../db";
 import { and, eq } from "drizzle-orm";
 import { createHash, randomBytes, randomInt } from "node:crypto";
 import { changeRoster } from "./settings";
@@ -14,6 +14,14 @@ export async function credentials(
 ) {
   await manager(runtime, userId, eventId);
   return changeRoster(runtime, { userId, eventId, action: "credentials:" + kind }, async (tx) => {
+    await tx
+      .delete(registrationClearances)
+      .where(
+        and(
+          eq(registrationClearances.eventId, eventId),
+          eq(registrationClearances.method, kind === "code" ? "student_code" : "link"),
+        ),
+      );
     const rows = await tx
       .select()
       .from(entries)

@@ -8,6 +8,7 @@ import type {
 import { AppError } from "@jiaoji/server";
 import { and, eq, inArray, isNull, ne, or, type SQL } from "drizzle-orm";
 import { hasApplication, requestStudent, referenceFor } from "./applications";
+import { approvedStudent } from "../forms/clearance";
 import { entries, rosters, studentApplications } from "../db";
 import { claimedBy, eventByCode, settings } from "./access";
 import { sha } from "./credentials";
@@ -71,7 +72,7 @@ async function saveClaim(
   const { event, userId, input } = request;
   const { admits } = await requireMethod(tx, request);
   await assertAvailable(tx, event.id, now, { userId });
-  const options = { userId, now, admits, state };
+  const options = { userId, now, admits, state, method: input.method };
   const mine = await claimedBy(tx, event.id, userId);
   if (mine) {
     if (!(await existingClaim(tx, mine.id, match)))
@@ -81,9 +82,21 @@ async function saveClaim(
   }
   if (!match) return { state: "not_found" };
   const target = and(eq(entries.eventId, event.id), match)!;
+  const candidate = await verifiedCandidate(tx, request, target, now);
+  if (!candidate) return { state: input.method === "student" ? "awaiting" : "not_found" };
+  return { state: "claimed", ...(await prepareGrant(tx, { ...candidate, ...options })) };
+}
+
+async function verifiedCandidate(tx: Transaction, request: Request, target: SQL, now: Date) {
+  const { event, userId, input } = request;
   if (input.method === "student") {
-    await requestStudent(tx, event.id, userId, target, now);
-    return { state: "awaiting" };
+    const approved = await approvedStudent(tx, userId, target);
+    if (!approved) {
+      await requestStudent(tx, event.id, userId, target, now);
+      return;
+    }
+    const duties = approved.entry.duties.filter((duty): duty is "guest" => duty === "guest");
+    return { ...approved, duties };
   }
   const found = await tx.select().from(entries).where(target).limit(2);
   const entry = found.length === 1 ? found[0] : undefined;
@@ -92,12 +105,12 @@ async function saveClaim(
     entry.status === "claimed" ||
     (await isReserved(tx, event.id, now, { entryId: entry.id }))
   )
-    return { state: "not_found" };
+    return;
   const strong = input.method === "phone" || input.method === "email";
   const duties = entry.duties.filter(
     (duty): duty is Duty => duty === "guest" || duty === "judge" || (strong && duty === "staff"),
   );
-  return { state: "claimed", ...(await prepareGrant(tx, { entry, ...options, duties })) };
+  return { entry, duties };
 }
 
 export async function lookup(runtime: RosterRuntime, code: string) {
@@ -133,6 +146,11 @@ async function claimOne(runtime: RosterRuntime, request: Request): Promise<Roste
       prefill: null,
       ...(result.state === "awaiting" ? { reference: referenceFor(event.id, userId) } : {}),
     };
+  if (result.registrationRequired) {
+    throw new AppError("conflict", "核验已通过，请先填完必答题，再确认入场", {
+      registration_required: true,
+    });
+  }
   const admitted = await grant(runtime, state, result);
   return {
     state: "claimed",

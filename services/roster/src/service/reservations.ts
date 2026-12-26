@@ -1,6 +1,6 @@
 import { AppError } from "@jiaoji/server";
 import { and, eq, gt, isNull, lte, or } from "drizzle-orm";
-import { claimReservations, entries, studentApplications } from "../db";
+import { claimReservations, entries, studentApplications, registrationClearances } from "../db";
 import { rosterTransaction } from "./locking";
 import type { RosterRuntime } from "./runtime";
 import type { Entry, Transaction } from "./types";
@@ -76,6 +76,14 @@ export async function markClaimed(tx: Transaction, entry: Entry, userId: string,
     )
     .returning();
   if (!reserved) throw new AppError("conflict", "这行名单已变动，请刷新后重试");
+  await tx
+    .delete(registrationClearances)
+    .where(
+      and(
+        eq(registrationClearances.eventId, entry.eventId),
+        or(eq(registrationClearances.entryId, entry.id), eq(registrationClearances.userId, userId)),
+      ),
+    );
   // 同一行的其它申请，以及本账号在本场的其它申请，均不能再批准。
   await tx
     .delete(studentApplications)

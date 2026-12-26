@@ -15,6 +15,7 @@ import {
 } from "./access";
 import { completeFor, formAt, mySheet, sheetFor, submittedVersions } from "./storage";
 import { registrationAnswers as sheets } from "./tables";
+import { verifiedPrefill } from "./clearance";
 
 export async function prefillFor(
   tx: Transaction,
@@ -39,14 +40,15 @@ export async function prefillFor(
       ),
     )
     .limit(1);
-  if (!entry) return null;
+  const prefill = entry?.prefill ?? (await verifiedPrefill(tx, actor));
+  if (!prefill) return null;
   return {
     event_id: actor.event_id,
     version: form.version,
     claimed_by: actor.user_id,
-    status: "claimed",
+    status: entry ? "claimed" : "verified",
     suggestions: mapped.flatMap(({ id, field }) => {
-      const value = entry.prefill[field];
+      const value = prefill[field];
       return typeof value === "string" ? [{ question_id: id, value }] : [];
     }),
   };

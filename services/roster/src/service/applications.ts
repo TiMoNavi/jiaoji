@@ -108,6 +108,8 @@ export async function approve(
         state,
         duties,
         admits: config.admits,
+        method: "student",
+        applicationId,
       });
     });
     await grant(runtime, state, claim);

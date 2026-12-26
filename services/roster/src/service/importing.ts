@@ -1,8 +1,14 @@
 import type { RosterRuntime } from "./runtime";
 import type { RosterImport } from "@jiaoji/schema";
 import { manager } from "./access";
-import { claimReservations, entries, rosters, studentApplications } from "../db";
-import { eq, inArray, ne, sql } from "drizzle-orm";
+import {
+  claimReservations,
+  entries,
+  rosters,
+  studentApplications,
+  registrationClearances,
+} from "../db";
+import { and, eq, inArray, ne, notInArray, sql } from "drizzle-orm";
 import { readSheet } from "../sheet";
 import { AppError } from "@jiaoji/server";
 import { decode, identifiers, parse, suggest } from "./columns";
@@ -35,6 +41,16 @@ async function saveImportSettings(
     updatedAt: now,
     ...(input.admits === undefined ? {} : { admits: input.admits }),
   };
+  await tx
+    .delete(registrationClearances)
+    .where(
+      and(
+        eq(registrationClearances.eventId, eventId),
+        input.admits === false
+          ? undefined
+          : notInArray(registrationClearances.method, config.methods),
+      ),
+    );
   await tx
     .insert(rosters)
     .values({ eventId, ...config })
@@ -89,6 +105,7 @@ async function clearChangedProofs(tx: Transaction, existing: Existing, rows: Inc
     .update(entries)
     .set({ codeDigest: null, linkDigest: null })
     .where(inArray(entries.id, changed));
+  await tx.delete(registrationClearances).where(inArray(registrationClearances.entryId, changed));
   await tx.delete(studentApplications).where(inArray(studentApplications.entryId, changed));
   // changeRoster 已挡住所有进行中的确认，这里只剩已过期的旧凭据记录。
   await tx.delete(claimReservations).where(inArray(claimReservations.entryId, changed));
