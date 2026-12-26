@@ -4,7 +4,6 @@ import { hideContacts } from "@jiaoji/web-kit/components/flow/store";
 import { KeywordAdder } from "../keyword-adder";
 import { ContactForm, MaterialsForm } from "../intro-forms";
 import { Danmaku, RisingWords, WordSphere } from "../word-fields";
-import { agreementFields } from "../registration-consent";
 import type { OnboardingState } from "./state";
 
 const ROLES = [
@@ -101,59 +100,25 @@ function Question({
   );
 }
 
-function welcomeStep({ eventTitle, session, mustJoin, registering, needLogin }: OnboardingState) {
+function welcomeStep({ needLogin }: OnboardingState) {
   return (
     <div className="tp-welcome">
       <TextReveal
-        key={eventTitle ?? "none"}
         as="h1"
         by="char"
         stagger={55}
-        text={eventTitle ? `欢迎来到${eventTitle}` : "欢迎来到交集"}
+        text="欢迎来到交集"
         className="tp-title tp-title-xl"
       />
       <TextReveal
-        key={`${session.state}-${mustJoin}-${registering}`}
-        text={
-          needLogin
-            ? "先登录，再花一分钟介绍自己。"
-            : mustJoin
-              ? "点下面的按钮加入这场活动，再花一分钟介绍自己。"
-              : "花一分钟介绍自己，帮你找到聊得来的人。"
-        }
+        key={String(needLogin)}
+        text={needLogin ? "先登录，再花一分钟介绍自己。" : "花一分钟介绍自己，帮你找到聊得来的人。"}
         by="char"
         stagger={25}
         delay={500}
         className="tp-sub"
       />
     </div>
-  );
-}
-
-function inviteStep({ codeText, setCodeText }: OnboardingState) {
-  return (
-    <Question
-      title="有活动邀请码吗？"
-      hint="主办方发给你的 6 位码。没有也行，先做你的画像，之后随时可以加入活动"
-    >
-      <input
-        className="tp-line-input tp-line-input-xl"
-        value={codeText}
-        onChange={(e) =>
-          setCodeText(
-            e.target.value
-              .replace(/[^a-z\d]/gi, "")
-              .toUpperCase()
-              .slice(0, 8),
-          )
-        }
-        placeholder="例如 GGZGNV"
-        autoCapitalize="characters"
-        autoComplete="off"
-        aria-label="活动邀请码"
-        autoFocus
-      />
-    </Question>
   );
 }
 
@@ -202,22 +167,6 @@ function interestsStep({ interests, setInterests }: OnboardingState) {
   );
 }
 
-function nameStep({ name, setName }: OnboardingState) {
-  return (
-    <Question title="大家怎么称呼你？" hint="会显示在你的画像上">
-      <input
-        className="tp-line-input tp-line-input-xl"
-        value={name}
-        onChange={(e) => setName(e.target.value)}
-        placeholder="名字或昵称"
-        maxLength={16}
-        aria-label="名字或昵称"
-        autoFocus
-      />
-    </Question>
-  );
-}
-
 function materialsStep({ materials, setMaterials }: OnboardingState) {
   return (
     <Question title="让大家看看你做过什么" hint="AI 会照着帮你写画像，有哪个放哪个">
@@ -233,10 +182,7 @@ function contactsStep({
   setContactQrFiles,
 }: OnboardingState) {
   return (
-    <Question
-      title="聊得来的话，怎么加你？"
-      hint="至少留一个，建议留微信。只有同场的人看得到，AI 也看不到，之后可以在联系方式里改"
-    >
+    <Question title="聊得来的话，怎么加你？" hint="选填。也可以先跳过，之后在联系方式里补充">
       <ContactForm
         value={contacts}
         onChange={setContacts}
@@ -247,32 +193,13 @@ function contactsStep({
   );
 }
 
-function agreeStep(current: OnboardingState) {
-  const { invite } = current;
-  return (
-    <Question
-      title="最后确认一下"
-      hint={
-        invite && !invite.full
-          ? `完成后会加入「${invite.info.title}」${invite.join_policy === "approval" ? "，需要主办方通过" : ""}`
-          : "看过再勾选"
-      }
-    >
-      {agreementFields(current)}
-    </Question>
-  );
-}
-
 const steps = {
   welcome: welcomeStep,
-  invite: inviteStep,
   roles: rolesStep,
   skills: skillsStep,
   interests: interestsStep,
-  name: nameStep,
   materials: materialsStep,
   contacts: contactsStep,
-  agree: agreeStep,
 };
 
 export function stepBody(current: OnboardingState) {

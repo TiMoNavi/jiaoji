@@ -1,15 +1,12 @@
 "use client";
 
 import { useEffect } from "react";
+import { landingFor } from "@jiaoji/web-kit/lib/session";
 
 export function LoginRedirect() {
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    const requested = params.get("return_to");
-    const returnTo =
-      requested?.startsWith("/") && !requested.startsWith("//") && !requested.includes("\\")
-        ? requested
-        : "/go";
+    const returnTo = landingFor(params.get("return_to"));
     window.location.replace(`/api/auth/login?return_to=${encodeURIComponent(returnTo)}`);
   }, []);
 

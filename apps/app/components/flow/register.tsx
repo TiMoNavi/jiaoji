@@ -1,10 +1,6 @@
 "use client";
 
-/**
- * 首次登录后的注册补全（任务 11 的 /api/auth/register）。版式与进场页一致：一屏一问。
- * 参与者（从首页、活动页、进场页来的）不走这里：转去 /start，注册并进进场流程，只问一遍称呼。
- * 这里只留给主办方这类直接去办活动、管活动的人：称呼、邀请码（选填）、协议。
- */
+/** 登录后的账号注册。已有明确入口时，填完称呼并同意协议就回原页。 */
 import type { ReactNode } from "react";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import { IrisGradient } from "@jiaoji/web-kit/components/aui/iris-gradient";
@@ -14,13 +10,13 @@ import { Cloud } from "@jiaoji/web-kit/components/flow/cloud";
 import { LAST, useRegistration, type Registration } from "./use-registration";
 import { agreementFields } from "./registration-consent";
 
-function expiredNotice() {
+function expiredNotice(retryTarget: string) {
   return (
     <Frame>
       <section className="tp-step tp-register-note">
         <TextReveal as="h1" by="char" stagger={35} text="登录已经过期了" className="tp-title" />
         <p className="tp-sub">重新登录一下，就能接着注册。</p>
-        <button type="button" className="tp-primary" onClick={() => goLogin("/start")}>
+        <button type="button" className="tp-primary" onClick={() => goLogin(retryTarget)}>
           重新登录
         </button>
       </section>
@@ -28,12 +24,13 @@ function expiredNotice() {
   );
 }
 
-function nameQuestion({ name, setName }: Registration) {
+function nameQuestion({ name, setName, pending }: Registration) {
   return (
     <Question title="大家怎么称呼你？" hint="会显示在你的画像上，之后也能改">
       <input
         className="tp-line-input tp-line-input-xl"
         value={name}
+        disabled={pending === null}
         onChange={(e) => setName(e.target.value)}
         placeholder="名字或昵称"
         maxLength={16}
@@ -60,9 +57,9 @@ function inviteNotice({ invite }: Registration) {
 }
 
 function codeQuestion(current: Registration) {
-  const { code, setCode, setInvite, check } = current;
+  const { code, setCode, setInvite, invite } = current;
   return (
-    <Question title="有活动邀请码吗？" hint="主办方给的 6 位码，海报和二维码上都有。没有也能先用">
+    <Question title="有活动邀请码吗？" hint="注册后回到活动确认报名。没有邀请码也可以先跳过">
       <div className="tp-register-code">
         <input
           className="tp-line-input tp-line-input-xl"
@@ -76,7 +73,7 @@ function codeQuestion(current: Registration) {
             );
             setInvite({ status: "idle" });
           }}
-          onBlur={() => void check(code)}
+          disabled={invite.status === "checking"}
           placeholder="选填"
           autoCapitalize="characters"
           aria-label="活动邀请码"
@@ -93,7 +90,13 @@ function agreementQuestion(current: Registration) {
   return (
     <Question
       title="最后确认一下"
-      hint="看过再勾选。你的联系方式只在你同意后给对方看，不会出现在推荐里"
+      hint={
+        current.invite.status === "ok"
+          ? `完成注册后到「${current.invite.title}」确认报名或核验名单`
+          : current.retryTarget.startsWith("/e/")
+            ? "同意后回到原活动，报名或名单核验由你确认"
+            : "阅读并勾选后完成注册"
+      }
     >
       {agreementFields(current)}
     </Question>
@@ -136,11 +139,16 @@ function registrationQuestion(current: Registration) {
   );
 }
 
-function registrationFooter({ step, setStep, ready, busy, pending, label }: Registration) {
+function registrationFooter({ step, setStep, ready, busy, pending, label, askCode }: Registration) {
   return (
     <footer className="tp-onboard-foot">
       {step > 0 && (
-        <button type="button" className="tp-ghost" onClick={() => setStep(step - 1)}>
+        <button
+          type="button"
+          className="tp-ghost"
+          disabled={busy || (step === 1 && !ready)}
+          onClick={() => setStep(askCode ? step - 1 : 0)}
+        >
           上一步
         </button>
       )}
@@ -154,7 +162,7 @@ function registrationFooter({ step, setStep, ready, busy, pending, label }: Regi
 export function Register() {
   const current = useRegistration();
   const { step, pending, next, leaving } = current;
-  if (pending === "expired") return expiredNotice();
+  if (pending === "expired") return expiredNotice(current.retryTarget);
   return (
     <Frame progress={step / LAST}>
       <form className="tp-onboard-body" onSubmit={next}>

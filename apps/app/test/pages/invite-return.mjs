@@ -1,0 +1,257 @@
+/** 启动与页面回归同一套本机双站；API_ORIGIN 指向本脚本的虚构邀请接口。 */
+import { chromium } from "playwright";
+import { createServer } from "node:http";
+import { once } from "node:events";
+import assert from "node:assert/strict";
+import { setup, origin, finish } from "./backend.mjs";
+import { eventId, invite, date } from "./fixtures.mjs";
+import { cases } from "./actions.mjs";
+
+const target = "/e/MAP234";
+const joinTarget = target + "?join=1";
+const roster = "example_roster-link";
+const button = (page, name) => page.getByRole("button", { name, exact: true });
+const screens = [
+  { width: 390, height: 844 },
+  { width: 1440, height: 900 },
+];
+
+function invitation(state) {
+  const active = state === "active";
+  const viewer = {
+    role: state ? "member" : null,
+    duties: [],
+    state,
+    event_id: active ? eventId : null,
+  };
+  return { ...invite, viewer };
+}
+
+async function startServer(fixture) {
+  const api = new URL(process.env.API_ORIGIN ?? "http://127.0.0.1:14771");
+  assert.equal(api.hostname, "127.0.0.1");
+  const server = createServer((request, response) => {
+    const found = new URL(request.url, origin).pathname === "/api/invites/MAP234";
+    response.writeHead(found ? 200 : 404, { "Content-Type": "application/json" });
+    response.end(JSON.stringify(found ? invitation(fixture.state) : {}));
+  });
+  server.listen(Number(api.port), "127.0.0.1");
+  await once(server, "listening");
+  return server;
+}
+
+function setViewer(test, state) {
+  test.fixture.state = state;
+  test.data["/invites/MAP234"] = invitation(state);
+  const user = test.participant;
+  const other = {
+    ...user,
+    id: "61b72cfb-8579-423d-a156-784381e0fb3b",
+    code: "BRD567",
+    title: "另一场活动",
+  };
+  const joined = [other];
+  if (state === "active" || state === "pending") joined.push({ ...user, state });
+  test.data["/events"] = { organized: [], joined };
+  test.data["/invites/BRD567"] = {
+    ...invite,
+    code: "BRD567",
+    info: { ...invite.info, title: other.title },
+  };
+}
+
+async function routeLogin(test, firstLogin) {
+  const { page, data } = test;
+  let anonymous = true;
+  await page.route(origin + "/api/account/me", (route) =>
+    anonymous
+      ? route.fulfill({ status: 401, json: { error: { code: "unauthorized", message: "请登录" } } })
+      : route.fallback(),
+  );
+  await page.route(origin + "/api/auth/login?*", (route) => {
+    const url = new URL(route.request().url());
+    const path = url.searchParams.get("return_to");
+    test.logins.push(path);
+    data["/auth/registration"] = { ...data["/auth/registration"], return_to: path };
+    anonymous = false;
+    return route.fulfill({ status: 303, headers: { location: firstLogin ? "/register" : path } });
+  });
+}
+
+async function submitted(test) {
+  const { page } = test;
+  const name = page.getByPlaceholder("名字或昵称");
+  await name.fill("林禾");
+  await button(page, "下一步").click();
+  await button(page, "完成注册").waitFor();
+  assert.equal(await page.getByLabel("活动邀请码").count(), 0);
+  assert(await button(page, "完成注册").isDisabled());
+  await button(page, "上一步").click();
+  await name.waitFor();
+  assert.equal(await name.inputValue(), "林禾");
+  await button(page, "下一步").click();
+  const agreements = page.locator('input[type="checkbox"]');
+  for (let index = 0; index < 2; index++) await agreements.nth(index).check({ force: true });
+  await button(page, "完成注册").click();
+}
+
+async function returned(test, expected) {
+  const { page, requested, calls } = test;
+  await page.waitForURL((url) => url.pathname === target);
+  await page.getByText("河岸创作夜", { exact: false }).first().waitFor();
+  assert(requested.includes(expected), "应回到原场并保留报名意图");
+  assert(!requested.includes("/chat"), "不能转向画像访谈");
+  assert(!calls.some(({ key }) => key === "/me/onboarding" || key.endsWith("/join")));
+  if (test.fixture.state === "active") await page.locator(".ui-as-app").first().waitFor();
+  else assert.equal(await page.locator(".ui-as-app").count(), 0);
+}
+
+async function newAccount(test) {
+  setViewer(test, null);
+  await routeLogin(test, true);
+  await test.page.goto(origin + "/start?code=MAP234");
+  await submitted(test);
+  await returned(test, joinTarget);
+  assert.deepEqual(test.logins, [joinTarget]);
+  const writes = test.calls.filter(({ key }) => key === "/auth/register");
+  assert.equal(writes.length, 1);
+  assert.deepEqual(JSON.parse(writes[0].body), {
+    display_name: "林禾",
+    terms_version: "t1",
+    privacy_version: "p1",
+  });
+}
+
+async function rosterRegistration(test) {
+  setViewer(test, null);
+  await routeLogin(test, true);
+  await test.page.goto(origin + "/start?code=MAP234&roster=" + roster + "&extra=no");
+  await submitted(test);
+  const expected = target + "?roster=" + roster;
+  await returned(test, expected);
+  assert.deepEqual(test.logins, [expected]);
+  assert(!test.calls.some(({ key, body }) => key === "/auth/register" && body.includes(roster)));
+}
+
+async function existingMember(test) {
+  setViewer(test, "active");
+  await routeLogin(test, false);
+  await test.page.goto(origin + "/start?code=MAP234");
+  await returned(test, joinTarget);
+  assert.deepEqual(test.logins, [joinTarget]);
+}
+
+async function approval(test) {
+  setViewer(test, "pending");
+  test.data["/me"] = { ...test.data["/me"], profile_published_at: date };
+  await test.page.goto(origin + "/go?code=MAP234");
+  await returned(test, joinTarget);
+  await test.page
+    .getByText(/等待主办方通过|等待审批|待审/)
+    .first()
+    .waitFor();
+  setViewer(test, "active");
+  await test.page.reload();
+  await returned(test, joinTarget);
+  assert.equal(new URL(test.page.url()).pathname, target);
+}
+
+async function noAccess(test) {
+  for (const state of ["left", "removed"]) {
+    setViewer(test, state);
+    await test.page.goto(origin + "/go?code=MAP234");
+    await returned(test, joinTarget);
+    assert(!test.calls.some(({ key }) => key.endsWith("/activities") || key.endsWith("/people")));
+  }
+}
+
+async function manualInvitation(test) {
+  setViewer(test, null);
+  const { page, calls } = test;
+  await page.goto(origin + "/register");
+  await page.getByPlaceholder("名字或昵称").fill("林禾");
+  await button(page, "下一步").click();
+  await page.getByLabel("活动邀请码").fill("map234");
+  await button(page, "下一步").click();
+  await button(page, "完成注册").waitFor();
+  const agreements = page.locator('input[type="checkbox"]');
+  for (let index = 0; index < 2; index++) await agreements.nth(index).check({ force: true });
+  await button(page, "完成注册").click();
+  await returned(test, joinTarget);
+  const write = calls.find(({ key }) => key === "/auth/register");
+  assert(!("invite_code" in JSON.parse(write.body)));
+}
+
+async function expiredRegistration(test) {
+  setViewer(test, "active");
+  test.data["/auth/registration"] = { ...test.data["/auth/registration"], return_to: joinTarget };
+  await test.page.route(origin + "/api/auth/register", (route) =>
+    route.fulfill({
+      status: 401,
+      json: { error: { code: "unauthorized", message: "需要重新登录" } },
+    }),
+  );
+  await routeLogin(test, false);
+  await test.page.goto(origin + "/register");
+  await submitted(test);
+  await button(test.page, "重新登录").click();
+  await returned(test, joinTarget);
+  assert.deepEqual(test.logins, [joinTarget]);
+}
+
+async function unspecified(test) {
+  const forward = cases.find(([id]) => id === "go")[3];
+  await test.page.goto(origin + "/go");
+  await forward(test);
+  assert(!test.calls.some(({ key }) => key === "/me/onboarding"));
+}
+
+async function exercise(browser, viewport, fixture, scenario) {
+  const test = await setup(browser, viewport);
+  test.fixture = fixture;
+  test.participant = test.data["/events"].joined[0];
+  test.logins = [];
+  test.requested = [];
+  test.page.on("request", (request) => {
+    if (!request.isNavigationRequest()) return;
+    const url = new URL(request.url());
+    test.requested.push(url.pathname + url.search);
+  });
+  try {
+    await scenario(test);
+    console.info("ok", viewport.width, scenario.name);
+  } catch (error) {
+    console.error(viewport.width, scenario.name, new URL(test.page.url()).pathname);
+    throw error;
+  } finally {
+    await finish(test);
+  }
+}
+
+const fixture = { state: null };
+const server = await startServer(fixture);
+try {
+  const browser = await chromium.launch({
+    channel: process.env.CHROME_CHANNEL || "chrome",
+    headless: true,
+  });
+  try {
+    const scenarios = [
+      unspecified,
+      newAccount,
+      manualInvitation,
+      rosterRegistration,
+      existingMember,
+      approval,
+      noAccess,
+      expiredRegistration,
+    ];
+    for (const viewport of screens) {
+      for (const scenario of scenarios) await exercise(browser, viewport, fixture, scenario);
+    }
+  } finally {
+    await browser.close();
+  }
+} finally {
+  server.close();
+}

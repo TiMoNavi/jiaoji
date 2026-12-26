@@ -2,92 +2,13 @@ import type { FormEvent } from "react";
 import { prepareMaterials } from "@jiaoji/web-kit/lib/materials";
 import { contactProblem, saveContacts, saveContactQrFiles } from "../intro-forms";
 import { hideContacts, saveIntro } from "@jiaoji/web-kit/components/flow/store";
-import type { MemberState, PublicEvent } from "@jiaoji/schema";
-import { api, ApiFailure, errorText } from "@jiaoji/api-client";
+import { api, errorText } from "@jiaoji/api-client";
 import { goLogin } from "@jiaoji/web-kit/lib/session";
 import type { OnboardingState } from "./state";
-
-type Registered = { invite?: { state: MemberState } | { error: { message: string } } };
 
 function enterChat({ setLeaving, router }: OnboardingState) {
   setLeaving(true);
   window.setTimeout(() => router.push("/chat"), 900);
-}
-
-/** 加入活动只能由本人点（这里就是那一下） */
-async function join(current: OnboardingState, target: PublicEvent | null = current.invite) {
-  const { setJoining, setNotice, setJoinState, onboardingComplete, setStep } = current;
-  if (!target) return;
-  setJoining(true);
-  setNotice("");
-  try {
-    const { state } = await api<{ state: MemberState }>(`/invites/${target.code}/join`, "POST");
-    setJoinState(state);
-    if (state === "pending") setNotice("申请已提交，主办方通过后就能看到全场。先介绍一下自己吧。");
-    if (onboardingComplete) enterChat(current);
-    else setStep((value) => value + 1);
-  } catch (error) {
-    setNotice(errorText(error));
-  } finally {
-    setJoining(false);
-  }
-}
-
-/** 第一次来的人在最后一屏点“完成”时注册；带着邀请码的同时入场（这一下是本人点的） */
-async function register({
-  pending,
-  setBusy,
-  setNotice,
-  name,
-  invite,
-}: OnboardingState): Promise<boolean> {
-  if (!pending) return false;
-  setBusy(true);
-  setNotice("");
-  try {
-    const done = await api<Registered>("/auth/register", "POST", {
-      display_name: name.trim(),
-      privacy_version: pending.policy_versions.privacy,
-      terms_version: pending.policy_versions.terms,
-      ...(invite && !invite.full ? { invite_code: invite.code } : {}),
-    });
-    if (done.invite && "error" in done.invite)
-      setNotice(`注册好了，不过没能加入活动：${done.invite.error.message}`);
-    return true;
-  } catch (error) {
-    if (error instanceof ApiFailure && error.code === "unauthorized") {
-      setNotice("登录已经过期了，重新登录一下就能接着填");
-      window.setTimeout(() => goLogin(`/start${window.location.search}`), 1600);
-    } else setNotice(errorText(error));
-    return false;
-  } finally {
-    setBusy(false);
-  }
-}
-
-/** 邀请码这一步：留空就跳过；有码先查是哪场活动，已登录的人点这一下就是本人加入 */
-async function checkCode(current: OnboardingState) {
-  const { codeText, setStep, setJoining, setNotice, setInvite, setJoinState, signedIn } = current;
-  const code = codeText.trim().toUpperCase();
-  if (!code) return setStep((value) => value + 1);
-  setJoining(true);
-  setNotice("");
-  try {
-    const event = await api<PublicEvent>(`/invites/${encodeURIComponent(code)}`);
-    setInvite(event);
-    setJoinState(event.viewer?.state ?? null);
-    const already =
-      event.viewer?.role === "organizer" ||
-      event.viewer?.state === "active" ||
-      event.viewer?.state === "pending";
-    if (signedIn && !already && !event.full) return void (await join(current, event));
-    if (event.full && !already) setNotice("这场活动名额满了，先介绍自己，之后可以联系主办方");
-    setStep((value) => value + 1);
-  } catch {
-    setNotice("没找到这个邀请码，看看有没有输错");
-  } finally {
-    setJoining(false);
-  }
 }
 
 function materialEntries({ materials }: OnboardingState) {
@@ -156,51 +77,20 @@ async function finish(current: OnboardingState) {
   } else enterChat(current);
 }
 
-function checkContacts(current: OnboardingState, confirmedNoContact: boolean) {
-  const { contacts, hasAnyContact, noContactOk, setNotice, setAskNoContact } = current;
-  const problem = contactProblem(contacts);
-  if (problem) {
-    setNotice(problem);
-    return false;
-  }
-  if (!hasAnyContact && !noContactOk && !confirmedNoContact) {
-    setAskNoContact(true);
-    return false;
-  }
-  return true;
-}
-
 export function nextStep(current: OnboardingState) {
-  return async function next(event?: FormEvent, confirmedNoContact = false) {
-    const {
-      finished,
-      leaving,
-      locked,
-      setNotice,
-      key,
-      needLogin,
-      onboardingComplete,
-      hasInviteCode,
-      mustJoin,
-      step,
-      lastStep,
-      setStep,
-      registering,
-    } = current;
+  return function next(event?: FormEvent) {
+    const { finished, leaving, locked, ready, setNotice, key, needLogin, step, lastStep, setStep } =
+      current;
     event?.preventDefault();
     if (finished && !leaving) return enterChat(current);
-    if (locked) return;
+    if (locked || !ready) return;
     setNotice("");
-    if (key === "welcome" && needLogin) return goLogin(`/start${window.location.search}`);
-    if (key === "welcome" && onboardingComplete && hasInviteCode) {
-      if (mustJoin) return void join(current);
-      return enterChat(current);
+    if (key === "welcome" && needLogin) return goLogin();
+    if (key === "contacts") {
+      const problem = contactProblem(current.contacts);
+      if (problem) return setNotice(problem);
     }
-    if (key === "welcome" && mustJoin) return void join(current);
-    if (key === "invite") return void checkCode(current);
-    if (key === "contacts" && !checkContacts(current, confirmedNoContact)) return;
     if (step < lastStep) return setStep(step + 1);
-    if (registering && !(await register(current))) return;
     void finish(current);
   };
 }
