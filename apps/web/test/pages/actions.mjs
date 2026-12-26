@@ -1,0 +1,152 @@
+import { eventId, activityId } from "./fixtures.mjs";
+import assert from "node:assert/strict";
+
+const action = (page, name) => page.getByRole("button", { name, exact: true }).first();
+const says = async (page, text) =>
+  page.getByText(text, { exact: false }).first().waitFor({ state: "visible" });
+
+async function register({ page, calls }) {
+  const next = action(page, "下一步");
+  assert(await next.isDisabled());
+  await page.getByPlaceholder("名字或昵称").fill("林禾");
+  await next.click();
+  await action(page, "先跳过").click();
+  const finish = action(page, "完成注册");
+  await finish.waitFor();
+  assert(await finish.isDisabled());
+  const agreements = page.locator('input[type="checkbox"]');
+  await agreements.nth(1).waitFor({ state: "attached" });
+  for (let i = 0; i < 2; i++) await agreements.nth(i).check({ force: true });
+  await finish.click();
+  await page.waitForURL("**/events");
+  assert.equal(JSON.parse(calls.find((c) => c.key === "/auth/register").body).display_name, "林禾");
+}
+async function join({ page, calls }) {
+  await action(page, "立即报名").click();
+  await says(page, "提交后需要主办方通过");
+  assert(!calls.some((c) => c.key.endsWith("/join")));
+  await action(page, "确认报名").click();
+  await says(page, "申请已提交");
+  assert.equal(calls.filter((c) => c.key.endsWith("/join") && c.verb === "POST").length, 1);
+  await action(page, "关闭").click();
+  await says(page, "等待主办方通过");
+}
+async function create({ page, calls }) {
+  await page.getByPlaceholder("例如：智能硬件黑客松").fill("河岸创作夜");
+  await action(page, "保存草稿").click();
+  await page.waitForURL(`**/organizer/${eventId}`);
+  const save = calls.find((c) => c.key === "/events" && c.verb === "POST");
+  assert(save?.body.includes("河岸创作夜"));
+}
+async function sendMessage({ page, calls }, module) {
+  const field = page.locator('textarea:visible, [aria-label="输入框"]:visible').first();
+  const count = calls.filter((c) => c.key.endsWith("/turns")).length;
+  await field.fill("一起画一张地图");
+  await action(page, "发送").click();
+  await page.waitForFunction(
+    (n) => document.body.innerText.split("你做过的地图").length > n + 1,
+    count,
+  );
+  const sends = calls.filter((c) => c.key.endsWith("/turns"));
+  assert.equal(sends.length, count + 1);
+  const last = JSON.parse(sends.at(-1).body);
+  assert.equal(last.module, module);
+  assert.equal(last.text, "一起画一张地图");
+}
+async function openLogin({ page, calls }) {
+  await page.goto("http://127.0.0.1:14772/login?return_to=%2Fevents", { waitUntil: "commit" });
+  await page.waitForURL("**/api/auth/login?**");
+  assert.equal(calls.at(-1).query, "?return_to=%2Fevents");
+}
+async function forward({ page, resume }) {
+  resume();
+  await page.waitForURL("**/chat");
+  await says(page, "聊出我的画像");
+}
+async function inviteLookup({ page }) {
+  await page.getByLabel("邀请码", { exact: true }).fill("MAP234");
+  await action(page, "查看").click();
+  await page.waitForURL("**/e/MAP234");
+}
+async function inspectEvent({ page }) {
+  await says(page, "体验者19");
+  await page.getByRole("button", { name: "分享海报" }).first().click();
+  await page.locator("dialog[open]").first().waitFor();
+  await page.keyboard.press("Escape");
+}
+async function screen({ page }) {
+  await page.locator(".act-screen svg").waitFor();
+  await says(page, "1 / 18");
+  await page.getByText("返回管理页").click();
+  await page.waitForURL(`**/organizer/${eventId}`);
+}
+async function scan({ page, calls }) {
+  const act = calls.find((c) => c.key.endsWith("/actions"));
+  assert.equal(act.verb, "POST");
+  assert.equal(JSON.parse(act.body).input.token, "entry");
+  await page.getByText("进入活动主页").click();
+  await page.waitForURL("**/e/MAP234");
+}
+async function inbox({ page }) {
+  await page.getByText("发出的", { exact: true }).first().click();
+  await says(page, "还没有发出介绍请求");
+  await page
+    .getByRole("button", { name: /收到的/ })
+    .first()
+    .click();
+  await says(page, "一起画路线图吗");
+}
+async function home({ page }) {
+  const link = page.locator("a[href='/go']:visible").first();
+  await link.click();
+  await page.waitForURL("**/chat");
+}
+async function personal({ page }) {
+  await action(page, "编辑资料").click();
+  await page.locator("input:visible").first().waitFor();
+}
+async function published({ page }) {
+  await says(page, "用地图记录街巷");
+  await page.getByText("制作我的画像").click();
+  await page.waitForURL("**/start");
+}
+async function readPolicy({ page }) {
+  const end = page.locator("article h2").last();
+  await end.scrollIntoViewIfNeeded();
+  assert((await page.locator("article h2").count()) >= 5);
+}
+async function terms({ page }) {
+  await page.locator('a[href="/privacy"]').first().click();
+  await page.waitForURL("**/privacy");
+}
+async function start({ page }) {
+  await action(page, "开始").click();
+  await page.waitForFunction(() => !document.body.innerText.includes("欢迎来到交集"));
+}
+
+export const cases = [
+  ["home", "/", "跳到正文", home],
+  ["terms", "/terms", "交集服务条款", terms],
+  ["privacy", "/privacy", "交集隐私政策", readPolicy],
+  ["login", "/login?return_to=%2Fevents", "正在前往交集登录", openLogin, "login"],
+  ["register", "/register", "大家怎么称呼你", register],
+  ["go", "/go", "正在进入", forward, "/account/me"],
+  ["start", "/start", "欢迎来到交集", start],
+  ["events", "/events", "有邀请码", inviteLookup],
+  ["invite", "/e/MAP234", "河岸创作夜", join],
+  ["host", "/organizer/new", "直接填表", (t) => sendMessage(t, "event")],
+  ["form", "/organizer/new/form", "保存草稿", create],
+  ["manage", `/organizer/${eventId}`, "分享海报", inspectEvent],
+  ["gate", `/organizer/${eventId}/checkin/${activityId}`, "东门签到", screen],
+  [
+    "scan",
+    `/checkin?event=${eventId}&activity=${activityId}&t=entry&code=MAP234`,
+    "签到成功",
+    scan,
+  ],
+  ["chat", "/chat", "先聊聊你做过的地图", (t) => sendMessage(t, "profile")],
+  ["find", "/find", "帮我找人", (t) => sendMessage(t, "people")],
+  ["inbox", "/inbox", "一起画路线图吗", inbox],
+  ["me", "/me", "主页未发布", personal],
+  ["published", "/p/shiori", "知遥", published],
+];

@@ -5,6 +5,12 @@
 - 产品方最近一次答复原话（2026-12-26，经对话转达并在 Codex 提问中明确）：“停点 1 通过”。“不要任何年龄逻辑”。“AI测试用deepseek”。付费总上限为“总计最多 20 元人民币”。
 - 当前范围见 [KICKOFF](../KICKOFF.md) 第 6 节、[开发步骤](product/plan.md)和 [D74](design/10-decisions.md)。停点 1 已通过。2A 保持旧行为，2B 执行新行为。DeepSeek 验证用虚构资料，实际验证前仍按要求通过 Codex 提问。
 
+## 2026-12-26 · A1 · 固定 19 页操作、异常与画面 · `codex/p2-web-baseline`
+
+- [运行方法](../apps/web/test/pages/README.md)和[改动对照](phase-2/refactor.md)。仅用本机虚构接口，截图留在仓库外。旧版真实登录提供方、消息发送、模型和设备未在此项验证。
+- `node apps/web/test/pages/run.mjs` 先 record 再 compare，390 和 1440 两尺寸均跑完，38/38 记录、38/38 对比通过。对照中曾发现动效和海报未就绪，已固定时刻、等待就绪后重新完整录制和对比。`node apps/web/test/pages/errors.mjs` 22/22，`node --import tsx apps/web/test/pages/schemas.mjs` 9/9，ESLint 通过。
+- A2 前已单跑 13 个可直接归属的文件，68/68 通过。下一步按用例名和结果复核迁移。
+
 ## 2026-12-26 · 记录通过及阶段 2 起点 · `codex/p2-approval`
 
 - 产品方在对话中回复“通过”，并明确“停点 1 通过”。[原请求 #54](https://github.com/TiMoNavi/jiaoji/pull/54) 尚未合进主干，从已通过的 `codex/phase-1`（`e36b0c4`）建立 `codex/phase-2`。未操作主干或他人分支。第一阶段的批复和试走结果在下方保留。
