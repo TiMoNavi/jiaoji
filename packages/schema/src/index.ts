@@ -19,6 +19,7 @@ export * from "./exposure";
 export * from "./phase-guide";
 export * from "./event-phases";
 export * from "./activity";
+export * from "./activity-feedback";
 export * from "./files";
 export * from "./roster";
 export * from "./registration-form";
