@@ -1,0 +1,122 @@
+import type { SignupRuntime } from "./runtime";
+import { countsOf, memberRow, present, standingRow } from "./members";
+import { eventMembers } from "../db";
+import { and, eq, inArray } from "drizzle-orm";
+import type { EventRole } from "@jiaoji/schema";
+import { eventRoleOf, memberCan } from "@jiaoji/policy";
+
+export async function membership(runtime: SignupRuntime, eventId: string, userId: string) {
+  const { db } = runtime;
+
+  const row = await memberRow(db, eventId, userId);
+  return row ? present(row) : null;
+}
+
+export async function memberships(runtime: SignupRuntime, userId: string) {
+  const { db } = runtime;
+
+  const rows = await db.select().from(eventMembers).where(eq(eventMembers.userId, userId));
+  return rows.map(present);
+}
+
+export async function roles(runtime: SignupRuntime, eventId: string, ids: string[]) {
+  const { db } = runtime;
+
+  if (!ids.length) return [];
+  const rows = await db
+    .select({ id: eventMembers.userId, role: eventMembers.role })
+    .from(eventMembers)
+    .where(and(eq(eventMembers.eventId, eventId), inArray(eventMembers.userId, ids)));
+  return rows.map((row) => ({ id: row.id, role: row.role as EventRole }));
+}
+
+export async function counts(runtime: SignupRuntime, eventIds: string[]) {
+  const { db } = runtime;
+
+  const counts = await countsOf(db, eventIds);
+  return [...counts].map(([event_id, count]) => ({ event_id, ...count }));
+}
+
+export async function organizers(runtime: SignupRuntime, eventId: string) {
+  const { db } = runtime;
+
+  const rows = await db
+    .select({ userId: eventMembers.userId })
+    .from(eventMembers)
+    .where(and(eq(eventMembers.eventId, eventId), eq(eventMembers.role, "organizer")));
+  return rows.map((row) => row.userId);
+}
+
+export async function found(runtime: SignupRuntime, eventId: string, userId: string) {
+  const { db, clock } = runtime;
+
+  await db
+    .insert(eventMembers)
+    .values({ eventId, userId, role: "organizer", state: "active", joinedAt: clock() })
+    .onConflictDoNothing();
+}
+
+export async function drop(runtime: SignupRuntime, eventId: string) {
+  const { db } = runtime;
+
+  await db.delete(eventMembers).where(eq(eventMembers.eventId, eventId));
+}
+
+export async function sharedEvent(
+  runtime: SignupRuntime,
+  a: string,
+  b: string,
+): Promise<string | null> {
+  const { db } = runtime;
+
+  const mine = await db
+    .select({ id: eventMembers.eventId })
+    .from(eventMembers)
+    .where(and(eq(eventMembers.userId, a), eq(eventMembers.state, "active")));
+  if (!mine.length) return null;
+  const [hit] = await db
+    .select({ id: eventMembers.eventId })
+    .from(eventMembers)
+    .where(
+      and(
+        eq(eventMembers.userId, b),
+        eq(eventMembers.state, "active"),
+        inArray(
+          eventMembers.eventId,
+          mine.map((row) => row.id),
+        ),
+      ),
+    )
+    .limit(1);
+  return hit?.id ?? null;
+}
+
+export async function role(
+  runtime: SignupRuntime,
+  eventId: string,
+  userId: string,
+): Promise<EventRole | null> {
+  const row = await standingRow(runtime, eventId, userId);
+  if (!row) return null;
+  return row.role === "organizer" ? "organizer" : eventRoleOf(row);
+}
+
+export async function standing(runtime: SignupRuntime, eventId: string, userId: string) {
+  const row = await standingRow(runtime, eventId, userId);
+  if (!row) return null;
+  return {
+    role: eventRoleOf(row),
+    participant: row.role === "member",
+    onsite: memberCan(row, "onsite"),
+  };
+}
+
+export async function roster(runtime: SignupRuntime, eventId: string) {
+  const { db } = runtime;
+
+  const rows = await db
+    .select({ id: eventMembers.userId, role: eventMembers.role })
+    .from(eventMembers)
+    .where(and(eq(eventMembers.eventId, eventId), eq(eventMembers.state, "active")));
+  return rows.map((row) => ({ id: row.id, role: row.role as EventRole }));
+}
