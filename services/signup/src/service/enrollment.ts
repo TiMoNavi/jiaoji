@@ -117,7 +117,7 @@ export async function leave(runtime: SignupRuntime, userId: string, eventId: str
     if (member.state === "left" || member.state === "removed") return;
     await tx
       .update(eventMembers)
-      .set({ state: "left", duties: [] })
+      .set({ state: "left", duties: [], admissionId: sql`gen_random_uuid()` })
       .where(and(eq(eventMembers.eventId, eventId), eq(eventMembers.userId, userId)));
     await announce(tx, eventId, userId, "left");
   });
