@@ -200,6 +200,8 @@ export interface TeamApplication {
 }
 
 export interface TeamView {
+  /** 被撤下的招募仅向队员留退出入口。不得展示或编辑原文，也不能再申请、审批。 */
+  hidden?: boolean;
   id: string;
   name: string;
   recruiting: string;

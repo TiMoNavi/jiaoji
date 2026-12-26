@@ -163,7 +163,7 @@ export const team: ActivityModule<TeamConfig, State> = {
       roles: everyone,
       async apply(context, { team_id }: z.infer<typeof byTeam>) {
         const state = await current(context);
-        const target = get(state, team_id);
+        const target = get(state, team_id, context.actor.userId);
         if (!target.members.includes(context.actor.userId)) return context.state;
         return put(state, team_id, without(target, context.actor.userId));
       },
@@ -204,12 +204,14 @@ export const team: ActivityModule<TeamConfig, State> = {
   view: teamView,
   provide: {
     async teams({ state, members, admissions }) {
-      return Object.entries(active(state, await members(), admissions).teams).map(([id, t]) => ({
-        id,
-        name: t.name,
-        leader: t.leader,
-        members: t.members,
-      }));
+      return Object.entries(active(state, await members(), admissions).teams)
+        .filter(([, team]) => !team.hidden)
+        .map(([id, t]) => ({
+          id,
+          name: t.name,
+          leader: t.leader,
+          members: t.members,
+        }));
     },
   },
   forget(state, userId) {

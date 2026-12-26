@@ -20,7 +20,7 @@ interface Entry {
   updated_at: string;
 }
 
-interface State {
+export interface BoardState {
   entries: Record<string, Entry>;
 }
 
@@ -33,7 +33,7 @@ const submit = z.object({
 const remove = z.object({ entry_id: Uuid });
 
 /** 项目里还有人在场才展示和参赛；全员退出或被移出的先收起来，放回来就恢复 */
-function shown(state: State, present: ReadonlyMap<string, unknown>) {
+export function shown(state: BoardState, present: ReadonlyMap<string, unknown>) {
   return Object.entries(state.entries).flatMap(([id, entry]) => {
     const staying = entry.members.filter((userId) => present.has(userId));
     if (!staying.length) return [];
@@ -46,7 +46,7 @@ function shown(state: State, present: ReadonlyMap<string, unknown>) {
 const owns = (entry: Entry, userId: string, teamId: string | undefined) =>
   entry.team_id ? entry.team_id === teamId : entry.owner === userId;
 
-export const board: ActivityModule<BoardConfig, State> = {
+export const board: ActivityModule<BoardConfig, BoardState> = {
   kind: "board",
   version: 1,
   title: "项目看板",
@@ -60,11 +60,12 @@ export const board: ActivityModule<BoardConfig, State> = {
     async entries({ state, members }) {
       return shown(state, await members())
         .sort(([, a], [, b]) => a.title.localeCompare(b.title, "zh-CN"))
-        .map(([id, { title, summary, team_name, owner, members }]) => ({
+        .map(([id, { title, summary, team_name, team_id, owner, members }]) => ({
           id,
           title,
           summary,
           team_name,
+          team_id: team_name ? team_id : null,
           owner,
           members,
         }));
@@ -144,7 +145,7 @@ export const board: ActivityModule<BoardConfig, State> = {
           summary: entry.summary,
           url: entry.url,
           by: entry.team_name ?? cards.get(entry.owner) ?? "已注销",
-          team_id: entry.team_id,
+          team_id: entry.team_name ? entry.team_id : null,
           members: entry.members.map((userId) => ({
             user_id: userId,
             display_name: cards.get(userId) ?? "已注销",
@@ -165,7 +166,7 @@ export const board: ActivityModule<BoardConfig, State> = {
     return { writable, team_name: entry.team_name };
   },
   forget(state, userId) {
-    const entries: State["entries"] = {};
+    const entries: BoardState["entries"] = {};
     for (const [id, entry] of Object.entries(state.entries)) {
       const members = entry.members.filter((member) => member !== userId);
       if (!members.length) continue;

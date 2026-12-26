@@ -1,6 +1,7 @@
 /** activity 服务自己的表。改完跑 `pnpm db:generate activity` 生成本服务的迁移。 */
 import {
   boolean,
+  check,
   index,
   integer,
   jsonb,
@@ -8,8 +9,11 @@ import {
   text,
   timestamp,
   unique,
+  uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
+import type { ContentReportReason, ContentReportStatus } from "@jiaoji/schema";
 
 /** 本服务的 Postgres schema；数据库账号只能碰它和 shared */
 export const activitySchema = pgSchema("activity");
@@ -51,4 +55,39 @@ export const activityActions = activitySchema.table(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [unique("activity_actions_request").on(t.activityId, t.actorId, t.requestId)],
+);
+
+/** 不复制被举报的内容。撤下直接改变板块状态，不依赖举报人是否保留账号。 */
+export const contentReports = activitySchema.table(
+  "content_reports",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    eventId: uuid("event_id").notNull(),
+    activityId: uuid("activity_id").notNull(),
+    targetId: uuid("target_id").notNull(),
+    targetKind: text("target_kind").$type<"team" | "project">().notNull(),
+    reason: text("reason").$type<ContentReportReason>().notNull(),
+    reporterId: uuid("reporter_id").notNull(),
+    requestId: uuid("request_id").notNull(),
+    status: text("status").$type<ContentReportStatus>().notNull().default("pending"),
+    version: integer("version").notNull().default(1),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+    resolvedBy: uuid("resolved_by"),
+    decisionId: uuid("decision_id"),
+  },
+  (t) => [
+    unique("report_submission").on(t.eventId, t.reporterId, t.requestId),
+    unique("report_resolution").on(t.eventId, t.resolvedBy, t.decisionId),
+    uniqueIndex("one_outstanding_report")
+      .on(t.eventId, t.activityId, t.targetId, t.reporterId)
+      .where(sql`${t.status} = 'pending'`),
+    index("reports_by_event").on(t.eventId, t.createdAt, t.id),
+    index("reports_by_reporter").on(t.reporterId, t.eventId, t.createdAt, t.id),
+    check("report_kind", sql`${t.targetKind} IN ('team','project')`),
+    check(
+      "report_status",
+      sql`(${t.status} = 'pending' AND ${t.resolvedAt} IS NULL AND ${t.version} = 1) OR (${t.status} IN ('kept','hidden') AND ${t.resolvedAt} IS NOT NULL AND ${t.version} = 2)`,
+    ),
+  ],
 );

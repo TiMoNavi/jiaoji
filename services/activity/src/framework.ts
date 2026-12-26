@@ -51,6 +51,8 @@ export interface Resources {
 }
 
 export interface EntryResource {
+  /** 公布成绩时保留来源，以便队名撤下后清除快照中的署名。 */
+  team_id?: string | null;
   id: string;
   title: string;
   summary: string;

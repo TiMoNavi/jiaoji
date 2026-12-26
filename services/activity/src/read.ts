@@ -10,9 +10,10 @@ import { activities } from "./db";
 import type { ActivitySignups } from "./service";
 import type { Resources } from "./framework";
 import { MODULES } from "./registry";
+import { active, type State } from "./team/state";
 
 /** 本场某几类板块提供的内容；没开这类板块时返回 null */
-async function collect<Name extends "attendees" | "teams" | "entries">(
+async function collect<Name extends "attendees" | "entries">(
   db: Pick<Db, "select">,
   eventId: string,
   name: Name,
@@ -51,6 +52,23 @@ async function collect<Name extends "attendees" | "teams" | "entries">(
   return given.flat() as Resources[Name];
 }
 
+/** 撤下的招募不再对外提供，原队员退出前仍然有队伍。 */
+async function unassigned(db: Pick<Db, "select">, eventId: string, members: Snapshot["members"]) {
+  const rows = await db
+    .select({ state: activities.state })
+    .from(activities)
+    .where(and(eq(activities.eventId, eventId), eq(activities.kind, "team")));
+  if (!rows.length) return null;
+  const taken = new Set<string>();
+  for (const row of rows) {
+    const { teams } = active(row.state as State, members.roles, members.admissions);
+    for (const team of Object.values(teams)) {
+      for (const id of team.members) taken.add(id);
+    }
+  }
+  return [...members.roles.keys()].filter((id) => !taken.has(id));
+}
+
 export function createActivityReader(
   db: Pick<Db, "select">,
   signups: Pick<ActivitySignups, "roster">,
@@ -63,10 +81,7 @@ export function createActivityReader(
         const present = await collect(db, eventId, "attendees", members);
         return present && [...new Set(present)].filter((id) => members.roles.has(id));
       }
-      const teams = await collect(db, eventId, "teams", members);
-      if (!teams) return null;
-      const taken = new Set(teams.flatMap((team) => team.members));
-      return [...members.roles.keys()].filter((id) => !taken.has(id));
+      return unassigned(db, eventId, members);
     },
 
     /** 本场项目看板上的项目 */

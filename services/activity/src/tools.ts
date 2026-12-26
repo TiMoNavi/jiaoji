@@ -85,7 +85,7 @@ function limited<T>(items: T[], opened: boolean, title: string) {
 function personTeams(id: string, of: Board["of"], isIn: (list: Person[]) => boolean) {
   return of("team").flatMap(({ config, data }) =>
     data.teams
-      .filter((team) => isIn(team.members))
+      .filter((team) => !team.hidden && isIn(team.members))
       .map((team) => ({
         name: team.name,
         recruiting: team.recruiting,
@@ -134,21 +134,23 @@ function teamTool({ tool, clock }: ToolContext) {
     const boards = of("team");
     const teams = boards
       .flatMap(({ open, config, data }) =>
-        data.teams.map((team) => ({
-          id: team.id,
-          name: team.name,
-          recruiting: team.recruiting,
-          members: people(team.members),
-          max_size: config.max_size,
-          closes_at: config.closes_at,
-          joinable:
-            open &&
-            !passed(config.closes_at, now) &&
-            data.my_team_id !== team.id &&
-            team.members.length < config.max_size,
-          mine: data.my_team_id === team.id,
-          applied: data.applied.includes(team.id),
-        })),
+        data.teams
+          .filter((team) => !team.hidden)
+          .map((team) => ({
+            id: team.id,
+            name: team.name,
+            recruiting: team.recruiting,
+            members: people(team.members),
+            max_size: config.max_size,
+            closes_at: config.closes_at,
+            joinable:
+              open &&
+              !passed(config.closes_at, now) &&
+              data.my_team_id !== team.id &&
+              team.members.length < config.max_size,
+            mine: data.my_team_id === team.id,
+            applied: data.applied.includes(team.id),
+          })),
       )
       .filter((team) => (!joinable || team.joinable) && matches(text, team.name, team.recruiting));
     const { items, note } = limited(teams, boards.length > 0, "组队");
@@ -236,7 +238,7 @@ function mineTool({ tool }: ToolContext) {
     ),
     teams: of("team").flatMap(({ config, data }) =>
       data.teams
-        .filter((team) => team.id === data.my_team_id)
+        .filter((team) => !team.hidden && team.id === data.my_team_id)
         .map((team) => ({
           name: team.name,
           recruiting: team.recruiting,
@@ -245,7 +247,9 @@ function mineTool({ tool }: ToolContext) {
         })),
     ),
     applied_teams: of("team").flatMap(({ data }) =>
-      data.teams.filter((team) => data.applied.includes(team.id)).map((team) => team.name),
+      data.teams
+        .filter((team) => !team.hidden && data.applied.includes(team.id))
+        .map((team) => team.name),
     ),
     projects: of("board").flatMap(({ data }) =>
       data.entries.filter((entry) => entry.mine).map(({ title, summary }) => ({ title, summary })),

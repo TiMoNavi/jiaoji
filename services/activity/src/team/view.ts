@@ -13,19 +13,20 @@ function teamCard(
   const { actor, config } = context;
   const mine = team.applications?.[actor.userId];
   const remaining = Math.max(0, config.max_size - team.members.length);
-  const recruiting = context.open && !ended(context) && remaining > 0;
+  const recruiting = !team.hidden && context.open && !ended(context) && remaining > 0;
   const details = recruiting || team.members.includes(actor.userId) || actor.role === "organizer";
   return {
     id,
-    name: team.name,
-    recruiting: details ? team.recruiting : "",
-    gaps: details ? (team.gaps ?? []) : [],
-    remaining,
+    ...(team.hidden ? { hidden: true } : {}),
+    name: team.hidden ? "已撤下队伍" : team.name,
+    recruiting: !team.hidden && details ? team.recruiting : "",
+    gaps: !team.hidden && details ? (team.gaps ?? []) : [],
+    remaining: team.hidden ? 0 : remaining,
     recruitment_open: recruiting,
     leader_id: team.leader,
     members: team.members.map(person),
-    ...(mine ? { my_application: { id: mine.id, status: mine.status } } : {}),
-    ...(canReview(team, actor)
+    ...(!team.hidden && mine ? { my_application: { id: mine.id, status: mine.status } } : {}),
+    ...(!team.hidden && canReview(team, actor)
       ? {
           applicants: Object.entries(team.applicants).map(([userId, note]) => ({
             ...person(userId),
@@ -41,7 +42,12 @@ function teamCard(
 
 export async function teamView(context: Context): Promise<TeamData> {
   const { actor, state, members, names, admissions } = context;
-  const { teams } = active(state, await members(), admissions);
+  const all = active(state, await members(), admissions);
+  const teams = Object.fromEntries(
+    Object.entries(all.teams).filter(
+      ([, team]) => !team.hidden || team.members.includes(actor.userId),
+    ),
+  );
   const ids = Object.values(teams).flatMap((team) =>
     canReview(team, actor) ? [...team.members, ...Object.keys(team.applicants)] : team.members,
   );

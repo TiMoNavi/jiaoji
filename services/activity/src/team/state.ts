@@ -3,6 +3,7 @@ import { AppError } from "@jiaoji/server";
 import type { ModuleContext } from "../framework";
 
 export interface Team {
+  hidden?: boolean;
   name: string;
   recruiting: string;
   gaps?: string[];
@@ -23,9 +24,10 @@ export type Context = ModuleContext<TeamConfig, State>;
 export const teamOf = (state: State, userId: string) =>
   Object.entries(state.teams).find(([, team]) => team.members.includes(userId))?.[0] ?? null;
 
-export function get(state: State, id: string) {
+export function get(state: State, id: string, leavingUser?: string) {
   const team = Object.hasOwn(state.teams, id) ? state.teams[id] : undefined;
-  if (!team) throw new AppError("not_found", "这支队伍已经不在了");
+  if (!team || (team.hidden && (!leavingUser || !team.members.includes(leavingUser))))
+    throw new AppError("not_found", "这支队伍已经不在了");
   return team;
 }
 

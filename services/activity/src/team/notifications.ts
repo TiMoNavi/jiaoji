@@ -41,6 +41,6 @@ export async function canOpenTeamNotification(
     );
   return rows.some((row) => {
     const { teams } = active(row.state as State, roles, admissions);
-    return Object.values(teams).some((team) => visible(team, input));
+    return Object.values(teams).some((team) => !team.hidden && visible(team, input));
   });
 }
