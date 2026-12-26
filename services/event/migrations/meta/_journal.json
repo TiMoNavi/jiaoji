@@ -43,6 +43,13 @@
       "when": 1798309494701,
       "tag": "0005_phase_clock",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798310444894,
+      "tag": "0006_issued_invite_codes",
+      "breakpoints": true
     }
   ]
 }

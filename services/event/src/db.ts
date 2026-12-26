@@ -69,6 +69,11 @@ export const events = eventSchema.table(
   ],
 );
 
+/** 换码后旧链接不能指向别场。只留已用的码，不关联用户或活动。 */
+export const issuedInviteCodes = eventSchema.table("issued_invite_codes", {
+  code: text("code").primaryKey(),
+});
+
 /** 活动档案，按版本保存 */
 export const eventProfiles = eventSchema.table(
   "event_profiles",
