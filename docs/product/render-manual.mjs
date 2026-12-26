@@ -1,19 +1,21 @@
-"use strict";
-
-// 只为可双击打开的阶段 1 线框生成快照。运行 node docs/product/render-manual.cjs。
+// 只为可双击打开的阶段 1 线框生成快照。运行 node --import tsx docs/product/render-manual.mjs。
 // 不读个人资料。原模板的结构、图标和网格来自 AmberPage，页面样式直接引用原文件。
-const {join}=require("node:path");
-const fs=require("node:fs");
-const repo=join(__dirname,"../..");
-require("tsx/cjs");
-globalThis.React=require(require.resolve("react",{paths:[join(repo,"packages/blocks")]}));
-const {createElement}=globalThis.React;
-const {renderToStaticMarkup}=require(require.resolve("react-dom/server",{paths:[join(repo,"apps/web")]}));
-const {AmberPage}=require(join(repo,"packages/blocks/src/amber/page.tsx"));
+import fs from "node:fs";
+import {createRequire} from "node:module";
+import {join} from "node:path";
+import {pathToFileURL} from "node:url";
+import {gzipSync} from "node:zlib";
+import {chromium} from "playwright";
+import {AmberPage} from "../../packages/blocks/src/amber/page.tsx";
+
+const repo=join(import.meta.dirname,"../..");
+const out=join(import.meta.dirname,"wireframes");
 const art="../../../apps/web/public/avatars/";
-const {gzipSync}=require("node:zlib");
-const {chromium}=require("playwright");
-const out=join(__dirname,"wireframes");
+const resolve=createRequire(import.meta.url).resolve;
+const moduleAt=(name,dir)=>pathToFileURL(resolve(name,{paths:[join(repo,dir)]})).href;
+globalThis.React=(await import(moduleAt("react","packages/blocks"))).default;
+const {createElement}=globalThis.React;
+const {renderToStaticMarkup}=await import(moduleAt("react-dom/server","apps/web"));
 const data = {
   name:"{{name}}",
   avatarUrls:{rect:art+"default-rect.png",contact:art+"contact-hi.png"},
@@ -78,7 +80,7 @@ async function build() {
     const artFiles={};
     for (const name of ["default-rect.png","contact-hi.png","avatar-1.jpg"]) artFiles[name]=await picture(page,name);
     const result={html:markup(),printCss:sheet(),pictures:artFiles};
-    const banner='"use strict";\n\n// 由 docs/product/render-manual.cjs 生成。含原说明书静态标记、离线印刷样式和原头像的导出副本。\n';
+    const banner='"use strict";\n\n// 由 docs/product/render-manual.mjs 生成。含原说明书静态标记、离线印刷样式和原头像的导出副本。\n';
     fs.writeFileSync(join(out,"manual-snapshot.js"),banner+"globalThis.wireframe.manualSnapshot = "+JSON.stringify(result,null,2)+";\n");
   } finally {
     await browser.close();

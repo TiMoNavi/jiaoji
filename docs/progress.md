@@ -51,6 +51,11 @@
 
 </details>
 
+## 2026-12-26 · 复核说明书生成方式 · `codex/p1-manual-verification`
+
+- `42974ed` 的首次 `pnpm check` 通过排版，生成脚本被 ESLint 报出 8 处不允许的 `require()`。改为 ES 模块，未更改项目规则或安装依赖。
+- `node --import tsx docs/product/render-manual.mjs` 在仓库根目录成功。对比前版输出，说明书结构、打印样式和三份离线图片都相同。`pnpm exec eslint docs/product/render-manual.mjs docs/product/wireframes --max-warnings=0` 通过。下一步重跑完整检查。
+
 ## 2026-12-26 · 个人说明书、默认头像与长图 · `codex/p1-manual-revision`
 
 - 由 [AmberPage](../packages/blocks/src/amber/page.tsx) 渲染静态说明书，直接用原样式和头像。窄屏在原栏目内换行。首页、草稿、发布成功卡、同场主页、访客、分享预览和保存的 PNG 都用了现有图片。用虚构插图试放头像、经历配图、照片墙。支持[独立样张](product/wireframes/index.html#manual/owner)，不改变任何场次的发布资格。
