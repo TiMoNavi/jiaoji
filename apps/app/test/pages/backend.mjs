@@ -50,6 +50,7 @@ async function respond(route, test) {
   }
   if (key === "/events" && req.method() === "POST")
     return route.fulfill({ json: test.data[`/events/${eventId}`] });
+  if (test.withdrawn.has(key)) return route.fulfill({ status: 404, json: unavailable });
   if (test.faults.has(key))
     return route.fulfill({
       status: 503,
@@ -81,6 +82,7 @@ export async function setup(browser, viewport, hold) {
     data: examples(),
     calls: [],
     faults: new Set(),
+    withdrawn: new Set(),
     errors: [],
     missing: new Set(),
   };

@@ -148,6 +148,41 @@ async function reader({ page, data }) {
   }
 }
 
+// 撤回与打开链接同时发生。摘要和正文不在同一时刻返回，不允许拼出旧页。
+async function withdrawal({ page, data, withdrawn, faults }) {
+  const key = "/profiles/shiori";
+  data[key] = {
+    ...data[key],
+    public_page: true,
+    contacts: [{ kind: "wechat_id", label: "联系", value: "demo_contact_001" }],
+  };
+  for (const unavailable of [key + "/page", key]) {
+    withdrawn.add(unavailable);
+    await page.goto(origin + "/p/shiori");
+    await page.getByText("暂时没有可查看的画像").waitFor();
+    assert.doesNotMatch(
+      await page.locator("main").innerText(),
+      /知遥|demo_contact_001|用地图记录街巷|复制链接/,
+    );
+    withdrawn.delete(unavailable);
+  }
+  data[key].published_at = "2027-06-14T07:12:10.000Z";
+  await page.goto(origin + "/p/shiori");
+  await page.getByText("画像刚刚更新", { exact: false }).waitFor();
+  assert.doesNotMatch(
+    await page.locator("main").innerText(),
+    /知遥|用地图记录街巷|demo_contact_001/,
+  );
+  data[key].published_at = date;
+  faults.add(key);
+  await page.goto(origin + "/p/shiori");
+  await page.getByText("模拟服务繁忙", { exact: false }).waitFor();
+  assert.doesNotMatch(await page.locator("main").innerText(), /知遥|用地图记录街巷/);
+  faults.delete(key);
+  await button(page, "重试").click();
+  await page.getByText("用地图记录街巷", { exact: false }).first().waitFor();
+}
+
 const browser = await chromium.launch({
   channel: process.env.CHROME_CHANNEL || "chrome",
   headless: true,
@@ -156,6 +191,8 @@ try {
   for (const width of [1440, 390]) {
     const test = await setup(browser, { width, height: width === 390 ? 844 : 900 });
     try {
+      await withdrawal(test);
+      console.info(width, "withdrawal");
       await publicThenPrivate(test, width);
       console.info(width, "publish");
       await contactOptions(test);
