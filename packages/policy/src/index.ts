@@ -1,5 +1,5 @@
 /**
- * 权限判定（08 第 1、3 节；07 第 1 节；D5）。所有读取都必须经过这里。
+ * 权限判定（08 第 1、3 节；07 第 1 节；D74）。所有读取都必须经过这里。
  *
  * 两条独立的轴：
  * - canSee：人能看到（受众）；
@@ -8,15 +8,13 @@
  *
  * 00 实现了基础规则，21 负责补齐（发布冻结、活动成员校验、RLS 对照等），并扩展权限矩阵测试。
  */
-import type { AgeBand, AiUse, Audience, Fact, ProfileData, Viewer } from "@jiaoji/schema";
+import type { AiUse, Fact, ProfileData, Viewer } from "@jiaoji/schema";
 import { AUDIENCE_RANK, getBlock } from "@jiaoji/schema";
 
 /** 判定所需的事实字段 */
 export type PolicyFact = Pick<Fact, "audience" | "aiUse" | "eventId" | "status">;
 
 export interface ViewContext {
-  /** 画像主人的年龄段：14–17 周岁受众上限为 event（D5） */
-  ownerAgeBand: AgeBand;
   /**
    * 访问者与主人是否同为 viewer.eventId 这场活动的有效成员。
    * 由调用方经 EventRead 校验后传入；未校验时一律视为 false。
@@ -29,7 +27,6 @@ export interface UseContext {
   matchConsent: boolean;
   /** 当前的活动上下文；带活动范围的事实只在这场活动中可用 */
   eventId?: string | null;
-  ownerAgeBand: AgeBand;
 }
 
 /** 访问者身份能看到的最高受众等级 */
@@ -40,12 +37,6 @@ const VIEWER_MAX_RANK: Record<Viewer["kind"], number> = {
   connected: AUDIENCE_RANK.connected,
   owner: AUDIENCE_RANK.owner,
 };
-
-/** 未成年人（14–17）的事实受众最高为 event：public / members 按 event 处理（D5） */
-export function effectiveAudience(audience: Audience, ownerAgeBand: AgeBand): Audience {
-  if (ownerAgeBand !== "adult" && AUDIENCE_RANK[audience] < AUDIENCE_RANK.event) return "event";
-  return audience;
-}
 
 /** 人能看到：页面渲染、分享卡、对其他模块的展示 */
 export function canSee(viewer: Viewer, ctx: ViewContext, fact: PolicyFact): boolean {
@@ -59,7 +50,6 @@ export function canSee(viewer: Viewer, ctx: ViewContext, fact: PolicyFact): bool
     if (VIEWER_MAX_RANK[viewer.kind] < AUDIENCE_RANK.event) return false;
   }
 
-  const audience = effectiveAudience(fact.audience, ctx.ownerAgeBand);
   let maxRank = VIEWER_MAX_RANK[viewer.kind];
   // event 身份必须“通过这场活动的入口访问”并且确实同场，否则降为 member
   if (viewer.kind === "event" && (!viewer.eventId || !ctx.sharedEvent)) {
@@ -67,7 +57,7 @@ export function canSee(viewer: Viewer, ctx: ViewContext, fact: PolicyFact): bool
   }
   // 受众为 event 的全局事实：connected 可以看到（event ⊂ connected）；
   // 但 member 以下、或 event 身份不在活动上下文中，都看不到
-  return AUDIENCE_RANK[audience] <= maxRank;
+  return AUDIENCE_RANK[fact.audience] <= maxRank;
 }
 
 /** AI 能用：build（本人的画像助手）、match_rank、match_cite */
@@ -82,8 +72,6 @@ export function usableFor(purpose: AiUse, fact: PolicyFact, ctx: UseContext): bo
   if (fact.status !== "confirmed") return false;
   // 带活动范围的事实只在该活动中可用
   if (fact.eventId && fact.eventId !== ctx.eventId) return false;
-  // 未成年人只在活动内推荐，不参与跨活动推荐（D5）
-  if (ctx.ownerAgeBand !== "adult" && !ctx.eventId) return false;
   return true;
 }
 
@@ -111,9 +99,12 @@ export function filterProfile(profile: ProfileData, viewer: Viewer, ctx: ViewCon
     .filter((b) => !b.hidden)
     .map((b) => ({ ...b, factIds: b.factIds.filter((id) => ids.has(id)) }))
     .filter((b) => b.factIds.length > 0 || getBlock(b.type)?.cardinality === "none");
+  const displayed = new Set(blocks.flatMap((block) => block.factIds));
   return {
     ...profile,
-    facts: visible,
+    facts: visible
+      .filter((fact) => displayed.has(fact.id))
+      .map((fact) => ({ ...fact, source: { kind: "withheld" } })),
     layout: { ...profile.layout, blocks },
     meta: { ...profile.meta, view: viewer.kind },
   };

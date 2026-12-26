@@ -26,7 +26,7 @@ function members() {
     handle: id === alice ? "lin" : "he",
     displayName: id === alice ? "林墨" : "何研",
     status: "active",
-    ageBand: "unknown",
+
     avatarUpdatedAt: new Date(2000),
   });
   const contacts = createContactModule(db, async (req) => req.headers.get("user"), origin, key, {

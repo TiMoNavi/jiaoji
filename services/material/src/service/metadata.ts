@@ -2,7 +2,7 @@ import { z } from "zod";
 import { eq, ne, or } from "drizzle-orm";
 import { materials } from "../db";
 import type { MaterialOwner, Row } from "./types";
-import { AgeBand, AiUse, MaterialSummary } from "@jiaoji/schema";
+import { AiUse, MaterialSummary } from "@jiaoji/schema";
 import { canSee, usableFor } from "@jiaoji/policy";
 
 export const cacheTime = 24 * 60 * 60 * 1000;
@@ -19,7 +19,6 @@ export const submittedForAI = or(ne(materials.status, "uploaded"), eq(materials.
 
 export function canRead(row: Row, owner: MaterialOwner, ai: boolean) {
   if (row.userId !== owner.userId || row.status === "withdrawn") return false;
-  const ownerAgeBand = AgeBand.parse(owner.ageBand ?? "unknown");
   const policy = {
     audience: row.audience,
     aiUse: z.array(AiUse).parse(row.aiUse),
@@ -27,8 +26,8 @@ export function canRead(row: Row, owner: MaterialOwner, ai: boolean) {
     status: "confirmed" as const,
   };
   return (
-    canSee({ kind: "owner", userId: owner.userId }, { ownerAgeBand, sharedEvent: false }, policy) &&
-    (!ai || usableFor("build", policy, { ownerAgeBand, matchConsent: false }))
+    canSee({ kind: "owner", userId: owner.userId }, { sharedEvent: false }, policy) &&
+    (!ai || usableFor("build", policy, { matchConsent: false }))
   );
 }
 

@@ -15,10 +15,7 @@ const userId = process.env.JIAOJI_AGENT_DEV_USER_ID;
 if (!userId || !process.env.REDIS_URL) throw new Error("缺少实验台环境变量");
 
 const { db } = createDb();
-await db
-  .insert(users)
-  .values({ id: userId, displayName: "实验主办方", ageBand: "adult" })
-  .onConflictDoNothing();
+await db.insert(users).values({ id: userId, displayName: "实验主办方" }).onConflictDoNothing();
 
 const tools = createEventTools(db, createEventService(db));
 const agent = await createAgentRuntime(db, undefined, process.env, tools);

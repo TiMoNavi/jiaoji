@@ -75,8 +75,8 @@ describe("材料路由与工具", () => {
   beforeAll(async () => {
     ({ pg, db: testDb } = await createTestDb());
     await testDb.insert(users).values([
-      { id: owner.userId, displayName: "材料所有者", ageBand: "adult" },
-      { id: other.userId, displayName: "其他人", ageBand: "adult" },
+      { id: owner.userId, displayName: "材料所有者" },
+      { id: other.userId, displayName: "其他人" },
     ]);
     objects.clear();
     service = createMaterialService({

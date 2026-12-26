@@ -59,7 +59,7 @@ describe("活动广场", () => {
 
   async function person(name: string) {
     const id = randomUUID();
-    await db.insert(users).values({ id, displayName: name, ageBand: "adult" });
+    await db.insert(users).values({ id, displayName: name });
     return id;
   }
 

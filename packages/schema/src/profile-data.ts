@@ -9,7 +9,7 @@
 import { z } from "zod";
 import { getBlock } from "./blocks/registry";
 import { ImageRef, IsoDateTime, LayoutScope, LensKind, TemplateId, ViewerKind } from "./common";
-import { Fact } from "./fact";
+import { Fact, SourceRef } from "./fact";
 import { BlockId, FactId, Handle } from "./ids";
 
 export const Theme = z
@@ -74,13 +74,19 @@ export const ProfileMeta = z
   })
   .meta({ id: "ProfileMeta" });
 
+/** 只有读出的主页可以隐去来源。写入事实、画布和 AI 提案仍须满足原始来源契约。 */
+const ProfileFact = Fact.extend({
+  source: z.union([SourceRef, z.object({ kind: z.literal("withheld") })]),
+}).meta({ id: "ProfileFact" });
+type ProfileFact = z.infer<typeof ProfileFact>;
+
 const ProfileDataBase = z.object({
   schemaVersion: z.literal(2),
   owner: ProfileOwner,
   scope: LayoutScope.default("global"),
   lens: LensKind.optional(),
   layout: Layout,
-  facts: z.array(Fact).max(500),
+  facts: z.array(ProfileFact).max(500),
   meta: ProfileMeta.default({}),
 });
 
@@ -89,7 +95,7 @@ type IntegrityContext = {
 };
 type BlockDefinition = NonNullable<ReturnType<typeof getBlock>>;
 
-function checkFact(fact: Fact, index: number, ctx: IntegrityContext) {
+function checkFact(fact: ProfileFact, index: number, ctx: IntegrityContext) {
   const def = getBlock(fact.block);
   if (!def) {
     ctx.addIssue({
@@ -175,7 +181,7 @@ function checkFactCount(
 
 function checkFactReferences(
   node: LayoutNode,
-  facts: ReadonlyMap<string, Fact>,
+  facts: ReadonlyMap<string, ProfileFact>,
   path: PropertyKey[],
   ctx: IntegrityContext,
 ) {
@@ -202,7 +208,7 @@ export function checkProfileIntegrity(
   value: z.infer<typeof ProfileDataBase>,
   ctx: IntegrityContext,
 ): void {
-  const facts = new Map<string, z.infer<typeof Fact>>();
+  const facts = new Map<string, ProfileFact>();
   value.facts.forEach((fact, index) => {
     if (facts.has(fact.id)) {
       ctx.addIssue({

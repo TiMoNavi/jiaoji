@@ -27,9 +27,15 @@ export const PROFILE_INTERNAL = {
     15_000,
   ),
   publishedPage: query(z.object({ user_id: Uuid }), z.object({ page: ProfileData.nullable() })),
-  /** 这批人里发布过画像的 */
-  publishedUserIds: query(z.object({ ids: z.array(Uuid) }), z.object({ ids: z.array(Uuid) })),
-  publishedAt: query(z.object({ user_id: Uuid }), z.object({ at: z.coerce.date().nullable() })),
+  /** 只统计当前仍在发布的版本。场外名单只使用 public_ids。 */
+  publishedUserIds: query(
+    z.object({ ids: z.array(Uuid) }),
+    z.object({ ids: z.array(Uuid), public_ids: z.array(Uuid) }),
+  ),
+  publishedAt: query(
+    z.object({ user_id: Uuid }),
+    z.object({ at: z.coerce.date().nullable(), public_page: z.boolean() }),
+  ),
   /** 本人撤下发布；只给持有本人会话的一方调用 */
   unpublish: method(z.object({ user_id: Uuid }), z.object({})),
 };

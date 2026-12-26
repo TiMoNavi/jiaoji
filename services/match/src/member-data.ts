@@ -5,13 +5,11 @@
  * - 读者必须是本场的有效成员，对方也是；不同场、已退出、被移除的人读不到；
  * - 只用发布时冻结的事实修订（草稿里没发布的内容不进推荐），撤回立即生效；
  * - 事实要同时满足：读者能看到（受众）、允许 AI 引用（match_cite）、对方没有关闭“允许用于推荐”；
- *   14–17 周岁只在本场内被推荐（D5）；
  * - 联系方式不在 facts 里（联系方式面板单独存放），这里也不读 contact_* 表，
  *   并且丢掉 contact 积木的事实，作为双保险。
  */
 import { canCite, filterProfile, usableFor } from "@jiaoji/policy";
 import type {
-  AgeBand,
   ACTIVITY_INTERNAL,
   SIGNUP_INTERNAL,
   IDENTITY_INTERNAL,
@@ -35,13 +33,9 @@ interface Person {
   id: string;
   name: string;
   handle: string | null;
-  ageBand: AgeBand;
   matchConsent: boolean;
   facts: PublishedFact[];
 }
-
-const asAgeBand = (value: string): AgeBand =>
-  value === "under14" || value === "14to17" || value === "adult" ? value : "unknown";
 
 async function activeMembers(
   signups: MatchSources["signups"],
@@ -65,7 +59,6 @@ async function loadPublished(
       id: card.id,
       name: card.displayName,
       handle: card.handle,
-      ageBand: card.ageBand,
     }));
   const granted = new Set((await identity.matchConsented({ ids })).ids);
   const published = new Map(
@@ -78,7 +71,6 @@ async function loadPublished(
       id: person.id,
       name: person.name,
       handle: person.handle,
-      ageBand: asAgeBand(person.ageBand),
       matchConsent: granted.has(person.id),
       facts: items,
     });
@@ -116,8 +108,8 @@ const withProjects = (card: MatchCard, projects: Map<string, CardFact[]>): Match
 /** 对读者可见、允许引用的事实，做成匹配卡 */
 function cardFor(eventId: string, viewerId: string, person: Person): MatchCard {
   const viewer: Viewer = { kind: "event", userId: viewerId, eventId };
-  const view = { ownerAgeBand: person.ageBand, sharedEvent: true };
-  const use = { matchConsent: person.matchConsent, eventId, ownerAgeBand: person.ageBand };
+  const view = { sharedEvent: true };
+  const use = { matchConsent: person.matchConsent, eventId };
   return {
     userId: person.id,
     eventId,
@@ -153,7 +145,7 @@ function readOwnCard(deps: MatchSources): MatchData["ownCard"] {
     if (!(await activeMembers(deps.signups, eventId, viewerId))) return null;
     const person = (await loadPublished(deps, [viewerId])).get(viewerId);
     if (!person) return null;
-    const use = { matchConsent: person.matchConsent, eventId, ownerAgeBand: person.ageBand };
+    const use = { matchConsent: person.matchConsent, eventId };
     const mine = person.facts
       .filter((f) => usableFor("match_rank", f.policy, use))
       .map(({ id, role, block, text }) => ({ id, role, block, text }));
@@ -209,7 +201,7 @@ function memberProfile(deps: MatchSources): MatchData["profile"] {
     const page = filterProfile(
       published,
       { kind: "event", userId: viewerId, eventId },
-      { ownerAgeBand: person.ageBand, sharedEvent: true },
+      { sharedEvent: true },
     );
     const blocks = page.layout.blocks.filter(
       (b) => b.type !== "contact" && (view === "full" || b.type === "about" || b.type === "cover"),

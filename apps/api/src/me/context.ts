@@ -20,13 +20,16 @@ export interface MeServices {
 }
 
 function accountQueries(accounts: MeServices["identity"], profile: MeServices["profiles"]) {
-  // 画像服务连不上时主页照常打开，只是看不到发布时间
-  const publishedAt = (userId: string) =>
+  // 未查到发布状态时，本人仍可维护账号，对其他读者一律不开放。
+  const publication = (userId: string) =>
     profile.publishedAt({ user_id: userId }).then(
-      (result) => result.at,
+      (result) => ({
+        at: result.at,
+        publicPage: Boolean(result.at) && result.public_page === true,
+      }),
       (error: unknown) => {
         console.warn("画像服务不可用", error);
-        return null;
+        return { at: null, publicPage: false };
       },
     );
 
@@ -38,25 +41,29 @@ function accountQueries(accounts: MeServices["identity"], profile: MeServices["p
 
   async function home(userId: string): Promise<MyHome> {
     const user = await account(userId);
-    const published = await publishedAt(userId);
+    const published = await publication(userId);
     return {
       id: user.id,
       handle: user.handle,
       display_name: user.displayName,
-      age_band: user.ageBand as MyHome["age_band"],
       created_at: user.createdAt.toISOString(),
       providers: user.providers,
       has_avatar: Boolean(user.avatarUpdatedAt),
       avatar_version: user.avatarUpdatedAt?.getTime() ?? null,
-      share_path: user.handle ? `/p/${user.handle}` : null,
-      profile_published_at: published?.toISOString() ?? null,
+      public_page: published.publicPage,
+      share_path: published.publicPage && user.handle ? `/p/${user.handle}` : null,
+      profile_published_at: published.at?.toISOString() ?? null,
     };
   }
 
-  return { account, home, publishedAt };
+  return { account, home, publication };
 }
 
-function profileAccess(accounts: MeServices["identity"], signups: MeServices["signups"]) {
+function profileAccess(
+  accounts: MeServices["identity"],
+  signups: MeServices["signups"],
+  publication: ReturnType<typeof accountQueries>["publication"],
+) {
   // 连不上活动服务时按“不同场”处理：只会看得更少，不会多看
   const sharesEvent = async (a: string, b: string) =>
     signups.sharedEvent({ a, b }).then(
@@ -67,12 +74,15 @@ function profileAccess(accounts: MeServices["identity"], signups: MeServices["si
       },
     );
 
-  /** 这位访问者能不能看这个人（头像、主页）。未成年人只对同场活动的人开放（D5） */
-  async function canSee(viewer: string | null, owner: UserCard) {
-    if (viewer === owner.id) return true;
-    if (owner.status !== "active") return false;
-    if (owner.ageBand === "adult") return true;
-    return viewer ? sharesEvent(viewer, owner.id) : false;
+  /** 摘要、头像和联系渠道共用一次发布和同场校验。 */
+  async function access(viewer: string | null, owner: UserCard) {
+    if (owner.status !== "active") return null;
+    const published = await publication(owner.id);
+    if (viewer === owner.id) return { ...published, sameEvent: false, isOwner: true };
+    if (!published.at) return null;
+    const sameEvent = viewer ? await sharesEvent(viewer, owner.id) : false;
+    if (!published.publicPage && !sameEvent) return null;
+    return { ...published, sameEvent, isOwner: false };
   }
 
   async function byHandle(handle: string) {
@@ -82,7 +92,7 @@ function profileAccess(accounts: MeServices["identity"], signups: MeServices["si
     if (!row) throw new AppError("not_found", "没有这个主页");
     return row;
   }
-  return { sharesEvent, canSee, byHandle };
+  return { access, byHandle };
 }
 
 export function createMeContext(
@@ -99,14 +109,16 @@ export function createMeContext(
   async function viewerId(c: Context) {
     return authenticate(c.req.raw);
   }
+  const queries = accountQueries(accounts, profile);
   return {
     accounts,
     book,
     profile,
     clock,
     viewerId,
-    ...accountQueries(accounts, profile),
-    ...profileAccess(accounts, signups),
+    account: queries.account,
+    home: queries.home,
+    ...profileAccess(accounts, signups, queries.publication),
     ...httpGuards(authenticate, origin),
   };
 }

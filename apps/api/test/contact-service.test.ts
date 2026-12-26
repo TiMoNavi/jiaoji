@@ -37,8 +37,8 @@ describe("联系方式服务单独部署", () => {
     [core, own] = await Promise.all([createTestDb(), createTestDb()]);
     for (const { db } of [core, own]) {
       await db.insert(users).values([
-        { id: alice, displayName: "甲", handle: "alice", ageBand: "adult" },
-        { id: bob, displayName: "乙", handle: "bob", ageBand: "adult" },
+        { id: alice, displayName: "甲", handle: "alice" },
+        { id: bob, displayName: "乙", handle: "bob" },
       ]);
     }
     const coreDb = core.db as unknown as Db;

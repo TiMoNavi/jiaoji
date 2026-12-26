@@ -33,8 +33,8 @@ describe("活动和报名服务单独部署", () => {
     signupDb = await createTestDb();
     for (const target of [core, own, signupDb]) {
       await (target.db as unknown as Db).insert(users).values([
-        { id: alice, displayName: "甲", handle: "alice", ageBand: "adult" },
-        { id: bob, displayName: "乙", handle: "bob", ageBand: "adult" },
+        { id: alice, displayName: "甲", handle: "alice" },
+        { id: bob, displayName: "乙", handle: "bob" },
       ]);
     }
     for (const statement of roleStatements) await own.pg.exec(statement);

@@ -43,7 +43,6 @@ describe("画像服务：对话 → 草稿 → 本人确认 → 发布", () => {
       id: userId,
       displayName: "小林",
       handle: `u${userId.slice(0, 8)}`,
-      ageBand: "adult",
     });
     const conversationId = randomUUID();
     await db.insert(conversations).values({ id: conversationId, userId, module: "profile" });
@@ -501,7 +500,7 @@ describe("画像服务：对话 → 草稿 → 本人确认 → 发布", () => {
       ).status,
     ).toBe(403);
     expect((await get(null, `/profiles/${t.handle}/page`)).status).toBe(404);
-    const pub = await post(t.userId, "/me/profile/publish", {});
+    const pub = await post(t.userId, "/me/profile/publish", { public_page: true });
     expect(pub.status).toBe(200);
     const [stored] = await db.select().from(publications).where(eq(publications.userId, t.userId));
     expect(stored?.pageData).toMatchObject({
@@ -531,6 +530,29 @@ describe("画像服务：对话 → 草稿 → 本人确认 → 发布", () => {
     expect(gone.profile.facts).toHaveLength(0);
   });
 
+  it("每次发布都要重新确认是否对外公开，历史请求不默认授权", async () => {
+    const t = await chat(["独立开发地图"]);
+    const headline = "独立开发地图";
+    await t.call("profile_propose", {
+      ops: [add({ block: "cover", value: { headline }, text: headline, quote: headline })],
+    });
+    const path = `/profiles/${t.handle}/page`;
+    const publish = (data: unknown) => post(t.userId, "/me/profile/publish", data);
+    expect((await publish({ public_page: "false" })).status).toBe(422);
+    const first = await publish({ public_page: true });
+    expect(await first.json()).toMatchObject({
+      public_page: true,
+      public_profile: { meta: { view: "anyone" }, facts: [{ text: headline }] },
+    });
+    expect((await get(null, path)).status).toBe(200);
+    for (const data of [undefined, {}, { public_page: false }]) {
+      const next = await publish(data);
+      expect(await next.json()).toMatchObject({ public_page: false, public_profile: null });
+      expect((await get(null, path)).status).toBe(404);
+      expect((await get(t.userId, path)).status).toBe(200);
+    }
+  });
+
   it("仅本人可见的内容不会出现在别人看到的页面上", async () => {
     const t = await chat(["我是做独立游戏的", "我平时喜欢像素画，这条别让外人看"]);
     const r = await t.call("profile_propose", {
@@ -551,7 +573,10 @@ describe("画像服务：对话 → 草稿 → 本人确认 → 发布", () => {
       ],
     });
     expect(r.rejected).toEqual([]);
-    await post(t.userId, "/me/profile/publish", {});
+    const published = await post(t.userId, "/me/profile/publish", { public_page: true });
+    const publishedBody = (await published.json()) as any;
+    expect(publishedBody.public_profile.facts.map((f: any) => f.block)).toEqual(["cover"]);
+    expect(JSON.stringify(publishedBody.public_profile)).not.toContain("像素画");
     const seen = (await (await get(null, `/profiles/${t.handle}/page`)).json()) as any;
     expect(seen.profile.facts.map((f: any) => f.block)).toEqual(["cover"]);
     const own = (await (await get(t.userId, `/profiles/${t.handle}/page`)).json()) as any;

@@ -30,7 +30,7 @@ function setup(overrides: Partial<ReportSources> = {}) {
     identity: {
       cards: async () => ({ cards: [{ id: ming, displayName: "=1+1" }] }),
     },
-    profiles: { publishedUserIds: async () => ({ ids: [ming] }) },
+    profiles: { publishedUserIds: async () => ({ ids: [ming], public_ids: [] }) },
     contacts: { introductions: async () => ({ sent: 7, accepted: 2 }) },
     rosters: { summary: async () => ({ total: 10, claimed: 4 }) },
     activities: {

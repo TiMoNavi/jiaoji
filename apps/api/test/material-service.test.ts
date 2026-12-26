@@ -27,14 +27,14 @@ describe("材料服务单独部署", () => {
   let service: ReturnType<typeof createMaterialServiceApp>;
   let materials: ReturnType<typeof internalClient<typeof MATERIAL_INTERNAL>>;
   const alice = randomUUID();
-  const child = randomUUID();
+  const suspended = randomUUID();
 
   beforeAll(async () => {
     [core, own] = await Promise.all([createTestDb(), createTestDb()]);
     const coreDb = core.db as unknown as Db;
     const accounts = [
-      { id: alice, displayName: "甲", handle: "alice", ageBand: "adult" },
-      { id: child, displayName: "小", handle: "child", ageBand: "under14" },
+      { id: alice, displayName: "甲", handle: "alice" },
+      { id: suspended, displayName: "暂停账号", handle: "suspended", status: "suspended" },
     ];
     // 实际部署是同一个库（materials.user_id 有外键）；材料服务的角色读不到 users
     await coreDb.insert(users).values(accounts);
@@ -106,7 +106,7 @@ describe("材料服务单独部署", () => {
   });
 
   it("账号状态来自 core；业务错误原样带回调用方", async () => {
-    expect((await submit(child, "https://example.com/child")).status).toBe(403);
+    expect((await submit(suspended, "https://example.com/suspended")).status).toBe(403);
     await expect(materials.avatarImage({ user_id: alice, id: randomUUID() })).rejects.toMatchObject(
       { code: "not_found" },
     );

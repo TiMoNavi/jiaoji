@@ -39,8 +39,6 @@ export const API_ERROR_STATUS = {
   gone: 410,
   payload_too_large: 413,
   rate_limited: 429,
-  /** 未满 14 周岁等合规限制 */
-  age_restricted: 451,
   internal: 500,
   upstream_failed: 502,
   unavailable: 503,

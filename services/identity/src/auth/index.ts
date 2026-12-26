@@ -14,6 +14,7 @@ import {
   type LoginProvider,
   type IdentitySettings,
 } from "./runtime";
+import { registrationVersions } from "./versions";
 import { registerLogin } from "./login";
 import { registerRegistration } from "./registration";
 import { registerAccount } from "./account";
@@ -118,8 +119,6 @@ export function createIdentityModuleFromEnv(env = process.env, shared?: Db) {
     !env.LOGTO_CLIENT_SECRET ||
     !env.IDENTITY_HASH_KEY ||
     !env.DATABASE_URL ||
-    !env.TERMS_POLICY_VERSION ||
-    !env.PRIVACY_POLICY_VERSION ||
     !env.MATCH_POLICY_VERSION
   ) {
     throw new Error("Logto 账号模块配置不完整，请检查 infra/logto/README.md");
@@ -142,8 +141,7 @@ export function createIdentityModuleFromEnv(env = process.env, shared?: Db) {
     },
     ...(env.AUTH_REGISTER_PAGE ? { registerPage: env.AUTH_REGISTER_PAGE } : {}),
     versions: {
-      terms: env.TERMS_POLICY_VERSION,
-      privacy: env.PRIVACY_POLICY_VERSION,
+      ...registrationVersions(env),
       match: env.MATCH_POLICY_VERSION,
     },
   });

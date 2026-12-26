@@ -28,7 +28,7 @@ describe("对话服务单独部署", () => {
   beforeAll(async () => {
     own = await createTestDb();
     const db = own.db as unknown as Db;
-    await db.insert(users).values({ id: alice, displayName: "甲", ageBand: "adult" });
+    await db.insert(users).values({ id: alice, displayName: "甲" });
     for (const statement of roleStatements) await own.pg.exec(statement);
     await own.pg.exec(`SET ROLE ${AGENT_ROLE}`);
     const app = new Hono();

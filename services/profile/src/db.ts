@@ -112,6 +112,8 @@ export const publications = profileSchema.table(
     factRevs: jsonb("fact_revs").notNull(),
     /** 发布时独立保存的页面数据，旧版本按修订号还原。 */
     pageData: jsonb("page_data"),
+    /** 仅本次发布允许场外查看。旧版和未明确授权的发布均不公开。 */
+    publicPage: boolean("public_page").notNull().default(false),
     publishedAt: timestamp("published_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [primaryKey({ columns: [t.userId, t.scope, t.pubNo] })],

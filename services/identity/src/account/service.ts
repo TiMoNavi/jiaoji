@@ -3,7 +3,7 @@ import { consents, handleRedirects, identities, identitySessions, users } from "
 import { outbox } from "@jiaoji/db";
 import type { Db } from "@jiaoji/db";
 import { Handle, outboxMessage } from "@jiaoji/schema";
-import { and, eq, gt, isNull, or, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, isNull, or, sql } from "drizzle-orm";
 import { pinyin } from "pinyin-pro";
 import { AppError } from "@jiaoji/server";
 
@@ -12,7 +12,6 @@ export type Identity = { provider: string; subject: string; unionId?: string };
 export type PolicyVersions = { privacy: string; terms: string; match: string };
 export type Onboarding = {
   displayName: string;
-  birthYear?: number;
   privacyVersion: string;
   termsVersion: string;
 };
@@ -23,21 +22,9 @@ export const presentAccount = (account: Account) => ({
   id: account.id,
   handle: account.handle,
   display_name: account.displayName,
-  age_band: account.ageBand,
   status: account.status,
   created_at: account.createdAt,
 });
-
-export function ageBand(birthYear: number, now: Date) {
-  const year = Number(
-    new Intl.DateTimeFormat("en", { year: "numeric", timeZone: "Asia/Shanghai" }).format(now),
-  );
-  const age = year - birthYear;
-  if (!Number.isInteger(birthYear) || age < 0 || age > 125) {
-    throw new AppError("validation_failed", "请输入有效的出生年份");
-  }
-  return age < 14 ? "under14" : age < 18 ? "14to17" : "adult";
-}
 
 async function lock(tx: Transaction, keys: string[]) {
   for (const key of [...new Set(keys)].sort()) {
@@ -165,7 +152,6 @@ function accountAccess(db: Db, versions: PolicyVersions, clock: () => Date) {
     },
     async onboard(claims: Identity[], input: Onboarding) {
       const now = clock();
-      const band = input.birthYear === undefined ? "unknown" : ageBand(input.birthYear, now);
       if (versions.privacy !== input.privacyVersion || versions.terms !== input.termsVersion) {
         throw new AppError("validation_failed", "请阅读并同意当前版本的隐私政策和服务条款");
       }
@@ -179,7 +165,7 @@ function accountAccess(db: Db, versions: PolicyVersions, clock: () => Date) {
         const handle = await newHandle(tx, input, now);
         const [account] = await tx
           .insert(users)
-          .values({ handle, displayName: input.displayName, ageBand: band })
+          .values({ handle, displayName: input.displayName })
           .returning();
         if (!account) throw new AppError("internal", "未能创建账号");
         await bindIdentities(tx, account, claims, now);
@@ -307,14 +293,22 @@ function matchPermissions(db: Db, versions: PolicyVersions, clock: () => Date) {
   };
 }
 
+function accountConsents(db: Db, userId: string) {
+  // 保留此前同意记录，仅对外提供仍在使用的协议类别。
+  return db
+    .select()
+    .from(consents)
+    .where(
+      and(eq(consents.userId, userId), inArray(consents.purpose, ["terms", "privacy", "match"])),
+    );
+}
+
 export function createAccountService(db: Db, versions: PolicyVersions, clock = () => new Date()) {
   return {
     versions,
     ...accountAccess(db, versions, clock),
     ...handles(db, clock),
-    consents(userId: string) {
-      return db.select().from(consents).where(eq(consents.userId, userId));
-    },
+    consents: (userId: string) => accountConsents(db, userId),
     ...matchPermissions(db, versions, clock),
     async exportAccount(account: Account) {
       const channels = await db

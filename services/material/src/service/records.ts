@@ -30,7 +30,7 @@ export async function addMaterial(
 
   // 账号归 identity，先问清楚再开事务
   const user = await accountOf(runtime, owner.userId);
-  if (user?.status !== "active" || user.ageBand === "under14") {
+  if (user?.status !== "active") {
     throw new AppError("forbidden", "当前账号无法提交材料");
   }
   return db.transaction(async (tx) => {

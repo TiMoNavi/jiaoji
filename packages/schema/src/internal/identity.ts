@@ -7,7 +7,6 @@ export const InternalUserCard = z.object({
   id: Uuid,
   displayName: z.string(),
   handle: z.string().nullable(),
-  ageBand: z.string(),
   status: z.string(),
   avatarUpdatedAt: z.coerce.date().nullable(),
 });
@@ -16,7 +15,6 @@ export const InternalAccount = z.object({
   id: Uuid,
   displayName: z.string(),
   handle: z.string().nullable(),
-  ageBand: z.string(),
   status: z.string(),
   createdAt: z.coerce.date(),
   providers: z.array(z.string()),

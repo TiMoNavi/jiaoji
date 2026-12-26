@@ -1,9 +1,11 @@
 import { factRevisions, facts as factsTable, layouts, profileHeads, publications } from "../db";
 import { toFact, type FactRow } from "../model";
 import type { ProfileRuntime } from "./runtime";
-import { AUDIENCE_RANK, ProfileData, getBlock, type Fact, type LayoutNode } from "@jiaoji/schema";
+import { ProfileData, getBlock, type Fact, type LayoutNode } from "@jiaoji/schema";
 import { ownerOf } from "./page";
 import { and, eq, inArray } from "drizzle-orm";
+import { releasedPermissions, releasedRevision } from "./published-facts";
+import { currentPublication } from "./publication-status";
 import { ensureSession } from "./draft";
 import { lensFor } from "./lens";
 import { THEME } from "./layout";
@@ -23,8 +25,8 @@ async function filteredPage(
   const page = ProfileData.parse(pageData);
   const facts = page.facts.flatMap((fact) => {
     const row = current.get(fact.id);
-    if (!row || row.status === "withdrawn") return [];
-    return [{ ...fact, audience: stricter(fact.audience, row.audience) }];
+    if (!row || row.status === "withdrawn" || fact.status !== "confirmed") return [];
+    return [{ ...fact, ...releasedPermissions(row, fact) }];
   });
   const ids = new Set(facts.map((f) => f.id));
   const blocks = page.layout.blocks.map((node) => ({
@@ -49,17 +51,11 @@ function readLegacyItems(
   const items: Fact[] = [];
   for (const [id, rev] of Object.entries(revisionsByFact)) {
     const row = current.get(id);
-    // 撤回立即生效：发布之后撤回的事实不再出现
-    if (!row || row.status === "withdrawn") continue;
-    const frozen = revisions.find((r) => r.factId === id && r.rev === rev);
-    const fact = toFact({
-      ...row,
-      text: frozen?.text ?? row.text,
-      data: frozen?.data ?? row.data,
-      audience: stricter(frozen?.audience ?? row.audience, row.audience),
-      aiUse: frozen?.aiUse ?? row.aiUse,
-      status: "confirmed",
-    });
+    if (!row) continue;
+    const frozen = revisions.find((item) => item.factId === id && item.rev === rev);
+    const released = releasedRevision(row, rev, frozen);
+    if (!released) continue;
+    const fact = toFact({ ...row, ...released, rev, status: "confirmed" });
     if (getBlock(fact.block)?.item?.safeParse(fact.data).success) items.push(fact);
   }
   return items;
@@ -128,25 +124,16 @@ async function readLegacyPage(
 export async function published(
   runtime: ProfileRuntime,
   userId: string,
+  publicOnly = false,
 ): Promise<ProfileData | null> {
   const { db } = runtime;
-
-  const [head] = await db
-    .select()
+  const [row] = await db
+    .select({ publication: publications })
     .from(profileHeads)
+    .innerJoin(publications, currentPublication)
     .where(and(eq(profileHeads.userId, userId), eq(profileHeads.scope, "global")));
-  if (!head?.publishedPubNo) return null;
-  const [publication] = await db
-    .select()
-    .from(publications)
-    .where(
-      and(
-        eq(publications.userId, userId),
-        eq(publications.scope, "global"),
-        eq(publications.pubNo, head.publishedPubNo),
-      ),
-    );
-  if (!publication) return null;
+  const publication = row?.publication;
+  if (!publication || (publicOnly && !publication.publicPage)) return null;
   const revisionsByFact = publication.factRevs as Record<string, number>;
   const current = new Map(
     (await db.select().from(factsTable).where(eq(factsTable.userId, userId))).map((r) => [r.id, r]),
@@ -155,8 +142,4 @@ export async function published(
   return publication.pageData
     ? filteredPage(runtime, publication.pageData, current, userId)
     : readLegacyPage(runtime, userId, publication, revisionsByFact, current);
-}
-
-function stricter(a: Fact["audience"], b: Fact["audience"]) {
-  return AUDIENCE_RANK[a] >= AUDIENCE_RANK[b] ? a : b;
 }

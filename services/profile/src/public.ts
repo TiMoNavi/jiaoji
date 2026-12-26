@@ -3,9 +3,14 @@ import type { InternalApi, PROFILE_INTERNAL } from "@jiaoji/schema";
 import { builderSessions, layouts, profileSnapshots } from "./db";
 import { factRevisions, facts as factsTable, profileHeads, publications } from "./db";
 import { type Db } from "@jiaoji/db";
-import type { PolicyFact } from "@jiaoji/policy";
-import { AUDIENCE_RANK, type FactRole } from "@jiaoji/schema";
-import { and, eq, inArray, isNotNull } from "drizzle-orm";
+import { releasedRevision } from "./service/published-facts";
+import type { FactRole } from "@jiaoji/schema";
+import { and, eq, inArray } from "drizzle-orm";
+import {
+  currentPublication,
+  publicationList,
+  publicationStatus,
+} from "./service/publication-status";
 import { type PublishedFact } from "@jiaoji/server";
 
 export type { PublishedFact } from "@jiaoji/server";
@@ -14,27 +19,12 @@ import type { ServiceOptions } from "./service";
 
 type ProfileReader = Pick<Db, "select">;
 async function publishedRevisions(db: ProfileReader, ids: string[]) {
-  const heads = await db
-    .select()
+  const rows = await db
+    .select({ userId: publications.userId, revisions: publications.factRevs })
     .from(profileHeads)
+    .innerJoin(publications, currentPublication)
     .where(and(inArray(profileHeads.userId, ids), eq(profileHeads.scope, "global")));
-  const pubNo = new Map(
-    heads.flatMap((h) => (h.publishedPubNo ? [[h.userId, h.publishedPubNo] as const] : [])),
-  );
-  const pubs = pubNo.size
-    ? await db
-        .select({
-          userId: publications.userId,
-          pubNo: publications.pubNo,
-          factRevs: publications.factRevs,
-        })
-        .from(publications)
-        .where(
-          and(inArray(publications.userId, [...pubNo.keys()]), eq(publications.scope, "global")),
-        )
-    : [];
-  const currentPubs = pubs.filter((p) => pubNo.get(p.userId) === p.pubNo);
-  return new Map(currentPubs.map((p) => [p.userId, p.factRevs as Record<string, number>] as const));
+  return new Map(rows.map((row) => [row.userId, row.revisions as Record<string, number>]));
 }
 
 async function frozenFacts(db: ProfileReader, frozen: Map<string, Record<string, number>>) {
@@ -58,25 +48,20 @@ function factsForOwner(
   const items: PublishedFact[] = [];
   for (const [factId, rev] of Object.entries(revs)) {
     const current = row.get(factId);
-    if (!current || current.userId !== id || current.status === "withdrawn") continue;
-    if (current.blockType === "contact") continue;
-    const snapshot = revision.get(`${factId}#${rev}`);
-    const revisionAudience = snapshot?.audience ?? current.audience;
-    const audience =
-      AUDIENCE_RANK[current.audience] > AUDIENCE_RANK[revisionAudience]
-        ? current.audience
-        : revisionAudience;
+    if (!current || current.userId !== id || current.blockType === "contact") continue;
+    const released = releasedRevision(current, rev, revision.get(`${factId}#${rev}`));
+    if (!released) continue;
     items.push({
       id: factId,
       role: current.role as FactRole,
       block: current.blockType,
-      text: snapshot?.text ?? current.text,
-      data: snapshot?.data ?? current.data,
+      text: released.text,
+      data: released.data,
       policy: {
-        audience,
-        aiUse: (snapshot?.aiUse ?? current.aiUse) as PolicyFact["aiUse"],
+        audience: released.audience,
+        aiUse: released.aiUse,
         eventId: current.eventId,
-        status: current.status as PolicyFact["status"],
+        status: "confirmed",
       },
     });
   }
@@ -87,19 +72,9 @@ export function createPublicationReader(db: Pick<Db, "select">) {
   return {
     /** 这批人里发布过画像的 */
     async publishedUserIds(ids: string[]): Promise<Set<string>> {
-      if (!ids.length) return new Set();
-      const rows = await db
-        .select({ userId: profileHeads.userId })
-        .from(profileHeads)
-        .where(
-          and(
-            inArray(profileHeads.userId, ids),
-            eq(profileHeads.scope, "global"),
-            isNotNull(profileHeads.publishedPubNo),
-          ),
-        );
-      return new Set(rows.map((row) => row.userId));
+      return new Set((await publicationList(db, ids)).ids);
     },
+    publicationList: (ids: string[]) => publicationList(db, ids),
     /** 这批人已发布的事实；没发布过的人不在结果里。撤回和收紧可见范围立即生效 */
     async publishedFacts(ids: string[]): Promise<Map<string, PublishedFact[]>> {
       const out = new Map<string, PublishedFact[]>();
@@ -145,10 +120,11 @@ export function createProfileApi(
       return { page: await page(user_id) };
     },
     async publishedUserIds({ ids }) {
-      return { ids: [...(await reader.publishedUserIds(ids))] };
+      return reader.publicationList(ids);
     },
     async publishedAt({ user_id }) {
-      return { at: (await control.publishedAt(user_id)) ?? null };
+      const row = await publicationStatus(db, user_id);
+      return { at: row?.at ?? null, public_page: row?.publicPage === true };
     },
     async unpublish({ user_id }) {
       await control.unpublish(user_id);

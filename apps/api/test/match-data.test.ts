@@ -35,9 +35,7 @@ describe("推荐的真实成员数据（读库 + policy）", () => {
     );
     app = createApp([profile.register]).app;
     const host = randomUUID();
-    await db
-      .insert(users)
-      .values({ id: host, displayName: "主办方", handle: "host", ageBand: "adult" });
+    await db.insert(users).values({ id: host, displayName: "主办方", handle: "host" });
     const [first, second] = await Promise.all([
       db
         .insert(events)
@@ -70,7 +68,7 @@ describe("推荐的真实成员数据（读库 + policy）", () => {
       /** true：已同意；false：本人关过（有撤销记录）；none：从没有记录（发布时默认开启） */
       consent?: boolean | "none";
       publish?: boolean;
-      ageBand?: string;
+
       extra?: { audience?: string; aiUse?: string[] };
     } = {},
   ) {
@@ -79,7 +77,6 @@ describe("推荐的真实成员数据（读库 + policy）", () => {
       id: userId,
       displayName: name,
       handle: `u${userId.slice(0, 8)}`,
-      ageBand: opts.ageBand ?? "adult",
     });
     if ((opts.member ?? "active") !== "none")
       await db.insert(eventMembers).values({
@@ -223,6 +220,24 @@ describe("推荐的真实成员数据（读库 + policy）", () => {
     expect(summary?.page?.facts.map((f) => f.block)).toEqual(["cover"]);
     const restricted = await data().profile(eventId, me.userId, narrow.userId);
     expect(restricted?.page?.facts.map((f) => f.text)).not.toContain("擅长 D3 做可视化");
+  });
+
+  it("收回引用授权立即生效，排序资格不再产生对应的推荐理由", async () => {
+    const viewer = await person("读者甲");
+    const author = await person("测试设计师");
+    const readCard = () => data().card(eventId, viewer.userId, author.userId);
+    const skill = author.ids[1]!;
+    expect((await readCard())?.facts.map((item) => item.id)).toContain(skill);
+    await db
+      .update(facts)
+      .set({ aiUse: ["build", "match_rank"] })
+      .where(eq(facts.id, skill));
+    const after = await readCard();
+    expect(after?.facts.map((item) => item.id)).not.toContain(skill);
+    expect(after?.facts.map((item) => item.id)).toContain(author.ids[0]);
+    expect((await data().ownCard(eventId, author.userId))?.facts.map((item) => item.id)).toContain(
+      skill,
+    );
   });
 
   it("发布后改草稿不影响推荐用的版本；撤回立即生效；关闭推荐后整个人消失", async () => {

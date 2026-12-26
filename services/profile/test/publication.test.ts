@@ -4,7 +4,8 @@ import { afterAll, beforeAll, expect, it } from "vitest";
 import type { Db } from "@jiaoji/db";
 import { createTestDb } from "@jiaoji/db/testing";
 import { ProposeInput } from "@jiaoji/schema";
-import { publications } from "../src/db";
+import { createPublicationReader } from "../src/public";
+import { facts, publications } from "../src/db";
 import { createProfileService, type ProfileService, type ServiceOptions } from "../src/service";
 
 let storage: Awaited<ReturnType<typeof createTestDb>>;
@@ -22,7 +23,7 @@ function directory(): ServiceOptions["identity"] {
       displayName: "顾岚",
       handle: "mapmaker",
       status: "active",
-      ageBand: "unknown",
+
       avatarUpdatedAt: null,
     }),
     byHandle: unexpected,
@@ -90,6 +91,29 @@ for (const legacy of [false, true]) {
     expect(removed?.layout.blocks.flatMap((item) => item.factIds)).not.toContain(id);
   });
 
+  it(label + "只给读者和推荐使用已确认的版本，未确认的改写仍在草稿", async () => {
+    const userId = randomUUID();
+    const id = await confirmedCover(userId);
+    await publishVersion(userId, legacy);
+    await db
+      .update(facts)
+      .set({
+        status: "draft",
+        rev: 2,
+        text: "尚未确认",
+        data: { headline: "尚未确认" },
+      })
+      .where(eq(facts.id, id));
+    const page = await service.published(userId);
+    expect(page?.facts).toMatchObject([
+      { status: "confirmed", text: headline, data: { headline } },
+    ]);
+    const reader = createPublicationReader(db);
+    const released = (await reader.publishedFacts([userId])).get(userId);
+    expect(released).toMatchObject([{ text: headline, policy: { status: "confirmed" } }]);
+    expect(JSON.stringify([page, released])).not.toContain("尚未确认");
+  });
+
   it(label + "中原来私密的内容，放宽后仍需本人重新发布", async () => {
     const userId = randomUUID();
     const id = await confirmedCover(userId);
@@ -101,6 +125,51 @@ for (const legacy of [false, true]) {
     expect((await service.published(userId))?.facts[0]?.audience).toBe("public");
   });
 }
+
+it("旧记录缺失发布修订时，不从最新草稿取内容送给访客或推荐", async () => {
+  const userId = randomUUID();
+  const id = await confirmedCover(userId);
+  await publishVersion(userId, true);
+  await service.userEdit(userId, id, { text: "还在修改的定位" });
+  await db
+    .update(publications)
+    .set({ factRevs: { [id]: 800 } })
+    .where(eq(publications.userId, userId));
+  const reader = createPublicationReader(db);
+  expect((await reader.publishedFacts([userId])).get(userId)).toEqual([]);
+  expect((await service.published(userId))?.facts).toEqual([]);
+});
+
+it("关闭事实引用时，推荐立即收紧用途，原始证据仍由内部发布读取保留", async () => {
+  const userId = randomUUID();
+  const id = await confirmedCover(userId);
+  const result = await service.publish(userId, true);
+  expect(result.public_profile?.facts[0]?.source).toEqual({ kind: "withheld" });
+  expect((await service.published(userId))?.facts[0]?.source.kind).toBe("interview");
+  await db
+    .update(facts)
+    .set({ aiUse: ["match_rank"] })
+    .where(eq(facts.id, id));
+  const reader = createPublicationReader(db);
+  const released = (await reader.publishedFacts([userId])).get(userId);
+  expect(released?.[0]?.policy.aiUse).toEqual(["match_rank"]);
+  expect((await service.published(userId))?.facts[0]?.aiUse).toEqual(["match_rank"]);
+});
+
+it("换版本不沿用场外授权，名单、访客版和同场版使用同一个发布号", async () => {
+  const userId = randomUUID();
+  await confirmedCover(userId);
+  const reader = createPublicationReader(db);
+  const access = () => reader.publicationList([userId]);
+  expect(await access()).toEqual({ ids: [], public_ids: [] });
+  await service.publish(userId, true);
+  expect(await access()).toEqual({ ids: [userId], public_ids: [userId] });
+  expect((await service.published(userId, true))?.meta.publishedNo).toBe(1);
+  await service.publish(userId);
+  expect(await access()).toEqual({ ids: [userId], public_ids: [] });
+  expect(await service.published(userId, true)).toBeNull();
+  expect((await service.published(userId))?.meta.publishedNo).toBe(2);
+});
 
 it("批量写入逐项报错，后续操作仍能引用本次成功写入的事实", async () => {
   const userId = randomUUID();

@@ -50,8 +50,7 @@ import {
 import { createIdentityApi } from "@jiaoji/identity/account/public";
 import { createMaterialApi } from "@jiaoji/material/public";
 import { startMaterialWorker } from "../../worker/src/materials";
-import { AgeBand } from "@jiaoji/schema";
-import { users } from "@jiaoji/identity/db";
+import { REGISTRATION_VERSIONS } from "@jiaoji/schema";
 import { createEventApi, createEventModule, localSignups } from "./support/local/events";
 import { createDrafterFromEnv } from "@jiaoji/event";
 import { createMemoryObjectStore, createObjectStoreFromEnv } from "@jiaoji/server";
@@ -89,7 +88,7 @@ const identity = createIdentityModule(
     secure: origin.startsWith("https://"),
     activateWechat: false,
     wechatTargets: { mp: "wechat", open: "wechat-web" },
-    versions: { terms: "local", privacy: "local", match: "local" },
+    versions: { ...REGISTRATION_VERSIONS, match: "local" },
     registerPage: "/register",
   },
   testLogin,
@@ -143,19 +142,12 @@ const profile = createProfileModule(
 );
 
 // 材料（文件解析、外链）：配了 MATERIAL_PARSER_URL 才开；worker 在本进程里一起跑
-async function materialOwner(userId: string) {
-  const [row] = await db.select({ ageBand: users.ageBand }).from(users).where(eq(users.id, userId));
-  const ageBand = AgeBand.safeParse(row?.ageBand);
-  return { userId, ageBand: ageBand.success ? ageBand.data : undefined };
-}
 const materials =
   real && process.env.MATERIAL_PARSER_URL
     ? createMaterialRuntime(db, process.env, undefined, createIdentityApi(db))
     : undefined;
 const materialTools = materials
-  ? createMaterialAgentTools(
-      createMaterialApi(db, { service: materials.service, identity: createIdentityApi(db) }),
-    )
+  ? createMaterialAgentTools(createMaterialApi(db, { service: materials.service }))
   : [];
 if (materials) {
   startMaterialWorker(process.env);
@@ -295,9 +287,7 @@ const reports = createReports(identity.authenticate, origin, {
   identity: identityApi,
   contacts: contactApi,
   profiles: {
-    publishedUserIds: async ({ ids }: { ids: string[] }) => ({
-      ids: [...(await publications.publishedUserIds(ids))],
-    }),
+    publishedUserIds: ({ ids }: { ids: string[] }) => publications.publicationList(ids),
   } as never,
   activities: createActivityApi(db),
   rosters: createRosterApi(db),
@@ -356,7 +346,7 @@ const { app } = createApp([
     ? [
         createMaterialModule(materials.service, async (request) => {
           const userId = await identity.authenticate(request);
-          return userId ? materialOwner(userId) : null;
+          return userId ? { userId } : null;
         }),
       ]
     : []),
