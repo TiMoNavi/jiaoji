@@ -31,6 +31,7 @@ export const SERVICE_ROLES = [
   { role: "jiaoji_file", schema: "file", emits: false },
   { role: "jiaoji_onboarding", schema: "onboarding", emits: false },
   { role: "jiaoji_roster", schema: "roster", emits: false },
+  { role: "jiaoji_notify", schema: "notify", emits: false },
   { role: SIGNUP_ROLE, schema: "signup", emits: true },
   { role: CONTACT_ROLE, schema: "contact", emits: false },
   { role: MATERIAL_ROLE, schema: "material", emits: true },

@@ -5,6 +5,7 @@ import { Uuid } from "../common";
 import { ACTIVITY_LIMIT, ActivityKind } from "../activity";
 import { EventTemplateId } from "../phase-guide";
 import { method, query } from "./common";
+import { NOTIFICATION_TARGET } from "./notify";
 
 export const ActivityPresetInput = z.object({
   event_id: Uuid,
@@ -46,6 +47,8 @@ export const ActivityPresetStatus = z.object({
 export type ActivityPresetStatus = z.infer<typeof ActivityPresetStatus>;
 
 export const ACTIVITY_INTERNAL = {
+  /** 核实日程变更、组队和板块举报处理结果是否仍可查看。 */
+  notificationTarget: NOTIFICATION_TARGET,
   /** 新场第一次带出默认板块，已有内容时原样保留。 */
   applyPreset: method(ActivityPresetInput, ActivityPresetStatus),
   /** 主办方修改之后重新检查，发布前只读。 */

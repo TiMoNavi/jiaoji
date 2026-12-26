@@ -20,8 +20,6 @@ const compose = read("infra/compose.yaml");
 const ci = read(".github/workflows/ci.yml");
 
 describe.each(SERVICES)("%s 接线完整", (name) => {
-  const hasTables = existsSync(join(ROOT, "services", name, "src", "db.ts"));
-
   it("有进程入口、compose 服务和镜像检查", () => {
     expect(existsSync(join(ROOT, "services", name, "src", "main.ts"))).toBe(true);
     expect(compose).toMatch(new RegExp(`^  ${name}:$`, "m"));
@@ -38,11 +36,14 @@ describe.each(SERVICES)("%s 接线完整", (name) => {
   it.runIf(name !== "file")("网关能把请求转给它", () => {
     expect(ROUTED).toContain(name);
   });
+});
 
+describe.each(SERVICES)("%s 内部接口和数据归属", (name) => {
+  const hasTables = existsSync(join(ROOT, "services", name, "src", "db.ts"));
   const main = read(`services/${name}/src/main.ts`);
   const givesTools = /internalHandler\(\s*TOOL_INTERNAL/.test(main);
 
-  // roster 只对页面开接口，别的服务不调它
+  // 只对外提供页面接口的服务没有内部路由。
   it.runIf(main.includes("internalHandler("))(
     "对外的内部接口有契约：自己的契约文件，或者通用的工具接口",
     () => {

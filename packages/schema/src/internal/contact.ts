@@ -3,6 +3,7 @@ import { z } from "zod";
 import { ContactAudience, Uuid } from "../common";
 import { ContactInput, ContactKind } from "../me";
 import { Done, method, query } from "./common";
+import { NOTIFICATION_TARGET } from "./notify";
 
 const Visible = z.object({ kind: ContactKind, label: z.string(), value: z.string() });
 
@@ -10,7 +11,28 @@ const Stored = Visible.extend({ id: Uuid, audience: ContactAudience });
 
 const QrKind = z.enum(["wechat", "social"]);
 
+/** 推荐只读取实际积压和本人申请来源，不接触渠道、介绍正文或收件人名单。 */
+export const CONTACT_EXCHANGE = {
+  pendingIntroductions: query(
+    z.strictObject({ user_ids: z.array(Uuid).max(500) }),
+    z.strictObject({
+      items: z.array(z.strictObject({ user_id: Uuid, count: z.int().nonnegative() })).max(500),
+    }),
+  ),
+  introductionSource: query(
+    z.strictObject({ event_id: Uuid, user_id: Uuid, grant_id: Uuid }),
+    z.strictObject({
+      found: z.boolean(),
+      accepted: z.boolean(),
+      recommendation_id: Uuid.nullable(),
+    }),
+  ),
+};
+
 export const CONTACT_INTERNAL = {
+  ...CONTACT_EXCHANGE,
+  /** 核实介绍请求及回应仍属于当前收件人。 */
+  notificationTarget: NOTIFICATION_TARGET,
   /** 本场发出和接受的介绍数。只有总数 */
   introductions: query(
     z.object({ event_id: Uuid }),
