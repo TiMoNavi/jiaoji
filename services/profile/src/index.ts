@@ -26,6 +26,7 @@ import type { ApiModule } from "@jiaoji/server";
 import { createProfileService } from "./service";
 import type { ServiceOptions } from "./service";
 import { createProfileTools } from "./tools";
+import { registerPhotos } from "./photos";
 
 export { createProfileService, createProfileTools };
 export type { ProfileService } from "./service";
@@ -163,6 +164,7 @@ export function createProfileModule(
     protectDraft(api);
     registerDraft(api, service, guards);
     registerFacts(api, service, guards);
+    registerPhotos(api, db, service, options, authenticate, guards);
     api.get("/me/profile/preview", async (c) => {
       const user = await guards.signedIn(c);
       const input = ProfilePreviewQuery.safeParse(c.req.query());

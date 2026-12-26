@@ -98,3 +98,14 @@ it("不是 WebP、存储失败和越界对象不得返回原图或其他人的�
   await expect(api.avatarImage(input)).rejects.toMatchObject({ code: "not_found" });
   expect(read).toHaveBeenCalledTimes(2);
 });
+
+it("取图期间撤回原件，完成中的读取也不再返回旧字节", async () => {
+  const { photo, api, read } = await fixture();
+  read.mockImplementationOnce(async () => {
+    await db.update(materials).set({ status: "withdrawn" }).where(eq(materials.id, photo.id));
+    return Buffer.from("RIFF0000WEBP虚构样例");
+  });
+  await expect(api.avatarImage({ ...photo, purpose: "gallery" })).rejects.toMatchObject({
+    code: "not_found",
+  });
+});

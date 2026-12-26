@@ -42,10 +42,11 @@ export interface CoreOptions {
 }
 
 function avatarReader(materials: InternalApi<typeof MATERIAL_INTERNAL>) {
-  return async (userId: string, id: string) => {
-    const image = await materials.avatarImage({ user_id: userId, id });
+  return async (userId: string, id: string, purpose?: "avatar") => {
+    const image = await materials.avatarImage({ user_id: userId, id, purpose });
     return {
       bytes: Buffer.from(image.base64, "base64"),
+      approved_for: image.approved_for,
       contentType: image.content_type,
       filename: image.filename ?? null,
       description: image.description,

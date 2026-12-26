@@ -168,7 +168,7 @@ export async function describe(runtime: MaterialRuntime, owner: MaterialOwner, i
   };
 }
 
-export async function avatarImage(
+async function visiblePhoto(
   runtime: MaterialRuntime,
   owner: MaterialOwner,
   id: string,
@@ -184,7 +184,19 @@ export async function avatarImage(
     throw new AppError("forbidden", "这张照片未通过内容检查，请换一张照片");
   if (purpose && image.moderation !== "pass")
     throw new AppError("conflict", "照片仍在审核中，暂时不能放上主页，请稍后重试或换一张");
+  return { row, image };
+}
+export async function avatarImage(
+  runtime: MaterialRuntime,
+  owner: MaterialOwner,
+  id: string,
+  purpose?: PhotoPurpose,
+) {
+  const { row, image } = await visiblePhoto(runtime, owner, id, purpose);
   const bytes = await readPhotoVariant(runtime.storage, row.id, image.variants, purpose);
+  // 对象存储读取期间材料可能被撤回，或审核结果发生变化。
+  const latest = await visiblePhoto(runtime, owner, row.id, purpose);
+  if (latest.image.id !== image.id) throw new AppError("not_found", "照片已更新，请重新选择");
   return {
     bytes,
     approved_for: purpose,

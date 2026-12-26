@@ -25,11 +25,12 @@ function accountQueries(accounts: MeServices["identity"], profile: MeServices["p
     profile.publishedAt({ user_id: userId }).then(
       (result) => ({
         at: result.at,
+        customAvatar: result.custom_avatar === true,
         publicPage: Boolean(result.at) && result.public_page === true,
       }),
       (error: unknown) => {
         console.warn("画像服务不可用", error);
-        return { at: null, publicPage: false };
+        return { at: null, publicPage: false, customAvatar: true };
       },
     );
 
