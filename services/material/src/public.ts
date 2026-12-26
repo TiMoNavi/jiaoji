@@ -1,9 +1,8 @@
 /** material 对其他模块开放的读接口（13 第 4 节）。只给本人的、可供 AI 使用的文本。 */
 import { materialRedactions, media } from "./db";
-import { AgeBand } from "@jiaoji/schema";
 import type { InternalApi, MATERIAL_INTERNAL } from "@jiaoji/schema";
 import { AppError } from "@jiaoji/server";
-import type { MaterialIdentity, MaterialOwner, MaterialService } from "./service";
+import type { MaterialService } from "./service";
 import { createMaterialTools } from "./tools";
 import { materialChunks, materials } from "./db";
 import { type Db } from "@jiaoji/db";
@@ -97,17 +96,12 @@ export type { MaterialIdentity, MaterialService } from "./service";
  */
 export function createMaterialApi(
   db: Db,
-  runtime?: { service: MaterialService; identity: MaterialIdentity },
+  runtime?: { service: MaterialService },
 ): InternalApi<typeof MATERIAL_INTERNAL> {
   const reader = createMaterialReader(db);
   function required() {
     if (!runtime) throw new AppError("unavailable", "材料功能还没有开通");
     return runtime;
-  }
-  async function ownerOf(userId: string): Promise<MaterialOwner> {
-    const { cards } = await required().identity.cards({ ids: [userId] });
-    const ageBand = AgeBand.safeParse(cards[0]?.ageBand);
-    return { userId, ageBand: ageBand.success ? ageBand.data : undefined };
   }
   return {
     async texts({ user_id, ids }) {
@@ -119,10 +113,10 @@ export function createMaterialApi(
     },
     async tool({ user_id, name, input }) {
       const tools = createMaterialTools(required().service);
-      return { output: await tools[name](await ownerOf(user_id), input) };
+      return { output: await tools[name]({ userId: user_id }, input) };
     },
     async avatarImage({ user_id, id }) {
-      const image = await required().service.avatarImage(await ownerOf(user_id), id);
+      const image = await required().service.avatarImage({ userId: user_id }, id);
       return {
         base64: Buffer.from(image.bytes).toString("base64"),
         content_type: image.contentType,

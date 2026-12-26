@@ -22,7 +22,7 @@ export type { EventAuthentication } from "@jiaoji/event";
 
 const publicationsOf = (db: Db) => ({
   async publishedUserIds({ ids }: { ids: string[] }) {
-    return { ids: [...(await createPublicationReader(db).publishedUserIds(ids))] };
+    return createPublicationReader(db).publicationList(ids);
   },
 });
 

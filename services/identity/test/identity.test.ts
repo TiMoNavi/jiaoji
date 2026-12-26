@@ -3,6 +3,7 @@ import { identities, users } from "@jiaoji/identity/db";
 import { outbox } from "@jiaoji/db";
 import type { Db } from "@jiaoji/db";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { REGISTRATION_VERSIONS } from "@jiaoji/schema";
 import { createApp } from "@jiaoji/server";
 import { createIdentityModule } from "@jiaoji/identity/auth";
 import { createAccountService, day } from "@jiaoji/identity/account/service";
@@ -20,7 +21,7 @@ const settings = {
   secure: true,
   activateWechat: true,
   wechatTargets: { mp: "wechat", open: "wechat-web" },
-  versions: { terms: "v1", privacy: "v1", match: "v1" },
+  versions: { ...REGISTRATION_VERSIONS, match: "v1" },
 };
 let lastLoginHint: string | undefined;
 const fakeLogin = {
@@ -78,7 +79,7 @@ describe("身份与账号", () => {
     ] as const;
   }
 
-  it("不填写出生年份完成注册，重复登录使用同一账号", async () => {
+  async function registerWithNickname() {
     const [callback, callbackHeaders] = await login();
     expect(callback.headers.get("Location")).toBe("/api/auth/register");
     expect(
@@ -90,29 +91,46 @@ describe("身份与账号", () => {
       headers: { Cookie: registration },
     });
     expect(page.status).toBe(200);
+    const html = await page.text();
+    expect(html).not.toMatch(/birth_year|age_band/);
+    expect(html).toContain(REGISTRATION_VERSIONS.terms);
+    expect(html).toContain(REGISTRATION_VERSIONS.privacy);
     // no-referrer 会让浏览器提交表单时发 Origin: null
     expect(page.headers.get("Referrer-Policy")).toBe("strict-origin");
     const headers = { Cookie: registration, Origin: origin, "Content-Type": "application/json" };
     const form = {
       display_name: "张三",
-      terms_version: "v1",
-      privacy_version: "v1",
+      terms_version: REGISTRATION_VERSIONS.terms,
+      privacy_version: REGISTRATION_VERSIONS.privacy,
     };
+    const stale = await app.request(`${origin}/api/auth/register`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ ...form, terms_version: "obsolete" }),
+    });
+    expect(stale.status).toBe(422);
     const registered = await app.request(`${origin}/api/auth/register`, {
       method: "POST",
       headers,
       body: JSON.stringify(form),
     });
     expect(registered.status).toBe(201);
+    return registered;
+  }
+
+  it("填写昵称、同意条款后完成注册，重复登录使用同一账号", async () => {
+    const registered = await registerWithNickname();
     const user = (await registered.json()) as { id: string };
     expect(user).toMatchObject({
-      age_band: "unknown",
       handle: expect.stringMatching(/^zhang-san-[a-z0-9]{4}$/),
     });
     expect(user).not.toHaveProperty("birth_year");
+    expect(user).not.toHaveProperty("age_band");
     const session = cookie(registered, "jiaoji_session");
     const me = await app.request(`${origin}/api/account/me`, { headers: { Cookie: session } });
-    expect(await me.json()).toMatchObject({ id: user.id });
+    const account = await me.json();
+    expect(account).toMatchObject({ id: user.id });
+    expect(account).not.toHaveProperty("age_band");
     expect(await identity.authenticate(new Request(origin, { headers: { Cookie: session } }))).toBe(
       user.id,
     );
@@ -151,15 +169,15 @@ describe("身份与账号", () => {
     const accounts = createAccountService(testDb.db as unknown as Db, settings.versions, () => now);
     const account = await accounts.onboard([{ provider: "logto", subject: "handle-1" }], {
       displayName: "甲",
-      birthYear: 2000,
-      termsVersion: "v1",
-      privacyVersion: "v1",
+
+      termsVersion: REGISTRATION_VERSIONS.terms,
+      privacyVersion: REGISTRATION_VERSIONS.privacy,
     });
     const second = await accounts.onboard([{ provider: "logto", subject: "handle-2" }], {
       displayName: "乙",
-      birthYear: 2000,
-      termsVersion: "v1",
-      privacyVersion: "v1",
+
+      termsVersion: REGISTRATION_VERSIONS.terms,
+      privacyVersion: REGISTRATION_VERSIONS.privacy,
     });
     await expect(accounts.rename(account.id, "admin")).rejects.toMatchObject({
       code: "validation_failed",
@@ -205,9 +223,9 @@ describe("身份与账号", () => {
     );
     const account = await accounts.onboard(claims, {
       displayName: "微信用户",
-      birthYear: 2000,
-      termsVersion: "v1",
-      privacyVersion: "v1",
+
+      termsVersion: REGISTRATION_VERSIONS.terms,
+      privacyVersion: REGISTRATION_VERSIONS.privacy,
     });
     for (const matched of [
       verifiedIdentities(
@@ -237,9 +255,9 @@ describe("身份与账号", () => {
     const store = createAuthStore(db, () => now);
     const account = await accounts.onboard([{ provider: "logto", subject: "consent-user" }], {
       displayName: "账号",
-      birthYear: 2000,
-      termsVersion: "v1",
-      privacyVersion: "v1",
+
+      termsVersion: REGISTRATION_VERSIONS.terms,
+      privacyVersion: REGISTRATION_VERSIONS.privacy,
     });
     const token = await store.issueSession(account.id, 60_000);
     const headers = {
@@ -323,9 +341,9 @@ describe("前端注册页与邀请码", () => {
 
   const form = {
     display_name: "李四",
-    birth_year: 2000,
-    terms_version: "v1",
-    privacy_version: "v1",
+
+    terms_version: REGISTRATION_VERSIONS.terms,
+    privacy_version: REGISTRATION_VERSIONS.privacy,
   };
   const post = (registration: string, body: object) =>
     app.request(`${origin}/api/auth/register`, {
@@ -341,7 +359,7 @@ describe("前端注册页与邀请码", () => {
       headers: { Cookie: registration },
     });
     expect(await info.json()).toEqual({
-      policy_versions: { terms: "v1", privacy: "v1", match: "v1" },
+      policy_versions: { ...REGISTRATION_VERSIONS, match: "v1" },
       return_to: "/start?code=ABC234",
     });
 

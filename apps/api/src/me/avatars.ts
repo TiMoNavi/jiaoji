@@ -44,22 +44,19 @@ export function registerAvatarChanges(
 
 export function registerAvatarReader(
   api: Hono,
-  { byHandle, canSee, viewerId, accounts }: MeContext,
+  { byHandle, access, viewerId, accounts }: MeContext,
 ) {
   api.get("/avatars/:handle", async (c) => {
+    c.header("Cache-Control", "private, no-store");
     const owner = await byHandle(c.req.param("handle"));
-    if (!(await canSee(await viewerId(c), owner))) throw new AppError("not_found", "没有头像");
+    if (!(await access(await viewerId(c), owner))) throw new AppError("not_found", "没有头像");
     const { avatar: row } = await accounts.avatar({ user_id: owner.id });
     if (!row) {
       // 与个人画像页共用默认头像。头像 URL 可直接用于 img.src，避免空头像产生 404。
-      c.header("Cache-Control", "public, max-age=86400");
       return c.redirect("/avatars/default-circle.png", 302);
     }
-    // 带 ?v= 的地址换头像后会变，可以放心缓存；未成年人的只让本人浏览器缓存
     return c.body(Buffer.from(row.base64, "base64"), 200, {
       "Content-Type": row.content_type,
-      "Cache-Control":
-        owner.ageBand === "adult" ? "public, max-age=86400" : "private, max-age=3600",
       "X-Content-Type-Options": "nosniff",
     });
   });

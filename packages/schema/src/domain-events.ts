@@ -25,7 +25,7 @@ export const DOMAIN_EVENTS = {
   }),
   "consent.changed": z.object({
     user_id: Uuid,
-    purpose: z.enum(["terms", "privacy", "match", "guardian"]),
+    purpose: z.enum(["terms", "privacy", "match"]),
     granted: z.boolean(),
     policy_version: z.string(),
   }),

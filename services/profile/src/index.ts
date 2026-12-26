@@ -8,7 +8,7 @@ import type { CONTACT_INTERNAL, SIGNUP_INTERNAL, InternalApi } from "@jiaoji/sch
 
 import type { Db } from "@jiaoji/db";
 import { filterProfile } from "@jiaoji/policy";
-import { AgeBand, Audience, FactId, Handle } from "@jiaoji/schema";
+import { Audience, FactId, Handle, PublishProfileInput } from "@jiaoji/schema";
 import type { Viewer } from "@jiaoji/schema";
 
 import { bodyLimit } from "hono/body-limit";
@@ -107,7 +107,8 @@ function registerFacts(api: Hono, service: ProfileHandlers, { writer }: ProfileG
   // 发布只能由本人点击
   api.post("/me/profile/publish", async (c) => {
     const userId = await writer(c);
-    const result = await service.publish(userId);
+    const input = c.req.raw.body ? await jsonBody(c, PublishProfileInput) : { public_page: false };
+    const result = await service.publish(userId, input.public_page);
     return c.json({ ...result, ...(await service.view(userId)) });
   });
 }
@@ -149,17 +150,11 @@ function registerPublicProfile(
     if (!owner || owner.status !== "active") throw new AppError("not_found", "没有这个主页");
     const viewerId = await authenticate(c.req.raw);
     const { viewer, shared } = await audienceFor(viewerId, owner.id, relationships);
-    // 未成年人的主页只对同场活动的人开放（D5）
-    const age = AgeBand.safeParse(owner.ageBand);
-    if (viewer.kind !== "owner" && owner.ageBand !== "adult" && !shared)
-      throw new AppError("not_found", "没有这个主页");
-    const published = await service.published(owner.id);
-    if (!published) throw new AppError("not_found", "这位还没有发布画像");
+    const publicOnly = viewer.kind !== "owner" && !shared;
+    const published = await service.published(owner.id, publicOnly);
+    if (!published) throw new AppError("not_found", "没有这个主页");
     return c.json({
-      profile: filterProfile(published, viewer, {
-        ownerAgeBand: age.success ? age.data : "unknown",
-        sharedEvent: shared,
-      }),
+      profile: filterProfile(published, viewer, { sharedEvent: shared }),
       viewer: viewer.kind,
     });
   });

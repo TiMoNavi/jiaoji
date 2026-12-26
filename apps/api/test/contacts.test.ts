@@ -35,7 +35,7 @@ describe("介绍请求", () => {
 
   async function user(name: string) {
     const id = randomUUID();
-    await db.insert(users).values({ id, displayName: name, ageBand: "adult" });
+    await db.insert(users).values({ id, displayName: name });
     return id;
   }
 

@@ -12,7 +12,7 @@ export type { CardReader, IdentityDirectory, UserCard } from "@jiaoji/server";
 import { handleRedirects, identitySessions } from "../db";
 import { consents, identities, userAvatars, users } from "../db";
 import { type Db } from "@jiaoji/db";
-import { and, eq, inArray, isNull, isNotNull } from "drizzle-orm";
+import { and, eq, inArray, isNull, isNotNull, sql } from "drizzle-orm";
 
 function cardQuery(db: Pick<Db, "select">) {
   return db
@@ -20,7 +20,6 @@ function cardQuery(db: Pick<Db, "select">) {
       id: users.id,
       displayName: users.displayName,
       handle: users.handle,
-      ageBand: users.ageBand,
       status: users.status,
       avatarUpdatedAt: userAvatars.updatedAt,
     })
@@ -65,9 +64,9 @@ export function createIdentityReader(db: Pick<Db, "select">) {
 export function createIdentityWriter(tx: Pick<Db, "select" | "insert">) {
   return {
     /** 锁住账号行，让同一个人的并发配额检查排队；返回账号状态 */
-    async lockAccount(id: string): Promise<{ status: string; ageBand: string } | null> {
+    async lockAccount(id: string): Promise<{ status: string } | null> {
       const [row] = await tx
-        .select({ status: users.status, ageBand: users.ageBand })
+        .select({ status: users.status })
         .from(users)
         .where(eq(users.id, id))
         .for("update");
@@ -137,15 +136,17 @@ export async function isDeleting(db: Pick<Db, "select">, userId: string): Promis
  * 清掉账号里能认出人的信息。users 行保留（主办过的活动还指着它），同意记录作为
  * 法律证明保留（08 第 285 行）。
  */
-export async function eraseIdentity(db: Pick<Db, "delete" | "update">, userId: string) {
+export async function eraseIdentity(db: Pick<Db, "delete" | "execute">, userId: string) {
   await db.delete(identities).where(eq(identities.userId, userId));
   await db.delete(identitySessions).where(eq(identitySessions.userId, userId));
   await db.delete(handleRedirects).where(eq(handleRedirects.userId, userId));
   await db.delete(userAvatars).where(eq(userAvatars.userId, userId));
-  await db
-    .update(users)
-    .set({ displayName: "已注销用户", handle: null, ageBand: "unknown" })
-    .where(eq(users.id, userId));
+  // 注册旧值不再映射到业务模型，注销时仍和账号资料一并清空。
+  await db.execute(sql`
+    UPDATE ${users}
+    SET display_name = '已注销用户', handle = NULL, retired_registration_value = NULL
+    WHERE ${users.id} = ${userId}
+  `);
 }
 
 type IdentityApi = InternalApi<typeof IDENTITY_INTERNAL>;
@@ -188,7 +189,6 @@ function accountDetails(db: Db): Pick<IdentityApi, "account" | "rename"> {
           id: row.id,
           displayName: row.displayName,
           handle: row.handle,
-          ageBand: row.ageBand,
           status: row.status,
           createdAt: row.createdAt,
           providers: await account.providers(user_id),

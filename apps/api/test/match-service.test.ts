@@ -51,8 +51,8 @@ describe("推荐服务单独部署", () => {
     core = await createTestDb();
     db = core.db as unknown as Db;
     await db.insert(users).values([
-      { id: alice, displayName: "甲", handle: "alice", ageBand: "adult" },
-      { id: bob, displayName: "乙", handle: "bob", ageBand: "adult" },
+      { id: alice, displayName: "甲", handle: "alice" },
+      { id: bob, displayName: "乙", handle: "bob" },
     ]);
     const [created] = await db
       .insert(events)

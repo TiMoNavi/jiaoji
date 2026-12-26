@@ -2,6 +2,7 @@ import { createHmac } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { createDb } from "@jiaoji/db";
 import type { EventSummary, OwnedEvent } from "@jiaoji/schema";
+import { registrationVersions } from "@jiaoji/identity/auth/versions";
 import { createAccountService } from "@jiaoji/identity/account/service";
 import { createEventService, localSignups } from "./support/local/events";
 import { createProfileService } from "./support/local/profile";
@@ -15,8 +16,6 @@ const required = [
   "DATABASE_URL",
   "LOGTO_ISSUER",
   "IDENTITY_HASH_KEY",
-  "TERMS_POLICY_VERSION",
-  "PRIVACY_POLICY_VERSION",
   "MATCH_POLICY_VERSION",
 ] as const;
 for (const key of required) if (!process.env[key]) throw new Error(`missing ${key}`);
@@ -25,8 +24,7 @@ const { db, client } = createDb();
 const issuer = process.env.LOGTO_ISSUER!;
 const identityKey = process.env.IDENTITY_HASH_KEY!;
 const accountService = createAccountService(db, {
-  terms: process.env.TERMS_POLICY_VERSION!,
-  privacy: process.env.PRIVACY_POLICY_VERSION!,
+  ...registrationVersions(process.env),
   match: process.env.MATCH_POLICY_VERSION!,
 });
 const eventService = createEventService(db);
@@ -49,7 +47,7 @@ for (const user of users) {
     existing ??
     (await accountService.onboard(claims, {
       displayName: user.name,
-      birthYear: 1998,
+
       privacyVersion: accountService.versions.privacy,
       termsVersion: accountService.versions.terms,
     }));

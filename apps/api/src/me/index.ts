@@ -2,7 +2,7 @@
  * 个人主页的接口：账号信息、头像、联系方式、已发布的画像。
  *
  * - 联系方式在库里是密文，只有本人能读全部；别人只能读到“受众”允许他看的，并记一条访问日志。
- * - 14–17 周岁（决定 D5）：不能设“所有人可见”，头像、主页和联系方式只对同一场活动的人开放。
+ * - 只对本人或满足本次发布范围的读者展示。撤回后旧地址不再对他人开放。
  * - 本人通过这里取消发布，读取公开主页时由画像服务提供发布时间。
  */
 import { DisplayNameInput, type PublicProfile } from "@jiaoji/schema";
@@ -59,18 +59,17 @@ function registerWithdrawal(api: Hono, { writer, profile, home }: MeContext) {
 }
 
 function registerPublicProfile(api: Hono, context: MeContext) {
-  const { viewerId, byHandle, canSee, publishedAt, sharesEvent, book } = context;
+  const { viewerId, byHandle, access, book } = context;
 
   // ---- 别人打开的主页 ----
   api.get("/profiles/:handle", async (c) => {
     const viewer = await viewerId(c);
     const owner = await byHandle(c.req.param("handle"));
-    if (!(await canSee(viewer, owner))) throw new AppError("not_found", "没有这个主页");
-    const isOwner = viewer === owner.id;
-    const published = await publishedAt(owner.id);
+    const permission = await access(viewer, owner);
+    if (!permission) throw new AppError("not_found", "没有这个主页");
+    const { sameEvent, isOwner, publicPage, at } = permission;
     // 联系方式：本人看全部；别人只看受众允许的，并留访问记录。
     // 联系方式服务连不上时主页照常打开，只是不显示联系方式。
-    const sameEvent = viewer && !isOwner ? await sharesEvent(viewer, owner.id) : false;
     const visible: PublicProfile["contacts"] = await book
       .visibleTo({ viewer_id: viewer, owner_id: owner.id, same_event: sameEvent })
       .then((result) => result.items)
@@ -84,7 +83,8 @@ function registerPublicProfile(api: Hono, context: MeContext) {
       display_name: owner.displayName,
       has_avatar: Boolean(owner.avatarUpdatedAt),
       avatar_version: owner.avatarUpdatedAt?.getTime() ?? null,
-      published_at: published?.toISOString() ?? null,
+      published_at: at?.toISOString() ?? null,
+      public_page: publicPage,
       contacts: visible,
       is_owner: isOwner,
     } satisfies PublicProfile);

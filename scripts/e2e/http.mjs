@@ -79,7 +79,6 @@ export async function register(name, displayName, extra = {}) {
     expect: 201,
     body: {
       display_name: displayName,
-      birth_year: 1995,
       terms_version: data.policy_versions.terms,
       privacy_version: data.policy_versions.privacy,
       ...extra,

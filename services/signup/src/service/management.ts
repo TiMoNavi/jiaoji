@@ -31,7 +31,7 @@ async function visibleMemberRows(runtime: SignupRuntime, eventId: string) {
   const rows = joined.flatMap((member) => {
     const card = cards.get(member.userId);
     return card?.status === "active"
-      ? [{ ...member, name: card.displayName, handle: card.handle, ageBand: card.ageBand }]
+      ? [{ ...member, name: card.displayName, handle: card.handle }]
       : [];
   });
   return rows;
@@ -159,7 +159,7 @@ export async function setDuties(
 
 /**
  * 活动主页上的参加者名单。主办方总能看到；其余人按 people_visibility：
- * members 要求已入场，public 谁都能看。14–17 周岁的成员只对本场的人显示（D5）。
+ * members 要求已入场，public 允许场外读者查看本人明确公开发布的成员。
  * 只给昵称、handle、身份和入场时间。
  */
 export async function people(
@@ -181,13 +181,14 @@ export async function people(
   const publishedIds = await publishedAmong(
     runtime,
     rows.map((person) => person.userId),
+    !insider,
   );
   return {
     visibility,
     visible: true,
     total,
     items: rows
-      .filter((person) => insider || person.ageBand === "adult")
+      .filter((person) => insider || publishedIds.has(person.userId))
       .map((person) => ({
         handle: person.handle,
         display_name: person.name,

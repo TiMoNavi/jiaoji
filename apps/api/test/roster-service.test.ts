@@ -133,7 +133,6 @@ describe("名单", { timeout: 30_000 }, () => {
         id,
         displayName: ["主办", "小明", "小红", "路人"][i]!,
         handle: `r${id.slice(0, 8)}`,
-        ageBand: "adult",
       })),
     );
     await db.insert(identities).values({

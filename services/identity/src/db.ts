@@ -24,15 +24,10 @@ export const users = identitySchema.table(
     handle: citext("handle").unique(),
     handleChangedAt: timestamp("handle_changed_at", { withTimezone: true }),
     displayName: text("display_name").notNull(),
-    /** 只存年龄段，不存出生年份（D5） */
-    ageBand: text("age_band").notNull().default("unknown"),
     status: text("status").notNull().default("active"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [
-    check("users_age_band_check", sql`${t.ageBand} IN ('under14','14to17','adult','unknown')`),
-    check("users_status_check", sql`${t.status} IN ('active','suspended','deleting')`),
-  ],
+  (t) => [check("users_status_check", sql`${t.status} IN ('active','suspended','deleting')`)],
 );
 
 /** 一个人多种登录方式 */
@@ -108,7 +103,7 @@ export const consents = identitySchema.table(
     userId: uuid("user_id")
       .notNull()
       .references(() => users.id),
-    /** terms | privacy | match | guardian */
+    /** terms | privacy | match */
     purpose: text("purpose").notNull(),
     policyVersion: text("policy_version").notNull(),
     grantedAt: timestamp("granted_at", { withTimezone: true }).notNull(),

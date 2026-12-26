@@ -46,9 +46,7 @@ describe("活动功能模块：日程和签到", { timeout: 30_000 }, () => {
 
   async function user(name: string) {
     const id = randomUUID();
-    await db
-      .insert(users)
-      .values({ id, displayName: name, handle: `u${id.slice(0, 8)}`, ageBand: "adult" });
+    await db.insert(users).values({ id, displayName: name, handle: `u${id.slice(0, 8)}` });
     return id;
   }
 

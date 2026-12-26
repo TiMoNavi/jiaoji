@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { eventProfiles } from "@jiaoji/event/db";
 import { outbox } from "@jiaoji/db";
-import { profileHeads } from "@jiaoji/profile/db";
+import { publishProfile, withdrawProfile } from "./support/local/publication";
 import { users } from "@jiaoji/identity/db";
 import type { Db } from "@jiaoji/db";
 import { createTestDb } from "@jiaoji/db/testing";
@@ -74,7 +74,7 @@ describe("活动", () => {
 
   async function person(name: string) {
     const id = randomUUID();
-    await db.insert(users).values({ id, displayName: name, ageBand: "adult" });
+    await db.insert(users).values({ id, displayName: name });
     return id;
   }
 
@@ -391,15 +391,14 @@ describe("活动", () => {
     expect((await call(late, "POST", `/invites/${event.code}/join`)).status).toBe(410);
   });
 
-  it("参加者名单：按可见范围裁剪，未成年人只给本场的人看，不含联系方式", async () => {
+  async function rosterScenario() {
     const owner = await person("名单主办方");
     const event = await published(owner);
-    const adult = await person("成年成员");
-    const teen = randomUUID();
-    await db.insert(users).values({ id: teen, displayName: "高中生", ageBand: "14to17" });
+    const sharing = await person("公开成员");
+    const local = await person("仅同场成员");
     const waiting = await person("还在审批的人");
     const stranger = await person("路人");
-    for (const id of [adult, teen]) {
+    for (const id of [sharing, local]) {
       expect((await call(id, "POST", `/invites/${event.code}/join`)).status).toBe(200);
     }
     await call(owner, "PATCH", `/events/${event.id}`, { join_policy: "approval" });
@@ -410,23 +409,25 @@ describe("活动", () => {
       expect(response.status).toBe(200);
       return EventPeople.parse(await response.json());
     }
-    const names = (list: EventPeople) => list.items.map((item) => item.display_name).sort();
+    return { owner, event, sharing, local, waiting, stranger, people };
+  }
+  const names = (list: EventPeople) => list.items.map((item) => item.display_name).sort();
 
+  it("参加者名单：同场和主办方按实际入场显示，待审者不能读取", async () => {
+    const { owner, event, sharing, waiting, stranger, people } = await rosterScenario();
     // 默认只给已入场的人看；审批中的人、路人、未登录的人只知道人数
-    const inside = await people(adult);
+    const inside = await people(sharing);
     expect(inside.visibility).toBe("members");
-    expect(names(inside)).toEqual(["名单主办方", "成年成员", "高中生"].sort());
+    expect(names(inside)).toEqual(["名单主办方", "公开成员", "仅同场成员"].sort());
     expect(inside.items.every((item) => item.has_profile === false)).toBe(true);
     expect(inside.total).toBe(2);
     const managed = await call(owner, "GET", `/events/${event.id}/members`);
     expect(managed.status).toBe(200);
     const managedItems = (await managed.json()) as { items: Array<{ has_profile: boolean }> };
     expect(managedItems.items.every((item) => !item.has_profile)).toBe(true);
-    await db
-      .insert(profileHeads)
-      .values({ userId: adult, scope: "global", draftLayoutRev: 1, publishedPubNo: 1 });
+    await publishProfile(db, sharing);
     expect(
-      (await people(adult)).items.find((item) => item.display_name === "成年成员")?.has_profile,
+      (await people(sharing)).items.find((item) => item.display_name === "公开成员")?.has_profile,
     ).toBe(true);
     for (const viewer of [waiting, stranger, null]) {
       const outside = await people(viewer);
@@ -434,12 +435,41 @@ describe("活动", () => {
     }
     // 只给主办方看
     await call(owner, "PATCH", `/events/${event.id}`, { people_visibility: "organizer" });
-    expect((await people(adult)).visible).toBe(false);
-    expect(names(await people(owner))).toEqual(["名单主办方", "成年成员", "高中生"].sort());
-    // 公开：外面的人看不到未成年人
+    expect((await people(sharing)).visible).toBe(false);
+    expect(names(await people(owner))).toEqual(["名单主办方", "公开成员", "仅同场成员"].sort());
+  });
+
+  it("场外名单批量核实授权，服务暂时不可用时不暴露姓名", async () => {
+    const { owner, event, sharing, local } = await rosterScenario();
+    await publishProfile(db, sharing, true);
     await call(owner, "PATCH", `/events/${event.id}`, { people_visibility: "public" });
-    expect(names(await people(null))).toEqual(["名单主办方", "成年成员"].sort());
-    expect(names(await people(teen))).toContain("高中生");
+    if (!event.code) throw new Error("已发布活动应有邀请码");
+    const batches: string[][] = [];
+    const limited = createEventModule(db, async () => null, origin, {
+      clock: () => now,
+      publications: {
+        publishedUserIds: async ({ ids }) => {
+          batches.push(ids);
+          throw new Error("模拟画像服务中断");
+        },
+      },
+    });
+    const outside = await limited.service.people(event.code, null);
+    expect(outside.items).toEqual([]);
+    expect(batches).toHaveLength(1);
+    expect(batches[0]?.sort()).toEqual([owner, sharing, local].sort());
+    const inside = await limited.service.people(event.code, local);
+    expect(inside.items).toHaveLength(3);
+    expect(inside.items.every((item) => !item.has_profile)).toBe(true);
+  });
+
+  it("场外名单同时要求活动设为公开、本人已公开发布，撤回后去掉记录", async () => {
+    const { owner, event, sharing, local, people } = await rosterScenario();
+    await publishProfile(db, sharing, true);
+    await publishProfile(db, local);
+    await call(owner, "PATCH", `/events/${event.id}`, { people_visibility: "public" });
+    expect(names(await people(null))).toEqual(["公开成员"]);
+    expect(names(await people(local))).toContain("仅同场成员");
     const publicPage = PublicEvent.parse(
       await (await call(null, "GET", `/invites/${event.code}`)).json(),
     );
@@ -449,9 +479,11 @@ describe("活动", () => {
       await (await call(null, "GET", `/invites/${event.code}/people`)).json(),
     );
     expect(raw).not.toMatch(/age_band|user_id|phone|email|wechat/);
+    await withdrawProfile(db, sharing);
+    expect(names(await people(null))).toEqual([]);
     // 只有主办方能改可见范围
     expect(
-      (await call(adult, "PATCH", `/events/${event.id}`, { people_visibility: "organizer" }))
+      (await call(sharing, "PATCH", `/events/${event.id}`, { people_visibility: "organizer" }))
         .status,
     ).toBe(404);
   });

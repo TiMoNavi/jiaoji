@@ -7,11 +7,11 @@ import { AppError } from "@jiaoji/server";
 import type { Db } from "@jiaoji/db";
 import type { MemberRow, Transaction } from "./types";
 
-// 画像服务连不上时名单照常返回，只是不标“有画像”
-export const publishedAmong = (runtime: SignupRuntime, ids: string[]) => {
+// 画像服务不可用时，场内不标“有画像”，场外不展示任何个人信息。
+export const publishedAmong = (runtime: SignupRuntime, ids: string[], publicOnly = false) => {
   const { publications } = runtime;
   return publications.publishedUserIds({ ids }).then(
-    (result) => new Set(result.ids),
+    (result) => new Set(publicOnly ? result.public_ids : result.ids),
     (error: unknown) => {
       console.warn("画像服务不可用", error);
       return new Set<string>();

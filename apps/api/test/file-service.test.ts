@@ -91,7 +91,6 @@ describe("项目附件", { timeout: 30_000 }, () => {
         id,
         displayName: ["主办", "小明", "小红"][i]!,
         handle: `p${id.slice(0, 8)}`,
-        ageBand: "adult",
       })),
     );
     const [event] = await db

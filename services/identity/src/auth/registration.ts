@@ -35,11 +35,7 @@ function registrationFields(body: Record<string, unknown>) {
   if (inviteCode && !INVITE_CODE.test(inviteCode)) {
     throw new AppError("validation_failed", "邀请码格式不对");
   }
-  const birthYear =
-    typeof body.birth_year === "string" && /^\d{4}$/.test(body.birth_year)
-      ? Number(body.birth_year)
-      : body.birth_year;
-  return { displayName, inviteCode, birthYear };
+  return { displayName, inviteCode };
 }
 
 async function applyRegistration(
@@ -50,13 +46,12 @@ async function applyRegistration(
   browserForm: boolean | undefined,
 ) {
   const { accounts, store, clear, issue } = auth;
-  const { displayName, birthYear, inviteCode } = fields;
+  const { displayName, inviteCode } = fields;
   const registration = await store.consumeFlow<Registration>(token);
   if (!registration) throw new AppError("unauthorized", "注册已过期，请重新登录");
   clear(c, registrationCookie);
   const user = await accounts.onboard(registration.claims, {
     displayName,
-    ...(typeof birthYear === "number" ? { birthYear } : {}),
     privacyVersion: accounts.versions.privacy,
     termsVersion: accounts.versions.terms,
   });
@@ -82,26 +77,18 @@ async function submitRegistration(c: Context, auth: AuthRuntime) {
   requireOrigin(c, origin);
   const body = await readInput(c);
   const fields = registrationFields(body);
-  const { displayName, birthYear } = fields;
+  const { displayName } = fields;
   const token = getCookie(c, registrationCookie);
   const browserForm = c.req.header("Content-Type")?.startsWith("application/x-www-form-urlencoded");
   const onboardingError = (err: AppError) => {
-    if (browserForm)
-      return c.html(
-        registrationPage(accounts.versions, err.message),
-        err.code === "age_restricted" ? 451 : 422,
-      );
+    if (browserForm) return c.html(registrationPage(accounts.versions, err.message), 422);
     throw err;
   };
   if (!token || !(await store.readFlow<Registration>(token))) {
     throw new AppError("unauthorized", "注册已过期，请重新登录");
   }
-  if (
-    displayName.length < 1 ||
-    displayName.length > 40 ||
-    (birthYear !== undefined && typeof birthYear !== "number")
-  ) {
-    return onboardingError(new AppError("validation_failed", "请输入昵称和有效出生年份"));
+  if (displayName.length < 1 || displayName.length > 40) {
+    return onboardingError(new AppError("validation_failed", "请输入 1 到 40 个字的昵称"));
   }
   if (
     body.privacy_version !== accounts.versions.privacy ||

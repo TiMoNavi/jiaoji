@@ -46,7 +46,6 @@ describe("活动板块服务单独部署", () => {
         id,
         displayName: `人${i}`,
         handle: `p${id.slice(0, 8)}`,
-        ageBand: "adult",
       })),
     );
     const [event] = await db

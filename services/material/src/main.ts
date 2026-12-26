@@ -3,7 +3,7 @@
  * （和事件发件箱、去重表）：认人和账号状态经内部接口问 core。数据库账号见 packages/db/src/roles.ts。
  */
 import { createDb, type Db } from "@jiaoji/db";
-import { AgeBand, IDENTITY_INTERNAL, TOOL_INTERNAL, MATERIAL_INTERNAL } from "@jiaoji/schema";
+import { IDENTITY_INTERNAL, TOOL_INTERNAL, MATERIAL_INTERNAL } from "@jiaoji/schema";
 import {
   createConsumer,
   internalClient,
@@ -42,12 +42,10 @@ export function createMaterialServiceApp(options: MaterialServiceOptions) {
   const authenticate = async (request: Request) => {
     const cookie = request.headers.get("Cookie") ?? "";
     const userId = cookie ? (await identity.authenticate({ cookie })).user_id : null;
-    if (!userId) return null;
-    const ageBand = AgeBand.safeParse((await identity.cards({ ids: [userId] })).cards[0]?.ageBand);
-    return { userId, ageBand: ageBand.success ? ageBand.data : undefined };
+    return userId ? { userId } : null;
   };
   const { app } = createApp([createMaterialModule(service, authenticate)]);
-  const api = createMaterialApi(db, { service, identity });
+  const api = createMaterialApi(db, { service });
   const internal = internalHandler(
     MATERIAL_INTERNAL,
     api,
