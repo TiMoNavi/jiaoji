@@ -77,12 +77,20 @@ interface Scored {
   tie: number;
 }
 
-export function selectPicks(verified: readonly Verified[], options: SelectOptions): SelectResult {
-  const config = options.config ?? DEFAULT_EXPOSURE;
-  const trace: SelectTrace[] = [];
-  const limit = options.limit ?? config.perQuery;
-  const angles = options.angles;
-  const primary = angles[0];
+function sortCandidates(qualified: Map<string, Scored[]>, closest: Scored[]) {
+  const order = (a: Scored, b: Scored) =>
+    b.score - a.score || a.tie - b.tie || (a.v.candidate < b.v.candidate ? -1 : 1);
+  for (const list of qualified.values()) list.sort(order);
+  closest.sort(order);
+}
+function rankCandidates(
+  verified: readonly Verified[],
+  options: SelectOptions,
+  config: ExposureConfig,
+  trace: SelectTrace[],
+  angles: SelectOptions["angles"],
+  primary: Archetype | undefined,
+) {
   const angleOf = (v: Verified) => angles.find((a) => a.id === v.archetype) ?? primary;
 
   const qualified = new Map<string, Scored[]>(angles.map((a) => [a.id, []]));
@@ -109,13 +117,10 @@ export function selectPicks(verified: readonly Verified[], options: SelectOption
       qualified.get(angle.id)!.push(scored);
     }
   }
-
-  const order = (a: Scored, b: Scored) =>
-    b.score - a.score || a.tie - b.tie || (a.v.candidate < b.v.candidate ? -1 : 1);
-  for (const list of qualified.values()) list.sort(order);
-  closest.sort(order);
-
-  const chosen: Pick[] = [];
+  sortCandidates(qualified, closest);
+  return { qualified, closest };
+}
+function createPicker(chosen: Pick[], trace: SelectTrace[]) {
   const taken = new Set<string>();
   /** 列表已按分数排好序：取第一个还没被选过的人 */
   const take = (list: Scored[]) => {
@@ -132,7 +137,18 @@ export function selectPicks(verified: readonly Verified[], options: SelectOption
     trace.push({ userId: best.v.candidate, stage: "ranked", angle: best.angle.id });
     return true;
   };
+  return take;
+}
 
+export function selectPicks(verified: readonly Verified[], options: SelectOptions): SelectResult {
+  const config = options.config ?? DEFAULT_EXPOSURE;
+  const trace: SelectTrace[] = [];
+  const limit = options.limit ?? config.perQuery;
+  const angles = options.angles;
+  const primary = angles[0];
+  const { qualified, closest } = rankCandidates(verified, options, config, trace, angles, primary);
+  const chosen: Pick[] = [];
+  const take = createPicker(chosen, trace);
   // 按角度顺序轮流取：先每个角度各取最好的一个，名额有剩再从第一个角度开始补，呈现的角度不单一
   for (let progressed = true; progressed && chosen.length < limit;) {
     progressed = false;

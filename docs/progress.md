@@ -5,6 +5,11 @@
 - 产品方最近一次答复原话（2026-12-26，经对话转达并在 Codex 提问中明确）：“停点 1 通过”。“不要任何年龄逻辑”。“AI测试用deepseek”。付费总上限为“总计最多 20 元人民币”。
 - 当前范围见 [KICKOFF](../KICKOFF.md) 第 6 节、[开发步骤](product/plan.md)和 [D74](design/10-decisions.md)。停点 1 已通过。2A 保持旧行为，2B 执行新行为。DeepSeek 验证用虚构资料，实际验证前仍按要求通过 Codex 提问。
 
+## 2026-12-27 · 资料读取和找人 · `codex/p2-match-material`
+
+- 外链、文件处理和资料读取分开。推荐按召回、核验、选择、理由和记录拆开。类型对照识别到记录编号被放宽，已恢复原有 UUID 类型。带私有成员的 MemorySessions 逐字核对类定义，另查公开方法，未改变对外类型。
+- `pnpm --filter @jiaoji/material --filter @jiaoji/match --workspace-concurrency=1 test --maxWorkers=1` 两版均 37 通过、2 条件跳过。两个服务的类型、ESLint、16 个入口的双向检查均通过。API 联调 9 组 65 条与原版逐一相同。均为本机模拟，无 AI 消费。下一步核对跨文件依赖和合入并行结果。
+
 ## 2026-12-27 · 名单、认领和成员管理 · `codex/p2-enrollment`
 
 - 拆开报名和名单服务，保留原导入结果、凭证核验、审批和名单可见性。新规则在 2B 单独做。

@@ -36,12 +36,7 @@ export function materialConnection(url: string) {
   };
 }
 
-export function createMaterialRuntime(
-  db: Db,
-  env: NodeJS.ProcessEnv,
-  githubIdentity: ((userId: string) => Promise<string | null>) | undefined,
-  identity: MaterialIdentity,
-) {
+function storageAndParser(env: NodeJS.ProcessEnv) {
   function required(name: string) {
     const value = env[name];
     if (!value) throw new Error(`材料模块缺少 ${name}`);
@@ -64,6 +59,9 @@ export function createMaterialRuntime(
       ? createDeepseekPhotoDescriber(env.DEEPSEEK_API_KEY, env.DEEPSEEK_BASE_URL)
       : createPhotoDescriber(env.MATERIAL_VISION_URL, env.MATERIAL_VISION_TOKEN);
   const connection = materialConnection(required("REDIS_URL"));
+  return { redactionKey, storage, parser, describePhoto, connection };
+}
+function createProcessingQueue(connection: ReturnType<typeof materialConnection>) {
   const redis = new Redis({ ...connection, maxRetriesPerRequest: 1, enableOfflineQueue: false });
   redis.on("error", () => console.warn("材料队列 Redis 暂不可用"));
   const queue = new Queue<{ id: string }>(MATERIAL_QUEUE, {
@@ -76,6 +74,34 @@ export function createMaterialRuntime(
     },
   });
   queue.on("error", () => console.warn("材料队列暂不可用"));
+  return { redis, queue };
+}
+function linkReader(
+  env: NodeJS.ProcessEnv,
+  parser: ReturnType<typeof createParser>,
+  storage: ReturnType<typeof createMaterialStorage>,
+) {
+  return createLinkReader({
+    githubToken: env.GITHUB_API_TOKEN,
+    async storeCover(bytes, type) {
+      const mediaType = await parser.image(bytes, type);
+      const result = mediaType.variants[0];
+      if (!result) throw new Error("封面缩略图不存在");
+      const thumbnail = Buffer.from(result.webp, "base64");
+      const key = `link-covers/${sha256(thumbnail).toString("hex")}.webp`;
+      await storage.write(key, thumbnail, "image/webp");
+      return key;
+    },
+  });
+}
+export function createMaterialRuntime(
+  db: Db,
+  env: NodeJS.ProcessEnv,
+  githubIdentity: ((userId: string) => Promise<string | null>) | undefined,
+  identity: MaterialIdentity,
+) {
+  const { redactionKey, storage, parser, describePhoto, connection } = storageAndParser(env);
+  const { redis, queue } = createProcessingQueue(connection);
   const service = createMaterialService({
     db,
     storage,
@@ -86,18 +112,7 @@ export function createMaterialRuntime(
     githubIdentity,
     identity,
     enqueue: (job) => queue.add("process", job, { deduplication: { id: job.id } }),
-    readLink: createLinkReader({
-      githubToken: env.GITHUB_API_TOKEN,
-      async storeCover(bytes, type) {
-        const mediaType = await parser.image(bytes, type);
-        const result = mediaType.variants[0];
-        if (!result) throw new Error("封面缩略图不存在");
-        const thumbnail = Buffer.from(result.webp, "base64");
-        const key = `link-covers/${sha256(thumbnail).toString("hex")}.webp`;
-        await storage.write(key, thumbnail, "image/webp");
-        return key;
-      },
-    }),
+    readLink: linkReader(env, parser, storage),
   });
   // The API enqueues completed uploads. Keep a real consumer beside the queue
   // so uploaded materials progress through scanning/parsing to ready/failed.
@@ -143,6 +158,26 @@ async function readJson(request: Request) {
   }
 }
 
+function registerMaterialLinks(
+  api: Parameters<ApiModule>[0],
+  service: MaterialService,
+  owner: (request: Request) => Promise<MaterialOwner>,
+) {
+  api.post("/materials/links", async (c) => {
+    const account = await owner(c.req.raw);
+    const { url } = validated(linkInput, await readJson(c.req.raw));
+    try {
+      return c.json(await service.submitLink(account, url), 202);
+    } catch (error) {
+      if (error instanceof LinkError) throw new AppError("validation_failed", error.message);
+      throw error;
+    }
+  });
+  api.post("/materials/:id/verify", async (c) =>
+    c.json(await service.verifyLink(await owner(c.req.raw), validated(Uuid, c.req.param("id")))),
+  );
+}
+
 export function createMaterialModule(
   service: MaterialService,
   authenticate: MaterialAuthentication,
@@ -169,19 +204,7 @@ export function createMaterialModule(
         202,
       ),
     );
-    api.post("/materials/links", async (c) => {
-      const account = await owner(c.req.raw);
-      const { url } = validated(linkInput, await readJson(c.req.raw));
-      try {
-        return c.json(await service.submitLink(account, url), 202);
-      } catch (error) {
-        if (error instanceof LinkError) throw new AppError("validation_failed", error.message);
-        throw error;
-      }
-    });
-    api.post("/materials/:id/verify", async (c) =>
-      c.json(await service.verifyLink(await owner(c.req.raw), validated(Uuid, c.req.param("id")))),
-    );
+    registerMaterialLinks(api, service, owner);
     api.delete("/materials/:id", async (c) => {
       await service.withdraw(await owner(c.req.raw), validated(Uuid, c.req.param("id")));
       return c.body(null, 204);

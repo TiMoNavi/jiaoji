@@ -92,21 +92,7 @@ export type FindResult =
       trace: SelectTrace[];
     };
 
-export async function find(input: FindInput): Promise<FindResult> {
-  const config = input.config ?? DEFAULT_EXPOSURE;
-  const batchSize = input.batchSize ?? 8;
-  const progress = input.progress ?? (() => {});
-
-  progress("intent");
-  const understood = await input.models.understand(redactForModel(input.query));
-  if (understood.status === "clarify") return understood;
-  const intent = Intent.parse(understood.intent);
-
-  progress("reason");
-  const askerCard = input.asker ? screenCard(input.asker).card : undefined;
-  const archetypes = withCriteria(intent, await input.models.reason(intent, askerCard));
-
-  progress("recall");
+async function recallCandidates(input: FindInput, intent: Intent, archetypes: Archetype[]) {
   const exclude = new Set([...intent.exclude, input.askerId]);
   const recalled = (
     await input.recall.candidates(intent, archetypes, { askerId: input.askerId, exclude })
@@ -122,8 +108,16 @@ export async function find(input: FindInput): Promise<FindResult> {
     const useful = result.card.facts.some((f) => f.role === "offer" || f.role === "evidence");
     return useful ? [{ ...item, card: result.card }] : [];
   });
-
-  progress("evaluate");
+  return { screened, flagged };
+}
+type Candidates = Awaited<ReturnType<typeof recallCandidates>>["screened"];
+async function evaluate(
+  input: FindInput,
+  intent: Intent,
+  archetypes: Archetype[],
+  screened: Candidates,
+  batchSize: number,
+) {
   const items = screened.map((item, i) => ({ ...item, alias: `c${i + 1}` }));
   const asker = input.asker ? screenCard(input.asker).card : undefined;
   const byAlias = new Map(items.map((item) => [item.alias, item]));
@@ -148,8 +142,11 @@ export async function find(input: FindInput): Promise<FindResult> {
       ),
     ),
   );
+  return { items, asker, byAlias, angleOf, batches, judged };
+}
 
-  progress("verify");
+function verify(input: FindInput, evaluation: Awaited<ReturnType<typeof evaluate>>) {
+  const { byAlias, judged, asker, angleOf } = evaluation;
   const seen = new Set<string>();
   const verified = [];
   const claims = { total: 0, passed: 0 };
@@ -171,7 +168,14 @@ export async function find(input: FindInput): Promise<FindResult> {
     claims.passed += v.claims.passed;
     verified.push(v);
   }
-
+  return { verified, claims, seen };
+}
+async function select(
+  input: FindInput,
+  config: ExposureConfig,
+  archetypes: Archetype[],
+  verified: ReturnType<typeof verify>["verified"],
+) {
   await input.ledger.load?.(verified.map((v) => v.candidate));
   const selected = selectPicks(verified, {
     angles: archetypes,
@@ -188,6 +192,30 @@ export async function find(input: FindInput): Promise<FindResult> {
   const picks = kept ? selected.picks.filter((pick) => kept.has(pick.userId)) : selected.picks;
   const solved = selected.solved && picks.some((pick) => pick.fit === "direct");
   const { trace } = selected;
+  return { picks, solved, trace };
+}
+
+export async function find(input: FindInput): Promise<FindResult> {
+  const config = input.config ?? DEFAULT_EXPOSURE;
+  const batchSize = input.batchSize ?? 8;
+  const progress = input.progress ?? (() => {});
+
+  progress("intent");
+  const understood = await input.models.understand(redactForModel(input.query));
+  if (understood.status === "clarify") return understood;
+  const intent = Intent.parse(understood.intent);
+
+  progress("reason");
+  const askerCard = input.asker ? screenCard(input.asker).card : undefined;
+  const archetypes = withCriteria(intent, await input.models.reason(intent, askerCard));
+
+  progress("recall");
+  const { screened, flagged } = await recallCandidates(input, intent, archetypes);
+  progress("evaluate");
+  const evaluation = await evaluate(input, intent, archetypes, screened, batchSize);
+  progress("verify");
+  const { verified, claims, seen } = verify(input, evaluation);
+  const { picks, solved, trace } = await select(input, config, archetypes, verified);
   progress("done");
   return {
     status: picks.length > 0 ? "ok" : "empty",
@@ -196,10 +224,10 @@ export async function find(input: FindInput): Promise<FindResult> {
     picks,
     solved,
     metrics: {
-      candidates: items.length,
+      candidates: evaluation.items.length,
       flagged: flagged.length,
       judged: seen.size,
-      batches: batches.length,
+      batches: evaluation.batches.length,
       claims,
     },
     trace,

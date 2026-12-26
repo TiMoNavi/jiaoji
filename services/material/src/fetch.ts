@@ -72,6 +72,73 @@ type FetchOptions = {
   maxBytes?: number;
 };
 
+async function openApprovedHost(url: URL, options: FetchOptions, signal: AbortSignal) {
+  const addresses = await abortable(resolvePublicHost(url.hostname), signal);
+  const [address] = addresses;
+  if (!address) throw new LinkError("blocked", "链接目标不是公开地址");
+  // The connection uses the approved DNS answer. The original host stays in the TLS and HTTP checks.
+  return new Promise<http.IncomingMessage>((resolve, reject) => {
+    const request = (url.protocol === "https:" ? https : http).request(
+      url,
+      {
+        lookup: (_hostname, options, callback) => {
+          if (options.all) callback(null, addresses);
+          else callback(null, address.address, address.family);
+        },
+        agent: false,
+        signal,
+        method: options.body === undefined ? "GET" : "POST",
+        headers: {
+          "Accept-Encoding": "identity",
+          "User-Agent": "Jiaoji-Materials/1",
+          ...options.headers,
+        },
+      },
+      resolve,
+    );
+    request.once("error", reject);
+    request.end(options.body);
+  });
+}
+function assertReadable(response: http.IncomingMessage, status: number, limit: number) {
+  if (
+    status < 200 ||
+    status >= 300 ||
+    (response.headers["content-encoding"] && response.headers["content-encoding"] !== "identity")
+  ) {
+    response.destroy();
+    if (status === 404) throw new LinkError("not_found", "链接不存在或未公开");
+    if (
+      status === 429 ||
+      (status === 403 &&
+        (response.headers["x-ratelimit-remaining"] === "0" || response.headers["retry-after"]))
+    ) {
+      throw new LinkError("rate_limited", "来源站点限制了访问频率");
+    }
+    throw new LinkError("failed", "来源站点未返回可读内容");
+  }
+  if (Number(response.headers["content-length"]) > limit) {
+    response.destroy();
+    throw new LinkError("too_large", "链接响应超过大小限制");
+  }
+}
+async function readResponse(response: http.IncomingMessage, url: URL, limit: number) {
+  const chunks: Buffer[] = [];
+  let length = 0;
+  for await (const chunk of response as AsyncIterable<Buffer>) {
+    length += chunk.length;
+    if (length > limit) {
+      response.destroy();
+      throw new LinkError("too_large", "链接响应超过大小限制");
+    }
+    chunks.push(chunk);
+  }
+  return {
+    bytes: Buffer.concat(chunks, length),
+    url,
+    mime: response.headers["content-type"]?.split(";")[0]?.toLowerCase() ?? "",
+  };
+}
 export async function fetchPublic(
   value: string,
   options: FetchOptions = {},
@@ -82,32 +149,7 @@ export async function fetchPublic(
 
   for (let redirects = 0; redirects <= 3; redirects++) {
     try {
-      const addresses = await abortable(resolvePublicHost(url.hostname), signal);
-      const [address] = addresses;
-      if (!address) throw new LinkError("blocked", "链接目标不是公开地址");
-      // The connection uses the approved DNS answer. The original host stays in the TLS and HTTP checks.
-      const response = await new Promise<http.IncomingMessage>((resolve, reject) => {
-        const request = (url.protocol === "https:" ? https : http).request(
-          url,
-          {
-            lookup: (_hostname, options, callback) => {
-              if (options.all) callback(null, addresses);
-              else callback(null, address.address, address.family);
-            },
-            agent: false,
-            signal,
-            method: options.body === undefined ? "GET" : "POST",
-            headers: {
-              "Accept-Encoding": "identity",
-              "User-Agent": "Jiaoji-Materials/1",
-              ...options.headers,
-            },
-          },
-          resolve,
-        );
-        request.once("error", reject);
-        request.end(options.body);
-      });
+      const response = await openApprovedHost(url, options, signal);
       const status = response.statusCode ?? 502;
       if ([301, 302, 303, 307, 308].includes(status)) {
         response.destroy();
@@ -122,42 +164,8 @@ export async function fetchPublic(
         url = normalizeLink(new URL(response.headers.location, url).href);
         continue;
       }
-      if (
-        status < 200 ||
-        status >= 300 ||
-        (response.headers["content-encoding"] &&
-          response.headers["content-encoding"] !== "identity")
-      ) {
-        response.destroy();
-        if (status === 404) throw new LinkError("not_found", "链接不存在或未公开");
-        if (
-          status === 429 ||
-          (status === 403 &&
-            (response.headers["x-ratelimit-remaining"] === "0" || response.headers["retry-after"]))
-        ) {
-          throw new LinkError("rate_limited", "来源站点限制了访问频率");
-        }
-        throw new LinkError("failed", "来源站点未返回可读内容");
-      }
-      if (Number(response.headers["content-length"]) > limit) {
-        response.destroy();
-        throw new LinkError("too_large", "链接响应超过大小限制");
-      }
-      const chunks: Buffer[] = [];
-      let length = 0;
-      for await (const chunk of response as AsyncIterable<Buffer>) {
-        length += chunk.length;
-        if (length > limit) {
-          response.destroy();
-          throw new LinkError("too_large", "链接响应超过大小限制");
-        }
-        chunks.push(chunk);
-      }
-      return {
-        bytes: Buffer.concat(chunks, length),
-        url,
-        mime: response.headers["content-type"]?.split(";")[0]?.toLowerCase() ?? "",
-      };
+      assertReadable(response, status, limit);
+      return await readResponse(response, url, limit);
     } catch (error) {
       if (error instanceof LinkError) throw error;
       if (signal.aborted) throw new LinkError("timeout", "读取链接超时");

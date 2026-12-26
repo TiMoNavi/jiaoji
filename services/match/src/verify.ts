@@ -28,26 +28,12 @@ export interface VerifyOptions {
 /** 比较摘录时忽略空白、标点、符号和大小写：模型常把标点、Markdown 星号换掉，这不算编造 */
 export const normalizeQuote = (text: string) => text.toLowerCase().replace(/[\s\p{P}\p{S}]+/gu, "");
 
-function checkDimension(
+function verifyQuote(
   dimension: Dimension,
+  valid: string[],
+  own: string[],
   byId: ReadonlyMap<string, CardFact>,
-  askerById: ReadonlyMap<string, CardFact>,
-  isCitable: (fact: CardFact) => boolean,
 ): [VerifiedDimension, boolean] {
-  const valid = [...new Set(dimension.facts)].filter((id) => {
-    const fact = byId.get(id);
-    return fact !== undefined && isCitable(fact);
-  });
-  const own = [...new Set(dimension.askerFacts)].filter((id) => askerById.has(id));
-  if (dimension.level === 0) {
-    return [{ level: 0, facts: valid, askerFacts: own, claim: dimension.claim, quote: "" }, false];
-  }
-  if (valid.length === 0) {
-    return [
-      { level: 0, facts: [], askerFacts: [], claim: "", quote: "", downgraded: "没有有效依据" },
-      true,
-    ];
-  }
   // 等级 2 以上要有逐字摘录，否则只能算 1：“有明确依据”必须拿得出原文（D44 的口径）
   const quote = dimension.quote.trim();
   const quoted =
@@ -76,6 +62,28 @@ function checkDimension(
     },
     true,
   ];
+}
+function checkDimension(
+  dimension: Dimension,
+  byId: ReadonlyMap<string, CardFact>,
+  askerById: ReadonlyMap<string, CardFact>,
+  isCitable: (fact: CardFact) => boolean,
+): [VerifiedDimension, boolean] {
+  const valid = [...new Set(dimension.facts)].filter((id) => {
+    const fact = byId.get(id);
+    return fact !== undefined && isCitable(fact);
+  });
+  const own = [...new Set(dimension.askerFacts)].filter((id) => askerById.has(id));
+  if (dimension.level === 0) {
+    return [{ level: 0, facts: valid, askerFacts: own, claim: dimension.claim, quote: "" }, false];
+  }
+  if (valid.length === 0) {
+    return [
+      { level: 0, facts: [], askerFacts: [], claim: "", quote: "", downgraded: "没有有效依据" },
+      true,
+    ];
+  }
+  return verifyQuote(dimension, valid, own, byId);
 }
 
 export function verifyJudgment(

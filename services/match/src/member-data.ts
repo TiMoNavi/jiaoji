@@ -43,165 +43,190 @@ interface Person {
 const asAgeBand = (value: string): AgeBand =>
   value === "under14" || value === "14to17" || value === "adult" ? value : "unknown";
 
-export function createMatchData(sources: MatchSources): MatchData {
-  const { identity, signups, activities, profiles } = sources;
-  /** 本场的有效成员；读者自己不是有效成员时返回 null */
-  async function activeMembers(eventId: string, viewerId: string): Promise<string[] | null> {
-    const { ids } = await signups.activeMembers({ event_id: eventId });
-    return ids.includes(viewerId) ? ids : null;
-  }
+async function activeMembers(
+  signups: MatchSources["signups"],
+  eventId: string,
+  viewerId: string,
+): Promise<string[] | null> {
+  const { ids } = await signups.activeMembers({ event_id: eventId });
+  return ids.includes(viewerId) ? ids : null;
+}
 
-  /** 一批人已发布的画像事实（冻结修订），不做权限判断 */
-  async function loadPublished(ids: string[]): Promise<Map<string, Person>> {
-    const out = new Map<string, Person>();
-    if (ids.length === 0) return out;
-    const people = (await identity.cards({ ids })).cards
-      .filter((card) => card.status === "active")
-      .map((card) => ({
-        id: card.id,
-        name: card.displayName,
-        handle: card.handle,
-        ageBand: card.ageBand,
-      }));
-    const granted = new Set((await identity.matchConsented({ ids })).ids);
-    const published = new Map(
-      (await profiles.publishedFacts({ ids })).people.map((p) => [p.user_id, p.facts]),
-    );
-    for (const person of people) {
-      const items = published.get(person.id);
-      if (!items) continue;
-      out.set(person.id, {
-        id: person.id,
-        name: person.name,
-        handle: person.handle,
-        ageBand: asAgeBand(person.ageBand),
-        matchConsent: granted.has(person.id),
-        facts: items,
-      });
-    }
-    return out;
-  }
-
-  /**
-   * 本场项目看板上的项目，按人分好。它本来就对本场成员公开，不需要逐条授权；
-   * 但只补给已经同意推荐、并且有可引用画像的人。写清几个人做的，免得把团队成果算成个人的。
-   */
-  async function projectsOf(eventId: string): Promise<Map<string, CardFact[]>> {
-    const byPerson = new Map<string, CardFact[]>();
-    for (const item of (await activities.projects({ event_id: eventId })).items) {
-      const by = item.members.length > 1 ? `${item.members.length} 人一起做` : "一个人做";
-      const fact: CardFact = {
-        id: `p_${item.id}`,
-        role: "evidence",
-        block: "本场项目",
-        text: `在本场活动提交的项目《${item.title}》（${by}）${item.summary ? `：${item.summary}` : ""}`,
-      };
-      for (const id of item.members) byPerson.set(id, [...(byPerson.get(id) ?? []), fact]);
-    }
-    return byPerson;
-  }
-
-  const withProjects = (card: MatchCard, projects: Map<string, CardFact[]>): MatchCard =>
-    card.facts.length
-      ? { ...card, facts: [...card.facts, ...(projects.get(card.userId) ?? [])] }
-      : card;
-
-  /** 对读者可见、允许引用的事实，做成匹配卡 */
-  function cardFor(eventId: string, viewerId: string, person: Person): MatchCard {
-    const viewer: Viewer = { kind: "event", userId: viewerId, eventId };
-    const view = { ownerAgeBand: person.ageBand, sharedEvent: true };
-    const use = { matchConsent: person.matchConsent, eventId, ownerAgeBand: person.ageBand };
-    return {
-      userId: person.id,
-      eventId,
-      facts: person.facts
-        .filter((f) => canCite(viewer, view, f.policy, use))
-        .map(({ id, role, block, text }) => ({ id, role, block, text })),
-    };
-  }
-
-  function profileOf(person: Person, card: MatchCard): PersonProfile {
-    const cover = person.facts.find(
-      (f) => f.block === "cover" && card.facts.some((c) => c.id === f.id),
-    );
-    const tags = person.facts.flatMap((f) => {
-      const data = f.data as { kind?: string; tags?: unknown } | null;
-      return card.facts.some((c) => c.id === f.id) &&
-        data?.kind === "tags" &&
-        Array.isArray(data.tags)
-        ? data.tags.filter((t): t is string => typeof t === "string")
-        : [];
-    });
-    return {
+/** 一批人已发布的画像事实（冻结修订），不做权限判断 */
+async function loadPublished(
+  { identity, profiles }: MatchSources,
+  ids: string[],
+): Promise<Map<string, Person>> {
+  const out = new Map<string, Person>();
+  if (ids.length === 0) return out;
+  const people = (await identity.cards({ ids })).cards
+    .filter((card) => card.status === "active")
+    .map((card) => ({
+      id: card.id,
+      name: card.displayName,
+      handle: card.handle,
+      ageBand: card.ageBand,
+    }));
+  const granted = new Set((await identity.matchConsented({ ids })).ids);
+  const published = new Map(
+    (await profiles.publishedFacts({ ids })).people.map((p) => [p.user_id, p.facts]),
+  );
+  for (const person of people) {
+    const items = published.get(person.id);
+    if (!items) continue;
+    out.set(person.id, {
       id: person.id,
       name: person.name,
-      ...(person.handle ? { handle: person.handle } : {}),
-      ...(cover ? { tagline: cover.text.slice(0, 80) } : {}),
-      ...(tags.length ? { tags: tags.slice(0, 6) } : {}),
-    };
+      handle: person.handle,
+      ageBand: asAgeBand(person.ageBand),
+      matchConsent: granted.has(person.id),
+      facts: items,
+    });
   }
+  return out;
+}
 
+/**
+ * 本场项目看板上的项目，按人分好。它本来就对本场成员公开，不需要逐条授权；
+ * 但只补给已经同意推荐、并且有可引用画像的人。写清几个人做的，免得把团队成果算成个人的。
+ */
+async function projectsOf(
+  activities: MatchSources["activities"],
+  eventId: string,
+): Promise<Map<string, CardFact[]>> {
+  const byPerson = new Map<string, CardFact[]>();
+  for (const item of (await activities.projects({ event_id: eventId })).items) {
+    const by = item.members.length > 1 ? `${item.members.length} 人一起做` : "一个人做";
+    const fact: CardFact = {
+      id: `p_${item.id}`,
+      role: "evidence",
+      block: "本场项目",
+      text: `在本场活动提交的项目《${item.title}》（${by}）${item.summary ? `：${item.summary}` : ""}`,
+    };
+    for (const id of item.members) byPerson.set(id, [...(byPerson.get(id) ?? []), fact]);
+  }
+  return byPerson;
+}
+
+const withProjects = (card: MatchCard, projects: Map<string, CardFact[]>): MatchCard =>
+  card.facts.length
+    ? { ...card, facts: [...card.facts, ...(projects.get(card.userId) ?? [])] }
+    : card;
+
+/** 对读者可见、允许引用的事实，做成匹配卡 */
+function cardFor(eventId: string, viewerId: string, person: Person): MatchCard {
+  const viewer: Viewer = { kind: "event", userId: viewerId, eventId };
+  const view = { ownerAgeBand: person.ageBand, sharedEvent: true };
+  const use = { matchConsent: person.matchConsent, eventId, ownerAgeBand: person.ageBand };
+  return {
+    userId: person.id,
+    eventId,
+    facts: person.facts
+      .filter((f) => canCite(viewer, view, f.policy, use))
+      .map(({ id, role, block, text }) => ({ id, role, block, text })),
+  };
+}
+
+function profileOf(person: Person, card: MatchCard): PersonProfile {
+  const cover = person.facts.find(
+    (f) => f.block === "cover" && card.facts.some((c) => c.id === f.id),
+  );
+  const tags = person.facts.flatMap((f) => {
+    const data = f.data as { kind?: string; tags?: unknown } | null;
+    return card.facts.some((c) => c.id === f.id) &&
+      data?.kind === "tags" &&
+      Array.isArray(data.tags)
+      ? data.tags.filter((t): t is string => typeof t === "string")
+      : [];
+  });
+  return {
+    id: person.id,
+    name: person.name,
+    ...(person.handle ? { handle: person.handle } : {}),
+    ...(cover ? { tagline: cover.text.slice(0, 80) } : {}),
+    ...(tags.length ? { tags: tags.slice(0, 6) } : {}),
+  };
+}
+
+function readOwnCard(deps: MatchSources): MatchData["ownCard"] {
+  return async (eventId, viewerId) => {
+    if (!(await activeMembers(deps.signups, eventId, viewerId))) return null;
+    const person = (await loadPublished(deps, [viewerId])).get(viewerId);
+    if (!person) return null;
+    const use = { matchConsent: person.matchConsent, eventId, ownerAgeBand: person.ageBand };
+    const mine = person.facts
+      .filter((f) => usableFor("match_rank", f.policy, use))
+      .map(({ id, role, block, text }) => ({ id, role, block, text }));
+    return mine.length > 0
+      ? withProjects(
+          { userId: viewerId, eventId, facts: mine },
+          await projectsOf(deps.activities, eventId),
+        )
+      : null;
+  };
+}
+function memberCards(deps: MatchSources): Pick<MatchData, "members" | "card" | "ownCard" | "pool"> {
   return {
     async members(eventId, viewerId) {
-      const ids = await activeMembers(eventId, viewerId);
+      const ids = await activeMembers(deps.signups, eventId, viewerId);
       if (!ids) return [];
       const others = ids.filter((id) => id !== viewerId);
-      const [people, projects] = await Promise.all([loadPublished(others), projectsOf(eventId)]);
+      const [people, projects] = await Promise.all([
+        loadPublished(deps, others),
+        projectsOf(deps.activities, eventId),
+      ]);
       return [...people.values()]
         .map((p) => withProjects(cardFor(eventId, viewerId, p), projects))
         .filter((card) => card.facts.length > 0);
     },
     async card(eventId, viewerId, userId) {
-      const ids = await activeMembers(eventId, viewerId);
+      const ids = await activeMembers(deps.signups, eventId, viewerId);
       if (!ids?.includes(userId)) return null;
-      const person = (await loadPublished([userId])).get(userId);
+      const person = (await loadPublished(deps, [userId])).get(userId);
       if (!person) return null;
       const card = cardFor(eventId, viewerId, person);
-      return card.facts.length > 0 ? withProjects(card, await projectsOf(eventId)) : null;
-    },
-    async ownCard(eventId, viewerId) {
-      if (!(await activeMembers(eventId, viewerId))) return null;
-      const person = (await loadPublished([viewerId])).get(viewerId);
-      if (!person) return null;
-      const use = { matchConsent: person.matchConsent, eventId, ownerAgeBand: person.ageBand };
-      const mine = person.facts
-        .filter((f) => usableFor("match_rank", f.policy, use))
-        .map(({ id, role, block, text }) => ({ id, role, block, text }));
-      return mine.length > 0
-        ? withProjects({ userId: viewerId, eventId, facts: mine }, await projectsOf(eventId))
+      return card.facts.length > 0
+        ? withProjects(card, await projectsOf(deps.activities, eventId))
         : null;
     },
-    pool: async (eventId, scope) => (await activities.pool({ event_id: eventId, scope })).ids,
-    async profile(eventId, viewerId, userId, view = "full") {
-      const ids = await activeMembers(eventId, viewerId);
-      if (!ids?.includes(userId)) return null;
-      const person = (await loadPublished([userId])).get(userId);
-      if (!person?.matchConsent) return null;
-      const card = cardFor(eventId, viewerId, person);
-      if (!card.facts.length) return null;
-      const profile = profileOf(person, card);
-      if (view === "none") return profile;
-      const published = (await profiles.publishedPage({ user_id: userId })).page;
-      if (!published) return null;
-      // 用户可见的发布页与模型可引用的匹配事实分别授权。
-      const page = filterProfile(
-        published,
-        { kind: "event", userId: viewerId, eventId },
-        { ownerAgeBand: person.ageBand, sharedEvent: true },
-      );
-      const blocks = page.layout.blocks.filter(
-        (b) =>
-          b.type !== "contact" && (view === "full" || b.type === "about" || b.type === "cover"),
-      );
-      const visibleIds = new Set(blocks.flatMap((b) => b.factIds));
-      return {
-        ...profile,
-        page: {
-          ...page,
-          layout: { ...page.layout, blocks },
-          facts: page.facts.filter((f) => visibleIds.has(f.id)),
-        },
-      };
-    },
+    ownCard: readOwnCard(deps),
+    pool: async (eventId, scope) => (await deps.activities.pool({ event_id: eventId, scope })).ids,
   };
+}
+function memberProfile(deps: MatchSources): MatchData["profile"] {
+  return async (eventId, viewerId, userId, view = "full") => {
+    const ids = await activeMembers(deps.signups, eventId, viewerId);
+    if (!ids?.includes(userId)) return null;
+    const person = (await loadPublished(deps, [userId])).get(userId);
+    if (!person?.matchConsent) return null;
+    const card = cardFor(eventId, viewerId, person);
+    if (!card.facts.length) return null;
+    const profile = profileOf(person, card);
+    if (view === "none") return profile;
+    const published = (await deps.profiles.publishedPage({ user_id: userId })).page;
+    if (!published) return null;
+    // 用户可见的发布页与模型可引用的匹配事实分别授权。
+    const page = filterProfile(
+      published,
+      { kind: "event", userId: viewerId, eventId },
+      { ownerAgeBand: person.ageBand, sharedEvent: true },
+    );
+    const blocks = page.layout.blocks.filter(
+      (b) => b.type !== "contact" && (view === "full" || b.type === "about" || b.type === "cover"),
+    );
+    const visibleIds = new Set(blocks.flatMap((b) => b.factIds));
+    return {
+      ...profile,
+      page: {
+        ...page,
+        layout: { ...page.layout, blocks },
+        facts: page.facts.filter((f) => visibleIds.has(f.id)),
+      },
+    };
+  };
+}
+export function createMatchData(sources: MatchSources): MatchData {
+  const { identity, signups, activities, profiles } = sources;
+  const deps = { identity, signups, activities, profiles };
+  return { ...memberCards(deps), profile: memberProfile(deps) };
 }

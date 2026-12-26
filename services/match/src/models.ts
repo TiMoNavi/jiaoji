@@ -66,6 +66,89 @@ level 为 2 或 3 时，必须在 quote 里从你引用的事实中**逐字复�
 只输出 JSON 数组，每位候选人恰好一个元素，不要解释：
 [{"candidate":"c1","reasoning":"一句话","fits":[{"criterion":"c1","level":2,"facts":["id"],"askerFacts":[],"claim":"…","quote":"从该事实里逐字复制的原文"}],"credibility":{"level":1,"facts":["id"],"claim":"…","quote":""},"opener":"可以怎么开场的一句话"}]`;
 
+function understandQuery(chat: ChatFn): MatchModels["understand"] {
+  return async (query) => {
+    const result = await chat({
+      model: MODEL,
+      user: `${INTENT_PROMPT}\n\n<query>${redactForModel(query)}</query>`,
+      maxTokens: 6000,
+      label: "意图理解",
+    });
+    const parsed = extractJson<
+      { status: "ok"; intent: unknown } | { status: "clarify"; question: string }
+    >(result.content);
+    if (parsed.status === "clarify") return { status: "clarify", question: parsed.question };
+    return { status: "ok", intent: Intent.parse(parsed.intent) };
+  };
+}
+function reasonAboutIntent(chat: ChatFn): MatchModels["reason"] {
+  return async (intent, asker) => {
+    const result = await chat({
+      model: MODEL,
+      user: `${REASON_PROMPT}\n\n<intent>\n${renderIntent(intent)}\n</intent>${asker ? `\n\n${renderAsker(asker)}` : ""}`,
+      maxTokens: 8000,
+      label: "需求推理",
+    });
+    const importance = new Set(["must", "important", "nice"]);
+    return extractJson<Record<string, unknown>[]>(result.content).map((a, i): Archetype => {
+      const criteria = (Array.isArray(a.criteria) ? a.criteria : []).flatMap(
+        (c: Record<string, unknown>, k: number) =>
+          c && typeof c.text === "string" && c.text.trim()
+            ? [
+                {
+                  id: String(c.id ?? `c${k + 1}`),
+                  text: c.text.trim(),
+                  importance: importance.has(String(c.importance))
+                    ? (String(c.importance) as Criterion["importance"])
+                    : ("important" as const),
+                },
+              ]
+            : [],
+      );
+      return {
+        id: String(a.id ?? `a${i + 1}`),
+        label: String(a.label ?? ""),
+        description: String(a.description ?? ""),
+        concepts: Array.isArray(a.concepts) ? a.concepts.map(String) : [],
+        criteria,
+      };
+    });
+  };
+}
+function evaluateBatch(chat: ChatFn, evalThinking: boolean): MatchModels["evaluate"] {
+  return async (intent, angle, batch, asker) => {
+    const user = [
+      UNTRUSTED_NOTICE,
+      EVALUATE_PROMPT,
+      "",
+      `<intent>\n${renderIntent(intent)}\n</intent>`,
+      renderAngle(angle),
+      ...(asker ? ["", renderAsker(asker)] : []),
+      "",
+      renderCandidates(batch),
+    ].join("\n");
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const result = await chat({
+        model: MODEL,
+        thinking: evalThinking,
+        user: attempt === 0 ? user : `${user}\n（请确保是合法 JSON 数组）`,
+        maxTokens: 16000,
+        label: "批量评估",
+      });
+      try {
+        const raw = extractJson<Record<string, unknown>[]>(result.content);
+        return raw.flatMap((item) => {
+          const parsed = Judgment.safeParse(item);
+          return parsed.success ? [parsed.data] : [];
+        });
+      } catch {
+        /* 重试一次 */
+      }
+    }
+    return [];
+  };
+}
+
 /** thinking：意图理解、需求推理默认开（很短）；批量评估默认关（占成本的大头），evalThinking 可打开 */
 export function createMatchModels(
   chat: ChatFn,
@@ -73,82 +156,9 @@ export function createMatchModels(
 ): MatchModels {
   const evalThinking = options.evalThinking ?? false;
   return {
-    async understand(query) {
-      const result = await chat({
-        model: MODEL,
-        user: `${INTENT_PROMPT}\n\n<query>${redactForModel(query)}</query>`,
-        maxTokens: 6000,
-        label: "意图理解",
-      });
-      const parsed = extractJson<
-        { status: "ok"; intent: unknown } | { status: "clarify"; question: string }
-      >(result.content);
-      if (parsed.status === "clarify") return { status: "clarify", question: parsed.question };
-      return { status: "ok", intent: Intent.parse(parsed.intent) };
-    },
-    async reason(intent, asker) {
-      const result = await chat({
-        model: MODEL,
-        user: `${REASON_PROMPT}\n\n<intent>\n${renderIntent(intent)}\n</intent>${asker ? `\n\n${renderAsker(asker)}` : ""}`,
-        maxTokens: 8000,
-        label: "需求推理",
-      });
-      const importance = new Set(["must", "important", "nice"]);
-      return extractJson<Record<string, unknown>[]>(result.content).map((a, i): Archetype => {
-        const criteria = (Array.isArray(a.criteria) ? a.criteria : []).flatMap(
-          (c: Record<string, unknown>, k: number) =>
-            c && typeof c.text === "string" && c.text.trim()
-              ? [
-                  {
-                    id: String(c.id ?? `c${k + 1}`),
-                    text: c.text.trim(),
-                    importance: importance.has(String(c.importance))
-                      ? (String(c.importance) as Criterion["importance"])
-                      : ("important" as const),
-                  },
-                ]
-              : [],
-        );
-        return {
-          id: String(a.id ?? `a${i + 1}`),
-          label: String(a.label ?? ""),
-          description: String(a.description ?? ""),
-          concepts: Array.isArray(a.concepts) ? a.concepts.map(String) : [],
-          criteria,
-        };
-      });
-    },
-    async evaluate(intent, angle, batch, asker) {
-      const user = [
-        UNTRUSTED_NOTICE,
-        EVALUATE_PROMPT,
-        "",
-        `<intent>\n${renderIntent(intent)}\n</intent>`,
-        renderAngle(angle),
-        ...(asker ? ["", renderAsker(asker)] : []),
-        "",
-        renderCandidates(batch),
-      ].join("\n");
-      for (let attempt = 0; attempt < 2; attempt += 1) {
-        const result = await chat({
-          model: MODEL,
-          thinking: evalThinking,
-          user: attempt === 0 ? user : `${user}\n（请确保是合法 JSON 数组）`,
-          maxTokens: 16000,
-          label: "批量评估",
-        });
-        try {
-          const raw = extractJson<Record<string, unknown>[]>(result.content);
-          return raw.flatMap((item) => {
-            const parsed = Judgment.safeParse(item);
-            return parsed.success ? [parsed.data] : [];
-          });
-        } catch {
-          /* 重试一次 */
-        }
-      }
-      return [];
-    },
+    understand: understandQuery(chat),
+    reason: reasonAboutIntent(chat),
+    evaluate: evaluateBatch(chat, evalThinking),
   };
 }
 
@@ -186,13 +196,14 @@ const CHECK_PROMPT = `你是严格的事实核对员。下面是一位参赛者�
 - 对需求的复述（“你要的是……”）不算关于 TA 的说法。
 只输出 JSON：{"unsupported":["文案里没有依据的那句话或短语"]}；都有依据则 {"unsupported":[]}。`;
 
+function renderFacts(facts: Parameters<NonNullable<Presenter["check"]>>[2]) {
+  return facts.map((f) => `  <fact id="${f.id}">${redactForModel(f.text)}</fact>`).join("\n");
+}
 export function createPresenter(chat: ChatFn, model: ModelName = MODEL): Presenter {
   return {
     async write({ query, intent, pick, card, feedback, asker, angle }) {
       const facts = citedFacts(pick, card);
-      const body = facts
-        .map((f) => `  <fact id="${f.id}">${redactForModel(f.text)}</fact>`)
-        .join("\n");
+      const body = renderFacts(facts);
       const redo =
         feedback && feedback.length > 0
           ? `\n上一版里有下面这些说法在资料里找不到依据，这一版必须去掉，不要换个说法再写：\n${feedback.map((f) => `- ${f}`).join("\n")}`
@@ -207,9 +218,7 @@ export function createPresenter(chat: ChatFn, model: ModelName = MODEL): Present
       return extractJson<unknown>(result.content);
     },
     async check(input, draft, facts) {
-      const body = facts
-        .map((f) => `  <fact id="${f.id}">${redactForModel(f.text)}</fact>`)
-        .join("\n");
+      const body = renderFacts(facts);
       const text = [
         `headline：${draft.headline}`,
         `caveat：${draft.caveat}`,
