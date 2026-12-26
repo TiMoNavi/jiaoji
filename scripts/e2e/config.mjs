@@ -24,14 +24,18 @@ export const ports = {
   onboarding: Number(process.env.TEST_ONBOARDING_PORT || 14013),
   signup: 14014,
   share: 14015,
+  notify: Number(process.env.TEST_NOTIFY_PORT || 14016),
   gateway: 14200,
   oidc: 14400,
 };
 if (!Number.isInteger(ports.onboarding) || ports.onboarding < 1 || ports.onboarding > 65535) {
   throw new Error("TEST_ONBOARDING_PORT 必须是 1 到 65535 之间的整数");
 }
+if (!Number.isInteger(ports.notify) || ports.notify < 1 || ports.notify > 65535) {
+  throw new Error("TEST_NOTIFY_PORT 必须是 1 到 65535 之间的整数");
+}
 if (new Set(Object.values(ports)).size !== Object.keys(ports).length) {
-  throw new Error("TEST_ONBOARDING_PORT 和其他联调端口冲突");
+  throw new Error("TEST_ONBOARDING_PORT 或 TEST_NOTIFY_PORT 和其他联调端口冲突");
 }
 export const gateway = `http://127.0.0.1:${ports.gateway}`;
 export const secret = () => randomBytes(32).toString("hex");
@@ -72,6 +76,7 @@ export const serviceNames = [
   "roster",
   "onboarding",
   "signup",
+  "notify",
 ];
 /** 某个服务的库：共用时就是那一个，分库时库名加服务名 */
 export const databaseOf = (name) => {
@@ -103,5 +108,6 @@ export const logins = {
   roster: serviceLogin("jiaoji_roster"),
   onboarding: serviceLogin("jiaoji_onboarding"),
   signup: serviceLogin("jiaoji_signup"),
+  notify: serviceLogin("jiaoji_notify"),
 };
 export const mcpKey = secret();

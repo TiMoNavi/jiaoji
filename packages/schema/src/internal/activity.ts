@@ -5,6 +5,7 @@ import { Uuid } from "../common";
 import { ACTIVITY_LIMIT, ActivityKind } from "../activity";
 import { EventTemplateId } from "../phase-guide";
 import { method, query } from "./common";
+import { NOTIFICATION_TARGET } from "./notify";
 
 export const ActivityPresetInput = z.object({
   event_id: Uuid,
@@ -52,6 +53,8 @@ export const ACTIVITY_INTERNAL = {
   presetStatus: query(ActivityPresetInput, ActivityPresetStatus),
   /** 仅两场的共同创建者可将板块设置复制到新建空场。 */
   copyConfiguration: method(ActivityCopyInput, ActivityPresetStatus, 15_000),
+  /** 核实日程变更、组队和板块举报处理结果是否仍可查看。 */
+  notificationTarget: NOTIFICATION_TARGET,
   /** 主办方看的各板块总数和可导出的表；user_id 不是主办方时拒绝 */
   report: query(
     z.object({ event_id: Uuid, user_id: Uuid }),
