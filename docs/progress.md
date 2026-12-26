@@ -50,6 +50,15 @@
 
 </details>
 
+## 2026-12-26 · 先入场，再从活动做画像与推荐 · `codex/p1-profile-plan`
+
+- [产品定义](product/README.md)、[五场场景](product/scenarios.md)、[规则表](product/mechanisms.md)、[开发步骤](product/plan.md)、[十题结论](product/questions.md)及任务书、规划同步修订。保留 32 项 B 步骤，细分 U01–U12 的操作、失败与权限验收。#53 只列移植和验证办法，放在 2B。未开始重构。
+- 用仓库外的 `node r2-audit.cjs` 对照线框工作树，35 行场景覆盖 69 个基础步骤，44 个编号双向对应。检查 52 张表、235 个本地链接，未发现失效目标。下一步合回阶段分支，用实际交付件复测。
+
+## 2026-12-26 · 二十对虚构样例 · `codex/p1-pairs`
+
+- [样例表](product/pairs.md)与离线试走各收录相同的五组，每场四对。用 `node r2-audit.cjs` 逐字核对编号、两人背景、判断、依据和可对甲展示的说明，20/20 一致。8 对双向、5 对单向、4 对不算互补、3 对不具资格。下一步测线框的私密理由和失效候选。这是人工预期，未跑模型。
+
 ## 2026-12-26 · 按部分批复重开停点 1 · `codex/p1-reply`
 
 - 上一稿的活动部分基本认可，画像和推荐退修。收件后沿用 [#54](https://github.com/TiMoNavi/jiaoji/pull/54)，没有开始下一阶段。`git fetch --all --prune` 成功，`origin/main` 仍为 `8d909a6`。`git branch -r --no-merged origin/main` 返回上次的四条和本阶段分支。GitHub 复核为私有，未关闭 #2、#53、#54。#53 当前为 `e91e847`，25 个文件，阶段 2B 再移植和验证。
