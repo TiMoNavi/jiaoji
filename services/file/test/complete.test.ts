@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import type { Db } from "@jiaoji/db";
 import { createTestDb } from "@jiaoji/db/testing";
@@ -16,6 +17,7 @@ function uploads() {
   const storage = {
     signUpload: async (key: string) => ({ url: `https://upload.test/${key}`, fields: {} }),
     read: async () => body,
+    saveVerified: vi.fn(async () => undefined),
     size: async () => body.length,
     signDownload: vi.fn(async () => "https://download.test/attachment"),
     delete: vi.fn(async () => undefined),
@@ -71,4 +73,22 @@ it("新上传只清理同板块中超过 30 分钟的待传文件，正好 30 �
   expect(storage.delete).not.toHaveBeenCalled();
   await api.reserve({ ...input, name: "版本三.txt" });
   expect(storage.delete).toHaveBeenCalledExactlyOnceWith(`attachments/${input.scope}/${id}`);
+});
+
+it("0000 的已检查附件升级后保留项目、版本和存储位置，旧记录没有入场标识", async () => {
+  const migrate = async (name: string) => {
+    const source = await readFile(new URL("../migrations/" + name, import.meta.url), "utf8");
+    await testDb.pg.exec(source.replaceAll('"file"', '"file_upgrade_test"'));
+  };
+  await migrate("0000_slow_dragon_lord.sql");
+  const prior = await testDb.pg.query(`
+   insert into file_upgrade_test.files(scope,slot,event_id,uploader_id,name,size,storage_key,status)
+   values(gen_random_uuid(),gen_random_uuid(),gen_random_uuid(),gen_random_uuid(),'水位记录.txt',6,'sample/file','ready')
+   returning id,scope,slot,event_id,uploader_id,name,size,storage_key,status`);
+  await migrate("0001_guarded_uploads.sql");
+  const after = await testDb.pg.query(`
+   select id,scope,slot,event_id,uploader_id,name,size,storage_key,status,admission_id,deadline,revision
+   from file_upgrade_test.files`);
+  expect(after.rows).toMatchObject(prior.rows);
+  expect(after.rows).toMatchObject([{ admission_id: null, deadline: null, revision: 0 }]);
 });

@@ -6,6 +6,7 @@ import { afterAll, beforeAll, expect, it } from "vitest";
 import { contactAccessLog } from "../src/db";
 import { createContactModule } from "../src";
 import { createContactBook } from "../src/public";
+import { sources } from "./fixtures/model-club";
 
 const origin = "https://exchange.test";
 let testDb: Awaited<ReturnType<typeof createTestDb>>;
@@ -30,8 +31,14 @@ function members() {
     avatarUpdatedAt: new Date(2000),
   });
   const contacts = createContactModule(db, async (req) => req.headers.get("user"), origin, key, {
+    ...sources(
+      event_id,
+      new Map([
+        [alice, "林墨"],
+        [bob, "何研"],
+      ]),
+    ),
     identity: { cards: async ({ ids }) => ({ cards: ids.map(card) }) },
-    signups: { sharedEvent: async () => ({ event_id }) },
   });
   const { app } = createApp([contacts]);
   const request = async (user: string, method: string, route: string, input?: unknown) =>

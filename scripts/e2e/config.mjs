@@ -49,6 +49,7 @@ export const serviceNames = [
   "roster",
   "onboarding",
   "signup",
+  "notify",
 ];
 /** 某个服务的库：共用时就是那一个，分库时库名加服务名 */
 export const databaseOf = (name) => {
@@ -80,5 +81,6 @@ export const logins = {
   roster: serviceLogin("jiaoji_roster"),
   onboarding: serviceLogin("jiaoji_onboarding"),
   signup: serviceLogin("jiaoji_signup"),
+  notify: serviceLogin("jiaoji_notify"),
 };
 export const mcpKey = secret();

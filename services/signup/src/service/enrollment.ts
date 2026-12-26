@@ -1,3 +1,4 @@
+import { notifyDecisions } from "./decisions";
 import type { SignupRuntime } from "./runtime";
 import type { EventDuty, EventGate, MemberState } from "@jiaoji/schema";
 import { announce, assertAdmission, assertSeat, gate, lockEvent } from "./access";
@@ -37,6 +38,7 @@ export async function admit(
         target: [eventMembers.eventId, eventMembers.userId],
         set: { state: "active", joinedAt, duties: merged },
       });
+    if (member?.state === "pending") await notifyDecisions(tx, eventId, [userId], now);
     if (member?.state !== "active") await announce(tx, eventId, userId, "active");
   });
 }

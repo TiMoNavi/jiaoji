@@ -5,6 +5,8 @@ import { Uuid } from "../common";
 import { ACTIVITY_LIMIT, ActivityKind } from "../activity";
 import { EventTemplateId } from "../phase-guide";
 import { method, query } from "./common";
+import { NOTIFICATION_TARGET } from "./notify";
+import { ACTIVITY_CARD_QUERIES } from "./activity-cards";
 
 export const ActivityPresetInput = z.object({
   event_id: Uuid,
@@ -46,12 +48,17 @@ export const ActivityPresetStatus = z.object({
 export type ActivityPresetStatus = z.infer<typeof ActivityPresetStatus>;
 
 export const ACTIVITY_INTERNAL = {
+  ...ACTIVITY_CARD_QUERIES,
+  /** 助手只需知道本场开启了哪些板块，不读配置和参与资料。 */
+  enabledKinds: query(z.object({ event_id: Uuid }), z.object({ kinds: z.array(ActivityKind) })),
   /** 新场第一次带出默认板块，已有内容时原样保留。 */
   applyPreset: method(ActivityPresetInput, ActivityPresetStatus),
   /** 主办方修改之后重新检查，发布前只读。 */
   presetStatus: query(ActivityPresetInput, ActivityPresetStatus),
   /** 仅两场的共同创建者可将板块设置复制到新建空场。 */
   copyConfiguration: method(ActivityCopyInput, ActivityPresetStatus, 15_000),
+  /** 核实日程变更、组队和板块举报处理结果是否仍可查看。 */
+  notificationTarget: NOTIFICATION_TARGET,
   /** 主办方看的各板块总数和可导出的表；user_id 不是主办方时拒绝 */
   report: query(
     z.object({ event_id: Uuid, user_id: Uuid }),
@@ -79,3 +86,5 @@ export const ACTIVITY_INTERNAL = {
     }),
   ),
 };
+
+export * from "./activity-cards";

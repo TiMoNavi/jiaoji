@@ -2,7 +2,7 @@
  * 曝光限流（09 第 2.6 节，D45）：固定数字的限流，不做按份额的节流和各种例外。
  *
  * 曝光 = 某人出现在别人最终看到的结果里；介绍请求 = 别人点了“想认识 TA”。两者分开计数。
- * 这里只含规则和内存实现；生产的计数落在 match_exposures / match_limits（M1）。
+ * 生产计数与本人设置保存在 Redis，介绍积压由 contact 实时提供。
  */
 
 export interface ExposureConfig {
@@ -39,6 +39,8 @@ export interface ExposureState {
   windowCount(userId: string): number;
   /** 今天此人的曝光数 */
   dayCount(userId: string): number;
+  /** 本人设置更低上限时合计发现、对话和队伍，默认对话上限单独计算。 */
+  personalCount?(userId: string): number;
   /** 未处理的介绍请求数 */
   pendingRequests(userId: string): number;
   limit(userId: string): PersonalLimit | undefined;
@@ -56,7 +58,9 @@ export function decideExposure(
   const limit = state.limit(userId);
   const day = state.dayCount(userId);
   if (limit?.quiet) return "quiet";
-  if (limit?.maxIntrosToday !== undefined && day >= limit.maxIntrosToday) return "personal_limit";
+  const personal = state.personalCount?.(userId) ?? day;
+  if (limit?.maxIntrosToday !== undefined && personal >= limit.maxIntrosToday)
+    return "personal_limit";
   if (day >= config.dailyCap) return "daily_cap";
   if (state.windowCount(userId) >= config.windowCap) return "window_cap";
   if (state.pendingRequests(userId) >= config.pendingRequestCap) return "pending_requests";

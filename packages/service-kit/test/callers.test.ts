@@ -5,7 +5,7 @@ import { z } from "zod";
 import { allowedCallers, internalGuard, internalHandler, serviceAuth } from "../src";
 
 const contract = { ping: method(z.object({}), z.object({ ok: z.boolean() })) };
-const names = ["agent", "match", "profile"] as const;
+const names = ["agent", "match", "profile", "notify"] as const;
 const secrets = Object.fromEntries(names.map((name) => [name, `${name}-secret-`.padEnd(40, "x")]));
 const env = {
   SERVICE_TOKEN: "contact-secret-".padEnd(40, "x"),
@@ -28,7 +28,7 @@ const call = async (authorization: string) =>
 
 describe("内部接口按服务放行", () => {
   it("只有登记过的调用方能进来", async () => {
-    expect(allowedCallers("contact", "api").sort()).toEqual(["api", "profile"]);
+    expect(allowedCallers("contact", "api").sort()).toEqual(["api", "notify", "profile"]);
     expect(await call(`Bearer profile.${secrets.profile}`)).toBe(200);
   });
 
@@ -53,4 +53,28 @@ describe("内部接口按服务放行", () => {
       "INTERNAL_CALLER_HASHES",
     );
   });
+});
+
+it("通知服务按方法核对目标，不能借此拿到联系方式或代办操作", async () => {
+  const dispatch = internalHandler(
+    { notificationTarget: contract.ping, add: contract.ping, list: contract.ping },
+    {
+      notificationTarget: async () => ({ ok: true }),
+      add: async () => ({ ok: true }),
+      list: async () => ({ ok: true }),
+    },
+    internalGuard("contact", "api", serviceAuth(env, "contact")),
+  );
+  const send = (method: string) =>
+    dispatch(
+      method,
+      new Request("http://x", {
+        method: "POST",
+        headers: { authorization: `Bearer notify.${secrets.notify}` },
+        body: "{}",
+      }),
+    );
+  expect((await send("notificationTarget")).status).toBe(200);
+  expect((await send("list")).status).toBe(401);
+  expect((await send("add")).status).toBe(401);
 });

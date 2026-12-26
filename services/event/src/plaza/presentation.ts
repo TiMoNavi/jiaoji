@@ -1,7 +1,9 @@
 import type { PlazaRuntime } from "./runtime";
-import { eventPostComments, eventPostImages, eventPostLikes } from "../db";
-import { asc, inArray, sql } from "drizzle-orm";
+import { eventPostComments, eventPostImages, eventPostLikes, eventPosts } from "../db";
+import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { EventPost, EventRole, PlazaAuthor, PostKind } from "@jiaoji/schema";
+import { AppError } from "@jiaoji/server";
+import { canPublish, type PlazaAccess } from "./access";
 import type { PostRow } from "./types";
 
 async function postDetails(runtime: PlazaRuntime, ids: string[]) {
@@ -48,11 +50,43 @@ export async function authorsOf(runtime: PlazaRuntime, eventId: string, ids: str
   return map;
 }
 
+/** 跨服务读取作者可能耗时。返回前再核对，避免把已撤下或已替换的内容带回。 */
+async function visibleRows(runtime: PlazaRuntime, eventId: string, rows: PostRow[]) {
+  const current = await runtime.db
+    .select({ id: eventPosts.id, version: eventPosts.version })
+    .from(eventPosts)
+    .where(
+      and(
+        eq(eventPosts.eventId, eventId),
+        isNull(eventPosts.hiddenAt),
+        inArray(
+          eventPosts.id,
+          rows.map((row) => row.id),
+        ),
+      ),
+    );
+  return rows.filter((row) =>
+    current.some((item) => item.id === row.id && item.version === row.version),
+  );
+}
+
+export async function presentOne(
+  runtime: PlazaRuntime,
+  eventId: string,
+  viewerId: string,
+  rights: PlazaAccess,
+  row: PostRow,
+) {
+  const [item] = await present(runtime, eventId, viewerId, rights, [row]);
+  if (!item) throw new AppError("not_found", "这条帖子已变化，请刷新后查看");
+  return item;
+}
+
 export async function present(
   runtime: PlazaRuntime,
   eventId: string,
   viewerId: string,
-  organizer: boolean,
+  rights: PlazaAccess,
   rows: PostRow[],
 ): Promise<EventPost[]> {
   const { unknownAuthor } = runtime;
@@ -61,7 +95,8 @@ export async function present(
   const ids = rows.map((row) => row.id);
   const authors = await authorsOf(runtime, eventId, [...new Set(rows.map((row) => row.authorId))]);
   const { images, commentCounts, likes } = await postDetails(runtime, ids);
-  return rows.map((row) => ({
+  const current = await visibleRows(runtime, eventId, rows);
+  return current.map((row) => ({
     id: row.id,
     kind: row.kind as PostKind,
     author: authors.get(row.authorId) ?? unknownAuthor,
@@ -75,8 +110,8 @@ export async function present(
     comment_count: commentCounts.find((count) => count.postId === row.id)?.n ?? 0,
     like_count: likes.filter((like) => like.postId === row.id).length,
     liked: likes.some((like) => like.postId === row.id && like.userId === viewerId),
-    can_edit: row.authorId === viewerId,
-    can_delete: organizer || row.authorId === viewerId,
-    can_pin: organizer,
+    can_edit: row.authorId === viewerId && canPublish(rights, row.kind),
+    can_delete: rights.organizer || row.authorId === viewerId,
+    can_pin: rights.organizer,
   }));
 }

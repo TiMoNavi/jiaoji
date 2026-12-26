@@ -10,7 +10,7 @@ import { AppError } from "@jiaoji/server";
 
 /** 同一场的板块增删改排队，数量上限和接线检查才作数 */
 export const lockEvent = (tx: Transaction, eventId: string) =>
-  tx.execute(sql`select pg_advisory_xact_lock(hashtext(${eventId}))`);
+  tx.execute(sql`select pg_advisory_xact_lock(hashtext(${eventId.toLowerCase()}))`);
 
 /** 事务里改完，带着当时的快照出来，再按访问者算视图 */
 export async function change(

@@ -9,7 +9,13 @@ import { DisplayNameInput, type PublicProfile } from "@jiaoji/schema";
 import { AppError, jsonBody, type ApiModule } from "@jiaoji/server";
 import type { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
-import { AVATAR_LIMIT, avatarWriter, registerAvatarChanges, registerAvatarReader } from "./avatars";
+import {
+  AVATAR_LIMIT,
+  avatarWriter,
+  registerAvatarChanges,
+  registerAvatarReader,
+  visibleAvatarVersion,
+} from "./avatars";
 import { CONTACT_QR_LIMIT, registerContacts, registerContactQrs } from "./contacts";
 import { createMeContext, type MeAuthentication, type MeContext, type MeServices } from "./context";
 
@@ -68,6 +74,7 @@ function registerPublicProfile(api: Hono, context: MeContext) {
     const permission = await access(viewer, owner);
     if (!permission) throw new AppError("not_found", "没有这个主页");
     const { sameEvent, isOwner, publicPage, at } = permission;
+    const version = visibleAvatarVersion(permission, owner.avatarUpdatedAt);
     // 联系方式：本人看全部；别人只看受众允许的，并留访问记录。
     // 联系方式服务连不上时主页照常打开，只是不显示联系方式。
     const visible: PublicProfile["contacts"] = await book
@@ -81,8 +88,8 @@ function registerPublicProfile(api: Hono, context: MeContext) {
     return c.json({
       handle: owner.handle!,
       display_name: owner.displayName,
-      has_avatar: Boolean(owner.avatarUpdatedAt),
-      avatar_version: owner.avatarUpdatedAt?.getTime() ?? null,
+      has_avatar: version !== null,
+      avatar_version: version,
       published_at: at?.toISOString() ?? null,
       public_page: publicPage,
       contacts: visible,

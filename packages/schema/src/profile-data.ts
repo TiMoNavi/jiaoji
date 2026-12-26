@@ -8,7 +8,15 @@
  */
 import { z } from "zod";
 import { getBlock } from "./blocks/registry";
-import { ImageRef, IsoDateTime, LayoutScope, LensKind, TemplateId, ViewerKind } from "./common";
+import {
+  ImageRef,
+  IsoDateTime,
+  LayoutScope,
+  LensKind,
+  TemplateId,
+  ViewerKind,
+  Uuid,
+} from "./common";
 import { Fact, SourceRef } from "./fact";
 import { BlockId, FactId, Handle } from "./ids";
 
@@ -255,3 +263,12 @@ export const ProfileData = ProfileDataBase.superRefine(checkProfileIntegrity).me
 });
 export type ProfileData = z.infer<typeof ProfileData>;
 export type ProfileDataInput = z.input<typeof ProfileData>;
+/** 本人核对将要发布的内容或目前已发布的内容，不能冒充另一个账号。 */
+export const ProfilePreviewQuery = z
+  .strictObject({
+    view: z.enum(["owner", "event", "anyone"]),
+    version: z.enum(["draft", "published"]),
+    event_id: Uuid.optional(),
+  })
+  .refine((query) => (query.view === "event") === (query.event_id !== undefined));
+export type ProfilePreviewQuery = z.infer<typeof ProfilePreviewQuery>;

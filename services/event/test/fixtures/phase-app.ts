@@ -46,6 +46,8 @@ const signups: EventSignups = {
 };
 
 type EnrollmentOptions = {
+  membership?: EventSignups["membership"];
+  objects?: Parameters<typeof createEventModule>[3]["objects"];
   activities?: Parameters<typeof createEventModule>[3]["activities"];
   found?: EventSignups["found"];
   rosters?: Parameters<typeof createEventModule>[3]["rosters"];
@@ -56,8 +58,10 @@ export function phaseServer(db: Db, clock: () => Date, options: EnrollmentOption
   const module = createEventModule(db, session, origin, {
     clock,
     activities: options.activities,
+    objects: options.objects,
     signups: {
       ...signups,
+      membership: options.membership ?? signups.membership,
       found: options.found ?? signups.found,
       counts: options.counts ?? signups.counts,
     },
@@ -72,5 +76,5 @@ export function phaseServer(db: Db, clock: () => Date, options: EnrollmentOption
       headers: { origin, "Content-Type": "application/json", "x-person": who },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
-  return { call, service: module.service };
+  return { call, service: module.service, plaza: module.plaza };
 }
