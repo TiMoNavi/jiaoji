@@ -5,6 +5,7 @@ import { Uuid } from "../common";
 import { ACTIVITY_LIMIT, ActivityKind } from "../activity";
 import { EventTemplateId } from "../phase-guide";
 import { method, query } from "./common";
+import { ACTIVITY_CARD_QUERIES } from "./activity-cards";
 
 export const ActivityPresetInput = z.object({
   event_id: Uuid,
@@ -46,6 +47,7 @@ export const ActivityPresetStatus = z.object({
 export type ActivityPresetStatus = z.infer<typeof ActivityPresetStatus>;
 
 export const ACTIVITY_INTERNAL = {
+  ...ACTIVITY_CARD_QUERIES,
   /** 助手只需知道本场开启了哪些板块，不读配置和参与资料。 */
   enabledKinds: query(z.object({ event_id: Uuid }), z.object({ kinds: z.array(ActivityKind) })),
   /** 新场第一次带出默认板块，已有内容时原样保留。 */
