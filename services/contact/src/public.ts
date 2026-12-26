@@ -6,7 +6,7 @@ import type { CONTACT_INTERNAL, InternalApi } from "@jiaoji/schema";
 import { contactAccessLog, contactChannels, contactGrants, contactQrCodes } from "./db";
 import { type Db } from "@jiaoji/db";
 import type { ContactAudience, ContactInput, ContactKind } from "@jiaoji/schema";
-import { createSealer } from "./seal";
+import { createSealer, type Sealer } from "./seal";
 import { and, asc, eq, or } from "drizzle-orm";
 
 export function createConnectionReader(db: Pick<Db, "select">) {
@@ -33,9 +33,7 @@ export function createConnectionReader(db: Pick<Db, "select">) {
 
 export type QrKind = "wechat" | "social";
 
-export function createContactBook(db: Db, contactKey: string) {
-  const sealer = createSealer(contactKey);
-
+function channelReader(db: Db, sealer: Sealer) {
   async function list(userId: string) {
     const rows = await db
       .select()
@@ -56,22 +54,17 @@ export function createContactBook(db: Db, contactKey: string) {
         : [],
     );
   }
+  return list;
+}
+
+function channelWriter(db: Db, sealer: Sealer) {
   const values = (input: ContactInput) => ({
     kind: input.kind,
     label: input.label || null,
     valueCiphertext: sealer.seal(input.value),
     audience: input.audience,
   });
-  const qrRow = async (userId: string) => {
-    const [row] = await db
-      .select({ wechat: contactQrCodes.wechat, social: contactQrCodes.social })
-      .from(contactQrCodes)
-      .where(eq(contactQrCodes.userId, userId));
-    return row ?? null;
-  };
-
   return {
-    list,
     async add(userId: string, input: ContactInput): Promise<string> {
       const [row] = await db
         .insert(contactChannels)
@@ -92,29 +85,19 @@ export function createContactBook(db: Db, contactKey: string) {
         .delete(contactChannels)
         .where(and(eq(contactChannels.id, id), eq(contactChannels.userId, userId)));
     },
-    /** 访问者按受众看得到的联系方式；看到别人的会留访问记录 */
-    async visibleTo(viewerId: string | null, ownerId: string, sameEvent: boolean) {
-      const all = await list(ownerId);
-      if (viewerId === ownerId)
-        return all.map(({ kind, label, value }) => ({ kind, label, value }));
-      const visible: { kind: ContactKind; label: string; value: string }[] = [];
-      if (!all.length) return visible;
-      const connected = viewerId
-        ? await createConnectionReader(db).connected(viewerId, ownerId)
-        : false;
-      for (const item of all) {
-        const allowed =
-          item.audience === "public" ||
-          (item.audience === "event" && sameEvent) ||
-          (item.audience === "connected" && connected);
-        if (!allowed) continue;
-        visible.push({ kind: item.kind, label: item.label, value: item.value });
-        await db
-          .insert(contactAccessLog)
-          .values({ viewerId, ownerId, channelId: item.id, context: "profile" });
-      }
-      return visible;
-    },
+  };
+}
+
+function qrCodes(db: Db) {
+  const qrRow = async (userId: string) => {
+    const [row] = await db
+      .select({ wechat: contactQrCodes.wechat, social: contactQrCodes.social })
+      .from(contactQrCodes)
+      .where(eq(contactQrCodes.userId, userId));
+    return row ?? null;
+  };
+
+  return {
     async qrStatus(userId: string) {
       const row = await qrRow(userId);
       return { wechat: Boolean(row?.wechat), social: Boolean(row?.social) };
@@ -138,6 +121,39 @@ export function createContactBook(db: Db, contactKey: string) {
         await db.delete(contactQrCodes).where(eq(contactQrCodes.userId, userId));
       }
     },
+  };
+}
+
+export function createContactBook(db: Db, contactKey: string) {
+  const sealer = createSealer(contactKey);
+  const list = channelReader(db, sealer);
+  return {
+    list,
+    ...channelWriter(db, sealer),
+    /** 访问者按受众看得到的联系方式；看到别人的会留访问记录 */
+    async visibleTo(viewerId: string | null, ownerId: string, sameEvent: boolean) {
+      const all = await list(ownerId);
+      if (viewerId === ownerId)
+        return all.map(({ kind, label, value }) => ({ kind, label, value }));
+      const visible: { kind: ContactKind; label: string; value: string }[] = [];
+      if (!all.length) return visible;
+      const connected = viewerId
+        ? await createConnectionReader(db).connected(viewerId, ownerId)
+        : false;
+      for (const item of all) {
+        const allowed =
+          item.audience === "public" ||
+          (item.audience === "event" && sameEvent) ||
+          (item.audience === "connected" && connected);
+        if (!allowed) continue;
+        visible.push({ kind: item.kind, label: item.label, value: item.value });
+        await db
+          .insert(contactAccessLog)
+          .values({ viewerId, ownerId, channelId: item.id, context: "profile" });
+      }
+      return visible;
+    },
+    ...qrCodes(db),
   };
 }
 

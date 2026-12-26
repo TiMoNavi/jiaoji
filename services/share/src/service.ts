@@ -24,28 +24,16 @@ export type ShareSignups = Pick<InternalApi<typeof SIGNUP_INTERNAL>, "membership
 
 const notFound = () => new AppError("not_found", "活动不存在");
 
-export function createShareService({
-  events,
-  signups,
-  objects,
-}: {
-  events: ShareEvents;
-  signups: ShareSignups;
-  objects?: ObjectStore;
-}) {
-  async function inviteOf(code: string) {
-    const { invite } = await events.invite({ code });
-    if (!invite) throw new AppError("not_found", "邀请码无效");
-    return invite;
-  }
+async function inviteOf(events: ShareEvents, code: string) {
+  const { invite } = await events.invite({ code });
+  if (!invite) throw new AppError("not_found", "邀请码无效");
+  return invite;
+}
 
-  const drop = async (eventId: string, posterId: string | null | undefined) => {
-    if (posterId) await objects?.delete([posterKey(eventId, posterId)]).catch(() => undefined);
-  };
-
+function invitationReader(events: ShareEvents, signups: ShareSignups) {
   return {
     async publicByCode(code: string, userId: string | null): Promise<PublicEvent> {
-      const { id, ...invite } = await inviteOf(code);
+      const { id, ...invite } = await inviteOf(events, code);
       const [{ items }, member] = await Promise.all([
         signups.counts({ event_ids: [id] }),
         userId ? signups.membership({ event_id: id, user_id: userId }).then((r) => r.member) : null,
@@ -65,7 +53,14 @@ export function createShareService({
           : null,
       };
     },
+  };
+}
 
+function posterWriter(events: ShareEvents, objects?: ObjectStore) {
+  const drop = async (eventId: string, posterId: string | null | undefined) => {
+    if (posterId) await objects?.delete([posterKey(eventId, posterId)]).catch(() => undefined);
+  };
+  return {
     /** 不给图片就是去掉海报 */
     async replacePoster(
       userId: string,
@@ -88,13 +83,17 @@ export function createShareService({
       await drop(eventId, result.old);
       return result.event;
     },
+  };
+}
 
+function posterReader(events: ShareEvents, objects?: ObjectStore) {
+  return {
     /** 邀请页凭码读当前那张；主办方在草稿阶段凭身份读 */
     async poster(id: string, source: { code: string } | { userId: string; eventId: string }) {
       let eventId: string;
       let current: string | null | undefined;
       if ("code" in source) {
-        const invite = await inviteOf(source.code);
+        const invite = await inviteOf(events, source.code);
         eventId = invite.id;
         current = invite.settings.poster_id;
       } else {
@@ -106,6 +105,22 @@ export function createShareService({
       if (!image) throw notFound();
       return image;
     },
+  };
+}
+
+export function createShareService({
+  events,
+  signups,
+  objects,
+}: {
+  events: ShareEvents;
+  signups: ShareSignups;
+  objects?: ObjectStore;
+}) {
+  return {
+    ...invitationReader(events, signups),
+    ...posterWriter(events, objects),
+    ...posterReader(events, objects),
   };
 }
 

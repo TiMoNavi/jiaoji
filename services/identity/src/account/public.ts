@@ -14,32 +14,33 @@ import { consents, identities, userAvatars, users } from "../db";
 import { type Db } from "@jiaoji/db";
 import { and, eq, inArray, isNull, isNotNull } from "drizzle-orm";
 
-export function createIdentityReader(db: Pick<Db, "select">) {
-  const card = () =>
-    db
-      .select({
-        id: users.id,
-        displayName: users.displayName,
-        handle: users.handle,
-        ageBand: users.ageBand,
-        status: users.status,
-        avatarUpdatedAt: userAvatars.updatedAt,
-      })
-      .from(users)
-      .leftJoin(userAvatars, eq(userAvatars.userId, users.id));
+function cardQuery(db: Pick<Db, "select">) {
+  return db
+    .select({
+      id: users.id,
+      displayName: users.displayName,
+      handle: users.handle,
+      ageBand: users.ageBand,
+      status: users.status,
+      avatarUpdatedAt: userAvatars.updatedAt,
+    })
+    .from(users)
+    .leftJoin(userAvatars, eq(userAvatars.userId, users.id));
+}
 
+export function createIdentityReader(db: Pick<Db, "select">) {
   return {
     async cards(ids: string[]): Promise<Map<string, UserCard>> {
       if (!ids.length) return new Map();
-      const rows = await card().where(inArray(users.id, ids));
+      const rows = await cardQuery(db).where(inArray(users.id, ids));
       return new Map(rows.map((row) => [row.id, row]));
     },
     async card(id: string): Promise<UserCard | null> {
-      const [row] = await card().where(eq(users.id, id));
+      const [row] = await cardQuery(db).where(eq(users.id, id));
       return row ?? null;
     },
     async byHandle(handle: string): Promise<UserCard | null> {
-      const [row] = await card().where(eq(users.handle, handle));
+      const [row] = await cardQuery(db).where(eq(users.handle, handle));
       return row ?? null;
     },
     /** 这批人里当前同意用于推荐的 */
@@ -147,20 +148,10 @@ export async function eraseIdentity(db: Pick<Db, "delete" | "update">, userId: s
     .where(eq(users.id, userId));
 }
 
-/** identity 的内部接口。`session` 由持有会话的进程提供 */
-export function createIdentityApi(
-  db: Db,
-  session: (request: Request) => Promise<string | null> = async () => null,
-  /** IDENTITY_HASH_KEY；不给就不能换摘要 */
-  hashKey?: string,
-): InternalApi<typeof IDENTITY_INTERNAL> {
-  const reader = createIdentityReader(db);
+type IdentityApi = InternalApi<typeof IDENTITY_INTERNAL>;
+
+function verifiedChannels(db: Db, hashKey?: string): Pick<IdentityApi, "digest" | "verified"> {
   return {
-    async authenticate({ cookie }) {
-      const request = new Request("http://internal/", { headers: { Cookie: cookie } });
-      return { user_id: await session(request) };
-    },
-    cards: async ({ ids }) => ({ cards: [...(await reader.cards(ids)).values()] }),
     async digest({ phones, emails }) {
       if (!hashKey) throw new AppError("internal", "账号服务没有配置 IDENTITY_HASH_KEY");
       return {
@@ -183,13 +174,11 @@ export function createIdentityApi(
         rows.filter((row) => row.provider === provider).map((row) => row.subject);
       return { phones: of("phone"), emails: of("email") };
     },
-    isDeleting: async ({ user_id }) => ({ deleting: await isDeleting(db, user_id) }),
-    matchConsented: async ({ ids }) => ({ ids: [...(await reader.matchConsented(ids))] }),
-    byHandle: async ({ handle }) => ({ card: await reader.byHandle(handle) }),
-    async defaultMatchConsent({ user_id, at }) {
-      await createIdentityWriter(db).recordDefaultMatchConsent(user_id, at);
-      return {};
-    },
+  };
+}
+
+function accountDetails(db: Db): Pick<IdentityApi, "account" | "rename"> {
+  return {
     async account({ user_id }) {
       const account = createAccountCard(db);
       const row = await account.details(user_id);
@@ -211,6 +200,11 @@ export function createIdentityApi(
       await createAccountCard(db).rename(user_id, display_name);
       return {};
     },
+  };
+}
+
+function accountAvatars(db: Db): Pick<IdentityApi, "avatar" | "saveAvatar" | "removeAvatar"> {
+  return {
     async avatar({ user_id }) {
       const row = await createAccountCard(db).avatar(user_id);
       return {
@@ -230,5 +224,32 @@ export function createIdentityApi(
       await createAccountCard(db).removeAvatar(user_id);
       return {};
     },
+  };
+}
+
+/** identity 的内部接口。`session` 由持有会话的进程提供 */
+export function createIdentityApi(
+  db: Db,
+  session: (request: Request) => Promise<string | null> = async () => null,
+  /** IDENTITY_HASH_KEY；不给就不能换摘要 */
+  hashKey?: string,
+): InternalApi<typeof IDENTITY_INTERNAL> {
+  const reader = createIdentityReader(db);
+  return {
+    async authenticate({ cookie }) {
+      const request = new Request("http://internal/", { headers: { Cookie: cookie } });
+      return { user_id: await session(request) };
+    },
+    cards: async ({ ids }) => ({ cards: [...(await reader.cards(ids)).values()] }),
+    ...verifiedChannels(db, hashKey),
+    isDeleting: async ({ user_id }) => ({ deleting: await isDeleting(db, user_id) }),
+    matchConsented: async ({ ids }) => ({ ids: [...(await reader.matchConsented(ids))] }),
+    byHandle: async ({ handle }) => ({ card: await reader.byHandle(handle) }),
+    async defaultMatchConsent({ user_id, at }) {
+      await createIdentityWriter(db).recordDefaultMatchConsent(user_id, at);
+      return {};
+    },
+    ...accountDetails(db),
+    ...accountAvatars(db),
   };
 }
