@@ -8,6 +8,7 @@ import { randomUUID } from "node:crypto";
 import type { AssistantApi } from "./gateway";
 import { eventsAfter, latestEventId, releaseTurn, turnLock, type Redis } from "./replay";
 import { runTurn, type TurnRuntime } from "./turn";
+import { reviewSession, streamFailure, submitSession } from "./session";
 export type Authenticate = (request: Request) => Promise<string | null>;
 
 // 对话锁需要比 turn.ts 里的模型超时时间更长。
@@ -30,14 +31,32 @@ async function identify(c: Context, authenticateUser: Authenticate) {
   return { userId, id: id.data };
 }
 
-function eventStream(redis: Redis, c: Context, id: string, after: number, until?: string) {
+function streamHeaders(c: Context) {
   c.header("Content-Type", "text/event-stream; charset=utf-8");
   c.header("Cache-Control", "no-cache, no-transform");
   c.header("X-Accel-Buffering", "no");
+}
+
+function eventStream(
+  redis: Redis,
+  c: Context,
+  id: string,
+  after: number,
+  recheck?: Awaited<ReturnType<typeof reviewSession>>,
+  until?: string,
+) {
+  streamHeaders(c);
   return stream(c, async (output) => {
     let nextHeartbeat = Date.now() + 15_000;
     while (!output.aborted) {
       const events = await eventsAfter(redis, id, after);
+      if (recheck && events.length) {
+        const failure = await streamFailure(recheck);
+        if (failure) {
+          await output.write(encodeSse({ id: after, type: "run.error", data: failure }));
+          return;
+        }
+      }
       for (const event of events) {
         await output.write(encodeSse(event));
         after = event.id;
@@ -66,8 +85,14 @@ async function readTurn(c: Context) {
   }
   const requestedCursor = c.req.header("Last-Event-ID") === undefined ? undefined : cursor(c);
   const asked = body && typeof body === "object" && "module" in body ? body.module : undefined;
-  if (asked !== undefined && asked !== "profile" && asked !== "event" && asked !== "people") {
-    throw new AppError("validation_failed", "module 只能是 profile、event 或 people");
+  if (
+    asked !== undefined &&
+    asked !== "profile" &&
+    asked !== "event" &&
+    asked !== "people" &&
+    asked !== "activity"
+  ) {
+    throw new AppError("validation_failed", "请选择画像、办活动、找人或活动问答");
   }
   return { value, requestedCursor, asked } as const;
 }
@@ -99,16 +124,7 @@ async function submit(
   const { store, redis } = runtime;
   const { userId, id } = await identify(c, authenticate);
   const { value, requestedCursor, asked } = await readTurn(c);
-  await store.create(id, userId, asked);
-  if ((await store.owner(id)) !== userId) throw new AppError("not_found", "找不到此对话");
-  const module = await store.module(id);
-  const assistant =
-    module === "people" && assistants
-      ? (await assistants.resolve({ user_id: userId, preset: "people" })).assistant
-      : undefined;
-  if (assistant && !assistant.enabled) {
-    throw new AppError("forbidden", "主办方没有开启这个助手");
-  }
+  const session = await submitSession({ store, assistants, id, userId }, asked);
   const runId = randomUUID();
   const messageId = randomUUID();
   const after = await lockTurn(redis, id, runId, requestedCursor);
@@ -118,12 +134,11 @@ async function submit(
     runId,
     content: redactContacts(value),
     messageId,
-    module,
-    assistant,
+    ...session,
   }).catch(() => {
     console.warn("Agent 本轮状态写入失败");
   });
-  return eventStream(redis, c, id, after, messageId);
+  return eventStream(redis, c, id, after, session.recheck, messageId);
 }
 
 export function conversationRoutes(
@@ -150,8 +165,8 @@ export function conversationRoutes(
     api.post("/conversations/:id/turns", (c) => submit(c, runtime, authenticate, assistants));
     api.get("/conversations/:id/stream", async (c) => {
       const { userId, id } = await identify(c, authenticate);
-      if ((await store.owner(id)) !== userId) throw new AppError("not_found", "找不到此对话");
-      return eventStream(redis, c, id, cursor(c));
+      const recheck = await reviewSession({ store, assistants, id, userId });
+      return eventStream(redis, c, id, cursor(c), recheck);
     });
   };
 }

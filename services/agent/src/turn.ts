@@ -33,6 +33,7 @@ interface Turn {
   content: ReturnType<typeof redactContacts>;
   module?: string;
   assistant?: ResolvedAssistant;
+  recheck?: () => Promise<ResolvedAssistant>;
 }
 
 interface Progress {
@@ -45,8 +46,17 @@ function messagesFor(
   eventQuestion: boolean,
   context: AgentMessage[],
   content: Turn["content"],
+  module?: string,
 ): AgentMessage[] {
   return [
+    ...(module === "activity"
+      ? [
+          {
+            role: "system" as const,
+            content: "只回答本场开放的活动问题，不能找人、代发、确认或承诺已经完成操作。",
+          },
+        ]
+      : []),
     ...(eventQuestion
       ? [
           {
@@ -85,7 +95,7 @@ async function startTurn(
 ) {
   const { id, userId, runId, module, assistant, content } = request;
   const eventQuestion =
-    module === "people" &&
+    (module === "people" || module === "activity") &&
     isEventFactQuestion(content.text) &&
     (!assistant || assistant.tools.includes("match.event_info"));
   const agentId = await agentOf(module, eventQuestion, assistant);
@@ -102,9 +112,17 @@ async function startTurn(
     userId,
     conversationId: id,
     turn: turn.seq,
-    ...(assistant ? { assistant: { ref: assistant.ref, event_id: assistant.event_id } } : {}),
+    ...(assistant
+      ? {
+          assistant: {
+            ref: assistant.ref,
+            event_id: assistant.event_id,
+            purpose: assistant.purpose,
+          },
+        }
+      : {}),
   });
-  return { agentId, messages: messagesFor(eventQuestion, turn.context, content) };
+  return { agentId, messages: messagesFor(eventQuestion, turn.context, content, module) };
 }
 
 async function emitDelta(
@@ -125,6 +143,8 @@ async function answerTurn(runtime: TurnRuntime, request: Turn, progress: Progres
   const { redis, callAgent } = runtime;
   const { runId, module } = request;
   const { agentId, messages } = await startTurn(runtime, request, progress);
+  // 同步助手配置可能要等一段时间。把旧消息交给模型之前再验一次权限。
+  if (request.recheck) await request.recheck();
   const output = new AssistantOutputFilter();
   for await (const delta of callAgent(
     agentId,
