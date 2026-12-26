@@ -117,6 +117,8 @@ export const userAvatars = identitySchema.table("user_avatars", {
     .primaryKey()
     .references(() => users.id, { onDelete: "cascade" }),
   contentType: text("content_type").notNull(),
+  /** 仅访谈设置的照片记录来源，直接上传和历史记录一律留空。 */
+  materialId: uuid("material_id"),
   bytes: bytea("bytes").notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });

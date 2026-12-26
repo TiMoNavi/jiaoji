@@ -1,3 +1,5 @@
+import { availableToBuilder } from "./interview-policy";
+import { checkTextEdit, requireProfileBlock } from "./editor-policy";
 import { OpError, type Card, type Draft, type ProposeContext, type SessionRow } from "./types";
 import { getBlock, type LensConfig, type ProposeResult } from "@jiaoji/schema";
 import type { FactRow } from "../model";
@@ -41,12 +43,15 @@ type ChoiceContext = {
 };
 
 function replaceChoice(
-  { now, draft, card }: ChoiceContext,
+  { now, draft, card, proposer }: ChoiceContext,
   current: FactRow,
   label: string,
   data: Record<string, unknown>,
   text: string,
 ) {
+  if (proposer.actor === "ai" && !availableToBuilder(current))
+    throw new OpError("forbidden", "请本人在页面上更新此项");
+  checkTextEdit(current.data);
   current.data = data;
   current.text = text.trim().slice(0, 500);
   current.status = "confirmed";
@@ -68,6 +73,8 @@ function writeChoice(
 ) {
   const { card, draft, userId, eventId, now, lens, proposer, refs } = selection;
   const write = choiceWrite(card, options, label);
+  requireProfileBlock(write.block);
+  checkTextEdit(write.value);
   const { data } = validateItem(write.block, structuredClone(write.value), write.text);
   // 只能有一条的积木（封面、这次来）已经有了：本人点选就是要换成这一条，改写原来那条而不是报错
   const existing =

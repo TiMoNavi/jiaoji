@@ -1,0 +1,1 @@
+ALTER TABLE "identity"."user_avatars" ADD COLUMN "material_id" uuid;

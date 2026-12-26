@@ -8,6 +8,20 @@
       "when": 1798179395205,
       "tag": "0000_slow_dragon_lord",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1798315577147,
+      "tag": "0001_guarded_uploads",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798317747634,
+      "tag": "0002_profile_media",
+      "breakpoints": true
     }
   ]
 }

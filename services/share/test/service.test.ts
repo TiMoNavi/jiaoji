@@ -4,7 +4,12 @@ import { createShareService } from "../src/service";
 function fixture() {
   const counts = vi.fn(async () => ({ items: [] }));
   const membership = vi.fn(async () => ({ member: null }));
-  const events = { invite: async () => ({ invite: null }), poster: vi.fn(), setPoster: vi.fn() };
+  const events = {
+    invite: async () => ({ invite: null }),
+    poster: vi.fn(),
+    readPoster: vi.fn(),
+    setPoster: vi.fn(),
+  };
   const service = createShareService({ events, signups: { counts, membership } });
   return { service, counts, membership, events };
 }

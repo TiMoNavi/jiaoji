@@ -6,10 +6,10 @@ import {
   type UploadedImage,
 } from "@jiaoji/schema";
 import type { PlazaRuntime } from "./runtime";
-import { eventPostImages } from "../db";
-import { and, desc, eq, isNull, lt, sql } from "drizzle-orm";
+import { eventPostImages, eventPosts } from "../db";
+import { and, desc, eq, isNull, isNotNull, lt, or, sql } from "drizzle-orm";
 import { HOUR, PENDING_IMAGES, PHOTO_LIMIT } from "./limits";
-import { access } from "./access";
+import { access, requirePublishing } from "./access";
 import { randomUUID } from "node:crypto";
 
 function checkImage(bytes: Uint8Array, size: { width: number; height: number }) {
@@ -70,11 +70,10 @@ export async function uploadImage(
 ): Promise<UploadedImage> {
   const { objects, db, clock } = runtime;
 
-  const { organizer, settings } = await access(runtime, eventId, userId);
+  const rights = await access(runtime, eventId, userId);
+  requirePublishing(rights, "post");
   if (!objects) throw new AppError("unavailable", "图片功能暂时没有配置存储，先发文字吧");
-  if (!organizer && settings.plaza.posting === "organizer") {
-    throw new AppError("forbidden", "这场活动只有主办方能发帖");
-  }
+
   const { type, width, height } = checkImage(bytes, size);
   await checkPendingQuota(runtime, userId);
   const id = randomUUID();
@@ -98,6 +97,39 @@ export async function uploadImage(
   return { id, width, height };
 }
 
+const published = and(
+  eq(eventPosts.id, eventPostImages.postId),
+  eq(eventPosts.eventId, eventPostImages.eventId),
+  isNull(eventPosts.hiddenAt),
+);
+
+async function imageRecord(
+  runtime: PlazaRuntime,
+  eventId: string,
+  userId: string,
+  imageId: string,
+) {
+  const [row] = await runtime.db
+    .select({
+      storageKey: eventPostImages.storageKey,
+      contentType: eventPostImages.contentType,
+    })
+    .from(eventPostImages)
+    .leftJoin(eventPosts, published)
+    .where(
+      and(
+        eq(eventPostImages.id, imageId),
+        eq(eventPostImages.eventId, eventId),
+        or(
+          isNotNull(eventPosts.id),
+          and(isNull(eventPostImages.postId), eq(eventPostImages.uploaderId, userId)),
+        ),
+      ),
+    );
+  if (!row) throw new AppError("not_found", "图片不存在");
+  return row;
+}
+
 /** 读一张图：本场的人可以看已经发出去的图，传图的人还能看自己没发的 */
 export async function image(
   runtime: PlazaRuntime,
@@ -105,18 +137,13 @@ export async function image(
   userId: string,
   imageId: string,
 ) {
-  const { db, objects } = runtime;
-
   await access(runtime, eventId, userId);
-  const [row] = await db
-    .select()
-    .from(eventPostImages)
-    .where(and(eq(eventPostImages.id, imageId), eq(eventPostImages.eventId, eventId)));
-  if (!row || (!row.postId && row.uploaderId !== userId)) {
-    throw new AppError("not_found", "图片不存在");
-  }
-  const stored = await objects?.get(row.storageKey);
+  const row = await imageRecord(runtime, eventId, userId, imageId);
+  const stored = await runtime.objects?.get(row.storageKey);
   if (!stored) throw new AppError("not_found", "图片不存在");
+  // 在取对象期间可能撤帖、删图或移出成员。发送前重新确认资格和图片关联。
+  await access(runtime, eventId, userId);
+  await imageRecord(runtime, eventId, userId, imageId);
   return { contentType: row.contentType, bytes: stored.bytes };
 }
 
@@ -137,7 +164,8 @@ export async function photos(
       createdAt: eventPostImages.createdAt,
     })
     .from(eventPostImages)
-    .where(and(eq(eventPostImages.eventId, eventId), sql`${eventPostImages.postId} is not null`))
+    .innerJoin(eventPosts, published)
+    .where(eq(eventPostImages.eventId, eventId))
     .orderBy(desc(eventPostImages.createdAt))
     .limit(PHOTO_LIMIT);
   return {

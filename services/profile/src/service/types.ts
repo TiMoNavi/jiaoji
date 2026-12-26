@@ -3,6 +3,7 @@ import type { builderSessions } from "../db";
 import type { Conversations, IdentityDirectory } from "@jiaoji/server";
 import type {
   EventContext,
+  FILE_INTERNAL,
   InternalApi,
   LayoutNode,
   MATERIAL_INTERNAL,
@@ -42,7 +43,9 @@ export interface ServiceOptions {
   conversations: Conversations;
   /** 账号名片和推荐授权归 identity */
   identity: IdentityDirectory;
-  materials: Pick<InternalApi<typeof MATERIAL_INTERNAL>, "texts" | "digest">;
+  materials: Pick<InternalApi<typeof MATERIAL_INTERNAL>, "texts" | "digest"> &
+    Partial<Pick<InternalApi<typeof MATERIAL_INTERNAL>, "avatarImage">>;
+  files?: Pick<InternalApi<typeof FILE_INTERNAL>, "savePhoto" | "checkPhotos" | "readPhoto">;
   clock?: () => Date;
   /** 这位用户当前该用的活动（没有在会话里指定时） */
   defaultEvent?: (userId: string) => Promise<string | null>;

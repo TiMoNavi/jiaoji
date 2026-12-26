@@ -1,6 +1,15 @@
 /** signup 服务自己的表：谁在哪场活动里。改完跑 `pnpm db:generate signup` 生成本服务的迁移。 */
 import { sql } from "drizzle-orm";
-import { check, index, pgSchema, primaryKey, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import {
+  check,
+  index,
+  integer,
+  pgSchema,
+  primaryKey,
+  text,
+  timestamp,
+  uuid,
+} from "drizzle-orm/pg-core";
 
 /** 本服务的 Postgres schema；数据库账号只能碰它和 shared */
 export const signupSchema = pgSchema("signup");
@@ -13,6 +22,7 @@ export const eventMembers = signupSchema.table(
     userId: uuid("user_id").notNull(),
     /** 仅用于内部核对本次入场。退出或移出后原来的比赛任命失效。 */
     admissionId: uuid("admission_id").notNull().defaultRandom(),
+    decisionRevision: integer("decision_revision").notNull().default(0),
     role: text("role").notNull().default("member"),
     /** 身份之外的职责（admin、staff、judge、guest）；离开活动时清空 */
     duties: text("duties")

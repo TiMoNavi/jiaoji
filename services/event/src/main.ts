@@ -85,7 +85,7 @@ export function createEventServiceApp(options: EventServiceOptions) {
   const { app } = createApp([events.register]);
   const api = internalHandler(
     EVENT_INTERNAL,
-    createEventApi(events.service),
+    createEventApi(events.service, events.plaza),
     internalGuard("event", "api", options),
   );
   app.post("/internal/event/:method", (c) => api(c.req.param("method"), c.req.raw));

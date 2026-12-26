@@ -1,6 +1,13 @@
 import type { ActivityRuntime } from "./runtime";
 import type { ActivityList, ReportSection, ReportTable } from "@jiaoji/schema";
-import { manager, permits, viewer } from "./permissions";
+import {
+  assertBeforeEnd,
+  assertOpen,
+  assertRunning,
+  manager,
+  permits,
+  viewer,
+} from "./permissions";
 import { context, membersOf, moduleOf, present } from "./states";
 import { find, listRows } from "./store";
 import { AppError } from "@jiaoji/server";
@@ -64,5 +71,9 @@ export async function query(
   if (!permits(query, snapshot.actor)) {
     throw new AppError("forbidden", "你不能查看这个");
   }
-  return query.run(await context(runtime, row, snapshot));
+  if (query.liveOnly) assertOpen(row, actor, { whenClosed: "nobody" });
+  const deadline = query.liveOnly ? await assertRunning(runtime, eventId, actor, true) : null;
+  const execution = await context(runtime, row, snapshot);
+  assertBeforeEnd(deadline, execution.now);
+  return query.run(execution);
 }
