@@ -207,6 +207,150 @@ const need = {
   ],
 };
 
+function comparison(uid: string): Message[] {
+  return [
+    {
+      role: "ui",
+      directive: {
+        directive_id: uid,
+        tool: "ui.compare_people",
+        args: {
+          focus: "能不能拿奖",
+          people: [people[0]!, people[1]!],
+          rows: [
+            {
+              text: "有可核对的获奖或成果",
+              importance: "must",
+              cells: [
+                { level: 3, quote: "全国一等奖（获奖作品：虚构的空间计算系统）" },
+                { level: 3, quote: "ICPC 全国邀请赛金奖，蓝桥杯全国二等奖" },
+              ],
+            },
+            {
+              text: "技能能补上 MR 的短板",
+              importance: "important",
+              cells: [{ level: 1 }, { level: 2, quote: "算法" }],
+            },
+            { text: "愿意周末一起做", importance: "nice", cells: [null, null] },
+          ],
+        },
+      },
+    },
+    {
+      role: "ai",
+      text: "第 2 位的奖项更多，也补你缺的视觉算法；第 1 位和你同方向，沟通成本低。先聊谁你来定。",
+    },
+  ];
+}
+
+function shortlist(uid: string): Message {
+  return {
+    role: "ui",
+    directive: {
+      directive_id: uid,
+      tool: "ui.show_shortlist",
+      args: {
+        people: [people[1]!],
+        drafts: [
+          {
+            draft_id: "00000000-0000-4000-8000-0000000000e1",
+            person_id: people[1]!.id,
+            note: "你好，我在做 MR 项目，想请教视觉算法……",
+          },
+        ],
+      },
+    },
+  };
+}
+
+function introduction(uid: string, target: PersonBrief): Message[] {
+  return [
+    {
+      role: "ai",
+      text: `好，${target.name} 值得聊聊。草稿放在详情里了，你看看改改，满意就点“发送介绍请求”。`,
+    },
+    {
+      role: "ui",
+      directive: {
+        directive_id: uid,
+        tool: "ui.open_person",
+        args: {
+          person: target,
+          intro_draft: {
+            draft_id: "00000000-0000-4000-8000-0000000000e1",
+            note: "你好，我在做 MR 项目，看到你做过……想请教……",
+          },
+        },
+      },
+    },
+  ];
+}
+
+function previewMessages(now: Message[], text: string) {
+  const next: Message[] = [...now, { role: "user", text }];
+  const position = /第\s*(\d)\s*位/u.exec(text);
+  const target = position ? people[Number(position[1]) - 1] : undefined;
+  const uid = `u${now.length}`;
+  if (text.includes("详情") && target) {
+    next.push({
+      role: "ui",
+      directive: {
+        directive_id: uid,
+        tool: "ui.open_person",
+        args: { person: target, focus: `${target.id}-2` },
+      },
+    });
+  } else if (text.includes("比较")) {
+    next.push(...comparison(uid));
+  } else if (text.includes("需求")) {
+    next.push({
+      role: "ui",
+      directive: { directive_id: uid, tool: "ui.show_need", args: need },
+    });
+  } else if (text.includes("都选了谁")) {
+    next.push(shortlist(uid));
+  } else if (text.startsWith("我想认识") && target) {
+    next.push(...introduction(uid, target));
+  } else {
+    next.push({ role: "ai", text: "（预览里只模拟这几个选项。）" });
+  }
+  return next;
+}
+
+function messageView(
+  message: Message,
+  index: number,
+  say: (text: string) => void,
+  load: (personId: string) => Promise<PersonDetail>,
+) {
+  if (message.role === "ui") {
+    return <PeopleDirectiveView key={index} directive={message.directive} say={say} load={load} />;
+  }
+  if (message.role === "choices") {
+    return (
+      <div key={index} className="pp-actions" role="group" aria-label="下一步">
+        {message.options.map((option) => (
+          <button key={option} type="button" className="pp-btn" onClick={() => say(option)}>
+            {option}
+          </button>
+        ))}
+      </div>
+    );
+  }
+  return (
+    <p
+      key={index}
+      className={
+        message.role === "user"
+          ? "ml-auto max-w-[85%] rounded-2xl bg-primary px-4 py-2 text-primary-foreground"
+          : "max-w-[85%] rounded-2xl bg-muted px-4 py-2"
+      }
+    >
+      {message.text}
+    </p>
+  );
+}
+
 export function PeoplePreview() {
   const [messages, setMessages] = useState<Message[]>(initial);
   const load = useCallback(async (personId: string) => {
@@ -216,133 +360,12 @@ export function PeoplePreview() {
     return detail;
   }, []);
   const say = (text: string) => {
-    setMessages((now) => {
-      const next: Message[] = [...now, { role: "user", text }];
-      const m = /第\s*(\d)\s*位/u.exec(text);
-      const target = m ? people[Number(m[1]) - 1] : undefined;
-      const uid = `u${now.length}`;
-      if (text.includes("详情") && target) {
-        next.push({
-          role: "ui",
-          directive: {
-            directive_id: uid,
-            tool: "ui.open_person",
-            args: { person: target, focus: `${target.id}-2` },
-          },
-        });
-      } else if (text.includes("比较")) {
-        next.push({
-          role: "ui",
-          directive: {
-            directive_id: uid,
-            tool: "ui.compare_people",
-            args: {
-              focus: "能不能拿奖",
-              people: [people[0]!, people[1]!],
-              rows: [
-                {
-                  text: "有可核对的获奖或成果",
-                  importance: "must",
-                  cells: [
-                    { level: 3, quote: "全国一等奖（获奖作品：虚构的空间计算系统）" },
-                    { level: 3, quote: "ICPC 全国邀请赛金奖，蓝桥杯全国二等奖" },
-                  ],
-                },
-                {
-                  text: "技能能补上 MR 的短板",
-                  importance: "important",
-                  cells: [{ level: 1 }, { level: 2, quote: "算法" }],
-                },
-                { text: "愿意周末一起做", importance: "nice", cells: [null, null] },
-              ],
-            },
-          },
-        });
-        next.push({
-          role: "ai",
-          text: "第 2 位的奖项更多，也补你缺的视觉算法；第 1 位和你同方向，沟通成本低。先聊谁你来定。",
-        });
-      } else if (text.includes("需求")) {
-        next.push({
-          role: "ui",
-          directive: { directive_id: uid, tool: "ui.show_need", args: need },
-        });
-      } else if (text.includes("都选了谁")) {
-        next.push({
-          role: "ui",
-          directive: {
-            directive_id: uid,
-            tool: "ui.show_shortlist",
-            args: {
-              people: [people[1]!],
-              drafts: [
-                {
-                  draft_id: "00000000-0000-4000-8000-0000000000e1",
-                  person_id: people[1]!.id,
-                  note: "你好，我在做 MR 项目，想请教视觉算法……",
-                },
-              ],
-            },
-          },
-        });
-      } else if (text.startsWith("我想认识") && target) {
-        next.push({
-          role: "ai",
-          text: `好，${target.name} 值得聊聊。草稿放在详情里了，你看看改改，满意就点“发送介绍请求”。`,
-        });
-        next.push({
-          role: "ui",
-          directive: {
-            directive_id: uid,
-            tool: "ui.open_person",
-            args: {
-              person: target,
-              intro_draft: {
-                draft_id: "00000000-0000-4000-8000-0000000000e1",
-                note: "你好，我在做 MR 项目，看到你做过……想请教……",
-              },
-            },
-          },
-        });
-      } else {
-        next.push({ role: "ai", text: "（预览里只模拟这几个选项。）" });
-      }
-      return next;
-    });
+    setMessages((now) => previewMessages(now, text));
   };
   return (
     <main className="pp mx-auto flex max-w-6xl flex-col gap-4 p-4 md:p-8">
       <h1 className="font-heading text-xl font-medium">找人对话预览（虚构数据）</h1>
-      {messages.map((message, index) => {
-        if (message.role === "ui") {
-          return (
-            <PeopleDirectiveView key={index} directive={message.directive} say={say} load={load} />
-          );
-        }
-        if (message.role === "choices") {
-          return (
-            <div key={index} className="pp-actions" role="group" aria-label="下一步">
-              {message.options.map((option) => (
-                <button key={option} type="button" className="pp-btn" onClick={() => say(option)}>
-                  {option}
-                </button>
-              ))}
-            </div>
-          );
-        }
-        return (
-          <p
-            key={index}
-            className={
-              message.role === "user"
-                ? "ml-auto max-w-[85%] rounded-2xl bg-primary px-4 py-2 text-primary-foreground"
-                : "max-w-[85%] rounded-2xl bg-muted px-4 py-2"
-            }
-          >
-            {message.text}
-          </p>
-        );
-      })}
+      {messages.map((message, index) => messageView(message, index, say, load))}
     </main>
   );
 }
