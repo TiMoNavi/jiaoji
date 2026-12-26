@@ -5,6 +5,11 @@
 - 产品方最近一次答复原话（2026-12-26，经对话转达并在 Codex 提问中明确）：“停点 1 通过”。“不要任何年龄逻辑”。“AI测试用deepseek”。付费总上限为“总计最多 20 元人民币”。
 - 当前范围见 [KICKOFF](../KICKOFF.md) 第 6 节、[开发步骤](product/plan.md)和 [D74](design/10-decisions.md)。停点 1 已通过。2A 保持旧行为，2B 执行新行为。DeepSeek 验证用虚构资料，实际验证前仍按要求通过 Codex 提问。
 
+## 2026-12-27 · 活动、广场与现场互动 · `codex/p2-events`
+
+- 活动、广场和现场互动按业务拆出方法，保留原来的调用入口和接口。在检查中修复了组队工具的参数和图片格式类型。
+- `@jiaoji/event`、`@jiaoji/activity` 类型检查和 4 条单测、源码 ESLint 通过。对照拆分前的接口做 44 项双向类型检查，全通过。`@jiaoji/api exec vitest run --maxWorkers=1` 相关 11 组 99 条和原版逐一相同。下一步拆开报名、名单等余下模块。
+
 ## 2026-12-27 · 配置检查兼容两种换行 · `codex/p2-check-portability`
 
 - `pnpm --filter @jiaoji/api exec vitest run --maxWorkers=1` 在此工作目录首次得 345 通过、26 失败、13 条件跳过。失败仅在 `compose-env`，当前 Git 将配置检出为 CRLF，旧测试只按 LF 找每个服务的开头。

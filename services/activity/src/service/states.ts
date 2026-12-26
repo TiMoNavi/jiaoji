@@ -1,0 +1,86 @@
+import type { ActivityRuntime } from "./runtime";
+import type { Row, Snapshot } from "./types";
+import type { AnyModule, ModuleContext, Resources } from "../framework";
+import type { ActivityKind, ActivityView } from "@jiaoji/schema";
+import { MODULES } from "../registry";
+import { notFound } from "./permissions";
+import { AppError } from "@jiaoji/server";
+
+/** 本场已入场的人 */
+export async function membersOf(runtime: ActivityRuntime, eventId: string) {
+  const { signups } = runtime;
+
+  const { members } = await signups.roster({ event_id: eventId });
+  return new Map(members.map((m) => [m.id, m.role]));
+}
+
+/** 算视图和执行动作要用的东西；snapshot.rows 是本场全部板块，用来取上游给的内容 */
+export async function context(
+  runtime: ActivityRuntime,
+  row: Row,
+  snapshot: Snapshot,
+): Promise<ModuleContext<never, never>> {
+  const { clock, cards } = runtime;
+
+  const base = {
+    actor: snapshot.actor,
+    now: clock(),
+    members: async () => snapshot.members,
+    // 昵称归账号服务：只在事务结束后算视图时用
+    names: async (ids: string[]) =>
+      new Map([...(await cards(ids))].map(([id, card]) => [id, card.displayName])),
+  };
+  const upstream: Partial<Resources> = {};
+  for (const [slot, id] of Object.entries(row.links)) {
+    const source = snapshot.rows.find((other) => other.id === id);
+    const name = moduleOf(row.kind).needs[slot] as keyof Resources;
+    const provide = source && moduleOf(source.kind).provide?.[name];
+    if (!source || !provide) continue;
+    const given = await provide({
+      ...base,
+      activityId: source.id,
+      config: source.config as never,
+      state: source.state as never,
+      upstream: {},
+    });
+    Object.assign(upstream, { [name]: given });
+  }
+  return {
+    ...base,
+    activityId: row.id,
+    config: row.config as never,
+    state: row.state as never,
+    upstream,
+  };
+}
+
+export async function present(
+  runtime: ActivityRuntime,
+  row: Row,
+  snapshot: Snapshot,
+): Promise<ActivityView> {
+  return {
+    id: row.id,
+    kind: row.kind,
+    title: row.title,
+    open: row.open,
+    version: row.version,
+    links: row.links,
+    config: row.config,
+    data: await moduleOf(row.kind).view(await context(runtime, row, snapshot)),
+  } as ActivityView;
+}
+
+export const moduleOf = (kind: string): AnyModule => {
+  const found = MODULES[kind as ActivityKind];
+  if (!found) throw notFound();
+  return found;
+};
+
+export function parse(schema: AnyModule["config"], value: unknown) {
+  const result = schema.safeParse(value);
+  if (!result.success) {
+    throw new AppError("validation_failed", "请检查填写的内容", result.error.issues);
+  }
+  return result.data;
+}

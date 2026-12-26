@@ -43,6 +43,21 @@ function counted(config: ContestConfig, state: State, present: ReadonlyMap<strin
   };
 }
 
+function rankResults(rows: Placed[]) {
+  rows.sort(
+    (a, b) =>
+      a.track.localeCompare(b.track, "zh-CN") ||
+      (b.score ?? -1) - (a.score ?? -1) ||
+      b.votes - a.votes,
+  );
+  for (const row of rows) {
+    if (row.score === null) continue;
+    row.rank =
+      rows.filter((other) => other.track === row.track && (other.score ?? -1) > row.score!).length +
+      1;
+  }
+  return rows;
+}
 function tally(
   config: ContestConfig,
   state: State,
@@ -71,19 +86,7 @@ function tally(
       rank: null as number | null,
     };
   });
-  rows.sort(
-    (a, b) =>
-      a.track.localeCompare(b.track, "zh-CN") ||
-      (b.score ?? -1) - (a.score ?? -1) ||
-      b.votes - a.votes,
-  );
-  for (const row of rows) {
-    if (row.score === null) continue;
-    row.rank =
-      rows.filter((other) => other.track === row.track && (other.score ?? -1) > row.score!).length +
-      1;
-  }
-  return rows;
+  return rankResults(rows);
 }
 
 function entryOf({ upstream }: Context, id: string) {

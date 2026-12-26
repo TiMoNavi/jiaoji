@@ -37,12 +37,302 @@ const draftInput = z.object({ idea: z.string().trim().min(2).max(500) });
 /** 每人每 10 分钟最多让 AI 起草几次 */
 export const DRAFT_RULE = { limit: 10, windowMs: 10 * 60 * 1000 };
 
+type EventRoutes = ReturnType<typeof httpGuards> & {
+  service: ReturnType<typeof createEventService>;
+  plaza: ReturnType<typeof createPlazaService>;
+  drafter?: EventDrafter;
+  countDraft: (userId: string) => Promise<void>;
+  conversations: Conversations;
+};
+function protectEvent(api: Hono) {
+  const limit = bodyLimit({
+    maxSize: 64 * 1024,
+    onError: () => {
+      throw new AppError("payload_too_large", "内容太长了");
+    },
+  });
+  // 上传图片的接口放宽体积，其余都是小的 JSON
+  const imageLimit = bodyLimit({
+    maxSize: POST_IMAGE_BYTES + 1024,
+    onError: () => {
+      throw new AppError("payload_too_large", "图片太大了，请换一张小一点的");
+    },
+  });
+  for (const path of ["/events", "/events/*"]) {
+    api.use(path, (c, next) =>
+      c.req.method === "POST" && /\/events\/[^/]+\/images$/.test(c.req.path)
+        ? imageLimit(c, next)
+        : // 活动板块归 activity 服务，它有自己的大小限制
+          /\/events\/[^/]+\/activities(\/|$)/.test(c.req.path)
+          ? next()
+          : limit(c, next),
+    );
+    api.use(path, async (c, next) => {
+      c.header("Cache-Control", "no-store");
+      await next();
+    });
+  }
+}
+
+function registerDraft(
+  api: Hono,
+  { service, signedIn, writer, drafter, countDraft, conversations }: EventRoutes,
+) {
+  api.get("/events", async (c) => c.json(await service.mine(await signedIn(c))));
+  api.post("/events", async (c) => {
+    const userId = await writer(c);
+    return c.json(await service.create(userId, await jsonBody(c, EventEdit)), 201);
+  });
+  // 只返回建议内容，不写数据库；主办方改过、保存了才算数
+  api.post("/events/ai-draft", async (c) => {
+    const userId = await writer(c);
+    const { idea } = await jsonBody(c, draftInput);
+    if (!drafter) throw new AppError("unavailable", "AI 起草还没有开通，直接填表就行");
+    await countDraft(userId);
+    return c.json(await drafter(idea));
+  });
+  // 对话里正在起草的活动，给右栏预览用。路径里的不是活动编号，要排在 :id 之前
+  api.get("/events/by-conversation/:conversationId", async (c) => {
+    const userId = await signedIn(c);
+    const id = Uuid.safeParse(c.req.param("conversationId"));
+    if (!id.success) throw new AppError("not_found", "对话不存在");
+    const conversation = await conversations.find(userId, id.data, "event");
+    if (!conversation?.eventId) throw new AppError("not_found", "这场对话还没有开始起草活动");
+    return c.json(await service.chat(userId, conversation.eventId, id.data));
+  });
+}
+
+function registerConversation(api: Hono, { service, writer }: EventRoutes) {
+  api.post("/events/:id/conversation", async (c) =>
+    c.json(await service.openChat(await writer(c), uuidParam(c, "id", "活动不存在"))),
+  );
+  api.post("/events/:id/conversation/:conversationId/review", async (c) => {
+    const userId = await writer(c);
+    const decision = await jsonBody(c, z.object({ id: Uuid, apply: z.boolean() }));
+    return c.json(
+      await service.chat(
+        userId,
+        uuidParam(c, "id", "活动不存在"),
+        uuidParam(c, "conversationId"),
+        decision,
+      ),
+    );
+  });
+}
+
+function registerEvent(api: Hono, { service, signedIn, writer }: EventRoutes) {
+  api.get("/events/:id", async (c) =>
+    c.json(await service.get(await signedIn(c), uuidParam(c, "id", "活动不存在"))),
+  );
+  api.patch("/events/:id", async (c) => {
+    const userId = await writer(c);
+    return c.json(
+      await service.update(userId, uuidParam(c, "id", "活动不存在"), await jsonBody(c, EventEdit)),
+    );
+  });
+  api.post("/events/:id/duplicate", async (c) => {
+    const userId = await writer(c);
+    return c.json(await service.duplicate(userId, uuidParam(c, "id", "活动不存在")), 201);
+  });
+  api.post("/events/:id/end", async (c) => {
+    const userId = await writer(c);
+    return c.json(await service.endNow(userId, uuidParam(c, "id", "活动不存在")));
+  });
+  api.delete("/events/:id", async (c) => {
+    const userId = await writer(c);
+    await service.remove(userId, uuidParam(c, "id", "活动不存在"));
+    return c.body(null, 204);
+  });
+  api.post("/events/:id/publish", async (c) =>
+    c.json(await service.publish(await writer(c), uuidParam(c, "id", "活动不存在"))),
+  );
+  api.post("/events/:id/code", async (c) =>
+    c.json(await service.resetCode(await writer(c), uuidParam(c, "id", "活动不存在"))),
+  );
+}
+
+function registerContext(api: Hono, { service, signedIn }: EventRoutes) {
+  // 含面向人群，只给主办方看；画像和推荐模块在服务端直接用 EventRead
+  api.get("/events/:id/context", async (c) => {
+    const id = uuidParam(c, "id", "活动不存在");
+    await service.get(await signedIn(c), id);
+    const context = await service.context(id);
+    if (!context) throw new AppError("not_found", "活动还没有发布");
+    return c.json(context);
+  });
+}
+
+function registerPostQueries(api: Hono, { plaza, signedIn }: EventRoutes) {
+  api.get("/events/:id/posts", async (c) => {
+    const kind = PostKind.safeParse(c.req.query("kind"));
+    const filter = {
+      kind: kind.success ? kind.data : undefined,
+      mine: c.req.query("mine") === "1",
+    };
+    return c.json(
+      await plaza.posts(
+        uuidParam(c, "id", "活动不存在"),
+        await signedIn(c),
+        c.req.query("cursor"),
+        filter,
+      ),
+    );
+  });
+  api.get("/events/:id/posts/:postId", async (c) =>
+    c.json(
+      await plaza.getPost(
+        uuidParam(c, "id", "活动不存在"),
+        await signedIn(c),
+        uuidParam(c, "postId"),
+      ),
+    ),
+  );
+}
+
+function registerPostChanges(api: Hono, { plaza, writer }: EventRoutes) {
+  api.patch("/events/:id/posts/:postId", async (c) => {
+    const userId = await writer(c);
+    const input = await jsonBody(c, UpdatePost);
+    return c.json(
+      await plaza.updatePost(
+        uuidParam(c, "id", "活动不存在"),
+        userId,
+        uuidParam(c, "postId"),
+        input,
+      ),
+    );
+  });
+  api.post("/events/:id/posts", async (c) => {
+    const userId = await writer(c);
+    return c.json(
+      await plaza.createPost(
+        uuidParam(c, "id", "活动不存在"),
+        userId,
+        await jsonBody(c, CreatePost),
+      ),
+      201,
+    );
+  });
+  api.delete("/events/:id/posts/:postId", async (c) => {
+    await plaza.deletePost(
+      uuidParam(c, "id", "活动不存在"),
+      await writer(c),
+      uuidParam(c, "postId"),
+    );
+    return c.body(null, 204);
+  });
+}
+
+function registerReactions(api: Hono, { plaza, signedIn, writer }: EventRoutes) {
+  api.put("/events/:id/posts/:postId/pin", async (c) => {
+    const userId = await writer(c);
+    const { pinned } = await jsonBody(c, PostPin);
+    return c.json(
+      await plaza.pin(uuidParam(c, "id", "活动不存在"), userId, uuidParam(c, "postId"), pinned),
+    );
+  });
+  api.post("/events/:id/posts/:postId/like", async (c) =>
+    c.json(
+      await plaza.like(uuidParam(c, "id", "活动不存在"), await writer(c), uuidParam(c, "postId")),
+    ),
+  );
+  api.get("/events/:id/posts/:postId/comments", async (c) =>
+    c.json(
+      await plaza.comments(
+        uuidParam(c, "id", "活动不存在"),
+        await signedIn(c),
+        uuidParam(c, "postId"),
+      ),
+    ),
+  );
+}
+
+function registerComments(api: Hono, { plaza, writer }: EventRoutes) {
+  api.post("/events/:id/posts/:postId/comments", async (c) => {
+    const userId = await writer(c);
+    const input = await jsonBody(c, CreateComment);
+    return c.json(
+      await plaza.addComment(
+        uuidParam(c, "id", "活动不存在"),
+        userId,
+        uuidParam(c, "postId"),
+        input,
+      ),
+      201,
+    );
+  });
+  api.delete("/events/:id/posts/:postId/comments/:commentId", async (c) => {
+    await plaza.deleteComment(
+      uuidParam(c, "id", "活动不存在"),
+      await writer(c),
+      uuidParam(c, "postId"),
+      uuidParam(c, "commentId"),
+    );
+    return c.body(null, 204);
+  });
+}
+
+function registerImages(api: Hono, { plaza, signedIn, writer }: EventRoutes) {
+  api.post("/events/:id/images", async (c) => {
+    const userId = await writer(c);
+    const bytes = new Uint8Array(await c.req.arrayBuffer());
+    const size = { width: Number(c.req.query("w")), height: Number(c.req.query("h")) };
+    return c.json(
+      await plaza.uploadImage(uuidParam(c, "id", "活动不存在"), userId, bytes, size),
+      201,
+    );
+  });
+  api.get("/events/:id/images/:imageId", async (c) => {
+    const image = await plaza.image(
+      uuidParam(c, "id", "活动不存在"),
+      await signedIn(c),
+      uuidParam(c, "imageId"),
+    );
+    // 图片 id 不会变，但只有本场的人能看：浏览器可以缓存，中间的缓存不行
+    return c.body(Buffer.from(image.bytes), 200, {
+      "Content-Type": image.contentType,
+      "Cache-Control": "private, max-age=86400",
+      "X-Content-Type-Options": "nosniff",
+    });
+  });
+  api.get("/events/:id/photos", async (c) =>
+    c.json(await plaza.photos(uuidParam(c, "id", "活动不存在"), await signedIn(c))),
+  );
+}
+type EventModuleOptions = {
+  clock?: () => Date;
+  drafter?: EventDrafter;
+  objects?: ObjectStore;
+  conversations: Conversations;
+  signups: EventSignups;
+  cards: CardReader;
+  /** 起草限频；多实例部署要传 Redis 版 */
+  drafts?: RateLimiter;
+};
+function registerRoutes(routes: EventRoutes): ApiModule {
+  const register: ApiModule = (api: Hono) => {
+    protectEvent(api);
+    registerDraft(api, routes);
+    registerConversation(api, routes);
+    registerEvent(api, routes);
+    registerContext(api, routes);
+    registerPostQueries(api, routes);
+    registerPostChanges(api, routes);
+    registerReactions(api, routes);
+    registerComments(api, routes);
+    registerImages(api, routes);
+  };
+  return register;
+}
+
 export function createEventModule(
   db: Db,
   authenticate: EventAuthentication,
   /** 写接口只接受来自本站页面的请求 */
   origin: string,
-  {
+  options: EventModuleOptions,
+) {
+  const {
     clock = () => new Date(),
     drafter,
     objects,
@@ -50,17 +340,7 @@ export function createEventModule(
     signups,
     cards,
     drafts = memoryRateLimiter(DRAFT_RULE),
-  }: {
-    clock?: () => Date;
-    drafter?: EventDrafter;
-    objects?: ObjectStore;
-    conversations: Conversations;
-    signups: EventSignups;
-    cards: CardReader;
-    /** 起草限频；多实例部署要传 Redis 版 */
-    drafts?: RateLimiter;
-  },
-) {
+  } = options;
   const service = createEventService(db, clock, objects, conversations, signups, cards);
   const plaza = createPlazaService(db, { clock, objects, cards, signups });
   async function countDraft(userId: string) {
@@ -71,240 +351,8 @@ export function createEventModule(
 
   // 邀请页可能经局域网地址或备用域名打开
   const { signedIn, writer } = httpGuards(authenticate, origin, { sameHost: true });
-
-  const register: ApiModule = (api: Hono) => {
-    const limit = bodyLimit({
-      maxSize: 64 * 1024,
-      onError: () => {
-        throw new AppError("payload_too_large", "内容太长了");
-      },
-    });
-    // 上传图片的接口放宽体积，其余都是小的 JSON
-    const imageLimit = bodyLimit({
-      maxSize: POST_IMAGE_BYTES + 1024,
-      onError: () => {
-        throw new AppError("payload_too_large", "图片太大了，请换一张小一点的");
-      },
-    });
-    for (const path of ["/events", "/events/*"]) {
-      api.use(path, (c, next) =>
-        c.req.method === "POST" && /\/events\/[^/]+\/images$/.test(c.req.path)
-          ? imageLimit(c, next)
-          : // 活动板块归 activity 服务，它有自己的大小限制
-            /\/events\/[^/]+\/activities(\/|$)/.test(c.req.path)
-            ? next()
-            : limit(c, next),
-      );
-      api.use(path, async (c, next) => {
-        c.header("Cache-Control", "no-store");
-        await next();
-      });
-    }
-
-    api.get("/events", async (c) => c.json(await service.mine(await signedIn(c))));
-    api.post("/events", async (c) => {
-      const userId = await writer(c);
-      return c.json(await service.create(userId, await jsonBody(c, EventEdit)), 201);
-    });
-    // 只返回建议内容，不写数据库；主办方改过、保存了才算数
-    api.post("/events/ai-draft", async (c) => {
-      const userId = await writer(c);
-      const { idea } = await jsonBody(c, draftInput);
-      if (!drafter) throw new AppError("unavailable", "AI 起草还没有开通，直接填表就行");
-      await countDraft(userId);
-      return c.json(await drafter(idea));
-    });
-    // 对话里正在起草的活动，给右栏预览用。路径里的不是活动编号，要排在 :id 之前
-    api.get("/events/by-conversation/:conversationId", async (c) => {
-      const userId = await signedIn(c);
-      const id = Uuid.safeParse(c.req.param("conversationId"));
-      if (!id.success) throw new AppError("not_found", "对话不存在");
-      const conversation = await conversations.find(userId, id.data, "event");
-      if (!conversation?.eventId) throw new AppError("not_found", "这场对话还没有开始起草活动");
-      return c.json(await service.chat(userId, conversation.eventId, id.data));
-    });
-    api.post("/events/:id/conversation", async (c) =>
-      c.json(await service.openChat(await writer(c), uuidParam(c, "id", "活动不存在"))),
-    );
-    api.post("/events/:id/conversation/:conversationId/review", async (c) => {
-      const userId = await writer(c);
-      const decision = await jsonBody(c, z.object({ id: Uuid, apply: z.boolean() }));
-      return c.json(
-        await service.chat(
-          userId,
-          uuidParam(c, "id", "活动不存在"),
-          uuidParam(c, "conversationId"),
-          decision,
-        ),
-      );
-    });
-    api.get("/events/:id", async (c) =>
-      c.json(await service.get(await signedIn(c), uuidParam(c, "id", "活动不存在"))),
-    );
-    api.patch("/events/:id", async (c) => {
-      const userId = await writer(c);
-      return c.json(
-        await service.update(
-          userId,
-          uuidParam(c, "id", "活动不存在"),
-          await jsonBody(c, EventEdit),
-        ),
-      );
-    });
-    api.post("/events/:id/duplicate", async (c) => {
-      const userId = await writer(c);
-      return c.json(await service.duplicate(userId, uuidParam(c, "id", "活动不存在")), 201);
-    });
-    api.post("/events/:id/end", async (c) => {
-      const userId = await writer(c);
-      return c.json(await service.endNow(userId, uuidParam(c, "id", "活动不存在")));
-    });
-    api.delete("/events/:id", async (c) => {
-      const userId = await writer(c);
-      await service.remove(userId, uuidParam(c, "id", "活动不存在"));
-      return c.body(null, 204);
-    });
-    api.post("/events/:id/publish", async (c) =>
-      c.json(await service.publish(await writer(c), uuidParam(c, "id", "活动不存在"))),
-    );
-    api.post("/events/:id/code", async (c) =>
-      c.json(await service.resetCode(await writer(c), uuidParam(c, "id", "活动不存在"))),
-    );
-    // 含面向人群，只给主办方看；画像和推荐模块在服务端直接用 EventRead
-    api.get("/events/:id/context", async (c) => {
-      const id = uuidParam(c, "id", "活动不存在");
-      await service.get(await signedIn(c), id);
-      const context = await service.context(id);
-      if (!context) throw new AppError("not_found", "活动还没有发布");
-      return c.json(context);
-    });
-
-    // ---- 功能模块：日程、签到……（只有本场成员和主办方）----
-    api.get("/events/:id/posts", async (c) => {
-      const kind = PostKind.safeParse(c.req.query("kind"));
-      const filter = {
-        kind: kind.success ? kind.data : undefined,
-        mine: c.req.query("mine") === "1",
-      };
-      return c.json(
-        await plaza.posts(
-          uuidParam(c, "id", "活动不存在"),
-          await signedIn(c),
-          c.req.query("cursor"),
-          filter,
-        ),
-      );
-    });
-    api.get("/events/:id/posts/:postId", async (c) =>
-      c.json(
-        await plaza.getPost(
-          uuidParam(c, "id", "活动不存在"),
-          await signedIn(c),
-          uuidParam(c, "postId"),
-        ),
-      ),
-    );
-    api.patch("/events/:id/posts/:postId", async (c) => {
-      const userId = await writer(c);
-      const input = await jsonBody(c, UpdatePost);
-      return c.json(
-        await plaza.updatePost(
-          uuidParam(c, "id", "活动不存在"),
-          userId,
-          uuidParam(c, "postId"),
-          input,
-        ),
-      );
-    });
-    api.post("/events/:id/posts", async (c) => {
-      const userId = await writer(c);
-      return c.json(
-        await plaza.createPost(
-          uuidParam(c, "id", "活动不存在"),
-          userId,
-          await jsonBody(c, CreatePost),
-        ),
-        201,
-      );
-    });
-    api.delete("/events/:id/posts/:postId", async (c) => {
-      await plaza.deletePost(
-        uuidParam(c, "id", "活动不存在"),
-        await writer(c),
-        uuidParam(c, "postId"),
-      );
-      return c.body(null, 204);
-    });
-    api.put("/events/:id/posts/:postId/pin", async (c) => {
-      const userId = await writer(c);
-      const { pinned } = await jsonBody(c, PostPin);
-      return c.json(
-        await plaza.pin(uuidParam(c, "id", "活动不存在"), userId, uuidParam(c, "postId"), pinned),
-      );
-    });
-    api.post("/events/:id/posts/:postId/like", async (c) =>
-      c.json(
-        await plaza.like(uuidParam(c, "id", "活动不存在"), await writer(c), uuidParam(c, "postId")),
-      ),
-    );
-    api.get("/events/:id/posts/:postId/comments", async (c) =>
-      c.json(
-        await plaza.comments(
-          uuidParam(c, "id", "活动不存在"),
-          await signedIn(c),
-          uuidParam(c, "postId"),
-        ),
-      ),
-    );
-    api.post("/events/:id/posts/:postId/comments", async (c) => {
-      const userId = await writer(c);
-      const input = await jsonBody(c, CreateComment);
-      return c.json(
-        await plaza.addComment(
-          uuidParam(c, "id", "活动不存在"),
-          userId,
-          uuidParam(c, "postId"),
-          input,
-        ),
-        201,
-      );
-    });
-    api.delete("/events/:id/posts/:postId/comments/:commentId", async (c) => {
-      await plaza.deleteComment(
-        uuidParam(c, "id", "活动不存在"),
-        await writer(c),
-        uuidParam(c, "postId"),
-        uuidParam(c, "commentId"),
-      );
-      return c.body(null, 204);
-    });
-    api.post("/events/:id/images", async (c) => {
-      const userId = await writer(c);
-      const bytes = new Uint8Array(await c.req.arrayBuffer());
-      const size = { width: Number(c.req.query("w")), height: Number(c.req.query("h")) };
-      return c.json(
-        await plaza.uploadImage(uuidParam(c, "id", "活动不存在"), userId, bytes, size),
-        201,
-      );
-    });
-    api.get("/events/:id/images/:imageId", async (c) => {
-      const image = await plaza.image(
-        uuidParam(c, "id", "活动不存在"),
-        await signedIn(c),
-        uuidParam(c, "imageId"),
-      );
-      // 图片 id 不会变，但只有本场的人能看：浏览器可以缓存，中间的缓存不行
-      return c.body(Buffer.from(image.bytes), 200, {
-        "Content-Type": image.contentType,
-        "Cache-Control": "private, max-age=86400",
-        "X-Content-Type-Options": "nosniff",
-      });
-    });
-    api.get("/events/:id/photos", async (c) =>
-      c.json(await plaza.photos(uuidParam(c, "id", "活动不存在"), await signedIn(c))),
-    );
-  };
-
+  const routes = { service, plaza, signedIn, writer, drafter, countDraft, conversations };
+  const register = registerRoutes(routes);
   return {
     register,
     service,

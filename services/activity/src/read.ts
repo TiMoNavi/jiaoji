@@ -10,47 +10,48 @@ import type { ActivitySignups } from "./service";
 import type { Resources } from "./framework";
 import { MODULES } from "./registry";
 
+/** 本场某几类板块提供的内容；没开这类板块时返回 null */
+async function collect<Name extends "attendees" | "teams" | "entries">(
+  db: Pick<Db, "select">,
+  eventId: string,
+  name: Name,
+  members: Map<string, EventRole>,
+): Promise<Resources[Name] | null> {
+  const kinds = Object.values(MODULES).filter((module) => module.provide?.[name]);
+  const rows = await db
+    .select()
+    .from(activities)
+    .where(
+      and(
+        eq(activities.eventId, eventId),
+        inArray(
+          activities.kind,
+          kinds.map((module) => module.kind),
+        ),
+      ),
+    );
+  if (!rows.length) return null;
+  const given = await Promise.all(
+    rows.map((row) =>
+      MODULES[row.kind as keyof typeof MODULES].provide![name]!({
+        activityId: row.id,
+        config: row.config as never,
+        state: row.state as never,
+        actor: { userId: "", role: "member", participant: false, onsite: false },
+        now: new Date(),
+        members: async () => members,
+        names: async () => new Map(),
+        upstream: {},
+      }),
+    ),
+  );
+  return given.flat() as Resources[Name];
+}
+
 export function createActivityReader(
   db: Pick<Db, "select">,
   signups: Pick<ActivitySignups, "roster">,
 ) {
-  /** 本场某几类板块提供的内容；没开这类板块时返回 null */
-  async function collect<Name extends "attendees" | "teams" | "entries">(
-    eventId: string,
-    name: Name,
-    members: Map<string, EventRole>,
-  ): Promise<Resources[Name] | null> {
-    const kinds = Object.values(MODULES).filter((module) => module.provide?.[name]);
-    const rows = await db
-      .select()
-      .from(activities)
-      .where(
-        and(
-          eq(activities.eventId, eventId),
-          inArray(
-            activities.kind,
-            kinds.map((module) => module.kind),
-          ),
-        ),
-      );
-    if (!rows.length) return null;
-    const given = await Promise.all(
-      rows.map((row) =>
-        MODULES[row.kind as keyof typeof MODULES].provide![name]!({
-          activityId: row.id,
-          config: row.config as never,
-          state: row.state as never,
-          actor: { userId: "", role: "member", participant: false, onsite: false },
-          now: new Date(),
-          members: async () => members,
-          names: async () => new Map(),
-          upstream: {},
-        }),
-      ),
-    );
-    return given.flat() as Resources[Name];
-  }
-
   async function membersOf(eventId: string) {
     const { members } = await signups.roster({ event_id: eventId });
     return new Map(members.map((m) => [m.id, m.role]));
@@ -61,10 +62,10 @@ export function createActivityReader(
     async pool(eventId: string, scope: "checked_in" | "no_team"): Promise<string[] | null> {
       const members = await membersOf(eventId);
       if (scope === "checked_in") {
-        const present = await collect(eventId, "attendees", members);
+        const present = await collect(db, eventId, "attendees", members);
         return present && [...new Set(present)].filter((id) => members.has(id));
       }
-      const teams = await collect(eventId, "teams", members);
+      const teams = await collect(db, eventId, "teams", members);
       if (!teams) return null;
       const taken = new Set(teams.flatMap((team) => team.members));
       return [...members.keys()].filter((id) => !taken.has(id));
@@ -72,7 +73,7 @@ export function createActivityReader(
 
     /** 本场项目看板上的项目 */
     async projects(eventId: string) {
-      return (await collect(eventId, "entries", await membersOf(eventId))) ?? [];
+      return (await collect(db, eventId, "entries", await membersOf(eventId))) ?? [];
     },
   };
 }

@@ -67,27 +67,239 @@ function forModel<T>(value: T): T {
   return value;
 }
 
+type Board = {
+  userId: string;
+  eventId: string;
+  of: <Kind extends ActivityKind>(kind: Kind) => Of<Kind>[];
+};
+
+/** 截断太长的列表，并说明为什么是空的 */
+function limited<T>(items: T[], opened: boolean, title: string) {
+  if (!opened) return { items: [], note: `这场活动没有开${title}` };
+  if (!items.length) return { items, note: "没有符合的内容" };
+  return items.length > LIST_LIMIT
+    ? { items: items.slice(0, LIST_LIMIT), note: `一共 ${items.length} 条，只列了前面的` }
+    : { items };
+}
+function personTeams(id: string, of: Board["of"], isIn: (list: Person[]) => boolean) {
+  return of("team").flatMap(({ config, data }) =>
+    data.teams
+      .filter((team) => isIn(team.members))
+      .map((team) => ({
+        name: team.name,
+        recruiting: team.recruiting,
+        leader: team.leader_id === id,
+        size: team.members.length,
+        max_size: config.max_size,
+      })),
+  );
+}
+type ToolContext = {
+  tool: (contract: ToolDefinition, run: (board: Board, input: unknown) => unknown) => AgentTool;
+  clock: () => Date;
+};
+function scheduleTool({ tool, clock }: ToolContext) {
+  return tool(activitySchedule, ({ of }, input) => {
+    const { when, text } = ActivityScheduleArgs.parse(input);
+    const now = clock();
+    const boards = of("schedule");
+    const all = boards
+      .flatMap(({ config, data }) =>
+        config.items.map(({ id, ...item }) => {
+          const started = passed(item.starts_at, now);
+          // 没写结束时间的，按一小时算
+          const end = item.ends_at ?? new Date(Date.parse(item.starts_at) + 3_600_000);
+          const ended = passed(typeof end === "string" ? end : end.toISOString(), now);
+          const status = ended ? "past" : started ? "now" : "upcoming";
+          return { ...item, status, favorite: data.favorites.includes(id) };
+        }),
+      )
+      .filter((item) => matches(text, item.title, item.speaker, item.track, item.description))
+      .sort((a, b) => Date.parse(a.starts_at) - Date.parse(b.starts_at));
+    const wanted = {
+      all,
+      now: all.filter((item) => item.status === "now"),
+      next: all.filter((item) => item.status === "upcoming").slice(0, NEXT_LIMIT),
+      favorites: all.filter((item) => item.favorite),
+    }[when];
+    return { now: now.toISOString(), ...limited(wanted, boards.length > 0, "日程") };
+  });
+}
+
+function teamTool({ tool, clock }: ToolContext) {
+  return tool(activityTeams, ({ of }, input) => {
+    const { text, joinable_only: joinable } = ActivityTeamsArgs.parse(input);
+    const now = clock();
+    const boards = of("team");
+    const teams = boards
+      .flatMap(({ open, config, data }) =>
+        data.teams.map((team) => ({
+          id: team.id,
+          name: team.name,
+          recruiting: team.recruiting,
+          members: people(team.members),
+          max_size: config.max_size,
+          closes_at: config.closes_at,
+          joinable:
+            open &&
+            !passed(config.closes_at, now) &&
+            data.my_team_id !== team.id &&
+            team.members.length < config.max_size,
+          mine: data.my_team_id === team.id,
+          applied: data.applied.includes(team.id),
+        })),
+      )
+      .filter((team) => (!joinable || team.joinable) && matches(text, team.name, team.recruiting));
+    const { items, note } = limited(teams, boards.length > 0, "组队");
+    const joined = boards.some(({ data }) => data.my_team_id);
+    const already = joined ? "用户已经在一支队伍里，要加入别的队伍得先退出" : undefined;
+    return { teams: items, note: [note, already].filter(Boolean).join("；") || undefined };
+  });
+}
+
+function projectTool({ tool }: ToolContext) {
+  return tool(activityProjects, ({ of }, input) => {
+    const { text } = ActivityProjectsArgs.parse(input);
+    const boards = of("board");
+    const projects = boards
+      .flatMap(({ data }) => data.entries)
+      .filter((entry) => matches(text, entry.title, entry.summary, entry.by))
+      .map(({ id, title, summary, by, members, mine }) => ({
+        id,
+        title,
+        summary,
+        by,
+        members: people(members),
+        mine,
+      }));
+    const { items, note } = limited(projects, boards.length > 0, "项目看板");
+    return { projects: items, note };
+  });
+}
+
+function contestTool({ tool, clock }: ToolContext) {
+  return tool(activityContest, ({ of }) => {
+    const contests = of("contest").map(({ title, open, config, data }) => ({
+      name: title,
+      open: open && !data.published_at && !passed(config.closes_at, clock()),
+      closes_at: config.closes_at,
+      tracks: config.tracks,
+      criteria: config.criteria.map((item) => `${item.name}（满分 ${item.max}）`),
+      votes_per_person: config.audience_votes,
+      entry_count: data.entries.length,
+      // 主办方自己问时 results 是实时汇总，没公布前一样不给
+      results: data.published_at
+        ? (data.results ?? []).map(({ title, by, track, rank, votes }) => ({
+            title,
+            by,
+            track,
+            rank,
+            votes,
+          }))
+        : null,
+    }));
+    return { contests, ...(contests.length ? {} : { note: "这场活动没有开比赛" }) };
+  });
+}
+
+function gamesTool({ tool }: ToolContext) {
+  return tool(activityGames, ({ of }) => {
+    const tasks = of("tasks").flatMap(({ config, data }) =>
+      config.tasks.map((task) => ({
+        title: task.title,
+        description: task.description,
+        how: HOW[task.verify],
+        closes_at: config.closes_at,
+        done: Boolean(data.done[task.id]),
+      })),
+    );
+    const lotteries = of("lottery").map(({ title, config, data }) => ({
+      name: title,
+      eligible: data.eligible,
+      prizes: config.prizes.map((prize) => ({
+        name: prize.name,
+        count: prize.count,
+        winners: data.winners.filter((w) => w.prize_id === prize.id).map((w) => w.name),
+      })),
+    }));
+    const empty = !tasks.length && !lotteries.length;
+    return { tasks, lotteries, ...(empty ? { note: "这场活动没有打卡任务和抽奖" } : {}) };
+  });
+}
+
+function mineTool({ tool }: ToolContext) {
+  return tool(activityMine, ({ of }) => ({
+    checkins: of("checkin").map(({ title, data }) => ({ name: title, at: data.checked_in_at })),
+    favorites: of("schedule").flatMap(({ config, data }) =>
+      config.items.filter((item) => data.favorites.includes(item.id)).map((item) => item.title),
+    ),
+    teams: of("team").flatMap(({ config, data }) =>
+      data.teams
+        .filter((team) => team.id === data.my_team_id)
+        .map((team) => ({
+          name: team.name,
+          recruiting: team.recruiting,
+          size: team.members.length,
+          max_size: config.max_size,
+        })),
+    ),
+    applied_teams: of("team").flatMap(({ data }) =>
+      data.teams.filter((team) => data.applied.includes(team.id)).map((team) => team.name),
+    ),
+    projects: of("board").flatMap(({ data }) =>
+      data.entries.filter((entry) => entry.mine).map(({ title, summary }) => ({ title, summary })),
+    ),
+    tasks: of("tasks").map(({ title, config, data }) => ({
+      name: title,
+      done: config.tasks.filter((task) => data.done[task.id]).length,
+      total: config.tasks.length,
+    })),
+  }));
+}
+
+function personTool({ tool }: ToolContext) {
+  return tool(activityPerson, ({ of }, input) => {
+    const { id } = ActivityPersonArgs.parse(input);
+    const isIn = (list: Person[]) => list.some((member) => member.user_id === id);
+    const teams = personTeams(id, of, isIn);
+    const entries = of("board").flatMap(({ data }) =>
+      data.entries.filter((entry) => isIn(entry.members)),
+    );
+    const mine = new Set(entries.map((entry) => entry.id));
+    const results = of("contest").flatMap(({ data }) =>
+      data.published_at
+        ? (data.results ?? [])
+            .filter((row) => mine.has(row.entry_id))
+            .map(({ title, track, rank }) => ({ title, track, rank }))
+        : [],
+    );
+    const prizes = of("lottery").flatMap(({ config, data }) =>
+      data.winners
+        .filter((winner) => winner.user_id === id)
+        .flatMap((winner) => config.prizes.find((p) => p.id === winner.prize_id)?.name ?? []),
+    );
+    const projects = entries.map((entry) => ({
+      title: entry.title,
+      summary: entry.summary,
+      made_by: entry.members.length,
+      team_name: entry.team_id ? entry.by : null,
+    }));
+    const empty = !teams.length && !projects.length && !prizes.length;
+    return {
+      teams,
+      projects,
+      results,
+      prizes,
+      ...(empty ? { note: "TA 在本场还没有公开的记录" } : {}),
+    };
+  });
+}
 export function createActivityTools(
   events: Pick<InternalApi<typeof EVENT_INTERNAL>, "hosts">,
   signups: Pick<InternalApi<typeof SIGNUP_INTERNAL>, "matchEvent">,
   activity: Pick<ReturnType<typeof createActivityService>, "list">,
   clock: () => Date,
 ): AgentTool[] {
-  type Board = {
-    userId: string;
-    eventId: string;
-    of: <Kind extends ActivityKind>(kind: Kind) => Of<Kind>[];
-  };
-
-  /** 截断太长的列表，并说明为什么是空的 */
-  function limited<T>(items: T[], opened: boolean, title: string) {
-    if (!opened) return { items: [], note: `这场活动没有开${title}` };
-    if (!items.length) return { items, note: "没有符合的内容" };
-    return items.length > LIST_LIMIT
-      ? { items: items.slice(0, LIST_LIMIT), note: `一共 ${items.length} 条，只列了前面的` }
-      : { items };
-  }
-
   function tool(contract: ToolDefinition, run: (board: Board, input: unknown) => unknown) {
     return agentTool(contract, async ({ userId }: Delegation, input) => {
       try {
@@ -107,205 +319,15 @@ export function createActivityTools(
       }
     });
   }
-
+  const context = { clock, tool };
   return [
-    tool(activitySchedule, ({ of }, input) => {
-      const { when, text } = ActivityScheduleArgs.parse(input);
-      const now = clock();
-      const boards = of("schedule");
-      const all = boards
-        .flatMap(({ config, data }) =>
-          config.items.map(({ id, ...item }) => {
-            const started = passed(item.starts_at, now);
-            // 没写结束时间的，按一小时算
-            const end = item.ends_at ?? new Date(Date.parse(item.starts_at) + 3_600_000);
-            const ended = passed(typeof end === "string" ? end : end.toISOString(), now);
-            const status = ended ? "past" : started ? "now" : "upcoming";
-            return { ...item, status, favorite: data.favorites.includes(id) };
-          }),
-        )
-        .filter((item) => matches(text, item.title, item.speaker, item.track, item.description))
-        .sort((a, b) => Date.parse(a.starts_at) - Date.parse(b.starts_at));
-      const wanted = {
-        all,
-        now: all.filter((item) => item.status === "now"),
-        next: all.filter((item) => item.status === "upcoming").slice(0, NEXT_LIMIT),
-        favorites: all.filter((item) => item.favorite),
-      }[when];
-      return { now: now.toISOString(), ...limited(wanted, boards.length > 0, "日程") };
-    }),
-
-    tool(activityTeams, ({ of }, input) => {
-      const { text, joinable_only: joinable } = ActivityTeamsArgs.parse(input);
-      const now = clock();
-      const boards = of("team");
-      const teams = boards
-        .flatMap(({ open, config, data }) =>
-          data.teams.map((team) => ({
-            id: team.id,
-            name: team.name,
-            recruiting: team.recruiting,
-            members: people(team.members),
-            max_size: config.max_size,
-            closes_at: config.closes_at,
-            joinable:
-              open &&
-              !passed(config.closes_at, now) &&
-              data.my_team_id !== team.id &&
-              team.members.length < config.max_size,
-            mine: data.my_team_id === team.id,
-            applied: data.applied.includes(team.id),
-          })),
-        )
-        .filter(
-          (team) => (!joinable || team.joinable) && matches(text, team.name, team.recruiting),
-        );
-      const { items, note } = limited(teams, boards.length > 0, "组队");
-      const joined = boards.some(({ data }) => data.my_team_id);
-      const already = joined ? "用户已经在一支队伍里，要加入别的队伍得先退出" : undefined;
-      return { teams: items, note: [note, already].filter(Boolean).join("；") || undefined };
-    }),
-
-    tool(activityProjects, ({ of }, input) => {
-      const { text } = ActivityProjectsArgs.parse(input);
-      const boards = of("board");
-      const projects = boards
-        .flatMap(({ data }) => data.entries)
-        .filter((entry) => matches(text, entry.title, entry.summary, entry.by))
-        .map(({ id, title, summary, by, members, mine }) => ({
-          id,
-          title,
-          summary,
-          by,
-          members: people(members),
-          mine,
-        }));
-      const { items, note } = limited(projects, boards.length > 0, "项目看板");
-      return { projects: items, note };
-    }),
-
-    tool(activityContest, ({ of }) => {
-      const contests = of("contest").map(({ title, open, config, data }) => ({
-        name: title,
-        open: open && !data.published_at && !passed(config.closes_at, clock()),
-        closes_at: config.closes_at,
-        tracks: config.tracks,
-        criteria: config.criteria.map((item) => `${item.name}（满分 ${item.max}）`),
-        votes_per_person: config.audience_votes,
-        entry_count: data.entries.length,
-        // 主办方自己问时 results 是实时汇总，没公布前一样不给
-        results: data.published_at
-          ? (data.results ?? []).map(({ title, by, track, rank, votes }) => ({
-              title,
-              by,
-              track,
-              rank,
-              votes,
-            }))
-          : null,
-      }));
-      return { contests, ...(contests.length ? {} : { note: "这场活动没有开比赛" }) };
-    }),
-
-    tool(activityGames, ({ of }) => {
-      const tasks = of("tasks").flatMap(({ config, data }) =>
-        config.tasks.map((task) => ({
-          title: task.title,
-          description: task.description,
-          how: HOW[task.verify],
-          closes_at: config.closes_at,
-          done: Boolean(data.done[task.id]),
-        })),
-      );
-      const lotteries = of("lottery").map(({ title, config, data }) => ({
-        name: title,
-        eligible: data.eligible,
-        prizes: config.prizes.map((prize) => ({
-          name: prize.name,
-          count: prize.count,
-          winners: data.winners.filter((w) => w.prize_id === prize.id).map((w) => w.name),
-        })),
-      }));
-      const empty = !tasks.length && !lotteries.length;
-      return { tasks, lotteries, ...(empty ? { note: "这场活动没有打卡任务和抽奖" } : {}) };
-    }),
-
-    tool(activityMine, ({ of }) => ({
-      checkins: of("checkin").map(({ title, data }) => ({ name: title, at: data.checked_in_at })),
-      favorites: of("schedule").flatMap(({ config, data }) =>
-        config.items.filter((item) => data.favorites.includes(item.id)).map((item) => item.title),
-      ),
-      teams: of("team").flatMap(({ config, data }) =>
-        data.teams
-          .filter((team) => team.id === data.my_team_id)
-          .map((team) => ({
-            name: team.name,
-            recruiting: team.recruiting,
-            size: team.members.length,
-            max_size: config.max_size,
-          })),
-      ),
-      applied_teams: of("team").flatMap(({ data }) =>
-        data.teams.filter((team) => data.applied.includes(team.id)).map((team) => team.name),
-      ),
-      projects: of("board").flatMap(({ data }) =>
-        data.entries
-          .filter((entry) => entry.mine)
-          .map(({ title, summary }) => ({ title, summary })),
-      ),
-      tasks: of("tasks").map(({ title, config, data }) => ({
-        name: title,
-        done: config.tasks.filter((task) => data.done[task.id]).length,
-        total: config.tasks.length,
-      })),
-    })),
-
-    tool(activityPerson, ({ of }, input) => {
-      const { id } = ActivityPersonArgs.parse(input);
-      const isIn = (list: Person[]) => list.some((member) => member.user_id === id);
-      const teams = of("team").flatMap(({ config, data }) =>
-        data.teams
-          .filter((team) => isIn(team.members))
-          .map((team) => ({
-            name: team.name,
-            recruiting: team.recruiting,
-            leader: team.leader_id === id,
-            size: team.members.length,
-            max_size: config.max_size,
-          })),
-      );
-      const entries = of("board").flatMap(({ data }) =>
-        data.entries.filter((entry) => isIn(entry.members)),
-      );
-      const mine = new Set(entries.map((entry) => entry.id));
-      const results = of("contest").flatMap(({ data }) =>
-        data.published_at
-          ? (data.results ?? [])
-              .filter((row) => mine.has(row.entry_id))
-              .map(({ title, track, rank }) => ({ title, track, rank }))
-          : [],
-      );
-      const prizes = of("lottery").flatMap(({ config, data }) =>
-        data.winners
-          .filter((winner) => winner.user_id === id)
-          .flatMap((winner) => config.prizes.find((p) => p.id === winner.prize_id)?.name ?? []),
-      );
-      const projects = entries.map((entry) => ({
-        title: entry.title,
-        summary: entry.summary,
-        made_by: entry.members.length,
-        team_name: entry.team_id ? entry.by : null,
-      }));
-      const empty = !teams.length && !projects.length && !prizes.length;
-      return {
-        teams,
-        projects,
-        results,
-        prizes,
-        ...(empty ? { note: "TA 在本场还没有公开的记录" } : {}),
-      };
-    }),
-
+    scheduleTool(context),
+    teamTool(context),
+    projectTool(context),
+    contestTool(context),
+    gamesTool(context),
+    mineTool(context),
+    personTool(context),
     tool(activityOrganizer, ({ userId, eventId }) =>
       events.hosts({ user_id: userId, event_id: eventId }),
     ),

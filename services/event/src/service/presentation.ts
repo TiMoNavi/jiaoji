@@ -1,0 +1,54 @@
+import type { Counts, EventRow, EventSignups } from "./types";
+import {
+  resolveEventSettings,
+  type EventGate,
+  type EventKind,
+  type EventStatus,
+  type JoinPolicy,
+  type OwnedEvent,
+  type PeopleVisibility,
+} from "@jiaoji/schema";
+import { countsOf } from "./members";
+
+export function owned(row: EventRow, count: Counts, userId: string): OwnedEvent {
+  return {
+    id: row.id,
+    status: row.status as EventStatus,
+    code: row.inviteCode,
+    kind: row.kind as EventKind,
+    audience: row.audience,
+    join_policy: row.joinPolicy as JoinPolicy,
+    people_visibility: row.peopleVisibility as PeopleVisibility,
+    registration_paused: row.registrationPaused,
+    join_deadline: row.joinDeadline?.toISOString() ?? null,
+    announcement: row.announcement,
+    settings: resolveEventSettings(row.settings),
+    info: row.info,
+    member_count: count.active,
+    pending_count: count.pending,
+    is_owner: row.createdBy === userId,
+  };
+}
+
+/** 人数归报名服务，要在事务外面问：不能拿着行锁等别的服务 */
+export const present = async (signups: EventSignups, row: EventRow, userId: string) =>
+  owned(row, await countsOf(signups, row.id), userId);
+
+/** 活动是不是已经结束（填了结束时间，并且已经过了）。没填结束时间的活动不会自己结束，要主办方点“结束” */
+export function endedAt(info: { ends_at: string | null }, now: Date) {
+  return info.ends_at !== null && Date.parse(info.ends_at) < now.getTime();
+}
+
+export const gateOf = (row: EventRow): EventGate => ({
+  id: row.id,
+  title: row.info.title,
+  status: row.status,
+  invite_code: row.inviteCode,
+  join_policy: row.joinPolicy,
+  people_visibility: row.peopleVisibility,
+  registration_paused: row.registrationPaused,
+  join_deadline: row.joinDeadline?.toISOString() ?? null,
+  capacity: row.info.capacity,
+  ends_at: row.info.ends_at,
+  created_at: row.createdAt.toISOString(),
+});
