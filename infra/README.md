@@ -46,7 +46,7 @@ Windows 上用 Git Bash 运行 `sh infra/gen-env.sh`。SeaweedFS 在启动时创
 
 ## 整套应用在容器里跑
 
-`pnpm infra --profile app up -d --wait` 起迁移、网关、core、九个服务和 worker（2026-12-24 起没有单进程模式）。要注意：
+`pnpm infra --profile app up -d --wait` 起迁移、网关、core、十四个服务和 worker（2026-12-24 起没有单进程模式）。要注意：
 
 - **已有的 `infra/.env`**：再跑一次 `sh infra/gen-env.sh`，它只补缺的内部密钥和数据库密码，不改已有的值；其他新变量对照 `.env.example`。
 - **本机用 HTTP 地址登录**要设 `NODE_ENV=development`，镜像默认是 `production`，只接受 HTTPS。

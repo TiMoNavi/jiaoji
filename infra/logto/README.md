@@ -7,7 +7,7 @@
 2026-12-21 起不再有独立的 Logto 开发栈（原 `compose.dev.yaml`）。用主 compose 里的 Logto（`3001`，管理台 `3002`），再启用模拟投递服务 `verification`。短信和邮件回调只在 compose 网络内可访问。
 
 ```bash
-pnpm infra:up --profile identity-mock
+pnpm infra --profile identity-mock up -d --wait
 ```
 
 1. 打开 [Logto 管理台](http://localhost:3002) 并完成管理员初始化。
