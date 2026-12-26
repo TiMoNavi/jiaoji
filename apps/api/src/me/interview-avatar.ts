@@ -20,23 +20,14 @@ type Photo = {
 
 const selection = z.object({ material_id: Uuid, conversation_id: Uuid }).strict();
 
-export function createInterviewAvatar(
-  authenticate: MeAuthentication,
-  origin: string,
-  read: (userId: string, id: string) => Promise<Photo>,
-  save: ReturnType<typeof createMeModule>["setAvatar"],
-  chats: Conversations,
-) {
-  async function photo(userId: string | null, raw: unknown) {
-    if (!userId) throw new AppError("unauthorized", "请先登录");
-    const parsed = selection.safeParse(raw);
-    if (!parsed.success) throw new AppError("validation_failed", "请选择访谈中的照片");
-    const { conversation_id, material_id } = parsed.data;
-    const conversation = await chats.find(userId, conversation_id, "profile");
-    if (!conversation) throw new AppError("forbidden", "只能在本人的画像访谈里确认头像");
-    return { userId, image: await read(userId, material_id) };
-  }
-  const tool: AgentTool = {
+type ReadPhoto = (userId: string, id: string) => Promise<Photo>;
+type CheckedPhoto = (
+  userId: string | null,
+  input: unknown,
+) => Promise<{ userId: string; image: Photo }>;
+
+function confirmAvatarTool(photo: CheckedPhoto): AgentTool {
+  return {
     namespace: "material",
     auditName: "material.request_avatar",
     definition: {
@@ -68,7 +59,15 @@ export function createInterviewAvatar(
       return { ok: true, directive_id, message: "已显示头像确认卡，等待本人点击，尚未更换" };
     },
   };
-  const register: ApiModule = (api) => {
+}
+
+function avatarRoutes(
+  authenticate: MeAuthentication,
+  origin: string,
+  photo: CheckedPhoto,
+  save: ReturnType<typeof createMeModule>["setAvatar"],
+): ApiModule {
+  return (api) => {
     api.get("/me/avatar/material/:id", async (c) => {
       const { image } = await photo(await authenticate(c.req.raw), {
         material_id: c.req.param("id"),
@@ -90,5 +89,26 @@ export function createInterviewAvatar(
       return c.json({ avatar_version: home.avatar_version });
     });
   };
-  return { tool, register };
+}
+
+export function createInterviewAvatar(
+  authenticate: MeAuthentication,
+  origin: string,
+  read: ReadPhoto,
+  save: ReturnType<typeof createMeModule>["setAvatar"],
+  chats: Conversations,
+) {
+  async function photo(userId: string | null, raw: unknown) {
+    if (!userId) throw new AppError("unauthorized", "请先登录");
+    const parsed = selection.safeParse(raw);
+    if (!parsed.success) throw new AppError("validation_failed", "请选择访谈中的照片");
+    const { conversation_id, material_id } = parsed.data;
+    const conversation = await chats.find(userId, conversation_id, "profile");
+    if (!conversation) throw new AppError("forbidden", "只能在本人的画像访谈里确认头像");
+    return { userId, image: await read(userId, material_id) };
+  }
+  return {
+    tool: confirmAvatarTool(photo),
+    register: avatarRoutes(authenticate, origin, photo, save),
+  };
 }

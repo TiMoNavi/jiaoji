@@ -84,49 +84,140 @@ const ProfileDataBase = z.object({
   meta: ProfileMeta.default({}),
 });
 
+type IntegrityContext = {
+  addIssue: (issue: { code: "custom"; message: string; path: PropertyKey[] }) => void;
+};
+type BlockDefinition = NonNullable<ReturnType<typeof getBlock>>;
+
+function checkFact(fact: Fact, index: number, ctx: IntegrityContext) {
+  const def = getBlock(fact.block);
+  if (!def) {
+    ctx.addIssue({
+      code: "custom",
+      message: `未知的积木类型：${fact.block}`,
+      path: ["facts", index, "block"],
+    });
+    return;
+  }
+  if (!def.item) {
+    ctx.addIssue({
+      code: "custom",
+      message: `积木 ${fact.block} 不挂事实`,
+      path: ["facts", index, "block"],
+    });
+    return;
+  }
+  const parsed = def.item.safeParse(fact.data);
+  if (!parsed.success) {
+    for (const issue of parsed.error.issues) {
+      ctx.addIssue({
+        code: "custom",
+        message: `${fact.block}：${issue.message}`,
+        path: ["facts", index, "data", ...issue.path],
+      });
+    }
+  }
+}
+
+function checkBlockSettings(
+  node: LayoutNode,
+  def: BlockDefinition,
+  path: PropertyKey[],
+  ctx: IntegrityContext,
+) {
+  if (node.variant !== undefined && !def.variants.includes(node.variant)) {
+    ctx.addIssue({
+      code: "custom",
+      message: `积木 ${node.type} 没有变体 ${node.variant}（可选：${def.variants.join("、")}）`,
+      path: [...path, "variant"],
+    });
+  }
+  const props = def.props.safeParse(node.props);
+  if (!props.success) {
+    for (const issue of props.error.issues) {
+      ctx.addIssue({
+        code: "custom",
+        message: `${node.type}.props：${issue.message}`,
+        path: [...path, "props", ...issue.path],
+      });
+    }
+  }
+}
+
+function checkFactCount(
+  node: LayoutNode,
+  def: BlockDefinition,
+  path: PropertyKey[],
+  ctx: IntegrityContext,
+) {
+  if (def.cardinality === "none" && node.factIds.length > 0) {
+    ctx.addIssue({
+      code: "custom",
+      message: `积木 ${node.type} 不挂事实`,
+      path: [...path, "factIds"],
+    });
+  }
+  if (def.maxFacts !== undefined && node.factIds.length > def.maxFacts) {
+    ctx.addIssue({
+      code: "custom",
+      message: `积木 ${node.type} 最多挂 ${def.maxFacts} 条事实，现在是 ${node.factIds.length} 条`,
+      path: [...path, "factIds"],
+    });
+  }
+  if (def.cardinality === "one" && node.factIds.length > 1) {
+    ctx.addIssue({
+      code: "custom",
+      message: `积木 ${node.type} 最多挂一条事实`,
+      path: [...path, "factIds"],
+    });
+  }
+}
+
+function checkFactReferences(
+  node: LayoutNode,
+  facts: ReadonlyMap<string, Fact>,
+  path: PropertyKey[],
+  ctx: IntegrityContext,
+) {
+  node.factIds.forEach((factId, index) => {
+    const fact = facts.get(factId);
+    if (!fact) {
+      ctx.addIssue({
+        code: "custom",
+        message: `引用了不存在的事实：${factId}`,
+        path: [...path, "factIds", index],
+      });
+    } else if (fact.block !== node.type) {
+      ctx.addIssue({
+        code: "custom",
+        message: `事实 ${factId} 属于积木 ${fact.block}，不能放进 ${node.type}`,
+        path: [...path, "factIds", index],
+      });
+    }
+  });
+}
+
 /** 校验 profileData 的引用完整性和每条事实的积木 schema */
 export function checkProfileIntegrity(
   value: z.infer<typeof ProfileDataBase>,
-  ctx: { addIssue: (issue: { code: "custom"; message: string; path: PropertyKey[] }) => void },
+  ctx: IntegrityContext,
 ): void {
   const facts = new Map<string, z.infer<typeof Fact>>();
-  value.facts.forEach((f, i) => {
-    if (facts.has(f.id)) {
-      ctx.addIssue({ code: "custom", message: `事实 ID 重复：${f.id}`, path: ["facts", i, "id"] });
-    }
-    facts.set(f.id, f);
-    const def = getBlock(f.block);
-    if (!def) {
+  value.facts.forEach((fact, index) => {
+    if (facts.has(fact.id)) {
       ctx.addIssue({
         code: "custom",
-        message: `未知的积木类型：${f.block}`,
-        path: ["facts", i, "block"],
+        message: `事实 ID 重复：${fact.id}`,
+        path: ["facts", index, "id"],
       });
-      return;
     }
-    if (!def.item) {
-      ctx.addIssue({
-        code: "custom",
-        message: `积木 ${f.block} 不挂事实`,
-        path: ["facts", i, "block"],
-      });
-      return;
-    }
-    const r = def.item.safeParse(f.data);
-    if (!r.success) {
-      for (const issue of r.error.issues) {
-        ctx.addIssue({
-          code: "custom",
-          message: `${f.block}：${issue.message}`,
-          path: ["facts", i, "data", ...issue.path],
-        });
-      }
-    }
+    facts.set(fact.id, fact);
+    checkFact(fact, index, ctx);
   });
 
   const blockIds = new Set<string>();
-  value.layout.blocks.forEach((node, i) => {
-    const path = ["layout", "blocks", i];
+  value.layout.blocks.forEach((node, index) => {
+    const path = ["layout", "blocks", index];
     if (blockIds.has(node.id)) {
       ctx.addIssue({ code: "custom", message: `积木 ID 重复：${node.id}`, path: [...path, "id"] });
     }
@@ -140,60 +231,9 @@ export function checkProfileIntegrity(
       });
       return;
     }
-    if (node.variant !== undefined && !def.variants.includes(node.variant)) {
-      ctx.addIssue({
-        code: "custom",
-        message: `积木 ${node.type} 没有变体 ${node.variant}（可选：${def.variants.join("、")}）`,
-        path: [...path, "variant"],
-      });
-    }
-    const props = def.props.safeParse(node.props);
-    if (!props.success) {
-      for (const issue of props.error.issues) {
-        ctx.addIssue({
-          code: "custom",
-          message: `${node.type}.props：${issue.message}`,
-          path: [...path, "props", ...issue.path],
-        });
-      }
-    }
-    if (def.cardinality === "none" && node.factIds.length > 0) {
-      ctx.addIssue({
-        code: "custom",
-        message: `积木 ${node.type} 不挂事实`,
-        path: [...path, "factIds"],
-      });
-    }
-    if (def.maxFacts !== undefined && node.factIds.length > def.maxFacts) {
-      ctx.addIssue({
-        code: "custom",
-        message: `积木 ${node.type} 最多挂 ${def.maxFacts} 条事实，现在是 ${node.factIds.length} 条`,
-        path: [...path, "factIds"],
-      });
-    }
-    if (def.cardinality === "one" && node.factIds.length > 1) {
-      ctx.addIssue({
-        code: "custom",
-        message: `积木 ${node.type} 最多挂一条事实`,
-        path: [...path, "factIds"],
-      });
-    }
-    node.factIds.forEach((fid, j) => {
-      const f = facts.get(fid);
-      if (!f) {
-        ctx.addIssue({
-          code: "custom",
-          message: `引用了不存在的事实：${fid}`,
-          path: [...path, "factIds", j],
-        });
-      } else if (f.block !== node.type) {
-        ctx.addIssue({
-          code: "custom",
-          message: `事实 ${fid} 属于积木 ${f.block}，不能放进 ${node.type}`,
-          path: [...path, "factIds", j],
-        });
-      }
-    });
+    checkBlockSettings(node, def, path, ctx);
+    checkFactCount(node, def, path, ctx);
+    checkFactReferences(node, facts, path, ctx);
   });
 }
 
