@@ -33,6 +33,7 @@ import {
   type Delegation,
 } from "@jiaoji/server";
 import type { createActivityService } from "./service";
+import { contestTiming } from "./contest";
 
 type Of<Kind extends ActivityKind> = Extract<ActivityView, { kind: Kind }>;
 type Person = { user_id: string; display_name: string };
@@ -179,9 +180,9 @@ function projectTool({ tool }: ToolContext) {
 
 function contestTool({ tool, clock }: ToolContext) {
   return tool(activityContest, ({ of }) => {
-    const contests = of("contest").map(({ title, open, config, data }) => ({
+    const contests = of("contest").map(({ title, open, links, config, data }) => ({
       name: title,
-      open: open && !data.published_at && !passed(config.closes_at, clock()),
+      open: open && Boolean(links.entries) && !data.published_at && !contestTiming(config, clock()),
       closes_at: config.closes_at,
       tracks: config.tracks,
       criteria: config.criteria.map((item) => `${item.name}（满分 ${item.max}）`),
