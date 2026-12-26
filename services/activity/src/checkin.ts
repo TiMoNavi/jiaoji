@@ -128,7 +128,6 @@ export const checkin: ActivityModule<CheckinConfig, State> = {
       roles: ["member"],
       afterEnd: false,
       whenClosed: "nobody",
-      omitInput: true,
       apply(context, { token }: z.infer<typeof scan>) {
         const scope = sessionScope(context);
         const { state, actor, now, admissions } = context;

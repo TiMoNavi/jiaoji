@@ -7,6 +7,7 @@ import type {
   ActivityResource,
   EventRole,
   NotificationKind,
+  NotificationTarget,
   ReportSection,
   ReportTable,
 } from "@jiaoji/schema";
@@ -62,6 +63,10 @@ export interface EntryResource {
   members: string[];
 }
 
+export type ActionNotice = Pick<NotificationTarget, "kind" | "target_id" | "version"> & {
+  recipient_id: string;
+};
+
 export interface ModuleAction<Config, State> {
   input: z.ZodType;
   roles: EventRole[];
@@ -71,10 +76,14 @@ export interface ModuleAction<Config, State> {
   afterEnd?: boolean;
   /** 手动关闭后默认留给获准的现场人员和管理者 */
   whenClosed?: "nobody" | "managers";
-  /** 一次性凭据只能用于校验，动作回执只保留请求编号等信息 */
-  omitInput?: boolean;
   /** 返回新状态；没有变化时原样返回传入的 state */
   apply: (context: ModuleContext<Config, State>, input: never) => State | Promise<State>;
+  /** 仅在状态变化时调用。通知请求和动作一起提交，不在事务中请求其他服务。 */
+  notification?: (
+    context: ModuleContext<Config, State>,
+    next: State,
+    input: never,
+  ) => ActionNotice | null;
 }
 
 interface Settings<Config> {
