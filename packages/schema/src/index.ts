@@ -18,6 +18,8 @@ export * from "./activity";
 export * from "./files";
 export * from "./roster";
 export * from "./registration-form";
+export * from "./notify";
+export * from "./moderation";
 export * from "./report";
 export * from "./assistant";
 export * from "./event";

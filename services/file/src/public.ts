@@ -1,178 +1,162 @@
-/** 附件的内部接口实现，和账号注销时的清理。 */
+/** 附件的内部接口实现。发布与撤下归文件服务，实时访问资格由项目看板复核。 */
 import type { Db } from "@jiaoji/db";
-import {
-  FILE_MAX_BYTES,
-  FILES_PER_SLOT,
-  type FILE_INTERNAL,
-  type InternalApi,
-} from "@jiaoji/schema";
+import { FILE_MAX_BYTES, FILES_PER_SLOT } from "@jiaoji/schema";
 import { AppError } from "@jiaoji/server";
-import { log } from "@jiaoji/service-kit";
-import { and, asc, eq, isNull, lt, ne, sql } from "drizzle-orm";
+import { and, asc, eq, gt, isNull, lt, lte, ne, or } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { files } from "./db";
-import { inspect, supported } from "./inspect";
-import type { Scanner } from "./scan";
+import { supported } from "./inspect";
+import {
+  checkDeadline,
+  checkPending,
+  drop,
+  expiredAfter,
+  find,
+  lockSlot,
+  missing,
+  owned,
+  stored,
+  summary,
+  type FileApi,
+  type FileDeps,
+  type Row,
+  type Transaction,
+  type UploadContext,
+} from "./operations";
 import type { FileStorage } from "./storage";
+import { inspectUpload } from "./verification";
 
-type Row = typeof files.$inferSelect;
-/** 占了位置一直没传完的，过这么久清掉 */
-const PENDING_MS = 30 * 60 * 1000;
-
-export interface FileDeps {
-  storage: FileStorage;
-  scan: Scanner;
-  clock?: () => Date;
-}
-
-type FileApi = InternalApi<typeof FILE_INTERNAL>;
+export type { FileDeps } from "./operations";
 type Reservation = Parameters<FileApi["reserve"]>[0];
-type UploadContext = Required<FileDeps> & { db: Db };
-
-const summary = (row: Row) => ({
-  id: row.id,
-  slot: row.slot,
-  uploader_id: row.uploaderId,
-  team_name: row.teamName,
-  name: row.name,
-  size: row.size,
-  created_at: row.createdAt.toISOString(),
-  superseded: row.supersededAt !== null,
-});
-
-/** 删记录和对象。对象删不掉只记日志：记录没了就没有人能拿到下载地址 */
-async function drop(db: Pick<Db, "delete">, storage: FileStorage, rows: Row[]) {
-  for (const row of rows) {
-    await db.delete(files).where(eq(files.id, row.id));
-    await storage.delete(row.storageKey).catch((error: unknown) => {
-      log("warn", "附件对象没有删掉", { key: row.storageKey, error });
-    });
-  }
-}
-
-async function find(db: Db, scope: string, id: string) {
-  const [row] = await db
-    .select()
-    .from(files)
-    .where(and(eq(files.id, id), eq(files.scope, scope)));
-  if (!row) throw new AppError("not_found", "没有这个附件");
-  return row;
-}
+type Completion = Parameters<FileApi["complete"]>[0];
 
 async function dropExpired({ db, storage, clock }: UploadContext, scope: string) {
-  await drop(
-    db,
-    storage,
-    await db
-      .select()
-      .from(files)
-      .where(
-        and(
-          eq(files.scope, scope),
-          eq(files.status, "pending"),
-          lt(files.createdAt, new Date(clock().getTime() - PENDING_MS)),
-        ),
-      ),
+  const now = clock();
+  const expired = or(
+    lt(files.createdAt, new Date(now.getTime() - expiredAfter)),
+    lte(files.deadline, now),
   );
+  await drop(db, storage, and(eq(files.scope, scope), ne(files.status, "ready"), expired)!);
 }
 
-async function reserveSlot(
-  { db, clock }: UploadContext,
-  input: Reservation,
-  id: string,
-  key: string,
-) {
+async function nextRevision(tx: Transaction, input: Reservation) {
+  const current = await tx
+    .select({ name: files.name, revision: files.revision, supersededAt: files.supersededAt })
+    .from(files)
+    .where(and(eq(files.scope, input.scope), eq(files.slot, input.slot)));
+  const otherNames = new Set(
+    current
+      .filter((row) => row.supersededAt === null && row.name !== input.name)
+      .map((row) => row.name),
+  );
+  if (otherNames.size >= FILES_PER_SLOT)
+    throw new AppError("conflict", `最多 ${FILES_PER_SLOT} 个附件，先撤下一个`);
+  return current.reduce((latest, row) => Math.max(latest, row.revision), 0) + 1;
+}
+
+async function reserve(context: UploadContext, input: Reservation) {
+  if (input.size > FILE_MAX_BYTES) throw new AppError("payload_too_large", "单个文件最多 50 MB");
+  if (!supported(input.name)) throw new AppError("validation_failed", "不支持这种文件");
+  const { clock, db, storage } = context;
+  const deadline = input.deadline ? new Date(input.deadline) : null;
+  checkDeadline(clock(), deadline);
+  await dropExpired(context, input.scope);
+  const id = randomUUID();
+  const key = `attachments/${input.scope}/${id}`;
+  // 签名不写对象。等签名成功再占位置，失败时不会挤掉其他附件。
+  const ticket = await stored(() => storage.signUpload(key, input.size, deadline));
   await db.transaction(async (tx) => {
-    // 同一项的上传排队，数量上限才作数
-    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${input.slot}))`);
-    const current = await tx
-      .select({ name: files.name })
-      .from(files)
-      .where(
-        and(eq(files.scope, input.scope), eq(files.slot, input.slot), isNull(files.supersededAt)),
-      );
-    const others = current.filter((file) => file.name !== input.name);
-    if (others.length >= FILES_PER_SLOT) {
-      throw new AppError("conflict", `最多 ${FILES_PER_SLOT} 个附件，先撤下一个`);
-    }
+    await lockSlot(tx, input.slot);
+    const revision = await nextRevision(tx, input);
+    const createdAt = clock();
+    checkDeadline(createdAt, deadline);
     await tx.insert(files).values({
       id,
       scope: input.scope,
       slot: input.slot,
       eventId: input.event_id,
       uploaderId: input.uploader_id,
+      admissionId: input.admission_id ?? null,
+      deadline,
+      revision,
       teamName: input.team_name,
       name: input.name,
       size: input.size,
       storageKey: key,
-      createdAt: clock(),
+      createdAt,
     });
   });
+  return { id, ...ticket };
 }
 
-async function inspectUpload({ db, storage, scan }: UploadContext, row: Row) {
-  if ((await storage.size(row.storageKey)) !== row.size) {
-    throw new AppError("conflict", "文件还没有传完");
-  }
-  const bytes = await storage.read(row.storageKey);
-  try {
-    inspect(row.name, bytes);
-    await scan(bytes);
-  } catch (error) {
-    // 内容有问题的删掉；扫描服务连不上的留着，稍后可以再点完成
-    if (error instanceof AppError && error.code === "validation_failed") {
-      await drop(db, storage, [row]);
-    }
-    throw error;
-  }
-}
-
-async function markReady({ db, clock }: UploadContext, row: Row, scope: string, id: string) {
-  return db.transaction(async (tx) => {
-    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${row.slot}))`);
+async function markVersion(tx: Transaction, row: Row, now: Date) {
+  const versions = and(
+    eq(files.scope, row.scope),
+    eq(files.slot, row.slot),
+    eq(files.name, row.name),
+    eq(files.status, "ready"),
+  );
+  // 扫描晚回来的旧稿只保留为旧版本，不能把已经发布的新稿顶下去。
+  const [later] = await tx
+    .select({ id: files.id })
+    .from(files)
+    .where(and(versions, gt(files.revision, row.revision)))
+    .limit(1);
+  if (!later)
     await tx
       .update(files)
-      .set({ supersededAt: clock() })
-      .where(
-        and(
-          eq(files.scope, scope),
-          eq(files.slot, row.slot),
-          eq(files.name, row.name),
-          eq(files.status, "ready"),
-          ne(files.id, id),
-          isNull(files.supersededAt),
-        ),
-      );
-    const [updated] = await tx
-      .update(files)
-      .set({ status: "ready" })
-      .where(eq(files.id, id))
-      .returning();
-    return updated!;
+      .set({ supersededAt: now })
+      .where(and(versions, isNull(files.supersededAt)));
+  const [updated] = await tx
+    .update(files)
+    .set({ status: "ready", supersededAt: later ? now : null })
+    .where(and(eq(files.id, row.id), eq(files.status, "checked")))
+    .returning();
+  if (!updated) throw missing();
+  return summary(updated);
+}
+
+async function complete(context: UploadContext, request: Completion) {
+  const row = request.inspected
+    ? await owned(context, request)
+    : await inspectUpload(context, request);
+  if (row.status === "ready") return summary(row);
+  if (row.status !== "checked") throw new AppError("conflict", "附件尚未完成检查，请稍后重试");
+  return context.db.transaction(async (tx) => {
+    await lockSlot(tx, row.slot);
+    const current = await find(tx, row.scope, row.id);
+    if (current.status === "ready") return summary(current);
+    const now = context.clock();
+    checkPending(now, current);
+    checkDeadline(now, request.deadline ? new Date(request.deadline) : null);
+    return markVersion(tx, current, now);
   });
 }
 
-function uploads(context: UploadContext): Pick<FileApi, "reserve" | "complete"> {
-  const { db, storage } = context;
+function uploads(
+  context: UploadContext,
+): Pick<FileApi, "upload" | "inspect" | "complete" | "reserve" | "cancel"> {
   return {
-    async reserve(input) {
-      if (input.size > FILE_MAX_BYTES)
-        throw new AppError("payload_too_large", "单个文件最多 50 MB");
-      if (!supported(input.name)) throw new AppError("validation_failed", "不支持这种文件");
-      await dropExpired(context, input.scope);
-      const id = randomUUID();
-      const key = `attachments/${input.scope}/${id}`;
-      await reserveSlot(context, input, id, key);
-      return { id, ...(await storage.signUpload(key, input.size)) };
+    reserve: (input) => reserve(context, input),
+    async upload(request) {
+      const row = await owned(context, request);
+      return { file: summary(row), admission_id: row.admissionId, ready: row.status === "ready" };
     },
-
-    async complete({ scope, id, uploader_id }) {
-      const row = await find(db, scope, id);
-      if (row.uploaderId !== uploader_id) throw new AppError("forbidden", "只能完成自己的上传");
-      if (row.status === "ready") return summary(row);
-      await inspectUpload(context, row);
-      const ready = await markReady(context, row, scope, id);
-      return summary(ready);
+    async inspect(request) {
+      await inspectUpload(context, request);
+      return {};
+    },
+    complete: (request) => complete(context, request),
+    async cancel({ event_id, scope, id, uploader_id }) {
+      const unposted = and(
+        eq(files.id, id),
+        eq(files.eventId, event_id),
+        eq(files.scope, scope),
+        eq(files.uploaderId, uploader_id),
+        ne(files.status, "ready"),
+      )!;
+      await drop(context.db, context.storage, unposted);
+      return {};
     },
   };
 }
@@ -180,7 +164,7 @@ function uploads(context: UploadContext): Pick<FileApi, "reserve" | "complete"> 
 export function createFileApi(
   db: Db,
   { storage, scan, clock = () => new Date() }: FileDeps,
-): InternalApi<typeof FILE_INTERNAL> {
+): FileApi {
   return {
     ...uploads({ db, storage, scan, clock }),
     async list({ scope }) {
@@ -188,34 +172,27 @@ export function createFileApi(
         .select()
         .from(files)
         .where(and(eq(files.scope, scope), eq(files.status, "ready")))
-        .orderBy(asc(files.createdAt), asc(files.id));
+        .orderBy(asc(files.createdAt), asc(files.revision), asc(files.id));
       return { files: rows.map(summary) };
     },
-
     async link({ scope, id }) {
       const row = await find(db, scope, id);
-      // 没扫过的不给下
-      if (row.status !== "ready") throw new AppError("not_found", "没有这个附件");
-      return { url: await storage.signDownload(row.storageKey, row.name) };
+      if (row.status !== "ready") throw missing();
+      return { url: await stored(() => storage.signDownload(row.storageKey, row.name)) };
     },
-
     async remove({ scope, id }) {
-      await drop(db, storage, [await find(db, scope, id)]);
+      const count = await drop(db, storage, and(eq(files.id, id), eq(files.scope, scope))!);
+      if (!count) throw missing();
       return {};
     },
-
     async removeScope({ scope }) {
-      await drop(db, storage, await db.select().from(files).where(eq(files.scope, scope)));
+      await drop(db, storage, eq(files.scope, scope));
       return {};
     },
   };
 }
 
 /** 账号注销：这个人传的附件全部删掉 */
-export async function eraseFiles(
-  db: Pick<Db, "select" | "delete">,
-  storage: FileStorage,
-  userId: string,
-) {
-  await drop(db, storage, await db.select().from(files).where(eq(files.uploaderId, userId)));
+export async function eraseFiles(db: Pick<Db, "delete">, storage: FileStorage, userId: string) {
+  await drop(db, storage, eq(files.uploaderId, userId));
 }
