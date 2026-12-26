@@ -52,20 +52,30 @@
   }
 
   function photoStep() {
-    return row("画像助手 · 照片","最后，选一张本人愿意展示的照片吧。","演示使用线描占位，不读本地相册。") +
-      choice("cvPhoto","照片处理",["使用示例照片","先不放照片","模拟处理失败"]) +
-      (value("cvPhoto")==="模拟处理失败" ? note("没有上传成功。草稿已保留，可重试或选“先不放照片”。") +
-        setChoice("cvPhoto","使用示例照片","用示例照片重试") :
-        lead(value("cvPhoto")==="先不放照片" ? "这次用字母头像，不保留空白相框。" : "示例照片只用于版面，不用来推测身份或能力。"));
+    const photo = value("cvPhoto","先不放照片");
+    const items = ["关于我","照片墙"];
+    if (snapshot().detail && !snapshot().short) items.push("经历配图");
+    const choiceOfPlace = items.includes(value("cvPlacement")) ? value("cvPlacement") : items[0];
+    if (photo==="使用示例照片") state.person.draft.cvPlacement = choiceOfPlace;
+    const placed = photo==="使用示例照片" ?
+      choice("cvPlacement","放在哪里？",items,choiceOfPlace) +
+      lead("使用仓库已有的虚构插图，只用于演示照片摆放，不推测身份或能力。") :
+      lead("没有照片也能发布。“关于我”和“联系我”沿用说明书默认插图。");
+    return row("画像助手 · 照片","最后，选一张愿意展示的照片吧。","可以跳过，不读你的相册。") +
+      choice("cvPhoto","照片处理",["先不放照片","使用示例照片","模拟处理失败"]) +
+      (photo==="模拟处理失败" ? note("没有上传成功。草稿已保留，可重试或选“先不放照片”。") +
+        setChoice("cvPhoto","使用示例照片","用示例照片重试") : placed);
   }
 
   function proof() {
     const data = snapshot();
     return row("逐项核对","姓名、介绍、能提供的帮助和合作方式由你发布。","素材与访谈原文留在草稿里。") +
-      toggle("cvPublic","允许未登录访客打开公开主页") +
+      choice("cvAccount","试走 · 模拟账号年龄状态",["已确认成年","年龄未知","未满 18 岁"]) +
+      (data.age!=="已确认成年" ? note("当前仅限场内。年龄未知的场外分享办法等产品方确认。") : "") +
+      toggle("cvPublic","允许未登录访客打开公开主页（仅已确认成年生效）") +
       (data.publicPage && data.detail && !data.short ? toggle("cvPublicWork","作品与本人分工也对访客公开") : "") +
       (data.publicPage && data.photo ? toggle("cvPublicPhoto","示例照片也对访客公开",false) : "") +
-      (data.publicPage ? note("访客和长图共用公开范围。取消公开后，示例分享和长图入口收起。") : "") +
+      (data.publicPage && data.age==="已确认成年" ? note("访客和长图共用公开范围。取消公开后，示例分享和长图入口收起。") : "") +
       toggle("cvAllowMatch","允许其他参加者在推荐里看到我的已发布画像") +
       note("本场需要另外保存。发布不代表公开联系方式。授权范围还受账号年龄和活动权限限制。") +
       choice("cvReadAs","发布前预览",["同场成员","未登录访客"]);

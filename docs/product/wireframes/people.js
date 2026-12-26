@@ -71,12 +71,12 @@
   peers.X = {...peers.C,name:"阿初",context:"散步爱好者 · 街区观察"};
 
   const sessions = {
-    X: { hub:0, need:"找熟悉街区旧地名的人", activities:["广场"] },
     H: { hub:6, need:"找能把定位误差缩小的伙伴", activities:["日程","签到","组队","项目看板","比赛","打卡","抽奖","广场"] },
     S: { hub:5, need:"找伙伴压缩迎新短片的片长", activities:["日程","签到","广场"] },
     C: { hub:2, need:"请教如何用访谈记录街区地名", activities:["日程","签到","广场"] },
     F: { hub:5, need:"学习再生纸样品的批次追溯", activities:["日程","签到","广场"] },
-    P: { hub:2, need:"找人拍下纸桥受力的瞬间", activities:["签到","打卡","抽奖","广场"] }
+    P: { hub:2, need:"找人拍下纸桥受力的瞬间", activities:["签到","打卡","抽奖","广场"] },
+    X: { hub:0, need:"找熟悉街区旧地名的人", activities:["广场"] }
   };
 
   function identify(scene, position, path) {
@@ -110,7 +110,8 @@
       context: hasMaterial ? person.context : "", motto: hasMaterial ? person.motto : "",
       detail: value("cvDetail",hasMaterial ? person.detail : "").trim(),
       how: value("cvHow",person.how).trim(), ask: value("cvKeepTopic",true) ? person.ask : "",
-      photo: value("cvPhoto","使用示例照片") === "使用示例照片",
+      photo: value("cvPhoto","先不放照片") === "使用示例照片",
+      placement: value("cvPlacement","关于我"), age:value("cvAccount","已确认成年"),
       publicWork: value("cvPublicWork",true), publicPhoto: value("cvPublicPhoto",false),
       publicPage: value("cvPublic",true), allowMatch:value("cvAllowMatch",true),
       short: value("cvShape","完整") === "精简"
@@ -118,7 +119,7 @@
   }
 
   function forReader(page, visitor = false, short = false) {
-    if (!page || (visitor && !page.publicPage)) return null;
+    if (!page || (visitor && (!page.publicPage || page.age!=="已确认成年"))) return null;
     const profile = { ...page };
     if (visitor) {
       profile.photo = page.publicPhoto && page.photo;
@@ -127,6 +128,7 @@
     if (short || page.short) {
       for (const field of ["work","detail","ask","context","motto"]) profile[field] = "";
     }
+    if (!profile.work && !profile.detail && profile.placement==="经历配图") profile.photo = false;
     return profile;
   }
 
@@ -153,5 +155,5 @@
     return "#" + state.scene + "/" + sessions[state.scene].hub;
   }
 
-  Object.assign(studio,{ peers, sessions, identify, forget, model, snapshot, forReader, scope, memberNeed, address, jump, original });
+  Object.assign(studio,{ mapMaker, peers, sessions, identify, forget, model, snapshot, forReader, scope, memberNeed, address, jump, original });
 }

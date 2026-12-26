@@ -28,8 +28,8 @@
     const profile = state.person.live;
     const saved = state.answers.savedNeed;
     const local = saved ? escapeValue(saved.text)+" · "+saved.scope : "这场还没有保存需要";
-    const links = profile.publicPage ? jump("poster","导出图片") + jump("share","分享链接") :
-      note("当前只向场内开放。可在补充画像时调整公开范围。");
+    const links = forReader(profile,true) ? jump("poster","导出图片") + jump("share","分享链接") :
+      note("当前仅限场内。只有已确认成年并允许公开的账号可分享给场外。");
     const far = state.scene==="H" ? "C" : "H";
     const another = ["C","H"].includes(state.scene) ?
       `<a class="button" href="#${far}/${app.sessions[far].hub}/home">换到${stories[far].name}，沿用这份画像 ↗</a>` : "";
@@ -47,6 +47,7 @@
     const line = from===state.scene ? "个人主页 · 已发布" :
       "沿用「"+stories[from].name+"」的发布版 · 本场需要单独设置";
     return `<section class="reading">${heading("我的画像",line)}
+      ${app.successCard(live)}
       <div class="reader-grid"><div id="published">${paper(forReader(live))}</div>${ownerTools()}</div>
     </section>`;
   }
@@ -73,7 +74,7 @@
       <div class="stack">
         <a class="link-sample" href="${address("guest","share")}">
           ${paper(visible,"preview")}
-          <div><strong>${escapeValue(visible.name)}</strong><p>${escapeValue(visible.title)}</p>
+          <div class="link-meta"><strong>${escapeValue(visible.name)}</strong><p>${escapeValue(visible.title)}</p>
           <small>交集个人主页 · 点开预览图</small></div>
         </a>
         ${note("用当前页模拟分享链接。没有公开网址，不会实际发消息。切换到未登录访客可检查公开范围。")}
@@ -110,7 +111,7 @@
 
   function handleProfile(button,refresh) {
     if (button.id==="download-poster") {
-      app.exportPoster(button,document.querySelector("#poster svg"));
+      app.exportPoster(button,document.querySelector("#poster .manual-view"));
     } else if (button.dataset.profile==="offer") {
       state.person.offered = !state.person.offered;
       state.person.draft.cvAllowMatch = state.person.offered;

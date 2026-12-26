@@ -34,6 +34,7 @@
       <p>每一步会标明你正扮演谁。可以改选项、试错、返回，或直接跳到想看的页面。
       全是虚构示例，未接真实模型。</p>
       ${app.directHubs()}
+      ${app.manualLinks()}
       <div class="fast-lane"><a href="#H/6/discover">先试未发布的推荐页 ↗</a>
         <a href="#H/6/start">制作我的画像 ↗</a><a href="#pairs">20 对互补样例 ↗</a></div>
       <div class="cases">${cards.join("")}</div>
@@ -121,6 +122,13 @@
 
   function render(refocus = true) {
     document.body.removeAttribute("data-screen");
+    if (location.hash.split("/")[0]==="#manual") {
+      document.title = "个人说明书 · 交集";
+      root.innerHTML = app.samplePage(location.hash.split("/")[1]);
+      window.scrollTo(0,0);
+      root.querySelector("h1").focus({preventScroll:true});
+      return;
+    }
     if (location.hash === "#review" || location.hash.split("/")[0] === "#pairs") {
       document.title = "停点 1 复核 · 交集";
       root.innerHTML = location.hash === "#review" ? reviewPage() : app.pairPage(location.hash.split("/")[1]);
