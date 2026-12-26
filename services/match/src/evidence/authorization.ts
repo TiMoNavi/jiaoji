@@ -44,12 +44,13 @@ export function authorized(profile: ProfileCandidate, hints?: readonly string[])
   const quotable: EvidenceFact[] = [];
   for (const record of rank.values()) {
     if (!record || record.block === "contact" || record.block === "seeking") continue;
+    if (record.category !== undefined && record.role !== "offer") continue;
     if (!safeText(record.text)) continue;
     usable.push(record);
     if (selected && !selected.has(record.id)) continue;
     const visible = cite.get(record.id);
     if (!visible || visible.role !== record.role || visible.block !== record.block) continue;
-    if (visible.text === record.text) quotable.push(record);
+    if (visible.text === record.text && visible.category === record.category) quotable.push(record);
   }
   return { usable, quotable };
 }

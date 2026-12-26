@@ -12,6 +12,7 @@ interface Requested {
 export interface Quote {
   id: string;
   text: string;
+  category?: ResourceKind;
   terms: ReadonlySet<string>;
 }
 
@@ -21,7 +22,7 @@ export function directions(needs: readonly NeedSignal[], intent?: string): Reque
   return needs.filter((need) => need.version > 0 && safeText(need.text));
 }
 
-function excerpts({ id, text }: EvidenceFact) {
+function excerpts({ id, text, category }: EvidenceFact) {
   return text
     .split(/[。！？；;\n]/u)
     .flatMap((line) => (line.length > 100 ? line.split(/[，,]/u) : [line]))
@@ -33,7 +34,7 @@ function excerpts({ id, text }: EvidenceFact) {
           line,
         ),
     )
-    .map((line) => ({ id, text: line, terms: topics(line) }));
+    .map((line) => ({ id, text: line, category, terms: topics(line) }));
 }
 
 function strongest(sources: readonly Quote[], available: readonly Quote[]) {
@@ -64,7 +65,8 @@ export function helpFor(
     const sought = topics(request.text);
     for (const claim of claims) {
       const score = relevance(sought, claim.terms);
-      if (score <= best || !supports(request.text, request.category, claim.text)) continue;
+      if (score <= best || !supports(request.text, request.category, claim.text, claim.category))
+        continue;
       best = score;
       proof = claim;
     }

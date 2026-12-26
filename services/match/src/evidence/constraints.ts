@@ -35,7 +35,13 @@ const action =
   /[\p{Script=Han}]{1,4}过|曾任|已完成|已上线|曾负责|负责.{2,}|独立.{2,}|(?:制作|实现|研发|搭建|主持|设计|完成|维护|组织|策划|编写|修复|开发)了|已发布|已发表|有.{2,15}(?:案例|经验|样片|作品)|^(?:我|本人)?(?:会|能|可以|擅长|提供|愿意).{2,}/u;
 
 /** 事实角色、行为和履约条件分别核验，词面接近不能绕过这些条件。 */
-export function supports(need: string, category: ResourceKind | null, quote: string) {
+export function supports(
+  need: string,
+  category: ResourceKind | null,
+  quote: string,
+  offer?: ResourceKind,
+) {
+  if (offer && category && offer !== category) return false;
   if (negative.test(quote) || tentative.test(quote) || passive.test(quote)) return false;
   if (
     /导师|教练|师傅|讲师|授课|培训师|教我/u.test(need) &&
@@ -43,6 +49,7 @@ export function supports(need: string, category: ResourceKind | null, quote: str
   )
     return false;
   const resource = requiredResource(need, category);
+  if (offer && resource && offer !== resource) return false;
   const requires = resource && supplies[resource];
   if (requires) return requires.test(quote);
   return action.test(quote);

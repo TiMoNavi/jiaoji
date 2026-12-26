@@ -1,5 +1,10 @@
 import { randomUUID } from "node:crypto";
-import { newFactId, type MemberNeed, type ProfileCandidate } from "@jiaoji/schema";
+import {
+  newFactId,
+  type MemberNeed,
+  type ProfileCandidate,
+  type ResourceKind,
+} from "@jiaoji/schema";
 import type { EvidenceSide, PairInput } from "../../src/evidence";
 import type { FixturePerson, PairCase } from "./mutual-pairs";
 
@@ -36,4 +41,15 @@ export function pairOf(need: string, supply: string, role: Fact["role"] = "evide
     viewer: side({ name: "问者", fact: "维护过天文观测记录", need }),
     candidate: side({ name: "答者", fact: supply, role }),
   };
+}
+
+/** 新旧快填并存。按可选字段构造，不要求历史记录凭空补出类别。 */
+export function workshopOffer(supply?: ResourceKind, demand: ResourceKind | null = "equipment") {
+  const pair = pairOf("想安排工坊参观", "可以安排工坊参观", "offer");
+  const record = pair.candidate.profile!.rank[0]!;
+  const offer = supply ? { ...record, category: supply } : record;
+  pair.candidate.profile!.rank = [offer];
+  pair.candidate.profile!.cite = [offer];
+  pair.viewer.needs = needs("想安排工坊参观", false, demand);
+  return pair;
 }

@@ -1,4 +1,4 @@
-import type { MemberNeed, ProfileCandidate } from "@jiaoji/schema";
+import type { MemberNeed, ProfileCandidate, ResourceKind } from "@jiaoji/schema";
 
 export type NeedSignal = MemberNeed;
 export interface NeedEvidence {
@@ -25,7 +25,8 @@ export interface PairInput {
   hints?: { factIds: readonly string[]; viewerFactIds?: readonly string[] };
 }
 
-export type EvidenceFact = ProfileCandidate["rank"][number];
+/** 历史供给可能没有分类。分类仅用于排除冲突，不能单独作为证据。 */
+export type EvidenceFact = ProfileCandidate["rank"][number] & { category?: ResourceKind };
 
 export interface EvidenceCard {
   kind: "mutual" | "help" | "interest";
