@@ -27,6 +27,8 @@ function configured(
     throw new AppError("conflict", "保留了旧时段，请先预览并确认升级");
   }
   const kind = input.template_id === "academy" ? "custom" : input.template_id;
+  if (row.templateId && input.template_id !== row.templateId)
+    throw new AppError("conflict", "当前草稿已选定模板，请保留该模板再编辑时段");
   if (row.kind !== kind) throw new AppError("validation_failed", "请选择与活动类型一致的模板");
   const version = (previous?.version ?? 0) + 1;
   const fresh = proposed(row, version, input.template_id);

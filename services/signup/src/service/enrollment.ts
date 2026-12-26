@@ -1,8 +1,9 @@
 import type { SignupRuntime } from "./runtime";
 import type { EventDuty, EventGate, MemberState } from "@jiaoji/schema";
-import { announce, assertAdmission, assertSeat, ended, gate, lockEvent } from "./access";
+import { announce, assertAdmission, assertSeat, gate, lockEvent } from "./access";
 import { AppError } from "@jiaoji/server";
-import { activeCount, applicationOrder, memberRow, notFound } from "./members";
+import { memberRow, notFound } from "./members";
+import { needsRegistration, withRegistration } from "./registration";
 import { eventMembers } from "../db";
 import { registrationState } from "@jiaoji/policy";
 import { and, eq, sql } from "drizzle-orm";
@@ -14,18 +15,18 @@ export async function admit(
   eventId: string,
   duties: EventDuty[],
 ) {
-  const { clock, db } = runtime;
+  const { clock } = runtime;
 
   const event = await gate(runtime, eventId);
   if (!event) throw notFound();
-  await db.transaction(async (tx) => {
-    await lockEvent(tx, eventId);
+  await withRegistration<void>(runtime, eventId, userId, async (tx, checked) => {
     const member = await memberRow(tx, eventId, userId);
     if (member?.state === "removed") {
       throw new AppError("forbidden", "主办方已经把你移出这场活动");
     }
     const now = clock();
     assertAdmission(event, now);
+    if (member?.state !== "active" && !checked) return needsRegistration;
     const existing = member?.state === "active" ? member.duties : [];
     const merged = [...new Set([...existing, ...duties])];
     const joinedAt = member?.state === "active" ? member.joinedAt : now;
@@ -77,67 +78,43 @@ function checkDeadline(start: number) {
 }
 
 async function register(runtime: SignupRuntime, userId: string, event: EventGate, start: number) {
-  const { db, clock } = runtime;
-  return db.transaction(async (tx) => {
-    await lockEvent(tx, event.id);
-    checkDeadline(start);
-    const member = await memberRow(tx, event.id, userId);
-    if (member?.state === "removed") {
-      throw new AppError("forbidden", "主办方已经把你移出这场活动");
-    }
-    if (member && member.state !== "left") return { state: member.state as MemberState };
-    const now = clock();
-    assertAdmission(event, now);
-    if (event.join_policy === "roster")
-      throw new AppError("forbidden", "这场活动仅限名单上的人加入，请先完成名单核验");
-    const registration = registrationState(event, now);
-    if (registration === "paused") throw new AppError("conflict", "主办方暂时停止了报名");
-    if (registration === "closed") throw new AppError("conflict", "报名已经截止");
-    await assertSeat(tx, event);
-    const state: MemberState = event.join_policy === "approval" ? "pending" : "active";
-    const joinedAt = state === "active" ? now : null;
-    // 取得活动锁后才记本次申请时间；重新申请排到队尾，重复点击在上面直接返回。
-    const createdAt = sql`clock_timestamp()`;
-    await tx
-      .insert(eventMembers)
-      .values({ eventId: event.id, userId, state, joinedAt, createdAt })
-      .onConflictDoUpdate({
-        target: [eventMembers.eventId, eventMembers.userId],
-        set: { state, joinedAt, createdAt: sql`excluded.created_at`, duties: [] },
-      });
-    await announce(tx, event.id, userId, state);
-    checkDeadline(start);
-    return { state };
-  });
-}
-
-/** 报名方式改成直接加入后，把等审批的人按申请先后放进来，名额满了就停 */
-export async function admitPending(runtime: SignupRuntime, eventId: string) {
-  const { clock, db } = runtime;
-
-  const event = await gate(runtime, eventId);
-  if (!event || event.status !== "published" || event.join_policy !== "open") return;
-  await db.transaction(async (tx) => {
-    await lockEvent(tx, eventId);
-    const now = clock();
-    if (ended(event, now)) return;
-    const waiting = await tx
-      .select({ userId: eventMembers.userId })
-      .from(eventMembers)
-      .where(and(eq(eventMembers.eventId, eventId), eq(eventMembers.state, "pending")))
-      .orderBy(...applicationOrder);
-    const free =
-      event.capacity === null
-        ? waiting.length
-        : Math.max(0, event.capacity - (await activeCount(tx, eventId)));
-    for (const { userId } of waiting.slice(0, free)) {
+  const { clock } = runtime;
+  return withRegistration<{ state: MemberState }>(
+    runtime,
+    event.id,
+    userId,
+    async (tx, checked) => {
+      checkDeadline(start);
+      const member = await memberRow(tx, event.id, userId);
+      if (member?.state === "removed") {
+        throw new AppError("forbidden", "主办方已经把你移出这场活动");
+      }
+      if (member && member.state !== "left") return { state: member.state as MemberState };
+      const now = clock();
+      assertAdmission(event, now);
+      if (event.join_policy === "roster")
+        throw new AppError("forbidden", "这场活动仅限名单上的人加入，请先完成名单核验");
+      const registration = registrationState(event, now);
+      if (registration === "paused") throw new AppError("conflict", "主办方暂时停止了报名");
+      if (registration === "closed") throw new AppError("conflict", "报名已经截止");
+      await assertSeat(tx, event);
+      if (!checked) return needsRegistration;
+      const state: MemberState = event.join_policy === "approval" ? "pending" : "active";
+      const joinedAt = state === "active" ? now : null;
+      // 取得活动锁后才记本次申请时间；重新申请排到队尾，重复点击在上面直接返回。
+      const createdAt = sql`clock_timestamp()`;
       await tx
-        .update(eventMembers)
-        .set({ state: "active", joinedAt: now, duties: [] })
-        .where(and(eq(eventMembers.eventId, eventId), eq(eventMembers.userId, userId)));
-      await announce(tx, eventId, userId, "active");
-    }
-  });
+        .insert(eventMembers)
+        .values({ eventId: event.id, userId, state, joinedAt, createdAt })
+        .onConflictDoUpdate({
+          target: [eventMembers.eventId, eventMembers.userId],
+          set: { state, joinedAt, createdAt: sql`excluded.created_at`, duties: [] },
+        });
+      await announce(tx, event.id, userId, state);
+      checkDeadline(start);
+      return { state };
+    },
+  );
 }
 
 export async function leave(runtime: SignupRuntime, userId: string, eventId: string) {
@@ -151,7 +128,7 @@ export async function leave(runtime: SignupRuntime, userId: string, eventId: str
     if (member.state === "left" || member.state === "removed") return;
     await tx
       .update(eventMembers)
-      .set({ state: "left", duties: [] })
+      .set({ state: "left", duties: [], admissionId: sql`gen_random_uuid()` })
       .where(and(eq(eventMembers.eventId, eventId), eq(eventMembers.userId, userId)));
     await announce(tx, eventId, userId, "left");
   });

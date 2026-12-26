@@ -145,12 +145,12 @@ it.each([true, false])("人工核验沿用当前名单用途，审批不重复�
   const claim = await service.claim(visitor, claimStudent);
   expect(claim).toMatchObject({ state: "awaiting", admitted: false, prefill: null });
   const entry = (await overview()).entries[0]!;
-  await service.approve(host, event.id, entry.id);
+  await service.approve(host, event.id, entry.applications[0]!.id);
   expect(await service.mine(visitor, event.id)).toMatchObject({
     state: "claimed",
     prefill: { name: "虚构林" },
   });
-  await expect(service.approve(host, event.id, entry.id)).rejects.toMatchObject({
+  await expect(service.approve(host, event.id, entry.applications[0]!.id)).rejects.toMatchObject({
     code: "conflict",
   });
   if (admits)
@@ -182,12 +182,14 @@ it("等待人工核对期间被移出或活动结束，管理者不能放行", a
   await service.claim(visitor, claimStudent);
   const entry = (await overview()).entries[0]!;
   states.set(visitor, "removed");
-  await expect(service.approve(host, event.id, entry.id)).rejects.toMatchObject({
+  await expect(service.approve(host, event.id, entry.applications[0]!.id)).rejects.toMatchObject({
     code: "forbidden",
   });
   states.clear();
   event.ends_at = past;
-  await expect(service.approve(host, event.id, entry.id)).rejects.toMatchObject({ code: "gone" });
+  await expect(service.approve(host, event.id, entry.applications[0]!.id)).rejects.toMatchObject({
+    code: "gone",
+  });
   expect((await overview()).awaiting).toBe(1);
   expect(admit).not.toHaveBeenCalled();
 });

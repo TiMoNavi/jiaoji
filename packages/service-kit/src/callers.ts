@@ -19,7 +19,7 @@ export const SERVICE_CALLS = {
   agent: ["assistant", "identity", "tools"],
   assistant: ["identity", "signup", "tools"],
   contact: ["identity", "signup"],
-  event: ["agent", "identity", "roster", "signup"],
+  event: ["activity", "agent", "identity", "roster", "signup"],
   file: ["identity"],
   identity: ["signup"],
   match: ["activity", "event", "identity", "profile", "signup"],
@@ -28,7 +28,7 @@ export const SERVICE_CALLS = {
   profile: ["agent", "contact", "event", "identity", "material", "signup"],
   roster: ["event", "identity", "onboarding", "signup"],
   share: ["event", "identity", "signup"],
-  signup: ["event", "identity", "profile"],
+  signup: ["event", "identity", "profile", "roster"],
 } as const satisfies Record<string, readonly string[]>;
 
 export type ServiceName = keyof typeof SERVICE_CALLS;

@@ -5,6 +5,7 @@
  * 经 EventRead.context 读取。
  */
 import { z } from "zod";
+import { EventTemplateId } from "./phase-guide";
 import { EventKind, IsoDateTime, Uuid } from "./common";
 
 export const EVENT_STATUSES = ["draft", "published"] as const;
@@ -156,6 +157,16 @@ export const EventEdit = EventInfo.extend({
   settings: EventSettingsEdit,
 }).partial();
 export type EventEdit = z.infer<typeof EventEdit>;
+
+/** 模板只在创建时套用。重试同一操作须带回原编号。 */
+export const EventCreate = EventEdit.extend({
+  template_id: EventTemplateId.optional(),
+  request_id: Uuid.optional(),
+}).refine(
+  (input) => !!input.template_id === !!input.request_id,
+  "从模板创建时需同时提供模板和操作编号",
+);
+export type EventCreate = z.infer<typeof EventCreate>;
 
 /** 主办方看到的活动 */
 export const OwnedEvent = z.object({
