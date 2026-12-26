@@ -8,6 +8,13 @@
       "when": 1798180332479,
       "tag": "0000_nifty_moonstone",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1798222331761,
+      "tag": "0001_roster_admits",
+      "breakpoints": true
     }
   ]
 }
