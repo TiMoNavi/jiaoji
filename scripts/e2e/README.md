@@ -1,6 +1,6 @@
 # 整套联调
 
-页面拼装、14 个业务服务、网关和 worker 分进程接真实的 Postgres 和 Redis。经网关走注册、建场、报名、组队、附件、名单、统计、画像、交换联系方式、助手权限和注销等流程，最后停掉联系方式服务检查降级。具体以 [run.mjs](run.mjs) 为准。
+页面拼装、14 个业务服务、网关和 worker 分进程接真实的 Postgres 和 Redis。经网关走注册、建场、报名、组队、附件、名单、统计、画像、交换联系方式、助手权限和注销等流程，最后停掉联系方式服务检查降级。运行入口是 [run.mjs](run.mjs)，每一步请求和断言在 [scenario.mjs](scenario.mjs)。
 
 登录用 `mock-oidc.mjs`：不验密码的假登录服务，只监听回环地址，**不能用于任何对外的环境**。
 
@@ -10,9 +10,17 @@ E2E_DATABASE_URL=postgres://用户:密码@localhost:5432/jiaoji_e2e E2E_REDIS_UR
 
 请用专门的测试实例。先建好空的起始库，名字须含 `e2e`，Postgres 需有 citext 和 vector 扩展，Redis 也要使用独立测试库。脚本会跑迁移、建角色、设置 12 个服务测试账号并模拟注销，登录角色作用于整个实例。加 `E2E_SPLIT_DATABASES=1` 时还需要创建分库的权限，分别给各服务跑迁移。两次测试使用不同的起始库和 Redis 库。
 
-推荐使用 Linux 版 Node。脚本直接执行 `node_modules/.bin/tsx`、用正斜线匹配服务入口并按进程组退出，这些在原生 Windows 上不能直接照搬。还需确保 [ports](run.mjs) 里的端口空闲，不要停止别人正在用的进程。
+## Windows 和 Linux
 
-接前端手动看：加 `E2E_KEEP=1` 跑完不退出，另开终端
+使用项目要求的 Node 版本，安装完工作区依赖后直接运行 `pnpm db:check` 和 `pnpm e2e`。前者检查各服务的表结构和迁移是否一致，不连接数据库，缺少迁移时会生成文件并报错。后者需要提前设置上面的两个测试地址。在 PowerShell 里把地址设到当前进程的 `$env:E2E_DATABASE_URL` 和 `$env:E2E_REDIS_URL`，再运行同样的命令。不要把数据库口令写进脚本或命令历史。
+
+- 先确保 [端口](config.mjs) 空闲。若本机 14013 已占用，可将 `TEST_ONBOARDING_PORT` 设为另一个空闲端口。单库和分库都会把新端口同时传给进场资料服务、其他服务和网关。
+- 脚本用当前 Node 和工作区自己的 tsx 启动服务，无需额外的 `NODE_OPTIONS`。Windows 隐藏子进程窗口，退出时仅停止本轮启动的进程。Linux 仍按本轮创建的独立进程组停止。
+- 可以先跑 `node --test --test-concurrency=1 scripts/e2e/launch.test.mjs`。这组检查核对启动参数，并用不监听端口的 TypeScript 假进程验证路径和退出。它不连接数据库或 Redis。
+
+## 接前端手动看
+
+加 `E2E_KEEP=1`，跑完后保留服务并跳过最后的联系方式停机步骤。另开终端。
 
 ```bash
 API_ORIGIN=http://127.0.0.1:14200 pnpm --filter @jiaoji/web dev
