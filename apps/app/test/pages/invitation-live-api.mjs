@@ -1,7 +1,8 @@
 /** 只准备本机联调活动、审批并交叉核对入场结果。账号由页面正常登录注册。 */
+import { ports } from "../../../../scripts/e2e/ports.mjs";
 export const site = "http://127.0.0.1:14772";
-const gateway = "http://127.0.0.1:14200";
-export const mockLogin = "http://localhost:14400/oidc/auth";
+const gateway = `http://127.0.0.1:${ports.gateway}`;
+export const mockLogin = `http://localhost:${ports.oidc}/oidc/auth`;
 
 export class LiveFailure extends Error {}
 
@@ -11,7 +12,10 @@ export function check(condition, message) {
 
 export function checkOrigins() {
   check(process.env.E2E_ORIGIN === site, "请将 E2E_ORIGIN 设为本机联调前端的 14772 端口");
-  check(process.env.API_ORIGIN === gateway, "请将 API_ORIGIN 设为本机联调网关的 14200 端口");
+  check(
+    process.env.API_ORIGIN === gateway,
+    `请将 API_ORIGIN 设为本机联调网关的 ${ports.gateway} 端口`,
+  );
 }
 
 async function request(page, path, method, expected, data) {

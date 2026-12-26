@@ -13,6 +13,12 @@ function record(name, directory, script, env) {
 equal(startServices({ issuer: "test" }, record), "contact");
 equal(launches.size, 17);
 equal(ports.onboarding, 24113);
+if (process.argv.includes("move")) {
+  equal(ports.core, 19400);
+  equal(ports.activity, 19410);
+  equal(ports.gateway, 19600);
+  equal(ports.oidc, 19800);
+}
 equal(split, process.argv[2] === "split");
 
 for (const [name, { directory, script, env }] of launches) {

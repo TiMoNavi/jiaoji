@@ -11,6 +11,11 @@
 | B02 | 重新申请按本次时间排队，重复点不会多占名额。移出拦住再加入，放回时不带回原职责，活动一结束就停止新入场。 | [报名时间与权限](../../packages/policy/test/event.test.ts)、[审批与重试](../../services/signup/test/admission.test.ts)、[虚构的最后一席、放回和职责](../../apps/api/test/signup-admission.test.ts) |
 | U01 | 受邀者注册或登录后回原场，名单核验目标保留，批准后无需先做画像。没指定活动就看本人的活动。 | [回跳规则](../../packages/web-kit/test/invite-return.test.ts)、[两宽新老账号、审批和退出](../../apps/app/test/pages/invite-return.mjs)、[浏览器与本机网关联调](../../apps/app/test/pages/invitation-live.mjs) |
 | B03 | 直接、审批和仅名单能分别搭配直通或只填资料。冲突会被挡住，核验成功不代表已入场。重复申请不多占席位。 | [虚构名单](../../services/roster/test/fixtures/enrollment.ts)、[入口互斥](../../services/event/test/enrollment.test.ts)、[多实例确认](../../services/roster/test/claim-confirm.test.ts)、[五处页面](../../apps/app/test/pages/enrollment.mjs)、[旧库升级](../../scripts/e2e/enrollment-upgrade.test.mjs)、[真实网关](../../scripts/e2e/enrollment.mjs) |
+| B04 | 手机号、邮箱、学号加核验码、单学号、个人链接都能核验。只交学号时允许同一行有多个申请，现场核对后只批准一人。 | [同名不同账号](../../services/roster/test/student-applications.test.ts)、[两宽认领](../../apps/app/test/pages/manual-claims.mjs)、[五种方式](../../scripts/e2e/registration-roster.mjs) |
+| B05 | 主办方可设短文本、单选、多选，参加者能先存草稿。换题后旧答卷不能替代新答案。 | [题版与重试](../../services/roster/test/forms-versions.test.ts)、[保密](../../services/roster/test/forms-privacy.test.ts)、[批量核验](../../services/roster/test/registration-hold.test.ts)、[拦截漏答](../../services/signup/test/registration.test.ts)、[跨服务](../../scripts/e2e/registration-forms.mjs) |
+| B06 | 创建者分配管理员、工作人员、评委等职责。离开后再来要重新指派。 | [角色与重新入场](../../apps/api/test/event-roles.test.ts)、[指定评委](../../services/activity/test/contest-roles.test.ts)、[真实网关](../../scripts/e2e/registration-roles.mjs) |
+| B07 | 按六种模板带出默认板块，缺配置可补，没准备好的板块可关闭。 | [六套样例](../../services/activity/test/preset-samples.ts)、[组合和重复操作](../../services/activity/test/presets.test.ts)、[中断和恢复](../../services/event/test/preset-drafts.test.ts) |
+| B08 | 创建者能把自己的旧活动复制为新草稿，保留连接和题目，清掉旧场身份、凭证、内容与成绩。 | [复制样例](../../services/activity/test/copy-samples.ts)、[新编号与冲突](../../services/activity/test/copy-configuration.test.ts)、[跨服务并发重试](../../scripts/e2e/preset-drafts.mjs) |
 
 ## 怎么复查
 

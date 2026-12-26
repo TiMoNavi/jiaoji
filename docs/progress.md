@@ -6,6 +6,13 @@
 - 产品方上一轮答复原话（2026-12-26，经对话转达并在 Codex 提问中明确）：“停点 1 通过”。“不要任何年龄逻辑”。“AI测试用deepseek”。付费总上限为“总计最多 20 元人民币”。
 - 当前范围见 [KICKOFF](../KICKOFF.md) 第 6 节、[开发步骤](product/plan.md)和 [D74](design/10-decisions.md)。停点 1 已通过。2A 保持旧行为，2B 执行新行为。DeepSeek 验证用虚构资料，实际验证前仍按要求通过 Codex 提问。
 
+## 2026-12-27 · 报名、成员权限和六种活动草稿 B04–B08 · `codex/p2-admission-templates`
+
+- 名单核验 `codex/p2-roster-proof`、`codex/p2-manual-claims`。只给单个学号时先给不透露身份的回执，线下核对前不入场。2,000 条虚构名单，名单 71、契约 33、跨服务 15 项通过。浏览器先复现页面误给出「是本人」，修复后 `manual-claims.mjs` 用模拟接口在 390 和 1440 宽度各过 13 步，五种认领方式都覆盖。旧页测试 25、边界 10 项通过。
+- 报名题和入场 `codex/p2-registration-questions`、`codex/p2-form-storage`、`codex/p2-form-service`、`codex/p2-form-gate`、`codex/p2-registration-hold`、`codex/p2-setup-flow`。先看见缺实现和旧放行失败，再锁住提交版本。5,000 份模拟名额中 200 份提交最多查 5 次，300 人一次办理得到 240 通过、60 待审。Vitest 先后通过名单 141、报名 24、跨服务 165 项，三包类型检查、`pnpm db:check` 13 个服务通过。跨服务短时占用及超时处理见 D79。
+- 角色 `codex/p2-event-roles` 先红 4 项，契约、权限、报名、板块共 521 项通过，另过 127 项跨服务测试。模板和复制 `codex/p2-activity-presets`、`codex/p2-duplicate-activities`、`codex/p2-preset-drafts`，板块从 15 项失败到 18 项通过，再扩到 31 项，活动服务从 12 项失败到 327 项通过。`codex/p2-registration-e2e` 离线 9 项，进程内路由 217 项通过。迁移、权限、续建规则见 D79–D81。
+- 真实 PostgreSQL、Redis、独立服务 `pnpm e2e`。新库单库与分库各过 26 步（38.832、107.157 秒）。升级单库 47.022 秒通过，升级分库通过迁移、保留数据检查后本机拒绝绑定 14000 和 14010。先复现两项启动器失败，增加可选的 `E2E_PORT_BASE`，保留原默认端口，启动器 6/6 通过。用 19400 重跑升级，两种部署再各过 26 步（56.845、138.025 秒）。未改系统设置，未调用付费 AI。下一步串联现场板块、通知、活动主页和画像推荐。
+
 ## 2026-12-27 · B03 完成 #53 移植验证，U01 实际邀请链路 · `codex/p2-enrollment-matrix`
 
 - `cb1b5b8`。实际浏览器先复现登录中转页取消、过期请求覆盖新会话和快点报名无响应。旧会话两个测试都失败。现在只采纳最新请求，加载失败可重试，按钮能响应后才开放。登录验证等待模拟选择页，诊断只标注页面种类。`pnpm --filter @jiaoji/web-kit test` 59 通过。

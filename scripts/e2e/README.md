@@ -14,7 +14,7 @@ E2E_DATABASE_URL=postgres://用户:密码@localhost:5432/jiaoji_e2e E2E_REDIS_UR
 
 使用项目要求的 Node 版本，安装完工作区依赖后直接运行 `pnpm db:check` 和 `pnpm e2e`。前者检查各服务的表结构和迁移是否一致，不连接数据库，缺少迁移时会生成文件并报错。后者需要提前设置上面的两个测试地址。在 PowerShell 里把地址设到当前进程的 `$env:E2E_DATABASE_URL` 和 `$env:E2E_REDIS_URL`，再运行同样的命令。不要把数据库口令写进脚本或命令历史。
 
-- 先确保 [端口](config.mjs) 空闲。若本机 14013 已占用，可将 `TEST_ONBOARDING_PORT` 设为另一个空闲端口。单库和分库都会把新端口同时传给进场资料服务、其他服务和网关。
+- 先确保[端口](ports.mjs)空闲。如果本机的动态端口与联调重叠，可设 `E2E_PORT_BASE=19400`。服务按原编号间距整体平移，含网关（基准加 200）和模拟登录（加 400）。接前端时也把 `API_ORIGIN` 的端口改成新的网关端口，运行浏览器检查时两个终端用同一基准。若本机 14013 已占用，可将 `TEST_ONBOARDING_PORT` 设为另一个空闲端口。单库和分库都会把新端口同时传给进场资料服务、其他服务和网关。
 - 脚本用当前 Node 和工作区自己的 tsx 启动服务，无需额外的 `NODE_OPTIONS`。Windows 隐藏子进程窗口，退出时仅停止本轮启动的进程。Linux 仍按本轮创建的独立进程组停止。
 - 可以先跑 `node --test --test-concurrency=1 scripts/e2e/launch.test.mjs`。这组检查核对启动参数，并用不监听端口的 TypeScript 假进程验证路径和退出。它不连接数据库或 Redis。
 
