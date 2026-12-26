@@ -1,24 +1,26 @@
-# 交集（代号）
+# 交集
 
-线下活动里“找到该认识的人”的工具。
+交集是给 100–300 人线下活动的主办方和参加者用的软件。活动是主线，AI 用户画像和 AI 推荐是两个特色模块。
 
-- **办活动（底座）**：主办方创建活动、发邀请、审批报名、导入名单，按需要打开日程、签到、组队、项目看板、比赛、打卡和抽奖。
-- **画像（核心）**：AI 和参与者聊几分钟，写出一份别人一眼能看懂、可以分享的个人主页。
-- **找人（核心）**：说出此刻需要什么，AI 告诉你该认识谁、为什么。双方同意后交换联系方式。
+- **办活动**。从建场、邀请、报名和名单，到日程、签到、组队、项目看板、比赛、打卡、抽奖、广场和复盘。取得资格后先入场，需审批时等通过。
+- **我的画像**。活动里最主要的板块。AI 先请本人交资料，再聊几轮、交照片，主页边聊边成形。本人发布后可用于推荐、个人主页和同设计的分享长图，下一场沿用。
+- **推荐**。只对已发布画像的人开放。告诉你此刻谁能帮上忙、互补在哪，点头像或卡片看完整主页。对方的需要为私密时，只说他能帮你什么。
 
-**停点 1 评审 · 2026-12-26**　[试走五场活动](docs/product/README.md#怎么评审) · [十道选择题](docs/product/questions.md) · [开发与验收表](docs/product/plan.md) · [进度和检查结果](docs/progress.md)
+## 停点 1 修订 · 2026-12-26
 
-先在本地用浏览器打开 `docs/product/wireframes/index.html`，从黑客松开始。试走和评审用的是虚构示例，刷新会清空输入。评审稿没有改变产品功能。发现页、按时段推荐和站内提醒等仍是建议，待仓库主人确认。
+[产品定义与打开方法](docs/product/README.md#怎样试走) · [五场活动](docs/product/scenarios.md) · [20 对互补样例](docs/product/pairs.md) · [十项批复](docs/product/questions.md) · [开发与验收](docs/product/plan.md) · [进度和检查结果](docs/progress.md)
 
-现有应用能在本机用测试登录打开。尚未部署，真实登录、服务拆分后的真实 AI 对话和 200–300 人同时使用仍待验证。详见[全局与交接](docs/handoff.md)。
+本地用浏览器打开 `docs/product/wireframes/index.html`。先从活动首页点签到，再点推荐。发布示例画像后可看完整主页、下载 PNG、模拟未登录访客和跨场沿用。全部采用虚构资料，刷新后清空。停点 1 退修后仍等仓库主人复核，阶段 2 尚未开始。
+
+以上是目标体验。现有应用仍可能把无画像用户送去访谈，当前导出仍是 1280×720 简卡。修订只改方案和离线线框。真实登录、真实模型、整套容器启动和并发仍待验证。详见[全局与交接](docs/handoff.md)。
 
 ## 接手开工
 
 这个仓库由 Codex 连续运行推进，分四个阶段，前三个阶段做完各停一次，等仓库主人确认。任务写在 [KICKOFF.md](KICKOFF.md)，规则写在 [AGENTS.md](AGENTS.md)。
 
 1. 接受仓库主人的 GitHub 协作邀请，把仓库克隆下来。Windows 建议首次用 `git -c core.autocrlf=input clone <私有仓库地址>` 保留仓库换行，克隆后按 [AGENTS.md](AGENTS.md) 装好防误推钩子。
-2. 装好 Node 24、Docker 和 GitHub CLI，运行 `gh auth login` 登录自己的账号。Windows 上用 Git Bash 跑下面的命令。
-3. 运行 `sh infra/gen-env.sh`，再向仓库主人私下要一把 DeepSeek 密钥，填进 `infra/.env` 的 `DEEPSEEK_API_KEY=`。不要提交，也不要贴进 Codex 对话。没有密钥也能先开工，但真实的 AI 访谈、起草和找人都跑不了。
+2. 准备 Node 24 和 GitHub CLI。Docker 环境及安装方式由电脑主人决定，阶段 2 结束前须跑通本项目整套容器启动。运行 `gh auth login` 登录自己的账号。Windows 上用 Git Bash 跑下面的命令。
+3. 运行 `sh infra/gen-env.sh`，再向仓库主人私下要一把 DeepSeek 密钥，填进 `infra/.env` 的 `DEEPSEEK_API_KEY=`。不要提交，也不要贴进 Codex 对话。即使已经配置，也要等产品方给出花费上限，付费验证前通过 Codex 提问。
 4. 让 Codex 能连续跑。它默认不能联网，装依赖和推分支会卡住，按[官方说明](https://developers.openai.com/codex/agent-approvals-security)打开联网（`[sandbox_workspace_write]` 下的 `network_access = true`），并选好需要放行的操作由谁批准。
 5. 在仓库根目录启动 Codex，粘贴阶段 1 的目标。它停下后，把它的问题和合并请求发给仓库主人，拿到答复再粘下一条，`【】` 里换成答复原话。
 
