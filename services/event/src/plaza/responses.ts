@@ -6,7 +6,7 @@ import {
   type PostComments,
   type PostLike,
 } from "@jiaoji/schema";
-import { access, noContacts, post, recentCount } from "./access";
+import { access, lockPost, noContacts, post, recentCount } from "./access";
 import { eventPostComments, eventPostLikes } from "../db";
 import { and, asc, eq, sql } from "drizzle-orm";
 import { authorsOf } from "./presentation";
@@ -22,22 +22,24 @@ export async function like(
   const { db, clock } = runtime;
 
   await access(runtime, eventId, userId);
-  await post(runtime, eventId, postId);
-  const removed = await db
-    .delete(eventPostLikes)
-    .where(and(eq(eventPostLikes.postId, postId), eq(eventPostLikes.userId, userId)))
-    .returning({ postId: eventPostLikes.postId });
-  if (!removed.length) {
-    await db
-      .insert(eventPostLikes)
-      .values({ postId, userId, createdAt: clock() })
-      .onConflictDoNothing();
-  }
-  const [count] = await db
-    .select({ n: sql<number>`count(*)::int` })
-    .from(eventPostLikes)
-    .where(eq(eventPostLikes.postId, postId));
-  return { liked: !removed.length, like_count: count?.n ?? 0 };
+  return db.transaction(async (tx) => {
+    await lockPost(tx, eventId, postId);
+    const removed = await tx
+      .delete(eventPostLikes)
+      .where(and(eq(eventPostLikes.postId, postId), eq(eventPostLikes.userId, userId)))
+      .returning({ postId: eventPostLikes.postId });
+    if (!removed.length) {
+      await tx
+        .insert(eventPostLikes)
+        .values({ postId, userId, createdAt: clock() })
+        .onConflictDoNothing();
+    }
+    const [count] = await tx
+      .select({ n: sql<number>`count(*)::int` })
+      .from(eventPostLikes)
+      .where(eq(eventPostLikes.postId, postId));
+    return { liked: !removed.length, like_count: count?.n ?? 0 };
+  });
 }
 
 export async function comments(
@@ -56,6 +58,7 @@ export async function comments(
     .where(eq(eventPostComments.postId, postId))
     .orderBy(asc(eventPostComments.createdAt), asc(eventPostComments.id));
   const authors = await authorsOf(runtime, eventId, [...new Set(rows.map((row) => row.authorId))]);
+  await post(runtime, eventId, postId);
   return {
     items: rows.map((row) => ({
       id: row.id,
@@ -85,10 +88,13 @@ export async function addComment(
   if ((await recentCount(runtime, "comment", userId)) >= COMMENT_LIMIT) {
     throw new AppError("rate_limited", "评论得太频繁了，过一会儿再试");
   }
-  const [row] = await db
-    .insert(eventPostComments)
-    .values({ postId, authorId: userId, body: input.body, createdAt: clock() })
-    .returning();
+  const [row] = await db.transaction(async (tx) => {
+    await lockPost(tx, eventId, postId);
+    return tx
+      .insert(eventPostComments)
+      .values({ postId, authorId: userId, body: input.body, createdAt: clock() })
+      .returning();
+  });
   const authors = await authorsOf(runtime, eventId, [userId]);
   return {
     id: row!.id,
@@ -109,14 +115,16 @@ export async function deleteComment(
   const { db } = runtime;
 
   const { organizer } = await access(runtime, eventId, userId);
-  await post(runtime, eventId, postId);
-  const [row] = await db
-    .select()
-    .from(eventPostComments)
-    .where(and(eq(eventPostComments.id, commentId), eq(eventPostComments.postId, postId)));
-  if (!row) throw new AppError("not_found", "这条评论不存在");
-  if (!organizer && row.authorId !== userId) {
-    throw new AppError("forbidden", "只能删自己的评论");
-  }
-  await db.delete(eventPostComments).where(eq(eventPostComments.id, commentId));
+  await db.transaction(async (tx) => {
+    await lockPost(tx, eventId, postId);
+    const [row] = await tx
+      .select()
+      .from(eventPostComments)
+      .where(and(eq(eventPostComments.id, commentId), eq(eventPostComments.postId, postId)));
+    if (!row) throw new AppError("not_found", "这条评论不存在");
+    if (!organizer && row.authorId !== userId) {
+      throw new AppError("forbidden", "只能删自己的评论");
+    }
+    await tx.delete(eventPostComments).where(eq(eventPostComments.id, commentId));
+  });
 }

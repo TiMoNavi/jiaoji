@@ -71,6 +71,13 @@
       "when": 1798314301378,
       "tag": "0009_setup_drafts",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798315592544,
+      "tag": "0010_plaza_moderation",
+      "breakpoints": true
     }
   ]
 }

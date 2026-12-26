@@ -1,4 +1,6 @@
 import { createPlazaRuntime, type PlazaRuntime } from "./runtime";
+import { reportPost, report, reports, resolveReport } from "./moderation";
+import { notificationAvailable } from "./notifications";
 import { getPost, posts } from "./read";
 import { createPost, deletePost, pin, updatePost } from "./write";
 import { addComment, comments, deleteComment, like } from "./responses";
@@ -9,6 +11,11 @@ import type { EventSignups } from "../service";
 
 function expose(runtime: PlazaRuntime) {
   return {
+    reportPost: reportPost.bind(null, runtime),
+    report: report.bind(null, runtime),
+    reports: reports.bind(null, runtime),
+    resolveReport: resolveReport.bind(null, runtime),
+    notificationAvailable: notificationAvailable.bind(null, runtime),
     posts: posts.bind(null, runtime),
     getPost: getPost.bind(null, runtime),
     createPost: createPost.bind(null, runtime),
