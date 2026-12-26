@@ -12,7 +12,6 @@ export type Account = {
   id: string;
   handle: string;
   display_name: string;
-  age_band: "under14" | "14to17" | "adult" | "unknown";
   status: string;
 };
 

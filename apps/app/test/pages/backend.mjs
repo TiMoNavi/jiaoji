@@ -4,7 +4,7 @@ import { once } from "node:events";
 import { examples, invite, date } from "./fixtures.mjs";
 import assert from "node:assert/strict";
 
-export const origin = "http://127.0.0.1:14772";
+export const origin = `http://127.0.0.1:${process.env.PAGE_TEST_PORT ?? "14772"}`;
 
 const unavailable = { error: { code: "not_found", message: "没有这条示例记录" } };
 

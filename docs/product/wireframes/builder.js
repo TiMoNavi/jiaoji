@@ -86,14 +86,12 @@
     const check = interestMode() ? "只核对姓名、介绍、兴趣和自选话题。没有填写技能或作品。" :
       "姓名、介绍、能提供的帮助和合作方式由你发布。";
     return row("逐项核对",check,"素材与访谈原文留在草稿里。") +
-      choice("cvAccount","试走 · 模拟账号年龄状态",["已确认成年","年龄未知","未满 18 岁"]) +
-      (data.age!=="已确认成年" ? note("当前仅限场内。年龄未知的场外分享办法等产品方确认。") : "") +
-      toggle("cvPublic","允许未登录访客打开公开主页（仅已确认成年生效）") +
+      toggle("cvPublic","本次发布允许未登录访客打开公开主页",false) +
       (data.publicPage && data.detail && !data.short ? toggle("cvPublicWork","作品与本人分工也对访客公开") : "") +
       (data.publicPage && data.photo ? toggle("cvPublicPhoto","示例照片也对访客公开",false) : "") +
-      (data.publicPage && data.age==="已确认成年" ? note("访客和长图共用公开范围。取消公开后，示例分享和长图入口收起。") : "") +
+      note(data.publicPage ? "访客和长图共用公开范围。下次发布需要重新选择。" : "本次发布后仅限场内。原有公开链接也会失效。") +
       toggle("cvAllowMatch","允许其他参加者在推荐里看到我的已发布画像") +
-      note("本场需要另外保存。发布不代表公开联系方式。授权范围还受账号年龄和活动权限限制。") +
+      note("本场需要另外保存。发布不代表公开联系方式。展示内容取决于你的授权和活动权限。") +
       choice("cvReadAs","发布前预览",["同场成员","未登录访客"]);
   }
 
@@ -152,6 +150,7 @@
     const result = snapshot();
     if (state.person.step!=="proof") return address("start",via);
     state.person.live = Object.freeze(result);
+    state.person.draft.cvPublic = false;
     state.person.from = state.scene;
     state.person.step = "";
     state.person.offered = result.allowMatch;

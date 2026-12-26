@@ -5,17 +5,17 @@ import { ProfilePaper } from "@jiaoji/web-kit/profile/profile-paper";
 import "./profile.css";
 import { api, errorText } from "@jiaoji/api-client";
 import { MatchConsentBox, useMatchConsent } from "./match-consent";
-import type { DraftView } from "./use-draft";
+import type { DraftView, PublishedDraft, useProfilePublisher } from "./use-draft";
 
 type PanelProps = {
   view: DraftView;
-  onPublished: (next: DraftView) => void;
+  publisher: ReturnType<typeof useProfilePublisher>;
+  onPublished: (next: PublishedDraft) => void;
   /** 在侧栏里确认、去掉待确认的内容后，把新草稿交回去 */ onChange?: (next: DraftView) => void;
 };
 type PanelState = ReturnType<typeof usePanel>;
 
-function usePanel({ view, onPublished }: PanelProps) {
-  const [busy, setBusy] = useState(false);
+function usePanel({ view, publisher, onPublished }: PanelProps) {
   const [error, setError] = useState("");
   const [reviewing, setReviewing] = useState(false);
   const current = view.stages.findIndex((s) => s.id === view.stage);
@@ -23,21 +23,16 @@ function usePanel({ view, onPublished }: PanelProps) {
   const consent = useMatchConsent(Boolean(view.published_no));
 
   const publish = async () => {
-    setBusy(true);
     setError("");
     try {
-      // 先存“允许用于推荐”的选择，再发布；存不了也不挡发布，只是这次不会被推荐
-      await consent.save(consent.on).catch(() => {});
-      onPublished(await api<DraftView>("/me/profile/publish", "POST", {}));
+      onPublished(await publisher.publish(() => consent.save(consent.on)));
     } catch (failure) {
       setError(errorText(failure));
-    } finally {
-      setBusy(false);
     }
   };
   return {
     view,
-    busy,
+    publisher,
     error,
     setError,
     reviewing,
@@ -136,21 +131,39 @@ function Progress({
   );
 }
 
+export function PublicPageConsent({ publisher }: Pick<PanelProps, "publisher">) {
+  return (
+    <label className="pp-consent">
+      <input
+        type="checkbox"
+        checked={publisher.publicPage}
+        disabled={publisher.busy}
+        onChange={(event) => publisher.setPublicPage(event.target.checked)}
+      />
+      <span>
+        本次发布允许未登录访客打开主页
+        <small>只展示公开内容。不勾选会关闭原有公开链接。</small>
+      </span>
+    </label>
+  );
+}
+
 function PrivacyNote() {
   return (
     <details className="pp-privacy-note">
       <summary>画像和联系方式的可见范围</summary>
       <ul>
-        <li>已发布的画像按公开主页权限展示，未发布的修改只在你的草稿中。</li>
+        <li>同场成员按你设置的可见范围查看发布版，未发布的修改只在你的草稿中。</li>
         <li>联系方式按你单独设置的权限展示，不会用于 AI 找人。</li>
-        <li>上方开关控制同场成员能否通过 AI 找到你，关闭后会立即停止推荐。</li>
+        <li>推荐授权单独设置。关闭后，同场成员无法通过 AI 找到你。</li>
       </ul>
     </details>
   );
 }
 
 function Publication({ panel }: { panel: PanelState }) {
-  const { view, busy, error, setError, missing, consent, publish } = panel;
+  const { view, publisher, error, setError, missing, consent, publish } = panel;
+  const { busy } = publisher;
   return (
     <footer className="pp-foot">
       <Readiness view={view} missing={missing.map((m) => m.label)} />
@@ -170,6 +183,7 @@ function Publication({ panel }: { panel: PanelState }) {
             void consent.save(value).catch((failure) => setError(errorText(failure)));
         }}
       />
+      <PublicPageConsent publisher={publisher} />
       <PrivacyNote />
       <button type="button" className="tp-primary" disabled={busy} onClick={publish}>
         {view.published_no ? "更新已发布的画像" : "发布我的画像"}

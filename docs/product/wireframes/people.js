@@ -111,9 +111,9 @@
       detail: value("cvDetail",hasMaterial ? person.detail : "").trim(),
       how: value("cvHow",person.how).trim(), ask: value("cvKeepTopic",true) ? person.ask : "",
       photo: value("cvPhoto","先不放照片") === "使用示例照片",
-      placement: value("cvPlacement","关于我"), age:value("cvAccount","已确认成年"),
+      placement: value("cvPlacement","关于我"),
       publicWork: value("cvPublicWork",true), publicPhoto: value("cvPublicPhoto",false),
-      publicPage: value("cvPublic",true), allowMatch:value("cvAllowMatch",true),
+      publicPage: value("cvPublic",false), allowMatch:value("cvAllowMatch",true),
       short: value("cvShape","完整") === "精简"
     };
     if (state.scene==="P" && value("cvKind")==="只写兴趣") {
@@ -125,7 +125,7 @@
   }
 
   function forReader(page, visitor = false, short = false) {
-    if (!page || (visitor && (!page.publicPage || page.age!=="已确认成年"))) return null;
+    if (!page || (visitor && !page.publicPage)) return null;
     const profile = { ...page };
     if (visitor) {
       profile.photo = page.publicPhoto && page.photo;

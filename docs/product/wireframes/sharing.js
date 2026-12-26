@@ -29,7 +29,7 @@
     const saved = state.answers.savedNeed;
     const local = saved ? escapeValue(saved.text)+" · "+saved.scope : "这场还没有保存需要";
     const links = forReader(profile,true) ? jump("poster","导出图片") + jump("share","分享链接") :
-      note("当前仅限场内。只有已确认成年并允许公开的账号可分享给场外。");
+      note("当前仅限场内。允许未登录访客打开主页后，才能分享链接或导出公开版长图。");
     const far = state.scene==="H" ? "C" : "H";
     const another = ["C","H"].includes(state.scene) ?
       `<a class="button" href="#${far}/${app.sessions[far].hub}/home">换到${stories[far].name}，沿用这份画像 ↗</a>` : "";
@@ -118,6 +118,7 @@
       refresh();
     } else if (button.dataset.profile==="withdraw") {
       state.person.live = null;
+      state.person.draft.cvPublic = false;
       state.person.offered = false;
       state.answers.sent = state.answers.responded = false;
       state.person.step = "";

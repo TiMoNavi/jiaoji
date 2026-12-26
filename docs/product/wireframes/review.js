@@ -19,9 +19,9 @@
     const items = decisions.map(([subject,answer,target],index) =>
       `<li><b>${index+1} ${subject}</b><p>${answer}</p><a href="${target}">看相关操作 ↗</a></li>`).join("");
     return `<section class="survey">
-      <div class="meta">停点 1 · 修订稿 / 等待复核</div>
+      <div class="meta">停点 1 · 已通过</div>
       <h1 tabindex="-1">从海报开始，看五个阶段怎么变</h1>
-      <p>这次只改线框和方案。主线是建议，可以跳过，做完画像才打开推荐。</p>
+      <p>这里用虚构人物演示活动流程。主线是建议，可以跳过，发布画像后才能打开推荐。</p>
       ${app.directHubs()}
       <div class="stack review-steps">
         <a class="box" href="#H/6/stage/team"><strong>01 试试黑客松组队</strong>看主线、两个大入口、八个小入口、通知和环节。点阶段名切到开发、路演、回顾，再切其他活动。</a>
@@ -29,11 +29,10 @@
         <a class="box" href="#H/6/discover"><strong>03 带着推荐入口做画像</strong>交资料、聊两轮、选照片、本人确认发布。回到原入口后，点卡片或头像看完整说明书。</a>
         <a class="box" href="#pairs"><strong>04 查看二十对样例</strong>分清双向互补、单向帮助、共同兴趣和不应推荐的人。</a>
       </div>
-      <h2>还在等产品方决定</h2>
-      <p>年龄未知的主页仍只在场内可见。可以继续限制，或首次公开时由本人勾选已满 18 岁，或先在账号资料中确认年龄段。第二种最简便，但只能靠本人如实填写。</p>
-      <p>付费 AI 测试等产品方定上限。这里的对话、推荐和分享链接均为本地演示。</p>
+      <h2>公开范围</h2>
+      <p>本人决定是否向访客开放主页。访客和导出长图只显示允许公开的内容，联系方式单独设置。<a href="#manual/closed">查看未公开时的提示 ↗</a></p>
+      <p>这里的对话、推荐和分享链接均为本地演示。</p>
       <h2>已收到的十项批复</h2><ol class="decisions">${items}</ol>
-      <div class="box">如认可修订，请由仓库主人在原合并请求或通过对话明确回复“停点 1 通过”。这份线框不会自动提交答复。</div>
       <div class="actions"><a href="#home">返回五个场景</a><a class="button primary" href="#H/6">从活动首页开始</a></div>
       </section>`;
   }

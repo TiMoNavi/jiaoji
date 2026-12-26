@@ -1,11 +1,6 @@
 import type { ContactAudience, ContactChannel } from "@jiaoji/schema";
 import { useState } from "react";
-import {
-  AUDIENCE_NAME,
-  AUDIENCE_ORDER,
-  CONTACT_KIND_NAME,
-  contactsApi,
-} from "@jiaoji/web-kit/lib/me";
+import { CONTACT_AUDIENCE_OPTIONS, CONTACT_KIND_NAME, contactsApi } from "@jiaoji/web-kit/lib/me";
 import { errorText } from "@jiaoji/api-client";
 import { Button } from "@jiaoji/web-kit/components/aui/button-clean";
 import { Select } from "@jiaoji/web-kit/components/aui/select-clean";
@@ -16,16 +11,13 @@ import { AddContact } from "./add-contact";
 type ContactsProps = {
   items: ContactChannel[];
   loading: boolean;
-  minor: boolean;
   onChange: (items: ContactChannel[]) => void;
 };
 type ContactList = ReturnType<typeof useContactList>;
 
-function useContactList({ items, loading, minor, onChange }: ContactsProps) {
+function useContactList({ items, loading, onChange }: ContactsProps) {
   const [adding, setAdding] = useState(false);
   const [error, setError] = useState("");
-  const audiences = AUDIENCE_ORDER.filter((a) => !(minor && a === "public"));
-  const options = audiences.map((a) => ({ value: a, label: `${AUDIENCE_NAME[a]}可见` }));
 
   async function remove(item: ContactChannel) {
     setError("");
@@ -50,8 +42,6 @@ function useContactList({ items, loading, minor, onChange }: ContactsProps) {
     adding,
     setAdding,
     error,
-    audiences,
-    options,
     remove,
     setAudience,
     items,
@@ -61,7 +51,7 @@ function useContactList({ items, loading, minor, onChange }: ContactsProps) {
 }
 
 function ContactRow({ item, list }: { item: ContactChannel; list: ContactList }) {
-  const { options, setAudience, remove } = list;
+  const { setAudience, remove } = list;
   return (
     <li className="mp-row">
       <span className="mp-kind" data-kind={item.kind} aria-hidden="true">
@@ -80,7 +70,7 @@ function ContactRow({ item, list }: { item: ContactChannel; list: ContactList })
           aria-label="谁能看到"
           size="sm"
           value={item.audience}
-          options={options}
+          options={CONTACT_AUDIENCE_OPTIONS}
           onChange={(v) => void setAudience(item, v as ContactAudience)}
         />
         <Button size="sm" variant="ghost" onClick={() => void remove(item)}>
@@ -114,7 +104,7 @@ function ContactRows({ list }: { list: ContactList }) {
 
 export function ContactsTab(props: ContactsProps) {
   const list = useContactList(props);
-  const { adding, items, setAdding, error, audiences, onChange } = list;
+  const { adding, items, setAdding, error, onChange } = list;
   return (
     <section className="mp-page">
       <header className="mp-head mp-head-row">
@@ -131,7 +121,6 @@ export function ContactsTab(props: ContactsProps) {
       )}
       {adding && (
         <AddContact
-          audiences={audiences}
           onCancel={() => setAdding(false)}
           onAdded={(saved) => {
             onChange([...items, saved]);

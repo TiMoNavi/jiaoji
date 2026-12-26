@@ -17,7 +17,10 @@ type HeroProps = {
 function useSharing(home: MyHome) {
   const [origin, setOrigin] = useState("");
   useEffect(() => setOrigin(window.location.origin), []);
-  const shareUrl = home.share_path && origin ? `${origin}${home.share_path}` : "";
+  const shareUrl =
+    home.public_page && home.profile_published_at && home.share_path && origin
+      ? `${origin}${home.share_path}`
+      : "";
   const canShare = typeof navigator !== "undefined" && "share" in navigator;
   const [copied, setCopied] = useState(false);
   async function copy() {
@@ -42,7 +45,12 @@ function ProfileSummary({ home, role, tags }: Pick<HeroProps, "home" | "role" | 
         </Badge>
       </h1>
       <p className="mp-role">{role || "在画像对话里写一句自我介绍"}</p>
-      {home.handle && <p className="mp-handle">交集主页 · /p/{home.handle}</p>}
+      {home.public_page && home.profile_published_at && home.share_path && (
+        <p className="mp-handle">公开主页 · {home.share_path}</p>
+      )}
+      {home.profile_published_at && !home.public_page && (
+        <p className="mp-handle">主页未对场外访客公开</p>
+      )}
       {tags.length > 0 && (
         <p className="mp-tags">
           {tags.slice(0, 5).map((tag) => (

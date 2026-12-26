@@ -3,7 +3,7 @@
 {
   const app = globalThis.wireframe;
   const { escapeValue, manualSnapshot } = app;
-  const sample = "../../../apps/web/public/avatars/avatar-1.jpg";
+  const sample = "../../../apps/app/public/avatars/avatar-1.jpg";
 
   function prune(root,selector) {
     root.querySelectorAll(selector).forEach(node=>node.remove());

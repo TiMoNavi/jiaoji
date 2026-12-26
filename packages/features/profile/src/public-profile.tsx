@@ -50,7 +50,9 @@ export function PublicProfileView({ id }: { id: string }) {
             {home?.display_name ??
               (source.page.status === "ready" && source.page.profile.owner.displayName)}{" "}
           </strong>
-          {home && url && <CopyButton value={url} label="复制链接" />}
+          {home?.public_page && source.page.status === "ready" && url && (
+            <CopyButton value={url} label="复制链接" />
+          )}
           <a href={home?.is_owner ? "/chat" : "/start"}>
             {home?.is_owner ? "编辑我的画像" : "制作我的画像"}
           </a>

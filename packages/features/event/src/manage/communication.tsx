@@ -120,7 +120,7 @@ export function Visibility(props: EventEditorProps) {
           </button>
         ))}
       </div>
-      <p className="ap-hint">名单里只有昵称，没有联系方式。未成年的参加者只对本场成员显示。</p>
+      <p className="ap-hint">名单里只有昵称，没有联系方式。</p>
       {error && (
         <p role="alert" className="ev-error">
           {error}

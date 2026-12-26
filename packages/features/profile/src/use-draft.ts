@@ -36,6 +36,37 @@ export type DraftView = {
   published_no: number | null;
 };
 
+export type PublishedDraft = DraftView & {
+  public_page: boolean;
+  public_profile: ProfileData | null;
+};
+
+export async function publishProfile(publicPage: boolean) {
+  const next = await api<PublishedDraft>("/me/profile/publish", "POST", {
+    public_page: publicPage,
+  });
+  if (publicPage && next.public_page === true) return next;
+  return { ...next, public_page: false, public_profile: null };
+}
+
+/** 对话和草稿侧栏发布的是同一版。公开授权只用于这一次提交。 */
+export function useProfilePublisher() {
+  const [publicPage, setPublicPage] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  async function publish(beforePublish?: () => Promise<void>) {
+    setBusy(true);
+    try {
+      await beforePublish?.();
+      return await publishProfile(publicPage);
+    } finally {
+      setPublicPage(false);
+      setBusy(false);
+    }
+  }
+  return { publicPage, setPublicPage, busy, publish };
+}
+
 /**
  * 读画像草稿。画像服务没开（接口 404）时返回 null，调用方退回旧的面板。
  * AI 每写一次、本人每点一下卡片都会 refresh；同一时间只留一次请求，后到的覆盖先到的。

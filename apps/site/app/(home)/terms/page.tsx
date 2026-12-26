@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { REGISTRATION_VERSIONS } from "@jiaoji/schema";
 import "../policy.css";
 
 export const metadata: Metadata = { title: "服务条款 · 交集" };
@@ -11,11 +12,9 @@ function ServiceRules() {
         交集为活动参与者和组织者提供账号、个人协作画像、活动互动、队友发现与推荐等功能。部分功能可能使用人工智能协助整理用户提供的资料或生成推荐内容。功能以页面实际开放情况为准，测试期间不保证持续可用、内容完全准确或适用于特定用途。
       </p>
 
-      <h2>二、账号与参与资格</h2>
+      <h2>二、账号管理</h2>
       <p>
-        你应提供真实、合法且由你控制的登录凭据，并妥善保管账号。未满 14 周岁者不得注册或使用服务。14
-        至 17
-        周岁用户须在监护人知情并同意的情况下使用，且其个人资料和可见范围会受到额外限制。我们发现不符合条件的账号时，可以限制或停止相关账号的使用。
+        你应提供真实、合法且由你控制的登录凭据，并妥善保管账号。我们发现不符合上述要求的账号时，可以限制或停止相关账号的使用。
       </p>
 
       <h2>三、使用规范</h2>
@@ -59,7 +58,7 @@ export default function TermsPage() {
       <article className="policy-document">
         <h1>交集服务条款</h1>
         <p className="policy-meta">
-          测试阶段版本 terms-2026-12-15-test-1 · 更新日期：2026 年 12 月 15 日
+          测试阶段版本 {REGISTRATION_VERSIONS.terms} · 更新日期：2026 年 12 月 27 日
         </p>
         <p className="policy-note">
           交集目前处于功能测试阶段。使用服务即表示你已阅读并接受本条款及

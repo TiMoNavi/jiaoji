@@ -56,7 +56,11 @@ function ProfileSettings({ home, onEdit }: AccountProps) {
           <small>30 天内只能改一次</small>
         </span>
         <span className="mp-control">
-          <span className="mp-value">{home.share_path ?? "—"}</span>
+          <span className="mp-value">
+            {home.public_page && home.profile_published_at && home.share_path
+              ? home.share_path
+              : "未公开"}
+          </span>
           <Button size="sm" variant="secondary" onClick={onEdit}>
             修改
           </Button>
@@ -67,12 +71,6 @@ function ProfileSettings({ home, onEdit }: AccountProps) {
 }
 
 function LoginDetails({ home }: Pick<AccountProps, "home">) {
-  const band =
-    home.age_band === "adult"
-      ? "成年用户"
-      : home.age_band === "14to17"
-        ? "14–17 周岁，主页和联系方式只对同一场活动的人开放"
-        : "未知";
   return (
     <section className="mp-card">
       <div className="mp-row">
@@ -84,12 +82,6 @@ function LoginDetails({ home }: Pick<AccountProps, "home">) {
             ? home.providers.map((p) => PROVIDER_NAME[p] ?? p).join("、")
             : "—"}
         </span>
-      </div>
-      <div className="mp-row">
-        <span className="mp-label">
-          <b>年龄段</b>
-        </span>
-        <span className="mp-value">{band}</span>
       </div>
       <div className="mp-row">
         <span className="mp-label">

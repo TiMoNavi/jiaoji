@@ -7,7 +7,7 @@ import { Published } from "@jiaoji/feature-profile/published";
 import { Shell } from "@jiaoji/web-kit/components/flow/shell";
 import { hideContacts } from "@jiaoji/web-kit/components/flow/store";
 import { Say, Thread, type Item } from "./thread";
-import { ProfilePanel } from "@jiaoji/feature-profile/panel";
+import { ProfilePanel, PublicPageConsent } from "@jiaoji/feature-profile/panel";
 import { useInterview, type Interview } from "./use-interview";
 
 const STARTERS = [
@@ -17,9 +17,14 @@ const STARTERS = [
   "写过一篇很多人收藏的教程",
 ];
 
-function preview({ draft, published }: Interview) {
+function preview({ draft, publisher, published }: Interview) {
   return draft.view ? (
-    <ProfilePanel view={draft.view} onPublished={published} onChange={draft.apply} />
+    <ProfilePanel
+      view={draft.view}
+      publisher={publisher}
+      onPublished={published}
+      onChange={draft.apply}
+    />
   ) : (
     <div className="paper-state">
       {draft.failed ? (
@@ -68,18 +73,22 @@ function suggestedReplies({ spoken, thread }: Interview) {
     : undefined;
 }
 
-function publishButton({ spoken, publish, hasPublished }: Interview) {
+function publishButton({ spoken, publisher, publish, hasPublished }: Interview) {
   return (
     spoken >= 3 && (
-      <motion.button
-        type="button"
-        className="tp-primary tp-publish"
-        initial={{ opacity: 0, scale: 0.9 }}
-        animate={{ opacity: 1, scale: 1 }}
-        onClick={() => void publish()}
-      >
-        {hasPublished ? "已发布 · 更新我的画像" : "看过了，发布我的画像"}
-      </motion.button>
+      <div className="pp-quick-publish">
+        <PublicPageConsent publisher={publisher} />
+        <motion.button
+          type="button"
+          disabled={publisher.busy}
+          className="tp-primary tp-publish"
+          initial={{ opacity: 0, scale: 0.9 }}
+          animate={{ opacity: 1, scale: 1 }}
+          onClick={() => void publish()}
+        >
+          {hasPublished ? "已发布 · 更新我的画像" : "看过了，发布我的画像"}
+        </motion.button>
+      </div>
     )
   );
 }
@@ -103,14 +112,14 @@ function interviewThread(interview: Interview) {
   );
 }
 
-function sharePreview({ share, mine, account, setShare, setViewing, router }: Interview) {
+function sharePreview({ share, mine, setShare, setViewing, router }: Interview) {
   return (
     <AnimatePresence>
       {share && (
         <Published
           data={mine}
-          handle={account?.handle}
-          onClose={() => setShare(false)}
+          publicProfile={share.public_profile}
+          onClose={() => setShare(null)}
           onView={() => setViewing(true)}
           onFind={() => router.push("/find")}
         />

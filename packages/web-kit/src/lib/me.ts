@@ -12,8 +12,11 @@ export const AUDIENCE_NAME: Record<ContactAudience, string> = {
   connected: "互相同意交换后",
   owner: "只有我",
 };
-/** 未成年人不能选“所有人” */
 export const AUDIENCE_ORDER: ContactAudience[] = ["owner", "connected", "event", "public"];
+export const CONTACT_AUDIENCE_OPTIONS = AUDIENCE_ORDER.map((value) => ({
+  value,
+  label: `${AUDIENCE_NAME[value]}可见`,
+}));
 
 export function useMyHome() {
   const [home, setHome] = useState<MyHome | null>(null);

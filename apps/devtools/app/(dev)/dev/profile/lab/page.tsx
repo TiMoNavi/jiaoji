@@ -46,7 +46,7 @@ function labPreviewData(state: LabState, template?: string, view?: string) {
   const { profile, skipped, counts } = labDraftToProfile(state, { lens });
   const asVisitor = view === "anyone";
   const shown = asVisitor
-    ? filterProfile(profile, { kind: "anyone" }, { ownerAgeBand: "adult", sharedEvent: false })
+    ? filterProfile(profile, { kind: "anyone" }, { sharedEvent: false })
     : profile;
   const issues = checkComposition(shown);
   const tpl = template === "manual" || template === "card" ? (template as TemplateId) : undefined;
