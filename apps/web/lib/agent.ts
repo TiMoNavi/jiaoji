@@ -9,9 +9,8 @@ import { sendTurn, readEvents } from "@jiaoji/api-client";
  * 服务端有完整历史，但还没有读历史的接口，所以界面上的记录以本机为准。
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { isPeopleDirective } from "@/src/modules/people/directive-view";
+import { applyThreadEvent } from "./thread-events";
 import type { PeopleDirective } from "@/src/modules/people/directive-view";
-import { isProfileDirective } from "@/src/modules/profile/directives";
 import type { ProfileDirective } from "@/src/modules/profile/directives";
 import { OPEN_EVENT, recordThread } from "./threads";
 
@@ -84,15 +83,7 @@ function settle(entries: Entry[]): Entry[] {
 
 const storageKey = (module: AgentModule, scope: string) => `jiaoji-agent:${module}:${scope}`;
 
-/**
- * scope 是账号 ID，没读到账号前传 null，这时什么都不做。
- * 刚打开页面时先用本机存的那段对话；没有就新开一段。
- */
-export function useAgentThread(
-  module: AgentModule,
-  scope: string | null,
-  options: Options = {},
-): AgentThread {
+function useThreadState(options: Options) {
   const [state, setState] = useState<Saved>({ conversationId: "", entries: [], round: 0 });
   const [busy, setBusy] = useState(false);
   const counter = useRef(0);
@@ -100,20 +91,39 @@ export function useAgentThread(
   const opts = useRef(options);
   opts.current = options;
   live.current = state;
+  const patch = useCallback((change: (entries: Entry[]) => Entry[], round?: number) => {
+    setState((current) => ({
+      ...current,
+      entries: change(current.entries),
+      round: round ?? current.round,
+    }));
+  }, []);
+  return { state, setState, busy, setBusy, counter, live, opts, patch };
+}
 
+type ThreadState = ReturnType<typeof useThreadState>;
+function readSavedThread(module: AgentModule, scope: string): Saved {
+  let saved: Saved | null = null;
+  try {
+    saved = JSON.parse(localStorage.getItem(storageKey(module, scope)) ?? "null");
+  } catch {
+    saved = null;
+  }
+  return saved?.conversationId
+    ? { ...saved, entries: settle(saved.entries) }
+    : { conversationId: crypto.randomUUID(), entries: [], round: 0 };
+}
+
+function useThreadHistory(
+  module: AgentModule,
+  scope: string | null,
+  { counter, setState, state, busy }: ThreadState,
+) {
   // 打开页面时先用本机存的那段对话；没有就新开一段。侧栏从历史里换了一段时也走这里
   useEffect(() => {
     if (!scope) return;
     const load = () => {
-      let saved: Saved | null = null;
-      try {
-        saved = JSON.parse(localStorage.getItem(storageKey(module, scope)) ?? "null");
-      } catch {
-        saved = null;
-      }
-      const next = saved?.conversationId
-        ? { ...saved, entries: settle(saved.entries) }
-        : { conversationId: crypto.randomUUID(), entries: [], round: 0 };
+      const next = readSavedThread(module, scope);
       counter.current = next.entries.reduce((max, entry) => Math.max(max, entry.id), 0);
       setState(next);
     };
@@ -124,7 +134,7 @@ export function useAgentThread(
     };
     window.addEventListener(OPEN_EVENT, onOpen);
     return () => window.removeEventListener(OPEN_EVENT, onOpen);
-  }, [module, scope]);
+  }, [module, scope, counter, setState]);
 
   // 每次说完一轮存一下（正在流的时候不存，免得存半句）
   useEffect(() => {
@@ -136,16 +146,40 @@ export function useAgentThread(
       // 存不下（无痕模式）也不影响聊天
     }
   }, [module, scope, state, busy]);
+}
 
-  const patch = useCallback((change: (entries: Entry[]) => Entry[], round?: number) => {
-    setState((current) => ({
-      ...current,
-      entries: change(current.entries),
-      round: round ?? current.round,
-    }));
-  }, []);
+async function receiveTurn(
+  module: AgentModule,
+  conversationId: string,
+  message: string,
+  next: number,
+  { patch, counter, opts }: Pick<ThreadState, "patch" | "counter" | "opts">,
+) {
+  const fail = (reason: string) =>
+    patch((entries) => [...entries, { id: ++counter.current, kind: "error", text: reason }]);
+  try {
+    const response = await sendTurn(conversationId, message, module);
+    if (response.status === 401) {
+      opts.current.onUnauthorized?.();
+      return fail("登录已经过期了，重新登录一下就能接着聊");
+    }
+    if (!response.ok || !response.body) {
+      const body = await response.json().catch(() => null);
+      return fail(body?.error?.message ?? "AI 暂时连不上，稍后再试");
+    }
 
-  const send = useCallback(
+    await readEvents(response.body, (type, data) =>
+      applyThreadEvent({ patch, counter, opts }, type, data, next),
+    );
+  } catch {
+    fail("网络断了，稍后再发一次");
+  }
+}
+function useSendTurn(
+  module: AgentModule,
+  { live, busy, setBusy, patch, counter, opts }: ThreadState,
+) {
+  return useCallback(
     async (text: string, { silent = false }: { silent?: boolean } = {}) => {
       const message = text.trim();
       const { conversationId, round } = live.current;
@@ -158,139 +192,40 @@ export function useAgentThread(
         next,
       );
 
-      const fail = (reason: string) =>
-        patch((entries) => [...entries, { id: ++counter.current, kind: "error", text: reason }]);
       try {
-        const response = await sendTurn(conversationId, message, module);
-        if (response.status === 401) {
-          opts.current.onUnauthorized?.();
-          return fail("登录已经过期了，重新登录一下就能接着聊");
-        }
-        if (!response.ok || !response.body) {
-          const body = await response.json().catch(() => null);
-          return fail(body?.error?.message ?? "AI 暂时连不上，稍后再试");
-        }
-
-        await readEvents(response.body, (type, data) => handle(type, data, next));
-      } catch {
-        fail("网络断了，稍后再发一次");
+        await receiveTurn(module, conversationId, message, next, { patch, counter, opts });
       } finally {
         patch(settle);
         setBusy(false);
       }
     },
-    [busy, module, patch],
+    [busy, module, patch, counter, opts, setBusy, live],
   );
+}
 
-  function handle(type: string, data: Record<string, unknown>, round: number) {
-    if (type === "message.delta") {
-      const messageId = String(data.message_id);
-      const delta = String(data.delta ?? "");
-      // 第一段文字到了才建这条，这样它排在前面的工具卡片后面
-      patch((entries) => {
-        const at = entries.findIndex(
-          (entry) => entry.kind === "ai" && entry.messageId === messageId,
-        );
-        if (at === -1)
-          return [...entries, { id: ++counter.current, kind: "ai", messageId, text: delta }];
-        return entries.map((entry, i) =>
-          i === at && entry.kind === "ai" ? { ...entry, text: entry.text + delta } : entry,
-        );
-      });
-    } else if (type === "tool.started") {
-      const tool = String(data.tool);
-      // ui.* 是前端指令，由 ui.directive 渲染成卡片，不再显示成工具调用
-      if (tool.startsWith("ui.")) return;
-      patch((entries) => [
-        ...entries,
-        {
-          id: ++counter.current,
-          kind: "tool",
-          callId: String(data.call_id),
-          tool,
-          summary: String(data.summary ?? ""),
-          status: "running",
-          startedAt: Date.now(),
-        },
-      ]);
-    } else if (type === "tool.finished") {
-      const tool = String(data.tool);
-      const ok = data.ok === true;
-      patch((entries) =>
-        entries.map((entry) =>
-          entry.kind === "tool" && entry.callId === String(data.call_id)
-            ? {
-                ...entry,
-                status: ok ? "success" : "error",
-                summary: String(data.summary ?? entry.summary),
-              }
-            : entry,
-        ),
-      );
-      opts.current.onToolFinished?.(tool, ok);
-    } else if (type === "ui.directive" && data.tool === "ui.ask_choice") {
-      const args = (data.args ?? {}) as {
-        question?: string;
-        options?: ChoiceOption[];
-        multi?: boolean;
-      };
-      if (!args.question || !Array.isArray(args.options) || args.options.length < 2) return;
-      patch((entries) => [
-        ...entries,
-        {
-          id: ++counter.current,
-          kind: "choice",
-          round,
-          question: args.question!,
-          options: args.options!,
-          multi: args.multi === true,
-        },
-      ]);
-    } else if (type === "ui.directive" && data.tool === "ui.request_upload") {
-      // AI 请对方发资料：对话里放一张真的上传卡片（文件直传、贴链接）
-      const args = (data.args ?? {}) as { kinds?: Array<"file" | "link" | "photo">; hint?: string };
-      patch((entries) => [
-        ...entries,
-        {
-          id: ++counter.current,
-          kind: "upload",
-          round,
-          kinds: args.kinds?.length ? args.kinds : ["file", "link", "photo"],
-          hint: args.hint,
-        },
-      ]);
-    } else if (type === "ui.directive" && isPeopleDirective(data)) {
-      patch((entries) => [
-        ...entries,
-        { id: ++counter.current, kind: "ui", directive: data as PeopleDirective },
-      ]);
-    } else if (type === "ui.directive" && isProfileDirective(data)) {
-      patch((entries) => [
-        ...entries,
-        { id: ++counter.current, kind: "profile-ui", round, directive: data as ProfileDirective },
-      ]);
-    } else if (type === "run.error") {
-      patch((entries) => [
-        ...entries,
-        {
-          id: ++counter.current,
-          kind: "error",
-          text: "这轮对话中断了。工具卡片里标记为完成的步骤已执行，请核对页面当前状态后再继续。",
-        },
-      ]);
-    }
-  }
-
+/**
+ * scope 是账号 ID，没读到账号前传 null，这时什么都不做。
+ * 刚打开页面时先用本机存的那段对话；没有就新开一段。
+ */
+export function useAgentThread(
+  module: AgentModule,
+  scope: string | null,
+  options: Options = {},
+): AgentThread {
+  const thread = useThreadState(options);
+  const { counter, setState, patch, state, busy } = thread;
+  useThreadHistory(module, scope, thread);
+  const send = useSendTurn(module, thread);
   const reset = useCallback(() => {
     if (scope) localStorage.removeItem(storageKey(module, scope));
     counter.current = 0;
     setState({ conversationId: crypto.randomUUID(), entries: [], round: 0 });
-  }, [module, scope]);
+  }, [module, scope, counter, setState]);
 
   const notice = useCallback(
     (text: string) =>
       patch((entries) => [...entries, { id: ++counter.current, kind: "error", text }]),
-    [patch],
+    [patch, counter],
   );
 
   return {

@@ -5,6 +5,11 @@
 - 产品方最近一次答复原话（2026-12-26，经对话转达并在 Codex 提问中明确）：“停点 1 通过”。“不要任何年龄逻辑”。“AI测试用deepseek”。付费总上限为“总计最多 20 元人民币”。
 - 当前范围见 [KICKOFF](../KICKOFF.md) 第 6 节、[开发步骤](product/plan.md)和 [D74](design/10-decisions.md)。停点 1 已通过。2A 保持旧行为，2B 执行新行为。DeepSeek 验证用虚构资料，实际验证前仍按要求通过 Codex 提问。
 
+## 2026-12-27 · 对话状态和工作台侧栏 · `codex/p2-conversation`
+
+- 分开本地历史、消息流事件、登录状态和侧栏导航。四个相关文件中 115 个函数全部在 40 行内。
+- `pnpm --filter @jiaoji/web test --maxWorkers=1` 24/24 通过；`tsc`、`eslint` 通过。再跑上一批浏览器命令，38 组画面、22 条异常与分流、2 组历史和抽屉操作通过。下一步 A5 按路径拆分三个前端。
+
 ## 2026-12-27 · 主界面拆分 · `codex/p2-shell`
 
 - `app-shell.tsx` 从 9,683 行收为导出入口。具体职责和未用文件的去向见 [重构对照](phase-2/refactor.md)。
