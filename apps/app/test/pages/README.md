@@ -1,0 +1,44 @@
+# 产品页行为和截图对照
+
+在同一台机器、相同 Chrome 版本、同一套依赖下，先用重构前的版本记一次，再按同样步骤比较。19 页各跑 390×844 和 1440×900。测试用本机的 Next 页面、固定时间、虚构人物与本地接口示例。浏览器只放行本地页面资源，拦截对话和上传相关请求。不需要模型、凭据或运行产品后端。
+
+## 运行
+
+在仓库根目录安装既有依赖，使用本机 Chrome。用两个终端执行。终端一把前端的请求指向测试脚本提供的本地接口。不要占用正在运行的用户服务。
+
+```powershell
+$env:API_ORIGIN = 'http://127.0.0.1:14771'
+$env:SITE_ORIGIN = 'http://127.0.0.1:14772'
+$env:APP_PORT = "14772"
+$env:SITE_PORT = "14773"
+$env:DEVTOOLS_PORT = "14774"
+pnpm --filter @jiaoji/web dev
+```
+
+终端二在代码变更前执行 `record`。换代码后只执行 `compare` 和异常测试。浏览器脚本都要占用 14771，请依次跑。截图只保存在本机仓库外。
+
+```powershell
+node --import tsx apps/app/test/pages/schemas.mjs
+node apps/app/test/pages/run.mjs record ../jiaoji-before
+node apps/app/test/pages/run.mjs compare ../jiaoji-before
+node apps/app/test/pages/errors.mjs
+node apps/app/test/pages/shell.mjs
+node apps/app/test/pages/zones.mjs
+node apps/app/test/pages/previews.mjs
+```
+
+单独看某页可在目录后加 `events,invite 390`。浏览器结果写进 `repeat/`，不覆盖原图。登录跳转页单独记录禁止脚本时的服务端首屏，再在正常浏览器里核对登录目标。`/go` 在会话信息返回前截图，然后放行并断言跳转。
+
+## 怎样知道改坏了
+
+- [actions](actions.mjs) 逐页断言，包括首页进入、政策互链和阅读、注册勾选、登录分流、开始填资料、邀请码、待审批、起草与保存、管理和海报、签到大屏及扫码、三类对话与消息流、收件箱、编辑本人资料、访客说明书。真实点击、网络请求和落点按用例核对。任何页面异常、未登记的接口或断言失败会返回非零。
+- [errors](errors.mjs) 每个尺寸另走 11 条。覆盖失效邀请、残缺签到码、过期注册、公开页失败重试、聊天和报名失败后重试、拒绝介绍，以及首次参加、本人已发布、等待审批和主办方分流。
+- [shell](shell.mjs) 在两个宽度验证画布开合、键盘搜索和从当前会话回到历史，窄屏另查抽屉与背景禁用，宽屏另查键盘调宽、鼠标拖动和双击复位。
+- [run](run.mjs) 比较可见文字与控件的名称、状态、位置和大小。循环动效和 SVG 定在同一时刻，等海报及开场文字就绪。使用同一套浏览器绘制，首选 PNG 完全相同。[像素比较](pixels.mjs)在文件不同时解码全图，任一通道偏差超过 24，或偏差超过 8 的像素多于全图万分之一，就报差异。输出最大通道差和像素数。这个容差只为渐变和边缘渲染的取整差。未遮去页面内容。
+- [示例格式](schemas.mjs) 使用当前的接口校验器。对话内容固定，不能用它判断模型质量。未实现全站真实登录、扫码设备、真实发送或存储测试。
+
+## 分站核对
+
+外部只用一个入口。`pnpm --filter @jiaoji/web dev` 在本机拉起三个进程，默认登录应用 3000、公开站 3101、预览 3102。上面的端口供浏览器测试独占。`zones.mjs` 会带着虚构的成员会话和访客会话打开同一个邀请地址，检查工作台资源、现场、个人主页与退出后的结果。`previews.mjs` 只点纯虚构人物和通用组件两页。
+
+按相同的四个地址设置（`API_ORIGIN`、`APP_PORT`、`SITE_PORT` 和 `DEVTOOLS_PORT`），分别执行 `pnpm --filter @jiaoji/site build`、`pnpm --filter @jiaoji/web build` 和 `pnpm --filter @jiaoji/devtools build` 后可运行 `node apps/app/test/pages/routes.mjs` 核对三份正式构建的入口。`SITE_ORIGIN` 始终是对外分享用的地址。

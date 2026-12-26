@@ -55,9 +55,9 @@
 | A6 | 从 profile 服务开始按职责分文件，然后找其余超长函数和模糊命名 | 权限、草稿、确认发布、旧数据和错误响应契约逐项复测，不重拆服务 |
 | A7 | 自动检查跨功能引用、请求出口、函数与文件长度，新改函数 ≤40 行、文件 ≤400 行，记录现有例外并持续收紧 | 用会失败的样例证明检查有效。报告最大文件、两种超长数、跨包引用、直接请求、用例数。检查和容器启动通过才满足停点 2 条件 |
 
-A1 路径清单按当前 `apps/web/app` 核对，不包括 7 个开发页。公开站为 `/`、`/privacy`、`/terms`、`/e/[code]`、`/p/[id]`。其余为 `/events`、`/organizer/[id]`、`/organizer/[id]/checkin/[activity]`、`/organizer/new/form`、`/chat`、`/checkin`、`/find`、`/go`、`/inbox`、`/login`、`/me`、`/organizer/new`、`/register`、`/start`。
+A1 路径清单按拆分前的 `apps/web/app` 核对，A5 后由 `apps/site/app` 和 `apps/app/app` 一起承接，不包括 7 个开发页。公开站为 `/`、`/privacy`、`/terms`、`/e/[code]`、`/p/[id]`。其余为 `/events`、`/organizer/[id]`、`/organizer/[id]/checkin/[activity]`、`/organizer/new/form`、`/chat`、`/checkin`、`/find`、`/go`、`/inbox`、`/login`、`/me`、`/organizer/new`、`/register`、`/start`。
 
-尤其要在 2A **锁住原来会去访谈的行为**，包括 [landingFor](../../apps/web/lib/session.ts)、[登录分流](../../apps/web/components/flow/go.tsx)、[注册回跳](../../apps/web/components/flow/register.tsx)和[引导页](../../apps/web/components/flow/onboarding.tsx)。保留[原简卡](../../apps/web/components/flow/save-card.ts)的基线。不能趁拆文件改入场、发布、候选或导出逻辑。
+尤其要在 2A **锁住原来会去访谈的行为**，包括 [landingFor](../../packages/web-kit/src/lib/session.ts)、[登录分流](../../apps/app/components/flow/go.tsx)、[注册回跳](../../apps/app/components/flow/register.tsx)和[引导页](../../apps/app/components/flow/onboarding.tsx)。保留[原简卡](../../packages/features/profile/src/save-card.ts)的基线。不能趁拆文件改入场、发布、候选或导出逻辑。
 
 ### 2B　第一版功能和验收表
 
@@ -157,9 +157,9 @@ R01–R07 用于跟踪[批复第 3 节](../reviews/stop-1.md#3-画像和推荐�
 | 编号与归属 | 缺口和步骤 | 怎样算做到 |
 | --- | --- | --- |
 | R01 · file、profile、gateway | 照片只能设头像。B21、U06–U07 在 2B 接通受限媒体读取，阶段 3 补选图位置 | 上传和引用都查本人归属、处理结果与用途。头像、作品、经历、照片墙可分别选、换、移除，保存后重开不丢。按当前读者和发布范围提供 `/media/<编号>` 或等价受控地址。无权引用、私密、处理失败、撤回、旧缓存和未授权直读均拿不到图。失败保留编辑内容，默认头像不冒充本人照片 |
-| R02 · profile、site | 分享页把说明书缩到约 7 像素。U05、U08、U10 先更新[窄屏约定](../../apps/web/src/modules/profile/paper.css)，再改排版 | 沿用 [ProfilePaper](../../apps/web/src/modules/profile/profile-paper.tsx) 和 [AmberPage](../../packages/blocks/src/amber/page.tsx)。去掉固定宽度整体缩小的做法。390 宽正文按实际显示至少 16 像素，长名称换行，目录可跳，照片不变形，1440 宽有正文区和目录，访客不困在 380 宽容器。精简和丰富都没有裁切或空栏 |
-| R03 · profile、分享 | [简卡](../../apps/web/components/flow/save-card.ts)是 1280×720、末字头像、固定“周末黑客松”。U09–U10 改成同版长图 | 打开实际下载文件，与同一公开版本手机说明书逐项对照。无假活动名，默认不写活动，若本人选带场次则用真实标题。没有照片就用现有说明书默认图。长短两份宽 1080 的样张可读、底部完整，无联系方式和本场需要。预览与图片都按同一受众裁剪 |
-| R04 · profile、人物卡 | [发布成功卡](../../apps/web/components/flow/match-card.tsx)缺图时取单字。U07、U08、U12 统一头像 | 没头像、无权看、图片加载失败各测一次。成功页与推荐卡显示 [default-circle.png](../../apps/web/public/avatars/default-circle.png)，关于我显示 [default-rect.png](../../apps/web/public/avatars/default-rect.png)，联系我显示 [contact-hi.png](../../apps/web/public/avatars/contact-hi.png)。有获准的本人头像时使用本人图，不回接旧单字分支 |
+| R02 · profile、site | 分享页把说明书缩到约 7 像素。U05、U08、U10 先更新[窄屏约定](../../packages/web-kit/src/profile/paper.css)，再改排版 | 沿用 [ProfilePaper](../../packages/web-kit/src/profile/profile-paper.tsx) 和 [AmberPage](../../packages/blocks/src/amber/page.tsx)。去掉固定宽度整体缩小的做法。390 宽正文按实际显示至少 16 像素，长名称换行，目录可跳，照片不变形，1440 宽有正文区和目录，访客不困在 380 宽容器。精简和丰富都没有裁切或空栏 |
+| R03 · profile、分享 | [简卡](../../packages/features/profile/src/save-card.ts)是 1280×720、末字头像、固定“周末黑客松”。U09–U10 改成同版长图 | 打开实际下载文件，与同一公开版本手机说明书逐项对照。无假活动名，默认不写活动，若本人选带场次则用真实标题。没有照片就用现有说明书默认图。长短两份宽 1080 的样张可读、底部完整，无联系方式和本场需要。预览与图片都按同一受众裁剪 |
+| R04 · profile、人物卡 | [发布成功卡](../../packages/features/profile/src/match-card.tsx)缺图时取单字。U07、U08、U12 统一头像 | 没头像、无权看、图片加载失败各测一次。成功页与推荐卡显示 [default-circle.png](../../apps/app/public/avatars/default-circle.png)，关于我显示 [default-rect.png](../../apps/app/public/avatars/default-rect.png)，联系我显示 [contact-hi.png](../../apps/app/public/avatars/contact-hi.png)。有获准的本人头像时使用本人图，不回接旧单字分支 |
 | R05 · match | 兴趣没有进入候选。B23–B25、U12 补召回、判断和解释 | 仅写“每周六玩飞盘”且已发布并授权的人能匹配找玩伴，不能凭兴趣推荐为教练。纸桥样例只写共同兴趣。本人可选择只写兴趣并核对后发布，不能强制补造技能或经历。取消授权、仅草稿、跨场、私密且不可引用时不出卡。不挤掉已有真实互补候选，保留 20 对回归 |
 | R06 · event、match、assistant | 提示词写死“黑客松”“参赛者”。B09 完成后接 B23–B25、B28 | 理解意图、提出角度、选人、写理由、核对、回复都拿到实际类型、活动主题、受众、当前时段与目标。六类各五段核对输入。相同问题在组队、开发、路演分别找队友、能解难的人、作品作者。会议不说参赛者，论坛不透露采购意向。阶段变化淘汰旧结果。无模型时用虚构输入验证传递，付费效果另测 |
 | R07 · 站点、应用入口 | 正式环境能访问 `/dev`。A5 只厘清边界，2B 第一项单独关闭正式入口，阶段 3、4 复查 | 开发模式显式启用时能打开预览。正式构建用未登录、普通成员、管理员访问 `/dev` 及七个页面含动态地址均返回 404，静态产物和数据响应不带样例资料。检查预览用媒体路由。原 19 页和分享链接仍可用。只隐藏菜单不算通过 |

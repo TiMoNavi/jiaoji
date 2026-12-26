@@ -1,0 +1,29 @@
+{
+  "name": "@jiaoji/feature-activities",
+  "version": "0.1.0",
+  "private": true,
+  "description": "签到、组队、比赛和打卡",
+  "type": "module",
+  "exports": {
+    "./activity-manage": "./src/activity-manage.tsx",
+    "./activity-panel": "./src/activity-panel.tsx",
+    "./activity.css": "./src/activity.css",
+    "./checkin-scan": "./src/checkin-scan.tsx",
+    "./checkin-screen": "./src/checkin-screen.tsx"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@jiaoji/api-client": "workspace:*",
+    "@jiaoji/schema": "workspace:*",
+    "next": "16.5.1",
+    "qrcode-generator": "^2.0.4",
+    "react": "^19.2.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "typescript": "~6.0.3"
+  }
+}

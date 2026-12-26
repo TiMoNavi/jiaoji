@@ -1,0 +1,35 @@
+{
+  "name": "@jiaoji/feature-profile",
+  "version": "0.1.0",
+  "private": true,
+  "description": "画像、资料、个人主页",
+  "type": "module",
+  "exports": {
+    "./cards": "./src/cards.tsx",
+    "./directives": "./src/directives.ts",
+    "./me-page": "./src/me-page.tsx",
+    "./panel": "./src/panel.tsx",
+    "./profile-data": "./src/profile-data.ts",
+    "./public-profile": "./src/public-profile.tsx",
+    "./published": "./src/published.tsx",
+    "./use-draft": "./src/use-draft.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@jiaoji/api-client": "workspace:*",
+    "@jiaoji/blocks": "workspace:*",
+    "@jiaoji/schema": "workspace:*",
+    "@jiaoji/web-kit": "workspace:*",
+    "lucide-react": "^0.577",
+    "motion": "12.43.0",
+    "next": "16.5.1",
+    "react": "^19.2.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "typescript": "~6.0.3"
+  }
+}
