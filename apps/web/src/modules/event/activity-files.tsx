@@ -8,7 +8,7 @@ import {
   type EntryFileList,
 } from "@jiaoji/schema";
 import { useCallback, useEffect, useState } from "react";
-import { api, ApiFailure, errorText } from "./api";
+import { api, ApiFailure, errorText, postAttachment } from "@jiaoji/api-client";
 
 /** 一个看板的全部附件；板块内容变了（version 不同或条目数变了）就重读 */
 export function useEntryFiles(eventId: string, activityId: string, entries: number) {
@@ -81,11 +81,7 @@ export function EntryFiles({
         "POST",
         { name: file.name, size: file.size },
       );
-      const form = new FormData();
-      for (const [key, value] of Object.entries(ticket.fields)) form.append(key, value);
-      form.append("file", file);
-      const sent = await fetch(ticket.url, { method: "POST", body: form });
-      if (!sent.ok) throw new ApiFailure("internal", "上传没有成功，请再试一次");
+      await postAttachment(ticket, file);
       setBusy("正在检查文件…");
       await api(`${base}/files/${ticket.id}/complete`, "POST");
     });

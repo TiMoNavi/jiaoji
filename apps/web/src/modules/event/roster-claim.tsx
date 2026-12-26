@@ -3,7 +3,7 @@
 /** 参与者认领名单上的自己：核验 → 看一眼带出的资料 → 本人确认。 */
 import type { PublicEvent, RosterClaimResult, RosterMethod, RosterPrefill } from "@jiaoji/schema";
 import { useEffect, useRef, useState } from "react";
-import { api, errorText } from "./api";
+import { api, errorText } from "@jiaoji/api-client";
 import { METHOD_NAMES } from "./roster-manage";
 
 const storageKey = (code: string) => `jiaoji-roster-link:${code}`;

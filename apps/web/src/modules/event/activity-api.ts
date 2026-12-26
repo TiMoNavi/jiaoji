@@ -1,7 +1,7 @@
 /** 现场板块（日程、签到）的浏览器接口。 */
 import type { ActivityList, ActivityView } from "@jiaoji/schema";
 import { useCallback, useEffect, useState } from "react";
-import { api, errorText } from "./api";
+import { api, errorText } from "@jiaoji/api-client";
 
 /** 请求号：局域网用 http 打开时没有 crypto.randomUUID，自己拼一个 */
 export function newId() {

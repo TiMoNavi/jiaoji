@@ -2,7 +2,7 @@
 
 import type { MemberState, PublicEvent } from "@jiaoji/schema";
 import { useEffect, useRef, useState } from "react";
-import { api, ApiFailure, errorText } from "./api";
+import { api, ApiFailure, errorText } from "@jiaoji/api-client";
 
 /** 主页底部的主按钮。加入活动只能由本人点“确认报名” */
 export function JoinButton({ event, ended }: { event: PublicEvent; ended: boolean }) {

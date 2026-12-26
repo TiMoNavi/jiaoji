@@ -13,7 +13,7 @@ import { useCallback, useEffect, useState } from "react";
 import { ActivityManager } from "./activity-manage";
 import { ReportPanel } from "./report-panel";
 import { RosterManager } from "./roster-manage";
-import { api, ApiFailure, errorText } from "./api";
+import { api, ApiFailure, errorText } from "@jiaoji/api-client";
 import { avatarStyle, avatarText } from "./avatar";
 import { CopyButton } from "./copy-button";
 import { EventForm } from "./event-form";
@@ -22,7 +22,7 @@ import { Poster } from "./poster";
 import { PosterDialog } from "./poster-dialog";
 import { Input } from "./controls";
 import { LoginPrompt } from "./shell";
-import { api as eventApi } from "./api";
+import { api as eventApi } from "@jiaoji/api-client";
 import { ProfileStatusMark } from "./profile-status";
 
 export function CreateEvent() {

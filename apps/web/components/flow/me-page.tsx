@@ -22,7 +22,7 @@ import {
   uploadAvatar,
   useMyHome,
 } from "@/lib/me";
-import { api, errorText } from "@/src/modules/event/api";
+import { api, errorText } from "@jiaoji/api-client";
 import "@/src/modules/event/event.css";
 import "@/src/modules/event/app.css";
 import { Button } from "@/components/aui/button-clean";

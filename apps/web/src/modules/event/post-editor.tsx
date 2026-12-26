@@ -8,7 +8,7 @@
  */
 import type { EventPost, PostKind, UploadedImage } from "@jiaoji/schema";
 import { useEffect, useRef, useState } from "react";
-import { api, errorText } from "./api";
+import { api, errorText } from "@jiaoji/api-client";
 import { imageUrl, POST_BODY_MAX, POST_IMAGES_MAX, prepareImage, uploadImage } from "./plaza-api";
 
 type Attachment = {

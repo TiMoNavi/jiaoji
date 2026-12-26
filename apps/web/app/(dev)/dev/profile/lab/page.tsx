@@ -1,3 +1,4 @@
+import { fetchLabState } from "@jiaoji/api-client";
 import type { Metadata } from "next";
 import { readFile } from "node:fs/promises";
 import { Suspense } from "react";
@@ -35,9 +36,7 @@ async function loadLabState(): Promise<LabState> {
   const file = process.env.LAB_STATE_FILE;
   if (file) return JSON.parse(await readFile(file, "utf8")) as LabState;
   const url = process.env.LAB_STATE_URL ?? "http://127.0.0.1:3082/state";
-  const res = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(4000) });
-  if (!res.ok) throw new Error(`实验台返回 ${res.status}`);
-  return (await res.json()) as LabState;
+  return fetchLabState<LabState>(url);
 }
 
 type Search = { template?: string; view?: string; live?: string };

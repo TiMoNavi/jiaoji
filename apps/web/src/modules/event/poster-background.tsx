@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { OwnedEvent } from "@jiaoji/schema";
-import { api, errorText } from "./api";
+import { api, errorText } from "@jiaoji/api-client";
 import { prepareImage } from "./plaza-api";
 
 export function usePosterBackground() {

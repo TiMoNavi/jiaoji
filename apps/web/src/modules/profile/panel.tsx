@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { ProfilePaper } from "./profile-paper";
 import "./profile.css";
-import { api, errorText } from "@/src/modules/event/api";
+import { api, errorText } from "@jiaoji/api-client";
 import { MatchConsentBox, useMatchConsent } from "./match-consent";
 import type { DraftView } from "./use-draft";
 

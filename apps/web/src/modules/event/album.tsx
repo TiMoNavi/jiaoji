@@ -3,7 +3,7 @@
 /** 相册：广场里大家发过的图片，新的在前。点开看大图。 */
 import type { EventPhotos } from "@jiaoji/schema";
 import { useEffect, useState } from "react";
-import { api, errorText } from "./api";
+import { api, errorText } from "@jiaoji/api-client";
 import { Lightbox } from "./lightbox";
 import { imageUrl } from "./plaza-api";
 

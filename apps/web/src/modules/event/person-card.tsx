@@ -7,7 +7,7 @@
  */
 import type { EventPerson, ProfileData } from "@jiaoji/schema";
 import { useEffect, useRef, useState } from "react";
-import { api } from "./api";
+import { api } from "@jiaoji/api-client";
 import { avatarStyle, avatarText } from "./avatar";
 
 type Loaded = { state: "loading" } | { state: "none" } | { state: "ready"; page: ProfileData };

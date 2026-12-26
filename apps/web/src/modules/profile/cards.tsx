@@ -5,7 +5,7 @@ import Link from "next/link";
 import { Check } from "lucide-react";
 import { ChatContext } from "@/components/flow/chat-context";
 import { notifyAvatarChanged } from "@/lib/me";
-import { api, errorText } from "@/src/modules/event/api";
+import { api, errorText } from "@jiaoji/api-client";
 import "./profile.css";
 import type { ProfileDirective } from "./directives";
 import type { DraftView } from "./use-draft";

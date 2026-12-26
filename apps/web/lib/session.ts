@@ -6,7 +6,7 @@
  */
 import type { EventSummary, MyEvents } from "@jiaoji/schema";
 import { useCallback, useEffect, useState } from "react";
-import { api, ApiFailure, loginUrl } from "@/src/modules/event/api";
+import { api, ApiFailure, loginUrl } from "@jiaoji/api-client";
 
 export type Account = {
   id: string;

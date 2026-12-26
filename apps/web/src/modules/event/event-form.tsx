@@ -5,7 +5,7 @@ import type { EventSuggestion, OwnedEvent } from "@jiaoji/schema";
 import { Input, Label } from "./controls";
 import { useId, useState } from "react";
 import type { ReactNode } from "react";
-import { api, errorText } from "./api";
+import { api, errorText } from "@jiaoji/api-client";
 import { checkForm, previewInfo, toFormState } from "./form-state";
 import type { FormState } from "./form-state";
 import { PosterBackground, usePosterBackground } from "./poster-background";

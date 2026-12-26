@@ -1,5 +1,6 @@
 "use client";
 
+import { discardThread } from "@jiaoji/api-client";
 /**
  * 对话历史（侧栏“对话历史”用）。目前只存在本机：服务端有完整历史，但还没有读历史的接口，
  * 等接口有了再换成服务端的；这里的函数签名不用变。
@@ -83,7 +84,7 @@ export function openThread(scope: string, meta: ThreadMeta) {
 export function deleteThread(scope: string, id: string) {
   // Remove the server-side transcript too. It may not exist for a conversation
   // that never completed its first turn, so local deletion must stay immediate.
-  void fetch(`/api/conversations/${encodeURIComponent(id)}`, { method: "DELETE" }).catch(() => {});
+  discardThread(id);
   localStorage.removeItem(blobKey(id));
   localStorage.setItem(
     indexKey(scope),

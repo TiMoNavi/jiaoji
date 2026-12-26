@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api } from "@/src/modules/event/api";
+import { api } from "@jiaoji/api-client";
 
 interface Consents {
   consents: { purpose: string; revokedAt: string | null }[];

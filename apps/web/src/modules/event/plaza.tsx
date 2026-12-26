@@ -8,7 +8,7 @@
  */
 import type { EventPost, PostPage } from "@jiaoji/schema";
 import { useCallback, useEffect, useState } from "react";
-import { api, errorText } from "./api";
+import { api, errorText } from "@jiaoji/api-client";
 import { Lightbox } from "./lightbox";
 import { PostCard } from "./post-card";
 import { PostDetail } from "./post-detail";

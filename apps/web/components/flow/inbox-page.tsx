@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { ArrowUpRight, Check, Inbox, RefreshCw, UsersRound, Send, LockKeyhole } from "lucide-react";
 import { Shell } from "./shell";
-import { api, errorText } from "@/src/modules/event/api";
+import { api, errorText } from "@jiaoji/api-client";
 import { CopyButton } from "@/src/modules/event/copy-button";
 import { ProfileOverlay } from "./profile-overlay";
 import "./inbox.css";

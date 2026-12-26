@@ -4,7 +4,7 @@
 import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { activityAction, clockText } from "./activity-api";
-import { ApiFailure, errorText, loginUrl } from "./api";
+import { ApiFailure, errorText, loginUrl } from "@jiaoji/api-client";
 
 export function CheckinScan() {
   const query = useSearchParams();

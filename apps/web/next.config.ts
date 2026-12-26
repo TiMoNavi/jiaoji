@@ -23,6 +23,7 @@ const nextConfig: NextConfig = {
     },
   },
   transpilePackages: [
+    "@jiaoji/api-client",
     "@jiaoji/schema",
     "@jiaoji/ui",
     "@jiaoji/motion",

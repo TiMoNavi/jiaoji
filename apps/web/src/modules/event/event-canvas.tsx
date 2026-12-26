@@ -13,7 +13,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { missingForPublish } from "@jiaoji/schema";
 import type { OwnedEvent } from "@jiaoji/schema";
-import { api, ApiFailure } from "./api";
+import { api, ApiFailure } from "@jiaoji/api-client";
 import { Poster } from "./poster";
 import { PosterBackground, usePosterBackground } from "./poster-background";
 

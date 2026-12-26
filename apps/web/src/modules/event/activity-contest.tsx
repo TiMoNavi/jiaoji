@@ -4,7 +4,7 @@
 import type { ActivityView, ContestData, EventMember } from "@jiaoji/schema";
 import { useEffect, useState, type ReactNode } from "react";
 import { activityAction, newId } from "./activity-api";
-import { api, errorText } from "./api";
+import { api, errorText } from "@jiaoji/api-client";
 
 type Contest = Extract<ActivityView, { kind: "contest" }>;
 type Board = Extract<ActivityView, { kind: "board" }>;

@@ -1,5 +1,6 @@
 "use client";
 
+import { posterBackground } from "@jiaoji/api-client";
 import { useRef, useState } from "react";
 import type { ReactNode } from "react";
 
@@ -15,9 +16,7 @@ async function toPng(svg: SVGSVGElement) {
   const background = copy.querySelector("image");
   const href = background?.getAttribute("href");
   if (background && href) {
-    const response = await fetch(href);
-    if (!response.ok) throw new Error("无法读取背景图");
-    const blob = await response.blob();
+    const blob = await posterBackground(href);
     const data = await new Promise<string>((resolve, reject) => {
       const reader = new FileReader();
       reader.onload = () => resolve(String(reader.result));

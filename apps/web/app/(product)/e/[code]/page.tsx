@@ -1,3 +1,4 @@
+import { fetchInvite } from "@jiaoji/api-client";
 /** 公开的活动主页：/e/{邀请码}。服务端渲染，分享链接和二维码都指向这里。 */
 import type { PublicEvent } from "@jiaoji/schema";
 import type { Metadata } from "next";
@@ -20,9 +21,7 @@ export async function generateMetadata({
   params: Promise<{ code: string }>;
 }): Promise<Metadata> {
   const { code } = await params;
-  const response = await fetch(`${API_ORIGIN}/api/invites/${encodeURIComponent(code)}`, {
-    cache: "no-store",
-  }).catch(() => null);
+  const response = await fetchInvite(API_ORIGIN, code);
   if (!response?.ok) return { title: "活动 · 交集" };
   const event = (await response.json()) as PublicEvent;
   return { title: `${event.info.title} · 交集`, description: event.info.subtitle || undefined };
@@ -58,10 +57,7 @@ function EventLoading() {
 async function EventContent({ params }: { params: Promise<{ code: string }> }) {
   const { code } = await params;
   const request = await headers();
-  const response = await fetch(`${API_ORIGIN}/api/invites/${encodeURIComponent(code)}`, {
-    headers: { cookie: request.get("cookie") ?? "" },
-    cache: "no-store",
-  }).catch(() => null);
+  const response = await fetchInvite(API_ORIGIN, code, request.get("cookie") ?? "");
 
   if (response?.status === 404) {
     return <Message title="没有找到这场活动" text="邀请码可能输错了，或者主办方换了新码。" />;

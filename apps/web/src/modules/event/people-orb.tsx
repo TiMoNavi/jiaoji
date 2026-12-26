@@ -9,7 +9,7 @@
 import type { EventPeople, EventPerson } from "@jiaoji/schema";
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { api } from "./api";
+import { api } from "@jiaoji/api-client";
 import { avatarStyle, avatarText } from "./avatar";
 import { PersonCard } from "./person-card";
 import { ProfileStatusMark } from "./profile-status";

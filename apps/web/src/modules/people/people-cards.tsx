@@ -1,5 +1,6 @@
 "use client";
 
+import { sendIntroductionRequest } from "@jiaoji/api-client";
 /**
  * 对话里的找人界面（任务 43）：人物简卡、详情、对比表、“我理解的需求”、候选夹。
  * 都是展示组件：数据来自 SSE 的 ui.directive（见 packages/schema 的 UiDirective），内容全部由服务端按读者的权限生成。
@@ -17,7 +18,7 @@ import type {
 } from "@jiaoji/schema";
 import { PaperDialog, ProfileOverlay } from "@/components/flow/profile-overlay";
 import "./people.css";
-import { api } from "@/src/modules/event/api";
+import { api } from "@jiaoji/api-client";
 import { ProfilePaper, usePublishedProfile } from "@/src/modules/profile/profile-paper";
 
 const LEVEL_MARK = ["✗", "△", "○", "✓"] as const;
@@ -306,16 +307,7 @@ export function PersonDetailDialog({
     setSendState("sending");
     setSendError("");
     try {
-      const response = await fetch("/api/contacts/requests", {
-        method: "POST",
-        credentials: "include",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ target_id: person.id, message: introNote }),
-      });
-      const result = (await response.json().catch(() => ({}))) as {
-        error?: { message?: string };
-      };
-      if (!response.ok) throw new Error(result.error?.message ?? "发送失败，请稍后重试");
+      await sendIntroductionRequest(person.id, introNote);
       setSendState("sent");
     } catch (error) {
       setSendError(error instanceof Error ? error.message : "发送失败，请稍后重试");

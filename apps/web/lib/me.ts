@@ -3,7 +3,7 @@
 /** 个人主页用到的：账号信息、头像上传、联系方式的名称。接口见 apps/api/src/me。 */
 import type { ContactAudience, ContactChannel, ContactInput, MyHome } from "@jiaoji/schema";
 import { useCallback, useEffect, useState } from "react";
-import { api, ApiFailure } from "@/src/modules/event/api";
+import { api, ApiFailure, uploadPhoto } from "@jiaoji/api-client";
 
 export const CONTACT_KIND_NAME = { wechat_id: "微信号", phone: "手机号", email: "邮箱" } as const;
 export const AUDIENCE_NAME: Record<ContactAudience, string> = {
@@ -76,17 +76,9 @@ export async function squareJpeg(file: File, size = 256): Promise<Blob> {
 }
 
 export async function uploadAvatar(blob: Blob): Promise<MyHome> {
-  const response = await fetch("/api/me/avatar", {
-    method: "PUT",
-    headers: { "Content-Type": "image/jpeg" },
-    body: blob,
-    cache: "no-store",
-  });
-  const data = await response.json().catch(() => null);
-  if (!response.ok)
-    throw new ApiFailure(data?.error?.code ?? "internal", data?.error?.message ?? "上传失败");
-  notifyAvatarChanged(data as MyHome);
-  return data as MyHome;
+  const data = await uploadPhoto(blob);
+  notifyAvatarChanged(data);
+  return data;
 }
 
 export const contactsApi = {

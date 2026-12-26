@@ -30,7 +30,7 @@ import {
 import type { ContactQrFiles } from "./intro-forms";
 import { hideContacts, loadSavedIntro, saveIntro } from "./store";
 import type { MemberState, PublicEvent } from "@jiaoji/schema";
-import { api, ApiFailure, errorText } from "@/src/modules/event/api";
+import { api, ApiFailure, errorText } from "@jiaoji/api-client";
 import { currentEvent, goLogin, useSession } from "@/lib/session";
 import { Danmaku, RisingWords, WordSphere } from "./word-fields";
 

@@ -7,7 +7,7 @@ import { activityAction, clockText, dayText, useActivities } from "./activity-ap
 import { ContestBlock } from "./activity-contest";
 import { LotteryBlock, TasksBlock } from "./activity-play";
 import { BoardBlock, TeamBlock } from "./activity-teams";
-import { errorText } from "./api";
+import { errorText } from "@jiaoji/api-client";
 
 type Schedule = Extract<ActivityView, { kind: "schedule" }>;
 

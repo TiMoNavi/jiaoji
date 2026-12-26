@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useRef, useState } from "react";
-import { errorText } from "@/src/modules/event/api";
+import { errorText } from "@jiaoji/api-client";
 import {
   STATUS_TEXT,
   materialProblem,

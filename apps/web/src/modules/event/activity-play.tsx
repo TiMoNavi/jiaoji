@@ -4,7 +4,7 @@
 import type { ActivityView, EventMember, LotteryData, TaskItem } from "@jiaoji/schema";
 import { useEffect, useState } from "react";
 import { activityAction, newId } from "./activity-api";
-import { api, errorText } from "./api";
+import { api, errorText } from "@jiaoji/api-client";
 
 type Tasks = Extract<ActivityView, { kind: "tasks" }>;
 type Lottery = Extract<ActivityView, { kind: "lottery" }>;

@@ -10,7 +10,7 @@ import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import type { PublicEvent } from "@jiaoji/schema";
 import { IrisGradient } from "@/components/aui/iris-gradient";
 import { TextReveal } from "@/components/aui/text-reveal";
-import { api, ApiFailure } from "@/src/modules/event/api";
+import { api, ApiFailure } from "@jiaoji/api-client";
 import { goLogin } from "@/lib/session";
 import { Cloud } from "./cloud";
 

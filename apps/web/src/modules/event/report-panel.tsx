@@ -3,7 +3,7 @@
 /** 主办方的“数据”卡片：总数和可下载的表（18 第 6 节）。 */
 import type { EventReport } from "@jiaoji/schema";
 import { useEffect, useState } from "react";
-import { api, errorText } from "./api";
+import { api, errorText } from "@jiaoji/api-client";
 
 /** version：报名人数一变就换，卡片跟着重新取数 */
 export function ReportPanel({ eventId, version }: { eventId: string; version: string }) {

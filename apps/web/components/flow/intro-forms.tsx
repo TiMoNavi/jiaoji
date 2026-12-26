@@ -14,7 +14,7 @@ import {
 } from "lucide-react";
 import { checkContactValue } from "@jiaoji/schema";
 import type { ContactKind } from "@jiaoji/schema";
-import { api } from "@/src/modules/event/api";
+import { api } from "@jiaoji/api-client";
 import { GitHubIcon } from "./github-icon";
 import { rejectReason } from "@/lib/materials";
 

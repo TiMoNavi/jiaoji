@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { ContestSettings } from "./activity-contest";
 import { LotterySettings, TasksSettings } from "./activity-play";
 import { activityAction, clockText, newId, useActivities } from "./activity-api";
-import { api, errorText } from "./api";
+import { api, errorText } from "@jiaoji/api-client";
 
 type Schedule = Extract<ActivityView, { kind: "schedule" }>;
 type Checkin = Extract<ActivityView, { kind: "checkin" }>;

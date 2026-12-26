@@ -5,7 +5,7 @@ import type { ActivityView, TeamView } from "@jiaoji/schema";
 import { useState, type FormEvent } from "react";
 import { activityAction } from "./activity-api";
 import { EntryFiles, useEntryFiles } from "./activity-files";
-import { errorText } from "./api";
+import { errorText } from "@jiaoji/api-client";
 
 type TeamActivity = Extract<ActivityView, { kind: "team" }>;
 type BoardActivity = Extract<ActivityView, { kind: "board" }>;

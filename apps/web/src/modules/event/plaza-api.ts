@@ -1,6 +1,5 @@
 /** 广场用到的请求和图片处理。接口见 services/event/src/README.md 的“广场”一节。 */
-import type { UploadedImage } from "@jiaoji/schema";
-import { ApiFailure } from "./api";
+export { uploadImage } from "@jiaoji/api-client";
 
 /** 和后端的限制保持一致（packages/schema/src/event-plaza.ts） */
 export const POST_BODY_MAX = 2000;
@@ -33,28 +32,6 @@ export async function prepareImage(file: File) {
   const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, "image/jpeg", 0.84));
   if (!blob) throw new Error("处理图片失败");
   return { blob, width, height };
-}
-
-export async function uploadImage(
-  eventId: string,
-  image: { blob: Blob; width: number; height: number },
-): Promise<UploadedImage> {
-  let response: Response;
-  try {
-    response = await fetch(`/api/events/${eventId}/images?w=${image.width}&h=${image.height}`, {
-      method: "POST",
-      headers: { "Content-Type": "image/jpeg" },
-      body: image.blob,
-      cache: "no-store",
-    });
-  } catch {
-    throw new ApiFailure("network", "网络连接失败，请稍后再试");
-  }
-  const data = await response.json().catch(() => null);
-  if (!response.ok) {
-    throw new ApiFailure(data?.error?.code ?? "internal", data?.error?.message ?? "上传失败");
-  }
-  return data as UploadedImage;
 }
 
 export const imageUrl = (eventId: string, imageId: string) =>

@@ -1,5 +1,6 @@
 "use client";
 
+import { sendTurn, readEvents } from "@jiaoji/api-client";
 /**
  * 和 AI 对话：发一轮、读实时流，把事件整理成对话里的条目（我说的、AI 说的、工具卡片、选项卡）。
  * 接口见 services/agent/src（任务 10）：POST /api/conversations/{id}/turns 返回 SSE，事件格式见 @jiaoji/schema 的 sse.ts。
@@ -83,24 +84,6 @@ function settle(entries: Entry[]): Entry[] {
 
 const storageKey = (module: AgentModule, scope: string) => `jiaoji-agent:${module}:${scope}`;
 
-/** SSE 文本里切出一个个事件块 */
-function* blocks(text: string): Generator<{ type: string; data: unknown }> {
-  for (const block of text.split("\n\n")) {
-    let type = "";
-    const data: string[] = [];
-    for (const line of block.split("\n")) {
-      if (line.startsWith("event:")) type = line.slice(6).trim();
-      else if (line.startsWith("data:")) data.push(line.slice(5).trimStart());
-    }
-    if (!type || !data.length) continue;
-    try {
-      yield { type, data: JSON.parse(data.join("\n")) };
-    } catch {
-      // 不完整的块跳过，下一次读到完整的
-    }
-  }
-}
-
 /**
  * scope 是账号 ID，没读到账号前传 null，这时什么都不做。
  * 刚打开页面时先用本机存的那段对话；没有就新开一段。
@@ -178,11 +161,7 @@ export function useAgentThread(
       const fail = (reason: string) =>
         patch((entries) => [...entries, { id: ++counter.current, kind: "error", text: reason }]);
       try {
-        const response = await fetch(`/api/conversations/${conversationId}/turns`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ text: message, module }),
-        });
+        const response = await sendTurn(conversationId, message, module);
         if (response.status === 401) {
           opts.current.onUnauthorized?.();
           return fail("登录已经过期了，重新登录一下就能接着聊");
@@ -192,19 +171,7 @@ export function useAgentThread(
           return fail(body?.error?.message ?? "AI 暂时连不上，稍后再试");
         }
 
-        const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
-        let pending = "";
-        for (;;) {
-          const chunk = await reader.read();
-          if (chunk.done) break;
-          pending += chunk.value;
-          const cut = pending.lastIndexOf("\n\n");
-          if (cut === -1) continue;
-          const ready = pending.slice(0, cut + 2);
-          pending = pending.slice(cut + 2);
-          for (const { type, data } of blocks(ready))
-            handle(type, data as Record<string, unknown>, next);
-        }
+        await readEvents(response.body, (type, data) => handle(type, data, next));
       } catch {
         fail("网络断了，稍后再发一次");
       } finally {

@@ -5,7 +5,7 @@ import type { CheckinCode, OwnedEvent } from "@jiaoji/schema";
 import qrcode from "qrcode-generator";
 import { useEffect, useState } from "react";
 import { useActivities } from "./activity-api";
-import { api, errorText } from "./api";
+import { api, errorText } from "@jiaoji/api-client";
 
 export function CheckinScreen({ eventId, activityId }: { eventId: string; activityId: string }) {
   const { items } = useActivities(eventId, 5_000);

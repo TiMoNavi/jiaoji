@@ -3,7 +3,7 @@
  * 服务端接口见 services/material/src/index.ts：POST /materials/uploads → 直传 → POST /materials/:id/complete，
  * 之后轮询 GET /materials，直到 ready（可读）或 failed。
  */
-import { api, errorText } from "../src/modules/event/api";
+import { api, errorText, postMaterial } from "@jiaoji/api-client";
 
 export type MaterialStatus = "uploaded" | "scanning" | "parsing" | "ready" | "failed" | "withdrawn";
 export type MaterialItem = {
@@ -62,30 +62,6 @@ async function sha256Hex(file: File) {
 
 type Created = { material: MaterialItem; upload: { url: string; fields: Record<string, string> } };
 
-function post(
-  upload: Created["upload"],
-  file: File,
-  mime: string,
-  onProgress: (done: number) => void,
-) {
-  return new Promise<void>((resolve, reject) => {
-    const form = new FormData();
-    for (const [key, value] of Object.entries(upload.fields)) form.set(key, value);
-    form.set("file", new Blob([file], { type: mime }), file.name);
-    const request = new XMLHttpRequest();
-    request.open("POST", upload.url);
-    request.timeout = 120_000;
-    request.ontimeout = () => reject(new Error("上传超时，请重新上传"));
-    request.upload.onprogress = (e) => e.lengthComputable && onProgress(e.loaded / e.total);
-    request.onload = () =>
-      request.status >= 200 && request.status < 300
-        ? resolve()
-        : reject(new Error(`上传没成功（${request.status}）`));
-    request.onerror = () => reject(new Error("上传没成功：连不上存储服务"));
-    request.send(form);
-  });
-}
-
 /** 上传一个文件；返回材料 ID。progress 是 0–1 */
 export async function uploadFile(file: File, onProgress: (done: number) => void): Promise<string> {
   const mime = mimeOf(file);
@@ -99,7 +75,7 @@ export async function uploadFile(file: File, onProgress: (done: number) => void)
     sha256: await sha256Hex(file),
   });
   try {
-    await post(created.upload, file, mime, onProgress);
+    await postMaterial(created.upload, file, mime, onProgress);
   } catch (error) {
     // 仅清理这次直传没完成的占位记录，避免反复重试用完资料名额。
     await materialRequest(`/materials/${created.material.id}`, "DELETE").catch(() => {});

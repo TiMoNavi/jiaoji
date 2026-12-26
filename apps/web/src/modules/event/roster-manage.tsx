@@ -10,7 +10,7 @@ import {
   type RosterOverview,
 } from "@jiaoji/schema";
 import { useCallback, useEffect, useState } from "react";
-import { api, ApiFailure, errorText } from "./api";
+import { api, ApiFailure, errorText } from "@jiaoji/api-client";
 
 const FIELDS: [RosterField, string][] = [
   ["name", "姓名"],

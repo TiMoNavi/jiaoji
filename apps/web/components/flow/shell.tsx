@@ -28,7 +28,7 @@ import {
   type ThreadMeta,
 } from "@/lib/threads";
 import { describeTime } from "@/src/modules/event/format";
-import { api, errorText } from "@/src/modules/event/api";
+import { api, errorText } from "@jiaoji/api-client";
 
 /**
  * 导航只有一个侧栏（手机上是抽屉），不做顶部栏和底部栏，结构跟 AI 工具一致，从上到下：

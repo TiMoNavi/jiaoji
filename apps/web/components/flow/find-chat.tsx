@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { EventPeople } from "@jiaoji/schema";
 import { useAgentThread } from "@/lib/agent";
 import { eventPhase, findableEvent, goLogin, useSession } from "@/lib/session";
-import { api } from "@/src/modules/event/api";
+import { api } from "@jiaoji/api-client";
 import { avatarStyle, avatarText } from "@/src/modules/event/avatar";
 import { AgentView, agentItems } from "./agent-view";
 import { hideContacts } from "./store";

@@ -6,7 +6,7 @@
  */
 import type { EventPost, PostComment, PostComments, PostLike } from "@jiaoji/schema";
 import { useEffect, useState } from "react";
-import { api, errorText } from "./api";
+import { api, errorText } from "@jiaoji/api-client";
 import { avatarStyle, avatarText } from "./avatar";
 import { COMMENT_BODY_MAX, imageUrl, timeAgo } from "./plaza-api";
 

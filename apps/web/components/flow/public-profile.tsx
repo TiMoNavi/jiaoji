@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import type { ContactChannel } from "@jiaoji/blocks";
 import type { PublicProfile } from "@jiaoji/schema";
 import { PublishedPaper, usePublishedProfile } from "@/src/modules/profile/profile-paper";
-import { api } from "@/src/modules/event/api";
+import { api } from "@jiaoji/api-client";
 import { CopyButton } from "@/src/modules/event/copy-button";
 
 /** 联系方式面板：只用本人设了、这位访客看得到的（服务端已筛过），不进画像数据 */

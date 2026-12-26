@@ -4,7 +4,7 @@ import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import type { MyHome } from "@jiaoji/schema";
 import { goLogin, hasProfile, landingFor, useSession } from "@/lib/session";
-import { api } from "@/src/modules/event/api";
+import { api } from "@jiaoji/api-client";
 
 /**
  * 登录后、点首页“进入”后都先到这里，按身份决定去哪（规则见 lib/session.ts 的 landingFor）：

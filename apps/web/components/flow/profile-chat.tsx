@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
 import { useAgentThread } from "@/lib/agent";
 import { currentEvent, goLogin, markProfileDone, useSession } from "@/lib/session";
-import { api, errorText } from "@/src/modules/event/api";
+import { api, errorText } from "@jiaoji/api-client";
 import { prepareMaterials } from "@/lib/materials";
 import type { Attachment } from "./composer";
 import { AgentView, agentItems } from "./agent-view";

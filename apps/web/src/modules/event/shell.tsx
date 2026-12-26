@@ -1,6 +1,6 @@
 "use client";
 
-import { api, loginUrl } from "./api";
+import { api, loginUrl } from "@jiaoji/api-client";
 
 export function Header() {
   async function logout() {

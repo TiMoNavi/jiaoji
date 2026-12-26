@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ProfileData } from "@jiaoji/schema";
-import { api } from "@/src/modules/event/api";
+import { api } from "@jiaoji/api-client";
 
 /** GET /me/profile/draft 的返回：草稿（本人视图）、阶段、清单、待确认 */
 export type DraftView = {
