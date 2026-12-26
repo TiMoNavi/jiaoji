@@ -41,7 +41,7 @@ function track(base: number, amp: number, index: number, fn: (x: number) => numb
   ).join(";");
 }
 
-function Mesh({ live }: { live: boolean }) {
+function meshTracks(live: boolean) {
   const dur = `${f(PERIOD)}s`;
   const anim = (attr: string, values: string) =>
     live ? (
@@ -49,47 +49,45 @@ function Mesh({ live }: { live: boolean }) {
     ) : null;
   const cx = track(CENTER[0], 3, 0, Math.sin, 0);
   const cy = track(CENTER[1], 3, 0, Math.cos, 0);
+  return { anim, cx, cy };
+}
+
+type MeshTracks = ReturnType<typeof meshTracks>;
+
+function Spokes({ anim, cx, cy }: MeshTracks) {
+  return POINTS.map(([bx, by], i) => {
+    const x = track(bx, 7, i, Math.sin, 1.9);
+    const y = track(by, 6, i, Math.cos, 1.1);
+    const x0 = bx + 7 * Math.sin(i * 1.9);
+    const y0 = by + 6 * Math.cos(i * 1.1);
+    return (
+      <g key={i}>
+        <line
+          x1={CENTER[0]}
+          y1={CENTER[1]}
+          x2={f(x0)}
+          y2={f(y0)}
+          stroke="rgba(117, 42, 248, .28)"
+          strokeWidth="1"
+        >
+          {anim("x1", cx)}
+          {anim("y1", cy)}
+          {anim("x2", x)}
+          {anim("y2", y)}
+        </line>
+        <circle cx={f(x0)} cy={f(y0)} r="2.25" fill="#782cff">
+          {anim("cx", x)}
+          {anim("cy", y)}
+        </circle>
+      </g>
+    );
+  });
+}
+
+function MeshCenter({ live, tracks }: { live: boolean; tracks: MeshTracks }) {
+  const { anim, cx, cy } = tracks;
   return (
-    <svg
-      className={`cover-mesh ${live ? "mesh-live" : "mesh-still"}`}
-      viewBox="0 0 420 246"
-      width="420"
-      height="246"
-      aria-hidden="true"
-      focusable="false"
-    >
-      <defs>
-        <filter id={`mesh-glow-${live ? "l" : "s"}`} x="-200%" y="-200%" width="500%" height="500%">
-          <feGaussianBlur stdDeviation="6" />
-        </filter>
-      </defs>
-      {POINTS.map(([bx, by], i) => {
-        const x = track(bx, 7, i, Math.sin, 1.9);
-        const y = track(by, 6, i, Math.cos, 1.1);
-        const x0 = bx + 7 * Math.sin(i * 1.9);
-        const y0 = by + 6 * Math.cos(i * 1.1);
-        return (
-          <g key={i}>
-            <line
-              x1={CENTER[0]}
-              y1={CENTER[1]}
-              x2={f(x0)}
-              y2={f(y0)}
-              stroke="rgba(117, 42, 248, .28)"
-              strokeWidth="1"
-            >
-              {anim("x1", cx)}
-              {anim("y1", cy)}
-              {anim("x2", x)}
-              {anim("y2", y)}
-            </line>
-            <circle cx={f(x0)} cy={f(y0)} r="2.25" fill="#782cff">
-              {anim("cx", x)}
-              {anim("cy", y)}
-            </circle>
-          </g>
-        );
-      })}
+    <>
       <circle
         cx={CENTER[0]}
         cy={CENTER[1]}
@@ -104,6 +102,28 @@ function Mesh({ live }: { live: boolean }) {
         {anim("cx", cx)}
         {anim("cy", cy)}
       </circle>
+    </>
+  );
+}
+
+function Mesh({ live }: { live: boolean }) {
+  const tracks = meshTracks(live);
+  return (
+    <svg
+      className={`cover-mesh ${live ? "mesh-live" : "mesh-still"}`}
+      viewBox="0 0 420 246"
+      width="420"
+      height="246"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <defs>
+        <filter id={`mesh-glow-${live ? "l" : "s"}`} x="-200%" y="-200%" width="500%" height="500%">
+          <feGaussianBlur stdDeviation="6" />
+        </filter>
+      </defs>
+      <Spokes {...tracks} />
+      <MeshCenter live={live} tracks={tracks} />
       {SPECKS.map(([x, y, r, d, delay], i) => (
         <circle
           key={`s${i}`}
