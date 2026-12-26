@@ -37,6 +37,7 @@
 | — | 活动助手：可配置的助手与能力（第 1 步已实现） | [17-assistants.md](17-assistants.md) |
 | — | 活动组织：名单导入与核验、角色、附件、统计，以及服务怎么拆（建议稿） | [18-event-operations.md](18-event-operations.md) |
 | — | 现在的后端架构（按代码核对）和已复现的逻辑问题 | [19-as-built.md](19-as-built.md) |
+| — | 完整产品规划：办活动为底座，画像和找人为核心，发现页和后端升级步骤 | [20-product-plan.md](20-product-plan.md) |
 | — | 已拍板的决定 | [10-decisions.md](10-decisions.md) |
 
 ## 总体架构
