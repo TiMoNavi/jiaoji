@@ -4,6 +4,7 @@ import {
   RosterCredentialKind,
   RosterImport,
   RosterPrefill,
+  RosterSettings,
   RosterUpload,
 } from "@jiaoji/schema";
 import { AppError, type ApiModule, httpGuards, jsonBody, uuidParam } from "@jiaoji/server";
@@ -37,10 +38,23 @@ function registerRosterManagement(
   { signedIn, writer }: RosterGuards,
 ) {
   api.get(BASE, async (c) => c.json(await service.overview(await signedIn(c), uuidParam(c, "id"))));
+  api.patch(BASE, async (c) => {
+    const userId = await writer(c);
+    await service.configure(userId, uuidParam(c, "id"), await jsonBody(c, RosterSettings));
+    return c.body(null, 204);
+  });
   api.delete(BASE, async (c) => {
     await service.destroy(await writer(c), uuidParam(c, "id"));
     return c.body(null, 204);
   });
+  registerRosterOperations(api, service, writer);
+}
+
+function registerRosterOperations(
+  api: Hono,
+  service: RosterService,
+  writer: RosterGuards["writer"],
+) {
   api.post(`${BASE}/preview`, async (c) => {
     const userId = await writer(c);
     const { filename, content } = await jsonBody(c, RosterUpload);
@@ -98,6 +112,7 @@ export function createRosterModule(
     protectRosterRoutes(api);
     registerRosterManagement(api, service, guards);
     registerClaimRoutes(api, service, guards);
+    service.registerForms(api, guards);
   };
   return { register };
 }

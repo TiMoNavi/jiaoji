@@ -1,6 +1,6 @@
 import type { SignupRuntime } from "./runtime";
 import { eventMembers } from "../db";
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import type {
   EventDuty,
   EventMember,
@@ -22,6 +22,7 @@ import {
 import { activeCount, applicationOrder, memberRow, notFound, publishedAmong } from "./members";
 import { AppError } from "@jiaoji/server";
 import { memberCan } from "@jiaoji/policy";
+import { applicationVersion, needsRegistration, withRegistration } from "./registration";
 
 async function visibleMemberRows(runtime: SignupRuntime, eventId: string) {
   const { db, cardsOf } = runtime;
@@ -92,7 +93,16 @@ async function manageableTarget(
   action: MemberAction,
 ) {
   const owner = (await memberRow(tx, eventId, userId))?.role === "organizer";
-  const target = await memberRow(tx, eventId, targetId);
+  const [target] = await tx
+    .select({
+      role: eventMembers.role,
+      duties: eventMembers.duties,
+      state: eventMembers.state,
+      joinedAt: eventMembers.joinedAt,
+      version: applicationVersion,
+    })
+    .from(eventMembers)
+    .where(and(eq(eventMembers.eventId, eventId), eq(eventMembers.userId, targetId)));
   if (!target || target.state === "left") {
     throw new AppError("not_found", "这位成员不在活动中");
   }
@@ -105,6 +115,12 @@ async function manageableTarget(
   }
   return target;
 }
+
+function requestedState(action: MemberAction): MemberState {
+  // 拒绝只是这次不通过，对方可以重新申请；移出才挡住以后的报名。
+  return action === "approve" ? "active" : action === "reject" ? "left" : "removed";
+}
+
 export async function setMember(
   runtime: SignupRuntime,
   userId: string,
@@ -112,28 +128,33 @@ export async function setMember(
   targetId: string,
   action: MemberAction,
 ) {
-  const { db, clock } = runtime;
-
+  const { clock } = runtime;
+  let reviewedVersion: string | undefined;
   const event = await gate(runtime, eventId);
   if (!event) throw notFound();
-  await db.transaction(async (tx) => {
-    await lockEvent(tx, eventId);
+  await withRegistration<void>(runtime, eventId, targetId, async (tx, checked) => {
     await requireManager(tx, userId, eventId);
     const target = await manageableTarget(tx, userId, eventId, targetId, action);
-    // 拒绝只是这次不通过，对方可以重新申请；移出才挡住以后的报名
-    const state: MemberState =
-      action === "approve" ? "active" : action === "reject" ? "left" : "removed";
+    const state = requestedState(action);
     if (target.state === state) return;
     const now = clock();
     if (state === "active") {
       assertAdmission(event, now);
       await assertSeat(tx, event);
+      if (!checked) {
+        reviewedVersion = target.version;
+        return needsRegistration;
+      }
+      if (target.version !== reviewedVersion) {
+        throw new AppError("conflict", "申请状态已变化，请刷新名单后再决定");
+      }
     }
     await tx
       .update(eventMembers)
       .set({
         state,
         joinedAt: state === "active" ? now : target.joinedAt,
+        admissionId: sql`gen_random_uuid()`,
         duties: [],
       })
       .where(and(eq(eventMembers.eventId, eventId), eq(eventMembers.userId, targetId)));

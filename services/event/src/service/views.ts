@@ -1,3 +1,4 @@
+import { rosterEvent } from "./enrollment";
 import type { EventRuntime } from "./runtime";
 import type { EventRow } from "./types";
 import {
@@ -143,7 +144,7 @@ export async function brief(
   } else if (input.event_id) {
     [row] = await db.select().from(events).where(eq(events.id, input.event_id));
   }
-  return row ? { id: row.id, title: row.info.title, ends_at: row.info.ends_at ?? null } : null;
+  return row ? rosterEvent(row) : null;
 }
 
 /** 报名服务判断能不能报名时要看的几项 */

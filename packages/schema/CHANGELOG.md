@@ -1,5 +1,12 @@
 # @jiaoji/schema 变更记录
 
+## 2026-12-27 活动进场和名单用途分开（B03，移植 #53）
+
+- `JoinPolicy` 增加 `roster`。`RosterImport.admits` 不填沿用，旧名单默认直通。`RosterSettings` 用于修改用途，概览和核验入口都返回实际设置。`RosterClaimResult.admitted` 告诉本人是否已经入场，与认领状态分开。
+- 活动内部简报增加发布状态、加入方式。名单内部 `enrollment` 只返回是否配置、是否直通和核验是否就绪。`beginRosterChange` 与 `finishRosterChange` 让同一场的名单修改、发布和切换规则错开。
+- `beginJoin` 返回本次普通报名所用的活动设置和一次编号，`finishJoin` 结束本次检查。切仅名单时如有进行中的申请或核对后已有新申请，要求刷新重试。编号不含用户、报名资料和名单内容。
+- 沿用 D74，移除一处旧名单注释和一处访谈指引中残留的年龄要求。
+
 ## 2026-12-27 注册和个人主页按本人选择授权（D74）
 
 - 注册只使用昵称、协议版本和可选邀请码。移除 `AgeBand`、账号的 `age_band`、内部名片的 `ageBand`、`age_restricted` 错误及 `consent.changed` 的 `guardian` 选项。下文沿用旧规则的记录只供查阅。

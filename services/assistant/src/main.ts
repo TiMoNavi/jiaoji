@@ -1,10 +1,12 @@
 /**
  * 助手服务的进程入口（17 第 3 节）：助手配置、能力授权，以及把获准的调用转给提供能力的服务。
- * 它只读写自己的表；认人问 identity，活动身份问 event。
+ * 它只读写自己的表；认人问 identity，活动身份问 signup，板块与画像发布状态分别问 activity 与 profile。
  */
 import { createDb, type Db } from "@jiaoji/db";
 import {
+  ACTIVITY_INTERNAL,
   ASSISTANT_INTERNAL,
+  PROFILE_INTERNAL,
   SIGNUP_INTERNAL,
   IDENTITY_INTERNAL,
   TOOL_INTERNAL,
@@ -24,6 +26,8 @@ export interface AssistantServiceOptions {
   origin: string;
   identityUrl: string;
   signupUrl: string;
+  activityUrl: string;
+  profileUrl: string;
   /** 提供 AI 工具的服务 */
   toolUrls: string[];
   token: string;
@@ -37,6 +41,8 @@ export function createAssistantServiceApp(options: AssistantServiceOptions) {
   const identity = internalClient("identity", IDENTITY_INTERNAL, at(options.identityUrl));
   const service = createAssistantService(db, {
     signups: internalClient("signup", SIGNUP_INTERNAL, at(options.signupUrl)),
+    activities: internalClient("activity", ACTIVITY_INTERNAL, at(options.activityUrl)),
+    profiles: internalClient("profile", PROFILE_INTERNAL, at(options.profileUrl)),
     tools: remoteTools(
       options.toolUrls.map((url) => internalClient("tools", TOOL_INTERNAL, at(url))),
     ),
@@ -58,6 +64,8 @@ function main(env = process.env) {
     origin: new URL(required("AUTH_PUBLIC_ORIGIN")).origin,
     identityUrl: required("IDENTITY_SERVICE_URL"),
     signupUrl: required("SIGNUP_SERVICE_URL"),
+    activityUrl: required("ACTIVITY_SERVICE_URL"),
+    profileUrl: required("PROFILE_SERVICE_URL"),
     toolUrls: required("TOOL_SERVICE_URLS")
       .split(",")
       .map((url) => url.trim())

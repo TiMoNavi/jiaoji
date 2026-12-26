@@ -46,12 +46,21 @@ type EventDetails = { info: PublicEvent["info"] };
 function Facts({ event }: EventSummary) {
   const { info } = event;
   const time = describeTime(info.starts_at, info.ends_at);
+  const listOnly = event.join_policy === "roster";
   const facts = [
     { label: "时间", value: time.date, note: time.hours },
     { label: "地点", value: info.location, note: "" },
-    ...(info.capacity
-      ? [{ label: "名额", value: `${info.capacity} 人`, note: event.full ? "已报满" : "报满即止" }]
-      : []),
+    ...(listOnly
+      ? [{ label: "报名方式", value: "仅限名单", note: "需核验后入场" }]
+      : info.capacity
+        ? [
+            {
+              label: "名额",
+              value: `${info.capacity} 人`,
+              note: event.full ? "普通报名已满" : "普通报名报满即止",
+            },
+          ]
+        : []),
     ...(info.fee ? [{ label: "费用", value: info.fee, note: "" }] : []),
   ];
   return (
