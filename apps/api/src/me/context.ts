@@ -3,6 +3,7 @@ import type {
   CONTACT_INTERNAL,
   SIGNUP_INTERNAL,
   IDENTITY_INTERNAL,
+  MATERIAL_INTERNAL,
   InternalApi,
 } from "@jiaoji/schema";
 import { Handle, type MyHome } from "@jiaoji/schema";
@@ -15,6 +16,7 @@ export interface MeServices {
   contacts: InternalApi<typeof CONTACT_INTERNAL>;
   profiles: InternalApi<typeof PROFILE_INTERNAL>;
   identity: InternalApi<typeof IDENTITY_INTERNAL>;
+  materials?: Pick<InternalApi<typeof MATERIAL_INTERNAL>, "avatarImage">;
   signups: Pick<InternalApi<typeof SIGNUP_INTERNAL>, "sharedEvent">;
   clock?: () => Date;
 }
@@ -103,6 +105,7 @@ export function createMeContext(
     contacts: book,
     profiles: profile,
     identity: accounts,
+    materials,
     signups,
     clock = () => new Date(),
   }: MeServices,
@@ -113,6 +116,7 @@ export function createMeContext(
   const queries = accountQueries(accounts, profile);
   return {
     accounts,
+    materials,
     book,
     profile,
     clock,

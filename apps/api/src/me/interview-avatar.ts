@@ -28,7 +28,7 @@ type CheckedPhoto = (
   userId: string | null,
   input: unknown,
   purpose?: "avatar",
-) => Promise<{ userId: string; image: Photo }>;
+) => Promise<{ userId: string; image: Photo; materialId: string }>;
 
 function confirmAvatarTool(photo: CheckedPhoto): AgentTool {
   return {
@@ -85,12 +85,12 @@ function avatarRoutes(
     });
     api.post("/me/avatar/material", bodyLimit({ maxSize: 1024 }), async (c) => {
       if (c.req.header("Origin") !== origin) throw new AppError("forbidden", "请从本站页面提交");
-      const { userId, image } = await photo(
+      const { userId, image, materialId } = await photo(
         await authenticate(c.req.raw),
         await c.req.json().catch(() => null),
         "avatar",
       );
-      const home = await save(userId, image.bytes, image.contentType);
+      const home = await save(userId, image.bytes, image.contentType, materialId);
       return c.json({ avatar_version: home.avatar_version });
     });
   };
@@ -115,7 +115,7 @@ export function createInterviewAvatar(
       throw new AppError("conflict", "照片尚未通过审核，请稍后重试");
     if (purpose && image.face_count > 1 && !parsed.data.others_confirmed)
       throw new AppError("validation_failed", "照片中有其他人，请确认已获同意后再使用");
-    return { userId, image };
+    return { userId, image, materialId: material_id };
   }
   return {
     tool: confirmAvatarTool(photo),

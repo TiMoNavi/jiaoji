@@ -64,12 +64,10 @@ export function createCoreApp(options: CoreOptions) {
   const contacts = internalClient("contact", CONTACT_INTERNAL, at(options.contactUrl));
   const profiles = internalClient("profile", PROFILE_INTERNAL, at(options.profileUrl));
   const signups = internalClient("signup", SIGNUP_INTERNAL, at(options.signupUrl));
-  const me = createMeModule(authenticate, origin, { identity, contacts, profiles, signups });
+  const readers = { identity, contacts, profiles, signups };
+  const me = createMeModule(authenticate, origin, { ...readers, materials });
   const reports = createReports(authenticate, origin, {
-    identity,
-    contacts,
-    profiles,
-    signups,
+    ...readers,
     activities: internalClient("activity", ACTIVITY_INTERNAL, at(options.activityUrl)),
     rosters: internalClient("roster", ROSTER_INTERNAL, at(options.rosterUrl)),
   });

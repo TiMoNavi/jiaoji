@@ -91,6 +91,25 @@ export function createIdentityWriter(db: Pick<Db, "select" | "transaction">) {
   };
 }
 
+async function saveAvatar(
+  db: Db,
+  userId: string,
+  contentType: string,
+  bytes: Uint8Array,
+  updatedAt: Date,
+  materialId?: string,
+) {
+  // 直接上传时也要明确写 null，避免沿用上一张访谈照片的来源。
+  const values = { contentType, bytes, updatedAt, materialId: materialId ?? null };
+  await db
+    .insert(userAvatars)
+    .values({ userId, ...values })
+    .onConflictDoUpdate({
+      target: userAvatars.userId,
+      set: values,
+    });
+}
+
 /** 本人名片信息：显示名、头像、已绑定的登录方式 */
 export function createAccountCard(db: Db) {
   return {
@@ -108,15 +127,7 @@ export function createAccountCard(db: Db) {
     async rename(userId: string, displayName: string) {
       await db.update(users).set({ displayName }).where(eq(users.id, userId));
     },
-    async saveAvatar(userId: string, contentType: string, bytes: Uint8Array, updatedAt: Date) {
-      await db
-        .insert(userAvatars)
-        .values({ userId, contentType, bytes, updatedAt })
-        .onConflictDoUpdate({
-          target: userAvatars.userId,
-          set: { contentType, bytes, updatedAt },
-        });
-    },
+    saveAvatar: saveAvatar.bind(null, db),
     async removeAvatar(userId: string) {
       await db.delete(userAvatars).where(eq(userAvatars.userId, userId));
     },
@@ -213,12 +224,13 @@ function accountAvatars(db: Db): Pick<IdentityApi, "avatar" | "saveAvatar" | "re
           content_type: row.contentType,
           base64: Buffer.from(row.bytes).toString("base64"),
           updated_at: row.updatedAt,
+          ...(row.materialId ? { material_id: row.materialId } : {}),
         },
       };
     },
-    async saveAvatar({ user_id, content_type, base64, updated_at }) {
+    async saveAvatar({ user_id, content_type, base64, updated_at, material_id }) {
       const bytes = Buffer.from(base64, "base64");
-      await createAccountCard(db).saveAvatar(user_id, content_type, bytes, updated_at);
+      await createAccountCard(db).saveAvatar(user_id, content_type, bytes, updated_at, material_id);
       return {};
     },
     async removeAvatar({ user_id }) {
