@@ -88,7 +88,7 @@ async function legacyPage(
   });
 }
 
-async function release(runtime: ProfileRuntime, pub: Publication) {
+async function release(runtime: ProfileRuntime, pub: Publication, draftRev: number | null) {
   const { db, identity } = runtime;
   const user = await identity.card(pub.userId);
   if (!user || user.status !== "active") return null;
@@ -101,10 +101,10 @@ async function release(runtime: ProfileRuntime, pub: Publication) {
   const page = pub.pageData
     ? filteredPage(pub.pageData, current, history)
     : await legacyPage(runtime, pub, legacyItems(pub, current, history), owner);
-  // 跨服务读取身份期间，原发布可能已撤回或被新版本替换。
+  // 核对账号和照片期间，发布可能撤回，权限也可能在新草稿版本收紧。
   const approved = await approvedPage(runtime, pub.userId, { ...page, owner });
   const status = await publicationStatus(db, pub.userId);
-  if (status?.pubNo !== pub.pubNo) return null;
+  if (status?.pubNo !== pub.pubNo || status.draftRev !== draftRev) return null;
   return projectPage(approved, { kind: "owner" });
 }
 
@@ -115,11 +115,10 @@ export async function published(
   publicOnly = false,
 ): Promise<ProfileData | null> {
   const [row] = await runtime.db
-    .select({ publication: publications })
+    .select({ publication: publications, draftRev: profileHeads.draftLayoutRev })
     .from(profileHeads)
     .innerJoin(publications, currentPublication)
     .where(and(eq(profileHeads.userId, userId), eq(profileHeads.scope, "global")));
-  const publication = row?.publication;
-  if (!publication || (publicOnly && !publication.publicPage)) return null;
-  return release(runtime, publication);
+  if (!row || (publicOnly && !row.publication.publicPage)) return null;
+  return release(runtime, row.publication, row.draftRev);
 }

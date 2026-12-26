@@ -156,3 +156,31 @@ it("取消用于访谈后，摘要、上下文、确认卡和模型操作不得�
   expect(result.rejected).toMatchObject([{ code: "not_found" }]);
   expect((await room.service.view(id)).profile.facts[0]?.id).toBe(fact);
 });
+
+it("核验媒体期间收紧可见范围，本次读取不能带回已收紧的资料", async () => {
+  const unused = async (): Promise<never> => {
+    throw new Error("不应操作原图");
+  };
+  let duringVerification: (() => Promise<unknown>) | undefined;
+  const room = sample(db, {
+    savePhoto: unused,
+    readPhoto: unused,
+    checkPhotos: async () => {
+      const current = duringVerification;
+      duringVerification = undefined;
+      await current?.();
+      return {};
+    },
+  });
+  const id = room.member();
+  const friend = room.member();
+  const fact = await createFact(room.service, id);
+  await addPortrait(id, randomUUID());
+  await room.service.publish(id, true);
+  duringVerification = () => room.service.userEdit(id, fact, { audience: "owner" });
+  const stale = await room.page(friend, id);
+  expect(await stale.text()).not.toContain("制作步行地图");
+  const fresh = await room.page(friend, id);
+  expect(fresh.status).toBe(200);
+  expect(await fresh.text()).not.toContain("制作步行地图");
+});

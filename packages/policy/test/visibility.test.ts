@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { ProfileData } from "@jiaoji/schema";
-import { profileForReader } from "../src/index";
+import { filterProfile, profileForReader } from "../src/index";
 
 const eventId = "11111111-1111-4111-8111-111111111111";
 const source = { kind: "user_edit" };
@@ -67,4 +67,48 @@ it("以前建立过联系也不能把仅同场的内容带给已离开的人", (
   const current = profileForReader(page, { kind: "connected", eventId }, { sharedEvent: true });
   expect(JSON.stringify(previous)).not.toContain("内部地图");
   expect(JSON.stringify(current)).toContain("内部地图");
+});
+
+const mediaId = "99999999-9999-4999-8999-999999999999";
+const image = { mediaId, src: "/api/me/profile/media/" + mediaId };
+const ownerPage = ProfileData.parse({
+  ...page,
+  owner: { ...page.owner, avatar: image },
+  facts: [
+    ...page.facts,
+    {
+      id: "f_eeeeeeee",
+      role: "none",
+      block: "gallery",
+      status,
+      source,
+      text: "自用头像",
+      data: { image },
+      audience: "owner",
+    },
+    {
+      id: "f_ffffffff",
+      role: "evidence",
+      block: "projects",
+      status,
+      source,
+      text: "可见作品",
+      data: { title: "纸桥", image },
+      audience: "public",
+    },
+  ],
+  layout: {
+    ...page.layout,
+    blocks: [...page.layout.blocks, { id: "b_ffffff", type: "projects", factIds: ["f_ffffffff"] }],
+  },
+});
+
+it("旧版推荐读取本人页面再裁剪时，不返回私有头像、本人图片地址或不可见依据编号", () => {
+  const publicView = filterProfile(ownerPage, { kind: "anyone" }, { sharedEvent: false });
+  expect(JSON.stringify(publicView)).not.toMatch(
+    /f_cccccccc|f_eeeeeeee|\/api\/me\/profile|99999999-/u,
+  );
+  expect(JSON.stringify(publicView)).toContain("可见作品");
+  const original = filterProfile(ownerPage, { kind: "owner" }, { sharedEvent: false });
+  expect(original.owner.avatar?.mediaId).toBe(mediaId);
 });

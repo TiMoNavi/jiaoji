@@ -47,3 +47,30 @@ it("旧发布请求默认不开外链，带请求号的新版发布核对本人�
   expect(PublishProfileInput.parse(body)).toEqual(body);
   expect(PublishProfileInput.safeParse({ ...body, draft_version: -1 }).success).toBe(false);
 });
+
+it("活动首页只看本人进度，不能借进度接口查看草稿或推荐设置", () => {
+  const { input, output } = PROFILE_INTERNAL.home;
+  expect(input.safeParse({ user_id, viewer_id }).success).toBe(false);
+  for (const state of ["empty", "draft", "published"]) {
+    expect(output.parse({ state })).toEqual({ state });
+    expect(output.safeParse({ state, user_id }).success).toBe(false);
+  }
+  expect(output.safeParse({ state: "confirmed" }).success).toBe(false);
+});
+
+it("供给可在排序与引用证据中同时带资源分类，不能用分类代替证据或给兴趣标价", () => {
+  const { output } = PROFILE_INTERNAL.matchEvidence;
+  const offer = {
+    ...fact,
+    role: "offer",
+    block: "offers",
+    text: "我能提供配色建议",
+    category: "skill",
+  };
+  const parse = (item: unknown) =>
+    output.safeParse({ ...viewer, people: [{ ...entry, rank: [item], cite: [item] }] }).success;
+  expect(parse(offer)).toBe(true);
+  expect(parse({ ...offer, category: "unknown" })).toBe(false);
+  expect(parse({ ...offer, role: "interest" })).toBe(false);
+  expect(parse({ ...offer, text: "" })).toBe(false);
+});

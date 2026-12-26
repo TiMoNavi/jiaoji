@@ -1,3 +1,4 @@
+import { notifyPermissionChanges } from "./permission-events";
 import type { Draft, DraftTransaction } from "./types";
 import { builderSessions, factRevisions, facts as factsTable, layouts, profileHeads } from "../db";
 import { and, desc, eq, ne } from "drizzle-orm";
@@ -97,6 +98,7 @@ export async function save(
 ) {
   const { clock } = runtime;
 
+  await notifyPermissionChanges(transaction, userId, draft);
   await saveRevisions(transaction, draft, actor);
   await saveLayout(transaction, userId, draft, actor);
   await transaction

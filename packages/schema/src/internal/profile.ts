@@ -3,6 +3,7 @@ import { z } from "zod";
 import { AiUse, Audience, Uuid } from "../common";
 import { FactRole, FactStatus } from "../fact";
 import { FactId } from "../ids";
+import { ResourceKind } from "../resources";
 import { ProfileData } from "../profile-data";
 import { method, query } from "./common";
 
@@ -29,16 +30,25 @@ const evidenceFact = z.strictObject({
     .max(40)
     .refine((block) => block !== "contact" && block !== "seeking"),
   text: z.string().min(1).max(500),
+  category: ResourceKind.optional(),
 });
+
+function validCategory(item: z.infer<typeof evidenceFact>) {
+  return item.category === undefined || item.role === "offer";
+}
 
 export const ProfileCandidate = z.strictObject({
   user_id: Uuid,
   pub_no: z.int().positive(),
   /** 只给离线排序，不得进入模型输入、用户响应、通知或日志。 */
-  rank: z.array(evidenceFact).max(500),
+  rank: z.array(evidenceFact.refine(validCategory)).max(500),
   /** 可供本场这位读者看到并用于推荐理由的证据。 */
   cite: z
-    .array(evidenceFact.extend({ tags: z.array(z.string().min(1).max(24)).max(12).optional() }))
+    .array(
+      evidenceFact
+        .extend({ tags: z.array(z.string().min(1).max(24)).max(12).optional() })
+        .refine(validCategory),
+    )
     .max(500),
 });
 export type ProfileCandidate = z.infer<typeof ProfileCandidate>;
@@ -53,6 +63,11 @@ export type ProfileMatchEvidence = z.infer<typeof ProfileMatchEvidence>;
 
 /** 只有当前在场且已发布的读者可读取推荐证据。撤回推荐授权不等于撤回发布。 */
 export const PROFILE_INTERNAL = {
+  /** 活动首页只按本人标识读进度，不携带画像正文或授权设置。 */
+  home: query(
+    z.strictObject({ user_id: Uuid }),
+    z.strictObject({ state: z.enum(["empty", "draft", "published"]) }),
+  ),
   matchEvidence: query(
     eventReader.extend({ ids: z.array(Uuid).max(5000) }),
     ProfileMatchEvidence,

@@ -76,12 +76,13 @@ async function evidence(db: Db, access: MatchAccess, input: Query): Promise<Prof
   if (!eligible) return locked();
   const result = await releasedPeople(db, eligible.ids);
   const versions = await publicationVersions(db, [query.viewer_id, ...eligible.ids]);
-  const current = new Map(versions.map((row) => [row.userId, row.pubNo]));
+  const current = new Map(versions.map((row) => [row.userId, row]));
   if (!current.has(query.viewer_id)) return locked();
   const people: ProfileCandidate[] = [];
   for (const user_id of eligible.ids) {
     const record = result.get(user_id);
-    if (!record || current.get(user_id) !== record.pubNo) continue;
+    const head = current.get(user_id);
+    if (!record || head?.pubNo !== record.pubNo || head.draftRev !== record.draftRev) continue;
     const { rank, cite } = factsForReader(record.facts, query);
     if (cite.length || user_id === query.viewer_id)
       people.push({ user_id, pub_no: record.pubNo, rank, cite });
@@ -96,8 +97,12 @@ async function detail(db: Db, access: MatchAccess, input: Request) {
     return result.people.some((person) => person.pub_no === pub_no && person.cite.length > 0);
   };
   if (!(await authorized())) return { page: null };
+  const before = await publicationStatus(db, user_id);
+  if (before?.pubNo !== pub_no) return { page: null };
   const page = await access.page(user_id);
   if (!page || page.meta.publishedNo !== pub_no || !(await authorized())) return { page: null };
+  const after = await publicationStatus(db, user_id);
+  if (after?.pubNo !== pub_no || after.draftRev !== before.draftRev) return { page: null };
   return { page: projectPage(page, { kind: "event", eventId: event_id.toLowerCase() }, true) };
 }
 

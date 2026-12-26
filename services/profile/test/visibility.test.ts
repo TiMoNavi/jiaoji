@@ -161,3 +161,48 @@ it("仅有本人确认的兴趣也能发布，草稿未确认的兴趣不能单�
   const actual = await room.service.published(id);
   expect(texts(actual!.facts)).toEqual([interestText]);
 });
+
+it("调整受众、关闭部分用途和撤回单条事实分别通知索引，不带个人内容或重复撤回", async () => {
+  const room = sample(db);
+  const id = room.member();
+  const fact = await createFact(room.service, id);
+  await room.service.publish(id);
+  await room.service.userEdit(id, fact, { audience: "owner", aiUse: ["build"] });
+  await room.service.userEdit(id, fact, { audience: "owner", aiUse: ["build"] });
+  await room.service.userEdit(id, fact, { audience: "event" });
+  await room.service.reject(id, [fact]);
+  await room.service.reject(id, [fact]);
+  const rows = await db.select().from(outbox).where(eq(outbox.key, id));
+  const reference = { user_id: id, fact_ids: [fact] };
+  const changes = rows
+    .filter((row) => row.topic === "profile.fact.changed")
+    .map((row) => row.payload);
+  const expected = ["audience_tightened", "ai_use_changed", "audience_loosened"].map((change) => ({
+    ...reference,
+    event_id: null,
+    change,
+  }));
+  expect(changes).toHaveLength(3);
+  expect(changes).toEqual(expect.arrayContaining(expected));
+  const removed = rows.filter((row) => row.topic === "profile.withdrawn").map((row) => row.payload);
+  expect(removed).toEqual([reference]);
+  expect(JSON.stringify(rows.map((row) => row.payload))).not.toContain(coverText);
+});
+
+it("活动首页不把自动创建的空布局算草稿；发布后续写不改变状态，撤回后保留草稿", async () => {
+  const room = sample(db);
+  const user_id = room.member();
+  const state = () => room.api.home({ user_id });
+  expect(await state()).toEqual({ state: "empty" });
+  await room.service.view(user_id);
+  expect(await state()).toEqual({ state: "empty" });
+  const fact = await createFact(room.service, user_id);
+  expect(await state()).toEqual({ state: "draft" });
+  await room.service.publish(user_id);
+  await room.service.userEdit(user_id, fact, { text: "还在核对的新方向" });
+  expect(await state()).toEqual({ state: "published" });
+  await room.api.unpublish({ user_id });
+  expect(await state()).toEqual({ state: "draft" });
+  await room.service.reject(user_id, [fact]);
+  expect(await state()).toEqual({ state: "empty" });
+});

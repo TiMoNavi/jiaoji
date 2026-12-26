@@ -4,6 +4,7 @@ import { eq } from "drizzle-orm";
 import type { Db } from "@jiaoji/db";
 import { createTestDb } from "@jiaoji/db/testing";
 import { PROFILE_INTERNAL, ProposeInput, newFactId } from "@jiaoji/schema";
+import { createProfileApi } from "../src/public";
 import { facts, layouts, profileHeads, publications } from "../src/db";
 import {
   sample,
@@ -204,3 +205,21 @@ it("300 人批处理只向每个归属接口请求一批，重复编号不会重
   expect(rechecked.people).toHaveLength(298);
   expect(JSON.stringify(rechecked)).not.toContain("@example.test");
 }, 30000);
+
+it("读取旧卡中途本人收紧一条事实，即使另有依据也不能沿用收紧前的页面", async () => {
+  const { room, user_id, viewer_id, interest, unlock, page } = await pair(db);
+  await unlock();
+  const api = createProfileApi(db, {
+    identity: room.identity,
+    signups: room.signups,
+    page: async (id) => {
+      const old = await room.service.published(id);
+      await room.service.userEdit(id, interest, { audience: "owner" });
+      return old;
+    },
+  });
+  const response = await api.matchPage({ event_id: everyone, viewer_id, user_id, pub_no: 1 });
+  expect(response.page).toBeNull();
+  const latest = await page();
+  expect(latest.page?.facts.map((f) => f.text)).toEqual([coverText]);
+});
