@@ -28,6 +28,7 @@ import { Redis } from "ioredis";
 import { createRosterModule } from "./index";
 import { createRosterApi, eraseRosterUser, removeEventRoster } from "./public";
 import { createRosterService } from "./service";
+import { revokeClearance } from "./forms/clearance";
 
 /** 学号、核验码、链接认领：每人每场一小时 10 次 */
 const ATTEMPTS = { limit: 10, windowMs: 3600_000 };
@@ -82,7 +83,7 @@ export function createRosterServiceApp(options: RosterServiceOptions) {
   ]);
   const api = internalHandler(
     ROSTER_INTERNAL,
-    createRosterApi(db),
+    createRosterApi(db, { events, signups }),
     internalGuard("roster", "api", options),
   );
   app.post("/internal/roster/:method", (c) => api(c.req.param("method"), c.req.raw));
@@ -99,6 +100,11 @@ export function createRosterCleaner(options: RosterServiceOptions, redis: Redis)
       "account.deletion_requested": async ({ payload }, tx) => {
         const { deleting } = await identity.isDeleting({ user_id: payload.user_id });
         if (deleting) await eraseRosterUser(tx, payload.user_id);
+      },
+      "event.member.changed": async ({ payload }, tx) => {
+        if (payload.state === "left" || payload.state === "removed") {
+          await revokeClearance(tx, payload.event_id, payload.user_id);
+        }
       },
       "event.deleted": async ({ payload }, tx) => {
         await removeEventRoster(tx, payload.event_id);

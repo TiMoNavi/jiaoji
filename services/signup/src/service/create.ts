@@ -14,11 +14,10 @@ import {
 } from "./membership";
 import { activeIds } from "./members";
 import { currentEventId, matchEventId, report } from "./current";
-import { admit, admitPending, join, leave } from "./enrollment";
+import { admit, join, leave } from "./enrollment";
+import { admitPending } from "./pending";
 import { members, people, setDuties, setMember } from "./management";
 import type { Db } from "@jiaoji/db";
-import type { SignupEvents, SignupPublications } from "./types";
-import type { CardReader } from "@jiaoji/server";
 
 function expose(runtime: SignupRuntime) {
   return {
@@ -50,19 +49,6 @@ function expose(runtime: SignupRuntime) {
 
 export type SignupService = ReturnType<typeof createSignupService>;
 
-export function createSignupService(
-  db: Db,
-  {
-    clock = () => new Date(),
-    events,
-    publications,
-    cards: cardsOf,
-  }: {
-    clock?: () => Date;
-    events: SignupEvents;
-    publications: SignupPublications;
-    cards: CardReader;
-  },
-) {
-  return expose(createSignupRuntime(db, { clock, events, publications, cards: cardsOf }));
+export function createSignupService(db: Db, options: Parameters<typeof createSignupRuntime>[1]) {
+  return expose(createSignupRuntime(db, options));
 }
