@@ -10,6 +10,7 @@ import {
   type CheckinSource,
 } from "@jiaoji/schema";
 import { AppError } from "@jiaoji/server";
+import { signInReport } from "./attendance/ledger";
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import type { ActivityModule, ModuleContext } from "./framework";
@@ -169,27 +170,11 @@ export const checkin: ActivityModule<CheckinConfig, State> = {
       },
     },
   },
-  async report(context) {
-    const { members, names } = context;
-    const attendees = [...(await members())].filter(([, role]) => role === "member");
-    const present = attendees
-      .flatMap(([userId]) => {
-        const entry = currentEntry(context, userId);
-        return entry ? [{ userId, ...entry }] : [];
-      })
-      .sort((a, b) => a.at.localeCompare(b.at));
-    const cards = await names(present.map((item) => item.userId));
-    return {
-      metrics: [{ label: "已签到", value: `${present.length} / ${attendees.length}` }],
-      table: {
-        columns: ["姓名", "签到时间", "方式"],
-        rows: present.map((item) => [
-          cards.get(item.userId) ?? "已注销",
-          item.at,
-          sourceLabels[sourceOf(item)],
-        ]),
-      },
-    };
+  report(context) {
+    return signInReport(context, (userId) => {
+      const record = context.state.present[userId];
+      return record ? { ...record, method: sourceLabels[sourceOf(record)] } : undefined;
+    });
   },
   async view(context): Promise<CheckinData> {
     const { actor, members } = context;

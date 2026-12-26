@@ -1,0 +1,76 @@
+import type { EventRole } from "@jiaoji/schema";
+
+interface RecordForExport {
+  at: string;
+  admissionId?: string;
+  method: string;
+}
+
+interface Participant {
+  userId: string;
+  admissionId: string | null;
+  at: string;
+  method: string;
+  status: "已签到" | "未签到" | "历史签到，入场待核实";
+}
+
+interface AttendanceSource {
+  members: () => Promise<ReadonlyMap<string, EventRole>>;
+  names: (ids: string[]) => Promise<ReadonlyMap<string, string>>;
+  admissions: ReadonlyMap<string, string>;
+}
+
+export const confirmed = (
+  entry: { admissionId?: string },
+  admissionId: string | undefined,
+): admissionId is string => Boolean(admissionId && admissionId === entry.admissionId);
+
+function participant(
+  userId: string,
+  admissionId: string | undefined,
+  entry: RecordForExport | undefined,
+): Participant {
+  const missing = !entry || (entry.admissionId && entry.admissionId !== admissionId);
+  if (missing)
+    return { userId, admissionId: admissionId ?? null, at: "", method: "", status: "未签到" };
+  const matched = confirmed(entry, admissionId);
+  return {
+    userId,
+    admissionId: matched ? admissionId : null,
+    at: entry.at,
+    method: entry.method,
+    status: matched ? "已签到" : "历史签到，入场待核实",
+  };
+}
+
+function order(a: Participant, b: Participant) {
+  return (
+    Number(!a.at) - Number(!b.at) || a.at.localeCompare(b.at) || a.userId.localeCompare(b.userId)
+  );
+}
+
+/** 导出包括尚未签到的人。不要把旧轮次的时间、补签方式或当前班级填到另一轮。 */
+export async function signInReport(
+  { members, admissions, names }: AttendanceSource,
+  record: (userId: string) => RecordForExport | undefined,
+) {
+  const people = [...(await members())]
+    .filter(([, role]) => role === "member")
+    .map(([id]) => participant(id, admissions.get(id), record(id)))
+    .sort(order);
+  const cards = await names(people.map((person) => person.userId));
+  const present = people.filter((person) => person.status === "已签到").length;
+  return {
+    metrics: [{ label: "已签到", value: `${present} / ${people.length}` }],
+    table: {
+      columns: ["姓名", "签到时间", "方式", "到场状态"],
+      admission_ids: people.map((person) => person.admissionId),
+      rows: people.map((person) => [
+        cards.get(person.userId) ?? "已注销",
+        person.at,
+        person.method,
+        person.status,
+      ]),
+    },
+  };
+}
