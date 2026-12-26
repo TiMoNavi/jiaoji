@@ -43,19 +43,15 @@ const when = (iso: string) =>
     hour12: false,
   });
 
-export function EntryFiles({
-  base,
-  entryId,
-  files,
-  canUpload,
-  onChange,
-}: {
+type FileProps = {
   base: string;
   entryId: string;
   files: EntryFile[];
   canUpload: boolean;
   onChange: () => Promise<unknown>;
-}) {
+};
+
+function useFileActions({ base, entryId, onChange }: FileProps) {
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
 
@@ -85,42 +81,56 @@ export function EntryFiles({
       setBusy("正在检查文件…");
       await api(`${base}/files/${ticket.id}/complete`, "POST");
     });
+  return { run, busy, error, upload };
+}
 
+function renderAttachment(
+  file: EntryFile,
+  base: string,
+  { run, busy }: ReturnType<typeof useFileActions>,
+) {
+  return (
+    <p key={file.id} className="act-hint">
+      <button
+        type="button"
+        className="ap-link"
+        onClick={() =>
+          void run("", async () => {
+            const { url } = await api<{ url: string }>(`${base}/files/${file.id}`);
+            window.location.assign(url);
+          })
+        }
+      >
+        {file.name}
+      </button>{" "}
+      {file.superseded && "（旧版本）"}
+      {size(file.size)} · {file.uploader_name}
+      {file.team_name && ` · ${file.team_name}`} · {when(file.created_at)}
+      {file.removable && (
+        <button
+          type="button"
+          className="ap-link"
+          disabled={Boolean(busy)}
+          onClick={() => {
+            if (window.confirm(`撤下“${file.name}”？`)) {
+              void run("", () => api(`${base}/files/${file.id}`, "DELETE"));
+            }
+          }}
+        >
+          撤下
+        </button>
+      )}
+    </p>
+  );
+}
+
+export function EntryFiles(props: FileProps) {
+  const { files, base, canUpload } = props;
+  const actions = useFileActions(props);
+  const { busy, error, upload } = actions;
   return (
     <div>
-      {files.map((file) => (
-        <p key={file.id} className="act-hint">
-          <button
-            type="button"
-            className="ap-link"
-            onClick={() =>
-              void run("", async () => {
-                const { url } = await api<{ url: string }>(`${base}/files/${file.id}`);
-                window.location.assign(url);
-              })
-            }
-          >
-            {file.name}
-          </button>{" "}
-          {file.superseded && "（旧版本）"}
-          {size(file.size)} · {file.uploader_name}
-          {file.team_name && ` · ${file.team_name}`} · {when(file.created_at)}
-          {file.removable && (
-            <button
-              type="button"
-              className="ap-link"
-              disabled={Boolean(busy)}
-              onClick={() => {
-                if (window.confirm(`撤下“${file.name}”？`)) {
-                  void run("", () => api(`${base}/files/${file.id}`, "DELETE"));
-                }
-              }}
-            >
-              撤下
-            </button>
-          )}
-        </p>
-      ))}
+      {files.map((file) => renderAttachment(file, base, actions))}
       {canUpload && (
         <label className="ap-link">
           {busy || "添加附件"}
