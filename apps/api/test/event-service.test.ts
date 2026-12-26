@@ -71,6 +71,7 @@ function connectServices() {
     agentUrl: "http://agent",
     signupUrl: "http://signup",
     rosterUrl: "http://roster",
+    activityUrl: "http://activity",
   });
   signup = createSignupServiceApp({
     ...common,

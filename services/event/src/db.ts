@@ -3,6 +3,7 @@ import { sql } from "drizzle-orm";
 import {
   check,
   index,
+  uniqueIndex,
   boolean,
   integer,
   jsonb,
@@ -12,7 +13,13 @@ import {
   uuid,
   pgSchema,
 } from "drizzle-orm/pg-core";
-import type { EventEdit, EventInfo, EventProfile, EventSettingsEdit } from "@jiaoji/schema";
+import type {
+  EventEdit,
+  EventInfo,
+  EventProfile,
+  EventSettingsEdit,
+  EventTemplateId,
+} from "@jiaoji/schema";
 
 /** 本服务的 Postgres schema；数据库账号只能碰它和 shared */
 export const eventSchema = pgSchema("event");
@@ -22,6 +29,10 @@ export const events = eventSchema.table(
   {
     id: uuid("id").primaryKey().defaultRandom(),
     status: text("status").notNull().default("draft"),
+    templateId: text("template_id").$type<EventTemplateId>(),
+    setupRequest: uuid("setup_request"),
+    setupSourceId: uuid("setup_source_id"),
+    setupPending: boolean("setup_pending").notNull().default(false),
     kind: text("kind").notNull().default("custom"),
     /** 时间表沿用档案中的 phases，这里只记调度状态，旧活动默认为未启用。 */
     phaseRevision: integer("phase_revision").notNull().default(0),
@@ -57,6 +68,11 @@ export const events = eventSchema.table(
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
+    uniqueIndex("events_setup_request_idx").on(t.createdBy, t.setupRequest),
+    uniqueIndex("events_resume_copy_idx")
+      .on(t.createdBy, t.setupSourceId)
+      .where(sql`${t.setupPending} AND ${t.setupRequest} IS NULL`),
+    check("events_setup_draft", sql`NOT ${t.setupPending} OR ${t.status} = 'draft'`),
     index("events_phase_due_idx")
       .on(t.nextPhaseAt)
       .where(sql`${t.nextPhaseAt} is not null`),

@@ -17,6 +17,7 @@ import {
   createSignupApi as createSignupHandlers,
   createSignupService,
 } from "@jiaoji/signup/public";
+import { createActivityApi } from "./activity";
 import { localCards } from "./identity";
 
 export type { EventAuthentication } from "@jiaoji/event";
@@ -55,6 +56,15 @@ export function createSignupApi(db: Db, clock?: () => Date) {
 /** 给别的模块用的报名接口 */
 export const localSignups = createSignupApi;
 
+function eventActivities(db: Db, clock?: ServiceArgs[1]): NonNullable<ServiceArgs[7]> {
+  const boards = () => createActivityApi(db, localSignups(db, clock));
+  return {
+    presetStatus: (input) => boards().presetStatus(input),
+    applyPreset: (input) => boards().applyPreset(input),
+    copyConfiguration: (input) => boards().copyConfiguration(input),
+  };
+}
+
 export function createEventService(
   db: Db,
   clock?: ServiceArgs[1],
@@ -71,6 +81,7 @@ export function createEventService(
     signups ?? localSignups(db, clock),
     cards,
     createRosterApi(db),
+    eventActivities(db, clock),
   );
 }
 
@@ -106,6 +117,7 @@ export function createEventModule(
     ...rest,
     conversations: options.conversations ?? createConversations(db),
     rosters: options.rosters ?? createRosterApi(db),
+    activities: options.activities ?? eventActivities(db, options.clock),
     signups: options.signups ?? createSignupHandlers(signup.service),
     cards,
   });
