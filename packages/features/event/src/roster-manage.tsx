@@ -4,6 +4,7 @@
 import type { OwnedEvent, RosterField, RosterMethod, RosterOverview } from "@jiaoji/schema";
 import { api } from "@jiaoji/api-client";
 import { useState } from "react";
+import { RosterApplications } from "./roster-applications";
 import { directNotice, prefillNotice } from "./enrollment-rules";
 import {
   METHOD_NAMES,
@@ -206,46 +207,33 @@ function Credentials({ roster, code, overview }: CredentialsProps) {
 }
 
 type EntryProps = { entry: RosterOverview["entries"][number]; roster: RosterState };
-function reviewEntry({ base, run }: RosterState, id: string, decision: "approve" | "reject") {
-  return run(() =>
-    api(`${base}/entries/${id}/${decision}`, "POST", undefined, AbortSignal.timeout(15000)),
-  );
-}
-
 function RosterEntry({ entry, roster }: EntryProps) {
-  const { busy } = roster;
+  const status = {
+    claimed: entry.claimant ? `已认领：${entry.claimant}` : "已认领",
+    awaiting: "待核对",
+    unclaimed: "未认领",
+  };
+  // 仅凭学号不能授予评委等职责，名单上的标记不代表实际授予结果。
+  const markOnly =
+    !roster.overview?.admits ||
+    roster.overview.methods.includes("student") ||
+    entry.status === "awaiting";
+  const details = [
+    entry.student_id,
+    entry.phone_tail && `尾号 ${entry.phone_tail}`,
+    ...entry.duties.map((duty) => {
+      const label = DUTY_NAMES[duty] ?? duty;
+      return markOnly ? `名单标记“${label}”` : label;
+    }),
+    status[entry.status],
+  ];
   return (
-    <p className="act-hint">
-      <b>{entry.name}</b>{" "}
-      {[
-        entry.student_id,
-        entry.phone_tail && `尾号 ${entry.phone_tail}`,
-        ...entry.duties.map((duty) =>
-          roster.overview?.admits
-            ? (DUTY_NAMES[duty] ?? duty)
-            : `名单标记“${DUTY_NAMES[duty] ?? duty}”`,
-        ),
-        entry.status === "claimed"
-          ? `已认领：${entry.claimant}`
-          : entry.status === "awaiting"
-            ? `${entry.claimant} 申请认领`
-            : "未认领",
-      ]
-        .filter(Boolean)
-        .join(" · ")}
-      {entry.status === "awaiting" &&
-        (["approve", "reject"] as const).map((decision) => (
-          <button
-            key={decision}
-            type="button"
-            className="ap-link"
-            disabled={busy}
-            onClick={() => void reviewEntry(roster, entry.id, decision)}
-          >
-            {decision === "approve" ? "是本人" : "不是"}
-          </button>
-        ))}
-    </p>
+    <>
+      <p className="act-hint">
+        <b>{entry.name}</b> {details.filter(Boolean).join(" · ")}
+      </p>
+      <RosterApplications entry={entry} roster={roster} />
+    </>
   );
 }
 
@@ -309,7 +297,7 @@ export function RosterManager({ event, roster }: { event: OwnedEvent; roster: Ro
         {overview && overview.total > 0 && (
           <span className="act-hint">
             共 {overview.total} 人，已认领 {overview.claimed}
-            {overview.awaiting > 0 && `，等你确认 ${overview.awaiting}`}
+            {overview.awaiting > 0 && `，待核对 ${overview.awaiting} 份申请`}
           </span>
         )}
       </header>

@@ -1,15 +1,22 @@
-import type { Db } from "@jiaoji/db";
+import type { PostTransaction } from "./types";
 import { eventPostImages, eventPosts } from "../db";
 import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import { AppError } from "@jiaoji/server";
 import type { PlazaRuntime } from "./runtime";
 import type { CreatePost, EventPost, UpdatePost } from "@jiaoji/schema";
-import { access, noContacts, post, recentCount } from "./access";
+import {
+  access,
+  lockPost,
+  noContacts,
+  post,
+  recentCount,
+  requirePublishing,
+  visiblePost,
+} from "./access";
 import { POST_LIMIT } from "./limits";
-import { present } from "./presentation";
+import { presentOne } from "./presentation";
 import { removeObjects } from "./media";
-
-type PostTransaction = Parameters<Parameters<Db["transaction"]>[0]>[0];
+import { announce } from "./notifications";
 
 async function verifyUploads(tx: PostTransaction, eventId: string, userId: string, ids: string[]) {
   if (ids.length) {
@@ -23,7 +30,9 @@ async function verifyUploads(tx: PostTransaction, eventId: string, userId: strin
           eq(eventPostImages.uploaderId, userId),
           isNull(eventPostImages.postId),
         ),
-      );
+      )
+      .orderBy(eventPostImages.id)
+      .for("update");
     if (mine.length !== ids.length) {
       throw new AppError("validation_failed", "有图片已经失效，请重新上传");
     }
@@ -67,19 +76,15 @@ async function allowedToPost(
   userId: string,
   input: CreatePost,
 ) {
-  const { organizer, settings } = await access(runtime, eventId, userId);
-  if (input.kind === "announcement" && !organizer) {
-    throw new AppError("forbidden", "只有主办方能发公告");
-  }
-  if (!organizer && settings.plaza.posting === "organizer") {
-    throw new AppError("forbidden", "这场活动只有主办方能发帖，你可以评论和点赞");
-  }
+  const rights = await access(runtime, eventId, userId);
+  requirePublishing(rights, input.kind);
   noContacts(input.body);
   if ((await recentCount(runtime, "post", userId)) >= POST_LIMIT) {
     throw new AppError("rate_limited", "发得太频繁了，过一会儿再发");
   }
-  return organizer;
+  return rights;
 }
+
 export async function createPost(
   runtime: PlazaRuntime,
   eventId: string,
@@ -88,7 +93,7 @@ export async function createPost(
 ): Promise<EventPost> {
   const { db, clock } = runtime;
 
-  const organizer = await allowedToPost(runtime, eventId, userId, input);
+  const rights = await allowedToPost(runtime, eventId, userId, input);
   const row = await db.transaction(async (tx) => {
     const ids = [...new Set(input.image_ids)];
     await verifyUploads(tx, eventId, userId, ids);
@@ -108,10 +113,10 @@ export async function createPost(
         .set({ postId: created!.id, position })
         .where(eq(eventPostImages.id, id));
     }
+    await announce(tx, created!);
     return created!;
   });
-  const [item] = await present(runtime, eventId, userId, organizer, [row]);
-  return item!;
+  return presentOne(runtime, eventId, userId, rights, row);
 }
 
 /** 只有作者能改（主办方只能删、不能改别人的话）。改完后的图片列表以请求里的为准 */
@@ -124,26 +129,26 @@ export async function updatePost(
 ): Promise<EventPost> {
   const { db, clock } = runtime;
 
-  const { organizer } = await access(runtime, eventId, userId);
-  const current = await post(runtime, eventId, postId);
-  if (current.authorId !== userId) throw new AppError("forbidden", "只能改自己的帖子");
-  noContacts(input.body);
+  const rights = await access(runtime, eventId, userId);
   const ids = [...new Set(input.image_ids)];
   const removed = await db.transaction(async (tx) => {
+    const current = await lockPost(tx, eventId, postId);
+    if (current.authorId !== userId) throw new AppError("forbidden", "只能改自己的帖子");
+    requirePublishing(rights, current.kind);
+    noContacts(input.body);
     const { dropped, imagesChanged } = await updatePictures(tx, eventId, userId, postId, ids);
     if (input.body !== current.body || imagesChanged) {
-      await tx
+      const [updated] = await tx
         .update(eventPosts)
-        .set({ body: input.body, editedAt: clock() })
-        .where(eq(eventPosts.id, postId));
+        .set({ body: input.body, editedAt: clock(), version: current.version + 1 })
+        .where(eq(eventPosts.id, postId))
+        .returning();
+      await announce(tx, updated!);
     }
     return dropped.map((image) => image.key);
   });
   await removeObjects(runtime, removed);
-  const [item] = await present(runtime, eventId, userId, organizer, [
-    await post(runtime, eventId, postId),
-  ]);
-  return item!;
+  return presentOne(runtime, eventId, userId, rights, await post(runtime, eventId, postId));
 }
 
 export async function deletePost(
@@ -155,17 +160,18 @@ export async function deletePost(
   const { db } = runtime;
 
   const { organizer } = await access(runtime, eventId, userId);
-  const row = await post(runtime, eventId, postId);
-  if (!organizer && row.authorId !== userId) {
-    throw new AppError("forbidden", "只能删自己的帖子");
-  }
-  const keys = (
-    await db
+  const keys = await db.transaction(async (tx) => {
+    const row = await lockPost(tx, eventId, postId);
+    if (!organizer && row.authorId !== userId) {
+      throw new AppError("forbidden", "只能删自己的帖子");
+    }
+    const images = await tx
       .select({ key: eventPostImages.storageKey })
       .from(eventPostImages)
-      .where(eq(eventPostImages.postId, postId))
-  ).map((image) => image.key);
-  await db.delete(eventPosts).where(eq(eventPosts.id, postId));
+      .where(eq(eventPostImages.postId, postId));
+    await tx.delete(eventPosts).where(eq(eventPosts.id, postId));
+    return images.map((image) => image.key);
+  });
   await removeObjects(runtime, keys);
 }
 
@@ -180,7 +186,11 @@ export async function pin(
 
   const { organizer } = await access(runtime, eventId, userId);
   if (!organizer) throw new AppError("forbidden", "只有主办方能置顶");
-  await post(runtime, eventId, postId);
-  await db.update(eventPosts).set({ pinned }).where(eq(eventPosts.id, postId));
+  const [updated] = await db
+    .update(eventPosts)
+    .set({ pinned })
+    .where(visiblePost(eventId, postId))
+    .returning({ id: eventPosts.id });
+  if (!updated) throw new AppError("not_found", "这条帖子不存在，或已被撤下");
   return { pinned };
 }

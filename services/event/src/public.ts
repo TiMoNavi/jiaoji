@@ -6,6 +6,7 @@ import {
   eventPostComments,
   eventPostImages,
   eventPostLikes,
+  eventPostReports,
   eventPosts,
   events,
 } from "./db";
@@ -36,6 +37,12 @@ export async function eraseEventContent(
   await db
     .delete(eventPostImages)
     .where(or(eq(eventPostImages.uploaderId, userId), inArray(eventPostImages.postId, posts)));
+  // 隐藏状态保存在帖子本身。注销后不再保留举报人或处理人身份。
+  await db.delete(eventPostReports).where(eq(eventPostReports.reporterId, userId));
+  await db
+    .update(eventPostReports)
+    .set({ decidedBy: null, decisionId: null })
+    .where(eq(eventPostReports.decidedBy, userId));
   await db.delete(eventPostLikes).where(eq(eventPostLikes.userId, userId));
   await db.delete(eventChatEdits).where(eq(eventChatEdits.userId, userId));
   await db.delete(eventPostComments).where(eq(eventPostComments.authorId, userId));

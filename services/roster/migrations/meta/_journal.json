@@ -22,6 +22,27 @@
       "when": 1798312478598,
       "tag": "0002_claim_reservations",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1798313543939,
+      "tag": "0003_student_applications",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798314782605,
+      "tag": "0004_registration_forms",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798316232284,
+      "tag": "0005_registration_checks",
+      "breakpoints": true
     }
   ]
 }

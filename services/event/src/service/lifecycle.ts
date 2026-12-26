@@ -1,7 +1,8 @@
 import { inspectEnrollment, verifyEnrollment, ensureIdle } from "./enrollment";
 import type { EventRuntime } from "./runtime";
 import { outboxMessage, posterKey } from "@jiaoji/schema";
-import { found, lockedRow, requireManager } from "./access";
+import { checkSetup } from "../setup/service";
+import { lockedRow, requireManager } from "./access";
 import { checkComplete } from "./validation";
 import { eventChatEdits, eventProfiles, events } from "../db";
 import { freeCode } from "./invitation";
@@ -33,6 +34,7 @@ export async function publish(runtime: EventRuntime, userId: string, eventId: st
   const { signups, db, clock } = runtime;
 
   await requireManager(signups, userId, eventId, "own");
+  await checkSetup(runtime, userId, eventId);
   const review = await inspectEnrollment(runtime, eventId, "publish");
   const changed = await db.transaction(async (tx) => {
     const current = await lockedRow(tx, eventId);
@@ -68,33 +70,6 @@ export async function resetCode(runtime: EventRuntime, userId: string, eventId: 
     return row!;
   });
   return present(signups, changed, userId);
-}
-
-/** 复制成一场新的草稿：内容、类型、报名方式都带过去，日期、邀请码和成员不带 */
-export async function duplicate(runtime: EventRuntime, userId: string, eventId: string) {
-  const { signups, db } = runtime;
-
-  await requireManager(signups, userId, eventId, "own");
-  const copy = await db.transaction(async (tx) => {
-    const source = await lockedRow(tx, eventId);
-    const title = `${source.info.title}（复制）`.slice(0, 40);
-    const info = { ...source.info, title, starts_at: null, ends_at: null };
-    const [row] = await tx
-      .insert(events)
-      .values({
-        info,
-        kind: source.kind,
-        audience: source.audience,
-        joinPolicy: source.joinPolicy,
-        peopleVisibility: source.peopleVisibility,
-        settings: { ...source.settings, poster_id: undefined },
-        createdBy: userId,
-      })
-      .returning();
-    if (!row) throw new AppError("internal", "未能复制活动");
-    return row;
-  });
-  return found(runtime, copy, userId);
 }
 
 /** 只能删草稿。发布过的活动有人报名、有邀请码，不能删 */

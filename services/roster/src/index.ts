@@ -112,6 +112,7 @@ export function createRosterModule(
     protectRosterRoutes(api);
     registerRosterManagement(api, service, guards);
     registerClaimRoutes(api, service, guards);
+    service.registerForms(api, guards);
   };
   return { register };
 }
