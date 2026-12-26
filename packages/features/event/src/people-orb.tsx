@@ -3,10 +3,10 @@
 /**
  * 活动主页上的“都有谁”：一颗发光的星球，参加者的名字绕着它转（可以拖动），背后飘着弹幕，
  * 每隔一会儿点亮一位，闪出“某某 也在这儿”。下面是完整名单。
- * 数据来自 GET /invites/{code}/people，按主办方设置的可见范围裁剪；看不到名单时只显示匿名光点和人数。
+ * 数据来自 GET /invites/{code}/people，按主办方设置的可见范围裁剪；未获准时只显示匿名光点和说明。
  * 3D 球面的算法沿用进场页的词球（components/flow/word-fields.tsx）。
  */
-import type { EventPeople, EventPerson } from "@jiaoji/schema";
+import type { EventPeople, EventPerson, PeopleVisibility } from "@jiaoji/schema";
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import { api } from "@jiaoji/api-client";
@@ -18,41 +18,66 @@ import { dragOrb, useOrbAnimation } from "./orb-animation";
 
 const LIST_STEP = 30;
 
-type PeopleState = { data: EventPeople | null; failed: boolean };
-const PeopleContext = createContext<PeopleState>({ data: null, failed: false });
+type PeopleState = { data: EventPeople | null; notice?: string };
+const PeopleContext = createContext<PeopleState>({ data: null });
 export const usePeople = () => useContext(PeopleContext);
 
-/** 读一次名单，切换条上的人数和“人员”区共用 */
-export function PeopleProvider({ code, children }: { code: string; children: ReactNode }) {
-  const [state, setState] = useState<PeopleState>({ data: null, failed: false });
+type PeopleProps = {
+  code: string;
+  visibility: PeopleVisibility;
+  audience: PeopleVisibility;
+  children: ReactNode;
+};
+
+function checkedPeople(
+  data: EventPeople,
+  visibility: PeopleVisibility,
+  audience: PeopleVisibility,
+): PeopleState {
+  if (data.visibility !== visibility || !data.visible) {
+    return { data: null, notice: "名单可见范围已变化，请刷新再试" };
+  }
+  // 场内可读到未发布画像者的名字，场外只接收服务端按本人授权裁剪的公开项。
+  if (audience !== "public") return { data };
+  return { data: { ...data, items: data.items.filter((person) => person.has_profile) } };
+}
+
+/** 邀请码或查看权限改变时，父组件会连同已打开的简卡一起重置。 */
+export function PeopleProvider({ code, visibility, audience, children }: PeopleProps) {
+  const allowed = visibility === "public" || audience === "organizer" || audience === visibility;
+  const [state, setState] = useState<PeopleState>({ data: null });
   useEffect(() => {
-    api<EventPeople>(`/invites/${encodeURIComponent(code)}/people`).then(
-      (data) => setState({ data, failed: false }),
-      () => setState({ data: null, failed: true }),
-    );
-  }, [code]);
-  return <PeopleContext.Provider value={state}>{children}</PeopleContext.Provider>;
+    if (!allowed) return;
+    const controller = new AbortController();
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]);
+    api<EventPeople>(`/invites/${encodeURIComponent(code)}/people`, "GET", undefined, signal)
+      .then((data) => {
+        if (!controller.signal.aborted) setState(checkedPeople(data, visibility, audience));
+      })
+      .catch(() => {
+        if (!controller.signal.aborted)
+          setState({ data: null, notice: "暂时看不到名单，稍后刷新再试" });
+      });
+    return () => controller.abort();
+  }, [code, allowed, visibility, audience]);
+  const notice = visibility === "organizer" ? "参加者名单只有主办方能看" : "名单仅限已入场成员查看";
+  const value = allowed ? state : { data: null, notice };
+  return <PeopleContext.Provider value={value}>{children}</PeopleContext.Provider>;
 }
 
 type View = "orb" | "list";
 
-function peopleCaption(people: EventPeople | null, failed: boolean, total: number) {
-  const caption = failed
-    ? "暂时看不到名单，稍后刷新再试"
-    : !people
-      ? "正在看看都有谁…"
-      : total === 0
-        ? "还没有人报名，来做第一个"
-        : people.visible
-          ? "转一转星球，点一个人看 TA 的简卡。到场后 AI 会告诉你先认识谁"
-          : people.visibility === "organizer"
-            ? "参加者名单只有主办方能看"
-            : "报名入场后就能看到都有谁";
-  return caption;
+function peopleCaption({ data, notice }: PeopleState) {
+  if (notice) return notice;
+  if (!data) return "正在看看都有谁…";
+  if (data.total === 0) return "还没有人报名，来做第一个";
+  if (!data.items.length) return "暂时没有可查看的公开成员";
+  return "转一转星球，点一个人看 TA 的简卡。到场后 AI 会告诉你先认识谁";
 }
 
 function usePeopleView() {
-  const { data: people, failed } = usePeople();
+  const state = usePeople();
+  const people = state.data;
   const [view, setView] = useState<View>("orb");
   const [query, setQuery] = useState("");
   const [picked, setPicked] = useState<EventPerson | null>(null);
@@ -72,7 +97,7 @@ function usePeopleView() {
       ? items.filter((person) => person.display_name.toLowerCase().includes(word))
       : items;
   }, [items, query]);
-  const caption = peopleCaption(people, failed, total);
+  const caption = peopleCaption(state);
   const named = !!people?.visible && items.length > 0;
   return { view, setView, query, setQuery, picked, setPicked, total, items, shown, caption, named };
 }

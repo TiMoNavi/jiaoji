@@ -206,7 +206,7 @@ function About({ event }: EventSummary) {
 
 function eventPanels({ event, activityPanel }: EventHomeProps, inside: boolean) {
   const { viewer, code } = event;
-  const eventId = viewer?.event_id ?? null;
+  const eventId = inside ? viewer?.event_id : null;
   return {
     plaza: eventId ? (
       <Plaza
@@ -239,13 +239,19 @@ export function EventHome(props: EventHomeProps) {
   const { event, url, ended, embedded = false } = props;
   const Page = embedded ? "div" : "main";
   const viewer = event.viewer;
-  const eventId = viewer?.event_id ?? null;
+  const manager = viewer?.role === "organizer";
   const inside =
-    !!viewer && (viewer.role === "organizer" || viewer.state === "active") && !!eventId;
+    !!viewer?.event_id && (viewer.state === "active" || (manager && viewer.state === null));
+  const audience = !inside ? "public" : manager ? "organizer" : "members";
   const { info, code } = event;
   return (
     <Page className="ev ev-frame">
-      <PeopleProvider code={code}>
+      <PeopleProvider
+        key={[code, viewer?.event_id, viewer?.state, audience, event.people_visibility].join(":")}
+        code={code}
+        audience={audience}
+        visibility={event.people_visibility}
+      >
         <EventTabs
           inside={inside}
           settings={event.settings}
