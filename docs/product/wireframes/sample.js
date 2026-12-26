@@ -4,12 +4,12 @@
   const app = globalThis.wireframe;
   const { paper, mapMaker, heading, escapeValue, forReader } = app;
   const sections = {
-    owner:"本人主页", guest:"访客打开", poster:"下载长图", share:"分享链接", short:"精简版", age:"年龄未知"
+    owner:"本人主页", guest:"访客打开", poster:"下载长图", share:"分享链接", short:"精简版", closed:"未公开"
   };
 
   function successCard(profile) {
     const picture = profile.photo && profile.placement==="关于我" ? "avatar-1.jpg" : "default-circle.png";
-    return `<div class="publish-note"><img width="56" height="56" alt="" src="../../../apps/web/public/avatars/${picture}">
+    return `<div class="publish-note"><img width="56" height="56" alt="" src="../../../apps/app/public/avatars/${picture}">
       <div><strong>${escapeValue(profile.name)} · 已发布</strong><p>${escapeValue(profile.title)}</p></div></div>`;
   }
 
@@ -33,19 +33,18 @@
     const visible = forReader(profile,true);
     if (kind==="owner") return successCard(profile)+paper(profile);
     if (kind==="short") return paper(forReader(profile,false,true));
+    if (!visible) return app.note("这份主页暂时不能查看。本人未公开主页，场外访客看不到姓名、摘要或预览图。");
     if (kind==="poster") return examplePoster(visible);
     if (kind==="share") return `<div class="panel narrow">
       <a class="link-sample" href="#manual/guest">${paper(visible,"preview")}
       <div class="link-meta"><strong>${visible.name}</strong><p>${visible.title}</p>
       <small>交集 · 个人说明书 · 打开链接 ↗</small></div></a></div>`;
-    if (!visible) return app.note("这份主页暂时不能查看。主页主人尚未确认年龄。场外访客看不到姓名、摘要或预览图。");
     return paper(visible);
   }
 
   function samplePage(page) {
     const kind = Object.hasOwn(sections,page) ? page : "owner";
-    const profile = {...mapMaker,publicPage:true,publicWork:false,photo:false,
-      age:kind==="age" ? "年龄未知" : "已确认成年"};
+    const profile = {...mapMaker,publicPage:kind!=="closed",publicWork:false,photo:false};
     const links = Object.entries(sections).map(([key,name])=>
       `<a href="#manual/${key}" ${key===kind ? 'aria-current="page"' : ""}>${name}</a>`);
     return `<section class="manual-example">

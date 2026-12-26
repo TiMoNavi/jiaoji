@@ -5,22 +5,25 @@ import { motion } from "motion/react";
 import { ArrowRight, Check, Download, Link2, Share2, UserRound } from "lucide-react";
 import { Cloud } from "@jiaoji/web-kit/components/flow/cloud";
 import { MatchCard } from "./match-card";
-import type { ProfileData } from "./profile-data";
+import type { ProfileData as ProfileDocument } from "@jiaoji/schema";
+import { publicShareCard, type ProfileData } from "./profile-data";
 import { saveCardImage } from "./save-card";
 
 type PublishedProps = {
   data: ProfileData;
-  /** 主页地址；没有就退回 /p/me（会跳到自己的主页） */ handle?: string;
+  publicProfile: ProfileDocument | null;
   onClose: () => void;
   onView: () => void;
   onFind: () => void;
 };
 
-function useSharing({ data, handle }: PublishedProps) {
+function useSharing({ publicProfile }: PublishedProps) {
+  const card = publicShareCard(publicProfile);
   const [done, setDone] = useState<"" | "copied" | "saved" | "failed">("");
-  const url = () => `${window.location.origin}/p/${handle ?? "me"}`;
+  const url = () => `${window.location.origin}${card?.path ?? ""}`;
 
   const copy = async () => {
+    if (!card) return;
     try {
       await navigator.clipboard.writeText(url());
       setDone("copied");
@@ -31,10 +34,11 @@ function useSharing({ data, handle }: PublishedProps) {
 
   // 手机上调起系统的分享面板；没有的话就复制链接
   const share = async () => {
+    if (!card) return;
     if (!navigator.share) return copy();
     try {
       await navigator.share({
-        title: `${data.name}的画像`,
+        title: `${card.data.name}的画像`,
         text: "这是我在交集上的画像",
         url: url(),
       });
@@ -42,10 +46,10 @@ function useSharing({ data, handle }: PublishedProps) {
       if ((error as Error).name !== "AbortError") await copy();
     }
   };
-  return { done, setDone, copy, share };
+  return { card, done, setDone, copy, share };
 }
 
-function SharePreview({ data }: Pick<PublishedProps, "data">) {
+function SharePreview({ data, canShare }: { data: ProfileData; canShare: boolean }) {
   return (
     <>
       <motion.div
@@ -56,7 +60,11 @@ function SharePreview({ data }: Pick<PublishedProps, "data">) {
       >
         <Cloud className="tp-share-cloud" />
         <h2>发布好了</h2>
-        <p>别人在推荐里看到的你，就是这样。</p>
+        <p>
+          {canShare
+            ? "分享卡只包含允许访客查看的内容。"
+            : "这次没有生成公开分享卡。你仍可查看完整画像。"}
+        </p>
       </motion.div>
 
       <motion.div
@@ -73,7 +81,11 @@ function SharePreview({ data }: Pick<PublishedProps, "data">) {
 
 type Sharing = ReturnType<typeof useSharing>;
 
-function ShareTools({ data, onView, sharing }: PublishedProps & { sharing: Sharing }) {
+function ShareTools({
+  data,
+  onView,
+  sharing,
+}: Pick<PublishedProps, "data" | "onView"> & { sharing: Sharing }) {
   const { done, setDone, copy } = sharing;
   return (
     <div className="tp-share-tools">
@@ -95,9 +107,29 @@ function ShareTools({ data, onView, sharing }: PublishedProps & { sharing: Shari
   );
 }
 
+function PublicActions({ sharing, onView }: Pick<PublishedProps, "onView"> & { sharing: Sharing }) {
+  const { card, share } = sharing;
+  if (!card)
+    return (
+      <button type="button" className="tp-primary tp-share-main" onClick={onView}>
+        <UserRound aria-hidden />
+        完整画像
+      </button>
+    );
+  return (
+    <>
+      <button type="button" className="tp-primary tp-share-main" onClick={share}>
+        <Share2 aria-hidden />
+        分享给朋友
+      </button>
+      <ShareTools data={card.data} onView={onView} sharing={sharing} />
+    </>
+  );
+}
+
 function ShareActions(props: PublishedProps & { sharing: Sharing }) {
   const { onClose, onFind, sharing } = props;
-  const { done, share } = sharing;
+  const { done } = sharing;
   return (
     <motion.div
       className="tp-share-actions"
@@ -105,16 +137,12 @@ function ShareActions(props: PublishedProps & { sharing: Sharing }) {
       animate={{ opacity: 1, y: 0 }}
       transition={{ delay: 0.75 }}
     >
-      <button type="button" className="tp-primary tp-share-main" onClick={share}>
-        <Share2 aria-hidden />
-        分享给朋友
-      </button>
-      <ShareTools {...props} />
+      <PublicActions sharing={sharing} onView={props.onView} />
       <p className="tp-share-note" role="status">
         {done === "failed"
           ? "没成功，换个浏览器再试试"
           : done === "copied"
-            ? "链接复制好了，别人打开就是你发布的这一版"
+            ? "链接已复制，访客只能看到公开内容"
             : " "}
       </p>
       <button type="button" className="tp-share-next" onClick={onFind}>
@@ -128,7 +156,7 @@ function ShareActions(props: PublishedProps & { sharing: Sharing }) {
   );
 }
 
-/** 发布好了：展示的就是别人在推荐里看到的那张简卡，下面是分享。 */
+/** 私人预览始终只给本人看，外部分享使用单独裁剪的访客版。 */
 export function Published(props: PublishedProps) {
   const sharing = useSharing(props);
   return (
@@ -143,7 +171,7 @@ export function Published(props: PublishedProps) {
       transition={{ duration: 0.8, ease: [0.76, 0, 0.24, 1] }}
     >
       <div className="tp-share-body">
-        <SharePreview data={props.data} />
+        <SharePreview data={sharing.card?.data ?? props.data} canShare={Boolean(sharing.card)} />
         <ShareActions {...props} sharing={sharing} />
       </div>
     </motion.div>

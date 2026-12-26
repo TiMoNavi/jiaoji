@@ -73,7 +73,6 @@ function useHomePage() {
   );
   const summary = profileSummary(draft, source);
   useHomeEffects(setContacts, setEventCount, setTab, error);
-  const minor = home ? home.age_band !== "adult" : false;
   const pick = (next: Tab) => {
     setTab(next);
     history.replaceState(null, "", next === "profile" ? "/me" : `/me#${next}`);
@@ -92,7 +91,6 @@ function useHomePage() {
     draft,
     source,
     summary,
-    minor,
     pick,
   };
 }
@@ -153,7 +151,6 @@ function HomeContent({ state, home }: { state: HomePageState; home: MyHome }) {
         <ContactsTab
           items={contacts ?? []}
           loading={contacts === null}
-          minor={state.minor}
           onChange={state.setContacts}
         />
       )}

@@ -76,7 +76,7 @@
   function interestCard(via) {
     const person = peers.P;
     return `<a class="person" href="${address("other",via)}" data-person>
-      <div class="person-title"><img class="face" width="56" height="56" src="../../../apps/web/public/avatars/default-circle.png" alt="">
+      <div class="person-title"><img class="face" width="56" height="56" src="../../../apps/app/public/avatars/default-circle.png" alt="">
         <span><strong>${person.name}</strong><br>喜欢折纸桥</span><span>↗</span></div>
       <b>你们的共同兴趣</b><p>你们都喜欢纸艺，可以聊聊不同的桥面折法。</p>
       <small>依据 · 双方允许展示的纸艺兴趣 查看完整主页 →</small></a>`;
@@ -91,7 +91,7 @@
     if (state.scene==="P" && (state.person.live.interest || value("interestOnly",false))) return interestCard(via);
     const reason = privateNeed ? help : help + reverse;
     return `<a class="person" href="${address("other",via)}" data-person>
-      <div class="person-title"><img class="face" width="56" height="56" src="../../../apps/web/public/avatars/default-circle.png" alt="" />
+      <div class="person-title"><img class="face" width="56" height="56" src="../../../apps/app/public/avatars/default-circle.png" alt="" />
         <span><strong>${person.name}</strong><br>${person.title}</span><span>↗</span></div>
       <b>${privateNeed ? "能帮你什么" : "你们互补在哪"}</b><p>${reason}</p>
       <small>依据 · 已获准引用《${person.work}》 查看完整主页 →</small></a>`;

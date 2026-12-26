@@ -1,0 +1,171 @@
+import { chromium } from "playwright";
+import assert from "node:assert/strict";
+import { setup, origin, finish } from "./backend.mjs";
+import { date, me } from "./fixtures.mjs";
+
+const button = (scope, name) => scope.getByRole("button", { name, exact: true });
+const publishPath = "/me/profile/publish";
+const consent = (scope) => scope.getByRole("checkbox", { name: /本次发布允许未登录访客/ });
+
+async function openChat({ page, data }) {
+  await page.addInitScript((id) => {
+    const entries = ["地图", "纸艺", "合作"].map((text, index) => ({
+      id: index + 1,
+      kind: "me",
+      text,
+    }));
+    const saved = { conversationId: "sample", round: entries.length, entries };
+    const draw = CanvasRenderingContext2D.prototype.fillText;
+    window.drawnText = [];
+    CanvasRenderingContext2D.prototype.fillText = function (text, ...args) {
+      window.drawnText.push(text);
+      return draw.call(this, text, ...args);
+    };
+    localStorage.setItem("jiaoji-agent:profile:" + id, JSON.stringify(saved));
+    localStorage.setItem("jiaoji-onboarding-handoff:" + id + ":sample", "local");
+  }, me.id);
+  data["/account/consents"] = {
+    consents: [{ purpose: "match", revokedAt: date }],
+    policy_versions: { match: "m1" },
+  };
+  await page.goto(origin + "/chat");
+  await page.locator(".pp-quick-publish").waitFor();
+}
+
+function result(data, allow) {
+  const source = data["/profiles/shiori/page"].profile;
+  const published = { ...source, owner: { displayName: me.display_name, handle: me.handle } };
+  const personal = {
+    ...published,
+    facts: published.facts.map((fact) => ({
+      ...fact,
+      audience: "owner",
+      data: { headline: "只有自己能看见" },
+    })),
+  };
+  data[publishPath] = {
+    ...data["/me/profile/draft"],
+    published_no: allow ? 1 : 2,
+    profile: personal,
+    public_page: allow,
+    public_profile: allow ? { ...published, meta: { view: "anyone" } } : null,
+  };
+  data["/me/profile/draft"] = {
+    ...data["/me/profile/draft"],
+    profile: personal,
+    published_no: allow ? 1 : 2,
+  };
+}
+
+async function tryAgain(test, panel) {
+  test.faults.add(publishPath);
+  await consent(panel).check();
+  await button(panel, "发布我的画像").click();
+  await panel.getByRole("alert").filter({ hasText: "模拟服务繁忙" }).waitFor();
+  assert.equal(await consent(panel).isChecked(), false);
+  assert.equal(await test.page.getByRole("dialog", { name: "发布好了" }).count(), 0);
+  test.faults.delete(publishPath);
+}
+
+async function checkImage(page, dialog) {
+  const saving = page.waitForEvent("download");
+  await button(dialog, "保存图片").click();
+  const download = await saving;
+  assert.equal(download.suggestedFilename(), "交集-林禾.png");
+  assert.equal(await download.failure(), null);
+  const text = await page.evaluate(() => window.drawnText.join(" "));
+  assert.match(text, /用地图记录街巷/);
+  assert.doesNotMatch(text, /只有自己能看见/);
+}
+
+async function publicThenPrivate(test, width) {
+  const { page, data, calls } = test;
+  await openChat(test);
+  const quick = page.locator(".pp-quick-publish");
+  if (width === 390) await button(page, "Open 我的画像").click();
+  const panel = page.locator(".pp-foot");
+  const match = panel.getByRole("checkbox", { name: /允许同场的人用 AI/ });
+  await match.waitFor();
+  assert.equal(await match.isChecked(), false);
+  assert.equal(await consent(panel).isChecked(), false);
+  await tryAgain(test, panel);
+  await consent(panel).check();
+  result(data, true);
+  await button(panel, "发布我的画像").click();
+  const dialog = page.getByRole("dialog", { name: "发布好了" });
+  await button(dialog, "分享给朋友").waitFor();
+  assert.match(await dialog.innerText(), /用地图记录街巷/);
+  assert.doesNotMatch(await dialog.innerText(), /只有自己能看见/);
+  await checkImage(page, dialog);
+  await button(dialog, "返回修改").click();
+  await dialog.waitFor({ state: "hidden" });
+  assert.equal(await consent(panel).isChecked(), false);
+  if (width === 390) await page.keyboard.press("Escape");
+  assert.equal(await consent(quick).isChecked(), false);
+  result(data, false);
+  await button(quick, "已发布 · 更新我的画像").click();
+  await button(dialog, "完整画像").waitFor();
+  assert.doesNotMatch(await dialog.innerText(), /复制链接|分享给朋友|保存图片/);
+  const sent = calls
+    .filter((call) => call.key === publishPath)
+    .map((call) => JSON.parse(call.body));
+  assert.deepEqual(sent, [{ public_page: true }, { public_page: true }, { public_page: false }]);
+  assert(
+    !calls.some((call) => call.key === "/account/consents/match" || call.key.endsWith("/turns")),
+  );
+}
+
+async function contactOptions({ page, data }) {
+  data["/me"] = { ...me, profile_published_at: date, share_path: "/p/linhe", public_page: false };
+  await page.goto(origin + "/me#account");
+  await page.getByText("登录方式", { exact: true }).waitFor();
+  assert.equal(await button(page, "复制主页链接").count(), 0);
+  await page.locator(".mp-tabs").getByText("联系方式", { exact: true }).click();
+  await button(page, "添加联系方式").click();
+  const box = page.locator(".mp-add").getByRole("combobox", { name: /谁能看到/ });
+  assert.match(await box.innerText(), /互相同意交换后/);
+  await box.click();
+  const options = page.getByRole("option");
+  await options.first().waitFor();
+  assert.deepEqual(await options.allTextContents(), [
+    "只有我可见",
+    "互相同意交换后可见",
+    "同一场活动的人可见",
+    "所有人可见",
+  ]);
+  await options.last().click();
+  assert.match(await box.innerText(), /所有人/);
+}
+
+async function reader({ page, data }) {
+  const who = "/profiles/shiori";
+  for (const enabled of [true, false]) {
+    data[who] = { ...data[who], public_page: enabled };
+    await page.goto(origin + "/p/shiori");
+    await page.getByText("用地图记录街巷", { exact: false }).first().waitFor();
+    await page.locator(".paper-toolbar strong").getByText("知遥").waitFor();
+    assert.equal(await button(page, "复制链接").count(), Number(enabled));
+  }
+}
+
+const browser = await chromium.launch({
+  channel: process.env.CHROME_CHANNEL || "chrome",
+  headless: true,
+});
+try {
+  for (const width of [1440, 390]) {
+    const test = await setup(browser, { width, height: width === 390 ? 844 : 900 });
+    try {
+      await publicThenPrivate(test, width);
+      console.info(width, "publish");
+      await contactOptions(test);
+      console.info(width, "contacts");
+      await reader(test);
+      console.info(width, "reader");
+    } finally {
+      await finish(test);
+    }
+  }
+} finally {
+  await browser.close();
+}

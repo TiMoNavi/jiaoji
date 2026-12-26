@@ -1,14 +1,13 @@
 import type { ContactAudience, ContactChannel, ContactInput, ContactKind } from "@jiaoji/schema";
 import { checkContactValue } from "@jiaoji/schema";
 import { useState, type FormEvent } from "react";
-import { AUDIENCE_NAME, CONTACT_KIND_NAME, contactsApi } from "@jiaoji/web-kit/lib/me";
+import { CONTACT_AUDIENCE_OPTIONS, CONTACT_KIND_NAME, contactsApi } from "@jiaoji/web-kit/lib/me";
 import { errorText } from "@jiaoji/api-client";
 import { Button } from "@jiaoji/web-kit/components/aui/button-clean";
 import { TextField } from "@jiaoji/web-kit/components/aui/text-field-clean";
 import { Select } from "@jiaoji/web-kit/components/aui/select-clean";
 
 type NewContactProps = {
-  audiences: ContactAudience[];
   onAdded: (item: ContactChannel) => void;
   onCancel: () => void;
 };
@@ -21,12 +20,10 @@ function useContactFields() {
   return { kind, setKind, value, setValue, label, setLabel };
 }
 
-function useNewContact({ audiences, onAdded, onCancel }: NewContactProps) {
+function useNewContact({ onAdded, onCancel }: NewContactProps) {
   const fields = useContactFields();
   const { kind, value, label } = fields;
-  const [audience, setAudience] = useState<ContactAudience>(
-    audiences.includes("connected") ? "connected" : audiences[0]!,
-  );
+  const [audience, setAudience] = useState<ContactAudience>("connected");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -49,7 +46,6 @@ function useNewContact({ audiences, onAdded, onCancel }: NewContactProps) {
     ...fields,
     audience,
     setAudience,
-    audiences,
     error,
     busy,
     submit,
@@ -92,14 +88,14 @@ function ContactDetails({ form }: { form: ContactForm }) {
 
 export function AddContact(props: NewContactProps) {
   const form = useNewContact(props);
-  const { value, audience, setAudience, audiences, error, busy, submit, onCancel } = form;
+  const { value, audience, setAudience, error, busy, submit, onCancel } = form;
   return (
     <form className="mp-card mp-form mp-add" onSubmit={submit}>
       <ContactDetails form={form} />
       <Select
         label="谁能看到"
         value={audience}
-        options={audiences.map((a) => ({ value: a, label: `${AUDIENCE_NAME[a]}可见` }))}
+        options={CONTACT_AUDIENCE_OPTIONS}
         onChange={(v) => setAudience(v as ContactAudience)}
       />
       {error && (

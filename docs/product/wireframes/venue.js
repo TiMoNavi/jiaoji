@@ -96,7 +96,7 @@
       from!==state.scene ? "沿用已有主页，不用重做" : p.id==="after" ? "补上这次的经历" : "已发布，可以分享";
     return `<a class="profile hub-profile" href="${profileTarget()}">
       <strong>我的画像</strong><small>${copy}</small>
-      <img src="../../../apps/web/public/avatars/default-rect.png" alt="">
+      <img src="../../../apps/app/public/avatars/default-rect.png" alt="">
       <em>${live ? "查看" : step ? "继续" : "去做"}</em></a>`;
   }
 

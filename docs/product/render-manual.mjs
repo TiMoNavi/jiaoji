@@ -10,12 +10,12 @@ import {AmberPage} from "../../packages/blocks/src/amber/page.tsx";
 
 const repo=join(import.meta.dirname,"../..");
 const out=join(import.meta.dirname,"wireframes");
-const art="../../../apps/web/public/avatars/";
+const art="../../../apps/app/public/avatars/";
 const resolve=createRequire(import.meta.url).resolve;
 const moduleAt=(name,dir)=>pathToFileURL(resolve(name,{paths:[join(repo,dir)]})).href;
 globalThis.React=(await import(moduleAt("react","packages/blocks"))).default;
 const {createElement}=globalThis.React;
-const {renderToStaticMarkup}=await import(moduleAt("react-dom/server","apps/web"));
+const {renderToStaticMarkup}=await import(moduleAt("react-dom/server","apps/app"));
 const data = {
   name:"{{name}}",
   avatarUrls:{rect:art+"default-rect.png",contact:art+"contact-hi.png"},
@@ -57,7 +57,7 @@ function sheet() {
 
 // file: 无权把外部图片转回像素。保留原图比例，另存本地 PNG 导出专用的小尺寸副本。
 async function picture(page,name) {
-  const input=fs.readFileSync(join(repo,"apps/web/public/avatars",name));
+  const input=fs.readFileSync(join(repo,"apps/app/public/avatars",name));
   if (name.endsWith(".jpg")) return "data:image/jpeg;base64,"+input.toString("base64");
   return page.evaluate(async ({uri,width})=>{
     const img=new Image();

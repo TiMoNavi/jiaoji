@@ -33,6 +33,6 @@ export function viewOf(mock: string, view: string): ProfileData | null {
   return filterProfile(
     parsed,
     { kind: view as ViewerKind, eventId: SAMPLE_EVENT_ID },
-    { ownerAgeBand: "adult", sharedEvent: true },
+    { sharedEvent: true },
   );
 }

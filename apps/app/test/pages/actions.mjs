@@ -1,4 +1,5 @@
 import { eventId, activityId } from "./fixtures.mjs";
+import { origin } from "./backend.mjs";
 import assert from "node:assert/strict";
 
 const action = (page, name) => page.getByRole("button", { name, exact: true }).first();
@@ -54,7 +55,7 @@ async function sendMessage({ page, calls }, module) {
   assert.equal(last.text, "一起画一张地图");
 }
 async function openLogin({ page, calls }) {
-  await page.goto("http://127.0.0.1:14772/login?return_to=%2Fevents", { waitUntil: "commit" });
+  await page.goto(`${origin}/login?return_to=%2Fevents`, { waitUntil: "commit" });
   await page.waitForURL("**/api/auth/login?**");
   assert.equal(calls.at(-1).query, "?return_to=%2Fevents");
 }

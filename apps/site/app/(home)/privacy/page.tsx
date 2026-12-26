@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { REGISTRATION_VERSIONS } from "@jiaoji/schema";
 import "../policy.css";
 
 export const metadata: Metadata = { title: "隐私政策 · 交集" };
@@ -10,8 +11,8 @@ function CollectedInformation() {
       <ul>
         <li>
           <strong>账号信息</strong>：由 Logto
-          身份服务提供的账号标识，以及你填写的昵称、年龄段等注册和资料信息。我们不在交集应用中保存你的
-          Logto 密码。
+          身份服务提供的账号标识，以及你填写的昵称等注册和资料信息。我们不在交集应用中保存你的 Logto
+          密码。
         </li>
         <li>
           <strong>你提交的内容</strong>
@@ -64,13 +65,7 @@ function UserRights() {
         你可以按产品提供的功能查看和修改资料、调整资料可见范围、管理是否将资料用于推荐，并申请删除账号及相关数据。你也可以拒绝提交非必要信息，但部分功能可能因此无法使用。我们会依法处理你提出的个人信息查询、更正、删除或撤回授权请求。
       </p>
 
-      <h2>六、未成年人</h2>
-      <p>
-        交集不向未满 14 周岁者开放注册。14 至 17
-        周岁用户应在监护人知情并同意的情况下使用，系统会对其资料可见范围施加额外限制。如发现未成年人在不符合上述要求的情况下提交了信息，请通过项目联系渠道告知我们。
-      </p>
-
-      <h2>七、安全、更新与联系</h2>
+      <h2>六、安全、更新与联系</h2>
       <p>
         我们采取与测试服务相适应的访问控制和安全措施，但互联网传输和存储无法保证绝对安全。发生可能影响你权益的安全事件时，我们将依法采取处置措施并履行告知义务。本政策更新后会在本页面公布；重大变化会通过适当方式提示。对个人信息处理有疑问或需要行使权利，可通过交集网站公布的项目联系渠道联系我们。
       </p>
@@ -84,7 +79,7 @@ export default function PrivacyPage() {
       <article className="policy-document">
         <h1>交集隐私政策</h1>
         <p className="policy-meta">
-          测试阶段版本 privacy-2026-12-15-test-1 · 更新日期：2026 年 12 月 15 日
+          测试阶段版本 {REGISTRATION_VERSIONS.privacy} · 更新日期：2026 年 12 月 27 日
         </p>
         <p className="policy-note">
           本政策说明交集测试服务如何处理个人信息。测试阶段请勿上传身份证件、金融账户、健康信息、未公开的商业秘密等与功能测试无关的敏感资料。

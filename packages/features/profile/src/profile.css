@@ -153,7 +153,16 @@
   color: #4a36b3;
 }
 
-/* 允许用于推荐 */
+.pp-quick-publish {
+  display: grid;
+  gap: 8px;
+  margin: 0 auto;
+}
+.pp-quick-publish .pp-consent {
+  margin: 0;
+}
+
+/* 公开主页和推荐分别授权 */
 .pp-consent {
   display: flex;
   gap: 10px;

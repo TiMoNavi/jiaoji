@@ -55,12 +55,12 @@ export const me = {
   handle: "linhe",
   display_name: "林禾",
   status: "active",
-  age_band: "unknown",
   created_at: date,
   providers: [],
   has_avatar: false,
   avatar_version: null,
-  share_path: "/p/linhe",
+  public_page: false,
+  share_path: null,
   profile_published_at: null,
 };
 const guest = {
@@ -68,6 +68,7 @@ const guest = {
   id: "36111331-5181-4e6b-8257-19ed5c18a5fc",
   handle: "shiori",
   display_name: "知遥",
+  public_page: true,
   published_at: date,
   is_owner: false,
   contacts: [],
