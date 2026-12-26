@@ -35,4 +35,11 @@
 
 ## 怎么评审
 
-在本地保留 `wireframes` 整个目录，用浏览器打开 `index.html`。建议先走黑客松的完整介绍，再试学院的核验失败和论坛的移出。可以切换角色、返回或重走。GitHub 的文件页只显示源码。看完按[问题页](questions.md)给出选择。
+在本地保留 `wireframes` 整个目录，用浏览器打开 `index.html`。建议先走黑客松的完整介绍，再试学院的核验失败和论坛的移出。可以切换角色、返回或重走。GitHub 的文件页只显示源码。点[评审选择](wireframes/index.html#review)可边看边选，底部有可复制的摘要。刷新清空，不联网，不代替你答复。也可直接看[十道题](questions.md)。
+
+已有私有仓库的本地副本时，在仓库根目录运行以下两行即可取出线框图，不用切换分支。解压后打开 `wireframes/index.html`，只需浏览器。
+
+```bash
+git fetch origin codex/phase-1
+git archive --format=zip --output=../jiaoji-phase-1-wireframes.zip FETCH_HEAD:docs/product wireframes
+```
