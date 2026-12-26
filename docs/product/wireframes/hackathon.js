@@ -1,6 +1,7 @@
 "use strict";
 
 {
+  const app = globalThis.wireframe;
   const { stories, stepView, value, shown, row, note, lead, details, retry, field, choice, toggle, setChoice, invite, checkin, scanCheck, connectionReport } = globalThis.wireframe;
 
   function timeSettings() {
@@ -16,32 +17,21 @@
     const firstCard = { "组队":"队伍", "恢复自动":"队伍", "开发":"人", "路演":"项目" }[value("phase", "组队")];
     const current = value("card", firstCard);
     const copy = {
-      人: row("乔木 · 会做室内定位", "做过展厅寻路，愿意帮团队调试路线。",
-        "依据 · 乔木已公开的作品《拐角导航》。可以当面核对定位误差。"),
+      人: app.card("main"),
       队伍: row("折线队 · 还差 1 人", "想把定位误差画成地图，需要一位信息设计伙伴。", "已开启组队 · 4 / 5 人"),
       项目: row("拐角导航", "把平面图和定位轨迹叠在一起。", "项目作者 · 乔木与队友共同完成"),
       环节: row("路演答疑 · 一楼展厅", "16:30 开始，欢迎带原型来试。", "剩余 20 分钟")
     };
     return choice("card", "本场发现 · 按卡片看", Object.keys(copy), firstCard) + copy[current] +
-      choice("interest", "这张卡怎么样？", ["感兴趣", "先跳过", "已认识"]) +
+      (current==="人" ? app.changingConditions() : "") + choice("interest", "这张卡怎么样？", ["感兴趣", "先跳过", "已认识"]) +
       field("recruit", "想找的队友特长（仅本次搜索）", "室内定位与路线校准") +
       note(value("interest", "感兴趣") === "感兴趣"
         ? "换个方向会带着缺口进入对话。此页不会逐次调用模型。"
-        : "已记下你的选择。演示将改用另一位候选，不重复介绍。");
+        : "已跳过这条介绍，可直接申请入队。");
   }
 
-  function candidate() {
-    return value("interest", "感兴趣") === "感兴趣" ? "乔木" : "苏简";
-  }
-
-  function reviewedProfile() {
-    const permission = value("scope", "只用于推荐");
-    return row("本人预览 · " + shown("nickname","林禾"), shown("offer", "地图设计与路线可视化"),
-      value("deep", "深入访谈") === "深入访谈" ? shown("fact", "参与过一次校园导览设计") : "一分钟资料") +
-      row("同场成员能看到", shown("nickname","林禾") + " · " + shown("offer", "地图设计与路线可视化"),
-        permission === "本场成员可见" ? "本场需要 · " + shown("need", "找定位伙伴") : "本场需要已隐藏") +
-      toggle("consent", "允许用已确认的公开事实参与本场推荐") +
-      note("需要单独保存在本场，不会写到公开主页。关闭推荐不影响报名和签到。");
+  function canIntroduce() {
+    return app.available() && value("interest","感兴趣")==="感兴趣";
   }
 
   function contestDecision() {
@@ -53,11 +43,12 @@
   }
 
   function connectionCard() {
-    if (value("answer", "同意交换") === "忽略") {
+    if (!value("sent",false) || !app.state.person.live) return note("没有发出介绍，也可以直接申请加入队伍。");
+    if (!value("responded",false) || value("responded") === "忽略") {
       return row("仍可看公开资料", "对方还没有开放联系方式。", "不会重复催促，也不会通知具体原因。");
     }
-    return row("双方已同意", candidate() + " · 现场见面点为一楼导览台",
-      value("channel") === "暂不留" ? "只有对方提供了示例渠道。你暂未留下联系方式。" :
+    return row("双方已同意", "乔木 · 现场见面点为一楼导览台",
+      value("channel") === "暂不留" ? "本次只有对方提供了示例渠道。你暂未留下联系方式。" :
         "允许交换的渠道 · 虚构联络卡片（没有真实号码）");
   }
 
@@ -83,30 +74,24 @@
         invite(shown("title", "河岸创作夜"), shown("venue", "创作工坊 · 一楼"), "需审批 · 120 人") +
         choice("share", "选择分享内容", ["邀请海报", "活动链接", "邀请码"]) +
         note("已选择「" + shown("share", "邀请海报") + "」。实际发送须由主办方在正式页面亲自完成。")),
-      stepView(0, "未登录访客", "扫码后注册并报名", "同意示例条款并提交申请", "已提交，等待管理员确认。此时还不能看场内资料。", () =>
+      stepView(0, "未登录访客", "扫码后注册或登录并报名", () =>
+        value("signIn")==="已有账号" ? "登录并提交申请" : "同意示例条款并提交申请", "已提交，等待管理员确认。此时还不能看场内资料。", () =>
         row(shown("title", "河岸创作夜"), "120 人 · 需要管理员审批") +
-        field("nickname", "模拟注册 · 昵称", "林禾") +
+        choice("signIn","使用示例身份",["新用户注册","已有账号"]) +
+        field("nickname", value("signIn")==="已有账号" ? "已登录 · 核对昵称" : "模拟注册 · 昵称", "林禾") +
         choice("track", "报名问题 · 想参加哪个方向？", ["路线设计", "室内定位"]) +
         note("这里只模拟注册确认。报名答案只供管理者核对，不能用于推荐。") +
         retry("已满或暂停", "保留你填的内容，提示稍后重试或联系主办方，不重复占位。")),
+      stepView(0, "申请人", "等候审批", "切到管理员处理", "未通过前不开放场内入口。", () =>
+        row("已提交 · 正在等审核","可以看邀请和自己的报名结果。通过后回到这场活动，无需先做画像。") +
+        retry("未通过怎么办？","按提示补充，再次报名。")),
       stepView(0, "管理员", "处理报名申请", "批准并发送站内通知", "审批通过。点进站内通知，回到刚报名的活动。", () =>
         row(shown("nickname", "林禾") + " · 待审批", "方向 · " + shown("track", "路线设计"), "普通名额剩 16 个") +
         note("只显示本场报名题。个人需要和联系方式不会出现在审批清单。")),
-      stepView(0, "参赛成员", "一分钟说清供需", "保存本场资料", "资料先存为草稿。决定哪些内容能给别人看。", () =>
-        field("offer", "我能提供", "地图设计与路线可视化") +
-        field("need", "我现在需要", "找能把定位误差缩小的伙伴") +
-        choice("scope", "这条需要给谁看？", ["只用于推荐", "本场成员可见"]) +
-        note(value("scope", "只用于推荐") === "只用于推荐" ? "仅用于挑选合适的人，不出现在推荐理由。" : "本场成员能看见，到活动结束失效。") +
-        choice("deep", "要多聊两句吗？", ["深入访谈", "只用快填"]) +
-        choice("channel", "联系方式面板 · 示例渠道", ["同意后交换", "暂不留"]) +
-        (value("channel") === "暂不留" ? note("确认暂不留。即使同意介绍，对方也看不到你的渠道。以后可在本人面板补充。") : "")),
-      stepView(0, "参赛成员", "核对画像草稿", "确认内容并预览", "已确认的内容可以发布。", () =>
-        value("deep", "深入访谈") === "深入访谈"
-          ? row("访谈示例 · 固定文案", "你亲自做了哪一部分？", "林禾说：我和两位同学一起画了校园导览图。") +
-            field("fact", "核对助手写的草稿，可删改", "参与过一次校园导览设计", { long: true, optional: true }) +
-            note("不写成个人独立完成。清空这条草稿就能拒绝它。")
-          : row("只用快填", shown("offer", "地图设计与路线可视化"), "跳过访谈，以后可以补充。")),
-      stepView(0, "参赛成员", "看看别人眼中的我", "本人确认发布", "已发布画像，推荐使用范围按本人的选择生效。", reviewedProfile),
+      stepView(0, "参赛成员", "活动首页 · 河岸创作夜", "先看今天的安排", "直接进入日程，画像可随时再做。", app.hub),
+      stepView(0, "参赛成员", "今天的安排", "前往签到台", "签到不要求画像。", () =>
+        row("09:00　组队交流","11:00　开发与试走","16:30　路演") +
+        app.jump("activity","查看普通组队","组队") + app.jump("team","从队伍找人"), {allowStudio:true}),
       stepView(1, "工作人员", "开放现场签到", "展示签到码", "大屏已打开，请切换到参加者视角。", () =>
         row(shown("title","河岸创作夜") + " · 签到大屏", "动态二维码占位", "每人只记一次，现场可人工补签。") +
         note("工作人员可以开大屏，不能更改报名规则。")),
@@ -116,19 +101,30 @@
         choice("phase", "手动选择，或恢复自动", ["组队", "开发", "路演", "恢复自动"]) +
         row("推荐优先级", {"组队":"缺人的队伍","开发":"能帮忙的人","路演":"作品和展区","恢复自动":"按当前时间 · 组队"}[value("phase", "组队")]) +
         note("手动选择优先。恢复自动后按主办方填写的时间表切换。")),
-      stepView(2, "参赛成员", "看看本场发现", "从缺口换到对话找人", "已带入当前招募方向，可在对话里继续找。", () =>
-        lead("当前 · " + shown("phase", "组队") + "　" + (value("consent",true) ? "允许本场推荐" : "你的资料不出现在他人的推荐里")) +
-        teamCards()),
-      stepView(2, "参赛成员", "帮队伍找定位伙伴", "本人点想认识", "模拟已发出一条介绍，尚未解锁任何受限联系方式。", () =>
-        row("按队伍缺口查找",shown("recruit","室内定位与路线校准")) +
-        choice("pool", "查找范围", ["已签到", "还没队伍", "全场"]) +
-        row("对话示例 · " + shown("pool","已签到"), candidate() + "做过展厅定位，可以一起核对路线漂移。", "可核对的公开项目 · 展厅导览") +
-        row("待发送的介绍", "想一起试试路线图吗？", "这里没有联系方式，助手不会替你发。") +
-        retry("模型暂不可用", "显示有授权的公开事实卡，保留查询条件，稍后再试。")),
-      stepView(2, "收到介绍的成员", "有人想认识你", () => value("answer","同意交换"), "处理完成。按双方选择决定可见内容。", () =>
-        row(shown("nickname","林禾") + " · 想一起试试路线图吗？", shown("offer", "地图设计与路线可视化")) +
-        choice("answer", "你的选择", ["同意交换", "忽略"]) +
-        note("只有点同意，双方才看到获准的联系渠道。忽略不会发送拒绝原因。")),
+      stepView(2, "参赛成员", "看看本场发现", () => canIntroduce() ? "从缺口换到对话找人" : "直接申请入队",
+        () => canIntroduce() ? "带入当前招募方向。" : "未发送介绍。", null, {
+          ...app.forMainFlow("discover",teamCards), skipTo:14, skipLabel:"不做画像，继续组队",
+          next:() => canIntroduce() ? 12 : 14, commit:() => {app.state.answers.sent = false;}
+        }),
+      stepView(2, "参赛成员", "帮队伍找定位伙伴", () => canIntroduce() ? "本人点想认识" : "继续组队",
+        () => canIntroduce() ? "模拟本人发出介绍，未开放受限渠道。" : "未发出介绍。", null, {
+          ...app.forMainFlow("team",() =>
+            row("按队伍缺口查找",shown("recruit","室内定位与路线校准")) +
+            choice("pool","查找范围",["已签到","还没队伍","全场"]) +
+            app.card("main") + app.changingConditions() +
+            (canIntroduce() ? row("待发送的介绍","想一起试试路线图吗？","助手不会替你发。") +
+              choice("channel","我的联系方式",["双方同意后可见","暂不留"]) : "") +
+            retry("模型暂不可用","回到已授权事实，保留条件，稍后再试。")),
+          next:() => canIntroduce() ? 13 : 14, skipTo:14,
+          commit:() => {app.state.answers.sent = canIntroduce(); app.state.answers.responded = false;}
+        }),
+      stepView(2, "收到介绍的成员", "有人想认识你", () => value("sent",false) ? value("answer","同意交换") : "回到队伍",
+        "未主动同意时不会开放联系方式。",() =>
+          !value("sent",false) || !app.state.person.live ? note("暂无待处理介绍。可在发布画像后，从上一步亲自发起。") :
+          row(app.escapeValue(app.state.person.live.name)+" · 想一起试试路线图吗？",app.escapeValue(app.state.person.live.offer)) +
+          app.memberNeed() + choice("answer", "你的选择", ["同意交换", "忽略"]) +
+          note("只有点同意，双方才看到获准的联系渠道。忽略不会发送拒绝原因。"),
+        {commit:() => {if (value("sent") && app.state.person.live) app.state.answers.responded = value("answer");}}),
       stepView(2, "参赛成员", "查看结果，申请入队", "申请加入折线队", "折线队收到入队申请。", () =>
         connectionCard() + row("折线队 · 4 / 5 人", "队伍招募和私人介绍互相独立。", "缺口 · 路线设计")),
       stepView(2, "队长", "最后一个名额", "同意入队", "队伍已满，停止招募。现在可以按队提交作品。", () =>
@@ -152,8 +148,9 @@
         () => value("contest",true) ? "名次已公布。活动结束后保留结果。" : "活动已结束，没有赛事结果。", () =>
         value("contest",true) ? row("公布前预览 · 虚构名次", "第 1 名　纸上车站", "顾言的评分 · " + shown("score","8 分") + "，最终名次为示例") :
           row("作品回顾", shown("project","折线地图"),"无比赛")),
-      stepView(4, "参赛成员", "后来聊上了吗？", "保存我的反馈", "只有本人可更新这条反馈，另一方独立作答。", () =>
-        choice("met", "这次介绍的结果", ["聊了有帮助", "聊了没帮助", "没聊", "暂不回答"], value("answer") === "忽略" ? "没聊" : "聊了有帮助") +
+      stepView(4, "参赛成员", "后来聊上了吗？", () => value("sent") ? "保存我的反馈" : "查看本场汇总", "反馈只计本人。", () =>
+        !value("sent",false) ? note("这次没有发出介绍，不计为失败。仍然可以参加活动与查看成果。") :
+        choice("met", "这次介绍的结果", ["聊了有帮助", "聊了没帮助", "没聊", "暂不回答"], "暂不回答") +
         note("接受介绍不会自动标成聊过。你的答案不展示给对方。")),
       stepView(4, "创建者", "看连接效果", "完成复盘", "已查看匿名连接汇总。", () =>
         connectionReport() + row("反馈口径", "去重统计确认聊过且有帮助的人。未答的记为未知。"))

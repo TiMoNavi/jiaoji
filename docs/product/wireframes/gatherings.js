@@ -1,6 +1,7 @@
 "use strict";
 
 {
+  const app = globalThis.wireframe;
   const { stories, stepView, value, shown, row, note, pair, metric, retry, field, choice, toggle, invite, checkin, scanCheck, opinion, connectionReport } = globalThis.wireframe;
 
   function straightThrough() {
@@ -19,8 +20,7 @@
   function forumFinder() {
     if (!value("finder",true)) return row("找人能力已关闭", "可以看公开日程，不能从对话调用找人。");
     if (value("pile") === "5 个") return note("待回应介绍已达 5 个。已暂停推荐这位嘉宾，处理后再试。");
-    return row("对话示例 · 固定结果", "可与余星聊回收材料的批次追溯。", "依据 · 本场已发布的循环包装案例。") +
-      row("收件箱 · 介绍请求", "可以聊聊追溯经验吗？", "忽略后不开放受限联系方式。");
+    return app.card("main") + app.changingConditions();
   }
 
   stories.F = {
@@ -46,16 +46,12 @@
       stepView(1, "管理员", "审批并核对到场", "批准待审并模拟签到", "审批结果进站内信。成员已到场。", () =>
         row("普通申请 · 江宁", shown("intent","材料溯源圆桌"),"审核时再核对名额和截止时间。") +
         row("嘉宾 · 余星",straightThrough() ? "已验证并入场，无需重复批准。" : "待审批，批准后再单独设置嘉宾身份。")),
-      stepView(2, "成员 · 江宁", "我的需要给谁看？", "保存本场需要", "已按本人选择保存。下一页切到嘉宾本人。", () =>
-        field("request","本场需要","找小批量再生纸样品供应方") +
-        choice("visibility","谁可以看到原文？",["只用于推荐","本场成员可见"]) +
-        note("只用于推荐时，不出现在他人的结果、名册、推荐理由或统计中。")),
-      stepView(2, "嘉宾 · 余星", "决定要不要回应", () => value("pile") === "5 个" || !value("finder",true)
-        ? "返回本场" : "忽略这次请求", "未新增联系方式授权。", () =>
-        note(value("visibility","只用于推荐") === "只用于推荐" ? "江宁未公开本场需要。" :
-          "江宁公开的需要 · " + shown("request","找小批量再生纸样品供应方")) +
-        (value("finder",true) ? choice("pile","模拟本人待处理的介绍数",["4 个","5 个"]) : "") +
-        forumFinder() + note(value("agenda",true) ? "助手也可查询本场日程。" : "日程查询已关，请回日程页看安排。")),
+      stepView(2, "成员 · 江宁", "活动首页 · 循环材料日", "试试对话找人", "站内推荐仅限有已发布画像的人。", () =>
+        app.hub() + note("论坛模板的需要默认只用于推荐。做画像时可以一键切换。")),
+      stepView(2, "成员 · 江宁", "向论坛嘉宾请教", "返回论坛", "未新增联系方式授权。", null,
+        app.forMainFlow("talk",() =>
+          (value("finder",true) ? choice("pile","模拟候选人的待处理介绍数",["4 个","5 个"]) : "") +
+          forumFinder() + note(value("agenda",true) ? "助手也可查询本场日程。" : "日程查询已关，请回日程页看安排。"))),
       stepView(2, "管理员", "移出一名违规成员", "确认移出示例成员", "示例成员已移出，之前的工作人员职责已清空。", () =>
         row("虚构成员 · 小莫", "将失去本场访问权，旧的申请、人员卡和链接也须重新检查权限。") +
         note("重新放回不会恢复旧职责。已公布的比赛结果不重算。")),
@@ -93,6 +89,7 @@
         choice("posting","谁能发图文？",["所有成员","仅主办方"])),
       stepView(0, "访客", "看看怎么玩", "打开邀请并直接加入", "已入场，可先看玩法，不要求完成画像。", () =>
         invite(shown("game","纸桥同好会"),shown("place","2027-01-17 14:00 · 纸艺教室"),"带作品来，完成任务后可参加抽奖。")),
+      stepView(0, "成员 · 小圆", "活动首页 · 纸桥同好会", "先去领任务", "签到、打卡和抽奖都不要求发布画像。", app.hub),
       stepView(1, "成员 · 小圆", "到场领任务", "确认签到", "签到记录已保存，下一步完成造桥任务。", () =>
         checkin("小圆","纸艺教室"), {validate: scanCheck}),
       stepView(2, "成员 · 小圆", "看看作品广场", () => value("posting") === "仅主办方" ? "发表评论" : "发布示例作品图",
