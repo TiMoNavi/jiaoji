@@ -52,6 +52,95 @@ function answerAfter(entries: Entry[], index: number): string | undefined {
   return undefined;
 }
 
+type EntryOf<K extends Entry["kind"]> = Extract<Entry, { kind: K }>;
+
+function toolItem(entry: EntryOf<"tool">): Item {
+  return {
+    id: entry.id,
+    from: "block",
+    node: (
+      <ToolCallCard
+        name={TOOL_LABEL[entry.tool] ?? entry.tool}
+        summary={entry.summary}
+        status={entry.status}
+        startedAt={entry.status === "running" ? entry.startedAt : undefined}
+      />
+    ),
+  };
+}
+
+function choiceItem(entry: EntryOf<"choice">, ownHint: string, answer: string | undefined): Item {
+  return {
+    id: entry.id,
+    from: "block",
+    node: (
+      <>
+        <p className="tp-say tp-say-plain">{entry.question}</p>
+        <ChoiceQuestion
+          turn={entry.round}
+          options={entry.options.map((o) => ({ title: o.label, summary: o.description }))}
+          multi={entry.multi}
+          ownHint={ownHint}
+          answer={answer}
+        />
+      </>
+    ),
+  };
+}
+
+function peopleItem(entry: EntryOf<"ui">, people: Parameters<typeof agentItems>[2]): Item {
+  return {
+    id: entry.id,
+    from: "wide",
+    node: (
+      <PeopleDirectiveView
+        directive={entry.directive}
+        say={people?.say ?? (() => {})}
+        load={(id) => fetchPersonDetail(id, people?.conversationId)}
+      />
+    ),
+  };
+}
+
+function profileItem(
+  entry: EntryOf<"profile-ui">,
+  profile: Parameters<typeof agentItems>[3],
+  answer: string | undefined,
+): Item {
+  return {
+    id: entry.id,
+    from: "wide",
+    node: (
+      <ProfileDirectiveView
+        directive={entry.directive}
+        round={entry.round}
+        apply={profile?.apply ?? (() => {})}
+        answer={answer}
+      />
+    ),
+  };
+}
+
+function uploadItem(entry: EntryOf<"upload">, answer: string | undefined): Item {
+  return {
+    id: entry.id,
+    from: "wide",
+    node: <UploadCard turn={entry.round} kinds={entry.kinds} hint={entry.hint} answer={answer} />,
+  };
+}
+
+function errorItem(entry: EntryOf<"error">): Item {
+  return {
+    id: entry.id,
+    from: "ai",
+    node: (
+      <p className="tp-register-error" role="status">
+        {entry.text}
+      </p>
+    ),
+  };
+}
+
 /** 把 AI 对话里的条目变成 Thread 能显示的消息 */
 export function agentItems(
   entries: Entry[],
@@ -72,83 +161,17 @@ export function agentItems(
           node: <p className="tp-say tp-say-plain">{entry.text}</p>,
         };
       case "tool":
-        return {
-          id: entry.id,
-          from: "block",
-          node: (
-            <ToolCallCard
-              name={TOOL_LABEL[entry.tool] ?? entry.tool}
-              summary={entry.summary}
-              status={entry.status}
-              startedAt={entry.status === "running" ? entry.startedAt : undefined}
-            />
-          ),
-        };
+        return toolItem(entry);
       case "choice":
-        return {
-          id: entry.id,
-          from: "block",
-          node: (
-            <>
-              <p className="tp-say tp-say-plain">{entry.question}</p>
-              <ChoiceQuestion
-                turn={entry.round}
-                options={entry.options.map((o) => ({ title: o.label, summary: o.description }))}
-                multi={entry.multi}
-                ownHint={ownHint}
-                answer={answerAfter(entries, index)}
-              />
-            </>
-          ),
-        };
+        return choiceItem(entry, ownHint, answerAfter(entries, index));
       case "ui":
-        return {
-          id: entry.id,
-          from: "wide",
-          node: (
-            <PeopleDirectiveView
-              directive={entry.directive}
-              say={people?.say ?? (() => {})}
-              load={(id) => fetchPersonDetail(id, people?.conversationId)}
-            />
-          ),
-        };
+        return peopleItem(entry, people);
       case "profile-ui":
-        return {
-          id: entry.id,
-          from: "wide",
-          node: (
-            <ProfileDirectiveView
-              directive={entry.directive}
-              round={entry.round}
-              apply={profile?.apply ?? (() => {})}
-              answer={answerAfter(entries, index)}
-            />
-          ),
-        };
+        return profileItem(entry, profile, answerAfter(entries, index));
       case "upload":
-        return {
-          id: entry.id,
-          from: "wide",
-          node: (
-            <UploadCard
-              turn={entry.round}
-              kinds={entry.kinds}
-              hint={entry.hint}
-              answer={answerAfter(entries, index)}
-            />
-          ),
-        };
+        return uploadItem(entry, answerAfter(entries, index));
       case "error":
-        return {
-          id: entry.id,
-          from: "ai",
-          node: (
-            <p className="tp-register-error" role="status">
-              {entry.text}
-            </p>
-          ),
-        };
+        return errorItem(entry);
     }
   });
 }

@@ -12,6 +12,39 @@ const GAPS = [14, 52, 26, 86, 38, 8, 64];
 const LIFTS = [-13, 10, -4, 16, -17, 3, 8, -9];
 const PACE = [34, 47, 29, 53];
 
+function movingWords(
+  lane: { word: string; n: number }[],
+  i: number,
+  picked: string[],
+  onPick: FieldProps["onPick"],
+) {
+  return [0, 1, 2, 3].map((copy) =>
+    lane.map(({ word, n }) => {
+      const size = SIZES[(n * 4 + i) % SIZES.length];
+      return (
+        <button
+          key={`${copy}-${word}`}
+          type="button"
+          className="tp-word tp-bullet"
+          data-on={picked.includes(word) || undefined}
+          data-weight={size > 26 ? "big" : size < 19 ? "small" : undefined}
+          aria-pressed={picked.includes(word)}
+          aria-hidden={copy > 0 || undefined}
+          tabIndex={copy > 0 ? -1 : 0}
+          style={{
+            fontSize: size,
+            marginLeft: GAPS[(n * 3 + i) % GAPS.length],
+            top: LIFTS[(n * 5 + i) % LIFTS.length],
+          }}
+          onClick={() => onPick(word)}
+        >
+          {word}
+        </button>
+      );
+    }),
+  );
+}
+
 /** 弹幕：大大小小的词分几层飘过，点一下就选中。鼠标停上去那一层会停住。 */
 export function Danmaku({ words, picked, onPick }: FieldProps) {
   const lanes = [0, 1, 2, 3].map((lane) =>
@@ -31,41 +64,14 @@ export function Danmaku({ words, picked, onPick }: FieldProps) {
             } as CSSProperties
           }
         >
-          <div className="tp-lane-track">
-            {[0, 1, 2, 3].map((copy) =>
-              lane.map(({ word, n }) => {
-                const size = SIZES[(n * 4 + i) % SIZES.length];
-                return (
-                  <button
-                    key={`${copy}-${word}`}
-                    type="button"
-                    className="tp-word tp-bullet"
-                    data-on={picked.includes(word) || undefined}
-                    data-weight={size > 26 ? "big" : size < 19 ? "small" : undefined}
-                    aria-pressed={picked.includes(word)}
-                    aria-hidden={copy > 0 || undefined}
-                    tabIndex={copy > 0 ? -1 : 0}
-                    style={{
-                      fontSize: size,
-                      marginLeft: GAPS[(n * 3 + i) % GAPS.length],
-                      top: LIFTS[(n * 5 + i) % LIFTS.length],
-                    }}
-                    onClick={() => onPick(word)}
-                  >
-                    {word}
-                  </button>
-                );
-              }),
-            )}
-          </div>
+          <div className="tp-lane-track">{movingWords(lane, i, picked, onPick)}</div>
         </div>
       ))}
     </div>
   );
 }
 
-/** 词球：词分布在一个缓慢转动的球面上，可以拖着转。 */
-export function WordSphere({ words, picked, onPick }: FieldProps) {
+function useSphereElements() {
   const box = useRef<HTMLDivElement>(null);
   const items = useRef<(HTMLButtonElement | null)[]>([]);
   const spin = useRef({
@@ -79,17 +85,26 @@ export function WordSphere({ words, picked, onPick }: FieldProps) {
     py: 0,
     hover: false,
   });
+  return { box, items, spin };
+}
 
+function spherePoints(words: string[]) {
+  const n = words.length;
+  // 斐波那契球面：让词均匀铺开
+  return words.map((_, i) => {
+    const y = 1 - ((i + 0.5) / n) * 2;
+    const r = Math.sqrt(1 - y * y);
+    const a = i * Math.PI * (3 - Math.sqrt(5));
+    return [Math.cos(a) * r, y, Math.sin(a) * r] as const;
+  });
+}
+
+type SphereElements = ReturnType<typeof useSphereElements>;
+
+function useRotation(words: string[], { box, items, spin }: SphereElements) {
   useEffect(() => {
     const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const n = words.length;
-    // 斐波那契球面：让词均匀铺开
-    const points = words.map((_, i) => {
-      const y = 1 - ((i + 0.5) / n) * 2;
-      const r = Math.sqrt(1 - y * y);
-      const a = i * Math.PI * (3 - Math.sqrt(5));
-      return [Math.cos(a) * r, y, Math.sin(a) * r] as const;
-    });
+    const points = spherePoints(words);
     let frame = 0;
     const draw = () => {
       const s = spin.current;
@@ -120,7 +135,31 @@ export function WordSphere({ words, picked, onPick }: FieldProps) {
     draw();
     return () => cancelAnimationFrame(frame);
   }, [words]);
+}
 
+function selectableWords({ words, picked, onPick }: FieldProps, { items, spin }: SphereElements) {
+  return words.map((word, i) => (
+    <button
+      key={word}
+      ref={(el) => {
+        items.current[i] = el;
+      }}
+      type="button"
+      className="tp-word tp-sphere-word"
+      data-on={picked.includes(word) || undefined}
+      aria-pressed={picked.includes(word)}
+      onClick={() => spin.current.moved < 8 && onPick(word)}
+    >
+      {word}
+    </button>
+  ));
+}
+
+/** 词球：词分布在一个缓慢转动的球面上，可以拖着转。 */
+export function WordSphere({ words, picked, onPick }: FieldProps) {
+  const elements = useSphereElements();
+  useRotation(words, elements);
+  const { box, spin } = elements;
   return (
     <div
       ref={box}
@@ -145,21 +184,7 @@ export function WordSphere({ words, picked, onPick }: FieldProps) {
         s.py = e.clientY;
       }}
     >
-      {words.map((word, i) => (
-        <button
-          key={word}
-          ref={(el) => {
-            items.current[i] = el;
-          }}
-          type="button"
-          className="tp-word tp-sphere-word"
-          data-on={picked.includes(word) || undefined}
-          aria-pressed={picked.includes(word)}
-          onClick={() => spin.current.moved < 8 && onPick(word)}
-        >
-          {word}
-        </button>
-      ))}
+      {selectableWords({ words, picked, onPick }, elements)}
     </div>
   );
 }

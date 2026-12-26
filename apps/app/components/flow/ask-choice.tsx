@@ -12,21 +12,13 @@ import { ChatContext } from "@jiaoji/web-kit/components/flow/chat-context";
 
 export type Option = { title: string; summary?: string };
 
-export function ChoiceQuestion({
-  turn,
-  options,
-  multi,
-  max = 3,
-  ownHint,
-  answer,
-}: {
-  turn: number;
-  options: Option[];
-  multi?: boolean;
-  max?: number;
-  ownHint: string;
-  answer?: string;
-}) {
+function useChoices(
+  turn: number,
+  options: Option[],
+  multi: boolean | undefined,
+  max: number,
+  ownHint: string,
+) {
   const { turn: now, waiting, send } = useContext(ChatContext);
   const live = now === turn && !waiting;
   const [picked, setPicked] = useState<number[]>([]);
@@ -35,6 +27,32 @@ export function ChoiceQuestion({
   const [sent, setSent] = useState<string[] | null>(null);
 
   const count = picked.length + extra.length;
+  return {
+    turn,
+    options,
+    multi,
+    max,
+    ownHint,
+    now,
+    send,
+    live,
+    picked,
+    setPicked,
+    extra,
+    setExtra,
+    own,
+    setOwn,
+    sent,
+    setSent,
+    count,
+  };
+}
+
+type Choices = ReturnType<typeof useChoices>;
+
+function choiceActions(choices: Choices) {
+  const { live, setSent, send, multi, options, setPicked } = choices;
+  const { count, max, own, extra, setExtra, setOwn } = choices;
   const submit = (parts: string[]) => {
     if (!live || parts.length === 0) return;
     setSent(parts);
@@ -60,17 +78,85 @@ export function ChoiceQuestion({
       choose(i);
     }
   };
+  return { submit, choose, addOwn, onKey };
+}
 
-  // 答过了，或者你直接打字答了：收成一行
-  if (sent || now > turn) {
-    return (
-      <p className="tp-ask-done">
-        <Check aria-hidden />
-        {sent ? `你选了：${sent.join("、")}` : answer ? `你的回答：${answer}` : "这一题已经翻篇了"}
-      </p>
-    );
-  }
+type ChoiceCard = Choices & ReturnType<typeof choiceActions>;
 
+function listedOptions({ options, picked, live, multi, choose }: ChoiceCard) {
+  return options.map((o, i) => (
+    <button
+      key={o.title}
+      type="button"
+      role="option"
+      aria-selected={picked.includes(i)}
+      data-on={picked.includes(i) || undefined}
+      disabled={!live}
+      onClick={() => choose(i)}
+    >
+      <kbd>{i + 1}</kbd>
+      <span>
+        <b>{o.title}</b>
+        {o.summary && <small>{o.summary}</small>}
+      </span>
+      {multi && <Check aria-hidden />}
+    </button>
+  ));
+}
+
+function addedOptions({ extra, setExtra }: ChoiceCard) {
+  return extra.map((text) => (
+    <button
+      key={text}
+      type="button"
+      role="option"
+      aria-selected
+      data-on
+      onClick={() => setExtra((e) => e.filter((x) => x !== text))}
+      title="再点一下去掉"
+    >
+      <kbd>
+        <PencilLine aria-hidden />
+      </kbd>
+      <span>
+        <b>{text}</b>
+      </span>
+      <Check aria-hidden />
+    </button>
+  ));
+}
+
+function freeAnswer({ own, live, ownHint, setOwn, addOwn }: ChoiceCard) {
+  return (
+    <div className="tp-ask-own">
+      <PencilLine aria-hidden />
+      <input
+        value={own}
+        maxLength={40}
+        disabled={!live}
+        placeholder={ownHint}
+        aria-label="自己写一个"
+        onChange={(e) => setOwn(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.nativeEvent.isComposing || e.key !== "Enter") return;
+          e.preventDefault();
+          addOwn();
+        }}
+      />
+      <button
+        type="button"
+        aria-label="加上这一条"
+        disabled={!own.trim() || !live}
+        onClick={addOwn}
+      >
+        <CornerDownLeft aria-hidden />
+      </button>
+    </div>
+  );
+}
+
+function questionCard(card: ChoiceCard) {
+  const { multi, max, onKey, live, picked, extra, options, count, submit } = card;
   return (
     <section
       className="tp-ask"
@@ -84,68 +170,10 @@ export function ChoiceQuestion({
         <span>数字键也行，或者自己写</span>
       </header>
       <div role="listbox" aria-multiselectable={multi}>
-        {options.map((o, i) => (
-          <button
-            key={o.title}
-            type="button"
-            role="option"
-            aria-selected={picked.includes(i)}
-            data-on={picked.includes(i) || undefined}
-            disabled={!live}
-            onClick={() => choose(i)}
-          >
-            <kbd>{i + 1}</kbd>
-            <span>
-              <b>{o.title}</b>
-              {o.summary && <small>{o.summary}</small>}
-            </span>
-            {multi && <Check aria-hidden />}
-          </button>
-        ))}
-        {extra.map((text) => (
-          <button
-            key={text}
-            type="button"
-            role="option"
-            aria-selected
-            data-on
-            onClick={() => setExtra((e) => e.filter((x) => x !== text))}
-            title="再点一下去掉"
-          >
-            <kbd>
-              <PencilLine aria-hidden />
-            </kbd>
-            <span>
-              <b>{text}</b>
-            </span>
-            <Check aria-hidden />
-          </button>
-        ))}
+        {listedOptions(card)}
+        {addedOptions(card)}
       </div>
-      <div className="tp-ask-own">
-        <PencilLine aria-hidden />
-        <input
-          value={own}
-          maxLength={40}
-          disabled={!live}
-          placeholder={ownHint}
-          aria-label="自己写一个"
-          onChange={(e) => setOwn(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.nativeEvent.isComposing || e.key !== "Enter") return;
-            e.preventDefault();
-            addOwn();
-          }}
-        />
-        <button
-          type="button"
-          aria-label="加上这一条"
-          disabled={!own.trim() || !live}
-          onClick={addOwn}
-        >
-          <CornerDownLeft aria-hidden />
-        </button>
-      </div>
+      {freeAnswer(card)}
       {multi && (
         <footer>
           <button
@@ -160,4 +188,34 @@ export function ChoiceQuestion({
       )}
     </section>
   );
+}
+
+export function ChoiceQuestion({
+  turn,
+  options,
+  multi,
+  max = 3,
+  ownHint,
+  answer,
+}: {
+  turn: number;
+  options: Option[];
+  multi?: boolean;
+  max?: number;
+  ownHint: string;
+  answer?: string;
+}) {
+  const choices = useChoices(turn, options, multi, max, ownHint);
+  const { sent, now } = choices;
+  const actions = choiceActions(choices);
+  // 答过了，或者你直接打字答了：收成一行
+  if (sent || now > turn) {
+    return (
+      <p className="tp-ask-done">
+        <Check aria-hidden />
+        {sent ? `你选了：${sent.join("、")}` : answer ? `你的回答：${answer}` : "这一题已经翻篇了"}
+      </p>
+    );
+  }
+  return questionCard({ ...choices, ...actions });
 }
