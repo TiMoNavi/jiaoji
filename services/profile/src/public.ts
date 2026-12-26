@@ -3,6 +3,7 @@ import type { InternalApi, PROFILE_INTERNAL } from "@jiaoji/schema";
 import { builderSessions, layouts, profileSnapshots } from "./db";
 import { factRevisions, facts as factsTable, profileHeads, publications } from "./db";
 import { type Db } from "@jiaoji/db";
+import { profileHome } from "./service/home";
 import { releasedPeople } from "./service/evidence-reader";
 import { hasCustomAvatar } from "./service/photo-view";
 import { matchReader, type MatchAccess } from "./service/match-reader";
@@ -46,6 +47,7 @@ export function createProfileApi(
   const control = createPublicationControl(db);
   return {
     ...matchReader(db, access),
+    home: ({ user_id }) => profileHome(db, user_id),
     async publishedFacts({ ids }) {
       const found = await reader.publishedFacts(ids);
       return { people: [...found].map(([user_id, facts]) => ({ user_id, facts })) };

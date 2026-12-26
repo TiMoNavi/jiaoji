@@ -188,3 +188,21 @@ it("调整受众、关闭部分用途和撤回单条事实分别通知索引，�
   expect(removed).toEqual([reference]);
   expect(JSON.stringify(rows.map((row) => row.payload))).not.toContain(coverText);
 });
+
+it("活动首页不把自动创建的空布局算草稿；发布后续写不改变状态，撤回后保留草稿", async () => {
+  const room = sample(db);
+  const user_id = room.member();
+  const state = () => room.api.home({ user_id });
+  expect(await state()).toEqual({ state: "empty" });
+  await room.service.view(user_id);
+  expect(await state()).toEqual({ state: "empty" });
+  const fact = await createFact(room.service, user_id);
+  expect(await state()).toEqual({ state: "draft" });
+  await room.service.publish(user_id);
+  await room.service.userEdit(user_id, fact, { text: "还在核对的新方向" });
+  expect(await state()).toEqual({ state: "published" });
+  await room.api.unpublish({ user_id });
+  expect(await state()).toEqual({ state: "draft" });
+  await room.service.reject(user_id, [fact]);
+  expect(await state()).toEqual({ state: "empty" });
+});
