@@ -2,6 +2,7 @@
 import { z } from "zod";
 import { AiUse, Audience, Uuid } from "../common";
 import { FactRole, FactStatus } from "../fact";
+import { FactId } from "../ids";
 import { ProfileData } from "../profile-data";
 import { method, query } from "./common";
 
@@ -19,8 +20,49 @@ const PublishedFact = z.object({
   }),
 });
 
-/** 事实带着各自的可见范围和 AI 用途，读者能看什么由调用方经 policy 裁剪 */
+const evidenceFact = z.strictObject({
+  id: FactId,
+  role: FactRole.exclude(["seek"]),
+  block: z
+    .string()
+    .min(1)
+    .max(40)
+    .refine((block) => block !== "contact" && block !== "seeking"),
+  text: z.string().min(1).max(500),
+});
+
+export const ProfileCandidate = z.strictObject({
+  user_id: Uuid,
+  pub_no: z.int().positive(),
+  /** 只给离线排序，不得进入模型输入、用户响应、通知或日志。 */
+  rank: z.array(evidenceFact).max(500),
+  /** 可供本场这位读者看到并用于推荐理由的证据。 */
+  cite: z
+    .array(evidenceFact.extend({ tags: z.array(z.string().min(1).max(24)).max(12).optional() }))
+    .max(500),
+});
+export type ProfileCandidate = z.infer<typeof ProfileCandidate>;
+
+const eventReader = z.strictObject({ event_id: Uuid, viewer_id: Uuid });
+export const ProfileMatchEvidence = z.strictObject({
+  viewer_published: z.boolean(),
+  viewer_consented: z.boolean(),
+  people: z.array(ProfileCandidate).max(5000),
+});
+export type ProfileMatchEvidence = z.infer<typeof ProfileMatchEvidence>;
+
+/** 只有当前在场且已发布的读者可读取推荐证据。撤回推荐授权不等于撤回发布。 */
 export const PROFILE_INTERNAL = {
+  matchEvidence: query(
+    eventReader.extend({ ids: z.array(Uuid).max(5000) }),
+    ProfileMatchEvidence,
+    15_000,
+  ),
+  matchPage: query(
+    eventReader.extend({ user_id: Uuid, pub_no: z.int().positive() }),
+    z.strictObject({ page: ProfileData.nullable() }),
+  ),
+  /** 旧调用方过渡期读取，仅提供冻结事实，切换到受限请求后移除。 */
   publishedFacts: query(
     z.object({ ids: z.array(Uuid) }),
     z.object({ people: z.array(z.object({ user_id: Uuid, facts: z.array(PublishedFact) })) }),
