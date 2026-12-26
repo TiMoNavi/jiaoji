@@ -125,9 +125,36 @@ async function activeAccountForUpdate(tx: Transaction, userId: string) {
   return account;
 }
 
-export function createAccountService(db: Db, versions: PolicyVersions, clock = () => new Date()) {
+async function newHandle(tx: Transaction, input: Onboarding, now: Date) {
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const handle = automaticHandle(input.displayName);
+    if (!Handle.safeParse(handle).success) continue;
+    await lock(tx, [`handle:${handle}`]);
+    if (await handleTaken(tx, handle, now)) continue;
+    return handle;
+  }
+  throw new AppError("unavailable", "未能分配主页地址，请重试");
+}
+
+async function recordPolicies(
+  tx: Transaction,
+  account: Account,
+  versions: PolicyVersions,
+  now: Date,
+) {
+  await tx.insert(consents).values([
+    { userId: account.id, purpose: "terms", policyVersion: versions.terms, grantedAt: now },
+    {
+      userId: account.id,
+      purpose: "privacy",
+      policyVersion: versions.privacy,
+      grantedAt: now,
+    },
+  ]);
+}
+
+function accountAccess(db: Db, versions: PolicyVersions, clock: () => Date) {
   return {
-    versions,
     async signIn(claims: Identity[]) {
       return db.transaction(async (tx) => {
         await lock(tx, identityKeys(claims));
@@ -149,67 +176,56 @@ export function createAccountService(db: Db, versions: PolicyVersions, clock = (
           await bindIdentities(tx, existing, claims, now);
           return existing;
         }
-        for (let attempt = 0; attempt < 8; attempt++) {
-          const handle = automaticHandle(input.displayName);
-          if (!Handle.safeParse(handle).success) continue;
-          await lock(tx, [`handle:${handle}`]);
-          if (await handleTaken(tx, handle, now)) continue;
-          const [account] = await tx
-            .insert(users)
-            .values({ handle, displayName: input.displayName, ageBand: band })
-            .returning();
-          if (!account) throw new AppError("internal", "未能创建账号");
-          await bindIdentities(tx, account, claims, now);
-          await tx.insert(consents).values([
-            { userId: account.id, purpose: "terms", policyVersion: versions.terms, grantedAt: now },
-            {
-              userId: account.id,
-              purpose: "privacy",
-              policyVersion: versions.privacy,
-              grantedAt: now,
-            },
-          ]);
-          return account;
-        }
-        throw new AppError("unavailable", "未能分配主页地址，请重试");
+        const handle = await newHandle(tx, input, now);
+        const [account] = await tx
+          .insert(users)
+          .values({ handle, displayName: input.displayName, ageBand: band })
+          .returning();
+        if (!account) throw new AppError("internal", "未能创建账号");
+        await bindIdentities(tx, account, claims, now);
+        await recordPolicies(tx, account, versions, now);
+        return account;
       });
     },
+  };
+}
+
+async function replaceHandle(tx: Transaction, userId: string, handle: string, now: Date) {
+  const account = await activeAccountForUpdate(tx, userId);
+  if (account.handle === handle) return account;
+  const canChangeAt =
+    account.handleChangedAt && new Date(account.handleChangedAt.getTime() + 30 * day);
+  if (canChangeAt && canChangeAt > now) {
+    throw new AppError("conflict", "每 30 天可修改一次主页地址", {
+      can_change_at: canChangeAt,
+    });
+  }
+  await lock(tx, [`handle:${handle}`, ...(account.handle ? [`handle:${account.handle}`] : [])]);
+  if (await handleTaken(tx, handle, now)) throw new AppError("conflict", "该主页地址已被占用");
+  await tx.delete(handleRedirects).where(eq(handleRedirects.handle, handle));
+  if (account.handle) {
+    await tx.insert(handleRedirects).values({
+      handle: account.handle,
+      userId,
+      expiresAt: new Date(now.getTime() + 90 * day),
+    });
+  }
+  const [updated] = await tx
+    .update(users)
+    .set({ handle, handleChangedAt: now })
+    .where(eq(users.id, userId))
+    .returning();
+  return updated!;
+}
+
+function handles(db: Db, clock: () => Date) {
+  return {
     async rename(userId: string, handle: string) {
       const parsed = Handle.safeParse(handle);
       if (!parsed.success)
         throw new AppError("validation_failed", parsed.error.issues[0]?.message ?? "地址无效");
       const now = clock();
-      return db.transaction(async (tx) => {
-        const account = await activeAccountForUpdate(tx, userId);
-        if (account.handle === handle) return account;
-        const canChangeAt =
-          account.handleChangedAt && new Date(account.handleChangedAt.getTime() + 30 * day);
-        if (canChangeAt && canChangeAt > now) {
-          throw new AppError("conflict", "每 30 天可修改一次主页地址", {
-            can_change_at: canChangeAt,
-          });
-        }
-        await lock(tx, [
-          `handle:${handle}`,
-          ...(account.handle ? [`handle:${account.handle}`] : []),
-        ]);
-        if (await handleTaken(tx, handle, now))
-          throw new AppError("conflict", "该主页地址已被占用");
-        await tx.delete(handleRedirects).where(eq(handleRedirects.handle, handle));
-        if (account.handle) {
-          await tx.insert(handleRedirects).values({
-            handle: account.handle,
-            userId,
-            expiresAt: new Date(now.getTime() + 90 * day),
-          });
-        }
-        const [updated] = await tx
-          .update(users)
-          .set({ handle, handleChangedAt: now })
-          .where(eq(users.id, userId))
-          .returning();
-        return updated!;
-      });
+      return db.transaction(async (tx) => replaceHandle(tx, userId, handle, now));
     },
     async lookupHandle(handle: string) {
       if (!Handle.safeParse(handle).success) return null;
@@ -233,9 +249,34 @@ export function createAccountService(db: Db, versions: PolicyVersions, clock = (
         .limit(1);
       return row?.current ? { handle: row.current, redirect: row.old !== null } : null;
     },
-    consents(userId: string) {
-      return db.select().from(consents).where(eq(consents.userId, userId));
-    },
+  };
+}
+
+function activeMatchConsent(userId: string) {
+  return and(
+    eq(consents.userId, userId),
+    eq(consents.purpose, "match"),
+    isNull(consents.revokedAt),
+  );
+}
+
+async function grantMatch(tx: Transaction, userId: string, version: string, now: Date) {
+  await tx
+    .insert(consents)
+    .values({
+      userId,
+      purpose: "match",
+      policyVersion: version,
+      grantedAt: now,
+    })
+    .onConflictDoUpdate({
+      target: [consents.userId, consents.purpose, consents.policyVersion],
+      set: { grantedAt: now, revokedAt: null },
+    });
+}
+
+function matchPermissions(db: Db, versions: PolicyVersions, clock: () => Date) {
+  return {
     async matchConsent(userId: string, granted: boolean, version: string) {
       const now = clock();
       if (granted && version !== versions.match)
@@ -245,39 +286,11 @@ export function createAccountService(db: Db, versions: PolicyVersions, clock = (
         const active = await tx
           .select({ version: consents.policyVersion })
           .from(consents)
-          .where(
-            and(
-              eq(consents.userId, userId),
-              eq(consents.purpose, "match"),
-              isNull(consents.revokedAt),
-            ),
-          );
+          .where(activeMatchConsent(userId));
         if (granted && active.some((item) => item.version === version)) return;
         if (!granted && active.length === 0) return;
-        await tx
-          .update(consents)
-          .set({ revokedAt: now })
-          .where(
-            and(
-              eq(consents.userId, userId),
-              eq(consents.purpose, "match"),
-              isNull(consents.revokedAt),
-            ),
-          );
-        if (granted) {
-          await tx
-            .insert(consents)
-            .values({
-              userId,
-              purpose: "match",
-              policyVersion: version,
-              grantedAt: now,
-            })
-            .onConflictDoUpdate({
-              target: [consents.userId, consents.purpose, consents.policyVersion],
-              set: { grantedAt: now, revokedAt: null },
-            });
-        }
+        await tx.update(consents).set({ revokedAt: now }).where(activeMatchConsent(userId));
+        if (granted) await grantMatch(tx, userId, version, now);
         const affectedVersions = granted ? [version] : active.map((item) => item.version);
         await tx.insert(outbox).values(
           affectedVersions.map((policyVersion) =>
@@ -291,6 +304,18 @@ export function createAccountService(db: Db, versions: PolicyVersions, clock = (
         );
       });
     },
+  };
+}
+
+export function createAccountService(db: Db, versions: PolicyVersions, clock = () => new Date()) {
+  return {
+    versions,
+    ...accountAccess(db, versions, clock),
+    ...handles(db, clock),
+    consents(userId: string) {
+      return db.select().from(consents).where(eq(consents.userId, userId));
+    },
+    ...matchPermissions(db, versions, clock),
     async exportAccount(account: Account) {
       const channels = await db
         .select({ provider: identities.provider, verified_at: identities.verifiedAt })

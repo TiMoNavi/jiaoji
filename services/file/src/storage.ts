@@ -31,7 +31,7 @@ export interface S3Config {
   secretAccessKey: string;
 }
 
-export function createS3FileStorage(config: S3Config): FileStorage {
+function storageClients(config: S3Config) {
   const options = {
     region: config.region,
     credentials: { accessKeyId: config.accessKeyId, secretAccessKey: config.secretAccessKey },
@@ -44,6 +44,11 @@ export function createS3FileStorage(config: S3Config): FileStorage {
     ? new S3Client({ ...options, endpoint: config.uploadEndpoint })
     : inside;
   const at = (Key: string) => ({ Bucket: config.bucket, Key });
+  return { inside, outside, at };
+}
+
+export function createS3FileStorage(config: S3Config): FileStorage {
+  const { inside, outside, at } = storageClients(config);
   return {
     async signUpload(key, size) {
       const { url, fields } = await createPresignedPost(outside, {
