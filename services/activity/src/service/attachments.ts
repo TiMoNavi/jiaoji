@@ -1,54 +1,10 @@
-import type { ActivityRuntime } from "./runtime";
+import type { EntryFileList, StartFileUpload, StoredFile } from "@jiaoji/schema";
 import { AppError } from "@jiaoji/server";
-import { assertRunning, viewer } from "./permissions";
-import { context, membersOf, moduleOf } from "./states";
-import { find, listRows } from "./store";
-import type { EntryFileList, EventRole, StartFileUpload } from "@jiaoji/schema";
 import { rejectContacts } from "../text";
-
-/** 附件挂在某个板块的某一项上：先确认身份，再问板块这一项能不能挂 */
-async function attachable(runtime: ActivityRuntime, userId: string, eventId: string, id: string) {
-  const { files, db } = runtime;
-
-  if (!files) throw new AppError("not_found", "这里不能传附件");
-  const actor = await viewer(runtime, eventId, userId);
-  const members = await membersOf(runtime, eventId);
-  const { row, rows } = await db.transaction(async (tx) => ({
-    row: await find(tx, eventId, id),
-    rows: await listRows(tx, eventId),
-  }));
-  const module = moduleOf(row.kind);
-  if (!module.attachments) throw new AppError("not_found", "这个板块不能传附件");
-  const ctx = await context(runtime, row, { actor, members, rows });
-  const slot = (entryId: string) => module.attachments!(ctx, entryId);
-  return { files, row, actor, slot, names: ctx.names };
-}
-
-function writableSlot(
-  slot: ReturnType<Awaited<ReturnType<typeof attachable>>["slot"]>,
-  open: boolean,
-  role: EventRole,
-) {
-  if (!slot) throw new AppError("not_found", "没有这一项");
-  if (!slot.writable || (!open && role !== "organizer")) {
-    throw new AppError("forbidden", "现在不能改这一项的附件");
-  }
-  return slot;
-}
-
-/** 这个附件在本板块里、挂着的项还在 */
-async function attached(
-  runtime: ActivityRuntime,
-  userId: string,
-  eventId: string,
-  id: string,
-  fileId: string,
-) {
-  const found = await attachable(runtime, userId, eventId, id);
-  const file = (await found.files.list({ scope: id })).files.find((one) => one.id === fileId);
-  if (!file || !found.slot(file.slot)) throw new AppError("not_found", "没有这个附件");
-  return { ...found, file };
-}
+import { attachable, attached, canRemove, uploadSlot } from "./file-access";
+import { download } from "./download";
+import type { ActivityRuntime } from "./runtime";
+import type { ActivityFiles } from "./types";
 
 export async function fileList(
   runtime: ActivityRuntime,
@@ -57,7 +13,7 @@ export async function fileList(
   id: string,
 ): Promise<EntryFileList> {
   const found = await attachable(runtime, userId, eventId, id);
-  const all = (await found.files.list({ scope: id })).files;
+  const all = (await found.files.list({ scope: found.row.id })).files;
   const shown = all.filter((file) => found.slot(file.slot));
   const names = await found.names([...new Set(shown.map((file) => file.uploader_id))]);
   return {
@@ -67,12 +23,11 @@ export async function fileList(
       name: file.name,
       size: file.size,
       uploader_name: names.get(file.uploader_id) ?? "已注销",
-      team_name: file.team_name,
+      // 普通改名不改上传快照。若板块已收起队名，旧版本也不能再展示它。
+      team_name: found.slot(file.slot)?.team_name ? file.team_name : null,
       created_at: file.created_at,
       superseded: file.superseded,
-      removable:
-        Boolean(found.slot(file.slot)?.writable) &&
-        (found.row.open || found.actor.role === "organizer"),
+      removable: canRemove(found, file.slot),
     })),
   };
 }
@@ -86,17 +41,54 @@ export async function fileStart(
   input: StartFileUpload,
 ) {
   const found = await attachable(runtime, userId, eventId, id);
-  await assertRunning(runtime, eventId, found.actor);
-  const slot = writableSlot(found.slot(entryId), found.row.open, found.actor.role);
+  const { team_name, deadline } = uploadSlot(found, entryId);
   rejectContacts(input.name);
   return found.files.reserve({
-    scope: id,
-    slot: entryId,
-    event_id: eventId,
-    uploader_id: userId,
-    team_name: slot.team_name,
-    ...input,
+    scope: found.row.id,
+    slot: entryId.toLowerCase(),
+    event_id: found.row.eventId,
+    uploader_id: found.actor.userId,
+    admission_id: found.admissionId,
+    deadline,
+    team_name,
+    name: input.name,
+    size: input.size,
   });
+}
+
+function verifyUploader(
+  found: Awaited<ReturnType<typeof attachable>>,
+  upload: { file: StoredFile; admission_id: string | null },
+) {
+  const slot = uploadSlot(found, upload.file.slot);
+  if (
+    upload.file.uploader_id !== found.actor.userId ||
+    (upload.admission_id !== null && upload.admission_id !== found.admissionId)
+  )
+    throw new AppError("forbidden", "上传者或入场身份已变化，请重新选择文件上传");
+  return slot;
+}
+
+type UploadRequest = Parameters<ActivityFiles["upload"]>[0];
+
+async function authorized(runtime: ActivityRuntime, eventId: string, request: UploadRequest) {
+  const { scope, uploader_id } = request;
+  try {
+    const found = await attachable(runtime, uploader_id, eventId, scope);
+    const upload = await found.files.upload(request);
+    const { deadline } = verifyUploader(found, upload);
+    return { files: found.files, ready: upload.ready, deadline };
+  } catch (error) {
+    if (error instanceof AppError && ["forbidden", "not_found", "conflict"].includes(error.code)) {
+      // 明确撤权或截止时立即清掉私有副本。服务暂不可用则保留，允许重试。
+      try {
+        await runtime.files?.cancel({ ...request, event_id: eventId });
+      } catch {
+        throw new AppError("unavailable", "暂时无法清理本次上传，请稍后刷新后重试");
+      }
+    }
+    throw error;
+  }
 }
 
 export async function fileComplete(
@@ -106,8 +98,16 @@ export async function fileComplete(
   id: string,
   fileId: string,
 ) {
-  const found = await attachable(runtime, userId, eventId, id);
-  await found.files.complete({ scope: id, id: fileId, uploader_id: userId });
+  const request = {
+    scope: id.toLowerCase(),
+    id: fileId.toLowerCase(),
+    uploader_id: userId.toLowerCase(),
+  };
+  const before = await authorized(runtime, eventId, request);
+  if (before.ready) return;
+  await before.files.inspect(request);
+  const { files, ready, deadline } = await authorized(runtime, eventId, request);
+  if (!ready) await files.complete({ ...request, inspected: true, deadline });
 }
 
 export async function fileLink(
@@ -117,8 +117,21 @@ export async function fileLink(
   id: string,
   fileId: string,
 ) {
-  const found = await attached(runtime, userId, eventId, id, fileId);
-  return found.files.link({ scope: id, id: fileId });
+  const { row, file } = await attached(runtime, userId, eventId, id, fileId);
+  return { url: `/api/events/${row.eventId}/activities/${row.id}/files/${file.id}/download` };
+}
+
+export async function fileDownload(
+  runtime: ActivityRuntime,
+  userId: string,
+  eventId: string,
+  id: string,
+  fileId: string,
+  signal: AbortSignal,
+) {
+  const { files, row, file } = await attached(runtime, userId, eventId, id, fileId);
+  const { url } = await files.link({ scope: row.id, id: file.id });
+  return download(url, file, signal);
 }
 
 export async function fileRemove(
@@ -129,7 +142,7 @@ export async function fileRemove(
   fileId: string,
 ) {
   const found = await attached(runtime, userId, eventId, id, fileId);
-  await assertRunning(runtime, eventId, found.actor);
-  writableSlot(found.slot(found.file.slot), found.row.open, found.actor.role);
-  await found.files.remove({ scope: id, id: fileId });
+  if (!canRemove(found, found.file.slot))
+    throw new AppError("forbidden", "只能在截止前撤下自己的附件");
+  await found.files.remove({ scope: found.row.id, id: found.file.id });
 }

@@ -7,11 +7,12 @@ import { AppError } from "@jiaoji/server";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import type { ActivityModule } from "./framework";
-import { assertBefore, rejectContacts } from "./text";
+import { rejectContacts } from "./text";
 
 interface Entry {
   title: string;
   summary: string;
+  gaps?: string[];
   url: string;
   owner: string;
   team_id: string | null;
@@ -27,10 +28,20 @@ interface State {
 const submit = z.object({
   title: z.string().trim().min(1).max(40),
   summary: z.string().trim().max(500),
+  gaps: z.array(z.string().trim().min(1).max(30)).max(8).optional(),
   /** 只收网页链接 */
   url: z.union([z.literal(""), z.url({ protocol: /^https?$/ }).max(300)]),
 });
 const remove = z.object({ entry_id: Uuid });
+
+function openForSubmission(config: BoardConfig, now: Date) {
+  return !config.closes_at || now.getTime() < Date.parse(config.closes_at);
+}
+
+function requireOpen(config: BoardConfig, now: Date) {
+  if (!openForSubmission(config, now))
+    throw new AppError("conflict", "项目提交已经截止，请联系主办方");
+}
 
 /** 项目里还有人在场才展示和参赛；全员退出或被移出的先收起来，放回来就恢复 */
 function shown(state: State, present: ReadonlyMap<string, unknown>) {
@@ -42,7 +53,7 @@ function shown(state: State, present: ReadonlyMap<string, unknown>) {
   });
 }
 
-/** 队伍项目归队里现在的人和最后提交时的人；个人项目归本人 */
+/** 项目保留交件时的成员快照。之后只有当前队员能继续编辑团队作品 */
 const owns = (entry: Entry, userId: string, teamId: string | undefined) =>
   entry.team_id ? entry.team_id === teamId : entry.owner === userId;
 
@@ -74,25 +85,27 @@ export const board: ActivityModule<BoardConfig, State> = {
     submit: {
       input: submit,
       roles: ["organizer", "member"],
+      afterEnd: false,
       apply({ state, config, actor, now, upstream }, input: z.infer<typeof submit>) {
-        assertBefore(config.closes_at, now, "提交");
-        rejectContacts(input.title, input.summary);
+        requireOpen(config, now);
+        rejectContacts(input.title, input.summary, ...(input.gaps ?? []));
         const team = upstream.teams?.find((t) => t.members.includes(actor.userId));
         if (upstream.teams && !team) {
           throw new AppError("conflict", "按队伍提交：先建队或加入一支队伍");
         }
         const existing = Object.entries(state.entries).find(([, entry]) =>
           owns(entry, actor.userId, team?.id),
-        )?.[0];
+        );
         const entry: Entry = {
           ...input,
+          gaps: input.gaps ? [...new Set(input.gaps)] : (existing?.[1].gaps ?? []),
           owner: actor.userId,
           team_id: team?.id ?? null,
           team_name: team?.name ?? null,
           members: team?.members ?? [actor.userId],
           updated_at: now.toISOString(),
         };
-        return { entries: { ...state.entries, [existing ?? randomUUID()]: entry } };
+        return { entries: { ...state.entries, [existing?.[0] ?? randomUUID()]: entry } };
       },
     },
     remove: {
@@ -102,7 +115,7 @@ export const board: ActivityModule<BoardConfig, State> = {
         const entry = Object.hasOwn(state.entries, entry_id) ? state.entries[entry_id] : undefined;
         if (!entry) return state;
         if (actor.role !== "organizer") {
-          assertBefore(config.closes_at, now, "提交");
+          requireOpen(config, now);
           const team = upstream.teams?.find((t) => t.members.includes(actor.userId));
           if (!owns(entry, actor.userId, team?.id)) {
             throw new AppError("forbidden", "只能撤回自己的项目");
@@ -119,13 +132,14 @@ export const board: ActivityModule<BoardConfig, State> = {
     return {
       metrics: [{ label: "提交的项目", value: String(entries.length) }],
       table: {
-        columns: ["项目", "队伍", "成员", "简介", "链接", "最后修改"],
+        columns: ["项目", "队伍", "成员", "简介", "链接", "项目缺口", "最后修改"],
         rows: entries.map((entry) => [
           entry.title,
           entry.team_name ?? "",
           entry.members.map((id) => cards.get(id) ?? "已注销").join("、"),
           entry.summary,
           entry.url,
+          (entry.gaps ?? []).join("、"),
           entry.updated_at,
         ]),
       },
@@ -142,6 +156,7 @@ export const board: ActivityModule<BoardConfig, State> = {
           id,
           title: entry.title,
           summary: entry.summary,
+          gaps: entry.gaps ?? [],
           url: entry.url,
           by: entry.team_name ?? cards.get(entry.owner) ?? "已注销",
           team_id: entry.team_id,
@@ -155,14 +170,19 @@ export const board: ActivityModule<BoardConfig, State> = {
         .sort((a, b) => b.updated_at.localeCompare(a.updated_at)),
     };
   },
-  attachments({ state, config, actor, now, upstream }, entryId) {
+  attachments({ state, config, actor, now, upstream }, entryId, present) {
     const entry = Object.hasOwn(state.entries, entryId) ? state.entries[entryId] : undefined;
-    if (!entry) return null;
+    if (!entry || !entry.members.some((id) => present.has(id))) return null;
     const team = upstream.teams?.find((t) => t.members.includes(actor.userId));
-    const open = !config.closes_at || now.getTime() < Date.parse(config.closes_at);
-    // 截止后锁定；主办方随时能撤下
-    const writable = actor.role === "organizer" || (open && owns(entry, actor.userId, team?.id));
-    return { writable, team_name: entry.team_name };
+    const writable =
+      openForSubmission(config, now) &&
+      (actor.role === "organizer" || owns(entry, actor.userId, team?.id));
+    return {
+      writable,
+      removable: writable || actor.role === "organizer",
+      team_name: entry.team_name,
+      deadline: config.closes_at,
+    };
   },
   forget(state, userId) {
     const entries: State["entries"] = {};

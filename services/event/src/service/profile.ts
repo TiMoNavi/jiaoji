@@ -29,7 +29,11 @@ export async function latestProfile(tx: Transaction, eventId: string) {
   return latest?.profile;
 }
 
-export function proposed(row: EventRow, version: number, template?: EventTemplateId) {
+export function proposed(
+  row: EventRow,
+  version: number,
+  template: EventTemplateId | undefined = row.templateId ?? undefined,
+) {
   return buildEventProfile({
     kind: row.kind as EventKind,
     ...(template ? { template } : {}),

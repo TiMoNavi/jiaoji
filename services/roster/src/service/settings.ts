@@ -1,7 +1,7 @@
 import type { RosterEvent, RosterSettings } from "@jiaoji/schema";
 import { AppError } from "@jiaoji/server";
 import { eq } from "drizzle-orm";
-import { accessLog, rosters } from "../db";
+import { accessLog, rosters, registrationClearances } from "../db";
 import { manager } from "./access";
 import { rosterTransaction } from "./locking";
 import { assertAvailable } from "./reservations";
@@ -93,5 +93,7 @@ export async function configure(
       .where(eq(rosters.eventId, eventId))
       .returning({ id: rosters.eventId });
     if (!saved) throw new AppError("conflict", "请先导入名单，再修改名单用途");
+    if (!admits)
+      await tx.delete(registrationClearances).where(eq(registrationClearances.eventId, eventId));
   });
 }

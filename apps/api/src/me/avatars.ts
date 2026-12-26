@@ -42,6 +42,16 @@ export function registerAvatarChanges(
   });
 }
 
+type Permission = NonNullable<Awaited<ReturnType<MeContext["access"]>>>;
+
+/** 账户照片只能沿用发布时已有的版本。用过独立头像后，不再向他人回退。 */
+export function visibleAvatarVersion(permission: Permission, updatedAt: Date | null) {
+  if (!updatedAt) return null;
+  if (permission.isOwner) return updatedAt.getTime();
+  if (permission.customAvatar || !permission.at || !(updatedAt <= permission.at)) return null;
+  return updatedAt.getTime();
+}
+
 export function registerAvatarReader(
   api: Hono,
   { byHandle, access, viewerId, accounts }: MeContext,
@@ -49,11 +59,27 @@ export function registerAvatarReader(
   api.get("/avatars/:handle", async (c) => {
     c.header("Cache-Control", "private, no-store");
     const owner = await byHandle(c.req.param("handle"));
-    if (!(await access(await viewerId(c), owner))) throw new AppError("not_found", "没有头像");
+    const viewer = await viewerId(c);
+    const permission = await access(viewer, owner);
+    if (!permission) throw new AppError("not_found", "没有头像");
+    const version = visibleAvatarVersion(permission, owner.avatarUpdatedAt);
+    const requested = c.req.query("v");
+    if (
+      (version === null && owner.avatarUpdatedAt) ||
+      (requested !== undefined && requested !== String(version))
+    )
+      throw new AppError("not_found", "没有头像");
     const { avatar: row } = await accounts.avatar({ user_id: owner.id });
+    if (row && row.updated_at.getTime() !== version) throw new AppError("not_found", "没有头像");
     if (!row) {
       // 与个人画像页共用默认头像。头像 URL 可直接用于 img.src，避免空头像产生 404。
       return c.redirect("/avatars/default-circle.png", 302);
+    }
+    if (!permission.isOwner) {
+      const latest = await byHandle(c.req.param("handle"));
+      const allowed = latest.id === owner.id ? await access(viewer, latest) : null;
+      if (!allowed || visibleAvatarVersion(allowed, latest.avatarUpdatedAt) !== version)
+        throw new AppError("not_found", "没有头像");
     }
     return c.body(Buffer.from(row.base64, "base64"), 200, {
       "Content-Type": row.content_type,

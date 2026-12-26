@@ -11,28 +11,41 @@ import { readSheet } from "../sheet";
 import type { Duty, RosterDeps } from "./types";
 import { AppError } from "@jiaoji/server";
 
+function validateMapping(columns: string[], mapping: RosterMapping) {
+  const names = new Set(columns.filter(Boolean));
+  const fields = Object.values(mapping);
+  if (Object.keys(mapping).some((key) => !names.has(key)))
+    throw new AppError("validation_failed", "列名和当前表格不一致，请重新选择对应的列");
+  if (new Set(fields).size !== fields.length)
+    throw new AppError("validation_failed", "一个字段只能对应一列，请重新选择");
+  if (!fields.includes("name")) throw new AppError("validation_failed", "请选择姓名对应的列");
+}
+
 /** 按表格内容得出每一行要存的东西；有问题的行单独报出来 */
 export async function parse(runtime: RosterRuntime, input: RosterImport) {
   const { identity } = runtime;
 
   const { columns, rows } = readSheet(input.filename, decode(input.content));
+  validateMapping(columns, input.mapping);
   const read = rows.map((row) => {
     const cells: Partial<Record<RosterField, string>> = {};
     columns.forEach((column, index) => {
-      const field = input.mapping[column];
+      const field = Object.hasOwn(input.mapping, column) ? input.mapping[column] : undefined;
       if (field && row[index]) cells[field] = row[index]!;
     });
     return cells;
   });
   const digests = await identity.digest({
-    phones: read.map((cells) => (cells.phone ?? "").slice(0, 40)),
-    emails: read.map((cells) => (cells.email ?? "").slice(0, 200)),
+    phones: read.map((cells) => (cells.phone && cells.phone.length <= 40 ? cells.phone : "")),
+    emails: read.map((cells) => (cells.email && cells.email.length <= 200 ? cells.email : "")),
   });
   const issues: RosterIssue[] = [];
-  const seen = new Set<string>();
-  const checks = { digests, issues, seen, methods: input.methods };
-  const good = read.flatMap((cells, index) => importRow(cells, index, checks));
-  return { good, issues };
+  const checks = { digests, issues, methods: input.methods };
+  const prepared = read.flatMap((cells, index) =>
+    importRow(cells, index, checks).map((item) => ({ row: index + 2, item })),
+  );
+  const good = distinctRows(prepared, issues);
+  return { good, issues: issues.sort((a, b) => a.row - b.row) };
 }
 
 const DUTY_NAMES: Record<string, Duty> = {
@@ -129,15 +142,10 @@ function importKey(
 type RowChecks = {
   digests: Awaited<ReturnType<RosterDeps["identity"]["digest"]>>;
   issues: RosterIssue[];
-  seen: Set<string>;
   methods: RosterImport["methods"];
 };
 
-function importRow(
-  cells: ImportedCells,
-  index: number,
-  { digests, issues, seen, methods }: RowChecks,
-) {
+function importRow(cells: ImportedCells, index: number, { digests, issues, methods }: RowChecks) {
   const row = index + 2;
   const fail = (message: string) => {
     issues.push({ row, message });
@@ -148,18 +156,17 @@ function importRow(
   if (!cells.name) return fail("没有姓名");
   if (cells.phone && !phoneDigest) return fail("手机号格式不对");
   if (cells.email && !emailDigest) return fail("邮箱格式不对");
-  const studentId = cells.student_id?.replace(/\.0$/, "").slice(0, 40) ?? null;
-  if (studentId && /^\d(\.\d+)?e\+?\d+$/i.test(studentId)) {
+  const studentId = cells.student_id?.replace(/\.0$/, "") ?? null;
+  if (studentId && studentId.length > 40) return fail("学号超过 40 个字符，请核对后再导入");
+  if (studentId && /^\d+(\.\d+)?e[+-]?\d+$/i.test(studentId)) {
     return fail("学号被表格改成了科学计数法，把这一列设成文本再导");
   }
   const duties = list(cells.duty ?? "").filter((name) => !["成员", "参与者"].includes(name));
-  const unknown = duties.find((name) => !DUTY_NAMES[name.toLowerCase()]);
+  const unknown = duties.find((name) => !Object.hasOwn(DUTY_NAMES, name.toLowerCase()));
   if (unknown) return fail(`角色“${unknown}”不能通过名单发放`);
   const reachable = reachableBy(methods, phoneDigest, emailDigest, studentId);
   if (!reachable) return fail("按所选的核验方式认不出这个人");
   const identityKey = importKey(cells, studentId, phoneDigest, emailDigest);
-  if (seen.has(identityKey)) return fail("和前面的行重复");
-  seen.add(identityKey);
   return [
     {
       identityKey,
@@ -171,4 +178,28 @@ function importRow(
       prefill: prefillOf(cells),
     },
   ];
+}
+
+type IncomingRow = ReturnType<typeof importRow>[number];
+type Identifiers = Pick<IncomingRow, "identityKey" | "studentId" | "phoneDigest" | "emailDigest">;
+
+export function identifiers(row: Identifiers) {
+  const keys = new Set([row.identityKey]);
+  if (row.studentId) keys.add("s:" + row.studentId);
+  if (row.phoneDigest) keys.add("p:" + row.phoneDigest);
+  if (row.emailDigest) keys.add("e:" + row.emailDigest);
+  return [...keys];
+}
+
+// 不能保留重复项里的第一人。相同联系方式可能指向同一份资料以外的其它行。
+function distinctRows(prepared: { row: number; item: IncomingRow }[], issues: RosterIssue[]) {
+  const counts = new Map<string, number>();
+  for (const { item } of prepared) {
+    for (const key of identifiers(item)) counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  return prepared.flatMap(({ row, item }) => {
+    if (identifiers(item).every((key) => counts.get(key) === 1)) return [item];
+    issues.push({ row, message: "名单中有重复的学号、手机号、邮箱或姓名和单位组合，请核对后重导" });
+    return [];
+  });
 }

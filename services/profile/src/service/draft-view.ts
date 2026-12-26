@@ -1,3 +1,5 @@
+import { approvedPage } from "./photo-approval";
+import { hasCustomAvatar, projectPage } from "./photo-view";
 import { assemble, ownerOf } from "./page";
 import type { Card, Draft, SessionRow, DraftTransaction } from "./types";
 import { lensFor, prefetchLens } from "./lens";
@@ -27,13 +29,18 @@ function showDraft(
     stage: session.stage,
     facts: [...draft.rows.values()],
     contactOpened: session.contactOpened,
-    hasPhoto: Boolean(owner.avatar),
+    hasPhoto:
+      Boolean(owner.avatar) ||
+      [...draft.rows.values()].some((row) => row.role === "none" && row.blockType === "gallery"),
   };
   const { done, total } = checklistOf({ ...progress, lens: defaultLens() });
   return {
-    profile: assemble(runtime, owner, draft, lens, {
-      publishedNo: head?.publishedPubNo ?? undefined,
-    }),
+    profile: projectPage(
+      assemble(runtime, owner, draft, lens, {
+        publishedNo: head?.publishedPubNo ?? undefined,
+      }),
+      { kind: "owner" },
+    ),
     draft_version: draft.rev,
     stage: session.stage,
     stages: PROFILE_STAGES.map((s) => ({ id: s.id, label: s.label })),
@@ -55,7 +62,7 @@ export async function view(runtime: ProfileRuntime, userId: string) {
   const { db } = runtime;
 
   const prefetched = await prefetchLens(runtime, userId);
-  return db.transaction(async (tx) => {
+  const result = await db.transaction(async (tx) => {
     const transaction = tx as unknown as DraftTransaction;
     const session = await ensureSession(transaction, userId, true);
     const { event, lens } = await lensFor(runtime, userId, session, prefetched);
@@ -64,10 +71,13 @@ export async function view(runtime: ProfileRuntime, userId: string) {
     if (draft.layoutChanged)
       await save(runtime, transaction, userId, draft, session, lens, "system");
     const owner = ownerOf(prefetched.user);
+    if (await hasCustomAvatar(transaction, userId)) owner.avatar = undefined;
     const [head] = await transaction
       .select()
       .from(profileHeads)
       .where(and(eq(profileHeads.userId, userId), eq(profileHeads.scope, "global")));
     return showDraft(runtime, { owner, draft, session, lens, head, event });
   });
+  const approved = await approvedPage(runtime, userId, result.profile);
+  return { ...result, profile: projectPage(approved, { kind: "owner" }) };
 }
