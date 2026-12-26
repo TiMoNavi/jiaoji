@@ -64,6 +64,27 @@
       "when": 1798312878452,
       "tag": "0008_join_checks",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798314301378,
+      "tag": "0009_setup_drafts",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798315592544,
+      "tag": "0010_plaza_moderation",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1798318063011,
+      "tag": "0011_announcement_revision",
+      "breakpoints": true
     }
   ]
 }

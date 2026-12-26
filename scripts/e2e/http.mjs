@@ -30,12 +30,13 @@ export function requestUrl(url, options = {}) {
 /** 一个浏览器：自己的 Cookie，经网关访问 */
 function browser() {
   const jar = new Map();
-  return async (path, { method = "GET", body, expect } = {}) => {
+  return async (path, { method = "GET", body, expect, inviteCode } = {}) => {
     const response = await requestUrl(`${gateway}${path}`, {
       method,
       redirect: "manual",
       headers: {
         Origin: origin,
+        ...(inviteCode ? { "X-Invite-Code": inviteCode } : {}),
         Cookie: [...jar].map(([name, value]) => `${name}=${value}`).join("; "),
         ...(body ? { "Content-Type": "application/json" } : {}),
       },
@@ -50,9 +51,9 @@ function browser() {
     }
     const text = await response.text();
     if (expect) {
-      assert(response.status === expect, `${method} ${path} 应该返回 ${expect}`, {
+      // 路径可能包含回调参数或邀请码，响应中也可能有用户资料。
+      assert(response.status === expect, `${method} 请求应该返回 ${expect}`, {
         status: response.status,
-        body: text.slice(0, 500),
       });
     }
     const json = response.headers.get("content-type")?.includes("json");
@@ -71,7 +72,7 @@ export async function register(name, displayName, extra = {}) {
   });
   const provider = await requestUrl(login.headers.get("location"), { redirect: "manual" });
   const callback = new URL(provider.headers.get("location"));
-  assert(callback.origin === origin, "回调没有指向站点来源", callback.href);
+  assert(callback.origin === origin, "回调没有指向站点来源");
   await request(`${callback.pathname}${callback.search}`, { expect: 303 });
   const { data } = await request("/api/auth/registration", { expect: 200 });
   const account = await request("/api/auth/register", {

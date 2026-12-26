@@ -229,24 +229,27 @@ async function skipApproval() {
 }
 
 async function requireManualApproval() {
-  const real = await service.claim(hong, {
-    invite_code: code,
-    method: "student",
-    student_id: "S002",
-  });
-  const fake = await service.claim(stranger, {
-    invite_code: code,
-    method: "student",
-    student_id: "S999",
-  });
-  expect(fake).toEqual(real);
+  const request = (userId: string, student_id: string) =>
+    service.claim(userId, { invite_code: code, method: "student", student_id });
+  const first = await request(stranger, "S002");
+  const wrong = await request(hong, "S999");
+  const real = await request(hong, "S002");
+  expect(wrong).toEqual(real);
   expect(real).toMatchObject({ state: "awaiting", prefill: null });
+  expect(first.reference).not.toBe(real.reference);
   expect(await member(hong)).toBeUndefined();
-
   const waiting = (await service.overview(host, eventId)).entries[0]!;
-  expect(waiting).toMatchObject({ status: "awaiting", claimant: "小红" });
-  await service.approve(host, eventId, waiting.id);
+  expect(waiting.status).toBe("awaiting");
+  expect(waiting.applications).toHaveLength(2);
+  const target = waiting.applications.find((item) => item.reference === real.reference)!;
+  expect(target.claimant).toBe("小红");
+  await expect(service.approve(host, eventId, waiting.id)).rejects.toMatchObject({
+    code: "conflict",
+  });
+  await service.approve(host, eventId, target.id);
   expect(await member(hong)).toMatchObject({ state: "active", duties: ["guest"] });
+  expect(await member(stranger)).toBeUndefined();
+  expect((await service.mine(stranger, eventId)).prefill).toBeNull();
 }
 
 async function verifyWrongCode() {

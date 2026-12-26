@@ -4,16 +4,7 @@
 import { type Conversations, httpGuards, jsonBody, uuidParam } from "@jiaoji/server";
 import type { Db } from "@jiaoji/db";
 
-import {
-  CreateComment,
-  CreatePost,
-  EventEdit,
-  POST_IMAGE_BYTES,
-  PostKind,
-  PostPin,
-  UpdatePost,
-  Uuid,
-} from "@jiaoji/schema";
+import { EventCreate, EventEdit, POST_IMAGE_BYTES, Uuid } from "@jiaoji/schema";
 
 import { memoryRateLimiter, type RateLimiter } from "@jiaoji/service-kit";
 import type { Hono } from "hono";
@@ -25,6 +16,7 @@ import type { EventDrafter } from "./draft";
 import type { ObjectStore } from "@jiaoji/server";
 import { type CardReader } from "@jiaoji/server";
 import { createPlazaService } from "./plaza";
+import { registerPlazaRoutes } from "./plaza/routes";
 import { createEventRead, createEventService, type EventSignups } from "./service";
 import { registerPhaseRoutes } from "./phases/routes";
 import { createEventTools } from "./tools";
@@ -82,7 +74,7 @@ function registerDraft(
   api.get("/events", async (c) => c.json(await service.mine(await signedIn(c))));
   api.post("/events", async (c) => {
     const userId = await writer(c);
-    return c.json(await service.create(userId, await jsonBody(c, EventEdit)), 201);
+    return c.json(await service.create(userId, await jsonBody(c, EventCreate)), 201);
   });
   // 只返回建议内容，不写数据库；主办方改过、保存了才算数
   api.post("/events/ai-draft", async (c) => {
@@ -121,6 +113,24 @@ function registerConversation(api: Hono, { service, writer }: EventRoutes) {
   });
 }
 
+function registerSetup(api: Hono, { service, signedIn, writer }: EventRoutes) {
+  api.get("/events/:id/setup", async (c) =>
+    c.json(await service.setup(await signedIn(c), uuidParam(c, "id", "活动不存在"))),
+  );
+  api.post("/events/:id/setup/resume", async (c) =>
+    c.json(await service.resume(await writer(c), uuidParam(c, "id", "活动不存在"))),
+  );
+  api.post("/events/:id/duplicate", async (c) => {
+    const userId = await writer(c);
+    const request = z.uuid().optional().safeParse(c.req.query("request_id"));
+    if (!request.success) throw new AppError("validation_failed", "请使用有效的操作编号");
+    return c.json(
+      await service.duplicate(userId, uuidParam(c, "id", "活动不存在"), request.data),
+      201,
+    );
+  });
+}
+
 function registerEvent(api: Hono, { service, signedIn, writer }: EventRoutes) {
   api.get("/events/:id", async (c) =>
     c.json(await service.get(await signedIn(c), uuidParam(c, "id", "活动不存在"))),
@@ -130,10 +140,6 @@ function registerEvent(api: Hono, { service, signedIn, writer }: EventRoutes) {
     return c.json(
       await service.update(userId, uuidParam(c, "id", "活动不存在"), await jsonBody(c, EventEdit)),
     );
-  });
-  api.post("/events/:id/duplicate", async (c) => {
-    const userId = await writer(c);
-    return c.json(await service.duplicate(userId, uuidParam(c, "id", "活动不存在")), 201);
   });
   api.post("/events/:id/end", async (c) => {
     const userId = await writer(c);
@@ -163,145 +169,9 @@ function registerContext(api: Hono, { service, signedIn }: EventRoutes) {
   });
 }
 
-function registerPostQueries(api: Hono, { plaza, signedIn }: EventRoutes) {
-  api.get("/events/:id/posts", async (c) => {
-    const kind = PostKind.safeParse(c.req.query("kind"));
-    const filter = {
-      kind: kind.success ? kind.data : undefined,
-      mine: c.req.query("mine") === "1",
-    };
-    return c.json(
-      await plaza.posts(
-        uuidParam(c, "id", "活动不存在"),
-        await signedIn(c),
-        c.req.query("cursor"),
-        filter,
-      ),
-    );
-  });
-  api.get("/events/:id/posts/:postId", async (c) =>
-    c.json(
-      await plaza.getPost(
-        uuidParam(c, "id", "活动不存在"),
-        await signedIn(c),
-        uuidParam(c, "postId"),
-      ),
-    ),
-  );
-}
-
-function registerPostChanges(api: Hono, { plaza, writer }: EventRoutes) {
-  api.patch("/events/:id/posts/:postId", async (c) => {
-    const userId = await writer(c);
-    const input = await jsonBody(c, UpdatePost);
-    return c.json(
-      await plaza.updatePost(
-        uuidParam(c, "id", "活动不存在"),
-        userId,
-        uuidParam(c, "postId"),
-        input,
-      ),
-    );
-  });
-  api.post("/events/:id/posts", async (c) => {
-    const userId = await writer(c);
-    return c.json(
-      await plaza.createPost(
-        uuidParam(c, "id", "活动不存在"),
-        userId,
-        await jsonBody(c, CreatePost),
-      ),
-      201,
-    );
-  });
-  api.delete("/events/:id/posts/:postId", async (c) => {
-    await plaza.deletePost(
-      uuidParam(c, "id", "活动不存在"),
-      await writer(c),
-      uuidParam(c, "postId"),
-    );
-    return c.body(null, 204);
-  });
-}
-
-function registerReactions(api: Hono, { plaza, signedIn, writer }: EventRoutes) {
-  api.put("/events/:id/posts/:postId/pin", async (c) => {
-    const userId = await writer(c);
-    const { pinned } = await jsonBody(c, PostPin);
-    return c.json(
-      await plaza.pin(uuidParam(c, "id", "活动不存在"), userId, uuidParam(c, "postId"), pinned),
-    );
-  });
-  api.post("/events/:id/posts/:postId/like", async (c) =>
-    c.json(
-      await plaza.like(uuidParam(c, "id", "活动不存在"), await writer(c), uuidParam(c, "postId")),
-    ),
-  );
-  api.get("/events/:id/posts/:postId/comments", async (c) =>
-    c.json(
-      await plaza.comments(
-        uuidParam(c, "id", "活动不存在"),
-        await signedIn(c),
-        uuidParam(c, "postId"),
-      ),
-    ),
-  );
-}
-
-function registerComments(api: Hono, { plaza, writer }: EventRoutes) {
-  api.post("/events/:id/posts/:postId/comments", async (c) => {
-    const userId = await writer(c);
-    const input = await jsonBody(c, CreateComment);
-    return c.json(
-      await plaza.addComment(
-        uuidParam(c, "id", "活动不存在"),
-        userId,
-        uuidParam(c, "postId"),
-        input,
-      ),
-      201,
-    );
-  });
-  api.delete("/events/:id/posts/:postId/comments/:commentId", async (c) => {
-    await plaza.deleteComment(
-      uuidParam(c, "id", "活动不存在"),
-      await writer(c),
-      uuidParam(c, "postId"),
-      uuidParam(c, "commentId"),
-    );
-    return c.body(null, 204);
-  });
-}
-
-function registerImages(api: Hono, { plaza, signedIn, writer }: EventRoutes) {
-  api.post("/events/:id/images", async (c) => {
-    const userId = await writer(c);
-    const bytes = new Uint8Array(await c.req.arrayBuffer());
-    const size = { width: Number(c.req.query("w")), height: Number(c.req.query("h")) };
-    return c.json(
-      await plaza.uploadImage(uuidParam(c, "id", "活动不存在"), userId, bytes, size),
-      201,
-    );
-  });
-  api.get("/events/:id/images/:imageId", async (c) => {
-    const image = await plaza.image(
-      uuidParam(c, "id", "活动不存在"),
-      await signedIn(c),
-      uuidParam(c, "imageId"),
-    );
-    // 图片 id 不会变，但只有本场的人能看：浏览器可以缓存，中间的缓存不行
-    return c.body(Buffer.from(image.bytes), 200, {
-      "Content-Type": image.contentType,
-      "Cache-Control": "private, max-age=86400",
-      "X-Content-Type-Options": "nosniff",
-    });
-  });
-  api.get("/events/:id/photos", async (c) =>
-    c.json(await plaza.photos(uuidParam(c, "id", "活动不存在"), await signedIn(c))),
-  );
-}
 type EventModuleOptions = {
   rosters: Parameters<typeof createEventService>[6];
+  activities?: Parameters<typeof createEventService>[7];
   clock?: () => Date;
   drafter?: EventDrafter;
   objects?: ObjectStore;
@@ -317,13 +187,10 @@ function registerRoutes(routes: EventRoutes): ApiModule {
     registerDraft(api, routes);
     registerConversation(api, routes);
     registerEvent(api, routes);
+    registerSetup(api, routes);
     registerContext(api, routes);
     registerPhaseRoutes(api, routes);
-    registerPostQueries(api, routes);
-    registerPostChanges(api, routes);
-    registerReactions(api, routes);
-    registerComments(api, routes);
-    registerImages(api, routes);
+    registerPlazaRoutes(api, routes);
   };
   return register;
 }
@@ -360,6 +227,7 @@ export function createEventModule(
     signups,
     cards,
     options.rosters,
+    options.activities,
   );
   const plaza = createPlazaService(db, { clock, objects, cards, signups });
   const countDraft = draftCounter(drafts, clock);

@@ -1,3 +1,7 @@
+import { outbox } from "@jiaoji/db";
+import { outboxMessage } from "@jiaoji/schema";
+import { createFromTemplate } from "../setup/service";
+import type { EventCreate } from "@jiaoji/schema";
 import { inspectEnrollment, verifyEnrollment, type EnrollmentCheck } from "./enrollment";
 import type { EventRow, Transaction } from "./types";
 import { EMPTY_EVENT_INFO, EventInfo, resolveEventSettings, type EventEdit } from "@jiaoji/schema";
@@ -25,6 +29,9 @@ function eventChanges(current: EventRow, edit: EventEdit) {
     settings,
     ...changes
   } = edit;
+  if (current.setupPending) throw new AppError("conflict", "请先完成草稿配置，再编辑活动");
+  if (current.templateId && kind && kind !== current.kind)
+    throw new AppError("conflict", "更换模板请另建活动，现有板块会保留");
   const info = EventInfo.parse({ ...current.info, ...changes });
   checkTimes(info);
   if (current.status === "published") checkComplete(info);
@@ -47,6 +54,26 @@ function eventChanges(current: EventRow, edit: EventEdit) {
         }
       : undefined,
   };
+}
+
+function homeAnnouncementVersion(current: EventRow, announcement?: string) {
+  const changed = announcement !== undefined && current.announcement !== announcement;
+  // 清空也使旧版本失效，避免日后粘回原文时旧通知重新生效。
+  return current.announcementRevision + (changed && current.status === "published" ? 1 : 0);
+}
+
+async function notifyHomeChange(tx: Transaction, current: EventRow, row: EventRow) {
+  if (current.announcementRevision === row.announcementRevision || !row.announcement.trim()) return;
+  await tx.insert(outbox).values(
+    outboxMessage("notification.requested", row.id, {
+      event_id: row.id,
+      kind: "announcement",
+      target_id: row.id,
+      version: row.announcementRevision,
+      occurred_at: row.updatedAt.toISOString(),
+      recipient_ids: "active",
+    }),
+  );
 }
 
 export async function save(
@@ -73,10 +100,12 @@ export async function save(
     .update(events)
     .set({
       ...patch,
+      announcementRevision: homeAnnouncementVersion(current, patch.announcement),
       updatedAt: clock(),
     })
     .where(eq(events.id, eventId))
     .returning();
+  await notifyHomeChange(tx, current, row!);
   return alignProfile(tx, current, row!, clock());
 }
 
@@ -100,7 +129,8 @@ async function alignProfile(tx: Transaction, current: EventRow, row: EventRow, n
   });
 }
 
-export async function create(runtime: EventRuntime, userId: string, edit: EventEdit) {
+export async function create(runtime: EventRuntime, userId: string, edit: EventCreate) {
+  if (edit.template_id || edit.request_id) return createFromTemplate(runtime, userId, edit);
   const { db } = runtime;
 
   const {

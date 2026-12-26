@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
-import type { Db } from "@jiaoji/db";
+import { outbox, type Db } from "@jiaoji/db";
+import { and, eq } from "drizzle-orm";
 import { createTestDb } from "@jiaoji/db/testing";
 import type { EventGate } from "@jiaoji/schema";
 import { afterAll, beforeAll, expect, it } from "vitest";
@@ -39,6 +40,7 @@ async function admissions(status = "published", id: string = randomUUID()) {
       beginJoin: async () => ({ event: gate, token: randomUUID() }),
       finishJoin: async () => ({}),
     },
+    rosters: formNotRequired,
     publications: { publishedUserIds: async () => ({ ids: [], public_ids: [] }) },
     cards: async (ids) =>
       new Map(
@@ -125,13 +127,14 @@ it("升级旧报名表会分别补发入场编号，保留成员、状态及职�
   await pg.exec(`INSERT INTO signup_previous.event_members (event_id,user_id,state,duties)
     VALUES ('${host}','${lower}','active','{judge}'), ('${host}','${upper}','removed','{}')`);
   await pg.exec(migration("0001_member_admission"));
+  await pg.exec(migration("0002_decision_revision"));
   const { rows } = await pg.query<{
     user_id: string;
     admission_id: string;
     state: string;
     duties: string[];
   }>(
-    "SELECT user_id, admission_id, state, duties FROM signup_previous.event_members ORDER BY user_id",
+    "SELECT user_id, admission_id, state, duties FROM signup_previous.event_members WHERE decision_revision = 0 ORDER BY user_id",
   );
   expect(rows).toMatchObject([
     { user_id: lower, admission_id: expect.any(String), state: "active", duties: ["judge"] },
@@ -159,4 +162,92 @@ it("直通和批量放行都不会复用上次已退出的入场编号", async (
   expect(second).toBeDefined();
   expect(third).toBeDefined();
   expect(new Set([first, second, third]).size).toBe(3);
+});
+
+const formNotRequired = {
+  beginRegistration: async ({ user_ids }: { user_ids: string[] }) => ({
+    token: randomUUID(),
+    eligible: user_ids,
+  }),
+  finishRegistration: async () => ({}),
+};
+
+async function decisions(eventId: string) {
+  const rows = await db
+    .select()
+    .from(outbox)
+    .where(and(eq(outbox.topic, "notification.requested"), eq(outbox.key, eventId)))
+    .orderBy(outbox.id);
+  return rows.map((row) => row.payload);
+}
+
+const receipt = (eventId: string, version: number, recipient_ids: string[]) => ({
+  kind: "approval",
+  event_id: eventId,
+  target_id: eventId,
+  version,
+  recipient_ids,
+  occurred_at: expect.any(String),
+});
+
+it("审批决定只提醒申请者。被拒后再次获批使用不同版本，失败和重试不再通知", async () => {
+  const { service, eventId, gate } = await admissions();
+  gate.join_policy = "approval";
+  await service.join(lower, "ABCDEF");
+  await expect(service.setMember(upper, eventId, lower, "approve")).rejects.toThrow();
+  expect(await decisions(eventId)).toEqual([]);
+  await service.setMember(host, eventId, lower, "reject");
+  await service.join(lower, "ABCDEF");
+  await service.setMember(host, eventId, lower, "approve");
+  await service.setMember(host, eventId, lower, "approve");
+  expect(await decisions(eventId)).toEqual([
+    receipt(eventId, 1, [lower]),
+    receipt(eventId, 2, [lower]),
+  ]);
+  const active = (await service.roster(eventId)).find((row) => row.id === lower);
+  expect(active).toMatchObject({ joined_at: expect.any(String) });
+});
+
+it("同一批里只通知实际放行的申请者，按各自的决定次数区分版本", async () => {
+  const { service, eventId, gate } = await admissions();
+  gate.join_policy = "approval";
+  await service.join(lower, "ABCDEF");
+  await service.setMember(host, eventId, lower, "reject");
+  await service.join(lower, "ABCDEF");
+  await service.join(upper, "ABCDEF");
+  gate.join_policy = "open";
+  await service.admitPending(eventId);
+  await service.admitPending(eventId);
+  expect(await decisions(eventId)).toEqual([
+    receipt(eventId, 1, [lower]),
+    receipt(eventId, 2, [lower]),
+  ]);
+  gate.capacity = 2;
+  await service.admitPending(eventId);
+  expect(await decisions(eventId)).toHaveLength(3);
+  expect((await decisions(eventId))[2]).toEqual(receipt(eventId, 1, [upper]));
+});
+
+it("转为名单直通只给先前在等待的人发获批进度", async () => {
+  const { service, eventId, gate } = await admissions();
+  gate.join_policy = "approval";
+  gate.capacity = 3;
+  await service.join(upper, "ABCDEF");
+  await service.admit(upper, eventId, []);
+  await service.admit(upper, eventId, ["guest"]);
+  await service.admit(lower, eventId, []);
+  expect(await decisions(eventId)).toEqual([receipt(eventId, 1, [upper])]);
+});
+
+it("本人退出不用收通知，管理者移出和放回各更新一次", async () => {
+  const { service, eventId } = await admissions();
+  await service.join(upper, "ABCDEF");
+  await service.leave(upper, eventId);
+  await service.join(upper, "ABCDEF");
+  await service.setMember(host, eventId, upper, "remove");
+  await service.setMember(host, eventId, upper, "approve");
+  expect(await decisions(eventId)).toEqual([
+    receipt(eventId, 1, [upper]),
+    receipt(eventId, 2, [upper]),
+  ]);
 });
