@@ -57,6 +57,8 @@ export async function join(
     if (member && member.state !== "left") return { state: member.state as MemberState };
     const now = clock();
     assertAdmission(event, now);
+    if (event.join_policy === "roster")
+      throw new AppError("forbidden", "这场活动仅限名单上的人加入，请先完成名单核验");
     const registration = registrationState(event, now);
     if (registration === "paused") throw new AppError("conflict", "主办方暂时停止了报名");
     if (registration === "closed") throw new AppError("conflict", "报名已经截止");
