@@ -1,0 +1,192 @@
+import { randomUUID } from "node:crypto";
+import type { ResolvedAssistant, SseEvent } from "@jiaoji/schema";
+import type { AgentMessage, createLibreChat } from "./librechat";
+import type { createAgentStore } from "./store";
+import { delegate, revoke } from "./gateway";
+import { appendEvent, releaseTurn, type Redis } from "./replay";
+import { isEventFactQuestion } from "./event-question";
+import { AssistantOutputFilter, sanitizeAssistantOutput } from "./output";
+import { redactContacts } from "@jiaoji/server";
+
+/**
+ * 一轮对话最长等多久。画像访谈一轮常带好几次工具调用，模型开着思考时慢的一轮能到两分钟：
+ * 试跑里 244 轮有 13 轮在 115 秒被切断（用户看到“本轮未完成”）。锁要比这个久，否则上一轮还没收尾就能开下一轮。
+ */
+const TURN_TIMEOUT_MS = 240_000;
+
+export interface TurnRuntime {
+  redis: Redis;
+  store: ReturnType<typeof createAgentStore>;
+  callAgent: ReturnType<typeof createLibreChat>;
+  agentOf: (
+    module: string | undefined,
+    eventQuestion: boolean,
+    assistant: ResolvedAssistant | undefined,
+  ) => Promise<string>;
+}
+
+interface Turn {
+  id: string;
+  userId: string;
+  runId: string;
+  messageId: string;
+  content: ReturnType<typeof redactContacts>;
+  module?: string;
+  assistant?: ResolvedAssistant;
+}
+
+interface Progress {
+  seq?: number;
+  answer: string;
+  finish: Extract<SseEvent, { type: "message.done" }>["data"]["finish_reason"];
+}
+
+function messagesFor(
+  eventQuestion: boolean,
+  context: AgentMessage[],
+  content: Turn["content"],
+): AgentMessage[] {
+  return [
+    ...(eventQuestion
+      ? [
+          {
+            role: "system" as const,
+            content:
+              "当前用户询问的是本场活动的事实。必须先调用 match_event_info_mcp_jiaoji-match，拿到工具返回后再用中文简短回答。不得用 match.find、match.browse 或记忆代替。工具失败时，明确说明查询失败，不得编造或声称没有工具。",
+          },
+        ]
+      : []),
+    ...context,
+    { role: "user" as const, content: content.text },
+  ];
+}
+
+async function announce(redis: Redis, { id, messageId, runId, content }: Turn) {
+  await appendEvent(redis, id, {
+    type: "message.started",
+    data: { message_id: messageId, role: "assistant", run_id: runId },
+  });
+  if (content.items.length) {
+    await appendEvent(redis, id, {
+      type: "ui.directive",
+      data: {
+        directive_id: randomUUID(),
+        tool: "ui.save_contact_prompt",
+        args: { items: content.items },
+      },
+    });
+  }
+}
+
+async function startTurn(
+  { redis, store, agentOf }: TurnRuntime,
+  request: Turn,
+  progress: Progress,
+) {
+  const { id, userId, runId, module, assistant, content } = request;
+  const eventQuestion =
+    module === "people" &&
+    isEventFactQuestion(content.text) &&
+    (!assistant || assistant.tools.includes("match.event_info"));
+  const agentId = await agentOf(module, eventQuestion, assistant);
+  const turn = await store.begin({
+    conversationId: id,
+    runId,
+    messageId: randomUUID(),
+    model: agentId,
+    content: content.text,
+  });
+  progress.seq = turn.seq;
+  await announce(redis, request);
+  await delegate(redis, runId, {
+    userId,
+    conversationId: id,
+    turn: turn.seq,
+    ...(assistant ? { assistant: { ref: assistant.ref, event_id: assistant.event_id } } : {}),
+  });
+  return { agentId, messages: messagesFor(eventQuestion, turn.context, content) };
+}
+
+async function emitDelta(
+  redis: Redis,
+  { id, messageId }: Turn,
+  progress: Progress,
+  visible: string,
+) {
+  if (!visible) return;
+  progress.answer += visible;
+  await appendEvent(redis, id, {
+    type: "message.delta",
+    data: { message_id: messageId, delta: visible },
+  });
+}
+
+async function answerTurn(runtime: TurnRuntime, request: Turn, progress: Progress) {
+  const { redis, callAgent } = runtime;
+  const { runId, module } = request;
+  const { agentId, messages } = await startTurn(runtime, request, progress);
+  const output = new AssistantOutputFilter();
+  for await (const delta of callAgent(
+    agentId,
+    runId,
+    messages,
+    AbortSignal.timeout(TURN_TIMEOUT_MS),
+  )) {
+    if (delta.text) await emitDelta(redis, request, progress, output.push(delta.text));
+    if (delta.finish) progress.finish = delta.finish;
+  }
+  const tail = output.flush();
+  if (tail) await emitDelta(redis, request, progress, tail);
+  if (!progress.answer.trim() && module === "profile") {
+    progress.answer = "";
+    await emitDelta(redis, request, progress, "我们继续聊刚才的话题。你可以直接告诉我你的想法。");
+  }
+}
+
+async function finishTurn(
+  { redis, store }: TurnRuntime,
+  { id, runId, messageId }: Turn,
+  { seq, answer, finish }: Progress,
+) {
+  await revoke(redis, runId).catch(() => undefined);
+  try {
+    if (seq !== undefined) {
+      await store.finish({
+        conversationId: id,
+        runId,
+        messageId,
+        seq: seq + 1,
+        content: redactContacts(sanitizeAssistantOutput(answer)).text,
+        status: finish === "error" ? "failed" : "completed",
+      });
+    }
+  } catch {
+    finish = "error";
+  }
+  try {
+    if (finish === "error") {
+      await appendEvent(redis, id, {
+        type: "run.error",
+        data: { code: "upstream_failed", message: "本轮对话未完成，请重试", retryable: true },
+      });
+    }
+    await appendEvent(redis, id, {
+      type: "message.done",
+      data: { message_id: messageId, finish_reason: finish },
+    });
+  } finally {
+    await releaseTurn(redis, id, runId);
+  }
+}
+
+export async function runTurn(runtime: TurnRuntime, request: Turn) {
+  const progress: Progress = { answer: "", finish: "stop" };
+  try {
+    await answerTurn(runtime, request, progress);
+  } catch (error) {
+    console.warn("Agent 本轮执行失败", error instanceof Error ? error.message : "未知错误");
+    progress.finish = "error";
+  } finally {
+    await finishTurn(runtime, request, progress);
+  }
+}
