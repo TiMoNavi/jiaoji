@@ -250,13 +250,20 @@ export type ActivityAction = z.infer<typeof ActivityAction>;
 export interface ScheduleData {
   /** 本人收藏的环节 */
   favorites: string[];
+  /** 与本人其他收藏时间重叠的环节编号，不阻止收藏 */
+  conflicts?: string[];
 }
+
+/** 旧补签没有记录职责，按 manual 处理，不推断操作者身份。 */
+export type CheckinSource = "scan" | "owner" | "admin" | "staff" | "manual";
 
 export interface CheckinData {
   /** 本人签到时间 */
   checked_in_at: string | null;
-  /** 只有主办方能看到：已签到的成员和应到人数 */
-  present?: { user_id: string; at: string; by: "scan" | "organizer" }[];
+  /** 本人的签到来源，不包含补签人资料 */
+  source?: CheckinSource | null;
+  /** 管理者和现场工作人员可见，by 保留扫码与补签的既有分类 */
+  present?: { user_id: string; at: string; by: "scan" | "organizer"; source?: CheckinSource }[];
   expected?: number;
 }
 

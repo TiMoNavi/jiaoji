@@ -3,7 +3,7 @@ import type { ActivityAction } from "@jiaoji/schema";
 import { activities, activityActions } from "../db";
 import { and, eq } from "drizzle-orm";
 import type { ActivityRuntime } from "./runtime";
-import { assertRunning, permits, viewer } from "./permissions";
+import { assertBeforeEnd, assertOpen, assertRunning, permits, viewer } from "./permissions";
 import { context, membersOf, moduleOf, parse } from "./states";
 import { change, find, listRows } from "./store";
 import { AppError } from "@jiaoji/server";
@@ -36,6 +36,7 @@ function permittedAction(row: Row, actor: Viewer, request: ActivityAction) {
   }
   return action;
 }
+
 export async function act(
   runtime: ActivityRuntime,
   userId: string,
@@ -48,25 +49,24 @@ export async function act(
   const actor = await viewer(runtime, eventId, userId);
   const members = await membersOf(runtime, eventId);
   // 板块种类不会变，事务外先看一眼这个操作结束后还开不开
-  const kind = (await find(db, eventId, id)).kind;
-  if (!moduleOf(kind).actions[request.action]?.afterEnd)
-    await assertRunning(runtime, eventId, actor);
+  const action = permittedAction(await find(db, eventId, id), actor, request);
+  const deadline = action.afterEnd
+    ? null
+    : await assertRunning(runtime, eventId, actor, action.afterEnd === false);
   return change(runtime, eventId, actor, members, async (tx) => {
     const row = await find(tx, eventId, id, true);
-    const action = permittedAction(row, actor, request);
     if (await actionRecorded(tx, id, userId, request)) return row;
-    // 关闭后成员不能再操作；主办方仍可补录
-    if (!row.open && actor.role !== "organizer" && !(action.onsite && actor.onsite)) {
-      throw new AppError("conflict", `“${row.title}”已经关闭了`);
-    }
+    assertOpen(row, actor, action);
     const input = parse(action.input, request.input ?? {});
     const snapshot = { actor, rows: await listRows(tx, eventId), members };
-    const state = await action.apply(await context(runtime, row, snapshot), input as never);
+    const execution = await context(runtime, row, snapshot);
+    assertBeforeEnd(deadline, execution.now);
+    const state = await action.apply(execution, input as never);
     await tx.insert(activityActions).values({
       activityId: id,
       actorId: userId,
       action: request.action,
-      input: input as Record<string, unknown>,
+      input: action.omitInput ? {} : (input as Record<string, unknown>),
       requestId: request.request_id,
     });
     if (state === row.state) return row;

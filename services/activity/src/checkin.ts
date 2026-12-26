@@ -2,19 +2,51 @@
  * 签到：主办方的屏幕显示定时更换的二维码，成员用手机扫；主办方也能人工补签和撤销。
  * 签到码是按时间窗算的 HMAC，转发出去很快就失效。
  */
-import { CheckinConfig, Uuid, type CheckinCode, type CheckinData } from "@jiaoji/schema";
+import {
+  CheckinConfig,
+  Uuid,
+  type CheckinCode,
+  type CheckinData,
+  type CheckinSource,
+} from "@jiaoji/schema";
 import { AppError } from "@jiaoji/server";
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
-import type { ActivityModule } from "./framework";
+import type { ActivityModule, ModuleContext } from "./framework";
 
 export const CODE_WINDOW_MS = 30_000;
 /** 接受最近几个时间窗：给扫码后打开页面、登录留时间 */
 const ACCEPTED_WINDOWS = 4;
 
+interface Attendance {
+  at: string;
+  by: "scan" | "organizer";
+  source?: CheckinSource;
+}
+
 interface State {
   secret: string;
-  present: Record<string, { at: string; by: "scan" | "organizer" }>;
+  present: Record<string, Attendance>;
+}
+
+const sourceLabels: Record<CheckinSource, string> = {
+  scan: "扫码",
+  staff: "工作人员补签",
+  admin: "管理员补签",
+  owner: "创建者补签",
+  manual: "补签",
+};
+
+const newSecret = () => randomBytes(32).toString("base64url");
+const hasAttendance = (state: State) => Object.keys(state.present).length > 0;
+
+function sourceOf(entry: Attendance): CheckinSource {
+  return entry.source ?? (entry.by === "scan" ? "scan" : "manual");
+}
+
+function manualSource(actor: ModuleContext<CheckinConfig, State>["actor"]): CheckinSource {
+  if (actor.role !== "organizer") return "staff";
+  return actor.participant ? "admin" : "owner";
 }
 
 const sign = (secret: string, activityId: string, window: number) =>
@@ -30,8 +62,15 @@ function accepts(secret: string, activityId: string, token: string, now: Date) {
   return false;
 }
 
+function requireSession({ config, upstream }: ModuleContext<CheckinConfig, State>) {
+  if (!config.item_id && !upstream.sessions) return;
+  if (!config.item_id || !upstream.sessions?.includes(config.item_id)) {
+    throw new AppError("conflict", "这个场次还不能签到，请联系主办方核对日程和环节");
+  }
+}
+
 const scan = z.object({ token: z.string().max(64) });
-const mark = z.object({ user_id: Uuid, present: z.boolean() });
+const mark = z.object({ user_id: Uuid.toLowerCase(), present: z.boolean() });
 
 export const checkin: ActivityModule<CheckinConfig, State> = {
   kind: "checkin",
@@ -41,7 +80,21 @@ export const checkin: ActivityModule<CheckinConfig, State> = {
   needs: { sessions: "sessions" },
   config: CheckinConfig,
   defaultConfig: () => ({ item_id: null }),
-  initialState: () => ({ secret: randomBytes(32).toString("base64url"), present: {} }),
+  initialState: () => ({ secret: newSecret(), present: {} }),
+  linksLocked: hasAttendance,
+  checkChange(state, before, after) {
+    if (before.item_id !== after.item_id && hasAttendance(state)) {
+      throw new AppError("conflict", "已有签到记录，其他环节请新开签到板块");
+    }
+  },
+  onEdit({ state, before, after }) {
+    const changed =
+      before.open !== after.open ||
+      before.links.sessions !== after.links.sessions ||
+      before.config.item_id !== after.config.item_id;
+    // 重开或换场后旧屏幕上的码立即作废，历史到场记录保留。
+    return { state: changed ? { ...state, secret: newSecret() } : state };
+  },
   validate(config, upstream) {
     if (!config.item_id) return;
     const items = (upstream.sessions?.config as { items?: { id: string }[] } | undefined)?.items;
@@ -52,8 +105,13 @@ export const checkin: ActivityModule<CheckinConfig, State> = {
   actions: {
     scan: {
       input: scan,
-      roles: ["organizer", "member"],
-      apply({ activityId, state, actor, now }, { token }: z.infer<typeof scan>) {
+      roles: ["member"],
+      afterEnd: false,
+      whenClosed: "nobody",
+      omitInput: true,
+      apply(context, { token }: z.infer<typeof scan>) {
+        requireSession(context);
+        const { activityId, state, actor, now } = context;
         if (!accepts(state.secret, activityId, token, now)) {
           throw new AppError("validation_failed", "签到码过期了，请重新扫现场屏幕上的二维码");
         }
@@ -66,16 +124,23 @@ export const checkin: ActivityModule<CheckinConfig, State> = {
       input: mark,
       roles: ["organizer"],
       onsite: true,
-      async apply({ state, now, members }, { user_id, present }: z.infer<typeof mark>) {
+      whenClosed: "managers",
+      async apply(context, { user_id, present }: z.infer<typeof mark>) {
+        requireSession(context);
+        const { state, now, members, actor } = context;
+        if ((await members()).get(user_id) !== "member") {
+          throw new AppError("not_found", "这位成员不在活动中");
+        }
         if (Boolean(state.present[user_id]) === present) return state;
         if (!present) {
           const { [user_id]: _removed, ...rest } = state.present;
           return { ...state, present: rest };
         }
-        if (!(await members()).has(user_id)) {
-          throw new AppError("not_found", "这位成员不在活动中");
-        }
-        const entry = { at: now.toISOString(), by: "organizer" as const };
+        const entry: Attendance = {
+          at: now.toISOString(),
+          by: "organizer",
+          source: manualSource(actor),
+        };
         return { ...state, present: { ...state.present, [user_id]: entry } };
       },
     },
@@ -96,19 +161,22 @@ export const checkin: ActivityModule<CheckinConfig, State> = {
         rows: present.map((item) => [
           cards.get(item.userId) ?? "已注销",
           item.at,
-          item.by === "scan" ? "扫码" : "补签",
+          sourceLabels[sourceOf(item)],
         ]),
       },
     };
   },
   async view({ state, actor, members }): Promise<CheckinData> {
-    const mine = { checked_in_at: state.present[actor.userId]?.at ?? null };
+    const own = state.present[actor.userId];
+    const mine = { checked_in_at: own?.at ?? null, source: own ? sourceOf(own) : null };
     if (!actor.onsite) return mine;
     // 只算还在场的普通成员：退出或被移出的人不计入
     const attendees = [...(await members())].filter(([, role]) => role === "member");
     const present = attendees.flatMap(([userId]) => {
       const entry = state.present[userId];
-      return entry ? [{ user_id: userId, ...entry }] : [];
+      return entry
+        ? [{ user_id: userId, at: entry.at, by: entry.by, source: sourceOf(entry) }]
+        : [];
     });
     return { ...mine, present, expected: attendees.length };
   },
@@ -116,7 +184,10 @@ export const checkin: ActivityModule<CheckinConfig, State> = {
     code: {
       roles: ["organizer"],
       onsite: true,
-      run({ activityId, state, now }): CheckinCode {
+      liveOnly: true,
+      run(context): CheckinCode {
+        requireSession(context);
+        const { activityId, state, now } = context;
         const elapsed = now.getTime() % CODE_WINDOW_MS;
         return {
           token: sign(state.secret, activityId, Math.floor(now.getTime() / CODE_WINDOW_MS)),
@@ -126,8 +197,9 @@ export const checkin: ActivityModule<CheckinConfig, State> = {
     },
   },
   provide: {
-    async attendees({ state }) {
-      return Object.keys(state.present);
+    async attendees({ state, members }) {
+      const active = await members();
+      return Object.keys(state.present).filter((id) => active.get(id) === "member");
     },
   },
   forget(state, userId) {
