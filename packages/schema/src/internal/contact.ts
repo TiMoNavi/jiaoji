@@ -3,6 +3,7 @@ import { z } from "zod";
 import { ContactAudience, Uuid } from "../common";
 import { ContactInput, ContactKind } from "../me";
 import { Done, method, query } from "./common";
+import { NOTIFICATION_TARGET } from "./notify";
 
 const Visible = z.object({ kind: ContactKind, label: z.string(), value: z.string() });
 
@@ -11,6 +12,8 @@ const Stored = Visible.extend({ id: Uuid, audience: ContactAudience });
 const QrKind = z.enum(["wechat", "social"]);
 
 export const CONTACT_INTERNAL = {
+  /** 核实介绍请求及回应仍属于当前收件人。 */
+  notificationTarget: NOTIFICATION_TARGET,
   /** 本场发出和接受的介绍数。只有总数 */
   introductions: query(
     z.object({ event_id: Uuid }),
