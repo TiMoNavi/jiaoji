@@ -118,7 +118,7 @@ function StoryCard({ index, compact }: { index: number; compact: boolean }) {
   );
 }
 
-export default function Hero() {
+function useHeroPointer() {
   const { paused } = useMotionPreference();
   const root = useRef<HTMLElement>(null);
   const pointerX = useMotionValue(0);
@@ -131,7 +131,192 @@ export default function Hero() {
     pointerX.set((event.clientX / rect.width - 0.5) * 22);
     pointerY.set(((event.clientY - rect.top) / rect.height - 0.5) * 16);
   };
+  return { paused, root, pointerX, pointerY, x, y, move };
+}
 
+function HeroAtmosphere({ paused }: { paused: boolean }) {
+  return (
+    <div className="hero-atmosphere" aria-hidden="true">
+      <GradientFloor
+        className="hero-aurora"
+        colors={["var(--primary)", "var(--secondary)", "var(--lime)"]}
+        speed={paused ? 0 : 9}
+      />
+      <div className="hero-glow hero-glow-left" />
+      <div className="hero-glow hero-glow-right" />
+      <GridBackground
+        className="hero-grid-v2"
+        size={56}
+        speed={paused ? 0 : 16}
+        color="color-mix(in srgb, var(--primary) 7%, transparent)"
+        fade={90}
+        reveal={false}
+      />
+    </div>
+  );
+}
+
+function StoryLanes({
+  paused,
+  x,
+  y,
+}: Pick<ReturnType<typeof useHeroPointer>, "paused" | "x" | "y">) {
+  return (
+    <motion.div
+      className="hero-messages"
+      style={{ x: paused ? 0 : x, y: paused ? 0 : y }}
+      aria-hidden="true"
+    >
+      {lanes.map((lane, i) => (
+        <KitMarquee
+          key={i}
+          speed={lane.speed}
+          reverse={i % 2 === 1}
+          phase={lane.phase}
+          className={"hero-lane hero-lane-" + i}
+        >
+          {lane.items.map((index) => (
+            <StoryCard key={index} index={index} compact={lane.compact} />
+          ))}
+        </KitMarquee>
+      ))}
+    </motion.div>
+  );
+}
+
+function TitleUnderline() {
+  return (
+    <motion.svg
+      viewBox="0 0 430 18"
+      preserveAspectRatio="none"
+      className="hero-underline"
+      aria-hidden="true"
+    >
+      <motion.path
+        d="M5 12 Q210 2 425 11"
+        fill="none"
+        stroke="var(--lime)"
+        strokeWidth="9"
+        strokeLinecap="round"
+        initial={{ pathLength: 0 }}
+        animate={{ pathLength: 1 }}
+        transition={{ duration: 1, delay: 0.7 }}
+      />
+    </motion.svg>
+  );
+}
+
+function HeroTitle() {
+  return (
+    <h1 className="hero-title font-heading font-semibold">
+      <span className="hero-title-first">
+        <TextReveal
+          text="你的下一个队友，"
+          by="char"
+          as="span"
+          stagger={45}
+          duration={850}
+          delay={80}
+        />
+      </span>
+      <span className="hero-title-second">
+        <GradientText
+          colors={["var(--primary)", "var(--night)", "var(--primary)", "var(--primary)"]}
+          speed={7}
+        >
+          也在找你。
+        </GradientText>
+        <TitleUnderline />
+        <span className="hero-title-spark" aria-hidden="true">
+          <Sparkles strokeWidth={1.3} />
+        </span>
+      </span>
+    </h1>
+  );
+}
+function HeroActions() {
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.6, delay: 0.65 }}
+      className="hero-actions"
+    >
+      <Button asChild size="xl" className="hero-primary group">
+        <a href="/go">
+          遇见我的队友
+          <ArrowRight className="transition-transform group-hover:translate-x-1" />
+        </a>
+      </Button>
+      <Button asChild variant="outline" size="xl" className="hero-secondary group">
+        <a href="#people">
+          看看故事怎么开始
+          <ArrowDown className="transition-transform group-hover:translate-y-1" />
+        </a>
+      </Button>
+    </motion.div>
+  );
+}
+
+function HeroInvitation() {
+  return (
+    <div className="hero-content relative z-10 mx-auto flex max-w-[940px] flex-col items-center px-5 text-center">
+      <motion.div
+        initial={{ opacity: 0, y: 12 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.65 }}
+        className="hero-invitation"
+      >
+        <span className="hero-live-dot" aria-hidden="true" />
+        <span>有想法，就差一个有交集的人</span>
+        <ArrowRight size={13} />
+      </motion.div>
+      <HeroTitle />
+      <motion.p
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        transition={{ duration: 0.8, delay: 0.55 }}
+        className="hero-description"
+      >
+        你有想法，这里有人愿意一起做。
+        <br />
+        技能互补，方向合拍，相遇在同一场活动。
+      </motion.p>
+      <HeroActions />
+      <div className="hero-assurances">
+        <span>
+          <Check size={14} />
+          在同一场活动相遇
+        </span>
+        <span>
+          <Sparkles size={14} />让 AI 帮你找到共同语言
+        </span>
+      </div>
+    </div>
+  );
+}
+function StoryPreview() {
+  return (
+    <div className="hero-proof relative z-10 mx-auto text-center">
+      <div className="hero-proof-people">
+        {people.slice(0, 5).map((person, i) => (
+          <span key={person.name} style={{ "--avatar-delay": i * -0.7 + "s" } as CSSProperties}>
+            <Image src={"/avatars/avatar-" + person.image + ".jpg"} alt="" width={36} height={36} />
+          </span>
+        ))}
+        <span className="hero-proof-note">一个人的灵感，一群人的作品</span>
+      </div>
+      <p>组队故事与人物为演示 · 试着悬停，让故事慢下来</p>
+      <a href="#people" className="hero-scroll" aria-label="继续了解队友">
+        <span>向下，遇见更多可能</span>
+        <ArrowDown size={16} />
+      </a>
+    </div>
+  );
+}
+
+export default function Hero() {
+  const { paused, root, pointerX, pointerY, x, y, move } = useHeroPointer();
   return (
     <section
       ref={root}
@@ -143,155 +328,13 @@ export default function Hero() {
         pointerY.set(0);
       }}
     >
-      <div className="hero-atmosphere" aria-hidden="true">
-        <GradientFloor
-          className="hero-aurora"
-          colors={["var(--primary)", "var(--secondary)", "var(--lime)"]}
-          speed={paused ? 0 : 9}
-        />
-        <div className="hero-glow hero-glow-left" />
-        <div className="hero-glow hero-glow-right" />
-        <GridBackground
-          className="hero-grid-v2"
-          size={56}
-          speed={paused ? 0 : 16}
-          color="color-mix(in srgb, var(--primary) 7%, transparent)"
-          fade={90}
-          reveal={false}
-        />
-      </div>
+      <HeroAtmosphere paused={paused} />
       <div className="hero-stage">
         <HeroBeams />
-        <motion.div
-          className="hero-messages"
-          style={{ x: paused ? 0 : x, y: paused ? 0 : y }}
-          aria-hidden="true"
-        >
-          {lanes.map((lane, i) => (
-            <KitMarquee
-              key={i}
-              speed={lane.speed}
-              reverse={i % 2 === 1}
-              phase={lane.phase}
-              className={"hero-lane hero-lane-" + i}
-            >
-              {lane.items.map((index) => (
-                <StoryCard key={index} index={index} compact={lane.compact} />
-              ))}
-            </KitMarquee>
-          ))}
-        </motion.div>
+        <StoryLanes x={x} y={y} paused={paused} />
         <div className="hero-quiet-zone" aria-hidden="true" />
-        <div className="hero-content relative z-10 mx-auto flex max-w-[940px] flex-col items-center px-5 text-center">
-          <motion.div
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.65 }}
-            className="hero-invitation"
-          >
-            <span className="hero-live-dot" aria-hidden="true" />
-            <span>有想法，就差一个有交集的人</span>
-            <ArrowRight size={13} />
-          </motion.div>
-          <h1 className="hero-title font-heading font-semibold">
-            <span className="hero-title-first">
-              <TextReveal
-                text="你的下一个队友，"
-                by="char"
-                as="span"
-                stagger={45}
-                duration={850}
-                delay={80}
-              />
-            </span>
-            <span className="hero-title-second">
-              <GradientText
-                colors={["var(--primary)", "var(--night)", "var(--primary)", "var(--primary)"]}
-                speed={7}
-              >
-                也在找你。
-              </GradientText>
-              <motion.svg
-                viewBox="0 0 430 18"
-                preserveAspectRatio="none"
-                className="hero-underline"
-                aria-hidden="true"
-              >
-                <motion.path
-                  d="M5 12 Q210 2 425 11"
-                  fill="none"
-                  stroke="var(--lime)"
-                  strokeWidth="9"
-                  strokeLinecap="round"
-                  initial={{ pathLength: 0 }}
-                  animate={{ pathLength: 1 }}
-                  transition={{ duration: 1, delay: 0.7 }}
-                />
-              </motion.svg>
-              <span className="hero-title-spark" aria-hidden="true">
-                <Sparkles strokeWidth={1.3} />
-              </span>
-            </span>
-          </h1>
-          <motion.p
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ duration: 0.8, delay: 0.55 }}
-            className="hero-description"
-          >
-            你有想法，这里有人愿意一起做。
-            <br />
-            技能互补，方向合拍，相遇在同一场活动。
-          </motion.p>
-          <motion.div
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.6, delay: 0.65 }}
-            className="hero-actions"
-          >
-            <Button asChild size="xl" className="hero-primary group">
-              <a href="/go">
-                遇见我的队友
-                <ArrowRight className="transition-transform group-hover:translate-x-1" />
-              </a>
-            </Button>
-            <Button asChild variant="outline" size="xl" className="hero-secondary group">
-              <a href="#people">
-                看看故事怎么开始
-                <ArrowDown className="transition-transform group-hover:translate-y-1" />
-              </a>
-            </Button>
-          </motion.div>
-          <div className="hero-assurances">
-            <span>
-              <Check size={14} />
-              在同一场活动相遇
-            </span>
-            <span>
-              <Sparkles size={14} />让 AI 帮你找到共同语言
-            </span>
-          </div>
-        </div>
-        <div className="hero-proof relative z-10 mx-auto text-center">
-          <div className="hero-proof-people">
-            {people.slice(0, 5).map((person, i) => (
-              <span key={person.name} style={{ "--avatar-delay": i * -0.7 + "s" } as CSSProperties}>
-                <Image
-                  src={"/avatars/avatar-" + person.image + ".jpg"}
-                  alt=""
-                  width={36}
-                  height={36}
-                />
-              </span>
-            ))}
-            <span className="hero-proof-note">一个人的灵感，一群人的作品</span>
-          </div>
-          <p>组队故事与人物为演示 · 试着悬停，让故事慢下来</p>
-          <a href="#people" className="hero-scroll" aria-label="继续了解队友">
-            <span>向下，遇见更多可能</span>
-            <ArrowDown size={16} />
-          </a>
-        </div>
+        <HeroInvitation />
+        <StoryPreview />
       </div>
     </section>
   );

@@ -25,8 +25,7 @@ const links = [
   { id: "community", label: "一起开工", icon: MessagesSquare },
 ];
 
-// Signalry floating-header structure, Kit navbar2 grouping and selection layer.
-export function SiteHeader({ activeScene = "top" }: { activeScene?: string }) {
+function useMenu() {
   const [open, setOpen] = useState(false);
   const menuButton = useRef<HTMLButtonElement>(null);
   const { paused, toggle, reduced } = useMotionPreference();
@@ -36,7 +35,20 @@ export function SiteHeader({ activeScene = "top" }: { activeScene?: string }) {
       menuButton.current?.focus({ preventScroll: true });
     }
   };
-  const navigationLinks = (mobile = false) => (
+  return { open, setOpen, menuButton, paused, toggle, reduced, closeMenu };
+}
+type Menu = ReturnType<typeof useMenu>;
+
+function NavigationLinks({
+  activeScene,
+  closeMenu,
+  mobile = false,
+}: {
+  activeScene: string;
+  closeMenu: Menu["closeMenu"];
+  mobile?: boolean;
+}) {
+  return (
     <AnimatedSelection value={activeScene}>
       {links.map(({ id, label, icon: Icon }) => (
         <a
@@ -54,7 +66,80 @@ export function SiteHeader({ activeScene = "top" }: { activeScene?: string }) {
       ))}
     </AnimatedSelection>
   );
+}
 
+function MotionButton({ paused, toggle, reduced }: Pick<Menu, "paused" | "toggle" | "reduced">) {
+  return (
+    <Button
+      variant="ghost"
+      size="icon"
+      className="site-nav-icon-button"
+      disabled={reduced}
+      aria-label={reduced ? "已按系统设置减少动画" : paused ? "播放页面动画" : "暂停页面动画"}
+      title={reduced ? "已按系统设置减少动画" : paused ? "播放页面动画" : "暂停页面动画"}
+      aria-pressed={paused}
+      onClick={toggle}
+    >
+      {paused ? <Play /> : <Pause />}
+    </Button>
+  );
+}
+
+function HeaderActions({ menu }: { menu: Menu }) {
+  const { open, closeMenu, menuButton } = menu;
+  return (
+    <div className="site-nav-actions">
+      <MotionButton paused={menu.paused} toggle={menu.toggle} reduced={menu.reduced} />
+      <a href="/organizer/new" className="site-nav-host" onClick={closeMenu}>
+        办活动
+      </a>
+      <Button asChild className="site-nav-cta">
+        <a href="/go" onClick={closeMenu}>
+          体验组队
+          <span className="site-nav-cta-arrow">
+            <ArrowUpRight size={15} aria-hidden />
+          </span>
+        </a>
+      </Button>
+      <CollapsibleTrigger asChild>
+        <Button
+          ref={menuButton}
+          variant="ghost"
+          size="icon"
+          className="site-nav-icon-button site-nav-menu-button"
+          aria-label={open ? "收起导航" : "打开导航"}
+        >
+          {open ? <X /> : <Menu />}
+        </Button>
+      </CollapsibleTrigger>
+    </div>
+  );
+}
+
+function MobileMenu({
+  activeScene,
+  closeMenu,
+}: {
+  activeScene: string;
+  closeMenu: Menu["closeMenu"];
+}) {
+  return (
+    <CollapsibleContent className="site-nav-mobile">
+      <div className="site-nav-links">
+        <NavigationLinks activeScene={activeScene} closeMenu={closeMenu} mobile />
+        <a href="/organizer/new" className="site-nav-link" onClick={closeMenu}>
+          <span>办活动</span>
+          <ArrowUpRight className="site-nav-mobile-arrow" size={14} aria-hidden />
+        </a>
+      </div>
+    </CollapsibleContent>
+  );
+}
+
+// Signalry floating-header structure, Kit navbar2 grouping and selection layer.
+export function SiteHeader({ activeScene = "top" }: { activeScene?: string }) {
+  const menu = useMenu();
+  const { open, setOpen, paused, closeMenu } = menu;
   return (
     <Collapsible open={open} onOpenChange={setOpen} asChild>
       <nav
@@ -76,55 +161,12 @@ export function SiteHeader({ activeScene = "top" }: { activeScene?: string }) {
           >
             <Brand />
           </a>
-          <div className="site-nav-links site-nav-desktop">{navigationLinks()}</div>
-          <div className="site-nav-actions">
-            <Button
-              variant="ghost"
-              size="icon"
-              className="site-nav-icon-button"
-              disabled={reduced}
-              aria-label={
-                reduced ? "已按系统设置减少动画" : paused ? "播放页面动画" : "暂停页面动画"
-              }
-              title={reduced ? "已按系统设置减少动画" : paused ? "播放页面动画" : "暂停页面动画"}
-              aria-pressed={paused}
-              onClick={toggle}
-            >
-              {paused ? <Play /> : <Pause />}
-            </Button>
-            <a href="/organizer/new" className="site-nav-host" onClick={closeMenu}>
-              办活动
-            </a>
-            <Button asChild className="site-nav-cta">
-              <a href="/go" onClick={closeMenu}>
-                体验组队
-                <span className="site-nav-cta-arrow">
-                  <ArrowUpRight size={15} aria-hidden />
-                </span>
-              </a>
-            </Button>
-            <CollapsibleTrigger asChild>
-              <Button
-                ref={menuButton}
-                variant="ghost"
-                size="icon"
-                className="site-nav-icon-button site-nav-menu-button"
-                aria-label={open ? "收起导航" : "打开导航"}
-              >
-                {open ? <X /> : <Menu />}
-              </Button>
-            </CollapsibleTrigger>
+          <div className="site-nav-links site-nav-desktop">
+            <NavigationLinks activeScene={activeScene} closeMenu={closeMenu} />
           </div>
+          <HeaderActions menu={menu} />
         </div>
-        <CollapsibleContent className="site-nav-mobile">
-          <div className="site-nav-links">
-            {navigationLinks(true)}
-            <a href="/organizer/new" className="site-nav-link" onClick={closeMenu}>
-              <span>办活动</span>
-              <ArrowUpRight className="site-nav-mobile-arrow" size={14} aria-hidden />
-            </a>
-          </div>
-        </CollapsibleContent>
+        <MobileMenu activeScene={activeScene} closeMenu={closeMenu} />
       </nav>
     </Collapsible>
   );
