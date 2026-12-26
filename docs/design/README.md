@@ -29,6 +29,8 @@
 | 10 | 数据库与权限分层 | [08-data-model.md](08-data-model.md) |
 | — | 推荐架构（只定框架和接口） | [09-recommendation.md](09-recommendation.md) |
 | — | 活动创建与活动主页 | [11-event-creation.md](11-event-creation.md) |
+| — | 报名后的手机端活动主页（样稿，2026-12-26 产品方确认） | [mockups/event-home.html](mockups/event-home.html) |
+| — | 停点批复：产品方对各阶段成果的答复 | [../reviews/stop-1.md](../reviews/stop-1.md) |
 | — | 画像变成页面：现状、图片来源、组件缺口、实现计划 | [12-profile-to-page.md](12-profile-to-page.md) |
 | — | 微服务架构：前后端拆分、数据归属、迁移路线（目标架构） | [13-microservices.md](13-microservices.md) |
 | — | 活动板块：开源项目调研与接入方式（建议稿） | [14-activity-options.md](14-activity-options.md) |
