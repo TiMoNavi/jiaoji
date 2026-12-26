@@ -10,7 +10,8 @@ import { and, eq, inArray, isNull, ne, or, type SQL } from "drizzle-orm";
 import { entries } from "../db";
 import { claimedBy, eventByCode, settings } from "./access";
 import { sha } from "./credentials";
-import { checkApplicant, grant, reserve, type Ownership } from "./grant";
+import { assertAvailable, isReserved } from "./reservations";
+import { checkApplicant, grant, memberState, prepareGrant, type Ownership } from "./grant";
 import { queueClaim, rosterTransaction } from "./locking";
 import type { RosterRuntime } from "./runtime";
 import { checkPurpose } from "./settings";
@@ -38,7 +39,7 @@ async function proof(runtime: RosterRuntime, { event, userId, input }: Request) 
       ? inArray(entries.phoneDigest, verified.phones)
       : inArray(entries.emailDigest, verified.emails);
   }
-  if (!(await runtime.attempts.take(`${event.id}:${userId}`))) {
+  if (!(await runtime.attempts.take(`${event.id.toLowerCase()}:${userId.toLowerCase()}`))) {
     throw new AppError("rate_limited", "试的次数太多了，过一会儿再来");
   }
   const studentId = eq(entries.studentId, input.student_id ?? "");
@@ -50,39 +51,58 @@ async function proof(runtime: RosterRuntime, { event, userId, input }: Request) 
 
 type Outcome = { state: "awaiting" | "not_found" } | ({ state: "claimed" } & Ownership);
 
+async function requestStudent(tx: Transaction, match: SQL, userId: string, now: Date) {
+  // 仅凭学号不透露这行是否存在。正在直通确认时也不覆盖原归属。
+  const [row] = await tx
+    .select({ entryId: entries.id, eventId: entries.eventId })
+    .from(entries)
+    .where(and(match, eq(entries.status, "unclaimed")))
+    .limit(1);
+  if (!row) return;
+  if (await isReserved(tx, row.eventId, now, { entryId: row.entryId })) return;
+  await tx
+    .update(entries)
+    .set({ status: "awaiting", claimedBy: userId, claimedAt: now })
+    .where(and(eq(entries.id, row.entryId), eq(entries.status, "unclaimed")));
+}
+
 async function saveClaim(
   tx: Transaction,
   request: Request,
   match: SQL | undefined,
   now: Date,
+  state: string | undefined,
 ): Promise<Outcome> {
   const { event, userId, input } = request;
   const { admits } = await requireMethod(tx, request);
+  await assertAvailable(tx, event.id, now, { userId });
   const mine = await claimedBy(tx, event.id, userId);
-  if (mine?.status === "claimed") return { state: "claimed", entry: mine, admits, duties: [] };
-  if (mine) return { state: "awaiting" };
+  if (mine?.status === "awaiting") return { state: "awaiting" };
+  const options = { userId, now, admits, state };
+  if (mine?.status === "claimed")
+    return {
+      state: "claimed",
+      ...(await prepareGrant(tx, { entry: mine, ...options, duties: [] })),
+    };
   if (!match) return { state: "not_found" };
-  const target = and(eq(entries.eventId, event.id), match);
+  const target = and(eq(entries.eventId, event.id), match)!;
   if (input.method === "student") {
-    // 仅凭学号不透露这行是否存在。
-    await tx
-      .update(entries)
-      .set({ status: "awaiting", claimedBy: userId, claimedAt: now })
-      .where(and(target, eq(entries.status, "unclaimed")));
+    await requestStudent(tx, target, userId, now);
     return { state: "awaiting" };
   }
-  const [found] = await tx
+  const [entry] = await tx
     .select()
     .from(entries)
     .where(and(target, ne(entries.status, "claimed")))
     .limit(1);
-  if (!found) return { state: "not_found" };
-  const entry = await reserve(tx, found, userId, now);
+  // 别人的核验不能暴露这一行正在被谁认领。
+  if (!entry || (await isReserved(tx, event.id, now, { entryId: entry.id })))
+    return { state: "not_found" };
   const strong = input.method === "phone" || input.method === "email";
   const duties = entry.duties.filter(
     (duty): duty is Duty => duty === "guest" || duty === "judge" || (strong && duty === "staff"),
   );
-  return { state: "claimed", entry, previous: found, admits, duties };
+  return { state: "claimed", ...(await prepareGrant(tx, { entry, ...options, duties })) };
 }
 
 export async function lookup(runtime: RosterRuntime, code: string) {
@@ -103,14 +123,15 @@ async function claimOne(runtime: RosterRuntime, request: Request): Promise<Roste
   const state = await checkApplicant(runtime, event, userId);
   // 先拒绝关闭的方式，避免额外查询用户标识或占用尝试次数。写事务中还会复核一次。
   await requireMethod(runtime.db, request);
+  await assertAvailable(runtime.db, event.id, runtime.clock(), { userId });
   const mine = await claimedBy(runtime.db, event.id, userId);
   const match = mine ? undefined : await proof(runtime, request);
   const result = await rosterTransaction(runtime, event.id, (tx) =>
-    saveClaim(tx, request, match, runtime.clock()),
+    saveClaim(tx, request, match, runtime.clock(), state),
   );
   if (result.state !== "claimed")
     return { state: result.state, event_id: event.id, admitted: state === "active", prefill: null };
-  const admitted = await grant(runtime, userId, state, result);
+  const admitted = await grant(runtime, state, result);
   return {
     state: "claimed",
     event_id: event.id,
@@ -124,9 +145,18 @@ export async function claim(runtime: RosterRuntime, userId: string, input: Roste
   return queueClaim(runtime, event.id, userId, () => claimOne(runtime, { event, userId, input }));
 }
 
+async function visibleEntry(runtime: RosterRuntime, userId: string, eventId: string) {
+  const entry = await rosterTransaction(runtime, eventId, async (tx) => {
+    await assertAvailable(tx, eventId, runtime.clock(), { userId });
+    return claimedBy(tx, eventId, userId);
+  });
+  if (entry) await memberState(runtime, eventId, userId);
+  return entry;
+}
+
 export async function mine(runtime: RosterRuntime, userId: string, eventId: string) {
   return queueClaim(runtime, eventId, userId, async () => {
-    const entry = await claimedBy(runtime.db, eventId, userId);
+    const entry = await visibleEntry(runtime, userId, eventId);
     return {
       state: entry?.status ?? null,
       prefill: entry?.status === "claimed" ? (entry.prefill as RosterPrefill) : null,
@@ -144,7 +174,7 @@ export async function confirm(
   return queueClaim(runtime, eventId, userId, async () => {
     const { onboarding } = runtime;
 
-    const entry = await claimedBy(runtime.db, eventId, userId);
+    const entry = await visibleEntry(runtime, userId, eventId);
     if (entry?.status !== "claimed") throw new AppError("not_found", "名单里没有你的资料");
     const stored = (await onboarding.onboarding({ user_id: userId }))
       .profile as Partial<RosterPrefill> | null;

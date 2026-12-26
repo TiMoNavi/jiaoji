@@ -92,7 +92,7 @@ function eventStandIn(
   };
 }
 
-export function enrollmentFixture(db: Db, joinPolicy: JoinPolicy = "open") {
+function dependenciesFor(joinPolicy: JoinPolicy) {
   const event = {
     id: randomUUID(),
     title: "虚构松林工作坊",
@@ -102,11 +102,19 @@ export function enrollmentFixture(db: Db, joinPolicy: JoinPolicy = "open") {
   };
   const { states, admit, signups } = signupStandIn();
   const events = eventStandIn(event);
-  const service = createRosterService(db, {
+  let instant = Date.parse(now);
+  const advance = (milliseconds: number) => {
+    instant += milliseconds;
+  };
+  const saveOnboarding = vi.fn<RosterDeps["onboarding"]["saveOnboarding"]>(async ({ data }) => ({
+    profile: data,
+    updated_at: now,
+  }));
+  const dependencies: RosterDeps = {
     identity,
     signups,
     events,
-    clock: () => new Date(now),
+    clock: () => new Date(instant),
     attempts: {
       async take() {
         return true;
@@ -116,15 +124,29 @@ export function enrollmentFixture(db: Db, joinPolicy: JoinPolicy = "open") {
       async onboarding() {
         return { profile: null, updated_at: null };
       },
-      async saveOnboarding({ data }) {
-        return { profile: data, updated_at: now };
-      },
+      saveOnboarding,
     },
-  });
+  };
+  return { dependencies, event, events, advance, signups, saveOnboarding, states, admit };
+}
+
+export function enrollmentFixture(db: Db, joinPolicy: JoinPolicy = "open") {
+  const { dependencies, ...fixture } = dependenciesFor(joinPolicy);
+  const { event } = fixture;
+  const service = createRosterService(db, dependencies);
+  const peer = createRosterService(db, dependencies);
   const api = createRosterApi(db);
   const enrollment = () => api.enrollment({ event_id: event.id });
   const configure = (admits: boolean) => service.configure(host, event.id, { admits });
   const importRows = (data = upload()) => service.import(host, event.id, data);
   const overview = () => service.overview(host, event.id);
-  return { event, events, service, states, admit, enrollment, configure, importRows, overview };
+  return {
+    ...fixture,
+    service,
+    peer,
+    enrollment,
+    configure,
+    importRows,
+    overview,
+  };
 }

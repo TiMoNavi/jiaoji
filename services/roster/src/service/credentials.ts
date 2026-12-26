@@ -1,12 +1,13 @@
 import type { RosterRuntime } from "./runtime";
-import { entryOf, manager, settings } from "./access";
+import { claimedBy, entryOf, manager, settings } from "./access";
 import { entries, rosters } from "../db";
 import { and, eq } from "drizzle-orm";
 import { createHash, randomBytes, randomInt } from "node:crypto";
 import { AppError } from "@jiaoji/server";
 import { queueClaim, rosterTransaction } from "./locking";
 import { changeRoster, checkPurpose } from "./settings";
-import { grant, reserve, checkApplicant } from "./grant";
+import { assertAvailable } from "./reservations";
+import { grant, prepareGrant, checkApplicant } from "./grant";
 
 /** 给还没认领的人发核验码或链接令牌。新凭据和作废旧凭据一起提交。 */
 export async function credentials(
@@ -55,11 +56,24 @@ export async function approve(
       if (!config?.methods.includes("student"))
         throw new AppError("conflict", "本场已关闭学号核验，请刷新名单");
       checkPurpose(event, config.admits);
-      const reserved = await reserve(tx, entry, claimant, runtime.clock());
-      const duties = reserved.duties.filter((duty): duty is "guest" => duty === "guest");
-      return { entry: reserved, previous: entry, duties, admits: config.admits };
+      const current = await claimedBy(tx, eventId, claimant);
+      if (
+        current?.id !== entry.id ||
+        current.status !== "awaiting" ||
+        current.claimedAt?.getTime() !== entry.claimedAt?.getTime()
+      )
+        throw new AppError("conflict", "这行名单已变动，请刷新后重试");
+      const duties = current.duties.filter((duty): duty is "guest" => duty === "guest");
+      return prepareGrant(tx, {
+        entry: current,
+        userId: claimant,
+        now: runtime.clock(),
+        state,
+        duties,
+        admits: config.admits,
+      });
     });
-    await grant(runtime, claimant, state, claim);
+    await grant(runtime, state, claim);
   });
 }
 
@@ -71,6 +85,7 @@ export async function reject(
 ) {
   await manager(runtime, userId, eventId);
   await rosterTransaction(runtime, eventId, async (tx) => {
+    await assertAvailable(tx, eventId, runtime.clock(), { entryId });
     const [rejected] = await tx
       .update(entries)
       .set({ status: "unclaimed", claimedBy: null, claimedAt: null })

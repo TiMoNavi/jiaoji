@@ -15,6 +15,13 @@
       "when": 1798222331761,
       "tag": "0001_roster_admits",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798312478598,
+      "tag": "0002_claim_reservations",
+      "breakpoints": true
     }
   ]
 }
