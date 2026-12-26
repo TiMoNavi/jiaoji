@@ -5,7 +5,7 @@
  * 接口见 services/identity/src/auth（任务 11）和 services/event/src（任务 30），同源请求，登录态走 Cookie。
  */
 import type { EventSummary, MyEvents } from "@jiaoji/schema";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiFailure, loginUrl } from "@jiaoji/api-client";
 
 export type Account = {
@@ -24,12 +24,20 @@ export type Session =
 export function useSession() {
   const [session, setSession] = useState<Session>({ state: "loading" });
 
+  const pending = useRef<AbortController | null>(null);
   const load = useCallback(async () => {
+    pending.current?.abort();
+    const controller = new AbortController();
+    pending.current = controller;
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(15_000)]);
     try {
-      const account = await api<Account>("/account/me");
-      const events = await api<MyEvents>("/events").catch(() => ({ organized: [], joined: [] }));
+      const account = await api<Account>("/account/me", "GET", undefined, signal);
+      if (controller.signal.aborted) return;
+      const events = await api<MyEvents>("/events", "GET", undefined, signal);
+      if (controller.signal.aborted) return;
       setSession({ state: "signed-in", account, events });
     } catch (error) {
+      if (controller.signal.aborted) return;
       if (error instanceof ApiFailure && error.code === "unauthorized")
         setSession({ state: "anonymous" });
       else
@@ -41,7 +49,10 @@ export function useSession() {
     void load();
     // 个人主页改了昵称之类，侧栏马上跟着变
     window.addEventListener("jiaoji-account", load);
-    return () => window.removeEventListener("jiaoji-account", load);
+    return () => {
+      pending.current?.abort();
+      window.removeEventListener("jiaoji-account", load);
+    };
   }, [load]);
 
   return { session, reload: load };

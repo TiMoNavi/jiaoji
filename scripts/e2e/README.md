@@ -14,9 +14,31 @@ E2E_DATABASE_URL=postgres://用户:密码@localhost:5432/jiaoji_e2e E2E_REDIS_UR
 
 使用项目要求的 Node 版本，安装完工作区依赖后直接运行 `pnpm db:check` 和 `pnpm e2e`。前者检查各服务的表结构和迁移是否一致，不连接数据库，缺少迁移时会生成文件并报错。后者需要提前设置上面的两个测试地址。在 PowerShell 里把地址设到当前进程的 `$env:E2E_DATABASE_URL` 和 `$env:E2E_REDIS_URL`，再运行同样的命令。不要把数据库口令写进脚本或命令历史。
 
-- 先确保 [端口](config.mjs) 空闲。若本机 14013 已占用，可将 `TEST_ONBOARDING_PORT` 设为另一个空闲端口。单库和分库都会把新端口同时传给进场资料服务、其他服务和网关。
+- 先确保[端口](ports.mjs)空闲。如果本机的动态端口与联调重叠，可设 `E2E_PORT_BASE=19400`。服务按原编号间距整体平移，含网关（基准加 200）和模拟登录（加 400）。接前端时也把 `API_ORIGIN` 的端口改成新的网关端口，运行浏览器检查时两个终端用同一基准。若本机 14013 已占用，可将 `TEST_ONBOARDING_PORT` 设为另一个空闲端口。单库和分库都会把新端口同时传给进场资料服务、其他服务和网关。
 - 脚本用当前 Node 和工作区自己的 tsx 启动服务，无需额外的 `NODE_OPTIONS`。Windows 隐藏子进程窗口，退出时仅停止本轮启动的进程。Linux 仍按本轮创建的独立进程组停止。
 - 可以先跑 `node --test --test-concurrency=1 scripts/e2e/launch.test.mjs`。这组检查核对启动参数，并用不监听端口的 TypeScript 假进程验证路径和退出。它不连接数据库或 Redis。
+
+## 名单的旧库升级
+
+`pnpm e2e` 的正常路径从空库开始。用两个新的空环境另跑下面两轮，分库的每个目标也必须为空。升级测试检查本机回环地址、明确端口、库名含 `e2e`、没有附加查询参数和已有业务数据。每轮使用单独的测试 Redis 库。使用支持向量的 PostgreSQL。
+
+```bash
+E2E_ENROLLMENT_UPGRADE=1 pnpm e2e
+E2E_ENROLLMENT_UPGRADE=1 E2E_SPLIT_DATABASES=1 pnpm e2e
+```
+
+只用原迁移器，先对活动执行至 0006、名单执行至 0000，填入虚构的两种旧活动、邀请码和已认领/未认领记录，再执行正式迁移两遍。检查直通默认、旧引用和约束后，仍须经网关跑报名矩阵、并发最后一席和注销。入口见 [database.mjs](database.mjs)，矩阵见 [enrollment.mjs](enrollment.mjs)。可用 `node --test --test-concurrency=1 scripts/e2e/enrollment-upgrade.test.mjs` 在内存里验证保护条件和迁移顺序。
+
+## 浏览器检查真实邀请链路
+
+使用本机 Chrome 和前面的专用测试库。第一个终端启动页面，第二个终端在设置好测试库地址后执行联调。模拟登录只创建虚构账号，浏览器检查 390 和 1440 两种宽度。前端和网关须严格使用下列本机地址。
+
+```sh
+API_ORIGIN=http://127.0.0.1:14200 SITE_ORIGIN=http://127.0.0.1:14772 APP_HOST=127.0.0.1 APP_PORT=14772 SITE_PORT=14773 DEVTOOLS_PORT=14774 pnpm --filter @jiaoji/web dev
+E2E_INVITATIONS=1 E2E_ORIGIN=http://127.0.0.1:14772 API_ORIGIN=http://127.0.0.1:14200 pnpm e2e
+```
+
+浏览器跑在停机检查之前，覆盖邀请注册、待批隔离、获批入场、原账号重登与名单核验。网关和后台进程会随联调退出。页面另在第一个终端用 Ctrl+C 关闭。
 
 ## 接前端手动看
 

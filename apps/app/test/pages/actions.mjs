@@ -100,7 +100,8 @@ async function inbox({ page }) {
 async function home({ page }) {
   const link = page.locator("a[href='/go']:visible").first();
   await link.click();
-  await page.waitForURL("**/chat");
+  await page.waitForURL("**/events");
+  await says(page, "有邀请码");
 }
 async function personal({ page }) {
   await action(page, "编辑资料").click();

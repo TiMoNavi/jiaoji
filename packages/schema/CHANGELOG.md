@@ -1,5 +1,12 @@
 # @jiaoji/schema 变更记录
 
+## 2026-12-27 名单核对、报名题、当次职责与模板（B04–B08）
+
+- `RosterEntry.applications` 列出待核对申请。管理者按申请编号确认，单学号申请人只得到自己的 `reference`。继续支持已有的四种直接核验方式。
+- [报名题](src/registration-form.ts)提供三个题型、题版、草稿与提交编号。`/api/events/:id/roster/form` 管理题目，`/mine` 读本人资料，`/answers` 只供管理者。登记者在核对预填后明确提交 `confirm_prefill`。入场时缺答案返回 409 和 `registration_required`。名单内部提供 `beginRegistration` 与 `finishRegistration`，只交付可放行的编号，不转发回答。
+- 报名服务的内部 `roster` 增加当次 `admission_id`。旧数据缺失时不把角色或比赛任命猜成有效。批量放行超时上限 35 秒。
+- `EventCreate` 同时给 `template_id` 和 `request_id` 启用按模板建立草稿。活动下 `GET /setup` 和 `POST /setup/resume` 支持核对和续建。`POST /duplicate?request_id=…` 可重试。活动板块内部增加 `applyPreset`、`presetStatus`、`copyConfiguration`。名单服务只复制报名题配置。
+
 ## 2026-12-27 活动进场和名单用途分开（B03，移植 #53）
 
 - `JoinPolicy` 增加 `roster`。`RosterImport.admits` 不填沿用，旧名单默认直通。`RosterSettings` 用于修改用途，概览和核验入口都返回实际设置。`RosterClaimResult.admitted` 告诉本人是否已经入场，与认领状态分开。

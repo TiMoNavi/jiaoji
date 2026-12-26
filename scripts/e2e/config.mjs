@@ -1,3 +1,4 @@
+import { ports } from "./ports.mjs";
 import { createHash, randomBytes } from "node:crypto";
 
 export const databaseUrl = process.env.E2E_DATABASE_URL;
@@ -8,35 +9,7 @@ if (!new URL(databaseUrl).pathname.includes("e2e")) {
 }
 
 export const origin = process.env.E2E_ORIGIN ?? "http://localhost:3000";
-export const ports = {
-  core: 14000,
-  identity: 14002,
-  contact: 14003,
-  material: 14004,
-  match: 14005,
-  agent: 14006,
-  profile: 14007,
-  event: 14008,
-  assistant: 14009,
-  activity: 14010,
-  file: 14011,
-  roster: 14012,
-  onboarding: Number(process.env.TEST_ONBOARDING_PORT || 14013),
-  signup: 14014,
-  share: 14015,
-  notify: Number(process.env.TEST_NOTIFY_PORT || 14016),
-  gateway: 14200,
-  oidc: 14400,
-};
-if (!Number.isInteger(ports.onboarding) || ports.onboarding < 1 || ports.onboarding > 65535) {
-  throw new Error("TEST_ONBOARDING_PORT 必须是 1 到 65535 之间的整数");
-}
-if (!Number.isInteger(ports.notify) || ports.notify < 1 || ports.notify > 65535) {
-  throw new Error("TEST_NOTIFY_PORT 必须是 1 到 65535 之间的整数");
-}
-if (new Set(Object.values(ports)).size !== Object.keys(ports).length) {
-  throw new Error("TEST_ONBOARDING_PORT 或 TEST_NOTIFY_PORT 和其他联调端口冲突");
-}
+export { ports };
 export const gateway = `http://127.0.0.1:${ports.gateway}`;
 export const secret = () => randomBytes(32).toString("hex");
 export const shared = {
