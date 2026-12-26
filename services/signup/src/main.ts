@@ -1,12 +1,14 @@
 /**
  * 报名服务的进程入口（13 第 3 节）：谁报了哪场活动、是什么身份。
  * 它只读写自己的表；活动状态和名额问 event，认人和名片问 identity，谁发布过画像问 profile。
+ * 必填报名题是否答完只问 roster，不接收答卷内容。
  */
 import { createDb, type Db } from "@jiaoji/db";
 import {
   EVENT_INTERNAL,
   IDENTITY_INTERNAL,
   PROFILE_INTERNAL,
+  ROSTER_INTERNAL,
   SIGNUP_INTERNAL,
 } from "@jiaoji/schema";
 import { cardReader, createApp, remoteSession, requiredEnv, serveService } from "@jiaoji/server";
@@ -30,28 +32,38 @@ export interface SignupServiceOptions {
   identityUrl: string;
   eventUrl: string;
   profileUrl: string;
+  rosterUrl: string;
   token: string;
   callers?: CallerHashes;
   clock?: () => Date;
   fetch?: typeof fetch;
 }
 
-function clients({ identityUrl, eventUrl, profileUrl, token, fetch }: SignupServiceOptions) {
+function clients({
+  identityUrl,
+  eventUrl,
+  profileUrl,
+  rosterUrl,
+  token,
+  fetch,
+}: SignupServiceOptions) {
   const at = (url: string) => ({ url, token, fetch });
   return {
     identity: internalClient("identity", IDENTITY_INTERNAL, at(identityUrl)),
     events: internalClient("event", EVENT_INTERNAL, at(eventUrl)),
     profiles: internalClient("profile", PROFILE_INTERNAL, at(profileUrl)),
+    rosters: internalClient("roster", ROSTER_INTERNAL, at(rosterUrl)),
   };
 }
 
 export function createSignupServiceApp(options: SignupServiceOptions) {
   const { db, origin, clock } = options;
-  const { identity, events, profiles } = clients(options);
+  const { identity, events, profiles, rosters } = clients(options);
   const signup = createSignupModule(db, remoteSession(identity), origin, {
     clock,
     events,
     publications: profiles,
+    rosters,
     cards: cardReader(identity),
   });
   const { app } = createApp([signup.register]);
@@ -88,6 +100,7 @@ async function main(env = process.env) {
     identityUrl: required("IDENTITY_SERVICE_URL"),
     eventUrl: required("EVENT_SERVICE_URL"),
     profileUrl: required("PROFILE_SERVICE_URL"),
+    rosterUrl: required("ROSTER_SERVICE_URL"),
     ...serviceAuth(env, "signup"),
   };
   const app = createSignupServiceApp(options);

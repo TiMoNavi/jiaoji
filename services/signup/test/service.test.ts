@@ -11,6 +11,7 @@ it("邀请码失效时不查询其他成员的资料，也不新增报名", asyn
     const cards = vi.fn(async () => new Map());
     const service = createSignupService(database.db as unknown as Db, {
       events: { gates: vi.fn(), beginJoin, finishJoin: async () => ({}) },
+      rosters: { registrationComplete: async () => ({ complete: true }) },
       publications: { publishedUserIds },
       cards,
     });

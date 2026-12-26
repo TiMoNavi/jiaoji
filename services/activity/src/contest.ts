@@ -20,7 +20,10 @@ type Placed = Omit<ContestResult, "by"> & {
   owner: string;
 };
 
-interface State {
+export interface ContestState {
+  /** 仅服务端保存，旧版比赛没有这两个字段。 */
+  judgeAdmissions?: Record<string, string>;
+  criteriaLocked?: boolean;
   /** 评委 → 项目 → 评分项 → 分数 */
   scores: Record<string, Record<string, Record<string, number>>>;
   votes: Record<string, string[]>;
@@ -28,15 +31,19 @@ interface State {
   published: { at: string; results: Placed[] } | null;
 }
 
-type Context = ModuleContext<ContestConfig, State>;
+type Context = ModuleContext<ContestConfig, ContestState>;
 
-const trackOf = (config: ContestConfig, state: State, entryId: string) => {
+const trackOf = (config: ContestConfig, state: ContestState, entryId: string) => {
   const track = state.tracks[entryId] ?? "";
   return config.tracks.includes(track) ? track : "";
 };
 
 /** 只算还在场的评委和投票人：退出或被移出的人，打过的分和投过的票先不计 */
-function counted(config: ContestConfig, state: State, present: ReadonlyMap<string, unknown>) {
+function counted(
+  config: ContestConfig,
+  state: ContestState,
+  present: ReadonlyMap<string, unknown>,
+) {
   return {
     judges: config.judges.filter((id) => present.has(id)),
     votes: Object.entries(state.votes).flatMap(([id, list]) => (present.has(id) ? [list] : [])),
@@ -60,7 +67,7 @@ function rankResults(rows: Placed[]) {
 }
 function tally(
   config: ContestConfig,
-  state: State,
+  state: ContestState,
   entries: EntryResource[],
   present: ReadonlyMap<string, unknown>,
 ): Placed[] {
@@ -100,13 +107,24 @@ function assertOpen({ state, config, now }: Context) {
   assertBefore(config.closes_at, now, "评审");
 }
 
+/** PostgreSQL 的 JSONB 会调整对象键顺序，改评委时按评分项内容和次序核对。 */
+function sameCriteria(before: ContestConfig["criteria"], after: ContestConfig["criteria"]) {
+  return (
+    before.length === after.length &&
+    before.every((item, index) => {
+      const next = after[index];
+      return item.id === next?.id && item.name === next.name && item.max === next.max;
+    })
+  );
+}
+
 const score = z.object({ entry_id: Uuid, scores: z.record(Uuid, z.int().min(0).max(100)) });
 const vote = z.object({ entry_id: Uuid, on: z.boolean() });
 const assign = z.object({ entry_id: Uuid, track: z.string().max(20) });
 const nothing = z.object({});
 const everyone: EventRole[] = ["organizer", "member"];
 
-export const contest: ActivityModule<ContestConfig, State> = {
+export const contest: ActivityModule<ContestConfig, ContestState> = {
   kind: "contest",
   version: 1,
   title: "比赛",
@@ -133,12 +151,14 @@ export const contest: ActivityModule<ContestConfig, State> = {
   },
   checkChange(state, before, after) {
     const scored = Object.values(state.scores).some((given) => Object.keys(given).length);
-    if (scored && JSON.stringify(before.criteria) !== JSON.stringify(after.criteria)) {
+    if ((scored || state.criteriaLocked) && !sameCriteria(before.criteria, after.criteria)) {
       throw new AppError("conflict", "已经有评委打分了，不能再改评分项");
     }
   },
   linksLocked: (state) =>
-    Object.keys(state.scores).length > 0 || Object.keys(state.votes).length > 0,
+    Boolean(state.criteriaLocked) ||
+    Object.keys(state.scores).length > 0 ||
+    Object.keys(state.votes).length > 0,
   actions: {
     score: {
       input: score,
@@ -158,7 +178,11 @@ export const contest: ActivityModule<ContestConfig, State> = {
           config.criteria.every((item) => (input.scores[item.id] ?? Infinity) <= item.max);
         if (!complete) throw new AppError("validation_failed", "每一项都要打分，且不能超过满分");
         const mine = { ...state.scores[actor.userId], [input.entry_id]: input.scores };
-        return { ...state, scores: { ...state.scores, [actor.userId]: mine } };
+        return {
+          ...state,
+          criteriaLocked: true,
+          scores: { ...state.scores, [actor.userId]: mine },
+        };
       },
     },
     vote: {
@@ -277,6 +301,7 @@ export const contest: ActivityModule<ContestConfig, State> = {
     };
   },
   forget(state, userId) {
+    const { [userId]: _admission, ...judgeAdmissions } = state.judgeAdmissions ?? {};
     const { [userId]: _scores, ...scores } = state.scores;
     const { [userId]: _votes, ...votes } = state.votes;
     const published = state.published && {
@@ -285,7 +310,7 @@ export const contest: ActivityModule<ContestConfig, State> = {
         row.owner === userId ? { ...row, owner: "" } : row,
       ),
     };
-    return { ...state, scores, votes, published };
+    return { ...state, judgeAdmissions, scores, votes, published };
   },
   forgetConfig: (config, userId) => ({
     ...config,

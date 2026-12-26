@@ -2,9 +2,56 @@ import { ReportSection, ReportTable } from "../report";
 /** 活动板块（activity）的内部接口。改这里只影响它的提供方和调用方。 */
 import { z } from "zod";
 import { Uuid } from "../common";
-import { query } from "./common";
+import { ACTIVITY_LIMIT, ActivityKind } from "../activity";
+import { EventTemplateId } from "../phase-guide";
+import { method, query } from "./common";
+
+export const ActivityPresetInput = z.object({
+  event_id: Uuid,
+  user_id: Uuid,
+  template_id: EventTemplateId,
+});
+export type ActivityPresetInput = z.infer<typeof ActivityPresetInput>;
+
+export const ActivityCopyInput = ActivityPresetInput.extend({
+  source_event_id: Uuid,
+  template_id: EventTemplateId.optional(),
+});
+export type ActivityCopyInput = z.infer<typeof ActivityCopyInput>;
+
+export const ActivityPresetIssue = z.object({
+  activity_id: Uuid,
+  kind: ActivityKind,
+  field: z.enum(["items", "item_id", "judges", "tasks", "prizes", "min_tasks", "links", "config"]),
+  message: z.string().min(1),
+});
+export type ActivityPresetIssue = z.infer<typeof ActivityPresetIssue>;
+
+/** 给主办方检查草稿，只返回板块摘要，不带配置、参与者或现场数据。 */
+export const ActivityPresetStatus = z.object({
+  created: z.boolean(),
+  activities: z
+    .array(
+      z.object({
+        id: Uuid,
+        kind: ActivityKind,
+        title: z.string().min(1).max(30),
+        open: z.boolean(),
+        links: z.record(z.string().max(20), Uuid),
+      }),
+    )
+    .max(ACTIVITY_LIMIT),
+  issues: z.array(ActivityPresetIssue),
+});
+export type ActivityPresetStatus = z.infer<typeof ActivityPresetStatus>;
 
 export const ACTIVITY_INTERNAL = {
+  /** 新场第一次带出默认板块，已有内容时原样保留。 */
+  applyPreset: method(ActivityPresetInput, ActivityPresetStatus),
+  /** 主办方修改之后重新检查，发布前只读。 */
+  presetStatus: query(ActivityPresetInput, ActivityPresetStatus),
+  /** 仅两场的共同创建者可将板块设置复制到新建空场。 */
+  copyConfiguration: method(ActivityCopyInput, ActivityPresetStatus, 15_000),
   /** 主办方看的各板块总数和可导出的表；user_id 不是主办方时拒绝 */
   report: query(
     z.object({ event_id: Uuid, user_id: Uuid }),

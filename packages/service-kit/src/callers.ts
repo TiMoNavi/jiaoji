@@ -19,7 +19,7 @@ export const SERVICE_CALLS = {
   agent: ["assistant", "identity", "tools"],
   assistant: ["identity", "signup", "tools"],
   contact: ["identity", "signup"],
-  event: ["agent", "identity", "roster", "signup"],
+  event: ["activity", "agent", "identity", "roster", "signup"],
   file: ["identity"],
   identity: ["signup"],
   match: ["activity", "event", "identity", "profile", "signup"],

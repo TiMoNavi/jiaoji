@@ -1,5 +1,12 @@
 import { createActivityRuntime, type ActivityRuntime } from "./runtime";
-import { fileComplete, fileLink, fileList, fileRemove, fileStart } from "./attachments";
+import {
+  fileComplete,
+  fileDownload,
+  fileLink,
+  fileList,
+  fileRemove,
+  fileStart,
+} from "./attachments";
 import { list, query, report } from "./read";
 import { create, remove, update } from "./manage";
 import { act } from "./action";
@@ -12,6 +19,7 @@ function expose(runtime: ActivityRuntime) {
     fileList: fileList.bind(null, runtime),
     fileStart: fileStart.bind(null, runtime),
     fileComplete: fileComplete.bind(null, runtime),
+    fileDownload: fileDownload.bind(null, runtime),
     fileLink: fileLink.bind(null, runtime),
     fileRemove: fileRemove.bind(null, runtime),
     list: list.bind(null, runtime),

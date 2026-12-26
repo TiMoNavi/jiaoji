@@ -1,3 +1,4 @@
+import { checkTextEdit } from "../editor-policy";
 import type { OperationOf, Proposal } from "./session";
 import { containsContact, metaOf, quoteIsVerbatim, touchesOffer, type FactRow } from "../../model";
 import { setAtPointer } from "../validation";
@@ -9,6 +10,8 @@ import type { ProfileRuntime } from "../runtime";
 type SetFact = OperationOf<"set">;
 
 function updatedItem(op: SetFact, row: FactRow) {
+  checkTextEdit(op.value, op.path);
+  if (op.src?.kind === "photo") throw new OpError("validation_failed", "照片请选择后再保存");
   const before = (row.data ?? {}) as Record<string, unknown>;
   let next: Record<string, unknown>;
   if (op.path) next = setAtPointer(before, op.path, op.value);
