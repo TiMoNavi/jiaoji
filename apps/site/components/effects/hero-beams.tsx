@@ -12,8 +12,7 @@ function subscribeVisibility(callback: () => void) {
 const isVisible = () => !document.hidden;
 const serverVisible = () => true;
 
-// Cosmic's original collision beams; size-aware placement keeps the headline clear.
-export function HeroBeams() {
+function useBeamVisibility() {
   const root = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
   const { paused } = useMotionPreference();
@@ -28,6 +27,13 @@ export function HeroBeams() {
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
+  const active = !paused && inView && visible && size.width > 0;
+  return { root, size, active };
+}
+
+// Cosmic's original collision beams; size-aware placement keeps the headline clear.
+export function HeroBeams() {
+  const { size, root, active } = useBeamVisibility();
   const beams = useMemo(
     () =>
       (size.width < 600 ? [0.06, 0.23, 0.77, 0.94] : [0.05, 0.16, 0.29, 0.71, 0.84, 0.95]).map(
@@ -44,7 +50,6 @@ export function HeroBeams() {
       ),
     [size],
   );
-  const active = !paused && inView && visible && size.width > 0;
   return (
     <div ref={root} className="hero-beams" data-active={active} aria-hidden="true">
       {active && (

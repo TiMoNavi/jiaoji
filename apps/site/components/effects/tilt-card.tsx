@@ -24,6 +24,67 @@ export type TiltCardProps = {
   className?: string;
 };
 
+function useTiltState() {
+  const root = useRef<HTMLDivElement>(null);
+  const card = useRef<HTMLDivElement>(null);
+  const frame = useRef(0);
+  const point = useRef<{ x: number; y: number } | null>(null);
+  const still = useRef(false);
+
+  useEffect(() => {
+    const motionPreference = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const sync = () => (still.current = motionPreference.matches);
+    sync();
+    motionPreference.addEventListener("change", sync);
+    return () => {
+      motionPreference.removeEventListener("change", sync);
+      cancelAnimationFrame(frame.current);
+    };
+  }, []);
+  return { root, card, frame, point, still };
+}
+type TiltState = ReturnType<typeof useTiltState>;
+
+function applyTilt({ root, card, point, frame }: TiltState, maxTilt: number) {
+  // Read the pointer relative to the untransformed wrapper, so the tilt itself never feeds back
+  frame.current = 0;
+  const wrapper = root.current,
+    surface = card.current,
+    pointer = point.current;
+  if (!wrapper || !surface || !pointer) return;
+  const box = wrapper.getBoundingClientRect();
+  const x = Math.min(Math.max((pointer.x - box.left) / box.width, 0), 1);
+  const y = Math.min(Math.max((pointer.y - box.top) / box.height, 0), 1);
+  surface.style.setProperty("--rx", `${((0.5 - y) * 2 * maxTilt).toFixed(2)}deg`);
+  surface.style.setProperty("--ry", `${((x - 0.5) * 2 * maxTilt).toFixed(2)}deg`);
+  surface.style.setProperty("--gx", `${(x * 100).toFixed(1)}%`);
+  surface.style.setProperty("--gy", `${(y * 100).toFixed(1)}%`);
+}
+
+function tiltHandlers(state: TiltState, maxTilt: number) {
+  const { frame, point, card, still } = state;
+  const onMove = (event: PointerEvent<HTMLDivElement>) => {
+    if (event.pointerType === "touch") return;
+    const surface = card.current;
+    if (surface && !surface.hasAttribute("data-active")) surface.setAttribute("data-active", "");
+    if (still.current) return;
+    point.current = { x: event.clientX, y: event.clientY };
+    if (!frame.current) frame.current = requestAnimationFrame(() => applyTilt(state, maxTilt));
+  };
+
+  const onLeave = () => {
+    cancelAnimationFrame(frame.current);
+    frame.current = 0;
+    point.current = null;
+    const surface = card.current;
+    if (!surface) return;
+    surface.removeAttribute("data-active");
+    surface.style.setProperty("--rx", "0deg");
+    surface.style.setProperty("--ry", "0deg");
+  };
+  return { onMove, onLeave };
+}
+
 export function TiltCard({
   children,
   maxTilt = 10,
@@ -32,59 +93,9 @@ export function TiltCard({
   perspective = 900,
   className,
 }: TiltCardProps) {
-  const root = useRef<HTMLDivElement>(null);
-  const card = useRef<HTMLDivElement>(null);
-  const frame = useRef(0);
-  const point = useRef<{ x: number; y: number } | null>(null);
-  const still = useRef(false);
-
-  useEffect(() => {
-    const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const sync = () => (still.current = mq.matches);
-    sync();
-    mq.addEventListener("change", sync);
-    return () => {
-      mq.removeEventListener("change", sync);
-      cancelAnimationFrame(frame.current);
-    };
-  }, []);
-
-  // Read the pointer relative to the untransformed wrapper, so the tilt itself never feeds back
-  const apply = () => {
-    frame.current = 0;
-    const r = root.current,
-      c = card.current,
-      p = point.current;
-    if (!r || !c || !p) return;
-    const box = r.getBoundingClientRect();
-    const x = Math.min(Math.max((p.x - box.left) / box.width, 0), 1);
-    const y = Math.min(Math.max((p.y - box.top) / box.height, 0), 1);
-    c.style.setProperty("--rx", `${((0.5 - y) * 2 * maxTilt).toFixed(2)}deg`);
-    c.style.setProperty("--ry", `${((x - 0.5) * 2 * maxTilt).toFixed(2)}deg`);
-    c.style.setProperty("--gx", `${(x * 100).toFixed(1)}%`);
-    c.style.setProperty("--gy", `${(y * 100).toFixed(1)}%`);
-  };
-
-  const onMove = (e: PointerEvent<HTMLDivElement>) => {
-    if (e.pointerType === "touch") return;
-    const c = card.current;
-    if (c && !c.hasAttribute("data-active")) c.setAttribute("data-active", "");
-    if (still.current) return;
-    point.current = { x: e.clientX, y: e.clientY };
-    if (!frame.current) frame.current = requestAnimationFrame(apply);
-  };
-
-  const onLeave = () => {
-    cancelAnimationFrame(frame.current);
-    frame.current = 0;
-    point.current = null;
-    const c = card.current;
-    if (!c) return;
-    c.removeAttribute("data-active");
-    c.style.setProperty("--rx", "0deg");
-    c.style.setProperty("--ry", "0deg");
-  };
-
+  const state = useTiltState();
+  const { root, card } = state;
+  const { onMove, onLeave } = tiltHandlers(state, maxTilt);
   const style = {
     "--ui-tc-perspective": `${perspective}px`,
     "--ui-tc-scale": scale,

@@ -4,6 +4,27 @@ import { Code2, FileText, Globe, Sparkles } from "lucide-react";
 import { AiCompanion } from "@/components/ai-companion";
 import { useMotionPreference } from "@jiaoji/web-kit/components/motion-preference";
 
+function SourceRing({ activeSource }: { activeSource: string }) {
+  return (
+    <div className="profile-orbit__ring profile-orbit__ring--outer" aria-hidden>
+      <span className="profile-orbit__satellite profile-orbit__satellite--top">
+        <span className="profile-orbit__counter" data-active={activeSource === "github"}>
+          <Code2 />
+        </span>
+      </span>
+      <span className="profile-orbit__satellite profile-orbit__satellite--right">
+        <span className="profile-orbit__counter" data-active={activeSource === "portfolio"}>
+          <Globe />
+        </span>
+      </span>
+      <span className="profile-orbit__satellite profile-orbit__satellite--left">
+        <span className="profile-orbit__counter" data-active={activeSource === "resume"}>
+          <FileText />
+        </span>
+      </span>
+    </div>
+  );
+}
 // Orbit/counter-rotation composition adapted from Shadcn UI Kit hero7 and
 // Signalry IntegrationOrbit. The center is AffectUI's interactive FrostCloud.
 // Source-selection controls stay outside this moving illustration.
@@ -23,23 +44,7 @@ export function ProfileOrbit({ activeSource }: { activeSource: string }) {
           </span>
           <span className="profile-orbit__light" />
         </div>
-        <div className="profile-orbit__ring profile-orbit__ring--outer" aria-hidden>
-          <span className="profile-orbit__satellite profile-orbit__satellite--top">
-            <span className="profile-orbit__counter" data-active={activeSource === "github"}>
-              <Code2 />
-            </span>
-          </span>
-          <span className="profile-orbit__satellite profile-orbit__satellite--right">
-            <span className="profile-orbit__counter" data-active={activeSource === "portfolio"}>
-              <Globe />
-            </span>
-          </span>
-          <span className="profile-orbit__satellite profile-orbit__satellite--left">
-            <span className="profile-orbit__counter" data-active={activeSource === "resume"}>
-              <FileText />
-            </span>
-          </span>
-        </div>
+        <SourceRing activeSource={activeSource} />
         <div className="profile-orbit__companion">
           <AiCompanion className="h-auto w-full" />
         </div>
@@ -48,7 +53,12 @@ export function ProfileOrbit({ activeSource }: { activeSource: string }) {
           <Sparkles className="size-3.5 text-primary" aria-hidden />
         </span>
       </div>
-      <style>{`
+      <style>{orbitStyles}</style>
+    </div>
+  );
+}
+
+const orbitStyles = `
         /* The rounded scene clips the whole illustration; clipping this inner
            box would cut its blurred light into a visible horizontal strip. */
         .profile-orbit { position: relative; width: 100%; min-height: 390px; isolation: isolate; overflow: visible; }
@@ -83,7 +93,4 @@ export function ProfileOrbit({ activeSource }: { activeSource: string }) {
         @media (min-width: 1024px) { .profile-orbit { min-height: 455px; } .profile-orbit__stage { transform: translate(-50%,-50%) scale(.95); } }
         @media (max-width: 360px) { .profile-orbit { min-height: 330px; } .profile-orbit__stage { transform: translate(-50%,-50%) scale(.59); } }
         @media (prefers-reduced-motion: reduce) { .profile-orbit__wash,.profile-orbit__ring,.profile-orbit__counter,.profile-orbit__thought { animation: none; } }
-      `}</style>
-    </div>
-  );
-}
+      `;

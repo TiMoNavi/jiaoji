@@ -82,21 +82,15 @@ function shapePath(p: Shape, t: number) {
   );
 }
 
-export function GradientFloor({
-  children,
-  colors = ["#FF7700", "#FF0055", "#0073FF"],
-  speed = 3,
-  className,
-}: GradientFloorProps) {
-  const id = "ui-gf" + useId().replace(/[^a-zA-Z0-9_-]/g, "");
+function useFloorMotion(speed: number) {
   const root = useRef<HTMLDivElement>(null);
   const color = useRef<SVGPathElement>(null);
   const light = useRef<SVGPathElement>(null);
 
   // Morphs the shapes while the floor is on screen; off screen every loop pauses
   useEffect(() => {
-    const el = root.current;
-    if (!el) return;
+    const element = root.current;
+    if (!element) return;
     const morph = speed > 0 && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     let frame = 0;
     let drawn = 0;
@@ -105,26 +99,61 @@ export function GradientFloor({
       // The shapes move slowly and sit under a heavy blur – 30 redraws a second look the same as 60
       if (now - drawn < 32) return;
       drawn = now;
-      const t = (now / (speed * 1000)) * Math.PI * 2;
-      color.current?.setAttribute("d", shapePath(COLOR, t));
-      light.current?.setAttribute("d", shapePath(LIGHT, t));
+      const phase = (now / (speed * 1000)) * Math.PI * 2;
+      color.current?.setAttribute("d", shapePath(COLOR, phase));
+      light.current?.setAttribute("d", shapePath(LIGHT, phase));
     };
     if (typeof IntersectionObserver === "undefined") {
       if (morph) frame = requestAnimationFrame(tick);
       return () => cancelAnimationFrame(frame);
     }
-    const io = new IntersectionObserver(([e]) => {
+    const observer = new IntersectionObserver(([entry]) => {
       cancelAnimationFrame(frame);
-      el.toggleAttribute("data-paused", !e.isIntersecting);
-      if (e.isIntersecting && morph) frame = requestAnimationFrame(tick);
+      element.toggleAttribute("data-paused", !entry.isIntersecting);
+      if (entry.isIntersecting && morph) frame = requestAnimationFrame(tick);
     });
-    io.observe(el);
+    observer.observe(element);
     return () => {
-      io.disconnect();
+      observer.disconnect();
       cancelAnimationFrame(frame);
     };
   }, [speed]);
+  return { root, color, light };
+}
 
+function FloorColors({
+  id,
+  colors,
+}: {
+  id: string;
+  colors: NonNullable<GradientFloorProps["colors"]>;
+}) {
+  return (
+    <defs>
+      <linearGradient
+        id={`${id}-fill`}
+        x1="1723.8"
+        y1="423.3"
+        x2="1723.8"
+        y2="894.3"
+        gradientUnits="userSpaceOnUse"
+      >
+        <stop stopColor={colors[0]} />
+        <stop offset="0.302885" stopColor={colors[1]} />
+        <stop offset="0.673077" stopColor={colors[2]} />
+      </linearGradient>
+    </defs>
+  );
+}
+
+export function GradientFloor({
+  children,
+  colors = ["#FF7700", "#FF0055", "#0073FF"],
+  speed = 3,
+  className,
+}: GradientFloorProps) {
+  const id = "ui-gf" + useId().replace(/[^a-zA-Z0-9_-]/g, "");
+  const { root, color, light } = useFloorMotion(speed);
   return (
     <div ref={root} className={["ui-gf", className].filter(Boolean).join(" ")}>
       {/* React 19 hoists this into <head> once, no matter how many instances render */}
@@ -134,20 +163,7 @@ export function GradientFloor({
       <div className="ui-gf-layer ui-gf-layer--color" aria-hidden="true">
         <div className="ui-gf-bleed">
           <svg viewBox="0 0 3447.1 1514.1" preserveAspectRatio="none">
-            <defs>
-              <linearGradient
-                id={`${id}-fill`}
-                x1="1723.8"
-                y1="423.3"
-                x2="1723.8"
-                y2="894.3"
-                gradientUnits="userSpaceOnUse"
-              >
-                <stop stopColor={colors[0]} />
-                <stop offset="0.302885" stopColor={colors[1]} />
-                <stop offset="0.673077" stopColor={colors[2]} />
-              </linearGradient>
-            </defs>
+            <FloorColors id={id} colors={colors} />
             <path ref={color} d={shapePath(COLOR, 0)} fill={`url(#${id}-fill)`} />
           </svg>
         </div>

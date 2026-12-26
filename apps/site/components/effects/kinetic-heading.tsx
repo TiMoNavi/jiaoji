@@ -5,6 +5,30 @@ import { RotateCcw } from "lucide-react";
 import { TextReveal } from "@jiaoji/web-kit/components/effects/text-reveal";
 import { useMotionPreference } from "@jiaoji/web-kit/components/motion-preference";
 
+function HeadingLines({ first, second }: { first: string; second: string }) {
+  return (
+    <>
+      <TextReveal
+        text={first}
+        by="char"
+        as="span"
+        className="kinetic-line"
+        stagger={58}
+        duration={1000}
+      />
+      <TextReveal
+        text={second}
+        by="char"
+        as="span"
+        className="kinetic-line kinetic-ink"
+        delay={280}
+        stagger={68}
+        duration={1150}
+      />
+    </>
+  );
+}
+
 /** AffectUI TextReveal + GradientText's moving pigment, composed as two timed lines.
  * The whole heading is the intersection target, so Chinese inline spans cannot
  * miss their entrance. Replay is explicit; reading never requires animation.
@@ -25,23 +49,7 @@ export function KineticHeading({
   return (
     <div className={"kinetic-heading-group " + className}>
       <h2 id={id} className="section-heading kinetic-heading" key={iteration}>
-        <TextReveal
-          text={first}
-          by="char"
-          as="span"
-          className="kinetic-line"
-          stagger={58}
-          duration={1000}
-        />
-        <TextReveal
-          text={second}
-          by="char"
-          as="span"
-          className="kinetic-line kinetic-ink"
-          delay={280}
-          stagger={68}
-          duration={1150}
-        />
+        <HeadingLines first={first} second={second} />
       </h2>
       <button
         type="button"

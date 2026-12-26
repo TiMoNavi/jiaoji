@@ -22,6 +22,118 @@ const invitations = [
   "后端交给我，我们把这个点子跑起来。",
 ];
 
+function InvitationHeading() {
+  return (
+    <header className="invitation-heading mx-auto flex max-w-3xl flex-col items-center text-center">
+      <span className="invitation-kicker">
+        <Sparkles size={14} aria-hidden /> 下一段故事，留一个位置给你
+      </span>
+      <KineticHeading first="好想法，" second="就差你们一起做。" />
+      <p className="mt-6 max-w-[540px] text-base leading-8 text-muted-foreground">
+        带上你的技能，和那个一直想试试的点子。
+        <br className="hidden sm:block" />
+        剩下的一半，也许就在同一场活动里。
+      </p>
+      <div className="invitation-actions mt-6 flex flex-wrap justify-center gap-3">
+        <Button asChild size="xl" className="hero-primary">
+          <a href="#recommendations">
+            遇见我的队友
+            <ArrowRight />
+          </a>
+        </Button>
+        <Button asChild size="xl" variant="secondary">
+          <a href="#profile">
+            先介绍一下我
+            <ArrowUpRight />
+          </a>
+        </Button>
+      </div>
+    </header>
+  );
+}
+
+type PortraitProps = {
+  person: (typeof people)[number];
+  index: number;
+  selected: number;
+  setSelected: (index: number) => void;
+  paused: boolean;
+};
+function PortraitButton({ person, index, selected, setSelected }: PortraitProps) {
+  return (
+    <button
+      type="button"
+      className="invitation-person"
+      aria-label={"听听" + person.name + "的邀请"}
+      aria-pressed={selected === index}
+      onPointerEnter={(event) => {
+        if (event.pointerType === "mouse") setSelected(index);
+      }}
+      onFocus={() => setSelected(index)}
+      onClick={() => setSelected(index)}
+    >
+      <Image
+        src={"/avatars/avatar-" + person.image + ".jpg"}
+        alt=""
+        width={160}
+        height={180}
+        className="invitation-portrait-image"
+      />
+      <span className="invitation-person-caption">
+        <strong>{person.name}</strong>
+        <span>{person.role}</span>
+      </span>
+      <span className="invitation-person-dot" aria-hidden="true" />
+    </button>
+  );
+}
+
+function InvitationPortrait(props: PortraitProps) {
+  const { index, paused } = props;
+  return (
+    <div
+      className="invitation-portrait-slot"
+      style={
+        {
+          "--portrait-delay": `${index * -0.85}s`,
+          "--portrait-angle": `${[-7, 4, -3, 5, -5, 7][index]}deg`,
+        } as CSSProperties
+      }
+    >
+      <div className="invitation-portrait-float">
+        <TiltCard
+          className="invitation-tilt"
+          maxTilt={paused ? 0 : 8}
+          scale={paused ? 1 : 1.025}
+          glare={!paused}
+        >
+          <PortraitButton {...props} />
+        </TiltCard>
+      </div>
+      {index === 2 && (
+        <a href="#profile" className="invitation-your-place">
+          <Plus size={22} aria-hidden />
+          <strong>你的位置</strong>
+          <span>等你来介绍</span>
+        </a>
+      )}
+    </div>
+  );
+}
+
+function InvitationBottom() {
+  return (
+    <div className="invitation-bottom">
+      <Brand />
+      <p>从相遇，到一起做出来。</p>
+      <a href="#top">
+        再看一遍
+        <ArrowUpRight size={15} />
+      </a>
+    </div>
+  );
+}
+
 export default function Footer() {
   const [selected, setSelected] = useState(0);
   const { paused } = useMotionPreference();
@@ -33,31 +145,7 @@ export default function Footer() {
     >
       <div className="invitation-wash" aria-hidden="true" />
       <div className="section-container relative">
-        <header className="invitation-heading mx-auto flex max-w-3xl flex-col items-center text-center">
-          <span className="invitation-kicker">
-            <Sparkles size={14} aria-hidden /> 下一段故事，留一个位置给你
-          </span>
-          <KineticHeading first="好想法，" second="就差你们一起做。" />
-          <p className="mt-6 max-w-[540px] text-base leading-8 text-muted-foreground">
-            带上你的技能，和那个一直想试试的点子。
-            <br className="hidden sm:block" />
-            剩下的一半，也许就在同一场活动里。
-          </p>
-          <div className="invitation-actions mt-6 flex flex-wrap justify-center gap-3">
-            <Button asChild size="xl" className="hero-primary">
-              <a href="#recommendations">
-                遇见我的队友
-                <ArrowRight />
-              </a>
-            </Button>
-            <Button asChild size="xl" variant="secondary">
-              <a href="#profile">
-                先介绍一下我
-                <ArrowUpRight />
-              </a>
-            </Button>
-          </div>
-        </header>
+        <InvitationHeading />
         <div className="invitation-quote" aria-live="polite" aria-atomic="true">
           <BlurCrossfade id={selected} duration={paused ? 0 : 420} blur={6} morph="none">
             <p>
@@ -67,68 +155,18 @@ export default function Footer() {
         </div>
         <div className="invitation-portraits" aria-label="听听示例伙伴的邀请" data-no-page-turn>
           {people.map((person, index) => (
-            <div
+            <InvitationPortrait
               key={person.name}
-              className="invitation-portrait-slot"
-              style={
-                {
-                  "--portrait-delay": `${index * -0.85}s`,
-                  "--portrait-angle": `${[-7, 4, -3, 5, -5, 7][index]}deg`,
-                } as CSSProperties
-              }
-            >
-              <div className="invitation-portrait-float">
-                <TiltCard
-                  className="invitation-tilt"
-                  maxTilt={paused ? 0 : 8}
-                  scale={paused ? 1 : 1.025}
-                  glare={!paused}
-                >
-                  <button
-                    type="button"
-                    className="invitation-person"
-                    aria-label={"听听" + person.name + "的邀请"}
-                    aria-pressed={selected === index}
-                    onPointerEnter={(event) => {
-                      if (event.pointerType === "mouse") setSelected(index);
-                    }}
-                    onFocus={() => setSelected(index)}
-                    onClick={() => setSelected(index)}
-                  >
-                    <Image
-                      src={"/avatars/avatar-" + person.image + ".jpg"}
-                      alt=""
-                      width={160}
-                      height={180}
-                      className="invitation-portrait-image"
-                    />
-                    <span className="invitation-person-caption">
-                      <strong>{person.name}</strong>
-                      <span>{person.role}</span>
-                    </span>
-                    <span className="invitation-person-dot" aria-hidden="true" />
-                  </button>
-                </TiltCard>
-              </div>
-              {index === 2 && (
-                <a href="#profile" className="invitation-your-place">
-                  <Plus size={22} aria-hidden />
-                  <strong>你的位置</strong>
-                  <span>等你来介绍</span>
-                </a>
-              )}
-            </div>
+              index={index}
+              person={person}
+              paused={paused}
+              selected={selected}
+              setSelected={setSelected}
+            />
           ))}
         </div>
         <p className="invitation-hint">悬停或点选，听听他们想做什么 · 均为演示人物</p>
-        <div className="invitation-bottom">
-          <Brand />
-          <p>从相遇，到一起做出来。</p>
-          <a href="#top">
-            再看一遍
-            <ArrowUpRight size={15} />
-          </a>
-        </div>
+        <InvitationBottom />
         <p className="invitation-demo">独立设计预览 · 资料、推荐和互动均为演示</p>
       </div>
     </footer>

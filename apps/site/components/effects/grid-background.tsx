@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { useMotionPreference } from "@jiaoji/web-kit/components/motion-preference";
+import type { CSSProperties, ReactNode } from "react";
+import { useEntrance } from "./use-entrance";
 
 /*
- * Grid Background – a fine line grid behind your content, in a single self-contained file.
+ * Grid Background – a fine line grid behind your content.
  * The grid drifts slowly by one cell per loop and fades out towards the edges through a radial mask.
  * On first view it can be uncovered by a circle that grows from the center.
  * Reduced motion: the grid stays still and appears without the reveal.
@@ -38,6 +38,28 @@ const offsets: Record<GridDirection, [number, number]> = {
   diagonal: [-1, 1],
 };
 
+function revealGrid(element: HTMLDivElement) {
+  element.setAttribute("data-shown", "");
+}
+
+function gridStyle(
+  direction: GridDirection,
+  size: number,
+  speed: number,
+  fade: number,
+  color?: string,
+) {
+  const [dx, dy] = offsets[direction] ?? offsets.diagonal;
+  return {
+    "--ui-gb-size": `${size}px`,
+    "--ui-gb-dx": `${dx * size}px`,
+    "--ui-gb-dy": `${dy * size}px`,
+    "--ui-gb-speed": `${Math.max(speed, 0)}s`,
+    "--ui-gb-fade": `${fade}%`,
+    ...(color ? { "--ui-gb-line": color } : {}),
+  } as CSSProperties;
+}
+
 export function GridBackground({
   children,
   size = 48,
@@ -48,48 +70,12 @@ export function GridBackground({
   fade = 70,
   className,
 }: GridBackgroundProps) {
-  const ref = useRef<HTMLDivElement>(null);
-  const { paused } = useMotionPreference();
-  const [entered, setEntered] = useState(false);
-  const shown = !reveal || entered || paused;
-
-  // Reveal once the grid scrolls into view (right away with reduced motion or without IntersectionObserver)
-  useEffect(() => {
-    if (!reveal) return;
-    const el = ref.current;
-    if (!el) return;
-    if (typeof IntersectionObserver === "undefined") {
-      el.setAttribute("data-shown", "");
-      return;
-    }
-    const io = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((e) => e.isIntersecting)) {
-          setEntered(true);
-          io.disconnect();
-        }
-      },
-      { threshold: 0.2 },
-    );
-    io.observe(el);
-    return () => io.disconnect();
-  }, [reveal, paused]);
-
-  const [dx, dy] = offsets[direction] ?? offsets.diagonal;
-  const style = {
-    "--ui-gb-size": `${size}px`,
-    "--ui-gb-dx": `${dx * size}px`,
-    "--ui-gb-dy": `${dy * size}px`,
-    "--ui-gb-speed": `${Math.max(speed, 0)}s`,
-    "--ui-gb-fade": `${fade}%`,
-    ...(color ? { "--ui-gb-line": color } : {}),
-  } as CSSProperties;
-
+  const { ref, paused, shown } = useEntrance(reveal, 0.2, revealGrid);
   return (
     <div
       ref={ref}
       className={["ui-gb", className].filter(Boolean).join(" ")}
-      style={style}
+      style={gridStyle(direction, size, speed, fade, color)}
       data-reveal={reveal ? "" : undefined}
       data-shown={shown ? "" : undefined}
       data-paused={paused ? "" : undefined}

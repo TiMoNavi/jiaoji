@@ -5,6 +5,17 @@ import { useInView } from "motion/react";
 import { useMotionPreference } from "@jiaoji/web-kit/components/motion-preference";
 import { cn } from "@jiaoji/web-kit/lib/utils";
 
+function moveReflection(element: HTMLDivElement, clientX: number, clientY: number) {
+  const box = element.getBoundingClientRect();
+  element.style.setProperty(
+    "--surface-x",
+    (((clientX - box.left) / box.width) * 100).toFixed(1) + "%",
+  );
+  element.style.setProperty(
+    "--surface-y",
+    (((clientY - box.top) / box.height) * 100).toFixed(1) + "%",
+  );
+}
 /** Surface adaptation of AffectUI EmptyCalendar's tinted lower edge / diffused
  * glow and TiltCard's rAF pointer sampling. Keeps the content plane stationary.
  * Border and reflection are decorative; focus indicators remain independent.
@@ -27,17 +38,7 @@ export function MaterialSurface({
     const element = event.currentTarget;
     const { clientX, clientY } = event;
     cancelAnimationFrame(frame.current);
-    frame.current = requestAnimationFrame(() => {
-      const box = element.getBoundingClientRect();
-      element.style.setProperty(
-        "--surface-x",
-        (((clientX - box.left) / box.width) * 100).toFixed(1) + "%",
-      );
-      element.style.setProperty(
-        "--surface-y",
-        (((clientY - box.top) / box.height) * 100).toFixed(1) + "%",
-      );
-    });
+    frame.current = requestAnimationFrame(() => moveReflection(element, clientX, clientY));
   };
   return (
     <div

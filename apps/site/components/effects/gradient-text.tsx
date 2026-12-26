@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { useMotionPreference } from "@jiaoji/web-kit/components/motion-preference";
+import type { CSSProperties, ReactNode } from "react";
+import { useEntrance } from "./use-entrance";
 
 /*
- * Gradient Text – a text effect, in a single self-contained file.
+ * Gradient Text – a text effect.
  * The letters are a mask over a liquid gradient: a few soft color blobs drift over a two-color base,
  * so the word keeps flowing while the glyphs stay crisp. On first view the color can sweep across
  * the word from left to right before it settles into the flow. Font, size and weight come from the parent.
@@ -23,6 +23,19 @@ export type GradientTextProps = {
   className?: string;
 };
 
+function showText(element: HTMLElement) {
+  element.dataset.state = "in";
+}
+
+function gradientStyle(speed: number, colors?: string[]) {
+  const style = { "--ui-gt-speed": `${speed}s` } as Record<string, string>;
+  if (colors?.length) {
+    const [a, b = a, c = a, d = b] = colors;
+    Object.assign(style, { "--ui-gt-c1": a, "--ui-gt-c2": b, "--ui-gt-c3": c, "--ui-gt-c4": d });
+  }
+  return style as CSSProperties;
+}
+
 export function GradientText({
   children,
   colors,
@@ -31,40 +44,8 @@ export function GradientText({
   as: Tag = "span",
   className,
 }: GradientTextProps) {
-  const ref = useRef<HTMLElement>(null);
-  const { paused } = useMotionPreference();
-  // "idle" – plain text, waiting to be seen; "in" – the color sweeps (or simply is) in
-  const [entered, setEntered] = useState(false);
-  const state = !sweep || entered || paused ? "in" : "idle";
-
-  useEffect(() => {
-    if (!sweep) return;
-    const el = ref.current;
-    if (!el) return;
-    // This fallback changes presentation after hydration without a React render.
-    if (typeof IntersectionObserver === "undefined") {
-      el.dataset.state = "in";
-      return;
-    }
-    const io = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((e) => e.isIntersecting)) {
-          setEntered(true);
-          io.disconnect();
-        }
-      },
-      { threshold: 0.6 },
-    );
-    io.observe(el);
-    return () => io.disconnect();
-  }, [sweep, paused]);
-
-  const style = { "--ui-gt-speed": `${speed}s` } as Record<string, string>;
-  if (colors?.length) {
-    const [a, b = a, c = a, d = b] = colors;
-    Object.assign(style, { "--ui-gt-c1": a, "--ui-gt-c2": b, "--ui-gt-c3": c, "--ui-gt-c4": d });
-  }
-
+  const { ref, paused, shown } = useEntrance(sweep, 0.6, showText);
+  const state = shown ? "in" : "idle";
   return (
     <Tag
       ref={ref as never}
@@ -72,7 +53,7 @@ export function GradientText({
       data-state={state}
       data-paused={paused ? "" : undefined}
       data-sweep={sweep ? "" : undefined}
-      style={style as CSSProperties}
+      style={gradientStyle(speed, colors)}
     >
       {/* React 19 hoists this into <head> once, no matter how many instances render */}
       <style href="ui-gradient-text" precedence="default">
