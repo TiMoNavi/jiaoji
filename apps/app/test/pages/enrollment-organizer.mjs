@@ -1,0 +1,148 @@
+import assert from "node:assert/strict";
+import { origin } from "./backend.mjs";
+import { base, roster, pagePath, overview, sample } from "./enrollment-backend.mjs";
+
+const button = (scope, name) => scope.getByRole("button", { name, exact: true });
+const choice = (scope, name) => scope.getByRole("combobox", { name, exact: true });
+const failed = (scope) => scope.getByRole("alert").filter({ hasText: "示例保存失败" }).waitFor();
+const writes = (fixture, req) => fixture.sent.filter((entry) => entry.req === req);
+
+async function creation({ page, sample: fixture }) {
+  fixture.overview = overview(true, [], []);
+  await page.goto(origin + "/organizer/new/form");
+  const form = page.locator(".ap-form");
+  const policy = choice(form, "报名方式");
+  await policy.waitFor();
+  assert.deepEqual(await policy.locator("option").allTextContents(), [
+    "凭邀请码直接加入",
+    "需要我审批",
+    "仅限名单上的人",
+  ]);
+  await page.getByPlaceholder("例如：智能硬件黑客松").fill("河岸创作夜");
+  await page.getByPlaceholder("这场活动做什么", { exact: false }).fill("和朋友一起画河道图");
+  const times = form.locator('input[type="datetime-local"]');
+  await times.first().fill("2031-01-18T08:00");
+  await times.last().fill("2031-01-18T18:00");
+  await page.getByPlaceholder("例如：杭州 未来科技城").fill("青苇工坊");
+  await policy.selectOption("roster");
+  assert(await button(form, "发布活动").isDisabled());
+  await form.getByText("预览入场", { exact: true }).click();
+  assert.match(await form.innerText(), /超额/);
+  assert.match(await form.innerText(), /已移出/);
+  fixture.fail.add("POST /events");
+  await button(form, "保存草稿").click();
+  await failed(form);
+  assert.equal(await policy.inputValue(), "roster");
+  fixture.fail.clear();
+  await button(form, "保存草稿").click();
+  await page.waitForURL(origin + pagePath);
+  const { join_policy, location, description } = writes(fixture, "POST /events").at(-1).body;
+  assert.deepEqual(
+    [join_policy, location, description],
+    ["roster", "青苇工坊", "和朋友一起画河道图"],
+  );
+  assert.equal(writes(fixture, "POST " + base + "/publish").length, 0);
+}
+
+async function importDraft({ page, sample: fixture }) {
+  const panel = page.locator("#event-roster");
+  await panel.waitFor();
+  assert(await button(page, "发布活动").isDisabled());
+  await panel.locator("input[type=file]").setInputFiles(sample);
+  const form = panel.locator("form");
+  const method = form.getByRole("checkbox", { name: "学号 + 核验码" });
+  await method.check();
+  await form.getByRole("checkbox", { name: "手机号" }).uncheck();
+  assert(await button(form, "导入").isDisabled());
+  assert(await choice(form, "核验通过后").isDisabled());
+  await form.getByRole("checkbox", { name: /我已告知/ }).check();
+  const submit = "POST " + roster + "/import";
+  fixture.fail.add(submit);
+  await button(form, "导入").click();
+  await failed(panel);
+  assert(await method.isChecked());
+  fixture.fail.clear();
+  await button(form, "导入").click();
+  await panel.getByText("新增 1 人", { exact: false }).waitFor();
+  const { methods, informed, admits } = writes(fixture, submit).at(-1).body;
+  assert.deepEqual(
+    { methods, informed, admits },
+    { methods: ["student_code"], informed: true, admits: true },
+  );
+  assert.equal(await button(panel, "生成核验码").count(), 0);
+  await button(page, "发布活动").click();
+  await button(panel, "生成核验码").waitFor();
+  assert.equal(writes(fixture, "POST " + base + "/publish").length, 1);
+}
+
+async function settings({ page, sample: fixture }) {
+  const panel = page.locator("#event-registration");
+  const select = choice(panel, "谁能进场");
+  const only = select.locator('option[value="roster"]');
+  fixture.event = { ...fixture.event, join_policy: "approval", pending_count: 2 };
+  await page.goto(origin + pagePath);
+  await panel.getByText(/先处理.*待审批/).waitFor();
+  assert(await only.isDisabled());
+  assert.match(await panel.innerText(), /暂停普通报名/);
+  assert.match(await panel.innerText(), /超额/);
+  fixture.event.pending_count = 0;
+  await page.reload();
+  fixture.fail.add("PATCH " + base);
+  await select.selectOption("roster");
+  await failed(panel);
+  assert.equal(await select.inputValue(), "approval");
+  fixture.fail.clear();
+  await select.selectOption("roster");
+  await page
+    .locator(".ap-stats")
+    .getByText(/仅限名单/)
+    .waitFor();
+  assert.equal(await select.inputValue(), "roster");
+  await page.getByText("编辑活动信息", { exact: true }).click();
+  assert.equal(await choice(page, "报名方式").inputValue(), "roster");
+  const mode = choice(page.locator("#event-roster"), "核验通过后");
+  assert(await mode.isDisabled());
+  assert(await button(page, "删除名单").isDisabled());
+  await select.selectOption("open");
+  await page.locator(".ap-stats").getByText("凭邀请码直接加入").waitFor();
+}
+
+async function purpose({ page, sample: fixture }) {
+  const panel = page.locator("#event-roster");
+  const mode = choice(panel, "核验通过后");
+  const patch = "PATCH " + roster;
+  fixture.fail.add(patch);
+  await mode.selectOption("prefill");
+  await failed(panel);
+  assert.equal(await mode.inputValue(), "admit");
+  fixture.fail.clear();
+  await mode.selectOption("prefill");
+  await panel.getByText(/不.*授予.*职责/).waitFor();
+  assert.equal(await mode.inputValue(), "prefill");
+  assert.deepEqual(writes(fixture, patch).at(-1).body, { admits: false });
+  for (const name of ["报名方式", "谁能进场"]) {
+    assert(await choice(page, name).locator('option[value="roster"]').isDisabled());
+  }
+  await mode.selectOption("admit");
+  await panel.getByText(/超额/).waitFor();
+  assert.deepEqual(writes(fixture, patch).at(-1).body, { admits: true });
+}
+
+async function restrictions({ page, sample: fixture }) {
+  const form = page.locator(".ap-form");
+  fixture.event = { ...fixture.event, status: "draft", code: null, join_policy: "roster" };
+  fixture.overview = overview(true, undefined, []);
+  await page.goto(origin + pagePath);
+  await form.getByText(/先导入有效名单/).waitFor();
+  assert(await button(page, "发布活动").isDisabled());
+  fixture.overview = overview();
+  fixture.event.is_owner = false;
+  await page.reload();
+  await form.getByText(/需要创建者本人确认/).waitFor();
+  assert(await button(page, "发布活动").isDisabled());
+  await button(page, "保存草稿").click();
+  await form.getByText("已保存", { exact: true }).waitFor();
+  assert.equal(writes(fixture, "POST " + base + "/publish").length, 1);
+}
+
+export const organizers = [creation, importDraft, settings, purpose, restrictions];

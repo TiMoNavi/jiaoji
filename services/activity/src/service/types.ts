@@ -15,7 +15,11 @@ export type Row = typeof activities.$inferSelect;
 
 export type Viewer = ModuleContext<unknown, unknown>["actor"];
 
-export type Snapshot = { actor: Viewer; rows: Row[]; members: Map<string, EventRole> };
+export type Snapshot = {
+  actor: Viewer;
+  rows: Row[];
+  members: { roles: Map<string, EventRole>; admissions: Map<string, string> };
+};
 
 /** 附件的字节和记录归 file 服务 */
 export type ActivityFiles = InternalApi<typeof FILE_INTERNAL>;

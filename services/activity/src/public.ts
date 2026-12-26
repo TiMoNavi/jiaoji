@@ -1,6 +1,8 @@
 /** activity 对其他服务开放的接口和清理动作。其他服务不直接查它的表。 */
 import type { Db } from "@jiaoji/db";
 import type { ACTIVITY_INTERNAL, InternalApi } from "@jiaoji/schema";
+import { copyConfiguration } from "./copy/service";
+import { createActivityPresets } from "./presets/service";
 import { createActivityReader } from "./read";
 import type { ActivitySignups, createActivityService } from "./service";
 
@@ -10,11 +12,13 @@ export { eraseActivityData, removeEventActivities } from "./service";
 
 export function createActivityApi(
   db: Db,
-  signups: Pick<ActivitySignups, "roster">,
+  signups: ActivitySignups,
   report: (userId: string, eventId: string) => ReturnType<ActivityReport>,
 ): InternalApi<typeof ACTIVITY_INTERNAL> {
   const reader = createActivityReader(db, signups);
   return {
+    ...createActivityPresets(db, signups),
+    copyConfiguration: (input) => copyConfiguration(db, signups, input),
     report: ({ event_id, user_id }) => report(user_id, event_id),
     pool: async ({ event_id, scope }) => ({ ids: await reader.pool(event_id, scope) }),
     projects: async ({ event_id }) => ({

@@ -1,9 +1,17 @@
 "use client";
 
 /** 主办方的名单：传表、对列、选核验方式、发核验码、确认申请（18 第 2 节）。 */
-import type { RosterField, RosterMethod, RosterOverview } from "@jiaoji/schema";
+import type { OwnedEvent, RosterField, RosterMethod, RosterOverview } from "@jiaoji/schema";
 import { api } from "@jiaoji/api-client";
-import { METHOD_NAMES, previewFile, importDraft, issueCredentials, useRoster } from "./roster-data";
+import { useState } from "react";
+import { directNotice, prefillNotice } from "./enrollment-rules";
+import {
+  METHOD_NAMES,
+  previewFile,
+  importDraft,
+  issueCredentials,
+  configureRoster,
+} from "./roster-data";
 import type { Draft, RosterState } from "./roster-data";
 export { METHOD_NAMES };
 const FIELDS: [RosterField, string][] = [
@@ -100,18 +108,53 @@ function VerificationMethods({ roster }: { roster: RosterState }) {
   );
 }
 
-function ImportForm({ roster, draft }: DraftProps) {
+type PurposeProps = {
+  only: boolean;
+  admits: boolean;
+  busy: boolean;
+  change: (admits: boolean) => void;
+};
+
+function RosterPurpose({ only, admits, busy, change }: PurposeProps) {
+  return (
+    <div className="ap-field">
+      <label className="ap-field-row">
+        核验通过后
+        <select
+          className="ap-select"
+          value={admits ? "admit" : "prefill"}
+          disabled={busy || (only && admits)}
+          onChange={(event) => change(event.target.value === "admit")}
+        >
+          <option value="admit">直接入场</option>
+          <option value="prefill" disabled={only}>
+            只填资料
+          </option>
+        </select>
+      </label>
+      <p className="act-hint">{admits ? directNotice : prefillNotice}</p>
+      {only && (
+        <p className="act-hint">仅限名单时必须直接入场。要改为只填资料，请先修改报名方式。</p>
+      )}
+    </div>
+  );
+}
+
+function ImportForm({ roster, draft, only }: DraftProps & { only: boolean }) {
+  const [direct, setDirect] = useState(roster.overview?.admits ?? true);
+  const admits = only || direct;
   const { informed, setInformed, busy, methods, setDraft } = roster;
   return (
     <form
       className="act-add act-stack"
       onSubmit={(event) => {
         event.preventDefault();
-        void importDraft(roster, draft);
+        void importDraft(roster, draft, admits);
       }}
     >
       <ColumnMapping roster={roster} draft={draft} />
       <VerificationMethods roster={roster} />
+      <RosterPurpose only={only} admits={admits} busy={busy} change={setDirect} />
       <label>
         <input
           type="checkbox"
@@ -130,9 +173,12 @@ function ImportForm({ roster, draft }: DraftProps) {
   );
 }
 
-type CredentialsProps = { roster: RosterState; code: string; overview: RosterOverview };
+type CredentialsProps = { roster: RosterState; code: string | null; overview: RosterOverview };
 function Credentials({ roster, code, overview }: CredentialsProps) {
   const { busy } = roster;
+  if (!overview.methods.some((method) => method === "student_code" || method === "link"))
+    return null;
+  if (!code) return <p className="act-hint">发布后可生成核验码或个人链接。</p>;
   return (
     <div className="act-row">
       {overview.methods.includes("student_code") && (
@@ -160,15 +206,25 @@ function Credentials({ roster, code, overview }: CredentialsProps) {
 }
 
 type EntryProps = { entry: RosterOverview["entries"][number]; roster: RosterState };
+function reviewEntry({ base, run }: RosterState, id: string, decision: "approve" | "reject") {
+  return run(() =>
+    api(`${base}/entries/${id}/${decision}`, "POST", undefined, AbortSignal.timeout(15000)),
+  );
+}
+
 function RosterEntry({ entry, roster }: EntryProps) {
-  const { base, busy, run } = roster;
+  const { busy } = roster;
   return (
     <p className="act-hint">
       <b>{entry.name}</b>{" "}
       {[
         entry.student_id,
         entry.phone_tail && `尾号 ${entry.phone_tail}`,
-        ...entry.duties.map((duty) => DUTY_NAMES[duty] ?? duty),
+        ...entry.duties.map((duty) =>
+          roster.overview?.admits
+            ? (DUTY_NAMES[duty] ?? duty)
+            : `名单标记“${DUTY_NAMES[duty] ?? duty}”`,
+        ),
         entry.status === "claimed"
           ? `已认领：${entry.claimant}`
           : entry.status === "awaiting"
@@ -184,7 +240,7 @@ function RosterEntry({ entry, roster }: EntryProps) {
             type="button"
             className="ap-link"
             disabled={busy}
-            onClick={() => void run(() => api(`${base}/entries/${entry.id}/${decision}`, "POST"))}
+            onClick={() => void reviewEntry(roster, entry.id, decision)}
           >
             {decision === "approve" ? "是本人" : "不是"}
           </button>
@@ -211,10 +267,18 @@ function RosterMessages({ message, issues, error }: RosterState) {
   );
 }
 
-function ExistingRoster({ roster, overview, code }: CredentialsProps) {
+function ExistingRoster({ roster, overview, code, only }: CredentialsProps & { only: boolean }) {
   const { busy, run, base } = roster;
   return (
     <>
+      {!roster.draft && (
+        <RosterPurpose
+          only={only}
+          busy={busy}
+          admits={overview.admits}
+          change={(admits) => void configureRoster(roster, { admits })}
+        />
+      )}
       <Credentials roster={roster} code={code} overview={overview} />
       {overview.entries.map((entry) => (
         <RosterEntry key={entry.id} roster={roster} entry={entry} />
@@ -222,10 +286,10 @@ function ExistingRoster({ roster, overview, code }: CredentialsProps) {
       <button
         type="button"
         className="ap-link"
-        disabled={busy}
+        disabled={busy || (only && !!code)}
         onClick={() => {
           if (window.confirm("删掉整份名单？已经入场的人不受影响。")) {
-            void run(() => api(base, "DELETE"));
+            void run(() => api(base, "DELETE", undefined, AbortSignal.timeout(15000)));
           }
         }}
       >
@@ -235,9 +299,9 @@ function ExistingRoster({ roster, overview, code }: CredentialsProps) {
   );
 }
 
-export function RosterManager({ eventId, code }: { eventId: string; code: string }) {
-  const roster = useRoster(eventId);
+export function RosterManager({ event, roster }: { event: OwnedEvent; roster: RosterState }) {
   const { overview, draft } = roster;
+  const only = event.join_policy === "roster";
   return (
     <section className="act-card" id="event-roster">
       <header>
@@ -249,15 +313,17 @@ export function RosterManager({ eventId, code }: { eventId: string; code: string
           </span>
         )}
       </header>
-      <p className="act-hint">
-        上传 Excel 或
-        CSV。名单上的人凭邀请码加下面选的方式核验，直接入场并带出资料，不受名额和报名截止限制。
-      </p>
-      <RosterFile roster={roster} />
-      {draft && <ImportForm roster={roster} draft={draft} />}
+      <p className="act-hint">上传 Excel 或 CSV，核对列名和用途后再导入。</p>
+      {overview && <RosterFile roster={roster} />}
+      {!overview && roster.error && (
+        <button type="button" className="ev-ghost" onClick={() => void roster.retry()}>
+          重试读取名单
+        </button>
+      )}
+      {draft && <ImportForm roster={roster} draft={draft} only={only} />}
       <RosterMessages {...roster} />
       {overview && overview.total > 0 && (
-        <ExistingRoster roster={roster} overview={overview} code={code} />
+        <ExistingRoster roster={roster} overview={overview} code={event.code} only={only} />
       )}
     </section>
   );

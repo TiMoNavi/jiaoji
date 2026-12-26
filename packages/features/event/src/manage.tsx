@@ -4,6 +4,8 @@ import { useCallback, useEffect, useState } from "react";
 import type { ComponentType } from "react";
 import { ReportPanel } from "./report-panel";
 import { RosterManager } from "./roster-manage";
+import { useRoster, type RosterState } from "./roster-data";
+import { policyHints } from "./enrollment-rules";
 import { api, ApiFailure, errorText } from "@jiaoji/api-client";
 import { EventForm } from "./event-form";
 import { describeTime } from "@jiaoji/web-kit/event/format";
@@ -150,7 +152,7 @@ function EventStatistics({ event }: { event: OwnedEvent }) {
       <div data-alert={event.pending_count > 0 || undefined}>
         <small>待审批</small>
         <b>{event.pending_count}</b>
-        <span>{event.join_policy === "approval" ? "报名需要你通过" : "凭邀请码直接加入"}</span>
+        <span>{policyHints[event.join_policy]}</span>
       </div>
       <div>
         <small>邀请码</small>
@@ -183,19 +185,20 @@ function PublishedDashboard({
   load,
   setEvent,
   code,
-}: DashboardProps & { code: string }) {
+  roster,
+}: DashboardProps & { code: string; roster: RosterState }) {
   return (
     <div className="ap-dash-grid">
       <div className="act-list">
         <ActivityManager eventId={event.id} />
         <Members event={event} onChange={load} />
-        <RosterManager eventId={event.id} code={code} />
+        <RosterManager event={event} roster={roster} />
         <ReportPanel eventId={event.id} version={`${event.member_count}-${event.pending_count}`} />
       </div>
       <aside className="ap-dash-side">
         <SettingsNav />
         <SharePanel event={event} code={code} onChange={setEvent} />
-        <Registration event={event} onChange={setEvent} />
+        <Registration event={event} onChange={setEvent} roster={roster} />
         <Sections event={event} onChange={setEvent} />
         <Announcement event={event} onChange={setEvent} />
         <Visibility event={event} onChange={setEvent} />
@@ -206,15 +209,19 @@ function PublishedDashboard({
 
 function Dashboard(props: DashboardProps) {
   const { event, setEvent } = props;
+  const roster = useRoster(event.id);
   const published = event.status === "published";
   return (
     <div className="ap-dash">
       <EventHeading event={event} />
       {published && <EventStatistics event={event} />}
       {published && event.code ? (
-        <PublishedDashboard {...props} code={event.code} />
+        <PublishedDashboard {...props} code={event.code} roster={roster} />
       ) : (
-        <p className="ap-dash-note">填好必填项、发布之后，这里会出现邀请码、成员和报名情况。</p>
+        <>
+          <p className="ap-dash-note">先导入名单或继续编辑。发布后会出现邀请码、成员和报名情况。</p>
+          <RosterManager event={event} roster={roster} />
+        </>
       )}
 
       <MoreActions event={event} onChange={setEvent} />
@@ -224,7 +231,7 @@ function Dashboard(props: DashboardProps) {
           <b>编辑活动信息</b>
           <span>名称、简介、时间地点、报名方式和更多栏目</span>
         </summary>
-        <EventForm event={event} onSaved={setEvent} />
+        <EventForm event={event} onSaved={setEvent} roster={roster} />
       </details>
     </div>
   );
@@ -251,6 +258,12 @@ export function ManageEvent({ id, ActivityManager }: ManagerProps) {
       </p>
     );
   return (
-    <Dashboard event={event} setEvent={setEvent} load={load} ActivityManager={ActivityManager} />
+    <Dashboard
+      key={event.id}
+      event={event}
+      setEvent={setEvent}
+      load={load}
+      ActivityManager={ActivityManager}
+    />
   );
 }
