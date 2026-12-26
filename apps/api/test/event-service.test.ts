@@ -7,7 +7,8 @@ import { users } from "@jiaoji/identity/db";
 import { type Db } from "@jiaoji/db";
 import { EVENT_ROLE, SIGNUP_ROLE, roleStatements } from "@jiaoji/db/roles";
 import { createTestDb } from "@jiaoji/db/testing";
-import { IDENTITY_INTERNAL, SIGNUP_INTERNAL, TOOL_INTERNAL } from "@jiaoji/schema";
+import { createRosterApi } from "@jiaoji/roster/public";
+import { IDENTITY_INTERNAL, ROSTER_INTERNAL, SIGNUP_INTERNAL, TOOL_INTERNAL } from "@jiaoji/schema";
 import { internalClient, internalHandler } from "@jiaoji/service-kit";
 import { Hono } from "hono";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -43,14 +44,25 @@ async function prepareServices() {
 
   connectServices();
 }
-function connectServices() {
+function servicePeers() {
   const peers = new Hono();
+  const rosters = internalHandler(
+    ROSTER_INTERNAL,
+    createRosterApi(core.db as unknown as Db),
+    token,
+  );
+  peers.post("/internal/roster/:method", (c) => rosters(c.req.param("method"), c.req.raw));
   const identity = internalHandler(
     IDENTITY_INTERNAL,
     createIdentityApi(core.db as unknown as Db, async (request) => request.headers.get("Cookie")),
     token,
   );
   peers.post("/internal/identity/:method", (c) => identity(c.req.param("method"), c.req.raw));
+  return peers;
+}
+
+function connectServices() {
+  const peers = servicePeers();
   // 两个服务互相调用：按主机名把请求送到对应的那个
   const network = (async (input, init) => {
     const { hostname } = new URL(String(input));
@@ -77,6 +89,7 @@ function connectServices() {
     ...common,
     db: signupDb.db as unknown as Db,
     eventUrl: "http://event",
+    rosterUrl: "http://roster",
   });
 }
 

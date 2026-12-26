@@ -23,7 +23,7 @@ function useClaimRequest() {
       setBusy(false);
     }
   }
-  return { busy, error, run };
+  return { busy, error, run, clearError: () => setError("") };
 }
 
 function useClaimForm(event: PublicEvent) {
@@ -76,24 +76,35 @@ function claimEntry(event: PublicEvent, form: ClaimForm) {
   });
 }
 
+function MethodPicker({ form }: { form: ClaimForm }) {
+  const { method, methods, setMethod, setResult, clearError } = form;
+  if (methods.length < 2) return null;
+  return (
+    <select
+      aria-label="核验方式"
+      disabled={form.busy}
+      value={method}
+      onChange={(e) => {
+        setResult(null);
+        clearError();
+        setMethod(e.target.value as RosterMethod);
+      }}
+    >
+      {methods.map((item) => (
+        <option key={item} value={item}>
+          {METHOD_NAMES[item].replace("（要你逐个确认）", "")}
+        </option>
+      ))}
+    </select>
+  );
+}
+
 function MethodFields({ form }: { form: ClaimForm }) {
-  const { method, methods, setMethod, studentId, setStudentId, secret, setSecret } = form;
+  const { method, studentId, setStudentId, secret, setSecret } = form;
   const needsStudent = method === "student" || method === "student_code";
   return (
     <>
-      {methods.length > 1 && (
-        <select
-          aria-label="核验方式"
-          value={method}
-          onChange={(e) => setMethod(e.target.value as RosterMethod)}
-        >
-          {methods.map((item) => (
-            <option key={item} value={item}>
-              {METHOD_NAMES[item].replace("（要你逐个确认）", "")}
-            </option>
-          ))}
-        </select>
-      )}
+      <MethodPicker form={form} />
       {(method === "phone" || method === "email") && (
         <p>用你登录时验证过的{method === "phone" ? "手机号" : "邮箱"}核对。</p>
       )}
@@ -101,6 +112,7 @@ function MethodFields({ form }: { form: ClaimForm }) {
         <input
           required
           placeholder="学号"
+          disabled={form.busy}
           value={studentId}
           onChange={(e) => setStudentId(e.target.value)}
         />
@@ -109,12 +121,21 @@ function MethodFields({ form }: { form: ClaimForm }) {
         <input
           required
           placeholder="核验码"
+          disabled={form.busy}
           value={secret}
           onChange={(e) => setSecret(e.target.value)}
         />
       )}
     </>
   );
+}
+
+function mismatchHint(method: RosterMethod) {
+  if (method === "link") return "请重新打开主办方发给你的个人链接，或联系主办方。";
+  if (method === "phone" || method === "email") {
+    return `请核实登录时验证的${METHOD_NAMES[method]}是否与报名时一致，或联系主办方。`;
+  }
+  return "请检查学号和核验码，或联系主办方。";
 }
 
 function renderVerification(event: PublicEvent, form: ClaimForm) {
@@ -136,7 +157,7 @@ function renderVerification(event: PublicEvent, form: ClaimForm) {
       <MethodFields form={form} />
       {result?.state === "not_found" && (
         <p role="alert" className="ev-error">
-          没有核对上。检查一下填的内容，或者问主办方。
+          没有核对上。{mismatchHint(form.method)}
         </p>
       )}
       <button type="submit" className="ev-primary" disabled={busy}>
@@ -195,19 +216,33 @@ function renderPrefill(form: ClaimForm, prefill: RosterPrefill, status: string) 
   );
 }
 
-function ClaimSteps({ event, form }: { event: PublicEvent; form: ClaimForm }) {
-  const { result, prefill, saved } = form;
-  if (!result || result.state === "not_found") return renderVerification(event, form);
-  if (result.state === "awaiting") {
-    return (
+function AwaitingReview({ form }: { form: ClaimForm }) {
+  return (
+    <>
       <p>
         申请已提交，等待主办方核对。
         {form.admits
           ? "通过后请刷新查看入场状态。"
           : "通过后请再打开这里确认资料，入场仍需另外报名。"}
       </p>
-    );
+      {form.result?.reference && (
+        <p>
+          核对号 <b>{form.result.reference}</b>。仅供本人与主办方当面核对，不能当作入场凭据。
+        </p>
+      )}
+    </>
+  );
+}
+
+function ClaimSteps({ event, form }: { event: PublicEvent; form: ClaimForm }) {
+  const { result, prefill, saved } = form;
+  if (
+    result?.state === "awaiting" ||
+    (form.method === "student" && result?.state === "not_found")
+  ) {
+    return <AwaitingReview form={form} />;
   }
+  if (!result || result.state === "not_found") return renderVerification(event, form);
   const status = claimStatus(event, result.admitted);
   if (saved || !prefill)
     return (
@@ -232,7 +267,7 @@ function ClaimDialog({ event, form }: ClaimProps) {
       }}
       onClose={() => {
         if (result?.admitted) refreshInvitation(event.code);
-        if (result?.state === "awaiting") form.setResult(null);
+        if (result && result.state !== "claimed") form.setResult(null);
       }}
     >
       <h3 id="roster-title">名单核验</h3>

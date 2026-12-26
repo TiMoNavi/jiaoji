@@ -18,4 +18,7 @@ export type SignupEvents = Pick<
 
 export type SignupPublications = Pick<InternalApi<typeof PROFILE_INTERNAL>, "publishedUserIds">;
 
-export type SignupRosters = Pick<InternalApi<typeof ROSTER_INTERNAL>, "registrationComplete">;
+export type SignupRosters = Pick<
+  InternalApi<typeof ROSTER_INTERNAL>,
+  "beginRegistration" | "finishRegistration"
+>;

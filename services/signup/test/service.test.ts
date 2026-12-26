@@ -9,9 +9,10 @@ it("邀请码失效时不查询其他成员的资料，也不新增报名", asyn
     const beginJoin = vi.fn(async () => ({ event: null, token: "no-event" }));
     const publishedUserIds = vi.fn(async () => ({ ids: [], public_ids: [] }));
     const cards = vi.fn(async () => new Map());
+    const beginRegistration = vi.fn();
     const service = createSignupService(database.db as unknown as Db, {
       events: { gates: vi.fn(), beginJoin, finishJoin: async () => ({}) },
-      rosters: { registrationComplete: async () => ({ complete: true }) },
+      rosters: { beginRegistration, finishRegistration: vi.fn() },
       publications: { publishedUserIds },
       cards,
     });
@@ -19,6 +20,7 @@ it("邀请码失效时不查询其他成员的资料，也不新增报名", asyn
     expect(beginJoin).toHaveBeenCalledWith({ invite_code: "expired" });
     expect(publishedUserIds).not.toHaveBeenCalled();
     expect(cards).not.toHaveBeenCalled();
+    expect(beginRegistration).not.toHaveBeenCalled();
   } finally {
     await database.pg.close();
   }
