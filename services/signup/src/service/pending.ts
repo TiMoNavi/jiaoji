@@ -1,10 +1,10 @@
-import type { Db } from "@jiaoji/db";
-import type { EventGate } from "@jiaoji/schema";
-import { and, eq } from "drizzle-orm";
+import { outbox, type Db } from "@jiaoji/db";
+import { outboxMessage, type EventGate } from "@jiaoji/schema";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { eventMembers } from "../db";
-import { announce, ended, gate, lockEvent } from "./access";
+import { ended, gate, lockEvent } from "./access";
 import { activeCount, applicationOrder } from "./members";
-import { applicationVersion, registrationComplete } from "./registration";
+import { applicationVersion, reviewed } from "./registration";
 import type { SignupRuntime } from "./runtime";
 import type { Transaction } from "./types";
 
@@ -24,25 +24,6 @@ async function freeSeats(source: Db | Transaction, event: EventGate) {
   return Math.max(0, event.capacity - (await activeCount(source, event.id)));
 }
 
-async function eligibleApplications(runtime: SignupRuntime, event: EventGate) {
-  const eligible = new Map<string, string>();
-  const free = await freeSeats(runtime.db, event);
-  if (!free) return eligible;
-  const applicants = await waiting(runtime.db, event.id);
-  // 大场次分组核对，只取是否答完。缺答者留在原位置，不消耗名额。
-  const batchSize = 8;
-  for (let i = 0; i < applicants.length && eligible.size < free; i += batchSize) {
-    const batch = applicants.slice(i, i + batchSize);
-    const results = await Promise.all(
-      batch.map(({ userId }) => registrationComplete(runtime, event.id, userId)),
-    );
-    batch.forEach(({ userId, version }, index) => {
-      if (results[index]) eligible.set(userId, version);
-    });
-  }
-  return eligible;
-}
-
 async function openEvent(runtime: SignupRuntime, eventId: string) {
   const event = await gate(runtime, eventId);
   if (
@@ -55,30 +36,60 @@ async function openEvent(runtime: SignupRuntime, eventId: string) {
   return event;
 }
 
-/** 报名改为直接加入时，在活动锁内重新核对待审顺序和名额，仅放行通过核验的原申请。 */
+async function admitBatch(tx: Transaction, eventId: string, userIds: string[], now: Date) {
+  if (!userIds.length) return;
+  const rows = await tx
+    .update(eventMembers)
+    .set({ state: "active", joinedAt: now, duties: [], admissionId: sql`gen_random_uuid()` })
+    .where(
+      and(
+        eq(eventMembers.eventId, eventId),
+        eq(eventMembers.state, "pending"),
+        inArray(eventMembers.userId, userIds),
+      ),
+    )
+    .returning({ userId: eventMembers.userId });
+  if (rows.length)
+    await tx.insert(outbox).values(
+      rows.map(({ userId }) =>
+        outboxMessage("event.member.changed", eventId, {
+          event_id: eventId,
+          user_id: userId,
+          state: "active",
+        }),
+      ),
+    );
+}
+
+/** 只放行仍然是同一次申请的人。名额、顺序、题版和活动均须在执行时依然有效。 */
 export async function admitPending(runtime: SignupRuntime, eventId: string) {
   const { clock, db } = runtime;
   const initial = await openEvent(runtime, eventId);
-  if (!initial) return;
-  const eligible = await eligibleApplications(runtime, initial);
-  if (!eligible.size) return;
-  // 分组核验耗时较长，期间可能切回审批、修改名额或提前结束。
-  const event = await openEvent(runtime, eventId);
-  if (!event) return;
-  await db.transaction(async (tx) => {
-    await lockEvent(tx, event.id);
-    const now = clock();
-    if (ended(event, now)) return;
-    const free = await freeSeats(tx, event);
-    const ready = (await waiting(tx, event.id)).filter(
-      ({ userId, version }) => eligible.get(userId) === version,
-    );
-    for (const { userId } of ready.slice(0, free)) {
-      await tx
-        .update(eventMembers)
-        .set({ state: "active", joinedAt: now, duties: [] })
-        .where(and(eq(eventMembers.eventId, event.id), eq(eventMembers.userId, userId)));
-      await announce(tx, event.id, userId, "active");
-    }
+  if (!initial || !(await freeSeats(db, initial))) return;
+  const applicants = await waiting(db, initial.id);
+  if (!applicants.length) return;
+  const users = applicants.map(({ userId }) => userId);
+  const versions = new Map(applicants.map(({ userId, version }) => [userId, version]));
+  return reviewed(runtime, eventId, users, async ({ eligible, guard }) => {
+    if (!eligible.size) return;
+    const event = await openEvent(runtime, eventId);
+    if (!event) return;
+    await db.transaction(async (tx) => {
+      await lockEvent(tx, event.id);
+      guard();
+      const now = clock();
+      if (ended(event, now)) return;
+      const free = await freeSeats(tx, event);
+      const ready = (await waiting(tx, event.id)).filter(
+        ({ userId, version }) => eligible.has(userId) && versions.get(userId) === version,
+      );
+      await admitBatch(
+        tx,
+        event.id,
+        ready.slice(0, free).map((row) => row.userId),
+        now,
+      );
+      guard();
+    });
   });
 }

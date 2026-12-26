@@ -39,7 +39,7 @@ async function admissions(status = "published", id: string = randomUUID()) {
       beginJoin: async () => ({ event: gate, token: randomUUID() }),
       finishJoin: async () => ({}),
     },
-    rosters: { registrationComplete: async () => ({ complete: true }) },
+    rosters: formNotRequired,
     publications: { publishedUserIds: async () => ({ ids: [], public_ids: [] }) },
     cards: async (ids) =>
       new Map(
@@ -161,3 +161,11 @@ it("直通和批量放行都不会复用上次已退出的入场编号", async (
   expect(third).toBeDefined();
   expect(new Set([first, second, third]).size).toBe(3);
 });
+
+const formNotRequired = {
+  beginRegistration: async ({ user_ids }: { user_ids: string[] }) => ({
+    token: randomUUID(),
+    eligible: user_ids,
+  }),
+  finishRegistration: async () => ({}),
+};

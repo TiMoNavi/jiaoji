@@ -46,7 +46,7 @@ function signupDeps(
   publications: SignupDeps["publications"] = publicationsOf(db),
   cards: SignupDeps["cards"] = localCards(db),
 ): SignupDeps {
-  return { clock, events: gatesOf(db, clock), publications, cards };
+  return { clock, events: gatesOf(db, clock), publications, cards, rosters: createRosterApi(db) };
 }
 
 export function createSignupApi(db: Db, clock?: () => Date) {
@@ -55,6 +55,13 @@ export function createSignupApi(db: Db, clock?: () => Date) {
 
 /** 给别的模块用的报名接口 */
 export const localSignups = createSignupApi;
+
+function localRosters(db: Db, clock?: ServiceArgs[1]) {
+  return createRosterApi(db, {
+    events: { brief: (input) => createEventApi(db).brief(input) },
+    signups: { membership: (input) => localSignups(db, clock).membership(input) },
+  });
+}
 
 function eventActivities(db: Db, clock?: ServiceArgs[1]): NonNullable<ServiceArgs[7]> {
   const boards = () => createActivityApi(db, localSignups(db, clock));
@@ -80,7 +87,7 @@ export function createEventService(
     conversations,
     signups ?? localSignups(db, clock),
     cards,
-    createRosterApi(db),
+    localRosters(db, clock),
     eventActivities(db, clock),
   );
 }
@@ -116,7 +123,7 @@ export function createEventModule(
   const event = createModule(db, authenticate, origin, {
     ...rest,
     conversations: options.conversations ?? createConversations(db),
-    rosters: options.rosters ?? createRosterApi(db),
+    rosters: options.rosters ?? localRosters(db, options.clock),
     activities: options.activities ?? eventActivities(db, options.clock),
     signups: options.signups ?? createSignupHandlers(signup.service),
     cards,
