@@ -116,8 +116,12 @@ export async function roster(runtime: SignupRuntime, eventId: string) {
   const { db } = runtime;
 
   const rows = await db
-    .select({ id: eventMembers.userId, role: eventMembers.role })
+    .select({
+      id: eventMembers.userId,
+      role: eventMembers.role,
+      admission_id: eventMembers.admissionId,
+    })
     .from(eventMembers)
     .where(and(eq(eventMembers.eventId, eventId), eq(eventMembers.state, "active")));
-  return rows.map((row) => ({ id: row.id, role: row.role as EventRole }));
+  return rows.map((row) => ({ ...row, role: row.role as EventRole }));
 }
