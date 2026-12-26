@@ -7,7 +7,8 @@ import { sha256 } from "../files";
 import type { MaterialOwner } from "./types";
 import { rowFor } from "./account";
 import { AppError } from "@jiaoji/server";
-import { z } from "zod";
+import type { PhotoPurpose } from "@jiaoji/schema";
+import { readPhotoVariant } from "./photo-image";
 
 async function textChunks(runtime: MaterialRuntime, id: string, from: number, to: number) {
   const { db } = runtime;
@@ -167,36 +168,29 @@ export async function describe(runtime: MaterialRuntime, owner: MaterialOwner, i
   };
 }
 
-export async function avatarImage(runtime: MaterialRuntime, owner: MaterialOwner, id: string) {
-  const { db, storage } = runtime;
-
-  const row = await rowFor(runtime, owner, id, true);
+export async function avatarImage(
+  runtime: MaterialRuntime,
+  owner: MaterialOwner,
+  id: string,
+  purpose?: PhotoPurpose,
+) {
+  // 本人明确选择图片不要求授权 AI 使用这张图；访谈工具仍要单独有 build 权限。
+  const row = await rowFor(runtime, owner, id, purpose === undefined);
   if (row.kind !== "photo" || row.status !== "ready")
-    throw new AppError("conflict", "这张照片尚未就绪");
-  const [image] = await db.select().from(media).where(eq(media.materialId, id));
+    throw new AppError("conflict", "照片尚未处理完成，请稍后重试或换一张照片");
+  const [image] = await runtime.db.select().from(media).where(eq(media.materialId, row.id));
   if (!image) throw new AppError("not_found", "未找到照片");
   if (image.moderation === "reject")
-    throw new AppError("forbidden", "这张照片未通过内容检查，不能用作头像");
-  const variants = z
-    .object({
-      variants: z.array(z.object({ width: z.number().int().positive(), key: z.string() })),
-    })
-    .parse(image.variants)
-    .variants.toSorted((a, b) => a.width - b.width);
-  for (const variant of variants) {
-    if (!variant.key.startsWith(`media/${id}/`)) throw new AppError("not_found", "未找到照片");
-    try {
-      const bytes = await storage.read(variant.key, 256 * 1024);
-      return {
-        bytes,
-        contentType: "image/webp" as const,
-        filename: row.title,
-        description: image.alt || image.caption || undefined,
-        face_count: image.faceCount ?? 0,
-      };
-    } catch (error) {
-      if (!(error instanceof AppError) || error.code !== "payload_too_large") throw error;
-    }
-  }
-  throw new AppError("payload_too_large", "照片处理后的头像仍超过 256KB");
+    throw new AppError("forbidden", "这张照片未通过内容检查，请换一张照片");
+  if (purpose && image.moderation !== "pass")
+    throw new AppError("conflict", "照片仍在审核中，暂时不能放上主页，请稍后重试或换一张");
+  const bytes = await readPhotoVariant(runtime.storage, row.id, image.variants, purpose);
+  return {
+    bytes,
+    approved_for: purpose,
+    contentType: "image/webp" as const,
+    filename: row.title,
+    description: image.alt || image.caption || undefined,
+    face_count: image.faceCount ?? 0,
+  };
 }
