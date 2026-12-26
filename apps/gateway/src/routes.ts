@@ -28,6 +28,7 @@ const PATTERNS: ReadonlyArray<readonly [RegExp, Service]> = [
   // /me/profile 本身（撤下发布）仍归拼页面的 core
   [/^\/me\/profile\/.+/, "profile"],
   [/^\/profiles\/[^/]+\/page$/, "profile"],
+  [/^\/profiles\/[^/]+\/media\/[^/]+$/, "profile"],
 ];
 
 /**

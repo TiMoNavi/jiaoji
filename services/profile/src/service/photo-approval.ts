@@ -8,7 +8,10 @@ import type { ProfileRuntime } from "./runtime";
 type Picture = { id: string; purpose: PhotoPurpose };
 type Binding = Pick<FactRow, "blockType" | "role" | "data">;
 
-function purposeOf({ blockType, role }: Binding): PhotoPurpose | undefined {
+export function purposeOf({
+  blockType,
+  role,
+}: Pick<Binding, "blockType" | "role">): PhotoPurpose | undefined {
   if (blockType === "gallery") return role === "none" ? "avatar" : "gallery";
   if (blockType === "experience") return "experience";
   if (blockType === "projects" || blockType === "featured") return "project";
