@@ -7,16 +7,14 @@ import { api, errorText } from "@jiaoji/api-client";
 import { MatchConsentBox, useMatchConsent } from "./match-consent";
 import type { DraftView } from "./use-draft";
 
-/** 侧栏里的画像：积木渲染的整页草稿（含没确认的），上面是阶段和清单，下面是发布 */
-export function ProfilePanel({
-  view,
-  onPublished,
-  onChange,
-}: {
+type PanelProps = {
   view: DraftView;
   onPublished: (next: DraftView) => void;
   /** 在侧栏里确认、去掉待确认的内容后，把新草稿交回去 */ onChange?: (next: DraftView) => void;
-}) {
+};
+type PanelState = ReturnType<typeof usePanel>;
+
+function usePanel({ view, onPublished }: PanelProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [reviewing, setReviewing] = useState(false);
@@ -37,9 +35,23 @@ export function ProfilePanel({
       setBusy(false);
     }
   };
+  return {
+    view,
+    busy,
+    error,
+    setError,
+    reviewing,
+    setReviewing,
+    current,
+    missing,
+    consent,
+    publish,
+  };
+}
 
+function reviewAction({ onChange }: PanelProps, { setReviewing, setError }: PanelState) {
   /** AI 没发确认卡、或本人想自己处理时，直接在这里点“对”或“不要” */
-  const review = async (fact: string, keep: boolean) => {
+  return async (fact: string, keep: boolean) => {
     setReviewing(true);
     setError("");
     try {
@@ -55,90 +67,129 @@ export function ProfilePanel({
       setReviewing(false);
     }
   };
+}
 
+function Pending({
+  panel,
+  review,
+}: {
+  panel: PanelState;
+  review: ReturnType<typeof reviewAction>;
+}) {
+  const { view, reviewing } = panel;
+  return (
+    <details className="pp-pending">
+      <summary>看看是哪几条</summary>
+      <ul className="pp-confirm">
+        {view.pending.map((item) => (
+          <li key={item.id}>
+            <span>
+              {item.text}
+              {item.quote && <small>你说过：{item.quote}</small>}
+            </span>
+            <span className="pp-pending-act">
+              <button type="button" disabled={reviewing} onClick={() => void review(item.id, true)}>
+                对
+              </button>
+              <button
+                type="button"
+                disabled={reviewing}
+                onClick={() => void review(item.id, false)}
+              >
+                不要
+              </button>
+            </span>
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+}
+
+function Progress({
+  panel,
+  review,
+}: {
+  panel: PanelState;
+  review: ReturnType<typeof reviewAction>;
+}) {
+  const { view, current } = panel;
+  return (
+    <header className="pp-head">
+      <ol className="pp-stages" aria-label="画像进度">
+        {view.stages.map((stage, i) => (
+          <li
+            key={stage.id}
+            data-state={i < current ? "done" : i === current ? "now" : "next"}
+            aria-current={i === current ? "step" : undefined}
+          >
+            {stage.label}
+          </li>
+        ))}
+      </ol>
+      <p className="pp-meta">
+        {view.event ? "本场清单" : "通用清单"} {view.checklist.done}/{view.checklist.total}
+        {view.pending.length > 0 && <strong> · {view.pending.length} 条等你确认</strong>}
+      </p>
+      {view.pending.length > 0 && <Pending panel={panel} review={review} />}
+    </header>
+  );
+}
+
+function PrivacyNote() {
+  return (
+    <details className="pp-privacy-note">
+      <summary>画像和联系方式的可见范围</summary>
+      <ul>
+        <li>已发布的画像按公开主页权限展示，未发布的修改只在你的草稿中。</li>
+        <li>联系方式按你单独设置的权限展示，不会用于 AI 找人。</li>
+        <li>上方开关控制同场成员能否通过 AI 找到你，关闭后会立即停止推荐。</li>
+      </ul>
+    </details>
+  );
+}
+
+function Publication({ panel }: { panel: PanelState }) {
+  const { view, busy, error, setError, missing, consent, publish } = panel;
+  return (
+    <footer className="pp-foot">
+      <Readiness view={view} missing={missing.map((m) => m.label)} />
+      {error && (
+        <p className="pp-error" role="alert">
+          {error}
+        </p>
+      )}
+      <MatchConsentBox
+        on={consent.on}
+        ready={consent.ready}
+        busy={busy}
+        onChange={(value) => {
+          consent.setOn(value);
+          // 已经发布的，开关立刻生效；还没发布的，等发布时一起存
+          if (view.published_no)
+            void consent.save(value).catch((failure) => setError(errorText(failure)));
+        }}
+      />
+      <PrivacyNote />
+      <button type="button" className="tp-primary" disabled={busy} onClick={publish}>
+        {view.published_no ? "更新已发布的画像" : "发布我的画像"}
+      </button>
+    </footer>
+  );
+}
+
+/** 侧栏里的画像：积木渲染的整页草稿（含没确认的），上面是阶段和清单，下面是发布 */
+export function ProfilePanel(props: PanelProps) {
+  const { view } = props;
+  const panel = usePanel(props);
+  const review = reviewAction(props, panel);
   return (
     <div className="pp-panel">
-      <header className="pp-head">
-        <ol className="pp-stages" aria-label="画像进度">
-          {view.stages.map((stage, i) => (
-            <li
-              key={stage.id}
-              data-state={i < current ? "done" : i === current ? "now" : "next"}
-              aria-current={i === current ? "step" : undefined}
-            >
-              {stage.label}
-            </li>
-          ))}
-        </ol>
-        <p className="pp-meta">
-          {view.event ? "本场清单" : "通用清单"} {view.checklist.done}/{view.checklist.total}
-          {view.pending.length > 0 && <strong> · {view.pending.length} 条等你确认</strong>}
-        </p>
-        {view.pending.length > 0 && (
-          <details className="pp-pending">
-            <summary>看看是哪几条</summary>
-            <ul className="pp-confirm">
-              {view.pending.map((item) => (
-                <li key={item.id}>
-                  <span>
-                    {item.text}
-                    {item.quote && <small>你说过：{item.quote}</small>}
-                  </span>
-                  <span className="pp-pending-act">
-                    <button
-                      type="button"
-                      disabled={reviewing}
-                      onClick={() => void review(item.id, true)}
-                    >
-                      对
-                    </button>
-                    <button
-                      type="button"
-                      disabled={reviewing}
-                      onClick={() => void review(item.id, false)}
-                    >
-                      不要
-                    </button>
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </details>
-        )}
-      </header>
+      <Progress panel={panel} review={review} />
       <div className="pp-body">
         <ProfilePaper profile={view.profile} />
       </div>
-      <footer className="pp-foot">
-        <Readiness view={view} missing={missing.map((m) => m.label)} />
-        {error && (
-          <p className="pp-error" role="alert">
-            {error}
-          </p>
-        )}
-        <MatchConsentBox
-          on={consent.on}
-          ready={consent.ready}
-          busy={busy}
-          onChange={(value) => {
-            consent.setOn(value);
-            // 已经发布的，开关立刻生效；还没发布的，等发布时一起存
-            if (view.published_no)
-              void consent.save(value).catch((failure) => setError(errorText(failure)));
-          }}
-        />
-        <details className="pp-privacy-note">
-          <summary>画像和联系方式的可见范围</summary>
-          <ul>
-            <li>已发布的画像按公开主页权限展示，未发布的修改只在你的草稿中。</li>
-            <li>联系方式按你单独设置的权限展示，不会用于 AI 找人。</li>
-            <li>上方开关控制同场成员能否通过 AI 找到你，关闭后会立即停止推荐。</li>
-          </ul>
-        </details>
-        <button type="button" className="tp-primary" disabled={busy} onClick={publish}>
-          {view.published_no ? "更新已发布的画像" : "发布我的画像"}
-        </button>
-      </footer>
+      <Publication panel={panel} />
     </div>
   );
 }

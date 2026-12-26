@@ -17,8 +17,7 @@ function channelsOf(profile: PublicProfile | null): ContactChannel[] {
   }));
 }
 
-/** 分享链接打开的主页：/p/{主页地址}。内容是本人发布过的画像，名字、头像和联系方式现读，联系方式按本人设的受众给 */
-export function PublicProfileView({ id }: { id: string }) {
+function usePublicProfile(id: string) {
   const [home, setHome] = useState<PublicProfile | null>(null);
   const [url, setUrl] = useState("");
   const source = usePublishedProfile(id === "me" ? null : id);
@@ -37,6 +36,12 @@ export function PublicProfileView({ id }: { id: string }) {
     ).then(setHome, () => {});
     return () => controller.abort();
   }, [id]);
+  return { home, url, source };
+}
+
+/** 分享链接打开的主页：/p/{主页地址}。内容是本人发布过的画像，名字、头像和联系方式现读，联系方式按本人设的受众给 */
+export function PublicProfileView({ id }: { id: string }) {
+  const { home, url, source } = usePublicProfile(id);
   return (
     <main className="paper-public">
       <div>
