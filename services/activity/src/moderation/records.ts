@@ -5,6 +5,7 @@ import { and, desc, eq, lt, or } from "drizzle-orm";
 import { contentReports as reports } from "../db";
 import type { ActivityRuntime } from "../service/runtime";
 import type { Transaction } from "../service/types";
+import { publishedEvent } from "../service/permissions";
 
 export type Moderation = Pick<ActivityRuntime, "db" | "clock" | "events" | "signups">;
 export type RecordRow = typeof reports.$inferSelect;
@@ -18,8 +19,7 @@ export const conflict = () => new AppError("conflict", "这条举报的状态已
 export async function authorize(runtime: Moderation, event: string, user: string): Promise<Access> {
   const eventId = event.toLowerCase();
   const userId = user.toLowerCase();
-  const { events } = await runtime.events.gates({ event_ids: [eventId] });
-  if (!events.some((item) => item.id === eventId && item.status === "published")) throw missing();
+  await publishedEvent(runtime, eventId);
   const { standing } = await runtime.signups.standing({ event_id: eventId, user_id: userId });
   if (!standing) throw new AppError("forbidden", "请先加入本场活动");
   return { eventId, userId, manager: standing.role === "organizer" };

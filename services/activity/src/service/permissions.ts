@@ -3,6 +3,13 @@ import type { Row, Viewer } from "./types";
 import { AppError } from "@jiaoji/server";
 import type { EventRole } from "@jiaoji/schema";
 
+export async function publishedEvent(runtime: Pick<ActivityRuntime, "events">, eventId: string) {
+  const { events } = await runtime.events.gates({ event_ids: [eventId] });
+  const event = events.find((one) => one.id.toLowerCase() === eventId.toLowerCase());
+  if (event?.status !== "published") throw new AppError("not_found", "活动不存在");
+  return event;
+}
+
 export function assertBeforeEnd(deadline: number | null, now: Date) {
   if (deadline !== null && deadline <= now.getTime()) {
     throw new AppError("conflict", "活动已经结束了，需要补录请找主办方");
@@ -17,9 +24,7 @@ export async function assertRunning(
   includeManagers = false,
 ) {
   if (!includeManagers && actor.role === "organizer") return null;
-  const { events } = await runtime.events.gates({ event_ids: [eventId] });
-  const event = events.find((one) => one.id.toLowerCase() === eventId.toLowerCase());
-  if (event?.status !== "published") throw new AppError("not_found", "活动不存在");
+  const event = await publishedEvent(runtime, eventId);
   const deadline = event.ends_at === null ? null : Date.parse(event.ends_at);
   if (deadline !== null && !Number.isFinite(deadline)) {
     throw new AppError("conflict", "暂时无法确认活动结束时间，请刷新后重试");

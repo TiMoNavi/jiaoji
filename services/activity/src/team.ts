@@ -13,6 +13,7 @@ import {
   cancel,
   current,
   get,
+  leavingHidden,
   put,
   remember,
   teamOf,
@@ -161,8 +162,12 @@ export const team: ActivityModule<TeamConfig, State> = {
     leave: {
       input: byTeam,
       roles: everyone,
+      mayExitAfterClosure(state, userId, input) {
+        const target = byTeam.safeParse(input);
+        return target.success && leavingHidden(state, userId, target.data.team_id);
+      },
       async apply(context, { team_id }: z.infer<typeof byTeam>) {
-        const state = await current(context);
+        const state = await current(context, team_id);
         const target = get(state, team_id, context.actor.userId);
         if (!target.members.includes(context.actor.userId)) return context.state;
         return put(state, team_id, without(target, context.actor.userId));

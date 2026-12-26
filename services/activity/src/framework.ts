@@ -76,6 +76,8 @@ export interface ModuleAction<Config, State> {
   onsite?: boolean;
   /** 活动结束后默认仅管理者补录，true 留给所有获准角色，false 全部停止 */
   afterEnd?: boolean;
+  /** 仅供退出已撤下内容。仍须有效活动，锁定板块后复验，仅本人可退出。 */
+  mayExitAfterClosure?: (state: State, userId: string, input: unknown) => boolean;
   /** 手动关闭后默认留给获准的现场人员和管理者 */
   whenClosed?: "nobody" | "managers";
   /** 返回新状态；没有变化时原样返回传入的 state */

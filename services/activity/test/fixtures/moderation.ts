@@ -91,6 +91,7 @@ function requests(app: Application, eventId: string) {
 
 export function moderationRoom(db: Db, files?: ActivityFiles) {
   const gate = event();
+  const gates = [gate];
   const people = actors(gate);
   const { id } = gate;
   const now = new Date("2030-06-01T07:00:00Z");
@@ -102,7 +103,7 @@ export function moderationRoom(db: Db, files?: ActivityFiles) {
       clock: () => new Date(now),
       events: {
         async gates({ event_ids }) {
-          return { events: event_ids?.includes(gate.id) ? [gate] : [] };
+          return { events: gates.filter((item) => event_ids?.includes(item.id)) };
         },
         async hosts() {
           throw Error("本场不需要主办方资料");
@@ -119,6 +120,7 @@ export function moderationRoom(db: Db, files?: ActivityFiles) {
     ...people,
     ...requests(app, id),
     gate,
+    gates,
     id,
     now,
     ...actions(db, service, id, people.host),

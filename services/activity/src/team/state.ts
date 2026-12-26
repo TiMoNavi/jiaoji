@@ -101,8 +101,18 @@ export function ended({ config, now }: Context) {
   return config.closes_at !== null && Date.parse(config.closes_at) <= now.getTime();
 }
 
-export async function current(context: Context) {
-  if (context.actor.role !== "organizer" && ended(context))
+export function leavingHidden(state: State, userId: string, teamId?: string) {
+  if (!teamId || !Object.hasOwn(state.teams, teamId)) return false;
+  const team = state.teams[teamId];
+  return Boolean(team?.hidden && team.members.includes(userId));
+}
+
+export async function current(context: Context, leavingTeamId?: string) {
+  if (
+    context.actor.role !== "organizer" &&
+    ended(context) &&
+    !leavingHidden(context.state, context.actor.userId, leavingTeamId)
+  )
     throw new AppError("conflict", "组队已经截止");
   const present = await context.members();
   if (!present.has(context.actor.userId)) throw new AppError("not_found", "活动不存在");

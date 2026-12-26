@@ -278,3 +278,50 @@ it("撤下只作用于被举报项目，未被举报的同场项目和介绍仍�
   expect(result.data).toMatchObject({ entries: [otherProject] });
   expect(JSON.stringify(result)).not.toContain(project.title);
 });
+
+it("撤下的原队员过了截止、关闭板块或活动结束后仍可退出，其他队伍和动作保持关闭", async () => {
+  const room = moderationRoom(db);
+  const target = await makeTeam(room);
+  const { activity_id: board, target_id: team_id } = target;
+  const otherTeam = await room.act(room.other, board, "create", {
+    name: "陶土队",
+    recruiting: "爱陶泥",
+  });
+  if (otherTeam.kind !== "team" || !otherTeam.data.my_team_id) throw Error("第二支队伍未创建");
+  const otherId = otherTeam.data.my_team_id;
+  await hide(room, target);
+  await room.service.update(room.host, room.id, board, {
+    version: 0,
+    open: false,
+    config: { max_size: 5, closes_at: "2030-05-01T00:00:00Z" },
+  });
+  room.now.setUTCFullYear(2031);
+  await expect(room.act(room.other, board, "leave", { team_id: otherId })).rejects.toMatchObject({
+    code: "conflict",
+  });
+  await expect(room.act(room.leader, board, "disband", { team_id })).rejects.toMatchObject({
+    code: "conflict",
+  });
+  await expect(room.act(room.staff, board, "leave", { team_id })).rejects.toMatchObject({
+    code: "conflict",
+  });
+  const left = await room.act(room.leader, board, "leave", { team_id });
+  expect(left.data).toMatchObject({ my_team_id: null, teams: [{ id: otherId }] });
+});
+
+it("缺少有效活动或已失去原入场资格时，撤下队伍的退出也须拒绝", async () => {
+  const room = moderationRoom(db);
+  const target = await makeTeam(room);
+  const { activity_id: board, target_id: team_id } = target;
+  await hide(room, target);
+  const leave = () => room.act(room.leader, board, "leave", { team_id });
+  room.gates.length = 0;
+  await expect(leave()).rejects.toMatchObject({ code: "not_found" });
+  await room.send(room.reporter, "", 404);
+  room.gates.push(room.gate);
+  room.gate.status = "draft";
+  await expect(leave()).rejects.toMatchObject({ code: "not_found" });
+  room.gate.status = "published";
+  room.roles.set(room.leader, randomUUID());
+  await expect(leave()).rejects.toMatchObject({ code: "not_found" });
+});
