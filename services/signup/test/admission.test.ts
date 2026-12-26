@@ -33,7 +33,11 @@ async function admissions(status = "published", id: string = randomUUID()) {
     created_at: "2027-04-11T00:00:00Z",
   };
   const service = createSignupService(db, {
-    events: { gates: async () => ({ events: [gate] }) },
+    events: {
+      gates: async () => ({ events: [gate] }),
+      beginJoin: async () => ({ event: gate, token: randomUUID() }),
+      finishJoin: async () => ({}),
+    },
     publications: { publishedUserIds: async () => ({ ids: [], public_ids: [] }) },
     cards: async (ids) =>
       new Map(

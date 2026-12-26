@@ -1,4 +1,11 @@
-import type { EventSettingsEdit, OwnedEvent } from "@jiaoji/schema";
+import type { EventSettingsEdit, OwnedEvent, JoinPolicy } from "@jiaoji/schema";
+import {
+  directNotice,
+  prefillNotice,
+  PolicyOptions,
+  rosterProblem,
+  type EnrollmentSource,
+} from "../enrollment-rules";
 import { useState } from "react";
 import { api, errorText } from "@jiaoji/api-client";
 import { fromInputTime, toInputTime } from "@jiaoji/web-kit/event/format";
@@ -40,23 +47,28 @@ function SwitchSetting({ title, note, enabled, saving, change, label }: SettingP
   );
 }
 
-function useRegistrationSettings({ event, onChange }: EventEditorProps) {
+type RegistrationProps = EventEditorProps & Pick<EnrollmentSource, "roster">;
+function useRegistrationSettings({ event, onChange, roster }: RegistrationProps) {
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const [capacity, setCapacity] = useState(event.info.capacity ? String(event.info.capacity) : "");
 
+  const blocked = rosterProblem({ event, roster }, true);
   async function save(change: Record<string, unknown>) {
+    if (change.join_policy === "roster" && blocked) return setError(blocked);
     setSaving(true);
     setError("");
     try {
-      onChange(await api<OwnedEvent>(`/events/${event.id}`, "PATCH", change));
+      onChange(
+        await api<OwnedEvent>(`/events/${event.id}`, "PATCH", change, AbortSignal.timeout(15000)),
+      );
     } catch (failure) {
       setError(errorText(failure));
     } finally {
       setSaving(false);
     }
   }
-  return { event, saving, error, capacity, setCapacity, save };
+  return { event, blocked, saving, error, capacity, setCapacity, save };
 }
 
 type RegistrationState = ReturnType<typeof useRegistrationSettings>;
@@ -111,39 +123,35 @@ function Deadline({ event, save }: RegistrationState) {
   );
 }
 
-function RegistrationSwitches({ event, saving, save }: RegistrationState) {
+function RegistrationSwitches({ event, saving, save, blocked }: RegistrationState) {
   return (
     <>
       <SwitchSetting
-        title="暂停报名"
-        note={
-          event.registration_paused
-            ? "现在新的人报不了名，已报名的不受影响"
-            : "打开后新的人暂时进不来"
-        }
+        title="暂停普通报名"
+        label="暂停普通报名"
+        note="只影响普通报名，不影响已入场的人。要暂停名单直通，需另行调整名单用途。"
         enabled={event.registration_paused}
         saving={saving}
         change={() => void save({ registration_paused: !event.registration_paused })}
       />
-      <SwitchSetting
-        title="需要我审批"
-        note={
-          event.join_policy === "approval"
-            ? "报名的人先进待审批，你通过才算入场"
-            : "凭邀请码直接加入"
-        }
-        enabled={event.join_policy === "approval"}
-        saving={saving}
-        change={() =>
-          void save({ join_policy: event.join_policy === "approval" ? "open" : "approval" })
-        }
-      />
+      <label className="ap-field-row">
+        谁能进场
+        <select
+          className="ap-select"
+          value={event.join_policy}
+          disabled={saving}
+          onChange={(e) => void save({ join_policy: e.target.value as JoinPolicy })}
+        >
+          <PolicyOptions blocked={blocked} />
+        </select>
+      </label>
+      {blocked && <p className="ap-hint">{blocked}</p>}
     </>
   );
 }
 
 /** 报名设置：暂停、截止时间、审批方式、名额。改完立刻保存 */
-export function Registration(props: EventEditorProps) {
+export function Registration(props: RegistrationProps) {
   const state = useRegistrationSettings(props);
   const { error } = state;
   return (
@@ -151,7 +159,7 @@ export function Registration(props: EventEditorProps) {
       <h2>报名设置</h2>
       <RegistrationSwitches {...state} />
       <p className="ap-hint">
-        暂停报名控制能否继续报名，审批方式控制新报名是否需要你通过，两项设置可以同时生效。
+        {props.roster?.overview?.admits === false ? prefillNotice : directNotice}
       </p>
       <Capacity {...state} />
       <Deadline {...state} />

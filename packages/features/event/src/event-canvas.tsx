@@ -179,10 +179,24 @@ function PendingChanges({ canvas }: { canvas: ReadyCanvas }) {
   );
 }
 
+function DraftManagement({ event }: { event: OwnedEvent }) {
+  return (
+    <div className="ec-bar">
+      <p>{event.is_owner ? "发布前请检查名单和核验方式。" : "请由创建者本人确认发布。"}</p>
+      <Link className="ev-primary" href={`/organizer/${event.id}`}>
+        管理草稿
+      </Link>
+    </div>
+  );
+}
+
 function PublicationBar({ canvas }: { canvas: ReadyCanvas }) {
   const { event, background, savingBackground } = canvas;
   const missing = missingForPublish(event.info);
   if (event.pending) return <PendingChanges canvas={canvas} />;
+  if (event.status === "draft" && (!event.is_owner || event.join_policy === "roster")) {
+    return <DraftManagement event={event} />;
+  }
   return event.status === "published" ? (
     <div className="ec-bar">
       <p>已发布，邀请码 {event.code}</p>

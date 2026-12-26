@@ -1,6 +1,6 @@
 import type { SignupRuntime } from "./runtime";
-import type { EventDuty, MemberState } from "@jiaoji/schema";
-import { announce, assertAdmission, assertSeat, byCode, ended, gate, lockEvent } from "./access";
+import type { EventDuty, EventGate, MemberState } from "@jiaoji/schema";
+import { announce, assertAdmission, assertSeat, ended, gate, lockEvent } from "./access";
 import { AppError } from "@jiaoji/server";
 import { activeCount, applicationOrder, memberRow, notFound } from "./members";
 import { eventMembers } from "../db";
@@ -45,11 +45,42 @@ export async function join(
   userId: string,
   code: string,
 ): Promise<{ state: MemberState }> {
-  const { db, clock } = runtime;
+  const start = performance.now();
+  const { event, token } = await runtime.events.beginJoin({ invite_code: code });
+  try {
+    if (!event || event.status !== "published") throw new AppError("not_found", "邀请码无效");
+    return await register(runtime, userId, event, start);
+  } finally {
+    await releaseJoin(runtime, token);
+  }
+}
 
-  const event = await byCode(runtime, code);
+async function releaseJoin(runtime: SignupRuntime, token: string) {
+  const release = () => runtime.events.finishJoin({ token });
+  try {
+    await release();
+  } catch {
+    try {
+      await release();
+    } catch {
+      throw new AppError(
+        "unavailable",
+        "报名结果还需核对，请刷新活动查看进度。再次报名不会重复占位",
+      );
+    }
+  }
+}
+
+function checkDeadline(start: number) {
+  if (performance.now() - start >= 30_000)
+    throw new AppError("conflict", "本次报名超时，请刷新后重试");
+}
+
+async function register(runtime: SignupRuntime, userId: string, event: EventGate, start: number) {
+  const { db, clock } = runtime;
   return db.transaction(async (tx) => {
     await lockEvent(tx, event.id);
+    checkDeadline(start);
     const member = await memberRow(tx, event.id, userId);
     if (member?.state === "removed") {
       throw new AppError("forbidden", "主办方已经把你移出这场活动");
@@ -57,6 +88,8 @@ export async function join(
     if (member && member.state !== "left") return { state: member.state as MemberState };
     const now = clock();
     assertAdmission(event, now);
+    if (event.join_policy === "roster")
+      throw new AppError("forbidden", "这场活动仅限名单上的人加入，请先完成名单核验");
     const registration = registrationState(event, now);
     if (registration === "paused") throw new AppError("conflict", "主办方暂时停止了报名");
     if (registration === "closed") throw new AppError("conflict", "报名已经截止");
@@ -73,6 +106,7 @@ export async function join(
         set: { state, joinedAt, createdAt: sql`excluded.created_at`, duties: [] },
       });
     await announce(tx, event.id, userId, state);
+    checkDeadline(start);
     return { state };
   });
 }

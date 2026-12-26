@@ -1,3 +1,4 @@
+import { inspectEnrollment, type EnrollmentCheck } from "./enrollment";
 import { EventInfo, type EventEdit, type OwnedEvent } from "@jiaoji/schema";
 import type { EventRuntime } from "./runtime";
 import type { Counts, Transaction } from "./types";
@@ -60,6 +61,7 @@ async function answerEdit(
   runtime: EventRuntime,
   { tx, row, current, state, base, setState, count, userId }: Conversation,
   action: EditAnswer,
+  review?: EnrollmentCheck,
 ) {
   const { pending } = state;
   if (!pending || pending.id !== action.id)
@@ -68,7 +70,9 @@ async function answerEdit(
     throw new AppError("conflict", "活动已在其他页面修改，请放弃这次修改后重新提出");
   }
   await setState({ ...state, pending: null });
-  return action.apply ? owned(await save(runtime, tx, row, pending.edit), count, userId) : current;
+  return action.apply
+    ? owned(await save(runtime, tx, row, pending.edit, review), count, userId)
+    : current;
 }
 
 function previewDraft(current: OwnedEvent, pending: Conversation["state"]["pending"]): OwnedEvent {
@@ -84,13 +88,14 @@ async function proposeDraft(
   runtime: EventRuntime,
   { tx, row, current, state, setState, count, userId }: Conversation,
   action?: ProposedEdit,
+  review?: EnrollmentCheck,
 ): Promise<OwnedEvent> {
   let { pending } = state;
   if (!action) return previewDraft(current, pending);
   const { kind, ...immediate } = action.propose;
   const updated =
     Object.keys(immediate).length > 0
-      ? owned(await save(runtime, tx, row, immediate), count, userId)
+      ? owned(await save(runtime, tx, row, immediate, review), count, userId)
       : current;
   const nextBase = {
     ...updated.info,
@@ -138,6 +143,27 @@ async function proposeLive(
   };
 }
 
+async function checkChatEnrollment(
+  runtime: EventRuntime,
+  eventId: string,
+  conversationId: string,
+  action?: ProposedEdit | EditAnswer,
+) {
+  if (!action) return;
+  if ("propose" in action) {
+    if (action.propose.join_policy !== "roster") return;
+  } else {
+    if (!action.apply) return;
+    const [saved] = await runtime.db
+      .select({ state: eventChatEdits.state })
+      .from(eventChatEdits)
+      .where(eq(eventChatEdits.conversationId, conversationId));
+    const pending = saved?.state.pending;
+    if (pending?.id !== action.id || pending.edit.join_policy !== "roster") return;
+  }
+  return inspectEnrollment(runtime, eventId, "switch");
+}
+
 /** 草稿可直接写，已发布的活动只把改动保存在本段对话里。确认时锁住同一场活动和对话。 */
 export async function chat(
   runtime: EventRuntime,
@@ -151,6 +177,7 @@ export async function chat(
   const found = await chats.find(userId, conversationId, "event");
   if (!found || found.eventId !== eventId) throw notFound();
   await requireManager(signups, userId, eventId);
+  const review = await checkChatEnrollment(runtime, eventId, conversationId, action);
   const count = await countsOf(signups, eventId);
   const result = await db.transaction(async (tx): Promise<OwnedEvent> => {
     const conversation = await lockedConversation(
@@ -161,8 +188,9 @@ export async function chat(
       userId,
       count,
     );
-    if (action && "id" in action) return answerEdit(runtime, conversation, action);
-    if (conversation.row.status === "draft") return proposeDraft(runtime, conversation, action);
+    if (action && "id" in action) return answerEdit(runtime, conversation, action, review);
+    if (conversation.row.status === "draft")
+      return proposeDraft(runtime, conversation, action, review);
     return proposeLive(conversation, action);
   });
   const applied = action && "id" in action && action.apply;
