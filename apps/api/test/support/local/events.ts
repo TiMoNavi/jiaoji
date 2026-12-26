@@ -10,6 +10,7 @@ import { createEventApi as createApi } from "@jiaoji/event/public";
 import { createEventService as createService } from "@jiaoji/event/service";
 import { createEventTools as createTools } from "@jiaoji/event/tools";
 import { createPublicationReader } from "@jiaoji/profile/public";
+import { createRosterApi } from "@jiaoji/roster/public";
 import { createShareModule } from "@jiaoji/share";
 import { createSignupModule } from "@jiaoji/signup";
 import {
@@ -67,6 +68,7 @@ export function createEventService(
     conversations,
     signups ?? localSignups(db, clock),
     cards,
+    createRosterApi(db),
   );
 }
 
@@ -80,7 +82,7 @@ export function createEventTools(
 }
 
 type ModuleOptions = Parameters<typeof createModule>[3];
-type Optional = "conversations" | "signups" | "cards";
+type Optional = "conversations" | "signups" | "cards" | "rosters";
 
 /** 活动和报名两个服务的路由装在一起；service 上两边的方法都有 */
 export function createEventModule(
@@ -101,6 +103,7 @@ export function createEventModule(
   const event = createModule(db, authenticate, origin, {
     ...rest,
     conversations: options.conversations ?? createConversations(db),
+    rosters: options.rosters ?? createRosterApi(db),
     signups: options.signups ?? createSignupHandlers(signup.service),
     cards,
   });
@@ -114,10 +117,18 @@ export function createEventModule(
     signup.register(api);
     event.register(api);
   };
+  return { ...event, register, service: combinedService(event, signup, share) };
+}
+
+function combinedService(
+  event: ReturnType<typeof createModule>,
+  signup: ReturnType<typeof createSignupModule>,
+  share: ReturnType<typeof createShareModule>,
+) {
   const { join, leave, members, setMember, setDuties, people, admit } = signup.service;
   const { currentEventId, matchEventId } = signup.service;
   const { publicByCode, replacePoster, poster } = share.service;
-  const service = Object.assign({}, event.service, {
+  return Object.assign({}, event.service, {
     publicByCode,
     replacePoster,
     poster,
@@ -131,7 +142,6 @@ export function createEventModule(
     currentEventId,
     matchEventId,
   });
-  return { ...event, register, service };
 }
 
 type PlazaOptions = Parameters<typeof createPlaza>[1];
