@@ -11,9 +11,11 @@ import {
   registrationAnswers,
   registrationForms,
   registrationClearances,
+  registrationChecks,
 } from "./db";
 import { copyToDraft, type CopyAuthority } from "./forms/copy";
 import { registrationComplete } from "./forms/storage";
+import { beginRegistration, finishRegistration } from "./forms/eligibility";
 import { enrollment } from "./service/readiness";
 
 export function createRosterApi(
@@ -21,6 +23,8 @@ export function createRosterApi(
   authority?: CopyAuthority,
 ): InternalApi<typeof ROSTER_INTERNAL> {
   return {
+    beginRegistration: (input) => beginRegistration(db, input),
+    finishRegistration: (input) => finishRegistration(db, input),
     enrollment: ({ event_id }) => enrollment(db, event_id),
     registrationComplete: async ({ event_id, user_id }) => ({
       complete: await registrationComplete(db, event_id, user_id),
@@ -46,6 +50,7 @@ export async function eraseRosterUser(db: Pick<Db, "delete">, userId: string) {
 }
 
 export async function removeEventRoster(db: Pick<Db, "delete">, eventId: string) {
+  await db.delete(registrationChecks).where(eq(registrationChecks.eventId, eventId));
   await db.delete(registrationAnswers).where(eq(registrationAnswers.eventId, eventId));
   await db.delete(registrationForms).where(eq(registrationForms.eventId, eventId));
   await db.delete(entries).where(eq(entries.eventId, eventId));

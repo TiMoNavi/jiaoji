@@ -9,6 +9,7 @@ import { AppError } from "@jiaoji/server";
 import { and, eq, inArray, isNull, ne, or, type SQL } from "drizzle-orm";
 import { hasApplication, requestStudent, referenceFor } from "./applications";
 import { approvedStudent } from "../forms/clearance";
+import { discardExpiredChecks } from "../forms/checks";
 import { entries, rosters, studentApplications } from "../db";
 import { claimedBy, eventByCode, settings } from "./access";
 import { sha } from "./credentials";
@@ -221,6 +222,7 @@ export async function confirm(
 export async function sweep(runtime: RosterRuntime) {
   const { db, events, clock } = runtime;
 
+  await discardExpiredChecks(db);
   const ids = await db.select({ eventId: rosters.eventId }).from(rosters);
   for (const { eventId } of ids) {
     const { event } = await events.brief({ event_id: eventId });

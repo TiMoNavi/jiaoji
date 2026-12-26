@@ -91,6 +91,17 @@ export const studentApplications = rosterSchema.table(
   ],
 );
 
+/** 报名服务完成写入前保留题版。并行提交用不同编号，不存人员或答案。 */
+export const registrationChecks = rosterSchema.table(
+  "registration_checks",
+  {
+    token: uuid("token").primaryKey(),
+    eventId: uuid("event_id").notNull(),
+    until: timestamp("until", { withTimezone: true }).notNull(),
+  },
+  (table) => [index("registration_checks_event_idx").on(table.eventId, table.until)],
+);
+
 // 每版独立追加。答案始终引用当时的题目和选项文字。
 export const registrationForms = rosterSchema.table(
   "registration_forms",

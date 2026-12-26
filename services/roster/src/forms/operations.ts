@@ -16,6 +16,7 @@ import { formAt, formRow, mySheet, storeSheet, submissions, writeError } from ".
 import { saveDraft, submitForm } from "./submissions";
 import { registrationForms } from "./tables";
 import { prefillFor } from "./views";
+import { assertEditable } from "./checks";
 
 async function requireForm(tx: Transaction, actor: FormActor) {
   const current = await formAt(tx, actor.event_id);
@@ -31,6 +32,7 @@ export function revise(
   const eventId = reader.event_id;
   return rosterTransaction(runtime, eventId, async (tx) => {
     const form = editForm(await formAt(tx, eventId), reader, input);
+    await assertEditable(tx, eventId);
     const [saved] = await tx
       .insert(registrationForms)
       .values(formRow(form))

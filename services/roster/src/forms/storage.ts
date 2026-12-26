@@ -2,7 +2,9 @@ import type { Db } from "@jiaoji/db";
 import { RegistrationForm } from "@jiaoji/schema";
 import { AppError } from "@jiaoji/server";
 import { and, desc, eq, isNotNull, isNull, or } from "drizzle-orm";
+import { rosterTransaction } from "../service/locking";
 import type { Transaction } from "../service/types";
+import { assertEditable } from "./checks";
 import type { AnswerSheet, FormActor, SubmittedSheet } from "./access";
 import { answersComplete } from "./submissions";
 import { registrationAnswers as sheets, registrationForms as forms } from "./tables";
@@ -17,7 +19,7 @@ type Reader = Pick<Db, "select">;
 type Snapshot = typeof forms.$inferSelect;
 type Stored = typeof sheets.$inferSelect;
 
-function snapshot(row: Snapshot): RegistrationForm {
+export function formSnapshot(row: Snapshot): RegistrationForm {
   return RegistrationForm.parse({
     event_id: row.eventId,
     version: row.version,
@@ -41,7 +43,7 @@ export async function formAt(db: Reader, eventId: string, version?: number) {
     .orderBy(desc(forms.version))
     .limit(1);
   if (version && !row) throw new AppError("not_found", "找不到这版报名表，请刷新后重试");
-  return row ? snapshot(row) : null;
+  return row ? formSnapshot(row) : null;
 }
 
 export function formRow(form: RegistrationForm) {
@@ -90,7 +92,7 @@ export async function submissions(
     .orderBy(desc(sheets.version))
     .limit(retry ? 2 : 1);
   return rows.map((row) => {
-    const sheet = sheetFor(snapshot(row.form), row.sheet);
+    const sheet = sheetFor(formSnapshot(row.form), row.sheet);
     if (sheet.status !== "submitted") throw new AppError("unavailable", "请稍后重新核对报名状态");
     return sheet;
   });
@@ -139,16 +141,15 @@ export function registrationComplete(db: Db, eventId: string, userId: string) {
 
 /** 供已验证创建者身份的活动复制流程调用。目标首版已存在时保留目标现场设置。 */
 export function copyRegistrationForm(db: Db, sourceId: string, targetId: string) {
-  return db
-    .transaction(async (tx) => {
-      const source = await formAt(tx, sourceId);
-      if (!source?.enabled || (await formAt(tx, targetId))) return;
-      const questions = source.questions.filter((q) => q.active);
-      if (!questions.length) return;
-      await tx
-        .insert(forms)
-        .values({ eventId: targetId, enabled: true, version: 1, questions })
-        .onConflictDoNothing();
-    })
-    .catch(writeError);
+  return rosterTransaction({ db }, targetId, async (tx) => {
+    const source = await formAt(tx, sourceId);
+    if (!source?.enabled || (await formAt(tx, targetId))) return;
+    const questions = source.questions.filter((q) => q.active);
+    if (!questions.length) return;
+    await assertEditable(tx, targetId);
+    await tx
+      .insert(forms)
+      .values({ eventId: targetId, enabled: true, version: 1, questions })
+      .onConflictDoNothing();
+  }).catch(writeError);
 }
