@@ -6,6 +6,11 @@
 - 产品方上一轮答复原话（2026-12-26，经对话转达并在 Codex 提问中明确）：“停点 1 通过”。“不要任何年龄逻辑”。“AI测试用deepseek”。付费总上限为“总计最多 20 元人民币”。
 - 当前范围见 [KICKOFF](../KICKOFF.md) 第 6 节、[开发步骤](product/plan.md)和 [D74](design/10-decisions.md)。停点 1 已通过。2A 保持旧行为，2B 执行新行为。DeepSeek 验证用虚构资料，实际验证前仍按要求通过 Codex 提问。
 
+## 2026-12-27 · B02 报名、审批与退出 · `codex/p2-signup-admission`、`codex/p2-admission-record`
+
+- 先复现 11 个失败。重申以拿到锁后的新申请时间排序，同刻按用户编号。重复不占名额，放回不恢复职责。移出、审批和退出用相同的锁。统一活动编号大小写，修复重复批量放行超过名额的问题。活动结束边界对普通和名单路径都有效，暂停、截止和满额只约束普通路径。
+- `pnpm --filter @jiaoji/signup --filter @jiaoji/policy --workspace-concurrency=1 test --maxWorkers=1 --silent` 354 通过，`pnpm --filter @jiaoji/api test` 定向 7 个文件 67 通过。3 包类型、格式、规范和差异检查通过，110 个函数无超限。并发用内存库测试。下一步 U01 登录回跳、B03 核验和真实 Postgres 复验。
+
 ## 2026-12-27 · B01 建场、本人发布和邀请码 · `codex/p2-publish-invite`、`codex/p2-publish-record`
 
 - 先复现管理员代发、号码重复使用等 3 个失败用例，再改本人发布、重复请求和邀请登记。`event/0006_issued_invite_codes` 从 0005 升级，保留有效 6、7、8 位码和无编号草稿。已被覆盖、旧库没有记录的码不能找回。双换码按最后一次生效，见 D77。
