@@ -1,0 +1,1 @@
+ALTER TABLE "signup"."event_members" ADD COLUMN "admission_id" uuid DEFAULT gen_random_uuid() NOT NULL;

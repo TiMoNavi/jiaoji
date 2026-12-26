@@ -54,8 +54,13 @@ export const SIGNUP_INTERNAL = {
       standing: z.object({ role: Role, participant: z.boolean(), onsite: z.boolean() }).nullable(),
     }),
   ),
-  /** 本场已入场的人和他们的身份（organizer 是创建者） */
-  roster: query(EventRef, z.object({ members: z.array(z.object({ id: Uuid, role: Role })) })),
+  /** 本场成员和本次入场标识。旧服务缺少标识时不能确认比赛任命。 */
+  roster: query(
+    EventRef,
+    z.object({
+      members: z.array(z.object({ id: Uuid, role: Role, admission_id: Uuid.optional() })),
+    }),
+  ),
   /** 找人默认用哪一场 */
   matchEvent: query(z.object({ user_id: Uuid }), MaybeEvent),
   /** 画像访谈默认跟哪一场（还没结束的） */
