@@ -1,0 +1,1 @@
+ALTER TABLE "event"."events" ADD COLUMN "announcement_revision" integer DEFAULT 0 NOT NULL;

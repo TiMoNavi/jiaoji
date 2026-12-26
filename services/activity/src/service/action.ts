@@ -1,21 +1,30 @@
 import type { Transaction, Row, Viewer } from "./types";
-import type { ActivityAction } from "@jiaoji/schema";
+import { outbox } from "@jiaoji/db";
+import { type ActivityAction, outboxMessage, Uuid } from "@jiaoji/schema";
+import type { ActionNotice } from "../framework";
 import { activities, activityActions } from "../db";
 import { and, eq } from "drizzle-orm";
 import type { ActivityRuntime } from "./runtime";
-import { assertRunning, permits, viewer } from "./permissions";
+import {
+  assertBeforeEnd,
+  assertOpen,
+  assertRunning,
+  publishedEvent,
+  permits,
+  viewer,
+} from "./permissions";
 import { context, membersOf, moduleOf, parse } from "./states";
 import { change, find, listRows } from "./store";
 import { AppError } from "@jiaoji/server";
 
-async function actionRecorded(
-  tx: Transaction,
+async function previousAction(
+  tx: Pick<Transaction, "select">,
   id: string,
   userId: string,
   request: ActivityAction,
 ) {
   const [done] = await tx
-    .select({ id: activityActions.id })
+    .select({ action: activityActions.action, input: activityActions.input })
     .from(activityActions)
     .where(
       and(
@@ -24,7 +33,25 @@ async function actionRecorded(
         eq(activityActions.requestId, request.request_id),
       ),
     );
-  return !!done;
+  return done;
+}
+
+type Receipt = Awaited<ReturnType<typeof previousAction>>;
+
+function targetTeam(input: unknown) {
+  if (!input || typeof input !== "object" || !("team_id" in input)) return;
+  return Uuid.safeParse(input.team_id).data?.toLowerCase();
+}
+
+function sameExit(done: Receipt, request: ActivityAction, admissionId?: string) {
+  return !!(
+    admissionId &&
+    done?.action === "leave" &&
+    request.action === "leave" &&
+    done.input.admission_id === admissionId &&
+    done.input.exited_team &&
+    done.input.exited_team === targetTeam(request.input)
+  );
 }
 
 function permittedAction(row: Row, actor: Viewer, request: ActivityAction) {
@@ -36,6 +63,75 @@ function permittedAction(row: Row, actor: Viewer, request: ActivityAction) {
   }
   return action;
 }
+
+// 已撤下队伍的退出允许在关板后重试。只记撤下目标与当次入场号，不保存自由文本。
+function receipt(input: unknown, exitAdmission?: string): Record<string, string> {
+  if (exitAdmission) {
+    const team = targetTeam(input);
+    if (team) return { exited_team: team, admission_id: exitAdmission };
+  }
+  if (!input || typeof input !== "object" || !("user_id" in input)) return {};
+  const target = Uuid.safeParse(input.user_id);
+  return target.success ? { user_id: target.data.toLowerCase() } : {};
+}
+
+async function saveAction(
+  tx: Transaction,
+  id: string,
+  userId: string,
+  request: ActivityAction,
+  input: unknown,
+  exitAdmission?: string,
+) {
+  await tx.insert(activityActions).values({
+    activityId: id,
+    actorId: userId,
+    action: request.action,
+    input: receipt(input, exitAdmission),
+    requestId: request.request_id,
+  });
+}
+
+async function queueNotice(tx: Transaction, eventId: string, notice: ActionNotice, now: Date) {
+  const { recipient_id, ...target } = notice;
+  const message = outboxMessage("notification.requested", eventId, {
+    ...target,
+    event_id: eventId,
+    recipient_ids: [recipient_id],
+    occurred_at: now.toISOString(),
+  });
+  await tx.insert(outbox).values(message);
+}
+
+/** 事务外核实活动，避免在持有板块锁时等待其他服务。只有原队员本人退出
+ * 已撤下的队伍可以跨过截止时间，拿到锁后再核对一次队伍和成员。 */
+async function authorizeAction(
+  runtime: ActivityRuntime,
+  row: Row,
+  actor: Viewer,
+  request: ActivityAction,
+  admissionId?: string,
+) {
+  const action = permittedAction(row, actor, request);
+  const canExit = action.mayExitAfterClosure;
+  if (
+    canExit &&
+    (canExit(row.state, actor.userId, request.input) ||
+      sameExit(
+        await previousAction(runtime.db, row.id, actor.userId, request),
+        request,
+        admissionId,
+      ))
+  ) {
+    await publishedEvent(runtime, row.eventId);
+    return { action, deadline: null, exitOnly: true };
+  }
+  const deadline = action.afterEnd
+    ? null
+    : await assertRunning(runtime, row.eventId, actor, action.afterEnd === false);
+  return { action, deadline, exitOnly: false };
+}
+
 export async function act(
   runtime: ActivityRuntime,
   userId: string,
@@ -47,29 +143,28 @@ export async function act(
 
   const actor = await viewer(runtime, eventId, userId);
   const members = await membersOf(runtime, eventId);
-  // 板块种类不会变，事务外先看一眼这个操作结束后还开不开
-  const kind = (await find(db, eventId, id)).kind;
-  if (!moduleOf(kind).actions[request.action]?.afterEnd)
-    await assertRunning(runtime, eventId, actor);
+  const before = await find(db, eventId, id);
+  const admission = members.admissions.get(userId);
+  const scope = await authorizeAction(runtime, before, actor, request, admission);
+  const { action, deadline, exitOnly } = scope;
   return change(runtime, eventId, actor, members, async (tx) => {
     const row = await find(tx, eventId, id, true);
-    const action = permittedAction(row, actor, request);
-    if (await actionRecorded(tx, id, userId, request)) return row;
-    // 关闭后成员不能再操作；主办方仍可补录
-    if (!row.open && actor.role !== "organizer" && !(action.onsite && actor.onsite)) {
-      throw new AppError("conflict", `“${row.title}”已经关闭了`);
+    if (!exitOnly) assertOpen(row, actor, action);
+    const done = await previousAction(tx, id, userId, request);
+    if (done && (!exitOnly || sameExit(done, request, admission))) return row;
+    if (done) throw new AppError("conflict", "请求编号已使用，请刷新后重试");
+    if (exitOnly && !action.mayExitAfterClosure?.(row.state, userId, request.input)) {
+      throw new AppError("not_found", "本次退出已失效，请刷新后查看");
     }
     const input = parse(action.input, request.input ?? {});
     const snapshot = { actor, rows: await listRows(tx, eventId), members };
-    const state = await action.apply(await context(runtime, row, snapshot), input as never);
-    await tx.insert(activityActions).values({
-      activityId: id,
-      actorId: userId,
-      action: request.action,
-      input: input as Record<string, unknown>,
-      requestId: request.request_id,
-    });
+    const current = await context(runtime, row, snapshot);
+    assertBeforeEnd(deadline, current.now);
+    const state = await action.apply(current, input as never);
+    await saveAction(tx, id, userId, request, input, exitOnly ? admission : undefined);
     if (state === row.state) return row;
+    const notice = action.notification?.(current, state, input as never);
+    if (notice) await queueNotice(tx, row.eventId, notice, current.now);
     // version 只随主办方改配置而变：成员操作不应让主办方的编辑撞版本
     await tx.update(activities).set({ state, updatedAt: clock() }).where(eq(activities.id, id));
     return { ...row, state };

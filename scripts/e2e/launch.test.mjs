@@ -16,6 +16,7 @@ function probe(script, env, args = []) {
       E2E_DATABASE_URL: "postgres://127.0.0.1/test_e2e",
       E2E_REDIS_URL: "redis://127.0.0.1/9",
       TEST_ONBOARDING_PORT: "24113",
+      TEST_NOTIFY_PORT: "24116",
       ...env,
     },
     windowsHide: true,
@@ -39,9 +40,11 @@ test("联调端口整体平移，单独指定的服务仍使用指定值", () =>
   equal(result.status, 0, "联调端口未按新基准装配");
 });
 
-test("拒绝指向开发库，进场服务也不能使用无效或重复的端口", () => {
+test("拒绝指向开发库，进场与通知服务不能使用无效或重复的端口", () => {
   const cases = [
     [{ E2E_DATABASE_URL: "postgres://127.0.0.1/dev" }, "库名要带 e2e"],
+    [{ TEST_NOTIFY_PORT: "600000" }, "必须是 1 到 65535"],
+    [{ TEST_NOTIFY_PORT: "24113" }, "和其他联调端口冲突"],
     [{ E2E_PORT_BASE: "65500" }, "联调基准端口"],
     [{ E2E_PORT_BASE: "bad" }, "联调基准端口"],
     [{ E2E_PORT_BASE: "24109" }, "和其他联调端口冲突"],
