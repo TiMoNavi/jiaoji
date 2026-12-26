@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { activityAction, clockText } from "./activity-api";
 import { ApiFailure, errorText, loginUrl } from "@jiaoji/api-client";
 
-export function CheckinScan() {
+function useCheckinScan() {
   const query = useSearchParams();
   const [message, setMessage] = useState("正在签到…");
   const [done, setDone] = useState(false);
@@ -43,6 +43,11 @@ export function CheckinScan() {
     );
   }, [event, activity, token, query]);
 
+  return { code, done, message };
+}
+
+export function CheckinScan() {
+  const { code, done, message } = useCheckinScan();
   return (
     <div className="act-screen">
       <h1>{done ? "✓" : "签到"}</h1>

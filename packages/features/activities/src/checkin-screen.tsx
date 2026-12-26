@@ -7,7 +7,17 @@ import { useEffect, useState } from "react";
 import { useActivities } from "./activity-api";
 import { api, errorText } from "@jiaoji/api-client";
 
-export function CheckinScreen({ eventId, activityId }: { eventId: string; activityId: string }) {
+function loadCheckinCode(eventId: string, activityId: string) {
+  return Promise.all([
+    // 工作人员读不到活动管理信息，邀请码从链接里带过来
+    api<OwnedEvent>(`/events/${eventId}`).catch(() => ({
+      code: new URLSearchParams(window.location.search).get("code"),
+    })),
+    api<CheckinCode>(`/events/${eventId}/activities/${activityId}/code`),
+  ]);
+}
+
+function useCheckinScreen(eventId: string, activityId: string) {
   const { items } = useActivities(eventId, 5_000);
   const [url, setUrl] = useState("");
   const [error, setError] = useState("");
@@ -18,13 +28,7 @@ export function CheckinScreen({ eventId, activityId }: { eventId: string; activi
     let stopped = false;
     async function refresh() {
       try {
-        const [event, code] = await Promise.all([
-          // 工作人员读不到活动管理信息，邀请码从链接里带过来
-          api<OwnedEvent>(`/events/${eventId}`).catch(() => ({
-            code: new URLSearchParams(window.location.search).get("code"),
-          })),
-          api<CheckinCode>(`/events/${eventId}/activities/${activityId}/code`),
-        ]);
+        const [event, code] = await loadCheckinCode(eventId, activityId);
         if (stopped) return;
         const query = new URLSearchParams({
           event: eventId,
@@ -48,7 +52,11 @@ export function CheckinScreen({ eventId, activityId }: { eventId: string; activi
       clearTimeout(timer);
     };
   }, [eventId, activityId]);
+  return { url, error, activity };
+}
 
+export function CheckinScreen({ eventId, activityId }: { eventId: string; activityId: string }) {
+  const { url, error, activity } = useCheckinScreen(eventId, activityId);
   return (
     <div className="act-screen">
       <h1>{activity?.title ?? "签到"}</h1>
