@@ -86,7 +86,8 @@ it("撤回与拒绝不占名额，只有队长能处理申请，申请说明不�
   await act(designer, "withdraw", { team_id });
   await expect(act(leader, "accept", decision)).rejects.toMatchObject({ code: "conflict" });
   await apply(designer, team_id);
-  await act(leader, "reject", decision);
+  const application_id = (await view(leader)).teams[0]?.applicants?.[0]?.application_id;
+  await act(leader, "reject", { ...decision, application_id });
   const result = await view(designer);
   expect(result.applied).toEqual([]);
   expect(result.teams[0]?.members).toHaveLength(1);

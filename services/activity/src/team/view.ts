@@ -11,6 +11,7 @@ function teamCard(
   person: (id: string) => Person,
 ): TeamView {
   const { actor, config } = context;
+  const mine = team.applications?.[actor.userId];
   const remaining = Math.max(0, config.max_size - team.members.length);
   const recruiting = context.open && !ended(context) && remaining > 0;
   const details = recruiting || team.members.includes(actor.userId) || actor.role === "organizer";
@@ -23,11 +24,15 @@ function teamCard(
     recruitment_open: recruiting,
     leader_id: team.leader,
     members: team.members.map(person),
+    ...(mine ? { my_application: { id: mine.id, status: mine.status } } : {}),
     ...(canReview(team, actor)
       ? {
           applicants: Object.entries(team.applicants).map(([userId, note]) => ({
             ...person(userId),
             note,
+            ...(team.leader === actor.userId && team.applications?.[userId]
+              ? { application_id: team.applications[userId].id }
+              : {}),
           })),
         }
       : {}),

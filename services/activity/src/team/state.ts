@@ -1,4 +1,4 @@
-import type { EventRole, TeamConfig } from "@jiaoji/schema";
+import type { EventRole, TeamApplication, TeamConfig } from "@jiaoji/schema";
 import { AppError } from "@jiaoji/server";
 import type { ModuleContext } from "../framework";
 
@@ -10,6 +10,8 @@ export interface Team {
   members: string[];
   applicants: Record<string, string>;
   admissions?: Record<string, string>;
+  /** 每人只留最近一条。撤回时用 null 记住曾申请过，防止旧审批误处理下一次申请。 */
+  applications?: Record<string, (TeamApplication & { repeated?: boolean }) | null>;
 }
 
 export interface State {
@@ -45,7 +47,10 @@ function retain(team: Team, keep: (userId: string) => boolean): Team | null {
   const admissions = Object.fromEntries(
     Object.entries(team.admissions ?? {}).filter(([userId]) => keep(userId)),
   );
-  return { ...team, leader, members, applicants, admissions };
+  const applications = Object.fromEntries(
+    Object.entries(team.applications ?? {}).filter(([userId]) => keep(userId)),
+  );
+  return { ...team, leader, members, applicants, admissions, applications };
 }
 
 export function without(team: Team, userId: string) {
@@ -86,8 +91,8 @@ export function withdrawAll(state: State, userId: string): State {
 
 export function cancel(team: Team, userId: string) {
   const { [userId]: _removed, ...applicants } = team.applicants;
-  const { [userId]: _admission, ...admissions } = team.admissions ?? {};
-  return { ...team, applicants, admissions };
+  const applications = { ...team.applications, [userId]: null };
+  return { ...team, applicants, applications };
 }
 
 export function ended({ config, now }: Context) {

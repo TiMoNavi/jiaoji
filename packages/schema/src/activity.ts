@@ -181,6 +181,11 @@ export interface Person {
   display_name: string;
 }
 
+export interface TeamApplication {
+  id: string;
+  status: "pending" | "accepted" | "rejected";
+}
+
 export interface TeamView {
   id: string;
   name: string;
@@ -192,7 +197,9 @@ export interface TeamView {
   leader_id: string;
   members: Person[];
   /** 只有队长和主办方能看到 */
-  applicants?: (Person & { note: string })[];
+  applicants?: (Person & { note: string; application_id?: string })[];
+  /** 仅本人可见，用于打开自己的申请结果。 */
+  my_application?: TeamApplication;
 }
 
 export interface TeamData {

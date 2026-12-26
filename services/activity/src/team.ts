@@ -23,6 +23,7 @@ import {
   type Team,
 } from "./team/state";
 import { teamView } from "./team/view";
+import { pendingId, processed, requestNotice, resultNotice, submit } from "./team/applications";
 
 function assertLeader(team: Team, actor: Context["actor"], organizerToo = false) {
   if (team.leader === actor.userId || (organizerToo && actor.role === "organizer")) return;
@@ -47,6 +48,7 @@ const update = create
 const apply = z.object({ team_id: Uuid, note: z.string().trim().max(100) });
 const byTeam = z.object({ team_id: Uuid });
 const byPerson = z.object({ team_id: Uuid, user_id: Uuid });
+const decision = byPerson.extend({ application_id: Uuid.optional() });
 const everyone: EventRole[] = ["organizer", "member"];
 
 export const team: ActivityModule<TeamConfig, State> = {
@@ -100,6 +102,7 @@ export const team: ActivityModule<TeamConfig, State> = {
     },
     apply: {
       input: apply,
+      notification: requestNotice,
       roles: everyone,
       async apply(context, { team_id, note }: z.infer<typeof apply>) {
         const state = await current(context);
@@ -110,8 +113,7 @@ export const team: ActivityModule<TeamConfig, State> = {
         if (target.members.length >= context.config.max_size) {
           throw new AppError("conflict", "这支队伍已经满了");
         }
-        const applicants = { ...target.applicants, [userId]: note };
-        return put(state, team_id, remember({ ...target, applicants }, userId, context));
+        return put(state, team_id, submit(target, context, note));
       },
     },
     withdraw: {
@@ -125,34 +127,35 @@ export const team: ActivityModule<TeamConfig, State> = {
       },
     },
     accept: {
-      input: byPerson,
+      input: decision,
       roles: everyone,
-      async apply(context, { team_id, user_id }: z.infer<typeof byPerson>) {
+      notification: resultNotice,
+      async apply(context, input: z.infer<typeof decision>) {
+        const { team_id, user_id } = input;
         const state = await current(context);
         const target = get(state, team_id);
         assertLeader(target, context.actor);
-        if (!Object.hasOwn(target.applicants, user_id) || teamOf(state, user_id)) {
-          throw new AppError("conflict", "这条申请已经失效了");
-        }
-        if (target.members.length >= context.config.max_size) {
+        const id = pendingId(target, input);
+        if (teamOf(state, user_id)) throw new AppError("conflict", "这条申请已经失效了");
+        if (target.members.length >= context.config.max_size)
           throw new AppError("conflict", "队伍已经满了");
-        }
         const cleared = withdrawAll(state, user_id);
         const joined = get(cleared, team_id);
         const updated = { ...joined, members: [...joined.members, user_id] };
-        return put(cleared, team_id, remember(updated, user_id, context));
+        return put(cleared, team_id, processed(updated, context, user_id, id, "accepted"));
       },
     },
     reject: {
-      input: byPerson,
+      input: decision,
       roles: everyone,
-      async apply(context, { team_id, user_id }: z.infer<typeof byPerson>) {
+      notification: resultNotice,
+      async apply(context, input: z.infer<typeof decision>) {
+        const { team_id, user_id } = input;
         const state = await current(context);
         const target = get(state, team_id);
         assertLeader(target, context.actor);
-        if (!Object.hasOwn(target.applicants, user_id))
-          throw new AppError("conflict", "这条申请已经失效了");
-        return put(state, team_id, cancel(target, user_id));
+        const id = pendingId(target, input);
+        return put(state, team_id, processed(target, context, user_id, id, "rejected"));
       },
     },
     leave: {
@@ -212,8 +215,8 @@ export const team: ActivityModule<TeamConfig, State> = {
   forget(state, userId) {
     let next = state;
     for (const [id, target] of Object.entries(state.teams)) {
-      if (target.members.includes(userId)) next = put(next, id, without(target, userId));
+      next = put(next, id, without(target, userId));
     }
-    return withdrawAll(next, userId);
+    return next;
   },
 };
