@@ -1,4 +1,4 @@
-import type { Row } from "./types";
+import type { Row, Snapshot } from "./types";
 import { ACTIVITY_LIMIT, type CreateActivity, type UpdateActivity } from "@jiaoji/schema";
 import { AppError } from "@jiaoji/server";
 import { membersOf, moduleOf, parse } from "./states";
@@ -10,7 +10,7 @@ import { activities } from "../db";
 import { eq } from "drizzle-orm";
 import { log } from "@jiaoji/service-kit";
 
-function editedActivity(current: Row, input: UpdateActivity) {
+function editedActivity(current: Row, input: UpdateActivity, members: Snapshot["members"]) {
   if (current.version !== input.version) {
     throw new AppError("conflict", "这个板块刚被改过，请刷新后再试");
   }
@@ -21,7 +21,7 @@ function editedActivity(current: Row, input: UpdateActivity) {
   if (relinked && module.linksLocked?.(current.state)) {
     throw new AppError("conflict", "里面已经有内容了，不能再换接入的板块");
   }
-  module.checkChange?.(current.state, current.config, config);
+  module.checkChange?.(current.state, current.config, config, members);
   const next = {
     ...current,
     title: input.title ?? current.title,
@@ -83,7 +83,7 @@ export async function update(
     await lockEvent(tx, eventId);
     const stored = await find(tx, eventId, id, true);
     const current = currentAppointments(stored, members.admissions);
-    const { next, module } = editedActivity(current, input);
+    const { next, module } = editedActivity(current, input, members);
     const { links, config } = next;
     const rows = (await listRows(tx, eventId)).map((row) => (row.id === id ? next : row));
     wire(module, config, links, rows);

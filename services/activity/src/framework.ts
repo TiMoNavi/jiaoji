@@ -13,6 +13,9 @@ import type { z } from "zod";
 
 export interface ModuleContext<Config, State> {
   activityId: string;
+  open: boolean;
+  /** 从报名服务取本次入场标识，旧记录可能没有。 */
+  admissions: ReadonlyMap<string, string>;
   config: Config;
   state: State;
   /**
@@ -87,7 +90,12 @@ export interface ActivityModule<Config, State> {
     [Name in keyof Resources]?: (context: ModuleContext<Config, State>) => Promise<Resources[Name]>;
   };
   /** 改配置会让已有数据对不上时，抛出说明原因的错误 */
-  checkChange?: (state: State, before: Config, after: Config) => void;
+  checkChange?: (
+    state: State,
+    before: Config,
+    after: Config,
+    members: { roles: ReadonlyMap<string, EventRole>; admissions: ReadonlyMap<string, string> },
+  ) => void;
   /** 账号注销时删掉配置里的这个人（例如评委名单） */
   forgetConfig?: (config: Config, userId: string) => Config;
   /** 已经有数据、换上游会对不上时返回 true */

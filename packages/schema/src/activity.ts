@@ -185,6 +185,10 @@ export interface TeamView {
   id: string;
   name: string;
   recruiting: string;
+  /** 仍在招募的方向，队长可在停招后继续查看已保存的内容。 */
+  gaps: string[];
+  remaining: number;
+  recruitment_open: boolean;
   leader_id: string;
   members: Person[];
   /** 只有队长和主办方能看到 */
