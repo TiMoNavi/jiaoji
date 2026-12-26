@@ -6,6 +6,17 @@
 - 产品方上一轮答复原话（2026-12-26，经对话转达并在 Codex 提问中明确）：“停点 1 通过”。“不要任何年龄逻辑”。“AI测试用deepseek”。付费总上限为“总计最多 20 元人民币”。
 - 当前范围见 [KICKOFF](../KICKOFF.md) 第 6 节、[开发步骤](product/plan.md)和 [D74](design/10-decisions.md)。停点 1 已通过。2A 保持旧行为，2B 执行新行为。DeepSeek 验证用虚构资料，实际验证前仍按要求通过 Codex 提问。
 
+## 2026-12-27 · 2A 行为基线验证完成 · `codex/p2-audit-2a`
+
+- `5316b0e` 在独立 LF 工作树和 Redis 上执行 `pnpm check`，输出 `67 successful, 67 total`、`0 cached`、`check exit=0`，含格式和规范共 1,117.1 秒。工作区单测 1,034 通过、13 条件跳过。比重构前多 90 条通过，跳过数不变。另有 10 条架构检查。此后只合入了下条已单独验过的 Windows 检查脚本与记录。
+- [改动、删除与对比表](phase-2/refactor.md)列出原 19 页手机和电脑基线、服务分包、风险与检查差异。应用自有长文件、长函数、跨功能引用和散落请求均为 0。下一步按 R07 关闭正式预览，再移除年龄逻辑。
+
+## 2026-12-27 · Windows 直接检查和容器基线 · `codex/p2-windows-qa`
+
+- 提交 `a6682ea`。清掉命令适配器后，`node --test --test-concurrency=1 scripts/e2e/launch.test.mjs` 5 通过，`pnpm db:check` 共 13 次 `No schema changes`。原脚本在本机第一项就失败，未改数据库结构。改动范围内 92 个函数符合上限。
+- `pnpm e2e` 单库 17 步通过，26.149 秒。`E2E_SPLIT_DATABASES=1` 分库 17 步通过，73.705 秒。两轮均使用独立 PostgreSQL 与 Redis、本地模拟登录和虚构人物。改脚本前在 `5316b0e` 借助适配器也各过 17 步。Linux 只做了脚本装配对照。
+- 在 `c0005fd` 的独立副本执行 `sh scripts/smoke-compose.sh`。冷启动 87 秒、热启动 12 秒均退出 0。健康入口 200，12 个失效会话请求均 401。使用本机临时 Docker，测试配置备份已恢复，未触碰工作区的配置。环境差异见[检查口径](phase-2/refactor.md)。下一步在 2B 末尾用当时的代码重新构建检查。
+
 ## 2026-12-27 · 长度和边界检查接入，原 19 页回归 · `codex/p2-guards`
 
 - `pnpm check:architecture` 的 10 组正反例通过。首次在画像与推荐页面分支合入前拦住 2 个文件、20 个函数，合入后自有代码最长 382 行、超长和越界均为 0。22 份固定的第三方组件保持不变。[详情](phase-2/refactor.md)。
@@ -14,7 +25,7 @@
 
 ## 2026-12-27 · 合并后服务端检查和容器基线 · `codex/p2-a6-report-ui`
 
-- 合并第一批分支后，用独立 Redis 执行 `pnpm --filter @jiaoji/api exec vitest run --maxWorkers=1`，31 组 372 通过、13 条件跳过，257.44 秒。条件跳过部分由分进程联调补验。
+- 合并第一批分支后，用独立 Redis 执行 `pnpm --filter @jiaoji/api exec vitest run --maxWorkers=1`，31 组 372 通过、13 条件跳过，257.44 秒。13 项来自服务装配表，按是否有数据库、内部入口、工具或网关直达路径选用。
 - 临时 Docker 29.10.2 使用 `c0005fd` 的服务端基线。17 种镜像构建成功，24 项编排在 Windows 上使用单独的卷挂载相同的初始化 SQL 和 LibreChat 配置。首次 `sh scripts/smoke-compose.sh` 在 23 秒后中止。虚拟 CPU 未提供 AVX，MongoDB 7 退出 132，尚未跑完整套。已按字节恢复隔离环境配置，实际密钥文件未使用。下一步处理临时环境和双尺寸页面验收。
 
 ## 2026-12-27 · 并行分支合入 · `codex/p2-a6-report-ui`
