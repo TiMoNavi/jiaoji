@@ -4,7 +4,7 @@ import { useState } from "react";
 import { ProfilePaper } from "@jiaoji/web-kit/profile/profile-paper";
 import "./profile.css";
 import { api, errorText } from "@jiaoji/api-client";
-import { MatchConsentBox, useMatchConsent } from "./match-consent";
+import { MatchConsentBox } from "./match-consent";
 import type { DraftView, PublishedDraft, useProfilePublisher } from "./use-draft";
 
 type PanelProps = {
@@ -20,12 +20,11 @@ function usePanel({ view, publisher, onPublished }: PanelProps) {
   const [reviewing, setReviewing] = useState(false);
   const current = view.stages.findIndex((s) => s.id === view.stage);
   const missing = view.checklist.entries.filter((e) => e.required && !e.done);
-  const consent = useMatchConsent(Boolean(view.published_no));
 
   const publish = async () => {
     setError("");
     try {
-      onPublished(await publisher.publish(() => consent.save(consent.on)));
+      onPublished(await publisher.publish());
     } catch (failure) {
       setError(errorText(failure));
     }
@@ -39,7 +38,6 @@ function usePanel({ view, publisher, onPublished }: PanelProps) {
     setReviewing,
     current,
     missing,
-    consent,
     publish,
   };
 }
@@ -133,18 +131,21 @@ function Progress({
 
 export function PublicPageConsent({ publisher }: Pick<PanelProps, "publisher">) {
   return (
-    <label className="pp-consent">
-      <input
-        type="checkbox"
-        checked={publisher.publicPage}
-        disabled={publisher.busy}
-        onChange={(event) => publisher.setPublicPage(event.target.checked)}
-      />
-      <span>
-        本次发布允许未登录访客打开主页
-        <small>只展示公开内容。不勾选会关闭原有公开链接。</small>
-      </span>
-    </label>
+    <>
+      <MatchConsentBox consent={publisher.consent} busy={publisher.busy} />
+      <label className="pp-consent">
+        <input
+          type="checkbox"
+          checked={publisher.publicPage}
+          disabled={publisher.busy}
+          onChange={(event) => publisher.setPublicPage(event.target.checked)}
+        />
+        <span>
+          本次发布允许未登录访客打开主页
+          <small>只展示公开内容。不勾选会关闭原有公开链接。</small>
+        </span>
+      </label>
+    </>
   );
 }
 
@@ -162,7 +163,7 @@ function PrivacyNote() {
 }
 
 function Publication({ panel }: { panel: PanelState }) {
-  const { view, publisher, error, setError, missing, consent, publish } = panel;
+  const { view, publisher, error, missing, publish } = panel;
   const { busy } = publisher;
   return (
     <footer className="pp-foot">
@@ -172,17 +173,6 @@ function Publication({ panel }: { panel: PanelState }) {
           {error}
         </p>
       )}
-      <MatchConsentBox
-        on={consent.on}
-        ready={consent.ready}
-        busy={busy}
-        onChange={(value) => {
-          consent.setOn(value);
-          // 已经发布的，开关立刻生效；还没发布的，等发布时一起存
-          if (view.published_no)
-            void consent.save(value).catch((failure) => setError(errorText(failure)));
-        }}
-      />
       <PublicPageConsent publisher={publisher} />
       <PrivacyNote />
       <button type="button" className="tp-primary" disabled={busy} onClick={publish}>

@@ -4,17 +4,18 @@ import type { ProfileRuntime } from "./runtime";
 import type { Draft } from "./types";
 import { toFact } from "../model";
 
-export function ownerOf(user: UserCard | null) {
+export function ownerOf(user: UserCard | null, profileName?: string) {
   if (!user) throw new AppError("not_found", "找不到这位用户");
+  const displayName = profileName ?? user.displayName;
   const avatar = user.avatarUpdatedAt ? { at: user.avatarUpdatedAt } : undefined;
   return {
     handle: user.handle ?? undefined,
-    displayName: user.displayName,
+    displayName,
     avatar:
       avatar && user.handle
         ? {
             src: `${API_PREFIX}/avatars/${user.handle}?v=${avatar.at.getTime()}`,
-            alt: user.displayName,
+            alt: displayName,
           }
         : undefined,
   };

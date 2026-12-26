@@ -1,3 +1,4 @@
+import { availableToBuilder, builderDraft } from "../interview-policy";
 import type { ProfileRuntime } from "../runtime";
 import { proposalEvidence, proposalSession, type Operation, type Proposal } from "./session";
 import { addFact } from "./add";
@@ -13,6 +14,11 @@ import { ensureSession, loadDraft, save } from "../draft";
 import { seedLayout } from "../layout";
 
 function applyOperation(runtime: ProfileRuntime, proposal: Proposal, op: Operation, index: number) {
+  if (op.op === "add" || op.op === "set") {
+    if (op.origin === "material") proposal.materialOf(op.src);
+    else if (op.src?.kind === "file" || op.src?.kind === "link")
+      throw new OpError("validation_failed", "只有经过原文核对的资料才能标注文件或链接出处");
+  }
   switch (op.op) {
     case "add":
       return addFact(runtime, proposal, op, index);
@@ -47,7 +53,7 @@ async function applyOperations(runtime: ProfileRuntime, proposal: Proposal, inpu
   }
 }
 
-function resolveEvidence({ backed, draft, resolve, notes }: Proposal) {
+function resolveEvidence({ backed, draft, resolve, notes, proposer }: Proposal) {
   // “能给”的 backedBy：只能指向经历或作品，找不到的忽略并说明
   for (const row of backed) {
     const data = { ...((row.data ?? {}) as Record<string, unknown>) };
@@ -55,7 +61,8 @@ function resolveEvidence({ backed, draft, resolve, notes }: Proposal) {
     const kept: string[] = [];
     for (const ref of wanted) {
       const target = draft.rows.get(resolve(ref));
-      if (!target) notes.push(`backedBy 里的 ${ref} 找不到，已忽略`);
+      if (!target || (proposer.actor === "ai" && !availableToBuilder(target)))
+        notes.push(`backedBy 里的 ${ref} 找不到，已忽略`);
       else if (!EVIDENCE_BLOCKS.includes(target.blockType))
         notes.push(`backedBy 只能指向经历或作品，${target.id} 是 ${target.blockType}，已忽略`);
       else kept.push(target.id);
@@ -76,11 +83,8 @@ function proposalResult(
     rejected,
     notes,
     // 这次动过的事实里内容太薄的：让模型接着问、补完，而不是留着光秃秃的标题
-    thin: thinNotes([...draft.changed.values()].filter((r) => r.status !== "withdrawn")).slice(
-      0,
-      8,
-    ),
-    checklist: checklistFor(draft, session, lens, user),
+    thin: thinNotes([...draft.changed.values()].filter(availableToBuilder)).slice(0, 8),
+    checklist: checklistFor(builderDraft(draft), session, lens, user),
   };
 }
 

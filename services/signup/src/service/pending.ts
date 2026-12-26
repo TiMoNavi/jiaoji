@@ -1,3 +1,4 @@
+import { notifyDecisions } from "./decisions";
 import { outbox, type Db } from "@jiaoji/db";
 import { outboxMessage, type EventGate } from "@jiaoji/schema";
 import { and, eq, inArray, sql } from "drizzle-orm";
@@ -49,6 +50,12 @@ async function admitBatch(tx: Transaction, eventId: string, userIds: string[], n
       ),
     )
     .returning({ userId: eventMembers.userId });
+  await notifyDecisions(
+    tx,
+    eventId,
+    rows.map(({ userId }) => userId),
+    now,
+  );
   if (rows.length)
     await tx.insert(outbox).values(
       rows.map(({ userId }) =>

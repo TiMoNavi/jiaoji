@@ -1,5 +1,11 @@
 import { randomUUID } from "node:crypto";
-import { capabilityOfTool, contractToolName, UiDirective, Uuid } from "@jiaoji/schema";
+import {
+  ASSISTANT_BASE_TOOLS,
+  capabilityOfTool,
+  contractToolName,
+  UiDirective,
+  Uuid,
+} from "@jiaoji/schema";
 import type { ASSISTANT_INTERNAL, AssistantBinding, InternalApi } from "@jiaoji/schema";
 import { Hono } from "hono";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
@@ -22,6 +28,9 @@ export const revoke = (redis: Redis, runId: string) => redis.del(delegationKey(r
 
 export type AssistantApi = InternalApi<typeof ASSISTANT_INTERNAL>;
 
+const blocked = (error: string) => ({ text: JSON.stringify({ error }), ok: false });
+const delivered = (value: unknown) => ({ text: JSON.stringify(value ?? null), ok: true });
+
 /** 归助手管的工具不直接执行，交给助手服务检查授权后转发 */
 async function callThroughAssistant(
   assistants: AssistantApi,
@@ -30,7 +39,7 @@ async function callThroughAssistant(
   input: unknown,
   ctx: ToolContext,
 ) {
-  if (!assistant) return { error: "这个对话不能使用这项能力" };
+  if (!assistant) return blocked("这个对话不能使用这项能力");
   const { denied, ...result } = await assistants.call({
     ...assistant,
     owner,
@@ -38,7 +47,7 @@ async function callThroughAssistant(
     name: tool.definition.name,
     input,
   });
-  return denied ? { error: denied } : deliverToolResult(result, ctx);
+  return denied ? blocked(denied) : delivered(await deliverToolResult(result, ctx));
 }
 
 const echo: AgentTool = {
@@ -80,6 +89,39 @@ function toolContext(redis: Redis, conversationId: string): ToolContext {
   };
 }
 
+async function activeTools(assistants: AssistantApi | undefined, owner: TurnDelegation) {
+  const binding = owner.assistant;
+  if (!assistants || !binding?.event_id) return [];
+  const { purpose, event_id, ref } = binding;
+  const { assistant } = await assistants
+    .resolve({
+      user_id: owner.userId,
+      preset: "people",
+      purpose,
+    })
+    .catch(() => {
+      throw new Error("暂时无法确认助手权限，请稍后重试");
+    });
+  if (!assistant.enabled || assistant.event_id !== event_id || assistant.ref !== ref) return [];
+  if ((assistant.purpose ?? "people") !== (purpose ?? "people")) return [];
+  return assistant.tools;
+}
+
+async function toolList({ redis, assistants, exposed, runId }: GatewayRequest) {
+  // LibreChat 在导入工具时还没有对话。实际执行始终另做委派和权限检查。
+  if (!runId) return exposed;
+  if (!Uuid.safeParse(runId).success) return [];
+  const value = await redis.get(delegationKey(runId));
+  if (!value) return [];
+  const owner: TurnDelegation = JSON.parse(value);
+  if (!owner.assistant) return exposed;
+  const allowed = await activeTools(assistants, owner);
+  return exposed.filter(({ namespace, definition }) => {
+    const contract = contractToolName(namespace, definition.name);
+    return contract && allowed.includes(contract);
+  });
+}
+
 async function invokeTool(
   { redis, namespace, assistants }: GatewayRequest,
   tool: AgentTool,
@@ -91,11 +133,16 @@ async function invokeTool(
     const input = args ?? {};
     const contract = contractToolName(namespace, tool.definition.name);
     const governed = assistants && contract && capabilityOfTool(contract);
-    return JSON.stringify(
-      governed
-        ? await callThroughAssistant(assistants, tool, owner, input, ctx)
-        : await tool.run(owner, input, ctx),
-    );
+    if (governed) {
+      return await callThroughAssistant(assistants, tool, owner, input, ctx);
+    }
+    if (owner.assistant) {
+      const local = contract && ASSISTANT_BASE_TOOLS.includes(contract);
+      if (!local || !(await activeTools(assistants, owner)).includes(contract)) {
+        return blocked("这个对话不能使用这项能力");
+      }
+    }
+    return delivered(await tool.run(owner, input, ctx));
   } catch {
     // 工具的原始错误可能带有受限数据。
   }
@@ -116,23 +163,23 @@ async function callTool(request: GatewayRequest, name: string, args: unknown) {
     data: { call_id: callId, tool: auditName, summary: "正在调用工具" },
   });
   const output = await invokeTool(request, tool, owner, args);
-  const ok = output !== undefined;
+  const ok = output?.ok ?? false;
   await store.audit(runId, seq, auditName, ok);
   await appendEvent(redis, owner.conversationId, {
     type: "tool.finished",
     data: { call_id: callId, tool: auditName, ok, summary: ok ? "工具已完成" : "工具调用失败" },
   });
-  return output === undefined ? result("工具调用失败", true) : result(output);
+  return output === undefined ? result("工具调用失败", true) : result(output.text, !ok);
 }
 
 async function serveTools(request: GatewayRequest, raw: Request) {
-  const { namespace, exposed } = request;
+  const { namespace } = request;
   const server = new Server(
     { name: `jiaoji-${namespace}`, version: "0.1.0" },
     { capabilities: { tools: {} } },
   );
   server.setRequestHandler(ListToolsRequestSchema, async () => ({
-    tools: exposed.map((tool) => tool.definition),
+    tools: (await toolList(request)).map((tool) => tool.definition),
   }));
   server.setRequestHandler(CallToolRequestSchema, async ({ params }) =>
     callTool(request, params.name, params.arguments),
@@ -154,7 +201,7 @@ export function createGateway(
   store: ReturnType<typeof createAgentStore>,
   secret: string,
   tools: ToolSource = [],
-  /** 不传时工具直接执行，不做能力授权：只用于测试和实验台 */
+  /** 正式环境总是接入。测试缺少助手服务时，活动助手的委派必须拒绝。 */
   assistants?: AssistantApi,
 ) {
   const gateway = new Hono();

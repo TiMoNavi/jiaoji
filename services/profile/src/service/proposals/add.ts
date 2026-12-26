@@ -1,3 +1,5 @@
+import { availableToBuilder } from "../interview-policy";
+import { checkTextEdit, requireProfileBlock } from "../editor-policy";
 import type { OperationOf, Proposal } from "./session";
 import { OpError, type Draft } from "../types";
 import { NOTE_LIKE, autoText, labelKey } from "../labels";
@@ -17,6 +19,8 @@ function rejectDuplicate(op: OperationOf<"add">, data: Record<string, unknown>, 
         r.blockType === op.block &&
         labelKey(r.blockType, r.data as Record<string, unknown>) === key,
     );
+  if (twin && !availableToBuilder(twin))
+    throw new OpError("conflict", "这项内容已存在，请本人在页面上更新");
   if (twin)
     throw new OpError(
       "conflict",
@@ -66,6 +70,7 @@ async function addedRow(proposal: Proposal, op: OperationOf<"add">, data: Record
     by: proposer.actor,
     now,
   });
+  if (op.ai_use) row.aiUse = row.aiUse.filter((use) => op.ai_use?.some((item) => item === use));
   return row;
 }
 
@@ -81,6 +86,9 @@ export async function addFact(
 ) {
   const { materialOf, draft, lens, eventId, notes, refs, verbatim, backed, advance, now, applied } =
     proposal;
+  requireProfileBlock(op.block);
+  checkTextEdit(op.value);
+  if (op.src?.kind === "photo") throw new OpError("validation_failed", "照片请选择后再保存");
   if (containsContact(op.quote)) throw new OpError("validation_failed", "quote 里像是有联系方式");
   const { definition, data } = validateItem(op.block, op.value, op.text);
   const fromMaterial = op.origin === "material" ? materialOf(op.src) : undefined;

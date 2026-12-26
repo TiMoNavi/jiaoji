@@ -14,7 +14,12 @@ function limitPosterRequests(api: Hono) {
       throw new AppError("payload_too_large", "图片太大了，请换一张小一点的");
     },
   });
-  for (const path of ["/invites/:code", "/invites/:code/poster/*", "/events/:id/poster"]) {
+  for (const path of [
+    "/invites/:code",
+    "/invites/:code/poster/*",
+    "/events/:id/poster",
+    "/events/:id/poster/*",
+  ]) {
     api.use(path, limit, async (c, next) => {
       c.header("Cache-Control", "no-store");
       await next();

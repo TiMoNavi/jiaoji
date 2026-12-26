@@ -8,6 +8,7 @@
  *   它们由联系方式服务单独存储（07）。
  */
 import { z } from "zod";
+import { ResourceKind } from "../resources";
 import { HttpUrl, ImageRef } from "../common";
 import { FactId } from "../ids";
 import { RichLine, defineBlock, role } from "./define";
@@ -187,6 +188,7 @@ export const offersBlock = defineBlock({
   summary: "明确列出“我能帮你什么”。每条都要挂在某段经历、作品或链接上（backedBy）。",
   item: z.object({
     title: role(shortText(80), "offer"),
+    category: ResourceKind.optional(),
     description: role(longText(300), "offer").optional(),
     backedBy: z.array(FactId).max(5).default([]).describe("支撑这条“能给”的事实 ID"),
   }),
