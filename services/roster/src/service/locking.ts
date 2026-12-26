@@ -9,19 +9,21 @@ export function rosterTransaction<T>(
   action: (tx: Transaction) => Promise<T>,
 ) {
   return runtime.db.transaction(async (tx) => {
-    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${"roster:" + eventId}))`);
+    await tx.execute(
+      sql`select pg_advisory_xact_lock(hashtext(${"roster:" + eventId.toLowerCase()}))`,
+    );
     return action(tx);
   });
 }
 
-/** 相同用户的认领、预填读取和确认排队，入场或回滚后再返回预填。跨实例写入仍靠事务和报名幂等。 */
+/** 相同用户的认领、预填读取和确认排队，入场或回滚后再返回预填。跨实例由持久化的入场标记保护。 */
 export async function queueClaim<T>(
   runtime: RosterRuntime,
   eventId: string,
   userId: string,
   action: () => Promise<T>,
 ) {
-  const key = eventId + ":" + userId;
+  const key = eventId.toLowerCase() + ":" + userId.toLowerCase();
   const { claims } = runtime;
   const previous = claims.get(key) ?? Promise.resolve();
   const current = previous.then(action);

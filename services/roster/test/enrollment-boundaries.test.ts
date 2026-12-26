@@ -21,7 +21,7 @@ beforeAll(async () => {
 afterAll(async () => memory?.pg.close());
 
 it("0001 前导入的名单升级后仍然直通，并保留原来的核验方式", async () => {
-  // 仅隔离内存库中的模式名，执行原始两份 SQL，不受同一次测试其他名单影响。
+  // 仅隔离内存库中的模式名，执行原始三份 SQL，不受同一次测试其他名单影响。
   const migration = async (name: string) => {
     const source = await readFile(new URL("../migrations/" + name, import.meta.url), "utf8");
     await memory.pg.exec(source.replaceAll('"roster"', '"roster_upgrade_test"'));
@@ -30,6 +30,10 @@ it("0001 前导入的名单升级后仍然直通，并保留原来的核验方�
   await memory.pg.exec(`insert into roster_upgrade_test.rosters(event_id,methods,created_by)
  values (gen_random_uuid(),'["student_code"]',gen_random_uuid())`);
   await migration("0001_roster_admits.sql");
+  await migration("0002_claim_reservations.sql");
+  expect(
+    (await memory.pg.query("select * from roster_upgrade_test.claim_reservations")).rows,
+  ).toEqual([]);
   const result = await memory.pg.query("select admits,methods from roster_upgrade_test.rosters");
   expect(result.rows).toEqual([{ admits: true, methods: ["student_code"] }]);
 });
@@ -61,13 +65,11 @@ it("学号和码分在两行不算就绪，发新码后可用，旧码失效", a
 });
 
 it("报名接口响应成功但实际还未入场，不能向参与者返回已入场", async () => {
-  const { service, importRows, admit } = enrollmentFixture(db);
+  const { service, event, importRows, admit } = enrollmentFixture(db);
   await importRows();
   admit.mockResolvedValueOnce({});
-  expect(await service.claim(visitor, claimEmail)).toMatchObject({
-    state: "claimed",
-    admitted: false,
-  });
+  await expect(service.claim(visitor, claimEmail)).rejects.toMatchObject({ code: "conflict" });
+  expect(await service.mine(visitor, event.id)).toEqual({ state: null, prefill: null });
 });
 
 it("同一条人工审批并发通过时只处理一次，另一份确认会提示刷新", async () => {

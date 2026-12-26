@@ -51,6 +51,21 @@ export const entries = rosterSchema.table(
   ],
 );
 
+/** 核验已通过、入场还在确认中。旧请求只能释放或确认自己持有的那一次。 */
+export const claimReservations = rosterSchema.table(
+  "claim_reservations",
+  {
+    entryId: uuid("entry_id")
+      .primaryKey()
+      .references(() => entries.id, { onDelete: "cascade" }),
+    eventId: uuid("event_id").notNull(),
+    userId: uuid("user_id").notNull(),
+    attemptId: uuid("attempt_id").notNull().defaultRandom(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  },
+  (table) => [uniqueIndex("claim_reservations_user_idx").on(table.eventId, table.userId)],
+);
+
 /** 主办方看过、导出过名单的记录 */
 export const accessLog = rosterSchema.table("access_log", {
   id: uuid("id").primaryKey().defaultRandom(),

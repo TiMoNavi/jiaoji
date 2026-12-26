@@ -2,7 +2,7 @@
 import type { Db } from "@jiaoji/db";
 import { type InternalApi, type ROSTER_INTERNAL } from "@jiaoji/schema";
 import { eq } from "drizzle-orm";
-import { accessLog, entries, rosters } from "./db";
+import { accessLog, claimReservations, entries, rosters } from "./db";
 import { enrollment } from "./service/readiness";
 
 export function createRosterApi(db: Db): InternalApi<typeof ROSTER_INTERNAL> {
@@ -19,6 +19,7 @@ export function createRosterApi(db: Db): InternalApi<typeof ROSTER_INTERNAL> {
 }
 
 export async function eraseRosterUser(db: Pick<Db, "delete">, userId: string) {
+  await db.delete(claimReservations).where(eq(claimReservations.userId, userId));
   await db.delete(entries).where(eq(entries.claimedBy, userId));
   await db.delete(accessLog).where(eq(accessLog.actorId, userId));
 }

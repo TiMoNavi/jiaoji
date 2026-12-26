@@ -4,6 +4,7 @@ import { eq } from "drizzle-orm";
 import { accessLog, rosters } from "../db";
 import { manager } from "./access";
 import { rosterTransaction } from "./locking";
+import { assertAvailable } from "./reservations";
 import { enrollment } from "./readiness";
 import type { RosterRuntime } from "./runtime";
 import type { Transaction } from "./types";
@@ -42,7 +43,7 @@ async function validateChange(tx: Transaction, event: RosterEvent, now: Date) {
   if (event.join_policy !== "roster") return;
   const state = await enrollment(tx, event.id);
   checkPurpose(event, state.admits);
-  if (event.status !== "published" || (event.ends_at && Date.parse(event.ends_at) < now.getTime()))
+  if (event.status !== "published" || (event.ends_at && Date.parse(event.ends_at) <= now.getTime()))
     return;
   if (!state.ready)
     throw new AppError(
@@ -64,6 +65,7 @@ export async function changeRoster<T>(
   try {
     return await rosterTransaction(runtime, eventId, async (tx) => {
       checkDeadline(start);
+      await assertAvailable(tx, eventId, runtime.clock());
       const result = await write(tx);
       await validateChange(tx, event, runtime.clock());
       await tx
