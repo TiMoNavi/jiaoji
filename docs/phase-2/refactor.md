@@ -5,6 +5,7 @@
 | 步骤 | 改了什么和原因 | 风险 | 如何判断 |
 | --- | --- | --- | --- |
 | A1 | 在拆分前为 [19 个旧页面](../../apps/web/test/pages/README.md) 固定数据、时钟、操作与画面 | 低 | 同版先记后比，两尺寸 38 组均通过，另 22 条异常与分流通过。接口用示例，实际服务另做联调 |
+| A2 | 给 14 个服务各自的测试入口，原处只留需要联调或核对整站装配的项目 | 中 | 同一批 13 个文件、68 条名称和结果逐一相等。另加 17 条，分别运行各服务和公共包 |
 
 ## 统计范围
 
@@ -13,6 +14,20 @@
 | 版本 | 最大文件 | 超过 400 行的文件 | 超过 40 行的函数 | 跨功能引用 | 客户端以外直接请求文件 | 测试 |
 | --- | --- | ---: | ---: | ---: | ---: | --- |
 | 拆分前 | app-shell.tsx 9,683 行 | 43（自有 30） | 436（自有 395） | 7 | 12（产品 11、开发 1） | 944 通过、13 条件跳过 |
+
+## 原 apps/api/test 的去向
+
+在根目录用 `pnpm --filter @jiaoji/名称 test` 单独复查。原件按文件原样搬迁，文件名下表省略 `.test.ts`。用 Vitest 的 JSON 报告，将文件名、每一条完整用例名（含分组）和结果排序后逐项比较，Redis 用独立测试库。
+
+| 所在目录 | 原文件和通过数 |
+| --- | --- |
+| services/agent/test | agent-event-question 7、agent-output 3、ui-tools 3 |
+| services/identity/test | identity 7、identity-service 1 |
+| services/match/test | match 24、match-exposure 2、present 6、recall 5 |
+| services/material/test | photo-describer 2 |
+| packages/server/test | app 3、readiness 2、storage 3 |
+
+其余 31 份检查多服务协作、权限或整站装配。例子包括名单与报名的同步、跨服务删除、迁移、进程装配和依赖边界。各自仍在原测试入口中执行。其他 10 个服务各增加一个独立测试文件，覆盖文案与截止、助手说明、联系方式读回、活动起草、附件、初步资料、画像原话、名单解析、邀请与报名。
 
 ## 删除清单
 

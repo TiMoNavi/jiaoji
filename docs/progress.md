@@ -5,6 +5,12 @@
 - 产品方最近一次答复原话（2026-12-26，经对话转达并在 Codex 提问中明确）：“停点 1 通过”。“不要任何年龄逻辑”。“AI测试用deepseek”。付费总上限为“总计最多 20 元人民币”。
 - 当前范围见 [KICKOFF](../KICKOFF.md) 第 6 节、[开发步骤](product/plan.md)和 [D74](design/10-decisions.md)。停点 1 已通过。2A 保持旧行为，2B 执行新行为。DeepSeek 验证用虚构资料，实际验证前仍按要求通过 Codex 提问。
 
+## 2026-12-26 · A2 · 14 个服务可以各自跑测试 · `codex/p2-tests`
+
+- 原 44 份中 13 份搬回 agent、identity、match、material 和 server。其余 31 份涉及多个服务或全站装配，继续在 apps/api。按[映射](phase-2/refactor.md)核对迁移前后 Vitest JSON，文件、完整用例名和结果全同，68/68。
+- `pnpm --filter @jiaoji/服务名 test --maxWorkers=1` 及 `typecheck` 分别通过。其他 10 个服务新增 17 条全过。检查发现两处 PGlite 与正式驱动的类型差异，沿用原测试隔离方式后复跑均通过。ESLint 检查新增文件通过。外部服务和模型没有实际调用。
+- 下一步 A3，先固定请求契约再收拢前端请求。
+
 ## 2026-12-26 · A1 · 固定 19 页操作、异常与画面 · `codex/p2-web-baseline`
 
 - [运行方法](../apps/web/test/pages/README.md)和[改动对照](phase-2/refactor.md)。仅用本机虚构接口，截图留在仓库外。旧版真实登录提供方、消息发送、模型和设备未在此项验证。
