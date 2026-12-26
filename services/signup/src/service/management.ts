@@ -1,6 +1,6 @@
 import type { SignupRuntime } from "./runtime";
 import { eventMembers } from "../db";
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import type {
   EventDuty,
   EventMember,
@@ -134,6 +134,7 @@ export async function setMember(
       .set({
         state,
         joinedAt: state === "active" ? now : target.joinedAt,
+        admissionId: sql`gen_random_uuid()`,
         duties: [],
       })
       .where(and(eq(eventMembers.eventId, eventId), eq(eventMembers.userId, targetId)));

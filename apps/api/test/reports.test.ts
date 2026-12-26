@@ -95,9 +95,12 @@ describe("各板块自己报数", () => {
     expect(reporting.map((module) => module.kind).sort()).toEqual(
       ["board", "checkin", "contest", "lottery", "tasks", "team"].sort(),
     );
+    const admissionId = randomUUID();
     for (const module of reporting) {
       const { metrics, table } = await module.report!({
         activityId: randomUUID(),
+        open: true,
+        admissions: new Map([[ming, admissionId]]),
         config: module.defaultConfig(),
         state: module.initialState(),
         actor: { userId: host, role: "organizer", participant: false, onsite: true },

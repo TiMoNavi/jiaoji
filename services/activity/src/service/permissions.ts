@@ -1,22 +1,52 @@
 import type { ActivityRuntime } from "./runtime";
-import type { Viewer } from "./types";
+import type { Row, Viewer } from "./types";
 import { AppError } from "@jiaoji/server";
 import type { EventRole } from "@jiaoji/schema";
 
-/** 活动结束后只留主办方补录。和身份一样，要在开事务之前问 */
-export async function assertRunning(runtime: ActivityRuntime, eventId: string, actor: Viewer) {
-  const { events, clock } = runtime;
+export async function publishedEvent(runtime: Pick<ActivityRuntime, "events">, eventId: string) {
+  const { events } = await runtime.events.gates({ event_ids: [eventId] });
+  const event = events.find((one) => one.id.toLowerCase() === eventId.toLowerCase());
+  if (event?.status !== "published") throw new AppError("not_found", "活动不存在");
+  return event;
+}
 
-  if (actor.role === "organizer") return;
-  const [event] = (await events.gates({ event_ids: [eventId] })).events;
-  if (event?.ends_at && Date.parse(event.ends_at) < clock().getTime()) {
+export function assertBeforeEnd(deadline: number | null, now: Date) {
+  if (deadline !== null && deadline <= now.getTime()) {
     throw new AppError("conflict", "活动已经结束了，需要补录请找主办方");
   }
 }
 
+/** 事务外查一次结束时间。拿到板块锁后再用同一个截止时间校验执行时刻。 */
+export async function assertRunning(
+  runtime: ActivityRuntime,
+  eventId: string,
+  actor: Viewer,
+  includeManagers = false,
+) {
+  if (!includeManagers && actor.role === "organizer") return null;
+  const event = await publishedEvent(runtime, eventId);
+  const deadline = event.ends_at === null ? null : Date.parse(event.ends_at);
+  if (deadline !== null && !Number.isFinite(deadline)) {
+    throw new AppError("conflict", "暂时无法确认活动结束时间，请刷新后重试");
+  }
+  assertBeforeEnd(deadline, runtime.clock());
+  return deadline;
+}
+
+export function assertOpen(
+  row: Row,
+  actor: Viewer,
+  rule: { onsite?: boolean; whenClosed?: "nobody" | "managers" },
+) {
+  if (row.open) return;
+  if (rule.whenClosed !== "nobody" && actor.role === "organizer") return;
+  if (!rule.whenClosed && rule.onsite && actor.onsite) return;
+  throw new AppError("conflict", `“${row.title}”已经关闭了`);
+}
+
 /** 不是本场的人，一律当作活动不存在。要在开事务之前问，别占着连接等别的服务 */
 export async function viewer(
-  runtime: ActivityRuntime,
+  runtime: Pick<ActivityRuntime, "signups">,
   eventId: string,
   userId: string,
 ): Promise<Viewer> {
@@ -27,7 +57,11 @@ export async function viewer(
   return { userId, ...standing };
 }
 
-export async function manager(runtime: ActivityRuntime, eventId: string, userId: string) {
+export async function manager(
+  runtime: Pick<ActivityRuntime, "signups">,
+  eventId: string,
+  userId: string,
+) {
   const who = await viewer(runtime, eventId, userId);
   if (who.role !== "organizer") throw new AppError("forbidden", "只有主办方能做这个操作");
   return who;
