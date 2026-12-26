@@ -61,8 +61,8 @@ async function openLogin({ page, calls }) {
 }
 async function forward({ page, resume }) {
   resume();
-  await page.waitForURL("**/chat");
-  await says(page, "聊出我的画像");
+  await page.waitForURL("**/events");
+  await says(page, "有邀请码");
 }
 async function inviteLookup({ page }) {
   await page.getByLabel("邀请码", { exact: true }).fill("MAP234");
