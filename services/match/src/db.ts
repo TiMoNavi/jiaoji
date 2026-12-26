@@ -1,11 +1,20 @@
-/** 本服务只在自己的表保存本场需要。联系方式、画像和成员名单均由各自的服务负责。 */
-import type { NeedVisibility, ResourceKind } from "@jiaoji/schema";
+/** 本服务保存本场需要与个人反馈。联系方式、画像和成员名单均由各自的服务负责。 */
+import type {
+  MeetingAnswer,
+  NeedVisibility,
+  ReportSection,
+  ResourceKind,
+  ShareIntention,
+} from "@jiaoji/schema";
 import { sql } from "drizzle-orm";
 import {
+  boolean,
   check,
   index,
   integer,
+  jsonb,
   pgSchema,
+  primaryKey,
   text,
   timestamp,
   unique,
@@ -47,3 +56,52 @@ export const needTotals = matchSchema.table("need_totals", {
 });
 
 export type NeedRow = typeof needs.$inferSelect;
+
+/** 每人每次介绍一份。来源仅留是否来自推荐，不保存另一方、推荐编号或联系方式。 */
+export const meetingFeedback = matchSchema.table(
+  "meeting_feedback",
+  {
+    eventId: uuid("event_id").notNull(),
+    userId: uuid("user_id").notNull(),
+    admissionId: uuid("admission_id").notNull(),
+    grantId: uuid("grant_id").notNull(),
+    recommended: boolean("recommended").notNull(),
+    answer: text("answer").$type<MeetingAnswer>().notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.eventId, t.userId, t.grantId] }),
+    index("meeting_feedback_user").on(t.userId),
+    check(
+      "meeting_feedback_answer",
+      sql`${t.answer} in ('unknown','not_met','not_helpful','helpful')`,
+    ),
+  ],
+);
+
+/** 分享意愿与实际成功的三种操作互不推断，无收件人与操作时间线。 */
+export const sharingFeedback = matchSchema.table(
+  "sharing_feedback",
+  {
+    eventId: uuid("event_id").notNull(),
+    userId: uuid("user_id").notNull(),
+    admissionId: uuid("admission_id").notNull(),
+    willingness: text("willingness")
+      .$type<ShareIntention["willingness"]>()
+      .notNull()
+      .default("unknown"),
+    saved: boolean("saved").notNull().default(false),
+    copied: boolean("copied").notNull().default(false),
+    shared: boolean("shared").notNull().default(false),
+  },
+  (t) => [
+    primaryKey({ columns: [t.eventId, t.userId, t.admissionId] }),
+    index("sharing_feedback_user").on(t.userId),
+    check("sharing_feedback_willingness", sql`${t.willingness} in ('unknown','yes','no')`),
+  ],
+);
+
+/** 到期只保留已做小样本保护的统计，不能重新按人或配对查询。 */
+export const feedbackTotals = matchSchema.table("feedback_totals", {
+  eventId: uuid("event_id").primaryKey(),
+  sections: jsonb("sections").$type<ReportSection[]>().notNull(),
+});

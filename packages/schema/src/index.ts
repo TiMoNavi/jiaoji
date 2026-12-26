@@ -14,6 +14,7 @@ export * from "./profile-data";
 export * from "./lens";
 export * from "./resources";
 export * from "./needs";
+export * from "./meeting-feedback";
 export * from "./exposure";
 export * from "./phase-guide";
 export * from "./event-phases";
