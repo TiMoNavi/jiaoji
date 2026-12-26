@@ -23,6 +23,8 @@ export interface FactMeta {
   /** 最后一次是谁改的：本人改过的内容，AI 不能再改回去 */
   by: "ai" | "user";
   confirmedAt?: string;
+  /** 本人改错后保留最早的原始依据，仅本人核对时可读。 */
+  original?: { source: SourceRef; origin: Origin; quote?: string };
 }
 
 export function metaOf(row: Pick<FactRow, "sourceRef" | "sourceKind">): FactMeta {
@@ -177,9 +179,9 @@ const squash = (text: string) =>
     .toLowerCase()
     .replace(/[\s\p{P}\p{S}]+/gu, "");
 
-/** quote 是不是本人在对话里真说过的话（去掉空白和标点后是某条消息的子串）。拿不到对话记录时不拦 */
+/** quote 是不是本人在对话里真说过的话（去掉空白和标点后是某条消息的子串）。无法核实时按推断处理 */
 export function quoteIsVerbatim(quote: string, texts: string[] | null): boolean {
-  if (texts === null) return true;
+  if (texts === null) return false;
   const q = squash(quote);
   return q.length > 0 && texts.some((t) => squash(t).includes(q));
 }

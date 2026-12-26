@@ -14,6 +14,7 @@ import {
   FactId,
   Handle,
   PublishProfileInput,
+  SaveProfileFirstStep,
   ProfilePreviewQuery,
   Uuid,
 } from "@jiaoji/schema";
@@ -75,6 +76,14 @@ function protectDraft(api: Hono) {
 }
 
 function registerDraft(api: Hono, service: ProfileHandlers, { signedIn, writer }: ProfileGuards) {
+  api.get("/me/profile/first-step", async (c) =>
+    c.json(await service.readFirstStep(await signedIn(c))),
+  );
+  api.put("/me/profile/first-step", async (c) => {
+    const userId = await writer(c);
+    const body = await jsonBody(c, SaveProfileFirstStep);
+    return c.json(await service.saveFirstStep(userId, body));
+  });
   // 草稿（本人视图）、阶段、清单、待确认、最近的卡片
   api.get("/me/profile/draft", async (c) => c.json(await service.view(await signedIn(c))));
   // 本人在选项卡上点选：服务端直接写入

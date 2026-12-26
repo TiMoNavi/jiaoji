@@ -88,6 +88,10 @@ export async function updateFact(
   const { data, changed, promise } = updatedItem(op, row);
   changeText(row, op, data, notes);
   const note = await settleUpdate(runtime, proposal, row, op, changed, promise);
+  if (op.origin === "material" && op.src) {
+    row.sourceKind = op.src.kind;
+    meta(row, { src: op.src });
+  }
   touch(draft, row, now);
   if (row.blockType === "offers" && (op.value as { backedBy?: unknown } | undefined)?.backedBy)
     backed.push(row);

@@ -70,7 +70,7 @@ export async function view(runtime: ProfileRuntime, userId: string) {
     seedLayout(draft, lens);
     if (draft.layoutChanged)
       await save(runtime, transaction, userId, draft, session, lens, "system");
-    const owner = ownerOf(prefetched.user);
+    const owner = ownerOf(prefetched.user, session.firstStep?.displayName);
     if (await hasCustomAvatar(transaction, userId)) owner.avatar = undefined;
     const [head] = await transaction
       .select()

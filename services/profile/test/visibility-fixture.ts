@@ -33,6 +33,7 @@ type Directory = Pick<InternalApi<typeof IDENTITY_INTERNAL>, "cards" | "matchCon
 type Attendance = Pick<InternalApi<typeof SIGNUP_INTERNAL>, "activeMembers" | "sharedEvent">;
 
 function makePeople() {
+  const names = new Map<string, string>();
   const avatars = new Map<string, Date>();
   const members = new Set<string>();
   const consented = new Set<string>();
@@ -41,7 +42,7 @@ function makePeople() {
   const count = { cards: 0, match: 0, active: 0, default: 0 };
   const person = (id: string) => ({
     id,
-    displayName: "顾岚",
+    displayName: names.get(id) ?? "顾岚",
     handle: "map-" + id.slice(0, 8),
     status: deleted.has(id) ? "deleting" : "active",
     avatarUpdatedAt: avatars.get(id) ?? null,
@@ -65,19 +66,20 @@ function makePeople() {
       return { event_id: members.has(a) && members.has(b) ? everyone : null };
     },
   };
-  return { avatars, members, consented, revoked, deleted, count, person, identity, signups };
+  return { names, avatars, members, consented, revoked, deleted, count, person, identity, signups };
 }
 
 function profileModule(
   db: Db,
   people: ReturnType<typeof makePeople>,
   files?: ProfileRoutesOptions["files"],
+  materials?: ProfileRoutesOptions["materials"],
 ) {
   const { members, consented, revoked, count, person, signups } = people;
   const authenticate = async (req: Request) => req.headers.get("x-person");
   return createProfileModule(db, authenticate, origin, {
     files,
-    materials: { texts: unexpected, digest: async () => ({ items: [] }) },
+    materials: materials ?? { texts: unexpected, digest: async () => ({ items: [] }) },
     conversations,
     signups,
     contacts: { connected: async () => ({ connected: false }) },
@@ -93,10 +95,14 @@ function profileModule(
   });
 }
 
-export function sample(db: Db, files?: ProfileRoutesOptions["files"]) {
+export function sample(
+  db: Db,
+  files?: ProfileRoutesOptions["files"],
+  materials?: ProfileRoutesOptions["materials"],
+) {
   const people = makePeople();
   const { members, person, identity, signups } = people;
-  const module = profileModule(db, people, files);
+  const module = profileModule(db, people, files, materials);
   const service = module.service;
   const api = createProfileApi(db, { page: (id) => service.published(id), identity, signups });
   const app = createApp([module.register]).app;
