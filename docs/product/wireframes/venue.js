@@ -43,9 +43,20 @@
     }
   }
 
-  function currentPhase() {
-    const p = structuredClone(templates[state.scene][phaseIndex()]);
+  function adjustConference(p) {
+    if (!["checkin","session"].includes(p.id)) return;
+    const first = value("talk","田野访谈")==="田野访谈";
+    const talk = first ? "田野访谈" : "样本整理";
+    const room = value("room")==="丁厅" ? "丁厅" : "丙厅";
+    const report = p.agenda[p.id==="checkin" ? 1 : 0];
+    report[2] = report[2].replace("丙厅与乙厅",first ? room+"与乙厅" : "甲厅与"+room);
+    if (p.id==="checkin") p.news[0] = [talk+"改到"+room,"09:32","时间不变，请在"+room+"门口签到。"];
+  }
+
+  function phaseAt(index) {
+    const p = structuredClone(templates[state.scene][index]);
     if (state.scene==="H") adjustHackathon(p);
+    if (state.scene==="C") adjustConference(p);
     if (p.to==="profile" && state.person.live) {
       p.goal = "看看你的画像，准备入场";
       p.steps = ["已获得入场资格","沿用已发布的画像","按需补充本场需要"];
@@ -54,6 +65,10 @@
     if (!value("finder",true) && p.via==="talk") p.via = "discover";
     if (state.scene==="P" && value("posting")==="仅主办方" && p.id==="group") p.tools[7] = "看纸桥";
     return p;
+  }
+
+  function currentPhase() {
+    return phaseAt(phaseIndex());
   }
 
   function progress(p) {
@@ -168,5 +183,5 @@
       <div>${links.join("")}</div></div>`;
   }
 
-  Object.assign(app,{ hub,venueScreen,directHubs,phaseIndex,currentPhase,newsRows,agendaRows,profileTarget });
+  Object.assign(app,{ hub,venueScreen,directHubs,phaseIndex,phaseAt,currentPhase,newsRows,agendaRows,profileTarget });
 }

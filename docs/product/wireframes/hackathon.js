@@ -14,7 +14,7 @@
   }
 
   function teamCards() {
-    const firstCard = { "组队":"队伍", "恢复自动":"队伍", "开发":"人", "路演":"项目" }[value("phase", "组队")];
+    const firstCard = { "组队":"队伍", "恢复自动":"队伍", "开发":"人", "路演":"项目" }[value("phase","组队")];
     const current = value("card", firstCard);
     const copy = {
       人: app.card("main"),
@@ -103,7 +103,11 @@
       stepView(2, "创建者", "现在适合认识谁？", "应用时段并通知成员", "站内消息 · 时段已变，打开本场发现。", () =>
         choice("phase", "手动选择，或恢复自动", ["组队", "开发", "路演", "恢复自动"]) +
         row("推荐优先级", {"组队":"缺人的队伍","开发":"能帮忙的人","路演":"作品和展区","恢复自动":"按当前时间 · 组队"}[value("phase", "组队")]) +
-        note("手动选择优先。恢复自动后按主办方填写的时间表切换。")),
+        note("手动选择优先。恢复自动后按主办方填写的时间表切换。"),
+        {commit:()=>{
+          const selected = app.templates.H.find(p=>p.label===value("phase","组队"));
+          app.state.answers.hubPhase = selected?.id || "team";
+        }}),
       stepView(2, "参赛成员", "看看本场发现", () => canIntroduce() ? "从缺口换到对话找人" : "直接申请入队",
         () => canIntroduce() ? "带入当前招募方向。" : "未发送介绍。", null, {
           ...app.forMainFlow("discover",teamCards), skipTo:14, skipLabel:"不做画像，继续组队",

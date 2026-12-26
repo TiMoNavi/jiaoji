@@ -180,10 +180,7 @@
   }
 
   function storeField(input) {
-    if (input.name === "phase" && input.value !== state.answers.phase) {
-      delete state.answers.card;
-      state.answers.hubPhase = { "开发":"build", "路演":"demo" }[input.value] || "team";
-    }
+    if (input.name === "phase" && input.value !== state.answers.phase) delete state.answers.card;
     if (!input.name) return;
     const data = app.storeFor(input.name);
     if (input.name==="cvMaterial" && data.cvMaterial!==input.value) delete data.cvDetail;

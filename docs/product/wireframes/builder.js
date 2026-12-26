@@ -16,6 +16,8 @@
         " 两种设置都不会写进个人主页、分享链接或图片。");
   }
 
+  const interestMode = () => state.scene==="P" && value("cvKind")==="只写兴趣";
+
   function firstStep() {
     const material = value("cvMaterial","作品");
     const prompt = {
@@ -24,14 +26,22 @@
       "链接":"只模拟本人提供的作品页，不访问网络，不搜索姓名。",
       "暂时没有":"可以从一次小经历聊起。不会凭空补出项目。"
     };
+    const personal = state.scene==="P" ? choice("cvKind","介绍自己的方式",["介绍能做的事","只写兴趣"]) : "";
+    const materialField = interestMode() ? note("这次不用交文件。兴趣经你确认发布后，可以用来找同好。") :
+      choice("cvMaterial","选择虚构资料",Object.keys(prompt)) + lead(prompt[material]);
     return row("画像助手 · 固定示例","先给我一份简历、作品或链接吧。没有文件也可以从一件做过的小事聊起。") +
-      choice("cvMaterial","选择虚构资料",Object.keys(prompt)) + lead(prompt[material]) +
+      personal + materialField +
       field("cvName","主页显示名",value("nickname",model().name)) +
-      field("cvOffer","我能提供",model().offer) + needEditor() +
+      (interestMode() ? field("cvInterest","我喜欢什么","折纸桥") : field("cvOffer","我能提供",model().offer)) +
+      needEditor() +
       note("快填只保存草稿和本场需要。发布前仍无法使用推荐，已发布的旧版不受补充草稿影响。");
   }
 
   function firstRound() {
+    if (interestMode()) {
+      return row("画像助手 · 第 1 轮","你最喜欢哪种玩法？","不用证明自己擅长，也不需要作品。") +
+        field("cvHobbyTitle","我想用哪句话介绍自己？","喜欢"+value("cvInterest","折纸桥"));
+    }
     const material = value("cvMaterial","作品");
     return row("画像助手 · 第 1 轮",material==="暂时没有" ?
       "想想最近一次帮上别人忙的经历，你具体做了什么？" :
@@ -43,6 +53,10 @@
   }
 
   function nextRound() {
+    if (interestMode()) {
+      return row("画像助手 · 第 2 轮","希望和同好聊点什么？","只想看看也没关系。没写的技能和经历不会显示。") +
+        field("cvHobbyTopic","可选话题","",{optional:true});
+    }
     return row("画像助手 · 第 2 轮","如果有人来请教，哪种合作方式对你最省力？","可随时返回上一轮改写。") +
       field("cvHow","我的回答",model().how,{long:true}) +
       row("助手建议的话题",model().ask,"根据虚构回答提出，等本人核对。") +
@@ -69,7 +83,9 @@
 
   function proof() {
     const data = snapshot();
-    return row("逐项核对","姓名、介绍、能提供的帮助和合作方式由你发布。","素材与访谈原文留在草稿里。") +
+    const check = interestMode() ? "只核对姓名、介绍、兴趣和自选话题。没有填写技能或作品。" :
+      "姓名、介绍、能提供的帮助和合作方式由你发布。";
+    return row("逐项核对",check,"素材与访谈原文留在草稿里。") +
       choice("cvAccount","试走 · 模拟账号年龄状态",["已确认成年","年龄未知","未满 18 岁"]) +
       (data.age!=="已确认成年" ? note("当前仅限场内。年龄未知的场外分享办法等产品方确认。") : "") +
       toggle("cvPublic","允许未登录访客打开公开主页（仅已确认成年生效）") +
@@ -95,10 +111,11 @@
     const fields = [firstStep,firstRound,nextRound,photoStep,proof];
     const previous = stage ? jump(steps[stage-1],"上一步",via) : jump("","返回活动");
     const button = stage===4 && via ? "本人确认发布，返回推荐" : actions[stage];
+    const title = interestMode() ? [headings[0],"聊聊喜欢的玩法","想聊哪些话题？"][stage] : "";
     return `<section class="studio-grid">
       <form id="maker" class="panel" tabindex="-1" autocomplete="off">
         <div class="meta">我的画像 ${stage+1} / 5 · ${state.person.live ? "补充草稿" : "首次制作"}</div>
-        <h1 tabindex="-1">${headings[stage]}</h1>
+        <h1 tabindex="-1">${title || headings[stage]}</h1>
         <button class="preview-switch" type="button" data-scroll="preview">跳到实时初稿 ↓</button>
         <div class="body">${fields[stage]()}</div>
         <div id="error" role="alert" tabindex="-1"></div>
@@ -145,7 +162,8 @@
     if (page==="photo" && value("cvPhoto")==="模拟处理失败") return "请重试照片或选择先不放。";
     if (page==="proof") {
       const draft = snapshot();
-      if (![draft.name,draft.title,draft.offer,draft.how].every(Boolean)) return "还有内容没填好，返回上一步补齐。";
+      const required = interestMode() ? [draft.name,draft.title,draft.interest] : [draft.name,draft.title,draft.offer,draft.how];
+      if (!required.every(Boolean)) return "还有内容没填好，返回上一步补齐。";
       if (state.person.step!=="proof") return "请先按顺序完成资料与核对，再由本人发布。";
     }
   }

@@ -122,6 +122,7 @@ body[data-screen="venue"] > :is(header,footer) { display:none; }
 body[data-screen="venue"] { background:#eeedf6; }
 body[data-screen="venue"] main { margin:0 auto; max-width:none; padding:0; }
 .venue .event-poster { overflow-wrap:anywhere; }
+.venue.hub > .event-poster { cursor:pointer; }
 .venue .deco { pointer-events:none; }
 .venue .poster-text { max-width:100%; }
 .venue .event-poster :is(h1,h2) { letter-spacing:-.04em; font-family:var(--sans); }

@@ -41,7 +41,7 @@
   function ordinary(name) {
     const allowed = enabledActivities().includes(name);
     const p = app.currentPhase();
-    const content = allowed ? app.activityPreview(name,p) + lead(activities[name]) :
+    const content = allowed ? app.activityPreview(name,p) + (p.id==="after" ? "" : lead(activities[name])) :
       note("可以返回活动查看其他安排。");
     return `<section class="panel narrow">
       ${heading(allowed ? name : "本场未开这个板块",stories[state.scene].name+" · "+p.label)}
@@ -60,7 +60,7 @@
   }
 
   function changingConditions() {
-    return (state.scene==="P" ? app.toggle("interestOnly","试走 · 对方只填写了纸艺兴趣",false) : "") +
+    return (state.scene==="P" && !state.person.live?.interest ? app.toggle("interestOnly","试走 · 对方只填写了纸艺兴趣",false) : "") +
       note("以下切换用于检查同一张示例卡。实际参加者不能查看或修改他人的可见设置。") +
       choice("peerScope","试走 · 对方的需要",["本场可见","只用于推荐"],
       state.scene==="F" ? "只用于推荐" : "本场可见") +
@@ -68,6 +68,8 @@
   }
 
   function available() {
+    const hobby = state.person.live?.interest;
+    if (hobby && !/纸桥|纸艺|折纸/.test(hobby)) return false;
     return value("memberState","已发布")==="已发布" && value("pile","4 个")!=="5 个";
   }
 
@@ -76,7 +78,7 @@
     return `<a class="person" href="${address("other",via)}" data-person>
       <div class="person-title"><img class="face" width="56" height="56" src="../../../apps/web/public/avatars/default-circle.png" alt="">
         <span><strong>${person.name}</strong><br>喜欢折纸桥</span><span>↗</span></div>
-      <b>你们的共同兴趣</b><p>你们都喜欢折纸桥，可以聊聊不同的桥面折法。</p>
+      <b>你们的共同兴趣</b><p>你们都喜欢纸艺，可以聊聊不同的桥面折法。</p>
       <small>依据 · 双方允许展示的纸艺兴趣 查看完整主页 →</small></a>`;
   }
 
@@ -86,7 +88,7 @@
     const person = peers[state.scene];
     const [,help,reverse] = subjects[state.scene];
     const privateNeed = value("peerScope",state.scene==="F" ? "只用于推荐" : "本场可见")==="只用于推荐";
-    if (state.scene==="P" && value("interestOnly",false)) return interestCard(via);
+    if (state.scene==="P" && (state.person.live.interest || value("interestOnly",false))) return interestCard(via);
     const reason = privateNeed ? help : help + reverse;
     return `<a class="person" href="${address("other",via)}" data-person>
       <div class="person-title"><img class="face" width="56" height="56" src="../../../apps/web/public/avatars/default-circle.png" alt="" />
@@ -105,7 +107,7 @@
       return `<section class="panel narrow">${heading("这条推荐已失效","重新核对访问权限")}
         ${jump(back,"回到"+target)}</section>`;
     }
-    const person = state.scene==="P" && value("interestOnly",false) ?
+    const person = state.scene==="P" && (state.person.live.interest || value("interestOnly",false)) ?
       {name:peers.P.name,title:"喜欢折纸桥",interest:"纸艺 · 纸桥折叠",short:true} : peers[state.scene];
     return `<section class="reading public-only">
       ${heading(person.name+"的主页","同场成员可见的完整发布版")}
@@ -129,23 +131,26 @@
     if (entry==="team" && !teamEntry()) return note("本场没有开启组队，请从活动首页查看其他板块。");
     if (!value("finder",true)) return note("主办方已关闭对话找人。请回到普通活动板块。");
     const criteria = entry==="team" ? "队伍缺口" : "我想找谁";
+    const options = teamEntry() ? ["全场","已签到","还没队伍"] : ["全场","已签到"];
     return field("lookup",criteria+" · 可修改示例",subjects[state.scene][0]) +
-      choice("searchGroup","范围",["全场","已签到","还没队伍"]) +
+      choice("searchGroup","范围",options) +
       lead("固定示例 · 仅演示操作和依据，不随输入生成真实候选。") + card(entry);
   }
 
   function recommendation(page) {
     const info = entryNames[page];
+    const p = app.currentPhase();
     if (!state.person.live) {
       return `<section class="panel narrow">${heading("先发布画像，再用推荐",info)}
         <div class="body">${blocked(page,page)}</div></section>`;
     }
     const actions = Object.keys(entryNames).filter(key=>key!==page && (key!=="team" || teamEntry()));
-    const options = actions.map(key=>jump(key,entryNames[key])).join("");
+    const options = p.id==="after" ? "" : actions.map(key=>jump(key,entryNames[key])).join("");
     return `<section class="panel narrow">${heading(info,stories[state.scene].name+" · 已发布画像")}
       <div class="body">
-      ${lead(app.currentPhase().label+" · "+app.currentPhase().find)}
-      ${page==="discover" ? discovery() : conversation(page)}
+      ${lead(p.label+" · "+p.find)}
+      ${p.id==="after" ? note("仅回看曾经看过的同场介绍，不能新发请求。")+card("discover") :
+        page==="discover" ? discovery() : conversation(page)}
       ${changingConditions()}
       <div class="choices">${options}${jump("home","我的画像")}</div>
       <a class="button" href="${original()}">返回活动首页</a></div></section>`;

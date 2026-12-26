@@ -103,7 +103,7 @@
   function snapshot() {
     const person = model();
     const hasMaterial = value("cvMaterial","作品") !== "暂时没有";
-    return {
+    const profile = {
       ...person, name: value("cvName",value("nickname",person.name)).trim(),
       title: value("cvTitle",person.title).trim(), offer: value("cvOffer",person.offer).trim(),
       work: hasMaterial && value("cvDetail",person.detail).trim() ? person.work : "",
@@ -116,6 +116,12 @@
       publicPage: value("cvPublic",true), allowMatch:value("cvAllowMatch",true),
       short: value("cvShape","完整") === "精简"
     };
+    if (state.scene==="P" && value("cvKind")==="只写兴趣") {
+      const interest = value("cvInterest","折纸桥").trim();
+      Object.assign(profile,{interest, title:value("cvHobbyTitle","喜欢"+interest).trim(),
+        ask:value("cvHobbyTopic").trim(), work:"",detail:"",offer:"",how:"",context:"",motto:"",short:false});
+    }
+    return profile;
   }
 
   function forReader(page, visitor = false, short = false) {

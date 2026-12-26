@@ -42,7 +42,7 @@
 
   function entryLink(name,p) {
     const scene = state.scene;
-    if (p.id==="after") return "";
+    if (p.id==="after" || name==="签到" && scene==="C") return "";
     const jump = {
       H:{ 签到:9, 组队:14, 项目看板:16, 比赛:17 },
       S:{ 签到:7 }, C:{ 签到:5 }, P:{ 签到:3, 打卡:5, 广场:4 }
@@ -68,6 +68,7 @@
       打卡:()=>row(state.scene==="P" ? "完成承重挑战" : "第 1 项 · 领取材料","以工作人员核实为准。"),
       抽奖:()=>row(state.scene==="P" ? "折纸工具包" : "创作材料包",p.id==="after" ? "已开奖，可查奖单。" : "已签到且完成指定任务即可参加。")
     };
+    if (p.id==="after" && ["组队","打卡","签到"].includes(name)) return head+note("只可回看本人的活动记录。");
     return head+body[name]()+entryLink(name,p);
   }
 

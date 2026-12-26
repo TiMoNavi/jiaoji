@@ -2,7 +2,7 @@
 
 {
   const app = globalThis.wireframe;
-  const { state, value, templates, stories, sessions, address, currentPhase } = app;
+  const { state, value, stories, sessions, address, currentPhase } = app;
 
   function switcher() {
     const choices = Object.entries(sessions).map(([key,{hub}])=>{
@@ -25,12 +25,14 @@
   }
 
   function timetable(p) {
-    const list = templates[state.scene];
-    const others = list.slice(1,4).map((phase,i)=>{
-      const [label,title,where] = phase.agenda[0];
-      const room = phase.id==="team" ? where.replace("09:00",value("startSlot","09:00")) : where;
-      return [phase.id===p.id ? label : list[i+1].label,title,room];
+    const others = [1,2,3].map(index=>{
+      const phase = app.phaseAt(index);
+      const [when,title,room] = phase.agenda[0];
+      return [phase.id===p.id ? when : phase.label,title,room];
     });
+    const last = app.phaseAt(3).agenda[1];
+    others.push(last);
+    if (p.id==="after") others.push(...p.agenda);
     return `<div class="agenda">${app.agendaRows(others)}</div>
       <p>${p.tools[0]==="未开启" ? "主办方提供的简要安排，本场没有单独的日程板块。" :
         `<a href="${address("activity","日程")}">打开日程</a>`}</p>`;
@@ -145,6 +147,10 @@
     }
     return true;
   }
+
+  document.addEventListener("click",event=>{
+    if (event.target.closest(".hub > .event-poster") && !event.target.closest("button")) popup("poster");
+  });
 
   app.venueClick = venueClick;
 }
