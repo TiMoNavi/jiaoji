@@ -32,6 +32,8 @@ type SignupDeps = Parameters<typeof createSignupService>[1];
 
 /** 活动只在问它的时候才建服务，免得活动和报名两个服务互相等对方先建好 */
 const gatesOf = (db: Db, clock?: () => Date): SignupDeps["events"] => ({
+  beginJoin: ({ invite_code }) => createEventService(db, clock).beginJoin(invite_code),
+  finishJoin: ({ token }) => createEventService(db, clock).finishJoin(token),
   gates: async (input) => ({
     events: await createEventService(db, clock).gates(input),
   }),

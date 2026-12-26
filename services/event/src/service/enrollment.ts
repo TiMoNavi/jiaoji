@@ -4,6 +4,7 @@ import { EventStatus, JoinPolicy, type RosterEvent } from "@jiaoji/schema";
 import { AppError } from "@jiaoji/server";
 import { events } from "../db";
 import { lockedRow, notFound } from "./access";
+import { checkInFlight } from "./join-checks";
 import { countsOf } from "./members";
 import type { EventRuntime } from "./runtime";
 import type { EventRow } from "./types";
@@ -54,6 +55,7 @@ async function enrollmentStatus(runtime: EventRuntime, event_id: string) {
 
 export type EnrollmentCheck = {
   token: string | null;
+  latestJoin: string | null;
   status: string;
   policy: string;
   ready: boolean;
@@ -69,6 +71,7 @@ export async function inspectEnrollment(
   if (action === "publish" && (row.status === "published" || row.joinPolicy !== "roster")) return;
   if (action === "switch" && row.joinPolicy === "roster") return;
   ensureIdle(row, runtime.clock());
+  if (row.status === "published") await checkInFlight(runtime, eventId);
   const { configured, admits, ready } = await enrollmentStatus(runtime, eventId);
   if (configured && !admits)
     throw new AppError("conflict", "名单目前只填资料。先将用途改为直通，再选择仅名单");
@@ -76,6 +79,7 @@ export async function inspectEnrollment(
     throw new AppError("conflict", "请先处理待审批的报名，再改为仅名单");
   return {
     token: row.rosterChange,
+    latestJoin: row.latestJoin,
     status: row.status,
     policy: row.joinPolicy,
     ready: configured && admits && ready,
@@ -93,6 +97,7 @@ export function verifyEnrollment(
   if (
     !check ||
     check.token !== row.rosterChange ||
+    check.latestJoin !== row.latestJoin ||
     check.status !== row.status ||
     check.policy !== row.joinPolicy
   )

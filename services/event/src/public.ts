@@ -51,6 +51,8 @@ export function createEventApi(
   service: ReturnType<typeof createEventService>,
 ): InternalApi<typeof EVENT_INTERNAL> {
   return {
+    beginJoin: ({ invite_code }) => service.beginJoin(invite_code),
+    finishJoin: ({ token }) => service.finishJoin(token),
     beginRosterChange: ({ event_id }) => service.beginRosterChange(event_id),
     finishRosterChange: ({ event_id, token }) => service.finishRosterChange(event_id, token),
     gates: async (input) => ({ events: await service.gates(input) }),

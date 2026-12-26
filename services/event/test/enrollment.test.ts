@@ -112,3 +112,33 @@ it("名单服务暂不可用时仅名单不发布，其他活动照常", async (
   await expect(publish((await create()).id)).rejects.toMatchObject({ code: "unavailable" });
   expect((await publish((await create("open")).id)).status).toBe("published");
 });
+
+it("申请还在途时不切仅名单。完成后重查待审，不让老请求越过入口", async () => {
+  const { api, create, publish, switchToRoster, setPending } = studio();
+  const { id } = await create("approval");
+  const code = (await publish(id)).code!;
+  const { token, event } = await api.beginJoin({ invite_code: code });
+  expect(event?.id).toBe(id);
+  await expect(switchToRoster(id)).rejects.toMatchObject({ code: "conflict" });
+  setPending(1);
+  await api.finishJoin({ token });
+  await expect(switchToRoster(id)).rejects.toMatchObject({ code: "conflict" });
+  setPending(0);
+  expect((await switchToRoster(id)).join_policy).toBe("roster");
+});
+
+it("核验期间完成的新报名也会使本次切换失效，过期占用自行恢复", async () => {
+  const { api, create, publish, switchToRoster, enrollment, wait } = studio();
+  const { id } = await create("approval");
+  const invite_code = (await publish(id)).code!;
+  enrollment.mockImplementationOnce(async () => {
+    const { token } = await api.beginJoin({ invite_code });
+    await api.finishJoin({ token });
+    return valid;
+  });
+  await expect(switchToRoster(id)).rejects.toMatchObject({ code: "conflict" });
+  await api.beginJoin({ invite_code });
+  await expect(switchToRoster(id)).rejects.toMatchObject({ code: "conflict" });
+  wait(60_001);
+  expect((await switchToRoster(id)).join_policy).toBe("roster");
+});

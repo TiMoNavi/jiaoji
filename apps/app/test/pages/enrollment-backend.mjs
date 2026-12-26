@@ -1,4 +1,4 @@
-// B03 独立试走。Next 的 API_ORIGIN 指向 16772，PAGE_TEST_PORT 与 APP_PORT 同为 16773。
+// 和登录回跳轮流占用本机虚构接口。第二组端口供独立工作树使用。
 import { createServer } from "node:http";
 import { once } from "node:events";
 import { origin } from "./backend.mjs";
@@ -63,7 +63,7 @@ export async function inviteApi(fixture) {
     res.writeHead(ok ? 200 : 404, { "Content-Type": "application/json" });
     res.end(JSON.stringify(ok ? fixture.invite : {}));
   });
-  server.listen(16772, "127.0.0.1");
+  server.listen(origin.endsWith(":16773") ? 16772 : 14771, "127.0.0.1");
   await once(server, "listening");
   return server;
 }

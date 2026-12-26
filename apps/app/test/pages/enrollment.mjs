@@ -1,5 +1,4 @@
-// 单独的本地虚构接口服务 16772。按 README 启动 app 16773 和 site 16774，
-// PAGE_TEST_PORT=16773 node apps/app/test/pages/enrollment.mjs
+// 按 README 启动本机页面，再串行运行登录回跳和名单试走。
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
 import { once } from "node:events";
@@ -215,7 +214,7 @@ async function run(browser, width) {
   }
 }
 
-assert.equal(origin, "http://127.0.0.1:16773", "请先设置 PAGE_TEST_PORT=16773");
+assert(["http://127.0.0.1:14772", "http://127.0.0.1:16773"].includes(origin));
 const browser = await chromium.launch({
   channel: process.env.CHROME_CHANNEL || "chrome",
   headless: true,

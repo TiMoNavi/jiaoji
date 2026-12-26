@@ -35,6 +35,12 @@ const RosterEvent = z.object({
 export type RosterEvent = z.infer<typeof RosterEvent>;
 
 export const EVENT_INTERNAL = {
+  /** 报名服务用最新的活动设置处理一次申请。变更规则时须重查途中完成的申请。 */
+  beginJoin: method(
+    z.object({ invite_code: z.string().max(20) }),
+    z.object({ token: Uuid, event: EventGate.nullable() }),
+  ),
+  finishJoin: method(z.object({ token: Uuid }), z.object({})),
   /** 凭邀请码取已发布活动的公开内容；码无效为 null */
   invite: query(z.object({ code: z.string().max(20) }), z.object({ invite: Invite.nullable() })),
   /** 当前海报。提问的人不能管理这场活动时按活动不存在处理 */
