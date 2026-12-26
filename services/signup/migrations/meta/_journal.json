@@ -15,6 +15,13 @@
       "when": 1798312817605,
       "tag": "0001_member_admission",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798317742301,
+      "tag": "0002_decision_revision",
+      "breakpoints": true
     }
   ]
 }

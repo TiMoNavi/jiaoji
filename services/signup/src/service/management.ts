@@ -1,3 +1,4 @@
+import { notifyDecisions } from "./decisions";
 import type { SignupRuntime } from "./runtime";
 import { eventMembers } from "../db";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
@@ -128,7 +129,6 @@ export async function setMember(
   targetId: string,
   action: MemberAction,
 ) {
-  const { clock } = runtime;
   let reviewedVersion: string | undefined;
   const event = await gate(runtime, eventId);
   if (!event) throw notFound();
@@ -137,7 +137,7 @@ export async function setMember(
     const target = await manageableTarget(tx, userId, eventId, targetId, action);
     const state = requestedState(action);
     if (target.state === state) return;
-    const now = clock();
+    const now = runtime.clock();
     if (state === "active") {
       assertAdmission(event, now);
       await assertSeat(tx, event);
@@ -158,6 +158,7 @@ export async function setMember(
         duties: [],
       })
       .where(and(eq(eventMembers.eventId, eventId), eq(eventMembers.userId, targetId)));
+    await notifyDecisions(tx, eventId, [targetId], now);
     await announce(tx, eventId, targetId, state);
   });
 }
