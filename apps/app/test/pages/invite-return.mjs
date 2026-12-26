@@ -16,7 +16,25 @@ const screens = [
   { width: 1440, height: 900 },
 ];
 
-function invitation(state) {
+const peoplePath = "/invites/MAP234/people";
+const internalName = "仅成员示例甲";
+const publicName = "已公开示例乙";
+
+// 特意把范围过宽的虚构名单交给浏览器，检查旧响应能否带出内部姓名。
+function people(visibility) {
+  const member = { role: "member", handle: null, joined_at: date };
+  return {
+    visibility,
+    visible: true,
+    total: 2,
+    items: [
+      { ...member, display_name: internalName, has_profile: false },
+      { ...member, display_name: publicName, has_profile: true },
+    ],
+  };
+}
+
+function invitation(state, visibility) {
   const active = state === "active";
   const viewer = {
     role: state ? "member" : null,
@@ -24,7 +42,7 @@ function invitation(state) {
     state,
     event_id: active ? eventId : null,
   };
-  return { ...invite, viewer };
+  return { ...invite, viewer, people_visibility: visibility };
 }
 
 async function startServer(fixture) {
@@ -33,16 +51,18 @@ async function startServer(fixture) {
   const server = createServer((request, response) => {
     const found = new URL(request.url, origin).pathname === "/api/invites/MAP234";
     response.writeHead(found ? 200 : 404, { "Content-Type": "application/json" });
-    response.end(JSON.stringify(found ? invitation(fixture.state) : {}));
+    response.end(JSON.stringify(found ? invitation(fixture.state, fixture.visibility) : {}));
   });
   server.listen(Number(api.port), "127.0.0.1");
   await once(server, "listening");
   return server;
 }
 
-function setViewer(test, state) {
+function setViewer(test, state, visibility = "members") {
   test.fixture.state = state;
-  test.data["/invites/MAP234"] = invitation(state);
+  test.fixture.visibility = visibility;
+  test.data[peoplePath] = people(visibility);
+  test.data["/invites/MAP234"] = invitation(state, visibility);
   const user = test.participant;
   const other = {
     ...user,
@@ -139,6 +159,44 @@ async function existingMember(test) {
   await test.page.goto(origin + "/start?code=MAP234");
   await returned(test, joinTarget);
   assert.deepEqual(test.logins, [joinTarget]);
+  await memberAccess(test);
+}
+
+async function openPeople({ page }) {
+  // 标题随服务端首屏就绪，须等登录意图在浏览器消费，再实际切换一次标签。
+  await page.waitForFunction(() => !new URL(location.href).searchParams.has("join"));
+  if (await page.locator("dialog[open]").count()) await page.keyboard.press("Escape");
+  await page.getByRole("tab", { name: /成员/ }).click();
+  const panel = page.locator(".ev-people");
+  await panel.waitFor();
+  return panel;
+}
+
+function accessed(test, since = 0) {
+  return test.calls
+    .slice(since)
+    .map(({ key }) => key)
+    .filter((key) => key.endsWith("/activities") || key.endsWith("/people"));
+}
+
+async function restricted(test, since = 0) {
+  const panel = await openPeople(test);
+  await panel.locator(".ev-people-head p").filter({ hasNotText: "正在看看都有谁" }).waitFor();
+  assert.deepEqual(accessed(test, since), [], "未入场不得请求本场内部名单或现场数据");
+  assert(!(await panel.textContent()).includes(internalName));
+  assert(!(await panel.textContent()).includes(publicName));
+  assert.equal(await test.page.getByRole("tab", { name: "现场" }).count(), 0);
+  assert.equal(await test.page.locator(".ui-as-app").count(), 0);
+}
+
+async function memberAccess(test) {
+  const panel = await openPeople(test);
+  await button(panel, "名单").click();
+  await panel.getByText(internalName, { exact: true }).first().waitFor();
+  await test.page.getByRole("tab", { name: "现场", exact: true }).click();
+  await test.page.getByText("东门签到", { exact: true }).first().waitFor();
+  assert(accessed(test).includes(peoplePath));
+  assert(accessed(test).includes(`/events/${eventId}/activities`));
 }
 
 async function approval(test) {
@@ -150,19 +208,78 @@ async function approval(test) {
     .getByText(/等待主办方通过|等待审批|待审/)
     .first()
     .waitFor();
+  await restricted(test);
   setViewer(test, "active");
   await test.page.reload();
   await returned(test, joinTarget);
   assert.equal(new URL(test.page.url()).pathname, target);
+  await memberAccess(test);
 }
 
-async function noAccess(test) {
-  for (const state of ["left", "removed"]) {
-    setViewer(test, state);
-    await test.page.goto(origin + "/go?code=MAP234");
-    await returned(test, joinTarget);
-    assert(!test.calls.some(({ key }) => key.endsWith("/activities") || key.endsWith("/people")));
-  }
+async function visit(test, state, visibility) {
+  setViewer(test, state, visibility);
+  await test.page.goto(origin + "/go?code=MAP234");
+  await returned(test, joinTarget);
+}
+
+async function rejected(test) {
+  await visit(test, "left");
+  await restricted(test);
+}
+
+async function removed(test) {
+  await visit(test, "removed");
+  await restricted(test);
+}
+
+async function noMembership(test) {
+  await visit(test, null);
+  await restricted(test);
+}
+
+async function publicInvitation(test) {
+  await visit(test, "removed", "public");
+  const panel = await openPeople(test);
+  await button(panel, "名单").click();
+  await panel.getByText(publicName, { exact: true }).first().waitFor();
+  assert(!(await panel.textContent()).includes(internalName));
+  assert(accessed(test).includes(peoplePath));
+  assert(!accessed(test).some((key) => key.endsWith("/activities")));
+}
+
+async function organizerOnly(test) {
+  await visit(test, "active", "organizer");
+  const panel = await openPeople(test);
+  await panel.getByText(/只有主办方/).waitFor();
+  assert(!accessed(test).includes(peoplePath));
+  assert(!(await panel.textContent()).includes(internalName));
+}
+
+async function holdList(test, state, visibility) {
+  test.hold = peoplePath;
+  const started = test.page.waitForRequest(origin + "/api" + peoplePath);
+  await visit(test, state, visibility);
+  await started;
+  const panel = await openPeople(test);
+  await panel.getByText("正在看看都有谁…").waitFor();
+  return panel;
+}
+
+async function accessRevoked(test) {
+  await holdList(test, "active", "members");
+  const since = test.calls.length;
+  await visit(test, "removed");
+  test.resume();
+  await restricted(test, since);
+}
+
+async function delayedMemberList(test) {
+  const panel = await holdList(test, "removed", "public");
+  test.data[peoplePath] = people("members");
+  test.resume();
+  await panel.getByText(/刷新再试/).waitFor();
+  assert(!(await panel.textContent()).includes(internalName));
+  assert(!(await panel.textContent()).includes(publicName));
 }
 
 async function manualInvitation(test) {
@@ -243,7 +360,13 @@ try {
       rosterRegistration,
       existingMember,
       approval,
-      noAccess,
+      rejected,
+      removed,
+      noMembership,
+      publicInvitation,
+      organizerOnly,
+      delayedMemberList,
+      accessRevoked,
       expiredRegistration,
     ];
     for (const viewport of screens) {
