@@ -1,5 +1,5 @@
 import { MEDIA_SAMPLES, sampleProfile } from "@jiaoji/blocks";
-import { ProfileData, type Fact, type ProfileDataInput } from "@jiaoji/schema";
+import { ProfileData, type ProfileFact as Fact, type ProfileDataInput } from "@jiaoji/schema";
 import { SAMPLES } from "../samples";
 
 const amber = ProfileData.parse(SAMPLES.amber!.data);

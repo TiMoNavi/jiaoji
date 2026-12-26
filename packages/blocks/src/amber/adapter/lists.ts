@@ -1,4 +1,4 @@
-import type { Fact } from "@jiaoji/schema";
+import type { ProfileFact as Fact } from "@jiaoji/schema";
 import type { AmberInterest } from "../types";
 import { bodyOf, factData, factsOf, sectionsOf, titleOf, type AdapterState } from "./shared";
 

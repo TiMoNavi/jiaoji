@@ -78,7 +78,7 @@ export const ProfileMeta = z
 const ProfileFact = Fact.extend({
   source: z.union([SourceRef, z.object({ kind: z.literal("withheld") })]),
 }).meta({ id: "ProfileFact" });
-type ProfileFact = z.infer<typeof ProfileFact>;
+export type ProfileFact = z.infer<typeof ProfileFact>;
 
 const ProfileDataBase = z.object({
   schemaVersion: z.literal(2),
@@ -242,6 +242,12 @@ export function checkProfileIntegrity(
     checkFactReferences(node, facts, path, ctx);
   });
 }
+
+/** 本人草稿只能保存带真实来源的事实。访客页专用的 withheld 不可回写。 */
+export const DraftProfileData = ProfileDataBase.extend({
+  facts: z.array(Fact).max(500),
+}).superRefine(checkProfileIntegrity);
+export type DraftProfileData = z.infer<typeof DraftProfileData>;
 
 export const ProfileData = ProfileDataBase.superRefine(checkProfileIntegrity).meta({
   id: "ProfileData",

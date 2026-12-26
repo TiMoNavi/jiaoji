@@ -6,6 +6,13 @@
 - 产品方上一轮答复原话（2026-12-26，经对话转达并在 Codex 提问中明确）：“停点 1 通过”。“不要任何年龄逻辑”。“AI测试用deepseek”。付费总上限为“总计最多 20 元人民币”。
 - 当前范围见 [KICKOFF](../KICKOFF.md) 第 6 节、[开发步骤](product/plan.md)和 [D74](design/10-decisions.md)。停点 1 已通过。2A 保持旧行为，2B 执行新行为。DeepSeek 验证用虚构资料，实际验证前仍按要求通过 Codex 提问。
 
+## 2026-12-27 · D74 取消年龄逻辑、本人控制公开 · `codex/p2-age-guidance`、`codex/p2-retire-registration`、`codex/p2-unified-visibility`、`codex/p2-visibility-checks`
+
+- 不再采集、返回、推断或按年龄做任何决定。旧值留在废弃列，注销清空。注册、条款、隐私页、评测脚本和虚构样例一致。每次发布单独确认公开范围，未勾选时场外链接关闭。关闭、撤回或读到不同版本时不再拼上旧姓名和联系方式。分享图只取公开版。[D76](design/10-decisions.md) 记录所选默认值。
+- 后端分支 `pnpm test --maxWorkers=1` 按包运行，9 包 449 通过，曝光账本 2 项缺 Redis 跳过，API 179 通过。前端初测 57 通过，移入新契约前 4 包类型和 1 项实验台失败。合并后又发现访客隐藏来源造成读写类型混用，测试先复现可回写，再拆分展示事实和本人草稿。修正旧评测工具的装配路径。`pnpm exec tsc` 覆盖 7 个离线工具，前端、样例和 API 的 9 包 `typecheck` 通过，5 包 148 测试全过。`pnpm check:architecture` 自有代码违规 0。`pnpm schema:export` 无额外差异，`pnpm db:check` 13 份均无漂移。
+- `pnpm e2e` 单库、分库各过 18 步，用时 31.423 和 108.406 秒。`node apps/app/test/pages/visibility.mjs` 先复现撤回残留，再补本人发布、隐私、读者与旧版本测试。390 和 1440 宽分别 4 组通过。`run.mjs record` 19 页共 38 张作为新规则的本地记录，未覆盖 2A 基线。另过 9 份契约样例、外壳、异常、分站和预览试走。离线检查 8 种对话与 30 人排序，未调用付费 AI。
+- 下一步核对建场与报名。此处只完成发布范围和共享读取，逐图权限、推荐入口和第一次关闭推荐的行为在后续专项验收。
+
 ## 2026-12-27 · B09 五个时段和手动切换 · `codex/p2-event-phases`、`codex/p2-phase-guides`
 
 - 复用 `EventProfile.phases`，给六种模板补齐五段。保留原推荐目标，主线和按钮独立。旧活动读原版，主办方确认才升级。定时、读取和手动切换共用同一版本与发件事务。[能力对照](phase-2/capabilities.md)列出样例。日程、板块权限和收件人通知待 U02、B18 复验。

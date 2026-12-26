@@ -4,7 +4,7 @@
 
 - 注册只使用昵称、协议版本和可选邀请码。移除 `AgeBand`、账号的 `age_band`、内部名片的 `ageBand`、`age_restricted` 错误及 `consent.changed` 的 `guardian` 选项。下文沿用旧规则的记录只供查阅。
 - `POST /me/profile/publish` 的 `public_page` 只授权本次发布，默认关闭。响应新增 `public_page` 和公开裁剪后的 `public_profile`，未公开时后者为 `null`。本人主页与访客摘要也返回 `public_page`，仅公开时提供 `share_path`。
-- 主页的非本人视图隐藏原始材料和访谈出处，只返回 `source: { kind: "withheld" }`。写入事实、画布和 AI 工具输入仍使用原有出处契约。
+- 主页的非本人视图隐藏原始材料和访谈出处，只返回 `source: { kind: "withheld" }`。写入事实、画布和 AI 工具输入仍使用原有出处契约。展示端使用 `ProfileFact`，`DraftProfileData` 校验本人草稿时拒绝隐藏的来源。
 - 画像内部接口 `publishedAt` 增加 `public_page`，`publishedUserIds` 增加 `public_ids`。对外名单只显示本人明确公开发布的活动成员。主页、头像和联系渠道均以当前发布、读者关系及受众为准。
 
 ## 2026-12-27 活动档案沿用原时段，新增时间表和切换接口

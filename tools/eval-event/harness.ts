@@ -1,11 +1,11 @@
 /** 评测用的对话和工具：真实的 event.* 工具 + 内存数据库。回放和联调共用。 */
 import { randomUUID } from "node:crypto";
-import { conversations, messages, users } from "../../packages/db/src/index";
+import { conversations, messages } from "../../services/agent/src/db";
+import { users } from "../../services/identity/src/db";
 import type { Db } from "../../packages/db/src/index";
 import { EventDraftView } from "../../packages/schema/src/index";
 import type { EventDraftOp } from "../../packages/schema/src/index";
-import { createEventService } from "../../apps/api/src/local/events";
-import { createEventTools } from "../../apps/api/src/local/events";
+import { createEventService, createEventTools } from "../../apps/api/test/support/local/events";
 import { TODAY } from "./cases";
 
 export type Owner = { userId: string; conversationId: string; turn: number };

@@ -1,6 +1,6 @@
 import { canCite, usableFor } from "../../packages/policy/src/index";
 import { blockFieldRoles } from "../../packages/schema/src/index";
-import type { Fact, FactRole } from "../../packages/schema/src/index";
+import type { ProfileFact as Fact, FactRole } from "../../packages/schema/src/index";
 import type { Event, Person, Phase } from "./data";
 
 export type Claim = "forward" | "reverse" | "mutual" | "interest";

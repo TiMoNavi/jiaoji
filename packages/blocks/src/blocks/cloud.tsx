@@ -1,4 +1,4 @@
-import type { Fact } from "@jiaoji/schema";
+import type { ProfileFact as Fact } from "@jiaoji/schema";
 import { dataOf } from "../model";
 import { DraftMark } from "../parts";
 import type { AskMeItem, BlockProps, WordItem } from "../types";

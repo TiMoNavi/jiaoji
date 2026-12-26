@@ -1,4 +1,4 @@
-import type { Fact } from "@jiaoji/schema";
+import type { ProfileFact as Fact } from "@jiaoji/schema";
 import type { AmberPreviewItem } from "../types";
 import {
   bodyOf,

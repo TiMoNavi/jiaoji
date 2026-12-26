@@ -1,4 +1,4 @@
-import type { Fact, ProfileData } from "@jiaoji/schema";
+import type { ProfileFact as Fact, ProfileData } from "@jiaoji/schema";
 import type { ContactChannel } from "../../context";
 import type { PageModel, Section } from "../../model";
 import { DEFAULT_ORDER, type AmberData, type AmberModule, type AmberImage } from "../types";
