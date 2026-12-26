@@ -1,7 +1,7 @@
 import type { Db } from "@jiaoji/db";
 import type { InternalApi, PROFILE_INTERNAL } from "@jiaoji/schema";
 import { and, eq, ne, notInArray } from "drizzle-orm";
-import { facts } from "../db";
+import { builderSessions, facts } from "../db";
 import { publicationStatus } from "./publication-status";
 
 type Home = InternalApi<typeof PROFILE_INTERNAL>["home"];
@@ -21,5 +21,11 @@ export async function profileHome(db: Db, userId: string): ReturnType<Home> {
       ),
     )
     .limit(1);
-  return { state: row ? "draft" : "empty" };
+  if (row) return { state: "draft" };
+  const [session] = await db
+    .select({ step: builderSessions.firstStep })
+    .from(builderSessions)
+    .where(eq(builderSessions.userId, userId));
+  const started = session?.step?.displayName || session?.step?.materialIds.length;
+  return { state: started ? "draft" : "empty" };
 }

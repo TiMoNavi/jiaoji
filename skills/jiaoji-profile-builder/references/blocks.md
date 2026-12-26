@@ -68,14 +68,7 @@
 - `title` · `offer`
 - `description` · `offer`
 
-## 本场想找 · `seeking`
-
-本场想认识谁、想解决什么。要具体到可以行动，例如“找一位懂 ESP32 的队友，周六前组好队”。
-
-版式 `list`、`cards`
-
-- `title` · `seek`
-- `detail` · `seek`
+本场需要在活动内单独填写，不能写进主页或确认卡。
 
 ## 合作方式 · `collaboration`
 

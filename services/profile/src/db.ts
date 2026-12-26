@@ -136,6 +136,14 @@ export const profileHeads = profileSchema.table(
   (t) => [primaryKey({ columns: [t.userId, t.scope] })],
 );
 
+/** 快填只保存材料和事实的引用，正文、权限、确认状态仍以本人事实为准。 */
+export type FirstStepRecord = {
+  materialIds: string[];
+  displayName?: string;
+  offerId?: string;
+  interestId?: string;
+};
+
 /**
  * 画像访谈的会话状态（21）：当前阶段、发过的卡片（点选时据此写入）、联系方式面板有没有打开过。
  * 一个人一行；草稿本身在 facts 和 layouts 里。
@@ -150,6 +158,7 @@ export const builderSessions = profileSchema.table("builder_sessions", {
   cards: jsonb("cards")
     .notNull()
     .default(sql`'[]'::jsonb`),
+  firstStep: jsonb("first_step").$type<FirstStepRecord>(),
   contactOpened: boolean("contact_opened").notNull().default(false),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });

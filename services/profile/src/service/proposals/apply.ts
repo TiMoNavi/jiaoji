@@ -14,6 +14,11 @@ import { ensureSession, loadDraft, save } from "../draft";
 import { seedLayout } from "../layout";
 
 function applyOperation(runtime: ProfileRuntime, proposal: Proposal, op: Operation, index: number) {
+  if (op.op === "add" || op.op === "set") {
+    if (op.origin === "material") proposal.materialOf(op.src);
+    else if (op.src?.kind === "file" || op.src?.kind === "link")
+      throw new OpError("validation_failed", "只有经过原文核对的资料才能标注文件或链接出处");
+  }
   switch (op.op) {
     case "add":
       return addFact(runtime, proposal, op, index);

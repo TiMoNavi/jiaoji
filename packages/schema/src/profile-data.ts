@@ -272,3 +272,5 @@ export const ProfilePreviewQuery = z
   })
   .refine((query) => (query.view === "event") === (query.event_id !== undefined));
 export type ProfilePreviewQuery = z.infer<typeof ProfilePreviewQuery>;
+
+export * from "./profile-first-step";

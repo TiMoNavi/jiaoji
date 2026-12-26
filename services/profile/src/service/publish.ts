@@ -84,6 +84,15 @@ async function retryPublication(tx: DraftTransaction, userId: string, input: Pub
   return { pub_no: row.pubNo, published_at: row.publishedAt.toISOString() };
 }
 
+/** 旧版仍跟随账号昵称；本人单独填写的名字只在本次发布后使用。 */
+function snapshot(page: ReturnType<typeof assemble>, pubNo: number, at: Date, session: SessionRow) {
+  return {
+    ...page,
+    customName: Boolean(session.firstStep?.displayName),
+    meta: { publishedNo: pubNo, updatedAt: at.toISOString() },
+  };
+}
+
 async function freezePage(
   runtime: ProfileRuntime,
   tx: DraftTransaction,
@@ -104,8 +113,9 @@ async function freezePage(
   const at = runtime.clock();
   const { lens } = await lensFor(runtime, userId, session, prefetched);
   const rows = new Map(confirmed.map((r) => [r.id, r]));
-  const page = assemble(runtime, ownerOf(prefetched.user), { ...draft, rows }, lens);
-  const pageData = { ...page, meta: { publishedNo: pubNo, updatedAt: at.toISOString() } };
+  const owner = ownerOf(prefetched.user, session.firstStep?.displayName);
+  const page = assemble(runtime, owner, { ...draft, rows }, lens);
+  const pageData = snapshot(page, pubNo, at, session);
   await tx.insert(publications).values({
     pageData,
     publicPage: choice.publicPage,
