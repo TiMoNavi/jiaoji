@@ -18,11 +18,7 @@ const IDEAS = [
   "创业者和投资人的闭门茶话会，二十人左右",
 ];
 
-/**
- * 办活动：和 AI 一起聊着起草，右边实时预览活动主页和海报。发布、邀请码只能主办方在预览里点（AI 没有这些工具）。
- * 想直接填表的走 /organizer/new/form。
- */
-export function HostChat() {
+function useHostThread() {
   const router = useRouter();
   const { session } = useSession();
   const account = session.state === "signed-in" ? session.account : null;
@@ -49,7 +45,31 @@ export function HostChat() {
       localStorage.removeItem("jiaoji-event-chat-target");
     }
   }, [account, thread.conversationId, thread.send]);
+  return { router, thread, first, refresh };
+}
 
+function hostActions({ router, thread, first }: ReturnType<typeof useHostThread>) {
+  return (
+    <div className="tp-host-top">
+      <button type="button" className="tp-ghost" onClick={() => router.push("/organizer/new/form")}>
+        直接填表
+      </button>
+      {!first && (
+        <button type="button" className="tp-ghost" disabled={thread.busy} onClick={thread.reset}>
+          重新开始
+        </button>
+      )}
+    </div>
+  );
+}
+
+/**
+ * 办活动：和 AI 一起聊着起草，右边实时预览活动主页和海报。发布、邀请码只能主办方在预览里点（AI 没有这些工具）。
+ * 想直接填表的走 /organizer/new/form。
+ */
+export function HostChat() {
+  const current = useHostThread();
+  const { thread, first, refresh } = current;
   return (
     <AgentView thread={thread}>
       <Shell
@@ -65,27 +85,7 @@ export function HostChat() {
       >
         <Thread
           title="和 AI 一起办活动"
-          top={
-            <div className="tp-host-top">
-              <button
-                type="button"
-                className="tp-ghost"
-                onClick={() => router.push("/organizer/new/form")}
-              >
-                直接填表
-              </button>
-              {!first && (
-                <button
-                  type="button"
-                  className="tp-ghost"
-                  disabled={thread.busy}
-                  onClick={thread.reset}
-                >
-                  重新开始
-                </button>
-              )}
-            </div>
-          }
+          top={hostActions(current)}
           items={[
             {
               id: -1,

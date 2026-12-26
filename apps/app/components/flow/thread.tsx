@@ -86,16 +86,7 @@ type ThreadProps = {
   onSend: (text: string, files: Attachment[]) => void;
 };
 
-export function Thread({
-  title,
-  top,
-  items,
-  phrases,
-  extra,
-  placeholder,
-  busy,
-  onSend,
-}: ThreadProps) {
+function useChatScroll() {
   const scroller = useRef<HTMLDivElement>(null);
   const column = useRef<HTMLDivElement>(null);
   const dock = useRef<HTMLDivElement>(null);
@@ -126,60 +117,113 @@ export function Thread({
       input?.setSelectionRange(input.value.length, input.value.length);
     }, 0);
   };
+  return { scroller, column, dock, draft, setDraft, fill };
+}
 
+type ChatScroll = ReturnType<typeof useChatScroll>;
+
+function messageList(items: Item[], { scroller, column }: ChatScroll) {
+  return (
+    <div ref={scroller} className="tp-scroll">
+      <div ref={column} className="tp-col" aria-live="polite">
+        <AnimatePresence initial={false}>
+          {items.map((item) => (
+            <motion.div
+              key={item.id}
+              className="tp-msg"
+              data-from={item.from}
+              initial={{ opacity: 0, y: 16, filter: "blur(8px)" }}
+              animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
+              exit={{
+                opacity: 0,
+                height: 0,
+                marginTop: -18,
+                overflow: "hidden",
+                transition: { duration: 0.4 },
+              }}
+              transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
+            >
+              {item.from === "ai" && <Cloud className="tp-avatar" />}
+              <div className="tp-msg-body">{item.node}</div>
+            </motion.div>
+          ))}
+        </AnimatePresence>
+      </div>
+    </div>
+  );
+}
+
+type ComposerOptions = Omit<ThreadProps, "title" | "top" | "items">;
+
+function composerDock(
+  { phrases, extra, placeholder, busy, onSend }: ComposerOptions,
+  { dock, draft, setDraft, fill }: ChatScroll,
+) {
+  return (
+    <div ref={dock} className="tp-dock">
+      <div className="tp-suggest">
+        {extra}
+        {phrases && !busy && (
+          <Phrases key={phrases[0]} options={phrases} draft={draft} onPick={fill} />
+        )}
+      </div>
+      <Composer
+        value={draft}
+        onChange={setDraft}
+        placeholder={placeholder}
+        busy={busy}
+        onSend={(text, files) => {
+          setDraft("");
+          onSend(text, files);
+        }}
+      />
+    </div>
+  );
+}
+
+export function Thread({
+  title,
+  top,
+  items,
+  phrases,
+  extra,
+  placeholder,
+  busy,
+  onSend,
+}: ThreadProps) {
+  const scroll = useChatScroll();
   return (
     <section className="tp-chat" aria-label={title}>
       <header className="tp-chat-top">
         <h1>{title}</h1>
         {top}
       </header>
-
-      <div ref={scroller} className="tp-scroll">
-        <div ref={column} className="tp-col" aria-live="polite">
-          <AnimatePresence initial={false}>
-            {items.map((item) => (
-              <motion.div
-                key={item.id}
-                className="tp-msg"
-                data-from={item.from}
-                initial={{ opacity: 0, y: 16, filter: "blur(8px)" }}
-                animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
-                exit={{
-                  opacity: 0,
-                  height: 0,
-                  marginTop: -18,
-                  overflow: "hidden",
-                  transition: { duration: 0.4 },
-                }}
-                transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
-              >
-                {item.from === "ai" && <Cloud className="tp-avatar" />}
-                <div className="tp-msg-body">{item.node}</div>
-              </motion.div>
-            ))}
-          </AnimatePresence>
-        </div>
-      </div>
-
-      <div ref={dock} className="tp-dock">
-        <div className="tp-suggest">
-          {extra}
-          {phrases && !busy && (
-            <Phrases key={phrases[0]} options={phrases} draft={draft} onPick={fill} />
-          )}
-        </div>
-        <Composer
-          value={draft}
-          onChange={setDraft}
-          placeholder={placeholder}
-          busy={busy}
-          onSend={(text, files) => {
-            setDraft("");
-            onSend(text, files);
-          }}
-        />
-      </div>
+      {messageList(items, scroll)}
+      {composerDock({ phrases, extra, placeholder, busy, onSend }, scroll)}
     </section>
+  );
+}
+
+function phraseButtons(row: string[], r: number, draft: string, onPick: (text: string) => void) {
+  return [0, 1, 2, 3].map((copy) =>
+    row.map((text, i) => (
+      <button
+        key={`${copy}-${text}`}
+        type="button"
+        className="tp-phrase"
+        data-size={(i + r * 2) % 3}
+        data-used={draft.includes(text) || undefined}
+        aria-hidden={copy > 0 || undefined}
+        tabIndex={copy > 0 ? -1 : 0}
+        onClick={(event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          onPick(text);
+        }}
+      >
+        {text}
+      </button>
+    )),
   );
 }
 
@@ -213,28 +257,7 @@ function Phrases({
             { "--speed": `${r ? 46 : 36}s`, "--dir": r ? "reverse" : "normal" } as CSSProperties
           }
         >
-          <div className="tp-stream-track">
-            {[0, 1, 2, 3].map((copy) =>
-              row.map((text, i) => (
-                <button
-                  key={`${copy}-${text}`}
-                  type="button"
-                  className="tp-phrase"
-                  data-size={(i + r * 2) % 3}
-                  data-used={draft.includes(text) || undefined}
-                  aria-hidden={copy > 0 || undefined}
-                  tabIndex={copy > 0 ? -1 : 0}
-                  onClick={(event) => {
-                    event.preventDefault();
-                    event.stopPropagation();
-                    onPick(text);
-                  }}
-                >
-                  {text}
-                </button>
-              )),
-            )}
-          </div>
+          <div className="tp-stream-track">{phraseButtons(row, r, draft, onPick)}</div>
         </div>
       ))}
     </motion.div>

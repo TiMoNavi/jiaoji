@@ -35,15 +35,59 @@ export function materialList(m: Materials) {
   return [m.resume, ...m.repos, m.repoDraft.trim(), m.link.trim(), m.other.trim()].filter(Boolean);
 }
 
-export function MaterialsForm({
-  value,
-  onChange,
-}: {
-  value: Materials;
-  onChange: (next: Materials) => void;
-}) {
-  const set = (patch: Partial<Materials>) => onChange({ ...value, ...patch });
+type EditMaterials = (patch: Partial<Materials>) => void;
 
+function resumeField(value: Materials, set: EditMaterials) {
+  return (
+    <label className="tp-tile tp-tile-resume" data-on={value.resume || undefined}>
+      <FileText className="tp-tile-icon" aria-hidden />
+      <b>简历</b>
+      <span className="tp-tile-drop">
+        <Upload aria-hidden />
+        <span>{value.resume || "上传 PDF、Word 或 Markdown"}</span>
+      </span>
+      <input
+        type="file"
+        className="tp-hidden-file"
+        accept=".pdf,.docx,.md,.txt,.html"
+        aria-label="上传简历"
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          const reason = file ? rejectReason(file) : undefined;
+          set(
+            file && !reason
+              ? { resume: file.name, resumeFile: file }
+              : { resume: "", resumeFile: undefined },
+          );
+          if (reason) window.alert(reason);
+        }}
+      />
+    </label>
+  );
+}
+
+function repositoryList(value: Materials, set: EditMaterials) {
+  return value.repos.length > 0 ? (
+    <ul className="tp-repos" aria-label="已添加的仓库">
+      {value.repos.map((repo) => (
+        <li key={repo}>
+          <span>{repo.replace(/^https?:\/\/(www\.)?github\.com\//, "")}</span>
+          <button
+            type="button"
+            aria-label={`去掉 ${repo}`}
+            onClick={() => set({ repos: value.repos.filter((r) => r !== repo) })}
+          >
+            <X aria-hidden />
+          </button>
+        </li>
+      ))}
+    </ul>
+  ) : (
+    <p>放几个你得意的仓库</p>
+  );
+}
+
+function repositoryField(value: Materials, set: EditMaterials) {
   const addRepo = () => {
     const repo = value.repoDraft.trim();
     if (repo)
@@ -58,88 +102,63 @@ export function MaterialsForm({
     e.preventDefault();
     addRepo();
   };
+  return (
+    <div className="tp-tile tp-tile-github" data-on={value.repos.length || undefined}>
+      <GitHubIcon className="tp-tile-mark" aria-hidden />
+      <GitHubIcon className="tp-tile-icon" aria-hidden />
+      <b>GitHub</b>
+      {repositoryList(value, set)}
+      <span className="tp-tile-field">
+        <input
+          value={value.repoDraft}
+          onChange={(e) => set({ repoDraft: e.target.value })}
+          onKeyDown={onRepoKey}
+          placeholder={value.repos.length ? "再贴一个仓库" : "贴仓库链接"}
+          inputMode="url"
+          aria-label="GitHub 仓库或主页链接"
+        />
+        {value.repoDraft.trim() && (
+          <button type="button" aria-label="添加这个仓库" onClick={addRepo}>
+            <Plus aria-hidden />
+          </button>
+        )}
+      </span>
+    </div>
+  );
+}
 
+function portfolioLink(value: Materials, set: EditMaterials) {
+  return (
+    <label className="tp-tile tp-tile-link" data-on={value.link.trim() || undefined}>
+      <Link2 className="tp-tile-icon" aria-hidden />
+      <b>作品链接</b>
+      <p>个人网站、作品集、文章</p>
+      <span className="tp-tile-field">
+        <input
+          value={value.link}
+          onChange={(e) => set({ link: e.target.value })}
+          placeholder="https://"
+          inputMode="url"
+          aria-label="作品链接"
+        />
+      </span>
+    </label>
+  );
+}
+
+export function MaterialsForm({
+  value,
+  onChange,
+}: {
+  value: Materials;
+  onChange: (next: Materials) => void;
+}) {
+  const set = (patch: Partial<Materials>) => onChange({ ...value, ...patch });
   return (
     <div className="tp-bento">
-      <label className="tp-tile tp-tile-resume" data-on={value.resume || undefined}>
-        <FileText className="tp-tile-icon" aria-hidden />
-        <b>简历</b>
-        <span className="tp-tile-drop">
-          <Upload aria-hidden />
-          <span>{value.resume || "上传 PDF、Word 或 Markdown"}</span>
-        </span>
-        <input
-          type="file"
-          className="tp-hidden-file"
-          accept=".pdf,.docx,.md,.txt,.html"
-          aria-label="上传简历"
-          onChange={(e) => {
-            const file = e.target.files?.[0];
-            const reason = file ? rejectReason(file) : undefined;
-            set(
-              file && !reason
-                ? { resume: file.name, resumeFile: file }
-                : { resume: "", resumeFile: undefined },
-            );
-            if (reason) window.alert(reason);
-          }}
-        />
-      </label>
-
-      <div className="tp-tile tp-tile-github" data-on={value.repos.length || undefined}>
-        <GitHubIcon className="tp-tile-mark" aria-hidden />
-        <GitHubIcon className="tp-tile-icon" aria-hidden />
-        <b>GitHub</b>
-        {value.repos.length > 0 ? (
-          <ul className="tp-repos" aria-label="已添加的仓库">
-            {value.repos.map((repo) => (
-              <li key={repo}>
-                <span>{repo.replace(/^https?:\/\/(www\.)?github\.com\//, "")}</span>
-                <button
-                  type="button"
-                  aria-label={`去掉 ${repo}`}
-                  onClick={() => set({ repos: value.repos.filter((r) => r !== repo) })}
-                >
-                  <X aria-hidden />
-                </button>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p>放几个你得意的仓库</p>
-        )}
-        <span className="tp-tile-field">
-          <input
-            value={value.repoDraft}
-            onChange={(e) => set({ repoDraft: e.target.value })}
-            onKeyDown={onRepoKey}
-            placeholder={value.repos.length ? "再贴一个仓库" : "贴仓库链接"}
-            inputMode="url"
-            aria-label="GitHub 仓库或主页链接"
-          />
-          {value.repoDraft.trim() && (
-            <button type="button" aria-label="添加这个仓库" onClick={addRepo}>
-              <Plus aria-hidden />
-            </button>
-          )}
-        </span>
-      </div>
-
-      <label className="tp-tile tp-tile-link" data-on={value.link.trim() || undefined}>
-        <Link2 className="tp-tile-icon" aria-hidden />
-        <b>作品链接</b>
-        <p>个人网站、作品集、文章</p>
-        <span className="tp-tile-field">
-          <input
-            value={value.link}
-            onChange={(e) => set({ link: e.target.value })}
-            placeholder="https://"
-            inputMode="url"
-            aria-label="作品链接"
-          />
-        </span>
-      </label>
-
+      {resumeField(value, set)}
+      {repositoryField(value, set)}
+      {portfolioLink(value, set)}
       <label className="tp-tile tp-tile-other" data-on={value.other.trim() || undefined}>
         <PenLine className="tp-tile-icon" aria-hidden />
         <b>其他</b>
@@ -241,6 +260,75 @@ export async function saveContactQrFiles(files: ContactQrFiles): Promise<string[
   return problems;
 }
 
+function contactChoices(value: Contacts, kind: Kind, setKind: (kind: Kind) => void) {
+  return (
+    <div className="tp-kinds" role="group" aria-label="联系方式类型">
+      {KINDS.map(({ id, label, icon: Icon }) => (
+        <button
+          key={id}
+          type="button"
+          aria-pressed={kind === id}
+          data-filled={filled(value, id) || undefined}
+          onClick={() => setKind(id)}
+        >
+          <Icon aria-hidden />
+          {label}
+          {id === "wechat" && <small className="tp-kind-tip">建议</small>}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+type EditQrFiles = (next: ContactQrFiles) => void;
+
+function chooseQr(
+  input: HTMLInputElement,
+  id: keyof ContactQrFiles,
+  qrFiles: ContactQrFiles,
+  onQrFilesChange: EditQrFiles,
+) {
+  const file = input.files?.[0] ?? null;
+  if (file && !["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+    window.alert("请选择 JPG、PNG 或 WebP 图片");
+    input.value = "";
+    return;
+  }
+  if (file && file.size > 1024 * 1024) {
+    window.alert("图片不能超过 1MB");
+    input.value = "";
+    return;
+  }
+  onQrFilesChange({ ...qrFiles, [id]: file });
+}
+
+function qrFields(qrFiles: ContactQrFiles, onQrFilesChange: EditQrFiles) {
+  return (
+    <div className="tp-contact-qrs">
+      {(
+        [
+          ["wechat", "微信二维码", "让别人扫码添加你的微信"],
+          ["social", "社交媒体二维码", "小红书、抖音、微博等"],
+        ] as const
+      ).map(([id, title, hint]) => (
+        <label className="tp-contact-qr" key={id} data-on={qrFiles[id] ? "true" : undefined}>
+          <input
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            aria-label={`上传${title}`}
+            onChange={(event) => chooseQr(event.target, id, qrFiles, onQrFilesChange)}
+          />
+          <span className="tp-contact-qr-icon">
+            <Upload aria-hidden />
+          </span>
+          <b>{title}</b>
+          <small>{qrFiles[id]?.name ?? hint}</small>
+        </label>
+      ))}
+    </div>
+  );
+}
+
 export function ContactForm({
   value,
   onChange,
@@ -258,22 +346,7 @@ export function ContactForm({
 
   return (
     <div className="tp-contact">
-      <div className="tp-kinds" role="group" aria-label="联系方式类型">
-        {KINDS.map(({ id, label, icon: Icon }) => (
-          <button
-            key={id}
-            type="button"
-            aria-pressed={kind === id}
-            data-filled={filled(value, id) || undefined}
-            onClick={() => setKind(id)}
-          >
-            <Icon aria-hidden />
-            {label}
-            {id === "wechat" && <small className="tp-kind-tip">建议</small>}
-          </button>
-        ))}
-      </div>
-
+      {contactChoices(value, kind, setKind)}
       <input
         key={kind}
         className="tp-field"
@@ -289,41 +362,7 @@ export function ContactForm({
           {problem}
         </p>
       )}
-      <div className="tp-contact-qrs">
-        {(
-          [
-            ["wechat", "微信二维码", "让别人扫码添加你的微信"],
-            ["social", "社交媒体二维码", "小红书、抖音、微博等"],
-          ] as const
-        ).map(([id, title, hint]) => (
-          <label className="tp-contact-qr" key={id} data-on={qrFiles[id] ? "true" : undefined}>
-            <input
-              type="file"
-              accept="image/jpeg,image/png,image/webp"
-              aria-label={`上传${title}`}
-              onChange={(event) => {
-                const file = event.target.files?.[0] ?? null;
-                if (file && !["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
-                  window.alert("请选择 JPG、PNG 或 WebP 图片");
-                  event.target.value = "";
-                  return;
-                }
-                if (file && file.size > 1024 * 1024) {
-                  window.alert("图片不能超过 1MB");
-                  event.target.value = "";
-                  return;
-                }
-                onQrFilesChange({ ...qrFiles, [id]: file });
-              }}
-            />
-            <span className="tp-contact-qr-icon">
-              <Upload aria-hidden />
-            </span>
-            <b>{title}</b>
-            <small>{qrFiles[id]?.name ?? hint}</small>
-          </label>
-        ))}
-      </div>
+      {qrFields(qrFiles, onQrFilesChange)}
     </div>
   );
 }

@@ -29,8 +29,7 @@ export type UploadRow = {
   materialId?: string;
 };
 
-/** 一次对话里要交给 AI 的资料：文件直传、链接提交，然后等服务端解析完。上传卡片和输入框里的附件共用 */
-export function useUploads() {
+function useUploadQueue() {
   const [rows, setRows] = useState<UploadRow[]>([]);
   const next = useRef(0);
   const patch = useCallback(
@@ -38,9 +37,14 @@ export function useUploads() {
       setRows((list) => list.map((r) => (r.key === key ? { ...r, ...change } : r))),
     [],
   );
+  return { rows, setRows, next, patch };
+}
 
-  /** 解析：每个文件上传完就各自等自己的结果 */
-  const watch = useCallback(
+type UploadQueue = ReturnType<typeof useUploadQueue>;
+
+/** 解析：每个文件上传完就各自等自己的结果 */
+function useParsing(patch: UploadQueue["patch"]) {
+  return useCallback(
     async (key: number, id: string) => {
       try {
         const [item] = await waitParsed(
@@ -60,8 +64,31 @@ export function useUploads() {
     },
     [patch],
   );
+}
 
-  const addFiles = useCallback(
+type Watch = ReturnType<typeof useParsing>;
+
+function uploadItem(file: File, key: number, patch: UploadQueue["patch"], watch: Watch) {
+  void uploadFile(file, (done) =>
+    patch(key, {
+      progress: done,
+      text: done < 1 ? `上传中 ${Math.round(done * 100)}%` : "已上传，等服务端读",
+    }),
+  )
+    .then((id) => {
+      patch(key, {
+        progress: 1,
+        materialId: id,
+        status: "uploaded",
+        text: STATUS_TEXT.uploaded,
+      });
+      return watch(key, id);
+    })
+    .catch((failure) => patch(key, { error: errorText(failure), text: "没传成" }));
+}
+
+function useFiles({ next, patch, setRows }: UploadQueue, watch: Watch) {
+  return useCallback(
     (files: Iterable<File>) => {
       for (const file of files) {
         const key = ++next.current;
@@ -83,28 +110,15 @@ export function useUploads() {
           ].slice(-8),
         );
         if (reason) continue;
-        void uploadFile(file, (done) =>
-          patch(key, {
-            progress: done,
-            text: done < 1 ? `上传中 ${Math.round(done * 100)}%` : "已上传，等服务端读",
-          }),
-        )
-          .then((id) => {
-            patch(key, {
-              progress: 1,
-              materialId: id,
-              status: "uploaded",
-              text: STATUS_TEXT.uploaded,
-            });
-            return watch(key, id);
-          })
-          .catch((failure) => patch(key, { error: errorText(failure), text: "没传成" }));
+        uploadItem(file, key, patch, watch);
       }
     },
     [patch, watch],
   );
+}
 
-  const addLink = useCallback(
+function useLinks({ next, patch, setRows }: UploadQueue, watch: Watch) {
+  return useCallback(
     async (url: string) => {
       const key = ++next.current;
       setRows((list) =>
@@ -123,7 +137,15 @@ export function useUploads() {
     },
     [patch, watch],
   );
+}
 
+/** 一次对话里要交给 AI 的资料：文件直传、链接提交，然后等服务端解析完。上传卡片和输入框里的附件共用 */
+export function useUploads() {
+  const queue = useUploadQueue();
+  const { rows, setRows, patch } = queue;
+  const watch = useParsing(patch);
+  const addFiles = useFiles(queue, watch);
+  const addLink = useLinks(queue, watch);
   const remove = useCallback(
     (key: number) => setRows((list) => list.filter((r) => r.key !== key)),
     [],

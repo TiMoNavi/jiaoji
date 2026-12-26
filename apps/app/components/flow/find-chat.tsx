@@ -8,7 +8,7 @@ import { api } from "@jiaoji/api-client";
 import { avatarStyle, avatarText } from "@jiaoji/web-kit/event/avatar";
 import { AgentView, agentItems } from "./agent-view";
 import { hideContacts } from "@jiaoji/web-kit/components/flow/store";
-import { Say, Thread } from "./thread";
+import { Say, Thread, type Item } from "./thread";
 import { Shell } from "@jiaoji/web-kit/components/flow/shell";
 import { ProfileStatusMark } from "@jiaoji/web-kit/event/profile-status";
 
@@ -19,13 +19,7 @@ const ASKS = [
   "想找人聊聊怎么路演",
 ];
 
-/**
- * 帮我找人：和 AI 聊想认识什么样的人，AI 通过 LibreChat 回话。
- * AI 通过推荐服务（match.*）读本场已发布、并同意被推荐的成员，按你此刻的需要推理“谁能帮上忙”；
- * 不会编造现场没有的人，也读不到联系方式。
- * 右边是这场活动真实的参加者名单（按主办方设置的可见范围）。
- */
-export function FindChat() {
+function useFindThread() {
   const { session } = useSession();
   const account = session.state === "signed-in" ? session.account : null;
   const event = session.state === "signed-in" ? findableEvent(session.events) : null;
@@ -43,7 +37,34 @@ export function FindChat() {
     [thread.entries, conversationId, send],
   );
   const first = thread.entries.length === 0;
+  return { thread, event, over, items, first };
+}
 
+function greeting({ event, over }: ReturnType<typeof useFindThread>): Item {
+  return {
+    id: -1,
+    from: "ai",
+    node: (
+      <Say
+        text={
+          event
+            ? `想在「${event.title}」里认识什么样的人？${over ? "活动已经结束，不过大家的画像还在，照样可以找。" : ""}说说看，我帮你把条件理清楚。`
+            : "还没加入活动。拿到邀请码加入之后，我再帮你找人。"
+        }
+      />
+    ),
+  };
+}
+
+/**
+ * 帮我找人：和 AI 聊想认识什么样的人，AI 通过 LibreChat 回话。
+ * AI 通过推荐服务（match.*）读本场已发布、并同意被推荐的成员，按你此刻的需要推理“谁能帮上忙”；
+ * 不会编造现场没有的人，也读不到联系方式。
+ * 右边是这场活动真实的参加者名单（按主办方设置的可见范围）。
+ */
+export function FindChat() {
+  const current = useFindThread();
+  const { thread, event, items, first } = current;
   return (
     <AgentView thread={thread}>
       <Shell
@@ -65,22 +86,7 @@ export function FindChat() {
               </button>
             )
           }
-          items={[
-            {
-              id: -1,
-              from: "ai",
-              node: (
-                <Say
-                  text={
-                    event
-                      ? `想在「${event.title}」里认识什么样的人？${over ? "活动已经结束，不过大家的画像还在，照样可以找。" : ""}说说看，我帮你把条件理清楚。`
-                      : "还没加入活动。拿到邀请码加入之后，我再帮你找人。"
-                  }
-                />
-              ),
-            },
-            ...items,
-          ]}
+          items={[greeting(current), ...items]}
           placeholder="比如：找个周末能一起熬夜的后端"
           busy={thread.busy}
           onSend={(text) => void thread.send(hideContacts(text))}

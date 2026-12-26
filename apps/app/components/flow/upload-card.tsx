@@ -19,17 +19,7 @@ const size = (n: number) =>
     ? `${(n / 1024 / 1024).toFixed(1)} MB`
     : `${Math.max(1, Math.round(n / 1024))} KB`;
 
-export function UploadCard({
-  turn,
-  kinds = ["file", "link", "photo"],
-  hint,
-  answer,
-}: {
-  turn: number;
-  kinds?: Array<"file" | "link" | "photo">;
-  hint?: string;
-  answer?: string;
-}) {
+function useUploadCard(turn: number, kinds: UploadRow["kind"][]) {
   const { turn: now, waiting, send } = useContext(ChatContext);
   const live = now === turn && !waiting;
   const { rows, good, busy, addFiles, addLink, remove } = useUploads();
@@ -39,24 +29,189 @@ export function UploadCard({
   const [viewing, setViewing] = useState<number | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const wantsFiles = kinds.includes("file") || kinds.includes("photo");
+  const pictures = rows
+    .filter((r) => r.preview && !r.error)
+    .map((r) => ({ url: r.preview!, name: r.name }));
+  const view = (row: UploadRow) => setViewing(pictures.findIndex((p) => p.url === row.preview));
+  return {
+    now,
+    send,
+    live,
+    rows,
+    good,
+    busy,
+    addFiles,
+    addLink,
+    remove,
+    over,
+    setOver,
+    sent,
+    setSent,
+    link,
+    setLink,
+    viewing,
+    setViewing,
+    input,
+    wantsFiles,
+    pictures,
+    view,
+  };
+}
 
+type UploadState = ReturnType<typeof useUploadCard>;
+
+function pictureViewer({ viewing, setViewing, pictures }: UploadState) {
+  return (
+    viewing !== null &&
+    viewing >= 0 && (
+      <Viewer
+        pictures={pictures}
+        index={viewing}
+        onIndex={setViewing}
+        onClose={() => setViewing(null)}
+      />
+    )
+  );
+}
+
+function sentCard(state: UploadState, answer?: string) {
+  const { sent, good, view } = state;
+  return (
+    <div className="tp-up-done">
+      <p className="tp-ask-done">
+        <Check aria-hidden />
+        {sent === "sent"
+          ? `已经发给 AI：${good.length} 项资料`
+          : answer && /^(我传好了|我给了链接|没有，先跳过)/.test(answer)
+            ? `你的回答：${answer}`
+            : "这一步先放下了"}
+      </p>
+      {sent === "sent" && (
+        <ul>
+          {good.map((r) => (
+            <li key={r.key}>
+              <Thumb row={r} onView={() => view(r)} />
+            </li>
+          ))}
+        </ul>
+      )}
+      {pictureViewer(state)}
+    </div>
+  );
+}
+
+function dropArea({ live, addFiles, setOver, input, over }: UploadState) {
   const drop = (e: DragEvent) => {
     e.preventDefault();
     setOver(false);
     if (live) addFiles(Array.from(e.dataTransfer.files));
   };
+  return (
+    <button
+      type="button"
+      className="tp-up-drop"
+      data-over={over || undefined}
+      disabled={!live}
+      onClick={() => input.current?.click()}
+      onDragOver={(e) => (e.preventDefault(), setOver(true))}
+      onDragLeave={() => setOver(false)}
+      onDrop={drop}
+    >
+      <span className="tp-up-fan" aria-hidden>
+        <i />
+        <i />
+        <i>
+          <ImagePlus />
+        </i>
+      </span>
+      <b>{over ? "松手就收到了" : "把简历、作品集、截图拖到这里"}</b>
+      <small>或者点一下选择。PDF、Word、Markdown、图片，每个不超过 20 MB</small>
+    </button>
+  );
+}
+
+function fileInput({ input, addFiles }: UploadState) {
+  return (
+    <input
+      ref={input}
+      type="file"
+      multiple
+      accept={[
+        ".pdf",
+        ".docx",
+        ".pptx",
+        ".xlsx",
+        ".md",
+        ".txt",
+        ".html",
+        "image/png",
+        "image/jpeg",
+        "image/webp",
+      ].join(",")}
+      className="tp-hidden-file"
+      tabIndex={-1}
+      aria-label="选择文件"
+      onChange={(e) => (addFiles(Array.from(e.target.files ?? [])), (e.target.value = ""))}
+    />
+  );
+}
+
+function linkForm({ live, link, setLink, addLink }: UploadState) {
   const submitLink = (e: FormEvent) => {
     e.preventDefault();
     if (!live || !link.trim()) return;
     void addLink(link);
     setLink("");
   };
+  return (
+    <form className="tp-up-link" onSubmit={submitLink}>
+      <Link2 aria-hidden />
+      <input
+        value={link}
+        disabled={!live}
+        placeholder="贴一个你的作品、主页或开源项目的链接"
+        aria-label="链接"
+        inputMode="url"
+        onChange={(e) => setLink(e.target.value)}
+      />
+      <button type="submit" disabled={!live || !link.trim()}>
+        添加
+      </button>
+    </form>
+  );
+}
 
-  const pictures = rows
-    .filter((r) => r.preview && !r.error)
-    .map((r) => ({ url: r.preview!, name: r.name }));
-  const view = (row: UploadRow) => setViewing(pictures.findIndex((p) => p.url === row.preview));
+function uploadRows({ rows, view, remove }: UploadState) {
+  return (
+    <ul className="tp-up-rows">
+      {rows.map((r) => (
+        <li key={r.key} data-error={r.error ? "" : undefined}>
+          <Thumb row={r} onView={() => view(r)} />
+          <span>
+            <b>{r.name}</b>
+            <small>
+              {r.error ?? r.text}
+              {r.size > 0 && !r.error ? ` · ${size(r.size)}` : ""}
+            </small>
+            {!r.error && r.kind !== "link" && (
+              <i
+                className="tp-up-bar"
+                data-done={r.progress >= 1 || undefined}
+                style={{ width: `${Math.round(r.progress * 100)}%` }}
+              />
+            )}
+          </span>
+          {r.status === "ready" && !r.error && <Check className="tp-up-ok" aria-hidden />}
+          <button type="button" aria-label={`去掉 ${r.name}`} onClick={() => remove(r.key)}>
+            <X aria-hidden />
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
 
+function uploadActions({ live, busy, good, setSent, send }: UploadState) {
   const submit = () => {
     if (!live || busy || good.length === 0) return;
     setSent("sent");
@@ -79,155 +234,58 @@ export function UploadCard({
     setSent("skipped");
     send("没有，先跳过", []);
   };
+  return { submit, skip };
+}
 
-  if (sent || now > turn) {
-    return (
-      <div className="tp-up-done">
-        <p className="tp-ask-done">
-          <Check aria-hidden />
-          {sent === "sent"
-            ? `已经发给 AI：${good.length} 项资料`
-            : answer && /^(我传好了|我给了链接|没有，先跳过)/.test(answer)
-              ? `你的回答：${answer}`
-              : "这一步先放下了"}
-        </p>
-        {sent === "sent" && (
-          <ul>
-            {good.map((r) => (
-              <li key={r.key}>
-                <Thumb row={r} onView={() => view(r)} />
-              </li>
-            ))}
-          </ul>
-        )}
-        {viewing !== null && viewing >= 0 && (
-          <Viewer
-            pictures={pictures}
-            index={viewing}
-            onIndex={setViewing}
-            onClose={() => setViewing(null)}
-          />
-        )}
-      </div>
-    );
-  }
+function uploadFooter(state: UploadState) {
+  const { live, busy, good } = state;
+  const { submit, skip } = uploadActions(state);
+  return (
+    <footer>
+      <button
+        type="button"
+        className="tp-ask-go"
+        disabled={!live || busy || good.length === 0}
+        onClick={submit}
+      >
+        {busy
+          ? `正在读取资料（已读完 ${good.length} 项）`
+          : `发给 AI 看看${good.length ? `（${good.length}）` : ""}`}
+      </button>
+      <button type="button" className="tp-ask-skip" disabled={!live} onClick={skip}>
+        没有，先跳过
+      </button>
+    </footer>
+  );
+}
 
+export function UploadCard({
+  turn,
+  kinds = ["file", "link", "photo"],
+  hint,
+  answer,
+}: {
+  turn: number;
+  kinds?: Array<"file" | "link" | "photo">;
+  hint?: string;
+  answer?: string;
+}) {
+  const state = useUploadCard(turn, kinds);
+  const { sent, now, wantsFiles, rows } = state;
+  if (sent || now > turn) return sentCard(state, answer);
   return (
     <section className="tp-up" aria-label="上传资料">
       {hint && <p className="pp-hint">{hint}</p>}
       {wantsFiles && (
         <>
-          <button
-            type="button"
-            className="tp-up-drop"
-            data-over={over || undefined}
-            disabled={!live}
-            onClick={() => input.current?.click()}
-            onDragOver={(e) => (e.preventDefault(), setOver(true))}
-            onDragLeave={() => setOver(false)}
-            onDrop={drop}
-          >
-            <span className="tp-up-fan" aria-hidden>
-              <i />
-              <i />
-              <i>
-                <ImagePlus />
-              </i>
-            </span>
-            <b>{over ? "松手就收到了" : "把简历、作品集、截图拖到这里"}</b>
-            <small>或者点一下选择。PDF、Word、Markdown、图片，每个不超过 20 MB</small>
-          </button>
-          <input
-            ref={input}
-            type="file"
-            multiple
-            accept={[
-              ".pdf",
-              ".docx",
-              ".pptx",
-              ".xlsx",
-              ".md",
-              ".txt",
-              ".html",
-              "image/png",
-              "image/jpeg",
-              "image/webp",
-            ].join(",")}
-            className="tp-hidden-file"
-            tabIndex={-1}
-            aria-label="选择文件"
-            onChange={(e) => (addFiles(Array.from(e.target.files ?? [])), (e.target.value = ""))}
-          />
+          {dropArea(state)}
+          {fileInput(state)}
         </>
       )}
-      {kinds.includes("link") && (
-        <form className="tp-up-link" onSubmit={submitLink}>
-          <Link2 aria-hidden />
-          <input
-            value={link}
-            disabled={!live}
-            placeholder="贴一个你的作品、主页或开源项目的链接"
-            aria-label="链接"
-            inputMode="url"
-            onChange={(e) => setLink(e.target.value)}
-          />
-          <button type="submit" disabled={!live || !link.trim()}>
-            添加
-          </button>
-        </form>
-      )}
-
-      {rows.length > 0 && (
-        <ul className="tp-up-rows">
-          {rows.map((r) => (
-            <li key={r.key} data-error={r.error ? "" : undefined}>
-              <Thumb row={r} onView={() => view(r)} />
-              <span>
-                <b>{r.name}</b>
-                <small>
-                  {r.error ?? r.text}
-                  {r.size > 0 && !r.error ? ` · ${size(r.size)}` : ""}
-                </small>
-                {!r.error && r.kind !== "link" && (
-                  <i
-                    className="tp-up-bar"
-                    data-done={r.progress >= 1 || undefined}
-                    style={{ width: `${Math.round(r.progress * 100)}%` }}
-                  />
-                )}
-              </span>
-              {r.status === "ready" && !r.error && <Check className="tp-up-ok" aria-hidden />}
-              <button type="button" aria-label={`去掉 ${r.name}`} onClick={() => remove(r.key)}>
-                <X aria-hidden />
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-
-      <footer>
-        <button
-          type="button"
-          className="tp-ask-go"
-          disabled={!live || busy || good.length === 0}
-          onClick={submit}
-        >
-          {busy
-            ? `正在读取资料（已读完 ${good.length} 项）`
-            : `发给 AI 看看${good.length ? `（${good.length}）` : ""}`}
-        </button>
-        <button type="button" className="tp-ask-skip" disabled={!live} onClick={skip}>
-          没有，先跳过
-        </button>
-      </footer>
-      {viewing !== null && viewing >= 0 && (
-        <Viewer
-          pictures={pictures}
-          index={viewing}
-          onIndex={setViewing}
-          onClose={() => setViewing(null)}
-        />
-      )}
+      {kinds.includes("link") && linkForm(state)}
+      {rows.length > 0 && uploadRows(state)}
+      {uploadFooter(state)}
+      {pictureViewer(state)}
     </section>
   );
 }
