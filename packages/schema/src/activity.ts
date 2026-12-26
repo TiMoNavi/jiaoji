@@ -83,17 +83,30 @@ export const ContestCriterion = z.object({
 });
 export type ContestCriterion = z.infer<typeof ContestCriterion>;
 
-export const ContestConfig = z.object({
-  /** 赛道名；空表示不分赛道 */
-  tracks: z.array(z.string().trim().min(1).max(20)).max(8),
-  criteria: z.array(ContestCriterion).min(1).max(8),
-  /** 评委的账号 */
-  judges: z.array(Uuid).max(30),
-  /** 每个成员能投几票；0 表示不开观众投票 */
-  audience_votes: z.int().min(0).max(10),
-  /** 打分和投票截止时间；空表示不设 */
-  closes_at: IsoDateTime.nullable(),
-});
+export const ContestConfig = z
+  .object({
+    /** 赛道名；空表示不分赛道 */
+    tracks: z.array(z.string().trim().min(1).max(20)).max(8),
+    criteria: z.array(ContestCriterion).min(1).max(8),
+    /** 评委的账号 */
+    judges: z.array(Uuid).max(30),
+    /** 每个成员能投几票；0 表示不开观众投票 */
+    audience_votes: z.int().min(0).max(10),
+    /** 评分和投票按自己的开放时间执行，活动切换时段不会提前开放。 */
+    opens_at: IsoDateTime.nullable().optional(),
+    /** 打分和投票截止时间；空表示不设 */
+    closes_at: IsoDateTime.nullable(),
+  })
+  .refine(
+    (config) =>
+      !config.opens_at ||
+      !config.closes_at ||
+      Date.parse(config.opens_at) < Date.parse(config.closes_at),
+    {
+      message: "比赛截止时间要晚于开放时间",
+      path: ["closes_at"],
+    },
+  );
 export type ContestConfig = z.infer<typeof ContestConfig>;
 
 export interface ContestEntry {
