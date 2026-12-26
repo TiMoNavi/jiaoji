@@ -39,6 +39,7 @@ async function admissions(status = "published", id: string = randomUUID()) {
       beginJoin: async () => ({ event: gate, token: randomUUID() }),
       finishJoin: async () => ({}),
     },
+    rosters: { registrationComplete: async () => ({ complete: true }) },
     publications: { publishedUserIds: async () => ({ ids: [], public_ids: [] }) },
     cards: async (ids) =>
       new Map(
