@@ -9,7 +9,10 @@ const labels = {
 const rows = scan();
 const issues = rows.flatMap((row) => row.issues);
 const errors = issues.filter((issue) => !issue.pinned);
-const largest = rows.reduce((best, row) => (row.lines > best.lines ? row : best));
+const longest = (items) => items.reduce((best, row) => (row.lines > best.lines ? row : best));
+const largest = longest(rows);
+const own = longest(rows.filter((row) => !row.pinned));
+console.info(`自有代码最大文件 ${own.file}（${own.lines} 行）`);
 console.info(`最大文件 ${largest.file}（${largest.lines} 行）`);
 for (const rule of ["file", "function", "feature", "network"]) {
   const hits = issues.filter((issue) => issue.rule === rule);

@@ -68,7 +68,7 @@ export function analyze(file, source) {
   if (vendor[file] && !pinned)
     issues.push({ file, line: 1, rule: "vendor", detail: "第三方原件已改变" });
   if (lines > 400) issues.push({ file, line: 1, rule: "file", detail: lines, pinned });
-  return { file, lines, issues };
+  return { file, lines, issues, pinned };
 }
 
 export function scan() {

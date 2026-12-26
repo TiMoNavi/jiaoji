@@ -72,6 +72,10 @@ function onGlobal(node) {
 }
 
 function transportReference(node) {
+  if (ts.isCallExpression(node) || ts.isNewExpression(node)) {
+    const target = unwrap(node.expression);
+    if (ts.isIdentifier(target)) return target.text;
+  }
   if (ts.isPropertyAccessExpression(node) && onGlobal(node.expression)) return node.name.text;
   if (ts.isElementAccessExpression(node) && onGlobal(node.expression))
     return literal(node.argumentExpression);
@@ -83,9 +87,19 @@ function transportReference(node) {
       ts.isTypeQueryNode(parent)
     )
       return;
-    if ((ts.isCallExpression(parent) || ts.isNewExpression(parent)) && parent.expression === node)
+    if (
+      (ts.isVariableDeclaration(parent) || ts.isPropertyDeclaration(parent)) &&
+      parent.initializer === node
+    )
       return node.text;
-    if (ts.isVariableDeclaration(parent) && parent.initializer === node) return node.text;
+    if (ts.isCallExpression(parent) && parent.arguments.includes(node)) return node.text;
+    if (ts.isShorthandPropertyAssignment(parent)) return node.text;
+    if (
+      ts.isBinaryExpression(parent) &&
+      parent.right === node &&
+      parent.operatorToken.kind === ts.SyntaxKind.EqualsToken
+    )
+      return node.text;
     if (ts.isPropertyAccessExpression(parent) && parent.expression === node) return node.text;
     if (ts.isBindingElement(parent)) {
       const declaration = parent.parent.parent;

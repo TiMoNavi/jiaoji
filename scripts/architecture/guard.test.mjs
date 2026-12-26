@@ -87,3 +87,16 @@ test("只有逐字保留的组件允许超长，更名、改写、同名新文�
   assert.ok(rules(text + "// modified\n", file).includes("vendor"));
   assert.ok(rules(text, "packages/ui/vendor/aui/new-clean.tsx").includes("file"));
 });
+
+test("函数引用也不能传给另一层后绕开出口", () => {
+  for (const item of [
+    '(fetch as typeof fetch)("/")',
+    "const sdk={fetch};",
+    "let next;next=fetch;",
+    "run(fetch);",
+    'navigator["sendBeacon"]("/")',
+  ]) {
+    assert.deepEqual(rules(item), ["network"], item);
+  }
+  assert.deepEqual(rules("repository.fetch(); type Get = typeof fetch;"), []);
+});
