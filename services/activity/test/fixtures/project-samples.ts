@@ -68,7 +68,7 @@ function eventGate(): EventGate {
   };
 }
 
-function uploadDoubles() {
+export function uploadDoubles() {
   const id = randomUUID();
   let file: StoredFile;
   let admissionId: string | null = null;

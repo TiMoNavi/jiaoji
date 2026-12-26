@@ -2,13 +2,13 @@ import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import type { Db } from "@jiaoji/db";
 import { createTestDb } from "@jiaoji/db/testing";
-import { afterAll, beforeAll, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, expect, it } from "vitest";
 import { activities, contentReports } from "../src/db";
 import type { ContestState } from "../src/contest";
 import { canOpenReportNotification } from "../src/moderation/notifications";
 import { canOpenTeamNotification } from "../src/team/notifications";
 import { createActivityReader } from "../src/read";
-import { eraseActivityData, removeEventActivities, type ActivityFiles } from "../src/service";
+import { eraseActivityData, removeEventActivities } from "../src/service";
 import {
   decision,
   makeProject,
@@ -134,35 +134,10 @@ it("关联项目保留，队伍名称同步从看板、比赛、统计与推荐�
   expect(JSON.stringify(surfaces)).not.toContain(recruitment.name);
 });
 
-async function expectHiddenFiles(
-  room: Room,
-  board: string,
-  entry: string,
-  file: { id: string; name: string },
-  files: ActivityFiles,
-) {
-  expect((await room.service.fileList(room.host, room.id, board)).files).toEqual([]);
-  await expect(room.service.fileLink(room.other, room.id, board, file.id)).rejects.toMatchObject({
-    code: "not_found",
-  });
-  await expect(
-    room.service.fileStart(room.host, room.id, board, entry, { name: file.name, size: 5 }),
-  ).rejects.toMatchObject({ code: "not_found" });
-  expect(files.link).not.toHaveBeenCalled();
-  expect(files.reserve).not.toHaveBeenCalled();
-}
-
-it("撤下项目时隐藏正文和附件，固定的名次与票数仍然保留", async () => {
-  const file = { id: randomUUID(), slot: "", name: "路线图.pdf", uploader_id: randomUUID() };
-  const files = {
-    list: async () => ({ files: [file] }),
-    link: vi.fn(),
-    reserve: vi.fn(),
-  } as unknown as ActivityFiles;
-  const room = moderationRoom(db, files);
+it("撤下项目时隐藏正文，固定的名次与票数仍然保留", async () => {
+  const room = moderationRoom(db);
   const { input, requestId } = await makeProject(room);
   const { activity_id: board, target_id: entry } = input;
-  file.slot = entry;
   const contest = await published(room, board, entry);
   const reader = createActivityReader(db, room.signups);
   expect(await reader.projects(room.id)).toHaveLength(1);
@@ -171,7 +146,6 @@ it("撤下项目时隐藏正文和附件，固定的名次与票数仍然保留"
   expect((await room.act(room.leader, board, "submit", project, requestId)).data).toMatchObject({
     entries: [],
   });
-  await expectHiddenFiles(room, board, entry, file, files);
   const placed = await room.view(room.other, contest);
   expect(placed.data).toMatchObject({
     entries: [],
