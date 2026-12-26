@@ -30,7 +30,7 @@ export async function byCode(runtime: SignupRuntime, code: string): Promise<Even
   const { events } = runtime;
 
   const [event] = (await events.gates({ invite_code: code })).events;
-  if (!event) throw new AppError("not_found", "邀请码无效");
+  if (event?.status !== "published") throw new AppError("not_found", "邀请码无效");
   return event;
 }
 
@@ -39,9 +39,9 @@ export async function requireManager(tx: Db | Transaction, userId: string, event
   if (!memberCan(await memberRow(tx, eventId, userId), "manage")) throw notFound();
 }
 
-/** 同一场活动的报名和审批排队，名额才数得准 */
+/** 报名、审批、退出和改职责共用活动锁。编号与 PostgreSQL 返回的 UUID 统一为小写。 */
 export const lockEvent = (tx: Transaction, eventId: string) =>
-  tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${eventId}))`);
+  tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${eventId.toLowerCase()}))`);
 
 export async function assertSeat(tx: Transaction, event: EventGate) {
   const { capacity, id } = event;
@@ -51,7 +51,12 @@ export async function assertSeat(tx: Transaction, event: EventGate) {
 }
 
 export const ended = (event: EventGate, now: Date) =>
-  event.ends_at !== null && Date.parse(event.ends_at) < now.getTime();
+  event.ends_at !== null && Date.parse(event.ends_at) <= now.getTime();
+
+export function assertAdmission(event: EventGate, now: Date) {
+  if (event.status !== "published") throw notFound();
+  if (ended(event, now)) throw new AppError("gone", "活动已经结束");
+}
 
 export async function announce(
   tx: Transaction,

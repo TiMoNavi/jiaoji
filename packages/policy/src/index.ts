@@ -146,12 +146,12 @@ export function memberCan(
   return member.state === "active" && canInEvent(member, permission);
 }
 
-/** 现在能不能报名：活动结束或过了截止时间算 closed，主办方暂停算 paused */
+/** 现在能不能报名：到达结束或报名截止时间算 closed，主办方暂停算 paused */
 export function registrationState(
   event: { ends_at: string | null; join_deadline: string | null; registration_paused: boolean },
   now: Date,
 ): "open" | "paused" | "closed" {
-  const past = (value: string | null) => value !== null && Date.parse(value) < now.getTime();
-  if (past(event.ends_at) || past(event.join_deadline)) return "closed";
+  const reached = (value: string | null) => value !== null && Date.parse(value) <= now.getTime();
+  if (reached(event.ends_at) || reached(event.join_deadline)) return "closed";
   return event.registration_paused ? "paused" : "open";
 }
