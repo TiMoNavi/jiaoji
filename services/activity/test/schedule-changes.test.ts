@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import type { Db } from "@jiaoji/db";
 import { eq } from "drizzle-orm";
 import { activities } from "../src/db";
@@ -11,11 +12,16 @@ import {
   drawing,
   guest,
   opensAt,
+  outsider,
   owner,
   paper,
   peer,
   staff,
 } from "./fixtures/conference";
+
+const missing = { code: "not_found" };
+const denied = { code: "forbidden" };
+const conflict = { code: "conflict" };
 
 let storage: Awaited<ReturnType<typeof createTestDb>>;
 let scene: ReturnType<typeof conference>;
@@ -26,6 +32,58 @@ beforeEach(() => {
   scene = conference(storage.db as unknown as Db);
 });
 afterAll(async () => storage?.pg.close());
+
+it("一个日程允许并行会场，只有管理者能改。嘉宾只能收藏本人安排", async () => {
+  const board = await scene.schedule();
+  expect(board).toMatchObject({ config: { items: [drawing, paper] } });
+  for (const user of [staff, guest, peer]) {
+    await expect(scene.edit(board, [], user)).rejects.toMatchObject(denied);
+  }
+  await expect(scene.favorite(outsider, board.id, drawing.id)).rejects.toMatchObject(missing);
+  await expect(scene.favorite(guest, board.id, randomUUID())).rejects.toMatchObject(missing);
+  await scene.act(guest, board.id, "favorite", { item_id: drawing.id, on: true, user_id: peer });
+  expect(await scene.view(guest, board.id)).toMatchObject({ favorites: [drawing.id] });
+  for (const user of [staff, peer, owner, admin]) {
+    expect(await scene.view(user, board.id)).toMatchObject({ favorites: [] });
+  }
+  scene.members.delete(guest);
+  await expect(scene.favorite(guest, board.id, paper.id)).rejects.toMatchObject(missing);
+  await expect(scene.view(guest, board.id)).rejects.toMatchObject(missing);
+});
+
+it("并行场次可同时收藏，只提示本人的冲突；改期到相邻时间后自动消除", async () => {
+  const board = await scene.schedule();
+  await scene.favorite(guest, board.id, drawing.id);
+  await scene.favorite(guest, board.id, paper.id);
+  expect(await scene.view(guest, board.id)).toMatchObject({
+    favorites: [drawing.id, paper.id],
+    conflicts: [drawing.id, paper.id],
+  });
+  await scene.favorite(peer, board.id, drawing.id);
+  expect(await scene.view(peer, board.id)).toMatchObject({ conflicts: [] });
+  const later = { ...paper, starts_at: "2037-03-20T02:00:00Z", ends_at: null };
+  await scene.edit(board, [drawing, later]);
+  expect(await scene.view(guest, board.id)).toMatchObject({
+    favorites: [drawing.id, paper.id],
+    conflicts: [],
+  });
+  await expect(scene.edit(board, [drawing])).rejects.toMatchObject(conflict);
+  await scene.favorite(guest, board.id, paper.id, false);
+  expect(await scene.view(guest, board.id)).toMatchObject({
+    favorites: [drawing.id],
+    conflicts: [],
+  });
+});
+
+it("未填结束时间按工具既有的一小时提示冲突，删除再重用旧编号不复活收藏", async () => {
+  const board = await scene.schedule([{ ...drawing, ends_at: null }, paper]);
+  await scene.favorite(guest, board.id, drawing.id);
+  await scene.favorite(guest, board.id, paper.id);
+  expect(await scene.view(guest, board.id)).toMatchObject({ conflicts: [drawing.id, paper.id] });
+  const reduced = await scene.edit(board, [paper]);
+  await scene.edit(reduced, [drawing, paper]);
+  expect(await scene.view(guest, board.id)).toMatchObject({ favorites: [paper.id], conflicts: [] });
+});
 
 it("改期或调场只对仍在场的受影响收藏者发一条最小通知", async () => {
   const board = await scene.schedule();

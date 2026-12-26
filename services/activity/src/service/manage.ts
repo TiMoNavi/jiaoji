@@ -9,13 +9,14 @@ import {
 import { AppError } from "@jiaoji/server";
 import { membersOf, moduleOf, parse } from "./states";
 import type { ActivityRuntime } from "./runtime";
+import { appointedState, currentAppointments } from "./judges";
 import { manager } from "./permissions";
 import { change, checkDownstream, find, listRows, lockEvent, wire } from "./store";
 import { activities } from "../db";
 import { eq } from "drizzle-orm";
 import { log } from "@jiaoji/service-kit";
 
-function editedActivity(current: Row, input: UpdateActivity) {
+function editedActivity(current: Row, input: UpdateActivity, members: Snapshot["members"]) {
   if (current.version !== input.version) {
     throw new AppError("conflict", "这个板块刚被改过，请刷新后再试");
   }
@@ -26,7 +27,7 @@ function editedActivity(current: Row, input: UpdateActivity) {
   if (relinked && module.linksLocked?.(current.state)) {
     throw new AppError("conflict", "里面已经有内容了，不能再换接入的板块");
   }
-  module.checkChange?.(current.state, current.config, config);
+  module.checkChange?.(current.state, current.config, config, members);
   const next = {
     ...current,
     title: input.title ?? current.title,
@@ -56,6 +57,7 @@ export async function create(
     const config = parse(module.config, input.config ?? module.defaultConfig());
     const links = input.links ?? {};
     wire(module, config, links, existing);
+    const initial = { kind: module.kind, config, state: module.initialState() };
     const [row] = await tx
       .insert(activities)
       .values({
@@ -65,7 +67,7 @@ export async function create(
         title: input.title ?? module.title,
         config,
         links,
-        state: module.initialState(),
+        state: appointedState(initial, members.admissions),
       })
       .returning();
     return row!;
@@ -86,7 +88,7 @@ async function syncConfiguration(
     before: current,
     after: next,
     version: next.version,
-    members,
+    members: members.roles,
   });
   next.state = state;
   if (!notification?.recipients.length) return;
@@ -114,14 +116,16 @@ export async function update(
   const members = await membersOf(runtime, eventId);
   return change(runtime, eventId, actor, members, async (tx) => {
     await lockEvent(tx, eventId);
-    const current = await find(tx, eventId, id, true);
-    const { next, module } = editedActivity(current, input);
+    const stored = await find(tx, eventId, id, true);
+    const current = currentAppointments(stored, members.admissions);
+    const { next, module } = editedActivity(current, input, members);
     const { links, config } = next;
     const rows = (await listRows(tx, eventId)).map((row) => (row.id === current.id ? next : row));
     wire(module, config, links, rows);
     checkDownstream(rows);
     const now = clock();
     await syncConfiguration(tx, current, next, members, now);
+    const state = appointedState(next, members.admissions);
     await tx
       .update(activities)
       .set({
@@ -130,11 +134,11 @@ export async function update(
         config,
         links,
         version: next.version,
-        state: next.state === current.state ? undefined : next.state,
+        state: state === stored.state ? undefined : state,
         updatedAt: now,
       })
       .where(eq(activities.id, id));
-    return next;
+    return { ...next, state };
   });
 }
 

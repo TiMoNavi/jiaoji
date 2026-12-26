@@ -6,6 +6,7 @@ export interface ScheduleState {
   favorites: Record<string, string[]>;
   /** 只保留每个在册环节最近一次改期的板块版本，旧配置不需要补数据。 */
   revisions?: Record<string, number>;
+  reopenedAtVersion?: number;
 }
 
 function moved(before: ScheduleItem, after: ScheduleItem) {
@@ -32,7 +33,12 @@ function revisions(edit: ActivityEdit<ScheduleConfig, ScheduleState>) {
 
 export function reviseSchedule(edit: ActivityEdit<ScheduleConfig, ScheduleState>) {
   const known = new Set(edit.after.config.items.map((item) => item.id));
-  const state: ScheduleState = { favorites: {}, revisions: revisions(edit) };
+  const state: ScheduleState = {
+    favorites: {},
+    revisions: revisions(edit),
+    reopenedAtVersion:
+      !edit.before.open && edit.after.open ? edit.version : edit.state.reopenedAtVersion,
+  };
   const recipients: string[] = [];
   for (const [id, favorites] of Object.entries(edit.state.favorites)) {
     const retained = favorites.filter((item) => known.has(item));

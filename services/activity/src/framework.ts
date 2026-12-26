@@ -14,6 +14,9 @@ import type { z } from "zod";
 
 export interface ModuleContext<Config, State> {
   activityId: string;
+  open: boolean;
+  /** 从报名服务取本次入场标识，旧记录可能没有。 */
+  admissions: ReadonlyMap<string, string>;
   config: Config;
   state: State;
   /**
@@ -39,8 +42,8 @@ export interface TeamResource {
 
 /** 模块之间能传递的内容。上游只给这些，下游读不到上游的状态 */
 export interface Resources {
-  /** 仅给分场签到有效环节编号，不传收藏者或讲者资料 */
-  sessions: string[];
+  /** 分场签到只读开关、环节编号和对应版本，不传收藏者或讲者资料 */
+  sessions: { open: boolean; versions: ReadonlyMap<string, number> };
   teams: TeamResource[];
   entries: EntryResource[];
   /** 已签到的人 */
@@ -108,7 +111,12 @@ export interface ActivityModule<Config, State> {
     [Name in keyof Resources]?: (context: ModuleContext<Config, State>) => Promise<Resources[Name]>;
   };
   /** 改配置会让已有数据对不上时，抛出说明原因的错误 */
-  checkChange?: (state: State, before: Config, after: Config) => void;
+  checkChange?: (
+    state: State,
+    before: Config,
+    after: Config,
+    members: { roles: ReadonlyMap<string, EventRole>; admissions: ReadonlyMap<string, string> },
+  ) => void;
   /** 账号注销时删掉配置里的这个人（例如评委名单） */
   forgetConfig?: (config: Config, userId: string) => Config;
   /** 接线验证后按新配置同步板块状态，同一次编辑最多发一轮通知 */

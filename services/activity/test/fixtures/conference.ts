@@ -49,7 +49,7 @@ const cards: CardReader = async (ids) =>
     ]),
   );
 
-function roster(ids: Set<string>): ActivitySignups {
+function roster(ids: Set<string>, admissions: ReadonlyMap<string, string>): ActivitySignups {
   return {
     standing: async ({ user_id: id }) => ({
       standing: ids.has(id)
@@ -64,6 +64,7 @@ function roster(ids: Set<string>): ActivitySignups {
       members: [...ids].map((id) => ({
         id,
         role: id === owner ? "organizer" : ("member" as EventRole),
+        admission_id: admissions.get(id),
       })),
     }),
   };
@@ -108,10 +109,8 @@ function operations(service: ReturnType<typeof createActivityService>, id: strin
   };
 }
 
-export function conference(db: Db) {
-  const id = randomUUID();
-  const members = new Set([owner, admin, staff, guest, peer]);
-  const gate: EventGate = {
+export function publishedGate(id: string): EventGate {
+  return {
     id,
     title: "纸桥交流会",
     status: "published",
@@ -121,9 +120,17 @@ export function conference(db: Db) {
     registration_paused: false,
     join_deadline: null,
     capacity: 125,
-    ends_at: new Date(endsAt).toISOString(),
-    created_at: "2036-10-01T00:00:00Z",
+    ends_at: null,
+    created_at: "2026-10-01T00:00:00Z",
   };
+}
+
+export function conference(db: Db) {
+  const id = randomUUID();
+  const members = new Set([owner, admin, staff, guest, peer]);
+  const admissions = new Map<string, string>([...members].map((user) => [user, randomUUID()]));
+  const signups = roster(members, admissions);
+  const gate: EventGate = { ...publishedGate(id), ends_at: new Date(endsAt).toISOString() };
   const time = { millis: opensAt, step: 0 };
   const clock = () => {
     const instant = new Date(time.millis);
@@ -131,7 +138,7 @@ export function conference(db: Db) {
     return instant;
   };
   const gates = { events: [gate] };
-  const service = createActivityService(db, clock, cards, roster(members), {
+  const service = createActivityService(db, clock, cards, signups, {
     gates: async () => gates,
   });
   const notices = async () => {
@@ -140,5 +147,16 @@ export function conference(db: Db) {
       .map((row) => row.payload)
       .filter((item) => (item as { event_id: string }).event_id === id);
   };
-  return { id, service, time, members, gate, gates, notices, ...operations(service, id) };
+  return {
+    id,
+    service,
+    time,
+    members,
+    admissions,
+    signups,
+    gate,
+    gates,
+    notices,
+    ...operations(service, id),
+  };
 }

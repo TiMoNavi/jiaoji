@@ -42,8 +42,12 @@ export const schedule: ActivityModule<ScheduleConfig, ScheduleState> = {
     }
   },
   provide: {
-    async sessions({ config }) {
-      return config.items.map((item) => item.id);
+    async sessions({ config, state, open }) {
+      const versions = new Map<string, number>();
+      for (const { id } of config.items) {
+        versions.set(id, Math.max(state.reopenedAtVersion ?? 0, state.revisions?.[id] ?? 0));
+      }
+      return { open, versions };
     },
   },
   actions: {

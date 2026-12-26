@@ -7,6 +7,7 @@ import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
 import { activities, activityActions } from "../src/db";
 import { CODE_WINDOW_MS } from "../src/checkin";
 import { eraseActivityData } from "../src/service";
+import { createActivityReader } from "../src/read";
 import {
   admin,
   conference,
@@ -38,58 +39,6 @@ beforeEach(() => {
 });
 afterAll(async () => storage?.pg.close());
 
-it("一个日程允许并行会场，只有管理者能改。嘉宾只能收藏本人安排", async () => {
-  const board = await scene.schedule();
-  expect(board).toMatchObject({ config: { items: [drawing, paper] } });
-  for (const user of [staff, guest, peer]) {
-    await expect(scene.edit(board, [], user)).rejects.toMatchObject(denied);
-  }
-  await expect(scene.favorite(outsider, board.id, drawing.id)).rejects.toMatchObject(missing);
-  await expect(scene.favorite(guest, board.id, randomUUID())).rejects.toMatchObject(missing);
-  await scene.act(guest, board.id, "favorite", { item_id: drawing.id, on: true, user_id: peer });
-  expect(await scene.view(guest, board.id)).toMatchObject({ favorites: [drawing.id] });
-  for (const user of [staff, peer, owner, admin]) {
-    expect(await scene.view(user, board.id)).toMatchObject({ favorites: [] });
-  }
-  scene.members.delete(guest);
-  await expect(scene.favorite(guest, board.id, paper.id)).rejects.toMatchObject(missing);
-  await expect(scene.view(guest, board.id)).rejects.toMatchObject(missing);
-});
-
-it("并行场次可同时收藏，只提示本人的冲突；改期到相邻时间后自动消除", async () => {
-  const board = await scene.schedule();
-  await scene.favorite(guest, board.id, drawing.id);
-  await scene.favorite(guest, board.id, paper.id);
-  expect(await scene.view(guest, board.id)).toMatchObject({
-    favorites: [drawing.id, paper.id],
-    conflicts: [drawing.id, paper.id],
-  });
-  await scene.favorite(peer, board.id, drawing.id);
-  expect(await scene.view(peer, board.id)).toMatchObject({ conflicts: [] });
-  const later = { ...paper, starts_at: "2037-03-20T02:00:00Z", ends_at: null };
-  await scene.edit(board, [drawing, later]);
-  expect(await scene.view(guest, board.id)).toMatchObject({
-    favorites: [drawing.id, paper.id],
-    conflicts: [],
-  });
-  await expect(scene.edit(board, [drawing])).rejects.toMatchObject(conflict);
-  await scene.favorite(guest, board.id, paper.id, false);
-  expect(await scene.view(guest, board.id)).toMatchObject({
-    favorites: [drawing.id],
-    conflicts: [],
-  });
-});
-
-it("未填结束时间按工具既有的一小时提示冲突，删除再重用旧编号不复活收藏", async () => {
-  const board = await scene.schedule([{ ...drawing, ends_at: null }, paper]);
-  await scene.favorite(guest, board.id, drawing.id);
-  await scene.favorite(guest, board.id, paper.id);
-  expect(await scene.view(guest, board.id)).toMatchObject({ conflicts: [drawing.id, paper.id] });
-  const reduced = await scene.edit(board, [paper]);
-  await scene.edit(reduced, [drawing, paper]);
-  expect(await scene.view(guest, board.id)).toMatchObject({ favorites: [paper.id], conflicts: [] });
-});
-
 it("分场签到只认同一场活动接入的环节，不能删掉还在使用的场次", async () => {
   const board = await scene.schedule();
   await expect(scene.checkin(undefined, drawing.id)).rejects.toMatchObject(invalid);
@@ -117,6 +66,40 @@ it("待配的会议日程能先保存，选定环节之前不能误作整场签�
   });
   await scene.scan(guest, pending.id, (await scene.code(staff, pending.id)).token);
   expect(await scene.view(owner, pending.id)).toMatchObject({ present: [{ user_id: guest }] });
+});
+
+it("关闭上游日程后不能继续发码或扫码，重开后换新码且不清原记录", async () => {
+  const board = await scene.schedule();
+  const linked = await scene.checkin(board.id, drawing.id);
+  const old = await scene.code(staff, linked.id);
+  await scene.scan(peer, linked.id, old.token);
+  const closed = await scene.service.update(admin, scene.id, board.id, {
+    version: board.version,
+    open: false,
+  });
+  await expect(scene.code(owner, linked.id)).rejects.toMatchObject(conflict);
+  await expect(scene.scan(guest, linked.id, old.token)).rejects.toMatchObject(conflict);
+  await expect(scene.mark(staff, linked.id, guest)).rejects.toMatchObject(conflict);
+  await scene.mark(admin, linked.id, guest);
+  expect(await scene.view(guest, linked.id)).toMatchObject({ source: "admin" });
+  await scene.mark(owner, linked.id, guest, false);
+  expect(await scene.view(owner, linked.id)).toMatchObject({ present: [{ user_id: peer }] });
+  await scene.service.update(owner, scene.id, board.id, { version: closed.version, open: true });
+  await expect(scene.scan(guest, linked.id, old.token)).rejects.toMatchObject(invalid);
+  const fresh = await scene.code(staff, linked.id);
+  await scene.scan(guest, linked.id, fresh.token);
+});
+
+it("换厅只更新受影响会场的码，另一会场不受影响", async () => {
+  const board = await scene.schedule();
+  const east = await scene.checkin(board.id, drawing.id);
+  const west = await scene.checkin(board.id, paper.id);
+  const original = await scene.code(staff, east.id);
+  const unchanged = await scene.code(staff, west.id);
+  await scene.edit(board, [{ ...drawing, location: "北厅" }, paper]);
+  await expect(scene.scan(guest, east.id, original.token)).rejects.toMatchObject(invalid);
+  await scene.scan(guest, west.id, unchanged.token);
+  await scene.scan(peer, east.id, (await scene.code(staff, east.id)).token);
 });
 
 it("同一张日程分场签到互不代替，收藏不代签，报表按板块分开", async () => {
@@ -274,6 +257,40 @@ it("管理员本人可作为成员扫码，未参会的创建者只能管理现�
   });
 });
 
+it("重新入场不继承上次签到，报表与下游只读当次记录，入场标识不外露", async () => {
+  const { id } = await scene.checkin();
+  const reader = createActivityReader(db, scene.signups);
+  const checked = () => reader.pool(scene.id, "checked_in");
+  await scene.mark(staff, id, guest);
+  await scene.scan(peer, id, (await scene.code(owner, id)).token);
+  const first = await scene.view(owner, id);
+  expect(JSON.stringify(first)).not.toContain(scene.admissions.get(guest));
+  expect(await checked()).toHaveLength(2);
+  scene.admissions.set(guest, randomUUID());
+  scene.admissions.set(peer, randomUUID());
+  expect(await scene.view(guest, id)).toMatchObject({ source: null, checked_in_at: null });
+  expect(await scene.view(owner, id)).toMatchObject({ present: [] });
+  expect((await scene.service.report(admin, scene.id)).tables[0]?.rows).toEqual([]);
+  expect(await checked()).toEqual([]);
+  await scene.scan(guest, id, (await scene.code(owner, id)).token);
+  await scene.mark(admin, id, peer);
+  expect(await scene.view(guest, id)).toMatchObject({ source: "scan" });
+  expect(await scene.view(peer, id)).toMatchObject({ source: "admin" });
+  expect(await checked()).toHaveLength(2);
+});
+
+it("报名服务未确认本次入场编号，禁止产生无归属的新签到或补签", async () => {
+  const { id } = await scene.checkin();
+  const { token } = await scene.code(staff, id);
+  scene.admissions.delete(guest);
+  await expect(scene.scan(guest, id, token)).rejects.toMatchObject(conflict);
+  await expect(scene.mark(admin, id, guest)).rejects.toMatchObject(conflict);
+  expect(await scene.view(owner, id)).toMatchObject({ present: [] });
+  scene.admissions.set(guest, randomUUID());
+  await scene.scan(guest, id, token);
+  expect(await scene.view(guest, id)).toMatchObject({ source: "scan" });
+});
+
 it("旧补签没有操作角色，仍可查到人工补签且不猜角色", async () => {
   const { id } = await scene.checkin();
   const at = new Date(opensAt).toISOString();
@@ -286,10 +303,17 @@ it("旧补签没有操作角色，仍可查到人工补签且不猜角色", asyn
       },
     })
     .where(eq(activities.id, id));
+  scene.time.millis += 60_000;
+  scene.admissions.delete(guest);
+  scene.admissions.delete(peer);
+  await scene.scan(guest, id, (await scene.code(staff, id)).token);
+  await scene.mark(owner, id, peer);
   expect(await scene.view(guest, id)).toMatchObject({ source: "manual", checked_in_at: at });
   expect(await scene.view(peer, id)).toMatchObject({ source: "scan", checked_in_at: at });
   const { tables } = await scene.service.report(owner, scene.id);
+  expect(tables[0]?.rows).toHaveLength(2);
   expect(tables[0]?.rows).toContainEqual(["陆禾", at, "补签"]);
+  expect(tables[0]?.rows).toContainEqual(["沈图", at, "扫码"]);
 });
 
 it("活动结束后普通成员仍可收藏和取消，不绕过手动关闭的板块", async () => {
