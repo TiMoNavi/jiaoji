@@ -24,14 +24,7 @@ export type GradientTextProps = {
   className?: string;
 };
 
-export function GradientText({
-  children,
-  colors,
-  speed = 8,
-  sweep = true,
-  as: Tag = "span",
-  className,
-}: GradientTextProps) {
+function useGradientSweep(sweep: boolean) {
   const ref = useRef<HTMLElement>(null);
   const { paused } = useMotionPreference();
   // "idle" – plain text, waiting to be seen; "in" – the color sweeps (or simply is) in
@@ -59,13 +52,27 @@ export function GradientText({
     io.observe(el);
     return () => io.disconnect();
   }, [sweep, paused]);
+  return { ref, state, paused };
+}
 
+function gradientStyle(speed: number, colors?: string[]): CSSProperties {
   const style = { "--ui-gt-speed": `${speed}s` } as Record<string, string>;
   if (colors?.length) {
     const [a, b = a, c = a, d = b] = colors;
     Object.assign(style, { "--ui-gt-c1": a, "--ui-gt-c2": b, "--ui-gt-c3": c, "--ui-gt-c4": d });
   }
+  return style;
+}
 
+export function GradientText({
+  children,
+  colors,
+  speed = 8,
+  sweep = true,
+  as: Tag = "span",
+  className,
+}: GradientTextProps) {
+  const { ref, state, paused } = useGradientSweep(sweep);
   return (
     <Tag
       ref={ref as never}
@@ -73,7 +80,7 @@ export function GradientText({
       data-state={state}
       data-paused={paused ? "" : undefined}
       data-sweep={sweep ? "" : undefined}
-      style={style as CSSProperties}
+      style={gradientStyle(speed, colors)}
     >
       {/* React 19 hoists this into <head> once, no matter how many instances render */}
       <style href="ui-gradient-text" precedence="default">
