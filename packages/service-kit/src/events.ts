@@ -108,7 +108,7 @@ export interface ConsumerOptions {
 
 type Entry = [entryId: string, fields: string[] | null];
 
-export function createConsumer(options: ConsumerOptions) {
+function consumerRuntime(options: ConsumerOptions) {
   const {
     db,
     redis,
@@ -122,7 +122,104 @@ export function createConsumer(options: ConsumerOptions) {
     onDeadLetter = (entry) => console.error("事件进入死信", entry),
   } = options;
   const deadStream = `${stream}:dead`;
+  return {
+    db,
+    redis,
+    name,
+    handlers,
+    instance,
+    stream,
+    batch,
+    maxAttempts,
+    retryAfterMs,
+    onDeadLetter,
+    deadStream,
+  };
+}
 
+type ConsumerRuntime = ReturnType<typeof consumerRuntime>;
+
+async function failedDelivery(
+  runtime: ConsumerRuntime,
+  entryId: string,
+  fields: string[],
+  id: string | undefined,
+  error: unknown,
+) {
+  const { redis, stream, name, maxAttempts, deadStream, onDeadLetter } = runtime;
+  const pending = (await redis.xpending(stream, name, entryId, entryId, 1)) as [
+    string,
+    string,
+    number,
+    number,
+  ][];
+  const attempts = pending[0]?.[3] ?? 1;
+  const message = error instanceof Error ? error.message : String(error);
+  console.error("事件处理失败", { consumer: name, id, attempts, message });
+  if (attempts >= maxAttempts) {
+    await redis.xadd(deadStream, "*", ...fields, "consumer", name, "error", message);
+    await redis.xack(stream, name, entryId);
+    onDeadLetter({ consumer: name, id: id ?? entryId, error: message });
+  }
+}
+
+async function handleEntry(runtime: ConsumerRuntime, [entryId, fields]: Entry) {
+  const { db, redis, name, stream, handlers } = runtime;
+  // 流被裁剪掉的条目只剩编号
+  if (!fields) return redis.xack(stream, name, entryId);
+  const data = fieldsToObject(fields);
+  const topic = data.topic as DomainEventTopic;
+  const handler = handlers[topic] as
+    ((event: DomainEvent<DomainEventTopic>, tx: EventTx) => Promise<void>) | undefined;
+  if (!handler) return redis.xack(stream, name, entryId);
+  try {
+    const event = {
+      id: data.id!,
+      topic,
+      key: data.key!,
+      payload: DOMAIN_EVENTS[topic].parse(JSON.parse(data.payload!)),
+    } as DomainEvent<DomainEventTopic>;
+    await db.transaction(async (tx) => {
+      const first = await tx
+        .insert(processedEvents)
+        .values({ consumer: name, eventId: event.id })
+        .onConflictDoNothing()
+        .returning({ eventId: processedEvents.eventId });
+      if (first.length > 0) await handler(event, tx);
+    });
+    await redis.xack(stream, name, entryId);
+  } catch (error) {
+    await failedDelivery(runtime, entryId, fields, data.id, error);
+  }
+}
+
+async function nextEntries(runtime: ConsumerRuntime) {
+  const { redis, stream, name, instance, retryAfterMs, batch } = runtime;
+  const claimed = (await redis.xautoclaim(
+    stream,
+    name,
+    instance,
+    retryAfterMs,
+    "0-0",
+    "COUNT",
+    batch,
+  )) as [string, Entry[]];
+  const fresh = (await redis.xreadgroup(
+    "GROUP",
+    name,
+    instance,
+    "COUNT",
+    batch,
+    "STREAMS",
+    stream,
+    ">",
+  )) as [string, Entry[]][] | null;
+  return [...claimed[1], ...(fresh?.[0]?.[1] ?? [])];
+}
+
+export function createConsumer(options: ConsumerOptions) {
+  const runtime = consumerRuntime(options);
+  const { redis, name, stream } = runtime;
   async function ensureGroup() {
     try {
       await redis.xgroup("CREATE", stream, name, "0", "MKSTREAM");
@@ -131,75 +228,12 @@ export function createConsumer(options: ConsumerOptions) {
     }
   }
 
-  async function deadLetter(entryId: string, fields: string[], error: string) {
-    await redis.xadd(deadStream, "*", ...fields, "consumer", name, "error", error);
-    await redis.xack(stream, name, entryId);
-    onDeadLetter({ consumer: name, id: fieldsToObject(fields).id ?? entryId, error });
-  }
-
-  async function handle([entryId, fields]: Entry) {
-    // 流被裁剪掉的条目只剩编号
-    if (!fields) return redis.xack(stream, name, entryId);
-    const data = fieldsToObject(fields);
-    const topic = data.topic as DomainEventTopic;
-    const handler = handlers[topic] as
-      ((event: DomainEvent<DomainEventTopic>, tx: EventTx) => Promise<void>) | undefined;
-    if (!handler) return redis.xack(stream, name, entryId);
-    try {
-      const event = {
-        id: data.id!,
-        topic,
-        key: data.key!,
-        payload: DOMAIN_EVENTS[topic].parse(JSON.parse(data.payload!)),
-      } as DomainEvent<DomainEventTopic>;
-      await db.transaction(async (tx) => {
-        const first = await tx
-          .insert(processedEvents)
-          .values({ consumer: name, eventId: event.id })
-          .onConflictDoNothing()
-          .returning({ eventId: processedEvents.eventId });
-        if (first.length > 0) await handler(event, tx);
-      });
-      await redis.xack(stream, name, entryId);
-    } catch (error) {
-      const pending = (await redis.xpending(stream, name, entryId, entryId, 1)) as [
-        string,
-        string,
-        number,
-        number,
-      ][];
-      const attempts = pending[0]?.[3] ?? 1;
-      const message = error instanceof Error ? error.message : String(error);
-      console.error("事件处理失败", { consumer: name, id: data.id, attempts, message });
-      if (attempts >= maxAttempts) await deadLetter(entryId, fields, message);
-    }
-  }
-
   return {
     ensureGroup,
     /** 先重试超时未确认的，再读新事件；返回本次处理条数 */
     async poll(): Promise<number> {
-      const claimed = (await redis.xautoclaim(
-        stream,
-        name,
-        instance,
-        retryAfterMs,
-        "0-0",
-        "COUNT",
-        batch,
-      )) as [string, Entry[]];
-      const fresh = (await redis.xreadgroup(
-        "GROUP",
-        name,
-        instance,
-        "COUNT",
-        batch,
-        "STREAMS",
-        stream,
-        ">",
-      )) as [string, Entry[]][] | null;
-      const entries = [...claimed[1], ...(fresh?.[0]?.[1] ?? [])];
-      for (const entry of entries) await handle(entry);
+      const entries = await nextEntries(runtime);
+      for (const entry of entries) await handleEntry(runtime, entry);
       return entries.length;
     },
   };

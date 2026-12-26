@@ -3,6 +3,7 @@
  * 外加访谈里确认头像。它不连数据库，全部经内部接口取。
  */
 import {
+  type InternalApi,
   ACTIVITY_INTERNAL,
   AGENT_INTERNAL,
   CONTACT_INTERNAL,
@@ -40,6 +41,19 @@ export interface CoreOptions {
   fetch?: typeof fetch;
 }
 
+function avatarReader(materials: InternalApi<typeof MATERIAL_INTERNAL>) {
+  return async (userId: string, id: string) => {
+    const image = await materials.avatarImage({ user_id: userId, id });
+    return {
+      bytes: Buffer.from(image.base64, "base64"),
+      contentType: image.content_type,
+      filename: image.filename ?? null,
+      description: image.description,
+      face_count: image.face_count,
+    };
+  };
+}
+
 export function createCoreApp(options: CoreOptions) {
   const { origin, token, fetch } = options;
   const at = (url: string) => ({ url, token, fetch });
@@ -61,16 +75,7 @@ export function createCoreApp(options: CoreOptions) {
   const avatar = createInterviewAvatar(
     authenticate,
     origin,
-    async (userId, id) => {
-      const image = await materials.avatarImage({ user_id: userId, id });
-      return {
-        bytes: Buffer.from(image.base64, "base64"),
-        contentType: image.content_type,
-        filename: image.filename ?? null,
-        description: image.description,
-        face_count: image.face_count,
-      };
-    },
+    avatarReader(materials),
     me.setAvatar,
     remoteConversations(internalClient("agent", AGENT_INTERNAL, at(options.agentUrl))),
   );

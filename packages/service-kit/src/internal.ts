@@ -99,6 +99,44 @@ export class InternalCallError extends Error {
   override name = "InternalCallError";
 }
 
+type AttemptResult =
+  { response: Response; cause: undefined } | { response: undefined; cause: unknown };
+
+async function requestWithRetry(
+  call: string,
+  attempt: () => Promise<AttemptResult>,
+  retry?: boolean,
+) {
+  // 只重试只读方法，且只在连不上或对方暂时不在时；超时不重试，免得把等待翻倍
+  let result = await attempt();
+  const transient = result.response
+    ? TRANSIENT.includes(result.response.status)
+    : (result.cause as Error | undefined)?.name !== "TimeoutError";
+  if (retry && transient) {
+    await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS));
+    result = await attempt();
+  }
+  const { response } = result;
+  if (!response) throw new InternalCallError(`${call} 连不上`, { cause: result.cause });
+  return response;
+}
+
+async function parseResponse(
+  call: string,
+  response: Response,
+  output: InternalContract[string]["output"],
+) {
+  // 422 是对方给出的业务结论（找不到、不允许等），照原样抛给调用方
+  if (response.status === 422) {
+    const { error } = (await response.json()) as {
+      error: { code: ApiErrorCode; message: string; details?: unknown };
+    };
+    throw new AppError(error.code, error.message, error.details);
+  }
+  if (!response.ok) throw new InternalCallError(`${call} 返回 ${response.status}`);
+  return output.parse(await response.json());
+}
+
 /** 调用方：和本地实现同一个类型。出错和超时都抛异常，由调用处决定怎么降级 */
 export function internalClient<C extends InternalContract>(
   service: string,
@@ -128,26 +166,8 @@ export function internalClient<C extends InternalContract>(
             (response) => ({ response, cause: undefined }),
             (cause: unknown) => ({ response: undefined, cause }),
           );
-        // 只重试只读方法，且只在连不上或对方暂时不在时；超时不重试，免得把等待翻倍
-        let result = await attempt();
-        const transient = result.response
-          ? TRANSIENT.includes(result.response.status)
-          : (result.cause as Error | undefined)?.name !== "TimeoutError";
-        if (retry && transient) {
-          await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS));
-          result = await attempt();
-        }
-        const { response } = result;
-        if (!response) throw new InternalCallError(`${call} 连不上`, { cause: result.cause });
-        // 422 是对方给出的业务结论（找不到、不允许等），照原样抛给调用方
-        if (response.status === 422) {
-          const { error } = (await response.json()) as {
-            error: { code: ApiErrorCode; message: string; details?: unknown };
-          };
-          throw new AppError(error.code, error.message, error.details);
-        }
-        if (!response.ok) throw new InternalCallError(`${call} 返回 ${response.status}`);
-        return output.parse(await response.json());
+        const response = await requestWithRetry(call, attempt, retry);
+        return parseResponse(call, response, output);
       },
     ]),
   ) as InternalApi<C>;

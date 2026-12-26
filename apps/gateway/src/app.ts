@@ -4,7 +4,7 @@
  */
 import { apiError } from "@jiaoji/schema";
 import { log } from "@jiaoji/service-kit";
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import type { GatewayLimits } from "./limit";
 import { upstreamFor, type Upstreams } from "./routes";
 
@@ -28,25 +28,50 @@ export interface GatewayOptions {
   addressOf?: (request: Request, env: unknown) => string | undefined;
 }
 
-export function createGateway(options: GatewayOptions) {
+function forwardingHeaders(request: Request) {
+  const headers = new Headers(request.headers);
+  for (const name of HOP_BY_HOP) headers.delete(name);
+  headers.delete("host");
+  // 服务间用的头只能由我们自己的服务填，客户端带来的一律去掉
+  for (const name of [...headers.keys()]) {
+    if (name.startsWith("x-internal-")) headers.delete(name);
+  }
+  headers.set("accept-encoding", "identity");
+  return headers;
+}
+
+function requestOptions(request: Request, method: string, headers: Headers) {
+  return {
+    method,
+    headers,
+    body: method === "GET" || method === "HEAD" ? undefined : request.body,
+    redirect: "manual",
+    signal: request.signal,
+    // 请求体是流时 Node 要求声明
+    duplex: "half",
+  } as RequestInit;
+}
+
+function proxyResponse(response: Response) {
+  const forwarded = new Headers(response.headers);
+  for (const name of HOP_BY_HOP) forwarded.delete(name);
+  forwarded.delete("content-encoding");
+  return new Response(response.body, { status: response.status, headers: forwarded });
+}
+
+function rateLimited(c: Context, requestId: string, path: string, address?: string) {
+  log("warn", "限流", { request_id: requestId, path, address });
+  const failure = apiError("rate_limited", "请求太频繁，请稍后再试");
+  failure.body.error.request_id = requestId;
+  return c.json(failure.body, 429, { "retry-after": "60" });
+}
+
+function proxyHandler(options: GatewayOptions) {
   const { upstreams, fetch: send = fetch, limits = {}, addressOf } = options;
-  const app = new Hono();
-
-  app.get("/healthz", (c) => c.json({ ok: true, service: "gateway" }));
-
-  app.all("/api/*", async (c) => {
+  return async (c: Context) => {
     const incoming = new URL(c.req.url);
     const target = upstreamFor(incoming.pathname, upstreams) + incoming.pathname + incoming.search;
-
-    const headers = new Headers(c.req.raw.headers);
-    for (const name of HOP_BY_HOP) headers.delete(name);
-    headers.delete("host");
-    // 服务间用的头只能由我们自己的服务填，客户端带来的一律去掉
-    for (const name of [...headers.keys()]) {
-      if (name.startsWith("x-internal-")) headers.delete(name);
-    }
-    headers.set("accept-encoding", "identity");
-
+    const headers = forwardingHeaders(c.req.raw);
     // 请求号由网关给，下游服务的日志和内部调用沿用它
     const requestId = crypto.randomUUID();
     headers.set("x-request-id", requestId);
@@ -58,24 +83,11 @@ export function createGateway(options: GatewayOptions) {
     const allowed =
       (!address || !limits.address || (await limits.address.take(address))) &&
       (!session || !limits.session || (await limits.session.take(session)));
-    if (!allowed) {
-      log("warn", "限流", { request_id: requestId, path: incoming.pathname, address });
-      const failure = apiError("rate_limited", "请求太频繁，请稍后再试");
-      failure.body.error.request_id = requestId;
-      return c.json(failure.body, 429, { "retry-after": "60" });
-    }
+    if (!allowed) return rateLimited(c, requestId, incoming.pathname, address);
 
     let response: Response;
     try {
-      response = await send(target, {
-        method,
-        headers,
-        body: method === "GET" || method === "HEAD" ? undefined : c.req.raw.body,
-        redirect: "manual",
-        signal: c.req.raw.signal,
-        // 请求体是流时 Node 要求声明
-        duplex: "half",
-      } as RequestInit);
+      response = await send(target, requestOptions(c.req.raw, method, headers));
     } catch (error) {
       log("error", "上游不可用", { request_id: requestId, path: incoming.pathname, error });
       const failure = apiError("internal", "服务暂时不可用，请稍后再试");
@@ -89,13 +101,17 @@ export function createGateway(options: GatewayOptions) {
       status: response.status,
       ms: Date.now() - started,
     });
+    return proxyResponse(response);
+  };
+}
 
-    const forwarded = new Headers(response.headers);
-    for (const name of HOP_BY_HOP) forwarded.delete(name);
-    forwarded.delete("content-encoding");
-    return new Response(response.body, { status: response.status, headers: forwarded });
-  });
+export function createGateway(options: GatewayOptions) {
+  const forward = proxyHandler(options);
+  const app = new Hono();
 
+  app.get("/healthz", (c) => c.json({ ok: true, service: "gateway" }));
+
+  app.all("/api/*", forward);
   app.notFound((c) => c.json(apiError("not_found", "接口不存在").body, 404));
   return app;
 }
