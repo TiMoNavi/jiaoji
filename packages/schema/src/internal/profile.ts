@@ -76,7 +76,11 @@ export const PROFILE_INTERNAL = {
   ),
   publishedAt: query(
     z.object({ user_id: Uuid }),
-    z.object({ at: z.coerce.date().nullable(), public_page: z.boolean() }),
+    z.object({
+      at: z.coerce.date().nullable(),
+      public_page: z.boolean(),
+      custom_avatar: z.boolean().optional(),
+    }),
   ),
   /** 本人撤下发布；只给持有本人会话的一方调用 */
   unpublish: method(z.object({ user_id: Uuid }), z.object({})),

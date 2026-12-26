@@ -7,6 +7,7 @@ import {
   AGENT_INTERNAL,
   CONTACT_INTERNAL,
   EVENT_INTERNAL,
+  FILE_INTERNAL,
   SIGNUP_INTERNAL,
   IDENTITY_INTERNAL,
   MATERIAL_INTERNAL,
@@ -40,6 +41,7 @@ export interface ProfileServiceOptions {
   agentUrl: string;
   contactUrl: string;
   materialUrl: string;
+  fileUrl?: string;
   token: string;
   callers?: CallerHashes;
   fetch?: typeof fetch;
@@ -54,13 +56,14 @@ function clients(options: ProfileServiceOptions) {
     signups: internalClient("signup", SIGNUP_INTERNAL, at(options.signupUrl)),
     agent: internalClient("agent", AGENT_INTERNAL, at(options.agentUrl)),
     contacts: internalClient("contact", CONTACT_INTERNAL, at(options.contactUrl)),
+    files: options.fileUrl ? internalClient("file", FILE_INTERNAL, at(options.fileUrl)) : undefined,
     materials: internalClient("material", MATERIAL_INTERNAL, at(options.materialUrl)),
   };
 }
 
 export function createProfileServiceApp(options: ProfileServiceOptions) {
   const { db, origin } = options;
-  const { identity, events, signups, agent, contacts, materials } = clients(options);
+  const { identity, events, signups, agent, contacts, materials, files } = clients(options);
   const authenticate = async (request: Request) => {
     const cookie = request.headers.get("Cookie") ?? "";
     return cookie ? (await identity.authenticate({ cookie })).user_id : null;
@@ -69,6 +72,7 @@ export function createProfileServiceApp(options: ProfileServiceOptions) {
     identity: identityDirectory(identity),
     signups,
     contacts,
+    files,
     materials,
     conversations: remoteConversations(agent),
     defaultEvent: async (userId) => (await signups.currentEvent({ user_id: userId })).event_id,
@@ -77,7 +81,7 @@ export function createProfileServiceApp(options: ProfileServiceOptions) {
   const { app } = createApp([profile.register]);
   const api = internalHandler(
     PROFILE_INTERNAL,
-    createProfileApi(db, { page: (id) => profile.service.published(id) }),
+    createProfileApi(db, { page: (id) => profile.service.published(id), identity, signups }),
     internalGuard("profile", "api", options),
   );
   app.post("/internal/profile/:method", (c) => api(c.req.param("method"), c.req.raw));
@@ -117,6 +121,7 @@ async function main(env = process.env) {
     agentUrl: required("AGENT_SERVICE_URL"),
     contactUrl: required("CONTACT_SERVICE_URL"),
     materialUrl: required("MATERIAL_SERVICE_URL"),
+    fileUrl: required("FILE_SERVICE_URL"),
     ...serviceAuth(env, "profile"),
   };
   const app = createProfileServiceApp(options);

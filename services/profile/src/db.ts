@@ -3,6 +3,7 @@ import { sql } from "drizzle-orm";
 import {
   check,
   index,
+  uniqueIndex,
   boolean,
   integer,
   jsonb,
@@ -107,6 +108,7 @@ export const publications = profileSchema.table(
     userId: uuid("user_id").notNull(),
     scope: text("scope").notNull(),
     pubNo: integer("pub_no").notNull(),
+    requestId: uuid("request_id"),
     layoutRev: integer("layout_rev").notNull(),
     /** {"f_7Kx2mP9q": 3, ...} */
     factRevs: jsonb("fact_revs").notNull(),
@@ -116,7 +118,10 @@ export const publications = profileSchema.table(
     publicPage: boolean("public_page").notNull().default(false),
     publishedAt: timestamp("published_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [primaryKey({ columns: [t.userId, t.scope, t.pubNo] })],
+  (t) => [
+    primaryKey({ columns: [t.userId, t.scope, t.pubNo] }),
+    uniqueIndex("profile_publish_request").on(t.userId, t.scope, t.requestId),
+  ],
 );
 
 /** 当前草稿和已发布版本的指针 */

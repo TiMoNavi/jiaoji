@@ -1,3 +1,4 @@
+import { builderDraft } from "./interview-policy";
 import type { ProfileRuntime } from "./runtime";
 import { ensureSession, loadDraft } from "./draft";
 import { checklistFor, lensFor } from "./lens";
@@ -12,7 +13,7 @@ export async function context(runtime: ProfileRuntime, userId: string) {
 
   const session = await ensureSession(db, userId);
   const { event, lens } = await lensFor(runtime, userId, session);
-  const draft = await loadDraft(db, userId);
+  const draft = builderDraft(await loadDraft(db, userId));
   const [head] = await db
     .select()
     .from(profileHeads)
@@ -51,7 +52,7 @@ export async function digest(
 ): Promise<DraftDigest> {
   const { db } = runtime;
 
-  const draft = await loadDraft(db, userId);
+  const draft = builderDraft(await loadDraft(db, userId));
   const view = (row: FactRow) => ({
     id: row.id as never,
     text: row.text,

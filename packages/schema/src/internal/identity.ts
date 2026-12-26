@@ -41,7 +41,12 @@ export const IDENTITY_INTERNAL = {
     z.object({ user_id: Uuid }),
     z.object({
       avatar: z
-        .object({ content_type: z.string(), base64: z.string(), updated_at: z.coerce.date() })
+        .object({
+          content_type: z.string(),
+          base64: z.string(),
+          updated_at: z.coerce.date(),
+          material_id: Uuid.optional(),
+        })
         .nullable(),
     }),
   ),
@@ -51,6 +56,7 @@ export const IDENTITY_INTERNAL = {
       content_type: z.string(),
       base64: z.string(),
       updated_at: z.coerce.date(),
+      material_id: Uuid.optional(),
     }),
     z.object({}),
   ),

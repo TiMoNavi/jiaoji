@@ -115,9 +115,10 @@ export function createMaterialApi(
       const tools = createMaterialTools(required().service);
       return { output: await tools[name]({ userId: user_id }, input) };
     },
-    async avatarImage({ user_id, id }) {
-      const image = await required().service.avatarImage({ userId: user_id }, id);
+    async avatarImage({ user_id, id, purpose }) {
+      const image = await required().service.avatarImage({ userId: user_id }, id, purpose);
       return {
+        approved_for: image.approved_for,
         base64: Buffer.from(image.bytes).toString("base64"),
         content_type: image.contentType,
         filename: image.filename ?? undefined,
