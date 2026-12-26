@@ -1,22 +1,17 @@
 /* 普通活动、画像和分享共用一份结构稿。 */
 a.button { text-align:center; text-decoration:none; }
-a.button:hover, .person:hover, .hub a:hover, .review-steps a:hover { border-color:#222; background:#efefec; }
+a.button:hover, .person:hover, .review-steps a:hover { border-color:#222; background:#efefec; }
 a.primary:hover { color:white; background:#3d403e; }
 .fast-lane { display:flex; flex-wrap:wrap; gap:8px 20px; margin: -8px 0 24px; }
 .fast-lane a, .trail a, .actions a:not(.button) { min-height:44px; padding:10px 0; }
 .stack { display:grid; gap:15px; grid-template-columns:minmax(0,1fr); align-content:start; }
-.stack > *, .studio-grid > *, .reader-grid > *, .hub > *, .person-title > * {
+.stack > *, .studio-grid > *, .reader-grid > *, .person-title > * {
   min-width:0; overflow-wrap:anywhere;
 }
-.hub { display:grid; grid-template-columns:1.15fr 1fr; gap:14px; }
-.hub a, .person, .link-sample {
+.person, .link-sample {
   display:grid; gap:10px; text-decoration:none; border:1px solid #aeb2b0; border-radius:8px;
   padding:20px; background:#fff; text-align:left;
 }
-.hub a:first-child { border:2px solid #323434; background:#f3f4f2; }
-.hub a strong { font-size:clamp(21px,2.6vw,28px); }
-.hub small { font-size:14px; }
-.hub span { font-size:15px; }
 .studio-grid, .reader-grid {
   display:grid; align-items:start; gap:clamp(22px,4vw,52px);
   grid-template-columns:minmax(0,1.22fr) minmax(300px,0.93fr);
@@ -46,7 +41,7 @@ a.primary:hover { color:white; background:#3d403e; }
 .person .person-title { display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center;
   gap:15px; border-bottom:1px solid var(--line); padding-bottom:15px; }
 .person-title strong { font-size:23px; }
-.person-title .monogram {
+.person-title .face {
   display:grid; place-items:center; background:#e1e4e1; border-radius:50%;
   width:60px; height:60px; font-weight:700; letter-spacing:0.04em;
 }
@@ -79,13 +74,10 @@ a.primary:hover { color:white; background:#3d403e; }
   .panel.narrow, .pair-case { padding:18px 16px; }
   .fast-lane { display:grid; grid-template-columns:1fr 1fr; gap:3px 12px; font-size:15px; }
   .home > p { margin-bottom:14px; }
-  .hub { gap:9px; }
-  .hub a { padding:13px; gap:6px; }
-  .hub a strong { font-size:21px; }
-  .hub span, .person small { font-size:14px; }
+  .person small { font-size:14px; }
   .person { padding:14px; }
   .person .person-title { gap:10px; }
-  .person-title .monogram { width:44px; height:44px; }
+  .person-title .face { width:44px; height:44px; }
   .trail { gap:8px; }
   .reading h1 { font-size:24px; }
   .actions a.button { width:auto; padding:10px 12px; }
@@ -93,9 +85,7 @@ a.primary:hover { color:white; background:#3d403e; }
   .review-link { white-space:nowrap; }
 }
 @media (max-width: 355px) {
-  .hub, .fast-lane { grid-template-columns: minmax(0,1fr); }
-  .hub a { padding:12px; }
-  .hub small { display:none; }
+  .fast-lane { grid-template-columns: minmax(0,1fr); }
   .trail strong { display:none; }
   .panel.narrow { padding:14px 12px; }
 }

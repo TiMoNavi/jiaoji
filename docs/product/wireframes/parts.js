@@ -87,9 +87,13 @@
     return `<button type="button" data-set="${key}" data-value="${data}">${label}</button>`;
   }
 
+  function invitationCover() {
+    return '<div class="venue invitation">'+globalThis.wireframe.eventPoster("invite")+'</div>';
+  }
+
   function invite(title, where, rule) {
-    return row("邀请预览 · " + title, where, rule) +
-      note("这里用“打开邀请”代替扫码。海报、二维码和链接均为占位，不会生成真实邀请。");
+    return invitationCover() + row("邀请预览 · " + title, where, rule) +
+      note("这里用“打开邀请”代替扫码。二维码和链接为占位，不会生成真实邀请。");
   }
 
   function checkin(person, site) {
@@ -121,6 +125,6 @@
   }
 
   globalThis.wireframe = {
-    stories, phases, state, storeFor, stepView, resolve, escapeValue, value, shown, row, note, lead, pair, metric, details, retry, field, choice, toggle, setChoice, invite, checkin, scanCheck, opinion, connectionReport
+    stories, phases, state, storeFor, stepView, resolve, escapeValue, value, shown, row, note, lead, pair, metric, details, retry, field, choice, toggle, setChoice, invite, invitationCover, checkin, scanCheck, opinion, connectionReport
   };
 }

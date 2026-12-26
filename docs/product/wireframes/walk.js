@@ -9,7 +9,7 @@
   let position = 0;
   let receipt = "";
   const root = document.getElementById("workspace");
-  const keys = Object.keys(stories);
+  const keys = Object.keys(stories).filter(k=>!stories[k].preview);
   const help = document.getElementById("help");
   document.getElementById("guide").onclick = () => help.showModal();
   document.getElementById("dismiss").onclick = () => help.close();
@@ -33,7 +33,8 @@
       <h1 tabindex="-1">选一场活动，从邀请走到散场</h1>
       <p>每一步会标明你正扮演谁。可以改选项、试错、返回，或直接跳到想看的页面。
       全是虚构示例，未接真实模型。</p>
-      <div class="fast-lane"><a href="#H/6">活动首页 ↗</a><a href="#H/6/discover">先试未发布的推荐页 ↗</a>
+      ${app.directHubs()}
+      <div class="fast-lane"><a href="#H/6/discover">先试未发布的推荐页 ↗</a>
         <a href="#H/6/start">制作我的画像 ↗</a><a href="#pairs">20 对互补样例 ↗</a></div>
       <div class="cases">${cards.join("")}</div>
       <div class="actions"><span class="meta">建议先走黑客松。十项选择已收到。</span>
@@ -119,6 +120,7 @@
   }
 
   function render(refocus = true) {
+    document.body.removeAttribute("data-screen");
     if (location.hash === "#review" || location.hash.split("/")[0] === "#pairs") {
       document.title = "停点 1 复核 · 交集";
       root.innerHTML = location.hash === "#review" ? reviewPage() : app.pairPage(location.hash.split("/")[1]);
@@ -130,7 +132,10 @@
     const step = story?.steps[position];
     document.title = (step?.title || story?.name || "五场活动试走") + " · 交集线框";
     const [page,via] = active ? app.studioPath() : [];
-    if (page) {
+    if (!page && story && app.sessions[active].hub===position) {
+      document.body.dataset.screen = "venue";
+      root.innerHTML = app.venueScreen(story,mobileMenu(story),actionText(step),receipt);
+    } else if (page) {
       root.innerHTML = app.studioScreen(page,via);
       document.title = root.querySelector("h1").textContent + " · 交集线框";
     }
@@ -145,7 +150,7 @@
     const [key, number, ...path] = location.hash.slice(1).split("/").map(part => {
       try {return decodeURIComponent(part);} catch {return "";}
     });
-    active = keys.includes(key) ? key : "";
+    active = Object.hasOwn(stories,key) ? key : "";
     const index = Number(number || 0);
     position = active && Number.isInteger(index) && index >= 0 && index <= stories[active].steps.length ? index : 0;
     if (active) {
@@ -167,7 +172,10 @@
   }
 
   function storeField(input) {
-    if (input.name === "phase" && input.value !== state.answers.phase) delete state.answers.card;
+    if (input.name === "phase" && input.value !== state.answers.phase) {
+      delete state.answers.card;
+      state.answers.hubPhase = { "开发":"build", "路演":"demo" }[input.value] || "team";
+    }
     if (!input.name) return;
     const data = app.storeFor(input.name);
     if (input.name==="cvMaterial" && data.cvMaterial!==input.value) delete data.cvDetail;
@@ -206,6 +214,7 @@
   root.addEventListener("click", event => {
     const button = event.target.closest("button");
     if (!button) return;
+    if (app.venueClick(button,render)) return;
     if (button.dataset.scroll) {
       const element = document.getElementById(button.dataset.scroll);
       element.focus({ preventScroll: true });

@@ -1,0 +1,150 @@
+"use strict";
+
+{
+  const app = globalThis.wireframe;
+  const { state, value, templates, stories, sessions, address, currentPhase } = app;
+
+  function switcher() {
+    const choices = Object.entries(sessions).map(([key,{hub}])=>{
+      const current = key===state.scene;
+      const caption = key==="X" ? "模板预览" : current ? "正在查看" : stories[key].type;
+      return `<a href="#${key}/${hub}" ${current ? 'aria-current="page"' : ""}>
+        ${stories[key].name}<span>${caption}</span></a>`;
+    });
+    return `<p>试走时可切到另一位已入场的成员。林禾在黑客松与会议沿用本人画像。</p>
+      <div class="switch-list">${choices.join("")}</div><a href="#home">返回五场试走</a>`;
+  }
+
+  function inbox(p) {
+    const read = value("read-"+p.id,false);
+    const extra = ["活动安排已发布","更早","时间和地点以最新通知为准，请留意活动主页。"];
+    const request = p.to==="requests" ? '<button type="button" data-popup="requests">查看认识请求</button>' : "";
+    return `<div class="news">${app.newsRows([...p.news,extra])}</div>
+      <div class="modal-actions">${request}<button type="button" data-mark ${read ? "disabled" : ""}>
+        ${read ? "全部已读" : "全部标为已读"}</button></div>`;
+  }
+
+  function timetable(p) {
+    const list = templates[state.scene];
+    const others = list.slice(1,4).map((phase,i)=>{
+      const [label,title,where] = phase.agenda[0];
+      const room = phase.id==="team" ? where.replace("09:00",value("startSlot","09:00")) : where;
+      return [phase.id===p.id ? label : list[i+1].label,title,room];
+    });
+    return `<div class="agenda">${app.agendaRows(others)}</div>
+      <p>${p.tools[0]==="未开启" ? "主办方提供的简要安排，本场没有单独的日程板块。" :
+        `<a href="${address("activity","日程")}">打开日程</a>`}</p>`;
+  }
+
+  function requests() {
+    const choices = ["requestOne","requestTwo"].map((key,i)=>{
+      const name = ["乔木","言秋"][i];
+      const saved = value(key);
+      const buttons = ["同意","忽略"].map(action=>
+        `<button type="button" data-reply="${key}" data-response="${action}">${action}</button>`);
+      return `<div class="request-line"><b>${name}</b>
+        ${saved ? `<span>已${saved}</span>` : buttons.join("")}</div>`;
+    });
+    return `<p>只处理在场时收到的请求。双方都同意后，才会按授权展示联系方式。</p>
+      ${choices.join("")}<p>虚构演示，不会发送真实消息。</p>
+      <div class="modal-actions"><button type="button" data-popup="helpful">说说哪些聊得有用</button></div>`;
+  }
+
+  function feedback(key,options) {
+    const buttons = options.map(item=>`<button type="button" data-reply="${key}"
+      data-response="${item}" aria-pressed="${value(key)===item}">${item}</button>`);
+    return `<p>由你本人选择，可以修改。这里只保存在这次试走里。</p><div class="modal-actions">
+      ${buttons.join("")}</div><p role="status">${value(key) ? "已记录 · "+app.shown(key) : ""}</p>`;
+  }
+
+  function popupContent(kind,p) {
+    switch (kind) {
+      case "switch": return ["切换活动",switcher()];
+      case "poster": return ["完整海报",app.eventPoster("full")];
+      case "news": return ["全部通知",inbox(p)];
+      case "agenda": return ["全部环节",timetable(p)];
+      case "requests": return ["认识请求",requests()];
+      case "feedback": return ["这节课怎么样？",feedback("lesson",["值得再来","还可以","需要改善","暂不回答"])];
+      case "helpful": return ["后来聊上了吗？",feedback("helpful",["没聊","聊了没帮助","聊了有帮助","暂不回答"])];
+      default: return ["暂未开放",`<p>${app.tools[kind][0]} · ${p.tools[kind].slice(1)}。请稍后再来。</p>`];
+    }
+  }
+
+  function popup(kind) {
+    const modal = document.getElementById("venue-modal");
+    const [title,body] = popupContent(kind,currentPhase());
+    modal.innerHTML = `<div class="head"><h2 id="venue-title">${title}</h2>
+      <button type="button" data-close>关闭</button></div>${body}`;
+    if (!modal.open) modal.showModal();
+    modal.querySelector("[data-close]").focus({preventScroll:true});
+  }
+
+  function slot(i,p) {
+    const status = p.tools[i];
+    if (status==="未开启") return;
+    if (status.startsWith("-")) return popup(i);
+    const name = app.tools[i][0];
+    const target = {作品:"项目看板",投票:"比赛"}[name] || name;
+    location.hash = address("activity",target);
+  }
+
+  function follow(p) {
+    if (p.to==="profile") {
+      location.hash = app.profileTarget();
+      return;
+    }
+    const i = app.tools.findIndex(([name])=>name===p.to);
+    if (i<0) popup(p.to);
+    else slot(i,p);
+  }
+
+  function changePhase(id,render) {
+    const position = window.scrollY;
+    state.answers.hubPhase = id;
+    state.path = ["stage",id];
+    history.replaceState(null,"",address("stage",id));
+    render(false);
+    const phase = document.querySelector(".phases .here");
+    phase.focus({preventScroll:true});
+    window.scrollTo(0,position);
+  }
+
+  function tab(name,p) {
+    if (name==="top") return window.scrollTo(0,0);
+    if (name==="news") return popup("news");
+    if (name==="profile") location.hash = app.profileTarget();
+    if (name==="find") location.hash = address(p.via);
+  }
+
+  function respond(button) {
+    const { reply, response } = button.dataset;
+    state.answers[reply] = response;
+    if (reply.startsWith("request")) {
+      document.querySelector(".main-action").textContent = currentPhase().action;
+      return popup("requests");
+    }
+    popup(reply==="lesson" ? "feedback" : "helpful");
+  }
+
+  function venueClick(button,render) {
+    if (!button.closest(".venue") || button.closest(".walk-tools")) return false;
+    const p = currentPhase();
+    const { phase, tab:target, popup:kind, slot:i, reply } = button.dataset;
+    if (phase) changePhase(phase,render);
+    else if (kind) popup(kind);
+    else if (target) tab(target,p);
+    else if (i!==undefined) slot(i,p);
+    else if (reply) respond(button);
+    else if (button.hasAttribute("data-goal")) follow(p);
+    else if (button.hasAttribute("data-close")) button.closest("dialog").close();
+    else if (button.hasAttribute("data-mark")) {
+      state.answers["read-"+p.id] = true;
+      document.querySelector(".bell b")?.remove();
+      document.querySelector(".bell").setAttribute("aria-label","通知，全部已读");
+      popup("news");
+    }
+    return true;
+  }
+
+  app.venueClick = venueClick;
+}
