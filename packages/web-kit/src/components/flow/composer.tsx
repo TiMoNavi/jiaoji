@@ -24,8 +24,7 @@ type Props = {
   busy?: boolean;
 };
 
-/** 对话输入框：文字、语音，加号里能传链接、图片和简历。原型只在本机显示，不会上传。 */
-export function Composer({ value, onChange, onSend, placeholder, busy }: Props) {
+function useAttachments() {
   const [files, setFiles] = useState<Attachment[]>([]);
   const [linking, setLinking] = useState(false);
   const [link, setLink] = useState("");
@@ -42,7 +41,12 @@ export function Composer({ value, onChange, onSend, placeholder, busy }: Props) 
       setNote("");
     };
   }, []);
+  return { files, setFiles, linking, setLinking, link, setLink, note, photos, docs, next, listen };
+}
 
+type Attachments = ReturnType<typeof useAttachments>;
+
+function fileActions({ photos, docs, next, setFiles, setLinking }: Attachments) {
   const attach = (id: string) => {
     if (id === "photo") photos.current?.click();
     if (id === "resume") docs.current?.click();
@@ -50,22 +54,25 @@ export function Composer({ value, onChange, onSend, placeholder, busy }: Props) 
   };
 
   const addFiles = (kind: "image" | "file") => (e: ChangeEvent<HTMLInputElement>) => {
-    const added = Array.from(e.target.files ?? []).map((f) => ({
+    const added = Array.from(e.target.files ?? []).map((file) => ({
       id: ++next.current,
       kind,
-      name: f.name,
-      file: f,
-      url: kind === "image" ? URL.createObjectURL(f) : undefined,
+      name: file.name,
+      file,
+      url: kind === "image" ? URL.createObjectURL(file) : undefined,
     }));
     setFiles((list) => [...list, ...added].slice(0, 6));
     e.target.value = "";
   };
+  return { attach, addFiles };
+}
 
+function linkActions({ link, setLink, setLinking, next, setFiles }: Attachments) {
   const addLink = () => {
     const url = hideContacts(link.trim());
     if (url)
       setFiles((list) =>
-        list.some((f) => f.name === url)
+        list.some((file) => file.name === url)
           ? list
           : [...list, { id: ++next.current, kind: "link" as const, name: url }].slice(0, 6),
       );
@@ -81,50 +88,65 @@ export function Composer({ value, onChange, onSend, placeholder, busy }: Props) 
     }
     if (e.key === "Escape") setLinking(false);
   };
+  return { addLink, onLinkKey };
+}
 
-  const header = (files.length > 0 || linking || note) && (
+function fileList({ files, setFiles }: Attachments) {
+  return (
+    <ul className="tp-files" aria-label="要发送的附件">
+      <AnimatePresence initial={false}>
+        {files.map((file) => (
+          <motion.li
+            key={file.id}
+            data-kind={file.kind}
+            initial={{ opacity: 0, scale: 0.7 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0, scale: 0.7 }}
+          >
+            <FileThumb file={file} />
+            <button
+              type="button"
+              aria-label={`去掉 ${file.name}`}
+              onClick={() => setFiles((list) => list.filter((item) => item.id !== file.id))}
+            >
+              <X aria-hidden />
+            </button>
+          </motion.li>
+        ))}
+      </AnimatePresence>
+    </ul>
+  );
+}
+
+function linkBar(state: Attachments) {
+  const { link, setLink } = state;
+  const { addLink, onLinkKey } = linkActions(state);
+  return (
+    <span className="tp-linkbar">
+      <Link2 aria-hidden />
+      <input
+        autoFocus
+        value={link}
+        onChange={(e) => setLink(e.target.value)}
+        onKeyDown={onLinkKey}
+        placeholder="贴一个链接：GitHub、作品集、文章…"
+        inputMode="url"
+        aria-label="链接地址"
+      />
+      <button type="button" onClick={addLink}>
+        {link.trim() ? "添加" : "取消"}
+      </button>
+    </span>
+  );
+}
+
+function attachmentHeader(state: Attachments) {
+  const { files, linking, note } = state;
+  if (!files.length && !linking && !note) return undefined;
+  return (
     <div className="tp-attach">
-      {files.length > 0 && (
-        <ul className="tp-files" aria-label="要发送的附件">
-          <AnimatePresence initial={false}>
-            {files.map((f) => (
-              <motion.li
-                key={f.id}
-                data-kind={f.kind}
-                initial={{ opacity: 0, scale: 0.7 }}
-                animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0, scale: 0.7 }}
-              >
-                <FileThumb file={f} />
-                <button
-                  type="button"
-                  aria-label={`去掉 ${f.name}`}
-                  onClick={() => setFiles((list) => list.filter((x) => x.id !== f.id))}
-                >
-                  <X aria-hidden />
-                </button>
-              </motion.li>
-            ))}
-          </AnimatePresence>
-        </ul>
-      )}
-      {linking && (
-        <span className="tp-linkbar">
-          <Link2 aria-hidden />
-          <input
-            autoFocus
-            value={link}
-            onChange={(e) => setLink(e.target.value)}
-            onKeyDown={onLinkKey}
-            placeholder="贴一个链接：GitHub、作品集、文章…"
-            inputMode="url"
-            aria-label="链接地址"
-          />
-          <button type="button" onClick={addLink}>
-            {link.trim() ? "添加" : "取消"}
-          </button>
-        </span>
-      )}
+      {files.length > 0 && fileList(state)}
+      {linking && linkBar(state)}
       {note && (
         <p className="tp-note" role="status">
           <Mic aria-hidden />
@@ -133,24 +155,41 @@ export function Composer({ value, onChange, onSend, placeholder, busy }: Props) 
       )}
     </div>
   );
+}
 
+function chatInput(
+  { value, onChange, onSend, placeholder, busy }: Props,
+  state: Attachments,
+  attach: (id: string) => void,
+) {
+  const { files, setFiles, listen } = state;
+  return (
+    <ChatComposer
+      placeholder={placeholder}
+      tray={false}
+      value={value}
+      onValueChange={onChange}
+      header={attachmentHeader(state)}
+      allowEmpty={files.length > 0}
+      sendDisabled={busy}
+      dictate={listen}
+      onAttach={attach}
+      onSend={(text) => {
+        onSend(text, files);
+        setFiles([]);
+      }}
+    />
+  );
+}
+
+/** 发出前只保留本机预览。附件和文字一起交给 onSend，由使用输入框的页面处理上传。 */
+export function Composer(props: Props) {
+  const state = useAttachments();
+  const { photos, docs } = state;
+  const { attach, addFiles } = fileActions(state);
   return (
     <div className="tp-composer">
-      <ChatComposer
-        placeholder={placeholder}
-        tray={false}
-        value={value}
-        onValueChange={onChange}
-        header={header || undefined}
-        allowEmpty={files.length > 0}
-        sendDisabled={busy}
-        dictate={listen}
-        onAttach={attach}
-        onSend={(text) => {
-          onSend(text, files);
-          setFiles([]);
-        }}
-      />
+      {chatInput(props, state, attach)}
       <input
         ref={photos}
         type="file"
@@ -187,7 +226,7 @@ export function FileThumb({ file }: { file: Attachment }) {
           aria-label={`查看 ${file.name}`}
           onClick={() => setOpen(true)}
         >
-          {/* åç imgï¼本机临时预览 */}
+          {/* 原生 img 用于本机临时预览。 */}
           <img src={file.url} alt="" />
         </button>
         {open && (

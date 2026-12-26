@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 
 /*
- * Text Reveal – a text effect, in a single self-contained file.
+ * Text Reveal – a text effect.
  * When the text scrolls into view it arrives piece by piece – word by word or letter by letter –
  * each piece fading in out of a soft blur while it rises a little, one after another.
  * Screen readers get the whole sentence at once; the moving pieces are hidden from them.
@@ -36,16 +36,7 @@ const segmenter =
 const graphemes = (s: string) =>
   segmenter ? Array.from(segmenter.segment(s), (x) => x.segment) : Array.from(s);
 
-export function TextReveal({
-  text,
-  by = "word",
-  stagger = 40,
-  delay = 0,
-  duration = 700,
-  as: Tag = "p",
-  once = true,
-  className,
-}: TextRevealProps) {
+function useRevealTarget(once: boolean) {
   const ref = useRef<HTMLElement>(null);
   const [shown, setShown] = useState(false);
 
@@ -69,31 +60,55 @@ export function TextReveal({
     io.observe(el);
     return () => io.disconnect();
   }, [once]);
+  return { ref, shown };
+}
 
+function revealPieces(text: string, by: NonNullable<TextRevealProps["by"]>) {
   // Words and the whitespace between them; whitespace stays plain text so lines wrap normally
-  let i = 0;
-  const parts = text.split(/(\s+)/).map((part, k) => {
+  let offset = 0;
+  return text.split(/(\s+)/).map((part, wordIndex) => {
     if (part === "") return null;
     if (/^\s+$/.test(part)) return part;
     if (by === "word") {
       return (
-        <span key={k} className="ui-trv__p" style={{ "--ui-trv-i": i++ } as CSSProperties}>
+        <span
+          key={wordIndex}
+          className="ui-trv__p"
+          style={{ "--ui-trv-i": offset++ } as CSSProperties}
+        >
           {part}
         </span>
       );
     }
     // Letter by letter: the letters of a word sit in one unbreakable group
     return (
-      <span key={k} className="ui-trv__w">
-        {graphemes(part).map((ch, c) => (
-          <span key={c} className="ui-trv__p" style={{ "--ui-trv-i": i++ } as CSSProperties}>
+      <span key={wordIndex} className="ui-trv__w">
+        {graphemes(part).map((ch, letterIndex) => (
+          <span
+            key={letterIndex}
+            className="ui-trv__p"
+            style={{ "--ui-trv-i": offset++ } as CSSProperties}
+          >
             {ch}
           </span>
         ))}
       </span>
     );
   });
+}
 
+export function TextReveal({
+  text,
+  by = "word",
+  stagger = 40,
+  delay = 0,
+  duration = 700,
+  as: Tag = "p",
+  once = true,
+  className,
+}: TextRevealProps) {
+  const { ref, shown } = useRevealTarget(once);
+  const parts = revealPieces(text, by);
   return (
     <Tag
       ref={ref as never}

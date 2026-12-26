@@ -41,6 +41,72 @@ async function loadLabState(): Promise<LabState> {
 
 type Search = { template?: string; view?: string; live?: string };
 
+function labPreviewData(state: LabState, template?: string, view?: string) {
+  const lens = LENS[state.eventId ?? ""] ?? "pro";
+  const { profile, skipped, counts } = labDraftToProfile(state, { lens });
+  const asVisitor = view === "anyone";
+  const shown = asVisitor
+    ? filterProfile(profile, { kind: "anyone" }, { ownerAgeBand: "adult", sharedEvent: false })
+    : profile;
+  const issues = checkComposition(shown);
+  const tpl = template === "manual" || template === "card" ? (template as TemplateId) : undefined;
+  return { profile, skipped, counts, asVisitor, shown, issues, tpl };
+}
+
+type LabPreviewData = ReturnType<typeof labPreviewData>;
+
+const detailStyle = {
+  position: "fixed",
+  left: 12,
+  bottom: 12,
+  zIndex: 50,
+  maxWidth: 320,
+  maxHeight: "50vh",
+  overflow: "auto",
+  padding: "8px 12px",
+  font: "12px/1.6 system-ui, sans-serif",
+  background: "rgba(19,17,28,.88)",
+  color: "#fff",
+  borderRadius: 12,
+} as const;
+
+function labDetails(state: LabState, data: LabPreviewData) {
+  const { profile, skipped, counts, asVisitor, issues, tpl } = data;
+  return (
+    <details style={detailStyle}>
+      <summary style={{ cursor: "pointer" }}>
+        实验台草稿 · {state.eventId} · {state.stage}
+        {skipped.length > 0 ? ` · ${skipped.length} 条没渲染` : ""}
+        {issues.length > 0 ? ` · ${issues.length} 条选用提示` : ""}
+      </summary>
+      <div>
+        {Object.entries(counts)
+          .map(([b, c]) => `${b} ${c.used}/${c.received}`)
+          .join(" · ")}
+      </div>
+      <div style={{ opacity: 0.8 }}>
+        模板 {tpl ?? profile.layout.template} · {asVisitor ? "访客视角" : "本人视角"}
+      </div>
+      {skipped.map((s) => (
+        <p key={s.id} style={{ margin: "4px 0" }}>
+          {s.block}（{s.id}）：{s.reason}
+        </p>
+      ))}
+      {issues.map((i, k) => (
+        <p
+          key={k}
+          style={{ margin: "4px 0", color: i.severity === "error" ? "#ffb4b4" : "#ffe29a" }}
+        >
+          [{i.rule}] {i.message}
+        </p>
+      ))}
+      <div style={{ marginTop: 6, opacity: 0.7 }}>
+        ?template=manual|card · ?view=anyone · ?live=3（自动刷新）
+      </div>
+    </details>
+  );
+}
+
 async function Lab({ searchParams }: { searchParams: Promise<Search> }) {
   const { template, view, live } = await searchParams;
   let state: LabState;
@@ -58,65 +124,13 @@ async function Lab({ searchParams }: { searchParams: Promise<Search> }) {
       </main>
     );
   }
-  const lens = LENS[state.eventId ?? ""] ?? "pro";
-  const { profile, skipped, counts } = labDraftToProfile(state, { lens });
-  const asVisitor = view === "anyone";
-  const shown = asVisitor
-    ? filterProfile(profile, { kind: "anyone" }, { ownerAgeBand: "adult", sharedEvent: false })
-    : profile;
-  const issues = checkComposition(shown);
-  const tpl = template === "manual" || template === "card" ? (template as TemplateId) : undefined;
-
+  const data = labPreviewData(state, template, view);
+  const { shown, tpl } = data;
   return (
     <>
       {live ? <LiveRefresh seconds={Number(live) > 0 ? Number(live) : 3} /> : null}
       <ProfilePage profile={shown} template={tpl} mediaUrl={(id) => `/mock-media/media/${id}`} />
-      <details
-        style={{
-          position: "fixed",
-          left: 12,
-          bottom: 12,
-          zIndex: 50,
-          maxWidth: 320,
-          maxHeight: "50vh",
-          overflow: "auto",
-          padding: "8px 12px",
-          font: "12px/1.6 system-ui, sans-serif",
-          background: "rgba(19,17,28,.88)",
-          color: "#fff",
-          borderRadius: 12,
-        }}
-      >
-        <summary style={{ cursor: "pointer" }}>
-          实验台草稿 · {state.eventId} · {state.stage}
-          {skipped.length > 0 ? ` · ${skipped.length} 条没渲染` : ""}
-          {issues.length > 0 ? ` · ${issues.length} 条选用提示` : ""}
-        </summary>
-        <div>
-          {Object.entries(counts)
-            .map(([b, c]) => `${b} ${c.used}/${c.received}`)
-            .join(" · ")}
-        </div>
-        <div style={{ opacity: 0.8 }}>
-          模板 {tpl ?? profile.layout.template} · {asVisitor ? "访客视角" : "本人视角"}
-        </div>
-        {skipped.map((s) => (
-          <p key={s.id} style={{ margin: "4px 0" }}>
-            {s.block}（{s.id}）：{s.reason}
-          </p>
-        ))}
-        {issues.map((i, k) => (
-          <p
-            key={k}
-            style={{ margin: "4px 0", color: i.severity === "error" ? "#ffb4b4" : "#ffe29a" }}
-          >
-            [{i.rule}] {i.message}
-          </p>
-        ))}
-        <div style={{ marginTop: 6, opacity: 0.7 }}>
-          ?template=manual|card · ?view=anyone · ?live=3（自动刷新）
-        </div>
-      </details>
+      {labDetails(state, data)}
     </>
   );
 }

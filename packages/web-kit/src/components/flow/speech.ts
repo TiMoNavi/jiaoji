@@ -17,10 +17,7 @@ type Recognition = {
 
 const SAMPLE = "上个月我做了一个帮室友分摊账单的小工具，现在宿舍里几个人都在用";
 
-export function startDictation(
-  onText: (text: string) => void,
-  onUnavailable: (reason: string) => void,
-): () => void {
+function createSample(onText: (text: string) => void, onUnavailable: (reason: string) => void) {
   let timer = 0;
   const sample = (reason: string) => {
     onUnavailable(reason);
@@ -31,15 +28,30 @@ export function startDictation(
       if (length >= SAMPLE.length) window.clearInterval(timer);
     }, 140);
   };
+  return {
+    sample,
+    active: () => Boolean(timer),
+    stop: () => window.clearInterval(timer),
+  };
+}
 
+function browserRecognition() {
   const scope = window as unknown as {
     SpeechRecognition?: new () => Recognition;
     webkitSpeechRecognition?: new () => Recognition;
   };
-  const Engine = scope.SpeechRecognition ?? scope.webkitSpeechRecognition;
+  return scope.SpeechRecognition ?? scope.webkitSpeechRecognition;
+}
+
+export function startDictation(
+  onText: (text: string) => void,
+  onUnavailable: (reason: string) => void,
+): () => void {
+  const { sample, active, stop } = createSample(onText, onUnavailable);
+  const Engine = browserRecognition();
   if (!Engine) {
     sample("这个浏览器不支持语音识别，下面是示例文字");
-    return () => window.clearInterval(timer);
+    return stop;
   }
 
   const engine = new Engine();
@@ -48,7 +60,7 @@ export function startDictation(
   engine.continuous = true;
   engine.onresult = (event) => onText(Array.from(event.results, (r) => r[0].transcript).join(""));
   engine.onerror = (event) => {
-    if (event.error === "aborted" || event.error === "no-speech" || timer) return;
+    if (event.error === "aborted" || event.error === "no-speech" || active()) return;
     sample(
       event.error === "not-allowed"
         ? "没有拿到麦克风权限，下面是示例文字"
@@ -65,6 +77,6 @@ export function startDictation(
     engine.onresult = null;
     engine.onerror = null;
     engine.abort();
-    window.clearInterval(timer);
+    stop();
   };
 }

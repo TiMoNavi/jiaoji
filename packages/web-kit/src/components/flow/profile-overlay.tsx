@@ -5,6 +5,16 @@ import { ArrowUpRight, X } from "lucide-react";
 import type { ProfileData } from "@jiaoji/schema";
 import { ProfilePaper, PublishedPaper, usePublishedProfile } from "../../profile/profile-paper";
 
+type OverlayProps = {
+  name: string;
+  handle?: string | null;
+  draft?: ProfileData;
+  published?: ProfileData;
+  onClose: () => void;
+  actions?: ReactNode;
+  children?: ReactNode;
+};
+
 export function ProfileOverlay({
   name,
   handle,
@@ -13,15 +23,7 @@ export function ProfileOverlay({
   onClose,
   actions,
   children,
-}: {
-  name: string;
-  handle?: string | null;
-  draft?: ProfileData;
-  published?: ProfileData;
-  onClose: () => void;
-  actions?: ReactNode;
-  children?: ReactNode;
-}) {
+}: OverlayProps) {
   const profile = published ?? draft;
   const source = usePublishedProfile(profile ? null : handle);
   return (
@@ -48,24 +50,26 @@ export function ProfileOverlay({
   );
 }
 
-/** 详情、收件箱和介绍请求共用原生模态层，打开时不改变下方工作台的列宽。 */
-export function PaperDialog({
-  label,
-  className = "paper-drawer",
-  onClose,
-  children,
-}: {
+type DialogProps = {
   label: string;
   className?: string;
   onClose: () => void;
   children: ReactNode;
-}) {
+};
+
+function useModal() {
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const node = dialog.current!;
     node.showModal();
     return () => node.close();
   }, []);
+  return dialog;
+}
+
+/** 详情、收件箱和介绍请求共用原生模态层，打开时不改变下方工作台的列宽。 */
+export function PaperDialog({ label, className = "paper-drawer", onClose, children }: DialogProps) {
+  const dialog = useModal();
   return (
     <dialog
       ref={dialog}
