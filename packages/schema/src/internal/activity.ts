@@ -13,6 +13,12 @@ export const ActivityPresetInput = z.object({
 });
 export type ActivityPresetInput = z.infer<typeof ActivityPresetInput>;
 
+export const ActivityCopyInput = ActivityPresetInput.extend({
+  source_event_id: Uuid,
+  template_id: EventTemplateId.optional(),
+});
+export type ActivityCopyInput = z.infer<typeof ActivityCopyInput>;
+
 export const ActivityPresetIssue = z.object({
   activity_id: Uuid,
   kind: ActivityKind,
@@ -44,6 +50,8 @@ export const ACTIVITY_INTERNAL = {
   applyPreset: method(ActivityPresetInput, ActivityPresetStatus),
   /** 主办方修改之后重新检查，发布前只读。 */
   presetStatus: query(ActivityPresetInput, ActivityPresetStatus),
+  /** 仅两场的共同创建者可将板块设置复制到新建空场。 */
+  copyConfiguration: method(ActivityCopyInput, ActivityPresetStatus, 15_000),
   /** 主办方看的各板块总数和可导出的表；user_id 不是主办方时拒绝 */
   report: query(
     z.object({ event_id: Uuid, user_id: Uuid }),

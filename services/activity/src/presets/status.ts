@@ -48,9 +48,16 @@ function invalidSettings(row: Row, rows: Row[]) {
 }
 
 function inspectCheckin(row: Row, inspection: Inspection) {
-  if (inspection.template !== "academic") return [];
+  const academic = inspection.template === "academic";
+  if (!academic && !row.links.sessions) return [];
   const item = CheckinConfig.parse(row.config).item_id;
-  if (!item) return [issue(row, "item_id", "请接入日程并选择需要签到的环节")];
+  if (!item) {
+    const action = academic
+      ? "请接入日程并选择需要签到的环节"
+      : "请选择签到环节，或解除日程连接改为整场签到";
+    return [issue(row, "item_id", action)];
+  }
+  if (!academic) return [];
   const key = row.links.sessions + ":" + item;
   if (inspection.selected.has(key)) {
     return [issue(row, "item_id", "这个环节已有签到，请换一个环节")];
