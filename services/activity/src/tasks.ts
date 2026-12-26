@@ -6,6 +6,7 @@ import { TasksConfig, Uuid, type TaskItem, type TasksData } from "@jiaoji/schema
 import { AppError } from "@jiaoji/server";
 import { createHmac, randomBytes } from "node:crypto";
 import { z } from "zod";
+import { taskCards } from "./cards/entities";
 import type { ActivityModule, ModuleContext } from "./framework";
 import { rejectContacts } from "./text";
 
@@ -105,6 +106,7 @@ const mark = z.object({ user_id: Uuid, task_id: Uuid, done: z.boolean() });
 
 export const tasks: ActivityModule<TasksConfig, State> = {
   kind: "tasks",
+  cards: taskCards,
   version: 1,
   title: "打卡任务",
   provides: ["completions"],
