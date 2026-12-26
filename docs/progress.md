@@ -5,6 +5,12 @@
 - 产品方最近一次答复原话（2026-12-26，经对话转达并在 Codex 提问中明确）：“停点 1 通过”。“不要任何年龄逻辑”。“AI测试用deepseek”。付费总上限为“总计最多 20 元人民币”。
 - 当前范围见 [KICKOFF](../KICKOFF.md) 第 6 节、[开发步骤](product/plan.md)和 [D74](design/10-decisions.md)。停点 1 已通过。2A 保持旧行为，2B 执行新行为。DeepSeek 验证用虚构资料，实际验证前仍按要求通过 Codex 提问。
 
+## 2026-12-27 · 主界面拆分 · `codex/p2-shell`
+
+- `app-shell.tsx` 从 9,683 行收为导出入口。具体职责和未用文件的去向见 [重构对照](phase-2/refactor.md)。
+- `pnpm --filter @jiaoji/web test --maxWorkers=1` 24/24 通过。类型和规范检查通过。`test/pages` 下的 compare、errors、shell 在 390 和 1440 两种宽度分别对照 19 个旧页面、11 个异常与分流、历史和抽屉，全部通过。数据和网络响应均为虚构，没有访问真实 AI。
+- 拆出的目录最大文件 310 行，1,162 个函数都在 40 行以内。表格公式逐项对照旧版，20,090 项一致。下一步拆开对话状态和站点。
+
 ## 2026-12-26 · A3 · 统一前端请求出口 · `codex/p2-api-client`
 
 - 11 个产品文件和 1 个预览文件的请求收进 `packages/api-client`。保留公开入口、参数、错误、身份与跨域直传方式。只使用现有工作区包。离线解析缺少版本索引，按原锁定版本登记内部链接，`pnpm install --offline --frozen-lockfile` 定向检查通过。

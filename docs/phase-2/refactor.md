@@ -7,6 +7,7 @@
 | A1 | 在拆分前为 [19 个旧页面](../../apps/web/test/pages/README.md) 固定数据、时钟、操作与画面 | 低 | 同版先记后比，两尺寸 38 组均通过，另 22 条异常与分流通过。接口用示例，实际服务另做联调 |
 | A2 | 给 14 个服务各自的测试入口，原处只留需要联调或核对整站装配的项目 | 中 | 同一批 13 个文件、68 条名称和结果逐一相等。另加 17 条，分别运行各服务和公共包 |
 | A3 | 产品 11 处和实验台 1 处的网络调用改走 [api-client](../../packages/api-client/src/index.ts)，原 api 入口和错误类型仍能使用 | 高 | 前端迁移前后 18 条均通过，另有 6 条检查匿名预览与带身份访问分离、介绍、附件、海报、预览失败。38 组页面与 22 条异常通过 |
+| A4 | 把 app-shell 的对话、历史、画布、表单和文件操作分开，保留原来的 56 个导出。移走 6 个备用组件、删掉下列 14 个未用文件 | 高 | 38 组页面、22 条异常、两种宽度的历史与抽屉操作、24 条前端单测通过。205 个公式在不同输入下的 20,090 项观测逐一相同 |
 
 ## 统计范围
 
@@ -36,4 +37,39 @@
 
 ## 删除清单
 
-下表只记录移除的内容，保留代码的换目录不算删除。
+仅移除未指向任何旧页面、开发页或框架入口的文件和模板中的示例数据。单纯换位置的内容单列去向。
+
+### A4 入口核对及处理清单
+
+按 `253e8b7` 的 apps/web，从 app 目录所有页面、布局及框架入口共 31 个开始，递归查找静态导入、导出、动态 import、require 和样式引用，按真实相对路径和 @ 别名解析。218 份文件中 20 份没有页面路径，未解析的本地引用 0 处。下表的引用者也都不在页面路径上。先列去向，再做变更。
+
+| apps/web 下的文件 | 仅有的引用者 | 处理 |
+| --- | --- | --- |
+| `components/aui/avatar-clean.tsx` | 无 | 整份移到 packages/ui/vendor/aui，保留原文 |
+| `components/aui/blur-crossfade.tsx` | 无 | 整份移到 packages/ui/vendor/aui，保留原文 |
+| `components/aui/switch-clean.tsx` | 无 | 整份移到 packages/ui/vendor/aui，保留原文 |
+| `components/aui/text-area-clean.tsx` | 无 | 整份移到 packages/ui/vendor/aui，保留原文 |
+| `components/aui/thinking-state-clean.tsx` | 无 | 整份移到 packages/ui/vendor/aui，保留原文 |
+| `components/aui/tilt-card.tsx` | 无 | 整份移到 packages/ui/vendor/aui，保留原文 |
+| `components/flow/answer.tsx` | `people-cycle.tsx`、`person-pick.tsx`、`replies.ts` | 移除未使用的原型 |
+| `components/flow/people-cycle.tsx` | `answer.tsx` | 移除未使用的原型 |
+| `components/flow/person-pick.tsx` | `answer.tsx` | 移除未使用的原型 |
+| `components/flow/profile-view.tsx` | 无 | 移除未使用的原型 |
+| `components/flow/replies.ts` | `person-pick.tsx` | 移除未使用的原型 |
+| `components/motion-primitives.tsx` | 无 | 移除未使用的组件 |
+| `components/ui/accordion.tsx` | 无 | 移除未使用的组件 |
+| `components/ui/checkbox.tsx` | 无 | 移除未使用的组件 |
+| `components/ui/label.tsx` | 无 | 移除未使用的组件 |
+| `components/ui/navigation-menu.tsx` | 无 | 移除未使用的组件 |
+| `components/ui/separator.tsx` | 无 | 移除未使用的组件 |
+| `components/ui/tabs.tsx` | 无 | 移除未使用的组件 |
+| `components/ui/toggle-group.tsx` | 无 | 移除未使用的组件 |
+| `components/ui/toggle.tsx` | `toggle-group.tsx` | 移除未使用的组件 |
+
+工作台组件只有 `components/flow/shell.tsx` 一个使用者。使用方传入自己的首页、分组、账号菜单和面板，提供独立的历史记录，不传模板的项目和对话示例。移除模板虚构项目、演示任务、建议来源和示例文档的内容。保留对外组件签名，页面可用的菜单、快捷键、拖动与画布交互继续对照。
+
+### 工作台拆分
+
+- 拆掉了 `app-shell.tsx` 里未用的虚构项目、内置上手任务、工作区和账号的样例操作、新闻卡、示例工具、推荐来源与文档。产品使用自己的菜单和分组，原来就关闭了上手卡与新建标签。保留所有可导入的名称，含示例变量的空集合。
+- 入口只负责公开原有的 56 个名称。`components/shell/layout` 管列宽、抽屉、焦点；`navigation` 管分组和历史入口；`history` 管列表、拖动、归档和重命名；`menus` 管菜单与搜索；`canvas` 管标签和预览，`document`、`sheet`、`folder` 保留编辑能力。`styles` 按原顺序组装原样式。
+- 6 个整份移入 UI 的组件在原编译条件下单独检查，未降低其他组件的要求。使用 TypeScript 检查与同一份浏览器基线，补了操作面板与历史记录测试。六个[画布用例](../../apps/web/test/canvas.test.tsx)额外核对文档、文件夹、表格读写与初次渲染。旧版与新版各用 205 个公式、14 种首格值和 7 个读取位置，20,090 次结果一致。包含错误、循环、重复读取和空值。没有真人资料，也没有在真实文件系统或剪贴板上试编辑。
