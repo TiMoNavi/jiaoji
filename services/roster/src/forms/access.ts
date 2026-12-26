@@ -16,7 +16,7 @@ export type FormPrefill = {
   event_id: string;
   version: number;
   claimed_by: string | null;
-  status: "unclaimed" | "awaiting" | "claimed";
+  status: "unclaimed" | "awaiting" | "verified" | "claimed";
   suggestions: RegistrationAnswer[];
 };
 
@@ -60,7 +60,7 @@ export function readPrefill(
   if (
     !form.enabled ||
     !entry ||
-    entry.status !== "claimed" ||
+    (entry.status !== "claimed" && entry.status !== "verified") ||
     entry.claimed_by !== actor.user_id ||
     entry.event_id !== actor.event_id ||
     form.event_id !== actor.event_id ||

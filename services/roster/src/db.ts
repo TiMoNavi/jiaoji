@@ -1,16 +1,23 @@
 /** roster 服务自己的表。改完跑 `pnpm db:generate roster` 生成本服务的迁移。 */
+import { sql } from "drizzle-orm";
 import {
   boolean,
+  check,
+  foreignKey,
   index,
+  integer,
   jsonb,
   pgSchema,
+  primaryKey,
   text,
   timestamp,
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
 
-/** 本服务的 Postgres schema；有学号等敏感信息，别的服务账号连不上 */
+import type { RegistrationAnswer, RegistrationQuestion, RosterMethod } from "@jiaoji/schema";
+
+/** 本服务的 Postgres schema；有学号等敏感信息，别的服务账号连不上。 */
 export const rosterSchema = pgSchema("roster");
 
 export const rosters = rosterSchema.table("rosters", {
@@ -64,6 +71,94 @@ export const claimReservations = rosterSchema.table(
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
   },
   (table) => [uniqueIndex("claim_reservations_user_idx").on(table.eventId, table.userId)],
+);
+
+/** 仅凭学号只记录申请。未匹配的只记提交状态，不保存所填学号。 */
+export const studentApplications = rosterSchema.table(
+  "student_applications",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    eventId: uuid("event_id")
+      .notNull()
+      .references(() => rosters.eventId, { onDelete: "cascade" }),
+    entryId: uuid("entry_id").references(() => entries.id, { onDelete: "cascade" }),
+    userId: uuid("user_id").notNull(),
+    submittedAt: timestamp("submitted_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("student_applications_entry_user_idx").on(table.entryId, table.userId),
+    index("student_applications_event_user_idx").on(table.eventId, table.userId),
+  ],
+);
+
+// 每版独立追加。答案始终引用当时的题目和选项文字。
+export const registrationForms = rosterSchema.table(
+  "registration_forms",
+  {
+    eventId: uuid("event_id").notNull(),
+    version: integer("version").notNull(),
+    enabled: boolean("enabled").notNull(),
+    questions: jsonb("questions").$type<RegistrationQuestion[]>().notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.eventId, table.version] }),
+    check("registration_forms_version_check", sql`${table.version} > 0`),
+  ],
+);
+
+export const registrationAnswers = rosterSchema.table(
+  "registration_answers",
+  {
+    eventId: uuid("event_id").notNull(),
+    userId: uuid("user_id").notNull(),
+    version: integer("version").notNull(),
+    answers: jsonb("answers").$type<RegistrationAnswer[]>().notNull(),
+    // 草稿没有提交号。提交后只读，跨版本也不能复用同一提交号。
+    submissionId: uuid("submission_id"),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.eventId, table.userId, table.version] }),
+    foreignKey({
+      name: "registration_answers_form_fk",
+      columns: [table.eventId, table.version],
+      foreignColumns: [registrationForms.eventId, registrationForms.version],
+    }),
+    uniqueIndex("registration_answers_submission_idx").on(
+      table.eventId,
+      table.userId,
+      table.submissionId,
+    ),
+    index("registration_answers_form_idx").on(table.eventId, table.version),
+  ],
+);
+
+/** 已核验、待填表。只允许本人使用指定的预填，真正入场仍需再核验。 */
+export const registrationClearances = rosterSchema.table(
+  "registration_clearances",
+  {
+    entryId: uuid("entry_id")
+      .primaryKey()
+      .references(() => entries.id, { onDelete: "cascade" }),
+    eventId: uuid("event_id").notNull(),
+    userId: uuid("user_id").notNull(),
+    method: text("method").$type<RosterMethod>().notNull(),
+    // 人工核验必须指向这一次申请，拒绝或取消时预填权限同时失效。
+    applicationId: uuid("application_id"),
+  },
+  (table) => [
+    uniqueIndex("registration_clearances_user_idx").on(table.eventId, table.userId),
+    foreignKey({
+      name: "registration_clearances_application_fk",
+      columns: [table.applicationId],
+      foreignColumns: [studentApplications.id],
+    }).onDelete("cascade"),
+    check(
+      "registration_clearances_manual_check",
+      sql`(${table.method} = 'student') = (${table.applicationId} is not null)`,
+    ),
+  ],
 );
 
 /** 主办方看过、导出过名单的记录 */

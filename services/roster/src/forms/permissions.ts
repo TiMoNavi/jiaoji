@@ -2,6 +2,7 @@ import { AppError } from "@jiaoji/server";
 import { manager } from "../service/access";
 import type { RosterRuntime } from "../service/runtime";
 import type { FormActor, FormReader } from "./access";
+import { revokeClearance } from "./clearance";
 
 const invalidEvent = () => new AppError("not_found", "活动或邀请已失效，请重新打开本场邀请");
 
@@ -21,7 +22,10 @@ function invitation(header?: string) {
 export async function applicant(runtime: RosterRuntime, actor: FormActor, invite?: string) {
   const { member } = await runtime.signups.membership(actor);
   if (member && member.event_id.toLowerCase() !== actor.event_id) throw invalidEvent();
-  if (member?.state === "removed") throw new AppError("forbidden", "主办方已经把你移出这场活动");
+  if (member?.state === "removed") {
+    await revokeClearance(runtime.db, actor.event_id, actor.user_id);
+    throw new AppError("forbidden", "主办方已经把你移出这场活动");
+  }
   const applied = member?.state === "active" || member?.state === "pending";
   if (member && !applied && member.state !== "left") throw invalidEvent();
   const query = applied ? { event_id: actor.event_id } : invitation(invite);

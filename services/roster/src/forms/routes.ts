@@ -51,6 +51,10 @@ function registerManagement(api: Hono, runtime: RosterRuntime, guards: Guards) {
   });
 }
 
+export function bindFormRoutes(runtime: RosterRuntime) {
+  return (api: Hono, guards: Guards) => formRoutes(api, runtime, guards);
+}
+
 export function formRoutes(api: Hono, runtime: RosterRuntime, guards: Guards) {
   api.use(base + "/*", async (c, next) => {
     c.header("Cache-Control", "no-store");

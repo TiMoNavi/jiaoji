@@ -27,17 +27,6 @@ export const settings = async (db: Pick<Db, "select">, eventId: string) => {
   return (await db.select().from(rosters).where(eq(rosters.eventId, eventId)))[0];
 };
 
-export const entryOf = async (runtime: RosterRuntime, eventId: string, entryId: string) => {
-  const { db } = runtime;
-
-  const [entry] = await db
-    .select()
-    .from(entries)
-    .where(and(eq(entries.id, entryId), eq(entries.eventId, eventId)));
-  if (!entry) throw new AppError("not_found", "名单里没有这一行");
-  return entry;
-};
-
 export const claimedBy = async (db: Pick<Db, "select">, eventId: string, userId: string) => {
   return (
     await db

@@ -132,14 +132,23 @@ it("人工审批正在入场时，其它实例不能重复批准、驳回或领�
   await service.claim(visitor, claimStudent);
   const row = (await overview()).entries[0]!;
   const gate = holdAdmission(fixture);
-  const approval = expect(service.approve(host, event.id, row.id)).rejects.toMatchObject({
+  const approval = expect(
+    service.approve(host, event.id, row.applications[0]!.id),
+  ).rejects.toMatchObject({
     code: "forbidden",
   });
   await gate.started;
   try {
     await expectBusy(fixture);
-    await expect(peer.approve(host, event.id, row.id)).rejects.toMatchObject({ code: "conflict" });
-    await expect(peer.reject(host, event.id, row.id)).rejects.toMatchObject({ code: "conflict" });
+    await expect(
+      peer.import(host, event.id, upload(["student"], true, "虚构新,new@example.invalid,S001,")),
+    ).rejects.toMatchObject({ code: "conflict" });
+    await expect(peer.approve(host, event.id, row.applications[0]!.id)).rejects.toMatchObject({
+      code: "conflict",
+    });
+    await expect(peer.reject(host, event.id, row.applications[0]!.id)).rejects.toMatchObject({
+      code: "conflict",
+    });
   } finally {
     gate.finish();
     await approval;
