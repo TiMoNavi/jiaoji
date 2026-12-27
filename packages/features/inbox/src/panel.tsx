@@ -1,0 +1,53 @@
+import { useState } from "react";
+import { ChevronDown } from "lucide-react";
+import { RequestCard } from "./request";
+import { SenderActions } from "./sender";
+import type { Mailbox } from "./mailbox";
+import type { Row } from "./rows";
+
+export type PanelProps = {
+  eventId: string;
+  tab: "incoming" | "outgoing";
+  onChange: () => void;
+};
+
+function status(row: Row) {
+  if (row.state === "connected") return "已连接";
+  if (row.state === "sent") return "已告诉 TA，等 TA 同意";
+  if (row.state === "pending") return "还没回应，不回应 TA 也不会收到提醒";
+  return row.state === "ignored" ? "已忽略" : "暂时无法查看";
+}
+
+export function InboxPanelRows({ state }: { state: Mailbox }) {
+  const [expanded, show] = useState("");
+  return state.rows.map((row) => {
+    const open = row.id === expanded;
+    return (
+      <div
+        className="mail-compact"
+        key={row.id}
+        data-pending={row.item?.status === "pending" ? "" : undefined}
+      >
+        <div className="mail-summary">
+          <div>
+            <strong>{row.name}</strong>
+            <small>{status(row)}</small>
+          </div>
+          <button
+            className="mail-link"
+            aria-expanded={open}
+            disabled={state.busy}
+            onClick={() => show(open ? "" : row.id)}
+          >
+            {open ? "收起" : "看看"} <ChevronDown size={16} />
+          </button>
+        </div>
+        {open ? (
+          <RequestCard row={row} state={state} />
+        ) : (
+          row.state === "sent" && <SenderActions row={row} state={state} />
+        )}
+      </div>
+    );
+  });
+}

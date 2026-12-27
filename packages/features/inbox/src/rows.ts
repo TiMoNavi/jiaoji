@@ -1,28 +1,27 @@
 import type { Contact, InboxData, RequestItem } from "@jiaoji/web-kit/contacts";
 import { validId, type Tab, type ListScope } from "./route";
+import type { Decision } from "./refresh";
 
-type Detail = RequestItem & {
-  requesterId?: string;
-  targetId?: string;
-  event_id?: string;
-  recommendation_id?: string | null;
-};
-type Connection = Contact & { user_id?: string };
+const backlogLimits = { withMessage: 5, withoutMessage: 20 };
 type State = "connected" | "pending" | "sent" | "ignored" | "unavailable";
 export type Row = {
   id: string;
   name: string;
   handle?: string | null;
-  item?: Detail;
+  item?: RequestItem;
   contact?: Contact;
   state: State;
   meeting?: { eventId: string; grantId: string };
 };
 
-function requests(items: Detail[], incoming: boolean, connections: Map<string, Connection>): Row[] {
+function requests(
+  items: RequestItem[],
+  incoming: boolean,
+  connections: Map<string, Contact>,
+): Row[] {
   return items.flatMap((item) => {
     const { id } = item;
-    if (!validId(id)) return [];
+    if (!validId(id) || item.status === "revoked") return [];
     const name = (incoming ? item.requesterName : item.targetName) || "交集成员";
     const handle = incoming ? item.requesterHandle : item.targetHandle;
     const peer = incoming ? item.requesterId : item.targetId;
@@ -38,13 +37,19 @@ function requests(items: Detail[], incoming: boolean, connections: Map<string, C
 }
 
 function requestState(incoming: boolean, status: string): State {
-  if (!incoming) return status === "accepted" ? "unavailable" : "sent";
+  if (!incoming) return ["pending", "sent", "ignored"].includes(status) ? "sent" : "unavailable";
   if (status === "pending" || status === "ignored") return status;
   return "unavailable";
 }
 
+export function actionable(row: Row, change: Decision) {
+  if (row.id !== change.id || row.item?.status !== "pending") return false;
+  if ("decision" in change || change.action === "defer") return row.state === "pending";
+  return row.state === "sent" && (change.action === "withdraw" || !row.item.message?.trim());
+}
+
 // 已交换的联系可独立于介绍保留，不能从联系人倒推活动、正文或推荐来源。
-function standalone(items: Connection[], known: Set<string>): Row[] {
+function standalone(items: Contact[], known: Set<string>): Row[] {
   return items.flatMap((contact) => {
     const id = contact.grant_id;
     if (known.has(id) || !validId(id) || !validId(contact.user_id)) return [];
@@ -77,11 +82,12 @@ function byTab(data: InboxData, scope: ListScope) {
   const contacts = [...incoming, ...outgoing].filter((row) => row.contact);
   contacts.sort((a, b) => Date.parse(b.item!.createdAt) - Date.parse(a.item!.createdAt));
   if (!scope.eventId) {
-    const known = new Set([...received, ...sent].map((row) => row.id));
+    const known = new Set([...data.incoming, ...data.outgoing].map((item) => item.id));
     contacts.push(...standalone(approved, known));
   }
-  const pending = received.filter((row) => row.state === "pending").length;
-  return { incoming, outgoing, contacts, pending };
+  const backlog = received.filter((row) => row.state === "pending");
+  const withMessage = backlog.filter((row) => row.item?.message?.trim()).length;
+  return { incoming, outgoing, contacts, pending: backlog.length, withMessage };
 }
 
 type Groups = ReturnType<typeof byTab>;
@@ -99,10 +105,22 @@ export function resolveInbox(data: InboxData, scope: ListScope, choice?: Tab) {
   const grantId = choice ? undefined : scope.grantId;
   const tab = choice ?? locate(groups, scope, grantId);
   const rows = groups[tab];
-  const pending = groups.pending;
+  const { pending, withMessage } = groups;
+  const withoutMessage = pending - withMessage;
+  const paused =
+    withMessage >= backlogLimits.withMessage || withoutMessage >= backlogLimits.withoutMessage;
   const pinned = grantId && rows.find((row) => row.id === grantId);
   const stale = !!grantId && !pinned;
   const priority = (row: Row) => (row === pinned ? 2 : Number(row.state === "pending"));
   rows.sort((a, b) => priority(b) - priority(a));
-  return { tab, rows: stale ? [] : rows, pending, paused: pending >= 5, stale, pinned: grantId };
+  return {
+    tab,
+    rows: stale ? [] : rows,
+    pending,
+    withMessage,
+    withoutMessage,
+    paused,
+    stale,
+    pinned: grantId,
+  };
 }

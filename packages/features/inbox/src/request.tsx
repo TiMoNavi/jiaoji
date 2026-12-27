@@ -2,6 +2,8 @@ import { useState } from "react";
 import { Check, ArrowUpRight, LockKeyhole } from "lucide-react";
 import type { Mailbox } from "./mailbox";
 import type { Row } from "./rows";
+import { InvitationCard } from "./invitation-card";
+import { SenderActions } from "./sender";
 
 type ItemProps = { row: Row; state: Mailbox };
 const format = new Intl.DateTimeFormat("zh-CN", {
@@ -24,7 +26,7 @@ function Explanation({ name, review }: { name: string; review: boolean }) {
       <LockKeyhole size={15} />
       {review
         ? `确认和${name}交换？只分享双方各自设为交换后可见的联系方式。`
-        : "同意后会通知对方，先不认识不会通知。"}
+        : "同意后，你们能看到彼此愿意给的联系方式。"}
     </small>
   );
 }
@@ -55,13 +57,13 @@ export function DecisionButtons({ row, state }: ItemProps) {
             <button
               className="mail-quiet"
               disabled={busy}
-              onClick={() => decide({ id: row.id, decision: "ignored" })}
+              onClick={() => decide({ id: row.id, action: "defer" })}
             >
-              先不认识
+              先放着，TA 不会收到提醒
             </button>
             <button className="mail-primary" disabled={busy} onClick={() => setReview(true)}>
               <Check size={17} />
-              同意并交换联系方式
+              同意，交换联系方式
             </button>
           </>
         )}
@@ -111,7 +113,7 @@ function ContactStatus({ row, state }: ItemProps) {
         {row.meeting && <MeetingFeedback {...row.meeting} />}
       </>
     );
-  if (row.state === "sent") return <small>对方同意后，你会收到通知。</small>;
+  if (row.state === "sent") return <SenderActions row={row} state={state} />;
   if (row.state === "ignored") return <small>对方不会收到通知。</small>;
   if (row.state === "pending")
     return (
@@ -129,14 +131,16 @@ export function RequestCard({ row, state, eventTitle }: ItemProps & { eventTitle
     <article
       className="mail-card"
       data-contact={row.contact ? "" : undefined}
+      data-pending={row.item?.status === "pending" ? "" : undefined}
       aria-current={pinned ? "true" : undefined}
     >
       <div className="mail-context">
         <span>{eventTitle}</span>
-        {row.item?.recommendation_id && <span>来自推荐</span>}
-        <b data-state={row.state}>{status[row.state]}</b>
+        {state.tab === "outgoing" && row.item?.recommendation_id && <span>来自推荐</span>}
+        <b data-state={row.state}>{state.deferred === row.id ? "已先放着" : status[row.state]}</b>
       </div>
       <Person row={row} state={state} />
+      {row.state === "pending" && <InvitationCard row={row} />}
       {message && <p className="mail-note">{message}</p>}
       <ContactStatus row={row} state={state} />
     </article>

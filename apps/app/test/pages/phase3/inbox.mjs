@@ -88,6 +88,35 @@ async function capture(page, name) {
   console.info("收件箱", file);
 }
 
+const reason = "你们都在设计步行路线，也都想让地图对更多人有用。";
+const card = {
+  tagline: "做可读、好走的城市地图",
+  identity: ["地图设计师"],
+  work: ["手绘步行地图", "无障碍导览"],
+  offers: ["地图配色"],
+  needs: ["帮忙试走的朋友"],
+};
+
+async function checkIncoming(page, data) {
+  await page.route(origin + "/api/match/people/**", (route) => {
+    const url = new URL(route.request().url());
+    const id = url.pathname.split("/").at(-1);
+    const row = data.incoming.find((item) => item.requesterId === id);
+    assert(row);
+    assert.equal(route.request().method(), "GET");
+    assert.deepEqual(
+      [...url.searchParams],
+      [
+        ["event_id", eventId],
+        ["grant_id", row.id],
+      ],
+    );
+    const brief = { id, name: row.requesterName };
+    const view = id === target ? { brief: { ...brief, reason }, card } : { brief };
+    return route.fulfill({ json: { ...view, facts: [] } });
+  });
+}
+
 async function decisionHandler(page, data) {
   const writes = [];
   await page.route(origin + requests + "/*", (route) => {
@@ -95,9 +124,10 @@ async function decisionHandler(page, data) {
     const input = route.request().postDataJSON();
     writes.push([route.request().method(), id, input]);
     const row = data.incoming.find((row) => row.id === id);
-    if (row) row.status = input.decision;
+    assert(row);
+    if (input.decision) row.status = input.decision;
     if (input.decision === "accepted") data.contacts = [connection()];
-    return route.fulfill({ json: {} });
+    return route.fulfill({ json: { id, status: row.status } });
   });
   return writes;
 }
@@ -106,9 +136,12 @@ async function receive(page, test) {
   const data = test.member[inbox];
   data.incoming = invitations();
   const writes = await decisionHandler(page, data);
+  await checkIncoming(page, data);
   await page.goto(origin + locate);
   await exact(page, "还有 5 条介绍待处理").waitFor();
   assert.equal(await page.getByText(email).count(), 0);
+  await exact(active(page), reason).waitFor();
+  await exact(active(page), card.tagline).waitFor();
   await capture(page, "pending");
   await button(active(page), "查看画像").click();
   const dialog = page.getByRole("dialog");
@@ -117,20 +150,26 @@ async function receive(page, test) {
   await page.keyboard.press("Escape");
   await dialog.waitFor({ state: "hidden" });
   const second = page.locator(".mail-card").filter({ hasText: "齐夏" });
-  await button(second, "先不认识").click();
-  await exact(second, "已忽略").waitFor();
-  assert.equal(await page.locator(".mail-backlog").count(), 0);
-  await button(active(page), "同意并交换联系方式").click();
-  assert.deepEqual(writes, [["PATCH", data.incoming[1].id, { decision: "ignored" }]]);
+  await button(second, "先放着，TA 不会收到提醒").click();
+  await exact(second, "已先放着").waitFor();
+  await button(second, "同意，交换联系方式").waitFor();
+  await exact(page, "还有 5 条介绍待处理").waitFor();
+  await button(active(page), "同意，交换联系方式").click();
+  assert.deepEqual(writes, [["PATCH", data.incoming[1].id, { action: "defer" }]]);
   await button(active(page), "返回").click();
-  await button(active(page), "同意并交换联系方式").click();
+  await button(active(page), "同意，交换联系方式").click();
   assert.equal(await page.getByText(email).count(), 0);
   await capture(page, "confirm");
   await button(active(page), "确认同意并交换").click();
   await exact(active(page), email).waitFor();
   assert.deepEqual(writes[1], ["PATCH", grant, { decision: "accepted" }]);
   assert.equal(writes.length, 2);
+  assert.equal(await page.locator(".mail-backlog").count(), 0);
   await capture(page, "connected");
+  await checkHidden(page, data);
+}
+
+async function checkHidden(page, data) {
   await exact(active(page), email).scrollIntoViewIfNeeded();
   data.contacts[0].channels = [];
   await page.waitForResponse(origin + inbox, { timeout: 48_000 });
@@ -198,6 +237,55 @@ async function send(page, test) {
   await capture(page, "sent");
 }
 
+async function editHandler(page, test) {
+  const data = test.member[inbox];
+  const writes = [];
+  data.outgoing = [
+    {
+      id: grant,
+      targetId: target,
+      targetName: peer.owner.displayName,
+      event_id: eventId,
+      recommendation_id: recommendation,
+      status: "pending",
+      message: null,
+      createdAt: "2031-09-16T05:20:00.000Z",
+      avatar_url: null,
+    },
+  ];
+  test.member["/api/match/people/" + target].card = card;
+  await page.route(origin + requests + "/" + grant, (route) => {
+    const input = route.request().postDataJSON();
+    writes.push([route.request().method(), input]);
+    if (input.action === "withdraw") data.outgoing = [];
+    else data.outgoing[0].message = input.message;
+    const status = data.outgoing.length ? "pending" : "revoked";
+    return route.fulfill({ json: { id: grant, status } });
+  });
+  return writes;
+}
+
+async function modifyOutgoing(page, test) {
+  const writes = await editHandler(page, test);
+  await page.goto(origin + locate);
+  await button(active(page), "补一句").click();
+  await button(active(page), card.work[1]).click();
+  const input = page.getByRole("textbox", { name: "打招呼的话" });
+  assert((await input.inputValue()).includes(card.work[1]));
+  await capture(page, "append");
+  const message = "你好，想聊聊你做过的无障碍导览。";
+  await input.fill(message);
+  await button(active(page), "告诉 TA").click();
+  await exact(active(page), message).waitFor();
+  assert.equal(await button(active(page), "补一句").count(), 0);
+  await button(active(page), "撤回").click();
+  assert.deepEqual(writes, [["PATCH", { action: "append", message }]]);
+  await button(active(page), "确认撤回").click();
+  await page.getByText("还没有发出介绍请求").waitFor();
+  assert.deepEqual(writes.slice(1), [["PATCH", { action: "withdraw" }]]);
+  await capture(page, "withdrawn");
+}
+
 async function feedback(page, test) {
   const data = test.member[inbox];
   data.incoming = [{ ...invitations()[0], status: "accepted" }];
@@ -247,7 +335,8 @@ async function retention(page, data) {
 
 async function inspect(browser, fixtures, viewport) {
   for (const [phase, review] of [
-    [1, receive],
+    [2, receive],
+    [2, modifyOutgoing],
     [2, send],
     [4, feedback],
   ]) {

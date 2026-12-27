@@ -1,11 +1,71 @@
-import { expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { refresh } from "../src/refresh";
-const change = { id: "synthetic", decision: "accepted" } as const;
+const id = "e26371e9-56b7-453d-b232-7164f923e657";
+const change = { id, decision: "accepted" } as const;
 const signal = new AbortController().signal;
 const snapshot = (status: string) => ({
   incoming: [{ id: change.id, message: null, status, createdAt: "2026-04-12", avatar_url: null }],
   outgoing: [],
   contacts: [],
+});
+afterEach(() => vi.unstubAllGlobals());
+
+function patches(status: string) {
+  const request = vi.fn<typeof fetch>().mockResolvedValueOnce(Response.json({ id, status }));
+  vi.stubGlobal("fetch", request);
+  return request;
+}
+
+test("先放着只发一次 defer，不写忽略，保留稍后同意入口", async () => {
+  const request = patches("pending");
+  const actions = { list: async () => snapshot("pending"), decide: vi.fn() };
+  const result = await refresh(actions, signal, { id, action: "defer" });
+  expect(result).toMatchObject({ deferred: id, data: snapshot("pending") });
+  expect(result.notice).toContain("不会收到提醒");
+  expect(actions.decide).not.toHaveBeenCalled();
+  expect(request).toHaveBeenCalledOnce();
+  expect(JSON.parse(String(request.mock.calls[0][1]?.body))).toEqual({ action: "defer" });
+});
+test("先放着回执错误或请求已被撤回，不提前报成功", async () => {
+  for (const status of ["pending", "revoked"]) {
+    patches(status === "revoked" ? "pending" : "ignored");
+    const result = await refresh({ decide: vi.fn(), list: async () => snapshot(status) }, signal, {
+      id,
+      action: "defer",
+    });
+    expect(result.error).toContain("核对");
+    expect(result.notice).toBeUndefined();
+  }
+});
+test("补留言的响应丢失只重读一次，结果必须是本人补的原文", async () => {
+  const message = "一起画路线图";
+  for (const reply of [message, "另一句话", null]) {
+    const request = vi.fn<typeof fetch>().mockRejectedValueOnce(Error("网络断开"));
+    vi.stubGlobal("fetch", request);
+    const outgoing = [{ ...snapshot("pending").incoming[0], message: reply }];
+    const actions = {
+      decide: vi.fn(),
+      list: vi.fn(async () => ({ incoming: [], outgoing, contacts: [] })),
+    };
+    const result = await refresh(actions, signal, { id, action: "append", message });
+    expect(!!result.notice).toBe(message === reply);
+    expect(request).toHaveBeenCalledOnce();
+    expect(actions.list).toHaveBeenCalledOnce();
+  }
+});
+test("撤回必须收到回执且不再待处理，碰到同时同意需核对", async () => {
+  for (const status of ["pending", "accepted", null]) {
+    const request = patches("revoked");
+    const outgoing = status ? snapshot(status).incoming : [];
+    const actions = {
+      decide: vi.fn(),
+      list: async () => ({ incoming: [], outgoing, contacts: [] }),
+    };
+    const result = await refresh(actions, signal, { id, action: "withdraw" });
+    expect(!!result.notice).toBe(!status);
+    expect(request).toHaveBeenCalledOnce();
+    expect(JSON.parse(String(request.mock.calls[0][1]?.body))).toEqual({ action: "withdraw" });
+  }
 });
 
 test("同意响应丢失时重读，不再同意一次", async () => {

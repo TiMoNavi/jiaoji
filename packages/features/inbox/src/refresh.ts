@@ -1,18 +1,40 @@
-import { errorText } from "@jiaoji/api-client";
+import { changeIntroductionRequest, errorText, type IntroductionChange } from "@jiaoji/api-client";
 import type { ContactActions, ContactDecision, InboxData } from "@jiaoji/web-kit/contacts";
 
 export type Actions = Pick<ContactActions, "list"> & {
   decide: (id: string, decision: ContactDecision, signal?: AbortSignal) => Promise<void>;
 };
-export type Decision = { id: string; decision: ContactDecision };
-export type Snapshot = { data?: InboxData; error?: string; notice?: string };
+export type Decision = { id: string } & ({ decision: ContactDecision } | IntroductionChange);
+export type Snapshot = { data?: InboxData; error?: string; notice?: string; deferred?: string };
 
-function processed(data: InboxData, { id, decision }: Decision, error?: string): Snapshot {
-  const row = data.incoming.find((item) => item.id === id);
-  if (!row || row.status !== decision)
-    return { data, error: error || "这条介绍的状态有变化，请核对收件箱后再操作" };
-  if (decision === "ignored") return { data, notice: "已忽略，对方不会收到通知。" };
-  return { data, notice: "已同意介绍，可以在「已连接」里查看对方授权的联系方式。" };
+function processed(data: InboxData, change: Decision, error?: string): Snapshot {
+  const { id } = change;
+  const incoming = data.incoming.filter((item) => item.id === id);
+  const outgoing = data.outgoing.filter((item) => item.id === id);
+  const uncertain = { data, error: error || "这条介绍的状态有变化，请核对收件箱后再操作" };
+  if (incoming.length + outgoing.length > 1) return uncertain;
+  if ("decision" in change) {
+    if (incoming[0]?.status !== change.decision) return uncertain;
+    if (change.decision === "ignored") return { data, notice: "已忽略，对方不会收到通知。" };
+    return { data, notice: "已同意介绍，可以在「已连接」里查看对方授权的联系方式。" };
+  }
+  if (change.action === "defer") {
+    if (error || incoming[0]?.status !== "pending") return uncertain;
+    return { data, deferred: id, notice: "已先放着。TA 不会收到提醒，你可以稍后再决定。" };
+  }
+  if (change.action === "withdraw") {
+    if (
+      error ||
+      incoming.length ||
+      outgoing.length ||
+      data.contacts.some((item) => item.grant_id === id)
+    )
+      return uncertain;
+    return { data, notice: "已撤回，TA 的收件箱里不再显示这条请求。" };
+  }
+  const row = outgoing[0];
+  if (row?.message !== change.message.trim()) return uncertain;
+  return { data, notice: "已补上留言。" };
 }
 
 /** 写入结果不确定时也读一次当前状态。未重新取得双方授权前不保留旧联系方式。 */
@@ -24,7 +46,8 @@ export async function refresh(
   let failure: string | undefined;
   if (change) {
     try {
-      await actions.decide(change.id, change.decision, signal);
+      if ("decision" in change) await actions.decide(change.id, change.decision, signal);
+      else await changeIntroductionRequest(change.id, change, signal);
     } catch (error) {
       failure = errorText(error);
     }

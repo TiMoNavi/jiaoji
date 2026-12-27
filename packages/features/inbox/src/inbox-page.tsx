@@ -6,8 +6,10 @@ import { useSession } from "@jiaoji/web-kit/lib/session";
 import { readRoute, type Query, type ListScope } from "./route";
 import { useMailbox, type Features, type Mailbox } from "./mailbox";
 import { DecisionButtons, RequestCard } from "./request";
+import { InboxPanelRows, type PanelProps } from "./panel";
 import "./inbox.css";
 import "./details.css";
+import "./invitation.css";
 
 const tabs = [
   { label: "收到的", key: "incoming", icon: Inbox, empty: "还没有收到介绍请求" },
@@ -51,8 +53,8 @@ function Backlog({ state }: { state: Mailbox }) {
     <aside className="mail-backlog" role="status">
       <strong>还有 {state.pending} 条介绍待处理</strong>
       <p>
-        推荐暂时不会向别人展示你。处理到 4
-        条或更少，就会解除这次暂停。你的免打扰和每日上限仍然有效。
+        其中 {state.withMessage} 条有留言，{state.withoutMessage}{" "}
+        条没有留言。积压太多时，可能会暂停向其他人推荐你。
       </p>
       {(state.scope.eventId || state.tab !== "incoming" || state.pinned) && (
         <a href="/inbox">查看全部待处理</a>
@@ -121,9 +123,21 @@ function RequestList({ state }: { state: Mailbox }) {
   );
 }
 
+function Profile({ state }: { state: Mailbox }) {
+  const { profile, setProfile } = state;
+  if (!profile) return null;
+  return (
+    <ProfileOverlay
+      name={profile.name}
+      handle={profile.handle}
+      onClose={() => setProfile(null)}
+      actions={profile.state === "pending" && <DecisionButtons row={profile} state={state} />}
+    />
+  );
+}
+
 function MailboxView({ contacts, scope }: { contacts: Features; scope: ListScope }) {
   const state = useMailbox(contacts, scope);
-  const { profile, setProfile } = state;
   return (
     <>
       <InboxNav state={state} />
@@ -137,17 +151,43 @@ function MailboxView({ contacts, scope }: { contacts: Features; scope: ListScope
           双方同意后，只交换各自授权的联系方式。<a href="/me#contacts">管理我的联系方式</a>
         </div>
       </aside>
-      {profile && (
-        <ProfileOverlay
-          name={profile.name}
-          handle={profile.handle}
-          onClose={() => setProfile(null)}
-          actions={profile.state === "pending" && <DecisionButtons row={profile} state={state} />}
-        />
-      )}
+      <Profile state={state} />
     </>
   );
 }
+
+export function InboxPanelContent({
+  contacts,
+  eventId,
+  tab,
+  onChange,
+}: PanelProps & { contacts: Features }) {
+  const state = useMailbox(contacts, { eventId, tab }, onChange);
+  return (
+    <div className="mail-page mail-panel">
+      <section
+        className="mail-list"
+        ref={state.list}
+        aria-busy={state.busy}
+        aria-label={tab === "incoming" ? "想认识我的" : "我想认识的"}
+      >
+        <InboxStatus state={state} />
+        {state.error && (
+          <button className="mail-link" disabled={state.busy} onClick={state.load}>
+            刷新收件箱
+          </button>
+        )}
+        <InboxPanelRows state={state} />
+      </section>
+      <a className="mail-link" href={`/inbox?event_id=${encodeURIComponent(eventId)}&tab=${tab}`}>
+        在收件箱里查看
+      </a>
+      <Profile state={state} />
+    </div>
+  );
+}
+
+export type { PanelProps } from "./panel";
 
 export function InboxContent({ contacts, query = {} }: { contacts: Features; query?: Query }) {
   const route = readRoute(query);

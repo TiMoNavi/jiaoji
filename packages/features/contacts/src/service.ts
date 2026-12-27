@@ -1,5 +1,10 @@
-import { api, ApiFailure, sendIntroductionRequest } from "@jiaoji/api-client";
-import type { InboxData, ContactDecision, Contact, RequestItem } from "@jiaoji/web-kit/contacts";
+import {
+  api,
+  ApiFailure,
+  decideIntroductionRequest,
+  sendIntroductionRequest,
+} from "@jiaoji/api-client";
+import { readInbox, type InboxData, type ContactDecision } from "@jiaoji/web-kit/contacts";
 
 export type Source = { eventId: string; targetId: string; recommendationId?: string };
 export type Target = { name: string; handle?: string };
@@ -17,18 +22,9 @@ function timeout(signal?: AbortSignal) {
   return signal ? AbortSignal.any([signal, timer]) : timer;
 }
 
-export async function list(signal?: AbortSignal) {
-  const data = await api<InboxData>("/contacts/inbox", "GET", undefined, timeout(signal));
-  if (
-    !Array.isArray(data?.incoming) ||
-    !Array.isArray(data.outgoing) ||
-    !Array.isArray(data.contacts)
-  )
-    throw new Error("收件箱没有加载完整，请刷新后再试");
-  return data;
-}
+export const list = readInbox;
 export async function decide(id: string, decision: ContactDecision, signal?: AbortSignal) {
-  await api("/contacts/requests/" + encodeURIComponent(id), "PATCH", { decision }, timeout(signal));
+  await decideIntroductionRequest(id, decision, signal);
 }
 
 export async function meeting(
@@ -79,18 +75,14 @@ function destination(id: string, tab: "outgoing" | "incoming" | "contacts"): Rec
 }
 
 function prior(data: InboxData, targetId: string) {
-  const connected = data.contacts.find(
-    (contact: Contact & { user_id?: string }) => contact.user_id === targetId,
-  );
+  const connected = data.contacts.find((contact) => contact.user_id === targetId);
   if (connected) return destination(connected.grant_id, "contacts");
   const incoming = data.incoming.find(
-    (row: RequestItem & { requesterId?: string }) =>
-      row.requesterId === targetId && row.status === "pending",
+    (row) => row.requesterId === targetId && row.status === "pending",
   );
   if (incoming) return destination(incoming.id, "incoming");
   const outgoing = data.outgoing.find(
-    (row: RequestItem & { targetId?: string }) =>
-      row.targetId === targetId && row.status === "pending",
+    (row) => row.targetId === targetId && row.status === "pending",
   );
   if (outgoing) return destination(outgoing.id, "outgoing");
 }
@@ -114,6 +106,7 @@ export async function deliver(
       },
       timeout(signal),
     );
+    if (sent.status === "incoming") return destination(sent.id, "incoming");
     return destination(sent.id, sent.status === "accepted" ? "contacts" : "outgoing");
   } catch (error) {
     if (
@@ -123,7 +116,7 @@ export async function deliver(
     )
       throw error;
     // 反向申请或回执丢失时，只核对现状，不代替任何一方同意或自动重发。
-    const receipt = prior(await list(signal), source.targetId);
+    const receipt = prior(await list(signal, source.targetId), source.targetId);
     if (receipt) return receipt;
     throw error;
   }
