@@ -1,10 +1,12 @@
 import type { NeedEvidence } from "../evidence";
 import type { ExposureQuery, ExposureResult } from "../exposure/shared";
 import type { Journal } from "../journal";
+import type { ChatFn } from "../models";
 import type { MatchRefresh } from "../refresh";
 import type { DiscoverySources } from "./access";
 
 export interface DiscoveryOptions {
+  chat?: ChatFn;
   sources: DiscoverySources;
   journal: Journal;
   needs: {

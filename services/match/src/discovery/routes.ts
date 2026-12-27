@@ -1,4 +1,4 @@
-import { DiscoveryQuery, DiscoveryReaction, TeamSearch } from "@jiaoji/schema";
+import { DiscoveryQuery, DiscoveryReaction, MatchAskAboutArgs, TeamSearch } from "@jiaoji/schema";
 import { AppError, httpGuards, jsonBody, uuidParam, type ApiModule } from "@jiaoji/server";
 import type { Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
@@ -9,6 +9,11 @@ const root = "/match/events/:eventId";
 const discover = root + "/discover";
 const team = root + "/teams/:board/:team/people";
 const react = root + "/recommendations/:id/reaction";
+const ask = root + "/recommendations/:id/question";
+const aboutOne = MatchAskAboutArgs.strict().extend({
+  ids: MatchAskAboutArgs.shape.ids.length(1),
+  question: MatchAskAboutArgs.shape.question.trim().min(1).max(60),
+});
 const id = (c: Context, field = "eventId") => uuidParam(c, field).toLowerCase();
 
 function query<T extends z.ZodType>(c: Context, schema: T) {
@@ -25,7 +30,7 @@ export function createDiscoveryModule(
 ): ApiModule {
   const { writer, signedIn } = httpGuards(authenticate, origin, { sameHost: true });
   return (api) => {
-    for (const path of [discover, team, react]) {
+    for (const path of [discover, team, react, ask]) {
       api.use(path, async (c, next) => {
         c.header("Cache-Control", "private, no-store");
         await next();
@@ -45,6 +50,12 @@ export function createDiscoveryModule(
       const actor = await writer(c);
       const { reaction } = await jsonBody(c, DiscoveryReaction);
       return c.json(await service.react(actor, id(c), id(c, "id"), reaction));
+    });
+    api.post(ask, bodyLimit({ maxSize: 1024 }), async (c) => {
+      const actor = await writer(c);
+      const { ids, question } = await jsonBody(c, aboutOne);
+      const input = { actor, event: id(c), recommendation: id(c, "id"), signal: c.req.raw.signal };
+      return c.json(await service.question({ ...input, target: ids[0]!.toLowerCase(), question }));
     });
   };
 }
