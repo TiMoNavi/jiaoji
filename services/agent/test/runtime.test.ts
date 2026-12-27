@@ -7,6 +7,7 @@ import { AppError } from "@jiaoji/server";
 import type { AssistantApi } from "../src/gateway";
 import { createAgentRuntime } from "../src/index";
 import { turnLock } from "../src/replay";
+import { applyTurn } from "./retention-turn";
 
 const conversationId = randomUUID();
 const userId = randomUUID();
@@ -53,10 +54,7 @@ const redis = {
     return events.slice(index, index + 128);
   },
   async eval(_: string, { keys, arguments: args }: { keys: string[]; arguments: string[] }) {
-    if (keys.length === 1) {
-      if (records.get(keys[0]!) === args[0]) records.delete(keys[0]!);
-      return 0;
-    }
+    if (keys.length < 4) return applyTurn(records, keys, args);
     const seq = events.length + 1;
     records.set(keys[0]!, String(seq));
     events.push({ id: `${seq}-0`, message: { event: args[0]! } });

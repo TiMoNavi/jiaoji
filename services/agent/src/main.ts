@@ -6,6 +6,7 @@
 import { createDb, type Db } from "@jiaoji/db";
 import {
   AGENT_INTERNAL,
+  EVENT_INTERNAL,
   ASSISTANT_INTERNAL,
   IDENTITY_INTERNAL,
   MATCH_INTERNAL,
@@ -22,14 +23,18 @@ import {
   type CallerHashes,
 } from "@jiaoji/service-kit";
 import { Redis } from "ioredis";
-import { createApp, serveService, requiredEnv } from "@jiaoji/server";
+import { AppError, createApp, serveService, requiredEnv } from "@jiaoji/server";
 import { createAgentRuntime } from "./index";
+import { retireCache } from "./retention/cache";
+import { retention } from "./retention";
+import { historyCheck } from "./retention/history";
 import { createAgentApi, eraseConversations } from "./public";
 import { remoteTools } from "@jiaoji/server";
 
 export interface AgentServiceOptions {
   db: Db;
   identityUrl: string;
+  eventUrl?: string;
   assistantUrl: string;
   matchUrl?: string;
   /** 提供 AI 工具的进程（含 core：访谈里确认头像的工具在那里） */
@@ -44,7 +49,14 @@ export function identityClient({ identityUrl: url, token, fetch }: AgentServiceO
   return internalClient("identity", IDENTITY_INTERNAL, { url, token, fetch });
 }
 
-export async function createAgentServiceApp(options: AgentServiceOptions) {
+async function unconfigured() {
+  throw new AppError("unavailable", "缺少对话清理配置，暂时无法解绑活动");
+}
+
+export async function createAgentServiceApp(
+  options: AgentServiceOptions,
+  eraser?: Pick<ReturnType<typeof createAgentEraser>, "unbind">,
+) {
   const { db, token, env = process.env, fetch } = options;
   const identity = identityClient(options);
   const authenticate = async (request: Request) => {
@@ -72,7 +84,7 @@ export async function createAgentServiceApp(options: AgentServiceOptions) {
   app.route("/mcp", agent.gateway);
   const internal = internalHandler(
     AGENT_INTERNAL,
-    createAgentApi(db),
+    createAgentApi(db, options.callers ? (eraser?.unbind ?? unconfigured) : undefined),
     internalGuard("agent", "api", options),
   );
   app.post("/internal/agent/:method", (c) => internal(c.req.param("method"), c.req.raw));
@@ -80,19 +92,33 @@ export async function createAgentServiceApp(options: AgentServiceOptions) {
 }
 
 /** 注销删除里对话那一份，和 core 里同一个消费组名 */
-export function createAgentEraser(options: AgentServiceOptions, redis: Redis) {
+export function createAgentEraser(
+  options: AgentServiceOptions,
+  redis: Redis,
+  clock = () => new Date(),
+) {
   const identity = identityClient(options);
-  return createConsumer({
-    db: options.db,
+  const { db, eventUrl: url, fetch, token, callers } = options;
+  const events =
+    callers && url ? internalClient("event", EVENT_INTERNAL, { url, fetch, token }) : undefined;
+  const retire = retireCache(redis);
+  const cleanup = retention({ db, events, clock, retire });
+  const consumer = createConsumer({
+    db,
     redis,
     name: "agent-erase",
     handlers: {
       "account.deletion_requested": async ({ payload }, tx) => {
         const { deleting } = await identity.isDeleting({ user_id: payload.user_id });
-        if (deleting) await eraseConversations(tx, payload.user_id);
+        if (deleting) await eraseConversations(tx, payload.user_id, retire, !!callers);
+      },
+      "event.deleted": async ({ payload }, tx) => {
+        if (callers) await cleanup.deleted(tx, payload.event_id);
       },
     },
   });
+  const backfill = callers ? historyCheck({ db, identity, retire }, clock) : async () => 0;
+  return { ...consumer, sweep: cleanup.sweep, unbind: cleanup.unbind, backfill };
 }
 
 async function main(env = process.env) {
@@ -100,6 +126,7 @@ async function main(env = process.env) {
   const options: AgentServiceOptions = {
     db: createDb(required("DATABASE_URL")).db,
     identityUrl: required("IDENTITY_SERVICE_URL"),
+    eventUrl: required("EVENT_SERVICE_URL"),
     assistantUrl: required("ASSISTANT_SERVICE_URL"),
     matchUrl: required("MATCH_SERVICE_URL"),
     toolUrls: required("TOOL_SERVICE_URLS")
@@ -108,7 +135,12 @@ async function main(env = process.env) {
       .filter(Boolean),
     ...serviceAuth(env, "agent"),
   };
-  const { app } = await createAgentServiceApp(options);
+  const redis = new Redis(required("REDIS_URL"), { commandTimeout: 5000 });
+  const consumer = createAgentEraser(options, redis);
+  const { app } = await createAgentServiceApp(options, consumer);
+  onShutdown(async () => {
+    redis.disconnect();
+  });
   const port = Number(env.AGENT_PORT ?? 4006);
   serveService({
     app,
@@ -119,9 +151,10 @@ async function main(env = process.env) {
     redisUrl: env.REDIS_URL,
   });
   if (env.EVENT_CONSUMERS_ENABLED === "1") {
-    const consumer = createAgentEraser(options, new Redis(required("REDIS_URL")));
     await consumer.ensureGroup();
     onShutdown(runLoop("注销删除", () => consumer.poll(), 2_000));
+    onShutdown(runLoop("清理到期找人对话", consumer.sweep, 300_000));
+    onShutdown(runLoop("清理历史注销关联", consumer.backfill, 300_000));
   }
 }
 

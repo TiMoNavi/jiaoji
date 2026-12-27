@@ -15,19 +15,35 @@ import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/
 import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import { deliverToolResult, sameSecret } from "@jiaoji/server";
 import type { AgentTool, Delegation, ToolContext, ToolSource } from "@jiaoji/server";
-import { appendEvent } from "./replay";
+import { appendEvent, delegationKey, retiredKey, turnLock } from "./replay";
 import type { MatchReview } from "./people-check";
 import { preparePeopleTool } from "./people-tools";
 import type { Redis } from "./replay";
 import type { createAgentStore } from "./store";
 
-const delegationKey = (id: string) => `jiaoji:delegation:${id}`;
 /** 委派要活得比一轮对话久（turn.ts 的 TURN_TIMEOUT_MS），否则这一轮后半段的工具全会被拒 */
 const DELEGATION_SECONDS = 270;
 /** 本轮代表谁；用助手的对话还带上是哪个助手 */
 export type TurnDelegation = Delegation & { assistant?: AssistantBinding };
+const grantScript = `
+if redis.call('GET',KEYS[1])~=ARGV[1] or redis.call('EXISTS',KEYS[2])==1 then return 0 end
+redis.call('SET',KEYS[3],ARGV[2],'EX',ARGV[3])
+return 1
+`;
+
+/** 独立工具测试可直接提供委派。正式运行只用下方核验回合锁的入口。 */
 export const delegate = (redis: Redis, runId: string, value: TurnDelegation) =>
   redis.set(delegationKey(runId), JSON.stringify(value), { EX: DELEGATION_SECONDS });
+
+export async function delegateCurrentTurn(redis: Redis, runId: string, value: TurnDelegation) {
+  const key = delegationKey(runId);
+  const id = value.conversationId;
+  const granted = await redis.eval(grantScript, {
+    keys: [turnLock(id), retiredKey(id), key],
+    arguments: [runId, JSON.stringify(value), String(DELEGATION_SECONDS)],
+  });
+  if (granted !== 1) throw new Error("本轮工具委派已失效");
+}
 export const revoke = (redis: Redis, runId: string) => redis.del(delegationKey(runId));
 
 const delegationRecord = ToolOwner.extend({ assistant: AssistantBinding.optional() });
@@ -112,12 +128,12 @@ function result(text: string, isError = false) {
   return { content: [{ type: "text" as const, text }], isError };
 }
 
-function toolContext(redis: Redis, conversationId: string): ToolContext {
+function toolContext(redis: Redis, conversationId: string, runId?: string): ToolContext {
   return {
     async emitUi(directive) {
       const directiveId = randomUUID();
       const checked = UiDirective.parse({ ...directive, directive_id: directiveId });
-      await appendEvent(redis, conversationId, { type: "ui.directive", data: checked });
+      await appendEvent(redis, conversationId, { type: "ui.directive", data: checked }, runId);
       return directiveId;
     },
   };
@@ -164,7 +180,7 @@ async function invokeTool(
   args: unknown,
 ) {
   const { redis, namespace, assistants } = request;
-  const ctx = toolContext(redis, owner.conversationId);
+  const ctx = toolContext(redis, owner.conversationId, request.runId);
   try {
     const input = args ?? {};
     if (
@@ -200,17 +216,27 @@ async function callTool(request: GatewayRequest, name: string, args: unknown) {
   if (!owner || !runId) return result("本轮委派无效或已过期", true);
   const callId = randomUUID();
   const auditName = tool.auditName ?? `${namespace}.${tool.definition.name}`;
-  const seq = await appendEvent(redis, owner.conversationId, {
-    type: "tool.started",
-    data: { call_id: callId, tool: auditName, summary: "正在调用工具" },
-  });
+  const seq = await appendEvent(
+    redis,
+    owner.conversationId,
+    {
+      type: "tool.started",
+      data: { call_id: callId, tool: auditName, summary: "正在调用工具" },
+    },
+    runId,
+  );
   const output = await invokeTool(request, tool, owner, args);
   const ok = output?.ok ?? false;
   await store.audit(runId, seq, auditName, ok);
-  await appendEvent(redis, owner.conversationId, {
-    type: "tool.finished",
-    data: { call_id: callId, tool: auditName, ok, summary: ok ? "工具已完成" : "工具调用失败" },
-  });
+  await appendEvent(
+    redis,
+    owner.conversationId,
+    {
+      type: "tool.finished",
+      data: { call_id: callId, tool: auditName, ok, summary: ok ? "工具已完成" : "工具调用失败" },
+    },
+    runId,
+  );
   return output === undefined ? result("工具调用失败", true) : result(output.text, !ok);
 }
 
