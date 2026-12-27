@@ -68,8 +68,8 @@ export async function canOpenIntroduction(
   const grant = await matchingGrant(db, input);
   if (!grant) return false;
   const scope = await access(sources, [grant]);
-  if (!inScope(scope, grant)) return false;
-  if (grant.status === "pending" && !running(scope, grant.eventId)) return false;
-  // 外部核验期间可能已处理、撤销或注销，返回前再确认当前状态。
-  return Boolean(await matchingGrant(db, input));
+  // 外部核验期间可能已处理、撤销或注销，返回前再确认当前状态和期限。
+  const current = await matchingGrant(db, input);
+  if (!current || !inScope(scope, current)) return false;
+  return current.status !== "pending" || running(scope, current.eventId);
 }
