@@ -52,6 +52,14 @@ async function blocked(page) {
   assert.equal(await input(page).count(), 0);
   assert.equal(await page.locator(".find-direction").count(), 0);
   assert.equal(await action(page, "发送").count(), 0);
+  const controls = page.locator(".tp-chat [role=status] :is(a,button)");
+  for (const control of await controls.all()) {
+    const valid = await control.evaluate((node) => {
+      const { left, right, height } = node.getBoundingClientRect();
+      return node.getClientRects().length === 1 && height >= 44 && left >= 0 && right <= innerWidth;
+    });
+    assert(valid, "状态提示里的按钮要完整、可触摸，不能拆行或超出屏幕");
+  }
 }
 
 async function available(page, home, mode) {

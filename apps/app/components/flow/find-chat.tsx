@@ -21,6 +21,7 @@ import {
 } from "@/app/(product)/find/direction";
 import { AgentView, agentItems } from "./agent-view";
 import { Say, Thread, type Item } from "./thread";
+import "./find-states.css";
 
 type Assistant = ReturnType<typeof useAssistant>;
 type Ready = Extract<Assistant["page"], { state: "ready" }>;
@@ -68,7 +69,7 @@ function switchEntry(purpose: Purpose, home?: Venue | null) {
 function unavailable({ page, load, reset }: Assistant, canRestart: boolean) {
   return (
     <>
-      暂时无法确认这段对话的访问权限，已隐藏内容。
+      <strong>暂时无法确认这段对话的访问权限，已隐藏内容。</strong>
       <button type="button" className="tp-ghost" onClick={() => void load()}>
         重新核对
       </button>
@@ -87,7 +88,10 @@ function unavailable({ page, load, reset }: Assistant, canRestart: boolean) {
 function makeProfile(scope: AssistantScope, draft: boolean) {
   return (
     <>
-      请先完善并发布画像，再回来找人。{" "}
+      <strong>{draft ? "继续完善你的画像" : "先让大家认识你"}</strong>
+      <span>
+        请先完善并发布画像。发布后会回到这里，帮你找合适的人。其他已开放的活动功能照常可用。
+      </span>
       <a className="tp-ghost" href={profilePath(scope.eventId)} onClick={() => beginProfile(scope)}>
         {draft ? "继续做画像" : "去做画像"}
       </a>
@@ -98,7 +102,8 @@ function makeProfile(scope: AssistantScope, draft: boolean) {
 function afterEvent(eventId: string) {
   return (
     <>
-      活动已结束，找人对话已关闭。你可以查看仍获授权的推荐。
+      <strong>活动已结束，找人对话已关闭。</strong>
+      <span>你可以查看仍获授权的推荐。</span>
       <a className="tp-ghost" href={`/discover?event=${eventId}&via=history`}>
         查看推荐记录
       </a>
@@ -114,7 +119,7 @@ function prompt(assistant: Assistant, home: Venue | null | undefined, check: Che
   if (page.state === "missing")
     return (
       <>
-        这场活动暂时无法访问。{" "}
+        <strong>这场活动暂时无法访问。</strong>
         <a className="tp-ghost" href="/events">
           查看活动
         </a>
@@ -133,7 +138,7 @@ function prompt(assistant: Assistant, home: Venue | null | undefined, check: Che
   if (check === "closed")
     return (
       <>
-        这场活动暂未开放{scope.purpose === "people" ? "对话找人" : "活动问答"}。
+        <strong>这场活动暂未开放{scope.purpose === "people" ? "对话找人" : "活动问答"}。</strong>
         {scope.purpose === "people" && !home?.ended && home?.recommend?.state === "available" && (
           <a className="tp-ghost" href={`/discover?event=${scope.eventId}&via=discover`}>
             看推荐
@@ -255,7 +260,7 @@ function AssistantChat({ purpose, expected }: { purpose: Purpose; expected?: str
               id: -1,
               from: "ai",
               node: (
-                <p className="tp-say tp-say-plain" role="status">
+                <p className="tp-say tp-say-plain find-notice" role="status">
                   {prompt(assistant, home, check)}
                 </p>
               ),
