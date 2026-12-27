@@ -97,7 +97,14 @@ export const MemberHome = z.strictObject({
   profile,
   recommend,
   /** 本场是否允许本人新提问。null 表示未能核对，历史会话单独验权。 */
-  assistants: z.strictObject({ people: z.boolean(), activity: z.boolean() }).nullable(),
+  assistants: z
+    .strictObject({
+      people: z.boolean(),
+      activity: z.boolean(),
+      /** 本场未发布画像时区分找人关闭与需先发布。旧响应可缺省，实际提问仍看 people。 */
+      people_enabled: z.boolean().optional(),
+    })
+    .nullable(),
   slots: z
     .array(slot)
     .length(8)

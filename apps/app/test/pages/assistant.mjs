@@ -18,16 +18,19 @@ const card = (page) => page.getByRole("article", { name: "第 1 位 " + candidat
 const changed = (page) => page.evaluate(() => window.dispatchEvent(new Event("jiaoji-account")));
 const recheck = (page) => page.getByRole("button", { name: "重新核对", exact: true });
 
-function home(data) {
+function home(data, unpublished = "empty") {
   const event = data["/events"].joined[0];
   const published = Boolean(data["/me"].profile_published_at);
   const phase = { id: "making", label: "一起动手", goal: "找到能一起解决问题的人" };
+  const via = published ? "talk" : "discover";
   const result = {
     event_id: event.id,
     as_of: date,
-    profile: { state: published ? "published" : "empty" },
-    recommend: { state: published ? "available" : "locked", via: "talk", goal: phase.goal },
-    assistants: { people: true, activity: true },
+    profile: { state: published ? "published" : unpublished },
+    recommend: { state: published ? "available" : "locked", via, goal: phase.goal },
+    assistants: published
+      ? { people: true, activity: true }
+      : { people: false, people_enabled: true, activity: true },
     slots: [],
     phases: [phase],
     current_phase: phase.id,
@@ -176,7 +179,7 @@ async function introduce({ page, data, calls }) {
 async function checkStorage(page) {
   const stored = await page.evaluate(() => Object.values(localStorage).join());
   const privateText = [
-    "纸桥设计员",
+    candidate.name,
     "本轮候选介绍",
     "旧记录中的人名",
     "问一个问题",
@@ -247,9 +250,9 @@ async function review(test, state) {
   await recheck(page).waitFor();
   await concealed(page);
   data["/me"] = { ...me };
-  home(data);
+  home(data, "draft");
   await changed(page);
-  await page.getByRole("link", { name: "去做画像" }).waitFor();
+  await page.getByRole("link", { name: "继续做画像" }).waitFor();
   await concealed(page);
   assert.equal(state.turns.length, 2);
 }
@@ -299,10 +302,7 @@ async function exercise(browser, viewport) {
       await test.page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
     );
     await finish(test);
-    console.info(
-      viewport.width,
-      "未发布、普通问答、完整主页、确认介绍、回看、失效、撤回、转场、换号及断流通过",
-    );
+    console.info(viewport.width, "找人、问答、介绍、回看与撤权检查通过");
   } finally {
     if (!test.page.isClosed()) await test.page.close();
   }

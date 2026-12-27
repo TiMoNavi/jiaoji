@@ -121,3 +121,29 @@ it("工具返回前更换入场资格，已经查到的结果也要拦下", asyn
   await expect(ask(assistant)).resolves.toMatchObject(blocked);
   expect(run).toHaveBeenCalledTimes(1);
 });
+
+it("本场未发布只提示可完善画像，不给找人权限，开关和工具缺失单独处理", async () => {
+  const { state, selected, flags, run, close, record } = secondWorkshop();
+  state.published = false;
+  const hint = async () => ASSISTANT_INTERNAL.matchEnabled.output.parse(await flags());
+  const expected = { enabled: false, activity: true };
+  await expect(hint()).resolves.toEqual({ ...expected, people_enabled: true });
+  await expect(selected()).resolves.toMatchObject(closed);
+  state.missing = ["match.feedback"];
+  await expect(hint()).resolves.toEqual({ ...expected, people_enabled: false });
+  state.missing = [];
+  close();
+  await expect(hint()).resolves.toEqual({ enabled: false, activity: false, people_enabled: false });
+  Object.assign(state.settings[0]!, {
+    enabled: true,
+    capabilities: ["activity.schedule", "people.view"],
+  });
+  await expect(hint()).resolves.toEqual({ ...expected, people_enabled: false });
+  state.ended = true;
+  await expect(hint()).resolves.toEqual({ enabled: false, activity: false });
+  state.ended = false;
+  state.role = null;
+  await expect(hint()).resolves.toEqual({ enabled: false, activity: false });
+  expect(run).not.toHaveBeenCalled();
+  expect(record).not.toHaveBeenCalled();
+});
