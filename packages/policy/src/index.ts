@@ -8,8 +8,8 @@
  *
  * 00 实现了基础规则，21 负责补齐（发布冻结、活动成员校验、RLS 对照等），并扩展权限矩阵测试。
  */
-import type { AiUse, Fact, ProfileData, Viewer } from "@jiaoji/schema";
-import { AUDIENCE_RANK, getBlock } from "@jiaoji/schema";
+import type { AiUse, Fact, ProfileData, Viewer, ProfileFact } from "@jiaoji/schema";
+import { AUDIENCE_RANK, getBlock, ImageRef } from "@jiaoji/schema";
 
 /** 判定所需的事实字段 */
 export type PolicyFact = Pick<Fact, "audience" | "aiUse" | "eventId" | "status">;
@@ -43,6 +43,7 @@ export function canSee(viewer: Viewer, ctx: ViewContext, fact: PolicyFact): bool
   if (viewer.kind === "owner") return true;
   // 只有已确认的事实对外可见；撤回立即生效
   if (fact.status !== "confirmed") return false;
+  if (fact.audience === "event" && (!ctx.sharedEvent || !viewer.eventId)) return false;
 
   // 带活动范围的事实：只在该活动的上下文中可见
   if (fact.eventId) {
@@ -55,8 +56,7 @@ export function canSee(viewer: Viewer, ctx: ViewContext, fact: PolicyFact): bool
   if (viewer.kind === "event" && (!viewer.eventId || !ctx.sharedEvent)) {
     maxRank = AUDIENCE_RANK.members;
   }
-  // 受众为 event 的全局事实：connected 可以看到（event ⊂ connected）；
-  // 但 member 以下、或 event 身份不在活动上下文中，都看不到
+  // 交换过联系方式也不能代替上面的同场核验。
   return AUDIENCE_RANK[fact.audience] <= maxRank;
 }
 
@@ -89,7 +89,7 @@ export function canCite(
  * 按访问者裁剪 profileData：去掉看不到的事实，同时从版式中去掉引用；
  * 过滤后为空的积木整个隐藏（不挂事实的积木，如 contact，保留）；本人隐藏的栏目对访客也隐藏。
  */
-export function filterProfile(profile: ProfileData, viewer: Viewer, ctx: ViewContext): ProfileData {
+function visibleFacts(profile: ProfileData, viewer: Viewer, ctx: ViewContext): ProfileData {
   if (viewer.kind === "owner") {
     return { ...profile, meta: { ...profile.meta, view: "owner" } };
   }
@@ -108,6 +108,73 @@ export function filterProfile(profile: ProfileData, viewer: Viewer, ctx: ViewCon
     layout: { ...profile.layout, blocks },
     meta: { ...profile.meta, view: viewer.kind },
   };
+}
+
+function personalMedia(value: unknown) {
+  const image = ImageRef.safeParse(value);
+  if (!image.success) return false;
+  const { mediaId, src } = image.data;
+  return src?.startsWith("/api/me/") || Boolean(mediaId && !src?.startsWith("/api/profiles/"));
+}
+
+/** 兼容还在按本人页面二次裁剪的调用方，不转发本人专用的地址或私有依据。 */
+export function filterProfile(profile: ProfileData, viewer: Viewer, ctx: ViewContext): ProfileData {
+  if (viewer.kind === "owner") return visibleFacts(profile, viewer, ctx);
+  const portrait = profile.facts.find(isPortrait);
+  const privateAvatar =
+    personalMedia(profile.owner.avatar) || (portrait && !canSee(viewer, ctx, portrait));
+  const owner = privateAvatar ? { ...profile.owner, avatar: undefined } : profile.owner;
+  const facts = profile.facts.flatMap((fact) => {
+    if (isPortrait(fact)) return [];
+    if (!personalMedia(fact.data.image)) return [fact];
+    if (fact.block === "gallery") return [];
+    const data = { ...fact.data };
+    delete data.image;
+    return [{ ...fact, data }];
+  });
+  return stripPrivateReferences(visibleFacts({ ...profile, owner, facts }, viewer, ctx));
+}
+
+export function isProfileFact(fact: Pick<ProfileFact, "role" | "block">) {
+  return fact.role !== "seek" && fact.block !== "seeking" && fact.block !== "contact";
+}
+
+export function isPortrait(fact: Pick<ProfileFact, "role" | "block">) {
+  return fact.block === "gallery" && fact.role === "none";
+}
+
+function stripPrivateReferences(profile: ProfileData) {
+  const ids = new Set(profile.facts.map((f) => f.id));
+  const facts = profile.facts.map((f) => {
+    if (!Array.isArray(f.data.backedBy)) return f;
+    const backedBy = f.data.backedBy.filter((id) => typeof id === "string" && ids.has(id));
+    return { ...f, data: { ...f.data, backedBy } };
+  });
+  return { ...profile, facts };
+}
+
+/** 画像的实际发布、预览、导出和推荐详情共用；历史样例中的本场需要不可再显示。 */
+export function profileForReader(
+  profile: ProfileData,
+  viewer: Viewer,
+  ctx: ViewContext,
+  withoutContact = false,
+): ProfileData {
+  const portrait = profile.facts.find(isPortrait);
+  const image =
+    portrait && canSee(viewer, ctx, portrait) ? ImageRef.safeParse(portrait.data.image) : null;
+  const owner = portrait
+    ? { ...profile.owner, avatar: image?.success ? image.data : undefined }
+    : profile.owner;
+  const facts = profile.facts.filter(
+    (f) => isProfileFact(f) && (viewer.kind === "owner" || !isPortrait(f)),
+  );
+  const ids = new Set(facts.map((f) => f.id));
+  const blocks = profile.layout.blocks
+    .filter((block) => block.type !== "seeking" && !(withoutContact && block.type === "contact"))
+    .map((block) => ({ ...block, factIds: block.factIds.filter((id) => ids.has(id)) }));
+  const safe = { ...profile, owner, facts, layout: { ...profile.layout, blocks } };
+  return stripPrivateReferences(visibleFacts(safe, viewer, ctx));
 }
 
 /**

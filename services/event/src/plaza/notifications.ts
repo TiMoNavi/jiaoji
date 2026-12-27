@@ -1,6 +1,7 @@
 import { and, eq, isNull, ne } from "drizzle-orm";
 import { outbox } from "@jiaoji/db";
-import { outboxMessage, type NotificationTarget } from "@jiaoji/schema";
+import { reminderAvailable } from "../retention/available";
+import { isExportReminder, outboxMessage, type NotificationTarget } from "@jiaoji/schema";
 import { AppError } from "@jiaoji/server";
 import { eventPostReports as reports, eventPosts as posts, events } from "../db";
 import { access } from "./access";
@@ -91,6 +92,7 @@ export async function notificationAvailable(
   target: Query,
 ): Promise<boolean> {
   try {
+    if (isExportReminder(target.kind)) return await reminderAvailable(runtime, target);
     if (target.kind === "report_result") return await canOpenReport(runtime, target);
     if (target.kind === "announcement") return await canOpenAnnouncement(runtime, target);
     return false;

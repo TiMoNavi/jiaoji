@@ -1,9 +1,16 @@
 /**
- * 联系方式服务的进程入口（13 第 3 节）。它只读写 contact_* 表（和事件去重表）：
- * 认人、名片、是否同场都经内部接口问 core。数据库账号见 packages/db/src/roles.ts。
+ * 联系方式服务的进程入口（13 第 3 节）。它只读写 contact_* 表和共享事件表。
+ * 账号、活动、成员和推荐来源都向对应服务核验。数据库账号见 packages/db/src/roles.ts。
  */
 import { createDb, type Db } from "@jiaoji/db";
-import { CONTACT_INTERNAL, SIGNUP_INTERNAL, IDENTITY_INTERNAL } from "@jiaoji/schema";
+import {
+  CONTACT_INTERNAL,
+  CONTACT_EXCHANGE,
+  SIGNUP_INTERNAL,
+  IDENTITY_INTERNAL,
+  EVENT_INTERNAL,
+  MATCH_INTERNAL,
+} from "@jiaoji/schema";
 import {
   createConsumer,
   internalClient,
@@ -27,6 +34,8 @@ export interface ContactServiceOptions {
   origin: string;
   identityUrl: string;
   signupUrl: string;
+  eventUrl: string;
+  matchUrl: string;
   token: string;
   callers?: CallerHashes;
   fetch?: typeof fetch;
@@ -37,24 +46,45 @@ function clients(options: ContactServiceOptions) {
   return {
     identity: internalClient("identity", IDENTITY_INTERNAL, { url: identityUrl, token, fetch }),
     signups: internalClient("signup", SIGNUP_INTERNAL, { url: signupUrl, token, fetch }),
+    events: internalClient("event", EVENT_INTERNAL, { url: options.eventUrl, token, fetch }),
+    match: internalClient("match", MATCH_INTERNAL, { url: options.matchUrl, token, fetch }),
+  };
+}
+
+/** 服务级许可之外再按方法缩小范围，推荐和通知都没有读写渠道的权限。 */
+export function contactCallers(method: string, callers: CallerHashes) {
+  let allowed = ["api"];
+  if (Object.hasOwn(CONTACT_EXCHANGE, method)) allowed = ["match"];
+  else if (method === "notificationTarget") allowed = ["notify"];
+  else if (method === "connected") allowed = ["profile", "api"];
+  return Object.fromEntries(Object.entries(callers).filter(([name]) => allowed.includes(name)));
+}
+
+function contactInternal(options: ContactServiceOptions, sources: ReturnType<typeof clients>) {
+  const api = createContactApi(options.db, options.contactKey, sources);
+  return (method: string, request: Request) => {
+    // 共享令牌无法区分来源，只为原有方法保留兼容。
+    const named = method === "meetingSource" || method === "pending";
+    const callers = options.callers
+      ? contactCallers(method, options.callers)
+      : named
+        ? {}
+        : undefined;
+    const guard = internalGuard("contact", "api", { token: options.token, callers });
+    const handle = internalHandler(CONTACT_INTERNAL, api, guard);
+    return handle(method, request);
   };
 }
 
 export function createContactService(options: ContactServiceOptions) {
   const { db, contactKey, origin } = options;
-  const { identity, signups } = clients(options);
+  const sources = clients(options);
   const authenticate = async (request: Request) => {
     const cookie = request.headers.get("Cookie") ?? "";
-    return cookie ? (await identity.authenticate({ cookie })).user_id : null;
+    return cookie ? (await sources.identity.authenticate({ cookie })).user_id : null;
   };
-  const { app } = createApp([
-    createContactModule(db, authenticate, origin, contactKey, { identity, signups }),
-  ]);
-  const internal = internalHandler(
-    CONTACT_INTERNAL,
-    createContactApi(db, contactKey, { identity, signups }),
-    internalGuard("contact", "api", options),
-  );
+  const { app } = createApp([createContactModule(db, authenticate, origin, contactKey, sources)]);
+  const internal = contactInternal(options, sources);
   app.post("/internal/contact/:method", (c) => internal(c.req.param("method"), c.req.raw));
   return app;
 }
@@ -83,6 +113,8 @@ async function main(env = process.env) {
     origin: new URL(required("AUTH_PUBLIC_ORIGIN")).origin,
     identityUrl: required("IDENTITY_SERVICE_URL"),
     signupUrl: required("SIGNUP_SERVICE_URL"),
+    eventUrl: required("EVENT_SERVICE_URL"),
+    matchUrl: required("MATCH_SERVICE_URL"),
     ...serviceAuth(env, "contact"),
   };
   const port = Number(env.CONTACT_PORT ?? 4003);

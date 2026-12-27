@@ -2,17 +2,13 @@ import type { RegistrationForm, RegistrationMine, RegistrationSubmissions } from
 import { AppError } from "@jiaoji/server";
 import { and, eq, isNotNull } from "drizzle-orm";
 import { accessLog, entries } from "../db";
+import { assertRetained } from "../service/retention";
+import type { FormManager } from "./permissions";
 import { rosterTransaction } from "../service/locking";
 import { assertAvailable } from "../service/reservations";
 import type { RosterRuntime } from "../service/runtime";
 import type { Transaction } from "../service/types";
-import {
-  readAnswers,
-  readPrefill,
-  type FormActor,
-  type FormPrefill,
-  type FormReader,
-} from "./access";
+import { readAnswers, readPrefill, type FormActor, type FormPrefill } from "./access";
 import { completeFor, formAt, mySheet, sheetFor, submittedVersions } from "./storage";
 import { registrationAnswers as sheets } from "./tables";
 import { verifiedPrefill } from "./clearance";
@@ -81,11 +77,12 @@ export function viewMine(runtime: RosterRuntime, actor: FormActor, version?: num
 
 export function viewSubmitted(
   runtime: RosterRuntime,
-  reader: FormReader,
+  reader: FormManager,
   filter: { version?: number; user_id?: string },
 ): Promise<RegistrationSubmissions> {
   if (reader.role !== "organizer") throw new AppError("forbidden", "只有管理者可以查看报名答案");
-  return runtime.db.transaction(async (tx) => {
+  return rosterTransaction(runtime, reader.event_id, async (tx) => {
+    assertRetained(reader.deadline, runtime.clock());
     const form = await formAt(tx, reader.event_id, filter.version);
     if (!form) return { form: null, items: [] };
     const rows = await tx
@@ -110,6 +107,7 @@ export function viewSubmitted(
       const { user_id, answers } = readAnswers(sheetFor(form, row), reader);
       return { user_id, answers };
     });
+    assertRetained(reader.deadline, runtime.clock());
     return { form, items };
   });
 }

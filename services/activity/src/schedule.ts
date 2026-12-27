@@ -2,6 +2,7 @@
 import { ScheduleConfig, Uuid, type ScheduleData } from "@jiaoji/schema";
 import { AppError } from "@jiaoji/server";
 import { z } from "zod";
+import { sessionCards } from "./cards/sessions";
 import type { ActivityModule } from "./framework";
 import { reviseSchedule, type ScheduleState } from "./schedule-changes";
 
@@ -28,6 +29,7 @@ const favorite = z.object({ item_id: Uuid, on: z.boolean() });
 
 export const schedule: ActivityModule<ScheduleConfig, ScheduleState> = {
   kind: "schedule",
+  cards: sessionCards,
   version: 1,
   title: "日程",
   provides: ["sessions"],

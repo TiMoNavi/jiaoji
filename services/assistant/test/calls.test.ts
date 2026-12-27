@@ -8,15 +8,27 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function noCurrentEvent() {
+function activeEvent() {
+  const eventId = randomUUID();
   const record = vi.fn(async (_entry: unknown) => undefined);
-  const database = { insert: () => ({ values: record }) };
-  const role = vi.fn(async () => ({ role: null }));
+  const database = {
+    insert: () => ({ values: record }),
+    select: () => ({ from: () => ({ where: async () => [] }) }),
+  };
+  const standing = vi.fn(async () => ({
+    standing: { role: "member" as const, participant: true, onsite: false },
+  }));
   const run = vi.fn(async () => ({ found: false }));
   const name = toMcpToolName("match.event_info");
   let millis = 0;
   const { api } = createAssistantService(database as unknown as Db, {
-    signups: { matchEvent: async () => ({ event_id: null }), role },
+    signups: {
+      matchEvent: async () => ({ event_id: eventId }),
+      currentEvent: async () => ({ event_id: eventId }),
+      standing,
+    },
+    activities: { enabledKinds: async () => ({ kinds: [] }) },
+    profiles: { publishedUserIds: async ({ ids }) => ({ ids, public_ids: [] }) },
     tools: [{ namespace: "match", definition: { name, inputSchema: { type: "object" } }, run }],
     clock: () => new Date((millis += 15)),
   });
@@ -32,20 +44,19 @@ function noCurrentEvent() {
       input: { question: "活动地点在哪里？" },
     });
   }
-  return { record, role, run, ask };
+  return { record, eventId, run, ask };
 }
 
-it("没有当前活动时由工具回答，记录只保存调用摘要", async () => {
-  const { record, role, run, ask } = noCurrentEvent();
+it("当前成员调用获准工具，记录只保存调用摘要", async () => {
+  const { record, eventId, run, ask } = activeEvent();
   await expect(ask()).resolves.toMatchObject({
     denied: null,
     output: { value: { found: false }, placeholders: [] },
   });
-  expect(role).not.toHaveBeenCalled();
   expect(run).toHaveBeenCalledTimes(1);
   expect(record).toHaveBeenCalledWith({
     assistant: "preset:people",
-    eventId: null,
+    eventId,
     conversationId: expect.any(String),
     capability: "event.info",
     tool: "match.event_info",
@@ -56,7 +67,7 @@ it("没有当前活动时由工具回答，记录只保存调用摘要", async (
 });
 
 it("调用失败仍记录耗时并向上返回原始失败", async () => {
-  const { record, run, ask } = noCurrentEvent();
+  const { record, run, ask } = activeEvent();
   const error = new Error("模拟工具暂时不可用");
   run.mockRejectedValueOnce(error);
   await expect(ask()).rejects.toBe(error);
@@ -67,7 +78,7 @@ it("调用失败仍记录耗时并向上返回原始失败", async () => {
 
 it("记录失败不重复调用工具，不丢失成功结果", async () => {
   const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
-  const { record, run, ask } = noCurrentEvent();
+  const { record, run, ask } = activeEvent();
   record.mockRejectedValueOnce(new Error("模拟写入失败"));
   await expect(ask()).resolves.toMatchObject({
     denied: null,

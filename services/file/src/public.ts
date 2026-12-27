@@ -4,7 +4,8 @@ import { FILE_MAX_BYTES, FILES_PER_SLOT } from "@jiaoji/schema";
 import { AppError } from "@jiaoji/server";
 import { and, asc, eq, gt, isNull, lt, lte, ne, or } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
-import { files } from "./db";
+import { photoReferences } from "./photos";
+import { files, profileMedia } from "./db";
 import { supported } from "./inspect";
 import {
   checkDeadline,
@@ -167,6 +168,7 @@ export function createFileApi(
 ): FileApi {
   return {
     ...uploads({ db, storage, scan, clock }),
+    ...photoReferences(db),
     async list({ scope }) {
       const rows = await db
         .select()
@@ -192,7 +194,8 @@ export function createFileApi(
   };
 }
 
-/** 账号注销：这个人传的附件全部删掉 */
+/** 账号注销：清除本人的照片映射和附件 */
 export async function eraseFiles(db: Pick<Db, "delete">, storage: FileStorage, userId: string) {
+  await db.delete(profileMedia).where(eq(profileMedia.userId, userId));
   await drop(db, storage, eq(files.uploaderId, userId));
 }

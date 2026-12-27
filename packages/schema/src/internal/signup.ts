@@ -36,6 +36,8 @@ export const SIGNUP_INTERNAL = {
     }),
   ),
   organizers: query(EventRef, z.object({ ids: z.array(Uuid) })),
+  /** 通知服务按当前权限查收件人。创建者与管理员各一份。 */
+  managers: query(EventRef, z.object({ ids: z.array(Uuid) })),
   /** 建活动时把创建者记成主办方 */
   found: method(EventUser, z.object({})),
   /** 草稿删掉时清掉它的成员记录 */

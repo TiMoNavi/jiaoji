@@ -21,6 +21,7 @@ export interface NotifySources {
     ) => Promise<{ context: { id: string; phase_version?: number } | null }>;
   };
   signups: {
+    managers: (input: EventRef) => Promise<{ ids: string[] }>;
     activeMembers: (input: EventRef) => Promise<{ ids: string[] }>;
     membership: (
       input: EventRef & { user_id: string },
@@ -67,6 +68,9 @@ export async function access(sources: NotifySources, userId: string, eventId: st
 }
 
 const titles: Record<NotificationKind, string> = {
+  export_ending: "活动将在 24 小时内结束，请按需导出报名资料",
+  export_week: "报名资料将在 7 天内清理，请按需导出",
+  export_day: "报名资料将在 24 小时内清理，请按需导出",
   approval: "你的报名状态有更新",
   announcement: "活动有新公告",
   schedule: "活动日程有调整",

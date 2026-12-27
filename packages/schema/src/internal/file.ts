@@ -22,7 +22,22 @@ export const StoredFile = z.object({
 });
 export type StoredFile = z.infer<typeof StoredFile>;
 
+export const PhotoPurpose = z.enum(["avatar", "project", "experience", "gallery"]);
+export type PhotoPurpose = z.infer<typeof PhotoPurpose>;
+const Photo = z.strictObject({ id: Uuid, purpose: PhotoPurpose });
+const Source = z.strictObject({ material_id: Uuid });
+
 export const FILE_INTERNAL = {
+  /** 映射只标明本人确认过的那次用途，不签发存储地址或复制原图。 */
+  savePhoto: method(
+    Source.extend({ user_id: Uuid, purpose: PhotoPurpose }),
+    z.object({ id: Uuid }),
+  ),
+  checkPhotos: query(
+    z.strictObject({ user_id: Uuid, items: z.array(Photo).max(200) }),
+    z.object({}),
+  ),
+  readPhoto: query(Photo.extend({ user_id: Uuid }), Source),
   /** 占一个位置，返回直传凭据 */
   reserve: method(
     Scope.extend({

@@ -11,11 +11,56 @@ const origin = "https://model-club.test";
 const message = "我给纸桥做了小车，想讨论桥面坡度。";
 const since = "2020-03-21T12:00:00.000Z";
 
-function sources(event_id: string, people: Map<string, string>) {
+function eventSource(id: string) {
+  return {
+    async gates() {
+      return {
+        events: [
+          {
+            id,
+            title: "纸桥小组",
+            status: "published",
+            invite_code: null,
+            join_policy: "direct",
+            people_visibility: "members",
+            registration_paused: false,
+            join_deadline: null,
+            capacity: 300,
+            ends_at: null,
+            created_at: since,
+          },
+        ],
+      };
+    },
+  };
+}
+
+type Seat = Membership & { admission_id: string };
+function signupsFor(members: Map<string, Seat>, eventId: string) {
+  return {
+    async roster({ event_id }: { event_id: string }) {
+      const active = [...members].filter(([, seat]) => seat.state === "active");
+      return { members: eventId === event_id ? active.map(([id, seat]) => ({ id, ...seat })) : [] };
+    },
+    async memberships({ user_id }: { user_id: string }) {
+      const seat = members.get(user_id);
+      return { items: seat ? [seat] : [] };
+    },
+  };
+}
+
+export function sources(event_id: string, people: Map<string, string>) {
   const inactive = new Set<string>();
-  const members = new Map<string, Membership>();
+  const members = new Map<string, Seat>();
   for (const id of people.keys()) {
-    members.set(id, { event_id, role: "member", duties: [], state: "active", joined_at: since });
+    members.set(id, {
+      event_id,
+      admission_id: randomUUID(),
+      role: "member",
+      duties: [],
+      state: "active",
+      joined_at: since,
+    });
   }
   const identity = {
     async cards({ ids }: { ids: string[] }) {
@@ -32,17 +77,13 @@ function sources(event_id: string, people: Map<string, string>) {
       };
     },
   };
-  const signups = {
-    async membership(input: { event_id: string; user_id: string }) {
-      const member = members.get(input.user_id);
-      return { member: input.event_id === event_id ? (member ?? null) : null };
-    },
-    async sharedEvent({ a, b }: { a: string; b: string }) {
-      const active = [a, b].every((id) => members.get(id)?.state === "active");
-      return { event_id: active ? event_id : null };
-    },
+  return {
+    inactive,
+    members,
+    identity,
+    signups: signupsFor(members, event_id),
+    events: eventSource(event_id),
   };
-  return { inactive, members, identity, signups };
 }
 
 function requests(db: Db, services: ReturnType<typeof sources>, sender: string, receiver: string) {
