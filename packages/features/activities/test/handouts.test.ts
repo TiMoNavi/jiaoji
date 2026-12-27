@@ -46,15 +46,25 @@ it("前后两轮授权按各自的附件位置读取，换厅和收藏都不改�
   const renewed = withFiles(id(5));
   renewed.data.favorites = [];
   expect(handoutEntry(renewed, talk.id)).toBe(id(5));
-  expect(withdrawsHandouts(original, talk, { ...talk, track: "西厅", location: "一楼" })).toBe(
-    false,
-  );
-  expect(withdrawsHandouts(original, talk, { ...talk, starts_at: "2031-09-16T06:00:00Z" })).toBe(
-    false,
-  );
+  const moved = { ...talk, track: "西厅", location: "一楼" };
+  const retimed = { ...talk, starts_at: "2031-09-16T06:00:00Z" };
+  expect(withdrawsHandouts(original, talk, moved)).toBe(false);
+  expect(withdrawsHandouts(original, talk, retimed)).toBe(false);
   expect(
     withdrawsHandouts(original, talk, { ...talk, speaker: " 陈沅 ", title: " 雨后样方记录 " }),
   ).toBe(false);
+});
+
+it("并行会场分开授权，撤回一份不影响另一场的资料", () => {
+  const current = withFiles();
+  current.data.handouts = { [talk.id]: id(4), [other.id]: id(5) };
+  expect(handoutEntry(current, talk.id)).toBe(id(4));
+  expect(handoutEntry(current, other.id)).toBe(id(5));
+  current.data.handouts = { [other.id]: id(5) };
+  expect(handoutEntry(current, talk.id)).toBeUndefined();
+  expect(scheduleWithFiles(current)).toBe(current.id);
+  expect(handoutEntry(current, other.id)).toBe(id(5));
+  expect(current.data.favorites).toEqual([talk.id]);
 });
 
 it("改讲者、改标题、删环节前提示授权将撤回，未获授权或新加环节不误提示", () => {
