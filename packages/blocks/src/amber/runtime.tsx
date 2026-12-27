@@ -33,18 +33,43 @@ function positionSidebar(root: HTMLElement, sidebar: HTMLElement | null) {
   sidebar.style.maxHeight = `${Math.max(0, window.innerHeight / zoom - top)}px`;
 }
 
-/**
- * 整页模式下的浏览器端行为（template.js 末尾那几段）：
- * - 目录栏随滚动上移，高度不超过窗口；
- * - 滚到哪一节，目录里对应的链接标成当前。
- * 缩放（整页按宽度等比缩小）已改成纯 CSS（amber.css 末尾的 .amber-fit），不需要脚本。
- */
-export function AmberRuntime({ rootId }: { rootId: string }) {
+function watchMenu(menu: HTMLDetailsElement | null) {
+  if (!menu) return () => {};
+  const closeOutside = (event: Event) => {
+    if (menu.open && !menu.contains(event.target as Node)) menu.open = false;
+  };
+  const dismiss = (event: KeyboardEvent) => {
+    if (!menu.open || event.key !== "Escape") return;
+    event.preventDefault();
+    menu.open = false;
+    menu.querySelector("summary")?.focus();
+  };
+  document.addEventListener("pointerdown", closeOutside);
+  document.addEventListener("focusin", closeOutside);
+  menu.addEventListener("keydown", dismiss);
+  return () => {
+    document.removeEventListener("pointerdown", closeOutside);
+    document.removeEventListener("focusin", closeOutside);
+    menu.removeEventListener("keydown", dismiss);
+  };
+}
+
+type RuntimeProps = { rootId: string; embedded: boolean; sections: string };
+
+// 访谈会增删栏目。目录变动后重新监听新节点，嵌入版的位置由 CSS 跟随各自的滚动容器。
+export function AmberRuntime({ rootId, embedded, sections }: RuntimeProps) {
   useEffect(() => {
     const root = document.getElementById(rootId);
     if (!root) return;
     const sidebar = root.querySelector<HTMLElement>("#sidebar");
     const observer = observeSections(root);
+    if (embedded) {
+      const stop = watchMenu(root.querySelector<HTMLDetailsElement>(".paper-contents"));
+      return () => {
+        stop();
+        observer.disconnect();
+      };
+    }
     const position = () => positionSidebar(root, sidebar);
     position();
     window.addEventListener("scroll", position, { passive: true });
@@ -54,6 +79,6 @@ export function AmberRuntime({ rootId }: { rootId: string }) {
       window.removeEventListener("scroll", position);
       window.removeEventListener("resize", position);
     };
-  }, [rootId]);
+  }, [rootId, embedded, sections]);
   return null;
 }

@@ -45,7 +45,9 @@ function addCover({ data, model, profile, options }: AdapterState) {
       introduction: coverText.intro,
       // 只有一个目标时，封面后的单格导航会重复栏目标题并占满一行。
       shortcuts: options.shortcuts
-        ? SHORTCUTS.filter((shortcut) => sectionsOf(model, shortcut.id).length > 0).length > 1
+        ? SHORTCUTS.filter(
+            ({ id }) => sectionsOf(model, id === "products" ? "projects" : id).length > 0,
+          ).length > 1
           ? SHORTCUTS
           : undefined
         : undefined,
@@ -125,5 +127,6 @@ function addLinks({ data, model, options, context }: AdapterState) {
 export function addIntroduction(state: AdapterState) {
   addCover(state);
   addAbout(state);
+  if (!state.data.about) state.data.logo = imageOf(state.context.owner.avatar, state.context);
   addLinks(state);
 }
