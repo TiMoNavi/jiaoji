@@ -6,6 +6,27 @@
 - 产品方上一轮答复原话（2026-12-26，经对话转达并在 Codex 提问中明确）：“停点 1 通过”。“不要任何年龄逻辑”。“AI测试用deepseek”。付费总上限为“总计最多 20 元人民币”。
 - 当前范围见 [KICKOFF](../KICKOFF.md) 第 6 节、[开发步骤](product/plan.md)和 [D74](design/10-decisions.md)。停点 1 已通过。2A 保持旧行为，2B 执行新行为。DeepSeek 验证用虚构资料，实际验证前仍按要求通过 Codex 提问。
 
+## 2026-12-27 · 活动反馈和回归 B29–B32 · `codex/p2-verify-matching`
+
+- `codex/p2-meeting-feedback`、`codex/p2-activity-feedback`、`codex/p2-attendance-report` 分开介绍、活动和分享反馈，处理分母、重复和小组保护。对账 51 项通过，五个包类型通过，虚构管理员在两种宽度实际下载 CSV。`codex/p2-retention-reminders`、`codex/p2-roster-retention`、`codex/p2-match-retention` 到期提醒、按场清理、先保留汇总再删明细，PGlite 和 Redis 14 项通过。`codex/p2-consumer-recovery` 修复消费组消失后的续跑，3 项失败后相关 86 项通过，历史死信没有自动重放。
+- `codex/p2-profile-needs-e2e`、`codex/p2-home-e2e`、`codex/p2-home-real-routes`、`codex/p2-discovery-e2e` 接入画像、两场需要、主页、推荐、介绍 4→5→4 和退场。先纠正过时的报错断言与错误板块假设。在 `b387d32` 跑 `pnpm e2e`，本机真实 PostgreSQL、Redis、独立进程和网关，新建单库 44/44（112.398 秒）、分库 44/44（185.361 秒）。模型为固定替身，不访问外部服务。
+- `codex/p2-dialogue-regression` 在相同 172 人、120 条虚构旧问题上对比 `2a71a68`。初次总分由 98.33% 降到 96.25%，同好题失分。分开兴趣和能力并逐项校验引用后，183 项通过，复测总分 98.33%，难题 89.58%→90.83%，同好 100%，互补 90%，多方向 100%，标签 99.17%。空结果与注入均为零。最常出现的样例由 9 次降到 6 次，曝光不均衡度从 0.678755 微升至 0.678828。用规则与固定回答测回归，不能代表真实模型表现。已通过 Codex 询问真实 DeepSeek 验证，本轮尚未调用。
+- 下一步核对管理者本人也参加时的截止、创建者注销、过期对话和已独立交换的联系。随后重跑全套检查。
+
+## 2026-12-27 · 发现、对话与队伍找人 U11–U12、B22–B28 · `codex/p2-match-composition`
+
+- `codex/p2-board-cards` 只给可用的活动卡片。`codex/p2-mutual-evidence`、`codex/p2-context-prompts`、`codex/p2-dialogue-context` 接入 20 对虚构互补例子、兴趣、问法、模板和时段。相关测试 101 项通过。`codex/p2-evidence-adapter` 改走专用读接口，推荐 11、API 19 项通过。
+- `codex/p2-exposure-limits` 用 300 位同等条件的虚构成员验证覆盖，均有展示，差距不超过两次。`codex/p2-discovery-layout` 六种模板乘五段，42 项通过。`codex/p2-match-refresh`、`codex/p2-refresh-consumer` 接入资料、时段、入场和到场变化。`codex/p2-contact-exchange`、`codex/p2-contact-queries`、`codex/p2-recommendation-log` 分开推荐号、反应、未处理请求和联系渠道。
+- `codex/p2-assistant-controls`、`codex/p2-assistant-sessions`、`codex/p2-agent-access` 关掉能力后旧会话也不可用，154 项通过。`codex/p2-session-visibility` 核对 117 项和 390、1440 两宽度回原场。`codex/p2-agent-bound-event` 修正转交助手时丢场次，先有 11 项未过，补齐后 179 项通过。
+- 接通独立推荐库、按场对话、成员详情、发现、队内缺口和反应接口。先核资格再选人，交付时逐条复核。推荐相关分批跑 `vitest run --maxWorkers=1`，依次 82、97、71 项通过，最后一组带真实 Redis。`codex/p2-scoped-sessions` 另用 300 人两场 600 个会话核对隔离，18 项通过。下一步检查历史找人效果和真实数据库。
+
+## 2026-12-27 · 活动主页、画像访谈、分享与读者 U02–U10、B19–B21 · `codex/p2-verify-matching`
+
+- `codex/p2-member-home`、`codex/p2-home-poster` 接好五段主页、两块入口、本人状态和海报的读写权限。API 57 项、网关 11 项、服务调用 38 项通过。`codex/p2-profile-first-step`、`codex/p2-event-needs` 把快填接在交资料之后，临时需要单独按场保存。普通场默认成员可见，论坛默认只用于推荐。
+- `codex/p2-interview-evidence` 采用同一轮本人确认、纠错和材料来源，虚构场景 193 项通过。`codex/p2-avatar-origin`、`codex/p2-profile-visibility`、`codex/p2-consent-choice`、`codex/p2-consent-revisions` 分开图片、访客和找人授权，重开不复用旧记录。后者从 10 项失败到身份、画像和契约 132 项通过。
+- `codex/p2-share-audience` 给未登录访客返回本人允许的名字、一句话和预览图。导出重查公开版，默认用现有头像，不带联系渠道。142 项测试、两次正式构建，虚构长短内容、长名字和缺照片在 390、1440 两宽度核对。`codex/p2-public-summary` 补上发布名快照和旧资料收紧，152 项通过。当前是 1280×720 简卡，正式主页排版和同设计长图在阶段 3。未验证平台抓取或真人分享。
+- 下一步接入发现、找人、联系与按场对账。
+
 ## 2026-12-27 · 现场、处置与站内通知 B10–B18 · `codex/p2-onsite-notices`
 
 - 日程和签到 `codex/p2-schedule-checkin` 从 16 项失败到 72 项通过。`codex/p2-onsite-integration` 验证 102 项板块、34 项接口和 5 项报告。`codex/p2-teams` 覆盖撤回、再申请与并发抢最后一席。`codex/p2-project-files` 在文件服务和跨服务分别通过 59、27 项。存储用替身，旧短链接仍按原期限生效。`codex/p2-judge-and-vote` 评分回避及投票共 55 项。`codex/p2-tasks-draws` 三种任务与作废补抽等 66 项。详见 D82。

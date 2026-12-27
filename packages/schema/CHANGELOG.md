@@ -1,5 +1,13 @@
 # @jiaoji/schema 变更记录
 
+## 2026-12-27 画像、活动主页、推荐与反馈（B19–B32）
+
+- `GET /api/events/:id/home` 按当前成员组装活动主页。`memberHome`、`home`、`matchEnabled` 只提供页面所需信息。板块内部的 `cards` 和 `teamContext` 重新核对可展示的队伍、作品、环节和任务。签到变化事件 `activity.checkin.changed` 只传活动编号。
+- 本人用 `/api/me/profile/first-step` 读写第一步，选材料和照片按本人权限绑定。`publishedSummary` 只供页面汇总读取已发布名字等字段。推荐改用带读者、场次和发布版本的 `matchEvidence` 与 `matchPage`。移除旧的无读者远程接口 `publishedFacts` 和 `publishedPage`。`matchConsented` 增加本次授权标记。
+- `/api/match/events/:eventId/needs` 按本场管理需要。`GET /discover` 可选自己的需要号或 `interest`，`GET /teams/:board/:team/people` 可选当前缺口序号。`POST /recommendations/:id/reaction` 记录跳过、已认识或感兴趣。`GET /api/match/people/:id` 接受 `event_id`、`recommendation_id` 和 `conversation`，不接受重复或无效条件。`/api/match/exposure` 读写免打扰和本人上限。
+- 工具委派增加服务确认的 `eventId`，人物简卡增加 `recommendation_id`。旧 `about_me` 输入仍能解析，不用于解锁或推荐。`GET /api/conversations/:id/access` 复核所在活动、对话用途和当前访问。`sessionVisible`、`recommendationSource`、`feedbackSummary` 只允许对应的对话、联系或报表调用方操作。
+- 见面反馈与分享意愿归本人，活动评价单独匿名统计。签到与报名对账按当次入场编号关联。新的存储沿用现有数据库、请求和缓存客户端，不向旧版推荐会话回填缺失的授权。
+
 ## 2026-12-27 现场活动、处置与通知（B10–B18）
 
 - 板块增加分场签到、补录、招募缺口与申请编号、作品附件、评委和评分要求、打卡核验方式和抽奖资格解释。附件下载经活动服务复核。缺入场编号的旧数据不推定成新入场记录。
