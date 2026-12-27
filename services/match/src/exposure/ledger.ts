@@ -1,5 +1,10 @@
 import type { ExposureLedger } from "../pipeline";
-import type { ExposureConfig, PersonalLimit } from "../exposure";
+import {
+  reachedPendingCap,
+  type ExposureConfig,
+  type PendingGroups,
+  type PersonalLimit,
+} from "../exposure";
 import type { claimant } from "./claim";
 import { pendingCounts } from "./pending";
 import {
@@ -15,7 +20,7 @@ interface Snapshot {
   hour: number;
   chat: number;
   discovery: number;
-  pending: number;
+  pending: PendingGroups;
   limit: PersonalLimit;
 }
 
@@ -52,6 +57,20 @@ async function load({ redis, prefix, contact }: Reader, at: number, userIds: rea
   return state;
 }
 
+function pendingState(snapshot: (id: string) => Snapshot | undefined, config: ExposureConfig) {
+  return {
+    pendingRequests(id: string) {
+      const counts = snapshot(id)?.pending;
+      return counts ? counts.withMessage + counts.withoutMessage : config.pendingRequestCap;
+    },
+    // 与最终预留曝光时用同一套门槛，未取回的候选不参与选人。
+    pendingBlocked(id: string) {
+      const counts = snapshot(id)?.pending;
+      return !counts || reachedPendingCap(counts, config);
+    },
+  };
+}
+
 export function dialogueLedger(
   reader: Reader,
   claim: ReturnType<typeof claimant>,
@@ -73,7 +92,7 @@ export function dialogueLedger(
     windowCount: (id) => snapshot(id)?.hour ?? 0,
     dayCount: (id) => snapshot(id)?.chat ?? 0,
     personalCount: (id) => (snapshot(id)?.chat ?? 0) + (snapshot(id)?.discovery ?? 0),
-    pendingRequests: (id) => snapshot(id)?.pending ?? reader.config.pendingRequestCap,
+    ...pendingState(snapshot, reader.config),
     limit: (id) => snapshot(id)?.limit,
     async recordExposure(userIds) {
       if (failed) return [];
