@@ -182,7 +182,12 @@ async function handle(context, route) {
   }
   if (request.resourceType() === "image") {
     assert(
-      ["/brand.svg", "/intersection-login-scene.svg", "/avatars/default-circle.png"].includes(src),
+      [
+        "/brand.svg",
+        "/intersection-login-scene.svg",
+        "/avatars/default-circle.png",
+        "/avatars/default-rect.png",
+      ].includes(src),
       "未审阅的入口图片",
     );
   }
