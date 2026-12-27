@@ -56,7 +56,10 @@ function checkText(root) {
     const owner = node.parentElement;
     if (
       !node.textContent.trim() ||
-      owner.closest('script,style,[aria-hidden="true"],.sr-only,.ui-bx__layer--out')
+      // 渐显标题只按实际可见的字检查，屏幕阅读器使用的 1 像素副本不作布局依据。
+      owner.closest(
+        'script,style,[aria-hidden="true"]:not(.ui-trv > span),.sr-only,.ui-trv__sr,.ui-bx__layer--out',
+      )
     )
       continue;
     range.selectNodeContents(node);
