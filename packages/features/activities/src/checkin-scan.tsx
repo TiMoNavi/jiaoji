@@ -12,12 +12,12 @@ type Target = NonNullable<ReturnType<typeof scanFrom>>;
 type Receipt = { done: boolean; message: string; retry?: boolean; title?: string };
 
 function result(view: ActivityView): Receipt {
-  if (view.kind !== "checkin" || !view.data.checked_in_at) {
+  if (view.kind !== "checkin" || !view.data.checked_in_at || view.data.historical) {
     return { done: false, message: "没有查到本次记录，请重新扫描现场的签到码。" };
   }
   return {
     done: true,
-    title: view.title,
+    title: [view.title, view.data.session_label].filter(Boolean).join(" · "),
     message: receiptText(view.data.checked_in_at, view.data.source),
   };
 }

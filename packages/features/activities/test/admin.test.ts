@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Checkin, Contest, Lottery, Schedule } from "../src/activity-types";
 import { fieldValue, isoValue, timeConfig } from "../src/manage/clock";
 import {
+  brief,
   checkinPlan,
   deskAccess,
   sessionPatch,
@@ -88,6 +89,18 @@ describe("开放和截止各自保存", () => {
     });
     expect(() => timeConfig(board, "2031-03-16T09:00", "2031-03-16T09:00", zone)).toThrow(/晚于/);
   });
+});
+
+it("各场次统计标出厅与环节，历史记录不计入本次到场", () => {
+  const data: Checkin["data"] = {
+    ...checkin.data,
+    session_label: "东厅 · 设计工具 · 一层",
+    present: [
+      { user_id: "current", at: open, by: "scan" },
+      { user_id: "legacy", at: open, by: "organizer", historical: true },
+    ],
+  };
+  expect(brief({ ...checkin, data })).toBe("东厅 · 设计工具 · 一层 · 1 / 2 人");
 });
 
 describe("接入日程与分场签到", () => {

@@ -7,6 +7,7 @@ type MemberListProps<T extends Person> = {
   render: (person: T) => ReactNode;
   loading?: boolean;
   empty?: string;
+  checkin?: boolean;
   retry: () => void;
 };
 
@@ -18,11 +19,11 @@ export function MemberList<T extends Person>(props: MemberListProps<T>) {
     <div className="ec-stack">
       <div className="ec-filter">
         <label>
-          按名字查找
+          {props.checkin ? "按名字或核对号查找" : "按名字查找"}
           <input
             type="search"
             value={term}
-            placeholder="输入成员名字"
+            placeholder={props.checkin ? "输入名字或核对号" : "输入成员名字"}
             onChange={(e) => setTerm(e.target.value)}
           />
         </label>
@@ -34,7 +35,7 @@ export function MemberList<T extends Person>(props: MemberListProps<T>) {
         <p role="status">正在核实名单…</p>
       ) : !visible.length ? (
         <p role="status">
-          {term ? "没有符合的名字，请换个关键词。" : (empty ?? "还没有可操作的成员。")}
+          {term ? "没有符合的成员，请换个关键词。" : (empty ?? "还没有可操作的成员。")}
         </p>
       ) : (
         <ul className="act-rows ec-people">

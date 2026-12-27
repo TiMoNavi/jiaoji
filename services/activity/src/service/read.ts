@@ -1,4 +1,6 @@
 import type { ActivityRuntime } from "./runtime";
+import { attendanceOverview } from "../attendance/boards";
+import { checkinReferences } from "../attendance/reference";
 import { feedbackSections } from "../feedback";
 import type { OnsiteQuery } from "../framework";
 import type { Row, Viewer } from "./types";
@@ -39,6 +41,7 @@ export async function report(runtime: ActivityRuntime, userId: string, eventId: 
   const snapshot = { actor, members, rows: await listRows(db, eventId) };
   const sections: ReportSection[] = [];
   const tables: ReportTable[] = [];
+  const attendance = attendanceOverview(snapshot);
   const counts = new Map<string, number>();
   for (const row of snapshot.rows) {
     const module = moduleOf(row.kind);
@@ -48,9 +51,11 @@ export async function report(runtime: ActivityRuntime, userId: string, eventId: 
     counts.set(row.kind, nth);
     const title = nth > 1 ? `${module.title} ${nth}` : module.title;
     const { metrics, table } = await module.report(await context(runtime, row, snapshot));
+    if (row.kind === "checkin") attendance.collect(row, title, metrics);
     sections.push({ title, metrics });
     if (table) tables.push({ name: title, ...table });
   }
+  attendance.append(sections, tables);
   sections.push(...(await feedbackSections(runtime, userId, eventId)));
   return { sections, tables };
 }
@@ -80,9 +85,14 @@ async function onsitePeople(
     .filter((id) => query.includeSelf || id !== actor.userId);
 
   const cards = await runtime.cards(ids);
+  const references = row.kind === "checkin" ? checkinReferences(members.admissions) : undefined;
   const items = ids.flatMap((user_id) => {
     const card = cards.get(user_id);
-    return card?.status === "active" ? [{ user_id, display_name: card.displayName }] : [];
+    const reference = references?.get(user_id);
+    if (card?.status !== "active") return [];
+    return [
+      { user_id, display_name: card.displayName, ...(reference && { checkin_ref: reference }) },
+    ];
   });
   return { items, self_id: actor.userId };
 }

@@ -25,6 +25,17 @@ export const confirmed = (
   admissionId: string | undefined,
 ): boolean => Boolean(admissionId && admissionId === entry.admissionId);
 
+/** 各场次的有效到场与复盘分母共用条件，旧轮次、缺轮次和已离场的记录不计入。 */
+export function currentAttendees(
+  present: Record<string, { admissionId?: string }>,
+  members: { roles: ReadonlyMap<string, EventRole>; admissions: ReadonlyMap<string, string> },
+) {
+  return Object.keys(present).filter(
+    (id) =>
+      members.roles.get(id) === "member" && confirmed(present[id]!, members.admissions.get(id)),
+  );
+}
+
 function participant(
   userId: string,
   admissionId: string | undefined,

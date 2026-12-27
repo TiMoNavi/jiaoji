@@ -117,11 +117,17 @@ it("同一张日程分场签到互不代替，收藏不代签，报表按板块�
   expect(await scene.view(owner, east.id)).toMatchObject({ present: [{ user_id: guest }] });
   expect(await scene.view(owner, west.id)).toMatchObject({ present: [{ user_id: peer }] });
   const report = await scene.service.report(owner, scene.id);
-  const checked = report.tables.map((table) =>
+  const details = report.tables.filter((table) => table.name !== "签到汇总");
+  const checked = details.map((table) =>
     table.rows.filter((row) => row[3] === "已签到").map((row) => row[0]),
   );
   expect(checked).toEqual([["陆禾"], ["沈图"]]);
-  expect(report.tables.map((table) => table.rows.length)).toEqual([4, 4]);
+  expect(details.map((table) => table.rows.length)).toEqual([4, 4]);
+  expect(report.tables.find((table) => table.name === "签到汇总")?.rows).toEqual([
+    ["签到.csv", "甲场 · 手绘图谱 · 东厅", "1", "1"],
+    ["签到 2.csv", "乙场 · 纸桥工作坊 · 西厅", "1", "1"],
+    ["", "所有签到合计", "2", "2"],
+  ]);
 });
 
 it("有签到后不能更换环节、拆掉日程或转接同编号的另一张日程", async () => {

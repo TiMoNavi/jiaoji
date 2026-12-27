@@ -1,7 +1,7 @@
 import type { Checkin, Run, Schedule } from "../activity-types";
 import { type EventClock, stamp } from "./clock";
 import { StaffDesk } from "./desk";
-import { sessionPatch, statusOf } from "./model";
+import { sessionPatch, signedCount, statusOf } from "./model";
 import { patchActivity } from "./network";
 import { useState } from "react";
 
@@ -15,7 +15,8 @@ type CheckinProps = {
 };
 
 export function sessionInfo(gate: Checkin, schedules: Schedule[], zone?: string) {
-  if (!gate.links.sessions && !gate.config.item_id) return { label: "整场活动", reason: "" };
+  if (!gate.links.sessions && !gate.config.item_id)
+    return { label: gate.data.session_label ?? "整场活动", reason: "" };
   const schedule = schedules.find((s) => s.id === gate.links.sessions);
   const item = schedule?.config.items.find((s) => s.id === gate.config.item_id);
   if (!schedule || !item)
@@ -67,7 +68,7 @@ export function CheckinBoard(props: CheckinProps) {
   const { label, reason } = sessionInfo(activity, schedules, clock.zone);
   const live = statusOf(activity, clock) === "已开放" && !reason;
   const [show, setShow] = useState(false);
-  const count = activity.data.present?.length ?? 0;
+  const count = signedCount(activity);
   return (
     <>
       <SessionSelector {...props} />
@@ -106,7 +107,9 @@ function ScheduleGroup({ schedule, zone }: { schedule: Schedule; zone: string })
     <optgroup label={schedule.title + (schedule.open ? "" : " · 已关闭")}>
       {schedule.config.items.map((item) => (
         <option key={item.id} disabled={!schedule.open} value={schedule.id + ":" + item.id}>
-          {[stamp(item.starts_at, zone), item.track, item.title].filter(Boolean).join(" · ")}
+          {[stamp(item.starts_at, zone), item.track, item.title, item.location]
+            .filter(Boolean)
+            .join(" · ")}
         </option>
       ))}
     </optgroup>

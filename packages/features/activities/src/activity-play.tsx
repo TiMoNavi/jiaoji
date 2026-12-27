@@ -129,7 +129,7 @@ function Conditions(props: BlockProps<Lottery>) {
       <div className="ac-actions">
         {checks && (
           <a className="ac-secondary" href={activityHref(code, checks)}>
-            {checks.kind === "checkin" && checks.data.checked_in_at
+            {checks.kind === "checkin" && checks.data.checked_in_at && !checks.data.historical
               ? "已签到 · 查看记录"
               : "去签到"}
           </a>
