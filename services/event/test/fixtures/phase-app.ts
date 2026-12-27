@@ -46,6 +46,7 @@ const signups: EventSignups = {
 };
 
 type EnrollmentOptions = {
+  cards?: Parameters<typeof createEventModule>[3]["cards"];
   membership?: EventSignups["membership"];
   objects?: Parameters<typeof createEventModule>[3]["objects"];
   activities?: Parameters<typeof createEventModule>[3]["activities"];
@@ -67,7 +68,7 @@ export function phaseServer(db: Db, clock: () => Date, options: EnrollmentOption
     },
     rosters: options.rosters ?? { enrollment: unexpected },
     conversations: chats,
-    cards: async () => new Map(),
+    cards: options.cards ?? (async () => new Map()),
   });
   const app = createApp([module.register]).app;
   const call = async (who: string, method: string, path: string, body?: unknown) =>

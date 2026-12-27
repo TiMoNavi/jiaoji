@@ -6,7 +6,8 @@ import { BoardConfig, Uuid, type BoardData } from "@jiaoji/schema";
 import { AppError } from "@jiaoji/server";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
-import type { ActivityModule } from "./framework";
+import { projectCards } from "./cards/entities";
+import type { ActivityModule, ModuleContext } from "./framework";
 import { rejectContacts } from "./text";
 
 interface Entry {
@@ -38,7 +39,7 @@ function openForSubmission(config: BoardConfig, now: Date) {
   return !config.closes_at || now.getTime() < Date.parse(config.closes_at);
 }
 
-function requireOpen(config: BoardConfig, now: Date) {
+function requireOpen({ config, now }: Context) {
   if (!openForSubmission(config, now))
     throw new AppError("conflict", "项目提交已经截止，请联系主办方");
 }
@@ -57,8 +58,21 @@ export function shown(state: BoardState, present: ReadonlyMap<string, unknown>) 
 const owns = (entry: Entry, userId: string, teamId: string | undefined) =>
   entry.team_id ? entry.team_id === teamId : entry.owner === userId;
 
+type Context = ModuleContext<BoardConfig, BoardState>;
+
+/** 交件快照中的成员和新加入的当前队员都不能以管理身份撤下这份作品。 */
+function mayModerate({ actor, upstream, state }: Context, entryId: string, replaying = false) {
+  const entry = state.entries[entryId];
+  if (actor.role !== "organizer") return false;
+  if (!entry) return replaying;
+  if (entry.members.includes(actor.userId)) return false;
+  const team = upstream.teams?.find((t) => t.members.includes(actor.userId));
+  return !owns(entry, actor.userId, team?.id);
+}
+
 export const board: ActivityModule<BoardConfig, BoardState> = {
   kind: "board",
+  cards: projectCards,
   version: 1,
   title: "项目看板",
   provides: ["entries"],
@@ -87,8 +101,9 @@ export const board: ActivityModule<BoardConfig, BoardState> = {
       input: submit,
       roles: ["organizer", "member"],
       afterEnd: false,
-      apply({ state, config, actor, now, upstream }, input: z.infer<typeof submit>) {
-        requireOpen(config, now);
+      whenClosed: "nobody",
+      checkAvailability: requireOpen,
+      apply({ state, actor, now, upstream }, input: z.infer<typeof submit>) {
         rejectContacts(input.title, input.summary, ...(input.gaps ?? []));
         const team = upstream.teams?.find((t) => t.members.includes(actor.userId));
         if (upstream.teams && !team) {
@@ -112,11 +127,15 @@ export const board: ActivityModule<BoardConfig, BoardState> = {
     remove: {
       input: remove,
       roles: ["organizer", "member"],
-      apply({ state, config, actor, now, upstream }, { entry_id }: z.infer<typeof remove>) {
+      afterEnd: false,
+      whenClosed: "nobody",
+      mayModerate: (context, { entry_id }: z.infer<typeof remove>, replaying) =>
+        mayModerate(context, entry_id, replaying),
+      checkAvailability: requireOpen,
+      apply({ state, actor, upstream }, { entry_id }: z.infer<typeof remove>) {
         const entry = Object.hasOwn(state.entries, entry_id) ? state.entries[entry_id] : undefined;
         if (!entry) return state;
         if (actor.role !== "organizer") {
-          requireOpen(config, now);
           const team = upstream.teams?.find((t) => t.members.includes(actor.userId));
           if (!owns(entry, actor.userId, team?.id)) {
             throw new AppError("forbidden", "只能撤回自己的项目");
@@ -171,7 +190,8 @@ export const board: ActivityModule<BoardConfig, BoardState> = {
         .sort((a, b) => b.updated_at.localeCompare(a.updated_at)),
     };
   },
-  attachments({ state, config, actor, now, upstream }, entryId, present) {
+  attachments(context, entryId, present) {
+    const { state, config, actor, now, upstream } = context;
     const entry = Object.hasOwn(state.entries, entryId) ? state.entries[entryId] : undefined;
     if (!entry || !entry.members.some((id) => present.has(id))) return null;
     const team = upstream.teams?.find((t) => t.members.includes(actor.userId));
@@ -180,7 +200,7 @@ export const board: ActivityModule<BoardConfig, BoardState> = {
       (actor.role === "organizer" || owns(entry, actor.userId, team?.id));
     return {
       writable,
-      removable: writable || actor.role === "organizer",
+      mayModerate: mayModerate(context, entryId),
       team_name: entry.team_name,
       deadline: config.closes_at,
     };

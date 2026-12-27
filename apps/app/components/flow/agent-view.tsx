@@ -6,7 +6,7 @@ import type { AgentThread, Entry } from "@/lib/agent";
 import { ProfileDirectiveView } from "@jiaoji/feature-profile/cards";
 import type { DraftView } from "@jiaoji/feature-profile/use-draft";
 import { PeopleDirectiveView } from "@jiaoji/feature-discovery/directive-view";
-import { fetchPersonDetail } from "@jiaoji/feature-discovery/fetch-detail";
+import type { PersonDetail } from "@jiaoji/schema";
 import { ChoiceQuestion } from "./ask-choice";
 import { ChatContext } from "@jiaoji/web-kit/components/flow/chat-context";
 import { Mine, type Item } from "./thread";
@@ -42,7 +42,7 @@ const TOOL_LABEL: Record<string, string> = {
   "material.describe_photo": "看你给的图片",
 };
 
-/** 这张卡之后你说的第一句话：卡片收起后显示“你的回答”，刷新页面后也还在 */
+/** 卡片收起后显示“你的回答”。找人和普通活动问答刷新后不保留用户原话。 */
 function answerAfter(entries: Entry[], index: number): string | undefined {
   for (let i = index + 1; i < entries.length; i++) {
     const entry = entries[i]!;
@@ -89,16 +89,11 @@ function choiceItem(entry: EntryOf<"choice">, ownHint: string, answer: string | 
 }
 
 function peopleItem(entry: EntryOf<"ui">, people: Parameters<typeof agentItems>[2]): Item {
+  if (!people) return { id: entry.id, from: "wide", node: null };
   return {
     id: entry.id,
     from: "wide",
-    node: (
-      <PeopleDirectiveView
-        directive={entry.directive}
-        say={people?.say ?? (() => {})}
-        load={(id) => fetchPersonDetail(id, people?.conversationId)}
-      />
-    ),
+    node: <PeopleDirectiveView directive={entry.directive} say={people.say} load={people.load} />,
   };
 }
 
@@ -146,7 +141,7 @@ export function agentItems(
   entries: Entry[],
   ownHint = "自己写一个",
   /** 找人的简卡点开详情要带上对话 ID，详情里才有这次的逐条对照 */
-  people?: { conversationId: string; say: (text: string) => void },
+  people?: { load: (id: string) => Promise<PersonDetail>; say: (text: string) => void },
   /** 画像：卡片上的点选写进画像后，把新的草稿交回侧栏 */
   profile?: { apply: (next: DraftView) => void },
 ): Item[] {
@@ -177,7 +172,13 @@ export function agentItems(
 }
 
 /** 让对话里的选项卡能把答案交回这段对话 */
-export function AgentView({ thread, children }: { thread: AgentThread; children: ReactNode }) {
+export function AgentView({
+  thread,
+  children,
+}: {
+  thread: Pick<AgentThread, "round" | "busy" | "send">;
+  children: ReactNode;
+}) {
   return (
     <ChatContext.Provider
       value={{ turn: thread.round, waiting: thread.busy, send: (text) => void thread.send(text) }}

@@ -583,7 +583,13 @@ describe("画像服务：对话 → 草稿 → 本人确认 → 发布", () => {
     expect(own.profile.facts.map((f: any) => f.block).sort()).toEqual(["cover", "interests"]);
   });
 
-  it("仓库已就绪时，开场只列出已接收的材料，重传后的简历能读到正文", async () => {
+  async function selectMaterials(userId: string, material_ids: string[]) {
+    const path = "/me/profile/first-step";
+    const { draft_version } = (await (await get(userId, path)).json()) as { draft_version: number };
+    expect((await post(userId, path, { draft_version, material_ids }, "PUT")).status).toBe(200);
+  }
+
+  it("只列出本人已选材料，重传后的简历在勾选后才能读到正文", async () => {
     const t = await chat([]);
     const repo = randomUUID();
     const resume = randomUUID();
@@ -591,6 +597,8 @@ describe("画像服务：对话 → 草稿 → 本人确认 → 发布", () => {
       { userId: t.userId, kind: "file", status: "uploaded", title: "简历.pdf" },
       { userId: t.userId, id: repo, kind: "link", status: "ready", title: "RepoSpace" },
     ]);
+    expect((await t.call("profile_get_context", {})).materials).toEqual([]);
+    await selectMaterials(t.userId, [repo]);
     expect((await t.call("profile_get_context", {})).materials).toEqual([
       expect.objectContaining({ id: repo }),
     ]);
@@ -604,6 +612,7 @@ describe("画像服务：对话 → 草稿 → 本人确认 → 发布", () => {
     await db
       .insert(materialChunks)
       .values({ materialId: resume, seq: 0, text: "参与空间计算项目" });
+    await selectMaterials(t.userId, [repo, resume]);
     const { materials: items } = await t.call("profile_get_context", {});
     expect(items).toHaveLength(2);
     expect(items).toContainEqual(
@@ -624,6 +633,7 @@ describe("画像服务：对话 → 草稿 → 本人确认 → 发布", () => {
       { materialId: mine, seq: 0, text: "2023–2025 在星河互动担任主程序，负责引擎重构。" },
       { materialId: theirs, seq: 0, text: "别人的经历" },
     ]);
+    await selectMaterials(t.userId, [mine]);
     const experience = { title: "主程序" };
     const run = (ops: ProposeOp[]) => t.call("profile_propose", { ops });
     // 没带出处

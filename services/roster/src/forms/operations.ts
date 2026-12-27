@@ -8,10 +8,12 @@ import type {
 } from "@jiaoji/schema";
 import { AppError } from "@jiaoji/server";
 import { accessLog } from "../db";
+import { assertRetained } from "../service/retention";
+import type { FormManager } from "./permissions";
 import { rosterTransaction } from "../service/locking";
 import type { RosterRuntime } from "../service/runtime";
 import type { Transaction } from "../service/types";
-import { editForm, type FormActor, type FormReader } from "./access";
+import { editForm, type FormActor } from "./access";
 import { formAt, formRow, mySheet, storeSheet, submissions, writeError } from "./storage";
 import { saveDraft, submitForm } from "./submissions";
 import { registrationForms } from "./tables";
@@ -26,11 +28,12 @@ async function requireForm(tx: Transaction, actor: FormActor) {
 
 export function revise(
   runtime: RosterRuntime,
-  reader: FormReader,
+  reader: FormManager,
   input: RegistrationFormChange,
 ): Promise<RegistrationFormResult> {
   const eventId = reader.event_id;
   return rosterTransaction(runtime, eventId, async (tx) => {
+    assertRetained(reader.deadline, runtime.clock());
     const form = editForm(await formAt(tx, eventId), reader, input);
     await assertEditable(tx, eventId);
     const [saved] = await tx
@@ -45,6 +48,7 @@ export function revise(
       action: "edit_registration_form",
       createdAt: runtime.clock(),
     });
+    assertRetained(reader.deadline, runtime.clock());
     return { form };
   }).catch(writeError);
 }

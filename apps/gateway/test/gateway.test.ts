@@ -98,6 +98,9 @@ describe("网关的入口与错误处理", () => {
       UPSTREAM_EVENT: "http://event:4002/",
     });
     expect(upstreamFor("/api/events/1", upstreams)).toBe("http://event:4002");
+    expect(upstreamFor("/api/events/1/home", upstreams)).toBe("http://core:4000");
+    expect(upstreamFor("/api/events/1/home/other", upstreams)).toBe("http://event:4002");
+    expect(upstreamFor("/api/events/1/homes", upstreams)).toBe("http://event:4002");
     expect(upstreamFor("/api/invites/abc", upstreams)).toBe("http://core:4000");
     expect(upstreamFor("/api/events-export", upstreams)).toBe("http://core:4000");
     expect(upstreamFor("/api/me", upstreams)).toBe("http://core:4000");

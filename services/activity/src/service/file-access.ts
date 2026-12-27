@@ -50,24 +50,30 @@ export async function attachable(
 
 type Access = Awaited<ReturnType<typeof attachable>>;
 
+function deadlines(found: Access, deadline: string | null) {
+  const endsAt = found.endsAt ? Date.parse(found.endsAt) : Infinity;
+  const closesAt = deadline ? Date.parse(deadline) : Infinity;
+  return {
+    open: found.clock().getTime() < Math.min(endsAt, closesAt),
+    first: endsAt < closesAt ? found.endsAt : deadline,
+  };
+}
+
 export function uploadSlot(found: Access, entryId: string) {
   const slot = found.slot(entryId);
   if (!slot) throw new AppError("not_found", "项目已撤下，请刷新看板");
-  const now = found.clock().getTime();
-  const endsAt = found.endsAt ? Date.parse(found.endsAt) : Infinity;
-  const closesAt = slot.deadline ? Date.parse(slot.deadline) : Infinity;
-  if (!(now < Math.min(endsAt, closesAt)))
-    throw new AppError("conflict", "活动或项目提交已截止，请联系主办方");
+  const { open, first } = deadlines(found, slot.deadline);
+  if (!open) throw new AppError("conflict", "活动或项目提交已截止，请联系主办方");
   if (!found.row.open || !slot.writable)
     throw new AppError("forbidden", "只有本人或当前队员可上传，请确认项目和组队状态");
-  return { team_name: slot.team_name, deadline: endsAt < closesAt ? found.endsAt : slot.deadline };
+  return { team_name: slot.team_name, deadline: first };
 }
 
 export function canRemove(found: Access, entryId: string) {
   const slot = found.slot(entryId);
-  if (!slot?.removable) return false;
-  if (found.actor.role === "organizer") return true;
-  return found.row.open && (!found.endsAt || found.clock().getTime() < Date.parse(found.endsAt));
+  if (slot?.mayModerate) return true;
+  if (!slot?.writable) return false;
+  return found.row.open && deadlines(found, slot.deadline).open;
 }
 
 export async function attached(

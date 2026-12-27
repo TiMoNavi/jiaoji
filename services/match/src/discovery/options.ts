@@ -1,0 +1,21 @@
+import type { NeedEvidence } from "../evidence";
+import type { ExposureQuery, ExposureResult } from "../exposure/shared";
+import type { Journal } from "../journal";
+import type { MatchRefresh } from "../refresh";
+import type { DiscoverySources } from "./access";
+
+export interface DiscoveryOptions {
+  sources: DiscoverySources;
+  journal: Journal;
+  needs: {
+    evidence(actor: string, event: string, ids: string[]): Promise<Map<string, NeedEvidence>>;
+  };
+  claim: (input: ExposureQuery) => Promise<ExposureResult>;
+  clock: () => Date;
+  cache?: Pick<MatchRefresh, "read">;
+  loadIntent?: (
+    actor: string,
+    sessionId: string,
+    recommendationId: string,
+  ) => Promise<string | undefined>;
+}

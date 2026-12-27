@@ -51,13 +51,75 @@ function equal(left: string, right: string) {
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
-// 站内提醒只需要收件人和目标是否仍可用，不能借它取得联系渠道或执行审批。
-const noticeMethods: Partial<Record<ServiceName, readonly string[]>> = {
-  identity: ["authenticate", "cards", "isDeleting"],
-  signup: ["activeMembers", "membership"],
-  event: ["gates", "context", "notificationTarget"],
-  activity: ["notificationTarget"],
-  contact: ["notificationTarget"],
+// 服务登记只授权双方通信，具体方法按数据用途收窄。未列出的旧调用沿用原服务规则。
+type MethodRights = Partial<Record<ServiceName, Partial<Record<ServiceName, readonly string[]>>>>;
+const methodRights: MethodRights = {
+  notify: {
+    identity: ["authenticate", "cards", "isDeleting"],
+    signup: ["activeMembers", "membership", "managers"],
+    event: ["gates", "context", "notificationTarget"],
+    activity: ["notificationTarget"],
+    contact: ["notificationTarget"],
+  },
+  api: {
+    event: ["memberHome"],
+    profile: ["publishedAt", "publishedSummary", "publishedUserIds", "home", "unpublish"],
+    roster: ["reconciliation", "summary"],
+    match: ["feedbackSummary"],
+    assistant: ["matchEnabled"],
+  },
+  activity: { profile: ["publishedUserIds"] },
+  assistant: { profile: ["publishedUserIds"], activity: ["enabledKinds"] },
+  agent: {
+    match: ["sessionVisible"],
+    event: ["retentionDue", "gates"],
+    profile: ["interviewSelection"],
+  },
+  contact: { event: ["gates"], match: ["recommendationSource"] },
+  match: {
+    event: ["gates", "context", "retentionDue"],
+    profile: ["matchEvidence", "matchPage", "publishedAt", "publishedUserIds"],
+    roster: ["cleanup"],
+  },
+  profile: { file: ["savePhoto", "checkPhotos", "readPhoto"] },
+  signup: { profile: ["publishedUserIds"] },
+};
+
+type Allowed = ServiceName | readonly ServiceName[];
+const restrictedCallers: Partial<Record<ServiceName, Record<string, Allowed>>> = {
+  agent: { unbindEvent: "event" },
+  event: {
+    memberHome: "api",
+    readPoster: "share",
+    retentionDue: ["match", "agent"],
+    setPoster: "share",
+  },
+  signup: { managers: "notify" },
+  roster: { cleanup: "match", reconciliation: "api" },
+  profile: {
+    interviewSelection: "agent",
+    matchEvidence: "match",
+    matchPage: "match",
+    unpublish: "api",
+    home: "api",
+    publishedSummary: "api",
+  },
+  assistant: { matchEnabled: "api" },
+};
+
+function permitted(self: ServiceName, name: ServiceName, method?: string) {
+  const selected = methodRights[name]?.[self];
+  if (selected && (!method || !selected.includes(method))) return false;
+  const required = method && restrictedCallers[self]?.[method];
+  if (!required) return true;
+  return typeof required === "string" ? required === name : required.includes(name);
+}
+
+const requiresNamedCaller: Partial<Record<ServiceName, readonly string[]>> = {
+  roster: ["cleanup"],
+  profile: ["publishedSummary", "interviewSelection"],
+  agent: ["unbindEvent"],
+  event: ["retentionDue"],
 };
 
 /** 这个服务的业务接口或工具接口接受谁 */
@@ -66,12 +128,18 @@ export function internalGuard(
   kind: "api" | "tools",
   { token, callers }: ServiceAuth,
 ): string | Verify {
-  if (!callers) return token;
+  if (!callers) {
+    if (kind !== "api") return token;
+    const restricted = requiresNamedCaller[self];
+    if (!restricted) return token;
+    return (header, method) =>
+      (!method || !restricted.includes(method)) && equal(header, "Bearer " + token);
+  }
   const allowed: string[] = allowedCallers(self, kind);
   return (authorization, method) => {
     const [, name, secret] = /^Bearer ([a-z]+)\.(.+)$/.exec(authorization) ?? [];
     if (!name || !secret || !allowed.includes(name) || !callers[name]) return false;
-    if (name === "notify" && (!method || !noticeMethods[self]?.includes(method))) return false;
+    if (kind === "api" && !permitted(self, name as ServiceName, method)) return false;
     return equal(createHash("sha256").update(secret).digest("hex"), callers[name]);
   };
 }

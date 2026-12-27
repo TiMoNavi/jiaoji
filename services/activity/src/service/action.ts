@@ -9,6 +9,7 @@ import {
   assertBeforeEnd,
   assertOpen,
   assertRunning,
+  eventDeadline,
   publishedEvent,
   permits,
   viewer,
@@ -92,7 +93,18 @@ async function saveAction(
   });
 }
 
-async function queueNotice(tx: Transaction, eventId: string, notice: ActionNotice, now: Date) {
+async function queueUpdates(
+  tx: Transaction,
+  row: Row,
+  notice: ActionNotice | null | undefined,
+  now: Date,
+) {
+  const { eventId } = row;
+  if (row.kind === "checkin") {
+    const update = outboxMessage("activity.checkin.changed", eventId, { event_id: eventId });
+    await tx.insert(outbox).values(update);
+  }
+  if (!notice) return;
   const { recipient_id, ...target } = notice;
   const message = outboxMessage("notification.requested", eventId, {
     ...target,
@@ -103,8 +115,8 @@ async function queueNotice(tx: Transaction, eventId: string, notice: ActionNotic
   await tx.insert(outbox).values(message);
 }
 
-/** 事务外核实活动，避免在持有板块锁时等待其他服务。只有原队员本人退出
- * 已撤下的队伍可以跨过截止时间，拿到锁后再核对一次队伍和成员。 */
+/** 事务外核实活动，避免持锁等待其他服务。撤下队伍的本人退出和
+ * 管理者处置他人内容，都须在拿到锁后核对目标。 */
 async function authorizeAction(
   runtime: ActivityRuntime,
   row: Row,
@@ -126,10 +138,32 @@ async function authorizeAction(
     await publishedEvent(runtime, row.eventId);
     return { action, deadline: null, exitOnly: true };
   }
+  if (action.mayModerate && actor.role === "organizer") {
+    return { action, deadline: await eventDeadline(runtime, row.eventId), exitOnly: false };
+  }
   const deadline = action.afterEnd
     ? null
     : await assertRunning(runtime, row.eventId, actor, action.afterEnd === false);
   return { action, deadline, exitOnly: false };
+}
+
+function checkWindow(
+  row: Row,
+  scope: Awaited<ReturnType<typeof authorizeAction>>,
+  current: Awaited<ReturnType<typeof context>>,
+  input: unknown,
+  replaying: boolean,
+) {
+  const { action, deadline, exitOnly } = scope;
+  if (exitOnly) return;
+  if (
+    current.actor.role === "organizer" &&
+    action.mayModerate?.(current, input as never, replaying)
+  )
+    return;
+  assertOpen(row, current.actor, action);
+  assertBeforeEnd(deadline, current.now);
+  action.checkAvailability?.(current);
 }
 
 export async function act(
@@ -146,25 +180,24 @@ export async function act(
   const before = await find(db, eventId, id);
   const admission = members.admissions.get(userId);
   const scope = await authorizeAction(runtime, before, actor, request, admission);
-  const { action, deadline, exitOnly } = scope;
+  const { action, exitOnly } = scope;
   return change(runtime, eventId, actor, members, async (tx) => {
     const row = await find(tx, eventId, id, true);
-    if (!exitOnly) assertOpen(row, actor, action);
     const done = await previousAction(tx, id, userId, request);
+    const input = parse(action.input, request.input ?? {});
+    const snapshot = { actor, rows: await listRows(tx, eventId), members };
+    const current = await context(runtime, row, snapshot);
+    checkWindow(row, scope, current, input, done?.action === request.action);
     if (done && (!exitOnly || sameExit(done, request, admission))) return row;
     if (done) throw new AppError("conflict", "请求编号已使用，请刷新后重试");
     if (exitOnly && !action.mayExitAfterClosure?.(row.state, userId, request.input)) {
       throw new AppError("not_found", "本次退出已失效，请刷新后查看");
     }
-    const input = parse(action.input, request.input ?? {});
-    const snapshot = { actor, rows: await listRows(tx, eventId), members };
-    const current = await context(runtime, row, snapshot);
-    assertBeforeEnd(deadline, current.now);
     const state = await action.apply(current, input as never);
     await saveAction(tx, id, userId, request, input, exitOnly ? admission : undefined);
     if (state === row.state) return row;
     const notice = action.notification?.(current, state, input as never);
-    if (notice) await queueNotice(tx, row.eventId, notice, current.now);
+    await queueUpdates(tx, row, notice, current.now);
     // version 只随主办方改配置而变：成员操作不应让主办方的编辑撞版本
     await tx.update(activities).set({ state, updatedAt: clock() }).where(eq(activities.id, id));
     return { ...row, state };

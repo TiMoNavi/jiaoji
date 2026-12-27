@@ -44,12 +44,25 @@ it.each([
   "/organizer/a/checkin/b?code=MAP234",
   "/checkin?event=e&activity=a&t=scan&code=MAP234",
   "/find",
+  "/find?mode=activity",
+  "/chat?from=find",
   "/chat",
   "/me",
   "/inbox",
   "/start?edit=1",
 ])("保留主动访问的入口，签到码不当作报名邀请码 %s", (request) => {
   expect(landingFor(request)).toBe(request);
+});
+
+it("普通问答和发布回跳只认指定入口与活动编号", () => {
+  const event = "234a7cc0-9c7f-4692-b6e0-5e6f89e75a8e";
+  expect(landingFor("/find?mode=activity&code=BAD")).toBe("/find?mode=activity");
+  expect(landingFor("/find?event=" + event + "&name=demo")).toBe("/find?event=" + event);
+  expect(landingFor("/find?event=BAD")).toBe("/events");
+  expect(landingFor("/find?event=" + event + "&event=" + event)).toBe("/events");
+  expect(landingFor("/find?mode=activity&mode=people")).toBe("/find");
+  expect(landingFor("/chat?from=find&return_to=elsewhere")).toBe("/chat?from=find");
+  expect(landingFor("/chat?from=find&from=other")).toBe("/chat");
 });
 
 it("手填邀请码只决定回跳，不能换掉原邀请", () => {

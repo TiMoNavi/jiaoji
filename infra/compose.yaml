@@ -6,7 +6,7 @@
 #   pnpm infra --profile profile-lab up -d --wait    # 画像实验台（LibreChat 3081 + 预览 3082，自动带上解析）
 #   pnpm infra --profile event-lab up -d --wait      # 办活动实验台（LibreChat 3085 + API 4100）
 #   pnpm infra --profile identity-mock up -d --wait  # Logto 短信/邮件回调的模拟服务
-#   pnpm infra --profile app --profile files up -d --wait   # 整套应用（网关、core、十个服务、worker）和病毒扫描
+#   pnpm infra --profile app --profile files up -d --wait   # 整套应用（网关、core、十五个业务服务、worker）和病毒扫描
 #   pnpm infra ps / pnpm infra logs -f librechat
 #   pnpm infra:down                              # 停掉所有 profile 的容器，数据卷保留
 #
@@ -194,6 +194,7 @@ services:
       DB_PASSWORD_ONBOARDING:
       DB_PASSWORD_SIGNUP:
       DB_PASSWORD_NOTIFY:
+      DB_PASSWORD_MATCH:
       DB_PASSWORD_IDENTITY:
       DB_PASSWORD_EVENT:
       DB_PASSWORD_ACTIVITY:
@@ -361,6 +362,7 @@ services:
       API_HOST: 0.0.0.0
       S3_ENDPOINT: http://storage:8333
       S3_UPLOAD_ENDPOINT: http://localhost:${S3_PORT:-9000}
+      AUTH_PUBLIC_ORIGIN:
       # 材料服务没有解析器地址起不来，所以这里给默认值；解析要另开 --profile parser
       MATERIAL_PARSER_URL: ${APP_MATERIAL_PARSER_URL:-http://parser:4052}
       SERVICE_TOKEN: ${SERVICE_TOKEN_MATERIAL:-}
@@ -391,12 +393,16 @@ services:
     restart: on-failure
     healthcheck: { <<: *app-health, test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4005/readyz"] }
     depends_on:
+      migrate: { condition: service_completed_successfully }
       redis: { condition: service_healthy }
     environment:
       <<: *urls
       REDIS_URL: redis://redis:6379
       API_HOST: 0.0.0.0
       SERVICE_TOKEN: ${SERVICE_TOKEN_MATCH:-}
+      DATABASE_URL: ${APP_MATCH_DATABASE_URL:-postgres://jiaoji_match_app:${DB_PASSWORD_MATCH:-}@postgres:5432/${POSTGRES_DB}}
+      AUTH_PUBLIC_ORIGIN:
+      EVENT_CONSUMERS_ENABLED:
       DEEPSEEK_API_KEY:
       DEEPSEEK_BASE_URL:
       MATCH_EVENT_ID:

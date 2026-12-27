@@ -1,7 +1,6 @@
 import type { MatchRuntime } from "./runtime";
 import type { ExposureLedger } from "../pipeline";
 import { InMemoryExposure } from "../exposure";
-import { RecallIndex } from "../recall";
 import type { MatchSessions, SessionState } from "./types";
 
 export function ledgerFor(runtime: MatchRuntime, at: number): ExposureLedger {
@@ -17,17 +16,6 @@ export function ledgerFor(runtime: MatchRuntime, at: number): ExposureLedger {
   }
   ledger.startWindow(at - (at % HOUR));
   return ledger;
-}
-
-export async function indexFor(runtime: MatchRuntime, eventId: string, viewerId: string) {
-  const { indexes, now, data } = runtime;
-
-  const hit = indexes.get(`${eventId}:${viewerId}`);
-  if (hit && now() - hit.at < 60_000) return hit;
-  const cards = await data.members(eventId, viewerId);
-  const entry = { at: now(), viewer: viewerId, cards, index: new RecallIndex(cards) };
-  indexes.set(`${eventId}:${viewerId}`, entry);
-  return entry;
 }
 
 export const emptySession = (): SessionState => ({

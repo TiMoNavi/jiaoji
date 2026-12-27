@@ -1,4 +1,5 @@
 import type { Db } from "@jiaoji/db";
+import { isExportReminder } from "@jiaoji/schema";
 import { log, type EventTx } from "@jiaoji/service-kit";
 import { and, asc, eq, gte, lte, sql } from "drizzle-orm";
 import { currentPhase, now, published, type NotifySources } from "./access";
@@ -6,6 +7,11 @@ import { deliveryQueue, notifications, type Job } from "./db";
 
 async function audience(job: Job, sources: NotifySources) {
   const event_id = job.eventId;
+  if (isExportReminder(job.kind)) {
+    if (job.recipientIds !== null || job.targetId !== event_id) return [];
+    const { ids } = await sources.signups.managers({ event_id });
+    return [...new Set(ids)];
+  }
   const { ids } = await sources.signups.activeMembers({ event_id });
   const active = new Set(ids);
   if (job.recipientIds === null) return [...active];
@@ -21,7 +27,7 @@ async function audience(job: Job, sources: NotifySources) {
   return selected;
 }
 
-/** 介绍只有一名收件人。消费延迟时，对方可能已处理或撤销，不能再补发旧提醒。 */
+/** 消费延迟时重新核对，避免在介绍撤销或导出窗口结束后补发。 */
 async function stillRelevant(job: Job, sources: NotifySources, userId: string) {
   const result = await sources.notificationTarget?.({
     event_id: job.eventId,
@@ -31,6 +37,17 @@ async function stillRelevant(job: Job, sources: NotifySources, userId: string) {
     kind: job.kind,
   });
   return result?.available === true;
+}
+
+async function managerRecipients(job: Job, sources: NotifySources, ids: string[]) {
+  if (!sources.notificationTarget) throw new Error("暂时无法核对收件人权限");
+  const approved: string[] = [];
+  for (let start = 0; start < ids.length; start += 8) {
+    const batch = ids.slice(start, start + 8);
+    const results = await Promise.all(batch.map((id) => stillRelevant(job, sources, id)));
+    approved.push(...batch.filter((_, index) => results[index]));
+  }
+  return approved;
 }
 
 async function recipients(job: Job, sources: NotifySources) {
@@ -47,7 +64,7 @@ async function recipients(job: Job, sources: NotifySources) {
   );
   const selected = ids.filter((id) => eligible.has(id));
   if (introduction && selected[0] && !(await stillRelevant(job, sources, selected[0]))) return [];
-  return selected;
+  return isExportReminder(job.kind) ? managerRecipients(job, sources, selected) : selected;
 }
 
 function unchanged(job: Job) {

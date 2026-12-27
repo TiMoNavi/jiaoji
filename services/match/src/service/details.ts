@@ -5,12 +5,12 @@ import { briefOf, eventOf } from "./scope";
 import { sessionKey } from "./sessions";
 import { MatchError, runBrief } from "./results";
 import { redactForModel } from "../safety";
-import type { Owner } from "./types";
+import type { Owner, Reader } from "./types";
 
 /** 某人的详情：TA 自己写的、对读者可见的事实；有这次找人的结果时附上逐条对照 */
 export async function getPerson(
   runtime: MatchRuntime,
-  viewer: { userId: string; conversationId?: string },
+  viewer: Reader,
   id: string,
 ): Promise<PersonDetail> {
   const { data, sessions } = runtime;

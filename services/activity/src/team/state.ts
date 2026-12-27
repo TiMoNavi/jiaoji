@@ -107,13 +107,7 @@ export function leavingHidden(state: State, userId: string, teamId?: string) {
   return Boolean(team?.hidden && team.members.includes(userId));
 }
 
-export async function current(context: Context, leavingTeamId?: string) {
-  if (
-    context.actor.role !== "organizer" &&
-    ended(context) &&
-    !leavingHidden(context.state, context.actor.userId, leavingTeamId)
-  )
-    throw new AppError("conflict", "组队已经截止");
+export async function current(context: Context) {
   const present = await context.members();
   if (!present.has(context.actor.userId)) throw new AppError("not_found", "活动不存在");
   return active(context.state, present, context.admissions);

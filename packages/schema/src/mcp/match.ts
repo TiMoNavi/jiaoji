@@ -12,6 +12,7 @@
  */
 import { z } from "zod";
 import { Uuid } from "../common";
+import { EventTemplateId } from "../phase-guide";
 import { FactRole } from "../fact";
 import { ProfileData } from "../profile-data";
 import { defineTool } from "./define";
@@ -26,6 +27,7 @@ export type MatchFit = z.infer<typeof MatchFit>;
  */
 export const PersonBrief = z
   .object({
+    recommendation_id: Uuid.optional(),
     id: Uuid,
     name: z.string().min(1).max(40),
     handle: z.string().max(40).optional(),
@@ -36,7 +38,7 @@ export const PersonBrief = z
     angle: z.string().max(30).optional(),
     fit: MatchFit.optional(),
     /** 一句话：为什么值得聊 */
-    reason: z.string().max(200).optional(),
+    reason: z.string().max(300).optional(),
     /** 一条 TA 自己写的原文，逐字摘录 */
     evidence: z.string().max(200).optional(),
     /** 一句话提醒：先说长处，再说一处聊了才知道的地方 */
@@ -152,7 +154,7 @@ const AgentDetail = PersonDetail.omit({ page: true }).extend({ brief: AgentBrief
 export const MatchFindArgs = z.object({
   /** 用户此刻想找什么样的人，用用户自己的话；联系方式会被服务端遮蔽 */
   query: z.string().min(1).max(300),
-  /** 用户自己没有已发布画像时，可以带上一两句自我介绍，用来判断“和你互补、相似” */
+  /** 兼容旧请求。不能替代本人已发布的资料，也不用于推荐。 */
   about_me: z.string().max(300).optional(),
   /** 从哪些人里找。只在用户明确要求时才限定 */
   scope: z
@@ -160,7 +162,30 @@ export const MatchFindArgs = z.object({
     .default("all")
     .describe("all 全场；checked_in 只找已签到、人在现场的；no_team 只找还没有队伍的"),
 });
+const phase = {
+  template_id: EventTemplateId.optional(),
+  current_phase: z.string().optional(),
+  phase_label: z.string().optional(),
+  phase_goal: z.string().optional(),
+  phase_gap: z.boolean().optional(),
+  phase_version: z.int().nonnegative().optional(),
+};
+const event = z
+  .object({
+    title: z.string(),
+    description: z.string(),
+    starts_at: z.string().optional(),
+    ends_at: z.string().optional(),
+    audience: z.string(),
+    match_goals: z.array(z.string()),
+    ...phase,
+  })
+  .nullish();
+
 export const MatchFindOutput = z.object({
+  event,
+  empty_reason: z.string().optional(),
+  matchable_profile_count: z.int().nonnegative().optional(),
   status: z.enum(["ok", "empty", "clarify"]),
   /** status = clarify 时，需要问用户的一个具体问题 */
   question: z.string().optional(),
@@ -173,6 +198,7 @@ export const MatchFindOutput = z.object({
 });
 
 export const MatchEventInfoOutput = z.object({
+  ...phase,
   title: z.string().max(80),
   description: z.string().max(2000),
   /** 写好的北京时间，直接转述 */
@@ -192,6 +218,8 @@ export const MatchBrowseArgs = z.object({
   offset: z.int().min(0).default(0),
 });
 export const MatchBrowseOutput = z.object({
+  event,
+  meaning: z.string().optional(),
   total: z.int().nonnegative(),
   people: z.array(AgentBrief).max(12),
 });

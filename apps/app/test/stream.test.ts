@@ -83,14 +83,14 @@ it("流中止后不自动重发，恢复输入，保留手动重试的轮次", a
     .mockResolvedValueOnce(aborted)
     .mockResolvedValueOnce(responseByByte(delta("可以")));
   vi.stubGlobal("fetch", request);
-  await useAgentThread("people", "self").send("找搭档");
+  await useAgentThread("event", "self").send("找搭档");
   expect(state.current.entries.at(-1)).toMatchObject({
     kind: "error",
     text: "网络断了，稍后再发一次",
   });
   expect(state.busy).toBe(false);
   expect(request).toHaveBeenCalledTimes(1);
-  await useAgentThread("people", "self").send("找搭档");
+  await useAgentThread("event", "self").send("找搭档");
   expect(state.current.round).toBe(2);
   expect(state.current.entries.at(-1)).toMatchObject({ kind: "ai", text: "可以" });
 });

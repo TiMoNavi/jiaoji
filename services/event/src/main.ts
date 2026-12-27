@@ -29,6 +29,7 @@ import { remoteConversations } from "@jiaoji/server";
 import { createApp } from "@jiaoji/server";
 import { createDrafterFromEnv, createEventModule, DRAFT_RULE } from "./index";
 import { advanceDuePhases } from "./phases/advance";
+import { sendRetentionReminders } from "./retention";
 import { createEventApi, eraseEventContent } from "./public";
 import { createToolApi } from "@jiaoji/server";
 import { createObjectStoreFromEnv, type ObjectStore } from "@jiaoji/server";
@@ -143,6 +144,7 @@ async function main(env = process.env) {
     redisUrl: env.REDIS_URL,
   });
   onShutdown(runLoop("时段切换", () => advanceDuePhases(options.db), 5_000));
+  onShutdown(runLoop("资料导出提醒", () => sendRetentionReminders(options.db), 60_000));
   if (env.EVENT_CONSUMERS_ENABLED === "1") {
     const consumer = createEventEraser(options, new Redis(required("REDIS_URL")));
     await consumer.ensureGroup();

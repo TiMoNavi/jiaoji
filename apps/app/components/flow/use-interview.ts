@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAgentThread } from "@/lib/agent";
+import { finishHandoff } from "@/lib/assistant-return";
 import { currentEvent, goLogin, markProfileDone, useSession } from "@jiaoji/web-kit/lib/session";
 import { api, errorText } from "@jiaoji/api-client";
 import { prepareMaterials } from "@jiaoji/web-kit/lib/materials";
@@ -40,9 +41,9 @@ function useDraftThread() {
   const account = session.state === "signed-in" ? session.account : null;
   const event = session.state === "signed-in" ? currentEvent(session.events) : null;
   const draft = useProfileDraft(Boolean(account));
-  const publisher = useProfilePublisher();
+  const publisher = useProfilePublisher(account?.id, draft.view?.published_no);
   const thread = useAgentThread("profile", account?.id ?? null, {
-    onUnauthorized: () => goLogin("/chat"),
+    onUnauthorized: () => goLogin(),
     // AI 写了画像、发了卡片、切了阶段：侧栏重新读一遍草稿
     onToolFinished: (tool) => {
       if (tool.startsWith("profile.") || tool.startsWith("ui.")) void draft.refresh();
@@ -239,7 +240,7 @@ function publication({
     window.dispatchEvent(new Event("jiaoji-avatar"));
     setHasPublished(true);
     if (account) markProfileDone(account.id);
-    setShare(next);
+    if (!finishHandoff(account?.id)) setShare(next);
   };
   const publish = async () => {
     if (draft.view) {

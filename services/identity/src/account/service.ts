@@ -6,6 +6,7 @@ import { Handle, outboxMessage } from "@jiaoji/schema";
 import { and, eq, gt, inArray, isNull, or, sql } from "drizzle-orm";
 import { pinyin } from "pinyin-pro";
 import { AppError } from "@jiaoji/server";
+import { lockedAccount } from "./locking";
 
 export const day = 86_400_000;
 export type Identity = { provider: string; subject: string; unionId?: string };
@@ -107,7 +108,7 @@ async function handleTaken(tx: Transaction, handle: string, now: Date) {
 }
 
 async function activeAccountForUpdate(tx: Transaction, userId: string) {
-  const [account] = await tx.select().from(users).where(eq(users.id, userId)).for("update");
+  const account = await lockedAccount(tx, userId);
   if (!account || account.status !== "active") throw new AppError("unauthorized", "请重新登录");
   return account;
 }
@@ -238,50 +239,74 @@ function handles(db: Db, clock: () => Date) {
   };
 }
 
-function activeMatchConsent(userId: string) {
-  return and(
-    eq(consents.userId, userId),
-    eq(consents.purpose, "match"),
-    isNull(consents.revokedAt),
-  );
+/** 同一协议的授权行会重用。即使时钟回拨或多次操作发生在同一毫秒，重开也要有新的授权时间。 */
+function consentTime(
+  history: { version: string; grantedAt: Date; revokedAt: Date | null }[],
+  version: string,
+  granted: boolean,
+  now: Date,
+) {
+  let at = now.getTime();
+  for (const row of history) {
+    const reopening = granted && row.version === version;
+    at = Math.max(at, row.grantedAt.getTime() + (reopening ? 1 : 0));
+    if (row.revokedAt) at = Math.max(at, row.revokedAt.getTime());
+  }
+  return new Date(at);
 }
 
-async function grantMatch(tx: Transaction, userId: string, version: string, now: Date) {
+async function chooseMatch(
+  tx: Transaction,
+  userId: string,
+  granted: boolean,
+  version: string,
+  now: Date,
+) {
+  const match = and(eq(consents.userId, userId), eq(consents.purpose, "match"));
+  const history = await tx
+    .select({
+      version: consents.policyVersion,
+      grantedAt: consents.grantedAt,
+      revokedAt: consents.revokedAt,
+    })
+    .from(consents)
+    .where(match);
+  const active = history.filter((row) => !row.revokedAt);
+  if (granted && active.some((row) => row.version === version)) return [];
+  if (!granted && !active.length && history.length) return [];
+  const at = consentTime(history, version, granted, now);
+  if (active.length) {
+    await tx
+      .update(consents)
+      .set({ revokedAt: at })
+      .where(and(match, isNull(consents.revokedAt)));
+  }
+  if (!granted && active.length) return active.map((row) => row.version);
+  // 首次就选择关闭时，表中 granted_at 不可空。两个时间相同，整条记录从未有效。
+  const choice = { grantedAt: at, revokedAt: granted ? null : at };
   await tx
     .insert(consents)
-    .values({
-      userId,
-      purpose: "match",
-      policyVersion: version,
-      grantedAt: now,
-    })
+    .values({ userId, purpose: "match", policyVersion: version, ...choice })
     .onConflictDoUpdate({
       target: [consents.userId, consents.purpose, consents.policyVersion],
-      set: { grantedAt: now, revokedAt: null },
+      set: choice,
     });
+  return [version];
 }
 
 function matchPermissions(db: Db, versions: PolicyVersions, clock: () => Date) {
   return {
     async matchConsent(userId: string, granted: boolean, version: string) {
-      const now = clock();
       if (granted && version !== versions.match)
         throw new AppError("validation_failed", "授权版本已更新");
       return db.transaction(async (tx) => {
-        await activeAccountForUpdate(tx, userId);
-        const active = await tx
-          .select({ version: consents.policyVersion })
-          .from(consents)
-          .where(activeMatchConsent(userId));
-        if (granted && active.some((item) => item.version === version)) return;
-        if (!granted && active.length === 0) return;
-        await tx.update(consents).set({ revokedAt: now }).where(activeMatchConsent(userId));
-        if (granted) await grantMatch(tx, userId, version, now);
-        const affectedVersions = granted ? [version] : active.map((item) => item.version);
+        const account = await activeAccountForUpdate(tx, userId);
+        const affected = await chooseMatch(tx, account.id, granted, versions.match, clock());
+        if (!affected.length) return;
         await tx.insert(outbox).values(
-          affectedVersions.map((policyVersion) =>
-            outboxMessage("consent.changed", userId, {
-              user_id: userId,
+          affected.map((policyVersion) =>
+            outboxMessage("consent.changed", account.id, {
+              user_id: account.id,
               purpose: "match",
               granted,
               policy_version: policyVersion,
@@ -323,7 +348,7 @@ export function createAccountService(db: Db, versions: PolicyVersions, clock = (
     },
     async requestDeletion(userId: string) {
       await db.transaction(async (tx) => {
-        const [account] = await tx.select().from(users).where(eq(users.id, userId)).for("update");
+        const account = await lockedAccount(tx, userId);
         if (!account || account.status === "deleting") return;
         await tx.update(users).set({ status: "deleting" }).where(eq(users.id, userId));
         await tx.delete(identitySessions).where(eq(identitySessions.userId, userId));

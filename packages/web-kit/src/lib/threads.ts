@@ -2,8 +2,7 @@
 
 import { discardThread } from "@jiaoji/api-client";
 /**
- * 对话历史（侧栏“对话历史”用）。目前只存在本机：服务端有完整历史，但还没有读历史的接口，
- * 等接口有了再换成服务端的；这里的函数签名不用变。
+ * 办活动和画像的对话历史。找人助手只允许服务端复核后回看，不保留本机正文和标题。
  *
  * 存法：每段对话一份（jiaoji-agent-thread:<对话编号>），一个索引（jiaoji-agent-history:<账号>），
  * 再加每个模块“正在聊的那一段”的指针（jiaoji-agent:<模块>:<账号>，在 lib/agent.ts 里）。
@@ -47,12 +46,31 @@ function read<T>(key: string, fallback: T): T {
 }
 
 export function listThreads(scope: string): ThreadMeta[] {
-  return read<ThreadMeta[]>(indexKey(scope), []);
+  const raw = read<ThreadMeta[]>(indexKey(scope), []);
+  const history = Array.isArray(raw) ? raw : [];
+  const safe = history.filter((row) => row?.module === "event" || row?.module === "profile");
+  // 旧版未记录活动和访问范围，连用户第一句话生成的标题都可能含姓名。
+  try {
+    const key = currentKey("people", scope);
+    if (localStorage.getItem(key) !== null) localStorage.removeItem(key);
+    for (const row of history) {
+      if (
+        row?.module === "people" &&
+        typeof row.id === "string" &&
+        !safe.some((item) => item.id === row.id)
+      )
+        localStorage.removeItem(blobKey(row.id));
+    }
+    if (safe.length !== history.length) localStorage.setItem(indexKey(scope), JSON.stringify(safe));
+  } catch {
+    // 即使存储只读，旧条目也不能显示。
+  }
+  return safe;
 }
 
 /** 说完一轮之后记一笔：存这段对话的全文，并更新索引。空对话不记 */
 export function recordThread(scope: string, module: AgentModule, saved: SavedThread) {
-  if (!saved.conversationId || saved.entries.length === 0) return;
+  if (module === "people" || !saved.conversationId || saved.entries.length === 0) return;
   try {
     const first = saved.entries.find((entry) => entry.kind === "me" && entry.text)?.text?.trim();
     const meta: ThreadMeta = {
@@ -74,9 +92,14 @@ export function recordThread(scope: string, module: AgentModule, saved: SavedThr
 
 /** 把历史里的一段放回“正在聊的”，对话页会接着它聊 */
 export function openThread(scope: string, meta: ThreadMeta) {
-  const blob = localStorage.getItem(blobKey(meta.id));
-  if (!blob) return false;
-  localStorage.setItem(currentKey(meta.module, scope), blob);
+  if (
+    meta.module === "people" ||
+    !listThreads(scope).some((row) => row.id === meta.id && row.module === meta.module)
+  )
+    return false;
+  const saved = read<SavedThread | null>(blobKey(meta.id), null);
+  if (saved?.conversationId !== meta.id || !Array.isArray(saved.entries)) return false;
+  localStorage.setItem(currentKey(meta.module, scope), JSON.stringify(saved));
   window.dispatchEvent(new CustomEvent(OPEN_EVENT, { detail: { module: meta.module, scope } }));
   return true;
 }

@@ -11,13 +11,22 @@ import { events } from "../db";
 import { eq } from "drizzle-orm";
 import { saveProfile, latestProfile } from "./profile";
 import { settle } from "../phases/advance";
+import { resetReminders } from "../retention/window";
 import { endedAt } from "./presentation";
 import { AppError } from "@jiaoji/server";
 import { found, lockedRow, notFound, requireManager } from "./access";
 import { present } from "./presentation";
 import { admitPending } from "./lifecycle";
 
+function checkEnrollmentChanges(current: EventRow, edit: EventEdit) {
+  if (!current.settings.admissions_closed) return;
+  const changed = edit.join_policy !== undefined && edit.join_policy !== current.joinPolicy;
+  if (edit.registration_paused === false || changed)
+    throw new AppError("conflict", "本场活动已停止报名，不能再更改入场方式或恢复报名");
+}
+
 function eventChanges(current: EventRow, edit: EventEdit) {
+  checkEnrollmentChanges(current, edit);
   const {
     kind,
     audience,
@@ -100,6 +109,7 @@ export async function save(
     .update(events)
     .set({
       ...patch,
+      ...resetReminders(current, patch.info.ends_at),
       announcementRevision: homeAnnouncementVersion(current, patch.announcement),
       updatedAt: clock(),
     })
@@ -191,7 +201,7 @@ export async function update(
   const row = await db.transaction(async (tx) =>
     save(runtime, tx, await lockedRow(tx, eventId), edit, review),
   );
-  if (edit.join_policy === "open" && row.status === "published")
+  if (edit.join_policy === "open" && row.status === "published" && !row.settings.admissions_closed)
     await admitPending(runtime, eventId);
   return present(signups, row, userId);
 }

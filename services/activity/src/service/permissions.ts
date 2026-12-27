@@ -16,6 +16,15 @@ export function assertBeforeEnd(deadline: number | null, now: Date) {
   }
 }
 
+export async function eventDeadline(runtime: ActivityRuntime, eventId: string) {
+  const event = await publishedEvent(runtime, eventId);
+  const deadline = event.ends_at === null ? null : Date.parse(event.ends_at);
+  if (deadline !== null && !Number.isFinite(deadline)) {
+    throw new AppError("conflict", "暂时无法确认活动结束时间，请刷新后重试");
+  }
+  return deadline;
+}
+
 /** 事务外查一次结束时间。拿到板块锁后再用同一个截止时间校验执行时刻。 */
 export async function assertRunning(
   runtime: ActivityRuntime,
@@ -24,11 +33,7 @@ export async function assertRunning(
   includeManagers = false,
 ) {
   if (!includeManagers && actor.role === "organizer") return null;
-  const event = await publishedEvent(runtime, eventId);
-  const deadline = event.ends_at === null ? null : Date.parse(event.ends_at);
-  if (deadline !== null && !Number.isFinite(deadline)) {
-    throw new AppError("conflict", "暂时无法确认活动结束时间，请刷新后重试");
-  }
+  const deadline = await eventDeadline(runtime, eventId);
   assertBeforeEnd(deadline, runtime.clock());
   return deadline;
 }

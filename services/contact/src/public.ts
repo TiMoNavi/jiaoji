@@ -1,14 +1,17 @@
 /**
  * contact 对外开放的接口（13 第 4 节）。联系方式的明文只给本人，或按受众给访问者；
- * 推荐链路没有理由使用这里的任何东西。
+ * 推荐只读积压数量和本人的推荐来源，不能读取联系渠道。
  */
-import { canOpenIntroduction } from "./notifications";
 import type { CONTACT_INTERNAL, InternalApi } from "@jiaoji/schema";
 import { contactAccessLog, contactChannels, contactGrants, contactQrCodes } from "./db";
 import { type Db } from "@jiaoji/db";
 import type { ContactAudience, ContactInput, ContactKind } from "@jiaoji/schema";
 import { createSealer, type Sealer } from "./seal";
-import { and, asc, eq, or } from "drizzle-orm";
+import { and, asc, eq, gt, isNull, or, inArray } from "drizzle-orm";
+import { exchangeQueries } from "./exchange";
+import { archiveGrants, introductionCounts } from "./retention";
+import { canOpenIntroduction } from "./notifications";
+import type { Directory } from "./scope";
 
 export function createConnectionReader(db: Pick<Db, "select">) {
   return {
@@ -20,6 +23,7 @@ export function createConnectionReader(db: Pick<Db, "select">) {
         .where(
           and(
             eq(contactGrants.status, "accepted"),
+            isNull(contactGrants.revokedAt),
             or(
               and(eq(contactGrants.requesterId, a), eq(contactGrants.targetId, b)),
               and(eq(contactGrants.requesterId, b), eq(contactGrants.targetId, a)),
@@ -35,11 +39,19 @@ export function createConnectionReader(db: Pick<Db, "select">) {
 export type QrKind = "wechat" | "social";
 
 function channelReader(db: Db, sealer: Sealer) {
-  async function list(userId: string) {
+  async function list(userId: string, allowed?: ContactAudience[]) {
     const rows = await db
       .select()
       .from(contactChannels)
-      .where(eq(contactChannels.userId, userId))
+      .where(
+        and(
+          eq(contactChannels.userId, userId),
+          allowed ? inArray(contactChannels.audience, allowed) : undefined,
+          allowed
+            ? or(isNull(contactChannels.expiresAt), gt(contactChannels.expiresAt, new Date()))
+            : undefined,
+        ),
+      )
       .orderBy(asc(contactChannels.id));
     return rows.flatMap((row) =>
       row.valueCiphertext
@@ -133,20 +145,16 @@ export function createContactBook(db: Db, contactKey: string) {
     ...channelWriter(db, sealer),
     /** 访问者按受众看得到的联系方式；看到别人的会留访问记录 */
     async visibleTo(viewerId: string | null, ownerId: string, sameEvent: boolean) {
-      const all = await list(ownerId);
-      if (viewerId === ownerId)
+      if (viewerId === ownerId) {
+        const all = await list(ownerId);
         return all.map(({ kind, label, value }) => ({ kind, label, value }));
+      }
+      const allowed: ContactAudience[] = ["public"];
+      if (viewerId && sameEvent) allowed.push("event");
+      if (viewerId && (await createConnectionReader(db).connected(viewerId, ownerId)))
+        allowed.push("connected");
       const visible: { kind: ContactKind; label: string; value: string }[] = [];
-      if (!all.length) return visible;
-      const connected = viewerId
-        ? await createConnectionReader(db).connected(viewerId, ownerId)
-        : false;
-      for (const item of all) {
-        const allowed =
-          item.audience === "public" ||
-          (item.audience === "event" && sameEvent) ||
-          (item.audience === "connected" && connected);
-        if (!allowed) continue;
+      for (const item of await list(ownerId, allowed)) {
         visible.push({ kind: item.kind, label: item.label, value: item.value });
         await db
           .insert(contactAccessLog)
@@ -159,35 +167,27 @@ export function createContactBook(db: Db, contactKey: string) {
 }
 
 /** 删掉一个人的联系方式、二维码、交换授权，以及别人访问这些联系方式的记录 */
-export async function eraseContacts(db: Pick<Db, "delete">, userId: string) {
-  await db.delete(contactAccessLog).where(eq(contactAccessLog.ownerId, userId));
-  await db
-    .delete(contactGrants)
-    .where(or(eq(contactGrants.requesterId, userId), eq(contactGrants.targetId, userId)));
-  await db.delete(contactChannels).where(eq(contactChannels.userId, userId));
-  await db.delete(contactQrCodes).where(eq(contactQrCodes.userId, userId));
-}
-
-async function introductionCounts(db: Db, eventId: string) {
-  const rows = await db
-    .select({ status: contactGrants.status })
-    .from(contactGrants)
-    .where(and(eq(contactGrants.eventId, eventId), eq(contactGrants.via, "request")));
-  return {
-    sent: rows.length,
-    accepted: rows.filter((row) => row.status === "accepted").length,
-  };
+export async function eraseContacts(db: Pick<Db, "transaction">, userId: string) {
+  await db.transaction(async (tx) => {
+    await archiveGrants(tx, { userId });
+    await tx
+      .delete(contactAccessLog)
+      .where(or(eq(contactAccessLog.ownerId, userId), eq(contactAccessLog.viewerId, userId)));
+    await tx.delete(contactChannels).where(eq(contactChannels.userId, userId));
+    await tx.delete(contactQrCodes).where(eq(contactQrCodes.userId, userId));
+  });
 }
 
 /** contact 的内部接口。联系方式单独部署时，只有那个进程能解密和读这些表 */
 export function createContactApi(
   db: Db,
   contactKey: string,
-  sources?: Parameters<typeof canOpenIntroduction>[1],
+  sources?: Directory,
 ): InternalApi<typeof CONTACT_INTERNAL> {
   const book = createContactBook(db, contactKey);
   const connections = createConnectionReader(db);
   return {
+    ...exchangeQueries(db, sources),
     notificationTarget: async (input) => ({
       available: sources ? await canOpenIntroduction(db, sources, input) : false,
     }),

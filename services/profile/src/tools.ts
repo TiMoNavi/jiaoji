@@ -117,14 +117,21 @@ function draftTools({ service, guard }: ProfileToolContext) {
 function questionTool({ service, guard }: ProfileToolContext) {
   return [
     wrap(uiAsk, async (owner, raw, ctx) => {
-      await guard(owner);
+      const reader = await guard(owner);
       const input = uiAsk.input.parse(raw);
       try {
         service.validateWrites(input.questions);
       } catch (error) {
         return { ok: false, error: error instanceof Error ? error.message : String(error) };
       }
-      const card = await service.addCard(owner.userId, "ask", { questions: input.questions });
+      const review = {
+        conversationId: owner.conversationId,
+        previousMessages: (await reader.userTexts()).length,
+      };
+      const card = await service.addCard(owner.userId, "ask", {
+        questions: input.questions,
+        review,
+      });
       const directive_id = await ctx.emitUi({
         tool: "ui.ask",
         args: {
@@ -150,7 +157,7 @@ function questionTool({ service, guard }: ProfileToolContext) {
 function confirmationTool({ service, guard }: ProfileToolContext) {
   return [
     wrap(uiConfirmFacts, async (owner, raw, ctx) => {
-      await guard(owner);
+      const reader = await guard(owner);
       const input = uiConfirmFacts.input.parse(raw);
       let items;
       try {
@@ -161,10 +168,19 @@ function confirmationTool({ service, guard }: ProfileToolContext) {
       const card = await service.addCard(owner.userId, "confirm", {
         facts: input.facts,
         prompt: input.prompt,
+        review: {
+          conversationId: owner.conversationId,
+          previousMessages: (await reader.userTexts()).length,
+          revisions: Object.fromEntries(items.map((item) => [item.fact, item.revision])),
+        },
       });
       const directive_id = await ctx.emitUi({
         tool: "ui.confirm_facts",
-        args: { card_id: card.id, prompt: input.prompt, items },
+        args: {
+          card_id: card.id,
+          prompt: input.prompt,
+          items: items.map(({ revision: _revision, ...item }) => item),
+        },
       });
       return {
         directive_id,

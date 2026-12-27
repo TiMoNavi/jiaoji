@@ -1,5 +1,4 @@
-import { agentTool } from "@jiaoji/server";
-import { type AgentTool } from "@jiaoji/server";
+import { agentTool, httpGuards, uuidParam, type AgentTool } from "@jiaoji/server";
 import { MATERIAL_TOOLS, MaterialToolName } from "@jiaoji/schema";
 import type { InternalApi, MATERIAL_INTERNAL } from "@jiaoji/schema";
 
@@ -107,6 +106,7 @@ export function createMaterialRuntime(
     storage,
     parser,
     describePhoto,
+    reviewPhoto: env.MATERIAL_VISION_URL ? describePhoto : undefined,
     redactionKey,
     profileURL: env.MATERIAL_PROFILE_URL,
     githubIdentity,
@@ -178,9 +178,38 @@ function registerMaterialLinks(
   );
 }
 
+async function noReviewBody(request: Request) {
+  const reader = request.body?.getReader();
+  if (!reader) return;
+  try {
+    if (!(await reader.read()).done)
+      throw new AppError("bad_request", "审核只需要照片编号，请勿提交文件或审核结论");
+  } finally {
+    await reader.cancel();
+  }
+}
+
+function registerReview(
+  api: Parameters<ApiModule>[0],
+  service: MaterialService,
+  authenticate: MaterialAuthentication,
+  origin: string,
+) {
+  const viewer = async (request: Request) => (await authenticate(request))?.userId ?? null;
+  api.post("/materials/:id/review", async (c) => {
+    c.header("Cache-Control", "private, no-store");
+    const { writer } = httpGuards(viewer, origin || new URL(c.req.url).origin, { sameHost: true });
+    const userId = await writer(c);
+    await noReviewBody(c.req.raw);
+    const id = uuidParam(c, "id", "未找到照片").toLowerCase();
+    return c.json(await service.reviewPhoto({ userId }, id));
+  });
+}
+
 export function createMaterialModule(
   service: MaterialService,
   authenticate: MaterialAuthentication,
+  origin = "",
 ): ApiModule {
   async function owner(request: Request) {
     const account = await authenticate(request);
@@ -205,6 +234,7 @@ export function createMaterialModule(
       ),
     );
     registerMaterialLinks(api, service, owner);
+    registerReview(api, service, authenticate, origin);
     api.delete("/materials/:id", async (c) => {
       await service.withdraw(await owner(c.req.raw), validated(Uuid, c.req.param("id")));
       return c.body(null, 204);

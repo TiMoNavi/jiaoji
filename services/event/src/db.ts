@@ -57,9 +57,12 @@ export const events = eventSchema.table(
     /** 主办方的公告，显示在活动主页上 */
     announcement: text("announcement").notNull().default(""),
     announcementRevision: integer("announcement_revision").notNull().default(0),
+    /** 仅结束时刻变更才换版。0 为未提醒，1–3 是已送入发件箱的最后一个窗口。 */
+    retentionRevision: integer("retention_revision").notNull().default(1),
+    reminderStage: integer("reminder_stage").notNull().default(0),
     /** 板块设置（广场、相册开不开，谁能发帖）。只存改过的项，读的时候补默认值 */
     settings: jsonb("settings")
-      .$type<EventSettingsEdit & { poster_id?: string }>()
+      .$type<EventSettingsEdit & { poster_id?: string; admissions_closed?: boolean }>()
       .notNull()
       .default({}),
     /** 活动主页和海报上展示的内容 */
@@ -76,6 +79,7 @@ export const events = eventSchema.table(
       .on(t.createdBy, t.setupSourceId)
       .where(sql`${t.setupPending} AND ${t.setupRequest} IS NULL`),
     check("events_setup_draft", sql`NOT ${t.setupPending} OR ${t.status} = 'draft'`),
+    check("events_reminder_stage_check", sql`${t.reminderStage} BETWEEN 0 AND 3`),
     index("events_phase_due_idx")
       .on(t.nextPhaseAt)
       .where(sql`${t.nextPhaseAt} is not null`),

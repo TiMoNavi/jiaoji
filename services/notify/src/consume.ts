@@ -18,7 +18,7 @@ async function stage(tx: EventTx, sourceId: string, request: NotificationRequest
       targetId: request.target_id,
       version: request.version,
       occurredAt: new Date(request.occurred_at),
-      recipientIds: audience === "active" ? null : [...new Set(audience)],
+      recipientIds: typeof audience === "string" ? null : [...new Set(audience)],
       retryAt: at,
     })
     .onConflictDoNothing();

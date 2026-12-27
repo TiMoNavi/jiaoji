@@ -3,7 +3,7 @@
  * 这些类型是流水线各步骤之间的约定；对外的 MCP 契约在 M2 迁入 packages/schema。
  */
 import { z } from "zod";
-import type { FactRole } from "@jiaoji/schema";
+import type { EventContext, EventTemplateId, FactRole } from "@jiaoji/schema";
 
 /** 事实所属的积木。“来这场的目的”是待 00/20/22/30 落地的新积木（09 第 3.2 节） */
 export const MOTIVE_BLOCK = "purpose";
@@ -20,6 +20,64 @@ export interface MatchCard {
   userId: string;
   eventId: string;
   facts: CardFact[];
+}
+
+/** 由当前活动的服务端快照投影。内部留活动编号和时段版本，提示词只选公共文字。 */
+export interface MatchContext {
+  eventId: string;
+  template: EventTemplateId;
+  title: string;
+  description: string;
+  audience: string;
+  phase?: { id: string; label: string; goal: string };
+  phaseVersion: number;
+  phaseGap: boolean;
+}
+
+export function matchContext(event: EventContext, fallbackEventId = ""): MatchContext {
+  const profile = event.profile;
+  const phase = event.phase_gap
+    ? undefined
+    : profile.phases.find((item) => item.id === event.current_phase);
+  return {
+    eventId: event.id || fallbackEventId,
+    template: profile.template_id ?? profile.kind,
+    title: event.title,
+    description: event.description,
+    audience: profile.audience,
+    phase: phase && { id: phase.id, label: phase.label, goal: phase.goal },
+    phaseVersion: event.phase_version ?? profile.version,
+    phaseGap: event.phase_gap ?? false,
+  };
+}
+
+export function matchContextKey(context?: MatchContext) {
+  if (!context) return undefined;
+  const { eventId, template, phaseVersion, phaseGap, phase } = context;
+  return JSON.stringify([
+    eventId,
+    template,
+    phaseVersion,
+    phaseGap,
+    phase?.id,
+    phase?.label,
+    phase?.goal,
+  ]);
+}
+
+/** 各类活动先按实际时段的目标找人，只有这三个时段额外比较已核实的证据。 */
+export function phaseFocus(context?: MatchContext) {
+  if (context?.template !== "hackathon" || context.phaseGap) return undefined;
+  const phase = context.phase?.id;
+  if (phase === "team" || phase === "build" || phase === "demo") return phase;
+  return undefined;
+}
+
+export interface ModelAccess {
+  /** 线上基于实时活动传入。无时段的旧评测可以不传。 */
+  context?: MatchContext;
+  /** 调用方先取本场可用于推荐且可引用的事实。需要再次核验时按人和事实收紧。 */
+  isCitable?: (fact: CardFact, card: MatchCard) => boolean;
 }
 
 /** 证据强度：提到 / 会 / 做过 / 专家 */
@@ -119,6 +177,8 @@ export interface Verified {
 export type FitLevel = "direct" | "partial" | "weak";
 
 export interface Pick {
+  /** 只在服务内核验，防止换场或换时段后复用旧结果。 */
+  contextKey?: string;
   userId: string;
   /** 来自哪个角度（Archetype.id） */
   angle: string;

@@ -1,22 +1,39 @@
+import { guidance } from "./first-step/guide";
+import { builderDraft } from "./interview-policy";
 import type { ProfileRuntime } from "./runtime";
 import { ensureSession, loadDraft } from "./draft";
 import { checklistFor, lensFor } from "./lens";
 import { profileHeads } from "../db";
 import { and, eq } from "drizzle-orm";
 import { checklistOf, metaOf, readinessOf, type FactRow } from "../model";
-import { materialDigest } from "./materials";
+import { activeMaterialIds, materialDigest } from "./materials";
 import { PROFILE_STAGES, type DraftDigest, type Fact } from "@jiaoji/schema";
+
+function summary(row: FactRow) {
+  return {
+    id: row.id,
+    block: row.blockType,
+    text: row.text,
+    origin: metaOf(row).origin,
+    ...(row.status === "confirmed" ? {} : { needs_confirm: true }),
+  };
+}
 
 export async function context(runtime: ProfileRuntime, userId: string) {
   const { db, identity } = runtime;
 
   const session = await ensureSession(db, userId);
   const { event, lens } = await lensFor(runtime, userId, session);
-  const draft = await loadDraft(db, userId);
+  const loaded = await loadDraft(db, userId);
   const [head] = await db
     .select()
     .from(profileHeads)
     .where(and(eq(profileHeads.userId, userId), eq(profileHeads.scope, "global")));
+  const user = await identity.card(userId);
+  const materials = await materialDigest(runtime, userId, session.firstStep?.materialIds);
+  const materialIds = materials.filter((item) => item.status === "ready").map((item) => item.id);
+  const draft = builderDraft(loaded, materialIds);
+  const step = session.firstStep ? { ...session.firstStep, materialIds } : null;
   return {
     event,
     lens_kind: lens.lens,
@@ -28,19 +45,14 @@ export async function context(runtime: ProfileRuntime, userId: string) {
       contactOpened: false,
       hasPhoto: false,
     }).phase,
-    checklist: checklistFor(draft, session, lens, await identity.card(userId)),
+    checklist: checklistFor(draft, session, lens, user),
     returning_user: Boolean(head?.publishedPubNo),
     readiness: readinessOf([...draft.rows.values()], lens.lens),
-    materials: await materialDigest(runtime, userId),
+    first_step: guidance(step, draft, Boolean(head?.publishedPubNo)),
+    materials,
     stage: session.stage,
     stages: PROFILE_STAGES.map((s) => `${s.id}（${s.label}）`),
-    draft: [...draft.rows.values()].map((r) => ({
-      id: r.id,
-      block: r.blockType,
-      text: r.text,
-      origin: metaOf(r).origin,
-      ...(r.status === "confirmed" ? {} : { needs_confirm: true }),
-    })),
+    draft: [...draft.rows.values()].map(summary),
   };
 }
 
@@ -51,7 +63,9 @@ export async function digest(
 ): Promise<DraftDigest> {
   const { db } = runtime;
 
-  const draft = await loadDraft(db, userId);
+  const loaded = await loadDraft(db, userId);
+  const selected = await activeMaterialIds(runtime, userId);
+  const draft = builderDraft(loaded, selected);
   const view = (row: FactRow) => ({
     id: row.id as never,
     text: row.text,

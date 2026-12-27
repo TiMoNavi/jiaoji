@@ -1,3 +1,5 @@
+import { activeMaterialIds } from "./materials";
+import { builderDraft } from "./interview-policy";
 import type { LensConfig, ProfileStage } from "@jiaoji/schema";
 import type { Card, Draft, SessionRow, DraftTransaction } from "./types";
 import type { UserCard } from "@jiaoji/server";
@@ -110,11 +112,15 @@ export async function setStage(
     };
   }
   const prefetched = await prefetchLens(runtime, userId);
+  const active = await activeMaterialIds(runtime, userId);
   return db.transaction(async (tx) => {
     const transaction = tx as unknown as DraftTransaction;
     const session = await ensureSession(transaction, userId, true);
     const { lens } = await lensFor(runtime, userId, session, prefetched);
-    const draft = await loadDraft(transaction, userId);
+    const draft = builderDraft(
+      await loadDraft(transaction, userId),
+      session.firstStep?.materialIds.filter((id) => active.includes(id)),
+    );
     const refusal = checkReview(input, draft, session, lens, prefetched.user);
     if (refusal) return refusal;
     const from = session.stage;

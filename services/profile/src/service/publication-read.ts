@@ -1,59 +1,58 @@
-import { factRevisions, facts as factsTable, layouts, profileHeads, publications } from "../db";
+import { approvedPage } from "./photo-approval";
+import { facts as factsTable, layouts, profileHeads, publications } from "../db";
 import { toFact, type FactRow } from "../model";
 import type { ProfileRuntime } from "./runtime";
 import { ProfileData, getBlock, type Fact, type LayoutNode } from "@jiaoji/schema";
 import { ownerOf } from "./page";
-import { and, eq, inArray } from "drizzle-orm";
-import { releasedPermissions, releasedRevision } from "./published-facts";
-import { currentPublication } from "./publication-status";
+import { and, eq } from "drizzle-orm";
+import { permissionHistory, releasedPermissions, releasedRevision } from "./published-facts";
+import {
+  currentPublication,
+  publicationStatus,
+  publicationName,
+  snapshotName,
+} from "./publication-status";
 import { ensureSession } from "./draft";
 import { lensFor } from "./lens";
 import { THEME } from "./layout";
+import { projectPage, releasedData } from "./photo-view";
 
 type Publication = typeof publications.$inferSelect;
-
 type CurrentFacts = Map<string, FactRow>;
+type History = Awaited<ReturnType<typeof permissionHistory>>;
 
-async function filteredPage(
-  runtime: ProfileRuntime,
-  pageData: unknown,
+function filteredPage(
+  data: unknown,
+  owner: ProfileData["owner"],
   current: CurrentFacts,
-  userId: string,
+  history: History,
 ) {
-  const { identity } = runtime;
-
-  const page = ProfileData.parse(pageData);
+  const page = ProfileData.parse({ ...(typeof data === "object" ? data : {}), owner });
   const facts = page.facts.flatMap((fact) => {
     const row = current.get(fact.id);
     if (!row || row.status === "withdrawn" || fact.status !== "confirmed") return [];
-    return [{ ...fact, ...releasedPermissions(row, fact) }];
+    if (row.rev === fact.rev && row.status !== "confirmed") return [];
+    const value = releasedData(row.blockType, fact.data, row.data);
+    if (!value) return [];
+    return [
+      {
+        ...fact,
+        data: value as Record<string, unknown>,
+        ...releasedPermissions(row, fact, history.get(fact.id)),
+      },
+    ];
   });
-  const ids = new Set(facts.map((f) => f.id));
-  const blocks = page.layout.blocks.map((node) => ({
-    ...node,
-    factIds: node.factIds.filter((id) => ids.has(id)),
-  }));
-  return {
-    ...page,
-    owner: ownerOf(await identity.card(userId)),
-    facts,
-    layout: { ...page.layout, blocks },
-  };
+  return { ...page, facts };
 }
 
-type RevisionRow = typeof factRevisions.$inferSelect;
-
-function readLegacyItems(
-  current: CurrentFacts,
-  revisionsByFact: Record<string, number>,
-  revisions: RevisionRow[],
-) {
+function legacyItems(pub: Publication, current: CurrentFacts, history: History) {
   const items: Fact[] = [];
-  for (const [id, rev] of Object.entries(revisionsByFact)) {
+  for (const [id, rev] of Object.entries(pub.factRevs as Record<string, number>)) {
     const row = current.get(id);
     if (!row) continue;
-    const frozen = revisions.find((item) => item.factId === id && item.rev === rev);
-    const released = releasedRevision(row, rev, frozen);
+    const changes = history.get(id) ?? [];
+    const saved = changes.find((item) => item.rev === rev);
+    const released = releasedRevision(row, rev, saved, changes);
     if (!released) continue;
     const fact = toFact({ ...row, ...released, rev, status: "confirmed" });
     if (getBlock(fact.block)?.item?.safeParse(fact.data).success) items.push(fact);
@@ -61,47 +60,26 @@ function readLegacyItems(
   return items;
 }
 
-async function legacyLayout(
+async function legacyPage(
   runtime: ProfileRuntime,
-  userId: string,
-  publication: Publication,
-  revisionsByFact: Record<string, number>,
+  pub: Publication,
+  items: Fact[],
+  owner: ProfileData["owner"],
 ) {
   const { db } = runtime;
-
   const [layout] = await db
     .select()
     .from(layouts)
     .where(
       and(
-        eq(layouts.userId, userId),
+        eq(layouts.userId, pub.userId),
         eq(layouts.scope, "global"),
-        eq(layouts.rev, publication.layoutRev),
+        eq(layouts.rev, pub.layoutRev),
       ),
     );
-  const revisions = await db
-    .select()
-    .from(factRevisions)
-    .where(inArray(factRevisions.factId, Object.keys(revisionsByFact)));
-  return { layout, revisions };
-}
-
-// 兼容尚未存储页面的历史发布记录。
-async function readLegacyPage(
-  runtime: ProfileRuntime,
-  userId: string,
-  publication: Publication,
-  revisionsByFact: Record<string, number>,
-  current: CurrentFacts,
-) {
-  const { identity, db } = runtime;
-
-  const { layout, revisions } = await legacyLayout(runtime, userId, publication, revisionsByFact);
-  const items = readLegacyItems(current, revisionsByFact, revisions);
   const ids = new Set(items.map((f) => f.id));
-  const owner = ownerOf(await identity.card(userId));
-  const session = await ensureSession(db, userId);
-  const { lens } = await lensFor(runtime, userId, session);
+  const session = await ensureSession(db, pub.userId);
+  const { lens } = await lensFor(runtime, pub.userId, session);
   return ProfileData.parse({
     schemaVersion: 2,
     owner,
@@ -116,30 +94,53 @@ async function readLegacyPage(
       })),
     },
     facts: items,
-    meta: { publishedNo: publication.pubNo, updatedAt: publication.publishedAt.toISOString() },
+    meta: { publishedNo: pub.pubNo, updatedAt: pub.publishedAt.toISOString() },
   });
 }
 
-/** 已发布的版本（冻结的事实修订 + 冻结的版式），本人视图；给别人看要再过 filterProfile */
+async function release(
+  runtime: ProfileRuntime,
+  pub: Publication,
+  draftRev: number | null,
+  name: string,
+) {
+  const { db, identity } = runtime;
+  const user = await identity.card(pub.userId);
+  if (!user || user.status !== "active") return null;
+  const rows = await db.select().from(factsTable).where(eq(factsTable.userId, pub.userId));
+  const current = new Map(rows.map((row) => [row.id, row]));
+  const history = await permissionHistory(db, [pub.userId]);
+  const custom = rows.some((row) => row.blockType === "gallery" && row.role === "none");
+  const oldAvatar = !custom && user.avatarUpdatedAt && user.avatarUpdatedAt <= pub.publishedAt;
+  const owner = ownerOf(
+    { ...user, avatarUpdatedAt: oldAvatar ? user.avatarUpdatedAt : null },
+    name,
+  );
+  const page = pub.pageData
+    ? filteredPage(pub.pageData, owner, current, history)
+    : await legacyPage(runtime, pub, legacyItems(pub, current, history), owner);
+  // 核对账号和照片期间，发布可能撤回，权限也可能在新草稿版本收紧。
+  const approved = await approvedPage(runtime, pub.userId, page);
+  const status = await publicationStatus(db, pub.userId);
+  if (status?.pubNo !== pub.pubNo || status.draftRev !== draftRev) return null;
+  return projectPage(approved, { kind: "owner" });
+}
+
+/** 冻结的本人发布版。返回给具体读者时再次按读者身份裁剪。 */
 export async function published(
   runtime: ProfileRuntime,
   userId: string,
   publicOnly = false,
 ): Promise<ProfileData | null> {
-  const { db } = runtime;
-  const [row] = await db
-    .select({ publication: publications })
+  const [row] = await runtime.db
+    .select({
+      publication: publications,
+      draftRev: profileHeads.draftLayoutRev,
+      name: snapshotName,
+    })
     .from(profileHeads)
     .innerJoin(publications, currentPublication)
     .where(and(eq(profileHeads.userId, userId), eq(profileHeads.scope, "global")));
-  const publication = row?.publication;
-  if (!publication || (publicOnly && !publication.publicPage)) return null;
-  const revisionsByFact = publication.factRevs as Record<string, number>;
-  const current = new Map(
-    (await db.select().from(factsTable).where(eq(factsTable.userId, userId))).map((r) => [r.id, r]),
-  );
-  // 内容和版式冻结。撤回、收紧可见范围立即生效，放宽则需重新发布。
-  return publication.pageData
-    ? filteredPage(runtime, publication.pageData, current, userId)
-    : readLegacyPage(runtime, userId, publication, revisionsByFact, current);
+  if (!row || (publicOnly && !row.publication.publicPage)) return null;
+  return release(runtime, row.publication, row.draftRev, publicationName(row.name));
 }

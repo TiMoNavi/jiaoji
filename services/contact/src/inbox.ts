@@ -1,16 +1,21 @@
 /** 收件箱按请求方向展示名片，只为已同意的请求读取交换渠道。 */
 import type { Db } from "@jiaoji/db";
-import type { IDENTITY_INTERNAL, InternalApi } from "@jiaoji/schema";
-import { and, desc, eq } from "drizzle-orm";
+import { access, actionable, inScope, type Directory } from "./scope";
+import { and, desc, eq, gt, inArray, isNull, or, sql } from "drizzle-orm";
 import { contactAccessLog, contactChannels, contactGrants } from "./db";
+import { grantFields } from "./notifications";
 import type { Sealer } from "./seal";
 
-type IdentityCards = Pick<InternalApi<typeof IDENTITY_INTERNAL>, "cards">;
+type IdentityCards = Directory["identity"];
 type Card = Awaited<ReturnType<IdentityCards["cards"]>>["cards"][number];
-type Grant = typeof contactGrants.$inferSelect;
+type Grant = Pick<
+  typeof contactGrants.$inferSelect,
+  keyof typeof grantFields | "message" | "recommendationId"
+>;
 
-const summary = ({ id, message, status, createdAt }: Grant) => ({
+const summary = ({ id, message, status, createdAt, eventId }: Grant) => ({
   id,
+  event_id: eventId,
   message,
   status,
   createdAt,
@@ -43,6 +48,7 @@ function outgoingRows(outgoingGrants: Grant[], cards: Map<string, Card>) {
             ...summary(grant),
             targetId: grant.targetId,
             targetName: card.displayName,
+            recommendation_id: grant.recommendationId,
             targetHandle: card.handle,
             avatarUpdatedAt: card.avatarUpdatedAt,
           },
@@ -74,92 +80,128 @@ function sentRequests(outgoing: Outgoing) {
   }));
 }
 
-function acceptedRequests(rows: Incoming, outgoing: Outgoing) {
-  return [
-    ...rows
-      .filter((row) => row.status === "accepted")
-      .map((row) => ({
-        grant_id: row.id,
-        user_id: row.requesterId,
-        name: row.requesterName,
-      })),
-    ...outgoing
-      .filter((row) => row.status === "accepted")
-      .map((row) => ({
-        grant_id: row.id,
-        user_id: row.targetId,
-        name: row.targetName,
-      })),
-  ];
+/** 独立联系只需双方账号有效。这里不读取旧活动的介绍正文或推荐来源。 */
+function acceptedRequests(userId: string, grants: Grant[], cards: Map<string, Card>) {
+  if (!cards.has(userId)) return [];
+  return grants.flatMap((grant) => {
+    if (grant.status !== "accepted") return [];
+    const peer = grant.requesterId === userId ? grant.targetId : grant.requesterId;
+    const card = cards.get(peer);
+    return card ? [{ grant_id: grant.id, user_id: peer, name: card.displayName }] : [];
+  });
 }
 
-async function connectedChannels(db: Db, sealer: Sealer, userId: string, ownerId: string) {
-  const channels = await db
+type Accepted = ReturnType<typeof acceptedRequests>;
+type Channel = { kind: string; label: string; value: string };
+
+function exchangePair(userId: string) {
+  return or(
+    and(eq(contactGrants.requesterId, userId), eq(contactGrants.targetId, contactChannels.userId)),
+    and(eq(contactGrants.targetId, userId), eq(contactGrants.requesterId, contactChannels.userId)),
+  );
+}
+
+async function approvedChannels(db: Db, userId: string, grants: Accepted) {
+  if (!grants.length) return [];
+  return db
     .select({
+      grantId: contactGrants.id,
       id: contactChannels.id,
+      ownerId: contactChannels.userId,
       kind: contactChannels.kind,
       label: contactChannels.label,
       valueCiphertext: contactChannels.valueCiphertext,
     })
     .from(contactChannels)
-    .where(and(eq(contactChannels.userId, ownerId), eq(contactChannels.audience, "connected")));
-  for (const channel of channels) {
-    await db.insert(contactAccessLog).values({
+    .innerJoin(contactGrants, exchangePair(userId))
+    .where(
+      and(
+        inArray(
+          contactGrants.id,
+          grants.map((row) => row.grant_id),
+        ),
+        eq(contactGrants.status, "accepted"),
+        isNull(contactGrants.revokedAt),
+        eq(contactChannels.audience, "connected"),
+        or(isNull(contactChannels.expiresAt), gt(contactChannels.expiresAt, new Date())),
+      ),
+    );
+}
+
+async function connectedContacts(db: Db, userId: string, sealer: Sealer, accepted: Accepted) {
+  const channels = new Map<string, Channel[]>();
+  const reads = [];
+  for (const row of await approvedChannels(db, userId, accepted)) {
+    if (!row.valueCiphertext) continue;
+    const list = channels.get(row.grantId) ?? [];
+    list.push({ kind: row.kind, label: row.label ?? "", value: sealer.open(row.valueCiphertext) });
+    channels.set(row.grantId, list);
+    reads.push({
       viewerId: userId,
-      ownerId,
-      channelId: channel.id,
+      ownerId: row.ownerId,
+      channelId: row.id,
       context: "contact_grant",
     });
   }
-  return channels.flatMap((channel) =>
-    channel.valueCiphertext
-      ? [
-          {
-            kind: channel.kind,
-            label: channel.label ?? "",
-            value: sealer.open(channel.valueCiphertext),
-          },
-        ]
-      : [],
-  );
+  if (reads.length) await db.insert(contactAccessLog).values(reads);
+  return accepted.map((grant) => ({ ...grant, channels: channels.get(grant.grant_id) ?? [] }));
 }
 
-async function requests(db: Db, identity: IdentityCards, userId: string) {
-  const incomingGrants = await db
-    .select()
+async function readGrants(db: Db, directory: Directory, userId: string) {
+  const owned = or(eq(contactGrants.targetId, userId), eq(contactGrants.requesterId, userId));
+  const visible = and(
+    owned,
+    isNull(contactGrants.revokedAt),
+    inArray(contactGrants.status, ["pending", "ignored", "accepted"]),
+  );
+  const pairs = await db
+    .select({
+      id: contactGrants.id,
+      eventId: contactGrants.eventId,
+      requesterId: contactGrants.requesterId,
+      targetId: contactGrants.targetId,
+    })
     .from(contactGrants)
-    .where(eq(contactGrants.targetId, userId))
-    .orderBy(desc(contactGrants.createdAt));
-  const outgoingGrants = await db
-    .select()
+    .where(visible);
+  const scope = await access(directory, pairs);
+  const retained = inArray(contactGrants.eventId, [...scope.rosters.keys()]);
+  const grants = await db
+    .select({
+      ...grantFields,
+      message: sql<string | null>`case when ${retained} then ${contactGrants.message} end`,
+      recommendationId: sql<
+        string | null
+      >`case when ${retained} then ${contactGrants.recommendationId} end`,
+    })
     .from(contactGrants)
-    .where(eq(contactGrants.requesterId, userId))
+    .where(
+      and(
+        visible,
+        inArray(
+          contactGrants.id,
+          pairs.map(({ id }) => id),
+        ),
+      ),
+    )
     .orderBy(desc(contactGrants.createdAt));
-  const found = await identity.cards({
-    ids: [
-      ...incomingGrants.map((grant) => grant.requesterId),
-      ...outgoingGrants.map((grant) => grant.targetId),
-    ],
-  });
-  const cards = new Map(found.cards.map((card) => [card.id, card]));
-  return {
-    rows: incomingRows(incomingGrants, cards),
-    outgoing: outgoingRows(outgoingGrants, cards),
-  };
+  return { scope, grants };
 }
 
-export async function readInbox(db: Db, identity: IdentityCards, sealer: Sealer, userId: string) {
-  const { rows, outgoing } = await requests(db, identity, userId);
-  const outgoingView = sentRequests(outgoing);
-  const accepted = acceptedRequests(rows, outgoing);
-  const contacts = await Promise.all(
-    accepted.map(async (grant) => ({
-      grant_id: grant.grant_id,
-      user_id: grant.user_id,
-      name: grant.name,
-      channels: await connectedChannels(db, sealer, userId, grant.user_id),
-    })),
+export async function readInbox(db: Db, directory: Directory, sealer: Sealer, userId: string) {
+  const { scope, grants } = await readGrants(db, directory, userId);
+  const accepted = acceptedRequests(userId, grants, scope.cards);
+  const contacts = await connectedContacts(db, userId, sealer, accepted);
+  // 读渠道和记访问日志期间也可能跨过截止时刻。
+  const current = grants.filter((grant) =>
+    grant.status === "pending" ? actionable(scope, grant) : inScope(scope, grant),
   );
-  const incoming = receivedRequests(rows);
-  return { incoming, outgoing: outgoingView, contacts };
+  const incoming = incomingRows(
+    current.filter((row) => row.targetId === userId),
+    scope.cards,
+  );
+  const outgoing = outgoingRows(
+    current.filter((row) => row.requesterId === userId),
+    scope.cards,
+  );
+  return { incoming: receivedRequests(incoming), outgoing: sentRequests(outgoing), contacts };
 }

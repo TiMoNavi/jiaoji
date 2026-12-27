@@ -29,6 +29,22 @@ export const rosters = rosterSchema.table("rosters", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+/** 到期后仅保留本场匿名认领总数，不能外键关联即将清除的名单。 */
+export const rosterTotals = rosterSchema.table(
+  "roster_totals",
+  {
+    eventId: uuid("event_id").primaryKey(),
+    total: integer("total").notNull(),
+    claimed: integer("claimed").notNull(),
+  },
+  (table) => [
+    check(
+      "roster_totals_counts",
+      sql`${table.total} > 0 AND ${table.claimed} BETWEEN 0 AND ${table.total}`,
+    ),
+  ],
+);
+
 export const entries = rosterSchema.table(
   "entries",
   {
@@ -37,6 +53,8 @@ export const entries = rosterSchema.table(
     /** 再次导入时认出同一个人：学号、手机、邮箱摘要依次取第一个，都没有用姓名加单位 */
     identityKey: text("identity_key").notNull(),
     studentId: text("student_id"),
+    /** 仅管理端对账使用，不拼进个人资料或报名题预填。 */
+    className: text("class_name"),
     /** 手机号、邮箱只存摘要，和账号服务的登录身份一致 */
     phoneDigest: text("phone_digest"),
     phoneTail: text("phone_tail"),

@@ -4,18 +4,22 @@
  */
 import type {
   ActivityKind,
+  ActivityCard,
   ActivityResource,
   EventRole,
-  NotificationKind,
+  DirectNotificationKind,
   NotificationTarget,
   ReportSection,
   ReportTable,
 } from "@jiaoji/schema";
 import type { z } from "zod";
+import type { CardInput } from "./cards/snapshot";
 
 export interface ModuleContext<Config, State> {
   activityId: string;
   open: boolean;
+  /** 已连接但手动关闭的上游仍用于查询历史。 */
+  closedSources?: ReadonlySet<string>;
   /** 从报名服务取本次入场标识，旧记录可能没有。 */
   admissions: ReadonlyMap<string, string>;
   config: Config;
@@ -65,7 +69,8 @@ export interface EntryResource {
   members: string[];
 }
 
-export type ActionNotice = Pick<NotificationTarget, "kind" | "target_id" | "version"> & {
+export type ActionNotice = Pick<NotificationTarget, "target_id" | "version"> & {
+  kind: DirectNotificationKind;
   recipient_id: string;
 };
 
@@ -76,6 +81,14 @@ export interface ModuleAction<Config, State> {
   onsite?: boolean;
   /** 活动结束后默认仅管理者补录，true 留给所有获准角色，false 全部停止 */
   afterEnd?: boolean;
+  /** 核对板块截止和上游状态，重放同一请求也须通过。 */
+  checkAvailability?: (context: ModuleContext<Config, State>) => void;
+  /** 同一个动作也能由管理者处置他人内容时，按锁内最新目标复核是否例外。 */
+  mayModerate?: (
+    context: ModuleContext<Config, State>,
+    input: never,
+    replaying: boolean,
+  ) => boolean;
   /** 仅供退出已撤下内容。仍须有效活动，锁定板块后复验，仅本人可退出。 */
   mayExitAfterClosure?: (state: State, userId: string, input: unknown) => boolean;
   /** 手动关闭后默认留给获准的现场人员和管理者 */
@@ -119,6 +132,8 @@ export interface ActivityModule<Config, State> {
   actions: Record<string, ModuleAction<Config, State>>;
   /** 按访问者裁剪后能看到什么 */
   view: (context: ModuleContext<Config, State>) => unknown;
+  /** 发现页的卡片。仅由开启且已复验本人资格的板块提供。 */
+  cards?: (input: CardInput) => ActivityCard[];
   /** 给下游的内容 */
   provide?: {
     [Name in keyof Resources]?: (context: ModuleContext<Config, State>) => Promise<Resources[Name]>;
@@ -135,7 +150,7 @@ export interface ActivityModule<Config, State> {
   /** 接线验证后按新配置同步板块状态，同一次编辑最多发一轮通知 */
   onEdit?: (edit: ActivityEdit<Config, State>) => {
     state: State;
-    notification?: { kind: NotificationKind; recipients: string[] };
+    notification?: { kind: DirectNotificationKind; recipients: string[] };
   };
   /** 已经有数据、换上游会对不上时返回 true */
   linksLocked?: (state: State) => boolean;
@@ -164,7 +179,7 @@ export interface ActivityModule<Config, State> {
     present: ReadonlyMap<string, EventRole>,
   ) => {
     writable: boolean;
-    removable: boolean;
+    mayModerate: boolean;
     team_name: string | null;
     deadline: string | null;
   } | null;

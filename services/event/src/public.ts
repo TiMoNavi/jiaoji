@@ -11,12 +11,12 @@ import {
   eventPosts,
   events,
 } from "./db";
-import { and, eq, inArray, or } from "drizzle-orm";
+import { and, eq, inArray, or, sql } from "drizzle-orm";
 import { type Db } from "@jiaoji/db";
 
 /**
  * 删掉一个人在活动里留下的内容：帖子（连带其下的评论和图片）、评论、点赞、上传的图片。
- * 报名记录由 signup 服务删；他主办的活动不随账号删除（13 第 12 节，待定）。
+ * 报名记录由 signup 服务删；他主办的活动保留，停止接收所有新报名（D66）。
  */
 export async function eraseEventContent(
   db: Pick<Db, "select" | "delete" | "update">,
@@ -48,10 +48,13 @@ export async function eraseEventContent(
   await db.delete(eventChatEdits).where(eq(eventChatEdits.userId, userId));
   await db.delete(eventPostComments).where(eq(eventPostComments.authorId, userId));
   await db.delete(eventPosts).where(eq(eventPosts.authorId, userId));
-  // 创建者不在了就没有人能审批和管理，停止接收新的报名
+  // 普通暂停仍允许名单直通。内部开关只由注销写入，不随公开设置返回或复制。
   await db
     .update(events)
-    .set({ registrationPaused: true })
+    .set({
+      registrationPaused: true,
+      settings: sql`${events.settings} || '{"admissions_closed":true}'::jsonb`,
+    })
     .where(and(eq(events.createdBy, userId), eq(events.status, "published")));
 }
 
@@ -60,6 +63,7 @@ export function createEventApi(
   plaza?: Pick<ReturnType<typeof createPlazaService>, "notificationAvailable">,
 ): InternalApi<typeof EVENT_INTERNAL> {
   return {
+    retentionDue: (input) => service.retentionDue(input),
     notificationTarget: async (input) => ({
       available: plaza ? await plaza.notificationAvailable(input) : false,
     }),
@@ -70,6 +74,12 @@ export function createEventApi(
     gates: async (input) => ({ events: await service.gates(input) }),
     brief: async (input) => ({ event: await service.brief(input) }),
     invite: async ({ code }) => ({ invite: await service.invite(code) }),
+    memberHome: async ({ user_id, event_id }) => ({
+      event: await service.memberHome(user_id, event_id),
+    }),
+    readPoster: async ({ user_id, event_id }) => ({
+      poster_id: await service.readPoster(user_id, event_id),
+    }),
     poster: async ({ user_id, event_id }) => ({
       poster_id: await service.posterOf(user_id, event_id),
     }),

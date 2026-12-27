@@ -1,4 +1,5 @@
 import type { ActivityRuntime } from "./runtime";
+import { feedbackSections } from "../feedback";
 import type { ActivityList, ReportSection, ReportTable } from "@jiaoji/schema";
 import {
   assertBeforeEnd,
@@ -47,6 +48,7 @@ export async function report(runtime: ActivityRuntime, userId: string, eventId: 
     sections.push({ title, metrics });
     if (table) tables.push({ name: title, ...table });
   }
+  sections.push(...(await feedbackSections(runtime, userId, eventId)));
   return { sections, tables };
 }
 

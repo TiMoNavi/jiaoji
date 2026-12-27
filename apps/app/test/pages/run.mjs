@@ -3,6 +3,7 @@ import { chromium } from "playwright";
 import { readFile, writeFile, mkdir } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { cases } from "./actions.mjs";
+import { date } from "./fixtures.mjs";
 import { setup, origin, mockBackend, finish } from "./backend.mjs";
 import { samePicture } from "./pixels.mjs";
 import assert from "node:assert/strict";
@@ -21,6 +22,17 @@ await mkdir(folder, { recursive: true });
 assert(tests.length > 0);
 assert.equal(new Set(cases.map(([key]) => key)).size, 19);
 
+async function waitForPhrases(page, url) {
+  if (!["/find", "/chat", "/organizer/new"].includes(url)) return;
+  // 标题比建议短语先出来。等竖向入场完成，再把横向循环固定到同一帧。
+  await page.waitForFunction(() => {
+    const stream = document.querySelector(".tp-stream");
+    if (!stream?.querySelector(".tp-phrase")) return false;
+    const style = getComputedStyle(stream);
+    return style.opacity === "1" && new DOMMatrixReadOnly(style.transform).m42 === 0;
+  });
+}
+
 async function ready(page, url, phrase) {
   await page.goto(origin + url, { waitUntil: "domcontentloaded", timeout: 90000 });
   await page.waitForFunction((text) => document.body.innerText.includes(text), phrase);
@@ -38,6 +50,7 @@ async function ready(page, url, phrase) {
   await page.waitForTimeout(
     url === "/" ? 4650 : url === "/start" || url === "/register" ? 3400 : 2200,
   );
+  await waitForPhrases(page, url);
   await page.evaluate(async () => {
     await document.fonts.ready;
     for (const svg of document.querySelectorAll("svg")) {
@@ -99,6 +112,7 @@ async function inspect(browser, viewport, row) {
   const [key, url, phrase, action, hold] = row;
   const file = key + "-" + viewport.width + ".png";
   const test = await setup(browser, viewport, hold);
+  if (key === "find") test.data["/me"] = { ...test.data["/me"], profile_published_at: date };
   const { page } = test;
   try {
     const shot = await capture(browser, viewport, page, url, phrase, hold);

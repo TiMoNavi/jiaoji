@@ -1,0 +1,200 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import { ApiFailure, fetchPersonDetail } from "@jiaoji/api-client";
+import { eventPhase } from "@jiaoji/web-kit/lib/session";
+import {
+  ask,
+  inspectAssistant,
+  remember,
+  restore,
+  verifyAccess,
+  type AssistantScope,
+  type EntryCheck,
+  type Transcript,
+  type Purpose,
+} from "./assistant-session";
+
+type Ready = Extract<EntryCheck, { state: "ready" }> & { thread: Transcript; question?: string };
+type Page =
+  | Ready
+  | Exclude<EntryCheck, { state: "ready" }>
+  | { state: "checking" | "anonymous" }
+  | { state: "unavailable"; scope?: AssistantScope };
+
+const timed = (controller: AbortController) =>
+  AbortSignal.any([controller.signal, AbortSignal.timeout(15_000)]);
+
+function watch(load: () => void, hide: () => void) {
+  const refresh = () => (document.hidden ? hide() : load());
+  const back = (event: PageTransitionEvent) => {
+    if (event.persisted) refresh();
+  };
+  const storage = (event: StorageEvent) => {
+    if (!event.key || /^jiaoji-(account|assistant:|profile-done)/.test(event.key)) refresh();
+  };
+  window.addEventListener("jiaoji-account", refresh);
+  window.addEventListener("storage", storage);
+  window.addEventListener("focus", refresh);
+  window.addEventListener("pagehide", hide);
+  window.addEventListener("pageshow", back);
+  document.addEventListener("visibilitychange", refresh);
+  return () => {
+    window.removeEventListener("jiaoji-account", refresh);
+    window.removeEventListener("storage", storage);
+    window.removeEventListener("focus", refresh);
+    window.removeEventListener("pagehide", hide);
+    window.removeEventListener("pageshow", back);
+    document.removeEventListener("visibilitychange", refresh);
+  };
+}
+
+async function open(
+  purpose: Purpose,
+  controller: AbortController,
+  expected?: string,
+): Promise<Page> {
+  const check = await inspectAssistant(purpose, timed(controller), expected);
+  if (check.state !== "ready") return check;
+  try {
+    const thread = await restore(check.scope, timed(controller));
+    return { ...check, thread };
+  } catch {
+    return { state: "unavailable", scope: check.scope };
+  }
+}
+
+function useWorkspace(purpose: Purpose, expected?: string) {
+  const [page, setPage] = useState<Page>({ state: "checking" });
+  const active = useRef<AbortController | null>(null);
+  const hide = useCallback(() => {
+    active.current?.abort();
+    active.current = null;
+    setPage({ state: "checking" });
+  }, []);
+  const load = useCallback(async () => {
+    hide();
+    if (document.hidden) return;
+    const controller = new AbortController();
+    active.current = controller;
+    try {
+      const result = await open(purpose, controller, expected);
+      if (!controller.signal.aborted) setPage(result);
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      setPage({
+        state:
+          error instanceof ApiFailure && error.code === "unauthorized"
+            ? "anonymous"
+            : "unavailable",
+      });
+    }
+  }, [hide, purpose, expected]);
+  useEffect(() => {
+    void load();
+    const stop = watch(load, hide);
+    return () => {
+      active.current?.abort();
+      stop();
+    };
+  }, [hide, load]);
+  return { page, setPage, active, load };
+}
+
+type Workspace = ReturnType<typeof useWorkspace>;
+function useReview({ page, active, load }: Workspace) {
+  useEffect(() => {
+    const controller = active.current;
+    if (!controller || page.state !== "ready") return;
+    const { scope, thread, event } = page;
+    const wasEnded = eventPhase(event) === "ended";
+    const review = async () => {
+      const signal = timed(controller);
+      try {
+        if (thread.entries.length) await verifyAccess(scope, thread.conversationId, signal);
+        else {
+          const check = await inspectAssistant(scope.purpose, signal);
+          if (
+            check.state !== "ready" ||
+            check.scope.eventId !== scope.eventId ||
+            check.scope.userId !== scope.userId
+          )
+            throw new Error();
+        }
+        if (wasEnded !== (eventPhase(event) === "ended")) void load();
+      } catch {
+        if (!controller.signal.aborted) void load();
+      }
+    };
+    const timer = window.setInterval(review, 30_000);
+    return () => window.clearInterval(timer);
+  }, [active, load, page]);
+}
+
+function usePersonDetail({ page, active, setPage }: Workspace) {
+  return useCallback(
+    async (id: string) => {
+      const controller = active.current;
+      if (!controller || page.state !== "ready" || page.scope.purpose !== "people")
+        throw new ApiFailure("forbidden", "请从当前活动重新打开");
+      const { scope, thread } = page;
+      const signal = timed(controller);
+      try {
+        await verifyAccess(scope, thread.conversationId, signal);
+        const detail = await fetchPersonDetail(id, thread.conversationId, {
+          cache: "no-store",
+          signal,
+        });
+        if (detail?.brief?.id !== id) throw new ApiFailure("forbidden", "候选人已变化");
+        await verifyAccess(scope, thread.conversationId, signal);
+        return detail;
+      } catch {
+        if (!controller.signal.aborted) {
+          controller.abort();
+          setPage({ state: "unavailable", scope });
+        }
+        throw new ApiFailure("forbidden", "这位成员暂时不可见，请重新核对");
+      }
+    },
+    [page, active, setPage],
+  );
+}
+
+export function useAssistant(purpose: Purpose, expected?: string) {
+  const workspace = useWorkspace(purpose, expected);
+  const { page, setPage, active, load } = workspace;
+  useReview(workspace);
+  const loadPerson = usePersonDetail(workspace);
+  const sending = useRef<AbortController | null>(null);
+  const reset = () => {
+    if ("scope" in page && page.scope) remember(page.scope, null);
+    void load();
+  };
+  const send = async (value: string) => {
+    const controller = active.current;
+    const text = value.trim();
+    if (
+      !text ||
+      !controller ||
+      sending.current === controller ||
+      page.state !== "ready" ||
+      page.question
+    )
+      return;
+    if (eventPhase(page.event) === "ended") return;
+    sending.current = controller;
+    setPage({ ...page, question: text });
+    try {
+      const thread = await ask(page.scope, page.thread, text, controller.signal);
+      if (!controller.signal.aborted) setPage({ ...page, thread });
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      if (error instanceof ApiFailure && error.code === "unauthorized")
+        setPage({ state: "anonymous" });
+      else setPage({ state: "unavailable", scope: page.scope });
+    } finally {
+      if (sending.current === controller) sending.current = null;
+    }
+  };
+  return { page, load, reset, send, loadPerson };
+}

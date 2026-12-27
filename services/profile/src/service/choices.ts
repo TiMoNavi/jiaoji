@@ -1,6 +1,8 @@
+import { availableToBuilder } from "./interview-policy";
+import { checkTextEdit, requireProfileBlock } from "./editor-policy";
 import { OpError, type Card, type Draft, type ProposeContext, type SessionRow } from "./types";
 import { getBlock, type LensConfig, type ProposeResult } from "@jiaoji/schema";
-import type { FactRow } from "../model";
+import { metaOf, type FactRow } from "../model";
 import { meta, rowFor, touch, validateItem } from "./facts";
 import { place } from "./layout";
 import type { builderSessions } from "../db";
@@ -40,18 +42,30 @@ type ChoiceContext = {
   refs?: Map<string, string>;
 };
 
+function choiceSource({ turn }: ProposeContext) {
+  return { kind: "interview" as const, ...(turn === undefined ? {} : { turn }) };
+}
+
 function replaceChoice(
-  { now, draft, card }: ChoiceContext,
+  { now, draft, card, proposer, session }: ChoiceContext,
   current: FactRow,
   label: string,
   data: Record<string, unknown>,
   text: string,
 ) {
+  if (proposer.actor === "ai" && !availableToBuilder(current, session.firstStep?.materialIds))
+    throw new OpError("forbidden", "请本人在页面上更新此项");
+  if (proposer.actor === "ai" && metaOf(current).by === "user")
+    throw new OpError("user_locked", "本人已修改此项，不能通过选项卡代为改动。");
+  checkTextEdit(current.data);
   current.data = data;
   current.text = text.trim().slice(0, 500);
   current.status = "confirmed";
+  current.sourceKind = "interview";
   meta(current, {
     origin: "picked",
+    src: choiceSource(proposer),
+    original: undefined,
     quote: `选了：${label}`,
     card: card.id,
     by: "user",
@@ -68,6 +82,8 @@ function writeChoice(
 ) {
   const { card, draft, userId, eventId, now, lens, proposer, refs } = selection;
   const write = choiceWrite(card, options, label);
+  requireProfileBlock(write.block);
+  checkTextEdit(write.value);
   const { data } = validateItem(write.block, structuredClone(write.value), write.text);
   // 只能有一条的积木（封面、这次来）已经有了：本人点选就是要换成这一条，改写原来那条而不是报错
   const existing =
@@ -79,10 +95,7 @@ function writeChoice(
   const row = rowFor(userId, write.block, data, write.text, {
     eventId,
     origin: "picked",
-    src:
-      proposer.turn !== undefined
-        ? { kind: "interview", turn: proposer.turn }
-        : { kind: "interview" },
+    src: choiceSource(proposer),
     quote: `选了：${label}`,
     card: card.id,
     by: "user",

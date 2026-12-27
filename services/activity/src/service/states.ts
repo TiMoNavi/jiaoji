@@ -46,11 +46,13 @@ export async function context(
   const row = currentAppointments(stored, snapshot.members.admissions);
   const base = participantContext(runtime, snapshot);
   const upstream: Partial<Resources> = {};
+  const closedSources = new Set<string>();
   for (const [slot, id] of Object.entries(row.links)) {
     const source = snapshot.rows.find((other) => other.id === id);
     const name = moduleOf(row.kind).needs[slot] as keyof Resources;
     const provide = source && moduleOf(source.kind).provide?.[name];
     if (!source || !provide) continue;
+    if (!source.open) closedSources.add(slot);
     const given = await provide({
       ...base,
       activityId: source.id,
@@ -66,6 +68,7 @@ export async function context(
     activityId: row.id,
     open: row.open,
     version: row.version,
+    closedSources,
     config: row.config as never,
     state: row.state as never,
     upstream,

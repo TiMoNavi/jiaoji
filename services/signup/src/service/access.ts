@@ -53,9 +53,14 @@ export async function assertSeat(tx: Transaction, event: EventGate) {
 export const ended = (event: EventGate, now: Date) =>
   event.ends_at !== null && Date.parse(event.ends_at) <= now.getTime();
 
+export function stopped() {
+  return new AppError("conflict", "本场活动已停止报名，请联系主办方");
+}
+
 export function assertAdmission(event: EventGate, now: Date) {
   if (event.status !== "published") throw notFound();
   if (ended(event, now)) throw new AppError("gone", "活动已经结束");
+  if (event.admissions_closed) throw stopped();
 }
 
 export async function announce(

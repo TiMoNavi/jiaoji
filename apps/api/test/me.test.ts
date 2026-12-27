@@ -208,13 +208,15 @@ describe("个人主页", () => {
     const id = await person("镜湖", "jinghu-12");
     await publishProfile(db, id, true);
     await call(id, "PUT", "/me/avatar", undefined, jpeg);
+    const unavailable = async () => {
+      throw new Error("模拟画像服务中断");
+    };
     const me = createMeModule(db, async (req) => req.headers.get("X-Test-User"), origin, {
       contactKey: "test-contact-key-0123456789-0123456789",
       profiles: {
         ...createProfileApi(db),
-        publishedAt: async () => {
-          throw new Error("模拟画像服务中断");
-        },
+        publishedAt: unavailable,
+        publishedSummary: unavailable,
       },
     });
     const degraded = createApp([me.register]).app;

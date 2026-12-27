@@ -43,7 +43,10 @@ async function readCompletion(response: Response, req: ChatRequest, options: Dee
     prompt: json.usage?.prompt_tokens ?? 0,
     completion: json.usage?.completion_tokens ?? 0,
   });
-  return { content };
+  return {
+    content,
+    usage: { prompt: json.usage?.prompt_tokens, completion: json.usage?.completion_tokens },
+  };
 }
 export function createDeepseekClient(options: DeepseekOptions): ChatFn {
   const base = (options.baseUrl ?? "https://api.deepseek.com/v1").replace(/\/$/u, "");

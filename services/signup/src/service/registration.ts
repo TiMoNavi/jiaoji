@@ -1,6 +1,7 @@
 import { AppError } from "@jiaoji/server";
 import { sql } from "drizzle-orm";
-import { lockEvent } from "./access";
+import { lockEvent, stopped } from "./access";
+import { organizers } from "./membership";
 import type { SignupRuntime } from "./runtime";
 import type { Transaction } from "./types";
 
@@ -31,6 +32,21 @@ async function query(runtime: SignupRuntime, batch: Batch) {
   return eligible;
 }
 
+// 注销消息可能晚到，旧活动也可能只有普通暂停。每批新入场在核完题后、取得成员锁前核实一次创建者。
+async function requireHost(runtime: SignupRuntime, eventId: string) {
+  const unavailable = () => new AppError("unavailable", "暂时无法核实主办方状态，请稍后重试");
+  const ids = await organizers(runtime, eventId);
+  if (!ids.length) throw unavailable();
+  const cards = await runtime.cardsOf(ids).catch(() => {
+    throw unavailable();
+  });
+  for (const id of ids) {
+    const owner = cards.get(id);
+    if (owner?.status === "deleting") throw stopped();
+    if (owner?.id !== id || owner.status !== "active") throw unavailable();
+  }
+}
+
 async function release(runtime: SignupRuntime, token: string) {
   const finish = () => runtime.rosters.finishRegistration({ token });
   try {
@@ -48,13 +64,14 @@ export async function reviewed<T>(
   action: (decisions: Decisions) => Promise<T>,
 ) {
   const releases: string[] = [];
-  const start = performance.now();
+  // 性能时钟有小数，临界点先减起点会把恰满 30 秒算成不足。
+  const deadline = performance.now() + 30_000;
   const guard = () => {
-    if (performance.now() - start >= 30_000)
-      throw new AppError("conflict", "报名核对超时，请刷新重试");
+    if (performance.now() >= deadline) throw new AppError("conflict", "报名核对超时，请刷新重试");
   };
   try {
     const eligible = await query(runtime, { eventId, userIds, releases });
+    if (eligible.size) await requireHost(runtime, eventId);
     guard();
     return await action({ eligible, guard });
   } finally {

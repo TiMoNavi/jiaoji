@@ -24,6 +24,7 @@ export interface MaterialServiceOptions {
   db: Db;
   service: MaterialService;
   identityUrl: string;
+  origin?: string;
   token: string;
   callers?: CallerHashes;
   fetch?: typeof fetch;
@@ -44,7 +45,7 @@ export function createMaterialServiceApp(options: MaterialServiceOptions) {
     const userId = cookie ? (await identity.authenticate({ cookie })).user_id : null;
     return userId ? { userId } : null;
   };
-  const { app } = createApp([createMaterialModule(service, authenticate)]);
+  const { app } = createApp([createMaterialModule(service, authenticate, options.origin)]);
   const api = createMaterialApi(db, { service });
   const internal = internalHandler(
     MATERIAL_INTERNAL,
@@ -86,6 +87,7 @@ async function main(env = process.env) {
   const { db } = createDb(required("DATABASE_URL"));
   const connections = {
     identityUrl: required("IDENTITY_SERVICE_URL"),
+    origin: env.AUTH_PUBLIC_ORIGIN ? new URL(env.AUTH_PUBLIC_ORIGIN).origin : undefined,
     ...serviceAuth(env, "material"),
   };
   const runtime = createMaterialRuntime(db, env, undefined, identityClient(connections));

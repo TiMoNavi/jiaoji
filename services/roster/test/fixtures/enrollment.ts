@@ -86,9 +86,7 @@ function eventStandIn(
   return {
     beginRosterChange,
     finishRosterChange,
-    async brief() {
-      return { event };
-    },
+    brief: vi.fn<RosterDeps["events"]["brief"]>(async () => ({ event })),
   };
 }
 
@@ -147,6 +145,7 @@ export function enrollmentFixture(
   const overview = () => service.overview(host, event.id);
   return {
     ...fixture,
+    clock: dependencies.clock!,
     service,
     peer,
     enrollment,

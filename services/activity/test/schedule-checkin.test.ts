@@ -117,7 +117,11 @@ it("同一张日程分场签到互不代替，收藏不代签，报表按板块�
   expect(await scene.view(owner, east.id)).toMatchObject({ present: [{ user_id: guest }] });
   expect(await scene.view(owner, west.id)).toMatchObject({ present: [{ user_id: peer }] });
   const report = await scene.service.report(owner, scene.id);
-  expect(report.tables.map((t) => t.rows.map((r) => r[0]))).toEqual([["陆禾"], ["沈图"]]);
+  const checked = report.tables.map((table) =>
+    table.rows.filter((row) => row[3] === "已签到").map((row) => row[0]),
+  );
+  expect(checked).toEqual([["陆禾"], ["沈图"]]);
+  expect(report.tables.map((table) => table.rows.length)).toEqual([4, 4]);
 });
 
 it("有签到后不能更换环节、拆掉日程或转接同编号的另一张日程", async () => {
@@ -270,7 +274,9 @@ it("重新入场不继承上次签到，报表与下游只读当次记录，入�
   scene.admissions.set(peer, randomUUID());
   expect(await scene.view(guest, id)).toMatchObject({ source: null, checked_in_at: null });
   expect(await scene.view(owner, id)).toMatchObject({ present: [] });
-  expect((await scene.service.report(admin, scene.id)).tables[0]?.rows).toEqual([]);
+  const rows = (await scene.service.report(admin, scene.id)).tables[0]!.rows;
+  expect(rows).toHaveLength(4);
+  expect(rows.every((row) => row[3] === "未签到" && !row[1] && !row[2])).toBe(true);
   expect(await checked()).toEqual([]);
   await scene.scan(guest, id, (await scene.code(owner, id)).token);
   await scene.mark(admin, id, peer);
@@ -311,9 +317,10 @@ it("旧补签没有操作角色，仍可查到人工补签且不猜角色", asyn
   expect(await scene.view(guest, id)).toMatchObject({ source: "manual", checked_in_at: at });
   expect(await scene.view(peer, id)).toMatchObject({ source: "scan", checked_in_at: at });
   const { tables } = await scene.service.report(owner, scene.id);
-  expect(tables[0]?.rows).toHaveLength(2);
-  expect(tables[0]?.rows).toContainEqual(["陆禾", at, "补签"]);
-  expect(tables[0]?.rows).toContainEqual(["沈图", at, "扫码"]);
+  const history = tables[0]!.rows.filter((row) => row[3] === "历史签到，入场待核实");
+  expect(history).toHaveLength(2);
+  expect(history).toContainEqual(["陆禾", at, "补签", "历史签到，入场待核实"]);
+  expect(history).toContainEqual(["沈图", at, "扫码", "历史签到，入场待核实"]);
 });
 
 it("活动结束后普通成员仍可收藏和取消，不绕过手动关闭的板块", async () => {
