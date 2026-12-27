@@ -43,11 +43,16 @@ export function registerContactQrs(api: Hono, { book, signedIn, writer }: MeCont
   });
 }
 
+// 账号创建和联系渠道是两次请求。跨标签页换了登录账号时，拒绝旧页面的补存。
+const CreateContact = ContactInput.extend({ expected_user_id: Uuid.optional() });
+
 export function registerContacts(api: Hono, { book, signedIn, writer, account }: MeContext) {
   api.get("/me/contacts", async (c) => c.json(await book.list({ user_id: await signedIn(c) })));
   api.post("/me/contacts", async (c) => {
     const userId = await writer(c);
-    const input = await jsonBody(c, ContactInput);
+    const { expected_user_id, ...input } = await jsonBody(c, CreateContact);
+    if (expected_user_id && expected_user_id !== userId)
+      throw new AppError("forbidden", "登录账号已变化，请用注册时的账号重新登录");
     await account(userId);
     checkContact(input);
     const existing = (await book.list({ user_id: userId })).items;

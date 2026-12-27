@@ -84,9 +84,12 @@ async function submitRegistration(c: Context, auth: AuthRuntime) {
     if (browserForm) return c.html(registrationPage(accounts.versions, err.message), 422);
     throw err;
   };
-  if (!token || !(await store.readFlow<Registration>(token))) {
+  const registration = token ? await store.readFlow<Registration>(token) : null;
+  if (!token || !registration) {
     throw new AppError("unauthorized", "注册已过期，请重新登录");
   }
+  if (body.draft_id !== undefined && body.draft_id !== registration.draftId)
+    throw new AppError("conflict", "注册页面已变化，请刷新后核对账号再填写");
   if (displayName.length < 1 || displayName.length > 40) {
     return onboardingError(new AppError("validation_failed", "请输入 1 到 40 个字的昵称"));
   }
@@ -108,7 +111,12 @@ export function registerRegistration(routes: Hono, auth: AuthRuntime) {
     const token = getCookie(c, registrationCookie);
     const registration = token ? await store.readFlow<Registration>(token) : null;
     if (!registration) throw new AppError("unauthorized", "注册已过期，请重新登录");
-    return c.json({ policy_versions: accounts.versions, return_to: registration.returnTo });
+    c.header("Cache-Control", "no-store");
+    return c.json({
+      policy_versions: accounts.versions,
+      return_to: registration.returnTo,
+      draft_id: registration.draftId,
+    });
   });
 
   routes.get("/auth/register", async (c) => {

@@ -164,6 +164,24 @@ describe("个人主页", () => {
     });
   });
 
+  it("注册补存只写当前本人，登录切换后拒绝旧页，账号核对号不进联系方式", async () => {
+    const owner = await person("风舟", "fengzhou-20");
+    const other = await person("松墨", "songmo-20");
+    const contact = { kind: "email", value: "leaf@example.test", label: "", audience: "connected" };
+    const body = { ...contact, expected_user_id: owner };
+    expect((await call(null, "POST", "/me/contacts", body)).status).toBe(401);
+    expect((await call(other, "POST", "/me/contacts", body)).status).toBe(403);
+    for (const id of [owner, other]) {
+      expect((await (await call(id, "GET", "/me/contacts")).json()).items).toEqual([]);
+    }
+    const saved = await call(owner, "POST", "/me/contacts", body);
+    expect(saved.status).toBe(201);
+    expect(await saved.json()).toEqual({ ...contact, id: expect.any(String) });
+    const me = await (await call(owner, "GET", "/me")).json();
+    expect(JSON.stringify(me)).not.toContain(contact.value);
+    expect(me).not.toHaveProperty("expected_user_id");
+  });
+
   it("联系方式在库里是密文，只有本人能管理；格式不对会拒绝", async () => {
     const id = await person("阿丙", "abing-3");
     const made = await call(id, "POST", "/me/contacts", {
