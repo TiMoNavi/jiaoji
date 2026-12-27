@@ -4,35 +4,44 @@
  */
 import { DEFAULT_EXPOSURE } from "./exposure";
 import type { ExposureConfig, ExposureState } from "./exposure";
-import { redactForModel, screenCard } from "./safety";
+import { screenCard } from "./safety";
 import { selectPicks } from "./score";
 import type { SelectTrace } from "./score";
 import { Intent } from "./types";
-import type { Archetype, CardFact, Judgment, MatchCard, Pick } from "./types";
-import { verifyJudgment } from "./verify";
+import type {
+  Archetype,
+  CardFact,
+  Judgment,
+  MatchCard,
+  MatchContext,
+  ModelAccess,
+  Pick,
+} from "./types";
+import { allowedCard, modelText, verifyJudgment } from "./verify";
 
 export type Understood = { status: "ok"; intent: Intent } | { status: "clarify"; question: string };
 
 export interface MatchModels {
   /** 收到的 query 已遮蔽联系方式 */
-  understand(query: string): Promise<Understood>;
+  understand(query: string, context?: MatchContext): Promise<Understood>;
   /** 带上提问人自己的资料，才知道“和你互补”“和你相似”该对照什么；返回的第一个角度是直接满足需求的人 */
-  reason(intent: Intent, asker?: MatchCard): Promise<Archetype[]>;
+  reason(intent: Intent, asker?: MatchCard, context?: MatchContext): Promise<Archetype[]>;
   /** 按一个角度的判断标准评估一批候选人。batch 里的 alias 是临时编号；返回的 Judgment.candidate 必须是 alias */
   evaluate(
     intent: Intent,
     angle: Archetype,
     batch: readonly { alias: string; card: MatchCard }[],
     asker?: MatchCard,
+    context?: MatchContext,
   ): Promise<Judgment[]>;
 }
 
 export interface Recall {
-  /** 只看对方的“能给”和“证据”；不返回提问人自己（09 第 2.3 节） */
+  /** 同好查询可看兴趣，其他需求只看能给与证据，不返回提问人自己。 */
   candidates(
     intent: Intent,
     archetypes: readonly Archetype[],
-    context: { askerId: string; exclude: ReadonlySet<string> },
+    context: { askerId: string; exclude: ReadonlySet<string>; context?: MatchContext },
   ): Promise<{ card: MatchCard; archetype?: string }[]>;
 }
 
@@ -46,17 +55,15 @@ export interface ExposureLedger extends ExposureState {
   recordExposure(userIds: readonly string[], at: number): void | Promise<readonly string[]>;
 }
 
-export interface FindInput {
+export interface FindInput extends ModelAccess {
   askerId: string;
-  /** 提问人自己的匹配卡（本人可见的事实）；有它才能判断“可能想认识”和“互补” */
+  /** 提问人自己的匹配卡。只传本场允许用于推荐且允许引用的部分。 */
   asker?: MatchCard;
   query: string;
   models: MatchModels;
   recall: Recall;
   ledger: ExposureLedger;
   now: number;
-  /** 这条事实对提问人是否可见并允许引用 */
-  isCitable?: (fact: CardFact, card: MatchCard) => boolean;
   config?: ExposureConfig;
   maxCandidates?: number;
   /** 同分打散，线上传 Math.random；评测和测试不传则可复现 */
@@ -92,23 +99,30 @@ export type FindResult =
       trace: SelectTrace[];
     };
 
+function myCard(input: FindInput, intent: Intent) {
+  if (input.context && input.asker?.userId !== input.askerId) return undefined;
+  return allowedCard(input.asker, input, intent, input.query);
+}
+
 async function recallCandidates(input: FindInput, intent: Intent, archetypes: Archetype[]) {
   const exclude = new Set([...intent.exclude, input.askerId]);
   const recalled = (
-    await input.recall.candidates(intent, archetypes, { askerId: input.askerId, exclude })
-  )
-    .filter(({ card }) => !exclude.has(card.userId))
-    .slice(0, input.maxCandidates ?? 50);
-  // 带指令的事实先剔除；剔除后没有“能给”或“证据”的人不进评估
+    await input.recall.candidates(intent, archetypes, {
+      askerId: input.askerId,
+      exclude,
+      context: input.context,
+    })
+  ).filter(({ card }) => !exclude.has(card.userId));
+  // 先过滤，再截断。已撤权或跨场的资料不能挤占本次评估的位置。
   const flagged: string[] = [];
   const screened = recalled.flatMap((item) => {
     const result =
       input.screenInstructions === false ? { card: item.card, flagged: [] } : screenCard(item.card);
     if (result.flagged.length > 0) flagged.push(item.card.userId);
-    const useful = result.card.facts.some((f) => f.role === "offer" || f.role === "evidence");
-    return useful ? [{ ...item, card: result.card }] : [];
+    const card = allowedCard(result.card, input, intent, input.query);
+    return card?.facts.some((fact) => fact.role !== "style") ? [{ ...item, card }] : [];
   });
-  return { screened, flagged };
+  return { screened: screened.slice(0, input.maxCandidates ?? 50), flagged };
 }
 type Candidates = Awaited<ReturnType<typeof recallCandidates>>["screened"];
 async function evaluate(
@@ -119,7 +133,7 @@ async function evaluate(
   batchSize: number,
 ) {
   const items = screened.map((item, i) => ({ ...item, alias: `c${i + 1}` }));
-  const asker = input.asker ? screenCard(input.asker).card : undefined;
+  const asker = myCard(input, intent);
   const byAlias = new Map(items.map((item) => [item.alias, item]));
   const primary = archetypes[0]!;
   const angleOf = (item: { archetype?: string }) =>
@@ -139,6 +153,7 @@ async function evaluate(
         batch.angle,
         batch.items.map(({ alias, card }) => ({ alias, card })),
         asker,
+        input.context,
       ),
     ),
   );
@@ -166,6 +181,7 @@ function verify(input: FindInput, evaluation: Awaited<ReturnType<typeof evaluate
     v.archetype = angle.id;
     claims.total += v.claims.total;
     claims.passed += v.claims.passed;
+    if (input.context && !v.fits.some((fit) => fit.level > 0 && fit.facts.length)) continue;
     verified.push(v);
   }
   return { verified, claims, seen };
@@ -175,10 +191,13 @@ async function select(
   config: ExposureConfig,
   archetypes: Archetype[],
   verified: ReturnType<typeof verify>["verified"],
+  screened: Candidates,
 ) {
   await input.ledger.load?.(verified.map((v) => v.candidate));
   const selected = selectPicks(verified, {
     angles: archetypes,
+    context: input.context,
+    cards: new Map(screened.map(({ card }) => [card.userId, card])),
     state: input.ledger,
     ...(input.random ? { random: input.random } : {}),
     config,
@@ -196,18 +215,16 @@ async function select(
 }
 
 export async function find(input: FindInput): Promise<FindResult> {
-  const config = input.config ?? DEFAULT_EXPOSURE;
-  const batchSize = input.batchSize ?? 8;
-  const progress = input.progress ?? (() => {});
+  const { context, config = DEFAULT_EXPOSURE, batchSize = 8, progress = () => {} } = input;
 
   progress("intent");
-  const understood = await input.models.understand(redactForModel(input.query));
+  const understood = await input.models.understand(modelText(input.query, context), context);
   if (understood.status === "clarify") return understood;
   const intent = Intent.parse(understood.intent);
 
   progress("reason");
-  const askerCard = input.asker ? screenCard(input.asker).card : undefined;
-  const archetypes = withCriteria(intent, await input.models.reason(intent, askerCard));
+  const angles = await input.models.reason(intent, myCard(input, intent), context);
+  const archetypes = withCriteria(intent, angles);
 
   progress("recall");
   const { screened, flagged } = await recallCandidates(input, intent, archetypes);
@@ -215,7 +232,7 @@ export async function find(input: FindInput): Promise<FindResult> {
   const evaluation = await evaluate(input, intent, archetypes, screened, batchSize);
   progress("verify");
   const { verified, claims, seen } = verify(input, evaluation);
-  const { picks, solved, trace } = await select(input, config, archetypes, verified);
+  const { picks, solved, trace } = await select(input, config, archetypes, verified, screened);
   progress("done");
   return {
     status: picks.length > 0 ? "ok" : "empty",

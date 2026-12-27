@@ -5,16 +5,85 @@
  * 校验只管“引用是真的”，不规定哪一类事实能证明哪一类判断：需求不同，能证明它的事实也不同
  * （找队友看奖项和成果，找玩伴看兴趣）。“依据有多可信”由模型另给一项实力可信度，代码再按它计分。
  */
+import { looksLikeInstruction, redactForModel } from "./safety";
 import type {
   CardFact,
   Criterion,
   Dimension,
   Judgment,
   MatchCard,
+  MatchContext,
+  ModelAccess,
   Verified,
   VerifiedDimension,
   VerifiedFit,
 } from "./types";
+
+const ELIGIBLE_ROLES = new Set(["offer", "evidence", "interest", "style"]);
+const PROCUREMENT =
+  /采购|求购|询价|招标|购买意向|下单|买入|购入|购置|采买|供应商|(?:想|要|准备|计划|打算|考虑|希望|拟)买|purchase intent|procurement/iu;
+
+/** 论坛里的采购线索不转述。外部文本在拼提示词前遮住联系方式，数据和标记分开。 */
+export function modelText(text: string, context?: MatchContext): string {
+  if (context?.template === "forum" && PROCUREMENT.test(text)) return "";
+  return redactForModel(text);
+}
+
+export function escapedText(text: string, context?: MatchContext): string {
+  return modelText(text, context)
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;");
+}
+
+const SKILL_REQUEST =
+  /教练|老师|指导|求教|教学|教我|培训|带我入门|借用|器材|代练|带练|教人|陪练|授课/u;
+
+export function wantsCompanion(intent: { goal: string; helpKind: string }) {
+  const request = `${intent.goal} ${intent.helpKind}`;
+  return (
+    /同好|玩伴|搭子|一起玩|一起练|球友|跑友|摄影伙伴|共同兴趣/u.test(request) &&
+    !SKILL_REQUEST.test(request)
+  );
+}
+
+/** 仅处理上游已授权的事实。拒绝需要、联系方式和带指令的内容，不能靠角色补授权。 */
+export function modelFact(fact: CardFact, context?: MatchContext): CardFact | undefined {
+  const { id, role, block } = fact;
+  if (!ELIGIBLE_ROLES.has(role) || !/^[\p{L}\d_-]+$/u.test(block)) return undefined;
+  if (/contact|seeking|^needs?$|联系方式|我需要/iu.test(block)) return undefined;
+  if (
+    modelText(block, context) !== block ||
+    looksLikeInstruction(block) ||
+    looksLikeInstruction(fact.text)
+  )
+    return undefined;
+  const text = modelText(fact.text, context).trim();
+  if (!text || !text.replace(/\[(?:手机号|身份证号|邮箱|微信号)\]/gu, "").trim()) return undefined;
+  return { id, role, block, text };
+}
+
+export function allowedCard(
+  card: MatchCard | undefined,
+  access: ModelAccess,
+  intent?: { goal: string; helpKind: string },
+  question = "",
+) {
+  if (
+    !card ||
+    (access.context && (!access.context.eventId || card.eventId !== access.context.eventId))
+  )
+    return undefined;
+  const allowInterest = !SKILL_REQUEST.test(question) && (!intent || wantsCompanion(intent));
+  const facts: CardFact[] = [];
+  for (const fact of card.facts) {
+    if (fact.role === "interest" && !allowInterest) continue;
+    if (access.isCitable && !access.isCitable(fact, card)) continue;
+    const allowed = modelFact(fact, access.context);
+    if (allowed) facts.push(allowed);
+  }
+  return facts.length ? { userId: card.userId, eventId: card.eventId, facts } : undefined;
+}
 
 export interface VerifyOptions {
   /** 这条事实对提问人是否可见并允许引用；默认认为匹配卡中的事实都可以 */
@@ -38,6 +107,7 @@ function verifyQuote(
   const quote = dimension.quote.trim();
   const quoted =
     quote.length >= 4 &&
+    normalizeQuote(quote).length >= 2 &&
     valid.some((id) => normalizeQuote(byId.get(id)!.text).includes(normalizeQuote(quote)));
   if (dimension.level >= 2 && !quoted) {
     return [
@@ -123,4 +193,48 @@ export function verifyJudgment(
   };
   if (judgment.archetype) result.archetype = judgment.archetype;
   return result;
+}
+
+/** 每次调用单独编号，避免向模型披露项目或事实的持久编号。只接受本次、本人对应的临时引用。 */
+export class PromptFacts {
+  private readonly refs = new Map<string, { owner: string; id: string }>();
+
+  encode(owner: string, facts: readonly CardFact[]) {
+    return facts.map((fact) => {
+      const id = `r${this.refs.size + 1}`;
+      this.refs.set(id, { owner, id: fact.id });
+      return { ...fact, id };
+    });
+  }
+
+  original(owner: string, id: string) {
+    const ref = this.refs.get(id);
+    return ref?.owner === owner ? ref.id : undefined;
+  }
+
+  private resolve(owner: string, ids: string[]) {
+    return ids.flatMap((id) => this.original(owner, id) ?? []);
+  }
+
+  judgment(item: Judgment) {
+    const restore = <T extends Dimension>(dimension: T) => ({
+      ...dimension,
+      facts: this.resolve(item.candidate, dimension.facts),
+      askerFacts: this.resolve("asker", dimension.askerFacts),
+    });
+    return {
+      ...item,
+      fits: item.fits.map(restore),
+      credibility: restore(item.credibility),
+    };
+  }
+
+  presentation(raw: Record<string, unknown>) {
+    if (!Array.isArray(raw.evidence)) return raw;
+    const evidence = raw.evidence.map((item: Record<string, unknown>) => ({
+      fact: this.original("ta", String(item?.fact ?? item?.factId ?? "")),
+      quote: item?.quote,
+    }));
+    return { ...raw, evidence };
+  }
 }
