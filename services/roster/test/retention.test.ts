@@ -126,6 +126,7 @@ it("对账只有已认领的班级和交过答卷的当次入场编号，无电�
   expect(result).toEqual({
     classes: [{ admission_id: admission, class_name: "体验一班" }],
     submitted: [admission],
+    form_enabled: true,
   });
   expect(ROSTER_INTERNAL.reconciliation.output.parse(result)).toEqual(result);
   expect(roster).toHaveBeenCalledWith({ event_id: event.id });
@@ -134,7 +135,7 @@ it("对账只有已认领的班级和交过答卷的当次入场编号，无电�
     true,
   );
   members.shift();
-  expect(await report()).toEqual({ classes: [], submitted: [] });
+  expect(await report()).toEqual({ classes: [], submitted: [], form_enabled: true });
   members.push({ id: visitor, role: "member", admission_id: randomUUID() });
   expect((await report()).classes[0]?.admission_id).toBe(members.at(-1)!.admission_id);
 });
@@ -143,10 +144,10 @@ it("不能从历史 role 猜班级，无当次入场依据不补齐，撤销授�
   const { api, signups, report, event, request, roster, service, importRows } = scenario();
   await importRows();
   await service.claim(visitor, claimEmail);
-  expect(await report()).toEqual({ classes: [], submitted: [] });
+  expect(await report()).toEqual({ classes: [], submitted: [], form_enabled: false });
   await withSheets(event.id);
   roster.mockResolvedValueOnce({ members: [{ id: visitor, role: "member" }] });
-  expect(await report()).toEqual({ classes: [], submitted: [] });
+  expect(await report()).toEqual({ classes: [], submitted: [], form_enabled: true });
   await expect(api.reconciliation({ ...request, user_id: visitor })).rejects.toMatchObject({
     code: "forbidden",
   });
@@ -338,4 +339,12 @@ it("活动时间暂时不可查时，不清理、不泄露旧内容，恢复后�
   brief.mockRestore();
   expect(await api.cleanup(cleanup)).toEqual({ cleaned: true });
   expect(await api.summary({ event_id: event.id })).toEqual({ total: 0, claimed: 0 });
+});
+
+it("题目停用后仍能核对曾经提交的事实，不再给其他人标未提交", async () => {
+  const { report, event, admission } = await sample();
+  await db
+    .insert(registrationForms)
+    .values({ eventId: event.id, version: 3, enabled: false, questions: form.questions });
+  expect(await report()).toMatchObject({ form_enabled: false, submitted: [admission] });
 });

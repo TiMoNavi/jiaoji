@@ -3,6 +3,7 @@ import type { InternalApi, ROSTER_INTERNAL, SIGNUP_INTERNAL } from "@jiaoji/sche
 import { AppError } from "@jiaoji/server";
 import { and, eq, isNotNull } from "drizzle-orm";
 import { entries, registrationAnswers } from "../db";
+import { formAt } from "../forms/storage";
 import { manager, record, requireManager } from "./access";
 import { validClassName } from "./class-name";
 import { rosterTransaction } from "./locking";
@@ -86,8 +87,10 @@ export async function reconciliation(
     assertRetained(deadline, clock());
     const classes = await classLabels(tx, eventId, admissions);
     const submitted = await submittedAdmissions(tx, eventId, admissions);
+    const form = await formAt(tx, eventId);
+    const enabled = Boolean(form?.enabled && form.questions.some((question) => question.active));
     await record(tx, eventId, userId, "export_reconciliation", clock());
     assertRetained(deadline, clock());
-    return { classes, submitted };
+    return { classes, submitted, form_enabled: enabled };
   });
 }
