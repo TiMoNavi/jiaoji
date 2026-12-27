@@ -16,10 +16,10 @@ export async function feedback(
   const state = await sessions.get(sessionKey(owner));
   const run = state.runs.find((r) => r.id === args.run_id);
   if (!run) throw new MatchError("找不到这次找人的记录");
-  const targets = args.ids && args.ids.length > 0 ? args.ids : run.people.map((p) => p.id);
+  const targets = args.ids?.length ? [...new Set(args.ids)] : run.people.map((p) => p.id);
   if (targets.some((id) => !run.people.some((person) => person.id === id)))
     throw new MatchError("只能反馈本次推荐的人");
-  await runtime.options.delivery?.react(targets, args.kind);
+  await runtime.options.delivery?.react(run, targets, args.kind);
   const add = (list: string[]) => [...new Set([...list, ...targets])];
   if (args.kind === "known") state.known = add(state.known);
   else if (args.kind === "interested") state.interested = add(state.interested);
