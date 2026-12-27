@@ -111,6 +111,15 @@ async function react(scope: Dialogue, run: RunRecord, ids: string[], kind: strin
   });
 }
 
+/** 先保留双向、单向、同好的优先级。同级沿用本轮证据排序，不能退回名单顺序。 */
+function withPriority(batch: Batch, briefs: PersonBrief[]) {
+  const approved = new Map(batch.ranked.map((row) => [row.userId, row]));
+  const byId = new Map(briefs.map((brief) => [brief.id, brief]));
+  if (byId.size !== briefs.length) expired();
+  const selected = briefs.map(({ id }) => approved.get(id) ?? expired());
+  return { byId, selected: selected.sort((left, right) => right.priority - left.priority) };
+}
+
 export function delivery(scope: Dialogue): DialogueDelivery {
   let batch: Batch | undefined;
   return {
@@ -124,8 +133,7 @@ export function delivery(scope: Dialogue): DialogueDelivery {
     },
     async confirm(briefs, query) {
       if (!batch || batch.search.intent !== redactForModel(query)) expired();
-      const byId = new Map(briefs.map((brief) => [brief.id, brief]));
-      const selected = batch.ranked.filter((item) => byId.has(item.userId));
+      const { byId, selected } = withPriority(batch, briefs);
       return descriptions(scope, batch, selected, byId);
     },
     browse: (cards, input) => browse(scope, cards, input),

@@ -34,6 +34,10 @@ const negative =
 const action =
   /[\p{Script=Han}]{1,4}过|曾任|已完成|已上线|曾负责|负责.{2,}|独立.{2,}|(?:制作|实现|研发|搭建|主持|设计|完成|维护|组织|策划|编写|修复|开发)了|已发布|已发表|有.{2,15}(?:案例|经验|样片|作品)|^(?:我|本人)?(?:会|能|可以|擅长|提供|愿意).{2,}/u;
 
+// 只认开头明确的本人署名。“看过这部作品”或“认识作者”不属于作品经历。
+const authorship =
+  /^(?:我是|本人是|作为)?(?:本场|本次)?(?:作品|项目)?《[^《》\n]{1,60}》的?(?:联合|共同)?作者(?:$|[，,、])/u;
+
 /** 事实角色、行为和履约条件分别核验，词面接近不能绕过这些条件。 */
 export function supports(
   need: string,
@@ -52,7 +56,7 @@ export function supports(
   if (offer && resource && offer !== resource) return false;
   const requires = resource && supplies[resource];
   if (requires) return requires.test(quote);
-  return action.test(quote);
+  return action.test(quote) || authorship.test(quote);
 }
 
 const clockTimes = /上午|下午|中午|晚上|凌晨|早上|早晨|晚间|夜间|午后|清晨|傍晚/gu;
