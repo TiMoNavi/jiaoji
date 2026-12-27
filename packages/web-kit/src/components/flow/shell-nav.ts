@@ -15,7 +15,7 @@ import {
   Mail01Icon,
 } from "@hugeicons/core-free-icons";
 import type { EventSummary, MyEvents } from "@jiaoji/schema";
-import { eventPhase, isLive, logout } from "../../lib/session";
+import { eventPhase, isLive, useLogout } from "../../lib/session";
 import {
   HISTORY_EVENT,
   MODULE_PATH,
@@ -207,7 +207,11 @@ function activePage(current: ShellPage, path: string, { past, listed, openId }: 
   return hit?.label ?? ALL_EVENTS;
 }
 
-function userMenu(router: Router, go: ReturnType<typeof navigate>) {
+function userMenu(
+  router: Router,
+  go: ReturnType<typeof navigate>,
+  signOut: ReturnType<typeof useLogout>,
+) {
   return [
     { label: "个人主页", icon: UserIcon, onSelect: () => go("个人主页") },
     { label: "全部活动", icon: Calendar03Icon, onSelect: () => go(ALL_EVENTS) },
@@ -217,7 +221,12 @@ function userMenu(router: Router, go: ReturnType<typeof navigate>) {
       onSelect: () => navigateTo(router, "/start?edit=1"),
     },
     { label: "官网首页", icon: Home01Icon, onSelect: () => go("回首页") },
-    { label: "退出登录", icon: Logout01Icon, onSelect: () => void logout() },
+    {
+      label: signOut.pending ? "正在退出…" : "退出登录",
+      icon: Logout01Icon,
+      disabled: signOut.pending,
+      onSelect: signOut.leave,
+    },
   ];
 }
 
@@ -301,9 +310,10 @@ export function useNavigation({ router, events, event, scope, current, path }: S
         ? "/find?event=" + encodeURIComponent(selected)
         : "/events";
   const go = navigate(destinations, findPath);
+  const signOut = useLogout();
   return {
     go,
-    menu: userMenu(router, go),
+    menu: userMenu(router, go, signOut),
     groups: navGroups(event, destinations),
     listed,
     activeLabel: activePage(current, path, destinations),

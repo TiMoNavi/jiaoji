@@ -160,10 +160,7 @@ export function landingFor(requested?: string | null, enteredCode?: string): str
   return explicitPage(url);
 }
 
-export async function logout() {
-  await api("/auth/logout", "POST").catch(() => null);
-  window.location.assign("/");
-}
+export { logout, useLogout } from "./logout";
 
 /** 去登录，回来时落到 returnTo（默认当前页） */
 export function goLogin(returnTo?: string) {

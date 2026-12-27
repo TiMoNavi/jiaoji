@@ -1,5 +1,5 @@
 import type { MyHome } from "@jiaoji/schema";
-import { logout } from "@jiaoji/web-kit/lib/session";
+import { useLogout } from "@jiaoji/web-kit/lib/session";
 import { Button } from "@jiaoji/web-kit/components/aui/button-clean";
 import { Face } from "@jiaoji/web-kit/components/flow/shell";
 
@@ -94,6 +94,7 @@ function LoginDetails({ home }: Pick<AccountProps, "home">) {
 }
 
 export function AccountTab(props: AccountProps) {
+  const { pending, leave } = useLogout();
   return (
     <section className="mp-page">
       <header className="mp-head">
@@ -122,8 +123,8 @@ export function AccountTab(props: AccountProps) {
             <b>退出登录</b>
             <small>退出后需要重新登录才能看到你的活动和画像</small>
           </span>
-          <Button size="sm" variant="destructive" onClick={() => void logout()}>
-            退出登录
+          <Button size="sm" variant="destructive" disabled={pending} onClick={leave}>
+            {pending ? "正在退出…" : "退出登录"}
           </Button>
         </div>
       </section>
