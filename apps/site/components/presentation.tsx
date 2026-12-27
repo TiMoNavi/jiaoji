@@ -4,6 +4,7 @@ import {
   Children,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type PointerEvent,
@@ -26,6 +27,13 @@ function useSceneState() {
   const finish = useRef(0);
   const lockedUntil = useRef(0);
   const lightFrame = useRef(0);
+  const pendingFocus = useRef<number | null>(null);
+  // 等目标章节真正解除 inert。动画帧可能早于 React 提交，浏览器会忽略当时的 focus。
+  useLayoutEffect(() => {
+    if (pendingFocus.current !== active) return;
+    pendingFocus.current = null;
+    panels.current[active]?.focus({ preventScroll: true });
+  }, [active]);
   return {
     active,
     setActive,
@@ -35,6 +43,7 @@ function useSceneState() {
     setDirection,
     paused,
     activeRef,
+    pendingFocus,
     panels,
     shell,
     stage,
@@ -47,6 +56,7 @@ type SceneState = ReturnType<typeof useSceneState>;
 
 function useGoTo({
   activeRef,
+  pendingFocus,
   panels,
   finish,
   setDirection,
@@ -56,10 +66,11 @@ function useGoTo({
   paused,
 }: SceneState) {
   return useCallback(
-    (next: number, updateUrl = true, align: "start" | "end" = "start") => {
+    (next: number, updateUrl = true, align: "start" | "end" = "start", focus = false) => {
       if (next < 0 || next >= scenes.length || next === activeRef.current) return;
       const previous = activeRef.current;
-      const restoreFocus = panels.current[previous]?.contains(document.activeElement);
+      pendingFocus.current =
+        focus || panels.current[previous]?.contains(document.activeElement) ? next : null;
       activeRef.current = next;
       clearTimeout(finish.current);
       setDirection(next > previous ? 1 : -1);
@@ -69,7 +80,6 @@ function useGoTo({
       if (updateUrl) history.pushState(null, "", "#" + scenes[next].id);
       const panel = panels.current[next];
       if (panel) panel.scrollTop = align === "end" ? panel.scrollHeight : 0;
-      if (restoreFocus) requestAnimationFrame(() => panel?.focus({ preventScroll: true }));
       finish.current = window.setTimeout(() => setLeaving(null), paused ? 0 : 760);
     },
     [paused],

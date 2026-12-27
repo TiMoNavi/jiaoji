@@ -28,7 +28,6 @@ it("跳到正文后键盘焦点进入同场伙伴，避免停在隐藏跳过链�
   };
   const root = Object.assign(new EventTarget(), { closest: () => link });
   vi.stubGlobal("document", root);
-  vi.stubGlobal("requestAnimationFrame", (fn: () => void) => fn());
   const target = Object.assign(new EventTarget() as HTMLDivElement, {
     focus: vi.fn(),
     scrollTo: vi.fn(),
@@ -38,7 +37,9 @@ it("跳到正文后键盘焦点进入同场伙伴，避免停在隐藏跳过链�
     activeRef,
     panels: { current: [null, target] },
     lockedUntil: { current: 0 },
-    goTo: (next) => {
+    goTo: (next, _, align, focus) => {
+      expect(align).toBe("start");
+      expect(focus).toBe(true);
       activeRef.current = next;
     },
   });
@@ -47,6 +48,8 @@ it("跳到正文后键盘焦点进入同场伙伴，避免停在隐藏跳过链�
     root.dispatchEvent(click);
     expect(click.defaultPrevented).toBe(true);
     expect(activeRef.current).toBe(1);
+    expect(target.focus).not.toHaveBeenCalled();
+    root.dispatchEvent(Object.assign(new Event("click", { cancelable: true }), { button: 0 }));
     expect(target.focus).toHaveBeenCalledWith({ preventScroll: true });
   } finally {
     stop();

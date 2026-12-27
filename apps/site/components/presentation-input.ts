@@ -11,7 +11,12 @@ export const scenes = [
 const controls =
   'input,textarea,select,button,a,[contenteditable="true"],[role="dialog"],[role="group"][tabindex]:not(.presentation-panel),[data-no-page-turn]';
 
-export type NavigateScene = (next: number, updateUrl?: boolean, align?: "start" | "end") => void;
+export type NavigateScene = (
+  next: number,
+  updateUrl?: boolean,
+  align?: "start" | "end",
+  focus?: boolean,
+) => void;
 type Navigation = {
   activeRef: RefObject<number>;
   panels: RefObject<(HTMLDivElement | null)[]>;
@@ -61,13 +66,10 @@ function linkHandler({ activeRef, panels, goTo }: Navigation) {
     const next = sceneIndex(id);
     if (next < 0) return;
     event.preventDefault();
-    goTo(next);
-    if (link.matches(".skip-link")) {
-      requestAnimationFrame(() => {
-        if (activeRef.current === next) panels.current[next]?.focus({ preventScroll: true });
-      });
-    }
-    if (next === activeRef.current) panels.current[next]?.scrollTo({ top: 0, behavior: "instant" });
+    const focus = link.matches(".skip-link");
+    if (next !== activeRef.current) return goTo(next, true, "start", focus);
+    panels.current[next]?.scrollTo({ top: 0, behavior: "instant" });
+    if (focus) panels.current[next]?.focus({ preventScroll: true });
   };
 }
 
