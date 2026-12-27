@@ -141,7 +141,15 @@ export async function prepareMaterials(
   submissions: Submission[],
   onProgress: (message: string) => void,
 ) {
-  const ready: Submission[] = [];
+  const result = await prepareMaterialReceipts(submissions, onProgress);
+  return { ready: result.ready.map((row) => row.entry), problems: result.problems };
+}
+
+export async function prepareMaterialReceipts(
+  submissions: Submission[],
+  onProgress: (message: string) => void,
+) {
+  const ready: { entry: Submission; id: string; kind: MaterialItem["kind"] }[] = [];
   const problems: string[] = [];
   if (!submissions.length) return { ready, problems };
   onProgress(`正在提交 ${submissions.length} 项资料…`);
@@ -169,7 +177,7 @@ export async function prepareMaterials(
   for (const [id, entry] of pending) {
     const item = latest.find((m) => m.id === id);
     const reason = materialProblem(item);
-    if (!reason) ready.push(entry);
+    if (!reason && item) ready.push({ entry, id, kind: item.kind });
     else
       problems.push(
         `${entry.name}（${item?.status === "failed" ? reason : (pollError ?? reason)}）`,

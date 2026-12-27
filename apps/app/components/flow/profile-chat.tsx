@@ -9,6 +9,12 @@ import { hideContacts } from "@jiaoji/web-kit/components/flow/store";
 import { Say, Thread, type Item } from "./thread";
 import { ProfilePanel, PublicPageConsent } from "@jiaoji/feature-profile/panel";
 import { useInterview, type Interview } from "./use-interview";
+import { InterviewPicker } from "./interview-picker";
+import {
+  useInterviewFiles,
+  InterviewUploadContext,
+  type InterviewFiles,
+} from "./use-interview-files";
 
 const STARTERS = [
   "做了个帮室友分摊账单的小工具",
@@ -36,11 +42,17 @@ function preview({ draft, publisher, published }: Interview) {
   );
 }
 
-function interviewStatus({ progress, hasPublished, thread, busy }: Interview) {
+function interviewStatus(
+  { progress, hasPublished, thread, busy }: Interview,
+  files: InterviewFiles,
+) {
   return (
     <div className="tp-host-top">
       {progress && <span role="status">{progress}</span>}
       {hasPublished && <span>主页已发布，改动后需要再次更新</span>}
+      <button type="button" className="tp-ghost" disabled={!files.enabled} onClick={files.open}>
+        {files.label}
+      </button>
       {thread.entries.length > 0 && (
         <button type="button" className="tp-ghost" disabled={busy} onClick={thread.reset}>
           重新聊
@@ -93,17 +105,17 @@ function publishButton({ spoken, publisher, publish, hasPublished }: Interview) 
   );
 }
 
-function interviewThread(interview: Interview) {
-  const { spoken, busy, sendWithMaterials, thread } = interview;
+function interviewThread(interview: Interview, review: InterviewFiles) {
+  const { spoken, busy, thread } = interview;
   return (
     <Thread
       title="聊出我的画像"
-      top={interviewStatus(interview)}
+      top={interviewStatus(interview, review)}
       items={messages(interview)}
       placeholder={spoken > 0 ? "想改哪里，直接说" : "随便说说，不用组织语言"}
       busy={busy}
-      onSend={(text, files) => {
-        if (files.length) void sendWithMaterials(text, files);
+      onSend={(text, files, restoreText) => {
+        if (files.length) void review.send(text, files, restoreText);
         else if (text.trim()) void thread.send(hideContacts(text));
       }}
       phrases={suggestedReplies(interview)}
@@ -148,20 +160,30 @@ function profileOverlay({ viewing, mine, account, hasPublished, draft, setViewin
  */
 export function ProfileChat() {
   const interview = useInterview();
+  const materials = useInterviewFiles(interview);
   const { thread, busy, mine, setViewing } = interview;
   return (
-    <AgentView thread={{ ...thread, busy }}>
-      <Shell
-        current="chat"
-        userName={mine.name}
-        onProfile={() => setViewing(true)}
-        panelTitle="我的画像"
-        panel={preview(interview)}
-      >
-        {interviewThread(interview)}
-      </Shell>
-      {sharePreview(interview)}
-      {profileOverlay(interview)}
-    </AgentView>
+    <InterviewUploadContext.Provider value={materials.card}>
+      <AgentView thread={{ ...thread, busy }}>
+        <Shell
+          current="chat"
+          userName={mine.name}
+          onProfile={() => setViewing(true)}
+          panelTitle="我的画像"
+          panel={preview(interview)}
+        >
+          {interviewThread(interview, materials)}
+        </Shell>
+        {sharePreview(interview)}
+        {profileOverlay(interview)}
+      </AgentView>
+      {materials.pending && (
+        <InterviewPicker
+          pending={materials.pending}
+          close={materials.close}
+          saved={materials.saved}
+        />
+      )}
+    </InterviewUploadContext.Provider>
   );
 }

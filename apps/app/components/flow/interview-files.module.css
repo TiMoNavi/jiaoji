@@ -1,0 +1,106 @@
+.picker {
+  margin: auto;
+  width: min(432px, calc(100vw - 32px));
+  max-height: calc(100dvh - 48px);
+  box-sizing: border-box;
+  overscroll-behavior: contain;
+  color: var(--ink, #242038);
+  background: #fff;
+  border: 1px solid #e8e5f4;
+  border-radius: 24px;
+  padding: clamp(19px, 5vw, 28px);
+  box-shadow: 0 24px 90px #201b522e;
+  text-align: left;
+}
+.picker::backdrop {
+  background: rgb(25 22 47 / 34%);
+}
+.picker h2 {
+  font-size: 19px;
+  font-weight: 650;
+  line-height: 1.4;
+  margin: 0;
+}
+.picker p {
+  margin: 9px 0;
+  color: #666178;
+  font-size: 14px;
+  line-height: 1.62;
+  overflow-wrap: anywhere;
+}
+.picker .note {
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #f7f5fd;
+  max-height: 14dvh;
+  overflow: auto;
+}
+.picker fieldset {
+  border: 0;
+  padding: 0;
+  min-width: 0;
+  margin: 16px 0;
+}
+.rows {
+  display: grid;
+  gap: 8px;
+  max-height: min(38dvh, 306px);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-radius: 13px;
+  border: 1px solid #ebe8f2;
+  padding: 11px 12px;
+  cursor: pointer;
+  font-size: 14px;
+  min-width: 0;
+}
+.row:has(input:checked) {
+  border-color: #c9bdfa;
+  background: #f7f5ff;
+}
+.row input {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  accent-color: #624be0;
+}
+.row span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.row b {
+  font-weight: 550;
+  line-height: 1.4;
+}
+.row small {
+  display: block;
+  margin-top: 3px;
+  color: #615a76;
+  font-size: 12px;
+}
+.picker footer {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 14px;
+}
+.picker button {
+  min-height: 40px;
+  cursor: pointer;
+}
+.picker button:disabled {
+  cursor: default;
+}
+.picker .problem {
+  color: #a02e25;
+}
+.problem button {
+  color: #5435bd;
+  text-decoration: underline;
+}
