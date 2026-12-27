@@ -30,18 +30,40 @@ export function stillVisible(frame: Frame, row: JournalRecord) {
   );
 }
 
-export function canReuse(pool: Pool, row: JournalRecord, search?: Search) {
+export function currentEvidence(pool: Pool, row: JournalRecord, search?: Search) {
   const { frame } = pool;
   if (
     !search ||
+    search.surface !== row.surface ||
     search.key !== row.directionKey ||
     !stillVisible(frame, row) ||
     frame.ended ||
     row.phaseVersion !== frame.phaseVersion ||
     row.phaseId !== frame.phaseId
   )
-    return false;
-  return Boolean(recheckPair(pair(pool, search, row.targetId), row.snapshot));
+    return null;
+  return recheckPair(pair(pool, search, row.targetId), row.snapshot);
+}
+
+export async function recommendationDetail(
+  options: DiscoveryOptions,
+  actor: string,
+  eventId: string,
+  id: string,
+  target?: string,
+) {
+  const row = await options.journal.read(actor, eventId, id);
+  if (
+    !row ||
+    row.recommendationId !== id.toLowerCase() ||
+    (target !== undefined && target !== row.targetId)
+  )
+    return null;
+  const frame = await readFrame(options.sources, options.clock, actor, eventId, [row.targetId]);
+  if (!stillVisible(frame, row) || frame.ended) return null;
+  const pool = await gather(options, frame);
+  const card = currentEvidence(pool, row, await previous(options, pool, row));
+  return card && { recommendation_id: row.recommendationId, reason: card.reason };
 }
 
 export async function validateRecord(
@@ -51,12 +73,7 @@ export async function validateRecord(
   id: string,
   target?: string,
 ) {
-  const row = await options.journal.read(actor, eventId, id);
-  if (!row || (target && target !== row.targetId)) return false;
-  const frame = await readFrame(options.sources, options.clock, actor, eventId, [row.targetId]);
-  if (!stillVisible(frame, row) || frame.ended) return false;
-  const pool = await gather(options, frame);
-  return canReuse(pool, row, await previous(options, pool, row));
+  return Boolean(await recommendationDetail(options, actor, eventId, id, target));
 }
 
 export async function names(options: DiscoveryOptions, ids: string[]) {
@@ -120,6 +137,8 @@ export async function deliver(
   }));
 }
 
+export const reviewReason = "你在这场活动里看过这位成员。";
+
 export async function review(options: DiscoveryOptions, frame: Frame, limit: number) {
   if (frame.expired || !limit) return [];
   const recent = await options.journal.recent(frame.actor, frame.event.id, frame.admissionId);
@@ -134,7 +153,7 @@ export async function review(options: DiscoveryOptions, frame: Frame, limit: num
         id: row.targetId,
         display_name,
         kind: "review",
-        reason: "你在这场活动里看过这位成员。",
+        reason: reviewReason,
         recommendation_id: row.recommendationId,
       },
     ];

@@ -3,9 +3,26 @@ import type { MatchRuntime } from "./runtime";
 import type { PersonBrief, PersonDetail } from "@jiaoji/schema";
 import { briefOf, eventOf } from "./scope";
 import { sessionKey } from "./sessions";
-import { MatchError, runBrief } from "./results";
+import { detailSourceError, MatchError, runBrief, runPerson } from "./results";
 import { redactForModel } from "../safety";
 import type { Owner, Reader } from "./types";
+
+async function detailContext(runtime: MatchRuntime, viewer: Reader, id: string) {
+  const issue = detailSourceError(viewer);
+  // 基础读服务没有推荐日志，只有外层在核准单张推荐后才能提取资料。
+  if (issue || viewer.recommendationId !== undefined)
+    throw new MatchError(issue ?? "请回到活动，从原推荐卡片重新打开");
+  const eventId = await eventOf(runtime, viewer);
+  const unavailable = "找不到这个人，或你没有权限查看";
+  if (viewer.eventId && viewer.eventId !== eventId) throw new MatchError(unavailable);
+  const card = await runtime.data.card(eventId, viewer.userId, id);
+  if (!card || card.userId !== id || card.eventId !== eventId) throw new MatchError(unavailable);
+  const state = viewer.conversationId ? await runtime.sessions.get(sessionKey(viewer)) : undefined;
+  if (state?.eventId && state.eventId !== eventId) throw new MatchError(unavailable);
+  const brief = await briefOf(runtime, eventId, viewer.userId, id, runBrief(state, id), "full");
+  if (!brief || brief.id !== id) throw new MatchError(unavailable);
+  return { card, brief, rec: runPerson(state, id) };
+}
 
 /** 某人的详情：TA 自己写的、对读者可见的事实；有这次找人的结果时附上逐条对照 */
 export async function getPerson(
@@ -13,16 +30,7 @@ export async function getPerson(
   viewer: Reader,
   id: string,
 ): Promise<PersonDetail> {
-  const { data, sessions } = runtime;
-
-  const eventId = await eventOf(runtime, viewer);
-  const card = await data.card(eventId, viewer.userId, id);
-  const state = viewer.conversationId ? await sessions.get(sessionKey(viewer)) : undefined;
-  const brief = card
-    ? await briefOf(runtime, eventId, viewer.userId, id, runBrief(state, id), "full")
-    : null;
-  if (!card || !brief) throw new MatchError("找不到这个人，或你没有权限查看");
-  const rec = state?.runs.flatMap((r) => r.people.filter((p) => p.id === id))[0];
+  const { card, brief, rec } = await detailContext(runtime, viewer, id);
   const { page, ...summary } = brief;
   return {
     brief: summary,

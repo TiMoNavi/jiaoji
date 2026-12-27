@@ -7,6 +7,7 @@ import { Uuid } from "@jiaoji/schema";
 import type { ApiModule } from "@jiaoji/server";
 import { AppError } from "@jiaoji/server";
 import { MatchError } from "./service";
+import { detailSourceError } from "./service/results";
 import type { MatchService } from "./service";
 
 const detailRequest = z.strictObject({
@@ -20,13 +21,15 @@ function reader(request: Request, userId: string) {
   if (!parsed.success || input.size !== Object.keys(parsed.data).length)
     throw new AppError("bad_request", "人物查看参数无效，请重新打开");
   const { event_id, conversation, recommendation_id } = parsed.data;
-  if (recommendation_id && !event_id) throw new AppError("bad_request", "缺少活动编号");
-  return {
+  const viewer = {
     userId,
     eventId: event_id?.toLowerCase(),
     conversationId: conversation?.toLowerCase(),
     recommendationId: recommendation_id?.toLowerCase(),
   };
+  const issue = detailSourceError(viewer);
+  if (issue) throw new AppError("bad_request", issue);
+  return viewer;
 }
 
 export function createMatchModule(

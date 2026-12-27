@@ -46,6 +46,7 @@ export interface RunRecord {
   angleDefs?: NeedView["angles"];
   people: {
     id: string;
+    recommendation_id?: string;
     angle: string;
     fit: "direct" | "partial" | "weak";
     coverage: PersonCoverage[];
