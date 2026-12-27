@@ -10,6 +10,7 @@ import { AppError } from "@jiaoji/server";
 import type { BoardState } from "../board";
 import type { CardInput, CardSnapshot } from "./snapshot";
 import { publicText, endedAt, sourceVersion } from "./source";
+import { isUpcoming } from "../opening";
 
 function recruitment(
   input: CardInput,
@@ -43,6 +44,23 @@ export function teamCards(input: CardInput): ActivityTeamCard[] {
 const missing = () => new AppError("not_found", "没有这支队伍，请返回活动查看");
 const unavailable = () => new AppError("conflict", "招募已变化或停止，请返回队伍查看");
 
+/** 主页和真正找人都只认当前入场后仍在的本人队伍。招募开关已经按本板块截止时间核对。 */
+export function canFindTeammates(
+  team: TeamView | undefined,
+  mine: string | null,
+  snapshot: CardSnapshot,
+) {
+  return Boolean(
+    team &&
+    team.id === mine &&
+    !team.hidden &&
+    team.recruitment_open &&
+    team.gaps.length > 0 &&
+    team.remaining > 0 &&
+    !snapshot.ended,
+  );
+}
+
 export function currentTeam(snapshot: CardSnapshot, request: ActivityTeamRequest) {
   const row = snapshot.rows.find((item) => item.id === request.activity_id.toLowerCase());
   if (!row || row.kind !== "team") throw missing();
@@ -51,8 +69,7 @@ export function currentTeam(snapshot: CardSnapshot, request: ActivityTeamRequest
   const team = view.data.teams.find((item) => item.id === request.team_id.toLowerCase());
   if (!team || team.hidden) throw missing();
   if (view.data.my_team_id !== team.id) throw new AppError("forbidden", "请从本人所在的队伍找人");
-  if (!team.recruitment_open || !team.gaps.length || !team.remaining || snapshot.ended)
-    throw unavailable();
+  if (!canFindTeammates(team, view.data.my_team_id, snapshot)) throw unavailable();
   const card = recruitment({ snapshot, row, view }, team, ["view"]);
   if (request.source_version && request.source_version !== card.source_version) throw unavailable();
   return card;
@@ -85,7 +102,7 @@ function author({ row, snapshot }: CardInput, entry: EntryView) {
 
 export function projectCards(input: CardInput): ActivityProjectCard[] {
   const { view, snapshot } = input;
-  if (view.kind !== "board") return [];
+  if (view.kind !== "board" || isUpcoming(view.config, snapshot.now)) return [];
   return view.data.entries.map((entry) => {
     const fields = {
       kind: "project" as const,
@@ -108,6 +125,7 @@ export function taskCards(input: CardInput): ActivityTaskCard[] {
   const { snapshot, view } = input;
   if (
     view.kind !== "tasks" ||
+    isUpcoming(view.config, snapshot.now) ||
     !snapshot.actor.participant ||
     endedAt(view.config.closes_at, snapshot)
   )

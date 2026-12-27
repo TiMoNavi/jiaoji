@@ -9,6 +9,7 @@ import { z } from "zod";
 import { projectCards } from "./cards/entities";
 import type { ActivityModule, ModuleContext } from "./framework";
 import { rejectContacts } from "./text";
+import { assertOpened, isUpcoming } from "./opening";
 
 interface Entry {
   title: string;
@@ -40,6 +41,7 @@ function openForSubmission(config: BoardConfig, now: Date) {
 }
 
 function requireOpen({ config, now }: Context) {
+  assertOpened({ config, now }, "项目提交");
   if (!openForSubmission(config, now))
     throw new AppError("conflict", "项目提交已经截止，请联系主办方");
 }
@@ -196,6 +198,7 @@ export const board: ActivityModule<BoardConfig, BoardState> = {
     if (!entry || !entry.members.some((id) => present.has(id))) return null;
     const team = upstream.teams?.find((t) => t.members.includes(actor.userId));
     const writable =
+      !isUpcoming(config, now) &&
       openForSubmission(config, now) &&
       (actor.role === "organizer" || owns(entry, actor.userId, team?.id));
     return {

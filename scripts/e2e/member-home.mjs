@@ -4,6 +4,7 @@ import { setTimeout as pause } from "node:timers/promises";
 import { isDeepStrictEqual } from "node:util";
 import { changeMember, draft, join, publish, send } from "./registration-client.mjs";
 import { act, configureRole, create, edit, section, verify } from "./onsite-client.mjs";
+import { verifyHomeEligibility } from "./member-home-eligibility.mjs";
 import { beforeEnd, opinions, reports, afterRemoval } from "./member-home-feedback.mjs";
 
 const order = "schedule checkin team board contest tasks lottery plaza";
@@ -183,7 +184,11 @@ async function attendance(room) {
 }
 
 async function switchGuide(room) {
-  await act(room.member, room.team, "create", { name: "纸桥队", recruiting: "寻找会折纸的队友" });
+  await act(room.member, room.team, "create", {
+    name: "纸桥队",
+    recruiting: "寻找会折纸的队友",
+    gaps: ["纸桥结构"],
+  });
   const joined = await home(room);
   checkEntry(joined, "empty", "team");
   verify(
@@ -312,6 +317,8 @@ async function revoke(room, meetingPath) {
 export async function runMemberHome(alice, bob, { register, step, wait = pause }) {
   const actors = await section("虚构成员", () => people(alice, bob, register));
   const base = await section("建场和审批", () => prepare(actors));
+  await section("主页与实际操作", () => verifyHomeEligibility(actors, home, session));
+  step("U02 招募、满员、会场和四项开放时间与真实操作一致，提前切段不能抢跑");
   const room = await section("日程、组队和看板", () => boards(base));
   await section("双厅首页", () => tracks(room));
   await section("签到与进度", () => attendance(room));

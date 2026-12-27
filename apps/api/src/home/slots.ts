@@ -1,12 +1,13 @@
 import {
   ACTIVITY_KINDS,
   type ActivityHomeModule,
+  type ActivityHomeSession,
   type ActivityKind,
   type MemberHome,
   type MemberHomeSlot,
 } from "@jiaoji/schema";
 import type { HomeData } from "./sources";
-import { inTrack } from "./schedule";
+import { canFindTeammates } from "./features";
 
 const labels: Record<ActivityKind, string> = {
   schedule: "日程",
@@ -30,12 +31,19 @@ function localTime(value: string, zone: string) {
 }
 
 function checkinDetail(item: Extract<ActivityHomeModule, { kind: "checkin" }>, data: HomeData) {
-  const checkins =
-    data.activity?.modules.filter(
-      (entry) => entry.kind === "checkin" && entry.status !== "closed",
-    ) ?? [];
-  const checked = checkins.filter((entry) => entry.kind === "checkin" && entry.checked_in).length;
-  if (checkins.length > 1 && checked) return `已签 ${checked} 场`;
+  if (item.checked_in && item.item_id) {
+    const signed = new Set(
+      data.activity?.modules.flatMap((row) =>
+        row.kind === "checkin" &&
+        row.checked_in &&
+        row.item_id &&
+        row.schedule_id === item.schedule_id
+          ? [row.item_id]
+          : [],
+      ),
+    );
+    return `已签 ${signed.size} 场`;
+  }
   if (item.checked_in) return "已签到";
   if (item.actions.includes("scan")) return item.item_id ? "分场签到" : "去扫码";
   return "查记录";
@@ -74,28 +82,53 @@ function detail(item: ActivityHomeModule, data: HomeData) {
   }
 }
 
-function pickModule(kind: ActivityKind, data: HomeData) {
+function preferred(options: ActivityHomeModule[]) {
+  return (
+    options.find((item) => item.status === "available") ??
+    options.find((item) => item.status === "completed") ??
+    options[0] ??
+    null
+  );
+}
+
+function checkinFor(options: ActivityHomeModule[], session: ActivityHomeSession | null) {
+  const here = options.filter(
+    (item) =>
+      item.kind === "checkin" &&
+      session &&
+      item.schedule_id === session.activity_id &&
+      item.item_id === session.target_id,
+  );
+  if (here.length) return preferred(here);
+  // 只有明确的全场签到可兜底。关联失效、别厅和已经结束的环节不能顶替当前场次。
+  return preferred(
+    options.filter((item) => item.kind === "checkin" && item.item_id === null && !item.schedule_id),
+  );
+}
+
+type Session = ActivityHomeSession | null;
+
+function pickModule(kind: ActivityKind, data: HomeData, session: Session) {
   const options = data.activity?.modules.filter(
     (item) => item.kind === kind && item.status !== "closed",
   );
   if (!options?.length) return null;
-  const current = inTrack(data.activity?.schedule.current ?? null, data.track);
-  const here =
-    current &&
-    options.find((item) => item.kind === "checkin" && item.item_id === current.target_id);
-  if (here) return here;
-  return (
-    options.find((item) => item.status === "available") ??
-    options.find((item) => item.status === "completed") ??
-    options[0]!
-  );
+  if (kind === "checkin") return checkinFor(options, session);
+  if (kind === "schedule") {
+    return options.find((item) => item.activity_id === session?.activity_id) ?? preferred(options);
+  }
+  if (kind === "team") {
+    const mine = options.find((item) => canFindTeammates(item, data.event.as_of));
+    if (mine) return mine;
+  }
+  return preferred(options);
 }
 
-function activitySlot(kind: ActivityKind, data: HomeData): MemberHomeSlot {
+function activitySlot(kind: ActivityKind, data: HomeData, session: Session): MemberHomeSlot {
   const base = { kind, label: labels[kind], focus: false };
   if (!data.activity)
     return { ...base, status: "unavailable", detail: "暂不可用，请重试", activity: null };
-  const item = pickModule(kind, data);
+  const item = pickModule(kind, data, session);
   if (!item) return { ...base, status: "closed", detail: "未开启", activity: null };
   const actions =
     item.status === "upcoming" || item.status === "blocked"
@@ -132,7 +165,7 @@ function plazaSlot(data: HomeData): MemberHomeSlot {
   };
 }
 
-export function ordinarySlots(data: HomeData) {
-  const slots = ACTIVITY_KINDS.map((kind) => activitySlot(kind, data));
+export function ordinarySlots(data: HomeData, session: Session) {
+  const slots = ACTIVITY_KINDS.map((kind) => activitySlot(kind, data, session));
   return [...slots, plazaSlot(data)];
 }

@@ -120,9 +120,8 @@ test("仅主办方可发帖时成员仍可看广场，分享主线不再建议�
   expect(home.main.headline).not.toContain("分享");
 });
 
-test("回顾只看本人历史，收件箱失败不能显示零请求", async () => {
-  const { sources, event, activity } = scene();
-  event.ended = activity.ended = true;
+test("手动提前回顾时显示仍能处理的请求，收件箱失败不能显示零请求", async () => {
+  const { sources, event } = scene();
   event.current_phase = "after";
   sources.profiles.home = async () => ({ state: "published" });
   const pending = vi.spyOn(sources.contacts, "pending");
@@ -136,6 +135,21 @@ test("回顾只看本人历史，收件箱失败不能显示零请求", async ()
   const retry = await read(sources);
   expect(retry.issues).toContain("contacts");
   expect(retry.main.button).toEqual({ label: "看收件箱", target: "inbox" });
+});
+
+test("自然结束后不再查询待处理数，不复用提前回顾时显示的数字", async () => {
+  const { sources, event, activity } = scene();
+  event.current_phase = "after";
+  sources.profiles.home = async () => ({ state: "published" });
+  const pending = vi.spyOn(sources.contacts, "pending");
+  expect((await read(sources)).main.button.label).toBe("处理 2 个请求");
+  event.ended = activity.ended = true;
+  event.as_of = activity.as_of = event.info.ends_at!;
+  const past = await read(sources);
+  expect(pending).toHaveBeenCalledTimes(1);
+  expect(past.main.button).toEqual({ label: "看收件箱", target: "inbox" });
+  expect(past.recommend).toMatchObject({ state: "history", action: "history" });
+  expect(past.issues).not.toContain("contacts");
 });
 
 test("旧晚宴仍用原键，不生成第五段，时区和手动倒计时均取活动服务", async () => {
@@ -161,9 +175,9 @@ test("旧晚宴仍用原键，不生成第五段，时区和手动倒计时均�
 
 test("按本人会场读当前和下个环节，空档不假造第六段，结束看回顾", async () => {
   const { sources, event, activity } = scene("academic");
-  activity.modules = [field("schedule")];
   const current = session("枝叶观察");
-  const next = session("纸桥交流");
+  const next = { ...session("纸桥交流"), activity_id: current.activity_id };
+  activity.modules = [{ ...field("schedule"), activity_id: current.activity_id }];
   activity.schedule = { current, next, previous: null, upcoming: [next] };
   event.current_phase = "session";
   const reader = vi.spyOn(sources.activities, "home");
@@ -181,9 +195,13 @@ test("按本人会场读当前和下个环节，空档不假造第六段，结�
 
 test("会前看后两项，关闭日程回基础安排，完全空白时不编造日程", async () => {
   const { sources, event, activity } = scene();
-  activity.modules = [field("schedule")];
+  const schedule = field("schedule");
+  activity.modules = [schedule];
   event.as_of = activity.as_of = "2031-09-15T21:00:00.000Z";
-  activity.schedule.upcoming = [session("检票"), session("欢迎会")];
+  activity.schedule.upcoming = ["检票", "欢迎会"].map((title) => ({
+    ...session(title),
+    activity_id: schedule.activity_id,
+  }));
   expect((await read(sources)).schedule).toEqual({
     mode: "upcoming",
     upcoming: activity.schedule.upcoming,
@@ -203,14 +221,15 @@ test("按当前厅选择签到入口，不把其他厅的已签到当作本厅�
   const selected = field("checkin");
   if (selected.kind !== "checkin") throw new Error("签到样例错误");
   selected.item_id = here.target_id;
-  activity.modules = [field("schedule"), other, selected];
+  selected.schedule_id = here.activity_id;
+  activity.modules = [{ ...field("schedule"), activity_id: here.activity_id }, other, selected];
   const home = await read(sources, "?track=甲厅");
   expect(home.slots[1]?.activity).toMatchObject({
     activity_id: selected.activity_id,
     checked_in: false,
   });
   expect(home.main.steps[2].progress).toBe("pending");
-  expect(home.slots[1]?.detail).toBe("已签 1 场");
+  expect(home.slots[1]?.detail).toBe("分场签到");
 });
 
 test("关闭后不再返回旧操作，未打开对话或收件箱时不查这些服务", async () => {

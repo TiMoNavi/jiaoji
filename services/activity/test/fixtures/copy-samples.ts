@@ -100,6 +100,9 @@ export function previousActivities(eventId: string): Row[] {
     version: 5,
     config: {
       ...(row.config as object),
+      ...(["board", "contest", "tasks", "lottery", "checkin"].includes(row.kind)
+        ? { opens_at: "2029-02-12T03:00:00Z" }
+        : {}),
       private_input: privateAnswer,
       uploaded_file: randomUUID(),
     },

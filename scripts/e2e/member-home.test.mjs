@@ -9,7 +9,7 @@ test("虚构成员经 HTTP 走完审批、会场与主线、画像解锁、反�
     await runMemberHome(room.alice, room.bob, room);
     assert.deepEqual(
       room.steps.map((step) => step.split(" ")[0]),
-      ["U02", "B30", "B31", "U02"],
+      ["U02", "U02", "B30", "B31", "U02"],
     );
   });
 });

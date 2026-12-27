@@ -54,7 +54,21 @@ export const ScheduleConfig = z.object({
 });
 export type ScheduleConfig = z.infer<typeof ScheduleConfig>;
 
+/** 空或旧场未填时随板块开关开放。 */
+const opening = IsoDateTime.nullable().optional();
+
+function orderedWindow({
+  opens_at,
+  closes_at,
+}: {
+  opens_at?: string | null;
+  closes_at: string | null;
+}) {
+  return !opens_at || !closes_at || Date.parse(opens_at) < Date.parse(closes_at);
+}
+
 export const CheckinConfig = z.object({
+  opens_at: opening,
   /** 分场签到时指向接入的日程里的一个环节 */
   item_id: Uuid.nullable(),
 });
@@ -70,10 +84,13 @@ export const TeamConfig = z.object({
 });
 export type TeamConfig = z.infer<typeof TeamConfig>;
 
-export const BoardConfig = z.object({
-  /** 提交截止时间；空表示不设 */
-  closes_at: IsoDateTime.nullable(),
-});
+export const BoardConfig = z
+  .object({
+    opens_at: opening,
+    /** 提交截止时间；空表示不设 */
+    closes_at: IsoDateTime.nullable(),
+  })
+  .refine(orderedWindow, { message: "项目提交截止时间要晚于开放时间", path: ["closes_at"] });
 export type BoardConfig = z.infer<typeof BoardConfig>;
 
 export const ContestCriterion = z.object({
@@ -93,20 +110,14 @@ export const ContestConfig = z
     /** 每个成员能投几票；0 表示不开观众投票 */
     audience_votes: z.int().min(0).max(10),
     /** 评分和投票按自己的开放时间执行，活动切换时段不会提前开放。 */
-    opens_at: IsoDateTime.nullable().optional(),
+    opens_at: opening,
     /** 打分和投票截止时间；空表示不设 */
     closes_at: IsoDateTime.nullable(),
   })
-  .refine(
-    (config) =>
-      !config.opens_at ||
-      !config.closes_at ||
-      Date.parse(config.opens_at) < Date.parse(config.closes_at),
-    {
-      message: "比赛截止时间要晚于开放时间",
-      path: ["closes_at"],
-    },
-  );
+  .refine(orderedWindow, {
+    message: "比赛截止时间要晚于开放时间",
+    path: ["closes_at"],
+  });
 export type ContestConfig = z.infer<typeof ContestConfig>;
 
 export interface ContestEntry {
@@ -152,10 +163,13 @@ export const TaskItem = z.object({
 });
 export type TaskItem = z.infer<typeof TaskItem>;
 
-export const TasksConfig = z.object({
-  tasks: z.array(TaskItem).max(30),
-  closes_at: IsoDateTime.nullable(),
-});
+export const TasksConfig = z
+  .object({
+    tasks: z.array(TaskItem).max(30),
+    opens_at: opening,
+    closes_at: IsoDateTime.nullable(),
+  })
+  .refine(orderedWindow, { message: "打卡截止时间要晚于开放时间", path: ["closes_at"] });
 export type TasksConfig = z.infer<typeof TasksConfig>;
 
 export interface TasksData {
@@ -175,6 +189,7 @@ export const LotteryPrize = z.object({
 export type LotteryPrize = z.infer<typeof LotteryPrize>;
 
 export const LotteryConfig = z.object({
+  opens_at: opening,
   prizes: z.array(LotteryPrize).max(10),
   /** 接了打卡任务时，至少完成几项才有资格 */
   min_tasks: z.int().min(1).max(30),
