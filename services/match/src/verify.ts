@@ -7,6 +7,7 @@
  */
 import { looksLikeInstruction, redactForModel } from "./safety";
 import type {
+  Archetype,
   CardFact,
   Criterion,
   Dimension,
@@ -83,6 +84,31 @@ export function allowedCard(
     if (allowed) facts.push(allowed);
   }
   return facts.length ? { userId: card.userId, eventId: card.eventId, facts } : undefined;
+}
+
+const SHARED_HOBBY =
+  /(?:共同|相同|相似|相近|一样)的?(?:兴趣|爱好)|(?:兴趣|爱好)(?:一致|相同|相似|相近|重合)|同好/u;
+
+/** 只有整个角度单独核对共同爱好时才使用双方兴趣，不能用兴趣支撑其他判断。 */
+export function sharedInterestAngle(angle?: Archetype) {
+  if (!angle?.criteria.length) return false;
+  const subjects = angle.criteria.map((criterion) => criterion.text);
+  const text = [angle.label, angle.description, ...subjects].join(" ");
+  if (SKILL_REQUEST.test(text) || /教|能力|擅长|借用|提供|解难|实操|指导/u.test(text)) return false;
+  return subjects.every((subject) => SHARED_HOBBY.test(subject));
+}
+
+export const interestFocus = { goal: "两人有何共同兴趣", helpKind: "同好" };
+
+export function interestsOnly(card: MatchCard | undefined, access: ModelAccess) {
+  const allowed = allowedCard(card, access, interestFocus);
+  const facts = allowed?.facts.filter((fact) => fact.role === "interest");
+  return allowed && facts?.length ? { ...allowed, facts } : undefined;
+}
+
+export function citedBothSides(verified: Verified) {
+  const cited = verified.fits.filter((fit) => fit.level > 0);
+  return cited.length > 0 && cited.every((fit) => fit.facts.length && fit.askerFacts.length);
 }
 
 export interface VerifyOptions {

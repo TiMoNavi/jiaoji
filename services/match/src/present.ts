@@ -11,7 +11,15 @@
  */
 import { matchContextKey } from "./types";
 import type { Archetype, CardFact, FitLevel, MatchCard, ModelAccess, Pick } from "./types";
-import { allowedCard, modelText, normalizeQuote } from "./verify";
+import {
+  allowedCard,
+  citedBothSides,
+  interestFocus,
+  interestsOnly,
+  modelText,
+  normalizeQuote,
+  sharedInterestAngle,
+} from "./verify";
 
 export interface Presentation {
   /** 一句话：为什么推荐 TA，站在提问人的角度，用“你” */
@@ -184,12 +192,19 @@ export function currentPresentation(input: PresentInput) {
   const { pick, context } = input;
   if (pick.contextKey !== matchContextKey(context))
     throw new StaleEvidence("活动或时段已变化，请重新找人");
-  const card = allowedCard(input.card, input, input.intent, input.query);
-  const asker = allowedCard(input.asker, input, input.intent, input.query);
+  const shared =
+    input.angle?.id === pick.angle &&
+    sharedInterestAngle(input.angle) &&
+    citedBothSides(pick.verified);
+  const currentCard = (source?: MatchCard) =>
+    shared ? interestsOnly(source, input) : allowedCard(source, input, input.intent, input.query);
+  const card = currentCard(input.card);
+  const asker = currentCard(input.asker);
   if (!card || card.userId !== pick.userId) throw new StaleEvidence("候选人的引用权限已失效");
   const allowed = citedFacts(pick, card);
-  if (context || input.isCitable) ensureEvidence(pick, allowed, asker);
-  return { input: { ...input, card, asker }, allowed };
+  if (context || input.isCitable || shared) ensureEvidence(pick, allowed, asker);
+  const focus = shared ? { query: interestFocus.goal, intent: interestFocus } : {};
+  return { input: { ...input, ...focus, card, asker }, allowed };
 }
 
 function ensureEvidence(pick: Pick, allowed: readonly CardFact[], asker?: MatchCard) {

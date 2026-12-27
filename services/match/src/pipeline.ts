@@ -17,7 +17,15 @@ import type {
   ModelAccess,
   Pick,
 } from "./types";
-import { allowedCard, modelText, verifyJudgment } from "./verify";
+import {
+  allowedCard,
+  citedBothSides,
+  interestFocus,
+  interestsOnly,
+  modelText,
+  sharedInterestAngle,
+  verifyJudgment,
+} from "./verify";
 
 export type Understood = { status: "ok"; intent: Intent } | { status: "clarify"; question: string };
 
@@ -115,12 +123,22 @@ async function recallCandidates(input: FindInput, intent: Intent, archetypes: Ar
   ).filter(({ card }) => !exclude.has(card.userId));
   // 先过滤，再截断。已撤权或跨场的资料不能挤占本次评估的位置。
   const flagged: string[] = [];
+  const primary = archetypes[0]!;
+  const asker = myCard(input, intent);
+  const ownInterests =
+    input.asker?.userId === input.askerId ? interestsOnly(input.asker, input) : undefined;
   const screened = recalled.flatMap((item) => {
     const result =
       input.screenInstructions === false ? { card: item.card, flagged: [] } : screenCard(item.card);
     if (result.flagged.length > 0) flagged.push(item.card.userId);
-    const card = allowedCard(result.card, input, intent, input.query);
-    return card?.facts.some((fact) => fact.role !== "style") ? [{ ...item, card }] : [];
+    const angle = archetypes.find((candidate) => candidate.id === item.archetype) ?? primary;
+    const shared = angle !== primary && sharedInterestAngle(angle);
+    if (shared && !ownInterests) return [];
+    const card = shared
+      ? interestsOnly(result.card, input)
+      : allowedCard(result.card, input, intent, input.query);
+    if (!card?.facts.some((fact) => fact.role !== "style")) return [];
+    return [{ card, angle, shared, asker: shared ? ownInterests : asker }];
   });
   return { screened: screened.slice(0, input.maxCandidates ?? 50), flagged };
 }
@@ -133,15 +151,11 @@ async function evaluate(
   batchSize: number,
 ) {
   const items = screened.map((item, i) => ({ ...item, alias: `c${i + 1}` }));
-  const asker = myCard(input, intent);
   const byAlias = new Map(items.map((item) => [item.alias, item]));
-  const primary = archetypes[0]!;
-  const angleOf = (item: { archetype?: string }) =>
-    archetypes.find((a) => a.id === item.archetype) ?? primary;
   // 每个候选只对照自己所属角度的判断标准评估；同一角度的人分批
   const batches: { angle: Archetype; items: typeof items }[] = [];
   for (const angle of archetypes) {
-    const mine = items.filter((item) => angleOf(item) === angle);
+    const mine = items.filter((item) => item.angle === angle);
     for (let i = 0; i < mine.length; i += batchSize) {
       batches.push({ angle, items: mine.slice(i, i + batchSize) });
     }
@@ -149,19 +163,19 @@ async function evaluate(
   const judged = await Promise.all(
     batches.map((batch) =>
       input.models.evaluate(
-        intent,
+        batch.items[0]!.shared ? { ...intent, ...interestFocus, constraints: [] } : intent,
         batch.angle,
         batch.items.map(({ alias, card }) => ({ alias, card })),
-        asker,
+        batch.items[0]!.asker,
         input.context,
       ),
     ),
   );
-  return { items, asker, byAlias, angleOf, batches, judged };
+  return { items, byAlias, batches, judged };
 }
 
 function verify(input: FindInput, evaluation: Awaited<ReturnType<typeof evaluate>>) {
-  const { byAlias, judged, asker, angleOf } = evaluation;
+  const { byAlias, judged } = evaluation;
   const seen = new Set<string>();
   const verified = [];
   const claims = { total: 0, passed: 0 };
@@ -170,7 +184,7 @@ function verify(input: FindInput, evaluation: Awaited<ReturnType<typeof evaluate
     // 模型编造的编号、重复判断一律忽略
     if (!item || seen.has(item.alias)) continue;
     seen.add(item.alias);
-    const angle = angleOf(item);
+    const { angle, asker } = item;
     const v = verifyJudgment({ ...judgment, candidate: item.card.userId }, item.card, {
       ...(asker ? { asker } : {}),
       criteria: angle.criteria,
@@ -181,6 +195,7 @@ function verify(input: FindInput, evaluation: Awaited<ReturnType<typeof evaluate
     v.archetype = angle.id;
     claims.total += v.claims.total;
     claims.passed += v.claims.passed;
+    if (item.shared && !citedBothSides(v)) continue;
     if (input.context && !v.fits.some((fit) => fit.level > 0 && fit.facts.length)) continue;
     verified.push(v);
   }
