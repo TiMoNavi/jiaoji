@@ -17,6 +17,24 @@ const button = (root, name) => root.getByRole("button", { name, exact: true });
 const link = (root, name) => root.getByRole("link", { name, exact: true });
 const text = (root, value) => root.getByText(value, { exact: true });
 
+async function checkLabels(page) {
+  const labels =
+    ".ap-share-code span, .org-poster strong, .ap-settings-nav a, #event-registration .ap-pill," +
+    ":is(#event-invite, #event-report, #event-actions) button";
+  const wrapped = await page.locator(labels).evaluateAll(async (nodes) => {
+    await document.fonts.ready;
+    return nodes.flatMap((node) => {
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      const tall =
+        range.getBoundingClientRect().height > parseFloat(getComputedStyle(node).fontSize) * 1.65;
+      const clipped = node.clientWidth && node.scrollWidth > node.clientWidth + 1;
+      return tall || clipped ? [node.textContent] : [];
+    });
+  });
+  assert.deepEqual(wrapped, [], "邀请码或操作标签换行、截断");
+}
+
 function photographer(page, images, folder) {
   return async (name, selector, block = "start") => {
     if (selector) {
@@ -27,13 +45,14 @@ function photographer(page, images, folder) {
       }, block);
     }
     const overflow = await page
-      .locator(".org-next,.org-availability,.org-period,.org-report,.org-timeline")
+      .locator(".org-next,.org-availability,.org-period,.org-report,.org-timeline,.ap-share-code")
       .evaluateAll((nodes) =>
         nodes
           .filter((node) => node.clientWidth && node.scrollWidth > node.clientWidth + 1)
           .map((node) => node.className),
       );
     assert.deepEqual(overflow, [], name + " 内容超宽");
+    await checkLabels(page);
     images.push(await shot(page, folder, "management-" + name));
   };
 }
