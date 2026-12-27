@@ -4,6 +4,7 @@ import { planDiscovery } from "../layout";
 import type { JournalReaction } from "../journal";
 import { readFrame, requireOpen, stale, type Frame } from "./access";
 import { deliver, react, review, validateRecord } from "./delivery";
+import { filterFrame, filterSelected } from "./audience";
 import { discovery, forTeam, gather, teamCard, type TeamRef } from "./direction";
 import type { DiscoveryOptions } from "./options";
 import { choose, precompute } from "./ranking";
@@ -33,25 +34,29 @@ async function layout(options: DiscoveryOptions, frame: Frame) {
 async function browse(options: DiscoveryOptions, frame: Frame, query: DiscoveryQuery) {
   const plan = await layout(options, frame);
   if (frame.ended) {
+    if (query.checked_in || query.unteamed)
+      throw new AppError("conflict", "活动已结束，请清除筛选后查看推荐记录");
     const people = await review(options, frame, plan.people);
     return feed(frame, plan.fill(people));
   }
-  const pool = await gather(options, frame);
+  const pool = await gather(options, await filterFrame(options, frame, query));
   const search = discovery(pool, query);
   const { selected, paused } = await choose(options, pool, search, plan.people);
   const latest = await layout(options, frame);
-  const people = await deliver(options, frame, search, selected.slice(0, latest.people));
+  const current = await filterSelected(options, frame, query, selected.slice(0, latest.people));
+  const people = await deliver(options, frame, search, current);
   return feed(frame, latest.fill(people), paused);
 }
 
 async function teammates(options: DiscoveryOptions, frame: Frame, ref: TeamRef, query: TeamSearch) {
   requireOpen(frame);
   const search = forTeam(frame, await teamCard(options, frame, ref), query);
-  const pool = await gather(options, frame);
+  const pool = await gather(options, await filterFrame(options, frame, query));
   const { selected, paused } = await choose(options, pool, search, 4);
   const current = forTeam(frame, await teamCard(options, frame, ref), query);
   if (current.key !== search.key) throw stale();
-  const people = await deliver(options, frame, search, selected);
+  const latest = await filterSelected(options, frame, query, selected);
+  const people = await deliver(options, frame, search, latest);
   return feed(
     frame,
     people.map((person) => ({ kind: "person", person })),

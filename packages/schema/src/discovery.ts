@@ -3,13 +3,22 @@ import { Uuid } from "./common";
 import { DiscoveryActivityCard } from "./discovery-activity";
 import { EventPhase } from "./lens";
 
-/** 只带本人的需要编号，或者切换到共同兴趣。拒收自由文本和活动以外的查询条件。 */
+const audience = {
+  checked_in: z.literal("1").optional(),
+  unteamed: z.literal("1").optional(),
+};
+
+/** 签到和组队只缩小本场范围，不允许指定人员或自由文本。 */
 export const DiscoveryQuery = z.strictObject({
+  ...audience,
   direction: z.union([Uuid, z.literal("interest")]).optional(),
 });
 export type DiscoveryQuery = z.infer<typeof DiscoveryQuery>;
 
-export const TeamSearch = z.strictObject({ gap: z.coerce.number().int().min(0).max(7).optional() });
+export const TeamSearch = z.strictObject({
+  ...audience,
+  gap: z.coerce.number().int().min(0).max(7).optional(),
+});
 export type TeamSearch = z.infer<typeof TeamSearch>;
 
 export const DiscoveryReaction = z.strictObject({
