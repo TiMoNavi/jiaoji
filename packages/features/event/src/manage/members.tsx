@@ -1,13 +1,21 @@
 import { EVENT_DUTIES } from "@jiaoji/schema";
-import type { EventDuty, EventMember, MemberAction, OwnedEvent } from "@jiaoji/schema";
-import { useCallback, useEffect, useState } from "react";
+import type { EventDuty, EventMember, OwnedEvent } from "@jiaoji/schema";
+import { ReviewAnswers } from "../enrollment/review";
+import {
+  useMemberList,
+  approveAll,
+  memberActions,
+  visibleMembers,
+  type MemberList,
+} from "../enrollment/members";
+import "../enrollment/enrollment.css";
 import { useReportDownload } from "../report-panel";
-import { api, errorText } from "@jiaoji/api-client";
+
 import { avatarStyle, avatarText } from "@jiaoji/web-kit/event/avatar";
 import { describeTime } from "@jiaoji/web-kit/event/format";
 import { ProfileStatusMark } from "@jiaoji/web-kit/event/profile-status";
 
-type Filter = "all" | "pending" | "removed";
+export { RegistrationFormManager } from "../enrollment/manager";
 
 const DUTY_LABELS: Record<EventDuty, string> = {
   admin: "管理员",
@@ -17,86 +25,6 @@ const DUTY_LABELS: Record<EventDuty, string> = {
 };
 
 type MembersProps = { event: OwnedEvent; onChange: () => void };
-function useMemberList(event: OwnedEvent) {
-  const [items, setItems] = useState<EventMember[] | null>(null);
-  const [removing, setRemoving] = useState("");
-  const [error, setError] = useState("");
-  const [filter, setFilter] = useState<Filter>(event.pending_count > 0 ? "pending" : "all");
-
-  const load = useCallback(
-    () =>
-      api<{ items: EventMember[] }>(`/events/${event.id}/members`).then(
-        (data) => setItems(data.items.filter((item) => item.role === "member")),
-        (failure) => setError(errorText(failure)),
-      ),
-    [event.id],
-  );
-  useEffect(() => {
-    void load();
-  }, [load]);
-  const deny = (message: string) => {
-    setItems(null);
-    setError(message);
-  };
-  return { event, items, removing, error, filter, setFilter, setRemoving, setError, load, deny };
-}
-
-type MemberList = ReturnType<typeof useMemberList>;
-function memberActions({ event, setError, setRemoving, load }: MemberList, onChange: () => void) {
-  async function setDuties(userId: string, duties: EventDuty[]) {
-    setError("");
-    try {
-      await api(`/events/${event.id}/members/${userId}/duties`, "PUT", { duties });
-      await load();
-    } catch (failure) {
-      setError(errorText(failure));
-    }
-  }
-
-  async function act(userId: string, action: MemberAction) {
-    setError("");
-    try {
-      await api(`/events/${event.id}/members/${userId}`, "PATCH", { action });
-      setRemoving("");
-      await load();
-      onChange();
-    } catch (failure) {
-      setError(errorText(failure));
-    }
-  }
-  return { act, setDuties };
-}
-
-/** 一次通过所有待审批的人；超过名额的会被服务端拒绝，到那里就停 */
-async function approveAll({ items, event, setError, load }: MemberList, onChange: () => void) {
-  setError("");
-  try {
-    for (const member of (items ?? []).filter((m) => m.state === "pending")) {
-      await api(`/events/${event.id}/members/${member.user_id}`, "PATCH", { action: "approve" });
-    }
-  } catch (failure) {
-    setError(errorText(failure));
-  }
-  await load();
-  onChange();
-}
-
-function visibleMembers({ items, filter }: MemberList) {
-  const order = { pending: 0, active: 1, removed: 2, left: 3 };
-  const all = [...(items ?? [])].sort((a, b) => order[a.state] - order[b.state]);
-  const counts = {
-    all: all.filter((m) => m.state === "active" || m.state === "pending").length,
-    pending: all.filter((m) => m.state === "pending").length,
-    removed: all.filter((m) => m.state === "removed").length,
-  };
-  const shown = all.filter((member) =>
-    filter === "all"
-      ? member.state === "active" || member.state === "pending"
-      : member.state === filter,
-  );
-  return { counts, shown };
-}
-
 type FilterProps = { list: MemberList; counts: ReturnType<typeof visibleMembers>["counts"] };
 function MemberFilter({ list, counts }: FilterProps) {
   const { filter, setFilter } = list;
@@ -147,12 +75,13 @@ function MemberToolbar({ list, counts, onChange }: FilterProps & Pick<MembersPro
           {files.error}
         </p>
       )}
-      {counts.pending > 1 && filter === "pending" && (
+      {!list.ended && counts.pending > 1 && filter === "pending" && (
         <div className="ap-bulk">
           <span>{counts.pending} 人在等你审批</span>
           <button
             type="button"
             className="ap-pill ap-pill-primary"
+            disabled={list.busy}
             onClick={() => void approveAll(list, onChange)}
           >
             全部通过
@@ -181,7 +110,20 @@ function MemberNotice({ list, empty }: { list: MemberList; empty: boolean }) {
               : "还没有人报名。把邀请码或海报发出去吧。"}
         </p>
       )}
-      {!items && <p className="ap-loading">正在加载成员…</p>}
+      {!items && error && (
+        <button
+          type="button"
+          className="en-link"
+          disabled={list.busy}
+          onClick={() => {
+            list.setError("");
+            void list.load();
+          }}
+        >
+          重新读取成员
+        </button>
+      )}
+      {!items && !error && <p className="ap-loading">正在加载成员…</p>}
     </>
   );
 }
@@ -234,7 +176,7 @@ function Duties({ member, list, actions }: MemberRowProps) {
               type="button"
               className={on ? "ap-pill ap-pill-primary" : "ap-pill"}
               aria-pressed={on}
-              disabled={duty === "admin" && !event.is_owner}
+              disabled={list.busy || (duty === "admin" && !event.is_owner)}
               onClick={() =>
                 void setDuties(
                   member.user_id,
@@ -251,18 +193,24 @@ function Duties({ member, list, actions }: MemberRowProps) {
   );
 }
 
-function PendingActions({ member, actions }: MemberRowProps) {
+function PendingActions({ member, actions, list }: MemberRowProps) {
   const { act } = actions;
   return (
     <>
       <button
         type="button"
         className="ap-pill ap-pill-primary"
+        disabled={list.busy || list.ended}
         onClick={() => act(member.user_id, "approve")}
       >
         通过
       </button>
-      <button type="button" className="ap-pill" onClick={() => act(member.user_id, "reject")}>
+      <button
+        type="button"
+        className="ap-pill"
+        disabled={list.busy}
+        onClick={() => act(member.user_id, "reject")}
+      >
         拒绝
       </button>
     </>
@@ -277,6 +225,7 @@ function RemoveMember({ list, member, actions }: MemberRowProps) {
       <button
         type="button"
         className="ap-pill ap-pill-danger"
+        disabled={list.busy}
         onClick={() => act(member.user_id, "remove")}
       >
         确认移出
@@ -289,6 +238,7 @@ function RemoveMember({ list, member, actions }: MemberRowProps) {
     <button
       type="button"
       className="ap-pill ap-pill-quiet"
+      disabled={list.busy}
       onClick={() => setRemoving(member.user_id)}
     >
       移出
@@ -300,20 +250,29 @@ function MemberRow(props: MemberRowProps) {
   const {
     member,
     actions: { act },
+    list,
   } = props;
+  const protectedAdmin = member.duties.includes("admin") && !list.event.is_owner;
   return (
     <li data-state={member.state}>
       <MemberIdentity member={member} />
-      {member.state === "active" && <Duties {...props} />}
-      <span className="ap-member-actions">
+      {protectedAdmin && <span className="en-muted">管理员 · 仅创建者可调整</span>}
+      {!protectedAdmin && member.state === "active" && <Duties {...props} />}
+      <div className="ap-member-actions">
+        <ReviewAnswers eventId={list.event.id} member={member} />
         {member.state === "pending" && <PendingActions {...props} />}
-        {member.state === "active" && <RemoveMember {...props} />}
+        {!protectedAdmin && member.state === "active" && <RemoveMember {...props} />}
         {member.state === "removed" && (
-          <button type="button" className="ap-pill" onClick={() => act(member.user_id, "approve")}>
+          <button
+            type="button"
+            className="ap-pill"
+            disabled={list.busy || list.ended}
+            onClick={() => act(member.user_id, "approve")}
+          >
             放回来
           </button>
         )}
-      </span>
+      </div>
     </li>
   );
 }
@@ -327,8 +286,16 @@ function CurrentMembers({ event, onChange }: MembersProps) {
   const actions = memberActions(list, onChange);
   const { counts, shown } = visibleMembers(list);
   return (
-    <section id="event-members" className="ap-card ap-people">
+    <section id="event-members" className="ap-card ap-people en-members">
       <MemberToolbar list={list} counts={counts} onChange={onChange} />
+      {list.ended && <p className="en-muted">活动已结束，不能再批准或恢复入场。</p>}
+      {list.filter === "removed" ? (
+        <p className="en-muted">移出后不能自行加入。放回来时需要名额，原有职责不会恢复。</p>
+      ) : (
+        <p className="en-muted">
+          工作人员不能读答卷。评委也可正常参会，须在具体比赛中获指定才能评分。只有创建者能任免管理员。
+        </p>
+      )}
       <MemberNotice list={list} empty={shown.length === 0} />
       <ul className="ap-members">
         {shown.map((member) => (
