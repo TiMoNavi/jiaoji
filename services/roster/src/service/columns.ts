@@ -7,6 +7,7 @@ import {
   type RosterMapping,
   type RosterPrefill,
 } from "@jiaoji/schema";
+import { classColumn, validClassName } from "./class-name";
 import { readSheet } from "../sheet";
 import type { Duty, RosterDeps } from "./types";
 import { AppError } from "@jiaoji/server";
@@ -18,6 +19,12 @@ function validateMapping(columns: string[], mapping: RosterMapping) {
     throw new AppError("validation_failed", "列名和当前表格不一致，请重新选择对应的列");
   if (new Set(fields).size !== fields.length)
     throw new AppError("validation_failed", "一个字段只能对应一列，请重新选择");
+  if (
+    Object.entries(mapping).some(
+      ([header, field]) => classColumn.test(header) && field !== "class_name",
+    )
+  )
+    throw new AppError("validation_failed", "班级只用于对账，请选班级或忽略这一列");
   if (!fields.includes("name")) throw new AppError("validation_failed", "请选择姓名对应的列");
 }
 
@@ -58,13 +65,14 @@ const DUTY_NAMES: Record<string, Duty> = {
 };
 
 const SUGGESTIONS: [RegExp, RosterField][] = [
+  [classColumn, "class_name"],
   [/姓名|名字|^name$/i, "name"],
   [/手机|电话|phone|mobile/i, "phone"],
   [/邮箱|邮件|e-?mail/i, "email"],
   [/学号|工号|student/i, "student_id"],
   [/角色|身份|role|duty/i, "duty"],
   [/学院|单位|机构|公司|学校/, "org"],
-  [/专业|年级|班级/, "major"],
+  [/专业|年级/, "major"],
   [/职务|职称|头衔|title/i, "title"],
   [/简介|介绍/, "intro"],
   [/研究|方向|兴趣/, "research"],
@@ -154,6 +162,8 @@ function importRow(cells: ImportedCells, index: number, { digests, issues, metho
   const phoneDigest = digests.phones[index] ?? null;
   const emailDigest = digests.emails[index] ?? null;
   if (!cells.name) return fail("没有姓名");
+  if (cells.class_name && !validClassName(cells.class_name))
+    return fail("班级请填写 80 字以内的名称，不要写联系方式、换行或公式");
   if (cells.phone && !phoneDigest) return fail("手机号格式不对");
   if (cells.email && !emailDigest) return fail("邮箱格式不对");
   const studentId = cells.student_id?.replace(/\.0$/, "") ?? null;
@@ -171,6 +181,7 @@ function importRow(cells: ImportedCells, index: number, { digests, issues, metho
     {
       identityKey,
       studentId,
+      className: cells.class_name ?? null,
       phoneDigest,
       phoneTail: phoneDigest ? cells.phone!.replace(/\D/g, "").slice(-4) : null,
       emailDigest,

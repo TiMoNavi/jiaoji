@@ -184,12 +184,12 @@ it("成员服务失败时显式报错，恢复后仍按真实状态核验", asyn
   const { receiver, submit, notices, open, services } = modelClub(db);
   await submit();
   const input = reference((await notices())[0]!, receiver);
-  const check = services.signups.membership;
-  services.signups.membership = async () => {
+  const check = services.signups.roster;
+  services.signups.roster = async () => {
     throw new Error("虚构服务不可用");
   };
   await expect(open(input)).rejects.toThrow();
-  services.signups.membership = check;
+  services.signups.roster = check;
   expect(await open(input)).toBe(true);
 });
 

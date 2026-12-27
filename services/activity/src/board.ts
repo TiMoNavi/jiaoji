@@ -6,6 +6,7 @@ import { BoardConfig, Uuid, type BoardData } from "@jiaoji/schema";
 import { AppError } from "@jiaoji/server";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
+import { projectCards } from "./cards/entities";
 import type { ActivityModule } from "./framework";
 import { rejectContacts } from "./text";
 
@@ -59,6 +60,7 @@ const owns = (entry: Entry, userId: string, teamId: string | undefined) =>
 
 export const board: ActivityModule<BoardConfig, BoardState> = {
   kind: "board",
+  cards: projectCards,
   version: 1,
   title: "项目看板",
   provides: ["entries"],

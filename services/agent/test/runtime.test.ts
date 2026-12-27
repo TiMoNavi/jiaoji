@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { Hono } from "hono";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import type { ResolvedAssistant } from "@jiaoji/schema";
 import type { Db } from "@jiaoji/db";
 import { AppError } from "@jiaoji/server";
 import type { AssistantApi } from "../src/gateway";
@@ -14,7 +15,8 @@ const owner = vi.fn(async () => userId);
 const begin = vi.fn(async () => ({ seq: 5, context: [{ role: "assistant", content: "上文" }] }));
 const finish = vi.fn(async () => undefined);
 const currentModule = vi.fn(async () => "profile");
-const store = { create: vi.fn(), owner, module: currentModule, begin, finish };
+const matches = vi.fn(async () => true);
+const store = { create: vi.fn(), owner, module: currentModule, begin, finish, matches };
 vi.mock("../src/store", () => ({ createAgentStore: () => store }));
 
 // 用内存记录锁、工具委派和事件顺序，消息流仍走正式的编码、回放和路由。
@@ -58,6 +60,7 @@ const send = vi.fn<typeof fetch>();
 beforeEach(() => {
   vi.stubGlobal("fetch", send);
   currentModule.mockResolvedValue("profile");
+  matches.mockResolvedValue(true);
   send.mockResolvedValue(new Response("data: [DONE]\n"));
 });
 afterEach(() => {
@@ -150,7 +153,9 @@ it.each([true, false])("活动事实提示取决于本次助手是否开放查�
   const assistant = {
     enabled: true,
     ref: "preset:people",
-    event_id: null,
+    event_id: randomUUID(),
+    reviewable: true,
+    revision: "1",
     name: "找人",
     instructions: "",
     skill: null,
@@ -201,5 +206,151 @@ it("读不到最新游标时撤销刚拿到的锁", async () => {
   read.mockRejectedValueOnce(new Error("游标不可用"));
   expect(await submit(await appFor(), "继续")).toBe("游标不可用");
   expect(records.has(turnLock(conversationId))).toBe(false);
+  expect(send).not.toHaveBeenCalled();
+});
+
+function workshop() {
+  const assistant: ResolvedAssistant = {
+    ref: "preset:people",
+    event_id: randomUUID(),
+    enabled: true,
+    reviewable: true,
+    revision: "1:schedule:people.find",
+    name: "纸桥工坊",
+    instructions: "",
+    skill: null,
+    customized: false,
+    tools: ["match.find", "ui.ask_choice"],
+  };
+  const resolve = vi.fn(async () => ({ assistant }));
+  return { assistant, resolve, call: vi.fn() };
+}
+
+function ask(app: Hono, module: string) {
+  return app.request(path + "/turns", {
+    method: "POST",
+    body: JSON.stringify({ module, text: "今天有什么环节？" }),
+  });
+}
+
+it.each(["people", "activity"])("关闭助手后 %s 新旧会话与历史回放均不放行", async (module) => {
+  const service = workshop();
+  service.assistant.enabled = false;
+  service.assistant.reviewable = false;
+  currentModule.mockResolvedValue(module);
+  const app = await appFor(service);
+  expect(await (await ask(app, module)).text()).toBe("forbidden");
+  expect(await submit(app, "旧对话继续")).toBe("forbidden");
+  expect(await (await app.request(path + "/stream")).text()).toBe("forbidden");
+  expect(send).not.toHaveBeenCalled();
+  expect(begin).not.toHaveBeenCalled();
+});
+
+it("活动问答仍使用管理者的功能开关并单独绑定活动和授权", async () => {
+  const service = workshop();
+  service.assistant.purpose = "activity";
+  service.assistant.tools = ["activity.schedule"];
+  currentModule.mockResolvedValue("activity");
+  const app = await appFor(service);
+  expect(await (await ask(app, "activity")).text()).toContain("message.done");
+  expect(service.resolve).toHaveBeenCalledWith({
+    user_id: userId,
+    preset: "people",
+    purpose: "activity",
+  });
+  const link = { eventId: service.assistant.event_id, revision: service.assistant.revision };
+  expect(store.create).toHaveBeenCalledWith(conversationId, userId, "activity", link);
+  expect(matches).toHaveBeenCalledWith(conversationId, userId, "activity", link);
+  expect(calledWith().messages[0]?.content).toContain("不能找人");
+  expect(send).toHaveBeenCalledTimes(1);
+});
+
+it("本场与助手授权不再对应旧对话时，不能再用旧上下文、缓存和切换入口来找人", async () => {
+  currentModule.mockResolvedValue("people");
+  matches.mockResolvedValue(false);
+  const app = await appFor(workshop());
+  expect(await submit(app, "找会搭桥的人")).toBe("forbidden");
+  expect(await (await ask(app, "activity")).text()).toBe("forbidden");
+  expect(await (await app.request(path + "/stream")).text()).toBe("forbidden");
+  expect(send).not.toHaveBeenCalled();
+  expect(begin).not.toHaveBeenCalled();
+});
+
+it("活动结束后只可回顾仍有资格的本场记录，移出后不再读取", async () => {
+  const service = workshop();
+  currentModule.mockResolvedValue("people");
+  streamed("纸桥工坊的虚构历史");
+  const app = await appFor(service);
+  const live = await submit(app, "请推荐一位交流设计的同伴");
+  expect(live).toContain("纸桥工坊");
+  service.assistant.enabled = false;
+  expect(await submit(app, "再介绍一位")).toBe("forbidden");
+  expect(await (await app.request(path + "/stream")).text()).toBe(live);
+  service.assistant.reviewable = false;
+  expect(await (await app.request(path + "/stream")).text()).toBe("forbidden");
+  expect(send).toHaveBeenCalledTimes(1);
+});
+
+it("画像和办活动对话不受找人权限影响", async () => {
+  const service = workshop();
+  service.assistant.enabled = false;
+  currentModule.mockResolvedValue("event");
+  const app = await appFor(service);
+  expect(await (await ask(app, "event")).text()).toContain("message.done");
+  expect(service.resolve).not.toHaveBeenCalled();
+  expect(send).toHaveBeenCalledTimes(1);
+});
+
+it("复核前被移出时不向模型交付上下文，断开回放也不会补发缓存", async () => {
+  const service = workshop();
+  currentModule.mockResolvedValue("people");
+  const app = await appFor(service);
+  const initial = { ...service.assistant };
+  service.resolve.mockResolvedValueOnce({ assistant: initial });
+  service.assistant.enabled = false;
+  service.assistant.reviewable = false;
+  const response = await submit(app, "询问本场日程");
+  expect(response).not.toContain("纸桥工坊");
+  expect(send).not.toHaveBeenCalled();
+  expect(await (await app.request(path + "/stream")).text()).toBe("forbidden");
+});
+
+it("接收消息期间被撤销权限，剩余正文不交付", async () => {
+  const service = workshop();
+  currentModule.mockResolvedValue("people");
+  const app = await appFor(service);
+  send.mockImplementationOnce(async () => {
+    service.assistant.enabled = false;
+    service.assistant.reviewable = false;
+    return new Response(
+      'data: {"choices":[{"delta":{"content":"虚构的活动内资料"}}]}\n' +
+        'data: {"choices":[{"finish_reason":"stop"}]}\n',
+    );
+  });
+  const reply = await submit(app, "有谁在工坊做志愿者？");
+  expect(reply).not.toContain("虚构的活动内资料");
+  expect(reply).toContain("run.error");
+  expect(await (await app.request(path + "/stream")).text()).toBe("forbidden");
+});
+
+it("不能通过把已存在的找人对话改报成办活动来访问历史", async () => {
+  const service = workshop();
+  const app = await appFor(service);
+  currentModule.mockResolvedValue("people");
+  expect(await (await ask(app, "event")).text()).toBe("forbidden");
+  expect(send).not.toHaveBeenCalled();
+  expect(begin).not.toHaveBeenCalled();
+});
+
+it("未接入助手服务、旧版缺少授权记录时，找人不能直接调用模型", async () => {
+  currentModule.mockResolvedValue("people");
+  const disconnected = await appFor();
+  expect(await submit(disconnected, "找人")).toBe("unavailable");
+  expect(await (await disconnected.request(path + "/stream")).text()).toBe("unavailable");
+  const older = workshop();
+  delete older.assistant.revision;
+  const app = await appFor(older);
+  expect(await submit(app, "继续")).toBe("forbidden");
+  expect(await (await app.request(path + "/stream")).text()).toBe("forbidden");
   expect(send).not.toHaveBeenCalled();
 });

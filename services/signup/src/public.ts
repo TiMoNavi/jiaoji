@@ -16,6 +16,7 @@ export function createSignupApi(service: SignupService): InternalApi<typeof SIGN
     roles: async ({ event_id, ids }) => ({ roles: await service.roles(event_id, ids) }),
     counts: async ({ event_ids }) => ({ items: await service.counts(event_ids) }),
     organizers: async ({ event_id }) => ({ ids: await service.organizers(event_id) }),
+    managers: async ({ event_id }) => ({ ids: await service.managers(event_id) }),
     async found({ event_id, user_id }) {
       await service.found(event_id, user_id);
       return {};

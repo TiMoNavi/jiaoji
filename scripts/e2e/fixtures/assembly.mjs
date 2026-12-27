@@ -12,6 +12,10 @@ function record(name, directory, script, env) {
 
 equal(startServices({ issuer: "test" }, record), "contact");
 equal(launches.size, 18);
+ok(serviceNames.includes("match"), "本场需要和推荐记录必须使用推荐自己的数据库");
+const match = launches.get("match").env;
+equal(match.AUTH_PUBLIC_ORIGIN, launches.get("core").env.AUTH_PUBLIC_ORIGIN);
+ok(match.CONTACT_SERVICE_URL === "http://127.0.0.1:" + ports.contact);
 equal(ports.notify, 24116);
 equal(ports.onboarding, 24113);
 if (process.argv.includes("move")) {

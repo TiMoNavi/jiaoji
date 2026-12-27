@@ -1,6 +1,6 @@
 /** contact 服务自己的表：联系方式。推荐链路绝不读取这些表。改完跑 `pnpm db:generate contact` 生成本服务的迁移。 */
 import { sql } from "drizzle-orm";
-import { text, timestamp, uniqueIndex, uuid, pgSchema } from "drizzle-orm/pg-core";
+import { text, timestamp, index, uniqueIndex, uuid, pgSchema } from "drizzle-orm/pg-core";
 import { bytea, contactAudienceEnum } from "@jiaoji/db/shared";
 
 /** 本服务的 Postgres schema；数据库账号只能碰它和 shared */
@@ -34,6 +34,11 @@ export const contactGrants = contactSchema.table(
     requesterId: uuid("requester_id").notNull(),
     targetId: uuid("target_id").notNull(),
     eventId: uuid("event_id"),
+    /** 只存编号。旧请求和从普通名册、主页发起的请求没有推荐来源。 */
+    recommendationId: uuid("recommendation_id"),
+    requestId: uuid("request_id"),
+    requesterAdmissionId: uuid("requester_admission_id"),
+    targetAdmissionId: uuid("target_admission_id"),
     message: text("message"),
     /** request | qr_mutual */
     via: text("via").notNull(),
@@ -44,6 +49,12 @@ export const contactGrants = contactSchema.table(
     revokedAt: timestamp("revoked_at", { withTimezone: true }),
   },
   (t) => [
+    uniqueIndex("contact_request_replay")
+      .on(t.requesterId, t.requestId)
+      .where(sql`${t.requestId} IS NOT NULL`),
+    index("contact_pending_targets")
+      .on(t.targetId, t.eventId)
+      .where(sql`${t.status} = 'pending' AND ${t.via} = 'request'`),
     uniqueIndex("one_active_grant")
       .on(
         sql`LEAST(${t.requesterId}, ${t.targetId})`,

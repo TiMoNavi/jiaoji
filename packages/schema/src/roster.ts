@@ -16,6 +16,7 @@ export const ROSTER_FIELDS = [
   "phone",
   "email",
   "student_id",
+  "class_name",
   "duty",
   "org",
   "major",

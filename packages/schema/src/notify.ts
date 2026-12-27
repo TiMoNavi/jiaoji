@@ -1,7 +1,13 @@
 import { z } from "zod";
 import { IsoDateTime, Uuid } from "./common";
 
-export const NotificationKind = z.enum([
+export const ExportReminderKind = z.enum(["export_ending", "export_week", "export_day"]);
+export type ExportReminderKind = z.infer<typeof ExportReminderKind>;
+export function isExportReminder(kind: NotificationKind): kind is ExportReminderKind {
+  return ExportReminderKind.safeParse(kind).success;
+}
+
+export const DirectNotificationKind = z.enum([
   "approval",
   "announcement",
   "schedule",
@@ -11,6 +17,12 @@ export const NotificationKind = z.enum([
   "introduction",
   "introduction_result",
   "report_result",
+]);
+export type DirectNotificationKind = z.infer<typeof DirectNotificationKind>;
+
+export const NotificationKind = z.enum([
+  ...DirectNotificationKind.options,
+  ...ExportReminderKind.options,
 ]);
 export type NotificationKind = z.infer<typeof NotificationKind>;
 
@@ -22,13 +34,15 @@ export const NotificationTarget = z.strictObject({
 });
 export type NotificationTarget = z.infer<typeof NotificationTarget>;
 
-/** 不接受正文或跳转地址。空数组表示无人需通知，只有明确标记 active 才广播。 */
+/** 不接受正文或跳转地址。导出提醒只能由通知服务按当前管理权限选人。 */
 const direct = NotificationTarget.extend({
+  kind: DirectNotificationKind,
   recipient_ids: z.array(Uuid).max(5000),
   occurred_at: IsoDateTime,
 });
 export const NotificationRequest = z.union([
   direct,
+  direct.extend({ kind: ExportReminderKind, recipient_ids: z.literal("managers") }),
   direct.extend({
     kind: z.enum(["announcement", "schedule", "phase"]),
     recipient_ids: z.literal("active"),

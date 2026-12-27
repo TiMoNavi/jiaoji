@@ -1,3 +1,4 @@
+import { checkTextEdit } from "../editor-policy";
 import type { OperationOf, Proposal } from "./session";
 import { unplace } from "../layout";
 import { meta, touch } from "../facts";
@@ -8,6 +9,7 @@ export function removeFact(proposal: Proposal, op: OperationOf<"remove">, index:
   const { rowOf, lockedByUser, draft, now, applied } = proposal;
   const row = rowOf(op.fact);
   lockedByUser(row);
+  checkTextEdit(row.data);
   row.status = "withdrawn";
   unplace(draft, row.id);
   touch(draft, row, now);

@@ -48,7 +48,7 @@ export const deliveryQueue = notifySchema.table(
   {
     ...originColumns(),
     sourceId: text("source_id").primaryKey(),
-    /** null 专指全场；显式空名单不发。 */
+    /** null 按种类查当前受众。导出提醒仅发管理者，其他广播仅发本场成员。空名单不发。 */
     recipientIds: uuid("recipient_ids").array(),
     retryAt: timestamp("retry_at", { withTimezone: true }).notNull(),
     attempts: integer("attempts").notNull().default(0),

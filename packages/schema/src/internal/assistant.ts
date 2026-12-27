@@ -1,21 +1,30 @@
-/** 助手配置和授权（assistant）的内部接口。只有对话服务调用。 */
+/** 助手配置和授权（assistant）的内部接口。供对话服务和活动首页核验权限。 */
 import { z } from "zod";
 import { AssistantPreset } from "../assistant";
 import { Uuid } from "../common";
 import { method, query } from "./common";
 import { ToolOwner } from "./tool";
 
+/** 同一预设可用于普通活动查询，不能借此入口找人。旧会话按找人处理。 */
+const Purpose = z.enum(["people", "activity"]);
+
 /** 本轮用哪个助手、在哪一场活动里 */
 export const AssistantBinding = z.object({
   /** 主办方改过配置的是助手编号；没改过的是 `preset:<模板>` */
   ref: z.string().max(80),
   event_id: Uuid.nullable(),
+  purpose: Purpose.optional(),
 });
 export type AssistantBinding = z.infer<typeof AssistantBinding>;
 
 export const ResolvedAssistant = AssistantBinding.extend({
   enabled: z.boolean(),
-  /** 主办方改过配置：要用它自己的 Agent，不能用公共的那一个 */
+  /** 空白或旧会话不得据此猜测能否复看。 */
+  reviewable: z.boolean().optional(),
+  denied: z.string().optional(),
+  /** 配置、模块或可用工具变更后不能再向模型提交原对话。 */
+  revision: z.string().optional(),
+  /** 配置或可用工具与公共模板不同，要用本场自己的 Agent。 */
   customized: z.boolean(),
   name: z.string(),
   /** 平台规则在前，主办方的补充说明在后 */
@@ -27,12 +36,17 @@ export const ResolvedAssistant = AssistantBinding.extend({
 export type ResolvedAssistant = z.infer<typeof ResolvedAssistant>;
 
 export const ASSISTANT_INTERNAL = {
+  /** 活动首页判断本人能否在本场对话找人，不调用模型或工具。 */
+  matchEnabled: query(
+    z.strictObject({ event_id: Uuid, user_id: Uuid }),
+    z.strictObject({ enabled: z.boolean() }),
+  ),
   /** 开始一轮前：这个人该用哪份配置 */
   resolve: query(
-    z.object({ user_id: Uuid, preset: AssistantPreset }),
+    z.object({ user_id: Uuid, preset: AssistantPreset, purpose: Purpose.optional() }),
     z.object({ assistant: ResolvedAssistant }),
   ),
-  /** 检查授权后转给提供工具的服务。denied 不为空表示没有执行 */
+  /** 执行前和交还结果前分别检查权限。denied 不为空时不交付工具内容。 */
   call: method(
     AssistantBinding.extend({
       owner: ToolOwner,
