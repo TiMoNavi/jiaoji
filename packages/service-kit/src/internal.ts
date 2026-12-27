@@ -63,7 +63,7 @@ const methodRights: MethodRights = {
   },
   api: {
     event: ["memberHome"],
-    profile: ["publishedAt", "publishedUserIds", "home", "unpublish"],
+    profile: ["publishedAt", "publishedSummary", "publishedUserIds", "home", "unpublish"],
     roster: ["reconciliation", "summary"],
     match: ["feedbackSummary"],
     assistant: ["matchEnabled"],
@@ -85,7 +85,13 @@ const exclusive: Partial<Record<ServiceName, Record<string, ServiceName>>> = {
   event: { memberHome: "api", readPoster: "share", retentionDue: "match", setPoster: "share" },
   signup: { managers: "notify" },
   roster: { cleanup: "match", reconciliation: "api" },
-  profile: { matchEvidence: "match", matchPage: "match", unpublish: "api", home: "api" },
+  profile: {
+    matchEvidence: "match",
+    matchPage: "match",
+    unpublish: "api",
+    home: "api",
+    publishedSummary: "api",
+  },
   assistant: { matchEnabled: "api" },
 };
 
@@ -103,8 +109,11 @@ export function internalGuard(
   { token, callers }: ServiceAuth,
 ): string | Verify {
   if (!callers) {
-    if (kind !== "api" || self !== "roster") return token;
-    return (header, method) => method !== "cleanup" && equal(header, "Bearer " + token);
+    if (kind !== "api") return token;
+    const restricted =
+      self === "roster" ? "cleanup" : self === "profile" ? "publishedSummary" : null;
+    if (!restricted) return token;
+    return (header, method) => method !== restricted && equal(header, "Bearer " + token);
   }
   const allowed: string[] = allowedCallers(self, kind);
   return (authorization, method) => {

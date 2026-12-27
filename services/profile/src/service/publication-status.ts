@@ -1,7 +1,9 @@
 import { type Db, outbox } from "@jiaoji/db";
-import { outboxMessage } from "@jiaoji/schema";
+import { outboxMessage, ProfileOwner } from "@jiaoji/schema";
 import { profileHeads, publications } from "../db";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
+import { containsContact } from "../model";
+import { hasCustomAvatar } from "./photo-view";
 
 type PublicationReader = Pick<Db, "select">;
 
@@ -11,6 +13,32 @@ export const currentPublication = and(
   eq(publications.scope, profileHeads.scope),
   eq(publications.pubNo, profileHeads.publishedPubNo),
 );
+
+/** 只取本人确认发布时的姓名。早期没有快照的记录没有授权使用当前账号昵称。 */
+export const snapshotName = sql<unknown>`${publications.pageData}->'owner'->'displayName'`;
+
+export function publicationName(value: unknown) {
+  const name = ProfileOwner.shape.displayName.safeParse(value);
+  if (!name.success || !name.data.trim() || containsContact(name.data)) return "个人主页";
+  return name.data;
+}
+
+export async function publicationSummary(db: PublicationReader, userId: string) {
+  const custom = await hasCustomAvatar(db, userId);
+  const [row] = await db
+    .select({
+      at: publications.publishedAt,
+      public_page: publications.publicPage,
+      pub_no: publications.pubNo,
+      name: snapshotName,
+    })
+    .from(profileHeads)
+    .innerJoin(publications, currentPublication)
+    .where(and(eq(profileHeads.userId, userId), eq(profileHeads.scope, "global")));
+  if (!row) return null;
+  const { name, ...status } = row;
+  return { ...status, custom_avatar: custom, display_name: publicationName(name) };
+}
 
 export async function publicationStatus(db: PublicationReader, userId: string) {
   const [row] = await db

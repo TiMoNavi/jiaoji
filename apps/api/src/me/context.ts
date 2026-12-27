@@ -21,20 +21,36 @@ export interface MeServices {
   clock?: () => Date;
 }
 
+type Projection = "status" | "summary";
+
+async function readPublication(
+  profile: MeServices["profiles"],
+  userId: string,
+  projection: Projection,
+) {
+  const input = { user_id: userId };
+  try {
+    const row =
+      projection === "summary"
+        ? await profile.publishedSummary(input)
+        : { ...(await profile.publishedAt(input)), pub_no: null, display_name: null };
+    return {
+      at: row?.at ?? null,
+      customAvatar: row?.custom_avatar === true,
+      publicPage: Boolean(row?.at) && row?.public_page === true,
+      pubNo: row?.pub_no ?? null,
+      displayName: row?.display_name ?? null,
+    };
+  } catch {
+    // 本人仍可维护账号，其他读者不能凭上一次的发布状态访问。
+    console.warn("画像服务不可用");
+    return { at: null, customAvatar: true, publicPage: false, pubNo: null, displayName: null };
+  }
+}
+
 function accountQueries(accounts: MeServices["identity"], profile: MeServices["profiles"]) {
-  // 未查到发布状态时，本人仍可维护账号，对其他读者一律不开放。
-  const publication = (userId: string) =>
-    profile.publishedAt({ user_id: userId }).then(
-      (result) => ({
-        at: result.at,
-        customAvatar: result.custom_avatar === true,
-        publicPage: Boolean(result.at) && result.public_page === true,
-      }),
-      (error: unknown) => {
-        console.warn("画像服务不可用", error);
-        return { at: null, publicPage: false, customAvatar: true };
-      },
-    );
+  const publication = (userId: string, projection: Projection = "status") =>
+    readPublication(profile, userId, projection);
 
   async function account(userId: string) {
     const { account: row } = await accounts.account({ user_id: userId });
@@ -70,17 +86,17 @@ function profileAccess(
   // 连不上活动服务时按“不同场”处理：只会看得更少，不会多看
   const sharesEvent = async (a: string, b: string) =>
     signups.sharedEvent({ a, b }).then(
-      (result) => result.event_id !== null,
-      (error: unknown) => {
-        console.warn("活动服务不可用", error);
+      (result) => Boolean(result.event_id),
+      () => {
+        console.warn("活动服务不可用");
         return false;
       },
     );
 
-  /** 摘要、头像和联系渠道共用一次发布和同场校验。 */
-  async function access(viewer: string | null, owner: UserCard) {
+  /** 摘要、头像和联系渠道共用发布和同场校验。 */
+  async function access(viewer: string | null, owner: UserCard, projection: Projection = "status") {
     if (owner.status !== "active") return null;
-    const published = await publication(owner.id);
+    const published = await publication(owner.id, projection);
     if (viewer === owner.id) return { ...published, sameEvent: false, isOwner: true };
     if (!published.at) return null;
     const sameEvent = viewer ? await sharesEvent(viewer, owner.id) : false;

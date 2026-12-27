@@ -6,7 +6,12 @@ import { ProfileData, getBlock, type Fact, type LayoutNode } from "@jiaoji/schem
 import { ownerOf } from "./page";
 import { and, eq } from "drizzle-orm";
 import { permissionHistory, releasedPermissions, releasedRevision } from "./published-facts";
-import { currentPublication, publicationStatus } from "./publication-status";
+import {
+  currentPublication,
+  publicationStatus,
+  publicationName,
+  snapshotName,
+} from "./publication-status";
 import { ensureSession } from "./draft";
 import { lensFor } from "./lens";
 import { THEME } from "./layout";
@@ -16,8 +21,13 @@ type Publication = typeof publications.$inferSelect;
 type CurrentFacts = Map<string, FactRow>;
 type History = Awaited<ReturnType<typeof permissionHistory>>;
 
-function filteredPage(data: unknown, current: CurrentFacts, history: History) {
-  const page = ProfileData.parse(data);
+function filteredPage(
+  data: unknown,
+  owner: ProfileData["owner"],
+  current: CurrentFacts,
+  history: History,
+) {
+  const page = ProfileData.parse({ ...(typeof data === "object" ? data : {}), owner });
   const facts = page.facts.flatMap((fact) => {
     const row = current.get(fact.id);
     if (!row || row.status === "withdrawn" || fact.status !== "confirmed") return [];
@@ -88,7 +98,12 @@ async function legacyPage(
   });
 }
 
-async function release(runtime: ProfileRuntime, pub: Publication, draftRev: number | null) {
+async function release(
+  runtime: ProfileRuntime,
+  pub: Publication,
+  draftRev: number | null,
+  name: string,
+) {
   const { db, identity } = runtime;
   const user = await identity.card(pub.userId);
   if (!user || user.status !== "active") return null;
@@ -97,16 +112,15 @@ async function release(runtime: ProfileRuntime, pub: Publication, draftRev: numb
   const history = await permissionHistory(db, [pub.userId]);
   const custom = rows.some((row) => row.blockType === "gallery" && row.role === "none");
   const oldAvatar = !custom && user.avatarUpdatedAt && user.avatarUpdatedAt <= pub.publishedAt;
-  const owner = ownerOf({ ...user, avatarUpdatedAt: oldAvatar ? user.avatarUpdatedAt : null });
+  const owner = ownerOf(
+    { ...user, avatarUpdatedAt: oldAvatar ? user.avatarUpdatedAt : null },
+    name,
+  );
   const page = pub.pageData
-    ? filteredPage(pub.pageData, current, history)
+    ? filteredPage(pub.pageData, owner, current, history)
     : await legacyPage(runtime, pub, legacyItems(pub, current, history), owner);
-  if ((pub.pageData as { customName?: boolean } | null)?.customName) {
-    owner.displayName = page.owner.displayName;
-    if (owner.avatar) owner.avatar.alt = page.owner.displayName;
-  }
   // 核对账号和照片期间，发布可能撤回，权限也可能在新草稿版本收紧。
-  const approved = await approvedPage(runtime, pub.userId, { ...page, owner });
+  const approved = await approvedPage(runtime, pub.userId, page);
   const status = await publicationStatus(db, pub.userId);
   if (status?.pubNo !== pub.pubNo || status.draftRev !== draftRev) return null;
   return projectPage(approved, { kind: "owner" });
@@ -119,10 +133,14 @@ export async function published(
   publicOnly = false,
 ): Promise<ProfileData | null> {
   const [row] = await runtime.db
-    .select({ publication: publications, draftRev: profileHeads.draftLayoutRev })
+    .select({
+      publication: publications,
+      draftRev: profileHeads.draftLayoutRev,
+      name: snapshotName,
+    })
     .from(profileHeads)
     .innerJoin(publications, currentPublication)
     .where(and(eq(profileHeads.userId, userId), eq(profileHeads.scope, "global")));
   if (!row || (publicOnly && !row.publication.publicPage)) return null;
-  return release(runtime, row.publication, row.draftRev);
+  return release(runtime, row.publication, row.draftRev, publicationName(row.name));
 }
