@@ -3,6 +3,7 @@ import { errorText } from "@jiaoji/api-client";
 import { prepareFind } from "../find-handoff";
 import { useSwipeRequests } from "../swipe";
 import { canTalk } from "./choices";
+import { useDeparture } from "./departure";
 import { discoverLink } from "./route";
 import type { Navigation } from "./entry";
 import type { Ready } from "./load";
@@ -45,15 +46,10 @@ export function useDeck(props: DeckProps) {
       else hand.notify("这条推荐已失效，请查看其他人。");
     },
   });
-  const search = usePlanet(page, hand.notify);
-  async function refresh() {
-    await hand.commitSkip();
-    props.refresh();
-  }
-  const actions = { refresh, ...moves(requests, hand) };
+  const navigation = useNavigation(props, hand, requests);
   return {
     ...props,
-    ...actions,
+    ...moves(requests, hand),
     event,
     people,
     drawer,
@@ -61,9 +57,30 @@ export function useDeck(props: DeckProps) {
     mail,
     hand,
     requests,
-    ...search,
+    ...navigation,
   };
 }
+function useNavigation(
+  props: DeckProps,
+  hand: ReturnType<typeof useHand>,
+  requests: ReturnType<typeof useSwipeRequests>,
+) {
+  const { go, follow, dialog } = useDeparture(requests);
+  const { talk, planet } = usePlanet(props.page, hand.notify);
+  async function refresh() {
+    await hand.commitSkip();
+    props.refresh();
+  }
+  return {
+    follow,
+    departure: dialog,
+    talk,
+    refresh: () => go(() => void refresh()),
+    select: (route: Ready["route"]) => go(() => props.select(route)),
+    planet: (query?: string) => go(() => planet(query)),
+  };
+}
+
 function moves(requests: ReturnType<typeof useSwipeRequests>, hand: ReturnType<typeof useHand>) {
   return {
     previous: () => {

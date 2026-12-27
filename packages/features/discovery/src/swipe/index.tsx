@@ -43,6 +43,7 @@ type Inbox = ReturnType<typeof useInbox>;
 function useDelivery(options: Options, { panels, notices }: Inbox) {
   const { event, onChanged, onAdvance } = options;
   const posts = useRef(new Map<string, AbortController>());
+  const [sending, track] = useState(false);
   useEffect(() => {
     const active = posts.current;
     return () => {
@@ -65,6 +66,7 @@ function useDelivery(options: Options, { panels, notices }: Inbox) {
     if (posts.current.has(person.id)) return;
     const controller = new AbortController();
     posts.current.set(person.id, controller);
+    track(true);
     try {
       const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(30_000)]);
       const receipt = await sendRequest(event, person, emptyRequest(), signal);
@@ -73,9 +75,10 @@ function useDelivery(options: Options, { panels, notices }: Inbox) {
       if (!controller.signal.aborted) notices.show(failed(person, error));
     } finally {
       if (posts.current.get(person.id) === controller) posts.current.delete(person.id);
+      if (!controller.signal.aborted) track(posts.current.size > 0);
     }
   }
-  return { finish, send };
+  return { finish, send, sending };
 }
 
 function markInterest(event: string, person: DiscoveryPerson, notice: (item: Notice) => void) {
@@ -211,5 +214,6 @@ export function useSwipeRequests(options: Options) {
         <RequestNotice notice={notices.current} dismiss={notices.dismiss} open={panels.show} />
       )
     ));
-  return { ...grace, overlay, busy: !!panel };
+  const interrupted = !!panels.current || !!notices.current?.problem;
+  return { ...grace, overlay, busy: !!panel, sending: delivery.sending, interrupted };
 }
