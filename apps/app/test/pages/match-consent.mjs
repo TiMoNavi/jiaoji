@@ -202,6 +202,8 @@ async function retryPublicationOnly(test) {
     ["PATCH", "POST", "POST"],
   );
   assert.deepEqual(changes(test), [{ granted: false }]);
+  const [fromChat, fromPanel] = published(test);
+  assert.deepEqual(JSON.parse(fromChat.body), JSON.parse(fromPanel.body));
 }
 
 async function lostConnection(test) {
@@ -257,8 +259,18 @@ try {
       try {
         await run(test);
         assert(!test.calls.some((call) => call.key.endsWith("/turns")));
-        for (const request of published(test))
-          assert.deepEqual(JSON.parse(request.body), { public_page: false });
+        for (const request of published(test)) {
+          const body = JSON.parse(request.body);
+          assert.match(
+            body.request_id,
+            /^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i,
+          );
+          assert.deepEqual(body, {
+            public_page: false,
+            draft_version: test.data[draft].draft_version,
+            request_id: body.request_id,
+          });
+        }
         console.info(width, run.name, "ok");
       } finally {
         await finish(test);
