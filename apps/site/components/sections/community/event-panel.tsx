@@ -70,7 +70,7 @@ function EventMembers({ demo }: DemoProps) {
         {[2, 1, 3, 4].map((avatar, index) => (
           <Image
             key={avatar}
-            src={`/avatars/avatar-${avatar}.jpg`}
+            src="/avatars/default-circle.png"
             alt=""
             width={32}
             height={32}
@@ -152,7 +152,9 @@ export function EventPanel({ demo }: DemoProps) {
       </p>
       <EventMembers demo={demo} />
       <JoinEvent demo={demo} />
-      <p className="mt-3 text-center text-[11px] text-muted-foreground">正式加入需验证活动邀请码</p>
+      <p className="mt-3 text-center text-[11px] text-muted-foreground">
+        实际报名、审批或名单核验以本场要求为准
+      </p>
     </MaterialSurface>
   );
 }

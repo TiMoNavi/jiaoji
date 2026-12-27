@@ -33,7 +33,7 @@ function PersonHeading({ person }: { person: Person }) {
     <div className="relative flex items-center gap-3">
       <div className="relative shrink-0">
         <Image
-          src={"/avatars/avatar-" + person.image + ".jpg"}
+          src="/avatars/default-circle.png"
           alt=""
           width={56}
           height={56}
@@ -152,7 +152,7 @@ function PeopleIntroduction() {
       <KineticHeading first="有人写代码，" second="有人和你想到一起。" />
       <RoleWheel />
       <p className="mt-4 text-base leading-[1.9] text-muted-foreground md:text-lg">
-        看看他们做过什么、正在寻找什么。下一次合作，也许就从一句「这个想法，我也喜欢」开始。
+        用邀请码报名，获得资格就能进场。需要审批的活动，主办方通过后就能参加。
       </p>
       <div className="mt-8 flex items-center gap-3.5">
         <span className="flex size-11 shrink-0 items-center justify-center rounded-2xl bg-secondary/70 text-primary">
@@ -161,13 +161,13 @@ function PeopleIntroduction() {
         <div>
           <p className="text-sm font-medium">同一场活动，更近一步</p>
           <p className="mt-1.5 text-xs leading-5 text-muted-foreground">
-            发现与推荐，只发生在你加入的活动中
+            本场填写的需要只留在本场，不会写进个人主页
           </p>
         </div>
       </div>
       <Button asChild variant="secondary" size="xl" className="mt-8 border-0 shadow-none">
         <a href="#profile">
-          先让大家认识我
+          看看 AI 如何做画像
           <ArrowRight />
         </a>
       </Button>
@@ -201,7 +201,7 @@ function PersonDetails({ selected }: { selected: Person }) {
     <>
       <div className="flex items-center gap-4 rounded-2xl bg-muted p-4">
         <Image
-          src={"/avatars/avatar-" + selected.image + ".jpg"}
+          src="/avatars/default-circle.png"
           alt=""
           width={64}
           height={64}

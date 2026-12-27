@@ -112,7 +112,9 @@ function welcomeStep({ needLogin }: OnboardingState) {
       />
       <TextReveal
         key={String(needLogin)}
-        text={needLogin ? "先登录，再花一分钟介绍自己。" : "花一分钟介绍自己，帮你找到聊得来的人。"}
+        text={
+          needLogin ? "先登录，再开始制作你的画像。" : "先填写画像草稿。确认发布后，才能使用推荐。"
+        }
         by="char"
         stagger={25}
         delay={500}
@@ -138,7 +140,7 @@ function rolesStep({ roles, setRoles }: OnboardingState) {
 
 function skillsStep({ skills, setSkills }: OnboardingState) {
   return (
-    <Question title="你擅长什么？" hint={count(skills, "别人需要帮手时，会因为这些找到你")}>
+    <Question title="你擅长什么？" hint={count(skills, "发布后，按你选择的范围展示")}>
       <WordSphere words={SKILLS} picked={skills} onPick={(w) => toggle(setSkills, w)} />
       <KeywordAdder
         picked={skills}
@@ -169,7 +171,7 @@ function interestsStep({ interests, setInterests }: OnboardingState) {
 
 function materialsStep({ materials, setMaterials }: OnboardingState) {
   return (
-    <Question title="让大家看看你做过什么" hint="AI 会照着帮你写画像，有哪个放哪个">
+    <Question title="你做过哪些事？" hint="选填。AI 据此起草，发布内容由你确认">
       <MaterialsForm value={materials} onChange={setMaterials} />
     </Question>
   );
@@ -182,7 +184,10 @@ function contactsStep({
   setContactQrFiles,
 }: OnboardingState) {
   return (
-    <Question title="聊得来的话，怎么加你？" hint="选填。也可以先跳过，之后在联系方式里补充">
+    <Question
+      title="聊得来的话，怎么加你？"
+      hint="选填，可跳过。新填的号码和邮箱仅在双方同意交换后可见"
+    >
       <ContactForm
         value={contacts}
         onChange={setContacts}

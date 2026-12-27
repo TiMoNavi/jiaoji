@@ -21,9 +21,9 @@ const display = localFont({
 });
 
 export const metadata: Metadata = {
-  title: "交集｜你的下一个队友，也在找你",
+  title: "交集｜办好线下活动，认识对的人",
   description:
-    "在同一场黑客松与开发者活动中，找到技能互补、方向合拍的队友。用 AI 整理个人画像、读懂推荐理由，从一句打招呼开始，把想法一起做出来。",
+    "交集帮主办方安排 100–300 人的线下活动，管理报名、日程、签到、组队和比赛。参与者可以请 AI 整理个人主页，确认发布后，查看同场推荐和互补理由。",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

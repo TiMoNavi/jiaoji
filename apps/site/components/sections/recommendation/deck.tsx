@@ -1,6 +1,6 @@
 import { AnimatePresence, motion, type HTMLMotionProps } from "motion/react";
 import { ArrowLeft, ArrowRight, Code2, Heart, Sparkles } from "lucide-react";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Avatar, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { cn } from "@jiaoji/web-kit/lib/utils";
@@ -39,9 +39,6 @@ function CardIntroduction({ person }: PersonProps) {
     <>
       <Avatar className="relative mb-5 size-[104px] shadow-[0_12px_24px_-12px_color-mix(in_srgb,var(--primary)_40%,transparent)] ring-[7px] ring-background after:hidden">
         <AvatarImage src={person.image} alt="" className="object-cover" draggable={false} />
-        <AvatarFallback className="bg-secondary text-3xl font-semibold text-primary">
-          {person.name.slice(0, 1)}
-        </AvatarFallback>
       </Avatar>
       <h3 className="font-heading text-[28px] leading-[34px] font-semibold tracking-[-0.02em]">
         {person.name}
@@ -75,7 +72,7 @@ function PersonCard({ demo }: DeckProps) {
           ))}
         </div>
         <div className="recommendation-looking mt-6 w-full pt-4">
-          <p className="mb-1 text-[11px] text-muted-foreground">这次活动，我在找</p>
+          <p className="mb-1 text-[11px] text-muted-foreground">我在本场公开的需要</p>
           <p className="text-[13px] font-medium text-foreground">{person.looking}</p>
         </div>
       </div>

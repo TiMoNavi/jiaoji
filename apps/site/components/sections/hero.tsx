@@ -96,7 +96,7 @@ function StoryCard({ index, compact }: { index: number; compact: boolean }) {
         {story.pair.map((person, i) => (
           <Image
             key={person}
-            src={"/avatars/avatar-" + people[person].image + ".jpg"}
+            src="/avatars/default-circle.png"
             alt=""
             width={44}
             height={44}
@@ -211,7 +211,7 @@ function HeroTitle() {
     <h1 className="hero-title font-heading font-semibold">
       <span className="hero-title-first">
         <TextReveal
-          text="你的下一个队友，"
+          text="办好线下活动，"
           by="char"
           as="span"
           stagger={45}
@@ -224,7 +224,7 @@ function HeroTitle() {
           colors={["var(--primary)", "var(--night)", "var(--primary)", "var(--primary)"]}
           speed={7}
         >
-          也在找你。
+          认识对的人。
         </GradientText>
         <TitleUnderline />
         <span className="hero-title-spark" aria-hidden="true">
@@ -243,15 +243,15 @@ function HeroActions() {
       className="hero-actions"
     >
       <Button asChild size="xl" className="hero-primary group">
-        <a href="/go">
-          遇见我的队友
+        <a href="/organizer/new">
+          办一场活动
           <ArrowRight className="transition-transform group-hover:translate-x-1" />
         </a>
       </Button>
       <Button asChild variant="outline" size="xl" className="hero-secondary group">
-        <a href="#people">
-          看看故事怎么开始
-          <ArrowDown className="transition-transform group-hover:translate-y-1" />
+        <a href="/go">
+          参加活动
+          <ArrowRight className="transition-transform group-hover:translate-x-1" />
         </a>
       </Button>
     </motion.div>
@@ -268,7 +268,7 @@ function HeroInvitation() {
         className="hero-invitation"
       >
         <span className="hero-live-dot" aria-hidden="true" />
-        <span>有想法，就差一个有交集的人</span>
+        <span>为 100–300 人的线下活动而设计</span>
         <ArrowRight size={13} />
       </motion.div>
       <HeroTitle />
@@ -278,18 +278,19 @@ function HeroInvitation() {
         transition={{ duration: 0.8, delay: 0.55 }}
         className="hero-description"
       >
-        你有想法，这里有人愿意一起做。
+        主办方安排报名、日程、签到和组队。
         <br />
-        技能互补，方向合拍，相遇在同一场活动。
+        参与者用 AI 做个人主页，认识同场伙伴。
       </motion.p>
       <HeroActions />
       <div className="hero-assurances">
         <span>
           <Check size={14} />
-          在同一场活动相遇
+          报名无需先做画像
         </span>
         <span>
-          <Sparkles size={14} />让 AI 帮你找到共同语言
+          <Sparkles size={14} />
+          发布画像后开启 AI 推荐
         </span>
       </div>
     </div>
@@ -301,13 +302,13 @@ function StoryPreview() {
       <div className="hero-proof-people">
         {people.slice(0, 5).map((person, i) => (
           <span key={person.name} style={{ "--avatar-delay": i * -0.7 + "s" } as CSSProperties}>
-            <Image src={"/avatars/avatar-" + person.image + ".jpg"} alt="" width={36} height={36} />
+            <Image src="/avatars/default-circle.png" alt="" width={36} height={36} />
           </span>
         ))}
-        <span className="hero-proof-note">一个人的灵感，一群人的作品</span>
+        <span className="hero-proof-note">周末造物场 · 组队故事</span>
       </div>
-      <p>组队故事与人物为演示 · 试着悬停，让故事慢下来</p>
-      <a href="#people" className="hero-scroll" aria-label="继续了解队友">
+      <p>人物与故事均为演示 · 悬停可慢慢看</p>
+      <a href="#people" className="hero-scroll" aria-label="看看同场伙伴">
         <span>向下，遇见更多可能</span>
         <ArrowDown size={16} />
       </a>
