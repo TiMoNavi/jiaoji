@@ -152,7 +152,7 @@ export function scene(template: EventTemplateId = "hackathon") {
     activities: { home: async () => activity },
     notifications: { summary: async () => notification },
     profiles: { home: async () => ({ state: "empty" }) },
-    assistants: { matchEnabled: async () => ({ enabled: true }) },
+    assistants: { matchEnabled: async () => ({ enabled: true, activity: true }) },
     contacts: { pending: async () => ({ count: 2 }) },
   };
   return { event, member, activity, notification, sources };

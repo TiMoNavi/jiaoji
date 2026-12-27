@@ -11,7 +11,7 @@ test("空白、草稿和有发布版都能用普通功能，找人保留本场�
     action: "start",
     return_to: { event_id: event.id, via: "talk" },
   });
-  expect(enabled).toHaveBeenCalledWith(memberRequest);
+  expect(enabled).toHaveBeenCalledWith({ ...memberRequest, include_activity: true });
   sources.profiles.home = async () => ({ state: "draft" });
   const draft = await read(sources);
   expect(draft.profile).toMatchObject({ action: "resume", state: "draft" });
@@ -24,7 +24,7 @@ test("空白、草稿和有发布版都能用普通功能，找人保留本场�
   expect(empty.slots).toEqual(live.slots);
   expect(empty.main).toEqual(live.main);
   expect(empty.recommend).not.toHaveProperty("candidates");
-  sources.assistants.matchEnabled = async () => ({ enabled: false });
+  sources.assistants.matchEnabled = async () => ({ enabled: false, activity: true });
   expect((await read(sources)).recommend.action).toBe("discover");
   sources.assistants.matchEnabled = async () => {
     throw new Error("暂时不可用");
@@ -234,7 +234,7 @@ test("按当前厅选择签到入口，不把其他厅的已签到当作本厅�
   expect(home.slots[1]?.detail).toBe("分场签到");
 });
 
-test("关闭后不再返回旧操作，未打开对话或收件箱时不查这些服务", async () => {
+test("关闭后不返回旧操作，仍查本场助手，但不查未打开的收件箱", async () => {
   const { event, activity, sources } = scene();
   event.current_phase = "team";
   const disabled = field("team");
@@ -246,6 +246,6 @@ test("关闭后不再返回旧操作，未打开对话或收件箱时不查这�
   expect(home.slots[2]).toMatchObject({ status: "closed", activity: null, focus: false });
   expect(home.main.button.target).toBe("info");
   expect(JSON.stringify(home)).not.toContain(disabled.activity_id);
-  expect(enabled).not.toHaveBeenCalled();
+  expect(enabled).toHaveBeenCalledTimes(1);
   expect(inbox).not.toHaveBeenCalled();
 });
