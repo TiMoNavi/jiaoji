@@ -1,5 +1,17 @@
 # @jiaoji/schema 变更记录
 
+## 2026-12-27 手填一句话介绍（U03）
+
+- `SaveProfileFirstStep` 增加可选 `headline`（1–160 字）。没有封面时可手写一句话介绍，仍须本人核对后发布。省略时行为不变。已有介绍只在核对页修改。
+
+## 2026-12-27 重报、签到、问答和会后入口（F·2、F·5、S·3、C·6、U11）
+
+- `MemberAction` 增加 `allow_reapply`，只允许本场管理者把 `removed` 改成 `left`。不新增名额或恢复职责，本人仍需按当前规则重报。`approve` 沿用原入场检查。
+- `RegistrationMine` 可返回 `correction_of`。未曾入场、已结束上一次申请且仍持有效邀请的本人补正当前答卷时，给 `RegistrationSubmitInput` 传原提交号和新的 `submission_id`。重试同号同答案幂等，旧版或过期提交不能覆盖新内容。
+- `CheckinData` 增加可选 `session_label`、`checkin_ref`、`historical`、`present[].historical` 和 `present[].checkin_ref`。最后一项供管理者核对改期前的记录。`OnsitePeople.items[].checkin_ref` 仅用于签到名单，`mark` 可携同名字段防止误用旧名单。多会场增加汇总表，原明细文件名和列不变。
+- `assistant.matchEnabled` 和 `MemberHome.assistants` 兼容增加 `people_enabled`。仅核实已入场且未发布时提示本场找人是否开放。`enabled` 与 `people` 仍用于判断能否新提问，发布后重新核对。
+- 活动引导增加 `connections`，在收件箱打开本场已连接记录。邀请页 `viewer.role` 保留真实成员身份，管理职责仍读 `duties`。
+
 ## 2026-12-27 日程中的讲者资料（C·3、C·5）
 
 - 日程新增主办方动作 `handouts`，传 `{ item_id, on }`。开启即确认讲者授权。返回的 `ScheduleData.handouts` 可选，按环节编号给出本次授权的 `entry_id`。旧场没有此字段，不需要补数据。
