@@ -123,3 +123,12 @@ export async function fits(page) {
   );
   check(ok, "页面超出窗口");
 }
+
+export async function portrait(browser, actor) {
+  const { makeMedia } = await import("../media.mjs");
+  const media = await makeMedia(browser);
+  const avatar = media.values().next().value;
+  check(avatar?.length && avatar.length < 256 * 1024, "示例头像大小不符合要求");
+  const { status } = await actor.request("/api/me/avatar", { method: "PUT", body: avatar });
+  check(status === 200, "虚构账号未能使用自选头像");
+}

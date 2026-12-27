@@ -11,6 +11,8 @@ const see = (person, other) => send(person, "/api/contacts/inbox?peer_id=" + oth
 async function open({ page }, event) {
   await visit(page, findUrl(event.id));
   await face(page).waitFor();
+  const coach = page.getByRole("button", { name: "开始看", exact: true });
+  if (await coach.isVisible()) await coach.click();
   await fits(page);
 }
 
@@ -48,6 +50,9 @@ export async function swipe(page, sign) {
 async function draw(person, event, other, privateMarker) {
   const { page } = person;
   await open(person, event);
+  const photo = face(page).locator(".jd-photo img");
+  await photo.evaluate((node) => node.decode());
+  check((await photo.getAttribute("src"))?.includes("/api/avatars/"), "自选头像未随授权画像展示");
   const view = await face(page).innerText();
   check(view.includes(other.name), "刷卡页没有显示本场候选");
   exclude(view, person.contact, other.contact, privateMarker);
