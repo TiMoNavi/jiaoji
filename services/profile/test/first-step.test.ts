@@ -34,6 +34,9 @@ it("先邀交资料，允许略过。只读不产生进度，显式储存能续�
     { user_id: room.member() },
     { public_page: true },
     { interest: " " },
+    { headline: " " },
+    { headline: "云".repeat(161) },
+    { headline: "联系我 map@example.test" },
   ]) {
     expect((await room.request({ ...version, material_ids: [], ...extra })).status).toBe(422);
   }
@@ -158,4 +161,75 @@ it("同一版的两个不同修改仅一个生效，重复相同输入不生成�
   expect((await room.request(undefined, other)).status).toBe(200);
   expect((await room.service.view(other)).profile.facts).toHaveLength(0);
   expect(await room.api.home({ user_id: other })).toEqual({ state: "empty" });
+});
+
+it("只填供给后可手写一句话，核对之前不发布，确认后按本人选择发布一次", async () => {
+  const room = firstRoom(db);
+  const { id, service } = room;
+  const headline = "我是帮社区绘制步行地图的志愿者。";
+  const saved = await room.save({ display_name: "叶知秋", material_ids: [], offer });
+  await service.confirm(id, [saved.offer!.id]);
+  expect((await room.publish(id, {})).status).toBe(422);
+  const added = await room.save({ headline: " " + headline + " " });
+  const view = await service.view(id);
+  const intro = view.pending.find((entry) => entry.block === "cover")!;
+  expect(intro).toMatchObject({ text: headline });
+  expect(added.evidence.find((entry) => entry.id === intro.id)).toMatchObject({
+    origin: "user",
+    source: { kind: "user_edit" },
+    confirmed: false,
+  });
+  expect(added.interest).toBeNull();
+  expect((await room.publish(id, {})).status).toBe(422);
+  await service.confirm(id, [intro.id]);
+  const version = (await room.read()).draft_version;
+  const request = randomUUID();
+  const publish = () => service.publish(id, false, request, version);
+  expect(await publish()).toMatchObject({ pub_no: 1, public_profile: null });
+  expect((await publish()).pub_no).toBe(1);
+  expect((await service.published(id))?.facts).toContainEqual(
+    expect.objectContaining({ id: intro.id, text: headline, data: { headline } }),
+  );
+});
+
+it("已有封面从核对入口修改，快填不可代改，也不重置本人选择的公开范围", async () => {
+  const room = firstRoom(db);
+  const { id, service } = room;
+  const intro = await createFact(service, id);
+  await room.save({ material_ids: [], offer });
+  expect((await room.edit(id, intro, { audience: "event" })).status).toBe(200);
+  const { draft_version } = await room.read();
+  const clash = await room.request({ draft_version, headline: "改成别的话", offer: null });
+  expect(clash.status).toBe(409);
+  const latest = await room.save({ interest });
+  expect(latest.offer?.text).toBe(offer.text);
+  const covers = (await service.view(id)).profile.facts.filter((fact) => fact.block === "cover");
+  expect(covers).toMatchObject([{ id: intro, audience: "event" }]);
+  expect((await service.publish(id, true)).public_profile?.facts).toEqual([]);
+});
+
+it("快填时一起存下介绍和兴趣，去掉后可重写，再确认和发布才更新公开版", async () => {
+  const room = firstRoom(db);
+  const { id, service } = room;
+  const saved = await room.save({ material_ids: [], interest, headline: "我记录雨天路线。" });
+  const view = await service.view(id);
+  const intro = view.pending.find((entry) => entry.block === "cover")!;
+  expect(view.pending).toHaveLength(2);
+  expect((await room.read()).evidence).toEqual(saved.evidence);
+  await service.reject(id, [intro.id]);
+  await service.confirm(id, [saved.interest!.id]);
+  const first = await service.publish(id, true);
+  expect(first.public_profile?.facts.map((fact) => fact.text)).toEqual([interest]);
+  await service.bindEvent(id, otherRoom);
+  const stale = await room.request({ draft_version: saved.draft_version, headline: "旧草稿" });
+  expect(stale.status).toBe(409);
+  const headline = "我给社区绘制步行地图。";
+  await room.save({ headline });
+  const [draft] = (await service.view(id)).pending;
+  expect(draft?.id).not.toBe(intro.id);
+  expect(draft?.text).toBe(headline);
+  await service.confirm(id, [draft!.id]);
+  expect((await service.published(id))?.facts.map((fact) => fact.text)).toEqual([interest]);
+  const next = await service.publish(id, true);
+  expect(next.public_profile?.facts.map((fact) => fact.text)).toContain(headline);
 });

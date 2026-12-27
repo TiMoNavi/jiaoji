@@ -187,7 +187,7 @@ function Publication({ panel }: { panel: PanelState }) {
       <PrivacyNote />
       {publisher.missingIntro && (
         <p className="pp-intro">
-          先在「核对」确认一句话介绍或兴趣。还没写的话，可以在「快填」补一项兴趣。
+          先在「核对」确认一句话介绍或兴趣。还没写的话，可以去「快填」补上。
         </p>
       )}
       {view.pending.length > 0 && (

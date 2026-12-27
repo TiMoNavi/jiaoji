@@ -58,7 +58,7 @@ function Review({ interview }: { interview: Interview }) {
         <p>
           确认一句话介绍或一项兴趣后就可以发布。
           <button type="button" onClick={() => step.open("quick")}>
-            去快填补兴趣
+            去快填补介绍或兴趣
           </button>
         </p>
       )}
