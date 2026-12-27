@@ -1,220 +1,183 @@
-import type { EventMember, TaskItem } from "@jiaoji/schema";
-import { useEffect, useState } from "react";
-import { activityAction, newId } from "../activity-api";
-import { api, errorText } from "@jiaoji/api-client";
-import { Failure } from "./display";
+import type { TaskItem } from "@jiaoji/schema";
+import { useState } from "react";
+import { newId } from "../activity-api";
 import type { Tasks, Run } from "../activity-types";
+import type { EventClock } from "../manage/clock";
+import { Discard, useDraft } from "../manage/commands";
+import { StaffDesk, RevealCode } from "../manage/desk";
+import { statusOf } from "../manage/model";
 
 const VERIFY: Record<TaskItem["verify"], string> = {
   self: "本人点完成",
   code: "输入现场口令",
-  organizer: "主办方确认",
+  organizer: "现场人员确认",
 };
 type SettingsProps = {
   eventId: string;
   activity: Tasks;
   run: Run;
+  clock: EventClock;
   busy: boolean;
-  onSaveConfig: (config: Tasks["config"]) => void;
+  onSaveConfig: (config: Tasks["config"]) => Promise<boolean>;
 };
 
-function useTaskSettings({ activity, eventId }: SettingsProps) {
+function useTasks({ activity, onSaveConfig }: SettingsProps) {
   const { config, data } = activity;
-  const [items, setItems] = useState(config.tasks);
-  const [people, setPeople] = useState<EventMember[] | null>(null);
-  const [task, setTask] = useState("");
-  const [failure, setFailure] = useState("");
-
-  useEffect(() => setItems(config.tasks), [JSON.stringify(config.tasks)]);
-
-  const change = (id: string, patch: Partial<TaskItem>) =>
-    setItems(items.map((item) => (item.id === id ? { ...item, ...patch } : item)));
-  const chosen = config.tasks.find((item) => item.id === task);
-  const doneBy = new Set(
-    (data.progress ?? []).filter((row) => row.done.includes(task)).map((row) => row.user_id),
-  );
-
-  function loadPeople() {
-    api<{ items: EventMember[] }>(`/events/${eventId}/members`).then(
-      (list) =>
-        setPeople(
-          list.items.filter((member) => member.state === "active" && member.role === "member"),
-        ),
-      (reason) => setFailure(errorText(reason)),
-    );
+  const form = useDraft(config.tasks);
+  function update(id: string, patch: Partial<TaskItem>) {
+    form.change(form.draft.map((item) => (item.id === id ? { ...item, ...patch } : item)));
   }
-  return {
-    config,
-    data,
-    items,
-    setItems,
-    people,
-    task,
-    setTask,
-    failure,
-    change,
-    chosen,
-    doneBy,
-    loadPeople,
-  };
+  function add() {
+    form.change([...form.draft, { id: newId(), title: "", description: "", verify: "self" }]);
+  }
+  const remove = (id: string) => form.change(form.draft.filter((item) => item.id !== id));
+  async function save() {
+    const tasks = form.draft.map((item) => ({
+      ...item,
+      title: item.title.trim(),
+      description: item.description.trim(),
+    }));
+    const changed = config.tasks.some(
+      (previous) =>
+        tasks.find((item) => item.id === previous.id)?.verify !== previous.verify &&
+        data.progress?.some((row) => row.done.includes(previous.id)),
+    );
+    if (changed && !window.confirm("更换或删除验证方式会影响原有打卡的抽奖资格。确认保存？"))
+      return;
+    if (await onSaveConfig({ ...config, tasks })) form.reset();
+  }
+  return { ...form, add, remove, save, update };
 }
-type Settings = ReturnType<typeof useTaskSettings>;
 
 export function TasksSettings(props: SettingsProps) {
-  const settings = useTaskSettings(props);
-  const { items, config, data, chosen, people, failure } = settings;
+  const form = useTasks(props);
+  const { activity, busy, clock } = props;
+  const done = activity.data.progress?.length ?? 0;
+  const live = statusOf(activity, clock) === "已开放";
   return (
     <>
-      {items.map((item, index) => renderTaskEditor(item, index, settings))}
-      {renderTaskActions(settings, props)}
-      {config.tasks.length > 0 && (
-        <>
-          <b>确认和撤销（{data.progress?.length ?? 0} 人打过卡）</b>
-          {renderTaskSelect(settings)}
-          {chosen && people && renderConfirmations(props, people, chosen, settings.doneBy)}
-        </>
+      <div className="ec-heading">
+        <h4>打卡任务 · {activity.config.tasks.length} 项</h4>
+        <small>{done} 人有打卡记录</small>
+      </div>
+      {!form.draft.length && (
+        <p className="act-hint">添加任务，选择参与者自己完成、输入口令或请现场人员确认。</p>
       )}
-      <Failure text={failure} />
+      {form.draft.map((item, index) => (
+        <TaskEditor
+          key={item.id}
+          item={item}
+          index={index}
+          form={form}
+          code={live && item.verify === "code" ? activity.data.codes?.[item.id] : undefined}
+        />
+      ))}
+      <TaskCommands form={form} busy={busy} />
+      {!clock.draft && !!activity.config.tasks.length && <Marking {...props} />}
     </>
   );
 }
 
-function renderTaskEditor(item: TaskItem, index: number, settings: Settings) {
-  const { change, data } = settings;
+type EditorProps = {
+  item: TaskItem;
+  index: number;
+  form: ReturnType<typeof useTasks>;
+  code?: string;
+};
+
+function TaskEditor({ item, index, form, code }: EditorProps) {
+  const update = (patch: Partial<TaskItem>) => form.update(item.id, patch);
   return (
-    <div key={item.id} className="act-team">
-      {renderTaskFields(item, index, settings)}
-      <div className="act-add">
+    <div className="act-team">
+      <TaskFields item={item} index={index} form={form} />
+      <label>
+        说明（选填）
         <input
-          aria-label={`任务 ${index + 1} 说明`}
-          placeholder="说明（可不填）"
-          maxLength={200}
           value={item.description}
-          onChange={(event) => change(item.id, { description: event.target.value })}
+          maxLength={200}
+          onChange={(event) => update({ description: event.target.value })}
         />
-      </div>
-      {data.codes?.[item.id] && (
-        <p className="act-hint">
-          现场口令：<b>{data.codes[item.id]}</b>
-        </p>
-      )}
-    </div>
-  );
-}
-
-function renderTaskFields(item: TaskItem, index: number, { items, change, setItems }: Settings) {
-  return (
-    <div className="act-add">
-      <input
-        aria-label={`任务 ${index + 1} 名称`}
-        placeholder="任务名称"
-        maxLength={40}
-        value={item.title}
-        onChange={(event) => change(item.id, { title: event.target.value })}
-      />
-      <select
-        aria-label={`任务 ${index + 1} 完成方式`}
-        value={item.verify}
-        onChange={(event) => change(item.id, { verify: event.target.value as TaskItem["verify"] })}
-      >
-        {Object.entries(VERIFY).map(([value, label]) => (
-          <option key={value} value={value}>
-            {label}
-          </option>
-        ))}
-      </select>
-      <button
-        type="button"
-        className="ap-link"
-        onClick={() => setItems(items.filter((other) => other.id !== item.id))}
-      >
-        删
-      </button>
-    </div>
-  );
-}
-
-function renderTaskActions(
-  { items, setItems, config }: Settings,
-  { busy, onSaveConfig }: SettingsProps,
-) {
-  return (
-    <div className="act-add">
-      <button
-        type="button"
-        className="ap-link"
-        disabled={items.length >= 30}
-        onClick={() =>
-          setItems([...items, { id: newId(), title: "", description: "", verify: "self" }])
-        }
-      >
-        ＋ 任务
-      </button>
-      {JSON.stringify(items) !== JSON.stringify(config.tasks) && (
-        <button
-          type="button"
-          className="ev-primary"
-          disabled={busy || items.some((item) => !item.title.trim())}
-          onClick={() => onSaveConfig({ ...config, tasks: items })}
-        >
-          保存任务
+      </label>
+      <div className="act-add">
+        {code && <RevealCode key={code} value={code} />}
+        <button type="button" className="ap-link ec-danger" onClick={() => form.remove(item.id)}>
+          移除任务
         </button>
+      </div>
+    </div>
+  );
+}
+
+function TaskFields({ item, index, form }: EditorProps) {
+  const update = (patch: Partial<TaskItem>) => form.update(item.id, patch);
+  return (
+    <div className="act-form">
+      <label>
+        任务 {index + 1} 名称
+        <input
+          value={item.title}
+          maxLength={40}
+          onChange={(event) => update({ title: event.target.value })}
+        />
+      </label>
+      <label>
+        完成方式
+        <select
+          value={item.verify}
+          onChange={(event) => update({ verify: event.target.value as TaskItem["verify"] })}
+        >
+          {Object.entries(VERIFY).map(([key, label]) => (
+            <option key={key} value={key}>
+              {label}
+            </option>
+          ))}
+        </select>
+      </label>
+    </div>
+  );
+}
+
+function TaskCommands({ form, busy }: { form: EditorProps["form"]; busy: boolean }) {
+  return (
+    <div className="act-add">
+      <button
+        type="button"
+        className="ap-link"
+        disabled={busy || form.draft.length >= 30}
+        onClick={form.add}
+      >
+        添加任务
+      </button>
+      {form.changed && (
+        <>
+          <button
+            type="button"
+            className="ev-primary"
+            onClick={() => void form.save()}
+            disabled={busy || form.stale || form.draft.some((item) => !item.title.trim())}
+          >
+            保存任务
+          </button>
+          <Discard stale={form.stale} reset={form.reset} />
+        </>
       )}
     </div>
   );
 }
 
-function renderTaskSelect({ task, setTask, people, loadPeople, config }: Settings) {
+function Marking(props: SettingsProps) {
+  const [visible, setVisible] = useState(false);
   return (
-    <div className="act-add">
-      <select
-        aria-label="要确认的任务"
-        value={task}
-        onChange={(event) => {
-          setTask(event.target.value);
-          if (!people) loadPeople();
-        }}
+    <div className="ec-stack">
+      <button
+        type="button"
+        className="ev-ghost"
+        aria-expanded={visible}
+        onClick={() => setVisible(!visible)}
       >
-        <option value="">选一个任务</option>
-        {config.tasks.map((item) => (
-          <option key={item.id} value={item.id}>
-            {item.title}
-          </option>
-        ))}
-      </select>
+        {visible ? "收起打卡名单" : "确认和撤销打卡"}
+      </button>
+      {visible && <StaffDesk {...props} manager />}
     </div>
-  );
-}
-
-function renderConfirmations(
-  { busy, run, eventId, activity }: SettingsProps,
-  people: EventMember[],
-  chosen: TaskItem,
-  doneBy: Set<string>,
-) {
-  return (
-    <ul className="act-rows">
-      {people.map((person) => (
-        <li key={person.user_id}>
-          <label>
-            <input
-              type="checkbox"
-              disabled={busy}
-              checked={doneBy.has(person.user_id)}
-              onChange={(event) =>
-                void run(() =>
-                  activityAction(eventId, activity.id, "mark", {
-                    user_id: person.user_id,
-                    task_id: chosen.id,
-                    done: event.target.checked,
-                  }),
-                )
-              }
-            />{" "}
-            {person.display_name}
-          </label>
-        </li>
-      ))}
-    </ul>
   );
 }

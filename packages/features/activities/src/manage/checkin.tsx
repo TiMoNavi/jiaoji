@@ -1,124 +1,114 @@
-import type { EventMember } from "@jiaoji/schema";
-import { useState, useEffect } from "react";
-import { clockText, activityAction } from "../activity-api";
-import { api } from "@jiaoji/api-client";
-import type { Run, Schedule, Checkin } from "../activity-types";
+import type { Checkin, Run, Schedule } from "../activity-types";
+import { type EventClock, stamp } from "./clock";
+import { StaffDesk } from "./desk";
+import { sessionPatch, statusOf } from "./model";
+import { patchActivity } from "./network";
+import { useState } from "react";
 
 type CheckinProps = {
   eventId: string;
   activity: Checkin;
   schedules: Schedule[];
+  clock: EventClock;
   run: Run;
   busy: boolean;
 };
-function useCheckinBoard(props: CheckinProps) {
-  const { activity, eventId, schedules, run } = props;
-  const [members, setMembers] = useState<EventMember[]>([]);
-  const present = new Map((activity.data.present ?? []).map((entry) => [entry.user_id, entry]));
-  const [showList, setShowList] = useState(false);
 
-  useEffect(() => {
-    if (!showList) return;
-    api<{ items: EventMember[] }>(`/events/${eventId}/members`).then(
-      (list) => setMembers(list.items.filter((m) => m.role === "member" && m.state === "active")),
-      () => setMembers([]),
-    );
-  }, [eventId, showList, activity.data.expected]);
-
-  const source = schedules.find((item) => item.id === activity.links.sessions);
-  const current = activity.config.item_id ? `${source?.id}:${activity.config.item_id}` : "";
-  const choose = (value: string) => {
-    const [schedule, item] = value.split(":");
-    return run(() =>
-      api(`/events/${eventId}/activities/${activity.id}`, "PATCH", {
-        version: activity.version,
-        links: value ? { sessions: schedule } : {},
-        config: { item_id: item ?? null },
-      }),
-    );
-  };
-  return { props, members, present, showList, setShowList, current, choose };
+export function sessionInfo(gate: Checkin, schedules: Schedule[], zone?: string) {
+  if (!gate.links.sessions && !gate.config.item_id) return { label: "整场活动", reason: "" };
+  const schedule = schedules.find((s) => s.id === gate.links.sessions);
+  const item = schedule?.config.items.find((s) => s.id === gate.config.item_id);
+  if (!schedule || !item)
+    return { label: "尚未选择场次", reason: "请先在日程添加环节，再选择签到场次。" };
+  const label = [item.track, item.title, item.location, zone && stamp(item.starts_at, zone)]
+    .filter(Boolean)
+    .join(" · ");
+  return { label, reason: schedule.open ? "" : "关联的日程已关闭，请重新开放日程。" };
 }
-type CheckinState = ReturnType<typeof useCheckinBoard>;
 
-function renderSessionSelector({ props: { schedules, busy }, current, choose }: CheckinState) {
+function SessionSelector({ activity, eventId, busy, run, schedules, clock }: CheckinProps) {
+  const current = activity.links.sessions
+    ? activity.links.sessions + ":" + (activity.config.item_id ?? "")
+    : "";
+  const occupied = !!activity.data.present?.length;
+  const choose = (value: string) =>
+    run(() => patchActivity(eventId, activity, sessionPatch(activity, value)));
   return (
-    <label className="act-link">
-      <span>用于哪个环节</span>
-      <select value={current} disabled={busy} onChange={(e) => void choose(e.target.value)}>
-        <option value="">整场活动</option>
-        {schedules.map((schedule) =>
-          schedule.config.items.map((item) => (
-            <option key={item.id} value={`${schedule.id}:${item.id}`}>
-              {item.title}
+    <>
+      <label>
+        签到场次
+        <select
+          value={current}
+          disabled={busy || occupied}
+          onChange={(e) => void choose(e.target.value)}
+        >
+          {current && !activity.config.item_id && (
+            <option disabled value={current}>
+              请选择日程环节
             </option>
-          )),
-        )}
-      </select>
-    </label>
-  );
-}
-
-function renderAttendance(
-  member: EventMember,
-  { props: { busy, run, activity, eventId }, present }: CheckinState,
-) {
-  const entry = present.get(member.user_id);
-  return (
-    <li key={member.user_id}>
-      <span>
-        {member.display_name}
-        {entry && (
-          <small>
-            （{clockText(entry.at)}
-            {entry.by === "organizer" ? " 补签" : ""}）
-          </small>
-        )}
-      </span>
-      <button
-        type="button"
-        className="ap-link"
-        disabled={busy}
-        onClick={() =>
-          void run(() =>
-            activityAction(eventId, activity.id, "mark", {
-              user_id: member.user_id,
-              present: !entry,
-            }),
-          )
-        }
-      >
-        {entry ? "撤销" : "补签"}
-      </button>
-    </li>
+          )}
+          <option value="">整场活动</option>
+          {schedules.map((schedule) => (
+            <ScheduleGroup key={schedule.id} schedule={schedule} zone={clock.zone} />
+          ))}
+        </select>
+      </label>
+      <small>
+        {occupied
+          ? "已有签到记录。其他环节请另开签到板块。"
+          : "分场分别记名。开放时间需另设，切换时段不会提前开放。"}
+      </small>
+    </>
   );
 }
 
 export function CheckinBoard(props: CheckinProps) {
-  const state = useCheckinBoard(props);
-  const { activity, schedules, eventId } = props;
-  const { present, showList, setShowList, members } = state;
+  const { activity, schedules, eventId, clock } = props;
+  const { label, reason } = sessionInfo(activity, schedules, clock.zone);
+  const live = statusOf(activity, clock) === "已开放" && !reason;
+  const [show, setShow] = useState(false);
+  const count = activity.data.present?.length ?? 0;
   return (
     <>
-      <p>
-        已签到 <b>{present.size}</b> / {activity.data.expected ?? 0} 人
-      </p>
-      {schedules.some((schedule) => schedule.config.items.length > 0) &&
-        renderSessionSelector(state)}
-      <div className="act-add">
-        <a className="ev-primary" href={`/organizer/${eventId}/checkin/${activity.id}`}>
-          打开签到大屏
-        </a>
-        <button type="button" className="ev-ghost" onClick={() => setShowList(!showList)}>
-          {showList ? "收起名单" : "名单和补签"}
-        </button>
+      <SessionSelector {...props} />
+      <div className="ec-stat">
+        <span>{label}</span>
+        <strong>
+          {count} / {activity.data.expected ?? 0} 人已签到
+        </strong>
       </div>
-      {showList && (
-        <ul className="act-rows">
-          {members.map((member) => renderAttendance(member, state))}
-          {members.length === 0 && <li>还没有已入场的成员。</li>}
-        </ul>
-      )}
+      {reason && <p className="ec-note">{reason}</p>}
+      <div className="act-add">
+        {live && (
+          <a className="ev-primary" href={`/organizer/${eventId}/checkin/${activity.id}`}>
+            打开签到大屏
+          </a>
+        )}
+        {!clock.draft && (!activity.links.sessions || !!activity.config.item_id) && (
+          <button
+            type="button"
+            className="ev-ghost"
+            aria-expanded={show}
+            onClick={() => setShow(!show)}
+          >
+            {show ? "收起名单" : "名单和补签"}
+          </button>
+        )}
+      </div>
+      {clock.draft && <p className="act-hint">完成设置并发布活动后，可投屏签到或补签。</p>}
+      {show && <StaffDesk {...props} manager />}
     </>
+  );
+}
+
+function ScheduleGroup({ schedule, zone }: { schedule: Schedule; zone: string }) {
+  return (
+    <optgroup label={schedule.title + (schedule.open ? "" : " · 已关闭")}>
+      {schedule.config.items.map((item) => (
+        <option key={item.id} disabled={!schedule.open} value={schedule.id + ":" + item.id}>
+          {[stamp(item.starts_at, zone), item.track, item.title].filter(Boolean).join(" · ")}
+        </option>
+      ))}
+    </optgroup>
   );
 }

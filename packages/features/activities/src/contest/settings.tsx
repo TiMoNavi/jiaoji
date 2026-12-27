@@ -1,8 +1,12 @@
 import type { EventMember } from "@jiaoji/schema";
-import { useEffect, useState, type ReactNode } from "react";
-import { activityAction, newId } from "../activity-api";
-import { api, errorText } from "@jiaoji/api-client";
+import { useState } from "react";
+import { useScoring, ScoreRules } from "../manage/scoring";
 import type { Contest, Board, Run } from "../activity-types";
+import { stamp, type EventClock } from "../manage/clock";
+import { useCommand, useRead } from "../manage/commands";
+import { ListError, MemberList } from "../manage/members";
+import { scoreConfig } from "../manage/model";
+import { patchActivity } from "../manage/network";
 import { Standings } from "./standings";
 
 type SettingsProps = {
@@ -11,317 +15,239 @@ type SettingsProps = {
   boards: Board[];
   run: Run;
   busy: boolean;
-  /** 截止时间输入框，和别的模块用同一个 */
-  children: (save: (closes_at: string | null) => void) => ReactNode;
+  clock: EventClock;
 };
 
-function contestActions({ activity, eventId, run }: SettingsProps) {
-  const { config } = activity;
-  const patch = (change: Record<string, unknown>) =>
-    run(() =>
-      api(`/events/${eventId}/activities/${activity.id}`, "PATCH", {
-        version: activity.version,
-        ...change,
-      }),
-    );
-  const save = (change: Partial<Contest["config"]>) => patch({ config: { ...config, ...change } });
-  const act = (action: string, input: unknown) =>
-    run(() => activityAction(eventId, activity.id, action, input));
-  return { patch, save, act };
-}
-
-function useContestSettings(props: SettingsProps) {
-  const { eventId, activity } = props;
+function useContest(props: SettingsProps) {
+  const { eventId, activity, run } = props;
   const { config, data } = activity;
-  const [people, setPeople] = useState<EventMember[] | null>(null);
-  const [criteria, setCriteria] = useState(config.criteria);
-  const [tracks, setTracks] = useState(config.tracks.join("、"));
-  const [failure, setFailure] = useState("");
-
-  // 别处改过配置后，表单跟着换
-  useEffect(() => {
-    setCriteria(config.criteria);
-    setTracks(config.tracks.join("、"));
-  }, [JSON.stringify([config.criteria, config.tracks])]);
-
-  const actions = contestActions(props);
-
-  function loadPeople() {
-    api<{ items: EventMember[] }>(`/events/${eventId}/members`).then(
-      (list) => setPeople(list.items.filter((member) => member.state === "active")),
-      (reason) => setFailure(errorText(reason)),
-    );
-  }
-
+  const form = useScoring(config);
+  const patch = (change: Record<string, unknown>) =>
+    run(() => patchActivity(eventId, activity, change));
+  const save = async () => {
+    const { tracks, criteria, votes } = form.draft;
+    if (!votes.trim()) throw new Error("请填每人可投几票，不开观众投票填 0");
+    const next = scoreConfig(config, tracks, criteria, Number(votes));
+    await patchActivity(eventId, activity, { config: next });
+  };
+  const act = useCommand(eventId, activity.id, run);
+  const scored = data.results?.some((item) => item.judged_by > 0);
+  const locked = scored || !!data.published_at;
   return {
     props,
     config,
     data,
-    people,
-    criteria,
-    setCriteria,
-    tracks,
-    setTracks,
-    failure,
-    ...actions,
-    loadPeople,
+    form,
+    patch,
+    act,
+    scored,
+    locked,
+    save: async () => {
+      if (await run(save)) form.reset();
+    },
   };
 }
 
-type Settings = ReturnType<typeof useContestSettings>;
+type Settings = ReturnType<typeof useContest>;
 
 export function ContestSettings(props: SettingsProps) {
-  const settings = useContestSettings(props);
-  const { config, data, criteria, failure } = settings;
-  const { children } = props;
+  const settings = useContest(props);
+  const { data, config } = settings;
   return (
     <>
-      <div className="act-form">
-        {renderBoardSelector(settings)}
-        {renderVoteCount(settings)}
-        {children((closes_at) => void settings.save({ closes_at }))}
-        {renderTracks(settings)}
-      </div>
-      {criteria.map((item, index) => renderCriterion(item, index, settings))}
-      {renderCriteriaActions(settings)}
-      <b>评委（{config.judges.length} 人）</b>
-      {renderJudges(settings)}
-      {config.tracks.length > 0 && !data.published_at && renderAssignments(settings)}
-      <b>{data.published_at ? "已公布的名次" : "实时汇总（只有你能看到）"}</b>
-      <Standings data={data} />
-      {renderPublication(settings)}
-      {failure && (
-        <p role="alert" className="ev-error">
-          {failure}
-        </p>
+      {!data.published_at && (
+        <>
+          <BoardPicker settings={settings} />
+          <ScoreRules
+            form={settings.form}
+            save={settings.save}
+            busy={props.busy}
+            locked={settings.locked}
+          />
+          <Judges settings={settings} />
+          {config.tracks.length > 0 && data.entries.length > 0 && (
+            <Assignments settings={settings} />
+          )}
+        </>
       )}
+      <Publication settings={settings} />
     </>
   );
 }
 
-function renderBoardSelector({ props: { boards, activity, busy }, patch }: Settings) {
+function BoardPicker({ settings }: { settings: Settings }) {
+  const {
+    props: { boards, activity, busy },
+    locked,
+    patch,
+    data,
+  } = settings;
+  const voted = data.results?.some((result) => result.votes > 0);
   return (
-    <label className="act-link">
-      <span>评审对象</span>
+    <label>
+      评审对象
       <select
         value={activity.links.entries ?? ""}
-        disabled={busy}
-        onChange={(event) =>
-          void patch({ links: event.target.value ? { entries: event.target.value } : {} })
-        }
+        disabled={busy || locked || voted}
+        onChange={(e) => void patch({ links: e.target.value ? { entries: e.target.value } : {} })}
       >
-        <option value="">还没选</option>
+        <option value="">选择项目看板</option>
         {boards.map((board) => (
           <option key={board.id} value={board.id}>
-            {board.title}里的项目
+            {board.title} · {board.data.entries.length} 件{!board.open && " · 已关闭"}
           </option>
         ))}
       </select>
+      {!boards.length && <small>请先添加项目看板。</small>}
     </label>
   );
 }
 
-function renderVoteCount({ props: { busy }, config, save }: Settings) {
+function Judges({ settings }: { settings: Settings }) {
+  const [visible, setVisible] = useState(false);
+  const {
+    config,
+    props: { eventId },
+  } = settings;
+  const { value, error, retry } = useRead<{ items: EventMember[] }>(
+    visible ? `/events/${eventId}/members` : null,
+    30_000,
+  );
+  const active = value?.items.filter((member) => member.state === "active") ?? [];
   return (
-    <label className="act-link">
-      <span>每人几张观众票（0 为不开）</span>
-      <input
-        key={config.audience_votes}
-        type="number"
-        min={0}
-        max={10}
-        disabled={busy}
-        defaultValue={config.audience_votes}
-        onBlur={(event) => {
-          const audience_votes = Number(event.target.value);
-          if (audience_votes !== config.audience_votes) void save({ audience_votes });
-        }}
-      />
-    </label>
+    <div className="ec-stack">
+      <div className="ec-heading">
+        <h4>本场评委 · {config.judges.length} 人</h4>
+        <button
+          type="button"
+          aria-expanded={visible}
+          className="ev-ghost"
+          onClick={() => setVisible(!visible)}
+        >
+          {visible ? "收起名单" : "选评委"}
+        </button>
+      </div>
+      <small>在这场比赛中逐一指定。成员离场后需要重新指定，评委不能评自己的作品。</small>
+      {visible &&
+        (error ? (
+          <ListError message={error} retry={retry} />
+        ) : (
+          <MemberList
+            people={active}
+            loading={!value}
+            retry={retry}
+            render={(person) => <Judge settings={settings} person={person} />}
+          />
+        ))}
+    </div>
   );
 }
 
-function renderTracks({ tracks, setTracks }: Settings) {
-  return (
-    <label className="act-link">
-      <span>赛道（用顿号分开，不分就留空）</span>
-      <input value={tracks} onChange={(event) => setTracks(event.target.value)} />
-    </label>
-  );
-}
-
-type Criterion = Contest["config"]["criteria"][number];
-
-function renderCriterion(item: Criterion, index: number, { criteria, setCriteria }: Settings) {
-  function update(change: Partial<Criterion>) {
-    setCriteria(
-      criteria.map((criterion) =>
-        criterion.id === item.id ? { ...criterion, ...change } : criterion,
-      ),
-    );
+function Judge({ settings, person }: { settings: Settings; person: EventMember }) {
+  const {
+    config,
+    patch,
+    props: { busy },
+  } = settings;
+  const id = person.user_id;
+  const selected = config.judges.includes(id);
+  function toggle() {
+    if (selected && !window.confirm(`移除评委“${person.display_name}”？已给出的评分会一并移除。`))
+      return;
+    const judges = selected
+      ? config.judges.filter((existing) => existing !== id)
+      : [...config.judges, id];
+    void patch({ config: { ...config, judges } });
   }
   return (
-    <div key={item.id} className="act-add">
+    <label className="ec-check">
       <input
-        aria-label={`评分项 ${index + 1} 名称`}
-        value={item.name}
-        maxLength={20}
-        onChange={(event) => update({ name: event.target.value })}
+        type="checkbox"
+        disabled={busy || (!selected && config.judges.length >= 30)}
+        checked={selected}
+        onChange={toggle}
       />
-      <input
-        aria-label={`评分项 ${index + 1} 满分`}
-        type="number"
-        min={1}
-        max={100}
-        value={item.max}
-        onChange={(event) => update({ max: Number(event.target.value) })}
-      />
-      {criteria.length > 1 && (
-        <button
-          type="button"
-          className="ap-link"
-          onClick={() => setCriteria(criteria.filter((c) => c.id !== item.id))}
-        >
-          删
-        </button>
-      )}
-    </div>
+      {person.display_name}
+      {person.role === "organizer"
+        ? "（主办方）"
+        : person.duties?.includes("judge") && "（活动评委）"}
+    </label>
   );
 }
 
-function trackNames(tracks: string) {
-  return tracks
-    .split(/[、,，]/)
-    .map((track) => track.trim())
-    .filter(Boolean);
-}
-
-function renderCriteriaActions({
-  criteria,
-  setCriteria,
-  config,
-  props: { busy },
-  save,
-  tracks,
-}: Settings) {
-  const changed =
-    JSON.stringify(criteria) !== JSON.stringify(config.criteria) ||
-    tracks !== config.tracks.join("、");
+function Assignments({ settings }: { settings: Settings }) {
+  const {
+    data,
+    config,
+    act,
+    props: { busy },
+  } = settings;
   return (
-    <div className="act-add">
-      <button
-        type="button"
-        className="ap-link"
-        disabled={criteria.length >= 8}
-        onClick={() => setCriteria([...criteria, { id: newId(), name: "", max: 10 }])}
-      >
-        ＋ 评分项
-      </button>
-      {changed && (
-        <button
-          type="button"
-          className="ev-primary"
-          disabled={busy}
-          onClick={() =>
-            void save({
-              criteria,
-              tracks: trackNames(tracks),
-            })
-          }
-        >
-          保存评分项和赛道
-        </button>
-      )}
-    </div>
-  );
-}
-
-function renderJudges({ people, props: { busy }, config, save, loadPeople }: Settings) {
-  return people ? (
-    <ul className="act-rows">
-      {people.map((person) => (
-        <li key={person.user_id}>
-          <label>
-            <input
-              type="checkbox"
+    <div className="ec-stack">
+      <h4>分配赛道</h4>
+      <ul className="act-rows">
+        {data.entries.map((entry) => (
+          <li key={entry.id}>
+            <span>
+              {entry.title}
+              <small>{entry.by}</small>
+            </span>
+            <select
+              aria-label={entry.title + "的赛道"}
+              value={entry.track}
               disabled={busy}
-              checked={config.judges.includes(person.user_id)}
               onChange={(event) =>
-                void save({
-                  judges: event.target.checked
-                    ? [...config.judges, person.user_id]
-                    : config.judges.filter((id) => id !== person.user_id),
-                })
+                void act("assign", { entry_id: entry.id, track: event.target.value })
               }
-            />{" "}
-            {person.display_name}
-            {person.role === "organizer" && "（主办方）"}
-          </label>
-        </li>
-      ))}
-    </ul>
-  ) : (
-    <div className="act-add">
-      <button type="button" className="ev-ghost" onClick={loadPeople}>
-        选评委
-      </button>
+            >
+              <option value="">未分赛道</option>
+              {config.tracks.map((track) => (
+                <option key={track}>{track}</option>
+              ))}
+            </select>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }
 
-function renderAssignments({ data, config, props: { busy }, act }: Settings) {
+function Publication({ settings }: { settings: Settings }) {
+  const {
+    data,
+    act,
+    form,
+    props: { busy, clock },
+  } = settings;
+  const published = data.published_at;
+  const unscored = data.results?.filter((item) => item.score === null).length ?? 0;
+  const missing = unscored ? `还有 ${unscored} 件作品未评分，不计名次。` : "";
+  const prompt = published
+    ? "撤回公布？本场成员会暂时看不到名次。"
+    : missing + "公布后本场可查看名次，打分和投票会停止。确认公布吗？";
+  const perform = () => {
+    if (window.confirm(prompt)) void act(published ? "unpublish" : "publish", {});
+  };
   return (
-    <ul className="act-rows">
-      {data.entries.map((entry) => (
-        <li key={entry.id}>
-          <span>{entry.title}</span>
-          <select
-            aria-label={`${entry.title}的赛道`}
-            value={entry.track}
-            disabled={busy}
-            onChange={(event) =>
-              void act("assign", { entry_id: entry.id, track: event.target.value })
-            }
-          >
-            <option value="">未分赛道</option>
-            {config.tracks.map((track) => (
-              <option key={track} value={track}>
-                {track}
-              </option>
-            ))}
-          </select>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-function renderPublication({ data, props: { busy }, act }: Settings) {
-  return (
-    <div className="act-add">
-      {data.published_at ? (
-        <button
-          type="button"
-          className="ev-ghost"
-          disabled={busy}
-          onClick={() => {
-            if (window.confirm("撤回公布？成员会暂时看不到名次。")) void act("unpublish", {});
-          }}
-        >
-          撤回公布
-        </button>
+    <div className="ec-stack">
+      <h4>{published ? `已公布 · ${stamp(published, clock.zone)}` : "实时汇总 · 仅管理者可见"}</h4>
+      {!data.results?.length ? (
+        <p className="act-hint">还没有可评审的项目。</p>
       ) : (
+        <Standings data={data} />
+      )}
+      {!published && missing && <small>{missing}</small>}
+      <div className="act-add">
         <button
           type="button"
-          className="ev-primary"
-          disabled={busy || data.entries.length === 0}
-          onClick={() => {
-            if (window.confirm("公布名次？本场所有人都能看到。")) void act("publish", {});
-          }}
+          className={published ? "ev-ghost" : "ev-primary"}
+          onClick={perform}
+          disabled={busy || clock.draft || (!published && (!data.entries.length || form.changed))}
         >
-          公布名次
+          {published ? "撤回公布" : "公布名次"}
         </button>
-      )}
+        {form.changed && <small>请先保存或放弃评分规则的修改。</small>}
+      </div>
     </div>
   );
 }

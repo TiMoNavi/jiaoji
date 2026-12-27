@@ -5,7 +5,11 @@ import "@jiaoji/feature-event/event.css";
 import "@jiaoji/feature-event/app.css";
 import "@jiaoji/feature-activities/activity.css";
 
-export const metadata: Metadata = { title: "签到 · 交集" };
+export const metadata: Metadata = {
+  title: "签到 · 交集",
+  robots: { index: false, follow: false },
+  referrer: "no-referrer",
+};
 
 export default function CheckinPage() {
   return (

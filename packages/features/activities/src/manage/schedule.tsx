@@ -1,153 +1,274 @@
-import type { ScheduleItem } from "@jiaoji/schema";
+import type { CreateActivity, ScheduleItem } from "@jiaoji/schema";
 import { useState } from "react";
-import { clockText, newId } from "../activity-api";
-import { api } from "@jiaoji/api-client";
-import { isoValue, localValue } from "./time";
-import type { Run, Schedule } from "../activity-types";
+import { newId } from "../activity-api";
+import type { Checkin, Run, Schedule } from "../activity-types";
+import { fieldValue, isoValue, stamp, type EventClock } from "./clock";
+import { checkinPlan, sessionPatch } from "./model";
+import { patchActivity } from "./network";
 
-const EMPTY = { title: "", starts_at: "", ends_at: "", track: "", location: "", speaker: "" };
-type Draft = typeof EMPTY;
-type ScheduleProps = {
+type Props = {
   eventId: string;
   activity: Schedule;
+  gates: Checkin[];
+  clock: EventClock;
   run: Run;
   busy: boolean;
+  select: (id: string) => void;
+  create: (input: CreateActivity) => Promise<boolean>;
 };
 
-function toScheduleItem(draft: Draft, old: ScheduleItem | undefined) {
-  const item: ScheduleItem = {
-    id: old?.id ?? newId(),
+function draftFor(clock: EventClock, source?: ScheduleItem) {
+  return {
+    title: source?.title ?? "",
+    starts_at: fieldValue(source?.starts_at ?? clock.startsAt, clock.zone),
+    ends_at: fieldValue(source?.ends_at, clock.zone),
+    track: source?.track ?? "",
+    location: source?.location ?? "",
+    speaker: source?.speaker ?? "",
+    description: source?.description ?? "",
+  };
+}
+
+type Draft = ReturnType<typeof draftFor>;
+
+function toScheduleItem(draft: Draft, zone: string, source?: ScheduleItem): ScheduleItem {
+  const starts_at = isoValue(draft.starts_at, zone, source?.starts_at);
+  const ends_at = isoValue(draft.ends_at, zone, source?.ends_at);
+  if (!draft.title.trim() || !starts_at) throw new Error("请填写环节名称和开始时间");
+  if (ends_at && Date.parse(ends_at) <= Date.parse(starts_at))
+    throw new Error("结束时间要晚于开始时间");
+  return {
+    id: source?.id ?? newId(),
+    starts_at,
+    ends_at,
     title: draft.title.trim(),
-    starts_at: isoValue(draft.starts_at)!,
-    ends_at: isoValue(draft.ends_at),
     track: draft.track.trim(),
     location: draft.location.trim(),
     speaker: draft.speaker.trim(),
-    description: old?.description ?? "",
+    description: draft.description.trim(),
   };
-  return item;
 }
 
-function useScheduleEditor({ activity, eventId, run, busy }: ScheduleProps) {
-  const [draft, setDraft] = useState(EMPTY);
-  const [editing, setEditing] = useState<string | null>(null);
-  const items = [...activity.config.items].sort(
-    (a, b) => Date.parse(a.starts_at) - Date.parse(b.starts_at),
-  );
-  const save = (next: ScheduleItem[]) =>
-    run(() =>
-      api(`/events/${eventId}/activities/${activity.id}`, "PATCH", {
-        version: activity.version,
-        config: { items: next },
-      }),
-    );
-
-  function reset() {
-    setDraft(EMPTY);
-    setEditing(null);
-  }
-
-  async function submit() {
-    const old = items.find((item) => item.id === editing);
-    const item = toScheduleItem(draft, old);
-    const others = activity.config.items.filter((other) => other.id !== item.id);
-    if (await save([...others, item])) reset();
-  }
-  function edit(item: ScheduleItem) {
-    setEditing(item.id);
-    setDraft({
-      title: item.title,
-      starts_at: localValue(item.starts_at),
-      ends_at: localValue(item.ends_at),
-      track: item.track,
-      location: item.location,
-      speaker: item.speaker,
-    });
-  }
-  return { activity, items, draft, setDraft, busy, editing, reset, submit, edit, save };
-}
-type Editor = ReturnType<typeof useScheduleEditor>;
-
-function renderSession(item: ScheduleItem, { activity, busy, save, edit }: Editor) {
+export function ScheduleEditor(props: Props) {
+  const { activity, busy } = props;
+  const [editing, setEditing] = useState<{ item?: ScheduleItem }>();
+  const items = activity.config.items;
+  const tracks = [...new Set(items.map((item) => item.track).filter(Boolean))];
+  const close = () => setEditing(undefined);
   return (
-    <li key={item.id}>
-      <span>
-        {new Date(item.starts_at).getMonth() + 1}/{new Date(item.starts_at).getDate()}{" "}
-        {clockText(item.starts_at)} {item.title}
-        {item.track && <small>（{item.track}）</small>}
-      </span>
-      <span>
-        <button type="button" className="ap-link" onClick={() => edit(item)}>
-          改
-        </button>
-        <button
-          type="button"
-          className="ap-link"
-          disabled={busy}
-          onClick={() => void save(activity.config.items.filter((o) => o.id !== item.id))}
-        >
-          删
-        </button>
-      </span>
+    <div className="ec-stack">
+      <div className="ec-heading">
+        <h4>
+          {items.length} 个环节 · {tracks.length || 1} 个会场
+        </h4>
+        {!editing && (
+          <button
+            className="ev-primary"
+            type="button"
+            disabled={busy || items.length >= 100}
+            onClick={() => setEditing({})}
+          >
+            添加环节
+          </button>
+        )}
+      </div>
+      {editing ? (
+        <SessionForm {...props} source={editing.item} close={close} />
+      ) : !items.length ? (
+        <p className="act-hint">先填第一个环节。开始时间相同的环节可安排在不同会场。</p>
+      ) : (
+        <Timeline {...props} tracks={tracks} edit={(item) => setEditing({ item })} />
+      )}
+    </div>
+  );
+}
+
+function SessionRow(props: RowProps) {
+  const {
+    item,
+    clock: { zone },
+  } = props;
+  return (
+    <li>
+      <time dateTime={item.starts_at}>
+        {stamp(item.starts_at, zone)}
+        {item.ends_at && " – " + stamp(item.ends_at, zone)}
+      </time>
+      <strong>{item.title}</strong>
+      <span>{[item.track, item.location, item.speaker].filter(Boolean).join(" · ")}</span>
+      {item.description && <p>{item.description}</p>}
+      <SessionActions {...props} />
     </li>
   );
 }
 
-function renderEditor({ draft, setDraft, busy, editing, reset, submit }: Editor) {
-  const field = fieldFor(draft, setDraft);
+type RowProps = Props & { item: ScheduleItem; edit: () => void };
+function SessionActions(props: RowProps) {
+  const { activity, gates, item, run, eventId, busy, edit } = props;
+  const plan = checkinPlan(gates, activity, item);
+  const linked = plan.kind === "existing";
+  const remove = () => {
+    if (!window.confirm(`删除“${item.title}”？这个环节会从日程中移除。`)) return;
+    const items = activity.config.items.filter((other) => other.id !== item.id);
+    void run(() => patchActivity(eventId, activity, { config: { items } }));
+  };
+  return (
+    <>
+      <div className="act-add">
+        <button type="button" className="ap-link" onClick={edit} disabled={busy}>
+          编辑环节
+        </button>
+        <button
+          type="button"
+          className="ev-ghost"
+          disabled={busy}
+          onClick={() => void manageGate(props, item)}
+        >
+          {linked ? `查看签到${plan.activity.open ? "" : "（已关闭）"}` : "设置分场签到"}
+        </button>
+        {!linked && (
+          <button type="button" className="ap-link ec-danger" disabled={busy} onClick={remove}>
+            删除环节
+          </button>
+        )}
+      </div>
+      {linked && <small>先解除分场签到关联才能删除环节。</small>}
+    </>
+  );
+}
+
+async function manageGate(
+  { activity, gates, select, run, eventId, create }: Props,
+  item: ScheduleItem,
+) {
+  const plan = checkinPlan(gates, activity, item);
+  if (plan.kind === "existing") return select(plan.activity.id);
+  const title = [item.track, item.title].filter(Boolean).join(" · ").slice(0, 27) + "签到";
+  if (plan.kind === "new") {
+    if (!window.confirm(`为“${item.title}”单独添加签到板块？名单会按环节分别记录。`)) return;
+    return create({
+      kind: "checkin",
+      title,
+      links: { sessions: activity.id },
+      config: { item_id: item.id },
+    });
+  }
+  if (!window.confirm(`将“${plan.activity.title}”用于“${item.title}”的分场签到？`)) return;
+  const changes = sessionPatch(plan.activity, activity.id + ":" + item.id);
+  if (plan.activity.title === "签到") Object.assign(changes, { title });
+  const saved = await run(() => patchActivity(eventId, plan.activity, changes));
+  if (saved) select(plan.activity.id);
+}
+
+type FormProps = Props & { source?: ScheduleItem; close: () => void };
+
+function SessionForm({ activity, eventId, busy, clock, source, close, run }: FormProps) {
+  const [draft, setDraft] = useState(() => draftFor(clock, source));
+  const current = activity.config.items.find((item) => item.id === source?.id);
+  const stale = source && JSON.stringify(source) !== JSON.stringify(current);
+  async function submit() {
+    const saved = await run(async () => {
+      const next = toScheduleItem(draft, clock.zone, source);
+      const items = activity.config.items.filter((item) => item.id !== next.id);
+      await patchActivity(eventId, activity, { config: { items: [...items, next] } });
+    });
+    if (saved) close();
+  }
   return (
     <form
-      className="act-form"
-      onSubmit={(event) => {
-        event.preventDefault();
+      className="ec-stack"
+      onSubmit={(e) => {
+        e.preventDefault();
         void submit();
       }}
     >
-      {field("title", "环节名称")}
-      {field("starts_at", "开始", "datetime-local")}
-      {field("ends_at", "结束（可不填）", "datetime-local")}
-      {field("track", "会场（多会场时填）", "text", 30)}
-      {field("location", "地点")}
-      {field("speaker", "主讲人")}
-      <div>
+      <p className="act-hint">活动时区 · {clock.zone}。分会场可以同时开始。</p>
+      <SessionFields draft={draft} setDraft={setDraft} />
+      {stale && <p role="alert">其他人已修改或删除此环节。请取消并重新打开。</p>}
+      <div className="act-add">
         <button
-          type="submit"
           className="ev-primary"
-          disabled={busy || !draft.title.trim() || !draft.starts_at}
+          type="submit"
+          disabled={busy || stale || !draft.title.trim() || !draft.starts_at}
         >
-          {editing ? "保存环节" : "添加环节"}
+          保存环节
         </button>
-        {editing && (
-          <button type="button" className="ev-ghost" onClick={reset}>
-            取消
-          </button>
-        )}
+        <button className="ev-ghost" type="button" disabled={busy} onClick={close}>
+          取消
+        </button>
       </div>
     </form>
   );
 }
 
-function fieldFor(draft: Draft, setDraft: (value: Draft) => void) {
-  const field = (name: keyof typeof EMPTY, label: string, type = "text", max = 60) => (
-    <label>
-      <span>{label}</span>
-      <input
-        type={type}
-        maxLength={max}
-        value={draft[name]}
-        onChange={(event) => setDraft({ ...draft, [name]: event.target.value })}
-      />
-    </label>
-  );
-  return field;
-}
-
-export function ScheduleEditor(props: ScheduleProps) {
-  const editor = useScheduleEditor(props);
+function SessionFields({ draft, setDraft }: { draft: Draft; setDraft: (draft: Draft) => void }) {
+  function input(name: keyof Draft, label: string, type = "text", max = 60) {
+    return (
+      <label>
+        {label}
+        <input
+          type={type}
+          maxLength={max}
+          value={draft[name]}
+          required={name === "title" || name === "starts_at"}
+          onChange={(event) => setDraft({ ...draft, [name]: event.target.value })}
+        />
+      </label>
+    );
+  }
   return (
     <>
-      <ul className="act-rows">{editor.items.map((item) => renderSession(item, editor))}</ul>
-      {renderEditor(editor)}
+      <div className="act-form">
+        {input("title", "环节名称")}
+        {input("track", "会场（选填）", "text", 30)}
+        {input("starts_at", "开始时间", "datetime-local")}
+        {input("ends_at", "结束时间（选填）", "datetime-local")}
+        {input("location", "地点（选填）")}
+        {input("speaker", "主讲人（选填）")}
+      </div>
+      <label>
+        环节说明（选填）
+        <textarea
+          maxLength={200}
+          value={draft.description}
+          rows={3}
+          onChange={(event) => setDraft({ ...draft, description: event.target.value })}
+        />
+      </label>
+    </>
+  );
+}
+
+type TimelineProps = Props & { tracks: string[]; edit: (item: ScheduleItem) => void };
+function Timeline(props: TimelineProps) {
+  const { activity, clock, tracks, edit } = props;
+  const [track, setTrack] = useState("");
+  const items = [...activity.config.items].sort(
+    (a, b) => Date.parse(a.starts_at) - Date.parse(b.starts_at),
+  );
+  const filter = tracks.includes(track) ? track : "";
+  const visible = items.filter((item) => !filter || item.track === filter);
+  return (
+    <>
+      <p className="act-hint">
+        按 {clock.zone} 排列。日程开启时，改期、换厅会通知已收藏该环节的成员。
+      </p>
+      {tracks.length > 0 && (
+        <label>
+          筛选会场
+          <select value={filter} onChange={(e) => setTrack(e.target.value)}>
+            <option value="">全部会场</option>
+            {tracks.map((name) => (
+              <option key={name}>{name}</option>
+            ))}
+          </select>
+        </label>
+      )}
+      <ol className="ec-sessions">
+        {visible.map((item) => (
+          <SessionRow {...props} key={item.id} item={item} edit={() => edit(item)} />
+        ))}
+      </ol>
     </>
   );
 }
