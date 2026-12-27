@@ -102,6 +102,8 @@ it("联系服务通过内部接口只确认目标是否可读，双方离场、�
   const contact = createContactApi(db, randomUUID(), {
     identity: createIdentityApi(db),
     signups: localSignups(db),
+    events: createEventApi(db),
+    clock,
   });
   const target = {
     event_id,

@@ -76,6 +76,7 @@ describe("活动板块服务单独部署", () => {
       origin,
       identityUrl: "http://identity",
       eventUrl: "http://event",
+      profileUrl: "http://profile",
       signupUrl: "http://signup",
       token,
       fetch: (async (input, init) => peers.request(String(input), init)) as typeof fetch,
