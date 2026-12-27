@@ -64,6 +64,12 @@ async function sendMessage({ page, calls }, module) {
   assert.equal(last.module, module);
   assert.equal(last.text, "一起画一张地图");
 }
+async function interview(test) {
+  assert(!test.calls.some(({ key }) => key.endsWith("/turns")));
+  await action(test.page, "让小云来访谈").click();
+  await says(test.page, "先聊聊你做过的地图");
+  await sendMessage(test, "profile");
+}
 async function openLogin({ page, calls }) {
   await page.goto(`${origin}/login?return_to=%2Fevents`, { waitUntil: "commit" });
   await page.waitForURL("**/api/auth/login?**");
@@ -177,7 +183,7 @@ export const cases = [
     "签到成功",
     scan,
   ],
-  ["chat", "/chat", "先聊聊你做过的地图", (t) => sendMessage(t, "profile")],
+  ["chat", "/chat", "让小云来访谈", interview],
   ["discover", `/discover?event=${eventId}&via=discover`, "先发布画像，再用推荐", discovery],
   ["find", "/find", "帮我找人", (t) => sendMessage(t, "people")],
   ["inbox", "/inbox", "一起画路线图吗", inbox],
