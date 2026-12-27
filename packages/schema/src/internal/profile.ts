@@ -6,6 +6,7 @@ import { FactId } from "../ids";
 import { ResourceKind } from "../resources";
 import { ProfileData } from "../profile-data";
 import { method, query } from "./common";
+import { ConsentRevision } from "./identity";
 
 const PublishedFact = z.object({
   id: z.string(),
@@ -40,6 +41,8 @@ function validCategory(item: z.infer<typeof evidenceFact>) {
 export const ProfileCandidate = z.strictObject({
   user_id: Uuid,
   pub_no: z.int().positive(),
+  /** 仅用于复验同一次推荐授权，不交付给读者或模型。 */
+  consent_revision: ConsentRevision.optional(),
   /** 只给离线排序，不得进入模型输入、用户响应、通知或日志。 */
   rank: z.array(evidenceFact.refine(validCategory)).max(500),
   /** 可供本场这位读者看到并用于推荐理由的证据。 */
@@ -56,6 +59,8 @@ export type ProfileCandidate = z.infer<typeof ProfileCandidate>;
 const eventReader = z.strictObject({ event_id: Uuid, viewer_id: Uuid });
 export const ProfileMatchEvidence = z.strictObject({
   viewer_published: z.boolean(),
+  /** 读者关闭被推荐时，仍凭自己的当前发布号找人。 */
+  viewer_pub_no: z.int().positive().optional(),
   viewer_consented: z.boolean(),
   people: z.array(ProfileCandidate).max(5000),
 });

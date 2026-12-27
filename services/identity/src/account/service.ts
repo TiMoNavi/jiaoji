@@ -239,6 +239,22 @@ function handles(db: Db, clock: () => Date) {
   };
 }
 
+/** 同一协议的授权行会重用。即使时钟回拨或多次操作发生在同一毫秒，重开也要有新的授权时间。 */
+function consentTime(
+  history: { version: string; grantedAt: Date; revokedAt: Date | null }[],
+  version: string,
+  granted: boolean,
+  now: Date,
+) {
+  let at = now.getTime();
+  for (const row of history) {
+    const reopening = granted && row.version === version;
+    at = Math.max(at, row.grantedAt.getTime() + (reopening ? 1 : 0));
+    if (row.revokedAt) at = Math.max(at, row.revokedAt.getTime());
+  }
+  return new Date(at);
+}
+
 async function chooseMatch(
   tx: Transaction,
   userId: string,
@@ -248,21 +264,26 @@ async function chooseMatch(
 ) {
   const match = and(eq(consents.userId, userId), eq(consents.purpose, "match"));
   const history = await tx
-    .select({ version: consents.policyVersion, revokedAt: consents.revokedAt })
+    .select({
+      version: consents.policyVersion,
+      grantedAt: consents.grantedAt,
+      revokedAt: consents.revokedAt,
+    })
     .from(consents)
     .where(match);
   const active = history.filter((row) => !row.revokedAt);
   if (granted && active.some((row) => row.version === version)) return [];
   if (!granted && !active.length && history.length) return [];
+  const at = consentTime(history, version, granted, now);
   if (active.length) {
     await tx
       .update(consents)
-      .set({ revokedAt: now })
+      .set({ revokedAt: at })
       .where(and(match, isNull(consents.revokedAt)));
   }
   if (!granted && active.length) return active.map((row) => row.version);
   // 首次就选择关闭时，表中 granted_at 不可空。两个时间相同，整条记录从未有效。
-  const choice = { grantedAt: now, revokedAt: granted ? null : now };
+  const choice = { grantedAt: at, revokedAt: granted ? null : at };
   await tx
     .insert(consents)
     .values({ userId, purpose: "match", policyVersion: version, ...choice })

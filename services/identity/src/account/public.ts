@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { AppError } from "@jiaoji/server";
 import { identifierDigest, normalizePhone } from "../auth/logto";
 import { lockedAccount } from "./locking";
@@ -28,6 +29,33 @@ function cardQuery(db: Pick<Db, "select">) {
     .leftJoin(userAvatars, eq(userAvatars.userId, users.id));
 }
 
+async function activeRevisions(db: Pick<Db, "select">, ids: string[]) {
+  if (!ids.length) return new Map<string, string>();
+  const rows = await db
+    .select({
+      userId: consents.userId,
+      version: consents.policyVersion,
+      at: consents.grantedAt,
+    })
+    .from(consents)
+    .where(
+      and(inArray(consents.userId, ids), eq(consents.purpose, "match"), isNull(consents.revokedAt)),
+    );
+  // 兼容旧数据并存多个协议版本的情况，查询顺序不应改变修订标记。
+  const grants = new Map<string, string[]>();
+  for (const { userId, version, at } of rows) {
+    const active = grants.get(userId) ?? [];
+    active.push(JSON.stringify([version, at.getTime()]));
+    grants.set(userId, active);
+  }
+  const revisions = new Map<string, string>();
+  for (const [id, records] of grants) {
+    const material = JSON.stringify([id, records.sort()]);
+    revisions.set(id, createHash("sha256").update(material).digest("hex"));
+  }
+  return revisions;
+}
+
 export function createIdentityReader(db: Pick<Db, "select">) {
   return {
     async cards(ids: string[]): Promise<Map<string, UserCard>> {
@@ -45,18 +73,7 @@ export function createIdentityReader(db: Pick<Db, "select">) {
     },
     /** 这批人里当前同意用于推荐的 */
     async matchConsented(ids: string[]): Promise<Set<string>> {
-      if (!ids.length) return new Set();
-      const rows = await db
-        .select({ userId: consents.userId })
-        .from(consents)
-        .where(
-          and(
-            inArray(consents.userId, ids),
-            eq(consents.purpose, "match"),
-            isNull(consents.revokedAt),
-          ),
-        );
-      return new Set(rows.map((row) => row.userId));
+      return new Set((await activeRevisions(db, ids)).keys());
     },
   };
 }
@@ -256,7 +273,10 @@ export function createIdentityApi(
     cards: async ({ ids }) => ({ cards: [...(await reader.cards(ids)).values()] }),
     ...verifiedChannels(db, hashKey),
     isDeleting: async ({ user_id }) => ({ deleting: await isDeleting(db, user_id) }),
-    matchConsented: async ({ ids }) => ({ ids: [...(await reader.matchConsented(ids))] }),
+    async matchConsented({ ids }) {
+      const revisions = await activeRevisions(db, ids);
+      return { ids: [...revisions.keys()], revisions: Object.fromEntries(revisions) };
+    },
     byHandle: async ({ handle }) => ({ card: await reader.byHandle(handle) }),
     async defaultMatchConsent({ user_id, at }) {
       await createIdentityWriter(db).recordDefaultMatchConsent(user_id, at);
