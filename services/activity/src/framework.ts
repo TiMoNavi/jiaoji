@@ -4,14 +4,16 @@
  */
 import type {
   ActivityKind,
+  ActivityCard,
   ActivityResource,
   EventRole,
-  NotificationKind,
+  DirectNotificationKind,
   NotificationTarget,
   ReportSection,
   ReportTable,
 } from "@jiaoji/schema";
 import type { z } from "zod";
+import type { CardInput } from "./cards/snapshot";
 
 export interface ModuleContext<Config, State> {
   activityId: string;
@@ -65,7 +67,8 @@ export interface EntryResource {
   members: string[];
 }
 
-export type ActionNotice = Pick<NotificationTarget, "kind" | "target_id" | "version"> & {
+export type ActionNotice = Pick<NotificationTarget, "target_id" | "version"> & {
+  kind: DirectNotificationKind;
   recipient_id: string;
 };
 
@@ -119,6 +122,8 @@ export interface ActivityModule<Config, State> {
   actions: Record<string, ModuleAction<Config, State>>;
   /** 按访问者裁剪后能看到什么 */
   view: (context: ModuleContext<Config, State>) => unknown;
+  /** 发现页的卡片。仅由开启且已复验本人资格的板块提供。 */
+  cards?: (input: CardInput) => ActivityCard[];
   /** 给下游的内容 */
   provide?: {
     [Name in keyof Resources]?: (context: ModuleContext<Config, State>) => Promise<Resources[Name]>;
@@ -135,7 +140,7 @@ export interface ActivityModule<Config, State> {
   /** 接线验证后按新配置同步板块状态，同一次编辑最多发一轮通知 */
   onEdit?: (edit: ActivityEdit<Config, State>) => {
     state: State;
-    notification?: { kind: NotificationKind; recipients: string[] };
+    notification?: { kind: DirectNotificationKind; recipients: string[] };
   };
   /** 已经有数据、换上游会对不上时返回 true */
   linksLocked?: (state: State) => boolean;

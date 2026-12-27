@@ -6,11 +6,12 @@
  * 因为 DeepSeek 没有向量接口、自托管的中文向量模型未定（见 41 STATUS）；融合方式对通道数量没有要求，
  * 补上之后只是多一路排名。
  *
- * 只看对方的“能给”和“证据”，不看“想找”（那是动机，不是能力）。召回只负责“别漏”，
+ * 找能力只看对方的“能给”和“证据”，找同好另看兴趣，始终不看对方的“想找”。召回只负责“别漏”，
  * 精排由模型评估和代码打分完成。
  */
 import type { Archetype, Intent, MatchCard } from "./types";
 import type { Recall } from "./pipeline";
+import { wantsCompanion } from "./verify";
 
 /** 汉字取相邻二元组（单个汉字的“词”是虚词、噪声，丢掉）；字母数字取整个词（Rust、STM32、ROS2 这类词不能被切碎） */
 export function tokenize(text: string): string[] {
@@ -32,9 +33,34 @@ interface Doc {
   length: number;
   tf: Map<string, number>;
   concepts: string[][];
+  interest: Set<string>;
 }
 
 const ROLES = new Set(["offer", "evidence"]);
+
+/** 同义词只参与本地找人，不改写用作依据的原文。电影里的 MCU 不扩展到硬件。 */
+function withSynonyms(text: string, background: string) {
+  const film = /电影|影视|漫威|marvel|cinematic universe/iu.test(text + " " + background);
+  const synonym = film ? "漫威宇宙" : "单片机";
+  return text.replace(/\bmcu\b/giu, ` ${synonym} `);
+}
+
+function conceptTokens(text: string, background = "") {
+  return tokenize(withSynonyms(text, background));
+}
+
+function cardTerms(card: MatchCard, concepts: readonly string[]) {
+  const evidence = card.facts.filter((fact) => ROLES.has(fact.role)).map((fact) => fact.text);
+  const tokens = evidence.flatMap((text) => conceptTokens(text));
+  const background = evidence.join(" ");
+  const own = concepts
+    .map((concept) => conceptTokens(concept, background))
+    .filter((terms) => terms.length);
+  const interest = card.facts
+    .filter((fact) => fact.role === "interest")
+    .flatMap((fact) => tokenize(fact.text));
+  return { tokens, own, interest: new Set(interest) };
+}
 
 export class RecallIndex {
   private readonly docs: Doc[];
@@ -49,19 +75,13 @@ export class RecallIndex {
     concepts: ReadonlyMap<string, readonly string[]> = new Map(),
   ) {
     this.docs = cards.map((card) => {
-      const tokens = tokenize(
-        card.facts
-          .filter((fact) => ROLES.has(fact.role))
-          .map((fact) => fact.text)
-          .join("\n"),
-      );
+      const { tokens, own, interest } = cardTerms(card, concepts.get(card.userId) ?? []);
       const tf = new Map<string, number>();
       for (const token of tokens) tf.set(token, (tf.get(token) ?? 0) + 1);
       for (const token of tf.keys()) this.df.set(token, (this.df.get(token) ?? 0) + 1);
-      const own = (concepts.get(card.userId) ?? []).map(tokenize).filter((t) => t.length > 0);
       const seen = new Set(own.flat());
       for (const token of seen) this.conceptDf.set(token, (this.conceptDf.get(token) ?? 0) + 1);
-      return { id: card.userId, length: tokens.length, tf, concepts: own };
+      return { id: card.userId, length: tokens.length, tf, concepts: own, interest };
     });
     this.avgLength =
       this.docs.reduce((sum, d) => sum + d.length, 0) / Math.max(1, this.docs.length);
@@ -71,9 +91,22 @@ export class RecallIndex {
     return this.docs.length;
   }
 
+  /** 只有明确找同好的问题走这路，兴趣不会增加能力检索的分数。 */
+  companions(goal: string) {
+    const topic = goal.replace(/同好|一起|玩伴|搭子|伙伴|兴趣|找人|一个|想找/gu, " ");
+    const terms = [...new Set(tokenize(topic))];
+    return this.docs
+      .map((doc) => ({
+        id: doc.id,
+        score: terms.filter((term) => doc.interest.has(term)).length,
+      }))
+      .filter((item) => item.score > 0)
+      .toSorted((a, b) => b.score - a.score || a.id.localeCompare(b.id));
+  }
+
   /** BM25，按分数从高到低；分数为 0 的不返回 */
   bm25(query: string, k1 = 1.2, b = 0.75): { id: string; score: number }[] {
-    const terms = [...new Set(tokenize(query))];
+    const terms = [...new Set(conceptTokens(query))];
     const n = this.docs.length;
     const weights = terms.map((term) => {
       const df = this.df.get(term) ?? 0;
@@ -99,10 +132,10 @@ export class RecallIndex {
    * 概念匹配：查询概念与卡的概念词逐个比，取 Dice 相似度 ≥ 0.4 的最好匹配，按查询概念的稀有度加权。
    * 没有概念表时返回空。
    */
-  conceptMatch(queryConcepts: readonly string[]): { id: string; score: number }[] {
+  conceptMatch(queryConcepts: readonly string[], background = ""): { id: string; score: number }[] {
     const n = this.docs.length;
     const queries = queryConcepts
-      .map((concept) => ({ tokens: new Set(tokenize(concept)) }))
+      .map((concept) => ({ tokens: new Set(conceptTokens(concept, background)) }))
       .filter((q) => q.tokens.size > 0)
       .map((q) => {
         const dfs = [...q.tokens].map((t) => this.conceptDf.get(t) ?? 0);
@@ -154,11 +187,14 @@ export function channelsFor(
   const lists = [index.bm25(`${intent.goal} ${intent.helpKind}`)];
   const byArchetype = archetypes.map((archetype) => ({
     archetype: archetype.id,
-    list: index.bm25(`${archetype.description} ${archetype.concepts.join(" ")}`),
+    list: index.bm25(
+      withSynonyms(`${archetype.description} ${archetype.concepts.join(" ")}`, intent.goal),
+    ),
   }));
   lists.push(...byArchetype.map((x) => x.list));
   const concepts = archetypes.flatMap((a) => a.concepts);
-  if (concepts.length > 0) lists.push(index.conceptMatch(concepts));
+  lists.push(index.conceptMatch(concepts.length ? concepts : [intent.goal], intent.goal));
+  if (wantsCompanion(intent)) lists.push(index.companions(intent.goal));
   return { lists: lists.filter((list) => list.length > 0), byArchetype };
 }
 
@@ -170,7 +206,7 @@ export function hybridRecall(
   const limit = options.limit ?? 40;
   const byId = new Map(cards.map((card) => [card.userId, card]));
   return {
-    async candidates(intent, archetypes, context) {
+    async candidates(intent, archetypes, scope) {
       const channels = channelsFor(index, intent, archetypes);
       const fused = fuse(channels.lists);
       // 每个人归到名次最靠前的那类帮助者，供多样性使用
@@ -182,7 +218,8 @@ export function hybridRecall(
         }
       }
       return [...fused]
-        .filter(([id]) => !context.exclude.has(id) && byId.has(id))
+        .filter(([id]) => !scope.exclude.has(id) && byId.has(id))
+        .filter(([id]) => !scope.context || byId.get(id)?.eventId === scope.context.eventId)
         .toSorted((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1))
         .slice(0, limit)
         .map(([id]) => {

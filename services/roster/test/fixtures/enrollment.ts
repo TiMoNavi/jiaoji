@@ -147,6 +147,7 @@ export function enrollmentFixture(
   const overview = () => service.overview(host, event.id);
   return {
     ...fixture,
+    clock: dependencies.clock!,
     service,
     peer,
     enrollment,

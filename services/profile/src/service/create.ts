@@ -1,5 +1,7 @@
 import type { Db } from "@jiaoji/db";
 import type { ServiceOptions } from "./types";
+import { readFirstStep } from "./first-step/read";
+import { saveFirstStep } from "./first-step/write";
 import { profileRuntime } from "./runtime";
 import { propose } from "./proposals/apply";
 import { confirm, pick, reject, userEdit } from "./owner-actions";
@@ -15,6 +17,8 @@ import { stageIndex } from "../model";
 export function createProfileService(db: Db, options: ServiceOptions) {
   const runtime = profileRuntime(db, options);
   return {
+    readFirstStep: readFirstStep.bind(null, runtime),
+    saveFirstStep: saveFirstStep.bind(null, runtime),
     propose: propose.bind(null, runtime),
     pick: pick.bind(null, runtime),
     confirm: confirm.bind(null, runtime),

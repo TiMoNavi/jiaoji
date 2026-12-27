@@ -37,6 +37,8 @@ export const entries = rosterSchema.table(
     /** 再次导入时认出同一个人：学号、手机、邮箱摘要依次取第一个，都没有用姓名加单位 */
     identityKey: text("identity_key").notNull(),
     studentId: text("student_id"),
+    /** 仅管理端对账使用，不拼进个人资料或报名题预填。 */
+    className: text("class_name"),
     /** 手机号、邮箱只存摘要，和账号服务的登录身份一致 */
     phoneDigest: text("phone_digest"),
     phoneTail: text("phone_tail"),

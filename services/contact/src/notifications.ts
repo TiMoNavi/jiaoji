@@ -1,18 +1,9 @@
 import { outbox, type Db } from "@jiaoji/db";
-import {
-  outboxMessage,
-  type IDENTITY_INTERNAL,
-  type InternalApi,
-  type NotificationTarget,
-  type SIGNUP_INTERNAL,
-} from "@jiaoji/schema";
+import { outboxMessage, type NotificationTarget } from "@jiaoji/schema";
 import { and, eq } from "drizzle-orm";
 import { contactGrants } from "./db";
 
-type Sources = {
-  identity: Pick<InternalApi<typeof IDENTITY_INTERNAL>, "cards">;
-  signups: Pick<InternalApi<typeof SIGNUP_INTERNAL>, "membership">;
-};
+import { access, inScope, running, type Directory } from "./scope";
 
 type Input = NotificationTarget & { user_id: string };
 
@@ -20,6 +11,8 @@ type Input = NotificationTarget & { user_id: string };
 export const grantFields = {
   id: contactGrants.id,
   eventId: contactGrants.eventId,
+  requesterAdmissionId: contactGrants.requesterAdmissionId,
+  targetAdmissionId: contactGrants.targetAdmissionId,
   requesterId: contactGrants.requesterId,
   targetId: contactGrants.targetId,
   via: contactGrants.via,
@@ -66,33 +59,17 @@ async function matchingGrant(db: Pick<Db, "select">, input: Input) {
   return grant;
 }
 
-async function sameAdmission(
-  signups: Sources["signups"],
-  event_id: string,
-  user_id: string,
-  since: Date,
+export async function canOpenIntroduction(
+  db: Pick<Db, "select">,
+  sources: Directory,
+  input: Input,
 ) {
-  const { member } = await signups.membership({ event_id, user_id });
-  return (
-    member?.event_id === event_id &&
-    member.state === "active" &&
-    member.joined_at !== null &&
-    Date.parse(member.joined_at) <= since.getTime()
-  );
-}
-
-export async function canOpenIntroduction(db: Pick<Db, "select">, sources: Sources, input: Input) {
   if (input.kind !== "introduction" && input.kind !== "introduction_result") return false;
   const grant = await matchingGrant(db, input);
   if (!grant) return false;
-  const ids = [grant.requesterId, grant.targetId];
-  const [{ cards }, ...admitted] = await Promise.all([
-    sources.identity.cards({ ids }),
-    ...ids.map((id) => sameAdmission(sources.signups, input.event_id, id, grant.createdAt)),
-  ]);
-  if (!admitted.every(Boolean)) return false;
-  if (!ids.every((id) => cards.some((card) => card.id === id && card.status === "active")))
-    return false;
+  const scope = await access(sources, [grant]);
+  if (!inScope(scope, grant)) return false;
+  if (grant.status === "pending" && !running(scope, grant.eventId)) return false;
   // 外部核验期间可能已处理、撤销或注销，返回前再确认当前状态。
   return Boolean(await matchingGrant(db, input));
 }

@@ -2,7 +2,7 @@ import type { SignupRuntime } from "./runtime";
 import { countsOf, memberRow, present } from "./members";
 import { standingRow } from "./access";
 import { eventMembers } from "../db";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, arrayContains, eq, inArray, or } from "drizzle-orm";
 import type { EventRole } from "@jiaoji/schema";
 import { eventRoleOf, memberCan } from "@jiaoji/policy";
 
@@ -46,6 +46,21 @@ export async function organizers(runtime: SignupRuntime, eventId: string) {
     .from(eventMembers)
     .where(and(eq(eventMembers.eventId, eventId), eq(eventMembers.role, "organizer")));
   return rows.map((row) => row.userId);
+}
+
+export async function managers({ db }: SignupRuntime, eventId: string) {
+  const rows = await db
+    .select({ id: eventMembers.userId })
+    .from(eventMembers)
+    .where(
+      and(
+        eq(eventMembers.eventId, eventId),
+        eq(eventMembers.state, "active"),
+        or(eq(eventMembers.role, "organizer"), arrayContains(eventMembers.duties, ["admin"])),
+      ),
+    );
+  // 一场一人一行，兼任管理员的创建者也只返回一次。
+  return rows.map((row) => row.id);
 }
 
 export async function found(runtime: SignupRuntime, eventId: string, userId: string) {

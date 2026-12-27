@@ -41,7 +41,7 @@ import { internalClient } from "@jiaoji/service-kit";
 import { createMatchRuntime } from "@jiaoji/match/runtime";
 import { createContactModule } from "./support/local/contacts";
 import { createMeModule } from "./support/local/me";
-import { createProfileModule } from "./support/local/profile";
+import { createProfileApi, createProfileModule } from "./support/local/profile";
 import {
   createMaterialAgentTools,
   createMaterialModule,
@@ -257,7 +257,12 @@ const match = real
     })
   : undefined;
 const agentTools = [...events.tools, ...profile.tools, ...materialTools, ...(match?.tools ?? [])];
-const assistants = createAssistantService(db, { signups: localSignups(db), tools: agentTools });
+const assistants = createAssistantService(db, {
+  signups: localSignups(db),
+  tools: agentTools,
+  profiles: createProfileApi(db),
+  activities: createActivityApi(db),
+});
 const agent = real
   ? await createAgentRuntime(db, identity.authenticate, process.env, agentTools, assistants.api)
   : undefined;
@@ -269,7 +274,11 @@ const identityApi = createIdentityApi(
   identity.authenticate,
   "local-development-only-identity-key",
 );
-const contactApi = createContactApi(db, contactKey);
+const contactApi = createContactApi(db, contactKey, {
+  identity: identityApi,
+  signups: localSignups(db),
+  events: createEventApi(db),
+});
 const onboarding = createOnboarding(db);
 const publications = createPublicationReader(db);
 const roster = createRosterService(db, {
@@ -290,7 +299,7 @@ const reports = createReports(identity.authenticate, origin, {
     publishedUserIds: ({ ids }: { ids: string[] }) => publications.publicationList(ids),
   } as never,
   activities: createActivityApi(db),
-  rosters: createRosterApi(db),
+  rosters: createRosterApi(db, { events: createEventApi(db), signups: localSignups(db) }),
 });
 
 // 附件：没有对象存储和病毒扫描，字节放内存，上传下载地址指回本服务

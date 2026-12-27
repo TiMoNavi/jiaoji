@@ -1,3 +1,4 @@
+import { notifyPermissionChanges } from "./permission-events";
 import type { Draft, DraftTransaction } from "./types";
 import { builderSessions, factRevisions, facts as factsTable, layouts, profileHeads } from "../db";
 import { and, desc, eq, ne } from "drizzle-orm";
@@ -27,8 +28,14 @@ export async function loadDraft(transaction: DraftTransaction, userId: string): 
     rev: layout?.rev ?? 0,
     template: layout?.template ?? "manual",
     theme: (layout?.theme as Record<string, unknown>) ?? { ...THEME },
-    nodes: ((layout?.tree as LayoutNode[]) ?? []).map((n) => ({ ...n })),
-    rows: new Map(rows.map((r) => [r.id, r])),
+    nodes: ((layout?.tree as LayoutNode[]) ?? [])
+      .filter((n) => n.type !== "seeking")
+      .map((n) => ({ ...n })),
+    rows: new Map(
+      rows
+        .filter((row) => row.role !== "seek" && row.blockType !== "seeking")
+        .map((r) => [r.id, r]),
+    ),
     changed: new Map(),
     layoutChanged: false,
   };
@@ -91,6 +98,7 @@ export async function save(
 ) {
   const { clock } = runtime;
 
+  await notifyPermissionChanges(transaction, userId, draft);
   await saveRevisions(transaction, draft, actor);
   await saveLayout(transaction, userId, draft, actor);
   await transaction

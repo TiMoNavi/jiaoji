@@ -9,7 +9,12 @@ describe.skipIf(!url)("共用的曝光账本", () => {
   const redis = createClient({ url });
   const prefix = `test:exposure:${randomUUID()}`;
   const at = Date.parse("2026-12-22T03:20:00Z");
-  const book = () => redisExposure(redis, DEFAULT_EXPOSURE, prefix)(at);
+  const contact = {
+    async pendingIntroductions({ user_ids }: { user_ids: string[] }) {
+      return { items: user_ids.map((user_id) => ({ user_id, count: 0 })) };
+    },
+  };
+  const book = () => redisExposure(redis, DEFAULT_EXPOSURE, prefix, contact)(at);
 
   beforeAll(async () => {
     await redis.connect();
@@ -33,7 +38,7 @@ describe.skipIf(!url)("共用的曝光账本", () => {
     const other = book();
     await other.load!([user]);
     expect([other.windowCount(user), other.dayCount(user)]).toEqual([1, 1]);
-    const later = redisExposure(redis, DEFAULT_EXPOSURE, prefix)(at + 60 * 60 * 1000);
+    const later = redisExposure(redis, DEFAULT_EXPOSURE, prefix, contact)(at + 60 * 60 * 1000);
     await later.load!([user]);
     expect([later.windowCount(user), later.dayCount(user)]).toEqual([0, 1]);
   });

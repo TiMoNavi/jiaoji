@@ -27,6 +27,7 @@ import {
 } from "./service";
 import { createActivityTools } from "./tools";
 import { registerReports } from "./moderation/routes";
+import { registerFeedback } from "./feedback";
 
 type ActivityRoutes = ReturnType<typeof httpGuards> & {
   service: ReturnType<typeof createActivityService>;
@@ -159,6 +160,7 @@ export function createActivityModule(
   const routes = { service, signedIn, writer };
   const register: ApiModule = (api: Hono) => {
     protectActivity(api);
+    registerFeedback(api, { signedIn, writer }, { db, clock, events, signups });
     registerReports(api, { signedIn, writer }, { db, clock, events, signups });
     registerActions(api, routes);
     registerFiles(api, routes);
