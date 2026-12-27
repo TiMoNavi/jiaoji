@@ -5,6 +5,9 @@
 - `DiscoveryQuery` 和 `TeamSearch` 增加可选的 `checked_in=1` 与 `unteamed=1`。同时启用取交集，返回中不包含名单或成员状态。
 - 报名题可选 `target`，默认和旧问卷为 `organizer`。只有 `role` 和 `skills` 能带给本人核对，`contact` 只用注明收集用途的短文本。`RegistrationReusable` 只向本人返回可复用的本场、此前场次资料和本人编号。
 - 待处理请求计数增加有留言和无留言两组。旧版仅返回总数时按原有留言规则处理。增加只给通知服务批量核对待处理申请的 `availableIntroductions`，以及为收件人核对本场申请人身份的 `incomingSource`。均不提供联系渠道或留言。
+- 找人结果的 `DiscoveryPerson`、`PersonDetail` 增加可选 `card`。由 `matchPersonCard` 按同场权限生成，过滤社交账号和联系信息。送给对话工具的 `AgentDetail` 不带 `page` 和 `card`。
+- `SaveProfileRegistration` 只接收本人编号、草稿版本和映射后的身份与技能。本人草稿提供 `owner_id` 和 `registration` 对照。`SaveProfileFirstStep`、`ProfileFirstStep` 新增可选 `made`、`part`，各 1–300 字，写入 `null` 可删除。证据可标记为报名资料。
+- 注册请求可携 `draft_id` 与本次待注册信息核对。补存联系方式可用 `expected_user_id` 核对当前账号。联系申请支持空留言、补句、撤回和暂放。检查来件和发件状态的接口不返回联系方式。
 
 ## 2026-12-27 手填一句话介绍（U03）
 
