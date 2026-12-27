@@ -6,7 +6,7 @@ import { parseRoute } from "../src/discover/route";
 import { loadPage, type Ready } from "../src/discover/load";
 import { fallback, portraitOf } from "../src/discover/portrait";
 import { canTalk } from "../src/discover/choices";
-import { nextCheck } from "../src/discover/watch";
+import { nextCheck, readBatch } from "../src/discover/watch";
 import { preferences } from "../src/discover/requests";
 
 vi.mock("@jiaoji/api-client", async (original) => ({ ...(await original()), api: vi.fn() }));
@@ -165,6 +165,45 @@ it("恢复时段和需要过期优先取最近一次，其他时候只检查活�
   expect(nextCheck(ready)).toEqual({ reload: false, delay: 45250 });
   ready.home = { ...ready.home, next_phase_at: "2031-09-16T02:20:08Z" };
   expect(nextCheck(ready)).toEqual({ reload: true, delay: 8250 });
+});
+it("恢复页面仅核对原批次，换人、换方向、换活动或时段变化均不重取推荐", async () => {
+  const signal = new AbortController().signal;
+  const reader = randomUUID();
+  scene.set("/account/me", { id: reader });
+  const { batch } = await readBatch(route, signal);
+  expect(batch).toBeTruthy();
+  call.mockClear();
+  const resumed = await readBatch(route, signal, batch);
+  expect(resumed.page).toMatchObject({ state: "ready", returning: true });
+  expect(paths()).toEqual(["/account/me", homePath, "/events", base + "/needs"]);
+  for (const other of [
+    { direction: "interest" },
+    { event: randomUUID() },
+    { via: "history" as const },
+  ])
+    expect((await readBatch({ ...route, ...other }, signal, batch)).page.state).toBe("error");
+  scene.set(homePath, { ...sample, phase_version: 4 });
+  expect((await readBatch(route, signal, batch)).page.state).toBe("error");
+  scene.set("/account/me", { id: randomUUID() });
+  expect((await readBatch(route, signal, batch)).page.state).toBe("error");
+  expect((await readBatch(route, signal, null)).page.state).toBe("error");
+  expect(paths()).not.toContain(base + "/discover");
+});
+it("回到队伍只核对原队伍与缺口，离队后不从其他队伍自动推荐", async () => {
+  const signal = new AbortController().signal;
+  scene.set("/account/me", { id: randomUUID() });
+  const target = { via: "team" as const, event, activity, team, gap: 0 };
+  scene.set(base + "/teams/" + activity + "/" + team + "/people?gap=0", empty);
+  const { batch } = await readBatch(target, signal);
+  expect(batch).toBeTruthy();
+  call.mockClear();
+  expect((await readBatch(target, signal, batch)).page.state).toBe("ready");
+  expect((await readBatch({ ...target, gap: 1 }, signal, batch)).page.state).toBe("error");
+  scene.set(boards, { items: [] });
+  expect((await readBatch(target, signal, batch)).page.state).toBe("choose");
+  expect(paths().some((path) => path.includes("/people") || path.endsWith("/discover"))).toBe(
+    false,
+  );
 });
 it("助手未明确开放就隐藏，旧服务仅在对话入口显示", async () => {
   const { home } = (await enter()) as Ready;

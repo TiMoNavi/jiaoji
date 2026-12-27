@@ -93,7 +93,9 @@ function peopleItem(entry: EntryOf<"ui">, people: Parameters<typeof agentItems>[
   return {
     id: entry.id,
     from: "wide",
-    node: <PeopleDirectiveView directive={entry.directive} {...people} />,
+    node: (
+      <PeopleDirectiveView directive={entry.directive} claimOpen={entry.claimOpen} {...people} />
+    ),
   };
 }
 
@@ -142,7 +144,7 @@ export function agentItems(
   ownHint = "自己写一个",
   /** 找人的简卡点开详情要带上对话 ID，详情里才有这次的逐条对照 */
   people?: {
-    load: (id: string, recommendationId?: string) => Promise<PersonDetail>;
+    load: (id: string, recommendationId?: string, signal?: AbortSignal) => Promise<PersonDetail>;
     say: (text: string) => void;
     eventId?: string;
     allowIntroduce?: boolean;

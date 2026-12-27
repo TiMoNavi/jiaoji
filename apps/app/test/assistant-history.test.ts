@@ -11,6 +11,7 @@ import {
 } from "../lib/assistant-session";
 import { beginProfile, rememberProfileReturn, returnAfterPublish } from "../lib/assistant-return";
 import { sendTurn } from "@jiaoji/api-client";
+import { readReply } from "../lib/assistant-reply";
 
 vi.mock("@jiaoji/feature-discovery/directive-view", () => ({ isPeopleDirective: () => true }));
 vi.mock("@jiaoji/feature-profile/directives", () => ({ isProfileDirective: () => false }));
@@ -29,6 +30,31 @@ const event = { id: scope.eventId, status: "published", role: "member", state: "
 const signed = { id: scope.userId };
 const visible = { ...signed, profile_published_at: new Date().toISOString() };
 const events = { organized: [], joined: [event] };
+
+it("恢复时不重弹，发送后只有本轮最后一个详情能自动打开一次", async () => {
+  const open =
+    "event: ui.directive\ndata: " +
+    JSON.stringify({ tool: "ui.open_person", args: { person: { id } } }) +
+    "\n\n";
+  const reply = (count: number) =>
+    new Response(open.repeat(count) + "event: message.done\ndata: {}\n\n", {
+      headers: { "Content-Type": "text/event-stream" },
+    });
+  const empty = { conversationId: id, entries: [], round: 0 };
+  const old = await readReply("people", reply(2), empty, signal);
+  expect(old.entries.every((item) => !("claimOpen" in item))).toBe(true);
+  const fresh = await readReply("people", reply(2), old, signal, "查看");
+  const dialogs = fresh.entries.filter((item) => item.kind === "ui");
+  expect(dialogs.map((item) => item.claimOpen?.())).toEqual([
+    undefined,
+    undefined,
+    undefined,
+    true,
+  ]);
+  expect(dialogs.at(-1)?.claimOpen?.()).toBe(false);
+  const next = await readReply("people", reply(0), fresh, signal, "继续");
+  expect(next.entries.some((item) => item.kind === "ui" && item.claimOpen)).toBe(false);
+});
 
 beforeEach(() => {
   memory.clear();

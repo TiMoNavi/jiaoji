@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { api } from "@jiaoji/api-client";
 import { currentHome, failure, loadPage, type Page, type Ready } from "./load";
 import { canRecruit, canTalk, type Home } from "./choices";
-import { discoverLink, parseRoute, type Route } from "./route";
+import { discoverLink, parseRoute, searchPath, type Route } from "./route";
+import { changed } from "./requests";
 
 export function nextCheck(page: Ready) {
   const { home, needs } = page;
@@ -34,12 +36,15 @@ function sameAccess(before: Home, after: Home) {
 }
 
 // 只轮询活动状态，不自动消耗发现或队内找人的新一批曝光。
-function observe(page: Ready, refresh: () => void, fail: (error: unknown) => void) {
+function observe(page: Ready, fail: (error: unknown) => void) {
   const controller = new AbortController();
   let timer: number;
   function schedule(home: Home) {
     const { delay, reload } = nextCheck({ ...page, home });
-    timer = window.setTimeout(reload ? refresh : check, delay);
+    timer = window.setTimeout(() => {
+      if (reload) fail(changed());
+      else void check();
+    }, delay);
   }
   async function check() {
     const { signal } = controller;
@@ -49,7 +54,7 @@ function observe(page: Ready, refresh: () => void, fail: (error: unknown) => voi
         AbortSignal.any([signal, AbortSignal.timeout(15_000)]),
       );
       if (signal.aborted) return;
-      if (!sameAccess(page.home, latest)) refresh();
+      if (!sameAccess(page.home, latest)) fail(changed());
       else schedule(latest);
     } catch (error) {
       if (!signal.aborted) fail(error);
@@ -89,49 +94,80 @@ function replace(route: Route) {
   history.replaceState(history.state, "", discoverLink(route));
 }
 
+type Batch = { reader: string; page: Ready };
+// undefined 表示主动打开或刷新。后台返回只能复用当前账号的原场、原方向和原批次。
+export async function readBatch(target: Route, signal: AbortSignal, prior?: Batch | null) {
+  try {
+    if (prior === null) throw changed();
+    const { id } = await api<{ id: string }>("/account/me", "GET", undefined, signal);
+    signal.throwIfAborted();
+    const saved = prior?.page;
+    if (
+      !id ||
+      (prior &&
+        (id !== prior.reader ||
+          target.via !== prior.page.route.via ||
+          searchPath(target) !== searchPath(prior.page.route)))
+    )
+      throw changed();
+    const page = await loadPage(target, signal, saved?.feed);
+    if (page.state !== "ready") return { page, batch: null };
+    if (saved && !sameAccess(saved.home, page.home)) throw changed();
+    return { page, batch: { reader: id, page } };
+  } catch (error) {
+    return { page: failure(error, target), batch: null };
+  }
+}
+
 function usePage() {
   const [page, show] = useState<Page>({ state: "loading" });
   const active = useRef<AbortController | null>(null);
+  const batch = useRef<Batch | null | undefined>(undefined);
   const hide = useCallback(() => {
     active.current?.abort();
     active.current = null;
     show({ state: "loading" });
   }, []);
   const load = useCallback(
-    async (route?: Route) => {
+    async (route?: Route, resume = false) => {
       hide();
       if (document.hidden) return;
+      if (!resume) batch.current = null;
       const target = route ?? parseRoute(window.location.search);
       if (!target) return show({ state: "error", error: "入口不完整，请从活动重新进入。" });
       replace(target);
       const request = (active.current = new AbortController());
       const signal = AbortSignal.any([request.signal, AbortSignal.timeout(22_000)]);
-      const result = await loadPage(target, signal);
+      const prior = resume ? batch.current : undefined;
+      const { page: result, batch: next } = await readBatch(target, signal, prior);
       if (active.current !== request || request.signal.aborted) return;
+      batch.current = next;
       if (result.state === "ready") replace(result.route);
       show(result);
     },
     [hide],
   );
   useEffect(() => {
-    const refresh = () => void load();
-    refresh();
-    const stop = subscribe(refresh, hide);
+    void load();
+    const stop = subscribe(() => void load(undefined, true), hide);
     return () => {
       active.current?.abort();
       stop();
     };
   }, [hide, load]);
-  return { page, show, load };
+  return { page, show, load, batch };
 }
 
 export function useDiscovery() {
-  const { page, show, load } = usePage();
+  const { page, show, load, batch } = usePage();
   const refresh = useCallback(() => void load(), [load]);
   useEffect(() => {
     if (page.state === "ready")
-      return observe(page, refresh, (error) => show(failure(error, page.route, page.back)));
-  }, [page, refresh, show]);
+      return observe(page, (error) => {
+        batch.current = null;
+        show(failure(error, page.route, page.back));
+      });
+  }, [page, batch, show]);
   function select(route: Route) {
     if (
       page.state === "ready" &&

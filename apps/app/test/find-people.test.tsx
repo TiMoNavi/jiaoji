@@ -150,13 +150,14 @@ it("只使用已授权的头像地址，媒体编号或本人素材库不能替�
     expect(html).not.toMatch(/\/api\/(avatars|me)\//u);
   }
 });
-it("打开中未拿到新授权前不复述旧名字、理由和草稿", () => {
+it("回放详情只给手动入口，未拿到新授权前不复述旧名字、理由和草稿", () => {
   const html = render({
     directive_id: "open",
     tool: "ui.open_person",
     args: { person, intro_draft: { draft_id: randomUUID(), note: "旧留言" } },
   });
-  expect(html).toContain("正在核对本场主页");
+  expect(html).toContain("查看介绍草稿");
+  expect(html).not.toContain("<dialog");
   expect(html).not.toContain(person.name);
   expect(html).not.toContain(person.reason);
   expect(html).not.toContain("旧留言");

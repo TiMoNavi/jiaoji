@@ -151,7 +151,8 @@ function key(item: DiscoveryFeed["items"][number]) {
 
 function Feed(props: Props) {
   const { page, refresh } = props;
-  const { feed, route, team } = page;
+  const { feed, route, team, returning } = page;
+  const options = { event: route.event, review: feed.ended, returning, inTeam: !!team, refresh };
   const items = cards(page);
   const filter = currentKind(page);
   const visible = items.filter((item) => !filter || filter === item.kind);
@@ -168,13 +169,7 @@ function Feed(props: Props) {
         {items.map((item) => (
           <li key={key(item)} hidden={!!filter && item.kind !== filter}>
             {item.kind === "person" ? (
-              <PersonCard
-                event={route.event}
-                person={item.person}
-                review={feed.ended}
-                inTeam={!!team}
-                refresh={refresh}
-              />
+              <PersonCard person={item.person} {...options} />
             ) : (
               <ActivityCard card={item} page={page} />
             )}

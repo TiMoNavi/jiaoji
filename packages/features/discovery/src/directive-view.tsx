@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { PersonBrief, PersonDetail, UiDirective } from "@jiaoji/schema";
 import {
   CompareTableView,
@@ -26,17 +26,30 @@ type PeopleProps = {
   eventId?: string;
   allowIntroduce?: boolean;
   directive: PeopleDirective;
+  claimOpen?: () => boolean;
   say: (text: string) => void;
-  load: (id: string, recommendationId?: string) => Promise<PersonDetail>;
+  load: (id: string, recommendationId?: string, signal?: AbortSignal) => Promise<PersonDetail>;
 };
 
-function usePeopleDialog({ directive, load, eventId, allowIntroduce }: PeopleProps) {
-  const [opened, setOpened] = useState<PersonBrief | undefined>(
-    directive.tool === "ui.open_person" ? directive.args.person : undefined,
-  );
-  const [draft, setDraft] = useState(
-    directive.tool === "ui.open_person" ? directive.args.intro_draft : undefined,
-  );
+function usePersonRequest({ directive, claimOpen }: PeopleProps) {
+  const [opened, setOpened] = useState<PersonBrief>();
+  const [draft, setDraft] = useState<{ draft_id: string; note: string }>();
+  const request = directive.tool === "ui.open_person" ? directive.args : undefined;
+  const reopen = useCallback(() => {
+    setDraft(request?.intro_draft);
+    setOpened(request?.person);
+  }, [request]);
+  useEffect(() => {
+    if (!request || !claimOpen?.() || document.hidden || document.querySelector("dialog[open]"))
+      return;
+    reopen();
+  }, [request, claimOpen, reopen]);
+  return { opened, setOpened, draft, setDraft, reopen };
+}
+
+function usePeopleDialog(props: PeopleProps) {
+  const { directive, load, eventId, allowIntroduce } = props;
+  const { opened, setOpened, draft, setDraft, reopen } = usePersonRequest(props);
   const actions: PeopleActions = {
     open(person) {
       setDraft(undefined);
@@ -64,7 +77,7 @@ function usePeopleDialog({ directive, load, eventId, allowIntroduce }: PeoplePro
       actions={actions}
     />
   );
-  return { actions, detail };
+  return { actions, detail, reopen };
 }
 
 /**
@@ -73,37 +86,40 @@ function usePeopleDialog({ directive, load, eventId, allowIntroduce }: PeoplePro
  * 修改找人条件通过 `say` 回到对话。打开详情和起草介绍直接使用所选人员的 ID。
  */
 export function PeopleDirectiveView(props: PeopleProps) {
+  const { actions, detail, reopen } = usePeopleDialog(props);
+  return (
+    <>
+      {card(props, actions, reopen)}
+      {detail}
+    </>
+  );
+}
+function card(props: PeopleProps, actions: PeopleActions, reopen: () => void) {
   const { directive, say } = props;
-  const { actions, detail } = usePeopleDialog(props);
   switch (directive.tool) {
     case "ui.show_people":
       return (
-        <>
-          <PeopleStrip
-            {...(directive.args.title ? { title: directive.args.title } : {})}
-            people={directive.args.people}
-            actions={actions}
-          />
-          {detail}
-        </>
+        <PeopleStrip
+          {...(directive.args.title ? { title: directive.args.title } : {})}
+          people={directive.args.people}
+          actions={actions}
+        />
       );
     case "ui.open_person":
-      return detail;
-    case "ui.compare_people":
       return (
-        <>
-          <CompareTableView table={directive.args} actions={actions} />
-          {detail}
-        </>
+        <div className="pp">
+          <button type="button" className="pp-btn" onClick={reopen}>
+            {directive.args.intro_draft && props.allowIntroduce !== false && props.eventId
+              ? "查看介绍草稿"
+              : "查看这位成员的主页"}
+          </button>
+        </div>
       );
+    case "ui.compare_people":
+      return <CompareTableView table={directive.args} actions={actions} />;
     case "ui.show_need":
       return <NeedCard need={directive.args} say={say} />;
     case "ui.show_shortlist":
-      return (
-        <>
-          <ShortlistCard view={directive.args} actions={actions} />
-          {detail}
-        </>
-      );
+      return <ShortlistCard view={directive.args} actions={actions} />;
   }
 }

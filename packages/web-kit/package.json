@@ -39,6 +39,7 @@
     "./lib/session": "./src/lib/session.ts",
     "./lib/threads": "./src/lib/threads.ts",
     "./lib/utils": "./src/lib/utils.ts",
+    "./lib/visible-review": "./src/lib/visible-review.ts",
     "./product/layout": "./src/product/layout.tsx",
     "./profile/profile-paper": "./src/profile/profile-paper.tsx"
   },

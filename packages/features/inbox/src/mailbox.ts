@@ -1,5 +1,6 @@
 import { useState, useRef, useCallback, useEffect, type ComponentType } from "react";
 import type { ContactActions } from "@jiaoji/web-kit/contacts";
+import { inViewport, reviewVisible } from "@jiaoji/web-kit/lib/visible-review";
 import { refresh, type Actions, type Decision, type Snapshot } from "./refresh";
 import type { Introduction, ListScope, Tab } from "./route";
 import { resolveInbox, type Row } from "./rows";
@@ -50,9 +51,42 @@ function useReload(
   }, [load, current, hide]);
 }
 
+function channelsVisible(list: HTMLElement | null) {
+  if (!list) return false;
+  return Array.from(list.querySelectorAll("[data-contact]")).some(inViewport);
+}
+
+// 联系方式由收件箱一次性返回。只要正在查看其中一条，就合并核对一次，不逐条刷新。
+function useVisibleContacts(
+  actions: Actions,
+  snapshot: Snapshot,
+  setSnapshot: React.Dispatch<React.SetStateAction<Snapshot>>,
+) {
+  const list = useRef<HTMLElement>(null);
+  const { data } = snapshot;
+  useEffect(() => {
+    if (!data?.contacts.length) return;
+    const apply = (fresh: Snapshot) =>
+      setSnapshot((prior) => (prior.data === data ? fresh : prior));
+    return reviewVisible({
+      initialDelay: 30_000,
+      read: async (signal) => (channelsVisible(list.current) ? refresh(actions, signal) : null),
+      accept(fresh) {
+        if (!fresh) return true;
+        apply(fresh);
+        return false;
+      },
+      fail: () => apply({ error: "暂时无法确认联系方式，请刷新收件箱。" }),
+      conceal: () => apply({}),
+    });
+  }, [data, actions, setSnapshot]);
+  return list;
+}
+
 function useLiveInbox(actions: Actions) {
   const current = useRef<AbortController | null>(null);
   const [snapshot, setSnapshot] = useState<Snapshot>({});
+  const list = useVisibleContacts(actions, snapshot, setSnapshot);
   const [busy, setBusy] = useState(true);
   const [profile, setProfile] = useState<Row | null>(null);
   const hide = useCallback(() => {
@@ -82,7 +116,7 @@ function useLiveInbox(actions: Actions) {
   );
   const load = useCallback(() => void update(), [update]);
   useReload(load, current, hide);
-  return { ...snapshot, load, update, busy, profile, setProfile };
+  return { ...snapshot, list, load, update, busy, profile, setProfile };
 }
 
 export function useMailbox(actions: Features, scope: ListScope) {
@@ -91,10 +125,14 @@ export function useMailbox(actions: Features, scope: ListScope) {
   const { data } = state;
   const empty = { incoming: [], outgoing: [], contacts: [] };
   const view = resolveInbox(data ?? empty, scope, choice);
+  const profile =
+    view.rows.find(
+      (row) => row.id === state.profile?.id && row.handle && row.handle === state.profile.handle,
+    ) ?? null;
   function decide(change: Decision) {
     if (data?.incoming.some((item) => item.id === change.id && item.status === "pending"))
       void state.update(change);
   }
-  return { ...state, ...view, decide, choose, actions, scope };
+  return { ...state, ...view, profile, decide, choose, actions, scope };
 }
 export type Mailbox = ReturnType<typeof useMailbox>;

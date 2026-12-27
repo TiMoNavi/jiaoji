@@ -126,7 +126,11 @@ export function RequestCard({ row, state, eventTitle }: ItemProps & { eventTitle
   const pinned = state.pinned === row.id;
   const message = state.tab !== "contacts" && row.item?.message;
   return (
-    <article className="mail-card" aria-current={pinned ? "true" : undefined}>
+    <article
+      className="mail-card"
+      data-contact={row.contact ? "" : undefined}
+      aria-current={pinned ? "true" : undefined}
+    >
       <div className="mail-context">
         <span>{eventTitle}</span>
         {row.item?.recommendation_id && <span>来自推荐</span>}

@@ -20,6 +20,10 @@
 .jd-grid .jd-card {
   height: 100%;
 }
+.jd-grid .jd-checking {
+  min-height: 220px;
+  justify-content: center;
+}
 .jd-grid .jd-card:not(.jd-activity) {
   display: flex;
   flex-direction: column;

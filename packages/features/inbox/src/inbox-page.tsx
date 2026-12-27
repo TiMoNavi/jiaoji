@@ -128,7 +128,7 @@ function MailboxView({ contacts, scope }: { contacts: Features; scope: ListScope
     <>
       <InboxNav state={state} />
       <Backlog state={state} />
-      <section className="mail-list" aria-label="介绍记录" aria-busy={state.busy}>
+      <section ref={state.list} className="mail-list" aria-label="介绍记录" aria-busy={state.busy}>
         <RequestList state={state} />
       </section>
       <aside className="mail-privacy">
