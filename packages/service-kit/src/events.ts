@@ -100,6 +100,7 @@ export interface ConsumerOptions {
   instance?: string;
   stream?: string;
   batch?: number;
+  /** 普通事件失败上限。已验明的注销和删场必须继续处理直到成功。 */
   maxAttempts?: number;
   /** 处理失败或实例崩溃后，过多久重试 */
   retryAfterMs?: number;
@@ -134,6 +135,7 @@ function consumerRuntime(options: ConsumerOptions) {
     retryAfterMs,
     onDeadLetter,
     deadStream,
+    claimCursor: "0-0",
   };
 }
 
@@ -143,7 +145,8 @@ async function failedDelivery(
   runtime: ConsumerRuntime,
   entryId: string,
   fields: string[],
-  id: string | undefined,
+  data: Record<string, string>,
+  validated: boolean,
   error: unknown,
 ) {
   const { redis, stream, name, maxAttempts, deadStream, onDeadLetter } = runtime;
@@ -154,8 +157,16 @@ async function failedDelivery(
     number,
   ][];
   const attempts = pending[0]?.[3] ?? 1;
-  const message = error instanceof Error ? error.message : String(error);
+  const { id, topic } = data;
+  const cleanup = topic === "account.deletion_requested" || topic === "event.deleted";
+  const message = cleanup
+    ? "清理事件处理失败"
+    : error instanceof Error
+      ? error.message
+      : String(error);
   console.error("事件处理失败", { consumer: name, id, attempts, message });
+  // 依赖故障不能让清理任务转入死信。未通过契约校验的消息仍按原上限隔离。
+  if (cleanup && validated && id) return;
   if (attempts >= maxAttempts) {
     await redis.xadd(deadStream, "*", ...fields, "consumer", name, "error", message);
     await redis.xack(stream, name, entryId);
@@ -172,6 +183,7 @@ async function handleEntry(runtime: ConsumerRuntime, [entryId, fields]: Entry) {
   const handler = handlers[topic] as
     ((event: DomainEvent<DomainEventTopic>, tx: EventTx) => Promise<void>) | undefined;
   if (!handler) return redis.xack(stream, name, entryId);
+  let validated = false;
   try {
     const event = {
       id: data.id!,
@@ -179,6 +191,7 @@ async function handleEntry(runtime: ConsumerRuntime, [entryId, fields]: Entry) {
       key: data.key!,
       payload: DOMAIN_EVENTS[topic].parse(JSON.parse(data.payload!)),
     } as DomainEvent<DomainEventTopic>;
+    validated = true;
     await db.transaction(async (tx) => {
       const first = await tx
         .insert(processedEvents)
@@ -189,7 +202,7 @@ async function handleEntry(runtime: ConsumerRuntime, [entryId, fields]: Entry) {
     });
     await redis.xack(stream, name, entryId);
   } catch (error) {
-    await failedDelivery(runtime, entryId, fields, data.id, error);
+    await failedDelivery(runtime, entryId, fields, data, validated, error);
   }
 }
 
@@ -200,10 +213,12 @@ async function nextEntries(runtime: ConsumerRuntime) {
     name,
     instance,
     retryAfterMs,
-    "0-0",
+    runtime.claimCursor,
     "COUNT",
     batch,
   )) as [string, Entry[]];
+  // 从上一批之后继续，避免反复认领最早的失败任务而饿死后面的待办。
+  runtime.claimCursor = claimed[0];
   const fresh = (await redis.xreadgroup(
     "GROUP",
     name,
@@ -220,21 +235,32 @@ async function nextEntries(runtime: ConsumerRuntime) {
 export function createConsumer(options: ConsumerOptions) {
   const runtime = consumerRuntime(options);
   const { redis, name, stream } = runtime;
+  let missingGroup = false;
   async function ensureGroup() {
     try {
       await redis.xgroup("CREATE", stream, name, "0", "MKSTREAM");
     } catch (error) {
       if (!(error instanceof Error && error.message.includes("BUSYGROUP"))) throw error;
     }
+    missingGroup = false;
   }
 
   return {
     ensureGroup,
     /** 先重试超时未确认的，再读新事件；返回本次处理条数 */
     async poll(): Promise<number> {
-      const entries = await nextEntries(runtime);
-      for (const entry of entries) await handleEntry(runtime, entry);
-      return entries.length;
+      if (missingGroup) await ensureGroup();
+      try {
+        const entries = await nextEntries(runtime);
+        for (const entry of entries) await handleEntry(runtime, entry);
+        return entries.length;
+      } catch (error) {
+        if (!(error instanceof Error && /^NOGROUP(?:\s|$)/u.test(error.message))) throw error;
+        // 本次报错由轮询器退避。下轮从保留的第一条重读，数据库事务按事件号去重。
+        missingGroup = true;
+        runtime.claimCursor = "0-0";
+        throw new Error("NOGROUP 事件消费组丢失，下轮将自动重建");
+      }
     },
   };
 }
