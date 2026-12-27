@@ -1,80 +1,60 @@
-import { type ReactNode } from "react";
-import { Eye } from "lucide-react";
-import { ReviewFacts } from "@jiaoji/feature-profile/panel";
-import { stages, type Stage } from "@/lib/interview-first";
-import { InterviewQuick } from "./interview-quick";
+import { useEffect, useRef, type ReactNode } from "react";
+import { ChevronLeft } from "lucide-react";
+import { ProfilePaper } from "@jiaoji/web-kit/profile/profile-paper";
 import { InterviewMaterials } from "./interview-materials";
+import { InterviewNeed } from "./interview-need";
 import { InterviewPhotos } from "./interview-photos";
+import { InterviewPreview } from "./interview-preview";
+import { InterviewQuestion } from "./interview-question";
+import { InterviewReview } from "./interview-review";
+import { InterviewWelcome, leaveInterview } from "./interview-welcome";
 import type { Interview } from "./use-interview";
 import "./interview-studio.css";
 
-const labels: Record<Stage, string> = {
-  quick: "快填",
-  sources: "材料",
-  chat: "访谈",
-  photos: "照片",
-  review: "核对",
-};
+type Props = { interview: Interview };
 
-function StageLinks({ interview }: { interview: Interview }) {
-  const { step, setViewing, draft } = interview;
-  const first =
-    !step.page?.material_ids && !interview.thread.entries.length && step.page?.next !== "interview";
-  return (
-    <nav className="iv-nav" aria-label="制作画像">
-      {stages.map((key) => (
-        <button
-          type="button"
-          key={key}
-          aria-current={step.current === key ? "step" : undefined}
-          disabled={step.saving || (first && key === "chat")}
-          onClick={() => step.open(key)}
-        >
-          {labels[key]}
-        </button>
-      ))}
-      <button type="button" disabled={!draft.view} onClick={() => setViewing(true)}>
-        <Eye size={16} aria-hidden />
-        预览
-      </button>
-    </nav>
+function GoBack({ interview: { step, busy } }: Props) {
+  return step.index > 1 ? (
+    <button type="button" onClick={step.back} disabled={busy}>
+      <ChevronLeft aria-hidden size={17} /> 返回
+    </button>
+  ) : (
+    <span>做画像</span>
   );
 }
 
-function Review({ interview }: { interview: Interview }) {
-  const { draft, setViewing, step } = interview;
-  const view = draft.view!;
-  const pending = view.pending.length;
+function Progress({ interview }: Props) {
+  const { step, busy } = interview;
+  const { index, total, current } = step;
   return (
-    <section className="iv-sheet">
-      <header>
-        <h1>发布前，逐条看一遍</h1>
-        <p>
-          {pending ? `还有 ${pending} 条待确认，暂时不会发布。` : "只会发布已确认的内容。"}
-          改过的文字由你做主，AI 不会改回去。
-        </p>
-      </header>
-      {interview.publisher.missingIntro && (
-        <p>
-          确认一句话介绍或一项兴趣后就可以发布。
-          <button type="button" onClick={() => step.open("quick")}>
-            去快填补介绍或兴趣
-          </button>
-        </p>
-      )}
-      <ReviewFacts view={view} apply={draft.apply} />
-      <div className="iv-inline">
+    <div className="iv-bar">
+      <GoBack interview={interview} />
+      <div
+        className="iv-progress"
+        role="progressbar"
+        aria-label="制作画像"
+        aria-valuemin={1}
+        aria-valuemax={total}
+        aria-valuenow={index}
+      >
+        {Array.from({ length: total }, (_, i) => (
+          <i key={i} data-done={i < index || undefined} />
+        ))}
+      </div>
+      <span>
+        {index} / {total}
+      </span>
+      {current !== "welcome" && (
         <button
           type="button"
-          onClick={() => step.open(step.page?.next === "materials" ? "quick" : "chat")}
+          className="iv-later"
+          disabled={busy}
+          onClick={() => leaveInterview(interview)}
         >
-          {step.page?.next === "materials" ? "去快填" : "回到访谈"}
+          稍后继续
         </button>
-        <button type="button" className="tp-primary" onClick={() => setViewing(true)}>
-          预览并发布
-        </button>
-      </div>
-    </section>
+      )}
+    </div>
   );
 }
 
@@ -97,7 +77,7 @@ function errorState({ draft, step }: Interview) {
         </button>
       </p>
     );
-  if (!step.current || !draft.view)
+  if (!step.page || !draft.view)
     return (
       <p className="iv-alert" role="status">
         正在恢复个人草稿…
@@ -105,44 +85,76 @@ function errorState({ draft, step }: Interview) {
     );
 }
 
-function StageBody({ interview }: { interview: Interview }) {
+function StepBody({ interview }: Props) {
   const { step, draft } = interview;
-  const { page, current } = step;
-  if (!draft.view || !current) return null;
+  switch (step.current) {
+    case "welcome":
+      return <InterviewWelcome interview={interview} />;
+    case "sources":
+      return <InterviewMaterials interview={interview} page={step.page!} />;
+    case "need":
+      return <InterviewNeed interview={interview} />;
+    case "photos":
+      return <InterviewPhotos interview={interview} profile={draft.view!.profile} />;
+    case "review":
+      return <InterviewReview interview={interview} />;
+    case "preview":
+      return <InterviewPreview interview={interview} />;
+    case "chat":
+      return null;
+    default:
+      return <InterviewQuestion interview={interview} question={step.current} />;
+  }
+}
+
+export function InterviewStudio({ interview, children }: Props & { children: ReactNode }) {
+  const { current } = interview.step;
+  const error = errorState(interview);
+  const region = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (error || !region.current || current === "chat") return;
+    region.current.scrollTop = 0;
+    const heading = region.current.querySelector("h1");
+    if (!heading) return;
+    heading.tabIndex = -1;
+    heading.focus({ preventScroll: true });
+  }, [current, !!error]);
   return (
-    <>
-      {page && (
-        <div hidden={current !== "quick"}>
-          <InterviewQuick interview={interview} page={page} />
-        </div>
+    <section className="iv-studio" aria-label="制作画像" data-interview-step={current}>
+      {error ?? (
+        <>
+          <Progress interview={interview} />
+          {current === "chat" ? (
+            <div className="iv-thread">{children}</div>
+          ) : (
+            <div className="iv-scroll" ref={region} key={current}>
+              <StepBody interview={interview} />
+            </div>
+          )}
+        </>
       )}
-      {page && current === "sources" && <InterviewMaterials interview={interview} page={page} />}
-      {current === "photos" && (
-        <InterviewPhotos interview={interview} profile={draft.view.profile} />
-      )}
-      {current === "review" && <Review interview={interview} />}
-    </>
+    </section>
   );
 }
 
-export function InterviewStudio({
-  interview,
-  children,
-}: {
-  interview: Interview;
-  children: ReactNode;
-}) {
-  const { step } = interview;
+export function InterviewSidebar({ interview }: Props) {
+  const { view } = interview.draft;
+  const profile = view?.profile;
   return (
-    <div className="iv-studio">
-      <StageLinks interview={interview} />
-      {errorState(interview)}
-      <div className="iv-scroll" hidden={step.current === "chat"}>
-        <StageBody interview={interview} />
-      </div>
-      <div className="iv-thread" hidden={step.current !== "chat"}>
-        {children}
-      </div>
-    </div>
+    <aside className="iv-sidebar" aria-label="本人草稿">
+      <header>
+        <strong>我的画像草稿</strong>
+        <p>只有你能看。核对后，发布时再决定展示范围。</p>
+      </header>
+      {profile?.facts.length ? (
+        <ProfilePaper profile={profile} />
+      ) : (
+        <div>
+          <img src="/avatars/default-rect.png" alt="" width={86} height={114} />
+          <h2>{interview.step.page?.display_name || interview.mine.name}</h2>
+          <p>说说你最近做的事，或写下一项兴趣，草稿就会出现在这里。</p>
+        </div>
+      )}
+    </aside>
   );
 }

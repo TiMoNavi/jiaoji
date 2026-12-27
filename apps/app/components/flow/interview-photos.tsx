@@ -17,6 +17,7 @@ import {
   type PhotoMaterial,
 } from "@/lib/interview-photo-selection";
 import { useUploads } from "./use-uploads";
+import { InterviewLead } from "./interview-lead";
 import type { Interview } from "./use-interview";
 
 type Props = { interview: Interview; profile: ProfileData };
@@ -82,11 +83,18 @@ function useLibrary({ material, choose }: ReturnType<typeof usePhotoSelection>) 
 
 type Library = ReturnType<typeof useLibrary>;
 
-function PhotoInput({ uploads, choose, input }: Library) {
+function PhotoInput({ uploads, choose, input, portrait }: Library & { portrait: boolean }) {
   return (
     <>
       <button className="iv-upload" type="button" onClick={() => input.current?.click()}>
-        <ImagePlus aria-hidden size={22} /> 上传照片 <small>JPG、PNG 或 WebP，最多 20 MB</small>
+        {portrait ? (
+          <img className="iv-face" src="/avatars/default-circle.png" alt="默认头像" />
+        ) : (
+          <ImagePlus aria-hidden size={22} />
+        )}
+        <span>
+          上传照片 <small>JPG、PNG 或 WebP，最多 20 MB</small>
+        </span>
       </button>
       <input
         ref={input}
@@ -129,7 +137,7 @@ function PhotoIssues({ uploads, material, choose }: Library) {
       </div>
     ));
 }
-function GalleryInput(props: Library) {
+function GalleryInput(props: Library & { portrait: boolean }) {
   const { error, retry, options, photo, choose } = props;
   return (
     <>
@@ -169,7 +177,7 @@ function usePlacement({ slot, library, interview }: SlotProps) {
   const [others, confirm] = useState(false);
   const [caption, describe] = useState("");
   const [failure, setFailure] = useState("");
-  const [pending, setPending] = useState(false);
+  const { submitting: pending, setSubmitting: setPending } = interview;
   const lock = useRef(false);
   const act = async (remove: boolean) => {
     if (lock.current) return;
@@ -237,6 +245,7 @@ function PhotoSettings({
 function Placement({ slot, library, interview }: SlotProps) {
   const state = usePlacement({ slot, library, interview });
   const { others, confirm, pending, act } = state;
+  const portrait = slot.purpose === "avatar" && !slot.image && !library.photo;
   return (
     <fieldset className="iv-fields" disabled={pending}>
       {slot.image && (
@@ -250,21 +259,25 @@ function Placement({ slot, library, interview }: SlotProps) {
           </button>
         </div>
       )}
-      <GalleryInput {...library} />
-      <PhotoSettings slot={slot} state={state} />
-      <label className="iv-choice">
-        <input type="checkbox" checked={others} onChange={(e) => confirm(e.target.checked)} />
-        如果照片中有其他人，我已征得他们同意
-      </label>
+      <GalleryInput {...library} portrait={portrait} />
+      {library.photo && <PhotoSettings slot={slot} state={state} />}
+      {library.photo && (
+        <label className="iv-choice">
+          <input type="checkbox" checked={others} onChange={(e) => confirm(e.target.checked)} />
+          如果照片中有其他人，我已征得他们同意
+        </label>
+      )}
       {state.failure && <p role="alert">{state.failure} 请核对后重试。</p>}
-      <button
-        className="tp-primary"
-        type="button"
-        disabled={!library.photo || library.uploads.busy}
-        onClick={() => void act(false)}
-      >
-        {pending ? "保存中…" : slot.image ? "替换这张照片" : "使用这张照片"}
-      </button>
+      {(library.photo || library.uploads.rows.length > 0) && (
+        <button
+          className="tp-primary"
+          type="button"
+          disabled={!library.photo || library.uploads.busy}
+          onClick={() => void act(false)}
+        >
+          {pending ? "保存中…" : slot.image ? "替换这张照片" : "使用这张照片"}
+        </button>
+      )}
     </fieldset>
   );
 }
@@ -275,14 +288,13 @@ export function InterviewPhotos({ interview, profile }: Props) {
   const { slot, select } = selection;
   const library = useLibrary(selection);
   return (
-    <section className="iv-sheet">
-      <header>
-        <h1>给画像选照片</h1>
-        <p>照片可以略过。没有头像时使用默认插画，作品和经历会在有对应条目后出现。</p>
-      </header>
+    <section className="iv-sheet iv-step iv-photo-step">
+      <InterviewLead lead="给主页配张图" title="放一张你的照片？">
+        作品照片也可以。不放就用默认头像。
+      </InterviewLead>
       <label>
         放在哪里
-        <select value={slot.key} onChange={(e) => select(e.target.value)}>
+        <select value={slot.key} disabled={interview.busy} onChange={(e) => select(e.target.value)}>
           {slots.map((row) => (
             <option key={row.key} value={row.key}>
               {row.label}
@@ -297,8 +309,13 @@ export function InterviewPhotos({ interview, profile }: Props) {
         interview={interview}
         library={library}
       />
-      <button className="iv-next" type="button" onClick={() => interview.step.open("review")}>
-        {slots.some((row) => row.image) ? "去核对画像" : "略过照片，去核对"}{" "}
+      <button
+        className="iv-next"
+        type="button"
+        disabled={interview.busy}
+        onClick={interview.step.next}
+      >
+        {slots.some((row) => row.image) ? "去核对画像" : "先用默认头像"}{" "}
         <ArrowRight aria-hidden size={16} />
       </button>
     </section>

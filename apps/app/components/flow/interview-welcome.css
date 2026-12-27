@@ -1,0 +1,78 @@
+.iv-step.iv-welcome {
+  gap: 14px;
+  padding-top: 0;
+}
+.iv-welcome .iv-lead > div[aria-hidden] {
+  width: clamp(42px, 8cqi, 58px);
+  margin-bottom: 0;
+}
+.iv-welcome .iv-lead {
+  gap: 4px;
+}
+.iv-welcome .iv-summary > section {
+  display: grid;
+  gap: 9px;
+}
+.iv-welcome .iv-summary > section > p {
+  font-size: 14px;
+  line-height: 1.55;
+}
+.iv-welcome .iv-summary > section > div {
+  display: grid;
+  grid-template-columns: 3.3em minmax(0, 1fr);
+  gap: 8px;
+  padding: 12px 15px 8px;
+  border-radius: 18px;
+  background: #fffd;
+}
+.iv-welcome .iv-row > strong {
+  min-width: 3.3em;
+}
+.iv-welcome .iv-summary h3 {
+  font-size: 14px;
+  font-weight: 500;
+  color: #655e7c;
+  line-height: 1.9;
+}
+.iv-welcome .iv-facts li {
+  padding: 0;
+  border: 0;
+  gap: 4px;
+  background: transparent;
+}
+.iv-welcome .iv-facts li > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 1px 10px;
+}
+.iv-welcome .iv-facts li p {
+  margin: 0;
+  order: -1;
+  font-weight: 600;
+}
+.iv-welcome .iv-facts fieldset {
+  gap: 8px;
+}
+.iv-welcome .iv-facts fieldset button {
+  min-height: 36px;
+}
+.iv-welcome .iv-facts li[data-draft] button:first-child {
+  padding: 3px 13px;
+}
+.iv-welcome .iv-actions {
+  padding-top: 0;
+  gap: 6px;
+}
+.iv-welcome .iv-summary > div.iv-saved small {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+@container interview (max-width:360px) {
+  .iv-welcome .iv-summary > section > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
+}

@@ -8,28 +8,10 @@ import {
   uploadSamples,
 } from "./manual-evidence.mjs";
 
-function position(state, next, draft) {
-  state.draft = draft;
-  state.first = next;
-  return { json: next };
-}
-
-function firstStep(state, { method, body }) {
-  const { data, uploaded, draft, first } = state;
-  if (method === "GET") {
-    const materials = uploaded.filter((item) => item.kind === "file");
-    return { json: { ...first, materials, draft_version: draft.draft_version } };
-  }
-  assert.equal(method, "PUT");
-  assert.equal(draft.draft_version, body.draft_version);
-  if (first === data.first) {
-    assert.equal(uploaded[0].id, data.doc.id);
-    assert.deepEqual(body.material_ids, [data.doc.id]);
-    return position(state, data.selected, data.materialDraft);
-  }
-  assert.equal(first, data.selected);
-  assert.deepEqual(body, { ...data.fast, draft_version: draft.draft_version });
-  return position(state, data.filled, data.initial);
+function firstStep({ uploaded, draft, first }, { method }) {
+  assert.equal(method, "GET");
+  const materials = uploaded.filter((item) => item.kind === "file");
+  return { json: { ...first, materials, draft_version: draft.draft_version } };
 }
 
 function savePhoto(state, body) {
@@ -87,6 +69,10 @@ function profile(state, call) {
 }
 
 function account(state, { path, method, body }) {
+  if (method === "GET" && path === "/match/events/" + state.data.eventId + "/needs")
+    return { json: { default_visibility: "members", writable: true, items: [] } };
+  if (method === "GET" && path === "/events/" + state.data.eventId + "/roster/form/mine/reusable")
+    return { json: { user_id: state.data.userId, current: {}, previous: {} } };
   if (path.endsWith("/turns")) return modelResponse(state, body);
   if (path.endsWith("/access")) {
     const { userId, eventId } = state.data;
@@ -136,12 +122,15 @@ export async function prepareManual(browser, data) {
     display_name: data.person.displayName,
   });
   state.api.member["/api/account/me"] = { ...account, status: "active" };
+  // 上次实访前，文件和两项文字已保存在这份快照。新建、选资料和逐题手填另由 checklist-all 验证。
+  const { id, kind, title } = samples.files[0];
+  samples.uploaded.push({ id, kind, title, status: "ready" });
   return Object.assign(state, samples, {
     recordedAI: true,
     data,
     account,
-    draft: data.before,
-    first: data.first,
+    draft: data.initial,
+    first: data.filled,
     publicReads: 0,
     selections: 0,
     confirmations: 0,

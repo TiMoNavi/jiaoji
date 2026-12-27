@@ -2,17 +2,17 @@
 
 import { Suspense } from "react";
 import { useSearchParams } from "next/navigation";
-import { AnimatePresence, motion } from "motion/react";
+import { AnimatePresence } from "motion/react";
 import { interviewEvent } from "@/lib/interview-first";
 import { eventPhase, goLogin, useSession } from "@jiaoji/web-kit/lib/session";
-import { InterviewStudio } from "./interview-studio";
+import { InterviewStudio, InterviewSidebar } from "./interview-studio";
 import { AgentView } from "./agent-view";
-import { PaperDialog, ProfileOverlay } from "@jiaoji/web-kit/components/flow/profile-overlay";
+import { ProfileOverlay } from "@jiaoji/web-kit/components/flow/profile-overlay";
 import { Published } from "@jiaoji/feature-profile/published";
 import { Shell } from "@jiaoji/web-kit/components/flow/shell";
 import { hideContacts } from "@jiaoji/web-kit/components/flow/store";
-import { Say, Thread, type Item } from "./thread";
-import { ProfilePanel, PublicPageConsent, InterviewEvidence } from "@jiaoji/feature-profile/panel";
+import { Thread } from "./thread";
+import { InterviewEvidence } from "@jiaoji/feature-profile/panel";
 import {
   useInterview,
   useInterviewReturn,
@@ -28,28 +28,13 @@ import {
 
 const STARTERS = ["最近我在做…", "这件事里，我负责…", "我擅长帮大家…", "我更喜欢这样合作…"];
 
-function preview({ draft, publisher, published, event }: Interview) {
-  return draft.view ? (
-    <ProfilePanel
-      eventId={event?.id}
-      view={draft.view}
-      publisher={publisher}
-      onPublished={published}
-      onChange={draft.apply}
-    />
-  ) : (
-    <div className="paper-state">
-      {draft.failed ? (
-        <button onClick={() => void draft.refresh()}>重新加载画像</button>
-      ) : (
-        "正在加载画像…"
-      )}
-    </div>
-  );
+function resumeWriting({ gaps, open }: Interview["step"]) {
+  const gapsToFill = ["made", "part", "offer"] as const;
+  open(gapsToFill.find((question) => gaps?.[question]) ?? "review");
 }
 
 function interviewStatus(
-  { progress, hasPublished, thread, busy, step, retry }: Interview,
+  { progress, hasPublished, thread, busy, step, retry, restart }: Interview,
   files: InterviewFiles,
 ) {
   return (
@@ -60,44 +45,30 @@ function interviewStatus(
         {files.label}
       </button>
       {retry && (
-        <>
-          <button type="button" className="tp-ghost" disabled={busy} onClick={retry}>
-            重试访谈
-          </button>
-          <button
-            type="button"
-            className="tp-ghost"
-            disabled={busy}
-            onClick={() => step.open("quick")}
-          >
-            改用手填
-          </button>
-        </>
+        <button type="button" className="tp-ghost" disabled={busy} onClick={retry}>
+          重试访谈
+        </button>
       )}
+      <button
+        type="button"
+        className="tp-ghost"
+        disabled={busy}
+        onClick={() => resumeWriting(step)}
+      >
+        改用手填
+      </button>
       {!retry && (
-        <button type="button" className="tp-ghost" onClick={() => step.open("photos")}>
-          选照片
+        <button type="button" className="tp-ghost" disabled={busy} onClick={step.next}>
+          下一步
         </button>
       )}
       {thread.entries.length > 0 && (
-        <button type="button" className="tp-ghost" disabled={busy} onClick={thread.reset}>
+        <button type="button" className="tp-ghost" disabled={busy} onClick={restart}>
           重新聊
         </button>
       )}
     </div>
   );
-}
-
-function messages({ thread, mine, items }: Interview): Item[] {
-  return thread.entries.length === 0 && thread.busy
-    ? [
-        {
-          id: -1,
-          from: "ai",
-          node: <Say text={`嗨，${mine.name}。我先看看你填的东西，马上问你第一个问题。`} />,
-        },
-      ]
-    : items;
 }
 
 function suggestedReplies({ spoken, thread }: Interview) {
@@ -111,28 +82,6 @@ function suggestedReplies({ spoken, thread }: Interview) {
     : undefined;
 }
 
-function publishButton({ spoken, publisher, publish, hasPublished, draft, busy }: Interview) {
-  return (
-    spoken >= 3 &&
-    !publisher.missingIntro &&
-    !draft.view?.pending.length && (
-      <div className="pp-quick-publish">
-        <PublicPageConsent publisher={publisher} />
-        <motion.button
-          type="button"
-          disabled={publisher.busy || busy}
-          className="tp-primary tp-publish"
-          initial={{ opacity: 0, scale: 0.9 }}
-          animate={{ opacity: 1, scale: 1 }}
-          onClick={() => void publish()}
-        >
-          {hasPublished ? "已发布 · 更新我的画像" : "看过了，发布我的画像"}
-        </motion.button>
-      </div>
-    )
-  );
-}
-
 function interviewThread(interview: Interview, review: InterviewFiles) {
   const { spoken, busy, thread } = interview;
   if (!thread.conversationId)
@@ -142,7 +91,7 @@ function interviewThread(interview: Interview, review: InterviewFiles) {
         <button type="button" onClick={thread.retryHistory}>
           重新核对
         </button>
-        <button type="button" onClick={thread.reset}>
+        <button type="button" onClick={interview.restart}>
           重新聊
         </button>
       </p>
@@ -155,7 +104,7 @@ function interviewThread(interview: Interview, review: InterviewFiles) {
     <Thread
       title="聊出我的画像"
       top={interviewStatus(interview, review)}
-      items={messages(interview)}
+      items={interview.items}
       placeholder={spoken > 0 ? "想改哪里，直接说" : "随便说说，不用组织语言"}
       busy={busy}
       onSend={(text, files, restoreText) => {
@@ -163,18 +112,26 @@ function interviewThread(interview: Interview, review: InterviewFiles) {
         else if (text.trim()) void thread.send(hideContacts(text));
       }}
       phrases={suggestedReplies(interview)}
-      extra={publishButton(interview)}
     />
   );
 }
 
-function sharePreview({ share, mine, setShare, setViewing, router, event }: Interview) {
+function sharePreview({
+  share,
+  mine,
+  setShare,
+  setViewing,
+  router,
+  event,
+  shareChoices,
+}: Interview) {
   return (
     <AnimatePresence>
       {share && (
         <Published
           {...{ event }}
           data={mine}
+          initialShareChoices={shareChoices}
           publicProfile={share.public_profile}
           onClose={() => setShare(null)}
           onView={() => setViewing(true)}
@@ -183,7 +140,7 @@ function sharePreview({ share, mine, setShare, setViewing, router, event }: Inte
               event
                 ? eventPhase(event) === "ended"
                   ? "/discover?event=" + event.id + "&via=history"
-                  : "/find?event=" + event.id
+                  : "/discover?event=" + event.id + "&via=discover"
                 : "/events",
             )
           }
@@ -195,20 +152,9 @@ function sharePreview({ share, mine, setShare, setViewing, router, event }: Inte
 
 function profileOverlay(interview: Interview) {
   const { viewing, mine, account, share, setViewing } = interview;
-  if (!viewing) return null;
-  const close = () => setViewing(false);
-  if (share) return <ProfileOverlay name={mine.name} handle={account.handle} onClose={close} />;
-  return (
-    <PaperDialog label="预览与发布" className="iv-preview" onClose={close}>
-      <header>
-        <strong>预览与发布</strong>
-        <button type="button" onClick={close}>
-          返回编辑
-        </button>
-      </header>
-      <div className="iv-preview-body">{preview(interview)}</div>
-    </PaperDialog>
-  );
+  return viewing && share ? (
+    <ProfileOverlay name={mine.name} handle={account.handle} onClose={() => setViewing(false)} />
+  ) : null;
 }
 
 function shellContext({ event, draft }: Interview) {
@@ -223,7 +169,7 @@ function shellContext({ event, draft }: Interview) {
 function Workspace(context: InterviewContext) {
   const interview = useInterview(context);
   const materials = useInterviewFiles(interview);
-  const { thread, busy, mine, setViewing } = interview;
+  const { thread, busy, mine, step } = interview;
   return (
     <InterviewEvidence
       page={interview.step.page}
@@ -236,12 +182,13 @@ function Workspace(context: InterviewContext) {
             {...shellContext(interview)}
             current="chat"
             userName={mine.name}
-            onProfile={() => setViewing(true)}
             panelTitle="我的画像"
-            panel={preview(interview)}
+            panel={
+              step.current === "preview" ? undefined : <InterviewSidebar interview={interview} />
+            }
           >
             <InterviewStudio interview={interview}>
-              {interviewThread(interview, materials)}
+              {step.current === "chat" && interviewThread(interview, materials)}
             </InterviewStudio>
           </Shell>
           {sharePreview(interview)}

@@ -5,67 +5,15 @@ import {
   Uuid,
   type EventSummary,
   type MyEvents,
-  type ResourceKind,
 } from "@jiaoji/schema";
 import { activeEvents, eventPhase } from "@jiaoji/web-kit/lib/session";
 import { draftPath } from "@jiaoji/feature-profile/use-draft";
-
-export type QuickFields = {
-  name: string;
-  offer: string;
-  category: ResourceKind | "";
-  interest: string;
-  headline: string;
-};
-export const stages = ["quick", "sources", "chat", "photos", "review"] as const;
-export type Stage = (typeof stages)[number];
 
 export function interviewEvent(events: MyEvents, query: URLSearchParams): EventSummary | null {
   const requested = query.getAll("event");
   const id = Uuid.safeParse(requested[0]);
   if (requested.length !== 1 || !id.success) return null;
   return activeEvents(events).find((row) => row.id === id.data.toLowerCase()) ?? null;
-}
-
-export function firstStage(
-  page: ProfileFirstStep | null,
-  saved: string | null,
-  conversation: boolean,
-): Stage {
-  if (saved && stages.some((key) => key === saved)) return saved as Stage;
-  if (conversation || page?.next === "interview") return "chat";
-  return "quick";
-}
-
-export function quickFields(page: ProfileFirstStep): QuickFields {
-  return {
-    name: page.display_name,
-    offer: page.offer?.text ?? "",
-    category: page.offer?.category ?? "",
-    interest: page.interest?.text ?? "",
-    headline: "",
-  };
-}
-
-export function quickChange(page: ProfileFirstStep, fields: QuickFields): SaveProfileFirstStep {
-  const offer = fields.offer.trim();
-  const interest = fields.interest.trim();
-  const headline = fields.headline.trim();
-  if (!fields.name.trim()) throw new Error("请先填写显示名。");
-  if (!offer && !interest) throw new Error("写一件你能帮忙的事，或一项你喜欢的活动。");
-  const changed: SaveProfileFirstStep = {
-    draft_version: page.draft_version,
-    display_name: fields.name.trim(),
-  };
-  // 首次需要明确略过，后续补写不改变已授权的文件和链接。
-  if (page.material_ids === null) changed.material_ids = [];
-  if (offer !== (page.offer?.text ?? "") || fields.category !== (page.offer?.category ?? ""))
-    changed.offer = offer
-      ? { text: offer, ...(fields.category ? { category: fields.category } : {}) }
-      : null;
-  if (interest !== (page.interest?.text ?? "")) changed.interest = interest || null;
-  if (headline) changed.headline = headline;
-  return changed;
 }
 
 export function opening(event: EventSummary | null) {
@@ -86,7 +34,7 @@ export async function loadFirstStep(signal: AbortSignal, eventId?: string) {
 
 function checked(data: unknown) {
   const parsed = ProfileFirstStep.safeParse(data);
-  if (!parsed.success) throw new Error("暂时无法核对快填和材料，请重新读取。");
+  if (!parsed.success) throw new Error("暂时无法核对画像和材料，请重新读取。");
   return parsed.data;
 }
 

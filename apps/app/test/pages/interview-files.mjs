@@ -5,6 +5,7 @@ import { setup, finish, origin } from "./backend.mjs";
 import { me } from "./fixtures.mjs";
 
 const api = "/me/profile/first-step";
+const idFor = (n) => "5907c6b8-e4ca-4533-812d-" + String(n).padStart(12, "0");
 const sample = "https://paper.example.invalid/bridge?source=private-note";
 const button = (root, name) => root.getByRole("button", { name, exact: true });
 const dialog = (page) => page.getByRole("dialog", { name: "AI 可以读哪些访谈资料？" });
@@ -19,6 +20,7 @@ async function open(test, card) {
         ? { kind: "upload", id: 1, round: 1, kinds: ["link"], hint: "请交一份作品" }
         : { kind: "me", id: 1, text: "我在做纸桥" };
       const saved = { conversationId: "paper", round: 1, entries: [entry] };
+      sessionStorage.setItem("jiaoji-interview-step:" + id + ":global", "chat");
       localStorage.setItem("jiaoji-agent:profile:" + id, JSON.stringify(saved));
       localStorage.setItem("jiaoji-onboarding-handoff:" + id + ":paper", "local");
     },
@@ -29,10 +31,16 @@ async function open(test, card) {
 }
 
 async function mockSelection(test) {
-  const doc = { id: "resume", kind: "file", title: "折页工作室简历.pdf", status: "ready" };
-  const link = { id: "new", kind: "link", title: sample, status: "ready" };
-  const materials = [doc, { ...link, id: "old" }, link, { ...doc, id: "other", status: "failed" }];
+  const doc = { id: idFor(1), kind: "file", title: "折页工作室简历.pdf", status: "ready" };
+  const link = { id: idFor(2), kind: "link", title: sample, status: "ready" };
+  const materials = [
+    doc,
+    { ...link, id: idFor(3) },
+    link,
+    { ...doc, id: idFor(4), status: "failed" },
+  ];
   const state = {
+    ...test.data[api],
     draft_version: 7,
     material_ids: [doc.id],
     materials_unavailable: false,
@@ -137,8 +145,8 @@ async function submit(test, changes, card) {
   await button(modal, "确认并继续访谈").click();
   await page.getByText("你做过的地图。", { exact: false }).first().waitFor();
   assert.deepEqual(changes, [
-    { draft_version: 7, material_ids: ["resume", "new"] },
-    { draft_version: 7, material_ids: ["new"] },
+    { draft_version: 7, material_ids: [idFor(1), idFor(2)] },
+    { draft_version: 7, material_ids: [idFor(2)] },
   ]);
   assert.equal(turns(test).length, 1);
   assert.match(turns(test)[0].body, /1 份/);
