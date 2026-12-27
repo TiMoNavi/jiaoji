@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { prepareMaterials } from "./materials";
+import { prepareMaterialReceipts, prepareMaterials } from "./materials";
 
 const link = { name: "https://github.com/example/RepoSpace" };
 const resume = { name: "简历.pdf", file: new File(["test"], "简历.pdf") };
@@ -45,6 +45,15 @@ function mockUpload(states: string[], failUpload = false) {
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.useRealTimers();
+});
+
+it("等待处理后按提交时的编号给出逐份回执，同名历史简历不会被选中", async () => {
+  mockUpload(["ready"]);
+  const { ready } = await prepareMaterialReceipts([resume, link], () => {});
+  expect(ready).toEqual([
+    { entry: resume, id: "pdf", kind: "file" },
+    { entry: link, id: "repo", kind: "link" },
+  ]);
 });
 
 it("仓库先完成，简历暂缺或正在解析时不会拿旧的同名文件凑齐", async () => {
