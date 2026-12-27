@@ -41,6 +41,8 @@ export const ROSTER_INTERNAL = {
         z.strictObject({ admission_id: Uuid, class_name: z.string().min(1).max(80) }),
       ),
       submitted: z.array(Uuid),
+      /** 没有有效题时不把没提交显示为待办。旧服务未说明时也留空。 */
+      form_enabled: z.boolean().optional(),
     }),
     15_000,
   ),
