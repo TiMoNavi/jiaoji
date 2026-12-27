@@ -159,10 +159,11 @@ export const tasks: ActivityModule<TasksConfig, State> = {
       input: complete,
       roles: ["member"],
       afterEnd: false,
+      whenClosed: "nobody",
+      checkAvailability: assertOpen,
       async apply(context: Context, { task_id, code }: z.infer<typeof complete>) {
         const task = taskOf(context.config, task_id);
         const { userId } = context.actor;
-        assertOpen(context);
         await requireMember(context, userId);
         if (task.verify === "organizer")
           throw new AppError("forbidden", "请找现场人员确认这个任务");

@@ -34,9 +34,11 @@ function entryOf({ upstream }: Context, id: string) {
   return entry;
 }
 
-function assertOpen({ state, config, now, open, upstream }: Context) {
+function assertOpen({ state, config, now, open, upstream, closedSources }: Context) {
   if (!open) throw new AppError("conflict", "比赛已经关闭，请联系主办方");
   if (!upstream.entries) throw new AppError("conflict", "比赛还没接入项目看板，请联系主办方");
+  if (closedSources?.has("entries"))
+    throw new AppError("conflict", "项目看板已经关闭，请联系主办方");
   if (state.published) throw new AppError("conflict", "名次已经公布了");
   const problem = contestTiming(config, now);
   if (problem) throw new AppError("conflict", problem);
@@ -108,12 +110,15 @@ export const contest: ActivityModule<ContestConfig, ContestState> = {
       input: score,
       roles: everyone,
       afterEnd: true,
-      apply(context, input: z.infer<typeof score>) {
-        const { state, config, actor } = context;
-        if (!isJudge(context, actor.userId)) {
+      whenClosed: "nobody",
+      checkAvailability(context) {
+        if (!isJudge(context, context.actor.userId)) {
           throw new AppError("forbidden", "只有评委能打分");
         }
         assertOpen(context);
+      },
+      apply(context, input: z.infer<typeof score>) {
+        const { state, config, actor } = context;
         if (entryOf(context, input.entry_id).members.includes(actor.userId)) {
           throw new AppError("forbidden", "不能给自己参与的项目打分");
         }
@@ -131,9 +136,11 @@ export const contest: ActivityModule<ContestConfig, ContestState> = {
     vote: {
       input: vote,
       roles: everyone,
+      afterEnd: false,
+      whenClosed: "nobody",
+      checkAvailability: assertOpen,
       apply(context, { entry_id, on }: z.infer<typeof vote>) {
         const { state, config, actor, admissions } = context;
-        assertOpen(context);
         const entry = entryOf(context, entry_id);
         const admission = admissions.get(actor.userId);
         if (!admission) throw new AppError("forbidden", "无法确认本次入场资格，请刷新后再试");

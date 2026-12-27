@@ -13,6 +13,7 @@ import {
   active,
   cancel,
   current,
+  ended,
   get,
   leavingHidden,
   put,
@@ -51,7 +52,14 @@ const apply = z.object({ team_id: Uuid, note: z.string().trim().max(100) });
 const byTeam = z.object({ team_id: Uuid });
 const byPerson = z.object({ team_id: Uuid, user_id: Uuid });
 const decision = byPerson.extend({ application_id: Uuid.optional() });
-const everyone: EventRole[] = ["organizer", "member"];
+const memberAction = {
+  roles: ["organizer", "member"] as EventRole[],
+  afterEnd: false,
+  whenClosed: "nobody" as const,
+  checkAvailability(context: Context) {
+    if (ended(context)) throw new AppError("conflict", "组队已经截止");
+  },
+};
 
 export const team: ActivityModule<TeamConfig, State> = {
   kind: "team",
@@ -77,7 +85,7 @@ export const team: ActivityModule<TeamConfig, State> = {
   actions: {
     create: {
       input: create,
-      roles: everyone,
+      ...memberAction,
       async apply(context, input: z.infer<typeof create>) {
         const state = await current(context);
         const { userId } = context.actor;
@@ -89,7 +97,7 @@ export const team: ActivityModule<TeamConfig, State> = {
     },
     update: {
       input: update,
-      roles: everyone,
+      ...memberAction,
       async apply(context, { team_id, ...fields }: z.infer<typeof update>) {
         const state = await current(context);
         const target = get(state, team_id);
@@ -106,7 +114,7 @@ export const team: ActivityModule<TeamConfig, State> = {
     apply: {
       input: apply,
       notification: requestNotice,
-      roles: everyone,
+      ...memberAction,
       async apply(context, { team_id, note }: z.infer<typeof apply>) {
         const state = await current(context);
         const target = get(state, team_id);
@@ -121,7 +129,7 @@ export const team: ActivityModule<TeamConfig, State> = {
     },
     withdraw: {
       input: byTeam,
-      roles: everyone,
+      ...memberAction,
       async apply(context, { team_id }: z.infer<typeof byTeam>) {
         const state = await current(context);
         const target = get(state, team_id);
@@ -131,7 +139,7 @@ export const team: ActivityModule<TeamConfig, State> = {
     },
     accept: {
       input: decision,
-      roles: everyone,
+      ...memberAction,
       notification: resultNotice,
       async apply(context, input: z.infer<typeof decision>) {
         const { team_id, user_id } = input;
@@ -150,7 +158,7 @@ export const team: ActivityModule<TeamConfig, State> = {
     },
     reject: {
       input: decision,
-      roles: everyone,
+      ...memberAction,
       notification: resultNotice,
       async apply(context, input: z.infer<typeof decision>) {
         const { team_id, user_id } = input;
@@ -163,13 +171,13 @@ export const team: ActivityModule<TeamConfig, State> = {
     },
     leave: {
       input: byTeam,
-      roles: everyone,
+      ...memberAction,
       mayExitAfterClosure(state, userId, input) {
         const target = byTeam.safeParse(input);
         return target.success && leavingHidden(state, userId, target.data.team_id);
       },
       async apply(context, { team_id }: z.infer<typeof byTeam>) {
-        const state = await current(context, team_id);
+        const state = await current(context);
         const target = get(state, team_id, context.actor.userId);
         if (!target.members.includes(context.actor.userId)) return context.state;
         return put(state, team_id, without(target, context.actor.userId));
@@ -177,7 +185,8 @@ export const team: ActivityModule<TeamConfig, State> = {
     },
     remove: {
       input: byPerson,
-      roles: everyone,
+      ...memberAction,
+      mayModerate: ({ actor }, { user_id }: z.infer<typeof byPerson>) => actor.userId !== user_id,
       async apply(context, { team_id, user_id }: z.infer<typeof byPerson>) {
         const state = await current(context);
         const target = get(state, team_id);
@@ -188,7 +197,11 @@ export const team: ActivityModule<TeamConfig, State> = {
     },
     disband: {
       input: byTeam,
-      roles: everyone,
+      ...memberAction,
+      mayModerate({ state, actor }, { team_id }: z.infer<typeof byTeam>, replaying) {
+        const team = state.teams[team_id];
+        return team ? !team.members.includes(actor.userId) : replaying;
+      },
       async apply(context, { team_id }: z.infer<typeof byTeam>) {
         const state = await current(context);
         assertLeader(get(state, team_id), context.actor, true);
