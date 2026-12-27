@@ -1,5 +1,6 @@
 import type { Db } from "@jiaoji/db";
 import type { ServiceOptions } from "./types";
+import { saveRegistration } from "./registration";
 import { readFirstStep } from "./first-step/read";
 import { saveFirstStep } from "./first-step/write";
 import { profileRuntime, type ProfileRuntime } from "./runtime";
@@ -17,6 +18,7 @@ import { stageIndex } from "../model";
 
 function operations(runtime: ProfileRuntime) {
   return {
+    saveRegistration: saveRegistration.bind(null, runtime),
     readFirstStep: readFirstStep.bind(null, runtime),
     saveFirstStep: saveFirstStep.bind(null, runtime),
     propose: propose.bind(null, runtime),

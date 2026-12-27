@@ -27,6 +27,7 @@ export function InterviewEvidence({
 type Proof = ProfileFirstStep["evidence"][number];
 
 export function originLabel(item: Proof) {
+  if (item.registration) return "报名时填的";
   if (item.origin === "inferred") return "AI 推断";
   if (item.origin === "picked") return "你选的答案";
   if (item.origin === "material" || item.source.kind === "file" || item.source.kind === "link")

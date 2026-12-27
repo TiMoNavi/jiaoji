@@ -7,7 +7,7 @@ import { lensFor, prefetchLens } from "./lens";
 import { PROFILE_STAGES, type LensConfig } from "@jiaoji/schema";
 import { profileHeads } from "../db";
 import type { ProfileRuntime } from "./runtime";
-import { checklistOf, defaultLens, metaOf, readinessOf } from "../model";
+import { checklistOf, defaultLens, metaOf, readinessOf, type FactRow } from "../model";
 import { ensureSession, loadDraft, save } from "./draft";
 import { seedLayout } from "./layout";
 import { and, eq } from "drizzle-orm";
@@ -20,6 +20,15 @@ type DraftDisplay = {
   lens: LensConfig;
   head?: typeof profileHeads.$inferSelect;
 };
+
+function registrationFields(rows: FactRow[]) {
+  const fields: Record<string, "role" | "skills"> = {};
+  for (const row of rows) {
+    const source = metaOf(row).registration;
+    if (source) fields[row.id] = source.field;
+  }
+  return fields;
+}
 
 function showDraft(
   runtime: ProfileRuntime,
@@ -36,6 +45,8 @@ function showDraft(
   };
   const { done, total } = checklistOf({ ...progress, lens: defaultLens() });
   return {
+    owner_id: session.userId,
+    registration: registrationFields(progress.facts),
     profile: projectPage(
       assemble(runtime, owner, draft, lens, {
         publishedNo: head?.publishedPubNo ?? undefined,

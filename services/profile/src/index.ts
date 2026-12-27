@@ -15,6 +15,7 @@ import {
   Handle,
   PublishProfileInput,
   SaveProfileFirstStep,
+  SaveProfileRegistration,
   ProfilePreviewQuery,
   Uuid,
 } from "@jiaoji/schema";
@@ -87,6 +88,15 @@ function registerDraft(api: Hono, profiles: ProfileHandlers, { signedIn, writer 
     const service = await profiles.forEvent(userId, requestedEvent(c));
     const body = await jsonBody(c, SaveProfileFirstStep);
     return c.json(await service.saveFirstStep(userId, body));
+  });
+  api.put("/me/profile/registration", async (c) => {
+    const userId = await writer(c);
+    const event = requestedEvent(c);
+    if (!event) throw new AppError("validation_failed", "请从报名的活动重新进入");
+    const body = await jsonBody(c, SaveProfileRegistration);
+    const service = await profiles.forEvent(userId, event);
+    await service.saveRegistration(userId, body);
+    return c.json(await service.view(userId));
   });
   // 草稿（本人视图）、阶段、清单、待确认、最近的卡片
   api.get("/me/profile/draft", async (c) => {
