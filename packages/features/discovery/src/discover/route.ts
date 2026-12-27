@@ -9,6 +9,8 @@ export interface Route {
   activity?: string;
   team?: string;
   gap?: number;
+  checkedIn?: true;
+  unteamed?: true;
 }
 export const labels: Record<Kind, string> = {
   person: "人物",
@@ -17,7 +19,17 @@ export const labels: Record<Kind, string> = {
   session: "环节",
   task: "任务",
 };
-const fields = ["event", "via", "kind", "direction", "activity", "team", "gap"];
+const fields = [
+  "event",
+  "via",
+  "kind",
+  "direction",
+  "activity",
+  "team",
+  "gap",
+  "checked_in",
+  "unteamed",
+];
 const uuid = (raw: string | null) => Uuid.safeParse(raw).data?.toLowerCase();
 
 function teamRoute(query: URLSearchParams, event: string): Route | null {
@@ -37,16 +49,34 @@ export function parseRoute(search: string): Route | null {
   const event = uuid(query.get("event"));
   const via = query.get("via") ?? "discover";
   if (!event) return null;
-  if (via === "team") return teamRoute(query, event);
+  const flags: Pick<Route, "checkedIn" | "unteamed"> = {};
+  for (const key of ["checked_in", "unteamed"]) {
+    if (query.has(key) && query.get(key) !== "1") return null;
+  }
+  if (query.has("checked_in")) flags.checkedIn = true;
+  if (query.has("unteamed")) flags.unteamed = true;
+  if (via === "team") {
+    const selected = teamRoute(query, event);
+    return selected ? { ...selected, ...flags } : null;
+  }
   if (via !== "discover" && via !== "history") return null;
-  if (via === "history" && query.has("direction")) return null;
+  if (via === "history" && (query.has("direction") || flags.checkedIn || flags.unteamed))
+    return null;
   if (["activity", "team", "gap"].some((key) => query.has(key))) return null;
   const value = query.get("direction");
   const direction = value === "interest" ? value : uuid(value);
   if (value !== null && !direction) return null;
   const kind = query.get("kind");
   if (kind !== null && !Object.hasOwn(labels, kind)) return null;
-  return { event, via, kind: kind === null ? undefined : (kind as Kind), direction };
+  return { event, via, kind: kind === null ? undefined : (kind as Kind), direction, ...flags };
+}
+
+function filters(route: Route, query: URLSearchParams) {
+  if (route.via !== "history") {
+    if (route.checkedIn) query.set("checked_in", "1");
+    if (route.unteamed) query.set("unteamed", "1");
+  }
+  return query;
 }
 
 function params(route: Route) {
@@ -61,28 +91,20 @@ function params(route: Route) {
     if (route.direction) query.set("direction", route.direction);
     if (route.kind) query.set("kind", route.kind);
   }
-  return query;
+  return filters(route, query);
 }
 export const discoverLink = (route: Route) => "/discover?" + params(route);
 export const profileLink = (route: Route) => "/chat?from=find&" + params(route);
 
 export function searchPath(route: Route) {
   const root = "/match/events/" + route.event;
+  const query = new URLSearchParams();
+  let path = root + "/discover";
   if (route.via === "team") {
     if (!route.activity || !route.team) throw new Error("请先选择本人所在的队伍");
-    return (
-      root +
-      "/teams/" +
-      route.activity +
-      "/" +
-      route.team +
-      "/people" +
-      (route.gap === undefined ? "" : "?gap=" + route.gap)
-    );
-  }
-  return (
-    root +
-    "/discover" +
-    (route.direction ? "?direction=" + encodeURIComponent(route.direction) : "")
-  );
+    path = root + "/teams/" + route.activity + "/" + route.team + "/people";
+    if (route.gap !== undefined) query.set("gap", String(route.gap));
+  } else if (route.direction) query.set("direction", route.direction);
+  const search = filters(route, query).toString();
+  return path + (search ? "?" + search : "");
 }

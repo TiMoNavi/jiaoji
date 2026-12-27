@@ -1,119 +1,97 @@
 "use client";
 
-import { useState } from "react";
-import { Bell, ChevronRight, ClipboardPenLine, MessagesSquare, Users } from "lucide-react";
-import type { DiscoveryFeed } from "@jiaoji/schema";
+import { ChevronLeft, Menu, RefreshCw, Search, Sparkles } from "lucide-react";
 import { useDiscovery } from "./watch";
-import { Back, Status, goBack, type Navigation } from "./entry";
-import { discoverLink } from "./route";
-import { canRecruit, canTalk } from "./choices";
+import { Back, Status, goBack } from "./entry";
+import { type Desk, type DeckProps, useDeck } from "./deck";
 import type { Ready } from "./load";
 import { currentKind, Filters } from "./filters";
 import { ActivityCard, enabled } from "./activities";
-import { PersonCard } from "./people";
-import { activeNeeds } from "./needs";
-import { NeedManager } from "./editor";
-import { QuietDialog } from "./quiet";
+import { Candidate, Undo } from "./actions";
+import { ReviewCard } from "./people";
+import type { InboxSlot } from "./mail";
+import { Drawer } from "./drawer";
 import "./discover.css";
 import "./cards.css";
 import "./dialogs.css";
+import "./deck.css";
+import "./drawer.css";
 
-type Props = Navigation & { page: Ready };
-
-function Caption({ page }: { page: Ready }) {
+function scene(page: Ready) {
   const { home, team } = page;
-  const phase = home.phases.find((row) => row.id === home.current_phase);
-  const upcoming =
-    home.poster.starts_at && Date.parse(home.as_of) < Date.parse(home.poster.starts_at);
-  const label = home.ended ? "活动已结束" : upcoming ? "活动开始前" : (phase?.label ?? "本场活动");
-  const title = team ? "从队伍找人" : home.ended ? "本场回顾" : "本场发现";
-  const text = home.ended
-    ? "只回看仍有权查看的内容，不能发起新的介绍。"
-    : team
-      ? team.name + " · 还差 " + team.remaining + " 人"
-      : home.recommend.goal;
+  const phase = home.phases.find((item) => item.id === home.current_phase);
+  const early = home.poster.starts_at && Date.parse(home.as_of) < Date.parse(home.poster.starts_at);
+  return team
+    ? team.name + " · 还差 " + team.remaining + " 人"
+    : early
+      ? "活动开始前"
+      : (phase?.label ?? "本场找人");
+}
+
+function MenuButton({ desk }: { desk: Desk }) {
+  const { mail, showDrawer, drawer } = desk;
+  const count = mail.items?.incoming.size;
   return (
-    <header className="jd-caption">
+    <button
+      type="button"
+      aria-label="筛选、设置和想认识我的人"
+      aria-expanded={drawer}
+      aria-haspopup="dialog"
+      className="jd-round"
+      onClick={() => {
+        showDrawer(true);
+        mail.refresh();
+      }}
+    >
+      <Menu size={22} aria-hidden />
+      {!!count && <span className="jd-count">{count}</span>}
+    </button>
+  );
+}
+
+function Top({ desk }: { desk: Desk }) {
+  const { page, hand, people, talk, planet } = desk;
+  const filter = currentKind(page);
+  return (
+    <header className="jd-top">
+      <MenuButton desk={desk} />
       <div>
-        <span className="jd-phase">{label}</span>
-        <span>{home.poster.title}</span>
+        <h1>{page.home.poster.title}</h1>
+        <p>
+          {page.team ? "从队伍找人" : "帮我找人"} · {scene(page)}
+          {(!filter || filter === "person") && !!hand.person && (
+            <span>
+              {" "}
+              · {people.length - hand.remaining + 1} / {people.length}
+            </span>
+          )}
+        </p>
       </div>
-      <h1>{title}</h1>
-      {text && <p>{text}</p>}
+      {talk ? (
+        <button
+          type="button"
+          aria-label="搜索想找的人"
+          className="jd-round"
+          title="去星球找人"
+          onClick={() => planet()}
+        >
+          <Search size={22} />
+        </button>
+      ) : (
+        <span />
+      )}
     </header>
   );
 }
 
-function Shortcuts({ page }: { page: Ready }) {
-  const { home, team, route } = page;
-  return (
-    <>
-      {canTalk(home) && (
-        <a href={"/find?event=" + route.event}>
-          <MessagesSquare size={17} />
-          对话找人
-          <ChevronRight size={16} />
-        </a>
-      )}
-      {(team || canRecruit(home)) && (
-        <a href={discoverLink({ event: route.event, via: team ? "discover" : "team" })}>
-          <Users size={17} />
-          {team ? "本场发现" : "队伍找人"}
-          <ChevronRight size={16} />
-        </a>
-      )}
-    </>
-  );
-}
-
-function PreferencesButton({ open }: { open: () => void }) {
-  return (
-    <button onClick={open}>
-      <Bell size={17} />
-      被推荐设置
-      <ChevronRight size={16} />
-    </button>
-  );
-}
-function More({ page, refresh, select }: Props) {
-  const { home, route, needs } = page;
-  const [drawer, open] = useState<"needs" | "settings">();
-  const close = () => open(undefined);
-  const active = activeNeeds(needs?.items ?? []);
-  return (
-    <aside className="jd-tools" aria-label="本场找人选项">
-      {needs ? (
-        <button onClick={() => open("needs")}>
-          <ClipboardPenLine size={18} />
-          我需要{active.length > 0 && <span>{active.length}</span>}
-          <ChevronRight size={16} />
-        </button>
-      ) : (
-        <button onClick={refresh}>需要读取失败，点此重试</button>
-      )}
-      {!home.ended && <PreferencesButton open={() => open("settings")} />}
-      <Shortcuts page={page} />
-      {drawer === "needs" && needs && (
-        <NeedManager
-          event={route.event}
-          needs={needs}
-          refresh={refresh}
-          dismiss={close}
-          saved={(item) =>
-            item.status !== "active" && item.id === route.direction
-              ? select({ ...route, direction: undefined })
-              : refresh()
-          }
-        />
-      )}
-      {drawer === "settings" && <QuietDialog close={close} />}
-    </aside>
-  );
-}
-
-function Empty({ page, select }: Props) {
+function Empty({ page, select }: DeckProps) {
   const { route, team, back, home } = page;
-  const filtered = !!currentKind(page) || !!route.direction || route.gap !== undefined;
+  const filtered =
+    !!currentKind(page) ||
+    !!route.direction ||
+    route.gap !== undefined ||
+    route.checkedIn ||
+    route.unteamed;
   const schedule = enabled(page, "session");
   const text = home.ended
     ? "暂时没有可以回看的内容"
@@ -127,7 +105,14 @@ function Empty({ page, select }: Props) {
         <button
           className="jd-light"
           onClick={() =>
-            select({ ...route, kind: undefined, gap: undefined, direction: undefined })
+            select({
+              ...route,
+              kind: undefined,
+              gap: undefined,
+              direction: undefined,
+              checkedIn: undefined,
+              unteamed: undefined,
+            })
           }
         >
           {team ? "查看全部招募缺口" : "看综合推荐"}
@@ -140,77 +125,164 @@ function Empty({ page, select }: Props) {
   );
 }
 
-function cards(page: Ready) {
-  return page.feed.items.filter((item) => item.kind === "person" || enabled(page, item.kind));
-}
-function key(item: DiscoveryFeed["items"][number]) {
-  return item.kind === "person"
-    ? item.person.recommendation_id
-    : item.kind + item.activity_id + item.target_id;
-}
-
-function Feed(props: Props) {
+function Board(props: DeckProps) {
   const { page, refresh } = props;
-  const { feed, route, team, returning } = page;
-  const options = { event: route.event, review: feed.ended, returning, inTeam: !!team, refresh };
-  const items = cards(page);
   const filter = currentKind(page);
-  const visible = items.filter((item) => !filter || filter === item.kind);
+  const rows = page.feed.items.filter(
+    (row) =>
+      (!filter || filter === row.kind) &&
+      (row.kind === "person" ? page.home.ended : enabled(page, row.kind)),
+  );
+  if (!rows.length) return <Empty {...props} />;
   return (
-    <section className="jd-stream" aria-label="推荐内容">
-      <Filters {...props} />
-      {feed.paused && (
-        <p role="status" className="jd-notice">
-          暂时无法核对人物推荐设置。可以稍后刷新，或先看其他内容。
-        </p>
-      )}
-      {visible.length === 0 && <Empty {...props} />}
-      <ul className="jd-grid">
-        {items.map((item) => (
-          <li key={key(item)} hidden={!!filter && item.kind !== filter}>
-            {item.kind === "person" ? (
-              <PersonCard person={item.person} {...options} />
-            ) : (
-              <ActivityCard card={item} page={page} />
-            )}
+    <ul className="jd-grid">
+      {rows.map((row) =>
+        row.kind === "person" ? (
+          <li key={row.person.recommendation_id}>
+            <ReviewCard
+              source={{ event: page.route.event, person: row.person, returning: page.returning }}
+              refresh={refresh}
+            />
           </li>
-        ))}
-      </ul>
-      {visible.length > 2 && !feed.ended && (
-        <button className="jd-light jd-again" onClick={refresh}>
-          再换一批
-        </button>
+        ) : (
+          <li key={row.kind + row.activity_id + row.target_id}>
+            <ActivityCard card={row} page={page} />
+          </li>
+        ),
       )}
-    </section>
+    </ul>
   );
 }
 
-function DiscoveryView(props: Props) {
-  const { page } = props;
+function Archive(props: DeckProps) {
   return (
     <main className="jd">
       <div className="jd-wrap">
         <nav className="jd-nav" aria-label="返回入口">
-          <Back back={page.back} />
-          {page.team && <a href={goBack(page.back, "team")}>查看队伍</a>}
+          <Back back={props.page.back} />
         </nav>
         <div className="jd-layout">
-          <div className="jd-rail">
-            <Caption page={page} />
-            <More {...props} />
+          <header className="jd-caption">
+            <div>{props.page.home.poster.title}</div>
+            <h1>本场回顾</h1>
+            <p>只回看仍有权查看的内容，不能发起新的介绍。</p>
+          </header>
+          <div className="jd-stream">
+            <Filters {...props} />
+            <Board {...props} />
           </div>
-          <Feed {...props} />
         </div>
       </div>
     </main>
   );
 }
 
-export function DiscoveryScreen({ page, refresh, select }: ReturnType<typeof useDiscovery>) {
-  if (page.state !== "ready") return <Status page={page} refresh={refresh} />;
-  return <DiscoveryView page={page} select={select} refresh={refresh} />;
+function Finish({ desk }: { desk: Desk }) {
+  const { talk, planet, refresh, page, people } = desk;
+  const done = people.length > 0;
+  return (
+    <div className="jd-finish">
+      {done ? (
+        <div>
+          <Sparkles aria-hidden size={30} />
+          <h2>这一批看完了</h2>
+        </div>
+      ) : (
+        <Empty {...desk} />
+      )}
+      {talk && (
+        <>
+          <p>想找特定的人，可以直接告诉我</p>
+          <button className="jd-primary" onClick={() => planet()}>
+            <Search size={17} />
+            去星球找人
+          </button>
+        </>
+      )}
+      <div className="jd-act">
+        {done && <Undo desk={desk} />}
+        <button className="jd-light" onClick={refresh}>
+          <RefreshCw size={15} />
+          再换一批
+        </button>
+      </div>
+      {!page.team &&
+        page.feed.items.some((row) => row.kind !== "person" && enabled(page, row.kind)) && (
+          <button className="jd-link" onClick={() => desk.showDrawer(true)}>
+            看本场其他推荐
+          </button>
+        )}
+    </div>
+  );
 }
 
-export function DiscoverPage() {
-  return <DiscoveryScreen {...useDiscovery()} />;
+function Stage({ desk }: { desk: Desk }) {
+  const { page, hand, people } = desk;
+  const filter = currentKind(page);
+  if (
+    (filter && filter !== "person") ||
+    (!filter &&
+      !people.length &&
+      page.feed.items.some((row) => row.kind !== "person" && enabled(page, row.kind)))
+  )
+    return (
+      <div className="jd-boards">
+        <Board {...desk} />
+        <button className="jd-light" onClick={() => desk.showDrawer(true)}>
+          切换推荐
+        </button>
+      </div>
+    );
+  if (!hand.person) return <Finish desk={desk} />;
+  return <Candidate desk={desk} person={hand.person} key={hand.person.recommendation_id} />;
+}
+
+function DiscoveryView(props: DeckProps) {
+  const desk = useDeck(props);
+  const { page, drawer, requests, hand } = desk;
+  return (
+    <main className="jd jd-live">
+      <div className="jd-space">
+        <Top desk={desk} />
+        <section className="jd-table" aria-label="推荐内容">
+          <Stage desk={desk} />
+        </section>
+        <footer className="jd-return">
+          <a href={goBack(page.back, page.team ? "team" : undefined)}>
+            <ChevronLeft size={16} />
+            {page.back === "/events" ? "我的活动" : page.team ? "返回组队" : "返回活动"}
+          </a>
+          <button onClick={() => desk.showDrawer(true)}>筛选和设置</button>
+        </footer>
+        {(hand.note || page.feed.paused) && (
+          <p role="status" className="jd-message">
+            {hand.note || "暂时无法核对人物推荐设置，请稍后刷新。"}
+            {hand.note && (
+              <button type="button" onClick={() => hand.notify("")}>
+                知道了
+              </button>
+            )}
+          </p>
+        )}
+        {drawer && <Drawer desk={desk} />}
+        {requests.overlay}
+      </div>
+    </main>
+  );
+}
+
+export function DiscoveryScreen({ page, ...props }: ReturnType<typeof useDiscovery> & InboxSlot) {
+  if (page.state !== "ready") return <Status page={page} refresh={props.refresh} />;
+  if (page.home.ended) return <Archive {...props} page={page} />;
+  return (
+    <DiscoveryView
+      {...props}
+      page={page}
+      key={[page.route.event, page.reader, page.deliveredAt].join(":")}
+    />
+  );
+}
+
+export function DiscoverPage(props: InboxSlot) {
+  return <DiscoveryScreen {...useDiscovery()} {...props} />;
 }
