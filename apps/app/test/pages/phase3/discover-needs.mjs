@@ -12,6 +12,15 @@ async function save(page) {
   await needs(page);
 }
 
+async function checkAudience(page, members) {
+  const scope = sheet(page);
+  const shared = "同场成员能在卡片和完整画像里看到，推荐理由也可引用。";
+  const hidden = "只用于推荐排序，不展示给其他人。";
+  await exact(scope, "请勿填写联系方式。公开主页、长图和分享预览都不显示本场需要。").waitFor();
+  await exact(scope, members ? shared : hidden).waitFor();
+  assert.equal(await exact(scope, members ? hidden : shared).count(), 0);
+}
+
 export async function write(page, state, capture) {
   const forum = state.test.event.home.template_id === "forum";
   await openCards(page, state);
@@ -21,8 +30,10 @@ export async function write(page, state, capture) {
   assert.equal(await button(sheet(page), defaults).getAttribute("aria-pressed"), "true");
   const value = "想请人试走桥下的小路，看看岔口标得清不清楚。";
   await sheet(page).locator("textarea").fill(value);
+  await checkAudience(page, !forum);
   await capture(page, forum ? "forum-default" : "members-default");
   if (!forum) await button(sheet(page), "只用于推荐").click();
+  await checkAudience(page, false);
   await save(page);
   const item = state.needs.items.at(-1);
   assert.equal(item.visibility, "recommendation_only");
@@ -35,6 +46,7 @@ export async function write(page, state, capture) {
   await button(row, "编辑").click();
   await sheet(page).locator("textarea").fill("想找人帮我调整折页的排版。");
   await button(sheet(page), "本场成员可见").click();
+  await checkAudience(page, true);
   await save(page);
   assert.equal(item.visibility, "members");
   assert.equal(item.text, "想找人帮我调整折页的排版。");

@@ -115,7 +115,7 @@ function Visibility({ draft, update }: Edit) {
       </div>
       <small>
         {draft.visibility === "members"
-          ? "本场成员可见，推荐理由可以引用。"
+          ? "同场成员能在卡片和完整画像里看到，推荐理由也可引用。"
           : "只用于推荐排序，不展示给其他人。"}
       </small>
     </fieldset>
@@ -182,7 +182,7 @@ function Editor({ editor, draft }: { editor: Manager; draft: NeedDraft }) {
             placeholder="例如，想找人拍下纸桥受力的瞬间"
           />
         </label>
-        <small>请勿填写联系方式。需要不会出现在主页、长图或分享预览里。</small>
+        <small>请勿填写联系方式。公开主页、长图和分享预览都不显示本场需要。</small>
         <Visibility draft={draft} update={update} />
         <Details draft={draft} update={update} />
         <button type="submit" disabled={!draft.text.trim()} className="jd-primary">
