@@ -191,6 +191,8 @@ export async function findPeople(runtime: MatchRuntime, owner: Owner, args: Sear
   return searchResponse(event, cards, runId, result, items);
 }
 
+const browseMeaning = "total 只统计符合当前条件、画像可见且同意参与推荐的成员，不是活动报名人数。";
+
 export async function browse(
   runtime: MatchRuntime,
   owner: Owner,
@@ -204,7 +206,7 @@ export async function browse(
     return {
       event: eventBrief(active.event, context),
       ...current,
-      meaning: "只统计符合当前方向的可见画像，人数不等于报名总数。",
+      meaning: browseMeaning,
     };
   }
   const briefs = await Promise.all(
@@ -221,7 +223,7 @@ export async function browse(
   return {
     event: eventBrief(active.event, context),
     total: matched.length,
-    meaning: "total 只统计有可见画像且同意匹配的人数，不是报名总人数。",
+    meaning: browseMeaning,
     people: matched.slice(args.offset, args.offset + args.limit),
   };
 }
