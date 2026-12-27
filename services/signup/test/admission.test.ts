@@ -251,3 +251,68 @@ it("本人退出不用收通知，管理者移出和放回各更新一次", asyn
     receipt(eventId, 2, [upper]),
   ]);
 });
+
+async function managedWorkshop() {
+  const fixture = await admissions();
+  const { service, eventId, gate } = fixture;
+  gate.capacity = null;
+  const admin = randomUUID();
+  await service.join(admin, "ABCDEF");
+  await service.setDuties(host, eventId, admin, ["admin"]);
+  await service.join(lower, "ABCDEF");
+  await service.setMember(host, eventId, lower, "remove");
+  gate.join_policy = "approval";
+  await service.join(upper, "ABCDEF");
+  gate.registration_paused = true;
+  return { ...fixture, admin };
+}
+
+const stopped = { code: "conflict", message: expect.stringContaining("停止") };
+
+it("创建者注销挡住管理员审批、放回和名单直通，已入场和待审者仍能看原状态", async () => {
+  const { service, eventId, admin, gate } = await managedWorkshop();
+  gate.admissions_closed = true;
+  const prior = await decisions(eventId);
+  await expect(service.setMember(admin, eventId, upper, "approve")).rejects.toMatchObject(stopped);
+  await expect(service.setMember(admin, eventId, lower, "approve")).rejects.toMatchObject(stopped);
+  await expect(service.admit(upper, eventId, ["judge"])).rejects.toMatchObject(stopped);
+  const fresh = randomUUID();
+  await expect(service.admit(fresh, eventId, ["guest"])).rejects.toMatchObject(stopped);
+  await expect(service.join(fresh, "ABCDEF")).rejects.toMatchObject(stopped);
+  expect(await service.membership(eventId, fresh)).toBeNull();
+  expect(await service.membership(eventId, lower)).toMatchObject({ state: "removed" });
+  expect(await service.join(upper, "ABCDEF")).toEqual({ state: "pending" });
+  expect(await service.join(admin, "ABCDEF")).toEqual({ state: "active" });
+  expect(await decisions(eventId)).toEqual(prior);
+  await service.setMember(admin, eventId, upper, "reject");
+  expect(await service.membership(eventId, upper)).toMatchObject({ state: "left" });
+});
+
+it("创建者注销后改直进或清空普通暂停，也不能批量批准或重新申请", async () => {
+  const { service, eventId, admin, gate } = await managedWorkshop();
+  gate.admissions_closed = true;
+  gate.registration_paused = false;
+  gate.join_policy = "open";
+  await service.admitPending(eventId);
+  expect(await service.membership(eventId, upper)).toMatchObject({ state: "pending" });
+  await service.leave(admin, eventId);
+  await expect(service.join(admin, "ABCDEF")).rejects.toMatchObject(stopped);
+  await expect(service.admit(admin, eventId, [])).rejects.toMatchObject(stopped);
+  expect(await service.membership(eventId, admin)).toMatchObject({ state: "left", duties: [] });
+});
+
+it("普通暂停仍允许已申请者获批、放回和名单直通，包括超额与逾期直通", async () => {
+  const { service, eventId, admin, gate } = await managedWorkshop();
+  const fresh = randomUUID();
+  await expect(service.join(fresh, "ABCDEF")).rejects.toMatchObject({ code: "conflict" });
+  await service.setMember(admin, eventId, upper, "approve");
+  await service.setMember(admin, eventId, lower, "approve");
+  gate.capacity = 1;
+  gate.join_deadline = "2020-01-01T00:00:00Z";
+  await service.admit(fresh, eventId, ["guest"]);
+  expect(await service.membership(eventId, fresh)).toMatchObject({
+    state: "active",
+    duties: ["guest"],
+  });
+  expect(await service.counts([eventId])).toEqual([{ event_id: eventId, active: 4, pending: 0 }]);
+});

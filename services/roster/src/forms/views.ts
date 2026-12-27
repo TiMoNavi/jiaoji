@@ -3,7 +3,7 @@ import { AppError } from "@jiaoji/server";
 import { and, eq, isNotNull } from "drizzle-orm";
 import { accessLog, entries } from "../db";
 import { assertRetained } from "../service/retention";
-import type { FormManager } from "./permissions";
+import { stopped, type Applicant, type FormManager } from "./permissions";
 import { rosterTransaction } from "../service/locking";
 import { assertAvailable } from "../service/reservations";
 import type { RosterRuntime } from "../service/runtime";
@@ -50,14 +50,19 @@ export async function prefillFor(
   };
 }
 
-export function viewMine(runtime: RosterRuntime, actor: FormActor, version?: number) {
+export function viewMine(runtime: RosterRuntime, actor: Applicant, requested?: number) {
   return rosterTransaction<RegistrationMine>(runtime, actor.event_id, async (tx) => {
     const current = await formAt(tx, actor.event_id);
-    if (!current?.enabled) return { enabled: false, complete: true };
-    const historical = version !== undefined && version !== current.version;
+    if (!current?.enabled && !actor.historyOnly) return { enabled: false, complete: true };
+    // 本人只读历史时默认到最后一次已交版本，不展示未提交的新题、草稿或名单建议。
+    const versions = await submittedVersions(tx, actor);
+    const version = requested ?? (actor.historyOnly ? versions[0] : undefined);
+    if (actor.historyOnly && (!version || !versions.includes(version))) throw stopped();
+    const historical = version !== undefined && version !== current?.version;
     const form = historical ? await formAt(tx, actor.event_id, version) : current;
     if (!form?.enabled) throw new AppError("not_found", "没有这一版报名答卷");
     const stored = await mySheet(tx, form, actor);
+    if (actor.historyOnly && stored?.status !== "submitted") throw stopped();
     if (historical && !stored) throw new AppError("not_found", "没有这一版报名答卷");
     const sheet = stored && readAnswers(stored, { ...actor, role: null });
     const prefill =
@@ -68,7 +73,7 @@ export function viewMine(runtime: RosterRuntime, actor: FormActor, version?: num
       enabled: true,
       form: { ...form, questions: form.questions.filter((question) => question.active) },
       sheet: sheet && { status: sheet.status, answers: sheet.answers },
-      submitted_versions: await submittedVersions(tx, actor),
+      submitted_versions: versions,
       prefill: readPrefill(form, actor, prefill),
       complete: await completeFor(tx, current, actor),
     };

@@ -8,6 +8,7 @@ import { events } from "@jiaoji/event/db";
 import { eventMembers } from "@jiaoji/signup/db";
 import { createEventApi } from "@jiaoji/event/public";
 import { createSignupApi, localSignups } from "./support/local/events";
+import { localCards } from "./support/local/identity";
 import { createEventService } from "@jiaoji/event/service";
 import { createIdentityApi } from "@jiaoji/identity/account/public";
 import { identifierDigest } from "@jiaoji/identity/auth/logto";
@@ -179,7 +180,7 @@ function connectServices() {
     undefined,
     { conversations: async () => ({ conversations: [] }) } as never,
     localSignups(db),
-    async () => new Map(),
+    localCards(db),
     createRosterApi(own.db as unknown as Db),
   );
   onboarding = createOnboarding(db);

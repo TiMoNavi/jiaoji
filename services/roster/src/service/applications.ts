@@ -90,7 +90,7 @@ export async function approve(
   await manager(runtime, managerId, eventId);
   const { userId } = await application(runtime.db, eventId, applicationId);
   await queueClaim(runtime, eventId, userId, async () => {
-    const { event } = await runtime.events.brief({ event_id: eventId });
+    const { event } = await runtime.events.brief({ event_id: eventId, admission: true });
     if (!event) throw new AppError("not_found", "活动不存在");
     const state = await checkApplicant(runtime, event, userId);
     const claim = await rosterTransaction(runtime, eventId, async (tx) => {

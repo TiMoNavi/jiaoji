@@ -50,7 +50,7 @@ export const claimedBy = async (db: Pick<Db, "select">, eventId: string, userId:
 export async function eventByCode(runtime: RosterRuntime, code: string) {
   const { events } = runtime;
 
-  const { event } = await events.brief({ invite_code: code });
+  const { event } = await events.brief({ invite_code: code, admission: true });
   if (event?.status !== "published") throw new AppError("not_found", "邀请码无效");
   assertRetained(availableUntil(event), runtime.clock());
   return event;

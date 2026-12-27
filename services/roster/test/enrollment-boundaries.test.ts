@@ -182,3 +182,17 @@ it("300 人草稿导入、发码、重新导入仍能核验，已认领行跳过
   expect(result.admitted).toBe(true);
   expect(await importRows(input)).toMatchObject({ added: 0, updated: 299, skipped: 1 });
 }, 30_000);
+
+it("创建者注销后名单直通不核发本人预填或新职责，人工审批也不放行", async () => {
+  const { event, service, importRows, admit, overview } = enrollmentFixture(db, "roster");
+  await importRows(upload(["student", "email"], true));
+  expect((await service.claim(visitor, claimStudent)).state).toBe("awaiting");
+  const [entry] = (await overview()).entries;
+  const application = entry!.applications[0]!;
+  Object.assign(event, { admissions_closed: true });
+  const stopped = { code: "conflict", message: expect.stringContaining("停止") };
+  await expect(service.claim(visitor, claimEmail)).rejects.toMatchObject(stopped);
+  await expect(service.approve(host, event.id, application.id)).rejects.toMatchObject(stopped);
+  expect(admit).not.toHaveBeenCalled();
+  expect((await overview()).awaiting).toBe(1);
+});

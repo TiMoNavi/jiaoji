@@ -47,6 +47,7 @@ export const gateOf = (row: EventRow): EventGate => ({
   join_policy: row.joinPolicy,
   people_visibility: row.peopleVisibility,
   registration_paused: row.registrationPaused,
+  ...(row.settings.admissions_closed ? { admissions_closed: true } : {}),
   join_deadline: row.joinDeadline?.toISOString() ?? null,
   capacity: row.info.capacity,
   ends_at: row.info.ends_at,

@@ -24,6 +24,7 @@ export async function checkApplicant(runtime: RosterRuntime, event: RosterEvent,
   if (event.ends_at && Date.parse(event.ends_at) <= runtime.clock().getTime()) {
     throw new AppError("gone", "活动已经结束");
   }
+  if (event.admissions_closed) throw new AppError("conflict", "本场活动已停止报名，请联系主办方");
   return memberState(runtime, event.id, userId);
 }
 

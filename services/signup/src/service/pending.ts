@@ -30,6 +30,7 @@ async function openEvent(runtime: SignupRuntime, eventId: string) {
   if (
     event?.status !== "published" ||
     event.join_policy !== "open" ||
+    event.admissions_closed ||
     ended(event, runtime.clock())
   ) {
     return null;

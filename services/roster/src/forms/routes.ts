@@ -61,18 +61,18 @@ export function formRoutes(api: Hono, runtime: RosterRuntime, guards: Guards) {
     await next();
   });
   registerManagement(api, runtime, guards);
-  const mine = (c: Context, userId: string) =>
-    applicant(runtime, identity(c, userId), c.req.header("X-Invite-Code"));
+  const mine = (c: Context, userId: string, mode: "read" | "write") =>
+    applicant(runtime, identity(c, userId), mode, c.req.header("X-Invite-Code"));
   api.get(base + "/mine", async (c) => {
-    const actor = await mine(c, await guards.signedIn(c));
+    const actor = await mine(c, await guards.signedIn(c), "read");
     return c.json(await viewMine(runtime, actor, version(c)));
   });
   api.put(base + "/mine/draft", async (c) => {
-    const actor = await mine(c, await guards.writer(c));
+    const actor = await mine(c, await guards.writer(c), "write");
     return c.json(await draft(runtime, actor, await jsonBody(c, RegistrationDraftInput)));
   });
   api.post(base + "/mine/submit", async (c) => {
-    const actor = await mine(c, await guards.writer(c));
+    const actor = await mine(c, await guards.writer(c), "write");
     return c.json(await submit(runtime, actor, await jsonBody(c, RegistrationSubmitInput)));
   });
 }

@@ -62,7 +62,7 @@ export const events = eventSchema.table(
     reminderStage: integer("reminder_stage").notNull().default(0),
     /** 板块设置（广场、相册开不开，谁能发帖）。只存改过的项，读的时候补默认值 */
     settings: jsonb("settings")
-      .$type<EventSettingsEdit & { poster_id?: string }>()
+      .$type<EventSettingsEdit & { poster_id?: string; admissions_closed?: boolean }>()
       .notNull()
       .default({}),
     /** 活动主页和海报上展示的内容 */
