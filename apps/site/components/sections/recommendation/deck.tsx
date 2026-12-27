@@ -119,29 +119,35 @@ function cardControls({
 
 function SlidingCard({ demo }: DeckProps) {
   const { person, direction, motionPaused } = demo;
+  const { onKeyDown, onDragEnd } = cardControls(demo);
+  // 切换人物时只更换卡片内容，方向键的焦点一直留在同一个容器上。
   return (
-    <AnimatePresence initial={false} mode="wait" custom={direction}>
-      <motion.div
-        key={person.name}
-        custom={direction}
-        variants={cardTransitions(motionPaused)}
-        initial="enter"
-        animate="center"
-        exit="exit"
-        transition={{ duration: motionPaused ? 0 : 0.25 }}
-        drag={motionPaused ? false : "x"}
-        dragConstraints={{ left: 0, right: 0 }}
-        dragElastic={0.6}
-        dragSnapToOrigin
-        {...cardControls(demo)}
-        tabIndex={0}
-        role="group"
-        aria-label={`${person.name}的人物卡片，可用左右方向键切换`}
-        className="relative touch-pan-y rounded-[24px] outline-none focus-visible:ring-2 focus-visible:ring-primary"
-      >
-        <PersonCard demo={demo} />
-      </motion.div>
-    </AnimatePresence>
+    <div
+      role="group"
+      tabIndex={0}
+      onKeyDown={onKeyDown}
+      aria-label={`${person.name}的人物卡片，可用左右方向键切换`}
+      className="relative touch-pan-y rounded-[24px] outline-none focus-visible:ring-2 focus-visible:ring-primary"
+    >
+      <AnimatePresence initial={false} mode="wait" custom={direction}>
+        <motion.div
+          key={person.name}
+          custom={direction}
+          variants={cardTransitions(motionPaused)}
+          initial="enter"
+          animate="center"
+          exit="exit"
+          transition={{ duration: motionPaused ? 0 : 0.25 }}
+          drag={motionPaused ? false : "x"}
+          dragConstraints={{ left: 0, right: 0 }}
+          dragElastic={0.6}
+          dragSnapToOrigin
+          onDragEnd={onDragEnd}
+        >
+          <PersonCard demo={demo} />
+        </motion.div>
+      </AnimatePresence>
+    </div>
   );
 }
 
@@ -227,7 +233,7 @@ export function RecommendationDeck({ demo }: DeckProps) {
         role="status"
         aria-live="polite"
       >
-        {liked ? "演示已标记，未发送好友申请。" : "左右滑动卡片，发现另一种可能。"}
+        {liked ? "演示已标记，未发送好友申请。" : "用左右方向键或两侧按钮切换伙伴。"}
       </p>
     </div>
   );

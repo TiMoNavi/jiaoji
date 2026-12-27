@@ -62,6 +62,11 @@ function linkHandler({ activeRef, panels, goTo }: Navigation) {
     if (next < 0) return;
     event.preventDefault();
     goTo(next);
+    if (link.matches(".skip-link")) {
+      requestAnimationFrame(() => {
+        if (activeRef.current === next) panels.current[next]?.focus({ preventScroll: true });
+      });
+    }
     if (next === activeRef.current) panels.current[next]?.scrollTo({ top: 0, behavior: "instant" });
   };
 }

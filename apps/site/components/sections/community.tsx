@@ -51,7 +51,7 @@ function CommunityNotice({ notice }: { notice: string }) {
   return (
     <>
       <div className="mt-5 min-h-5 text-center text-xs text-muted-foreground" role="status">
-        {notice || "这里的伙伴、消息与活动均为演示。试着发一句话，或请 AI 整理一下。"}
+        {notice || "这里的伙伴和活动都是虚构的。试着写一句话，消息只在当前页面显示。"}
       </div>
       <div className="mt-12 flex flex-col items-center justify-between gap-4 pt-7 text-sm text-muted-foreground sm:flex-row">
         <span>双方同意后，才能交换各自授权的联系方式。</span>
@@ -102,12 +102,10 @@ const communityStyles = `
         .community-horizon { background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--primary) 35%, transparent), transparent); box-shadow: 0 0 65px 25px color-mix(in srgb, var(--primary) 7%, transparent); }
         .community-chat-shell { box-shadow: 0 28px 80px -28px color-mix(in srgb, var(--primary) 30%, transparent), 0 8px 32px color-mix(in srgb, var(--primary) 7%, transparent); }
         .community-chat-toolbar { background: linear-gradient(100deg, var(--secondary), var(--muted) 65%); }
-        .community-rail-active, .community-ai-avatar, .community-send-button:not(:disabled) { box-shadow: 0 5px 15px -4px color-mix(in srgb, var(--primary) 45%, transparent); }
-        .community-ai-avatar { background: linear-gradient(135deg, var(--primary), color-mix(in srgb, var(--primary) 80%, var(--secondary))); }
+        .community-rail-active, .community-send-button:not(:disabled) { box-shadow: 0 5px 15px -4px color-mix(in srgb, var(--primary) 45%, transparent); }
         .community-room-active { box-shadow: 0 5px 15px -7px color-mix(in srgb, var(--primary) 20%, transparent); }
         .community-thread-header { box-shadow: 0 8px 18px -15px color-mix(in srgb, var(--primary) 22%, transparent); }
         .community-bubble { box-shadow: 0 3px 14px -6px color-mix(in srgb, var(--night) 13%, transparent); }
-        .community-ai-bubble { background: linear-gradient(120deg, var(--secondary), color-mix(in srgb, var(--secondary) 35%, var(--background))); box-shadow: 0 4px 18px -10px color-mix(in srgb, var(--primary) 24%, transparent); }
         .community-own-bubble { background: linear-gradient(130deg, var(--primary), color-mix(in srgb, var(--primary) 88%, var(--secondary))); box-shadow: 0 6px 15px -8px var(--primary); }
         .community-composer { box-shadow: 0 -10px 24px -20px color-mix(in srgb, var(--primary) 22%, transparent); }
         .community-send-button:not(:disabled):hover svg { transform: translate(1px, -1px); }
