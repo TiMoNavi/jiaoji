@@ -1,4 +1,5 @@
 import { agentRuns, conversations, messages, runtimeAgents, toolCalls } from "./db";
+import { createConversations } from "./public";
 import { initialState, peopleRecords } from "./people-history";
 import type { Db } from "@jiaoji/db";
 import type { EventTx } from "@jiaoji/service-kit";
@@ -210,6 +211,7 @@ function turnResults(db: Db) {
 
 export function createAgentStore(db: Db, matches?: MatchReview) {
   return {
+    find: createConversations(db).find,
     ...assistantConversations(db),
     ...peopleRecords(db, matches),
     ...conversationRows(db),

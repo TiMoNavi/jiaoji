@@ -1,7 +1,6 @@
-import { eq } from "drizzle-orm";
 import type { SourceRef } from "@jiaoji/schema";
-import { builderSessions, type FirstStepRecord } from "../../db";
-import { materialTexts } from "../materials";
+import type { FirstStepRecord } from "../../db";
+import { currentMaterials, materialTexts } from "../materials";
 import type { ProfileRuntime } from "../runtime";
 import { OpError } from "../types";
 
@@ -14,19 +13,8 @@ export async function materialEvidence(
   wanted: Set<string>,
 ) {
   const sources = new Map<string, Evidence>();
-  if (!wanted.size) return sources;
-  const [session] = await runtime.db
-    .select({ step: builderSessions.firstStep })
-    .from(builderSessions)
-    .where(eq(builderSessions.userId, userId));
-  const selected = session?.step?.materialIds;
-  const ids = [...wanted].filter((id) => !selected || selected.includes(id));
-  if (!ids.length) return sources;
-  const { items } = await runtime.materials.digest({ user_id: userId });
-  const ready = items.filter(
-    (item) =>
-      ids.includes(item.id) && item.status === "ready" && ["file", "link"].includes(item.kind),
-  );
+  const selected = await currentMaterials(runtime, userId);
+  const ready = selected.filter((item) => wanted.has(item.id));
   const texts = await materialTexts(
     runtime,
     userId,
@@ -36,7 +24,7 @@ export async function materialEvidence(
     const text = texts.get(id);
     if (text?.trim()) sources.set(id, { kind, url, text });
   }
-  return sources;
+  return { sources, selected: selected.map((item) => item.id) };
 }
 
 /** 进入事务后按最新选择复验，防止导入期间本人取消勾选。 */
@@ -49,7 +37,7 @@ export function materialSource(sources: Map<string, Evidence>, step: FirstStepRe
       !item ||
       !src ||
       item.kind !== src.kind ||
-      (step && !step.materialIds.includes(id)) ||
+      !step?.materialIds.includes(id) ||
       (src.kind === "link" && src.url !== item.url)
     ) {
       throw new OpError(

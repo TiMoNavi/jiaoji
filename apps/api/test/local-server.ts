@@ -257,14 +257,23 @@ const match = real
     })
   : undefined;
 const agentTools = [...events.tools, ...profile.tools, ...materialTools, ...(match?.tools ?? [])];
+const profileApi = createProfileApi(db);
 const assistants = createAssistantService(db, {
   signups: localSignups(db),
   tools: agentTools,
-  profiles: createProfileApi(db),
+  profiles: profileApi,
   activities: createActivityApi(db),
 });
 const agent = real
-  ? await createAgentRuntime(db, identity.authenticate, process.env, agentTools, assistants.api)
+  ? await createAgentRuntime(
+      db,
+      identity.authenticate,
+      process.env,
+      agentTools,
+      assistants.api,
+      undefined,
+      profileApi,
+    )
   : undefined;
 if (real && !agent) console.warn("没有配齐 REDIS_URL 和 LIBRECHAT_*，AI 对话不可用，只开活动接口");
 

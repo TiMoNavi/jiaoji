@@ -73,6 +73,11 @@ export const PROFILE_INTERNAL = {
     z.strictObject({ user_id: Uuid }),
     z.strictObject({ state: z.enum(["empty", "draft", "published"]) }),
   ),
+  /** 仅限对话服务核对本人的访谈选材，不返回标题、网址或正文。 */
+  interviewSelection: query(
+    z.strictObject({ user_id: Uuid }),
+    z.strictObject({ material_ids: z.array(Uuid).max(12) }),
+  ),
   matchEvidence: query(
     eventReader.extend({ ids: z.array(Uuid).max(5000) }),
     ProfileMatchEvidence,

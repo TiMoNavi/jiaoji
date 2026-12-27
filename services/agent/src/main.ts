@@ -10,6 +10,7 @@ import {
   ASSISTANT_INTERNAL,
   IDENTITY_INTERNAL,
   MATCH_INTERNAL,
+  PROFILE_INTERNAL,
   TOOL_INTERNAL,
 } from "@jiaoji/schema";
 import {
@@ -37,6 +38,7 @@ export interface AgentServiceOptions {
   eventUrl?: string;
   assistantUrl: string;
   matchUrl?: string;
+  profileUrl?: string;
   /** 提供 AI 工具的进程（含 core：访谈里确认头像的工具在那里） */
   toolUrls: string[];
   token: string;
@@ -53,16 +55,16 @@ async function unconfigured() {
   throw new AppError("unavailable", "缺少对话清理配置，暂时无法解绑活动");
 }
 
-export async function createAgentServiceApp(
-  options: AgentServiceOptions,
-  eraser?: Pick<ReturnType<typeof createAgentEraser>, "unbind">,
-) {
-  const { db, token, env = process.env, fetch } = options;
+function authenticateUser(options: AgentServiceOptions) {
   const identity = identityClient(options);
-  const authenticate = async (request: Request) => {
+  return async (request: Request) => {
     const cookie = request.headers.get("Cookie") ?? "";
     return cookie ? (await identity.authenticate({ cookie })).user_id : null;
   };
+}
+
+function runtimeServices(options: AgentServiceOptions) {
+  const { token, fetch } = options;
   const tools = remoteTools(
     options.toolUrls.map((url) => internalClient("tools", TOOL_INTERNAL, { url, token, fetch })),
   );
@@ -74,7 +76,28 @@ export async function createAgentServiceApp(
   const matches = options.matchUrl
     ? internalClient("match", MATCH_INTERNAL, { url: options.matchUrl, token, fetch })
     : undefined;
-  const agent = await createAgentRuntime(db, authenticate, env, tools, assistants, matches);
+  const profiles = options.profileUrl
+    ? internalClient("profile", PROFILE_INTERNAL, { url: options.profileUrl, token, fetch })
+    : undefined;
+  return { tools, assistants, matches, profiles };
+}
+
+export async function createAgentServiceApp(
+  options: AgentServiceOptions,
+  eraser?: Pick<ReturnType<typeof createAgentEraser>, "unbind">,
+) {
+  const { db, env = process.env } = options;
+  const authenticate = authenticateUser(options);
+  const { tools, assistants, matches, profiles } = runtimeServices(options);
+  const agent = await createAgentRuntime(
+    db,
+    authenticate,
+    env,
+    tools,
+    assistants,
+    matches,
+    profiles,
+  );
   if (!agent) {
     throw new Error(
       "对话服务缺配置：LIBRECHAT_URL、LIBRECHAT_API_KEY、LIBRECHAT_ECHO_AGENT_ID、MCP_SERVICE_KEY、REDIS_URL",
@@ -129,6 +152,7 @@ async function main(env = process.env) {
     eventUrl: required("EVENT_SERVICE_URL"),
     assistantUrl: required("ASSISTANT_SERVICE_URL"),
     matchUrl: required("MATCH_SERVICE_URL"),
+    profileUrl: required("PROFILE_SERVICE_URL"),
     toolUrls: required("TOOL_SERVICE_URLS")
       .split(",")
       .map((url) => url.trim())

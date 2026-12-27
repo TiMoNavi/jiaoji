@@ -71,6 +71,38 @@ for (const document of [resume, project, link])
     },
   );
 
+it("首次选择前不读旧材料，不接收引用旧材料的写入；跳过或撤销后仍只返回当下选择", async () => {
+  const { service, id, source, save, api } = firstRoom(db);
+  const selection = () => api.interviewSelection({ user_id: id });
+  const ctx = await service.context(id);
+  expect(ctx.materials).toEqual([]);
+  const input = ProposeInput.parse({ ops: [entry(resume)] });
+  const result = await service.propose(id, input, { actor: "ai" });
+  expect(result.rejected).toHaveLength(1);
+  expect(source.requests).toBe(0);
+  expect(await selection()).toEqual({ material_ids: [] });
+  await save({ material_ids: [link.id, resume.id] });
+  expect(await selection()).toEqual({ material_ids: [link.id, resume.id] });
+  expect(await api.interviewSelection({ user_id: randomUUID() })).toEqual({ material_ids: [] });
+  await save({ material_ids: [] });
+  expect(await selection()).toEqual({ material_ids: [] });
+});
+
+it("摘要加载期间本人撤销资料，旧摘要不能进入下一轮访谈", async () => {
+  const room = firstRoom(db);
+  await room.save({ material_ids: [resume.id] });
+  const original = room.materials.digest;
+  room.materials.digest = async (query) => {
+    room.materials.digest = original;
+    const output = await original(query);
+    await room.save({ material_ids: [] });
+    return output;
+  };
+  const ctx = await room.service.context(room.id);
+  expect(ctx.materials).toEqual([]);
+  expect(JSON.stringify(ctx)).not.toContain(resume.text);
+});
+
 it("无材料时访谈只从本人确认的小经历开始，不能外搜或把取不到的对话当作原话", async () => {
   const { service, id, save } = firstRoom(db);
   await save({ material_ids: [], interest: "闭店前逛书店" });
@@ -115,7 +147,8 @@ it("拒绝冒用资料种类、伪造来源网址和不匹配的材料编号，�
 });
 
 it("原文核对失败用推断标识，收回访谈用途后，复盘、卡片和补问不能继续带出原文", async () => {
-  const { service, id } = firstRoom(db);
+  const { service, id, save } = firstRoom(db);
+  await save({ material_ids: [resume.id] });
   const op = { ...entry(resume), quote: "没有原文依据的头衔" };
   const result = await service.propose(id, ProposeInput.parse({ ops: [op] }), { actor: "ai" });
   const fact = result.applied[0]?.fact_id;
@@ -126,6 +159,83 @@ it("原文核对失败用推断标识，收回访谈用途后，复盘、卡片�
   expect(JSON.stringify(stage)).not.toContain(resume.text);
   expect(JSON.stringify(stage)).not.toContain(fact);
 });
+
+it("撤销选材后，来自它的待确认推断只留在本人草稿，不出现在访谈、复盘、补问和旧卡", async () => {
+  const { service, id, save, read } = firstRoom(db);
+  await save({ material_ids: [resume.id] });
+  const op = { ...entry(resume), quote: "未经核对的头衔" };
+  const result = await service.propose(id, ProposeInput.parse({ ops: [op] }), { actor: "ai" });
+  const fact = result.applied[0]?.fact_id;
+  if (!fact) throw new Error("缺少推断");
+  expect(result.applied[0]?.needs_confirm).toBe(true);
+  expect(JSON.stringify(await service.context(id))).toContain(resume.text);
+  await save({ material_ids: [] });
+  expect((await read()).evidence.some((entry) => entry.id === fact)).toBe(true);
+  expect(JSON.stringify(await service.view(id))).toContain(resume.text);
+  await expect(service.factsDigest(id, [fact])).rejects.toThrow("找不到");
+  const stage = await service.setStage(id, { stage: "review", user_asked: true });
+  for (const result of [await service.context(id), await service.digest(id), stage]) {
+    expect(JSON.stringify(result)).not.toContain(resume.text);
+    expect(JSON.stringify(result)).not.toContain(fact);
+  }
+  const input = ProposeInput.parse({ ops: [{ op: "remove", fact }] });
+  const stale = await service.propose(id, input, { actor: "ai" });
+  expect(stale.rejected[0]?.code).toBe("not_found");
+  await service.confirm(id, [fact]);
+  expect(JSON.stringify(await service.context(id))).toContain(resume.text);
+  await service.reject(id, [fact]);
+  expect(JSON.stringify(await service.digest(id))).not.toContain(resume.text);
+});
+
+it("已确认的事实可继续帮本人编辑，撤销选材后确认卡不传回旧原文", async () => {
+  const { service, id, save } = firstRoom(db);
+  await save({ material_ids: [resume.id] });
+  const op = { ...entry(resume), text: "核对路线" };
+  const result = await service.propose(id, ProposeInput.parse({ ops: [op] }), { actor: "ai" });
+  const fact = result.applied[0]?.fact_id;
+  if (!fact) throw new Error("缺少事实");
+  await service.confirm(id, [fact]);
+  expect((await service.factsDigest(id, [fact]))[0]?.quote).toBe(resume.text);
+  await save({ material_ids: [] });
+  const items = await service.factsDigest(id, [fact]);
+  expect(items[0]?.text).toBe("核对路线");
+  expect(items[0]?.quote).toBeUndefined();
+});
+
+for (const reason of ["本人从资料库撤回原件", "资料服务暂时不可用"]) {
+  it(reason + "时保留本人草稿和已确认事实，访谈不能复用未确认推断或旧引文", async () => {
+    const room = firstRoom(db);
+    const { service, id, save } = room;
+    await save({ material_ids: [resume.id, project.id] });
+    const ops = [
+      { ...entry(resume), quote: "错误的原话" },
+      { ...entry(project), text: "步行图例设计", value: { title: "步行图例设计" } },
+    ];
+    const input = ProposeInput.parse({ ops });
+    const result = await service.propose(id, input, { actor: "ai" });
+    const pending = result.applied[0]?.fact_id;
+    const approved = result.applied[1]?.fact_id;
+    if (!pending || !approved) throw new Error("缺少测试事实");
+    await service.confirm(id, [approved]);
+    if (reason === "资料服务暂时不可用") room.source.unavailable = true;
+    else room.documents.splice(0, 2);
+    const stage = await service.setStage(id, { stage: "review", user_asked: true });
+    const marks = await service.factsDigest(id, [approved]);
+    expect(marks[0]?.text).toBe("步行图例设计");
+    expect(marks[0]?.quote).toBeUndefined();
+    await expect(service.factsDigest(id, [pending])).rejects.toThrow("找不到");
+    for (const page of [await service.context(id), await service.digest(id), stage]) {
+      expect(JSON.stringify(page)).not.toContain(resume.text);
+      expect(JSON.stringify(page)).not.toContain(pending);
+      expect(JSON.stringify(page)).not.toContain(project.text);
+    }
+    expect((await service.context(id)).first_step.prompt).toContain("不外搜");
+    const stale = ProposeInput.parse({ ops: [{ op: "remove", fact: pending }] });
+    expect((await service.propose(id, stale, { actor: "ai" })).rejected[0]?.code).toBe("not_found");
+    expect(JSON.stringify(await service.view(id))).toContain(resume.text);
+    expect((await room.read()).material_ids).toEqual([resume.id, project.id]);
+  });
+}
 
 it("确认卡前先校验文字写入，不能把本场需要或未审核图片做成可点击项", () => {
   const { service } = firstRoom(db);

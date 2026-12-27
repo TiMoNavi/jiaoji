@@ -31,8 +31,8 @@ export async function proposalEvidence(
       wanted.add(op.src.materialId);
     }
   }
-  const sources = await materialEvidence(runtime, userId, wanted);
-  return { spoken, lastSpoken, sources };
+  const evidence = await materialEvidence(runtime, userId, wanted);
+  return { spoken, lastSpoken, ...evidence };
 }
 
 export function proposalSession(
@@ -48,12 +48,7 @@ export function proposalSession(
   const notes: string[] = [];
   const backed: FactRow[] = [];
   const resolve = (id: string) => refs.get(id) ?? id;
-  const rowOf = (id: string) => {
-    const row = draft.rows.get(resolve(id));
-    if (!row || (proposer.actor === "ai" && !availableToBuilder(row)))
-      throw new OpError("not_found", `找不到 ${id}。先用 profile.get_draft 看一下现有的 id`);
-    return row;
-  };
+  const rowOf = lookup(draft, session, proposer, resolve);
   const materialOf = materialSource(sources, session.firstStep);
   const verbatim = async (quote?: string) => (quote ? quoteIsVerbatim(quote, spoken) : false);
   const userRepliedAfter = async (at: string) => lastSpoken !== null && new Date(at) < lastSpoken;
@@ -72,6 +67,23 @@ export function proposalSession(
     userRepliedAfter,
     lockedByUser,
     advance,
+  };
+}
+
+function lookup(
+  draft: Draft,
+  session: SessionRow,
+  proposer: ProposeContext,
+  resolve: (id: string) => string,
+) {
+  return (id: string) => {
+    const row = draft.rows.get(resolve(id));
+    if (
+      !row ||
+      (proposer.actor === "ai" && !availableToBuilder(row, session.firstStep?.materialIds))
+    )
+      throw new OpError("not_found", `找不到 ${id}。先用 profile.get_draft 看一下现有的 id`);
+    return row;
   };
 }
 

@@ -2,14 +2,18 @@ import { proposalSource } from "./source";
 import { availableToBuilder } from "../interview-policy";
 import { checkTextEdit, requireProfileBlock } from "../editor-policy";
 import type { OperationOf, Proposal } from "./session";
-import { OpError, type Draft } from "../types";
+import { OpError } from "../types";
 import { NOTE_LIKE, autoText, labelKey } from "../labels";
 import { rowFor, settle, touch, validateItem } from "../facts";
 import type { ProfileRuntime } from "../runtime";
 import { containsContact, quoteIsVerbatim, touchesOffer } from "../../model";
 import { place } from "../layout";
 
-function rejectDuplicate(op: OperationOf<"add">, data: Record<string, unknown>, draft: Draft) {
+function rejectDuplicate(
+  op: OperationOf<"add">,
+  data: Record<string, unknown>,
+  { draft, session }: Proposal,
+) {
   // 同一个项目、同一份“能给”不要写两条：补充说明改写原来那条的描述（set）。试跑里“城市噪声地图”被 add 了两次
   const key = labelKey(op.block, data);
   const twin =
@@ -20,7 +24,7 @@ function rejectDuplicate(op: OperationOf<"add">, data: Record<string, unknown>, 
         r.blockType === op.block &&
         labelKey(r.blockType, r.data as Record<string, unknown>) === key,
     );
-  if (twin && !availableToBuilder(twin))
+  if (twin && !availableToBuilder(twin, session.firstStep?.materialIds))
     throw new OpError("conflict", "这项内容已存在，请本人在页面上更新");
   if (twin)
     throw new OpError(
@@ -89,7 +93,7 @@ export async function addFact(
   if (containsContact(op.quote)) throw new OpError("validation_failed", "quote 里像是有联系方式");
   const { definition, data } = validateItem(op.block, op.value, op.text);
   const fromMaterial = op.origin === "material" ? materialOf(op.src) : undefined;
-  if (definition.cardinality === "many") rejectDuplicate(op, data, draft);
+  if (definition.cardinality === "many") rejectDuplicate(op, data, proposal);
   if (definition.eventScoped && !eventId)
     notes.push("现在没有绑定活动，这条按通用内容保存，不限定在某场活动");
   const row = await addedRow(proposal, op, data);

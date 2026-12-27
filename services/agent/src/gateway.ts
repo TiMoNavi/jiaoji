@@ -16,6 +16,7 @@ import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprot
 import { deliverToolResult, sameSecret } from "@jiaoji/server";
 import type { AgentTool, Delegation, ToolContext, ToolSource } from "@jiaoji/server";
 import { appendEvent, delegationKey, retiredKey, turnLock } from "./replay";
+import { isInterview, interviewMaterial, type ProfileSelection } from "./interview-materials";
 import type { MatchReview } from "./people-check";
 import { preparePeopleTool } from "./people-tools";
 import type { Redis } from "./replay";
@@ -119,6 +120,7 @@ type GatewayRequest = {
   store: ReturnType<typeof createAgentStore>;
   assistants?: AssistantApi;
   matches?: MatchReview;
+  profiles?: ProfileSelection;
   namespace: string;
   exposed: AgentTool[];
   runId?: string;
@@ -157,7 +159,8 @@ async function activeTools(assistants: AssistantApi | undefined, owner: TurnDele
   return assistant.tools;
 }
 
-async function toolList({ redis, assistants, exposed, runId }: GatewayRequest) {
+async function toolList(request: GatewayRequest) {
+  const { redis, assistants, exposed, runId } = request;
   // LibreChat 在导入工具时还没有对话。实际执行始终另做委派和权限检查。
   if (!runId) return exposed;
   if (!Uuid.safeParse(runId).success) return [];
@@ -165,6 +168,8 @@ async function toolList({ redis, assistants, exposed, runId }: GatewayRequest) {
   if (!value) return [];
   const owner = readDelegation(value);
   if (!owner) return [];
+  if (request.namespace === "material")
+    return (await isInterview(request.store, owner)) ? exposed : [];
   if (!owner.assistant) return exposed;
   const allowed = await activeTools(assistants, owner);
   return exposed.filter(({ namespace, definition }) => {
@@ -178,11 +183,16 @@ async function invokeTool(
   tool: AgentTool,
   owner: TurnDelegation,
   args: unknown,
+  delegated: string,
 ) {
   const { redis, namespace, assistants } = request;
   const ctx = toolContext(redis, owner.conversationId, request.runId);
   try {
     const input = args ?? {};
+    if (namespace === "material") {
+      const current = async () => (await redis.get(delegationKey(request.runId!))) === delegated;
+      return delivered(await interviewMaterial(request, tool, owner, input, ctx, current));
+    }
     if (
       owner.assistant &&
       typeof input === "object" &&
@@ -203,6 +213,8 @@ async function invokeTool(
     return delivered(await tool.run(owner, input, ctx));
   } catch {
     // 工具的原始错误可能带有受限数据。
+    if (namespace === "material")
+      return blocked("请在本人画像访谈里核对勾选的材料，处理完成后再试，或继续手填。");
   }
 }
 
@@ -213,7 +225,7 @@ async function callTool(request: GatewayRequest, name: string, args: unknown) {
   const delegated =
     runId && Uuid.safeParse(runId).success ? await redis.get(delegationKey(runId)) : null;
   const owner = delegated && readDelegation(delegated);
-  if (!owner || !runId) return result("本轮委派无效或已过期", true);
+  if (!owner || !runId || !delegated) return result("本轮委派无效或已过期", true);
   const callId = randomUUID();
   const auditName = tool.auditName ?? `${namespace}.${tool.definition.name}`;
   const seq = await appendEvent(
@@ -225,7 +237,7 @@ async function callTool(request: GatewayRequest, name: string, args: unknown) {
     },
     runId,
   );
-  const output = await invokeTool(request, tool, owner, args);
+  const output = await invokeTool(request, tool, owner, args, delegated);
   const ok = output?.ok ?? false;
   await store.audit(runId, seq, auditName, ok);
   await appendEvent(
@@ -272,6 +284,7 @@ export function createGateway(
   /** 正式环境总是接入。测试缺少助手服务时，活动助手的委派必须拒绝。 */
   assistants?: AssistantApi,
   matches?: MatchReview,
+  profiles?: ProfileSelection,
 ) {
   const gateway = new Hono();
   const load = typeof tools === "function" ? tools : async () => tools;
@@ -283,7 +296,10 @@ export function createGateway(
     const exposed = [echo, ...(await load())].filter((tool) => tool.namespace === namespace);
     if (exposed.length === 0) return c.notFound();
     const runId = c.req.header("x-run-id");
-    return serveTools({ redis, store, assistants, matches, namespace, exposed, runId }, c.req.raw);
+    return serveTools(
+      { redis, store, assistants, matches, profiles, namespace, exposed, runId },
+      c.req.raw,
+    );
   });
   return gateway;
 }
