@@ -30,6 +30,9 @@ function Pending() {
 const modalStyle = {
   width: "min(22rem,calc(100% - 32px))",
   margin: "auto",
+  height: "fit-content",
+  maxHeight: "calc(100dvh - 40px)",
+  overflowY: "auto",
   boxSizing: "border-box",
   padding: "24px",
   border: "none",
@@ -75,10 +78,12 @@ function Failure({ error, retry, dismiss }: ReturnType<typeof useLogout>) {
         {error}
       </p>
       <footer style={{ display: "flex", flexWrap: "wrap", justifyContent: "flex-end", gap: 12 }}>
-        <Button variant="secondary" onClick={dismiss}>
+        <Button variant="secondary" style={{ minHeight: 44 }} onClick={dismiss}>
           关闭提示
         </Button>
-        <Button onClick={retry}>重试退出</Button>
+        <Button style={{ minHeight: 44 }} onClick={retry}>
+          重试退出
+        </Button>
       </footer>
     </dialog>
   );

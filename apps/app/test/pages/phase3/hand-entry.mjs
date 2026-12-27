@@ -2,7 +2,7 @@
 // API_PORT=14771 AUTH_PUBLIC_ORIGIN=http://127.0.0.1:14772，不加载第三方配置。
 // node --import tsx apps/app/test/pages/phase3/hand-entry.mjs <仓库外目录> [390|1440|both]
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { register } from "./local-account.mjs";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { chromium } from "playwright";
@@ -35,22 +35,6 @@ function observe(page, checks, sample) {
     const path = new URL(response.url()).pathname;
     if (path.startsWith("/api/")) checks.status.push([response.status(), path.split("/")[2]]);
   });
-}
-
-async function register(page, nickname) {
-  await page.goto(origin + "/api/auth/login?return_to=/events");
-  await page.waitForURL(origin + "/api/dev/login");
-  await page.getByPlaceholder("例如：主办方小李").fill("手填-" + randomUUID().slice(0, 10));
-  await button(page, "登录").click();
-  await page.getByPlaceholder("名字或昵称").fill(nickname);
-  await button(page, "下一步").click();
-  await button(page, "先跳过").click();
-  const agreements = page.locator('input[type="checkbox"]');
-  await agreements.nth(1).waitFor({ state: "attached" });
-  assert.equal(await agreements.count(), 2);
-  for (const consent of await agreements.all()) await consent.check();
-  await button(page, "完成注册").click();
-  await page.waitForURL(origin + "/events");
 }
 
 async function draft(page, take, sample) {

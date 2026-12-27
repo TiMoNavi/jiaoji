@@ -6,6 +6,8 @@ import { goLogin } from "@jiaoji/web-kit/lib/session";
 import { useMyHome } from "@jiaoji/web-kit/lib/me";
 import { SegmentedControl } from "@jiaoji/web-kit/components/aui/segmented-control-clean";
 import { Loading, Skeleton } from "@jiaoji/web-kit/components/aui/skeleton-clean";
+import { Button } from "@jiaoji/web-kit/components/aui/button-clean";
+import { EmptyState } from "@jiaoji/web-kit/components/aui/empty-state-clean";
 import { Shell } from "@jiaoji/web-kit/components/flow/shell";
 import { usePublishedProfile } from "@jiaoji/web-kit/profile/profile-paper";
 import { useProfileDraft } from "./use-draft";
@@ -113,12 +115,17 @@ function useHomePage() {
 function LoadingProfile({ error, reload }: Pick<HomePageState, "error" | "reload">) {
   if (error && error.code !== "unauthorized")
     return (
-      <p role="alert" className="ev-error" style={{ padding: 20 }}>
-        {error.message}{" "}
-        <button type="button" onClick={() => void reload()}>
-          重试
-        </button>
-      </p>
+      <EmptyState
+        className="mp-read-error"
+        role="alert"
+        title="个人主页没能加载"
+        text={error.message}
+        action={
+          <Button size="lg" onClick={() => void reload()}>
+            重试
+          </Button>
+        }
+      />
     );
   return (
     <Loading label="正在加载个人主页" className="mp-loading">
