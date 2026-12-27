@@ -69,8 +69,12 @@ async function ordinary(page, test) {
     .waitFor();
   await shot(page, folder, "home-notices");
   await back(page);
+  const activities = structuredClone(examples()[root.slice(4) + "/activities"]);
+  const { data } = activities.items.find((item) => item.kind === "checkin");
+  data.checked_in_at = home.as_of;
+  for (const entry of data.present) entry.at = home.as_of;
   test.member[root + "/activities"] = {
-    ...examples()[root.slice(4) + "/activities"],
+    ...activities,
     role: "member",
     onsite: false,
   };
