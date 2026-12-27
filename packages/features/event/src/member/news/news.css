@@ -1,0 +1,162 @@
+/* 最近通知沿用 docs/design/mockups/event-home.html 的标题、时间和双行列表。 */
+.mh-card.mh-news {
+  padding-block: 6px 10px;
+}
+
+.mh-news {
+  font-size: 14px;
+  line-height: 1.5;
+  color: #615c7e;
+}
+
+.mh-news button {
+  min-height: 44px;
+  min-width: 44px;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  font: inherit;
+  font-weight: 700;
+  color: var(--violet, #5b3df5);
+  cursor: pointer;
+}
+
+.mh-news button:focus-visible {
+  outline: 3px solid var(--violet, #5b3df5);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+.mh-news button:disabled {
+  color: #615c7e;
+  cursor: default;
+}
+
+.mh-news-head,
+.mh-news-error,
+.mh-news-pager {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+}
+
+.mh-news-head h2 {
+  margin: 0;
+  font-weight: 900;
+  font-size: 17px;
+  color: #181530;
+}
+
+.mh-news-head button {
+  text-align: right;
+}
+
+.mh-news-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mh-news-list li,
+.mh-news-status,
+.mh-news-error,
+.mh-news-pager {
+  border-top: 1px solid #eceaf5;
+}
+
+.mh-news .mh-news-item {
+  width: 100%;
+  padding: 10px 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 12px;
+  align-items: baseline;
+  text-align: left;
+  color: #46425f;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+
+.mh-news-item b {
+  color: #181530;
+  font-size: 15px;
+}
+
+.mh-news-item time {
+  color: #615c7e;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.mh-news-item > span {
+  grid-column: 1 / -1;
+}
+
+.mh-news-unread {
+  display: inline-block;
+  margin-right: 6px;
+  width: 8px;
+  height: 8px;
+  background: var(--violet, #5b3df5);
+  border-radius: 50%;
+  vertical-align: 0.1em;
+}
+
+.mh-news-center li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 10px;
+}
+
+.mh-news-center .mh-news-item {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.mh-news-center time {
+  grid-row: 3;
+}
+
+.mh-news-center .mh-news-note {
+  grid-column: 1 / -1;
+}
+
+.mh-news-center:focus-visible {
+  outline: 2px solid var(--violet, #5b3df5);
+  outline-offset: 4px;
+  border-radius: 12px;
+}
+
+.mh-news .mh-news-mark {
+  font-size: 13px;
+}
+
+.mh-news-status {
+  padding: 14px 0 8px;
+  margin: 0;
+}
+
+.mh-news-error {
+  padding-block: 6px;
+  color: #a83046;
+  overflow-wrap: anywhere;
+}
+
+.mh-news-note {
+  margin: 0 0 10px;
+  padding: 10px 12px;
+  background: #f5f3ff;
+  color: #332772;
+  border-radius: 12px;
+}
+
+@media (hover: hover) {
+  .mh-news button:enabled:hover,
+  .mh-news-item:enabled:hover b {
+    color: #4526d2;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+}
