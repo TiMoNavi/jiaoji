@@ -2,15 +2,17 @@
 
 2026-12-26 · 停点 1 通过 ｜ [五场活动](scenarios.md) · [默认规则](mechanisms.md) · [开发与验收](plan.md) · [20 对互补样例](pairs.md) · [十项批复与补充决定](questions.md)
 
+2026-12-27 · [停点 2 通过](../design/10-decisions.md)。阶段 3 先做活动主页、个人说明书和同版长图。首批手机截图放在 `codex/review-phase-3`，其余界面接着做，到停点 3 一起验收。
+
 交集是给 **100–300 人线下活动**用的软件。主办方可以建活动、收报名、核名单、排日程、签到、组队、收项目、办比赛、打卡、抽奖和管广场。参加者进场就能办事，还能在活动里做一份像设计过的简历一样的个人主页，用它找到此刻最值得认识的人。
 
-**报名通过后，第一屏先看自己的活动。** 左上能切活动，右上看通知，海报用主办方的图和标题。往下看自己走到第几段，这一段有一条建议、三个小步骤和一个大按钮。再往下是并排的“我的画像”和“帮我找人”，固定的日程、签到、组队、作品、投票、打卡、抽奖、广场八格，以及最近两条通知、当前和下一个环节。电脑把通知和环节放在任务右侧。
+**报名通过后，第一屏先看自己的活动。** 左上能切活动，右上看通知，海报用主办方的图和标题。往下看自己走到第几段，这一段有一条建议、三个小步骤和一个大按钮。再往下是并排的“我的画像”和“帮我找人”，主办方开启的活动入口，以及最近两条通知、当前和下一个环节。电脑把通知和环节放在任务右侧。
 
 “我的画像”是活动里最主要的板块。“帮我找人”是 AI 推荐的入口。**先入场，只有推荐要求发布画像。** 主线是一条建议。没做画像，照样能按活动规则签到、组队、交作品。推荐锁住时点卡片直接去做画像，发布后回到刚才的推荐入口。论坛的私密需要不会出现在任何人的个人说明书里。
 
 ## 五场活动和一个自定义示例
 
-同一个主页随活动进展变。点任一行的阶段名看对应状态。手机按[产品方样稿](../design/mockups/event-home.html)排，电脑重排为两栏。[逐段主线与按钮](scenarios.md#phase-walk)和[八个入口的状态](mechanisms.md#slots)使用同一编号。
+同一个主页随活动进展变。点任一行的阶段名看对应状态。手机按[产品方样稿](../design/mockups/event-home.html)排，电脑重排为两栏。[逐段主线与按钮](scenarios.md#phase-walk)和[八类入口的显隐和状态](mechanisms.md#slots)使用同一编号。
 
 | 场次 | 1 | 2 | 3 | 4 | 5 |
 | --- | --- | --- | --- | --- | --- |
@@ -21,7 +23,7 @@
 | [休闲局](wireframes/index.html#P/2) | [报名](wireframes/index.html#P/2/stage/checkin) | [破冰](wireframes/index.html#P/2/stage/icebreak) | [玩](wireframes/index.html#P/2/stage/group) | [收尾](wireframes/index.html#P/2/stage/free) | [回顾](wireframes/index.html#P/2/stage/after) |
 | [自定义](wireframes/index.html#X/0) | [报名](wireframes/index.html#X/0/stage/pre) | [集合](wireframes/index.html#X/0/stage/checkin) | [同行](wireframes/index.html#X/0/stage/during) | [分享](wireframes/index.html#X/0/stage/wrap) | [回顾](wireframes/index.html#X/0/stage/after) |
 
-开场前提醒做画像，到了组队找队友，开发时找人帮忙，路演时认识作品作者，回顾时处理已收到的请求。论坛、课堂、学术会议和休闲局用自己的话题与进度。主办方没开的功能建议保留原位置，灰显“未开启”。还没到时间则写明何时开放。
+开场前提醒做画像，到了组队找队友，开发时找人帮忙，路演时认识作品作者，回顾时处理已收到的请求。论坛、课堂、学术会议和休闲局用自己的话题与进度。日程、签到、组队、作品、投票、打卡、抽奖和广场按此顺序显示。主办方没开的入口不显示。开了但没到时间的，仍能看见开放时间。
 
 ## 在河岸创作夜，林禾有两种走法
 
@@ -53,15 +55,17 @@
 1. 直接进[河岸创作夜](wireframes/index.html#H/6)，点阶段名。看主线和状态一起变，点左上能切场，点完整海报、消息、全部通知和全部环节都能展开。最下面可继续原来的 69 步试走。若要看审批前，从[邀请与申请](wireframes/index.html#H/3)开始。
 2. 在[组队阶段](wireframes/index.html#H/6/stage/team)点“帮我找人”，或者点[未发布的推荐页](wireframes/index.html#H/6/discover)。快填，聊两轮，选照片，核对并确认。回到原推荐，看头像和整卡能否打开同一份完整主页。回到本人主页，试改本场需要和切换会议。
 3. 不填表也能对照[本人](wireframes/index.html#manual/owner)、[精简](wireframes/index.html#manual/short)、[访客](wireframes/index.html#manual/guest)、[长图](wireframes/index.html#manual/poster)和[链接卡片](wireframes/index.html#manual/share)。这组样张独立于试走身份。林禾的作品只给同场成员看，下载图、公开页与链接预览均不含它。
-4. 回到[修改对照](wireframes/index.html#review)，复核[七项缺口](plan.md#review-gaps)、[20 对互补样例](pairs.md)和[补充决定](questions.md#visibility)。
+4. 在[休闲局破冰](wireframes/index.html#P/2/stage/icebreak)点“玩破冰问答”，和新朋友轮流答题、看追问，或换一题。返回后点小步骤“到场签到”，确认签到后回到破冰，主按钮仍能玩。对照[学术会议](wireframes/index.html#C/2/stage/pre)和[街角散步](wireframes/index.html#X/0/stage/pre)，分别只显示三项和一项入口，学术会议签到写明开放时间。
+5. 回到[修改对照](wireframes/index.html#review)，复核[七项缺口](plan.md#review-gaps)、[20 对互补样例](pairs.md)和[补充决定](questions.md#visibility)。
 
-GitHub 在线查看 HTML 会显示源码。已有私有仓库副本时，在仓库根目录取出以下文件，解压后打开 `docs/product/wireframes/index.html`。保留目录结构，方便直接引用现有样式与图片，不需要切分支。
+GitHub 在线查看 HTML 会显示源码。在含本次更新的私有仓库副本根目录打包当前提交，解压后打开 `docs/product/wireframes/index.html`。保留目录结构，方便直接引用现有样式与图片，不需要切分支。
 
 ```bash
-git fetch origin codex/phase-1
-git archive --format=zip --output=../jiaoji-phase-1-home.zip FETCH_HEAD docs/product/wireframes packages/blocks/src/amber/amber.css apps/web/public/avatars/default-rect.png apps/web/public/avatars/contact-hi.png apps/web/public/avatars/default-circle.png apps/web/public/avatars/avatar-1.jpg
+git archive --format=zip --output=../jiaoji-phase-3-home.zip HEAD docs/product/wireframes docs/design/mockups/event-home.html packages/blocks/src/amber/amber.css apps/app/public/avatars/default-rect.png apps/app/public/avatars/contact-hi.png apps/app/public/avatars/default-circle.png apps/app/public/avatars/avatar-1.jpg
 ```
+
+**检查活动主页。** 在装有仓库依赖和 Chrome 的完整副本根目录运行 `node docs/product/check-home.mjs`。[检查脚本](check-home.mjs)用手机和电脑两种宽度对照三十段主线和入口表，再试签到前后的破冰问答和关闭比赛、打卡、抽奖后的路演。全程打开本地文件。
 
 **给接手的人。** [生成脚本](render-manual.mjs)用仓库里的 `AmberPage` 渲染静态结构，人物数据是虚构占位。交互只替换文字、受众和显示栏目。导出复用同一份公开版和样式，额外把现有图片随稿打包，避开本地文件的画布限制。仅在更新模板或窄屏样式时才需要在装好现有依赖和 Chrome 的仓库根目录运行 `node --import tsx docs/product/render-manual.mjs` 更新静态快照，无需修改产品文件。
 
-本轮只交方案与线框。真实产品的登录分流、素材读取、分享预览、生产预览页限制、推荐质量尚未按新要求验证。详见[第二轮批复](../reviews/stop-1.md)和[进度](../progress.md)。
+停点 1 交付的是方案与线框。以上试走只验证虚构场景。真实产品的接入与验证情况见[进度](../progress.md)，最初的修改要求见[第二轮批复](../reviews/stop-1.md)。

@@ -1,7 +1,9 @@
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
 import { setup, origin, mockBackend, finish } from "./backend.mjs";
+import { checkinDetails, configureMember, entered, outside } from "./member-home.mjs";
 
+const target = origin + "/e/MAP234";
 function scriptReport(page) {
   const inspected = [];
   page.on("response", (response) => {
@@ -9,50 +11,79 @@ function scriptReport(page) {
     inspected.push(
       response
         .text()
-        .then((t) => t.includes("ui-as-side__history-row"))
-        .catch(() => false),
+        .then((text) => ({
+          workspace: text.includes("ui-as-side__history-row"),
+          member: text.includes("mh-guide"),
+        }))
+        .catch(() => ({})),
     );
   });
-  return async () => (await Promise.all(inspected.splice(0))).some(Boolean);
+  return async () => {
+    const scripts = await Promise.all(inspected.splice(0));
+    return {
+      workspace: scripts.some((item) => item.workspace),
+      member: scripts.some((item) => item.member),
+    };
+  };
 }
 
-async function visitor(page, loaded) {
-  await page.goto(origin + "/e/MAP234");
+async function identify(test, state) {
+  test.admitted = state === "active";
+  const context = test.page.context();
+  await context.clearCookies();
+  if (state)
+    await context.addCookies([{ name: "jiaoji_session", value: "example-" + state, url: origin }]);
+}
+
+async function visitor(test, loaded, state = null) {
+  await identify(test, state);
+  const start = test.calls.length;
+  const { page } = test;
+  await page.goto(target);
   await page.getByRole("tablist", { name: "活动内容" }).waitFor();
-  assert.equal(await page.locator(".ui-as-app").count(), 0);
-  assert.equal(await loaded(), false, "访客不应下载工作台导航");
+  const action = state === "pending" ? "等待主办方通过" : "立即报名";
+  await page.getByRole("button", { name: action, exact: true }).click({ trial: true });
+  await page.getByRole("tab", { name: /成员/ }).click();
+  await page.getByText("名单仅限已入场成员查看").waitFor();
+  await outside(test, start);
+  assert(!test.calls.slice(start).some((item) => item.key.endsWith("/people")));
+  assert.deepEqual(
+    await loaded(),
+    { workspace: false, member: false },
+    "场外不应下载工作台或成员主页",
+  );
 }
 
-async function member(page, width, loaded) {
-  await page
-    .context()
-    .addCookies([{ name: "jiaoji_session", value: "example-active", url: origin }]);
-  await page.reload();
-  await page.locator(".ui-as-app").first().waitFor();
-  assert.equal(await loaded(), true, "已入场成员需要工作台");
-  await page.getByRole("tab", { name: "现场", exact: true }).click();
-  await page.getByText("东门签到", { exact: true }).first().waitFor();
-  if (width === 390) await page.getByRole("button", { name: "Open sidebar", exact: true }).click();
-  await page.getByRole("button", { name: "打开个人主页", exact: true }).click();
+async function member(test, loaded) {
+  await identify(test, "active");
+  const { page } = test;
+  await page.goto(target);
+  const main = await entered(test);
+  assert((await loaded()).member, "已入场后没有加载成员主页");
+  await checkinDetails(test);
+  await main.locator(".mh-tabs").getByRole("link", { name: "我的", exact: true }).click();
   await page.waitForURL(origin + "/me");
   await page.getByText("主页未发布", { exact: false }).first().waitFor();
+  await page.locator(".ui-as-app").first().waitFor();
+  assert((await loaded()).workspace, "个人主页没有加载工作台");
 }
 
 async function exercise(browser, width) {
   const test = await setup(browser, { width, height: width === 390 ? 844 : 900 });
-  const { page } = test;
   try {
-    await visitor(page, scriptReport(page));
-    await member(page, width, scriptReport(page));
-    await page.context().clearCookies();
-    await visitor(page, scriptReport(page));
-    console.info("ok", width, "visitor, member, return, signed out");
+    await configureMember(test, () => test.admitted);
+    const loaded = scriptReport(test.page);
+    await visitor(test, loaded);
+    await visitor(test, loaded, "pending");
+    await member(test, loaded);
+    await visitor(test, loaded);
+    console.info("ok", width, "访客、待审、成员签到、个人主页与退出");
   } finally {
     await finish(test);
   }
 }
 
-const mock = await mockBackend();
+const mock = await mockBackend({ anonymous: true });
 const browser = await chromium.launch({ channel: process.env.CHROME_CHANNEL || "chrome" });
 try {
   for (const width of [390, 1440]) await exercise(browser, width);

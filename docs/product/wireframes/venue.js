@@ -34,6 +34,7 @@
           steps:["提交作品","听作品演示","记下想交流的作者"]});
         p.tools[3] = "!看作品";
         p.news[0] = ["公开路演已开始","16:35","本场只展示作品，不设投票。"];
+        p.agenda[1][1] = value("games",true) ? "抽奖与自由交流" : "作品交流";
       }
       if (p.id==="after") p.news[1] = ["作品已汇总","17:45","回看所有队伍的作品。"];
     }
@@ -63,6 +64,7 @@
       p.action = "查看我的画像";
     } else if (p.to==="profile" && state.person.step) p.action = "继续做画像";
     if (!value("finder",true) && p.via==="talk") p.via = "discover";
+    if (p.to==="icebreaker" && p.tools[1]==="!去签到" && value("bridgeCheckedIn")) p.tools[1] = "!已签到";
     if (state.scene==="P" && value("posting")==="仅主办方" && p.id==="group") p.tools[7] = "看纸桥";
     return p;
   }
@@ -71,18 +73,27 @@
     return phaseAt(phaseIndex());
   }
 
+  function questSteps(p) {
+    return p.steps.map((item,i)=>{
+      if (p.to!=="icebreaker" || i!==0) return `<li class="${at(i,1)}">${dot}<span>${item}</span></li>`;
+      if (p.tools[1]==="未开启") return `<li>${dot}<span>邀请一位新朋友</span></li>`;
+      const checked = p.tools[1]==="!已签到";
+      return `<li class="${checked ? "past" : ""}">${dot}
+        <button type="button" data-checkin>${checked ? "已签到，查记录" : item} ↗</button></li>`;
+    }).join("");
+  }
+
   function progress(p) {
     const index = phaseIndex();
     const list = templates[state.scene].map((step,i) =>
       `<li><button type="button" data-phase="${step.id}" class="${at(i,index)}"
         ${i===index ? 'aria-current="step"' : ""} aria-label="第 ${i+1} 阶段，${step.label}">
         ${dot}<span>${step.label}</span></button></li>`).join("");
-    const steps = p.steps.map((item,i)=>`<li class="${at(i,1)}">${dot}<span>${item}</span></li>`).join("");
     return `<section class="card stage" aria-label="当前阶段">
       <ol class="phases" aria-label="试走时点阶段名可以切换">${list}</ol>
       <div class="quest-top"><b>本阶段主线 · ${index+1}/5</b><span>${p.left}</span></div>
       <h2 id="quest" aria-live="polite">${p.goal}</h2>
-      <ol class="steps">${steps}</ol>
+      <ol class="steps">${questSteps(p)}</ol>
       <button type="button" class="main-action" data-goal>${p.action}</button></section>`;
   }
 
@@ -115,12 +126,13 @@
   function shortcuts(p) {
     const slots = app.tools.map(([name,d],index)=>{
       const status = p.tools[index];
-      const off = status==="未开启";
-      const style = off ? "off" : ({"!":"hot","-":"later"}[status[0]] || "");
-      return `<button type="button" data-slot="${index}" class="${style}" ${off ? "disabled" : ""}>
+      if (status==="未开启") return "";
+      const style = {"!":"hot","-":"later"}[status[0]] || "";
+      return `<button type="button" data-slot="${index}" class="${style}">
         <i>${icon(d)}</i><b>${name}</b><span>${status.replace(/^[!-]/,"")}</span></button>`;
-    });
-    return `<nav class="card tools" aria-label="活动功能">${slots.join("")}</nav>`;
+    }).filter(Boolean);
+    if (!slots.length) return "";
+    return `<nav class="card tools" aria-label="活动功能" data-count="${slots.length}">${slots.join("")}</nav>`;
   }
 
   function newsRows(items) {

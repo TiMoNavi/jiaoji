@@ -1,10 +1,13 @@
 import type { ActivityRuntime } from "./runtime";
 import { feedbackSections } from "../feedback";
-import type { ActivityList, ReportSection, ReportTable } from "@jiaoji/schema";
+import type { OnsiteQuery } from "../framework";
+import type { Row, Viewer } from "./types";
+import type { ActivityList, OnsitePeople, ReportSection, ReportTable } from "@jiaoji/schema";
 import {
   assertBeforeEnd,
   assertOpen,
   assertRunning,
+  eventDeadline,
   manager,
   permits,
   viewer,
@@ -52,6 +55,38 @@ export async function report(runtime: ActivityRuntime, userId: string, eventId: 
   return { sections, tables };
 }
 
+async function onsitePeople(
+  runtime: ActivityRuntime,
+  actor: Viewer,
+  row: Row,
+  rows: Row[],
+  query: OnsiteQuery<never, never>,
+): Promise<OnsitePeople> {
+  const action = moduleOf(row.kind).actions[query.targetsOf];
+  if (!actor.onsite || !action || !permits(action, actor)) {
+    throw new AppError("forbidden", "只有本场负责补签或确认任务的人能查看");
+  }
+  assertOpen(row, actor, action);
+  const end = await eventDeadline(runtime, row.eventId);
+  const members = await membersOf(runtime, row.eventId);
+  if (!members.roles.has(actor.userId)) throw new AppError("not_found", "活动不存在");
+
+  const current = await context(runtime, row, { actor, members, rows });
+  if (actor.role !== "organizer") assertBeforeEnd(end, current.now);
+  query.checkAvailability(current);
+  const ids = [...members.roles]
+    .filter(([id, role]) => role === "member" && members.admissions.has(id))
+    .map(([id]) => id)
+    .filter((id) => query.includeSelf || id !== actor.userId);
+
+  const cards = await runtime.cards(ids);
+  const items = ids.flatMap((user_id) => {
+    const card = cards.get(user_id);
+    return card?.status === "active" ? [{ user_id, display_name: card.displayName }] : [];
+  });
+  return { items, self_id: actor.userId };
+}
+
 export async function query(
   runtime: ActivityRuntime,
   userId: string,
@@ -62,20 +97,21 @@ export async function query(
   const { db } = runtime;
 
   const actor = await viewer(runtime, eventId, userId);
-  const members = await membersOf(runtime, eventId);
-  const { row, snapshot } = await db.transaction(async (tx) => {
+  const { row, rows } = await db.transaction(async (tx) => {
     const row = await find(tx, eventId, id);
-    return { row, snapshot: { actor, members, rows: await listRows(tx, eventId) } };
+    return { row, rows: await listRows(tx, eventId) };
   });
   const queries = moduleOf(row.kind).queries ?? {};
   const query = Object.hasOwn(queries, name) ? queries[name] : undefined;
   if (!query) throw new AppError("not_found", "没有这个查询");
-  if (!permits(query, snapshot.actor)) {
+  if ("targetsOf" in query) return onsitePeople(runtime, actor, row, rows, query);
+  if (!permits(query, actor)) {
     throw new AppError("forbidden", "你不能查看这个");
   }
   if (query.liveOnly) assertOpen(row, actor, { whenClosed: "nobody" });
   const deadline = query.liveOnly ? await assertRunning(runtime, eventId, actor, true) : null;
-  const execution = await context(runtime, row, snapshot);
+  const members = await membersOf(runtime, eventId);
+  const execution = await context(runtime, row, { actor, members, rows });
   assertBeforeEnd(deadline, execution.now);
   return query.run(execution);
 }
