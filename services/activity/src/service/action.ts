@@ -92,7 +92,18 @@ async function saveAction(
   });
 }
 
-async function queueNotice(tx: Transaction, eventId: string, notice: ActionNotice, now: Date) {
+async function queueUpdates(
+  tx: Transaction,
+  row: Row,
+  notice: ActionNotice | null | undefined,
+  now: Date,
+) {
+  const { eventId } = row;
+  if (row.kind === "checkin") {
+    const update = outboxMessage("activity.checkin.changed", eventId, { event_id: eventId });
+    await tx.insert(outbox).values(update);
+  }
+  if (!notice) return;
   const { recipient_id, ...target } = notice;
   const message = outboxMessage("notification.requested", eventId, {
     ...target,
@@ -164,7 +175,7 @@ export async function act(
     await saveAction(tx, id, userId, request, input, exitOnly ? admission : undefined);
     if (state === row.state) return row;
     const notice = action.notification?.(current, state, input as never);
-    if (notice) await queueNotice(tx, row.eventId, notice, current.now);
+    await queueUpdates(tx, row, notice, current.now);
     // version 只随主办方改配置而变：成员操作不应让主办方的编辑撞版本
     await tx.update(activities).set({ state, updatedAt: clock() }).where(eq(activities.id, id));
     return { ...row, state };
