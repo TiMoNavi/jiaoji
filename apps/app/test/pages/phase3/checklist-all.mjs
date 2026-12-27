@@ -9,7 +9,14 @@ import { outputFolder, reviewPage, shot, viewports } from "./capture.mjs";
 import { makeMedia } from "./media.mjs";
 import { scenario } from "./checklist-state.mjs";
 import { intercept } from "./checklist-api.mjs";
-import { linkChoice, interestOnly, choosePhotos, removePhoto } from "./checklist-actions.mjs";
+import {
+  linkChoice,
+  interestOnly,
+  choosePhotos,
+  removePhoto,
+  manualQuestions,
+  returningMember,
+} from "./checklist-actions.mjs";
 import { readers, reissue } from "./checklist-preview.mjs";
 
 const [directory, width = "both"] = process.argv.slice(2);
@@ -94,6 +101,8 @@ try {
     const records = [];
     for (const [kind, flow] of [
       ["link", linkChoice],
+      ["manual", manualQuestions],
+      ["again", returningMember],
       ["interest", interestOnly],
       ["return", revise],
     ])

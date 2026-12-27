@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { ProfilePreviewQuery, Uuid } from "@jiaoji/schema";
+import { CreateEventNeed, EventNeed, ProfilePreviewQuery, Uuid } from "@jiaoji/schema";
 import { origin } from "./backend.mjs";
 import { profileFor } from "./profiles.mjs";
 import {
@@ -155,6 +155,34 @@ function publish(state, body) {
   return { json: freeze(state, body.public_page) };
 }
 
+function registration(state, body) {
+  const { draft, account } = state;
+  assert.equal(state.kind, "manual");
+  assert.deepEqual(body, {
+    user_id: account.id,
+    draft_version: draft.draft_version,
+    answers: { role: manual.role, skills: [manual.skills] },
+  });
+  assert(!draft.registration);
+  draft.registration = { f_MAPRVERH: "role", f_MAPRVERJ: "skills" };
+  for (const [id, key] of Object.entries(draft.registration)) {
+    const text = manual[key];
+    const label = key === "role" ? "身份" : "会什么";
+    draft.profile.facts.push({
+      id,
+      block: "about",
+      role: "identity",
+      text,
+      data: { kind: "info", label, value: text },
+      status: "draft",
+      source: { kind: "user_edit" },
+      aiUse: ["match_rank", "match_cite"],
+    });
+  }
+  refresh(state);
+  return { json: draft };
+}
+
 function profile(state, { url, path, method, body }) {
   const action = path.slice("/api/me/profile/".length);
   if (action === "preview" && method === "GET") return preview(state, url);
@@ -166,11 +194,60 @@ function profile(state, { url, path, method, body }) {
   if (action === "draft" && method === "GET") return { json: state.draft };
   if (action === "first-step" && method === "GET") return { json: firstStep(state) };
   if (action === "first-step" && method === "PUT") return { json: saveFirst(state, body) };
+  if (action === "registration" && method === "PUT") return registration(state, body);
+  if (action === "facts/confirm" && method === "POST") {
+    assert.equal(state.kind, "manual");
+    assert.deepEqual(body, { facts: state.draft.pending.map((row) => row.id) });
+    for (const row of state.draft.profile.facts) row.status = "confirmed";
+    refresh(state);
+    return { json: state.draft };
+  }
   if (action === "facts/" + interestId && method === "PATCH") return { json: edit(state, body) };
   if (action === "photos" && method === "POST") return savePhoto(state, body);
   if (action.startsWith("photos/") && method === "DELETE") return removePhoto(state, path);
   if (action === "publish" && method === "POST") return publish(state, body);
   throw Error("没有登记的画像请求 " + method + " " + action);
+}
+
+function createNeed(state, path, body) {
+  const { text, visibility, category, expires_at } = CreateEventNeed.parse(body);
+  assert.equal(state.kind, "manual");
+  assert.equal(text, manual.need);
+  assert.equal(visibility, "recommendation_only");
+  assert.equal(state.member[path].items.length, 0);
+  const item = EventNeed.parse({
+    id: key(91),
+    version: 1,
+    status: "active",
+    text,
+    visibility,
+    category,
+    expires_at,
+  });
+  state.member[path].items.push(item);
+  return { json: item };
+}
+
+function changeNeed(state, needs, { method, path, body }) {
+  const keyPath = needs + "/" + key(91);
+  assert.equal(state.kind, "again");
+  const item = state.member[needs].items[0];
+  if (method === "PATCH" && path === keyPath) {
+    assert.deepEqual(body, {
+      version: 1,
+      text: manual.need,
+      category: null,
+      visibility: "members",
+      expires_at: null,
+    });
+    Object.assign(item, { visibility: "members", version: 2 });
+  } else {
+    assert.equal(method, "POST");
+    assert.equal(path, keyPath + "/stop");
+    assert.deepEqual(body, { version: 2 });
+    Object.assign(item, { status: "stopped", version: 3 });
+  }
+  return { json: EventNeed.parse(item) };
 }
 
 function answer(state, request) {
@@ -184,6 +261,9 @@ function answer(state, request) {
   const call = { url, path, request, method, body };
   state.calls.push({ method, path });
   if (path.startsWith("/api/me/profile/")) return profile(state, call);
+  const needs = "/api/match/events/" + state.eventId + "/needs";
+  if (method === "POST" && path === needs) return createNeed(state, path, body);
+  if (path.startsWith(needs + "/")) return changeNeed(state, needs, call);
   if (path === "/api/materials" && method === "GET") return materials(state);
   if (path === "/api/materials/links" && method === "POST") return addLink(state, body);
   if (method === "POST" && /^\/api\/(materials|checklist-uploads)\//.test(path))

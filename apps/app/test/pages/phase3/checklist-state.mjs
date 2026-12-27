@@ -12,6 +12,13 @@ import { eventFor } from "./events.mjs";
 
 export const manual = {
   link: "https://shiori.example/bridge",
+  role: "城市观察员",
+  skills: "手绘地图",
+  made: "在河岸做了一份折页地图，标出轮椅也能走的路。",
+  part: "我和朋友一起试走，我负责测量坡度、标记无障碍入口。",
+  offer: "可以帮你把活动路线画成一页纸",
+  need: "想找一位会给地图配色的伙伴",
+  headline: "喜欢边走边画，把城市装进口袋。",
   first: "用一张纸折出能承重的小桥",
   revision: "画折纸步骤图，让第一次试折的人也能搭出一座桥",
   previous: "周末沿着河岸散步",
@@ -66,8 +73,18 @@ function returning() {
 }
 
 function documentFor(account, facts) {
-  const ids = { interests: "b_RAVERA", about: "b_RAVERB", offers: "b_RAVERC", gallery: "b_RAVERD" };
-  const blocks = facts.map(({ id, block }) => ({ type: block, id: ids[block], factIds: [id] }));
+  const ids = {
+    cover: "b_RAVERF",
+    interests: "b_RAVERA",
+    about: "b_RAVERB",
+    offers: "b_RAVERC",
+    gallery: "b_RAVERD",
+    projects: "b_RAVERE",
+  };
+  const blocks = Object.entries(ids).flatMap(([type, id]) => {
+    const factIds = facts.filter((row) => row.block === type).map((row) => row.id);
+    return factIds.length ? [{ type, id, factIds }] : [];
+  });
   return DraftProfileData.parse({
     schemaVersion: 2,
     owner: { handle: account.handle, displayName: account.display_name },
@@ -118,20 +135,52 @@ export function freeze(state, publicPage) {
   };
 }
 
-export async function scenario(kind, media) {
-  const published = kind === "return";
-  const event = await eventFor(published ? 2 : 0, !published);
+function savedNeeds(kind) {
+  if (kind !== "again") return [];
+  return [
+    {
+      id: key(91),
+      version: 1,
+      text: manual.need,
+      category: null,
+      expires_at: null,
+      status: "active",
+      visibility: "recommendation_only",
+    },
+  ];
+}
+
+function eventMember(event, published, kind) {
   const { member } = fixtureFor(event, published ? "rich" : "simple");
   const account = member["/api/me"];
   Object.assign(account, { avatar_version: null, has_avatar: false });
   member["/api/account/me"] = { ...account, status: "active" };
   member["/api/me/contact-qrs"] = { wechat: false, social: false };
+  member["/api/me/contacts"] = { items: [] };
   member["/api/me/onboarding"] = { profile: null, updated_at: null };
+  member["/api/match/events/" + event.home.event_id + "/needs"] = {
+    default_visibility: "members",
+    writable: true,
+    items: savedNeeds(kind),
+  };
+  member["/api/events/" + event.home.event_id + "/roster/form/mine/reusable"] = {
+    user_id: account.id,
+    current: kind === "manual" ? { role: manual.role, skills: [manual.skills] } : {},
+    previous: {},
+  };
   const draft = member["/api/me/profile/draft"];
+  draft.owner_id = account.id;
   draft.profile = documentFor(account, published ? returning() : []);
   draft.lens = published ? "hackathon" : "casual";
   draft.published_no = null;
   draft.draft_version = published ? 3 : 0;
+  return { member, account, draft };
+}
+
+export async function scenario(kind, media) {
+  const published = kind === "return" || kind === "again";
+  const event = await eventFor(published ? 2 : 0, !published);
+  const { member, account, draft } = eventMember(event, published, kind);
   const state = {
     kind,
     member,
@@ -159,6 +208,7 @@ function proof(state, fact) {
     origin: "user",
     source: fact.source,
     edited: state.edits.has(fact.id),
+    registration: state.draft.registration?.[fact.id],
     confirmed: fact.status === "confirmed",
   };
 }
@@ -167,14 +217,21 @@ export function firstStep(state) {
   const { draft, materialIds, links, account } = state;
   const rows = draft.profile.facts.filter((row) => row.block !== "gallery");
   const item = rows.find((row) => row.id === interestId);
-  const hasDraft = item || materialIds !== null;
+  function saved(id) {
+    const row = rows.find((row) => row.id === id);
+    return row ? { id, text: row.text, confirmed: row.status === "confirmed" } : null;
+  }
+  const hasDraft = rows.length || materialIds !== null;
+  const entered = rows.some((row) => !draft.registration?.[row.id]);
   return ProfileFirstStep.parse({
-    next: item ? "interview" : hasDraft ? "quick_fill" : "materials",
+    next: entered ? "interview" : materialIds !== null ? "quick_fill" : "materials",
     prompt: "核对本人填写的资料。",
     state: draft.published_no ? "published" : hasDraft ? "draft" : "empty",
     draft_version: draft.draft_version,
     display_name: account.display_name,
-    offer: null,
+    made: saved("f_MAPRVERE"),
+    part: saved("f_MAPRVERF"),
+    offer: saved("f_MAPRVERC"),
     interest: item
       ? { id: item.id, text: item.text, confirmed: item.status === "confirmed" }
       : null,
@@ -185,21 +242,49 @@ export function firstStep(state) {
   });
 }
 
+function saveAnswer(state, input) {
+  const values = {
+    made: ["f_MAPRVERE", "projects", "evidence", { title: "我做过的事", description: manual.made }],
+    part: [
+      "f_MAPRVERF",
+      "projects",
+      "evidence",
+      { title: "我负责的部分", description: manual.part },
+    ],
+    offer: ["f_MAPRVERC", "offers", "offer", { title: manual.offer }],
+    headline: ["f_MAPRVERG", "cover", "identity", { headline: manual.headline }],
+  };
+  const keys = Object.keys(values).filter((key) => Object.hasOwn(input, key));
+  if (!keys.length) return;
+  assert.equal(state.kind, "manual");
+  assert.equal(keys.length, 1);
+  const key = keys[0];
+  const [id, block, role, data] = values[key];
+  const text = manual[key];
+  assert.deepEqual(input, {
+    draft_version: state.draft.draft_version,
+    [key]: key === "offer" ? { text } : text,
+  });
+  const row = { id, block, role, data, text, status: "draft", source: { kind: "user_edit" } };
+  state.draft.profile.facts.push(row);
+}
+
 export function saveFirst(state, body) {
   const input = SaveProfileFirstStep.parse(body);
   assert.equal(input.draft_version, state.draft.draft_version);
-  assert(!Object.hasOwn(input, "offer"), "只填兴趣时不应添加供给");
+  assert(!Object.hasOwn(input, "display_name"), "只提交当前一题");
   if (input.material_ids) {
     for (const id of input.material_ids)
       assert(state.links.some((row) => row.id === id && row.status === "ready"));
     state.materialIds = input.material_ids;
   }
   if (input.interest) {
+    assert(!Object.hasOwn(input, "offer"), "只填兴趣时不应添加供给");
     assert.equal(input.interest, manual.first);
-    assert.equal(input.display_name, state.account.display_name);
     assert.deepEqual(input.material_ids, []);
     state.draft.profile.facts = [interest(input.interest, "draft")];
   }
+  saveAnswer(state, input);
   refresh(state);
   return firstStep(state);
 }
