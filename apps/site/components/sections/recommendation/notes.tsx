@@ -166,7 +166,7 @@ export function RecommendationReasons({ person, motionPaused }: AnimatedNotes) {
           </span>
           <div>
             <h3 className="text-sm font-semibold leading-6">为什么想让你们认识</h3>
-            <p className="mt-0.5 text-[11px] text-muted-foreground">AI 推荐理由 · 示例</p>
+            <p className="mt-0.5 text-[11px] text-muted-foreground">推荐理由 · 演示样例</p>
           </div>
         </div>
         <BlurCrossfade

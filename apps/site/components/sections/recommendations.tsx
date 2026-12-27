@@ -36,7 +36,7 @@ function RecommendationToolbar({ demo }: { demo: RecommendationDemo }) {
           <span className="size-2 rounded-full bg-primary" />
           周末造物场
         </span>
-        <span className="text-muted-foreground">当前活动内推荐 · 演示数据</span>
+        <span className="text-muted-foreground">同场推荐 · 演示样例</span>
       </div>
       <Button
         size="sm"

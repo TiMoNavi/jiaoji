@@ -6,7 +6,7 @@ import { rooms, type DemoProps } from "./demo";
 import { CommunityThread } from "./thread";
 
 function ChatToolbar({ demo }: DemoProps) {
-  const { paused, setPaused, reducedMotion, replayRoom } = demo;
+  const { paused, setPaused, globalPaused, replayRoom } = demo;
   return (
     <div className="community-chat-toolbar flex h-12 shrink-0 items-center justify-between gap-2 px-4">
       <span className="flex min-w-0 items-center gap-2 text-xs font-medium text-muted-foreground">
@@ -17,13 +17,18 @@ function ChatToolbar({ demo }: DemoProps) {
         <Button
           variant="ghost"
           size="icon-sm"
-          aria-label={paused ? "播放聊天演示" : "暂停聊天演示"}
+          aria-label={globalPaused ? "页面动画已暂停" : paused ? "播放聊天演示" : "暂停聊天演示"}
           onClick={() => setPaused((value) => !value)}
-          disabled={!!reducedMotion}
+          disabled={globalPaused}
         >
-          {paused ? <Play /> : <Pause />}
+          {paused || globalPaused ? <Play /> : <Pause />}
         </Button>
-        <Button variant="ghost" size="icon-sm" aria-label="重播当前聊天演示" onClick={replayRoom}>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label={globalPaused ? "重置当前聊天演示" : "重播当前聊天演示"}
+          onClick={replayRoom}
+        >
           <RotateCcw />
         </Button>
       </div>
@@ -42,7 +47,6 @@ function RoomRail() {
       </span>
       <Users className="size-4 text-muted-foreground/50" />
       <Code2 className="size-4 text-muted-foreground/50" />
-      <span className="mt-auto size-6 rounded-full border-4 border-secondary bg-primary/40" />
     </div>
   );
 }
@@ -72,7 +76,9 @@ function RoomLink({ item, demo }: DemoProps & { item: (typeof rooms)[number] }) 
       </span>
       <span className="min-w-0">
         <span className="block text-xs font-semibold">{item.title}</span>
-        <span className="mt-1 block truncate text-[11px] text-muted-foreground">{item.topic}</span>
+        <span className="mt-1 block text-[11px] leading-relaxed text-muted-foreground">
+          {item.topic}
+        </span>
       </span>
     </button>
   );
@@ -98,7 +104,7 @@ function RoomList({ demo }: DemoProps) {
         ))}
       </nav>
       <div className="m-3 rounded-xl bg-secondary/50 p-3 text-[11px] leading-relaxed text-muted-foreground">
-        每个想法，都有自己的伙伴和讨论空间。
+        这里是讨论示例。参加活动后，可以在广场交流。
       </div>
     </aside>
   );

@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowLeft, Sparkles, Send } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, Send } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@jiaoji/web-kit/lib/utils";
@@ -15,11 +15,9 @@ function MessageBody({ message }: { message: DemoMessage }) {
       <div
         className={cn(
           "community-bubble rounded-2xl px-3.5 py-3 text-[13px] leading-[1.8] break-words",
-          message.ai
-            ? "community-ai-bubble rounded-tl-sm text-body"
-            : message.own
-              ? "community-own-bubble rounded-tr-sm bg-primary text-white"
-              : "rounded-tl-sm bg-background text-body",
+          message.own
+            ? "community-own-bubble rounded-tr-sm bg-primary text-white"
+            : "rounded-tl-sm bg-background text-body",
         )}
       >
         {message.text}
@@ -51,10 +49,6 @@ function ThreadHeader({ demo }: DemoProps) {
         </h3>
         <p className="mt-1 text-[11px] text-muted-foreground">{room.members}</p>
       </div>
-      <span className="ml-auto hidden shrink-0 items-center gap-1.5 rounded-full bg-secondary/70 px-2.5 py-1.5 text-[11px] font-medium text-primary sm:flex">
-        <Sparkles className="size-3" />
-        AI 在群里
-      </span>
     </div>
   );
 }
@@ -71,11 +65,6 @@ function ThreadMessages({ demo }: DemoProps) {
           transition={{ duration: motionPaused ? 0 : 0.35 }}
           className={cn("mb-4 flex items-start gap-2.5", message.own && "flex-row-reverse")}
         >
-          {message.ai && (
-            <span className="community-ai-avatar flex size-8 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground">
-              <Sparkles className="size-4" aria-hidden />
-            </span>
-          )}
           <MessageBody message={message} />
         </motion.div>
       ))}
@@ -89,7 +78,6 @@ function TypingIndicator({ nextMessage }: { nextMessage: DemoMessage | undefined
       className="community-typing flex w-fit items-center gap-1.5 rounded-full bg-background px-2 py-1.5 text-[11px] text-muted-foreground shadow-sm"
       aria-label="演示伙伴正在输入"
     >
-      {nextMessage?.ai && <Sparkles className="mr-1 size-3.5 text-primary" aria-hidden="true" />}
       <span className="mr-1">{nextMessage?.name ?? "伙伴"}正在输入</span>
       {[0, 1, 2].map((i) => (
         <span
@@ -155,19 +143,21 @@ function MessageForm({ demo }: DemoProps) {
 }
 
 function MessageComposer({ demo }: DemoProps) {
-  const { askAI } = demo;
   return (
     <div className="community-composer relative z-10 shrink-0 bg-background px-3 pb-3 pt-2.5 md:px-4">
       <div className="mb-2 flex items-center justify-between gap-2">
         <Button
           variant="ghost"
           size="xs"
-          onClick={askAI}
+          asChild
           className="h-7 gap-1.5 rounded-lg bg-secondary/50 px-2 text-[11px] text-primary hover:bg-secondary"
         >
-          <Sparkles className="size-3" />让 AI 理清下一步
+          <a href="/go">
+            参加活动
+            <ArrowUpRight className="size-3" aria-hidden="true" />
+          </a>
         </Button>
-        <span className="text-[11px] text-muted-foreground">仅本地演示</span>
+        <span className="text-[11px] text-muted-foreground">仅在本页演示，不会发出</span>
       </div>
       <MessageForm demo={demo} />
     </div>

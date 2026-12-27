@@ -90,7 +90,7 @@ function ProfileIntroduction({ setPreviewOpen }: Pick<ProfileDemo, "setPreviewOp
     <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-end">
       <div>
         <Badge variant="secondary" className="mb-5 h-auto gap-1.5 px-3 py-1 text-xs">
-          <Sparkles className="size-3.5" aria-hidden /> AI 画像助手
+          <Sparkles className="size-3.5" aria-hidden /> AI 画像 · 演示样例
         </Badge>
         <KineticHeading id="profile-title" first="你认真做过的事，" second="值得被看见。" />
       </div>
@@ -171,7 +171,7 @@ function ProfileScene({ sourceId, selectSource }: Pick<ProfileDemo, "sourceId" |
       <ProfileOrbit activeSource={sourceId} />
       <SourcePicker sourceId={sourceId} selectSource={selectSource} />
       <p className="pb-6 text-center text-[11px] text-muted-foreground">
-        点选一份示例资料，看看 AI 会怎样介绍你
+        选择一份示例资料，看看对应的主页介绍
       </p>
     </div>
   );
@@ -202,7 +202,7 @@ function ProfileEvidence({ source }: { source: Source }) {
 function ProfileSummary({ source }: { source: Source }) {
   return (
     <div className="flex flex-col" aria-live="polite">
-      <p className="mb-2 text-xs font-medium text-primary">Hi，我是小林</p>
+      <p className="mb-2 text-xs font-medium text-primary">示例人物 · 小林</p>
       <h3 className="font-heading text-[24px] font-semibold leading-[1.35] tracking-[-0.02em]">
         {source.title}
       </h3>
