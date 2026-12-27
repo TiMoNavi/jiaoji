@@ -105,6 +105,24 @@ export function running(scope: Access, eventId: string | null) {
   return endsAt !== undefined && now(scope.directory).getTime() < endsAt;
 }
 
+type RequestGrant = BoundGrant & Pick<typeof contactGrants.$inferSelect, "via" | "status">;
+
+/** 首页、收件箱和推荐积压使用同一个可处理条件。 */
+export function actionable(scope: Access, grant: RequestGrant) {
+  return (
+    grant.status === "pending" &&
+    grant.via === "request" &&
+    inScope(scope, grant) &&
+    running(scope, grant.eventId)
+  );
+}
+
+/** 同意介绍后双方都可反馈；活动结束只停止新介绍，满 30 天停止反馈。 */
+export function feedbackOpen(scope: Access, eventId: string | null) {
+  const end = eventId && scope.deadlines.get(eventId);
+  return typeof end === "number" && now(scope.directory).getTime() < end + 30 * 24 * 60 * 60 * 1000;
+}
+
 export function requireOpen(scope: Access, eventId: string | null) {
   if (!running(scope, eventId))
     throw new AppError("conflict", "活动已结束或未开放，请返回活动查看详情");

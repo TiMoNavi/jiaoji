@@ -1,6 +1,6 @@
 /** 收件箱按请求方向展示名片，只为已同意的请求读取交换渠道。 */
 import type { Db } from "@jiaoji/db";
-import { access, inScope, running, type Directory } from "./scope";
+import { access, actionable, inScope, type Directory } from "./scope";
 import { and, desc, eq, gt, inArray, isNull, or } from "drizzle-orm";
 import { contactAccessLog, contactChannels, contactGrants } from "./db";
 import type { Sealer } from "./seal";
@@ -182,9 +182,8 @@ async function readGrants(db: Db, directory: Directory, userId: string) {
 
 async function requests(db: Db, directory: Directory, userId: string) {
   const { scope, grants } = await readGrants(db, directory, userId);
-  const current = grants.filter(
-    (grant) =>
-      inScope(scope, grant) && (grant.status !== "pending" || running(scope, grant.eventId)),
+  const current = grants.filter((grant) =>
+    grant.status === "pending" ? actionable(scope, grant) : inScope(scope, grant),
   );
   // 双方已同意的独立联系不依赖旧活动资格，不带出该场正文。
   const connected = grants.filter(

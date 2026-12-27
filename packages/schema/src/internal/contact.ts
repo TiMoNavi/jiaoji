@@ -11,7 +11,9 @@ const Stored = Visible.extend({ id: Uuid, audience: ContactAudience });
 
 const QrKind = z.enum(["wechat", "social"]);
 
-/** 推荐只读取实际积压和本人申请来源，不接触渠道、介绍正文或收件人名单。 */
+const SourceRef = z.strictObject({ event_id: Uuid, user_id: Uuid, grant_id: Uuid });
+
+/** 推荐只读取实际积压和必要的资格证明，不接触渠道、介绍正文或收件人名单。 */
 export const CONTACT_EXCHANGE = {
   pendingIntroductions: query(
     z.strictObject({ user_ids: z.array(Uuid).max(500) }),
@@ -19,8 +21,16 @@ export const CONTACT_EXCHANGE = {
       items: z.array(z.strictObject({ user_id: Uuid, count: z.int().nonnegative() })).max(500),
     }),
   ),
+  /** 已接受的介绍，任一方可在反馈期限内核对。本次无权时不透露来源。 */
+  meetingSource: query(
+    SourceRef,
+    z
+      .strictObject({ accepted: z.boolean(), recommendation_id: Uuid.nullable() })
+      .refine((result) => result.accepted || result.recommendation_id === null),
+  ),
+  /** 仅发起者可核对自己是否发过这次介绍。 */
   introductionSource: query(
-    z.strictObject({ event_id: Uuid, user_id: Uuid, grant_id: Uuid }),
+    SourceRef,
     z.strictObject({
       found: z.boolean(),
       accepted: z.boolean(),
@@ -31,6 +41,11 @@ export const CONTACT_EXCHANGE = {
 
 export const CONTACT_INTERNAL = {
   ...CONTACT_EXCHANGE,
+  /** 仅 api 拼活动首页时读取本人在本场仍能处理的入站申请数。 */
+  pending: query(
+    z.strictObject({ event_id: Uuid, user_id: Uuid }),
+    z.strictObject({ count: z.int().nonnegative() }),
+  ),
   /** 核实介绍请求及回应仍属于当前收件人。 */
   notificationTarget: NOTIFICATION_TARGET,
   /** 本场发出和接受的介绍数。只有总数 */

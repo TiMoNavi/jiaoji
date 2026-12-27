@@ -63,7 +63,13 @@ export function contactCallers(method: string, callers: CallerHashes) {
 function contactInternal(options: ContactServiceOptions, sources: ReturnType<typeof clients>) {
   const api = createContactApi(options.db, options.contactKey, sources);
   return (method: string, request: Request) => {
-    const callers = options.callers && contactCallers(method, options.callers);
+    // 共享令牌无法区分来源，只为原有方法保留兼容。
+    const named = method === "meetingSource" || method === "pending";
+    const callers = options.callers
+      ? contactCallers(method, options.callers)
+      : named
+        ? {}
+        : undefined;
     const guard = internalGuard("contact", "api", { token: options.token, callers });
     const handle = internalHandler(CONTACT_INTERNAL, api, guard);
     return handle(method, request);
