@@ -239,11 +239,12 @@ it("活动服务给出的最新规则生效，提交失败仍释放，凭据只�
   expect((await overview()).admits).toBe(true);
 });
 
-it("取得互斥前已耗尽写入时间，不落库并释放", async () => {
+it.each([0, 1])("取得互斥时已到截止或超时 %i 毫秒，不落库并释放", async (extra) => {
   const { events, importRows, enrollment, event } = enrollmentFixture(db);
-  const monotonic = vi.spyOn(performance, "now").mockReturnValue(10);
+  const start = 9_000.000009;
+  const monotonic = vi.spyOn(performance, "now").mockReturnValue(start);
   events.beginRosterChange.mockImplementationOnce(async () => {
-    monotonic.mockReturnValue(30_011);
+    monotonic.mockReturnValue(start + 30_000 + extra);
     return { token: crypto.randomUUID(), event };
   });
   try {
