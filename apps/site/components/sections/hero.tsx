@@ -1,9 +1,8 @@
 "use client";
 
-import { useRef, type CSSProperties, type PointerEvent } from "react";
-import Image from "next/image";
+import { useRef, type PointerEvent } from "react";
 import { motion, useMotionValue, useSpring } from "motion/react";
-import { ArrowDown, ArrowRight, Check, Code2, Heart, Lightbulb, Sparkles } from "lucide-react";
+import { ArrowRight, Check, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { GradientFloor } from "@/components/effects/gradient-floor";
 import { GradientText } from "@/components/effects/gradient-text";
@@ -12,111 +11,7 @@ import { TextReveal } from "@jiaoji/web-kit/components/effects/text-reveal";
 import { HeroBeams } from "@/components/effects/hero-beams";
 import { KitMarquee } from "@/components/effects/kit-marquee";
 import { useMotionPreference } from "@jiaoji/web-kit/components/motion-preference";
-import { people } from "@jiaoji/web-kit/lib/people";
-
-const stories = [
-  {
-    pair: [0, 1],
-    title: "小满找到了 AI 搭档",
-    detail: "前端 × AI，把旅行灵感变成作品",
-    icon: Code2,
-  },
-  {
-    pair: [2, 3],
-    title: "知夏的想法，有人一起做了",
-    detail: "设计 × 全栈，今晚开工",
-    icon: Lightbulb,
-  },
-  { pair: [5, 0], title: "你写前端，我来写后端", detail: "一舟与小满，第一次组队", icon: Code2 },
-  {
-    pair: [4, 2],
-    title: "唐可遇见了懂交互的队友",
-    detail: "创意 × 设计，一起做点不一样的",
-    icon: Sparkles,
-  },
-  {
-    pair: [3, 1],
-    title: "两个人的第一个 commit",
-    detail: "从「有人一起吗」到「我们来做」",
-    icon: Heart,
-  },
-  {
-    pair: [1, 5],
-    title: "一个周末，一起做点酷的",
-    detail: "AI × 后端，让好点子跑起来",
-    icon: Lightbulb,
-  },
-  {
-    pair: [2, 5],
-    title: "好设计，遇见了好实现",
-    detail: "知夏与一舟，一起打磨第一版",
-    icon: Sparkles,
-  },
-  {
-    pair: [0, 4],
-    title: "有人接住了你的奇思妙想",
-    detail: "前端 × 创意，让交互更好玩",
-    icon: Heart,
-  },
-  {
-    pair: [3, 4],
-    title: "周末造物小队，集合完毕",
-    detail: "带着不同的技能，奔向同一个想法",
-    icon: Code2,
-  },
-  {
-    pair: [1, 2],
-    title: "第一次黑客松，也有人同行",
-    detail: "AI × 设计，从认识彼此开始",
-    icon: Lightbulb,
-  },
-];
-const lanes = [
-  { items: [0, 3, 6, 4, 8], speed: 25, phase: 0.09, compact: true },
-  { items: [2, 0, 4, 1, 9], speed: 34, phase: 0.28, compact: false },
-  { items: [4, 5, 7, 2, 1], speed: 21, phase: 0.14, compact: true },
-  { items: [3, 8, 6, 5, 0], speed: 30, phase: 0.42, compact: false },
-  { items: [5, 9, 7, 0, 2], speed: 23, phase: 0.22, compact: true },
-  { items: [8, 1, 3, 7, 6], speed: 38, phase: 0.6, compact: true },
-  { items: [9, 6, 2, 8, 4], speed: 18, phase: 0.75, compact: true },
-];
-
-function StoryCard({ index, compact }: { index: number; compact: boolean }) {
-  const story = stories[index];
-  const Icon = story.icon;
-  return (
-    <div
-      className={
-        "hero-story " +
-        (compact ? "hero-story-compact" : "hero-story-featured") +
-        ([1, 8].includes(index) ? " hero-story-lime" : "")
-      }
-    >
-      <div className="hero-story-people">
-        {story.pair.map((person, i) => (
-          <Image
-            key={person}
-            src="/avatars/default-circle.png"
-            alt=""
-            width={44}
-            height={44}
-            className={i ? "hero-story-avatar second" : "hero-story-avatar"}
-          />
-        ))}
-        {!compact && (
-          <span className="hero-pair-mark">
-            <Check size={10} strokeWidth={3} />
-          </span>
-        )}
-      </div>
-      <div className="hero-story-copy">
-        <p>{story.title}</p>
-        {!compact && <span>{story.detail}</span>}
-      </div>
-      <Icon className="hero-story-icon" strokeWidth={1.6} />
-    </div>
-  );
-}
+import { lanes, StoryCard, StoryPreview } from "./hero-stories";
 
 function useHeroPointer() {
   const { paused } = useMotionPreference();
@@ -175,8 +70,8 @@ function StoryLanes({
           phase={lane.phase}
           className={"hero-lane hero-lane-" + i}
         >
-          {lane.items.map((index) => (
-            <StoryCard key={index} index={index} compact={lane.compact} />
+          {lane.items.map((story) => (
+            <StoryCard key={story.title} story={story} compact={lane.compact} />
           ))}
         </KitMarquee>
       ))}
@@ -293,25 +188,6 @@ function HeroInvitation() {
           发布画像后开启 AI 推荐
         </span>
       </div>
-    </div>
-  );
-}
-function StoryPreview() {
-  return (
-    <div className="hero-proof relative z-10 mx-auto text-center">
-      <div className="hero-proof-people">
-        {people.slice(0, 5).map((person, i) => (
-          <span key={person.name} style={{ "--avatar-delay": i * -0.7 + "s" } as CSSProperties}>
-            <Image src="/avatars/default-circle.png" alt="" width={36} height={36} />
-          </span>
-        ))}
-        <span className="hero-proof-note">周末造物场 · 组队故事</span>
-      </div>
-      <p>人物与故事均为演示 · 悬停可慢慢看</p>
-      <a href="#people" className="hero-scroll" aria-label="看看同场伙伴">
-        <span>向下，遇见更多可能</span>
-        <ArrowDown size={16} />
-      </a>
     </div>
   );
 }

@@ -1,6 +1,7 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
+@import "./hero-stories.css";
 @source "../../../../packages/web-kit/src";
 
 @custom-variant dark (&:is(.dark *));
@@ -358,102 +359,6 @@ button:focus-visible,
   width: max-content;
   will-change: transform;
 }
-.hero-lane-group {
-  display: flex;
-  align-items: center;
-  gap: 72px;
-  padding-right: 72px;
-  flex-shrink: 0;
-}
-.hero-story {
-  position: relative;
-  display: flex;
-  align-items: center;
-  flex-shrink: 0;
-  gap: 14px;
-  white-space: nowrap;
-  background: rgba(255, 255, 255, 0.83);
-  border-radius: 20px;
-  box-shadow:
-    0 14px 36px -15px color-mix(in srgb, var(--primary) 24%, transparent),
-    inset 0 1px 0 rgba(255, 255, 255, 0.95);
-  backdrop-filter: blur(10px);
-}
-.hero-story-featured {
-  padding: 21px 22px;
-}
-.hero-story-compact {
-  padding: 12px 17px 12px 12px;
-  border-radius: 16px;
-  gap: 11px;
-}
-.hero-story-lime {
-  background: color-mix(in srgb, var(--lime) 76%, white);
-  box-shadow:
-    0 14px 36px -16px color-mix(in srgb, var(--night) 18%, transparent),
-    inset 0 1px 0 rgba(255, 255, 255, 0.9);
-}
-.hero-story-people {
-  display: flex;
-  position: relative;
-  align-items: center;
-  flex-shrink: 0;
-  padding-right: 4px;
-}
-.hero-story-avatar {
-  width: 43px;
-  height: 43px;
-  border-radius: 50%;
-  box-shadow: 0 0 0 3px var(--background);
-}
-.hero-story-avatar.second {
-  margin-left: -13px;
-}
-.hero-story-compact .hero-story-avatar {
-  width: 31px;
-  height: 31px;
-}
-.hero-story-compact .hero-story-avatar.second {
-  margin-left: -11px;
-}
-.hero-pair-mark {
-  position: absolute;
-  display: grid;
-  place-items: center;
-  left: 29px;
-  bottom: -6px;
-  border-radius: 50%;
-  width: 17px;
-  height: 17px;
-  background: var(--primary);
-  color: var(--primary-foreground);
-  box-shadow: 0 0 0 2px white;
-}
-.hero-story-copy p {
-  font-size: 15px;
-  font-weight: 600;
-  color: var(--foreground);
-}
-.hero-story-copy > span {
-  display: block;
-  margin-top: 5px;
-  font-size: 11px;
-  color: var(--body);
-}
-.hero-story-compact .hero-story-copy p {
-  font-size: 13px;
-  font-weight: 500;
-}
-.hero-story-icon {
-  width: 18px;
-  height: 18px;
-  margin-left: 8px;
-  color: var(--primary);
-}
-.hero-story-compact .hero-story-icon {
-  width: 15px;
-  height: 15px;
-}
 .hero-invitation {
   display: flex;
   align-items: center;
@@ -560,49 +465,6 @@ button:focus-visible,
 .hero-assurances svg {
   color: var(--primary);
 }
-.hero-proof {
-  padding: 0 20px 36px;
-}
-.hero-proof::before {
-  content: "";
-  position: absolute;
-  inset: -34px 0 -36px;
-  z-index: -1;
-  pointer-events: none;
-  background: linear-gradient(
-    180deg,
-    transparent,
-    rgba(255, 255, 255, 0.98) 34px,
-    var(--background) 100px
-  );
-}
-.hero-proof-people {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-.hero-proof-people > span:not(.hero-proof-note) {
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
-  margin-left: -8px;
-  box-shadow: 0 0 0 3px white;
-  animation: hero-avatar-wave 8s ease-in-out infinite;
-  animation-delay: var(--avatar-delay);
-}
-.hero-proof-people img {
-  border-radius: 50%;
-}
-.hero-proof-note {
-  margin-left: 15px;
-  font-size: 13px;
-  color: var(--body);
-}
-.hero-proof > p {
-  margin-top: 16px;
-  font-size: 11px;
-  color: var(--muted-foreground);
-}
 .hero-scroll {
   display: inline-flex;
   flex-direction: column;
@@ -656,16 +518,6 @@ button:focus-visible,
   85%,
   100% {
     transform: translateX(130%) rotate(-25deg);
-  }
-}
-@keyframes hero-avatar-wave {
-  0%,
-  25%,
-  100% {
-    transform: translateY(0);
-  }
-  12% {
-    transform: translateY(-5px);
   }
 }
 @keyframes hero-scroll-nudge {
@@ -769,10 +621,20 @@ button:focus-visible,
 .people-window:focus-within .people-track {
   animation-play-state: paused;
 }
+.people-section[data-paused] .people-track,
 .people-window:has(:focus-visible) .people-track {
   animation: none;
   transform: none;
 }
+.people-section[data-paused] .people-group[aria-hidden="true"],
+.people-window:has(:focus-visible) .people-group[aria-hidden="true"] {
+  display: none;
+}
+.people-section[data-paused] .people-window,
+.people-window:has(:focus-visible) {
+  mask-image: none;
+}
+.people-section[data-paused] .people-column,
 .people-column:focus-within {
   overflow-y: auto;
 }
@@ -798,7 +660,6 @@ button:focus-visible,
     .hero-glow,
     .hero-live-dot,
     .hero-title-spark,
-    .hero-proof-people > span,
     .hero-scroll svg,
     .ui-gf-bleed,
     .ui-gb-lines,
@@ -839,9 +700,6 @@ button:focus-visible,
   }
   .hero-messages {
     mask-image: radial-gradient(ellipse 48% 36% at 50% 46%, transparent 60%, #000 100%);
-  }
-  .hero-story-featured {
-    padding: 17px 18px;
   }
   .hero-title-spark {
     right: -42px;
@@ -894,10 +752,6 @@ button:focus-visible,
     inset-inline: -20px;
     mask-image: radial-gradient(ellipse 80% 34% at 50% 44%, transparent 55%, #000 100%);
   }
-  .hero-lane-group {
-    gap: 36px;
-    padding-right: 36px;
-  }
   .hero-lane-0 {
     top: 6px;
     opacity: 0.9;
@@ -914,15 +768,6 @@ button:focus-visible,
   }
   .hero-lane-4 {
     display: none;
-  }
-  .hero-story-featured {
-    padding: 15px 16px;
-  }
-  .hero-story-copy p {
-    font-size: 13px;
-  }
-  .hero-story-compact .hero-story-copy p {
-    font-size: 12px;
   }
   .hero-description {
     font-size: 15px;
@@ -947,25 +792,6 @@ button:focus-visible,
     font-size: 11px;
     gap: 10px;
     margin-top: 20px;
-  }
-  .hero-proof {
-    padding-bottom: 24px;
-  }
-  .hero-proof-note {
-    font-size: 11px;
-    margin-left: 11px;
-  }
-  .hero-proof-people > span:not(.hero-proof-note) {
-    width: 29px;
-    height: 29px;
-    margin-left: -7px;
-  }
-  .hero-proof-people img {
-    width: 29px;
-    height: 29px;
-  }
-  .hero-proof > p {
-    font-size: 11px;
   }
   .hero-scroll {
     margin-top: 21px;
@@ -1002,6 +828,16 @@ button:focus-visible,
 @media (max-width: 520px) {
   .people-column:nth-child(2) {
     display: none;
+  }
+  .people-section[data-paused] .people-window,
+  .people-window:has(:focus-visible) {
+    display: block;
+    overflow-y: auto;
+  }
+  .people-section[data-paused] .people-column,
+  .people-window:has(:focus-visible) .people-column {
+    display: block;
+    overflow: visible;
   }
   .people-window {
     max-width: 380px;

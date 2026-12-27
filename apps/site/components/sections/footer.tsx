@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, type CSSProperties } from "react";
-import Image from "next/image";
 import { ArrowRight, ArrowUpRight, Plus, Sparkles } from "lucide-react";
 import { Brand } from "@/components/brand";
 import { Button } from "@/components/ui/button";
@@ -10,6 +9,7 @@ import { TiltCard } from "@/components/effects/tilt-card";
 import { BlurCrossfade } from "@/components/effects/blur-crossfade";
 import { useMotionPreference } from "@jiaoji/web-kit/components/motion-preference";
 import { people } from "@jiaoji/web-kit/lib/people";
+import { RoleLabel } from "./role-label";
 
 // Kit cta6: centered invitation above an alternating-width, offset portrait row.
 // Local composition: AffectUI TiltCard / BlurCrossfade with Signalry tokens.
@@ -52,6 +52,12 @@ function InvitationHeading() {
   );
 }
 
+const roleTones = [
+  "bg-secondary text-primary",
+  "bg-lime text-night",
+  "bg-primary text-primary-foreground",
+];
+
 type PortraitProps = {
   person: (typeof people)[number];
   index: number;
@@ -64,7 +70,7 @@ function PortraitButton({ person, index, selected, setSelected }: PortraitProps)
     <button
       type="button"
       className="invitation-person"
-      aria-label={"听听" + person.name + "的邀请"}
+      aria-label={"看看" + person.name + "的邀请，" + person.role}
       aria-pressed={selected === index}
       onPointerEnter={(event) => {
         if (event.pointerType === "mouse") setSelected(index);
@@ -72,16 +78,17 @@ function PortraitButton({ person, index, selected, setSelected }: PortraitProps)
       onFocus={() => setSelected(index)}
       onClick={() => setSelected(index)}
     >
-      <Image
-        src="/avatars/default-circle.png"
-        alt=""
-        width={160}
-        height={180}
-        className="invitation-portrait-image"
-      />
+      <span
+        className={
+          "invitation-portrait-image grid place-items-center text-[12px] font-medium md:text-sm " +
+          roleTones[index % roleTones.length]
+        }
+      >
+        <RoleLabel role={person.role} />
+      </span>
       <span className="invitation-person-caption">
         <strong>{person.name}</strong>
-        <span>{person.role}</span>
+        <span>{person.english}</span>
       </span>
       <span className="invitation-person-dot" aria-hidden="true" />
     </button>
@@ -153,7 +160,7 @@ export default function Footer() {
             </p>
           </BlurCrossfade>
         </div>
-        <div className="invitation-portraits" aria-label="听听示例伙伴的邀请" data-no-page-turn>
+        <div className="invitation-portraits" aria-label="看看示例伙伴的邀请" data-no-page-turn>
           {people.map((person, index) => (
             <InvitationPortrait
               key={person.name}
@@ -165,7 +172,7 @@ export default function Footer() {
             />
           ))}
         </div>
-        <p className="invitation-hint">悬停或点选，听听他们想做什么 · 均为演示人物</p>
+        <p className="invitation-hint">选择一位伙伴，看看对方的邀请</p>
         <InvitationBottom />
         <p className="invitation-demo">本页人物、资料、推荐和互动均为演示</p>
       </div>
