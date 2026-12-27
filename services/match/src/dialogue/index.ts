@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from "node:util";
 import { AppError } from "@jiaoji/server";
-import { readFrame, assertCurrent } from "../discovery/access";
+import { participant, readFrame, assertCurrent } from "../discovery/access";
 import type { DiscoveryOptions } from "../discovery";
 import {
   createMatchService,
@@ -97,6 +97,24 @@ async function readDetail(
   return detail;
 }
 
+// 查询日程等活动事实属于普通问答。只检查当次入场，不读取或新建找人会话。
+async function facts(options: MatchServiceOptions, policy: DiscoveryOptions, owner: Owner) {
+  const id = owner.eventId ?? (await options.resolveEvent(owner));
+  if (!id) expired();
+  const current = () => participant(policy.sources, owner.userId, id);
+  const before = await current();
+  const reader = createMatchService({
+    ...options,
+    resolveEvent: async () => id,
+    eventContext: async () => before.event,
+  });
+  const info = await reader.eventInfo(owner);
+  const after = await current();
+  if (before.admissionId !== after.admissionId || before.phaseVersion !== after.phaseVersion)
+    expired();
+  return info;
+}
+
 export function createScopedMatch(options: MatchServiceOptions, policy: DiscoveryOptions) {
   function run<T>(owner: Owner, action: (value: MatchService) => Promise<T>, ids: string[] = []) {
     return permitted(async () => {
@@ -105,7 +123,7 @@ export function createScopedMatch(options: MatchServiceOptions, policy: Discover
     });
   }
   const service: MatchService = {
-    eventInfo: (o) => run(o, (s) => s.eventInfo(o)),
+    eventInfo: (o) => permitted(() => facts(options, policy, o)),
     find: (o, args) => run(o, (s) => s.find(o, args)),
     browse: (o, args) => run(o, (s) => s.browse(o, args)),
     getPerson: (reader, id) => {

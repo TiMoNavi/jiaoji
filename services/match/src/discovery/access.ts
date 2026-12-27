@@ -44,7 +44,7 @@ export function locked() {
   });
 }
 
-async function participant(sources: DiscoverySources, actor: string, eventId: string) {
+export async function participant(sources: DiscoverySources, actor: string, eventId: string) {
   const input = { event_id: eventId };
   const [{ context: event }, { events }, { members }] = await Promise.all([
     sources.events.context(input),

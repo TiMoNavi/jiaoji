@@ -154,3 +154,14 @@ it("即使主理由没变，同发布版收紧另一条引用权限时旧对话�
   s.other.cite = s.other.cite.filter((item) => item.id !== more.id);
   expect(await visible()).toBe(false);
 });
+
+it("没画像也能回答本场基本事实，不向模型提供成员名单", async () => {
+  const { s, match, chat, owner } = guarded(db);
+  s.published = false;
+  const info = await match.eventInfo(owner);
+  expect(info.title).toBe(s.event.title);
+  expect(JSON.stringify(info)).not.toContain(s.target);
+  expect(chat).not.toHaveBeenCalled();
+  s.members.shift();
+  await expect(match.eventInfo(owner)).rejects.toBeInstanceOf(MatchError);
+});

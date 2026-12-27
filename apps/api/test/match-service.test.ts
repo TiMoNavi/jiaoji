@@ -110,6 +110,8 @@ function installMatch(coreApp: Hono) {
     signupUrl: "http://core",
     activityUrl: "http://core",
     profileUrl: "http://core",
+    contactUrl: "http://core",
+    rosterUrl: "http://core",
     token,
     fetch: via(coreApp),
   };

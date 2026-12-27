@@ -79,6 +79,8 @@ function application() {
     signupUrl: origin,
     activityUrl: origin,
     profileUrl: origin,
+    rosterUrl: origin,
+    contactUrl: origin,
   });
   const headers = { Cookie: "fictional", Origin: origin, "Content-Type": "application/json" };
   const send = () =>

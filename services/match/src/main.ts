@@ -2,6 +2,9 @@
 import { createDb, type Db } from "@jiaoji/db";
 import {
   ACTIVITY_INTERNAL,
+  CONTACT_EXCHANGE,
+  MATCH_INTERNAL,
+  ROSTER_INTERNAL,
   EVENT_INTERNAL,
   SIGNUP_INTERNAL,
   IDENTITY_INTERNAL,
@@ -17,12 +20,15 @@ import {
   type CallerHashes,
 } from "@jiaoji/service-kit";
 import { createApp, createToolApi, serveService, requiredEnv } from "@jiaoji/server";
-import { createMatchData } from "./member-data";
-import { startNeedsCleanup } from "./needs/retention";
+import { Redis } from "ioredis";
+import { assembleMatch, type MatchAssembly } from "./assembly";
+import { createDeepseekClient } from "./llm";
+import { createDiscoveryModule } from "./discovery/routes";
+import { createExposureModule } from "./exposure/routes";
+import { createFeedbackModule } from "./feedback/routes";
 import { createNeedsModule } from "./needs/routes";
 import { createNeedsService } from "./needs/service";
 import { createMatchModule } from "./routes";
-import { createMatchRuntime } from "./runtime";
 import type { MatchService } from "./service";
 import { createMatchTools } from "./tools";
 
@@ -32,6 +38,8 @@ export interface Connections {
   signupUrl: string;
   activityUrl: string;
   profileUrl: string;
+  rosterUrl: string;
+  contactUrl: string;
   token: string;
   callers?: CallerHashes;
   fetch?: typeof fetch;
@@ -46,11 +54,15 @@ export function remoteSources(connection: Connections) {
     events: internalClient("event", EVENT_INTERNAL, at(connection.eventUrl)),
     signups: internalClient("signup", SIGNUP_INTERNAL, at(connection.signupUrl)),
     activities: internalClient("activity", ACTIVITY_INTERNAL, at(connection.activityUrl)),
+    contact: internalClient("contact", CONTACT_EXCHANGE, at(connection.contactUrl)),
+    rosters: internalClient("roster", ROSTER_INTERNAL, at(connection.rosterUrl)),
     profiles: internalClient("profile", PROFILE_INTERNAL, at(connection.profileUrl)),
   };
 }
 
-type NeedsOptions = { db: Db; origin: string; clock?: () => Date } | { db?: never };
+type NeedsOptions =
+  | { db: Db; origin: string; clock?: () => Date; features?: MatchAssembly }
+  | { db?: never; features?: never };
 
 export function createMatchServiceApp(
   options: Connections & { service: MatchService } & NeedsOptions,
@@ -64,10 +76,24 @@ export function createMatchServiceApp(
   };
   const modules = [createMatchModule(service, authenticate)];
   if (options.db) {
-    const needs = createNeedsService(options.db, sources, options.clock);
+    const needs = options.features?.needs ?? createNeedsService(options.db, sources, options.clock);
     modules.push(createNeedsModule(needs, authenticate, options.origin));
+    if (options.features) {
+      const { limits, feedback, discovery, policy } = options.features;
+      modules.push(
+        createDiscoveryModule(discovery, authenticate, options.origin),
+        createFeedbackModule(feedback, authenticate, options.origin),
+        createExposureModule(limits, authenticate, options.origin, () => +policy.clock()),
+      );
+    }
   }
   const { app } = createApp(modules);
+  if (options.features) {
+    // 旧共享凭据不能证明是助手、联系还是报表服务。
+    const guard = options.callers ? internalGuard("match", "api", options) : () => false;
+    const handle = internalHandler(MATCH_INTERNAL, options.features.internal, guard);
+    app.post("/internal/match/:method", (c) => handle(c.req.param("method"), c.req.raw));
+  }
   // AI 工具和其他服务一样从 /internal/tools 提供
   const tools = internalHandler(
     TOOL_INTERNAL,
@@ -86,6 +112,8 @@ function connectionsFrom(env: NodeJS.ProcessEnv) {
     signupUrl: required("SIGNUP_SERVICE_URL"),
     activityUrl: required("ACTIVITY_SERVICE_URL"),
     profileUrl: required("PROFILE_SERVICE_URL"),
+    contactUrl: required("CONTACT_SERVICE_URL"),
+    rosterUrl: required("ROSTER_SERVICE_URL"),
     ...serviceAuth(env, "match"),
   };
 }
@@ -93,19 +121,26 @@ function connectionsFrom(env: NodeJS.ProcessEnv) {
 async function main(env = process.env) {
   const required = requiredEnv(env);
   const connections = connectionsFrom(env);
-  required("DEEPSEEK_API_KEY");
+  const apiKey = required("DEEPSEEK_API_KEY");
   const redisUrl = required("REDIS_URL");
   const origin = new URL(required("AUTH_PUBLIC_ORIGIN")).origin;
   const { db, client } = createDb(required("DATABASE_URL"));
   const sources = remoteSources(connections);
-  const runtime = await createMatchRuntime(env, undefined, {
-    data: createMatchData(sources),
-    resolveEvent: async ({ userId }) =>
-      (await sources.signups.matchEvent({ user_id: userId })).event_id ?? undefined,
-    eventContext: async (eventId) => (await sources.events.context({ event_id: eventId })).context,
+  const redis = new Redis(redisUrl, {
+    commandTimeout: 6000,
+    maxRetriesPerRequest: 1,
+    connectTimeout: 5000,
   });
-  if (!runtime) throw new Error("推荐没有启动起来，检查配置");
-  const app = createMatchServiceApp({ service: runtime.service, ...connections, db, origin });
+  redis.on("error", () => console.warn("推荐存储暂时不可用"));
+  const chat = createDeepseekClient({ apiKey, baseUrl: env.DEEPSEEK_BASE_URL });
+  const features = assembleMatch({ db, redis, sources, chat });
+  const app = createMatchServiceApp({
+    service: features.service,
+    ...connections,
+    db,
+    origin,
+    features,
+  });
   const port = Number(env.MATCH_PORT ?? 4005);
   serveService({
     app,
@@ -115,7 +150,8 @@ async function main(env = process.env) {
     redisUrl,
     databaseUrl: env.DATABASE_URL,
   });
-  if (env.EVENT_CONSUMERS_ENABLED === "1") await startNeedsCleanup(db, sources, redisUrl);
+  if (env.EVENT_CONSUMERS_ENABLED === "1") features.start();
+  onShutdown(() => redis.disconnect());
   onShutdown(() => client.end());
 }
 

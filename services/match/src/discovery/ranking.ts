@@ -1,3 +1,4 @@
+import { AppError } from "@jiaoji/server";
 import type { PairSnapshot } from "../evidence";
 import { judgePair } from "../evidence";
 import { matchesSnapshot, snapshot } from "../evidence/snapshot";
@@ -61,8 +62,14 @@ export function precompute(options: DiscoveryOptions) {
     signal: AbortSignal,
   ): Promise<RefreshResult | null> => {
     signal.throwIfAborted();
-    const frame = await readFrame(options.sources, options.clock, viewerId, eventId);
-    if (frame.ended) return null;
+    const frame = await readFrame(options.sources, options.clock, viewerId, eventId).catch(
+      (error) => {
+        if (error instanceof AppError && ["not_found", "forbidden"].includes(error.code))
+          return null;
+        throw error;
+      },
+    );
+    if (!frame || frame.ended) return null;
     const pool = await gather(options, frame);
     signal.throwIfAborted();
     const search = discovery(pool, {});
@@ -82,7 +89,12 @@ export async function choose(options: DiscoveryOptions, pool: Pool, search: Sear
   const batch = search.surface === "discover" && !search.need;
   const [excluded, cache] = await Promise.all([
     options.journal.excluded(viewerId, event.id, search.key),
-    batch ? options.cache?.read(event.id, viewerId) : null,
+    batch
+      ? options.cache?.read(event.id, viewerId).catch(() => {
+          console.warn("推荐缓存暂不可用，改用当前发布资料核对");
+          return null;
+        })
+      : null,
   ]);
   const ranked = candidates(pool, search, excluded, cache);
   if (!ranked.length) return { selected: [], paused: false };
