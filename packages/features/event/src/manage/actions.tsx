@@ -1,161 +1,154 @@
 import type { OwnedEvent } from "@jiaoji/schema";
-import { api, errorText } from "@jiaoji/api-client";
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { useCommand } from "./resources";
 import type { EventEditorProps } from "./settings";
+import type { Stage } from "./overview-model";
 
-function useOwnerActions(event: OwnedEvent) {
-  const [confirming, setConfirming] = useState<"" | "end" | "delete">("");
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-  const published = event.status === "published";
-  const { starts_at: start, ends_at: end } = event.info;
-  const running =
-    published &&
-    !!start &&
-    Date.parse(start) <= Date.now() &&
-    (!end || Date.parse(end) > Date.now());
+type Action = "duplicate" | "end" | "delete";
 
-  async function run(action: () => Promise<void>) {
-    setBusy(true);
-    setError("");
-    try {
-      await action();
-    } catch (failure) {
-      setError(errorText(failure));
-    } finally {
-      setBusy(false);
-      setConfirming("");
-    }
+const actions = {
+  duplicate: {
+    name: "复制成新活动",
+    button: "复制活动",
+    hint: "保留活动类型、名额、报名方式和可复用的板块及问卷配置。请重新填写时间、地点和介绍。名单、报名答案、作品、结果与邀请码不带过去。",
+  },
+  end: {
+    name: "提前结束活动",
+    button: "结束活动",
+    hint: "立即进入回顾，停止新报名和本场新介绍。原有记录保留，可用的补录和评分仍按各板块规则办理。",
+  },
+  delete: { name: "删除这份草稿", button: "删除草稿", hint: "只会删除当前草稿，无法恢复。" },
+};
+
+/** 复制中途失败时，用原操作编号继续。存储不可用时，仍能在当前页面重试。 */
+export function copyRequestId(
+  eventId: string,
+  generate: () => string,
+  storage?: Pick<Storage, "getItem" | "setItem">,
+) {
+  const key = "jiaoji-copy:" + eventId;
+  try {
+    const existing = storage?.getItem(key);
+    if (existing) return existing;
+  } catch {
+    /* 浏览器禁用会话存储时使用页内编号。 */
   }
-  return { event, confirming, setConfirming, error, busy, published, running, run };
+  const id = generate();
+  try {
+    storage?.setItem(key, id);
+  } catch {
+    /* 页内编号仍可用于重试。 */
+  }
+  return id;
 }
 
-type OwnerActions = ReturnType<typeof useOwnerActions>;
-function DuplicateEvent({ event, run, busy }: OwnerActions) {
-  return (
-    <li>
-      <div>
-        <b>复制成新活动</b>
-        <small>内容、类型和报名方式带过去，日期和邀请码不带，成为一份新草稿</small>
-      </div>
-      <button
-        type="button"
-        className="ap-pill"
-        disabled={busy}
-        onClick={() =>
-          void run(async () => {
-            const copy = await api<OwnedEvent>(`/events/${event.id}/duplicate`, "POST");
-            window.location.assign(`/organizer/${copy.id}`);
-          })
-        }
-      >
-        复制
-      </button>
-    </li>
-  );
+function session() {
+  try {
+    return window.sessionStorage;
+  } catch {
+    return undefined;
+  }
 }
 
-function EndEvent({
-  event,
-  confirming,
-  setConfirming,
-  run,
-  busy,
-  onChange,
-}: OwnerActions & EventEditorProps) {
-  return (
-    <li>
-      <div>
-        <b>提前结束活动</b>
-        <small>把结束时间改成现在，报名随即关闭，活动进入“往期”</small>
-      </div>
-      {confirming === "end" ? (
-        <span className="ap-confirm">
-          <button
-            type="button"
-            className="ap-pill ap-pill-danger"
-            disabled={busy}
-            onClick={() =>
-              void run(async () =>
-                onChange(await api<OwnedEvent>(`/events/${event.id}/end`, "POST")),
-              )
-            }
-          >
-            确认结束
-          </button>
-          <button type="button" className="ap-pill" onClick={() => setConfirming("")}>
-            取消
-          </button>
-        </span>
-      ) : (
-        <button type="button" className="ap-pill" onClick={() => setConfirming("end")}>
-          结束
-        </button>
-      )}
-    </li>
-  );
+function useOwnerActions({ event, onChange }: EventEditorProps) {
+  const [confirming, confirm] = useState<Action | null>(null);
+  const request = useRef("");
+  const { busy, issue, run, clear } = useCommand();
+  const path = "/events/" + event.id;
+  function execute(action: Action) {
+    if (action === "duplicate") {
+      request.current ||= copyRequestId(event.id, () => crypto.randomUUID(), session());
+      return run<OwnedEvent>(
+        path + "/duplicate?request_id=" + encodeURIComponent(request.current),
+        "POST",
+        undefined,
+        (copy) => {
+          try {
+            session()?.removeItem("jiaoji-copy:" + event.id);
+          } catch {
+            /* 复制已经完成。 */
+          }
+          window.location.assign("/organizer/" + copy.id);
+        },
+      );
+    }
+    if (action === "delete")
+      return run(path, "DELETE", undefined, () => window.location.assign("/events"));
+    return run<OwnedEvent>(path + "/end", "POST", undefined, (saved) => {
+      confirm(null);
+      onChange(saved);
+    });
+  }
+  return { confirming, confirm, busy, issue, execute, clear };
 }
 
-function DeleteDraft({ event, confirming, setConfirming, run, busy }: OwnerActions) {
+type ActionProps = { action: Action; state: ReturnType<typeof useOwnerActions> };
+
+function ConfirmAction({ action, state }: ActionProps) {
+  const { busy, issue, execute, clear, confirm } = state;
+  const text = issue && action === "duplicate" ? "继续上次复制" : "确认" + actions[action].button;
+  function cancel() {
+    clear();
+    confirm(null);
+  }
   return (
-    <li>
-      <div>
-        <b>删除这份草稿</b>
-        <small>删掉后找不回来。已发布的活动不能删除</small>
-      </div>
-      {confirming === "delete" ? (
-        <span className="ap-confirm">
-          <button
-            type="button"
-            className="ap-pill ap-pill-danger"
-            disabled={busy}
-            onClick={() =>
-              void run(async () => {
-                await api(`/events/${event.id}`, "DELETE");
-                window.location.assign("/events");
-              })
-            }
-          >
-            确认删除
-          </button>
-          <button type="button" className="ap-pill" onClick={() => setConfirming("")}>
-            取消
-          </button>
-        </span>
-      ) : (
+    <div>
+      <div className="org-row">
         <button
           type="button"
-          className="ap-pill ap-pill-quiet"
-          style={{ opacity: 1 }}
-          onClick={() => setConfirming("delete")}
+          disabled={busy}
+          className={"ap-pill" + (action === "duplicate" ? "" : " ap-pill-danger")}
+          onClick={() => void execute(action)}
         >
-          删除
+          {busy ? "正在处理…" : text}
+        </button>
+        <button type="button" disabled={busy} className="ap-pill" onClick={cancel}>
+          取消
+        </button>
+      </div>
+      {issue && (
+        <p role="alert" className="ev-error">
+          {issue}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function ActionRow({ action, state }: ActionProps) {
+  const { button, name, hint } = actions[action];
+  function ask() {
+    state.clear();
+    state.confirm(action);
+  }
+  return (
+    <li>
+      <div>
+        <b>{name}</b>
+        <small>{hint}</small>
+      </div>
+      {state.confirming === action ? (
+        <ConfirmAction action={action} state={state} />
+      ) : (
+        <button type="button" className="ap-pill" disabled={state.busy} onClick={ask}>
+          {button}
         </button>
       )}
     </li>
   );
 }
 
-/** 复制、提前结束、删除。都要再点一次确认 */
-export function MoreActions({ event, onChange }: EventEditorProps) {
-  const actions = useOwnerActions(event);
-  const { error, published, running } = actions;
-  // 结束、复制、删除只有创建者能做
-  if (!event.is_owner) return null;
-
+export function MoreActions(props: EventEditorProps & { stage: Stage }) {
+  const state = useOwnerActions(props);
+  if (!props.event.is_owner) return null;
   return (
-    <section className="ap-card ap-more">
-      <h2>更多操作</h2>
+    <section id="event-actions" className="ap-card ap-more">
+      <h2>创建者操作</h2>
       <ul>
-        <DuplicateEvent {...actions} />
-        {running && <EndEvent {...actions} onChange={onChange} />}
-        {!published && <DeleteDraft {...actions} />}
+        <ActionRow action="duplicate" state={state} />
+        {props.stage === "进行中" && <ActionRow action="end" state={state} />}
+        {props.stage === "草稿" && <ActionRow action="delete" state={state} />}
       </ul>
-      {error && (
-        <p role="alert" className="ev-error">
-          {error}
-        </p>
-      )}
     </section>
   );
 }
