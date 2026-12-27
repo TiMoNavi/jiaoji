@@ -31,6 +31,7 @@ beforeEach(() => {
     removeItem: (key: string) => storage.delete(key),
   });
   vi.stubGlobal("window", { dispatchEvent: vi.fn() });
+  vi.stubGlobal("sessionStorage", localStorage);
 });
 afterEach(() => vi.unstubAllGlobals());
 
@@ -81,6 +82,8 @@ it("切场不改绑旧记录，删除当前场不清空其他场的正文和当�
   expect(openThread(owner, { ...a, eventId: second })).toBe(false);
   expect(openThread(other, a)).toBe(false);
   expect(openThread(owner, a)).toBe(true);
+  expect(storage.get("jiaoji-interview-step:" + owner + ":" + first)).toBe("chat");
+  expect(storage.has("jiaoji-interview-step:" + owner + ":" + second)).toBe(false);
   expect(openThread(owner, b)).toBe(true);
   deleteThread(owner, a.id, first);
   expect(listThreads(owner, first)).toHaveLength(0);

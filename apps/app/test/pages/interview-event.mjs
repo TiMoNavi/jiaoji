@@ -178,6 +178,20 @@ async function reenter(test, { b }) {
   assert.equal(await speak(test, second, "重新登录后继续"), b);
 }
 
+async function resumeFromReview(test) {
+  const { page } = test;
+  const before = turns(test).length;
+  const returnTo = page.url();
+  await button(page, "核对").click();
+  await button(page, "预览并发布").waitFor();
+  if (page.viewportSize().width < 500) await button(page, "Open sidebar").click();
+  const history = page.locator(".ui-as-side__history-row").getByText(secondNote, { exact: true });
+  await history.click();
+  await page.locator("main").getByText(secondNote, { exact: true }).first().waitFor();
+  assert.equal(page.url(), returnTo);
+  assert.equal(turns(test).length, before);
+}
+
 function cards() {
   const ask = {
     card_id: "route",
@@ -282,6 +296,7 @@ async function exercise(browser, viewport) {
     await checkAccess(test, ids);
     await switchAccount(test, ids);
     await reenter(test, ids);
+    await resumeFromReview(test);
     await cardActions(test);
     await unavailable(test);
     await finish(test);
