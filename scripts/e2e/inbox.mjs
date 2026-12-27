@@ -1,6 +1,7 @@
 import { changeMember, draft, join, publish, send } from "./registration-client.mjs";
 import { createInbox, ensure, runStep } from "./inbox-checks.mjs";
 import {
+  groupedIntroductions,
   home,
   introduce,
   phase,
@@ -86,8 +87,10 @@ async function scenario({ host, member, register, step, clock, limit }) {
   const current = await step("切换时段", () => phase(room));
   await step("收藏日程调场", () => schedule(room));
   const application = await step("申请入队与处理", () => team(room));
-  await step("忽略介绍不回信", () => introduce(room, "ignored"));
-  const result = await step("重新介绍与同意", () => introduce(room, "accepted"));
+  const group = await step("合并介绍、整组已读、撤回与忽略不回信", () =>
+    groupedIntroductions(room),
+  );
+  const result = await step("重新介绍、先放着与同意", () => introduce(room, group));
   await step("广场举报处理", () => postReport(room));
   const report = await step("项目举报处理", () => projectReport(room));
   await step("分页与跨人跨场已读", () => isolate(room, post, clock));
@@ -130,5 +133,5 @@ export async function runInbox(alice, bob, register, { clock, budgetMs = 150000 
 export async function verifyInbox(alice, bob) {
   const { register, step } = await import("./http.mjs");
   await runInbox(alice, bob, () => register("inbox-peer", "折页工坊丙"));
-  step("九类站内通知经网关核对收件人、目标、重复投递、过期权限和已读隔离");
+  step("九类站内通知经网关核对目标、合并、撤回、重复投递、过期权限和已读隔离");
 }
