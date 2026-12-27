@@ -3,6 +3,7 @@
 ## 2026-12-27 画像、活动主页、推荐与反馈（B19–B32）
 
 - `GET /api/events/:id/home` 按当前成员组装活动主页。`memberHome`、`home`、`matchEnabled` 只提供页面所需信息。板块内部的 `cards` 和 `teamContext` 重新核对可展示的队伍、作品、环节和任务。签到变化事件 `activity.checkin.changed` 只传活动编号。
+- 签到、作品、打卡、抽奖可设置 `opens_at`，不传保持旧行为。活动卡片按已发布且当前开放的板块、本人会场、日程和队伍状态给出操作，实际执行仍复核。
 - 本人用 `/api/me/profile/first-step` 读写第一步，选材料和照片按本人权限绑定。`publishedSummary` 只供页面汇总读取已发布名字等字段。推荐改用带读者、场次和发布版本的 `matchEvidence` 与 `matchPage`。移除旧的无读者远程接口 `publishedFacts` 和 `publishedPage`。`matchConsented` 增加本次授权标记。
 - `/api/match/events/:eventId/needs` 按本场管理需要。`GET /discover` 可选自己的需要号或 `interest`，`GET /teams/:board/:team/people` 可选当前缺口序号。`POST /recommendations/:id/reaction` 记录跳过、已认识或感兴趣。`GET /api/match/people/:id` 接受 `event_id`、`recommendation_id` 和 `conversation`，不接受重复或无效条件。`/api/match/exposure` 读写免打扰和本人上限。
 - 工具委派增加服务确认的 `eventId`，人物简卡增加 `recommendation_id`。旧 `about_me` 输入仍能解析，不用于解锁或推荐。`GET /api/conversations/:id/access` 复核所在活动、对话用途和当前访问。`sessionVisible`、`recommendationSource`、`feedbackSummary` 只允许对应的对话、联系或报表调用方操作。
