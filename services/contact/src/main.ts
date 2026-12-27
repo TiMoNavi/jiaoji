@@ -25,6 +25,7 @@ import type { Redis } from "ioredis";
 import { Redis as RedisClient } from "ioredis";
 import { createApp, serveService, requiredEnv } from "@jiaoji/server";
 import { createContactModule } from "./index";
+import { expireIntroductions } from "./retention";
 import { createContactApi, eraseContacts } from "./public";
 
 export interface ContactServiceOptions {
@@ -105,6 +106,13 @@ export function createContactEraser(options: ContactServiceOptions, redis: Redis
   });
 }
 
+/** 只有开启事件消费时才执行后台清理。关闭期间，请求本身仍按活动期限屏蔽明细。 */
+export function createContactSweep(options: ContactServiceOptions) {
+  const { events } = clients(options);
+  const runtime = { db: options.db, events, clock: () => new Date() };
+  return () => expireIntroductions(runtime);
+}
+
 async function main(env = process.env) {
   const required = requiredEnv(env);
   const options: ContactServiceOptions = {
@@ -130,6 +138,7 @@ async function main(env = process.env) {
     const consumer = createContactEraser(options, new RedisClient(required("REDIS_URL")));
     await consumer.ensureGroup();
     onShutdown(runLoop("注销删除", () => consumer.poll(), 2_000));
+    onShutdown(runLoop("清理过期介绍", createContactSweep(options), 3_600_000));
   }
 }
 

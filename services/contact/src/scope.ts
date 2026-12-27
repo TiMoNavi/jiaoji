@@ -38,12 +38,34 @@ function deadline(event: EventGate) {
   return event.ends_at === null ? Infinity : Date.parse(event.ends_at);
 }
 
-async function members(directory: Directory, gates: EventGate[]) {
+export const introductionRetention = 30 * 24 * 60 * 60 * 1_000;
+export const gatePageSize = 100;
+
+/** 活动服务有歧义、未发布或日期无效时，不展示也不删除该场的明细。 */
+export async function publishedEnds(events: Directory["events"], ids: string[]) {
+  const ends = new Map<string, number>();
+  for (let offset = 0; offset < ids.length; offset += gatePageSize) {
+    const page = ids.slice(offset, offset + gatePageSize);
+    const result = await events.gates({ event_ids: page });
+    const seen = new Set<string>();
+    for (const gate of result.events) {
+      const id = gate.id.toLowerCase();
+      if (!page.includes(id)) continue;
+      const end = deadline(gate);
+      if (seen.has(id) || gate.status !== "published" || Number.isNaN(end)) ends.delete(id);
+      else ends.set(id, end);
+      seen.add(id);
+    }
+  }
+  return ends;
+}
+
+async function members(directory: Directory, eventIds: string[]) {
   const rooms = new Map<string, Map<string, Seat>>();
   // 全场只读一次。限制同时在途的场次数，避免一次积压检查挤满报名服务。
-  for (let offset = 0; offset < gates.length; offset += 8) {
+  for (let offset = 0; offset < eventIds.length; offset += 8) {
     await Promise.all(
-      gates.slice(offset, offset + 8).map(async ({ id }) => {
+      eventIds.slice(offset, offset + 8).map(async (id) => {
         const { members } = await directory.signups.roster({ event_id: id });
         rooms.set(id, new Map(members.map((member) => [member.id, member])));
       }),
@@ -65,15 +87,12 @@ async function accounts(directory: Directory, ids: string[]) {
 export async function access(directory: Directory, pairs: EventPair[]) {
   const ids = [...new Set(pairs.flatMap(({ requesterId, targetId }) => [requesterId, targetId]))];
   const events = [...new Set(pairs.flatMap(({ eventId }) => eventId ?? []))];
-  const [cards, gates] = await Promise.all([
+  const [cards, deadlines] = await Promise.all([
     accounts(directory, ids),
-    events.length ? directory.events.gates({ event_ids: events }) : { events: [] },
+    publishedEnds(directory.events, events),
   ]);
-  const published = gates.events.filter(
-    (gate) => gate.status === "published" && events.includes(gate.id),
-  );
-  const rosters = await members(directory, published);
-  const deadlines = new Map(published.map((gate) => [gate.id, deadline(gate)]));
+  const retained = events.filter((id) => detailsOpen(directory, deadlines.get(id)));
+  const rosters = await members(directory, retained);
   return { cards, rosters, deadlines, directory };
 }
 
@@ -91,6 +110,7 @@ function unchanged(seat: Seat | undefined, admissionId: string | null, created: 
 
 export function inScope(scope: Access, grant: BoundGrant) {
   if (!grant.eventId || grant.revokedAt) return false;
+  if (!detailsOpen(scope.directory, scope.deadlines.get(grant.eventId))) return false;
   if (!scope.cards.has(grant.requesterId) || !scope.cards.has(grant.targetId)) return false;
   const room = scope.rosters.get(grant.eventId);
   return (
@@ -117,10 +137,9 @@ export function actionable(scope: Access, grant: RequestGrant) {
   );
 }
 
-/** 同意介绍后双方都可反馈；活动结束只停止新介绍，满 30 天停止反馈。 */
-export function feedbackOpen(scope: Access, eventId: string | null) {
-  const end = eventId && scope.deadlines.get(eventId);
-  return typeof end === "number" && now(scope.directory).getTime() < end + 30 * 24 * 60 * 60 * 1000;
+/** 结束时停止新介绍，30 天后统一关闭旧介绍、通知和反馈来源。 */
+function detailsOpen(directory: Directory, end?: number) {
+  return end !== undefined && now(directory).getTime() < end + introductionRetention;
 }
 
 export function requireOpen(scope: Access, eventId: string | null) {
@@ -133,10 +152,10 @@ export function bind(scope: Access, pair: EventPair & { eventId: string }) {
   if (!scope.cards.has(pair.targetId) || !scope.cards.has(pair.requesterId)) {
     throw new AppError("not_found", "找不到这位成员");
   }
+  requireOpen(scope, pair.eventId);
   if (!room?.has(pair.requesterId) || !room.has(pair.targetId)) {
     throw new AppError("forbidden", "双方都需入场后才能发送介绍请求");
   }
-  requireOpen(scope, pair.eventId);
   const requesterAdmissionId = room.get(pair.requesterId)?.admission_id;
   const targetAdmissionId = room.get(pair.targetId)?.admission_id;
   const at = now(scope.directory);
@@ -165,14 +184,9 @@ export async function onlySharedEvent(
   const shared = [...mine].filter((id) => theirs.has(id));
   if (!shared.length) throw new AppError("forbidden", "只有同场活动成员可以发送介绍请求");
   if (shared.length === 1) return shared[0]!;
-  const { events } = await services.events.gates({ event_ids: shared });
-  const open = events.filter(
-    (event) =>
-      shared.includes(event.id) &&
-      event.status === "published" &&
-      now(services).getTime() < deadline(event),
-  );
+  const ends = await publishedEnds(services.events, shared);
+  const open = [...ends].filter(([, end]) => now(services).getTime() < end);
   if (!open.length) throw new AppError("conflict", "没有仍在进行的共同活动");
   if (open.length !== 1) throw new AppError("validation_failed", "请选择要发送介绍的活动");
-  return open[0]!.id;
+  return open[0]![0];
 }

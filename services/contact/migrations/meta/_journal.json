@@ -15,6 +15,13 @@
       "when": 1798317587379,
       "tag": "0001_exchange",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798336924434,
+      "tag": "0002_introduction_retention",
+      "breakpoints": true
     }
   ]
 }

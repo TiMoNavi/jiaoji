@@ -9,6 +9,7 @@ import type { ContactAudience, ContactInput, ContactKind } from "@jiaoji/schema"
 import { createSealer, type Sealer } from "./seal";
 import { and, asc, eq, gt, isNull, or, inArray } from "drizzle-orm";
 import { exchangeQueries } from "./exchange";
+import { archiveGrants, introductionCounts } from "./retention";
 import { canOpenIntroduction } from "./notifications";
 import type { Directory } from "./scope";
 
@@ -166,28 +167,15 @@ export function createContactBook(db: Db, contactKey: string) {
 }
 
 /** 删掉一个人的联系方式、二维码、交换授权，以及别人访问这些联系方式的记录 */
-export async function eraseContacts(db: Pick<Db, "delete">, userId: string) {
-  await db
-    .delete(contactAccessLog)
-    .where(or(eq(contactAccessLog.ownerId, userId), eq(contactAccessLog.viewerId, userId)));
-  await db
-    .delete(contactGrants)
-    .where(or(eq(contactGrants.requesterId, userId), eq(contactGrants.targetId, userId)));
-  await db.delete(contactChannels).where(eq(contactChannels.userId, userId));
-  await db.delete(contactQrCodes).where(eq(contactQrCodes.userId, userId));
-}
-
-function countIntroductions(db: Db): InternalApi<typeof CONTACT_INTERNAL>["introductions"] {
-  return async ({ event_id }) => {
-    const rows = await db
-      .select({ status: contactGrants.status })
-      .from(contactGrants)
-      .where(and(eq(contactGrants.eventId, event_id), eq(contactGrants.via, "request")));
-    return {
-      sent: rows.length,
-      accepted: rows.filter((row) => row.status === "accepted").length,
-    };
-  };
+export async function eraseContacts(db: Pick<Db, "transaction">, userId: string) {
+  await db.transaction(async (tx) => {
+    await archiveGrants(tx, { userId });
+    await tx
+      .delete(contactAccessLog)
+      .where(or(eq(contactAccessLog.ownerId, userId), eq(contactAccessLog.viewerId, userId)));
+    await tx.delete(contactChannels).where(eq(contactChannels.userId, userId));
+    await tx.delete(contactQrCodes).where(eq(contactQrCodes.userId, userId));
+  });
 }
 
 /** contact 的内部接口。联系方式单独部署时，只有那个进程能解密和读这些表 */
@@ -204,7 +192,7 @@ export function createContactApi(
       available: sources ? await canOpenIntroduction(db, sources, input) : false,
     }),
     connected: async ({ a, b }) => ({ connected: await connections.connected(a, b) }),
-    introductions: countIntroductions(db),
+    introductions: ({ event_id }) => introductionCounts(db, event_id),
     list: async ({ user_id }) => ({ items: await book.list(user_id) }),
     add: async ({ user_id, input }) => ({ id: await book.add(user_id, input) }),
     update: async ({ user_id, id, input }) => ({ found: await book.update(user_id, id, input) }),

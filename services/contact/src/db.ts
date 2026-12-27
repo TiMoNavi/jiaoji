@@ -1,6 +1,15 @@
 /** contact 服务自己的表：联系方式。推荐链路绝不读取这些表。改完跑 `pnpm db:generate contact` 生成本服务的迁移。 */
 import { sql } from "drizzle-orm";
-import { text, timestamp, index, uniqueIndex, uuid, pgSchema } from "drizzle-orm/pg-core";
+import {
+  check,
+  integer,
+  text,
+  timestamp,
+  index,
+  uniqueIndex,
+  uuid,
+  pgSchema,
+} from "drizzle-orm/pg-core";
 import { bytea, contactAudienceEnum } from "@jiaoji/db/shared";
 
 /** 本服务的 Postgres schema；数据库账号只能碰它和 shared */
@@ -52,6 +61,9 @@ export const contactGrants = contactSchema.table(
     uniqueIndex("contact_request_replay")
       .on(t.requesterId, t.requestId)
       .where(sql`${t.requestId} IS NOT NULL`),
+    index("contact_retention_events")
+      .on(t.eventId)
+      .where(sql`${t.eventId} IS NOT NULL`),
     index("contact_pending_targets")
       .on(t.targetId, t.eventId)
       .where(sql`${t.status} = 'pending' AND ${t.via} = 'request'`),
@@ -61,6 +73,19 @@ export const contactGrants = contactSchema.table(
         sql`GREATEST(${t.requesterId}, ${t.targetId})`,
       )
       .where(sql`${t.status} IN ('pending','accepted')`),
+  ],
+);
+
+/** 只累计已经和个人解除关联的介绍。保留中的介绍由复盘查询合并计数。 */
+export const introductionTotals = contactSchema.table(
+  "introduction_totals",
+  {
+    eventId: uuid("event_id").primaryKey(),
+    sent: integer("sent").notNull(),
+    accepted: integer("accepted").notNull(),
+  },
+  (t) => [
+    check("introduction_counts_valid", sql`${t.accepted} >= 0 AND ${t.sent} >= ${t.accepted}`),
   ],
 );
 

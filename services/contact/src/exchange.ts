@@ -4,7 +4,7 @@ import { AppError } from "@jiaoji/server";
 import { and, eq, inArray, isNull, or } from "drizzle-orm";
 import { contactGrants } from "./db";
 import { grantFields } from "./notifications";
-import { access, actionable, feedbackOpen, inScope, type Directory } from "./scope";
+import { access, actionable, inScope, type Directory } from "./scope";
 
 function directory(sources?: Directory) {
   if (!sources) throw new AppError("unavailable", "暂时无法核对活动资格，请稍后重试");
@@ -48,33 +48,43 @@ async function counts(db: Db, sources: Directory, ids: string[], eventId?: strin
   return [...totals].map(([user_id, count]) => ({ user_id, count }));
 }
 
-function meeting(db: Db, sources?: Directory): Queries["meetingSource"] {
-  return async ({ user_id, event_id, grant_id }) => {
-    const missing = { accepted: false, recommendation_id: null };
-    const filter = and(
-      eq(contactGrants.id, grant_id),
-      eq(contactGrants.eventId, event_id),
-      or(eq(contactGrants.requesterId, user_id), eq(contactGrants.targetId, user_id)),
-      eq(contactGrants.status, "accepted"),
-      eq(contactGrants.via, "request"),
-      isNull(contactGrants.revokedAt),
-    );
-    const [grant] = await db.select(grantFields).from(contactGrants).where(filter);
-    if (!grant) return missing;
-    const scope = await access(directory(sources), [grant]);
-    const [current] = await db
-      .select({ ...grantFields, recommendationId: contactGrants.recommendationId })
-      .from(contactGrants)
-      .where(filter);
-    if (!current || !inScope(scope, current) || !feedbackOpen(scope, current.eventId))
-      return missing;
-    return { accepted: true, recommendation_id: current.recommendationId };
-  };
+type SourceInput = Parameters<Queries["meetingSource"]>[0];
+
+/** 在核对双方资格之后重读介绍，期间可能已撤销授权、注销或清理。 */
+async function currentSource(
+  db: Db,
+  sources: Directory | undefined,
+  { user_id, event_id, grant_id }: SourceInput,
+  purpose: "meeting" | "introduction",
+) {
+  const sender = eq(contactGrants.requesterId, user_id);
+  const filter = and(
+    eq(contactGrants.id, grant_id),
+    eq(contactGrants.eventId, event_id),
+    purpose === "meeting" ? or(sender, eq(contactGrants.targetId, user_id)) : sender,
+    purpose === "meeting"
+      ? eq(contactGrants.status, "accepted")
+      : inArray(contactGrants.status, ["pending", "ignored", "accepted"]),
+    eq(contactGrants.via, "request"),
+    isNull(contactGrants.revokedAt),
+  );
+  const [grant] = await db.select(grantFields).from(contactGrants).where(filter);
+  if (!grant) return;
+  const scope = await access(directory(sources), [grant]);
+  if (!inScope(scope, grant)) return;
+  const [current] = await db
+    .select({ ...grantFields, recommendationId: contactGrants.recommendationId })
+    .from(contactGrants)
+    .where(filter);
+  return current && inScope(scope, current) ? current : undefined;
 }
 
 export function exchangeQueries(db: Db, sources?: Directory): Queries {
   return {
-    meetingSource: meeting(db, sources),
+    async meetingSource(input) {
+      const grant = await currentSource(db, sources, input, "meeting");
+      return { accepted: Boolean(grant), recommendation_id: grant?.recommendationId ?? null };
+    },
     async pending({ event_id, user_id }) {
       const [row] = await counts(db, directory(sources), [user_id], event_id);
       return { count: row!.count };
@@ -82,28 +92,12 @@ export function exchangeQueries(db: Db, sources?: Directory): Queries {
     async pendingIntroductions({ user_ids }) {
       return { items: await counts(db, directory(sources), user_ids) };
     },
-    async introductionSource({ event_id, user_id, grant_id }) {
-      const missing = { found: false, accepted: false, recommendation_id: null };
-      const [grant] = await db
-        .select({ ...grantFields, recommendationId: contactGrants.recommendationId })
-        .from(contactGrants)
-        .where(
-          and(
-            eq(contactGrants.id, grant_id),
-            eq(contactGrants.eventId, event_id),
-            eq(contactGrants.requesterId, user_id),
-            eq(contactGrants.via, "request"),
-            inArray(contactGrants.status, ["pending", "ignored", "accepted"]),
-            isNull(contactGrants.revokedAt),
-          ),
-        );
-      if (!grant) return missing;
-      const scope = await access(directory(sources), [grant]);
-      if (!inScope(scope, grant)) return missing;
+    async introductionSource(input) {
+      const grant = await currentSource(db, sources, input, "introduction");
       return {
-        found: true,
-        accepted: grant.status === "accepted",
-        recommendation_id: grant.recommendationId,
+        found: Boolean(grant),
+        accepted: grant?.status === "accepted",
+        recommendation_id: grant?.recommendationId ?? null,
       };
     },
   };

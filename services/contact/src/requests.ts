@@ -187,14 +187,12 @@ export async function decideIntroduction(
     eq(contactGrants.via, "request"),
   );
   const [initial] = await db.select(grantFields).from(contactGrants).where(target);
-  if (!initial) throw missing();
-  if (initial.status !== "pending") throw decided();
+  if (!initial?.eventId) throw missing();
   const scope = await access(services, [initial]);
   await db.transaction(async (tx) => {
     const [grant] = await tx.select(grantFields).from(contactGrants).where(target).for("update");
-    if (!grant) throw missing();
+    if (!grant || !inScope(scope, grant)) throw missing();
     if (grant.status !== "pending") throw decided();
-    if (!inScope(scope, grant)) throw missing();
     requireOpen(scope, grant.eventId);
     const [updated] = await tx
       .update(contactGrants)
