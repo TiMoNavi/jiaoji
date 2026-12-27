@@ -9,10 +9,14 @@ for (const value of [port, appPort]) assert(Number.isInteger(value) && value > 0
 assert.notEqual(port, appPort);
 const origin = "http://127.0.0.1:" + appPort;
 const url = origin + "/p/" + handle;
+const release = process.argv.includes("--in-memory")
+  ? await (await import("./release-transport.mjs")).release(origin, port)
+  : undefined;
+const request = release?.request ?? fetch;
 
 async function firstResponse(state) {
   state.calls = [];
-  const response = await fetch(url, {
+  const response = await request(url, {
     headers: { "User-Agent": "Twitterbot/1.0", cookie: "fictional=1" },
   });
   assert(response.ok);
@@ -36,7 +40,7 @@ async function firstResponse(state) {
   assert(head.includes('property="og:description" content="' + headline + '"'));
   const image = origin + (state.profile.owner.avatar?.src ?? icon);
   assert(head.includes('property="og:image" content="' + image + '"'));
-  const imageResponse = await fetch(image);
+  const imageResponse = await request(image);
   assert(imageResponse.ok && imageResponse.headers.get("content-type")?.startsWith("image/"));
   if (image.endsWith(media))
     assert(imageResponse.headers.get("cache-control")?.includes("no-store"));
@@ -44,7 +48,7 @@ async function firstResponse(state) {
 }
 
 async function ordinaryRequest(state) {
-  const response = await fetch(url, { headers: { "User-Agent": "JiaojiPreviewTest/1.0" } });
+  const response = await request(url, { headers: { "User-Agent": "JiaojiPreviewTest/1.0" } });
   const html = await response.text();
   assert(response.ok && response.headers.get("cache-control")?.includes("no-store"));
   assert(!html.includes(mask) && !html.includes("账号原昵称"));
@@ -70,6 +74,7 @@ async function ordinaryRequest(state) {
 async function checkPage(page, state, kind) {
   state.blocked = false;
   state.profile = sample(kind);
+  console.info("核对公开页", page.viewportSize().width, kind);
   await firstResponse(state);
   if (kind === "rich") await ordinaryRequest(state);
   await page.goto(url);
@@ -103,7 +108,7 @@ async function updated(page, state) {
   await page.reload();
   await page.getByText("暂时没有可查看的画像").waitFor();
   assert(!(await page.locator("main").innerText()).includes("纸桥绘图员"));
-  assert.equal((await fetch(origin + media)).status, 404);
+  assert.equal((await request(origin + media)).status, 404);
 }
 
 async function verifyBrowser(browser, state, viewport) {
@@ -111,7 +116,11 @@ async function verifyBrowser(browser, state, viewport) {
   const errors = [];
   page.on("pageerror", () => errors.push("页面异常"));
   await page.route("**/*", (route) =>
-    new URL(route.request().url()).origin === origin ? route.continue() : route.abort(),
+    new URL(route.request().url()).origin !== origin
+      ? route.abort()
+      : release
+        ? release.route(route)
+        : route.continue(),
   );
   page.setDefaultTimeout(12000);
   try {
@@ -123,8 +132,10 @@ async function verifyBrowser(browser, state, viewport) {
     await page.close();
   }
 }
-const mock = await startMock(port);
+let mock;
+process.exitCode = 1;
 try {
+  mock = await startMock(port);
   const browser = await chromium.launch({
     channel: process.env.CHROME_CHANNEL || "chrome",
     headless: true,
@@ -135,9 +146,14 @@ try {
       { width: 1440, height: 900 },
     ])
       await verifyBrowser(browser, mock.state, viewport);
+    process.exitCode = 0;
   } finally {
     await browser.close();
   }
+} catch (error) {
+  console.error("分享检查失败", error.name, error.message.split("\n")[0].slice(0, 120));
+  throw error;
 } finally {
-  mock.close();
+  mock?.close();
+  await release?.close();
 }

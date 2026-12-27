@@ -95,3 +95,14 @@ node apps/app/test/pages/interview-return.mjs
 沿用前面的本机地址和正式构建，先停掉开发模式，用 `pnpm --filter @jiaoji/web start` 启动两个产品站点。另一个终端在根目录执行 `node apps/site/test/share-pages.mjs`。默认 `PAGE_TEST_API_PORT=14771`、`PAGE_TEST_PORT=14772`。调整端口时，构建、启动和测试都要使用同一组地址，`SITE_ORIGIN` 是对外入口。
 
 浏览器和模拟抓取都访问应用端口。它将 `/p/` 转发到公开站，并提供 `/avatars/` 的默认图。只启动公开站会漏掉默认图。脚本分别核对精简、长名字、无照片和丰富版本，检查首个响应、预览图和本人撤回后的再次访问。不调用外部平台。
+
+### 只在进程内检查正式分享页
+
+不需要启动正式站点也可以验证公开站的构建产物。在前面的 `SITE_ORIGIN` 和 `API_ORIGIN` 都仍为本机测试地址、公开站构建完成后，在独立的测试终端执行。
+
+```powershell
+$env:NODE_ENV = "production"
+node apps/site/test/share-pages.mjs --in-memory
+```
+
+该模式只启动本机样例接口。用 Next 的[内存请求](../../../site/test/release-transport.mjs)生成公开页，静态资源从构建目录读取，默认图片来自应用的资源目录。Playwright 仍在两个宽度执行相同的检查。两宽都要明确输出“首次响应、公开阅读、图片授权、发布更新、关闭后重读通过”。此方法不测两站之间的实际转发。要检查转发，按前面的统一入口另外跑一次，不加 `--in-memory`。
