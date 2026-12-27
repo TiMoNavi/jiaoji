@@ -9,6 +9,7 @@ import { JoinButton } from "./join-button";
 import { RosterClaim } from "./roster-claim";
 import type { ReactNode } from "react";
 import { Album } from "./album";
+import { memberAccess } from "./member/access";
 import { EventTabs } from "./event-tabs";
 import { PeopleProvider, PeopleSection } from "./people-orb";
 import { Plaza } from "./plaza";
@@ -207,7 +208,7 @@ export function About({ event }: EventSummary) {
 function eventPanels({ event, activityPanel }: EventHomeProps, inside: boolean) {
   const { viewer, code } = event;
   const eventId = inside ? viewer?.event_id : null;
-  const moderator = viewer?.role === "organizer" || viewer?.duties.includes("admin") === true;
+  const { manager: moderator } = memberAccess(viewer);
   return {
     plaza: eventId ? (
       <Plaza
@@ -240,7 +241,7 @@ export function EventHome(props: EventHomeProps) {
   const { event, url, ended, embedded = false } = props;
   const Page = embedded ? "div" : "main";
   const viewer = event.viewer;
-  const manager = viewer?.role === "organizer";
+  const { manager } = memberAccess(viewer);
   const inside =
     !!viewer?.event_id && (viewer.state === "active" || (manager && viewer.state === null));
   const audience = !inside ? "public" : manager ? "organizer" : "members";

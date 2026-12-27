@@ -132,6 +132,7 @@ test("手动提前回顾时显示仍能处理的请求，收件箱失败不能�
   const home = await read(sources);
   expect(pending).toHaveBeenCalledWith(memberRequest);
   expect(home.recommend).toMatchObject({ state: "history", action: "history" });
+  expect(home.main.steps[2]).toMatchObject({ target: "connections", progress: "suggested" });
   expect(home.main.button.label).toBe("处理 2 个请求");
   sources.contacts.pending = async () => {
     throw new Error("不可用");
@@ -154,6 +155,22 @@ test("自然结束后不再查询待处理数，不复用提前回顾时显示�
   expect(past.main.button).toEqual({ label: "看收件箱", target: "inbox" });
   expect(past.recommend).toMatchObject({ state: "history", action: "history" });
   expect(past.issues).not.toContain("contacts");
+});
+
+test("主办方不能通过小步骤或主按钮查看本人报名、填写活动意见，兼任管理员则可用", async () => {
+  const { event, member, sources, activity } = scene("academy");
+  member.role = "organizer";
+  const before = await read(sources);
+  expect(before.main.steps.some((step) => step.target === "registration")).toBe(false);
+  event.current_phase = "after";
+  event.ended = activity.ended = true;
+  event.as_of = activity.as_of = event.info.ends_at!;
+  const { main } = await read(sources);
+  expect([main.button, ...main.steps].map((step) => step.target)).not.toContain("registration");
+  expect([main.button, ...main.steps].map((step) => step.target)).not.toContain("feedback");
+  member.role = "member";
+  member.duties = ["admin"];
+  expect((await read(sources)).main.button.target).toBe("feedback");
 });
 
 test("旧晚宴仍用原键，不生成第五段，时区和手动倒计时均取活动服务", async () => {

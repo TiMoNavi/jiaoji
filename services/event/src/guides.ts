@@ -67,7 +67,7 @@ const guides: Partial<Record<`${TemplateId}/${string}`, PhaseGuide>> = {
     "留住这次认识的人",
     ["回看作品", "board"],
     ["回应想认识你的人", "inbox"],
-    ["说说哪些交流对你有用", "feedback"],
+    ["在已连接记录里填写见面反馈", "connections"],
     ["处理请求", "inbox"],
     "plaza",
   ),
@@ -193,7 +193,7 @@ const guides: Partial<Record<`${TemplateId}/${string}`, PhaseGuide>> = {
     "带走公开的案例资料",
     ["回看演讲", "schedule"],
     ["打开公开的案例汇总", "plaza"],
-    ["说说交流是否有用", "feedback"],
+    ["在已连接记录里填写见面反馈", "connections"],
     ["查看案例", "plaza"],
     "plaza",
   ),
@@ -235,7 +235,7 @@ const guides: Partial<Record<`${TemplateId}/${string}`, PhaseGuide>> = {
     "去相册回看大家的精彩瞬间",
     ["查看抽奖结果", "lottery"],
     ["浏览活动相册", "album"],
-    ["给喜欢的照片点赞", "album"],
+    ["打开喜欢的照片，给原帖点赞", "album"],
     ["打开相册", "album"],
     "plaza",
   ),
@@ -289,10 +289,25 @@ export function phaseGuide(templateId: TemplateId, phaseId: string): PhaseGuide 
   return structuredClone(source);
 }
 
-// 旧活动把“去签到”和指向广场的破冰步骤存进了档案。只更新本段入口，保留其他时段和主办方的文案。
+// 默认指引也会存进活动档案，只替换仍匹配旧文案和目标的步骤。
+function reviewGuide(template: TemplateId, phase: EventPhase): EventPhase {
+  if (!phase.guide) return phase;
+  const [first, second, third] = phase.guide.steps;
+  const old =
+    (template === "hackathon" &&
+      third.target === "feedback" &&
+      third.label === "说说哪些交流对你有用") ||
+    (template === "forum" && third.target === "feedback" && third.label === "说说交流是否有用") ||
+    (template === "casual" && third.target === "album" && third.label === "给喜欢的照片点赞");
+  if (!old) return phase;
+  const latest = phaseGuide(template, phase.id).steps[2];
+  return { ...phase, guide: { ...phase.guide, steps: [first, second, latest] } };
+}
+
 export function currentGuides(template: TemplateId, phases: EventPhase[]) {
-  if (template !== "casual") return phases;
   return phases.map((phase) => {
+    if (phase.id === "after") return reviewGuide(template, phase);
+    if (template !== "casual") return phase;
     if (phase.id !== "icebreak" || phase.guide?.button.target === "icebreaker") return phase;
     const guide = phaseGuide(template, phase.id);
     const saved = phase.guide;

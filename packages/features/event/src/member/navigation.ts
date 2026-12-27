@@ -1,6 +1,7 @@
 import type { MemberHome } from "@jiaoji/schema";
 import { useEffect, useState } from "react";
 import type { HomeDestination } from "./types";
+import { earlyReview } from "./access";
 
 const panels = {
   news: "全部通知",
@@ -49,6 +50,8 @@ export function external(home: MemberHome, target: HomeDestination, grantId?: st
   if (target === "profile")
     return home.profile.action === "page" ? `/me?event=${id}` : `/chat?event=${id}`;
   const messages = `/inbox?event_id=${id}`;
+  if (target === "connections" || (target === "recommend" && earlyReview(home)))
+    return messages + "&tab=contacts";
   if (target === "inbox")
     return grantId ? messages + "&grant_id=" + encodeURIComponent(grantId) : messages;
   if (target !== "recommend") return null;

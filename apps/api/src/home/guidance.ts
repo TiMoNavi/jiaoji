@@ -28,10 +28,15 @@ function basic(data: HomeData) {
     : alternative("查看活动信息", "info");
 }
 
+function participantOnly(data: HomeData, target: Target) {
+  return data.member.role !== "member" && (target === "registration" || target === "feedback");
+}
+
 function guideFor(data: HomeData, slots: MemberHomeSlot[]) {
   const guide = data.phase?.guide;
   if (!guide) return basic(data);
   const target = guide.button.target;
+  if (participantOnly(data, target)) return basic(data);
   if (target === "icebreaker") return guide;
   if (slots.every((slot) => slot.status === "closed")) return basic(data);
   const closed = (kind: MemberHomeSlot["kind"]) =>
@@ -163,6 +168,7 @@ function stepProgress(
   index: number,
 ): Step["progress"] {
   const target = guide.steps[index]!.target;
+  if (participantOnly(data, target)) return "closed";
   const slot = slots.find((item) => item.kind === target);
   if (slot?.status === "closed" || slot?.status === "unavailable") return slot.status;
   if (target === "album" && !plazaAccess(data).album) return "closed";

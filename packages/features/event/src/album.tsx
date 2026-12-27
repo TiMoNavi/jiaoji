@@ -4,6 +4,7 @@ import type { EventPhotos } from "@jiaoji/schema";
 import { useEffect, useState } from "react";
 import { errorText } from "@jiaoji/api-client";
 import { Lightbox } from "./lightbox";
+import { PhotoPost } from "./photo-post";
 import { imageUrl, plazaRequest } from "./plaza-api";
 import { usePlazaRefresh } from "./plaza-refresh";
 import "./plaza-surface.css";
@@ -88,9 +89,10 @@ function AlbumDay({
   );
 }
 
-function EmptyAlbum() {
+function EmptyAlbum({ notice }: { notice: string }) {
   return (
     <div className="pz-empty">
+      {notice && <p role="status">{notice}</p>}
       <span className="pz-empty-art" data-album aria-hidden="true" />
       <h3>相册还是空的</h3>
       <p>广场帖子里的图片会自动出现在这里。</p>
@@ -98,8 +100,7 @@ function EmptyAlbum() {
   );
 }
 
-function AlbumContent({ eventId }: { eventId: string }) {
-  const { photos, error, index, setIndex, refresh } = useAlbum(eventId);
+function AlbumStatus({ error, refresh }: Pick<ReturnType<typeof useAlbum>, "error" | "refresh">) {
   if (error)
     return (
       <p className="pz-note" role="alert">
@@ -109,16 +110,27 @@ function AlbumContent({ eventId }: { eventId: string }) {
         </button>
       </p>
     );
-  if (!photos)
-    return (
-      <p className="pz-note" role="status">
-        正在打开相册…
-      </p>
-    );
-  if (!photos.length) return <EmptyAlbum />;
+  return (
+    <p className="pz-note" role="status">
+      正在打开相册…
+    </p>
+  );
+}
+
+function AlbumContent({ eventId }: { eventId: string }) {
+  const { photos, error, index, setIndex, refresh } = useAlbum(eventId);
+  const [notice, setNotice] = useState("");
+  if (!photos || error) return <AlbumStatus error={error} refresh={refresh} />;
+  if (!photos.length) return <EmptyAlbum notice={notice} />;
   const urls = photos.map((photo) => imageUrl(eventId, photo.id));
+  const current = index === null ? undefined : photos[index];
+  function removed() {
+    setNotice("这张照片的原帖已不可见，相册已刷新。");
+    refresh();
+  }
   return (
     <div className="pz-album-page">
+      {notice && <p role="status">{notice}</p>}
       <div className="pz-context">
         <span>共 {photos.length} 张 · 来自本场广场，仅本场可见</span>
         <button type="button" className="pz-link" onClick={refresh}>
@@ -133,7 +145,11 @@ function AlbumContent({ eventId }: { eventId: string }) {
         index={index ?? 0}
         onIndex={setIndex}
         onClose={() => setIndex(null)}
-      />
+      >
+        {current && (
+          <PhotoPost key={current.id} eventId={eventId} photo={current} onRemove={removed} />
+        )}
+      </Lightbox>
     </div>
   );
 }

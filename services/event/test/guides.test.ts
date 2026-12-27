@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { phaseGuide } from "../src/guides";
+import { currentGuides, phaseGuide } from "../src/guides";
 import { guideExamples } from "./guides-examples";
 import { expectedSlots, slotOrder } from "./guides-slots";
 
@@ -62,4 +62,21 @@ it("旧会议晚宴、自定义键与未知模板不能默认为新模板的第�
   }
   // @ts-expect-error 运行时仍要拒绝不受支持的模板。
   expect(() => phaseGuide("unknown", "pre")).toThrow();
+});
+
+it.each([
+  ["hackathon", "说说哪些交流对你有用", "feedback"],
+  ["forum", "说说交流是否有用", "feedback"],
+  ["casual", "给喜欢的照片点赞", "album"],
+] as const)("旧 %s 只校正回顾的默认末步，不改档案和主办方文案", (template, label, target) => {
+  const guide = phaseGuide(template, "after");
+  guide.headline = "本场自定的回顾";
+  guide.steps[2] = { label, target };
+  const phase = { id: "after", label: "回顾", goal: "", guide };
+  const [updated] = currentGuides(template, [phase]);
+  expect(updated?.guide?.steps[2]).toEqual(phaseGuide(template, "after").steps[2]);
+  expect(updated?.guide?.headline).toBe("本场自定的回顾");
+  expect(guide.steps[2]).toEqual({ label, target });
+  guide.steps[2].label = "本场另有安排";
+  expect(currentGuides(template, [phase])[0]).toBe(phase);
 });
