@@ -3,10 +3,13 @@
 /** 参与者认领名单上的自己：核验 → 看一眼带出的资料 → 本人确认。 */
 import type { PublicEvent, RosterClaimResult, RosterMethod, RosterPrefill } from "@jiaoji/schema";
 import { useRef, useState } from "react";
-import { api, errorText } from "@jiaoji/api-client";
+import { api, ApiFailure, errorText } from "@jiaoji/api-client";
 import { METHOD_NAMES } from "./roster-data";
 import { clearRosterLink, refreshInvitation, startFromInvite } from "./invite-route";
 import { useRosterLookup } from "./roster-lookup";
+
+import { EnrollmentStep } from "./enrollment/apply";
+import { RosterPrefillForm } from "./roster-prefill";
 
 function useClaimRequest() {
   const [busy, setBusy] = useState(false);
@@ -23,7 +26,7 @@ function useClaimRequest() {
       setBusy(false);
     }
   }
-  return { busy, error, run, clearError: () => setError("") };
+  return { busy, setBusy, error, run, clearError: () => setError("") };
 }
 
 function useClaimForm(event: PublicEvent) {
@@ -34,6 +37,7 @@ function useClaimForm(event: PublicEvent) {
   const [result, setResult] = useState<RosterClaimResult | null>(null);
   const [prefill, setPrefill] = useState<RosterPrefill | null>(null);
   const [saved, setSaved] = useState(false);
+  const [needsForm, setNeedsForm] = useState(false);
   const request = useClaimRequest();
   return {
     dialog,
@@ -49,30 +53,43 @@ function useClaimForm(event: PublicEvent) {
     saved,
     setSaved,
     ...request,
+    needsForm,
+    setNeedsForm,
   };
 }
 
 type ClaimForm = ReturnType<typeof useClaimForm>;
 
-function claimEntry(event: PublicEvent, form: ClaimForm) {
-  const { method, run, studentId, secret, token, setResult, setPrefill } = form;
+async function verify(event: PublicEvent, form: ClaimForm) {
+  const { method, studentId, secret, token } = form;
   const needsStudent = method === "student" || method === "student_code";
-  return run(async () => {
-    const found = await api<RosterClaimResult>(
-      "/roster/claim",
-      "POST",
-      {
-        invite_code: event.code,
-        method,
-        ...(needsStudent ? { student_id: studentId.trim() } : {}),
-        ...(method === "student_code" ? { secret: secret.trim() } : {}),
-        ...(method === "link" ? { secret: token } : {}),
-      },
-      AbortSignal.timeout(15000),
-    );
-    setResult(found);
-    setPrefill(found.state === "claimed" ? found.prefill : null);
-    if (found.state === "claimed") clearRosterLink(event.code);
+  const found = await api<RosterClaimResult>(
+    "/roster/claim",
+    "POST",
+    {
+      invite_code: event.code,
+      method,
+      ...(needsStudent ? { student_id: studentId.trim() } : {}),
+      ...(method === "student_code" ? { secret: secret.trim() } : {}),
+      ...(method === "link" ? { secret: token } : {}),
+    },
+    AbortSignal.timeout(15000),
+  );
+  form.setNeedsForm(false);
+  form.setResult(found);
+  form.setPrefill(found.state === "claimed" ? found.prefill : null);
+  if (found.state === "claimed") clearRosterLink(event.code);
+}
+
+function claimEntry(event: PublicEvent, form: ClaimForm) {
+  return form.run(async () => {
+    try {
+      await verify(event, form);
+    } catch (failure) {
+      if (!(failure instanceof ApiFailure && failure.registrationRequired)) throw failure;
+      form.setResult(null);
+      form.setNeedsForm(true);
+    }
   });
 }
 
@@ -112,6 +129,9 @@ function MethodFields({ form }: { form: ClaimForm }) {
         <input
           required
           placeholder="学号"
+          aria-label="学号"
+          autoComplete="off"
+          maxLength={40}
           disabled={form.busy}
           value={studentId}
           onChange={(e) => setStudentId(e.target.value)}
@@ -121,6 +141,9 @@ function MethodFields({ form }: { form: ClaimForm }) {
         <input
           required
           placeholder="核验码"
+          aria-label="核验码"
+          autoComplete="off"
+          maxLength={80}
           disabled={form.busy}
           value={secret}
           onChange={(e) => setSecret(e.target.value)}
@@ -150,7 +173,7 @@ function renderVerification(event: PublicEvent, form: ClaimForm) {
     >
       <p>
         {form.admits
-          ? "名单核验通过后直接入场。"
+          ? "名单核验通过后，答完本场必答题即可直接入场。"
           : "名单只用于填资料，不会自动报名或授予活动职责。"}
       </p>
       {form.method === "student" && <p>只填学号时，须由主办方人工核对。</p>}
@@ -173,58 +196,26 @@ function claimStatus(event: PublicEvent, admitted: boolean) {
   if (event.viewer?.state === "pending") return "已核对。你的申请仍在等待审批。";
   if (event.join_policy === "roster") return "已核对，尚未入场。请联系主办方确认资格。";
   const available = !event.full && event.registration === "open";
-  return (
-    "已核对，还没报名。" + (available ? "关闭后请点“立即报名”。" : "报名暂未开放，请联系主办方。")
-  );
+  return "已核对，还没报名。" + (available ? "请继续报名。" : "报名暂未开放，请联系主办方。");
 }
 
-function renderPrefill(form: ClaimForm, prefill: RosterPrefill, status: string) {
-  const { run, result, setSaved, busy, setPrefill } = form;
-  const confirm = (value: RosterPrefill) =>
-    run(async () => {
-      await api(
-        `/events/${result!.event_id}/roster/mine`,
-        "PUT",
-        value,
-        AbortSignal.timeout(15000),
-      );
-      setSaved(true);
-    });
-
-  const text = (label: string, key: "name" | "role" | "material", value: RosterPrefill) => (
-    <label>
-      {label}
-      <input value={value[key]} onChange={(e) => setPrefill({ ...value, [key]: e.target.value })} />
-    </label>
-  );
-  return (
-    <form
-      className="act-add act-stack"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void confirm(prefill);
-      }}
-    >
-      <p>{status}请核对名单里的资料，确认后只补空白项，不会自动公开。</p>
-      {text("姓名", "name", prefill)}
-      {text("身份", "role", prefill)}
-      {text("简介", "material", prefill)}
-      <button type="submit" className="ev-primary" disabled={busy}>
-        保存为草稿
-      </button>
-    </form>
-  );
-}
-
-function AwaitingReview({ form }: { form: ClaimForm }) {
+function AwaitingReview({ event, form }: ClaimProps) {
   return (
     <>
       <p>
         申请已提交，等待主办方核对。
         {form.admits
-          ? "通过后请刷新查看入场状态。"
+          ? "通过后查看进度，如有必答题，请先补齐。"
           : "通过后请再打开这里确认资料，入场仍需另外报名。"}
       </p>
+      <button
+        type="button"
+        className="ev-primary"
+        disabled={form.busy}
+        onClick={() => void claimEntry(event, form)}
+      >
+        查看进度
+      </button>
       {form.result?.reference && (
         <p>
           核对号 <b>{form.result.reference}</b>。仅供本人与主办方当面核对，不能当作入场凭据。
@@ -234,13 +225,29 @@ function AwaitingReview({ form }: { form: ClaimForm }) {
   );
 }
 
+function RequiredQuestions({ event, form }: ClaimProps) {
+  return (
+    <>
+      <p>身份已核验。请先完成报名题，再确认入场。</p>
+      <EnrollmentStep
+        code={event.code}
+        eventId={form.eventId}
+        label="确认入场"
+        busy={form.busy}
+        setBusy={form.setBusy}
+        onContinue={() => verify(event, form)}
+      />
+    </>
+  );
+}
 function ClaimSteps({ event, form }: { event: PublicEvent; form: ClaimForm }) {
   const { result, prefill, saved } = form;
+  if (form.needsForm) return <RequiredQuestions event={event} form={form} />;
   if (
     result?.state === "awaiting" ||
     (form.method === "student" && result?.state === "not_found")
   ) {
-    return <AwaitingReview form={form} />;
+    return <AwaitingReview event={event} form={form} />;
   }
   if (!result || result.state === "not_found") return renderVerification(event, form);
   const status = claimStatus(event, result.admitted);
@@ -251,22 +258,75 @@ function ClaimSteps({ event, form }: { event: PublicEvent; form: ClaimForm }) {
         {saved && "资料草稿已保存，只补空白项，不会自动公开。"}
       </p>
     );
-  return renderPrefill(form, prefill, status);
+  return (
+    <RosterPrefillForm
+      status={status}
+      prefill={prefill}
+      change={form.setPrefill}
+      busy={form.busy}
+      eventId={result.event_id}
+      run={form.run}
+      saved={() => form.setSaved(true)}
+    />
+  );
 }
 
 type ClaimProps = { event: PublicEvent; form: ClaimForm };
+function canContinue(event: PublicEvent, result: RosterClaimResult | null) {
+  return (
+    result?.state === "claimed" &&
+    !result.admitted &&
+    event.join_policy !== "roster" &&
+    event.viewer?.state !== "pending" &&
+    event.viewer?.state !== "active" &&
+    !event.full &&
+    event.registration === "open"
+  );
+}
+
+function CloseClaim({ event, form }: ClaimProps) {
+  const { result, dialog, busy } = form;
+  return (
+    <div className="ev-dialog-row">
+      <button
+        type="button"
+        className="ev-ghost"
+        disabled={busy}
+        onClick={() => dialog.current?.close()}
+      >
+        关闭
+      </button>
+      {result?.admitted && (
+        <button
+          type="button"
+          className="ev-primary"
+          disabled={busy}
+          onClick={() => dialog.current?.close()}
+        >
+          进入活动
+        </button>
+      )}
+      {!busy && canContinue(event, result) && (
+        <a className="ev-primary" href={"/e/" + encodeURIComponent(event.code) + "?join=1"}>
+          继续报名
+        </a>
+      )}
+    </div>
+  );
+}
 function ClaimDialog({ event, form }: ClaimProps) {
   const { dialog, error, busy, result } = form;
   return (
     <dialog
       ref={dialog}
-      className="ev-dialog"
+      className="ev-dialog en-dialog"
       aria-labelledby="roster-title"
       onCancel={(e) => {
         if (busy) e.preventDefault();
       }}
       onClose={() => {
         if (result?.admitted) refreshInvitation(event.code);
+        form.setNeedsForm(false);
         if (result && result.state !== "claimed") form.setResult(null);
       }}
     >
@@ -277,16 +337,7 @@ function ClaimDialog({ event, form }: ClaimProps) {
           {error}
         </p>
       )}
-      <div className="ev-dialog-row">
-        <button
-          type="button"
-          className="ev-ghost"
-          disabled={busy}
-          onClick={() => dialog.current?.close()}
-        >
-          关闭
-        </button>
-      </div>
+      <CloseClaim event={event} form={form} />
     </dialog>
   );
 }

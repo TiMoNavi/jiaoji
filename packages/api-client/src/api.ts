@@ -6,9 +6,20 @@ export class ApiFailure extends Error {
   constructor(
     readonly code: ApiErrorCode | "network",
     message: string,
+    readonly registrationRequired = false,
   ) {
     super(message);
   }
+}
+
+function requestBody(body: unknown, inviteCode?: string): RequestInit {
+  const headers = inviteCode ? { "X-Invite-Code": inviteCode } : undefined;
+  if (body === undefined) return headers ? { headers } : {};
+  if (body instanceof Blob) return { body, ...(headers ? { headers } : {}) };
+  return {
+    headers: { ...headers, "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  };
 }
 
 export async function api<T>(
@@ -16,6 +27,7 @@ export async function api<T>(
   method = "GET",
   body?: unknown,
   signal?: AbortSignal,
+  inviteCode?: string,
 ): Promise<T> {
   let response: Response;
   try {
@@ -23,11 +35,7 @@ export async function api<T>(
       method,
       signal,
       cache: "no-store",
-      ...(body === undefined
-        ? {}
-        : body instanceof Blob
-          ? { body }
-          : { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
+      ...requestBody(body, inviteCode),
     });
   } catch {
     if (signal?.aborted) throw new ApiFailure("network", "请求超时，请稍后重试");
@@ -39,6 +47,7 @@ export async function api<T>(
     throw new ApiFailure(
       data?.error?.code ?? "internal",
       data?.error?.message ?? "服务暂时不可用，请稍后再试",
+      data?.error?.details?.registration_required === true,
     );
   }
   return data as T;

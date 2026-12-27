@@ -3,7 +3,7 @@ import type { PublicEvent, RosterMethod, RosterOverview } from "@jiaoji/schema";
 import { api, errorText } from "@jiaoji/api-client";
 import { rememberRosterLink } from "./invite-route";
 
-type Lookup = Pick<RosterOverview, "admits" | "methods">;
+type Lookup = Pick<RosterOverview, "admits" | "methods"> & { event_id: string };
 function usable(found: Lookup, token: string) {
   const methods = found.methods.filter((item) => item !== "link" || token);
   const method = token && methods.includes("link") ? "link" : (methods[0] ?? "phone");
@@ -68,6 +68,7 @@ export function useRosterLookup(event: PublicEvent, dialog: RefObject<HTMLDialog
     method: selected ?? lookup?.method ?? "phone",
     setMethod,
     admits: lookup?.admits,
+    eventId: lookup?.event_id,
     personalLinkOnly: lookup?.personalLinkOnly,
     loaded: !!lookup,
   };

@@ -95,6 +95,8 @@ function management(fixture, req, body) {
     case "POST " + base + "/publish":
       Object.assign(fixture.event, { status: "published", code: invite.code });
       return fixture.event;
+    case "GET " + roster + "/form":
+      return { form: null };
     case "GET " + roster:
       return fixture.overview;
     case "POST " + roster + "/preview":
@@ -111,6 +113,8 @@ function management(fixture, req, body) {
 function participation(fixture, req) {
   const { methods, admits } = fixture.overview;
   switch (req) {
+    case "GET " + roster + "/form/mine":
+      return { enabled: false, complete: true };
     case "GET /roster/lookup":
       return { event_id: eventId, title: invite.info.title, methods, admits };
     case "POST /roster/claim": {
