@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ApiFailure } from "@jiaoji/api-client";
+import type { MemberHome } from "@jiaoji/schema";
+import { api, ApiFailure } from "@jiaoji/api-client";
 import { conversationDetail } from "./conversation-detail";
 import { eventPhase } from "@jiaoji/web-kit/lib/session";
 import {
@@ -50,6 +51,15 @@ function watch(load: () => void, hide: () => void) {
   };
 }
 
+async function explicitHome(scope: AssistantScope, controller: AbortController) {
+  const home = await api<
+    MemberHome & { assistants?: { people: boolean; activity: boolean } | null }
+  >(`/events/${scope.eventId}/home`, "GET", undefined, timed(controller));
+  if (home?.event_id !== scope.eventId || (!home.ended && !home.assistants?.[scope.purpose]))
+    throw new ApiFailure("forbidden", "这个入口在本场暂时不可用，请查看活动主页");
+  return home;
+}
+
 async function open(
   purpose: Purpose,
   controller: AbortController,
@@ -58,8 +68,9 @@ async function open(
   const check = await inspectAssistant(purpose, timed(controller), expected);
   if (check.state !== "ready") return check;
   try {
+    const home = expected ? await explicitHome(check.scope, controller) : undefined;
     const thread = await restore(check.scope, timed(controller));
-    return { ...check, thread };
+    return { ...check, thread, home };
   } catch {
     return { state: "unavailable", scope: check.scope };
   }
@@ -114,7 +125,7 @@ function useReview({ page, active, load }: Workspace) {
       try {
         if (thread.entries.length) await verifyAccess(scope, thread.conversationId, signal);
         else {
-          const check = await inspectAssistant(scope.purpose, signal);
+          const check = await inspectAssistant(scope.purpose, signal, scope.eventId);
           if (
             check.state !== "ready" ||
             check.scope.eventId !== scope.eventId ||
