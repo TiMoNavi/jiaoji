@@ -11,7 +11,7 @@ import {
 } from "../lib/assistant-session";
 import { beginProfile, rememberProfileReturn, returnAfterPublish } from "../lib/assistant-return";
 import { sendTurn } from "@jiaoji/api-client";
-import { readReply } from "../lib/assistant-reply";
+import { readReply, startTurn } from "../lib/assistant-reply";
 
 vi.mock("@jiaoji/feature-discovery/directive-view", () => ({ isPeopleDirective: () => true }));
 vi.mock("@jiaoji/feature-profile/directives", () => ({ isProfileDirective: () => false }));
@@ -43,7 +43,11 @@ it("恢复时不重弹，发送后只有本轮最后一个详情能自动打开�
   const empty = { conversationId: id, entries: [], round: 0 };
   const old = await readReply("people", reply(2), empty, signal);
   expect(old.entries.every((item) => !("claimOpen" in item))).toBe(true);
+  const pending = startTurn(old, "查看");
   const fresh = await readReply("people", reply(2), old, signal, "查看");
+  expect(pending.entries.at(-1)).toMatchObject({ kind: "me", text: "查看" });
+  expect(fresh.entries.slice(0, pending.entries.length)).toEqual(pending.entries);
+  expect(new Set(fresh.entries.map((item) => item.id)).size).toBe(fresh.entries.length);
   const dialogs = fresh.entries.filter((item) => item.kind === "ui");
   expect(dialogs.map((item) => item.claimOpen?.())).toEqual([
     undefined,

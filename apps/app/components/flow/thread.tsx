@@ -84,10 +84,12 @@ type ThreadProps = {
   /** AI 正在回复 */
   busy?: boolean;
   readOnly?: boolean;
+  instant?: boolean;
+  followLatest?: boolean;
   onSend: (text: string, files: Attachment[], restoreText: () => void) => void;
 };
 
-function useChatScroll() {
+function useChatScroll(instant: boolean, followLatest: boolean) {
   const scroller = useRef<HTMLDivElement>(null);
   const column = useRef<HTMLDivElement>(null);
   const dock = useRef<HTMLDivElement>(null);
@@ -97,13 +99,13 @@ function useChatScroll() {
   useEffect(() => {
     const el = scroller.current;
     const col = column.current;
-    if (!el || !col) return;
+    if (!el || !col || !followLatest) return;
     const follow = new ResizeObserver(() =>
-      el.scrollTo({ top: el.scrollHeight, behavior: "smooth" }),
+      el.scrollTo({ top: el.scrollHeight, behavior: instant ? "instant" : "smooth" }),
     );
     follow.observe(col);
     return () => follow.disconnect();
-  }, []);
+  }, [instant, followLatest]);
 
   // 点一句开场白：填进输入框，让用户改完自己发。同一句只填一次。
   const fill = (phrase: string) => {
@@ -123,32 +125,46 @@ function useChatScroll() {
 
 type ChatScroll = ReturnType<typeof useChatScroll>;
 
-function messageList(items: Item[], { scroller, column }: ChatScroll) {
+function messageRow(item: Item, instant: boolean) {
+  const row = { className: "tp-msg", "data-from": item.from };
+  const body = (
+    <>
+      {item.from === "ai" && <Cloud className="tp-avatar" />}
+      <div className="tp-msg-body">{item.node}</div>
+    </>
+  );
+  if (instant)
+    return (
+      <div key={item.id} {...row}>
+        {body}
+      </div>
+    );
+  return (
+    <motion.div
+      key={item.id}
+      {...row}
+      initial={{ opacity: 0, y: 16, filter: "blur(8px)" }}
+      animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
+      exit={{
+        opacity: 0,
+        height: 0,
+        marginTop: -18,
+        overflow: "hidden",
+        transition: { duration: 0.4 },
+      }}
+      transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
+    >
+      {body}
+    </motion.div>
+  );
+}
+
+function messageList(items: Item[], { scroller, column }: ChatScroll, instant: boolean) {
+  const rows = items.map((item) => messageRow(item, instant));
   return (
     <div ref={scroller} className="tp-scroll">
       <div ref={column} className="tp-col" aria-live="polite">
-        <AnimatePresence initial={false}>
-          {items.map((item) => (
-            <motion.div
-              key={item.id}
-              className="tp-msg"
-              data-from={item.from}
-              initial={{ opacity: 0, y: 16, filter: "blur(8px)" }}
-              animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
-              exit={{
-                opacity: 0,
-                height: 0,
-                marginTop: -18,
-                overflow: "hidden",
-                transition: { duration: 0.4 },
-              }}
-              transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
-            >
-              {item.from === "ai" && <Cloud className="tp-avatar" />}
-              <div className="tp-msg-body">{item.node}</div>
-            </motion.div>
-          ))}
-        </AnimatePresence>
+        {instant ? rows : <AnimatePresence initial={false}>{rows}</AnimatePresence>}
       </div>
     </div>
   );
@@ -192,15 +208,17 @@ export function Thread({
   busy,
   onSend,
   readOnly,
+  instant = false,
+  followLatest = true,
 }: ThreadProps) {
-  const scroll = useChatScroll();
+  const scroll = useChatScroll(instant, followLatest);
   return (
     <section className="tp-chat" aria-label={title}>
       <header className="tp-chat-top">
         <h1>{title}</h1>
         {top}
       </header>
-      {messageList(items, scroll)}
+      {messageList(items, scroll, instant)}
       {!readOnly && composerDock({ phrases, extra, placeholder, busy, onSend }, scroll)}
     </section>
   );

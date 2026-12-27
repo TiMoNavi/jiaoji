@@ -2,9 +2,11 @@
 
 import { useState, useEffect, useEffectEvent, type ReactNode } from "react";
 import { Globe2 } from "lucide-react";
+import { useReducedMotion } from "motion/react";
 import { consumeFind, returnToCards } from "@jiaoji/feature-discovery/find-handoff";
 import { hideContacts } from "@jiaoji/web-kit/components/flow/store";
 import type { useAssistant } from "@/lib/assistant-thread";
+import { startTurn } from "@/lib/assistant-reply";
 import type { Venue } from "@/app/(product)/find/direction";
 import { AgentView, agentItems } from "./agent-view";
 import { Thread, type Item } from "./thread";
@@ -100,37 +102,43 @@ function FindTop({ page, assistant, other, scene }: SceneProps & Show) {
   );
 }
 
+const welcome: Item = {
+  id: -1,
+  from: "ai",
+  node: <p className="tp-say tp-say-plain">{openingLine(false)}</p>,
+};
+
+const searching: Item = {
+  id: -3,
+  from: "ai",
+  node: (
+    <p className="tp-say tp-say-plain" role="status">
+      正在从本场同意被推荐的人里找…
+    </p>
+  ),
+};
+
 function FindThread(props: SceneProps & Show) {
   const { page, assistant } = props;
   const { scope, thread, question } = page;
   const submit = (text: string) => assistant.send(hideContacts(text));
-  const entries = agentItems(thread.entries, undefined, {
+  const instant = useReducedMotion() === true;
+  const messages = question ? startTurn(thread, question).entries : thread.entries;
+  const entries = agentItems(messages, undefined, {
     load: assistant.loadPerson,
     say: submit,
     eventId: scope.eventId,
     allowIntroduce: true,
   });
-  const welcome: Item = {
-    id: -1,
-    from: "ai",
-    node: <p className="tp-say tp-say-plain">{openingLine(false)}</p>,
-  };
-  if (question) {
-    entries.push({ id: -2, from: "me", node: <p>{question}</p> });
-    entries.push({
-      id: -3,
-      from: "ai",
-      node: (
-        <p className="tp-say tp-say-plain" role="status">
-          正在从本场同意被推荐的人里找…
-        </p>
-      ),
-    });
-  }
+  if (question) entries.push(searching);
+  // 第一轮从招呼、原话和第一张简卡开始读，避免长回复把人选卷出屏幕。
+  const firstTurn = messages.filter((message) => message.kind === "me").length === 1;
   return (
     <AgentView thread={{ busy: !!question, round: thread.round, send: submit }}>
       <Thread
         title="帮我找人"
+        instant={instant}
+        followLatest={!firstTurn}
         top={<FindTop {...props} />}
         items={[welcome, ...entries]}
         placeholder="说说你想找谁，或想一起做什么"

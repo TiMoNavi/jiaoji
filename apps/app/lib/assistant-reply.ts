@@ -38,6 +38,15 @@ function streamBody(response: Response) {
   return response.body;
 }
 
+/** 等待和收到回复时共用同一条提问的编号，原气泡留在原位。 */
+export function startTurn(previous: Transcript, text?: string) {
+  const entries = previous.entries;
+  const counter = { current: entries.reduce((max, entry) => Math.max(max, entry.id), 0) };
+  if (!text) return { entries, counter };
+  const question: Entry = { kind: "me", id: ++counter.current, text };
+  return { entries: [...entries, question], counter };
+}
+
 // 先在独立缓冲区整理一轮。流中权限变化、复验失败或读到一半断开，都不能把前半段留在页面。
 export async function readReply(
   purpose: Purpose,
@@ -46,15 +55,14 @@ export async function readReply(
   signal: AbortSignal,
   text?: string,
 ) {
-  let entries = previous.entries;
+  const start = startTurn(previous, text);
+  let entries = start.entries;
   let completed = previous.round;
   let incomplete = false;
-  const counter = { current: entries.reduce((max, entry) => Math.max(max, entry.id), 0) };
   const patch = (change: (items: Entry[]) => Entry[]) => {
     entries = change(entries);
   };
-  if (text) entries = [...entries, { kind: "me", id: ++counter.current, text }];
-  const output = { counter, opts: { current: {} }, patch };
+  const output = { counter: start.counter, opts: { current: {} }, patch };
   await readEvents(streamBody(response), (type, data) => {
     signal.throwIfAborted();
     incomplete = type !== "message.done";

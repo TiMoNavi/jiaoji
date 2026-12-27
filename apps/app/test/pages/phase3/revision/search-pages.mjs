@@ -92,15 +92,59 @@ export async function hints(page, state, snap) {
   await back(page);
   await skipThree(page, state, snap);
   assert(state.skips.length >= 4);
-  await field(page).fill(state.data.chat.query);
-  await field(page).press("Enter");
-  await page.locator('.find-stage[data-mode="chat"]').waitFor();
-  await exact(page, state.data.chat.query).waitFor();
-  assert(!decodeURIComponent(page.url()).includes("定位漂移"));
-  await exact(page, state.data.chat.reply).waitFor();
+  await directQuestion(page, state.data.chat);
+  await readFromStart(page, state.data.chat.query);
   await snap("direct");
   if (page.viewportSize().width === 390) await dragBrief(page);
   assert(state.thread && state.cloud === 1);
+}
+
+async function directQuestion(page, chat) {
+  const release = Promise.withResolvers();
+  let sends = 0;
+  await page.route("**/turns", async (route) => {
+    sends++;
+    await release.promise;
+    await route.fallback();
+  });
+  const thread = page.locator('.find-stage[data-mode="chat"]');
+  const question = exact(thread, chat.query);
+  let pending;
+  try {
+    await field(page).fill(chat.query);
+    await field(page).press("Enter");
+    await exact(thread, "正在从本场同意被推荐的人里找…").waitFor();
+    pending = await question.elementHandle();
+    assert(!decodeURIComponent(page.url()).includes("定位漂移"));
+  } finally {
+    release.resolve();
+  }
+  await exact(thread, chat.reply).waitFor();
+  assert.equal(sends, 1);
+  assert.equal(await question.count(), 1);
+  assert(await question.evaluate((node, before) => node === before, pending));
+  await pending.dispose();
+  assert.equal(await thread.getByRole("status").filter({ hasText: "正在从本场" }).count(), 0);
+}
+
+async function readFromStart(page, query) {
+  const scroller = page.locator(".tp-scroll");
+  await pause(page, 1450);
+  assert.equal(await scroller.evaluate((node) => node.scrollTop), 0);
+  const welcome = scroller.locator(".tp-msg").first();
+  assert((await welcome.innerText()).includes("我帮你找人"));
+  for (const node of [
+    welcome,
+    exact(scroller, query),
+    scroller.locator(".pp-tile-avatar").first(),
+  ]) {
+    const inside = await node.evaluate((el) => {
+      const view = el.closest(".tp-scroll").getBoundingClientRect();
+      const box = el.getBoundingClientRect();
+      return box.top >= view.top && box.bottom <= view.bottom;
+    });
+    assert(inside);
+  }
 }
 
 async function dragBrief(page) {
@@ -164,7 +208,15 @@ async function slideBrief(page, snap) {
   await snap("brief");
   const hidden = await track.evaluate((node) => node.scrollWidth > node.clientWidth + 1);
   if (page.viewportSize().width === 390) assert(hidden);
-  if (!hidden) return;
+  if (!hidden) {
+    const firstCard = track.locator("article").first();
+    const next = track.locator(".pp-open-profile").nth(1);
+    await firstCard.locator("button").last().focus();
+    await page.keyboard.press("Tab");
+    assert(await next.evaluate((node) => node === document.activeElement));
+    await snap("second-brief");
+    return;
+  }
   await click(button(page, "下一位"));
   await page.waitForFunction(() => document.querySelector(".pp-track").scrollLeft > 20);
   await pause(page, 1650);
@@ -187,6 +239,7 @@ export async function conversation(page, state, snap) {
   await exact(thread, chat.reply).waitFor();
   await exact(thread, chat.choice.args.question).waitFor();
   assert(state.thread);
+  await readFromStart(page, chat.query);
   await show(page, exact(thread, chat.reply), 1550);
   await snap("search");
   const briefs = page.locator(".pp-track article");
