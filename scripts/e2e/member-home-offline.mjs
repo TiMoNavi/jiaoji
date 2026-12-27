@@ -48,7 +48,7 @@ async function mount(api, db, replies) {
   createFeedbackModule(feedback, authenticate, origin)(api);
   const { relayOutbox } = await load("@jiaoji/service-kit");
   const { wait, notifications } = await replay(api, db, authenticate, origin, sources, relayOutbox);
-  const assistants = { matchEnabled: async () => ({ enabled: false }) };
+  const assistants = { matchEnabled: async () => ({ enabled: false, activity: false }) };
   createMemberHome(authenticate, origin, { ...sources, notifications, assistants }).register(api);
   createReports(authenticate, origin, {
     ...sources,

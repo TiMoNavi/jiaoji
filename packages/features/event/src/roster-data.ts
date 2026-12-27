@@ -21,6 +21,7 @@ export interface Draft {
   filename: string;
   content: string;
   columns: string[];
+  sample?: string[][];
   total: number;
   mapping: RosterMapping;
 }
@@ -149,12 +150,12 @@ export function previewFile(
   return run(async () => {
     if (file.size > ROSTER_MAX_BYTES) throw new ApiFailure("validation_failed", "文件最多 5 MB");
     const upload = { filename: file.name, content: await toBase64(file) };
-    const preview = await api<{ columns: string[]; total: number; suggested: RosterMapping }>(
-      `${base}/preview`,
-      "POST",
-      upload,
-      AbortSignal.timeout(30000),
-    );
+    const preview = await api<{
+      columns: string[];
+      sample: string[][];
+      total: number;
+      suggested: RosterMapping;
+    }>(`${base}/preview`, "POST", upload, AbortSignal.timeout(30000));
     setIssues([]);
     setInformed(false);
     setDraft({ ...upload, ...preview, mapping: preview.suggested });

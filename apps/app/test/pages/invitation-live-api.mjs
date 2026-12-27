@@ -83,7 +83,7 @@ export async function prepare(host, policy) {
   const event = await post(host, path + "/publish");
   check(event.status === "published" && event.join_policy === policy, "发布后的入场规则有误");
   check(/^[2-9A-HJKMNP-Z]{6,8}$/.test(event.code), "未取得有效活动邀请码");
-  return { host, title, path, ticket, code: event.code, invitation: "/e/" + event.code };
+  return { host, title, path, id, ticket, code: event.code, invitation: "/e/" + event.code };
 }
 
 export function approve(event, id) {
@@ -106,5 +106,10 @@ export async function verifyStanding(page, event, id, state) {
   }
   const active = state === "active";
   await request(page, event.path + "/activities", "GET", active ? 200 : 404);
-  if (active) check((await identity(page)) === id, "入场后登录身份发生了变化");
+  const home = await request(page, event.path + "/home", "GET", active ? 200 : 404);
+  if (!active) return;
+  check(home.event_id === event.id && home.poster.title === event.title, "成员主页串场");
+  check(home.profile.state === "empty", "入场后不应自动创建画像");
+  check(home.recommend.state === "locked", "未发布画像不能使用推荐");
+  check((await identity(page)) === id, "入场后登录身份发生了变化");
 }

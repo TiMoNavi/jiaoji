@@ -40,7 +40,7 @@ test.each(["empty", "draft", "published"] as const)(
         expect(home.slots[1]?.activity?.actions).toEqual(["view"]);
       }
     }
-    expect(match).not.toHaveBeenCalled();
+    expect(match).toHaveBeenCalledTimes(3);
   },
 );
 

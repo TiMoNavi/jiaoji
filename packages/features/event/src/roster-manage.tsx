@@ -4,6 +4,7 @@
 import type { OwnedEvent, RosterField, RosterMethod, RosterOverview } from "@jiaoji/schema";
 import { api } from "@jiaoji/api-client";
 import { useState } from "react";
+import { duplicateRows, mappingProblem } from "./enrollment/roster-review";
 import { RosterApplications } from "./roster-applications";
 import { directNotice, prefillNotice } from "./enrollment-rules";
 import {
@@ -142,20 +143,44 @@ function RosterPurpose({ only, admits, busy, change }: PurposeProps) {
   );
 }
 
+function Checklist({ draft, problem }: { draft: Draft; problem: string }) {
+  const repeats = duplicateRows(draft);
+  return (
+    <>
+      <p className="act-hint">
+        已对应 {Object.keys(draft.mapping).length} 列。导入时将核对整份名单，重复项不导入。
+      </p>
+      {repeats.length > 0 && (
+        <p role="status" className="ev-error">
+          前 {draft.sample?.length} 行样例中，文件第 {repeats.join("、")}{" "}
+          行可能重复。请核对所选的姓名、单位或核验列。
+        </p>
+      )}
+      {problem && (
+        <p role="status" className="ev-error">
+          {problem}
+        </p>
+      )}
+    </>
+  );
+}
+
 function ImportForm({ roster, draft, only }: DraftProps & { only: boolean }) {
   const [direct, setDirect] = useState(roster.overview?.admits ?? true);
   const admits = only || direct;
   const { informed, setInformed, busy, methods, setDraft } = roster;
+  const problem = mappingProblem(draft.mapping, methods);
   return (
     <form
       className="act-add act-stack"
       onSubmit={(event) => {
         event.preventDefault();
-        void importDraft(roster, draft, admits);
+        if (!problem && informed && !busy) void importDraft(roster, draft, admits);
       }}
     >
       <ColumnMapping roster={roster} draft={draft} />
       <VerificationMethods roster={roster} />
+      <Checklist draft={draft} problem={problem} />
       <RosterPurpose only={only} admits={admits} busy={busy} change={setDirect} />
       <label>
         <input
@@ -165,7 +190,7 @@ function ImportForm({ roster, draft, only }: DraftProps & { only: boolean }) {
         />
         我已告知名单上的人，他们的信息会用于本次活动
       </label>
-      <button type="submit" className="ev-primary" disabled={busy || !informed || !methods.length}>
+      <button type="submit" className="ev-primary" disabled={busy || !informed || !!problem}>
         {busy ? "导入中…" : "导入"}
       </button>
       <button type="button" className="ap-link" onClick={() => setDraft(null)}>
@@ -183,6 +208,7 @@ function Credentials({ roster, code, overview }: CredentialsProps) {
   if (!code) return <p className="act-hint">发布后可生成核验码或个人链接。</p>;
   return (
     <div className="act-row">
+      <p className="act-hint">生成后请妥善保存。再次生成会使原有的同类凭据失效。</p>
       {overview.methods.includes("student_code") && (
         <button
           type="button"
@@ -302,7 +328,9 @@ export function RosterManager({ event, roster }: { event: OwnedEvent; roster: Ro
           </span>
         )}
       </header>
-      <p className="act-hint">上传 Excel 或 CSV，核对列名和用途后再导入。</p>
+      <p className="act-hint">
+        上传 Excel 或 CSV，最多 2,000 行、5 MB。请先核对列名、重复提示和名单用途。
+      </p>
       {overview && <RosterFile roster={roster} />}
       {!overview && roster.error && (
         <button type="button" className="ev-ghost" onClick={() => void roster.retry()}>

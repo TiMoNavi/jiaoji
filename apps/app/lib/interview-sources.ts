@@ -31,6 +31,10 @@ function labelFor(item: Item, fallback?: string) {
 
 export async function readSelection(attached: InterviewFile[]) {
   const page = await api<ProfileFirstStep>(path, "GET", undefined, AbortSignal.timeout(12_000));
+  return selectionOf(page, attached);
+}
+
+export function selectionOf(page: ProfileFirstStep, attached: InterviewFile[]) {
   const materials = readable(page);
   const previous = page.material_ids ?? [];
   const uploads = attached.filter(({ kind }) => kind !== "photo");

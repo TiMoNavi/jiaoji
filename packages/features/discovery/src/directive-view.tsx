@@ -23,12 +23,14 @@ export const isPeopleDirective = (d: { tool?: unknown }): d is PeopleDirective =
   PEOPLE_TOOLS.includes(d.tool as never);
 
 type PeopleProps = {
+  eventId?: string;
+  allowIntroduce?: boolean;
   directive: PeopleDirective;
   say: (text: string) => void;
-  load: (id: string) => Promise<PersonDetail>;
+  load: (id: string, recommendationId?: string) => Promise<PersonDetail>;
 };
 
-function usePeopleDialog({ directive, load }: PeopleProps) {
+function usePeopleDialog({ directive, load, eventId, allowIntroduce }: PeopleProps) {
   const [opened, setOpened] = useState<PersonBrief | undefined>(
     directive.tool === "ui.open_person" ? directive.args.person : undefined,
   );
@@ -40,13 +42,18 @@ function usePeopleDialog({ directive, load }: PeopleProps) {
       setDraft(undefined);
       setOpened(person);
     },
-    introduce(person) {
-      setDraft({ draft_id: person.id, note: person.opener ?? "" });
-      setOpened(person);
-    },
+    introduce:
+      allowIntroduce === false || !eventId
+        ? undefined
+        : (person, draft) => {
+            if (!person.recommendation_id) return;
+            setDraft(draft ?? { draft_id: person.id, note: "" });
+            setOpened(person);
+          },
   };
   const detail = opened && (
     <PersonDetailDialog
+      eventId={eventId}
       person={opened}
       {...(directive.tool === "ui.open_person" && directive.args.focus
         ? { focus: directive.args.focus }
@@ -83,7 +90,12 @@ export function PeopleDirectiveView(props: PeopleProps) {
     case "ui.open_person":
       return detail;
     case "ui.compare_people":
-      return <CompareTableView table={directive.args} />;
+      return (
+        <>
+          <CompareTableView table={directive.args} actions={actions} />
+          {detail}
+        </>
+      );
     case "ui.show_need":
       return <NeedCard need={directive.args} say={say} />;
     case "ui.show_shortlist":

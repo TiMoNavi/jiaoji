@@ -4,7 +4,8 @@
  * 当前登录用户和他的活动。产品页（进场、对话、找人、活动）共用。
  * 接口见 services/identity/src/auth（任务 11）和 services/event/src（任务 30），同源请求，登录态走 Cookie。
  */
-import { Uuid, type EventSummary, type MyEvents } from "@jiaoji/schema";
+import type { EventSummary, MyEvents } from "@jiaoji/schema";
+import { assistantEntry } from "./entry-path";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiFailure, loginUrl } from "@jiaoji/api-client";
 
@@ -126,21 +127,6 @@ function keepQuery(url: URL, keys: string[]) {
     if (value) query.set(key, value);
   }
   return query.size ? `${url.pathname}?${query}` : url.pathname;
-}
-
-function assistantEntry({ pathname, searchParams }: URL) {
-  const single = (key: string, value: string) =>
-    searchParams.getAll(key).length === 1 && searchParams.get(key) === value;
-  if (pathname === "/chat" && single("from", "find")) return "/chat?from=find";
-  if (pathname !== "/find") return;
-  const events = searchParams.getAll("event");
-  if (events.length) {
-    const [id] = events;
-    return events.length === 1 && id && Uuid.safeParse(id).success
-      ? "/find?event=" + id
-      : "/events";
-  }
-  if (single("mode", "activity")) return "/find?mode=activity";
 }
 
 function explicitPage(url: URL) {

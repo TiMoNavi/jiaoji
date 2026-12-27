@@ -5,9 +5,6 @@
   min-height: 100%;
 }
 .pp-head {
-  position: sticky;
-  top: 0;
-  z-index: 2;
   padding: 10px 14px 8px;
   background: rgba(255, 255, 255, 0.92);
   backdrop-filter: blur(12px);
@@ -66,8 +63,6 @@
   min-height: 0;
 }
 .pp-foot {
-  position: sticky;
-  bottom: 0;
   display: grid;
   gap: 6px;
   padding: 10px 14px;
@@ -275,4 +270,110 @@
 }
 .pp-share-modal::backdrop {
   background: transparent;
+}
+
+.pp-readers {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  padding: 8px 12px;
+  background: #fff;
+  border-bottom: 1px solid #eeeafa;
+}
+.pp-readers div {
+  display: flex;
+  padding: 3px;
+  background: #f4f2fb;
+  border-radius: 14px;
+}
+.pp-readers :is(button, select) {
+  min-height: 36px;
+  padding: 0 10px;
+  border-radius: 11px;
+  border: 1px solid transparent;
+  color: #605b75;
+  font-size: 14px;
+  font-weight: 600;
+}
+.pp-readers button[aria-pressed="true"] {
+  color: #4c30cd;
+  background: #fff;
+  box-shadow: 0 2px 6px #49359c14;
+}
+.pp-readers button:disabled {
+  color: #827e92;
+  cursor: default;
+}
+.pp-readers select {
+  border-color: #e1dbee;
+  background: #fff;
+}
+.pp-reader-state,
+.pp-body > .pp-error {
+  padding: 14px;
+  color: #5f5879;
+  font-size: 14px;
+  line-height: 1.6;
+}
+.pp-body > .pp-error button {
+  color: #4b2bcc;
+  font-weight: 600;
+  min-height: 40px;
+}
+.pp-panel .pp-confirm li {
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+}
+.pp-panel .pp-confirm button,
+.pp-panel .pp-pending summary {
+  padding: 8px 4px;
+  font-size: 14px;
+}
+.pp-source q {
+  display: block;
+  overflow-wrap: anywhere;
+  margin-top: 3px;
+}
+.pp-blank {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  padding: 24px 20px;
+  gap: 10px;
+  min-height: 260px;
+  background: #fff;
+  color: #272341;
+  overflow-wrap: anywhere;
+}
+.pp-blank img {
+  object-fit: contain;
+}
+.pp-blank p,
+.pp-intro {
+  max-width: 30em;
+  font-size: 14px;
+  color: #554c7e;
+  line-height: 1.6;
+}
+.pp-blank p {
+  text-align: center;
+}
+.pp-intro {
+  max-width: none;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: #f4f1ff;
+}
+.pp-meta {
+  overflow-wrap: anywhere;
+}
+@media (forced-colors: active) {
+  .pp-readers button[aria-pressed="true"] {
+    border-color: Highlight;
+  }
 }

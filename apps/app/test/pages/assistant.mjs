@@ -7,6 +7,8 @@ import { date, me } from "./fixtures.mjs";
 
 const candidate = {
   id: randomUUID(),
+  recommendation_id: randomUUID(),
+  reason: "对方写道「测试过纸桥承重」，你可以就这件事向对方请教。",
   name: "纸桥设计员",
   tagline: "折纸结构与承重实验",
   tags: ["纸样"],
@@ -15,6 +17,27 @@ const input = (page) => page.getByLabel("输入框", { exact: true }).first();
 const card = (page) => page.getByRole("article", { name: "第 1 位 " + candidate.name });
 const changed = (page) => page.evaluate(() => window.dispatchEvent(new Event("jiaoji-account")));
 const recheck = (page) => page.getByRole("button", { name: "重新核对", exact: true });
+
+function home(data) {
+  const event = data["/events"].joined[0];
+  const published = Boolean(data["/me"].profile_published_at);
+  const phase = { id: "making", label: "一起动手", goal: "找到能一起解决问题的人" };
+  const result = {
+    event_id: event.id,
+    as_of: date,
+    profile: { state: published ? "published" : "empty" },
+    recommend: { state: published ? "available" : "locked", via: "talk", goal: phase.goal },
+    assistants: { people: true, activity: true },
+    slots: [],
+    phases: [phase],
+    current_phase: phase.id,
+    phase_gap: false,
+    ended: false,
+    issues: [],
+  };
+  data[`/events/${event.id}/home`] = result;
+  return result;
+}
 
 function stream(module, denied) {
   const message = (event, data) => "event: " + event + "\ndata: " + JSON.stringify(data) + "\n\n";
@@ -92,6 +115,7 @@ async function concealed(page) {
 
 async function locked(test, state) {
   const { page } = test;
+  home(test.data);
   await seed(page);
   await page.goto(origin + "/find");
   await page.getByRole("link", { name: "去做画像" }).waitFor();
@@ -107,19 +131,101 @@ async function locked(test, state) {
   assert.deepEqual(state.turns, ["activity"]);
 }
 
+async function openCard({ page, data, calls }) {
+  const key = "/match/people/" + candidate.id;
+  const profile = structuredClone(data["/profiles/shiori/page"].profile);
+  profile.owner.displayName = candidate.name;
+  const event = data["/events"].joined[0].id;
+  data[key] = { brief: candidate, page: profile, facts: [] };
+  const item = card(page);
+  const drawer = page.getByRole("dialog", { name: candidate.name + "的画像" });
+  for (const hit of [item.locator(".pp-tile-avatar"), item.getByText(candidate.reason)]) {
+    await hit.click();
+    await drawer.locator(".profile-paper").waitFor();
+    const query = new URLSearchParams(calls.findLast((call) => call.key === key).query);
+    assert.equal(query.get("event_id"), event);
+    assert.equal(query.get("recommendation_id"), candidate.recommendation_id);
+    await drawer.getByRole("button", { name: "回到对话" }).click();
+    await item.waitFor();
+  }
+}
+
+async function introduce({ page, data, calls }) {
+  const key = "/contacts/requests";
+  const requests = () => calls.filter((call) => call.key === key);
+  const receipt = { id: randomUUID(), status: "pending", already_sent: false };
+  data[key] = receipt;
+  await card(page)
+    .getByRole("button", { name: /我想认识/ })
+    .click();
+  const sheet = page.getByRole("dialog", { name: "发送介绍请求" });
+  await sheet.getByRole("textbox").fill("想聊聊怎样测试承重。");
+  await sheet.getByRole("button", { name: "检查留言并继续" }).click();
+  assert.equal(requests().length, 0);
+  await sheet.getByRole("button", { name: "确认发送" }).click();
+  await sheet.getByRole("link", { name: "查看收件箱" }).waitFor();
+  assert.equal(requests().length, 1);
+  const body = JSON.parse(requests()[0].body);
+  assert.equal(body.target_id, candidate.id);
+  assert.equal(body.event_id, data["/events"].joined[0].id);
+  assert.equal(body.recommendation_id, candidate.recommendation_id);
+  assert(body.request_id);
+  await sheet.getByRole("button", { name: "回到对话" }).click();
+}
+
+async function checkStorage(page) {
+  const stored = await page.evaluate(() => Object.values(localStorage).join());
+  const privateText = [
+    "纸桥设计员",
+    "本轮候选介绍",
+    "旧记录中的人名",
+    "问一个问题",
+    "怎样测试承重",
+  ];
+  assert(!privateText.some((value) => stored.includes(value)));
+}
+
+async function limited({ page, data }, state) {
+  const info = home(data);
+  info.ended = true;
+  info.recommend.state = "history";
+  state.denied = true;
+  await changed(page);
+  const history = page.getByRole("link", { name: "查看推荐记录" });
+  await history.waitFor();
+  assert.equal(await history.getAttribute("href"), `/discover?event=${info.event_id}&via=history`);
+  await concealed(page);
+  assert.equal(await input(page).count(), 0);
+  state.denied = false;
+  await page.getByRole("link", { name: "回看活动问答" }).click();
+  await page.getByText("日程在东厅", { exact: true }).waitFor();
+  assert.equal(await input(page).count(), 0);
+  await concealed(page);
+  info.ended = false;
+  info.recommend.state = "available";
+  info.assistants.people = false;
+  await page.goto(origin + "/find");
+  await page.getByRole("status").filter({ hasText: "暂未开放对话找人" }).waitFor();
+  await concealed(page);
+  assert.equal(await input(page).count(), 0);
+  await page.getByRole("link", { name: "活动问答" }).waitFor();
+  info.assistants.people = true;
+  await changed(page);
+  await card(page).waitFor();
+}
+
 async function review(test, state) {
   const { data, page } = test;
   data["/me"] = { ...me, profile_published_at: date };
+  home(data);
   await page.goto(origin + "/find");
   await send(page);
   await card(page).waitFor();
   assert.deepEqual(state.turns, ["activity", "people"]);
-  const stored = await page.evaluate(() => Object.values(localStorage).join());
-  assert(
-    !["纸桥设计员", "本轮候选介绍", "旧记录中的人名", "问一个问题"].some((value) =>
-      stored.includes(value),
-    ),
-  );
+  await page.getByText("一起动手", { exact: true }).waitFor();
+  await openCard(test);
+  await introduce(test);
+  await checkStorage(page);
   await page.reload();
   await card(page).waitFor();
   assert.equal(state.streams, 1);
@@ -131,6 +237,7 @@ async function review(test, state) {
   state.denied = false;
   await recheck(page).click();
   await card(page).waitFor();
+  await limited(test, state);
   await page.route("**/api/match/people/**", (route) =>
     route.fulfill({ status: 404, json: { error: { code: "not_found" } } }),
   );
@@ -140,6 +247,7 @@ async function review(test, state) {
   await recheck(page).waitFor();
   await concealed(page);
   data["/me"] = { ...me };
+  home(data);
   await changed(page);
   await page.getByRole("link", { name: "去做画像" }).waitFor();
   await concealed(page);
@@ -149,6 +257,7 @@ async function review(test, state) {
 async function switched(test, state) {
   const { page, data } = test;
   data["/me"] = { ...me, profile_published_at: date };
+  home(data);
   await changed(page);
   await card(page).waitFor();
   const original = data["/events"];
@@ -156,6 +265,7 @@ async function switched(test, state) {
     ...original,
     joined: [{ ...original.joined[0], id: randomUUID(), title: "另一场纸桥活动" }],
   };
+  home(data);
   await changed(page);
   await card(page).waitFor({ state: "detached" });
   await input(page).waitFor();
@@ -189,13 +299,17 @@ async function exercise(browser, viewport) {
       await test.page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
     );
     await finish(test);
-    console.info(viewport.width, "未发布、普通问答、回看、失效、撤回、转场、换号及断流通过");
+    console.info(
+      viewport.width,
+      "未发布、普通问答、完整主页、确认介绍、回看、失效、撤回、转场、换号及断流通过",
+    );
   } finally {
     if (!test.page.isClosed()) await test.page.close();
   }
 }
 
 async function prepareProfile({ page, data }, switchEvent) {
+  home(data);
   await page.addInitScript((owner) => {
     const entries = ["地图", "设计", "折纸"].map((text, index) => ({
       text,
@@ -214,9 +328,11 @@ async function prepareProfile({ page, data }, switchEvent) {
   };
   await page.route("**/api/me/profile/publish", (route) => {
     data["/me"] = { ...me, profile_published_at: date };
+    home(data);
     if (switchEvent) {
       const current = data["/events"];
       data["/events"] = { ...current, joined: [{ ...current.joined[0], id: randomUUID() }] };
+      home(data);
     }
     return route.fulfill({
       json: {
@@ -240,7 +356,7 @@ async function handoff(browser, viewport, mode) {
     } else {
       await page.goto(origin + "/find");
       await page.getByRole("link", { name: "去做画像" }).click();
-      await page.waitForURL(origin + "/chat?from=find");
+      await page.waitForURL(origin + "/chat?from=find&event=" + original + "&via=talk");
     }
     await page
       .locator(".pp-quick-publish")

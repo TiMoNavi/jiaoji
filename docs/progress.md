@@ -11,6 +11,18 @@
 - 产品方上一轮答复原话（2026-12-26，经对话转达并在 Codex 提问中明确）：“停点 1 通过”。“不要任何年龄逻辑”。“AI测试用deepseek”。付费总上限为“总计最多 20 元人民币”。
 - 当前范围见 [KICKOFF](../KICKOFF.md) 第 7 节、[开发步骤](product/plan.md)和 [D96](design/10-decisions.md)。阶段 2 的付费检查已结束，估计最多 0.398662 元。新一轮仅用虚构资料，超出上述范围须另问。
 
+## 2026-12-27 · 从报名、队伍和找人对话回到原来一场 · `codex/p3-return`
+
+- 只带回可核对的活动编号和入口。发布画像后重新核验本人、当次入场和入口，已结束、退出、换账号或入口关闭时安全退回。打开会话名片只查原推荐和本场。
+- 本机单进程测试通过，登录回跳 53 项、助手历史 33 项、人物详情 31 项。网页及共享组件类型、ESLint 和架构检查通过。
+- 下一步接通发布页、邀请通知、现场问答及服务端多场核验，复查两种屏宽的完整流程。
+
+## 2026-12-27 · 建场到入场、通知、旧邀请链接 · `codex/p3-local-home`、`codex/p3-home-contract`、`codex/p3-home-docs`、`codex/p3-reports-shared`
+
+- `pnpm --filter @jiaoji/api dev:local` 用临时 PGlite 库、三个虚构账号实走 HTTP。未登录 401，访客和待审读不到主页，通过后按会场读取。连切五段，核对主页及通知版本、已读、公告失效和移出后撤权。通知接的是正式消费与投递方法。接口定向 `vitest` 116/116，未连外接队列。
+- Chrome 两宽对照旧邀请页和新成员入口 8/8，成员页脚本测试 6/6、数据结构 9 组。`node docs/product/check-home.mjs` 每宽对照 30 个阶段，逐点 110 个已开启入口，130 个未开启项均隐藏。线框与产品页分开验证。
+- 按 D98 复用工作区共享组件。`pnpm --filter @jiaoji/feature-activities install --frozen-lockfile --ignore-scripts --offline` 完成，锁文件仅增加本地组件库链接。下一步核对发布回跳和找人卡权限。
+
 ## 2026-12-27 · 手机首批截图已交，核对两端说明书和实际 PNG · `codex/p3-member-home`、`codex/p3-paper`、`codex/p3-export`
 
 - 在 [评审分支](https://github.com/TiMoNavi/jiaoji/blob/codex/review-phase-3/review/phase-3/README.md) 提交首批 52 张手机截图及下载图，核对远端 `2abe48e`。主分支未合并。本人和匿名读者按四种手填虚构资料核对，无模型画面。手机和电脑两端的林禾 1080×5943、知遥 1080×2382 下载件分别逐字节相同。

@@ -1,5 +1,7 @@
 import type { CompareTable, PersonDetail } from "@jiaoji/schema";
 
+import { Identity, Reason, type PeopleActions } from "./person-summary";
+
 const LEVEL_MARK = ["✗", "△", "○", "✓"] as const;
 const LEVEL_TEXT = ["没写到", "只沾边或自述", "写了内容", "具体、可核对"] as const;
 export const IMPORTANCE_TEXT = { must: "必须", important: "重要", nice: "加分" } as const;
@@ -28,19 +30,10 @@ function Coverage({ detail }: { detail: PersonDetail }) {
 
 export function Explanation({ detail }: { detail: PersonDetail }) {
   const { brief } = detail;
-  return brief.reason ||
-    brief.evidence ||
-    brief.note ||
-    brief.opener ||
-    brief.tags.length > 0 ||
-    detail.coverage?.length ? (
+  return (brief.reason && brief.recommendation_id) || detail.coverage?.length ? (
     <details className="pp-explanation">
       <summary>为什么推荐 {brief.name}</summary>
-      {brief.reason && <p>{brief.reason}</p>}
-      {brief.evidence && <p>{brief.evidence}</p>}
-      {brief.note && <p>{brief.note}</p>}
-      {brief.tags.length > 0 && <p>{brief.tags.join(" · ")}</p>}
-      {brief.opener && <p>可以这样开场「{brief.opener}」</p>}
+      <Reason person={brief} />
       <Coverage detail={detail} />
     </details>
   ) : null;
@@ -77,7 +70,13 @@ function TableRows({ table }: { table: CompareTable }) {
 }
 
 /** 并排对比：行是这次的判断标准，列是被比较的人；没评过的格子留空 */
-export function CompareTableView({ table }: { table: CompareTable }) {
+export function CompareTableView({
+  table,
+  actions,
+}: {
+  table: CompareTable;
+  actions: PeopleActions;
+}) {
   return (
     <section className="pp" aria-label="并排对比">
       <h2 className="pp-title">{table.focus ? `按「${table.focus}」对比` : "并排对比"}</h2>
@@ -90,7 +89,14 @@ export function CompareTableView({ table }: { table: CompareTable }) {
               </th>
               {table.people.map((person) => (
                 <th key={person.id} scope="col">
-                  {person.name}
+                  <button
+                    type="button"
+                    className="pp-compare-open"
+                    aria-label={`查看${person.name}的完整主页`}
+                    onClick={() => actions.open(person)}
+                  >
+                    <Identity name={person.name} profile={person.page} />
+                  </button>
                   {person.tagline && <span className="pp-cell-quote">{person.tagline}</span>}
                 </th>
               ))}

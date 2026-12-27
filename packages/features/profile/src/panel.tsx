@@ -3,11 +3,24 @@
 import { useState } from "react";
 import { ProfilePaper } from "@jiaoji/web-kit/profile/profile-paper";
 import "./profile.css";
-import { api, errorText } from "@jiaoji/api-client";
+import { errorText } from "@jiaoji/api-client";
+import { decideFact } from "./cards/fact-edit";
+import { FactSource } from "./cards/evidence";
+import { ReaderPreview } from "./cards/reader";
+export { InterviewEvidence } from "./cards/evidence";
+export { ReviewFacts } from "./cards/review";
+export {
+  audiences,
+  photoTargets,
+  removePhoto,
+  selectPhoto,
+  type PhotoTarget,
+} from "./cards/photos";
 import { MatchConsentBox } from "./match-consent";
 import type { DraftView, PublishedDraft, useProfilePublisher } from "./use-draft";
 
 type PanelProps = {
+  eventId?: string;
   view: DraftView;
   publisher: ReturnType<typeof useProfilePublisher>;
   onPublished: (next: PublishedDraft) => void;
@@ -48,11 +61,7 @@ function reviewAction({ onChange }: PanelProps, { setReviewing, setError }: Pane
     setReviewing(true);
     setError("");
     try {
-      const next = await api<DraftView>(
-        keep ? "/me/profile/facts/confirm" : "/me/profile/facts/reject",
-        "POST",
-        { facts: [fact] },
-      );
+      const next = await decideFact(fact, keep);
       (onChange ?? (() => {}))(next);
     } catch (failure) {
       setError(errorText(failure));
@@ -78,7 +87,7 @@ function Pending({
           <li key={item.id}>
             <span>
               {item.text}
-              {item.quote && <small>你说过：{item.quote}</small>}
+              <FactSource id={item.id} quote={item.quote} />
             </span>
             <span className="pp-pending-act">
               <button type="button" disabled={reviewing} onClick={() => void review(item.id, true)}>
@@ -121,7 +130,8 @@ function Progress({
         ))}
       </ol>
       <p className="pp-meta">
-        {view.event ? "本场清单" : "通用清单"} {view.checklist.done}/{view.checklist.total}
+        {view.event ? view.event.title + " · 清单" : "通用清单"} {view.checklist.done}/
+        {view.checklist.total}
         {view.pending.length > 0 && <strong> · {view.pending.length} 条等你确认</strong>}
       </p>
       {view.pending.length > 0 && <Pending panel={panel} review={review} />}
@@ -175,7 +185,20 @@ function Publication({ panel }: { panel: PanelState }) {
       )}
       <PublicPageConsent publisher={publisher} />
       <PrivacyNote />
-      <button type="button" className="tp-primary" disabled={busy} onClick={publish}>
+      {publisher.missingIntro && (
+        <p className="pp-intro">
+          先在「核对」确认一句话介绍或兴趣。还没写的话，可以在「快填」补一项兴趣。
+        </p>
+      )}
+      {view.pending.length > 0 && (
+        <p className="pp-meta">发布时将跳过 {view.pending.length} 条待确认内容。</p>
+      )}
+      <button
+        type="button"
+        className="tp-primary"
+        disabled={busy || panel.reviewing || publisher.missingIntro}
+        onClick={publish}
+      >
         {view.published_no ? "更新已发布的画像" : "发布我的画像"}
       </button>
     </footer>
@@ -187,13 +210,31 @@ export function ProfilePanel(props: PanelProps) {
   const { view } = props;
   const panel = usePanel(props);
   const review = reviewAction(props, panel);
-  return (
-    <div className="pp-panel">
+  const owner = (
+    <>
       <Progress panel={panel} review={review} />
       <div className="pp-body">
-        <ProfilePaper profile={view.profile} />
+        {view.profile.facts.length ? (
+          <ProfilePaper profile={view.profile} />
+        ) : (
+          <div className="pp-blank">
+            <img src="/avatars/default-rect.png" alt="" width={70} height={92} />
+            <strong>{view.profile.owner.displayName}的个人说明书</strong>
+            <p>保存快填后，第一段内容就会出现在这里。你可以一边聊，一边核对。</p>
+          </div>
+        )}
       </div>
       <Publication panel={panel} />
+    </>
+  );
+  return (
+    <div className="pp-panel">
+      <ReaderPreview
+        eventId={props.eventId}
+        draftVersion={view.draft_version}
+        published={view.published_no}
+        owner={owner}
+      />
     </div>
   );
 }

@@ -1,0 +1,81 @@
+import { ApiFailure, sendIntroductionRequest } from "@jiaoji/api-client";
+import { Uuid, type PersonBrief, type PersonDetail } from "@jiaoji/schema";
+import { hideContacts } from "@jiaoji/web-kit/components/flow/store";
+
+export type Source = {
+  eventId?: string;
+  person: PersonBrief;
+  load: (id: string, recommendationId?: string) => Promise<PersonDetail>;
+};
+export type Authorized = PersonDetail & { page: NonNullable<PersonDetail["page"]> };
+export type Attempt = { id: string; message: string };
+export type Receipt = Awaited<ReturnType<typeof submitIntroduction>>;
+
+function expired(): never {
+  throw new ApiFailure("forbidden", "这条推荐已变化，请回到本场重新查看。");
+}
+
+export function canIntroduce({ eventId, person }: Source) {
+  return [eventId, person.id, person.recommendation_id].every(
+    (value) => Uuid.safeParse(value).success,
+  );
+}
+
+/** 只展示本次请求返回的同场主页。简卡里的节选不能拿来替代整页。 */
+type DetailRequest = Omit<Source, "person"> & {
+  person: Pick<PersonBrief, "id" | "recommendation_id">;
+};
+export async function loadAuthorized({
+  eventId,
+  person,
+  load,
+}: DetailRequest): Promise<Authorized> {
+  if (!Uuid.safeParse(eventId).success || !Uuid.safeParse(person.id).success) expired();
+  const key = person.recommendation_id;
+  if (key !== undefined && !Uuid.safeParse(key).success) expired();
+  const detail = await load(person.id, key);
+  const { brief, page } = detail;
+  if (!page || brief?.id !== person.id || (key && brief.recommendation_id !== key)) expired();
+  if (!page.meta?.publishedNo || page.meta.view !== "event") expired();
+  if (page.scope !== "global" && page.scope !== "event:" + eventId) expired();
+  if (brief.handle && page.owner.handle && brief.handle !== page.owner.handle) expired();
+  if (page.facts.some((f) => f.role === "seek" || f.block === "seeking" || f.block === "contact"))
+    expired();
+  if (page.layout.blocks.some((block) => block.type === "seeking" || block.type === "contact"))
+    expired();
+  return { ...detail, page };
+}
+
+export function prepareMessage(text: string, previous?: Attempt): Attempt {
+  const message = text.trim();
+  if (!message || message.length > 500 || hideContacts(message) !== message) {
+    throw new ApiFailure("validation_failed", "请写下想聊的事，先别留下联系方式。");
+  }
+  return previous?.message === message ? previous : { id: crypto.randomUUID(), message };
+}
+
+export async function submitIntroduction(source: Source, attempt: Attempt, signal: AbortSignal) {
+  const { eventId, person } = source;
+  if (!eventId || !canIntroduce(source)) expired();
+  signal.throwIfAborted();
+  await loadAuthorized(source).catch(expired);
+  signal.throwIfAborted();
+  const result = await sendIntroductionRequest(
+    person.id,
+    attempt.message,
+    {
+      request_id: attempt.id,
+      event_id: eventId,
+      recommendation_id: person.recommendation_id,
+    },
+    signal,
+  );
+  const accepted = result.status === "accepted";
+  const text = accepted
+    ? "你们已经是联系人。"
+    : result.already_sent
+      ? "你已发过申请，无需重复提交。"
+      : "已发出介绍请求，等待对方确认。";
+  const tab = accepted ? "contacts" : "outgoing";
+  return { text, href: `/inbox?tab=${tab}&grant_id=${result.id}` };
+}

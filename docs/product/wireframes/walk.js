@@ -29,7 +29,7 @@
         <span class="summary">${story.summary}</span>
         <span class="enter">${enter} →</span></a>`;
     });
-    return `<section class="home"><div class="meta">停点 1 修订稿 / 五个完整场景</div>
+    return `<section class="home"><div class="meta">五个完整场景 / 停点 2 后更新活动主页</div>
       <h1 tabindex="-1">选一场活动，从邀请走到散场</h1>
       <p>每一步会标明你正扮演谁。可以改选项、试错、返回，或直接跳到想看的页面。
       全是虚构示例，未接真实模型。</p>
@@ -130,7 +130,7 @@
       return;
     }
     if (location.hash === "#review" || location.hash.split("/")[0] === "#pairs") {
-      document.title = "停点 1 复核 · 交集";
+      document.title = "方案复核 · 交集";
       root.innerHTML = location.hash === "#review" ? reviewPage() : app.pairPage(location.hash.split("/")[1]);
       window.scrollTo(0, 0);
       root.querySelector("h1").focus({ preventScroll: true });

@@ -14,7 +14,7 @@ import {
 } from "@jiaoji/schema";
 import { AppError, createToolApi } from "@jiaoji/server";
 import { capabilityCalls } from "./db";
-import { access, resolveAssistant } from "./access";
+import { access, homeAccess, resolveAssistant } from "./access";
 import { permittedInput, permittedOutput } from "./result";
 import {
   runtimeFor,
@@ -99,19 +99,10 @@ function callCapability(runtime: AssistantRuntime): AssistantApi["call"] {
 
 export function createAssistantService(db: Db, dependencies: AssistantDependencies) {
   const runtime = runtimeFor(db, dependencies);
-  const resolve = resolveAssistant(runtime);
   const api: AssistantApi = {
-    resolve,
+    resolve: resolveAssistant(runtime),
     call: callCapability(runtime),
-    async matchEnabled({ event_id, user_id }) {
-      const { assistant } = await resolve({ user_id, preset: "people", purpose: "people" });
-      return {
-        enabled:
-          assistant.event_id === event_id &&
-          assistant.enabled &&
-          assistant.tools.includes("match.find"),
-      };
-    },
+    matchEnabled: homeAccess(runtime),
   };
   return {
     api,

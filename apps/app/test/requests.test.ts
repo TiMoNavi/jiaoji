@@ -105,7 +105,13 @@ it("头像只在成功后通知刷新，广场图附加宽高，两种上传都�
   ] as const) {
     expect(request.mock.calls[index]).toEqual([
       url,
-      { method, cache: "no-store", headers: { "Content-Type": "image/jpeg" }, body: blob },
+      {
+        method,
+        cache: "no-store",
+        headers: { "Content-Type": "image/jpeg" },
+        body: blob,
+        signal: expect.any(AbortSignal),
+      },
     ]);
   }
   await expect(uploadAvatar(blob)).rejects.toThrow("上传失败");

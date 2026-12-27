@@ -93,7 +93,7 @@ function peopleItem(entry: EntryOf<"ui">, people: Parameters<typeof agentItems>[
   return {
     id: entry.id,
     from: "wide",
-    node: <PeopleDirectiveView directive={entry.directive} say={people.say} load={people.load} />,
+    node: <PeopleDirectiveView directive={entry.directive} {...people} />,
   };
 }
 
@@ -141,7 +141,12 @@ export function agentItems(
   entries: Entry[],
   ownHint = "自己写一个",
   /** 找人的简卡点开详情要带上对话 ID，详情里才有这次的逐条对照 */
-  people?: { load: (id: string) => Promise<PersonDetail>; say: (text: string) => void },
+  people?: {
+    load: (id: string, recommendationId?: string) => Promise<PersonDetail>;
+    say: (text: string) => void;
+    eventId?: string;
+    allowIntroduce?: boolean;
+  },
   /** 画像：卡片上的点选写进画像后，把新的草稿交回侧栏 */
   profile?: { apply: (next: DraftView) => void },
 ): Item[] {

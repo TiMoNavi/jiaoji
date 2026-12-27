@@ -9,7 +9,7 @@
 import { useEffect, useState } from "react";
 import { ArrowRight, ChevronLeft, ChevronRight } from "lucide-react";
 import type { PersonBrief, ShortlistView } from "@jiaoji/schema";
-import { aboutText, Identity, type PeopleActions } from "./person-summary";
+import { aboutText, Identity, Reason, type PeopleActions } from "./person-summary";
 import "./people.css";
 
 export type { PeopleActions } from "./person-summary";
@@ -17,24 +17,30 @@ export { PersonDetailDialog } from "./person-detail";
 export { CompareTableView } from "./comparison";
 export { NeedCard } from "./need";
 
-const initial = (name: string) => [...name].at(-1) ?? "?";
-function Face({ name, onClick }: { name: string; onClick?: () => void }) {
-  if (onClick) {
-    return (
-      <button
-        type="button"
-        className="pp-face pp-face-button"
-        aria-label={`查看${name}的用户画像`}
-        onClick={onClick}
-      >
-        {initial(name)}
-      </button>
-    );
-  }
+function OpenProfile({
+  person,
+  label,
+  actions,
+}: {
+  person: PersonBrief;
+  label: string;
+  actions: PeopleActions;
+}) {
+  const summary = person.tagline || aboutText(person.page);
   return (
-    <span className="pp-face" aria-hidden>
-      {initial(name)}
-    </span>
+    <button
+      type="button"
+      className="pp-open-profile"
+      aria-label={`看${label}的详情`}
+      onClick={() => actions.open(person)}
+    >
+      <Identity name={person.name} profile={person.page} />
+      {summary && <span className="pp-one-line">{summary}</span>}
+      <Reason person={person} />
+      <span className="pp-full-link">
+        查看完整主页 <ChevronRight aria-hidden size={16} />
+      </span>
+    </button>
   );
 }
 
@@ -42,37 +48,27 @@ function PersonBriefCard({
   person,
   index,
   actions,
+  draft,
 }: {
   person: PersonBrief;
   index: number;
   actions: PeopleActions;
+  draft?: ShortlistView["drafts"][number];
 }) {
   const label = `第 ${index + 1} 位 ${person.name}`;
   return (
     <article className="pp-profile-tile" aria-label={label}>
-      <Identity name={person.name} profile={person.page} angle={person.angle} />
-      <div className="pp-profile-tile-about">
-        <span>关于我</span>
-        <p>{aboutText(person.page) || person.tagline || "还没有填写关于我"}</p>
-      </div>
-      <div className="pp-profile-tile-actions">
-        <button
-          type="button"
-          className="pp-btn"
-          aria-label={`看${label}的详情`}
-          onClick={() => actions.open(person)}
-        >
-          看详情 <ChevronRight aria-hidden />
-        </button>
+      <OpenProfile label={label} person={person} actions={actions} />
+      {actions.introduce && person.recommendation_id && (
         <button
           type="button"
           className="pp-btn pp-btn-primary"
-          aria-label={`我想认识${label}`}
-          onClick={() => actions.introduce(person)}
+          aria-label={draft ? `查看给${person.name}的介绍草稿` : `我想认识${label}`}
+          onClick={() => actions.introduce?.(person, draft)}
         >
-          想认识 TA <ArrowRight aria-hidden />
+          {draft ? "检查介绍草稿" : "想认识 TA"} <ArrowRight aria-hidden />
         </button>
-      </div>
+      )}
     </article>
   );
 }
@@ -130,6 +126,12 @@ function StripControls({ track }: { track: ReturnType<typeof usePeopleTrack> }) 
 export function PeopleStrip({ title, people, actions }: StripProps) {
   const track = usePeopleTrack(people);
   const { setTrack, scrollable, slide } = track;
+  if (!people.length)
+    return (
+      <p className="pp pp-small" role="status">
+        暂时没有合适的人。试试换个方向，或补充想一起做的事。
+      </p>
+    );
   return (
     <section className="pp pp-strip" aria-label={title ?? "推荐的人"}>
       {(title || scrollable) && (
@@ -159,41 +161,6 @@ export function PeopleStrip({ title, people, actions }: StripProps) {
   );
 }
 
-type ShortlistEntryProps = {
-  person: ShortlistView["people"][number];
-  draft: ShortlistView["drafts"][number] | undefined;
-  actions: PeopleActions;
-};
-
-function ShortlistEntry({ person, draft, actions }: ShortlistEntryProps) {
-  return (
-    <li>
-      <article className="pp-card" aria-label={person.name}>
-        <div className="pp-shortlist-head">
-          <Face name={person.name} onClick={() => actions.open(person)} />
-          <div className="pp-who">
-            <h3 className="pp-name">{person.name}</h3>
-            {person.tagline && <p className="pp-tagline">{person.tagline}</p>}
-          </div>
-        </div>
-        {draft ? (
-          <p className="pp-draft">
-            <span className="pp-small">介绍草稿（还没发出）：</span>
-            {draft.note}
-          </p>
-        ) : (
-          <p className="pp-small">还没有起草介绍。</p>
-        )}
-        <div className="pp-actions">
-          <button type="button" className="pp-btn" onClick={() => actions.open(person)}>
-            看详情
-          </button>
-        </div>
-      </article>
-    </li>
-  );
-}
-
 /** 候选夹：想认识的人和起草过的介绍 */
 export function ShortlistCard({ view, actions }: { view: ShortlistView; actions: PeopleActions }) {
   if (view.people.length === 0) {
@@ -207,9 +174,13 @@ export function ShortlistCard({ view, actions }: { view: ShortlistView; actions:
     <section className="pp" aria-label="候选夹">
       <h2 className="pp-title">你想认识的人（{view.people.length}）</h2>
       <ul className="pp-list">
-        {view.people.map((person) => {
+        {view.people.map((person, index) => {
           const draft = view.drafts.find((d) => d.person_id === person.id);
-          return <ShortlistEntry key={person.id} person={person} draft={draft} actions={actions} />;
+          return (
+            <li key={person.id}>
+              <PersonBriefCard person={person} index={index} draft={draft} actions={actions} />
+            </li>
+          );
         })}
       </ul>
     </section>

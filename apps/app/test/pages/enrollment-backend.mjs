@@ -1,7 +1,7 @@
 // 和登录回跳轮流占用本机虚构接口。第二组端口供独立工作树使用。
 import { createServer } from "node:http";
 import { once } from "node:events";
-import { origin } from "./backend.mjs";
+import { apiPort, origin } from "./backend.mjs";
 import { eventId, invite, owned } from "./fixtures.mjs";
 
 export const base = "/events/" + eventId;
@@ -63,7 +63,7 @@ export async function inviteApi(fixture) {
     res.writeHead(ok ? 200 : 404, { "Content-Type": "application/json" });
     res.end(JSON.stringify(ok ? fixture.invite : {}));
   });
-  server.listen(origin.endsWith(":16773") ? 16772 : 14771, "127.0.0.1");
+  server.listen(apiPort, "127.0.0.1");
   await once(server, "listening");
   return server;
 }
@@ -95,6 +95,8 @@ function management(fixture, req, body) {
     case "POST " + base + "/publish":
       Object.assign(fixture.event, { status: "published", code: invite.code });
       return fixture.event;
+    case "GET " + roster + "/form":
+      return { form: null };
     case "GET " + roster:
       return fixture.overview;
     case "POST " + roster + "/preview":
@@ -111,6 +113,8 @@ function management(fixture, req, body) {
 function participation(fixture, req) {
   const { methods, admits } = fixture.overview;
   switch (req) {
+    case "GET " + roster + "/form/mine":
+      return { enabled: false, complete: true };
     case "GET /roster/lookup":
       return { event_id: eventId, title: invite.info.title, methods, admits };
     case "POST /roster/claim": {

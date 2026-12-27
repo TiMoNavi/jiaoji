@@ -1,0 +1,163 @@
+import { randomUUID } from "node:crypto";
+import { renderToStaticMarkup } from "react-dom/server";
+import { expect, it, vi } from "vitest";
+import type { PersonBrief } from "@jiaoji/schema";
+import {
+  PeopleDirectiveView,
+  type PeopleDirective,
+} from "@jiaoji/feature-discovery/directive-view";
+
+const eventId = randomUUID();
+const person: PersonBrief = {
+  id: randomUUID(),
+  recommendation_id: randomUUID(),
+  name: "溪桥",
+  tagline: "绘制无障碍路线",
+  tags: [],
+  reason: "能帮你核对路面坡度。本人做过无障碍地图。",
+};
+function render(directive: PeopleDirective, allowIntroduce = true) {
+  const load = vi.fn();
+  const page = renderToStaticMarkup(
+    <PeopleDirectiveView
+      eventId={eventId}
+      allowIntroduce={allowIntroduce}
+      directive={directive}
+      say={vi.fn()}
+      load={load}
+    />,
+  );
+  expect(load).not.toHaveBeenCalled();
+  return page;
+}
+
+it("仅回顾时忽略历史介绍草稿，不提供新的介绍操作", () => {
+  const detail = render(
+    {
+      directive_id: "paper",
+      tool: "ui.open_person",
+      args: { person, intro_draft: { draft_id: randomUUID(), note: "不应重现的介绍稿" } },
+    },
+    false,
+  );
+  expect(detail).not.toContain("发送介绍请求");
+  expect(detail).not.toContain("不应重现的介绍稿");
+});
+
+const help = "对方写道「做过触觉地图」，你可以就这件事向对方请教。";
+const mutual = help + "你提到「测试读屏软件」，这也能帮到对方。";
+const interest = "你提到「看展」，对方提到「看展」，可以从共同兴趣聊起。";
+
+function cards(people: PersonBrief[], allowIntroduce = true) {
+  return render(
+    {
+      directive_id: "batch",
+      tool: "ui.show_people",
+      args: { people },
+    },
+    allowIntroduce,
+  );
+}
+
+it.each([
+  [help, "能帮你什么"],
+  [mutual, "你们互补在哪"],
+  [interest, "共同兴趣"],
+  ["可以聊聊上一次的作品。", "推荐理由"],
+])("原样展示核验过的理由 %s，只给有双向依据的推荐标注互补", (reason, heading) => {
+  const html = cards([
+    {
+      ...person,
+      reason,
+      angle: "双方都需要",
+      note: "没有授权的补充",
+      opener: "另一条未确认的提示",
+    },
+  ]);
+  expect(html).toContain(heading);
+  expect(html).toContain(reason);
+  if (reason !== mutual) expect(html).not.toContain("你们互补在哪");
+  expect(html).not.toMatch(/双方都需要|没有授权的补充|另一条未确认的提示/);
+});
+
+it("头像、卡片正文和理由都能进入同一个完整主页，介绍另行确认", () => {
+  const html = cards([person]);
+  const action = html.split('aria-label="看第 1 位 溪桥的详情"')[1]?.split("</button>")[0] ?? "";
+  expect(action).toContain("/avatars/default-circle.png");
+  expect(action).toContain(person.tagline);
+  expect(action).toContain(person.reason);
+  expect(action).toContain("查看完整主页");
+  expect(action).not.toContain("想认识 TA");
+  expect(html).toContain("想认识 TA");
+  expect(cards([person], false)).not.toContain("想认识 TA");
+  const old = { ...person, recommendation_id: undefined };
+  expect(cards([old])).not.toContain("想认识 TA");
+});
+
+it("没有匹配时不编人，仍给出下一步", () => {
+  const html = cards([]);
+  expect(html).toContain("暂时没有合适的人");
+  expect(html).toContain("换个");
+  expect(html).not.toContain("<article");
+});
+
+it("仅回顾时不展示候选夹中以前的私人草稿，头像不用字母", () => {
+  const html = render(
+    {
+      directive_id: "star",
+      tool: "ui.show_shortlist",
+      args: {
+        people: [person],
+        drafts: [{ person_id: person.id, draft_id: randomUUID(), note: "未发送的留言" }],
+      },
+    },
+    false,
+  );
+  expect(html).not.toContain("未发送的留言");
+  expect(html).toContain("/avatars/default-circle.png");
+  expect(html).toContain("查看完整主页");
+});
+
+it("对比表的人名和头像也能打开对应主页", () => {
+  const other = { ...person, id: randomUUID(), name: "树港" };
+  const html = render({
+    directive_id: "table",
+    tool: "ui.compare_people",
+    args: { people: [person, other], rows: [] },
+  });
+  expect(html).toContain("查看溪桥的完整主页");
+  expect(html).toContain("查看树港的完整主页");
+});
+it("只使用已授权的头像地址，媒体编号或本人素材库不能替代", () => {
+  const mediaId = randomUUID();
+  const profile = (src?: string): PersonBrief["page"] => ({
+    schemaVersion: 2,
+    scope: "global",
+    owner: { displayName: person.name, handle: "isle", avatar: { mediaId, src, alt: "" } },
+    layout: {
+      template: "manual",
+      theme: { name: "default", cover: "grid", accent: "#5b3df5" },
+      blocks: [],
+    },
+    facts: [],
+    meta: { view: "event", publishedNo: 1 },
+  });
+  const url = `/api/profiles/isle/media/${mediaId}?event_id=${eventId}`;
+  expect(cards([{ ...person, page: profile(url) }])).toContain(url);
+  for (const src of [undefined, "/api/me/profile/media/" + mediaId]) {
+    const html = cards([{ ...person, page: profile(src) }]);
+    expect(html).toContain("/avatars/default-circle.png");
+    expect(html).not.toMatch(/\/api\/(avatars|me)\//u);
+  }
+});
+it("打开中未拿到新授权前不复述旧名字、理由和草稿", () => {
+  const html = render({
+    directive_id: "open",
+    tool: "ui.open_person",
+    args: { person, intro_draft: { draft_id: randomUUID(), note: "旧留言" } },
+  });
+  expect(html).toContain("正在核对本场主页");
+  expect(html).not.toContain(person.name);
+  expect(html).not.toContain(person.reason);
+  expect(html).not.toContain("旧留言");
+});

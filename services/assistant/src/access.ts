@@ -65,32 +65,37 @@ async function eligibility(
 ) {
   const { standing } = await signups.standing({ event_id: eventId, user_id: userId });
   if (!standing) return { denied: "你不在这场活动里" };
-  if (purpose !== "activity") {
-    const { ids } = await profiles.publishedUserIds({ ids: [userId] });
-    if (!ids.includes(userId)) return { denied: "请先发布画像，再来找人" };
-  }
+  const published =
+    purpose !== "activity" &&
+    (await profiles.publishedUserIds({ ids: [userId] })).ids.includes(userId);
   const { event_id } = await signups.currentEvent({ user_id: userId });
   if (event_id && event_id !== eventId) return { denied: "你已经切换到另一场活动，请重新提问" };
-  return { role: standing.role, ended: !event_id };
+  return { role: standing.role, ended: !event_id, published };
 }
 
-export async function access(
+async function inspect(
   runtime: AssistantRuntime,
-  binding: AssistantBinding,
+  binding: AssistantBinding & { event_id: string },
   userId: string,
-): Promise<Access> {
-  const { event_id, purpose } = binding;
-  if (!event_id) return unavailable(binding, "请先加入一场活动");
-  const { available, providers, kinds } = await availableCapabilities(runtime, event_id);
-  const status = await eligibility(runtime, event_id, userId, purpose);
+) {
+  const capabilities = await availableCapabilities(runtime, binding.event_id);
+  const status = await eligibility(runtime, binding.event_id, userId, binding.purpose);
   // 最后读一遍配置，避免拉取提供方清单的等待期间，主办方已关掉能力。
   const config = await bound(runtime.db, binding);
+  return { ...capabilities, status, config, registry: runtime.registry };
+}
+
+function decide(snapshot: Awaited<ReturnType<typeof inspect>>, binding: AssistantBinding): Access {
+  const { providers, available, kinds, config, status, registry } = snapshot;
+  const { purpose } = binding;
   if (!config?.enabled) return unavailable(binding, "这个助手已经关闭");
   if (status.denied) return unavailable(binding, status.denied);
+  if (purpose !== "activity" && !status.published)
+    return unavailable(binding, "请先发布画像，再来找人");
   if (config.audience === "organizer" && status.role !== "organizer") {
     return unavailable(binding, "只有主办方能使用");
   }
-  const allowed = runtime.registry.filter(
+  const allowed = registry.filter(
     (capability) =>
       capability.audience === config.audience &&
       config.capabilities.includes(capability.name) &&
@@ -104,6 +109,32 @@ export async function access(
   const revision = [config.version, ...kinds, ...allowed.map((item) => item.name)].join(":");
   if (status.ended) return unavailable(binding, "这场活动已结束，只能回顾已有对话", revision);
   return { assistant: entry(config, binding, allowed, revision), providers };
+}
+
+export async function access(
+  runtime: AssistantRuntime,
+  binding: AssistantBinding,
+  userId: string,
+): Promise<Access> {
+  if (!binding.event_id) return unavailable(binding, "请先加入一场活动");
+  const snapshot = await inspect(runtime, { ...binding, event_id: binding.event_id }, userId);
+  return decide(snapshot, binding);
+}
+
+/** 以同一份入场、发布、工具和配置状态判断两个用途。这里只看能否新提问。 */
+export function homeAccess(runtime: AssistantRuntime): AssistantApi["matchEnabled"] {
+  return async ({ user_id, event_id, include_activity }) => {
+    const current = await runtime.signups.matchEvent({ user_id });
+    if (current.event_id !== event_id)
+      return include_activity ? { enabled: false, activity: false } : { enabled: false };
+    const binding = { ref: presetRef("people"), event_id, purpose: "people" as const };
+    const snapshot = await inspect(runtime, binding, user_id);
+    const { assistant } = decide(snapshot, binding);
+    const enabled = assistant.enabled && assistant.tools.includes("match.find");
+    if (!include_activity) return { enabled };
+    const activity = decide(snapshot, { ...binding, purpose: "activity" }).assistant.enabled;
+    return { enabled, activity };
+  };
 }
 
 export function resolveAssistant(runtime: AssistantRuntime): AssistantApi["resolve"] {

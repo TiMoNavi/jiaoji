@@ -20,6 +20,7 @@ pnpm --filter @jiaoji/web dev
 
 ```powershell
 node --import tsx apps/app/test/pages/schemas.mjs
+node --test --test-concurrency=1 apps/app/test/pages/member-home-contract.mjs
 node apps/app/test/pages/run.mjs record ../jiaoji-before
 node apps/app/test/pages/run.mjs compare ../jiaoji-before
 node apps/app/test/pages/errors.mjs
@@ -40,7 +41,11 @@ node apps/app/test/pages/previews.mjs
 
 ## 分站核对
 
-外部只用一个入口。`pnpm --filter @jiaoji/web dev` 默认只启动登录应用 3000 和公开站 3101。开发时显式设 `JIAOJI_ENABLE_PREVIEW=1` 才额外启动预览 3102。上面的端口供浏览器测试独占。`zones.mjs` 会带着虚构的成员会话和访客会话打开同一个邀请地址，检查工作台资源、现场、个人主页与退出后的结果。`previews.mjs` 只点纯虚构人物和通用组件两页。
+外部只用一个入口。`pnpm --filter @jiaoji/web dev` 默认只启动登录应用 3000 和公开站 3101。开发时显式设 `JIAOJI_ENABLE_PREVIEW=1` 才额外启动预览 3102。上面的端口供浏览器测试独占。`previews.mjs` 只点纯虚构人物和通用组件两页。
+
+`zones.mjs` 用同一条邀请分别检查访客、待审成员、已入场成员和退出后重新打开。访客和待审者不加载成员主页或工作台脚本。已入场者只看到开启的签到入口，点开能查本人记录，看不到主办方大屏。点击底部“我的”进入个人主页。
+
+[成员主页检查](member-home-contract.mjs)可单独离线运行。现场数据由现有[首页样例](../../../api/test/member-home-samples.ts)按本次入场和本人签到记录组装。浏览器测试仍用原来的 `node` 命令，脚本只在需要成员主页时加载仓库已有的 TypeScript 工具。
 
 按相同的四个地址设置（`API_ORIGIN`、`APP_PORT`、`SITE_PORT` 和 `DEVTOOLS_PORT`），分别执行 `pnpm --filter @jiaoji/site build`、`pnpm --filter @jiaoji/web build` 和 `pnpm --filter @jiaoji/devtools build` 后可运行 `node apps/app/test/pages/routes.mjs` 核对三份正式构建的入口。`SITE_ORIGIN` 始终是对外分享用的地址。
 

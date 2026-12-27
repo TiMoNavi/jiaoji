@@ -213,6 +213,12 @@ export interface Person {
   display_name: string;
 }
 
+/** 现场人员补签或确认任务时可选的本次入场者，不包含报名资料。 */
+export interface OnsitePeople {
+  items: Person[];
+  self_id?: string;
+}
+
 export interface TeamApplication {
   id: string;
   status: "pending" | "accepted" | "rejected";
