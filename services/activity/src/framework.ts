@@ -121,6 +121,13 @@ export interface ActivityEdit<Config, State> {
   members: ReadonlyMap<string, EventRole>;
 }
 
+/** 只给具备对应操作权限的现场人员返回可选对象。 */
+export interface OnsiteQuery<Config, State> {
+  targetsOf: "mark";
+  includeSelf: boolean;
+  checkAvailability: (context: ModuleContext<Config, State>) => void;
+}
+
 export interface ActivityModule<Config, State> {
   kind: ActivityKind;
   version: number;
@@ -161,13 +168,14 @@ export interface ActivityModule<Config, State> {
   /** 只读查询（例如签到码） */
   queries?: Record<
     string,
-    {
-      roles: EventRole[];
-      onsite?: boolean;
-      /** 关闭板块或活动结束后不再提供本查询 */
-      liveOnly?: boolean;
-      run: (context: ModuleContext<Config, State>) => unknown;
-    }
+    | OnsiteQuery<Config, State>
+    | {
+        roles: EventRole[];
+        onsite?: boolean;
+        /** 关闭板块或活动结束后不再提供本查询 */
+        liveOnly?: boolean;
+        run: (context: ModuleContext<Config, State>) => unknown;
+      }
   >;
   /** 主办方看的总数，和可以导出的一张表 */
   report?: (context: ModuleContext<Config, State>) => Promise<{

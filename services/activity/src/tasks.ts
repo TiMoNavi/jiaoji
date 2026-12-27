@@ -203,6 +203,19 @@ export const tasks: ActivityModule<TasksConfig, State> = {
       },
     },
   },
+  queries: {
+    people: {
+      targetsOf: "mark",
+      includeSelf: false,
+      checkAvailability(context) {
+        assertOpened(context, "打卡");
+        if (context.actor.role !== "organizer") assertOpen(context);
+        if (!context.config.tasks.length) {
+          throw new AppError("conflict", "暂时没有可确认的任务，请联系主办方");
+        }
+      },
+    },
+  },
   async report(context) {
     const { config, members, names } = context;
     const people = [...(await members())].filter(([, role]) => role === "member");
