@@ -5,10 +5,12 @@
   "description": "理解需求和人物推荐",
   "type": "module",
   "exports": {
+    "./discover": "./src/discover/index.tsx",
     "./directive-view": "./src/directive-view.tsx",
     "./fetch-detail": "./src/fetch-detail.ts"
   },
   "scripts": {
+    "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
