@@ -1,4 +1,5 @@
 import { Album } from "../album";
+import { RegistrationPanel } from "../enrollment/details";
 import { About } from "../event-home";
 import { PeopleProvider, PeopleSection } from "../people-orb";
 import { Plaza } from "../plaza";
@@ -11,12 +12,11 @@ import { Icon } from "./visuals";
 
 type PanelProps = MemberPageProps & HomeActions & { panel: Panel; back: () => void };
 
-function Details({ home, event, panel }: PanelProps) {
+function Details({ home, event }: PanelProps) {
   const { starts_at: start, ends_at: end, location } = home.poster;
   const format = (stamp: string) => localTime(stamp, home.time_zone, true);
   return (
     <div className="mh-details">
-      {panel === "registration" && <p role="status">已报名 · 已取得本场入场资格</p>}
       <h2>{home.poster.title}</h2>
       <dl className="mh-facts">
         <dt>时间</dt>
@@ -75,6 +75,9 @@ function Content(props: PanelProps) {
   switch (panel) {
     case "news":
       return <NotificationCenter home={home} open={open} refresh={refresh} />;
+    case "registration":
+      if (organizer) return <p>你是这场活动的主办方，可以从管理活动查看报名情况。</p>;
+      return <RegistrationPanel eventId={eventId} ended={home.ended} back={props.back} />;
     case "announcement":
       return <p className="mh-copy">{home.announcement || "暂无公告"}</p>;
     case "live":

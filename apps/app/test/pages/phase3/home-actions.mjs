@@ -39,7 +39,26 @@ async function hero(page, event) {
   await back(page);
 }
 
+async function registration(page, test) {
+  const { home } = test.event;
+  const path = "/api/events/" + home.event_id + "/roster/form/mine";
+  test.member[path] = { enabled: false };
+  if (home.assistants?.activity) await button(page, "活动问答").waitFor();
+  else assert.equal(await button(page, "活动问答").count(), 0);
+  await button(page, "我的报名").click();
+  await page.getByText("本场没有开放报名题。").waitFor();
+  assert.equal(new URL(page.url()).hash, "#registration");
+  await button(page, "退出活动").click();
+  await page.getByText(/退出后将失去本场资格/).waitFor();
+  await shot(page, folder, "home-registration-leave");
+  await button(page, "取消").click();
+  await button(page, "关闭").click();
+  await page.locator(".mh-guide").waitFor();
+  assert(!test.requests.some((call) => call.method === "DELETE"));
+}
+
 async function ordinary(page, test) {
+  await registration(page, test);
   const { home } = test.event;
   const root = "/api/events/" + home.event_id;
   test.member[root + "/notifications"] = { ...home.notifications, next_cursor: null };
