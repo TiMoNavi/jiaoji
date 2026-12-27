@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { readRoute } from "../src/route";
-import { resolveInbox } from "../src/rows";
+import { actionable, resolveInbox } from "../src/rows";
 
 const eventId = "b71927a3-5060-4c74-aba0-a53fe14a3444";
 const grantId = "e26371e9-56b7-453d-b232-7164f923e657";
@@ -24,6 +24,50 @@ const contact = {
 };
 const notice = { grantId, eventId };
 const inbox = { incoming: [item], outgoing: [], contacts: [] };
+
+test.each([
+  [4, 19, false],
+  [5, 0, true],
+  [0, 20, true],
+  [5, 20, true],
+])("有留言 %i 条、没留言 %i 条分别计数，积压提示 %s", (withMessage, withoutMessage, paused) => {
+  const incoming = Array.from({ length: withMessage + withoutMessage }, (_, index) => ({
+    ...item,
+    event_id: index ? other : eventId,
+    id: other.slice(0, -2) + String(index).padStart(2, "0"),
+    message: index < withMessage ? "想看路线" : index % 2 ? " " : null,
+  }));
+  const state = resolveInbox({ ...inbox, incoming }, { eventId });
+  expect(state).toMatchObject({ withMessage, withoutMessage, paused });
+  expect(state.rows).toHaveLength(1);
+});
+
+test("收信方可以先放着或同意，发件方可撤回、空留言可补一次", () => {
+  const id = grantId;
+  const append = { id, action: "append", message: "一起画图吗" } as const;
+  const withdraw = { id, action: "withdraw" } as const;
+  const defer = { id, action: "defer" } as const;
+  const received = resolveInbox(inbox, {}).rows[0];
+  expect(actionable(received, defer)).toBe(true);
+  expect(actionable(received, { id, decision: "accepted" })).toBe(true);
+  expect(actionable(received, withdraw)).toBe(false);
+  expect(actionable(received, append)).toBe(false);
+  for (const message of [null, "写过了", " "]) {
+    const outgoing = [{ ...item, targetId: peer, message }];
+    const row = resolveInbox({ ...inbox, incoming: [], outgoing }, { tab: "outgoing" }).rows[0];
+    expect(actionable(row, append)).toBe(!message?.trim());
+    expect(actionable(row, withdraw)).toBe(true);
+    expect(actionable(row, defer)).toBe(false);
+    expect(actionable(row, { id, decision: "accepted" })).toBe(false);
+    expect(actionable(row, { id: other, action: "withdraw" })).toBe(false);
+  }
+});
+
+test("撤回的记录不再展示，也不能被当成脱离活动的授权", () => {
+  const data = { ...inbox, incoming: [{ ...item, status: "revoked" }], contacts: [contact] };
+  expect(resolveInbox(data, notice)).toMatchObject({ stale: true, rows: [], pending: 0 });
+  expect(resolveInbox(data, { tab: "contacts" }).rows).toEqual([]);
+});
 
 test("介绍链接不传正文，完整保留场次、对象和推荐来源", () => {
   expect(

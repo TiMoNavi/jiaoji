@@ -3,7 +3,7 @@ import type { ContactActions } from "@jiaoji/web-kit/contacts";
 import { inViewport, reviewVisible } from "@jiaoji/web-kit/lib/visible-review";
 import { refresh, type Actions, type Decision, type Snapshot } from "./refresh";
 import type { Introduction, ListScope, Tab } from "./route";
-import { resolveInbox, type Row } from "./rows";
+import { actionable, resolveInbox, type Row } from "./rows";
 
 export type Features = Actions &
   Pick<ContactActions, "Channels"> & {
@@ -51,43 +51,44 @@ function useReload(
   }, [load, current, hide]);
 }
 
-function channelsVisible(list: HTMLElement | null) {
+function requestsVisible(list: HTMLElement | null) {
   if (!list) return false;
-  return Array.from(list.querySelectorAll("[data-contact]")).some(inViewport);
+  return Array.from(list.querySelectorAll("[data-contact],[data-pending]")).some(inViewport);
 }
 
-// 联系方式由收件箱一次性返回。只要正在查看其中一条，就合并核对一次，不逐条刷新。
-function useVisibleContacts(
+// 在对方撤回、补充留言或调整授权后更新当前页面。收件箱整批读取，不逐条刷新。
+function useVisibleRequests(
   actions: Actions,
   snapshot: Snapshot,
   setSnapshot: React.Dispatch<React.SetStateAction<Snapshot>>,
+  busy: boolean,
 ) {
   const list = useRef<HTMLElement>(null);
   const { data } = snapshot;
   useEffect(() => {
-    if (!data?.contacts.length) return;
+    if (!data || busy) return;
     const apply = (fresh: Snapshot) =>
       setSnapshot((prior) => (prior.data === data ? fresh : prior));
     return reviewVisible({
-      initialDelay: 30_000,
-      read: async (signal) => (channelsVisible(list.current) ? refresh(actions, signal) : null),
+      initialDelay: list.current?.querySelector("[data-pending]") ? 15_000 : 30_000,
+      read: async (signal) => (requestsVisible(list.current) ? refresh(actions, signal) : null),
       accept(fresh) {
         if (!fresh) return true;
         apply(fresh);
         return false;
       },
-      fail: () => apply({ error: "暂时无法确认联系方式，请刷新收件箱。" }),
+      fail: () => apply({ error: "暂时无法确认请求状态，请刷新收件箱。" }),
       conceal: () => apply({}),
     });
-  }, [data, actions, setSnapshot]);
+  }, [data, actions, setSnapshot, busy]);
   return list;
 }
 
 function useLiveInbox(actions: Actions) {
   const current = useRef<AbortController | null>(null);
   const [snapshot, setSnapshot] = useState<Snapshot>({});
-  const list = useVisibleContacts(actions, snapshot, setSnapshot);
   const [busy, setBusy] = useState(true);
+  const list = useVisibleRequests(actions, snapshot, setSnapshot, busy);
   const [profile, setProfile] = useState<Row | null>(null);
   const hide = useCallback(() => {
     setSnapshot({});
@@ -98,11 +99,14 @@ function useLiveInbox(actions: Actions) {
       if (current.current) return;
       const operation = new AbortController();
       current.current = operation;
-      hide();
+      if (change) setProfile(null);
+      else hide();
       setBusy(true);
       try {
         const fresh = await refresh(actions, operation.signal, change);
-        if (!operation.signal.aborted) setSnapshot(fresh);
+        if (operation.signal.aborted) return;
+        setSnapshot(fresh);
+        return fresh;
       } catch {
         if (!operation.signal.aborted) setSnapshot({ error: "收件箱暂不可用，请刷新后重试" });
       } finally {
@@ -119,7 +123,7 @@ function useLiveInbox(actions: Actions) {
   return { ...snapshot, list, load, update, busy, profile, setProfile };
 }
 
-export function useMailbox(actions: Features, scope: ListScope) {
+export function useMailbox(actions: Features, scope: ListScope, onChange?: () => void) {
   const [choice, choose] = useState<Tab>();
   const state = useLiveInbox(actions);
   const { data } = state;
@@ -130,8 +134,12 @@ export function useMailbox(actions: Features, scope: ListScope) {
       (row) => row.id === state.profile?.id && row.handle && row.handle === state.profile.handle,
     ) ?? null;
   function decide(change: Decision) {
-    if (data?.incoming.some((item) => item.id === change.id && item.status === "pending"))
-      void state.update(change);
+    if (state.busy || !view.rows.some((row) => actionable(row, change))) return;
+    void state.update(change).then((fresh) => {
+      if (!fresh?.data) return;
+      if ("action" in change && change.action === "withdraw" && fresh.notice) choose("outgoing");
+      onChange?.();
+    });
   }
   return { ...state, ...view, profile, decide, choose, actions, scope };
 }

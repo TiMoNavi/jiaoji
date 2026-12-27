@@ -1,7 +1,13 @@
 import type { ComponentType } from "react";
 import { api } from "@jiaoji/api-client";
-import { Uuid } from "@jiaoji/schema";
+import { matchCardText, Uuid } from "@jiaoji/schema";
+import { hideContacts } from "./components/flow/store";
 export { OpeningMessage, openingTopics } from "./opening-message";
+
+export function contactCardText(value: unknown) {
+  const text = matchCardText(value);
+  return hideContacts(text) !== text || /［.+已隐藏］/u.test(text) ? "" : text;
+}
 
 export type RequestItem = {
   id: string;

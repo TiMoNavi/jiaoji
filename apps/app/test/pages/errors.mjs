@@ -118,15 +118,17 @@ async function joinRetry({ page, faults, calls }) {
   assert.equal(calls.filter((c) => c.key === key).length, 2);
 }
 
-async function hidePerson({ page, data, calls }) {
+async function deferIntroduction({ page, data, calls }) {
+  data[`/contacts/requests/${requestId}`] = { id: requestId, status: "pending" };
   data["/contacts/inbox"] = { ...data["/contacts/inbox"], contacts: [] };
   await page.goto(origin + "/inbox");
   const reply = page.waitForResponse((r) => r.url().endsWith(`/contacts/requests/${requestId}`));
-  await click(page, "先不认识");
+  await click(page, "先放着，TA 不会收到提醒");
   await reply;
   const patch = calls.find((c) => c.key === `/contacts/requests/${requestId}`);
   assert.equal(patch.verb, "PATCH");
-  assert.equal(JSON.parse(patch.body).decision, "ignored");
+  assert.deepEqual(JSON.parse(patch.body), { action: "defer" });
+  await expectText(page, "已先放着。TA 不会收到提醒，你可以稍后再决定。");
 }
 
 async function landing(test, setting, expected) {
@@ -154,7 +156,7 @@ const checks = [
   guestRetry,
   chatRetry,
   joinRetry,
-  hidePerson,
+  deferIntroduction,
   (t) => landing(t, "first", "/events"),
   (t) => landing(t, "published", "/events"),
   (t) => landing(t, "waiting", "/events"),

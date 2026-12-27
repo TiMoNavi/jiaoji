@@ -54,7 +54,14 @@ test("确认发送时带上原始来源和同一次操作编号，已有同向�
   expect(receipt.href).toBe("/inbox?tab=outgoing&grant_id=" + grantId);
   expect(receipt.label).toContain("已发送");
 });
-test("反向请求引导本人处理，不能代替同意", async () => {
+test("反向回执直接回到本人收到的原请求，不发送或代替同意", async () => {
+  const calls = respond({ id: grantId, status: "incoming", already_sent: true });
+  const receipt = await deliver(source, "交流下", grantId, signal);
+  expect(receipt.href).toBe("/inbox?tab=incoming&grant_id=" + grantId);
+  expect(receipt.label).not.toContain("已发送");
+  expect(calls.map(([, options]) => options.method)).toEqual(["POST"]);
+});
+test("旧服务反向请求引导本人处理，不能代替同意", async () => {
   const calls = respond(
     Response.json({ error: { code: "conflict", message: "对方已向你发出请求" } }, { status: 409 }),
     { ...inbox, incoming: [{ id: grantId, requesterId: targetId, status: "pending" }] },
@@ -79,7 +86,11 @@ test("未填及超长正文都不能发出", async () => {
   expect(calls).toHaveLength(0);
 });
 test("未发布画像也可直接读取和处理，本人忽略与同意分别传明确动作", async () => {
-  const calls = respond(inbox, {}, {});
+  const calls = respond(
+    inbox,
+    { id: grantId, status: "ignored" },
+    { id: grantId, status: "accepted" },
+  );
   await list(signal);
   await decide(grantId, "ignored", signal);
   await decide(grantId, "accepted", signal);
