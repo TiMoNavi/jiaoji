@@ -11,7 +11,8 @@ export type { HomeSources, HomeEvent } from "./sources";
 function assemble(data: HomeData) {
   const { event, notifications, issues, track } = data;
   const { title, starts_at, ends_at, location } = event.info;
-  const slots = ordinarySlots(data);
+  const schedule = scheduleFor(data);
+  const slots = ordinarySlots(data, schedule.selected);
   const profile = profileFor(data);
   return MemberHome.parse({
     event_id: event.id,
@@ -33,7 +34,7 @@ function assemble(data: HomeData) {
     plaza: plazaAccess(data),
     announcement: event.announcement,
     notifications,
-    schedule: scheduleFor(data, slots),
+    schedule: schedule.display,
     issues,
   });
 }

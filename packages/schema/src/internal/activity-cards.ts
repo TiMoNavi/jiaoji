@@ -116,11 +116,15 @@ export const ActivityHomeModule = z.discriminatedUnion("kind", [
   moduleStatus.extend({
     kind: z.literal("checkin"),
     checked_in: z.boolean().optional(),
+    /** 只有日程和环节编号同时相同，才能复用这个分场的到场记录。全场签到的 item_id 为 null。 */
+    schedule_id: Uuid.optional(),
     item_id: Uuid.nullable().optional(),
   }),
   moduleStatus.extend({
     kind: z.literal("team"),
     joined: z.boolean().optional(),
+    /** 仅代表本队招募条件。点开时仍需复核入场、画像与招募。 */
+    can_find_teammates: z.boolean().optional(),
     applied: count.optional(),
     remaining: count.optional(),
   }),
