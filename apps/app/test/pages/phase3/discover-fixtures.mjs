@@ -6,6 +6,7 @@ import {
   DiscoveryFeed,
   DiscoveryReaction,
   EventNeed,
+  matchPersonCard,
   ExposurePreferences,
   OwnNeeds,
   PersonDetail,
@@ -22,6 +23,7 @@ import { defaultVisibility } from "../../../../../services/match/src/needs/acces
 import { eventId } from "../fixtures.mjs";
 import { fixtureFor, origin } from "./backend.mjs";
 import { eventFor } from "./events.mjs";
+import { filtersFor, postbox, requestsFor, introduced } from "./discover-requests.mjs";
 import { accountFor, profileFor } from "./profiles.mjs";
 
 const events = "/api/events/" + eventId;
@@ -222,6 +224,8 @@ export async function discoveryExample(phase = 2) {
     records: new Map(),
     cards: phase === 2 || phase === 4 ? mixedCards(home) : [],
     reactions: [],
+    mailReads: 0,
+    sent: [],
     edits: [],
     checks: [],
     queries: [],
@@ -238,26 +242,25 @@ function personFor(state, card) {
   const { displayName: name, handle } = state.peer.owner;
   const brief = { id, name, handle, recommendation_id, reason };
   const facts = state.peer.facts.map(({ id, role, block, text }) => ({ id, role, block, text }));
-  const detail = PersonDetail.parse({ brief, facts, page: state.peer });
+  const { home } = state.test.event;
+  const visible = !home.ended && !state.private && home.template_id !== "forum";
+  const display = matchPersonCard(state.peer, visible ? [otherNeed] : []);
+  const detail = PersonDetail.parse({ brief, facts, page: state.peer, card: display });
   state.records.set(recommendation_id, detail);
-  return [{ id, display_name: name, kind, reason, recommendation_id }];
+  return [{ id, display_name: name, kind, reason, recommendation_id, card: display }];
 }
 
 function feed(state, team, params) {
   const { home } = state.test.event;
   assert.equal(home.profile.state, "published");
   assert(!team || !home.ended);
-  const direction = params.get("direction");
-  const gap = params.get("gap");
-  assert.deepEqual(
-    [...params.keys()],
-    team ? (gap === null ? [] : ["gap"]) : direction ? ["direction"] : [],
-  );
+  const entry = filtersFor(params, team);
+  const { direction, gap } = entry;
   const intent = team ? (gap === null ? gaps.join("、") : gaps[gap]) : undefined;
   if (team) assert(intent);
   if (direction && direction !== "interest")
     assert(state.needs.items.some((item) => item.id === direction && item.status === "active"));
-  state.queries.push({ team, direction, gap });
+  state.queries.push(entry);
   const people = personFor(state, match(state, direction, intent));
   const items = team
     ? people.map((person) => ({ kind: "person", person }))
@@ -295,6 +298,7 @@ function detailFor(state, query) {
 }
 
 function readApi(state, { pathname: path, searchParams: params }) {
+  if (path === postbox) return requestsFor(state, params);
   if (state.absent && path === events + "/home")
     return failure(state, 404, "not_found", "活动不存在或尚未入场");
   if (path === root + "/discover") {
@@ -330,6 +334,7 @@ function changeNeed(state, method, path, body) {
 }
 
 function writeApi(state, method, path, body) {
+  if (path === postbox) return introduced(state, method, body);
   if (path === exposure) {
     assert.equal(method, "PUT");
     const fields = SetExposurePreferences.parse(body);
