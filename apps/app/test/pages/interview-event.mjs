@@ -151,27 +151,33 @@ async function switchAccount(test, { b }) {
 async function reenter(test, { b }) {
   const { page } = test;
   const before = turns(test).length;
-  await page.route(
-    origin + "/api/account/me",
-    (route) =>
-      route.fulfill({
-        status: 401,
-        json: { error: { code: "unauthorized", message: "请重新登录" } },
-      }),
-    { times: 1 },
-  );
+  // 页面可能取消首次读取并再次核对。直到本人走完登录页，身份始终是访客。
+  const account = origin + "/api/account/me";
+  const anonymous = (route) =>
+    route.fulfill({
+      status: 401,
+      json: { error: { code: "unauthorized", message: "请重新登录" } },
+    });
+  await page.route(account, anonymous);
   await page.route(origin + "/login?*", (route) =>
     route.fulfill({ contentType: "text/html", body: "<p>虚构登录</p>" }),
   );
   const destination = "/chat?from=find&event=" + second + "&via=discover&direction=interest";
+  const checkpoint = test.calls.length;
   await page.goto(origin + destination);
   const login = button(page, "登录后继续");
+  await login.waitFor();
+  assert.equal(await page.getByText(secondNote, { exact: true }).count(), 0);
+  await page.reload();
   await login.waitFor();
   assert.equal(await page.getByText(secondNote, { exact: true }).count(), 0);
   await login.click();
   await page.waitForURL(origin + "/login?*");
   const target = new URL(page.url()).searchParams.get("return_to");
   assert.equal(target, destination);
+  const calls = test.calls.slice(checkpoint);
+  assert(!calls.some((row) => profileCall(row) || row.key.startsWith("/conversations/")));
+  await page.unroute(account, anonymous);
   await page.goto(origin + target);
   await page.locator("main").getByText(secondNote, { exact: true }).first().waitFor();
   assert.equal(turns(test).length, before);

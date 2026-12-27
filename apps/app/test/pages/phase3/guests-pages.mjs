@@ -4,84 +4,18 @@ import { writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
-import { EventPeople, PublicEvent } from "@jiaoji/schema";
+import { guestsCase, memberOnlyName, invitationPath } from "./guests-fixture.mjs";
 import { openFixtures, origin } from "./backend.mjs";
 import { outputFolder, sequence, shot, viewports } from "./capture.mjs";
-import { eligibility, exercise, sample, site } from "./entrance-fixture.mjs";
-import { eventFor } from "./events.mjs";
+import { eligibility, exercise, site } from "./entrance-fixture.mjs";
 import { managementCase } from "./management-fixtures.mjs";
 import { makeMedia } from "./media.mjs";
 import { profileFor } from "./profiles.mjs";
 
 const fallback = "/avatars/default-circle.png";
-const internal = "折纸小满";
 const button = (root, name) => root.getByRole("button", { name, exact: true });
-const pathFor = (test) => "/api/invites/" + test.event.visitor.code;
 const viewedPages = (ctx) =>
   ctx.calls.filter(({ path }) => /^\/api\/profiles\/.+\/page$/.test(path));
-
-function person(display_name, handle, has_profile = true, role = "member") {
-  return { display_name, handle, has_profile, role, joined_at: "2031-09-15T07:30:00.000Z" };
-}
-
-function names() {
-  const guests = [person("河岸创客社", "makers-club", true, "organizer")];
-  for (const kind of ["rich", "simple", "long"]) {
-    const { owner } = profileFor(kind);
-    guests.push(person(owner.displayName, owner.handle));
-  }
-  const first = ["林", "叶", "何", "余", "孟", "宁", "乔"];
-  const last = ["小桥", "听雨", "知夏", "远帆"];
-  first.forEach((surname, i) =>
-    last.forEach((name, j) => {
-      guests.push(person(surname + name, "river-" + i + "-" + j));
-    }),
-  );
-  return guests;
-}
-
-function detailed(event, people_visibility) {
-  const info = {
-    ...event.info,
-    highlights: [
-      { title: "开放工作台", text: "和伙伴一起调试传感器，试一试不同的外壳。" },
-      { title: "原型试用", text: "把作品交给第一次见到它的人，听听使用感受。" },
-    ],
-    agenda: [
-      { time: "09:00", title: "组队交流与选题" },
-      { time: "12:00", title: "原型搭建与联调" },
-      { time: "15:00", title: "作品路演" },
-    ],
-    notes: ["请带好自己的电脑和充电器。", "使用工具前，先听现场工作人员讲解。"],
-  };
-  return PublicEvent.parse({ ...event, info, people_visibility });
-}
-
-export async function guestsCase(visibility = "public") {
-  const event = await eventFor(2);
-  event.visitor = detailed(event.visitor, visibility);
-  event.member = detailed(event.member, visibility);
-  const test = sample(event);
-  const path = pathFor(test) + "/people";
-  const items = names();
-  const summary = test.member["/api/events"].joined[0];
-  const total = summary.member_count;
-  if (visibility === "public")
-    test.guest[path] = EventPeople.parse({ visibility, visible: true, total, items });
-  if (visibility !== "organizer") {
-    const members = [...items, person(internal, "fold-april", false)];
-    summary.member_count = members.length - 1;
-    test.member[path] = EventPeople.parse({
-      visibility,
-      visible: true,
-      total: summary.member_count,
-      items: members,
-    });
-  }
-  const profile = profileFor("simple");
-  test.guest["/api/profiles/" + profile.owner.handle + "/page"] = { profile, viewer: "anyone" };
-  return test;
-}
 
 async function record(ctx, key, title, selector) {
   const { page, folder, records } = ctx;
@@ -146,7 +80,7 @@ async function tab(ctx, id) {
 
 async function invitation(ctx) {
   const { page, test } = ctx;
-  const { total } = test.guest[pathFor(test) + "/people"];
+  const { total } = test.guest[invitationPath(test) + "/people"];
   await visit(ctx);
   await page.waitForFunction(
     (n) => document.querySelector("#ev-tab-people em")?.textContent === String(n),
@@ -172,14 +106,14 @@ async function invitation(ctx) {
 
 async function publicList(ctx) {
   const { page, test } = ctx;
-  const entries = test.guest[pathFor(test) + "/people"];
+  const entries = test.guest[invitationPath(test) + "/people"];
   const panel = page.locator(".ev-people");
   assert(entries.total > entries.items.length);
   assert.equal(await panel.locator("h2 em").innerText(), String(entries.total));
   const labels = panel.locator(".ev-orb-person");
   assert.equal(await labels.count(), entries.items.length);
   await defaults(labels.locator("img"), 24);
-  assert(!(await panel.textContent()).includes(internal));
+  assert(!(await panel.textContent()).includes(memberOnlyName));
   await frame(panel);
   await record(ctx, "globe", "公开名单与参加人数");
   await button(panel, "名单").click();
@@ -198,8 +132,8 @@ async function publicList(ctx) {
   assert.equal(await list.count(), entries.items.length);
   assert.deepEqual(viewedPages(ctx), []);
   const query = panel.getByRole("searchbox", { name: "按名字找人" });
-  await query.fill(internal);
-  await panel.getByText("没有叫“" + internal + "”的人", { exact: true }).waitFor();
+  await query.fill(memberOnlyName);
+  await panel.getByText("没有叫“" + memberOnlyName + "”的人", { exact: true }).waitFor();
   assert.equal(await list.count(), 0);
   await query.fill("林禾");
   assert.equal(await list.count(), 1);
@@ -220,6 +154,16 @@ async function openCard(ctx, name) {
 async function closeCard(dialog) {
   await button(dialog, "关闭").click();
   await dialog.page().locator(".ev-person").waitFor({ state: "detached" });
+}
+
+async function noPhotoCard(ctx, tagline) {
+  const second = await openCard(ctx, profileFor("simple").owner.displayName);
+  await second.locator("header p").waitFor();
+  await defaults(second.locator("header img"), 60);
+  assert(!(await second.innerText()).includes(tagline));
+  await record(ctx, "no-photo", "这份公开主页未提供头像");
+  await closeCard(second);
+  assert.equal(viewedPages(ctx).length, 3);
 }
 
 async function cards(ctx) {
@@ -260,13 +204,7 @@ async function cards(ctx) {
   assert.equal(loads, 2);
   await record(ctx, "expired-photo", "授权图片加载失败，回退默认头像");
   await closeCard(retry);
-  const second = await openCard(ctx, profileFor("simple").owner.displayName);
-  await second.locator("header p").waitFor();
-  await defaults(second.locator("header img"), 60);
-  assert(!(await second.innerText()).includes(tagline));
-  await record(ctx, "no-photo", "这份公开主页未提供头像");
-  await closeCard(second);
-  assert.equal(viewedPages(ctx).length, 3);
+  await noPhotoCard(ctx, tagline);
 }
 
 async function publicGuests(ctx) {
@@ -284,10 +222,10 @@ async function publicGuests(ctx) {
 
 async function protectedNames(ctx) {
   const { page, test, signed } = ctx;
-  const path = pathFor(test) + "/people";
+  const path = invitationPath(test) + "/people";
   if (signed) {
     eligibility(test, "pending");
-    test.member[pathFor(test)].people_visibility = "organizer";
+    test.member[invitationPath(test)].people_visibility = "organizer";
   }
   await visit(ctx, "#people");
   const panel = page.locator(".ev-people");
@@ -307,7 +245,7 @@ async function protectedNames(ctx) {
 
 async function noNames(ctx) {
   const { page, test } = ctx;
-  const path = pathFor(test) + "/people";
+  const path = invitationPath(test) + "/people";
   test.guest[path].items = [];
   await visit(ctx, "#people");
   const panel = page.locator(".ev-people");
@@ -326,13 +264,13 @@ async function memberGuest(ctx) {
   const panel = page.locator(".ev-people");
   await button(panel, "名单").click();
   const query = panel.getByRole("searchbox", { name: "按名字找人" });
-  await query.fill(internal);
-  await button(panel, "看 " + internal + " 的简卡").waitFor();
+  await query.fill(memberOnlyName);
+  await button(panel, "看 " + memberOnlyName + " 的简卡").waitFor();
   await defaults(panel.locator(".ev-people-list img"), 28);
   assert.equal(await panel.locator(':is(button,[role="button"]) button').count(), 0);
   await frame(panel);
   await record(ctx, "insider", "同场可以按名字找到没发布画像的成员");
-  const dialog = await openCard(ctx, internal);
+  const dialog = await openCard(ctx, memberOnlyName);
   await dialog.locator(".ev-person-note").filter({ hasText: "只能看到名字" }).waitFor();
   await defaults(dialog.locator("header img"), 60);
   assert.equal(await dialog.getByRole("link").count(), 0);

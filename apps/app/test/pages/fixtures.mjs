@@ -145,6 +145,26 @@ export const members = Array.from({ length: 20 }, (_, index) => ({
   joined_at: index < 18 ? date : null,
 }));
 
+function assistantPages() {
+  return {
+    ["/assistants/events/" + eventId]: {
+      event_id: eventId,
+      capabilities: [],
+      assistants: [
+        {
+          name: "活动小助手",
+          instructions: "",
+          capabilities: [],
+          enabled: false,
+          version: 0,
+          preset: "people",
+          audience: "member",
+        },
+      ],
+    },
+  };
+}
+
 function organizerPages() {
   const root = "/events/" + eventId;
   const empty = { items: [], next_cursor: null };
@@ -172,35 +192,12 @@ function organizerPages() {
       ended: false,
       phases: [{ id: "making", label: "一起动手", goal: "找到能一起解决问题的人" }],
     },
-    ["/assistants/events/" + eventId]: {
-      event_id: eventId,
-      capabilities: [],
-      assistants: [
-        {
-          name: "活动小助手",
-          instructions: "",
-          capabilities: [],
-          enabled: false,
-          version: 0,
-          preset: "people",
-          audience: "member",
-        },
-      ],
-    },
+    ...assistantPages(),
   };
 }
 
-export function examples() {
+function profilePages() {
   return {
-    ...organizerPages(),
-    "/auth/registration": registration,
-    "/auth/register": { display_name: me.display_name, invite: null },
-    "/account/me": me,
-    "/account/consents": { consents: [], policy_versions: { match: "m1" } },
-    "/events": { organized: [], joined: [joined] },
-    "/me": me,
-    "/me/contacts": { items: [] },
-    "/me/onboarding": { profile: null, updated_at: null },
     "/me/profile/draft": draft,
     "/me/profile/first-step": {
       next: "interview",
@@ -221,6 +218,21 @@ export function examples() {
       profile: { ...page(guest), meta: { view: "event", publishedNo: 1, updatedAt: date } },
     },
     "/profiles/linhe/page": { profile: page(me) },
+  };
+}
+
+export function examples() {
+  return {
+    ...organizerPages(),
+    "/auth/registration": registration,
+    "/auth/register": { display_name: me.display_name, invite: null },
+    "/account/me": me,
+    "/account/consents": { consents: [], policy_versions: { match: "m1" } },
+    "/events": { organized: [], joined: [joined] },
+    "/me": me,
+    "/me/contacts": { items: [] },
+    "/me/onboarding": { profile: null, updated_at: null },
+    ...profilePages(),
     "/contacts/inbox": { incoming: [incoming], outgoing: [], contacts: [] },
     [`/contacts/requests/${requestId}`]: {},
     "/invites/MAP234": invite,

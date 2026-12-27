@@ -49,19 +49,15 @@ export async function active(page, id) {
 }
 
 function checkText(root) {
+  // 渐显标题只检查实际可见的字，忽略给屏幕阅读器的 1 像素副本。
+  const excluded =
+    'script,style,[aria-hidden="true"]:not(.ui-trv > span),.sr-only,.ui-trv__sr,.ui-bx__layer--out';
   const nodes = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   const range = document.createRange();
   const issues = [];
   for (let node = nodes.nextNode(); node; node = nodes.nextNode()) {
     const owner = node.parentElement;
-    if (
-      !node.textContent.trim() ||
-      // 渐显标题只按实际可见的字检查，屏幕阅读器使用的 1 像素副本不作布局依据。
-      owner.closest(
-        'script,style,[aria-hidden="true"]:not(.ui-trv > span),.sr-only,.ui-trv__sr,.ui-bx__layer--out',
-      )
-    )
-      continue;
+    if (!node.textContent.trim() || owner.closest(excluded)) continue;
     range.selectNodeContents(node);
     const text = range.getBoundingClientRect();
     if (!text.width || !text.height) continue;

@@ -21,6 +21,8 @@ pnpm --filter @jiaoji/web dev
 
 终端二在代码变更前执行 `record`。换代码后只执行 `compare` 和异常测试。浏览器脚本都要占用 14771，请依次跑。截图只保存在本机仓库外。
 
+**两轮都要用相同的站点地址。** 邀请页海报的二维码包含 `SITE_ORIGIN`。录屏用的示例域名和这里的本机地址会生成不同图案，即使两次看到的活动名称、邀请码和按钮都一样。对照前检查启动前端的终端设置。保留原始差异，核对二维码指向的活动，再用相同地址重跑。
+
 ```powershell
 node --import tsx apps/app/test/pages/schemas.mjs
 node --test --test-concurrency=1 apps/app/test/pages/member-home-contract.mjs

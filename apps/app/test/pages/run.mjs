@@ -109,6 +109,29 @@ async function structure(page, file, hold) {
     failures.push("content " + file);
 }
 
+async function reportFailure(test, file, e) {
+  const { page } = test;
+  failures.push(file);
+  console.error(
+    file,
+    e.message.slice(0, 290),
+    test.errors.slice(0, 2),
+    [...test.missing].slice(0, 4),
+  );
+  if (!page.isClosed()) {
+    console.error(
+      (
+        await page
+          .locator("body")
+          .innerText({ timeout: 900 })
+          .catch(() => "")
+      ).slice(0, 160),
+    );
+    test.resume();
+    await page.close();
+  }
+}
+
 async function inspect(browser, viewport, row) {
   const [key, url, phrase, action, hold] = row;
   const file = key + "-" + viewport.width + ".png";
@@ -129,25 +152,7 @@ async function inspect(browser, viewport, row) {
     await finish(test);
     console.info("ok", file);
   } catch (e) {
-    failures.push(file);
-    console.error(
-      file,
-      e.message.slice(0, 290),
-      test.errors.slice(0, 2),
-      [...test.missing].slice(0, 4),
-    );
-    if (!page.isClosed()) {
-      console.error(
-        (
-          await page
-            .locator("body")
-            .innerText({ timeout: 900 })
-            .catch(() => "")
-        ).slice(0, 160),
-      );
-      test.resume();
-      await page.close();
-    }
+    await reportFailure(test, file, e);
   }
 }
 

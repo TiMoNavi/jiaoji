@@ -247,6 +247,18 @@ export async function record(context, key, title, selector) {
   });
 }
 
+async function watchEntrance(context) {
+  const { page } = context;
+  page.on("console", (message) => ignoreExpected(context, message));
+  await page.route(site + "/**", (route) =>
+    handle(context, route).catch(async (error) => {
+      if (context.closed) return;
+      context.failure ??= error;
+      await route.abort();
+    }),
+  );
+}
+
 export async function exercise(scope, test, signed, run) {
   const { browser, viewport, fixtures } = scope;
   fixtures.use(test);
@@ -264,14 +276,7 @@ export async function exercise(scope, test, signed, run) {
   };
   const { page, errors } = actor;
   const start = test.requests.length;
-  page.on("console", (message) => ignoreExpected(context, message));
-  await page.route(site + "/**", (route) =>
-    handle(context, route).catch(async (error) => {
-      if (context.closed) return;
-      context.failure ??= error;
-      await route.abort();
-    }),
-  );
+  await watchEntrance(context);
   try {
     await run(context);
     if (context.failure) throw context.failure;
