@@ -1,11 +1,12 @@
 import type { FactRow } from "../../model";
 import { OpError, type Card } from "../types";
 import type { Proposal } from "./session";
+import { cardsFor } from "../cards";
 
 // 口头答复只能对应同一对话里紧接着的那张卡。旧卡、同轮多张卡或缺少核对信息时，仍可由本人点选。
-async function replyFor({ session, proposer, spoken, userRepliedAfter }: Proposal) {
+async function replyFor({ session, draft, proposer, spoken, userRepliedAfter }: Proposal) {
   if (!spoken?.length || !proposer.conversationId) return;
-  const choices = ((session.cards as Card[]) ?? []).filter(
+  const choices = cardsFor(session, draft).filter(
     (c) => c.review?.conversationId === proposer.conversationId,
   );
   const card = choices.at(-1);

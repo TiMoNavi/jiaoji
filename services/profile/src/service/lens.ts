@@ -4,20 +4,36 @@ import { eq } from "drizzle-orm";
 import type { ChecklistState, LensConfig } from "@jiaoji/schema";
 import { checklistOf, defaultLens } from "../model";
 import type { Draft } from "./types";
-import type { UserCard } from "@jiaoji/server";
+import { AppError, type UserCard } from "@jiaoji/server";
+import { selectedEvent } from "./event";
 
-/** 活动已经结束了吗（结束后画像照样能做，只是不再带这场活动的信息） */
-const endedEvent = (runtime: ProfileRuntime, found: { ends_at?: string | undefined } | null) => {
-  const { clock } = runtime;
-  return Boolean(found?.ends_at && Date.parse(found.ends_at) < clock().getTime());
-};
+async function currentBinding(runtime: ProfileRuntime, userId: string) {
+  const [row] = await runtime.db
+    .select({ eventId: builderSessions.eventId })
+    .from(builderSessions)
+    .where(eq(builderSessions.userId, userId));
+  return row?.eventId ?? null;
+}
 
 async function eventFor(runtime: ProfileRuntime, sessionEventId: string | null, userId: string) {
-  const { options } = runtime;
+  if (runtime.selection) {
+    if (runtime.selection.userId !== userId) throw new AppError("forbidden", "请重新登录");
+    return runtime.selection;
+  }
+  const id = sessionEventId ?? (await runtime.options.defaultEvent?.(userId));
+  return id ? selectedEvent(runtime, userId, id, false) : { userId, event: null };
+}
 
-  const eventId = sessionEventId ?? (await options.defaultEvent?.(userId)) ?? null;
-  const found = eventId && options.eventContext ? await options.eventContext(eventId) : null;
-  return { eventId, event: found && !endedEvent(runtime, found) ? found : null };
+/** 活动只属于本次请求。另一个标签页或访谈不能改写当前选择。 */
+export async function selectRuntime(
+  runtime: ProfileRuntime,
+  userId: string,
+  eventId?: string,
+): Promise<ProfileRuntime> {
+  const selection = eventId
+    ? await selectedEvent(runtime, userId, eventId, true)
+    : await eventFor(runtime, await currentBinding(runtime, userId), userId);
+  return { ...runtime, selection };
 }
 
 /**
@@ -25,13 +41,8 @@ async function eventFor(runtime: ProfileRuntime, sessionEventId: string | null, 
  * 并发一多连接池就会互相等死。所以要先在事务外 `prefetchLens`，事务里把结果传进来直接用。
  */
 export async function prefetchLens(runtime: ProfileRuntime, userId: string) {
-  const { db, identity } = runtime;
-
-  const [row] = await db
-    .select({ eventId: builderSessions.eventId })
-    .from(builderSessions)
-    .where(eq(builderSessions.userId, userId));
-  const sessionEventId = row?.eventId ?? null;
+  const { identity } = runtime;
+  const sessionEventId = runtime.selection ? null : await currentBinding(runtime, userId);
   const [event, user] = await Promise.all([
     eventFor(runtime, sessionEventId, userId),
     identity.card(userId),
@@ -45,13 +56,12 @@ export async function lensFor(
   session: typeof builderSessions.$inferSelect,
   prefetched?: Awaited<ReturnType<typeof prefetchLens>>,
 ) {
-  // 事务外算好的结果还对得上这个会话（没有被别处改过活动）就直接用，否则现查一次
-  const { eventId, event } =
-    prefetched && prefetched.sessionEventId === (session.eventId ?? null)
-      ? prefetched
-      : await eventFor(runtime, session.eventId ?? null, userId);
+  if (prefetched && !runtime.selection && prefetched.sessionEventId !== session.eventId) {
+    throw new AppError("conflict", "当前活动已变更，请刷新后重试");
+  }
+  const { event } = prefetched ?? (await eventFor(runtime, session.eventId, userId));
   const lens: LensConfig = event?.profile.lens ?? defaultLens();
-  return { eventId: event ? eventId : null, event, lens };
+  return { eventId: event?.id ?? null, event, lens };
 }
 
 export function checklistFor(

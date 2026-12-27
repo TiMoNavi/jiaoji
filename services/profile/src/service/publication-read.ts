@@ -12,7 +12,7 @@ import {
   publicationName,
   snapshotName,
 } from "./publication-status";
-import { ensureSession } from "./draft";
+import { ensureSession, inInterview } from "./draft";
 import { lensFor } from "./lens";
 import { THEME } from "./layout";
 import { projectPage, releasedData } from "./photo-view";
@@ -108,7 +108,9 @@ async function release(
   const user = await identity.card(pub.userId);
   if (!user || user.status !== "active") return null;
   const rows = await db.select().from(factsTable).where(eq(factsTable.userId, pub.userId));
-  const current = new Map(rows.map((row) => [row.id, row]));
+  const current = new Map(
+    rows.filter((row) => inInterview(row, runtime.selection)).map((row) => [row.id, row]),
+  );
   const history = await permissionHistory(db, [pub.userId]);
   const custom = rows.some((row) => row.blockType === "gallery" && row.role === "none");
   const oldAvatar = !custom && user.avatarUpdatedAt && user.avatarUpdatedAt <= pub.publishedAt;

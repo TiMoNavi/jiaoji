@@ -55,10 +55,14 @@ export async function previewView(
     throw new AppError("forbidden", "入场后才能核对此场成员可见的内容");
   }
   const viewer: Viewer = { kind: input.view, eventId: input.event_id };
+  const selected = await service.forEvent(
+    userId,
+    options.signups.standing ? input.event_id : undefined,
+  );
   const page =
     input.version === "published"
-      ? await service.published(userId, input.view === "anyone")
-      : (await service.view(userId)).profile;
+      ? await selected.published(userId, input.view === "anyone")
+      : (await selected.view(userId)).profile;
   if (!page) throw new AppError("not_found", "此范围没有已发布的主页，请先核对发布设置");
   return {
     profile: projectPage(page, viewer, input.view === "anyone", input.version === "draft"),

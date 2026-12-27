@@ -18,10 +18,8 @@ async function edit<T>(runtime: ProfileRuntime, user: string, apply: Edit<T>) {
   return runtime.db.transaction(async (tx) => {
     const db = tx as unknown as DraftTransaction;
     const session = await ensureSession(db, user, true);
-    if (session.eventId !== prefetched.sessionEventId)
-      throw new AppError("conflict", "当前活动已变更，请刷新后重试");
     const { lens } = await lensFor(runtime, user, session, prefetched);
-    const draft = await loadDraft(db, user);
+    const draft = await loadDraft(db, user, runtime.selection);
     seedLayout(draft, lens);
     let result: T;
     try {

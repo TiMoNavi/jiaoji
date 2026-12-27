@@ -80,25 +80,25 @@ function profileToolContext(service: ProfileService, chats: Conversations) {
   async function guard(owner: Delegation) {
     const conversation = await chats.find(owner.userId, owner.conversationId, "profile");
     if (!conversation) throw new AppError("forbidden", "这不是做画像的对话");
-    if (conversation.eventId) await service.bindEvent(owner.userId, conversation.eventId);
-    return service.conversationReader(owner.conversationId);
+    const selected = await service.forEvent(owner.userId, conversation.eventId ?? undefined);
+    return { service: selected, reader: selected.conversationReader(owner.conversationId) };
   }
-  return { service, guard };
+  return { guard };
 }
 type ProfileToolContext = ReturnType<typeof profileToolContext>;
 
-function draftTools({ service, guard }: ProfileToolContext) {
+function draftTools({ guard }: ProfileToolContext) {
   return [
     wrap(profileGetContext, async (owner) => {
-      await guard(owner);
+      const { service } = await guard(owner);
       return service.context(owner.userId);
     }),
     wrap(profileGetDraft, async (owner, raw) => {
-      await guard(owner);
+      const { service } = await guard(owner);
       return service.digest(owner.userId, profileGetDraft.input.parse(raw).sections);
     }),
     wrap(profilePropose, async (owner, raw, ctx) => {
-      const reader = await guard(owner);
+      const { service, reader } = await guard(owner);
       const input = profilePropose.input.parse(raw);
       return service.propose(owner.userId, input, {
         actor: "ai",
@@ -114,10 +114,10 @@ function draftTools({ service, guard }: ProfileToolContext) {
   ];
 }
 
-function questionTool({ service, guard }: ProfileToolContext) {
+function questionTool({ guard }: ProfileToolContext) {
   return [
     wrap(uiAsk, async (owner, raw, ctx) => {
-      const reader = await guard(owner);
+      const { service, reader } = await guard(owner);
       const input = uiAsk.input.parse(raw);
       try {
         service.validateWrites(input.questions);
@@ -154,10 +154,10 @@ function questionTool({ service, guard }: ProfileToolContext) {
   ];
 }
 
-function confirmationTool({ service, guard }: ProfileToolContext) {
+function confirmationTool({ guard }: ProfileToolContext) {
   return [
     wrap(uiConfirmFacts, async (owner, raw, ctx) => {
-      const reader = await guard(owner);
+      const { service, reader } = await guard(owner);
       const input = uiConfirmFacts.input.parse(raw);
       let items;
       try {
@@ -192,10 +192,10 @@ function confirmationTool({ service, guard }: ProfileToolContext) {
   ];
 }
 
-function previewTool({ service, guard }: ProfileToolContext) {
+function previewTool({ guard }: ProfileToolContext) {
   return [
     wrap(uiShowPreview, async (owner, raw, ctx) => {
-      await guard(owner);
+      const { service } = await guard(owner);
       const input = uiShowPreview.input.parse(raw);
       let items;
       try {
@@ -221,10 +221,10 @@ function previewTool({ service, guard }: ProfileToolContext) {
   ];
 }
 
-function stageTools({ service, guard }: ProfileToolContext) {
+function stageTools({ guard }: ProfileToolContext) {
   return [
     wrap(uiSetStage, async (owner, raw, ctx) => {
-      await guard(owner);
+      const { service } = await guard(owner);
       const input = uiSetStage.input.parse(raw);
       const result = await service.setStage(owner.userId, input);
       if (!result.ok) return result;
@@ -246,7 +246,7 @@ function stageTools({ service, guard }: ProfileToolContext) {
       return rest;
     }),
     wrap(uiOpenContactSettings, async (owner, raw, ctx) => {
-      await guard(owner);
+      const { service } = await guard(owner);
       const input = uiOpenContactSettings.input.parse(raw);
       await service.markContactOpened(owner.userId);
       await service.addCard(owner.userId, "contact", { reason: input.reason });

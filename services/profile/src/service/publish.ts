@@ -103,7 +103,7 @@ async function freezePage(
   const session = await ensureSession(tx, userId, true);
   const previous = await retryPublication(tx, userId, choice);
   if (previous) return { ...previous, replayed: true };
-  const draft = await loadDraft(tx, userId);
+  const draft = await loadDraft(tx, userId, runtime.selection);
   if (choice.draftVersion !== undefined && draft.rev !== choice.draftVersion)
     throw new AppError("version_conflict", "草稿有新修改，请刷新预览再发布");
   const confirmed = confirmedFacts(draft);

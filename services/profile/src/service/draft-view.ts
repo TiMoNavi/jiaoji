@@ -1,7 +1,8 @@
 import { approvedPage } from "./photo-approval";
 import { hasCustomAvatar, projectPage } from "./photo-view";
 import { assemble, ownerOf } from "./page";
-import type { Card, Draft, SessionRow, DraftTransaction } from "./types";
+import type { Draft, SessionRow, DraftTransaction } from "./types";
+import { cardsFor } from "./cards";
 import { lensFor, prefetchLens } from "./lens";
 import { PROFILE_STAGES, type LensConfig } from "@jiaoji/schema";
 import { profileHeads } from "../db";
@@ -53,7 +54,9 @@ function showDraft(
     lens: lens.lens,
     event: event ? { id: event.id, title: event.title } : null,
     published_no: head?.publishedPubNo ?? null,
-    cards: ((session.cards as Card[]) ?? []).slice(-12).map(({ review: _review, ...card }) => card),
+    cards: cardsFor(session, draft)
+      .slice(-12)
+      .map(({ review: _review, interview: _interview, ...card }) => card),
   };
 }
 
@@ -66,7 +69,7 @@ export async function view(runtime: ProfileRuntime, userId: string) {
     const transaction = tx as unknown as DraftTransaction;
     const session = await ensureSession(transaction, userId, true);
     const { event, lens } = await lensFor(runtime, userId, session, prefetched);
-    const draft = await loadDraft(transaction, userId);
+    const draft = await loadDraft(transaction, userId, runtime.selection);
     seedLayout(draft, lens);
     if (draft.layoutChanged)
       await save(runtime, transaction, userId, draft, session, lens, "system");

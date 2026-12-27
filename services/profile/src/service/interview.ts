@@ -118,7 +118,7 @@ export async function setStage(
     const session = await ensureSession(transaction, userId, true);
     const { lens } = await lensFor(runtime, userId, session, prefetched);
     const draft = builderDraft(
-      await loadDraft(transaction, userId),
+      await loadDraft(transaction, userId, runtime.selection),
       session.firstStep?.materialIds.filter((id) => active.includes(id)),
     );
     const refusal = checkReview(input, draft, session, lens, prefetched.user);

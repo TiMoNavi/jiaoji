@@ -59,10 +59,16 @@ export const PROFILE_INTERNAL = {
     z.strictObject({ user_id: Uuid }),
     z.strictObject({ state: z.enum(["empty", "draft", "published"]) }),
   ),
-  /** 仅限对话服务核对本人的访谈选材，不返回标题、网址或正文。 */
+  /** 仅供对话服务核对本人访谈选材和指定场次的当次入场，不返回活动详情或材料正文。 */
   interviewSelection: query(
-    z.strictObject({ user_id: Uuid }),
-    z.strictObject({ material_ids: z.array(Uuid).max(12) }),
+    z.strictObject({ user_id: Uuid, event_id: Uuid.optional() }),
+    z.strictObject({
+      material_ids: z.array(Uuid).max(12),
+      event: z
+        .strictObject({ id: Uuid, ended: z.boolean(), admission_id: Uuid })
+        .nullable()
+        .optional(),
+    }),
   ),
   matchEvidence: query(
     eventReader.extend({ ids: z.array(Uuid).max(5000) }),

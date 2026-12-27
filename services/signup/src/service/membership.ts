@@ -1,6 +1,6 @@
 import type { SignupRuntime } from "./runtime";
 import { countsOf, memberRow, present } from "./members";
-import { standingRow } from "./access";
+import { ended, gate, standingRow } from "./access";
 import { eventMembers } from "../db";
 import { and, arrayContains, eq, inArray, or } from "drizzle-orm";
 import type { EventRole } from "@jiaoji/schema";
@@ -117,10 +117,25 @@ export async function role(
   return row.role === "organizer" ? "organizer" : eventRoleOf(row);
 }
 
-export async function standing(runtime: SignupRuntime, eventId: string, userId: string) {
-  const row = await standingRow(runtime, eventId, userId);
-  if (!row) return null;
+export async function standing(
+  runtime: SignupRuntime,
+  eventId: string,
+  userId: string,
+  verifyEvent = false,
+) {
+  const selected = verifyEvent ? await gate(runtime, eventId) : undefined;
+  if (verifyEvent && (selected?.id !== eventId || selected.status !== "published")) return null;
+  const row = verifyEvent
+    ? await memberRow(runtime.db, eventId, userId)
+    : await standingRow(runtime, eventId, userId);
+  if (!row || (verifyEvent && row.state !== "active")) return null;
+  const event = selected && {
+    id: selected.id,
+    ended: ended(selected, runtime.clock()),
+    admission_id: row.admissionId,
+  };
   return {
+    ...(event ? { event } : {}),
     role: eventRoleOf(row),
     participant: row.role === "member",
     onsite: memberCan(row, "onsite"),

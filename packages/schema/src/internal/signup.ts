@@ -51,9 +51,17 @@ export const SIGNUP_INTERNAL = {
   role: query(EventUser, z.object({ role: Role.nullable() })),
   /** 活动板块用：这个人在本场能做什么。不在本场为 null；创建者在草稿阶段也算 */
   standing: query(
-    EventUser,
+    EventUser.extend({ verify_event: z.literal(true).optional() }),
     z.object({
-      standing: z.object({ role: Role, participant: z.boolean(), onsite: z.boolean() }).nullable(),
+      standing: z
+        .object({
+          role: Role,
+          participant: z.boolean(),
+          onsite: z.boolean(),
+          /** 明确选场时才提供，草稿、未入场和已撤场均无此证明。 */
+          event: z.strictObject({ id: Uuid, ended: z.boolean(), admission_id: Uuid }).optional(),
+        })
+        .nullable(),
     }),
   ),
   /** 本场成员和本次入场标识。旧服务缺少标识时不能确认比赛任命。 */

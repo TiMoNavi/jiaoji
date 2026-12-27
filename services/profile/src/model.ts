@@ -18,6 +18,8 @@ export interface FactMeta {
   src?: SourceRef;
   origin: Origin;
   quote?: string;
+  /** 活动专属内容只在本次入场内复用，不属于对外来源信息。 */
+  admissionId?: string;
   /** 来自哪张选项卡 */
   card?: string;
   /** 最后一次是谁改的：本人改过的内容，AI 不能再改回去 */

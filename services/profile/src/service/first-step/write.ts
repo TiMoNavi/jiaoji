@@ -85,7 +85,7 @@ async function storeFirstStep(
   await runtime.db.transaction(async (tx) => {
     const transaction = tx as unknown as DraftTransaction;
     const session = await ensureSession(transaction, userId, true);
-    const draft = await loadDraft(transaction, userId);
+    const draft = await loadDraft(transaction, userId, runtime.selection);
     if (input.draft_version !== draft.rev)
       throw new AppError("version_conflict", "草稿已更新，请先刷新再保存");
     if (!session.firstStep && !ids)

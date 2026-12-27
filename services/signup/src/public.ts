@@ -28,8 +28,8 @@ export function createSignupApi(service: SignupService): InternalApi<typeof SIGN
     sharedEvent: async ({ a, b }) => ({ event_id: await service.sharedEvent(a, b) }),
     activeMembers: async ({ event_id }) => ({ ids: await service.activeIds(event_id) }),
     role: async ({ event_id, user_id }) => ({ role: await service.role(event_id, user_id) }),
-    standing: async ({ event_id, user_id }) => ({
-      standing: await service.standing(event_id, user_id),
+    standing: async ({ event_id, user_id, verify_event }) => ({
+      standing: await service.standing(event_id, user_id, verify_event),
     }),
     roster: async ({ event_id }) => ({ members: await service.roster(event_id) }),
     matchEvent: async ({ user_id }) => ({ event_id: await service.matchEventId(user_id) }),
