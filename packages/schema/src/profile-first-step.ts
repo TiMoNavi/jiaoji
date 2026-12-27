@@ -28,6 +28,8 @@ export const SaveProfileFirstStep = z
       .optional(),
     offer: offer.nullable().optional(),
     interest: text(40).nullable().optional(),
+    /** 仅用于本人首次手写封面，已有封面由本人在核对时修改。 */
+    headline: text(160).optional(),
   })
   .refine((input) => Object.keys(input).some((key) => key !== "draft_version"));
 export type SaveProfileFirstStep = z.infer<typeof SaveProfileFirstStep>;

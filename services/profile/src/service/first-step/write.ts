@@ -16,11 +16,19 @@ import { readFirstStep } from "./read";
 type Change = { draft: Draft; userId: string; lens: LensConfig; now: Date; step: FirstStepRecord };
 type Choice = NonNullable<SaveProfileFirstStep["offer"]>;
 
-function writeEntry(change: Change, block: string, value: Choice, row?: FactRow) {
+function writeEntry(
+  change: Change,
+  block: "offers" | "interests" | "cover",
+  value: Choice,
+  row?: FactRow,
+) {
   const { draft, userId, lens, now } = change;
   const prior = row?.data as Record<string, unknown> | undefined;
   if (row && row.text === value.text && prior?.category === value.category) return row.id;
-  const next = { ...prior, title: value.text, category: value.category };
+  const next =
+    block === "cover"
+      ? { headline: value.text }
+      : { ...prior, title: value.text, category: value.category };
   const { data } = validateItem(block, next, value.text);
   const item =
     row ??
@@ -60,9 +68,16 @@ function updateEntry(change: Change, key: "offerId" | "interestId", value: Choic
   delete step[key];
 }
 
+function addHeadline(change: Change, headline: string) {
+  if ([...change.draft.rows.values()].some((row) => row.blockType === "cover"))
+    throw new AppError("conflict", "已有一句话介绍，请在「核对」中修改。");
+  writeEntry(change, "cover", { text: headline });
+}
+
 function apply(change: Change, input: SaveProfileFirstStep) {
   if (input.display_name !== undefined) change.step.displayName = input.display_name;
   try {
+    if (input.headline !== undefined) addHeadline(change, input.headline);
     if (input.offer !== undefined) updateEntry(change, "offerId", input.offer);
     if (input.interest !== undefined)
       updateEntry(change, "interestId", input.interest ? { text: input.interest } : null);
@@ -110,7 +125,7 @@ export async function saveFirstStep(
   userId: string,
   input: SaveProfileFirstStep,
 ) {
-  if ([input.display_name, input.offer?.text, input.interest].some(containsContact))
+  if ([input.display_name, input.offer?.text, input.interest, input.headline].some(containsContact))
     throw new AppError("validation_failed", "联系方式请在单独面板设置");
   await storeFirstStep(runtime, userId, input);
   return readFirstStep(runtime, userId);

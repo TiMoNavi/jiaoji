@@ -20,7 +20,9 @@ const resources: Record<ResourceKind, string> = {
 function useQuick({ page, interview }: QuickProps) {
   const { step, draft } = interview;
   const [diff, setFields] = useState<Partial<QuickFields>>({});
+  const hasCover = draft.view?.profile.facts.some((fact) => fact.block === "cover");
   const fields = { ...quickFields(page), ...diff };
+  if (hasCover) fields.headline = "";
   const [failure, setFailure] = useState("");
   const change = (input: Partial<QuickFields>) => {
     setFields((previous) => ({ ...previous, ...input }));
@@ -42,7 +44,7 @@ function useQuick({ page, interview }: QuickProps) {
     void draft.refresh();
     step.retry();
   };
-  return { fields, change, save, failure, reload, casual: draft.view?.lens === "casual" };
+  return { fields, change, save, failure, reload, hasCover, casual: draft.view?.lens === "casual" };
 }
 
 type Quick = ReturnType<typeof useQuick>;
@@ -76,6 +78,23 @@ function Offer({ fields, change }: Quick) {
   );
 }
 
+function Headline({ hasCover, fields, change }: Quick) {
+  if (hasCover) return <p>已有一句话介绍，可在「核对」中修改。</p>;
+  return (
+    <label>
+      <span>一句话介绍（可选）</span>
+      <textarea
+        rows={2}
+        maxLength={160}
+        value={fields.headline}
+        placeholder="比如，我为社区绘制步行地图。"
+        onChange={(event) => change({ headline: event.target.value })}
+      />
+      <span className="iv-note">没填兴趣时，写一句介绍，核对后就能发布。</span>
+    </label>
+  );
+}
+
 function QuickInputs(model: Quick) {
   const { fields, change, casual } = model;
   return (
@@ -102,6 +121,7 @@ function QuickInputs(model: Quick) {
         />
       </label>
       {casual && <Offer {...model} />}
+      <Headline {...model} />
     </>
   );
 }

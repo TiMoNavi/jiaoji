@@ -63,6 +63,24 @@ it("第一步只有本人明确略过才提交空材料，快填不携带本场�
   expect(() => quickChange(sheet, blank)).toThrow("写一件");
 });
 
+it("手填的一句话单独保存，不从供给推断，留空仍可只填兴趣", () => {
+  const fields = { ...blank, offer: "给步行地图配色", headline: "  我为社区画地图。  " };
+  expect(quickChange(sheet, fields)).toEqual({
+    draft_version: 0,
+    material_ids: [],
+    display_name: sheet.display_name,
+    offer: { text: fields.offer },
+    headline: "我为社区画地图。",
+  });
+  expect(quickChange(sheet, { ...blank, interest: "散步", headline: " " })).toEqual({
+    draft_version: 0,
+    material_ids: [],
+    display_name: sheet.display_name,
+    interest: "散步",
+  });
+  expect(() => quickChange(sheet, { ...blank, headline: fields.headline })).toThrow("写一件");
+});
+
 it("补写不会覆盖已选材料或已确认的帮助，清空旧内容用显式空值", () => {
   const page: ProfileFirstStep = {
     ...sheet,
