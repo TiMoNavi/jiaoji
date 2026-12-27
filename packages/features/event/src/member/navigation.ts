@@ -55,9 +55,9 @@ export function external(home: MemberHome, target: HomeDestination, grantId?: st
   if (target === "inbox")
     return grantId ? messages + "&grant_id=" + encodeURIComponent(grantId) : messages;
   if (target !== "recommend") return null;
-  const { via, state } = home.recommend;
+  const { state } = home.recommend;
+  const via = home.recommend.via === "talk" ? "discover" : home.recommend.via;
   if (state === "locked") return `/chat?from=find&event=${id}&via=${via}`;
-  if (via === "talk") return `/find?event=${id}`;
   return `/discover?event=${id}&via=${via}`;
 }
 

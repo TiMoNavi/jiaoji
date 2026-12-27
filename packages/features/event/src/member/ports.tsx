@@ -14,7 +14,7 @@ const profileCopy = {
 const matching = {
   team: ["帮队伍找缺的人", "找队友"],
   discover: ["按你的画像找互补的人", "看看是谁"],
-  talk: ["告诉 AI 你需要什么", "聊聊看"],
+  talk: ["先刷卡片，也能问 AI", "看看是谁"],
   history: ["回看已经认识的人", "看记录"],
 } as const;
 

@@ -24,6 +24,7 @@ import { Redis } from "ioredis";
 import { assembleMatch, type MatchAssembly } from "./assembly";
 import { createDeepseekClient } from "./llm";
 import { createDiscoveryModule } from "./discovery/routes";
+import { exposureSettings } from "./exposure/settings";
 import { createExposureModule } from "./exposure/routes";
 import { createFeedbackModule } from "./feedback/routes";
 import { createNeedsModule } from "./needs/routes";
@@ -121,6 +122,7 @@ function connectionsFrom(env: NodeJS.ProcessEnv) {
 async function main(env = process.env) {
   const required = requiredEnv(env);
   const connections = connectionsFrom(env);
+  const exposure = exposureSettings(env);
   const apiKey = required("DEEPSEEK_API_KEY");
   const redisUrl = required("REDIS_URL");
   const origin = new URL(required("AUTH_PUBLIC_ORIGIN")).origin;
@@ -133,7 +135,7 @@ async function main(env = process.env) {
   });
   redis.on("error", () => console.warn("推荐存储暂时不可用"));
   const chat = createDeepseekClient({ apiKey, baseUrl: env.DEEPSEEK_BASE_URL });
-  const features = assembleMatch({ db, redis, sources, chat });
+  const features = assembleMatch({ db, redis, sources, chat, exposure });
   const app = createMatchServiceApp({
     service: features.service,
     ...connections,

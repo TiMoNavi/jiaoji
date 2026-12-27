@@ -5,6 +5,7 @@ import type { Redis } from "ioredis";
 import type { remoteSources } from "./main";
 import { createScopedMatch } from "./dialogue";
 import { createDiscovery, type DiscoveryOptions } from "./discovery";
+import type { ExposureConfig } from "./exposure";
 import { createExposureLimits, type ExposureRedis } from "./exposure-redis";
 import { createFeedbackService } from "./feedback/service";
 import { createJournal } from "./journal";
@@ -24,6 +25,7 @@ interface Assembly {
   sources: ReturnType<typeof remoteSources>;
   chat: ChatFn;
   clock?: () => Date;
+  exposure?: ExposureConfig;
 }
 
 function adapted(redis: Redis): ExposureRedis {
@@ -34,9 +36,9 @@ function adapted(redis: Redis): ExposureRedis {
   };
 }
 
-function resources({ db, redis, sources, chat, clock = () => new Date() }: Assembly) {
+function resources({ db, redis, sources, chat, exposure, clock = () => new Date() }: Assembly) {
   const sessions = createScopedSessions(redis);
-  const limits = createExposureLimits(adapted(redis), sources.contact);
+  const limits = createExposureLimits(adapted(redis), sources.contact, undefined, exposure);
   const journal = createJournal(db, clock);
   const feedback = createFeedbackService(db, sources, clock);
   const needs = createNeedsService(db, sources, clock, (eventId) => refresh.changed(eventId));

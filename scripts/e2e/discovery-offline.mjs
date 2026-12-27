@@ -48,7 +48,8 @@ async function participants(api, db) {
 async function exposure(api, contacts) {
   const { createExposureModule } = await load("@jiaoji/match/exposure/routes");
   const { pendingCounts } = await load("@jiaoji/match/exposure/pending");
-  const { InMemoryExposure, decideExposure } = await load("@jiaoji/match/exposure");
+  const { InMemoryExposure, decideExposure, reachedPendingCap } =
+    await load("@jiaoji/match/exposure");
   const counts = new InMemoryExposure(0);
   const limits = {
     preferences: async (id) => counts.limit(id) ?? {},
@@ -66,7 +67,10 @@ async function exposure(api, contacts) {
       windowCount: (id) => (surface === "discover" ? 0 : counts.windowCount(id)),
       dayCount: (id) => (surface === "discover" ? 0 : counts.dayCount(id)),
       limit: (id) => counts.limit(id),
-      pendingRequests: (id) => pending.get(id),
+      pendingBlocked(id, config) {
+        const groups = pending.get(id);
+        return !groups || reachedPendingCap(groups, config);
+      },
       personalCount: (id) => personal.get(id) ?? 0,
     };
     const ids = users.filter((id) => !decideExposure(id, ledger)).slice(0, limit);
@@ -100,7 +104,14 @@ async function mount(api, db, matches, chat) {
   const needs = createNeedsService(matches, sources);
   const journal = createJournal(matches);
   const claim = await exposure(api, sources.contacts);
-  const policy = { sources, needs, journal, claim, clock: () => new Date() };
+  const policy = {
+    sources: { ...sources, contact: sources.contacts },
+    needs,
+    journal,
+    claim,
+    chat,
+    clock: () => new Date(),
+  };
   const discovery = createDiscovery(policy);
   createNeedsModule(needs, authenticate, origin)(api);
   createDiscoveryModule(discovery, authenticate, origin)(api);

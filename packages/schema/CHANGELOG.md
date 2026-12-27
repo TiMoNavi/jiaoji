@@ -1,5 +1,11 @@
 # @jiaoji/schema 变更记录
 
+## 2026-12-28 停点 3 第一轮修订
+
+- `DiscoveryQuery` 和 `TeamSearch` 增加可选的 `checked_in=1` 与 `unteamed=1`。同时启用取交集，返回中不包含名单或成员状态。
+- 报名题可选 `target`，默认和旧问卷为 `organizer`。只有 `role` 和 `skills` 能带给本人核对，`contact` 只用注明收集用途的短文本。`RegistrationReusable` 只向本人返回可复用的本场、此前场次资料和本人编号。
+- 待处理请求计数增加有留言和无留言两组。旧版仅返回总数时按原有留言规则处理。增加只给通知服务批量核对待处理申请的 `availableIntroductions`，以及为收件人核对本场申请人身份的 `incomingSource`。均不提供联系渠道或留言。
+
 ## 2026-12-27 手填一句话介绍（U03）
 
 - `SaveProfileFirstStep` 增加可选 `headline`（1–160 字）。没有封面时可手写一句话介绍，仍须本人核对后发布。省略时行为不变。已有介绍只在核对页修改。
