@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { mkdir, realpath, writeFile } from "node:fs/promises";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { fixtureCookie, origin } from "./backend.mjs";
+import { localOnly } from "./local-only.mjs";
+import { fixtureCookie } from "./backend.mjs";
 
 export const viewports = [
   { width: 390, height: 844 },
@@ -44,13 +45,7 @@ export async function reviewPage(browser, viewport, options = {}) {
   page.on("console", (message) => {
     if (message.type() === "error") errors.push("控制台错误 " + message.text().slice(0, 120));
   });
-  await page.context().route("**/*", (route) => {
-    const url = new URL(route.request().url());
-    if (url.origin === origin && !/^\/(dev|mock-media|preview-assets)(\/|$)/.test(url.pathname))
-      return route.continue();
-    errors.push("拒绝非本机产品资源");
-    return route.abort();
-  });
+  await localOnly(page, errors);
   return { page, errors };
 }
 

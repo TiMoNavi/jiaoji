@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { MyEvents, PublicEvent } from "@jiaoji/schema";
 import { examples, owned } from "../fixtures.mjs";
-import { fixtureCookie, fixtureFor, origin } from "./backend.mjs";
+import { fixtureCookie, fixtureFor, localOrigin } from "./backend.mjs";
 import { reviewPage, sequence, shot } from "./capture.mjs";
 
 // 浏览器只看示例域名，页面和静态资源由 Playwright 转到本机，海报二维码不含本机地址。
@@ -152,7 +152,7 @@ function imageSource(url) {
 async function product(context, route, url) {
   const cookie = context.signed ? fixtureCookie.name + "=" + fixtureCookie.value : "";
   const response = await route.fetch({
-    url: origin + url.pathname + url.search,
+    url: localOrigin + url.pathname + url.search,
     headers: { cookie, "x-forwarded-host": new URL(site).host, "x-forwarded-proto": "https" },
     maxRedirects: 0,
     timeout: 60000,
@@ -276,6 +276,7 @@ export async function exercise(scope, test, signed, run) {
       failed.every((item) => item.status === 404 && item.path === missing && context.allowInvalid),
     );
   } catch (error) {
+    console.error("入口检查未通过", run.name, viewport.width, errors.slice(0, 2));
     throw context.failure ?? error;
   } finally {
     context.closed = true;

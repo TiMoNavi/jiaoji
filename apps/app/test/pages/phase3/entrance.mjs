@@ -31,7 +31,7 @@ async function publicPages(context) {
     const actions = document.querySelector("#top .hero-actions");
     return actions && Number(getComputedStyle(actions).opacity) >= 0.99;
   });
-  await record(context, "home", "公开首页 · 示例头像改用虚构插图");
+  await record(context, "home", "公开首页 · 产品默认插图");
   const menu = button(page, "打开导航");
   if (await menu.isVisible()) {
     await menu.click();
@@ -281,7 +281,7 @@ export async function reviewEntrance(browser, fixtures, viewport, folder) {
     await exercise(scope, sample(event), true, run);
   return {
     source:
-      "真实产品页面，本机虚构活动与账号。首页头像统一使用虚构插图，二维码指向示例域名；登录不连接认证平台。",
+      "真实产品页面，本机虚构活动与账号。首页使用产品默认插图，二维码指向示例域名；登录不连接认证平台。",
     viewport,
     records,
   };

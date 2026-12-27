@@ -115,7 +115,7 @@ async function openTasks(page, activities, shot) {
   await field(panel, "任务 1 名称").fill(taskName);
   await field(panel, "说明（选填）").fill("试着读出一次距离，记录你观察到的变化。");
   const save = button(panel, "保存任务");
-  await show(page, field(panel, "完成方式"), 1650);
+  await show(page, panel.getByRole("combobox", { name: /完成方式/ }), 1650);
   await shot("task");
   await click(save);
   await panel.getByText("打卡任务 · 1 项", { exact: true }).waitFor();

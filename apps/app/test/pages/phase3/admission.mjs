@@ -11,6 +11,7 @@ import {
   RegistrationSubmitInput,
 } from "@jiaoji/schema";
 import { examples, members, owned } from "../fixtures.mjs";
+import { managementCase } from "./management-fixtures.mjs";
 import { eventFor } from "./events.mjs";
 import { fixtureFor, openFixtures, origin } from "./backend.mjs";
 import { outputFolder, reviewPage, shot, viewports } from "./capture.mjs";
@@ -22,7 +23,7 @@ const text = "怎么称呼你";
 const single = "希望参加哪一场";
 const several = "想体验哪些内容";
 
-function setup(event) {
+async function setup(event) {
   const test = fixtureFor(event);
   const { visitor, home } = event;
   const base = "/api/events/" + home.event_id;
@@ -39,6 +40,14 @@ function setup(event) {
     claims: 0,
     joins: 0,
   };
+  const board = await managementCase("hackathon");
+  assert.equal(board.base, base);
+  Object.assign(test.member, {
+    [base + "/setup"]: board.setup,
+    [base + "/phases"]: board.plan,
+    [board.helper]: board.settings,
+    [base + "/activities"]: board.test.member[base + "/activities"],
+  });
   return serve(state, visitor);
 }
 
@@ -314,7 +323,7 @@ async function verify(page, state, folder, images) {
 }
 
 export async function reviewAdmission(browser, fixtures, viewport, folder) {
-  const state = setup(await eventFor(0));
+  const state = await setup(await eventFor(0));
   fixtures.use(state.test);
   const images = [];
   for (const step of [manage, apply, responses, verify]) {

@@ -15,7 +15,9 @@ function port(value) {
 const appPort = port(process.env.PAGE_TEST_PORT ?? 14772);
 const apiPort = port(process.env.PAGE_TEST_API_PORT ?? 14771);
 assert.notEqual(appPort, apiPort);
-export const origin = "http://127.0.0.1:" + appPort;
+export const localOrigin = "http://127.0.0.1:" + appPort;
+export const origin =
+  process.env.PAGE_TEST_EXAMPLE === "1" ? "https://event.jiaoji.test" : localOrigin;
 export const fixtureCookie = { name: "jiaoji_session", value: "sample-active", url: origin };
 
 function joined({ member, home }) {

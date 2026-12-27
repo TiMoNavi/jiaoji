@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { fixtureCookie, origin } from "../backend.mjs";
+import { fixtureCookie, origin, localOrigin } from "../backend.mjs";
 import { ready, checkLayout, reviewPage } from "../capture.mjs";
 import { recordFlow } from "../movie.mjs";
 import { getPageData, manageUrl, site } from "./stage.mjs";
@@ -44,7 +44,7 @@ export async function manage(page, hash = "") {
 }
 
 async function product(page, route, url) {
-  const target = origin + url.pathname + url.search;
+  const target = localOrigin + url.pathname + url.search;
   // 示例域名和本机不共用 Cookie。服务端首屏只转发测试会话，页面跳转仍按原角色取数。
   const cookies = await page.context().cookies(origin);
   const active = cookies.some(
