@@ -1,0 +1,56 @@
+/* 资料附在原环节下，窄屏让长文件名用满卡片宽度。 */
+.ac-session > .ac-files {
+  grid-column: 1 / -1;
+  margin-top: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--ac-line);
+}
+.ac-session > .ac-files li {
+  background: #fff;
+  padding: 6px 14px 12px;
+}
+.ac-session > .ac-files .ac-link,
+.ec-handouts .ac-files .ac-link {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.ac-session > .ac-files .ac-link {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.event-control .ec-handouts {
+  margin-top: 4px;
+  min-width: 0;
+}
+.event-control .ec-handouts .ec-check {
+  align-items: start;
+}
+.event-control .ec-handouts .ec-check input {
+  margin-top: 2px;
+}
+.event-control .ec-handouts summary > small {
+  margin-left: 4px;
+  font-weight: 450;
+}
+.event-control .ec-handouts .ac-files li {
+  border: 0;
+  padding: 10px;
+  min-width: 0;
+}
+.event-control .ec-handouts .ac-file-input {
+  display: inline-flex;
+}
+.event-control .ec-handouts .ac-upload summary {
+  padding-inline: 0;
+  font-weight: 500;
+}
+.event-control .ec-handouts .ec-danger,
+.event-control .ec-handouts .ev-primary {
+  justify-self: start;
+}
+@container (min-width:630px) {
+  .ac-session > .ac-files {
+    grid-column: 2 / -1;
+    margin-top: 0;
+  }
+}

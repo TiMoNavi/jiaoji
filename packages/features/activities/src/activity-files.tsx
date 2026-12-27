@@ -26,8 +26,9 @@ export function useEntryFiles(eventId: string, activityId: string | undefined, r
   const base = activityId ? `/events/${eventId}/activities/${activityId}` : "";
   const [result, setResult] = useState<ListState>();
   const latest = useRef<AbortController | null>(null);
+  const active = useRef("");
   const load = useCallback(async () => {
-    if (!base) return;
+    if (!base || active.current !== base) return;
     latest.current?.abort();
     const controller = new AbortController();
     latest.current = controller;
@@ -40,9 +41,13 @@ export function useEntryFiles(eventId: string, activityId: string | undefined, r
     }
   }, [base]);
   useEffect(() => {
+    active.current = base;
     void load();
-    return () => latest.current?.abort();
-  }, [load, revision]);
+    return () => {
+      active.current = "";
+      latest.current?.abort();
+    };
+  }, [base, load, revision]);
   const current = result?.base === base ? result : null;
   return {
     base,
@@ -74,6 +79,8 @@ type Props = {
   entryId: string;
   list: ReturnType<typeof useEntryFiles>;
   canUpload: boolean;
+  canRemove?: boolean;
+  heading?: string;
   timeZone: string;
 };
 type Attempt = { file: File; uploadedId?: string };
@@ -217,16 +224,24 @@ function Upload({ actions }: { actions: Actions }) {
   );
 }
 
-async function download(base: string, file: EntryFile) {
-  const path = `${base}/files/${file.id}`;
-  const result = await fileRequest<{ url: string }>(path);
-  // 同源地址在实际下载时再校验一次，不把文件名或登录信息带进链接。
-  if (result.url !== "/api" + path + "/download") throw new Error("下载地址已失效，请刷新后再试");
-  window.location.assign(result.url);
+function useDownload(base: string, fileId: string) {
+  const pending = useRef<AbortController | null>(null);
+  useEffect(() => () => pending.current?.abort(), [base, fileId]);
+  return async () => {
+    const path = `${base}/files/${fileId}`;
+    const controller = new AbortController();
+    pending.current = controller;
+    const result = await fileRequest<{ url: string }>(path, "GET", undefined, controller.signal);
+    // 撤回授权或切换活动后，不再使用旧请求返回的地址。下载时服务端会再次核对权限。
+    if (controller.signal.aborted) return;
+    if (result.url !== "/api" + path + "/download") throw new Error("下载地址已失效，请刷新后再试");
+    window.location.assign(result.url);
+  };
 }
 
 function Attachment({ props, file, actions }: { props: Props; file: EntryFile; actions: Actions }) {
   const { base } = props.list;
+  const download = useDownload(base, file.id);
   const { busy, run } = actions;
   return (
     <li>
@@ -234,7 +249,7 @@ function Attachment({ props, file, actions }: { props: Props; file: EntryFile; a
         type="button"
         className="ac-link"
         disabled={!!busy}
-        onClick={() => void run("正在准备下载…", () => download(base, file))}
+        onClick={() => void run("正在准备下载…", download)}
       >
         {file.name}
       </button>
@@ -249,7 +264,7 @@ function Attachment({ props, file, actions }: { props: Props; file: EntryFile; a
           .filter(Boolean)
           .join(" · ")}
       </small>
-      {props.canUpload && file.removable && (
+      {(props.canRemove ?? props.canUpload) && file.removable && (
         <Confirm
           label="撤下附件"
           question={`确认撤下“${file.name}”？`}
@@ -270,7 +285,10 @@ export function EntryFiles(props: Props) {
   if (!canUpload && !files.length && !actions.error) return null;
   return (
     <section className="ac-files">
-      <h4>附件{files.length > 0 && ` · ${files.filter((f) => !f.superseded).length}`}</h4>
+      <h4>
+        {props.heading ?? "附件"}
+        {files.length > 0 && ` · ${files.filter((f) => !f.superseded).length}`}
+      </h4>
       {files.length > 0 && (
         <ul>
           {files.map((file) => (
