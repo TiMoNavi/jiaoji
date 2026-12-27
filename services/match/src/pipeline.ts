@@ -8,6 +8,7 @@ import { screenCard } from "./safety";
 import { requestPreference, selectPicks } from "./score";
 import type { SelectTrace } from "./score";
 import { Intent } from "./types";
+import { focusOnPhase, subjectOf } from "./phase-criteria";
 import type {
   Archetype,
   CardFact,
@@ -249,14 +250,14 @@ async function select(
   return { picks, solved, trace };
 }
 
-async function reason(input: FindInput, intent: Intent) {
+async function reason(input: FindInput, intent: Intent, subject?: string) {
   const angles = await input.models.reason(
     intent,
     myCard(input, intent),
     input.context,
     originalQuery(input),
   );
-  return withCriteria(intent, angles);
+  return focusOnPhase(withCriteria(intent, angles), input.context, subject);
 }
 
 export async function find(input: FindInput): Promise<FindResult> {
@@ -265,10 +266,13 @@ export async function find(input: FindInput): Promise<FindResult> {
   progress("intent");
   const understood = await input.models.understand(modelText(input.query, context), context);
   if (understood.status === "clarify") return understood;
-  const intent = Intent.parse(understood.intent);
+  const parsed = Intent.parse(understood.intent);
+  const query = originalQuery(input) ?? "";
+  const subject = subjectOf(query, context, parsed);
+  const intent = subject ? { ...parsed, goal: query, requestScope: "topic" as const } : parsed;
 
   progress("reason");
-  const archetypes = await reason(input, intent);
+  const archetypes = await reason(input, intent, subject);
 
   progress("recall");
   const { screened, flagged } = await recallCandidates(input, intent, archetypes);
