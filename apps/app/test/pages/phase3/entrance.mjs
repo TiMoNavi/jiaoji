@@ -80,7 +80,18 @@ async function login(context) {
   assert.equal(redirected.status(), 204);
   assert.equal(context.login, target);
   await page.getByText("正在前往交集登录…", { exact: true }).waitFor();
+  const retry = page.getByRole("link", { name: "继续登录" });
+  await retry.waitFor();
+  const link = new URL(await retry.getAttribute("href"), site);
+  assert.equal(link.origin, site);
+  assert.equal(link.pathname, "/api/auth/login");
+  assert.equal(link.searchParams.get("return_to"), target);
   await record(context, "login", "登录转交 · 仅截取本地跳转提示");
+  const again = page.waitForResponse((res) => new URL(res.url()).pathname === "/api/auth/login");
+  await retry.press("Enter");
+  assert.equal((await again).status(), 204);
+  assert.equal(context.login, target);
+  assert.equal(context.calls.filter(({ path }) => path === "/api/auth/login").length, 2);
 }
 
 async function start(context) {

@@ -1,5 +1,6 @@
 "use client";
 import { navigateTo } from "@jiaoji/web-kit/lib/navigation";
+import { EntryTransition } from "./entry-transition";
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { goLogin, landingFor, useSession } from "@jiaoji/web-kit/lib/session";
@@ -17,20 +18,11 @@ export function Go() {
 
   if (session.state === "error")
     return (
-      <main className="tp-full">
-        <div className="tp-missing">
-          <p role="alert">{session.message}</p>
-          <button type="button" className="tp-primary" onClick={() => void reload()}>
-            重试
-          </button>
-        </div>
-      </main>
+      <EntryTransition title="暂时无法确认登录状态" detail={session.message} error>
+        <button type="button" className="entry-continue" onClick={() => void reload()}>
+          重试
+        </button>
+      </EntryTransition>
     );
-  return (
-    <main className="tp-full">
-      <div className="tp-missing">
-        <p role="status">正在进入…</p>
-      </div>
-    </main>
-  );
+  return <EntryTransition title="正在进入…" detail="正在确认登录状态，请稍候。" />;
 }

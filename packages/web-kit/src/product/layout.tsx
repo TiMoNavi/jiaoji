@@ -18,7 +18,7 @@ const display = localFont({
 });
 
 export const metadata: Metadata = {
-  title: "交集｜和 AI 聊出你的画像",
+  title: "交集｜办好线下活动，认识对的人",
 };
 
 export const viewport: Viewport = { width: "device-width", initialScale: 1 };

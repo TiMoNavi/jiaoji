@@ -11,6 +11,12 @@
 - 产品方上一轮答复原话（2026-12-26，经对话转达并在 Codex 提问中明确）：“停点 1 通过”。“不要任何年龄逻辑”。“AI测试用deepseek”。付费总上限为“总计最多 20 元人民币”。
 - 当前范围见 [KICKOFF](../KICKOFF.md) 第 7 节、[开发步骤](product/plan.md)和 [D96](design/10-decisions.md)。阶段 2 的付费检查已结束，估计最多 0.398662 元。新一轮仅用虚构资料，超出上述范围须另问。
 
+## 2026-12-27 · 登录等待与手动继续 · `codex/p3-login-prompt`
+
+- 登录中转慢时只有一行文字，现沿用站点标志和配色，自动转交受阻时还可点“继续登录”。和原行为共用同一条已核对的回跳路径。正在核对登录、核对失败重试也使用同一版面。通用页面标题与官网的活动定位一致。
+- `node --import tsx apps/app/test/pages/phase3/entrance.mjs <仓库外目录> both` 通过，手机 26、电脑 25 个状态。按回车和自动转交都把同一场邀请交给本机登录替身，登录回调另测。`pnpm --filter @jiaoji/web-kit test --maxWorkers=1 test/invite-return.test.ts` 58 项、网页类型检查和架构检查通过。`node apps/app/test/pages/run.mjs record <仓库外目录>` 20 页双宽共 40 张通过。
+- `pnpm db:check` 15 组均无待迁移差异。`schemas.mjs` 14 份样例符合格式，`member-home-contract.mjs` 3 项通过。下一步补齐本地整仓、独立服务与正式构建检查。
+
 ## 2026-12-27 · 通知定位、编辑个人资料与退出登录 · `codex/p3-account-walk`
 
 - `codex/p3-notice-walk`、`codex/p3-relay-close` 补同场两份日程、两个组队板和失效通知。整站首轮队长通过，切换申请人时测试脚本对已结束的请求再次中断。修正本机转发后 `notice-walk.mjs` 在 Chrome 两宽各 7 张通过，按钮定位第二份日程和原队申请，核对已读、批准、失效、回退和本人结果。
