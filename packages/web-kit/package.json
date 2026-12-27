@@ -31,6 +31,7 @@
     "./event/copy-button": "./src/event/copy-button.tsx",
     "./event/format": "./src/event/format.ts",
     "./event/profile-status": "./src/event/profile-status.tsx",
+    "./event/report-content": "./src/event/report-content.tsx",
     "./lib/materials": "./src/lib/materials.ts",
     "./lib/me": "./src/lib/me.ts",
     "./lib/navigation": "./src/lib/navigation.ts",
