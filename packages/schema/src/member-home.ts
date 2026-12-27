@@ -96,6 +96,8 @@ export const MemberHome = z.strictObject({
   main,
   profile,
   recommend,
+  /** 本场是否允许本人新提问。null 表示未能核对，历史会话单独验权。 */
+  assistants: z.strictObject({ people: z.boolean(), activity: z.boolean() }).nullable(),
   slots: z
     .array(slot)
     .length(8)

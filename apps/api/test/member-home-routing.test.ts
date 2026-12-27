@@ -26,7 +26,7 @@ function core(active: boolean) {
     "event/memberHome": { event },
     "activity/home": activity,
     "notify/summary": notification,
-    "assistant/matchEnabled": { enabled: true },
+    "assistant/matchEnabled": { enabled: false, activity: true },
     "profile/home": { state: "empty" },
     "contact/pending": { count: 0 },
   };
@@ -58,8 +58,12 @@ test("正式装配由本人会话核实入场，未发布也能拿到完整活�
     event_id: eventId,
     poster: { title: "河岸创作夜" },
     profile: { state: "empty" },
+    assistants: { people: false, activity: true },
     issues: [],
   });
+  expect(requests.get("assistant/matchEnabled")).toEqual([
+    { ...memberRequest, include_activity: true },
+  ]);
   expect(requests.get("activity/home")).toEqual([{ ...memberRequest, track: "甲厅" }]);
   expect(requests.get("profile/home")).toEqual([{ user_id: userId }]);
   expect(requests.get("event/memberHome")).toEqual([memberRequest, memberRequest]);

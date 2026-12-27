@@ -36,10 +36,10 @@ export const ResolvedAssistant = AssistantBinding.extend({
 export type ResolvedAssistant = z.infer<typeof ResolvedAssistant>;
 
 export const ASSISTANT_INTERNAL = {
-  /** 活动首页判断本人能否在本场对话找人，不调用模型或工具。 */
+  /** 默认只判断本场对话找人。首页可同时查询普通问答，不调用模型或工具。 */
   matchEnabled: query(
-    z.strictObject({ event_id: Uuid, user_id: Uuid }),
-    z.strictObject({ enabled: z.boolean() }),
+    z.strictObject({ event_id: Uuid, user_id: Uuid, include_activity: z.literal(true).optional() }),
+    z.strictObject({ enabled: z.boolean(), activity: z.boolean().optional() }),
   ),
   /** 开始一轮前：这个人该用哪份配置 */
   resolve: query(
