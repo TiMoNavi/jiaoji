@@ -1,6 +1,8 @@
 /** 人工发起的联系方式交换请求。AI 只起草来意，不具备发送请求的工具。 */
 import type { ExchangeServices } from "./scope";
-import { decideIntroduction, sendIntroduction, requestInput } from "./requests";
+import { sendIntroduction, requestInput } from "./requests";
+import { updateInput, updateIntroduction } from "./mutations";
+import { requestList } from "./pending";
 import type { Db } from "@jiaoji/db";
 import { z } from "zod";
 import { AppError, httpGuards } from "@jiaoji/server";
@@ -20,13 +22,15 @@ function registerDecision(
     const userId = await writer(c);
     const id = z.string().uuid().safeParse(c.req.param("id"));
     if (!id.success) throw new AppError("not_found", "找不到这条请求");
-    const input = z
-      .object({ decision: z.enum(["accepted", "ignored"]) })
-      .safeParse(await c.req.json().catch(() => null));
+    const input = updateInput.safeParse(await c.req.json().catch(() => null));
     if (!input.success)
-      throw new AppError("validation_failed", "请选择同意或忽略", input.error.issues);
-    await decideIntroduction(db, services, userId, id.data, input.data.decision);
-    return c.json({ id: id.data, status: input.data.decision });
+      throw new AppError(
+        "validation_failed",
+        "请选择有效操作，补充留言需填写 1 至 500 字",
+        input.error.issues,
+      );
+    c.header("Cache-Control", "private, no-store");
+    return c.json(await updateIntroduction(db, services, userId, id.data, input.data));
   });
 }
 
@@ -61,7 +65,18 @@ export function createContactModule(
     api.get("/contacts/inbox", async (c) => {
       c.header("Cache-Control", "private, no-store");
       const userId = await signedIn(c);
-      return c.json(await readInbox(db, services, sealer, userId));
+      const peer = z.string().uuid().optional().safeParse(c.req.query("peer_id"));
+      if (!peer.success) throw new AppError("validation_failed", "请指定有效的联系人");
+      return c.json(await readInbox(db, services, sealer, userId, peer.data));
+    });
+    api.get("/contacts/requests", async (c) => {
+      c.header("Cache-Control", "private, no-store");
+      const userId = await signedIn(c);
+      const event = z.string().uuid().safeParse(c.req.query("event_id"));
+      if (!event.success) throw new AppError("validation_failed", "请指定这场活动");
+      return c.json(
+        await requestList(db, services, userId.toLowerCase(), event.data.toLowerCase()),
+      );
     });
     registerDecision(api, db, writer, services);
     registerRequest(api, db, writer, services);

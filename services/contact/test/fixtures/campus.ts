@@ -143,13 +143,14 @@ function routes(db: Db, key: string, services: ReturnType<typeof directory>["ser
   const decide = (id: string, user: string, decision = "accepted") =>
     call(user, "requests/" + id, "PATCH", { decision });
   const inbox = async (user: string) => await (await call(user, "inbox", "GET")).json();
-  return { send, decide, inbox };
+  return { send, decide, inbox, call };
 }
 
-export function campus(db: Db) {
+export function campus(db: Db, options: { clock?: () => Date; dailyBlankLimit?: number } = {}) {
   const key = randomUUID();
   const group = participants();
   const { services, ...checks } = directory(group);
+  Object.assign(services, options);
   const alice = randomUUID();
   const bob = randomUUID();
   const charlie = randomUUID();

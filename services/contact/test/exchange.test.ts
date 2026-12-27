@@ -131,7 +131,7 @@ it.each(["alice", "bob"] as const)(
     };
     expect(await api.notificationTarget(target)).toEqual({ available: false });
     expect(await api.pendingIntroductions({ user_ids: [bob] })).toEqual({
-      items: [{ user_id: bob, count: 0 }],
+      items: [{ user_id: bob, count: 0, with_message: 0, without_message: 0 }],
     });
     const renewed = await send(alice, bob, event);
     expect(renewed.status).toBe(201);
@@ -227,7 +227,9 @@ it("300 名参加者各收到五份介绍时，按场次批量核验，不逐人
   const started = performance.now();
   const counts = await api.pendingIntroductions({ user_ids: ids });
   const elapsed = Math.round(performance.now() - started);
-  expect(counts.items).toEqual(ids.map((user_id) => ({ user_id, count: 5 })));
+  expect(counts.items).toEqual(
+    ids.map((user_id) => ({ user_id, count: 5, with_message: 0, without_message: 5 })),
+  );
   expect(calls).toEqual({ roster: 1, membership: 0, memberships: 0 });
   expect(traffic).toEqual({ cards: 1, gates: 1, recommendations: 0 });
   process.stdout.write(
@@ -254,13 +256,13 @@ it("旧请求不推断推荐来源，名册无法证明连续在场时不能恢�
     recommendation_id: null,
   });
   expect(await api.pendingIntroductions({ user_ids: [bob] })).toEqual({
-    items: [{ user_id: bob, count: 1 }],
+    items: [{ user_id: bob, count: 1, with_message: 0, without_message: 1 }],
   });
   rooms.get(event)!.get(alice)!.joined_at = null;
   expect(await api.introductionSource(input)).toMatchObject({ found: false });
   expect((await decide(legacy!.id, bob)).status).toBe(404);
   expect(await api.pendingIntroductions({ user_ids: [bob] })).toEqual({
-    items: [{ user_id: bob, count: 0 }],
+    items: [{ user_id: bob, count: 0, with_message: 0, without_message: 0 }],
   });
 });
 

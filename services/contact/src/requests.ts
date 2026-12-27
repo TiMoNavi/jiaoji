@@ -4,6 +4,7 @@ import { AppError } from "@jiaoji/server";
 import { and, eq, inArray, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { contactGrants } from "./db";
+import { sentAt } from "./limits";
 import { grantFields, queueIntroduction } from "./notifications";
 import {
   access,
@@ -23,7 +24,7 @@ export const requestInput = z.strictObject({
   event_id: id.optional(),
   recommendation_id: id.nullish(),
   request_id: id.optional(),
-  message: z.string().trim().min(1).max(500),
+  message: z.string().trim().max(500).default(""),
 });
 
 type Transaction = Parameters<Parameters<Db["transaction"]>[0]>[0];
@@ -31,7 +32,7 @@ type Input = z.infer<typeof requestInput>;
 type Pair = { requesterId: string; targetId: string };
 type Request = Pair & {
   eventId: string;
-  message: string;
+  message: string | null;
   recommendationId: string | null;
   requestId: string | null;
   requesterAdmissionId: string;
@@ -81,7 +82,7 @@ async function prepare(db: Db, services: ExchangeServices, userId: string, input
   const request = {
     ...pair,
     ...bind(scope, pair),
-    message: input.message,
+    message: input.message || null,
     recommendationId: input.recommendation_id ?? null,
     requestId: input.request_id ?? null,
   };
@@ -136,7 +137,7 @@ async function prior(tx: Transaction, scope: Access, request: Request, observed?
 
 function existing(active: Stored, request: Pair) {
   if (active.requesterId !== request.requesterId) {
-    throw new AppError("conflict", "对方已向你发出请求，请在收件箱中处理");
+    return { id: active.id, status: "incoming", already_sent: true };
   }
   return { id: active.id, status: active.status, already_sent: true };
 }
@@ -161,44 +162,19 @@ export async function sendIntroduction(
     const duplicate =
       (await replay(tx, scope, request)) ?? (await prior(tx, scope, request, observed));
     if (duplicate) return duplicate;
+    const createdAt = await sentAt(tx, services, request);
     requireOpen(scope, request.eventId);
     const [grant] = await tx
       .insert(contactGrants)
-      .values({ ...request, via: "request", status: "pending", createdAt: now(services) })
+      .values({
+        ...request,
+        via: "request",
+        status: "pending",
+        initiallyBlank: !request.message,
+        createdAt,
+      })
       .returning(grantFields);
     await queueIntroduction(tx, grant!);
     return { id: grant!.id, status: grant!.status, already_sent: false };
-  });
-}
-
-const missing = () => new AppError("not_found", "找不到这条请求");
-const decided = () => new AppError("conflict", "这条请求已经处理过了");
-
-export async function decideIntroduction(
-  db: Db,
-  services: ExchangeServices,
-  userId: string,
-  grantId: string,
-  decision: "accepted" | "ignored",
-) {
-  const target = and(
-    eq(contactGrants.id, grantId),
-    eq(contactGrants.targetId, userId),
-    eq(contactGrants.via, "request"),
-  );
-  const [initial] = await db.select(grantFields).from(contactGrants).where(target);
-  if (!initial?.eventId) throw missing();
-  const scope = await access(services, [initial]);
-  await db.transaction(async (tx) => {
-    const [grant] = await tx.select(grantFields).from(contactGrants).where(target).for("update");
-    if (!grant || !inScope(scope, grant)) throw missing();
-    if (grant.status !== "pending") throw decided();
-    requireOpen(scope, grant.eventId);
-    const [updated] = await tx
-      .update(contactGrants)
-      .set({ status: decision, decidedAt: now(services) })
-      .where(target)
-      .returning(grantFields);
-    if (decision === "accepted") await queueIntroduction(tx, updated!);
   });
 }
