@@ -6,6 +6,7 @@
  */
 import { randomUUID } from "node:crypto";
 import { chromium } from "playwright";
+import { fillRegistrationContact } from "./registration.mjs";
 import {
   approve,
   check,
@@ -131,11 +132,11 @@ async function chooseAccount(page, hint) {
 }
 
 async function register(page, host) {
-  phase = "新账号等待注册页，确认称呼和两项协议";
+  phase = "新账号等待注册页，确认称呼、联系方式和两项协议";
   await page.waitForURL(onSite("/register"), { waitUntil: "domcontentloaded" });
   await page.getByPlaceholder("名字或昵称").fill(host ? "纸桥主办" : "纸桥来宾");
   await button(page, "下一步").click();
-  if (host) await button(page, "先跳过").click();
+  await fillRegistrationContact(page);
   const submit = button(page, "完成注册");
   await submit.waitFor();
   check(await submit.isDisabled(), "未勾选协议时不能直接注册");

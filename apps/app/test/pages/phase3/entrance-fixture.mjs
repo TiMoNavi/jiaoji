@@ -7,6 +7,7 @@ import { reviewPage, sequence, shot } from "./capture.mjs";
 // 浏览器只看示例域名，页面和静态资源由 Playwright 转到本机，海报二维码不含本机地址。
 export const site = "https://event.jiaoji.test";
 export const invalid = "R4AY9Z";
+const draft_id = "012b7344-e65a-47a7-84bd-d510776cde7d";
 const invite = (code) => "/api/invites/" + code;
 const missing = invite(invalid);
 export const empty = () => ({ joined: [], organized: [] });
@@ -14,7 +15,7 @@ export const empty = () => ({ joined: [], organized: [] });
 export function sample(event) {
   const test = fixtureFor(event);
   const code = event.visitor.code;
-  test.guest["/api/auth/registration"] = examples()["/auth/registration"];
+  test.guest["/api/auth/registration"] = { ...examples()["/auth/registration"], draft_id };
   test.guest[invite(code)] = { ...event.visitor, viewer: null };
   test.member["/api/me/onboarding"] = { profile: null, updated_at: null };
   test.member["/api/roster/lookup"] = {
@@ -129,6 +130,7 @@ function client(context, url, request) {
   if (path === "/api/auth/register" && method === "POST") {
     assert.deepEqual(request.postDataJSON(), {
       display_name: "小芦",
+      draft_id,
       terms_version: "t1",
       privacy_version: "p1",
     });
@@ -219,6 +221,8 @@ export async function record(context, key, title, selector) {
   assert.equal(url.origin, site);
   const body = await page.locator("body").innerText();
   assert(!/(?:127\.0\.0\.1|localhost|[a-z]:\\|\bamber\b)/i.test(body), "画面中有不应公开的内容");
+  const contact = page.locator("[data-registration-contact]");
+  if (await contact.count()) assert(!(await contact.inputValue()), "不能截图联系方式");
   if (context.failure) throw context.failure;
   if (url.pathname.startsWith("/e/") && context.localPoster) {
     context.records.push({

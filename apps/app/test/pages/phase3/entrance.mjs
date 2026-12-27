@@ -5,6 +5,7 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 import { openFixtures } from "./backend.mjs";
+import { fillRegistrationContact } from "../registration.mjs";
 import { outputFolder, viewports } from "./capture.mjs";
 import { eventFor } from "./events.mjs";
 import { makeMedia } from "./media.mjs";
@@ -115,26 +116,33 @@ async function registration(context) {
   await name.fill("小芦");
   await record(context, "register", "新账号填写称呼");
   await button(page, "下一步").click();
+  await page.getByRole("heading", { name: "别人怎么联系你？" }).waitFor();
+  assert(await button(page, "下一步").isDisabled());
+  await record(context, "contact", "任选一种联系方式，默认仅交换后可见");
+  await fillRegistrationContact(page);
   const code = page.getByRole("textbox", { name: "活动邀请码" });
   await code.waitFor();
-  assert(await button(page, "先跳过").isVisible());
+  assert(await button(page, "完成注册").isDisabled());
   await record(context, "code", "可选邀请码");
   await code.fill("XX");
-  await button(page, "下一步").click();
   await page.locator('#invite-status[data-state="bad"]').waitFor();
   assert(!context.calls.some((item) => item.path === "/api/invites/XX"));
   await code.fill(invalid);
-  await button(page, "下一步").click();
   await page.getByText(/没有找到这个邀请码/).waitFor();
   await record(context, "invalid-code", "邀请码未找到");
   await code.fill(test.event.visitor.code.toLowerCase());
-  await button(page, "下一步").click();
+  await page.locator('#invite-status[data-state="ok"]').waitFor();
+  await page.getByRole("checkbox", { name: /隐私政策/ }).check();
+  await page.reload();
+  await page.locator('#invite-status[data-state="ok"]').waitFor();
+  assert.equal(await code.inputValue(), test.event.visitor.code);
+  assert.equal(await page.getByRole("checkbox", { checked: true }).count(), 0);
   await agreement(context);
 }
 
 async function agreement(context) {
   const { page } = context;
-  const submit = button(page, "完成注册");
+  const submit = button(page, "进入活动");
   const fields = page.locator(".tp-register-agree");
   await fields.waitFor();
   assert(await submit.isDisabled());

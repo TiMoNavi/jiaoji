@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { fixtureCookie } from "../backend.mjs";
+import { confirmContact, fillRegistrationContact } from "../../registration.mjs";
 import { accounts, eventPath, invitePath, sample, setViewer, site, stage } from "./stage.mjs";
 import { button, click, manage, pause, show } from "./browser.mjs";
 import { invitationCode } from "./scan.mjs";
@@ -47,7 +48,7 @@ async function register(state, { body, page }) {
   });
   state.registered = true;
   await page.context().addCookies([fixtureCookie]);
-  return { json: sample["/auth/register"] };
+  return { json: { ...sample["/auth/register"], id: accounts.member.id } };
 }
 
 function respond(state, call) {
@@ -55,6 +56,11 @@ function respond(state, call) {
   if (role === "member") {
     if (method === "GET") return login(state, call);
     if (method === "POST" && path === "/auth/register") return register(state, call);
+    if (method === "POST" && path === "/me/contacts") {
+      assert(state.registered && !state.contact);
+      state.contact = true;
+      return confirmContact(body, accounts.member.id);
+    }
     if (method === "POST" && path === invitePath + "/join") {
       assert(state.registered && state.membership === null);
       setViewer(state, "pending");
@@ -100,6 +106,7 @@ async function submitRegistration(page) {
   await nickname.fill(accounts.member.display_name);
   await pause(page, 1100);
   await click(button(page, "下一步"));
+  await fillRegistrationContact(page, pause);
   const agree = page.getByRole("checkbox");
   await agree.nth(1).waitFor();
   assert.equal(await page.getByLabel("活动邀请码").count(), 0);
@@ -119,7 +126,7 @@ async function apply(page, state) {
   await submitRegistration(page);
   const confirm = button(page, "确认报名");
   await confirm.waitFor();
-  assert(state.registered && state.membership === null);
+  assert(state.registered && state.contact && state.membership === null);
   assert.equal(new URL(page.url()).pathname, state.event.route);
   await pause(page, 1800);
   await click(confirm);
