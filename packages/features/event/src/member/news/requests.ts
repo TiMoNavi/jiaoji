@@ -11,7 +11,12 @@ import {
 import type { HomeDestination } from "../types";
 
 export type NewsAction = "all" | { item: NotificationItem; mode: "read" | "open" };
-type Result = { destination?: HomeDestination; grantId?: string; message?: string };
+type Result = {
+  destination?: HomeDestination;
+  grantId?: string;
+  notice?: NotificationTarget;
+  message?: string;
+};
 
 const root = (eventId: string) => `/events/${eventId}/notifications`;
 
@@ -78,6 +83,8 @@ async function resolve(
     throw new ApiFailure("gone", "通知内容有变化，请刷新后重试。");
   if (target.kind === "introduction" || target.kind === "introduction_result")
     return { destination: "inbox", grantId: target.target_id };
+  if (target.kind === "schedule" || target.kind === "team_request" || target.kind === "team_result")
+    return { destination: destinations[target.kind], notice: target };
   if (target.kind === "report_result") return decision(target, signal);
   if (target.kind === "announcement")
     return { destination: target.target_id === eventId ? "announcement" : "plaza" };

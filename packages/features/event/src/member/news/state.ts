@@ -1,13 +1,9 @@
 import type { MemberHome, NotificationPage } from "@jiaoji/schema";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { HomeDestination } from "../types";
+import type { HomeActions } from "../types";
 import { actOnNotification, loadNotifications, newsError, type NewsAction } from "./requests";
 
-export interface NewsProps {
-  home: MemberHome;
-  open: (target: HomeDestination, grantId?: string) => void;
-  refresh: () => void;
-}
+export type NewsProps = HomeActions;
 
 type Operation = (signal: AbortSignal) => Promise<void>;
 
@@ -79,7 +75,7 @@ export function useNews({ home, open, refresh }: NewsProps, expanded: boolean) {
       const result = await actOnNotification(home.event_id, action, signal);
       signal.throwIfAborted();
       if (result.mark) refresh();
-      if (result.destination) return open(result.destination, result.grantId);
+      if (result.destination) return open(result.destination, result.grantId, result.notice);
       if (result.message && action !== "all")
         setNotice({ id: action.item.id, message: result.message });
       if (result.mark && expanded) await load(signal, cursors);

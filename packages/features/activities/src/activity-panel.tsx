@@ -4,6 +4,7 @@ import { loginUrl } from "@jiaoji/api-client";
 import { useEffect, useState, useRef, type ReactNode } from "react";
 import { useActivities } from "./activity-api";
 import { availableActivities } from "./activity-state";
+import { activityLink, selectionFor } from "./activity-link";
 import { ContestBlock } from "./activity-contest";
 import { LotteryBlock, TasksBlock } from "./activity-play";
 import { BoardBlock, TeamBlock } from "./activity-teams";
@@ -116,16 +117,10 @@ type PickerProps = {
   exitOnly?: boolean;
 };
 
-function fromLocation(kind?: ActivityKind) {
-  if (typeof window === "undefined" || !kind || location.hash !== "#" + kind) return {};
-  const search = new URLSearchParams(location.search);
-  return {
-    activity: search.get("activity")?.toLowerCase(),
-    target: search.get("target")?.toLowerCase(),
-  };
-}
-function ActivityPicker({ context, kind, preferred, exitOnly }: PickerProps) {
-  const [link, setLink] = useState(() => fromLocation(kind));
+function usePicker({ context, kind, preferred, exitOnly }: PickerProps) {
+  const [link, setLink] = useState(() =>
+    activityLink(context.eventId, kind, typeof window === "undefined" ? undefined : location),
+  );
   const [picked, select] = useState(link.activity ?? preferred);
   const options = availableActivities(
     context.items,
@@ -133,30 +128,45 @@ function ActivityPicker({ context, kind, preferred, exitOnly }: PickerProps) {
     exitOnly ? preferred : link.activity,
     exitOnly,
   );
-  const selected = options.find((item) => item.id === picked) ?? options[0];
+  const selected = selectionFor(options, picked, context.ended, link.notice);
+  function change(id: string) {
+    if (link.notice) {
+      // 如果处理申请的过程中离开或切换了板块，旧请求不能改写新页面的地址。
+      if (link.source !== location.href) return;
+      const url = new URL(location.href);
+      for (const key of ["notice", "notice_event", "notice_version", "target"])
+        url.searchParams.delete(key);
+      url.searchParams.set("activity", id);
+      history.replaceState(history.state, "", url);
+    }
+    setLink({});
+    select(id);
+  }
+  return { link, options, selected, change };
+}
+
+function ActivityPicker(props: PickerProps) {
+  const { link, options, selected, change } = usePicker(props);
   if (!selected)
     return (
       <p className="ac-empty" role="status">
-        这里暂未开放，请返回活动主页查看其他安排。
+        {link.notice === undefined
+          ? "这里暂未开放，请返回活动主页查看其他安排。"
+          : props.kind === "schedule"
+            ? "原日程已变更或暂不可见，请返回活动主页查看最新安排。"
+            : "原申请已处理、已撤回或暂不可见，请返回活动主页查看最新进展。"}
       </p>
     );
   return (
     <>
-      <Switcher
-        options={options}
-        selected={selected}
-        change={(id) => {
-          setLink({});
-          select(id);
-        }}
-      />
+      <Switcher options={options} selected={selected} change={change} />
       {link.activity && link.activity !== selected.id && (
         <p className="ac-warning" role="status">
           原板块已关闭，当前显示其他开放板块。
         </p>
       )}
       <Located key={selected.id} target={link.activity === selected.id ? link.target : undefined}>
-        {renderActivity(selected, context)}
+        {renderActivity(selected, props.context, link.notice?.target_id, () => change(selected.id))}
       </Located>
     </>
   );
@@ -186,14 +196,26 @@ function Located({ target, children }: { target?: string; children: ReactNode })
     </section>
   );
 }
-function renderActivity(activity: ActivityView, context: MemberContext) {
+function renderActivity(
+  activity: ActivityView,
+  context: MemberContext,
+  applicationId?: string,
+  onHandled?: () => void,
+) {
   switch (activity.kind) {
     case "schedule":
       return <ScheduleBlock activity={activity} {...context} />;
     case "checkin":
       return <CheckinBlock activity={activity} {...context} />;
     case "team":
-      return <TeamBlock activity={activity} {...context} />;
+      return (
+        <TeamBlock
+          activity={activity}
+          applicationId={applicationId}
+          onHandled={onHandled}
+          {...context}
+        />
+      );
     case "board":
       return <BoardBlock activity={activity} {...context} />;
     case "contest":

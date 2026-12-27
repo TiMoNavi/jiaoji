@@ -1,4 +1,4 @@
-import type { MemberHome, PublicEvent, ActivityKind } from "@jiaoji/schema";
+import type { MemberHome, PublicEvent, ActivityKind, NotificationTarget } from "@jiaoji/schema";
 import type { ReactNode } from "react";
 
 export type HomeDestination =
@@ -16,6 +16,6 @@ export type MemberPageProps = EntranceProps & {
 };
 export type HomeProps = {
   home: MemberHome;
-  open: (target: HomeDestination, grantId?: string) => void;
+  open: (target: HomeDestination, grantId?: string, notice?: NotificationTarget) => void;
 };
 export type HomeActions = HomeProps & { refresh: () => void };
