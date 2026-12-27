@@ -23,8 +23,16 @@ await mkdir(folder, { recursive: true });
 assert(tests.length > 0);
 assert.equal(new Set(cases.map(([key]) => key)).size, 20);
 
-async function waitForPhrases(page, url) {
-  if (!["/find", "/chat", "/organizer/new"].includes(url)) return;
+async function waitForIntro(page, url) {
+  if (url === "/chat") {
+    return page.getByRole("button", { name: "让小云来访谈", exact: true }).first().waitFor();
+  }
+  if (url === "/find") {
+    const planet = page.getByRole("region", { name: "星球找人" });
+    await planet.getByText("我帮你找人", { exact: false }).waitFor();
+    return planet.getByRole("group", { name: "试试这样问" }).waitFor();
+  }
+  if (url !== "/organizer/new") return;
   // 标题比建议短语先出来。等竖向入场完成，再把横向循环固定到同一帧。
   await page.waitForFunction(() => {
     const stream = document.querySelector(".tp-stream");
@@ -51,7 +59,7 @@ async function ready(page, url, phrase) {
   await page.waitForTimeout(
     url === "/" ? 4650 : url === "/start" || url === "/register" ? 3400 : 2200,
   );
-  await waitForPhrases(page, url);
+  await waitForIntro(page, url);
   await page.evaluate(async () => {
     await document.fonts.ready;
     for (const svg of document.querySelectorAll("svg")) {
