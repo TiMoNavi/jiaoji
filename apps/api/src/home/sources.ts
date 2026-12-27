@@ -1,10 +1,11 @@
 import type {
   ACTIVITY_CARD_QUERIES,
   ActivityHome,
-  EventInfo,
-  EventSettings,
-  EventTemplateId,
-  EventPhase,
+  ASSISTANT_INTERNAL,
+  CONTACT_INTERNAL,
+  EVENT_INTERNAL,
+  PROFILE_INTERNAL,
+  HomeEvent,
   InternalApi,
   Membership,
   MemberHome,
@@ -16,32 +17,16 @@ import { log } from "@jiaoji/service-kit";
 
 type Viewer = { user_id: string; event_id: string };
 
-export interface HomeEvent {
-  id: string;
-  info: EventInfo;
-  settings: EventSettings;
-  announcement: string;
-  as_of: string;
-  ended: boolean;
-  phases: EventPhase[];
-  current_phase: string | null;
-  phase_version: number;
-  phase_gap: boolean;
-  next_phase_at: string | null;
-  time_zone: string;
-  template_id?: EventTemplateId | null;
-}
+export type { HomeEvent } from "@jiaoji/schema";
 
 export interface HomeSources {
   signups: Pick<InternalApi<typeof SIGNUP_INTERNAL>, "membership">;
-  events: { memberHome(input: Viewer): Promise<{ event: HomeEvent | null }> };
+  events: Pick<InternalApi<typeof EVENT_INTERNAL>, "memberHome">;
   activities: Pick<InternalApi<typeof ACTIVITY_CARD_QUERIES>, "home">;
   notifications: Pick<InternalApi<typeof NOTIFY_INTERNAL>, "summary">;
-  profiles: {
-    home(input: { user_id: string }): Promise<{ state: "empty" | "draft" | "published" }>;
-  };
-  contacts: { pending(input: Viewer): Promise<{ count: number }> };
-  assistants: { matchEnabled(input: Viewer): Promise<{ enabled: boolean }> };
+  profiles: Pick<InternalApi<typeof PROFILE_INTERNAL>, "home">;
+  contacts: Pick<InternalApi<typeof CONTACT_INTERNAL>, "pending">;
+  assistants: Pick<InternalApi<typeof ASSISTANT_INTERNAL>, "matchEnabled">;
 }
 
 function denied(): never {

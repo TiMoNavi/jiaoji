@@ -58,6 +58,7 @@ export interface Upstreams {
 
 export function upstreamFor(pathname: string, upstreams: Upstreams): string {
   const path = pathname.slice("/api".length);
+  if (/^\/events\/[^/]+\/home\/?$/.test(path)) return upstreams.core;
   const hit =
     PATTERNS.find(([pattern]) => pattern.test(path)) ??
     PREFIXES.find(([prefix]) => path === prefix || path.startsWith(`${prefix}/`));
