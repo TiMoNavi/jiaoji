@@ -8,7 +8,7 @@ import { AppError } from "@jiaoji/server";
 import { pickInto } from "./choices";
 import { advancedStage, toFact, metaOf, sourceOf, type FactRow } from "../model";
 import { meta, touch, validateItem } from "./facts";
-import type { Fact } from "@jiaoji/schema";
+import { RegistrationProfileFields, type Fact } from "@jiaoji/schema";
 import { cardsFor } from "./cards";
 
 function advanceChoices(session: SessionRow, rows: FactRow[]) {
@@ -126,9 +126,29 @@ function originalEvidence(row: FactRow) {
   return { source: sourceOf(row), origin: prior.origin, quote: prior.quote };
 }
 
-function applyOwnerEdit(runtime: ProfileRuntime, row: FactRow, patch: EditedFields) {
-  const { clock } = runtime;
+function registrationEdit(row: FactRow, patch: EditedFields) {
+  const registration = metaOf(row).registration;
+  if (!registration) return patch;
+  const aiUse = patch.aiUse?.filter((use) => use !== "build");
+  if (!patch.data && patch.text === undefined) return { ...patch, aiUse };
+  const field = registration.field;
+  const text = patch.text ?? patch.data?.value;
+  const fields = field === "role" ? { role: text } : { skills: [text] };
+  const parsed = RegistrationProfileFields.safeParse(fields);
+  if (
+    !parsed.success ||
+    typeof text !== "string" ||
+    (patch.data && Object.keys(patch.data).some((key) => key !== "value")) ||
+    (patch.data?.value !== undefined && patch.data.value !== text)
+  )
+    throw new AppError("validation_failed", "请核对填写内容和长度，不要写入联系方式。");
+  meta(row, { registration: { ...registration, edited: true } });
+  return { ...patch, aiUse, text: text.trim(), data: { value: text.trim() } };
+}
 
+function applyOwnerEdit(runtime: ProfileRuntime, row: FactRow, input: EditedFields) {
+  const { clock } = runtime;
+  const patch = registrationEdit(row, input);
   if (patch.audience) row.audience = patch.audience;
   if (patch.aiUse) row.aiUse = [...patch.aiUse];
   if (patch.text === undefined && patch.data === undefined) return;

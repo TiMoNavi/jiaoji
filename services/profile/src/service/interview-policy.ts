@@ -1,5 +1,5 @@
 import { usableFor } from "@jiaoji/policy";
-import { containsContact, sourceOf, toFact, type FactRow } from "../model";
+import { containsContact, metaOf, sourceOf, toFact, type FactRow } from "../model";
 import type { Draft } from "./types";
 
 type Selection = readonly string[] | undefined;
@@ -13,6 +13,7 @@ export function availableSource(row: FactRow, selected: Selection) {
 
 /** 收回访谈用途后，连此前发给助手的事实编号也不可再用。 */
 export function availableToBuilder(row: FactRow, selected: Selection) {
+  if (metaOf(row).registration) return false;
   if (row.status !== "confirmed" && !availableSource(row, selected)) return false;
   if (row.blockType === "gallery" || row.blockType === "contact") return false;
   if (containsContact(row.text) || containsContact(row.data)) return false;

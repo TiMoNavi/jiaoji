@@ -8,15 +8,15 @@ import type { Draft } from "../types";
 import { guidance } from "./guide";
 import { listSources } from "./sources";
 
-function chosen(draft: Draft, id?: string, offer = false) {
+function chosen(draft: Draft, id: string | undefined, block: "offers" | "interests" | "projects") {
   const row = id ? draft.rows.get(id) : undefined;
-  if (!row || row.blockType !== (offer ? "offers" : "interests")) return null;
+  if (!row || row.blockType !== block) return null;
   const category = ResourceKind.safeParse((row.data as { category?: unknown })?.category);
   return {
     id: row.id,
     text: row.text,
     confirmed: row.status === "confirmed",
-    ...(offer && category.success ? { category: category.data } : {}),
+    ...(block === "offers" && category.success ? { category: category.data } : {}),
   };
 }
 
@@ -28,7 +28,8 @@ function proof(row: FactRow) {
     source: original?.source ?? sourceOf(row),
     origin: original?.origin ?? meta.origin,
     quote: original?.quote ?? meta.quote,
-    edited: Boolean(original),
+    registration: meta.registration?.field,
+    edited: Boolean(original || meta.registration?.edited),
     confirmed: row.status === "confirmed",
   };
 }
@@ -56,8 +57,10 @@ export async function readFirstStep(
       draft_version: draft.rev,
       display_name: step?.displayName ?? user.displayName,
       material_ids: step?.materialIds ?? null,
-      offer: chosen(draft, step?.offerId, true),
-      interest: chosen(draft, step?.interestId),
+      offer: chosen(draft, step?.offerId, "offers"),
+      interest: chosen(draft, step?.interestId, "interests"),
+      made: chosen(draft, step?.madeId, "projects"),
+      part: chosen(draft, step?.partId, "projects"),
       evidence: facts.map(proof),
     });
   });

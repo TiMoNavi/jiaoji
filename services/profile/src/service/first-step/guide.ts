@@ -1,5 +1,6 @@
 import type { FirstStepGuidance, LensKind } from "@jiaoji/schema";
 import type { FirstStepRecord } from "../../db";
+import { metaOf } from "../../model";
 import type { Draft } from "../types";
 
 const invite = "先交一份简历、作品或本人提供的链接，也可以跳过，直接从小经历聊起。";
@@ -19,12 +20,15 @@ export function guidance(
   lens?: LensKind,
 ): FirstStepGuidance {
   const example = lens ? questions[lens] : "";
-  if (!step && !draft.rows.size && !returning)
+  const onlyRegistration = [...draft.rows.values()].every((row) => metaOf(row).registration);
+  if (!step && onlyRegistration && !returning)
     return { next: "materials", prompt: invite + example };
   const hasEntry =
+    (step?.madeId && draft.rows.has(step.madeId)) ||
+    (step?.partId && draft.rows.has(step.partId)) ||
     (step?.offerId && draft.rows.has(step.offerId)) ||
     (step?.interestId && draft.rows.has(step.interestId));
-  if (step && !hasEntry && !returning && !draft.rows.size)
+  if (step && !hasEntry && !returning && onlyRegistration)
     return { next: "quick_fill", prompt: quickFill + example };
   const prompt = step?.materialIds.length
     ? "从本人所选资料中的一件作品或经历切入，问清负责的部分，再聊合作方式。结论请本人确认。"

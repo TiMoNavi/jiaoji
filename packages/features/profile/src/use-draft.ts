@@ -11,6 +11,8 @@ export { draftPath };
 /** GET /me/profile/draft 的返回：草稿（本人视图）、阶段、清单、待确认 */
 export type DraftView = {
   profile: ProfileData;
+  owner_id?: string;
+  registration?: Record<string, "role" | "skills">;
   draft_version: number;
   stage: string;
   stages: { id: string; label: string }[];

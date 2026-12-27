@@ -3,6 +3,7 @@ import { Uuid } from "./common";
 import { SourceRef } from "./fact";
 import { FactId } from "./ids";
 import { DisplayNameInput } from "./me";
+import { RegistrationProfileFields } from "./registration-form";
 import { ResourceKind } from "./resources";
 
 const text = (length: number) =>
@@ -26,6 +27,8 @@ export const SaveProfileFirstStep = z
     display_name: DisplayNameInput.shape.display_name
       .refine((value) => !value.includes("\0"))
       .optional(),
+    made: text(300).nullable().optional(),
+    part: text(300).nullable().optional(),
     offer: offer.nullable().optional(),
     interest: text(40).nullable().optional(),
     /** 仅用于本人首次手写封面，已有封面由本人在核对时修改。 */
@@ -46,6 +49,7 @@ const evidence = z.strictObject({
   source: SourceRef,
   quote: z.string().optional(),
   edited: z.boolean(),
+  registration: z.enum(["role", "skills"]).optional(),
   confirmed: z.boolean(),
 });
 const entry = z.strictObject({ id: FactId, text: z.string(), confirmed: z.boolean() });
@@ -63,8 +67,18 @@ export const ProfileFirstStep = FirstStepGuidance.extend({
   material_ids: materials.nullable(),
   materials: z.array(material),
   materials_unavailable: z.boolean(),
+  made: entry.nullable().optional(),
+  part: entry.nullable().optional(),
   offer: entry.extend({ category: ResourceKind.optional() }).nullable(),
   interest: entry.nullable(),
   evidence: z.array(evidence),
 });
 export type ProfileFirstStep = z.infer<typeof ProfileFirstStep>;
+
+/** 仅由本人把报名时已标记的两类内容带进自己的草稿。 */
+export const SaveProfileRegistration = z.strictObject({
+  user_id: Uuid,
+  draft_version: z.int().nonnegative(),
+  answers: RegistrationProfileFields.refine((row) => !!row.role || !!row.skills?.length),
+});
+export type SaveProfileRegistration = z.infer<typeof SaveProfileRegistration>;

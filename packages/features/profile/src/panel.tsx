@@ -8,6 +8,7 @@ import { decideFact } from "./cards/fact-edit";
 import { FactSource } from "./cards/evidence";
 import { ReaderPreview } from "./cards/reader";
 export { InterviewEvidence } from "./cards/evidence";
+export { RegistrationReview } from "./registration-review";
 export { ReviewFacts } from "./cards/review";
 export { ProfileViews } from "./views";
 export {

@@ -112,7 +112,13 @@ function useFields(fact: ProfileFact) {
   return { fields, change, audience, setAudience, aiUse, toggle, label, next };
 }
 
-function Privacy({ model }: { model: ReturnType<typeof useFields> }) {
+function Privacy({
+  model,
+  registration,
+}: {
+  model: ReturnType<typeof useFields>;
+  registration?: boolean;
+}) {
   return (
     <>
       <label>
@@ -129,31 +135,41 @@ function Privacy({ model }: { model: ReturnType<typeof useFields> }) {
         </select>
       </label>
       <p>允许 AI 怎样使用这条内容</p>
-      {(Object.keys(purposes) as AiUse[]).map((key) => (
-        <label key={key} className="iv-choice">
-          <input
-            type="checkbox"
-            checked={model.aiUse.includes(key)}
-            onChange={() => model.toggle(key)}
-          />
-          {purposes[key]}
-        </label>
-      ))}
+      {(Object.keys(purposes) as AiUse[])
+        .filter((key) => !registration || key !== "build")
+        .map((key) => (
+          <label key={key} className="iv-choice">
+            <input
+              type="checkbox"
+              checked={model.aiUse.includes(key)}
+              onChange={() => model.toggle(key)}
+            />
+            {purposes[key]}
+          </label>
+        ))}
     </>
   );
 }
 
-function FactFields({ model }: { model: ReturnType<typeof useFields> }) {
+function FactFields({
+  model,
+  registration,
+}: {
+  model: ReturnType<typeof useFields>;
+  registration?: boolean;
+}) {
   return (
     <>
       {" "}
-      {Object.entries(model.fields).map(([name, value]) => (
-        <Field key={name} name={name} value={value} change={(text) => model.change(name, text)} />
-      ))}
+      {Object.entries(model.fields)
+        .filter(([name]) => !registration || name === "value")
+        .map(([name, value]) => (
+          <Field key={name} name={name} value={value} change={(text) => model.change(name, text)} />
+        ))}
     </>
   );
 }
-function Editor({ fact, review }: Editor) {
+function Editor({ fact, review, registration }: Editor & { registration?: boolean }) {
   const model = useFields(fact);
   const close = () => {
     if (!review.busy) review.edit(undefined);
@@ -172,8 +188,8 @@ function Editor({ fact, review }: Editor) {
           <FactSource id={fact.id} />
         </header>
         <fieldset className="iv-fields" disabled={review.busy}>
-          <FactFields model={model} />
-          <Privacy model={model} />
+          <FactFields model={model} registration={registration} />
+          <Privacy model={model} registration={registration} />
           {review.error && <p role="alert">{review.error}</p>}
           <div className="iv-inline">
             <button type="button" onClick={close}>
@@ -239,7 +255,13 @@ export function ReviewFacts(props: Props) {
           <ReviewItem key={fact.id} fact={fact} review={review} />
         ))}
       </ul>
-      {review.editing && <Editor fact={review.editing} review={review} />}
+      {review.editing && (
+        <Editor
+          fact={review.editing}
+          review={review}
+          registration={!!props.view.registration?.[review.editing.id]}
+        />
+      )}
     </>
   );
 }

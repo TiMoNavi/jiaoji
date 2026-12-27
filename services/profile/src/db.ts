@@ -140,6 +140,8 @@ export const profileHeads = profileSchema.table(
 export type FirstStepRecord = {
   materialIds: string[];
   displayName?: string;
+  madeId?: string;
+  partId?: string;
   offerId?: string;
   interestId?: string;
 };
