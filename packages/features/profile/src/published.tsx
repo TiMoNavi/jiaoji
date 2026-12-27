@@ -11,9 +11,12 @@ import { publicationFor, sharingScope } from "./publication";
 import { useSharing } from "./sharing";
 import { useShareFeedback, type ShareFeedback } from "./sharing-feedback";
 import { SharingPanel, FeedbackLink } from "./sharing-panel";
+import type { ShareChoices } from "./export/options";
+export { defaultShareChoices, type ShareChoices } from "./export/options";
 
 type PublishedProps = {
   data: ProfileData;
+  initialShareChoices?: ShareChoices;
   event?: EventSummary | null;
   publicProfile: ProfileDocument | null;
   onClose: () => void;
@@ -35,8 +38,8 @@ function SharePreview({ data, canShare }: { data: ProfileData; canShare: boolean
         <h2>发布好了</h2>
         <p>
           {canShare
-            ? "长图只含公开资料，不含联系方式和本场需要。"
-            : "当前没有可分享的公开版。你仍可查看完整画像。"}
+            ? "分享前先看成品，联系方式和主页二维码都可以去掉。"
+            : "当前没有可分享的公开版。返回修改，在发布前核对访客权限。"}
         </p>
       </motion.div>
 
@@ -97,7 +100,7 @@ function PublicActions({ sharing, onView }: Pick<PublishedProps, "onView"> & { s
         type="button"
         className="tp-primary tp-share-main"
         disabled={busy}
-        onClick={() => void send("share")}
+        onClick={() => void send("save")}
       >
         <Share2 aria-hidden />
         分享给朋友
@@ -139,7 +142,7 @@ function ShareActions(props: PublishedProps & { sharing: Sharing }) {
 export function Published(props: PublishedProps) {
   const card = publicationFor(props.publicProfile);
   const feedback = useShareFeedback(sharingScope(props.event ? [props.event] : [], []), card);
-  const actions = useSharing(card, feedback);
+  const actions = useSharing(card, feedback, props.initialShareChoices);
   const sharing = { ...actions, feedback, canShare: !!card && actions.done !== "expired" };
   const reduce = useReducedMotion();
   const closed = { clipPath: "circle(0% at 50% 92%)" };

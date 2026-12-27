@@ -1,7 +1,8 @@
 import { preparePaperImages } from "./photos";
 
 export const paperWidth = 390;
-const rootStyles = /(?:\.profile-paper\b|\.profile-document\b|\.amber\b|\.jp-|\.default-avatar\b)/;
+const rootStyles =
+  /(?:\.share-sheet\b|\.profile-paper\b|\.profile-document\b|\.amber\b|\.jp-|\.default-avatar\b)/;
 const staticStyles = [
   ".profile-paper, .profile-paper * { box-sizing: border-box; animation: none !important; transition: none !important }",
   ".profile-paper .mesh-live { display: none !important }",
@@ -33,7 +34,11 @@ function paperStyles() {
       !sheet.disabled && (!sheet.href || new URL(sheet.href).origin === window.location.origin),
   );
   const rules = sheets.map((sheet) => paperRules(sheet.cssRules)).join("\n");
-  if (!rules.includes(".profile-paper") || !rules.includes(".amber"))
+  if (
+    !rules.includes(".profile-paper") ||
+    !rules.includes(".amber") ||
+    !rules.includes(".sheet-brand")
+  )
     throw new Error("说明书样式尚未加载");
   return [rules, ...staticStyles].join("\n");
 }
@@ -61,8 +66,9 @@ function documentCopy(paper: HTMLElement) {
 }
 
 export async function snapshot(root: HTMLElement) {
-  const paper = root.querySelector<HTMLElement>(".profile-paper");
-  if (!paper) throw new Error("没有找到说明书");
+  const paper = root.querySelector<HTMLElement>(".share-sheet");
+  if (!paper?.querySelector(".profile-paper") || !paper.querySelector(".sheet-brand"))
+    throw new Error("没有找到完整说明书");
   await preparePaperImages(paper);
   await document.fonts.ready;
   const height = Math.ceil(paper.getBoundingClientRect().height);

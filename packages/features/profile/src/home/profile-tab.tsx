@@ -137,6 +137,26 @@ function useReading(reading: number) {
   return { preview, setPreview, manual };
 }
 
+function WithdrawalStatus({
+  state,
+  published,
+}: {
+  state: ReturnType<typeof useWithdrawal>;
+  published: boolean;
+}) {
+  return (
+    <>
+      {state.open && <Withdrawal state={state} />}
+      {state.error && published && <p role="alert">{state.error} 请核对主页状态后重试。</p>}
+      {state.notice && !published && (
+        <p className="mp-note-ok" role="status">
+          {state.notice}
+        </p>
+      )}
+    </>
+  );
+}
+
 export function ProfileTab(props: ProfileTabProps) {
   const { draft, source, reading, home, feedback } = props;
   const { preview, setPreview, manual } = useReading(reading);
@@ -165,13 +185,13 @@ export function ProfileTab(props: ProfileTabProps) {
         )}
         <Link href={chatLink(feedback.scope)}>{published ? "编辑画像" : "编辑与发布"}</Link>
       </header>
-      {state.open && <Withdrawal state={state} />}
-      {state.error && published && <p role="alert">{state.error} 请核对主页状态后重试。</p>}
-      {state.notice && !published && (
-        <p className="mp-note-ok" role="status">
-          {state.notice}
+      {published && !preview && !home.public_page && (
+        <p className="share-message">
+          访客主页尚未开放。要制作分享长图，请先
+          <Link href={chatLink(feedback.scope, true)}>核对访客范围并重新发布</Link>。
         </p>
       )}
+      <WithdrawalStatus state={state} published={published} />
       {showDraft ? <DraftPage draft={draft} /> : <PublishedPaper source={source} />}
       {sharing.paper}
     </section>

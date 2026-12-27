@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { setup, origin, finish } from "./backend.mjs";
 import { date, me } from "./fixtures.mjs";
+import { preparePreview, previewPanel } from "./phase3/wizard.mjs";
+import { plainProof, savePlainImage, checkPrivateProof } from "./phase3/share-image.mjs";
 
 const button = (scope, name) => scope.getByRole("button", { name, exact: true });
 const publishPath = "/me/profile/publish";
@@ -19,8 +21,11 @@ async function openChat({ page, data, threads }) {
     const saved = { conversationId: "sample", round: entries.length, entries };
     const serialize = XMLSerializer.prototype.serializeToString;
     XMLSerializer.prototype.serializeToString = function (node) {
-      const paper = node.querySelector?.(".profile-paper");
-      if (paper) window.exportText = paper.textContent;
+      const paper = node.querySelector?.(".share-sheet");
+      if (paper) {
+        window.exportText = paper.textContent;
+        window.exportCode = !!paper.querySelector(".sheet-code svg path");
+      }
       return serialize.call(this, node);
     };
     localStorage.setItem("jiaoji-agent:profile:" + id, JSON.stringify(saved));
@@ -33,8 +38,8 @@ async function openChat({ page, data, threads }) {
     consents: [{ purpose: "match", revokedAt: date }],
     policy_versions: { match: "m1" },
   };
-  await page.goto(origin + "/chat");
-  await page.locator(".pp-quick-publish").waitFor();
+  await preparePreview(page, data);
+  await page.goto(origin + "/chat?step=review");
 }
 
 function result(data, allow) {
@@ -56,6 +61,12 @@ function result(data, allow) {
     })),
   };
   const publication = { ...published, meta: { view: "anyone", publishedNo: 1, updatedAt: date } };
+  data["/me"] = {
+    ...me,
+    profile_published_at: date,
+    public_page: allow,
+    share_path: allow ? "/p/linhe" : null,
+  };
   data["/profiles/linhe/page"] = { profile: publication, viewer: "anyone" };
   data[publishPath] = {
     ...data["/me/profile/draft"],
@@ -74,7 +85,7 @@ function result(data, allow) {
 async function tryAgain(test, panel) {
   test.faults.add(publishPath);
   await consent(panel).check();
-  await button(panel, "发布我的画像").click();
+  await button(panel, "确认并发布").click();
   await panel.getByRole("alert").filter({ hasText: "模拟服务繁忙" }).waitFor();
   assert.equal(await consent(panel).isChecked(), false);
   assert.equal(await test.page.getByRole("dialog", { name: "发布好了" }).count(), 0);
@@ -109,18 +120,18 @@ async function inspectDownload(page, download) {
   }, bytes.toString("base64"));
   assert(content.ink > 500 && content.empty < 140);
   assert.match(content.text, /用地图记录街巷/);
+  assert.match(content.text, /交集/);
   assert.doesNotMatch(content.text, /只有自己能看见|黑客松|联系方式/);
 }
 
 async function checkImage({ page, faults }, dialog) {
   faults.add("/profiles/linhe/page");
-  await button(dialog, "保存长图").click();
-  await dialog.getByRole("status").filter({ hasText: "暂时无法分享" }).waitFor();
+  const proof = await plainProof(page, button(dialog, "分享给朋友"));
+  await proof.getByRole("status").filter({ hasText: "暂时无法分享" }).waitFor();
+  await button(proof, "关闭分享版").click();
   faults.delete("/profiles/linhe/page");
   await dialog.locator('img[src="/avatars/default-circle.png"]').first().waitFor();
-  const saving = page.waitForEvent("download");
-  await button(dialog, "保存长图").click();
-  await inspectDownload(page, await saving);
+  await inspectDownload(page, await savePlainImage(page, button(dialog, "保存长图")));
 }
 
 async function revokedImage({ page, data }, dialog) {
@@ -143,7 +154,7 @@ async function revokedImage({ page, data }, dialog) {
   const record = () => downloads.push(true);
   page.on("download", record);
   try {
-    await button(dialog, "保存长图").click();
+    await plainProof(page, button(dialog, "保存长图"));
     await dialog.getByRole("status").filter({ hasText: "公开内容已变化" }).waitFor();
     assert(changed);
     assert.equal(downloads.length, 0);
@@ -209,13 +220,21 @@ async function shareLayer(page, dialog) {
   await target.waitFor();
 }
 
-async function publicThenPrivate(test, width) {
+function confirmedDraft(data) {
+  const profile = data["/profiles/shiori/page"].profile;
+  const owner = { displayName: me.display_name, handle: me.handle };
+  data["/me/profile/draft"] = {
+    ...data["/me/profile/draft"],
+    draft_version: 17,
+    profile: { ...profile, owner, meta: { view: "owner", draftVersion: 17, updatedAt: date } },
+  };
+}
+
+async function publicThenPrivate(test) {
   const { page, data, calls } = test;
-  data["/me/profile/draft"] = { ...data["/me/profile/draft"], draft_version: 17 };
+  confirmedDraft(data);
   await openChat(test);
-  const quick = page.locator(".pp-quick-publish");
-  if (width === 390) await button(page, "Open 我的画像").click();
-  const panel = page.locator(".pp-foot");
+  const panel = await previewPanel(page);
   const match = panel.getByRole("checkbox", { name: /允许同场的人用 AI/ });
   await match.waitFor();
   assert.equal(await match.isChecked(), false);
@@ -223,21 +242,21 @@ async function publicThenPrivate(test, width) {
   await tryAgain(test, panel);
   await consent(panel).check();
   result(data, true);
-  await button(panel, "发布我的画像").click();
+  await button(panel, "确认并发布").click();
   const dialog = page.getByRole("dialog", { name: "发布好了" });
   await button(dialog, "分享给朋友").waitFor();
   assert.match(await dialog.innerText(), /用地图记录街巷/);
   assert.doesNotMatch(await dialog.innerText(), /只有自己能看见/);
   await shareLayer(page, dialog);
   await checkImage(test, dialog);
+  await checkPrivateProof(page, button(dialog, "分享给朋友"), data);
   await revokedImage(test, dialog);
   await button(dialog, "返回修改").click();
   await dialog.waitFor({ state: "hidden" });
-  assert.equal(await consent(panel).isChecked(), false);
-  if (width === 390) await page.keyboard.press("Escape");
-  assert.equal(await consent(quick).isChecked(), false);
+  const updated = await previewPanel(page);
+  assert.equal(await consent(updated).isChecked(), false);
   result(data, false);
-  await button(quick, "已发布 · 更新我的画像").click();
+  await button(updated, "确认并发布").click();
   await button(dialog, "完整画像").waitFor();
   assert.doesNotMatch(await dialog.innerText(), /复制链接|分享给朋友|保存长图/);
   await page.keyboard.press("Escape");
@@ -280,6 +299,19 @@ async function reader({ page, data }) {
     await page.locator(".profile-paper").getByText("知遥", { exact: true }).first().waitFor();
     assert.equal(await button(page, "复制链接").count(), Number(enabled));
   }
+}
+
+async function scannedHome({ page, data, calls }) {
+  const key = "/profiles/shiori";
+  const original = data[key + "/page"].profile;
+  const profile = { ...original, meta: { view: "anyone", updatedAt: date, publishedNo: 1 } };
+  data[key + "/page"] = { viewer: "anyone", profile };
+  const start = calls.length;
+  await page.goto(origin + "/p/shiori?view=share");
+  await button(page, "复制链接").waitFor();
+  assert.doesNotMatch(await page.locator("main").innerText(), /demo_contact_001/);
+  assert(calls.slice(start).some((call) => call.key === key + "/page"));
+  assert(!calls.slice(start).some((call) => call.key === key), "扫码不能读取含联系方式的登录版");
 }
 
 // 撤回与打开链接同时发生。摘要和正文不在同一时刻返回，不允许拼出旧页。
@@ -329,12 +361,13 @@ try {
         await test.page.emulateMedia({ reducedMotion });
         if (reducedMotion === "reduce") await withdrawal(test);
         if (reducedMotion === "reduce") console.info(width, "withdrawal");
-        await publicThenPrivate(test, width);
+        await publicThenPrivate(test);
         console.info(width, "publish", reducedMotion);
         if (reducedMotion !== "reduce") continue;
         await contactOptions(test);
         console.info(width, "contacts");
         await reader(test);
+        await scannedHome(test);
         console.info(width, "reader");
       } finally {
         await finish(test);

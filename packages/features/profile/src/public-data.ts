@@ -19,15 +19,17 @@ function hasContact(value: unknown): boolean {
   );
 }
 
-function imageFor(handle: string, input: unknown, avatar = false) {
+function imageFor(handle: string, input: unknown, avatar = false, draft = false) {
   const parsed = ImageRef.safeParse(input).data;
   if (!parsed?.src || hasContact(parsed.alt)) return;
+  if (draft && parsed.mediaId && parsed.src === "/api/me/profile/media/" + parsed.mediaId)
+    return parsed;
   const allowed = visitorPhoto(parsed.src);
   if (!allowed || allowed.handle !== handle || allowed.mediaId !== parsed.mediaId) return;
   if (avatar || allowed.mediaId) return parsed;
 }
 
-function projectedFact(handle: string, fact: ProfileFact) {
+function projectedFact(handle: string, fact: ProfileFact, draft: boolean) {
   if (
     fact.audience !== "public" ||
     fact.status !== "confirmed" ||
@@ -40,7 +42,7 @@ function projectedFact(handle: string, fact: ProfileFact) {
   if (!parsed.success) return;
   const data = parsed.data;
   for (const key of ["preview", "photo", "avatar", "portrait", "src", "mediaId"]) delete data[key];
-  const image = imageFor(handle, data.image);
+  const image = imageFor(handle, data.image, false, draft);
   if (image) data.image = image;
   else if (fact.block === "gallery") return;
   else delete data.image;
@@ -59,7 +61,7 @@ function visibleNode(block: LayoutNode, factIds: string[]) {
 }
 
 // 沿显示顺序取同一份访客版。绝不把模型来源、联系面板、本场需要或隐藏栏目传给公开页面。
-function visibleContent(profile: ProfileData, handle: string) {
+function visibleContent(profile: ProfileData, handle: string, draft = false) {
   const available = new Map(profile.facts.map((fact) => [fact.id, fact]));
   const selected = new Map<string, ProfileFact>();
   const blocks: LayoutNode[] = [];
@@ -75,7 +77,7 @@ function visibleContent(profile: ProfileData, handle: string) {
     for (const id of node.factIds) {
       const fact = available.get(id);
       if (!fact || fact.block !== node.type) continue;
-      const visible = projectedFact(handle, fact);
+      const visible = projectedFact(handle, fact, draft);
       if (!visible) continue;
       selected.set(id, visible);
       ids.push(id);
@@ -89,6 +91,24 @@ function visibleContent(profile: ProfileData, handle: string) {
       data.backedBy = data.backedBy.filter((id) => selected.has(id));
   }
   return { facts, layout: { ...profile.layout, blocks } };
+}
+
+// 发布前只能在本人界面核对草稿。保留草稿版本，避免被误用作已发布的分享源。
+export function draftShareData(input: unknown): ProfileData | null {
+  const profile = ProfileData.safeParse(input).data;
+  if (
+    !profile ||
+    profile.meta.view !== "anyone" ||
+    profile.scope !== "global" ||
+    hasContact(profile.owner.displayName)
+  )
+    return null;
+  const { handle, displayName, avatar } = profile.owner;
+  return {
+    ...profile,
+    owner: { handle, displayName, avatar: imageFor(handle ?? "", avatar, true, true) },
+    ...visibleContent(profile, handle ?? "", true),
+  };
 }
 
 export function visitorData(input: unknown) {

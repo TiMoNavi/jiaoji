@@ -4,7 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import type { ContactChannel } from "@jiaoji/blocks";
 import type { PublicProfile, ProfileData } from "@jiaoji/schema";
 import { PublishedPaper, type usePublishedProfile } from "@jiaoji/web-kit/profile/profile-paper";
-import { api, ApiFailure, errorText } from "@jiaoji/api-client";
+import { api, ApiFailure, errorText, fetchVisitorPage } from "@jiaoji/api-client";
+import { anonymousShare } from "./export/details";
 import { reviewVisible } from "@jiaoji/web-kit/lib/visible-review";
 import { confirmPublication, publicationFor } from "./publication";
 import { pagePreview, syncPreview } from "./public-preview";
@@ -48,6 +49,13 @@ async function memberSnapshot(
 async function readSnapshot(id: string, signal: AbortSignal): Promise<Snapshot> {
   const base = "/profiles/" + encodeURIComponent(id);
   try {
+    // 扫码打开时即便已登录，也不读取好友资料或联系渠道。
+    if (anonymousShare(window.location.search)) {
+      const release = publicationFor(await fetchVisitorPage(id));
+      return release?.profile.owner.handle === id && !signal.aborted
+        ? { home: null, page: { status: "ready", profile: release.profile } }
+        : unavailable();
+    }
     const { profile, viewer } = await api<PageReply>(base + "/page", "GET", undefined, signal);
     if (
       profile.owner.handle !== id ||
@@ -98,6 +106,12 @@ function usePagePreview(current: Loaded | null, initial?: ProfileData | null) {
   }, [current, initial]);
 }
 
+function landingAddress(id: string) {
+  const target = new URL("/p/" + encodeURIComponent(id), window.location.origin);
+  if (anonymousShare(window.location.search)) target.searchParams.set("view", "share");
+  return target.href;
+}
+
 function usePublicProfile(id: string, initial?: ProfileData | null) {
   const [attempt, retry] = useState(0);
   const key = JSON.stringify([id, attempt]);
@@ -107,7 +121,7 @@ function usePublicProfile(id: string, initial?: ProfileData | null) {
       window.location.replace("/me");
       return;
     }
-    const url = new URL("/p/" + encodeURIComponent(id), window.location.origin).href;
+    const url = landingAddress(id);
     const stop = reviewVisible({
       read: (signal) => readSnapshot(id, AbortSignal.any([signal, AbortSignal.timeout(15_000)])),
       accept(result) {
@@ -161,7 +175,8 @@ function CopyLink({ profile, retry }: { profile: ProfileData; retry: () => void 
       );
       if (!active.current) return;
       if (!release) return retry();
-      await navigator.clipboard.writeText(location.origin + release.path);
+      const suffix = anonymousShare(location.search) ? "?view=share" : "";
+      await navigator.clipboard.writeText(location.origin + release.path + suffix);
       setState("已复制");
     } catch {
       setState("复制失败，请重试");

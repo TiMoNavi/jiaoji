@@ -1,16 +1,14 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ProfilePaper } from "@jiaoji/web-kit/profile/profile-paper";
 import { confirmPublication, type Publication, type ShareSource } from "./publication";
-import { paperWidth } from "./export/paper";
-import { saveCardImage } from "./save-card";
+import { ShareProofDialog } from "./export/proof";
+import { defaultShareChoices, type ShareChoices } from "./export/options";
 import type { ShareFeedback } from "./sharing-feedback";
 import "./sharing.css";
 
 type Action = "save" | "copy" | "share";
 type Done = keyof typeof notices;
-type Surface = { profile: Publication["profile"]; ready: (root: HTMLDivElement | null) => void };
 
 async function shareLink(card: Publication, native: boolean): Promise<Done> {
   const url = window.location.origin + card.path;
@@ -34,111 +32,78 @@ async function shareLink(card: Publication, native: boolean): Promise<Done> {
   }
 }
 
-function mountPaper(show: (surface: Surface) => void) {
-  return (profile: Surface["profile"]) =>
-    new Promise<HTMLElement>((resolve) => {
-      show({
-        profile,
-        ready: (node) => {
-          if (node) resolve(node);
-        },
-      });
-    });
-}
-
-function paperSurface(surface?: Surface) {
-  if (!surface) return null;
-  return (
-    <div
-      className="share-paper"
-      ref={surface.ready}
-      style={{ width: paperWidth }}
-      aria-hidden
-      inert
-    >
-      <ProfilePaper profile={surface.profile} />
-    </div>
-  );
-}
-
-async function perform(
-  source: ShareSource,
-  action: Action,
-  show: (surface: Surface) => void,
-  signal: AbortSignal,
-): Promise<Done> {
-  const current = await confirmPublication(source);
-  if (!current || signal.aborted) return "expired";
-  if (action !== "save") return shareLink(current, action === "share");
-  return saveCardImage(current, mountPaper(show), signal);
-}
-
 const notices = {
   "": "",
   native: "已打开系统分享。是否真的发出，由你自己确认。",
-  saved: "已开始下载。长图只含公开内容，不含联系方式。",
+  saved: "已开始下载你核对过的长图，请查看浏览器下载记录。",
   copied: "链接已复制，访客只能看到公开内容。",
-  expired: "公开内容已变化，请刷新页面，核对发布设置。",
+  expired: "公开内容已变化，或联系方式已更新。请刷新页面，重新核对后再分享。",
   failed: "暂时无法分享，请检查网络后重试。",
-  photo: "有照片未能读取，请检查网络后重新保存长图。",
-  image: "长图未能完整生成，请用系统浏览器打开后重试。",
-  timeout: "生成长图用时过长，请稍后重试。",
   unavailable: "浏览器不允许分享或复制，请用系统浏览器打开后重试。",
 };
 
-function withDeadline(task: Promise<Done>, controller: AbortController) {
-  const deadline = window.setTimeout(() => controller.abort(), 45_000);
-  const stopped = new Promise<Done>((resolve) => {
-    controller.signal.addEventListener("abort", () => resolve("timeout"), { once: true });
-  });
-  return Promise.race([task, stopped]).finally(() => window.clearTimeout(deadline));
-}
-
-function useSharingState(source: ShareSource | null, eventId?: string) {
+function useSharingState(key: string) {
   const active = useRef<AbortController | null>(null);
   const [done, setDone] = useState<Done>("");
-  const [busy, setBusy] = useState<Action | null>(null);
-  const [surface, show] = useState<Surface>();
-  const key = JSON.stringify([source, eventId]);
+  const [pending, busy] = useState(false);
+  const [proof, show] = useState("");
+
   useEffect(() => {
     setDone("");
-    setBusy(null);
-    show(undefined);
+    busy(false);
+    show("");
     return () => {
       active.current?.abort();
       active.current = null;
     };
   }, [key]);
-  return { active, done, setDone, busy, setBusy, surface, show };
+  return { active, done, setDone, pending, busy, proof, show };
 }
 
-export function useSharing(source: ShareSource | null, feedback?: ShareFeedback) {
-  const { active, done, setDone, busy, setBusy, surface, show } = useSharingState(
-    source,
-    feedback?.scope.event?.id,
-  );
+async function shareConfirmed(
+  source: ShareSource,
+  native: boolean,
+  signal: AbortSignal,
+): Promise<Done> {
+  const current = await confirmPublication(source);
+  if (signal.aborted) return "";
+  return current ? shareLink(current, native) : "expired";
+}
+
+export function useSharing(
+  source: ShareSource | null,
+  feedback?: ShareFeedback,
+  initial: ShareChoices = defaultShareChoices,
+) {
+  const key = JSON.stringify([source, feedback?.scope.event?.id]);
+  const { active, done, setDone, pending, busy, proof, show } = useSharingState(key);
+  const complete = (result: Done) => {
+    show("");
+    setDone(result);
+    if (result === "copied" || result === "saved") feedback?.completed(result);
+  };
   const send = async (action: Action) => {
-    if (!source || active.current || done === "expired") return;
-    const controller = new AbortController();
-    active.current = controller;
-    setBusy(action);
-    const { signal } = controller;
+    if (!source || active.current || done === "expired" || proof) return;
+    if (action === "save") return show(key);
+    const request = new AbortController();
+    active.current = request;
+    busy(true);
     try {
-      const request = perform(source, action, show, signal);
-      const result = await (action === "save" ? withDeadline(request, controller) : request);
-      if (active.current !== controller) return;
-      setDone(result);
-      if (result === "copied" || result === "saved") feedback?.completed(result);
+      const result = await shareConfirmed(source, action === "share", request.signal);
+      if (!request.signal.aborted) complete(result);
     } catch {
-      if (!signal.aborted) setDone("failed");
+      if (!request.signal.aborted) setDone("failed");
     } finally {
-      if (active.current === controller) {
+      if (active.current === request) {
         active.current = null;
-        show(undefined);
-        setBusy(null);
+        busy(false);
       }
     }
   };
-  const notice = busy ? (busy === "save" ? "正在生成长图…" : "正在核对公开内容…") : notices[done];
-  return { done, busy: !!busy, send, notice, paper: paperSurface(surface) };
+  const notice = pending ? "正在核对公开内容…" : notices[done];
+  const paper =
+    proof === key && source ? (
+      <ShareProofDialog {...{ source, initial, complete }} close={() => show("")} />
+    ) : null;
+  return { done, busy: pending || !!paper, send, notice, paper };
 }

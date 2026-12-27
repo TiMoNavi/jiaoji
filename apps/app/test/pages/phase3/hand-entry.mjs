@@ -8,6 +8,8 @@ import { join } from "node:path";
 import { chromium } from "playwright";
 import { origin } from "./backend.mjs";
 import { outputFolder, reviewPage, shot, viewports } from "./capture.mjs";
+import { handFill, previewPanel } from "./wizard.mjs";
+import { checkBrandedHeight, savePlainImage } from "./share-image.mjs";
 
 const button = (target, name) => target.getByRole("button", { name, exact: true });
 const headline = "我喜欢把城市里的小路画成散步地图。";
@@ -19,10 +21,11 @@ const examples = [
 ];
 
 function observe(page, checks, sample) {
+  const body = {};
   page.on("request", (request) => {
     const path = new URL(request.url()).pathname;
     if (path === "/api/me/profile/first-step" && request.method() === "PUT") {
-      const body = request.postDataJSON();
+      Object.assign(body, request.postDataJSON());
       checks.saved =
         body.headline === sample.headline &&
         body.offer?.text === sample.offer &&
@@ -39,22 +42,7 @@ function observe(page, checks, sample) {
 
 async function draft(page, take, sample) {
   await page.goto(origin + "/chat");
-  const about = page.getByLabel(/一句话介绍/);
-  const help = page.getByLabel("我能帮忙的事");
-  const likes = page.getByLabel("我感兴趣的事");
-  if (sample.interest) {
-    await likes.fill(sample.interest);
-    assert.equal(await about.inputValue(), "");
-    assert.equal(await help.inputValue(), "");
-  } else {
-    await help.fill(sample.offer);
-    await about.fill(sample.headline);
-    assert.equal(await likes.inputValue(), "");
-  }
-  const target = sample.interest ? likes : about;
-  await target.blur();
-  await take("fill", target);
-  await button(page, "只保存手填，去核对").click();
+  await handFill(page, sample, take);
   const rows = page.locator(".iv-facts li[data-draft]");
   await rows.filter({ hasText: sample.facts[0] }).waitFor();
   assert.equal(await rows.count(), sample.facts.length);
@@ -67,14 +55,10 @@ async function draft(page, take, sample) {
   const current = page.locator(".iv-facts li");
   assert.equal(await current.filter({ hasText: "已确认" }).count(), sample.facts.length);
   await take("confirmed", current.first());
-  await button(page, "预览并发布").click();
 }
 
 async function exportPage(page, receipt, sample) {
-  const [download] = await Promise.all([
-    page.waitForEvent("download", { timeout: 45000 }),
-    button(receipt, "保存长图").click(),
-  ]);
+  const download = await savePlainImage(page, button(receipt, "保存长图"));
   const path = join(folder, sample.prefix + "-export-" + page.viewportSize().width + ".png");
   await download.saveAs(path);
   assert.equal(await download.failure(), null);
@@ -87,13 +71,13 @@ async function exportPage(page, receipt, sample) {
 }
 
 async function publish(page, take, sample) {
-  const panel = page.getByRole("dialog", { name: "预览与发布" });
+  const panel = await previewPanel(page);
   const allow = panel.getByRole("checkbox", { name: /本次发布允许未登录访客/ });
   await allow.waitFor();
   assert(!(await allow.isChecked()));
   await allow.check();
   await take("preview", allow);
-  await button(panel, "发布我的画像").click();
+  await button(panel, "确认并发布").click();
   const receipt = page.getByRole("dialog", { name: "发布好了" });
   await button(receipt, "复制链接").waitFor();
   await take("done", receipt);
@@ -122,7 +106,7 @@ async function visitor(browser, viewport, address, sample) {
     if (viewport.width === 390) {
       const box = await profile.boundingBox();
       assert.equal(box.width, 390);
-      assert(Math.abs(box.height - (address.height * 390) / 1080) < 2, "导出图与手机排版等高");
+      checkBrandedHeight(box.height, address.height);
     }
     assert.deepEqual(errors, []);
   } finally {

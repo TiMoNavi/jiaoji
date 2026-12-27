@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { checkBrandedHeight, savePlainImage } from "./share-image.mjs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { origin } from "./backend.mjs";
@@ -61,9 +62,8 @@ async function visitor(browser, viewport, test, folder) {
 
 async function save(page, test, folder) {
   const before = test.requests.length;
-  const pending = page.waitForEvent("download", { timeout: 45000 });
   const button = page.getByRole("button", { name: "保存长图", exact: true });
-  const [download] = await Promise.all([pending, button.click()]);
+  const download = await savePlainImage(page, button);
   assert.equal(download.suggestedFilename(), "交集-" + test.profile.owner.displayName + ".png");
   const file = "download-" + test.kind + "-" + page.viewportSize().width + ".png";
   await download.saveAs(join(folder, file));
@@ -115,11 +115,7 @@ async function checkDownload(browser, viewport, folder, file, metrics) {
     await image.evaluate((item) => item.decode());
     const result = await image.evaluate(artwork, metrics);
     assert.equal(result.width, 1080);
-    const expected = Math.ceil((Math.ceil(metrics.height) * result.width) / 390);
-    assert(
-      Math.abs(result.height - expected) <= 4,
-      "长图高 " + result.height + "，手机正文折算 " + expected,
-    );
+    checkBrandedHeight(metrics.height, result.height);
     for (const lines of result.regions)
       assert(lines.length && lines.some((ratio) => ratio > 0.003), "长图对应段落为空，需复核");
     const opened = await shot(page, folder, file.split("-" + viewport.width)[0] + "-opened");
