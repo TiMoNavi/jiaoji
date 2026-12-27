@@ -1,5 +1,6 @@
 import type { Db } from "@jiaoji/db";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
+import { isUpcoming } from "../opening";
 import { activities } from "../db";
 import type {
   ActivityHomeRequest,
@@ -63,11 +64,13 @@ async function confirm(
   return { event, actor, members };
 }
 
-async function projectAuthors(db: Db, access: Confirmed) {
+export const openingTime = sql<string | null>`${activities.config}->>'opens_at'`;
+
+async function projectAuthors(db: Db, access: Confirmed, now: Date) {
   const ids = new Set([access.actor.userId]);
   if (!["members", "public"].includes(access.event.people_visibility)) return ids;
   const rows = await db
-    .select({ state: activities.state })
+    .select({ state: activities.state, opens_at: openingTime })
     .from(activities)
     .where(
       and(
@@ -77,6 +80,7 @@ async function projectAuthors(db: Db, access: Confirmed) {
       ),
     );
   for (const row of rows) {
+    if (isUpcoming(row, now)) continue;
     for (const entry of Object.values((row.state as BoardState).entries)) {
       if (access.members.admissions.has(entry.owner)) ids.add(entry.owner);
     }
@@ -86,7 +90,9 @@ async function projectAuthors(db: Db, access: Confirmed) {
 
 async function publications(reader: Reader, access: Confirmed, includeAuthors: boolean) {
   const { userId } = access.actor;
-  const ids = includeAuthors ? [...(await projectAuthors(reader.runtime.db, access))] : [userId];
+  const ids = includeAuthors
+    ? [...(await projectAuthors(reader.runtime.db, access, reader.runtime.clock()))]
+    : [userId];
   const answer = await reader.profiles.publishedUserIds({ ids }).catch(() => {
     throw new AppError("unavailable", "暂时无法确认画像是否发布，请稍后重试");
   });

@@ -10,6 +10,7 @@ import { AppError } from "@jiaoji/server";
 import type { BoardState } from "../board";
 import type { CardInput, CardSnapshot } from "./snapshot";
 import { publicText, endedAt, sourceVersion } from "./source";
+import { isUpcoming } from "../opening";
 
 function recruitment(
   input: CardInput,
@@ -85,7 +86,7 @@ function author({ row, snapshot }: CardInput, entry: EntryView) {
 
 export function projectCards(input: CardInput): ActivityProjectCard[] {
   const { view, snapshot } = input;
-  if (view.kind !== "board") return [];
+  if (view.kind !== "board" || isUpcoming(view.config, snapshot.now)) return [];
   return view.data.entries.map((entry) => {
     const fields = {
       kind: "project" as const,
@@ -108,6 +109,7 @@ export function taskCards(input: CardInput): ActivityTaskCard[] {
   const { snapshot, view } = input;
   if (
     view.kind !== "tasks" ||
+    isUpcoming(view.config, snapshot.now) ||
     !snapshot.actor.participant ||
     endedAt(view.config.closes_at, snapshot)
   )

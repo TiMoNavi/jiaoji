@@ -11,7 +11,14 @@ import {
 import { activities } from "../db";
 import type { ActivityEvents, ActivitySignups } from "../service/types";
 import { moduleOf } from "../service/states";
-import { cardReader, snapshot, type Publications, type CardSnapshot } from "./snapshot";
+import {
+  cardReader,
+  snapshot,
+  openingTime,
+  type Publications,
+  type CardSnapshot,
+} from "./snapshot";
+import { availableToAssistant } from "../opening";
 import { currentCards } from "./source";
 import { currentTeam } from "./entities";
 import { activityHome } from "./home";
@@ -24,13 +31,15 @@ function items(snapshot: CardSnapshot) {
   });
 }
 
-/** 助手开关不需要配置内容、成员、出席情况或发布状态。 */
-async function enabled(db: Db, eventId: string) {
+/** 助手开关只取板块类型和开放时刻，不读取现场数据。 */
+async function enabled(db: Db, eventId: string, now: Date) {
   const rows = await db
-    .select({ kind: activities.kind })
+    .select({ kind: activities.kind, opens_at: openingTime })
     .from(activities)
     .where(and(eq(activities.eventId, eventId), eq(activities.open, true)));
-  const active = new Set(rows.map((row) => row.kind));
+  const active = new Set(
+    rows.filter((row) => availableToAssistant(row.kind, row, now)).map((row) => row.kind),
+  );
   return { kinds: ACTIVITY_KINDS.filter((kind) => active.has(kind)) };
 }
 
@@ -43,7 +52,7 @@ export function createActivityCards(
 ) {
   const reader = cardReader(db, signups, events, profiles, clock);
   return {
-    enabledKinds: ({ event_id }: { event_id: string }) => enabled(db, event_id),
+    enabledKinds: ({ event_id }: { event_id: string }) => enabled(db, event_id, clock()),
     async home(input: ActivityHomeRequest) {
       return activityHome(await snapshot(reader, input, "home"));
     },

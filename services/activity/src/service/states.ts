@@ -5,6 +5,7 @@ import type { ActivityKind, ActivityView } from "@jiaoji/schema";
 import { MODULES } from "../registry";
 import { currentAppointments } from "./judges";
 import { notFound } from "./permissions";
+import { isUpcoming } from "../opening";
 import { AppError } from "@jiaoji/server";
 
 /** 本场已入场的人 */
@@ -52,7 +53,7 @@ export async function context(
     const name = moduleOf(row.kind).needs[slot] as keyof Resources;
     const provide = source && moduleOf(source.kind).provide?.[name];
     if (!source || !provide) continue;
-    if (!source.open) closedSources.add(slot);
+    if (!source.open || isUpcoming(source.config, base.now)) closedSources.add(slot);
     const given = await provide({
       ...base,
       activityId: source.id,
