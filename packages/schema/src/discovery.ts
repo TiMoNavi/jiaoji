@@ -2,6 +2,8 @@ import { z } from "zod";
 import { Uuid } from "./common";
 import { DiscoveryActivityCard } from "./discovery-activity";
 import { EventPhase } from "./lens";
+import { MatchPersonCard } from "./match-card";
+export { MatchPersonCard, matchPersonCard, matchCardText } from "./match-card";
 
 /** 只带本人的需要编号，或者切换到共同兴趣。拒收自由文本和活动以外的查询条件。 */
 export const DiscoveryQuery = z.strictObject({
@@ -21,6 +23,7 @@ export type DiscoveryReaction = z.infer<typeof DiscoveryReaction>;
 export const DiscoveryPerson = z.strictObject({
   id: Uuid,
   display_name: z.string().min(1),
+  card: MatchPersonCard.optional(),
   recommendation_id: Uuid,
   kind: z.enum(["mutual", "help", "interest", "review"]),
   reason: z.string().min(1),
