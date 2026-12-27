@@ -60,12 +60,18 @@ it("助手收起未到时间的入口，不能提前返回任务口令指引、�
   const kinds = async () => (await room.reader.enabledKinds({ event_id: room.id })).kinds;
   for (const kind of ["tasks", "checkin", "lottery", "board"])
     expect(await kinds()).not.toContain(kind);
-  expect(await room.ask("activity_games")).toMatchObject({ tasks: [], lotteries: [] });
+  expect(await room.ask("activity_games")).toMatchObject({
+    tasks: [],
+    lotteries: [],
+    note: "当前没有打卡任务或抽奖可参加",
+  });
   expect(await room.ask("activity_projects")).toMatchObject({ projects: [] });
   expect(await room.ask("activity_contest")).toMatchObject({ contests: [{ open: false }] });
   room.begin();
   expect(await kinds()).toEqual(expect.arrayContaining(["tasks", "checkin", "lottery", "board"]));
-  expect(await room.ask("activity_games")).toMatchObject({
+  const games = await room.ask("activity_games");
+  expect(games).not.toHaveProperty("note");
+  expect(games).toMatchObject({
     tasks: [{ how: "输入现场公布的口令" }],
     lotteries: [{ eligible: true }],
   });

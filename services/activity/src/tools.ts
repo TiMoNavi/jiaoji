@@ -242,7 +242,7 @@ function gamesTool({ tool, clock }: ToolContext) {
         })),
       }));
     const empty = !tasks.length && !lotteries.length;
-    return { tasks, lotteries, ...(empty ? { note: "目前没有开放的打卡任务或抽奖" } : {}) };
+    return { tasks, lotteries, ...(empty ? { note: "当前没有打卡任务或抽奖可参加" } : {}) };
   });
 }
 
