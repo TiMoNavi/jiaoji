@@ -12,13 +12,13 @@ const authenticate = async (req) => req.headers.get("X-Offline-Participant");
 async function participants(api, db) {
   const { createEventApi, createEventModule, localSignups } =
     await import("../../apps/api/test/support/local/events.ts");
-  const { createActivityModule } = await import("../../apps/api/test/support/local/activity.ts");
+  const { createActivityApi, createActivityModule } =
+    await import("../../apps/api/test/support/local/activity.ts");
   const { createProfileApi, createProfileModule } =
     await import("../../apps/api/test/support/local/profile.ts");
   const { createIdentityApi } = await import("../../apps/api/test/support/local/identity.ts");
   const { createContactModule } = await load("@jiaoji/contact");
   const { createContactApi } = await load("@jiaoji/contact/public");
-  const { createActivityCards } = await load("@jiaoji/activity/cards/index");
   createEventModule(db, authenticate, origin).register(api);
   createActivityModule(db, authenticate, origin).register(api);
   createProfileModule(db, authenticate, origin).register(api);
@@ -33,53 +33,29 @@ async function participants(api, db) {
     ...directory,
     profiles,
     contacts: createContactApi(db, secret, directory),
-    activities: createActivityCards(db, signups, events, profiles),
+    activities: createActivityApi(db, signups),
   };
 }
 
 async function mount(api, db, replies) {
   const { createMemberHome } = await import("../../apps/api/src/home/index.ts");
-  const { httpGuards } = await load("@jiaoji/server");
-  const { registerFeedback, feedbackSections } = await load("@jiaoji/activity/feedback/index");
-  const { createAttendance } = await load("@jiaoji/activity/attendance/index");
+  const { createReports } = await import("../../apps/api/src/reports/index.ts");
+  const { createRosterApi } = await load("@jiaoji/roster/public");
   const { createFeedbackModule } = await load("@jiaoji/match/feedback/routes");
   const { createFeedbackService } = await load("@jiaoji/match/feedback/service");
   const sources = await participants(api, db);
-  const runtime = { db, ...sources, clock: () => new Date() };
-  // 独立进程的路由与汇总分开装配。这里沿用同一份上下文，便于检查单次入场。
-  registerFeedback(api, httpGuards(authenticate, origin), runtime);
-  const feedback = createFeedbackService(replies, {
-    ...sources,
-    contact: sources.contacts,
-    activities: createAttendance(db, sources.signups, sources.events),
-  });
+  const feedback = createFeedbackService(replies, { ...sources, contact: sources.contacts });
   createFeedbackModule(feedback, authenticate, origin)(api);
   const { relayOutbox } = await load("@jiaoji/service-kit");
   const { wait, notifications } = await replay(api, db, authenticate, origin, sources, relayOutbox);
   const assistants = { matchEnabled: async () => ({ enabled: false }) };
   createMemberHome(authenticate, origin, { ...sources, notifications, assistants }).register(api);
-  await reports(api, runtime, feedback, feedbackSections);
-  return wait;
-}
-
-async function reports(api, runtime, feedback, feedbackSections) {
-  const { db, events, signups } = runtime;
-  const { createReports } = await import("../../apps/api/src/reports/index.ts");
-  const { createRosterApi } = await load("@jiaoji/roster/public");
-  const { createActivityApi } = await import("../../apps/api/test/support/local/activity.ts");
-  const activities = createActivityApi(db, signups);
-  const report = async (input) => {
-    const result = await activities.report(input);
-    const extra = await feedbackSections(runtime, input.user_id, input.event_id);
-    result.sections.push(...extra);
-    return result;
-  };
   createReports(authenticate, origin, {
-    ...runtime,
-    activities: { ...activities, report },
-    rosters: createRosterApi(db, { events, signups }),
+    ...sources,
+    rosters: createRosterApi(db, { events: sources.events, signups: sources.signups }),
     match: { feedbackSummary: ({ user_id, event_id }) => feedback.summary(user_id, event_id) },
   }).register(api);
+  return wait;
 }
 
 async function routes(db, replies) {
