@@ -152,9 +152,11 @@ it.each(["introduction", "introduction_result"] as const)(
     expect((await service.summary(first, event)).items).toEqual([]);
     verify.mockResolvedValue({ available: true });
     await publish({ ...input, version: 2 });
-    expect((await service.summary(first, event)).unread_count).toBe(1);
-    await publish({ ...input, version: 3, recipient_ids: [first, second] });
     expect(verify).toHaveBeenCalledTimes(2);
+    expect((await service.summary(first, event)).unread_count).toBe(1);
+    verify.mockClear();
+    await publish({ ...input, version: 3, recipient_ids: [first, second] });
+    expect(verify).not.toHaveBeenCalled();
     expect((await service.summary(second, event)).unread_count).toBe(0);
   },
 );

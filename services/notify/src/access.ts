@@ -1,4 +1,5 @@
 import type {
+  CONTACT_INTERNAL,
   InternalApi,
   NOTIFICATION_TARGET,
   NotificationKind,
@@ -12,6 +13,8 @@ type EventRef = { event_id: string };
 
 export interface NotifySources {
   clock?: () => Date;
+  introductionWindowMs?: number;
+  availableIntroductions?: InternalApi<typeof CONTACT_INTERNAL>["availableIntroductions"];
   events: {
     gates: (input: {
       event_ids: string[];
@@ -54,7 +57,7 @@ export async function currentPhase(
   return context?.id === row.eventId && context.phase_version === row.version;
 }
 
-const unavailable = () =>
+export const unavailable = () =>
   new AppError("unavailable", "暂时无法确认通知状态，请稍后重试或回活动查看。");
 
 export async function access(sources: NotifySources, userId: string, eventId: string) {
@@ -104,25 +107,31 @@ async function available(sources: NotifySources, row: Notification, target: Noti
   }
 }
 
+export const expired = () => ({
+  status: "expired" as const,
+  message: "这条通知的内容已失效，请回活动查看最新信息。",
+});
+
+export async function denied(sources: NotifySources, row: Notification) {
+  const status = await access(sources, row.recipientId, row.eventId);
+  if (status === "expired") return expired();
+  if (status === "forbidden" || (status === "inactive" && row.kind !== "approval")) {
+    return { status: "forbidden" as const, message: "你目前无权查看这项内容，请联系主办方。" };
+  }
+}
+
 export async function resolveTarget(
   sources: NotifySources,
   row: Notification,
 ): Promise<NotificationOpen> {
-  const expires = {
-    status: "expired" as const,
-    message: "这条通知的内容已失效，请回活动查看最新信息。",
-  };
-  const status = await access(sources, row.recipientId, row.eventId);
-  if (status === "expired") return expires;
-  if (status === "forbidden" || (status === "inactive" && row.kind !== "approval")) {
-    return { status: "forbidden", message: "你目前无权查看这项内容，请联系主办方。" };
-  }
+  const rejection = await denied(sources, row);
+  if (rejection) return rejection;
   const target = {
     event_id: row.eventId,
     kind: row.kind,
     target_id: row.targetId,
     version: row.version,
   };
-  if (!(await available(sources, row, target))) return expires;
+  if (!(await available(sources, row, target))) return expired();
   return { status: "available", target };
 }
