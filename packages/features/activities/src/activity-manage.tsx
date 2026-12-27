@@ -1,202 +1,326 @@
 "use client";
 
-/** 主办方管理页的“现场板块”：开各个模块、排环节、看签到和队伍、管理项目。 */
-import type { ActivityKind, ActivityView } from "@jiaoji/schema";
-import { useState } from "react";
-import { ContestSettings } from "./activity-contest";
-import { LotterySettings, TasksSettings } from "./activity-play";
+import type { ActivityView, CreateActivity, OwnedEvent, PhaseSchedule } from "@jiaoji/schema";
+import { Activity, useEffect, useState } from "react";
 import { useActivities } from "./activity-api";
-import { api, errorText } from "@jiaoji/api-client";
-import type { Board, Team, Schedule, Tasks, Lottery, Run } from "./activity-types";
-import { ScheduleEditor } from "./manage/schedule";
-import { CheckinBoard } from "./manage/checkin";
-import { TeamSettings, BoardSettings } from "./manage/projects";
-import { Deadline } from "./manage/time";
+import { Feedback, useNow, useRead, useWrite } from "./manage/commands";
+import { activityPath, request } from "./manage/network";
+import { brief, labels, statusOf } from "./manage/model";
+import { ActivityPanel, type PanelProps } from "./manage/panel";
+import "./manage/dashboard.css";
+import "./manage/forms.css";
 
-function useManager(eventId: string) {
-  const { items, error, load } = useActivities(eventId, 10_000);
-  const [failure, setFailure] = useState("");
-  const [busy, setBusy] = useState(false);
+type Props = {
+  eventId: string;
+  onChange?: () => void;
+  event?: OwnedEvent;
+  schedule?: PhaseSchedule;
+  issues?: readonly { activity_id: string; message: string }[];
+};
 
-  const run: Run = async (task) => {
-    setBusy(true);
-    setFailure("");
-    try {
-      await task();
-      await load();
-      return true;
-    } catch (reason) {
-      setFailure(errorText(reason));
-      return false;
-    } finally {
-      setBusy(false);
-    }
+function useSelection(items: ActivityView[] | null, issues: Props["issues"]) {
+  const [id, setId] = useState("");
+  useEffect(() => {
+    const sync = () => {
+      const hash = window.location.hash;
+      if (hash.startsWith("#event-activity-")) setId(hash.slice("#event-activity-".length));
+    };
+    sync();
+    window.addEventListener("hashchange", sync);
+    return () => window.removeEventListener("hashchange", sync);
+  }, []);
+  const [initial, setInitial] = useState("");
+  const current =
+    items?.find((item) => item.id === (id || initial)) ??
+    items?.find((item) => item.id === issues?.[0]?.activity_id) ??
+    items?.[0];
+  useEffect(() => {
+    if (current && !initial) setInitial(current.id);
+  }, [initial, current]);
+  const linked = current?.id === id ? id : "";
+  useEffect(() => {
+    if (!linked) return;
+    const element = document.getElementById("event-activity-" + linked);
+    element?.focus({ preventScroll: true });
+    element?.scrollIntoView({ block: "nearest" });
+  }, [linked]);
+  function select(next: string) {
+    setId(next);
+    window.history.replaceState(null, "", next ? "#event-activity-" + next : "#event-activities");
+  }
+  return { current, select };
+}
+
+function useManager(props: Props) {
+  const { eventId } = props;
+  const list = useActivities(eventId, 10_000);
+  const canManage = list.role === "organizer";
+  const {
+    owned,
+    plan,
+    issues,
+    refresh,
+    notify,
+    error: detailsError,
+  } = useContextData(props, !!list.items && canManage);
+  const ready = !!list.items && (!canManage || !!(owned && plan));
+  const write = useWrite(list.load, notify);
+  const { current, select } = useSelection(ready ? list.items : null, issues);
+  const clock = useEventClock(owned, plan);
+  const create = moduleCreator(eventId, write, select);
+  const retry = () => {
+    void list.load();
+    refresh();
   };
-  return { eventId, run, items, error, failure, busy };
+  const error = list.error || detailsError;
+  const items = list.items ?? [];
+  return {
+    eventId,
+    clock,
+    write,
+    items,
+    current,
+    select,
+    create,
+    ready,
+    error,
+    retry,
+    canManage,
+    issues,
+  };
 }
 
-function managerActions({ items, eventId, run }: ReturnType<typeof useManager>) {
-  const add = (kind: ActivityKind) =>
-    run(() => api(`/events/${eventId}/activities`, "POST", { kind }));
-  const patch = (item: { id: string; version: number }, change: Record<string, unknown>) =>
-    run(() =>
-      api(`/events/${eventId}/activities/${item.id}`, "PATCH", {
-        version: item.version,
-        ...change,
-      }),
-    );
-  const sources = (kind: ActivityKind) => (items ?? []).filter((item) => item.kind === kind);
-  const boards = (items ?? []).filter((item): item is Board => item.kind === "board");
-  const teams = (items ?? []).filter((item): item is Team => item.kind === "team");
-  const schedules = (items ?? []).filter((item): item is Schedule => item.kind === "schedule");
-  return { add, patch, sources, boards, teams, schedules };
+type Manager = ReturnType<typeof useManager>;
+
+export function ActivityManager(props: Props) {
+  return <ManagerContent key={props.eventId} {...props} />;
 }
 
-type Manager = ReturnType<typeof useManager> & ReturnType<typeof managerActions>;
-
-export function ActivityManager({ eventId }: { eventId: string }) {
-  const state = useManager(eventId);
-  const manager = { ...state, ...managerActions(state) };
-  const { items, failure, error } = state;
+function ManagerContent(props: Props) {
+  const manager = useManager(props);
+  const { items, error, retry, ready, canManage, write } = manager;
   return (
-    <section id="event-activities" className="ap-card act-manage">
-      <h2>现场板块</h2>
-      <p className="act-hint">按需开启。成员在活动主页的“现场”里看到。</p>
-      {items?.map((item) => (
-        <div key={item.id} className="act-card">
-          {renderHeader(item, manager)}
-          {renderSettings(item, manager)}
+    <section
+      id="event-activities"
+      className="ap-card act-manage event-control"
+      aria-labelledby="ec-title"
+    >
+      <div className="ec-heading">
+        <h2 id="ec-title">现场板块</h2>
+        {ready && !error && canManage && (
+          <span>
+            已开启 {items.filter((item) => item.open).length} / {items.length}
+          </span>
+        )}
+      </div>
+      {error && (
+        <div className="ec-note" role="alert">
+          {error}{" "}
+          <button type="button" className="ap-link" onClick={retry}>
+            重新加载
+          </button>
         </div>
-      ))}
-      {renderAdd(manager)}
-      {(failure || error) && (
-        <p role="alert" className="ev-error">
-          {failure || error}
-        </p>
       )}
+      {!error && !ready && <p role="status">正在核对本场板块…</p>}
+      {ready && !canManage && (
+        <p role="alert">只有主办方和管理员可以修改现场板块。请返回活动主页。</p>
+      )}
+      {ready && canManage && (
+        <Activity mode={error ? "hidden" : "visible"}>
+          <Controls manager={manager} />
+        </Activity>
+      )}
+      <Feedback write={write} />
     </section>
   );
 }
 
-function renderHeader(item: ActivityView, { busy, run, eventId }: Manager) {
-  return (
-    <header>
-      <b>{item.title}</b>
-      <span>
-        <button
-          type="button"
-          className="ev-ghost"
-          disabled={busy}
-          onClick={() =>
-            void run(() =>
-              api(`/events/${eventId}/activities/${item.id}`, "PATCH", {
-                version: item.version,
-                open: !item.open,
-              }),
-            )
-          }
-        >
-          {item.open ? "关闭" : "重新开放"}
-        </button>
-        <button
-          type="button"
-          className="ev-ghost"
-          disabled={busy}
-          onClick={() => {
-            if (window.confirm(`删掉“${item.title}”？里面的记录一起删掉。`)) {
-              void run(() => api(`/events/${eventId}/activities/${item.id}`, "DELETE"));
-            }
-          }}
-        >
-          删除
-        </button>
-      </span>
-    </header>
-  );
-}
-
-function renderSettings(item: ActivityView, manager: Manager) {
-  const { eventId, run, busy, teams, boards, schedules } = manager;
-  const shared = { eventId, run, busy };
-  switch (item.kind) {
-    case "schedule":
-      return <ScheduleEditor {...shared} activity={item} />;
-    case "team":
-      return <TeamSettings {...shared} activity={item} />;
-    case "board":
-      return <BoardSettings {...shared} activity={item} teams={teams} />;
-    case "contest":
-      return (
-        <ContestSettings {...shared} activity={item} boards={boards}>
-          {(onSave) => <Deadline value={item.config.closes_at} busy={busy} onSave={onSave} />}
-        </ContestSettings>
-      );
-    case "tasks":
-      return renderTaskSettings(item, manager);
-    case "lottery":
-      return renderLotterySettings(item, manager);
-    default:
-      return <CheckinBoard {...shared} activity={item} schedules={schedules} />;
-  }
-}
-
-function renderTaskSettings(item: Tasks, { eventId, busy, run, patch }: Manager) {
+function Controls({ manager }: { manager: Manager }) {
+  const { items, current, issues, write, select } = manager;
+  const panel: PanelProps = {
+    ...manager,
+    busy: write.busy,
+    run: write.run,
+    select: (id) => {
+      write.clear();
+      select(id);
+    },
+  };
   return (
     <>
-      <Deadline
-        value={item.config.closes_at}
-        busy={busy}
-        onSave={(closes_at) => void patch(item, { config: { ...item.config, closes_at } })}
-      />
-      <TasksSettings
-        eventId={eventId}
-        activity={item}
-        run={run}
-        busy={busy}
-        onSaveConfig={(config) => void patch(item, { config })}
-      />
+      {!items.length && <p className="act-hint">还没有现场板块。可以先添加日程和签到。</p>}
+      <div className="ec-layout">
+        <div className="ec-navigation">
+          <nav className="ec-picker" aria-label="选择要管理的板块">
+            {items.map((item) => (
+              <ModuleButton key={item.id} item={item} manager={manager} />
+            ))}
+          </nav>
+          <AddModule manager={manager} />
+        </div>
+        {current && (
+          <ActivityPanel
+            key={current.id}
+            {...panel}
+            activity={current}
+            problems={
+              issues
+                ?.filter((issue) => issue.activity_id === current.id)
+                .map((issue) => issue.message) ?? []
+            }
+          />
+        )}
+      </div>
     </>
   );
 }
 
-function renderLotterySettings(item: Lottery, { eventId, busy, run, patch, sources }: Manager) {
+function ModuleButton({ item, manager }: { item: ActivityView; manager: Manager }) {
+  const { write, select, issues, current, clock } = manager;
+  const problem = issues?.some((issue) => issue.activity_id === item.id);
   return (
-    <LotterySettings
-      eventId={eventId}
-      activity={item}
-      checkins={sources("checkin")}
-      taskLists={sources("tasks")}
-      run={run}
-      busy={busy}
-      onSave={(change) => void patch(item, change)}
-    />
+    <button
+      type="button"
+      className="ec-module"
+      disabled={write.busy}
+      aria-pressed={current?.id === item.id}
+      onClick={() => {
+        write.clear();
+        select(item.id);
+      }}
+    >
+      <strong>{item.title}</strong>
+      <span data-alert={problem || undefined}>{problem ? "待设置" : statusOf(item, clock)}</span>
+      <small>{brief(item)}</small>
+    </button>
   );
 }
 
-function renderAdd({ add, busy }: Manager) {
+function AddModule({ manager }: { manager: Manager }) {
+  const { write, items, create } = manager;
+  const [kind, setKind] = useState<keyof typeof labels>("schedule");
+  const [title, setTitle] = useState("");
+  const count = items.filter((item) => item.kind === kind).length;
+  const suggested = labels[kind] + (count ? ` ${count + 1}` : "");
+  async function add(form: HTMLFormElement) {
+    if (!(await create({ kind, title: title.trim() || suggested }))) return;
+    setTitle("");
+    form.closest("details")?.removeAttribute("open");
+  }
   return (
-    <div className="act-add">
-      <button type="button" className="ev-ghost" disabled={busy} onClick={() => add("schedule")}>
-        ＋ 日程
-      </button>
-      <button type="button" className="ev-ghost" disabled={busy} onClick={() => add("checkin")}>
-        ＋ 签到
-      </button>
-      <button type="button" className="ev-ghost" disabled={busy} onClick={() => add("team")}>
-        ＋ 组队
-      </button>
-      <button type="button" className="ev-ghost" disabled={busy} onClick={() => add("board")}>
-        ＋ 项目看板
-      </button>
-      <button type="button" className="ev-ghost" disabled={busy} onClick={() => add("contest")}>
-        ＋ 比赛
-      </button>
-      <button type="button" className="ev-ghost" disabled={busy} onClick={() => add("tasks")}>
-        ＋ 打卡任务
-      </button>
-      <button type="button" className="ev-ghost" disabled={busy} onClick={() => add("lottery")}>
-        ＋ 抽奖
-      </button>
-    </div>
+    <details className="ec-disclosure ec-new" open={!items.length || undefined}>
+      <summary>添加板块</summary>
+      <form
+        className="ec-stack"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void add(e.currentTarget);
+        }}
+      >
+        <NewFields {...{ kind, setKind, title, setTitle, count, suggested }} />
+        {items.length >= 20 ? (
+          <p role="status">本场已达到 20 个板块上限。</p>
+        ) : (
+          <button disabled={write.busy} type="submit" className="ev-primary">
+            添加{labels[kind]}
+          </button>
+        )}
+      </form>
+    </details>
   );
+}
+
+function useEventClock(owned?: OwnedEvent, plan?: PhaseSchedule) {
+  const now = useNow();
+  const end = owned?.info.ends_at;
+  const clock = {
+    now,
+    zone: plan?.time_zone ?? "Asia/Shanghai",
+    draft: owned?.status === "draft",
+    startsAt: owned?.info.starts_at,
+    ended: !!plan?.ended || !!(end && Date.parse(end) <= now),
+  };
+  return clock;
+}
+
+function moduleCreator(
+  eventId: string,
+  write: ReturnType<typeof useWrite>,
+  select: (id: string) => void,
+) {
+  const create = async (input: CreateActivity) => {
+    let id = "";
+    const saved = await write.run(async () => {
+      const item = await request<ActivityView>(activityPath(eventId), "POST", input);
+      id = item.id;
+    });
+    if (saved) select(id);
+    return saved;
+  };
+  return create;
+}
+
+type NewFieldsProps = {
+  kind: keyof typeof labels;
+  setKind: (kind: keyof typeof labels) => void;
+  title: string;
+  setTitle: (title: string) => void;
+  count: number;
+  suggested: string;
+};
+
+function NewFields({ kind, setKind, title, setTitle, count, suggested }: NewFieldsProps) {
+  return (
+    <>
+      <label>
+        类型
+        <select value={kind} onChange={(e) => setKind(e.target.value as keyof typeof labels)}>
+          {Object.entries(labels).map(([value, name]) => (
+            <option key={value} value={value}>
+              {name}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label>
+        板块名称
+        <input
+          maxLength={30}
+          placeholder={suggested}
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+        />
+      </label>
+      {count > 0 && (
+        <p className="act-hint">
+          已有 {count} 个{labels[kind]}板块。新板块会单独记录。
+        </p>
+      )}
+    </>
+  );
+}
+
+function useContextData({ eventId, event, schedule, issues, onChange }: Props, enabled: boolean) {
+  const root = `/events/${eventId}`;
+  const details = useRead<OwnedEvent>(enabled && !event ? root : null);
+  const phases = useRead<PhaseSchedule>(enabled && !schedule ? root + "/phases" : null);
+  const setup = useRead<Pick<Props, "issues">>(
+    enabled && !event && !issues ? root + "/setup" : null,
+  );
+  const refresh = () => {
+    if (!event) details.retry();
+    if (!schedule) phases.retry();
+    if (!event && !issues) setup.retry();
+  };
+  return {
+    notify: () => {
+      if (!event && !issues) setup.retry();
+      onChange?.();
+    },
+    owned: event ?? details.value,
+    plan: schedule ?? phases.value,
+    issues: issues ?? setup.value?.issues,
+    error: details.error || phases.error || setup.error,
+    refresh,
+  };
 }

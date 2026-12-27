@@ -3,7 +3,11 @@ import { Suspense } from "react";
 import { CheckinScreen } from "@jiaoji/feature-activities/checkin-screen";
 import "@jiaoji/feature-activities/activity.css";
 
-export const metadata: Metadata = { title: "签到大屏 · 交集" };
+export const metadata: Metadata = {
+  title: "签到大屏 · 交集",
+  robots: { index: false, follow: false },
+  referrer: "no-referrer",
+};
 
 type Params = Promise<{ id: string; activity: string }>;
 

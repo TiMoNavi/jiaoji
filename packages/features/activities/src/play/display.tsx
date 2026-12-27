@@ -8,33 +8,43 @@ export const Failure = ({ text }: { text: string }) =>
     </p>
   ) : null;
 
-export function Winners({
-  activity,
-  onVoid,
-}: {
+type WinnersProps = {
   activity: Lottery;
   onVoid?: (winner: LotteryData["winners"][number]) => void;
-}) {
+  disabled?: boolean;
+};
+
+export function Winners({ activity, onVoid, disabled }: WinnersProps) {
   const { config, data } = activity;
   return config.prizes.map((prize) => {
     const drawn = data.winners.filter((winner) => winner.prize_id === prize.id);
     return (
-      <p key={prize.id}>
-        <b>
+      <div key={prize.id} className="act-team">
+        <strong>
           {prize.name} × {prize.count}
-        </b>
-        ：{drawn.length === 0 && "还没开"}
-        {drawn.map((winner) => (
-          <span key={winner.user_id}>
-            {winner.name}{" "}
-            {onVoid && (
-              <button type="button" className="ap-link" onClick={() => onVoid(winner)}>
-                作废
-              </button>
-            )}{" "}
-          </span>
-        ))}
-      </p>
+        </strong>
+        {drawn.length === 0 ? (
+          <span>暂无中奖记录</span>
+        ) : (
+          <ul className="act-rows">
+            {drawn.map((winner) => (
+              <li key={winner.user_id}>
+                <span>{winner.name}</span>
+                {onVoid && (
+                  <button
+                    type="button"
+                    className="ap-link ec-danger"
+                    disabled={disabled}
+                    onClick={() => onVoid(winner)}
+                  >
+                    作废
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
     );
   });
 }
