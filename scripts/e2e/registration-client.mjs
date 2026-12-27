@@ -43,15 +43,15 @@ export async function send(actor, path, method = "GET", expected = 200, body, in
   return response.data;
 }
 
-export async function draft(host, title, policy) {
-  const now = Date.now();
+export async function draft(host, title, policy, { durationHours = 1 } = {}) {
+  const start = Date.now() + 3_600_000;
   const data = await send(host, "/api/events", "POST", 201, {
     title: "折页工坊 · " + title,
     description: "仅本机测试使用的虚构场次",
     location: "折页小屋",
     organizer_name: "联调主办方",
-    starts_at: new Date(now + 3600_000).toISOString(),
-    ends_at: new Date(now + 7200_000).toISOString(),
+    starts_at: new Date(start).toISOString(),
+    ends_at: new Date(start + durationHours * 3_600_000).toISOString(),
     join_policy: policy,
   });
   check(data?.id && data.status === "draft", "建场后没有取得草稿");

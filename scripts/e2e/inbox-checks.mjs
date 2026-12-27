@@ -2,6 +2,7 @@ import { setTimeout as pause } from "node:timers/promises";
 import { send } from "./registration-client.mjs";
 
 const titles = new Map([
+  ["export_ending", "活动将在 24 小时内结束，请按需导出报名资料"],
   ["approval", "你的报名状态有更新"],
   ["announcement", "活动有新公告"],
   ["schedule", "活动日程有调整"],
@@ -151,6 +152,29 @@ async function receive(state, box, kind, source, version) {
     return item.id;
   }
   throw new InboxError("等待投递超时，请检查消息消费与收件人资格");
+}
+
+// 第一场由主办方直接发布，未改过结束时间。后台每分钟检查一次。
+export async function verifyEndingReminder(host, member, id, clock = { pause, attempts: 76 }) {
+  const event = { id, path: "/api/events/" + id };
+  const root = event.path + "/notifications";
+  for (let attempt = 0; attempt < clock.attempts; attempt++) {
+    if (attempt) await clock.pause(1000);
+    const incoming = await page(host, root);
+    ensure(incoming.next_cursor === null, "结束提醒所在的收件箱超出预计数量");
+    const items = incoming.items.filter((item) => item.kind === "export_ending");
+    if (!items.length) continue;
+    ensure(items.length === 1 && !items[0].read_at, "结束提醒重复投递或已读");
+    await open({ actor: host }, event, items[0], "export_ending", id, 1);
+    const other = await page(member, root);
+    ensure(
+      other.next_cursor === null && !other.items.some((item) => item.kind === "export_ending"),
+      "普通成员不应收到导出提醒",
+    );
+    await send(member, root + "/" + items[0].id + "/open", "GET", 404);
+    return;
+  }
+  throw new InboxError("等待结束前导出提醒超时，请检查定时任务和站内通知");
 }
 
 async function unchanged(box, root, mark) {

@@ -11,8 +11,11 @@ import {
   team,
 } from "./inbox-actions.mjs";
 
+// 三人两场只核对业务通知，避免后台在结束前的 24 小时内另发导出提醒。
+const twoDays = { durationHours: 48 };
+
 async function prepare(host, member, peer, clock) {
-  const event = await publish(await draft(host, "站内通知", "approval"));
+  const event = await publish(await draft(host, "站内通知", "approval", twoDays));
   const inbox = createInbox(event, [host, member, peer], clock);
   await send(peer, inbox.root, "GET", 403);
   await join(event, member, "pending");
@@ -44,7 +47,7 @@ async function inaccessible(actor, root, id) {
 
 async function isolate({ host, member, peer, inbox }, oldId, clock) {
   await inaccessible(peer, inbox.root, oldId);
-  const other = await publish(await draft(host, "另一场通知", "open"));
+  const other = await publish(await draft(host, "另一场通知", "open", twoDays));
   const elsewhere = createInbox(other, [host], clock);
   await send(host, other.path, "PATCH", 200, { announcement: "另一场的纸灯集合" });
   const id = await elsewhere.collect("announcement", [host], other.id, 1);

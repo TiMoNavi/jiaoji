@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { runInbox } from "./inbox.mjs";
 import { rehearsal } from "./inbox-fixture.mjs";
-import { createInbox, runStep } from "./inbox-checks.mjs";
+import { createInbox, runStep, verifyEndingReminder } from "./inbox-checks.mjs";
 
 const event = { id: randomUUID() };
 event.path = "/api/events/" + event.id;
@@ -145,6 +145,50 @@ test("三人两场通过公开请求回放九类通知，涵盖两次举报、�
     introduction_result: 1,
     report_result: 2,
   });
+});
+
+test("九类通知的两场都避开最后 24 小时，定时导出提醒不能混入收件箱", async () => {
+  const { host, member, peer } = rehearsal();
+  const request = host.request;
+  const ends = [];
+  host.request = (url, options) => {
+    if (url === "/api/events" && options.method === "POST") {
+      ends.push(Date.parse(options.body.ends_at));
+    }
+    return request(url, options);
+  };
+  await runInbox(host, member, async () => peer, { clock });
+  assert.equal(ends.length, 2);
+  for (const end of ends) assert.ok(end > Date.now() + 24 * 3600_000);
+});
+
+const ending = {
+  ...note,
+  kind: "export_ending",
+  title: "活动将在 24 小时内结束，请按需导出报名资料",
+};
+const details = { status: "available", target: { ...target, kind: ending.kind } };
+
+test("结束提醒只投给管理者，等待投递后能打开，普通成员不能查看", async () => {
+  const host = actor(page(), page(ending), details);
+  const member = actor(page());
+  const get = member.request;
+  member.request = (path, options) =>
+    path === root + "/" + ending.id + "/open" ? { status: 404 } : get(path, options);
+  await verifyEndingReminder(host, member, event.id, clock);
+  assert.equal(host.calls.length, 3);
+  assert.equal(member.calls.length, 1);
+});
+
+test("到期提醒不能漏发、重复、错投、带出内容或指向另一场", async () => {
+  const run = (host, member = actor(page())) => verifyEndingReminder(host, member, event.id, clock);
+  await assert.rejects(run(actor(page(), page(), page())), /超时/);
+  await assert.rejects(run(actor(page(ending, { ...ending, id: randomUUID() }))), /重复/);
+  await assert.rejects(run(actor(page(ending), details), actor(page(ending))), /普通成员/);
+  await assert.rejects(run(actor(page({ ...ending, title: privateText }))), /固定提示/);
+  const wrong = { ...details, target: { ...details.target, event_id: randomUUID() } };
+  await assert.rejects(run(actor(page(ending), wrong)), /目标/);
+  await assert.rejects(run(actor(page(ending), details), actor(page(), details)), /404/);
 });
 
 test("联调限时覆盖登录，超时指出步骤，迟到的注册不能触发建场", async () => {
