@@ -99,7 +99,20 @@ function callCapability(runtime: AssistantRuntime): AssistantApi["call"] {
 
 export function createAssistantService(db: Db, dependencies: AssistantDependencies) {
   const runtime = runtimeFor(db, dependencies);
-  const api: AssistantApi = { resolve: resolveAssistant(runtime), call: callCapability(runtime) };
+  const resolve = resolveAssistant(runtime);
+  const api: AssistantApi = {
+    resolve,
+    call: callCapability(runtime),
+    async matchEnabled({ event_id, user_id }) {
+      const { assistant } = await resolve({ user_id, preset: "people", purpose: "people" });
+      return {
+        enabled:
+          assistant.event_id === event_id &&
+          assistant.enabled &&
+          assistant.tools.includes("match.find"),
+      };
+    },
+  };
   return {
     api,
     async list(userId: string, eventId: string): Promise<EventAssistants> {

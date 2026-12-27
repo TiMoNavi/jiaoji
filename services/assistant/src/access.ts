@@ -97,6 +97,9 @@ export async function access(
       available.has(capability.name) &&
       (purpose !== "activity" || activityQuery(capability)),
   );
+  if (purpose === "people" && !allowed.some((item) => item.name === "people.find")) {
+    return unavailable(binding, "这场活动暂未开放对话找人，请返回活动查看其他功能");
+  }
   if (!allowed.length) return unavailable(binding, "这场活动暂时没有可用的助手功能");
   const revision = [config.version, ...kinds, ...allowed.map((item) => item.name)].join(":");
   if (status.ended) return unavailable(binding, "这场活动已结束，只能回顾已有对话", revision);
