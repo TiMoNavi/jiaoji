@@ -140,7 +140,7 @@ async function check(browser, width, height) {
   await checkSwitches(page);
   assert.deepEqual(errors, []);
   await page.close();
-  console.log(width + "×" + height + " 通过，30 个主按钮，110 个可见入口，130 个隐藏，签到前后破冰与关闭板块。");
+  console.info(width + "×" + height + " 通过，30 个主按钮，110 个可见入口，130 个隐藏，签到前后破冰与关闭板块。");
 }
 
 const browser = await chromium.launch({ channel: "chrome" });
