@@ -14,30 +14,27 @@
 import { randomUUID } from "node:crypto";
 import { serve } from "@hono/node-server";
 import { conversations, messages } from "@jiaoji/agent/db";
-import { createDb } from "@jiaoji/db";
-import type { Db } from "@jiaoji/db";
+import { createDb, type Db } from "@jiaoji/db";
 import { createTestDb } from "@jiaoji/db/testing";
 import { eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { createAgentRuntime } from "@jiaoji/agent";
 import { createAssistantModule, createAssistantService } from "@jiaoji/assistant";
-import { createApp } from "@jiaoji/server";
-import type { ApiModule } from "@jiaoji/server";
+import { createApp, type ApiModule } from "@jiaoji/server";
 import { createIdentityModule } from "@jiaoji/identity/auth";
 import { createDbMatchData } from "./support/local/match-data";
 import { createActivityApi, createActivityModule } from "./support/local/activity";
 import { createContactApi } from "@jiaoji/contact/public";
-import { createPublicationReader } from "@jiaoji/profile/public";
+import { createLocalMemberHome } from "./support/local/member-home";
 import { createOnboardingModule } from "@jiaoji/onboarding";
 import { createOnboarding } from "@jiaoji/onboarding/public";
 import { createRosterModule } from "@jiaoji/roster";
 import { createRosterApi } from "@jiaoji/roster/public";
 import { createRosterService } from "@jiaoji/roster/service";
-import { memoryRateLimiter } from "@jiaoji/service-kit";
+import { internalClient, memoryRateLimiter, runLoop } from "@jiaoji/service-kit";
 import { createReports } from "../src/reports";
 import { createFileServiceApp } from "@jiaoji/file/main";
-import { FILE_INTERNAL } from "@jiaoji/schema";
-import { internalClient } from "@jiaoji/service-kit";
+import { FILE_INTERNAL, REGISTRATION_VERSIONS } from "@jiaoji/schema";
 import { createMatchRuntime } from "@jiaoji/match/runtime";
 import { createContactModule } from "./support/local/contacts";
 import { createMeModule } from "./support/local/me";
@@ -50,7 +47,6 @@ import {
 import { createIdentityApi } from "@jiaoji/identity/account/public";
 import { createMaterialApi } from "@jiaoji/material/public";
 import { startMaterialWorker } from "../../worker/src/materials";
-import { REGISTRATION_VERSIONS } from "@jiaoji/schema";
 import { createEventApi, createEventModule, localSignups } from "./support/local/events";
 import { createDrafterFromEnv } from "@jiaoji/event";
 import { createMemoryObjectStore, createObjectStoreFromEnv } from "@jiaoji/server";
@@ -257,12 +253,15 @@ const match = real
     })
   : undefined;
 const agentTools = [...events.tools, ...profile.tools, ...materialTools, ...(match?.tools ?? [])];
+const signups = localSignups(db);
+const eventApi = createEventApi(db, events.service);
+const activities = createActivityApi(db, signups);
 const profileApi = createProfileApi(db);
 const assistants = createAssistantService(db, {
-  signups: localSignups(db),
+  signups,
   tools: agentTools,
   profiles: profileApi,
-  activities: createActivityApi(db),
+  activities,
 });
 const agent = real
   ? await createAgentRuntime(
@@ -277,39 +276,37 @@ const agent = real
   : undefined;
 if (real && !agent) console.warn("没有配齐 REDIS_URL 和 LIBRECHAT_*，AI 对话不可用，只开活动接口");
 
-// 名单和统计：线上经内部接口调用的几个服务，这里在进程内直接接上
+// 名单、统计、成员主页和通知复用同一组读接口，本机在进程内调用。
 const identityApi = createIdentityApi(
   db,
   identity.authenticate,
   "local-development-only-identity-key",
 );
-const contactApi = createContactApi(db, contactKey, {
-  identity: identityApi,
-  signups: localSignups(db),
-  events: createEventApi(db),
-});
+const eventReaders = { identity: identityApi, signups, events: eventApi };
+const contactApi = createContactApi(db, contactKey, eventReaders);
 const onboarding = createOnboarding(db);
-const publications = createPublicationReader(db);
 const roster = createRosterService(db, {
-  events: createEventApi(db),
-  signups: localSignups(db),
-  identity: identityApi,
+  ...eventReaders,
   onboarding: {
     onboarding: ({ user_id }) => onboarding.get(user_id),
     saveOnboarding: ({ user_id, data }) => onboarding.save(user_id, data, new Date()),
   },
   attempts: memoryRateLimiter({ limit: 10, windowMs: 3600_000 }),
 });
-const reports = createReports(identity.authenticate, origin, {
-  signups: localSignups(db),
-  identity: identityApi,
+const readers = {
+  ...eventReaders,
+  activities,
   contacts: contactApi,
-  profiles: {
-    publishedUserIds: ({ ids }: { ids: string[] }) => publications.publicationList(ids),
-  } as never,
-  activities: createActivityApi(db),
-  rosters: createRosterApi(db, { events: createEventApi(db), signups: localSignups(db) }),
+  profiles: profileApi,
+  assistants: assistants.api,
+};
+const reports = createReports(identity.authenticate, origin, {
+  ...readers,
+  rosters: createRosterApi(db, { events: eventApi, signups }),
 });
+const home = createLocalMemberHome(db, identity.authenticate, origin, readers);
+// 外接数据库的事件由独立投递进程处理，本机消费仅限临时内存库。
+if (!real) runLoop("本机站内通知", home.deliver);
 
 // 附件：没有对象存储和病毒扫描，字节放内存，上传下载地址指回本服务
 const stored = new Map<string, Buffer>();
@@ -355,6 +352,7 @@ const { app } = createApp([
   createActivityModule(db, identity.authenticate, origin, { files }).register,
   createRosterModule(roster, identity.authenticate, origin).register,
   reports.register,
+  home.register,
   testLoginPage,
   events.register,
   me.register,
