@@ -1,0 +1,127 @@
+import type { MemberHomeSlot } from "@jiaoji/schema";
+import type { HomeProps } from "./types";
+import { Icon } from "./visuals";
+
+const profileCopy = {
+  empty: ["交资料，做个人说明书", "开始"],
+  draft: ["还没发布，接着完善", "继续"],
+  published: ["已发布，可以分享", "查看"],
+  unavailable: ["暂时没读到画像", "重试"],
+} as const;
+
+const matching = {
+  team: ["帮队伍找缺的人", "找队友"],
+  discover: ["按你的画像找互补的人", "看看是谁"],
+  talk: ["告诉 AI 你需要什么", "聊聊看"],
+  history: ["回看已经认识的人", "看记录"],
+} as const;
+
+function Find({ home, open }: HomeProps) {
+  const { state, via, goal, title } = home.recommend;
+  const locked = state === "locked";
+  const failed = state === "unavailable";
+  const [intro, action] = matching[via];
+  return (
+    <button
+      type="button"
+      className={locked ? "mh-find mh-locked" : "mh-find"}
+      onClick={() => open("recommend")}
+    >
+      <strong>{title}</strong>
+      {locked ? (
+        <>
+          <small>AI 按你的画像，推荐现场值得认识的人</small>
+          <em>
+            <Icon name="lock" size={20} />
+            发布画像后打开
+          </em>
+        </>
+      ) : failed ? (
+        <>
+          <small>暂时无法查看，点这里再试一次</small>
+          <em>重试</em>
+        </>
+      ) : (
+        <>
+          <small className="mh-goal">{goal || intro}</small>
+          {goal && goal !== intro && <small className="mh-why">{intro}</small>}
+          <em>{action}</em>
+        </>
+      )}
+    </button>
+  );
+}
+
+export function Features({ home, open }: HomeProps) {
+  const [text, action] = profileCopy[home.profile.state];
+  return (
+    <section className="mh-features" aria-label="画像和推荐">
+      <button type="button" className="mh-profile" onClick={() => open("profile")}>
+        <strong>{home.profile.title}</strong>
+        <small>{text}</small>
+        <img src="/avatars/default-rect.png" alt="" />
+        <em>{action}</em>
+      </button>
+      <Find home={home} open={open} />
+    </section>
+  );
+}
+
+function slotState({ status, focus }: MemberHomeSlot) {
+  if (status === "upcoming" || status === "blocked" || status === "readonly") return "mh-later";
+  return focus ? "mh-hot" : "";
+}
+
+export function Tools({ home, open }: HomeProps) {
+  const enabled = home.slots.filter(
+    (item) => item.status !== "closed" && item.status !== "unavailable",
+  );
+  if (!enabled.length) return null;
+  return (
+    <nav className="mh-tools mh-card" aria-label="活动入口">
+      {enabled.map((slot) => (
+        <button
+          type="button"
+          key={slot.kind}
+          data-kind={slot.kind}
+          data-status={slot.status}
+          className={`mh-slot ${slotState(slot)}`}
+          onClick={() => open(slot.kind)}
+        >
+          <i>
+            <Icon name={slot.kind} />
+          </i>
+          <b>{slot.label}</b>
+          <span>{slot.detail}</span>
+        </button>
+      ))}
+    </nav>
+  );
+}
+
+export function Tabs({
+  open,
+  onHome,
+  back,
+}: Pick<HomeProps, "open"> & { onHome: boolean; back: () => void }) {
+  return (
+    <nav className="mh-tabs" aria-label="主导航">
+      <button type="button" aria-current={onHome ? "page" : undefined} onClick={back}>
+        <Icon name="home" />
+        主页
+      </button>
+      <button type="button" onClick={() => open("recommend")}>
+        <Icon name="find" />
+        找人
+      </button>
+      <a href="/inbox">
+        <Icon name="inbox" />
+        消息
+      </a>
+      <a href="/me">
+        <Icon name="me" />
+        我的
+      </a>
+    </nav>
+  );
+}

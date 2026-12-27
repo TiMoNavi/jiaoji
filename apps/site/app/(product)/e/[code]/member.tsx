@@ -6,3 +6,7 @@ import dynamic from "next/dynamic";
 export const MemberWorkspace = dynamic(() =>
   import("@jiaoji/web-kit/components/flow/workspace-page").then((module) => module.WorkspacePage),
 );
+
+export const MemberEntrance = dynamic(() =>
+  import("./participant").then((module) => module.Participant),
+);

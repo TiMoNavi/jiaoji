@@ -1,0 +1,15 @@
+import type { MemberHome, PublicEvent, ActivityKind } from "@jiaoji/schema";
+import type { ReactNode } from "react";
+
+export type HomeDestination =
+  MemberHome["main"]["button"]["target"] | "news" | "manage" | "reports" | "intro" | "live";
+
+export type EntranceProps = { event: PublicEvent; eventId: string; url: string };
+export type MemberPageProps = EntranceProps & {
+  renderActivities: (kind?: ActivityKind, preferredId?: string) => ReactNode;
+};
+export type HomeProps = {
+  home: MemberHome;
+  open: (target: HomeDestination) => void;
+};
+export type HomeActions = HomeProps & { refresh: () => void };

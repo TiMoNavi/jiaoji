@@ -1,0 +1,160 @@
+// node --import tsx apps/app/test/pages/phase3/home-actions.mjs <仓库外目录>
+import assert from "node:assert/strict";
+import { chromium } from "playwright";
+import { examples } from "../fixtures.mjs";
+import { fixtureFor, openFixtures, origin } from "./backend.mjs";
+import { outputFolder, shot, viewports, withReview } from "./capture.mjs";
+import { eventFor } from "./events.mjs";
+
+const folder = await outputFolder(process.argv[2]);
+const button = (page, name) => page.getByRole("button", { name, exact: true });
+const back = (page) => button(page, "活动主页").click();
+
+async function hero(page, event) {
+  await page.goto(origin + event.route);
+  await button(page, "完整海报").click();
+  const poster = page.getByRole("dialog", { name: "活动海报" });
+  const image = poster.locator("img");
+  await image.waitFor();
+  assert.deepEqual(
+    await image.evaluate((img) => [img.naturalWidth, img.naturalHeight]),
+    [1080, 1920],
+  );
+  await shot(page, folder, "home-poster");
+  await button(poster, "关闭").click();
+
+  const phases = page.locator(".mh-phases button");
+  for (const [index, phase] of event.home.phases.entries()) {
+    await phases.nth(index).press("Enter");
+    const info = page.getByRole("dialog", { name: new RegExp(phase.label) });
+    await info.waitFor();
+    if (index === 1) await shot(page, folder, "home-phase");
+    await page.keyboard.press("Escape");
+    await info.waitFor({ state: "hidden" });
+    assert.equal(await page.locator(".mh-phases [aria-current=step]").innerText(), "组队");
+  }
+  await page.getByRole("link", { name: "活动详情" }).click();
+  await page.locator(".mh-details").waitFor();
+  await shot(page, folder, "home-intro");
+  await back(page);
+}
+
+async function ordinary(page, test) {
+  const { home } = test.event;
+  const root = "/api/events/" + home.event_id;
+  test.member[root + "/notifications"] = { ...home.notifications, next_cursor: null };
+  await button(page, "全部通知").click();
+  await page
+    .locator(".mh-news-center")
+    .getByText(home.notifications.items[0].title, { exact: true })
+    .waitFor();
+  await shot(page, folder, "home-notices");
+  await back(page);
+  test.member[root + "/activities"] = {
+    ...examples()[root.slice(4) + "/activities"],
+    role: "member",
+    onsite: false,
+  };
+  await page.locator('.mh-slot[data-kind="checkin"]').click();
+  await page.getByText("东门签到", { exact: true }).waitFor();
+  assert.equal(await page.getByText("打开签到大屏").count(), 0);
+  await shot(page, folder, "home-checkin");
+  await page.goBack();
+  await page.locator(".mh-guide").waitFor();
+  assert.equal(await page.locator(".mh-features .mh-locked").count(), 1);
+}
+
+async function closed(page, test) {
+  const { event } = test;
+  await page.goto(origin + event.route + "#team");
+  await page.getByText(/这个板块暂未开放/).waitFor();
+  await shot(page, folder, "home-closed");
+  await back(page);
+  assert.equal(await page.locator('.mh-slot[data-kind="team"]').count(), 0);
+  assert.equal(await page.locator(".mh-slot").count(), 5);
+  assert.equal(
+    test.requests.some((r) => r.path.endsWith("/activities")),
+    false,
+  );
+  await page.locator(".mh-action").click();
+  await button(page, "换朋友回答").click();
+  await shot(page, folder, "ice-next");
+  await button(page, "看看追问").click();
+  await shot(page, folder, "ice-followup");
+  await button(page, "返回活动").click();
+  assert(await page.locator(".mh-action").evaluate((el) => document.activeElement === el));
+}
+
+async function feedback(page, test) {
+  const event = test.event;
+  const path = "/api/events/" + event.home.event_id + "/activities/feedback";
+  const initial = { version: 0, opinion: null, topic: null, state: "open" };
+  test.member[path] = initial;
+  await page.route("**" + path, async (route) => {
+    if (route.request().method() === "GET") return route.fallback();
+    const form = route.request().postDataJSON();
+    assert.deepEqual(form, { version: 0, opinion: "again", topic: "venue" });
+    test.member[path] = { ...form, state: "open", version: 1 };
+    return route.fulfill({ json: test.member[path] });
+  });
+  await page.goto(origin + event.route);
+  await button(page, "活动反馈").click();
+  await page.getByLabel("还想再参加").check();
+  await page.getByLabel("场地设施").check();
+  await shot(page, folder, "home-feedback");
+  await button(page, "提交反馈").click();
+  await page.getByText("已保存，谢谢你的反馈。").waitFor();
+  await shot(page, folder, "home-feedback-saved");
+  await back(page);
+  await button(page, "活动反馈").click();
+  await button(page, "更新反馈").waitFor();
+  assert(await page.getByLabel("场地设施").isChecked());
+}
+
+async function failure(page, test) {
+  const { home, route } = test.event;
+  const url = "**/api/events/" + home.event_id + "/home";
+  await page.route(url, (request) => request.fulfill({ json: { ...home, event_id: "" } }));
+  await page.goto(origin + route);
+  await page.locator(".mh-wait").getByRole("alert").waitFor();
+  await shot(page, folder, "home-retry");
+  assert.equal(await page.locator(".mh-guide").count(), 0);
+  await page.unroute(url);
+  await button(page, "重试").click();
+  await page.locator(".mh-guide").waitFor();
+  assert.equal(await page.locator("main.mh").getAttribute("data-event-id"), home.event_id);
+}
+
+async function inspect(browser, fixtures, viewport) {
+  const scenarios = [
+    [
+      1,
+      false,
+      async (page, test) => {
+        await hero(page, test.event);
+        await ordinary(page, test);
+      },
+    ],
+    [1, true, closed],
+    [4, false, feedback],
+    [0, false, failure],
+  ];
+  for (const [stage, casual, action] of scenarios) {
+    const test = fixtureFor(await eventFor(stage, casual));
+    fixtures.use(test);
+    await withReview(browser, viewport, test, true, (page) => action(page, test));
+    console.info("主页交互通过", viewport.width, stage, casual);
+  }
+}
+
+const browser = await chromium.launch({ channel: process.env.CHROME_CHANNEL || "chrome" });
+try {
+  const fixtures = await openFixtures(browser);
+  try {
+    for (const viewport of viewports) await inspect(browser, fixtures, viewport);
+  } finally {
+    fixtures.close();
+  }
+} finally {
+  await browser.close();
+}

@@ -174,7 +174,7 @@ function Agenda({ info }: EventDetails) {
   );
 }
 
-function About({ event }: EventSummary) {
+export function About({ event }: EventSummary) {
   const { info, code } = event;
   return (
     <>

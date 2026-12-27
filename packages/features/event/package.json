@@ -10,6 +10,7 @@
     "./event-canvas": "./src/event-canvas.tsx",
     "./event-home": "./src/event-home.tsx",
     "./event.css": "./src/event.css",
+    "./member-home": "./src/member/index.tsx",
     "./manage": "./src/manage.tsx",
     "./my-events": "./src/my-events.tsx",
     "./people.css": "./src/people.css",

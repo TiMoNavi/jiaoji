@@ -29,3 +29,18 @@ export function startFromInvite(code: string) {
 export function refreshInvitation(code: string) {
   window.location.replace("/e/" + encodeURIComponent(code));
 }
+
+/** 已经入场的页面不会再挂载名单和报名表。不要把回跳参数留在分享地址里。 */
+export function finishAdmission(code: string) {
+  const url = new URL(window.location.href);
+  if (url.searchParams.has("join") || url.searchParams.has("roster")) {
+    url.searchParams.delete("join");
+    url.searchParams.delete("roster");
+    window.history.replaceState(window.history.state, "", url);
+  }
+  try {
+    clearRosterLink(code);
+  } catch {
+    // 浏览器禁用存储时既没有可读取的暂存链接，也不应影响已入场成员。
+  }
+}

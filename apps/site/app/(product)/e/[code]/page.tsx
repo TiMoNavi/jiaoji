@@ -5,7 +5,7 @@ import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { Suspense } from "react";
 import { EventHome } from "./home";
-import { MemberWorkspace as WorkspacePage } from "./member";
+import { MemberEntrance, MemberWorkspace as WorkspacePage } from "./member";
 import "@jiaoji/feature-event/event.css";
 import "@jiaoji/feature-event/app.css";
 import "@jiaoji/feature-activities/activity.css";
@@ -71,9 +71,12 @@ async function EventContent({ params }: { params: Promise<{ code: string }> }) {
   const ended = !!event.info.ends_at && Date.parse(event.info.ends_at) < Date.now();
 
   const url = `${site}/e/${event.code}`;
-  // 已经入场的成员和主办方：放进工作台壳，有侧栏和去找人、完善画像的入口；访客仍是独立的公开页
   const viewer = event.viewer;
-  if (viewer && (viewer.role === "organizer" || viewer.state === "active")) {
+  if (viewer?.event_id && viewer.state === "active") {
+    return <MemberEntrance event={event} eventId={viewer.event_id} url={url} />;
+  }
+  // 只负责管理、未报名的主办方不读取参加者数据。
+  if (viewer?.role === "organizer") {
     return (
       <WorkspacePage>
         <EventHome event={event} url={url} ended={ended} embedded />

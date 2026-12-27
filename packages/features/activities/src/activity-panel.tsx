@@ -1,7 +1,7 @@
 "use client";
 
 /** 活动主页的“现场”页：成员看日程、收藏环节、看自己的签到状态。 */
-import type { ActivityView, ScheduleItem } from "@jiaoji/schema";
+import type { ActivityKind, ActivityView, ScheduleItem } from "@jiaoji/schema";
 import { useState } from "react";
 import { activityAction, clockText, dayText, useActivities } from "./activity-api";
 import { ContestBlock } from "./activity-contest";
@@ -18,23 +18,46 @@ type PanelContext = {
   load: () => Promise<unknown>;
 };
 
-export function ActivityPanel({ eventId, code }: { eventId: string; code: string }) {
+type PanelProps = {
+  eventId: string;
+  code: string;
+  kind?: ActivityKind;
+  preferredId?: string;
+};
+
+export function ActivityPanel({ eventId, code, kind, preferredId }: PanelProps) {
   const { items, role, participant, onsite, error, load } = useActivities(eventId, 30_000);
   // 管理员也是参加者，打卡和抽奖按成员显示
   const playAs = participant ? "member" : role;
   if (!items) {
     return error ? (
       <p role="alert" className="ev-error">
-        {error}
+        {error}{" "}
+        <button type="button" onClick={() => void load()}>
+          重试
+        </button>
       </p>
     ) : (
       <p role="status">正在加载…</p>
     );
   }
-  if (items.length === 0) return <p className="act-empty">主办方还没有开启现场板块。</p>;
+  const matching = items.filter((item) => !kind || item.kind === kind);
+  if (preferredId)
+    matching.sort((a, b) => Number(b.id === preferredId) - Number(a.id === preferredId));
+  if (matching.length === 0 && kind)
+    return <p role="status">这个板块目前没有开放，返回主页查看其他安排。</p>;
+  if (matching.length === 0) return <p className="act-empty">主办方还没有开启现场板块。</p>;
   return (
     <div className="act-list">
-      {items.map((item) => renderActivity(item, { eventId, code, onsite, playAs, load }))}
+      {error && (
+        <p role="alert">
+          {error}{" "}
+          <button type="button" onClick={() => void load()}>
+            重试
+          </button>
+        </p>
+      )}
+      {matching.map((item) => renderActivity(item, { eventId, code, onsite, playAs, load }))}
     </div>
   );
 }

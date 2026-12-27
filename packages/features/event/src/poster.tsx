@@ -182,7 +182,12 @@ function Details({ info, infoTop }: { info: EventInfo; infoTop: number }) {
       <rect width={INNER} height="70" rx="13" fill="#fff" opacity=".7" />
       <line x1={INNER / 2} y1="12" x2={INNER / 2} y2="58" stroke={VIOLET} strokeOpacity=".16" />
       {[
-        { x: 14, label: "时间", main: time.date, sub: time.year },
+        {
+          x: 14,
+          label: "时间",
+          main: time.date,
+          sub: time.hours ? `${time.year.slice(0, 4)} · ${time.hours}` : time.year,
+        },
         { x: INNER / 2 + 14, label: "地点", main: place, sub: rest.join("") },
       ].map((item) => (
         <g key={item.label} transform={`translate(${item.x} 0)`}>
