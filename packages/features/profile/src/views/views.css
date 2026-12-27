@@ -1,0 +1,135 @@
+.pv-view {
+  color: var(--ink, #1d1831);
+  min-width: 0;
+  width: 100%;
+  overflow-wrap: anywhere;
+  line-height: 1.6;
+  text-align: left;
+  --pv-violet: var(--violet, #5b3df5);
+  --pv-muted: #655e7b;
+}
+.pv-switch {
+  display: grid;
+  grid-template-columns: 0.9fr 0.9fr 1.3fr 1fr;
+  gap: 3px;
+  border-radius: 18px;
+  background: #f0edff;
+  padding: 4px;
+}
+.pv-switch button,
+.pv-status button {
+  color: #51476d;
+  font: inherit;
+  font-weight: 600;
+  font-size: 14px;
+  background: transparent;
+  border: none;
+  border-radius: 14px;
+  cursor: pointer;
+  min-height: 44px;
+  padding: 0 3px;
+}
+.pv-switch button[aria-pressed="true"] {
+  color: white;
+  background: var(--pv-violet);
+  box-shadow: 0 4px 12px #5830dc28;
+}
+.pv-switch button:focus-visible,
+.pv-status button:focus-visible {
+  outline: 3px solid #8a73ee;
+  outline-offset: 2px;
+}
+.pv-view .pv-status {
+  font-size: 14px;
+  color: var(--pv-muted);
+  margin: 12px 0 16px;
+}
+.pv-status button {
+  color: var(--pv-violet);
+  padding-inline: 12px;
+  text-decoration: underline;
+}
+.pv-card,
+.pv-manual {
+  background: white;
+  border: 1px solid #e9e5f8;
+  border-radius: 22px;
+  box-shadow: 0 10px 28px rgb(54 23 122 / 6%);
+  overflow: hidden;
+}
+.pv-card {
+  display: grid;
+  gap: 16px;
+  padding: clamp(14px, 4vw, 24px);
+}
+.pv-card p,
+.pv-manual .pv-context p {
+  margin: 0;
+  line-height: 1.6;
+  color: inherit;
+  font-size: 15px;
+}
+.pv-identity {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+}
+.pv-identity img {
+  border-radius: 50%;
+  object-fit: cover;
+}
+.pv-identity strong {
+  display: block;
+  margin-bottom: 3px;
+  font-size: 22px;
+  line-height: 1.25;
+}
+.pv-fields {
+  margin: 0;
+  font-size: 15px;
+}
+.pv-fields:empty {
+  display: none;
+}
+.pv-fields > div {
+  display: grid;
+  grid-template-columns: 4.5em minmax(0, 1fr);
+  gap: 8px;
+  padding: 10px 0;
+  border-top: 1px solid #f0ecf6;
+}
+.pv-fields dt,
+.pv-context small {
+  color: var(--pv-muted);
+  font-size: 14px;
+}
+.pv-fields dd {
+  margin: 0;
+}
+.pv-reason,
+.pv-context {
+  display: grid;
+  gap: 4px;
+  color: #443575;
+  border-radius: 16px;
+  padding: 12px 14px;
+  background: #f6f4ff;
+}
+.pv-reason strong,
+.pv-context strong {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  color: #4832b0;
+  font-size: 14px;
+}
+.pv-card .pv-reason p {
+  font-size: 14px;
+  text-wrap: pretty;
+}
+.pv-context {
+  border-radius: 0;
+  gap: 8px;
+  padding: 14px 18px;
+}

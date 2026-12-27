@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { ArrowRight, ChevronRight, X } from "lucide-react";
 import { canIntroduce, loadAuthorized, type Source, type Authorized } from "./person-access";
 import { IntroductionNote, SubmitIntroduction, useIntroduction } from "./introduction";
@@ -8,12 +8,14 @@ import { PaperDialog, ProfileOverlay } from "@jiaoji/web-kit/components/flow/pro
 import { ProfilePaper, usePublishedProfile } from "@jiaoji/web-kit/profile/profile-paper";
 import { Identity, aboutText, type Page, type PeopleActions } from "./person-summary";
 import { Explanation } from "./comparison";
+import { EventContext, usePeerExchange } from "./person-event";
 import "./people.css";
 
 export type DialogProps = Source & {
-  // 对话已用会话授权一次性复核所有历史卡片。单张发现卡需要直接复核原推荐。
+  // 单张发现卡失效时也要让外层收起对应推荐。
   onUnavailable?: (error: unknown) => void;
   returnLabel?: string;
+  actionSlot?: ReactNode;
   focus?: string;
   introDraft?: { draft_id: string; note: string };
   onClose: () => void;
@@ -53,9 +55,11 @@ function useDetail({ person, eventId, load, onUnavailable }: DialogProps) {
   useEffect(() => {
     setResponse(undefined);
     return reviewVisible({
-      once: !onUnavailable,
       read: (signal) =>
-        loadAuthorized({ eventId, person: { id, recommendation_id }, load }, signal),
+        loadAuthorized(
+          { eventId, person: { id, recommendation_id }, load },
+          AbortSignal.any([signal, AbortSignal.timeout(15_000)]),
+        ),
       accept(result) {
         setResponse(result);
         return true;
@@ -80,7 +84,9 @@ function usePersonDialog(props: DialogProps) {
   const form = useIntroduction(props, props.introDraft?.note);
   const detail = ["expired", "recheck"].includes(form.state.status) ? null : response;
   const expanded = preview === "peer" ? detail?.page : preview;
-  return { props, detail, expanded, setExpanded, form, reload };
+  const viewingPeer = !props.introDraft || preview === "peer";
+  const exchange = usePeerExchange(props.eventId, viewingPeer ? detail?.brief.id : undefined);
+  return { props, detail, expanded, setExpanded, form, reload, exchange };
 }
 
 function IntroProfiles({ dialog, detail }: { dialog: DialogState; detail: Authorized }) {
@@ -171,14 +177,17 @@ function DetailContent({ dialog }: { dialog: DialogState }) {
     );
   return (
     <>
+      <EventContext detail={detail} exchange={dialog.exchange} />
       <ProfilePaper profile={detail.page} />
       <Explanation detail={detail} />
     </>
   );
 }
 
-function primaryAction({ props, form }: DialogState) {
+function primaryAction({ props, form, exchange }: DialogState) {
   const { introDraft, actions, person } = props;
+  if (!introDraft && exchange.grant) return null;
+  if (!introDraft && props.actionSlot !== undefined) return props.actionSlot;
   const introduce = actions.introduce;
   if (!introduce || !canIntroduce(props)) return null;
   return introDraft ? (
@@ -236,7 +245,9 @@ function DetailSheet(props: DialogProps) {
           name={expanded.owner.displayName}
           published={expanded}
           onClose={() => setExpanded(undefined)}
-        />
+        >
+          {expanded === detail.page && <EventContext detail={detail} exchange={dialog.exchange} />}
+        </ProfileOverlay>
       )}
     </>
   );
