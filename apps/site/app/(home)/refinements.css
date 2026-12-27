@@ -321,3 +321,8 @@
     font-size: 44px;
   }
 }
+
+/* 避免系统减动效的全局过渡延迟显示正文，导致键盘焦点留在上一章节。 */
+.presentation-panel {
+  transition-property: none;
+}
