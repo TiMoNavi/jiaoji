@@ -14,6 +14,10 @@ export const AssistantBinding = z.object({
   ref: z.string().max(80),
   event_id: Uuid.nullable(),
   purpose: Purpose.optional(),
+  /** 指定的活动由服务端核对，后续委派不能回退到默认场。 */
+  selected_event: z.literal(true).optional(),
+  /** 配置、可用工具或本次入场发生变化时，旧授权不得继续使用。 */
+  revision: z.string().optional(),
 });
 export type AssistantBinding = z.infer<typeof AssistantBinding>;
 
@@ -22,8 +26,6 @@ export const ResolvedAssistant = AssistantBinding.extend({
   /** 空白或旧会话不得据此猜测能否复看。 */
   reviewable: z.boolean().optional(),
   denied: z.string().optional(),
-  /** 配置、模块或可用工具变更后不能再向模型提交原对话。 */
-  revision: z.string().optional(),
   /** 配置或可用工具与公共模板不同，要用本场自己的 Agent。 */
   customized: z.boolean(),
   name: z.string(),
@@ -38,12 +40,22 @@ export type ResolvedAssistant = z.infer<typeof ResolvedAssistant>;
 export const ASSISTANT_INTERNAL = {
   /** 默认只判断本场对话找人。首页可同时查询普通问答，不调用模型或工具。 */
   matchEnabled: query(
-    z.strictObject({ event_id: Uuid, user_id: Uuid, include_activity: z.literal(true).optional() }),
+    z.strictObject({
+      event_id: Uuid,
+      user_id: Uuid,
+      include_activity: z.literal(true).optional(),
+      selected_event: z.literal(true).optional(),
+    }),
     z.strictObject({ enabled: z.boolean(), activity: z.boolean().optional() }),
   ),
   /** 开始一轮前：这个人该用哪份配置 */
   resolve: query(
-    z.object({ user_id: Uuid, preset: AssistantPreset, purpose: Purpose.optional() }),
+    z.object({
+      user_id: Uuid,
+      preset: AssistantPreset,
+      purpose: Purpose.optional(),
+      event_id: Uuid.optional(),
+    }),
     z.object({ assistant: ResolvedAssistant }),
   ),
   /** 执行前和交还结果前分别检查权限。denied 不为空时不交付工具内容。 */

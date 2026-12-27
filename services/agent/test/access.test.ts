@@ -48,6 +48,8 @@ function credentials(purpose: "people" | "activity") {
     owner: vi.fn(async () => userId),
     module: vi.fn(async (): Promise<string> => purpose),
     matches: vi.fn(async () => true),
+    assistantScope: vi.fn(async () => null),
+    profileScope: vi.fn(async () => null),
     peopleHistory: vi.fn(async () => history),
     begin: vi.fn(),
   };

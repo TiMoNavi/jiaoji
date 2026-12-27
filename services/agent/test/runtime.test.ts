@@ -22,6 +22,8 @@ const store = {
   create: vi.fn(),
   owner,
   module: currentModule,
+  assistantScope: vi.fn(async () => null),
+  profileScope: vi.fn(async () => ({ eventId: null, admissionId: null })),
   begin,
   finish,
   matches,
@@ -158,19 +160,9 @@ it("画像回答没有可见内容时给出继续聊天的提示", async () => {
 
 it.each([true, false])("活动事实提示取决于本次助手是否开放查询工具 %s", async (allowed) => {
   currentModule.mockResolvedValue("people");
-  const assistant = {
-    enabled: true,
-    ref: "preset:people",
-    event_id: randomUUID(),
-    reviewable: true,
-    revision: "1",
-    name: "找人",
-    instructions: "",
-    skill: null,
-    customized: false,
-    tools: allowed ? ["match.event_info"] : [],
-  };
-  const app = await appFor({ resolve: async () => ({ assistant }), call: vi.fn() });
+  const service = workshop();
+  service.assistant.tools = allowed ? ["match.event_info"] : [];
+  const app = await appFor(service);
   const output = await submit(app, "这场活动什么时候开始？");
   expect(calledWith().model).toBe(allowed ? "schedule" : "introductions");
   expect(calledWith().messages[0]?.role).toBe(allowed ? "system" : "assistant");
@@ -368,10 +360,17 @@ it.each(["activity", "people"] as const)(
   async (purpose) => {
     const service = workshop();
     service.assistant.purpose = purpose;
+    service.assistant.selected_event = true;
     if (purpose === "activity") service.assistant.tools = ["activity.schedule"];
     currentModule.mockResolvedValue(purpose);
     const app = await appFor(service);
     const response = await ask(app, purpose, service.assistant.event_id!);
+    expect(service.resolve).toHaveBeenCalledWith({
+      user_id: userId,
+      preset: "people",
+      purpose,
+      event_id: service.assistant.event_id,
+    });
     expect(await response.text()).toContain("message.done");
     expect(send).toHaveBeenCalledTimes(1);
   },

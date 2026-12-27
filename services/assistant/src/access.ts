@@ -1,5 +1,6 @@
 import {
   ASSISTANT_BASE_TOOLS,
+  Uuid,
   type AssistantBinding,
   type Capability,
   type ResolvedAssistant,
@@ -23,6 +24,7 @@ function unavailable(binding: AssistantBinding, denied: string, revision?: strin
       ref,
       event_id,
       purpose,
+      selected_event: binding.selected_event,
       denied,
       revision,
       reviewable: revision !== undefined,
@@ -43,6 +45,7 @@ function entry(config: Loaded, binding: AssistantBinding, allowed: Capability[],
     ref: config.ref,
     event_id: binding.event_id,
     purpose: binding.purpose,
+    selected_event: binding.selected_event,
     enabled: true,
     reviewable: true,
     revision,
@@ -57,29 +60,46 @@ function entry(config: Loaded, binding: AssistantBinding, allowed: Capability[],
   };
 }
 
+type EventBinding = AssistantBinding & { event_id: string };
+
 async function eligibility(
   { signups, profiles }: AssistantRuntime,
-  eventId: string,
+  { event_id: eventId, purpose, selected_event }: EventBinding,
   userId: string,
-  purpose: AssistantBinding["purpose"],
 ) {
-  const { standing } = await signups.standing({ event_id: eventId, user_id: userId });
+  const { standing } = await signups.standing({
+    event_id: eventId,
+    user_id: userId,
+    ...(selected_event ? { verify_event: true } : {}),
+  });
   if (!standing) return { denied: "你不在这场活动里" };
+  const proof = standing.event;
+  if (
+    selected_event &&
+    (!proof ||
+      proof.id !== eventId ||
+      typeof proof.ended !== "boolean" ||
+      !Uuid.safeParse(proof.admission_id).success)
+  )
+    return { denied: "请回到原活动重新核对入场资格" };
   const published =
     purpose !== "activity" &&
     (await profiles.publishedUserIds({ ids: [userId] })).ids.includes(userId);
+  if (selected_event && proof)
+    return {
+      role: standing.role,
+      ended: proof.ended,
+      published,
+      admission: proof.admission_id,
+    };
   const { event_id } = await signups.currentEvent({ user_id: userId });
   if (event_id && event_id !== eventId) return { denied: "你已经切换到另一场活动，请重新提问" };
   return { role: standing.role, ended: !event_id, published };
 }
 
-async function inspect(
-  runtime: AssistantRuntime,
-  binding: AssistantBinding & { event_id: string },
-  userId: string,
-) {
+async function inspect(runtime: AssistantRuntime, binding: EventBinding, userId: string) {
   const capabilities = await availableCapabilities(runtime, binding.event_id);
-  const status = await eligibility(runtime, binding.event_id, userId, binding.purpose);
+  const status = await eligibility(runtime, binding, userId);
   // 最后读一遍配置，避免拉取提供方清单的等待期间，主办方已关掉能力。
   const config = await bound(runtime.db, binding);
   return { ...capabilities, status, config, registry: runtime.registry };
@@ -106,7 +126,12 @@ function decide(snapshot: Awaited<ReturnType<typeof inspect>>, binding: Assistan
     return unavailable(binding, "这场活动暂未开放对话找人，请返回活动查看其他功能");
   }
   if (!allowed.length) return unavailable(binding, "这场活动暂时没有可用的助手功能");
-  const revision = [config.version, ...kinds, ...allowed.map((item) => item.name)].join(":");
+  const revision = [
+    ...(status.admission ? [status.admission] : []),
+    config.version,
+    ...kinds,
+    ...allowed.map((item) => item.name),
+  ].join(":");
   if (status.ended) return unavailable(binding, "这场活动已结束，只能回顾已有对话", revision);
   return { assistant: entry(config, binding, allowed, revision), providers };
 }
@@ -123,11 +148,15 @@ export async function access(
 
 /** 以同一份入场、发布、工具和配置状态判断两个用途。这里只看能否新提问。 */
 export function homeAccess(runtime: AssistantRuntime): AssistantApi["matchEnabled"] {
-  return async ({ user_id, event_id, include_activity }) => {
-    const current = await runtime.signups.matchEvent({ user_id });
-    if (current.event_id !== event_id)
+  return async ({ user_id, event_id, include_activity, selected_event }) => {
+    if (!selected_event && (await runtime.signups.matchEvent({ user_id })).event_id !== event_id)
       return include_activity ? { enabled: false, activity: false } : { enabled: false };
-    const binding = { ref: presetRef("people"), event_id, purpose: "people" as const };
+    const binding = {
+      ref: presetRef("people"),
+      event_id,
+      selected_event,
+      purpose: "people" as const,
+    };
     const snapshot = await inspect(runtime, binding, user_id);
     const { assistant } = decide(snapshot, binding);
     const enabled = assistant.enabled && assistant.tools.includes("match.find");
@@ -138,9 +167,14 @@ export function homeAccess(runtime: AssistantRuntime): AssistantApi["matchEnable
 }
 
 export function resolveAssistant(runtime: AssistantRuntime): AssistantApi["resolve"] {
-  return async function resolve({ user_id, preset, purpose }) {
-    const { event_id } = await runtime.signups.matchEvent({ user_id });
-    const binding = { ref: presetRef(preset), event_id, purpose };
+  return async function resolve({ user_id, preset, purpose, event_id: requested }) {
+    const event_id = requested ?? (await runtime.signups.matchEvent({ user_id })).event_id;
+    const binding: AssistantBinding = {
+      ref: presetRef(preset),
+      event_id,
+      purpose,
+      ...(requested ? { selected_event: true, purpose: purpose ?? "people" } : {}),
+    };
     const { assistant } = await access(runtime, binding, user_id);
     return { assistant };
   };

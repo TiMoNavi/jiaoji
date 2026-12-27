@@ -21,6 +21,9 @@ function board() {
     organizer,
     owner,
     role: "member" as "member" | "organizer" | null,
+    admission: randomUUID(),
+    ended: false,
+    authorized: true,
     current: eventId as string | null,
     matched: eventId as string | null,
     published: true,
@@ -31,11 +34,29 @@ function board() {
 }
 
 function permissions(state: ReturnType<typeof board>) {
-  const standing = vi.fn(async ({ user_id, event_id }: { user_id: string; event_id: string }) => {
-    const role = user_id === state.organizer ? ("organizer" as const) : state.role;
-    if (!role || event_id !== state.eventId) return { standing: null };
-    return { standing: { role, participant: true, onsite: false } };
-  });
+  const standing = vi.fn(
+    async ({
+      user_id,
+      event_id,
+      verify_event,
+    }: {
+      user_id: string;
+      event_id: string;
+      verify_event?: true;
+    }) => {
+      const role = user_id === state.organizer ? ("organizer" as const) : state.role;
+      if (!role || event_id !== state.eventId) return { standing: null };
+      const event = { id: state.eventId, ended: state.ended, admission_id: state.admission };
+      return {
+        standing: {
+          role,
+          participant: true,
+          onsite: false,
+          ...(verify_event && state.authorized ? { event } : {}),
+        },
+      };
+    },
+  );
   const enabledKinds = vi.fn(async () => ({ kinds: state.kinds }));
   const publishedUserIds = vi.fn(async () => ({
     ids: state.published ? [state.owner.userId] : [],

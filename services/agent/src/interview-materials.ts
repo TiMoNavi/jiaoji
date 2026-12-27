@@ -18,8 +18,12 @@ type Request = {
   store: Pick<ReturnType<typeof createAgentStore>, "find">;
 };
 
+function interview(store: Request["store"], owner: TurnDelegation) {
+  if (!owner.assistant) return store.find(owner.userId, owner.conversationId, "profile");
+}
+
 export async function isInterview(store: Request["store"], owner: TurnDelegation) {
-  return !owner.assistant && !!(await store.find(owner.userId, owner.conversationId, "profile"));
+  return !!(await interview(store, owner));
 }
 
 function denied(): never {
@@ -32,12 +36,18 @@ const listed = toMcpToolName(materialList.name);
 const read = toMcpToolName(materialRead.name);
 const fetchLink = toMcpToolName(materialFetchLink.name);
 
-function inventory(request: Request, owner: TurnDelegation) {
+function inventory(request: Request, owner: TurnDelegation, eventId: string | null) {
   const source = request.exposed.find((tool) => tool.definition.name === listed);
   const { profiles } = request;
   if (!source || !profiles) return denied();
-  const selection = async () =>
-    (await profiles.interviewSelection({ user_id: owner.userId })).material_ids;
+  const selection = async () => {
+    const { material_ids, event } = await profiles.interviewSelection({
+      user_id: owner.userId,
+      ...(eventId ? { event_id: eventId } : {}),
+    });
+    if (eventId && event?.id !== eventId) denied();
+    return material_ids;
+  };
   return async () => {
     const before = await selection();
     const { items } = materialList.output.parse(await source.run(owner, {}, noUi));
@@ -94,8 +104,14 @@ async function readLink(load: Inventory, owner: TurnDelegation, tool: AgentTool,
   return response;
 }
 
-async function textTool(request: Request, owner: TurnDelegation, tool: AgentTool, input: unknown) {
-  const load = inventory(request, owner);
+async function textTool(
+  request: Request,
+  owner: TurnDelegation,
+  tool: AgentTool,
+  input: unknown,
+  eventId: string | null,
+) {
+  const load = inventory(request, owner, eventId);
   switch (tool.definition.name) {
     case listed:
       return { items: (await load()).selected };
@@ -117,10 +133,15 @@ export async function interviewMaterial(
   ctx: ToolContext,
   current: () => Promise<boolean>,
 ) {
-  const check = async () => {
-    if (!(await isInterview(request.store, owner)) || !(await current())) denied();
+  const read = async () => {
+    const row = await interview(request.store, owner);
+    if (!row || !(await current())) denied();
+    return row.eventId;
   };
-  await check();
+  const eventId = await read();
+  const check = async () => {
+    if ((await read()) !== eventId) denied();
+  };
   const photo = ["material_request_avatar", "material_describe_photo"].includes(
     tool.definition.name,
   );
@@ -131,7 +152,7 @@ export async function interviewMaterial(
           return ctx.emitUi(directive);
         },
       })
-    : await textTool(request, owner, tool, input);
+    : await textTool(request, owner, tool, input, eventId);
   await check();
   return result;
 }

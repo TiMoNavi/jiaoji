@@ -1,5 +1,10 @@
 # @jiaoji/schema 变更记录
 
+## 2026-12-27 在本人选中的活动问答和找人（U02、U11、B28）
+
+- `assistant.resolve` 可传 `event_id`，`assistant.matchEnabled` 可传 `selected_event: true`。按场核对失败时不会换到默认活动。明确选场后，会话、工具委派与历史复验保留本场授权，重新入场、关闭助手、撤回画像或推荐证据失效时不能沿用对应的旧权限。未选场的旧请求继续按原默认规则核验。
+- `GET /api/conversations/:id/access` 对本人画像访谈返回 `module: "profile"`。通用访谈的 `event_id` 为 null，已选活动的访谈会用原入场编号复验。
+
 ## 2026-12-27 选中活动后复核本次入场（U02、U03、U11）
 
 - 内部 `signup.standing` 传 `verify_event: true` 时只核对已发布且本人已入场的活动，提供活动编号、是否结束和本次入场编号。未传时仍按原规则处理主办方的草稿。

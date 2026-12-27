@@ -19,13 +19,17 @@ import { appendEvent, delegationKey, retiredKey, turnLock } from "./replay";
 import { isInterview, interviewMaterial, type ProfileSelection } from "./interview-materials";
 import type { MatchReview } from "./people-check";
 import { preparePeopleTool } from "./people-tools";
+import { checkInterview } from "./session-profile";
 import type { Redis } from "./replay";
 import type { createAgentStore } from "./store";
 
 /** 委派要活得比一轮对话久（turn.ts 的 TURN_TIMEOUT_MS），否则这一轮后半段的工具全会被拒 */
 const DELEGATION_SECONDS = 270;
 /** 本轮代表谁；用助手的对话还带上是哪个助手 */
-export type TurnDelegation = Delegation & { assistant?: AssistantBinding };
+export type TurnDelegation = Delegation & {
+  assistant?: AssistantBinding;
+  interviewAdmission?: string;
+};
 const grantScript = `
 if redis.call('GET',KEYS[1])~=ARGV[1] or redis.call('EXISTS',KEYS[2])==1 then return 0 end
 redis.call('SET',KEYS[3],ARGV[2],'EX',ARGV[3])
@@ -47,7 +51,10 @@ export async function delegateCurrentTurn(redis: Redis, runId: string, value: Tu
 }
 export const revoke = (redis: Redis, runId: string) => redis.del(delegationKey(runId));
 
-const delegationRecord = ToolOwner.extend({ assistant: AssistantBinding.optional() });
+const delegationRecord = ToolOwner.extend({
+  assistant: AssistantBinding.optional(),
+  interviewAdmission: Uuid.optional(),
+});
 
 /** 委派只认这轮对话核准的活动，列表和调用都不能回退到另一场默认活动。 */
 function readDelegation(value: string): TurnDelegation | undefined {
@@ -61,6 +68,7 @@ function readDelegation(value: string): TurnDelegation | undefined {
   if (!record.success) return;
   const { assistant, eventId } = record.data;
   if (!assistant) return eventId === undefined ? record.data : undefined;
+  if (record.data.interviewAdmission || (assistant.selected_event && !assistant.revision)) return;
   if (!assistant.event_id || (eventId !== undefined && eventId !== assistant.event_id)) return;
   return { ...record.data, eventId: assistant.event_id };
 }
@@ -150,12 +158,18 @@ async function activeTools(assistants: AssistantApi | undefined, owner: TurnDele
       user_id: owner.userId,
       preset: "people",
       purpose,
+      ...(binding.selected_event ? { event_id } : {}),
     })
     .catch(() => {
       throw new Error("暂时无法确认助手权限，请稍后重试");
     });
   if (!assistant.enabled || assistant.event_id !== event_id || assistant.ref !== ref) return [];
   if ((assistant.purpose ?? "people") !== (purpose ?? "people")) return [];
+  if (
+    binding.selected_event &&
+    (!assistant.selected_event || assistant.revision !== binding.revision)
+  )
+    return [];
   return assistant.tools;
 }
 
@@ -168,6 +182,11 @@ async function toolList(request: GatewayRequest) {
   if (!value) return [];
   const owner = readDelegation(value);
   if (!owner) return [];
+  try {
+    await verifyInterview(request, owner);
+  } catch {
+    return [];
+  }
   if (request.namespace === "material")
     return (await isInterview(request.store, owner)) ? exposed : [];
   if (!owner.assistant) return exposed;
@@ -218,6 +237,38 @@ async function invokeTool(
   }
 }
 
+async function verifyInterview(request: GatewayRequest, owner: TurnDelegation) {
+  if (!owner.interviewAdmission) return;
+  await checkInterview(
+    {
+      store: request.store,
+      profiles: request.profiles,
+      id: owner.conversationId,
+      userId: owner.userId,
+    },
+    owner.interviewAdmission,
+  );
+}
+
+async function runAuthorized(
+  request: GatewayRequest,
+  tool: AgentTool,
+  owner: TurnDelegation,
+  args: unknown,
+  delegated: string,
+) {
+  const { interviewAdmission, ...actor } = owner;
+  if (!interviewAdmission) return invokeTool(request, tool, actor, args, delegated);
+  try {
+    await verifyInterview(request, owner);
+    const output = await invokeTool(request, tool, actor, args, delegated);
+    await verifyInterview(request, owner);
+    return output;
+  } catch {
+    return blocked("访谈权限已变化，请回到本场活动重新打开画像");
+  }
+}
+
 async function callTool(request: GatewayRequest, name: string, args: unknown) {
   const { exposed, redis, runId, namespace, store } = request;
   const tool = exposed.find((entry) => entry.definition.name === name);
@@ -237,7 +288,7 @@ async function callTool(request: GatewayRequest, name: string, args: unknown) {
     },
     runId,
   );
-  const output = await invokeTool(request, tool, owner, args, delegated);
+  const output = await runAuthorized(request, tool, owner, args, delegated);
   const ok = output?.ok ?? false;
   await store.audit(runId, seq, auditName, ok);
   await appendEvent(

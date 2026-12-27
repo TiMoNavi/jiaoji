@@ -326,16 +326,33 @@ function byKind(items: ActivityView[], contract: ToolDefinition, now: Date): Boa
     available.filter((item): item is Of<Kind> => item.kind === kind);
 }
 
+type SignupChecks = Pick<InternalApi<typeof SIGNUP_INTERNAL>, "matchEvent"> &
+  Partial<Pick<InternalApi<typeof SIGNUP_INTERNAL>, "standing">>;
+
+async function toolEvent(signups: SignupChecks, { userId, eventId }: Delegation) {
+  if (eventId === undefined) return (await signups.matchEvent({ user_id: userId })).event_id;
+  // 旧服务缺少按场核验能力时，不能借用默认活动的名单和日程。
+  const current = await signups.standing?.({
+    user_id: userId,
+    event_id: eventId,
+    verify_event: true,
+  });
+  const proof = current?.standing?.event;
+  if (!proof || proof.id !== eventId || proof.ended !== false || !proof.admission_id) return null;
+  return proof.id;
+}
+
 export function createActivityTools(
   events: Pick<InternalApi<typeof EVENT_INTERNAL>, "hosts">,
-  signups: Pick<InternalApi<typeof SIGNUP_INTERNAL>, "matchEvent">,
+  signups: SignupChecks,
   activity: Pick<ReturnType<typeof createActivityService>, "list">,
   clock: () => Date,
 ): AgentTool[] {
   function tool(contract: ToolDefinition, run: (board: Board, input: unknown) => unknown) {
-    return agentTool(contract, async ({ userId }: Delegation, input) => {
+    return agentTool(contract, async (owner: Delegation, input) => {
+      const { userId } = owner;
       try {
-        const { event_id: eventId } = await signups.matchEvent({ user_id: userId });
+        const eventId = await toolEvent(signups, owner);
         if (!eventId) return { error: "用户现在没有参加活动" };
         const { items } = await activity.list(userId, eventId);
         const board: Board = { userId, eventId, of: byKind(items, contract, clock()) };

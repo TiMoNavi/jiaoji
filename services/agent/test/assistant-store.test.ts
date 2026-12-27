@@ -189,3 +189,41 @@ it("本场累计 300 人可复验，超限绝不舍弃较早交付的人", async
     require_history: true,
   });
 });
+
+it("明确指定的活动保留在会话，工具交付、无参续接和回放不读取默认场", async () => {
+  const { session, eventId, person, expire } = paperSession();
+  const { id, userId, store } = session;
+  const original = session.assistants.resolve;
+  let revision = "本次入场";
+  const fields: (string | undefined)[] = [];
+  session.assistants.resolve = async (input) => {
+    fields.push(input.event_id);
+    const { assistant } = await original(input);
+    return {
+      assistant: {
+        ...assistant,
+        event_id: input.event_id ?? randomUUID(),
+        selected_event: input.event_id ? true : undefined,
+        revision,
+      },
+    };
+  };
+  const first = await submitSession({ ...session, expectedEventId: eventId }, "people");
+  expect(first.assistant?.event_id).toBe(eventId);
+  await store.rememberPeople(id, userId, eventId, [person.id]);
+  await first.recheck!();
+  const follow = await submitSession(session);
+  expect(follow.assistant?.event_id).toBe(eventId);
+  expect((await (await reviewSession(session))?.access())?.event_id).toBe(eventId);
+  const denied = { code: "forbidden" };
+  await expect(
+    submitSession({ ...session, expectedEventId: randomUUID() }, "people"),
+  ).rejects.toMatchObject(denied);
+  expect(new Set(fields)).toEqual(new Set([eventId]));
+  revision = "重新入场";
+  await expect(first.recheck!()).rejects.toMatchObject(denied);
+  await expect(reviewSession(session)).rejects.toMatchObject(denied);
+  revision = "本次入场";
+  expire();
+  await expect(reviewSession(session)).rejects.toMatchObject(denied);
+});

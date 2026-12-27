@@ -5,7 +5,7 @@ import { createTestDb } from "@jiaoji/db/testing";
 import { ASSISTANT_INTERNAL, TOOL_INTERNAL, ToolOwner } from "@jiaoji/schema";
 import { createGateway } from "../src/gateway";
 import type { Redis } from "../src/replay";
-import type { createAgentStore } from "../src/store";
+import { createAgentStore } from "../src/store";
 import { boundWorkshop, memoryRedis } from "./bound-event-fixture";
 
 vi.mock("redis", () => ({ createClient: () => memoryRedis() }));
@@ -83,6 +83,37 @@ it("普通画像访谈只交本人和对话，不附带任何一场活动", asyn
   expect(room.received).toEqual([{ userId: room.user, conversationId: id, turn: 1 }]);
 });
 
+it("带活动的访谈工具从本人会话取场次，重入后不能续聊或复用本轮委派", async () => {
+  const { ask, room } = await boundWorkshop(db);
+  const id = randomUUID();
+  const tool = "profile.get_context";
+  const initial = await ask("profile", tool, {}, id, room.active);
+  expect(initial.body).toContain("已调用");
+  expect(initial.body).not.toContain(room.admission);
+  const original = await createAgentStore(db).find(room.user, id, "profile");
+  expect(original?.eventId).toBe(room.active);
+  expect(room.received).toEqual([{ userId: room.user, conversationId: id, turn: 1 }]);
+  expect((await ask("profile", tool, {}, id, room.other)).status).toBe(403);
+  const resumed = await ask(undefined, tool, {}, id);
+  expect(resumed.body).toContain("已调用");
+  room.admission = randomUUID();
+  expect((await ask(undefined, tool, {}, id)).status).toBe(403);
+  expect(room.modelCalls).toBe(2);
+  expect(room.received).toHaveLength(2);
+});
+
+it("访谈开启后在工具读取前失去原入场资格，工具取不到本人资料", async () => {
+  const { ask, room } = await boundWorkshop(db);
+  room.beforeTool = () => {
+    room.admission = randomUUID();
+  };
+  const { body } = await ask("profile", "profile.get_context", {}, randomUUID(), room.active);
+  expect(room.modelCalls).toBe(1);
+  expect(room.received).toHaveLength(0);
+  expect(body).not.toContain("已调用");
+  expect(body).toContain("run.error");
+});
+
 function invalidDelegations() {
   const owner = { userId: randomUUID(), conversationId: randomUUID(), turn: 1 };
   const assistant = { event_id: randomUUID(), ref: "preset:people", purpose: "activity" };
@@ -93,6 +124,14 @@ function invalidDelegations() {
     [
       "助手场次不是有效编号",
       JSON.stringify({ ...owner, assistant: { ...assistant, event_id: "无效" } }),
+    ],
+    [
+      "选场却无版本",
+      JSON.stringify({ ...owner, assistant: { ...assistant, selected_event: true } }),
+    ],
+    [
+      "助手委派夹带访谈资格",
+      JSON.stringify({ ...owner, assistant, interviewAdmission: randomUUID() }),
     ],
     ["不完整的委派", "{"],
   ] as const;
