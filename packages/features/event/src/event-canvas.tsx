@@ -1,243 +1,203 @@
 "use client";
 
-/**
- * 办活动对话的右栏预览：对话里起草的活动，实时显示海报和还缺什么。
- *
- * 给工作台（任务 14）用，不依赖页面布局：
- * - 电脑：直接放进右栏，`<EventCanvas conversationId=… refreshKey=… />`；
- * - 手机：右栏收起，用 `<EventCanvasSheet …/>`，一个浮动按钮打开整屏弹窗，关掉回到对话。
- * `refreshKey` 在每次收到 `tool.finished`（event.propose）时加一，预览马上重新读取；
- * 没传时每 5 秒读一次。发布只能由主办方在这里点，AI 没有对应工具。
- */
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { missingForPublish } from "@jiaoji/schema";
-import type { OwnedEvent } from "@jiaoji/schema";
-import { api, ApiFailure } from "@jiaoji/api-client";
+import { useEffect, useRef, useState } from "react";
+import { missingForPublish, type OwnedEvent } from "@jiaoji/schema";
+import { ApiFailure, errorText, loginUrl } from "@jiaoji/api-client";
 import { Poster } from "./poster";
 import { PosterBackground, usePosterBackground } from "./poster-background";
+import { answerProposal, previewFor } from "./create-event/conversation";
+import { PendingChanges } from "./create-event/review";
+import "./create-event/canvas.css";
 
-const POLL_MS = 5000;
-const KIND_LABEL: Record<string, string> = {
-  hackathon: "黑客松",
-  academic: "学术会议",
-  casual: "休闲活动",
-  forum: "论坛 / 行业会",
-  custom: "其他",
+type Status = "loading" | "empty" | "error" | "ready" | "denied" | "expired";
+
+export type CanvasTarget = {
+  conversationId: string;
+  status: Status;
+  eventId?: string;
+  pending: boolean;
+  published: boolean;
 };
-
-function backgroundError(_background: ReturnType<typeof usePosterBackground>, error: unknown) {
-  console.error(error);
-}
 
 type CanvasProps = {
   conversationId: string;
-  /** 变化时立即重新读取 */
   refreshKey?: number;
   siteOrigin?: string;
+  onTarget?: (target: CanvasTarget) => void;
 };
 
-function useCanvasState() {
-  const [event, setEvent] = useState<OwnedEvent | null>(null);
-  const background = usePosterBackground();
-  const [savingBackground, setSavingBackground] = useState(false);
-  const [reviewError, setReviewError] = useState("");
-  const [state, setState] = useState<"loading" | "empty" | "error" | "ready">("loading");
-  return {
-    event,
-    background,
-    savingBackground,
-    setSavingBackground,
-    reviewError,
-    setReviewError,
-    state,
-    setState,
-    setEvent,
-  };
+type Snapshot = { status: Status; event?: OwnedEvent; problem?: string; refreshKey?: number };
+
+function failureState(error: unknown): Snapshot {
+  if (error instanceof ApiFailure && error.code === "unauthorized") return { status: "expired" };
+  if (error instanceof ApiFailure && error.code === "forbidden") return { status: "denied" };
+  return { status: "error", problem: errorText(error) };
 }
 
-function useCanvas({ conversationId, refreshKey }: CanvasProps) {
-  const canvas = useCanvasState();
-  const { setEvent, setState } = canvas;
-  const alive = useRef(true);
-
-  const load = useCallback(async () => {
-    try {
-      const next = await api<OwnedEvent>(`/events/by-conversation/${conversationId}`);
-      if (!alive.current) return;
-      setEvent(next);
-      setState("ready");
-    } catch (failure) {
-      if (!alive.current) return;
-      // 还没开始起草时 404，是正常的
-      setState(failure instanceof ApiFailure && failure.code === "not_found" ? "empty" : "error");
-    }
-  }, [conversationId]);
-
+function useCanvasTarget(
+  { conversationId, refreshKey, onTarget }: CanvasProps,
+  snapshot: Snapshot,
+) {
+  const { event } = snapshot;
+  const pending = !!event?.pending;
+  const eventId = event?.id;
+  const published = event?.status === "published";
+  const status = snapshot.refreshKey === refreshKey ? snapshot.status : "loading";
   useEffect(() => {
-    alive.current = true;
+    onTarget?.({ conversationId, status, eventId, pending, published });
+  }, [conversationId, eventId, onTarget, status, pending, published]);
+}
+
+function usePreview(props: CanvasProps, busy: boolean) {
+  const { conversationId, refreshKey } = props;
+  const [snapshot, setSnapshot] = useState<Snapshot>({ status: "loading" });
+  const [attempt, retry] = useState(0);
+  useCanvasTarget(props, snapshot);
+  useEffect(() => {
+    if (busy) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    let timer: number | undefined;
+    async function load() {
+      try {
+        const next = await previewFor(conversationId, signal);
+        if (!signal.aborted)
+          setSnapshot({ status: next ? "ready" : "empty", event: next ?? undefined, refreshKey });
+      } catch (failure) {
+        if (!signal.aborted) setSnapshot({ ...failureState(failure), refreshKey });
+      }
+      if (!signal.aborted && refreshKey === undefined) timer = window.setTimeout(load, 5000);
+    }
     void load();
-    const timer = refreshKey === undefined ? setInterval(load, POLL_MS) : undefined;
     return () => {
-      alive.current = false;
-      if (timer) clearInterval(timer);
+      controller.abort();
+      window.clearTimeout(timer);
     };
-  }, [load, refreshKey]);
-  return { ...canvas, conversationId };
+  }, [attempt, busy, conversationId, refreshKey]);
+  function reload() {
+    setSnapshot({ status: "loading" });
+    retry((n) => n + 1);
+  }
+  return { snapshot, setSnapshot, reload };
+}
+
+function useCanvas(props: CanvasProps) {
+  const [busy, setBusy] = useState(false);
+  const writing = useRef(false);
+  const [problem, setProblem] = useState("");
+  const { snapshot, setSnapshot, reload } = usePreview(props, busy);
+  const background = usePosterBackground();
+  async function save(change: () => Promise<OwnedEvent>) {
+    if (writing.current) return;
+    writing.current = true;
+    setBusy(true);
+    setProblem("");
+    try {
+      setSnapshot({ status: "ready", event: await change(), refreshKey: props.refreshKey });
+    } catch (error) {
+      const failure = failureState(error);
+      if (failure.status === "error") setProblem(errorText(error));
+      else setSnapshot({ ...failure, refreshKey: props.refreshKey });
+    } finally {
+      writing.current = false;
+      setBusy(false);
+    }
+  }
+  return {
+    snapshot,
+    reload,
+    busy,
+    problem,
+    background,
+    save,
+    conversationId: props.conversationId,
+  };
 }
 
 type CanvasState = ReturnType<typeof useCanvas>;
 type ReadyCanvas = CanvasState & { event: OwnedEvent };
 
-async function publishEvent({
-  event,
-  background,
-  setSavingBackground,
-  setEvent,
-  setState,
-}: ReadyCanvas) {
-  try {
-    setSavingBackground(true);
-    await background.save(event);
-    const published = await api<OwnedEvent>(`/events/${event.id}/publish`, "POST");
-    setEvent(published);
-  } catch {
-    setState("error");
-  } finally {
-    setSavingBackground(false);
+function EmptyCanvas({ snapshot, reload }: CanvasState) {
+  switch (snapshot.status) {
+    case "loading":
+      return <p role="status">正在读取活动预览…</p>;
+    case "empty":
+      return (
+        <>
+          <strong>还没有活动草稿</strong>
+          <p>聊一聊想办的活动，起草后可以在这里核对海报。也可以直接填表，选好模板再设置现场。</p>
+          <Link href="/organizer/new/form" className="ev-ghost">
+            选模板填表
+          </Link>
+        </>
+      );
+    case "expired":
+      return (
+        <Link href={loginUrl("/organizer/new")} className="ev-ghost">
+          重新登录查看草稿
+        </Link>
+      );
+    case "denied":
+      return <p role="alert">没有管理权限。请让这场活动的创建者重新确认你的身份。</p>;
+    default:
+      return (
+        <>
+          <p role="alert">无法读取活动预览。{snapshot.problem}</p>
+          <button type="button" className="ev-ghost" onClick={reload}>
+            重试预览
+          </button>
+        </>
+      );
   }
-}
-
-async function reviewChanges(canvas: ReadyCanvas, apply: boolean) {
-  const { event, conversationId, setReviewError, setSavingBackground, setEvent } = canvas;
-  setReviewError("");
-  setSavingBackground(true);
-  try {
-    const next = await api<OwnedEvent>(
-      `/events/${event.id}/conversation/${conversationId}/review`,
-      "POST",
-      { id: event.pending!.id, apply },
-    );
-    setEvent(next);
-  } catch (failure) {
-    setReviewError(
-      failure instanceof Error ? failure.message : apply ? "确认修改失败" : "放弃修改失败",
-    );
-  } finally {
-    setSavingBackground(false);
-  }
-}
-
-function ReviewNotice({ event }: { event: OwnedEvent }) {
-  if (!event.pending) return null;
-  return (
-    <>
-      <strong>
-        {event.status === "published"
-          ? "AI 修改预览 · 尚未更新到已发布活动"
-          : "请确认 AI 建议的活动类型"}
-      </strong>
-      <p>
-        {event.status === "published"
-          ? "检查活动内容。确认后，活动主页会同步更新。"
-          : `AI 建议的活动类型是“${KIND_LABEL[event.pending.edit.kind ?? ""] ?? "其他"}”。确认后会写入草稿，仍需你检查并点击“发布活动”才会公开。`}
-      </p>
-    </>
-  );
-}
-
-function PendingChanges({ canvas }: { canvas: ReadyCanvas }) {
-  const { event, savingBackground, reviewError } = canvas;
-  if (!event.pending) return null;
-  return (
-    <div className="ec-review" role="status">
-      <ReviewNotice event={event} />
-      <div>
-        <button
-          type="button"
-          className="ev-ghost"
-          disabled={savingBackground}
-          onClick={() => reviewChanges(canvas, false)}
-        >
-          {event.status === "published" ? "放弃这批修改" : "保留当前类型"}
-        </button>
-        <button
-          type="button"
-          className="ev-primary"
-          disabled={savingBackground}
-          onClick={() => reviewChanges(canvas, true)}
-        >
-          {event.status === "published" ? "确认更新活动" : "确认活动类型"}
-        </button>
-      </div>
-      {reviewError && (
-        <p role="alert" className="ev-error">
-          {reviewError}
-        </p>
-      )}
-    </div>
-  );
 }
 
 function DraftManagement({ event }: { event: OwnedEvent }) {
+  const missing = missingForPublish(event.info);
+  const home = `/organizer/${event.id}`;
   return (
     <div className="ec-bar">
-      <p>{event.is_owner ? "发布前请检查名单和核验方式。" : "请由创建者本人确认发布。"}</p>
-      <Link className="ev-primary" href={`/organizer/${event.id}`}>
+      <strong>草稿已保存，尚未公开</strong>
+      {missing.length > 0 && <p>发布前还缺{missing.join("、")}。</p>}
+      {event.join_policy === "roster" && <p>请先导入名单并设置核验方式。</p>}
+      <p>在管理页开启需要的板块，准备好日程和报名题。创建者本人发布后可拿到海报二维码。</p>
+      <Link className="ev-primary" href={home}>
         管理草稿
+      </Link>
+      <Link className="ap-link" href={home + "#event-edit"}>
+        手动修改
       </Link>
     </div>
   );
 }
 
-function PublicationBar({ canvas }: { canvas: ReadyCanvas }) {
-  const { event, background, savingBackground } = canvas;
-  const missing = missingForPublish(event.info);
-  if (event.pending) return <PendingChanges canvas={canvas} />;
-  if (event.status === "draft" && (!event.is_owner || event.join_policy === "roster")) {
-    return <DraftManagement event={event} />;
+function NextStep({ canvas }: { canvas: ReadyCanvas }) {
+  const { event, background, busy, save, conversationId } = canvas;
+  if (event.pending) {
+    return (
+      <PendingChanges
+        event={event}
+        busy={busy}
+        answer={(id, apply) => save(() => answerProposal(event.id, conversationId, id, apply))}
+      />
+    );
   }
-  return event.status === "published" ? (
+  if (background.dirty || background.processing) return <p>请先保存或取消背景修改。</p>;
+  if (event.status === "draft") return <DraftManagement event={event} />;
+  return (
     <div className="ec-bar">
-      <p>已发布，邀请码 {event.code}</p>
+      <strong>已发布 · 邀请码 {event.code}</strong>
       <Link className="ev-primary" href={`/organizer/${event.id}`}>
         管理和分享
       </Link>
-    </div>
-  ) : (
-    <div className="ec-bar">
-      {missing.length > 0 ? (
-        <p>
-          发布前还缺：<b>{missing.join("、")}</b>
-        </p>
-      ) : (
-        <p>必填项都齐了，看过没问题就发布。</p>
-      )}
-      <button
-        type="button"
-        className="ev-primary"
-        disabled={missing.length > 0 || background.processing || savingBackground}
-        onClick={() => publishEvent(canvas)}
-      >
-        发布活动
-      </button>
+      <p>AI 建议的修改需要你逐次确认。</p>
     </div>
   );
 }
 
 function CanvasPoster({ canvas, siteOrigin }: { canvas: ReadyCanvas; siteOrigin?: string }) {
-  const { event, background, savingBackground, setSavingBackground, setEvent } = canvas;
-  const url = event.code && siteOrigin ? `${siteOrigin}/e/${event.code}` : null;
-  async function saveBackground() {
-    setSavingBackground(true);
-    try {
-      setEvent(await background.save(event));
-    } catch (e) {
-      backgroundError(background, e);
-    } finally {
-      setSavingBackground(false);
-    }
-  }
+  const { event, background, save, busy } = canvas;
+  const origin = siteOrigin ?? window.location.origin;
   return (
     <>
       <div className="ec-poster">
@@ -245,56 +205,51 @@ function CanvasPoster({ canvas, siteOrigin }: { canvas: ReadyCanvas; siteOrigin?
           id="canvas"
           info={event.info}
           code={event.code}
-          url={url}
+          url={event.code ? `${origin}/e/${event.code}` : null}
           eventId={event.id}
           posterId={event.settings.poster_id}
           preview={background.preview}
         />
       </div>
-
-      <PosterBackground
-        background={background}
-        hasImage={!!event.settings.poster_id}
-        disabled={savingBackground}
-        onSave={event.status === "published" ? saveBackground : undefined}
-      />
+      {!event.pending && (
+        <PosterBackground
+          background={background}
+          hasImage={!!event.settings.poster_id}
+          disabled={busy}
+          onSave={() => save(() => background.save(event))}
+        />
+      )}
     </>
   );
 }
 
-export function EventCanvas(props: CanvasProps) {
+function ConversationCanvas(props: CanvasProps) {
   const canvas = useCanvas(props);
-  const { event, state } = canvas;
-  if (state === "empty" || (state === "loading" && !event)) {
-    return (
-      <aside className="ec" aria-label="活动预览">
-        <p className="ec-empty">
-          {state === "loading" ? "正在读取…" : "聊着聊着，这里会长出活动海报"}
-        </p>
-      </aside>
-    );
-  }
+  const { event } = canvas.snapshot;
   if (!event) {
     return (
-      <aside className="ec" aria-label="活动预览">
-        <p className="ec-empty" role="alert">
-          预览读取失败，稍后会自动重试
-        </p>
+      <aside className="ec host-canvas host-canvas-empty" aria-label="活动预览">
+        <EmptyCanvas {...canvas} />
       </aside>
     );
   }
   const ready = { ...canvas, event };
   return (
-    <aside className="ec" aria-label="活动预览">
+    <aside className="ec host-canvas" aria-label="活动预览" aria-busy={canvas.busy}>
       <CanvasPoster canvas={ready} siteOrigin={props.siteOrigin} />
-      <PublicationBar canvas={ready} />
-      <p className="ec-note">
-        {event.status === "published"
-          ? "AI 对话中的修改先由你核对，确认后才会更新到活动主页。"
-          : "海报二维码和邀请码在发布后生成。页面文字以你在对话里确认的为准。"}
-      </p>
+      <NextStep canvas={ready} />
+      {canvas.problem && !canvas.background.error && (
+        <p role="alert" className="ev-error">
+          {canvas.problem}
+        </p>
+      )}
     </aside>
   );
+}
+
+/** 切换对话时一起丢弃旧预览、未上传的背景图和待确认建议。 */
+export function EventCanvas(props: CanvasProps) {
+  return <ConversationCanvas key={props.conversationId} {...props} />;
 }
 
 /** 手机：浮动按钮 + 整屏弹窗 */

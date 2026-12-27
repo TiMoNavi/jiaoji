@@ -7,10 +7,7 @@ const choice = (scope, name) => scope.getByRole("combobox", { name, exact: true 
 const failed = (scope) => scope.getByRole("alert").filter({ hasText: "示例保存失败" }).waitFor();
 const writes = (fixture, req) => fixture.sent.filter((entry) => entry.req === req);
 
-async function creation({ page, sample: fixture }) {
-  fixture.overview = overview(true, [], []);
-  await page.goto(origin + "/organizer/new/form");
-  const form = page.locator(".ap-form");
+async function academyTemplate(form) {
   const policy = choice(form, "报名方式");
   await policy.waitFor();
   assert.deepEqual(await policy.locator("option").allTextContents(), [
@@ -18,6 +15,16 @@ async function creation({ page, sample: fixture }) {
     "需要我审批",
     "仅限名单上的人",
   ]);
+  await form.getByRole("radio", { name: "学院", exact: true }).check();
+  assert.equal(await policy.inputValue(), "roster");
+  return policy;
+}
+
+async function creation({ page, sample: fixture }) {
+  fixture.overview = overview(true, [], []);
+  await page.goto(origin + "/organizer/new/form");
+  const form = page.locator(".ap-form");
+  const policy = await academyTemplate(form);
   await page.getByPlaceholder("例如：智能硬件黑客松").fill("河岸创作夜");
   await page.getByPlaceholder("这场活动做什么", { exact: false }).fill("和朋友一起画河道图");
   const times = form.locator('input[type="datetime-local"]');
@@ -25,7 +32,7 @@ async function creation({ page, sample: fixture }) {
   await times.last().fill("2031-01-18T18:00");
   await page.getByPlaceholder("例如：杭州 未来科技城").fill("青苇工坊");
   await policy.selectOption("roster");
-  assert(await button(form, "发布活动").isDisabled());
+  assert.equal(await button(form, "发布活动").count(), 0);
   await form.getByText("预览入场", { exact: true }).click();
   assert.match(await form.innerText(), /超额/);
   assert.match(await form.innerText(), /已移出/);
@@ -36,7 +43,11 @@ async function creation({ page, sample: fixture }) {
   fixture.fail.clear();
   await button(form, "保存草稿").click();
   await page.waitForURL(origin + pagePath);
-  const { join_policy, location, description } = writes(fixture, "POST /events").at(-1).body;
+  const attempts = writes(fixture, "POST /events");
+  const { join_policy, location, description, template_id, kind, request_id } =
+    attempts.at(-1).body;
+  assert.deepEqual([template_id, kind], ["academy", "custom"]);
+  assert(request_id && request_id === attempts[0].body.request_id);
   assert.deepEqual(
     [join_policy, location, description],
     ["roster", "青苇工坊", "和朋友一起画河道图"],
