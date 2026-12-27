@@ -1,6 +1,8 @@
 import type { ComponentType } from "react";
 import { api } from "@jiaoji/api-client";
 import { Uuid } from "@jiaoji/schema";
+export { OpeningMessage, openingTopics } from "./opening-message";
+
 export type RequestItem = {
   id: string;
   requesterId?: string;
