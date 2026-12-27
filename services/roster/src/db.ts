@@ -143,7 +143,7 @@ export const registrationAnswers = rosterSchema.table(
     userId: uuid("user_id").notNull(),
     version: integer("version").notNull(),
     answers: jsonb("answers").$type<RegistrationAnswer[]>().notNull(),
-    // 草稿没有提交号。提交后只读，跨版本也不能复用同一提交号。
+    // 每版一张有效答卷。草稿没有提交号，补正须核对原提交号，新提交号不能跨版本复用。
     submissionId: uuid("submission_id"),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },

@@ -11,6 +11,15 @@
 - 产品方上一轮答复原话（2026-12-26，经对话转达并在 Codex 提问中明确）：“停点 1 通过”。“不要任何年龄逻辑”。“AI测试用deepseek”。付费总上限为“总计最多 20 元人民币”。
 - 当前范围见 [KICKOFF](../KICKOFF.md) 第 7 节、[开发步骤](product/plan.md)和 [D96](design/10-decisions.md)。阶段 2 的付费检查已结束，估计最多 0.398662 元。新一轮仅用虚构资料，超出上述范围须另问。
 
+## 2026-12-27 · 两轮走查中的补正与复验 · `codex/p3-review-changes`
+
+- `codex/p3-allow-reapply`、`codex/p3-form-correction` 让主办方只解除移出限制，也让未入场的本人持原邀请补正。报名 16、活动前端 8、跨服务 2 项通过。补正前端另 9 项通过，名单服务 6 文件 66 项通过，最后加过期保护后单文件再跑 10 项通过。Chrome 两宽 `allow-reapply` 各 3 张、`form-correction` 各 5 张，已实际点“提交补正并重新申请”，核对只有一次答卷写入和一次申请。
+- `codex/p3-session-files`、`codex/p3-session-docs` 按讲者授权开放资料。最初 12 项失败，改后 16 项通过，关联 7 组 76 项、前端 38 项、离线脚本 5 项通过。`codex/p3-hall-counts` 补同名核对号和全场去重汇总，3 包定向测试共 105 项通过。两宽 `handouts-pages` 各 10 张、`halls-pages` 各 4 张，核对模拟附件 2 次下载及每宽 3 份 CSV。两厅合计 3 人次、2 人。真实存储未测。
+- `codex/p3-phase-feedback` 梳理会后见面反馈、兼任管理的参加者和原帖点赞，457 项通过。`codex/p3-notice-destination` 把日程变动、入队通知带回对应环节，121 项通过。`codex/p3-round-two` 补相册打开原帖后取消和重新点赞，`plaza` 两宽 20 张。`codex/p3-ui-regressions` 更新原主办台、个人页与报名回跳断言，`node --import tsx apps/app/test/pages/schemas.mjs` 14 项通过。20 页两宽首次通过 38 个状态，管理页补测 2 个通过。登录域切换和报名检查补测分别 2 和 26 项通过。
+- `codex/p3-find-gate`、`codex/p3-live-cards` 分清关闭找人和未发布，屏内复查原卡、访问授权和联系渠道。前者定向 78 项与 7 项通过，后者 145 项通过。`codex/p3-chat-states` 修正手机上“去做画像”拆行，`ask-pages` 每宽 16 个状态通过，按钮高至少 44 像素。`discover` 共 66 张。`codex/p3-round-three` 修正本机转发误用登录身份和绕过本机的反馈请求。`inbox` 两宽 16 张，实际等到自动复核后原渠道收起。`visibility` 两宽 10 张，确认分享前以匿名身份重新读公开版。
+- `codex/p3-headline` 加可选的一句话介绍。先有 6 项失败，改后 5 文件 42 项通过。`checklist-all` 每宽 23 个原有手填、预览和重发状态通过。`codex/p3-member-portraits` 名单用默认圆头像，简卡仅显示获准照片，活动包 56 项通过。`codex/p3-site-sections` 官网说明演示范围，去掉预写的助手消息，5 文件 13 项通过。`codex/p3-site-focus` 补系统减少动效时聚焦正文，`codex/p3-guest-status` 修未发画像的名单行嵌套按钮。还要重跑这两项浏览器检查。
+- 以上后端与组件定向检查用 `pnpm --filter <包> test --maxWorkers=1` 和 `typecheck`。页面用 `node --import tsx apps/app/test/pages/phase3/<脚本>.mjs <仓库外目录> both`，本机 Next、虚构数据和模拟接口。下一步核对新增简介与真实服务、官网动效、名单入口及正式构建。规则见 [D101–D105](design/10-decisions.md#d101-移出后可以只解除限制重新申请前可补正2026-12-27阶段-3)。
+
 ## 2026-12-27 · 页面试走和十二段录屏 · `codex/p3-filming-log`
 
 - `codex/p3-management-wrap` 修复窄屏邀请码、操作和报名时间，`codex/p3-home-proof` 整理官网用例、减少重复头像。`pnpm --filter @jiaoji/site typecheck` 和 4 组 11 项测试通过。主办台 `management` 两宽各 27 张。`codex/p3-onsite-clock` 修复旧签到样例日期，`home-actions` 两宽各 4 组通过。`codex/p3-inbox-loading` 补收件箱接管申请链接时的加载提示，网页类型检查通过。
