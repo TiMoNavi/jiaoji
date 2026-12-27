@@ -1,0 +1,78 @@
+.jj-opening {
+  display: grid;
+  gap: 12px;
+  color: #17142e;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.jj-opening h2 {
+  margin: 0;
+  font-size: 21px;
+  font-weight: 750;
+}
+.jj-opening p {
+  font-size: 14px;
+  color: #565071;
+  margin: 0;
+}
+.jj-opening .jj-opening-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.jj-opening-options button {
+  padding: 9px 14px;
+  min-height: 44px;
+  text-align: start;
+  line-height: 1.4;
+  font-size: 14px;
+  font-weight: 550;
+  border-radius: 20px;
+  border: 1px solid #dcd7ee;
+  background: #fff;
+  color: #373151;
+  overflow-wrap: anywhere;
+}
+.jj-opening-options [aria-pressed="true"] {
+  color: #492cc7;
+  background: #eee9ff;
+  border-color: #765ae2;
+}
+.jj-opening textarea {
+  font: inherit;
+  font-size: 16px;
+  border-radius: 16px;
+  border: 1px solid #dcd7ee;
+  box-sizing: border-box;
+  padding: 12px 14px;
+  width: 100%;
+  color: #17142e;
+  background: #fff;
+  resize: vertical;
+}
+.jj-opening p[role="alert"] {
+  color: #9a1937;
+}
+.jj-opening .jj-opening-back,
+.jj-opening .jj-opening-send {
+  min-height: 46px;
+  text-align: center;
+  font-size: 15px;
+  font-weight: 650;
+  border-radius: 24px;
+}
+.jj-opening .jj-opening-back {
+  color: #555071;
+  background: transparent;
+}
+.jj-opening .jj-opening-send {
+  background: #5b3df5;
+  color: white;
+}
+.jj-opening button:disabled {
+  opacity: 0.55;
+}
+.jj-opening :focus-visible {
+  outline: 3px solid #5b3df5;
+  outline-offset: 2px;
+}
