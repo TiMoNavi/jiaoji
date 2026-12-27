@@ -50,6 +50,13 @@
       "when": 1798320141477,
       "tag": "0006_roster_class_name",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798337961133,
+      "tag": "0007_roster_totals",
+      "breakpoints": true
     }
   ]
 }

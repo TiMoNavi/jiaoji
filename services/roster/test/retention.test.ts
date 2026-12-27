@@ -338,7 +338,8 @@ it("活动时间暂时不可查时，不清理、不泄露旧内容，恢复后�
   expect(await api.summary({ event_id: event.id })).toEqual({ total: 2, claimed: 1 });
   brief.mockRestore();
   expect(await api.cleanup(cleanup)).toEqual({ cleaned: true });
-  expect(await api.summary({ event_id: event.id })).toEqual({ total: 0, claimed: 0 });
+  expect(await db.select().from(entries).where(eq(entries.eventId, event.id))).toHaveLength(0);
+  expect(await api.summary({ event_id: event.id })).toEqual({ total: 2, claimed: 1 });
 });
 
 it("题目停用后仍能核对曾经提交的事实，不再给其他人标未提交", async () => {

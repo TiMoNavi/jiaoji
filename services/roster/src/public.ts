@@ -6,12 +6,18 @@ import {
   accessLog,
   claimReservations,
   entries,
+  rosterTotals,
   studentApplications,
   registrationAnswers,
   registrationForms,
   registrationClearances,
 } from "./db";
-import { cleanup, eraseEventDetails, type RosterAuthority } from "./service/retention";
+import {
+  cleanup,
+  eraseEventDetails,
+  rosterSummary,
+  type RosterAuthority,
+} from "./service/retention";
 import { reconciliation } from "./service/reconciliation";
 import { copyToDraft } from "./forms/copy";
 import { registrationComplete } from "./forms/storage";
@@ -32,13 +38,7 @@ export function createRosterApi(
     copyRegistrationForm: (input) => copyToDraft(db, authority, input),
     reconciliation: (input) => reconciliation(db, authority, input),
     cleanup: (input) => cleanup(db, authority, input),
-    async summary({ event_id }) {
-      const rows = await db
-        .select({ status: entries.status })
-        .from(entries)
-        .where(eq(entries.eventId, event_id));
-      return { total: rows.length, claimed: rows.filter((row) => row.status === "claimed").length };
-    },
+    summary: ({ event_id }) => rosterSummary(db, event_id),
   };
 }
 
@@ -53,5 +53,6 @@ export async function eraseRosterUser(db: Pick<Db, "delete">, userId: string) {
 
 export async function removeEventRoster(db: Pick<Db, "delete">, eventId: string) {
   await eraseEventDetails(db, eventId);
+  await db.delete(rosterTotals).where(eq(rosterTotals.eventId, eventId));
   await db.delete(registrationForms).where(eq(registrationForms.eventId, eventId));
 }
