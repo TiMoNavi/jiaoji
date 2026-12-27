@@ -1,6 +1,9 @@
 import type { CreateActivity, ScheduleItem } from "@jiaoji/schema";
 import { useState } from "react";
 import { newId } from "../activity-api";
+import { useEntryFiles } from "../activity-files";
+import { scheduleWithFiles, withdrawsHandouts } from "../handouts";
+import { Handouts, withdrawalWarning } from "./handouts";
 import type { Checkin, Run, Schedule } from "../activity-types";
 import { fieldValue, isoValue, stamp, type EventClock } from "./clock";
 import { checkinPlan, sessionPatch } from "./model";
@@ -98,17 +101,25 @@ function SessionRow(props: RowProps) {
       <span>{[item.track, item.location, item.speaker].filter(Boolean).join(" · ")}</span>
       {item.description && <p>{item.description}</p>}
       <SessionActions {...props} />
+      <Handouts {...props} />
     </li>
   );
 }
 
-type RowProps = Props & { item: ScheduleItem; edit: () => void };
+type RowProps = Props & {
+  item: ScheduleItem;
+  edit: () => void;
+  files: ReturnType<typeof useEntryFiles>;
+};
 function SessionActions(props: RowProps) {
   const { activity, gates, item, run, eventId, busy, edit } = props;
   const plan = checkinPlan(gates, activity, item);
   const linked = plan.kind === "existing";
   const remove = () => {
-    if (!window.confirm(`删除“${item.title}”？这个环节会从日程中移除。`)) return;
+    const warning = withdrawsHandouts(activity, item)
+      ? "同时撤回讲者资料授权。" + withdrawalWarning
+      : "这个环节会从日程中移除。";
+    if (!window.confirm(`删除“${item.title}”？${warning}`)) return;
     const items = activity.config.items.filter((other) => other.id !== item.id);
     void run(() => patchActivity(eventId, activity, { config: { items } }));
   };
@@ -162,29 +173,27 @@ async function manageGate(
 
 type FormProps = Props & { source?: ScheduleItem; close: () => void };
 
-function SessionForm({ activity, eventId, busy, clock, source, close, run }: FormProps) {
+function SessionForm(props: FormProps) {
+  const { activity, busy, clock, source, close } = props;
   const [draft, setDraft] = useState(() => draftFor(clock, source));
   const current = activity.config.items.find((item) => item.id === source?.id);
   const stale = source && JSON.stringify(source) !== JSON.stringify(current);
-  async function submit() {
-    const saved = await run(async () => {
-      const next = toScheduleItem(draft, clock.zone, source);
-      const items = activity.config.items.filter((item) => item.id !== next.id);
-      await patchActivity(eventId, activity, { config: { items: [...items, next] } });
-    });
-    if (saved) close();
-  }
+  const withdraw = withdrawsHandouts(activity, source, draft);
+
   return (
     <form
       className="ec-stack"
       onSubmit={(e) => {
         e.preventDefault();
-        void submit();
+        if (!busy && !stale) void saveSession(props, draft, withdraw);
       }}
     >
       <p className="act-hint">活动时区 · {clock.zone}。分会场可以同时开始。</p>
       <SessionFields draft={draft} setDraft={setDraft} />
       {stale && <p role="alert">其他人已修改或删除此环节。请取消并重新打开。</p>}
+      {withdraw && (
+        <p className="ec-note">更改环节名称或主讲人会撤回资料授权。{withdrawalWarning}</p>
+      )}
       <div className="act-add">
         <button
           className="ev-primary"
@@ -199,6 +208,20 @@ function SessionForm({ activity, eventId, busy, clock, source, close, run }: For
       </div>
     </form>
   );
+}
+
+async function saveSession(
+  { activity, eventId, clock, source, close, run }: FormProps,
+  draft: Draft,
+  withdraw: boolean,
+) {
+  if (withdraw && !window.confirm("保存后会撤回该环节的讲者资料授权。" + withdrawalWarning)) return;
+  const saved = await run(async () => {
+    const next = toScheduleItem(draft, clock.zone, source);
+    const items = activity.config.items.filter((item) => item.id !== next.id);
+    await patchActivity(eventId, activity, { config: { items: [...items, next] } });
+  });
+  if (saved) close();
 }
 
 function SessionFields({ draft, setDraft }: { draft: Draft; setDraft: (draft: Draft) => void }) {
@@ -243,6 +266,11 @@ type TimelineProps = Props & { tracks: string[]; edit: (item: ScheduleItem) => v
 function Timeline(props: TimelineProps) {
   const { activity, clock, tracks, edit } = props;
   const [track, setTrack] = useState("");
+  const files = useEntryFiles(
+    props.eventId,
+    scheduleWithFiles(activity, clock.draft),
+    activity.data,
+  );
   const items = [...activity.config.items].sort(
     (a, b) => Date.parse(a.starts_at) - Date.parse(b.starts_at),
   );
@@ -252,6 +280,7 @@ function Timeline(props: TimelineProps) {
     <>
       <p className="act-hint">
         按 {clock.zone} 排列。日程开启时，改期、换厅会通知已收藏该环节的成员。
+        {clock.draft && "发布活动后可添加已获授权的讲者资料。"}
       </p>
       {tracks.length > 0 && (
         <label>
@@ -266,7 +295,7 @@ function Timeline(props: TimelineProps) {
       )}
       <ol className="ec-sessions">
         {visible.map((item) => (
-          <SessionRow {...props} key={item.id} item={item} edit={() => edit(item)} />
+          <SessionRow {...props} key={item.id} item={item} files={files} edit={() => edit(item)} />
         ))}
       </ol>
     </>
