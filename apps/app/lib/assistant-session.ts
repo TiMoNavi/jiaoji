@@ -1,8 +1,14 @@
 "use client";
 
 import { api, ApiFailure, replayConversation, sendTurn } from "@jiaoji/api-client";
-import { Uuid, type MyEvents, type MyHome, type EventSummary } from "@jiaoji/schema";
-import { eventPhase, findableEvent } from "@jiaoji/web-kit/lib/session";
+import {
+  Uuid,
+  type MyEvents,
+  type MyHome,
+  type EventSummary,
+  type MemberHome,
+} from "@jiaoji/schema";
+import { activeEvents, eventPhase, findableEvent } from "@jiaoji/web-kit/lib/session";
 import { listThreads } from "@jiaoji/web-kit/lib/threads";
 import { readReply } from "./assistant-reply";
 import type { Entry } from "./agent";
@@ -13,7 +19,7 @@ export type Transcript = { conversationId: string; entries: Entry[]; round: numb
 export type EntryCheck =
   | { state: "locked"; scope: AssistantScope }
   | { state: "missing" }
-  | { state: "ready"; scope: AssistantScope; event: EventSummary };
+  | { state: "ready"; scope: AssistantScope; event: EventSummary; home?: MemberHome };
 
 const pointer = (scope: AssistantScope) =>
   `jiaoji-assistant:${scope.userId}:${scope.eventId}:${scope.purpose}`;
@@ -52,7 +58,10 @@ export async function inspectAssistant(
   if (!home?.id) throw new ApiFailure("unauthorized", "请先登录");
   listThreads(home.id);
   const activities = await api<MyEvents>("/events", "GET", undefined, signal);
-  const event = findableEvent(activities);
+  const event =
+    expected === undefined
+      ? findableEvent(activities)
+      : activeEvents(activities).find((row) => row.id === expected);
   if (!event?.id || (expected !== undefined && expected !== event.id)) return { state: "missing" };
   const scope = { userId: home.id, eventId: event.id, purpose };
   if (
@@ -113,7 +122,7 @@ export async function ask(
   signal: AbortSignal,
 ) {
   const timed = AbortSignal.any([signal, AbortSignal.timeout(15_000)]);
-  const now = await inspectAssistant(scope.purpose, timed);
+  const now = await inspectAssistant(scope.purpose, timed, scope.eventId);
   if (
     now.state !== "ready" ||
     pointer(now.scope) !== pointer(scope) ||
