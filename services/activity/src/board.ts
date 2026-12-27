@@ -20,6 +20,7 @@ interface Entry {
   team_id: string | null;
   team_name: string | null;
   members: string[];
+  formerAuthors?: string[];
   updated_at: string;
 }
 
@@ -59,6 +60,18 @@ export function shown(state: BoardState, present: ReadonlyMap<string, unknown>) 
 /** 项目保留交件时的成员快照。之后只有当前队员能继续编辑团队作品 */
 const owns = (entry: Entry, userId: string, teamId: string | undefined) =>
   entry.team_id ? entry.team_id === teamId : entry.owner === userId;
+
+/** 署名只展示本次交件。已经署过名的人即使后来离队，仍不可给这件作品投票和打分。 */
+function formerAuthors(previous: Entry | undefined, members: string[]) {
+  if (!previous) return undefined;
+  const contributors = new Set([
+    previous.owner,
+    ...previous.members,
+    ...(previous.formerAuthors ?? []),
+  ]);
+  for (const current of members) contributors.delete(current);
+  return contributors.size ? [...contributors] : undefined;
+}
 
 type Context = ModuleContext<BoardConfig, BoardState>;
 
@@ -114,13 +127,15 @@ export const board: ActivityModule<BoardConfig, BoardState> = {
         const existing = Object.entries(state.entries).find(([, entry]) =>
           owns(entry, actor.userId, team?.id),
         );
+        const members = team?.members ?? [actor.userId];
         const entry: Entry = {
           ...input,
           gaps: input.gaps ? [...new Set(input.gaps)] : (existing?.[1].gaps ?? []),
           owner: actor.userId,
           team_id: team?.id ?? null,
           team_name: team?.name ?? null,
-          members: team?.members ?? [actor.userId],
+          members,
+          formerAuthors: formerAuthors(existing?.[1], members),
           updated_at: now.toISOString(),
         };
         return { entries: { ...state.entries, [existing?.[0] ?? randomUUID()]: entry } };
@@ -217,6 +232,7 @@ export const board: ActivityModule<BoardConfig, BoardState> = {
         ...entry,
         members,
         owner: entry.owner === userId ? members[0]! : entry.owner,
+        formerAuthors: entry.formerAuthors?.filter((id) => id !== userId),
       };
     }
     return { entries };
