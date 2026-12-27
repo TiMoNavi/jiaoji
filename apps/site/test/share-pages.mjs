@@ -1,10 +1,13 @@
-// 只对本机独立公开站测试。API_ORIGIN 指向本脚本的虚构服务，不连接开发数据。
+// 使用本机统一入口。应用提供现有默认头像，公开站提供正文，虚构接口只监听回环地址。
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { handle, icon, mask, media, sample, startMock } from "./share-fixtures.mjs";
 
-const origin = "http://127.0.0.1:" + Number(process.env.PAGE_TEST_PORT);
-const port = Number(process.env.PAGE_TEST_API_PORT);
+const port = Number(process.env.PAGE_TEST_API_PORT ?? 14771);
+const appPort = Number(process.env.PAGE_TEST_PORT ?? 14772);
+for (const value of [port, appPort]) assert(Number.isInteger(value) && value > 0 && value <= 65535);
+assert.notEqual(port, appPort);
+const origin = "http://127.0.0.1:" + appPort;
 const url = origin + "/p/" + handle;
 
 async function firstResponse(state) {
