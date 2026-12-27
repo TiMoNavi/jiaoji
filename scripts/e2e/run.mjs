@@ -50,6 +50,10 @@ async function main(sqlOf) {
       await import("../../apps/app/test/pages/invitation-live.mjs");
       if (process.exitCode) throw new Error("浏览器邀请流程未通过");
     }
+    if (process.env.E2E_STOP3 === "1") {
+      const { runRevision } = await import("../../apps/app/test/pages/phase3/revision/run.mjs");
+      await runRevision();
+    }
     // 保持运行时要留着联系方式服务给人看，不做停机检查
     if (process.env.E2E_KEEP !== "1") await outage(workers.current("contact"), people);
     console.info("联调通过");
