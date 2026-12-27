@@ -9,7 +9,7 @@ import {
   verifyAccess,
   type AssistantScope,
 } from "../lib/assistant-session";
-import { beginProfile, returnAfterPublish } from "../lib/assistant-return";
+import { beginProfile, rememberProfileReturn, returnAfterPublish } from "../lib/assistant-return";
 import { sendTurn } from "@jiaoji/api-client";
 
 vi.mock("@jiaoji/feature-discovery/directive-view", () => ({ isPeopleDirective: () => true }));
@@ -285,4 +285,72 @@ it("原场指定链接不改用新场，也不能打开找人", async () => {
     .mockResolvedValueOnce(Response.json(visible))
     .mockResolvedValueOnce(Response.json(events));
   expect((await inspectAssistant("people", signal, randomUUID())).state).toBe("missing");
+});
+
+function fromFind(suffix: string, options: Record<string, unknown> = {}) {
+  vi.stubGlobal("window", {
+    dispatchEvent: vi.fn(),
+    location: {
+      pathname: "/chat",
+      search: `?from=find&event=${scope.eventId}&via=${suffix}&needs=本人需要原文`,
+    },
+  });
+  rememberProfileReturn(scope.userId, scope.eventId);
+  expect([...memory.values()].join("")).not.toContain("本人需要原文");
+  const selected = { ...event, code: "MAP234" };
+  const other = { ...selected, id: randomUUID(), code: "BRD567" };
+  request
+    .mockResolvedValueOnce(Response.json(visible))
+    .mockResolvedValueOnce(Response.json({ ...events, joined: [other, selected] }))
+    .mockResolvedValueOnce(
+      Response.json({
+        event_id: scope.eventId,
+        profile: { state: "published" },
+        recommend: { state: "available", via: "discover" },
+        assistants: { people: true },
+        slots: [{ kind: "team", status: "available" }],
+        ...options,
+      }),
+    );
+}
+
+it("本人发布后回原场并原样恢复队伍和缺口编号，不去列表第一场", async () => {
+  const params = `team&activity=${randomUUID()}&team=${randomUUID()}&gap=2`;
+  fromFind(params);
+  expect(await returnAfterPublish(scope.userId)).toBe(
+    `/discover?event=${scope.eventId}&via=${params}`,
+  );
+  expect(await returnAfterPublish(scope.userId)).toBe("/events");
+});
+
+it.each([
+  [
+    "discover&direction=interest&kind=team",
+    `/discover?event=${scope.eventId}&via=discover&direction=interest&kind=team`,
+  ],
+  ["talk", `/find?event=${scope.eventId}`],
+  ["history", `/inbox?event_id=${scope.eventId}`],
+])("恢复已发布的原入口 %s", async (via, path) => {
+  fromFind(via);
+  expect(await returnAfterPublish(scope.userId)).toBe(path);
+  expect(request.mock.calls.at(-1)?.[0]).toBe(`/api/events/${scope.eventId}/home`);
+});
+
+it.each([
+  ["team", { slots: [{ kind: "team", status: "closed" }] }],
+  ["talk", { assistants: { people: false } }],
+  ["discover", { ended: true }],
+  ["discover", { profile: { state: "draft" } }],
+] as const)("权限变动则回原活动 %s", async (via, patch) => {
+  fromFind(via, patch);
+  expect(await returnAfterPublish(scope.userId)).toBe("/e/MAP234");
+});
+
+it("回跳记录换人、跨场或过期不恢复", async () => {
+  fromFind("discover", { event_id: randomUUID() });
+  expect(await returnAfterPublish(scope.userId)).toBe("/events");
+  fromFind("talk");
+  request.mockClear();
+  expect(await returnAfterPublish(randomUUID())).toBe("/events");
+  expect(request).not.toHaveBeenCalled();
 });

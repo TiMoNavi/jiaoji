@@ -214,6 +214,17 @@ async function prepareProfile({ page, data }, switchEvent) {
   };
   await page.route("**/api/me/profile/publish", (route) => {
     data["/me"] = { ...me, profile_published_at: date };
+    const event = data["/events"].joined[0];
+    data[`/events/${event.id}/home`] = {
+      event_id: event.id,
+      profile: { state: "published" },
+      recommend: { state: "available", via: "talk" },
+      assistants: { people: true, activity: true },
+      slots: [],
+      phases: [],
+      ended: false,
+      issues: [],
+    };
     if (switchEvent) {
       const current = data["/events"];
       data["/events"] = { ...current, joined: [{ ...current.joined[0], id: randomUUID() }] };
@@ -240,7 +251,7 @@ async function handoff(browser, viewport, mode) {
     } else {
       await page.goto(origin + "/find");
       await page.getByRole("link", { name: "去做画像" }).click();
-      await page.waitForURL(origin + "/chat?from=find");
+      await page.waitForURL(origin + "/chat?from=find&event=" + original + "&via=talk");
     }
     await page
       .locator(".pp-quick-publish")
