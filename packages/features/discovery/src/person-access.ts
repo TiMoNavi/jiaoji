@@ -63,7 +63,7 @@ export class IntroductionCheckFailed extends Error {
 }
 
 // 核对和送出是两次请求。只有核对阶段可以确定介绍还没有发出。
-async function recheckBeforeSending(source: Source, signal: AbortSignal) {
+export async function recheckBeforeSending(source: Source, signal: AbortSignal) {
   try {
     await loadAuthorized(source, signal);
     signal.throwIfAborted();

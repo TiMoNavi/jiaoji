@@ -29,6 +29,20 @@
   text-align: center;
   gap: 12px;
 }
+.jr-recheck {
+  display: grid;
+  gap: 14px;
+  white-space: pre-line;
+}
+.jr-dialog .jr-note {
+  white-space: pre-wrap;
+  text-align: start;
+  padding: 14px;
+  color: #30274e;
+  background: #f6f4fa;
+  border-radius: 16px;
+}
+.jr-waiting h2,
 .jr-exchange h2 {
   font-size: 22px;
   font-weight: 750;

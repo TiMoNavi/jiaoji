@@ -32,7 +32,7 @@ export function connected(name: string, id: string): Notice {
 }
 
 export function failed(person: DiscoveryPerson, error: unknown): Notice {
-  const notice = { text: person.display_name + " · " + requestProblem(error, true), problem: true };
+  const notice = { text: requestProblem(error, true), problem: true };
   if (error instanceof ApiFailure && error.code === "rate_limited") {
     return {
       ...notice,
