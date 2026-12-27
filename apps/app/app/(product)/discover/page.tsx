@@ -1,7 +1,7 @@
-import { DiscoverPage } from "@jiaoji/feature-discovery/discover";
+import { Discovery } from "@/components/flow/discovery";
 
-export const metadata = { title: "本场发现｜交集" };
+export const metadata = { title: "帮我找人｜交集" };
 
 export default function Page() {
-  return <DiscoverPage />;
+  return <Discovery />;
 }

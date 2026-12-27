@@ -79,17 +79,17 @@ function Facts({ event }: EventSummary) {
   );
 }
 
-function NextActions({ ended }: Pick<EventHomeProps, "ended">) {
+function NextActions({ ended, eventId }: { ended: boolean; eventId: string }) {
   return (
     <nav className="ev-next" aria-label="接下来">
       {ended ? (
         <p>这场活动已经结束。你的画像还在，找人已经关闭。</p>
       ) : (
         <>
-          <a className="ev-primary" href="/find">
+          <a className="ev-primary" href={`/discover?event=${eventId}&via=discover`}>
             让 AI 帮我找人
           </a>
-          <a className="ev-ghost" href="/chat">
+          <a className="ev-ghost" href={`/chat?event=${eventId}`}>
             完善我的画像
           </a>
         </>
@@ -124,7 +124,9 @@ function EventHeading({
         {info.subtitle && <p className="ev-lead">{info.subtitle}</p>}
         <Facts event={event} />
       </header>
-      {inside && <NextActions ended={ended} />}
+      {inside && event.viewer?.event_id && (
+        <NextActions ended={ended} eventId={event.viewer.event_id} />
+      )}
       <div className="ev-about">
         <h2>活动简介</h2>
         {info.description.split(/\n+/).map((paragraph, index) => (

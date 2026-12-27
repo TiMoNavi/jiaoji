@@ -44,3 +44,14 @@ it("未发布画像仍可使用活动问答，关闭、缺失或结束时不新�
     expect(external({ ...home, assistants }, "ask")).toBeNull();
   }
 });
+
+it("活动主页先看卡片，旧对话入口在补画像后也回本场刷卡", () => {
+  const recommend = { ...home.recommend, via: "talk" as const };
+  expect(external({ ...home, recommend }, "recommend")).toBe(
+    `/discover?event=${event}&via=discover`,
+  );
+  const locked = { ...recommend, state: "locked" as const };
+  expect(external({ ...home, recommend: locked }, "recommend")).toBe(
+    `/chat?from=find&event=${event}&via=discover`,
+  );
+});
