@@ -1,6 +1,8 @@
 # 停点 3 · 办完一场活动，带走一份个人说明书
 
-2026-12-27　[全部截图和录屏](https://github.com/TiMoNavi/jiaoji/blob/codex/review-phase-3/review/phase-3/README.md)　·　[哪里卡住、怎么改、怎样复查](walkthrough.md)　·　[产品验收表](../product/plan.md)　·　[本次决定](../design/10-decisions.md)
+> 这里保留 2026-12-27 首次送审的结果。找人、信息采集、分享和入口布局请看 [2026-12-28 修订记录](revision.md)和[新版截图与录屏](https://github.com/TiMoNavi/jiaoji/blob/codex/review-phase-3/review/phase-3/revision-1/README.md)。
+
+2026-12-27　[首次送审截图和录屏](https://github.com/TiMoNavi/jiaoji/blob/codex/review-phase-3/review/phase-3/README.md)　·　[哪里卡住、怎么改、怎样复查](walkthrough.md)　·　[产品验收表](../product/plan.md)　·　[本次决定](../design/10-decisions.md)
 
 先看 **03、04、05**。03 从一份作品做到能转发的长图，04 看一个人为什么值得认识、怎样交换联系，05 看同一场活动换了时段以后，参加者的手机上发生什么。点秒数打开 MP4，点流程名可看对应的截图。所有人物、活动、作品和头像样例均为虚构。
 
