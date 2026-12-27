@@ -1,4 +1,4 @@
-/** 助手配置和授权（assistant）的内部接口。只有对话服务调用。 */
+/** 助手配置和授权（assistant）的内部接口。供对话服务和活动首页核验权限。 */
 import { z } from "zod";
 import { AssistantPreset } from "../assistant";
 import { Uuid } from "../common";
@@ -36,6 +36,11 @@ export const ResolvedAssistant = AssistantBinding.extend({
 export type ResolvedAssistant = z.infer<typeof ResolvedAssistant>;
 
 export const ASSISTANT_INTERNAL = {
+  /** 活动首页判断本人能否在本场对话找人，不调用模型或工具。 */
+  matchEnabled: query(
+    z.strictObject({ event_id: Uuid, user_id: Uuid }),
+    z.strictObject({ enabled: z.boolean() }),
+  ),
   /** 开始一轮前：这个人该用哪份配置 */
   resolve: query(
     z.object({ user_id: Uuid, preset: AssistantPreset, purpose: Purpose.optional() }),
