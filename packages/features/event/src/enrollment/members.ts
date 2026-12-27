@@ -1,6 +1,6 @@
 import type { EventDuty, EventMember, MemberAction, OwnedEvent } from "@jiaoji/schema";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, errorText } from "@jiaoji/api-client";
+import { api, ApiFailure, errorText } from "@jiaoji/api-client";
 import { loadMembers } from "./data";
 
 type Filter = "all" | "pending" | "removed";
@@ -34,6 +34,7 @@ function useMemberData(event: OwnedEvent) {
 
 export function useMemberList(event: OwnedEvent) {
   const data = useMemberData(event);
+  const [notice, setNotice] = useState("");
   const [removing, setRemoving] = useState("");
   const [busy, setBusy] = useState(false);
   const [filter, setFilter] = useState<Filter>(event.pending_count > 0 ? "pending" : "all");
@@ -44,6 +45,8 @@ export function useMemberList(event: OwnedEvent) {
   return {
     ...data,
     event,
+    notice,
+    setNotice,
     removing,
     filter,
     busy,
@@ -59,6 +62,7 @@ export type MemberList = ReturnType<typeof useMemberList>;
 async function change(list: MemberList, work: () => Promise<unknown>, onChange?: () => void) {
   if (list.busy) return;
   list.setBusy(true);
+  list.setNotice("");
   list.setError("");
   list.setRemoving("");
   try {
@@ -72,6 +76,30 @@ async function change(list: MemberList, work: () => Promise<unknown>, onChange?:
   }
 }
 
+async function applyAction(list: MemberList, userId: string, action: MemberAction) {
+  const path = "/events/" + list.event.id + "/members/" + userId;
+  const member = list.items?.find((item) => item.user_id === userId);
+  try {
+    await api(path, "PATCH", { action }, AbortSignal.timeout(15000));
+  } catch (error) {
+    if (
+      action === "approve" &&
+      member?.state === "removed" &&
+      error instanceof ApiFailure &&
+      error.registrationRequired
+    ) {
+      throw new Error(
+        "还有必答题未填写，无法直接放回。请点“允许重新报名”，让对方按当前规则补答。",
+        { cause: error },
+      );
+    }
+    throw error;
+  }
+  if (action === "allow_reapply") {
+    list.setNotice("已允许重新报名。请让对方重新打开本场邀请，按当前规则报名或核验名单。");
+  }
+}
+
 export function memberActions(list: MemberList, onChange: () => void) {
   const path = "/events/" + list.event.id + "/members/";
   function setDuties(userId: string, duties: EventDuty[]) {
@@ -80,11 +108,7 @@ export function memberActions(list: MemberList, onChange: () => void) {
     );
   }
   function act(userId: string, action: MemberAction) {
-    return change(
-      list,
-      () => api(path + userId, "PATCH", { action }, AbortSignal.timeout(15000)),
-      onChange,
-    );
+    return change(list, () => applyAction(list, userId, action), onChange);
   }
   return { act, setDuties };
 }

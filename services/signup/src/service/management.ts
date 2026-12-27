@@ -114,13 +114,19 @@ async function manageableTarget(
   if (action === "reject" && target.state !== "pending") {
     throw new AppError("conflict", "只能拒绝待审批的申请");
   }
+  if (action === "allow_reapply" && target.state !== "removed") {
+    throw new AppError("conflict", "只能允许仍被移出的人重新报名，请刷新名单");
+  }
   return target;
 }
 
-function requestedState(action: MemberAction): MemberState {
-  // 拒绝只是这次不通过，对方可以重新申请；移出才挡住以后的报名。
-  return action === "approve" ? "active" : action === "reject" ? "left" : "removed";
-}
+// 拒绝当前申请和允许重新报名都不占位。放回来则与审批一样，需要核对名额和必答题。
+const requestedStates = {
+  approve: "active",
+  reject: "left",
+  remove: "removed",
+  allow_reapply: "left",
+} satisfies Record<MemberAction, MemberState>;
 
 export async function setMember(
   runtime: SignupRuntime,
@@ -135,11 +141,11 @@ export async function setMember(
   await withRegistration<void>(runtime, eventId, targetId, async (tx, checked) => {
     await requireManager(tx, userId, eventId);
     const target = await manageableTarget(tx, userId, eventId, targetId, action);
-    const state = requestedState(action);
+    const state = requestedStates[action];
     if (target.state === state) return;
     const now = runtime.clock();
+    if (state === "active" || action === "allow_reapply") assertAdmission(event, now);
     if (state === "active") {
-      assertAdmission(event, now);
       await assertSeat(tx, event);
       if (!checked) {
         reviewedVersion = target.version;

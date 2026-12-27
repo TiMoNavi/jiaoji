@@ -160,6 +160,8 @@ function sampleMembers(): MemberList {
     })),
     filter: "pending",
     removing: "",
+    notice: "",
+    setNotice: vi.fn(),
     busy: false,
     ended: false,
     error: "",
@@ -221,4 +223,38 @@ it("任免和移出、放回用独立接口，放回不附带任何原职责。�
     [eventPath + "/leave", "POST", undefined],
   ]);
   expect(list.load).toHaveBeenCalledTimes(4);
+});
+
+it("放回缺答时指向允许重新报名，只有明确操作才发送解除移出的请求", async () => {
+  const list = sampleMembers();
+  const refresh = vi.fn();
+  const request = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(
+      Response.json(
+        {
+          error: {
+            code: "conflict",
+            message: "请先补齐必答题",
+            details: { registration_required: true },
+          },
+        },
+        { status: 409 },
+      ),
+    )
+    .mockResolvedValueOnce(new Response(null, { status: 204 }));
+  vi.stubGlobal("fetch", request);
+  const actions = memberActions(list, refresh);
+  await actions.act("applicant-1", "approve");
+  expect(list.setError).toHaveBeenCalledWith(expect.stringMatching(/必答题.*允许重新报名/));
+  expect(request).toHaveBeenCalledTimes(1);
+  await actions.act("applicant-1", "allow_reapply");
+  const target = "/api/events/" + mine.eventId + "/members/applicant-1";
+  expect(request.mock.calls.map(([url, init]) => [url, init?.method, init?.body])).toEqual([
+    [target, "PATCH", JSON.stringify({ action: "approve" })],
+    [target, "PATCH", JSON.stringify({ action: "allow_reapply" })],
+  ]);
+  expect(list.setNotice).toHaveBeenCalledWith(expect.stringContaining("已允许重新报名"));
+  expect(list.load).toHaveBeenCalledTimes(2);
+  expect(refresh).toHaveBeenCalledTimes(2);
 });

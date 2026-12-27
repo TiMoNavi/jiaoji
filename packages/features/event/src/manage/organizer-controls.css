@@ -155,3 +155,7 @@
 #event-actions button {
   min-width: 72px;
 }
+
+#event-members [data-state="removed"] .ap-member-actions {
+  max-width: 100%;
+}

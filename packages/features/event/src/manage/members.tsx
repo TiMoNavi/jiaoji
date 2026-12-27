@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { EVENT_DUTIES } from "@jiaoji/schema";
 import type { EventDuty, EventMember, OwnedEvent } from "@jiaoji/schema";
 import { ReviewAnswers } from "../enrollment/review";
@@ -101,6 +102,7 @@ function MemberNotice({ list, empty }: { list: MemberList; empty: boolean }) {
           {error}
         </p>
       )}
+      {items && !error && list.notice && <p role="status">{list.notice}</p>}
       {items && empty && (
         <p className="ap-empty">
           {filter === "pending"
@@ -246,12 +248,66 @@ function RemoveMember({ list, member, actions }: MemberRowProps) {
   );
 }
 
+function ReapplyConfirmation({
+  member,
+  list,
+  actions,
+  close,
+}: MemberRowProps & { close: () => void }) {
+  function allow() {
+    close();
+    void actions.act(member.user_id, "allow_reapply");
+  }
+  return (
+    <>
+      <p className="en-muted">
+        允许“{member.display_name}”重新报名？对方仍需打开本场邀请，按当前规则报名或核验名单。
+        这一步不会直接入场或恢复职责。
+      </p>
+      <button
+        type="button"
+        className="ap-pill ap-pill-primary"
+        disabled={list.busy || list.ended}
+        onClick={allow}
+      >
+        确认允许重新报名
+      </button>
+      <button type="button" className="ap-pill" onClick={close}>
+        取消
+      </button>
+    </>
+  );
+}
+
+function RemovedActions(props: MemberRowProps) {
+  const [confirming, setConfirming] = useState(false);
+  const { list, member, actions } = props;
+  const disabled = list.busy || list.ended;
+  if (confirming) return <ReapplyConfirmation {...props} close={() => setConfirming(false)} />;
+  return (
+    <>
+      <button
+        type="button"
+        className="ap-pill"
+        disabled={disabled}
+        onClick={() => actions.act(member.user_id, "approve")}
+      >
+        放回来
+      </button>
+      <button
+        type="button"
+        className="ap-pill"
+        disabled={disabled}
+        onClick={() => setConfirming(true)}
+      >
+        允许重新报名
+      </button>
+    </>
+  );
+}
+
 function MemberRow(props: MemberRowProps) {
-  const {
-    member,
-    actions: { act },
-    list,
-  } = props;
+  const { member, list } = props;
   const protectedAdmin = member.duties.includes("admin") && !list.event.is_owner;
   return (
     <li data-state={member.state}>
@@ -262,16 +318,7 @@ function MemberRow(props: MemberRowProps) {
         <ReviewAnswers eventId={list.event.id} member={member} />
         {member.state === "pending" && <PendingActions {...props} />}
         {!protectedAdmin && member.state === "active" && <RemoveMember {...props} />}
-        {member.state === "removed" && (
-          <button
-            type="button"
-            className="ap-pill"
-            disabled={list.busy || list.ended}
-            onClick={() => act(member.user_id, "approve")}
-          >
-            放回来
-          </button>
-        )}
+        {!protectedAdmin && member.state === "removed" && <RemovedActions {...props} />}
       </div>
     </li>
   );
@@ -290,7 +337,9 @@ function CurrentMembers({ event, onChange }: MembersProps) {
       <MemberToolbar list={list} counts={counts} onChange={onChange} />
       {list.ended && <p className="en-muted">活动已结束，不能再批准或恢复入场。</p>}
       {list.filter === "removed" ? (
-        <p className="en-muted">移出后不能自行加入。放回来时需要名额，原有职责不会恢复。</p>
+        <p className="en-muted">
+          “放回来”会在有名额、已补齐必答题时直接入场。“允许重新报名”只解除移出限制，不占名额。无论选哪一种，原有职责不会恢复。
+        </p>
       ) : (
         <p className="en-muted">
           工作人员不能读答卷。评委也可正常参会，须在具体比赛中获指定才能评分。只有创建者能任免管理员。
