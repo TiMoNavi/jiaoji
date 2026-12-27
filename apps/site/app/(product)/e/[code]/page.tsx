@@ -68,7 +68,7 @@ async function EventContent({ params }: { params: Promise<{ code: string }> }) {
   const site =
     process.env.SITE_ORIGIN ??
     `${request.get("x-forwarded-proto") ?? "http"}://${request.get("x-forwarded-host") ?? request.get("host")}`;
-  const ended = !!event.info.ends_at && Date.parse(event.info.ends_at) < Date.now();
+  const ended = !!event.info.ends_at && Date.parse(event.info.ends_at) <= Date.now();
 
   const url = `${site}/e/${event.code}`;
   const viewer = event.viewer;

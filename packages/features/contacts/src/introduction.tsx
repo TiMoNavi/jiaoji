@@ -1,3 +1,4 @@
+import { newRequestId } from "@jiaoji/web-kit/lib/utils";
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowUpRight, Send } from "lucide-react";
 import { activeEvents, eventPhase, useSession } from "@jiaoji/web-kit/lib/session";
@@ -35,7 +36,7 @@ function useDraft(source: Source) {
     const text = message.trim();
     if (!review || !text || busy || value) return;
     if (!draft.current || draft.current.message !== text)
-      draft.current = { message: text, requestId: crypto.randomUUID() };
+      draft.current = { message: text, requestId: newRequestId() };
     const { requestId } = draft.current;
     void run((signal) => deliver(source, text, requestId, signal));
   }

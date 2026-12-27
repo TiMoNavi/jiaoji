@@ -1,3 +1,4 @@
+import { newRequestId } from "@jiaoji/web-kit/lib/utils";
 import type { OwnedEvent } from "@jiaoji/schema";
 import { useRef, useState } from "react";
 import { useCommand } from "./resources";
@@ -57,7 +58,7 @@ function useOwnerActions({ event, onChange }: EventEditorProps) {
   const path = "/events/" + event.id;
   function execute(action: Action) {
     if (action === "duplicate") {
-      request.current ||= copyRequestId(event.id, () => crypto.randomUUID(), session());
+      request.current ||= copyRequestId(event.id, newRequestId, session());
       return run<OwnedEvent>(
         path + "/duplicate?request_id=" + encodeURIComponent(request.current),
         "POST",

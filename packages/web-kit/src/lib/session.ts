@@ -69,7 +69,7 @@ export function eventPhase(event: EventSummary, now = Date.now()): Phase {
   const start = event.starts_at ? Date.parse(event.starts_at) : NaN;
   const end = event.ends_at ? Date.parse(event.ends_at) : NaN;
   const finish = !isNaN(end) ? end : !isNaN(start) ? start + DEFAULT_LENGTH : Infinity;
-  if (finish < now) return "ended";
+  if (finish <= now) return "ended";
   return !isNaN(start) && start <= now ? "live" : "upcoming";
 }
 

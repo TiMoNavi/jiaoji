@@ -1,3 +1,4 @@
+import { newRequestId } from "@jiaoji/web-kit/lib/utils";
 import { api } from "@jiaoji/api-client";
 import type {
   RegistrationMine,
@@ -59,7 +60,7 @@ export function retryTicket(
     JSON.stringify(last.answers) === JSON.stringify(packet.answers)
   )
     return last;
-  return { ...packet, submission_id: crypto.randomUUID(), confirm_prefill: confirmed };
+  return { ...packet, submission_id: newRequestId(), confirm_prefill: confirmed };
 }
 
 export function submitAnswers(participant: Participant, packet: RegistrationSubmitInput) {

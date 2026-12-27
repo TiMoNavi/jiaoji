@@ -123,19 +123,11 @@ identity.onInvite((userId, code) => events.service.join(userId, code));
 const contactKey =
   process.env.CONTACT_ENCRYPTION_KEY ?? "local-development-only-contact-key-0123456789";
 const me = createMeModule(db, identity.authenticate, origin, { contactKey });
-// 画像：事实、草稿、确认、发布和访谈工具；镜头跟着用户加入的第一场活动走
-// 内存数据库只有一条连接：镜头查活动是在事务里再查一次库，会自己等自己，所以内存模式不接活动镜头（用默认镜头）
-const profile = createProfileModule(
-  db,
-  identity.authenticate,
-  origin,
-  real
-    ? {
-        defaultEvent: async (userId) => (await events.service.currentEventId(userId)) ?? null,
-        eventContext: (eventId) => events.service.context(eventId),
-      }
-    : {},
-);
+// 画像服务已在事务前核验所选活动和入场资格，单连接内存库也能用本场访谈。
+const profile = createProfileModule(db, identity.authenticate, origin, {
+  defaultEvent: async (userId) => (await events.service.currentEventId(userId)) ?? null,
+  eventContext: (eventId) => events.service.context(eventId),
+});
 
 // 材料（文件解析、外链）：配了 MATERIAL_PARSER_URL 才开；worker 在本进程里一起跑
 const materials =

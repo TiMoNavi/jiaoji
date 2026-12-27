@@ -1,3 +1,4 @@
+import { newRequestId } from "@jiaoji/web-kit/lib/utils";
 import { api, ApiFailure } from "@jiaoji/api-client";
 import {
   ChangeEventNeed,
@@ -21,7 +22,7 @@ export type NeedDraft = ReturnType<typeof initialNeed>;
 export function initialNeed(visibility: NeedVisibility, item?: EventNeed) {
   return {
     original: item,
-    request_id: crypto.randomUUID(),
+    request_id: newRequestId(),
     text: item?.text ?? "",
     category: item?.category ?? null,
     visibility: item?.visibility ?? visibility,

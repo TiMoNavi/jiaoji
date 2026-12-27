@@ -12,12 +12,14 @@
     "./event.css": "./src/event.css",
     "./member-home": "./src/member/index.tsx",
     "./manage": "./src/manage.tsx",
+    "./moderation": "./src/moderation/index.tsx",
     "./my-events": "./src/my-events.tsx",
     "./people.css": "./src/people.css",
     "./plaza-api": "./src/plaza-api.ts",
     "./plaza.css": "./src/plaza.css"
   },
   "scripts": {
+    "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {

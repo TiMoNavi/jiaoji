@@ -12,6 +12,7 @@
     "./checkin-screen": "./src/checkin-screen.tsx"
   },
   "scripts": {
+    "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {

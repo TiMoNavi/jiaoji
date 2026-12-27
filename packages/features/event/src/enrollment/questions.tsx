@@ -1,3 +1,4 @@
+import { newRequestId } from "@jiaoji/web-kit/lib/utils";
 import {
   REGISTRATION_LIMITS as limits,
   type RegistrationQuestion,
@@ -19,9 +20,9 @@ const kinds: Record<Kind, string> = {
   single_choice: "单选",
   multiple_choice: "多选",
 };
-const option = (): Option => ({ id: crypto.randomUUID(), label: "" });
+const option = (): Option => ({ id: newRequestId(), label: "" });
 function newQuestion(kind: Kind): RegistrationQuestion {
-  const common = { id: crypto.randomUUID(), label: "", active: true, required: false };
+  const common = { id: newRequestId(), label: "", active: true, required: false };
   return kind === "short_text"
     ? { ...common, kind }
     : { ...common, kind, options: [option(), option()] };

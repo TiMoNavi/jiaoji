@@ -1,3 +1,4 @@
+import { newRequestId } from "@jiaoji/web-kit/lib/utils";
 import { ApiFailure, sendIntroductionRequest } from "@jiaoji/api-client";
 import { Uuid, type PersonBrief, type PersonDetail } from "@jiaoji/schema";
 import { hideContacts } from "@jiaoji/web-kit/components/flow/store";
@@ -51,7 +52,7 @@ export function prepareMessage(text: string, previous?: Attempt): Attempt {
   if (!message || message.length > 500 || hideContacts(message) !== message) {
     throw new ApiFailure("validation_failed", "请写下想聊的事，先别留下联系方式。");
   }
-  return previous?.message === message ? previous : { id: crypto.randomUUID(), message };
+  return previous?.message === message ? previous : { id: newRequestId(), message };
 }
 
 export async function submitIntroduction(source: Source, attempt: Attempt, signal: AbortSignal) {

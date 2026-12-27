@@ -8,6 +8,7 @@ const paths = {
   app: [
     "/chat",
     "/checkin",
+    "/discover",
     "/events",
     "/find",
     "/go",

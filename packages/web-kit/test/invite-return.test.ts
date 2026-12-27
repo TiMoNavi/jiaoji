@@ -1,6 +1,7 @@
 import type { EventSummary } from "@jiaoji/schema";
+import { newRequestId } from "../src/lib/utils";
 import { expect, it } from "vitest";
-import { activeEvents, landingFor } from "../src/lib/session";
+import { activeEvents, eventPhase, landingFor } from "../src/lib/session";
 
 it.each([
   ["/start?code=map234", "/e/MAP234?join=1"],
@@ -140,4 +141,22 @@ it("不能用字段名夹带缺口和需要原文", () => {
     base + "&via=discover",
   );
   expect(landingFor(base + "&via=team&gap=原文")).toBe(base + "&via=team");
+});
+
+it("从开始的第一毫秒到结束前可参加，截止时刻可回顾", () => {
+  const starts_at = "2026-12-27T00:00:00Z";
+  const ends_at = "2026-12-27T09:00:00Z";
+  const scheduled = { ...event, starts_at, ends_at };
+  expect(eventPhase(scheduled, Date.parse(starts_at) - 1)).toBe("upcoming");
+  expect(eventPhase(scheduled, Date.parse(starts_at))).toBe("live");
+  expect(eventPhase(scheduled, Date.parse(ends_at) - 1)).toBe("live");
+  expect(eventPhase(scheduled, Date.parse(ends_at))).toBe("ended");
+});
+
+it("局域网页面发出的请求号符合 UUID v4 格式", () => {
+  const ids = Array.from({ length: 50 }, () => newRequestId());
+  expect(new Set(ids).size).toBe(ids.length);
+  for (const id of ids) {
+    expect(id).toMatch(/^[0-9a-f]{8}-(?:[0-9a-f]{4}-)4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+  }
 });

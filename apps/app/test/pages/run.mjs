@@ -2,6 +2,7 @@
 import { chromium } from "playwright";
 import { readFile, writeFile, mkdir } from "node:fs/promises";
 import { join, resolve } from "node:path";
+import { configureMember } from "./member-home.mjs";
 import { cases } from "./actions.mjs";
 import { date } from "./fixtures.mjs";
 import { setup, origin, mockBackend, finish } from "./backend.mjs";
@@ -20,7 +21,7 @@ const tests = cases.filter(([name]) => !only.length || only.includes(name));
 const folder = mode === "record" ? root : join(root, "repeat");
 await mkdir(folder, { recursive: true });
 assert(tests.length > 0);
-assert.equal(new Set(cases.map(([key]) => key)).size, 19);
+assert.equal(new Set(cases.map(([key]) => key)).size, 20);
 
 async function waitForPhrases(page, url) {
   if (!["/find", "/chat", "/organizer/new"].includes(url)) return;
@@ -112,6 +113,7 @@ async function inspect(browser, viewport, row) {
   const [key, url, phrase, action, hold] = row;
   const file = key + "-" + viewport.width + ".png";
   const test = await setup(browser, viewport, hold);
+  if (key === "discover" || key === "find") await configureMember(test, () => true, key === "find");
   if (key === "find") test.data["/me"] = { ...test.data["/me"], profile_published_at: date };
   const { page } = test;
   try {

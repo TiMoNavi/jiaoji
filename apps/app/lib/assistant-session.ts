@@ -1,5 +1,6 @@
 "use client";
 
+import { newRequestId } from "@jiaoji/web-kit/lib/utils";
 import { api, ApiFailure, replayConversation, sendTurn } from "@jiaoji/api-client";
 import {
   Uuid,
@@ -97,7 +98,7 @@ export async function verifyAccess(scope: AssistantScope, id: string, signal: Ab
 }
 
 export function blankThread(): Transcript {
-  return { conversationId: crypto.randomUUID(), entries: [], round: 0 };
+  return { conversationId: newRequestId(), entries: [], round: 0 };
 }
 
 export async function restore(scope: AssistantScope, signal: AbortSignal): Promise<Transcript> {

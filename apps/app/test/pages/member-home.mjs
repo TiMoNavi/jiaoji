@@ -72,7 +72,7 @@ export async function entered(test) {
     .evaluateAll((items) => items.map((item) => item.dataset.kind));
   assert.deepEqual(tools, ["checkin"], "关闭的板块不应给普通参加者显示");
   assert(test.calls.some((call) => call.key === homePath && call.verb === "GET"));
-  assert.equal(await main.locator(".mh-tabs a[href='/me']").count(), 1);
+  assert.equal(await main.locator(".mh-tabs a[href^='/me?event=']").count(), 1);
   assert.equal(await main.locator('a[href^="/organizer/"]').count(), 0);
   if (test.data[homePath].profile.state === "empty")
     await main.locator(".mh-find.mh-locked").waitFor();

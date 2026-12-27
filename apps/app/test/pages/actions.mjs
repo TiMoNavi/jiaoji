@@ -106,6 +106,17 @@ async function inbox({ page }) {
     .click();
   await says(page, "一起画路线图吗");
 }
+async function discovery({ page, calls }) {
+  assert(!calls.some(({ key }) => key.startsWith("/match/")));
+  await page.getByRole("link", { name: "去完善画像" }).click();
+  await page.waitForURL(
+    (url) => url.pathname === "/chat" && url.searchParams.get("event") === eventId,
+  );
+  const query = new URL(page.url()).searchParams;
+  assert.equal(query.get("from"), "find");
+  assert.equal(query.get("via"), "discover");
+}
+
 async function home({ page }) {
   const link = page.locator("a[href='/go']:visible").first();
   await link.click();
@@ -156,6 +167,7 @@ export const cases = [
     scan,
   ],
   ["chat", "/chat", "先聊聊你做过的地图", (t) => sendMessage(t, "profile")],
+  ["discover", `/discover?event=${eventId}&via=discover`, "先发布画像，再用推荐", discovery],
   ["find", "/find", "帮我找人", (t) => sendMessage(t, "people")],
   ["inbox", "/inbox", "一起画路线图吗", inbox],
   ["me", "/me", "主页未发布", personal],

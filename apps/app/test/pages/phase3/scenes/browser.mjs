@@ -73,15 +73,18 @@ async function handle(state, role, page, route) {
   const url = new URL(request.url());
   assert.equal(url.origin, site);
   if (!url.pathname.startsWith("/api/")) {
-    assert(!/^\/(dev|mock-media|preview-assets|chat|find)(\/|$)/.test(url.pathname));
+    assert(!/^\/(dev|mock-media|preview-assets)(\/|$)/.test(url.pathname));
+    if (state.recordedAI !== true) assert(!/^\/(chat|find)(\/|$)/.test(url.pathname));
     return product(page, route, url);
   }
   const path = url.pathname.slice(4);
   const method = request.method();
-  const body = request.postData() ? request.postDataJSON() : undefined;
+  const format = request.headers()["content-type"] ?? "";
+  const raw = /^(?:multipart\/|image\/|application\/octet-stream)/i.test(format);
+  const body = !raw && request.postData() ? request.postDataJSON() : undefined;
   const call = { role, method, path };
   state.calls.push(call);
-  const response = await state.respond({ ...call, url, body, page });
+  const response = await state.respond({ ...call, url, body, page, request });
   if (response) return route.fulfill(response);
   const json = method === "GET" ? getPageData(state, role, path) : undefined;
   assert.notEqual(json, undefined, "没有登记示例接口 " + [role, method, path].join(" "));

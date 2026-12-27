@@ -1,3 +1,4 @@
+import { newRequestId } from "@jiaoji/web-kit/lib/utils";
 import { api, ApiFailure } from "@jiaoji/api-client";
 import {
   EventSuggestion,
@@ -92,7 +93,7 @@ type DraftOperation = {
 };
 
 export function startDraft(template: EventTemplateId): DraftOperation {
-  return { template_id: template, request_id: crypto.randomUUID() };
+  return { template_id: template, request_id: newRequestId() };
 }
 
 export function changedFields(previous: EventEdit, next: EventEdit): EventEdit {
