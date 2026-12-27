@@ -1,8 +1,18 @@
+import { setTimeout as pause } from "node:timers/promises";
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { send } from "./registration-client.mjs";
-import { verify } from "./onsite-client.mjs";
-import { absent, discover, proof, respond, shown, teammates } from "./discovery-checks.mjs";
+import { section, verify } from "./onsite-client.mjs";
+import {
+  absent,
+  checkPersonCard,
+  discover,
+  privateData,
+  proof,
+  respond,
+  shown,
+  teammates,
+} from "./discovery-checks.mjs";
 
 const requests = "/api/contacts/requests";
 const inbox = "/api/contacts/inbox";
@@ -13,8 +23,7 @@ function invitation(room, card) {
     event_id: room.id,
     target_id: room.helper.id,
     request_id: randomUUID(),
-    message: "想交流展馆导览的做法",
-    ...(card ? { recommendation_id: card.recommendation_id } : {}),
+    ...(card ? { recommendation_id: card.recommendation_id } : { message: "想交流展馆导览的做法" }),
   };
 }
 
@@ -48,13 +57,14 @@ async function invite(room, card) {
   const repeated = await send(room.seeker, requests, "POST", 200, input);
   verify(repeated.already_sent && repeated.id === grant.id, "推荐介绍重试时重复投递");
   const sent = await send(room.seeker, inbox);
-  verify(!JSON.stringify(sent).includes(proof.contact), "对方还未同意就能看到联系方式");
+  verify(grant.status === "pending" && sent.contacts.length === 0, "收到同意前请求状态不符");
   const { outgoing } = sent;
   const own = outgoing.filter((row) => row.id === grant.id);
   verify(
     own.length === 1 &&
       own[0].event_id === room.id &&
       own[0].targetId === card.id &&
+      !own[0].message &&
       own[0].recommendation_id === card.recommendation_id,
     "本人发出的介绍未关联本场推荐号",
   );
@@ -75,30 +85,164 @@ async function pending(room, expected) {
   return current;
 }
 
-export async function connections(room) {
-  await send(room.helper, "/api/me/contacts", "POST", 201, {
+async function addChannel(actor, value, audience = "connected") {
+  await send(actor, "/api/me/contacts", "POST", 201, {
     kind: "wechat_id",
-    value: proof.contact,
+    value,
     label: "",
-    audience: "connected",
+    audience,
   });
-  for (const other of room.writers) await send(other, requests, "POST", 201, invitation(room));
-  await pending(room, 4);
-  const card = await shown(room, discover(room));
-  await respond(room, card, "interested");
-  const id = await invite(room, card);
+}
+
+async function indexes(room, id, otherCount) {
+  const path = requests + "?event_id=" + room.id;
+  const sent = await send(room.seeker, path);
+  const received = await send(room.helper, path);
+  const scope = { id, event_id: room.id, status: "pending" };
+  const outgoing = id ? [{ ...scope, targetId: room.helper.id }] : [];
+  const incoming = id ? [{ ...scope, requesterId: room.seeker.id }] : [];
+  verify(isDeepStrictEqual(sent, { incoming: [], outgoing }), "刷卡入口读取了多余的发信资料");
+  verify(received.incoming.length === otherCount + incoming.length, "刷卡入口来件数不符");
+  const ours = received.incoming.filter((row) => row.requesterId === room.seeker.id);
   verify(
-    (await pending(room, 5)).some((row) => row.id === id),
-    "本人发出的介绍没有到达",
+    isDeepStrictEqual({ ...received, incoming: ours }, { incoming, outgoing: [] }),
+    "刷卡入口读取了多余的收信资料",
   );
-  await absent(room);
-  await absent(room, teammates(room));
+  privateData(received);
+}
+
+function incomingPath(room, id) {
+  return "/api/match/people/" + room.seeker.id + "?event_id=" + room.id + "&grant_id=" + id;
+}
+
+async function senderCard(room, id, card) {
+  const path = incomingPath(room, id);
+  const detail = await send(room.helper, path);
+  checkPersonCard(detail, [proof.need]);
+  verify(
+    detail.brief.id === room.seeker.id &&
+      detail.brief.reason?.trim() &&
+      detail.page?.facts?.some((fact) => fact.text === proof.mine) &&
+      !JSON.stringify(detail).includes(card.recommendation_id),
+    "来件未提供收件人能看的依据，或串入原推荐编号",
+  );
+  await send(room.helper, path + "&recommendation_id=" + card.recommendation_id, "GET", 400);
+  await send(room.seeker, path, "GET", 404);
+}
+
+async function noExchange(room) {
+  const sent = await send(room.seeker, inbox);
+  const received = await send(room.helper, inbox);
+  for (const data of [sent, received]) {
+    verify(
+      !data.contacts.length &&
+        ![proof.contact, proof.senderContact, proof.ownerContact].some((value) =>
+          JSON.stringify(data).includes(value),
+        ),
+      "同意前有一方获得了对方的联系方式",
+    );
+  }
+  return sent.outgoing;
+}
+
+async function defer(room, id) {
+  const initial = await noExchange(room);
+  const result = await send(room.helper, requests + "/" + id, "PATCH", 200, { action: "defer" });
+  verify(result.id === id && result.status === "pending", "先放着被当成了同意或拒绝");
+  verify(isDeepStrictEqual(initial, await noExchange(room)), "先放着向发件人透露了处理进展");
+}
+
+async function append(room, id, expected) {
+  const path = requests + "/" + id;
+  const message = "想了解你在巷口调试室内定位的经验";
+  await send(room.seeker, path, "PATCH", 200, { action: "append", message });
+  await send(room.seeker, path, "PATCH", 409, { action: "append", message: "试着补第二次" });
+  const items = await pending(room, expected);
+  verify(items.find((row) => row.id === id)?.message === message, "补充留言没有送到或被重复覆盖");
+}
+
+async function notices(room, actor, kind) {
+  const { items } = await send(actor, room.path + "/notifications?limit=50");
+  return items.filter((item) => item.kind === kind);
+}
+
+async function delivered(room) {
+  for (let attempt = 0; attempt < 60; attempt++) {
+    if (attempt) await pause(350);
+    const items = await notices(room, room.helper, "introduction");
+    if (items.length === 1) return;
+  }
+  verify(false, "等待右滑来信通知超时");
+}
+
+async function retract(room, withNotices) {
+  const card = await shown(room, discover(room));
+  const id = await invite(room, card);
+  await indexes(room, id, 0);
+  const [arrived] = await pending(room, 1);
+  verify(arrived.id === id && !arrived.message, "右滑没有产生一条无留言申请");
+  await senderCard(room, id, card);
+  if (withNotices) await delivered(room);
+  await defer(room, id);
+  await append(room, id, 1);
+  await indexes(room, id, 0);
+  if (withNotices) {
+    const replies = await notices(room, room.seeker, "introduction_result");
+    verify(!replies.length, "先放着不应产生回应通知");
+  }
+  const receipt = await send(room.seeker, requests + "/" + id, "PATCH", 200, {
+    action: "withdraw",
+  });
+  verify(receipt.id === id && receipt.status === "revoked", "发件人未能撤回申请");
+  await indexes(room, undefined, 0);
+  const incoming = await send(room.helper, inbox);
+  verify(!incoming.incoming.length, "撤回后收件人仍能看到申请");
+  await send(room.helper, incomingPath(room, id), "GET", 404);
+  if (withNotices) {
+    const remaining = await notices(room, room.helper, "introduction");
+    verify(!remaining.length, "撤回后来件通知仍在");
+  }
+}
+
+async function reverse(room, id) {
+  const receipt = await send(room.helper, requests, "POST", 200, {
+    event_id: room.id,
+    target_id: room.seeker.id,
+    request_id: randomUUID(),
+    message: "",
+  });
+  verify(
+    isDeepStrictEqual(receipt, { id, status: "incoming", already_sent: true }),
+    "反向右滑未要求再次同意",
+  );
+  await indexes(room, id, 4);
+  await noExchange(room);
+}
+
+async function exchanged(actor, peer, id, permitted) {
+  const data = await send(actor, inbox + "?peer_id=" + peer.id);
+  const [match] = data.contacts;
+  verify(
+    data.contacts.length === 1 &&
+      match.grant_id === id &&
+      match.user_id === peer.id &&
+      match.channels.length === 1 &&
+      match.channels[0].value === permitted &&
+      !JSON.stringify(data).includes(proof.ownerContact),
+    "同意后交换的渠道与本人设置不符",
+  );
+  return data;
+}
+
+async function confirm(room, id, card) {
   await send(room.helper, requests + "/" + id, "PATCH", 200, { decision: "accepted" });
   await pending(room, 4);
-  const sent = await send(room.seeker, inbox);
+  await indexes(room, undefined, 4);
+  const sent = await exchanged(room.seeker, room.helper, id, proof.contact);
+  const received = await exchanged(room.helper, room.seeker, id, proof.senderContact);
   verify(
-    sent.contacts.some((item) => item.channels.some(({ value }) => value === proof.contact)),
-    "同意后独立联系入口不可用",
+    received.incoming.length === 1 && received.incoming[0].id === id,
+    "限定对方后仍有其他来信",
   );
   verify(
     sent.outgoing.some(
@@ -110,4 +254,24 @@ export async function connections(room) {
     "同意后丢失了推荐来源",
   );
   await shown(room, discover(room));
+}
+
+export async function connections(room, withNotices) {
+  await addChannel(room.helper, proof.contact);
+  await addChannel(room.seeker, proof.senderContact);
+  await addChannel(room.helper, proof.ownerContact, "owner");
+  await section("先放着、补一句和发出后撤回", () => retract(room, withNotices));
+  for (const other of room.writers) await send(other, requests, "POST", 201, invitation(room));
+  await pending(room, 4);
+  const card = await shown(room, discover(room));
+  await respond(room, card, "interested");
+  const id = await invite(room, card);
+  await pending(room, 5);
+  await shown(room, discover(room));
+  await section("反向右滑和再次确认", () => reverse(room, id));
+  await defer(room, id);
+  await append(room, id, 5);
+  await absent(room);
+  await absent(room, teammates(room));
+  await section("同意后双方按设置交换联系方式", () => confirm(room, id, card));
 }

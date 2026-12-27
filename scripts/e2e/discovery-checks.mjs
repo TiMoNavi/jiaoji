@@ -5,6 +5,8 @@ import { send } from "./registration-client.mjs";
 export const proof = {
   name: "乔岚",
   contact: "e2e_hall_map",
+  senderContact: "e2e_line_map",
+  ownerContact: "e2e_owner_note",
   mine: "为校园导览绘制过分层路线图",
   help: "在巷口导航调试过室内定位漂移",
   need: "校准室内定位",
@@ -22,18 +24,46 @@ export const detailPath = (room, card) =>
   room.id +
   "&recommendation_id=" +
   card.recommendation_id;
-const personKeys = ["display_name", "id", "kind", "reason", "recommendation_id"];
+const personKeys = ["card", "display_name", "id", "kind", "reason", "recommendation_id"];
 
-function privateData(value) {
+export function privateData(value) {
   const data = JSON.stringify(value);
-  const markers = [proof.privateNeed, proof.need, proof.contact, "误差记录", "recommendation_only"];
-  verify(!markers.some((marker) => data.includes(marker)), "推荐结果混入需要原文");
+  const markers = [
+    proof.privateNeed,
+    proof.need,
+    proof.contact,
+    proof.senderContact,
+    proof.ownerContact,
+    "误差记录",
+    "recommendation_only",
+  ];
+  verify(!markers.some((marker) => data.includes(marker)), "推荐结果混入受限需要或联系方式");
   verify(
     !/"(?:contacts|channels|admission_id|source_version|priority|snapshot|fact_ids|ranking)"\s*:/.test(
       data,
     ),
     "推荐包含联系方式或内部记录",
   );
+}
+
+export function checkPersonCard(data, visibleNeeds) {
+  const { card, ...rest } = data;
+  const keys = ["avatar", "tagline", "identity", "work", "offers", "needs"];
+  verify(
+    card &&
+      typeof card.tagline === "string" &&
+      Object.keys(card).every((key) => keys.includes(key)),
+    "卡片内容缺失或混入额外字段",
+  );
+  for (const section of [card.identity, card.work, card.offers]) {
+    verify(
+      Array.isArray(section) && section.every((text) => typeof text === "string"),
+      "卡片栏目格式不符",
+    );
+  }
+  verify(isDeepStrictEqual(card.needs, visibleNeeds), "应展示的同场需要与卡片不符");
+  // 只有这一处允许出现同场需要。理由、正文和其他属性仍逐一核对。
+  privateData({ ...rest, card: { ...card, needs: [] } });
 }
 
 export function cardFor(items, helper, kind) {
@@ -55,12 +85,13 @@ export function cardFor(items, helper, kind) {
   } else {
     verify(!/路线图|帮到对方|你提到|对方也|私密|互补/.test(person.reason), "私密需要暴露反向理由");
   }
-  privateData(person);
+  checkPersonCard(person, kind === "mutual" ? [proof.privateNeed] : []);
   return person;
 }
 
 export function checkDetail(detail, card) {
-  privateData(detail);
+  checkPersonCard(detail, card.kind === "mutual" ? [proof.privateNeed] : []);
+  verify(isDeepStrictEqual(detail.card, card.card), "卡片和详情的可见内容不一致");
   verify(
     detail.brief?.id === card.id && detail.page?.owner?.displayName === proof.name,
     "旧卡混入其他人的主页或没有完整发布页",
@@ -88,7 +119,7 @@ export async function feed(room, path = discover(room)) {
     "找人没有使用最新时段",
   );
   verify(data.items.length <= 10, "推荐数量超过一批上限");
-  privateData(data);
+  privateData({ ...data, items: data.items.filter((item) => item.kind !== "person") });
   return data.items;
 }
 
