@@ -1,8 +1,30 @@
 import { ApiFailure } from "@jiaoji/api-client";
-import { EventPost, PostPage, type CreatePost } from "@jiaoji/schema";
+import { EventPost, PostLike, PostPage, type CreatePost, type EventPhotos } from "@jiaoji/schema";
 import { plazaRequest, postsPath, uncertain } from "./plaza-api";
 
 export type Submission = { eventId: string; original?: string; payload: CreatePost };
+
+export async function photoPost(
+  path: string,
+  photo: EventPhotos["items"][number],
+  signal: AbortSignal,
+) {
+  const result = EventPost.safeParse(await plazaRequest(path, "GET", undefined, signal));
+  if (!result.success) throw new ApiFailure("internal", "暂时无法核对原帖。");
+  const post = result.data;
+  if (post.id !== photo.post_id || !post.images.some((image) => image.id === photo.id))
+    throw new ApiFailure("not_found", "这张照片已不在原帖中。");
+  return post;
+}
+
+export function togglePostLike(path: string) {
+  const like = async () => {
+    const result = PostLike.safeParse(await plazaRequest(path + "/like", "POST"));
+    if (!result.success) throw new ApiFailure("internal", "暂时无法核对点赞结果。");
+    return result.data;
+  };
+  return changePost(path, like, ({ liked, like_count }) => ({ liked, like_count }));
+}
 
 function matches(row: EventPost, payload: CreatePost) {
   return (

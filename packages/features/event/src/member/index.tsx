@@ -4,6 +4,7 @@ import { loginUrl } from "@jiaoji/api-client";
 import { useEffect } from "react";
 import { IcebreakerPanel } from "../icebreaker";
 import { finishAdmission } from "../invite-route";
+import { memberAccess } from "./access";
 import { useHome } from "./data";
 import { Hero } from "./hero";
 import { Guide } from "./guide";
@@ -55,14 +56,13 @@ function Questions({ home, open }: HomeProps) {
 }
 
 function More({ home, event, open }: MemberPageProps & HomeActions) {
-  const organizer = event.viewer?.role === "organizer";
-  const canManage = organizer || event.viewer?.duties.includes("admin");
+  const { participant, manager } = memberAccess(event.viewer);
   return (
     <nav className="mh-more" aria-label="更多活动信息">
       <button type="button" onClick={() => open("intro")}>
         活动详情
       </button>
-      {!organizer && (
+      {participant && (
         <button type="button" onClick={() => open("registration")}>
           我的报名
         </button>
@@ -73,17 +73,17 @@ function More({ home, event, open }: MemberPageProps & HomeActions) {
           相册
         </button>
       )}
-      {(organizer || event.people_visibility !== "organizer") && (
+      {(manager || event.people_visibility !== "organizer") && (
         <button type="button" onClick={() => open("members")}>
           参加者
         </button>
       )}
-      {home.ended && (
+      {participant && home.ended && (
         <button type="button" onClick={() => open("feedback")}>
           活动反馈
         </button>
       )}
-      {canManage && (
+      {manager && (
         <button type="button" onClick={() => open("manage")}>
           管理活动
         </button>
@@ -125,7 +125,9 @@ export function MemberHomePage(props: MemberPageProps) {
   useEffect(() => finishAdmission(props.event.code), [props.event.code]);
   const state = useHome(props.eventId);
   const { home, refresh } = state;
-  const { panel, open, back, ice, closeIce } = useNavigation(home, refresh);
+  const { panel: requested, open, back, ice, closeIce } = useNavigation(home, refresh);
+  const personal = requested === "registration" || requested === "feedback";
+  const panel = personal && !memberAccess(props.event.viewer).participant ? null : requested;
   useEffect(() => {
     window.scrollTo(0, 0);
     if (panel && home) document.getElementById("mh-view-title")?.focus();

@@ -11,6 +11,7 @@ const target = z.enum([
   "profile",
   "recommend",
   "inbox",
+  "connections",
   "album",
   "announcement",
   "feedback",

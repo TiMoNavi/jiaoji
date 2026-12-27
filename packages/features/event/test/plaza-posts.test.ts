@@ -5,7 +5,14 @@ import type { EventPost } from "@jiaoji/schema";
 import { mergePosts, plazaRequest, postsPath, removed, prepareImage } from "../src/plaza-api";
 import { draftKey, parseDraft } from "../src/post-draft";
 import { editorStatus } from "../src/post-editor-state";
-import { checkPost, changePost, savePost, type Submission } from "../src/post-write";
+import {
+  checkPost,
+  changePost,
+  photoPost,
+  savePost,
+  togglePostLike,
+  type Submission,
+} from "../src/post-write";
 
 vi.mock("@jiaoji/api-client", async (original) => ({
   ...(await original<typeof ApiClient>()),
@@ -113,6 +120,39 @@ describe("回执不明", () => {
     call.mockResolvedValueOnce({ items: [row], next_cursor: null });
     await expect(checkPost(submission)).rejects.toThrow("已有相同文字");
     expect(call.mock.calls[0]?.[0]).toBe(postsPath(first, "mine"));
+  });
+});
+
+describe("相册原帖", () => {
+  const image = { id: first, width: 760, height: 440 };
+  const post = { ...example(second), images: [image] };
+
+  it("相册仅展示当前照片所属的原帖，原图移除或帖子不对应时不能点赞", async () => {
+    const photo = { ...image, post_id: post.id, created_at: post.created_at };
+    const path = postsPath(other, "all") + "/" + post.id;
+    const read = () => photoPost(path, photo, new AbortController().signal);
+    call.mockResolvedValueOnce(post);
+    await expect(read()).resolves.toEqual(post);
+    call
+      .mockResolvedValueOnce({ ...post, id: other })
+      .mockResolvedValueOnce({ ...post, images: [] });
+    await expect(read()).rejects.toMatchObject({ code: "not_found" });
+    await expect(read()).rejects.toMatchObject({ code: "not_found" });
+    expect(call.mock.calls.map((args) => args.slice(0, 2))).toEqual(Array(3).fill([path, "GET"]));
+  });
+
+  it("原帖点赞与广场共用一次写入，回执不完整时只重读，拒绝访问时不重发", async () => {
+    const path = postsPath(other, "all") + "/" + post.id;
+    const saved = { liked: true, like_count: 3 };
+    call.mockResolvedValueOnce({}).mockResolvedValueOnce({ ...post, ...saved });
+    await expect(togglePostLike(path)).resolves.toEqual(saved);
+    call.mockRejectedValueOnce(new ApiFailure("forbidden", "权限已变更"));
+    await expect(togglePostLike(path)).rejects.toMatchObject({ code: "forbidden" });
+    expect(call.mock.calls.map((args) => args.slice(0, 2))).toEqual([
+      [path + "/like", "POST"],
+      [path, "GET"],
+      [path + "/like", "POST"],
+    ]);
   });
 });
 

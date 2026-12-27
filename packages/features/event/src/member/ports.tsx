@@ -1,6 +1,7 @@
 import type { MemberHomeSlot } from "@jiaoji/schema";
 import type { HomeProps } from "./types";
 import { Icon } from "./visuals";
+import { earlyReview } from "./access";
 
 const profileCopy = {
   empty: ["交资料，做个人说明书", "开始"],
@@ -16,7 +17,18 @@ const matching = {
   history: ["回看已经认识的人", "看记录"],
 } as const;
 
+function ConnectionHistory({ open }: Pick<HomeProps, "open">) {
+  return (
+    <button type="button" className="mh-find" onClick={() => open("connections")}>
+      <strong>本场联系人</strong>
+      <small>结束后可看推荐历史</small>
+      <em>看记录</em>
+    </button>
+  );
+}
+
 function Find({ home, open }: HomeProps) {
+  if (earlyReview(home)) return <ConnectionHistory open={open} />;
   const { state, via, goal, title } = home.recommend;
   const locked = state === "locked";
   const failed = state === "unavailable";

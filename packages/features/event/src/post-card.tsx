@@ -4,14 +4,14 @@
  * 一条帖子：作者、正文、图片、点赞评论，以及本人和主办方的操作（编辑、置顶、删除）。
  * 列表里正文太长会收起；点帖子打开详情（detail 模式不收起，评论直接展开）。
  */
-import type { EventPost, PostLike } from "@jiaoji/schema";
+import type { EventPost } from "@jiaoji/schema";
 import { useState } from "react";
 import { errorText } from "@jiaoji/api-client";
 import { ReportContent } from "@jiaoji/web-kit/event/report-content";
 import { imageUrl, plazaRequest, removed, timeAgo } from "./plaza-api";
 
 import { Comments } from "./post-comments";
-import { changePost } from "./post-write";
+import { changePost, togglePostLike } from "./post-write";
 
 /** 列表里超过这么多字（或行）就收起 */
 const CLAMP_CHARS = 220;
@@ -213,7 +213,6 @@ function PostFooter({ card, actions }: PostControls) {
   const { post, eventId, onChange, onOpen } = card;
   const { busy, act, commentsOpen, setCommentsOpen } = actions;
   const path = `/events/${eventId}/posts/${post.id}`;
-  const like = () => plazaRequest<PostLike>(path + "/like", "POST");
   return (
     <footer>
       <button
@@ -223,7 +222,7 @@ function PostFooter({ card, actions }: PostControls) {
         disabled={busy}
         onClick={() =>
           act(
-            () => changePost(path, like, ({ liked, like_count }) => ({ liked, like_count })),
+            () => togglePostLike(path),
             (result) => onChange({ ...post, liked: result.liked, like_count: result.like_count }),
           )
         }

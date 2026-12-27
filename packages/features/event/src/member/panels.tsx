@@ -4,6 +4,7 @@ import { RegistrationPanel } from "../enrollment/details";
 import { About } from "../event-home";
 import { PeopleProvider, PeopleSection } from "../people-orb";
 import { Plaza } from "../plaza";
+import { memberAccess } from "./access";
 import { Feedback } from "./feedback";
 import { NotificationCenter } from "./news";
 import { type Panel, titleFor } from "./navigation";
@@ -51,7 +52,7 @@ function Attendees({ event }: MemberPageProps) {
   return (
     <PeopleProvider
       code={event.code}
-      audience={event.viewer?.role === "organizer" ? "organizer" : "members"}
+      audience={memberAccess(event.viewer).manager ? "organizer" : "members"}
       visibility={event.people_visibility}
     >
       <PeopleSection code={event.code} />
@@ -61,8 +62,7 @@ function Attendees({ event }: MemberPageProps) {
 
 function Content(props: PanelProps) {
   const { home, event, open, refresh, eventId, panel, renderActivities } = props;
-  const organizer = event.viewer?.role === "organizer";
-  const moderator = organizer || event.viewer?.duties.includes("admin") === true;
+  const { manager } = memberAccess(event.viewer);
   const slot = home.slots.find((item) => item.kind === panel);
   const exit = slot?.status === "closed" && slot.kind === "team" && exitBoardId();
   if (exit) return renderActivities("team", exit, home.time_zone, home.ended, true);
@@ -75,14 +75,13 @@ function Content(props: PanelProps) {
     case "news":
       return <NotificationCenter home={home} open={open} refresh={refresh} />;
     case "registration":
-      if (organizer) return <p>你是这场活动的主办方，可以从管理活动查看报名情况。</p>;
       return <RegistrationPanel eventId={eventId} ended={home.ended} back={props.back} />;
     case "announcement":
       return <p className="mh-copy">{home.announcement || "暂无公告"}</p>;
     case "live":
       return renderActivities(undefined, undefined, home.time_zone, home.ended);
     case "plaza":
-      return <Plaza eventId={eventId} organizer={moderator} canPost={home.plaza.can_post} />;
+      return <Plaza eventId={eventId} organizer={manager} canPost={home.plaza.can_post} />;
     case "album":
       return <Album eventId={eventId} />;
     case "members":

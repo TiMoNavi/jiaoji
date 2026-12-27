@@ -1,7 +1,7 @@
 "use client";
 
 /** 点开图片看大图：可以左右翻，点空白处或按 Esc 关掉。 */
-import { useEffect, useRef } from "react";
+import { type ReactNode, useEffect, useRef } from "react";
 
 type LightboxProps = {
   /** 图片地址；为空数组时不显示 */
@@ -9,6 +9,7 @@ type LightboxProps = {
   index: number;
   onIndex: (next: number) => void;
   onClose: () => void;
+  children?: ReactNode;
 };
 
 function useLightbox({ images, index, onIndex }: LightboxProps) {
@@ -86,6 +87,7 @@ export function Lightbox(props: LightboxProps) {
             ×
           </button>
           <LightboxNavigation {...props} />
+          {props.children}
         </>
       )}
     </dialog>

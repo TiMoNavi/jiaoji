@@ -2,12 +2,10 @@
  * 分享出去的东西：邀请页和活动海报。活动内容问 event，报没报名问 signup，
  * 图片放对象存储；这个服务自己不存任何记录。
  */
-import { memberCan } from "@jiaoji/policy";
 import {
   posterKey,
   type EVENT_INTERNAL,
   type EventDuty,
-  type EventRole,
   type InternalApi,
   type MemberState,
   type PublicEvent,
@@ -38,14 +36,14 @@ function invitationReader(events: ShareEvents, signups: ShareSignups) {
         signups.counts({ event_ids: [id] }),
         userId ? signups.membership({ event_id: id, user_id: userId }).then((r) => r.member) : null,
       ]);
+      if (member && member.event_id !== id) throw notFound();
       const { capacity } = invite.info;
-      const manager = memberCan(member, "manage");
       return {
         ...invite,
         full: capacity !== null && (items[0]?.active ?? 0) >= capacity,
         viewer: userId
           ? {
-              role: member ? ((manager ? "organizer" : "member") as EventRole) : null,
+              role: member?.role ?? null,
               duties: (member?.state === "active" ? member.duties : []) as EventDuty[],
               state: (member?.state as MemberState | undefined) ?? null,
               event_id: member?.role === "organizer" || member?.state === "active" ? id : null,
