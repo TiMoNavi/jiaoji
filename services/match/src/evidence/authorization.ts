@@ -43,12 +43,7 @@ export function authorized(profile: ProfileCandidate, hints?: readonly string[])
   const usable: EvidenceFact[] = [];
   const quotable: EvidenceFact[] = [];
   for (const record of rank.values()) {
-    if (
-      !record ||
-      record.role === "link" ||
-      record.role === "seek" ||
-      ["contact", "seeking", "links"].includes(record.block)
-    )
+    if (!record || record.role === "link" || ["contact", "seeking", "links"].includes(record.block))
       continue;
     if (record.category !== undefined && record.role !== "offer") continue;
     if (!safeText(record.text)) continue;
