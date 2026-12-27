@@ -75,7 +75,7 @@ async function releaseJoin(runtime: SignupRuntime, token: string) {
 }
 
 function checkDeadline(start: number) {
-  if (performance.now() - start >= 30_000)
+  if (performance.now() >= start + 30_000)
     throw new AppError("conflict", "本次报名超时，请刷新后重试");
 }
 

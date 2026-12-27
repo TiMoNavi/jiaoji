@@ -13,7 +13,7 @@ import type { Transaction } from "./types";
 const writeDeadlineMs = 30_000;
 
 function checkDeadline(start: number) {
-  if (performance.now() - start >= writeDeadlineMs) {
+  if (performance.now() >= start + writeDeadlineMs) {
     throw new AppError("conflict", "名单更新超时，设置未保存，请刷新后再试");
   }
 }

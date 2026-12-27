@@ -64,10 +64,10 @@ export async function reviewed<T>(
   action: (decisions: Decisions) => Promise<T>,
 ) {
   const releases: string[] = [];
-  const start = performance.now();
+  // 性能时钟有小数，临界点先减起点会把恰满 30 秒算成不足。
+  const deadline = performance.now() + 30_000;
   const guard = () => {
-    if (performance.now() - start >= 30_000)
-      throw new AppError("conflict", "报名核对超时，请刷新重试");
+    if (performance.now() >= deadline) throw new AppError("conflict", "报名核对超时，请刷新重试");
   };
   try {
     const eligible = await query(runtime, { eventId, userIds, releases });

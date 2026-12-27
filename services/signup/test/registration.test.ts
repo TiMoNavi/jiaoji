@@ -295,20 +295,28 @@ it("写入完成后释放本次题版，失败也释放，其他预约不受影�
   expect(finishRegistration).toHaveBeenCalledTimes(2);
 });
 
-it("30 秒核验超时不入场，也释放题版", async () => {
-  const { service, beginRegistration, finishRegistration, id } = await workshop();
-  const token = randomUUID();
-  const timer = vi.spyOn(performance, "now");
+it.each(["admit", "join"])("%s 入场恰好到 30 秒时释放预约，不占座", async (mode) => {
+  const { service, beginRegistration, finishRegistration, finishJoin, id } = await workshop();
+  // 这两个时刻相减会得到 29999.999999999996，实际正好到了截止时刻。
+  const start = 9_000.000009;
+  const timer = vi.spyOn(performance, "now").mockReturnValue(start);
   try {
-    const start = performance.now();
-    timer.mockReturnValue(start);
-    beginRegistration.mockImplementationOnce(async () => {
-      timer.mockReturnValue(start + 30_000);
-      return { token, eligible: [applicant] };
-    });
-    await expect(service.admit(applicant, id, [])).rejects.toMatchObject({ code: "conflict" });
+    if (mode === "admit") {
+      const token = randomUUID();
+      beginRegistration.mockImplementationOnce(async () => {
+        timer.mockReturnValue(start + 30_000);
+        return { token, eligible: [applicant] };
+      });
+      await expect(service.admit(applicant, id, [])).rejects.toMatchObject({ code: "conflict" });
+      expect(finishRegistration).toHaveBeenCalledWith({ token });
+    } else {
+      timer.mockReturnValueOnce(start).mockReturnValue(start + 30_000);
+      await expect(service.join(applicant, "ABCDEF")).rejects.toMatchObject({
+        message: "本次报名超时，请刷新后重试",
+      });
+      expect(finishJoin).toHaveBeenCalledOnce();
+    }
     expect(await service.membership(id, applicant)).toBeNull();
-    expect(finishRegistration).toHaveBeenCalledWith({ token });
   } finally {
     timer.mockRestore();
   }
