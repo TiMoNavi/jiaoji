@@ -6,11 +6,19 @@
 - **我的画像**。活动里最主要的板块。AI 先请本人交资料，再聊几轮、交照片，主页边聊边成形。本人发布后可用于推荐，下一场沿用。也能手填简介，或只写一条兴趣。本人选择公开后，可分享链接和同一版式的 1080 像素宽长图。
 - **帮我找人**。这是 AI 推荐的入口。发布画像后，按当前阶段找队友、找人帮忙或认识作品作者。点人物卡或头像，打开对方允许你看的完整说明书。对方的需要为私密时，只说他能帮你什么。
 
-## 停点 3 · 2026-12-27
+## 停点 3 · 2026-12-28 修订
 
-**先看[评审图册和十二段录屏](https://github.com/TiMoNavi/jiaoji/blob/codex/review-phase-3/review/phase-3/README.md)。** 从[手机上的活动主页](https://github.com/TiMoNavi/jiaoji/blob/codex/review-phase-3/review/phase-3/mobile/README.md)开始，再看[林禾的完整说明书](https://github.com/TiMoNavi/jiaoji/blob/codex/review-phase-3/review/phase-3/manual/README.md)、[实际下载的长图](https://github.com/TiMoNavi/jiaoji/blob/codex/review-phase-3/review/phase-3/manual/manual-export-390.png)和[一条兴趣做出的主页](https://github.com/TiMoNavi/jiaoji/blob/codex/review-phase-3/review/phase-3/short/README.md)。评审分支单独保留，不合入主分支。
+[两段新录屏和双端截图](https://github.com/TiMoNavi/jiaoji/blob/codex/review-phase-3/review/phase-3/revision-1/README.md) · [第 8 节逐项核对](docs/phase-3/revision.md) · [产品方批复](docs/reviews/stop-3.md) · [合并请求 #56](https://github.com/TiMoNavi/jiaoji/pull/56)
 
-[六个身份的两轮走查](docs/phase-3/walkthrough.md)记录了哪里卡住、怎样改。[本轮复核](docs/phase-3/verification.md)列出验证方法和未完成的部分。图中人物、活动和作品都是虚构的。录制时重放了对这些样例实际调用 DeepSeek 得到的答复，页面大多使用本机模拟接口。当前状态以[进度](docs/progress.md)为准。
+进活动点“帮我找人”，先刷卡。点云朵问眼前这个人，长按或点搜索到星球。右滑后 4 秒内能撤回，滑到下一人会提前发出。对方也想认识你时，仍须另点同意。
+
+注册收称呼和本人的联系方式。报名答过的身份、技能在做画像时让本人核对。第二场可沿用。发布前能切换简卡、卡片、完整画像、分享版。分享长图先看成品，可分别去掉联系方式和主页二维码。公开网页和图片都不放本场需要。
+
+### 2026-12-27 首次送审
+
+**[评审图册和十二段录屏](https://github.com/TiMoNavi/jiaoji/blob/codex/review-phase-3/review/phase-3/README.md)。** 从[手机上的活动主页](https://github.com/TiMoNavi/jiaoji/blob/codex/review-phase-3/review/phase-3/mobile/README.md)开始，再看[林禾的完整说明书](https://github.com/TiMoNavi/jiaoji/blob/codex/review-phase-3/review/phase-3/manual/README.md)、[实际下载的长图](https://github.com/TiMoNavi/jiaoji/blob/codex/review-phase-3/review/phase-3/manual/manual-export-390.png)和[一条兴趣做出的主页](https://github.com/TiMoNavi/jiaoji/blob/codex/review-phase-3/review/phase-3/short/README.md)。评审分支单独保留，不合入主分支。
+
+[六个身份的两轮走查](docs/phase-3/walkthrough.md)记录了哪里卡住、怎样改。[首次送审记录](docs/phase-3/verification.md)列出验证方法和未完成的部分。图中人物、活动和作品都是虚构的。录制时重放了对这些样例实际调用 DeepSeek 得到的答复，页面大多使用本机模拟接口。当前状态以[进度](docs/progress.md)为准。
 
 | 想了解 | 从哪里看 |
 | --- | --- |
