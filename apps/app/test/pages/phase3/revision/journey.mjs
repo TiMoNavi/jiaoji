@@ -71,6 +71,7 @@ async function firstEvent(person, host, marker) {
   await click(person.page, "下一步");
   await fill(person.page, "领取的衣服尺码", marker);
   await submit(person, event, marker);
+  await person.page.locator('.mh[data-event-id="' + event.id + '"]').waitFor();
   return event;
 }
 
@@ -157,6 +158,7 @@ async function again(person, host, marker) {
   await submit(person, event, "会带");
   await page.getByPlaceholder("比如，熟悉上海老街的人").fill(secondNeed);
   await click(page, "保存本场需要");
+  await page.locator('.mh[data-event-id="' + event.id + '"]').waitFor();
   const needs = await until(
     () => send(person, needAddress(event)),
     (rows) => JSON.stringify(rows).includes(secondNeed),
