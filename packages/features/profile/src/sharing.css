@@ -92,5 +92,11 @@
   }
   .mp .mp-actions .ui-buttonc {
     flex: 1 1 auto;
+    min-height: 44px;
+  }
+}
+@media (max-width: 389px) {
+  .mp .mp-actions:has(> button:nth-of-type(4)) .ui-buttonc {
+    flex-basis: calc(50% - 4px);
   }
 }
