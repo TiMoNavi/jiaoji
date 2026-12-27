@@ -98,8 +98,8 @@ export function binding(row: ScopedSession) {
 
 function withoutContacts(row: ScopedSession) {
   return JSON.stringify(row, function (this: unknown, key: string, value: unknown) {
-    // 身份版本号可能恰好包含像手机号的一段数字，不按自由文字处理。
-    if (this === row && key === "viewerConsentRevision") return value;
+    // 时段编号和授权版本可能恰好含一段类似手机号的数字。只跳过已校验的顶层标识。
+    if (this === row && (key === "phaseId" || key === "viewerConsentRevision")) return value;
     if (typeof value !== "string" || Uuid.safeParse(value).success) return value;
     return redactForModel(value);
   });

@@ -151,3 +151,17 @@ check("语境按推荐编号保留，旧对话证据复查不携带联系方式"
   expect(restored.recommendationIntents?.[recommendationId]).toContain("找懂造纸的同伴");
   expect(restored.recommendationIntents?.[recommendationId]).not.toContain("example.invalid");
 });
+
+check("时段编号与授权版本保留原值，相同数字写到对话正文会被遮蔽", async () => {
+  const { key, record } = sample();
+  const sessions = store();
+  const digits = "19000000000";
+  const phaseId = "phase_" + digits;
+  const viewerConsentRevision = "rev_" + digits;
+  await sessions.set(key, { ...record(), phaseId, viewerConsentRevision, hints: [digits] });
+  const state = await sessions.get(key);
+  expect(state.phaseId).toBe(phaseId);
+  expect(state.viewerConsentRevision).toBe(viewerConsentRevision);
+  expect(state.hints.join()).not.toContain(digits);
+  await sessions.set(key, state);
+});
