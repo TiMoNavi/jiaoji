@@ -12,6 +12,7 @@ export const SERVICES = [
   "roster",
   "onboarding",
   "signup",
+  "notify",
   "share",
 ] as const;
 export type Service = (typeof SERVICES)[number];
@@ -19,6 +20,7 @@ export type Service = (typeof SERVICES)[number];
 /** 同一个前缀下只有一部分归某个服务时，按整条路径匹配；优先于前缀 */
 const PATTERNS: ReadonlyArray<readonly [RegExp, Service]> = [
   [/^\/events\/[^/]+\/activities(\/|$)/, "activity"],
+  [/^\/events\/[^/]+\/notifications(\/|$)/, "notify"],
   [/^\/events\/[^/]+\/roster(\/|$)/, "roster"],
   [/^\/me\/onboarding$/, "onboarding"],
   // 报名和成员归 signup，活动本身和邀请页归 event
@@ -28,6 +30,7 @@ const PATTERNS: ReadonlyArray<readonly [RegExp, Service]> = [
   // /me/profile 本身（撤下发布）仍归拼页面的 core
   [/^\/me\/profile\/.+/, "profile"],
   [/^\/profiles\/[^/]+\/page$/, "profile"],
+  [/^\/profiles\/[^/]+\/media\/[^/]+$/, "profile"],
 ];
 
 /**

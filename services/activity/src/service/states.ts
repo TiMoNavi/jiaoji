@@ -8,7 +8,10 @@ import { notFound } from "./permissions";
 import { AppError } from "@jiaoji/server";
 
 /** 本场已入场的人 */
-export async function membersOf(runtime: ActivityRuntime, eventId: string) {
+export async function membersOf(
+  runtime: { signups: Pick<ActivityRuntime["signups"], "roster"> },
+  eventId: string,
+) {
   const { signups } = runtime;
 
   const { members } = await signups.roster({ event_id: eventId });
@@ -20,23 +23,28 @@ export async function membersOf(runtime: ActivityRuntime, eventId: string) {
   return { roles, admissions };
 }
 
+function participantContext(runtime: ActivityRuntime, snapshot: Snapshot) {
+  const { clock, cards } = runtime;
+
+  return {
+    actor: snapshot.actor,
+    now: clock(),
+    members: async () => snapshot.members.roles,
+    admissions: snapshot.members.admissions,
+    // 昵称归账号服务：只在事务结束后算视图时用
+    names: async (ids: string[]) =>
+      new Map([...(await cards(ids))].map(([id, card]) => [id, card.displayName])),
+  };
+}
+
 /** 算视图和执行动作要用的东西；snapshot.rows 是本场全部板块，用来取上游给的内容 */
 export async function context(
   runtime: ActivityRuntime,
   stored: Row,
   snapshot: Snapshot,
 ): Promise<ModuleContext<never, never> & Pick<Row, "version">> {
-  const { clock, cards } = runtime;
   const row = currentAppointments(stored, snapshot.members.admissions);
-
-  const base = {
-    actor: snapshot.actor,
-    now: clock(),
-    members: async () => snapshot.members.roles,
-    // 昵称归账号服务：只在事务结束后算视图时用
-    names: async (ids: string[]) =>
-      new Map([...(await cards(ids))].map(([id, card]) => [id, card.displayName])),
-  };
+  const base = participantContext(runtime, snapshot);
   const upstream: Partial<Resources> = {};
   for (const [slot, id] of Object.entries(row.links)) {
     const source = snapshot.rows.find((other) => other.id === id);
@@ -46,6 +54,7 @@ export async function context(
     const given = await provide({
       ...base,
       activityId: source.id,
+      open: source.open,
       config: source.config as never,
       state: source.state as never,
       upstream: {},
@@ -55,6 +64,7 @@ export async function context(
   return {
     ...base,
     activityId: row.id,
+    open: row.open,
     version: row.version,
     config: row.config as never,
     state: row.state as never,

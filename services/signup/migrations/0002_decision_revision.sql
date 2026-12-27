@@ -1,0 +1,1 @@
+ALTER TABLE "signup"."event_members" ADD COLUMN "decision_revision" integer DEFAULT 0 NOT NULL;
