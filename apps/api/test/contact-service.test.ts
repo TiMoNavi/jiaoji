@@ -46,16 +46,14 @@ describe("联系方式服务单独部署", () => {
       .insert(events)
       .values({ info: EMPTY_EVENT_INFO, createdBy: alice, status: "published" })
       .returning();
-    await coreDb
-      .insert(eventMembers)
-      .values(
-        [alice, bob].map((userId) => ({
-          eventId: event!.id,
-          userId,
-          state: "active",
-          joinedAt: new Date(),
-        })),
-      );
+    await coreDb.insert(eventMembers).values(
+      [alice, bob].map((userId) => ({
+        eventId: event!.id,
+        userId,
+        state: "active",
+        joinedAt: new Date(),
+      })),
+    );
     // 联系方式服务的库里故意没有活动成员：同场与否只能来自 core
     for (const statement of roleStatements) await own.pg.exec(statement);
     await own.pg.exec(`SET ROLE ${CONTACT_ROLE}`);
