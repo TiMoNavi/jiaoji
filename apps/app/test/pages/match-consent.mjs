@@ -2,17 +2,16 @@
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { setup, origin, finish } from "./backend.mjs";
-import { date, me } from "./fixtures.mjs";
+import { date } from "./fixtures.mjs";
+import { prepareFilledProfile, previewPanel, stageOf } from "./phase3/wizard.mjs";
 
 const read = "/account/consents";
 const write = read + "/match";
 const publish = "/me/profile/publish";
 const draft = "/me/profile/draft";
-const panel = (page) => page.locator(".pp-foot");
-const quick = (page) => page.locator(".pp-quick-publish");
+const preview = (page) => page.getByRole("region", { name: "预览与发布" });
 const recommend = (scope) => scope.getByRole("checkbox", { name: /允许同场的人用 AI/ });
-const submit = (scope) =>
-  scope.getByRole("button", { name: /发布我的画像|更新已发布的画像|更新我的画像/ });
+const submit = (scope) => scope.getByRole("button", { name: "确认并发布", exact: true });
 const dialog = (page) => page.getByRole("dialog", { name: "发布好了" });
 const attempts = (test) => test.calls.filter((item) => item.key === write || item.key === publish);
 const changes = (test) =>
@@ -20,22 +19,11 @@ const changes = (test) =>
     .filter((item) => item.key === write)
     .map((item) => JSON.parse(item.body));
 const published = (test) => attempts(test).filter((item) => item.key === publish);
-const small = (page) => page.viewportSize().width === 390;
 const revoked = { purpose: "match", policyVersion: "previous", revokedAt: date };
 
 async function open(test, { previous, number = null } = {}) {
   const { page, data } = test;
-  test.threads.set("sample", "profile");
-  await page.addInitScript((id) => {
-    const entries = ["纸艺", "工坊", "同伴"].map((text, index) => ({
-      id: index + 1,
-      kind: "me",
-      text,
-    }));
-    const saved = { conversationId: "sample", round: entries.length, entries };
-    localStorage.setItem("jiaoji-agent:profile:" + id, JSON.stringify(saved));
-    localStorage.setItem("jiaoji-onboarding-handoff:" + id + ":sample", "local");
-  }, me.id);
+  await prepareFilledProfile(test);
   data[read] = { consents: previous ? [previous] : [], policy_versions: { match: "current" } };
   data[draft] = { ...data[draft], published_no: number };
   data[write] = {};
@@ -45,37 +33,39 @@ async function open(test, { previous, number = null } = {}) {
     public_page: false,
     public_profile: null,
   };
-  await page.goto(origin + "/chat");
-  await quick(page).waitFor();
+  await page.goto(origin + "/chat?step=review");
+  await previewPanel(page);
 }
 
-async function openPanel(page) {
-  if (small(page)) await page.getByRole("button", { name: "Open 我的画像" }).click();
-  const side = panel(page);
-  await recommend(side).waitFor();
-  return side;
+async function readCard(page) {
+  const panel = preview(page);
+  await panel.getByRole("button", { name: "卡片", exact: true }).click();
+  await panel.getByRole("article", { name: "卡片预览" }).waitFor();
+  await recommend(panel).waitFor();
+  return panel;
 }
 
-async function backToChat(page) {
-  if (small(page)) await page.keyboard.press("Escape");
-  await recommend(quick(page)).waitFor();
-  return quick(page);
+async function revisitPreview(page) {
+  await stageOf(page, "preview").getByRole("button", { name: "返回", exact: true }).click();
+  const panel = await previewPanel(page);
+  await recommend(panel).waitFor();
+  return panel;
 }
 
 async function firstDecline(test) {
   await open(test);
-  const side = await openPanel(test.page);
-  assert(await recommend(side).isChecked());
-  await recommend(side).uncheck();
+  const card = await readCard(test.page);
+  assert(await recommend(card).isChecked());
+  await recommend(card).uncheck();
   assert.deepEqual(attempts(test), []);
   test.faults.add(write);
-  await submit(side).click();
-  await Promise.race([side.getByRole("alert").first().waitFor(), dialog(test.page).waitFor()]);
+  await submit(card).click();
+  await Promise.race([card.getByRole("alert").first().waitFor(), dialog(test.page).waitFor()]);
   assert.deepEqual(changes(test), [{ granted: false }]);
   assert.equal(published(test).length, 0);
-  assert.equal(await recommend(side).isChecked(), false);
+  assert.equal(await recommend(card).isChecked(), false);
   test.faults.delete(write);
-  await submit(side).click();
+  await submit(card).click();
   await dialog(test.page).waitFor();
   assert.deepEqual(
     attempts(test).map((call) => call.verb),
@@ -84,18 +74,19 @@ async function firstDecline(test) {
   assert.deepEqual(changes(test), [{ granted: false }, { granted: false }]);
 }
 
-async function quickAfterDecline(test) {
+async function revisitAfterDecline(test) {
   await open(test);
-  const side = await openPanel(test.page);
-  await recommend(side).uncheck();
-  const chat = await backToChat(test.page);
-  assert.equal(await recommend(chat).isChecked(), false);
+  const card = await readCard(test.page);
+  await recommend(card).uncheck();
+  const view = await revisitPreview(test.page);
+  assert.equal(await recommend(view).isChecked(), false);
   test.hold = write;
   const started = test.page.waitForRequest((req) => new URL(req.url()).pathname === "/api" + write);
-  await submit(chat).click();
+  await submit(view).click();
   await started;
-  assert(await submit(chat).isDisabled());
-  assert(await recommend(chat).isDisabled());
+  const pending = view.getByRole("button", { name: "正在发布…", exact: true });
+  assert(await pending.isDisabled());
+  assert(await recommend(view).isDisabled());
   assert.equal(published(test).length, 0);
   test.resume();
   await dialog(test.page).waitFor();
@@ -108,16 +99,16 @@ async function quickAfterDecline(test) {
 
 async function oldDecline(test) {
   await open(test, { previous: revoked, number: 3 });
-  const side = await openPanel(test.page);
-  assert.equal(await recommend(side).isChecked(), false);
+  const card = await readCard(test.page);
+  assert.equal(await recommend(card).isChecked(), false);
   test.faults.add(publish);
-  await submit(side).click();
-  await side.getByRole("alert").filter({ hasText: "模拟服务繁忙" }).waitFor();
-  assert.equal(await recommend(side).isChecked(), false);
+  await submit(card).click();
+  await card.getByRole("alert").filter({ hasText: "模拟服务繁忙" }).waitFor();
+  assert.equal(await recommend(card).isChecked(), false);
   test.faults.delete(publish);
-  const chat = await backToChat(test.page);
-  assert.equal(await recommend(chat).isChecked(), false);
-  await submit(chat).click();
+  const view = await revisitPreview(test.page);
+  assert.equal(await recommend(view).isChecked(), false);
+  await submit(view).click();
   await dialog(test.page).waitFor();
   assert.deepEqual(changes(test), []);
   assert.equal(published(test).length, 2);
@@ -126,35 +117,35 @@ async function oldDecline(test) {
 async function unavailable(test) {
   test.faults.add(read);
   await open(test, { previous: revoked });
-  const chat = quick(test.page);
-  const retry = chat.getByRole("button", { name: "重新读取推荐设置" });
+  const view = preview(test.page);
+  const retry = view.getByRole("button", { name: "重新读取推荐设置" });
   await retry.waitFor();
-  assert(await submit(chat).isDisabled());
-  assert.equal(await recommend(chat).count(), 0);
+  assert(await submit(view).isDisabled());
+  assert.equal(await recommend(view).count(), 0);
   assert.deepEqual(attempts(test), []);
   test.faults.delete(read);
   await retry.click();
-  await recommend(chat).waitFor();
-  assert.equal(await recommend(chat).isChecked(), false);
-  await submit(chat).click();
+  await recommend(view).waitFor();
+  assert.equal(await recommend(view).isChecked(), false);
+  await submit(view).click();
   await dialog(test.page).waitFor();
   assert.deepEqual(changes(test), []);
 }
 
 async function explicitEnable(test) {
   await open(test, { previous: revoked, number: 2 });
-  const chat = quick(test.page);
+  const view = preview(test.page);
   test.faults.add(write);
-  await recommend(chat).check();
-  const retry = chat.getByRole("button", { name: "重新保存推荐设置" });
+  await recommend(view).check();
+  const retry = view.getByRole("button", { name: "重新保存推荐设置" });
   await retry.waitFor();
-  assert(await submit(chat).isDisabled());
+  assert(await submit(view).isDisabled());
   test.faults.delete(write);
   await retry.click();
   await retry.waitFor({ state: "hidden" });
-  const side = await openPanel(test.page);
-  assert(await recommend(side).isChecked());
-  await submit(side).click();
+  const card = await readCard(test.page);
+  assert(await recommend(card).isChecked());
+  await submit(card).click();
   await dialog(test.page).waitFor();
   const yes = { granted: true, policy_version: "current" };
   assert.deepEqual(changes(test), [yes, yes]);
@@ -163,53 +154,53 @@ async function explicitEnable(test) {
 
 async function alreadyPublishedWithoutRecord(test) {
   await open(test, { number: 2 });
-  const chat = quick(test.page);
-  await recommend(chat).waitFor();
-  assert.equal(await recommend(chat).isChecked(), false);
-  await submit(chat).click();
+  const view = preview(test.page);
+  await recommend(view).waitFor();
+  assert.equal(await recommend(view).isChecked(), false);
+  await submit(view).click();
   await dialog(test.page).waitFor();
   assert.deepEqual(changes(test), [{ granted: false }]);
 }
 
 async function untouchedDefault(test) {
   await open(test);
-  const chat = quick(test.page);
-  await recommend(chat).waitFor();
-  assert(await recommend(chat).isChecked());
+  const view = preview(test.page);
+  await recommend(view).waitFor();
+  assert(await recommend(view).isChecked());
   // 页面打开后本人可能已在另一端关闭推荐，未动过的默认勾选不应覆盖服务端选择。
   test.data[read].consents = [revoked];
-  await submit(chat).click();
+  await submit(view).click();
   await dialog(test.page).waitFor();
   assert.deepEqual(changes(test), []);
 }
 
 async function retryPublicationOnly(test) {
   await open(test);
-  const chat = quick(test.page);
-  await recommend(chat).uncheck();
+  const view = preview(test.page);
+  await recommend(view).uncheck();
   test.faults.add(publish);
-  await submit(chat).click();
+  await submit(view).click();
   await test.page
     .getByText(/模拟服务繁忙/)
     .first()
     .waitFor();
-  assert.equal(await recommend(chat).isChecked(), false);
+  assert.equal(await recommend(view).isChecked(), false);
   test.faults.delete(publish);
-  const side = await openPanel(test.page);
-  await submit(side).click();
+  const card = await readCard(test.page);
+  await submit(card).click();
   await dialog(test.page).waitFor();
   assert.deepEqual(
     attempts(test).map((call) => call.verb),
     ["PATCH", "POST", "POST"],
   );
   assert.deepEqual(changes(test), [{ granted: false }]);
-  const [fromChat, fromPanel] = published(test);
-  assert.deepEqual(JSON.parse(fromChat.body), JSON.parse(fromPanel.body));
+  const [firstTry, retry] = published(test);
+  assert.deepEqual(JSON.parse(firstTry.body), JSON.parse(retry.body));
 }
 
 async function lostConnection(test) {
   await open(test, { previous: { ...revoked, revokedAt: null }, number: 4 });
-  const chat = quick(test.page);
+  const view = preview(test.page);
   const sent = [];
   await test.page.route(
     origin + "/api" + write,
@@ -219,20 +210,20 @@ async function lostConnection(test) {
     },
     { times: 1 },
   );
-  await recommend(chat).uncheck();
-  await chat
+  await recommend(view).uncheck();
+  await view
     .getByText(/网络连接失败/)
     .first()
     .waitFor();
-  assert(await submit(chat).isDisabled());
+  assert(await submit(view).isDisabled());
   assert.deepEqual(sent, [{ granted: false }]);
   assert.equal(published(test).length, 0);
-  const retry = chat.getByRole("button", { name: "重新保存推荐设置" });
+  const retry = view.getByRole("button", { name: "重新保存推荐设置" });
   await retry.click();
   await retry.waitFor({ state: "hidden" });
-  const side = await openPanel(test.page);
-  assert.equal(await recommend(side).isChecked(), false);
-  await submit(side).click();
+  const card = await readCard(test.page);
+  assert.equal(await recommend(card).isChecked(), false);
+  await submit(card).click();
   await dialog(test.page).waitFor();
   assert.deepEqual(changes(test), [{ granted: false }]);
   assert.equal(published(test).length, 1);
@@ -242,7 +233,7 @@ const cases = [
   lostConnection,
   retryPublicationOnly,
   firstDecline,
-  quickAfterDecline,
+  revisitAfterDecline,
   oldDecline,
   unavailable,
   explicitEnable,

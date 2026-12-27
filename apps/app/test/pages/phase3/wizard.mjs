@@ -77,3 +77,30 @@ export async function preparePreview(page, data) {
     return route.fulfill({ json: { profile, viewer, version } });
   });
 }
+
+function storedProfile({ owner, event_id }) {
+  const entries = ["地图", "设计", "折纸"].map((text, index) => ({
+    text,
+    kind: "me",
+    id: index + 1,
+  }));
+  localStorage.setItem(
+    "jiaoji-agent:profile:" + owner + (event_id ? ":" + event_id : ""),
+    JSON.stringify({ conversationId: "sample", round: 3, entries }),
+  );
+  localStorage.setItem("jiaoji-onboarding-handoff:" + owner + ":sample", "local");
+}
+
+export async function prepareFilledProfile({ page, data, threads }, event_id = null) {
+  const owner = data["/me"].id;
+  threads.set("sample", { module: "profile", user_id: owner, event_id, reviewable: true });
+  await page.addInitScript(storedProfile, { owner, event_id });
+  const source = data["/profiles/shiori/page"].profile;
+  const draft = data["/me/profile/draft"];
+  data["/me/profile/draft"] = {
+    ...draft,
+    event: event_id ? { id: event_id, title: data["/events"].joined[0].title } : null,
+    profile: { ...draft.profile, layout: source.layout, facts: source.facts },
+  };
+  await preparePreview(page, data);
+}

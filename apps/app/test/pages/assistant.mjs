@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { origin, setup, finish } from "./backend.mjs";
 import { date, me } from "./fixtures.mjs";
+import { prepareFilledProfile, previewPanel } from "./phase3/wizard.mjs";
 
 const candidate = {
   id: randomUUID(),
@@ -25,6 +26,7 @@ function home(data, unpublished = "empty") {
   const via = published ? "talk" : "discover";
   const result = {
     event_id: event.id,
+    poster: { title: event.title },
     as_of: date,
     profile: { state: published ? "published" : unpublished },
     recommend: { state: published ? "available" : "locked", via, goal: phase.goal },
@@ -222,10 +224,10 @@ async function review(test, state) {
   data["/me"] = { ...me, profile_published_at: date };
   home(data);
   await page.goto(origin + "/find");
+  await page.getByText("一起动手", { exact: true }).waitFor();
   await send(page);
   await card(page).waitFor();
   assert.deepEqual(state.turns, ["activity", "people"]);
-  await page.getByText("一起动手", { exact: true }).waitFor();
   await openCard(test);
   await introduce(test);
   await checkStorage(page);
@@ -308,24 +310,11 @@ async function exercise(browser, viewport) {
   }
 }
 
-function storedProfile({ owner, event_id }) {
-  const entries = ["地图", "设计", "折纸"].map((text, index) => ({
-    text,
-    kind: "me",
-    id: index + 1,
-  }));
-  localStorage.setItem(
-    "jiaoji-agent:profile:" + owner + (event_id ? ":" + event_id : ""),
-    JSON.stringify({ conversationId: "sample", round: 3, entries }),
-  );
-  localStorage.setItem("jiaoji-onboarding-handoff:" + owner + ":sample", "local");
-}
-
-async function prepareProfile({ page, data, threads }, mode) {
+async function prepareProfile(test, mode) {
+  const { page, data } = test;
   home(data);
-  const event_id = mode === "direct" ? null : data["/events"].joined[0].id;
-  threads.set("sample", { module: "profile", user_id: me.id, event_id, reviewable: true });
-  await page.addInitScript(storedProfile, { owner: me.id, event_id });
+  const event = mode === "direct" ? null : data["/events"].joined[0].id;
+  await prepareFilledProfile(test, event);
   data["/account/consents"] = {
     consents: [{ purpose: "match", revokedAt: date }],
     policy_versions: { match: "m1" },
@@ -362,10 +351,9 @@ async function handoff(browser, viewport, mode) {
       await page.getByRole("link", { name: "去做画像" }).click();
       await page.waitForURL(origin + "/chat?from=find&event=" + original + "&via=talk");
     }
-    await page
-      .locator(".pp-quick-publish")
-      .getByRole("button", { name: /发布我的画像/ })
-      .click();
+    await page.getByRole("button", { name: "去核对", exact: true }).click();
+    const preview = await previewPanel(page);
+    await preview.getByRole("button", { name: "确认并发布", exact: true }).click();
     if (mode === "direct") {
       await page.getByRole("dialog", { name: "发布好了" }).waitFor();
     } else {
