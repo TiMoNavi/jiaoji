@@ -130,6 +130,15 @@ async function deferThenRetract(a, b, event, capture) {
   await capture?.(b.page, "received");
   await click(incoming, "先放着，TA 不会收到提醒");
   await label(incoming, "已先放着").waitFor();
+  const result = label(incoming, "已暂放，TA 不会收到提醒");
+  await result.waitFor();
+  check(
+    await result.evaluate((node) => {
+      const { top, left, width, height } = node.getBoundingClientRect();
+      return node.contains(document.elementFromPoint(left + width / 2, top + height / 2));
+    }),
+    "暂放提示不在屏幕内",
+  );
   await capture?.(b.page, "deferred");
   check((await requests(a, event)).outgoing[0]?.id === id, "暂放被误算为完成");
   const outgoing = await drawer(a, event, /我想认识的/);

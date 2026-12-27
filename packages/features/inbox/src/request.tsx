@@ -31,6 +31,25 @@ function Explanation({ name, review }: { name: string; review: boolean }) {
   );
 }
 
+function DeferButton({ row, state }: ItemProps) {
+  if (state.deferred === row.id)
+    return (
+      <span role="status" className="mail-deferred">
+        <Check size={16} />
+        已暂放，TA 不会收到提醒
+      </span>
+    );
+  return (
+    <button
+      className="mail-quiet"
+      disabled={state.busy}
+      onClick={() => state.decide({ id: row.id, action: "defer" })}
+    >
+      先放着，TA 不会收到提醒
+    </button>
+  );
+}
+
 export function DecisionButtons({ row, state }: ItemProps) {
   const [review, setReview] = useState(false);
   if (row.state !== "pending") return null;
@@ -54,13 +73,7 @@ export function DecisionButtons({ row, state }: ItemProps) {
           </>
         ) : (
           <>
-            <button
-              className="mail-quiet"
-              disabled={busy}
-              onClick={() => decide({ id: row.id, action: "defer" })}
-            >
-              先放着，TA 不会收到提醒
-            </button>
+            <DeferButton row={row} state={state} />
             <button className="mail-primary" disabled={busy} onClick={() => setReview(true)}>
               <Check size={17} />
               同意，交换联系方式
