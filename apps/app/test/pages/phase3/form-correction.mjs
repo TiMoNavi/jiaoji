@@ -116,7 +116,9 @@ async function supplement(page, state, capture) {
   await button(page, "关闭").click();
   await button(page, "我的报名").click();
   await button(page, "继续填写").click();
-  assert.equal(await field(page).inputValue(), revised);
+  await page.getByRole("heading", { name: "看一眼，没问题就提交" }).waitFor();
+  await page.getByText(revised, { exact: true }).waitFor();
+  assert.equal(await field(page).count(), 0);
   await button(page, "提交答卷").click();
   await page.locator(".en-sheet").getByText(revised, { exact: true }).waitFor();
   assert.equal(state.joins, 0);
@@ -141,6 +143,8 @@ async function reapply(page, state, capture) {
   await field(dialog).fill(revised);
   assert.equal(await button(dialog, "存草稿").count(), 0);
   await capture("correct");
+  await button(dialog, "下一步").click();
+  await dialog.getByText(revised, { exact: true }).waitFor();
   await button(dialog, "提交补正并重新申请").click();
   const pending = page.getByRole("dialog", { name: "申请已提交" });
   await button(pending, "我的答卷与撤回申请").click();

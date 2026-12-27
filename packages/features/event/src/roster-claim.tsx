@@ -5,7 +5,10 @@ import type { PublicEvent, RosterClaimResult, RosterMethod, RosterPrefill } from
 import { useRef, useState } from "react";
 import { api, ApiFailure, errorText } from "@jiaoji/api-client";
 import { METHOD_NAMES } from "./roster-data";
-import { clearRosterLink, refreshInvitation, startFromInvite } from "./invite-route";
+import { MissingMethod } from "./roster-availability";
+import { ReturnNeed } from "./enrollment/return-need";
+import type { ReturningMember } from "./enrollment/answer-state";
+import { clearRosterLink, refreshInvitation } from "./invite-route";
 import { useRosterLookup } from "./roster-lookup";
 
 import { EnrollmentStep } from "./enrollment/apply";
@@ -37,6 +40,7 @@ function useClaimForm(event: PublicEvent) {
   const [result, setResult] = useState<RosterClaimResult | null>(null);
   const [prefill, setPrefill] = useState<RosterPrefill | null>(null);
   const [saved, setSaved] = useState(false);
+  const [returning, setReturning] = useState<ReturningMember>();
   const [needsForm, setNeedsForm] = useState(false);
   const request = useClaimRequest();
   return {
@@ -53,6 +57,8 @@ function useClaimForm(event: PublicEvent) {
     saved,
     setSaved,
     ...request,
+    returning,
+    setReturning,
     needsForm,
     setNeedsForm,
   };
@@ -60,7 +66,7 @@ function useClaimForm(event: PublicEvent) {
 
 type ClaimForm = ReturnType<typeof useClaimForm>;
 
-async function verify(event: PublicEvent, form: ClaimForm) {
+async function verify(event: PublicEvent, form: ClaimForm, returning?: ReturningMember) {
   const { method, studentId, secret, token } = form;
   const needsStudent = method === "student" || method === "student_code";
   const found = await api<RosterClaimResult>(
@@ -74,6 +80,9 @@ async function verify(event: PublicEvent, form: ClaimForm) {
       ...(method === "link" ? { secret: token } : {}),
     },
     AbortSignal.timeout(15000),
+  );
+  form.setReturning(
+    found.admitted && found.event_id === returning?.eventId ? returning : undefined,
   );
   form.setNeedsForm(false);
   form.setResult(found);
@@ -232,16 +241,27 @@ function RequiredQuestions({ event, form }: ClaimProps) {
       <EnrollmentStep
         code={event.code}
         eventId={form.eventId}
+        title={event.info.title}
+        mode="roster"
         label="确认入场"
         busy={form.busy}
         setBusy={form.setBusy}
-        onContinue={() => verify(event, form)}
+        onContinue={(returning) => verify(event, form, returning)}
       />
     </>
   );
 }
 function ClaimSteps({ event, form }: { event: PublicEvent; form: ClaimForm }) {
   const { result, prefill, saved } = form;
+  if (form.returning)
+    return (
+      <ReturnNeed
+        member={form.returning}
+        busy={form.busy}
+        setBusy={form.setBusy}
+        finish={() => form.setReturning(undefined)}
+      />
+    );
   if (form.needsForm) return <RequiredQuestions event={event} form={form} />;
   if (
     result?.state === "awaiting" ||
@@ -337,43 +357,8 @@ function ClaimDialog({ event, form }: ClaimProps) {
           {error}
         </p>
       )}
-      <CloseClaim event={event} form={form} />
+      {!form.returning && <CloseClaim event={event} form={form} />}
     </dialog>
-  );
-}
-
-function MissingMethod({ event, form }: ClaimProps) {
-  if (form.failure) {
-    return (
-      <div>
-        <p role="alert" className="ev-error">
-          {form.failure}
-        </p>
-        <button type="button" className="ev-ghost" onClick={form.retry}>
-          重试名单核验
-        </button>
-      </div>
-    );
-  }
-  if (
-    !event.viewer &&
-    event.join_policy !== "roster" &&
-    (form.token || event.full || event.registration !== "open")
-  ) {
-    return (
-      <button type="button" className="ev-ghost" onClick={() => startFromInvite(event.code)}>
-        名单核验
-      </button>
-    );
-  }
-  if (!form.loaded || event.join_policy !== "roster" || event.viewer?.state === "active")
-    return null;
-  return (
-    <p role="status">
-      {form.personalLinkOnly
-        ? "请使用主办方发给你的个人链接。"
-        : "暂无可用核验方式，请联系主办方。"}
-    </p>
   );
 }
 

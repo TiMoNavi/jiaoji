@@ -12,6 +12,7 @@ import {
 } from "@jiaoji/schema";
 import { examples, members, owned } from "../fixtures.mjs";
 import { managementCase } from "./management-fixtures.mjs";
+import { configureMappings } from "./admission-steps.mjs";
 import { eventFor } from "./events.mjs";
 import { fixtureFor, openFixtures, origin } from "./backend.mjs";
 import { outputFolder, reviewPage, shot, viewports } from "./capture.mjs";
@@ -19,9 +20,9 @@ import { outputFolder, reviewPage, shot, viewports } from "./capture.mjs";
 const button = (scope, name) => scope.getByRole("button", { name, exact: true });
 const select = (scope, name) => scope.getByRole("checkbox", { name, exact: true }).check();
 const guest = "小湖";
-const text = "怎么称呼你";
+const text = "核对参赛名单上的姓名";
 const single = "希望参加哪一场";
-const several = "想体验哪些内容";
+const several = "会哪些技能";
 
 async function setup(event) {
   const test = fixtureFor(event);
@@ -107,6 +108,9 @@ function formApi(state, path, method, body) {
 
 function answerApi(state, path, method, body) {
   const { form, sheet, claims } = state;
+  if (path === state.mine + "/reusable" && method === "GET") {
+    return { user_id: state.test.member["/api/account/me"].id, current: {}, previous: {} };
+  }
   if (path === state.mine && method === "GET") {
     const done = sheet?.status === "submitted";
     const prefill = claims ? [{ question_id: form.questions[0].id, value: guest }] : [];
@@ -231,7 +235,7 @@ async function setQuestion(panel, index, title, options) {
     for (const [i, item] of options.entries()) {
       await question.getByPlaceholder("选项 " + (i + 1)).fill(item);
     }
-  } else await question.getByRole("combobox").selectOption("name");
+  } else await question.getByRole("combobox", { name: "提供名单建议" }).selectOption("name");
 }
 
 async function manage(page, state, folder, images) {
@@ -245,25 +249,34 @@ async function manage(page, state, folder, images) {
   await setQuestion(panel, 2, single, ["上午", "下午"]);
   await button(panel, "添加多选").click();
   await setQuestion(panel, 3, several, ["地图绘制", "街区走访"]);
+  await configureMappings(panel);
   await picture(page, folder, images, "questions", panel);
   await button(panel, "保存报名题").click();
   await panel.getByText("第 1 版已保存。").waitFor();
   assert.deepEqual(
     state.form.questions.map((q) => q.kind),
-    ["short_text", "single_choice", "multiple_choice"],
+    ["short_text", "single_choice", "multiple_choice", "short_text"],
   );
-  assert(state.form.enabled && state.form.questions.every((q) => q.required && q.active));
+  assert(
+    state.form.enabled && state.form.questions.slice(0, 3).every((q) => q.required && q.active),
+  );
 }
 
 async function fill(dialog, verified) {
-  const name = dialog.getByRole("textbox", { name: text });
   if (verified) {
+    await button(dialog, "开始").click();
+    const name = dialog.getByRole("textbox", { name: text });
     assert.equal(await name.inputValue(), "");
     await button(dialog, "使用名单建议「" + guest + "」").click();
-  } else await name.fill(guest);
+    await button(dialog, "下一步").click();
+  }
   await dialog.getByRole("radio", { name: "上午" }).check();
+  await button(dialog, "下一步").click();
   await select(dialog, "地图绘制");
   await select(dialog, "街区走访");
+  await button(dialog, "下一步").click();
+  await dialog.getByText(/发送活动回执/).waitFor();
+  await button(dialog, "跳过这题").click();
   if (verified) await select(dialog, "我已经核对，确认沿用名单建议");
 }
 
@@ -271,15 +284,19 @@ async function apply(page, state, folder, images) {
   await page.goto(origin + state.test.event.route);
   await button(page, "立即报名").click();
   const dialog = page.getByRole("dialog", { name: "报名参加" });
+  await button(dialog, "开始").click();
   await dialog.getByRole("textbox", { name: text }).fill(guest);
   await button(dialog, "存草稿").click();
   await dialog.getByText(/已保存草稿/).waitFor();
-  await button(dialog, "取消").click();
+  await button(dialog, "关闭").click();
   await button(page, "立即报名").click();
+  await dialog.getByRole("radio", { name: "上午" }).waitFor();
+  await button(dialog, "返回").click();
   assert.equal(await dialog.getByRole("textbox", { name: text }).inputValue(), guest);
+  await button(dialog, "下一步").click();
   await fill(dialog, false);
   await picture(page, folder, images, "answers", dialog);
-  await button(dialog, "提交答卷并确认报名").click();
+  await button(dialog, "提交报名").click();
   await page.getByRole("dialog", { name: "申请已提交" }).waitFor();
   assert.equal(state.joins, 1);
   await button(page, "我的答卷与撤回申请").click();
