@@ -44,7 +44,8 @@ function responses(...replies: Response[]) {
 }
 
 function available(kind: NotificationKind, id: string = randomUUID()) {
-  return { status: "available", target: { kind, event_id: eventId, target_id: id, version: 2 } };
+  const version = kind === "team_request" ? 1 : 2;
+  return { status: "available", target: { kind, event_id: eventId, target_id: id, version } };
 }
 
 const saved = () => new Response(null, { status: 204 });
@@ -116,12 +117,15 @@ it.each([
   ["export_day", "reports"],
 ] as const)("%s 先核对目标，再标已读，只打开 %s", async (kind, destination) => {
   const grantId = destination === "inbox" ? randomUUID() : undefined;
-  const call = responses(Response.json(available(kind, grantId ?? eventId)), saved());
+  const activity = destination === "schedule" || destination === "team";
+  const opened = available(kind, activity ? randomUUID() : (grantId ?? eventId));
+  const call = responses(Response.json(opened), saved());
   const action = { item: { ...item, kind }, mode: "open" } as const;
   expect(await actOnNotification(eventId, action, signal)).toStrictEqual({
     destination,
     mark: true,
     ...(grantId ? { grantId } : {}),
+    ...(activity ? { notice: opened.target } : {}),
   });
   expect(call.mock.calls.map(([url, options]) => [url, options.method])).toEqual([
     [root + "/" + item.id + "/open", "GET"],

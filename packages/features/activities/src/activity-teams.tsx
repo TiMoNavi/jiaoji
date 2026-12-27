@@ -11,7 +11,9 @@ import type { Team, BlockProps } from "./activity-types";
 
 export { BoardBlock } from "./teams/project-board";
 
-function useTeamList(props: BlockProps<Team>) {
+type TeamProps = BlockProps<Team> & { applicationId?: string; onHandled?: () => void };
+
+function useTeamList(props: TeamProps) {
   const { eventId, activity, onChange, organizer, ended } = props;
   const mutation = useAct(eventId, activity.id, onChange);
   const [creating, setCreating] = useState(false);
@@ -43,7 +45,7 @@ function useTeamList(props: BlockProps<Team>) {
 type TeamState = ReturnType<typeof useTeamList>;
 type CardProps = { state: TeamState; team: TeamView };
 
-export function TeamBlock(props: BlockProps<Team>) {
+export function TeamBlock(props: TeamProps) {
   const state = useTeamList(props);
   const { activity } = props;
   const { active, own, sorted, alert, account } = state;
@@ -114,6 +116,7 @@ function TeamCard({ state, team }: CardProps) {
       {team.recruiting && <p>{team.recruiting}</p>}
       <Gaps gaps={team.gaps} />
       <Members team={team} />
+      <ApplicationResult state={state} team={team} />
       {find && (
         <a className={team.applicants?.length ? "ac-secondary" : "ac-primary"} href={find}>
           按缺口找队友
@@ -124,6 +127,27 @@ function TeamCard({ state, team }: CardProps) {
         <ReportContent eventId={eventId} kind="team" activityId={activity.id} targetId={team.id} />
       )}
     </article>
+  );
+}
+
+function focusApplication(node: HTMLElement | null) {
+  node?.focus({ preventScroll: true });
+  node?.scrollIntoView({ block: "center" });
+}
+
+// 兼任管理员的队长需要等待身份确认，申请行真正出现时再定位。
+function applicationTarget(state: TeamState, id?: string) {
+  if (!id || id !== state.props.applicationId) return {};
+  return { "data-ac-target": id, tabIndex: -1, ref: focusApplication };
+}
+
+function ApplicationResult({ state, team }: CardProps) {
+  const result = team.my_application;
+  if (!result || result.status === "pending") return null;
+  return (
+    <p className="ac-muted" {...applicationTarget(state, result.id)}>
+      {result.status === "accepted" ? "入队申请已通过。" : "本次入队申请未通过。"}
+    </p>
   );
 }
 
@@ -143,7 +167,6 @@ function Application({ state, team }: CardProps) {
   const available = active && team.recruitment_open && team.remaining > 0;
   return (
     <>
-      {rejected && <p className="ac-muted">本次入队申请未通过。</p>}
       {available &&
         (show ? (
           <ApplyForm initial={team} act={act} busy={busy} close={() => toggle(false)} />
@@ -174,7 +197,6 @@ function Membership({ state, team }: CardProps) {
   );
   return (
     <>
-      {team.my_application?.status === "accepted" && <p className="ac-muted">入队申请已通过。</p>}
       {leading && <Applicants state={state} team={team} />}
       {leading && editing && active && (
         <TeamForm initial={team} act={act} busy={busy} close={() => edit(false)} />
@@ -219,43 +241,60 @@ function Leave({ state, team }: CardProps) {
   );
 }
 function Applicants({ state, team }: CardProps) {
-  const { act, busy, active } = state;
   if (!team.applicants?.length) return null;
   return (
     <section className="ac-applicants">
       <h4>入队申请 · {team.applicants.length}</h4>
-      {team.applicants.map((person) => {
-        const input = decision(team.id, person);
-        return (
-          <div key={person.application_id ?? person.user_id}>
-            <b>{person.display_name}</b>
-            {person.note && <p>{person.note}</p>}
-            {active && (
-              <div className="ac-actions">
-                <button
-                  type="button"
-                  className="ac-primary"
-                  disabled={busy || !team.recruitment_open || team.remaining <= 0}
-                  onClick={() => void act("accept", input, "已同意入队")}
-                >
-                  同意入队
-                </button>
-                <button
-                  type="button"
-                  className="ac-link"
-                  disabled={busy}
-                  onClick={() => void act("reject", input, "已拒绝申请")}
-                >
-                  拒绝
-                </button>
-              </div>
-            )}
-          </div>
-        );
-      })}
+      {team.applicants.map((person) => (
+        <Applicant
+          key={person.application_id ?? person.user_id}
+          state={state}
+          team={team}
+          person={person}
+        />
+      ))}
     </section>
   );
 }
+
+type ApplicantProps = CardProps & { person: NonNullable<TeamView["applicants"]>[number] };
+
+function Applicant({ state, team, person }: ApplicantProps) {
+  const { act, busy, active, props } = state;
+  async function decide(action: "accept" | "reject") {
+    const message = action === "accept" ? "已同意入队" : "已拒绝申请";
+    const success = await act(action, decision(team.id, person), message);
+    if (success && props.applicationId && props.applicationId === person.application_id)
+      props.onHandled?.();
+  }
+  return (
+    <div {...applicationTarget(state, person.application_id)}>
+      <b>{person.display_name}</b>
+      {person.note && <p>{person.note}</p>}
+      {active && (
+        <div className="ac-actions">
+          <button
+            type="button"
+            className="ac-primary"
+            disabled={busy || !team.recruitment_open || team.remaining <= 0}
+            onClick={() => void decide("accept")}
+          >
+            同意入队
+          </button>
+          <button
+            type="button"
+            className="ac-link"
+            disabled={busy}
+            onClick={() => void decide("reject")}
+          >
+            拒绝
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function TeamOptions({ state, team }: CardProps) {
   const { act, busy } = state;
   return (

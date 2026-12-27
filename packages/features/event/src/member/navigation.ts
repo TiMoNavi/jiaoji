@@ -1,4 +1,4 @@
-import type { MemberHome } from "@jiaoji/schema";
+import type { MemberHome, NotificationTarget } from "@jiaoji/schema";
 import { useEffect, useState } from "react";
 import type { HomeDestination } from "./types";
 import { earlyReview } from "./access";
@@ -67,6 +67,22 @@ function retryNeeded(home: MemberHome, key: HomeDestination) {
   return key === "retry";
 }
 
+/** 同一页面切换板块时，原链接里的板块、条目或申请不能跟到下一次。 */
+export function panelPath(href: string, panel: Panel | null, notice?: NotificationTarget) {
+  const url = new URL(href);
+  const params = url.searchParams;
+  for (const key of ["activity", "target", "notice", "notice_event", "notice_version"])
+    params.delete(key);
+  if (notice) {
+    params.set("notice", notice.kind);
+    params.set("notice_event", notice.event_id);
+    params.set("notice_version", String(notice.version));
+    params.set(notice.kind === "schedule" ? "activity" : "target", notice.target_id);
+  }
+  url.hash = panel ?? "";
+  return url.pathname + url.search + url.hash;
+}
+
 export function useNavigation(home: MemberHome | null, refresh: () => void) {
   const [panel, setPanel] = useState<Panel | null>(null);
   const [ice, setIce] = useState(false);
@@ -77,18 +93,28 @@ export function useNavigation(home: MemberHome | null, refresh: () => void) {
     }
     sync();
     window.addEventListener("hashchange", sync);
-    return () => window.removeEventListener("hashchange", sync);
+    // 通知会同时变更查询参数和锚点，浏览器前进、后退可能只触发 popstate。
+    window.addEventListener("popstate", sync);
+    return () => {
+      window.removeEventListener("hashchange", sync);
+      window.removeEventListener("popstate", sync);
+    };
   }, []);
-  function open(key: HomeDestination, grantId?: string) {
+  function open(key: HomeDestination, grantId?: string, notice?: NotificationTarget) {
     if (!home || retryNeeded(home, key)) return refresh();
     if (key === "icebreaker") return setIce(true);
     const path = external(home, key, grantId);
     if (path) return window.location.assign(path);
-    if (isPanel(key)) location.hash = key;
+    if (!isPanel(key)) return;
+    const next = panelPath(location.href, key, notice);
+    if (next !== location.pathname + location.search + location.hash)
+      history.pushState(history.state, "", next);
+    setPanel(key);
+    setIce(false);
   }
   function back() {
     if (panel) {
-      history.replaceState(history.state, "", location.pathname + location.search);
+      history.replaceState(history.state, "", panelPath(location.href, null));
       setPanel(null);
       refresh();
     }
