@@ -133,8 +133,37 @@ async function revokedImage({ page, data }, dialog) {
   }
 }
 
+function checkPublications(calls, draftVersion) {
+  const sent = calls
+    .filter((call) => call.key === publishPath)
+    .map((call) => JSON.parse(call.body));
+  assert.equal(sent.length, 3);
+  const [first, retried, changed] = sent;
+  assert.match(
+    first.request_id,
+    /^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i,
+  );
+  assert.match(
+    changed.request_id,
+    /^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i,
+  );
+  assert.deepEqual(first, {
+    public_page: true,
+    draft_version: draftVersion,
+    request_id: first.request_id,
+  });
+  assert.deepEqual(retried, first);
+  assert.notEqual(first.request_id, changed.request_id);
+  assert.deepEqual(changed, {
+    public_page: false,
+    draft_version: draftVersion,
+    request_id: changed.request_id,
+  });
+}
+
 async function publicThenPrivate(test, width) {
   const { page, data, calls } = test;
+  data["/me/profile/draft"] = { ...data["/me/profile/draft"], draft_version: 17 };
   await openChat(test);
   const quick = page.locator(".pp-quick-publish");
   if (width === 390) await button(page, "Open 我的画像").click();
@@ -162,10 +191,7 @@ async function publicThenPrivate(test, width) {
   await button(quick, "已发布 · 更新我的画像").click();
   await button(dialog, "完整画像").waitFor();
   assert.doesNotMatch(await dialog.innerText(), /复制链接|分享给朋友|保存图片/);
-  const sent = calls
-    .filter((call) => call.key === publishPath)
-    .map((call) => JSON.parse(call.body));
-  assert.deepEqual(sent, [{ public_page: true }, { public_page: true }, { public_page: false }]);
+  checkPublications(calls, 17);
   assert(
     !calls.some((call) => call.key === "/account/consents/match" || call.key.endsWith("/turns")),
   );
