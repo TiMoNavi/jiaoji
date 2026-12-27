@@ -11,6 +11,15 @@
 - 产品方上一轮答复原话（2026-12-26，经对话转达并在 Codex 提问中明确）：“停点 1 通过”。“不要任何年龄逻辑”。“AI测试用deepseek”。付费总上限为“总计最多 20 元人民币”。
 - 当前范围见 [KICKOFF](../KICKOFF.md) 第 7 节、[开发步骤](product/plan.md)和 [D96](design/10-decisions.md)。阶段 2 的付费检查已结束，估计最多 0.398662 元。新一轮仅用虚构资料，超出上述范围须另问。
 
+## 2026-12-27 · 页面试走和十二段录屏 · `codex/p3-filming-log`
+
+- `codex/p3-management-wrap` 修复窄屏邀请码、操作和报名时间，`codex/p3-home-proof` 整理官网用例、减少重复头像。`pnpm --filter @jiaoji/site typecheck` 和 4 组 11 项测试通过。主办台 `management` 两宽各 27 张。`codex/p3-onsite-clock` 修复旧签到样例日期，`home-actions` 两宽各 4 组通过。`codex/p3-inbox-loading` 补收件箱接管申请链接时的加载提示，网页类型检查通过。
+- `codex/p3-roster-demo` 两宽各 23 张，含虚构名单导入导出、同名复核、分工和放回。`codex/p3-manual-checks` 各 23 张，无访谈请求。`codex/p3-moderation-demo` 和 `codex/p3-product-checks` 复验举报人查看结果时各家数据的归属，限制管理者工作台被拒及两次跨板块查找。Chrome 开发模式最早截图会在页面接管前给输入框加透明光标，保留原样式后 `entrance` 手机 26、电脑 25 个状态通过。举报 `moderation-panel` 每端 16 个状态通过。均用 `node --import tsx apps/app/test/pages/phase3/<脚本>.mjs <仓库外目录> both` 及本机样例接口。
+- `codex/p3-manual-film`、`codex/p3-manual-viewport`、`codex/p3-manual-scroll` 按真实屏宽打开下载件、等复制记录写完并滚动完整访客页。`codex/p3-meeting-film` 从发布回到发现，头像和卡片正文一致，队伍、对话及双方确认通过。访谈使用同一组三轮真实回答。自动填字至快填保存成功耗时 2.630、2.674 秒，含截图等待，不等于真人耗时。原始长图 1080×4536，两端逐字节相同。无登录打开姓名、简介、预览图和正文核对通过。
+- [评审分支](https://github.com/TiMoNavi/jiaoji/blob/codex/review-phase-3/review/phase-3/README.md) `22ee33d` 已由远端回读。12 段视频经 `ffprobe` 核对 H.264、25 帧、两种指定宽高，时长 43.88–82.56 秒。214 张原图与录屏共检查 593 处引用。业务接口为本机虚构响应，AI 为已验证的 DeepSeek Flash 原始回答重放。`node --import tsx --test --test-concurrency=1` 运行主页、现场管理、举报共 11 项通过。`pnpm check:architecture` 10 项通过、自有代码越界 0。
+- 独立走查再发现两处问题。`codex/p3-contest-team` 补交件后入队也不能自投自评，6 项初测里 3 项失败，修改后三组 28 项通过，类型与规范通过。已被旧版本覆盖且无记录的署名无法追溯。`codex/p3-photo-selection` 取消照片墙最后一张、移除出错照片后不再选中过期素材，两个包 35 项通过，两宽组件验证通过。`codex/p3-ask-demo` 离线 4 项通过，实测待接入找人锁定修复。
+- 下一步按五类活动继续处理两轮走查中的问题，重录变化的页面。全站 20 页和旧交互回归正在跑。
+
 ## 2026-12-27 · 双宽整站首轮 · `codex/p3-browser-checks`
 
 - 用 `node --import tsx apps/app/test/pages/phase3/<脚本>.mjs <仓库外目录>` 在本机 Next 和 Chrome 跑 390×844、1440×900。`home-actions`、`activities`、`plaza`、`inbox`、`create`、`visibility`、`discover`、`management` 首轮八组通过。`admission` 的主办测试数据缺少助手、配置和时段，补齐后重跑，报名问卷、草稿、查答卷和名单核验两端各 5 张通过。
