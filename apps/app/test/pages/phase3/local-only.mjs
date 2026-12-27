@@ -38,12 +38,11 @@ async function development(page, errors) {
   );
 }
 
-async function localRequest(page, route, url) {
-  const cookies = await page.context().cookies(origin);
-  const signed = cookies.some(
-    ({ name, value }) => name === fixtureCookie.name && value === fixtureCookie.value,
-  );
-  const cookie = signed ? fixtureCookie.name + "=" + fixtureCookie.value : "";
+async function localRequest(route, url) {
+  // 复制链接和长图会主动匿名重读。只传递本次请求确实携带的虚构会话。
+  const example = fixtureCookie.name + "=" + fixtureCookie.value;
+  const sent = await route.request().headerValue("cookie");
+  const cookie = sent?.split(/;\s*/).includes(example) ? example : "";
   const response = await route.fetch({
     url: localOrigin + url.pathname + url.search,
     headers: { cookie },
@@ -67,7 +66,7 @@ export async function localOnly(page, errors) {
     }
     if (origin === localOrigin) return route.continue();
     try {
-      await localRequest(page, route, url);
+      await localRequest(route, url);
     } catch {
       if (!page.isClosed()) errors.push("本机服务未响应 " + url.pathname);
       await route.abort();
