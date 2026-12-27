@@ -1,5 +1,9 @@
 # @jiaoji/schema 变更记录
 
+## 2026-12-27 画像访谈按本人选定的活动核验入场（U03–U07）
+
+- `profile.interviewSelection` 可选传入 `event_id`。按本人当前入场返回 `event` 的活动编号、结束标记和本次入场编号。无权访问时 `event` 为 null 且不返回任何材料编号。不指定活动时沿用原选材响应。
+
 ## 2026-12-27 现场补签和任务确认（B10、B14）
 
 - `GET /api/events/:id/activities/:activityId/people` 返回 `OnsitePeople`。仅本场可以补签或确认任务的现场人员能查，列表只含本次可选参与者的编号和昵称。任务确认排除自己。报名管理名单权限不变。
