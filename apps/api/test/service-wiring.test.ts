@@ -64,6 +64,17 @@ describe.each(SERVICES)("%s 内部接口和数据归属", (name) => {
 });
 
 describe("迁移按归属分开", () => {
+  it("给迁移容器裁剪依赖时保留每个有表服务的迁移", () => {
+    const manifest = JSON.parse(read("apps/api/package.json"));
+    const packages = { ...manifest.dependencies, ...manifest.devDependencies };
+    for (const { schema } of SERVICE_ROLES) {
+      const name = JSON.parse(read(`services/${schema}/package.json`)).name;
+      expect(packages[name], `迁移镜像缺少 ${schema}，请补 apps/api 的工作区依赖`).toBe(
+        "workspace:*",
+      );
+    }
+  });
+
   it("历史在最前，之后一个归属一份，记录表互不相同", () => {
     const units = migrationUnits();
     expect(units[0]!.name).toBe("history");

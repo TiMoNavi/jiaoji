@@ -96,6 +96,9 @@ importers:
       '@jiaoji/material':
         specifier: workspace:*
         version: link:../../services/material
+      '@jiaoji/notify':
+        specifier: workspace:*
+        version: link:../../services/notify
       '@jiaoji/onboarding':
         specifier: workspace:*
         version: link:../../services/onboarding
