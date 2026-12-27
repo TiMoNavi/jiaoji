@@ -30,7 +30,7 @@ const source = (service: string) => join(ROOT, "services", service, "src");
 /** 服务能用的公共包；别的 @jiaoji/* 都不行 */
 const SHARED_PACKAGES = ["db", "schema", "policy", "service-kit", "server"];
 
-/** 每个服务声明的表，直接从它的 db.ts 里读；match 没有表 */
+/** 每个服务声明的表，直接从它的 db.ts 里读；share 目前不持久化 */
 const TABLES: Record<string, string[]> = Object.fromEntries(
   SERVICES.map((service) => {
     const path = join(source(service), "db.ts");
@@ -112,7 +112,7 @@ describe("表的归属", () => {
   });
 
   it("读到了各服务的表", () => {
-    for (const service of SERVICES.filter((name) => name !== "match" && name !== "share"))
+    for (const service of SERVICES.filter((name) => name !== "share"))
       expect(TABLES[service]!.length).toBeGreaterThan(0);
   });
 });
