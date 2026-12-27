@@ -1,3 +1,5 @@
+@import "./organizer-controls.css";
+
 .organizer {
   --org-ink: #211d46;
   --org-muted: #605c77;
@@ -30,18 +32,6 @@
 .organizer :is(button, a, input, select, textarea, summary):focus-visible {
   outline: 3px solid var(--org-violet);
   outline-offset: 3px;
-}
-.organizer .ap-settings-nav {
-  box-shadow: 0 4px 18px #48318b0d;
-  background: #fff;
-}
-.organizer .ap-settings-nav a {
-  display: inline-flex;
-  font-size: 13px;
-  font-weight: 650;
-  align-items: center;
-  min-height: 38px;
-  color: #473b7e;
 }
 .organizer :is(.org-muted, small) {
   color: var(--org-muted);
@@ -119,9 +109,9 @@
 }
 .organizer .org-poster {
   display: grid;
-  grid-template-columns: minmax(92px, 36%) minmax(0, 1fr);
+  grid-template-columns: 36% minmax(0, 1fr);
   align-items: center;
-  gap: 16px;
+  gap: 12px;
   background: linear-gradient(125deg, #f3efff, #fffcfd 75%);
 }
 .org-print svg {
@@ -134,6 +124,7 @@
 }
 .org-poster strong {
   letter-spacing: 0.05em;
+  white-space: nowrap;
   color: var(--org-violet);
 }
 .org-poster .org-stack {
@@ -375,6 +366,12 @@
   }
   .organizer .ap-settings-nav {
     top: 0;
+  }
+  .org-availability {
+    grid-template-columns: 3.5em minmax(0, 1fr);
+  }
+  .org-availability a {
+    padding-inline: 9px;
   }
   .organizer .org-next .ev-primary {
     width: 100%;
