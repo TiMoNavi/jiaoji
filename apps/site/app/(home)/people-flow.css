@@ -1,0 +1,152 @@
+.people-window {
+  height: 650px;
+  mask-image: linear-gradient(to bottom, transparent, black 12%, black 88%, transparent);
+}
+.people-role-scene {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-top: 20px;
+  max-width: 430px;
+}
+.people-role-label {
+  flex: 0 0 112px;
+  font-size: 14px;
+  line-height: 1.9;
+  color: var(--muted-foreground);
+}
+.people-role-label span {
+  color: var(--body);
+}
+.people-role-wheel.ui-mw {
+  height: 156px;
+  flex: 1;
+  min-width: 0;
+  --ui-mw-ink: var(--primary);
+  --ui-mw-muted: var(--muted-foreground);
+  --ui-mw-fill: var(--secondary);
+  --ui-mw-mark: var(--primary);
+}
+.people-role-wheel .ui-mw-row {
+  font-family: var(--font-display), "PingFang SC", sans-serif;
+  font-size: 21px;
+}
+.people-role-wheel .ui-mw-row[data-active] {
+  font-weight: 600;
+}
+.people-role-wheel .ui-mw-row svg {
+  width: 11px;
+  height: 11px;
+  opacity: 0.65;
+}
+.people-role-wheel .ui-mw-drum {
+  mask-image: linear-gradient(to bottom, transparent, #000 34%, #000 66%, transparent);
+}
+.profile-preview-frame.ui-gf {
+  --ui-gf-bg: var(--secondary);
+  padding: 2px;
+  border-radius: 26px;
+  box-shadow: 0 24px 70px -38px color-mix(in srgb, var(--primary) 35%, transparent);
+}
+.profile-preview-frame > .ui-gf-content {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+.profile-preview-frame .profile-preview {
+  flex: 1;
+  box-shadow: none;
+}
+.profile-preview-frame .ui-gf-layer--color {
+  bottom: -50px;
+  height: 280px;
+  width: 900px;
+  left: calc(50% - 450px);
+}
+.profile-preview-frame .ui-gf-layer--light {
+  bottom: -100px;
+  height: 250px;
+  width: 780px;
+  left: calc(50% - 390px);
+}
+.profile-preview-frame .ui-gf-bleed {
+  animation-duration: 10s;
+}
+.section-title-reveal .ui-trv__w {
+  display: inline;
+  white-space: normal;
+}
+.people-track {
+  animation: people-flow 48s linear infinite;
+  will-change: transform;
+}
+.people-track-reverse {
+  animation-duration: 58s;
+  animation-direction: reverse;
+}
+.people-group {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding-bottom: 16px;
+}
+.people-window:hover .people-track,
+.people-window:focus-within .people-track {
+  animation-play-state: paused;
+}
+.people-section[data-paused] .people-track,
+.people-window:has(:focus-visible) .people-track {
+  animation: none;
+  transform: none;
+}
+.people-section[data-paused] .people-group[aria-hidden="true"],
+.people-window:has(:focus-visible) .people-group[aria-hidden="true"] {
+  display: none;
+}
+.people-section[data-paused] .people-window,
+.people-window:has(:focus-visible) {
+  mask-image: none;
+}
+.people-section[data-paused] .people-column,
+.people-column:focus-within {
+  overflow-y: auto;
+}
+.ai-companion .ui-fc {
+  --ui-fc-frost: var(--secondary);
+  --ui-fc-tint: color-mix(in srgb, var(--primary) 15%, transparent);
+  --ui-fc-hole-1: var(--primary);
+  --ui-fc-hole-2: color-mix(in srgb, var(--primary) 65%, white);
+  --ui-fc-eye-drop: color-mix(in srgb, var(--primary) 10%, transparent);
+  --ui-fc-eye-shade: color-mix(in srgb, var(--primary) 25%, transparent);
+  --ui-fc-halo: color-mix(in srgb, var(--primary) 15%, transparent);
+  --ui-fc-edge: color-mix(in srgb, var(--primary) 35%, transparent);
+  --ui-fc-shadow: color-mix(in srgb, var(--primary) 35%, transparent);
+}
+@keyframes people-flow {
+  to {
+    transform: translateY(-50%);
+  }
+}
+[data-motion="paused"]
+  :is(
+    .people-track,
+    .hero-glow,
+    .hero-live-dot,
+    .hero-title-spark,
+    .hero-scroll svg,
+    .ui-gf-bleed,
+    .ui-gb-lines,
+    .ui-gt__fill
+  ),
+[data-motion="paused"] .hero-primary::after {
+  animation-play-state: paused !important;
+}
+[data-motion="paused"] .ui-trv__p {
+  animation: none !important;
+  opacity: 1 !important;
+  transform: none !important;
+  filter: none !important;
+}
+[data-motion="paused"] {
+  scroll-behavior: auto;
+}
