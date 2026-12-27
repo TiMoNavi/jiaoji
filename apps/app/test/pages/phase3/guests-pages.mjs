@@ -329,6 +329,7 @@ async function memberGuest(ctx) {
   await query.fill(internal);
   await button(panel, "看 " + internal + " 的简卡").waitFor();
   await defaults(panel.locator(".ev-people-list img"), 28);
+  assert.equal(await panel.locator(':is(button,[role="button"]) button').count(), 0);
   await frame(panel);
   await record(ctx, "insider", "同场可以按名字找到没发布画像的成员");
   const dialog = await openCard(ctx, internal);
@@ -342,13 +343,10 @@ async function memberGuest(ctx) {
 async function organizer(ctx) {
   const { page, test } = ctx;
   await page.goto(site + "/organizer/" + test.event.home.event_id);
-  const section = page.locator("#event-members");
-  const rows = section.locator(".ap-members li");
+  const rows = page.locator("#event-members .ap-members li");
   await defaults(rows.locator("img.ap-avatar"), 36);
-  assert.equal(
-    await rows.count(),
-    test.member["/api/events/" + test.event.home.event_id + "/members"].items.length,
-  );
+  const members = test.member["/api/events/" + test.event.home.event_id + "/members"];
+  assert.equal(await rows.count(), members.items.length);
   await frame(rows.nth(2));
   await record(ctx, "organizer", "主办方管理成员");
   assert.deepEqual(viewedPages(ctx), []);

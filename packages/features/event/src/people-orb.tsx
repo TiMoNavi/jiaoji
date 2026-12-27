@@ -228,7 +228,7 @@ function OrbPeople({ orb, onSelect }: OrbPeopleProps) {
         <span style={{ maxWidth: "min(12em,38vw)", overflow: "hidden", textOverflow: "ellipsis" }}>
           {person.display_name}
         </span>
-        {!person.has_profile && <ProfileStatusMark />}
+        {!person.has_profile && <ProfileStatusMark inline />}
       </span>
     );
   });
@@ -320,7 +320,7 @@ function PeopleList({ items, empty, onSelect }: PeopleListProps) {
             >
               <MemberPortrait size={28} />
               <span title={person.display_name}>{person.display_name}</span>
-              {!person.has_profile && <ProfileStatusMark />}
+              {!person.has_profile && <ProfileStatusMark inline />}
               {person.role === "organizer" && <small>主办方</small>}
             </button>
           </li>
