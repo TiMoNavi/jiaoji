@@ -3,6 +3,7 @@ import { and, asc, eq, isNotNull } from "drizzle-orm";
 import { entries, studentApplications } from "../db";
 import { manager, record, settings } from "./access";
 import { referenceFor } from "./applications";
+import { assertRetained } from "./retention";
 import { rosterTransaction } from "./locking";
 import type { RosterRuntime } from "./runtime";
 import type { Entry } from "./types";
@@ -58,28 +59,38 @@ function describe(
   };
 }
 
+function snapshot(runtime: RosterRuntime, eventId: string, userId: string, deadline: number) {
+  return rosterTransaction(runtime, eventId, async (tx) => {
+    assertRetained(deadline, runtime.clock());
+    await record(tx, eventId, userId, "view", runtime.clock());
+    return {
+      config: await settings(tx, eventId),
+      rows: await tx
+        .select()
+        .from(entries)
+        .where(eq(entries.eventId, eventId))
+        .orderBy(asc(entries.id)),
+      pending: await tx
+        .select()
+        .from(studentApplications)
+        .where(
+          and(eq(studentApplications.eventId, eventId), isNotNull(studentApplications.entryId)),
+        )
+        .orderBy(asc(studentApplications.submittedAt), asc(studentApplications.id)),
+    };
+  });
+}
+
 export async function overview(
   runtime: RosterRuntime,
   userId: string,
   eventId: string,
 ): Promise<RosterOverview> {
-  await manager(runtime, userId, eventId);
-  const { config, rows, pending } = await rosterTransaction(runtime, eventId, async (tx) => ({
-    config: await settings(tx, eventId),
-    rows: await tx
-      .select()
-      .from(entries)
-      .where(eq(entries.eventId, eventId))
-      .orderBy(asc(entries.id)),
-    pending: await tx
-      .select()
-      .from(studentApplications)
-      .where(and(eq(studentApplications.eventId, eventId), isNotNull(studentApplications.entryId)))
-      .orderBy(asc(studentApplications.submittedAt), asc(studentApplications.id)),
-  }));
+  const deadline = await manager(runtime, userId, eventId);
+  const { config, rows, pending } = await snapshot(runtime, eventId, userId, deadline);
   const names = await claimantNames(runtime.identity, rows, pending);
   const groups = byEntry(pending, names);
-  await record(runtime, eventId, userId, "view");
+  assertRetained(deadline, runtime.clock());
   return {
     admits: config?.admits ?? true,
     methods: (config?.methods ?? []) as RosterMethod[],
