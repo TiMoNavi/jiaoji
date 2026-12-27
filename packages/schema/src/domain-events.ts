@@ -39,6 +39,8 @@ export const DOMAIN_EVENTS = {
     via: z.enum(["request", "qr_mutual"]),
   }),
   "contact.revoked": z.object({ grant_id: Uuid, by: Uuid }),
+  /** 仅提醒推荐服务重读本场有效到场数，不投递签到人或签到记录。 */
+  "activity.checkin.changed": z.strictObject({ event_id: Uuid }),
   "event.member.changed": z.object({
     event_id: Uuid,
     user_id: Uuid,
