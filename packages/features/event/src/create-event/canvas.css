@@ -1,0 +1,61 @@
+.host-canvas {
+  color: #221d40;
+  overflow-wrap: anywhere;
+}
+.host-canvas .ec-bar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  text-align: center;
+  gap: 8px;
+  line-height: 1.65;
+}
+.host-canvas .ec-bar strong {
+  font-size: 16px;
+}
+.host-canvas .ec-bar p,
+.host-canvas .ec-note {
+  color: #57516f;
+}
+.host-canvas .ec-bar .ev-primary {
+  width: 100%;
+}
+.host-canvas .ec-bar .ap-link {
+  margin-right: 0;
+}
+.host-canvas .ec-review dl {
+  display: grid;
+  gap: 10px;
+}
+.host-canvas .ec-review dt {
+  color: #5b5775;
+}
+.host-canvas .ec-review dd {
+  margin: 0;
+  font-size: 15px;
+}
+.host-canvas .ec-poster {
+  min-width: 0;
+  width: min(100%, clamp(210px, calc((100svh - 390px) * 9 / 16), 320px));
+}
+.host-canvas-empty {
+  margin: 20px;
+  padding: 28px 18px;
+  border: 1px dashed #c3b7f9;
+  border-radius: 18px;
+  background: #f8f7ff;
+  text-align: center;
+}
+.host-canvas-empty p {
+  color: #57516f;
+  max-width: 24em;
+  line-height: 1.7;
+  font-size: 14px;
+}
+.host-canvas .ev-primary:not(:disabled) {
+  background: linear-gradient(100deg, #5b3df5, #8738c2);
+}
+.host-canvas :is(a, button):focus-visible {
+  outline: 3px solid #5b3df5;
+  outline-offset: 3px;
+}

@@ -4,14 +4,6 @@ import type { ReactNode } from "react";
 import type { FormState } from "./form-state";
 import { PolicyOptions } from "./enrollment-rules";
 
-export const KINDS = [
-  ["hackathon", "黑客松"],
-  ["academic", "学术会议"],
-  ["casual", "休闲局"],
-  ["forum", "论坛 / 行业会"],
-  ["custom", "其他"],
-] as const;
-
 function Field({
   label,
   required,
@@ -28,7 +20,7 @@ function Field({
     <div className="ap-field">
       <Label htmlFor={id}>
         {label}
-        {required && <span className="ap-required">必填</span>}
+        {required && <span className="ap-required">发布必填</span>}
       </Label>
       {children(id)}
       {hint && <p className="ap-hint">{hint}</p>}
@@ -75,7 +67,7 @@ export function TextField({ form, set, name, label, required, hint, ...input }: 
 
 export function DescriptionField({ form, set }: FormFields) {
   return (
-    <Field label="活动简介" required hint="参加者能看到，AI 也靠它理解这场活动">
+    <Field label="活动简介" required hint="这段文字会展示在邀请页和海报上。">
       {(id) => (
         <textarea
           id={id}
@@ -102,40 +94,25 @@ export function EventTime(fields: FormFields) {
 
 export function EnrollmentFields({ form, set, blocked }: FormFields & { blocked: string }) {
   return (
-    <div className="ap-pair">
-      <Field label="活动类型" hint="决定 AI 访谈问什么">
-        {(id) => (
-          <select
-            id={id}
-            className="ap-select"
-            value={form.kind}
-            onChange={(e) => set("kind", e.target.value as FormState["kind"])}
-          >
-            {KINDS.map(([value, label]) => (
-              <option key={value} value={value}>
-                {label}
-              </option>
-            ))}
-          </select>
-        )}
-      </Field>
-      <Field label="报名方式" hint={blocked || "邀请码印在海报上，需要把关请选审批或仅限名单"}>
-        {(id) => (
-          <select
-            id={id}
-            className="ap-select"
-            value={form.join_policy}
-            onChange={(e) => set("join_policy", e.target.value as FormState["join_policy"])}
-          >
-            <PolicyOptions blocked={blocked} />
-          </select>
-        )}
-      </Field>
-    </div>
+    <Field
+      label="报名方式"
+      hint={blocked || "邀请海报上会有邀请码。需要把关时请选择审批或仅限名单。"}
+    >
+      {(id) => (
+        <select
+          id={id}
+          className="ap-select"
+          value={form.join_policy}
+          onChange={(e) => set("join_policy", e.target.value as FormState["join_policy"])}
+        >
+          <PolicyOptions blocked={blocked} />
+        </select>
+      )}
+    </Field>
   );
 }
 
-function HeadCount(fields: FormFields) {
+export function HeadCount(fields: FormFields) {
   return (
     <div className="ap-pair">
       <TextField {...fields} name="capacity" label="名额" type="number" min={1} max={5000} />
@@ -193,7 +170,7 @@ function ParticipationNotes({ form, set }: FormFields) {
 export function AdditionalFields(fields: FormFields) {
   return (
     <details className="ap-more">
-      <summary>更多内容（选填，不填的栏目主页上不显示）</summary>
+      <summary>更多内容 · 副标题、关键词、主办方和须知</summary>
       <TextField
         {...fields}
         name="subtitle"
@@ -209,7 +186,6 @@ export function AdditionalFields(fields: FormFields) {
         placeholder="智能硬件 现场组队 公开路演"
       />
       <TextField {...fields} name="organizer_name" label="主办方名称" maxLength={40} />
-      <HeadCount {...fields} />
       <TextField
         {...fields}
         name="audience"
@@ -220,6 +196,7 @@ export function AdditionalFields(fields: FormFields) {
       />
       <Highlights {...fields} />
       <Agenda {...fields} />
+      <p className="ap-hint">这里的安排只作介绍。需要分场签到时，请在管理页的日程里添加环节。</p>
       <ParticipationNotes {...fields} />
     </details>
   );

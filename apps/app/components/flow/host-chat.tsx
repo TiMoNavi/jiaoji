@@ -4,55 +4,77 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAgentThread } from "@/lib/agent";
 import { goLogin, useSession } from "@jiaoji/web-kit/lib/session";
-import { EventCanvas } from "@jiaoji/feature-event/event-canvas";
+import { EventCanvas, type CanvasTarget } from "@jiaoji/feature-event/event-canvas";
 import "@jiaoji/feature-event/event.css";
 import "@jiaoji/feature-event/app.css";
 import { AgentView, agentItems } from "./agent-view";
 import { Shell } from "@jiaoji/web-kit/components/flow/shell";
-import { Say, Thread } from "./thread";
+import { Thread, type Item } from "./thread";
 
 const IDEAS = [
-  "周末在杭州办一场 AI 硬件黑客松，大概一百人",
-  "想办一场小范围的产品经理读书会",
-  "高校社团的春季技术分享，面向大一大二",
+  "周末在杭州办一场智能硬件黑客松，大概一百人",
+  "想在河畔书屋办一场产品设计读书会",
+  "学校的春季技术交流日，分两个会场",
   "创业者和投资人的闭门茶话会，二十人左右",
 ];
 
-function useHostThread() {
+const continuation = "jiaoji-event-chat-target";
+
+function useContinuation(
+  target: CanvasTarget | undefined,
+  thread: ReturnType<typeof useAgentThread>,
+) {
+  const { busy, send } = thread;
+  useEffect(() => {
+    if (busy || target?.status !== "ready" || !target.eventId) return;
+    try {
+      const saved = JSON.parse(localStorage.getItem(continuation) ?? "null");
+      if (saved?.conversationId !== target.conversationId) return;
+      localStorage.removeItem(continuation);
+      if (saved.eventId === target.eventId && !target.pending) {
+        void send("我想继续修改这场活动，请先读取当前活动内容。");
+      }
+    } catch {
+      // 浏览器禁用了本地存储时仍可以手动发送。
+    }
+  }, [target, busy, send]);
+}
+
+function useHostThread(account: string | null) {
   const router = useRouter();
-  const { session } = useSession();
-  const account = session.state === "signed-in" ? session.account : null;
   const [refresh, setRefresh] = useState(0);
-  const thread = useAgentThread("event", account?.id ?? null, {
-    // 草稿有变化就让右边预览马上重新读
+  const [preview, setPreview] = useState<CanvasTarget>();
+  const thread = useAgentThread("event", account, {
     onToolFinished: (tool) => tool.startsWith("event.") && setRefresh((n) => n + 1),
     onUnauthorized: () => goLogin("/organizer/new"),
   });
-  const first = thread.entries.length === 0;
-  useEffect(() => {
-    if (!account || !thread.conversationId) return;
-    try {
-      const target = JSON.parse(localStorage.getItem("jiaoji-event-chat-target") ?? "null") as {
-        eventId: string;
-        conversationId: string;
-        ask: string;
-      } | null;
-      if (target && target.conversationId === thread.conversationId) {
-        localStorage.removeItem("jiaoji-event-chat-target");
-        void thread.send(target.ask);
-      }
-    } catch {
-      localStorage.removeItem("jiaoji-event-chat-target");
-    }
-  }, [account, thread.conversationId, thread.send]);
-  return { router, thread, first, refresh };
+  const target = preview?.conversationId === thread.conversationId ? preview : undefined;
+  useContinuation(target, thread);
+  const first = thread.entries.length === 0 && !target?.eventId;
+  const retry = () => setRefresh((n) => n + 1);
+  // 即使工具改稿后网络中断、没收到结束通知，也要在这一轮后重新读取。
+  const refreshKey = refresh + (thread.busy ? 0 : thread.round);
+  return { router, thread, first, target, setPreview, refreshKey, retry };
 }
 
-function hostActions({ router, thread, first }: ReturnType<typeof useHostThread>) {
+type Host = ReturnType<typeof useHostThread>;
+
+function hostActions({ router, thread, first, target, retry }: Host) {
+  const href = target?.eventId ? `/organizer/${target.eventId}#event-edit` : "/organizer/new/form";
+  const unresolved = !first && (!target || target.status === "loading");
+  const expired = target?.status === "expired";
+  const retrying = !first && target?.status === "error";
   return (
     <div className="tp-host-top">
-      <button type="button" className="tp-ghost" onClick={() => router.push("/organizer/new/form")}>
-        直接填表
+      <button
+        type="button"
+        className="tp-ghost"
+        disabled={thread.busy || unresolved || target?.pending}
+        onClick={
+          expired ? () => goLogin("/organizer/new") : retrying ? retry : () => router.push(href)
+        }
+      >
+        {expired ? "重新登录" : retrying ? "重试预览" : target?.eventId ? "手动修改" : "直接填表"}
       </button>
       {!first && (
         <button type="button" className="tp-ghost" disabled={thread.busy} onClick={thread.reset}>
@@ -63,45 +85,58 @@ function hostActions({ router, thread, first }: ReturnType<typeof useHostThread>
   );
 }
 
-/**
- * 办活动：和 AI 一起聊着起草，右边实时预览活动主页和海报。发布、邀请码只能主办方在预览里点（AI 没有这些工具）。
- * 想直接填表的走 /organizer/new/form。
- */
-export function HostChat() {
-  const current = useHostThread();
-  const { thread, first, refresh } = current;
+function hostItems({ thread, target }: Host): Item[] {
+  const items = agentItems(thread.entries, "都不是？自己写一个");
+  const prompt = target?.eventId
+    ? "正在编辑已有活动。可以继续补充信息，也可以手动修改。"
+    : "说说想办什么活动，AI 会帮你起草。时间、地点和名额由你提供。想先选模板，可以直接填表。";
+  const note = target?.pending
+    ? "请在活动预览里核对这次修改，确认或放弃后再手动编辑。"
+    : target?.published
+      ? "这场活动已发布。AI 的修改须在活动预览中确认后才会生效。"
+      : target?.eventId && !thread.busy
+        ? "打开活动预览查看海报。请到管理页准备现场，创建者本人确认后才会发布。"
+        : "";
+  return [
+    { id: -1, from: "block", node: <p className="tp-say tp-say-plain">{prompt}</p> },
+    ...items,
+    ...(note
+      ? [{ id: -2, from: "block" as const, node: <p className="tp-resources-empty">{note}</p> }]
+      : []),
+  ];
+}
+
+function HostSession({ account }: { account: string | null }) {
+  const current = useHostThread(account);
+  const { thread, first, refreshKey, setPreview } = current;
+  const panel = thread.conversationId ? (
+    <EventCanvas
+      conversationId={thread.conversationId}
+      refreshKey={refreshKey}
+      onTarget={setPreview}
+    />
+  ) : (
+    <p className="tp-resources-empty">正在准备…</p>
+  );
   return (
     <AgentView thread={thread}>
-      <Shell
-        current="events"
-        panelTitle="活动预览"
-        panel={
-          thread.conversationId ? (
-            <EventCanvas conversationId={thread.conversationId} refreshKey={refresh} />
-          ) : (
-            <p className="tp-resources-empty">正在准备…</p>
-          )
-        }
-      >
+      <Shell current="events" panelTitle="活动预览" panel={panel}>
         <Thread
           title="和 AI 一起办活动"
           top={hostActions(current)}
-          items={[
-            {
-              id: -1,
-              from: "ai",
-              node: (
-                <Say text="嗨，说说你想办一场什么样的活动？一句话就行，我先起草，你再改。时间、地点、名额这些我只照你说的写，不会替你编。" />
-              ),
-            },
-            ...agentItems(thread.entries, "都不是？自己写一个"),
-          ]}
-          placeholder="比如：周末在杭州办一场 AI 硬件黑客松"
-          busy={thread.busy}
+          items={hostItems(current)}
+          placeholder="比如：周末在杭州办一场智能硬件黑客松"
+          busy={thread.busy || !thread.conversationId}
           onSend={(text) => void thread.send(text)}
           phrases={first ? IDEAS : undefined}
         />
       </Shell>
     </AgentView>
   );
+}
+
+export function HostChat() {
+  const { session } = useSession();
+  const account = session.state === "signed-in" ? session.account.id : null;
+  return <HostSession key={account} account={account} />;
 }
