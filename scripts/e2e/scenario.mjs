@@ -1,6 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { mcpKey, ports, tokens } from "./config.mjs";
 import { register, step, assert, until, requestUrl } from "./http.mjs";
+import { verifyProfileNeeds } from "./profile-needs.mjs";
+import { verifyMemberHome } from "./member-home.mjs";
+import { verifyDiscovery } from "./discovery.mjs";
 import { verifyOnsite } from "./onsite.mjs";
 import { verifyInbox } from "./inbox.mjs";
 import { verifyDraftSetups } from "./preset-drafts.mjs";
@@ -8,6 +11,8 @@ import { verifyPhaseSwitch } from "./phases.mjs";
 import { verifyEnrollment } from "./enrollment.mjs";
 import { verifyRegistration } from "./registration.mjs";
 import { stop } from "./processes.mjs";
+
+const testTitle = "联调活动";
 
 export async function scenario(sqlOf) {
   const alice = await register("alice", "联调甲");
@@ -30,6 +35,9 @@ export async function scenario(sqlOf) {
   await verifyDraftSetups(bob);
   await verifyInbox(alice, bob);
   await verifyOnsite(alice, bob);
+  await verifyProfileNeeds(alice, bob);
+  await verifyMemberHome(alice, bob);
+  await verifyDiscovery(alice, bob);
   await verifyErasure(bob, sqlOf);
   return { alice };
 }
@@ -39,7 +47,7 @@ async function createEvent(alice, bob) {
     method: "POST",
     expect: 201,
     body: {
-      title: "联调活动",
+      title: testTitle,
       description: "只在联调库里存在",
       starts_at: new Date(Date.now() + 3600_000).toISOString(),
       ends_at: new Date(Date.now() + 7200_000).toISOString(),
@@ -230,10 +238,14 @@ async function checkMaterialsAndMatch(alice, bob) {
   await alice.request("/api/me/profile/draft", { expect: 200 });
   step("材料服务：经网关列资料（认人来自 core）");
 
-  // bob 没发布画像，所以是“找不到”；能走到这一步说明认人、同场和取画像都经内部接口通了
+  // 读者也没有发布，先提示自己补完画像，不能从响应推断被查看人有没有发布。
   const person = await alice.request(`/api/match/people/${bob.id}`, { expect: 404 });
-  assert(person.data.error.message.includes("找不到这个人"), "应该是推荐服务的回答", person.data);
-  step("推荐服务：经网关取人（认人、同场、画像来自 core）");
+  assert(
+    person.data.error.code === "not_found" && person.data.error.message.includes("发布我的画像"),
+    "未发布的读者不能绕过推荐入口直接取人",
+    person.data,
+  );
+  step("推荐服务：未发布的读者直接取人只得到完善画像提示");
 }
 
 async function conversation(alice, event) {
@@ -282,17 +294,41 @@ async function verifyTools() {
   );
 }
 
+function verifyCapabilities(items) {
+  // 虚构活动只开了组队和作品。其他能力有提供方，也必须等本场开板。
+  const expected = new Set([
+    "event.info",
+    "event.organizer",
+    "activity.teams",
+    "activity.projects",
+    "activity.mine",
+    "people.activity",
+    "people.find",
+    "people.view",
+    "people.introduce",
+  ]);
+  const received = items.filter((item) => item.available).map((item) => item.name);
+  assert(
+    received.length === expected.size && received.every((name) => expected.has(name)),
+    "助手应按已开放板块提供能力",
+    received,
+  );
+  for (const name of ["activity.schedule", "activity.contest", "activity.games"]) {
+    assert(
+      items.find((item) => item.name === name)?.available === false,
+      "未开的板块不能交给助手",
+      name,
+    );
+  }
+}
+
 async function checkAssistant(alice, bob, event, chat) {
   // 助手：主办方关掉“搜索合适的人”后，同一个调用被助手服务拦下
   const assistantsPath = `/api/assistants/events/${event.data.id}`;
   const before = await alice.request(assistantsPath, { expect: 200 });
   const [people] = before.data.assistants;
   assert(people.version === 0 && people.enabled, "没改过的助手应该是默认配置", before.data);
-  assert(
-    before.data.capabilities.every((capability) => capability.available),
-    "能力都应该有服务提供",
-    before.data.capabilities,
-  );
+  verifyCapabilities(before.data.capabilities);
   await bob.request(assistantsPath, { expect: 403 });
   const { preset, audience: _audience, ...settings } = people;
   await alice.request(`${assistantsPath}/${preset}`, {
@@ -302,7 +338,11 @@ async function checkAssistant(alice, bob, event, chat) {
   });
   const ask = (name) => askAssistant(bob, chat, preset, name);
   const allowed = await ask("match_event_info");
-  assert(allowed.denied === null, "活动信息应该可用", allowed);
+  assert(
+    allowed.denied === null && allowed.output?.value?.title === testTitle,
+    "没画像也应能读本场普通信息",
+    allowed,
+  );
   const refused = await ask("match_browse");
   assert(refused.denied?.includes("搜索合适的人"), "没开放的能力应该被拒绝", refused);
   step("助手：主办方勾选能力，没勾的由助手服务拦下");
@@ -318,11 +358,12 @@ async function askAssistant(bob, chat, preset, name) {
       },
       body: JSON.stringify(input),
     }).then((response) => response.json());
-  const { assistant } = await internal("resolve", { user_id: bob.id, preset });
+  const { assistant } = await internal("resolve", { user_id: bob.id, preset, purpose: "activity" });
   return internal("call", {
     ref: assistant.ref,
+    purpose: "activity",
     event_id: assistant.event_id,
-    owner: { userId: bob.id, conversationId: chat.data.id, turn: 1 },
+    owner: { userId: bob.id, eventId: assistant.event_id, conversationId: chat.data.id, turn: 1 },
     namespace: "match",
     name,
     input: {},
