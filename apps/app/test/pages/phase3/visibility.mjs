@@ -5,6 +5,7 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 import { fixtureFor, openFixtures, origin } from "./backend.mjs";
+import { savePlainImage } from "./share-image.mjs";
 import { outputFolder, reviewPage, shot, viewports } from "./capture.mjs";
 import { eventFor } from "./events.mjs";
 
@@ -148,7 +149,7 @@ async function copyAndShare(page, test, state) {
   await page.evaluate(() => {
     window.rejectCopy = false;
   });
-  await button(page, "分享").click();
+  await button(page, "分享主页链接").click();
   await page.getByText(/已打开系统分享/).waitFor();
   assert(await page.evaluate(() => window.opened));
   assert.deepEqual(actions(state), []);
@@ -169,9 +170,8 @@ async function copyAndShare(page, test, state) {
 }
 
 async function save(page, test, state, folder) {
-  const download = page.waitForEvent("download", { timeout: 45000 });
-  await button(page, "保存长图").click();
-  const bytes = await readFile(await (await download).path());
+  const download = await savePlainImage(page, button(page, "保存长图"));
+  const bytes = await readFile(await download.path());
   assert.equal(bytes.readUInt32BE(16), 1080);
   assert(bytes.readUInt32BE(20) > 1080);
   await button(page, "核对保存和分享").click();

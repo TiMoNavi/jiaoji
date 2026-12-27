@@ -158,7 +158,10 @@ export function ContactsTab(props: ContactsProps) {
       <header className="mp-head mp-head-row">
         <div>
           <h2>联系方式</h2>
-          <p>每条联系方式单独设置可见范围。AI 看不到这些信息，分享长图也不会带上它们。</p>
+          <p>
+            每条联系方式单独设置可见范围，AI
+            看不到。分享长图默认带上你愿意交换的联系方式，“只有我”的条目除外。发送前可以去掉。
+          </p>
         </div>
         {!form && !mutationError && items.length > 0 && items.length < MAX_CONTACTS && (
           <Button disabled={busy} onClick={() => edit("new")}>

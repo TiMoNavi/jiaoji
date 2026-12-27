@@ -56,10 +56,6 @@ function ProfileSummary({
 }
 
 function ProfileActions({ home, onRead, onEdit, feedback }: HeroProps) {
-  const source = homeRelease(home);
-  const { busy, done, notice, send } = useSharing(source, feedback);
-  const share = source && done !== "expired";
-  const canShare = typeof navigator !== "undefined" && "share" in navigator;
   return (
     <div className="mp-actions">
       {home.profile_published_at && (
@@ -74,6 +70,18 @@ function ProfileActions({ home, onRead, onEdit, feedback }: HeroProps) {
       >
         编辑资料
       </Button>
+      <ShareButtons home={home} feedback={feedback} />
+    </div>
+  );
+}
+
+function ShareButtons({ home, feedback }: Pick<HeroProps, "home" | "feedback">) {
+  const source = homeRelease(home);
+  const { busy, done, notice, send, paper } = useSharing(source, feedback);
+  const share = source && done !== "expired";
+  const canShare = typeof navigator !== "undefined" && "share" in navigator;
+  return (
+    <>
       {share && (
         <Button size="lg" variant="secondary" disabled={busy} onClick={() => void send("copy")}>
           {done === "copied" ? "已复制" : "复制主页链接"}
@@ -81,16 +89,24 @@ function ProfileActions({ home, onRead, onEdit, feedback }: HeroProps) {
       )}
       {share && canShare && (
         <Button size="lg" variant="secondary" disabled={busy} onClick={() => void send("share")}>
-          分享
+          分享主页链接
         </Button>
       )}
+      {share && (
+        <Button size="lg" variant="secondary" disabled={busy} onClick={() => void send("save")}>
+          分享长图
+        </Button>
+      )}
+      {paper}
       {notice && (
         <p className="share-message" role="status">
           {notice}
-          {(done === "copied" || done === "native") && <FeedbackLink feedback={feedback} />}
+          {(done === "copied" || done === "native" || done === "saved") && (
+            <FeedbackLink feedback={feedback} saved={done === "saved"} />
+          )}
         </p>
       )}
-    </div>
+    </>
   );
 }
 

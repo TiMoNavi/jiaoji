@@ -8,6 +8,7 @@ import { outputFolder, ready, shot, viewports } from "./capture.mjs";
 import { evidenceFor } from "./manual-evidence.mjs";
 import { prepareManual } from "./manual-state.mjs";
 import { interview } from "./manual-interview.mjs";
+import { savePlainImage } from "./share-image.mjs";
 import { button, click, film, pause, show } from "./scenes/browser.mjs";
 import { site } from "./scenes/stage.mjs";
 
@@ -62,10 +63,7 @@ async function saveAndCopy(page, published, state) {
   const before = state.publicReads;
   const trigger = button(published, "保存长图");
   await show(page, trigger, 900);
-  const [download] = await Promise.all([
-    page.waitForEvent("download", { timeout: 45000 }),
-    click(trigger),
-  ]);
+  const download = await savePlainImage(page, trigger);
   const name = "manual-export-" + page.viewportSize().width + ".png";
   await download.saveAs(join(folder, name));
   assert.equal(await download.failure(), null);
@@ -139,7 +137,7 @@ async function enter(page, state) {
   await page.locator(".mh-profile").waitFor();
   await ready(page);
   await click(page.locator(".mh-profile"));
-  await button(page, "先交资料").waitFor();
+  await page.locator("[data-interview-step=welcome]").waitFor();
   assert.equal(new URL(page.url()).searchParams.get("event"), state.data.eventId);
 }
 
@@ -159,7 +157,7 @@ async function play({ state, open, record }) {
       await inspectDownload(view, result, focus, images);
       await visit(guest, result, focus, state, images);
     });
-    return { images, video, result, quickMs: state.quickMs };
+    return { images, video, result };
   } catch (error) {
     console.error(
       "手册步骤",
@@ -183,7 +181,7 @@ try {
         { browser, fixtures, viewport, folder, state },
         { name: "03-manual", play },
       );
-      console.info("已核对三轮原始答复和长图", result.video, result.result.height, result.quickMs);
+      console.info("已核对三轮原始答复和长图", result.video, result.result.height);
       await writeFile(
         join(folder, "manual-" + viewport.width + ".json"),
         JSON.stringify(result, null, 2),
