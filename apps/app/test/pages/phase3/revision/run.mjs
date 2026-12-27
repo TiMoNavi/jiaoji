@@ -5,6 +5,13 @@ import { account, portrait } from "./sandbox.mjs";
 import { journey } from "./journey.mjs";
 import { acceptInDrawer, dual } from "./dual.mjs";
 
+function failureLabel(error) {
+  if (error?.name === "LiveFailure") return error.message;
+  // 只截取已知的状态格式。浏览器原始错误中可能有登录链接和刚输入的内容。
+  const status = error?.message?.match(/应返回 \d{3}，收到 (?:\d{3}|无状态)|请求未完成/u)?.[0];
+  return status ?? error?.name;
+}
+
 async function walkthrough(browser, width) {
   let step = "注册并恢复本人的草稿";
   const progress = (message) => {
@@ -28,7 +35,7 @@ async function walkthrough(browser, width) {
     if (errors.length) throw new Error("页面异常");
     console.info("通过", width, "注册、两场填报、画像复用、右滑暂放撤回与双向确认");
   } catch (error) {
-    const safe = error?.name === "LiveFailure" ? error.message : error?.name;
+    const safe = failureLabel(error);
     const trace = error.stack?.split("\n").filter((row) => /revision[\\/].+\.mjs:\d+/.test(row));
     const file = trace?.find((row) => !row.includes("sandbox.mjs")) ?? trace?.[0];
     const where = file?.match(/([a-z-]+\.mjs:\d+:\d+)/)?.[1] ?? "";

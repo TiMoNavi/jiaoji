@@ -121,17 +121,20 @@ async function drawer(person, event, tab) {
   return row;
 }
 
-async function deferThenRetract(a, b, event) {
+async function deferThenRetract(a, b, event, capture) {
   const id = await dispatch(a, b, event);
   const incoming = await drawer(b, event, /想认识我的/);
   await click(incoming, "看看");
   await label(incoming, "为什么是 TA").waitFor();
   exclude(await incoming.innerText(), a.contact, b.contact);
+  await capture?.(b.page, "received");
   await click(incoming, "先放着，TA 不会收到提醒");
   await label(incoming, "已先放着").waitFor();
+  await capture?.(b.page, "deferred");
   check((await requests(a, event)).outgoing[0]?.id === id, "暂放被误算为完成");
   const outgoing = await drawer(a, event, /我想认识的/);
   await click(outgoing, "撤回");
+  await capture?.(a.page, "withdraw");
   await click(outgoing, "确认撤回");
   await until(
     () => requests(b, event),
@@ -188,6 +191,12 @@ async function consent(a, b, event) {
   );
   await assertContact(a, b, event);
   await assertContact(b, a, event);
+}
+
+export async function captureDrawer(host, seeker, guest, capture) {
+  const event = await pairRoom(host, seeker, guest);
+  await open(seeker, event);
+  await deferThenRetract(seeker, guest, event, capture);
 }
 
 export async function acceptInDrawer(host, seeker, guest) {

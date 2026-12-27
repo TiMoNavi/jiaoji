@@ -15,7 +15,7 @@ const start = async (page) => {
   if (await guide.isVisible()) await guide.click();
 };
 
-async function pause(page, delay, peers) {
+export async function checkFrame(page, peers) {
   await fits(page);
   const content = await page.locator("body").innerText();
   exclude(content, ...peers.map((person) => person.contact));
@@ -24,6 +24,10 @@ async function pause(page, delay, peers) {
     "页面上有不宜公开的内容",
   );
   check(!(await page.locator("canvas, img[alt*=二维码]").count()), "请避开可能有二维码的区域");
+}
+
+async function pause(page, delay, peers) {
+  await checkFrame(page, peers);
   await page.waitForTimeout(delay);
 }
 
