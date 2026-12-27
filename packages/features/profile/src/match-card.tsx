@@ -1,8 +1,9 @@
 "use client";
 
+import { visitorFallback } from "@jiaoji/api-client";
 import type { ProfileData } from "./profile-data";
 
-/** 圆头像。没有照片的人用名字的最后一个字。 */
+/** 公开头像不可读时使用已有的默认图，不能尝试本人访问的图片地址。 */
 export function Avatar({ data, size }: { data: ProfileData; size: number }) {
   return (
     <span
@@ -10,12 +11,16 @@ export function Avatar({ data, size }: { data: ProfileData; size: number }) {
       style={{ width: size, height: size, fontSize: size * 0.42 }}
       aria-hidden
     >
-      {data.avatar ? (
-        // åç imgï¼固定尺寸的演示头像
-        <img src={data.avatar} alt="" width={size} height={size} />
-      ) : (
-        data.name.slice(-1)
-      )}
+      <img
+        src={data.avatar || visitorFallback}
+        alt=""
+        width={size}
+        height={size}
+        onError={({ currentTarget }) => {
+          if (currentTarget.getAttribute("src") !== visitorFallback)
+            currentTarget.src = visitorFallback;
+        }}
+      />
     </span>
   );
 }

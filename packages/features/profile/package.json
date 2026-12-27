@@ -11,6 +11,7 @@
     "./panel": "./src/panel.tsx",
     "./profile-data": "./src/profile-data.ts",
     "./public-profile": "./src/public-profile.tsx",
+    "./publication": "./src/publication.ts",
     "./published": "./src/published.tsx",
     "./use-draft": "./src/use-draft.ts"
   },

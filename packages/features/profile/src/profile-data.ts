@@ -1,6 +1,6 @@
 "use client";
 
-import type { ProfileData as ProfileDocument } from "@jiaoji/schema";
+export { publicShareCard } from "./publication";
 import { people } from "@jiaoji/web-kit/lib/people";
 import type { Intro } from "@jiaoji/web-kit/components/flow/store";
 
@@ -49,40 +49,6 @@ export function myProfile(intro: Intro, profile: Profile): ProfileData {
     role: intro.role,
     tags: [...intro.skills, ...intro.interests],
   };
-}
-
-/** 分享图和链接只用服务端按未登录访客裁剪的本次发布版。 */
-export function publicShareCard(profile: ProfileDocument | null) {
-  if (!profile?.owner.handle || profile.meta.view !== "anyone") return null;
-  const visible = new Set(
-    profile.layout.blocks.flatMap((block) => (block.hidden ? [] : block.factIds)),
-  );
-  const facts = profile.facts.filter(
-    (fact) =>
-      visible.has(fact.id) &&
-      fact.status === "confirmed" &&
-      fact.audience === "public" &&
-      fact.eventId === null,
-  );
-  const headline = facts.find((fact) => fact.block === "cover")?.data.headline;
-  const tags = facts.flatMap(({ block, data }) =>
-    block === "about" && data.kind === "tags" && Array.isArray(data.tags)
-      ? data.tags.filter((tag): tag is string => typeof tag === "string")
-      : [],
-  );
-  const offers = facts
-    .filter((fact) => fact.block === "offers")
-    .map((fact) => fact.data.title)
-    .filter((title): title is string => typeof title === "string" && Boolean(title.trim()));
-  const data: ProfileData = {
-    id: "me",
-    name: profile.owner.displayName,
-    avatar: profile.owner.avatar?.src ?? "/avatars/default-square.png",
-    role: typeof headline === "string" ? headline : "",
-    tags,
-    offers,
-  };
-  return { data, path: `/p/${encodeURIComponent(profile.owner.handle)}` };
 }
 
 /* 现场其他人（演示数据） */

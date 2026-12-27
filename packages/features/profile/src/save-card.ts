@@ -1,6 +1,8 @@
 "use client";
 
 import type { ProfileData } from "./profile-data";
+import { fetchVisitorImage, visitorFallback } from "@jiaoji/api-client";
+import { confirmPublication, type Publication } from "./publication";
 
 const font = (size: number, weight = 400) =>
   `${weight} ${size}px "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif`;
@@ -34,22 +36,29 @@ function background(context: CanvasRenderingContext2D) {
   rule(588);
 }
 
-function identity(context: CanvasRenderingContext2D, data: ProfileData) {
-  context.fillStyle = "#5b3df5";
+function identity(context: CanvasRenderingContext2D, data: ProfileData, image: ImageBitmap) {
+  const edge = Math.min(image.width, image.height);
+  context.save();
   context.beginPath();
   context.arc(154, 238, 58, 0, Math.PI * 2);
-  context.fill();
-  context.fillStyle = "#ffffff";
-  context.font = font(52, 700);
-  context.textAlign = "center";
-  context.textBaseline = "middle";
-  context.fillText(data.name.slice(-1), 154, 241);
-
+  context.clip();
+  context.drawImage(
+    image,
+    (image.width - edge) / 2,
+    (image.height - edge) / 2,
+    edge,
+    edge,
+    96,
+    180,
+    116,
+    116,
+  );
+  context.restore();
   context.textAlign = "left";
   context.textBaseline = "alphabetic";
   context.fillStyle = "#13111c";
   context.font = font(48, 700);
-  context.fillText(data.name, 240, 230);
+  context.fillText(data.name, 240, 230, 944);
 }
 
 function keywords(context: CanvasRenderingContext2D, data: ProfileData) {
@@ -76,7 +85,7 @@ function description(context: CanvasRenderingContext2D, data: ProfileData) {
   const lines: string[] = [""];
   context.font = font(54, 600);
   context.fillStyle = "#13111c";
-  for (const char of data.offers?.[0] ?? data.opening ?? "刚到现场，还在认识大家") {
+  for (const char of data.offers?.[0] ?? data.opening ?? data.name) {
     if (context.measureText(lines[lines.length - 1] + char).width > 1080) lines.push("");
     lines[lines.length - 1] += char;
   }
@@ -91,24 +100,46 @@ function description(context: CanvasRenderingContext2D, data: ProfileData) {
     );
 }
 
-/** 把简卡画成一张 16:9 的图片，让人存下来发出去。内容和屏幕上的一致。 */
-export function saveCardImage(data: ProfileData) {
+function download(data: ProfileData, image: ImageBitmap) {
   const canvas = document.createElement("canvas");
   canvas.width = 1280;
   canvas.height = 720;
   const context = canvas.getContext("2d");
   if (!context) return false;
   background(context);
-  identity(context, data);
+  identity(context, data, image);
   keywords(context, data);
   description(context, data);
   context.fillStyle = "#8a85a8";
   context.font = font(24);
-  context.fillText("交集 · 周末黑客松", 96, 652);
+  context.fillText("交集", 96, 652);
 
   const link = document.createElement("a");
   link.href = canvas.toDataURL("image/png");
   link.download = `交集-${data.name}.png`;
   link.click();
   return true;
+}
+
+async function avatar(path: string) {
+  const bytes = await fetchVisitorImage(path);
+  const image = bytes ? await createImageBitmap(bytes).catch(() => null) : null;
+  if (!image && path !== visitorFallback) {
+    const fallback = await fetchVisitorImage(visitorFallback);
+    if (fallback) return createImageBitmap(fallback);
+  }
+  return image;
+}
+
+// 两次读取之间图片许可、公开开关和发布内容都可能变化。只让经最终核验的数据进画布。
+export async function saveCardImage(card: Publication) {
+  const image = await avatar(card.data.avatar ?? visitorFallback);
+  if (!image) return "failed";
+  try {
+    const current = await confirmPublication(card);
+    if (!current) return "expired";
+    return download(current.data, image) ? "saved" : "failed";
+  } finally {
+    image.close();
+  }
 }

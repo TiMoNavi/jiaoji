@@ -157,7 +157,10 @@ export function examples() {
     "/me/onboarding": { profile: null, updated_at: null },
     "/me/profile/draft": draft,
     "/profiles/shiori": guest,
-    "/profiles/shiori/page": { profile: page(guest) },
+    "/profiles/shiori/page": {
+      viewer: "event",
+      profile: { ...page(guest), meta: { view: "event", publishedNo: 1, updatedAt: date } },
+    },
     "/profiles/linhe/page": { profile: page(me) },
     "/contacts/inbox": { incoming: [incoming], outgoing: [], contacts: [] },
     [`/contacts/requests/${requestId}`]: {},

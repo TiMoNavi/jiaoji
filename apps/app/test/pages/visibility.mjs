@@ -17,6 +17,12 @@ async function openChat({ page, data }) {
     const saved = { conversationId: "sample", round: entries.length, entries };
     const draw = CanvasRenderingContext2D.prototype.fillText;
     window.drawnText = [];
+    const bitmap = CanvasRenderingContext2D.prototype.drawImage;
+    window.drawnImages = 0;
+    CanvasRenderingContext2D.prototype.drawImage = function (...args) {
+      window.drawnImages++;
+      return bitmap.apply(this, args);
+    };
     CanvasRenderingContext2D.prototype.fillText = function (text, ...args) {
       window.drawnText.push(text);
       return draw.call(this, text, ...args);
@@ -24,6 +30,9 @@ async function openChat({ page, data }) {
     localStorage.setItem("jiaoji-agent:profile:" + id, JSON.stringify(saved));
     localStorage.setItem("jiaoji-onboarding-handoff:" + id + ":sample", "local");
   }, me.id);
+  await page.route(/\/api\/avatars\/linhe\?v=\d+$/, (route) =>
+    route.fulfill({ status: 404, body: "" }),
+  );
   data["/account/consents"] = {
     consents: [{ purpose: "match", revokedAt: date }],
     policy_versions: { match: "m1" },
@@ -34,7 +43,14 @@ async function openChat({ page, data }) {
 
 function result(data, allow) {
   const source = data["/profiles/shiori/page"].profile;
-  const published = { ...source, owner: { displayName: me.display_name, handle: me.handle } };
+  const published = {
+    ...source,
+    owner: {
+      displayName: me.display_name,
+      handle: me.handle,
+      avatar: { src: "/api/avatars/linhe?v=100", alt: "头像" },
+    },
+  };
   const personal = {
     ...published,
     facts: published.facts.map((fact) => ({
@@ -43,12 +59,14 @@ function result(data, allow) {
       data: { headline: "只有自己能看见" },
     })),
   };
+  const publication = { ...published, meta: { view: "anyone", publishedNo: 1, updatedAt: date } };
+  data["/profiles/linhe/page"] = { profile: publication, viewer: "anyone" };
   data[publishPath] = {
     ...data["/me/profile/draft"],
     published_no: allow ? 1 : 2,
     profile: personal,
     public_page: allow,
-    public_profile: allow ? { ...published, meta: { view: "anyone" } } : null,
+    public_profile: allow ? publication : null,
   };
   data["/me/profile/draft"] = {
     ...data["/me/profile/draft"],
@@ -67,15 +85,52 @@ async function tryAgain(test, panel) {
   test.faults.delete(publishPath);
 }
 
-async function checkImage(page, dialog) {
+async function checkImage({ page, faults }, dialog) {
+  faults.add("/profiles/linhe/page");
+  await button(dialog, "保存图片").click();
+  await dialog.getByRole("status").filter({ hasText: "暂时无法分享" }).waitFor();
+  faults.delete("/profiles/linhe/page");
+  await dialog.locator('img[src="/avatars/default-circle.png"]').first().waitFor();
+  const before = await page.evaluate(() => window.drawnImages);
   const saving = page.waitForEvent("download");
   await button(dialog, "保存图片").click();
   const download = await saving;
   assert.equal(download.suggestedFilename(), "交集-林禾.png");
   assert.equal(await download.failure(), null);
   const text = await page.evaluate(() => window.drawnText.join(" "));
+  assert((await page.evaluate(() => window.drawnImages)) > before);
   assert.match(text, /用地图记录街巷/);
-  assert.doesNotMatch(text, /只有自己能看见/);
+  assert.doesNotMatch(text, /只有自己能看见|黑客松/);
+}
+
+async function revokedImage({ page, data }, dialog) {
+  const key = "/profiles/linhe/page";
+  const { profile } = data[key];
+  const avatar = "**/avatars/default-circle.png";
+  let changed = false;
+  const switchVersion = async (route) => {
+    if (route.request().resourceType() === "fetch") {
+      changed = true;
+      data[key] = {
+        viewer: "anyone",
+        profile: { ...profile, meta: { ...profile.meta, publishedNo: 3 } },
+      };
+    }
+    return route.fallback();
+  };
+  await page.route(avatar, switchVersion);
+  const downloads = [];
+  const record = () => downloads.push(true);
+  page.on("download", record);
+  try {
+    await button(dialog, "已保存").click();
+    await dialog.getByRole("status").filter({ hasText: "公开内容已变化" }).waitFor();
+    assert(changed);
+    assert.equal(downloads.length, 0);
+  } finally {
+    page.off("download", record);
+    await page.unroute(avatar, switchVersion);
+  }
 }
 
 async function publicThenPrivate(test, width) {
@@ -96,7 +151,8 @@ async function publicThenPrivate(test, width) {
   await button(dialog, "分享给朋友").waitFor();
   assert.match(await dialog.innerText(), /用地图记录街巷/);
   assert.doesNotMatch(await dialog.innerText(), /只有自己能看见/);
-  await checkImage(page, dialog);
+  await checkImage(test, dialog);
+  await revokedImage(test, dialog);
   await button(dialog, "返回修改").click();
   await dialog.waitFor({ state: "hidden" });
   assert.equal(await consent(panel).isChecked(), false);
