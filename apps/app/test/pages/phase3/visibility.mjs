@@ -217,8 +217,14 @@ async function invalidEvent(page, state, test) {
     .waitFor();
   assert.equal(await button(management(page), "愿意").count(), 0);
   await button(management(page), "关闭").click();
+  const start = test.requests.length;
   await button(page, "复制主页链接").click();
   await button(page, "已复制").waitFor();
+  const reads = test.requests.slice(start).filter((request) => request.path === test.pagePath);
+  assert(
+    reads.length && reads.every(({ signed }) => !signed),
+    "分享时必须以未登录身份核对发布内容",
+  );
   assert.equal(state.calls.length, 0);
   await button(page, "管理公开与分享").click();
   const panel = management(page);

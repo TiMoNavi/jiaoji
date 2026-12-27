@@ -227,14 +227,19 @@ async function cards(ctx) {
   const { owner, facts } = test.profile;
   const src = owner.avatar.src;
   let loads = 0;
-  await page.route(site + src, (route) => {
-    loads++;
-    return route.fulfill({
-      contentType: "image/png",
-      headers: { "Cache-Control": "private, no-store" },
-      body: loads === 1 ? avatar : Buffer.from("unavailable"),
-    });
-  });
+  const mediaId = "23c01d4a-32de-49dd-84d9-05894824b559";
+  const next = src.replace(owner.avatar.mediaId, mediaId);
+  await page.route(
+    (url) => url.href === site + src || url.href === site + next,
+    (route) => {
+      loads++;
+      return route.fulfill({
+        contentType: "image/png",
+        headers: { "Cache-Control": "private, no-store" },
+        body: route.request().url() === site + src ? avatar : Buffer.from("unavailable"),
+      });
+    },
+  );
   const dialog = await openCard(ctx, owner.displayName);
   const tagline = facts.find((f) => f.block === "cover").text;
   await dialog.getByText(tagline, { exact: true }).waitFor();
@@ -246,6 +251,8 @@ async function cards(ctx) {
   await closeCard(dialog);
   assert.equal(viewedPages(ctx).length, 1);
 
+  // 新授权的地址故意损坏，避免 Chrome 在同一文档里重用首张已解码的图片。
+  test.guest[test.pagePath].profile.owner.avatar = { ...owner.avatar, src: next, mediaId };
   const retry = await openCard(ctx, owner.displayName);
   await retry.getByText(tagline, { exact: true }).waitFor();
   await retry.locator('header img[src="' + fallback + '"]').waitFor();

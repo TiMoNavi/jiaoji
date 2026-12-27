@@ -131,9 +131,11 @@ async function receive(page, test) {
   assert.deepEqual(writes[1], ["PATCH", grant, { decision: "accepted" }]);
   assert.equal(writes.length, 2);
   await capture(page, "connected");
+  await exact(active(page), email).scrollIntoViewIfNeeded();
   data.contacts[0].channels = [];
-  await button(page, "刷新收件箱").click();
+  await page.waitForResponse(origin + inbox, { timeout: 48_000 });
   await exact(active(page), "对方暂未设置可交换的联系方式").waitFor();
+  await capture(page, "hidden");
   assert.equal(await page.getByText(email).count(), 0);
 }
 
@@ -202,7 +204,7 @@ async function feedback(page, test) {
   data.contacts = [connection()];
   const writes = [];
   await page.route(origin + meeting, (route) => {
-    if (route.request().method() === "GET") return route.continue();
+    if (route.request().method() === "GET") return route.fallback();
     const body = route.request().postDataJSON();
     writes.push([route.request().method(), body]);
     test.member[meeting] = body;
