@@ -61,7 +61,7 @@ export async function recommendationDetail(
     return null;
   const frame = await readFrame(options.sources, options.clock, actor, eventId, [row.targetId]);
   if (!stillVisible(frame, row) || frame.ended) return null;
-  const pool = await gather(options, frame);
+  const pool = await gather(options, frame, row.surface);
   const card = currentEvidence(pool, row, await previous(options, pool, row));
   return card && { recommendation_id: row.recommendationId, reason: card.reason };
 }
@@ -121,7 +121,7 @@ export async function deliver(
   const ids = selected.map((item) => item.userId);
   const [display, frame] = await Promise.all([names(options, ids), again(options, before, ids)]);
   if (!ids.length) return [];
-  const pool = await gather(options, frame);
+  const pool = await gather(options, frame, search.surface);
   const eligible = selected.flatMap((item) => {
     const id = item.userId;
     if (!display.has(id) || frame.admissions.get(id) !== before.admissions.get(id)) return [];

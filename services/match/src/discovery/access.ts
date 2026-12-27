@@ -16,7 +16,8 @@ export interface DiscoverySources {
   signups: Pick<InternalApi<typeof SIGNUP_INTERNAL>, "roster">;
   profiles: Pick<InternalApi<typeof PROFILE_INTERNAL>, "matchEvidence">;
   identity: Pick<InternalApi<typeof IDENTITY_INTERNAL>, "cards">;
-  activities: Pick<InternalApi<typeof ACTIVITY_INTERNAL>, "cards" | "teamContext">;
+  activities: Pick<InternalApi<typeof ACTIVITY_INTERNAL>, "cards" | "teamContext"> &
+    Partial<Pick<InternalApi<typeof ACTIVITY_INTERNAL>, "projects">>;
 }
 
 export interface Frame {

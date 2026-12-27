@@ -14,11 +14,13 @@ import {
   reviewReason,
   stillVisible,
 } from "../discovery/delivery";
-import { forDialogue, gather } from "../discovery/direction";
+import { dialogueProjects, forDialogue, gather, type Pool } from "../discovery/direction";
 import type { DiscoveryOptions } from "../discovery";
+import { cardFacts, type ProjectFact } from "../member-data";
 import { MatchError } from "../service/results";
 import { sessionKey } from "../service/sessions";
 import type { MatchServiceOptions, Owner, Reader, SessionState } from "../service/types";
+import type { MatchCard } from "../types";
 
 export interface Dialogue {
   policy: DiscoveryOptions;
@@ -26,10 +28,36 @@ export interface Dialogue {
   owner: Owner;
   state: SessionState;
   touched: Set<string>;
+  projectInputs?: Map<string, ProjectFact[]>;
 }
 
 export function expired(): never {
   throw new MatchError("当前找人记录已失效，请回到活动重新找人");
+}
+
+// 候选卡和授权记录分开读取。项目可在读卡后、模型调用前被撤下，不能只看画像发布号。
+export async function gatherDialogue(scope: Dialogue, cards: MatchCard[]) {
+  const pool = await gather(scope.policy, scope.frame, "dialogue");
+  const inputs = new Map<string, ProjectFact[]>();
+  for (const card of cards) {
+    if (card.eventId !== scope.frame.event.id || !scope.frame.people.has(card.userId)) continue;
+    const projects = card.facts.filter((item) => item.id.startsWith("p_"));
+    const current = pool.projects?.get(card.userId) ?? [];
+    if (!isDeepStrictEqual(projects, cardFacts(current))) expired();
+    if (current.length) inputs.set(card.userId, current);
+  }
+  scope.projectInputs = inputs;
+  return pool;
+}
+
+async function confirmProjects(scope: Dialogue, projects?: Pool["projects"]) {
+  const { projectInputs, touched, policy, frame } = scope;
+  if (!projectInputs?.size) return;
+  const latest = projects ?? (await dialogueProjects(policy, frame));
+  for (const id of touched) {
+    const prior = projectInputs.get(id);
+    if (prior && !isDeepStrictEqual(prior, latest.get(id))) expired();
+  }
 }
 
 function binding(frame: Frame) {
@@ -101,8 +129,9 @@ async function validate(scope: Dialogue, required: boolean, expected: string[]) 
   const latest = new Map(rows.map((row) => [row.targetId, row]));
   if ([...expected, ...state.seen, ...Object.keys(state.briefs)].some((id) => !latest.has(id)))
     expired();
-  if (!rows.length) return;
-  const pool = await gather(policy, frame);
+  if (!rows.length) return confirmProjects(scope);
+  const pool = await gather(policy, frame, "dialogue");
+  await confirmProjects(scope, pool.projects);
   const seen = new Set<string>();
   for (const row of rows) {
     if (row.sessionId !== owner.conversationId.toLowerCase()) expired();

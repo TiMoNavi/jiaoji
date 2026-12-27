@@ -1,7 +1,10 @@
 import type { ActivityTeamCard, DiscoveryQuery, TeamSearch } from "@jiaoji/schema";
 import type { NeedEvidence, PairInput } from "../evidence";
 import { directionKey, type JournalRecord, type JournalSurface } from "../journal";
-import { safeText } from "../evidence/authorization";
+import { authorized, safeText } from "../evidence/authorization";
+import { projectsOf, type ProjectFact } from "../member-data";
+import { matchContext } from "../types";
+import { modelFact } from "../verify";
 import { stale, type Frame } from "./access";
 import type { DiscoveryOptions } from "./options";
 
@@ -21,12 +24,35 @@ export interface Search {
 export interface Pool {
   frame: Frame;
   needs: Map<string, NeedEvidence>;
+  projects?: Map<string, ProjectFact[]>;
 }
 
-export async function gather(options: DiscoveryOptions, frame: Frame): Promise<Pool> {
+export async function dialogueProjects(options: DiscoveryOptions, frame: Frame) {
+  const read = options.sources.activities.projects;
+  const visible = new Map<string, ProjectFact[]>();
+  if (!read || !frame.people.size) return visible;
+  const context = matchContext(frame.event);
+  for (const [id, items] of await projectsOf(read, frame.event.id)) {
+    const profile = frame.people.get(id);
+    if (!profile || !authorized(profile).quotable.length) continue;
+    const approved = items.flatMap((item) => {
+      const allowed = modelFact(item, context);
+      return allowed ? [{ ...item, text: allowed.text }] : [];
+    });
+    if (approved.length) visible.set(id, approved);
+  }
+  return visible;
+}
+
+export async function gather(
+  options: DiscoveryOptions,
+  frame: Frame,
+  surface?: JournalSurface,
+): Promise<Pool> {
   const ids = [frame.actor, ...frame.people.keys()];
   const needs = await options.needs.evidence(frame.actor, frame.event.id, ids);
-  return { frame, needs };
+  const projects = surface === "dialogue" ? await dialogueProjects(options, frame) : undefined;
+  return { frame, needs, projects };
 }
 
 export function discovery(pool: Pool, { direction }: DiscoveryQuery): Search {
@@ -95,12 +121,23 @@ function selected(needs: NeedEvidence | undefined, direction?: string) {
   return { rank, cite: [], hasPrivate: true };
 }
 
+function candidate(pool: Pool, search: Search, id: string) {
+  const profile = pool.frame.people.get(id) ?? null;
+  const projects = search.surface === "dialogue" && pool.projects?.get(id);
+  if (!profile || !projects) return profile;
+  return {
+    ...profile,
+    rank: [...profile.rank, ...projects],
+    cite: [...profile.cite, ...projects],
+  };
+}
+
 export function pair(pool: Pool, search: Search, id: string): PairInput {
   const { frame, needs } = pool;
   return {
     eventId: frame.event.id,
     viewer: { profile: frame.viewer, needs: selected(needs.get(frame.actor), search.need) },
-    candidate: { profile: frame.people.get(id) ?? null, needs: needs.get(id) },
+    candidate: { profile: candidate(pool, search, id), needs: needs.get(id) },
     intent: search.intent,
   };
 }
