@@ -136,6 +136,9 @@ function HomeContent({ state, home }: { state: HomePageState; home: MyHome }) {
   const { contacts, setIdentity, tab, draft, source, reload } = state;
   const [reading, setReading] = useState(0);
   const paper = { home, reading, draft, source, onChange: reload };
+  useEffect(() => {
+    if (tab !== "profile") setReading(0);
+  }, [tab]);
   const read = () => {
     state.pick("profile");
     setReading((request) => request + 1);
@@ -160,7 +163,6 @@ function HomeContent({ state, home }: { state: HomePageState; home: MyHome }) {
         />
       )}
       {tab === "account" && <AccountTab home={home} onEdit={() => setIdentity(true)} />}
-
       <IdentityDialog
         open={state.identity}
         home={home}
