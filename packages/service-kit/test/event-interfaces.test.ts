@@ -15,6 +15,9 @@ const examples: Array<[ServiceName, ServiceName, string, string]> = [
   ["event", "share", "readPoster", "memberHome"],
   ["event", "contact", "gates", "memberHome"],
   ["event", "match", "retentionDue", "readPoster"],
+  ["event", "agent", "retentionDue", "memberHome"],
+  ["event", "agent", "gates", "context"],
+
   ["roster", "match", "cleanup", "reconciliation"],
   ["roster", "api", "reconciliation", "cleanup"],
   ["roster", "event", "copyRegistrationForm", "cleanup"],
@@ -48,4 +51,19 @@ it("通用旧凭据没有网关的发布姓名读取授权，仍可查普通发�
   const check = internalGuard("profile", "api", { token: "local" });
   expect(typeof check === "function" && !check("Bearer local", "publishedSummary")).toBe(true);
   expect(typeof check === "function" && check("Bearer local", "publishedAt")).toBe(true);
+});
+
+it("活动解绑只能由活动服务请求，不能让其他能读对话的服务触发清理", () => {
+  expect(authorized("agent", "event", "unbindEvent")).toBe(true);
+  expect(authorized("agent", "profile", "unbindEvent")).toBe(false);
+  expect(authorized("agent", "api", "unbindEvent")).toBe(false);
+  expect(authorized("event", "signup", "retentionDue")).toBe(false);
+  expect(authorized("event", "notify", "retentionDue")).toBe(false);
+});
+it.each([
+  ["agent", "unbindEvent"],
+  ["event", "retentionDue"],
+] as const)("通用旧凭据不能用 %s 触发或读取清理任务", (service, method) => {
+  const check = internalGuard(service, "api", { token: "local" });
+  expect(typeof check === "function" && !check("Bearer local", method)).toBe(true);
 });

@@ -70,7 +70,7 @@ const methodRights: MethodRights = {
   },
   activity: { profile: ["publishedUserIds"] },
   assistant: { profile: ["publishedUserIds"], activity: ["enabledKinds"] },
-  agent: { match: ["sessionVisible"] },
+  agent: { match: ["sessionVisible"], event: ["retentionDue", "gates"] },
   contact: { event: ["gates"], match: ["recommendationSource"] },
   match: {
     event: ["gates", "context", "retentionDue"],
@@ -81,8 +81,15 @@ const methodRights: MethodRights = {
   signup: { profile: ["publishedUserIds"] },
 };
 
-const exclusive: Partial<Record<ServiceName, Record<string, ServiceName>>> = {
-  event: { memberHome: "api", readPoster: "share", retentionDue: "match", setPoster: "share" },
+type Allowed = ServiceName | readonly ServiceName[];
+const restrictedCallers: Partial<Record<ServiceName, Record<string, Allowed>>> = {
+  agent: { unbindEvent: "event" },
+  event: {
+    memberHome: "api",
+    readPoster: "share",
+    retentionDue: ["match", "agent"],
+    setPoster: "share",
+  },
   signup: { managers: "notify" },
   roster: { cleanup: "match", reconciliation: "api" },
   profile: {
@@ -98,9 +105,17 @@ const exclusive: Partial<Record<ServiceName, Record<string, ServiceName>>> = {
 function permitted(self: ServiceName, name: ServiceName, method?: string) {
   const selected = methodRights[name]?.[self];
   if (selected && (!method || !selected.includes(method))) return false;
-  const required = method && exclusive[self]?.[method];
-  return !required || required === name;
+  const required = method && restrictedCallers[self]?.[method];
+  if (!required) return true;
+  return typeof required === "string" ? required === name : required.includes(name);
 }
+
+const requiresNamedCaller: Partial<Record<ServiceName, string>> = {
+  roster: "cleanup",
+  profile: "publishedSummary",
+  agent: "unbindEvent",
+  event: "retentionDue",
+};
 
 /** 这个服务的业务接口或工具接口接受谁 */
 export function internalGuard(
@@ -110,8 +125,7 @@ export function internalGuard(
 ): string | Verify {
   if (!callers) {
     if (kind !== "api") return token;
-    const restricted =
-      self === "roster" ? "cleanup" : self === "profile" ? "publishedSummary" : null;
+    const restricted = requiresNamedCaller[self];
     if (!restricted) return token;
     return (header, method) => method !== restricted && equal(header, "Bearer " + token);
   }
