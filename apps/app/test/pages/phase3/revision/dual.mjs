@@ -9,6 +9,7 @@ const requests = (person, event) => send(person, "/api/contacts/requests?event_i
 const see = (person, other) => send(person, "/api/contacts/inbox?peer_id=" + other.id);
 
 async function open({ page }, event) {
+  await page.bringToFront();
   await visit(page, findUrl(event.id));
   await face(page).waitFor();
   const coach = page.getByRole("button", { name: "开始看", exact: true });
@@ -106,8 +107,10 @@ async function dispatch(a, b, event) {
 }
 
 async function drawer(person, event, tab) {
-  await open(person, event);
   const { page } = person;
+  await page.bringToFront();
+  // 已经发出请求的人会从本批移除，此时只有侧栏，不能等待下一张卡片出现。
+  await visit(page, findUrl(event.id));
   await click(page, "筛选、设置和想认识我的人");
   const panel = menu(page);
   await panel.getByRole("button", { name: tab }).click();
@@ -121,6 +124,7 @@ async function deferThenRetract(a, b, event) {
   const id = await dispatch(a, b, event);
   const incoming = await drawer(b, event, /想认识我的/);
   await click(incoming, "看看");
+  await incoming.locator(".mail-intro-card").scrollIntoViewIfNeeded();
   await label(incoming, "为什么是 TA").waitFor();
   exclude(await incoming.innerText(), a.contact, b.contact);
   await click(incoming, "先放着，TA 不会收到提醒");
