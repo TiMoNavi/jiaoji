@@ -136,7 +136,7 @@ function addContact({ model, data, options, context }: AdapterState) {
     };
     const { qr, contactLinks } = contactChannels(context);
     const empty = qr.length === 0 && contactLinks.length === 0;
-    // 访客看到的页面里，没有联系方式就没有这一栏；本人视图里留着，提示去哪里填
+    // 本人预览不一定加载独立的联系渠道，不能据此判断本人是否已经填写。
     if (!empty || context.ownerView)
       data.contact = {
         ...titleOf(contact, "contact", options),
@@ -145,11 +145,7 @@ function addContact({ model, data, options, context }: AdapterState) {
         topics: props.topics?.length ? props.topics : undefined,
         description:
           props.description ??
-          (empty
-            ? context.ownerView
-              ? "还没有设置联系方式。在联系方式面板里添加后，这里会按你设的范围显示。"
-              : "联系方式由本人决定对谁可见。"
-            : undefined),
+          (empty ? "打开个人主页的「联系方式」，设置谁能看到你的联系信息。" : undefined),
         // 联系面板的插画：本人在版式里指定了就用，否则用统一的“Hi!”插画（不拿本人照片顶替）
         avatar: imageOf(props.avatar, context) ?? null,
         qrCodes: qr,

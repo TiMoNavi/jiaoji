@@ -110,6 +110,8 @@ it("同一份草稿的栏目只有本人能预览，联系插画也不跟着头�
   expect(owner).toContain("弄堂问路卡");
   expect(owner).toContain("草稿 · 1 条未确认");
   expect(owner).toContain("/avatars/contact-hi.png");
+  expect(owner).toContain("设置谁能看到你的联系信息");
+  expect(owner).not.toContain("还没有设置联系方式");
 });
 
 it("未获授权和临时错误不显示上一份资料，错误可以重试", () => {
