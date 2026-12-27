@@ -271,7 +271,7 @@ function DiscoveryView(props: DeckProps) {
   const desk = useDeck(props);
   const { page, drawer, requests, hand } = desk;
   return (
-    <main className="jd jd-live">
+    <main className="jd jd-live" onClick={desk.follow}>
       <div className="jd-space">
         <Top desk={desk} />
         <section className="jd-table" aria-label="推荐内容">
@@ -296,6 +296,7 @@ function DiscoveryView(props: DeckProps) {
         )}
         {drawer && <Drawer desk={desk} />}
         {requests.overlay}
+        {desk.departure}
       </div>
     </main>
   );

@@ -34,6 +34,7 @@ import {
   privateCard,
   confirmedIntroduction,
 } from "./discover-introduction.mjs";
+import { waitForDelivery, undoBeforePlanet, stayOnFailure } from "./discover-departure.mjs";
 import { write, expired, visibility } from "./discover-needs.mjs";
 
 const [directory, width = "both"] = process.argv.slice(2);
@@ -253,6 +254,9 @@ const cases = [
   [2, filters],
   [2, dismiss],
   [2, undo],
+  [2, waitForDelivery],
+  [2, undoBeforePlanet],
+  [2, stayOnFailure],
   [2, team],
   [2, privateCard],
   [2, confirmedIntroduction],
