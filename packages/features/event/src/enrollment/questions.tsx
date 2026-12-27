@@ -1,3 +1,4 @@
+import { QuestionTarget } from "./mapping";
 import { newRequestId } from "@jiaoji/web-kit/lib/utils";
 import {
   REGISTRATION_LIMITS as limits,
@@ -81,27 +82,8 @@ function QuestionBody({ question, change, index }: EditProps) {
           onChange={(e) => change({ ...question, label: e.currentTarget.value })}
         />
       </label>
-      {question.kind === "short_text" ? (
-        <label>
-          提供名单建议
-          <select
-            value={question.prefill_field ?? ""}
-            onChange={(e) => {
-              const value = e.currentTarget.value;
-              change({
-                ...question,
-                prefill_field: value === "name" || value === "role" ? value : undefined,
-              });
-            }}
-          >
-            <option value="">不提供</option>
-            <option value="name">姓名</option>
-            <option value="role">身份</option>
-          </select>
-        </label>
-      ) : (
-        <Choices question={question} change={change} />
-      )}
+      {question.kind !== "short_text" && <Choices question={question} change={change} />}
+      <QuestionTarget question={question} change={change} />
     </>
   );
 }
@@ -177,8 +159,11 @@ export function Questions({ draft, change }: EditorProps) {
         启用报名题
       </label>
       <p className="en-muted">
-        本场最多 {limits.questions}{" "}
-        题。必答题适用于普通报名和名单直通。名单建议仅在核验后提供，需本人确认。
+        本场最多 {limits.questions} 题，必答题也适用于名单直通。称呼已随报名提供，不必重复询问。
+        身份、会什么各限一道启用题。名单建议要本人核验并确认，不能直接用于画像。
+      </p>
+      <p className="en-contact-rule">
+        默认看不到联系方式。如确有需要，请单独添加短文本，选择“联系方式”并说明用途。
       </p>
       <div className="en-columns">
         {questions.map((q, index) => (

@@ -23,6 +23,7 @@ function Review({ code, busy, setBusy, eventId }: Omit<Props, "applied"> & { eve
                 busy={busy}
                 setBusy={setBusy}
                 onContinue={async () => refresh()}
+                mode="pending"
                 label="刷新进度"
               />
             </div>

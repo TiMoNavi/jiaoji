@@ -5,6 +5,8 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { api } from "@jiaoji/api-client";
 import { refreshInvitation, rememberRosterLink, startFromInvite } from "./invite-route";
 
+import { ReturnNeed } from "./enrollment/return-need";
+import type { ReturningMember } from "./enrollment/answer-state";
 import { EnrollmentStep } from "./enrollment/apply";
 import { Pending } from "./enrollment/pending";
 
@@ -29,6 +31,7 @@ function canApply(event: PublicEvent, ended: boolean, state: MemberState | null)
 
 function useRegistration(event: PublicEvent, ended: boolean) {
   const [state, setState] = useState<MemberState | null>(event.viewer?.state ?? null);
+  const [returning, setReturning] = useState<ReturningMember>();
   const [showing, setShowing] = useState(false);
   const open = canApply(event, ended, state);
   useEffect(() => {
@@ -43,18 +46,20 @@ function useRegistration(event: PublicEvent, ended: boolean) {
     if (!event.viewer) return startFromInvite(event.code);
     setShowing(true);
   }
-  async function confirm() {
+  async function confirm(repeat?: ReturningMember) {
     const result = await api<{ state: MemberState }>(
       "/invites/" + event.code + "/join",
       "POST",
       undefined,
       AbortSignal.timeout(15000),
     );
+    if (result.state === "active" && repeat) return setReturning(repeat);
     if (result.state === "active") return refreshInvitation(event.code);
     if (result.state !== "pending") throw new Error("暂时无法报名，请联系主办方。");
     setState(result.state);
   }
-  return { open, state, start, confirm, showing, close: () => setShowing(false) };
+  const close = () => (returning ? refreshInvitation(event.code) : setShowing(false));
+  return { open, state, start, confirm, showing, close, returning };
 }
 
 type Registration = ReturnType<typeof useRegistration>;
@@ -79,27 +84,47 @@ function JoinContent({
   setBusy,
   applied,
 }: DialogProps & { busy: boolean; setBusy: (busy: boolean) => void; applied: boolean }) {
+  if (registration.returning)
+    return (
+      <ReturnNeed
+        member={registration.returning}
+        busy={busy}
+        setBusy={setBusy}
+        finish={registration.close}
+      />
+    );
   return registration.state === "pending" ? (
     <Pending code={event.code} busy={busy} setBusy={setBusy} applied={applied} />
   ) : (
     <>
-      <InvitationSummary event={event} />
+      <div className="en-join-intro">
+        <InvitationSummary event={event} />
+      </div>
       <EnrollmentStep
         code={event.code}
         busy={busy}
         setBusy={setBusy}
+        title={event.info.title}
+        approval={event.join_policy === "approval"}
         label="确认报名"
         onContinue={registration.confirm}
       />
     </>
   );
 }
+
+function dialogTitle(registration: Registration, applied: boolean) {
+  if (registration.returning) return "报名成功";
+  if (registration.state !== "pending") return "报名参加";
+  return applied ? "申请已提交" : "报名进度";
+}
+
 function JoinDialog({ event, registration }: DialogProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [busy, setBusy] = useState(false);
   const [applied] = useState(registration.state !== "pending");
   const pending = registration.state === "pending";
-  const title = pending ? (applied ? "申请已提交" : "报名进度") : "报名参加";
+  const title = dialogTitle(registration, applied);
   useEffect(() => {
     dialog.current?.showModal();
   }, []);

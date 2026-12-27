@@ -102,7 +102,7 @@ function DetailsBody({
       ) : (
         <RegistrationRecord key={eventId} eventId={eventId} busy={busy} setBusy={setBusy} />
       )}
-      <div className="en-actions">
+      <div className="en-actions en-record-actions">
         <Leave
           eventId={eventId}
           busy={busy}
