@@ -15,7 +15,12 @@ export type ThreadMeta = {
   updatedAt: number;
   eventId?: string;
 };
-export type ThreadChange = { module: AgentModule; scope: string; eventId?: string };
+export type ThreadChange = {
+  module: AgentModule;
+  scope: string;
+  eventId?: string;
+  selected?: boolean;
+};
 type SavedThread = {
   conversationId: string;
   entries: { kind: string; text?: string }[];
@@ -28,6 +33,8 @@ export const HISTORY_EVENT = "jiaoji-thread-index";
 export const OPEN_EVENT = "jiaoji-thread-open";
 
 const MAX_THREADS = 24;
+export const interviewStepKey = (scope: string, eventId?: string) =>
+  `jiaoji-interview-step:${scope}:${eventId ?? "global"}`;
 const scoped = (scope: string, eventId?: string) => (eventId ? scope + ":" + eventId : scope);
 export const currentKey = (module: AgentModule, scope: string, eventId?: string) =>
   `jiaoji-agent:${module}:${scoped(scope, module === "profile" ? eventId : undefined)}`;
@@ -122,7 +129,19 @@ export function openThread(scope: string, meta: ThreadMeta) {
   const saved = read<SavedThread | null>(blobKey(meta.id, scope, eventId), null);
   if (saved?.conversationId !== meta.id || !Array.isArray(saved.entries)) return false;
   localStorage.setItem(currentKey(module, scope, eventId), JSON.stringify(saved));
-  window.dispatchEvent(new CustomEvent(OPEN_EVENT, { detail: { module, scope, eventId } }));
+  if (module === "profile") {
+    try {
+      // 从其他页面点击侧栏历史时，访谈页尚未挂载，不能只靠当前窗口的事件。
+      sessionStorage.setItem(interviewStepKey(scope, eventId), "chat");
+    } catch {
+      // 浏览器禁用会话存储时，已打开的访谈页仍能收到事件。
+    }
+  }
+  window.dispatchEvent(
+    new CustomEvent<ThreadChange>(OPEN_EVENT, {
+      detail: { module, scope, eventId, selected: true },
+    }),
+  );
   return true;
 }
 

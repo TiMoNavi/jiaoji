@@ -5,6 +5,7 @@ import { finishHandoff, rememberProfileReturn } from "@/lib/assistant-return";
 import { opening } from "@/lib/interview-first";
 import type { EventSummary, ProfileData } from "@jiaoji/schema";
 import { goLogin, markProfileDone, type Account } from "@jiaoji/web-kit/lib/session";
+import { interviewStepKey } from "@jiaoji/web-kit/lib/threads";
 import { errorText } from "@jiaoji/api-client";
 import { agentItems } from "./agent-view";
 import { useInterviewStep } from "./interview-step";
@@ -38,7 +39,7 @@ function useDraftThread({ account, event }: InterviewContext) {
     },
   });
   useInterviewReturn(account.id, event?.id);
-  const scope = `jiaoji-interview-step:${account.id}:${event?.id ?? "global"}`;
+  const scope = interviewStepKey(account.id, eventId);
   const step = useInterviewStep(scope, draft, thread.entries.length > 0, eventId);
   useEffect(() => {
     window.addEventListener("jiaoji-avatar", draft.refresh);

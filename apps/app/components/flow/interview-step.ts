@@ -3,6 +3,7 @@ import type { ProfileFirstStep, SaveProfileFirstStep } from "@jiaoji/schema";
 import { errorText } from "@jiaoji/api-client";
 import { firstStage, loadFirstStep, saveFirstStep, type Stage } from "@/lib/interview-first";
 import type { useProfileDraft } from "@jiaoji/feature-profile/use-draft";
+import { OPEN_EVENT, interviewStepKey, type ThreadChange } from "@jiaoji/web-kit/lib/threads";
 
 function restored(key: string) {
   try {
@@ -33,6 +34,19 @@ function usePosition(scope: string) {
     },
     [scope],
   );
+  useEffect(() => {
+    const selected = (event: Event) => {
+      const change = (event as CustomEvent<ThreadChange>).detail;
+      if (
+        change.selected &&
+        change.module === "profile" &&
+        interviewStepKey(change.scope, change.eventId) === scope
+      )
+        open("chat");
+    };
+    window.addEventListener(OPEN_EVENT, selected);
+    return () => window.removeEventListener(OPEN_EVENT, selected);
+  }, [scope, open]);
   return { stage, open };
 }
 
