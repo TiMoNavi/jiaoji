@@ -152,6 +152,8 @@ async function receive(page, test) {
   const second = page.locator(".mail-card").filter({ hasText: "齐夏" });
   await button(second, "先放着，TA 不会收到提醒").click();
   await exact(second, "已先放着").waitFor();
+  await exact(second, "已暂放，TA 不会收到提醒").waitFor();
+  assert.equal(await button(second, "先放着，TA 不会收到提醒").count(), 0);
   await button(second, "同意，交换联系方式").waitFor();
   await exact(page, "还有 5 条介绍待处理").waitFor();
   await button(active(page), "同意，交换联系方式").click();

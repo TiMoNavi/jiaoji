@@ -30,6 +30,15 @@
   background: #f5f4f9;
   color: #5c566c;
 }
+.mail-deferred {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  color: #14715b;
+  min-height: 44px;
+  font-size: 14px;
+}
 .mail-buttons .mail-primary {
   background: #6042ed;
   color: white;
