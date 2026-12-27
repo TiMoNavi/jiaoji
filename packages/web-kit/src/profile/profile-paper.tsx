@@ -11,6 +11,7 @@ import "@jiaoji/blocks/amber.css";
 import "./paper.css";
 import "./paper-layout.css";
 import "./paper-sections.css";
+import "./paper-brief.css";
 
 // 同一窗口可能同时打开草稿、别人的主页和导出预览，锚点只在当前说明书内查找。
 function openSection(event: React.MouseEvent<HTMLDivElement>) {

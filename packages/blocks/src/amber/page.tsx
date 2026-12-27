@@ -196,6 +196,17 @@ function Chapters({
   );
 }
 
+// 只看当前读者能看到的栏目，不能因隐藏的经历、照片或草稿改变页面密度。
+function briefFormat(data: AmberData, entries: TocEntry[]) {
+  if (data.life?.photos.length || data.text?.length) return;
+  if (entries.some(({ id }) => !["opening", "offers", "life", "contact"].includes(id))) return;
+  const interests = data.life?.interests.length ?? 0;
+  const offers = data.lists?.find(({ id }) => id === "offers")?.items.length ?? 0;
+  if (interests + offers > 2) return;
+  if (data.cover) return "intro";
+  if (interests || offers) return "signature";
+}
+
 export function AmberPage({
   data,
   mode = "page",
@@ -207,13 +218,15 @@ export function AmberPage({
   const entries = toc(data, order);
   const embedded = mode === "embedded";
   const showChrome = chrome && (embedded || data.cover !== undefined);
+  const brief = embedded ? briefFormat(data, entries) : undefined;
+  const showContents = showChrome && entries.length > (brief ? 1 : 0);
   const chapters = { data, entries, order, cloudMin, embedded, chrome: showChrome };
   return (
     <div className="amber-fit">
-      <div className="amber" id={rootId} data-mode={mode} data-template="manual">
+      <div className="amber" id={rootId} data-mode={mode} data-template="manual" data-brief={brief}>
         {showChrome ? <TopBar data={data} entries={entries} embedded={embedded} /> : null}
         <div className="layout">
-          {showChrome && entries.length > 0 ? <TableOfContents entries={entries} /> : null}
+          {showContents ? <TableOfContents entries={entries} /> : null}
           <Chapters {...chapters} />
         </div>
         {showChrome ? (

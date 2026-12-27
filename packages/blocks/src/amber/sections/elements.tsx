@@ -55,7 +55,16 @@ export function Heading({
     <div className="section-heading">
       <h2 className="heading-with-icon" id={`${id}-heading`}>
         <AmberIcon name={icon ?? SECTION_ICON[id]} />
-        <span>{title}</span>
+        <span>
+          {id === "opening"
+            ? title.split("，").map((part, index, parts) => (
+                <span className="opening-phrase" key={index}>
+                  {part}
+                  {index < parts.length - 1 ? "，" : ""}
+                </span>
+              ))
+            : title}
+        </span>
       </h2>
       {subtitle ? <p className="section-subtitle">{subtitle}</p> : null}
       <Draft n={draft} />

@@ -1,0 +1,115 @@
+/* 简介、供给和兴趣较少时，放大本人选择公开的内容。长图也使用这张纸的容器尺寸。 */
+.profile-paper .amber[data-brief="intro"] .cover {
+  padding-block: 42px 32px;
+}
+.profile-paper .amber[data-brief="intro"] .greeting {
+  font-size: clamp(48px, 14cqw, 68px);
+}
+.profile-paper .amber[data-brief="intro"] .cover-intro {
+  max-width: 23em;
+  font-size: clamp(21px, 5.7cqw, 26px);
+  line-height: 1.55;
+  text-wrap: balance;
+}
+.profile-paper .amber[data-brief="intro"] #opening:has(.opening-portrait) {
+  padding-block: 18px 34px;
+  grid-template-columns: minmax(0, 1fr) clamp(84px, 28cqw, 134px);
+  column-gap: 4cqw;
+}
+.profile-paper .amber[data-brief="signature"] .topbar {
+  background:
+    radial-gradient(ellipse at 70% 32%, #ede7ff, transparent 65%),
+    linear-gradient(120deg, #faf9ff, white 90%);
+}
+.profile-paper .amber[data-brief="signature"] .topbar-inner {
+  padding-block: 52px;
+  flex-wrap: wrap;
+}
+.profile-paper .amber[data-brief="signature"] .signature {
+  display: flex;
+  gap: 6cqw;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+}
+.profile-paper .amber[data-brief="signature"] .signature .portrait {
+  width: min(40cqw, 174px);
+  border-radius: 14px;
+}
+.profile-paper .amber[data-brief="signature"] .signature strong {
+  font-size: clamp(28px, 9cqw, 48px);
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.profile-paper .amber[data-brief="signature"] .signature small {
+  margin-top: 8px;
+  font-size: 15px;
+  letter-spacing: 0.1em;
+}
+.profile-paper .amber[data-brief] :is(#offers, #life) {
+  padding-block: 30px 32px;
+}
+.profile-paper .amber[data-brief] :is(#offers, #life) .interest-list {
+  border-inline-start: 3px solid #8865eb;
+  padding: 18px clamp(16px, 5cqw, 28px);
+  background: linear-gradient(105deg, #f4f0ff, #fbfaff);
+  border-radius: 0 10px 10px 0;
+}
+.profile-paper .amber[data-brief] .interest-list li:only-child {
+  grid-template-rows: auto;
+  grid-row: auto;
+  gap: 8px;
+  padding-block-end: 0;
+}
+.profile-paper .amber[data-brief] .interest-list .interest-title {
+  font-size: clamp(19px, 5.35cqw, 24px);
+  line-height: 1.58;
+  text-wrap: balance;
+}
+.profile-paper .amber[data-brief] .opening-phrase {
+  display: inline-block;
+  max-width: 100%;
+  vertical-align: top;
+}
+.profile-paper .amber[data-brief="signature"] :is(#offers, #life) .interest-list {
+  margin-top: 24px;
+  padding-block: 30px;
+}
+.profile-paper .amber[data-brief="signature"] .interest-list .interest-title {
+  font-size: clamp(22px, 6.4cqw, 30px);
+  line-height: 1.62;
+}
+@container paper (max-width: 599px) {
+  .profile-paper .amber[data-brief="intro"] .cover-mesh {
+    width: min(62%, 270px);
+  }
+}
+@container paper (min-width: 900px) {
+  .profile-paper .amber-fit > .amber[data-mode="embedded"][data-brief="signature"] {
+    grid-template-columns: 25% minmax(0, 1fr);
+    column-gap: 6cqw;
+    padding-block: 54px;
+  }
+  .profile-paper .amber[data-brief="signature"] .amber-main {
+    align-self: center;
+  }
+  .profile-paper .amber[data-brief="signature"] .topbar {
+    border: none;
+    background: none;
+  }
+  .profile-paper .amber[data-brief="signature"] .topbar-inner {
+    padding-block: 10px 24px;
+  }
+  .profile-paper .amber[data-brief="signature"] .signature {
+    align-items: center;
+    flex-direction: column;
+    text-align: center;
+    gap: 20px;
+  }
+  .profile-paper .amber[data-brief="signature"] .signature .portrait {
+    width: min(100%, 192px);
+  }
+  .profile-paper .amber[data-brief="signature"] .signature strong {
+    font-size: 30px;
+  }
+}

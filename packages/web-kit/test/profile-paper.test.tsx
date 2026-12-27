@@ -56,6 +56,7 @@ it("文字、目录和快捷入口都只引用可见的栏目", () => {
   document.layout.blocks[4].hidden = true;
   const html = render(document);
   expect(html).toContain(name);
+  expect(html).not.toContain("data-brief");
   expect(html).toContain("伙伴访谈，我画地图。");
   expect(html).toContain("参与 · 原型");
   expect(html).toContain("试着走一段");
@@ -69,6 +70,7 @@ it("文字、目录和快捷入口都只引用可见的栏目", () => {
 
 it("缺照片、缺简介仍有头像，精简版不出现空栏目或单格导航", () => {
   const html = render(profile(0));
+  expect(html).toContain('data-brief="intro"');
   expect(html).toContain('src="/avatars/default-rect.png"');
   expect(html).not.toContain('id="about"');
   expect(html).not.toContain('id="contact"');
@@ -83,9 +85,23 @@ it("休闲局只写兴趣也能看见姓名和兴趣，不捏造一句话定位"
   const html = render(document);
   expect(html).toContain('data-template="manual"');
   expect(html).toContain(name);
+  expect(html).toContain('data-brief="signature"');
+  expect(html).not.toContain('aria-label="章节目录"');
   expect(html).toContain("在窗台画下午的影子。");
   expect(html).not.toContain('id="cover"');
   expect(html).not.toContain('href="#cover"');
+});
+
+it("私藏的经历和未确认的作品不挤占公开简介的版面", () => {
+  const document = profile(0, 1, 2, 4);
+  document.layout.blocks[1].hidden = true;
+  document.facts[2].status = "draft";
+  const html = render(document);
+  expect(html).toContain('data-brief="intro"');
+  expect(html).not.toContain("伙伴访谈");
+  expect(html).not.toContain("在路口记下");
+  document.facts[2].status = "confirmed";
+  expect(render(document)).not.toContain("data-brief");
 });
 
 it("同一份草稿的栏目只有本人能预览，联系插画也不跟着头像变", () => {

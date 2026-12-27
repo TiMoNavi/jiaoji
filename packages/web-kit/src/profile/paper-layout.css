@@ -294,7 +294,7 @@
   }
 }
 @container paper (min-width: 900px) {
-  .profile-paper .amber-fit > .amber[data-mode="embedded"]:has(.rail) {
+  .profile-paper .amber-fit > .amber[data-mode="embedded"]:is(:has(.rail), [data-brief]) {
     --paper-left: 0px;
     display: grid;
     grid-template-columns: 18% minmax(0, 1fr);

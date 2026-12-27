@@ -11,6 +11,18 @@
 - 产品方上一轮答复原话（2026-12-26，经对话转达并在 Codex 提问中明确）：“停点 1 通过”。“不要任何年龄逻辑”。“AI测试用deepseek”。付费总上限为“总计最多 20 元人民币”。
 - 当前范围见 [KICKOFF](../KICKOFF.md) 第 7 节、[开发步骤](product/plan.md)和 [D96](design/10-decisions.md)。阶段 2 的付费检查已结束，估计最多 0.398662 元。新一轮仅用虚构资料，超出上述范围须另问。
 
+## 2026-12-27 · 只交一条兴趣也能做完整的说明书 · `codex/p3-brief-manual`
+
+- 在现有说明书里，按读者实际能看的内容排版。条目少时突出署名、默认头像、简介和供给或兴趣。只有一项时省掉目录，保留本人原话。未公开的内容不影响版式。手机正文、下载图均保留完整内容。
+- `pnpm --filter @jiaoji/web-kit test --maxWorkers=1` 10 文件 103 项、`pnpm --filter @jiaoji/blocks test --maxWorkers=1` 8 文件 75 项通过。两包 `typecheck`、修改文件排版、ESLint 和 `pnpm check:architecture` 通过。现有超长文件 13 个、函数 44 个均为保留的第三方原件。进度和决定日志按仓库规则保留单文件历史。
+- `node --import tsx apps/app/test/pages/phase3/hand-entry.mjs <仓库外目录> both` 在本机开发登录、内存服务、Chrome 真页面跑了两轮。窄屏和桌面各从零开始发布两份。江舟手填简介和供给，周禾只填兴趣。均为逐条确认、一次发布、零次会话。匿名阅读内容与下载一致。最终两端下载逐字节相同，分别为 1080×2022 和 1080×1740，折算后与 390 宽公开正文高度差小于 2 像素。下一步检查完整访谈、推荐录屏和全站回归。
+
+## 2026-12-27 · 官网、名单和手填发布复查 · `codex/p3-brief-manual`
+
+- `codex/p3-site-focus` 的减少动效键盘路径和 `codex/p3-guest-status` 的整行名单入口已重跑。`codex/p3-fourth-pass` 按屏幕实际绘制的字测裁切，读屏专用副本仍在。`codex/p3-home-styles` 按区块拆开官网基础样式，保持原来的生效顺序。`site-sections` 拆分前后均为两宽各 8 组通过，共 26 张对应截图，其中 17 对逐像素相同，其余含渐变和动效时点差异。`guests-pages` 两宽各 16 个状态通过，含长页 35 张。
+- `node --import tsx apps/app/test/pages/phase3/<脚本>.mjs <仓库外目录> both` 在 Chrome 重跑。`home-actions` 24 张、`activities` 54 张、`roster-all` 46 张、`admin-boards` 38 张、`management` 54 张和 `moderation-panel` 32 张通过。邀请回跳改为等弹层出现，重跑 32 项通过。
+- `codex/p3-hand-entry` 的 `hand-entry.mjs` 在本机临时内存服务和真实页面注册虚构账号。两宽各手填一句介绍和一件能帮忙的事，两条分别确认，一次发布，零次会话，再用未登录窗口打开成功。下一步检查只填兴趣、精简版图文和下载的长图。
+
 ## 2026-12-27 · 两轮走查中的补正与复验 · `codex/p3-review-changes`
 
 - `codex/p3-allow-reapply`、`codex/p3-form-correction` 让主办方只解除移出限制，也让未入场的本人持原邀请补正。报名 16、活动前端 8、跨服务 2 项通过。补正前端另 9 项通过，名单服务 6 文件 66 项通过，最后加过期保护后单文件再跑 10 项通过。Chrome 两宽 `allow-reapply` 各 3 张、`form-correction` 各 5 张，已实际点“提交补正并重新申请”，核对只有一次答卷写入和一次申请。
