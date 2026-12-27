@@ -14,11 +14,11 @@
 | --- | --- |
 | [390 原图](manual-invitation-390.png)<br><a href="manual-invitation-390.png"><img width="299" src="manual-invitation-390.png" alt="林禾从活动进入画像，先选要交的资料"></a> | [1440 原图](manual-invitation-1440.png)<br><a href="manual-invitation-1440.png"><img width="660" src="manual-invitation-1440.png" alt="林禾从活动进入画像，先选要交的资料"></a> |
 
-### 2　选中本人的作品资料
+### 2　为访谈挑选本人资料
 
 | 手机 | 电脑 |
 | --- | --- |
-| [390 原图](manual-sources-390.png)<br><a href="manual-sources-390.png"><img width="299" src="manual-sources-390.png" alt="选中本人的作品资料"></a> | [1440 原图](manual-sources-1440.png)<br><a href="manual-sources-1440.png"><img width="660" src="manual-sources-1440.png" alt="选中本人的作品资料"></a> |
+| [390 原图](manual-sources-390.png)<br><a href="manual-sources-390.png"><img width="299" src="manual-sources-390.png" alt="为访谈挑选本人资料"></a> | [1440 原图](manual-sources-1440.png)<br><a href="manual-sources-1440.png"><img width="660" src="manual-sources-1440.png" alt="为访谈挑选本人资料"></a> |
 
 ### 3　即将用作访谈的内容
 
@@ -98,11 +98,11 @@
 | --- | --- |
 | [390 原图](manual-consent-390.png)<br><a href="manual-consent-390.png"><img width="299" src="manual-consent-390.png" alt="发布前确认范围，推荐单独选择"></a> | [1440 原图](manual-consent-1440.png)<br><a href="manual-consent-1440.png"><img width="660" src="manual-consent-1440.png" alt="发布前确认范围，推荐单独选择"></a> |
 
-### 14　发布完成，可打开本人完整主页
+### 14　发布成功，打开完整主页
 
 | 手机 | 电脑 |
 | --- | --- |
-| [390 原图](manual-published-390.png)<br><a href="manual-published-390.png"><img width="299" src="manual-published-390.png" alt="发布完成，可打开本人完整主页"></a> | [1440 原图](manual-published-1440.png)<br><a href="manual-published-1440.png"><img width="660" src="manual-published-1440.png" alt="发布完成，可打开本人完整主页"></a> |
+| [390 原图](manual-published-390.png)<br><a href="manual-published-390.png"><img width="299" src="manual-published-390.png" alt="发布成功，打开完整主页"></a> | [1440 原图](manual-published-1440.png)<br><a href="manual-published-1440.png"><img width="660" src="manual-published-1440.png" alt="发布成功，打开完整主页"></a> |
 
 ## 打开我的完整主页
 
