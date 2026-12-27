@@ -1,40 +1,38 @@
 "use client";
 
 /**
- * 活动广场：本场成员和主办方发图文帖、公告，评论、点赞；主办方可以置顶和删帖，作者可以编辑自己的帖子。
- * - 浏览：置顶在前、新帖在前；可以只看公告或只看我发的；长帖收起，点开看详情。
- * - 发帖和编辑在弹层里（post-editor.tsx），详情也是弹层（post-detail.tsx）。
- * 帖子里不允许联系方式（后端会拒绝并说明原因）。
+ * 广场与相册只向本场开放，主办方可以发公告。
+ * 关闭成员发帖时，仍保留评论、点赞和举报。
  */
-import type { EventPost, PostPage } from "@jiaoji/schema";
-import { useCallback, useEffect, useState } from "react";
-import { api, errorText } from "@jiaoji/api-client";
+import type { EventPost, PostKind, PostPage } from "@jiaoji/schema";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { errorText } from "@jiaoji/api-client";
 import { Lightbox } from "./lightbox";
+import { ReportHistory } from "./moderation";
+import { mergePosts, plazaRequest, postsPath, type Filter } from "./plaza-api";
+import { usePlazaRefresh } from "./plaza-refresh";
 import { PostCard } from "./post-card";
 import { PostDetail } from "./post-detail";
 import { PostEditor } from "./post-editor";
+import "./plaza-surface.css";
 
-type Filter = "all" | "announcement" | "mine";
 const FILTERS: { id: Filter; label: string }[] = [
   { id: "all", label: "全部" },
   { id: "announcement", label: "公告" },
   { id: "mine", label: "我的" },
 ];
 const EMPTY_TEXT: Record<Filter, [string, string]> = {
-  all: [
-    "广场还没有人说话",
-    "来发第一条吧：打个招呼，说说你想认识什么样的人，或者晒一张现场的照片。",
-  ],
+  all: ["广场还没有人说话", "打个招呼，聊一聊现场见闻，或者分享一张照片。"],
   announcement: ["还没有公告", "主办方发的通知会出现在这里。"],
-  mine: ["你还没发过帖子", "点右上角的“发帖”，说点什么吧。"],
+  mine: ["你还没发过帖子", "你在这场活动里发过的帖子会出现在这里。"],
 };
 
-type Editor = { post?: EventPost } | null;
+type Editor = { post?: EventPost; kind?: PostKind } | null;
 
 type PlazaProps = {
   eventId: string;
   organizer: boolean;
-  /** 主办方设成“只有主办方能发帖”时，成员为 false：能看、评论、点赞，不能发 */
+  /** 本次访问者是否能发布普通帖子。 */
   canPost: boolean;
 };
 
@@ -74,34 +72,44 @@ function usePlazaState() {
 }
 
 type PlazaState = ReturnType<typeof usePlazaState>;
-function usePostPage(
-  eventId: string,
-  { setItems, setCursor, setState, setError, filter }: PlazaState,
-) {
+
+function clearPage(view: PlazaState, error?: string) {
+  view.setItems([]);
+  view.setCursor(null);
+  view.setError(error ?? "");
+  view.setState(error ? "error" : "loading");
+}
+
+function usePostPage(eventId: string, view: PlazaState) {
+  const { setItems, setCursor, setState, filter, setMore } = view;
+  const request = useRef<AbortController | null>(null);
   const load = useCallback(
     async (which: Filter, from?: string) => {
-      const query = new URLSearchParams();
-      if (from) query.set("cursor", from);
-      if (which === "announcement") query.set("kind", "announcement");
-      if (which === "mine") query.set("mine", "1");
+      request.current?.abort();
+      const controller = new AbortController();
+      request.current = controller;
+      setMore(!!from);
+      if (!from) clearPage(view);
       try {
-        const page = await api<PostPage>(
-          `/events/${eventId}/posts${query.size ? `?${query}` : ""}`,
-        );
-        setItems((current) => (from ? [...current, ...page.items] : page.items));
+        const path = postsPath(eventId, which, from);
+        const page = await plazaRequest<PostPage>(path, "GET", undefined, controller.signal);
+        if (controller.signal.aborted) return;
+        setItems((current) => mergePosts(from ? current : [], page.items));
         setCursor(page.next_cursor);
         setState("ready");
       } catch (failure) {
-        setError(errorText(failure));
-        setState("error");
+        if (controller.signal.aborted) return;
+        clearPage(view, errorText(failure));
+      } finally {
+        if (!controller.signal.aborted) setMore(false);
       }
     },
     [eventId],
   );
 
   useEffect(() => {
-    setState("loading");
     void load(filter);
+    return () => request.current?.abort();
   }, [load, filter]);
   return load;
 }
@@ -119,26 +127,29 @@ function useMenuDismissal() {
   }, []);
 }
 
-function postActions({ setItems, setState, filter }: PlazaState) {
-  const byPinned = (list: EventPost[]) =>
-    [...list].sort((a, b) => Number(b.pinned) - Number(a.pinned));
+function postActions({ setItems, setState, filter, setFilter, setDetailId }: PlazaState) {
   const replace = (post: EventPost) =>
-    // 置顶或取消置顶后，置顶的排最前；其余保持原来的顺序（排序是稳定的）
-    setItems((current) => byPinned(current.map((item) => (item.id === post.id ? post : item))));
-  const remove = (id: string) => setItems((current) => current.filter((item) => item.id !== id));
+    setItems((current) =>
+      mergePosts(
+        [],
+        current.map((item) => (item.id === post.id ? post : item)),
+      ),
+    );
+  function remove(id: string) {
+    setDetailId(null);
+    setItems((current) => current.filter((item) => item.id !== id));
+  }
 
   function saved(post: EventPost, created: boolean) {
     if (!created) return replace(post);
-    // 新帖放在置顶的后面、其余的最前面；当前筛选看不到它时就不插入
-    const visible =
-      filter === "all" || (filter === "announcement" ? post.kind === "announcement" : true);
-    if (visible) {
-      setItems((current) => {
-        const pinned = current.filter((item) => item.pinned);
-        return [...pinned, post, ...current.filter((item) => !item.pinned)];
-      });
-      setState("ready");
-    }
+    if (filter === "announcement" && post.kind !== "announcement") return setFilter("all");
+    setItems((current) =>
+      mergePosts(
+        [post],
+        current.filter((item) => item.id !== post.id),
+      ),
+    );
+    setState("ready");
   }
   return { replace, remove, saved };
 }
@@ -146,45 +157,68 @@ function postActions({ setItems, setState, filter }: PlazaState) {
 function usePlaza(eventId: string) {
   const view = usePlazaState();
   const load = usePostPage(eventId, view);
+  usePlazaRefresh(eventId, (accountChanged) => {
+    if (accountChanged) view.setEditor(null);
+    view.setDetailId(null);
+    view.setViewing({ images: [], index: 0 });
+    void load(view.filter);
+  });
   useMenuDismissal();
   return { ...view, ...postActions(view), load, eventId };
 }
 
 type Feed = ReturnType<typeof usePlaza>;
 type ToolbarProps = { feed: Feed; canPost: boolean };
-function Toolbar({ feed, canPost }: ToolbarProps) {
+function Toolbar({ feed, canPost, organizer }: ToolbarProps & { organizer: boolean }) {
   const { filter, setFilter, setEditor } = feed;
+  const announce = filter === "announcement" && organizer;
   return (
-    <div className="pz-bar">
-      <div className="pz-filters" role="group" aria-label="筛选">
-        {FILTERS.map((item) => (
+    <div className="pz-toolbar">
+      <div className="pz-bar">
+        <div className="pz-filters" role="group" aria-label="筛选">
+          {FILTERS.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              aria-pressed={filter === item.id}
+              onClick={() => setFilter(item.id)}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+        {canPost && feed.state === "ready" && (
           <button
-            key={item.id}
             type="button"
-            aria-pressed={filter === item.id}
-            onClick={() => setFilter(item.id)}
+            className="ev-primary pz-new"
+            onClick={() => setEditor({ kind: announce ? "announcement" : "post" })}
           >
-            {item.label}
+            {announce ? "发公告" : "发帖"}
           </button>
-        ))}
+        )}
       </div>
-      {canPost ? (
-        <button type="button" className="ev-primary pz-new" onClick={() => setEditor({})}>
-          发帖
-        </button>
-      ) : (
-        <span className="pz-readonly">只有主办方能发帖</span>
-      )}
+      <div className="pz-context">
+        <span>
+          {canPost
+            ? "仅本场可见，图文不用于 AI 推荐。"
+            : "仅主办方能发帖和上传图片。你可以评论、点赞。"}
+        </span>
+        <ReportHistory eventId={feed.eventId} />
+      </div>
     </div>
   );
 }
 
 function FeedStatus({ feed, canPost }: ToolbarProps) {
-  const { filter, setEditor, state, error, load, items } = feed;
+  const { filter, state, error, load, items } = feed;
   const [emptyTitle, emptyText] = EMPTY_TEXT[filter];
   return (
     <>
-      {state === "loading" && <p className="pz-note">正在打开广场…</p>}
+      {state === "loading" && (
+        <p className="pz-note" role="status">
+          正在打开广场…
+        </p>
+      )}
       {state === "error" && (
         <p className="pz-note" role="alert">
           {error}{" "}
@@ -195,14 +229,9 @@ function FeedStatus({ feed, canPost }: ToolbarProps) {
       )}
       {state === "ready" && items.length === 0 && (
         <div className="pz-empty">
-          <b aria-hidden="true">💬</b>
+          <span className="pz-empty-art" aria-hidden="true" />
           <h3>{emptyTitle}</h3>
-          <p>{emptyText}</p>
-          {filter === "all" && canPost && (
-            <button type="button" className="ev-primary" onClick={() => setEditor({})}>
-              发第一条
-            </button>
-          )}
+          <p>{!canPost && filter === "all" ? "主办方发布的新消息会出现在这里。" : emptyText}</p>
         </div>
       )}
     </>
@@ -231,7 +260,7 @@ function PostList({ feed }: { feed: Feed }) {
 }
 
 function OlderPosts({ feed }: { feed: Feed }) {
-  const { cursor, more, load, setMore, filter } = feed;
+  const { cursor, more, load, filter } = feed;
   return (
     <>
       {cursor && (
@@ -239,11 +268,7 @@ function OlderPosts({ feed }: { feed: Feed }) {
           type="button"
           className="ev-ghost pz-more"
           disabled={more}
-          onClick={async () => {
-            setMore(true);
-            await load(filter, cursor);
-            setMore(false);
-          }}
+          onClick={() => void load(filter, cursor)}
         >
           {more ? "正在加载…" : "看更早的"}
         </button>
@@ -272,19 +297,22 @@ function OpenPost({ feed }: { feed: Feed }) {
   );
 }
 
-export function Plaza({ eventId, organizer, canPost }: PlazaProps) {
+function PlazaContent({ eventId, organizer, canPost }: PlazaProps) {
   const feed = usePlaza(eventId);
   const { editor, setEditor, saved, viewing, setViewing } = feed;
   return (
     <div className="pz">
-      <Toolbar feed={feed} canPost={canPost} />
-      <FeedStatus feed={feed} canPost={canPost} />
-      <PostList feed={feed} />
-      <OlderPosts feed={feed} />
+      <Toolbar feed={feed} canPost={canPost} organizer={organizer} />
+      <div className="pz-feed">
+        <FeedStatus feed={feed} canPost={canPost} />
+        <PostList feed={feed} />
+        <OlderPosts feed={feed} />
+      </div>
       {editor && (
         <PostEditor
           eventId={eventId}
           organizer={organizer}
+          kind={editor.kind}
           post={editor.post}
           onClose={() => setEditor(null)}
           onSaved={saved}
@@ -298,5 +326,11 @@ export function Plaza({ eventId, organizer, canPost }: PlazaProps) {
         onClose={() => setViewing({ images: [], index: 0 })}
       />
     </div>
+  );
+}
+
+export function Plaza(props: PlazaProps) {
+  return (
+    <PlazaContent key={[props.eventId, props.organizer, props.canPost].join("/")} {...props} />
   );
 }

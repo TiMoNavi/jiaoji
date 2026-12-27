@@ -1,0 +1,131 @@
+import { randomUUID } from "node:crypto";
+import { afterEach, expect, it, vi } from "vitest";
+import type * as ApiClient from "@jiaoji/api-client";
+import { api, ApiFailure } from "@jiaoji/api-client";
+import type { ContentReport } from "@jiaoji/schema";
+import { listReports } from "@jiaoji/web-kit/event/report-content";
+import { inspect, resolveReport } from "../src/moderation/api";
+
+vi.mock("@jiaoji/api-client", async (original) => ({
+  ...(await original<typeof ApiClient>()),
+  api: vi.fn(),
+}));
+
+const call = vi.mocked(api);
+const event = randomUUID();
+const board = randomUUID();
+const target = randomUUID();
+
+function entry(kind: ContentReport["target_kind"]): ContentReport {
+  return {
+    id: randomUUID(),
+    event_id: event,
+    target_kind: kind,
+    target_id: target,
+    activity_id: kind === "post" ? null : board,
+    version: 1,
+    status: "pending",
+    reason: "advertising",
+    created_at: new Date().toISOString(),
+    resolved_at: null,
+  };
+}
+
+function original(kind: ContentReport["target_kind"]) {
+  if (kind === "post")
+    return {
+      id: target,
+      body: "纸桥旁的广告",
+      images: [],
+      author: { display_name: "不可复制身份" },
+    };
+  const privateMember = { members: ["不显示队员"], applicants: ["不显示申请人"] };
+  const teams = [
+    { id: target, name: "纸桥组", recruiting: "角色招募", gaps: ["讲解"], ...privateMember },
+  ];
+  const entries = [
+    { id: target, title: "纸桥作品", summary: "测试记录", gaps: [], url: "", ...privateMember },
+  ];
+  const item = kind === "team" ? { kind, data: { teams } } : { kind: "board", data: { entries } };
+  return { role: "organizer", items: [{ ...item, open: true, id: board }] };
+}
+
+function result(row: ContentReport, status: "kept" | "hidden"): ContentReport {
+  return { ...row, version: 2, status, resolved_at: new Date().toISOString() };
+}
+
+afterEach(() => call.mockReset());
+
+for (const kind of ["post", "team", "project"] as const) {
+  const root = `/events/${event}${kind === "post" ? "" : "/activities"}/content-reports`;
+
+  it(kind + " 先核对举报当前版本，再读本场原文，不复制身份和申请资料", async () => {
+    const row = entry(kind);
+    call.mockResolvedValueOnce(row).mockResolvedValueOnce(original(kind));
+    const view = await inspect(row);
+    expect(call.mock.calls[0]?.[0]).toBe(root + "/" + row.id);
+    expect(JSON.stringify(view)).toContain("纸桥");
+    expect(JSON.stringify(view)).not.toMatch(/不可复制|不显示|申请人/);
+  });
+
+  for (const decision of ["hide", "keep"] as const) {
+    it(kind + " 确认 " + decision + " 时附本次请求号和已核对的版本", async () => {
+      const row = entry(kind);
+      const key = randomUUID();
+      const saved = result(row, decision === "hide" ? "hidden" : "kept");
+      call.mockResolvedValueOnce(saved);
+      expect(await resolveReport(row, decision, key)).toEqual(saved);
+      expect(call).toHaveBeenCalledWith(
+        root + "/" + row.id + "/decision",
+        "POST",
+        { request_id: key, version: row.version, decision },
+        expect.any(AbortSignal),
+      );
+    });
+  }
+}
+
+it("本人和管理者使用不同范围，续页沿用当前来源和游标", async () => {
+  const cursor = randomUUID();
+  call
+    .mockResolvedValueOnce({ items: [entry("post")], next_cursor: null })
+    .mockResolvedValueOnce({ items: [entry("project")], next_cursor: null });
+  await listReports(event, "post", "mine");
+  await listReports(event, "team", "manage", cursor);
+  expect(call.mock.calls.map(([url]) => url)).toEqual([
+    "/events/" + event + "/content-reports?scope=mine",
+    "/events/" + event + "/activities/content-reports?scope=manage&cursor=" + cursor,
+  ]);
+});
+
+it("错场和错误来源不显示其他记录", async () => {
+  for (const row of [entry("team"), { ...entry("post"), event_id: randomUUID() }]) {
+    call.mockResolvedValueOnce({ items: [row], next_cursor: null });
+    await expect(listReports(event, "post", "manage")).rejects.toThrow("无法核对");
+  }
+});
+
+it("已经处理或换版时不再请求原文，也不能重复处理", async () => {
+  const row = entry("post");
+  const done = result(row, "hidden");
+  call.mockResolvedValueOnce(done);
+  await expect(inspect(row)).rejects.toThrow("刷新");
+  await expect(resolveReport(done, "keep", randomUUID())).rejects.toThrow();
+  expect(call).toHaveBeenCalledTimes(1);
+});
+
+it("管理权限失效后停止处理，读不到的队伍不回显", async () => {
+  const row = entry("team");
+  call.mockResolvedValueOnce(row).mockResolvedValueOnce({ ...original("team"), role: "member" });
+  await expect(inspect(row)).rejects.toThrow("管理");
+  call.mockResolvedValueOnce(row).mockResolvedValueOnce({ role: "organizer", items: [] });
+  expect(await inspect(row)).toBeNull();
+});
+
+it("提交断流时重新核对结果，只读一次，不重发写入", async () => {
+  const row = entry("team");
+  const saved = result(row, "kept");
+  call.mockRejectedValueOnce(new ApiFailure("network", "网络中断")).mockResolvedValueOnce(saved);
+  expect(await resolveReport(row, "keep", randomUUID())).toEqual(saved);
+  expect(call.mock.calls.map(([, method]) => method)).toEqual(["POST", "GET"]);
+});

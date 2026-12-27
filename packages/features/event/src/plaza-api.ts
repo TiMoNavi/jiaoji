@@ -1,10 +1,50 @@
 /** 广场用到的请求和图片处理。接口见 services/event/src/README.md 的“广场”一节。 */
+import { api, ApiFailure } from "@jiaoji/api-client";
+import { POST_IMAGE_BYTES, type EventPost } from "@jiaoji/schema";
 export { uploadImage } from "@jiaoji/api-client";
+export { POST_BODY_MAX, COMMENT_BODY_MAX, POST_IMAGES_MAX } from "@jiaoji/schema";
 
-/** 和后端的限制保持一致（packages/schema/src/event-plaza.ts） */
-export const POST_BODY_MAX = 2000;
-export const COMMENT_BODY_MAX = 500;
-export const POST_IMAGES_MAX = 4;
+export type Filter = "all" | "announcement" | "mine";
+
+export function postsPath(eventId: string, filter: Filter, cursor?: string) {
+  const query = new URLSearchParams();
+  if (filter === "mine") query.set("mine", "1");
+  if (filter === "announcement") query.set("kind", "announcement");
+  if (cursor) query.set("cursor", cursor);
+  return "/events/" + eventId + "/posts" + (query.size ? "?" + query : "");
+}
+
+export function mergePosts(earlier: EventPost[], page: EventPost[]) {
+  const unique = new Map([...earlier, ...page].map((post) => [post.id, post]));
+  return [...unique.values()].sort((a, b) => Number(b.pinned) - Number(a.pinned));
+}
+
+export const removed = (error: unknown) =>
+  error instanceof ApiFailure && ["unauthorized", "forbidden", "not_found"].includes(error.code);
+
+export const uncertain = (error: unknown) =>
+  error instanceof ApiFailure && ["network", "internal", "unavailable"].includes(error.code);
+
+export async function plazaRequest<T>(
+  path: string,
+  method = "GET",
+  body?: unknown,
+  caller?: AbortSignal,
+): Promise<T> {
+  async function run() {
+    const deadline = AbortSignal.timeout(15_000);
+    const signal = caller ? AbortSignal.any([caller, deadline]) : deadline;
+    const result = await api<T>(path, method, body, signal);
+    if (result === null) throw new ApiFailure("internal", "没收到完整结果，请刷新确认。");
+    return result;
+  }
+  try {
+    return await run();
+  } catch (failure) {
+    if (method !== "GET" || caller?.aborted || !uncertain(failure)) throw failure;
+    return run();
+  }
+}
 
 const LONG_SIDE = 1600;
 
@@ -23,14 +63,18 @@ export async function prepareImage(file: File) {
   const canvas = document.createElement("canvas");
   canvas.width = width;
   canvas.height = height;
-  const context = canvas.getContext("2d");
-  if (!context) throw new Error("这个浏览器处理不了图片");
-  context.fillStyle = "#fff";
-  context.fillRect(0, 0, width, height);
-  context.drawImage(bitmap, 0, 0, width, height);
-  bitmap.close();
+  try {
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("这个浏览器处理不了图片");
+    context.fillStyle = "#fff";
+    context.fillRect(0, 0, width, height);
+    context.drawImage(bitmap, 0, 0, width, height);
+  } finally {
+    bitmap.close();
+  }
   const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, "image/jpeg", 0.84));
   if (!blob) throw new Error("处理图片失败");
+  if (blob.size > POST_IMAGE_BYTES) throw new Error("压缩后仍超过 1.5 MB，请换一张小一些的图片。");
   return { blob, width, height };
 }
 

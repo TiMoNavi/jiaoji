@@ -6,11 +6,12 @@
  */
 import type { EventPost, PostLike } from "@jiaoji/schema";
 import { useState } from "react";
-import { api, errorText } from "@jiaoji/api-client";
-import { avatarStyle, avatarText } from "@jiaoji/web-kit/event/avatar";
-import { imageUrl, timeAgo } from "./plaza-api";
+import { errorText } from "@jiaoji/api-client";
+import { ReportContent } from "@jiaoji/web-kit/event/report-content";
+import { imageUrl, plazaRequest, removed, timeAgo } from "./plaza-api";
 
 import { Comments } from "./post-comments";
+import { changePost } from "./post-write";
 
 /** 列表里超过这么多字（或行）就收起 */
 const CLAMP_CHARS = 220;
@@ -28,7 +29,7 @@ type PostCardProps = {
   onView: (images: string[], index: number) => void;
 };
 
-function usePostActions(detail: boolean) {
+function usePostActions(detail: boolean, onRemove: () => void) {
   const [commentsOpen, setCommentsOpen] = useState(detail);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -39,6 +40,7 @@ function usePostActions(detail: boolean) {
     try {
       done(await run());
     } catch (failure) {
+      if (removed(failure)) return onRemove();
       setError(errorText(failure));
     } finally {
       setBusy(false);
@@ -53,6 +55,9 @@ type PostControls = { card: PostCardProps; actions: Actions };
 function PinButton({ card, actions }: PostControls) {
   const { post, eventId, onChange } = card;
   const { busy, act } = actions;
+  const path = `/events/${eventId}/posts/${post.id}`;
+  const toggle = () =>
+    plazaRequest<{ pinned: boolean }>(path + "/pin", "PUT", { pinned: !post.pinned });
   return (
     <button
       type="button"
@@ -61,10 +66,7 @@ function PinButton({ card, actions }: PostControls) {
       onClick={(event) => {
         event.currentTarget.closest("details")?.removeAttribute("open");
         void act(
-          () =>
-            api<{ pinned: boolean }>(`/events/${eventId}/posts/${post.id}/pin`, "PUT", {
-              pinned: !post.pinned,
-            }),
+          () => changePost(path, toggle, (current) => ({ pinned: current.pinned })),
           (result) => onChange({ ...post, pinned: result.pinned }),
         );
       }}
@@ -77,6 +79,11 @@ function PinButton({ card, actions }: PostControls) {
 function DeleteButton({ card, actions }: PostControls) {
   const { post, eventId, onRemove } = card;
   const { busy, act } = actions;
+  const path = `/events/${eventId}/posts/${post.id}`;
+  const remove = () => plazaRequest<void>(path, "DELETE");
+  const present = () => {
+    throw new Error("帖子还在，删除未确认，请核对后重试。");
+  };
   return (
     <button
       type="button"
@@ -86,7 +93,7 @@ function DeleteButton({ card, actions }: PostControls) {
       onClick={(event) => {
         event.currentTarget.closest("details")?.removeAttribute("open");
         if (!window.confirm("删除这条帖子？图片和评论会一起删掉，删了找不回来。")) return;
-        void act(() => api<void>(`/events/${eventId}/posts/${post.id}`, "DELETE"), onRemove);
+        void act(() => changePost(path, remove, present), onRemove);
       }}
     >
       删除
@@ -125,9 +132,7 @@ function PostHeader({ card, actions }: PostControls) {
   const { post } = card;
   return (
     <header>
-      <b style={avatarStyle(post.author.display_name)} aria-hidden="true">
-        {avatarText(post.author.display_name)}
-      </b>
+      <img className="pz-avatar" src="/avatars/default-circle.png" width={40} height={40} alt="" />
       <div className="pz-who">
         <h3>
           {post.author.handle ? (
@@ -207,6 +212,8 @@ function PostImages({ eventId, post, onView }: PostCardProps) {
 function PostFooter({ card, actions }: PostControls) {
   const { post, eventId, onChange, onOpen } = card;
   const { busy, act, commentsOpen, setCommentsOpen } = actions;
+  const path = `/events/${eventId}/posts/${post.id}`;
+  const like = () => plazaRequest<PostLike>(path + "/like", "POST");
   return (
     <footer>
       <button
@@ -216,7 +223,7 @@ function PostFooter({ card, actions }: PostControls) {
         disabled={busy}
         onClick={() =>
           act(
-            () => api<PostLike>(`/events/${eventId}/posts/${post.id}/like`, "POST"),
+            () => changePost(path, like, ({ liked, like_count }) => ({ liked, like_count })),
             (result) => onChange({ ...post, liked: result.liked, like_count: result.like_count }),
           )
         }
@@ -231,13 +238,14 @@ function PostFooter({ card, actions }: PostControls) {
       >
         评论 {post.comment_count > 0 && <em>{post.comment_count}</em>}
       </button>
+      {!post.can_edit && <ReportContent eventId={eventId} kind="post" targetId={post.id} />}
     </footer>
   );
 }
 
 export function PostCard(card: PostCardProps) {
   const { post, detail = false, eventId, onChange } = card;
-  const actions = usePostActions(detail);
+  const actions = usePostActions(detail, card.onRemove);
   const { error, commentsOpen } = actions;
   return (
     <article
@@ -260,6 +268,7 @@ export function PostCard(card: PostCardProps) {
         <Comments
           eventId={eventId}
           post={post}
+          onRemove={card.onRemove}
           onCount={(count) => onChange({ ...post, comment_count: count })}
         />
       )}
