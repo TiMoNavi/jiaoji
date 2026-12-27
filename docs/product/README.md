@@ -2,7 +2,7 @@
 
 2026-12-26 · 停点 1 通过 ｜ [五场活动](scenarios.md) · [默认规则](mechanisms.md) · [开发与验收](plan.md) · [20 对互补样例](pairs.md) · [十项批复与补充决定](questions.md)
 
-2026-12-27 · [停点 2 通过](../design/10-decisions.md)。阶段 3 先做活动主页、个人说明书和同版长图。首批手机截图放在 `codex/review-phase-3`，其余界面接着做，到停点 3 一起验收。
+2026-12-27 · [停点 2 通过](../design/10-decisions.md)。活动主页、个人说明书与长图已优先交手机图。现在可看[图册和六条双端录屏](https://github.com/TiMoNavi/jiaoji/blob/codex/review-phase-3/review/phase-3/README.md)、[走查](../phase-3/walkthrough.md)和[停点 3 复核](../phase-3/verification.md)。
 
 交集是给 **100–300 人线下活动**用的软件。主办方可以建活动、收报名、核名单、排日程、签到、组队、收项目、办比赛、打卡、抽奖和管广场。参加者进场就能办事，还能在活动里做一份像设计过的简历一样的个人主页，用它找到此刻最值得认识的人。
 
@@ -58,7 +58,7 @@
 4. 在[休闲局破冰](wireframes/index.html#P/2/stage/icebreak)点“玩破冰问答”，和新朋友轮流答题、看追问，或换一题。返回后点小步骤“到场签到”，确认签到后回到破冰，主按钮仍能玩。对照[学术会议](wireframes/index.html#C/2/stage/pre)和[街角散步](wireframes/index.html#X/0/stage/pre)，分别只显示三项和一项入口，学术会议签到写明开放时间。
 5. 回到[修改对照](wireframes/index.html#review)，复核[七项缺口](plan.md#review-gaps)、[20 对互补样例](pairs.md)和[补充决定](questions.md#visibility)。
 
-GitHub 在线查看 HTML 会显示源码。在含本次更新的私有仓库副本根目录打包当前提交，解压后打开 `docs/product/wireframes/index.html`。保留目录结构，方便直接引用现有样式与图片，不需要切分支。
+GitHub 在线查看 HTML 会显示源码。在含本次更新的仓库本地副本根目录打包当前提交，解压后打开 `docs/product/wireframes/index.html`。保留目录结构，方便直接引用现有样式与图片，不需要切分支。
 
 ```bash
 git archive --format=zip --output=../jiaoji-phase-3-home.zip HEAD docs/product/wireframes docs/design/mockups/event-home.html packages/blocks/src/amber/amber.css apps/app/public/avatars/default-rect.png apps/app/public/avatars/contact-hi.png apps/app/public/avatars/default-circle.png apps/app/public/avatars/avatar-1.jpg

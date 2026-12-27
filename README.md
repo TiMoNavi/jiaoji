@@ -3,22 +3,25 @@
 交集是给 100–300 人线下活动的主办方和参加者用的软件。活动是主线，AI 用户画像和 AI 推荐是两个特色模块。
 
 - **办活动**。从建场、邀请、报名和名单，到日程、签到、组队、项目看板、比赛、打卡、抽奖、广场和复盘。取得资格后先入场，需审批时等通过。
-- **我的画像**。活动里最主要的板块。AI 先请本人交资料，再聊几轮、交照片，主页边聊边成形。本人发布后可用于推荐，下一场沿用。现有主页可分享链接和简卡，阶段 3 再完成与主页同设计的分享长图。
-- **帮我找人**。这是 AI 推荐的入口。发布画像后，按当前阶段找队友、找人帮忙或认识作品作者。接口返回对方授权的完整说明书，阶段 3 再接头像和整卡跳转。对方的需要为私密时，只说他能帮你什么。
+- **我的画像**。活动里最主要的板块。AI 先请本人交资料，再聊几轮、交照片，主页边聊边成形。本人发布后可用于推荐，下一场沿用。也能手填简介，或只写一条兴趣。本人选择公开后，可分享链接和同一版式的 1080 像素宽长图。
+- **帮我找人**。这是 AI 推荐的入口。发布画像后，按当前阶段找队友、找人帮忙或认识作品作者。点人物卡或头像，打开对方允许你看的完整说明书。对方的需要为私密时，只说他能帮你什么。
 
-## 阶段 2 · 2026-12-27
+## 停点 3 · 2026-12-27
 
-**停点 2 等待确认。** 已完成旧代码整理、页面行为对照和第一版后端检查。先看[三条现场路径和四个默认选择](docs/phase-2/verification.md)，产品方明确通过后再进入阶段 3。历次检查见[进度](docs/progress.md)。
+**先看[评审图册和十二段录屏](https://github.com/TiMoNavi/jiaoji/blob/codex/review-phase-3/review/phase-3/README.md)。** 从[手机上的活动主页](https://github.com/TiMoNavi/jiaoji/blob/codex/review-phase-3/review/phase-3/mobile/README.md)开始，再看[林禾的完整说明书](https://github.com/TiMoNavi/jiaoji/blob/codex/review-phase-3/review/phase-3/manual/README.md)、[实际下载的长图](https://github.com/TiMoNavi/jiaoji/blob/codex/review-phase-3/review/phase-3/manual/manual-export-390.png)和[一条兴趣做出的主页](https://github.com/TiMoNavi/jiaoji/blob/codex/review-phase-3/review/phase-3/short/README.md)。评审分支单独保留，不合入主分支。
+
+[六个身份的两轮走查](docs/phase-3/walkthrough.md)记录了哪里卡住、怎样改。[本轮复核](docs/phase-3/verification.md)列出验证方法和未完成的部分。图中人物、活动和作品都是虚构的。录制时重放了对这些样例实际调用 DeepSeek 得到的答复，页面大多使用本机模拟接口。当前状态以[进度](docs/progress.md)为准。
 
 | 想了解 | 从哪里看 |
 | --- | --- |
+| 主办方和第一次来的参加者分别怎么用 | [建场到发布](https://github.com/TiMoNavi/jiaoji/blob/codex/review-phase-3/review/phase-3/host/README.md) · [扫码报名](https://github.com/TiMoNavi/jiaoji/blob/codex/review-phase-3/review/phase-3/entry/README.md) · [发现与推荐](https://github.com/TiMoNavi/jiaoji/blob/codex/review-phase-3/review/phase-3/find/README.md) · [交换联系](https://github.com/TiMoNavi/jiaoji/blob/codex/review-phase-3/review/phase-3/meeting/README.md) |
 | 停点 2 做过哪些检查，哪些还没验证 | [四种数据库组合、两种屏宽、容器和 DeepSeek 实测](docs/phase-2/verification.md) |
-| 重构动了哪里，如何复核 | [改动、风险、前后数字和删除清单](docs/phase-2/refactor.md) · [19 页双尺寸检查](apps/app/test/pages/README.md) |
+| 重构动了哪里，如何复核 | [改动、风险、前后数字和删除清单](docs/phase-2/refactor.md) · [20 页双尺寸检查](apps/app/test/pages/README.md) |
 | 参加活动、发布画像、找人和复盘 | [逐项能力与样例](docs/phase-2/capabilities.md) · [单库、分库、升级和到期联调](scripts/e2e/README.md) |
 | 服务怎样配合 | [入口、数据归属和依赖](docs/design/19-as-built.md) · [接手说明](docs/handoff.md) |
 | 目标界面怎样操作 | [打开线框](docs/product/README.md#怎样试走) · [20 对互补样例](docs/product/pairs.md) |
 
-注册不设年龄判断。获准即进活动，不要求先做画像。推荐只向已发布画像的成员开放。后端已提供五段活动主页、按场需要、推荐和反馈数据。前端仍有待接的入口和交互，当前图片仍是 1280×720 简卡。阶段 3 要核对手机和电脑上的完整说明书、同版长图和访客阅读。
+报名获准后直接进活动。未发布画像时，只锁推荐。参加者只看主办方已开启的入口，还没到时间的会写明开放时间。休闲局的破冰主按钮直接打开双人问答，签到另有入口。
 
 ## 体验设计样例
 
@@ -32,7 +35,7 @@
 
 这个仓库由 Codex 连续运行推进，分四个阶段，前三个阶段做完各停一次，等仓库主人确认。任务写在 [KICKOFF.md](KICKOFF.md)，规则写在 [AGENTS.md](AGENTS.md)。
 
-1. 接受仓库主人的 GitHub 协作邀请，把仓库克隆下来。Windows 建议首次用 `git -c core.autocrlf=input clone <私有仓库地址>` 保留仓库换行，克隆后按 [AGENTS.md](AGENTS.md) 装好防误推钩子。
+1. 克隆仓库，参与开发时使用获准的协作账号。Windows 建议首次用 `git -c core.autocrlf=input clone <仓库地址>` 保留仓库换行，克隆后按 [AGENTS.md](AGENTS.md) 装好防误推钩子。
 2. 从 [docs/progress.md](docs/progress.md) 看是否在等确认，按 [AGENTS.md](AGENTS.md) 的顺序阅读。阶段分支用 `codex/phase-N`。主分支只由产品方合并。停点没有明确通过时不要开始下一阶段。
 3. 按需要准备 Node 24、仓库锁定的 pnpm 和 GitHub CLI。Docker 及系统设置由电脑主人决定。离线检查无需模型。真实测试只用经授权的 DeepSeek 和虚构人物，预算总计最多 20 元人民币，实际调用前另经 Codex 提问确认。密钥只放 `infra/.env`。
 
@@ -140,6 +143,6 @@ flowchart TB
 | 已经定了什么、为什么 | [决定记录](docs/design/10-decisions.md) |
 | 其余设计文档 | [设计文档目录](docs/design/README.md) |
 
-## 不能公开
+## 资料与评审范围
 
-仓库必须保持私有：里面有商业模板源码、真人的资料和联系二维码，还有一场真实活动的报名数据。使用规则见 [AGENTS.md](AGENTS.md) 的“私有内容”。
+仓库可见性与评审许可按 [D97](docs/design/10-decisions.md) 执行。产品方同意保留公开状态并发布这轮虚构样例的截图和录屏。处理资料时仍遵守 [AGENTS.md](AGENTS.md) 的限制。请勿在演示、日志或提交里使用真实报名资料、私人文件、受限素材或密钥。

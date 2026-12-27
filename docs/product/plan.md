@@ -2,13 +2,13 @@
 
 2026-12-26 · 停点 1 修订稿 ｜ [场景](scenarios.md) · [机制](mechanisms.md) · [十项批复](questions.md)
 
-2026-12-27 · 停点 2 已通过，按 [D96](../design/10-decisions.md) 更新 U02 的验收条件和阶段 3 的交付顺序。
+2026-12-27 · 停点 2 已通过，按 [D96](../design/10-decisions.md) 更新 U02 的验收条件和阶段 3 的交付顺序。 本页保留原验收条件。阶段 3 的实际结果和限制见[逐项复核](../phase-3/verification.md)与[走查](../phase-3/walkthrough.md)。
 
 **一并核对四项默认设置。** 重新发布时本人再选择是否对外公开。已发布的人暂停被推荐后仍可主动找人。新活动默认上海时区，现场三段先均分，主办方可以改。黑客松的本场开放话题在组队时优先看协作意愿，开发时看排障经历，路演时看作品署名，有本人具体要求就尊重本人的选择。
 
 **先验收三件事。** 一场活动能办完，没填资料也能参赛。参加者能做出自己愿意分享的主页，下一场沿用。已经发布画像的人能看懂此刻推荐谁、为什么，最后本人能回答是否聊上、是否有帮助。
 
-依据为[产品方批复](../progress.md)、[开工要求](../../KICKOFF.md)、[主干现状](../design/19-as-built.md)、[D52、D54、D57、D66、D68–D74](../design/10-decisions.md)与[扩展指南](../design/15-extending.md)。保留 32 项 B 步骤，把入场、画像和推荐拆出 12 项 U 验收。用 [U02 的六步](#home-gates)和 [R01–R07](#review-gaps)补齐主页及七个缺口，优先看依赖顺序。未批复的界面、数据结构和测试取样是**猜的实施建议**。停点 1 的修订只改方案和线框。
+依据为[产品方批复](../progress.md)、[开工要求](../../KICKOFF.md)、[阶段分支现状](../design/19-as-built.md)、[D52、D54、D57、D66、D68–D74](../design/10-decisions.md)与[扩展指南](../design/15-extending.md)。保留 32 项 B 步骤，把入场、画像和推荐拆出 12 项 U 验收。用 [U02 的六步](#home-gates)和 [R01–R07](#review-gaps)补齐主页及七个缺口，优先看依赖顺序。未批复的界面、数据结构和测试取样是**猜的实施建议**。停点 1 的修订只改方案和线框。
 
 ## 技术和目录
 
@@ -156,7 +156,7 @@ A1 路径清单按拆分前的 `apps/web/app` 核对，A5 后由 `apps/site/app`
 
 ### 第二轮批复七项缺口
 
-R01–R07 用于跟踪[批复第 3 节](../reviews/stop-1.md#3-画像和推荐用现成的不要另画)与对应开发步骤。均为待开发或待验证项。线框只验证交互和排版。资料见两个只读分支的[画像说明第 5–7 节](https://github.com/TiMoNavi/jiaoji/blob/claude/profile-module/docs/modules/profile/README.md)和[推荐说明第 7 节](https://github.com/TiMoNavi/jiaoji/blob/claude/match-module/docs/modules/match/README.md)。不合入这些分支。
+R01–R07 用于跟踪[批复第 3 节](../reviews/stop-1.md#3-画像和推荐用现成的不要另画)与对应开发步骤。下表中间一栏记录改版前的问题，不代表当前界面。线框只验证交互和排版。当前结果请对照[实际截图和录屏](https://github.com/TiMoNavi/jiaoji/blob/codex/review-phase-3/review/phase-3/README.md)。资料见两个只读分支的[画像说明第 5–7 节](https://github.com/TiMoNavi/jiaoji/blob/claude/profile-module/docs/modules/profile/README.md)和[推荐说明第 7 节](https://github.com/TiMoNavi/jiaoji/blob/claude/match-module/docs/modules/match/README.md)。不合入这些分支。
 
 | 编号与归属 | 缺口和步骤 | 怎样算做到 |
 | --- | --- | --- |
