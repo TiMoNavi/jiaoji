@@ -21,7 +21,7 @@ const names = [
   "people-b-validated",
 ];
 
-async function readSource(directory, name) {
+export async function readSource(directory, name) {
   const file = await realpath(join(directory, name + ".json")).catch(() => null);
   assert(
     file && dirname(file) === directory,
@@ -36,7 +36,7 @@ async function readSource(directory, name) {
   return data;
 }
 
-function assertDisplayable(value) {
+export function assertDisplayable(value) {
   const text = JSON.stringify(value);
   const local = /[a-z]:\\|127\.0\.0\.1|localhost|https?:\/\/|[a-z0-9._+-]+@[a-z0-9.-]+\.[a-z]+/i;
   assert(!local.test(text), "录制材料中包含本机路径、邮箱或外部地址");

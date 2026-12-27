@@ -4,6 +4,7 @@ import { check } from "../../invitation-live-api.mjs";
 import { outputFolder } from "../capture.mjs";
 import { recordFlow } from "../movie.mjs";
 import { swipe } from "./dual.mjs";
+import { anotherCandidate } from "./pair-stage.mjs";
 import { pairRoom, send } from "./event.mjs";
 import { button, click, exclude, findUrl, fits, until, visit } from "./sandbox.mjs";
 
@@ -41,9 +42,11 @@ async function recordSender(page, hold, folder) {
   await swipe(page, 1);
   const pending = page.locator(".jr-pending");
   await pending.waitFor();
-  await hold(page, 1750);
+  await button(page, "看许遥的完整画像").waitFor({ timeout: 3200 });
+  await hold(page, 1350);
+  await page.screenshot({ path: join(folder, "390-delay.png") });
   await click(pending, "撤回");
-  await card.waitFor();
+  await button(page, "看乔岚的完整画像").waitFor();
   await hold(page, 1750);
   await swipe(page, 1);
   await pending.waitFor();
@@ -78,14 +81,16 @@ async function verify(you, peer) {
 
 export async function film(host, actor, other, directory) {
   const room = await pairRoom(host, actor, other);
+  const extra = await anotherCandidate(room, host);
   const folder = await outputFolder(directory);
-  const hold = (page, delay) => pause(page, delay, [actor, other]);
+  const hold = (page, delay) => pause(page, delay, [actor, other, extra]);
+  await actor.page.bringToFront();
   await visit(actor.page, findUrl(room.id));
   await actor.page.locator('.jd-photo img[src^="/api/avatars/"]').evaluate((img) => img.decode());
-  await start(actor.page);
-  await hold(actor.page, 1300);
-  await start(actor.page);
+  await button(actor.page, "开始看").waitFor();
   const result = await recordFlow(actor.page, folder, "swipe", async ({ focus }) => {
+    await hold(actor.page, 2800);
+    await start(actor.page);
     await recordSender(actor.page, hold, folder);
     await visit(other.page, findUrl(room.id));
     await other.page.locator(".jd-inbound").waitFor();

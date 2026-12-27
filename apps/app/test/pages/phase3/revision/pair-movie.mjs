@@ -9,6 +9,7 @@ try {
 } catch (error) {
   // 不打印浏览器参数、登录回跳链接或响应正文。
   const site = error.stack?.match(/(?:pair-[a-z]+|dual|sandbox|movie)\.mjs:\d+:\d+/)?.[0];
-  console.error("本机双账号录制未完成", error.name, site ?? "");
+  const status = error.message?.match(/应返回 \d+，收到 (?:\d+|无状态)/u)?.[0];
+  console.error("本机双账号录制未完成", error.name, site ?? "", status ?? "");
   process.exitCode = 1;
 }

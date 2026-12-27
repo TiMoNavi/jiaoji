@@ -88,7 +88,7 @@ function accounts({ owner, peer, posted, chat }) {
   return { owner, published, peer: candidate };
 }
 
-function establish(state) {
+export function establish(state) {
   const { api, published, data, people } = state;
   const current = published ? people.published : people.owner;
   api.member["/api/account/me"] = { ...current, status: "active" };

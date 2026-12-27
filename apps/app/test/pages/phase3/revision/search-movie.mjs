@@ -1,0 +1,68 @@
+/** 本机真实页面，五张刷卡候选、云朵和两张星球简卡由实际 DeepSeek 调用记录回放。 */
+import { chromium } from "playwright";
+import { openFixtures } from "../backend.mjs";
+import { outputFolder, viewports } from "../capture.mjs";
+import { film } from "../scenes/browser.mjs";
+import { searchState } from "./search-state.mjs";
+import { findEvidence } from "./find-materials.mjs";
+import { askCloud, conversation, hints, openCards, photos } from "./search-pages.mjs";
+
+const [directory, input, size = "both", mode = "both"] = process.argv.slice(2);
+
+function play(folder, route) {
+  return async ({ state, open, record }) => {
+    const page = await open("member");
+    const snap = photos(page, folder);
+    await page.emulateMedia({ reducedMotion: route === "film" ? "no-preference" : "reduce" });
+    await openCards(page, state, snap);
+    if (route === "steps") {
+      await askCloud(page, state.data, snap);
+      await hints(page, state, snap);
+      return;
+    }
+    if (page.viewportSize().width === 390)
+      return record(page, () => conversation(page, state, snap));
+    await conversation(page, state, snap);
+  };
+}
+
+async function exercise(browser, fixtures, data, folder, viewport, route) {
+  const state = await searchState(data);
+  const scope = { browser, fixtures, state, folder, viewport };
+  const name = route === "steps" ? "shortcuts" : "planet";
+  const movie = await film(scope, { name, play: play(folder, route) });
+  console.info(
+    "通过",
+    viewport.width,
+    name,
+    movie?.seconds ?? "",
+    state.lookups.length,
+    "次详情核对",
+  );
+}
+
+async function run() {
+  const folder = await outputFolder(directory);
+  const data = await findEvidence(input);
+  const screens = viewports.filter((v) => size === "both" || String(v.width) === size);
+  if (!screens.length || !["steps", "film", "both"].includes(mode))
+    throw new Error("请选择 390、1440 或 both，以及 steps、film 或 both");
+  const browser = await chromium.launch({
+    channel: "chrome",
+    args: ["--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1"],
+  });
+  try {
+    const fixtures = await openFixtures(browser);
+    try {
+      for (const viewport of screens) {
+        for (const route of mode === "both" ? ["steps", "film"] : [mode])
+          await exercise(browser, fixtures, data, folder, viewport, route);
+      }
+    } finally {
+      fixtures.close();
+    }
+  } finally {
+    await browser.close();
+  }
+}
+await run();

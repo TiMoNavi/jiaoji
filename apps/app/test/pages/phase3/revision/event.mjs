@@ -4,7 +4,6 @@ import { configure } from "../../../../../../scripts/e2e/registration-forms.mjs"
 import { proof } from "../../../../../../scripts/e2e/discovery-checks.mjs";
 import { first, publishPage } from "../../../../../../scripts/e2e/profile-needs-steps.mjs";
 import { check } from "../../invitation-live-api.mjs";
-import { token } from "./sandbox.mjs";
 
 export { send, proof };
 const question = (id, label, target) => ({
@@ -63,7 +62,7 @@ async function publishHelper(person) {
 }
 
 export async function pairRoom(host, seeker, helper) {
-  const event = await room(host, "巷口导航" + token().slice(0, 4));
+  const event = await room(host, "巷口导航");
   await join(event, seeker, "active");
   await join(event, helper, "active");
   await publishHelper(helper);

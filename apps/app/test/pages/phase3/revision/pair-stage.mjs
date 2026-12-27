@@ -1,6 +1,7 @@
 /** 两个刚注册的虚构账号，仅使用 scripts/e2e 创建的临时服务和本机模拟登录。 */
 import { chromium } from "playwright";
 import { first, publishPage } from "../../../../../../scripts/e2e/profile-needs-steps.mjs";
+import { join } from "../../../../../../scripts/e2e/registration-client.mjs";
 import { proof, send } from "./event.mjs";
 import { account, portrait } from "./sandbox.mjs";
 import { check, checkOrigins } from "../../invitation-live-api.mjs";
@@ -21,6 +22,31 @@ async function seekerProfile(seeker) {
   check(facts.length >= 4, "主角的画像未保留");
   await send(seeker, "/api/me/profile/facts/confirm", "POST", 200, { facts });
   await publishPage(seeker, await send(seeker, first), false);
+}
+
+// 右滑后仍有另一位参加者可以看，撤回通知与下一张卡在同一屏。
+export async function anotherCandidate(room, host) {
+  const browser = host.page.context().browser();
+  const person = await account(browser, 390, "许遥");
+  await join(room, person, "active");
+  const draft = await send(person, first);
+  const body = {
+    draft_version: draft.draft_version,
+    material_ids: [],
+    headline: "我把定位记录画成看得懂的热力图",
+    made: "为展厅做过室内定位漂移的对比图",
+    part: "手绘展厅平面图，再标出信号最不稳定的地方",
+    offer: { category: "skill", text: "校准室内定位，把误差记录画成路线图" },
+    interest: "旧城散步和丝网印刷",
+  };
+  const result = await person.request(first, { method: "PUT", body });
+  check(result.status === 200, "保存示例内容应返回 200，收到 " + result.status);
+  const { profile } = await send(person, "/api/me/profile/draft");
+  const facts = profile.facts.filter((row) => row.status !== "confirmed").map((row) => row.id);
+  await send(person, "/api/me/profile/facts/confirm", "POST", 200, { facts });
+  await publishPage(person, await send(person, first), false);
+  await person.context.close();
+  return person;
 }
 
 export async function withPair(width, action) {
