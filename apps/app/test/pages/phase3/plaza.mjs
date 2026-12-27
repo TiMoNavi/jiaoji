@@ -258,6 +258,19 @@ async function edit(page, folder, organizer) {
   await page.locator(".pz-feed").getByText(text, { exact: true }).waitFor();
 }
 
+async function verifyPhotoPost(page, folder, data) {
+  const original = page.getByRole("complementary", { name: "照片原帖" });
+  await button(original, "查看原帖和点赞").waitFor();
+  await shot(page, folder, "plaza-lightbox");
+  await button(original, "查看原帖和点赞").click();
+  await original.getByText(data.original.body, { exact: true }).waitFor();
+  await button(original, "已赞 · 1").click();
+  await button(original, "赞原帖 · 0").click();
+  await button(original, "已赞 · 1").waitFor();
+  assert.equal(data.original.like_count, 1);
+  await shot(page, folder, "plaza-original");
+}
+
 async function memberFlow(page, test, folder) {
   const data = await prepare(page, test);
   await shot(page, folder, "plaza");
@@ -279,6 +292,7 @@ async function memberFlow(page, test, folder) {
   await button(page, "查看第 1 张照片").click();
   await page.keyboard.press("ArrowRight");
   await page.getByText("2 / 2", { exact: true }).waitFor();
+  await verifyPhotoPost(page, folder, data);
   await page.keyboard.press("Escape");
 }
 

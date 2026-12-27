@@ -120,7 +120,12 @@ async function existingMember(test) {
 async function openPeople({ page, fixture }) {
   // 标题随服务端首屏就绪，须等登录意图在浏览器消费，再实际切换一次标签。
   await page.waitForFunction(() => !new URL(location.href).searchParams.has("join"));
-  if (await page.locator("dialog[open]").count()) await page.keyboard.press("Escape");
+  if (fixture.state === null || fixture.state === "left") {
+    const invitation = page.getByRole("dialog", { name: "报名参加" });
+    await button(invitation, "确认报名").waitFor();
+    await page.keyboard.press("Escape");
+    await invitation.waitFor({ state: "hidden" });
+  }
   if (fixture.state === "active") await button(dashboard(page), "参加者").click();
   else await page.getByRole("tab", { name: /成员/ }).click();
   const panel = page.locator(".ev-people");
