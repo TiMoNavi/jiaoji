@@ -47,7 +47,20 @@ export const ActivityPresetStatus = z.object({
 });
 export type ActivityPresetStatus = z.infer<typeof ActivityPresetStatus>;
 
+/** 仅在内部供导出时逐行匹配本次入场，编号不写入 CSV。无可靠轮次的旧签到不关联班级。 */
+const internalTable = ReportTable.extend({
+  admission_ids: z.array(Uuid.nullable()).optional(),
+}).refine((table) => !table.admission_ids || table.admission_ids.length === table.rows.length);
+
+const attendance = query(
+  z.strictObject({ event_id: Uuid }),
+  z.strictObject({ enabled: z.boolean(), user_ids: z.array(Uuid) }),
+  15_000,
+);
+
 export const ACTIVITY_INTERNAL = {
+  /** 仅供 match 核对复盘分母，历史签到包括关闭前的记录和管理者补录。 */
+  attendance,
   ...ACTIVITY_CARD_QUERIES,
   /** 助手只需知道本场开启了哪些板块，不读配置和参与资料。 */
   enabledKinds: query(z.object({ event_id: Uuid }), z.object({ kinds: z.array(ActivityKind) })),
@@ -62,7 +75,7 @@ export const ACTIVITY_INTERNAL = {
   /** 主办方看的各板块总数和可导出的表；user_id 不是主办方时拒绝 */
   report: query(
     z.object({ event_id: Uuid, user_id: Uuid }),
-    z.object({ sections: z.array(ReportSection), tables: z.array(ReportTable) }),
+    z.object({ sections: z.array(ReportSection), tables: z.array(internalTable) }),
     15_000,
   ),
   /** 找人时限定范围：已签到的人、还没有队伍的人。活动没开对应的板块时 ids 为 null */
