@@ -104,7 +104,21 @@
 | --- | --- |
 | [390 原图](discover-introduce-390.png)<br><a href="discover-introduce-390.png"><img width="299" src="discover-introduce-390.png" alt="介绍申请"></a> | [1440 原图](discover-introduce-1440.png)<br><a href="discover-introduce-1440.png"><img width="660" src="discover-introduce-1440.png" alt="介绍申请"></a> |
 
-### 14　对方已撤回授权
+这里在点击确认时模拟一次核对服务故障，两次核对之间不会发送介绍。恢复时仍然由本人决定是否发送。最后模拟对方撤回授权，旧卡片和弹窗都收起。
+
+### 14　暂时无法核对，介绍没有发出
+
+| 手机 | 电脑 |
+| --- | --- |
+| [390 原图](discover-recheck-390.png)<br><a href="discover-recheck-390.png"><img width="299" src="discover-recheck-390.png" alt="暂时无法核对，介绍没有发出"></a> | [1440 原图](discover-recheck-1440.png)<br><a href="discover-recheck-1440.png"><img width="660" src="discover-recheck-1440.png" alt="暂时无法核对，介绍没有发出"></a> |
+
+### 15　重新核对后保留原留言，等本人确认
+
+| 手机 | 电脑 |
+| --- | --- |
+| [390 原图](discover-retained-390.png)<br><a href="discover-retained-390.png"><img width="299" src="discover-retained-390.png" alt="重新核对后保留原留言，等本人确认"></a> | [1440 原图](discover-retained-1440.png)<br><a href="discover-retained-1440.png"><img width="660" src="discover-retained-1440.png" alt="重新核对后保留原留言，等本人确认"></a> |
+
+### 16　对方已撤回授权
 
 | 手机 | 电脑 |
 | --- | --- |
@@ -114,19 +128,19 @@
 
 **已发布画像的成员**　·　`/discover?event={活动}&via=team`
 
-### 15　没有可用的队伍缺口
+### 17　没有可用的队伍缺口
 
 | 手机 | 电脑 |
 | --- | --- |
 | [390 原图](discover-team-empty-390.png)<br><a href="discover-team-empty-390.png"><img width="299" src="discover-team-empty-390.png" alt="没有可用的队伍缺口"></a> | [1440 原图](discover-team-empty-1440.png)<br><a href="discover-team-empty-1440.png"><img width="660" src="discover-team-empty-1440.png" alt="没有可用的队伍缺口"></a> |
 
-### 16　按队伍缺口找人
+### 18　按队伍缺口找人
 
 | 手机 | 电脑 |
 | --- | --- |
 | [390 原图](discover-team-390.png)<br><a href="discover-team-390.png"><img width="299" src="discover-team-390.png" alt="按队伍缺口找人"></a> | [1440 原图](discover-team-1440.png)<br><a href="discover-team-1440.png"><img width="660" src="discover-team-1440.png" alt="按队伍缺口找人"></a> |
 
-### 17　活动结束
+### 19　活动结束
 
 | 手机 | 电脑 |
 | --- | --- |
@@ -136,31 +150,31 @@
 
 **普通活动的参加者**　·　`/discover?event={活动}&via=discover`
 
-### 18　普通活动默认本场可见
+### 20　普通活动默认本场可见
 
 | 手机 | 电脑 |
 | --- | --- |
 | [390 原图](discover-members-default-390.png)<br><a href="discover-members-default-390.png"><img width="299" src="discover-members-default-390.png" alt="普通活动默认本场可见"></a> | [1440 原图](discover-members-default-1440.png)<br><a href="discover-members-default-1440.png"><img width="660" src="discover-members-default-1440.png" alt="普通活动默认本场可见"></a> |
 
-### 19　添加本场需要
+### 21　添加本场需要
 
 | 手机 | 电脑 |
 | --- | --- |
 | [390 原图](discover-needs-390.png)<br><a href="discover-needs-390.png"><img width="299" src="discover-needs-390.png" alt="添加本场需要"></a> | [1440 原图](discover-needs-1440.png)<br><a href="discover-needs-1440.png"><img width="660" src="discover-needs-1440.png" alt="添加本场需要"></a> |
 
-### 20　修改已填的一条需要
+### 22　修改已填的一条需要
 
 | 手机 | 电脑 |
 | --- | --- |
 | [390 原图](discover-edited-390.png)<br><a href="discover-edited-390.png"><img width="299" src="discover-edited-390.png" alt="修改已填的一条需要"></a> | [1440 原图](discover-edited-1440.png)<br><a href="discover-edited-1440.png"><img width="660" src="discover-edited-1440.png" alt="修改已填的一条需要"></a> |
 
-### 21　停止使用一条需要
+### 23　停止使用一条需要
 
 | 手机 | 电脑 |
 | --- | --- |
 | [390 原图](discover-stop-390.png)<br><a href="discover-stop-390.png"><img width="299" src="discover-stop-390.png" alt="停止使用一条需要"></a> | [1440 原图](discover-stop-1440.png)<br><a href="discover-stop-1440.png"><img width="660" src="discover-stop-1440.png" alt="停止使用一条需要"></a> |
 
-### 22　停用后的需要列表
+### 24　停用后的需要列表
 
 | 手机 | 电脑 |
 | --- | --- |
@@ -170,7 +184,7 @@
 
 **论坛参加者**　·　`/discover?event={活动}&via=discover`
 
-### 23　论坛模板默认只用于推荐
+### 25　论坛模板默认只用于推荐
 
 | 手机 | 电脑 |
 | --- | --- |
@@ -180,13 +194,13 @@
 
 **已发布画像的成员**　·　`/discover?event={活动}&via=discover`
 
-### 24　选择哪些人可以看
+### 26　选择哪些人可以看
 
 | 手机 | 电脑 |
 | --- | --- |
 | [390 原图](discover-privacy-390.png)<br><a href="discover-privacy-390.png"><img width="299" src="discover-privacy-390.png" alt="选择哪些人可以看"></a> | [1440 原图](discover-privacy-1440.png)<br><a href="discover-privacy-1440.png"><img width="660" src="discover-privacy-1440.png" alt="选择哪些人可以看"></a> |
 
-### 25　暂停推荐
+### 27　暂停推荐
 
 | 手机 | 电脑 |
 | --- | --- |
@@ -196,19 +210,19 @@
 
 **已结束活动的原成员**　·　`/discover?event={活动}&via=history`
 
-### 26　看过的人和反馈
+### 28　看过的人和反馈
 
 | 手机 | 电脑 |
 | --- | --- |
 | [390 原图](discover-history-390.png)<br><a href="discover-history-390.png"><img width="299" src="discover-history-390.png" alt="看过的人和反馈"></a> | [1440 原图](discover-history-1440.png)<br><a href="discover-history-1440.png"><img width="660" src="discover-history-1440.png" alt="看过的人和反馈"></a> |
 
-### 27　查看后返回原卡片
+### 29　查看后返回原卡片
 
 | 手机 | 电脑 |
 | --- | --- |
 | [390 原图](discover-profile-review-390.png)<br><a href="discover-profile-review-390.png"><img width="299" src="discover-profile-review-390.png" alt="查看后返回原卡片"></a> | [1440 原图](discover-profile-review-1440.png)<br><a href="discover-profile-review-1440.png"><img width="660" src="discover-profile-review-1440.png" alt="查看后返回原卡片"></a> |
 
-### 28　旧推荐已过期
+### 30　旧推荐已过期
 
 | 手机 | 电脑 |
 | --- | --- |
