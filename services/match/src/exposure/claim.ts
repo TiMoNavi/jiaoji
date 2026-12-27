@@ -1,4 +1,4 @@
-import { DEFAULT_EXPOSURE, type ExposureConfig } from "../exposure";
+import { DEFAULT_EXPOSURE, reachedPendingCap, type ExposureConfig } from "../exposure";
 import { claimScript } from "./claim-script";
 import { pendingCounts } from "./pending";
 import {
@@ -84,7 +84,7 @@ export function claimant(
         return { ids: [], unavailable: false };
       const counts = await pendingCounts(contact, [...pool.keys()]);
       const eligible = [...pool]
-        .filter(([id]) => counts.get(id)! < config.pendingRequestCap)
+        .filter(([id]) => !reachedPendingCap(counts.get(id)!, config))
         .map(([, row]) => row);
       const ids = eligible.length ? await reserve({ redis, prefix, config }, query, eligible) : [];
       return { ids, unavailable: false };

@@ -17,9 +17,10 @@ export function createExposureLimits(
   redis: ExposureRedis,
   contact: PendingSource,
   prefix = PREFIX,
+  config: ExposureConfig = DEFAULT_EXPOSURE,
 ) {
-  const claim = claimant(redis, contact, prefix);
-  const reader = { redis, contact, prefix, config: DEFAULT_EXPOSURE };
+  const claim = claimant(redis, contact, prefix, config);
+  const reader = { redis, contact, prefix, config };
   return {
     claim,
     dialogue: (at: number) => dialogueLedger(reader, claim, at),

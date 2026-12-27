@@ -70,6 +70,34 @@ check("真实计数从4到5再回4，三入口同步暂停和恢复，无法核�
   expect((await api.claim(request([id]))).ids).toEqual([id]);
 });
 
+check("按两种积压决定是否记曝光，补一句后换组，处理后恢复", async () => {
+  const id = randomUUID();
+  const counts = { with_message: 4, without_message: 19 };
+  const contact: PendingSource = {
+    async pendingIntroductions() {
+      return {
+        items: [{ user_id: id, count: counts.with_message + counts.without_message, ...counts }],
+      };
+    },
+  };
+  const api = createExposureLimits(redis, contact, sample().prefix);
+  const ledger = api.dialogue(at);
+  const record = () => ledger.recordExposure([id], at);
+  await ledger.load!([id]);
+  expect(decideExposure(id, ledger)).toBeUndefined();
+  expect(await record()).toEqual([id]);
+  counts.without_message++;
+  expect((await api.claim(request([id]))).ids).toEqual([]);
+  counts.without_message--;
+  counts.with_message++;
+  expect(await record()).toEqual([]);
+  counts.with_message--;
+  expect(await record()).toEqual([id]);
+  await ledger.load!([id]);
+  expect(ledger.windowCount(id)).toBe(2);
+  expect(ledger.personalCount!(id)).toBe(2);
+});
+
 check("对话与队伍共用每小时3和UTC每天12，发现计数独立，换活动不能重置", async () => {
   const { api, other } = setup();
   const id = randomUUID();

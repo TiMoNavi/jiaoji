@@ -12,17 +12,22 @@ export interface ExposureConfig {
   windowCap: number;
   /** 每人每天最多出现几次 */
   dailyCap: number;
-  /** 未处理的介绍请求达到这个数，暂停推荐 */
+  /** 有留言的未处理请求上限，旧服务只提供总数时沿用此上限 */
   pendingRequestCap: number;
+  /** 没有留言的未处理请求上限 */
+  pendingWithoutMessageCap?: number;
   /** 默认时间窗，没有时段时使用 */
   defaultWindowMs: number;
 }
+
+const DEFAULT_WITHOUT_MESSAGE_CAP = 20;
 
 export const DEFAULT_EXPOSURE: ExposureConfig = {
   perQuery: 4,
   windowCap: 3,
   dailyCap: 12,
   pendingRequestCap: 5,
+  pendingWithoutMessageCap: DEFAULT_WITHOUT_MESSAGE_CAP,
   defaultWindowMs: 60 * 60 * 1000,
 };
 
@@ -34,6 +39,18 @@ export interface PersonalLimit {
   quiet?: boolean;
 }
 
+export interface PendingGroups {
+  withMessage: number;
+  withoutMessage: number;
+}
+
+export function reachedPendingCap(counts: PendingGroups, config: ExposureConfig) {
+  const withoutMessageCap = config.pendingWithoutMessageCap ?? DEFAULT_WITHOUT_MESSAGE_CAP;
+  return (
+    counts.withMessage >= config.pendingRequestCap || counts.withoutMessage >= withoutMessageCap
+  );
+}
+
 export interface ExposureState {
   /** 当前窗口内此人的曝光数 */
   windowCount(userId: string): number;
@@ -43,6 +60,8 @@ export interface ExposureState {
   personalCount?(userId: string): number;
   /** 未处理的介绍请求数 */
   pendingRequests(userId: string): number;
+  /** 老账本只有总数，按原门槛判断 */
+  pendingBlocked?(userId: string, config: ExposureConfig): boolean;
   limit(userId: string): PersonalLimit | undefined;
 }
 
@@ -63,14 +82,17 @@ export function decideExposure(
     return "personal_limit";
   if (day >= config.dailyCap) return "daily_cap";
   if (state.windowCount(userId) >= config.windowCap) return "window_cap";
-  if (state.pendingRequests(userId) >= config.pendingRequestCap) return "pending_requests";
+  const paused =
+    state.pendingBlocked?.(userId, config) ??
+    state.pendingRequests(userId) >= config.pendingRequestCap;
+  if (paused) return "pending_requests";
   return undefined;
 }
 
 /** 内存实现：评测的模拟查询流和单元测试使用 */
 export class InMemoryExposure implements ExposureState {
   private readonly events: { userId: string; at: number }[] = [];
-  private readonly pending = new Map<string, number>();
+  private readonly pending = new Map<string, PendingGroups>();
   private readonly limits = new Map<string, PersonalLimit>();
 
   constructor(
@@ -93,12 +115,19 @@ export class InMemoryExposure implements ExposureState {
     this.limits.set(userId, limit);
   }
 
-  addRequest(userId: string) {
-    this.pending.set(userId, (this.pending.get(userId) ?? 0) + 1);
+  private groups(userId: string) {
+    return this.pending.get(userId) ?? { withMessage: 0, withoutMessage: 0 };
   }
 
-  resolveRequest(userId: string) {
-    this.pending.set(userId, Math.max(0, (this.pending.get(userId) ?? 0) - 1));
+  addRequest(userId: string, kind: keyof PendingGroups = "withMessage") {
+    const counts = this.groups(userId);
+    counts[kind]++;
+    this.pending.set(userId, counts);
+  }
+
+  resolveRequest(userId: string, kind: keyof PendingGroups = "withMessage") {
+    const counts = this.pending.get(userId);
+    if (counts && counts[kind] > 0) counts[kind]--;
   }
 
   windowCount(userId: string) {
@@ -110,7 +139,12 @@ export class InMemoryExposure implements ExposureState {
   }
 
   pendingRequests(userId: string) {
-    return this.pending.get(userId) ?? 0;
+    const counts = this.groups(userId);
+    return counts.withMessage + counts.withoutMessage;
+  }
+
+  pendingBlocked(userId: string, config: ExposureConfig) {
+    return reachedPendingCap(this.groups(userId), config);
   }
 
   limit(userId: string) {
