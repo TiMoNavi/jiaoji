@@ -64,7 +64,13 @@ function visibleContent(profile: ProfileData, handle: string) {
   const selected = new Map<string, ProfileFact>();
   const blocks: LayoutNode[] = [];
   for (const node of profile.layout.blocks) {
-    if (node.hidden || node.type === "contact" || node.type === "seeking") continue;
+    if (
+      node.hidden ||
+      node.type === "contact" ||
+      node.type === "seeking" ||
+      getBlock(node.type)?.eventScoped
+    )
+      continue;
     const ids: string[] = [];
     for (const id of node.factIds) {
       const fact = available.get(id);
@@ -92,6 +98,7 @@ export function visitorData(input: unknown) {
     !profile ||
     !handle ||
     profile.meta.view !== "anyone" ||
+    profile.meta.draftVersion !== undefined ||
     profile.scope !== "global" ||
     hasContact(profile.owner.displayName)
   )

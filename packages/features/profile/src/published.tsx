@@ -1,6 +1,5 @@
 "use client";
 
-import { useRef, useState } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import { PaperDialog } from "@jiaoji/web-kit/components/flow/profile-overlay";
 import { ArrowRight, Check, Download, Link2, Share2, UserRound } from "lucide-react";
@@ -8,8 +7,8 @@ import { Cloud } from "@jiaoji/web-kit/components/flow/cloud";
 import { MatchCard } from "./match-card";
 import type { ProfileData as ProfileDocument } from "@jiaoji/schema";
 import type { ProfileData } from "./profile-data";
-import { publicationFor, confirmPublication, type Publication } from "./publication";
-import { saveCardImage } from "./save-card";
+import { publicationFor } from "./publication";
+import { useSharing } from "./sharing";
 
 type PublishedProps = {
   data: ProfileData;
@@ -18,46 +17,6 @@ type PublishedProps = {
   onView: () => void;
   onFind: () => void;
 };
-
-type Done = "" | "copied" | "saved" | "expired" | "failed";
-
-async function shareLink(card: Publication, native: boolean): Promise<Done> {
-  const url = window.location.origin + card.path;
-  if (native && navigator.share) {
-    try {
-      await navigator.share({ title: card.data.name + "的画像", text: card.data.opening, url });
-      return "";
-    } catch (error) {
-      if ((error as Error).name === "AbortError") return "";
-    }
-  }
-  await navigator.clipboard.writeText(url);
-  return "copied";
-}
-
-function useSharing({ publicProfile }: PublishedProps) {
-  const [done, setDone] = useState<Done>("");
-  const [busy, setBusy] = useState(false);
-  const pending = useRef(false);
-  const card = done === "expired" ? null : publicationFor(publicProfile);
-  const send = async (action: "save" | "copy" | "share") => {
-    if (!card || pending.current) return;
-    pending.current = true;
-    setBusy(true);
-    try {
-      const current = await confirmPublication(card);
-      if (!current) setDone("expired");
-      else if (action === "save") setDone(await saveCardImage(current));
-      else setDone(await shareLink(current, action === "share"));
-    } catch {
-      setDone("failed");
-    } finally {
-      pending.current = false;
-      setBusy(false);
-    }
-  };
-  return { card, done, send, busy };
-}
 
 function SharePreview({ data, canShare }: { data: ProfileData; canShare: boolean }) {
   const reduce = useReducedMotion();
@@ -73,8 +32,8 @@ function SharePreview({ data, canShare }: { data: ProfileData; canShare: boolean
         <h2>发布好了</h2>
         <p>
           {canShare
-            ? "分享卡只包含允许访客查看的内容。"
-            : "这次没有生成公开分享卡。你仍可查看完整画像。"}
+            ? "长图只含公开资料，不含联系方式和本场需要。"
+            : "当前没有可分享的公开版。你仍可查看完整画像。"}
         </p>
       </motion.div>
 
@@ -84,13 +43,19 @@ function SharePreview({ data, canShare }: { data: ProfileData; canShare: boolean
         animate={{ opacity: 1, y: 0, rotate: 0 }}
         transition={{ delay: 0.5, type: "spring", stiffness: 80, damping: 14 }}
       >
-        <MatchCard data={data} />
+        <MatchCard
+          data={
+            canShare
+              ? data
+              : { id: "me", name: data.name, role: "", tags: [], opening: "仅向获准的读者展示" }
+          }
+        />
       </motion.div>
     </>
   );
 }
 
-type Sharing = ReturnType<typeof useSharing>;
+type Sharing = ReturnType<typeof useSharing> & { canShare: boolean };
 
 function ShareTools({ onView, sharing }: Pick<PublishedProps, "onView"> & { sharing: Sharing }) {
   const { done, send, busy } = sharing;
@@ -102,7 +67,7 @@ function ShareTools({ onView, sharing }: Pick<PublishedProps, "onView"> & { shar
       </button>
       <button type="button" disabled={busy} onClick={() => void send("save")}>
         <span>{done === "saved" ? <Check aria-hidden /> : <Download aria-hidden />}</span>
-        {done === "saved" ? "已保存" : "保存图片"}
+        保存长图
       </button>
       <button type="button" onClick={onView}>
         <span>
@@ -115,8 +80,8 @@ function ShareTools({ onView, sharing }: Pick<PublishedProps, "onView"> & { shar
 }
 
 function PublicActions({ sharing, onView }: Pick<PublishedProps, "onView"> & { sharing: Sharing }) {
-  const { card, send, busy } = sharing;
-  if (!card)
+  const { canShare, send, busy } = sharing;
+  if (!canShare)
     return (
       <button type="button" className="tp-primary tp-share-main" onClick={onView}>
         <UserRound aria-hidden />
@@ -141,7 +106,6 @@ function PublicActions({ sharing, onView }: Pick<PublishedProps, "onView"> & { s
 
 function ShareActions(props: PublishedProps & { sharing: Sharing }) {
   const { onClose, onFind, sharing } = props;
-  const { done } = sharing;
   const reduce = useReducedMotion();
   return (
     <motion.div
@@ -152,13 +116,7 @@ function ShareActions(props: PublishedProps & { sharing: Sharing }) {
     >
       <PublicActions sharing={sharing} onView={props.onView} />
       <p className="tp-share-note" role="status">
-        {done === "expired"
-          ? "公开内容已变化，请重新核对发布设置。"
-          : done === "failed"
-            ? "暂时无法分享，请稍后重试"
-            : done === "copied"
-              ? "链接已复制，访客只能看到公开内容"
-              : " "}
+        {sharing.notice}
       </p>
       <button type="button" className="tp-share-next" onClick={onFind}>
         去看看现场有谁和你有交集
@@ -173,7 +131,9 @@ function ShareActions(props: PublishedProps & { sharing: Sharing }) {
 
 /** 私人预览始终只给本人看，外部分享使用单独裁剪的访客版。 */
 export function Published(props: PublishedProps) {
-  const sharing = useSharing(props);
+  const card = publicationFor(props.publicProfile);
+  const actions = useSharing(card);
+  const sharing = { ...actions, canShare: !!card && actions.done !== "expired" };
   const reduce = useReducedMotion();
   const closed = { clipPath: "circle(0% at 50% 92%)" };
   return (
@@ -186,10 +146,14 @@ export function Published(props: PublishedProps) {
         transition={{ duration: 0.8, ease: [0.76, 0, 0.24, 1] }}
       >
         <div className="tp-share-body">
-          <SharePreview data={sharing.card?.data ?? props.data} canShare={Boolean(sharing.card)} />
+          <SharePreview
+            data={sharing.canShare && card ? card.data : props.data}
+            canShare={sharing.canShare}
+          />
           <ShareActions {...props} sharing={sharing} />
         </div>
       </motion.div>
+      {sharing.paper}
     </PaperDialog>
   );
 }

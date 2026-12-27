@@ -114,6 +114,9 @@ export function PublicProfileView({ id, initial }: { id: string; initial?: Profi
     <main className="paper-public">
       <div>
         <header className="paper-toolbar">
+          <a href="/" className="paper-brand">
+            交集
+          </a>
           <strong>
             {source.page.status === "ready" ? source.page.profile.owner.displayName : null}
           </strong>

@@ -1,5 +1,6 @@
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { setup, origin, finish } from "./backend.mjs";
 import { date, me } from "./fixtures.mjs";
 
@@ -15,17 +16,11 @@ async function openChat({ page, data }) {
       text,
     }));
     const saved = { conversationId: "sample", round: entries.length, entries };
-    const draw = CanvasRenderingContext2D.prototype.fillText;
-    window.drawnText = [];
-    const bitmap = CanvasRenderingContext2D.prototype.drawImage;
-    window.drawnImages = 0;
-    CanvasRenderingContext2D.prototype.drawImage = function (...args) {
-      window.drawnImages++;
-      return bitmap.apply(this, args);
-    };
-    CanvasRenderingContext2D.prototype.fillText = function (text, ...args) {
-      window.drawnText.push(text);
-      return draw.call(this, text, ...args);
+    const serialize = XMLSerializer.prototype.serializeToString;
+    XMLSerializer.prototype.serializeToString = function (node) {
+      const paper = node.querySelector?.(".profile-paper");
+      if (paper) window.exportText = paper.textContent;
+      return serialize.call(this, node);
     };
     localStorage.setItem("jiaoji-agent:profile:" + id, JSON.stringify(saved));
     localStorage.setItem("jiaoji-onboarding-handoff:" + id + ":sample", "local");
@@ -85,28 +80,52 @@ async function tryAgain(test, panel) {
   test.faults.delete(publishPath);
 }
 
+async function inspectDownload(page, download) {
+  assert.equal(download.suggestedFilename(), "交集-林禾.png");
+  assert.equal(await download.failure(), null);
+  const bytes = await readFile(await download.path());
+  assert.equal(bytes.subarray(0, 8).toString("hex"), "89504e470d0a1a0a");
+  assert.equal(bytes.readUInt32BE(16), 1080);
+  const content = await page.evaluate(async (encoded) => {
+    const image = new Image();
+    image.src = "data:image/png;base64," + encoded;
+    await image.decode();
+    const canvas = document.createElement("canvas");
+    canvas.width = 390;
+    canvas.height = Math.round((image.height * 390) / image.width);
+    const context = canvas.getContext("2d");
+    context.drawImage(image, 0, 0, canvas.width, canvas.height);
+    const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
+    let ink = 0;
+    let last = 0;
+    for (let i = 0; i < pixels.length; i += 4) {
+      if (pixels[i + 3] !== 255) throw new Error("图片背景有缺口");
+      if (pixels[i] >= 160) continue;
+      ink++;
+      last = Math.floor(i / 4 / canvas.width);
+    }
+    return { ink, empty: canvas.height - last, text: window.exportText };
+  }, bytes.toString("base64"));
+  assert(content.ink > 500 && content.empty < 140);
+  assert.match(content.text, /用地图记录街巷/);
+  assert.doesNotMatch(content.text, /只有自己能看见|黑客松|联系方式/);
+}
+
 async function checkImage({ page, faults }, dialog) {
   faults.add("/profiles/linhe/page");
-  await button(dialog, "保存图片").click();
+  await button(dialog, "保存长图").click();
   await dialog.getByRole("status").filter({ hasText: "暂时无法分享" }).waitFor();
   faults.delete("/profiles/linhe/page");
   await dialog.locator('img[src="/avatars/default-circle.png"]').first().waitFor();
-  const before = await page.evaluate(() => window.drawnImages);
   const saving = page.waitForEvent("download");
-  await button(dialog, "保存图片").click();
-  const download = await saving;
-  assert.equal(download.suggestedFilename(), "交集-林禾.png");
-  assert.equal(await download.failure(), null);
-  const text = await page.evaluate(() => window.drawnText.join(" "));
-  assert((await page.evaluate(() => window.drawnImages)) > before);
-  assert.match(text, /用地图记录街巷/);
-  assert.doesNotMatch(text, /只有自己能看见|黑客松/);
+  await button(dialog, "保存长图").click();
+  await inspectDownload(page, await saving);
 }
 
 async function revokedImage({ page, data }, dialog) {
   const key = "/profiles/linhe/page";
   const { profile } = data[key];
-  const avatar = "**/avatars/default-circle.png";
+  const avatar = "**/api/avatars/linhe?v=100";
   let changed = false;
   const switchVersion = async (route) => {
     if (route.request().resourceType() === "fetch") {
@@ -123,7 +142,7 @@ async function revokedImage({ page, data }, dialog) {
   const record = () => downloads.push(true);
   page.on("download", record);
   try {
-    await button(dialog, "已保存").click();
+    await button(dialog, "保存长图").click();
     await dialog.getByRole("status").filter({ hasText: "公开内容已变化" }).waitFor();
     assert(changed);
     assert.equal(downloads.length, 0);
@@ -172,7 +191,7 @@ async function shareLayer(page, dialog) {
   });
   assert.equal(clipped, false);
   // 原生模态层暂时接管点击和键盘，动画未结束时也不能点进下层聊天记录。
-  const target = button(dialog, "保存图片");
+  const target = button(dialog, "保存长图");
   assert(
     await target.evaluate((el) => {
       const { left, top, width, height } = el.getBoundingClientRect();
@@ -219,7 +238,7 @@ async function publicThenPrivate(test, width) {
   result(data, false);
   await button(quick, "已发布 · 更新我的画像").click();
   await button(dialog, "完整画像").waitFor();
-  assert.doesNotMatch(await dialog.innerText(), /复制链接|分享给朋友|保存图片/);
+  assert.doesNotMatch(await dialog.innerText(), /复制链接|分享给朋友|保存长图/);
   await page.keyboard.press("Escape");
   await dialog.waitFor({ state: "hidden" });
   checkPublications(calls, 17);
@@ -256,7 +275,8 @@ async function reader({ page, data }) {
     data[who] = { ...data[who], public_page: enabled };
     await page.goto(origin + "/p/shiori");
     await page.getByText("用地图记录街巷", { exact: false }).first().waitFor();
-    await page.locator(".paper-toolbar strong").getByText("知遥").waitFor();
+    assert.equal(await page.locator(".paper-toolbar strong").textContent(), "知遥");
+    await page.locator(".profile-paper").getByText("知遥", { exact: true }).first().waitFor();
     assert.equal(await button(page, "复制链接").count(), Number(enabled));
   }
 }

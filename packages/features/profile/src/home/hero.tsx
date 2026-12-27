@@ -1,5 +1,6 @@
 import type { MyHome } from "@jiaoji/schema";
-import { useEffect, useState } from "react";
+import { homeRelease } from "../publication";
+import { useSharing } from "../sharing";
 import { Button } from "@jiaoji/web-kit/components/aui/button-clean";
 import { Badge } from "@jiaoji/web-kit/components/aui/badge-clean";
 import { Face } from "@jiaoji/web-kit/components/flow/shell";
@@ -12,28 +13,8 @@ type HeroProps = {
   contactCount: number;
   eventCount: number | null;
   onEdit: () => void;
+  onRead: () => void;
 };
-
-function useSharing(home: MyHome) {
-  const [origin, setOrigin] = useState("");
-  useEffect(() => setOrigin(window.location.origin), []);
-  const shareUrl =
-    home.public_page && home.profile_published_at && home.share_path && origin
-      ? `${origin}${home.share_path}`
-      : "";
-  const canShare = typeof navigator !== "undefined" && "share" in navigator;
-  const [copied, setCopied] = useState(false);
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(shareUrl);
-      setCopied(true);
-    } catch {
-      window.prompt("长按复制主页链接", shareUrl);
-    }
-    setTimeout(() => setCopied(false), 1600);
-  }
-  return { shareUrl, canShare, copied, copy };
-}
 
 function ProfileSummary({ home, role, tags }: Pick<HeroProps, "home" | "role" | "tags">) {
   return (
@@ -64,34 +45,39 @@ function ProfileSummary({ home, role, tags }: Pick<HeroProps, "home" | "role" | 
   );
 }
 
-type ProfileActionsProps = Pick<HeroProps, "home" | "onEdit"> & {
-  sharing: ReturnType<typeof useSharing>;
-};
-
-function ProfileActions({ home, onEdit, sharing }: ProfileActionsProps) {
-  const { shareUrl, canShare, copied, copy } = sharing;
+function ProfileActions({ home, onRead, onEdit }: Pick<HeroProps, "home" | "onRead" | "onEdit">) {
+  const source = homeRelease(home);
+  const { busy, done, notice, send } = useSharing(source);
+  const share = source && done !== "expired";
+  const canShare = typeof navigator !== "undefined" && "share" in navigator;
   return (
     <div className="mp-actions">
-      <Button size="lg" onClick={onEdit}>
-        编辑资料
-      </Button>
-      {shareUrl && (
-        <Button size="lg" variant="secondary" onClick={() => void copy()}>
-          {copied ? "已复制" : "复制主页链接"}
+      {home.profile_published_at && (
+        <Button size="lg" onClick={onRead}>
+          查看说明书
         </Button>
       )}
-      {shareUrl && canShare && (
-        <Button
-          size="lg"
-          variant="secondary"
-          onClick={() =>
-            void navigator
-              .share({ title: `${home.display_name} 的主页`, url: shareUrl })
-              .catch(() => null)
-          }
-        >
+      <Button
+        size="lg"
+        variant={home.profile_published_at ? "secondary" : "primary"}
+        onClick={onEdit}
+      >
+        编辑资料
+      </Button>
+      {share && (
+        <Button size="lg" variant="secondary" disabled={busy} onClick={() => void send("copy")}>
+          {done === "copied" ? "已复制" : "复制主页链接"}
+        </Button>
+      )}
+      {share && canShare && (
+        <Button size="lg" variant="secondary" disabled={busy} onClick={() => void send("share")}>
           分享
         </Button>
+      )}
+      {notice && (
+        <p className="share-message" role="status">
+          {notice}
+        </p>
       )}
     </div>
   );
@@ -122,7 +108,6 @@ function ProfileStats({
 
 export function Hero(props: HeroProps) {
   const { home, onEdit } = props;
-  const sharing = useSharing(home);
   return (
     <header className="mp-hero">
       <div className="mp-cover" aria-hidden="true">
@@ -140,7 +125,7 @@ export function Hero(props: HeroProps) {
           </span>
         </button>
         <ProfileSummary home={home} role={props.role} tags={props.tags} />
-        <ProfileActions home={home} onEdit={onEdit} sharing={sharing} />
+        <ProfileActions home={home} onEdit={onEdit} onRead={props.onRead} />
       </div>
       <ProfileStats
         eventCount={props.eventCount}
