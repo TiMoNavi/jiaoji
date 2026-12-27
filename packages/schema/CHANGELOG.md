@@ -8,6 +8,9 @@
 - 工具委派增加服务确认的 `eventId`，人物简卡增加 `recommendation_id`。旧 `about_me` 输入仍能解析，不用于解锁或推荐。`GET /api/conversations/:id/access` 复核所在活动、对话用途和当前访问。`sessionVisible`、`recommendationSource`、`feedbackSummary` 只允许对应的对话、联系或报表调用方操作。
 - 见面反馈与分享意愿归本人，活动评价单独匿名统计。签到与报名对账按当次入场编号关联。新的存储沿用现有数据库、请求和缓存客户端，不向旧版推荐会话回填缺失的授权。
 
+- 画像照片新增 `POST /api/materials/:id/review`，本人同源、无正文。可返回 `moderation` 的 `pass`、`pending`、`reject`。无审核器或服务异常为 503，未就绪或复审中为 409。原件处理失败仍用 `/complete`。访谈材料的读取需要建画像授权。
+- `event.brief` 可选 `admission: true`，入场流程核对创建者账号。`admissions_closed` 与普通暂停分开。`event.retentionDue` 只给推荐和对话服务读取。联系和名单的匿名总数仍走原统计接口。
+
 ## 2026-12-27 现场活动、处置与通知（B10–B18）
 
 - 板块增加分场签到、补录、招募缺口与申请编号、作品附件、评委和评分要求、打卡核验方式和抽奖资格解释。附件下载经活动服务复核。缺入场编号的旧数据不推定成新入场记录。

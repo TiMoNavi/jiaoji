@@ -6,51 +6,34 @@
 - **我的画像**。活动里最主要的板块。AI 先请本人交资料，再聊几轮、交照片，主页边聊边成形。本人发布后可用于推荐、个人主页和同设计的分享长图，下一场沿用。
 - **帮我找人**。这是 AI 推荐的入口。发布画像后，按当前阶段找队友、找人帮忙或认识作品作者。点头像或卡片看完整的个人说明书。对方的需要为私密时，只说他能帮你什么。
 
-## 停点 1 第二轮修订 · 2026-12-26
+## 阶段 2 · 2026-12-27
 
-[第二轮批复](docs/reviews/stop-1.md) · [打开线框](docs/product/README.md#怎样试走) · [逐段主线](docs/product/scenarios.md#phase-walk) · [八格状态](docs/product/mechanisms.md#slots) · [七项缺口](docs/product/plan.md#review-gaps) · [20 对互补样例](docs/product/pairs.md) · [待确认的两件事](docs/product/questions.md#age) · [检查结果](docs/progress.md)
+产品方已确认“停点 1 通过”。阶段 2 先整理旧代码并固定页面行为，再补第一版后端和关键权限。下一阶段的启停以[进度](docs/progress.md)为准。
+
+| 想了解 | 从哪里看 |
+| --- | --- |
+| 重构动了哪里，如何复核 | [改动、风险、前后数字和删除清单](docs/phase-2/refactor.md) · [19 页双尺寸检查](apps/app/test/pages/README.md) |
+| 参加活动、发布画像、找人和复盘 | [逐项能力与样例](docs/phase-2/capabilities.md) · [单库、分库、升级和到期联调](scripts/e2e/README.md) |
+| 服务怎样配合 | [入口、数据归属和依赖](docs/design/19-as-built.md) · [接手说明](docs/handoff.md) |
+| 目标界面怎样操作 | [打开线框](docs/product/README.md#怎样试走) · [20 对互补样例](docs/product/pairs.md) |
+
+注册不设年龄判断。获准即进活动，不要求先做画像。推荐只向已发布画像的成员开放。已接通五段活动主页、按场需要、推荐和反馈数据。前端仍有待接的入口和交互，当前图片仍是 1280×720 简卡。阶段 3 要核对手机和电脑上的完整说明书、同版长图和访客阅读。
+
+## 体验设计样例
+
+[第二轮批复](docs/reviews/stop-1.md) · [打开线框](docs/product/README.md#怎样试走) · [逐段主线](docs/product/scenarios.md#phase-walk) · [八格状态](docs/product/mechanisms.md#slots) · [七项缺口](docs/product/plan.md#review-gaps) · [20 对互补样例](docs/product/pairs.md) · [确认记录](docs/product/questions.md) · [检查结果](docs/progress.md)
 
 在本地用浏览器打开 `docs/product/wireframes/index.html`，选“河岸创作夜”的活动主页。点海报下的五个阶段，核对主线、八格状态、两条通知和当前环节。再换到学院活动、会议、论坛、休闲局或自定义示例。手机从上往下看，电脑能在右边同时看见通知和日程。
 
-点“帮我找人”，用虚构资料确认发布，回到原入口。点推荐卡头像，和本人的主页、访客页、下载长图对照。不想填表可直接看[个人说明书样张](docs/product/wireframes/index.html#manual/owner)。刷新清空本地输入。原[合并请求 #54](https://github.com/TiMoNavi/jiaoji/pull/54)等待产品方确认，阶段 2 尚未开始。
-
-以上是目标体验。现有应用仍可能把无画像用户送去访谈，当前导出仍是 1280×720 简卡。修订只改方案和离线线框。真实登录、真实模型、整套容器启动和并发仍待验证。详见[全局与交接](docs/handoff.md)。
+点“帮我找人”，用虚构资料确认发布，回到原入口。点推荐卡头像，和本人的主页、访客页、下载长图对照。不想填表可直接看[个人说明书样张](docs/product/wireframes/index.html#manual/owner)。刷新清空本地输入。线框演示虚构活动，未连接数据库或真实模型。
 
 ## 接手开工
 
 这个仓库由 Codex 连续运行推进，分四个阶段，前三个阶段做完各停一次，等仓库主人确认。任务写在 [KICKOFF.md](KICKOFF.md)，规则写在 [AGENTS.md](AGENTS.md)。
 
 1. 接受仓库主人的 GitHub 协作邀请，把仓库克隆下来。Windows 建议首次用 `git -c core.autocrlf=input clone <私有仓库地址>` 保留仓库换行，克隆后按 [AGENTS.md](AGENTS.md) 装好防误推钩子。
-2. 准备 Node 24 和 GitHub CLI。Docker 环境及安装方式由电脑主人决定，阶段 2 结束前须跑通本项目整套容器启动。运行 `gh auth login` 登录自己的账号。Windows 上用 Git Bash 跑下面的命令。
-3. 运行 `sh infra/gen-env.sh`，再向仓库主人私下要一把 DeepSeek 密钥，填进 `infra/.env` 的 `DEEPSEEK_API_KEY=`。不要提交，也不要贴进 Codex 对话。即使已经配置，也要等产品方给出花费上限，付费验证前通过 Codex 提问。
-4. 让 Codex 能连续跑。它默认不能联网，装依赖和推分支会卡住，按[官方说明](https://developers.openai.com/codex/agent-approvals-security)打开联网（`[sandbox_workspace_write]` 下的 `network_access = true`），并选好需要放行的操作由谁批准。
-5. 在仓库根目录启动 Codex，粘贴阶段 1 的目标。它停下后，把它的问题和合并请求发给仓库主人，拿到答复再粘下一条，`【】` 里换成答复原话。
-
-看不到 `/goal` 命令时，先运行 `codex features enable goals`。
-
-阶段 1：重新定义产品和使用场景
-
-```text
-/goal 按 KICKOFF.md 完成“开工准备”和“阶段 1”，遵守 AGENTS.md。只写文档和线框图，不改产品代码。完成条件：“停点 1”列出的每一项都做到，成果已推到 codex/phase-1，指向 main 的合并请求已打开，要产品方定的问题已列出。满足后立即停止，不开始阶段 2。
-```
-
-阶段 2：重构前后端
-
-```text
-/goal 停点 1 已通过，产品方的答复是：【粘贴答复原话】。按 KICKOFF.md 只做“阶段 2”，遵守 AGENTS.md。完成条件：“停点 2”列出的每一项都做到，附上检查命令的真实结果，成果已推到 codex/phase-2，指向 main 的合并请求已打开。满足后立即停止，不开始阶段 3。
-```
-
-阶段 3：优化前端和交互体验
-
-```text
-/goal 停点 2 已通过，产品方的答复是：【粘贴答复原话】。按 KICKOFF.md 只做“阶段 3”，遵守 AGENTS.md。完成条件：“停点 3”列出的每一项都做到，所有界面的手机和电脑截图、6 条流程的录屏已推到 codex/review-phase-3，代码已推到 codex/phase-3，指向 main 的合并请求已打开。满足后立即停止，不开始阶段 4。
-```
-
-阶段 4：完整测试和上线质量
-
-```text
-/goal 停点 3 已通过，产品方的答复是：【粘贴答复原话】。按 KICKOFF.md 做“阶段 4”，遵守 AGENTS.md。完成条件：“最终交付”列出的每一项都做到，成果已推到 codex/phase-4，指向 main 的合并请求已打开。不部署，不合并 main。
-```
+2. 从 [docs/progress.md](docs/progress.md) 看是否在等确认，按 [AGENTS.md](AGENTS.md) 的顺序阅读。阶段分支用 `codex/phase-N`。主分支只由产品方合并。停点没有明确通过时不要开始下一阶段。
+3. 按需要准备 Node 24、仓库锁定的 pnpm 和 GitHub CLI。Docker 及系统设置由电脑主人决定。离线检查无需模型。真实测试只用经授权的 DeepSeek 和虚构人物，预算总计最多 20 元人民币，实际调用前另经 Codex 提问确认。密钥只放 `infra/.env`。
 
 ## 在本机跑起来
 
@@ -62,11 +45,11 @@ pnpm check
 
 `pnpm check` 跑排版、规范、类型和测试，不需要 Docker。要覆盖共用的推荐曝光计数，给 `TEST_REDIS_URL` 指一个专用测试用 Redis。不要指向真实活动数据。
 
-**Windows 上先看这里**（2026-12-26 核对）
+**Windows 上先看这里**（2026-12-27 核对）
 
 - 用 Node 24 和根目录锁定的 pnpm。已有相应版本可跳过 `corepack enable`。没有写入全局目录的权限时，在临时目录生成命令，只把临时目录加到当前终端的 PATH。
 - JSON Schema 的测试逐字比对文件。遇到换行差异，先用 `git ls-files --eol packages/schema/generated/profile-data.schema.json` 检查。若是 `i/lf w/crlf`，可在独立目录按上面的克隆方式重试，无需重写生成物或改系统设置。
-- 原生 Windows 上 `pnpm db:check` 和 `pnpm e2e` 的子命令、服务入口判断和退出方式依赖 Unix 行为。建议在已有的 Linux 环境运行这两项。只把终端换成 Git Bash 仍可能使用 Windows 版 Node。此次通过所用的临时适配和限制见[进度](docs/progress.md)。
+- 已用原生 Windows 运行 `pnpm db:check` 和 `pnpm e2e`。用专门的空测试库和独立 Redis。动态端口重叠时把 `E2E_PORT_BASE` 设成一段可用端口的起点，本次为 19400。按[说明](scripts/e2e/README.md)分别复验新库、升级和分库。
 
 **只看界面**，不需要 Docker 和密钥。数据在内存里，重启就清空。填个名字就能测试登录。活动起草可用固定示例，默认没有真实 AI 对话。开两个终端：
 
@@ -89,7 +72,7 @@ pnpm.cmd --filter @jiaoji/api dev:local
 
 ```powershell
 $env:API_ORIGIN = 'http://127.0.0.1:4000'
-pnpm.cmd --filter @jiaoji/web dev --hostname 127.0.0.1
+pnpm.cmd --filter @jiaoji/web dev
 ```
 
 **起数据库等基础设施**，需要 Docker：
@@ -108,37 +91,38 @@ pnpm db:migrate
 | 整套服务跑一遍，不含 AI | 无，登录是假的 | [端到端联调](scripts/e2e/README.md) |
 | 真实的 AI 访谈和找人 | DeepSeek 密钥 | [AI 联调](infra/librechat/README.md) |
 | 真实登录 | 在 Logto 控制台建应用 | [登录配置](infra/logto/README.md)，然后 `pnpm dev` |
-| 整套容器启动 | 登录和 AI 的配置都填好 | [基础环境](infra/README.md) |
+| 只查整套容器能否启动 | 隔离测试配置，先备份 `infra/.env`，结束后恢复。脚本会替换若干项 | [启动检查](scripts/smoke-compose.sh) · [基础环境](infra/README.md) |
 
 ## 架构
 
 ```mermaid
 flowchart TB
-  web["网页 apps/web"] --> gateway["网关 apps/gateway：唯一入口"]
-  gateway --> core["core apps/api：页面拼装，不连数据库"]
-  gateway --> events["办活动：event signup share roster activity file"]
-  gateway --> person["人和资料：identity onboarding profile material contact"]
-  gateway --> ai["AI：agent assistant match"]
-  ai --> librechat["LibreChat：只在后台跑对话"]
-  librechat --> deepseek["DeepSeek 模型"]
-  person --> parser["文档解析 apps/parser"]
-  events -. 领域事件 .-> worker["后台任务 apps/worker"]
-  person -. 领域事件 .-> worker
+  browser["浏览器"] --> app["统一入口 apps/app"]
+  app --> site["公开站 apps/site"]
+  app -. "仅开发时显式开启" .-> dev["预览 apps/devtools"]
+  app --> gw["apps/gateway"]
+  site --> gw
+  gw --> core["apps/api 组装主页、报表"]
+  gw --> account["identity · signup · roster · onboarding"]
+  gw --> event["event · activity · share · notify"]
+  gw --> portrait["material · profile · match · contact"]
+  gw --> help["agent · assistant"]
+  portrait --> parser["apps/parser 文档解析"]
+  help --> llm["LibreChat"]
+  event --> file["file 附件和照片"]
+  portrait --> file
+  worker["apps/worker"] -. "转发领域事件、处理材料" .-> queue["Redis 和各服务消费者"]
 ```
 
-- 有表的服务各管自己的表和数据库账号。页面拼装、分享和推荐当前没有自己的业务表。服务之间只走内部接口和领域事件。
-- 推荐永远拿不到联系方式。
-- AI 只能提草稿。发布、交换联系方式、发邀请码由人在界面上点。
+图按业务归组。每条路由、调用方和数据归属见[后端现状](docs/design/19-as-built.md)。15 个业务服务中 14 个有自己的表，`share` 无业务表。推荐读取获准证据，不拿联系渠道。AI 提建议，发布、交换联系方式和发邀请由人确认。
 
-服务之间谁调用谁、每个服务有哪些表，见[现在的后端](docs/design/19-as-built.md)。
-
-| 目录 | 内容 |
+| 目录 | 负责什么 |
 | --- | --- |
-| `apps/` | 五个应用：`web` 前端，`gateway` 入口，`api` 页面拼装，`worker` 后台任务，`parser` 文档解析（Python） |
-| `services/` | 14 个业务服务，彼此不引用代码 |
-| `packages/` | 公共代码：`schema` 数据契约，`db` 迁移，`policy` 权限，`service-kit` 和 `server` 服务公共件，`blocks` 主页积木，`ui` 组件，`motion` 动效 |
+| `apps/` | `app` 是登录应用和浏览器统一入口，包名沿用 `@jiaoji/web`。另有 `site`、`devtools`、`gateway`、`api`、`worker` 和独立的 Python 解析器 `parser` |
+| `services/` | 15 个独立业务服务。通过内部接口和领域事件协作，各自管理本服务的表、迁移和测试 |
+| `packages/` | `features` 各前端功能包，`api-client` 统一请求，`web-kit` 共用页面能力，`schema` 契约、`db` 迁移工具、`policy` 权限、`service-kit` 和 `server` 服务公共件、`blocks` 主页积木及 `ui`、`motion` |
 | `skills/` | AI 怎么聊：画像访谈、活动策划、找人 |
-| `benchmarks/`、`mocks/` | 6 个标杆画像和虚构数据，测试和演示用 |
+| `benchmarks/`、`mocks/` | 评测样例。演示只用虚构资料，避开真人样例 |
 | `infra/`、`scripts/`、`tools/` | 容器编排，联调脚本，评测工具 |
 | `docs/` | 产品和设计文档 |
 | `tasks/`、`research/`、`artifacts/` | 早期任务记录、研究实验和验收截图，作历史参考 |
