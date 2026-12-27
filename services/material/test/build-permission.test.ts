@@ -3,6 +3,8 @@ import type { Db } from "@jiaoji/db";
 import { createTestDb } from "@jiaoji/db/testing";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
+import { createApp } from "@jiaoji/server";
+import { createMaterialLibrary } from "../src";
 import { materialChunks, materials } from "../src/db";
 import { createMaterialApi } from "../src/public";
 import { createMaterialService } from "../src/service";
@@ -118,4 +120,20 @@ it("已知材料编号和链接也不能让访谈工具读到未授权原文和�
   expect(await api.tool({ user_id, name: "material.fetch_link", input })).toMatchObject({
     output: { ok: false, reason: "blocked" },
   });
+});
+
+it("手填画像没有解析器时也能核对本人的照片，不能上传或读取他人资料", async () => {
+  const userId = randomUUID();
+  const photo = await document(userId, "虚构地图", [], "photo");
+  await document(randomUUID(), "另一人的照片", [], "photo");
+  const personal = createMaterialLibrary(db, async () => ({ userId }));
+  const { app } = createApp([personal]);
+  const response = await app.request("/api/materials");
+  expect(response.status).toBe(200);
+  expect(await response.json()).toMatchObject({
+    items: [{ id: photo, kind: "photo", title: "虚构地图" }],
+  });
+  expect((await app.request("/api/materials/uploads", { method: "POST" })).status).toBe(404);
+  const visitor = createApp([createMaterialLibrary(db, async () => null)]);
+  expect((await visitor.app.request("/api/materials")).status).toBe(401);
 });

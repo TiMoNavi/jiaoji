@@ -2,7 +2,11 @@ import { randomUUID } from "node:crypto";
 import type { Db } from "@jiaoji/db";
 import { createFileServiceApp } from "@jiaoji/file/main";
 import type { FileStorage } from "@jiaoji/file/storage";
-import { createMaterialAgentTools, createMaterialModule } from "@jiaoji/material";
+import {
+  createMaterialAgentTools,
+  createMaterialLibrary,
+  createMaterialModule,
+} from "@jiaoji/material";
 import { createMaterialApi, type MaterialService } from "@jiaoji/material/public";
 import { FILE_INTERNAL } from "@jiaoji/schema";
 import type { ApiModule, Authenticate } from "@jiaoji/server";
@@ -79,13 +83,14 @@ export function createLocalMedia(
   });
   const profileApi = createProfileApi(db, { page: (id) => profile.service.published(id) });
   const materialTools = materials ? createMaterialAgentTools(api) : [];
-  const materialRoutes: ApiModule[] = [];
-  if (materials) {
-    const owner = async (request: Request) => {
-      const userId = await authenticate(request);
-      return userId ? { userId } : null;
-    };
-    materialRoutes.push(createMaterialModule(materials.service, owner, origin));
-  }
+  const owner = async (request: Request) => {
+    const userId = await authenticate(request);
+    return userId ? { userId } : null;
+  };
+  const materialRoutes = [
+    materials
+      ? createMaterialModule(materials.service, owner, origin)
+      : createMaterialLibrary(db, owner),
+  ];
   return { files, devStorage, profile, profileApi, materialTools, materialRoutes };
 }

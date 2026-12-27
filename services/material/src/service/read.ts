@@ -77,7 +77,7 @@ export async function readLink(runtime: MaterialRuntime, url: string) {
   return content;
 }
 
-export async function list(runtime: MaterialRuntime, owner: MaterialOwner, ai = false) {
+export async function list(runtime: Pick<MaterialRuntime, "db">, owner: MaterialOwner, ai = false) {
   const { db } = runtime;
 
   const rows = await db

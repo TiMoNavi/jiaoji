@@ -14,6 +14,7 @@ import { createMaterialStorage, MAX_FILE_BYTES, sha256, supportsMaterialFile } f
 import { createLinkReader } from "./links";
 import { createDeepseekPhotoDescriber, createParser, createPhotoDescriber } from "./parser";
 import { createMaterialService } from "./service";
+import { list } from "./service/read";
 import type { MaterialIdentity, MaterialOwner, MaterialService } from "./service";
 import { validated } from "./tools";
 
@@ -206,8 +207,13 @@ function registerReview(
   });
 }
 
+/** 本机手填画像也要读取本人照片。没有解析器时不挂上传、审核和撤回。 */
+export function createMaterialLibrary(db: Db, authenticate: MaterialAuthentication) {
+  return createMaterialModule({ list: list.bind(null, { db }) }, authenticate);
+}
+
 export function createMaterialModule(
-  service: MaterialService,
+  service: MaterialService | Pick<MaterialService, "list">,
   authenticate: MaterialAuthentication,
   origin = "",
 ): ApiModule {
@@ -220,6 +226,7 @@ export function createMaterialModule(
     api.get("/materials", async (c) =>
       c.json({ items: await service.list(await owner(c.req.raw)) }),
     );
+    if (!("createUpload" in service)) return;
     api.post("/materials/uploads", async (c) => {
       const account = await owner(c.req.raw);
       const input = validated(uploadInput, await readJson(c.req.raw));
