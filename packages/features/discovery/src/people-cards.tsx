@@ -64,14 +64,16 @@ function PersonBriefCard({
         >
           看详情 <ChevronRight aria-hidden />
         </button>
-        <button
-          type="button"
-          className="pp-btn pp-btn-primary"
-          aria-label={`我想认识${label}`}
-          onClick={() => actions.introduce(person)}
-        >
-          想认识 TA <ArrowRight aria-hidden />
-        </button>
+        {actions.introduce && (
+          <button
+            type="button"
+            className="pp-btn pp-btn-primary"
+            aria-label={`我想认识${label}`}
+            onClick={() => actions.introduce?.(person)}
+          >
+            想认识 TA <ArrowRight aria-hidden />
+          </button>
+        )}
       </div>
     </article>
   );

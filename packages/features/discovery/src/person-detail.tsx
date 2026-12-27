@@ -6,13 +6,16 @@ import { PaperDialog, ProfileOverlay } from "@jiaoji/web-kit/components/flow/pro
 import { ProfilePaper, usePublishedProfile } from "@jiaoji/web-kit/profile/profile-paper";
 import { Identity, aboutText, type Page, type PeopleActions } from "./person-summary";
 import { Explanation } from "./comparison";
+import "./people.css";
 
-type DialogProps = {
+export type DialogProps = {
+  eventId?: string;
+  returnLabel?: string;
   person: PersonBrief;
   focus?: string;
   /** 起草好的介绍（用户确认后才发出，发送由 24 实现） */
   introDraft?: { draft_id: string; note: string };
-  load: (id: string) => Promise<PersonDetail>;
+  load: (id: string, recommendationId?: string) => Promise<PersonDetail>;
   onClose: () => void;
   actions: Pick<PeopleActions, "introduce">;
 };
@@ -256,6 +259,8 @@ function DetailContent({ dialog }: { dialog: DialogState }) {
 function primaryAction(dialog: DialogState) {
   const { introDraft, actions, person } = dialog.props;
   const { sendState, introNote } = dialog.introduction;
+  const introduce = actions.introduce;
+  if (!introduce) return null;
   const sendIntroduction = sendAction(person, dialog.introduction);
   return introDraft ? (
     <button
@@ -273,11 +278,7 @@ function primaryAction(dialog: DialogState) {
             : "检查留言并继续"}
     </button>
   ) : (
-    <button
-      type="button"
-      className="pp-btn pp-btn-primary"
-      onClick={() => actions.introduce(person)}
-    >
+    <button type="button" className="pp-btn pp-btn-primary" onClick={() => introduce(person)}>
       想认识 TA <ArrowRight />
     </button>
   );
@@ -294,7 +295,7 @@ function DialogActions({ dialog }: { dialog: DialogState }) {
         </button>
       ) : (
         <button type="button" className="pp-btn" onClick={onClose}>
-          回到对话
+          {dialog.props.returnLabel ?? "回到对话"}
         </button>
       )}
       {dialog.detail && primaryAction(dialog)}
@@ -303,7 +304,8 @@ function DialogActions({ dialog }: { dialog: DialogState }) {
 }
 
 /** 详情优先展示发布的画像，逐条对照折叠在文末 */
-export function PersonDetailDialog(props: DialogProps) {
+export function PersonDetailDialog(input: DialogProps) {
+  const props = input.actions.introduce ? input : { ...input, introDraft: undefined };
   const { introDraft, person, onClose } = props;
   const dialog = usePersonDialog(props);
   const { expanded, setExpanded } = dialog;

@@ -1,7 +1,7 @@
 import type { PersonBrief } from "@jiaoji/schema";
 
 export interface PeopleActions {
-  introduce: (person: PersonBrief) => void;
+  introduce?: (person: PersonBrief) => void;
   /** 打开某个人的详情 */
   open: (person: PersonBrief) => void;
 }
