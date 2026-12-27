@@ -28,6 +28,37 @@ async function icebreaker(page, home, images) {
   await panel.waitFor({ state: "hidden" });
 }
 
+async function checkEntrances(main, width) {
+  const layout = await main.locator(".mh-tools").evaluate(async (nav) => {
+    await document.fonts.ready;
+    const box = nav.getBoundingClientRect();
+    const rows = new Map();
+    const crowded = [];
+    for (const button of nav.querySelectorAll(".mh-slot")) {
+      const { top, x, width } = button.getBoundingClientRect();
+      if (!rows.has(top)) rows.set(top, []);
+      rows.get(top).push(x + width / 2);
+      if (button.dataset.status !== "upcoming") continue;
+      const label = button.querySelector("span");
+      const height = Number.parseFloat(getComputedStyle(label).lineHeight);
+      if (label.offsetHeight > height + 1 || label.scrollWidth > label.clientWidth + 1)
+        crowded.push(button.dataset.kind);
+    }
+    return { rows: Array.from(rows.values()), center: box.x + box.width / 2, crowded };
+  });
+  assert.deepEqual(layout.crowded, [], "待开放时间折行或溢出");
+  if (layout.rows.flat().length === 5) {
+    assert.deepEqual(
+      layout.rows.map((row) => row.length),
+      width <= 500 ? [3, 2] : [5],
+    );
+    for (const row of layout.rows) {
+      const middle = (row[0] + row.at(-1)) / 2;
+      assert(Math.abs(middle - layout.center) < 1, "五个入口每行应居中");
+    }
+  }
+}
+
 async function homeReview(browser, viewport, test) {
   return withReview(browser, viewport, test, true, async (page) => {
     const { home, route, phase, member } = test.event;
@@ -43,6 +74,7 @@ async function homeReview(browser, viewport, test) {
       .evaluateAll((items) => items.map((item) => item.dataset.kind));
     const enabled = home.slots.filter((slot) => slot.status !== "closed").map((slot) => slot.kind);
     assert.deepEqual(visible, enabled, "未开启入口或顺序有误");
+    await checkEntrances(main, viewport.width);
     assert(
       test.requests.some((call) => call.path === "/api/invites/" + member.code && call.signed),
     );
