@@ -21,12 +21,22 @@ function* blocks(text: string): Generator<{ type: string; data: unknown }> {
 export function sendTurn(
   conversationId: string,
   message: string,
-  module: "people" | "event" | "profile",
+  module: "people" | "event" | "profile" | "activity",
+  signal?: AbortSignal,
+  eventId?: string,
 ) {
   return request(`/api/conversations/${conversationId}/turns`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ text: message, module }),
+    body: JSON.stringify({ text: message, module, event_id: eventId }),
+    ...(signal ? { signal } : {}),
+  });
+}
+
+export function replayConversation(id: string, signal: AbortSignal) {
+  return request(`/api/conversations/${encodeURIComponent(id)}/stream`, {
+    cache: "no-store",
+    signal,
   });
 }
 

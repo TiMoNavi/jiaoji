@@ -83,6 +83,7 @@ type ThreadProps = {
   placeholder: string;
   /** AI 正在回复 */
   busy?: boolean;
+  readOnly?: boolean;
   onSend: (text: string, files: Attachment[]) => void;
 };
 
@@ -190,6 +191,7 @@ export function Thread({
   placeholder,
   busy,
   onSend,
+  readOnly,
 }: ThreadProps) {
   const scroll = useChatScroll();
   return (
@@ -199,7 +201,7 @@ export function Thread({
         {top}
       </header>
       {messageList(items, scroll)}
-      {composerDock({ phrases, extra, placeholder, busy, onSend }, scroll)}
+      {!readOnly && composerDock({ phrases, extra, placeholder, busy, onSend }, scroll)}
     </section>
   );
 }

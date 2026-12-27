@@ -1,16 +1,19 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import type { EventPeople } from "@jiaoji/schema";
-import { useAgentThread } from "@/lib/agent";
-import { eventPhase, findableEvent, goLogin, useSession } from "@jiaoji/web-kit/lib/session";
+import { eventPhase, goLogin } from "@jiaoji/web-kit/lib/session";
 import { api } from "@jiaoji/api-client";
 import { avatarStyle, avatarText } from "@jiaoji/web-kit/event/avatar";
-import { AgentView, agentItems } from "./agent-view";
 import { hideContacts } from "@jiaoji/web-kit/components/flow/store";
-import { Say, Thread, type Item } from "./thread";
 import { Shell } from "@jiaoji/web-kit/components/flow/shell";
 import { ProfileStatusMark } from "@jiaoji/web-kit/event/profile-status";
+import { useAssistant } from "@/lib/assistant-thread";
+import { beginProfile } from "@/lib/assistant-return";
+import type { Purpose } from "@/lib/assistant-session";
+import { AgentView, agentItems } from "./agent-view";
+import { Say, Thread, type Item } from "./thread";
 
 const ASKS = [
   "我想找一个周末能一起熬夜做原型的后端",
@@ -19,98 +22,198 @@ const ASKS = [
   "想找人聊聊怎么路演",
 ];
 
-function useFindThread() {
-  const { session } = useSession();
-  const account = session.state === "signed-in" ? session.account : null;
-  const event = session.state === "signed-in" ? findableEvent(session.events) : null;
-  const over = event ? eventPhase(event) === "ended" : false;
-  const thread = useAgentThread("people", account?.id ?? null, {
-    onUnauthorized: () => goLogin("/find"),
-  });
-  const { conversationId, send } = thread;
-  const items = useMemo(
-    () =>
-      agentItems(thread.entries, undefined, {
-        conversationId,
-        say: (text) => void send(hideContacts(text)),
-      }),
-    [thread.entries, conversationId, send],
+type Assistant = ReturnType<typeof useAssistant>;
+type Ready = Extract<Assistant["page"], { state: "ready" }>;
+
+function switchEntry(purpose: Purpose) {
+  return purpose === "people" ? (
+    <a className="tp-ghost" href="/find?mode=activity">
+      活动问答
+    </a>
+  ) : (
+    <a className="tp-ghost" href="/find">
+      帮我找人
+    </a>
   );
-  const first = thread.entries.length === 0;
-  return { thread, event, over, items, first };
 }
 
-function greeting({ event, over }: ReturnType<typeof useFindThread>): Item {
-  return {
-    id: -1,
-    from: "ai",
-    node: (
-      <Say
-        text={
-          event
-            ? `想在「${event.title}」里认识什么样的人？${over ? "活动已经结束，不过大家的画像还在，照样可以找。" : ""}说说看，我帮你把条件理清楚。`
-            : "还没加入活动。拿到邀请码加入之后，我再帮你找人。"
-        }
-      />
-    ),
-  };
-}
-
-/**
- * 帮我找人：和 AI 聊想认识什么样的人，AI 通过 LibreChat 回话。
- * AI 通过推荐服务（match.*）读本场已发布、并同意被推荐的成员，按你此刻的需要推理“谁能帮上忙”；
- * 不会编造现场没有的人，也读不到联系方式。
- * 右边是这场活动真实的参加者名单（按主办方设置的可见范围）。
- */
-export function FindChat() {
-  const current = useFindThread();
-  const { thread, event, items, first } = current;
+function unavailable({ page, load, reset }: Assistant) {
   return (
-    <AgentView thread={thread}>
-      <Shell
-        current="find"
-        panelTitle={event ? "现场的人" : "现场"}
-        panel={<People code={event?.code ?? null} title={event?.title} />}
-      >
-        <Thread
-          title="帮我找人"
-          top={
-            !first && (
-              <button
-                type="button"
-                className="tp-ghost"
-                disabled={thread.busy}
-                onClick={thread.reset}
-              >
-                重新聊
-              </button>
-            )
-          }
-          items={[greeting(current), ...items]}
-          placeholder="比如：找个周末能一起熬夜的后端"
-          busy={thread.busy}
-          onSend={(text) => void thread.send(hideContacts(text))}
-          phrases={first && event ? ASKS : undefined}
-        />
-      </Shell>
+    <>
+      暂时无法确认这段对话的访问权限，已隐藏内容。
+      <button type="button" className="tp-ghost" onClick={() => void load()}>
+        重新核对
+      </button>
+      {page.state === "unavailable" && page.scope && (
+        <button type="button" className="tp-ghost" onClick={reset}>
+          重新聊
+        </button>
+      )}
+    </>
+  );
+}
+
+function prompt(assistant: Assistant) {
+  const { page } = assistant;
+  switch (page.state) {
+    case "locked":
+      return (
+        <>
+          请先完善并发布画像，再回来找人。{" "}
+          <a className="tp-ghost" href="/chat?from=find" onClick={() => beginProfile(page.scope)}>
+            去做画像
+          </a>
+        </>
+      );
+    case "missing":
+      return (
+        <>
+          这场活动暂时无法访问。{" "}
+          <a className="tp-ghost" href="/events">
+            查看活动
+          </a>
+        </>
+      );
+    case "anonymous":
+      return (
+        <button type="button" className="tp-ghost" onClick={() => goLogin()}>
+          登录后继续
+        </button>
+      );
+    case "unavailable":
+      return unavailable(assistant);
+    default:
+      return "正在核对本场权限…";
+  }
+}
+
+function greeting({ event, scope }: Ready): Item {
+  const text =
+    eventPhase(event) === "ended"
+      ? "这场活动已结束，只能回顾仍可查看的对话。"
+      : scope.purpose === "activity"
+        ? `关于「${event.title}」，你想了解哪些活动安排？`
+        : `想在「${event.title}」里认识什么样的人？说说看，我帮你把条件理清楚。`;
+  return { id: -1, from: "ai", node: <Say text={text} /> };
+}
+
+function conversation(page: Ready, { send, reset, loadPerson }: Assistant, title: string) {
+  const { scope, thread, question, event } = page;
+  const general = scope.purpose === "activity";
+  const over = eventPhase(event) === "ended";
+  const busy = !!question;
+  const submit = (text: string) => (over ? Promise.resolve() : send(hideContacts(text)));
+  const top = (
+    <>
+      {switchEntry(scope.purpose)}
+      {!over && thread.entries.length > 0 && (
+        <button type="button" className="tp-ghost" disabled={busy} onClick={reset}>
+          重新聊
+        </button>
+      )}
+    </>
+  );
+  const entries = agentItems(thread.entries, undefined, {
+    load: loadPerson,
+    say: submit,
+  });
+  if (question) entries.push({ id: -2, from: "me", node: <p>{question}</p> });
+  return (
+    <AgentView thread={{ busy, round: thread.round, send: submit }}>
+      <Thread
+        title={title}
+        top={top}
+        items={[greeting(page), ...entries]}
+        placeholder={general ? "比如：下一场分享在哪里？" : "比如：找个周末能一起熬夜的后端"}
+        busy={busy}
+        readOnly={over}
+        onSend={submit}
+        phrases={!general && !entries.length ? ASKS : undefined}
+      />
     </AgentView>
   );
 }
 
-/** 这场活动的参加者。看不看得到、看到谁，都由接口按主办方的设置和你的身份决定 */
-function People({ code, title }: { code: string | null; title?: string }) {
+function accessMessage(assistant: Assistant): Item {
+  return {
+    id: -1,
+    from: "ai",
+    node: (
+      <p className="tp-say tp-say-plain" role="status">
+        {prompt(assistant)}
+      </p>
+    ),
+  };
+}
+
+function AssistantChat({ purpose, expected }: { purpose: Purpose; expected?: string }) {
+  const assistant = useAssistant(purpose, expected);
+  const { page } = assistant;
+  const title = purpose === "people" ? "帮我找人" : "活动问答";
+  const panel =
+    page.state === "ready" && purpose === "people" && eventPhase(page.event) !== "ended" ? (
+      <People key={page.scope.eventId} code={page.event.code} title={page.event.title} />
+    ) : undefined;
+  return (
+    <Shell
+      key={page.state === "ready" ? page.scope.userId + page.scope.eventId : page.state}
+      current="find"
+      headerTitle={title}
+      panelTitle="现场的人"
+      panel={panel}
+    >
+      {page.state === "ready" ? (
+        conversation(page, assistant, title)
+      ) : (
+        <Thread
+          readOnly
+          title={title}
+          top={switchEntry(purpose)}
+          placeholder=""
+          onSend={() => {}}
+          items={[accessMessage(assistant)]}
+        />
+      )}
+    </Shell>
+  );
+}
+
+export function FindChat() {
+  const query = useSearchParams();
+  const events = query.getAll("event");
+  const expected = events.length > 1 ? "" : events.at(0);
+  const purpose =
+    expected === undefined && query.getAll("mode").length === 1 && query.get("mode") === "activity"
+      ? "activity"
+      : "people";
+  return <AssistantChat key={purpose + ":" + expected} purpose={purpose} expected={expected} />;
+}
+
+function useRoster(code: string | null) {
   const [data, setData] = useState<EventPeople | null | undefined>(undefined);
 
   useEffect(() => {
     if (!code) return setData(null);
-    api<EventPeople>(`/invites/${encodeURIComponent(code)}/people`).then(setData, () =>
-      setData(null),
+    const controller = new AbortController();
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(15_000)]);
+    api<EventPeople>(`/invites/${encodeURIComponent(code)}/people`, "GET", undefined, signal).then(
+      (next) => {
+        if (!controller.signal.aborted) setData(next);
+      },
+      () => {
+        if (!controller.signal.aborted) setData(null);
+      },
     );
+    return () => controller.abort();
   }, [code]);
+  return data;
+}
 
+/** 这场活动的参加者。看不看得到、看到谁，都由接口按主办方的设置和你的身份决定 */
+function People({ code, title }: { code: string | null; title?: string }) {
+  const data = useRoster(code);
   if (data === undefined) return <p className="tp-resources-empty">正在看现场有谁…</p>;
-  if (!code || !data)
-    return <p className="tp-resources-empty">加入一场活动后，这里会列出现场的人。</p>;
+  if (!code || !data) return <p className="tp-resources-empty">暂时无法读取名单，请刷新后重试。</p>;
   if (!data.visible)
     return (
       <p className="tp-resources-empty">
