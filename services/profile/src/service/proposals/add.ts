@@ -1,3 +1,4 @@
+import { proposalSource } from "./source";
 import { availableToBuilder } from "../interview-policy";
 import { checkTextEdit, requireProfileBlock } from "../editor-policy";
 import type { OperationOf, Proposal } from "./session";
@@ -61,11 +62,7 @@ async function addedRow(proposal: Proposal, op: OperationOf<"add">, data: Record
     eventId: op.scope === "global" ? null : eventId,
     audience,
     origin: op.origin,
-    src:
-      op.src ??
-      (proposer.turn !== undefined
-        ? { kind: "interview", turn: proposer.turn }
-        : { kind: "interview" }),
+    src: proposalSource(proposal, op),
     quote: op.quote?.slice(0, 200),
     by: proposer.actor,
     now,

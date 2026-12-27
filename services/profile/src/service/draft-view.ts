@@ -53,7 +53,7 @@ function showDraft(
     lens: lens.lens,
     event: event ? { id: event.id, title: event.title } : null,
     published_no: head?.publishedPubNo ?? null,
-    cards: ((session.cards as Card[]) ?? []).slice(-12),
+    cards: ((session.cards as Card[]) ?? []).slice(-12).map(({ review: _review, ...card }) => card),
   };
 }
 
