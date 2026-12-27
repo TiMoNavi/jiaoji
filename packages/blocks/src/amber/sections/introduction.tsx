@@ -1,7 +1,7 @@
 import { CoverMesh } from "../cover-mesh";
 import type { AmberData } from "../types";
 import { AmberIcon, Facts, Heading, Limited, SECTION_ICON, Section } from "./elements";
-import { ProfilePortrait } from "./profile-portrait";
+import { ProfilePortrait } from "./photo";
 /* ------------------------------------ 封面 ------------------------------------ */
 
 export function Cover({ data }: { data: AmberData }) {
@@ -99,7 +99,7 @@ function Biography({ about }: { about: AboutContent }) {
 }
 
 function portraitSize(about: AboutContent) {
-  // 文字少的时候头像跟着缩小，左右布局不变：按正文的字数分三档
+  // 文字少时跟着缩小头像。手机让较长的正文绕过头像，回到完整行宽。
   const weight = [
     ...(about.bioText ?? []),
     about.bioTitle ?? "",

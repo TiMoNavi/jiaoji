@@ -48,6 +48,7 @@
   text-overflow: clip;
   font-size: 18px;
   line-height: 1.38;
+  text-wrap: balance;
 }
 .profile-paper .amber .signature small {
   font-size: 13px;
@@ -119,16 +120,17 @@
 .profile-paper .amber .cover {
   min-height: 0;
   padding-block: 28px 20px;
+  overflow: clip;
 }
 .profile-paper .amber .hero-grid {
-  inset: -6px calc(0px - var(--paper-left));
+  inset: 0;
   background: radial-gradient(ellipse at 78% 32%, #e7dfffad, transparent 55%);
 }
 .profile-paper .amber .cover-mesh {
   overflow: visible;
-  width: min(66%, 254px);
+  width: min(56%, 246px);
   height: auto;
-  right: -8%;
+  right: 0;
   top: 0;
 }
 .profile-paper .amber .mesh-still,
@@ -141,6 +143,12 @@
 }
 [data-motion="paused"] .profile-paper .amber .mesh-still {
   display: block;
+}
+[data-motion="paused"] .profile-paper *,
+[data-motion="paused"] .profile-paper *::before,
+[data-motion="paused"] .profile-paper *::after {
+  animation: none !important;
+  transition: none !important;
 }
 @media (prefers-reduced-motion: reduce) {
   .profile-paper .amber .mesh-live {
@@ -182,7 +190,7 @@
 .profile-paper .amber #opening .section-heading h2 {
   font-size: clamp(21px, 5.75cqw, 32px);
   line-height: 1.4;
-  text-wrap: pretty;
+  text-wrap: balance;
 }
 .profile-paper .amber .opening-copy {
   margin: 16px 0 0;
@@ -201,6 +209,9 @@
 }
 .profile-paper .amber #opening:has(.opening-portrait) > div:last-child {
   display: contents;
+}
+.profile-paper .amber #opening:has(.opening-portrait) .section-heading {
+  align-self: end;
 }
 .profile-paper .amber .opening-portrait {
   grid-area: 1 / 2 / span 2;
@@ -238,26 +249,37 @@
   font-size: 13px;
   line-height: 1.5;
 }
+.profile-paper .amber .shortcut-grid:has(a:nth-child(4)) {
+  gap: 4px;
+}
+.profile-paper .amber .shortcut-grid:has(a:nth-child(4)) a {
+  padding-inline: 0;
+}
+@container paper (max-width: 373px) {
+  .profile-paper .amber .shortcut-grid:has(a:nth-child(4)) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
 @container paper (min-width: 600px) {
   .profile-paper .amber .cover {
     min-height: 224px;
     padding-block: 40px;
   }
   .profile-paper .amber .cover-copy {
-    max-width: 64%;
+    max-width: 68%;
   }
   .profile-paper .amber .greeting {
     max-width: 100%;
     font-size: 58px;
   }
   .profile-paper .amber .cover-intro {
-    font-size: 21px;
+    font-size: 20px;
     margin-top: 16px;
+    text-wrap: balance;
   }
   .profile-paper .amber .cover-mesh {
-    width: 54%;
+    width: 40%;
     top: 50%;
-    right: -10%;
     transform: translateY(-50%);
   }
   .profile-paper .amber .shortcut-grid {

@@ -1,5 +1,6 @@
 import type { AmberData, AmberExperienceEntry, AmberLine, AmberPreviewItem } from "../types";
-import { AmberIcon, Facts, Limited, Photo, Section } from "./elements";
+import { AmberIcon, Facts, Limited, Section } from "./elements";
+import { Photo } from "./photo";
 /* ------------------------------ 常用链接 / 合作案例 ------------------------------ */
 
 export function Previews({ id, data }: { id: "social" | "cases"; data: AmberData }) {
@@ -14,7 +15,9 @@ export function Previews({ id, data }: { id: "social" | "cases"; data: AmberData
           const note = detail ? (
             <Limited key="n" as="p" className="preview-note" text={detail} />
           ) : null;
-          const image = <Photo key="i" media={item.image} className="preview-image" />;
+          const image = (
+            <Photo key="i" media={item.image} className="preview-image" linked={!!item.href} />
+          );
           const content = id === "social" ? [title, image, note] : [image, title, note];
           return (
             <li key={`${item.title}-${i}`} className="preview-item">

@@ -1,6 +1,5 @@
-import type { CSSProperties, ReactNode } from "react";
+import type { ReactNode } from "react";
 import { AMBER_ICONS } from "../icons";
-import type { AmberImage } from "../types";
 /** 栏目标题前的图标（template.js 的 sectionIcons） */
 export const SECTION_ICON: Record<string, string> = {
   opening: "globe",
@@ -35,23 +34,6 @@ export function AmberIcon({ name }: { name?: string }) {
       aria-hidden="true"
       focusable="false"
       dangerouslySetInnerHTML={{ __html: icon.inner }}
-    />
-  );
-}
-
-export function Photo({ media, className }: { media?: AmberImage | null; className?: string }) {
-  if (!media?.src) return null;
-  const style: CSSProperties = {};
-  if (media.position) style.objectPosition = media.position;
-  if (media.fit === "cover" || media.fit === "contain") style.objectFit = media.fit;
-  return (
-    <img
-      className={className}
-      src={media.src}
-      alt={media.alt ?? ""}
-      loading="lazy"
-      decoding="async"
-      style={Object.keys(style).length ? style : undefined}
     />
   );
 }
@@ -116,7 +98,7 @@ export function Section({
   );
 }
 
-/** 有字数限制的文字：超出两行省略，完整文字放在 title 里（template.js 的 limitedText） */
+/** 保留模板的摘要类名和 title。完整说明书里取消行数限制。 */
 export function Limited({
   as: Tag,
   className,

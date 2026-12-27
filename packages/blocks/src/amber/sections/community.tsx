@@ -1,7 +1,7 @@
 import { QrList } from "../qr";
 import type { AmberData, AmberContact, AmberInterest } from "../types";
-import { AmberIcon, Heading, Limited, Photo, Section } from "./elements";
-import { ProfilePortrait } from "./profile-portrait";
+import { AmberIcon, Heading, Limited, Section } from "./elements";
+import { Photo } from "./photo";
 /* ------------------------------ 合作方式 / 兴趣（图标 + 一句话的列表） ------------------------------ */
 
 export function InterestList({ items }: { items: AmberInterest[] }) {
@@ -85,7 +85,7 @@ function ContactBody({
           {contact.description ? <p>{contact.description}</p> : null}
         </div>
         <div className="contact-portrait">
-          <ProfilePortrait contact media={contact.avatar} fallback={avatarUrls?.contact} />
+          <Photo portrait="contact" media={contact.avatar} fallback={avatarUrls?.contact} />
         </div>
       </div>
       {hasCodes ? <QrList codes={contact.qrCodes} /> : null}

@@ -104,6 +104,12 @@
 }
 .profile-paper .amber .bio-title {
   line-height: 1.5;
+  text-wrap: balance;
+}
+.profile-paper .amber .current-work .role {
+  font-family: inherit;
+  font-style: normal;
+  color: var(--accent-ink);
 }
 .profile-paper .amber .tags {
   gap: 6px;
@@ -160,11 +166,48 @@
 .profile-paper .amber .product-image {
   object-fit: contain;
 }
+.profile-paper .amber .paper-photo-error {
+  display: grid;
+  place-content: center;
+  width: 100%;
+  min-height: 72px;
+  padding: 8px;
+  text-align: center;
+  color: var(--accent-ink);
+  background: #f4f1fb;
+  font-size: 16px;
+  line-height: 1.5;
+  outline-offset: -3px;
+}
+@container paper (min-width: 600px) {
+  .profile-paper .amber .products-grid:has(.product-media) {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 22px;
+  }
+  .profile-paper .amber .products-grid .product-item:has(.product-media) {
+    grid-template-columns: minmax(0, 1fr) 38%;
+    grid-template-rows: auto 1fr;
+    column-gap: 24px;
+  }
+  .profile-paper .amber .products-grid .product-media {
+    grid-area: 1 / 2 / 3;
+    align-self: center;
+  }
+  .profile-paper .amber .products-grid .product-copy {
+    grid-area: 2 / 1;
+  }
+}
 .profile-paper .amber #contact .contact-intro .contact-topics {
   font-size: 16px;
 }
 .profile-paper .amber .contact-portrait img {
   object-fit: contain;
+}
+.profile-paper .amber .contact-portrait .default-avatar > svg {
+  /* 挥手插画是 800×781，缩进一点避免底图从留边露出。 */
+  inset: 2%;
+  width: 96%;
+  height: 96%;
 }
 .profile-paper .amber :is(.cloud-block, #strengths.cloud-block) {
   padding-block: 22px;

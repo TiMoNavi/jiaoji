@@ -93,8 +93,8 @@ body:has(.paper-drawer[open], .intro-sheet[open]) {
 }
 .paper-bar a,
 .paper-bar button,
-.paper-toolbar a,
-.paper-toolbar button {
+.paper-toolbar > a,
+.paper-toolbar > button {
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -147,44 +147,54 @@ body:has(.paper-drawer[open], .intro-sheet[open]) {
   color: #403948;
   overflow-wrap: anywhere;
 }
-.paper-toolbar :is(button, a) {
+.paper-toolbar > :is(button, a) {
   min-height: 40px;
 }
 .paper-public .paper-brand {
+  /* 沿用公开站 components/brand.tsx 的白色双弧和青柠圆点。 */
   margin-right: auto;
   font-size: 20px;
   font-weight: 750;
   letter-spacing: -0.06em;
-  color: #3b277b;
+  color: #19152a;
 }
 .paper-public .paper-brand::before {
   content: "";
-  width: 16px;
-  height: 16px;
-  margin-right: 8px;
-  border-radius: 50%;
-  background: #673cec;
-  box-shadow: 7px 0 #b6ec49;
+  width: 28px;
+  height: 28px;
+  margin-right: 4px;
+  border-radius: 8px;
+  background:
+    radial-gradient(circle at 50% 59%, #d9f85f 1.5px, transparent 1.9px),
+    linear-gradient(transparent 61%, #5b3df5 61%),
+    radial-gradient(
+      circle at 50% 59%,
+      #5b3df5 2px,
+      white 2.5px 4px,
+      #5b3df5 4.5px 5.5px,
+      white 6px 7.5px,
+      #5b3df5 8px
+    );
 }
 .paper-public .paper-brand + strong {
   display: none;
 }
-.paper-public .paper-toolbar a:last-child {
+.paper-public .paper-toolbar > a:last-child {
   padding: 0 16px;
   border-radius: 99px;
   color: white;
   background: #5b3df5;
 }
-.paper-public .paper-toolbar a:last-child:hover {
+.paper-public .paper-toolbar > a:last-child:hover {
   background: #4829d6;
   text-decoration: none;
 }
-.paper-toolbar a {
+.paper-toolbar > a {
   color: #6141d8;
   font-weight: 600;
 }
-.paper-toolbar button:hover,
-.paper-toolbar a:hover,
+.paper-toolbar > button:hover,
+.paper-toolbar > a:hover,
 .paper-bar a:hover {
   text-decoration: underline;
 }
@@ -207,10 +217,10 @@ body:has(.paper-drawer[open], .intro-sheet[open]) {
     padding-block: 8px;
     min-height: 56px;
   }
-  .paper-home .paper-toolbar strong {
+  .paper-home .paper-toolbar > strong {
     width: 100%;
   }
-  .paper-home .paper-toolbar a {
+  .paper-home .paper-toolbar > a {
     margin-left: auto;
   }
 }

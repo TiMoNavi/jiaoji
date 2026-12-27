@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { AmberRuntime } from "./runtime";
-import { ProfilePortrait } from "./sections/profile-portrait";
+import { ProfilePortrait } from "./sections/photo";
 import {
   About,
   Clouds,
@@ -23,7 +23,7 @@ import { DEFAULT_ORDER, type AmberData, type AmberModule } from "./types";
 
 export interface AmberPageProps {
   data: AmberData;
-  /** page：整页（顶栏、左侧目录固定在窗口里，给公开主页用）；embedded：放进别的页面里的一块（没有固定元素） */
+  /** page：原版整页预览。embedded：交给 ProfilePaper 按容器宽度排版。 */
   mode?: "page" | "embedded";
   /** 整页模式下带不带顶栏和目录栏。积木总览里只想看单个模块时关掉 */
   chrome?: boolean;
