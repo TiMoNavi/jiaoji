@@ -12,7 +12,7 @@ import { ScheduleCard } from "./schedule";
 import { HomeNews } from "./news";
 import { Subpage } from "./panels";
 import { useNavigation } from "./navigation";
-import type { HomeActions, MemberPageProps } from "./types";
+import type { HomeActions, HomeProps, MemberPageProps } from "./types";
 import "./home.css";
 import "./poster.css";
 import "./guide.css";
@@ -46,7 +46,7 @@ function Waiting({ error, login, refresh, code }: ReturnType<typeof useHome> & {
   );
 }
 
-function Questions({ home, open }: HomeActions) {
+function Questions({ home, open }: HomeProps) {
   return home.assistants?.activity && !home.ended ? (
     <button type="button" onClick={() => open("ask")}>
       活动问答
@@ -54,7 +54,7 @@ function Questions({ home, open }: HomeActions) {
   ) : null;
 }
 
-function More({ home, event, open, refresh }: MemberPageProps & HomeActions) {
+function More({ home, event, open }: MemberPageProps & HomeActions) {
   const organizer = event.viewer?.role === "organizer";
   const canManage = organizer || event.viewer?.duties.includes("admin");
   return (
@@ -67,7 +67,7 @@ function More({ home, event, open, refresh }: MemberPageProps & HomeActions) {
           我的报名
         </button>
       )}
-      <Questions home={home} open={open} refresh={refresh} />
+      <Questions home={home} open={open} />
       {home.plaza.album && (
         <button type="button" onClick={() => open("album")}>
           相册
