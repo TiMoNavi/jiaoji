@@ -23,6 +23,10 @@ const examples: Array<[ServiceName, ServiceName, string, string]> = [
   ["roster", "event", "copyRegistrationForm", "cleanup"],
   ["signup", "notify", "managers", "report"],
   ["signup", "match", "roster", "managers"],
+  ["profile", "agent", "interviewSelection", "publishedAt"],
+  ["profile", "agent", "interviewSelection", "matchEvidence"],
+  ["profile", "api", "publishedSummary", "interviewSelection"],
+  ["profile", "match", "matchEvidence", "interviewSelection"],
   ["profile", "match", "matchEvidence", "unpublish"],
   ["profile", "assistant", "publishedUserIds", "matchPage"],
   ["profile", "api", "home", "matchEvidence"],
@@ -50,6 +54,7 @@ it("清理名单须识别为指定服务，旧单进程令牌不能用来触发�
 it("通用旧凭据没有网关的发布姓名读取授权，仍可查普通发布状态", () => {
   const check = internalGuard("profile", "api", { token: "local" });
   expect(typeof check === "function" && !check("Bearer local", "publishedSummary")).toBe(true);
+  expect(typeof check === "function" && !check("Bearer local", "interviewSelection")).toBe(true);
   expect(typeof check === "function" && check("Bearer local", "publishedAt")).toBe(true);
 });
 

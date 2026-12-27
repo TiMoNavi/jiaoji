@@ -70,7 +70,11 @@ const methodRights: MethodRights = {
   },
   activity: { profile: ["publishedUserIds"] },
   assistant: { profile: ["publishedUserIds"], activity: ["enabledKinds"] },
-  agent: { match: ["sessionVisible"], event: ["retentionDue", "gates"] },
+  agent: {
+    match: ["sessionVisible"],
+    event: ["retentionDue", "gates"],
+    profile: ["interviewSelection"],
+  },
   contact: { event: ["gates"], match: ["recommendationSource"] },
   match: {
     event: ["gates", "context", "retentionDue"],
@@ -93,6 +97,7 @@ const restrictedCallers: Partial<Record<ServiceName, Record<string, Allowed>>> =
   signup: { managers: "notify" },
   roster: { cleanup: "match", reconciliation: "api" },
   profile: {
+    interviewSelection: "agent",
     matchEvidence: "match",
     matchPage: "match",
     unpublish: "api",
@@ -110,11 +115,11 @@ function permitted(self: ServiceName, name: ServiceName, method?: string) {
   return typeof required === "string" ? required === name : required.includes(name);
 }
 
-const requiresNamedCaller: Partial<Record<ServiceName, string>> = {
-  roster: "cleanup",
-  profile: "publishedSummary",
-  agent: "unbindEvent",
-  event: "retentionDue",
+const requiresNamedCaller: Partial<Record<ServiceName, readonly string[]>> = {
+  roster: ["cleanup"],
+  profile: ["publishedSummary", "interviewSelection"],
+  agent: ["unbindEvent"],
+  event: ["retentionDue"],
 };
 
 /** 这个服务的业务接口或工具接口接受谁 */
@@ -127,7 +132,8 @@ export function internalGuard(
     if (kind !== "api") return token;
     const restricted = requiresNamedCaller[self];
     if (!restricted) return token;
-    return (header, method) => method !== restricted && equal(header, "Bearer " + token);
+    return (header, method) =>
+      (!method || !restricted.includes(method)) && equal(header, "Bearer " + token);
   }
   const allowed: string[] = allowedCallers(self, kind);
   return (authorization, method) => {

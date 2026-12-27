@@ -78,3 +78,11 @@ describe("迁移按归属分开", () => {
     expect(journal.entries.at(-1)!.tag).toBe("0013_service_schemas");
   });
 });
+
+it("材料复审沿用正式应用的请求来源，访谈经内部地址核对本人勾选的材料", () => {
+  const section = (name: string) =>
+    compose.split(new RegExp(`^  ${name}:\\s*$`, "m"))[1]?.split(/^ {2}[a-z-]+:/m)[0];
+  expect(section("material")).toMatch(/^ {6}AUTH_PUBLIC_ORIGIN:\s*$/m);
+  expect(section("agent")).toContain("<<: *urls");
+  expect(compose).toMatch(/^ {2}PROFILE_SERVICE_URL: http:\/\/profile:\d+$/m);
+});
