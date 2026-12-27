@@ -1,4 +1,5 @@
 import { agentRuns, conversations, messages, runtimeAgents, toolCalls } from "./db";
+import { initialState, peopleRecords } from "./people-history";
 import type { Db } from "@jiaoji/db";
 import { and, desc, eq, isNull } from "drizzle-orm";
 import type { AgentMessage } from "./librechat";
@@ -30,6 +31,15 @@ export function createRuntimeAgents(db: Db): RuntimeAgents {
 export type ConversationModule = "profile" | "event" | "people" | "activity";
 type AssistantLink = { eventId: string; revision: string };
 
+function hasRevision(state: unknown, revision: string) {
+  return (
+    !!state &&
+    typeof state === "object" &&
+    "assistantRevision" in state &&
+    state.assistantRevision === revision
+  );
+}
+
 function assistantConversations(db: Db) {
   return {
     async create(
@@ -44,13 +54,15 @@ function assistantConversations(db: Db) {
           id,
           userId,
           module,
-          ...(link ? { eventId: link.eventId, state: { assistantRevision: link.revision } } : {}),
+          ...(link
+            ? { eventId: link.eventId, state: initialState(link.revision, module === "people") }
+            : {}),
         })
         .onConflictDoNothing();
     },
     async matches(id: string, userId: string, module: ConversationModule, link: AssistantLink) {
       const [match] = await db
-        .select({ id: conversations.id })
+        .select({ state: conversations.state })
         .from(conversations)
         .where(
           and(
@@ -58,11 +70,10 @@ function assistantConversations(db: Db) {
             eq(conversations.userId, userId),
             eq(conversations.module, module),
             eq(conversations.eventId, link.eventId),
-            eq(conversations.state, { assistantRevision: link.revision }),
             isNull(conversations.deletedAt),
           ),
         );
-      return Boolean(match);
+      return hasRevision(match?.state, link.revision);
     },
   };
 }
@@ -172,6 +183,7 @@ function turnResults(db: Db) {
 export function createAgentStore(db: Db) {
   return {
     ...assistantConversations(db),
+    ...peopleRecords(db),
     ...conversationRows(db),
     ...turnHistory(db),
     ...turnResults(db),

@@ -116,12 +116,15 @@ describe("能力目录", () => {
 
 it("配置 · 没改过用默认值，所有能力都开着；主办方保存后换成自己的配置", async () => {
   const { api, save, list } = service();
+  const enabled = () => api.matchEnabled({ user_id: member, event_id: eventId });
+  expect((await enabled()).enabled).toBe(true);
   const before = (await api.resolve({ user_id: member, preset: "people" })).assistant;
   expect(before).toMatchObject({ ref: "preset:people", customized: false, enabled: true });
   expect(before.tools).toEqual(expect.arrayContaining(["match.find", "ui.ask_choice"]));
 
   const saved = await save(organizer, eventId, "people", settings);
   expect(saved).toMatchObject({ version: 1, name: "本场向导" });
+  expect((await enabled()).enabled).toBe(false);
   const after = (await api.resolve({ user_id: member, preset: "people" })).assistant;
   expect(after).toMatchObject({ customized: true, event_id: eventId });
   expect(after.tools).toEqual(["match.event_info", "ui.ask_choice"]);
@@ -213,6 +216,13 @@ it("调用时的检查 · 服务账号读不到别的服务的表", async () => 
   await expect(own.pg.query("select * from event.events")).rejects.toThrow(/permission denied/);
 });
 
+const shownPeople = people.map((person) => person.id);
+const reviewStore = {
+  audit: async () => {},
+  peopleHistory: async () => ({ expected_ids: shownPeople, require_history: true }),
+  rememberPeople: async () => {},
+};
+
 const run = async (tool: string, assistant?: { ref: string; event_id: string }) => {
   const kept = new Map<string, string>();
   const redis = {
@@ -229,10 +239,11 @@ const run = async (tool: string, assistant?: { ref: string; event_id: string }) 
   });
   const gateway = createGateway(
     redis,
-    { audit: async () => {} } as never,
+    reviewStore as never,
     "secret",
     [...tools, fakeTool("profile.get_context")],
     service().api,
+    { sessionVisible: async () => ({ visible: true }) },
   );
   const response = await gateway.request(`http://x/${tool.split(".")[0]}`, {
     method: "POST",
