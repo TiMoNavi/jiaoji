@@ -28,6 +28,42 @@ const active = [host, member];
 const expired = { status: "expired", message: "这条通知的内容已失效，请回活动查看最新信息。" };
 const forbidden = { status: "forbidden", message: "你目前无权查看这项内容，请联系主办方。" };
 
+// 回放中的三次介绍同场、同收件人且在同一时间窗。旧链接只覆盖当时已投递的请求。
+function prior(rows, target) {
+  return rows.filter(
+    (row) => row.target.kind === "introduction" && row.target.version <= target.version,
+  );
+}
+
+function introTarget(rows, target) {
+  const history = prior(rows, target);
+  if (history.every((row) => row.hidden)) return null;
+  if (history.length === 1) return target;
+  return { ...target, target_id: target.event_id, version: 1 };
+}
+
+function visible(rows) {
+  const pending = rows.filter((row) => row.item.kind === "introduction" && !row.hidden);
+  const latest = pending[0];
+  return rows.flatMap((row) => {
+    if (row.target.kind !== "introduction") return [row];
+    if (row !== latest) return [];
+    if (pending.length === 1) return [row];
+    const item = { ...row.item, title: "有 2 人想认识你" };
+    if (pending.some((entry) => entry.item.read_at === null)) item.read_at = null;
+    return [{ ...row, item }];
+  });
+}
+
+function maskPeer(rows) {
+  for (const { owner, item } of rows) {
+    if (owner === peer && item.kind !== "approval") {
+      item.title = "活动权限已变更，请联系主办方。";
+      item.kind = null;
+    }
+  }
+}
+
 function messages(event, opens) {
   const rows = [];
   const gone = new Set();
@@ -52,30 +88,35 @@ function messages(event, opens) {
       rows.some((row) => row.target.kind === "phase" && row.target.version > target.version)
     )
       return reply(200, expired);
-    if (gone.has(target.target_id + "/" + target.kind)) return reply(200, expired);
+    if (target.kind === "introduction") {
+      target = introTarget(rows, target);
+      if (!target) return reply(200, expired);
+    } else if (gone.has(target.target_id + "/" + target.kind)) return reply(200, expired);
     opens.set(item.kind, (opens.get(item.kind) ?? 0) + 1);
     return reply(200, { status: "available", target });
   }
-  function remove() {
-    for (const { owner, item } of rows) {
-      if (owner === peer && item.kind !== "approval") {
-        item.title = "活动权限已变更，请联系主办方。";
-        item.kind = null;
-      }
-    }
+  function expire(id, kind) {
+    if (kind === "introduction") rows.find((row) => row.target.target_id === id).hidden = true;
+    else gone.add(id + "/" + kind);
   }
-  return { rows, deliver, open, remove, expire: (id, kind) => gone.add(id + "/" + kind) };
+  return { rows, deliver, open, remove: () => maskPeer(rows), expire };
 }
 
 function list(rows, query) {
   const cursor = query.get("cursor");
   const start = cursor ? rows.findIndex((row) => row.item.id === cursor) + 1 : 0;
   if (cursor && !start) return reply(404);
-  const end = start + Number(query.get("limit") ?? 20);
+  const groupCursor = rows[start - 1]?.target.kind === "introduction";
+  const older = new Set(rows.slice(start).map((row) => row.item.id));
+  const all = visible(rows);
+  const page = all.filter(
+    ({ item }) => older.has(item.id) && !(groupCursor && item.kind === "introduction"),
+  );
+  const limit = Number(query.get("limit") ?? 20);
   return reply(200, {
-    items: rows.slice(start, end).map((row) => ({ ...row.item })),
-    unread_count: rows.filter((row) => !row.item.read_at).length,
-    next_cursor: end < rows.length ? rows[end - 1].item.id : null,
+    items: page.slice(0, limit).map((row) => ({ ...row.item })),
+    unread_count: all.filter((row) => !row.item.read_at).length,
+    next_cursor: limit < page.length ? page[limit - 1].item.id : null,
   });
 }
 
@@ -83,8 +124,9 @@ function mailbox({ rows, open }, owner, url, method) {
   const own = rows.filter((row) => row.owner === owner);
   const [, , , , , id, action] = url.pathname.split("/");
   if (!id && method === "GET") return list(own, url.searchParams);
+  const now = new Date().toISOString();
   const mark = (row) => {
-    row.item.read_at ??= new Date().toISOString();
+    row.item.read_at ??= now;
   };
   if (id === "read-all" && method === "POST") {
     own.forEach(mark);
@@ -94,7 +136,8 @@ function mailbox({ rows, open }, owner, url, method) {
   if (!row) return reply(404);
   if (action === "open" && method === "GET") return open(row);
   if (action === "read" && method === "POST") {
-    mark(row);
+    if (row.target.kind === "introduction") prior(own, row.target).forEach(mark);
+    else mark(row);
     return reply(204);
   }
   return reply(405);
@@ -177,22 +220,53 @@ function activities({ add, deliver, root, expire }) {
   add(member, "POST", actions, 200, {}, null, "accept");
 }
 
-function introduction({ id, add, deliver, expire }, choice) {
-  const url = "/api/contacts/requests",
-    grant = randomUUID();
-  add(member, "POST", url, 201, { id: grant }, (input) => {
+const requests = "/api/contacts/requests";
+
+function introduction({ id, add, deliver }, sender) {
+  const grant = randomUUID();
+  let key;
+  add(sender, "POST", requests, 201, { id: grant }, (input) => {
     if (input.event_id !== id || input.target_id !== peer || !input.request_id)
       throw Error("介绍上下文缺失");
+    if ((sender === host) !== (input.message === "")) throw Error("无留言介绍不符");
+    key = input.request_id;
     deliver("introduction", [peer], grant);
   });
-  add(member, "POST", url, 200, { id: grant, already_sent: true });
-  add(peer, "PATCH", url + "/" + grant, 200, {}, (input) => {
+  add(sender, "POST", requests, 200, { id: grant, already_sent: true }, (input) => {
+    if (input.request_id !== key) throw Error("重试未复用请求号");
+  });
+  return grant;
+}
+
+function decide({ add, deliver, expire }, grant, choice) {
+  const url = requests + "/" + grant;
+  add(peer, "PATCH", url, 200, {}, (input) => {
     if (input.decision !== choice) throw Error("介绍回应不符");
     expire(grant, "introduction");
     if (choice === "accepted") deliver("introduction_result", [member], grant);
   });
-  add(peer, "PATCH", url + "/" + grant, 409);
-  return grant;
+  add(peer, "PATCH", url, 409);
+}
+
+function introductions(room) {
+  const first = introduction(room, member);
+  const second = introduction(room, host);
+  const revoked = { id: second, status: "revoked" };
+  room.add(
+    host,
+    "PATCH",
+    requests + "/" + second,
+    200,
+    revoked,
+    () => room.expire(second, "introduction"),
+    "withdraw",
+  );
+  decide(room, first, "ignored");
+  const third = introduction(room, member);
+  const pending = { id: third, status: "pending" };
+  room.add(peer, "PATCH", requests + "/" + third, 200, pending, null, "defer");
+  decide(room, third, "accepted");
+  return third;
 }
 
 function moderation({ root, add, deliver }, project) {
@@ -252,8 +326,7 @@ export function rehearsal() {
   booking(room);
   shift(room, 1, full);
   activities(room);
-  introduction(room, "ignored");
-  const grant = introduction(room, "accepted");
+  const grant = introductions(room);
   moderation(room, false);
   moderation(room, true);
   finish(room, other, grant);
@@ -264,6 +337,11 @@ export function rehearsal() {
       queue.shift();
       expected.effect?.(body);
       return reply(expected.status, expected.data);
+    }
+    if (url === room.root + "/home" && method === "GET") {
+      const own = room.rows.filter((row) => row.owner === user);
+      const { items, unread_count } = list(own, new URLSearchParams({ limit: "2" })).data;
+      return reply(200, { event_id: room.id, notifications: { items, unread_count } });
     }
     const venue = [room, other].find((entry) => url.startsWith(entry.root + "/notifications"));
     if (!venue) return reply(400);

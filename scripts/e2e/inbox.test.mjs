@@ -131,7 +131,7 @@ test("失效与无权限必须区分，也不得靠说明文字泄露详情", as
   await assert.rejects(inbox.blocked(user, note.id, "expired"));
 });
 
-test("三人两场通过公开请求回放九类通知，涵盖两次举报、重发、撤下与权限失效", async () => {
+test("三人两场回放九类通知，涵盖介绍合并和撤回、两次举报、重发、撤下与权限失效", async () => {
   const { host, member, peer, opens } = rehearsal();
   await runInbox(host, member, async () => peer, { clock });
   assert.deepEqual(Object.fromEntries(opens), {
@@ -141,10 +141,138 @@ test("三人两场通过公开请求回放九类通知，涵盖两次举报、�
     schedule: 1,
     team_request: 1,
     team_result: 1,
-    introduction: 2,
+    introduction: 5,
     introduction_result: 1,
     report_result: 2,
   });
+});
+
+// 逐步改坏一份公开响应，确认联调断言能区分通知列表、首页摘要和旧链接上的错误。
+function altered(change) {
+  const { host, member, peer } = rehearsal();
+  for (const user of [host, peer]) {
+    const request = user.request;
+    user.request = async (path, options) => {
+      const result = await request(path, options);
+      if (result.status >= 400) return result;
+      const data = structuredClone(result.data);
+      const intro = data?.items?.find((item) => item.kind === "introduction");
+      change({ data, intro, path, options });
+      return { ...result, data };
+    };
+  }
+  return runInbox(host, member, async () => peer, { clock });
+}
+
+test("合并前后不能并列展示，合并项不夹带个人编号、姓名或留言", async () => {
+  let original;
+  await assert.rejects(
+    altered(({ data, intro }) => {
+      if (!intro) return;
+      if (!original) original = intro;
+      if (intro.id === original.id) return;
+      data.items.push(original);
+      data.unread_count++;
+    }),
+    /未合成一条/,
+  );
+  await assert.rejects(
+    altered(({ data }) => {
+      const target = data?.target;
+      if (target?.kind === "introduction" && target.target_id === target.event_id)
+        target.target_id = randomUUID();
+    }),
+    /目标、类型或场次/,
+  );
+  await assert.rejects(
+    altered(({ intro }) => {
+      if (intro?.title === "有 2 人想认识你") intro.title = privateText;
+    }),
+    (error) => error.message.includes("固定提示") && !error.message.includes(privateText),
+  );
+});
+
+test("合并项只计一条未读，首页摘要不能残留另一个编号或误算人数", async () => {
+  await assert.rejects(
+    altered(({ data, intro }) => {
+      if (intro?.title === "有 2 人想认识你") data.unread_count++;
+    }),
+    /未读/,
+  );
+  for (const change of [
+    (preview) => preview.unread_count++,
+    (preview) => (preview.items[0].id = randomUUID()),
+    (preview) => (preview.items[0].title = "你收到了一条介绍请求"),
+  ]) {
+    await assert.rejects(
+      altered(({ data }) => {
+        if (data?.notifications) change(data.notifications);
+      }),
+      /首页|标题或人数/,
+    );
+  }
+});
+
+test("撤回后剩余单条不能变回未读，旧编号不能把后来重新发的介绍读掉", async () => {
+  let revoked = false;
+  await assert.rejects(
+    altered(({ data, intro }) => {
+      if (data?.status === "revoked") revoked = true;
+      if (revoked && intro?.read_at) {
+        intro.read_at = null;
+        data.unread_count++;
+      }
+    }),
+    /已读状态/,
+  );
+  let reads = 0;
+  await assert.rejects(
+    altered(({ data, intro, path }) => {
+      if (path.endsWith("/read")) reads++;
+      if (reads === 2 && intro && !intro.read_at) {
+        intro.read_at = read;
+        data.unread_count--;
+      }
+    }),
+    /已读状态/,
+  );
+});
+
+test("已处理的旧通知不残留，失效链接不能跳到下一位申请人", async () => {
+  let prior;
+  await assert.rejects(
+    altered(({ data, intro, path }) => {
+      if (intro?.read_at && intro.title === "你收到了一条介绍请求") prior = intro;
+      if (prior && path.endsWith("?limit=50") && data?.items && !intro) data.items.push(prior);
+    }),
+    /重复投递/,
+  );
+  let ignored = false;
+  let resent = false;
+  await assert.rejects(
+    altered(({ data, options }) => {
+      if (options.body?.decision === "ignored") ignored = true;
+      if (ignored && data?.target?.kind === "introduction") resent = true;
+      if (resent && data?.status === "expired") {
+        delete data.message;
+        data.status = "available";
+        data.target = { ...target, kind: "introduction", target_id: randomUUID() };
+      }
+    }),
+    /响应字段|失效/,
+  );
+});
+
+test("用撤回前的合并通知编号翻页，不应再看到仍待处理的同批介绍", async () => {
+  let cursor, single;
+  await assert.rejects(
+    altered(({ data, intro, path }) => {
+      if (intro?.title === "有 2 人想认识你") cursor = intro.id;
+      else if (intro?.read_at) single = intro;
+      if (cursor && single && path.endsWith("&cursor=" + cursor)) data.items.push(single);
+    }),
+    /旧游标重复显示/,
+  );
 });
 
 test("九类通知的两场都避开最后 24 小时，定时导出提醒不能混入收件箱", async () => {

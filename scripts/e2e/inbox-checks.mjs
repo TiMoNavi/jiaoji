@@ -19,6 +19,7 @@ const failures = {
   forbidden: "你目前无权查看这项内容，请联系主办方。",
 };
 const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
+const pairTitle = "有 2 人想认识你";
 
 class InboxError extends Error {}
 
@@ -63,7 +64,11 @@ function instant(value) {
 function validateItem(item) {
   fields(item, ["id", "kind", "title", "occurred_at", "read_at"]);
   ensure(typeof item.id === "string" && uuid.test(item.id), "消息编号不符");
-  ensure(titles.has(item.kind) && titles.get(item.kind) === item.title, "消息标题不是固定提示");
+  const pair = item.kind === "introduction" && item.title === pairTitle;
+  ensure(
+    pair || (titles.has(item.kind) && titles.get(item.kind) === item.title),
+    "消息标题不是固定提示",
+  );
   ensure(
     instant(item.occurred_at) && (item.read_at === null || instant(item.read_at)),
     "消息时间不符",
@@ -95,6 +100,7 @@ function compare(known, current, masked, mark) {
     current.kind === kind && current.occurred_at === known.occurred_at,
     "历史通知未被正确遮挡或已被改写",
   );
+  if (kind !== null) ensure(current.title === known.title, "已有通知的标题或人数不符");
   if (mark && known.read_at === null) {
     ensure(current.read_at !== null, "标记已读未生效");
     known.read_at = current.read_at;
@@ -147,6 +153,7 @@ async function receive(state, box, kind, source, version) {
     ensure(fresh.length === 1, "出现重复或额外投递");
     const [item] = fresh;
     ensure(item.kind === kind && item.read_at === null, "新通知类型或未读状态不符");
+    ensure(item.title === titles.get(kind), "单条通知被错误合并");
     await open(box, event, item, kind, source, version);
     box.items.set(item.id, { ...item });
     return item.id;
@@ -226,11 +233,90 @@ async function pagination(box, root) {
     seen.add(item.id);
   }
   ensure(seen.size === expected.length, "翻页遗漏通知");
+  return first;
+}
+
+async function summary(box, event) {
+  const first = await pagination(box, event.path + "/notifications");
+  const home = await readPrivate(box.actor, event.path + "/home");
+  ensure(home?.event_id === event.id, "收件人首页场次不符");
+  const preview = home.notifications;
+  fields(preview, ["unread_count", "items"]);
+  ensure(preview.unread_count === first.unread_count, "首页与通知列表未读数不符");
+  ensure(
+    Array.isArray(preview.items) && preview.items.length === first.items.length,
+    "首页通知数量不符",
+  );
+  preview.items.forEach((item, index) => {
+    validateItem(item);
+    const known = first.items[index];
+    ensure(item.id === known.id, "首页最新通知与列表不符");
+    compare(known, item, false, false);
+  });
+}
+
+// 等待第二条送达时，列表可以暂时只剩原单条，但不能同时出现两条或误删其他通知。
+async function pair(state, actor, firstId) {
+  const { boxes, event, root, clock } = state;
+  const box = boxes.get(actor);
+  const first = box.items.get(firstId);
+  ensure(first?.kind === "introduction" && first.read_at === null, "第一条介绍请求未就绪");
+  const rest = { ...box, items: new Map(box.items) };
+  rest.items.delete(firstId);
+  for (let attempt = 0; attempt < clock.attempts; attempt++) {
+    if (attempt) await clock.pause(350);
+    const rows = await inspect(rest, root);
+    ensure(rows.length === 1, "短时间内的两条介绍请求未合成一条");
+    const [item] = rows;
+    if (item.id === firstId) {
+      compare(first, item, false, false);
+      continue;
+    }
+    ensure(item.title === pairTitle && item.read_at === null, "合并介绍人数或未读状态不符");
+    ensure(
+      item.occurred_at > first.occurred_at ||
+        (item.occurred_at === first.occurred_at && item.id > first.id),
+      "合并介绍没有沿用最新通知",
+    );
+    await open(box, event, item, "introduction", event.id, 1);
+    box.items.delete(firstId);
+    box.items.set(item.id, { ...item });
+    await summary(box, event);
+    return { first, id: item.id };
+  }
+  throw new InboxError("等待两条介绍请求合并超时");
+}
+
+// 最新一条被撤回后，原来的单条要重新出现且保留整组已读。旧合并链接只能回本场。
+async function remaining(box, event, { first, id }, grantId) {
+  const merged = box.items.get(id);
+  ensure(merged?.title === pairTitle && merged.read_at, "整组介绍未标记已读");
+  box.items.delete(id);
+  box.items.set(first.id, { ...first, read_at: merged.read_at });
+  const root = event.path + "/notifications";
+  await unchanged(box, root);
+  await open(box, event, first, "introduction", grantId);
+  await open(box, event, merged, "introduction", event.id, 1);
+  const older = await page(box.actor, root, "?limit=50&cursor=" + id);
+  ensure(!older.items.some((item) => item.kind === "introduction"), "旧游标重复显示了同批介绍");
+  const unread = [...box.items.values()].filter((item) => item.read_at === null).length;
+  ensure(older.unread_count === unread, "撤回前的游标改变了未读数");
+  await summary(box, event);
+}
+
+async function resolved(box, event, id) {
+  const root = event.path + "/notifications";
+  ensure(box.items.get(id)?.kind === "introduction", "要移除的介绍通知不在列表中");
+  box.items.delete(id);
+  await blocked(root, box.actor, id, "expired");
+  await unchanged(box, root);
+  await summary(box, event);
 }
 
 export function createInbox(event, actors, clock = { pause, attempts: 60 }) {
   const root = event.path + "/notifications";
   const boxes = new Map(actors.map((actor) => [actor, { actor, items: new Map(), masked: false }]));
+  const state = { boxes, event, root, clock };
   async function verify(actor, mark) {
     await Promise.all(
       [...boxes.values()].map((box) =>
@@ -240,7 +326,11 @@ export function createInbox(event, actors, clock = { pause, attempts: 60 }) {
   }
   return {
     root,
-    collect: (...args) => collect({ boxes, event, root, clock }, ...args),
+    collect: (...args) => collect(state, ...args),
+    pair: (actor, id) => pair(state, actor, id),
+    remaining: (actor, group, grantId) => remaining(boxes.get(actor), event, group, grantId),
+    resolved: (actor, id) => resolved(boxes.get(actor), event, id),
+    summary: (actor) => summary(boxes.get(actor), event),
     blocked: (...args) => blocked(root, ...args),
     mask(actor) {
       boxes.get(actor).masked = true;

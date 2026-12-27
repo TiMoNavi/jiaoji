@@ -88,24 +88,65 @@ export async function team(room) {
   return result;
 }
 
-export async function introduce({ event, member, peer, inbox }, decision) {
-  const path = "/api/contacts/requests";
-  // 新账号只参加这一场。旧接口按共同活动找来源，新接口直接使用本场编号。
+const requests = "/api/contacts/requests";
+const invitation = "想请教纸船折法，现场请找折页队";
+
+async function request({ event, peer }, sender, message) {
   const input = {
     event_id: event.id,
     request_id: randomUUID(),
     target_id: peer.id,
-    message: "想请教纸船折法，现场请找折页队",
+    message,
   };
-  const grant = await send(member, path, "POST", 201, input);
-  const replay = await send(member, path, "POST", 200, input);
+  const grant = await send(sender, requests, "POST", 201, input);
+  const replay = await send(sender, requests, "POST", 200, input);
   ensure(replay.id === grant.id && replay.already_sent, "重复发送创建了新介绍");
-  const id = await inbox.collect("introduction", [peer], grant.id);
-  await send(peer, path + "/" + grant.id, "PATCH", 200, { decision });
-  await send(peer, path + "/" + grant.id, "PATCH", 409, { decision });
-  await inbox.blocked(peer, id, "expired");
-  if (decision === "ignored") return inbox.verify();
-  return inbox.collect("introduction_result", [member], grant.id);
+  return grant.id;
+}
+
+async function decide(peer, grantId, decision) {
+  const path = requests + "/" + grantId;
+  await send(peer, path, "PATCH", 200, { decision });
+  await send(peer, path, "PATCH", 409, { decision });
+}
+
+export async function groupedIntroductions(room) {
+  const { host, member, peer, inbox } = room;
+  const first = await request(room, member, invitation);
+  const id = await inbox.collect("introduction", [peer], first);
+  const second = await request(room, host, "");
+  ensure(first !== second, "不同人的介绍共用了编号");
+  const group = await inbox.pair(peer, id);
+  await send(host, inbox.root + "/" + group.id + "/open", "GET", 404);
+  await send(member, inbox.root + "/" + group.id + "/read", "POST", 404);
+  await inbox.read(peer, group.id);
+  await inbox.summary(peer);
+  const result = await send(host, requests + "/" + second, "PATCH", 200, { action: "withdraw" });
+  ensure(result.id === second && result.status === "revoked", "未撤回本人的介绍");
+  await inbox.remaining(peer, group, first);
+  await decide(peer, first, "ignored");
+  await inbox.resolved(peer, id);
+  await inbox.blocked(peer, group.id, "expired");
+  await inbox.verify();
+  return group;
+}
+
+export async function introduce(room, previous) {
+  const { event, member, peer, inbox } = room;
+  const grant = await request(room, member, invitation);
+  // 同一批次已有撤回和处理记录。新通知单独计数，打开时只进本场，不指向其他人。
+  const id = await inbox.collect("introduction", [peer], event.id, 1);
+  ensure(id !== previous.id && id !== previous.first.id, "重发复用了已失效的通知");
+  await inbox.blocked(peer, previous.first.id, "expired");
+  await inbox.blocked(peer, previous.id, "expired");
+  await inbox.read(peer, previous.id);
+  const pending = await send(peer, requests + "/" + grant, "PATCH", 200, { action: "defer" });
+  ensure(pending.id === grant && pending.status === "pending", "先放着不应结束介绍");
+  await inbox.verify();
+  await inbox.summary(peer);
+  await decide(peer, grant, "accepted");
+  await inbox.resolved(peer, id);
+  return inbox.collect("introduction_result", [member], grant);
 }
 
 async function report({ event, host, member, peer, inbox }, target) {
