@@ -28,7 +28,10 @@ function meeting(eventId: string, name: string) {
   };
   schedule.title = name + "日程";
   schedule.config = { items: [item] };
-  schedule.state = { favorites: { [previousMember]: [item.id] } };
+  schedule.state = {
+    favorites: { [previousMember]: [item.id] },
+    handouts: { [item.id]: randomUUID() },
+  };
   checkin.title = name + "签到";
   checkin.config = { item_id: item.id };
   return { schedule, checkin };

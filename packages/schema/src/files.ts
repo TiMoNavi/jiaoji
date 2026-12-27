@@ -1,4 +1,4 @@
-/** 附件（18 第 5 节）。第一版用在项目看板。 */
+/** 附件（18 第 5 节）。项目看板和获授权的日程资料共用。 */
 import { z } from "zod";
 import { Uuid } from "./common";
 
@@ -39,6 +39,7 @@ export type UploadTicket = z.infer<typeof UploadTicket>;
 
 export const EntryFile = z.object({
   id: Uuid,
+  /** 项目编号或日程环节本次授权的附件位置。 */
   entry_id: Uuid,
   name: z.string(),
   size: z.number().int(),

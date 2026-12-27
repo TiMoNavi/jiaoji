@@ -4,6 +4,8 @@ import type { Row } from "./service/types";
 
 export interface ScheduleState {
   favorites: Record<string, string[]>;
+  /** 当次授权由服务端生成，不能从环节编号恢复。 */
+  handouts?: Record<string, string>;
   /** 只保留每个在册环节最近一次改期的板块版本，旧配置不需要补数据。 */
   revisions?: Record<string, number>;
   reopenedAtVersion?: number;
@@ -18,24 +20,28 @@ function moved(before: ScheduleItem, after: ScheduleItem) {
   );
 }
 
-function revisions(edit: ActivityEdit<ScheduleConfig, ScheduleState>) {
+function retainedScheduleData(edit: ActivityEdit<ScheduleConfig, ScheduleState>) {
   const previous = new Map(edit.before.config.items.map((item) => [item.id, item]));
   const versions: Record<string, number> = {};
+  const handouts: Record<string, string> = {};
   for (const item of edit.after.config.items) {
     const prior = previous.get(item.id);
     if (!prior) continue;
+    const slot = edit.state.handouts?.[item.id];
+    if (slot && prior.title === item.title && prior.speaker === item.speaker)
+      handouts[item.id] = slot;
     const last = edit.state.revisions?.[item.id];
     if (moved(prior, item)) versions[item.id] = edit.version;
     else if (last) versions[item.id] = last;
   }
-  return versions;
+  return { revisions: versions, ...(Object.keys(handouts).length ? { handouts } : {}) };
 }
 
 export function reviseSchedule(edit: ActivityEdit<ScheduleConfig, ScheduleState>) {
   const known = new Set(edit.after.config.items.map((item) => item.id));
   const state: ScheduleState = {
     favorites: {},
-    revisions: revisions(edit),
+    ...retainedScheduleData(edit),
     reopenedAtVersion:
       !edit.before.open && edit.after.open ? edit.version : edit.state.reopenedAtVersion,
   };
