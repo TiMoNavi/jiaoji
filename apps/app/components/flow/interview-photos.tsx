@@ -10,6 +10,12 @@ import {
   type PhotoTarget,
 } from "@jiaoji/feature-profile/panel";
 import { listMaterials, type MaterialItem } from "@jiaoji/web-kit/lib/materials";
+import {
+  materialAfterRemoval,
+  photoSelection,
+  resolvePhotoSelection,
+  type PhotoMaterial,
+} from "@/lib/interview-photo-selection";
 import { useUploads } from "./use-uploads";
 import type { Interview } from "./use-interview";
 
@@ -24,12 +30,23 @@ function readablePhotos(items: MaterialItem[]): Photo[] {
   );
 }
 
-function useLibrary() {
+function usePhotoSelection(slots: PhotoTarget[]) {
+  const [selected, setSelected] = useState(() => photoSelection(slots[0]!));
+  const { slot, selection } = resolvePhotoSelection(slots, selected);
+  if (selection !== selected) setSelected(selection);
+  const choose = (material: PhotoMaterial) => setSelected({ ...selection, material });
+  function select(key: string) {
+    const next = slots.find((row) => row.key === key);
+    if (next) setSelected(photoSelection(next, selection.material));
+  }
+  return { slot, select, material: selection.material, choose };
+}
+
+function useLibrary({ material, choose }: ReturnType<typeof usePhotoSelection>) {
   const uploads = useUploads();
   const [ready, setReady] = useState<Photo[]>([]);
   const [error, setError] = useState("");
   const [revision, refresh] = useState(0);
-  const [selected, choose] = useState("");
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => {
     let live = true;
@@ -57,11 +74,10 @@ function useLibrary() {
     ...ready.filter((row) => !recent.some((photo) => photo.id === row.id)),
   ];
   const latest = uploads.rows.at(-1);
-  const photo = options.find(
-    (row) => row.id === (selected || (!latest?.error && latest?.materialId)),
-  );
+  const id = material === "upload" ? !latest?.error && latest?.materialId : material?.id;
+  const photo = options.find((row) => row.id === id);
   const retry = () => refresh((value) => value + 1);
-  return { uploads, error, retry, options, photo, choose, input };
+  return { uploads, error, retry, options, photo, material, choose, input };
 }
 
 type Library = ReturnType<typeof useLibrary>;
@@ -81,7 +97,7 @@ function PhotoInput({ uploads, choose, input }: Library) {
         onChange={(e) => {
           const file = e.target.files?.[0];
           if (file) {
-            choose("");
+            choose("upload");
             uploads.addFiles([file]);
           }
           e.target.value = "";
@@ -90,7 +106,11 @@ function PhotoInput({ uploads, choose, input }: Library) {
     </>
   );
 }
-function PhotoIssues({ uploads }: Library) {
+function PhotoIssues({ uploads, material, choose }: Library) {
+  function discard(key: number) {
+    choose(materialAfterRemoval(material, key, uploads.rows.at(-1)?.key));
+    uploads.remove(key);
+  }
   return uploads.rows
     .filter((row) => row.status !== "ready" || row.error || row.kind !== "photo")
     .map((row) => (
@@ -103,7 +123,7 @@ function PhotoIssues({ uploads }: Library) {
             重试
           </button>
         )}
-        <button type="button" onClick={() => uploads.remove(row.key)}>
+        <button type="button" onClick={() => discard(row.key)}>
           移除
         </button>
       </div>
@@ -126,7 +146,7 @@ function GalleryInput(props: Library) {
       {options.length > 0 && (
         <label>
           可用照片
-          <select value={photo?.id ?? ""} onChange={(e) => choose(e.target.value)}>
+          <select value={photo?.id ?? ""} onChange={(e) => choose({ id: e.target.value })}>
             <option value="" disabled>
               请选择处理完成的照片
             </option>
@@ -250,10 +270,10 @@ function Placement({ slot, library, interview }: SlotProps) {
 }
 
 export function InterviewPhotos({ interview, profile }: Props) {
-  const [selected, select] = useState("");
-  const library = useLibrary();
   const slots = photoTargets(profile);
-  const slot = slots.find((row) => row.key === selected) ?? slots[0]!;
+  const selection = usePhotoSelection(slots);
+  const { slot, select } = selection;
+  const library = useLibrary(selection);
   return (
     <section className="iv-sheet">
       <header>
