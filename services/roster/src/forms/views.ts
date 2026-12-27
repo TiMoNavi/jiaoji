@@ -65,8 +65,12 @@ export function viewMine(runtime: RosterRuntime, actor: Applicant, requested?: n
     if (actor.historyOnly && stored?.status !== "submitted") throw stopped();
     if (historical && !stored) throw new AppError("not_found", "没有这一版报名答卷");
     const sheet = stored && readAnswers(stored, { ...actor, role: null });
+    const correction =
+      !historical && actor.mayCorrect && sheet?.status === "submitted"
+        ? sheet.submission_id
+        : undefined;
     const prefill =
-      historical || sheet?.status === "submitted"
+      historical || (sheet?.status === "submitted" && !correction)
         ? null
         : await prefillFor(tx, form, actor, runtime.clock());
     return {
@@ -74,6 +78,7 @@ export function viewMine(runtime: RosterRuntime, actor: Applicant, requested?: n
       form: { ...form, questions: form.questions.filter((question) => question.active) },
       sheet: sheet && { status: sheet.status, answers: sheet.answers },
       submitted_versions: versions,
+      ...(correction && { correction_of: correction }),
       prefill: readPrefill(form, actor, prefill),
       complete: await completeFor(tx, current, actor),
     };

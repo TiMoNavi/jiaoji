@@ -3,7 +3,7 @@
 import { useId, useRef, useState } from "react";
 import { errorText } from "@jiaoji/api-client";
 import { leaveEvent } from "./data";
-import { MyAnswers, Mine } from "./read";
+import { RegistrationRecord } from "./apply";
 import "./enrollment.css";
 
 type ExitProps = {
@@ -100,9 +100,7 @@ function DetailsBody({
       {ended ? (
         <p>活动已结束。如需查看报名记录，请联系主办方。</p>
       ) : (
-        <Mine key={eventId} eventId={eventId}>
-          {(result) => <MyAnswers {...result} />}
-        </Mine>
+        <RegistrationRecord key={eventId} eventId={eventId} busy={busy} setBusy={setBusy} />
       )}
       <div className="en-actions">
         <Leave

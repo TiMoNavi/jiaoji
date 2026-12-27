@@ -23,7 +23,11 @@ import {
 } from "./validation";
 
 /** 在同一事务中按本场本人查询同号或同版的已交答卷，并传入服务端核验结果。 */
-export type SubmitContext = { existing: readonly SubmittedSheet[]; prefill: FormPrefill | null };
+export type SubmitContext = {
+  existing: readonly SubmittedSheet[];
+  prefill: FormPrefill | null;
+  mayCorrect?: boolean;
+};
 
 function belongsTo(sheet: AnswerSheet, actor: FormActor) {
   return sheet.form.event_id === actor.event_id && sheet.user_id === actor.user_id;
@@ -98,7 +102,13 @@ export function submitForm(
   const retry = mine.find((sheet) => sheet.submission_id === input.submission_id);
   if (retry) return replay(retry, input);
   requireVersion(form.version, input.version);
-  if (mine.some((sheet) => sheet.form.version === input.version)) {
+  const previous = mine.find((sheet) => sheet.form.version === input.version);
+  if (input.correction_of) {
+    if (!context.mayCorrect)
+      throw new AppError("forbidden", "当前报名状态不允许补正答卷，请刷新查看");
+    if (previous?.submission_id !== input.correction_of)
+      throw new AppError("conflict", "原答卷已变化，请重新读取后再补正");
+  } else if (previous) {
     throw new AppError("conflict", "这一版报名表已提交，请查看原答卷");
   }
   const answers = validateAnswers(form, input.answers, "submit");

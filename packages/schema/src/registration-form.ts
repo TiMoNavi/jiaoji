@@ -94,6 +94,8 @@ export type RegistrationDraftInput = z.infer<typeof RegistrationDraftInput>;
 
 export const RegistrationSubmitInput = RegistrationDraftInput.extend({
   submission_id: Uuid.toLowerCase(),
+  /** 补正时带上本人正在修改的旧提交号。重试仍沿用本次新提交号。 */
+  correction_of: Uuid.toLowerCase().optional(),
   /** 仅当选择沿用名单建议时才需要确认。不会自动补入省略的答案。 */
   confirm_prefill: z.boolean().default(false),
 });
@@ -115,6 +117,8 @@ export const RegistrationMine = z.discriminatedUnion("enabled", [
       })
       .nullable(),
     submitted_versions: z.array(RegistrationForm.shape.version),
+    /** 仅上次未入场、可重新申请的本人能在当前版已交答卷上取得。 */
+    correction_of: Uuid.optional(),
     prefill: RegistrationDraftInput.shape.answers,
   }),
 ]);

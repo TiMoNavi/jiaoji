@@ -109,9 +109,13 @@ export function MyHistory({ participant, mine }: { participant: Participant; min
 export function MyAnswers({
   participant,
   mine,
+  onFill,
+  busy,
 }: {
   participant: Participant;
   mine: RegistrationMine;
+  onFill?: () => void;
+  busy?: boolean;
 }) {
   if (!mine.enabled) return <p>本场没有开放报名题。</p>;
   return (
@@ -125,6 +129,11 @@ export function MyAnswers({
             : "尚未填写"}
       </p>
       {mine.sheet && <AnswerSheet form={mine.form} answers={mine.sheet.answers} />}
+      {onFill && mine.sheet?.status !== "submitted" && mine.form.questions.length > 0 && (
+        <button type="button" className="ev-primary" disabled={busy} onClick={onFill}>
+          {mine.sheet ? "继续填写" : "补填报名题"}
+        </button>
+      )}
       <MyHistory participant={participant} mine={mine} />
     </div>
   );

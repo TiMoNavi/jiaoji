@@ -121,6 +121,27 @@ export async function storeSheet(tx: Transaction, sheet: AnswerSheet, updatedAt:
   if (!saved) throw new AppError("conflict", "已经提交，请刷新查看原答卷");
 }
 
+export async function replaceSubmission(
+  tx: Transaction,
+  sheet: SubmittedSheet,
+  original: string,
+  updatedAt: Date,
+) {
+  const [saved] = await tx
+    .update(sheets)
+    .set({ answers: sheet.answers, submissionId: sheet.submission_id, updatedAt })
+    .where(
+      and(
+        eq(sheets.eventId, sheet.form.event_id),
+        eq(sheets.userId, sheet.user_id),
+        eq(sheets.version, sheet.form.version),
+        eq(sheets.submissionId, original),
+      ),
+    )
+    .returning({ version: sheets.version });
+  if (!saved) throw new AppError("conflict", "原答卷已变化，请重新读取后再补正");
+}
+
 export async function completeFor(db: Reader, form: RegistrationForm | null, actor: FormActor) {
   if (!form?.enabled || !form.questions.some((q) => q.active && q.required)) return true;
   const [latest] = await submissions(db, actor);

@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { Db } from "@jiaoji/db";
 import { ROSTER_INTERNAL, type InternalApi, type RegistrationForm } from "@jiaoji/schema";
 import { AppError } from "@jiaoji/server";
-import { and, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, ne, sql } from "drizzle-orm";
 import {
   registrationAnswers as sheets,
   registrationChecks,
@@ -72,8 +72,9 @@ export async function beginRegistration(db: Db, input: BeginRequest) {
   const users = batch.user_ids.map((id) => id.toLowerCase());
   return rosterTransaction({ db }, eventId, async (tx) => {
     const token = randomUUID();
+    if (token === eventId) throw new AppError("unavailable", "请稍后重新核对报名状态");
     const eligible = await eligibleUsers(tx, eventId, users);
-    await discardExpiredChecks(tx, eventId);
+    await discardExpiredChecks(tx, eventId, eligible.length > 0);
     if (eligible.length) {
       // 等锁和核验不占用保护期。使用数据库实际时钟，多实例按同一时间判断是否失效。
       await tx.insert(registrationChecks).values({
@@ -96,7 +97,14 @@ export async function finishRegistration(db: Db, input: FinishRequest) {
     "请检查本批报名编号",
   );
   try {
-    await db.delete(registrationChecks).where(eq(registrationChecks.token, token));
+    await db
+      .delete(registrationChecks)
+      .where(
+        and(
+          eq(registrationChecks.token, token),
+          ne(registrationChecks.token, registrationChecks.eventId),
+        ),
+      );
   } catch {
     throw new AppError("unavailable", "暂时无法结束这次报名核验，请稍后重试");
   }
