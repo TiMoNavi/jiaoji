@@ -1,5 +1,9 @@
 # @jiaoji/schema 变更记录
 
+## 2026-12-27 现场补签和任务确认（B10、B14）
+
+- `GET /api/events/:id/activities/:activityId/people` 返回 `OnsitePeople`。仅本场可以补签或确认任务的现场人员能查，列表只含本次可选参与者的编号和昵称。任务确认排除自己。报名管理名单权限不变。
+
 ## 2026-12-27 活动主页破冰问答（U02）
 
 - `PhaseGuide` 和 `MemberHome.main` 的步骤与主按钮新增 `icebreaker`，在本机打开双人问答。八个入口仍按原顺序返回，参加者页面只展示已启用的入口，`upcoming` 保留开放时间。

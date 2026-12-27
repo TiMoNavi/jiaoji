@@ -201,6 +201,14 @@ export const checkin: ActivityModule<CheckinConfig, State> = {
     return { ...mine, present, expected: attendees.length };
   },
   queries: {
+    people: {
+      targetsOf: "mark",
+      includeSelf: true,
+      checkAvailability(context) {
+        assertOpened(context, "签到");
+        sessionScope(context, context.actor.role === "organizer");
+      },
+    },
     code: {
       roles: ["organizer"],
       onsite: true,
