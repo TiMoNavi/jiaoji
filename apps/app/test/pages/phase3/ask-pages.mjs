@@ -14,6 +14,7 @@ import {
   findPath,
   homePath,
   noAdmission,
+  ownNeedsPath,
   record,
   teamOpening,
 } from "./ask-fixtures.mjs";
@@ -112,10 +113,14 @@ async function locked(state) {
   await available(page, state.home, "activity");
   await record(state, "activity", "没有画像也可以问活动安排");
   await (await pathOf(page, "帮我找人", findPath(id))).click();
+  assert(!state.calls.includes(ownNeedsPath(id)), "尚未进入画像时不读取本场需要");
   await target.click();
   await page.waitForURL(origin + destination);
-  await page.locator("[data-interview-step=welcome]").or(action(page, "接着聊")).first().waitFor();
+  const welcome = page.locator("[data-interview-step=welcome]");
+  await welcome.getByRole("button", { name: "接着聊", exact: true }).waitFor();
+  await welcome.getByRole("button", { name: "以后再说", exact: true }).waitFor();
   assert(state.calls.includes("/api/me/profile/first-step?event_id=" + id));
+  assert(state.calls.includes(ownNeedsPath(id)), "画像入口应核对本人的本场需要");
   await record(state, "profile", "从对话进入本场画像制作 · 尚未提交资料");
 }
 

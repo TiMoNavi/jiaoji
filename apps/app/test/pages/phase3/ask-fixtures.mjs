@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { MemberHome, MyEvents, ProfileFirstStep } from "@jiaoji/schema";
+import { MemberHome, MyEvents, OwnNeeds, ProfileFirstStep } from "@jiaoji/schema";
 import { fixtureFor, origin } from "./backend.mjs";
 import { reviewPage, shot } from "./capture.mjs";
 import { eventFor } from "./events.mjs";
 
+export const ownNeedsPath = (id) => `/api/match/events/${id}/needs`;
 export const homePath = (id) => `/api/events/${id}/home`;
 export const findPath = (id, purpose = "people") =>
   `/find?event=${id}${purpose === "activity" ? "&mode=activity" : ""}`;
@@ -12,7 +13,7 @@ export const findPath = (id, purpose = "people") =>
 function firstStep(sample) {
   const owner = sample.member["/api/me"];
   const draft = sample.member["/api/me/profile/draft"];
-  // 第一屏只展示产品的固定快填、资料选择控件。此处不生成访谈记录。
+  // 首次进入只显示引导和可选资料入口，不生成任何访谈记录。
   return ProfileFirstStep.parse({
     state: "empty",
     next: "materials",
@@ -44,6 +45,11 @@ export async function example(index) {
   }
   if (index === 0) {
     data["/api/me/profile/first-step"] = firstStep(sample);
+    data[ownNeedsPath(id)] = OwnNeeds.parse({
+      default_visibility: home.template_id === "forum" ? "recommendation_only" : "members",
+      writable: !home.ended,
+      items: [],
+    });
     data["/api/me/onboarding"] = { profile: null, updated_at: null };
     data["/api/me/contact-qrs"] = { wechat: false, social: false };
   }
@@ -114,7 +120,9 @@ export function responseFor(state, url, method) {
     return { status: 403, json: { error: { code: "forbidden", message: "本场旧会话已不可查看" } } };
   }
   assert(
-    reads.has(path) || /^\/api\/events\/[a-f0-9-]+\/home$/u.test(path),
+    reads.has(path) ||
+      path === ownNeedsPath(state.selected ?? state.id) ||
+      /^\/api\/events\/[a-f0-9-]+\/home$/u.test(path),
     "不允许读取其他接口 " + path,
   );
   assert(Object.hasOwn(state.data, path), "缺少本机样例 " + path);
