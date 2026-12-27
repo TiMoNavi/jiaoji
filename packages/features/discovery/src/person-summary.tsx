@@ -42,7 +42,7 @@ export function briefText(value?: string) {
   return hideContacts(text) === text ? text : "";
 }
 
-function safeAvatar(profile?: Page, eventId?: string) {
+export function safeAvatar(profile?: Page, eventId?: string) {
   const owner = profile?.owner;
   const avatar = owner?.avatar;
   if (!owner || !avatar?.src || profile?.meta.view !== "event" || !profile.meta.publishedNo) return;
@@ -51,7 +51,8 @@ function safeAvatar(profile?: Page, eventId?: string) {
   const { src, mediaId } = avatar;
   const [path, query, ...extra] = src.split("?");
   if (extra.length) return;
-  if (path === "/api/avatars/" + handle && (!query || /^v=\d+$/u.test(query))) return src;
+  if (path === "/api/avatars/" + handle && (query === undefined || /^v=\d+$/u.test(query)))
+    return src;
   if (!Uuid.safeParse(mediaId).success || path !== "/api/profiles/" + handle + "/media/" + mediaId)
     return;
   const event = query?.slice("event_id=".length);

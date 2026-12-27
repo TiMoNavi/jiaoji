@@ -3,25 +3,12 @@ import { ApiFailure } from "@jiaoji/api-client";
 import type { DiscoveryPerson, PersonDetail } from "@jiaoji/schema";
 import { inViewport, reviewVisible } from "@jiaoji/web-kit/lib/visible-review";
 import { loadAuthorized } from "../person-access";
+import { safeAvatar } from "../person-summary";
 import { detailFor } from "./requests";
 
 export const fallback = "/avatars/default-circle.png";
 export function portraitOf(event: string, detail: PersonDetail) {
-  if (!detail.page?.meta?.publishedNo || detail.page.meta.view !== "event") return fallback;
-  const owner = detail.page.owner;
-  const { handle, avatar } = owner ?? {};
-  if (!handle || !avatar) return fallback;
-  const legacy = "/api/avatars/" + encodeURIComponent(handle);
-  if (avatar.src === legacy) return legacy;
-  if (!avatar.mediaId) return fallback;
-  const path =
-    "/api/profiles/" +
-    encodeURIComponent(handle) +
-    "/media/" +
-    avatar.mediaId +
-    "?event_id=" +
-    event;
-  return avatar.src === path ? path : fallback;
+  return safeAvatar(detail.page, event) ?? fallback;
 }
 export function revoked(error: unknown) {
   return (

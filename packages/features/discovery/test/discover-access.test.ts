@@ -224,6 +224,17 @@ it("只渲染当前读者的活动发布版头像，无权、外链和跨场都�
       page: { meta: { view, publishedNo }, owner: { handle, avatar: { src, mediaId } } },
     } as PersonDetail;
   }
+  const avatar = "/api/avatars/" + handle;
+  const uploaded = avatar + "?v=1782000000000";
+  expect(portraitOf(event, source(avatar))).toBe(avatar);
+  expect(portraitOf(event, source(uploaded))).toBe(uploaded);
+  for (const invalid of [
+    uploaded + "&other=1",
+    uploaded + "?v=2",
+    avatar + "?v=bad",
+    avatar + "2?v=1",
+  ])
+    expect(portraitOf(event, source(invalid))).toBe(fallback);
   expect(portraitOf(event, source(url))).toBe(url);
   expect(portraitOf(randomUUID(), source(url))).toBe(fallback);
   expect(portraitOf(event, source(url, "owner"))).toBe(fallback);
