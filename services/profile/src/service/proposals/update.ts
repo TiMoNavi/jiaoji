@@ -1,3 +1,4 @@
+import { checkTextEdit } from "../editor-policy";
 import type { OperationOf, Proposal } from "./session";
 import { containsContact, metaOf, quoteIsVerbatim, touchesOffer, type FactRow } from "../../model";
 import { setAtPointer } from "../validation";
@@ -9,6 +10,8 @@ import type { ProfileRuntime } from "../runtime";
 type SetFact = OperationOf<"set">;
 
 function updatedItem(op: SetFact, row: FactRow) {
+  checkTextEdit(op.value, op.path);
+  if (op.src?.kind === "photo") throw new OpError("validation_failed", "照片请选择后再保存");
   const before = (row.data ?? {}) as Record<string, unknown>;
   let next: Record<string, unknown>;
   if (op.path) next = setAtPointer(before, op.path, op.value);
@@ -85,6 +88,10 @@ export async function updateFact(
   const { data, changed, promise } = updatedItem(op, row);
   changeText(row, op, data, notes);
   const note = await settleUpdate(runtime, proposal, row, op, changed, promise);
+  if (op.origin === "material" && op.src) {
+    row.sourceKind = op.src.kind;
+    meta(row, { src: op.src });
+  }
   touch(draft, row, now);
   if (row.blockType === "offers" && (op.value as { backedBy?: unknown } | undefined)?.backedBy)
     backed.push(row);

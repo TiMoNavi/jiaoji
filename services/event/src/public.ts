@@ -70,6 +70,12 @@ export function createEventApi(
     gates: async (input) => ({ events: await service.gates(input) }),
     brief: async (input) => ({ event: await service.brief(input) }),
     invite: async ({ code }) => ({ invite: await service.invite(code) }),
+    memberHome: async ({ user_id, event_id }) => ({
+      event: await service.memberHome(user_id, event_id),
+    }),
+    readPoster: async ({ user_id, event_id }) => ({
+      poster_id: await service.readPoster(user_id, event_id),
+    }),
     poster: async ({ user_id, event_id }) => ({
       poster_id: await service.posterOf(user_id, event_id),
     }),

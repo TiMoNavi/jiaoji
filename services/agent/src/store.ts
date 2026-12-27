@@ -27,6 +27,46 @@ export function createRuntimeAgents(db: Db): RuntimeAgents {
   };
 }
 
+export type ConversationModule = "profile" | "event" | "people" | "activity";
+type AssistantLink = { eventId: string; revision: string };
+
+function assistantConversations(db: Db) {
+  return {
+    async create(
+      id: string,
+      userId: string,
+      module: ConversationModule = "profile",
+      link?: AssistantLink,
+    ) {
+      await db
+        .insert(conversations)
+        .values({
+          id,
+          userId,
+          module,
+          ...(link ? { eventId: link.eventId, state: { assistantRevision: link.revision } } : {}),
+        })
+        .onConflictDoNothing();
+    },
+    async matches(id: string, userId: string, module: ConversationModule, link: AssistantLink) {
+      const [match] = await db
+        .select({ id: conversations.id })
+        .from(conversations)
+        .where(
+          and(
+            eq(conversations.id, id),
+            eq(conversations.userId, userId),
+            eq(conversations.module, module),
+            eq(conversations.eventId, link.eventId),
+            eq(conversations.state, { assistantRevision: link.revision }),
+            isNull(conversations.deletedAt),
+          ),
+        );
+      return Boolean(match);
+    },
+  };
+}
+
 function conversationRows(db: Db) {
   return {
     async owner(id: string) {
@@ -35,9 +75,6 @@ function conversationRows(db: Db) {
         .from(conversations)
         .where(and(eq(conversations.id, id), isNull(conversations.deletedAt)));
       return row?.userId;
-    },
-    async create(id: string, userId: string, module: "profile" | "event" | "people" = "profile") {
-      await db.insert(conversations).values({ id, userId, module }).onConflictDoNothing();
     },
     async module(id: string) {
       const [row] = await db
@@ -133,5 +170,10 @@ function turnResults(db: Db) {
 }
 
 export function createAgentStore(db: Db) {
-  return { ...conversationRows(db), ...turnHistory(db), ...turnResults(db) };
+  return {
+    ...assistantConversations(db),
+    ...conversationRows(db),
+    ...turnHistory(db),
+    ...turnResults(db),
+  };
 }

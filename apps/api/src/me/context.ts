@@ -3,6 +3,7 @@ import type {
   CONTACT_INTERNAL,
   SIGNUP_INTERNAL,
   IDENTITY_INTERNAL,
+  MATERIAL_INTERNAL,
   InternalApi,
 } from "@jiaoji/schema";
 import { Handle, type MyHome } from "@jiaoji/schema";
@@ -15,6 +16,7 @@ export interface MeServices {
   contacts: InternalApi<typeof CONTACT_INTERNAL>;
   profiles: InternalApi<typeof PROFILE_INTERNAL>;
   identity: InternalApi<typeof IDENTITY_INTERNAL>;
+  materials?: Pick<InternalApi<typeof MATERIAL_INTERNAL>, "avatarImage">;
   signups: Pick<InternalApi<typeof SIGNUP_INTERNAL>, "sharedEvent">;
   clock?: () => Date;
 }
@@ -25,11 +27,12 @@ function accountQueries(accounts: MeServices["identity"], profile: MeServices["p
     profile.publishedAt({ user_id: userId }).then(
       (result) => ({
         at: result.at,
+        customAvatar: result.custom_avatar === true,
         publicPage: Boolean(result.at) && result.public_page === true,
       }),
       (error: unknown) => {
         console.warn("画像服务不可用", error);
-        return { at: null, publicPage: false };
+        return { at: null, publicPage: false, customAvatar: true };
       },
     );
 
@@ -102,6 +105,7 @@ export function createMeContext(
     contacts: book,
     profiles: profile,
     identity: accounts,
+    materials,
     signups,
     clock = () => new Date(),
   }: MeServices,
@@ -112,6 +116,7 @@ export function createMeContext(
   const queries = accountQueries(accounts, profile);
   return {
     accounts,
+    materials,
     book,
     profile,
     clock,

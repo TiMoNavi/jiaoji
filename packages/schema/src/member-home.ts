@@ -1,0 +1,109 @@
+import { z } from "zod";
+import { ACTIVITY_KINDS } from "./activity";
+import { IsoDateTime, Uuid } from "./common";
+import { EventInfo } from "./event";
+import { ActivityHome, ActivityHomeModule } from "./internal/activity-cards";
+import { EventPhase } from "./lens";
+import { NotificationSummary } from "./notify";
+import { EventTemplateId, PhaseGuide } from "./phase-guide";
+
+const label = z.string().min(1);
+const target = PhaseGuide.shape.button.shape.target;
+const entrance = z.enum([...ACTIVITY_KINDS, "plaza"]);
+const slot = z.strictObject({
+  kind: entrance,
+  label,
+  status: z.enum([
+    "closed",
+    "upcoming",
+    "available",
+    "completed",
+    "readonly",
+    "blocked",
+    "unavailable",
+  ]),
+  detail: label,
+  focus: z.boolean(),
+  activity: ActivityHomeModule.nullable(),
+});
+export type MemberHomeSlot = z.infer<typeof slot>;
+
+const step = z.strictObject({
+  label,
+  target,
+  progress: z.enum(["done", "pending", "suggested", "closed", "unavailable"]),
+});
+const main = z.strictObject({
+  headline: label,
+  skippable: z.literal(true),
+  remaining_seconds: z.int().nonnegative().nullable(),
+  steps: z.tuple([step, step, step]),
+  button: z.strictObject({ label, target: target.or(z.literal("retry")) }),
+});
+const profile = z.strictObject({
+  title: z.literal("我的画像"),
+  label,
+  state: z.enum(["empty", "draft", "published", "unavailable"]),
+  action: z.enum(["start", "resume", "page", "retry"]),
+});
+
+const via = PhaseGuide.shape.via.or(z.literal("history"));
+const recommend = z.strictObject({
+  title: z.literal("帮我找人"),
+  goal: z.string(),
+  via,
+  state: z.enum(["locked", "available", "history", "unavailable"]),
+  action: via.or(z.enum(["start", "resume", "retry"])),
+  /** 只保留本场与入口，发布后必须重新核对权限、队伍和开关。 */
+  return_to: z.strictObject({ event_id: Uuid, via }).nullable(),
+});
+const sessions = ActivityHome.shape.schedule.shape;
+const agenda = EventInfo.shape.agenda;
+const schedule = z.discriminatedUnion("mode", [
+  z.strictObject({
+    mode: z.literal("current"),
+    current: sessions.current.unwrap(),
+    next: sessions.next,
+  }),
+  z.strictObject({ mode: z.literal("upcoming"), upcoming: sessions.upcoming.min(1) }),
+  z.strictObject({ mode: z.literal("break"), next: sessions.next }),
+  z.strictObject({ mode: z.literal("recap"), previous: sessions.previous, agenda }),
+  z.strictObject({ mode: z.literal("basic"), agenda: agenda.min(1) }),
+  z.strictObject({ mode: z.enum(["empty", "unavailable"]), message: label }),
+]);
+
+export const MemberHomeTrack = z.string().trim().max(30);
+
+/** GET /api/events/:id/home。普通入口不依赖画像。不可用的来源单独标出，不能当作零或未完成。 */
+export const MemberHome = z.strictObject({
+  event_id: Uuid,
+  as_of: IsoDateTime,
+  template_id: EventTemplateId.nullable(),
+  time_zone: label,
+  track: MemberHomeTrack.nullable(),
+  ended: z.boolean(),
+  phases: z
+    .array(EventPhase.omit({ guide: true }))
+    .min(1)
+    .max(12),
+  current_phase: EventPhase.shape.id.nullable(),
+  phase_version: z.int().nonnegative(),
+  phase_gap: z.boolean(),
+  next_phase_at: IsoDateTime.nullable(),
+  poster: EventInfo.pick({ title: true, starts_at: true, ends_at: true, location: true }).extend({
+    poster_id: Uuid.nullable(),
+  }),
+  main,
+  profile,
+  recommend,
+  slots: z
+    .array(slot)
+    .length(8)
+    .refine((items) => items.every((item, index) => item.kind === entrance.options[index])),
+  plaza: z.strictObject({ can_post: z.boolean(), album: z.boolean() }),
+  announcement: z.string(),
+  notifications: NotificationSummary.nullable(),
+  schedule,
+  issues: z.array(z.enum(["profiles", "activities", "contacts", "assistants", "notifications"])),
+});
+export type MemberHome = z.infer<typeof MemberHome>;

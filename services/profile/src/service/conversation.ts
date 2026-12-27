@@ -1,3 +1,4 @@
+import { requireProfileBlock, checkTextEdit } from "./editor-policy";
 import type { ProfileRuntime } from "./runtime";
 import { validateItem } from "./facts";
 import { OpError } from "./types";
@@ -27,6 +28,8 @@ export function validateWrites(
     for (const option of question.options) {
       if (!option.writes) continue;
       try {
+        requireProfileBlock(option.writes.block);
+        checkTextEdit(option.writes.value);
         validateItem(option.writes.block, option.writes.value, option.writes.text);
       } catch (error) {
         if (error instanceof OpError)

@@ -1115,6 +1115,9 @@ importers:
       '@hono/node-server':
         specifier: ^1.19.19
         version: 1.19.19(hono@4.13.24)
+      '@jiaoji/db':
+        specifier: workspace:*
+        version: link:../../packages/db
       '@jiaoji/policy':
         specifier: workspace:*
         version: link:../../packages/policy
@@ -1127,6 +1130,15 @@ importers:
       '@jiaoji/service-kit':
         specifier: workspace:*
         version: link:../../packages/service-kit
+      drizzle-orm:
+        specifier: 0.45.4
+        version: 0.45.4(@electric-sql/pglite@0.3.16)(@opentelemetry/api@1.9.1)(postgres@3.4.11)
+      hono:
+        specifier: ^4.13.24
+        version: 4.13.24
+      ioredis:
+        specifier: ^6.1.1
+        version: 6.1.1
       redis:
         specifier: ^5.12.5
         version: 5.12.5(@opentelemetry/api@1.9.1)

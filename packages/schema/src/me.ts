@@ -14,7 +14,11 @@ export const REGISTRATION_VERSIONS = {
 } as const;
 
 /** 未传或未明确选择时，本次发布只向同场成员开放。 */
-export const PublishProfileInput = z.object({ public_page: z.boolean().default(false) });
+export const PublishProfileInput = z.object({
+  public_page: z.boolean().default(false),
+  request_id: Uuid.optional(),
+  draft_version: z.int().nonnegative().optional(),
+});
 
 /** 昵称 */
 export const DisplayNameInput = z.object({ display_name: z.string().trim().min(1).max(16) });

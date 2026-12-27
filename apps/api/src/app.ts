@@ -42,10 +42,11 @@ export interface CoreOptions {
 }
 
 function avatarReader(materials: InternalApi<typeof MATERIAL_INTERNAL>) {
-  return async (userId: string, id: string) => {
-    const image = await materials.avatarImage({ user_id: userId, id });
+  return async (userId: string, id: string, purpose?: "avatar") => {
+    const image = await materials.avatarImage({ user_id: userId, id, purpose });
     return {
       bytes: Buffer.from(image.base64, "base64"),
+      approved_for: image.approved_for,
       contentType: image.content_type,
       filename: image.filename ?? null,
       description: image.description,
@@ -63,12 +64,10 @@ export function createCoreApp(options: CoreOptions) {
   const contacts = internalClient("contact", CONTACT_INTERNAL, at(options.contactUrl));
   const profiles = internalClient("profile", PROFILE_INTERNAL, at(options.profileUrl));
   const signups = internalClient("signup", SIGNUP_INTERNAL, at(options.signupUrl));
-  const me = createMeModule(authenticate, origin, { identity, contacts, profiles, signups });
+  const readers = { identity, contacts, profiles, signups };
+  const me = createMeModule(authenticate, origin, { ...readers, materials });
   const reports = createReports(authenticate, origin, {
-    identity,
-    contacts,
-    profiles,
-    signups,
+    ...readers,
     activities: internalClient("activity", ACTIVITY_INTERNAL, at(options.activityUrl)),
     rosters: internalClient("roster", ROSTER_INTERNAL, at(options.rosterUrl)),
   });

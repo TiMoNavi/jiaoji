@@ -1,0 +1,210 @@
+import { randomUUID } from "node:crypto";
+import { createTestDb } from "@jiaoji/db/testing";
+import type { Db } from "@jiaoji/db";
+import { ACTIVITY_CARD_QUERIES, type ActivityCard } from "@jiaoji/schema";
+import { afterAll, beforeAll, it, expect } from "vitest";
+import { cardRoom, submitted, at } from "./fixtures/activity-cards";
+import { recruitment, project } from "./fixtures/moderation";
+
+let memory: Awaited<ReturnType<typeof createTestDb>>;
+let db: Db;
+beforeAll(async () => {
+  memory = await createTestDb();
+  db = memory.db as unknown as Db;
+}, 60_000);
+afterAll(async () => memory?.pg.close());
+
+function reference({ kind, activity_id, target_id, source_version }: ActivityCard) {
+  return { kind, activity_id, target_id, source_version };
+}
+
+it("已入场无需画像就能看普通入口，发现卡和本队找人均复验发布状态", async () => {
+  const room = cardRoom(db);
+  const { context } = await submitted(room);
+  const { reader, viewer, leader, published } = room;
+  published.delete(leader);
+  expect((await reader.home(viewer(leader))).modules).toHaveLength(2);
+  expect(room.publishedUserIds).not.toHaveBeenCalled();
+  await expect(reader.cards(viewer(leader))).rejects.toMatchObject({ code: "forbidden" });
+  await expect(reader.teamContext(context())).rejects.toMatchObject({ code: "forbidden" });
+  published.add(leader);
+  expect((await reader.teamContext(context())).team.gaps).toEqual(recruitment.gaps);
+  room.publishedUserIds.mockRejectedValueOnce(new Error("模拟发布服务故障"));
+  await expect(reader.cards(viewer(leader))).rejects.toMatchObject({ code: "unavailable" });
+  expect((await reader.home(viewer(leader))).modules).toHaveLength(2);
+});
+
+it("队伍和项目只给可见内容与依据，不复制名单、申请、文件地址或投票明细", async () => {
+  const room = cardRoom(db);
+  const { team, target } = await submitted(room);
+  await room.act(room.other, team.activity_id, "apply", {
+    team_id: team.target_id,
+    note: "仅队长可读的说明",
+  });
+  const result = ACTIVITY_CARD_QUERIES.cards.output.parse(await room.reader.cards(room.viewer()));
+  expect(result.event_id).toBe(room.id);
+  expect(result.items).toHaveLength(2);
+  expect(result.items).toContainEqual(
+    expect.objectContaining({
+      kind: "team",
+      target_id: team.target_id,
+      title: recruitment.name,
+      gaps: recruitment.gaps,
+      remaining: 4,
+      actions: ["view", "apply"],
+    }),
+  );
+  expect(result.items).toContainEqual(
+    expect.objectContaining({
+      kind: "project",
+      target_id: target.target_id,
+      title: project.title,
+      gaps: ["环境设计"],
+      author_id: room.leader,
+      placements: [],
+      actions: ["view"],
+    }),
+  );
+  await checkPublicFields(room, result);
+});
+
+async function checkPublicFields(room: ReturnType<typeof cardRoom>, result: unknown) {
+  const manager = await room.reader.cards(room.viewer(room.host));
+  for (const value of [
+    "仅队长可读的说明",
+    room.other,
+    project.url,
+    "applicants",
+    "members",
+    "scores",
+    "votes",
+  ])
+    expect(JSON.stringify([result, manager])).not.toContain(value);
+}
+
+it("比赛公布前不给名次，公布后只附在对应项目，关闭比赛清除标注", async () => {
+  const room = cardRoom(db);
+  const { board } = await submitted(room);
+  const contest = await room.add("contest", undefined, { entries: board.id });
+  const before = await room.reader.cards(room.viewer());
+  expect(before.items.find((item) => item.kind === "project")?.placements).toEqual([]);
+  await room.act(room.host, contest.id, "publish");
+  const current = await room.reader.cards(room.viewer());
+  expect(current.items.find((item) => item.kind === "project")?.placements).toMatchObject([
+    { contest_id: contest.id, rank: null },
+  ]);
+  await room.setOpen(contest.id, 0, false);
+  expect(
+    (await room.reader.cards(room.viewer())).items.find((item) => item.kind === "project")
+      ?.placements,
+  ).toEqual([]);
+});
+
+it("修改内容即使时间未变也要作废旧依据，撤下招募只保留项目，撤下作品后不再给卡", async () => {
+  const room = cardRoom(db);
+  const { team, target } = await submitted(room);
+  const { reader, viewer } = room;
+  const items = (await reader.cards(viewer())).items;
+  const references = items.map(reference);
+  expect(
+    (await reader.cards({ ...viewer(), references: [...references, ...references] })).items,
+  ).toEqual(items);
+  await room.act(room.leader, team.activity_id, "update", {
+    team_id: team.target_id,
+    gaps: ["场景建模"],
+  });
+  expect((await reader.cards({ ...viewer(), references })).items.map((row) => row.kind)).toEqual([
+    "project",
+  ]);
+  await room.hide(team);
+  expect((await reader.cards({ ...viewer(), references })).items).toEqual([]);
+  expect((await reader.cards(viewer())).items).toMatchObject([
+    { kind: "project", team_name: null },
+  ]);
+  await room.hide(target);
+  expect((await reader.cards(viewer())).items).toEqual([]);
+});
+
+it("本队有缺口才可找人，队员可看、非队员和主办方不可借身份查看，满员立即关闭", async () => {
+  const room = cardRoom(db);
+  const { team, context } = await submitted(room);
+  const { leader, admin, other, reader, viewer } = room;
+  const { activity_id: board, target_id: team_id } = team;
+  const before = await reader.teamContext(context());
+  await expect(reader.teamContext(context(admin))).rejects.toMatchObject({ code: "forbidden" });
+  await room.act(leader, board, "update", { team_id, gaps: [] });
+  await expect(reader.teamContext(context())).rejects.toMatchObject({ code: "conflict" });
+  await room.act(leader, board, "update", { team_id, gaps: ["交互"] });
+  await expect(
+    reader.teamContext({ ...context(), source_version: before.team.source_version }),
+  ).rejects.toMatchObject({ code: "conflict" });
+  await room.act(other, board, "apply", { team_id, note: "负责交互" });
+  const applied = await reader.cards(viewer(other));
+  expect(applied.items.find((item) => item.kind === "team")?.actions).not.toContain("apply");
+  await room.act(leader, board, "accept", { team_id, user_id: other });
+  expect((await reader.teamContext(context(other))).team.gaps).toEqual(["交互"]);
+  await room.configure(board, 0, { max_size: 2, closes_at: null });
+  await expect(reader.teamContext(context(other))).rejects.toMatchObject({ code: "conflict" });
+  expect((await reader.cards(viewer())).items.some((item) => item.kind === "team")).toBe(false);
+});
+
+it("关闭、重开、跨场和本场资格变更后旧引用不能继续提供操作", async () => {
+  const room = cardRoom(db);
+  const { team, context } = await submitted(room);
+  const { reader, viewer, leader } = room;
+  const references = (await reader.cards(viewer())).items.map(reference);
+  await room.setOpen(team.activity_id, 0, false);
+  await expect(reader.teamContext(context())).rejects.toMatchObject({ code: "conflict" });
+  expect((await reader.cards(viewer())).items.map((item) => item.kind)).toEqual(["project"]);
+  await room.setOpen(team.activity_id, 1, true);
+  expect((await reader.cards({ ...viewer(), references })).items.map((item) => item.kind)).toEqual([
+    "project",
+  ]);
+  const foreign = cardRoom(db);
+  await expect(
+    foreign.reader.teamContext({ ...context(), ...foreign.viewer() }),
+  ).rejects.toMatchObject({ code: "not_found" });
+  room.roles.set(leader, randomUUID());
+  await expect(reader.teamContext(context())).rejects.toMatchObject({ code: "not_found" });
+  room.roles.delete(leader);
+  await expect(reader.cards(viewer(leader))).rejects.toMatchObject({ code: "not_found" });
+  await expect(reader.home(viewer(leader))).rejects.toMatchObject({ code: "not_found" });
+  expect((await reader.cards(viewer())).items).toEqual([]);
+});
+
+it("取发布状态期间撤下、关闭或换入场资格时，不回传旧卡", async () => {
+  const room = cardRoom(db);
+  const { team, target } = await submitted(room);
+  const { reader, viewer } = room;
+  room.publishedUserIds.mockImplementationOnce(async ({ ids }) => {
+    await room.hide(target);
+    await room.setOpen(team.activity_id, 0, false);
+    return { ids, public_ids: [] };
+  });
+  expect((await reader.cards(viewer())).items).toEqual([]);
+  room.publishedUserIds.mockImplementationOnce(async ({ ids }) => {
+    room.roles.set(room.reporter, randomUUID());
+    return { ids, public_ids: [] };
+  });
+  await expect(reader.cards(viewer())).rejects.toMatchObject({ code: "not_found" });
+});
+
+it("已撤回画像的作者、关闭成员可见性和已结束的活动都不给出新联系方向", async () => {
+  const room = cardRoom(db);
+  await submitted(room);
+  room.published.delete(room.leader);
+  const current = async () =>
+    (await room.reader.cards(room.viewer())).items.find((item) => item.kind === "project");
+  expect((await current())?.author_id).toBeNull();
+  room.published.add(room.leader);
+  room.gate.people_visibility = "organizer";
+  expect((await current())?.author_id).toBeNull();
+  room.gate.people_visibility = "members";
+  room.gate.ends_at = at(room, 0);
+  expect((await room.reader.cards(room.viewer())).items).toMatchObject([
+    { kind: "project", gaps: [], author_id: null, actions: ["view"] },
+  ]);
+  room.gates.length = 0;
+  await expect(room.reader.cards(room.viewer())).rejects.toMatchObject({ code: "not_found" });
+  await expect(room.reader.home(room.viewer())).rejects.toMatchObject({ code: "not_found" });
+});
