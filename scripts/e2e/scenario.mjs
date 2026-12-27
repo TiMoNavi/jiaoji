@@ -10,11 +10,12 @@ import { verifyDraftSetups } from "./preset-drafts.mjs";
 import { verifyPhaseSwitch } from "./phases.mjs";
 import { verifyEnrollment } from "./enrollment.mjs";
 import { verifyRegistration } from "./registration.mjs";
+import { exchangeContacts, verifyErasure } from "./contact-lifecycle.mjs";
 import { stop } from "./processes.mjs";
 
 const testTitle = "联调活动";
 
-export async function scenario(sqlOf) {
+export async function scenario(sqlOf, expiry) {
   const alice = await register("alice", "联调甲");
   const bob = await register("bob", "联调乙");
   step("两个账号经网关完成登录和注册");
@@ -36,8 +37,9 @@ export async function scenario(sqlOf) {
   await verifyInbox(alice, bob);
   await verifyOnsite(alice, bob);
   await verifyProfileNeeds(alice, bob);
-  await verifyMemberHome(alice, bob);
+  const review = await verifyMemberHome(alice, bob);
   await verifyDiscovery(alice, bob);
+  await expiry?.(alice, event.data.id, review);
   await verifyErasure(bob, sqlOf);
   return { alice };
 }
@@ -197,40 +199,6 @@ async function verifyProfile(alice, event) {
   step("画像服务：草稿、进场资料、主办方看名单");
 }
 
-async function exchangeContacts(alice, bob) {
-  // core 经内部接口写进联系方式服务
-  await bob.request("/api/me/contacts", {
-    method: "POST",
-    expect: 201,
-    body: { kind: "wechat_id", value: "e2e_bob_wx", label: "", audience: "connected" },
-  });
-  const sent = await alice.request("/api/contacts/requests", {
-    method: "POST",
-    expect: 201,
-    body: { target_id: bob.id, message: "想认识一下" },
-  });
-  await bob.request(`/api/contacts/requests/${sent.data.id}`, {
-    method: "PATCH",
-    expect: 200,
-    body: { decision: "accepted" },
-  });
-  const inbox = await alice.request("/api/contacts/inbox", { expect: 200 });
-  assert(
-    inbox.data.contacts[0]?.channels[0]?.value === "e2e_bob_wx",
-    "同意后应该看到对方的联系方式",
-    inbox.data,
-  );
-  step("联系方式服务：添加、发请求、同意、查看（认人和同场来自 core）");
-
-  const bobAccount = await bob.request("/api/account/me", { expect: 200 });
-  const path = `/api/profiles/${bobAccount.data.handle}`;
-  for (const suffix of ["", "/page"]) {
-    const page = await alice.request(path + suffix, { expect: 404 });
-    assert(!JSON.stringify(page.data).includes("e2e_bob_wx"), "未发布的主页带出了联系方式");
-  }
-  step("同意交换后可在收件箱读联系方式，未发布的主页仍然关闭");
-}
-
 async function checkMaterialsAndMatch(alice, bob) {
   const materials = await alice.request("/api/materials", { expect: 200 });
   assert(materials.data.items.length === 0, "材料列表应该是空的", materials.data);
@@ -370,26 +338,6 @@ async function askAssistant(bob, chat, preset, name) {
   });
 }
 
-async function verifyErasure(bob, sqlOf) {
-  await bob.request("/api/account/me", { method: "DELETE", expect: 202 });
-  await bob.request("/api/account/me", { expect: 401 });
-  await until("注销删除清掉联系方式", async () => {
-    const [contacts] = await sqlOf("contact")`select
-      (select count(*) from contact.contact_channels where user_id = ${bob.id})::int as channels,
-      (select count(*) from contact.contact_grants where target_id = ${bob.id}
-         or requester_id = ${bob.id})::int as grants`;
-    const [events] = await sqlOf("signup")`select
-      count(*)::int as members from signup.event_members where user_id = ${bob.id}`;
-    const [accounts] = await sqlOf("identity")`select
-      count(*)::int as logins from identity.identities where user_id = ${bob.id}`;
-    const row = { ...contacts, ...events, ...accounts };
-    if (row.channels || row.grants || row.members || row.logins)
-      throw new Error(JSON.stringify(row));
-    return true;
-  });
-  step("注销：事件经 Redis 投递，账号、联系方式等服务各删各的");
-}
-/** 联系方式服务挂掉：主页照常打开，只有联系方式相关的接口报暂时不可用 */
 export async function outage(contact, { alice }) {
   stop(contact);
   await until("联系方式服务停下", async () =>

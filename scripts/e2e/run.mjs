@@ -12,6 +12,8 @@ import { startMockOidc } from "./mock-oidc.mjs";
 import { client, gateway, origin, ports } from "./config.mjs";
 import { withDatabases } from "./database.mjs";
 import { stopAll } from "./processes.mjs";
+import { restartable } from "./restart.mjs";
+import { verifyExpiry } from "./retention.mjs";
 import { startServices, waitForServices } from "./services.mjs";
 import { outage, scenario } from "./scenario.mjs";
 
@@ -36,15 +38,20 @@ async function main(sqlOf) {
     redirectUri: `${origin}/api/auth/callback`,
   });
   try {
-    const contact = startServices(oidc);
+    const workers = restartable();
+    startServices(oidc, workers.launch);
     await waitForServices();
-    const people = await scenario(sqlOf);
+    const expiry =
+      process.env.E2E_RETENTION === "1"
+        ? (host, id, room) => verifyExpiry(sqlOf, host, id, room, workers.restart)
+        : undefined;
+    const people = await scenario(sqlOf, expiry);
     if (process.env.E2E_INVITATIONS === "1") {
       await import("../../apps/app/test/pages/invitation-live.mjs");
       if (process.exitCode) throw new Error("浏览器邀请流程未通过");
     }
     // 保持运行时要留着联系方式服务给人看，不做停机检查
-    if (process.env.E2E_KEEP !== "1") await outage(contact, people);
+    if (process.env.E2E_KEEP !== "1") await outage(workers.current("contact"), people);
     console.info("联调通过");
     if (process.env.E2E_KEEP === "1") await keepRunning();
   } finally {
