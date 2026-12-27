@@ -74,8 +74,12 @@ async function inviteLookup({ page }) {
 }
 async function inspectEvent({ page }) {
   await says(page, "体验者19");
-  await page.getByRole("button", { name: "分享海报" }).first().click();
-  await page.locator("dialog[open]").first().waitFor();
+  const poster = page.locator(".org-poster");
+  await poster.getByRole("button", { name: "海报与二维码" }).click();
+  const dialog = page.getByRole("dialog", { name: "活动海报" });
+  await dialog.getByRole("link", { name: "下载图片" }).waitFor();
+  await dialog.locator("img").evaluate((image) => image.decode());
+  assert.equal(await dialog.locator("img").evaluate((img) => img.naturalWidth), 1080);
   await page.keyboard.press("Escape");
 }
 async function screen({ page }) {
@@ -158,7 +162,7 @@ export const cases = [
   ["invite", "/e/MAP234", "河岸创作夜", join],
   ["host", "/organizer/new", "直接填表", (t) => sendMessage(t, "event")],
   ["form", "/organizer/new/form", "保存草稿", create],
-  ["manage", `/organizer/${eventId}`, "分享海报", inspectEvent],
+  ["manage", `/organizer/${eventId}`, "海报与二维码", inspectEvent],
   ["gate", `/organizer/${eventId}/checkin/${activityId}`, "东门签到", screen],
   [
     "scan",
