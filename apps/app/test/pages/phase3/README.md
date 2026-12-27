@@ -22,11 +22,13 @@ $review = Join-Path $parent ("review-" + (Get-Date -Format yyyyMMdd-HHmmss))
 $env:PAGE_TEST_EXAMPLE = "0"
 node --import tsx apps/app/test/pages/phase3/first.mjs "$review/first" both
 node --import tsx apps/app/test/pages/phase3/home-actions.mjs "$review/home"
+node --import tsx apps/app/test/pages/phase3/keyboard.mjs
 node apps/site/test/share-pages.mjs
 ```
 
 - [first](first.mjs) 核对同一张海报下五个阶段，另有休闲局问答。用四种说明书对照本人、访客和实际下载文件。可在 `both` 后加 `home` 或 `manual` 单独重跑一半。
 - [home-actions](home-actions.mjs) 另核对海报、权限、通知、阶段、反馈和异常。访客脚本检查公开预览、更新、撤回和媒体。
+- [keyboard](keyboard.mjs) 以 Tab、回车和 Esc 实际操作海报、时段、问答及公开说明书目录。另加 320、375、600、768、1024 五种屏宽，检测焦点是否被固定栏遮住、菜单收起后是否可接着操作。只抽查实色背景上的主按钮、步骤和一段说明书正文的文字对比度。
 - 活动和账号均使用本机样例接口。联调实际审批、核验和权限，另用[网关及独立数据库](../../../../../scripts/e2e/README.md)的 `E2E_INVITATIONS=1`。
 
 ## 在本机内存库里实际注册和发布

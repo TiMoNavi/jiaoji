@@ -11,6 +11,11 @@
 - 产品方上一轮答复原话（2026-12-26，经对话转达并在 Codex 提问中明确）：“停点 1 通过”。“不要任何年龄逻辑”。“AI测试用deepseek”。付费总上限为“总计最多 20 元人民币”。
 - 当前范围见 [KICKOFF](../KICKOFF.md) 第 7 节、[开发步骤](product/plan.md)和 [D96](design/10-decisions.md)。阶段 2 的付费检查已结束，估计最多 0.398662 元。新一轮仅用虚构资料，超出上述范围须另问。
 
+## 2026-12-27 · 活动和说明书的键盘路径 · `codex/p3-keyboard`
+
+- 新增[键盘检查](../apps/app/test/pages/phase3/keyboard.mjs)。通过 Tab 找到入口，回车打开，检查焦点进入弹窗、两人问答换题后留在操作处、按 Esc 回到原按钮。未登录用目录进入“关于我”，标题能看到，窄屏菜单自动收起。检查滚动后按钮与标题中心能实际触及。
+- `node --import tsx apps/app/test/pages/phase3/keyboard.mjs` 首次双宽 4 组通过，补测后 320、375、390、600、768、1024、1440 七种宽度共 14 组通过。主按钮、一个步骤和说明书简介文字对比度分别为 6.12、6.85、6.92，抽查的正文至少 16 像素。仅限这三处实色背景，未做读屏软件或全站无障碍认证。新增脚本 ESLint 和 Prettier 通过。下一步核对正式构建中的预览隔离与匿名分享。
+
 ## 2026-12-27 · 真实网关的双端邀请验证与重跑说明 · `codex/p3-test-notes`
 
 - [页面检查](../apps/app/test/pages/README.md)更新为 20 页、每宽 14 条异常与分流，补[阶段 3 指令](../apps/app/test/pages/phase3/README.md)。两篇合计 47 个本地引用与图册入口均可达。`node --import tsx --test --test-concurrency=1` 运行成员首页与阶段 3 的 4 个离线脚本，17/17 通过。`node --test --test-concurrency=1 scripts/e2e/*.test.mjs` 59/59，用时 98.69 秒。
