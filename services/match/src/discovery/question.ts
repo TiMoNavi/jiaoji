@@ -6,7 +6,8 @@ import { answerQuestion } from "../service/questions";
 import { matchContext, type MatchContext } from "../types";
 import { allowedCard } from "../verify";
 import { readFrame, requireOpen, stale, type Frame } from "./access";
-import { currentEvidence, names } from "./delivery";
+import { currentEvidence } from "./delivery";
+import { pagesFor } from "./person";
 import { gather, previous } from "./direction";
 import type { DiscoveryOptions } from "./options";
 
@@ -53,8 +54,10 @@ async function readCard(policy: DiscoveryOptions, input: Question) {
   requireOpen(frame);
   const pool = await gather(policy, frame, record.surface);
   if (!currentEvidence(pool, record, await previous(policy, pool, record))) throw stale();
-  const label = (await names(policy, [target])).get(target);
-  if (!label || signal.aborted) throw stale();
+  const page = (await pagesFor(policy, frame, [target])).get(target);
+  if (!page || signal.aborted) throw stale();
+  const name = page.owner.displayName;
+  const label = safeText(name) ? name : "这位成员";
   return { frame, source: evidence(frame, target, label, question) };
 }
 

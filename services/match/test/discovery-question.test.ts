@@ -176,3 +176,18 @@ it("提问人已跳到别的卡片时，中止后续模型调用", async () => {
   expect(chat).toHaveBeenCalledTimes(1);
   expect(await response.text()).not.toContain(answer);
 });
+
+it("云朵只用本场允许公开的称呼，原账号改名不影响提问，收回画像后立即失效", async () => {
+  const { sources, chat, post } = await setup();
+  sources.identity.cards.mockRejectedValue(new Error("不应读取账号"));
+  expect((await post()).status).toBe(200);
+  expect(sources.identity.cards).not.toHaveBeenCalled();
+  for (const [call] of chat.mock.calls) expect(call.user).not.toContain("乔木");
+  chat.mockClear();
+  const original = sources.profiles.matchPage;
+  vi.spyOn(sources.profiles, "matchPage").mockImplementationOnce(async ({ pub_no }) =>
+    original({ pub_no: pub_no + 1 }),
+  );
+  expect((await post()).status).toBe(409);
+  expect(chat).not.toHaveBeenCalled();
+});

@@ -70,3 +70,12 @@ it.each([
     askAboutCard(event, person, "适合组队吗", new AbortController().signal),
   ).rejects.toThrow(/有变化/);
 });
+
+it("只把单人回答开头的匿名序号换成代称，原文和正文中的排名不受影响", async () => {
+  const ask = () => askAboutCard(event, person, "做过什么", new AbortController().signal);
+  const answer = "第1位在比赛中拿到第1位。";
+  request.mockResolvedValueOnce({ grounded: true, answer });
+  expect((await ask()).answer).toBe("TA 在比赛中拿到第1位。");
+  request.mockResolvedValueOnce({ grounded: false, answer });
+  expect((await ask()).answer).toBe(answer);
+});

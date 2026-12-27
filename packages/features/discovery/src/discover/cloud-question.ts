@@ -33,5 +33,10 @@ export async function askAboutCard(
   const result = await api<unknown>(path, "POST", body, limit);
   const answer = MatchAnswer.strict().safeParse(result);
   if (!answer.success || !answer.data.answer.trim()) throw changed();
-  return answer.data;
+  const { grounded, answer: text } = answer.data;
+  // 云朵每次只核对一个人。将模型开头的匿名编号还原为代称，保留引用原文。
+  return {
+    grounded,
+    answer: grounded ? text.replace(/^第1位(?=在|做|能|曾|有|擅长|负责|可以)/u, "TA ") : text,
+  };
 }
