@@ -20,7 +20,7 @@ import {
 } from "./invitation-live-api.mjs";
 
 const button = (scope, name) => scope.getByRole("button", { name, exact: true });
-const workspace = (page) => page.locator(".ui-as-app");
+const workspace = (page) => page.locator(".ui-as-app,main.mh");
 const newHint = () => "paper-" + randomUUID().slice(0, 14);
 const isMock = (url) => url.origin + url.pathname === mockLogin;
 const onSite = (path) => (url) => url.origin === site && url.pathname === path;
@@ -161,14 +161,32 @@ async function backToInvite(page, event) {
   check((await workspace(page).count()) === 0, "确认入场前不应出现活动工作台");
 }
 
-async function entered(page, event, id) {
-  await workspace(page).first().waitFor();
-  await page.getByRole("heading", { name: event.title, exact: true }).waitFor();
+function watchEntry(page, event) {
+  const gate = { allowed: false, early: false, loaded: false };
+  page.on("request", (request) => {
+    const url = new URL(request.url());
+    if (url.origin !== site || !url.pathname.startsWith(event.path + "/")) return;
+    const path = url.pathname.slice(event.path.length);
+    if (!/^\/(home|activities|notifications|members|posts|photos)(\/|$)/.test(path)) return;
+    if (!gate.allowed) gate.early = true;
+    if (path === "/home" && request.method() === "GET") gate.loaded = true;
+  });
+  return gate;
+}
+
+async function entered(page, event, id, gate) {
+  const main = page.locator('main.mh[data-event-id="' + event.id + '"]');
+  await main.getByRole("heading", { name: event.title, exact: true }).waitFor();
+  await main.locator(".mh-guide").waitFor();
+  await main.locator(".mh-find.mh-locked").waitFor();
+  check(!gate.early && gate.loaded, "报名确认和审批通过前不能请求本场内部资料");
+  check((await main.locator('a[href^="/organizer/"]').count()) === 0, "参加者出现管理入口");
   check(page.url() === site + event.invitation, "入场后没有回到原活动");
   await verifyStanding(page, event, id, "active");
 }
 
 async function approval(page, event, hint) {
+  const gate = watchEntry(page, event);
   await enterLogin(page, event, hint, "立即报名");
   await register(page, false);
   phase = "注册后回到原邀请，等待本人确认报名";
@@ -188,12 +206,14 @@ async function approval(page, event, hint) {
   await verifyStanding(page, event, id, "pending");
   phase = "主办方通过申请，参加者刷新进度并直接入场";
   await approve(event, id);
+  gate.allowed = true;
   await pending.click();
-  await entered(page, event, id);
+  await entered(page, event, id, gate);
   return id;
 }
 
 async function roster(page, event, hint, id) {
+  const gate = watchEntry(page, event);
   await enterLogin(page, event, hint, "登录后核验名单");
   phase = "老账号登录后返回第二场，普通报名不能代替核验";
   await backToInvite(page, event);
@@ -221,8 +241,9 @@ async function roster(page, event, hint, id) {
   await secret.fill(event.ticket.secret);
   await button(form, "核验").click();
   await form.getByText(/已入场/).waitFor();
+  gate.allowed = true;
   await button(form, "关闭").click();
-  await entered(page, event, id);
+  await entered(page, event, id, gate);
 }
 
 async function run(browser, host) {

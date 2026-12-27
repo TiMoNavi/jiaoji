@@ -3,6 +3,7 @@ import { chromium } from "playwright";
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { setup, origin, finish } from "./backend.mjs";
+import { configureMember, entered, outside } from "./member-home.mjs";
 import {
   attachSample,
   inviteApi,
@@ -20,7 +21,6 @@ const button = (scope, name) => scope.getByRole("button", { name, exact: true })
 const dialog = (page) => page.getByRole("dialog", { name: "名单核验" });
 const count = (fixture, req) => fixture.sent.filter((entry) => entry.req === req).length;
 const go = (page, suffix = "") => page.goto(origin + invitation + suffix);
-const live = (page) => page.locator(".ui-as-app").first().waitFor();
 
 async function prefillOnly({ page, sample }) {
   sample.invite = { ...invite, join_policy: "approval" };
@@ -55,7 +55,8 @@ async function prefillOnly({ page, sample }) {
   assert.equal(count(sample, "POST " + join), 0);
 }
 
-async function approval({ page, sample }) {
+async function approval(test) {
+  const { page, sample } = test;
   const req = "POST " + join;
   sample.fail.add(req);
   await button(page, "立即报名").click();
@@ -69,15 +70,16 @@ async function approval({ page, sample }) {
   await page.getByText("申请已提交", { exact: true }).waitFor();
   await button(page.getByRole("dialog"), "关闭").click();
   await button(page, "等待主办方通过").waitFor();
-  assert.equal(await page.locator(".ui-as-app").count(), 0);
+  await outside(test, test.participationStart);
   sample.invite.viewer = standing("active");
   await button(page, "等待主办方通过").click();
-  await live(page);
+  await entered(test);
   assert.equal(page.url(), origin + invitation);
   assert.equal(count(sample, req), 2);
 }
 
-async function admitted({ page, sample }) {
+async function admitted(test) {
+  const { page, sample } = test;
   sample.overview = overview(true);
   sample.invite = { ...invite, join_policy: "roster", full: true, registration: "paused" };
   sample.admitted = true;
@@ -94,17 +96,18 @@ async function admitted({ page, sample }) {
   await button(form, "核验").click();
   await form.getByText(/已入场/).waitFor();
   await button(form, "关闭").click();
-  await live(page);
+  await entered(test);
   assert.equal(page.url(), origin + invitation);
   assert.equal(count(sample, "POST " + join), 2);
 }
 
-async function direct({ page, sample }) {
+async function direct(test) {
+  const { page, sample } = test;
   sample.invite = { ...invite, join_policy: "open", viewer: standing("left") };
   sample.overview = overview(true, [], []);
   await go(page, "?join=1");
   await button(page, "确认报名").click();
-  await live(page);
+  await entered(test);
   assert.equal(page.url(), origin + invitation);
   assert.equal(count(sample, "POST " + join), 3);
 }
@@ -201,7 +204,14 @@ async function run(browser, width) {
   const api = await inviteApi(test.sample);
   try {
     for (const check of [...organizers, ...participants]) {
+      if (check === prefillOnly) {
+        test.participationStart = test.calls.length;
+        await configureMember(test, () => test.sample.invite.viewer?.state === "active");
+      }
+      const since = test.calls.length;
       await check(test);
+      if (participants.includes(check) && test.sample.invite.viewer?.state !== "active")
+        await outside(test, since);
       assert(
         await test.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1),
       );
