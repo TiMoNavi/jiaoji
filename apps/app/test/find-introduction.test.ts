@@ -46,13 +46,14 @@ afterEach(() => vi.unstubAllGlobals());
 it("打开与确认都按原场原推荐重新核对，只有明确提交才使用介绍接口", async () => {
   const result = await loadAuthorized(source);
   expect(result.page).toEqual(detail.page);
-  expect(load).toHaveBeenCalledWith(person.id, person.recommendation_id);
+  expect(load).toHaveBeenNthCalledWith(1, person.id, person.recommendation_id, undefined);
   const attempt = prepareMessage(message);
   expect(fetcher).not.toHaveBeenCalled();
   const id = randomUUID();
   fetcher.mockResolvedValueOnce(Response.json({ id, status: "pending", already_sent: false }));
   const receipt = await submitIntroduction(source, attempt, signal);
   expect(load).toHaveBeenCalledTimes(2);
+  expect(load).toHaveBeenNthCalledWith(2, person.id, person.recommendation_id, signal);
   expect(fetcher).toHaveBeenCalledTimes(1);
   expect(fetcher.mock.calls[0]![0]).toEqual("/api/contacts/requests");
   expect(JSON.parse(fetcher.mock.calls[0]![1].body)).toEqual({

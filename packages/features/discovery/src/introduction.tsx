@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { ApiFailure } from "@jiaoji/api-client";
 import { hideContacts } from "@jiaoji/web-kit/components/flow/store";
 import {
+  IntroductionCheckFailed,
   prepareMessage,
   submitIntroduction,
   type Attempt,
@@ -11,11 +12,13 @@ import {
 
 type State =
   | { status: "editing" | "confirm" | "sending" }
-  | { status: "invalid" | "retry" | "conflict" | "expired"; message: string }
+  | { status: "invalid" | "retry" | "conflict" | "expired" | "recheck"; message: string }
   | { status: "sent"; receipt: Receipt };
 type Form = ReturnType<typeof useIntroduction>;
 
 function failure(error: unknown): State {
+  if (error instanceof IntroductionCheckFailed)
+    return { status: "recheck", message: error.message };
   const code = error instanceof ApiFailure ? error.code : "network";
   if (code === "conflict") return { status: "conflict", message: "已有申请，请先到收件箱核对。" };
   if (code === "validation_failed" || code === "bad_request")
@@ -25,7 +28,9 @@ function failure(error: unknown): State {
   return { status: "retry", message: "还不能确认是否发出。请先核对收件箱，再决定是否重试。" };
 }
 
-function useDelivery(source: Source, setState: (state: State) => void) {
+type IntroductionSource = Source & { onUnavailable?: (error: unknown) => void };
+
+function useDelivery(source: IntroductionSource, setState: (state: State) => void) {
   const current = useRef<AbortController | null>(null);
   useEffect(() => () => current.current?.abort(), []);
   return async (attempt: Attempt) => {
@@ -38,14 +43,17 @@ function useDelivery(source: Source, setState: (state: State) => void) {
       const receipt = await submitIntroduction(source, attempt, signal);
       if (!controller.signal.aborted) setState({ status: "sent", receipt });
     } catch (error) {
-      if (!controller.signal.aborted) setState(failure(error));
+      if (controller.signal.aborted) return;
+      const result = failure(error);
+      if (result.status === "recheck" || result.status === "expired") source.onUnavailable?.(error);
+      setState(result);
     } finally {
       current.current = null;
     }
   };
 }
 
-export function useIntroduction(source: Source, draft = "") {
+export function useIntroduction(source: IntroductionSource, draft = "") {
   const [note, setNote] = useState(() => hideContacts(draft));
   const [state, setState] = useState<State>({ status: "editing" });
   const attempt = useRef<Attempt | undefined>(undefined);
@@ -112,7 +120,7 @@ export function IntroductionNote({ form, name }: { form: Form; name: string }) {
 
 export function SubmitIntroduction({ form }: { form: Form }) {
   const { state, note, submit } = form;
-  if (["sent", "conflict", "expired"].includes(state.status)) return null;
+  if (["sent", "conflict", "expired", "recheck"].includes(state.status)) return null;
   const text =
     state.status === "sending"
       ? "正在发送…"

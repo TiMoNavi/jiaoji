@@ -288,6 +288,7 @@ function detailFor(state, query) {
   );
   assert(state.records.has(id));
   state.checks.push(id);
+  if (state.checkUnavailable) return failure(state, 503, "unavailable", "核对服务暂时不可用");
   if (state.revoked)
     return failure(state, 404, "not_found", "当前找人记录已失效，请回到活动重新找人");
   return state.records.get(id);

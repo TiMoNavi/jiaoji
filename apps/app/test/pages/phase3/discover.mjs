@@ -6,6 +6,8 @@ import { openFixtures, origin } from "./backend.mjs";
 import { outputFolder, reviewPage, sequence, shot, viewports } from "./capture.mjs";
 import { discoveryExample, otherNeed, wireDiscovery } from "./discover-fixtures.mjs";
 
+import { interruptedIntroduction } from "./discover-introduction.mjs";
+
 const [directory, width = "both"] = process.argv.slice(2);
 assert(["390", "1440", "both"].includes(width));
 const folder = await outputFolder(directory);
@@ -334,7 +336,7 @@ function checked(state, errors) {
   );
   const expected = [...state.failures];
   for (const message of errors) {
-    const status = message.match(/^控制台错误 Failed to load resource:.*\b(403|404)\b/);
+    const status = message.match(/^控制台错误 Failed to load resource:.*\b(403|404|503)\b/);
     const found = expected.indexOf(Number(status?.[1]));
     assert(found >= 0, message);
     expected.splice(found, 1);
@@ -350,7 +352,7 @@ async function inspect(browser, fixtures, viewport, phase, run) {
   });
   try {
     await wireDiscovery(page, state);
-    await run(page, state);
+    await run(page, state, capture);
     checked(state, errors);
   } catch (error) {
     console.error("发现页检查未通过", viewport.width, run.name, errors);
@@ -369,6 +371,7 @@ const cases = [
   [2, filters],
   [2, team],
   [2, privateCard],
+  [2, interruptedIntroduction],
   [2, withdrawal],
   [2, settings],
   [2, write],

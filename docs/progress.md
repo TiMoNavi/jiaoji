@@ -11,6 +11,12 @@
 - 产品方上一轮答复原话（2026-12-26，经对话转达并在 Codex 提问中明确）：“停点 1 通过”。“不要任何年龄逻辑”。“AI测试用deepseek”。付费总上限为“总计最多 20 元人民币”。
 - 当前范围见 [KICKOFF](../KICKOFF.md) 第 7 节、[开发步骤](product/plan.md)和 [D96](design/10-decisions.md)。阶段 2 的付费检查已结束，估计最多 0.398662 元。新一轮仅用虚构资料，超出上述范围须另问。
 
+## 2026-12-27 · 发送前核对中断与恢复 · `codex/p3-intro-check`
+
+- 全仓检查先发现原网页用例仍按两参数调用核对，实际已传入取消信号。修正断言后追加 11 例，最初 6 例失败，定位到网络中断也会被当成推荐失效。按 D108 分开核对未通过、真正撤权和已发待查。核对中断收起旧人物，当前弹窗保留留言。核实成功后不自动送出。
+- `pnpm --filter @jiaoji/feature-discovery test --maxWorkers=1` 3 文件 52 项通过，类型检查通过。`pnpm --filter @jiaoji/web exec vitest run --maxWorkers=1 test/find-introduction.test.ts` 13 项通过。`discover.mjs` 在 390 和 1440 共输出 70 张，模拟 503 后重试确认同一推荐、原留言和按钮间距，模拟 404 后旧内容不可见，两段均未发送介绍。
+- [评审分支补四张](https://github.com/TiMoNavi/jiaoji/blob/codex/review-phase-3/review/phase-3/find/README.md)并在 GitHub 回读确认。`83a7ff0` 共 921 张 PNG、12 段 MP4、26 份索引，2765 个引用可达，未发现无入口的文件。下一步整理走查脚本，复跑整站、正式构建与全仓检查。
+
 ## 2026-12-27 · 旧库升级、到期与正式页面 · `codex/p3-share-release`
 
 - `E2E_ENROLLMENT_UPGRADE=1 E2E_RETENTION=1 pnpm e2e` 在另外的新测试目录中完成。单库 138.529 秒、分库 219.427 秒，各 48 步通过。以虚构的旧活动和名单检验两遍升级，额外核对导出提醒对象、满 30 天时拒绝明细、重启后清理本场明细但保留汇总、独立联系、个人画像和另一场记录。测试进程已退出，未删除原数据库或卷。

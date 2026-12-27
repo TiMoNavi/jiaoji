@@ -211,7 +211,7 @@ export function PersonCard(props: CardProps) {
           {state.error && <p role="alert">{state.error}</p>}
         </>
       ) : (
-        <Placeholder portrait={portrait} />
+        !state.open && <Placeholder portrait={portrait} />
       )}
       {state.open && <PersonSheet card={props} state={state} portrait={portrait} />}
     </article>

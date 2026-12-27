@@ -56,11 +56,30 @@ export function prepareMessage(text: string, previous?: Attempt): Attempt {
   return previous?.message === message ? previous : { id: newRequestId(), message };
 }
 
+export class IntroductionCheckFailed extends Error {
+  constructor(cause: unknown) {
+    super("暂时无法核对这条推荐。\n介绍没有发出，留言已保留。", { cause });
+  }
+}
+
+// 核对和送出是两次请求。只有核对阶段可以确定介绍还没有发出。
+async function recheckBeforeSending(source: Source, signal: AbortSignal) {
+  try {
+    await loadAuthorized(source, signal);
+    signal.throwIfAborted();
+  } catch (error) {
+    const temporary = ["network", "unavailable", "upstream_failed", "rate_limited", "internal"];
+    if (signal.aborted || (error instanceof ApiFailure && temporary.includes(error.code)))
+      throw new IntroductionCheckFailed(error);
+    expired();
+  }
+}
+
 export async function submitIntroduction(source: Source, attempt: Attempt, signal: AbortSignal) {
   const { eventId, person } = source;
   if (!eventId || !canIntroduce(source)) expired();
   signal.throwIfAborted();
-  await loadAuthorized(source, signal).catch(expired);
+  await recheckBeforeSending(source, signal);
   signal.throwIfAborted();
   const result = await sendIntroductionRequest(
     person.id,

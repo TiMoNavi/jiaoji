@@ -67,14 +67,18 @@ function useDetail({ person, eventId, load, onUnavailable }: DialogProps) {
       },
     });
   }, [eventId, id, recommendation_id, load, attempt, onUnavailable]);
-  return { response, reload: () => retry((n) => n + 1) };
+  function reload() {
+    setResponse(undefined);
+    retry((n) => n + 1);
+  }
+  return { response, reload };
 }
 
 function usePersonDialog(props: DialogProps) {
   const { response, reload } = useDetail(props);
   const [preview, setExpanded] = useState<Page | "peer">();
   const form = useIntroduction(props, props.introDraft?.note);
-  const detail = form.state.status === "expired" ? null : response;
+  const detail = ["expired", "recheck"].includes(form.state.status) ? null : response;
   const expanded = preview === "peer" ? detail?.page : preview;
   return { props, detail, expanded, setExpanded, form, reload };
 }
@@ -125,6 +129,30 @@ function ponUnavailable(title: string, profile: Page, setExpanded: (profile: Pag
   );
 }
 
+function Unavailable({ dialog }: { dialog: DialogState }) {
+  const { form, reload } = dialog;
+  const { state } = form;
+  if (state.status === "expired")
+    return (
+      <div className="paper-state pp-error" role="alert">
+        {state.message}
+      </div>
+    );
+  const failed = state.status === "recheck";
+  function retry() {
+    if (failed) form.edit(form.note);
+    reload();
+  }
+  return (
+    <div className={failed ? "pp-recheck" : "paper-state pp-error"} role="alert">
+      {failed ? <p>{state.message}</p> : "暂时打不开这份主页，请重试或返回本场查看其他推荐。 "}
+      <button type="button" className={failed ? "pp-btn pp-btn-primary" : "pp-btn"} onClick={retry}>
+        {failed ? "重新核对" : "重试"}
+      </button>
+    </div>
+  );
+}
+
 function DetailContent({ dialog }: { dialog: DialogState }) {
   const { detail, props, form } = dialog;
   if (detail === undefined)
@@ -133,21 +161,7 @@ function DetailContent({ dialog }: { dialog: DialogState }) {
         正在核对本场主页…
       </p>
     );
-  if (!detail)
-    return (
-      <div className="paper-state pp-error" role="alert">
-        {form.state.status === "expired" ? (
-          form.state.message
-        ) : (
-          <>
-            暂时打不开这份主页，请重试或返回本场查看其他推荐。{" "}
-            <button type="button" className="pp-btn" onClick={dialog.reload}>
-              重试
-            </button>
-          </>
-        )}
-      </div>
-    );
+  if (!detail) return <Unavailable dialog={dialog} />;
   if (props.introDraft)
     return (
       <div className="pp-compose">
@@ -198,7 +212,7 @@ function DetailSheet(props: DialogProps) {
   const { introDraft, onClose } = props;
   const dialog = usePersonDialog(props);
   const { detail, expanded, setExpanded } = dialog;
-  const title = detail ? (introDraft ? "发送介绍请求" : detail.brief.name + "的画像") : "个人主页";
+  const title = introDraft ? "发送介绍请求" : detail ? detail.brief.name + "的画像" : "个人主页";
   return (
     <>
       <PaperDialog

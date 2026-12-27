@@ -26,7 +26,7 @@ export function portraitOf(event: string, detail: PersonDetail) {
 export function revoked(error: unknown) {
   return (
     error instanceof ApiFailure &&
-    ["conflict", "forbidden", "not_found", "unauthorized"].includes(error.code)
+    ["conflict", "forbidden", "not_found", "unauthorized", "gone"].includes(error.code)
   );
 }
 
