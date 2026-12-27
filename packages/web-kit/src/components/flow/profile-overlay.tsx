@@ -25,14 +25,17 @@ export function ProfileOverlay({
   children,
 }: OverlayProps) {
   const profile = published ?? draft;
-  const source = usePublishedProfile(profile ? null : handle);
+  const source = usePublishedProfile(profile ? null : handle, "", true);
+  const visible = profile || !handle || source.page.status === "ready";
+  const title = visible ? name + "的画像" : "个人主页";
   return (
-    <PaperDialog label={`${name}的画像`} onClose={onClose}>
+    <PaperDialog label={title} onClose={onClose}>
       <header className="paper-bar">
         <strong>
-          {name}的画像{draft && " · 草稿"}
+          {title}
+          {draft && " · 草稿"}
         </strong>
-        {handle && !draft && (
+        {visible && handle && !draft && (
           <a href={`/p/${encodeURIComponent(handle)}`} target="_blank" rel="noopener noreferrer">
             打开主页 <ArrowUpRight size={16} />
           </a>

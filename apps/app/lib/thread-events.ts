@@ -5,6 +5,24 @@ import type { ProfileDirective } from "@jiaoji/feature-profile/directives";
 import type { ChoiceOption, Entry } from "./agent";
 
 type EventData = Record<string, unknown>;
+// 只把本轮最后一次打开请求交给视图。回放不会生成这个一次性的动作。
+export function latestPerson(entries: Entry[], start: number) {
+  const latest = entries
+    .slice(start)
+    .findLast((entry) => entry.kind === "ui" && entry.directive.tool === "ui.open_person");
+  let pending = true;
+  function claimOpen() {
+    const valid = pending;
+    pending = false;
+    return valid;
+  }
+  return entries.map((entry) => {
+    if (entry.kind !== "ui") return entry;
+    if (entry === latest) return { ...entry, claimOpen };
+    return entry.claimOpen ? { ...entry, claimOpen: undefined } : entry;
+  });
+}
+
 type Output = {
   counter: { current: number };
   patch: (change: (entries: Entry[]) => Entry[]) => void;

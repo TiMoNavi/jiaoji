@@ -4,6 +4,7 @@ import { useEffect, useId, useState } from "react";
 import { ProfilePage, type ContactChannel } from "@jiaoji/blocks";
 import type { ProfileData } from "@jiaoji/schema";
 import { api, ApiFailure, errorText } from "@jiaoji/api-client";
+import { reviewVisible } from "../lib/visible-review";
 import "@jiaoji/motion/styles.css";
 import "@jiaoji/blocks/styles.css";
 import "@jiaoji/blocks/amber.css";
@@ -55,32 +56,35 @@ type PageState =
   | { status: "error"; message: string }
   | { status: "ready"; profile: ProfileData };
 
-export function usePublishedProfile(handle?: string | null, version = "") {
+export function usePublishedProfile(handle?: string | null, version = "", live = false) {
   const [attempt, setAttempt] = useState(0);
   const key = JSON.stringify([handle, version, attempt]);
   const [result, setResult] = useState<{ key: string; page: PageState }>();
   useEffect(() => {
     if (!handle) return;
-    const controller = new AbortController();
-    const finish = (page: PageState) => {
-      if (!controller.signal.aborted) setResult({ key, page });
-    };
-    api<{ profile: ProfileData }>(
-      `/profiles/${encodeURIComponent(handle)}/page`,
-      "GET",
-      undefined,
-      AbortSignal.any([controller.signal, AbortSignal.timeout(15_000)]),
-    ).then(
-      ({ profile }) => finish({ status: "ready", profile }),
-      (e) =>
-        finish(
+    return reviewVisible({
+      once: !live,
+      read: (signal) =>
+        api<{ profile: ProfileData }>(
+          `/profiles/${encodeURIComponent(handle)}/page`,
+          "GET",
+          undefined,
+          AbortSignal.any([signal, AbortSignal.timeout(15_000)]),
+        ),
+      accept({ profile }) {
+        setResult({ key, page: { status: "ready", profile } });
+        return live;
+      },
+      conceal: () => setResult(undefined),
+      fail(e) {
+        const page: PageState =
           e instanceof ApiFailure && e.code === "not_found"
             ? { status: "missing" }
-            : { status: "error", message: errorText(e) },
-        ),
-    );
-    return () => controller.abort();
-  }, [handle, key]);
+            : { status: "error", message: errorText(e) };
+        setResult({ key, page });
+      },
+    });
+  }, [handle, key, live]);
   const page: PageState = !handle
     ? { status: "missing" }
     : result?.key === key

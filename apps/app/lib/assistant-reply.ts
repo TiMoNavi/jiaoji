@@ -1,6 +1,6 @@
 import { ApiFailure, readEvents } from "@jiaoji/api-client";
 import type { Entry } from "./agent";
-import { applyThreadEvent } from "./thread-events";
+import { applyThreadEvent, latestPerson } from "./thread-events";
 import type { Purpose, Transcript } from "./assistant-session";
 
 function safeEvent(purpose: Purpose, type: string, data: Record<string, unknown>) {
@@ -65,5 +65,6 @@ export async function readReply(
   if (incomplete || (text && completed === previous.round))
     throw new ApiFailure("unavailable", "回复未完成，请重新核对对话");
   const round = Math.max(completed, previous.round + 1);
+  if (text && purpose === "people") entries = latestPerson(entries, previous.entries.length);
   return { conversationId: previous.conversationId, round, entries };
 }

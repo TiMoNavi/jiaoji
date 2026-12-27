@@ -16,6 +16,7 @@ export type Entry = { home: Home; back: string; route: Route };
 export type Ready = Entry & {
   state: "ready";
   feed: DiscoveryFeed;
+  returning?: boolean;
   needs?: OwnNeeds;
   team?: Team;
 };
@@ -75,7 +76,12 @@ export function admitted(home: Home) {
   );
 }
 
-async function ready(entry: Entry, signal: AbortSignal, team?: Team): Promise<Ready> {
+async function ready(
+  entry: Entry,
+  signal: AbortSignal,
+  prior?: DiscoveryFeed,
+  team?: Team,
+): Promise<Ready> {
   const { home } = entry;
   const route = team ? { ...entry.route, activity: team.activity, team: team.team } : entry.route;
   const needs = await readNeeds(route.event, signal);
@@ -84,13 +90,13 @@ async function ready(entry: Entry, signal: AbortSignal, team?: Team): Promise<Re
     if (!found)
       throw new Error(needs ? "这条需要已失效，请换个方向。" : "暂时无法核对本场需要，请重试。");
   }
-  const feed = validatedFeed(home, await read<unknown>(searchPath(route), signal));
+  const feed = validatedFeed(home, prior ?? (await read<unknown>(searchPath(route), signal)));
   if (team && feed.items.some((item) => item.kind !== "person")) throw changed();
   if (feed.ended && needs) needs.writable = false;
-  return { ...entry, state: "ready", route, feed, team, needs };
+  return { ...entry, state: "ready", route, feed, team, needs, returning: !!prior };
 }
 
-async function byTeam(entry: Entry, signal: AbortSignal): Promise<Page> {
+async function byTeam(entry: Entry, signal: AbortSignal, prior?: DiscoveryFeed): Promise<Page> {
   const { route, home } = entry;
   const open = home.slots.some(
     (slot) => slot.kind === "team" && ["available", "completed"].includes(slot.status),
@@ -100,7 +106,7 @@ async function byTeam(entry: Entry, signal: AbortSignal): Promise<Page> {
   const teams = availableTeams(list);
   const team = chooseTeam(route, teams);
   if (!team) return { ...entry, state: "choose", teams };
-  return ready(entry, signal, team);
+  return ready(entry, signal, prior, team);
 }
 
 export function failure(error: unknown, route: Route, back?: string): Page {
@@ -110,7 +116,11 @@ export function failure(error: unknown, route: Route, back?: string): Page {
   return { state: "error", route, login, back, error: login ? "登录后可继续查看本场推荐。" : text };
 }
 
-export async function loadPage(route: Route, signal: AbortSignal): Promise<Page> {
+export async function loadPage(
+  route: Route,
+  signal: AbortSignal,
+  prior?: DiscoveryFeed,
+): Promise<Page> {
   let back: string | undefined;
   try {
     const [home, href] = await Promise.all([
@@ -125,10 +135,10 @@ export async function loadPage(route: Route, signal: AbortSignal): Promise<Page>
       throw new Error("本场已进入回顾，历史推荐将于活动结束后开放。");
     if (route.via === "history" && !home.ended)
       throw new Error("活动还没有结束，请回本场发现查看当前推荐。");
-    if (route.via === "team") return await byTeam(entry, signal);
+    if (route.via === "team") return await byTeam(entry, signal, prior);
     if (home.ended)
-      return await ready({ ...entry, route: { ...route, direction: undefined } }, signal);
-    return await ready(entry, signal);
+      return await ready({ ...entry, route: { ...route, direction: undefined } }, signal, prior);
+    return await ready(entry, signal, prior);
   } catch (error) {
     if (
       error instanceof ApiFailure &&

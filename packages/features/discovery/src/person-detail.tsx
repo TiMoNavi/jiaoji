@@ -3,6 +3,7 @@ import { ArrowRight, ChevronRight, X } from "lucide-react";
 import { canIntroduce, loadAuthorized, type Source, type Authorized } from "./person-access";
 import { IntroductionNote, SubmitIntroduction, useIntroduction } from "./introduction";
 import { api } from "@jiaoji/api-client";
+import { reviewVisible } from "@jiaoji/web-kit/lib/visible-review";
 import { PaperDialog, ProfileOverlay } from "@jiaoji/web-kit/components/flow/profile-overlay";
 import { ProfilePaper, usePublishedProfile } from "@jiaoji/web-kit/profile/profile-paper";
 import { Identity, aboutText, type Page, type PeopleActions } from "./person-summary";
@@ -10,6 +11,8 @@ import { Explanation } from "./comparison";
 import "./people.css";
 
 export type DialogProps = Source & {
+  // 对话已用会话授权一次性复核所有历史卡片。单张发现卡需要直接复核原推荐。
+  onUnavailable?: (error: unknown) => void;
   returnLabel?: string;
   focus?: string;
   introDraft?: { draft_id: string; note: string };
@@ -43,33 +46,36 @@ function useSelfProfile() {
   return { myHandle, ownProfile, failed, retry };
 }
 
-function useDetail({ person, eventId, load }: Source) {
+function useDetail({ person, eventId, load, onUnavailable }: DialogProps) {
   const [response, setResponse] = useState<Authorized | null>();
   const [attempt, retry] = useState(0);
   const { id, recommendation_id } = person;
   useEffect(() => {
-    let current = true;
     setResponse(undefined);
-    void loadAuthorized({ eventId, person: { id, recommendation_id }, load }).then(
-      (result) => {
-        if (current) setResponse(result);
+    return reviewVisible({
+      once: !onUnavailable,
+      read: (signal) =>
+        loadAuthorized({ eventId, person: { id, recommendation_id }, load }, signal),
+      accept(result) {
+        setResponse(result);
+        return true;
       },
-      () => {
-        if (current) setResponse(null);
+      conceal: () => setResponse(undefined),
+      fail(error) {
+        setResponse(null);
+        onUnavailable?.(error);
       },
-    );
-    return () => {
-      current = false;
-    };
-  }, [eventId, id, recommendation_id, load, attempt]);
+    });
+  }, [eventId, id, recommendation_id, load, attempt, onUnavailable]);
   return { response, reload: () => retry((n) => n + 1) };
 }
 
 function usePersonDialog(props: DialogProps) {
   const { response, reload } = useDetail(props);
-  const [expanded, setExpanded] = useState<Page>();
+  const [preview, setExpanded] = useState<Page | "peer">();
   const form = useIntroduction(props, props.introDraft?.note);
   const detail = form.state.status === "expired" ? null : response;
+  const expanded = preview === "peer" ? detail?.page : preview;
   return { props, detail, expanded, setExpanded, form, reload };
 }
 
@@ -79,7 +85,7 @@ function IntroProfiles({ dialog, detail }: { dialog: DialogState; detail: Author
   return (
     <div className="pp-intro-profiles">
       {mine ? (
-        previewCard("我的画像", mine, dialog.setExpanded)
+        ponUnavailable("我的画像", mine, dialog.setExpanded)
       ) : (
         <div className="pp-block">
           我的画像
@@ -97,12 +103,12 @@ function IntroProfiles({ dialog, detail }: { dialog: DialogState; detail: Author
           )}
         </div>
       )}
-      {previewCard("对方的画像", detail.page, dialog.setExpanded)}
+      {ponUnavailable("对方的画像", detail.page, () => dialog.setExpanded("peer"))}
     </div>
   );
 }
 
-function previewCard(title: string, profile: Page, setExpanded: (profile: Page) => void) {
+function ponUnavailable(title: string, profile: Page, setExpanded: (profile: Page) => void) {
   return (
     <button
       type="button"

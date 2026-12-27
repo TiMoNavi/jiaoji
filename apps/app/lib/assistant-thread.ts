@@ -145,13 +145,14 @@ function useReview({ page, active, load }: Workspace) {
 
 function usePersonDetail({ page, active, setPage }: Workspace) {
   return useCallback(
-    async (id: string, recommendationId?: string) => {
+    async (id: string, recommendationId?: string, dialog?: AbortSignal) => {
       const controller = active.current;
       if (!controller || page.state !== "ready" || page.scope.purpose !== "people")
         throw new ApiFailure("forbidden", "请从当前活动重新打开");
       const { scope, thread } = page;
-      const signal = timed(controller);
+      const signal = dialog ? AbortSignal.any([timed(controller), dialog]) : timed(controller);
       try {
+        signal.throwIfAborted();
         await verifyAccess(scope, thread.conversationId, signal);
         const detail = await conversationDetail(
           id,
@@ -162,7 +163,8 @@ function usePersonDetail({ page, active, setPage }: Workspace) {
         );
         await verifyAccess(scope, thread.conversationId, signal);
         return detail;
-      } catch {
+      } catch (error) {
+        if (dialog?.aborted) throw error;
         if (!controller.signal.aborted) {
           controller.abort();
           setPage({ state: "unavailable", scope });

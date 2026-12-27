@@ -6,7 +6,7 @@ import { hideContacts } from "@jiaoji/web-kit/components/flow/store";
 export type Source = {
   eventId?: string;
   person: PersonBrief;
-  load: (id: string, recommendationId?: string) => Promise<PersonDetail>;
+  load: (id: string, recommendationId?: string, signal?: AbortSignal) => Promise<PersonDetail>;
 };
 export type Authorized = PersonDetail & { page: NonNullable<PersonDetail["page"]> };
 export type Attempt = { id: string; message: string };
@@ -26,15 +26,16 @@ export function canIntroduce({ eventId, person }: Source) {
 type DetailRequest = Omit<Source, "person"> & {
   person: Pick<PersonBrief, "id" | "recommendation_id">;
 };
-export async function loadAuthorized({
-  eventId,
-  person,
-  load,
-}: DetailRequest): Promise<Authorized> {
+export async function loadAuthorized(
+  { eventId, person, load }: DetailRequest,
+  signal?: AbortSignal,
+): Promise<Authorized> {
   if (!Uuid.safeParse(eventId).success || !Uuid.safeParse(person.id).success) expired();
   const key = person.recommendation_id;
   if (key !== undefined && !Uuid.safeParse(key).success) expired();
-  const detail = await load(person.id, key);
+  signal?.throwIfAborted();
+  const detail = await load(person.id, key, signal);
+  signal?.throwIfAborted();
   const { brief, page } = detail;
   if (!page || brief?.id !== person.id || (key && brief.recommendation_id !== key)) expired();
   if (!page.meta?.publishedNo || page.meta.view !== "event") expired();
@@ -59,7 +60,7 @@ export async function submitIntroduction(source: Source, attempt: Attempt, signa
   const { eventId, person } = source;
   if (!eventId || !canIntroduce(source)) expired();
   signal.throwIfAborted();
-  await loadAuthorized(source).catch(expired);
+  await loadAuthorized(source, signal).catch(expired);
   signal.throwIfAborted();
   const result = await sendIntroductionRequest(
     person.id,

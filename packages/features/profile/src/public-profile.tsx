@@ -5,6 +5,7 @@ import type { ContactChannel } from "@jiaoji/blocks";
 import type { PublicProfile, ProfileData } from "@jiaoji/schema";
 import { PublishedPaper, type usePublishedProfile } from "@jiaoji/web-kit/profile/profile-paper";
 import { api, ApiFailure, errorText } from "@jiaoji/api-client";
+import { reviewVisible } from "@jiaoji/web-kit/lib/visible-review";
 import { confirmPublication, publicationFor } from "./publication";
 import { pagePreview, syncPreview } from "./public-preview";
 
@@ -106,25 +107,25 @@ function usePublicProfile(id: string, initial?: ProfileData | null) {
       window.location.replace("/me");
       return;
     }
-    const controller = new AbortController();
     const url = new URL("/p/" + encodeURIComponent(id), window.location.origin).href;
-    void readSnapshot(id, AbortSignal.any([controller.signal, AbortSignal.timeout(15_000)])).then(
-      (result) => {
-        if (!controller.signal.aborted) setLoaded({ ...result, url, key });
+    const stop = reviewVisible({
+      read: (signal) => readSnapshot(id, AbortSignal.any([signal, AbortSignal.timeout(15_000)])),
+      accept(result) {
+        setLoaded({ ...result, url, key });
+        return result.page.status === "ready";
       },
-    );
+      conceal: () => setLoaded(undefined),
+      fail: (error) =>
+        setLoaded({ home: null, url, key, page: { status: "error", message: errorText(error) } }),
+    });
     const refresh = () => {
+      stop();
       syncPreview(null);
       retry((n) => n + 1);
     };
-    const resume = (event: PageTransitionEvent) => {
-      if (event.persisted) refresh();
-    };
-    window.addEventListener("pageshow", resume);
     window.addEventListener("jiaoji-account", refresh);
     return () => {
-      controller.abort();
-      window.removeEventListener("pageshow", resume);
+      stop();
       window.removeEventListener("jiaoji-account", refresh);
     };
   }, [id, key]);

@@ -45,7 +45,7 @@ export type Entry =
       multi: boolean;
     }
   /** 找人的界面指令（简卡、详情、对比表、我理解的需求、候选夹），由推荐模块渲染 */
-  | { id: number; kind: "ui"; directive: PeopleDirective }
+  | { id: number; kind: "ui"; directive: PeopleDirective; claimOpen?: () => boolean }
   /** 画像访谈的选项卡、确认卡、预览卡；round 是它出现时的轮次 */
   | { id: number; kind: "profile-ui"; round: number; directive: ProfileDirective }
   | {

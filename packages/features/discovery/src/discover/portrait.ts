@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiFailure } from "@jiaoji/api-client";
 import type { DiscoveryPerson, PersonDetail } from "@jiaoji/schema";
+import { inViewport, reviewVisible } from "@jiaoji/web-kit/lib/visible-review";
 import { loadAuthorized } from "../person-access";
 import { detailFor } from "./requests";
 
@@ -29,34 +30,119 @@ export function revoked(error: unknown) {
   );
 }
 
-// 发现接口只给姓名和理由。头像进入视口才取本场获准版本，整份主页不留作点击时的缓存。
-export function usePortrait(event: string, person: DiscoveryPerson, expire: () => void) {
-  const image = useRef<HTMLImageElement>(null);
-  const [src, show] = useState(fallback);
-  useEffect(() => {
-    if (!image.current || typeof IntersectionObserver === "undefined") return;
-    const request = new AbortController();
-    const observer = new IntersectionObserver((entries) => {
-      if (!entries.some((item) => item.isIntersecting)) return;
-      observer.disconnect();
-      void loadAuthorized({
+// 限制同屏多卡和快速滚动时的读取并发。只留下头像地址，点开仍须重新验权。
+const lanes = [Promise.resolve(), Promise.resolve(), Promise.resolve()];
+let next = 0;
+function readPortrait(event: string, person: DiscoveryPerson, signal: AbortSignal) {
+  const index = next++ % lanes.length;
+  const request = lanes[index]!.then(() =>
+    loadAuthorized(
+      {
         eventId: event,
         person,
-        load: () => detailFor(event, person, request.signal),
-      }).then(
-        (detail) => {
-          if (!request.signal.aborted) show(portraitOf(event, detail));
-        },
-        (error) => {
-          if (!request.signal.aborted && revoked(error)) expire();
-        },
-      );
-    });
-    observer.observe(image.current);
-    return () => {
-      observer.disconnect();
-      request.abort();
-    };
-  }, [event, person, expire]);
-  return { image, src, reset: () => show(fallback) };
+        load: () => detailFor(event, person, signal),
+      },
+      signal,
+    ),
+  );
+  lanes[index] = request.then(
+    () => undefined,
+    () => undefined,
+  );
+  return request;
+}
+
+function observeCard(element: HTMLElement, visible: (value: boolean) => void) {
+  if (typeof IntersectionObserver !== "undefined") {
+    const observer = new IntersectionObserver((entries) =>
+      visible(!!entries.at(-1)?.isIntersecting),
+    );
+    observer.observe(element);
+    return () => observer.disconnect();
+  }
+  const check = () => visible(inViewport(element));
+  check();
+  window.addEventListener("resize", check);
+  document.addEventListener("scroll", check, true);
+  return () => {
+    window.removeEventListener("resize", check);
+    document.removeEventListener("scroll", check, true);
+  };
+}
+
+function whenVisible(element: HTMLElement, start: () => () => void, conceal: () => void) {
+  let active = true;
+  let stop: (() => void) | undefined;
+  let expiry = window.setTimeout(conceal, 30_000);
+  const disconnect = observeCard(element, (visible) => {
+    if (!active) return;
+    if (visible) {
+      window.clearTimeout(expiry);
+      stop ??= start();
+    } else if (stop) {
+      stop();
+      stop = undefined;
+      expiry = window.setTimeout(conceal, 30_000);
+    }
+  });
+  return () => {
+    active = false;
+    window.clearTimeout(expiry);
+    disconnect();
+    stop?.();
+  };
+}
+
+type Source = { event: string; person: DiscoveryPerson; returning?: boolean };
+function usePortraitState(returning: boolean | undefined, expire: () => void) {
+  const due = useRef(0);
+  const [src, show] = useState(fallback);
+  const [status, setStatus] = useState<"ready" | "checking" | "retry">(
+    returning ? "checking" : "ready",
+  );
+  const [attempt, bump] = useState(0);
+  const fail = useCallback(
+    (error: unknown) => {
+      if (revoked(error)) return expire();
+      due.current = 0;
+      setStatus("retry");
+    },
+    [expire],
+  );
+  const retry = () => {
+    setStatus("checking");
+    bump((n) => n + 1);
+  };
+  return { due, src, show, status, setStatus, attempt, fail, retry };
+}
+
+export function usePortrait(source: Source, expire: () => void, paused: boolean) {
+  const { event, person, returning } = source;
+  const card = useRef<HTMLElement>(null);
+  const { due, src, show, status, setStatus, attempt, fail, retry } = usePortraitState(
+    returning,
+    expire,
+  );
+  useEffect(() => {
+    if (!card.current || paused) return;
+    const conceal = () => setStatus("checking");
+    return whenVisible(
+      card.current,
+      () =>
+        reviewVisible({
+          initialDelay: Math.max(100, due.current - Date.now()),
+          read: (signal) => readPortrait(event, person, signal),
+          accept(detail) {
+            due.current = Date.now() + 30_000;
+            setStatus("ready");
+            show(portraitOf(event, detail));
+            return true;
+          },
+          conceal,
+          fail,
+        }),
+      conceal,
+    );
+  }, [event, person, paused, fail, attempt, due, setStatus, show]);
+  return { card, src, status, retry, fail, reset: () => show(fallback) };
 }
