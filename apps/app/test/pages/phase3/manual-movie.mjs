@@ -25,7 +25,11 @@ async function readPage(page, scope, label, images) {
   assert.match(visible, /转弯手环/);
   assert.match(visible, /桥下的十分钟/);
   assert.doesNotMatch(visible, /@|林禾的两件作品.txt/);
-  const scroll = label === "owner" ? scope.locator(".paper-scroll") : page.locator("html");
+  const scroll = scope.locator(label === "owner" ? ".paper-scroll" : ".paper-public");
+  await showAll(page, scroll, label, images);
+}
+
+async function showAll(page, scroll, label, images) {
   await scroll.evaluate((node) => node.scrollTo(0, 0));
   for (let i = 1; i <= 12; i++) {
     await pause(page, 1180);
@@ -35,7 +39,10 @@ async function readPage(page, scope, label, images) {
       node.scrollBy({ top: node.clientHeight * 0.8, behavior: "smooth" });
       return true;
     });
-    if (!more) return;
+    if (!more) {
+      assert(i > 1, "这份说明书的正文应当超过首屏");
+      return;
+    }
     await page.waitForTimeout(430);
   }
   throw Error("请检查主页滚动范围");
@@ -97,12 +104,7 @@ async function inspectDownload(view, result, focus, images) {
   const img = view.getByAltText("下载的长图");
   await img.evaluate((node) => node.decode());
   await focus(view);
-  await pause(view, 1480);
-  images.push(await shot(view, folder, "manual-saved"));
-  await view.evaluate(() =>
-    window.scrollTo({ top: document.body.scrollHeight, behavior: "smooth" }),
-  );
-  await pause(view, 1540);
+  await showAll(view, view.locator("html"), "saved", images);
 }
 
 async function visit(guest, result, focus, state, images) {
