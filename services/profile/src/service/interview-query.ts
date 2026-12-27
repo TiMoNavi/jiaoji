@@ -1,3 +1,5 @@
+import { guidance } from "./first-step/guide";
+import { builderDraft } from "./interview-policy";
 import type { ProfileRuntime } from "./runtime";
 import { ensureSession, loadDraft } from "./draft";
 import { checklistFor, lensFor } from "./lens";
@@ -12,7 +14,7 @@ export async function context(runtime: ProfileRuntime, userId: string) {
 
   const session = await ensureSession(db, userId);
   const { event, lens } = await lensFor(runtime, userId, session);
-  const draft = await loadDraft(db, userId);
+  const draft = builderDraft(await loadDraft(db, userId));
   const [head] = await db
     .select()
     .from(profileHeads)
@@ -31,7 +33,8 @@ export async function context(runtime: ProfileRuntime, userId: string) {
     checklist: checklistFor(draft, session, lens, await identity.card(userId)),
     returning_user: Boolean(head?.publishedPubNo),
     readiness: readinessOf([...draft.rows.values()], lens.lens),
-    materials: await materialDigest(runtime, userId),
+    first_step: guidance(session.firstStep, draft, Boolean(head?.publishedPubNo)),
+    materials: await materialDigest(runtime, userId, session.firstStep?.materialIds),
     stage: session.stage,
     stages: PROFILE_STAGES.map((s) => `${s.id}（${s.label}）`),
     draft: [...draft.rows.values()].map((r) => ({
@@ -51,7 +54,7 @@ export async function digest(
 ): Promise<DraftDigest> {
   const { db } = runtime;
 
-  const draft = await loadDraft(db, userId);
+  const draft = builderDraft(await loadDraft(db, userId));
   const view = (row: FactRow) => ({
     id: row.id as never,
     text: row.text,

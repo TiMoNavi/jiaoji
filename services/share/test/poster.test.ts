@@ -11,6 +11,7 @@ async function fixture() {
   const events = {
     invite: vi.fn(),
     poster: vi.fn(async () => ({ poster_id: "old" })),
+    readPoster: vi.fn(),
     setPoster: vi.fn(),
   };
   const service = createShareService({
@@ -34,7 +35,7 @@ it("当前海报更换后，旧邀请图片地址即使还能找到文件也不�
   const { service, events, image } = await fixture();
   events.invite.mockResolvedValueOnce({ invite: { id: "event", settings: { poster_id: "new" } } });
   await expect(service.poster("old", { code: "entry" })).rejects.toThrow("活动不存在");
-  events.invite.mockResolvedValueOnce({ invite: { id: "event", settings: { poster_id: "old" } } });
+  events.invite.mockResolvedValue({ invite: { id: "event", settings: { poster_id: "old" } } });
   expect(await service.poster("old", { code: "entry" })).toEqual(image);
   expect(events.poster).not.toHaveBeenCalled();
 });

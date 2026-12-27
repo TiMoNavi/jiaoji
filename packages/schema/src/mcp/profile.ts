@@ -3,6 +3,7 @@
  */
 import { z } from "zod";
 import { AiUse, Audience, LensKind } from "../common";
+import { FirstStepGuidance } from "../profile-first-step";
 import { FactStatus, SourceRef } from "../fact";
 import { BuilderPhase, ChecklistState } from "../flow";
 import { BlockId, FactId, TempId } from "../ids";
@@ -34,7 +35,7 @@ export const ProposeOp = z
       quote: z.string().max(200).optional(),
       /** 出处。省略时 said/inferred 记为本轮访谈；material 要带上（文件或链接） */
       src: SourceRef.optional(),
-      /** event = 只属于当前活动（seeking 积木默认就是 event） */
+      /** event = 只属于当前活动（本场需要由推荐服务单独保存） */
       scope: z.enum(["global", "event"]).optional(),
       /** AI 只能收紧受众（例如敏感信息设为 owner），不能放宽；放宽只能由人操作 */
       audience: Audience.optional().describe(
@@ -192,6 +193,7 @@ export const profileGetContext = defineTool({
     phase: BuilderPhase,
     checklist: ChecklistState,
     returning_user: z.boolean(),
+    first_step: FirstStepGuidance.optional(),
     /** 这一页现在够不够发（只看已确认的内容）：thin 很少 / fair 能看 / good 够用 */
     readiness: z
       .object({
