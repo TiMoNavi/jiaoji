@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { beforeAll, afterAll, it, expect } from "vitest";
+import { beforeAll, beforeEach, afterAll, describe, it, expect } from "vitest";
 import { eq } from "drizzle-orm";
 import { outbox, type Db } from "@jiaoji/db";
 import { createTestDb } from "@jiaoji/db/testing";
@@ -31,33 +31,65 @@ async function profile(response: Response) {
 const texts = (facts: ProfileFact[]) => facts.map((f) => f.text).sort();
 const eventPreview = "view=event&event_id=" + everyone + "&version=";
 
-it("预览由本人进入，核验本场，草稿不替换访客页。未开放外链时没有可下载公开版", async () => {
+async function previewDraft() {
   const room = sample(db);
   const id = room.member();
   const friend = room.member();
   const cover = await createFact(room.service, id);
   const interest = await createFact(room.service, id, "interests", interestText);
   expect((await room.edit(id, interest, { audience: "event" })).status).toBe(200);
-  const visitor = await profile(await room.preview(id, "view=anyone&version=draft"));
-  expect(texts(visitor.facts)).toEqual([coverText]);
-  expect(visitor.meta.view).toBe("anyone");
-  expect(visitor.layout.blocks.map((b) => b.type)).not.toContain("contact");
-  expect((await room.preview(null, "view=owner&version=draft")).status).toBe(401);
-  expect((await room.preview(id, "view=event&version=draft")).status).toBe(422);
-  expect((await room.preview(id, "view=event&version=draft&event_id=" + otherRoom)).status).toBe(
-    403,
-  );
-  expect((await room.preview(id, "view=owner&version=draft&user_id=" + friend)).status).toBe(422);
-  await room.service.publish(id, false);
-  const shared = await profile(await room.preview(id, eventPreview + "published"));
-  const actual = await profile(await room.page(friend, id));
-  expect(shared).toEqual(actual);
-  expect(texts(shared.facts)).toEqual([coverText, interestText].sort());
-  expect((await room.preview(id, "view=anyone&version=published")).status).toBe(404);
-  await room.edit(id, cover, { data: { headline: "草稿中" }, text: "草稿中" });
-  const own = await profile(await room.preview(id, "view=owner&version=draft"));
-  expect(texts(own.facts)).toContain("草稿中");
-  expect(texts((await profile(await room.page(friend, id))).facts)).toContain(coverText);
+  return { room, id, friend, cover };
+}
+
+describe("个人说明书草稿预览", () => {
+  let draft: Awaited<ReturnType<typeof previewDraft>>;
+  beforeEach(async () => {
+    draft = await previewDraft();
+  });
+
+  it("只允许本人预览，必须核验指定活动，不能替其他人看草稿", async () => {
+    const { room, id, friend } = draft;
+    const event = "view=event&version=draft";
+    expect((await room.preview(null, "view=owner&version=draft")).status).toBe(401);
+    expect((await room.preview(id, event)).status).toBe(422);
+    expect((await room.preview(id, event + "&event_id=" + otherRoom)).status).toBe(403);
+    expect((await room.preview(id, "view=owner&version=draft&user_id=" + friend)).status).toBe(422);
+  });
+
+  it("本人以访客身份预览草稿时，隐藏同场兴趣和联系方式", async () => {
+    const { room, id } = draft;
+    const visitor = await profile(await room.preview(id, "view=anyone&version=draft"));
+    expect(texts(visitor.facts)).toEqual([coverText]);
+    expect(visitor.meta.view).toBe("anyone");
+    expect(visitor.layout.blocks.map((b) => b.type)).not.toContain("contact");
+  });
+});
+
+describe("发布版预览", () => {
+  let published: Awaited<ReturnType<typeof previewDraft>>;
+  beforeEach(async () => {
+    published = await previewDraft();
+    await published.room.service.publish(published.id, false);
+  });
+
+  it("同场预览和同场成员实际看到的内容一致，未开放外链时没有可下载公开版", async () => {
+    const { room, id, friend } = published;
+    const shared = await profile(await room.preview(id, eventPreview + "published"));
+    expect(shared).toEqual(await profile(await room.page(friend, id)));
+    expect(texts(shared.facts)).toEqual([coverText, interestText].sort());
+    expect((await room.preview(id, "view=anyone&version=published")).status).toBe(404);
+  });
+
+  it("发布后编辑只改变本人的草稿，同场成员仍看到发布版", async () => {
+    const { room, id, friend, cover } = published;
+    const edit = await room.edit(id, cover, { data: { headline: "草稿中" }, text: "草稿中" });
+    expect(edit.status).toBe(200);
+    const own = await profile(await room.preview(id, "view=owner&version=draft"));
+    expect(texts(own.facts)).toContain("草稿中");
+    const shared = await profile(await room.page(friend, id));
+    expect(texts(shared.facts)).toEqual([coverText, interestText].sort());
+    expect(texts(shared.facts)).not.toContain("草稿中");
+  });
 });
 
 it("按指定活动打开不能借用另一场共同身份，发布版外链关闭后其他活动不兜底放行", async () => {

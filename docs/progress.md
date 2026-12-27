@@ -13,6 +13,13 @@
 - 产品方上一轮答复原话（2026-12-26，经对话转达并在 Codex 提问中明确）：“停点 1 通过”。“不要任何年龄逻辑”。“AI测试用deepseek”。付费总上限为“总计最多 20 元人民币”。
 - [停点 3 批复](reviews/stop-3.md)第 8 节的[逐项复核](phase-3/revision.md)已整理，沿用 [#56](https://github.com/TiMoNavi/jiaoji/pull/56) 等待产品方确认，未开始阶段 4。DeepSeek 本轮估算 0.134514 元，历次累计约 0.852886 元，未查实际账单。新的实际调用仍须经 Codex 提问确认。
 
+## 2026-12-28 · 单独核对四种预览条件 · `codex/p3r-preview-tests`
+
+- [首次 GitHub 检查](https://github.com/TiMoNavi/jiaoji/actions/runs/52163445991)的排版、规范、类型、联调、镜像与整套启动均通过，只有测试任务未通过。[画像服务报告](https://github.com/TiMoNavi/jiaoji/actions/runs/52163445991/job/161301535454)为 102 项通过、1 项超时。原用例把本人身份与本场资格、访客草稿、关闭外链的同场发布版、发布后再编辑连续放在同一个 5 秒测试里，记录耗时 6.015 秒。
+- 把这四种情况分别验证，每次新建两位虚构成员和相同的两条资料。保留原断言，增加修改回执和同场成员看不到新草稿的检查。没有调长测试时限、跳过测试或改动产品。用 `pnpm -C services/profile exec vitest run test/visibility.test.ts --maxWorkers=1 --sequence.shuffle.tests --sequence.seed=<种子> --reporter=verbose` 依次传入 20261228、20261229、20261230，三种顺序各 11 项全过。
+- 并行复核用 `pnpm -C services/profile exec vitest run --maxWorkers=4 --sequence.shuffle --sequence.seed=20261231 --reporter=verbose`，13 个文件 106 项全过，Vitest 用时 37.09 秒，四个预览场景分别为 240、125、146、197 毫秒。
+- 重新执行 `pnpm check`，75/75 项通过，70 项复用缓存，测试 3,861 项通过、13 项按条件跳过。与本轮首次推送的 `a352ce1` 比对，仅修改本记录及 `services/profile/test/visibility.test.ts`。正式构建、迁移和启动检查的产品代码未变。更新同一个 #56，继续等待停点 3 确认。
+
 ## 2026-12-28 · 第一轮修订交回停点 3 · `codex/p3r-review-plan`、`codex/review-phase-3`、`codex/phase-3`
 
 - 按[第 8 节逐项复核](phase-3/revision.md)，更新 README、交接、现有实现、复查命令、结果和限制。`git fetch --all --prune` 核对最新 `origin/main` 仍为 `8eb6b55`，已合入阶段分支。`git diff --check` 通过，文档中相对路径逐条复核，无缺失。
