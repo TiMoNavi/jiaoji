@@ -1,8 +1,9 @@
 import { isDeepStrictEqual } from "node:util";
 import type { Db } from "@jiaoji/db";
+import { AppError } from "@jiaoji/server";
 import { and, asc, desc, eq, inArray, or, sql } from "drizzle-orm";
 import { recommendationLog as picks } from "../db";
-import type { JournalEntry, JournalReaction, JournalRecord } from "./types";
+import type { DialogueReaction, JournalEntry, JournalReaction, JournalRecord } from "./types";
 import { batch, checked, conflict, idOf, keyOf, reaction } from "./validate";
 
 type Row = typeof picks.$inferSelect;
@@ -84,6 +85,12 @@ export async function excluded(db: Db, viewerId: string, eventId: string, direct
   return new Set(rows.map((row) => row.id));
 }
 
+function reactionChange(choice: JournalReaction) {
+  const next = checked(reaction, choice);
+  // 已认识跨轮次生效，旧页面上的“跳过”不能覆盖它。“想认识”不代发介绍。
+  return { reaction: sql`case when ${picks.reaction}='known' then 'known' else ${next} end` };
+}
+
 export async function react(
   db: Db,
   viewerId: string,
@@ -91,14 +98,39 @@ export async function react(
   id: string,
   choice: JournalReaction,
 ) {
-  const next = checked(reaction, choice);
-  // 已认识跨轮次生效，旧页面上的“跳过”不能覆盖它。“想认识”不代发介绍。
   const [row] = await db
     .update(picks)
-    .set({
-      reaction: sql`case when ${picks.reaction}='known' then 'known' else ${next} end`,
-    })
+    .set(reactionChange(choice))
     .where(and(scope(viewerId, eventId), eq(picks.recommendationId, idOf(id))))
     .returning();
   return row ? record(row) : null;
+}
+
+/** 旧轮次也必须逐张命中原对话和方向。任何一张失效，整批回滚。 */
+export async function reactDialogue(db: Db, input: DialogueReaction) {
+  if (!input.targets.length) return;
+  const targets = input.targets.map((item) =>
+    and(
+      eq(picks.recommendationId, idOf(item.recommendationId)),
+      eq(picks.targetId, idOf(item.targetId)),
+      eq(picks.targetAdmissionId, idOf(item.targetAdmissionId)),
+    ),
+  );
+  const condition = and(
+    scope(input.viewerId, input.eventId),
+    eq(picks.viewerAdmissionId, idOf(input.viewerAdmissionId)),
+    eq(picks.surface, "dialogue"),
+    eq(picks.sessionId, idOf(input.sessionId)),
+    eq(picks.directionKey, keyOf(input.directionKey)),
+    or(...targets),
+  );
+  await db.transaction(async (tx) => {
+    const changed = await tx
+      .update(picks)
+      .set(reactionChange(input.reaction))
+      .where(condition)
+      .returning({ id: picks.recommendationId });
+    if (changed.length !== targets.length)
+      throw new AppError("conflict", "本次推荐已失效，请回到活动重新找人");
+  });
 }

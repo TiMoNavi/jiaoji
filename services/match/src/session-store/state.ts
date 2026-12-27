@@ -15,6 +15,7 @@ const run = z.object({
   people: z.array(
     z.object({
       id,
+      recommendation_id: id.optional(),
       angle: z.string(),
       fit: MatchFit,
       coverage: z.array(PersonCoverage),

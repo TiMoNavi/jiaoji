@@ -46,6 +46,7 @@ export interface RunRecord {
   angleDefs?: NeedView["angles"];
   people: {
     id: string;
+    recommendation_id?: string;
     angle: string;
     fit: "direct" | "partial" | "weak";
     coverage: PersonCoverage[];
@@ -98,7 +99,7 @@ export interface DialogueDelivery {
     cards: MatchCard[],
     input: { tag?: string; text?: string; limit: number; offset: number },
   ): Promise<{ total: number; people: PersonBrief[] }>;
-  react(ids: string[], kind: string): Promise<void>;
+  react(run: RunRecord, ids: string[], kind: string): Promise<void>;
 }
 
 export interface MatchServiceOptions {

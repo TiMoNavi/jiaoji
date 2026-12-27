@@ -32,11 +32,12 @@ export function guarded(db: Db, sessions: MatchSessions = new MemorySessions()) 
     ...(await replies.chat(request)),
     usage: { prompt: 12, completion: 5 },
   }));
-  const defaults = vi.fn(async () => randomUUID());
+  const defaults = vi.fn(async (): Promise<string> => randomUUID());
+  const data = localData(s);
   const bound = createScopedMatch(
     {
       sessions,
-      data: localData(s),
+      data,
       chat,
       resolveEvent: defaults,
       now: () => +s.at,
@@ -45,7 +46,18 @@ export function guarded(db: Db, sessions: MatchSessions = new MemorySessions()) 
     policy,
   );
   const ops = operations(bound, s, owner);
-  return { ...demo, chat, owner, replies, defaults, bound, match: bound.service, sessions, ...ops };
+  return {
+    ...demo,
+    data,
+    chat,
+    owner,
+    replies,
+    defaults,
+    bound,
+    match: bound.service,
+    sessions,
+    ...ops,
+  };
 }
 function operations(
   bound: ReturnType<typeof createScopedMatch>,

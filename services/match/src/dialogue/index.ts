@@ -9,6 +9,7 @@ import {
   type MatchServiceOptions,
   type Owner,
 } from "../service";
+import { detailSourceError } from "../service/results";
 import { sessionKey } from "../service/sessions";
 import type { Reader } from "../service/types";
 import type { ChatFn } from "../models";
@@ -83,18 +84,20 @@ async function readDetail(
   if (!eventId) expired();
   const load = () => readFrame(policy.sources, policy.clock, reader.userId, eventId, [id]);
   const frame = await load();
-  await detailAccess(policy, frame, reader, id);
+  const prior = await detailAccess(policy, frame, reader, id);
   const active = createMatchService({ ...options, resolveEvent: async () => eventId });
-  const detail = await active.getPerson(reader, id);
+  const detail = await active.getPerson({ userId: reader.userId, eventId }, id);
   const current = await load();
   assertCurrent(frame, current);
   if (
     frame.admissions.get(id) !== current.admissions.get(id) ||
+    !isDeepStrictEqual(frame.viewer, current.viewer) ||
     !isDeepStrictEqual(frame.people.get(id), current.people.get(id))
   )
     expired();
-  await detailAccess(policy, current, reader, id);
-  return detail;
+  const latest = await detailAccess(policy, current, reader, id);
+  if (!isDeepStrictEqual(prior, latest)) expired();
+  return latest ? { ...detail, brief: { ...detail.brief, ...latest } } : detail;
 }
 
 // 查询日程等活动事实属于普通问答。只检查当次入场，不读取或新建找人会话。
@@ -126,7 +129,9 @@ export function createScopedMatch(options: MatchServiceOptions, policy: Discover
     eventInfo: (o) => permitted(() => facts(options, policy, o)),
     find: (o, args) => run(o, (s) => s.find(o, args)),
     browse: (o, args) => run(o, (s) => s.browse(o, args)),
-    getPerson: (reader, id) => {
+    getPerson: async (reader, id) => {
+      const issue = detailSourceError(reader);
+      if (issue) throw new MatchError(issue);
       if (!reader.conversationId) return permitted(() => readDetail(options, policy, reader, id));
       const owner = { ...reader, conversationId: reader.conversationId };
       return run(owner, (s) => s.getPerson(owner, id), [id]);

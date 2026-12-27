@@ -26,6 +26,15 @@ export interface JournalRecord extends Required<JournalEntry> {
   reaction: JournalReaction | null;
 }
 
+export interface DialogueReaction extends Pick<
+  JournalEntry,
+  "eventId" | "viewerId" | "viewerAdmissionId" | "directionKey"
+> {
+  sessionId: string;
+  reaction: JournalReaction;
+  targets: readonly Pick<JournalRecord, "targetId" | "targetAdmissionId" | "recommendationId">[];
+}
+
 export interface UsageEntry {
   userId: string;
   eventId: string;

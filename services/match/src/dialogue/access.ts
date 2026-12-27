@@ -8,7 +8,12 @@ import {
   requireOpen,
   type Frame,
 } from "../discovery/access";
-import { canReuse, stillVisible, validateRecord } from "../discovery/delivery";
+import {
+  currentEvidence,
+  recommendationDetail,
+  reviewReason,
+  stillVisible,
+} from "../discovery/delivery";
 import { forDialogue, gather } from "../discovery/direction";
 import type { DiscoveryOptions } from "../discovery";
 import { MatchError } from "../service/results";
@@ -56,6 +61,32 @@ function verifyBinding(frame: Frame, state: SessionState) {
     expired();
 }
 
+// 旧对话的逐条对照没有推荐号。只有这人仅出现过一次且只留下一份对照，才可补上对应关系。
+function bindLegacy(state: SessionState, id: string, key: string) {
+  const entries = state.runs.flatMap((run) => run.people.filter((person) => person.id === id));
+  const [only] = entries;
+  if (entries.length === 1 && only && !only.recommendation_id) only.recommendation_id = key;
+}
+
+function refreshBrief(
+  state: SessionState,
+  id: string,
+  key: string,
+  reason: string,
+  unique: boolean,
+) {
+  const brief = state.briefs[id];
+  if (brief?.recommendation_id && brief.recommendation_id !== key) expired();
+  const selected = brief?.recommendation_id === key || unique ? brief : undefined;
+  state.briefs[id] = {
+    ...(selected?.angle ? { angle: selected.angle } : {}),
+    ...(selected?.fit ? { fit: selected.fit } : {}),
+    recommendation_id: key,
+    reason,
+  };
+  if (unique && selected?.fit) bindLegacy(state, id, key);
+}
+
 async function validate(scope: Dialogue, required: boolean, expected: string[]) {
   const { policy, frame, owner, state } = scope;
   requireOpen(frame);
@@ -67,15 +98,22 @@ async function validate(scope: Dialogue, required: boolean, expected: string[]) 
     return;
   }
   verifyBinding(frame, state);
-  const known = new Set(rows.map((row) => row.targetId));
-  if ([...expected, ...state.seen, ...Object.keys(state.briefs)].some((id) => !known.has(id)))
+  const latest = new Map(rows.map((row) => [row.targetId, row]));
+  if ([...expected, ...state.seen, ...Object.keys(state.briefs)].some((id) => !latest.has(id)))
     expired();
   if (!rows.length) return;
   const pool = await gather(policy, frame);
+  const seen = new Set<string>();
   for (const row of rows) {
+    if (row.sessionId !== owner.conversationId.toLowerCase()) expired();
     const intent = state.recommendationIntents?.[row.recommendationId];
     const search = forDialogue(frame, owner.conversationId, intent);
-    if (!canReuse(pool, row, search)) expired();
+    const card = currentEvidence(pool, row, search);
+    if (!card) expired();
+    const { targetId, recommendationId } = row;
+    if (latest.get(targetId) === row)
+      refreshBrief(state, targetId, recommendationId, card.reason, !seen.has(targetId));
+    seen.add(targetId);
   }
 }
 
@@ -144,13 +182,13 @@ export async function detailAccess(
   if (!frame.people.has(id)) expired();
   if (frame.ended) {
     const rows = await policy.journal.recent(frame.actor, frame.event.id, frame.admissionId);
-    if (
-      !rows.some(
-        (row) =>
-          row.targetId === id && (!key || key === row.recommendationId) && stillVisible(frame, row),
-      )
-    )
+    const row = rows.find((item) => item.targetId === id);
+    if (!row || (key && key.toLowerCase() !== row.recommendationId) || !stillVisible(frame, row))
       expired();
-  } else if (key && !(await validateRecord(policy, frame.actor, frame.event.id, key, id)))
-    expired();
+    return key ? { recommendation_id: row.recommendationId, reason: reviewReason } : undefined;
+  }
+  if (!key) return;
+  const source = await recommendationDetail(policy, frame.actor, frame.event.id, key, id);
+  if (!source) expired();
+  return source;
 }

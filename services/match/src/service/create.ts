@@ -5,7 +5,7 @@ import { clip } from "./text";
 import type { MatchServiceOptions, Owner } from "./types";
 import type { CompareTable } from "@jiaoji/schema";
 import { sessionKey } from "./sessions";
-import { MatchError } from "./results";
+import { MatchError, runPerson } from "./results";
 import { need, shortlist } from "./preferences";
 import { askAbout } from "./questions";
 import { feedback, introduce } from "./feedback";
@@ -30,7 +30,7 @@ function details(runtime: MatchRuntime) {
       if (people.length < 2) throw new MatchError("至少需要两位本场成员才能对比");
       const rows = new Map<string, CompareTable["rows"][number]>();
       for (const [column, person] of people.entries()) {
-        const rec = state.runs.flatMap((r) => r.people.filter((p) => p.id === person.id))[0];
+        const rec = runPerson(state, person.id);
         for (const c of rec?.coverage ?? []) {
           const row = rows.get(c.text) ?? {
             text: clip(c.text, 80),

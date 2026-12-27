@@ -261,3 +261,73 @@ it("实际证据快照往返后可重新验证，保留反应但不保留提问�
   pair.viewer.needs.rank[0]!.version++;
   expect(recheckPair(pair, prior!.snapshot)).toBeNull();
 });
+
+async function dialogueBatch() {
+  const api = journal();
+  const base = row();
+  const sessionId = randomUUID();
+  const { viewerId, eventId, viewerAdmissionId, directionKey } = base;
+  const rows = await api.save(
+    [base, sameBatch(base)].map((item) => ({
+      ...item,
+      surface: "dialogue",
+      sessionId,
+      directionKey,
+    })),
+  );
+  const targets = rows.map(({ targetId, targetAdmissionId, recommendationId }) => ({
+    targetId,
+    targetAdmissionId,
+    recommendationId,
+  }));
+  const input = {
+    viewerId,
+    viewerAdmissionId,
+    eventId,
+    sessionId,
+    directionKey,
+    targets,
+    reaction: "interested" as const,
+  };
+  const reactions = async () =>
+    (await api.session(viewerId, eventId, sessionId)).map((item) => item.reaction);
+  return { api, input, reactions };
+}
+
+it("反馈整批同成同败，任一编号、对象或当前入场不符时其余人的卡也不写", async () => {
+  const { api, input, reactions } = await dialogueBatch();
+  const [first, second] = input.targets;
+  for (const mismatch of [
+    { recommendationId: randomUUID() },
+    { targetId: randomUUID() },
+    { targetAdmissionId: randomUUID() },
+    { recommendationId: first!.recommendationId },
+  ]) {
+    const targets = [first!, { ...second!, ...mismatch }];
+    await expect(api.reactDialogue({ ...input, targets })).rejects.toMatchObject({
+      code: "conflict",
+    });
+    expect(await reactions()).toEqual([null, null]);
+  }
+  await api.reactDialogue(input);
+  expect(await reactions()).toEqual(["interested", "interested"]);
+});
+
+it("批量反馈绑定对话、方向、活动、本人和本次入场，重复写不会覆盖已认识", async () => {
+  const { api, input, reactions } = await dialogueBatch();
+  for (const mismatch of [
+    { sessionId: randomUUID() },
+    { viewerId: randomUUID() },
+    { viewerAdmissionId: randomUUID() },
+    { eventId: randomUUID() },
+    { directionKey: directionKey("另一方向") },
+  ]) {
+    await expect(api.reactDialogue({ ...input, ...mismatch })).rejects.toMatchObject({
+      code: "conflict",
+    });
+  }
+  expect(await reactions()).toEqual([null, null]);
+  await api.reactDialogue({ ...input, reaction: "known" });
+  await api.reactDialogue({ ...input, reaction: "skip" });
+  expect(await reactions()).toEqual(["known", "known"]);
+});

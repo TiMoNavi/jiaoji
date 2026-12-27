@@ -41,6 +41,7 @@ export function rememberSelection(
     })),
     people: items.map(({ brief, pick, angle }) => ({
       id: brief.id,
+      ...(brief.recommendation_id ? { recommendation_id: brief.recommendation_id } : {}),
       angle: angle.id,
       fit: pick.fit,
       coverage: coverage(pick, angle),

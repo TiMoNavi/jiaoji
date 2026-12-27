@@ -4,7 +4,7 @@ import { forDialogue, gather, type Search } from "../discovery/direction";
 import { candidates, type Ranked } from "../discovery/ranking";
 import { redactForModel } from "../safety";
 import { MatchError } from "../service/results";
-import type { DialogueDelivery } from "../service/types";
+import type { DialogueDelivery, RunRecord } from "../service/types";
 import type { MatchCard } from "../types";
 import { expired, type Dialogue } from "./access";
 
@@ -83,14 +83,32 @@ async function browse(
   return { people, total: batch.ranked.length };
 }
 
-async function react(scope: Dialogue, ids: string[], kind: string) {
-  const { frame, policy, state } = scope;
-  const reaction = kind === "known" || kind === "interested" ? kind : "skip";
-  for (const id of ids) {
-    const key = state.briefs[id]?.recommendation_id;
-    if (!key || !(await policy.journal.react(frame.actor, frame.event.id, key, reaction)))
+async function react(scope: Dialogue, run: RunRecord, ids: string[], kind: string) {
+  const { frame, owner, policy, state } = scope;
+  const intent = redactForModel(run.query);
+  const sessionId = owner.conversationId;
+  const ranked = state.runs.flatMap((record) => record.people);
+  const targets = ids.map((targetId) => {
+    const recommendationId = run.people.find((entry) => entry.id === targetId)?.recommendation_id;
+    const targetAdmissionId = frame.admissions.get(targetId);
+    if (
+      !targetAdmissionId ||
+      !recommendationId ||
+      state.recommendationIntents?.[recommendationId] !== intent ||
+      ranked.filter((entry) => entry.recommendation_id === recommendationId).length !== 1
+    )
       expired();
-  }
+    return { targetId, targetAdmissionId, recommendationId };
+  });
+  await policy.journal.reactDialogue({
+    viewerId: frame.actor,
+    eventId: frame.event.id,
+    viewerAdmissionId: frame.admissionId,
+    sessionId,
+    directionKey: forDialogue(frame, sessionId, intent).key,
+    targets,
+    reaction: kind === "known" || kind === "interested" ? kind : "skip",
+  });
 }
 
 export function delivery(scope: Dialogue): DialogueDelivery {
@@ -111,6 +129,6 @@ export function delivery(scope: Dialogue): DialogueDelivery {
       return descriptions(scope, batch, selected, byId);
     },
     browse: (cards, input) => browse(scope, cards, input),
-    react: (ids, kind) => react(scope, ids, kind),
+    react: (run, ids, kind) => react(scope, run, ids, kind),
   };
 }
