@@ -23,7 +23,7 @@ const PATTERNS: ReadonlyArray<readonly [RegExp, Service]> = [
   [/^\/events\/[^/]+\/notifications(\/|$)/, "notify"],
   [/^\/events\/[^/]+\/roster(\/|$)/, "roster"],
   [/^\/me\/onboarding$/, "onboarding"],
-  // 报名和成员归 signup，活动本身和邀请页归 event
+  // 邀请页和海报归 share，同一前缀下的报名和参加者名单归 signup。
   [/^\/events\/[^/]+\/(leave|members)(\/|$)/, "signup"],
   [/^\/invites\/[^/]+\/(join|people)$/, "signup"],
   [/^\/events\/[^/]+\/poster(\/|$)/, "share"],
