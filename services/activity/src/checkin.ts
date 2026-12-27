@@ -11,6 +11,7 @@ import {
 } from "@jiaoji/schema";
 import { AppError } from "@jiaoji/server";
 import { confirmed, signInReport } from "./attendance/ledger";
+import { assertOpened, isUpcoming, openingChanged } from "./opening";
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import type { ActivityModule, ModuleContext } from "./framework";
@@ -126,10 +127,11 @@ export const checkin: ActivityModule<CheckinConfig, State> = {
   },
   onEdit({ state, before, after }) {
     const changed =
+      openingChanged(before.config.opens_at, after.config.opens_at) ||
       before.open !== after.open ||
       before.links.sessions !== after.links.sessions ||
       before.config.item_id !== after.config.item_id;
-    // 重开或换场后旧屏幕上的码立即作废，历史到场记录保留。
+    // 改期、重开或换场后旧屏幕上的码立即作废，历史到场记录保留。
     return { state: changed ? { ...state, secret: newSecret() } : state };
   },
   validate(config, upstream) {
@@ -145,6 +147,7 @@ export const checkin: ActivityModule<CheckinConfig, State> = {
       roles: ["member"],
       afterEnd: false,
       whenClosed: "nobody",
+      checkAvailability: (context) => assertOpened(context, "签到"),
       apply(context, { token }: z.infer<typeof scan>) {
         const scope = sessionScope(context);
         const { state, actor, now } = context;
@@ -159,6 +162,10 @@ export const checkin: ActivityModule<CheckinConfig, State> = {
       roles: ["organizer"],
       onsite: true,
       whenClosed: "managers",
+      checkAvailability(context, { present, user_id }: z.infer<typeof mark>, replaying) {
+        const correction = !present && (replaying || currentEntry(context, user_id));
+        if (!correction) assertOpened(context, "签到");
+      },
       async apply(context, { user_id, present }: z.infer<typeof mark>) {
         const { state, members, actor } = context;
         sessionScope(context, actor.role === "organizer");
@@ -199,6 +206,7 @@ export const checkin: ActivityModule<CheckinConfig, State> = {
       onsite: true,
       liveOnly: true,
       run(context): CheckinCode {
+        assertOpened(context, "签到");
         const scope = sessionScope(context);
         const { state, now } = context;
         const elapsed = now.getTime() % CODE_WINDOW_MS;
@@ -211,6 +219,7 @@ export const checkin: ActivityModule<CheckinConfig, State> = {
   },
   provide: {
     async attendees(context) {
+      if (isUpcoming(context.config, context.now)) return [];
       const active = await context.members();
       return Object.entries(context.state.present)
         .filter(

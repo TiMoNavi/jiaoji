@@ -76,6 +76,13 @@ function receipt(input: unknown, exitAdmission?: string): Record<string, string>
   return target.success ? { user_id: target.data.toLowerCase() } : {};
 }
 
+function previouslyRecorded(done: Receipt, action: string, input: unknown) {
+  if (done?.action !== action) return false;
+  if (action !== "mark") return true;
+  const target = receipt(input).user_id;
+  return Boolean(target && done.input.user_id === target);
+}
+
 async function saveAction(
   tx: Transaction,
   id: string,
@@ -163,7 +170,7 @@ function checkWindow(
     return;
   assertOpen(row, current.actor, action);
   assertBeforeEnd(deadline, current.now);
-  action.checkAvailability?.(current);
+  action.checkAvailability?.(current, input as never, replaying);
 }
 
 export async function act(
@@ -187,8 +194,9 @@ export async function act(
     const input = parse(action.input, request.input ?? {});
     const snapshot = { actor, rows: await listRows(tx, eventId), members };
     const current = await context(runtime, row, snapshot);
-    checkWindow(row, scope, current, input, done?.action === request.action);
-    if (done && (!exitOnly || sameExit(done, request, admission))) return row;
+    const replaying = previouslyRecorded(done, request.action, input);
+    checkWindow(row, scope, current, input, replaying);
+    if (replaying && (!exitOnly || sameExit(done, request, admission))) return row;
     if (done) throw new AppError("conflict", "请求编号已使用，请刷新后重试");
     if (exitOnly && !action.mayExitAfterClosure?.(row.state, userId, request.input)) {
       throw new AppError("not_found", "本次退出已失效，请刷新后查看");

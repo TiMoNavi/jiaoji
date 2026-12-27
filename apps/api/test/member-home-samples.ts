@@ -94,9 +94,9 @@ export function field(
     case "schedule":
       return { ...base, kind, total: 3, favorites: 1, conflicts: 0 };
     case "checkin":
-      return { ...base, kind, checked_in: done };
+      return { ...base, kind, checked_in: done, item_id: null };
     case "team":
-      return { ...base, kind, joined: done, applied: 0, remaining: 3 };
+      return { ...base, kind, joined: done, applied: 0, remaining: 3, can_find_teammates: done };
     case "board":
       return { ...base, kind, submitted: done, by_team: true };
     case "contest":
@@ -158,13 +158,18 @@ export function scene(template: EventTemplateId = "hackathon") {
   return { event, member, activity, notification, sources };
 }
 
-export function visit(sources: HomeSources, query = "", user: string | null = userId) {
+export function visit(
+  sources: HomeSources,
+  query = "",
+  user: string | null = userId,
+  id: string = eventId,
+) {
   const home = createMemberHome(async () => user, "http://localhost", sources);
-  return createApp([home.register]).app.request(`/api/events/${eventId}/home${query}`);
+  return createApp([home.register]).app.request(`/api/events/${id}/home${query}`);
 }
 
-export async function read(sources: HomeSources, query = "") {
-  const response = await visit(sources, query);
+export async function read(sources: HomeSources, query = "", id: string = eventId) {
+  const response = await visit(sources, query, userId, id);
   if (response.status !== 200) throw new Error("首页状态 " + response.status);
   return MemberHome.parse(await response.json());
 }

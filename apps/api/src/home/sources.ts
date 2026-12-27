@@ -69,7 +69,7 @@ function compatible(activity: ActivityHome | null, event: HomeEvent) {
 async function sections(sources: HomeSources, viewer: Viewer, event: HomeEvent, track?: string) {
   const phase = event.phases.find((item) => item.id === event.current_phase);
   const useChat = phase?.guide?.via === "talk" && !event.ended && phase.id !== "after";
-  const inbox = phase?.guide?.button.target === "inbox";
+  const inbox = !event.ended && phase?.guide?.button.target === "inbox";
   const [activity, notifications, profile, assistant, pending] = await Promise.all([
     request("activities", () =>
       sources.activities.home({ ...viewer, ...(track ? { track } : {}) }),

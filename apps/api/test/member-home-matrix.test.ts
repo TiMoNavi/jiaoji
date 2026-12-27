@@ -1,4 +1,6 @@
-import { expect, test } from "vitest";
+import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import { createTestDb } from "@jiaoji/db/testing";
+import type { Db } from "@jiaoji/db";
 import {
   ACTIVITY_KINDS,
   EventTemplateId,
@@ -7,6 +9,7 @@ import {
   type PhaseGuide,
 } from "@jiaoji/schema";
 import { field, read, scene } from "./member-home-samples";
+import { eventWalk } from "./member-home-walk";
 
 type Status = ActivityHomeModule["status"];
 type Example = [button: string, focus: PhaseGuide["focus"][number], states: Status[]];
@@ -39,7 +42,7 @@ const walk: Record<EventTemplateId, Record<string, Example>> = {
       [available, completed, completed, completed, available, available, upcoming],
     ],
     after: [
-      "处理 2 个请求",
+      "看收件箱",
       "plaza",
       [readonly, completed, completed, readonly, readonly, completed, readonly],
     ],
@@ -101,6 +104,77 @@ function checkLocked(home: MemberHome, goal: string) {
   expect(home.notifications?.items).toHaveLength(2);
   expect(home.notifications?.unread_count).toBe(3);
 }
+
+function checkRecorded(home: MemberHome, template: EventTemplateId, phase: string) {
+  const [label, focus, sample] = walk[template][phase]!;
+  const expected = [...sample];
+  // 联测本人交件、比赛公布且抽中画册，回顾时仍可核对本人完成状态。
+  if (phase === "after" && template === "hackathon") {
+    expected[3] = expected[4] = expected[6] = completed;
+    expect(home.slots[4]?.detail).toBe("看结果");
+  }
+  if (phase === "after" && template === "casual") expected[6] = completed;
+  if (phase === "after" && expected[6] === completed) expect(home.slots[6]?.detail).toBe("看结果");
+  expect(
+    home.slots.map((slot) => slot.status),
+    phase,
+  ).toEqual([...expected, available]);
+  expect(
+    home.slots.filter((slot) => slot.focus).map((slot) => slot.kind),
+    phase,
+  ).toEqual([focus]);
+  const custom: Record<string, string> = { during: "查看活动安排", after: "看活动回顾" };
+  const button = template === "custom" ? (custom[phase] ?? label) : label;
+  expect(home.main.button.label, phase).toBe(button);
+  if (expected[0] === available) expect(home.slots[0]?.activity?.actions).toContain("favorite");
+  if (template === "hackathon" && phase !== "signup") {
+    const tasks: Record<string, string> = {
+      team: "2 / 6",
+      build: "4 / 6",
+      demo: "5 / 6",
+      after: "6 / 6",
+    };
+    expect(home.slots[5]?.detail).toBe(tasks[phase]);
+  }
+  for (const slot of home.slots) {
+    if (slot.status === "closed") expect(slot.activity).toBeNull();
+    if (slot.status === "upcoming") {
+      expect(slot.activity?.opens_at).toBeTruthy();
+      expect(slot.activity?.actions.filter((action) => action !== "view")).toEqual([]);
+    }
+  }
+}
+
+describe("按真实模板接线和时钟，逐段对照本人现场操作后的八格", () => {
+  let memory: Awaited<ReturnType<typeof createTestDb>>;
+  beforeAll(async () => {
+    memory = await createTestDb();
+  }, 60_000);
+  afterAll(async () => memory?.pg.close());
+
+  test.each(EventTemplateId.options)(
+    "%s 从会前到结束",
+    async (template) => {
+      const day = await eventWalk(memory.db as unknown as Db, template);
+      expect((await day.status()).issues).toEqual([]);
+      for (const [index, phase] of day.event.phases.entries()) {
+        await day.enterPhase(index);
+        const locked = await day.visit("empty");
+        expect(locked.issues).toEqual([]);
+        expect(locked.event_id).toBe(day.event.id);
+        expect(locked.as_of).toBe(day.event.as_of);
+        expect(locked.current_phase).toBe(phase.id);
+        checkLocked(locked, phase.goal);
+        checkRecorded(locked, template, phase.id);
+        const unlocked = await day.visit("published");
+        expect(unlocked.slots).toEqual(locked.slots);
+        expect(unlocked.recommend.action).toBe(locked.recommend.via);
+        await day.leavePhase(index);
+      }
+    },
+    30_000,
+  );
+});
 
 for (const template of EventTemplateId.options) {
   const { event } = scene(template);
