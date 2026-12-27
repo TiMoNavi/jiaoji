@@ -1,3 +1,4 @@
+import type { Membership } from "@jiaoji/schema";
 import { AppError } from "@jiaoji/server";
 import { manager } from "../service/access";
 import type { RosterRuntime } from "../service/runtime";
@@ -19,8 +20,17 @@ function invitation(header?: string) {
   return { invite_code: code };
 }
 
-export type Applicant = FormActor & { historyOnly: boolean };
+export type Applicant = FormActor & { historyOnly: boolean; mayCorrect: boolean };
 export const stopped = () => new AppError("conflict", "本场活动已停止报名，只可查看本人已交的答卷");
+
+// 待审被拒或主动撤回都会转为 left。曾经入场后退出或解除移出会保留入场时间。
+export function mayCorrect(member: Membership | null, eventId: string) {
+  return (
+    member?.event_id.toLowerCase() === eventId &&
+    member.state === "left" &&
+    member.joined_at === null
+  );
+}
 
 export async function applicant(
   runtime: RosterRuntime,
@@ -45,5 +55,5 @@ export async function applicant(
   }
   const historyOnly = event.admissions_closed === true;
   if (historyOnly && mode === "write") throw stopped();
-  return { ...actor, historyOnly };
+  return { ...actor, historyOnly, mayCorrect: !historyOnly && mayCorrect(member, actor.event_id) };
 }

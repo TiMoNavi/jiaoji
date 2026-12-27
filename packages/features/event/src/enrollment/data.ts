@@ -52,15 +52,22 @@ export function retryTicket(
   last: RegistrationSubmitInput | undefined,
   packet: RegistrationDraftInput,
   confirmed: boolean,
+  correctionOf?: string,
 ): RegistrationSubmitInput {
   if (
     last &&
     last.version === packet.version &&
+    last.correction_of === correctionOf &&
     last.confirm_prefill === confirmed &&
     JSON.stringify(last.answers) === JSON.stringify(packet.answers)
   )
     return last;
-  return { ...packet, submission_id: newRequestId(), confirm_prefill: confirmed };
+  return {
+    ...packet,
+    submission_id: newRequestId(),
+    confirm_prefill: confirmed,
+    ...(correctionOf && { correction_of: correctionOf }),
+  };
 }
 
 export function submitAnswers(participant: Participant, packet: RegistrationSubmitInput) {

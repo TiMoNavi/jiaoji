@@ -9,16 +9,24 @@ import type {
 import { AppError } from "@jiaoji/server";
 import { accessLog } from "../db";
 import { assertRetained } from "../service/retention";
-import type { FormManager } from "./permissions";
+import { mayCorrect, type Applicant, type FormManager } from "./permissions";
 import { rosterTransaction } from "../service/locking";
 import type { RosterRuntime } from "../service/runtime";
 import type { Transaction } from "../service/types";
-import { editForm, type FormActor } from "./access";
-import { formAt, formRow, mySheet, storeSheet, submissions, writeError } from "./storage";
+import { editForm, type FormActor, type SubmittedSheet } from "./access";
+import {
+  formAt,
+  formRow,
+  mySheet,
+  replaceSubmission,
+  storeSheet,
+  submissions,
+  writeError,
+} from "./storage";
 import { saveDraft, submitForm } from "./submissions";
 import { registrationForms } from "./tables";
 import { prefillFor } from "./views";
-import { assertEditable } from "./checks";
+import { assertEditable, consumeCorrection, releaseCorrection, reserveCorrection } from "./checks";
 
 async function requireForm(tx: Transaction, actor: FormActor) {
   const current = await formAt(tx, actor.event_id);
@@ -66,19 +74,66 @@ export function draft(
   }).catch(writeError);
 }
 
-export function submit(
+type Correction = { stamp: string; original: string; sheet: SubmittedSheet };
+
+async function prepare(
   runtime: RosterRuntime,
-  actor: FormActor,
+  actor: Applicant,
   input: RegistrationSubmitInput,
-): Promise<RegistrationSubmitResult> {
+): Promise<RegistrationSubmitResult | Correction> {
   return rosterTransaction(runtime, actor.event_id, async (tx) => {
     const form = await requireForm(tx, actor);
     const existing = await submissions(tx, actor, input);
     const now = runtime.clock();
-    const prefill =
-      existing.length || input.confirm_prefill ? null : await prefillFor(tx, form, actor, now);
-    const result = submitForm(form, actor, input, { existing, prefill });
-    if (!result.replayed) await storeSheet(tx, result.sheet, now);
-    return { replayed: result.replayed };
-  }).catch(writeError);
+    const correction = input.correction_of && actor.mayCorrect;
+    const replay = existing.some((row) => row.submission_id === input.submission_id);
+    const needsPrefill = !input.confirm_prefill && !replay && (!existing.length || correction);
+    const prefill = needsPrefill ? await prefillFor(tx, form, actor, now) : null;
+    const { sheet, replayed } = submitForm(form, actor, input, {
+      existing,
+      prefill,
+      mayCorrect: actor.mayCorrect,
+    });
+    if (replayed) return { replayed };
+    if (input.correction_of) {
+      const stamp = await reserveCorrection(tx, actor.event_id);
+      return { stamp, original: input.correction_of, sheet };
+    }
+    await storeSheet(tx, sheet, now);
+    return { replayed };
+  });
+}
+
+async function correct(runtime: RosterRuntime, change: Correction) {
+  const { sheet, original, stamp } = change;
+  const eventId = sheet.form.event_id;
+  try {
+    const { member } = await runtime.signups.membership({
+      event_id: eventId,
+      user_id: sheet.user_id,
+    });
+    if (!mayCorrect(member, eventId))
+      throw new AppError("forbidden", "当前报名状态不允许补正答卷，请刷新查看");
+    await rosterTransaction(runtime, eventId, async (tx) => {
+      await consumeCorrection(tx, eventId, stamp);
+      await replaceSubmission(tx, sheet, original, runtime.clock());
+    });
+    return { replayed: false };
+  } catch (error) {
+    await releaseCorrection(runtime.db, eventId, stamp);
+    throw error;
+  }
+}
+
+export async function submit(
+  runtime: RosterRuntime,
+  actor: Applicant,
+  input: RegistrationSubmitInput,
+): Promise<RegistrationSubmitResult> {
+  try {
+    const result = await prepare(runtime, actor, input);
+    return "replayed" in result ? result : await correct(runtime, result);
+  } catch (error) {
+    writeError(error);
+  }
 }
