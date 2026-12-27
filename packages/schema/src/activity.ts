@@ -300,11 +300,17 @@ export const ActivityAction = z.object({
 });
 export type ActivityAction = z.infer<typeof ActivityAction>;
 
+/** 主办方确认已获讲者授权。附件位置由服务产生，客户端只选环节和开关。 */
+export const ScheduleHandouts = z.strictObject({ item_id: Uuid, on: z.boolean() });
+export type ScheduleHandouts = z.infer<typeof ScheduleHandouts>;
+
 export interface ScheduleData {
   /** 本人收藏的环节 */
   favorites: string[];
   /** 与本人其他收藏时间重叠的环节编号，不阻止收藏 */
   conflicts?: string[];
+  /** 环节编号 → 本次授权的附件 entry_id。未开通的环节不返回位置。 */
+  handouts?: Record<string, string>;
 }
 
 /** 旧补签没有记录职责，按 manual 处理，不推断操作者身份。 */
