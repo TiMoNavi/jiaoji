@@ -21,7 +21,7 @@
 
 ## 这次重点看哪里
 
-1. [活动主页](wireframes/index.html#H/6)从同一张海报往下看。切五段，试主按钮、八格、全部通知和现在的环节，再换[另外四场与自定义示例](README.md#五场活动和一个自定义示例)。建议未开功能灰显留位，尚未到时写时间。电脑把通知和环节排在右边。
+1. [活动主页](wireframes/index.html#H/6)从同一张海报往下看。切五段，试主按钮、已开启的入口、全部通知和现在的环节，再换[另外四场与自定义示例](README.md#五场活动和一个自定义示例)。2026-12-27 按 [D96](../design/10-decisions.md) 更新试走，原来的灰显留位建议已取消。只显示主办方开了的入口，尚未到时写开放时间。[休闲局破冰](wireframes/index.html#P/2/stage/icebreak)可直接玩双人问答。电脑把通知和环节排在右边。
 2. 先看[个人说明书](wireframes/index.html#manual/owner)，对照[访客](wireframes/index.html#manual/guest)与[下载长图](wireframes/index.html#manual/poster)，再从[带锁的推荐页](wireframes/index.html#H/6/discover)填一遍。做完回到推荐。点头像或卡片进完整主页，切对方需要的可见范围核对理由。另见 [20 对样例](pairs.md)。
 3. [七项缺口](plan.md#review-gaps)已分配验收编号。学术会议听会阶段建议先收藏报告和讲者资料，面对面提问放在交流环节，专门的线上提问板块候选 v2。现成说明书与默认头像按批复执行。无文件从亲历小事聊起、长图宽 1080 像素、分享意愿与实际操作分开计，仍是这次的建议。
 

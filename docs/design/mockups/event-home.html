@@ -8,7 +8,7 @@
   报名通过后看到的活动主页。报名前的邀请页和海报见 event-page.html。
   点阶段名切换五个阶段，也可以直接打开 event-home.html#build。阶段编号和 services/event/src/defaults.ts 的黑客松预设一致。
   只有阶段能点，其余按钮只表示位置和文案。活动、时间、通知都是虚构的。
-  头像直接用 apps/web/public/avatars/ 里的正式图片。
+  头像直接用 apps/app/public/avatars/ 里的正式图片。
 -->
 <style>
 :root {
@@ -169,7 +169,7 @@ main { position: relative; margin-top: -56px; padding: 0 12px 20px; display: fle
     </section>
 
     <section class="features" aria-label="特色功能">
-      <button type="button" class="profile"><strong>我的画像</strong><small id="profile"></small><img src="../../../apps/web/public/avatars/default-rect.png" alt=""><em id="profile-go"></em></button>
+      <button type="button" class="profile"><strong>我的画像</strong><small id="profile"></small><img src="../../../apps/app/public/avatars/default-rect.png" alt=""><em id="profile-go"></em></button>
       <button type="button" class="find" id="find"></button>
     </section>
 

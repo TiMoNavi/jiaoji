@@ -69,6 +69,7 @@
       抽奖:()=>row(state.scene==="P" ? "折纸工具包" : "创作材料包",p.id==="after" ? "已开奖，可查奖单。" : "已签到且完成指定任务即可参加。")
     };
     if (p.id==="after" && ["组队","打卡","签到"].includes(name)) return head+note("只可回看本人的活动记录。");
+    if (name==="签到" && p.to==="icebreaker" && value("bridgeCheckedIn")) return head+body[name]();
     return head+body[name]()+entryLink(name,p);
   }
 

@@ -72,13 +72,39 @@
     }
   }
 
-  function popup(kind) {
+  const questions = [
+    ["突然放假","明天突然放假，你最想怎么过？","拼一拼你们的计划，会是怎样的一天？"],
+    ["小小快乐","最近哪件小事，让你忍不住笑了一下？","这里有什么东西，也能让你们会心一笑？"],
+    ["隐藏技能","开堂五分钟的小课，你会教什么？","现场试一试，你们会怎么教对方第一步？"]
+  ];
+
+  function icebreaker(index=0,turn=0) {
+    const [topic,question,followUp] = questions[index];
+    const [title,hint,next] = [
+      ["你先来","说说怎么称呼你，再聊聊这道题。","换朋友回答"],
+      ["朋友来答","把手机递给新朋友，听听对方怎么说。","看看追问"],
+      ["一起聊聊","把你们刚才的答案放在一起想一想。","再来一题"]
+    ][turn];
+    const more = (index+1)%questions.length;
+    const last = turn===2;
+    return ["破冰问答",`<p>邀请一位新朋友，轮流答同一道题。</p>
+      <div class="ice-question"><b>${last ? "追问" : topic}</b>
+        <h3 tabindex="-1">${last ? followUp : question}</h3></div>
+      <strong>${title}</strong><p>${hint}</p>
+      <div class="modal-actions ice-actions">
+        <button type="button" data-ice="${last ? index : more}" data-turn="0">${last ? "看原题" : "换一题"}</button>
+        <button type="button" data-ice="${last ? more : index}" data-turn="${last ? 0 : turn+1}">${next}</button>
+      </div><p class="ice-note">只管当面聊，回答不会被记录。</p>`];
+  }
+
+  function popup(kind,index,turn) {
     const modal = document.getElementById("venue-modal");
-    const [title,body] = popupContent(kind,currentPhase());
+    const playing = kind==="icebreaker";
+    const [title,body] = playing ? icebreaker(index,turn) : popupContent(kind,currentPhase());
     modal.innerHTML = `<div class="head"><h2 id="venue-title">${title}</h2>
-      <button type="button" data-close>关闭</button></div>${body}`;
+      <button type="button" data-close>${playing ? "返回活动" : "关闭"}</button></div>${body}`;
     if (!modal.open) modal.showModal();
-    modal.querySelector("[data-close]").focus({preventScroll:true});
+    modal.querySelector(playing ? "h3" : "[data-close]").focus({preventScroll:true});
   }
 
   function slot(i,p) {
@@ -136,6 +162,8 @@
     else if (kind) popup(kind);
     else if (target) tab(target,p);
     else if (i!==undefined) slot(i,p);
+    else if (button.hasAttribute("data-checkin")) slot(1,p);
+    else if (button.hasAttribute("data-ice")) popup("icebreaker",Number(button.dataset.ice),Number(button.dataset.turn));
     else if (reply) respond(button);
     else if (button.hasAttribute("data-goal")) follow(p);
     else if (button.hasAttribute("data-close")) button.closest("dialog").close();
