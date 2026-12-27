@@ -82,11 +82,16 @@ export async function memberList(
 /** 仅限 match 本地排序。私密项、存在私密项这个事实都不能序列化到解释、记录或模型输入。 */
 export class NeedEvidence {
   #rank: MemberNeed[] = [];
+  #memberTexts: string[] = [];
   #hasPrivate = false;
   readonly cite: MemberNeed[] = [];
 
   get rank() {
     return this.#rank;
+  }
+  // 刷卡按人可见的单项展示。与反向理由分开，混合可见性时也绝不把私密项传给读者。
+  get memberTexts(): readonly string[] {
+    return this.#memberTexts;
   }
   get hasPrivate() {
     return this.#hasPrivate;
@@ -96,6 +101,7 @@ export class NeedEvidence {
     const item = signal(row);
     this.#rank.push(item);
     if (row.visibility !== "members") this.#hasPrivate = true;
+    else this.#memberTexts.push(item.text);
     // 同一人同时有公开和私密需要，也不对他做任何反向提示。
     if (this.#hasPrivate) this.cite.length = 0;
     else this.cite.push(item);

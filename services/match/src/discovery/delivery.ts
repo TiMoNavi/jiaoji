@@ -1,6 +1,7 @@
 import type { DiscoveryPerson, ProfileCandidate } from "@jiaoji/schema";
 import { recheckPair, type PairSnapshot } from "../evidence";
-import { authorized, safeText } from "../evidence/authorization";
+import { authorized } from "../evidence/authorization";
+import { pagesFor, personView } from "./person";
 import type { JournalEntry, JournalRecord } from "../journal";
 import { assertCurrent, consentRevision, readFrame, stale, type Frame } from "./access";
 import { gather, pair, previous, type Pool, type Search } from "./direction";
@@ -76,18 +77,6 @@ export async function validateRecord(
   return Boolean(await recommendationDetail(options, actor, eventId, id, target));
 }
 
-export async function names(options: DiscoveryOptions, ids: string[]) {
-  const result = new Map<string, string>();
-  if (!ids.length) return result;
-  const { cards } = await options.sources.identity.cards({ ids });
-  for (const card of cards) {
-    if (card.status !== "active" || !ids.includes(card.id)) continue;
-    const name = card.displayName.trim();
-    result.set(card.id, safeText(name) ? name : "本场成员");
-  }
-  return result;
-}
-
 export function entry(frame: Frame, search: Search, item: Ranked): JournalEntry {
   return {
     viewerId: frame.actor,
@@ -119,15 +108,18 @@ export async function deliver(
   selected: Ranked[],
 ) {
   const ids = selected.map((item) => item.userId);
-  const [display, frame] = await Promise.all([names(options, ids), again(options, before, ids)]);
   if (!ids.length) return [];
+  const pages = await pagesFor(options, before, ids);
+  const frame = await again(options, before, ids);
   const pool = await gather(options, frame, search.surface);
   const eligible = selected.flatMap((item) => {
     const id = item.userId;
-    if (!display.has(id) || frame.admissions.get(id) !== before.admissions.get(id)) return [];
+    const needs = search.surface === "dialogue" ? [] : pool.needs.get(id)?.memberTexts;
+    const view = personView(before, frame, id, pages.get(id), needs);
+    if (!view) return [];
     const card = recheckPair(pair(pool, search, id), item.snapshot);
     if (!card) return [];
-    const person = { id, display_name: display.get(id)!, kind: card.kind, reason: card.reason };
+    const person = { ...view, kind: card.kind, reason: card.reason };
     return [{ record: entry(frame, search, item), person }];
   });
   const saved = await options.journal.save(eligible.map((item) => item.record));
@@ -144,14 +136,14 @@ export async function review(options: DiscoveryOptions, frame: Frame, limit: num
   const recent = await options.journal.recent(frame.actor, frame.event.id, frame.admissionId);
   const rows = recent.filter((row) => stillVisible(frame, row)).slice(0, limit);
   const ids = rows.map((row) => row.targetId);
-  const [display, fresh] = await Promise.all([names(options, ids), again(options, frame, ids)]);
+  const pages = await pagesFor(options, frame, ids);
+  const fresh = await again(options, frame, ids);
   return rows.flatMap((row): DiscoveryPerson[] => {
-    const display_name = display.get(row.targetId);
-    if (!display_name || !stillVisible(fresh, row)) return [];
+    const view = personView(frame, fresh, row.targetId, pages.get(row.targetId));
+    if (!view || !stillVisible(fresh, row)) return [];
     return [
       {
-        id: row.targetId,
-        display_name,
+        ...view,
         kind: "review",
         reason: reviewReason,
         recommendation_id: row.recommendationId,

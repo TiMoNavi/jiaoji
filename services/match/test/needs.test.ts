@@ -157,6 +157,7 @@ it("公开项同场可见，混合私密项时不给任何反向依据，排序�
   expect(items).toEqual([{ id: first.id, version: 1, text: publicText, category: null }]);
   const evidence = (await service.evidence(peer, event, [owner])).get(owner)!;
   expect(evidence.hasPrivate).toBe(true);
+  expect(evidence.memberTexts).toEqual([publicText]);
   expect(evidence.rank).toHaveLength(2);
   expect(evidence.rank).toContainEqual({
     id: second.id,
@@ -174,7 +175,9 @@ it("公开项同场可见，混合私密项时不给任何反向依据，排序�
   expect(latest.hasPrivate).toBe(false);
   await service.update(owner, event, first.id, { version: 1, visibility: "recommendation_only" });
   expect((await service.member(peer, event, owner)).items).toEqual([]);
-  expect((await service.evidence(peer, event, [owner])).get(owner)?.cite).toEqual([]);
+  const redacted = (await service.evidence(peer, event, [owner])).get(owner);
+  expect(redacted?.cite).toEqual([]);
+  expect(redacted?.memberTexts).toEqual([]);
 });
 
 it("本人持最新版本才能改，不能跨场改、替别人停用或用旧请求复活", async () => {

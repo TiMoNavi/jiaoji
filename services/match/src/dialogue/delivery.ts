@@ -4,6 +4,7 @@ import { forDialogue, type Search } from "../discovery/direction";
 import { candidates, type Ranked } from "../discovery/ranking";
 import { redactForModel } from "../safety";
 import { MatchError } from "../service/results";
+import { approvedIntro, photoForBrief } from "../service/brief-view";
 import type { DialogueDelivery, RunRecord } from "../service/types";
 import type { MatchCard } from "../types";
 import { expired, gatherDialogue, type Dialogue } from "./access";
@@ -33,7 +34,7 @@ async function descriptions(
   const current = await deliver(policy, frame, batch.search, selected);
   if (current.length !== selected.length) expired();
   const result: PersonBrief[] = [];
-  for (const { id, display_name, reason, recommendation_id } of current) {
+  for (const { id, display_name, reason, recommendation_id, card } of current) {
     const brief = byId?.get(id);
     const extra = { reason, recommendation_id };
     if (batch.search.intent !== undefined) {
@@ -44,12 +45,12 @@ async function descriptions(
     scope.touched.add(id);
     result.push({
       id,
-      name: brief?.name ?? display_name.slice(0, 40),
-      tagline: brief?.tagline ?? "",
-      tags: brief?.tags ?? [],
+      name: display_name.slice(0, 40),
+      tagline: approvedIntro(frame.people.get(id)),
+      tags: [],
       ...(brief?.angle ? { angle: brief.angle } : {}),
       ...(brief?.fit ? { fit: brief.fit } : {}),
-      ...(brief?.page ? { page: brief.page } : {}),
+      ...photoForBrief(display_name, card?.avatar),
       ...extra,
     });
   }

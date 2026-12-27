@@ -18,6 +18,7 @@ import { dialogueProjects, forDialogue, gather, type Pool } from "../discovery/d
 import type { DiscoveryOptions } from "../discovery";
 import { cardFacts, type ProjectFact } from "../member-data";
 import { MatchError } from "../service/results";
+import { incomingReason } from "./detail-view";
 import { sessionKey } from "../service/sessions";
 import type { MatchServiceOptions, Owner, Reader, SessionState } from "../service/types";
 import type { MatchCard } from "../types";
@@ -209,6 +210,7 @@ export async function detailAccess(
 ) {
   const { recommendationId: key } = reader;
   if (!frame.people.has(id)) expired();
+  if (reader.grantId) return incomingReason(policy, frame, id, reader.grantId);
   if (frame.ended) {
     const rows = await policy.journal.recent(frame.actor, frame.event.id, frame.admissionId);
     const row = rows.find((item) => item.targetId === id);

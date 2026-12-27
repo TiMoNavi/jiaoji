@@ -14,18 +14,20 @@ const detailRequest = z.strictObject({
   event_id: Uuid.optional(),
   conversation: Uuid.optional(),
   recommendation_id: Uuid.optional(),
+  grant_id: Uuid.optional(),
 });
 function reader(request: Request, userId: string) {
   const input = new URL(request.url).searchParams;
   const parsed = detailRequest.safeParse(Object.fromEntries(input));
   if (!parsed.success || input.size !== Object.keys(parsed.data).length)
     throw new AppError("bad_request", "人物查看参数无效，请重新打开");
-  const { event_id, conversation, recommendation_id } = parsed.data;
+  const { event_id, conversation, recommendation_id, grant_id } = parsed.data;
   const viewer = {
     userId,
     eventId: event_id?.toLowerCase(),
     conversationId: conversation?.toLowerCase(),
     recommendationId: recommendation_id?.toLowerCase(),
+    grantId: grant_id?.toLowerCase(),
   };
   const issue = detailSourceError(viewer);
   if (issue) throw new AppError("bad_request", issue);

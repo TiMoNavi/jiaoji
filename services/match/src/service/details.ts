@@ -9,8 +9,8 @@ import type { Owner, Reader } from "./types";
 
 async function detailContext(runtime: MatchRuntime, viewer: Reader, id: string) {
   const issue = detailSourceError(viewer);
-  // 基础读服务没有推荐日志，只有外层在核准单张推荐后才能提取资料。
-  if (issue || viewer.recommendationId !== undefined)
+  // 基础读服务不能核验推荐和来信，编号必须由外层复核。
+  if (issue || viewer.recommendationId !== undefined || viewer.grantId !== undefined)
     throw new MatchError(issue ?? "请回到活动，从原推荐卡片重新打开");
   const eventId = await eventOf(runtime, viewer);
   const unavailable = "找不到这个人，或你没有权限查看";

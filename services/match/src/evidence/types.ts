@@ -5,6 +5,7 @@ export interface NeedEvidence {
   rank: readonly NeedSignal[];
   cite: readonly NeedSignal[];
   hasPrivate: boolean;
+  readonly memberTexts?: readonly string[];
 }
 
 /** 上游按本场及读者实时查授权。未入场、未发布、候选撤回授权均用 null。
