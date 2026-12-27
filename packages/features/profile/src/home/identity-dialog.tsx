@@ -6,6 +6,7 @@ import {
   squareJpeg,
   uploadAvatar,
 } from "@jiaoji/web-kit/lib/me";
+import { saveIdentity } from "./identity-change";
 import { api, errorText } from "@jiaoji/api-client";
 import { Button } from "@jiaoji/web-kit/components/aui/button-clean";
 import { TextField } from "@jiaoji/web-kit/components/aui/text-field-clean";
@@ -75,7 +76,12 @@ function avatarActions({ picker, setBusy, setError, onChange }: IdentityEditor) 
     setBusy(true);
     setError("");
     try {
-      const updated = await api<MyHome>("/me/avatar", "DELETE");
+      const updated = await api<MyHome>(
+        "/me/avatar",
+        "DELETE",
+        undefined,
+        AbortSignal.timeout(15_000),
+      );
       onChange(updated);
       notifyAvatarChanged(updated);
       accountChanged();
@@ -88,21 +94,26 @@ function avatarActions({ picker, setBusy, setError, onChange }: IdentityEditor) 
   return { choose, removeAvatar };
 }
 
-function saveChanges({ home, name, handle, onChange, onClose, setBusy, setError }: IdentityEditor) {
+function saveChanges({
+  home,
+  name,
+  handle,
+  onChange,
+  onClose,
+  busy,
+  setBusy,
+  setError,
+}: IdentityEditor) {
   return async function save(event: FormEvent) {
     event.preventDefault();
+    if (busy) return;
     setBusy(true);
     setError("");
     try {
-      const nextName = name.trim();
-      const nextHandle = handle.trim().toLowerCase();
-      if (nextName && nextName !== home.display_name)
-        onChange(await api<MyHome>("/me", "PATCH", { display_name: nextName }));
-      if (nextHandle && nextHandle !== home.handle) {
-        await api("/account/handle", "PATCH", { handle: nextHandle });
-        onChange(await api<MyHome>("/me"));
-      }
-      accountChanged();
+      await saveIdentity(home, name, handle, (updated) => {
+        onChange(updated);
+        accountChanged();
+      });
       onClose();
     } catch (failure) {
       setError(errorText(failure));
@@ -121,7 +132,12 @@ function AvatarPicker({ editor }: { editor: IdentityEditor }) {
         <Face name={home.display_name} handle={home.handle} size={84} />
       </span>
       <div>
-        <Button variant="secondary" onClick={() => picker.current?.click()} loading={busy}>
+        <Button
+          variant="secondary"
+          onClick={() => picker.current?.click()}
+          loading={busy}
+          disabled={busy}
+        >
           更换头像
         </Button>
         {home.has_avatar && (
@@ -143,11 +159,12 @@ function AvatarPicker({ editor }: { editor: IdentityEditor }) {
 }
 
 function IdentityFields({ editor }: { editor: IdentityEditor }) {
-  const { name, setName, handle, setHandle, error } = editor;
+  const { name, setName, handle, setHandle, error, busy } = editor;
   return (
     <>
       <TextField
         label="昵称"
+        disabled={busy}
         value={name}
         onChange={(e) => setName(e.target.value)}
         maxLength={16}
@@ -156,11 +173,12 @@ function IdentityFields({ editor }: { editor: IdentityEditor }) {
       />
       <TextField
         label="主页地址"
+        disabled={busy}
         prefix={<bdi dir="ltr">/p/</bdi>}
         value={handle}
         onChange={(e) => setHandle(e.target.value.toLowerCase())}
         maxLength={24}
-        hint="3 到 24 位小写字母、数字和减号。30 天内只能改一次，旧地址会自动跳转到新的。"
+        hint="3 到 24 位小写字母、数字或减号。30 天内只能改一次，旧地址保留跳转 90 天。"
       />
       {error && (
         <p role="alert" className="ev-error">
@@ -168,6 +186,18 @@ function IdentityFields({ editor }: { editor: IdentityEditor }) {
         </p>
       )}
     </>
+  );
+}
+
+function IdentityHeader({ editor }: { editor: IdentityEditor }) {
+  const { busy, onClose } = editor;
+  return (
+    <header>
+      <h3 id="mp-identity-title">编辑资料</h3>
+      <button type="button" className="mp-x" disabled={busy} onClick={onClose} aria-label="关闭">
+        ✕
+      </button>
+    </header>
   );
 }
 
@@ -181,22 +211,20 @@ export function IdentityDialog(props: DialogProps) {
       className="mp-dialog ui-as"
       aria-labelledby="mp-identity-title"
       onClose={onClose}
-      onClick={(e) => e.target === dialog.current && onClose()}
+      onCancel={(e) => {
+        if (busy) e.preventDefault();
+      }}
+      onClick={(e) => !busy && e.target === dialog.current && onClose()}
     >
       <form onSubmit={save}>
-        <header>
-          <h3 id="mp-identity-title">编辑资料</h3>
-          <button type="button" className="mp-x" onClick={onClose} aria-label="关闭">
-            ✕
-          </button>
-        </header>
+        <IdentityHeader editor={editor} />
         <AvatarPicker editor={editor} />
         <IdentityFields editor={editor} />
         <footer>
-          <Button variant="secondary" onClick={onClose}>
+          <Button variant="secondary" disabled={busy} onClick={onClose}>
             取消
           </Button>
-          <Button type="submit" loading={busy} disabled={!name.trim()}>
+          <Button type="submit" loading={busy} disabled={busy || !name.trim()}>
             保存
           </Button>
         </footer>

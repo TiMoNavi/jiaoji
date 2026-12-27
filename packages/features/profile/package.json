@@ -16,6 +16,7 @@
     "./use-draft": "./src/use-draft.ts"
   },
   "scripts": {
+    "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {

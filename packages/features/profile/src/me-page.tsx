@@ -111,19 +111,21 @@ function useHomePage() {
 }
 
 function LoadingProfile({ error, reload }: Pick<HomePageState, "error" | "reload">) {
+  if (error && error.code !== "unauthorized")
+    return (
+      <p role="alert" className="ev-error" style={{ padding: 20 }}>
+        {error.message}{" "}
+        <button type="button" onClick={() => void reload()}>
+          重试
+        </button>
+      </p>
+    );
   return (
-    <>
-      <Loading label="正在加载个人主页" className="mp-loading">
-        <Skeleton height={168} radius={28} />
-        <Skeleton width="40%" height={22} />
-        <Skeleton width="70%" height={14} />
-      </Loading>
-      {error && error.code !== "unauthorized" && (
-        <p role="alert" className="ev-error" style={{ padding: 20 }}>
-          {error.message} <button onClick={() => void reload()}>重试</button>
-        </p>
-      )}
-    </>
+    <Loading label="正在加载个人主页" className="mp-loading">
+      <Skeleton height={168} radius={28} />
+      <Skeleton width="40%" height={22} />
+      <Skeleton width="70%" height={14} />
+    </Loading>
   );
 }
 
