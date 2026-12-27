@@ -1,6 +1,5 @@
-import Image from "next/image";
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowRight, Check, Code2, MapPin } from "lucide-react";
+import { ArrowRight, Check, Code2, MapPin, UsersRound } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { MaterialSurface } from "@/components/effects/material-surface";
@@ -66,18 +65,8 @@ function EventMembers({ demo }: DemoProps) {
   const { joined, motionPaused } = demo;
   return (
     <div className="mb-6 mt-5 flex items-center gap-3">
-      <div className="flex shrink-0 -space-x-2">
-        {[2, 1, 3, 4].map((avatar, index) => (
-          <Image
-            key={avatar}
-            src="/avatars/default-circle.png"
-            alt=""
-            width={32}
-            height={32}
-            style={{ animationDelay: `${index * -0.8}s` }}
-            className="community-member-avatar size-8 rounded-full border-2 border-background object-cover"
-          />
-        ))}
+      <div className="flex shrink-0 items-center gap-2">
+        <UsersRound className="size-5 text-primary" aria-hidden="true" />
         <AnimatePresence>
           {joined && (
             <motion.span
@@ -86,9 +75,9 @@ function EventMembers({ demo }: DemoProps) {
               animate={{ scale: 1, opacity: 1 }}
               exit={{ scale: motionPaused ? 1 : 0, opacity: 0 }}
               transition={{ duration: motionPaused ? 0 : 0.3 }}
-              className="relative z-10 flex size-8 items-center justify-center rounded-full border-2 border-background bg-lime text-[11px] font-semibold text-night"
+              className="rounded-lg bg-lime px-2 py-1 text-[11px] font-semibold text-night"
             >
-              我
+              已加入
             </motion.span>
           )}
         </AnimatePresence>

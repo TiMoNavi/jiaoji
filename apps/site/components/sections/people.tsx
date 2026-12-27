@@ -18,6 +18,7 @@ import { KineticHeading } from "@/components/effects/kinetic-heading";
 import { useMotionPreference } from "@jiaoji/web-kit/components/motion-preference";
 import { people, type Person } from "@jiaoji/web-kit/lib/people";
 import { cn } from "@jiaoji/web-kit/lib/utils";
+import { RoleLabel } from "./role-label";
 
 // Shadcn UI Kit testimonial4: split intro + two masked, looping columns.
 // Signalry supplies the lavender/white surfaces, spacing and shadow scale.
@@ -30,27 +31,16 @@ type PersonCardProps = {
 
 function PersonHeading({ person }: { person: Person }) {
   return (
-    <div className="relative flex items-center gap-3">
-      <div className="relative shrink-0">
-        <Image
-          src="/avatars/default-circle.png"
-          alt=""
-          width={56}
-          height={56}
-          className="size-14 rounded-[18px] object-cover ring-4 ring-background shadow-sm"
-        />
-        <span
-          className="absolute -right-1 -bottom-1 size-3.5 rounded-full border-[3px] border-background bg-lime"
-          aria-label="演示人物"
-        />
-      </div>
-      <div className="min-w-0">
-        <h3 className="text-[15px] font-semibold text-foreground">{person.name}</h3>
-        <p className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted-foreground">
-          <span>{person.role}</span>
-          <span className="font-heading text-[11px] opacity-70">{person.english}</span>
-        </p>
-      </div>
+    <div className="relative min-w-0">
+      <h3 className="flex flex-wrap items-baseline gap-x-2 text-[15px] font-semibold text-foreground">
+        {person.name}
+        <span className="font-heading text-xs font-normal text-muted-foreground">
+          {person.english}
+        </span>
+      </h3>
+      <p className="mt-1.5 flex text-xs text-primary">
+        <RoleLabel role={person.role} />
+      </p>
     </div>
   );
 }
@@ -172,7 +162,7 @@ function PeopleIntroduction() {
         </a>
       </Button>
       <p className="mt-5 text-xs leading-5 text-muted-foreground">
-        周末造物场 · 演示人物 · 悬停可慢慢看
+        周末造物场 · 演示人物，选择「认识一下」看详情
       </p>
     </div>
   );
@@ -187,7 +177,8 @@ function PeopleWindow({ select }: { select: (person: Person) => void }) {
       />
       <div
         className="people-window relative flex gap-4 overflow-hidden px-2 sm:gap-5 sm:px-3"
-        aria-label="开发者资料滚动展示"
+        role="group"
+        aria-label="同场伙伴示例"
       >
         <PeopleColumn entries={people.slice(0, 3)} onSelect={select} />
         <PeopleColumn entries={people.slice(3)} reverse onSelect={select} />

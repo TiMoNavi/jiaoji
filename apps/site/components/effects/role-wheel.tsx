@@ -29,7 +29,7 @@ export function RoleWheel() {
         models={roles}
         hold={2100}
         className="people-role-wheel"
-        label="伙伴方向示例：前端、AI、设计、后端、开源和创意开发。滚轮可用鼠标拖动，悬停暂停。"
+        label="伙伴方向包括前端开发、AI 工程、产品设计、后端开发、开源贡献和创意开发。"
       />
     </div>
   );

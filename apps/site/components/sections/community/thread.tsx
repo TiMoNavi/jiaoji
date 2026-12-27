@@ -1,4 +1,3 @@
-import Image from "next/image";
 import { AnimatePresence, motion } from "motion/react";
 import { ArrowLeft, Sparkles, Send } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -6,31 +5,12 @@ import { Input } from "@/components/ui/input";
 import { cn } from "@jiaoji/web-kit/lib/utils";
 import type { DemoMessage, DemoProps } from "./demo";
 
-function MessageAvatar({ message }: { message: DemoMessage }) {
-  if (message.ai)
-    return (
-      <span className="community-ai-avatar flex size-8 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground">
-        <Sparkles className="size-4" aria-hidden />
-      </span>
-    );
-  return (
-    <Image
-      src="/avatars/default-circle.png"
-      alt=""
-      width={32}
-      height={32}
-      className="size-8 shrink-0 rounded-full object-cover shadow-sm"
-    />
-  );
-}
 function MessageBody({ message }: { message: DemoMessage }) {
   return (
     <div className="min-w-0 max-w-[88%]">
-      <div
-        title={message.role}
-        className={cn("mb-1.5 text-[11px] text-muted-foreground", message.own && "text-right")}
-      >
+      <div className={cn("mb-1.5 text-[11px] text-muted-foreground", message.own && "text-right")}>
         {message.name}
+        {message.role && <span> · {message.role}</span>}
       </div>
       <div
         className={cn(
@@ -91,7 +71,11 @@ function ThreadMessages({ demo }: DemoProps) {
           transition={{ duration: motionPaused ? 0 : 0.35 }}
           className={cn("mb-4 flex items-start gap-2.5", message.own && "flex-row-reverse")}
         >
-          <MessageAvatar message={message} />
+          {message.ai && (
+            <span className="community-ai-avatar flex size-8 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground">
+              <Sparkles className="size-4" aria-hidden />
+            </span>
+          )}
           <MessageBody message={message} />
         </motion.div>
       ))}
@@ -105,18 +89,8 @@ function TypingIndicator({ nextMessage }: { nextMessage: DemoMessage | undefined
       className="community-typing flex w-fit items-center gap-1.5 rounded-full bg-background px-2 py-1.5 text-[11px] text-muted-foreground shadow-sm"
       aria-label="演示伙伴正在输入"
     >
-      {nextMessage?.avatar ? (
-        <Image
-          src="/avatars/default-circle.png"
-          alt=""
-          width={20}
-          height={20}
-          className="mr-1 size-5 rounded-full object-cover"
-        />
-      ) : (
-        <Sparkles className="mr-1 size-3.5 text-primary" />
-      )}
-      <span className="mr-1">伙伴正在输入</span>
+      {nextMessage?.ai && <Sparkles className="mr-1 size-3.5 text-primary" aria-hidden="true" />}
+      <span className="mr-1">{nextMessage?.name ?? "伙伴"}正在输入</span>
       {[0, 1, 2].map((i) => (
         <span
           key={i}

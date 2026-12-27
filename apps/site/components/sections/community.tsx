@@ -118,7 +118,6 @@ const communityStyles = `
         .community-event-poster { box-shadow: 0 12px 28px -18px color-mix(in srgb, var(--lime) 65%, transparent); background-image: radial-gradient(ellipse at 10% 0%, color-mix(in srgb, var(--background) 50%, transparent), transparent 60%); }
         .community-poster-light { background: linear-gradient(115deg, transparent 30%, color-mix(in srgb, var(--background) 25%, transparent) 48%, transparent 65%); transform: translateX(-100%); animation: community-light-pass 8s ease-in-out infinite; }
         .community-event-art { box-shadow: 0 20px 30px -18px color-mix(in srgb, var(--primary) 22%, transparent), inset 0 1px 0 color-mix(in srgb, var(--background) 18%, transparent); }
-        .community-member-avatar { animation: community-avatar-float 5s ease-in-out infinite; box-shadow: 0 4px 10px color-mix(in srgb, var(--primary) 15%, transparent); }
         .community-join-button { box-shadow: 0 8px 26px -14px color-mix(in srgb, var(--lime) 65%, transparent); }
         .community-join-button::before { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(110deg, transparent 20%, color-mix(in srgb, var(--background) 60%, transparent) 50%, transparent 80%); transform: translateX(-120%); animation: community-light-pass 6s ease-in-out infinite; }
         .community-event-panel[data-joined="true"] .community-join-button::before { opacity: 0; }
@@ -126,16 +125,15 @@ const communityStyles = `
         @keyframes community-aurora-drift { to { transform: translate3d(45px, -40px, 0) scale(1.12); opacity: 1; } }
         @keyframes community-presence { 0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--primary) 20%, transparent); } 50% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--primary) 0%, transparent); } }
         @keyframes community-light-pass { 0%, 55% { transform: translateX(-120%); } 85%, 100% { transform: translateX(120%); } }
-        @keyframes community-avatar-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
         @keyframes community-join-spark { 0% { opacity: 0; transform: translateY(20px) scale(.4); } 30% { opacity: .85; } 100% { opacity: 0; transform: translateY(-30px) scale(1.2); } }
         @keyframes community-dot { 0%, 60%, 100% { opacity: .35; transform: translateY(0); } 30% { opacity: 1; transform: translateY(-3px); } }
         @keyframes community-event-float { 0%, 100% { transform: translateY(0) rotate(-12deg); } 50% { transform: translateY(-5px) rotate(-6deg); } }
         .community-event-art { animation: community-event-float 6s ease-in-out infinite; }
         .community-dot { animation: community-dot 1.3s ease-in-out infinite; }
-        .community-scene[data-paused="true"] :is(.community-dot, .community-event-art, .community-aurora, .community-live-dot, .community-member-avatar, .community-poster-light, .community-spark, .ui-gt__fill),
+        .community-scene[data-paused="true"] :is(.community-dot, .community-event-art, .community-aurora, .community-live-dot, .community-poster-light, .community-spark, .ui-gt__fill),
         .community-scene[data-paused="true"] .community-join-button::before { animation-play-state: paused; }
         @media (prefers-reduced-motion: reduce) {
-          .community-scene :is(.community-dot, .community-event-art, .community-aurora, .community-live-dot, .community-member-avatar, .community-poster-light, .community-spark), .community-join-button::before { animation: none; }
+          .community-scene :is(.community-dot, .community-event-art, .community-aurora, .community-live-dot, .community-poster-light, .community-spark), .community-join-button::before { animation: none; }
           .community-event-panel, .community-send-button svg { transition: none; }
         }
       `;
