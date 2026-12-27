@@ -51,5 +51,6 @@ export interface PairSnapshot {
 interface MemberRevision {
   user_id: string;
   pub_no: number;
+  consent_revision?: string;
   needs: { id: string; version: number }[];
 }

@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from "node:util";
 import type { Db } from "@jiaoji/db";
-import { and, asc, eq, inArray, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, or, sql } from "drizzle-orm";
 import { recommendationLog as picks } from "../db";
 import type { JournalEntry, JournalReaction, JournalRecord } from "./types";
 import { batch, checked, conflict, idOf, keyOf, reaction } from "./validate";
@@ -63,6 +63,16 @@ export async function session(db: Db, viewerId: string, eventId: string, session
     .where(and(scope(viewerId, eventId), eq(picks.sessionId, idOf(sessionId))))
     .orderBy(asc(picks.displayOrder));
   return rows.map(record);
+}
+
+/** 每位候选只回本次入场后的最近一次。不要让一个人的多次介绍占满回顾。 */
+export async function recent(db: Db, viewerId: string, eventId: string, admissionId: string) {
+  const latest = await db
+    .selectDistinctOn([picks.targetId])
+    .from(picks)
+    .where(and(scope(viewerId, eventId), eq(picks.viewerAdmissionId, idOf(admissionId))))
+    .orderBy(picks.targetId, desc(picks.displayOrder));
+  return latest.sort((a, b) => Number(b.displayOrder) - Number(a.displayOrder)).map(record);
 }
 
 export async function excluded(db: Db, viewerId: string, eventId: string, direction: string) {

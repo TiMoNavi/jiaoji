@@ -19,6 +19,10 @@ export type RefreshCompute = (
 const member = z.object({
   user_id: Uuid,
   pub_no: z.int().nonnegative(),
+  consent_revision: z
+    .string()
+    .regex(/^[a-f0-9]{64}$/)
+    .optional(),
   needs: z.array(z.object({ id: Uuid, version: z.int().positive() })).max(500),
 });
 const pair = z.object({

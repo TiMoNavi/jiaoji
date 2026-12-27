@@ -21,6 +21,7 @@ export * from "./event-phases";
 export * from "./activity";
 export * from "./activity-feedback";
 export * from "./discovery-activity";
+export * from "./discovery";
 export * from "./files";
 export * from "./roster";
 export * from "./registration-form";

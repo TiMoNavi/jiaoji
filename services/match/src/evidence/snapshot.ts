@@ -4,10 +4,11 @@ import type { EvidenceCard, EvidenceSide, PairInput, PairSnapshot } from "./type
 
 function memberRevision(side: EvidenceSide) {
   const { user_id, pub_no } = side.profile!;
+  const revision = (side.profile as { consent_revision?: string }).consent_revision;
   const needs = (side.needs?.rank ?? [])
     .map(({ id, version }) => ({ id, version }))
     .sort((left, right) => left.id.localeCompare(right.id));
-  return { user_id, pub_no, needs };
+  return { user_id, pub_no, needs, ...(revision ? { consent_revision: revision } : {}) };
 }
 
 /** 记录参与本轮判断的需要版本，不保留原句。即使同一事实能支持多个问题，也不混用结果。 */

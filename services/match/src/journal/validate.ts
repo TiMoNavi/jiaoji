@@ -11,6 +11,7 @@ const tokens = z.int().min(0).max(2_147_483_647);
 const member = z.strictObject({
   user_id: uuid,
   pub_no: positive,
+  consent_revision: digest.optional(),
   needs: z.array(z.strictObject({ id: uuid, version: positive })),
 });
 const snapshot = z.strictObject({

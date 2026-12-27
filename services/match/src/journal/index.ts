@@ -2,7 +2,7 @@
 import type { Db } from "@jiaoji/db";
 import { eq, or } from "drizzle-orm";
 import { modelCalls, recommendationLog as picks } from "../db";
-import { excluded, react, read, save, session } from "./records";
+import { excluded, react, read, recent, save, session } from "./records";
 import type { JournalEntry, JournalReaction, UsageEntry } from "./types";
 import { recordUsage, usage } from "./usage";
 import { idOf, protectJournal } from "./validate";
@@ -22,6 +22,8 @@ export function createJournal(db: Db, clock: () => Date = () => new Date()) {
     save: (entries: readonly JournalEntry[]) => protectJournal(() => save(db, entries, clock)),
     read: (viewerId: string, eventId: string, id: string) =>
       protectJournal(() => read(db, viewerId, eventId, id)),
+    recent: (viewerId: string, eventId: string, admissionId: string) =>
+      protectJournal(() => recent(db, viewerId, eventId, admissionId)),
     session: (viewerId: string, eventId: string, sessionId: string) =>
       protectJournal(() => session(db, viewerId, eventId, sessionId)),
     excluded: (viewerId: string, eventId: string, directionKey: string) =>
