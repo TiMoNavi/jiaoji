@@ -9,8 +9,9 @@
  * - 对口程度（fit）和实力可信度的提醒由代码按判断结果给出，不听模型自己说；
  * - 模型文案没过校验，也不让这个人消失：退回由原文摘录和对照结果拼成的模板，仍然有内容。
  */
-import type { Archetype, CardFact, FitLevel, MatchCard, Pick } from "./types";
-import { normalizeQuote } from "./verify";
+import { matchContextKey } from "./types";
+import type { Archetype, CardFact, FitLevel, MatchCard, ModelAccess, Pick } from "./types";
+import { allowedCard, modelText, normalizeQuote } from "./verify";
 
 export interface Presentation {
   /** 一句话：为什么推荐 TA，站在提问人的角度，用“你” */
@@ -27,7 +28,7 @@ export interface Presentation {
   source: "model" | "template";
 }
 
-export interface PresentInput {
+export interface PresentInput extends ModelAccess {
   /** 提问人原话（已遮蔽联系方式） */
   query: string;
   intent: { goal: string; helpKind: string };
@@ -57,7 +58,7 @@ export function citedFacts(pick: Pick, card: MatchCard): CardFact[] {
   const v = pick.verified;
   const order = [...v.fits.toSorted((a, b) => b.level - a.level), v.credibility];
   const byId = new Map(card.facts.map((fact) => [fact.id, fact]));
-  const ids = [...new Set(order.flatMap((d) => d.facts))];
+  const ids = [...new Set(order.flatMap((d) => (d.level > 0 ? d.facts : [])))];
   return ids.flatMap((id) => (byId.has(id) ? [byId.get(id)!] : []));
 }
 
@@ -107,7 +108,7 @@ export function verifyPresentation(
     const e = item as Record<string, unknown>;
     const fact = byId.get(String(e.fact ?? e.factId ?? ""));
     const quote = typeof e.quote === "string" ? e.quote.trim() : "";
-    if (!fact || quote.length < 4) continue;
+    if (!fact || quote.length < 4 || norm(quote).length < 2) continue;
     if (!norm(fact.text).includes(norm(quote))) continue;
     evidence.push({ factId: fact.id, quote });
   }
@@ -176,23 +177,70 @@ export function summaryLine(items: readonly { fit: FitLevel }[]): string {
   return `没有人把你要的几点都明确写出来，不过下面 ${items.length} 位和你要的比较接近，值得先聊聊看：`;
 }
 
+class StaleEvidence extends Error {}
+
+/** 复核发生在每个模型请求和最终输出前。中途撤权时不能再发送草稿或回退到旧卡。 */
+export function currentPresentation(input: PresentInput) {
+  const { pick, context } = input;
+  if (pick.contextKey !== matchContextKey(context))
+    throw new StaleEvidence("活动或时段已变化，请重新找人");
+  const card = allowedCard(input.card, input, input.intent, input.query);
+  const asker = allowedCard(input.asker, input, input.intent, input.query);
+  if (!card || card.userId !== pick.userId) throw new StaleEvidence("候选人的引用权限已失效");
+  const allowed = citedFacts(pick, card);
+  if (context || input.isCitable) ensureEvidence(pick, allowed, asker);
+  return { input: { ...input, card, asker }, allowed };
+}
+
+function ensureEvidence(pick: Pick, allowed: readonly CardFact[], asker?: MatchCard) {
+  const facts = new Map(allowed.map((fact) => [fact.id, norm(fact.text)]));
+  const own = new Set(asker?.facts.map((fact) => fact.id));
+  const claims = [...pick.verified.fits, pick.verified.credibility].filter((fit) => fit.level > 0);
+  const invalid = claims.some(
+    (claim) =>
+      !claim.facts.length ||
+      claim.facts.some((id) => !facts.has(id)) ||
+      claim.askerFacts.some((id) => !own.has(id)) ||
+      (claim.level >= 2 &&
+        (!norm(claim.quote) ||
+          !claim.facts.some((id) => facts.get(id)?.includes(norm(claim.quote))))),
+  );
+  if (!allowed.length || !claims.length || invalid)
+    throw new StaleEvidence("原有引用依据已失效，请重新找人");
+}
+
+function safeDraft(draft: Presentation, input: PresentInput) {
+  const texts = [
+    draft.headline,
+    draft.caveat,
+    draft.opener,
+    ...draft.evidence.map((row) => row.quote),
+  ];
+  return texts.every((text) => modelText(text, input.context) === text);
+}
+
 export async function present(presenter: Presenter, input: PresentInput): Promise<Presentation> {
-  const allowed = citedFacts(input.pick, input.card);
   const note = credibilityNote(input.pick);
   let feedback: readonly string[] = input.feedback ?? [];
   for (let attempt = 0; attempt < 2; attempt += 1) {
+    const current = currentPresentation(input);
     try {
-      const draft = verifyPresentation(await presenter.write({ ...input, feedback }), allowed);
-      if (!draft) continue;
-      const unsupported = (await presenter.check?.(input, draft, allowed)) ?? [];
+      const raw = await presenter.write({ ...current.input, feedback });
+      const next = currentPresentation(input);
+      const draft = verifyPresentation(raw, next.allowed);
+      if (!draft || !safeDraft(draft, input)) continue;
+      const unsupported = (await presenter.check?.(next.input, draft, next.allowed)) ?? [];
       if (unsupported.length === 0) {
+        currentPresentation(input);
         const caveat = draft.caveat.includes("自述") ? draft.caveat : `${draft.caveat}${note}`;
         return { ...draft, fit: input.pick.fit, caveat };
       }
       feedback = unsupported;
-    } catch {
-      /* 模型失败，重试一次，再退回模板 */
+    } catch (error) {
+      if (error instanceof StaleEvidence) throw error;
+      /* 只重试模型失败，不能让失效证据进入下一轮。 */
     }
   }
-  return templatePresentation(input.pick, input.card, input.angle);
+  const current = currentPresentation(input);
+  return templatePresentation(input.pick, current.input.card, input.angle);
 }

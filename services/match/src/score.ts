@@ -11,8 +11,18 @@
  */
 import { DEFAULT_EXPOSURE, decideExposure } from "./exposure";
 import type { BlockReason, ExposureConfig, ExposureState } from "./exposure";
-import { CREDIBILITY_SHARE, IMPORTANCE_WEIGHT } from "./types";
-import type { Archetype, Criterion, FitLevel, Pick, Verified } from "./types";
+import { CREDIBILITY_SHARE, IMPORTANCE_WEIGHT, matchContextKey, phaseFocus } from "./types";
+import { normalizeQuote } from "./verify";
+import type {
+  Archetype,
+  CardFact,
+  Criterion,
+  FitLevel,
+  MatchCard,
+  MatchContext,
+  Pick,
+  Verified,
+} from "./types";
 
 const levelOf = (v: Verified, criterionId: string) =>
   v.fits.find((fit) => fit.criterion === criterionId)?.level ?? 0;
@@ -44,7 +54,41 @@ export function baseScore(v: Verified, criteria: readonly Criterion[]): number {
   return (1 - CREDIBILITY_SHARE) * coverage + (CREDIBILITY_SHARE * v.credibility.level) / 3;
 }
 
+/** 时段只调整已经过门槛的证据排序。不能靠模型的判断文案或同卡里没被引用的其他事实加分。 */
+function phaseEvidence(focus: ReturnType<typeof phaseFocus>, fact: CardFact, quote: string) {
+  if (!normalizeQuote(fact.text).includes(normalizeQuote(quote))) return false;
+  if (/不会|不能|不愿|不想|没做|没有|并非|暂不|拒绝/u.test(fact.text)) return false;
+  if (focus === "team")
+    return fact.role === "offer" && /队友|组队|加入|分工|协作|搭档|合作开发/u.test(quote);
+  if (fact.role !== "evidence") return false;
+  if (focus === "build") return /调试|定位.*问题|排查|诊断|修复|解决|优化|排障/u.test(quote);
+  if (focus === "demo")
+    return (
+      fact.block === "本场项目" ||
+      /(?:本场|本次).*(?:作品|项目).*(?:作者|负责|开发|演示|提交)/u.test(quote)
+    );
+  return false;
+}
+
+function contextualScore(v: Verified, criteria: readonly Criterion[], options: SelectOptions) {
+  const score = baseScore(v, criteria);
+  const focus = phaseFocus(options.context);
+  const card = options.cards?.get(v.candidate);
+  if (!focus || !card || card.eventId !== options.context?.eventId) return score;
+  const matches = v.fits.some(
+    (fit) =>
+      fit.level >= 2 &&
+      fit.quote &&
+      card.facts.some(
+        (fact) => fit.facts.includes(fact.id) && phaseEvidence(focus, fact, fit.quote),
+      ),
+  );
+  return score * 0.9 + (matches ? 0.1 : 0);
+}
+
 export interface SelectOptions {
+  context?: MatchContext;
+  cards?: ReadonlyMap<string, MatchCard>;
   angles: readonly Archetype[];
   state: ExposureState;
   config?: ExposureConfig;
@@ -107,7 +151,7 @@ function rankCandidates(
       v,
       angle,
       fit: fitOf(v, angle.criteria),
-      score: baseScore(v, angle.criteria),
+      score: contextualScore(v, angle.criteria, options),
       tie: options.random?.() ?? 0,
     };
     if (scored.fit === "weak") {
@@ -120,7 +164,7 @@ function rankCandidates(
   sortCandidates(qualified, closest);
   return { qualified, closest };
 }
-function createPicker(chosen: Pick[], trace: SelectTrace[]) {
+function createPicker(chosen: Pick[], trace: SelectTrace[], contextKey?: string) {
   const taken = new Set<string>();
   /** 列表已按分数排好序：取第一个还没被选过的人 */
   const take = (list: Scored[]) => {
@@ -128,6 +172,7 @@ function createPicker(chosen: Pick[], trace: SelectTrace[]) {
     if (!best) return false;
     taken.add(best.v.candidate);
     chosen.push({
+      ...(contextKey ? { contextKey } : {}),
       userId: best.v.candidate,
       angle: best.angle.id,
       fit: best.fit,
@@ -148,7 +193,7 @@ export function selectPicks(verified: readonly Verified[], options: SelectOption
   const primary = angles[0];
   const { qualified, closest } = rankCandidates(verified, options, config, trace, angles, primary);
   const chosen: Pick[] = [];
-  const take = createPicker(chosen, trace);
+  const take = createPicker(chosen, trace, matchContextKey(options.context));
   // 按角度顺序轮流取：先每个角度各取最好的一个，名额有剩再从第一个角度开始补，呈现的角度不单一
   for (let progressed = true; progressed && chosen.length < limit;) {
     progressed = false;
