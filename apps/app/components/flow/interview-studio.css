@@ -1,0 +1,216 @@
+@import "./interview-form.css";
+
+.iv-studio {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  color: var(--tp-ink, #222036);
+  container: interview / inline-size;
+}
+.iv-studio [hidden] {
+  display: none !important;
+}
+.iv-nav {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(2px, 1.5cqi, 12px);
+  padding: 14px 12px;
+  min-width: 0;
+}
+.iv-nav button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 40px;
+  min-width: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: #635f78;
+  border: 1px solid transparent;
+  border-radius: 14px;
+  padding: 0 clamp(3px, 2.5cqi, 18px);
+  white-space: nowrap;
+}
+.iv-nav button:last-child {
+  background: #ffffffcc;
+  border-color: #e2dafa;
+  color: #5033d3;
+}
+.iv-nav button[aria-current] {
+  background: #5b3df5;
+  color: white;
+  box-shadow: 0 5px 12px -5px #482bd870;
+}
+.iv-nav button:disabled {
+  color: #87849a;
+  cursor: default;
+}
+.iv-nav button:not(:disabled):not([aria-current]):hover {
+  background: #ffffff8f;
+  color: #492cc7;
+}
+.iv-thread,
+.iv-scroll {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+}
+.iv-scroll {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-padding-block: 20px;
+  padding: 8px clamp(16px, 4.5cqi, 32px) calc(28px + env(safe-area-inset-bottom));
+}
+.iv-studio .tp-chat-top {
+  justify-content: center;
+  gap: 0;
+  padding: 0 12px 10px;
+  min-height: 0;
+}
+.iv-studio .tp-chat-top h1 {
+  display: none;
+}
+.iv-studio .tp-host-top {
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px;
+  font-size: 13px;
+  color: #595674;
+}
+.iv-studio .tp-host-top .tp-ghost {
+  display: flex;
+  align-items: center;
+  min-height: 36px;
+  height: auto;
+  padding: 0 10px;
+  color: #504586;
+  background: #ffffff7a;
+}
+.iv-alert {
+  margin: 0 auto;
+  padding: 10px 18px;
+  font-size: 14px;
+  line-height: 1.6;
+}
+.iv-alert button,
+.iv-preview > header button {
+  color: #4e32cb;
+  font-weight: 600;
+  min-height: 40px;
+}
+.iv-preview,
+.iv-editor {
+  background: #fff;
+  color: #222036;
+  overflow: hidden;
+  padding: 0;
+  margin: auto;
+  max-width: 100%;
+  width: min(100%, 980px);
+  height: 92dvh;
+  max-height: 100dvh;
+  border: 0;
+  border-radius: 26px;
+}
+.iv-preview[open] {
+  display: flex;
+  flex-direction: column;
+}
+.iv-preview > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 20px;
+  font-size: 16px;
+  border-bottom: 1px solid #efedf8;
+}
+.iv-preview-body {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  flex: 1;
+  min-height: 0;
+}
+.iv-editor {
+  width: min(100%, 550px);
+  height: auto;
+  max-height: 90dvh;
+  padding: 22px;
+  overflow-y: auto;
+}
+.iv-preview::backdrop,
+.iv-editor::backdrop {
+  background: var(--profile-shade, rgba(39, 26, 75, 0.36));
+}
+.iv-preview button:focus-visible,
+.iv-editor :focus-visible,
+.iv-studio :focus-visible {
+  outline: 3px solid #5946db;
+  outline-offset: 2px;
+}
+@media (max-width: 900px) {
+  .iv-nav {
+    padding: 8px 12px 10px;
+  }
+  .iv-preview {
+    height: 100dvh;
+    border-radius: 0;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .iv-editor {
+    margin: auto auto 0;
+    border-radius: 22px 22px 0 0;
+    padding-bottom: calc(24px + env(safe-area-inset-bottom));
+  }
+}
+@container interview (max-width:485px) {
+  .iv-nav {
+    gap: 3px;
+  }
+  .iv-nav button {
+    min-height: 40px;
+    padding-inline: clamp(4px, 2.1cqi, 10px);
+    font-size: 14px;
+    border-radius: 12px;
+  }
+}
+@container interview (max-width:345px) {
+  .iv-nav {
+    padding-inline: 5px;
+    gap: 1px;
+  }
+  .iv-nav button svg {
+    display: none;
+  }
+  .iv-nav button {
+    padding-inline: 4px;
+    font-size: 13px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .iv-studio .tp-msg,
+  .iv-studio .tp-stream {
+    opacity: 1 !important;
+    filter: none !important;
+    transform: none !important;
+  }
+  .iv-studio *,
+  .iv-preview *,
+  .iv-editor *,
+  .pp-panel * {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}
+@media (forced-colors: active) {
+  .iv-nav button[aria-current],
+  .iv-studio button:focus-visible {
+    border: 2px solid Highlight;
+  }
+}

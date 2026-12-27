@@ -22,7 +22,7 @@ function PreviewCard({ args }: { args: Preview }) {
           ))}
         </ul>
       ) : (
-        <p className="pp-hint">整页初稿在右边，往下翻就能看到。</p>
+        <p className="pp-hint">点「预览」看整页初稿，也可以在「核对」里直接改。</p>
       )}
     </section>
   );
