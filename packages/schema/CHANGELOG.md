@@ -1,5 +1,11 @@
 # @jiaoji/schema 变更记录
 
+## 2026-12-27 现场活动、处置与通知（B10–B18）
+
+- 板块增加分场签到、补录、招募缺口与申请编号、作品附件、评委和评分要求、打卡核验方式和抽奖资格解释。附件下载经活动服务复核。缺入场编号的旧数据不推定成新入场记录。
+- `/api/events/:id/photos` 按广场权限返回相册。帖子举报在活动下的 `content-reports`，队伍和作品在 `activities/content-reports`。决定使用请求编号和版本，重复提交不重复处置。
+- `/api/events/:eventId/notifications` 读取本人可见的通知，`GET /:id/open` 复核目标，`POST /:id/read` 和 `POST /read-all` 设置已读。通知服务内部提供 `summary`。新增 `notification.requested` 事件，沿用 `event.phase.changed` 通知切段。活动、板块和联系服务各自提供 `notificationTarget` 复核，只对获准的调用方开放。
+
 ## 2026-12-27 名单核对、报名题、当次职责与模板（B04–B08）
 
 - `RosterEntry.applications` 列出待核对申请。管理者按申请编号确认，单学号申请人只得到自己的 `reference`。继续支持已有的四种直接核验方式。

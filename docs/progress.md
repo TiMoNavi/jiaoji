@@ -6,6 +6,14 @@
 - 产品方上一轮答复原话（2026-12-26，经对话转达并在 Codex 提问中明确）：“停点 1 通过”。“不要任何年龄逻辑”。“AI测试用deepseek”。付费总上限为“总计最多 20 元人民币”。
 - 当前范围见 [KICKOFF](../KICKOFF.md) 第 6 节、[开发步骤](product/plan.md)和 [D74](design/10-decisions.md)。停点 1 已通过。2A 保持旧行为，2B 执行新行为。DeepSeek 验证用虚构资料，实际验证前仍按要求通过 Codex 提问。
 
+## 2026-12-27 · 现场、处置与站内通知 B10–B18 · `codex/p2-onsite-notices`
+
+- 日程和签到 `codex/p2-schedule-checkin` 从 16 项失败到 72 项通过。`codex/p2-onsite-integration` 验证 102 项板块、34 项接口和 5 项报告。`codex/p2-teams` 覆盖撤回、再申请与并发抢最后一席。`codex/p2-project-files` 在文件服务和跨服务分别通过 59、27 项。存储用替身，旧短链接仍按原期限生效。`codex/p2-judge-and-vote` 评分回避及投票共 55 项。`codex/p2-tasks-draws` 三种任务与作废补抽等 66 项。详见 D82。
+- 举报、广场和相册 `codex/p2-moderate-boards`、`codex/p2-boards-integration` 和 `codex/p2-moderation`。板块服务 154 项，活动 348、契约 33 项通过。联调又发现关板后重复发旧建队请求仍成功。`codex/p2-notification-integration` 修正后原请求返回 409，本人退出已撤下队伍可重试，换人、换队、再入场均不复用。重跑相关 3 个文件共 37 项通过。
+- 通知 `codex/p2-notify-inbox`、`codex/p2-notify-wiring`、`codex/p2-delivery-targets`、`codex/p2-contact-notifications`、`codex/p2-decision-notices`、`codex/p2-home-notices`。通知服务先有 13 项未通过，补齐投递和权限后 34 项通过，含 3 项本机 Redis 恢复测试。联系 14、报名 28、活动定向 27 项通过。`codex/p2-inbox-e2e` 九类通知的离线测试与启动检查 14/14，三名虚构人物两场活动的真实单库、分库各过 27 步（84.457、137.685 秒）。详见 D83。
+- `codex/p2-onsite-e2e` 补全七项。`node --test --test-concurrency=1 scripts/e2e/onsite.test.mjs` 从 2/3 到 3/3。`pnpm e2e` 在本机用 PostgreSQL、Redis、独立服务和网关，新建单库、分库各过 34 步（88.099、154.417 秒），含双会场与服务中断。附件验证凭证和权限，未向存储上传文件字节。模型和 LibreChat 均未调用。
+- 服务代码 `c82d7dd` 在独立 LF 工作树用冻结锁文件离线安装 39 包。`pnpm db:check` 14 个服务无差异。`pnpm check` 69/69，Vitest 1,880 通过、14 跳过，架构 10 项通过。现场联调脚本另跑。下一步接通活动主页、画像、推荐与复盘，最终组合重跑检查。
+
 ## 2026-12-27 · 报名、成员权限和六种活动草稿 B04–B08 · `codex/p2-admission-templates`
 
 - 名单核验 `codex/p2-roster-proof`、`codex/p2-manual-claims`。只给单个学号时先给不透露身份的回执，线下核对前不入场。2,000 条虚构名单，名单 71、契约 33、跨服务 15 项通过。浏览器先复现页面误给出「是本人」，修复后 `manual-claims.mjs` 用模拟接口在 390 和 1440 宽度各过 13 步，五种认领方式都覆盖。旧页测试 25、边界 10 项通过。
