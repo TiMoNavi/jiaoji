@@ -84,7 +84,7 @@ type ThreadProps = {
   /** AI 正在回复 */
   busy?: boolean;
   readOnly?: boolean;
-  onSend: (text: string, files: Attachment[]) => void;
+  onSend: (text: string, files: Attachment[], restoreText: () => void) => void;
 };
 
 function useChatScroll() {
@@ -175,7 +175,7 @@ function composerDock(
         busy={busy}
         onSend={(text, files) => {
           setDraft("");
-          onSend(text, files);
+          onSend(text, files, () => setDraft((latest) => latest || text));
         }}
       />
     </div>

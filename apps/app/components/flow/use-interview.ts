@@ -4,8 +4,6 @@ import { useAgentThread } from "@/lib/agent";
 import { finishHandoff } from "@/lib/assistant-return";
 import { currentEvent, goLogin, markProfileDone, useSession } from "@jiaoji/web-kit/lib/session";
 import { api, errorText } from "@jiaoji/api-client";
-import { prepareMaterials } from "@jiaoji/web-kit/lib/materials";
-import type { Attachment } from "@jiaoji/web-kit/components/flow/composer";
 import { agentItems } from "./agent-view";
 import { myProfile } from "@jiaoji/feature-profile/profile-data";
 import {
@@ -64,8 +62,6 @@ function useInterviewState() {
   const [introUpdatedAt, setIntroUpdatedAt] = useState<string | null>(null);
   const [progress, setProgress] = useState("");
   const busy = thread.busy || !!progress;
-  const current = useRef(thread.conversationId);
-  current.current = thread.conversationId;
   return {
     ...base,
     intro,
@@ -84,7 +80,6 @@ function useInterviewState() {
     progress,
     setProgress,
     busy,
-    current,
   };
 }
 
@@ -206,27 +201,6 @@ function usePrivateCard({ draft, intro, account }: InterviewState) {
   }, [intro, account, facts, draft.view?.profile.owner.avatar?.src]);
 }
 
-/** 输入框里带了附件：文件直传、链接提交，等服务端读完，再把一句话交给 AI（它自己用 material.* 去读） */
-function sendMaterials({ busy, thread, current, setProgress }: InterviewState) {
-  return async (text: string, files: Attachment[]) => {
-    if (busy) return;
-    const { ready, problems } = await prepareMaterials(files, setProgress);
-    setProgress("");
-    if (thread.conversationId !== current.current) return;
-    if (problems.length) thread.notice(`以下资料暂时无法读取：${problems.join("；")}`);
-    const names = ready.filter((r) => r.file).map((r) => hideContacts(r.name));
-    const links = ready.filter((r) => !r.file).map((r) => r.name);
-    const said = [
-      names.length ? `我传好了：${names.join("、")}` : "",
-      links.length ? `我给了链接：${links.join(" ")}` : "",
-      text.trim() ? hideContacts(text.trim()) : "",
-    ]
-      .filter(Boolean)
-      .join("。");
-    if (said) void thread.send(`${said}${ready.length ? "。你看一下。" : ""}`);
-  };
-}
-
 function publication({
   account,
   draft,
@@ -274,7 +248,6 @@ export function useInterview() {
     spoken,
     mine,
     items,
-    sendWithMaterials: sendMaterials(state),
     ...publication(state),
   };
 }

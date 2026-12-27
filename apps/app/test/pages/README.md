@@ -63,6 +63,7 @@ node apps/app/test/pages/production.mjs
 node apps/app/test/pages/invite-return.mjs
 node apps/app/test/pages/enrollment.mjs
 node apps/app/test/pages/manual-claims.mjs
+node apps/app/test/pages/interview-files.mjs
 node apps/app/test/pages/visibility.mjs
 node apps/app/test/pages/match-consent.mjs
 node apps/app/test/pages/assistant.mjs

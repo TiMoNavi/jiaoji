@@ -4,6 +4,7 @@ import { useContext, useRef, useState, type DragEvent, type FormEvent } from "re
 import { Check, FileText, ImagePlus, Link2, X } from "lucide-react";
 import { ChatContext } from "@jiaoji/web-kit/components/flow/chat-context";
 import { useUploads, type UploadRow } from "./use-uploads";
+import { InterviewUploadContext } from "./use-interview-files";
 import { Viewer } from "@jiaoji/web-kit/components/flow/viewer";
 import { hideContacts } from "@jiaoji/web-kit/components/flow/store";
 
@@ -21,10 +22,11 @@ const size = (n: number) =>
 
 function useUploadCard(turn: number, kinds: UploadRow["kind"][]) {
   const { turn: now, waiting, send } = useContext(ChatContext);
+  const review = useContext(InterviewUploadContext);
   const live = now === turn && !waiting;
   const { rows, good, busy, addFiles, addLink, remove } = useUploads();
   const [over, setOver] = useState(false);
-  const [sent, setSent] = useState<"sent" | "skipped">();
+  const [sent, setSent] = useState<"sent" | "skipped" | "reviewed">();
   const [link, setLink] = useState("");
   const [viewing, setViewing] = useState<number | null>(null);
   const input = useRef<HTMLInputElement>(null);
@@ -35,6 +37,7 @@ function useUploadCard(turn: number, kinds: UploadRow["kind"][]) {
   const view = (row: UploadRow) => setViewing(pictures.findIndex((p) => p.url === row.preview));
   return {
     now,
+    review,
     send,
     live,
     rows,
@@ -80,11 +83,13 @@ function sentCard(state: UploadState, answer?: string) {
     <div className="tp-up-done">
       <p className="tp-ask-done">
         <Check aria-hidden />
-        {sent === "sent"
-          ? `已经发给 AI：${good.length} 项资料`
-          : answer && /^(我传好了|我给了链接|没有，先跳过)/.test(answer)
-            ? `你的回答：${answer}`
-            : "这一步先放下了"}
+        {sent === "reviewed" || answer?.startsWith("我选了")
+          ? "已按你确认的资料范围继续访谈"
+          : sent === "sent"
+            ? `已经发给 AI：${good.length} 项资料`
+            : answer && /^(我传好了|我给了链接|没有，先跳过)/.test(answer)
+              ? `你的回答：${answer}`
+              : "这一步先放下了"}
       </p>
       {sent === "sent" && (
         <ul>
@@ -211,9 +216,18 @@ function uploadRows({ rows, view, remove }: UploadState) {
   );
 }
 
-function uploadActions({ live, busy, good, setSent, send }: UploadState) {
+function uploadActions({ live, busy, good, setSent, send, review }: UploadState) {
   const submit = () => {
     if (!live || busy || good.length === 0) return;
+    if (review) {
+      const files = good.map(({ name, materialId, kind }) => ({
+        name,
+        id: materialId ?? "",
+        kind,
+      }));
+      review(files, () => setSent("reviewed"));
+      return;
+    }
     setSent("sent");
     const files = good.filter((r) => r.kind !== "link").map((r) => hideContacts(r.name));
     const links = good.filter((r) => r.kind === "link").map((r) => hideContacts(r.name));
@@ -250,7 +264,9 @@ function uploadFooter(state: UploadState) {
       >
         {busy
           ? `正在读取资料（已读完 ${good.length} 项）`
-          : `发给 AI 看看${good.length ? `（${good.length}）` : ""}`}
+          : state.review && good.some((item) => item.kind !== "photo")
+            ? "核对访谈资料"
+            : `发给 AI 看看${good.length ? `（${good.length}）` : ""}`}
       </button>
       <button type="button" className="tp-ask-skip" disabled={!live} onClick={skip}>
         没有，先跳过
