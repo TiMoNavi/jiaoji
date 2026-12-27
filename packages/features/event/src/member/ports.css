@@ -210,6 +210,23 @@
 .mh-tools .mh-slot span {
   text-wrap: balance;
 }
+.mh-tools [data-status="upcoming"] span {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.mh-tools[data-count="5"] {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+@media (max-width: 500px) {
+  .mh-tools[data-count="5"] {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .mh-tools[data-count="5"] .mh-slot {
+    width: calc(100% / 3);
+  }
+}
 @media (min-width: 1270px) {
   .mh-tools {
     grid-template-columns: repeat(8, minmax(0, 1fr));

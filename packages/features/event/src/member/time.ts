@@ -21,6 +21,17 @@ function day(iso: string, timeZone: string) {
   return Object.fromEntries(values.map(({ type, value }) => [type, value]));
 }
 
+export function openingTime(
+  stamp: string | null | undefined,
+  { as_of, time_zone: zone }: Pick<MemberHome, "as_of" | "time_zone">,
+) {
+  if (!stamp) return "待开放";
+  const now = day(as_of, zone);
+  const start = day(stamp, zone);
+  const today = now.year === start.year && now.month === start.month && now.day === start.day;
+  return today ? localTime(stamp, zone) + " 开放" : localTime(stamp, zone, true);
+}
+
 export function eventDate({ poster, time_zone: zone }: MemberHome) {
   const { starts_at: start, ends_at: end } = poster;
   if (!start) return "时间待定";

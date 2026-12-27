@@ -2,6 +2,7 @@ import type { MemberHomeSlot } from "@jiaoji/schema";
 import type { HomeProps } from "./types";
 import { Icon } from "./visuals";
 import { earlyReview } from "./access";
+import { openingTime } from "./time";
 
 const profileCopy = {
   empty: ["交资料，做个人说明书", "开始"],
@@ -90,13 +91,15 @@ export function Tools({ home, open }: HomeProps) {
   );
   if (!enabled.length) return null;
   return (
-    <nav className="mh-tools mh-card" aria-label="活动入口">
+    <nav className="mh-tools mh-card" aria-label="活动入口" data-count={enabled.length}>
       {enabled.map((slot) => (
         <button
           type="button"
           key={slot.kind}
           data-kind={slot.kind}
           data-status={slot.status}
+          title={slot.status === "upcoming" ? slot.detail : undefined}
+          aria-label={slot.status === "upcoming" ? slot.label + "，" + slot.detail : undefined}
           className={`mh-slot ${slotState(slot)}`}
           onClick={() => open(slot.kind)}
         >
@@ -104,7 +107,9 @@ export function Tools({ home, open }: HomeProps) {
             <Icon name={slot.kind} />
           </i>
           <b>{slot.label}</b>
-          <span>{slot.detail}</span>
+          <span>
+            {slot.status === "upcoming" ? openingTime(slot.activity?.opens_at, home) : slot.detail}
+          </span>
         </button>
       ))}
     </nav>
