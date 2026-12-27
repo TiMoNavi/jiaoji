@@ -13,14 +13,34 @@ const QrKind = z.enum(["wechat", "social"]);
 
 const SourceRef = z.strictObject({ event_id: Uuid, user_id: Uuid, grant_id: Uuid });
 
+/** 旧服务只给总数。新服务按当前是否附有留言分组，补句后不再算作空白。 */
+const PendingCounts = z
+  .strictObject({
+    user_id: Uuid,
+    count: z.int().nonnegative(),
+    with_message: z.int().nonnegative().optional(),
+    without_message: z.int().nonnegative().optional(),
+  })
+  .refine(
+    ({ count, with_message, without_message }) =>
+      (with_message === undefined && without_message === undefined) ||
+      (with_message !== undefined &&
+        without_message !== undefined &&
+        with_message + without_message === count),
+  );
+
+const IntroductionTarget = z.strictObject({ target_id: Uuid, version: z.int().positive() });
+
 /** 推荐只读取实际积压和必要的资格证明，不接触渠道、介绍正文或收件人名单。 */
 export const CONTACT_EXCHANGE = {
   pendingIntroductions: query(
     z.strictObject({ user_ids: z.array(Uuid).max(500) }),
     z.strictObject({
-      items: z.array(z.strictObject({ user_id: Uuid, count: z.int().nonnegative() })).max(500),
+      items: z.array(PendingCounts).max(500),
     }),
   ),
+  /** 仅收件人可从本次有效来信核实对方身份。 */
+  incomingSource: query(SourceRef, z.strictObject({ sender_id: Uuid.nullable() })),
   /** 已接受的介绍，任一方可在反馈期限内核对。本次无权时不透露来源。 */
   meetingSource: query(
     SourceRef,
@@ -48,6 +68,15 @@ export const CONTACT_INTERNAL = {
   ),
   /** 核实介绍请求及回应仍属于当前收件人。 */
   notificationTarget: NOTIFICATION_TARGET,
+  /** 仅通知服务可批量核对当前的待处理来信，返回编号和原版本。 */
+  availableIntroductions: query(
+    z.strictObject({
+      event_id: Uuid,
+      user_id: Uuid,
+      targets: z.array(IntroductionTarget).max(500),
+    }),
+    z.strictObject({ available: z.array(IntroductionTarget).max(500) }),
+  ),
   /** 本场发出和接受的介绍数。只有总数 */
   introductions: query(
     z.object({ event_id: Uuid }),
