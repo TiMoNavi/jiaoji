@@ -269,7 +269,7 @@ it("已离场获奖者不在公开名单显示，管理者确认作废前不自�
 });
 
 it("旧场只有完成时间时仍能显示，账号注销后删除打卡和奖单痕迹", async () => {
-  const { board, designer, taskView, checkIn, draw, pool } = await paperBridge(db, 1);
+  const { board, designer, taskView, checkIn, draw, pool, complete } = await paperBridge(db, 1);
   const [row] = await db
     .select({ state: activities.state })
     .from(activities)
@@ -281,6 +281,8 @@ it("旧场只有完成时间时仍能显示，账号注销后删除打卡和奖�
     .where(eq(activities.id, board));
   expect((await taskView(designer)).done[self]).toEqual(at);
   await checkIn(designer);
+  await expect(draw()).rejects.toMatchObject({ code: "conflict" });
+  await complete(designer, self);
   expect(results(await draw()).winners).toHaveLength(1);
   await eraseActivityData(db, designer);
   expect((await pool(designer)).winners).toEqual([]);

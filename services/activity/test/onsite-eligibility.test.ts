@@ -88,28 +88,67 @@ async function addLegacyRecords({ designer, arrival, board }: Scene) {
     .where(eq(activities.id, board));
 }
 
-it("旧记录可追溯到原时间，缺入场编号时保留显示但不能据此开奖", async () => {
+it("无轮次的原签到及打卡只作历史展示，本人再次操作才得到本轮开奖资格", async () => {
   const scene = await workshop();
-  const { designer, admissions, taskView, complete, pool, draw } = scene;
+  const { designer, admissions, taskView, complete, pool, draw, now } = scene;
   const admission = admissions.get(designer);
   await addLegacyRecords(scene);
-  await scan(scene);
-  await complete(designer, self);
   admissions.set(designer, undefined);
   expect(await attendance(scene)).toEqual({ checked_in_at: priorTime, source: "manual" });
   expect((await taskView(designer)).done).toEqual({ [self]: priorTime });
   expect((await pool(designer)).eligibility_reasons.join(" ")).toMatch(/入场/);
   await expect(draw()).rejects.toMatchObject(conflict);
   admissions.set(designer, admission);
+  expect((await pool(designer)).eligibility_reasons).toHaveLength(2);
+  await expect(draw()).rejects.toMatchObject(conflict);
+  await scan(scene);
+  expect(await attendance(scene)).toEqual({ checked_in_at: now.toISOString(), source: "scan" });
+  expect((await pool(designer)).eligibility_reasons.join(" ")).toMatch(/打卡/);
+  await complete(designer, self);
+  expect((await taskView(designer)).done).toEqual({ [self]: now.toISOString() });
   expect((await pool(designer)).eligible).toBe(true);
   expect(results(await draw()).winners.map((row) => row.user_id)).toEqual([designer]);
+});
+
+it("旧打卡不能免掉本次现场口令，补签和人工确认只对当次入场生效", async () => {
+  const scene = await workshop();
+  const { host, designer, board, admissions, checkIn, complete, mark, taskView, pool, now } = scene;
+  await addLegacyRecords(scene);
+  const code = bridgeTasks.code.id;
+  await db
+    .update(activities)
+    .set({
+      state: {
+        secret: randomUUID(),
+        done: {
+          [designer]: { [code]: priorTime, [manual]: { at: priorTime, verify: "organizer" } },
+        },
+      },
+    })
+    .where(eq(activities.id, board));
+  await checkIn(designer);
+  expect(await attendance(scene)).toEqual({ checked_in_at: now.toISOString(), source: "owner" });
+  expect((await taskView(designer)).done).toEqual({ [manual]: priorTime, [code]: priorTime });
+  await expect(complete(designer, code)).rejects.toMatchObject({ code: "validation_failed" });
+  await expect(complete(designer, manual)).rejects.toMatchObject({ code: "forbidden" });
+  expect((await pool(designer)).eligible).toBe(false);
+  await mark(host, designer, manual);
+  expect((await taskView(designer)).done[manual]).toEqual(now.toISOString());
+  expect((await pool(designer)).eligible).toBe(true);
+  admissions.set(designer, randomUUID());
+  expect((await pool(designer)).eligibility_reasons).toHaveLength(2);
+  await checkIn(designer);
+  const codes = (await taskView(host)).codes!;
+  await complete(designer, code, codes[code]);
+  expect((await pool(designer)).eligible).toBe(true);
 });
 
 it("变更任务验证方式后，旧的自行打卡不能充当人工确认，原时间保留", async () => {
   const scene = await workshop();
   const { host, designer, board, configure, taskView, mark, pool, draw } = scene;
   await addLegacyRecords(scene);
-  expect((await pool(designer)).eligible).toBe(true);
+  await scan(scene);
+  expect((await pool(designer)).eligible).toBe(false);
   const replacement = { ...bridgeTasks.self, verify: "organizer" };
   await configure(board, { config: { ...tasks, tasks: [replacement] } });
   expect((await taskView(designer)).done).toEqual({});
