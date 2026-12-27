@@ -23,6 +23,9 @@ const examples: Array<[ServiceName, ServiceName, string, string]> = [
   ["profile", "match", "matchEvidence", "unpublish"],
   ["profile", "assistant", "publishedUserIds", "matchPage"],
   ["profile", "api", "home", "matchEvidence"],
+  ["profile", "api", "publishedSummary", "matchPage"],
+  ["profile", "match", "publishedAt", "publishedSummary"],
+  ["profile", "assistant", "publishedUserIds", "publishedSummary"],
   ["profile", "activity", "publishedUserIds", "unpublish"],
   ["file", "profile", "readPhoto", "removeScope"],
   ["assistant", "api", "matchEnabled", "call"],
@@ -39,4 +42,10 @@ it.each(examples)("%s 给 %s 开放 %s，不开放 %s", (server, client, allowed
 it("清理名单须识别为指定服务，旧单进程令牌不能用来触发清理", () => {
   const check = internalGuard("roster", "api", { token: "local" });
   expect(typeof check === "function" && !check("Bearer local", "cleanup")).toBe(true);
+});
+
+it("通用旧凭据没有网关的发布姓名读取授权，仍可查普通发布状态", () => {
+  const check = internalGuard("profile", "api", { token: "local" });
+  expect(typeof check === "function" && !check("Bearer local", "publishedSummary")).toBe(true);
+  expect(typeof check === "function" && check("Bearer local", "publishedAt")).toBe(true);
 });

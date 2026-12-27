@@ -64,36 +64,63 @@ function registerWithdrawal(api: Hono, { writer, profile, home }: MeContext) {
   });
 }
 
+async function authorizedSummary(context: MeContext, viewer: string | null, handle: string) {
+  const owner = await context.byHandle(handle);
+  const permission = await context.access(viewer, owner, "summary");
+  if (!permission || !owner.handle) throw new AppError("not_found", "没有这个主页");
+  return { owner, handle: owner.handle, permission };
+}
+
+async function visibleContacts(
+  book: MeContext["book"],
+  viewer: string | null,
+  owner: string,
+  sameEvent: boolean,
+): Promise<PublicProfile["contacts"]> {
+  try {
+    const { items } = await book.visibleTo({
+      viewer_id: viewer,
+      owner_id: owner,
+      same_event: sameEvent,
+    });
+    return items.map(({ kind, label, value }) => ({ kind, label, value }));
+  } catch {
+    console.warn("联系方式服务不可用");
+    return [];
+  }
+}
+
 function registerPublicProfile(api: Hono, context: MeContext) {
-  const { viewerId, byHandle, access, book } = context;
-
-  // ---- 别人打开的主页 ----
   api.get("/profiles/:handle", async (c) => {
-    const viewer = await viewerId(c);
-    const owner = await byHandle(c.req.param("handle"));
-    const permission = await access(viewer, owner);
-    if (!permission) throw new AppError("not_found", "没有这个主页");
-    const { sameEvent, isOwner, publicPage, at } = permission;
+    const viewer = await context.viewerId(c);
+    const path = c.req.param("handle");
+    const initial = await authorizedSummary(context, viewer, path);
+    const contacts = await visibleContacts(
+      context.book,
+      viewer,
+      initial.owner.id,
+      initial.permission.sameEvent,
+    );
+    // 查联系方式期间可能改名、撤回、退场或注销。不同归属、版本和受众的数据不能拼在一起。
+    const { owner, handle, permission } = await authorizedSummary(context, viewer, path);
+    if (
+      owner.id !== initial.owner.id ||
+      permission.pubNo !== initial.permission.pubNo ||
+      permission.sameEvent !== initial.permission.sameEvent ||
+      permission.publicPage !== initial.permission.publicPage
+    ) {
+      throw new AppError("not_found", "没有这个主页");
+    }
     const version = visibleAvatarVersion(permission, owner.avatarUpdatedAt);
-    // 联系方式：本人看全部；别人只看受众允许的，并留访问记录。
-    // 联系方式服务连不上时主页照常打开，只是不显示联系方式。
-    const visible: PublicProfile["contacts"] = await book
-      .visibleTo({ viewer_id: viewer, owner_id: owner.id, same_event: sameEvent })
-      .then((result) => result.items)
-      .catch((error) => {
-        console.warn("联系方式服务不可用", error);
-        return [];
-      });
-
     return c.json({
-      handle: owner.handle!,
-      display_name: owner.displayName,
+      handle,
+      display_name: permission.displayName ?? "个人主页",
       has_avatar: version !== null,
       avatar_version: version,
-      published_at: at?.toISOString() ?? null,
-      public_page: publicPage,
-      contacts: visible,
-      is_owner: isOwner,
+      published_at: permission.at?.toISOString() ?? null,
+      public_page: permission.publicPage,
+      contacts,
+      is_owner: permission.isOwner,
     } satisfies PublicProfile);
   });
 }

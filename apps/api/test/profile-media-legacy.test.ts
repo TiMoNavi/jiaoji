@@ -42,19 +42,22 @@ function identityDuringRead(onRead: () => void): ReturnType<typeof createIdentit
   };
 }
 
+function profileReader(publication: Date, custom: () => boolean) {
+  const publishedAt = async () => ({ at: publication, public_page: true, custom_avatar: custom() });
+  return {
+    ...createProfileApi(db),
+    publishedAt,
+    publishedSummary: async () => ({ ...(await publishedAt()), display_name: "陆杉", pub_no: 1 }),
+  };
+}
 async function fixture(handle: string, changeOnRead = false) {
   const owner = randomUUID();
   await db.insert(users).values({ id: owner, displayName: "陆杉", handle });
   let instant = Date.parse("2027-05-02T11:00:00Z");
   let custom = false;
   const publication = new Date(instant + 100);
-  const publishedAt = async () => ({
-    at: publication,
-    public_page: true,
-    ...(custom ? { custom_avatar: true as const } : {}),
-  });
   const me = createMeModule(db, async (request) => request.headers.get("X-Test-User"), origin, {
-    profiles: { ...createProfileApi(db), publishedAt },
+    profiles: profileReader(publication, () => custom),
     identity: identityDuringRead(() => {
       if (changeOnRead) custom = true;
     }),

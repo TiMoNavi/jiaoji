@@ -165,12 +165,15 @@ it("已经读取中的材料被本人取消，旧访谈写入必须重新核对�
   expect((await room.read()).material_ids).toEqual([]);
 });
 
-it("未设置画像名字时沿用原账号名。单独修改画像名字只有本人重新发布后才对外生效", async () => {
+it("默认名和独立画像名都只在本人重新发布后生效，后续账号改名只更新未单独取名的草稿", async () => {
   const room = firstRoom(db);
   const id = room.id;
   await createFact(room.service, id);
   await room.service.publish(id, true);
   room.names.set(id, "小顾");
+  expect((await room.service.published(id))?.owner.displayName).toBe("顾岚");
+  expect((await room.service.view(id)).profile.owner.displayName).toBe("小顾");
+  await room.service.publish(id, true);
   expect((await room.service.published(id))?.owner.displayName).toBe("小顾");
   await room.save({ material_ids: [], display_name: "枫叶" });
   expect((await room.service.published(id))?.owner.displayName).toBe("小顾");

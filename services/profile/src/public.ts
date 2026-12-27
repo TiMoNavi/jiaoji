@@ -8,7 +8,11 @@ import { releasedPeople } from "./service/evidence-reader";
 import { hasCustomAvatar } from "./service/photo-view";
 import { matchReader, type MatchAccess } from "./service/match-reader";
 import { eq, inArray } from "drizzle-orm";
-import { publicationList, publicationStatus } from "./service/publication-status";
+import {
+  publicationList,
+  publicationStatus,
+  publicationSummary,
+} from "./service/publication-status";
 import { type PublishedFact } from "@jiaoji/server";
 
 export type { PublishedFact } from "@jiaoji/server";
@@ -48,13 +52,7 @@ export function createProfileApi(
   return {
     ...matchReader(db, access),
     home: ({ user_id }) => profileHome(db, user_id),
-    async publishedFacts({ ids }) {
-      const found = await reader.publishedFacts(ids);
-      return { people: [...found].map(([user_id, facts]) => ({ user_id, facts })) };
-    },
-    async publishedPage({ user_id }) {
-      return { page: await access.page(user_id) };
-    },
+    publishedSummary: ({ user_id }) => publicationSummary(db, user_id),
     async publishedUserIds({ ids }) {
       return reader.publicationList(ids);
     },
