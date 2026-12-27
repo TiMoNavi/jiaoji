@@ -1,9 +1,10 @@
 import { notifyPermissionChanges } from "./permission-events";
+import { metaOf, type FactRow } from "../model";
 import type { Draft, DraftTransaction } from "./types";
 import { builderSessions, factRevisions, facts as factsTable, layouts, profileHeads } from "../db";
 import { and, desc, eq, ne } from "drizzle-orm";
 import { THEME } from "./layout";
-import type { LayoutNode, LensConfig } from "@jiaoji/schema";
+import { getBlock, type LayoutNode, type LensConfig } from "@jiaoji/schema";
 import type { ProfileRuntime } from "./runtime";
 
 export async function ensureSession(transaction: DraftTransaction, userId: string, lock = false) {
@@ -13,7 +14,48 @@ export async function ensureSession(transaction: DraftTransaction, userId: strin
   return row!;
 }
 
-export async function loadDraft(transaction: DraftTransaction, userId: string): Promise<Draft> {
+export function inInterview(row: FactRow, selection?: Draft["selection"]) {
+  if (!selection) return true;
+  // 旧通用草稿也可能有“这次来”。不能拿它当作当前活动的可改写栏目。
+  if (!row.eventId) return !selection.event || !getBlock(row.blockType)?.eventScoped;
+  return Boolean(
+    row.eventId === selection.event?.id &&
+    selection.admissionId &&
+    metaOf(row).admissionId === selection.admissionId,
+  );
+}
+
+/** “这次来”每场独占一个栏目。其他场次的栏目留在版式里，不能选中、改写或顺带发布。 */
+function scopeDraft(draft: Draft, selection?: Draft["selection"]) {
+  if (!selection) return draft;
+  const hidden = new Set<string>();
+  for (const [id, row] of draft.rows) {
+    if (inInterview(row, selection)) continue;
+    hidden.add(id);
+    draft.rows.delete(id);
+  }
+  draft.selection = selection;
+  const preserved: NonNullable<Draft["preserved"]> = [];
+  draft.nodes = draft.nodes.filter((node, index) => {
+    if (!node.factIds.some((id) => hidden.has(id))) return true;
+    preserved.push({ index, node });
+    return false;
+  });
+  draft.preserved = preserved;
+  return draft;
+}
+
+function savedNodes(draft: Draft) {
+  const nodes = draft.nodes.slice();
+  for (const { index, node } of draft.preserved ?? []) nodes.splice(index, 0, node);
+  return nodes;
+}
+
+export async function loadDraft(
+  transaction: DraftTransaction,
+  userId: string,
+  selection?: Draft["selection"],
+): Promise<Draft> {
   const rows = await transaction
     .select()
     .from(factsTable)
@@ -24,21 +66,24 @@ export async function loadDraft(transaction: DraftTransaction, userId: string): 
     .where(and(eq(layouts.userId, userId), eq(layouts.scope, "global")))
     .orderBy(desc(layouts.rev))
     .limit(1);
-  return {
-    rev: layout?.rev ?? 0,
-    template: layout?.template ?? "manual",
-    theme: (layout?.theme as Record<string, unknown>) ?? { ...THEME },
-    nodes: ((layout?.tree as LayoutNode[]) ?? [])
-      .filter((n) => n.type !== "seeking")
-      .map((n) => ({ ...n })),
-    rows: new Map(
-      rows
-        .filter((row) => row.role !== "seek" && row.blockType !== "seeking")
-        .map((r) => [r.id, r]),
-    ),
-    changed: new Map(),
-    layoutChanged: false,
-  };
+  return scopeDraft(
+    {
+      rev: layout?.rev ?? 0,
+      template: layout?.template ?? "manual",
+      theme: (layout?.theme as Record<string, unknown>) ?? { ...THEME },
+      nodes: ((layout?.tree as LayoutNode[]) ?? [])
+        .filter((n) => n.type !== "seeking")
+        .map((n) => ({ ...n })),
+      rows: new Map(
+        rows
+          .filter((row) => row.role !== "seek" && row.blockType !== "seeking")
+          .map((r) => [r.id, r]),
+      ),
+      changed: new Map(),
+      layoutChanged: false,
+    },
+    selection,
+  );
 }
 
 async function saveRevisions(transaction: DraftTransaction, draft: Draft, actor: string) {
@@ -73,7 +118,7 @@ async function saveLayout(
       rev: draft.rev,
       template: draft.template,
       theme: draft.theme,
-      tree: draft.nodes,
+      tree: savedNodes(draft),
       actor,
     });
     await transaction

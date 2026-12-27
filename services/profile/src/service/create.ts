@@ -2,7 +2,8 @@ import type { Db } from "@jiaoji/db";
 import type { ServiceOptions } from "./types";
 import { readFirstStep } from "./first-step/read";
 import { saveFirstStep } from "./first-step/write";
-import { profileRuntime } from "./runtime";
+import { profileRuntime, type ProfileRuntime } from "./runtime";
+import { selectRuntime } from "./lens";
 import { propose } from "./proposals/apply";
 import { confirm, pick, reject, userEdit } from "./owner-actions";
 import { addCard, bindEvent, factsDigest, markContactOpened } from "./session";
@@ -14,8 +15,7 @@ import { published } from "./publication-read";
 import { conversationReader, validateWrites } from "./conversation";
 import { stageIndex } from "../model";
 
-export function createProfileService(db: Db, options: ServiceOptions) {
-  const runtime = profileRuntime(db, options);
+function operations(runtime: ProfileRuntime) {
   return {
     readFirstStep: readFirstStep.bind(null, runtime),
     saveFirstStep: saveFirstStep.bind(null, runtime),
@@ -37,6 +37,15 @@ export function createProfileService(db: Db, options: ServiceOptions) {
     validateWrites,
     conversationReader: conversationReader.bind(null, runtime),
     stageIndex,
+  };
+}
+
+export function createProfileService(db: Db, options: ServiceOptions) {
+  const runtime = profileRuntime(db, options);
+  return {
+    ...operations(runtime),
+    forEvent: async (userId: string, eventId?: string) =>
+      operations(await selectRuntime(runtime, userId, eventId)),
   };
 }
 

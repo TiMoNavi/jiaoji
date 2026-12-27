@@ -36,7 +36,7 @@ async function approved(options: ServiceOptions, { user, purpose }: Access, mate
 export async function choose(runtime: ProfileRuntime, user: string, input: Selection) {
   const { files } = resources(runtime.options);
   // 在分配媒体编号前先检查目标，拿到草稿锁后再检查一次，避免过期页面覆盖新稿。
-  checkSelection(await loadDraft(runtime.db, user), input);
+  checkSelection(await loadDraft(runtime.db, user, runtime.selection), input);
   const purpose = input.purpose;
   const { faces } = await approved(runtime.options, { user, purpose }, input.material_id);
   if (faces > 1 && !input.others_confirmed)

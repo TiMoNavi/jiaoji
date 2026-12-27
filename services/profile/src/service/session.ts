@@ -49,7 +49,7 @@ export async function addCard(
 export async function factsDigest(runtime: ProfileRuntime, userId: string, ids: string[]) {
   const { db } = runtime;
 
-  const loaded = await loadDraft(db, userId);
+  const loaded = await loadDraft(db, userId, runtime.selection);
   const selected = await activeMaterialIds(runtime, userId);
   const draft = builderDraft(loaded, selected);
   const missing = ids.filter((id) => !draft.rows.has(id));

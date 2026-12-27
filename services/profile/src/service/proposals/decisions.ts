@@ -3,7 +3,8 @@ import { checkTextEdit } from "../editor-policy";
 import type { OperationOf, Proposal } from "./session";
 import { unplace } from "../layout";
 import { meta, touch } from "../facts";
-import { OpError, type Card } from "../types";
+import { OpError } from "../types";
+import { cardsFor } from "../cards";
 import { pickInto } from "../choices";
 
 export function removeFact(proposal: Proposal, op: OperationOf<"remove">, index: number) {
@@ -44,7 +45,7 @@ export async function acceptChoice(proposal: Proposal, op: OperationOf<"pick">, 
     backed,
     advance,
   } = proposal;
-  const card = ((session.cards as Card[]) ?? []).find((c) => c.id === op.card && c.type === "ask");
+  const card = cardsFor(session, draft).find((c) => c.id === op.card && c.type === "ask");
   if (!card) throw new OpError("not_found", `找不到选项卡 ${op.card}`);
   await requireChoice(proposal, card, op.choices);
   const picked = pickInto(

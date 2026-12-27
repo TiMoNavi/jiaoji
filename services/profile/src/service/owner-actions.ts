@@ -1,7 +1,7 @@
 import { checkTextEdit, touchesImage } from "./editor-policy";
 import type { ProfileRuntime } from "./runtime";
 import { lensFor, prefetchLens } from "./lens";
-import { OpError, type Card, type DraftTransaction, type SessionRow } from "./types";
+import { OpError, type DraftTransaction, type SessionRow } from "./types";
 import { ensureSession, loadDraft, save } from "./draft";
 import { seedLayout, unplace } from "./layout";
 import { AppError } from "@jiaoji/server";
@@ -9,6 +9,7 @@ import { pickInto } from "./choices";
 import { advancedStage, toFact, metaOf, sourceOf, type FactRow } from "../model";
 import { meta, touch, validateItem } from "./facts";
 import type { Fact } from "@jiaoji/schema";
+import { cardsFor } from "./cards";
 
 function advanceChoices(session: SessionRow, rows: FactRow[]) {
   for (const row of rows) {
@@ -31,9 +32,9 @@ export async function pick(
     const transaction = tx as unknown as DraftTransaction;
     const session = await ensureSession(transaction, userId, true);
     const { eventId, lens } = await lensFor(runtime, userId, session, prefetched);
-    const draft = await loadDraft(transaction, userId);
+    const draft = await loadDraft(transaction, userId, runtime.selection);
     seedLayout(draft, lens);
-    const card = ((session.cards as Card[]) ?? []).find((c) => c.id === cardId && c.type === "ask");
+    const card = cardsFor(session, draft).find((c) => c.id === cardId && c.type === "ask");
     if (!card) throw new AppError("not_found", "找不到这张选项卡");
     let result: ReturnType<typeof pickInto>;
     try {
@@ -67,7 +68,7 @@ export async function confirm(runtime: ProfileRuntime, userId: string, ids: stri
     const transaction = tx as unknown as DraftTransaction;
     const session = await ensureSession(transaction, userId, true);
     const { lens } = await lensFor(runtime, userId, session, prefetched);
-    const draft = await loadDraft(transaction, userId);
+    const draft = await loadDraft(transaction, userId, runtime.selection);
     const now = clock();
     const done: string[] = [];
     for (const id of ids) {
@@ -92,7 +93,7 @@ export async function reject(runtime: ProfileRuntime, userId: string, ids: strin
     const transaction = tx as unknown as DraftTransaction;
     const session = await ensureSession(transaction, userId, true);
     const { lens } = await lensFor(runtime, userId, session, prefetched);
-    const draft = await loadDraft(transaction, userId);
+    const draft = await loadDraft(transaction, userId, runtime.selection);
     const now = clock();
     const done: string[] = [];
     for (const id of ids) {
@@ -169,7 +170,7 @@ export async function userEdit(
     const transaction = tx as unknown as DraftTransaction;
     const session = await ensureSession(transaction, userId, true);
     const { lens } = await lensFor(runtime, userId, session, prefetched);
-    const draft = await loadDraft(transaction, userId);
+    const draft = await loadDraft(transaction, userId, runtime.selection);
     const row = draft.rows.get(id);
     if (!row) throw new AppError("not_found", "找不到这条内容");
     applyOwnerEdit(runtime, row, patch);

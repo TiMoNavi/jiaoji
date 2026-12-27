@@ -5,6 +5,9 @@ import { getBlock, listBlocks, newFactId } from "@jiaoji/schema";
 import { issuesText } from "./validation";
 
 export function touch(draft: Draft, row: FactRow, now: Date) {
+  if (!row.rev && row.eventId && draft.selection?.admissionId) {
+    meta(row, { admissionId: draft.selection.admissionId });
+  }
   row.rev += 1;
   row.updatedAt = now;
   draft.rows.set(row.id, row);

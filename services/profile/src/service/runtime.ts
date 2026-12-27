@@ -1,5 +1,6 @@
 import type { Db } from "@jiaoji/db";
 import type { ServiceOptions } from "./types";
+import type { InterviewEvent } from "./event";
 
 export function profileRuntime(db: Db, options: ServiceOptions) {
   const materials = options.materials;
@@ -9,4 +10,4 @@ export function profileRuntime(db: Db, options: ServiceOptions) {
   return { db, options, materials, clock, identity };
 }
 
-export type ProfileRuntime = ReturnType<typeof profileRuntime>;
+export type ProfileRuntime = ReturnType<typeof profileRuntime> & { selection?: InterviewEvent };

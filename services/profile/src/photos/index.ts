@@ -4,6 +4,8 @@ import { jsonBody, type httpGuards } from "@jiaoji/server";
 import type { Context, Hono } from "hono";
 import type { Authenticate, ProfileRoutesOptions, ProfileService } from "../index";
 import { profileRuntime } from "../service/runtime";
+import { requestedEvent } from "../event-query";
+import { selectRuntime } from "../service/lens";
 import { publishedView } from "../service/visibility";
 import { detach } from "./edit";
 import { choose, readBytes, type Access } from "./files";
@@ -73,11 +75,13 @@ export function registerPhotos(
   api.get("/me/profile/media/:mediaId", reader(routes, privateAccess));
   api.post("/me/profile/photos", async (c) => {
     const user = await guards.writer(c);
-    return c.json(await choose(runtime, user, await jsonBody(c, selection)));
+    const selected = await selectRuntime(runtime, user, requestedEvent(c));
+    return c.json(await choose(selected, user, await jsonBody(c, selection)));
   });
   api.delete("/me/profile/photos/:mediaId", async (c) => {
     const user = await guards.writer(c);
-    await detach(runtime, user, uuid(c.req.param("mediaId")));
+    const selected = await selectRuntime(runtime, user, requestedEvent(c));
+    await detach(selected, user, uuid(c.req.param("mediaId")));
     return c.body(null, 204);
   });
 }

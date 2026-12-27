@@ -28,6 +28,7 @@ import { createProfileService } from "./service";
 import type { ServiceOptions } from "./service";
 import { createProfileTools } from "./tools";
 import { registerPhotos } from "./photos";
+import { requestedEvent } from "./event-query";
 
 export { createProfileService, createProfileTools };
 export type { ProfileService } from "./service";
@@ -75,40 +76,51 @@ function protectDraft(api: Hono) {
   }
 }
 
-function registerDraft(api: Hono, service: ProfileHandlers, { signedIn, writer }: ProfileGuards) {
-  api.get("/me/profile/first-step", async (c) =>
-    c.json(await service.readFirstStep(await signedIn(c))),
-  );
+function registerDraft(api: Hono, profiles: ProfileHandlers, { signedIn, writer }: ProfileGuards) {
+  api.get("/me/profile/first-step", async (c) => {
+    const userId = await signedIn(c);
+    const service = await profiles.forEvent(userId, requestedEvent(c));
+    return c.json(await service.readFirstStep(userId));
+  });
   api.put("/me/profile/first-step", async (c) => {
     const userId = await writer(c);
+    const service = await profiles.forEvent(userId, requestedEvent(c));
     const body = await jsonBody(c, SaveProfileFirstStep);
     return c.json(await service.saveFirstStep(userId, body));
   });
   // 草稿（本人视图）、阶段、清单、待确认、最近的卡片
-  api.get("/me/profile/draft", async (c) => c.json(await service.view(await signedIn(c))));
+  api.get("/me/profile/draft", async (c) => {
+    const userId = await signedIn(c);
+    const service = await profiles.forEvent(userId, requestedEvent(c));
+    return c.json(await service.view(userId));
+  });
   // 本人在选项卡上点选：服务端直接写入
   api.post("/me/profile/cards/:id/pick", async (c) => {
     const userId = await writer(c);
+    const service = await profiles.forEvent(userId, requestedEvent(c));
     const { choices } = await jsonBody(c, pickInput);
     const result = await service.pick(userId, c.req.param("id"), choices);
     return c.json({ ...result, ...(await service.view(userId)) });
   });
 }
 
-function registerFacts(api: Hono, service: ProfileHandlers, { writer }: ProfileGuards) {
+function registerFacts(api: Hono, profiles: ProfileHandlers, { writer }: ProfileGuards) {
   // 本人点“对” / “不要” / 自己改
   api.post("/me/profile/facts/confirm", async (c) => {
     const userId = await writer(c);
+    const service = await profiles.forEvent(userId, requestedEvent(c));
     await service.confirm(userId, (await jsonBody(c, idsInput)).facts);
     return c.json(await service.view(userId));
   });
   api.post("/me/profile/facts/reject", async (c) => {
     const userId = await writer(c);
+    const service = await profiles.forEvent(userId, requestedEvent(c));
     await service.reject(userId, (await jsonBody(c, idsInput)).facts);
     return c.json(await service.view(userId));
   });
   api.patch("/me/profile/facts/:id", async (c) => {
     const userId = await writer(c);
+    const service = await profiles.forEvent(userId, requestedEvent(c));
     const id = FactId.safeParse(c.req.param("id"));
     if (!id.success) throw new AppError("not_found", "找不到这条内容");
     await service.userEdit(userId, id.data, await jsonBody(c, editInput));
@@ -117,6 +129,7 @@ function registerFacts(api: Hono, service: ProfileHandlers, { writer }: ProfileG
   // 发布只能由本人点击
   api.post("/me/profile/publish", async (c) => {
     const userId = await writer(c);
+    const service = await profiles.forEvent(userId, requestedEvent(c));
     const input = c.req.raw.body
       ? await jsonBody(c, PublishProfileInput)
       : PublishProfileInput.parse({});
@@ -176,7 +189,8 @@ export function createProfileModule(
     registerPhotos(api, db, service, options, authenticate, guards);
     api.get("/me/profile/preview", async (c) => {
       const user = await guards.signedIn(c);
-      const input = ProfilePreviewQuery.safeParse(c.req.query());
+      const eventId = requestedEvent(c);
+      const input = ProfilePreviewQuery.safeParse({ ...c.req.query(), event_id: eventId });
       if (!input.success) throw new AppError("validation_failed", "请选择预览版本和查看范围");
       return c.json(await previewView(service, options, user, input.data));
     });

@@ -123,7 +123,7 @@ export async function propose(
     const saved = await ensureSession(transaction, userId, true);
     const session = proposer.actor === "ai" ? sessionForBuilder(saved, evidence.selected) : saved;
     const { eventId, lens } = await lensFor(runtime, userId, session, prefetched);
-    const draft = await loadDraft(transaction, userId);
+    const draft = await loadDraft(transaction, userId, runtime.selection);
     seedLayout(draft, lens);
     const now = clock();
     const actor = proposer.actor === "user" ? "user" : `ai:${proposer.runId ?? "unknown"}`;

@@ -8,8 +8,10 @@ import type {
   LayoutNode,
   MATERIAL_INTERNAL,
   ProposeResult,
+  SIGNUP_INTERNAL,
 } from "@jiaoji/schema";
 import type { FactRow } from "../model";
+import type { InterviewEvent } from "./event";
 
 export type DraftTransaction = Db;
 
@@ -20,6 +22,8 @@ export interface Card {
   type: "ask" | "confirm" | "preview" | "contact" | "upload";
   at: string;
   stage: string;
+  /** 仅存服务端，防止旧卡片被带到另一场或下一次入场。 */
+  interview?: { id: string; admission: string } | null;
   /** ask：本人点过的选项 */
   answered?: string[];
   /** 仅供服务器核对口头确认，不随卡片返回给前端。 */
@@ -49,6 +53,7 @@ export interface ServiceOptions {
     Partial<Pick<InternalApi<typeof MATERIAL_INTERNAL>, "avatarImage">>;
   files?: Pick<InternalApi<typeof FILE_INTERNAL>, "savePhoto" | "checkPhotos" | "readPhoto">;
   clock?: () => Date;
+  signups?: Partial<Pick<InternalApi<typeof SIGNUP_INTERNAL>, "standing" | "activeMembers">>;
   /** 这位用户当前该用的活动（没有在会话里指定时） */
   defaultEvent?: (userId: string) => Promise<string | null>;
   eventContext?: (eventId: string) => Promise<EventContext | null>;
@@ -71,4 +76,6 @@ export interface Draft {
   rows: Map<string, FactRow>;
   changed: Map<string, FactRow>;
   layoutChanged: boolean;
+  selection?: InterviewEvent;
+  preserved?: { index: number; node: LayoutNode }[];
 }

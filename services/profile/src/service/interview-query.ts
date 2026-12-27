@@ -24,7 +24,7 @@ export async function context(runtime: ProfileRuntime, userId: string) {
 
   const session = await ensureSession(db, userId);
   const { event, lens } = await lensFor(runtime, userId, session);
-  const loaded = await loadDraft(db, userId);
+  const loaded = await loadDraft(db, userId, runtime.selection);
   const [head] = await db
     .select()
     .from(profileHeads)
@@ -48,7 +48,7 @@ export async function context(runtime: ProfileRuntime, userId: string) {
     checklist: checklistFor(draft, session, lens, user),
     returning_user: Boolean(head?.publishedPubNo),
     readiness: readinessOf([...draft.rows.values()], lens.lens),
-    first_step: guidance(step, draft, Boolean(head?.publishedPubNo)),
+    first_step: guidance(step, draft, Boolean(head?.publishedPubNo), event?.profile.lens.lens),
     materials,
     stage: session.stage,
     stages: PROFILE_STAGES.map((s) => `${s.id}（${s.label}）`),
@@ -63,7 +63,7 @@ export async function digest(
 ): Promise<DraftDigest> {
   const { db } = runtime;
 
-  const loaded = await loadDraft(db, userId);
+  const loaded = await loadDraft(db, userId, runtime.selection);
   const selected = await activeMaterialIds(runtime, userId);
   const draft = builderDraft(loaded, selected);
   const view = (row: FactRow) => ({

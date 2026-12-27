@@ -44,13 +44,13 @@ export async function readFirstStep(
     const transaction = tx as unknown as typeof db;
     const session = await ensureSession(transaction, userId, true);
     const step = session.firstStep;
-    const draft = await loadDraft(transaction, userId);
+    const draft = await loadDraft(transaction, userId, runtime.selection);
     const { state } = await profileHome(transaction, userId);
     const facts = [...draft.rows.values()].filter(
       (row) => row.blockType !== "gallery" && row.blockType !== "contact",
     );
     return ProfileFirstStep.parse({
-      ...guidance(step, draft, state === "published"),
+      ...guidance(step, draft, state === "published", runtime.selection?.event?.profile.lens.lens),
       ...sources,
       state,
       draft_version: draft.rev,

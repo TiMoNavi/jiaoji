@@ -17,7 +17,8 @@ import { projectPage } from "./photo-view";
 
 export type MatchAccess = {
   identity?: Pick<InternalApi<typeof IDENTITY_INTERNAL>, "cards" | "matchConsented">;
-  signups?: Pick<InternalApi<typeof SIGNUP_INTERNAL>, "activeMembers">;
+  signups?: Pick<InternalApi<typeof SIGNUP_INTERNAL>, "activeMembers"> &
+    Partial<Pick<InternalApi<typeof SIGNUP_INTERNAL>, "standing">>;
   page: (id: string) => Promise<ProfileData | null>;
 };
 
