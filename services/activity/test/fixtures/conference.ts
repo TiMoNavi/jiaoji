@@ -3,7 +3,7 @@ import { outbox, type Db } from "@jiaoji/db";
 import { eq } from "drizzle-orm";
 import type { ActivityView, CheckinCode, EventGate, EventRole, ScheduleItem } from "@jiaoji/schema";
 import type { CardReader } from "@jiaoji/server";
-import { createActivityService, type ActivitySignups } from "../../src/service";
+import { createActivityService, type ActivityFiles, type ActivitySignups } from "../../src/service";
 
 export const owner: string = randomUUID();
 export const admin: string = randomUUID();
@@ -125,7 +125,7 @@ export function publishedGate(id: string): EventGate {
   };
 }
 
-export function conference(db: Db) {
+export function conference(db: Db, files?: ActivityFiles) {
   const id = randomUUID();
   const members = new Set([owner, admin, staff, guest, peer]);
   const admissions = new Map<string, string>([...members].map((user) => [user, randomUUID()]));
@@ -138,9 +138,8 @@ export function conference(db: Db) {
     return instant;
   };
   const gates = { events: [gate] };
-  const service = createActivityService(db, clock, cards, signups, {
-    gates: async () => gates,
-  });
+  const events = { gates: async () => gates };
+  const service = createActivityService(db, clock, cards, signups, events, files);
   const notices = async () => {
     const rows = await db.select().from(outbox).where(eq(outbox.topic, "notification.requested"));
     return rows

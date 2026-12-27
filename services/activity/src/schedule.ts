@@ -5,6 +5,7 @@ import { z } from "zod";
 import { sessionCards } from "./cards/sessions";
 import type { ActivityModule } from "./framework";
 import { reviseSchedule, type ScheduleState } from "./schedule-changes";
+import { handoutData, handouts, handoutSlot } from "./schedule-handouts";
 
 function conflictingItems(config: ScheduleConfig, favorites: string[]) {
   const selected = new Set(favorites);
@@ -38,6 +39,7 @@ export const schedule: ActivityModule<ScheduleConfig, ScheduleState> = {
   defaultConfig: () => ({ items: [] }),
   initialState: () => ({ favorites: {} }),
   onEdit: reviseSchedule,
+  attachments: handoutSlot,
   validate(config) {
     if (new Set(config.items.map((item) => item.id.toLowerCase())).size !== config.items.length) {
       throw new AppError("validation_failed", "日程环节重复了");
@@ -53,6 +55,7 @@ export const schedule: ActivityModule<ScheduleConfig, ScheduleState> = {
     },
   },
   actions: {
+    handouts,
     favorite: {
       input: favorite,
       roles: ["organizer", "member"],
@@ -69,10 +72,11 @@ export const schedule: ActivityModule<ScheduleConfig, ScheduleState> = {
       },
     },
   },
-  view({ config, state, actor }): ScheduleData {
+  view(context): ScheduleData {
+    const { config, state, actor } = context;
     const known = new Set(config.items.map((item) => item.id));
     const favorites = (state.favorites[actor.userId] ?? []).filter((id) => known.has(id));
-    return { favorites, conflicts: conflictingItems(config, favorites) };
+    return { favorites, conflicts: conflictingItems(config, favorites), ...handoutData(context) };
   },
   forget(state, userId) {
     const { [userId]: _removed, ...favorites } = state.favorites;

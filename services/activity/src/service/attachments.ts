@@ -15,19 +15,24 @@ export async function fileList(
   const found = await attachable(runtime, userId, eventId, id);
   const all = (await found.files.list({ scope: found.row.id })).files;
   const shown = all.filter((file) => found.slot(file.slot));
+  if (!shown.length) return { files: [] };
   const names = await found.names([...new Set(shown.map((file) => file.uploader_id))]);
+  // 读取文件和昵称期间，主办方可能已收回授权或更换讲者。
+  const current =
+    found.row.kind === "schedule" ? await attachable(runtime, userId, eventId, id) : found;
+  const visible = current === found ? shown : shown.filter((file) => current.slot(file.slot));
   return {
-    files: shown.map((file) => ({
+    files: visible.map((file) => ({
       id: file.id,
       entry_id: file.slot,
       name: file.name,
       size: file.size,
       uploader_name: names.get(file.uploader_id) ?? "已注销",
       // 普通改名不改上传快照。若板块已收起队名，旧版本也不能再展示它。
-      team_name: found.slot(file.slot)?.team_name ? file.team_name : null,
+      team_name: current.slot(file.slot)?.team_name ? file.team_name : null,
       created_at: file.created_at,
       superseded: file.superseded,
-      removable: canRemove(found, file.slot),
+      removable: canRemove(current, file.slot),
     })),
   };
 }
@@ -131,7 +136,17 @@ export async function fileDownload(
 ) {
   const { files, row, file } = await attached(runtime, userId, eventId, id, fileId);
   const { url } = await files.link({ scope: row.id, id: file.id });
-  return download(url, file, signal);
+  if (row.kind !== "schedule") return download(url, file, signal);
+  // 取回对象存储的响应头后再复验。若已撤下，先中止私有下载，不把响应流传给浏览器。
+  const stop = new AbortController();
+  const response = await download(url, file, AbortSignal.any([signal, stop.signal]));
+  try {
+    await attached(runtime, userId, eventId, id, fileId);
+    return response;
+  } catch (error) {
+    stop.abort();
+    throw error;
+  }
 }
 
 export async function fileRemove(
@@ -143,6 +158,9 @@ export async function fileRemove(
 ) {
   const found = await attached(runtime, userId, eventId, id, fileId);
   if (!canRemove(found, found.file.slot))
-    throw new AppError("forbidden", "只能在截止前撤下自己的附件");
+    throw new AppError(
+      "forbidden",
+      found.row.kind === "schedule" ? "只有主办方能撤下讲者资料" : "只能在截止前撤下自己的附件",
+    );
   await found.files.remove({ scope: found.row.id, id: found.file.id });
 }

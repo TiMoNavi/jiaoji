@@ -129,8 +129,10 @@ it("逐实例保留开关和连接，前置引用、同类板块和多场签到�
   expect(gaps).toEqual(["item_id", "item_id", "items", "items", "judges"]);
   const updated = await listRows(db, input.event_id);
   expect(updated.every((row) => row.version === 0)).toBe(true);
-  for (const row of updated.filter((row) => row.kind === "schedule"))
+  for (const row of updated.filter((row) => row.kind === "schedule")) {
     expect(row.config).toEqual({ items: [] });
+    expect(row.state).not.toHaveProperty("handouts");
+  }
   for (const row of updated.filter((row) => row.kind === "checkin"))
     expect(row.config).toEqual({ item_id: null });
 });
