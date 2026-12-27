@@ -3,7 +3,7 @@ import { chromium } from "playwright";
 import { checkOrigins } from "../../invitation-live-api.mjs";
 import { account, portrait } from "./sandbox.mjs";
 import { journey } from "./journey.mjs";
-import { dual } from "./dual.mjs";
+import { acceptInDrawer, dual } from "./dual.mjs";
 
 async function walkthrough(browser, width) {
   let step = "注册并恢复本人的草稿";
@@ -21,6 +21,10 @@ async function walkthrough(browser, width) {
     for (const actor of [person, helper]) actor.page.on("pageerror", () => errors.push("页面异常"));
     const marker = await journey(person, host, progress);
     await dual(host, person, helper, marker, progress);
+    progress("另用一对未交换过的账号，右滑后在收件侧栏同意，两边各自查看");
+    const guest = await account(browser, width, "黎川");
+    guest.page.on("pageerror", () => errors.push("页面异常"));
+    await acceptInDrawer(host, person, guest);
     if (errors.length) throw new Error("页面异常");
     console.info("通过", width, "注册、两场填报、画像复用、右滑暂放撤回与双向确认");
   } catch (error) {

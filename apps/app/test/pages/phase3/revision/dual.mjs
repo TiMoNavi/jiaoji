@@ -125,7 +125,6 @@ async function deferThenRetract(a, b, event) {
   const id = await dispatch(a, b, event);
   const incoming = await drawer(b, event, /想认识我的/);
   await click(incoming, "看看");
-  await incoming.locator(".mail-intro-card").scrollIntoViewIfNeeded();
   await label(incoming, "为什么是 TA").waitFor();
   exclude(await incoming.innerText(), a.contact, b.contact);
   await click(incoming, "先放着，TA 不会收到提醒");
@@ -176,6 +175,10 @@ async function consent(a, b, event) {
   exclude(await see(b, a), a.contact);
   await click(panel, "先不交换，接着看");
   check((await requests(b, event)).incoming.length === 1, "取消确认后仍发生交换");
+  // 关掉确认框后，卡片会先重读本场授权。未核对完时不能靠方向键发请求。
+  await panel.waitFor({ state: "hidden" });
+  await b.page.locator(".jd-yes:enabled").waitFor();
+  await label(b.page, "TA 想认识你").first().waitFor();
   await b.page.keyboard.press("ArrowRight");
   await click(panel, "同意，交换联系方式");
   await until(
@@ -185,6 +188,34 @@ async function consent(a, b, event) {
   );
   await assertContact(a, b, event);
   await assertContact(b, a, event);
+}
+
+export async function acceptInDrawer(host, seeker, guest) {
+  const event = await pairRoom(host, seeker, guest);
+  await open(seeker, event);
+  const id = await dispatch(seeker, guest, event);
+  const incoming = await drawer(guest, event, /想认识我的/);
+  await click(incoming, "看看");
+  const reason = label(incoming, "为什么是 TA");
+  await reason.waitFor();
+  const visible = await reason.evaluate((node) => {
+    const { left, top, width, height } = node.getBoundingClientRect();
+    return node.contains(document.elementFromPoint(left + width / 2, top + height / 2));
+  });
+  check(visible, "展开来信后推荐理由仍在屏幕外");
+  await click(incoming, "同意，交换联系方式");
+  exclude(await incoming.innerText(), seeker.contact);
+  exclude(await see(seeker, guest), guest.contact);
+  exclude(await see(guest, seeker), seeker.contact);
+  check((await requests(guest, event)).incoming[0]?.id === id, "首次点同意时就关闭了请求");
+  await click(incoming, "确认同意并交换");
+  await until(
+    () => requests(guest, event),
+    (r) => r.incoming.length === 0,
+    "收件侧栏同意后仍然待处理",
+  );
+  await assertContact(seeker, guest, event);
+  await assertContact(guest, seeker, event);
 }
 
 export async function dual(host, person, helper, marker, progress) {

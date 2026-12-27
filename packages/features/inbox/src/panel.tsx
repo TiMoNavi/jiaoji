@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { RequestCard } from "./request";
 import { SenderActions } from "./sender";
@@ -20,10 +20,16 @@ function status(row: Row) {
 
 export function InboxPanelRows({ state }: { state: Mailbox }) {
   const [expanded, show] = useState("");
+  const current = useRef<HTMLDivElement>(null);
+  // 只在本人点开时定位一次。来信卡片进入视野后才会按当前授权加载。
+  useEffect(() => {
+    if (expanded) current.current?.scrollIntoView({ block: "start", behavior: "instant" });
+  }, [expanded]);
   return state.rows.map((row) => {
     const open = row.id === expanded;
     return (
       <div
+        ref={open ? current : undefined}
         className="mail-compact"
         key={row.id}
         data-pending={row.item?.status === "pending" ? "" : undefined}
