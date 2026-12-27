@@ -1,168 +1,103 @@
 import { useEffect, useState } from "react";
 import { ArrowRight, ChevronRight, X } from "lucide-react";
-import type { PersonBrief, PersonDetail } from "@jiaoji/schema";
-import { api, sendIntroductionRequest } from "@jiaoji/api-client";
+import { canIntroduce, loadAuthorized, type Source, type Authorized } from "./person-access";
+import { IntroductionNote, SubmitIntroduction, useIntroduction } from "./introduction";
+import { api } from "@jiaoji/api-client";
 import { PaperDialog, ProfileOverlay } from "@jiaoji/web-kit/components/flow/profile-overlay";
 import { ProfilePaper, usePublishedProfile } from "@jiaoji/web-kit/profile/profile-paper";
 import { Identity, aboutText, type Page, type PeopleActions } from "./person-summary";
 import { Explanation } from "./comparison";
 import "./people.css";
 
-export type DialogProps = {
-  eventId?: string;
+export type DialogProps = Source & {
   returnLabel?: string;
-  person: PersonBrief;
   focus?: string;
-  /** 起草好的介绍（用户确认后才发出，发送由 24 实现） */
   introDraft?: { draft_id: string; note: string };
-  load: (id: string, recommendationId?: string) => Promise<PersonDetail>;
   onClose: () => void;
   actions: Pick<PeopleActions, "introduce">;
 };
-type DetailState =
-  | { status: "loading" }
-  | { status: "error"; message: string }
-  | { status: "ok"; detail: PersonDetail };
 type DialogState = ReturnType<typeof usePersonDialog>;
-type Introduction = ReturnType<typeof useIntroduction>;
 
-function useSelfProfile(introducing: boolean) {
+function useSelfProfile() {
   const [myHandle, setMyHandle] = useState<string | null>();
+  const [attempt, setAttempt] = useState(0);
+  const [failed, setFailed] = useState(false);
   const ownProfile = usePublishedProfile(myHandle);
-  const [homeError, setHomeError] = useState(false);
-
   useEffect(() => {
-    if (!introducing) return;
-    let alive = true;
-    void api<{ handle: string | null }>("/me").then(
-      (home) => alive && setMyHandle(home.handle),
-      () => alive && setHomeError(true),
+    const controller = new AbortController();
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(15_000)]);
+    api<{ handle: string | null }>("/me", "GET", undefined, signal).then(
+      (home) => {
+        if (!controller.signal.aborted) setMyHandle(home.handle);
+      },
+      () => {
+        if (!controller.signal.aborted) setFailed(true);
+      },
     );
-    return () => {
-      alive = false;
-    };
-  }, [introducing]);
-  return { myHandle, ownProfile, homeError };
-}
-
-function useIntroduction(id: string, introDraft: DialogProps["introDraft"]) {
-  const [introNote, setIntroNote] = useState(introDraft?.note ?? "");
-  const [sendState, setSendState] = useState<"idle" | "confirm" | "sending" | "sent" | "error">(
-    "idle",
-  );
-  const [sendError, setSendError] = useState("");
-  const self = useSelfProfile(!!introDraft);
-  useEffect(() => {
-    setIntroNote(introDraft?.note ?? "");
-    setSendState("idle");
-    setSendError("");
-  }, [id, introDraft?.draft_id, introDraft?.note]);
-  return { introNote, setIntroNote, sendState, setSendState, sendError, setSendError, self };
-}
-
-function sendAction(person: PersonBrief, form: Introduction) {
-  const { sendState, setSendState, introNote, setSendError } = form;
-  return async function sendIntroduction() {
-    if (sendState === "sending" || sendState === "sent") return;
-    if (sendState === "idle" || sendState === "error") {
-      setSendError("");
-      setSendState("confirm");
-      return;
-    }
-    setSendState("sending");
-    setSendError("");
-    try {
-      await sendIntroductionRequest(person.id, introNote);
-      setSendState("sent");
-    } catch (error) {
-      setSendError(error instanceof Error ? error.message : "发送失败，请稍后重试");
-      setSendState("error");
-    }
+    return () => controller.abort();
+  }, [attempt]);
+  const retry = () => {
+    setFailed(false);
+    setAttempt((n) => n + 1);
   };
+  return { myHandle, ownProfile, failed, retry };
 }
 
-function useDetail(id: string, load: DialogProps["load"], setState: (state: DetailState) => void) {
+function useDetail({ person, eventId, load }: Source) {
+  const [response, setResponse] = useState<Authorized | null>();
+  const [attempt, retry] = useState(0);
+  const { id, recommendation_id } = person;
   useEffect(() => {
-    if (!id) return;
-    let alive = true;
-    setState({ status: "loading" });
-    load(id).then(
-      (detail) => alive && setState({ status: "ok", detail }),
-      (error: unknown) =>
-        alive &&
-        setState({ status: "error", message: error instanceof Error ? error.message : "打不开" }),
+    let current = true;
+    setResponse(undefined);
+    void loadAuthorized({ eventId, person: { id, recommendation_id }, load }).then(
+      (result) => {
+        if (current) setResponse(result);
+      },
+      () => {
+        if (current) setResponse(null);
+      },
     );
     return () => {
-      alive = false;
+      current = false;
     };
-  }, [id, load]);
-}
-
-function factBlocks(detail: PersonDetail | undefined, focus?: string) {
-  const groups = new Map<string, PersonDetail["facts"]>();
-  for (const fact of detail?.facts ?? []) {
-    groups.set(fact.block, [...(groups.get(fact.block) ?? []), fact]);
-  }
-  return [...groups].map(([block, facts]) => (
-    <section key={block} className="pp-block">
-      <strong>{block}</strong>
-      <ul className="pp-facts">
-        {facts.map((f) => (
-          <li key={f.id} data-focus={f.id === focus ? "" : undefined}>
-            {f.text}
-          </li>
-        ))}
-      </ul>
-    </section>
-  ));
+  }, [eventId, id, recommendation_id, load, attempt]);
+  return { response, reload: () => retry((n) => n + 1) };
 }
 
 function usePersonDialog(props: DialogProps) {
-  const { person, introDraft, load, focus } = props;
+  const { response, reload } = useDetail(props);
   const [expanded, setExpanded] = useState<Page>();
-  const [state, setState] = useState<DetailState>({ status: "loading" });
-  const introduction = useIntroduction(person.id, introDraft);
-  useDetail(person.id, load, setState);
-  const detail = state.status === "ok" ? state.detail : undefined;
-  const fallback = factBlocks(detail, focus);
-  return { props, expanded, setExpanded, state, detail, fallback, introduction };
+  const form = useIntroduction(props, props.introDraft?.note);
+  const detail = form.state.status === "expired" ? null : response;
+  return { props, detail, expanded, setExpanded, form, reload };
 }
 
-function IntroProfiles({ dialog, detail }: { dialog: DialogState; detail: PersonDetail }) {
-  const { ownProfile, myHandle, homeError } = dialog.introduction.self;
-  const {
-    fallback,
-    setExpanded,
-    props: { person },
-  } = dialog;
+function IntroProfiles({ dialog, detail }: { dialog: DialogState; detail: Authorized }) {
+  const { myHandle, ownProfile, failed, retry } = useSelfProfile();
   const mine = ownProfile.page.status === "ready" ? ownProfile.page.profile : undefined;
-  const preview = (title: string, profile: Page) => previewCard(title, profile, setExpanded);
   return (
     <div className="pp-intro-profiles">
       {mine ? (
-        preview("我的画像", mine)
+        previewCard("我的画像", mine, dialog.setExpanded)
       ) : (
         <div className="pp-block">
           我的画像
-          {homeError ? (
-            "读取失败"
-          ) : ownProfile.page.status === "error" ? (
-            <button onClick={ownProfile.retry}>重试</button>
+          {failed || ownProfile.page.status === "error" ? (
+            <>
+              暂时打不开。{" "}
+              <button type="button" className="pp-btn" onClick={failed ? retry : ownProfile.retry}>
+                重试
+              </button>
+            </>
           ) : myHandle === undefined || ownProfile.page.status === "loading" ? (
-            "加载中…"
+            "正在读取…"
           ) : (
-            "暂未发布"
+            "暂时无法预览"
           )}
         </div>
       )}
-      {detail.page ? (
-        preview("对方的画像", detail.page)
-      ) : (
-        <div className="pp-block">
-          {person.name}
-          {fallback}
-        </div>
-      )}
+      {previewCard("对方的画像", detail.page, dialog.setExpanded)}
     </div>
   );
 }
@@ -184,99 +119,50 @@ function previewCard(title: string, profile: Page, setExpanded: (profile: Page) 
   );
 }
 
-function IntroNote({ dialog }: { dialog: DialogState }) {
-  const { introNote, setIntroNote, sendState, sendError } = dialog.introduction;
-  const { person } = dialog.props;
-  return (
-    <>
-      <label className="pp-note-label">
-        介绍语 <span>{introNote.length} / 500</span>
-        <textarea
-          className="pp-draft"
-          rows={3}
-          maxLength={500}
-          placeholder={`跟${person.name}打个招呼吧`}
-          value={introNote}
-          disabled={sendState === "sending" || sendState === "sent" || sendState === "confirm"}
-          onChange={(e) => setIntroNote(e.target.value)}
-        />
-      </label>
-      {sendState === "confirm" ? (
-        <p role="status" className="pp-confirm-note">
-          确认后会把这段留言发给 {person.name}。
-        </p>
-      ) : sendState === "sent" ? (
-        <p role="status">介绍请求已发送。对方同意后就可以交换联系方式。</p>
-      ) : (
-        <p className="pp-small">对方同意后，双方才能看到彼此授权的联系方式。</p>
-      )}
-      {sendError && (
-        <p role="alert" className="pp-error">
-          {sendError}
-        </p>
-      )}
-    </>
-  );
-}
-
 function DetailContent({ dialog }: { dialog: DialogState }) {
-  const { state, detail, fallback } = dialog;
-  const { introDraft } = dialog.props;
-  const brief = detail?.brief;
-  return (
-    <>
-      {state.status === "loading" && (
-        <p className="paper-state" role="status">
-          正在打开…
-        </p>
-      )}
-      {state.status === "error" && (
-        <p className="paper-state pp-error" role="alert">
-          {state.message}
-        </p>
-      )}
-      {detail &&
-        brief &&
-        (introDraft ? (
-          <div className="pp-compose">
-            <IntroProfiles dialog={dialog} detail={detail} />
-            <IntroNote dialog={dialog} />
-          </div>
+  const { detail, props, form } = dialog;
+  if (detail === undefined)
+    return (
+      <p className="paper-state" role="status">
+        正在核对本场主页…
+      </p>
+    );
+  if (!detail)
+    return (
+      <div className="paper-state pp-error" role="alert">
+        {form.state.status === "expired" ? (
+          form.state.message
         ) : (
           <>
-            {detail.page ? (
-              <ProfilePaper profile={detail.page} />
-            ) : (
-              <div className="pp-compose">{fallback}</div>
-            )}
-            <Explanation detail={detail} />
+            暂时打不开这份主页，请重试或返回本场查看其他推荐。{" "}
+            <button type="button" className="pp-btn" onClick={dialog.reload}>
+              重试
+            </button>
           </>
-        ))}
+        )}
+      </div>
+    );
+  if (props.introDraft)
+    return (
+      <div className="pp-compose">
+        <IntroProfiles dialog={dialog} detail={detail} />
+        <IntroductionNote name={detail.brief.name} form={form} />
+      </div>
+    );
+  return (
+    <>
+      <ProfilePaper profile={detail.page} />
+      <Explanation detail={detail} />
     </>
   );
 }
 
-function primaryAction(dialog: DialogState) {
-  const { introDraft, actions, person } = dialog.props;
-  const { sendState, introNote } = dialog.introduction;
+function primaryAction({ props, form }: DialogState) {
+  const { introDraft, actions, person } = props;
   const introduce = actions.introduce;
-  if (!introduce) return null;
-  const sendIntroduction = sendAction(person, dialog.introduction);
+  if (!introduce || !canIntroduce(props)) return null;
   return introDraft ? (
-    <button
-      type="button"
-      className="pp-btn pp-btn-primary"
-      disabled={sendState === "sending" || sendState === "sent" || !introNote.trim()}
-      onClick={sendIntroduction}
-    >
-      {sendState === "sending"
-        ? "正在发送…"
-        : sendState === "sent"
-          ? "已发送"
-          : sendState === "confirm"
-            ? "确认发送"
-            : "检查留言并继续"}
-    </button>
+    <SubmitIntroduction form={form} />
   ) : (
     <button type="button" className="pp-btn pp-btn-primary" onClick={() => introduce(person)}>
       想认识 TA <ArrowRight />
@@ -285,49 +171,47 @@ function primaryAction(dialog: DialogState) {
 }
 
 function DialogActions({ dialog }: { dialog: DialogState }) {
-  const { sendState, setSendState } = dialog.introduction;
-  const { onClose } = dialog.props;
+  const { form, props, detail } = dialog;
   return (
     <footer className="paper-actions">
-      {sendState === "confirm" ? (
-        <button type="button" className="pp-btn" onClick={() => setSendState("idle")}>
+      {detail && form.state.status === "confirm" ? (
+        <button type="button" className="pp-btn" onClick={() => form.edit(form.note)}>
           返回修改
         </button>
       ) : (
-        <button type="button" className="pp-btn" onClick={onClose}>
-          {dialog.props.returnLabel ?? "回到对话"}
+        <button type="button" className="pp-btn" onClick={props.onClose}>
+          {props.returnLabel ?? "回到对话"}
         </button>
       )}
-      {dialog.detail && primaryAction(dialog)}
+      {detail && primaryAction(dialog)}
     </footer>
   );
 }
 
-/** 详情优先展示发布的画像，逐条对照折叠在文末 */
-export function PersonDetailDialog(input: DialogProps) {
-  const props = input.actions.introduce ? input : { ...input, introDraft: undefined };
-  const { introDraft, person, onClose } = props;
+function DetailSheet(props: DialogProps) {
+  const { introDraft, onClose } = props;
   const dialog = usePersonDialog(props);
-  const { expanded, setExpanded } = dialog;
+  const { detail, expanded, setExpanded } = dialog;
+  const title = detail ? (introDraft ? "发送介绍请求" : detail.brief.name + "的画像") : "个人主页";
   return (
     <>
       <PaperDialog
         className={introDraft ? "pp intro-sheet" : "pp paper-drawer"}
-        label={introDraft ? `向${person.name}发送介绍请求` : `${person.name}的资料`}
+        label={title}
         onClose={onClose}
       >
         <header className="paper-bar">
-          <strong>{introDraft ? "发送介绍请求" : person.name + "的画像"}</strong>
+          <strong>{title}</strong>
           <button type="button" aria-label="关闭" onClick={onClose}>
             <X size={18} />
           </button>
         </header>
-        <div className="paper-scroll" key={introDraft?.draft_id ?? "detail"}>
+        <div className="paper-scroll">
           <DetailContent dialog={dialog} />
         </div>
         <DialogActions dialog={dialog} />
       </PaperDialog>
-      {expanded && (
+      {detail && expanded && (
         <ProfileOverlay
           name={expanded.owner.displayName}
           published={expanded}
@@ -336,4 +220,16 @@ export function PersonDetailDialog(input: DialogProps) {
       )}
     </>
   );
+}
+
+export function PersonDetailDialog(input: DialogProps) {
+  const props =
+    input.actions.introduce && canIntroduce(input) ? input : { ...input, introDraft: undefined };
+  const key = [
+    props.eventId,
+    props.person.id,
+    props.person.recommendation_id,
+    props.introDraft?.draft_id,
+  ].join(":");
+  return <DetailSheet key={key} {...props} />;
 }

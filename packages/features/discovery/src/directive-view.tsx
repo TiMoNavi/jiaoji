@@ -43,10 +43,11 @@ function usePeopleDialog({ directive, load, eventId, allowIntroduce }: PeoplePro
       setOpened(person);
     },
     introduce:
-      allowIntroduce === false
+      allowIntroduce === false || !eventId
         ? undefined
-        : (person) => {
-            setDraft({ draft_id: person.id, note: person.opener ?? "" });
+        : (person, draft) => {
+            if (!person.recommendation_id) return;
+            setDraft(draft ?? { draft_id: person.id, note: "" });
             setOpened(person);
           },
   };
@@ -89,7 +90,12 @@ export function PeopleDirectiveView(props: PeopleProps) {
     case "ui.open_person":
       return detail;
     case "ui.compare_people":
-      return <CompareTableView table={directive.args} />;
+      return (
+        <>
+          <CompareTableView table={directive.args} actions={actions} />
+          {detail}
+        </>
+      );
     case "ui.show_need":
       return <NeedCard need={directive.args} say={say} />;
     case "ui.show_shortlist":

@@ -1,7 +1,7 @@
 import type { PersonBrief } from "@jiaoji/schema";
 
 export interface PeopleActions {
-  introduce?: (person: PersonBrief) => void;
+  introduce?: (person: PersonBrief, draft?: { draft_id: string; note: string }) => void;
   /** 打开某个人的详情 */
   open: (person: PersonBrief) => void;
 }
@@ -44,25 +44,19 @@ export function Identity({
   profile: Page | undefined;
   angle?: string | undefined;
 }) {
-  const portrait = profile?.layout.blocks.find((b) => b.type === "about" && !b.hidden)?.props
-    .portrait;
-  const avatar = profile?.owner.avatar;
-  const src =
-    (portrait &&
-    typeof portrait === "object" &&
-    "src" in portrait &&
-    typeof portrait.src === "string"
-      ? portrait.src
-      : "") ||
-    avatar?.src ||
-    (avatar?.mediaId && profile?.owner.handle
-      ? "/api/avatars/" + encodeURIComponent(profile.owner.handle)
-      : "/avatars/default-circle.png");
+  const src = profile?.owner.avatar?.src;
   return (
-    <div className="pp-identity">
+    <span className="pp-identity">
       <img
         className="pp-tile-avatar"
-        src={src}
+        src={
+          src &&
+          /^\/api\/(?:profiles\/[^/?#]+\/media\/[\da-f-]+|avatars\/[^/?#]+)(?:\?[^#]*)?$/iu.test(
+            src,
+          )
+            ? src
+            : "/avatars/default-circle.png"
+        }
         alt=""
         onError={(e) => {
           if (e.currentTarget.getAttribute("src") !== "/avatars/default-circle.png")
@@ -71,6 +65,30 @@ export function Identity({
       />
       <strong>{name}</strong>
       {angle && <span>{angle}</span>}
-    </div>
+    </span>
+  );
+}
+
+// 对话的简卡没有 kind，只给服务端已经明确说明的关系加标题，不根据匹配角度猜对方的需要。
+function reasonTitle(reason: string) {
+  if (/^(?:你提到「[^」]+」，)?对方提到「[^」]+」，可以从共同兴趣聊起。$/u.test(reason))
+    return "共同兴趣";
+  const help =
+    /^(?:对方写道「[^」]+」，你可以就这件事向对方请教。|本场项目记录显示，对方参与了.+。可以聊聊这份作品和具体分工。)/u.exec(
+      reason,
+    );
+  if (!help) return "推荐理由";
+  const rest = reason.slice(help[0].length);
+  if (!rest) return "能帮你什么";
+  return /^你提到「[^」]+」，这也能帮到对方。$/u.test(rest) ? "你们互补在哪" : "推荐理由";
+}
+
+export function Reason({ person }: { person: PersonBrief }) {
+  if (!person.recommendation_id || !person.reason) return null;
+  return (
+    <span className="pp-reason">
+      <strong>{reasonTitle(person.reason)}</strong>
+      {person.reason}
+    </span>
   );
 }
