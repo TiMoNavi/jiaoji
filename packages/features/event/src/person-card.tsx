@@ -1,16 +1,31 @@
 "use client";
 
 /**
- * 点开一个人的简卡：头像、名字、一句话、标签、能给什么、想找什么，再给一个去完整主页的入口。
+ * 点开一个人的简卡：头像、名字、一句话、标签、能给什么，再给一个去完整主页的入口。
  * 内容读 GET /profiles/{handle}/page（本人发布过的画像，按访问者的身份裁剪）。
  * 这里不显示联系方式：交换联系方式只能由本人在界面上点击，不在活动主页上露出。
  */
 import type { EventPerson, ProfileData } from "@jiaoji/schema";
 import { useEffect, useRef, useState } from "react";
-import { api } from "@jiaoji/api-client";
-import { avatarStyle, avatarText } from "@jiaoji/web-kit/event/avatar";
+import { api, ApiFailure } from "@jiaoji/api-client";
+import { MemberPortrait } from "./member-portrait";
 
-type Loaded = { state: "loading" } | { state: "none" } | { state: "ready"; page: ProfileData };
+type Loaded = { state: "loading" | "none" | "failed" } | { state: "ready"; page: ProfileData };
+
+async function readCard(handle: string, signal: AbortSignal): Promise<Loaded> {
+  try {
+    const path = `/profiles/${encodeURIComponent(handle)}/page`;
+    const { profile } = await api<{ profile: ProfileData }>(path, "GET", undefined, signal);
+    return profile?.owner?.handle === handle && profile.meta?.publishedNo
+      ? { state: "ready", page: profile }
+      : { state: "none" };
+  } catch (error) {
+    return error instanceof ApiFailure &&
+      ["forbidden", "not_found", "unauthorized"].includes(error.code)
+      ? { state: "none" }
+      : { state: "failed" };
+  }
+}
 
 /** 从发布页的事实里取简卡要显示的几项 */
 function summarize(page: ProfileData) {
@@ -18,13 +33,13 @@ function summarize(page: ProfileData) {
   return {
     tagline: of("cover")[0],
     tags: page.facts.flatMap((f) => {
+      if (f.block === "seeking" || f.block === "contact" || f.role === "seek") return [];
       const data = f.data as { kind?: string; tags?: unknown };
       return data.kind === "tags" && Array.isArray(data.tags)
         ? data.tags.filter((t): t is string => typeof t === "string")
         : [];
     }),
     offers: of("offers"),
-    seeking: of("seeking")[0],
   };
 }
 
@@ -42,22 +57,21 @@ function usePersonCard(person: EventPerson | null) {
     if (!element) return;
     if (!person) {
       if (element.open) element.close();
+      setLoaded({ state: "loading" });
       return;
     }
     if (!element.open) element.showModal();
-    if (!person.handle) {
+    if (!person.has_profile || !person.handle) {
       setLoaded({ state: "none" });
       return;
     }
     setLoaded({ state: "loading" });
-    let current = true;
-    api<{ profile: ProfileData }>(`/profiles/${encodeURIComponent(person.handle)}/page`).then(
-      ({ profile }) => current && setLoaded({ state: "ready", page: profile }),
-      () => current && setLoaded({ state: "none" }),
-    );
-    return () => {
-      current = false;
-    };
+    const request = new AbortController();
+    const signal = AbortSignal.any([request.signal, AbortSignal.timeout(15000)]);
+    void readCard(person.handle, signal).then((result) => {
+      if (!request.signal.aborted) setLoaded(result);
+    });
+    return () => request.abort();
   }, [person]);
   return { dialog, loaded };
 }
@@ -66,19 +80,19 @@ type Summary = ReturnType<typeof summarize>;
 
 function PersonHeading({
   name,
-  photo,
+  page,
   person,
   summary,
 }: {
   name: string;
-  photo?: string;
+  page: ProfileData | null;
   person: EventPerson;
   summary: Summary | null;
 }) {
   return (
     <header>
-      {photo ? <img src={photo} alt="" /> : <b style={avatarStyle(name)}>{avatarText(name)}</b>}
-      <div>
+      <MemberPortrait size={60} handle={person.handle} page={page} />
+      <div style={{ minWidth: 0, overflowWrap: "anywhere" }}>
         <h3>
           {name}
           {person.role === "organizer" && <small>主办方</small>}
@@ -109,12 +123,6 @@ function PersonSummary({ summary }: { summary: Summary }) {
           </ul>
         </section>
       )}
-      {summary.seeking && (
-        <section>
-          <h4>想找</h4>
-          <p>{summary.seeking}</p>
-        </section>
-      )}
     </div>
   );
 }
@@ -123,8 +131,13 @@ function ProfileStatus({ loaded }: { loaded: Loaded }) {
   return (
     <>
       {loaded.state === "loading" && <p className="ev-person-note">正在打开…</p>}
+      {loaded.state === "failed" && (
+        <p className="ev-person-note" role="alert">
+          暂时打不开主页，请关掉简卡，稍后再试。
+        </p>
+      )}
       {loaded.state === "none" && (
-        <p className="ev-person-note">TA 还没有公开的画像主页，现在只能看到名字。</p>
+        <p className="ev-person-note">这份主页目前不可见，现在只能看到名字。</p>
       )}
     </>
   );
@@ -132,10 +145,12 @@ function ProfileStatus({ loaded }: { loaded: Loaded }) {
 
 export function PersonCard({ person, onClose }: PersonCardProps) {
   const { dialog, loaded } = usePersonCard(person);
-  const page = loaded.state === "ready" ? loaded.page : null;
+  const page =
+    person?.has_profile && loaded.state === "ready" && person.handle === loaded.page.owner.handle
+      ? loaded.page
+      : null;
   const summary = page ? summarize(page) : null;
   const name = person?.display_name ?? "";
-  const photo = page?.owner.avatar?.src;
 
   return (
     <dialog
@@ -155,10 +170,10 @@ export function PersonCard({ person, onClose }: PersonCardProps) {
           >
             ×
           </button>
-          <PersonHeading name={name} photo={photo} person={person} summary={summary} />
+          <PersonHeading name={name} page={page} person={person} summary={summary} />
           <ProfileStatus loaded={loaded} />
           {summary && <PersonSummary summary={summary} />}
-          {person.handle && (
+          {page && person.handle && (
             <a className="ev-primary" href={`/p/${encodeURIComponent(person.handle)}`}>
               看完整主页
             </a>

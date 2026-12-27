@@ -10,7 +10,7 @@ import type { EventPeople, EventPerson, PeopleVisibility } from "@jiaoji/schema"
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import { api } from "@jiaoji/api-client";
-import { avatarStyle, avatarText } from "@jiaoji/web-kit/event/avatar";
+import { MemberPortrait } from "./member-portrait";
 import { PersonCard } from "./person-card";
 import { ProfileStatusMark } from "@jiaoji/web-kit/event/profile-status";
 
@@ -224,8 +224,10 @@ function OrbPeople({ orb, onSelect }: OrbPeopleProps) {
           person.role === "organizer" ? `${person.display_name}（主办方）` : person.display_name
         }
       >
-        <b style={avatarStyle(person.display_name)}>{avatarText(person.display_name)}</b>
-        {person.display_name}
+        <MemberPortrait size={24} />
+        <span style={{ maxWidth: "min(12em,38vw)", overflow: "hidden", textOverflow: "ellipsis" }}>
+          {person.display_name}
+        </span>
         {!person.has_profile && <ProfileStatusMark />}
       </span>
     );
@@ -307,16 +309,17 @@ function PeopleList({ items, empty, onSelect }: PeopleListProps) {
     <div className="ev-people-list">
       <ul>
         {items.slice(0, limit).map((person, index) => (
-          <li key={`${person.handle ?? person.display_name}-${index}`}>
+          <li
+            key={`${person.handle ?? person.display_name}-${index}`}
+            style={person.role === "organizer" ? { gridColumn: "1 / -1" } : undefined}
+          >
             <button
               type="button"
               onClick={() => onSelect(person)}
               aria-label={`看 ${person.display_name} 的简卡`}
             >
-              <b style={avatarStyle(person.display_name)} aria-hidden="true">
-                {avatarText(person.display_name)}
-              </b>
-              <span>{person.display_name}</span>
+              <MemberPortrait size={28} />
+              <span title={person.display_name}>{person.display_name}</span>
               {!person.has_profile && <ProfileStatusMark />}
               {person.role === "organizer" && <small>主办方</small>}
             </button>
