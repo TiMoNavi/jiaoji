@@ -69,3 +69,20 @@ it("没有公开话题时不编造经历，空白禁发，重试前能看到原�
   expect(html).not.toContain("看到你写的");
   expect(html).toMatch(/disabled[^>]*>告诉 TA/u);
 });
+
+it.each(["我想聊路标", ""])("重新核对后恢复本人的原文，包括用户自己清空的草稿 %s", (value) => {
+  const onSend = vi.fn();
+  const html = renderToStaticMarkup(
+    <OpeningMessage
+      name="林禾"
+      topics={["纸桥地图"]}
+      busy={false}
+      draft={{ value, edit: vi.fn() }}
+      onSend={onSend}
+      onCancel={vi.fn()}
+    />,
+  );
+  expect(html).toContain(">" + value + "</textarea>");
+  expect(html).not.toContain("看到你写的");
+  expect(onSend).not.toHaveBeenCalled();
+});

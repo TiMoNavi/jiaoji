@@ -132,6 +132,22 @@ it.each(["forbidden", "not_found", "gone"] as const)(
   },
 );
 
+it("写开场、补一句和确认反向请求时，临时核对失败不触发任何提交", async () => {
+  load.mockRejectedValue(new ApiFailure("unavailable", "暂时无法读取画像"));
+  for (const post of [
+    () => sendRequest(event, person, prepareMessage("一起聊聊？"), signal),
+    () => appendRequest(source, grant, "聊聊路线", signal),
+    () => acceptRequest(source, grant, signal),
+  ])
+    await expect(post()).rejects.toMatchObject({
+      message: expect.stringContaining("暂时无法核对"),
+    });
+  expect(fetcher).not.toHaveBeenCalled();
+  expect(failed(person, new ApiFailure("not_found", "已失效")).text).not.toContain(
+    person.display_name,
+  );
+});
+
 it("回顾不发新请求", async () => {
   expect(() => sendRequest(event, { ...person, kind: "review" }, emptyRequest(), signal)).toThrow();
   expect(load).not.toHaveBeenCalled();

@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { MailOpen, MessageCirclePlus, Undo2, X } from "lucide-react";
 import type { DiscoveryPerson } from "@jiaoji/schema";
 import { CloudAsk } from "./cloud";
@@ -206,9 +206,22 @@ function Tools({ desk, intent, view }: { desk: Desk; intent: Intent; view: Viewe
   );
 }
 
-export function Candidate({ desk, person }: { desk: Desk; person: DiscoveryPerson }) {
+type CandidateProps = { desk: Desk; person: DiscoveryPerson };
+
+export function Candidate(props: CandidateProps) {
+  const { busy } = props.desk.requests;
+  const [recheck, requireCheck] = useState(false);
+  useEffect(() => {
+    if (busy) requireCheck(true);
+  }, [busy]);
+  // 弹窗和卡片不能各自保留一份过期资料。关窗后先重新核对，再恢复刷卡。
+  return busy ? null : <ActiveCandidate {...props} recheck={recheck} />;
+}
+
+function ActiveCandidate({ desk, person, recheck }: CandidateProps & { recheck: boolean }) {
   const { page, hand, event } = desk;
   const returning =
+    recheck ||
     page.returning ||
     hand.restored ||
     (!!page.deliveredAt && Date.now() - page.deliveredAt >= 30000);

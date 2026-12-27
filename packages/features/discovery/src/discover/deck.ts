@@ -40,6 +40,10 @@ export function useDeck(props: DeckProps) {
     onUndo: hand.undo,
     onChanged: mail.refresh,
     onAdvance: hand.next,
+    onExpired: (id) => {
+      if (hand.person?.id === id) hand.expire();
+      else hand.notify("这条推荐已失效，请查看其他人。");
+    },
   });
   const search = usePlanet(page, hand.notify);
   async function refresh() {

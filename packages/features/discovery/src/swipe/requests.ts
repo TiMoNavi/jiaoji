@@ -8,7 +8,7 @@ import { newRequestId } from "@jiaoji/web-kit/lib/utils";
 import { detailFor } from "../discover/requests";
 import {
   IntroductionCheckFailed,
-  loadAuthorized,
+  recheckBeforeSending,
   prepareMessage,
   submitIntroduction,
   type Source,
@@ -44,14 +44,14 @@ export function sendRequest(
 }
 
 export async function acceptRequest(source: Source, id: string, signal: AbortSignal) {
-  await loadAuthorized(source, signal);
+  await recheckBeforeSending(source, signal);
   signal.throwIfAborted();
   await decideIntroductionRequest(id, "accepted", signal);
 }
 
 export async function appendRequest(source: Source, id: string, note: string, signal: AbortSignal) {
   const { message } = prepareMessage(note);
-  await loadAuthorized(source, signal);
+  await recheckBeforeSending(source, signal);
   signal.throwIfAborted();
   await changeIntroductionRequest(id, { action: "append", message }, signal);
 }

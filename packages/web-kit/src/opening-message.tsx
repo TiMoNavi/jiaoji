@@ -10,6 +10,7 @@ type Props = {
   topics: string[];
   busy: boolean;
   error?: string;
+  draft?: { value?: string; edit: (value: string) => void };
   onSend: (message: string) => void;
   onCancel: () => void;
 };
@@ -62,9 +63,12 @@ function TopicPicker({ choices, note, edit, busy }: PickerProps) {
   );
 }
 
-export function OpeningMessage({ name, topics, busy, onSend, onCancel, error }: Props) {
+export function OpeningMessage(props: Props) {
+  const { name, topics, busy, onSend, onCancel, error, draft } = props;
   const options = choices(topics);
-  const [note, edit] = useState(() => greeting(options[0]));
+  const [local, setLocal] = useState(() => greeting(options[0]));
+  const note = draft?.value ?? local;
+  const edit = draft?.edit ?? setLocal;
   const message = note.trim();
   const warning = hideContacts(message) !== message ? "先别留下联系方式，等双方同意后再交换。" : "";
   return (

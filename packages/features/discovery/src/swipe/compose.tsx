@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState } from "react";
-import { OpeningMessage, openingTopics } from "@jiaoji/web-kit/contacts";
-import { reviewVisible } from "@jiaoji/web-kit/lib/visible-review";
-import { loadAuthorized, prepareMessage, type Attempt, type Receipt } from "../person-access";
-import { useSubmit, RequestDialog } from "./exchange";
+import { useRef, useState } from "react";
+import { OpeningMessage } from "@jiaoji/web-kit/contacts";
+import { prepareMessage, type Attempt, type Receipt } from "../person-access";
+import { usePanelAccess } from "./access";
+import { RequestDialog, Waiting } from "./exchange";
 import { appendRequest, sendRequest, swipeSource } from "./requests";
 import type { Panel } from "./result";
 
@@ -11,101 +11,86 @@ type Props = {
   panel: Panel;
   finish: (receipt?: Receipt) => void;
   close: () => void;
-  grace: { pending?: { display_name: string }; flush: () => void; undo: () => boolean };
+  onExpired: () => void;
+  grace: { pending?: object; flush: () => void; undo: () => boolean };
 };
 
-function useTopics({ event, panel: { person } }: Props) {
-  const [attempt, retry] = useState(0);
-  const [topics, set] = useState<string[] | null>();
-  useEffect(() => {
-    set(undefined);
-    return reviewVisible({
-      read: (signal) => loadAuthorized(swipeSource(event, person), signal),
-      accept(detail) {
-        set(openingTopics(detail));
-        return true;
-      },
-      fail: () => set(null),
-      conceal: () => set(undefined),
-    });
-  }, [event, person, attempt]);
-  return { topics, retry: () => retry((value) => value + 1) };
-}
-
-function useCompose({ event, panel, finish, grace }: Props) {
-  const { busy, error, submit } = useSubmit();
+function useCompose({ event, panel, finish, grace, onExpired }: Props) {
+  const { person } = panel;
+  const source = swipeSource(event, person);
+  const access = usePanelAccess(source, panel.mode, onExpired);
   const attempt = useRef<Attempt | undefined>(undefined);
-  function send(note: string) {
-    const { person } = panel;
+  const [value, edit] = useState<string>();
+  function review(note: string) {
+    edit(note);
+    access.confirm(true);
+  }
+  function send() {
+    if (!value || access.state.phase !== "ready" || !access.state.confirmed) return;
     grace.flush();
-    if (panel.mode === "append") {
-      const source = swipeSource(event, person);
-      return submit(
-        (signal) => appendRequest(source, panel.id, note, signal),
+    if (panel.mode === "append")
+      return access.post(
+        (signal) => appendRequest(source, panel.id, value, signal),
         () => finish(),
       );
-    }
-    return submit((signal) => {
-      attempt.current = prepareMessage(note, attempt.current);
+    return access.post((signal) => {
+      attempt.current = prepareMessage(value, attempt.current);
       return sendRequest(event, person, attempt.current, signal);
     }, finish);
   }
-  return { busy, error, onSend: send };
+  return { access, draft: { value, edit }, review, send };
 }
 
-function Loading({
-  retry,
-  failed,
-  close,
-}: {
-  retry: () => void;
-  failed: boolean;
-  close: () => void;
-}) {
+type Composer = ReturnType<typeof useCompose>;
+function Editor({ form, close }: { form: Composer; close: () => void }) {
+  const { access, draft, send, review } = form;
+  const { state } = access;
+  if (state.phase !== "ready") return null;
+  if (!state.confirmed)
+    return (
+      <OpeningMessage
+        key={JSON.stringify(state.topics)}
+        name={state.name}
+        topics={state.topics}
+        draft={draft}
+        busy={false}
+        onSend={review}
+        onCancel={close}
+      />
+    );
   return (
-    <div className="jr-waiting">
-      {failed ? (
-        <>
-          <p role="alert">暂时无法核对这份画像，请重试或回到本场查看其他人。</p>
-          <button type="button" className="jr-accept" onClick={retry}>
-            重试
-          </button>
-        </>
-      ) : (
-        <p role="status">正在核对本场资料…</p>
-      )}
-      <button type="button" className="jr-back" onClick={close}>
-        先不发
+    <section className="jr-waiting">
+      <h2>把这句话发给{state.name}？</h2>
+      <p className="jr-note">{draft.value}</p>
+      <button type="button" className="jr-accept" onClick={send}>
+        确认发送
       </button>
-    </div>
+      <button type="button" className="jr-back" onClick={() => access.confirm(false)}>
+        返回修改
+      </button>
+    </section>
   );
 }
 
 export function ComposeWindow(props: Props) {
-  const { topics, retry } = useTopics(props);
   const { panel, close, grace } = props;
+  const form = useCompose(props);
+  const { access } = form;
   const undo = () => {
     if (grace.undo()) close();
   };
-  const form = useCompose(props);
-  const name = panel.person.display_name;
+  const title = panel.mode === "append" ? "补一句" : "发送介绍请求";
   return (
-    <RequestDialog busy={form.busy} label={"想和" + name + "聊什么？"} onClose={close}>
+    <RequestDialog busy={access.busy} label={title} onClose={close}>
       {grace.pending && (
         <button type="button" className="jr-cancel-previous" onClick={undo}>
-          撤回发给{grace.pending.display_name}的请求
+          撤回上一条请求
         </button>
       )}
-      {topics ? (
-        <OpeningMessage
-          key={JSON.stringify(topics)}
-          name={name}
-          topics={topics}
-          onCancel={close}
-          {...form}
-        />
+      {access.state.phase === "ready" ? (
+        <Editor form={form} close={close} />
       ) : (
-        <Loading failed={topics === null} close={close} retry={retry} />
+        <Waiting title={title} access={access} close={close} />
       )}
     </RequestDialog>
   );

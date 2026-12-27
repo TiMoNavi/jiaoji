@@ -16,6 +16,7 @@ type Options = {
   onChanged: () => void;
   onAdvance: (id: string) => void;
   onUndo: (id: string) => void;
+  onExpired: (id: string) => void;
 };
 
 function useQueue<T>(event: string, retain?: (item: T) => boolean) {
@@ -80,7 +81,7 @@ function useDelivery(options: Options, { panels, notices }: Inbox) {
 function markInterest(event: string, person: DiscoveryPerson, notice: (item: Notice) => void) {
   void reactTo(event, person, "interested").catch(() =>
     notice({
-      text: person.display_name + "的请求已处理。兴趣未记下，请刷新推荐页面。",
+      text: "请求已处理，兴趣未记下，请刷新推荐页面。",
       problem: true,
     }),
   );
@@ -151,6 +152,10 @@ function confirmExchange(options: Options, inbox: Inbox, { person, advance }: Ta
       id={id}
       source={swipeSource(event, person)}
       onCancel={panels.dismiss}
+      onExpired={() => {
+        panels.dismiss();
+        options.onExpired(person.id);
+      }}
       onAccepted={accept}
     />
   );
@@ -180,6 +185,10 @@ function activePanel(
       panel={panel}
       event={event}
       close={close}
+      onExpired={() => {
+        close();
+        options.onExpired(person.id);
+      }}
       finish={finish}
       grace={grace}
     />
