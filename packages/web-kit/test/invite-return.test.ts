@@ -93,3 +93,37 @@ it("名单只认有效成员，老场可回顾，待审、被拒和移出不能�
   ];
   expect(activeEvents({ joined, organized: [] })).toEqual([past]);
 });
+
+const routeEvent = "d9dc90d5-cc30-4426-b1b2-1d8606079734";
+const routeActivity = "fb3f5979-bb6b-4207-a3b6-b15e8a62bef7";
+const routeTeam = "f0d77096-4141-4f86-8071-4cb4f4358df7";
+
+it.each([
+  `/chat?event=${routeEvent}`,
+  `/find?event=${routeEvent}&mode=activity`,
+  `/chat?from=find&event=${routeEvent}&via=talk`,
+  `/chat?from=find&event=${routeEvent}&via=discover&direction=interest&kind=person`,
+  `/discover?event=${routeEvent}&via=team&activity=${routeActivity}&team=${routeTeam}&gap=0`,
+  `/inbox?event_id=${routeEvent}&grant_id=${routeActivity}&tab=contacts`,
+  `/inbox?event_id=${routeEvent}&target_id=${routeActivity}&recommendation_id=${routeTeam}`,
+])("登录后只恢复已校验的目标，丢弃自由文本和外部网址 %s", (path) => {
+  expect(landingFor(path + "&need=私人需要&return_to=elsewhere#jump")).toBe(path);
+});
+
+it.each([
+  "/discover",
+  "/discover?event=BAD",
+  `/chat?from=find&event=${routeEvent}&via=team&team=${routeTeam}`,
+  `/chat?from=find&event=${routeEvent}&via=team&via=talk`,
+  `/chat?from=find&event=${routeEvent}&event=${routeEvent}`,
+])("残缺或重复的活动标识不能误选另一个入口 %s", (path) => {
+  expect(landingFor(path)).toBe("/events");
+});
+
+it("不能用字段名夹带缺口和需要原文", () => {
+  const base = `/discover?event=${routeEvent}`;
+  expect(landingFor(base + "&via=discover&kind=未授权信息&direction=私密内容")).toBe(
+    base + "&via=discover",
+  );
+  expect(landingFor(base + "&via=team&gap=原文")).toBe(base + "&via=team");
+});
