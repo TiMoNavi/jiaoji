@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { ExchangeConfirmation } from "./swipe/exchange";
 import { ApiFailure } from "@jiaoji/api-client";
 import { hideContacts } from "@jiaoji/web-kit/components/flow/store";
 import {
@@ -72,10 +73,35 @@ export function useIntroduction(source: IntroductionSource, draft = "") {
       setState({ status: "invalid", message: "请写下想聊的事，先别留下联系方式。" });
     }
   };
-  return { note, state, edit, submit };
+  return { note, state, edit, submit, source };
 }
 
-function Explanation({ state, name }: { state: State; name: string }) {
+function Incoming({ source, id }: { source: Source; id: string }) {
+  const [result, finish] = useState<"later" | "accepted">();
+  if (result) {
+    const accepted = result === "accepted";
+    const tab = accepted ? "contacts" : "incoming";
+    return (
+      <p role="status">
+        {accepted ? "你们已经是联系人。" : "先放着，TA 不会收到提醒。"}{" "}
+        <a href={"/inbox?tab=" + tab + "&grant_id=" + id}>查看收件箱</a>
+      </p>
+    );
+  }
+  return (
+    <ExchangeConfirmation
+      source={source}
+      id={id}
+      onAccepted={() => finish("accepted")}
+      onCancel={() => finish("later")}
+    />
+  );
+}
+
+function Explanation({ form, name }: { form: Form; name: string }) {
+  const { state, source } = form;
+  if (state.status === "sent" && state.receipt.status === "incoming")
+    return <Incoming source={source} id={state.receipt.id} />;
   if (state.status === "sent")
     return (
       <p role="status">
@@ -113,7 +139,7 @@ export function IntroductionNote({ form, name }: { form: Form; name: string }) {
           onChange={(e) => edit(e.target.value)}
         />
       </label>
-      <Explanation name={name} state={state} />
+      <Explanation name={name} form={form} />
     </>
   );
 }
