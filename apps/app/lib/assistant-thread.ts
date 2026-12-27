@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ApiFailure, fetchPersonDetail } from "@jiaoji/api-client";
+import { ApiFailure } from "@jiaoji/api-client";
+import { conversationDetail } from "./conversation-detail";
 import { eventPhase } from "@jiaoji/web-kit/lib/session";
 import {
   ask,
@@ -133,7 +134,7 @@ function useReview({ page, active, load }: Workspace) {
 
 function usePersonDetail({ page, active, setPage }: Workspace) {
   return useCallback(
-    async (id: string) => {
+    async (id: string, recommendationId?: string) => {
       const controller = active.current;
       if (!controller || page.state !== "ready" || page.scope.purpose !== "people")
         throw new ApiFailure("forbidden", "请从当前活动重新打开");
@@ -141,11 +142,13 @@ function usePersonDetail({ page, active, setPage }: Workspace) {
       const signal = timed(controller);
       try {
         await verifyAccess(scope, thread.conversationId, signal);
-        const detail = await fetchPersonDetail(id, thread.conversationId, {
-          cache: "no-store",
+        const detail = await conversationDetail(
+          id,
+          scope.eventId,
+          thread.conversationId,
+          recommendationId,
           signal,
-        });
-        if (detail?.brief?.id !== id) throw new ApiFailure("forbidden", "候选人已变化");
+        );
         await verifyAccess(scope, thread.conversationId, signal);
         return detail;
       } catch {
