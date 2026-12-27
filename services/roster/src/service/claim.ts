@@ -6,11 +6,12 @@ import type {
   RosterPrefill,
 } from "@jiaoji/schema";
 import { AppError } from "@jiaoji/server";
-import { and, eq, inArray, isNull, ne, or, type SQL } from "drizzle-orm";
+import { and, eq, inArray, type SQL } from "drizzle-orm";
 import { hasApplication, requestStudent, referenceFor } from "./applications";
 import { approvedStudent } from "../forms/clearance";
 import { discardExpiredChecks } from "../forms/checks";
-import { entries, rosters, studentApplications } from "../db";
+import { entries } from "../db";
+import { assertRetained, checkRetention } from "./retention";
 import { claimedBy, eventByCode, settings } from "./access";
 import { sha } from "./credentials";
 import { assertAvailable, isReserved } from "./reservations";
@@ -167,7 +168,9 @@ export async function claim(runtime: RosterRuntime, userId: string, input: Roste
 }
 
 async function visibleEntry(runtime: RosterRuntime, userId: string, eventId: string) {
+  const deadline = await checkRetention(runtime.events, eventId, runtime.clock);
   const entry = await rosterTransaction(runtime, eventId, async (tx) => {
+    assertRetained(deadline, runtime.clock());
     await assertAvailable(tx, eventId, runtime.clock(), { userId });
     const owned = await claimedBy(tx, eventId, userId);
     if (owned) return owned;
@@ -176,12 +179,13 @@ async function visibleEntry(runtime: RosterRuntime, userId: string, eventId: str
       : undefined;
   });
   if (entry) await memberState(runtime, eventId, userId);
-  return entry;
+  assertRetained(deadline, runtime.clock());
+  return { entry, deadline };
 }
 
 export async function mine(runtime: RosterRuntime, userId: string, eventId: string) {
   return queueClaim(runtime, eventId, userId, async () => {
-    const entry = await visibleEntry(runtime, userId, eventId);
+    const { entry } = await visibleEntry(runtime, userId, eventId);
     return {
       state: entry?.status ?? null,
       prefill: entry?.status === "claimed" ? (entry.prefill as RosterPrefill) : null,
@@ -199,12 +203,13 @@ export async function confirm(
   return queueClaim(runtime, eventId, userId, async () => {
     const { onboarding } = runtime;
 
-    const entry = await visibleEntry(runtime, userId, eventId);
+    const { entry, deadline } = await visibleEntry(runtime, userId, eventId);
     if (entry?.status !== "claimed") throw new AppError("not_found", "名单里没有你的资料");
     const stored = (await onboarding.onboarding({ user_id: userId }))
       .profile as Partial<RosterPrefill> | null;
     const keep = <T extends string | string[]>(old: T | undefined, next: T) =>
       old && old.length ? old : next;
+    assertRetained(deadline, runtime.clock());
     await onboarding.saveOnboarding({
       user_id: userId,
       data: {
@@ -218,24 +223,7 @@ export async function confirm(
   });
 }
 
-/** 活动结束 30 天后，没人认领的行删掉 */
+/** 这里仅释放短时核验锁。名单和答卷必须等匿名汇总完成后由清理接口同步处理。 */
 export async function sweep(runtime: RosterRuntime) {
-  const { db, events, clock } = runtime;
-
-  await discardExpiredChecks(db);
-  const ids = await db.select({ eventId: rosters.eventId }).from(rosters);
-  for (const { eventId } of ids) {
-    const { event } = await events.brief({ event_id: eventId });
-    const ended = event?.ends_at ? Date.parse(event.ends_at) : null;
-    if (ended === null || clock().getTime() - ended < 30 * 24 * 3600 * 1000) continue;
-    await db.delete(studentApplications).where(eq(studentApplications.eventId, eventId));
-    await db
-      .delete(entries)
-      .where(
-        and(
-          eq(entries.eventId, eventId),
-          or(ne(entries.status, "claimed"), isNull(entries.claimedBy)),
-        ),
-      );
-  }
+  await discardExpiredChecks(runtime.db);
 }
