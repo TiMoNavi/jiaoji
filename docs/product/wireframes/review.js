@@ -19,15 +19,16 @@
     const items = decisions.map(([subject,answer,target],index) =>
       `<li><b>${index+1} ${subject}</b><p>${answer}</p><a href="${target}">看相关操作 ↗</a></li>`).join("");
     return `<section class="survey">
-      <div class="meta">停点 1 · 已通过</div>
+      <div class="meta">停点 1 已通过 · 2026-12-27 按停点 2 批复更新主页</div>
       <h1 tabindex="-1">从海报开始，看五个阶段怎么变</h1>
       <p>这里用虚构人物演示活动流程。主线是建议，可以跳过，发布画像后才能打开推荐。</p>
       ${app.directHubs()}
       <div class="stack review-steps">
-        <a class="box" href="#H/6/stage/team"><strong>01 试试黑客松组队</strong>看主线、两个大入口、八个小入口、通知和环节。点阶段名切到开发、路演、回顾，再切其他活动。</a>
+        <a class="box" href="#H/6/stage/team"><strong>01 试试黑客松组队</strong>看主线、两个大入口、通知和环节。只显示主办方开了的功能，未到时间的标出开放时间。切换活动对照一下。</a>
         <a class="box" href="#manual/owner"><strong>02 直接看现有个人说明书</strong>对照林禾的完整主页、访客页、长图与精简版。点栏目能跳转，长图能保存。</a>
         <a class="box" href="#H/6/discover"><strong>03 带着推荐入口做画像</strong>交资料、聊两轮、选照片、本人确认发布。回到原入口后，点卡片或头像看完整说明书。</a>
         <a class="box" href="#pairs"><strong>04 查看二十对样例</strong>分清双向互补、单向帮助、共同兴趣和不应推荐的人。</a>
+        <a class="box" href="#P/2/stage/icebreak"><strong>05 试试休闲局破冰</strong>两个人轮流答一道题，看看追问，或者换一题。签到在小步骤和入口里，签到前后都能玩。</a>
       </div>
       <h2>公开范围</h2>
       <p>本人决定是否向访客开放主页。访客和导出长图只显示允许公开的内容，联系方式单独设置。<a href="#manual/closed">查看未公开时的提示 ↗</a></p>
