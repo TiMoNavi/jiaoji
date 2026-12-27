@@ -13,26 +13,30 @@ export async function eraseAccountNeeds(
 ) {
   await lockOwner(tx, userId);
   const { deleting } = await identity.isDeleting({ user_id: userId });
-  if (deleting) await tx.delete(needs).where(eq(needs.userId, userId));
+  if (deleting === true) await clearOwnerNeeds(tx, userId);
 }
 
-async function anonymize(db: Db, eventId: string) {
-  return db.transaction(async (tx) => {
-    // 只按本事务实际移除的记录累计，多实例同时清理也不会重计。
-    const rows = await tx
-      .delete(needs)
-      .where(eq(needs.eventId, eventId))
-      .returning({ id: needs.id });
-    if (rows.length)
-      await tx
-        .insert(needTotals)
-        .values({ eventId, total: rows.length })
-        .onConflictDoUpdate({
-          target: needTotals.eventId,
-          set: { total: sql`${needTotals.total}+${rows.length}` },
-        });
-    return rows.length;
-  });
+export async function clearOwnerNeeds(tx: Pick<Db, "delete">, userId: string) {
+  await tx.delete(needs).where(eq(needs.userId, userId));
+}
+
+export async function removeEventNeeds(tx: Pick<Db, "delete">, eventId: string) {
+  await tx.delete(needs).where(eq(needs.eventId, eventId));
+  await tx.delete(needTotals).where(eq(needTotals.eventId, eventId));
+}
+
+export async function anonymizeNeeds(tx: Pick<Db, "delete" | "insert">, eventId: string) {
+  // 只按本事务实际移除的记录累计，多实例同时清理也不会重计。
+  const rows = await tx.delete(needs).where(eq(needs.eventId, eventId)).returning({ id: needs.id });
+  if (rows.length)
+    await tx
+      .insert(needTotals)
+      .values({ eventId, total: rows.length })
+      .onConflictDoUpdate({
+        target: needTotals.eventId,
+        set: { total: sql`${needTotals.total}+${rows.length}` },
+      });
+  return rows.length;
 }
 
 export async function purgeExpiredNeeds(
@@ -52,7 +56,7 @@ export async function purgeExpiredNeeds(
           batch.includes(gate.id) &&
           +clock() >= eventEnd(gate) + retentionPeriod
         )
-          removed += await anonymize(db, gate.id);
+          removed += await db.transaction((tx) => anonymizeNeeds(tx, gate.id));
       }
     }
     return removed;
@@ -70,9 +74,8 @@ export function createNeedsEraser(db: Db, sources: NeedSources, redis: Redis) {
       "event.deleted": async ({ payload }, tx) => {
         const id = payload.event_id;
         const { events } = await sources.events.gates({ event_ids: [id] });
-        if (events.some((event) => event.id === id)) return;
-        await tx.delete(needs).where(eq(needs.eventId, id));
-        await tx.delete(needTotals).where(eq(needTotals.eventId, id));
+        if (events.length !== 0) return;
+        await removeEventNeeds(tx, id);
       },
     },
   });
