@@ -14,6 +14,7 @@ import { z } from "zod";
 import { Uuid } from "../common";
 import { EventTemplateId } from "../phase-guide";
 import { FactRole } from "../fact";
+import { MatchPersonCard } from "../match-card";
 import { ProfileData } from "../profile-data";
 import { defineTool } from "./define";
 
@@ -75,6 +76,8 @@ export type PersonFact = z.infer<typeof PersonFact>;
 export const PersonDetail = z
   .object({
     brief: PersonBrief,
+    /** 同场读者看到的卡片，包含此刻仍允许本场成员查看的需要。 */
+    card: MatchPersonCard.optional(),
     /** 发布的画像页面，供详情抽屉与介绍请求复用。 */
     page: ProfileData.optional(),
     facts: z.array(PersonFact).max(60),
@@ -149,7 +152,7 @@ export type ShortlistView = z.infer<typeof ShortlistView>;
 
 // 仅界面可以读取发布页，模型工具结果的契约也排除它。
 const AgentBrief = PersonBrief.omit({ page: true });
-const AgentDetail = PersonDetail.omit({ page: true }).extend({ brief: AgentBrief });
+const AgentDetail = PersonDetail.omit({ page: true, card: true }).extend({ brief: AgentBrief });
 
 export const MatchFindArgs = z.object({
   /** 用户此刻想找什么样的人，用用户自己的话；联系方式会被服务端遮蔽 */
