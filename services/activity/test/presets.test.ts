@@ -45,7 +45,17 @@ beforeAll(async () => {
       gates: async () => ({ events: [] }),
     },
   );
-  api = createActivityApi(db, signups, service.report);
+  api = createActivityApi(
+    db,
+    signups,
+    service.report,
+    { gates: async () => ({ events: [] }) },
+    {
+      publishedUserIds: async () => {
+        throw Error("创建模板不应读取画像");
+      },
+    },
+  );
 }, 60000);
 afterAll(async () => memory?.pg.close());
 

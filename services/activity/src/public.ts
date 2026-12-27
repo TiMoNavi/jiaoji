@@ -1,5 +1,8 @@
 /** activity 对其他服务开放的接口和清理动作。其他服务不直接查它的表。 */
 import { canOpenNotification } from "./notification-availability";
+import { createActivityCards } from "./cards";
+import type { Publications } from "./cards/snapshot";
+import { createAttendance } from "./attendance";
 import type { ActivityEvents } from "./service/types";
 import type { Db } from "@jiaoji/db";
 import type { ACTIVITY_INTERNAL, InternalApi } from "@jiaoji/schema";
@@ -16,13 +19,17 @@ export function createActivityApi(
   db: Db,
   signups: ActivitySignups,
   report: (userId: string, eventId: string) => ReturnType<ActivityReport>,
-  events?: ActivityEvents,
+  events: ActivityEvents,
+  profiles: Publications,
+  clock?: () => Date,
 ): InternalApi<typeof ACTIVITY_INTERNAL> {
   const reader = createActivityReader(db, signups);
   return {
     notificationTarget: async (input) => ({
       available: await canOpenNotification(db, signups, events, input),
     }),
+    ...createActivityCards(db, signups, events, profiles, clock),
+    ...createAttendance(db, signups, events),
     ...createActivityPresets(db, signups),
     copyConfiguration: (input) => copyConfiguration(db, signups, input),
     report: ({ event_id, user_id }) => report(user_id, event_id),
