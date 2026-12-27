@@ -9,7 +9,11 @@ import { goLogin, landingFor, useSession } from "../../lib/session";
 import { workspaceEvent, type AssistantSelection } from "./workspace-event";
 import { api } from "@jiaoji/api-client";
 import { useNavigation } from "./shell-nav";
+import { LogoutNotice } from "./logout-notice";
 import type { EventSummary } from "@jiaoji/schema";
+
+export { LogoutNotice };
+
 /**
  * 导航只有一个侧栏（手机上是抽屉），不做顶部栏和底部栏，结构跟 AI 工具一致，从上到下：
  * - “画像”和“找人”各是一块（两件事，不并在一起）；
@@ -220,6 +224,7 @@ export function Shell(props: Props) {
   });
   return (
     <div className="tp-app">
+      <LogoutNotice />
       <Suspense fallback={null}>
         <PathWatcher onPath={setPath} />
       </Suspense>

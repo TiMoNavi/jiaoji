@@ -1,26 +1,28 @@
 "use client";
 
-import { api, loginUrl } from "@jiaoji/api-client";
+import { loginUrl } from "@jiaoji/api-client";
+import { useLogout } from "@jiaoji/web-kit/lib/session";
+import { LogoutNotice } from "@jiaoji/web-kit/components/flow/shell";
 
 export function Header() {
-  async function logout() {
-    await api("/auth/logout", "POST").catch(() => null);
-    window.location.assign("/events");
-  }
+  const { pending, leave } = useLogout("/events");
   return (
-    <header className="ap-header">
-      <a href="/events" className="ap-brand">
-        <i aria-hidden="true" />
-        交集
-      </a>
-      <nav>
-        <a href="/events">我的活动</a>
-        <a href="/organizer/new">创建活动</a>
-        <button type="button" onClick={logout}>
-          退出
-        </button>
-      </nav>
-    </header>
+    <>
+      <LogoutNotice />
+      <header className="ap-header">
+        <a href="/events" className="ap-brand">
+          <i aria-hidden="true" />
+          交集
+        </a>
+        <nav>
+          <a href="/events">我的活动</a>
+          <a href="/organizer/new">创建活动</a>
+          <button type="button" disabled={pending} onClick={leave}>
+            {pending ? "正在退出…" : "退出"}
+          </button>
+        </nav>
+      </header>
+    </>
   );
 }
 
