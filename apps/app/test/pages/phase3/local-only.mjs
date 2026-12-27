@@ -43,16 +43,29 @@ async function localRequest(route, url) {
   const example = fixtureCookie.name + "=" + fixtureCookie.value;
   const sent = await route.request().headerValue("cookie");
   const cookie = sent?.split(/;\s*/).includes(example) ? example : "";
-  const response = await route.fetch({
+  return route.fetch({
     url: localOrigin + url.pathname + url.search,
     headers: { cookie },
     maxRedirects: 0,
     timeout: 60000,
   });
+}
+
+async function relay(page, route, url, errors) {
+  let response;
   try {
+    response = await localRequest(route, url);
     await route.fulfill({ response });
+  } catch (failure) {
+    if (!page.isClosed()) errors.push("本机服务未响应 " + url.pathname + " " + failure.name);
+    // 调用 fulfill 后拦截已结束，页面关闭时再 abort 会掩盖原来的错误。
+    if (!response && !page.isClosed()) await route.abort();
   } finally {
-    await response.dispose();
+    try {
+      await response?.dispose();
+    } catch (failure) {
+      if (!page.isClosed()) errors.push("本机响应释放失败 " + failure.name);
+    }
   }
 }
 
@@ -65,11 +78,6 @@ export async function localOnly(page, errors) {
       return route.abort();
     }
     if (origin === localOrigin) return route.continue();
-    try {
-      await localRequest(route, url);
-    } catch {
-      if (!page.isClosed()) errors.push("本机服务未响应 " + url.pathname);
-      await route.abort();
-    }
+    return relay(page, route, url, errors);
   });
 }
