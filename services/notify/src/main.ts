@@ -33,6 +33,7 @@ export interface NotifyServiceOptions {
   token: string;
   callers?: CallerHashes;
   clock?: () => Date;
+  introductionWindowMs?: number;
   fetch?: typeof fetch;
 }
 
@@ -46,6 +47,8 @@ function clients(options: NotifyServiceOptions) {
     events,
     signups: internalClient("signup", SIGNUP_INTERNAL, at(options.signupUrl)),
     clock: options.clock,
+    introductionWindowMs: options.introductionWindowMs,
+    availableIntroductions: contacts.availableIntroductions,
     notificationTarget: targetResolver({
       event: events.notificationTarget,
       activity: activities.notificationTarget,
@@ -82,6 +85,9 @@ async function main(env = process.env) {
     signupUrl: required("SIGNUP_SERVICE_URL"),
     activityUrl: required("ACTIVITY_SERVICE_URL"),
     contactUrl: required("CONTACT_SERVICE_URL"),
+    introductionWindowMs: env.NOTIFY_INTRODUCTION_WINDOW_MS
+      ? Number(env.NOTIFY_INTRODUCTION_WINDOW_MS)
+      : undefined,
     ...serviceAuth(env, "notify"),
   };
   const { app, service, sources } = assemble(options);

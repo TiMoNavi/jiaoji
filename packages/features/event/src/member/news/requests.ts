@@ -81,6 +81,9 @@ async function resolve(
     (eventOnly && target.target_id !== eventId)
   )
     throw new ApiFailure("gone", "通知内容有变化，请刷新后重试。");
+  // 合并通知指向本场收件箱，不能把场次编号当成某一条介绍的编号。
+  if (target.kind === "introduction" && target.target_id === eventId)
+    return { destination: "inbox" };
   if (target.kind === "introduction" || target.kind === "introduction_result")
     return { destination: "inbox", grantId: target.target_id };
   if (target.kind === "schedule" || target.kind === "team_request" || target.kind === "team_result")

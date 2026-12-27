@@ -133,6 +133,18 @@ it.each([
   ]);
 });
 
+it("多人想认识时只打开本场收件箱，不附带单人的介绍编号", async () => {
+  const opened = available("introduction", eventId);
+  const call = responses(Response.json(opened), saved());
+  const request = { ...item, kind: "introduction" as const, title: "有 3 人想认识你" };
+  const result = await actOnNotification(eventId, { item: request, mode: "open" }, signal);
+  expect(result).toStrictEqual({ destination: "inbox", mark: true });
+  expect(call.mock.calls.map(([url]) => url)).toEqual([
+    root + "/" + item.id + "/open",
+    root + "/" + item.id + "/read",
+  ]);
+});
+
 it("广场公告走广场，重复打开已读通知仍核对权限，不重复写入", async () => {
   const call = responses(Response.json(available("announcement")));
   const read = { ...item, kind: "announcement", read_at: now } as const;
