@@ -16,12 +16,12 @@ function EditorHeader({ editor }: EditorPanel) {
   const { requestClose, editing, kind, canSend, busy } = editor;
   return (
     <header>
-      <button type="button" className="pz-link" onClick={requestClose}>
+      <button type="button" className="pz-link" onClick={requestClose} disabled={busy}>
         取消
       </button>
       <h2>{editing ? "编辑帖子" : kind === "announcement" ? "发公告" : "发帖"}</h2>
-      <button type="submit" className="ev-primary" disabled={!canSend}>
-        {busy ? "正在发…" : editing ? "保存" : "发布"}
+      <button type="submit" className="ev-primary" disabled={!canSend || editor.loading}>
+        {busy ? "请稍候…" : editor.pending ? "核对结果" : editing ? "保存" : "发布"}
       </button>
     </header>
   );
@@ -31,11 +31,17 @@ function PostType({ editor }: EditorPanel) {
   const { kind, setKind } = editor;
   return (
     <div className="ev-seg" role="group" aria-label="类型">
-      <button type="button" aria-pressed={kind === "post"} onClick={() => setKind("post")}>
+      <button
+        type="button"
+        disabled={editor.locked}
+        aria-pressed={kind === "post"}
+        onClick={() => setKind("post")}
+      >
         普通帖子
       </button>
       <button
         type="button"
+        disabled={editor.locked}
         aria-pressed={kind === "announcement"}
         onClick={() => setKind("announcement")}
       >
@@ -56,12 +62,13 @@ function PostBody({ editor }: EditorPanel) {
         id="pz-editor-text"
         ref={area}
         value={body}
+        disabled={editor.locked}
         maxLength={POST_BODY_MAX}
         rows={4}
         placeholder={
           kind === "announcement"
-            ? "写给所有人的通知：集合时间、地点变化、注意事项…"
-            : "说点什么：打个招呼、问个问题、约个饭，或者晒一张照片"
+            ? "告诉大家集合时间、地点变化或注意事项…"
+            : "打个招呼、问个问题，或者晒一张照片"
         }
         onChange={(event) => setBody(event.target.value)}
         onPaste={(event) => {
@@ -79,7 +86,7 @@ function PostBody({ editor }: EditorPanel) {
 }
 
 function Attachments({ editor }: EditorPanel) {
-  const { files, setFiles, input } = editor;
+  const { files, remove, retry, locked, input } = editor;
   if (!files.length) return null;
   return (
     <ul className="pz-attach" aria-label="图片">
@@ -88,14 +95,15 @@ function Attachments({ editor }: EditorPanel) {
           <img src={item.preview} alt="" />
           {item.status === "uploading" && <span className="pz-attach-state">上传中…</span>}
           {item.status === "error" && (
-            <span className="pz-attach-state" title={item.message}>
-              失败
-            </span>
+            <button type="button" className="pz-upload-retry" onClick={() => void retry(item.key)}>
+              重试上传
+            </button>
           )}
           <button
             type="button"
             aria-label="去掉这张图"
-            onClick={() => setFiles((current) => current.filter((file) => file.key !== item.key))}
+            disabled={locked}
+            onClick={() => remove(item.key)}
           >
             ×
           </button>
@@ -103,7 +111,12 @@ function Attachments({ editor }: EditorPanel) {
       ))}
       {files.length < POST_IMAGES_MAX && (
         <li className="pz-attach-add">
-          <button type="button" aria-label="再加一张图" onClick={() => input.current?.click()}>
+          <button
+            type="button"
+            disabled={locked}
+            aria-label="再加一张图"
+            onClick={() => input.current?.click()}
+          >
             +
           </button>
         </li>
@@ -117,6 +130,20 @@ function EditorBody({ editor, organizer }: EditorPanel & { organizer: boolean })
   return (
     <div className="pz-editor-body" data-dragging={dragging || undefined}>
       {!editing && organizer && <PostType editor={editor} />}
+      <p className="pz-guidance">
+        图文仅本场可见，请勿放入联系方式。
+        {!editing && !editor.loading && !editor.draftUnavailable && "文字草稿保存在这台设备上。"}
+      </p>
+      {editor.loading && (
+        <p className="pz-note" role="status">
+          正在检查草稿…
+        </p>
+      )}
+      {editor.draftUnavailable && (
+        <p className="pz-note" role="status">
+          暂时无法保存草稿，关闭前请复制文字。
+        </p>
+      )}
       {restored && <p className="pz-note">已恢复你上次没发出去的草稿。</p>}
       <PostBody editor={editor} />
       <Attachments editor={editor} />
@@ -150,7 +177,7 @@ function UploadControls({ editor }: EditorPanel) {
       <button
         type="button"
         className="ev-ghost"
-        disabled={files.length >= POST_IMAGES_MAX}
+        disabled={editor.locked || files.length >= POST_IMAGES_MAX}
         onClick={() => input.current?.click()}
       >
         加图片 {files.length > 0 && `${files.length}/${POST_IMAGES_MAX}`}
@@ -186,7 +213,7 @@ export function PostEditor(props: EditorProps) {
     <dialog
       ref={dialog}
       className="pz-editor"
-      aria-label={editing ? "编辑帖子" : "发帖"}
+      aria-label={editing ? "编辑帖子" : editor.kind === "announcement" ? "发公告" : "发帖"}
       onClose={onClose}
       onCancel={(event) => {
         event.preventDefault();

@@ -1,58 +1,75 @@
 import type { EventPost, PostComment, PostComments } from "@jiaoji/schema";
-import { useEffect, useState } from "react";
-import { api, errorText } from "@jiaoji/api-client";
-import { avatarStyle, avatarText } from "@jiaoji/web-kit/event/avatar";
-import { COMMENT_BODY_MAX, timeAgo } from "./plaza-api";
+import { useEffect, useEffectEvent, useState } from "react";
+import { errorText } from "@jiaoji/api-client";
+import { COMMENT_BODY_MAX, plazaRequest, removed, timeAgo, uncertain } from "./plaza-api";
 
 type CommentProps = {
   eventId: string;
   post: EventPost;
   onCount: (count: number) => void;
+  onRemove: () => void;
 };
 
-function useComments({ eventId, post, onCount }: CommentProps) {
+function useComments({ eventId, post, onRemove, onCount }: CommentProps) {
   const [items, setItems] = useState<PostComment[] | null>(null);
   const [text, setText] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [refresh, setRefresh] = useState(0);
   const base = `/events/${eventId}/posts/${post.id}/comments`;
+  const loaded = useEffectEvent((comments: PostComment[]) => {
+    setItems(comments);
+    if (post.comment_count !== comments.length) onCount(comments.length);
+  });
 
   useEffect(() => {
-    api<PostComments>(base).then(
-      (result) => setItems(result.items),
-      (failure) => setError(errorText(failure)),
-    );
-  }, [base]);
-
-  async function send() {
-    if (!text.trim() || busy) return;
-    setBusy(true);
+    const controller = new AbortController();
     setError("");
-    try {
-      const comment = await api<PostComment>(base, "POST", { body: text.trim() });
-      setItems((current) => [...(current ?? []), comment]);
-      onCount(post.comment_count + 1);
-      setText("");
-    } catch (failure) {
-      setError(errorText(failure));
-    } finally {
-      setBusy(false);
-    }
-  }
-  return { items, setItems, text, setText, error, setError, busy, base, send };
+    setItems(null);
+    plazaRequest<PostComments>(base, "GET", undefined, controller.signal).then(
+      (result) => {
+        if (!controller.signal.aborted) loaded(result.items);
+      },
+      (failure) => {
+        if (controller.signal.aborted) return;
+        if (removed(failure)) onRemove();
+        else setError(errorText(failure));
+      },
+    );
+    return () => controller.abort();
+  }, [base, refresh]);
+  const reload = () => setRefresh((previous) => previous + 1);
+  return { items, setItems, text, setText, error, setError, busy, setBusy, base, reload };
 }
 
 type CommentState = ReturnType<typeof useComments>;
 type ThreadProps = { thread: CommentState; props: CommentProps };
-async function deleteComment(comment: PostComment, { thread, props }: ThreadProps) {
-  const { base, setItems, setError } = thread;
-  const { onCount, post } = props;
+async function changeComment({ thread, props }: ThreadProps, remove?: PostComment) {
+  const { base, items, busy, setItems, setError, text, setText, setBusy } = thread;
+  if (busy || !items || (!remove && !text.trim())) return;
+  setBusy(true);
+  setError("");
   try {
-    await api<void>(`${base}/${comment.id}`, "DELETE");
-    setItems((current) => current?.filter((item) => item.id !== comment.id) ?? null);
-    onCount(Math.max(0, post.comment_count - 1));
+    if (remove) {
+      await plazaRequest<void>(`${base}/${remove.id}`, "DELETE");
+      setItems(items.filter((item) => item.id !== remove.id));
+      props.onCount(items.length - 1);
+      return;
+    }
+    const comment = await plazaRequest<PostComment>(base, "POST", { body: text.trim() });
+    setItems([...items, comment]);
+    props.onCount(items.length + 1);
+    setText("");
   } catch (failure) {
+    // 删评论时的不可见也可能只是另一位管理者先删了这条评论。
+    if (removed(failure)) return remove ? thread.reload() : props.onRemove();
+    if (uncertain(failure)) {
+      setItems(null);
+      return setError("没有收到确认，请先刷新评论，核对后再决定是否重试。");
+    }
     setError(errorText(failure));
+  } finally {
+    setBusy(false);
   }
 }
 
@@ -62,9 +79,13 @@ function CommentList({ thread, props }: ThreadProps) {
     <ul>
       {items?.map((comment) => (
         <li key={comment.id}>
-          <b style={avatarStyle(comment.author.display_name)} aria-hidden="true">
-            {avatarText(comment.author.display_name)}
-          </b>
+          <img
+            className="pz-avatar"
+            src="/avatars/default-circle.png"
+            width={30}
+            height={30}
+            alt=""
+          />
           <div>
             <p>
               <strong>{comment.author.display_name}</strong>
@@ -78,7 +99,8 @@ function CommentList({ thread, props }: ThreadProps) {
               type="button"
               className="pz-link"
               aria-label="删除这条评论"
-              onClick={() => deleteComment(comment, { thread, props })}
+              disabled={thread.busy}
+              onClick={() => void changeComment({ thread, props }, comment)}
             >
               删除
             </button>
@@ -91,12 +113,12 @@ function CommentList({ thread, props }: ThreadProps) {
 
 function Reply({ thread, props }: ThreadProps) {
   const { post } = props;
-  const { text, setText, busy, send } = thread;
+  const { text, setText, busy } = thread;
   return (
     <form
       onSubmit={(event) => {
         event.preventDefault();
-        void send();
+        void changeComment({ thread, props });
       }}
     >
       <label className="pz-sr" htmlFor={`pz-c-${post.id}`}>
@@ -105,6 +127,7 @@ function Reply({ thread, props }: ThreadProps) {
       <input
         id={`pz-c-${post.id}`}
         value={text}
+        disabled={busy}
         maxLength={COMMENT_BODY_MAX}
         placeholder="写评论…"
         onChange={(event) => setText(event.target.value)}
@@ -124,10 +147,13 @@ export function Comments(props: CommentProps) {
       {items === null && !error && <p className="pz-note">正在打开评论…</p>}
       {items?.length === 0 && <p className="pz-note">还没有评论，来说第一句。</p>}
       <CommentList thread={thread} props={props} />
-      <Reply thread={thread} props={props} />
+      {items && <Reply thread={thread} props={props} />}
       {error && (
         <p className="pz-error" role="alert">
           {error}
+          <button type="button" className="pz-link" onClick={thread.reload}>
+            刷新评论
+          </button>
         </p>
       )}
     </div>

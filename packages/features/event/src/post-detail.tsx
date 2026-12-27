@@ -2,7 +2,9 @@
 
 /** 帖子详情：把一条帖子完整地打开（正文不收起、评论展开）。手机上整屏，电脑上居中的卡片。 */
 import type { EventPost } from "@jiaoji/schema";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
+import { errorText } from "@jiaoji/api-client";
+import { plazaRequest, removed } from "./plaza-api";
 import { PostCard } from "./post-card";
 
 type PostDetailProps = {
@@ -15,8 +17,47 @@ type PostDetailProps = {
   onClose: () => void;
 };
 
+function useCurrentPost({ eventId, post, onChange, onRemove }: PostDetailProps) {
+  const [ready, setReady] = useState(false);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    const controller = new AbortController();
+    const path = "/events/" + eventId + "/posts/" + post.id;
+    plazaRequest<EventPost>(path, "GET", undefined, controller.signal).then(
+      (current) => {
+        if (controller.signal.aborted) return;
+        if (current?.id !== post.id) return onRemove();
+        onChange(current);
+        setReady(true);
+      },
+      (failure) => {
+        if (controller.signal.aborted) return;
+        if (removed(failure)) return onRemove();
+        setError(errorText(failure));
+      },
+    );
+    return () => controller.abort();
+  }, [eventId, post.id]);
+  return { ready, error };
+}
+
+function DetailStatus({ error }: { error: string }) {
+  if (error)
+    return (
+      <p className="pz-error" role="alert">
+        {error} 请返回广场重新打开。
+      </p>
+    );
+  return (
+    <p className="pz-note" role="status">
+      正在打开帖子…
+    </p>
+  );
+}
+
 export function PostDetail(props: PostDetailProps) {
-  const { eventId, post, onClose, onRemove, onEdit, onChange, onView } = props;
+  const { onClose, onRemove, onEdit } = props;
+  const { ready, error } = useCurrentPost(props);
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     dialog.current?.showModal();
@@ -35,21 +76,21 @@ export function PostDetail(props: PostDetailProps) {
           ‹ 返回广场
         </button>
       </div>
-      <PostCard
-        eventId={eventId}
-        post={post}
-        onChange={onChange}
-        onView={onView}
-        detail
-        onRemove={() => {
-          onRemove();
-          dialog.current?.close();
-        }}
-        onEdit={() => {
-          dialog.current?.close();
-          onEdit();
-        }}
-      />
+      {!ready && <DetailStatus error={error} />}
+      {ready && (
+        <PostCard
+          {...props}
+          detail
+          onRemove={() => {
+            onRemove();
+            dialog.current?.close();
+          }}
+          onEdit={() => {
+            dialog.current?.close();
+            onEdit();
+          }}
+        />
+      )}
     </dialog>
   );
 }
