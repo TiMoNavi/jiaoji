@@ -1,0 +1,323 @@
+// node --import tsx apps/app/test/pages/phase3/visibility.mjs <仓库外目录> [390|1440|both]
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { chromium } from "playwright";
+import { fixtureFor, openFixtures, origin } from "./backend.mjs";
+import { outputFolder, reviewPage, shot, viewports } from "./capture.mjs";
+import { eventFor } from "./events.mjs";
+
+const button = (within, name) => within.getByRole("button", { name, exact: true });
+const management = (page) => page.getByRole("dialog", { name: "公开与分享" });
+const contact = "demo@example.invalid";
+const contactId = "ec379904-b010-4944-9a5a-c97c403304a1";
+const alternate = "c1c2841a-d57b-4163-96ca-64eb86d4087b";
+
+function updateFeedback(route, state, pathname) {
+  const request = route.request();
+  const method = request.method();
+  const body = method === "GET" ? {} : request.postDataJSON();
+  state.calls.push({ method, pathname, body });
+  if (method === "POST") state.answer[body.action] = true;
+  if (method === "PUT") state.answer.willingness = body.willingness;
+  return route.fulfill({ json: state.answer });
+}
+
+function updateContact(route, test, state) {
+  const method = route.request().method();
+  const directory = test.member["/api/me/contacts"];
+  if (method === "GET") return route.fallback();
+  if (method === "DELETE") {
+    directory.items = [];
+    return route.fulfill({ status: 204 });
+  }
+  const item = { id: contactId, ...route.request().postDataJSON() };
+  directory.items = [item];
+  state.audiences.push(item.audience);
+  return route.fulfill({ json: item });
+}
+
+function withdraw(route, test) {
+  const home = test.member["/api/me"];
+  Object.assign(home, { profile_published_at: null, public_page: false, share_path: null });
+  test.member["/api/me/profile/draft"].published_no = null;
+  delete test.member[test.pagePath];
+  delete test.guest[test.pagePath];
+  return route.fulfill({ json: home });
+}
+
+async function interactiveFixture(page, test) {
+  const state = {
+    calls: [],
+    audiences: [],
+    answer: { willingness: "unknown", saved: false, copied: false, shared: false },
+  };
+  const { joined } = test.member["/api/events"];
+  joined.unshift({ ...joined[0], id: alternate, title: "另一场手作活动" });
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "clipboard", {
+      value: {
+        writeText: async (value) => {
+          if (window.rejectCopy) throw new Error("未允许复制");
+          window.copied = value;
+        },
+      },
+    });
+    Object.defineProperty(navigator, "share", {
+      value: async () => {
+        window.opened = true;
+      },
+    });
+  });
+  await page.route("**/api/**", (route) => {
+    const request = route.request();
+    const { pathname } = new URL(request.url());
+    if (pathname.includes("/sharing")) return updateFeedback(route, state, pathname);
+    if (pathname.startsWith("/api/me/contacts")) return updateContact(route, test, state);
+    if (pathname === "/api/me/contact-qrs")
+      return route.fulfill({ json: { wechat: true, social: false } });
+    if (pathname === "/api/me/profile" && request.method() === "DELETE")
+      return withdraw(route, test);
+    return route.fallback();
+  });
+  return state;
+}
+
+async function contactOptions(page, test, state, folder) {
+  const event = test.event.home.event_id;
+  const contacts = page.locator(".mp-contacts");
+  await page.goto(origin + "/me?event=" + event + "#contacts");
+  await button(page, "添加联系方式").click();
+  await page.locator(".mp-add").getByRole("combobox", { name: "类型" }).click();
+  await page.getByRole("option", { name: "邮箱" }).click();
+  await page.locator(".mp-add").getByLabel("联系方式", { exact: true }).fill(contact);
+  await button(page.locator(".mp-add"), "添加").click();
+  await contacts.getByText(contact).waitFor();
+  await contacts.getByRole("combobox").click();
+  await page.getByRole("option", { name: "所有人可见" }).click();
+  await button(page, "保存修改").click();
+  assert.deepEqual(state.audiences, ["connected"]);
+  await page.getByRole("checkbox", { name: /我同意所有/ }).check();
+  await button(page, "保存修改").click();
+  await contacts.getByText("所有人可见").waitFor();
+  await contacts.getByRole("combobox").click();
+  await page.getByRole("option", { name: "只有我可见" }).click();
+  await contacts.getByText("只有我可见").waitFor();
+  await page.getByText("管理联系二维码").click();
+  await page.locator(".mp-codes").getByText("已保存").waitFor();
+  await shot(page, folder, "profile-contacts");
+  page.once("dialog", (dialog) => dialog.accept());
+  await button(contacts, "删除").click();
+  await button(page, "添加联系方式").waitFor();
+  assert.deepEqual(state.audiences, ["connected", "public", "owner"]);
+  await page.locator(".mp-tabs").getByText("我的画像").click();
+  await button(page, "查看草稿").waitFor();
+  assert.equal(new URL(page.url()).searchParams.get("event"), event);
+}
+
+async function feedback(page, test, state, folder) {
+  const panel = management(page);
+  await button(page, "管理公开与分享").click();
+  await button(panel, "暂不回答").waitFor();
+  assert.equal(await button(panel, "暂不回答").getAttribute("aria-pressed"), "true");
+  const href = await panel.getByRole("link", { name: "核对草稿与公开设置" }).getAttribute("href");
+  assert.equal(href, "/chat?event=" + test.event.home.event_id + "&step=review");
+  for (const answer of ["不愿意", "暂不回答", "愿意"]) {
+    await button(panel, answer).click();
+    await panel.locator('button[aria-pressed="true"]').filter({ hasText: answer }).waitFor();
+  }
+  assert.deepEqual(
+    state.calls.filter((row) => row.method === "PUT").map((row) => row.body),
+    [{ willingness: "no" }, { willingness: "unknown" }, { willingness: "yes" }],
+  );
+  await shot(page, folder, "profile-public-choice");
+  await button(panel, "关闭").click();
+}
+
+const actions = (state) =>
+  state.calls.filter((row) => row.method === "POST").map((row) => row.body);
+
+async function copyAndShare(page, test, state) {
+  await page.evaluate(() => {
+    window.rejectCopy = true;
+  });
+  await button(page, "复制主页链接").click();
+  await page.getByText(/浏览器不允许分享/).waitFor();
+  assert.deepEqual(actions(state), []);
+  await page.evaluate(() => {
+    window.rejectCopy = false;
+  });
+  await button(page, "分享").click();
+  await page.getByText(/已打开系统分享/).waitFor();
+  assert(await page.evaluate(() => window.opened));
+  assert.deepEqual(actions(state), []);
+  await button(page, "复制主页链接").click();
+  await button(page, "已复制").waitFor();
+  await button(page, "管理公开与分享").click();
+  await management(page)
+    .getByText(/已复制链接/)
+    .waitFor();
+  assert.equal(
+    await page.evaluate(() => window.copied),
+    origin + "/p/" + test.profile.owner.handle,
+  );
+  assert.deepEqual(actions(state), [
+    { action: "copied", published_at: test.profile.meta.updatedAt },
+  ]);
+  await button(management(page), "关闭").click();
+}
+
+async function save(page, test, state, folder) {
+  const download = page.waitForEvent("download", { timeout: 45000 });
+  await button(page, "保存长图").click();
+  const bytes = await readFile(await (await download).path());
+  assert.equal(bytes.readUInt32BE(16), 1080);
+  assert(bytes.readUInt32BE(20) > 1080);
+  await button(page, "核对保存和分享").click();
+  const panel = management(page);
+  assert.equal(actions(state).length, 1, "下载触发不等于本人确认保存");
+  await button(panel, "我已保存长图").click();
+  await panel.getByText(/已保存长图 · 未确认分享/).waitFor();
+  await button(panel, "我确认已分享").click();
+  await panel.getByText(/已保存长图 · 已分享/).waitFor();
+  assert.deepEqual(
+    actions(state),
+    ["copied", "saved", "shared"].map((action) => ({
+      action,
+      published_at: test.profile.meta.updatedAt,
+    })),
+  );
+  const path = "/api/match/events/" + test.event.home.event_id + "/sharing";
+  assert(
+    state.calls.every((row) => row.pathname === path + (row.method === "POST" ? "/actions" : "")),
+  );
+  await shot(page, folder, "profile-share-confirmed");
+  await button(panel, "关闭").click();
+}
+
+async function revoke(page, folder) {
+  await button(page, "取消发布").click();
+  await button(page, "继续保留").click();
+  await button(page, "保存长图").waitFor();
+  await button(page, "取消发布").click();
+  await shot(page, folder, "profile-withdrawal");
+  await button(page, "确认取消发布").click();
+  await page.getByText(/已取消发布。公开链接/).waitFor();
+  const body = await page.locator(".mp").innerText();
+  assert.match(body, /草稿 · 仅自己可见/);
+  assert.doesNotMatch(body, /复制主页链接|保存长图|公开主页 ·/);
+}
+
+async function invalidEvent(page, state, test) {
+  await page.goto(origin + "/me?event=" + contactId);
+  await button(page, "管理公开与分享").click();
+  await management(page)
+    .getByText(/未记入其他活动/)
+    .waitFor();
+  assert.equal(await button(management(page), "愿意").count(), 0);
+  await button(management(page), "关闭").click();
+  await button(page, "复制主页链接").click();
+  await button(page, "已复制").waitFor();
+  assert.equal(state.calls.length, 0);
+  await button(page, "管理公开与分享").click();
+  const panel = management(page);
+  await panel.getByRole("combobox", { name: "反馈所属活动" }).click();
+  await page.getByRole("option", { name: test.event.member.info.title }).click();
+  await button(panel, "暂不回答").waitFor();
+  assert.equal(new URL(page.url()).searchParams.get("event"), test.event.home.event_id);
+  assert.deepEqual(actions(state), []);
+  await button(panel, "关闭").click();
+}
+
+async function checkCleared(page, errors) {
+  const stale = await page.evaluate(() => ({
+    copied: !!window.copied,
+    metadata: [
+      ...document.querySelectorAll(
+        'meta[property^="og:"],meta[name^="twitter:"],meta[name="description"]',
+      ),
+    ].map((item) => item.content),
+    text: document.querySelector("main").innerText,
+  }));
+  assert.equal(stale.copied, false);
+  assert.doesNotMatch(JSON.stringify(stale), /知遥|shiori|纸桥|default-circle|复制链接/);
+  assert.deepEqual(
+    errors.filter((line) => !line.includes("404")),
+    [],
+  );
+}
+
+async function revokedVisitor(browser, viewport, test, owner, folder) {
+  const { page, errors } = await reviewPage(browser, viewport);
+  const address = "/p/" + test.profile.owner.handle;
+  try {
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, "clipboard", {
+        value: {
+          writeText: async () => {
+            window.copied = true;
+          },
+        },
+      });
+    });
+    await page.goto(origin + address);
+    await button(page, "复制链接").waitFor();
+    await page.waitForFunction(
+      (name) => document.title.includes(name),
+      test.profile.owner.displayName,
+    );
+    assert.deepEqual(errors, []);
+    await revoke(owner, folder);
+    await button(page, "复制链接").click();
+    await page.getByText("暂时没有可查看的画像").waitFor();
+    await page.waitForFunction(() => document.title === "个人主页 · 交集");
+    await checkCleared(page, errors);
+    await shot(page, folder, "profile-visitor-revoked");
+  } finally {
+    await page.close();
+  }
+}
+
+export async function verifyVisibility(browser, viewport, test, folder) {
+  const options = { when: test.event.home.as_of, signed: true };
+  const { page, errors } = await reviewPage(browser, viewport, options);
+  try {
+    const state = await interactiveFixture(page, test);
+    await invalidEvent(page, state, test);
+    await contactOptions(page, test, state, folder);
+    await feedback(page, test, state, folder);
+    await copyAndShare(page, test, state);
+    await save(page, test, state, folder);
+    await revokedVisitor(browser, viewport, test, page, folder);
+    assert.deepEqual(errors, []);
+    console.info(viewport.width, "本场反馈、联系方式、公开范围、完整长图和撤回通过");
+  } finally {
+    await page.close();
+  }
+}
+
+async function main() {
+  const [directory, width = "both"] = process.argv.slice(2);
+  assert(["390", "1440", "both"].includes(width));
+  const folder = await outputFolder(directory);
+  const browser = await chromium.launch({ channel: process.env.CHROME_CHANNEL || "chrome" });
+  try {
+    const fixtures = await openFixtures(browser);
+    try {
+      const event = await eventFor(2);
+      for (const viewport of viewports) {
+        if (width !== "both" && Number(width) !== viewport.width) continue;
+        const test = fixtureFor(event, "simple");
+        fixtures.use(test);
+        await verifyVisibility(browser, viewport, test, folder);
+      }
+    } finally {
+      fixtures.close();
+    }
+  } finally {
+    await browser.close();
+  }
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) await main();

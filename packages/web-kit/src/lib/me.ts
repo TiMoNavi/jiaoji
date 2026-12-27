@@ -2,7 +2,7 @@
 
 /** 个人主页用到的：账号信息、头像上传、联系方式的名称。接口见 apps/api/src/me。 */
 import type { ContactAudience, ContactChannel, ContactInput, MyHome } from "@jiaoji/schema";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiFailure, uploadPhoto } from "@jiaoji/api-client";
 
 export const CONTACT_KIND_NAME = { wechat_id: "微信号", phone: "手机号", email: "邮箱" } as const;
@@ -18,26 +18,56 @@ export const CONTACT_AUDIENCE_OPTIONS = AUDIENCE_ORDER.map((value) => ({
   label: `${AUDIENCE_NAME[value]}可见`,
 }));
 
-export function useMyHome() {
-  const [home, setHome] = useState<MyHome | null>(null);
-  const [error, setError] = useState<ApiFailure | null>(null);
-  const reload = useCallback(
-    () =>
-      api<MyHome>("/me").then(
-        (value) => {
-          setHome(value);
-          setError(null);
-          // 侧栏认头像版本号换缓存
-          notifyAvatarChanged(value);
-        },
-        (failure) =>
-          setError(failure instanceof ApiFailure ? failure : new ApiFailure("internal", "出错了")),
-      ),
-    [],
-  );
+function usePageRestore(
+  reload: () => Promise<void>,
+  setHome: (home: MyHome | null) => void,
+  active: React.RefObject<AbortController | null>,
+) {
   useEffect(() => {
     void reload();
-  }, [reload]);
+    const hide = (event: PageTransitionEvent) => {
+      if (event.persisted) setHome(null);
+    };
+    const resume = (event: PageTransitionEvent) => {
+      if (event.persisted) void reload();
+    };
+    window.addEventListener("pagehide", hide);
+    window.addEventListener("pageshow", resume);
+    return () => {
+      active.current?.abort();
+      window.removeEventListener("pagehide", hide);
+      window.removeEventListener("pageshow", resume);
+    };
+  }, [reload, setHome, active]);
+}
+export function useMyHome() {
+  const [home, update] = useState<MyHome | null>(null);
+  const [error, setError] = useState<ApiFailure | null>(null);
+  const active = useRef<AbortController | null>(null);
+  const setHome = useCallback((value: MyHome | null) => {
+    active.current?.abort();
+    update(value);
+    setError(null);
+  }, []);
+  const reload = useCallback(async () => {
+    active.current?.abort();
+    const controller = new AbortController();
+    active.current = controller;
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(15_000)]);
+    try {
+      const value = await api<MyHome>("/me", "GET", undefined, signal);
+      if (controller.signal.aborted) return;
+      setHome(value);
+      notifyAvatarChanged(value);
+    } catch (failure) {
+      if (controller.signal.aborted) return;
+      update(null);
+      setError(
+        failure instanceof ApiFailure ? failure : new ApiFailure("internal", "主页加载失败"),
+      );
+    }
+  }, [setHome]);
+  usePageRestore(reload, setHome, active);
   return { home, setHome, error, reload };
 }
 
@@ -46,8 +76,12 @@ export function avatarUrl(handle: string | null, version: number | null) {
 }
 
 export function notifyAvatarChanged(home: Pick<MyHome, "avatar_version">) {
-  if (home.avatar_version) localStorage.setItem("jiaoji-avatar-v", String(home.avatar_version));
-  else localStorage.removeItem("jiaoji-avatar-v");
+  try {
+    if (home.avatar_version) localStorage.setItem("jiaoji-avatar-v", String(home.avatar_version));
+    else localStorage.removeItem("jiaoji-avatar-v");
+  } catch {
+    // 无痕浏览可能禁用本地存储，仍以服务返回的最新主页为准。
+  }
   window.dispatchEvent(new Event("jiaoji-avatar"));
 }
 
@@ -85,11 +119,19 @@ export async function uploadAvatar(blob: Blob): Promise<MyHome> {
 }
 
 export const contactsApi = {
-  list: () => api<{ items: ContactChannel[] }>("/me/contacts").then((r) => r.items),
-  add: (input: ContactInput) => api<ContactChannel>("/me/contacts", "POST", input),
+  list: () =>
+    api<{ items: ContactChannel[] }>(
+      "/me/contacts",
+      "GET",
+      undefined,
+      AbortSignal.timeout(15_000),
+    ).then((r) => r.items),
+  add: (input: ContactInput) =>
+    api<ContactChannel>("/me/contacts", "POST", input, AbortSignal.timeout(15_000)),
   update: (id: string, input: ContactInput) =>
-    api<ContactChannel>(`/me/contacts/${id}`, "PATCH", input),
-  remove: (id: string) => api<void>(`/me/contacts/${id}`, "DELETE"),
+    api<ContactChannel>(`/me/contacts/${id}`, "PATCH", input, AbortSignal.timeout(15_000)),
+  remove: (id: string) =>
+    api<void>(`/me/contacts/${id}`, "DELETE", undefined, AbortSignal.timeout(15_000)),
 };
 
 /** 通知侧栏等地方重新读账号 */

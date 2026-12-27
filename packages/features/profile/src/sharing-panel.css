@@ -1,0 +1,132 @@
+.share-modal {
+  box-sizing: border-box;
+  width: min(440px, calc(100% - 28px));
+  max-height: calc(100dvh - 40px);
+  padding: 22px;
+  margin: auto;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid #fff;
+  border-radius: 24px;
+  background: linear-gradient(140deg, #f5f3ff, #fff 50%);
+  color: #29253f;
+  font-size: 14px;
+  line-height: 1.65;
+  text-align: left;
+  overflow-wrap: anywhere;
+  box-shadow: 0 24px 90px #20194035;
+}
+.share-modal::backdrop {
+  background: #20143e50;
+}
+.share-modal > header,
+.share-modal .share-options {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.share-modal > header {
+  justify-content: space-between;
+}
+.share-modal h2 {
+  font-size: 21px;
+}
+.share-modal h3 {
+  font-size: 16px;
+}
+.share-modal h4,
+.share-modal small {
+  font-size: 13px;
+}
+.share-modal h2,
+.share-modal h3,
+.share-modal h4,
+.share-modal p {
+  margin: 0;
+}
+.share-modal small {
+  display: block;
+  color: #605775;
+}
+.share-modal > section {
+  display: grid;
+  gap: 10px;
+  padding: 14px 0 0;
+}
+.share-modal > section + section,
+.share-modal .share-outcome {
+  padding-top: 15px;
+  border-top: solid 1px #e8e4f3;
+}
+.share-modal > section + section {
+  margin-top: 15px;
+}
+.share-modal .share-options {
+  margin: 8px 0;
+}
+.share-modal .share-scope {
+  color: #5f4ab4;
+}
+.share-modal .share-options button,
+.share-modal > header button {
+  display: inline-grid;
+  place-items: center;
+  border-radius: 22px;
+  background: #f1eeff;
+  min-height: 42px;
+  min-width: 42px;
+  color: #5337bc;
+  font-size: 14px;
+}
+.share-modal .share-options button {
+  padding: 5px 12px;
+}
+.share-modal .share-options button[aria-pressed="true"] {
+  background: #5737d9;
+  color: #fff;
+}
+.share-modal button:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+.share-modal [role="alert"] {
+  color: #932c37;
+}
+.share-modal [role="alert"] button,
+.share-modal a,
+.mp .mp-handle button,
+.pp-share-modal .share-review,
+.mp .share-message .share-review {
+  color: #5231c5;
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.mp .mp-handle button {
+  position: relative;
+  margin-inline-start: 8px;
+  padding-block: 0;
+}
+.mp .mp-handle button::after {
+  content: "";
+  position: absolute;
+  inset: -8px;
+}
+.pp-share-modal .share-review,
+.mp .share-message .share-review {
+  min-height: 38px;
+  padding-inline: 6px;
+  font-size: 14px;
+}
+.mp .mp-handle {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 390px) {
+  .share-modal {
+    padding: 16px;
+  }
+  .share-modal .share-options button {
+    padding: 4px 10px;
+  }
+}

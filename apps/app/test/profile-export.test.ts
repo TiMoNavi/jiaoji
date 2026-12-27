@@ -1,12 +1,47 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { ProfileData, type MyHome } from "@jiaoji/schema";
+import { ProfileData, type MyHome, type EventSummary } from "@jiaoji/schema";
 import {
   confirmPublication,
   homeRelease,
+  isOwnerVersion,
   publicationFor,
+  sharingScope,
 } from "@jiaoji/feature-profile/publication";
 
 const updatedAt = "2031-01-18T02:15:00.000Z";
+const event: EventSummary = {
+  id: "ec379904-b010-4944-9a5a-c97c403304a1",
+  status: "published",
+  state: "active",
+  code: null,
+  title: "纸桥手作",
+  starts_at: updatedAt,
+  ends_at: null,
+  location: "",
+  role: "member",
+  member_count: 2,
+};
+
+it("分享反馈只归本人已入场且指定的活动，未指定且有多场时先选择", () => {
+  const second = { ...event, id: "b88f667e-82f1-47aa-9724-d96536d90fc4" };
+  expect(sharingScope([event], []).event).toBe(event);
+  expect(sharingScope([event, second], []).event).toBeUndefined();
+  expect(sharingScope([event, second], [second.id]).event).toBe(second);
+  for (const ids of [[second.id], [""], [event.id, event.id], [event.id, second.id]]) {
+    expect(sharingScope([event], ids)).toMatchObject({ event: undefined, unavailable: true });
+  }
+  const denied = [
+    ...(["pending", "left", "removed"] as const).map((state) => ({ ...second, state })),
+    { ...second, status: "draft" as const },
+    { ...second, id: "wrong-id" },
+  ];
+  for (const item of denied)
+    expect(sharingScope([item, event], [item.id])).toEqual({
+      options: [event],
+      event: undefined,
+      unavailable: true,
+    });
+});
 const home: MyHome = {
   id: "bfd3c668-59d0-4958-bf7c-84ed15b7c99a",
   handle: "linhe",
@@ -67,6 +102,9 @@ it("本人下载只传递账号和版本，重取的匿名内容不含草稿、�
 
 it("本人关闭公开、旧链接、错账号、草稿或缺本人发布版本时不提供导出入口", () => {
   const owner = fixture("owner");
+  expect(isOwnerVersion({ ...home, public_page: false }, owner)).toBe(true);
+  expect(isOwnerVersion({ ...home, profile_published_at: null }, owner)).toBe(false);
+  expect(isOwnerVersion(home, fixture("anyone"))).toBe(false);
   for (const state of [
     { public_page: false },
     { profile_published_at: null },

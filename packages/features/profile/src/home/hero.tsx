@@ -1,6 +1,8 @@
 import type { MyHome } from "@jiaoji/schema";
 import { homeRelease } from "../publication";
 import { useSharing } from "../sharing";
+import type { ShareFeedback } from "../sharing-feedback";
+import { FeedbackLink } from "../sharing-panel";
 import { Button } from "@jiaoji/web-kit/components/aui/button-clean";
 import { Badge } from "@jiaoji/web-kit/components/aui/badge-clean";
 import { Face } from "@jiaoji/web-kit/components/flow/shell";
@@ -10,13 +12,19 @@ type HeroProps = {
   role: string;
   tags: string[];
   percent: number;
-  contactCount: number;
+  contactCount: number | null;
+  feedback: ShareFeedback;
   eventCount: number | null;
   onEdit: () => void;
   onRead: () => void;
 };
 
-function ProfileSummary({ home, role, tags }: Pick<HeroProps, "home" | "role" | "tags">) {
+function ProfileSummary({
+  home,
+  role,
+  tags,
+  feedback,
+}: Pick<HeroProps, "home" | "role" | "tags" | "feedback">) {
   return (
     <div className="mp-who">
       <h1>
@@ -26,11 +34,13 @@ function ProfileSummary({ home, role, tags }: Pick<HeroProps, "home" | "role" | 
         </Badge>
       </h1>
       <p className="mp-role">{role || "在画像对话里写一句自我介绍"}</p>
-      {home.public_page && home.profile_published_at && home.share_path && (
-        <p className="mp-handle">公开主页 · {home.share_path}</p>
-      )}
-      {home.profile_published_at && !home.public_page && (
-        <p className="mp-handle">主页未对场外访客公开</p>
+      {home.profile_published_at && (
+        <p className="mp-handle">
+          {homeRelease(home) ? "公开主页 · " + home.share_path : "主页未对场外访客公开"}
+          <button type="button" aria-label="管理公开与分享" onClick={feedback.show}>
+            管理
+          </button>
+        </p>
       )}
       {tags.length > 0 && (
         <p className="mp-tags">
@@ -45,9 +55,9 @@ function ProfileSummary({ home, role, tags }: Pick<HeroProps, "home" | "role" | 
   );
 }
 
-function ProfileActions({ home, onRead, onEdit }: Pick<HeroProps, "home" | "onRead" | "onEdit">) {
+function ProfileActions({ home, onRead, onEdit, feedback }: HeroProps) {
   const source = homeRelease(home);
-  const { busy, done, notice, send } = useSharing(source);
+  const { busy, done, notice, send } = useSharing(source, feedback);
   const share = source && done !== "expired";
   const canShare = typeof navigator !== "undefined" && "share" in navigator;
   return (
@@ -77,6 +87,7 @@ function ProfileActions({ home, onRead, onEdit }: Pick<HeroProps, "home" | "onRe
       {notice && (
         <p className="share-message" role="status">
           {notice}
+          {(done === "copied" || done === "native") && <FeedbackLink feedback={feedback} />}
         </p>
       )}
     </div>
@@ -99,7 +110,7 @@ function ProfileStats({
         <dt>主页内容填写</dt>
       </div>
       <div>
-        <dd>{contactCount}</dd>
+        <dd>{contactCount ?? "—"}</dd>
         <dt>联系方式</dt>
       </div>
     </dl>
@@ -124,8 +135,8 @@ export function Hero(props: HeroProps) {
             ✎
           </span>
         </button>
-        <ProfileSummary home={home} role={props.role} tags={props.tags} />
-        <ProfileActions home={home} onEdit={onEdit} onRead={props.onRead} />
+        <ProfileSummary home={home} role={props.role} tags={props.tags} feedback={props.feedback} />
+        <ProfileActions {...props} />
       </div>
       <ProfileStats
         eventCount={props.eventCount}

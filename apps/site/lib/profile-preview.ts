@@ -36,21 +36,25 @@ export function publicOrigin(request: Pick<Headers, "get">, configured?: string)
 }
 
 export function previewMetadata(release: Publication | null, origin?: string): Metadata {
-  const robots = { index: false, follow: false };
-  if (!release || !origin) return { title: "个人主页 · 交集", robots };
+  const privacy = {
+    robots: { index: false, follow: false, noarchive: true },
+    referrer: "no-referrer" as const,
+  };
+  const site = origin && httpOrigin(origin);
+  if (!release || !site) return { title: "个人主页 · 交集", ...privacy };
   const { data, path } = release;
   const title = data.name;
   const description = data.opening;
-  const image = new URL(data.avatar!, origin).href;
+  const image = new URL(data.avatar!, site).href;
   return {
     title: title + " · 交集",
     description,
-    robots,
+    ...privacy,
     openGraph: {
       type: "profile",
       title,
       description,
-      url: new URL(path, origin).href,
+      url: new URL(path, site).href,
       images: [{ url: image }],
     },
     twitter: { card: "summary", title, description, images: [image] },

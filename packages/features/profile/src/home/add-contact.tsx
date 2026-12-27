@@ -8,34 +8,36 @@ import { TextField } from "@jiaoji/web-kit/components/aui/text-field-clean";
 import { Select } from "@jiaoji/web-kit/components/aui/select-clean";
 
 type NewContactProps = {
+  initial?: ContactChannel;
   onAdded: (item: ContactChannel) => void;
   onCancel: () => void;
 };
 type ContactForm = ReturnType<typeof useNewContact>;
 
-function useContactFields() {
-  const [kind, setKind] = useState<ContactKind>("wechat_id");
-  const [value, setValue] = useState("");
-  const [label, setLabel] = useState("");
+function useContactFields(initial?: ContactChannel) {
+  const [kind, setKind] = useState<ContactKind>(initial?.kind ?? "wechat_id");
+  const [value, setValue] = useState(initial?.value ?? "");
+  const [label, setLabel] = useState(initial?.label ?? "");
   return { kind, setKind, value, setValue, label, setLabel };
 }
 
-function useNewContact({ onAdded, onCancel }: NewContactProps) {
-  const fields = useContactFields();
+function useNewContact({ onAdded, onCancel, initial }: NewContactProps) {
+  const fields = useContactFields(initial);
   const { kind, value, label } = fields;
-  const [audience, setAudience] = useState<ContactAudience>("connected");
+  const [audience, setAudience] = useState<ContactAudience>(initial?.audience ?? "connected");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
+    if (busy) return;
     const input: ContactInput = { kind, value: value.trim(), label: label.trim(), audience };
     const problem = checkContactValue(kind, input.value);
     if (problem) return setError(problem);
     setBusy(true);
     setError("");
     try {
-      onAdded(await contactsApi.add(input));
+      onAdded(initial ? await contactsApi.update(initial.id, input) : await contactsApi.add(input));
     } catch (failure) {
       setError(errorText(failure));
     } finally {
@@ -59,6 +61,7 @@ function ContactDetails({ form }: { form: ContactForm }) {
     <>
       <Select
         label="类型"
+        disabled={form.busy}
         value={kind}
         options={(Object.keys(CONTACT_KIND_NAME) as ContactKind[]).map((k) => ({
           value: k,
@@ -68,6 +71,7 @@ function ContactDetails({ form }: { form: ContactForm }) {
       />
       <TextField
         label="联系方式"
+        disabled={form.busy}
         value={value}
         onChange={(e) => setValue(e.target.value)}
         placeholder={kind === "email" ? "name@example.com" : kind === "phone" ? "手机号" : "微信号"}
@@ -75,8 +79,8 @@ function ContactDetails({ form }: { form: ContactForm }) {
         autoFocus
       />
       <TextField
-        label="备注"
-        optional
+        label="备注（选填）"
+        disabled={form.busy}
         value={label}
         onChange={(e) => setLabel(e.target.value)}
         placeholder="例如：工作微信"
@@ -94,21 +98,28 @@ export function AddContact(props: NewContactProps) {
       <ContactDetails form={form} />
       <Select
         label="谁能看到"
+        disabled={busy}
         value={audience}
         options={CONTACT_AUDIENCE_OPTIONS}
         onChange={(v) => setAudience(v as ContactAudience)}
       />
+      {audience === "public" && (
+        <label className="mp-confirm mp-span" key={JSON.stringify([form.kind, value, form.label])}>
+          <input type="checkbox" required disabled={busy} />
+          我同意所有有权查看主页的人都能看到这条联系方式和备注，无需互相同意交换。
+        </label>
+      )}
       {error && (
         <p role="alert" className="ev-error mp-span">
           {error}
         </p>
       )}
       <div className="mp-add-actions mp-span">
-        <Button variant="secondary" onClick={onCancel}>
+        <Button type="button" variant="secondary" disabled={busy} onClick={onCancel}>
           取消
         </Button>
         <Button type="submit" loading={busy} disabled={!value.trim()}>
-          添加
+          {props.initial ? "保存修改" : "添加"}
         </Button>
       </div>
     </form>

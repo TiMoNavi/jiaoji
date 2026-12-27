@@ -14,9 +14,9 @@ const PROVIDER_NAME: Record<string, string> = {
 const day = (iso: string) =>
   new Date(iso).toLocaleDateString("zh-CN", { year: "numeric", month: "long", day: "numeric" });
 
-type AccountProps = { home: MyHome; onEdit: () => void };
+type AccountProps = { home: MyHome; onEdit: () => void; onManage: () => void };
 
-function AvatarRow({ home, onEdit }: AccountProps) {
+function AvatarRow({ home, onEdit }: Pick<AccountProps, "home" | "onEdit">) {
   return (
     <div className="mp-row">
       <span className="mp-label">
@@ -101,6 +101,17 @@ export function AccountTab(props: AccountProps) {
         <p>手机号、微信等登录凭证只用来确认是你本人，不会显示在任何页面上。</p>
       </header>
       <ProfileSettings {...props} />
+      <section className="mp-card">
+        <div className="mp-row">
+          <span className="mp-label">
+            <b>公开与分享</b>
+            <small>每次发布单独选择访客能否打开，分享反馈选填。</small>
+          </span>
+          <Button size="sm" variant="secondary" onClick={props.onManage}>
+            管理
+          </Button>
+        </div>
+      </section>
       <header className="mp-head">
         <h2>登录与身份</h2>
       </header>
