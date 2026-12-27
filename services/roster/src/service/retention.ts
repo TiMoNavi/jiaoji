@@ -7,11 +7,12 @@ import {
   type SIGNUP_INTERNAL,
 } from "@jiaoji/schema";
 import { AppError } from "@jiaoji/server";
-import { eq } from "drizzle-orm";
+import { count, eq, sql } from "drizzle-orm";
 import {
   accessLog,
   entries,
   rosters,
+  rosterTotals,
   studentApplications,
   claimReservations,
   registrationAnswers,
@@ -64,6 +65,26 @@ export async function checkRetention(
   return deadline;
 }
 
+/** 一条查询同时看实时和冻结数字，避免清理恰在两次读之间提交而误报为零。 */
+export async function rosterSummary(db: Db, eventId: string) {
+  const current = db
+    .select({
+      total: count().as("live_total"),
+      claimed: sql`count(*) filter (where ${entries.status} = 'claimed')`.as("live_claimed"),
+    })
+    .from(entries)
+    .where(eq(entries.eventId, eventId))
+    .as("current_totals");
+  const [summary] = await db
+    .select({
+      total: sql`coalesce(${rosterTotals.total}, ${current.total})`.mapWith(Number),
+      claimed: sql`coalesce(${rosterTotals.claimed}, ${current.claimed})`.mapWith(Number),
+    })
+    .from(current)
+    .leftJoin(rosterTotals, eq(rosterTotals.eventId, eventId));
+  return summary!;
+}
+
 /** 报名题本身没有答卷或填写人，可继续复制。删除活动时再移除题版。 */
 export async function eraseEventDetails(db: Pick<Db, "delete">, eventId: string) {
   await db.delete(registrationChecks).where(eq(registrationChecks.eventId, eventId));
@@ -71,9 +92,16 @@ export async function eraseEventDetails(db: Pick<Db, "delete">, eventId: string)
   await db.delete(registrationClearances).where(eq(registrationClearances.eventId, eventId));
   await db.delete(claimReservations).where(eq(claimReservations.eventId, eventId));
   await db.delete(studentApplications).where(eq(studentApplications.eventId, eventId));
-  await db.delete(entries).where(eq(entries.eventId, eventId));
+  const removed = await db
+    .delete(entries)
+    .where(eq(entries.eventId, eventId))
+    .returning({ status: entries.status });
   await db.delete(rosters).where(eq(rosters.eventId, eventId));
   await db.delete(accessLog).where(eq(accessLog.eventId, eventId));
+  return {
+    total: removed.length,
+    claimed: removed.filter((row) => row.status === "claimed").length,
+  };
 }
 
 export async function cleanup(db: Db, authority: RosterAuthority | undefined, input: CleanupInput) {
@@ -95,7 +123,13 @@ export async function cleanup(db: Db, authority: RosterAuthority | undefined, in
   return rosterTransaction({ db }, eventId, async (tx) => {
     if (!(clock().getTime() >= until))
       throw new AppError("conflict", "活动结束未满 30 天，暂不能清理");
-    await eraseEventDetails(tx, eventId);
+    // 只数本次实际清掉的状态。注销已先删掉的行不再计入，空重试不覆盖原有汇总。
+    const totals = await eraseEventDetails(tx, eventId);
+    if (totals.total)
+      await tx
+        .insert(rosterTotals)
+        .values({ eventId, ...totals })
+        .onConflictDoNothing();
     return { cleaned: true as const };
   });
 }
