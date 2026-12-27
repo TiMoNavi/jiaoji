@@ -18,6 +18,7 @@ async function open({ page }, event) {
 
 export async function swipe(page, sign) {
   const node = face(page);
+  await page.locator(".jd-yes:enabled").waitFor();
   await node.scrollIntoViewIfNeeded();
   const box = await node.boundingBox();
   check(box?.width > 200, "人物卡片宽度不够");
@@ -50,7 +51,7 @@ export async function swipe(page, sign) {
 async function draw(person, event, other, privateMarker) {
   const { page } = person;
   await open(person, event);
-  const photo = face(page).locator(".jd-photo img");
+  const photo = face(page).locator('.jd-photo img[src^="/api/avatars/"]');
   await photo.evaluate((node) => node.decode());
   check((await photo.getAttribute("src"))?.includes("/api/avatars/"), "自选头像未随授权画像展示");
   const view = await face(page).innerText();
