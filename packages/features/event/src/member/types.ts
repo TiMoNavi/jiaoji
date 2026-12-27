@@ -2,7 +2,7 @@ import type { MemberHome, PublicEvent, ActivityKind } from "@jiaoji/schema";
 import type { ReactNode } from "react";
 
 export type HomeDestination =
-  MemberHome["main"]["button"]["target"] | "news" | "manage" | "reports" | "intro" | "live";
+  MemberHome["main"]["button"]["target"] | "news" | "manage" | "reports" | "intro" | "live" | "ask";
 
 export type EntranceProps = { event: PublicEvent; eventId: string; url: string };
 export type MemberPageProps = EntranceProps & {
@@ -10,6 +10,6 @@ export type MemberPageProps = EntranceProps & {
 };
 export type HomeProps = {
   home: MemberHome;
-  open: (target: HomeDestination) => void;
+  open: (target: HomeDestination, grantId?: string) => void;
 };
 export type HomeActions = HomeProps & { refresh: () => void };

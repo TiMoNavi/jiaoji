@@ -5,7 +5,7 @@ import { actOnNotification, loadNotifications, newsError, type NewsAction } from
 
 export interface NewsProps {
   home: MemberHome;
-  open: (target: HomeDestination) => void;
+  open: (target: HomeDestination, grantId?: string) => void;
   refresh: () => void;
 }
 
@@ -79,7 +79,7 @@ export function useNews({ home, open, refresh }: NewsProps, expanded: boolean) {
       const result = await actOnNotification(home.event_id, action, signal);
       signal.throwIfAborted();
       if (result.mark) refresh();
-      if (result.destination) return open(result.destination);
+      if (result.destination) return open(result.destination, result.grantId);
       if (result.message && action !== "all")
         setNotice({ id: action.item.id, message: result.message });
       if (result.mark && expanded) await load(signal, cursors);

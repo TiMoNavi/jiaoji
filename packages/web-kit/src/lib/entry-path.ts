@@ -53,15 +53,20 @@ function inbox(input: URLSearchParams) {
   return clean.size ? "/inbox?" + clean : "/inbox";
 }
 
-export function assistantEntry({ pathname, searchParams: input }: URL) {
+export function assistantEntry({ pathname, searchParams: input, hash }: URL) {
   if (pathname === "/inbox") return inbox(input);
-  if (!["/chat", "/find", "/discover"].includes(pathname)) return;
+  if (!["/chat", "/find", "/discover", "/me"].includes(pathname)) return;
   const event = id(input, "event");
   if (input.has("event") && !event) return "/events";
   const query = new URLSearchParams();
   const fromFind = pathname === "/chat" && one(input, "from") === "find";
   if (fromFind) query.set("from", "find");
   if (event) query.set("event", event);
+  if (pathname === "/me") {
+    const suffix = hash === "#contacts" ? "#contacts" : "";
+    return (query.size ? "/me?" + query : "/me") + suffix;
+  }
+  if (pathname === "/chat" && !fromFind) pick(input, query, "step", /^review$/);
   if (pathname === "/find") pick(input, query, "mode", /^activity$/);
   if (pathname === "/discover" && !event) return "/events";
   if (event && (fromFind || pathname === "/discover")) {

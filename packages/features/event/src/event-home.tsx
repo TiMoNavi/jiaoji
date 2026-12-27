@@ -207,12 +207,13 @@ export function About({ event }: EventSummary) {
 function eventPanels({ event, activityPanel }: EventHomeProps, inside: boolean) {
   const { viewer, code } = event;
   const eventId = inside ? viewer?.event_id : null;
+  const moderator = viewer?.role === "organizer" || viewer?.duties.includes("admin") === true;
   return {
     plaza: eventId ? (
       <Plaza
         eventId={eventId}
-        organizer={viewer?.role === "organizer"}
-        canPost={viewer?.role === "organizer" || event.settings.plaza.posting === "members"}
+        organizer={moderator}
+        canPost={moderator || event.settings.plaza.posting === "members"}
       />
     ) : null,
     live: eventId && inside ? activityPanel : null,

@@ -115,9 +115,14 @@ it.each([
   ["export_week", "reports"],
   ["export_day", "reports"],
 ] as const)("%s 先核对目标，再标已读，只打开 %s", async (kind, destination) => {
-  const call = responses(Response.json(available(kind, eventId)), saved());
+  const grantId = destination === "inbox" ? randomUUID() : undefined;
+  const call = responses(Response.json(available(kind, grantId ?? eventId)), saved());
   const action = { item: { ...item, kind }, mode: "open" } as const;
-  expect(await actOnNotification(eventId, action, signal)).toEqual({ destination, mark: true });
+  expect(await actOnNotification(eventId, action, signal)).toStrictEqual({
+    destination,
+    mark: true,
+    ...(grantId ? { grantId } : {}),
+  });
   expect(call.mock.calls.map(([url, options]) => [url, options.method])).toEqual([
     [root + "/" + item.id + "/open", "GET"],
     [root + "/" + item.id + "/read", "POST"],
