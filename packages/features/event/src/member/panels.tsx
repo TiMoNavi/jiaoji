@@ -1,3 +1,4 @@
+import { Uuid } from "@jiaoji/schema";
 import { Album } from "../album";
 import { About } from "../event-home";
 import { PeopleProvider, PeopleSection } from "../people-orb";
@@ -50,22 +51,20 @@ function Content(props: PanelProps) {
   const { home, event, open, refresh, eventId, panel, renderActivities } = props;
   const organizer = event.viewer?.role === "organizer";
   const slot = home.slots.find((item) => item.kind === panel);
+  const exit = slot?.status === "closed" && slot.kind === "team" && exitBoardId();
+  if (exit) return renderActivities("team", exit, home.time_zone, home.ended, true);
   if (slot?.status === "closed" || (panel === "album" && !home.plaza.album))
     return <p role="status">这个板块暂未开放，请返回主页查看其他安排。</p>;
-  if (slot?.status === "unavailable")
-    return (
-      <button type="button" onClick={refresh}>
-        暂时打不开，点此重试
-      </button>
-    );
-  if (slot && slot.kind !== "plaza") return renderActivities(slot.kind, slot.activity?.activity_id);
+  if (slot?.status === "unavailable") return <RetryActivity refresh={refresh} />;
+  if (slot && slot.kind !== "plaza")
+    return renderActivities(slot.kind, slot.activity?.activity_id, home.time_zone, home.ended);
   switch (panel) {
     case "news":
       return <NotificationCenter home={home} open={open} refresh={refresh} />;
     case "announcement":
       return <p className="mh-copy">{home.announcement || "暂无公告"}</p>;
     case "live":
-      return renderActivities();
+      return renderActivities(undefined, undefined, home.time_zone, home.ended);
     case "plaza":
       return <Plaza eventId={eventId} organizer={organizer} canPost={home.plaza.can_post} />;
     case "album":
@@ -104,4 +103,19 @@ export function Subpage(props: PanelProps) {
       </section>
     </div>
   );
+}
+
+function RetryActivity({ refresh }: Pick<PanelProps, "refresh">) {
+  return (
+    <button type="button" onClick={refresh}>
+      暂时打不开，点此重试
+    </button>
+  );
+}
+
+/** 只有原队伍的明确链接才查询退出资格，普通关闭入口不请求板块数据。 */
+function exitBoardId() {
+  if (typeof location === "undefined") return;
+  const target = Uuid.safeParse(new URLSearchParams(location.search).get("activity"));
+  return target.success ? target.data.toLowerCase() : undefined;
 }

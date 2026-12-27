@@ -8,12 +8,16 @@ export function Participant(props: EntranceProps) {
     <MemberHomePage
       key={props.eventId}
       {...props}
-      renderActivities={(kind, preferredId) => (
+      renderActivities={(kind, preferredId, timeZone, ended, exitOnly) => (
         <ActivityPanel
           code={props.event.code}
           eventId={props.eventId}
           kind={kind}
           preferredId={preferredId}
+          timeZone={timeZone}
+          endsAt={props.event.info.ends_at}
+          ended={ended}
+          exitOnly={exitOnly}
         />
       )}
     />

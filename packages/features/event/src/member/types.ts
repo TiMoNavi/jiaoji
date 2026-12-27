@@ -6,7 +6,13 @@ export type HomeDestination =
 
 export type EntranceProps = { event: PublicEvent; eventId: string; url: string };
 export type MemberPageProps = EntranceProps & {
-  renderActivities: (kind?: ActivityKind, preferredId?: string) => ReactNode;
+  renderActivities: (
+    kind?: ActivityKind,
+    preferredId?: string,
+    timeZone?: string,
+    ended?: boolean,
+    exitOnly?: boolean,
+  ) => ReactNode;
 };
 export type HomeProps = {
   home: MemberHome;

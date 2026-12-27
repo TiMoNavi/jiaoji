@@ -10,3 +10,16 @@ export type Lottery = Extract<ActivityView, { kind: "lottery" }>;
 
 /** 做一件事、刷新列表、出错时提示 */
 export type Run = (task: () => Promise<unknown>) => Promise<boolean>;
+
+export type MemberContext = {
+  eventId: string;
+  code: string;
+  timeZone: string;
+  ended: boolean;
+  participant: boolean;
+  organizer: boolean;
+  onsite: boolean;
+  items: ActivityView[];
+  onChange: () => Promise<unknown>;
+};
+export type BlockProps<A extends ActivityView> = MemberContext & { activity: A };

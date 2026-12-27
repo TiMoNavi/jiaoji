@@ -1,27 +1,37 @@
-import type { ContestData } from "@jiaoji/schema";
-
+import type { ContestData, ContestResult } from "@jiaoji/schema";
+function Result({ row }: { row: ContestResult }) {
+  const marks = row.score === null ? ["尚无评分"] : [row.score + " 分", row.judged_by + " 位评委"];
+  if (row.votes > 0) marks.push(row.votes + " 票");
+  return (
+    <li className="ac-result" data-podium={row.rank !== null && row.rank <= 3}>
+      <b>{row.rank ? "第 " + row.rank + " 名" : "未排名"}</b>
+      <div>
+        <strong>{row.title}</strong>
+        <small>{row.by}</small>
+      </div>
+      <span>{marks.join(" · ")}</span>
+    </li>
+  );
+}
 export function Standings({ data }: { data: ContestData }) {
   const results = data.results ?? [];
   const tracks = [...new Set(results.map((row) => row.track))];
-  return tracks.map((track) => (
-    <div key={track}>
-      {track && <h3>{track}</h3>}
-      <ol className="act-rows">
-        {results
-          .filter((row) => row.track === track)
-          .map((row) => (
-            <li key={row.entry_id}>
-              <span>
-                <b>{row.rank ? `第 ${row.rank} 名` : "未评分"}</b> {row.title}
-                <small>（{row.by}）</small>
-              </span>
-              <span className="act-hint">
-                {row.score !== null && `${row.score} 分 · ${row.judged_by} 位评委`}
-                {row.votes > 0 && ` · ${row.votes} 票`}
-              </span>
-            </li>
-          ))}
-      </ol>
+  if (!results.length) return <p className="act-hint">暂无作品名次。</p>;
+  return (
+    <div className="ac-ranking">
+      <p className="act-hint">按评委平均分排名，同分并列。观众票数单独展示。</p>
+      {tracks.map((track) => (
+        <section key={track}>
+          {(track || tracks.length > 1) && <h3>{track || "未分赛道"}</h3>}
+          <ol className="act-rows">
+            {results
+              .filter((row) => row.track === track)
+              .map((row) => (
+                <Result key={row.entry_id} row={row} />
+              ))}
+          </ol>
+        </section>
+      ))}
     </div>
-  ));
+  );
 }

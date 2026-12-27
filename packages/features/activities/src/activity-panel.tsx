@@ -1,205 +1,235 @@
 "use client";
-
-/** 活动主页的“现场”页：成员看日程、收藏环节、看自己的签到状态。 */
-import type { ActivityKind, ActivityView, ScheduleItem } from "@jiaoji/schema";
-import { useState } from "react";
-import { activityAction, clockText, dayText, useActivities } from "./activity-api";
+import type { ActivityKind, ActivityView } from "@jiaoji/schema";
+import { loginUrl } from "@jiaoji/api-client";
+import { useEffect, useState, useRef, type ReactNode } from "react";
+import { useActivities } from "./activity-api";
+import { availableActivities } from "./activity-state";
 import { ContestBlock } from "./activity-contest";
 import { LotteryBlock, TasksBlock } from "./activity-play";
 import { BoardBlock, TeamBlock } from "./activity-teams";
-import { errorText } from "@jiaoji/api-client";
-import type { Schedule, Checkin } from "./activity-types";
-
-type PanelContext = {
-  eventId: string;
-  code: string;
-  onsite: boolean;
-  playAs: string;
-  load: () => Promise<unknown>;
-};
+import { ScheduleBlock, CheckinBlock } from "./activity-schedule";
+import type { MemberContext } from "./activity-types";
+import "./activity-member.css";
+import "./activity-member-cards.css";
 
 type PanelProps = {
   eventId: string;
   code: string;
   kind?: ActivityKind;
   preferredId?: string;
+  endsAt?: string | null;
+  ended?: boolean;
+  exitOnly?: boolean;
+  timeZone?: string;
 };
+type Loaded = ReturnType<typeof useActivities>;
 
-export function ActivityPanel({ eventId, code, kind, preferredId }: PanelProps) {
-  const { items, role, participant, onsite, error, load } = useActivities(eventId, 30_000);
-  // 管理员也是参加者，打卡和抽奖按成员显示
-  const playAs = participant ? "member" : role;
-  if (!items) {
-    return error ? (
-      <p role="alert" className="ev-error">
-        {error}{" "}
-        <button type="button" onClick={() => void load()}>
-          重试
-        </button>
+function Feedback({ data, code }: { data: Loaded; code: string }) {
+  if (!data.error)
+    return (
+      <p className="ac-loading" role="status">
+        正在读取现场安排…
       </p>
-    ) : (
-      <p role="status">正在加载…</p>
     );
-  }
-  const matching = items.filter((item) => !kind || item.kind === kind);
-  if (preferredId)
-    matching.sort((a, b) => Number(b.id === preferredId) - Number(a.id === preferredId));
-  if (matching.length === 0 && kind)
-    return <p role="status">这个板块目前没有开放，返回主页查看其他安排。</p>;
-  if (matching.length === 0) return <p className="act-empty">主办方还没有开启现场板块。</p>;
   return (
-    <div className="act-list">
-      {error && (
-        <p role="alert">
-          {error}{" "}
-          <button type="button" onClick={() => void load()}>
-            重试
-          </button>
-        </p>
-      )}
-      {matching.map((item) => renderActivity(item, { eventId, code, onsite, playAs, load }))}
-    </div>
-  );
-}
-
-function renderActivity(item: ActivityView, context: PanelContext) {
-  const { eventId, load, playAs } = context;
-  const shared = { eventId, onChange: load };
-  if (item.kind === "schedule") {
-    return <ScheduleBlock key={item.id} {...shared} activity={item} />;
-  }
-  if (item.kind === "team") return <TeamBlock key={item.id} {...shared} activity={item} />;
-  if (item.kind === "board") return <BoardBlock key={item.id} {...shared} activity={item} />;
-  if (item.kind === "contest") {
-    return <ContestBlock key={item.id} {...shared} activity={item} />;
-  }
-  if (item.kind === "tasks") {
-    return <TasksBlock key={item.id} {...shared} activity={item} role={playAs} />;
-  }
-  if (item.kind === "lottery") {
-    return <LotteryBlock key={item.id} activity={item} role={playAs} />;
-  }
-  return renderCheckin(item, context);
-}
-
-function renderCheckin(item: Checkin, { eventId, code, onsite }: PanelContext) {
-  return (
-    <div key={item.id} className="act-card">
-      <h2>{item.title}</h2>
-      <p>
-        {item.data.checked_in_at
-          ? `已签到（${clockText(item.data.checked_in_at)}）`
-          : item.open
-            ? "还没签到。到场后用手机扫主办方屏幕上的二维码。"
-            : "签到已经关闭。"}
-      </p>
-      {onsite && (
-        <a className="ev-primary" href={`/organizer/${eventId}/checkin/${item.id}?code=${code}`}>
-          打开签到大屏
+    <div role="alert" className="ac-error ac-actions">
+      <span>{data.error}</span>
+      {data.login ? (
+        <a className="ac-link" href={loginUrl("/e/" + code + window.location.hash)}>
+          重新登录
         </a>
+      ) : (
+        <button type="button" className="ac-link" onClick={() => void data.load()}>
+          重新加载
+        </button>
       )}
     </div>
   );
 }
-
-/** 正在进行的环节；没有结束时间的按开始后一小时算 */
-function statusOf(item: ScheduleItem, now: number) {
-  const start = Date.parse(item.starts_at);
-  const end = item.ends_at ? Date.parse(item.ends_at) : start + 3_600_000;
-  return now < start ? "next" : now < end ? "now" : "done";
+function milestones(activity: ActivityView) {
+  const { config } = activity;
+  if (activity.kind === "schedule")
+    return activity.config.items.flatMap((item) => [
+      Date.parse(item.starts_at),
+      item.ends_at ? Date.parse(item.ends_at) : Date.parse(item.starts_at) + 3_600_000,
+    ]);
+  const opens = "opens_at" in config && config.opens_at,
+    closes = "closes_at" in config && config.closes_at;
+  return [opens ? Date.parse(opens) : 0, closes ? Date.parse(closes) : 0];
 }
 
-type ScheduleProps = {
-  eventId: string;
-  activity: Schedule;
-  onChange: () => Promise<unknown>;
+/** 不等轮询到点，及时切换日程和按钮。操作权限始终由服务端复核。 */
+function useClock(items: ActivityView[] | null, endsAt?: string | null) {
+  const [now, setNow] = useState(Date.now);
+  const end = endsAt ? Date.parse(endsAt) : Infinity;
+  useEffect(() => {
+    const times = [end, ...(items ?? []).flatMap(milestones)];
+    const next = Math.min(...times.filter((time) => time > now));
+    if (!Number.isFinite(next)) return;
+    const timer = setTimeout(
+      () => setNow(Date.now()),
+      Math.min(86400000, Math.max(next - Date.now(), 0) + 1),
+    );
+    return () => clearTimeout(timer);
+  }, [items, end, now]);
+  return end <= now;
+}
+export function ActivityPanel(props: PanelProps) {
+  const { eventId, code, timeZone = "Asia/Shanghai", ended } = props;
+  const data = useActivities(eventId, 30_000);
+  const reached = useClock(data.items, props.endsAt);
+  if (!data.items)
+    return (
+      <div className="ac-member">
+        <Feedback data={data} code={code} />
+      </div>
+    );
+  const context = {
+    eventId,
+    code,
+    timeZone,
+    ended: !!ended || reached,
+    items: data.items,
+    participant: data.participant,
+    onsite: data.onsite,
+    organizer: data.role === "organizer",
+    onChange: data.load,
+  };
+  return (
+    <div className="ac-member">
+      {data.error && <Feedback data={data} code={code} />}
+      <ActivityPicker
+        key={[eventId, props.kind, props.preferredId].join("/")}
+        context={context}
+        preferred={props.preferredId}
+        kind={props.kind}
+        exitOnly={props.exitOnly}
+      />
+    </div>
+  );
+}
+
+type PickerProps = {
+  context: MemberContext;
+  kind?: ActivityKind;
+  preferred?: string;
+  exitOnly?: boolean;
 };
 
-function useSchedule({ eventId, activity, onChange }: ScheduleProps) {
-  const [busy, setBusy] = useState("");
-  const [error, setError] = useState("");
-  const now = Date.now();
-  const sorted = [...activity.config.items].sort(
-    (a, b) => Date.parse(a.starts_at) - Date.parse(b.starts_at),
-  );
-
-  async function toggle(item: ScheduleItem, on: boolean) {
-    setBusy(item.id);
-    setError("");
-    try {
-      await activityAction(eventId, activity.id, "favorite", { item_id: item.id, on });
-      await onChange();
-    } catch (failure) {
-      setError(errorText(failure));
-    } finally {
-      setBusy("");
-    }
-  }
-  return { busy, error, now, sorted, toggle };
+function fromLocation(kind?: ActivityKind) {
+  if (typeof window === "undefined" || !kind || location.hash !== "#" + kind) return {};
+  const search = new URLSearchParams(location.search);
+  return {
+    activity: search.get("activity")?.toLowerCase(),
+    target: search.get("target")?.toLowerCase(),
+  };
 }
-
-function ScheduleBlock(props: ScheduleProps) {
-  const { activity } = props;
-  const schedule = useSchedule(props);
-  const { sorted, error } = schedule;
-  let day = "";
+function ActivityPicker({ context, kind, preferred, exitOnly }: PickerProps) {
+  const [link, setLink] = useState(() => fromLocation(kind));
+  const [picked, select] = useState(link.activity ?? preferred);
+  const options = availableActivities(
+    context.items,
+    kind,
+    exitOnly ? preferred : link.activity,
+    exitOnly,
+  );
+  const selected = options.find((item) => item.id === picked) ?? options[0];
+  if (!selected)
+    return (
+      <p className="ac-empty" role="status">
+        这里暂未开放，请返回活动主页查看其他安排。
+      </p>
+    );
   return (
-    <div className="act-card">
-      <h2>{activity.title}</h2>
-      {sorted.length === 0 && <p>还没有排环节。</p>}
-      <ol className="act-schedule">
-        {sorted.map((item) => {
-          const heading = dayText(item.starts_at);
-          const showDay = heading !== day;
-          day = heading;
-          return renderSession(item, showDay ? heading : null, activity, schedule);
-        })}
-      </ol>
-      {error && (
-        <p role="alert" className="ev-error">
-          {error}
+    <>
+      <Switcher
+        options={options}
+        selected={selected}
+        change={(id) => {
+          setLink({});
+          select(id);
+        }}
+      />
+      {link.activity && link.activity !== selected.id && (
+        <p className="ac-warning" role="status">
+          原板块已关闭，当前显示其他开放板块。
         </p>
       )}
-    </div>
+      <Located key={selected.id} target={link.activity === selected.id ? link.target : undefined}>
+        {renderActivity(selected, context)}
+      </Located>
+    </>
   );
 }
 
-function renderSession(
-  item: ScheduleItem,
-  heading: string | null,
-  activity: Schedule,
-  { now, busy, toggle }: ReturnType<typeof useSchedule>,
-) {
-  const status = statusOf(item, now);
-  const favorite = activity.data.favorites.includes(item.id);
-  const meta = [item.track, item.location, item.speaker].filter(Boolean).join(" · ");
+function Located({ target, children }: { target?: string; children: ReactNode }) {
+  const root = useRef<HTMLElement>(null);
+  const [missing, mark] = useState(false);
+  useEffect(() => {
+    if (!target || !root.current) return;
+    const matches = Array.from(root.current.querySelectorAll<HTMLElement>("[data-ac-target]"));
+    const match = matches.find((node) => node.dataset.acTarget === target);
+    mark(!match);
+    if (match) {
+      match.focus({ preventScroll: true });
+      match.scrollIntoView({ block: "center" });
+    }
+  }, [target]);
   return (
-    <li key={item.id} data-status={status}>
-      {heading !== null && <h3>{heading}</h3>}
-      <div className="act-row">
-        <time>
-          {clockText(item.starts_at)}
-          {item.ends_at && `–${clockText(item.ends_at)}`}
-        </time>
-        <div>
-          <b>
-            {item.title}
-            {status === "now" && <em>进行中</em>}
-          </b>
-          {meta && <small>{meta}</small>}
-          {item.description && <p>{item.description}</p>}
-        </div>
-        <button
-          type="button"
-          className="act-star"
-          aria-pressed={favorite}
-          aria-label={`收藏 ${item.title}`}
-          disabled={busy === item.id || !activity.open}
-          onClick={() => void toggle(item, !favorite)}
-        >
-          {favorite ? "★" : "☆"}
-        </button>
-      </div>
-    </li>
+    <section className="ac-stack" ref={root}>
+      {missing && (
+        <p role="status" className="ac-warning">
+          原内容暂不可见，请查看当前列表。
+        </p>
+      )}
+      {children}
+    </section>
+  );
+}
+function renderActivity(activity: ActivityView, context: MemberContext) {
+  switch (activity.kind) {
+    case "schedule":
+      return <ScheduleBlock activity={activity} {...context} />;
+    case "checkin":
+      return <CheckinBlock activity={activity} {...context} />;
+    case "team":
+      return <TeamBlock activity={activity} {...context} />;
+    case "board":
+      return <BoardBlock activity={activity} {...context} />;
+    case "contest":
+      return <ContestBlock activity={activity} {...context} />;
+    case "tasks":
+      return <TasksBlock activity={activity} {...context} />;
+    case "lottery":
+      return <LotteryBlock activity={activity} {...context} />;
+  }
+}
+
+function Switcher({
+  options,
+  selected,
+  change,
+}: {
+  options: ActivityView[];
+  selected: ActivityView;
+  change: (id: string) => void;
+}) {
+  if (options.length < 2) return null;
+  return (
+    <label className="ac-picker">
+      切换板块
+      <select
+        value={selected.id}
+        onChange={(e) => {
+          change(e.target.value);
+        }}
+      >
+        {options.map((item, index) => (
+          <option key={item.id} value={item.id}>
+            {index + 1} · {item.title}
+          </option>
+        ))}
+      </select>
+    </label>
   );
 }
