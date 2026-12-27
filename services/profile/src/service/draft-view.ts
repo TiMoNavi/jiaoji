@@ -3,13 +3,12 @@ import { hasCustomAvatar, projectPage } from "./photo-view";
 import { assemble, ownerOf } from "./page";
 import type { Draft, SessionRow, DraftTransaction } from "./types";
 import { cardsFor } from "./cards";
-import { lensFor, prefetchLens } from "./lens";
+import { type lensFor, prefetchLens } from "./lens";
 import { PROFILE_STAGES, type LensConfig } from "@jiaoji/schema";
 import { profileHeads } from "../db";
 import type { ProfileRuntime } from "./runtime";
 import { checklistOf, defaultLens, metaOf, readinessOf, type FactRow } from "../model";
-import { ensureSession, loadDraft, save } from "./draft";
-import { seedLayout } from "./layout";
+import { openDraft } from "./open-draft";
 import { and, eq } from "drizzle-orm";
 
 type DraftDisplay = {
@@ -78,12 +77,12 @@ export async function view(runtime: ProfileRuntime, userId: string) {
   const prefetched = await prefetchLens(runtime, userId);
   const result = await db.transaction(async (tx) => {
     const transaction = tx as unknown as DraftTransaction;
-    const session = await ensureSession(transaction, userId, true);
-    const { event, lens } = await lensFor(runtime, userId, session, prefetched);
-    const draft = await loadDraft(transaction, userId, runtime.selection);
-    seedLayout(draft, lens);
-    if (draft.layoutChanged)
-      await save(runtime, transaction, userId, draft, session, lens, "system");
+    const { event, lens, session, draft } = await openDraft(
+      runtime,
+      transaction,
+      userId,
+      prefetched,
+    );
     const owner = ownerOf(prefetched.user, session.firstStep?.displayName);
     if (await hasCustomAvatar(transaction, userId)) owner.avatar = undefined;
     const [head] = await transaction

@@ -233,3 +233,27 @@ it("快填时一起存下介绍和兴趣，去掉后可重写，再确认和发�
   const next = await service.publish(id, true);
   expect(next.public_profile?.facts.map((fact) => fact.text)).toContain(headline);
 });
+
+it("填写页抢先读取时，随后打开预览不应使无内容的第一份草稿过期", async () => {
+  const room = firstRoom(db);
+  const first = await room.read();
+  const preview = await room.service.view(room.id);
+  expect(preview.draft_version).toBe(first.draft_version);
+  expect(await room.home()).toEqual({ state: "empty" });
+  const input = { draft_version: first.draft_version, material_ids: [], interest };
+  const saved = await room.read(input);
+  expect(saved.interest?.text).toBe(interest);
+  expect(saved.draft_version).toBeGreaterThan(first.draft_version);
+  expect((await room.request({ ...input, interest: "另一个窗口的旧内容" })).status).toBe(409);
+  expect((await room.read()).interest?.text).toBe(interest);
+});
+
+it("首次并排打开资料和预览，只建一份空版式，不生成已填信息", async () => {
+  const room = firstRoom(db);
+  const [step, preview] = await Promise.all([room.read(), room.service.view(room.id)]);
+  const again = await room.read();
+  expect([step.draft_version, preview.draft_version, again.draft_version]).toEqual([1, 1, 1]);
+  expect(again.evidence).toEqual([]);
+  expect(again.state).toBe("empty");
+  expect(again.material_ids).toBeNull();
+});

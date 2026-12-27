@@ -1,7 +1,8 @@
 import { AppError } from "@jiaoji/server";
 import { ProfileFirstStep, ResourceKind } from "@jiaoji/schema";
 import { metaOf, sourceOf, type FactRow } from "../../model";
-import { ensureSession, loadDraft } from "../draft";
+import { prefetchLens } from "../lens";
+import { openDraft } from "../open-draft";
 import { profileHome } from "../home";
 import type { ProfileRuntime } from "../runtime";
 import type { Draft } from "../types";
@@ -38,14 +39,17 @@ export async function readFirstStep(
   runtime: ProfileRuntime,
   userId: string,
 ): Promise<ProfileFirstStep> {
-  const { db, identity } = runtime;
-  const [user, sources] = await Promise.all([identity.card(userId), listSources(runtime, userId)]);
+  const { db } = runtime;
+  const [prefetched, sources] = await Promise.all([
+    prefetchLens(runtime, userId),
+    listSources(runtime, userId),
+  ]);
+  const { user } = prefetched;
   if (user?.status !== "active") throw new AppError("not_found", "账号不可用，请重新登录");
   return db.transaction(async (tx) => {
     const transaction = tx as unknown as typeof db;
-    const session = await ensureSession(transaction, userId, true);
+    const { session, draft } = await openDraft(runtime, transaction, userId, prefetched);
     const step = session.firstStep;
-    const draft = await loadDraft(transaction, userId, runtime.selection);
     const { state } = await profileHome(transaction, userId);
     const facts = [...draft.rows.values()].filter(
       (row) => row.blockType !== "gallery" && row.blockType !== "contact",
