@@ -192,7 +192,7 @@ async function handle(context, route) {
     if (context.closed) return route.abort();
     return route.fulfill(client(context, url, request));
   }
-  assert.equal(request.method(), "GET");
+  assert.equal(request.method(), "GET", "页面请求不符 " + path);
   return product(context, route, url);
 }
 

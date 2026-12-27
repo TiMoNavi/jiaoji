@@ -94,7 +94,8 @@ export async function shot(page, folder, name) {
   await ready(page);
   await checkLayout(page);
   const { width, height } = page.viewportSize();
-  const png = await page.screenshot({ animations: "disabled", timeout: 30000 });
+  // 最早一帧可能尚在接管服务端的输入框，自动隐藏光标会提前改写其行内样式。
+  const png = await page.screenshot({ animations: "disabled", caret: "initial", timeout: 30000 });
   assert.equal(png.readUInt32BE(16), width);
   assert.equal(png.readUInt32BE(20), height);
   const file = name + "-" + width + ".png";

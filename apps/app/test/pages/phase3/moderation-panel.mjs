@@ -42,15 +42,33 @@ export async function handleRoute(state, role, route) {
   const response = reply(state, role, method, url.pathname + url.search, body);
   if (!response) {
     assert.equal(method, "GET", "未登记的写入请求");
+    if (role === "member" && url.pathname === state.host.base) state.denials++;
     return managementRoute(state.host, route);
   }
-  if (response.status >= 400) state.host.codes.push(response.status);
+  if (response.status >= 400) {
+    if (role === "member") {
+      const target = state.rows.find(
+        (item) => url.pathname === state.host.base + "/content-reports/" + item.id,
+      );
+      assert(
+        target && target.target_kind !== "post" && method === "GET" && response.status === 404,
+      );
+      state.probes.add(target.target_kind);
+    }
+    state.host.codes.push(response.status);
+  }
   return route.fulfill(response);
 }
 
 function checkErrors(state, role, test, errors, start) {
   const expected = state.host.codes.slice(start);
-  const ordered = role === "member" ? [404, 404, 404] : state.reverse ? [503] : [503, 403];
+  if (role === "member") {
+    // 开发模式可能在第二次挂载时重读管理入口。另两次查找必须各自对应一条非帖子举报。
+    assert(state.denials === 1 || state.denials === 2);
+    assert.deepEqual([...state.probes].sort(), ["project", "team"]);
+  }
+  const ordered =
+    role === "member" ? Array(2 + state.denials).fill(404) : state.reverse ? [503] : [503, 403];
   assert.deepEqual(expected, ordered, "只允许已登记的失败、跨服务查找和权限拒绝");
   for (const message of errors) {
     const match = message.match(/^控制台错误 Failed to load resource:.*\b(403|404|503)\b/);
@@ -74,6 +92,8 @@ async function inspect(state, role, run) {
   const host = role === "host";
   const test = host ? state.host.test : state.participant;
   state.host.denied = !host;
+  state.denials = 0;
+  state.probes = new Set();
   fixtures.use(test);
   const { page, errors } = await reviewPage(browser, viewport, {
     signed: true,
