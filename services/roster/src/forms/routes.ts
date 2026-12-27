@@ -11,6 +11,7 @@ import { z } from "zod";
 import type { RosterRuntime } from "../service/runtime";
 import { draft, revise, submit } from "./operations";
 import { applicant, organizer } from "./permissions";
+import { reusable } from "./reusable";
 import { formAt } from "./storage";
 import { parseInput } from "./validation";
 import { viewMine, viewSubmitted } from "./views";
@@ -66,6 +67,11 @@ export function formRoutes(api: Hono, runtime: RosterRuntime, guards: Guards) {
   api.get(base + "/mine", async (c) => {
     const actor = await mine(c, await guards.signedIn(c), "read");
     return c.json(await viewMine(runtime, actor, version(c)));
+  });
+  api.get(base + "/mine/reusable", async (c) => {
+    const actor = await mine(c, await guards.signedIn(c), "read");
+    parseInput(z.strictObject({}), c.req.query(), "只能查询本人的可核对资料");
+    return c.json(await reusable(runtime, actor));
   });
   api.put(base + "/mine/draft", async (c) => {
     const actor = await mine(c, await guards.writer(c), "write");

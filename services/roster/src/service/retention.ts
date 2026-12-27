@@ -31,7 +31,7 @@ export interface RosterAuthority extends CopyAuthority {
 type CleanupInput = Parameters<InternalApi<typeof ROSTER_INTERNAL>["cleanup"]>[0];
 const retention = 30 * 24 * 60 * 60 * 1000;
 
-export function availableUntil(event: RosterEvent) {
+export function availableUntil(event: Pick<RosterEvent, "status" | "ends_at">) {
   if (event.status === "draft" || event.ends_at === null) return Infinity;
   const end = Date.parse(event.ends_at);
   if (!IsoDateTime.safeParse(event.ends_at).success || !Number.isFinite(end))

@@ -35,7 +35,7 @@ export function upload(
   };
 }
 
-function signupStandIn() {
+function signupStandIn(eventId: string) {
   const states = new Map<string, State>();
   const admit = vi.fn<RosterDeps["signups"]["admit"]>(async ({ user_id }) => {
     if (states.get(user_id) === "removed") throw new AppError("forbidden", "已移出");
@@ -43,6 +43,10 @@ function signupStandIn() {
     return {};
   });
   const signups: RosterDeps["signups"] = {
+    async memberships({ user_id }) {
+      const { member } = await signups.membership({ user_id, event_id: eventId });
+      return { items: member ? [member] : [] };
+    },
     async membership({ user_id, event_id }) {
       const state = states.get(user_id);
       const member = state
@@ -86,6 +90,7 @@ function eventStandIn(
   return {
     beginRosterChange,
     finishRosterChange,
+    gates: vi.fn<RosterDeps["events"]["gates"]>(async () => ({ events: [] })),
     brief: vi.fn<RosterDeps["events"]["brief"]>(async () => ({ event })),
   };
 }
@@ -98,7 +103,7 @@ function dependenciesFor(joinPolicy: JoinPolicy) {
     status: "published" as EventStatus,
     join_policy: joinPolicy,
   };
-  const { states, admit, signups } = signupStandIn();
+  const { states, admit, signups } = signupStandIn(event.id);
   const events = eventStandIn(event);
   let instant = Date.parse(now);
   const advance = (milliseconds: number) => {

@@ -1,6 +1,7 @@
 import type { RegistrationAnswer, RegistrationForm, RegistrationQuestion } from "@jiaoji/schema";
 import { AppError } from "@jiaoji/service-kit";
 import type { ZodType } from "zod";
+import { checkMapping } from "./mapping";
 
 export function parseInput<T>(schema: ZodType<T>, raw: unknown, message: string) {
   const result = schema.safeParse(raw);
@@ -40,6 +41,7 @@ export function validateAnswers(
       throw new AppError("validation_failed", "题号、答案格式或选项不正确，请重新核对报名表");
     }
     if (value.length > 0) {
+      if (mode === "submit") checkMapping(question, value);
       const sorted = Array.isArray(value) ? [...value].sort() : value;
       filled.set(question_id, { question_id, value: sorted });
     }
@@ -59,6 +61,8 @@ export function validateAnswers(
 export function sameQuestion(before: RegistrationQuestion, now: RegistrationQuestion) {
   if (!before.active || before.id !== now.id || before.label !== now.label) return false;
   if (before.kind !== now.kind) return false;
+  if ((before.target ?? "organizer") !== (now.target ?? "organizer")) return false;
+  if (before.contact_purpose !== now.contact_purpose) return false;
   if (before.kind === "short_text" || now.kind === "short_text") return true;
   const labels = new Map(before.options.map((option) => [option.id, option.label]));
   return (

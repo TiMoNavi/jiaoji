@@ -18,9 +18,12 @@ export type Duty = "staff" | "judge" | "guest";
 export interface RosterDeps {
   events: Pick<
     InternalApi<typeof EVENT_INTERNAL>,
-    "brief" | "beginRosterChange" | "finishRosterChange"
+    "brief" | "gates" | "beginRosterChange" | "finishRosterChange"
   >;
-  signups: Pick<InternalApi<typeof SIGNUP_INTERNAL>, "admit" | "standing" | "membership">;
+  signups: Pick<
+    InternalApi<typeof SIGNUP_INTERNAL>,
+    "admit" | "standing" | "membership" | "memberships"
+  >;
   identity: Pick<InternalApi<typeof IDENTITY_INTERNAL>, "digest" | "verified" | "cards">;
   onboarding: InternalApi<typeof ONBOARDING_INTERNAL>;
   /** 凭学号、核验码、链接认领的次数限制 */
