@@ -133,7 +133,13 @@ function HomeTabs({ state }: { state: HomePageState }) {
 }
 
 function HomeContent({ state, home }: { state: HomePageState; home: MyHome }) {
-  const { contacts, setIdentity, tab } = state;
+  const { contacts, setIdentity, tab, draft, source, reload } = state;
+  const [reading, setReading] = useState(0);
+  const paper = { home, reading, draft, source, onChange: reload };
+  const read = () => {
+    state.pick("profile");
+    setReading((request) => request + 1);
+  };
   return (
     <>
       <Hero
@@ -142,11 +148,10 @@ function HomeContent({ state, home }: { state: HomePageState; home: MyHome }) {
         contactCount={contacts?.length ?? 0}
         eventCount={state.eventCount}
         onEdit={() => setIdentity(true)}
+        onRead={read}
       />
       <HomeTabs state={state} />
-      {tab === "profile" && (
-        <ProfileTab draft={state.draft} source={state.source} onChange={state.reload} />
-      )}
+      {tab === "profile" && <ProfileTab {...paper} />}
       {tab === "contacts" && (
         <ContactsTab
           items={contacts ?? []}

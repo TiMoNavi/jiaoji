@@ -28,6 +28,7 @@ it("站点和导出统一匿名、无缓存、有时限，禁止跳转到别处"
       credentials: "omit",
       cache: "no-store",
       redirect: "error",
+      referrerPolicy: "no-referrer",
       signal: expect.any(AbortSignal),
     });
     expect(options.headers).toBeUndefined();
@@ -62,6 +63,9 @@ it("服务端失败与无权查看分开，未知内容或不可读图片不可�
 });
 
 it.each([
+  "/avatars/default-rect.png?from=private",
+  "/avatars/portrait.jpg",
+  "/avatars/../private.png",
   "/api/me/profile/media/demo",
   "https://other.invalid/photo",
   "/api/avatars/bridge",
@@ -73,3 +77,19 @@ it.each([
   expect(await fetchVisitorImage(path)).toBeNull();
   expect(request).not.toHaveBeenCalled();
 });
+
+it.each(["default-rect", "default-square", "contact-hi"])(
+  "长图使用内置插图时也不携带登录态和来源地址 %s",
+  async (asset) => {
+    const request = vi
+      .fn()
+      .mockResolvedValue(new Response("示例", { headers: { "Content-Type": "image/png" } }));
+    vi.stubGlobal("fetch", request);
+    const path = `/avatars/${asset}.png`;
+    expect((await fetchVisitorImage(path))?.type).toBe("image/png");
+    expect(request).toHaveBeenCalledWith(
+      path,
+      expect.objectContaining({ credentials: "omit", referrerPolicy: "no-referrer" }),
+    );
+  },
+);

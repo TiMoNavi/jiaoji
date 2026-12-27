@@ -1,4 +1,4 @@
-import type { ProfileData as ProfileDocument, ProfileFact } from "@jiaoji/schema";
+import type { MyHome, ProfileData as ProfileDocument, ProfileFact } from "@jiaoji/schema";
 import { fetchVisitorPage, visitorFallback } from "@jiaoji/api-client";
 import type { ProfileData } from "./profile-data";
 import { visitorData } from "./public-data";
@@ -53,10 +53,36 @@ export function publicationFor(input: unknown) {
 
 export type Publication = NonNullable<ReturnType<typeof publicationFor>>;
 
+export function homeRelease(home: MyHome, page?: ProfileDocument) {
+  const { handle, profile_published_at: updatedAt, public_page: enabled } = home;
+  if (!enabled || !handle || !updatedAt || home.share_path !== "/p/" + handle) return null;
+  if (
+    page &&
+    (page.meta.view !== "owner" ||
+      page.meta.draftVersion !== undefined ||
+      page.owner.handle !== handle ||
+      !page.meta.publishedNo ||
+      page.meta.updatedAt !== updatedAt)
+  )
+    return null;
+  return { handle, updatedAt, publishedNo: page?.meta.publishedNo };
+}
+
+export type ShareSource = Publication | NonNullable<ReturnType<typeof homeRelease>>;
+
 // 收紧某项可见性不一定增加发布号。用最新公开数据逐项比对，不能直接使用发布时缓存的副本。
-export async function confirmPublication(initial: Publication) {
-  const raw = await fetchVisitorPage(initial.profile.owner.handle);
+export async function confirmPublication(initial: ShareSource) {
+  const handle = "profile" in initial ? initial.profile.owner.handle : initial.handle;
+  const raw = await fetchVisitorPage(handle);
   const current = publicationFor(raw);
-  if (!current || JSON.stringify(current.profile) !== JSON.stringify(initial.profile)) return null;
+  if (!current || current.profile.owner.handle !== handle) return null;
+  if ("profile" in initial)
+    return JSON.stringify(current.profile) === JSON.stringify(initial.profile) ? current : null;
+  const { updatedAt, publishedNo } = current.profile.meta;
+  if (
+    updatedAt !== initial.updatedAt ||
+    (initial.publishedNo && publishedNo !== initial.publishedNo)
+  )
+    return null;
   return current;
 }
