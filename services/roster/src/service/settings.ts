@@ -2,6 +2,7 @@ import type { RosterEvent, RosterSettings } from "@jiaoji/schema";
 import { AppError } from "@jiaoji/server";
 import { eq } from "drizzle-orm";
 import { accessLog, rosters, registrationClearances } from "../db";
+import { assertRetained, availableUntil } from "./retention";
 import { manager } from "./access";
 import { rosterTransaction } from "./locking";
 import { assertAvailable } from "./reservations";
@@ -63,8 +64,10 @@ export async function changeRoster<T>(
   const start = performance.now();
   const { token, event } = await runtime.events.beginRosterChange({ event_id: eventId });
   try {
+    const deadline = availableUntil(event);
     return await rosterTransaction(runtime, eventId, async (tx) => {
       checkDeadline(start);
+      assertRetained(deadline, runtime.clock());
       await assertAvailable(tx, eventId, runtime.clock());
       const result = await write(tx);
       await validateChange(tx, event, runtime.clock());
@@ -72,6 +75,7 @@ export async function changeRoster<T>(
         .insert(accessLog)
         .values({ eventId, actorId: userId, action, createdAt: runtime.clock() });
       checkDeadline(start);
+      assertRetained(deadline, runtime.clock());
       return result;
     });
   } finally {

@@ -40,7 +40,7 @@ function useDraftThread() {
   const account = session.state === "signed-in" ? session.account : null;
   const event = session.state === "signed-in" ? currentEvent(session.events) : null;
   const draft = useProfileDraft(Boolean(account));
-  const publisher = useProfilePublisher();
+  const publisher = useProfilePublisher(account?.id, draft.view?.published_no);
   const thread = useAgentThread("profile", account?.id ?? null, {
     onUnauthorized: () => goLogin("/chat"),
     // AI 写了画像、发了卡片、切了阶段：侧栏重新读一遍草稿

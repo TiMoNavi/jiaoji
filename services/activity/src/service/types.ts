@@ -22,7 +22,18 @@ export type Snapshot = {
 };
 
 /** 附件的字节和记录归 file 服务 */
-export type ActivityFiles = InternalApi<typeof FILE_INTERNAL>;
+export type ActivityFiles = Pick<
+  InternalApi<typeof FILE_INTERNAL>,
+  | "reserve"
+  | "upload"
+  | "inspect"
+  | "complete"
+  | "cancel"
+  | "list"
+  | "link"
+  | "remove"
+  | "removeScope"
+>;
 
 /** 结束时间归 event 服务 */
 export type ActivityEvents = Pick<InternalApi<typeof EVENT_INTERNAL>, "gates">;

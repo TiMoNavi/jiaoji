@@ -28,12 +28,12 @@ const call = async (authorization: string) =>
 
 describe("内部接口按服务放行", () => {
   it("只有登记过的调用方能进来", async () => {
-    expect(allowedCallers("contact", "api").sort()).toEqual(["api", "notify", "profile"]);
+    expect(allowedCallers("contact", "api").sort()).toEqual(["api", "match", "notify", "profile"]);
     expect(await call(`Bearer profile.${secrets.profile}`)).toBe(200);
   });
 
-  it("推荐拿着自己的密钥也调不到联系方式", async () => {
-    expect(await call(`Bearer match.${secrets.match}`)).toBe(401);
+  it("推荐可请求介绍状态，具体数据仍由联系服务逐个方法限制", async () => {
+    expect(await call(`Bearer match.${secrets.match}`)).toBe(200);
     expect(await call(`Bearer agent.${secrets.agent}`)).toBe(401);
   });
 

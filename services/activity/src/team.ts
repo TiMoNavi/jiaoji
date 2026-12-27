@@ -6,6 +6,7 @@ import { TeamConfig, Uuid, type EventRole } from "@jiaoji/schema";
 import { AppError } from "@jiaoji/server";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
+import { teamCards } from "./cards/entities";
 import type { ActivityModule } from "./framework";
 import { rejectContacts } from "./text";
 import {
@@ -54,6 +55,7 @@ const everyone: EventRole[] = ["organizer", "member"];
 
 export const team: ActivityModule<TeamConfig, State> = {
   kind: "team",
+  cards: teamCards,
   version: 1,
   title: "组队",
   provides: ["teams"],

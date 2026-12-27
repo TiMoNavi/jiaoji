@@ -6,6 +6,7 @@ import {
   integer,
   jsonb,
   pgSchema,
+  primaryKey,
   text,
   timestamp,
   unique,
@@ -13,7 +14,12 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
-import type { ContentReportReason, ContentReportStatus } from "@jiaoji/schema";
+import type {
+  ContentReportReason,
+  ContentReportStatus,
+  FeedbackOpinion,
+  FeedbackTopic,
+} from "@jiaoji/schema";
 
 /** 本服务的 Postgres schema；数据库账号只能碰它和 shared */
 export const activitySchema = pgSchema("activity");
@@ -88,6 +94,46 @@ export const contentReports = activitySchema.table(
     check(
       "report_status",
       sql`(${t.status} = 'pending' AND ${t.resolvedAt} IS NULL AND ${t.version} = 1) OR (${t.status} IN ('kept','hidden') AND ${t.resolvedAt} IS NOT NULL AND ${t.version} = 2)`,
+    ),
+  ],
+);
+
+/** 仅用于本人修改和按人去重。到期或注销时整行删除，不保留姓名、文字或提交时刻。 */
+export const activityFeedback = activitySchema.table(
+  "activity_feedback",
+  {
+    eventId: uuid("event_id").notNull(),
+    userId: uuid("user_id").notNull(),
+    admissionId: uuid("admission_id").notNull(),
+    version: integer("version").notNull(),
+    opinion: text("opinion").$type<FeedbackOpinion>(),
+    topic: text("topic").$type<FeedbackTopic>(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.eventId, t.userId] }),
+    index("feedback_user_idx").on(t.userId),
+    check("feedback_version", sql`${t.version} > 0`),
+    check("feedback_opinion", sql`${t.opinion} IN ('again','okay','improve')`),
+    check("feedback_topic", sql`${t.topic} IN ('process','venue','people')`),
+  ],
+);
+
+/** 只保留本场六个独立档位的数量。无答卷编号，不能还原某人选了哪一对。 */
+export const feedbackTotals = activitySchema.table(
+  "feedback_totals",
+  {
+    eventId: uuid("event_id").primaryKey(),
+    again: integer("again").notNull().default(0),
+    okay: integer("okay").notNull().default(0),
+    improve: integer("improve").notNull().default(0),
+    process: integer("process").notNull().default(0),
+    venue: integer("venue").notNull().default(0),
+    people: integer("people").notNull().default(0),
+  },
+  (t) => [
+    check(
+      "feedback_nonnegative",
+      sql`least(${t.again},${t.okay},${t.improve},${t.process},${t.venue},${t.people})>=0`,
     ),
   ],
 );

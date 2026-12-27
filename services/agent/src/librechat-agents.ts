@@ -153,6 +153,16 @@ async function syncAgent(runtime: AgentSync, assistant: ResolvedAssistant): Prom
   return winner;
 }
 
+/** 默认模板也可能因为本场板块不全而定制，普通问答与找人不能共用同一个运行时。 */
+function forRuntime(assistant: ResolvedAssistant) {
+  if (assistant.event_id && assistant.ref.startsWith("preset:")) {
+    return { ...assistant, ref: `${assistant.purpose ?? "people"}:preset:${assistant.event_id}` };
+  }
+  return assistant.purpose === "activity"
+    ? { ...assistant, ref: `activity:${assistant.ref}` }
+    : assistant;
+}
+
 export function createLibreChatAgents(options: {
   baseUrl: string;
   email: string;
@@ -171,7 +181,8 @@ export function createLibreChatAgents(options: {
   const running = new Map<string, Promise<string>>();
   return {
     /** 返回这份配置对应的 Agent 编号；没有就建，变了就更新 */
-    ensure(assistant: ResolvedAssistant): Promise<string> {
+    ensure(config: ResolvedAssistant): Promise<string> {
+      const assistant = forRuntime(config);
       const current = running.get(assistant.ref);
       const next = (current ?? Promise.resolve(""))
         .catch(() => "")

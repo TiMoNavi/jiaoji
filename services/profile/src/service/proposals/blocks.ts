@@ -1,3 +1,4 @@
+import { checkBlockText, requireProfileBlock } from "../editor-policy";
 import type { OperationOf, Proposal } from "./session";
 import { getBlock } from "@jiaoji/schema";
 import { OpError } from "../types";
@@ -6,6 +7,8 @@ import { issuesText } from "../validation";
 
 export function addBlock(proposal: Proposal, op: OperationOf<"add_block">, index: number) {
   const { draft, lens, refs, applied } = proposal;
+  requireProfileBlock(op.type);
+  checkBlockText(op.title);
   const definition = getBlock(op.type);
   if (!definition) throw new OpError("validation_failed", `没有积木 ${op.type}`);
   if (op.variant && !definition.variants.includes(op.variant))
@@ -34,6 +37,7 @@ export function updateBlock(proposal: Proposal, op: OperationOf<"set_block">, in
   if (!node) throw new OpError("not_found", `找不到积木 ${op.block_id}`);
   if (proposer.actor === "ai" && node.userLocked)
     throw new OpError("user_locked", `本人手动调整过积木 ${node.id}，不要再改`);
+  checkBlockText({ title: op.title, props: op.props });
   const definition = getBlock(node.type)!;
   if (op.variant) {
     if (!definition.variants.includes(op.variant))
