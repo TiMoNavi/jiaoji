@@ -1,7 +1,7 @@
 import type { ResourceKind } from "@jiaoji/schema";
 import type { ProjectFact } from "../member-data";
 import { safeText } from "./authorization";
-import { incompatible, supports } from "./constraints";
+import { addressedOffer, incompatible, supports } from "./constraints";
 import { relevance, seeksCompany, topics } from "./terms";
 import type { EvidenceFact, NeedSignal } from "./types";
 
@@ -14,6 +14,7 @@ export interface Quote {
   id: string;
   text: string;
   project?: true;
+  direct?: boolean;
   category?: ResourceKind;
   terms: ReadonlySet<string>;
 }
@@ -44,6 +45,7 @@ function projectQuotes(id: string, { title, by, summary }: ProjectFact["project"
 function excerpts(fact: EvidenceFact & Partial<Pick<ProjectFact, "project">>): Quote[] {
   const { id, text, category, project } = fact;
   if (project && id.startsWith("p_")) return projectQuotes(id, project);
+  const direct = fact.role === "offer" && addressedOffer(text);
   return text
     .split(/[。！？；;\n]/u)
     .flatMap((line) => (line.length > 100 ? line.split(/[，,]/u) : [line]))
@@ -55,11 +57,12 @@ function excerpts(fact: EvidenceFact & Partial<Pick<ProjectFact, "project">>): Q
           line,
         ),
     )
-    .map((line) => ({ id, text: line, category, terms: topics(line) }));
+    .map((line) => ({ id, text: line, category, direct, terms: topics(line) }));
 }
 
 function supportsRequest(request: Requested, claim: Quote) {
-  if (!claim.project) return supports(request.text, request.category, claim.text, claim.category);
+  if (!claim.project)
+    return supports(request.text, request.category, claim.text, claim.category, claim.direct);
   if (
     request.category ||
     /导师|教练|讲师|教学|授课|培训|借|求职|招聘|赞助|采购/u.test(request.text)

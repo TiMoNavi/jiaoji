@@ -38,12 +38,23 @@ const action =
 const authorship =
   /^(?:我是|本人是|作为)?(?:本场|本次)?(?:作品|项目)?《[^《》\n]{1,60}》的?(?:联合|共同)?作者(?:$|[，,、])/u;
 
+/** 仅供给栏里直接说给读者的承诺可省略“我可以”，其他栏目里的同一句可能只是转述。 */
+export function addressedOffer(text: string) {
+  return (
+    /^(?:我)?帮(?:你|您|大家).{2,}/u.test(text.trim()) &&
+    !/[?？]|是否|吗|没有空|没空|没法|不行|得先|前提|如果|想法|希望|设想|计划|打算|暂时|不一定|收费|的人|的伙伴|[谁哪].{0,3}(?:能|愿意|可以)/u.test(
+      text,
+    )
+  );
+}
+
 /** 事实角色、行为和履约条件分别核验，词面接近不能绕过这些条件。 */
 export function supports(
   need: string,
   category: ResourceKind | null,
   quote: string,
   offer?: ResourceKind,
+  direct = false,
 ) {
   if (offer && category && offer !== category) return false;
   if (negative.test(quote) || tentative.test(quote) || passive.test(quote)) return false;
@@ -56,7 +67,7 @@ export function supports(
   if (offer && resource && offer !== resource) return false;
   const requires = resource && supplies[resource];
   if (requires) return requires.test(quote);
-  return action.test(quote) || authorship.test(quote);
+  return action.test(quote) || authorship.test(quote) || (direct && addressedOffer(quote));
 }
 
 const clockTimes = /上午|下午|中午|晚上|凌晨|早上|早晨|晚间|夜间|午后|清晨|傍晚/gu;
