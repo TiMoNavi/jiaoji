@@ -1,0 +1,114 @@
+// 使用现有本地样例，终点只核对真实跳转地址，其他页面的装配由各自脚本覆盖。
+import assert from "node:assert/strict";
+import { chromium } from "playwright";
+import { setup, finish, origin } from "./backend.mjs";
+import { activityId, date, eventId, me, requestId } from "./fixtures.mjs";
+
+const other = "a32ea8fe-1ac7-48bc-b5d2-665dcfe7c4e1";
+const destinations = [
+  [eventId, "talk", "/find?event=" + eventId],
+  [
+    other,
+    "discover&direction=interest&kind=person",
+    "/discover?event=" + other + "&via=discover&direction=interest&kind=person",
+  ],
+  [
+    other,
+    "team&activity=" + activityId + "&team=" + requestId + "&gap=1",
+    "/discover?event=" +
+      other +
+      "&via=team&activity=" +
+      activityId +
+      "&team=" +
+      requestId +
+      "&gap=1",
+  ],
+  [other, "history", "/inbox?event_id=" + other],
+  [other, "talk", "/events"],
+];
+
+function prepareActivities(data, id) {
+  const first = data["/events"].joined[0];
+  const second = { ...first, id: other, code: "PAPER4", title: "虚构纸桥分享会" };
+  data["/events"] = { organized: [], joined: [first, second] };
+  const draft = data["/me/profile/draft"];
+  const profile = data["/profiles/shiori/page"].profile;
+  data["/me/profile/draft"] = {
+    ...draft,
+    profile: { ...draft.profile, layout: profile.layout, facts: profile.facts },
+  };
+  data["/events/" + id + "/home"] = {
+    event_id: id,
+    profile: { state: "published" },
+    recommend: { state: "available", via: "talk" },
+    assistants: { people: true },
+    slots: [{ kind: "team", status: "available" }],
+    ended: false,
+  };
+  return first;
+}
+
+async function prepare({ page, data }, id, removed) {
+  const first = prepareActivities(data, id);
+  await page.addInitScript(
+    ({ owner, id }) => {
+      sessionStorage.setItem("jiaoji-interview-step:" + owner + ":" + id, "review");
+    },
+    { owner: me.id, id },
+  );
+  await page.route(/\/api\/me\/profile\/publish(\?|$)/, (route) => {
+    data["/me"] = { ...me, profile_published_at: date };
+    if (removed) data["/events"] = { organized: [], joined: [first] };
+    return route.fulfill({
+      json: {
+        ...data["/me/profile/draft"],
+        published_no: 1,
+        public_page: false,
+        public_profile: null,
+      },
+    });
+  });
+  await page.route(/\/(discover|events|inbox|find)(\?|$)/, (route) => {
+    if (!route.request().isNavigationRequest()) return route.fallback();
+    return route.fulfill({ contentType: "text/html", body: "<p>已回到原入口</p>" });
+  });
+}
+
+async function verify(browser, viewport, [id, via, target]) {
+  const test = await setup(browser, viewport);
+  const { page } = test;
+  try {
+    await prepare(test, id, target === "/events");
+    const path = origin + "/chat?from=find&event=" + id + "&via=" + via;
+    await page.goto(path);
+    await page.getByRole("button", { name: "预览并发布", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: "预览与发布" });
+    assert.equal(page.url(), path);
+    await dialog.getByRole("button", { name: "发布我的画像", exact: true }).click();
+    await page.waitForURL(origin + target, { timeout: 12000 });
+    assert(!test.calls.some((call) => call.key.endsWith("/turns")));
+    await finish(test);
+    console.info(
+      viewport.width,
+      "画像发布返回",
+      via.split("&")[0],
+      target === "/events" ? "移出后回列表" : "同场",
+    );
+  } finally {
+    if (!page.isClosed()) await page.close();
+  }
+}
+
+const browser = await chromium.launch({
+  channel: process.env.CHROME_CHANNEL || "chrome",
+  headless: true,
+});
+try {
+  for (const viewport of [
+    { width: 390, height: 844 },
+    { width: 1440, height: 900 },
+  ])
+    for (const example of destinations) await verify(browser, viewport, example);
+} finally {
+  await browser.close();
+}
