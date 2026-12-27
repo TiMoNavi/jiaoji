@@ -86,6 +86,8 @@ export type Level = z.infer<typeof Level>;
 
 export const Intent = z.object({
   goal: z.string().min(1),
+  /** 只作为已核验候选之间的排序提示，不能替代原话、硬条件或证据。 */
+  requestScope: z.enum(["topic", "specific"]).optional().catch(undefined),
   /** 需要哪一种帮助：例如“做过同类项目的人”“能给反馈的人”；只用于召回的措辞 */
   helpKind: z.string().default(""),
   constraints: z.array(z.string()).default([]),

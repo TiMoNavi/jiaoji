@@ -5,7 +5,7 @@
 import { DEFAULT_EXPOSURE } from "./exposure";
 import type { ExposureConfig, ExposureState } from "./exposure";
 import { screenCard } from "./safety";
-import { selectPicks } from "./score";
+import { requestPreference, selectPicks } from "./score";
 import type { SelectTrace } from "./score";
 import { Intent } from "./types";
 import type {
@@ -34,7 +34,12 @@ export interface MatchModels {
   /** 收到的 query 已遮蔽联系方式 */
   understand(query: string, context?: MatchContext): Promise<Understood>;
   /** 带上提问人自己的资料，才知道“和你互补”“和你相似”该对照什么；返回的第一个角度是直接满足需求的人 */
-  reason(intent: Intent, asker?: MatchCard, context?: MatchContext): Promise<Archetype[]>;
+  reason(
+    intent: Intent,
+    asker?: MatchCard,
+    context?: MatchContext,
+    query?: string,
+  ): Promise<Archetype[]>;
   /** 按一个角度的判断标准评估一批候选人。batch 里的 alias 是临时编号；返回的 Judgment.candidate 必须是 alias */
   evaluate(
     intent: Intent,
@@ -42,6 +47,7 @@ export interface MatchModels {
     batch: readonly { alias: string; card: MatchCard }[],
     asker?: MatchCard,
     context?: MatchContext,
+    query?: string,
   ): Promise<Judgment[]>;
 }
 
@@ -108,6 +114,10 @@ export type FindResult =
       trace: SelectTrace[];
     };
 
+function originalQuery(input: FindInput) {
+  return input.context ? modelText(input.query, input.context) : undefined;
+}
+
 function myInterests(input: FindInput) {
   if (input.asker?.userId !== input.askerId) return undefined;
   return interestsOnly(input.asker, input);
@@ -173,6 +183,7 @@ async function evaluate(
         batch.items.map(({ alias, card }) => ({ alias, card })),
         batch.items[0]!.asker,
         input.context,
+        batch.items[0]!.shared ? undefined : originalQuery(input),
       ),
     ),
   );
@@ -212,19 +223,19 @@ function verify(input: FindInput, evaluation: Awaited<ReturnType<typeof evaluate
 }
 async function select(
   input: FindInput,
-  config: ExposureConfig,
+  intent: Intent,
   archetypes: Archetype[],
-  verified: ReturnType<typeof verify>["verified"],
-  sources: ReadonlyMap<Verified, MatchCard>,
+  { verified, sources }: ReturnType<typeof verify>,
 ) {
   await input.ledger.load?.(verified.map((v) => v.candidate));
   const selected = selectPicks(verified, {
     angles: archetypes,
     context: input.context,
+    preference: requestPreference(input.context, originalQuery(input) ?? "", intent),
     sources,
     state: input.ledger,
     ...(input.random ? { random: input.random } : {}),
-    config,
+    config: input.config ?? DEFAULT_EXPOSURE,
   });
   const accepted = await input.ledger.recordExposure(
     selected.picks.map((pick) => pick.userId),
@@ -238,8 +249,18 @@ async function select(
   return { picks, solved, trace };
 }
 
+async function reason(input: FindInput, intent: Intent) {
+  const angles = await input.models.reason(
+    intent,
+    myCard(input, intent),
+    input.context,
+    originalQuery(input),
+  );
+  return withCriteria(intent, angles);
+}
+
 export async function find(input: FindInput): Promise<FindResult> {
-  const { context, config = DEFAULT_EXPOSURE, batchSize = 8, progress = () => {} } = input;
+  const { context, batchSize = 8, progress = () => {} } = input;
 
   progress("intent");
   const understood = await input.models.understand(modelText(input.query, context), context);
@@ -247,16 +268,15 @@ export async function find(input: FindInput): Promise<FindResult> {
   const intent = Intent.parse(understood.intent);
 
   progress("reason");
-  const angles = await input.models.reason(intent, myCard(input, intent), context);
-  const archetypes = withCriteria(intent, angles);
+  const archetypes = await reason(input, intent);
 
   progress("recall");
   const { screened, flagged } = await recallCandidates(input, intent, archetypes);
   progress("evaluate");
   const evaluation = await evaluate(input, intent, archetypes, screened, batchSize);
   progress("verify");
-  const { verified, sources, claims, seen } = verify(input, evaluation);
-  const { picks, solved, trace } = await select(input, config, archetypes, verified, sources);
+  const result = verify(input, evaluation);
+  const { picks, solved, trace } = await select(input, intent, archetypes, result);
   progress("done");
   return {
     status: picks.length > 0 ? "ok" : "empty",
@@ -267,9 +287,9 @@ export async function find(input: FindInput): Promise<FindResult> {
     metrics: {
       candidates: evaluation.items.length,
       flagged: flagged.length,
-      judged: seen.size,
+      judged: result.seen.size,
       batches: evaluation.batches.length,
-      claims,
+      claims: result.claims,
     },
     trace,
   };

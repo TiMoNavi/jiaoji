@@ -13,11 +13,13 @@ import { DEFAULT_EXPOSURE, decideExposure } from "./exposure";
 import type { BlockReason, ExposureConfig, ExposureState } from "./exposure";
 import { CREDIBILITY_SHARE, IMPORTANCE_WEIGHT, matchContextKey, phaseFocus } from "./types";
 import { normalizeQuote } from "./verify";
+import { tokenize } from "./recall";
 import type {
   Archetype,
   CardFact,
   Criterion,
   FitLevel,
+  Intent,
   MatchCard,
   MatchContext,
   Pick,
@@ -54,12 +56,57 @@ export function baseScore(v: Verified, criteria: readonly Criterion[]): number {
   return (1 - CREDIBILITY_SHARE) * coverage + (CREDIBILITY_SHARE * v.credibility.level) / 3;
 }
 
+type RequestPreference = { mode: "specific" } | { mode: "topic"; terms: ReadonlySet<string> };
+
+/** 只在原话确实是围绕活动主题的开放邀请时启用。模型的分类不能盖过具体限定。 */
+export function requestPreference(
+  context: MatchContext | undefined,
+  query: string,
+  intent: Intent,
+): RequestPreference | undefined {
+  if (!context || !phaseFocus(context)) return;
+  const specific = { mode: "specific" } as const;
+  if (intent.constraints.length || intent.requestScope === "specific") return specific;
+  if (intent.requestScope !== "topic") return;
+  const subject = query
+    .trim()
+    .replace(
+      /^(?:我(?:们)?)?(?:想要?|希望|打算|能否|可以)?(?:认识|结识|找|聊聊|交流)(?:几位|一位|一些|几个|一个)?(?:做|从事|关注|参与)?/u,
+      "",
+    )
+    .replace(/[。？！?!]+$/u, "")
+    .replace(/(?:的(?:人|朋友|同行|伙伴|同伴))$/u, "")
+    .trim();
+  const inEvent = [context.title, context.description].some((line) => line.includes(subject));
+  if (!inEvent || subject.length < 2) return specific;
+  return { mode: "topic", terms: new Set(tokenize(subject)) };
+}
+
+function invitesCollaboration(source: string, quote: string) {
+  // 截取的原文可能刚好省去否定词、第三人称或过去时，要连同整条事实检查。
+  if (
+    /不希望|不接受|不方便|未考虑|暂缓|已满员|不准备|介绍|招募|代发|代问|曾经|当时|过去|以前|去年|上届/u.test(
+      source,
+    )
+  )
+    return false;
+  if (
+    /(?:同事|同学|朋友|他人|别人|队友|对方|他们|她们|他|她)(?:也|还|都)?(?:愿|想|希望|打算|可以|期待|有意)/u.test(
+      source,
+    )
+  )
+    return false;
+  return /(?:愿意|乐意|有意|我愿|我想|可以|希望|期待|打算)[^。？！；]{0,22}(?:组队|加入|分工|协作|搭档|合作开发|一起完成)/u.test(
+    quote,
+  );
+}
+
 /** 时段只调整已经过门槛的证据排序。不能靠模型的判断文案或同卡里没被引用的其他事实加分。 */
 function phaseEvidence(focus: ReturnType<typeof phaseFocus>, fact: CardFact, quote: string) {
   if (!normalizeQuote(fact.text).includes(normalizeQuote(quote))) return false;
-  if (/不会|不能|不愿|不想|没做|没有|并非|暂不|拒绝/u.test(fact.text)) return false;
-  if (focus === "team")
-    return fact.role === "offer" && /队友|组队|加入|分工|协作|搭档|合作开发/u.test(quote);
+  if (/不会|不能|不愿|不想|没做|没有|并非|暂不|拒绝|不考虑|不再|无意|不打算|谢绝/u.test(fact.text))
+    return false;
+  if (focus === "team") return fact.role === "offer" && invitesCollaboration(fact.text, quote);
   if (fact.role !== "evidence") return false;
   if (focus === "build") return /调试|定位.*问题|排查|诊断|修复|解决|优化|排障/u.test(quote);
   if (focus === "demo")
@@ -70,24 +117,34 @@ function phaseEvidence(focus: ReturnType<typeof phaseFocus>, fact: CardFact, quo
   return false;
 }
 
-function contextualScore(v: Verified, criteria: readonly Criterion[], options: SelectOptions) {
-  const score = baseScore(v, criteria);
+function citedFocus(v: Verified, options: SelectOptions, required?: readonly Criterion[]) {
   const focus = phaseFocus(options.context);
   const card = options.sources?.get(v) ?? options.cards?.get(v.candidate);
-  if (!focus || !card || card.eventId !== options.context?.eventId) return score;
-  const matches = v.fits.some(
+  if (!focus || !card || card.eventId !== options.context?.eventId) return false;
+  const terms = options.preference?.mode === "topic" ? options.preference.terms : undefined;
+  return v.fits.some(
     (fit) =>
       fit.level >= 2 &&
       fit.quote &&
+      (!required || required.some((item) => item.id === fit.criterion)) &&
+      (!terms || tokenize(fit.quote).some((term) => terms.has(term))) &&
       card.facts.some(
         (fact) => fit.facts.includes(fact.id) && phaseEvidence(focus, fact, fit.quote),
       ),
   );
-  return score * 0.9 + (matches ? 0.1 : 0);
+}
+
+function contextualScore(v: Verified, criteria: readonly Criterion[], options: SelectOptions) {
+  const score = baseScore(v, criteria);
+  if (options.preference || !phaseFocus(options.context)) return score;
+  const card = options.sources?.get(v) ?? options.cards?.get(v.candidate);
+  if (!card || card.eventId !== options.context?.eventId) return score;
+  return score * 0.9 + (citedFocus(v, options) ? 0.1 : 0);
 }
 
 export interface SelectOptions {
   context?: MatchContext;
+  preference?: RequestPreference;
   cards?: ReadonlyMap<string, MatchCard>;
   /** 同一人从多个角度入选时，每次判断只能使用对应角度核对过的资料。 */
   sources?: ReadonlyMap<Verified, MatchCard>;
@@ -121,6 +178,25 @@ interface Scored {
   fit: FitLevel;
   score: number;
   tie: number;
+}
+
+/** 只在首角度已直接满足需求、且各条标准的加权满足度达到本批最佳时比较时段。
+ * 优势上限是履历可信度这一项的权重，不改任何标准的证据等级。 */
+function preferTopic(list: Scored[], options: SelectOptions) {
+  if (options.preference?.mode !== "topic") return;
+  const proof = ({ angle, v }: Scored) =>
+    angle.criteria.reduce(
+      (sum, criterion) => sum + IMPORTANCE_WEIGHT[criterion.importance] * levelOf(v, criterion.id),
+      0,
+    );
+  const best = Math.max(...list.map(proof));
+  for (const item of list) {
+    const fits =
+      item.fit === "direct" &&
+      proof(item) === best &&
+      citedFocus(item.v, options, gating(item.angle.criteria));
+    item.score = (item.score + (fits ? CREDIBILITY_SHARE : 0)) / (1 + CREDIBILITY_SHARE);
+  }
 }
 
 function sortCandidates(qualified: Map<string, Scored[]>, closest: Scored[]) {
@@ -163,6 +239,7 @@ function rankCandidates(
       qualified.get(angle.id)!.push(scored);
     }
   }
+  if (primary) preferTopic(qualified.get(primary.id)!, options);
   sortCandidates(qualified, closest);
   return { qualified, closest };
 }
