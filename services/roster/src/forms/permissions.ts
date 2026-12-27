@@ -6,11 +6,11 @@ import { revokeClearance } from "./clearance";
 
 const invalidEvent = () => new AppError("not_found", "活动或邀请已失效，请重新打开本场邀请");
 
-export async function organizer(runtime: RosterRuntime, actor: FormActor): Promise<FormReader> {
-  await manager(runtime, actor.user_id, actor.event_id);
-  const { event } = await runtime.events.brief({ event_id: actor.event_id });
-  if (event?.id.toLowerCase() !== actor.event_id) throw invalidEvent();
-  return { ...actor, role: "organizer" };
+export type FormManager = FormReader & { deadline: number };
+
+export async function organizer(runtime: RosterRuntime, actor: FormActor): Promise<FormManager> {
+  const deadline = await manager(runtime, actor.user_id, actor.event_id);
+  return { ...actor, role: "organizer", deadline };
 }
 
 function invitation(header?: string) {

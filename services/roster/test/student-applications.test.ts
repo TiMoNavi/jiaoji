@@ -162,7 +162,7 @@ it("审批遇到实际拒绝不清空其它申请，管理者可改核对下一�
   expect((await row()).applications).toHaveLength(0);
 });
 
-it("注销只清本人申请，结束后第 30 天清理真实申请和未匹配申请，保留已认领记录", async () => {
+it("注销只清本人申请，满 30 天后即使仍待汇总，普通接口也不再返回申请", async () => {
   const { submit, event, service, mine, advance, overview } = await applications();
   const wrong = randomUUID();
   await submit(visitor);
@@ -177,7 +177,7 @@ it("注销只清本人申请，结束后第 30 天清理真实申请和未匹配
   expect((await overview()).awaiting).toBe(1);
   advance(1);
   await service.sweep();
-  expect((await overview()).total).toBe(0);
-  expect((await mine(second)).state).toBeNull();
-  expect((await mine(wrong)).state).toBeNull();
+  await expect(overview()).rejects.toMatchObject({ code: "gone" });
+  await expect(mine(second)).rejects.toMatchObject({ code: "gone" });
+  await expect(mine(wrong)).rejects.toMatchObject({ code: "gone" });
 });
