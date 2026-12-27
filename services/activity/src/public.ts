@@ -23,7 +23,7 @@ export function createActivityApi(
   profiles: Publications,
   clock?: () => Date,
 ): InternalApi<typeof ACTIVITY_INTERNAL> {
-  const reader = createActivityReader(db, signups);
+  const reader = createActivityReader(db, signups, clock);
   return {
     notificationTarget: async (input) => ({
       available: await canOpenNotification(db, signups, events, input),

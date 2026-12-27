@@ -34,6 +34,7 @@ import {
 } from "@jiaoji/server";
 import type { createActivityService } from "./service";
 import { contestTiming } from "./contest";
+import { availableToAssistant } from "./opening";
 
 type Of<Kind extends ActivityKind> = Extract<ActivityView, { kind: Kind }>;
 type Person = { user_id: string; display_name: string };
@@ -182,9 +183,19 @@ function projectTool({ tool }: ToolContext) {
 
 function contestTool({ tool, clock }: ToolContext) {
   return tool(activityContest, ({ of }) => {
+    const boards = new Set(
+      of("board")
+        .filter((board) => board.open)
+        .map((board) => board.id),
+    );
     const contests = of("contest").map(({ title, open, links, config, data }) => ({
       name: title,
-      open: open && Boolean(links.entries) && !data.published_at && !contestTiming(config, clock()),
+      open:
+        open &&
+        !!links.entries &&
+        boards.has(links.entries) &&
+        !data.published_at &&
+        !contestTiming(config, clock()),
       closes_at: config.closes_at,
       tracks: config.tracks,
       criteria: config.criteria.map((item) => `${item.name}（满分 ${item.max}）`),
@@ -205,28 +216,33 @@ function contestTool({ tool, clock }: ToolContext) {
   });
 }
 
-function gamesTool({ tool }: ToolContext) {
+function gamesTool({ tool, clock }: ToolContext) {
   return tool(activityGames, ({ of }) => {
-    const tasks = of("tasks").flatMap(({ config, data }) =>
-      config.tasks.map((task) => ({
-        title: task.title,
-        description: task.description,
-        how: HOW[task.verify],
-        closes_at: config.closes_at,
-        done: Boolean(data.done[task.id]),
-      })),
-    );
-    const lotteries = of("lottery").map(({ title, config, data }) => ({
-      name: title,
-      eligible: data.eligible,
-      prizes: config.prizes.map((prize) => ({
-        name: prize.name,
-        count: prize.count,
-        winners: data.winners.filter((w) => w.prize_id === prize.id).map((w) => w.name),
-      })),
-    }));
+    const now = clock();
+    const tasks = of("tasks")
+      .filter((item) => item.open && !passed(item.config.closes_at, now))
+      .flatMap(({ config, data }) =>
+        config.tasks.map((task) => ({
+          title: task.title,
+          description: task.description,
+          how: HOW[task.verify],
+          closes_at: config.closes_at,
+          done: Boolean(data.done[task.id]),
+        })),
+      );
+    const lotteries = of("lottery")
+      .filter((item) => item.open)
+      .map(({ title, config, data }) => ({
+        name: title,
+        eligible: data.eligible,
+        prizes: config.prizes.map((prize) => ({
+          name: prize.name,
+          count: prize.count,
+          winners: data.winners.filter((w) => w.prize_id === prize.id).map((w) => w.name),
+        })),
+      }));
     const empty = !tasks.length && !lotteries.length;
-    return { tasks, lotteries, ...(empty ? { note: "这场活动没有打卡任务和抽奖" } : {}) };
+    return { tasks, lotteries, ...(empty ? { note: "目前没有开放的打卡任务或抽奖" } : {}) };
   });
 }
 
@@ -299,6 +315,17 @@ function personTool({ tool }: ToolContext) {
     };
   });
 }
+
+/** 本人可复查自己的记录，助手不能提前给出尚未开放的任务和作品。 */
+function byKind(items: ActivityView[], contract: ToolDefinition, now: Date): Board["of"] {
+  const available =
+    contract === activityMine
+      ? items
+      : items.filter((item) => availableToAssistant(item.kind, item.config, now));
+  return <Kind extends ActivityKind>(kind: Kind) =>
+    available.filter((item): item is Of<Kind> => item.kind === kind);
+}
+
 export function createActivityTools(
   events: Pick<InternalApi<typeof EVENT_INTERNAL>, "hosts">,
   signups: Pick<InternalApi<typeof SIGNUP_INTERNAL>, "matchEvent">,
@@ -311,12 +338,7 @@ export function createActivityTools(
         const { event_id: eventId } = await signups.matchEvent({ user_id: userId });
         if (!eventId) return { error: "用户现在没有参加活动" };
         const { items } = await activity.list(userId, eventId);
-        const board: Board = {
-          userId,
-          eventId,
-          of: <Kind extends ActivityKind>(kind: Kind) =>
-            items.filter((item): item is Of<Kind> => item.kind === kind),
-        };
+        const board: Board = { userId, eventId, of: byKind(items, contract, clock()) };
         return forModel(contract.output.parse(await run(board, contract.input.parse(input ?? {}))));
       } catch (error) {
         if (error instanceof AppError) return { error: error.message };

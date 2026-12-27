@@ -38,7 +38,7 @@ function assertOpen({ state, config, now, open, upstream, closedSources }: Conte
   if (!open) throw new AppError("conflict", "比赛已经关闭，请联系主办方");
   if (!upstream.entries) throw new AppError("conflict", "比赛还没接入项目看板，请联系主办方");
   if (closedSources?.has("entries"))
-    throw new AppError("conflict", "项目看板已经关闭，请联系主办方");
+    throw new AppError("conflict", "项目看板尚未开放或已关闭，请联系主办方");
   if (state.published) throw new AppError("conflict", "名次已经公布了");
   const problem = contestTiming(config, now);
   if (problem) throw new AppError("conflict", problem);

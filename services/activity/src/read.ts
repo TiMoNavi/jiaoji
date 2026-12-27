@@ -11,14 +11,14 @@ import type { ActivitySignups } from "./service";
 import type { Resources } from "./framework";
 import { MODULES } from "./registry";
 import { active, type State } from "./team/state";
+import { isUpcoming } from "./opening";
 
-/** 本场某几类板块提供的内容；没开这类板块时返回 null */
-async function collect<Name extends "attendees" | "entries">(
+async function sources(
   db: Pick<Db, "select">,
   eventId: string,
-  name: Name,
-  members: Snapshot["members"],
-): Promise<Resources[Name] | null> {
+  name: "attendees" | "entries",
+  now: Date,
+) {
   const kinds = Object.values(MODULES).filter((module) => module.provide?.[name]);
   const rows = await db
     .select()
@@ -33,6 +33,18 @@ async function collect<Name extends "attendees" | "entries">(
         ),
       ),
     );
+  return rows.filter((row) => !isUpcoming(row.config, now));
+}
+
+/** 至少一块已开放但无人签到为 []，所有签到尚未开放为 null。 */
+async function collect<Name extends "attendees" | "entries">(
+  db: Pick<Db, "select">,
+  eventId: string,
+  name: Name,
+  members: Snapshot["members"],
+  now: Date,
+): Promise<Resources[Name] | null> {
+  const rows = await sources(db, eventId, name, now);
   if (!rows.length) return null;
   const given = await Promise.all(
     rows.map((row) =>
@@ -43,7 +55,7 @@ async function collect<Name extends "attendees" | "entries">(
         config: row.config as never,
         state: row.state as never,
         actor: { userId: "", role: "member", participant: false, onsite: false },
-        now: new Date(),
+        now,
         members: async () => members.roles,
         names: async () => new Map(),
         upstream: {},
@@ -75,13 +87,14 @@ async function unassigned(db: Pick<Db, "select">, eventId: string, members: Snap
 export function createActivityReader(
   db: Pick<Db, "select">,
   signups: Pick<ActivitySignups, "roster">,
+  clock: () => Date = () => new Date(),
 ) {
   return {
     /** 已签到的人，或还没有队伍的人；活动没开对应的板块时返回 null */
     async pool(eventId: string, scope: "checked_in" | "no_team"): Promise<string[] | null> {
       const members = await membersOf({ signups }, eventId);
       if (scope === "checked_in") {
-        const present = await collect(db, eventId, "attendees", members);
+        const present = await collect(db, eventId, "attendees", members, clock());
         return present && [...new Set(present)].filter((id) => members.roles.has(id));
       }
       return unassigned(db, eventId, members);
@@ -90,7 +103,7 @@ export function createActivityReader(
     /** 本场项目看板上的项目 */
     async projects(eventId: string) {
       const members = await membersOf({ signups }, eventId);
-      const projects = await collect(db, eventId, "entries", members);
+      const projects = await collect(db, eventId, "entries", members, clock());
       // 看板留有提交时的队员快照。已离场者不能继续成为推荐依据。
       return (projects ?? []).map((entry) => ({
         ...entry,

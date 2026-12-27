@@ -1,6 +1,7 @@
 import { AppError } from "@jiaoji/server";
 import type { ActivityRuntime } from "./runtime";
 import { viewer } from "./permissions";
+import { assertOpened } from "../opening";
 import { context, membersOf, moduleOf } from "./states";
 import { listRows } from "./store";
 
@@ -51,10 +52,12 @@ export async function attachable(
 type Access = Awaited<ReturnType<typeof attachable>>;
 
 function deadlines(found: Access, deadline: string | null) {
+  const now = found.clock();
   const endsAt = found.endsAt ? Date.parse(found.endsAt) : Infinity;
   const closesAt = deadline ? Date.parse(deadline) : Infinity;
   return {
-    open: found.clock().getTime() < Math.min(endsAt, closesAt),
+    now,
+    open: now.getTime() < Math.min(endsAt, closesAt),
     first: endsAt < closesAt ? found.endsAt : deadline,
   };
 }
@@ -62,8 +65,9 @@ function deadlines(found: Access, deadline: string | null) {
 export function uploadSlot(found: Access, entryId: string) {
   const slot = found.slot(entryId);
   if (!slot) throw new AppError("not_found", "项目已撤下，请刷新看板");
-  const { open, first } = deadlines(found, slot.deadline);
+  const { now, open, first } = deadlines(found, slot.deadline);
   if (!open) throw new AppError("conflict", "活动或项目提交已截止，请联系主办方");
+  assertOpened({ config: found.row.config, now }, "项目提交");
   if (!found.row.open || !slot.writable)
     throw new AppError("forbidden", "只有本人或当前队员可上传，请确认项目和组队状态");
   return { team_name: slot.team_name, deadline: first };

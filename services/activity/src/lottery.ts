@@ -8,6 +8,7 @@ import { randomInt } from "node:crypto";
 import { z } from "zod";
 import type { ActivityModule, ModuleContext } from "./framework";
 import { rejectContacts } from "./text";
+import { assertOpened, isUpcoming } from "./opening";
 
 interface Winner {
   prize_id: string;
@@ -84,6 +85,7 @@ function reasonsFor(
   if (state.winners.some((winner) => winner.user_id === actor.userId))
     return ["你已经中奖，每人只能中一次"];
   if (state.excluded.includes(actor.userId)) return ["你的奖项已作废，不能再次参加"];
+  if (isUpcoming(config, context.now)) return ["抽奖尚未开放，请到开放时间再试"];
   if (!config.prizes.length) return ["主办方还没有设置奖项"];
   if (!vacant) return ["本次奖项已经抽完"];
   return missing(selection.required, actor.userId);
@@ -152,6 +154,7 @@ export const lottery: ActivityModule<LotteryConfig, State> = {
       afterEnd: false,
       whenClosed: "nobody",
       roles: ["organizer"],
+      checkAvailability: (context) => assertOpened(context, "抽奖"),
       async apply(context: Context, { prize_id }: z.infer<typeof draw>) {
         const { state, config, admissions } = context;
         const prize = config.prizes.find((item) => item.id === prize_id);
@@ -186,7 +189,10 @@ export const lottery: ActivityModule<LotteryConfig, State> = {
   async view(context): Promise<LotteryData> {
     const { state, config, actor } = context;
     const selection = await candidates(context);
-    const vacant = context.open && config.prizes.some((prize) => remainingSlots(state, prize) > 0);
+    const vacant =
+      context.open &&
+      !isUpcoming(config, context.now) &&
+      config.prizes.some((prize) => remainingSlots(state, prize) > 0);
     const reasons = reasonsFor(context, selection, vacant);
     return {
       winners: await visibleWinners(context, selection.roles),

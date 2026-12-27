@@ -10,6 +10,7 @@ import { taskCards } from "./cards/entities";
 import { confirmed } from "./attendance/ledger";
 import type { ActivityModule, ModuleContext } from "./framework";
 import { rejectContacts } from "./text";
+import { assertOpened, isUpcoming, openingChanged } from "./opening";
 
 interface Completion {
   at: string;
@@ -141,8 +142,11 @@ export const tasks: ActivityModule<TasksConfig, State> = {
   onEdit({ state, before, after }) {
     // 旧版只存完成时间。任务改验证方式或移除前，记住原方式，避免旧打卡充当新凭据。
     const next = new Map(after.config.tasks.map(({ id, verify }) => [id, verify]));
+    const current = openingChanged(before.config.opens_at, after.config.opens_at)
+      ? { ...state, secret: randomBytes(32).toString("base64url") }
+      : state;
     const changed = before.config.tasks.filter(({ id, verify }) => verify !== next.get(id));
-    if (!changed.length) return { state };
+    if (!changed.length) return { state: current };
     const done = { ...state.done };
     for (const [userId, entries] of Object.entries(state.done)) {
       const updated = { ...entries };
@@ -152,7 +156,7 @@ export const tasks: ActivityModule<TasksConfig, State> = {
       }
       done[userId] = updated;
     }
-    return { state: { ...state, done } };
+    return { state: { ...current, done } };
   },
   actions: {
     complete: {
@@ -160,7 +164,10 @@ export const tasks: ActivityModule<TasksConfig, State> = {
       roles: ["member"],
       afterEnd: false,
       whenClosed: "nobody",
-      checkAvailability: assertOpen,
+      checkAvailability(context) {
+        assertOpened(context, "打卡");
+        assertOpen(context);
+      },
       async apply(context: Context, { task_id, code }: z.infer<typeof complete>) {
         const task = taskOf(context.config, task_id);
         const { userId } = context.actor;
@@ -181,6 +188,10 @@ export const tasks: ActivityModule<TasksConfig, State> = {
       input: mark,
       roles: ["organizer"],
       onsite: true,
+      checkAvailability(context, { done, user_id, task_id }: z.infer<typeof mark>, replaying) {
+        const correction = !done && (replaying || completed(context, user_id)[task_id]);
+        if (!correction) assertOpened(context, "打卡");
+      },
       async apply(context: Context, { user_id, task_id, done }: z.infer<typeof mark>) {
         const task = taskOf(context.config, task_id);
         if (context.actor.role !== "organizer") assertOpen(context);
@@ -221,7 +232,7 @@ export const tasks: ActivityModule<TasksConfig, State> = {
     const codeTasks = config.tasks.filter((task) => task.verify === "code");
     return {
       ...mine,
-      ...(context.open && !ended(context)
+      ...(context.open && !isUpcoming(config, context.now) && !ended(context)
         ? {
             codes: Object.fromEntries(
               codeTasks.map((task) => [task.id, codeOf(state.secret, task.id)]),
@@ -233,6 +244,7 @@ export const tasks: ActivityModule<TasksConfig, State> = {
   },
   provide: {
     async completions(context) {
+      if (isUpcoming(context.config, context.now)) return [];
       const progress = activeProgress(context, await context.members(), "current");
       return progress.map(({ user_id, done }) => ({ user_id, done: done.length }));
     },
