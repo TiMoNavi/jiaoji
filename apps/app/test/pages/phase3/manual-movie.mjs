@@ -68,7 +68,15 @@ async function saveAndCopy(page, published, state) {
   assert(bytes.readUInt32BE(20) > 1080);
   assert(state.publicReads >= before + 2, "导出前后均需重新核对公开授权");
   await pause(page, 1000);
-  await click(button(published, "复制链接"));
+  const [receipt] = await Promise.all([
+    page.waitForResponse(
+      (res) =>
+        res.request().method() === "POST" &&
+        new URL(res.url()).pathname.endsWith("/sharing/actions"),
+    ),
+    click(button(published, "复制链接")),
+  ]);
+  assert(receipt.ok(), "复制成功后应收到反馈回执");
   await button(published, "已复制").waitFor();
   assert(state.answer.copied);
   const link = await page.evaluate(() => window.exampleLink);
@@ -82,7 +90,7 @@ async function inspectDownload(view, result, focus, images) {
   const file = await readFile(join(folder, result.name));
   const source = file.toString("base64");
   await view.setContent(
-    '<body style="margin:0;background:#eef0f4"><img alt="下载的长图" style="display:block;width:min(100%,470px);margin:auto" src="data:image/png;base64,' +
+    '<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><body style="margin:0;background:#eef0f4"><img alt="下载的长图" style="display:block;width:min(100%,470px);margin:auto" src="data:image/png;base64,' +
       source +
       '"></body>',
   );
