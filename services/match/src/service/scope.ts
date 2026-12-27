@@ -1,64 +1,94 @@
-import type { MatchRuntime } from "./runtime";
-import type { FindScope } from "./types";
-import { indexFor } from "./sessions";
-import { MatchError } from "./results";
-import { RecallIndex } from "../recall";
+import type { EventContext, PersonBrief } from "@jiaoji/schema";
 import { spokenTime } from "@jiaoji/server";
-import type { PersonBrief } from "@jiaoji/schema";
+import { matchContext, type MatchCard, type MatchContext } from "../types";
+import { allowedCard, modelText } from "../verify";
+import { MatchError } from "./results";
+import type { MatchRuntime } from "./runtime";
 import { clip } from "./text";
-import { redactForModel } from "../safety";
-import type { CardFact, MatchCard } from "../types";
-import { extractJson } from "../json";
+import type { FindScope, Owner } from "./types";
 
-/** 只在某个范围里找。范围随时在变，不缓存 */
+/** 每次按当前读者的权限重取，再限定范围。个人主页仍然可见不代表仍允许推荐。 */
 export async function scoped(
   runtime: MatchRuntime,
   eventId: string,
   viewerId: string,
   scope: FindScope,
+  context?: MatchContext,
 ) {
   const { data } = runtime;
-
-  const everyone = await indexFor(runtime, eventId, viewerId);
+  const current = new Map<string, MatchCard>();
+  for (const card of await data.members(eventId, viewerId)) {
+    if (card.userId === viewerId) continue;
+    const safe = allowedCard(card, { context });
+    if (safe) current.set(card.userId, safe);
+  }
+  const everyone = [...current.values()];
   if (scope === "all") return everyone;
   const ids = await data.pool(eventId, scope);
   const board = scope === "checked_in" ? "签到" : "组队";
   if (!ids) throw new MatchError(`这场活动没有开${board}，不能按这个范围找，可以改成全场`);
   const allowed = new Set(ids);
-  const cards = everyone.cards.filter((card) => allowed.has(card.userId));
+  const cards = everyone.filter((card) => allowed.has(card.userId));
   if (!cards.length) throw new MatchError("这个范围里暂时没有可以推荐的人，可以改成全场");
-  return { cards, index: new RecallIndex(cards) };
+  return cards;
 }
 
 export async function eventOf(
   runtime: MatchRuntime,
   owner: { userId: string; conversationId?: string },
 ) {
-  const { options } = runtime;
-
-  const eventId = await options.resolveEvent(owner);
+  const eventId = await runtime.options.resolveEvent(owner);
   if (!eventId) throw new MatchError("这个对话没有关联的活动，无法找人");
   return eventId;
 }
 
-export async function eventBrief(runtime: MatchRuntime, eventId: string) {
-  const { options, now } = runtime;
+export async function currentEvent(runtime: MatchRuntime, owner: Owner) {
+  const eventId = await eventOf(runtime, owner);
+  const read = runtime.options.eventContext;
+  if (!read) return { eventId, event: null, context: undefined };
+  const event = await read(eventId);
+  // 老的本地样例只提供展示摘要，没有活动编号或活动类型。
+  if (event && !event.id && !event.profile.kind) return { eventId, event, context: undefined };
+  if (!event || event.id !== eventId) throw new MatchError("找不到当前活动信息，请重新进入活动");
+  return { eventId, event, context: matchContext(event) };
+}
 
-  const event = await options.eventContext?.(eventId);
-  if (!event) return null;
-  const at = now();
+/** null 表示没有已发布的画像。本人关闭被推荐或没有可引事实时，仍可拿空卡主动找人。 */
+export async function dialogueFor(runtime: MatchRuntime, owner: Owner) {
+  const active = await currentEvent(runtime, owner);
+  const { eventId, context } = active;
+  const mine = await runtime.data.ownCard(eventId, owner.userId);
+  if (context && (!mine || mine.eventId !== eventId || mine.userId !== owner.userId)) {
+    throw new MatchError("请先完善并发布我的画像，再回来找人");
+  }
+  const asker = mine?.userId === owner.userId ? allowedCard(mine, { context }) : undefined;
+  return { ...active, asker };
+}
+
+export function phaseFields(context?: MatchContext) {
+  if (!context) return {};
+  const phase = context.phase;
   return {
-    title: event.title,
-    description: event.description,
+    template_id: context.template,
+    current_phase: phase?.id,
+    phase_label: phase && modelText(phase.label, context),
+    phase_goal: phase && modelText(phase.goal, context),
+    phase_gap: context.phaseGap,
+    phase_version: context.phaseVersion,
+  };
+}
+
+export function eventBrief(event: EventContext | null, context?: MatchContext) {
+  if (!event) return null;
+  const text = (line: string) => modelText(line, context);
+  return {
+    title: text(event.title),
+    description: text(event.description),
     starts_at: event.starts_at && spokenTime(event.starts_at),
     ends_at: event.ends_at && spokenTime(event.ends_at),
-    audience: event.profile.audience,
-    match_goals: event.profile.match_goals,
-    current_phase: event.profile.phases.find(
-      (phase) =>
-        (!phase.starts_at || Date.parse(phase.starts_at) <= at) &&
-        (!phase.until || Date.parse(phase.until) > at),
-    )?.goal,
+    audience: text(event.profile.audience),
+    match_goals: event.profile.match_goals.map(text).filter(Boolean),
+    ...phaseFields(context),
   };
 }
 
@@ -69,52 +99,18 @@ export async function briefOf(
   userId: string,
   extra: Partial<PersonBrief> = {},
   view: "none" | "about" | "full" = "about",
+  context?: MatchContext,
 ): Promise<PersonBrief | null> {
-  const { data } = runtime;
-
-  const profile = await data.profile(eventId, viewerId, userId, view);
-  if (!profile) return null;
+  const profile = await runtime.data.profile(eventId, viewerId, userId, view);
+  if (!profile || profile.id !== userId) return null;
+  const text = (line: string) => modelText(line, context);
   return {
     id: profile.id,
-    name: profile.name,
+    name: text(profile.name) || "本场成员",
     ...(profile.page ? { page: profile.page } : {}),
     ...(profile.handle ? { handle: profile.handle } : {}),
-    tagline: clip(redactForModel(profile.tagline ?? ""), 120),
-    tags: (profile.tags ?? []).slice(0, 5),
+    tagline: clip(text(profile.tagline ?? ""), 120),
+    tags: (profile.tags ?? []).map(text).filter(Boolean).slice(0, 5),
     ...extra,
   };
-}
-
-/** 把自我介绍拆成匹配卡事实；只拆写到的，不补充 */
-export async function askerFromIntro(
-  runtime: MatchRuntime,
-  intro: string,
-): Promise<MatchCard | undefined> {
-  const { chat } = runtime;
-
-  const { content } = await chat({
-    model: "deepseek-flash",
-    thinking: false,
-    maxTokens: 1500,
-    label: "自我介绍",
-    user: `把下面这段自我介绍拆成几条事实，只输出 JSON 数组：[{"role":"offer|interest|identity|style","text":"…"}]。
-role：offer=会做什么/擅长什么；interest=兴趣爱好、关心的话题；identity=身份、背景（学校、专业、行业）；style=做事风格、性格。
-只拆资料里写到的，不要补充；每条一句话，不超过 40 字。
-<intro>${redactForModel(intro)}</intro>`,
-  });
-  const roles = new Set(["offer", "interest", "identity", "style"]);
-  const facts: CardFact[] = extractJson<{ role?: string; text?: string }[]>(content).flatMap(
-    (item, i) =>
-      item.text && roles.has(String(item.role))
-        ? [
-            {
-              id: `me_${i}`,
-              role: item.role as CardFact["role"],
-              block: "intro",
-              text: String(item.text),
-            },
-          ]
-        : [],
-  );
-  return facts.length > 0 ? { userId: "me", eventId: "", facts } : undefined;
 }
