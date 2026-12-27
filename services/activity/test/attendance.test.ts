@@ -8,6 +8,7 @@ import { admin, conference, endsAt, guest, owner, peer, staff } from "./fixtures
 import { eq } from "drizzle-orm";
 import { activities } from "../src/db";
 import { createAttendance } from "../src/attendance";
+import { createActivityCards } from "../src/cards";
 
 let storage: Awaited<ReturnType<typeof createTestDb>>;
 let db: Db;
@@ -92,6 +93,8 @@ it("无入场轮次的旧记录可查原始补签，不能算作当前参加者�
     })
     .where(eq(activities.id, row.id));
   expect(await attendance()).toEqual({ enabled: true, user_ids: [peer] });
+  const reader = createActivityReader(db, scene.signups);
+  expect(await reader.pool(scene.id, "checked_in")).toEqual([peer]);
   const result = await scene.service.report(owner, scene.id);
   const parsed = ACTIVITY_INTERNAL.report.output.parse(result);
   const table = parsed.tables[0]!;
@@ -131,4 +134,59 @@ it("等待报名资格核验时撤销的签到不计数，不把本地事务留�
     { gates: async () => scene.gates },
   );
   expect(await reader.attendance({ event_id: scene.id })).toEqual({ enabled: true, user_ids: [] });
+});
+
+async function previousAttendance() {
+  const before = "2036-10-01T07:00:00Z";
+  const task = { id: randomUUID(), title: "集章", description: "", verify: "self" };
+  const arrival = await scene.checkin();
+  const tasks = await scene.service.create(admin, scene.id, {
+    kind: "tasks",
+    config: { tasks: [task], closes_at: null },
+  });
+  await db
+    .update(activities)
+    .set({ state: { secret: randomUUID(), present: { [guest]: { at: before, by: "scan" } } } })
+    .where(eq(activities.id, arrival.id));
+  await db
+    .update(activities)
+    .set({ state: { secret: randomUUID(), done: { [guest]: { [task.id]: before } } } })
+    .where(eq(activities.id, tasks.id));
+  const reader = createActivityCards(
+    db,
+    scene.signups,
+    { gates: async () => scene.gates },
+    {
+      publishedUserIds: async ({ ids }) => ({ ids, public_ids: [] }),
+    },
+    () => new Date(scene.time.millis),
+  );
+  return { before, task, arrival, tasks, reader };
+}
+
+it("没有对应入场轮次的历史时间不占用首页进度和新打卡，重新确认后才进入本轮", async () => {
+  const { before, task, arrival, tasks, reader } = await previousAttendance();
+  const input = { event_id: scene.id, user_id: guest };
+  expect((await reader.home(input)).modules).toMatchObject([
+    { kind: "checkin", checked_in: false, actions: ["scan"] },
+    { kind: "tasks", done: 0 },
+  ]);
+  expect((await reader.cards(input)).items).toMatchObject([
+    { kind: "task", actions: ["complete"] },
+  ]);
+  await scene.mark(staff, arrival.id, guest);
+  await scene.act(guest, tasks.id, "complete", { task_id: task.id });
+  expect((await reader.home(input)).modules).toMatchObject([
+    { kind: "checkin", checked_in: true },
+    { kind: "tasks", done: 1 },
+  ]);
+  expect((await reader.cards(input)).items).toEqual([]);
+  expect(await attendance()).toEqual({ enabled: true, user_ids: [guest] });
+  for (const board of [arrival, tasks]) {
+    const [stored] = await db
+      .select({ state: activities.state })
+      .from(activities)
+      .where(eq(activities.id, board.id));
+    expect(JSON.stringify(stored?.state)).toContain(before);
+  }
 });

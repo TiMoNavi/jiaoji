@@ -23,7 +23,7 @@ interface AttendanceSource {
 export const confirmed = (
   entry: { admissionId?: string },
   admissionId: string | undefined,
-): admissionId is string => Boolean(admissionId && admissionId === entry.admissionId);
+): boolean => Boolean(admissionId && admissionId === entry.admissionId);
 
 function participant(
   userId: string,
@@ -36,7 +36,7 @@ function participant(
   const matched = confirmed(entry, admissionId);
   return {
     userId,
-    admissionId: matched ? admissionId : null,
+    admissionId: matched ? (admissionId ?? null) : null,
     at: entry.at,
     method: entry.method,
     status: matched ? "已签到" : "历史签到，入场待核实",
