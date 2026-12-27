@@ -11,7 +11,7 @@ import {
 import "../enrollment/enrollment.css";
 import { useReportDownload } from "../report-panel";
 
-import { avatarStyle, avatarText } from "@jiaoji/web-kit/event/avatar";
+import { MemberPortrait } from "../member-portrait";
 import { describeTime } from "@jiaoji/web-kit/event/format";
 import { ProfileStatusMark } from "@jiaoji/web-kit/event/profile-status";
 
@@ -137,9 +137,7 @@ type MemberRowProps = {
 function MemberIdentity({ member }: Pick<MemberRowProps, "member">) {
   return (
     <>
-      <b className="ap-avatar" style={avatarStyle(member.display_name)} aria-hidden="true">
-        {avatarText(member.display_name)}
-      </b>
+      <MemberPortrait size={36} className="ap-avatar" />
       <span className="ap-member-name">
         {member.display_name}
         {!member.has_profile && <ProfileStatusMark />}
