@@ -7,6 +7,7 @@ import type { EventGate } from "@jiaoji/schema";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { eventMembers } from "../src/db";
 import { createSignupService } from "../src/service";
+import { createSignupApi } from "../src/public";
 
 const host = randomUUID();
 const lower = "00000000-0000-4000-8000-000000000001";
@@ -315,4 +316,37 @@ it("普通暂停仍允许已申请者获批、放回和名单直通，包括超�
     duties: ["guest"],
   });
   expect(await service.counts([eventId])).toEqual([{ event_id: eventId, active: 4, pending: 0 }]);
+});
+
+it("明确选场只核准已发布且已入场的原场，结束和再次入场可区分", async () => {
+  const { service, eventId, gate } = await admissions("draft");
+  const api = createSignupApi(service);
+  const entry = (user_id: string) =>
+    api.standing({ user_id, event_id: eventId, verify_event: true });
+  await expect(api.standing({ user_id: host, event_id: eventId })).resolves.toEqual({
+    standing: { role: "organizer", participant: false, onsite: true },
+  });
+  await expect(entry(host)).resolves.toEqual({ standing: null });
+  gate.status = "published";
+  await db.insert(eventMembers).values({ eventId, userId: lower, state: "pending" });
+  await expect(entry(lower)).resolves.toEqual({ standing: null });
+  await service.setMember(host, eventId, lower, "approve");
+  const first = await entry(lower);
+  expect(first.standing?.event).toMatchObject({
+    id: eventId,
+    ended: false,
+    admission_id: expect.any(String),
+  });
+  await service.setMember(host, eventId, lower, "remove");
+  await expect(entry(lower)).resolves.toEqual({ standing: null });
+  await service.setMember(host, eventId, lower, "approve");
+  expect((await entry(lower)).standing?.event?.admission_id).not.toBe(
+    first.standing?.event?.admission_id,
+  );
+  gate.ends_at = "2001-01-01T00:00:00Z";
+  await expect(entry(lower)).resolves.toMatchObject({
+    standing: { event: { id: eventId, ended: true } },
+  });
+  gate.id = randomUUID();
+  await expect(entry(lower)).resolves.toEqual({ standing: null });
 });
