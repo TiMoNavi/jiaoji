@@ -1,0 +1,169 @@
+"use client";
+
+import { useState, useEffect, useEffectEvent, type ReactNode } from "react";
+import { Globe2 } from "lucide-react";
+import { consumeFind, returnToCards } from "@jiaoji/feature-discovery/find-handoff";
+import { hideContacts } from "@jiaoji/web-kit/components/flow/store";
+import type { useAssistant } from "@/lib/assistant-thread";
+import type { Venue } from "@/app/(product)/find/direction";
+import { AgentView, agentItems } from "./agent-view";
+import { Thread, type Item } from "./thread";
+import {
+  openingLine,
+  recentPeople,
+  previousCards,
+  type findEntry,
+  type FindReturn,
+} from "./find-search";
+import { useFindViewport } from "./find-keyboard";
+import { FindPlanet, ToCards } from "./find-planet";
+
+type Assistant = ReturnType<typeof useAssistant>;
+type Ready = Extract<Assistant["page"], { state: "ready" }>;
+type SceneProps = {
+  page: Ready;
+  assistant: Assistant;
+  home: Venue;
+  other: ReactNode;
+  route: ReturnType<typeof useFindBridge>;
+};
+type Mode = "planet" | "leaving" | "chat";
+
+/** 重新核验会卸载原对话，外层只暂存返回路径，绝不缓存找人原句与人选。 */
+export function useFindBridge(entry: ReturnType<typeof findEntry>) {
+  const [saved, remember] = useState<FindReturn>();
+  return { ...entry, saved, remember };
+}
+
+function useScene({ page, assistant, route }: SceneProps) {
+  const { eventId, userId } = page.scope;
+  const previous = previousCards(route.saved, userId, eventId, route.transfer);
+  const token = previous ? null : route.transfer;
+  const [mode, setMode] = useState<Mode>(
+    (route.discover && !previous) || !page.thread.entries.length ? "planet" : "chat",
+  );
+  const back = previous ?? returnToCards(eventId);
+  const [retry, setRetry] = useState(false);
+  function ask(text: string) {
+    if (mode !== "planet" || page.question || !text.trim()) return;
+    setRetry(false);
+    setMode(window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "chat" : "leaving");
+    void assistant.send(hideContacts(text));
+  }
+  const receive = useEffectEvent((id: string) => {
+    const incoming = consumeFind(eventId, userId, id);
+    if (!incoming) {
+      setRetry(true);
+      return;
+    }
+    route.remember({ eventId, userId, transfer: id, back: incoming.back });
+    if (incoming.question) ask(incoming.question);
+  });
+  useEffect(() => {
+    if (!token) return;
+    // 在权限和当前身份核对完之后读一次，避免严格模式预挂载时消费。
+    const pending = window.setTimeout(() => receive(token), 0);
+    return () => window.clearTimeout(pending);
+  }, [token, eventId, userId]);
+  useEffect(() => {
+    if (mode !== "leaving") return;
+    const fade = window.setTimeout(() => setMode("chat"), 420);
+    return () => window.clearTimeout(fade);
+  }, [mode]);
+  return { mode, setMode, ask, back, retry };
+}
+
+type Show = { scene: ReturnType<typeof useScene> };
+function FindTop({ page, assistant, other, scene }: SceneProps & Show) {
+  return (
+    <>
+      <ToCards href={scene.back} />
+      <button
+        type="button"
+        className="tp-ghost find-reopen"
+        disabled={!!page.question}
+        onClick={() => scene.setMode("planet")}
+      >
+        <Globe2 size={17} aria-hidden />
+        回到星球
+      </button>
+      {other}
+      <button
+        type="button"
+        className="tp-ghost"
+        disabled={!!page.question}
+        onClick={assistant.reset}
+      >
+        重新聊
+      </button>
+    </>
+  );
+}
+
+function FindThread(props: SceneProps & Show) {
+  const { page, assistant } = props;
+  const { scope, thread, question } = page;
+  const submit = (text: string) => assistant.send(hideContacts(text));
+  const entries = agentItems(thread.entries, undefined, {
+    load: assistant.loadPerson,
+    say: submit,
+    eventId: scope.eventId,
+    allowIntroduce: true,
+  });
+  const welcome: Item = {
+    id: -1,
+    from: "ai",
+    node: <p className="tp-say tp-say-plain">{openingLine(false)}</p>,
+  };
+  if (question) {
+    entries.push({ id: -2, from: "me", node: <p>{question}</p> });
+    entries.push({
+      id: -3,
+      from: "ai",
+      node: (
+        <p className="tp-say tp-say-plain" role="status">
+          正在从本场同意被推荐的人里找…
+        </p>
+      ),
+    });
+  }
+  return (
+    <AgentView thread={{ busy: !!question, round: thread.round, send: submit }}>
+      <Thread
+        title="帮我找人"
+        top={<FindTop {...props} />}
+        items={[welcome, ...entries]}
+        placeholder="说说你想找谁，或想一起做什么"
+        busy={!!question}
+        onSend={submit}
+      />
+    </AgentView>
+  );
+}
+
+export function FindScene(props: SceneProps) {
+  const scene = useScene(props);
+  const stage = useFindViewport();
+  const { page, assistant, home, other } = props;
+  return (
+    <div ref={stage} className="find-stage" data-mode={scene.mode}>
+      {scene.mode === "chat" ? (
+        <FindThread {...props} scene={scene} />
+      ) : (
+        <FindPlanet
+          home={home}
+          other={other}
+          back={scene.back}
+          onAsk={scene.ask}
+          onHistory={() => scene.setMode("chat")}
+          previous={!!page.thread.entries.length}
+          leaving={scene.mode === "leaving"}
+          question={page.question ?? ""}
+          retry={scene.retry}
+          people={recentPeople(page.thread.entries)}
+          load={assistant.loadPerson}
+        />
+      )}
+    </div>
+  );
+}

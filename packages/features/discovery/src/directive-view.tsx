@@ -51,6 +51,7 @@ function usePeopleDialog(props: PeopleProps) {
   const { directive, load, eventId, allowIntroduce } = props;
   const { opened, setOpened, draft, setDraft, reopen } = usePersonRequest(props);
   const actions: PeopleActions = {
+    eventId,
     open(person) {
       setDraft(undefined);
       setOpened(person);

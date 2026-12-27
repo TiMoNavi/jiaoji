@@ -5,6 +5,7 @@
   "description": "理解需求和人物推荐",
   "type": "module",
   "exports": {
+    "./people-cards": "./src/people-cards.tsx",
     "./find-handoff": "./src/find-handoff.ts",
     "./needs": "./src/discover/needs.ts",
     "./discover": "./src/discover/index.tsx",

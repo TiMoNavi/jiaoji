@@ -10,9 +10,7 @@ import { useAssistant } from "@/lib/assistant-thread";
 import { beginProfile } from "@/lib/assistant-return";
 import type { AssistantScope, Purpose } from "@/lib/assistant-session";
 import {
-  CurrentDirection,
   availability,
-  cuePhrases,
   entryOptions,
   profilePath,
   switchPath,
@@ -21,6 +19,8 @@ import {
 } from "@/app/(product)/find/direction";
 import { AgentView, agentItems } from "./agent-view";
 import { Say, Thread, type Item } from "./thread";
+import { FindScene, useFindBridge } from "./find-scene";
+import { findEntry } from "./find-search";
 import "./find-states.css";
 
 type Assistant = ReturnType<typeof useAssistant>;
@@ -153,20 +153,16 @@ function prompt(assistant: Assistant, home: Venue | null | undefined, check: Che
   return unavailable(assistant, check === "open");
 }
 
-function greeting({ event, scope }: Ready, home: Venue, over: boolean): Item {
-  const general = scope.purpose === "activity";
+function activityGreeting({ event }: Ready, over: boolean): Item {
   const text = over
     ? `「${event.title}」已结束，只能回顾仍可查看的对话。`
-    : general
-      ? `关于「${event.title}」，你想了解哪些活动安排？`
-      : `想在「${event.title}」认识谁？说说你想做的事，或想请教的问题。`;
+    : `关于「${event.title}」，你想了解哪些活动安排？`;
   return {
     id: -1,
     from: "ai",
     node: (
       <>
         <Say text={text} />
-        {!over && !general && <CurrentDirection eventId={scope.eventId} home={home} />}
         {over && (
           <a className="tp-ghost" href="/events">
             查看活动
@@ -176,30 +172,14 @@ function greeting({ event, scope }: Ready, home: Venue, over: boolean): Item {
     ),
   };
 }
-
-function threadEntries(page: Ready, assistant: Assistant, over: boolean) {
+function activityConversation(page: Ready, assistant: Assistant, home: Venue, over: boolean) {
   const { scope, thread, question } = page;
-  const submit = (text: string) => (over ? Promise.resolve() : assistant.send(hideContacts(text)));
-  const people =
-    scope.purpose === "people"
-      ? { load: assistant.loadPerson, say: submit, eventId: scope.eventId, allowIntroduce: !over }
-      : undefined;
-  const entries = agentItems(thread.entries, undefined, people);
+  const greeting = activityGreeting(page, over);
+  const submit = (value: string) =>
+    over ? Promise.resolve() : assistant.send(hideContacts(value));
+  const entries = agentItems(thread.entries);
   if (question) entries.push({ id: -2, from: "me", node: <p>{question}</p> });
-  return { submit, entries };
-}
-
-function conversation(
-  page: Ready,
-  assistant: Assistant,
-  home: Venue,
-  over: boolean,
-  title: string,
-) {
-  const { scope, thread, question } = page;
-  const general = scope.purpose === "activity";
   const busy = !!question;
-  const { submit, entries } = threadEntries(page, assistant, over);
   const top = !over && (
     <>
       {switchEntry(scope.purpose, home)}
@@ -213,16 +193,35 @@ function conversation(
   return (
     <AgentView thread={{ busy, round: thread.round, send: submit }}>
       <Thread
-        title={title}
+        title="活动问答"
         top={top}
-        items={[greeting(page, home, over), ...entries]}
-        placeholder={general ? "比如，下一场分享在哪里？" : "说说你想找谁，或想一起做什么"}
+        items={[greeting, ...entries]}
+        placeholder="比如，下一场分享在哪里？"
         busy={busy}
         readOnly={over}
         onSend={submit}
-        phrases={!over && !general && !entries.length ? cuePhrases(home) : undefined}
       />
     </AgentView>
+  );
+}
+
+type EntryProps = { purpose: Purpose; expected?: string; route: ReturnType<typeof findEntry> };
+function content(
+  page: Ready,
+  assistant: Assistant,
+  home: Venue,
+  over: boolean,
+  route: ReturnType<typeof useFindBridge>,
+) {
+  if (page.scope.purpose === "activity") return activityConversation(page, assistant, home, over);
+  return (
+    <FindScene
+      page={page}
+      assistant={assistant}
+      home={home}
+      route={route}
+      other={switchEntry("people", home)}
+    />
   );
 }
 
@@ -231,8 +230,38 @@ function confirmedScope(page: Assistant["page"], home: Venue | null | undefined)
   return page.scope;
 }
 
-function AssistantChat({ purpose, expected }: { purpose: Purpose; expected?: string }) {
+function notice(
+  assistant: Assistant,
+  home: ReturnType<typeof useVenue>,
+  purpose: Purpose,
+  title: string,
+  check: Check,
+) {
+  return (
+    <Thread
+      readOnly
+      title={title}
+      top={switchEntry(purpose, home)}
+      placeholder=""
+      onSend={() => {}}
+      items={[
+        {
+          id: -1,
+          from: "ai",
+          node: (
+            <p className="tp-say tp-say-plain find-notice" role="status">
+              {prompt(assistant, home, check)}
+            </p>
+          ),
+        },
+      ]}
+    />
+  );
+}
+
+function AssistantChat({ purpose, expected, route }: EntryProps) {
   const assistant = useAssistant(purpose, expected);
+  const bridge = useFindBridge(route);
   const { page } = assistant;
   const home = useVenue(assistant);
   const title = purpose === "people" ? "帮我找人" : "活动问答";
@@ -246,28 +275,9 @@ function AssistantChat({ purpose, expected }: { purpose: Purpose; expected?: str
   const selected = confirmedScope(page, home);
   return (
     <Shell key={key} current="find" headerTitle={title} assistant={selected}>
-      {page.state === "ready" && home && canRead ? (
-        conversation(page, assistant, home, check === "history", title)
-      ) : (
-        <Thread
-          readOnly
-          title={title}
-          top={switchEntry(purpose, home)}
-          placeholder=""
-          onSend={() => {}}
-          items={[
-            {
-              id: -1,
-              from: "ai",
-              node: (
-                <p className="tp-say tp-say-plain find-notice" role="status">
-                  {prompt(assistant, home, check)}
-                </p>
-              ),
-            },
-          ]}
-        />
-      )}
+      {page.state === "ready" && home && canRead
+        ? content(page, assistant, home, check === "history", bridge)
+        : notice(assistant, home, purpose, title, check)}
     </Shell>
   );
 }
@@ -275,5 +285,12 @@ function AssistantChat({ purpose, expected }: { purpose: Purpose; expected?: str
 export function FindChat() {
   const query = useSearchParams();
   const options = entryOptions(query);
-  return <AssistantChat key={options.purpose + ":" + options.expected} {...options} />;
+  const route = findEntry(query);
+  return (
+    <AssistantChat
+      key={[options.purpose, options.expected, route.discover, route.transfer].join(":")}
+      route={route}
+      {...options}
+    />
+  );
 }
