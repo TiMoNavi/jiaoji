@@ -53,7 +53,15 @@ export async function ready(page) {
   await page.waitForFunction(() => {
     const visible = [...document.images].filter((image) => {
       const box = image.getBoundingClientRect();
-      return box.width && box.height && box.top < window.innerHeight && box.bottom > 0;
+      // 横向滚动带两侧的懒加载图片还未进入可见范围。
+      return (
+        box.width &&
+        box.height &&
+        box.top < window.innerHeight &&
+        box.bottom > 0 &&
+        box.left < window.innerWidth &&
+        box.right > 0
+      );
     });
     return visible.every((image) => image.complete && image.naturalWidth);
   });

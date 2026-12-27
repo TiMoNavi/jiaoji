@@ -71,6 +71,7 @@
 }
 .pp-share-modal .tp-card-line {
   display: block;
+  text-wrap: balance;
   overflow-wrap: anywhere;
 }
 .pp-share-modal .tp-share-head p,
