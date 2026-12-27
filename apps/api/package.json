@@ -31,6 +31,7 @@
     "@jiaoji/identity": "workspace:*",
     "@jiaoji/match": "workspace:*",
     "@jiaoji/material": "workspace:*",
+    "@jiaoji/notify": "workspace:*",
     "@jiaoji/profile": "workspace:*",
     "@jiaoji/onboarding": "workspace:*",
     "@jiaoji/roster": "workspace:*",
