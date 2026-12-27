@@ -1,4 +1,5 @@
 import { api } from "@jiaoji/api-client";
+import { draftPath } from "../draft-path";
 import type { Audience, ProfileFact, AiUse } from "@jiaoji/schema";
 import type { DraftView } from "../use-draft";
 
@@ -77,14 +78,14 @@ export function factPatch(fact: ProfileFact, edit: EntryEdits) {
   return { audience, aiUse, ...(changed ? { text: text ?? fact.text, data } : {}) };
 }
 
-export async function decideFact(id: string, keep: boolean) {
-  const path = keep ? "/me/profile/facts/confirm" : "/me/profile/facts/reject";
+export async function decideFact(id: string, keep: boolean, eventId?: string) {
+  const path = draftPath(keep ? "facts/confirm" : "facts/reject", eventId);
   return api<DraftView>(path, "POST", { facts: [id] }, AbortSignal.timeout(15000));
 }
 
-export async function saveFact(fact: ProfileFact, edit: EntryEdits) {
+export async function saveFact(fact: ProfileFact, edit: EntryEdits, eventId?: string) {
   return api<DraftView>(
-    "/me/profile/facts/" + encodeURIComponent(fact.id),
+    draftPath("facts/" + encodeURIComponent(fact.id), eventId),
     "PATCH",
     factPatch(fact, edit),
     AbortSignal.timeout(15000),

@@ -1,10 +1,10 @@
 import { afterEach, expect, it, vi } from "vitest";
 import type { ProfileData, ProfileFact } from "@jiaoji/schema";
 import { originLabel } from "../src/cards/evidence";
-import { factPatch, initialFields } from "../src/cards/fact-edit";
+import { factPatch, initialFields, decideFact, saveFact } from "../src/cards/fact-edit";
 import { photoTargets, photoRequest, removePhoto, selectPhoto } from "../src/cards/photos";
 import { previewPath, readPreview } from "../src/cards/reader";
-import { needsIntroduction, type DraftView } from "../src/use-draft";
+import { needsIntroduction, draftPath, publishProfile, type DraftView } from "../src/use-draft";
 
 const materialId = "795188ca-c0b2-488e-877b-2405cb6d0324";
 const mediaId = "795188ca-c0b2-488e-877b-2405cb6d0325";
@@ -39,6 +39,46 @@ const choice = { materialId, audience: "event" as const, caption: "河岸散步"
 const slots = photoTargets(profile);
 
 afterEach(() => vi.unstubAllGlobals());
+
+it("活动编号仅用于制作和同场预览，不传给本人、访客预览或个人事实", async () => {
+  const eventId = "42c1cf43-30bc-4850-a5c8-3d7c4905a8ae";
+  const fact = row("projects");
+  const request = vi.fn(async (_url: string, _init: RequestInit) =>
+    Response.json({
+      media_id: mediaId,
+      fact_id: fact.id,
+      draft_version: 3,
+      published_no: 1,
+      public_page: false,
+    }),
+  );
+  vi.stubGlobal("fetch", request);
+  await decideFact(fact.id, true, eventId);
+  await decideFact(fact.id, false, eventId);
+  await saveFact(fact, { fields: initialFields(fact), audience: "owner", aiUse: [] }, eventId);
+  await selectPhoto(slots[0]!, choice, eventId);
+  await removePhoto(slots[0]!, eventId);
+  await publishProfile({ accountId: materialId, draftVersion: 2, publicPage: false, eventId });
+  const paths = [
+    "facts/confirm",
+    "facts/reject",
+    "facts/" + fact.id,
+    "photos",
+    "photos/" + mediaId,
+    "publish",
+  ];
+  expect(request.mock.calls.map(([path]) => path)).toEqual(
+    paths.map((path) => "/api/me/profile/" + path + "?event_id=" + eventId),
+  );
+  for (const [, init] of request.mock.calls) expect(String(init.body)).not.toContain(eventId);
+  expect(previewPath("owner", "draft", eventId)).not.toContain("event_id");
+  expect(previewPath("anyone", "draft", eventId)).not.toContain("event_id");
+  expect(draftPath("cards/card/pick", eventId)).toBe(
+    "/me/profile/cards/card/pick?event_id=" + eventId,
+  );
+  expect(draftPath("draft")).toBe("/me/profile/draft");
+  expect(() => draftPath("draft", "no-such-event")).toThrow("活动编号");
+});
 
 it("头像、作品、精选项目、经历、照片墙有独立位置，不给供给配错图", () => {
   expect(slots.map((slot) => slot.purpose)).toEqual([

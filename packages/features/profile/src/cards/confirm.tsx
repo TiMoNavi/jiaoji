@@ -4,18 +4,20 @@ import { ChatContext } from "@jiaoji/web-kit/components/flow/chat-context";
 import { api, errorText } from "@jiaoji/api-client";
 import type { DraftView } from "../use-draft";
 import type { Actions, Confirm } from "./inputs";
-import { FactSource } from "./evidence";
+import { FactSource, InterviewEvent } from "./evidence";
+import { draftPath } from "../draft-path";
 
 type ConfirmProps = { args: Confirm; answer?: string } & Actions;
 type Decision = ReturnType<typeof useDecision>;
 
 function useDecision({ args }: ConfirmProps) {
+  const eventId = useContext(InterviewEvent);
   const { waiting, send } = useContext(ChatContext);
   const [drop, setDrop] = useState<string[]>([]);
   const [state, setState] = useState<"open" | "sending" | "done">("open");
   const [error, setError] = useState("");
   const keep = args.items.filter((i) => !drop.includes(i.fact));
-  return { waiting, send, drop, setDrop, state, setState, error, setError, keep };
+  return { waiting, send, drop, setDrop, state, setState, error, setError, keep, eventId };
 }
 
 function submitDecision({ apply }: ConfirmProps, decision: Decision) {
@@ -26,7 +28,7 @@ function submitDecision({ apply }: ConfirmProps, decision: Decision) {
     try {
       if (keep.length) {
         const next = await api<DraftView>(
-          "/me/profile/facts/confirm",
+          draftPath("facts/confirm", decision.eventId),
           "POST",
           {
             facts: keep.map((i) => i.fact),
@@ -38,7 +40,7 @@ function submitDecision({ apply }: ConfirmProps, decision: Decision) {
       if (drop.length)
         apply(
           await api<DraftView>(
-            "/me/profile/facts/reject",
+            draftPath("facts/reject", decision.eventId),
             "POST",
             { facts: drop },
             AbortSignal.timeout(15000),

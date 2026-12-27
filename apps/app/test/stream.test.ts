@@ -104,3 +104,20 @@ it("身份过期触发回调，静默开场不产生用户消息", async () => {
     { kind: "error", text: expect.stringContaining("登录") },
   ]);
 });
+
+it("显式选场的访谈每一轮都传活动，通用访谈和办活动没有活动参数", async () => {
+  const eventId = "b87934bf-dca0-4386-bebb-0158f3e39eda";
+  const request = vi.fn(async (_path: string, _init: RequestInit) => responseByByte(delta("继续")));
+  vi.stubGlobal("fetch", request);
+  await useAgentThread("profile", "self", { eventId }).send("开场", { silent: true });
+  await useAgentThread("profile", "self", { eventId }).send("我画地图");
+  await useAgentThread("profile", "self").send("通用");
+  await useAgentThread("event", "self", { eventId }).send("新建");
+  expect(request.mock.calls.map(([, init]) => JSON.parse(String(init.body)))).toEqual([
+    { text: "开场", module: "profile", event_id: eventId },
+    { text: "我画地图", module: "profile", event_id: eventId },
+    { text: "通用", module: "profile" },
+    { text: "新建", module: "event" },
+  ]);
+  expect(request.mock.calls[0]?.[1].signal).toBeInstanceOf(AbortSignal);
+});

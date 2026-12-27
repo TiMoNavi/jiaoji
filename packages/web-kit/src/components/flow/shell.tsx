@@ -8,6 +8,7 @@ import { AppShell } from "../app-shell";
 import { currentEvent, goLogin, useSession } from "../../lib/session";
 import { api, errorText } from "@jiaoji/api-client";
 import { useNavigation } from "./shell-nav";
+import type { EventSummary } from "@jiaoji/schema";
 /**
  * 导航只有一个侧栏（手机上是抽屉），不做顶部栏和底部栏，结构跟 AI 工具一致，从上到下：
  * - “画像”和“找人”各是一块（两件事，不并在一起）；
@@ -17,8 +18,10 @@ import { useNavigation } from "./shell-nav";
  * 官网首页点左上角的“交集”。
  */
 export type ShellPage = "chat" | "find" | "events" | "me" | "inbox";
+type Progress = { done: number; total: number };
 type Props = {
   current: ShellPage;
+  interview?: { event: EventSummary | null; progress?: Progress };
   /** 账号还没读到时先显示的名字 */
   userName?: string;
   /** 点侧栏里的“我”：看自己的画像 */
@@ -37,7 +40,11 @@ function PathWatcher({ onPath }: { onPath: (path: string) => void }) {
   return null;
 }
 
-function useViewer(userName?: string) {
+function percentage({ done, total }: Progress) {
+  return total > 0 ? Math.round((done / total) * 100) : 0;
+}
+
+function useViewer(userName?: string, interview?: Props["interview"]) {
   const router = useRouter();
   const { session } = useSession();
   useEffect(() => {
@@ -45,20 +52,29 @@ function useViewer(userName?: string) {
   }, [session.state]);
   const account = session.state === "signed-in" ? session.account : null;
   const events = session.state === "signed-in" ? session.events : null;
-  const event = events ? currentEvent(events) : null;
-  const [actualProfileProgress, setActualProfileProgress] = useState<number>();
+  const event = interview ? interview.event : events ? currentEvent(events) : null;
+  const [progress, setProgress] = useState<number>();
   useEffect(() => {
-    if (!account) return;
+    if (!account || interview) return;
+    const owner = new AbortController();
     api<{
-      checklist: { done: number; total: number };
-      profile_progress?: { done: number; total: number };
-    }>("/me/profile/draft")
+      checklist: Progress;
+      profile_progress?: Progress;
+    }>(
+      "/me/profile/draft",
+      "GET",
+      undefined,
+      AbortSignal.any([owner.signal, AbortSignal.timeout(15000)]),
+    )
       .then(({ checklist, profile_progress }) => {
-        const { done, total } = profile_progress ?? checklist;
-        setActualProfileProgress(total > 0 ? Math.round((done / total) * 100) : 0);
+        if (!owner.signal.aborted) setProgress(percentage(profile_progress ?? checklist));
       })
-      .catch(() => {});
-  }, [account]);
+      .catch(() => {
+        if (!owner.signal.aborted) setProgress(undefined);
+      });
+    return () => owner.abort();
+  }, [account, interview]);
+  const actualProfileProgress = interview?.progress ? percentage(interview.progress) : progress;
   const name = account?.display_name ?? userName ?? "";
   return { account, events, event, session, name, actualProfileProgress, router };
 }
@@ -185,9 +201,10 @@ function SidebarDetails({
 }
 
 /** AffectUI 的 App Shell：左侧栏、中间对话、右侧可拖宽的面板。手机上两边自动收起。 */
-export function Shell({ current, userName, panel, panelTitle, headerTitle, children }: Props) {
+export function Shell(props: Props) {
+  const { current, userName, panel, panelTitle, headerTitle, children, interview } = props;
   const layout = useLayout();
-  const viewer = useViewer(userName);
+  const viewer = useViewer(userName, interview);
   const { router, events, account, event } = viewer;
   const { wide, path, setPath } = layout;
   const navigation = useNavigation({
@@ -243,7 +260,7 @@ function Workspace({
   return (
     <AppShell
       workspace="交集"
-      workspaceMeta={event?.title ?? "还没加入活动"}
+      workspaceMeta={event?.title ?? (current === "chat" ? "通用访谈" : "还没加入活动")}
       workspaceActions={menu}
       accountActions={menu}
       user={userInfo(viewer, layout)}

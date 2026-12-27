@@ -17,7 +17,7 @@ import {
 
 export type InterviewContext = { account: Account; event: EventSummary | null };
 
-function useInterviewReturn(userId: string, eventId: string | undefined) {
+export function useInterviewReturn(userId: string, eventId: string | undefined) {
   const entry = useSearchParams().toString();
   useEffect(() => {
     // 无效或不再参加的场次也要清空上一跳，不能恢复到同账号的另一场。
@@ -27,9 +27,11 @@ function useInterviewReturn(userId: string, eventId: string | undefined) {
 
 function useDraftThread({ account, event }: InterviewContext) {
   const router = useRouter();
-  const draft = useProfileDraft(account.id);
-  const publisher = useProfilePublisher(account.id, draft.view);
+  const eventId = event?.id;
+  const draft = useProfileDraft(account.id, eventId);
+  const publisher = useProfilePublisher(account.id, draft.view, eventId);
   const thread = useAgentThread("profile", account.id, {
+    eventId,
     onUnauthorized: () => goLogin(),
     onToolFinished: (tool) => {
       if (tool.startsWith("profile.") || tool.startsWith("ui.")) void draft.refresh();
@@ -37,12 +39,12 @@ function useDraftThread({ account, event }: InterviewContext) {
   });
   useInterviewReturn(account.id, event?.id);
   const scope = `jiaoji-interview-step:${account.id}:${event?.id ?? "global"}`;
-  const step = useInterviewStep(scope, draft, thread.entries.length > 0);
+  const step = useInterviewStep(scope, draft, thread.entries.length > 0, eventId);
   useEffect(() => {
     window.addEventListener("jiaoji-avatar", draft.refresh);
     return () => window.removeEventListener("jiaoji-avatar", draft.refresh);
   }, [draft.refresh]);
-  return { router, account, event, draft, publisher, thread, step };
+  return { router, account, event, eventId, draft, publisher, thread, step };
 }
 
 function useInterviewState(context: InterviewContext) {

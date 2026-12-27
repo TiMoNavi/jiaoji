@@ -3,11 +3,13 @@ import type { EventSummary, ProfileFirstStep } from "@jiaoji/schema";
 import {
   firstStage,
   interviewEvent,
+  loadFirstStep,
   opening,
   quickChange,
   quickFields,
   saveFirstStep,
 } from "../lib/interview-first";
+import { readSelection, saveSelection } from "../lib/interview-sources";
 import { rememberProfileReturn } from "../lib/assistant-return";
 
 const first = "234a7cc0-9c7f-4692-b6e0-5e6f89e75a8e";
@@ -102,8 +104,35 @@ it("续做只读允许的步骤，无记录先邀请交材料，已聊过的不�
   expect(firstStage(sheet, "//other-site", false)).toBe("quick");
 });
 
+it("显式选场的快填和材料读写都在同一场，场次不写入个人资料", async () => {
+  const request = vi.fn(async (_url: string, _init: RequestInit) =>
+    Response.json({ ...sheet, material_ids: [] }),
+  );
+  vi.stubGlobal("fetch", request);
+  await loadFirstStep(AbortSignal.timeout(12000), second);
+  await saveFirstStep(quickChange(sheet, { ...blank, interest: "徒步" }), second);
+  const selected = await readSelection([], second);
+  await saveSelection(selected, [], second);
+  expect(request.mock.calls.map(([, req]) => req.method)).toEqual(["GET", "PUT", "GET", "PUT"]);
+  for (const [path, req] of request.mock.calls) {
+    expect(path).toBe("/api/me/profile/first-step?event_id=" + second);
+    expect(String(req.body)).not.toContain(second);
+  }
+});
+
+it("已结束的活动保留入口，不再用活动题目访谈", () => {
+  const ended = { ...event(second), ends_at: "2020-01-01T00:00:00.000Z" };
+  const selected = interviewEvent(
+    { organized: [], joined: [event(first), ended] },
+    new URLSearchParams({ event: second }),
+  );
+  expect(selected?.id).toBe(second);
+  expect(opening(selected)).toContain("通用清单");
+  expect(opening(selected)).not.toContain(ended.title);
+});
+
 it("选定第二场时绝不回退到第一场，已退出或参数重复时不展示同场预览", () => {
-  expect(interviewEvent(events, new URLSearchParams())?.id).toBe(first);
+  expect(interviewEvent(events, new URLSearchParams())).toBeNull();
   expect(interviewEvent(events, new URLSearchParams({ event: second }))?.id).toBe(second);
   expect(interviewEvent(events, new URLSearchParams({ event: user }))).toBeNull();
   expect(

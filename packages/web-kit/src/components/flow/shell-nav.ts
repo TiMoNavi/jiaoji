@@ -21,7 +21,7 @@ import {
   MODULE_PATH,
   OPEN_EVENT,
   deleteThread,
-  listThreads,
+  scopedHistory,
   openThread,
   type ThreadMeta,
 } from "../../lib/threads";
@@ -90,39 +90,30 @@ function listEvents(events: MyEvents | null) {
 }
 
 // 对话历史：本机存的，换账号、聊完一轮、从历史里换了一段都重读
-function useHistory(scope: string | null) {
-  const [saved, setSaved] = useState<{
-    scope: string;
-    history: ThreadMeta[];
-    openId: OpenThreads;
-  } | null>(null);
+function useHistory(scope: string | null, eventId?: string) {
+  const [saved, setSaved] = useState<Awaited<ReturnType<typeof scopedHistory>>>();
   useEffect(() => {
     if (!scope) return;
+    let active: AbortController | undefined;
     const refresh = () => {
-      const history = listThreads(scope);
-      const ids: Record<string, string> = {};
-      for (const module of ["profile", "event"]) {
-        try {
-          ids[module] =
-            JSON.parse(localStorage.getItem(`jiaoji-agent:${module}:${scope}`) ?? "null")
-              ?.conversationId ?? "";
-        } catch {
-          ids[module] = "";
-        }
-      }
-      setSaved({ scope, history, openId: ids });
+      active?.abort();
+      const owner = (active = new AbortController());
+      void scopedHistory(scope, eventId, HISTORY_SHOWN, owner.signal).then((result) => {
+        if (!owner.signal.aborted) setSaved(result);
+      });
     };
     refresh();
     window.addEventListener(HISTORY_EVENT, refresh);
     window.addEventListener(OPEN_EVENT, refresh);
     window.addEventListener("storage", refresh);
     return () => {
+      active?.abort();
       window.removeEventListener(HISTORY_EVENT, refresh);
       window.removeEventListener(OPEN_EVENT, refresh);
       window.removeEventListener("storage", refresh);
     };
-  }, [scope]);
-  return saved && saved.scope === scope ? saved : { history: [], openId: {} };
+  }, [scope, eventId]);
+  return saved?.scope === scope && saved.eventId === eventId ? saved : { history: [], openId: {} };
 }
 
 // 每个模块自己的历史，挂在自己那一行下面（各最多 3 条）；标签要唯一（和别的行、别的对话重名时加序号）
@@ -148,6 +139,16 @@ type Destinations = {
   listed: Listed;
 };
 
+function historyPath(meta: ThreadMeta) {
+  if (meta.module !== "profile") return MODULE_PATH[meta.module];
+  if (
+    window.location.pathname === "/chat" &&
+    (new URLSearchParams(window.location.search).get("event") ?? undefined) === meta.eventId
+  )
+    return "/chat" + window.location.search;
+  return meta.eventId ? "/chat?event=" + meta.eventId : "/chat";
+}
+
 function historyItems({ past, scope, router, openId }: Destinations) {
   return (module: ThreadMeta["module"]) =>
     past
@@ -158,8 +159,8 @@ function historyItems({ past, scope, router, openId }: Destinations) {
         sub: true,
         onDelete: () => {
           if (scope && window.confirm(`删除这段对话“${x.label}”？`)) {
-            deleteThread(scope, x.meta.id);
-            if (x.meta.id === openId[module]) navigateTo(router, MODULE_PATH[module]);
+            deleteThread(scope, x.meta.id, x.meta.eventId);
+            if (x.meta.id === openId[module]) navigateTo(router, historyPath(x.meta));
           }
         },
       }));
@@ -178,7 +179,7 @@ function navigate({ router, listed, past, scope }: Destinations) {
     if (item) return navigateTo(router, item.href);
     const old = past.find((x) => x.label === label);
     if (old && scope) {
-      if (openThread(scope, old.meta)) navigateTo(router, MODULE_PATH[old.meta.module]);
+      if (openThread(scope, old.meta)) navigateTo(router, historyPath(old.meta));
       return;
     }
     if (label === "回首页") navigateTo(router, "/");
@@ -288,7 +289,7 @@ type SidebarContext = {
 };
 export function useNavigation({ router, events, event, scope, current, path }: SidebarContext) {
   const listed = useMemo(() => listEvents(events), [events]);
-  const { history, openId } = useHistory(scope);
+  const { history, openId } = useHistory(scope, current === "chat" ? event?.id : undefined);
   const past = usePast(history, listed);
   const destinations = { past, scope, router, openId, listed };
   const go = navigate(destinations);

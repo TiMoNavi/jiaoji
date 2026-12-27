@@ -3,7 +3,7 @@ import { ChatContext } from "@jiaoji/web-kit/components/flow/chat-context";
 import { Audience } from "@jiaoji/schema";
 import { errorText } from "@jiaoji/api-client";
 import type { AvatarConfirmation } from "./inputs";
-import { InterviewDraft } from "./evidence";
+import { InterviewDraft, InterviewEvent } from "./evidence";
 import { audiences, photoTargets, selectPhoto } from "./photos";
 
 type AvatarProps = {
@@ -15,6 +15,7 @@ type AvatarProps = {
 function useAvatarConfirmation({ args, round }: AvatarProps) {
   const { send, turn, waiting } = useContext(ChatContext);
   const profile = useContext(InterviewDraft);
+  const eventId = useContext(InterviewEvent);
   const [audience, setAudience] = useState<Audience>("owner");
   const [others, setOthers] = useState(false);
   const [state, setState] = useState<"open" | "saving" | "done" | "declined">("open");
@@ -33,7 +34,11 @@ function useAvatarConfirmation({ args, round }: AvatarProps) {
     try {
       const slot = profile && photoTargets(profile).find((row) => row.purpose === "avatar");
       if (!slot) throw new Error("请先加载画像草稿再选头像。");
-      await selectPhoto(slot, { audience, others, materialId: args.material_id, caption: "" });
+      await selectPhoto(
+        slot,
+        { audience, others, materialId: args.material_id, caption: "" },
+        eventId,
+      );
       window.dispatchEvent(new Event("jiaoji-avatar"));
       setState("done");
       send("我已在确认卡上更换了头像，请继续访谈。", []);

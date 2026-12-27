@@ -4,16 +4,16 @@ import { readSelection, saveSelection, type MaterialSelection } from "@/lib/inte
 import type { InterviewFiles, Submission } from "./use-interview-files";
 import styles from "./interview-files.module.css";
 
-type Review = Pick<InterviewFiles, "saved" | "close"> & { pending: Submission };
+type Review = Pick<InterviewFiles, "saved" | "close"> & { pending: Submission; eventId?: string };
 type Choice = MaterialSelection["rows"][number];
 
-function useChoices(pending: Submission) {
+function useChoices(pending: Submission, eventId?: string) {
   const [model, setModel] = useState<MaterialSelection>();
   const [failed, setFailed] = useState("");
   const [reload, setReload] = useState(0);
   useEffect(() => {
     let live = true;
-    void readSelection(pending.files).then(
+    void readSelection(pending.files, eventId).then(
       (items) => {
         if (live) setModel(items);
       },
@@ -24,7 +24,7 @@ function useChoices(pending: Submission) {
     return () => {
       live = false;
     };
-  }, [pending, reload]);
+  }, [pending, reload, eventId]);
   const refresh = () => {
     setFailed("");
     setModel(undefined);
@@ -94,7 +94,7 @@ function submitReview(
     if (saving || failed || !model) return;
     setSaving(true);
     try {
-      await saveSelection(model, model.ids);
+      await saveSelection(model, model.ids, review.eventId);
       review.saved(model.ids.length);
     } catch (error) {
       setFailed(errorText(error));
@@ -145,7 +145,7 @@ function controls(
 export function InterviewPicker(review: Review) {
   const { pending, close } = review;
   const dialog = useModal();
-  const data = useChoices(pending);
+  const data = useChoices(pending, review.eventId);
   const [saving, setSaving] = useState(false);
   const save = submitReview(review, data, saving, setSaving);
   return (

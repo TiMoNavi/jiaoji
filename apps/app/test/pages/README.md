@@ -77,6 +77,17 @@ node apps/app/test/pages/reconciliation.mjs
 
 分别检查新老账号从邀请回到原场、报名与名单入口、人工核对、访谈资料确认与撤回、发布和导出、被推荐开关、对话切换以及两份 CSV 的实际下载。每项覆盖 390、1440 两宽。发布操作在普通动画和减少动态效果两种偏好下都要通过，检查完整画面、关闭返回和撤回后拒绝旧图下载。默认应用端口为 14772，模拟 API 为 14771。名单专项也支持在独立工作树使用 16773 和 16772。接口用虚构响应，数据库与服务间通信另跑 [真实网关联调](../../../../scripts/e2e/README.md)。
 
+## 画像访谈和发布回跳
+
+沿用上述本机环境，依次运行两条脚本。脚本使用虚构账号、活动和访谈回答，均覆盖 390、1440 两宽。
+
+```powershell
+node apps/app/test/pages/interview-event.mjs
+node apps/app/test/pages/interview-return.mjs
+```
+
+第一条检查通用访谈、切场续聊、已结束活动、换号、重新登录、历史权限和卡片操作。第二条检查从找人、发现、队伍和往届记录进入后，发布能否回到原场，移出活动后能否回到列表。
+
 ## 正式构建的访客分享
 
 沿用前面的本机地址和正式构建，先停掉开发模式，用 `pnpm --filter @jiaoji/web start` 启动两个产品站点。另一个终端在根目录执行 `node apps/site/test/share-pages.mjs`。默认 `PAGE_TEST_API_PORT=14771`、`PAGE_TEST_PORT=14772`。调整端口时，构建、启动和测试都要使用同一组地址，`SITE_ORIGIN` 是对外入口。

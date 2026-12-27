@@ -12,6 +12,7 @@ const turns = (test) => test.calls.filter((row) => row.key.endsWith("/turns"));
 
 async function open(test, card) {
   const { page } = test;
+  test.threads.set("paper", "profile");
   await page.addInitScript(
     ({ id, card }) => {
       const entry = card
