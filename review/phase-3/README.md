@@ -1,5 +1,18 @@
 # 交集 · 阶段 3 评审
 
+## 2026-12-28 · 找人和信息采集已修订
+
+[新版双端图册](revision-1/README.md) · [注册到第二场](revision-1/steps.md) · [四种展示](revision-1/views.md) · [长图原件](revision-1/share.md) · [入口小改](revision-1/home.md)
+
+| [林禾右滑，乔岚同意 · 35.28 秒](https://github.com/TiMoNavi/jiaoji/raw/refs/heads/codex/review-phase-3/review/phase-3/revision-1/swipe-390.mp4) | [长按云朵，从星球到两张简卡 · 26.52 秒](https://github.com/TiMoNavi/jiaoji/raw/refs/heads/codex/review-phase-3/review/phase-3/revision-1/planet-390.mp4) |
+| --- | --- |
+| [![乔岚自己选的插画头像](revision-1/mobile/swipe-custom.png)](revision-1/mobile/swipe-custom.png) | [![星球入口](revision-1/mobile/find-planet.png)](revision-1/mobile/find-planet.png) |
+| 两个本机测试账号实际交换。录屏在展开联系方式之前结束。 | 在真页面重放 DeepSeek Flash 对虚构资料的实测回答。可横滑简卡，点头像看完整画像。 |
+
+[第 8 节逐项验收](https://github.com/TiMoNavi/jiaoji/blob/codex/phase-3/docs/phase-3/revision.md)。下方保留首次送审的六组录屏和旧截图。找人、信息采集、分享及入口布局请看上面的修订版。
+
+---
+
 2026-12-27　·　[活动主页与说明书 · 手机](mobile/README.md)　[电脑](desktop/README.md)　[全部录屏文件](video/)
 
 ## 先看个人说明书
