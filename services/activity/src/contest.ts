@@ -111,17 +111,17 @@ export const contest: ActivityModule<ContestConfig, ContestState> = {
       roles: everyone,
       afterEnd: true,
       whenClosed: "nobody",
-      checkAvailability(context) {
+      checkAvailability(context, input: z.infer<typeof score>) {
         if (!isJudge(context, context.actor.userId)) {
           throw new AppError("forbidden", "只有评委能打分");
         }
         assertOpen(context);
+        if (entryOf(context, input.entry_id).members.includes(context.actor.userId)) {
+          throw new AppError("forbidden", "不能给自己参与的项目打分");
+        }
       },
       apply(context, input: z.infer<typeof score>) {
         const { state, config, actor } = context;
-        if (entryOf(context, input.entry_id).members.includes(actor.userId)) {
-          throw new AppError("forbidden", "不能给自己参与的项目打分");
-        }
         if (!completeScore(config.criteria, input.scores)) {
           throw new AppError("validation_failed", "每一项都要打分，且不能超过满分");
         }
@@ -138,21 +138,21 @@ export const contest: ActivityModule<ContestConfig, ContestState> = {
       roles: everyone,
       afterEnd: false,
       whenClosed: "nobody",
-      checkAvailability: assertOpen,
+      checkAvailability(context, { entry_id, on }: z.infer<typeof vote>) {
+        assertOpen(context);
+        const entry = entryOf(context, entry_id);
+        if (on && entry.members.includes(context.actor.userId)) {
+          throw new AppError("forbidden", "不能给自己参与的项目投票");
+        }
+      },
       apply(context, { entry_id, on }: z.infer<typeof vote>) {
         const { state, config, actor, admissions } = context;
-        const entry = entryOf(context, entry_id);
         const admission = admissions.get(actor.userId);
         if (!admission) throw new AppError("forbidden", "无法确认本次入场资格，请刷新后再试");
         const mine = voted(context, actor.userId);
         if (mine.includes(entry_id) === on) return state;
-        if (on) {
-          if (entry.members.includes(actor.userId)) {
-            throw new AppError("forbidden", "不能给自己参与的项目投票");
-          }
-          if (mine.length >= config.audience_votes) {
-            throw new AppError("conflict", `每人最多投 ${config.audience_votes} 票`);
-          }
+        if (on && mine.length >= config.audience_votes) {
+          throw new AppError("conflict", `每人最多投 ${config.audience_votes} 票`);
         }
         const next = on ? [...mine, entry_id] : mine.filter((id) => id !== entry_id);
         return {
