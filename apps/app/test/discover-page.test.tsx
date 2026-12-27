@@ -1,0 +1,164 @@
+import { randomUUID } from "node:crypto";
+import type { ComponentProps } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { expect, it, vi } from "vitest";
+import { DiscoveryScreen } from "@jiaoji/feature-discovery/discover";
+import type { DiscoveryPerson } from "@jiaoji/schema";
+
+type Page = ComponentProps<typeof DiscoveryScreen>["page"];
+type Ready = Extract<Page, { state: "ready" }>;
+const event = randomUUID(),
+  activity = randomUUID(),
+  team = randomUUID();
+const person: DiscoveryPerson = {
+  id: randomUUID(),
+  display_name: "知遥",
+  kind: "help",
+  recommendation_id: randomUUID(),
+  reason: "对方写道「录过纸桥承重过程」，你可以就这件事向对方请教。",
+};
+function render(page: Page) {
+  return renderToStaticMarkup(<DiscoveryScreen page={page} refresh={vi.fn()} select={vi.fn()} />);
+}
+function entry(): Ready {
+  const home = {
+    event_id: event,
+    current_phase: "together",
+    phase_version: 3,
+    ended: false,
+    as_of: "2031-09-16T02:20:00Z",
+    phases: [{ id: "together", label: "破冰" }],
+    poster: { title: "纸桥漫游会" },
+    profile: { state: "published" },
+    recommend: { state: "available", via: "discover", goal: "找一位纸艺同好" },
+    assistants: { people: true, activity: false },
+    slots: [{ kind: "team", status: "available" }],
+  } as Ready["home"];
+  return {
+    state: "ready",
+    home,
+    route: { event, via: "discover" },
+    back: "/e/BRG678",
+    needs: { default_visibility: "members", items: [], writable: true },
+    feed: {
+      phase_id: "together",
+      phase_version: 3,
+      event_id: event,
+      ended: false,
+      paused: false,
+      items: [{ kind: "person", person }],
+    },
+  };
+}
+
+it("草稿只能跳到制作页和普通活动，保留本场、队伍及招募缺口", () => {
+  const page = entry();
+  const body = render({
+    ...page,
+    state: "locked",
+    home: { ...page.home, profile: { ...page.home.profile, state: "draft" } },
+    route: { event, via: "team", activity, team, gap: 0 },
+  });
+  expect(body).toContain("继续做画像");
+  expect(body).toContain(
+    "/chat?from=find&amp;event=" +
+      event +
+      "&amp;via=team&amp;activity=" +
+      activity +
+      "&amp;team=" +
+      team +
+      "&amp;gap=0",
+  );
+  expect(body).toContain("/e/BRG678");
+  expect(body).not.toContain(person.display_name);
+  expect(body).not.toContain("换一批");
+});
+it("人物整卡和已有默认图在同一个主页按钮里，单向理由不猜对方需要", () => {
+  const body = render(entry());
+  const summary = body.match(/<button class="jd-summary"[^>]*>([\s\S]*?)<\/button>/)?.[1] ?? "";
+  for (const text of [
+    "/avatars/default-circle.png",
+    "完整主页",
+    person.display_name,
+    "能帮你什么",
+    person.reason,
+  ])
+    expect(summary).toContain(text);
+  for (const text of ["你们互补在哪", "联系方式", "只用于推荐", "对方的需要"])
+    expect(body).not.toContain(text);
+  for (const text of ["想认识", "已认识", "暂不感兴趣", "对话找人", "被推荐设置", "换一批"])
+    expect(body).toContain(text);
+  expect(body).not.toContain("确认发送");
+});
+it("共同兴趣和互补严格使用服务端标签，关闭对话后不显示入口", () => {
+  const page = entry();
+  page.home.assistants = null;
+  for (const kind of ["mutual", "interest"] as const) {
+    page.feed.items = [{ kind: "person", person: { ...person, kind } }];
+    const body = render(page);
+    expect(body).toContain(kind === "interest" ? "你们的共同兴趣" : "你们互补在哪");
+    expect(body).not.toContain("对话找人");
+  }
+});
+it("活动已结束只能回看，隐藏反馈、换方向、发起介绍和找人入口", () => {
+  const page = entry();
+  page.feed.ended = page.home.ended = true;
+  page.feed.items = [
+    {
+      kind: "person",
+      person: { ...person, kind: "review", reason: "你在这场活动里看过这位成员。" },
+    },
+  ];
+  const body = render(page);
+  expect(body).toContain("本场回顾");
+  expect(body).toContain("完整主页");
+  for (const text of ["想认识", "已认识", "换个方向", "对话找人", "队伍找人", "换一批"])
+    expect(body).not.toContain(text);
+});
+it("定位到本场可见队伍，关闭该板块后不显示入口和招募原文", () => {
+  const page = entry();
+  page.feed.items = [
+    {
+      kind: "team",
+      activity_id: activity,
+      target_id: team,
+      title: "蓝图队",
+      recruiting: "缺一位掌镜人",
+      actions: ["view"],
+      gaps: [],
+      remaining: 1,
+    },
+  ];
+  expect(render(page)).toContain(
+    "/e/BRG678?activity=" + activity + "&amp;target=" + team + "#team",
+  );
+  page.home.slots[0]!.status = "closed";
+  const body = render(page);
+  expect(body).not.toContain("蓝图队");
+  expect(body).not.toContain("掌镜人");
+  expect(body).not.toContain("#team");
+});
+it("活动未开始、无人可推荐、部分设置不可用时仍可返回", () => {
+  const page = entry();
+  page.feed.paused = true;
+  page.home.poster.starts_at = "2031-09-17T02:20:00Z";
+  page.feed.items = [];
+  const body = render(page);
+  for (const text of ["活动开始前", "暂时没有合适的推荐", "暂时无法核对", "/e/BRG678"])
+    expect(body).toContain(text);
+});
+it("加载、身份失效与登录回跳均不泄露旧结果", () => {
+  const loading = render({ state: "loading" });
+  expect(loading).toContain("正在核对");
+  const failed = render({
+    state: "error",
+    error: "请登录",
+    route: { event, via: "discover", direction: "interest" },
+    login: true,
+  });
+  expect(failed).toContain("重新登录");
+  expect(failed).toContain(
+    encodeURIComponent("/discover?event=" + event + "&via=discover&direction=interest"),
+  );
+  for (const body of [loading, failed]) expect(body).not.toContain(person.display_name);
+});
