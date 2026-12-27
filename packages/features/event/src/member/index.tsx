@@ -46,13 +46,28 @@ function Waiting({ error, login, refresh, code }: ReturnType<typeof useHome> & {
   );
 }
 
-function More({ home, event, open }: MemberPageProps & HomeActions) {
+function Questions({ home, open }: HomeActions) {
+  return home.assistants?.activity && !home.ended ? (
+    <button type="button" onClick={() => open("ask")}>
+      活动问答
+    </button>
+  ) : null;
+}
+
+function More({ home, event, open, refresh }: MemberPageProps & HomeActions) {
   const organizer = event.viewer?.role === "organizer";
+  const canManage = organizer || event.viewer?.duties.includes("admin");
   return (
     <nav className="mh-more" aria-label="更多活动信息">
       <button type="button" onClick={() => open("intro")}>
         活动详情
       </button>
+      {!organizer && (
+        <button type="button" onClick={() => open("registration")}>
+          我的报名
+        </button>
+      )}
+      <Questions home={home} open={open} refresh={refresh} />
       {home.plaza.album && (
         <button type="button" onClick={() => open("album")}>
           相册
@@ -68,7 +83,7 @@ function More({ home, event, open }: MemberPageProps & HomeActions) {
           活动反馈
         </button>
       )}
-      {organizer && (
+      {canManage && (
         <button type="button" onClick={() => open("manage")}>
           管理活动
         </button>
@@ -126,7 +141,7 @@ export function MemberHomePage(props: MemberPageProps) {
           <Dashboard {...shared} />
         )}
       </div>
-      <Tabs open={open} onHome={!panel} back={back} />
+      <Tabs eventId={home.event_id} open={open} onHome={!panel} back={back} />
       {ice && <IcebreakerPanel onClose={closeIce} />}
     </main>
   );

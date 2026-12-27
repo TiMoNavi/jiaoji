@@ -168,7 +168,11 @@ export async function logout() {
 /** 去登录，回来时落到 returnTo（默认当前页） */
 export function goLogin(returnTo?: string) {
   window.location.assign(
-    loginUrl(landingFor(returnTo ?? `${window.location.pathname}${window.location.search}`)),
+    loginUrl(
+      landingFor(
+        returnTo ?? `${window.location.pathname}${window.location.search}${window.location.hash}`,
+      ),
+    ),
   );
 }
 

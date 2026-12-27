@@ -28,7 +28,6 @@ function destination(search: string, eventId: string) {
   if (url.pathname !== "/chat" || query.get("from") !== "find" || query.get("event") !== eventId)
     return;
   const via = query.get("via");
-  if (via === "history") return "/inbox?event_id=" + eventId;
   if (via === "talk" || !via) return "/find?event=" + eventId;
   query.delete("from");
   return landingFor("/discover?" + query);
@@ -54,11 +53,7 @@ function readTarget(userId: string | undefined) {
   if (path === undefined) return { eventId, path: "/find?event=" + eventId, legacy: true };
   if (typeof path !== "string" || path !== landingFor(path)) return;
   const url = new URL(path, "https://local.invalid");
-  const parameter = url.pathname === "/inbox" ? "event_id" : "event";
-  if (
-    !["/discover", "/find", "/inbox"].includes(url.pathname) ||
-    url.searchParams.get(parameter) !== eventId
-  )
+  if (!["/discover", "/find"].includes(url.pathname) || url.searchParams.get("event") !== eventId)
     return;
   return { eventId, path, legacy: false };
 }
@@ -66,7 +61,8 @@ function readTarget(userId: string | undefined) {
 function stillAvailable(home: MemberHome, target: string) {
   if (home.profile.state !== "published") return false;
   const url = new URL(target, "https://local.invalid");
-  if (url.pathname === "/inbox") return true;
+  if (url.pathname === "/discover" && url.searchParams.get("via") === "history")
+    return home.recommend.state === "history";
   if (home.ended || home.recommend.state !== "available") return false;
   if (url.pathname === "/find") return canAsk(home);
   if (url.searchParams.get("via") !== "team") return true;

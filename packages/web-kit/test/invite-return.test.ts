@@ -100,6 +100,8 @@ const routeTeam = "f0d77096-4141-4f86-8071-4cb4f4358df7";
 
 it.each([
   `/chat?event=${routeEvent}`,
+  `/chat?event=${routeEvent}&step=review`,
+  `/me?event=${routeEvent}`,
   `/find?event=${routeEvent}&mode=activity`,
   `/chat?from=find&event=${routeEvent}&via=talk`,
   `/chat?from=find&event=${routeEvent}&via=discover&direction=interest&kind=person`,
@@ -118,6 +120,18 @@ it.each([
   `/chat?from=find&event=${routeEvent}&event=${routeEvent}`,
 ])("残缺或重复的活动标识不能误选另一个入口 %s", (path) => {
   expect(landingFor(path)).toBe("/events");
+});
+
+it("返回本场的联系方式设置和发布核对页，忽略其他锚点、非法步骤和重复场次", () => {
+  expect(landingFor("/me#contacts")).toBe("/me#contacts");
+  expect(landingFor(`/me?event=${routeEvent}&otherabc=x#contacts`)).toBe(
+    `/me?event=${routeEvent}#contacts`,
+  );
+  expect(landingFor(`/me?event=${routeEvent}&event=${routeActivity}`)).toBe("/events");
+  expect(landingFor("/me#hidden")).toBe("/me");
+  expect(landingFor("/chat?step=review")).toBe("/chat?step=review");
+  expect(landingFor("/chat?step=publish")).toBe("/chat");
+  expect(landingFor("/chat?from=find&step=review")).toBe("/chat?from=find");
 });
 
 it("不能用字段名夹带缺口和需要原文", () => {

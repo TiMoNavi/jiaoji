@@ -46,9 +46,22 @@ function Details({ home, event, panel }: PanelProps) {
   );
 }
 
+function Attendees({ event }: MemberPageProps) {
+  return (
+    <PeopleProvider
+      code={event.code}
+      audience={event.viewer?.role === "organizer" ? "organizer" : "members"}
+      visibility={event.people_visibility}
+    >
+      <PeopleSection code={event.code} />
+    </PeopleProvider>
+  );
+}
+
 function Content(props: PanelProps) {
   const { home, event, open, refresh, eventId, panel, renderActivities } = props;
   const organizer = event.viewer?.role === "organizer";
+  const moderator = organizer || event.viewer?.duties.includes("admin") === true;
   const slot = home.slots.find((item) => item.kind === panel);
   if (slot?.status === "closed" || (panel === "album" && !home.plaza.album))
     return <p role="status">这个板块暂未开放，请返回主页查看其他安排。</p>;
@@ -67,19 +80,11 @@ function Content(props: PanelProps) {
     case "live":
       return renderActivities();
     case "plaza":
-      return <Plaza eventId={eventId} organizer={organizer} canPost={home.plaza.can_post} />;
+      return <Plaza eventId={eventId} organizer={moderator} canPost={home.plaza.can_post} />;
     case "album":
       return <Album eventId={eventId} />;
     case "members":
-      return (
-        <PeopleProvider
-          code={event.code}
-          audience={organizer ? "organizer" : "members"}
-          visibility={event.people_visibility}
-        >
-          <PeopleSection code={event.code} />
-        </PeopleProvider>
-      );
+      return <Attendees {...props} />;
     case "feedback":
       return <Feedback eventId={eventId} />;
     default:

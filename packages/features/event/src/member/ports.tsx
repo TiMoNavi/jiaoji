@@ -101,9 +101,10 @@ export function Tools({ home, open }: HomeProps) {
 
 export function Tabs({
   open,
+  eventId,
   onHome,
   back,
-}: Pick<HomeProps, "open"> & { onHome: boolean; back: () => void }) {
+}: Pick<HomeProps, "open"> & { eventId: string; onHome: boolean; back: () => void }) {
   return (
     <nav className="mh-tabs" aria-label="主导航">
       <button type="button" aria-current={onHome ? "page" : undefined} onClick={back}>
@@ -114,11 +115,11 @@ export function Tabs({
         <Icon name="find" />
         找人
       </button>
-      <a href="/inbox">
+      <a href={`/inbox?event_id=${eventId}`}>
         <Icon name="inbox" />
         消息
       </a>
-      <a href="/me">
+      <a href={`/me?event=${eventId}`}>
         <Icon name="me" />
         我的
       </a>

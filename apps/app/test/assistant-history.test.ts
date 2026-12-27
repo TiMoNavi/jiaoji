@@ -329,14 +329,21 @@ it.each([
     `/discover?event=${scope.eventId}&via=discover&direction=interest&kind=team`,
   ],
   ["talk", `/find?event=${scope.eventId}`],
-  ["history", `/inbox?event_id=${scope.eventId}`],
 ])("恢复已发布的原入口 %s", async (via, path) => {
   fromFind(via);
   expect(await returnAfterPublish(scope.userId)).toBe(path);
   expect(request.mock.calls.at(-1)?.[0]).toBe(`/api/events/${scope.eventId}/home`);
 });
 
+it("活动后回本人仍可查看的推荐记录，保留原场，不打开交换收件箱", async () => {
+  fromFind("history", { ended: true, recommend: { state: "history", via: "history" } });
+  expect(await returnAfterPublish(scope.userId)).toBe(
+    `/discover?event=${scope.eventId}&via=history`,
+  );
+});
+
 it.each([
+  ["history", { recommend: { state: "available", via: "discover" } }],
   ["team", { slots: [{ kind: "team", status: "closed" }] }],
   ["talk", { assistants: { people: false } }],
   ["discover", { ended: true }],

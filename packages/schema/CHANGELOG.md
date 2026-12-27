@@ -3,6 +3,7 @@
 ## 2026-12-27 现场补签和任务确认（B10、B14）
 
 - `GET /api/events/:id/activities/:activityId/people` 返回 `OnsitePeople`。仅本场可以补签或确认任务的现场人员能查，列表只含本次可选参与者的编号和昵称。任务确认排除自己。报名管理名单权限不变。
+
 ## 2026-12-27 活动首页助手状态（U02、U11、B28）
 
 - `GET /api/events/:id/home` 在所有时段给出 `assistants.people` 和 `assistants.activity`，分别表示本人能否在本场新发起找人和普通问答。未发布画像只影响找人，活动结束两项均为 `false`。无法核对时返回 `assistants: null`，并在 `issues` 中标出 `assistants`。旧对话仍按原权限复核。

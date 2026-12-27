@@ -40,16 +40,20 @@ export function titleFor(home: MemberHome, key: Panel) {
   return home.slots.find((slot) => slot.kind === key)?.label ?? panels[key];
 }
 
-function external(home: MemberHome, target: HomeDestination) {
+export function external(home: MemberHome, target: HomeDestination, grantId?: string) {
   const id = home.event_id;
   if (target === "manage") return `/organizer/${id}`;
   if (target === "reports") return `/organizer/${id}#event-report`;
-  if (target === "profile") return home.profile.action === "page" ? "/me" : `/chat?event=${id}`;
-  if (target === "inbox") return "/inbox";
+  if (target === "ask")
+    return home.assistants?.activity && !home.ended ? `/find?event=${id}&mode=activity` : null;
+  if (target === "profile")
+    return home.profile.action === "page" ? `/me?event=${id}` : `/chat?event=${id}`;
+  const messages = `/inbox?event_id=${id}`;
+  if (target === "inbox")
+    return grantId ? messages + "&grant_id=" + encodeURIComponent(grantId) : messages;
   if (target !== "recommend") return null;
   const { via, state } = home.recommend;
   if (state === "locked") return `/chat?from=find&event=${id}&via=${via}`;
-  if (via === "history") return "/inbox";
   if (via === "talk") return `/find?event=${id}`;
   return `/discover?event=${id}&via=${via}`;
 }
@@ -72,10 +76,10 @@ export function useNavigation(home: MemberHome | null, refresh: () => void) {
     window.addEventListener("hashchange", sync);
     return () => window.removeEventListener("hashchange", sync);
   }, []);
-  function open(key: HomeDestination) {
+  function open(key: HomeDestination, grantId?: string) {
     if (!home || retryNeeded(home, key)) return refresh();
     if (key === "icebreaker") return setIce(true);
-    const path = external(home, key);
+    const path = external(home, key, grantId);
     if (path) return window.location.assign(path);
     if (isPanel(key)) location.hash = key;
   }
