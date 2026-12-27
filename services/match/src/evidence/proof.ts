@@ -1,4 +1,5 @@
 import type { ResourceKind } from "@jiaoji/schema";
+import type { ProjectFact } from "../member-data";
 import { safeText } from "./authorization";
 import { incompatible, supports } from "./constraints";
 import { relevance, seeksCompany, topics } from "./terms";
@@ -12,6 +13,7 @@ interface Requested {
 export interface Quote {
   id: string;
   text: string;
+  project?: true;
   category?: ResourceKind;
   terms: ReadonlySet<string>;
 }
@@ -22,7 +24,26 @@ export function directions(needs: readonly NeedSignal[], intent?: string): Reque
   return needs.filter((need) => need.version > 0 && safeText(need.text));
 }
 
-function excerpts({ id, text, category }: EvidenceFact) {
+// 看板记录能证明参与，不能把队伍给出的简介当成个人的承诺。
+function projectQuotes(id: string, { title, by, summary }: ProjectFact["project"]): Quote[] {
+  const text = `《${title}》${by}`;
+  const parts = summary.split(/[。！？；;\n，,]/u).map((part) => part.trim());
+  const quotes: Quote[] = [{ id, text, project: true, terms: topics(title) }];
+  for (const part of parts) {
+    if (!part || part.length > 60) continue;
+    quotes.push({
+      id,
+      text: `${text}，项目简介提到「${part}」`,
+      project: true,
+      terms: topics(part),
+    });
+  }
+  return quotes;
+}
+
+function excerpts(fact: EvidenceFact & Partial<Pick<ProjectFact, "project">>): Quote[] {
+  const { id, text, category, project } = fact;
+  if (project && id.startsWith("p_")) return projectQuotes(id, project);
   return text
     .split(/[。！？；;\n]/u)
     .flatMap((line) => (line.length > 100 ? line.split(/[，,]/u) : [line]))
@@ -35,6 +56,16 @@ function excerpts({ id, text, category }: EvidenceFact) {
         ),
     )
     .map((line) => ({ id, text: line, category, terms: topics(line) }));
+}
+
+function supportsRequest(request: Requested, claim: Quote) {
+  if (!claim.project) return supports(request.text, request.category, claim.text, claim.category);
+  if (
+    request.category ||
+    /导师|教练|讲师|教学|授课|培训|借|求职|招聘|赞助|采购/u.test(request.text)
+  )
+    return false;
+  return supports(request.text, null, `署名参与过${claim.text}`);
 }
 
 function strongest(sources: readonly Quote[], available: readonly Quote[]) {
@@ -65,8 +96,7 @@ export function helpFor(
     const sought = topics(request.text);
     for (const claim of claims) {
       const score = relevance(sought, claim.terms);
-      if (score <= best || !supports(request.text, request.category, claim.text, claim.category))
-        continue;
+      if (score <= best || !supportsRequest(request, claim)) continue;
       best = score;
       proof = claim;
     }

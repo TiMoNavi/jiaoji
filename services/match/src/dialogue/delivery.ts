@@ -1,12 +1,12 @@
 import type { PersonBrief } from "@jiaoji/schema";
 import { deliver } from "../discovery/delivery";
-import { forDialogue, gather, type Search } from "../discovery/direction";
+import { forDialogue, type Search } from "../discovery/direction";
 import { candidates, type Ranked } from "../discovery/ranking";
 import { redactForModel } from "../safety";
 import { MatchError } from "../service/results";
 import type { DialogueDelivery, RunRecord } from "../service/types";
 import type { MatchCard } from "../types";
-import { expired, type Dialogue } from "./access";
+import { expired, gatherDialogue, type Dialogue } from "./access";
 
 type Batch = { search: Search; ranked: Ranked[] };
 
@@ -15,7 +15,7 @@ async function plan(scope: Dialogue, cards: MatchCard[], query?: string): Promis
   const intent = query === undefined ? undefined : redactForModel(query);
   const search = forDialogue(frame, owner.conversationId, intent);
   const excluded = await policy.journal.excluded(frame.actor, frame.event.id, search.key);
-  const pool = await gather(policy, frame);
+  const pool = await gatherDialogue(scope, cards);
   const present = new Set(
     cards.filter((card) => card.eventId === frame.event.id).map((card) => card.userId),
   );

@@ -122,26 +122,44 @@ function stillVisible(previous: Person, current: Person) {
   });
 }
 
-/**
- * 本场项目看板上的项目，按人分好。它本来就对本场成员公开，不需要逐条授权；
- * 但只补给已经同意推荐、并且有可引用画像的人。写清几个人做的，免得把团队成果算成个人的。
- */
-async function projectsOf(
-  activities: MatchSources["activities"],
+export interface ProjectFact {
+  id: string;
+  role: "evidence";
+  block: "本场项目";
+  text: string;
+  project: { title: string; by: string; summary: string };
+}
+
+export function cardFacts(facts: readonly CardFact[]): CardFact[] {
+  return facts.map(({ id, role, block, text }) => ({ id, role, block, text }));
+}
+
+// 看板只给仍在场的署名人。单人可能是队友退场或队伍被撤下，不能据此声称独立完成。
+function attribution(team: string | null, members: number) {
+  if (members > 1) return `（${members} 人一起做）`;
+  return team === null ? "" : "（团队作品）";
+}
+
+/** 只给有发布和引用授权的成员补充本场看板项目，不把队名和成员编号交给模型。 */
+export async function projectsOf(
+  projects: MatchSources["activities"]["projects"],
   eventId: string,
-): Promise<Map<string, CardFact[]>> {
-  const byPerson = new Map<string, CardFact[]>();
-  for (const item of (await activities.projects({ event_id: eventId })).items) {
-    const by = item.members.length > 1 ? `${item.members.length} 人一起做` : "一个人做";
-    const fact: CardFact = {
+): Promise<Map<string, ProjectFact[]>> {
+  const byPerson = new Map<string, ProjectFact[]>();
+  const { items } = await checked(() => projects({ event_id: eventId }));
+  for (const item of items) {
+    const members = new Set(item.members.map((id) => id.toLowerCase()));
+    const by = attribution(item.team_name, members.size);
+    const title = redactForModel(item.title);
+    const summary = redactForModel(item.summary);
+    const fact: ProjectFact = {
       id: `p_${item.id}`,
       role: "evidence",
       block: "本场项目",
-      text: redactForModel(
-        `在本场活动提交的项目《${item.title}》（${by}）${item.summary ? `：${item.summary}` : ""}`,
-      ),
+      text: `在本场活动提交的项目《${title}》${by}${summary ? `：${summary}` : ""}`,
+      project: { title, by, summary },
     };
-    for (const id of item.members) byPerson.set(id, [...(byPerson.get(id) ?? []), fact]);
+    for (const id of members) byPerson.set(id, [...(byPerson.get(id) ?? []), fact]);
   }
   return byPerson;
 }
@@ -154,16 +172,16 @@ async function cardsFor(deps: MatchSources, reader: Reader, target?: string): Pr
   const empty = target === viewer ? [{ eventId, userId: viewer, facts: [] }] : [];
   if (!before.people.size && target !== viewer) return [];
   const projects = before.people.size
-    ? await projectsOf(deps.activities, eventId)
-    : new Map<string, CardFact[]>();
+    ? await projectsOf(deps.activities.projects, eventId)
+    : new Map<string, ProjectFact[]>();
   const after = await recheck(deps, reader, before);
   if (!after) return [];
   const cards: MatchCard[] = [];
   for (const userId of before.people.keys()) {
     const person = unchanged(before, after, userId);
     if (!person) continue;
-    const facts = person.facts.map(({ id, role, block, text }) => ({ id, role, block, text }));
-    cards.push({ eventId, userId, facts: [...facts, ...(projects.get(userId) ?? [])] });
+    const facts = cardFacts([...person.facts, ...(projects.get(userId) ?? [])]);
+    cards.push({ eventId, userId, facts });
   }
   return cards.length ? cards : empty;
 }
