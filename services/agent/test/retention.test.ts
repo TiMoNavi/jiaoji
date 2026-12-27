@@ -332,40 +332,36 @@ it("核实历史注销遇到身份服务故障时不删除，恢复后立即补�
   await f.job.backfill();
   await record.verify(true);
 });
-it.each([true, false])(
-  "真实解绑路由仅在分服务凭据下清理对应的找人会话（分服务 %s）",
-  async (secure) => {
-    const f = fixture(db, secure);
-    const eventId = randomUUID();
-    const target = await f.add(eventId, { soft: true });
-    const other = await f.add(randomUUID());
-    f.page([eventId]);
-    f.gates.get(eventId)!.status = "draft";
-    const secret = randomUUID();
-    const callers = secure
-      ? { event: createHash("sha256").update(secret).digest("hex") }
-      : undefined;
-    const env = {
-      LIBRECHAT_URL: "https://model.invalid",
-      LIBRECHAT_API_KEY: randomUUID(),
-      LIBRECHAT_ECHO_AGENT_ID: "fixture",
-      MCP_SERVICE_KEY: randomUUID(),
-      REDIS_URL: "redis://cache.invalid",
-    };
-    const { app, close } = await createAgentServiceApp({ ...f.options, callers, env }, f.job);
-    try {
-      const token = secure ? "event." + secret : f.options.token;
-      const reply = await app.request("/internal/agent/unbindEvent", {
-        method: "POST",
-        headers: { authorization: "Bearer " + token, "content-type": "application/json" },
-        body: JSON.stringify({ event_id: eventId }),
-      });
-      expect(reply.status).toBe(200);
-      await target.verify(secure);
-      await other.verify(false);
-      if (!secure) expect(f.forget).not.toHaveBeenCalled();
-    } finally {
-      await close();
-    }
-  },
-);
+it.each([true, false])("解绑只允许活动服务调用，拒绝时保留原会话（分服务 %s）", async (secure) => {
+  const f = fixture(db, secure);
+  const eventId = randomUUID();
+  const target = await f.add(eventId, { soft: true });
+  const other = await f.add(randomUUID());
+  f.page([eventId]);
+  f.gates.get(eventId)!.status = "draft";
+  const secret = randomUUID();
+  const callers = secure ? { event: createHash("sha256").update(secret).digest("hex") } : undefined;
+  const env = {
+    LIBRECHAT_URL: "https://model.invalid",
+    LIBRECHAT_API_KEY: randomUUID(),
+    LIBRECHAT_ECHO_AGENT_ID: "fixture",
+    MCP_SERVICE_KEY: randomUUID(),
+    REDIS_URL: "redis://cache.invalid",
+  };
+  const { app, close } = await createAgentServiceApp({ ...f.options, callers, env }, f.job);
+  try {
+    const token = secure ? "event." + secret : f.options.token;
+    const reply = await app.request("/internal/agent/unbindEvent", {
+      method: "POST",
+      headers: { authorization: "Bearer " + token, "content-type": "application/json" },
+      body: JSON.stringify({ event_id: eventId }),
+    });
+    expect(reply.status).toBe(secure ? 200 : 401);
+    if (!secure) expect(await reply.json()).toEqual({ error: "未授权" });
+    await target.verify(secure);
+    await other.verify(false);
+    if (!secure) expect(f.forget).not.toHaveBeenCalled();
+  } finally {
+    await close();
+  }
+});
