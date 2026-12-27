@@ -327,9 +327,10 @@ export async function runMemberHome(alice, bob, { register, step, wait = pause }
   step("B31 管理者只看受保护的反馈汇总，报名表和签到表限管理者导出");
   await section("移出后的权限", () => revoke(room, meetingPath));
   step("U02 活动结束回顾，移出丧失本场权限且另一场正常");
+  return room;
 }
 
 export async function verifyMemberHome(alice, bob) {
   const { register, step } = await import("./http.mjs");
-  await runMemberHome(alice, bob, { register, step });
+  return runMemberHome(alice, bob, { register, step });
 }

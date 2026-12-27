@@ -119,6 +119,7 @@ export async function seedLegacy(databases) {
   assert.equal(baseline.codes.length, 2);
   assert.equal(baseline.rosters.length, 2);
   assert.equal(baseline.entries.length, 2);
+  assert.ok(baseline.entries.every(({ item }) => !Object.hasOwn(item, "class_name")));
   assert.ok(baseline.rosters.every(({ item }) => !Object.hasOwn(item, "admits")));
   assert.ok(baseline.events.every(({ item }) => !Object.hasOwn(item, "roster_change")));
   return baseline;
@@ -138,7 +139,11 @@ export async function verifyLegacy(databases, before) {
   const after = await snapshot(databases);
   assert.deepEqual(priorColumns(before.events, after.events), before.events);
   assert.deepEqual(priorColumns(before.rosters, after.rosters), before.rosters);
-  assert.deepEqual(after.entries, before.entries);
+  // B31 单独增加班级列。旧单位不能充当班级，既有字段逐项保持原值。
+  assert.deepEqual(
+    after.entries,
+    before.entries.map(({ item }) => ({ item: { ...item, class_name: null } })),
+  );
   assert.deepEqual(after.codes, before.codes);
   for (const { item } of after.events) {
     assert.equal(item.roster_change, null);
