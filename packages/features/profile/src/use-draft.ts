@@ -5,6 +5,8 @@ import type { ProfileData } from "@jiaoji/schema";
 import { api } from "@jiaoji/api-client";
 import { publishProfile, validVersion } from "./publish-request";
 import { useMatchConsent } from "./match-consent";
+import { draftPath } from "./draft-path";
+export { draftPath };
 
 /** GET /me/profile/draft 的返回：草稿（本人视图）、阶段、清单、待确认 */
 export type DraftView = {
@@ -12,6 +14,7 @@ export type DraftView = {
   draft_version: number;
   stage: string;
   stages: { id: string; label: string }[];
+  profile_progress?: { done: number; total: number };
   checklist: {
     entries: {
       key: string;
@@ -45,7 +48,11 @@ export type PublishedDraft = DraftView & {
 
 export { publishProfile };
 
-type DraftTarget = { accountId: string | undefined; draftVersion: number | undefined };
+type DraftTarget = {
+  accountId: string | undefined;
+  draftVersion: number | undefined;
+  eventId?: string;
+};
 
 function usePublicationAttempt(target: DraftTarget) {
   const [permission, setPermission] = useState<DraftTarget | null>(null);
@@ -89,9 +96,16 @@ export function needsIntroduction(draft: DraftView | null) {
 }
 
 /** 对话和草稿侧栏发布的是同一版。公开授权只用于这一次提交。 */
-export function useProfilePublisher(accountId: string | undefined, draft: DraftView | null) {
+export function useProfilePublisher(
+  accountId: string | undefined,
+  draft: DraftView | null,
+  eventId?: string,
+) {
   const draftVersion = draft?.draft_version;
-  const target = useMemo(() => ({ accountId, draftVersion }), [accountId, draftVersion]);
+  const target = useMemo(
+    () => ({ accountId, draftVersion, eventId }),
+    [accountId, draftVersion, eventId],
+  );
   const ready = !!accountId && validVersion(draftVersion);
   const { publicPage, setPublicPage, publishing, begin } = usePublicationAttempt(target);
   const consent = useMatchConsent(ready ? accountId : undefined, !!draft?.published_no);
@@ -114,12 +128,12 @@ export function useProfilePublisher(accountId: string | undefined, draft: DraftV
   return { publicPage, setPublicPage, busy, publish, consent, missingIntro };
 }
 
-type DraftOwner = { id: string | undefined };
+type DraftOwner = { id: string | undefined; eventId?: string };
 type LoadedDraft = { owner: DraftOwner; view: DraftView | null; failed: boolean };
 
 /** 按账号隔离草稿。只接收本次登录最后一次请求，切换账号时立即隐藏上一份。 */
-export function useProfileDraft(accountId: string | undefined) {
-  const owner = useMemo(() => ({ id: accountId }), [accountId]);
+export function useProfileDraft(accountId: string | undefined, eventId?: string) {
+  const owner = useMemo(() => ({ id: accountId, eventId }), [accountId, eventId]);
   const active = useRef<DraftOwner | null>(null);
   const seq = useRef(0);
   const [loaded, setLoaded] = useState<LoadedDraft>();
@@ -128,7 +142,7 @@ export function useProfileDraft(accountId: string | undefined) {
     const mine = ++seq.current;
     try {
       const view = await api<DraftView>(
-        "/me/profile/draft",
+        draftPath("draft", owner.eventId),
         "GET",
         undefined,
         AbortSignal.timeout(15000),

@@ -4,7 +4,7 @@ import { Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
 import { interviewEvent } from "@/lib/interview-first";
-import { goLogin, useSession } from "@jiaoji/web-kit/lib/session";
+import { eventPhase, goLogin, useSession } from "@jiaoji/web-kit/lib/session";
 import { InterviewStudio } from "./interview-studio";
 import { AgentView } from "./agent-view";
 import { PaperDialog, ProfileOverlay } from "@jiaoji/web-kit/components/flow/profile-overlay";
@@ -13,7 +13,12 @@ import { Shell } from "@jiaoji/web-kit/components/flow/shell";
 import { hideContacts } from "@jiaoji/web-kit/components/flow/store";
 import { Say, Thread, type Item } from "./thread";
 import { ProfilePanel, PublicPageConsent, InterviewEvidence } from "@jiaoji/feature-profile/panel";
-import { useInterview, type Interview, type InterviewContext } from "./use-interview";
+import {
+  useInterview,
+  useInterviewReturn,
+  type Interview,
+  type InterviewContext,
+} from "./use-interview";
 import { InterviewPicker } from "./interview-picker";
 import {
   useInterviewFiles,
@@ -130,6 +135,22 @@ function publishButton({ spoken, publisher, publish, hasPublished, draft, busy }
 
 function interviewThread(interview: Interview, review: InterviewFiles) {
   const { spoken, busy, thread } = interview;
+  if (!thread.conversationId)
+    return thread.historyFailed ? (
+      <p className="iv-alert" role="alert">
+        无法核对这段访谈的归属，暂不显示旧记录。
+        <button type="button" onClick={thread.retryHistory}>
+          重新核对
+        </button>
+        <button type="button" onClick={thread.reset}>
+          重新聊
+        </button>
+      </p>
+    ) : (
+      <p className="iv-alert" role="status">
+        正在核对访谈记录…
+      </p>
+    );
   return (
     <Thread
       title="聊出我的画像"
@@ -157,7 +178,15 @@ function sharePreview({ share, mine, setShare, setViewing, router, event }: Inte
           publicProfile={share.public_profile}
           onClose={() => setShare(null)}
           onView={() => setViewing(true)}
-          onFind={() => router.push(event ? "/find?event=" + event.id : "/events")}
+          onFind={() =>
+            router.push(
+              event
+                ? eventPhase(event) === "ended"
+                  ? "/discover?event=" + event.id + "&via=history"
+                  : "/find?event=" + event.id
+                : "/events",
+            )
+          }
         />
       )}
     </AnimatePresence>
@@ -182,15 +211,29 @@ function profileOverlay(interview: Interview) {
   );
 }
 
+function shellContext({ event, draft }: Interview) {
+  const progress =
+    draft.view?.profile_progress ?? (draft.view?.event ? undefined : draft.view?.checklist);
+  const headerTitle = event
+    ? (eventPhase(event) === "ended" ? "已结束 · 通用清单" : "聊出我的画像") + " · " + event.title
+    : undefined;
+  return { interview: { event, progress }, headerTitle };
+}
+
 function Workspace(context: InterviewContext) {
   const interview = useInterview(context);
   const materials = useInterviewFiles(interview);
   const { thread, busy, mine, setViewing } = interview;
   return (
-    <InterviewEvidence page={interview.step.page} profile={interview.draft.view?.profile}>
+    <InterviewEvidence
+      page={interview.step.page}
+      profile={interview.draft.view?.profile}
+      eventId={interview.eventId}
+    >
       <InterviewUploadContext.Provider value={materials.card}>
         <AgentView thread={{ ...thread, busy }}>
           <Shell
+            {...shellContext(interview)}
             current="chat"
             userName={mine.name}
             onProfile={() => setViewing(true)}
@@ -206,6 +249,7 @@ function Workspace(context: InterviewContext) {
         </AgentView>
         {materials.pending && (
           <InterviewPicker
+            eventId={interview.eventId}
             pending={materials.pending}
             close={materials.close}
             saved={materials.saved}
@@ -213,6 +257,17 @@ function Workspace(context: InterviewContext) {
         )}
       </InterviewUploadContext.Provider>
     </InterviewEvidence>
+  );
+}
+
+function UnavailableInterview({ userId }: { userId: string }) {
+  useInterviewReturn(userId, undefined);
+  return (
+    <div className="paper-state" role="alert">
+      暂时无法进入这场活动的访谈，请核对活动和报名状态。
+      <a href="/events">查看我的活动</a>
+      <a href="/chat">制作通用画像</a>
+    </div>
   );
 }
 
@@ -244,6 +299,7 @@ function InterviewPage() {
       </div>
     );
   const event = interviewEvent(session.events, new URLSearchParams(params.toString()));
+  if (params.has("event") && !event) return <UnavailableInterview userId={session.account.id} />;
   return (
     <Workspace key={session.account.id + ":" + event?.id} account={session.account} event={event} />
   );

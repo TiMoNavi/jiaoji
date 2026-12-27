@@ -157,9 +157,13 @@ function usePlacement({ slot, library, interview }: SlotProps) {
     setPending(true);
     setFailure("");
     try {
-      if (remove) await removePhoto(slot);
+      if (remove) await removePhoto(slot, interview.eventId);
       else
-        await selectPhoto(slot, { audience, others, caption, materialId: library.photo?.id ?? "" });
+        await selectPhoto(
+          slot,
+          { audience, others, caption, materialId: library.photo?.id ?? "" },
+          interview.eventId,
+        );
       await interview.draft.refresh();
       confirm(false);
       describe("");

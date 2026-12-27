@@ -38,7 +38,7 @@ function usePosition(scope: string) {
 
 type Draft = ReturnType<typeof useProfileDraft>;
 
-function useFirstStep(version: number | undefined) {
+function useFirstStep(version: number | undefined, eventId?: string) {
   const [page, setPage] = useState<ProfileFirstStep | null>(null);
   const [error, setError] = useState("");
   const [reload, setReload] = useState(0);
@@ -49,7 +49,7 @@ function useFirstStep(version: number | undefined) {
     const owner = new AbortController();
     pending.current = owner;
     const signal = AbortSignal.any([owner.signal, AbortSignal.timeout(15000)]);
-    void loadFirstStep(signal).then(
+    void loadFirstStep(signal, eventId).then(
       (next) => {
         if (owner.signal.aborted) return;
         setPage(next);
@@ -60,7 +60,7 @@ function useFirstStep(version: number | undefined) {
       },
     );
     return () => owner.abort();
-  }, [version, reload]);
+  }, [version, reload, eventId]);
   function update(next: ProfileFirstStep) {
     pending.current?.abort();
     setPage(next);
@@ -69,8 +69,13 @@ function useFirstStep(version: number | undefined) {
   return { page, error, retry, update };
 }
 
-export function useInterviewStep(scope: string, draft: Draft, conversation: boolean) {
-  const first = useFirstStep(draft.view?.draft_version);
+export function useInterviewStep(
+  scope: string,
+  draft: Draft,
+  conversation: boolean,
+  eventId?: string,
+) {
+  const first = useFirstStep(draft.view?.draft_version, eventId);
   const { stage, open } = usePosition(scope);
   const [saving, setSaving] = useState(false);
   const writing = useRef(false);
@@ -85,7 +90,7 @@ export function useInterviewStep(scope: string, draft: Draft, conversation: bool
     writing.current = true;
     setSaving(true);
     try {
-      const result = await saveFirstStep(input);
+      const result = await saveFirstStep(input, eventId);
       first.update(result);
       open(next);
       await draft.refresh();

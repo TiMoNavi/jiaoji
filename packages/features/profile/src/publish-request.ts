@@ -1,28 +1,16 @@
+import { newRequestId } from "@jiaoji/web-kit/lib/utils";
 import { api, ApiFailure } from "@jiaoji/api-client";
 import { Uuid } from "@jiaoji/schema";
 import type { PublishedDraft } from "./use-draft";
+import { draftPath } from "./draft-path";
 
 type PublishInput = {
+  eventId?: string;
   accountId: string | undefined;
   draftVersion: number | undefined;
   publicPage: boolean;
 };
 type Publication = { public_page: boolean; draft_version: number; request_id: string };
-
-// 局域网 HTTP 下没有 crypto.randomUUID。
-function newRequestId() {
-  const bytes = crypto.getRandomValues(new Uint8Array(16));
-  bytes[6] = (bytes[6]! & 0x0f) | 0x40;
-  bytes[8] = (bytes[8]! & 0x3f) | 0x80;
-  const hex = [...bytes].map((byte) => byte.toString(16).padStart(2, "0")).join("");
-  return [
-    hex.slice(0, 8),
-    hex.slice(8, 12),
-    hex.slice(12, 16),
-    hex.slice(16, 20),
-    hex.slice(20),
-  ].join("-");
-}
 
 // 只记未确认操作，不保留画像内容。存储受限时，当前页面内仍可重试。
 const fallback = new Map<string, Publication | null>();
@@ -73,7 +61,7 @@ function checkResponse(next: PublishedDraft) {
 }
 
 export async function publishProfile(
-  { accountId, draftVersion, publicPage }: PublishInput,
+  { accountId, draftVersion, publicPage, eventId }: PublishInput,
   ownerSignal?: AbortSignal,
 ): Promise<PublishedDraft> {
   if (
@@ -83,7 +71,8 @@ export async function publishProfile(
   )
     throw new Error("请等本人草稿加载完成后再发布");
   if (ownerSignal?.aborted) throw new Error("账号或草稿已变化，请重新确认");
-  const key = `jiaoji-profile-publish:${accountId}`;
+  const path = draftPath("publish", eventId);
+  const key = `jiaoji-profile-publish:${accountId}` + (eventId ? ":" + eventId : "");
   const body = operation(key, draftVersion, publicPage);
   const timeout = AbortSignal.timeout(30000);
   const signal = ownerSignal ? AbortSignal.any([ownerSignal, timeout]) : timeout;
@@ -91,7 +80,7 @@ export async function publishProfile(
     if (pending(key)?.request_id === body.request_id) remember(key, null);
   };
   try {
-    const next = await api<PublishedDraft>("/me/profile/publish", "POST", body, signal);
+    const next = await api<PublishedDraft>(path, "POST", body, signal);
     if (ownerSignal?.aborted) throw new Error("账号或草稿已变化，请重新确认");
     if (timeout.aborted) throw new Error("请求超时，请稍后重试");
     checkResponse(next);

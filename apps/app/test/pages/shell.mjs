@@ -65,6 +65,7 @@ async function search(page) {
 async function exercise(browser, viewport) {
   const test = await setup(browser, viewport);
   const { page } = test;
+  test.threads.set("old", "profile");
   await page.addInitScript((scope) => {
     const meta = { id: "old", module: "profile", title: "上一份画册", updatedAt: 1 };
     const state = {

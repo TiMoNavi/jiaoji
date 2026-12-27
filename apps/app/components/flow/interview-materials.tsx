@@ -31,7 +31,7 @@ function useSources({ page, interview }: Props) {
     let live = true;
     setModel(undefined);
     setFailure("");
-    void readSelection(uploaded).then(
+    void readSelection(uploaded, interview.eventId).then(
       (next) => {
         if (live) setModel(next);
       },
@@ -42,7 +42,7 @@ function useSources({ page, interview }: Props) {
     return () => {
       live = false;
     };
-  }, [version, uploaded, page.draft_version]);
+  }, [version, uploaded, page.draft_version, interview.eventId]);
   const selected =
     model?.rows
       .filter((row) => choices[row.id] ?? model.ids.includes(row.id))
@@ -74,7 +74,7 @@ function useSaveSources(data: Sources) {
     setSaving(true);
     setFailure("");
     try {
-      await saveSelection(model, selected);
+      await saveSelection(model, selected, interview.eventId);
       await interview.draft.refresh();
       interview.step.retry();
       interview.step.open(next);

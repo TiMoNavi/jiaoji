@@ -1,10 +1,10 @@
-import { useRef, useState } from "react";
+import { useContext, useRef, useState } from "react";
 import { errorText } from "@jiaoji/api-client";
 import { Audience, type AiUse, type ProfileFact } from "@jiaoji/schema";
 import { PaperDialog } from "@jiaoji/web-kit/components/flow/profile-overlay";
 import type { DraftView } from "../use-draft";
 import { audiences } from "./photos";
-import { FactSource } from "./evidence";
+import { FactSource, InterviewEvent } from "./evidence";
 import {
   decideFact,
   factPatch,
@@ -23,6 +23,7 @@ const purposes: Record<AiUse, string> = {
 };
 
 function useReview({ apply }: Props) {
+  const eventId = useContext(InterviewEvent);
   const [editing, edit] = useState<ProfileFact>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -37,8 +38,8 @@ function useReview({ apply }: Props) {
     try {
       const next =
         typeof action === "boolean"
-          ? await decideFact(fact.id, action)
-          : await saveFact(fact, action);
+          ? await decideFact(fact.id, action, eventId)
+          : await saveFact(fact, action, eventId);
       apply(next);
       edit(undefined);
     } catch (reason) {

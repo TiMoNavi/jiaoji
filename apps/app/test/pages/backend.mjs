@@ -52,10 +52,27 @@ function turn() {
 }
 
 function conversationAccess(route, test, key) {
-  const module = test.threads.get(key.split("/")[2]);
-  if (!module) return route.fulfill({ status: 404, json: unavailable });
+  const item = test.threads.get(key.split("/")[2]);
+  if (!item) return route.fulfill({ status: 404, json: unavailable });
+  if (typeof item === "object") return route.fulfill({ json: item });
   return route.fulfill({
-    json: { user_id: test.data["/account/me"].id, event_id: eventId, module, reviewable: true },
+    json: {
+      user_id: test.data["/account/me"].id,
+      event_id: item === "profile" ? null : eventId,
+      module: item,
+      reviewable: true,
+    },
+  });
+}
+
+function rememberTurn(test, key, { module, event_id }) {
+  const id = key.split("/")[2];
+  if (module !== "profile") return test.threads.set(id, module);
+  test.threads.set(id, {
+    user_id: test.data["/account/me"].id,
+    event_id: event_id ?? null,
+    module,
+    reviewable: true,
   });
 }
 
@@ -77,7 +94,7 @@ async function respond(route, test) {
   if (/^\/conversations\/[^/]+\/turns$/.test(key)) {
     if (test.failTurn)
       return route.fulfill({ status: 503, json: { error: { message: "模拟服务繁忙" } } });
-    test.threads.set(key.split("/")[2], req.postDataJSON().module);
+    rememberTurn(test, key, req.postDataJSON());
     return route.fulfill({
       contentType: "text/event-stream",
       body: turn() + "event: message.done\ndata: {}\n\n",

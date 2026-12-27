@@ -23,33 +23,35 @@ const destinations = [
       requestId +
       "&gap=1",
   ],
-  [other, "history", "/inbox?event_id=" + other],
+  [other, "history", "/discover?event=" + other + "&via=history"],
   [other, "talk", "/events"],
 ];
 
-function prepareActivities(data, id) {
+function prepareActivities(data, id, ended) {
   const first = data["/events"].joined[0];
   const second = { ...first, id: other, code: "PAPER4", title: "虚构纸桥分享会" };
+  if (ended) second.ends_at = "2031-01-18T01:00:00.000Z";
   data["/events"] = { organized: [], joined: [first, second] };
   const draft = data["/me/profile/draft"];
   const profile = data["/profiles/shiori/page"].profile;
   data["/me/profile/draft"] = {
     ...draft,
+    event: ended ? null : { id, title: id === other ? second.title : first.title },
     profile: { ...draft.profile, layout: profile.layout, facts: profile.facts },
   };
   data["/events/" + id + "/home"] = {
     event_id: id,
     profile: { state: "published" },
-    recommend: { state: "available", via: "talk" },
+    recommend: ended ? { state: "history", via: "history" } : { state: "available", via: "talk" },
     assistants: { people: true },
     slots: [{ kind: "team", status: "available" }],
-    ended: false,
+    ended,
   };
   return first;
 }
 
-async function prepare({ page, data }, id, removed) {
-  const first = prepareActivities(data, id);
+async function prepare({ page, data }, id, removed, ended) {
+  const first = prepareActivities(data, id, ended);
   await page.addInitScript(
     ({ owner, id }) => {
       sessionStorage.setItem("jiaoji-interview-step:" + owner + ":" + id, "review");
@@ -57,6 +59,7 @@ async function prepare({ page, data }, id, removed) {
     { owner: me.id, id },
   );
   await page.route(/\/api\/me\/profile\/publish(\?|$)/, (route) => {
+    assert.equal(new URL(route.request().url()).search, "?event_id=" + id);
     data["/me"] = { ...me, profile_published_at: date };
     if (removed) data["/events"] = { organized: [], joined: [first] };
     return route.fulfill({
@@ -78,7 +81,7 @@ async function verify(browser, viewport, [id, via, target]) {
   const test = await setup(browser, viewport);
   const { page } = test;
   try {
-    await prepare(test, id, target === "/events");
+    await prepare(test, id, target === "/events", via === "history");
     const path = origin + "/chat?from=find&event=" + id + "&via=" + via;
     await page.goto(path);
     await page.getByRole("button", { name: "预览并发布", exact: true }).click();

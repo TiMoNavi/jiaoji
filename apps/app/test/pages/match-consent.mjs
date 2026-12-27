@@ -25,6 +25,7 @@ const revoked = { purpose: "match", policyVersion: "previous", revokedAt: date }
 
 async function open(test, { previous, number = null } = {}) {
   const { page, data } = test;
+  test.threads.set("sample", "profile");
   await page.addInitScript((id) => {
     const entries = ["纸艺", "工坊", "同伴"].map((text, index) => ({
       id: index + 1,

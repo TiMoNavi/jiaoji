@@ -55,13 +55,13 @@ function usePanel({ view, publisher, onPublished }: PanelProps) {
   };
 }
 
-function reviewAction({ onChange }: PanelProps, { setReviewing, setError }: PanelState) {
+function reviewAction({ onChange, eventId }: PanelProps, { setReviewing, setError }: PanelState) {
   /** AI 没发确认卡、或本人想自己处理时，直接在这里点“对”或“不要” */
   return async (fact: string, keep: boolean) => {
     setReviewing(true);
     setError("");
     try {
-      const next = await decideFact(fact, keep);
+      const next = await decideFact(fact, keep, eventId);
       (onChange ?? (() => {}))(next);
     } catch (failure) {
       setError(errorText(failure));

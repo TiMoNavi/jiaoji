@@ -308,28 +308,32 @@ async function exercise(browser, viewport) {
   }
 }
 
-async function prepareProfile({ page, data }, switchEvent) {
+function storedProfile({ owner, event_id }) {
+  const entries = ["地图", "设计", "折纸"].map((text, index) => ({
+    text,
+    kind: "me",
+    id: index + 1,
+  }));
+  localStorage.setItem(
+    "jiaoji-agent:profile:" + owner + (event_id ? ":" + event_id : ""),
+    JSON.stringify({ conversationId: "sample", round: 3, entries }),
+  );
+  localStorage.setItem("jiaoji-onboarding-handoff:" + owner + ":sample", "local");
+}
+
+async function prepareProfile({ page, data, threads }, mode) {
   home(data);
-  await page.addInitScript((owner) => {
-    const entries = ["地图", "设计", "折纸"].map((text, index) => ({
-      text,
-      kind: "me",
-      id: index + 1,
-    }));
-    localStorage.setItem(
-      "jiaoji-agent:profile:" + owner,
-      JSON.stringify({ conversationId: "sample", round: 3, entries }),
-    );
-    localStorage.setItem("jiaoji-onboarding-handoff:" + owner + ":sample", "local");
-  }, me.id);
+  const event_id = mode === "direct" ? null : data["/events"].joined[0].id;
+  threads.set("sample", { module: "profile", user_id: me.id, event_id, reviewable: true });
+  await page.addInitScript(storedProfile, { owner: me.id, event_id });
   data["/account/consents"] = {
     consents: [{ purpose: "match", revokedAt: date }],
     policy_versions: { match: "m1" },
   };
-  await page.route("**/api/me/profile/publish", (route) => {
+  await page.route(/\/api\/me\/profile\/publish(\?|$)/, (route) => {
     data["/me"] = { ...me, profile_published_at: date };
     home(data);
-    if (switchEvent) {
+    if (mode === "switch") {
       const current = data["/events"];
       data["/events"] = { ...current, joined: [{ ...current.joined[0], id: randomUUID() }] };
       home(data);
@@ -350,7 +354,7 @@ async function handoff(browser, viewport, mode) {
   const { page, data } = test;
   const original = data["/events"].joined[0].id;
   try {
-    await prepareProfile(test, mode === "switch");
+    await prepareProfile(test, mode);
     if (mode === "direct") {
       await page.goto(origin + "/chat");
     } else {

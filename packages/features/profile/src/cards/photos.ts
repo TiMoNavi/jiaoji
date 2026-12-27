@@ -1,4 +1,5 @@
 import { api } from "@jiaoji/api-client";
+import { draftPath } from "../draft-path";
 import {
   ImageRef,
   Uuid,
@@ -64,9 +65,9 @@ export function photoRequest({ purpose, fact, image }: PhotoTarget, choice: Choi
   };
 }
 
-export async function selectPhoto(slot: PhotoTarget, choice: Choice) {
+export async function selectPhoto(slot: PhotoTarget, choice: Choice, eventId?: string) {
   const response = await api<{ media_id: string; fact_id: string }>(
-    "/me/profile/photos",
+    draftPath("photos", eventId),
     "POST",
     photoRequest(slot, choice),
     AbortSignal.timeout(20000),
@@ -75,8 +76,13 @@ export async function selectPhoto(slot: PhotoTarget, choice: Choice) {
     throw new Error("暂时无法核对照片，请重新读取草稿。");
 }
 
-export async function removePhoto(slot: PhotoTarget) {
+export async function removePhoto(slot: PhotoTarget, eventId?: string) {
   const id = Uuid.safeParse(slot.image?.mediaId);
   if (!id.success) throw new Error("找不到这张照片，请重新读取草稿。");
-  await api("/me/profile/photos/" + id.data, "DELETE", undefined, AbortSignal.timeout(15000));
+  await api(
+    draftPath("photos/" + id.data, eventId),
+    "DELETE",
+    undefined,
+    AbortSignal.timeout(15000),
+  );
 }

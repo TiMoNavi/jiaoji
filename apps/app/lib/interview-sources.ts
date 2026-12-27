@@ -1,10 +1,10 @@
 import { api } from "@jiaoji/api-client";
+import { draftPath } from "@jiaoji/feature-profile/use-draft";
 import type { ProfileFirstStep } from "@jiaoji/schema";
 
 type Item = ProfileFirstStep["materials"][number];
 export type InterviewFile = { id: string; kind: Item["kind"] | "photo"; name: string };
 export type MaterialSelection = Awaited<ReturnType<typeof readSelection>>;
-const path = "/me/profile/first-step";
 
 function readable(page: ProfileFirstStep) {
   if (
@@ -29,8 +29,13 @@ function labelFor(item: Item, fallback?: string) {
   }
 }
 
-export async function readSelection(attached: InterviewFile[]) {
-  const page = await api<ProfileFirstStep>(path, "GET", undefined, AbortSignal.timeout(12_000));
+export async function readSelection(attached: InterviewFile[], eventId?: string) {
+  const page = await api<ProfileFirstStep>(
+    draftPath("first-step", eventId),
+    "GET",
+    undefined,
+    AbortSignal.timeout(12_000),
+  );
   return selectionOf(page, attached);
 }
 
@@ -58,14 +63,14 @@ export function selectionOf(page: ProfileFirstStep, attached: InterviewFile[]) {
   return { version: page.draft_version, ids, rows, unavailable: previous.length - active.length };
 }
 
-export async function saveSelection(view: MaterialSelection, ids: string[]) {
+export async function saveSelection(view: MaterialSelection, ids: string[], eventId?: string) {
   const chosen = new Set(ids);
   if (chosen.size > 12 || chosen.size !== ids.length)
     throw new Error("请最多选择 12 份不同的资料。");
   if (ids.some((id) => !view.rows.some((item) => item.id === id)))
     throw new Error("选择的资料发生变化，请重新读取。");
   const saved = await api<ProfileFirstStep>(
-    path,
+    draftPath("first-step", eventId),
     "PUT",
     { draft_version: view.version, material_ids: ids },
     AbortSignal.timeout(15_000),

@@ -2,6 +2,8 @@ import { useContext, useState } from "react";
 import { Check } from "lucide-react";
 import { ChatContext } from "@jiaoji/web-kit/components/flow/chat-context";
 import { api, errorText } from "@jiaoji/api-client";
+import { InterviewEvent } from "./evidence";
+import { draftPath } from "../draft-path";
 import type { DraftView } from "../use-draft";
 import type { Actions, Ask } from "./inputs";
 
@@ -34,7 +36,7 @@ function useAnswerState({ round, args }: AskProps) {
   return { turn, send, chosen, own, setOwn, state, setState, error, setError, live, toggle, ready };
 }
 
-function submitAnswers({ args, apply }: AskProps, form: AnswerState) {
+function submitAnswers({ args, apply }: AskProps, form: AnswerState, eventId?: string) {
   const { live, ready, setState, setError, chosen, own, send } = form;
   return async () => {
     if (!live || !ready) return;
@@ -47,9 +49,14 @@ function submitAnswers({ args, apply }: AskProps, form: AnswerState) {
       );
       if (writing.length)
         apply(
-          await api<DraftView>(`/me/profile/cards/${args.card_id}/pick`, "POST", {
-            choices: writing,
-          }),
+          await api<DraftView>(
+            draftPath(`cards/${encodeURIComponent(args.card_id)}/pick`, eventId),
+            "POST",
+            {
+              choices: writing,
+            },
+            AbortSignal.timeout(15000),
+          ),
         );
       const said = args.questions
         .map((q, i) =>
@@ -126,7 +133,7 @@ export function AskCard(props: AskProps) {
   const { args, round } = props;
   const form = useAnswerState(props);
   const { state, turn, live, own, setOwn, ready, error } = form;
-  const submit = submitAnswers(props, form);
+  const submit = submitAnswers(props, form, useContext(InterviewEvent));
   if (state === "done" || turn > round) return <CompletedAnswer {...props} form={form} />;
   return (
     <section className="tp-ask" role="group" aria-label="选择题" data-idle={!live || undefined}>

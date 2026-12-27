@@ -8,7 +8,8 @@ const button = (scope, name) => scope.getByRole("button", { name, exact: true })
 const publishPath = "/me/profile/publish";
 const consent = (scope) => scope.getByRole("checkbox", { name: /本次发布允许未登录访客/ });
 
-async function openChat({ page, data }) {
+async function openChat({ page, data, threads }) {
+  threads.set("sample", "profile");
   await page.addInitScript((id) => {
     const entries = ["地图", "纸艺", "合作"].map((text, index) => ({
       id: index + 1,

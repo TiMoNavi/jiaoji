@@ -3,18 +3,23 @@ import type { ProfileFirstStep, ProfileData } from "@jiaoji/schema";
 
 const Evidence = createContext<ProfileFirstStep | null>(null);
 export const InterviewDraft = createContext<ProfileData | undefined>(undefined);
+export const InterviewEvent = createContext<string | undefined>(undefined);
 export function InterviewEvidence({
   page,
   profile,
+  eventId,
   children,
 }: {
   page: ProfileFirstStep | null;
   profile?: ProfileData;
+  eventId?: string;
   children: ReactNode;
 }) {
   return (
     <Evidence.Provider value={page}>
-      <InterviewDraft.Provider value={profile}>{children}</InterviewDraft.Provider>
+      <InterviewEvent.Provider value={eventId}>
+        <InterviewDraft.Provider value={profile}>{children}</InterviewDraft.Provider>
+      </InterviewEvent.Provider>
     </Evidence.Provider>
   );
 }
