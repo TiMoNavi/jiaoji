@@ -19,7 +19,15 @@ function invitation(header?: string) {
   return { invite_code: code };
 }
 
-export async function applicant(runtime: RosterRuntime, actor: FormActor, invite?: string) {
+export type Applicant = FormActor & { historyOnly: boolean };
+export const stopped = () => new AppError("conflict", "本场活动已停止报名，只可查看本人已交的答卷");
+
+export async function applicant(
+  runtime: RosterRuntime,
+  actor: FormActor,
+  mode: "read" | "write",
+  invite?: string,
+): Promise<Applicant> {
   const { member } = await runtime.signups.membership(actor);
   if (member && member.event_id.toLowerCase() !== actor.event_id) throw invalidEvent();
   if (member?.state === "removed") {
@@ -29,11 +37,13 @@ export async function applicant(runtime: RosterRuntime, actor: FormActor, invite
   const applied = member?.state === "active" || member?.state === "pending";
   if (member && !applied && member.state !== "left") throw invalidEvent();
   const query = applied ? { event_id: actor.event_id } : invitation(invite);
-  const { event } = await runtime.events.brief(query);
+  const { event } = await runtime.events.brief({ ...query, admission: true });
   if (event?.id.toLowerCase() !== actor.event_id || event.status !== "published")
     throw invalidEvent();
   if (event.ends_at !== null && !(Date.parse(event.ends_at) > runtime.clock().getTime())) {
     throw new AppError("gone", "活动已经结束，请联系主办方");
   }
-  return actor;
+  const historyOnly = event.admissions_closed === true;
+  if (historyOnly && mode === "write") throw stopped();
+  return { ...actor, historyOnly };
 }

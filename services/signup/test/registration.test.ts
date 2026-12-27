@@ -35,8 +35,21 @@ function event(policy: EventGate["join_policy"]): EventGate {
   };
 }
 
+function organizer() {
+  const owner = {
+    id: host,
+    displayName: "纸艺主办",
+    handle: null,
+    status: "active",
+    avatarUpdatedAt: null,
+  };
+  const cards = vi.fn(async (ids: string[]) => new Map(ids.includes(host) ? [[host, owner]] : []));
+  return { owner, cards };
+}
+
 async function workshop(policy: EventGate["join_policy"] = "open") {
   const gate = event(policy);
+  const creator = organizer();
   const complete = new Set<string>();
   const registrationComplete = vi.fn(async (input: { event_id: string; user_id: string }) => ({
     complete: input.event_id === gate.id && complete.has(input.user_id),
@@ -59,10 +72,11 @@ async function workshop(policy: EventGate["join_policy"] = "open") {
       finishJoin,
     },
     publications: { publishedUserIds: async () => ({ ids: [], public_ids: [] }) },
-    cards: async () => new Map(),
+    cards: creator.cards,
   });
   await service.found(gate.id, host);
   return {
+    ...creator,
     gate,
     id: gate.id,
     complete,
@@ -334,3 +348,38 @@ it("300 人审批改直进只核验一批，缺答案的人原位等候", async 
   expect(await service.membership(id, applicants[0]!)).toMatchObject({ state: "pending" });
   expect(await service.membership(id, applicants[299]!)).toMatchObject({ state: "active" });
 }, 30_000);
+
+it("创建者注销消息尚未送达，核对答卷途中注销也不能再放行", async () => {
+  const { service, gate, id, complete, owner, registrationComplete, finishRegistration } =
+    await workshop("approval");
+  complete.add(applicant);
+  await service.join(applicant, "ABCDEF");
+  registrationComplete.mockImplementationOnce(async () => {
+    owner.status = "deleting";
+    return { complete: true };
+  });
+  const stopped = { code: "conflict", message: expect.stringContaining("停止") };
+  await expect(service.setMember(host, id, applicant, "approve")).rejects.toMatchObject(stopped);
+  expect(finishRegistration).toHaveBeenCalledTimes(2);
+  await expect(service.admit(applicant, id, ["guest"])).rejects.toMatchObject(stopped);
+  complete.add(second);
+  await expect(service.join(second, "ABCDEF")).rejects.toMatchObject(stopped);
+  gate.join_policy = "open";
+  await expect(service.admitPending(id)).rejects.toMatchObject(stopped);
+  expect(await service.membership(id, applicant)).toMatchObject({ state: "pending", duties: [] });
+  expect(await service.membership(id, second)).toBeNull();
+});
+
+it("创建者状态暂不可用不占位，恢复后重试，已有成员不依赖再次查账号", async () => {
+  const { service, id, complete, cards } = await workshop();
+  complete.add(applicant);
+  const fault = { code: "unavailable", message: expect.stringContaining("重试") };
+  cards.mockResolvedValueOnce(new Map()).mockRejectedValueOnce(new Error("模拟故障"));
+  await expect(service.join(applicant, "ABCDEF")).rejects.toMatchObject(fault);
+  await expect(service.admit(applicant, id, [])).rejects.toMatchObject(fault);
+  expect(await service.membership(id, applicant)).toBeNull();
+  expect(await service.join(applicant, "ABCDEF")).toEqual({ state: "active" });
+  cards.mockClear().mockRejectedValue(new Error("模拟故障"));
+  expect(await service.join(applicant, "ABCDEF")).toEqual({ state: "active" });
+  expect(cards).not.toHaveBeenCalled();
+});

@@ -129,9 +129,22 @@ export async function hosts(runtime: EventRuntime, userId: string, eventId: stri
   };
 }
 
+// 旧版注销只记录普通暂停，新的注销消息也可能还在路上。
+async function checkOwner(runtime: EventRuntime, row: EventRow) {
+  const unavailable = () => new AppError("unavailable", "暂时无法核实主办方状态，请稍后重试");
+  const cards = await runtime.cardsOf([row.createdBy]).catch(() => {
+    throw unavailable();
+  });
+  const owner = cards.get(row.createdBy);
+  if (owner?.id !== row.createdBy) throw unavailable();
+  if (owner.status === "deleting") return { ...rosterEvent(row), admissions_closed: true };
+  if (owner.status !== "active") throw unavailable();
+  return rosterEvent(row);
+}
+
 export async function brief(
   runtime: EventRuntime,
-  input: { event_id?: string; invite_code?: string },
+  input: { event_id?: string; invite_code?: string; admission?: true },
 ) {
   const { db } = runtime;
 
@@ -144,7 +157,10 @@ export async function brief(
   } else if (input.event_id) {
     [row] = await db.select().from(events).where(eq(events.id, input.event_id));
   }
-  return row ? rosterEvent(row) : null;
+  if (!row) return null;
+  if (input.admission && row.status === "published" && !row.settings.admissions_closed)
+    return checkOwner(runtime, row);
+  return rosterEvent(row);
 }
 
 /** 报名服务判断能不能报名时要看的几项 */

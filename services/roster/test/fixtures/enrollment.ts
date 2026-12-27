@@ -86,9 +86,7 @@ function eventStandIn(
   return {
     beginRosterChange,
     finishRosterChange,
-    async brief() {
-      return { event };
-    },
+    brief: vi.fn<RosterDeps["events"]["brief"]>(async () => ({ event })),
   };
 }
 

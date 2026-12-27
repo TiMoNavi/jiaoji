@@ -45,7 +45,11 @@ export function serviceFixture(db: Db) {
   const api = createRosterApi(db);
   const complete = (user = visitor) =>
     api.registrationComplete({ event_id: event.id, user_id: user });
-  return { ...fixture, edit, mine, submit, complete };
+  const draft = (user = visitor) =>
+    request(user, "/mine/draft", "PUT", { version: 1, answers: input.answers });
+  const revision = () => request(host, "", "PUT", { enabled: true, version: 1, questions });
+  const version = (user: string, number: number) => request(user, "/mine?version=" + number);
+  return { ...fixture, edit, mine, submit, complete, draft, revision, version };
 }
 
 export function copyFixture(db: Db, source: RosterEvent) {

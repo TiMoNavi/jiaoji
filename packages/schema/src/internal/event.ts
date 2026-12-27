@@ -24,6 +24,8 @@ export const EventGate = z.object({
   join_policy: z.string(),
   people_visibility: z.string(),
   registration_paused: z.boolean(),
+  /** 创建者注销后停止所有新入场，包含名单和审批。早期活动仅有普通暂停。 */
+  admissions_closed: z.boolean().optional(),
   join_deadline: z.string().nullable(),
   capacity: z.number().nullable(),
   ends_at: z.string().nullable(),
@@ -40,6 +42,7 @@ const RosterEvent = z.object({
   ends_at: z.string().nullable(),
   join_policy: JoinPolicy,
   status: EventStatus,
+  admissions_closed: z.boolean().optional(),
 });
 export type RosterEvent = z.infer<typeof RosterEvent>;
 
@@ -108,9 +111,13 @@ export const EVENT_INTERNAL = {
   /** 主办方信息，按提问的人裁剪 */
   hosts: query(z.object({ user_id: Uuid, event_id: Uuid }), ActivityOrganizerOutput),
   context: query(z.object({ event_id: Uuid }), z.object({ context: EventContext.nullable() })),
-  /** 名单服务用：按邀请码（只认已发布的）或编号查活动 */
+  /** 名单服务用。仅核验、批准和本人答卷传 admission，管理及清理不依赖账号查询。 */
   brief: query(
-    z.object({ event_id: Uuid.optional(), invite_code: z.string().max(20).optional() }),
+    z.object({
+      event_id: Uuid.optional(),
+      invite_code: z.string().max(20).optional(),
+      admission: z.literal(true).optional(),
+    }),
     z.object({
       event: RosterEvent.nullable(),
     }),

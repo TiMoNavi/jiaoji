@@ -15,6 +15,7 @@ export const rosterEvent = (row: EventRow): RosterEvent => ({
   ends_at: row.info.ends_at ?? null,
   status: EventStatus.parse(row.status),
   join_policy: JoinPolicy.parse(row.joinPolicy),
+  ...(row.settings.admissions_closed ? { admissions_closed: true } : {}),
 });
 
 export function ensureIdle(row: EventRow, now: Date) {

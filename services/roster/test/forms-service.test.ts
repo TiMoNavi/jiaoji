@@ -238,3 +238,64 @@ it("内部复制查两场原始身份，管理员、被移出、已发布、缺�
     complete: false,
   });
 });
+
+it("创建者注销后旧邀请和临时核验不展示预填，也不能开答卷、存草稿或提交", async () => {
+  const { event, service, prefill, states, draft, mine, submit, complete } = await setup();
+  await expect(service.claim(visitor, claimEmail)).rejects.toMatchObject(needsAnswers);
+  expect(await prefill()).toEqual(suggestion);
+  expect((await draft()).status).toBe(200);
+  Object.assign(event, { admissions_closed: true });
+  for (const who of [visitor, second]) {
+    const closed = await mine(who);
+    expect(closed.status).toBe(409);
+    expect(await closed.json()).toEqual({
+      error: expect.objectContaining({
+        code: "conflict",
+        message: expect.stringContaining("停止"),
+      }),
+    });
+    expect((await draft(who)).status).toBe(409);
+    expect((await submit(who)).status).toBe(409);
+    expect(await complete(who)).toEqual({ complete: false });
+  }
+  expect(states.size).toBe(0);
+});
+it.each(["active", "pending"] as const)(
+  "创建者注销后保留 %s 原答卷，只能看本人已交版本，不新增答卷",
+  async (state) => {
+    const { event, read, states, draft, submit, revision, version } = await setup();
+    expect((await submit()).status).toBe(200);
+    states.set(visitor, state);
+    expect((await revision()).status).toBe(200);
+    Object.assign(event, { admissions_closed: true });
+    expect(await read()).toMatchObject({
+      form: { version: 1 },
+      sheet: { status: "submitted", answers: input.answers },
+      prefill: [],
+      submitted_versions: [1],
+    });
+    expect((await version(visitor, 1)).status).toBe(200);
+    expect((await version(visitor, 2)).status).toBe(409);
+    expect((await version(second, 1)).status).toBe(409);
+    expect((await draft()).status).toBe(409);
+    expect((await submit(visitor, { ...input, version: 2 })).status).toBe(409);
+    expect(states.get(visitor)).toBe(state);
+  },
+);
+
+it("注销消息延迟时，名单申请、手工批准和本人答卷都复核账号，管理者仍可查看既有记录", async () => {
+  const { apply, pending, approve, service, event, events, mine, submit, overview, admit } =
+    await setup();
+  await apply();
+  const id = await pending();
+  events.brief.mockImplementation(async (request) => ({
+    event: request.admission ? { ...event, admissions_closed: true } : event,
+  }));
+  const stopped = { code: "conflict", message: expect.stringContaining("停止") };
+  await expect(service.claim(visitor, claimEmail)).rejects.toMatchObject(stopped);
+  await expect(approve(id)).rejects.toMatchObject(stopped);
+  expect((await mine()).status).toBe(409);
+  expect((await submit()).status).toBe(409);
+  expect((await overview()).awaiting).toBe(1);
+  expect(admit).not.toHaveBeenCalled();
+});
