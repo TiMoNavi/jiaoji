@@ -10,6 +10,9 @@ import type {
 } from "@jiaoji/schema";
 import { AppError } from "@jiaoji/server";
 import type { BoardState } from "../board";
+import type { CheckinState } from "../checkin";
+import type { TaskState } from "../tasks";
+import { confirmed } from "../attendance/ledger";
 import { publishedEvent, viewer } from "../service/permissions";
 import { createActivityRuntime, type ActivityRuntime } from "../service/runtime";
 import { membersOf, present } from "../service/states";
@@ -92,13 +95,35 @@ async function publications(reader: Reader, access: Confirmed, includeAuthors: b
   return new Set(ids.filter((id) => approved.has(id)));
 }
 
+/** 普通板块可回看没有入场编号的旧时间。首页和发现只据本次确认判断是否还需操作。 */
+function thisAdmission(row: Row, access: Confirmed): Row {
+  const { userId } = access.actor;
+  const admission = access.members.admissions.get(userId);
+  if (row.kind === "checkin") {
+    const state = row.state as CheckinState;
+    const own = state.present[userId];
+    const present = own && confirmed(own, admission) ? { [userId]: own } : {};
+    return { ...row, state: { ...state, present } };
+  }
+  if (row.kind === "tasks") {
+    const state = row.state as TaskState;
+    const own = Object.entries(state.done[userId] ?? {}).filter(
+      ([, entry]) => typeof entry !== "string" && confirmed(entry, admission),
+    );
+    return { ...row, state: { ...state, done: { [userId]: Object.fromEntries(own) } } };
+  }
+  return row;
+}
+
 async function readViews(runtime: ActivityRuntime, access: Confirmed, rows: Row[], now: Date) {
   // 即使读者是工作人员也只算普通成员视图，不生成现场口令、进度名单或未公布成绩。
   const actor: Viewer = { ...access.actor, role: "member", onsite: false };
   const state = { actor, members: access.members, rows };
   const current = { ...runtime, clock: () => now };
   const open = rows.filter((row) => row.open);
-  const views = await Promise.all(open.map((row) => present(current, row, state)));
+  const views = await Promise.all(
+    open.map((row) => present(current, thisAdmission(row, access), state)),
+  );
   return new Map(views.map((view) => [view.id, view]));
 }
 

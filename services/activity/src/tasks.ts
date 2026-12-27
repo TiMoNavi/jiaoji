@@ -7,6 +7,7 @@ import { AppError } from "@jiaoji/server";
 import { createHmac, randomBytes } from "node:crypto";
 import { z } from "zod";
 import { taskCards } from "./cards/entities";
+import { confirmed } from "./attendance/ledger";
 import type { ActivityModule, ModuleContext } from "./framework";
 import { rejectContacts } from "./text";
 
@@ -14,6 +15,7 @@ interface Completion {
   at: string;
   verify: TaskItem["verify"];
   admissionId?: string;
+  previous?: Pick<Completion, "at" | "verify">;
 }
 
 interface State {
@@ -21,6 +23,8 @@ interface State {
   /** 旧记录只有完成时间，新记录绑定当次入场和验证方式。 */
   done: Record<string, Record<string, string | Completion>>;
 }
+
+export type TaskState = State;
 
 /** 去掉了容易看混的 0 O 1 I L */
 const ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
@@ -38,20 +42,28 @@ function taskOf(config: TasksConfig, id: string): TaskItem {
 
 type Context = ModuleContext<TasksConfig, State>;
 
-function completed({ config, state, admissions }: Context, userId: string): Record<string, string> {
+function completed(
+  { config, state, admissions }: Context,
+  userId: string,
+  scope: "current" | "history" = "current",
+): Record<string, string> {
   const done: Record<string, string> = {};
   for (const task of config.tasks) {
-    const record = state.done[userId]?.[task.id];
-    if (!record) continue;
-    if (typeof record === "string") {
-      done[task.id] = record;
-      continue;
-    }
-    if (record.verify !== task.verify) continue;
-    if (record.admissionId && record.admissionId !== admissions.get(userId)) continue;
-    done[task.id] = record.at;
+    const recorded = state.done[userId]?.[task.id];
+    if (!recorded) continue;
+    const entry: Completion =
+      typeof recorded === "string" ? { at: recorded, verify: task.verify } : recorded;
+    if (entry.verify !== task.verify) continue;
+    const original = scope === "history" && !entry.admissionId;
+    if (original || confirmed(entry, admissions.get(userId))) done[task.id] = entry.at;
   }
   return done;
+}
+
+function originalCompletion(entry: string | Completion | undefined, task: TaskItem) {
+  if (!entry) return undefined;
+  if (typeof entry === "string") return { at: entry, verify: task.verify };
+  return entry.admissionId ? entry.previous : { at: entry.at, verify: entry.verify };
 }
 
 function record(
@@ -62,7 +74,9 @@ function record(
 ): State {
   const entries = { ...state.done[userId] };
   if (finished) {
+    const previous = originalCompletion(entries[task.id], task);
     entries[task.id] = {
+      ...(previous ? { previous } : {}),
       at: now.toISOString(),
       verify: task.verify,
       admissionId: admissions.get(userId),
@@ -94,10 +108,14 @@ async function requireMember(context: Context, userId: string) {
   }
 }
 
-function activeProgress(context: Context, people: ReadonlyMap<string, string>) {
+function activeProgress(
+  context: Context,
+  people: ReadonlyMap<string, string>,
+  scope: "current" | "history",
+) {
   return Object.keys(context.state.done)
     .filter((userId) => people.get(userId) === "member")
-    .map((userId) => ({ user_id: userId, done: Object.keys(completed(context, userId)) }))
+    .map((userId) => ({ user_id: userId, done: Object.keys(completed(context, userId, scope)) }))
     .filter((item) => item.done.length > 0);
 }
 
@@ -195,9 +213,9 @@ export const tasks: ActivityModule<TasksConfig, State> = {
   },
   async view(context): Promise<TasksData> {
     const { state, config, actor, names, members } = context;
-    const mine = { done: completed(context, actor.userId) };
+    const mine = { done: completed(context, actor.userId, "history") };
     if (!actor.onsite) return mine;
-    const progress = activeProgress(context, await members());
+    const progress = activeProgress(context, await members(), "history");
     const cards = await names(progress.map((row) => row.user_id));
     const codeTasks = config.tasks.filter((task) => task.verify === "code");
     return {
@@ -214,7 +232,7 @@ export const tasks: ActivityModule<TasksConfig, State> = {
   },
   provide: {
     async completions(context) {
-      const progress = activeProgress(context, await context.members());
+      const progress = activeProgress(context, await context.members(), "current");
       return progress.map(({ user_id, done }) => ({ user_id, done: done.length }));
     },
   },
