@@ -9,7 +9,7 @@ import { connected, failed, sent, type Notice, type Panel, type Target } from ".
 import { emptyRequest, sendRequest, swipeSource } from "./requests";
 import { ComposeWindow } from "./compose";
 import { ExchangeConfirmation } from "./exchange";
-import { RequestNotice, WithdrawNotice } from "./notices";
+import { RequestNotice, SendingNotice, WithdrawNotice } from "./notices";
 
 type Options = {
   event: string;
@@ -27,7 +27,10 @@ function useQueue<T>(event: string, retain?: (item: T) => boolean) {
     [retain],
   );
   const dismiss = useCallback(() => update((all) => all.slice(1)), []);
-  return { current: items[0], show, dismiss };
+  function clearResults() {
+    if (retain) update((all) => all.filter(retain));
+  }
+  return { current: items[0], show, dismiss, clearResults };
 }
 
 const isProblem = (notice: Notice) => !!notice.problem;
@@ -125,6 +128,7 @@ function useGracePeriod({ event, onAdvance, onUndo }: Options, inbox: Inbox, del
       void delivery.send(previous);
     });
     if (!start) return;
+    inbox.notices.clearResults();
     wait(person);
     onAdvance(person.id);
   }
@@ -209,10 +213,10 @@ export function useSwipeRequests(options: Options) {
     panel ||
     (pending ? (
       <WithdrawNotice key={pending.id} person={pending} undo={undo} />
+    ) : notices.current ? (
+      <RequestNotice notice={notices.current} dismiss={notices.dismiss} open={panels.show} />
     ) : (
-      notices.current && (
-        <RequestNotice notice={notices.current} dismiss={notices.dismiss} open={panels.show} />
-      )
+      delivery.sending && <SendingNotice />
     ));
   const interrupted = !!panels.current || !!notices.current?.problem;
   return { ...grace, overlay, busy: !!panel, sending: delivery.sending, interrupted };

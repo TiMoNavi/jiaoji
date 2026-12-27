@@ -44,3 +44,11 @@ export function WithdrawNotice({ person, undo }: { person: DiscoveryPerson; undo
     </div>
   );
 }
+
+export function SendingNotice() {
+  return (
+    <div className="jr-notice" role="status">
+      <span>正在发送请求…</span>
+    </div>
+  );
+}

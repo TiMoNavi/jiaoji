@@ -54,6 +54,8 @@ async function recordSender(page, hold, folder) {
   await hold(page, 1750);
   await swipe(page, 1);
   await pending.waitFor();
+  await pending.waitFor({ state: "hidden" });
+  check(!(await page.getByText("已撤回，乔岚不会收到").count()), "重发时仍显示上次撤回");
   await page.getByText("已告诉乔岚，TA 同意后会通知你", { exact: false }).first().waitFor();
 }
 
