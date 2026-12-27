@@ -6,6 +6,7 @@ import type { Context, Hono } from "hono";
 import { AppError, redactContacts } from "@jiaoji/server";
 import { randomUUID } from "node:crypto";
 import type { AssistantApi } from "./gateway";
+import type { ProfileSelection } from "./interview-materials";
 import {
   eventsAfter,
   latestEventId,
@@ -160,13 +161,14 @@ async function submit(
   authenticate: Authenticate,
   assistants?: AssistantApi,
   matches?: MatchReview,
+  profiles?: ProfileSelection,
 ) {
   const { store, redis } = runtime;
   const { userId, id, account } = await identify(c, authenticate);
   const { value, requestedCursor, asked, expectedEventId } = await readTurn(c);
   if (await redis.exists(retiredKey(id))) throw new AppError("not_found", "对话已清理，请新建对话");
   const session = await submitSession(
-    { store, assistants, matches, id, userId, account, expectedEventId },
+    { store, assistants, matches, profiles, id, userId, account, expectedEventId },
     asked,
   );
   const runId = randomUUID();
@@ -197,10 +199,11 @@ export function conversationRoutes(
   authenticate: Authenticate,
   assistants?: AssistantApi,
   matches?: MatchReview,
+  profiles?: ProfileSelection,
 ) {
   const { store, redis } = runtime;
   const review = async (c: Context) =>
-    reviewSession({ store, assistants, matches, ...(await identify(c, authenticate)) });
+    reviewSession({ store, assistants, matches, profiles, ...(await identify(c, authenticate)) });
   return function register(api: Hono) {
     api.use("/conversations/:id/*", async (c, next) => {
       c.header("Cache-Control", "private, no-store");
@@ -218,7 +221,7 @@ export function conversationRoutes(
     });
     api.use("/conversations/:id/turns", limitTurn);
     api.post("/conversations/:id/turns", (c) =>
-      submit(c, runtime, authenticate, assistants, matches),
+      submit(c, runtime, authenticate, assistants, matches, profiles),
     );
     api.get("/conversations/:id/stream", async (c) => {
       const session = await review(c);

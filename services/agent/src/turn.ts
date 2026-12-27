@@ -33,7 +33,8 @@ interface Turn {
   content: ReturnType<typeof redactContacts>;
   module?: string;
   assistant?: ResolvedAssistant;
-  recheck?: () => Promise<ResolvedAssistant>;
+  interviewAdmission?: string;
+  recheck?: () => Promise<ResolvedAssistant | void>;
 }
 
 interface Progress {
@@ -98,17 +99,25 @@ async function announce(redis: Redis, { id, messageId, runId, content }: Turn) {
   }
 }
 
-function grantTools(redis: Redis, { id, userId, runId, assistant }: Turn, seq: number) {
+function grantTools(
+  redis: Redis,
+  { id, userId, runId, assistant, interviewAdmission }: Turn,
+  seq: number,
+) {
   return delegateCurrentTurn(redis, runId, {
     userId,
     conversationId: id,
     turn: seq,
+    ...(interviewAdmission ? { interviewAdmission } : {}),
     ...(assistant
       ? {
           assistant: {
             ref: assistant.ref,
             event_id: assistant.event_id,
             purpose: assistant.purpose,
+            ...(assistant.selected_event
+              ? { selected_event: true, revision: assistant.revision }
+              : {}),
           },
         }
       : {}),

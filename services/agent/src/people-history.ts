@@ -10,9 +10,16 @@ export const ReviewHistory = MATCH_INTERNAL.sessionVisible.input
   .pick({ expected_ids: true, require_history: true })
   .refine(({ expected_ids, require_history }) => require_history || expected_ids.length === 0);
 
-export function initialState(revision: string, people: boolean) {
-  if (!people) return { assistantRevision: revision };
-  return { assistantRevision: revision, review: { expected_ids: [], require_history: false } };
+export function selectedState(state: unknown) {
+  return (
+    !!state && typeof state === "object" && "selectedEvent" in state && state.selectedEvent === true
+  );
+}
+
+export function initialState(revision: string, people: boolean, selected?: true) {
+  const link = { assistantRevision: revision, ...(selected ? { selectedEvent: true } : {}) };
+  if (!people) return link;
+  return { ...link, review: { expected_ids: [], require_history: false } };
 }
 
 // 没有复核记录的老对话不能冒充刚创建的空会话。
@@ -26,7 +33,12 @@ function binding(state: unknown) {
     return;
   if (typeof state.assistantRevision !== "string" || !state.assistantRevision) return;
   const parsed = ReviewHistory.safeParse(state.review);
-  if (parsed.success) return { assistantRevision: state.assistantRevision, review: parsed.data };
+  if (parsed.success)
+    return {
+      assistantRevision: state.assistantRevision,
+      ...(selectedState(state) ? { selectedEvent: true } : {}),
+      review: parsed.data,
+    };
 }
 
 function own(id: string, userId: string, eventId: string) {

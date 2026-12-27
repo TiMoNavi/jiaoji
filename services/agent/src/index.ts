@@ -140,6 +140,7 @@ export async function createAgentRuntime(
     authenticateUser,
     assistants,
     matches,
+    profiles,
   );
   return { register, gateway, close: () => redis.quit() };
 }

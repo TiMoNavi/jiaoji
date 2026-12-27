@@ -11,7 +11,11 @@ test("空白、草稿和有发布版都能用普通功能，找人保留本场�
     action: "start",
     return_to: { event_id: event.id, via: "talk" },
   });
-  expect(enabled).toHaveBeenCalledWith({ ...memberRequest, include_activity: true });
+  expect(enabled).toHaveBeenCalledWith({
+    ...memberRequest,
+    include_activity: true,
+    selected_event: true,
+  });
   sources.profiles.home = async () => ({ state: "draft" });
   const draft = await read(sources);
   expect(draft.profile).toMatchObject({ action: "resume", state: "draft" });

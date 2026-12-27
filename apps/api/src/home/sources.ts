@@ -76,7 +76,11 @@ async function assistantsFor(sources: HomeSources, viewer: Viewer, ended: boolea
     });
     try {
       const flags = await Promise.race([
-        sources.assistants.matchEnabled({ ...viewer, include_activity: true }),
+        sources.assistants.matchEnabled({
+          ...viewer,
+          include_activity: true,
+          selected_event: true,
+        }),
         deadline,
       ]);
       if (typeof flags?.enabled !== "boolean" || typeof flags.activity !== "boolean")

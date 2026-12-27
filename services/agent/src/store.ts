@@ -1,10 +1,10 @@
 import { agentRuns, conversations, messages, runtimeAgents, toolCalls } from "./db";
 import { createConversations } from "./public";
-import { initialState, peopleRecords } from "./people-history";
+import { initialState, peopleRecords, selectedState } from "./people-history";
 import type { Db } from "@jiaoji/db";
 import type { EventTx } from "@jiaoji/service-kit";
 import type { MatchReview } from "./people-check";
-import { and, desc, eq, isNull, isNotNull } from "drizzle-orm";
+import { and, desc, eq, isNull, isNotNull, inArray } from "drizzle-orm";
 import type { AgentMessage } from "./librechat";
 import type { RuntimeAgents } from "./librechat-agents";
 
@@ -32,7 +32,51 @@ export function createRuntimeAgents(db: Db): RuntimeAgents {
 }
 
 export type ConversationModule = "profile" | "event" | "people" | "activity";
-type AssistantLink = { eventId: string; revision: string };
+type AssistantLink = { eventId: string; revision: string; selected?: true };
+type InterviewLink = { eventId: string; admissionId: string };
+function binding(link: AssistantLink | InterviewLink, module: ConversationModule) {
+  const state =
+    "revision" in link
+      ? initialState(link.revision, module === "people", link.selected)
+      : { profileAdmission: link.admissionId };
+  return { eventId: link.eventId, state };
+}
+
+function boundConversations(db: Db) {
+  async function record(id: string, userId: string, modules: ConversationModule[]) {
+    const [row] = await db
+      .select({ eventId: conversations.eventId, state: conversations.state })
+      .from(conversations)
+      .where(
+        and(
+          eq(conversations.id, id),
+          eq(conversations.userId, userId),
+          inArray(conversations.module, modules),
+          isNull(conversations.deletedAt),
+        ),
+      );
+    return row;
+  }
+  return {
+    async assistantScope(id: string, userId: string) {
+      const row = await record(id, userId, ["people", "activity"]);
+      return row ? { eventId: row.eventId, selected: selectedState(row.state) } : null;
+    },
+    async profileScope(id: string, userId: string) {
+      const row = await record(id, userId, ["profile"]);
+      if (!row) return null;
+      const { state, eventId } = row;
+      const admissionId =
+        state &&
+        typeof state === "object" &&
+        "profileAdmission" in state &&
+        typeof state.profileAdmission === "string"
+          ? state.profileAdmission
+          : null;
+      return { eventId, admissionId };
+    },
+  };
+}
 
 function hasRevision(state: unknown, revision: string) {
   return (
@@ -49,7 +93,7 @@ function assistantConversations(db: Db) {
       id: string,
       userId: string,
       module: ConversationModule = "profile",
-      link?: AssistantLink,
+      link?: AssistantLink | InterviewLink,
     ) {
       await db
         .insert(conversations)
@@ -57,9 +101,7 @@ function assistantConversations(db: Db) {
           id,
           userId,
           module,
-          ...(link
-            ? { eventId: link.eventId, state: initialState(link.revision, module === "people") }
-            : {}),
+          ...(link ? binding(link, module) : {}),
         })
         .onConflictDoNothing();
     },
@@ -76,7 +118,9 @@ function assistantConversations(db: Db) {
             isNull(conversations.deletedAt),
           ),
         );
-      return hasRevision(match?.state, link.revision);
+      return (
+        hasRevision(match?.state, link.revision) && selectedState(match?.state) === !!link.selected
+      );
     },
   };
 }
@@ -213,6 +257,7 @@ export function createAgentStore(db: Db, matches?: MatchReview) {
   return {
     find: createConversations(db).find,
     ...assistantConversations(db),
+    ...boundConversations(db),
     ...peopleRecords(db, matches),
     ...conversationRows(db),
     ...turnHistory(db),

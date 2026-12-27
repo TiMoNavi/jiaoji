@@ -54,6 +54,7 @@ const toolUrl = "https://tools.example.invalid";
 function workshop() {
   return {
     active: randomUUID(),
+    admission: randomUUID(),
     other: randomUUID(),
     user: randomUUID(),
     token: randomUUID(),
@@ -62,6 +63,7 @@ function workshop() {
     received: [] as Delegation[],
     selected: [] as string[],
     modelCalls: 0,
+    beforeTool: undefined as (() => void) | undefined,
   };
 }
 type Workshop = ReturnType<typeof workshop>;
@@ -85,11 +87,12 @@ function assistants(room: Workshop, provider: typeof fetch) {
     internalClient("tools", TOOL_INTERNAL, { url: toolUrl, token: room.token, fetch: provider }),
   ]);
   const service: InternalApi<typeof ASSISTANT_INTERNAL> = {
-    async resolve({ purpose }) {
+    async resolve({ purpose, event_id }) {
       return {
         assistant: {
           purpose,
-          event_id: room.active,
+          event_id: event_id ? room.active : room.other,
+          selected_event: event_id ? true : undefined,
           ref: "preset:people",
           enabled: true,
           reviewable: true,
@@ -102,7 +105,8 @@ function assistants(room: Workshop, provider: typeof fetch) {
         },
       };
     },
-    async call({ owner, event_id, namespace, name, input }) {
+    async call({ owner, event_id, namespace, name, input, selected_event, revision }) {
+      if (!selected_event || revision !== "1:people.find") throw Error("本次场次授权遗漏");
       if (event_id !== room.active) throw new Error("换场后不应再查旧会话");
       room.gateway.push(owner);
       const result = await createToolApi(await remote()).call({ owner, namespace, name, input });
@@ -128,6 +132,17 @@ function mockServices(room: Workshop) {
     const request = new Request(url, init);
     const path = new URL(request.url).pathname;
     if (path === "/internal/identity/authenticate") return Response.json({ user_id: room.user });
+    if (path === "/internal/profile/interviewSelection") {
+      const { event_id, user_id } = (await request.json()) as {
+        event_id?: string;
+        user_id: string;
+      };
+      const event =
+        event_id === room.active && user_id === room.user
+          ? { id: room.active, admission_id: room.admission, ended: false }
+          : null;
+      return Response.json({ material_ids: [], event });
+    }
     if (path === "/internal/match/sessionVisible") return Response.json({ visible: true });
     if (path.startsWith("/internal/assistant/")) return assistant(path.split("/").at(-1)!, request);
     return fetchTool(url, init);
@@ -156,6 +171,7 @@ function modelRequest(app: Api, room: Workshop, tool: string, input: unknown) {
     if (new URL(String(url)).hostname !== "model.example.invalid") throw new Error("意外的请求");
     room.modelCalls++;
     const wire = JSON.parse(String(init?.body)) as { parent_message_id: string };
+    room.beforeTool?.();
     const request = await rpc(wire.parent_message_id);
     const reply = (await request.json()) as { result: { isError: boolean } };
     const content = reply.result.isError ? "已拒绝" : "已调用";
@@ -180,6 +196,7 @@ export async function boundWorkshop(db: Db) {
     identityUrl: "https://identity.example.invalid",
     assistantUrl: "https://assistant.example.invalid",
     matchUrl: "https://match.example.invalid",
+    profileUrl: "https://profile.example.invalid",
     toolUrls: [toolUrl],
     fetch: mockServices(room),
   });
@@ -188,9 +205,11 @@ export async function boundWorkshop(db: Db) {
     tool: string,
     input: unknown,
     id: string = randomUUID(),
+    selected?: string,
   ) {
     modelRequest(app, room, tool, input);
-    const event_id = module === "people" || module === "activity" ? room.active : undefined;
+    const event_id =
+      selected ?? (module === "people" || module === "activity" ? room.active : undefined);
     const response = await app.request("/api/conversations/" + id + "/turns", {
       method: "POST",
       headers: { cookie: "fixture=paper", "content-type": "application/json" },

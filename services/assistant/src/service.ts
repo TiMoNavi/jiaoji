@@ -60,6 +60,9 @@ async function allowed(
   tool: string,
 ) {
   const { assistant, providers } = await access(runtime, request, request.owner.userId);
+  if (request.selected_event && (!request.revision || request.revision !== assistant.revision)) {
+    return { denied: "本场授权已变化，请重新打开助手", providers: [], revision: undefined };
+  }
   const denied = assistant.tools.includes(tool)
     ? null
     : (assistant.denied ?? `这个助手没有开放“${capability.label}”`);
@@ -79,6 +82,11 @@ function callCapability(runtime: AssistantRuntime): AssistantApi["call"] {
       return { denied, output: null, directives: [] };
     };
     try {
+      if (
+        (request.selected_event && (!owner.eventId || !request.purpose)) ||
+        (owner.eventId !== undefined && owner.eventId !== request.event_id)
+      )
+        return refuse("本次委派与活动不一致，请重新打开助手");
       const before = await allowed(runtime, request, capability, tool);
       if (before.denied) return refuse(before.denied);
       if (!permittedInput(tool, input)) return refuse("助手只能起草介绍，发送和确认请本人操作");

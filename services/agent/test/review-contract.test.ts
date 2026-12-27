@@ -7,7 +7,7 @@ const workshop = { event_id: randomUUID(), user_id: randomUUID() };
 it("本场助手开关只返回可用性，不带配置、工具和旧标题", () => {
   const method = ASSISTANT_INTERNAL.matchEnabled;
   expect(method.input.parse(workshop)).toEqual(workshop);
-  const request = { ...workshop, include_activity: true };
+  const request = { ...workshop, include_activity: true, selected_event: true };
   expect(method.input.parse(request)).toEqual(request);
   expect(method.output.parse({ enabled: true })).toEqual({ enabled: true });
   const flags = { enabled: false, activity: true };

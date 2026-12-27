@@ -1,7 +1,7 @@
 import { expect, test, vi } from "vitest";
 import { memberRequest, read, scene } from "./member-home-samples";
 
-const query = { ...memberRequest, include_activity: true };
+const query = { ...memberRequest, include_activity: true, selected_event: true };
 const closed = { people: false, activity: false };
 
 test("主线没有对话也读取本场两项开关，缺画像不拦活动问答", async () => {

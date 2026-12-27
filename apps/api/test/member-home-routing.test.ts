@@ -62,7 +62,7 @@ test("正式装配由本人会话核实入场，未发布也能拿到完整活�
     issues: [],
   });
   expect(requests.get("assistant/matchEnabled")).toEqual([
-    { ...memberRequest, include_activity: true },
+    { ...memberRequest, include_activity: true, selected_event: true },
   ]);
   expect(requests.get("activity/home")).toEqual([{ ...memberRequest, track: "甲厅" }]);
   expect(requests.get("profile/home")).toEqual([{ user_id: userId }]);
