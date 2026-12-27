@@ -1,181 +1,88 @@
-import { useCallback, useState } from "react";
-import { ArrowUpRight, CheckCheck, CircleMinus, MessageCirclePlus } from "lucide-react";
-import { errorText } from "@jiaoji/api-client";
+import { useCallback, useState, type ReactNode } from "react";
+import { ArrowUpRight, HandHeart, Sparkles } from "lucide-react";
 import type { DiscoveryPerson, PersonBrief } from "@jiaoji/schema";
 import { PersonDetailDialog } from "../person-detail";
 import { cardTitle } from "./choices";
-import { detailFor, reactTo, changed, type Reaction } from "./requests";
-import { revoked, usePortrait } from "./portrait";
+import { cardText } from "./card-data";
+import { detailFor, changed } from "./requests";
+import { fallback, usePortrait } from "./portrait";
+import { useGesture } from "./gesture";
+import type { Gesture } from "./deck-state";
 
-type CardProps = {
-  event: string;
-  person: DiscoveryPerson;
-  review: boolean;
-  returning?: boolean;
-  inTeam: boolean;
-  refresh: () => void;
-};
-type State = ReturnType<typeof useCard>;
+type Source = { person: DiscoveryPerson; event: string; returning?: boolean };
+export type Viewer = ReturnType<typeof useViewer>;
 
-function useDetail(event: string, person: DiscoveryPerson, expire: () => void) {
+export function useViewer(source: Source, expire: () => void) {
+  const { event, person } = source;
+  const [open, show] = useState(false);
+  const portrait = usePortrait(source, expire, false);
   const load = useCallback(
-    async (id: string, recommendationId?: string, signal?: AbortSignal) => {
-      try {
-        if (person.id !== id || (recommendationId && recommendationId !== person.recommendation_id))
-          throw changed();
-        return await detailFor(event, person, signal);
-      } catch (error) {
-        if (!signal?.aborted && revoked(error)) expire();
-        throw error;
-      }
+    (id: string, key?: string, signal?: AbortSignal) => {
+      if (person.id !== id || key !== person.recommendation_id) throw changed();
+      return detailFor(event, person, signal);
     },
-    [event, person, expire],
+    [event, person],
   );
-  return load;
+  const { data, status } = portrait;
+  const info = cardText(person, data);
+  return { event, person, info, open, show, portrait, load, available: status === "ready" };
 }
 
-function useCard({ event, person, review }: CardProps) {
-  const [hidden, hide] = useState<"skip" | "known" | "stale">();
-  const [open, setOpen] = useState<"person" | "intro">();
-  const [busy, working] = useState(false);
-  const [error, notice] = useState("");
-  const expire = useCallback(() => {
-    hide("stale");
-    setOpen(undefined);
-  }, []);
-  const load = useDetail(event, person, expire);
-  async function react(reaction: Reaction) {
-    if (busy || review) return;
-    working(true);
-    notice("");
-    try {
-      await reactTo(event, person, reaction);
-      if (reaction === "interested") setOpen("intro");
-      else hide(reaction);
-    } catch (error) {
-      if (revoked(error)) expire();
-      else {
-        setOpen(undefined);
-        notice(errorText(error));
-      }
-    } finally {
-      working(false);
-    }
-  }
-  return { open, setOpen, load, busy, error, react, hidden, expire };
-}
-
-type Portrait = ReturnType<typeof usePortrait>;
-function About({
-  portrait,
-  person,
-  state,
-}: {
-  portrait: Portrait;
-  person: DiscoveryPerson;
-  state: State;
-}) {
+function Cover({ view, incoming }: { view: Viewer; incoming?: string }) {
+  const { src, reset } = view.portrait;
   return (
-    <button
-      className="jd-summary"
-      type="button"
-      disabled={state.busy}
-      onClick={() => state.setOpen("person")}
-    >
-      <span className="jd-who">
-        <img src={portrait.src} onError={portrait.reset} alt="" width={60} height={60} />
-        <strong>{person.display_name}</strong>
-        <span className="jd-more">
-          完整主页
-          <ArrowUpRight size={17} aria-hidden />
+    <span className="jd-photo" data-default={src === fallback}>
+      <img src={src} alt="" onError={src === fallback ? undefined : reset} draggable={false} />
+      {incoming && (
+        <span className="jd-inbound">
+          <HandHeart size={16} />
+          TA 想认识你
         </span>
+      )}
+      <span className="jd-expand">
+        完整画像 <ArrowUpRight size={15} />
       </span>
-      <span className="jd-reason">
-        <b>{cardTitle(person.kind)}</b>
-        <span>{person.reason}</span>
+    </span>
+  );
+}
+
+function Line({ label, text }: { label: string; text: string }) {
+  if (!text) return null;
+  return (
+    <span className="jd-field">
+      <span>{label}</span>
+      <span>{text}</span>
+    </span>
+  );
+}
+
+function Facts({ view }: { view: Viewer }) {
+  const { info, person } = view;
+  return (
+    <span className="jd-info">
+      <span className="jd-name">
+        <strong>{info.name}</strong>
+        {info.identity && <span>{info.identity}</span>}
       </span>
-    </button>
-  );
-}
-function Reactions({ state }: { state: State }) {
-  const { react, busy } = state;
-  return (
-    <div className="jd-responses">
-      <button type="button" onClick={() => react("skip")} disabled={busy}>
-        <CircleMinus size={16} />
-        暂不感兴趣
-      </button>
-      <button type="button" onClick={() => react("known")} disabled={busy}>
-        <CheckCheck size={16} />
-        已认识
-      </button>
-      <button
-        type="button"
-        onClick={() => react("interested")}
-        disabled={busy}
-        className="jd-light"
-      >
-        <MessageCirclePlus size={16} />
-        想认识
-      </button>
-    </div>
+      {info.tagline && <span className="jd-oneline">{info.tagline}</span>}
+      {info.reason && (
+        <span className="jd-reason">
+          <b>
+            <Sparkles size={15} aria-hidden />
+            为什么是 TA · {cardTitle(person.kind)}
+          </b>
+          <span>{info.reason}</span>
+        </span>
+      )}
+      <Line label="做过" text={info.work} />
+      <Line label="能帮忙" text={info.offers} />
+      <Line label="想找" text={info.needs} />
+    </span>
   );
 }
 
-function PersonSheet({
-  card,
-  state,
-  portrait,
-}: {
-  card: CardProps;
-  state: State;
-  portrait: Portrait;
-}) {
-  const { person, review, event, inTeam } = card;
-  const brief: PersonBrief = {
-    id: person.id,
-    name: person.display_name,
-    tags: [],
-    tagline: "",
-    recommendation_id: person.recommendation_id,
-  };
-  const draft =
-    state.open === "intro" && !review
-      ? { draft_id: person.recommendation_id, note: "" }
-      : undefined;
-  return (
-    <PersonDetailDialog
-      onUnavailable={portrait.fail}
-      eventId={event}
-      person={brief}
-      introDraft={draft}
-      actions={review ? {} : { introduce: () => void state.react("interested") }}
-      load={state.load}
-      onClose={() => state.setOpen(undefined)}
-      returnLabel={inTeam ? "回到队伍找人" : "回到发现"}
-    />
-  );
-}
-
-function CardStatus({ state, refresh }: { state: State; refresh: () => void }) {
-  if (state.hidden === "stale")
-    return (
-      <p className="jd-notice" role="status">
-        这条推荐已失效，请重新查看。
-        <button className="jd-link" onClick={refresh}>
-          刷新
-        </button>
-      </p>
-    );
-  return (
-    <p className="jd-notice" role="status">
-      {state.hidden === "known" ? "已标记认识，本场不再推荐。" : "已跳过这个方向下的人选。"}
-    </p>
-  );
-}
-
-function Placeholder({ portrait }: { portrait: Portrait }) {
-  if (portrait.status === "checking")
+function Checking({ view }: { view: Viewer }) {
+  if (view.portrait.status === "checking")
     return (
       <p className="jd-notice" role="status">
         正在核对本场推荐…
@@ -184,36 +91,109 @@ function Placeholder({ portrait }: { portrait: Portrait }) {
   return (
     <p className="jd-notice" role="alert">
       暂时无法核对这条推荐。
-      <button type="button" className="jd-link" onClick={portrait.retry}>
+      <button className="jd-link" onClick={view.portrait.retry}>
         重试
       </button>
     </p>
   );
 }
 
-export function PersonCard(props: CardProps) {
-  const { person, review } = props;
-  const state = useCard(props);
-  const portrait = usePortrait(props, state.expire, !!state.open || !!state.hidden);
-  if (state.hidden) return <CardStatus state={state} refresh={props.refresh} />;
-  const ready = portrait.status === "ready";
+type FaceProps = {
+  view: Viewer;
+  incoming?: string;
+  slide?: (side: Gesture) => void;
+  locked?: boolean;
+};
+export function CardFace({ view, incoming, slide, locked }: FaceProps) {
+  const { available, person, info, open, show, portrait } = view;
+  const events = useGesture(
+    !!slide && available && !locked && !open,
+    (side) => slide?.(side),
+    () => show(true),
+  );
   return (
     <article
-      className={ready ? "jd-card" : "jd-card jd-checking"}
       ref={portrait.card}
-      data-match={ready ? person.kind : undefined}
-      aria-label={ready ? person.display_name : undefined}
+      className="jd-face"
+      data-match={available ? person.kind : undefined}
     >
-      {ready ? (
-        <>
-          <About person={person} portrait={portrait} state={state} />
-          {!review && <Reactions state={state} />}
-          {state.error && <p role="alert">{state.error}</p>}
-        </>
+      {available ? (
+        <button
+          className="jd-summary"
+          type="button"
+          disabled={locked}
+          aria-label={`看${info.name}的完整画像`}
+          {...events}
+        >
+          <Cover view={view} incoming={incoming} />
+          <Facts view={view} />
+          {slide && (
+            <>
+              <span className="jd-stamp jd-like" aria-hidden>
+                想认识
+              </span>
+              <span className="jd-stamp jd-pass" aria-hidden>
+                跳过
+              </span>
+            </>
+          )}
+        </button>
       ) : (
-        !state.open && <Placeholder portrait={portrait} />
+        <Checking view={view} />
       )}
-      {state.open && <PersonSheet card={props} state={state} portrait={portrait} />}
     </article>
+  );
+}
+
+export function FullProfile({
+  view,
+  slot,
+  inTeam,
+}: {
+  view: Viewer;
+  slot?: ReactNode;
+  inTeam?: boolean;
+}) {
+  const { event, person, info, show, open, portrait, load, available } = view;
+  if (!open || !available) return null;
+  const brief: PersonBrief = {
+    id: person.id,
+    name: info.name,
+    tags: [],
+    tagline: info.tagline,
+    recommendation_id: person.recommendation_id,
+  };
+  return (
+    <PersonDetailDialog
+      onUnavailable={portrait.fail}
+      eventId={event}
+      person={brief}
+      actionSlot={slot}
+      actions={{}}
+      load={load}
+      onClose={() => show(false)}
+      returnLabel={inTeam ? "回到队伍找人" : "回到刷卡片"}
+    />
+  );
+}
+
+export function ReviewCard({ source, refresh }: { source: Source; refresh: () => void }) {
+  const [stale, hide] = useState(false);
+  const expire = useCallback(() => hide(true), []);
+  const view = useViewer(source, expire);
+  if (stale)
+    return (
+      <p role="status" className="jd-notice">
+        这条记录已不可见。
+        <button className="jd-link" onClick={refresh}>
+          刷新
+        </button>
+      </p>
+    );
+  return (
+    <>
+      <CardFace view={view} />
+      <FullProfile view={view} />
+    </>
   );
 }

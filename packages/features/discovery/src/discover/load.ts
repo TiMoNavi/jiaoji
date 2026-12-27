@@ -17,6 +17,9 @@ export type Ready = Entry & {
   state: "ready";
   feed: DiscoveryFeed;
   returning?: boolean;
+  reader?: string;
+  batchKey?: object;
+  deliveredAt?: number;
   needs?: OwnNeeds;
   team?: Team;
 };
@@ -137,7 +140,7 @@ export async function loadPage(
       throw new Error("活动还没有结束，请回本场发现查看当前推荐。");
     if (route.via === "team") return await byTeam(entry, signal, prior);
     if (home.ended)
-      return await ready({ ...entry, route: { ...route, direction: undefined } }, signal, prior);
+      entry.route = { ...route, direction: undefined, checkedIn: undefined, unteamed: undefined };
     return await ready(entry, signal, prior);
   } catch (error) {
     if (

@@ -73,20 +73,36 @@ it("草稿只能跳到制作页和普通活动，保留本场、队伍及招募�
   expect(body).not.toContain(person.display_name);
   expect(body).not.toContain("换一批");
 });
-it("人物整卡和已有默认图在同一个主页按钮里，单向理由不猜对方需要", () => {
-  const body = render(entry());
+it("首屏只挂一张卡，整卡和默认图在同一个画像按钮里，单向不猜对方需要", () => {
+  const page = entry();
+  const next = {
+    ...person,
+    id: randomUUID(),
+    recommendation_id: randomUUID(),
+    display_name: "下一位的名字",
+  };
+  page.feed.items.push({ kind: "person", person: next });
+  const body = render(page);
+  expect(body).not.toContain(next.display_name);
   const summary = body.match(/<button class="jd-summary"[^>]*>([\s\S]*?)<\/button>/)?.[1] ?? "";
   for (const text of [
     "/avatars/default-circle.png",
-    "完整主页",
+    "完整画像",
     person.display_name,
     "能帮你什么",
     person.reason,
   ])
     expect(summary).toContain(text);
-  for (const text of ["你们互补在哪", "联系方式", "只用于推荐", "对方的需要"])
-    expect(body).not.toContain(text);
-  for (const text of ["想认识", "已认识", "暂不感兴趣", "对话找人", "被推荐设置", "换一批"])
+  for (const text of ["你们互补在哪", "只用于推荐", "对方的需要"]) expect(body).not.toContain(text);
+  for (const text of [
+    "想认识",
+    "撤回上一张",
+    "先跳过",
+    "搜索想找的人",
+    "筛选、设置和想认识我的人",
+    "右滑",
+    "联系方式",
+  ])
     expect(body).toContain(text);
   expect(body).not.toContain("确认发送");
 });
@@ -97,7 +113,7 @@ it("共同兴趣和互补严格使用服务端标签，关闭对话后不显示�
     page.feed.items = [{ kind: "person", person: { ...person, kind } }];
     const body = render(page);
     expect(body).toContain(kind === "interest" ? "你们的共同兴趣" : "你们互补在哪");
-    expect(body).not.toContain("对话找人");
+    expect(body).not.toContain("搜索想找的人");
   }
 });
 it("活动已结束只能回看，隐藏反馈、换方向、发起介绍和找人入口", () => {
@@ -111,7 +127,7 @@ it("活动已结束只能回看，隐藏反馈、换方向、发起介绍和找�
   ];
   const body = render(page);
   expect(body).toContain("本场回顾");
-  expect(body).toContain("完整主页");
+  expect(body).toContain("完整画像");
   for (const text of ["想认识", "已认识", "换个方向", "对话找人", "队伍找人", "换一批"])
     expect(body).not.toContain(text);
 });

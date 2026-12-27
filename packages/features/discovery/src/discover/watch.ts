@@ -113,7 +113,13 @@ export async function readBatch(target: Route, signal: AbortSignal, prior?: Batc
     const page = await loadPage(target, signal, saved?.feed);
     if (page.state !== "ready") return { page, batch: null };
     if (saved && !sameAccess(saved.home, page.home)) throw changed();
-    return { page, batch: { reader: id, page } };
+    const current = {
+      ...page,
+      reader: id,
+      batchKey: saved?.batchKey ?? {},
+      deliveredAt: saved?.deliveredAt ?? Date.now(),
+    };
+    return { page: current, batch: { reader: id, page: current } };
   } catch (error) {
     return { page: failure(error, target), batch: null };
   }
@@ -160,7 +166,7 @@ function usePage() {
 
 export function useDiscovery() {
   const { page, show, load, batch } = usePage();
-  const refresh = useCallback(() => void load(), [load]);
+  const refresh = useCallback((): void => void load(), [load]);
   useEffect(() => {
     if (page.state === "ready")
       return observe(page, (error) => {
@@ -173,10 +179,12 @@ export function useDiscovery() {
       page.state === "ready" &&
       route.via !== "team" &&
       page.route.via === route.via &&
-      page.route.direction === route.direction
+      searchPath(page.route) === searchPath(route)
     ) {
       replace(route);
-      show({ ...page, route });
+      const next = { ...page, route };
+      if (batch.current) batch.current = { ...batch.current, page: next };
+      show(next);
     } else void load(route);
   }
   return { page, refresh, select };

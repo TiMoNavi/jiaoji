@@ -119,6 +119,7 @@ function usePortraitState(returning: boolean | undefined, expire: () => void) {
 export function usePortrait(source: Source, expire: () => void, paused: boolean) {
   const { event, person, returning } = source;
   const card = useRef<HTMLElement>(null);
+  const [data, setData] = useState(person.card);
   const { due, src, show, status, setStatus, attempt, fail, retry } = usePortraitState(
     returning,
     expire,
@@ -135,7 +136,9 @@ export function usePortrait(source: Source, expire: () => void, paused: boolean)
           accept(detail) {
             due.current = Date.now() + 30_000;
             setStatus("ready");
-            show(portraitOf(event, detail));
+            setData(detail.card);
+            const photo = portraitOf(event, detail);
+            show(!detail.card || detail.card.avatar?.src === photo ? photo : fallback);
             return true;
           },
           conceal,
@@ -144,5 +147,5 @@ export function usePortrait(source: Source, expire: () => void, paused: boolean)
       conceal,
     );
   }, [event, person, paused, fail, attempt, due, setStatus, show]);
-  return { card, src, status, retry, fail, reset: () => show(fallback) };
+  return { card, data, src, status, retry, fail, reset: () => show(fallback) };
 }

@@ -1,0 +1,161 @@
+.jd-drawer {
+  width: min(440px, 100%);
+  height: 100dvh;
+  max-width: 100%;
+  max-height: 100dvh;
+  margin: 0 auto 0 0;
+  padding: 0;
+  border: 0;
+  text-align: left;
+  background: white;
+  color: var(--jd-ink);
+  box-shadow: 22px 0 86px -30px #22115d50;
+}
+.jd-drawer[open] {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
+}
+.jd-drawer::backdrop {
+  background: #21184e52;
+  backdrop-filter: blur(3px);
+}
+.jd-drawer > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: calc(10px + env(safe-area-inset-top)) 18px 10px 22px;
+  border-bottom: 1px solid #eeebf7;
+}
+.jd-drawer h2 {
+  font-size: 21px;
+  letter-spacing: -0.03em;
+}
+.jd-drawer > header button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: #f7f6fc;
+}
+.jd-drawer > footer {
+  padding: 12px 22px calc(14px + env(safe-area-inset-bottom));
+  border-top: 1px solid #eeebf7;
+}
+.jd-drawer > footer .jd-primary {
+  width: 100%;
+  min-height: 48px;
+}
+.jd-drawer-body {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 22px 8px;
+}
+.jd-drawer-body > section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  padding: 17px 0;
+}
+.jd-drawer-body > section + section {
+  border-top: 1px solid #eeebf7;
+}
+.jd-drawer-body h3 {
+  font-size: 16px;
+  font-weight: 700;
+}
+.jd-drawer-body > section > p,
+.jd-need-row p {
+  font-size: 13px;
+  color: var(--jd-muted);
+}
+.jd-drawer-body .jd-link {
+  justify-self: start;
+  min-height: 36px;
+}
+.jd-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.jd-chips button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  border-radius: 24px;
+  color: #4c4764;
+  background: #f6f5fb;
+  padding: 0 14px;
+  min-height: 42px;
+  font-size: 14px;
+}
+.jd-chips [aria-pressed="true"] {
+  color: white;
+  background: var(--jd-purple);
+}
+.jd-drawer .jd-filter > .jd-actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.jd-drawer .jd-direction {
+  padding: 0 8px;
+}
+.jd-drawer .jd-direction > svg:first-child {
+  display: none;
+}
+.jd-drawer .jd-tabs button {
+  min-width: 40px;
+  flex: auto;
+  padding-inline: 4px;
+}
+.jd-need-row {
+  display: grid;
+  gap: 8px;
+}
+.jd-need-row strong {
+  font-weight: 500;
+}
+.jd-need-row .jd-chips button {
+  font-size: 13px;
+  padding-inline: 11px;
+}
+.jd-mail-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 16px;
+  font-weight: 650;
+  min-height: 44px;
+}
+.jd-mail-row > span {
+  padding: 2px 8px;
+  background: var(--jd-pale);
+  color: var(--jd-purple);
+  border-radius: 12px;
+  font-size: 13px;
+}
+.jd-mail-row > svg {
+  margin-left: auto;
+}
+.jd-mail-row[aria-expanded="true"] > svg {
+  rotate: 90deg;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .jd-drawer[open] {
+    animation: jd-panel 200ms var(--ease);
+  }
+  @keyframes jd-panel {
+    from {
+      transform: translateX(-60px);
+      opacity: 0.2;
+    }
+    to {
+      transform: translateX(0);
+      opacity: 1;
+    }
+  }
+}
