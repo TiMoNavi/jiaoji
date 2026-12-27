@@ -1,12 +1,14 @@
 import { randomUUID } from "node:crypto";
 import {
   ASSISTANT_BASE_TOOLS,
+  AssistantBinding,
+  ToolOwner,
   capabilityOfTool,
   contractToolName,
   UiDirective,
   Uuid,
 } from "@jiaoji/schema";
-import type { ASSISTANT_INTERNAL, AssistantBinding, InternalApi } from "@jiaoji/schema";
+import type { ASSISTANT_INTERNAL, InternalApi } from "@jiaoji/schema";
 import { Hono } from "hono";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
@@ -27,6 +29,24 @@ export type TurnDelegation = Delegation & { assistant?: AssistantBinding };
 export const delegate = (redis: Redis, runId: string, value: TurnDelegation) =>
   redis.set(delegationKey(runId), JSON.stringify(value), { EX: DELEGATION_SECONDS });
 export const revoke = (redis: Redis, runId: string) => redis.del(delegationKey(runId));
+
+const delegationRecord = ToolOwner.extend({ assistant: AssistantBinding.optional() });
+
+/** 委派只认这轮对话核准的活动，列表和调用都不能回退到另一场默认活动。 */
+function readDelegation(value: string): TurnDelegation | undefined {
+  let data: unknown;
+  try {
+    data = JSON.parse(value);
+  } catch {
+    return;
+  }
+  const record = delegationRecord.safeParse(data);
+  if (!record.success) return;
+  const { assistant, eventId } = record.data;
+  if (!assistant) return eventId === undefined ? record.data : undefined;
+  if (!assistant.event_id || (eventId !== undefined && eventId !== assistant.event_id)) return;
+  return { ...record.data, eventId: assistant.event_id };
+}
 
 export type AssistantApi = Pick<InternalApi<typeof ASSISTANT_INTERNAL>, "resolve" | "call">;
 
@@ -127,7 +147,8 @@ async function toolList({ redis, assistants, exposed, runId }: GatewayRequest) {
   if (!Uuid.safeParse(runId).success) return [];
   const value = await redis.get(delegationKey(runId));
   if (!value) return [];
-  const owner: TurnDelegation = JSON.parse(value);
+  const owner = readDelegation(value);
+  if (!owner) return [];
   if (!owner.assistant) return exposed;
   const allowed = await activeTools(assistants, owner);
   return exposed.filter(({ namespace, definition }) => {
@@ -146,6 +167,12 @@ async function invokeTool(
   const ctx = toolContext(redis, owner.conversationId);
   try {
     const input = args ?? {};
+    if (
+      owner.assistant &&
+      typeof input === "object" &&
+      ("event_id" in input || "eventId" in input || "owner" in input)
+    )
+      return blocked("活动由本轮对话确定，请勿在工具参数中指定活动或调用人");
     const contract = contractToolName(namespace, tool.definition.name);
     const governed = assistants && contract && capabilityOfTool(contract);
     if (governed) {
@@ -169,8 +196,8 @@ async function callTool(request: GatewayRequest, name: string, args: unknown) {
   if (!tool) return result("不存在此工具", true);
   const delegated =
     runId && Uuid.safeParse(runId).success ? await redis.get(delegationKey(runId)) : null;
-  if (!delegated || !runId) return result("本轮委派无效或已过期", true);
-  const owner = JSON.parse(delegated) as TurnDelegation;
+  const owner = delegated && readDelegation(delegated);
+  if (!owner || !runId) return result("本轮委派无效或已过期", true);
   const callId = randomUUID();
   const auditName = tool.auditName ?? `${namespace}.${tool.definition.name}`;
   const seq = await appendEvent(redis, owner.conversationId, {
