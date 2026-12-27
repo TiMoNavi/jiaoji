@@ -2,7 +2,7 @@ import { availableToBuilder } from "./interview-policy";
 import { checkTextEdit, requireProfileBlock } from "./editor-policy";
 import { OpError, type Card, type Draft, type ProposeContext, type SessionRow } from "./types";
 import { getBlock, type LensConfig, type ProposeResult } from "@jiaoji/schema";
-import type { FactRow } from "../model";
+import { metaOf, type FactRow } from "../model";
 import { meta, rowFor, touch, validateItem } from "./facts";
 import { place } from "./layout";
 import type { builderSessions } from "../db";
@@ -42,6 +42,10 @@ type ChoiceContext = {
   refs?: Map<string, string>;
 };
 
+function choiceSource({ turn }: ProposeContext) {
+  return { kind: "interview" as const, ...(turn === undefined ? {} : { turn }) };
+}
+
 function replaceChoice(
   { now, draft, card, proposer }: ChoiceContext,
   current: FactRow,
@@ -51,12 +55,17 @@ function replaceChoice(
 ) {
   if (proposer.actor === "ai" && !availableToBuilder(current))
     throw new OpError("forbidden", "请本人在页面上更新此项");
+  if (proposer.actor === "ai" && metaOf(current).by === "user")
+    throw new OpError("user_locked", "本人已修改此项，不能通过选项卡代为改动。");
   checkTextEdit(current.data);
   current.data = data;
   current.text = text.trim().slice(0, 500);
   current.status = "confirmed";
+  current.sourceKind = "interview";
   meta(current, {
     origin: "picked",
+    src: choiceSource(proposer),
+    original: undefined,
     quote: `选了：${label}`,
     card: card.id,
     by: "user",
@@ -86,10 +95,7 @@ function writeChoice(
   const row = rowFor(userId, write.block, data, write.text, {
     eventId,
     origin: "picked",
-    src:
-      proposer.turn !== undefined
-        ? { kind: "interview", turn: proposer.turn }
-        : { kind: "interview" },
+    src: choiceSource(proposer),
     quote: `选了：${label}`,
     card: card.id,
     by: "user",

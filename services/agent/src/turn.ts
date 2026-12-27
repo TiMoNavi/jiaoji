@@ -157,15 +157,21 @@ async function answerTurn(runtime: TurnRuntime, request: Turn, progress: Progres
   }
   const tail = output.flush();
   if (tail) await emitDelta(redis, request, progress, tail);
-  if (!progress.answer.trim() && module === "profile") {
+  if (!progress.answer.trim() && module === "profile" && progress.finish !== "error") {
     progress.answer = "";
     await emitDelta(redis, request, progress, "我们继续聊刚才的话题。你可以直接告诉我你的想法。");
   }
 }
 
+function retryMessage(module: Turn["module"]) {
+  return module === "profile"
+    ? "本轮对话未完成，请重试，也可以先手动填写画像。"
+    : "本轮对话未完成，请重试";
+}
+
 async function finishTurn(
   { redis, store }: TurnRuntime,
-  { id, runId, messageId }: Turn,
+  { id, runId, messageId, module }: Turn,
   { seq, answer, finish }: Progress,
 ) {
   await revoke(redis, runId).catch(() => undefined);
@@ -187,7 +193,7 @@ async function finishTurn(
     if (finish === "error") {
       await appendEvent(redis, id, {
         type: "run.error",
-        data: { code: "upstream_failed", message: "本轮对话未完成，请重试", retryable: true },
+        data: { code: "upstream_failed", message: retryMessage(module), retryable: true },
       });
     }
     await appendEvent(redis, id, {
@@ -204,7 +210,8 @@ export async function runTurn(runtime: TurnRuntime, request: Turn) {
   try {
     await answerTurn(runtime, request, progress);
   } catch (error) {
-    console.warn("Agent 本轮执行失败", error instanceof Error ? error.message : "未知错误");
+    if (request.module === "profile") console.warn("画像访谈本轮执行失败");
+    else console.warn("Agent 本轮执行失败", error instanceof Error ? error.message : "未知错误");
     progress.finish = "error";
   } finally {
     await finishTurn(runtime, request, progress);

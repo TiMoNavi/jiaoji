@@ -25,17 +25,17 @@ export function settle(
 ): string | null {
   const { clock } = runtime;
 
-  if (origin !== "picked" && origin !== "user" && promise) {
-    meta(row, { origin });
-    row.status = "draft";
-    return "“能给”的内容要本人点选或确认后才上页面：用 ui.confirm_facts 请他看一眼，或者下次放进 ui.ask 的 writes";
-  }
   if ((origin === "said" || origin === "material") && !verbatim) {
-    meta(row, { origin: "inferred" });
+    meta(row, { origin: "inferred", quote: undefined, confirmedAt: undefined });
     row.status = "draft";
     return origin === "said"
       ? "quote 在对方的消息里找不到原文，已按 inferred 处理，需要他确认"
       : "quote 在这份资料里找不到原文，已按 inferred 处理，需要他确认";
+  }
+  if (origin !== "picked" && origin !== "user" && promise) {
+    meta(row, { origin });
+    row.status = "draft";
+    return "“能给”的内容要本人点选或确认后才上页面：用 ui.confirm_facts 请他看一眼，或者下次放进 ui.ask 的 writes";
   }
   meta(row, { origin });
   row.status = origin === "inferred" ? "draft" : "confirmed";

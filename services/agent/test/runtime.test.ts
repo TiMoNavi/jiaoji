@@ -378,3 +378,22 @@ it.each(["activity", "people"] as const)(
     expect(send).toHaveBeenCalledTimes(1);
   },
 );
+
+it("画像访谈超时保留本人输入，提示手填或重试，不输出上游正文，重试能继续", async () => {
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+  send.mockRejectedValueOnce(new DOMException("不应写入日志的虚构摘录", "TimeoutError"));
+  const app = await appFor();
+  const text = "我在纸舟社负责图例";
+  const failed = await submit(app, text);
+  expect(begin).toHaveBeenCalledWith(expect.objectContaining({ content: text }));
+  expect(failed).toContain("run.error");
+  expect(failed).toMatch(/重试.*手[动填]/);
+  expect(failed).not.toContain("不应写入日志");
+  expect(JSON.stringify(warn.mock.calls)).not.toContain("不应写入日志");
+  expect(finish).toHaveBeenCalledWith(expect.objectContaining({ status: "failed" }));
+  expect(records.has(turnLock(conversationId))).toBe(false);
+  streamed("我们来聊合作方式");
+  const continued = await submit(app, text, String(events.length));
+  expect(continued).toContain("我们来聊合作方式");
+  expect(finish).toHaveBeenLastCalledWith(expect.objectContaining({ status: "completed" }));
+});

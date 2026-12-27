@@ -56,7 +56,13 @@ export async function factsDigest(runtime: ProfileRuntime, userId: string, ids: 
     );
   return ids.map((id) => {
     const row = draft.rows.get(id)!;
-    return { fact: id, block: row.blockType, text: row.text, quote: metaOf(row).quote };
+    return {
+      fact: id,
+      block: row.blockType,
+      text: row.text,
+      quote: metaOf(row).quote,
+      revision: row.rev,
+    };
   });
 }
 

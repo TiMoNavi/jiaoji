@@ -22,6 +22,8 @@ export interface Card {
   stage: string;
   /** ask：本人点过的选项 */
   answered?: string[];
+  /** 仅供服务器核对口头确认，不随卡片返回给前端。 */
+  review?: { conversationId: string; previousMessages: number; revisions?: Record<string, number> };
   [key: string]: unknown;
 }
 

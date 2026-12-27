@@ -60,6 +60,7 @@ export function proposalSession(
   const { lockedByUser, advance } = proposalRules(session, proposer);
   return {
     refs,
+    spoken,
     applied,
     rejected,
     notes,

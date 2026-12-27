@@ -1,3 +1,5 @@
+import { isDeepStrictEqual } from "node:util";
+import { proposalSource } from "./source";
 import { checkTextEdit } from "../editor-policy";
 import type { OperationOf, Proposal } from "./session";
 import { containsContact, metaOf, quoteIsVerbatim, touchesOffer, type FactRow } from "../../model";
@@ -21,9 +23,11 @@ function updatedItem(op: SetFact, row: FactRow) {
     throw new OpError("validation_failed", "value 应为对象（只放要改的字段）；改某个字段用 path");
   const { data } = validateItem(row.blockType, next, op.text);
   if (containsContact(op.quote)) throw new OpError("validation_failed", "quote 里像是有联系方式");
-  const changed =
-    JSON.stringify(data) !== JSON.stringify(before) || Boolean(op.text && op.text !== row.text);
-  const promise = touchesOffer(row.blockType, before, data);
+  const changedText = Boolean(op.text && op.text !== row.text);
+  const changed = changedText || !isDeepStrictEqual(data, before);
+  const promise =
+    touchesOffer(row.blockType, before, data) ||
+    (changedText && touchesOffer(row.blockType, undefined, data));
   return { data, changed, promise };
 }
 
@@ -39,41 +43,28 @@ function changeText(row: FactRow, op: SetFact, data: Record<string, unknown>, no
 
 async function settleUpdate(
   runtime: ProfileRuntime,
-  { proposer, verbatim, materialOf }: Proposal,
+  proposal: Proposal,
   row: FactRow,
   op: SetFact,
-  changed: boolean,
   promise: boolean,
 ) {
   const previous = metaOf(row);
-  const humanApproved =
+  const approved =
     previous.origin === "picked" || previous.origin === "user" || Boolean(previous.confirmedAt);
-  let note: string | null = null;
-  const hisWords = op.origin === "said" && !promise && (await verbatim(op.quote));
-  if (changed && humanApproved && hisWords) {
-    // 本人自己补充或纠正的：照他的话改，直接生效
-    meta(row, { origin: "said", quote: op.quote?.slice(0, 200), by: proposer.actor });
-    row.status = "confirmed";
-  } else if (changed && humanApproved) {
-    // 本人点选或确认过的内容被改写，又没有他的原话撑着：改完要他再看一眼
-    meta(row, { origin: "inferred", by: proposer.actor, confirmedAt: undefined });
+  const origin = op.origin ?? "inferred";
+  const exact =
+    origin === "material"
+      ? Boolean(op.quote && quoteIsVerbatim(op.quote, [proposal.materialOf(op.src)]))
+      : origin === "said" && (await proposal.verbatim(op.quote));
+  const src = proposalSource(proposal, op);
+  row.sourceKind = src.kind;
+  meta(row, { src, by: proposal.proposer.actor, quote: op.quote, confirmedAt: undefined });
+  if (approved && origin === "material" && exact && !promise) {
+    meta(row, { origin });
     row.status = "draft";
-    note = "这条本人点选或确认过，改动后需要他再确认";
-  } else if (op.origin || promise) {
-    const fromMaterial = op.origin === "material" ? materialOf(op.src) : undefined;
-    const exact =
-      fromMaterial !== undefined
-        ? Boolean(op.quote && quoteIsVerbatim(op.quote, [fromMaterial]))
-        : op.origin === "said" && (await verbatim(op.quote));
-    note = settle(runtime, row, op.origin ?? previous.origin, exact, promise);
-    meta(row, {
-      by: proposer.actor,
-      ...(op.quote ? { quote: op.quote.slice(0, 200) } : {}),
-    });
-  } else {
-    meta(row, { by: proposer.actor });
+    return "这条本人确认过，按资料改动后需要他再确认";
   }
-  return note;
+  return settle(runtime, row, origin, exact, promise);
 }
 
 export async function updateFact(
@@ -86,15 +77,14 @@ export async function updateFact(
   const row = rowOf(op.fact);
   lockedByUser(row);
   const { data, changed, promise } = updatedItem(op, row);
-  changeText(row, op, data, notes);
-  const note = await settleUpdate(runtime, proposal, row, op, changed, promise);
-  if (op.origin === "material" && op.src) {
-    row.sourceKind = op.src.kind;
-    meta(row, { src: op.src });
+  let note: string | null = null;
+  if (changed) {
+    note = await settleUpdate(runtime, proposal, row, op, promise);
+    changeText(row, op, data, notes);
+    touch(draft, row, now);
+    if (row.blockType === "offers" && (op.value as { backedBy?: unknown } | undefined)?.backedBy)
+      backed.push(row);
   }
-  touch(draft, row, now);
-  if (row.blockType === "offers" && (op.value as { backedBy?: unknown } | undefined)?.backedBy)
-    backed.push(row);
   applied.push({
     index,
     fact_id: row.id as never,
