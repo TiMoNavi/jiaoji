@@ -15,6 +15,13 @@
       "when": 1798319756795,
       "tag": "0001_feedback",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798332897773,
+      "tag": "0002_journal",
+      "breakpoints": true
     }
   ]
 }
