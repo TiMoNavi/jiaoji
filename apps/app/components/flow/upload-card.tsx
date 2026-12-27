@@ -24,15 +24,15 @@ function useUploadCard(turn: number, kinds: UploadRow["kind"][]) {
   const { turn: now, waiting, send } = useContext(ChatContext);
   const review = useContext(InterviewUploadContext);
   const live = now === turn && !waiting;
-  const { rows, good, busy, addFiles, addLink, remove } = useUploads();
+  const uploads = useUploads();
   const [over, setOver] = useState(false);
   const [sent, setSent] = useState<"sent" | "skipped" | "reviewed">();
   const [link, setLink] = useState("");
   const [viewing, setViewing] = useState<number | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const wantsFiles = kinds.includes("file") || kinds.includes("photo");
-  const pictures = rows
-    .filter((r) => r.preview && !r.error)
+  const pictures = uploads.rows
+    .filter((r) => r.preview && r.status === "ready" && !r.error)
     .map((r) => ({ url: r.preview!, name: r.name }));
   const view = (row: UploadRow) => setViewing(pictures.findIndex((p) => p.url === row.preview));
   return {
@@ -40,12 +40,7 @@ function useUploadCard(turn: number, kinds: UploadRow["kind"][]) {
     review,
     send,
     live,
-    rows,
-    good,
-    busy,
-    addFiles,
-    addLink,
-    remove,
+    ...uploads,
     over,
     setOver,
     sent,
@@ -186,7 +181,7 @@ function linkForm({ live, link, setLink, addLink }: UploadState) {
   );
 }
 
-function uploadRows({ rows, view, remove }: UploadState) {
+function uploadRows({ rows, view, remove, retry }: UploadState) {
   return (
     <ul className="tp-up-rows">
       {rows.map((r) => (
@@ -207,6 +202,11 @@ function uploadRows({ rows, view, remove }: UploadState) {
             )}
           </span>
           {r.status === "ready" && !r.error && <Check className="tp-up-ok" aria-hidden />}
+          {r.error && (
+            <button type="button" onClick={() => retry(r.key)}>
+              重试
+            </button>
+          )}
           <button type="button" aria-label={`去掉 ${r.name}`} onClick={() => remove(r.key)}>
             <X aria-hidden />
           </button>
@@ -308,7 +308,7 @@ export function UploadCard({
 
 /** 图片是缩略图，点开看大图；别的文件是一个带后缀的小标，链接是链接图标。 */
 function Thumb({ row, onView }: { row: UploadRow; onView: () => void }) {
-  if (row.preview && !row.error)
+  if (row.preview && row.status === "ready" && !row.error)
     return (
       <button
         type="button"

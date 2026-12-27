@@ -4,6 +4,7 @@ import { ChatContext } from "@jiaoji/web-kit/components/flow/chat-context";
 import { api, errorText } from "@jiaoji/api-client";
 import type { DraftView } from "../use-draft";
 import type { Actions, Confirm } from "./inputs";
+import { FactSource } from "./evidence";
 
 type ConfirmProps = { args: Confirm; answer?: string } & Actions;
 type Decision = ReturnType<typeof useDecision>;
@@ -17,27 +18,36 @@ function useDecision({ args }: ConfirmProps) {
   return { waiting, send, drop, setDrop, state, setState, error, setError, keep };
 }
 
-function submitDecision({ args, apply }: ConfirmProps, decision: Decision) {
+function submitDecision({ apply }: ConfirmProps, decision: Decision) {
   const { setState, setError, keep, drop, send } = decision;
   return async () => {
     setState("sending");
     setError("");
     try {
-      let next: DraftView | undefined;
-      if (keep.length)
-        next = await api<DraftView>("/me/profile/facts/confirm", "POST", {
-          facts: keep.map((i) => i.fact),
-        });
+      if (keep.length) {
+        const next = await api<DraftView>(
+          "/me/profile/facts/confirm",
+          "POST",
+          {
+            facts: keep.map((i) => i.fact),
+          },
+          AbortSignal.timeout(15000),
+        );
+        apply(next);
+      }
       if (drop.length)
-        next = await api<DraftView>("/me/profile/facts/reject", "POST", { facts: drop });
-      if (next) apply(next);
+        apply(
+          await api<DraftView>(
+            "/me/profile/facts/reject",
+            "POST",
+            { facts: drop },
+            AbortSignal.timeout(15000),
+          ),
+        );
       setState("done");
       send(
         drop.length
-          ? `确认了 ${keep.length} 条，这几条不要：${args.items
-              .filter((i) => drop.includes(i.fact))
-              .map((i) => i.text)
-              .join("；")}`
+          ? `确认了 ${keep.length} 条，移除了 ${drop.length} 条。请读取最新草稿，不再使用已移除的内容。`
           : `这 ${keep.length} 条都对`,
         [],
       );
@@ -80,7 +90,7 @@ function Decisions({ args, decision }: { args: Confirm; decision: Decision }) {
         <li key={item.fact} data-off={drop.includes(item.fact) || undefined}>
           <span>
             {item.text}
-            {item.quote && <small>你说过：{item.quote}</small>}
+            <FactSource id={item.fact} quote={item.quote} />
           </span>
           <button
             type="button"

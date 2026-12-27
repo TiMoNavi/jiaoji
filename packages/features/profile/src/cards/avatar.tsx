@@ -1,8 +1,10 @@
 import { useContext, useState } from "react";
 import { ChatContext } from "@jiaoji/web-kit/components/flow/chat-context";
-import { notifyAvatarChanged } from "@jiaoji/web-kit/lib/me";
-import { api, errorText } from "@jiaoji/api-client";
+import { Audience } from "@jiaoji/schema";
+import { errorText } from "@jiaoji/api-client";
 import type { AvatarConfirmation } from "./inputs";
+import { InterviewDraft } from "./evidence";
+import { audiences, photoTargets, selectPhoto } from "./photos";
 
 type AvatarProps = {
   args: AvatarConfirmation;
@@ -12,6 +14,9 @@ type AvatarProps = {
 
 function useAvatarConfirmation({ args, round }: AvatarProps) {
   const { send, turn, waiting } = useContext(ChatContext);
+  const profile = useContext(InterviewDraft);
+  const [audience, setAudience] = useState<Audience>("owner");
+  const [others, setOthers] = useState(false);
   const [state, setState] = useState<"open" | "saving" | "done" | "declined">("open");
   const [error, setError] = useState("");
   const [preview, setPreview] = useState<"loading" | "ready" | "failed">("loading");
@@ -26,11 +31,10 @@ function useAvatarConfirmation({ args, round }: AvatarProps) {
     setState("saving");
     setError("");
     try {
-      const home = await api<{ avatar_version: number | null }>("/me/avatar/material", "POST", {
-        material_id: args.material_id,
-        conversation_id: args.conversation_id,
-      });
-      notifyAvatarChanged(home);
+      const slot = profile && photoTargets(profile).find((row) => row.purpose === "avatar");
+      if (!slot) throw new Error("请先加载画像草稿再选头像。");
+      await selectPhoto(slot, { audience, others, materialId: args.material_id, caption: "" });
+      window.dispatchEvent(new Event("jiaoji-avatar"));
       setState("done");
       send("我已在确认卡上更换了头像，请继续访谈。", []);
     } catch (failure) {
@@ -38,7 +42,38 @@ function useAvatarConfirmation({ args, round }: AvatarProps) {
       setState("open");
     }
   }
-  return { state, turn, error, preview, setPreview, live, choose };
+  const consent = { audience, setAudience, others, setOthers };
+  return { state, turn, error, preview, setPreview, live, choose, consent };
+}
+
+function AvatarConsent({
+  args,
+  confirmation,
+}: {
+  args: AvatarConfirmation;
+  confirmation: ReturnType<typeof useAvatarConfirmation>;
+}) {
+  const { audience, setAudience, others, setOthers } = confirmation.consent;
+  return (
+    <fieldset className="iv-fields" disabled={!confirmation.live}>
+      <label>
+        说明书头像可见范围
+        <select value={audience} onChange={(e) => setAudience(Audience.parse(e.target.value))}>
+          {Object.entries(audiences).map(([key, label]) => (
+            <option key={key} value={key}>
+              {label}
+            </option>
+          ))}
+        </select>
+      </label>
+      {args.face_count > 1 && (
+        <label className="iv-choice">
+          <input type="checkbox" checked={others} onChange={(e) => setOthers(e.target.checked)} />
+          我已征得照片中其他人的同意
+        </label>
+      )}
+    </fieldset>
+  );
 }
 
 function AvatarPreview({
@@ -52,8 +87,8 @@ function AvatarPreview({
   return (
     <>
       <header>
-        <b>要把这张照片设为你的头像吗？</b>
-        <span>只有点击确认后才会替换</span>
+        <b>要用这张照片做说明书头像吗？</b>
+        <span>确认后保存在草稿里</span>
       </header>
       <img
         src={`/api/me/avatar/material/${args.material_id}?conversation_id=${args.conversation_id}`}
@@ -86,11 +121,14 @@ export function AvatarConfirmationCard(props: AvatarProps) {
   return (
     <section className="tp-ask" role="group" aria-label="更换头像确认">
       <AvatarPreview args={args} confirmation={confirmation} />
+      <AvatarConsent args={args} confirmation={confirmation} />
       <footer>
         <button
           type="button"
           className="tp-ask-go"
-          disabled={!live || preview !== "ready"}
+          disabled={
+            !live || preview !== "ready" || (args.face_count > 1 && !confirmation.consent.others)
+          }
           onClick={() => void choose(true)}
         >
           设为头像

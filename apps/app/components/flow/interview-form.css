@@ -1,0 +1,244 @@
+.iv-sheet {
+  width: min(100%, 568px);
+  margin-inline: auto;
+  display: grid;
+  gap: 18px;
+  align-content: start;
+  min-width: 0;
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+.iv-sheet > *,
+.iv-sheet fieldset > * {
+  min-width: 0;
+}
+.iv-sheet header {
+  display: grid;
+  gap: 5px;
+}
+.iv-sheet :is(h1, h2) {
+  font-size: clamp(24px, 5cqi, 31px);
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  line-height: 1.35;
+  color: #24213a;
+}
+.iv-sheet p {
+  font-size: 15px;
+  line-height: 1.7;
+  color: #5d5971;
+}
+.iv-sheet .iv-note {
+  font-size: 13px;
+  text-align: center;
+  color: #625d77;
+}
+.iv-sheet [role="alert"] {
+  color: #99293f;
+}
+.iv-invite {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px;
+  border-radius: 16px;
+  background: linear-gradient(108deg, #fffaff, #f2f2ff);
+  border: 1px solid #e0d9f9;
+  color: #5b3df5;
+}
+.iv-invite svg {
+  flex: none;
+}
+.iv-invite p {
+  flex: 1;
+  font-size: 14px;
+  color: #473c79;
+}
+.iv-sheet button:not(.tp-primary) {
+  font-size: 14px;
+  min-height: 40px;
+  font-weight: 600;
+  color: #4b31c2;
+}
+.iv-sheet button:not(.tp-primary):hover {
+  text-decoration: underline;
+}
+.iv-sheet button:not(.tp-primary):disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.iv-sheet fieldset {
+  min-inline-size: 0;
+  padding: 0;
+  border: 0;
+  margin: 0;
+}
+.iv-fields {
+  display: grid;
+  gap: 14px;
+}
+.iv-quick-actions {
+  display: grid;
+  gap: 4px;
+}
+.iv-sheet label:not(.iv-choice) {
+  display: grid;
+  gap: 7px;
+  font-weight: 600;
+  font-size: 15px;
+  color: #332f47;
+}
+.iv-sheet :is(input:not([type="checkbox"]), textarea, select) {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  border: 1px solid #dedbea;
+  border-radius: 13px;
+  padding: 11px 14px;
+  min-height: 46px;
+  line-height: 1.5;
+  font-size: 16px;
+  font-weight: 400;
+  color: #252239;
+  background: #ffffffdb;
+}
+.iv-sheet textarea {
+  resize: vertical;
+}
+.iv-sheet .tp-primary,
+.iv-next {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 46px;
+  height: auto;
+  padding: 10px 16px;
+}
+.iv-sheet .iv-next {
+  background: #ffffffad;
+  border-radius: 18px;
+}
+.iv-sheet .iv-upload {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: center;
+  align-items: center;
+  padding: 22px 10px;
+  background: #ffffffb8;
+  border: 1px dashed #9586f3;
+  border-radius: 20px;
+}
+.iv-sheet small {
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.55;
+  display: block;
+  color: #645e7c;
+}
+.iv-upload small {
+  flex-basis: 100%;
+}
+.iv-inline,
+.iv-choice {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 12px;
+}
+.iv-inline > :is(p, span, input, .tp-primary) {
+  flex: 1;
+  min-width: 0;
+}
+.iv-inline > :is(button, svg) {
+  flex: none;
+}
+.iv-inline > svg {
+  color: #6553b4;
+}
+.iv-choice {
+  min-height: 42px;
+  background: #ffffffb8;
+  border-radius: 13px;
+  padding: 10px 12px;
+  cursor: pointer;
+}
+.iv-choice input {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  accent-color: #5b3df5;
+}
+.iv-current-photo,
+.iv-new-photo {
+  width: 70px;
+  height: 70px;
+  border-radius: 15px;
+  object-fit: contain;
+  background: #f1effc;
+}
+.iv-new-photo {
+  width: 100%;
+  height: 160px;
+}
+.iv-facts {
+  display: grid;
+  gap: 12px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.iv-facts li {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  padding: 16px;
+  background: #ffffffdb;
+  border-radius: 18px;
+  border: 1px solid #e5e3f1;
+}
+.iv-facts li[data-draft] {
+  border-color: #cac1f9;
+}
+.iv-facts li[data-draft] > div > small:first-child {
+  color: #5230cc;
+  font-weight: 600;
+}
+.iv-facts li p {
+  font-size: 16px;
+  color: #2a2645;
+  margin: 5px 0;
+}
+.iv-facts fieldset {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+.iv-facts button:last-child {
+  margin-left: auto;
+  color: #8c374d;
+}
+.iv-facts li[data-draft] button:first-child {
+  padding: 3px 16px;
+  border-radius: 20px;
+  background: #eee9ff;
+}
+@media (max-width: 380px) {
+  .iv-invite {
+    padding: 10px;
+    gap: 8px;
+  }
+  .iv-invite svg {
+    display: none;
+  }
+  .iv-inline,
+  .iv-choice {
+    gap: 8px;
+  }
+  .iv-sheet {
+    gap: 14px;
+  }
+}

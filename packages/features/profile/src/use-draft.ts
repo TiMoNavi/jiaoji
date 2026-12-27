@@ -77,6 +77,17 @@ function usePublicationAttempt(target: DraftTarget) {
   return { publicPage: permission === target, setPublicPage, publishing: active === target, begin };
 }
 
+/** 兼容旧版没有发布检查的返回，最终始终由服务端校验本人草稿。 */
+export function needsIntroduction(draft: DraftView | null) {
+  return (
+    !!draft?.readiness &&
+    !draft.profile.facts.some(
+      (fact) =>
+        fact.status === "confirmed" && (fact.block === "cover" || fact.block === "interests"),
+    )
+  );
+}
+
 /** 对话和草稿侧栏发布的是同一版。公开授权只用于这一次提交。 */
 export function useProfilePublisher(accountId: string | undefined, draft: DraftView | null) {
   const draftVersion = draft?.draft_version;
@@ -85,9 +96,11 @@ export function useProfilePublisher(accountId: string | undefined, draft: DraftV
   const { publicPage, setPublicPage, publishing, begin } = usePublicationAttempt(target);
   const consent = useMatchConsent(ready ? accountId : undefined, !!draft?.published_no);
   const busy = !ready || publishing || !consent.ready || !!consent.saving || !!consent.saveError;
+  const missingIntro = needsIntroduction(draft);
 
   async function publish() {
     if (!ready) throw new Error("请等本人草稿加载完成后再发布");
+    if (missingIntro) throw new Error("请先确认一句话介绍或一项兴趣，再发布画像。");
     const attempt = begin();
     try {
       await consent.beforePublish();
@@ -98,7 +111,7 @@ export function useProfilePublisher(accountId: string | undefined, draft: DraftV
       attempt.finish();
     }
   }
-  return { publicPage, setPublicPage, busy, publish, consent };
+  return { publicPage, setPublicPage, busy, publish, consent, missingIntro };
 }
 
 type DraftOwner = { id: string | undefined };
@@ -114,7 +127,12 @@ export function useProfileDraft(accountId: string | undefined) {
     if (!owner.id || active.current !== owner) return;
     const mine = ++seq.current;
     try {
-      const view = await api<DraftView>("/me/profile/draft");
+      const view = await api<DraftView>(
+        "/me/profile/draft",
+        "GET",
+        undefined,
+        AbortSignal.timeout(15000),
+      );
       if (mine === seq.current) setLoaded({ owner, view, failed: false });
     } catch {
       if (mine === seq.current) setLoaded({ owner, view: null, failed: true });

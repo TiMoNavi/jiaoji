@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { errorText } from "@jiaoji/api-client";
 import {
   STATUS_TEXT,
@@ -27,11 +27,28 @@ export type UploadRow = {
   /** 图片的本地预览 */
   preview?: string;
   materialId?: string;
+  file?: File;
 };
 
 function useUploadQueue() {
   const [rows, setRows] = useState<UploadRow[]>([]);
   const next = useRef(0);
+  const previews = useRef(new Set<string>());
+  useEffect(() => {
+    const current = previews.current;
+    for (const url of current)
+      if (!rows.some((row) => row.preview === url)) {
+        URL.revokeObjectURL(url);
+        current.delete(url);
+      }
+    for (const row of rows) if (row.preview) current.add(row.preview);
+  }, [rows]);
+  useEffect(
+    () => () => {
+      for (const url of previews.current) URL.revokeObjectURL(url);
+    },
+    [],
+  );
   const patch = useCallback(
     (key: number, change: Partial<UploadRow>) =>
       setRows((list) => list.map((r) => (r.key === key ? { ...r, ...change } : r))),
@@ -94,6 +111,7 @@ function useFiles({ next, patch, setRows }: UploadQueue, watch: Watch) {
         const key = ++next.current;
         const reason = rejectReason(file);
         const isImage = file.type.startsWith("image/");
+        const preview = isImage && !reason ? URL.createObjectURL(file) : undefined;
         setRows((list) =>
           [
             ...list,
@@ -105,7 +123,8 @@ function useFiles({ next, patch, setRows }: UploadQueue, watch: Watch) {
               progress: 0,
               text: reason ?? "上传中",
               error: reason,
-              preview: isImage && !reason ? URL.createObjectURL(file) : undefined,
+              preview,
+              file,
             },
           ].slice(-8),
         );
@@ -152,5 +171,17 @@ export function useUploads() {
   );
   const good = rows.filter((r) => !r.error && r.status === "ready");
   const busy = rows.some((r) => !r.error && r.status !== "ready");
-  return { rows, good, busy, addFiles, addLink, remove };
+  function retry(key: number) {
+    const row = rows.find((item) => item.key === key);
+    if (!row?.error) return;
+    if (row.materialId && row.status !== "failed" && row.status !== "withdrawn") {
+      patch(key, { error: undefined });
+      void watch(key, row.materialId);
+      return;
+    }
+    remove(key);
+    if (row.file) addFiles([row.file]);
+    else if (row.kind === "link") void addLink(row.name);
+  }
+  return { rows, good, busy, addFiles, addLink, remove, retry };
 }
