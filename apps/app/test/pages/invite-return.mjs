@@ -3,6 +3,7 @@ import { chromium } from "playwright";
 import assert from "node:assert/strict";
 import { setup, origin, finish, delayScripts } from "./backend.mjs";
 import { date } from "./fixtures.mjs";
+import { checkRegistrationBack, contactFixture, fillRegistrationContact } from "./registration.mjs";
 import { cases } from "./actions.mjs";
 import {
   checkinDetails,
@@ -54,13 +55,11 @@ async function submitted(test) {
   const name = page.getByPlaceholder("名字或昵称");
   await name.fill("林禾");
   await button(page, "下一步").click();
+  await fillRegistrationContact(page);
   await button(page, "完成注册").waitFor();
   assert.equal(await page.getByLabel("活动邀请码").count(), 0);
   assert(await button(page, "完成注册").isDisabled());
-  await button(page, "上一步").click();
-  await name.waitFor();
-  assert.equal(await name.inputValue(), "林禾");
-  await button(page, "下一步").click();
+  await checkRegistrationBack(page);
   const agreements = page.locator('input[type="checkbox"]');
   for (let index = 0; index < 2; index++) await agreements.nth(index).check({ force: true });
   await button(page, "完成注册").click();
@@ -258,12 +257,12 @@ async function manualInvitation(test) {
   await page.goto(origin + "/register");
   await page.getByPlaceholder("名字或昵称").fill("林禾");
   await button(page, "下一步").click();
+  await fillRegistrationContact(page);
   await page.getByLabel("活动邀请码").fill("map234");
-  await button(page, "下一步").click();
-  await button(page, "完成注册").waitFor();
+  await page.locator('#invite-status[data-state="ok"]').waitFor();
   const agreements = page.locator('input[type="checkbox"]');
   for (let index = 0; index < 2; index++) await agreements.nth(index).check({ force: true });
-  await button(page, "完成注册").click();
+  await button(page, "进入活动").click();
   await returned(test, joinTarget);
   const write = calls.find(({ key }) => key === "/auth/register");
   assert(!("invite_code" in JSON.parse(write.body)));
@@ -342,7 +341,11 @@ async function exercise(browser, viewport, fixture, scenario) {
   try {
     await configureMember(test, () => fixture.state === "active", scenario === approval);
     await test.page.context().addCookies([returnCookie]);
+    const registered = [newAccount, manualInvitation, rosterRegistration].includes(scenario);
+    const writes =
+      registered || scenario === expiredRegistration ? await contactFixture(test, origin) : [];
     await scenario(test);
+    assert.deepEqual(writes, registered ? ["POST"] : []);
     console.info("ok", viewport.width, scenario.name);
   } catch (error) {
     console.error(viewport.width, scenario.name, new URL(test.page.url()).pathname);

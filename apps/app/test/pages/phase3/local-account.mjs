@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { origin } from "./backend.mjs";
+import { fillRegistrationContact } from "../registration.mjs";
 
 const button = (target, name) => target.getByRole("button", { name, exact: true });
 
@@ -12,7 +13,7 @@ export async function register(page, nickname) {
   await button(page, "登录").click();
   await page.getByPlaceholder("名字或昵称").fill(nickname);
   await button(page, "下一步").click();
-  await button(page, "先跳过").click();
+  await fillRegistrationContact(page);
   const agreements = page.locator('input[type="checkbox"]');
   await agreements.nth(1).waitFor({ state: "attached" });
   assert.equal(await agreements.count(), 2);

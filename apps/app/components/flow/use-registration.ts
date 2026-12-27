@@ -1,202 +1,208 @@
-import { useEffect, useState, type FormEvent } from "react";
-import { InviteCode, type PublicEvent } from "@jiaoji/schema";
-import { api, ApiFailure, errorText } from "@jiaoji/api-client";
-import { landingFor } from "@jiaoji/web-kit/lib/session";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { ApiFailure, errorText } from "@jiaoji/api-client";
+import { clearDraft, saveDraft, saveRetry } from "./registration/draft";
+import {
+  checkInvite,
+  createAccount,
+  finishContact,
+  loadRegistration,
+  type RegistrationData,
+} from "./registration/network";
+import {
+  canContinue,
+  contactProblem,
+  destination,
+  initialForm,
+  type Form,
+  type Invite,
+  type Recovery,
+} from "./registration/steps";
 
-type Pending = {
-  policy_versions: { terms: string; privacy: string; match: string };
-  return_to: string;
-};
-type Invite =
-  | { status: "idle" }
-  | { status: "checking" }
-  | { status: "ok"; title: string; approval: boolean }
-  | { status: "bad"; message: string };
+export { readRegistration } from "./registration/network";
 
-const timeout = () => AbortSignal.timeout(15_000);
-export const LAST = 2;
+const unchecked = { terms: false, privacy: false };
 
-function useRegistrationFields() {
-  const [pending, setPending] = useState<Pending | null | "expired">(null);
-  const [step, setStep] = useState(0);
-  const [retryTarget, setRetryTarget] = useState("/events");
-  const askCode = !!pending && pending !== "expired" && pending.return_to === "/events";
-  const [name, setName] = useState("");
-  const [code, setCode] = useState("");
-  const [invite, setInvite] = useState<Invite>({ status: "idle" });
-  const [agreed, setAgreed] = useState({ privacy: false, terms: false });
+function useRegistrationSource() {
+  const [source, setSource] = useState<RegistrationData | "expired" | null>(null);
+  const [loadError, setFailure] = useState("");
+  const [attempt, restart] = useState(0);
+  useEffect(() => {
+    const controller = new AbortController();
+    loadRegistration(controller.signal).then(
+      (value) => {
+        if (!controller.signal.aborted) setSource(value);
+      },
+      (failure) => {
+        if (!controller.signal.aborted) setFailure(errorText(failure));
+      },
+    );
+    return () => controller.abort();
+  }, [attempt]);
+  useEffect(() => {
+    const restore = (event: PageTransitionEvent) => {
+      if (event.persisted) window.location.reload();
+    };
+    window.addEventListener("pageshow", restore);
+    return () => window.removeEventListener("pageshow", restore);
+  }, []);
+  const retry = () => {
+    setFailure("");
+    setSource(null);
+    restart((previous) => previous + 1);
+  };
+  return { source, setSource, loadError, retry };
+}
+
+function useInvite(code: string) {
+  const [checked, remember] = useState<{ code: string; invite: Invite }>();
+  const [attempt, increment] = useState(0);
+  useEffect(() => {
+    if (!code) return;
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
+      const invite = await checkInvite(code, controller.signal);
+      if (!controller.signal.aborted) remember({ code, invite });
+    }, 350);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [code, attempt]);
+  const invite: Invite = !code
+    ? { status: "idle" }
+    : checked?.code === code
+      ? checked.invite
+      : { status: "checking" };
+  const retryInvite = () => {
+    remember(undefined);
+    increment((previous) => previous + 1);
+  };
+  return { invite, retryInvite, clearInvite: () => remember(undefined) };
+}
+
+type Source = ReturnType<typeof useRegistrationSource>;
+
+function useAnswers({ source, setSource }: Source) {
+  const [agreed, setAgreed] = useState(unchecked);
   const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [leaving, setLeaving] = useState<string | null>(null);
-  const ready = [!!name.trim(), invite.status !== "checking", agreed.privacy && agreed.terms][step];
+  const data = source && source !== "expired" ? source : null;
+  const form = data?.form ?? initialForm();
+  const recovery = !!data?.recovery;
+  const askCode = data?.pending?.return_to === "/events";
+  const invitation = useInvite(askCode && form.step === 2 ? form.code : "");
+  const inviteReady = ["idle", "ok"].includes(invitation.invite.status);
+  const ready =
+    !!data && (recovery ? !contactProblem(form) : canContinue(form, agreed) && inviteReady);
+
+  function change(next: Form) {
+    if (!data) return;
+    setError("");
+    if (form.step !== next.step) setAgreed(unchecked);
+    if (form.code !== next.code || form.step !== next.step) invitation.clearInvite();
+    if (data.recovery) saveRetry(data.recovery, next);
+    else saveDraft(data.pending, next);
+    setSource({ ...data, form: next });
+  }
+
   return {
-    pending,
-    setPending,
-    retryTarget,
-    setRetryTarget,
-    askCode,
-    step,
-    setStep,
-    name,
-    setName,
-    code,
-    setCode,
-    invite,
-    setInvite,
+    data,
+    form,
+    change,
     agreed,
     setAgreed,
     error,
     setError,
-    busy,
-    setBusy,
-    leaving,
-    setLeaving,
     ready,
+    recovery,
+    askCode,
+    ...invitation,
   };
 }
 
-type Fields = ReturnType<typeof useRegistrationFields>;
+type Answers = ReturnType<typeof useAnswers>;
+type SubmitState = Source & Answers;
 
-async function checkInvite(value: string, setInvite: Fields["setInvite"]): Promise<boolean> {
-  const text = value.trim().toUpperCase();
-  if (!text) {
-    setInvite({ status: "idle" });
-    return true;
+function contactFailure(error: unknown) {
+  if (error instanceof ApiFailure) {
+    if (error.code === "conflict")
+      return "联系方式可能已保存或已达到上限。请重试核对，或去管理联系方式。";
+    if (error.code === "validation_failed") return "请检查联系方式的格式后重新保存。";
   }
-  if (!InviteCode.safeParse(text).success) {
-    setInvite({ status: "bad", message: "邀请码是 6 到 8 位字母和数字" });
-    return false;
-  }
-  setInvite({ status: "checking" });
-  try {
-    const event = await api<PublicEvent>(
-      `/invites/${encodeURIComponent(text)}`,
-      "GET",
-      undefined,
-      timeout(),
-    );
-
-    setInvite({
-      status: "ok",
-      title: event.info.title,
-      approval: event.join_policy === "approval",
-    });
-    return true;
-  } catch (failure) {
-    setInvite({
-      status: "bad",
-      message:
-        failure instanceof ApiFailure && failure.code === "not_found"
-          ? "没有找到这个邀请码，看看有没有输错"
-          : "查不到活动，请重试，或清空邀请码后跳过",
-    });
-    return false;
-  }
+  return "还没确认联系方式是否保存。请重试，我们会先检查已保存的内容。";
 }
 
-export async function readRegistration(signal: AbortSignal): Promise<Pending | "expired"> {
-  try {
-    const value = await api<Pending>(
-      "/auth/registration",
-      "GET",
-      undefined,
-      AbortSignal.any([signal, timeout()]),
-    );
-    if (
-      !value?.policy_versions?.privacy ||
-      !value.policy_versions.terms ||
-      typeof value.return_to !== "string"
-    )
-      throw new Error("注册信息不完整，请重新读取");
-    return { ...value, return_to: landingFor(value.return_to) };
-  } catch (failure) {
-    if (failure instanceof ApiFailure && failure.code === "unauthorized") return "expired";
-    throw failure;
-  }
+function failureReason(
+  error: unknown,
+  created: Recovery | undefined,
+  form: Form,
+  state: SubmitState,
+) {
+  if (created) {
+    state.setSource(recoveryData(created, form));
+    state.setError(contactFailure(error));
+  } else state.setError(errorText(error));
 }
 
-function usePendingRegistration({ setPending, setRetryTarget }: Fields) {
-  const [loadError, setLoadError] = useState("");
-  const [attempt, setAttempt] = useState(0);
-  useEffect(() => {
-    const controller = new AbortController();
-    readRegistration(controller.signal).then(
-      (value) => {
-        if (controller.signal.aborted) return;
-        if (value !== "expired") setRetryTarget(value.return_to);
-        setPending(value);
-      },
-      (error) => {
-        if (!controller.signal.aborted) setLoadError(errorText(error));
-      },
-    );
-    return () => controller.abort();
-  }, [setPending, setRetryTarget, attempt]);
-  function retry() {
-    setLoadError("");
-    setAttempt((value) => value + 1);
+function useFinish(state: SubmitState) {
+  const [busy, setBusy] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+  const [retryTarget, setRetryTarget] = useState("/events");
+  const lock = useRef(false);
+  async function finish({ form, pending, recovery }: RegistrationData) {
+    if (lock.current) return;
+    lock.current = true;
+    setBusy(true);
+    let created = recovery;
+    try {
+      created = pending ? await createAccount(pending, form) : recovery;
+      saveRetry(created, form);
+      await finishContact(created, form, !!recovery);
+      clearDraft();
+      setLeaving(true);
+      window.location.replace(created.target);
+    } catch (error) {
+      if (error instanceof ApiFailure && ["unauthorized", "forbidden"].includes(error.code)) {
+        clearDraft();
+        setRetryTarget(!created && pending ? destination(pending, form.code) : "/me#contacts");
+        state.setSource("expired");
+      } else failureReason(error, created, form, state);
+    } finally {
+      lock.current = false;
+      setBusy(false);
+    }
   }
-  return { loadError, retry };
+  return { busy, leaving, retryTarget, finish };
 }
 
-async function register(current: Fields, pending: Pending) {
-  const { setBusy, setError, setPending, setLeaving, setRetryTarget, name, code } = current;
-  const target = landingFor(pending.return_to, code);
-  setBusy(true);
-  setRetryTarget(target);
-  try {
-    // 只创建账号。回到邀请页后，由本人确认报名或核验名单。
-    await api(
-      "/auth/register",
-      "POST",
-      {
-        display_name: name.trim(),
-        privacy_version: pending.policy_versions.privacy,
-        terms_version: pending.policy_versions.terms,
-      },
-      timeout(),
-    );
-    setLeaving(target.startsWith("/e/") ? "注册好了，正在回到活动…" : "注册好了。");
-    window.location.replace(target);
-  } catch (failure) {
-    if (failure instanceof ApiFailure && failure.code === "unauthorized") setPending("expired");
-    else setError(failure instanceof Error ? failure.message : "没成功，请再试一次");
-  } finally {
-    setBusy(false);
-  }
+function recoveryData(recovery: Recovery, { kind, value }: Form): RegistrationData {
+  return { recovery, form: { ...initialForm(), step: 1, kind, value }, restored: false };
 }
 
-function submitRegistration(current: Fields) {
-  return async function next(event?: FormEvent) {
-    const { setError, step, setStep, code, setInvite, askCode, pending, busy, leaving, ready } =
-      current;
-    event?.preventDefault();
-    if (!pending || pending === "expired" || !ready || busy || leaving) return;
-    setError("");
-    if (step === 1 && code.trim() && !(await checkInvite(code, setInvite))) return;
-    if (step < LAST) return setStep(askCode ? step + 1 : LAST);
-    await register(current, pending);
-  };
+function submitLabel({ form, recovery, askCode }: Answers, busy: boolean) {
+  if (recovery) return busy ? "正在核对…" : "重新保存";
+  if (form.step < 2) return "下一步";
+  if (busy) return "正在注册…";
+  return askCode && form.code ? "进入活动" : "完成注册";
 }
 
 export function useRegistration() {
-  const fields = useRegistrationFields();
-  const loading = usePendingRegistration(fields);
-  const { step, code, busy } = fields;
-  const label =
-    step === 1 && !code.trim()
-      ? "先跳过"
-      : step === LAST
-        ? busy
-          ? "正在注册…"
-          : "完成注册"
-        : "下一步";
-  return {
-    ...fields,
-    ...loading,
-    label,
-    next: submitRegistration(fields),
+  const source = useRegistrationSource();
+  const answers = useAnswers(source);
+  const { finish, ...progress } = useFinish({ ...source, ...answers });
+  const { data, change, ready, form, recovery } = answers;
+  const { busy, leaving } = progress;
+  const back = () => {
+    if (!busy && !leaving && form.step > 0 && !recovery)
+      change({ ...form, step: form.step === 2 ? 1 : 0 });
   };
+  const next = (event: FormEvent) => {
+    event.preventDefault();
+    if (!data || !ready || busy || leaving) return;
+    if (!recovery && form.step < 2) return change({ ...form, step: form.step === 0 ? 1 : 2 });
+    answers.setError("");
+    void finish(data);
+  };
+  return { ...source, ...answers, ...progress, back, next, label: submitLabel(answers, busy) };
 }
 
 export type Registration = ReturnType<typeof useRegistration>;

@@ -1,3 +1,4 @@
+import { checkContactRetry, contactFixture, fillRegistrationContact } from "./registration.mjs";
 import { eventId, activityId } from "./fixtures.mjs";
 import { origin } from "./backend.mjs";
 import { configureMember, entered, outside } from "./member-home.mjs";
@@ -7,12 +8,14 @@ const action = (page, name) => page.getByRole("button", { name, exact: true }).f
 const says = async (page, text) =>
   page.getByText(text, { exact: false }).first().waitFor({ state: "visible" });
 
-async function register({ page, calls }) {
+async function register(test) {
+  const { page, calls } = test;
+  const writes = await contactFixture(test, origin, true);
   const next = action(page, "下一步");
   assert(await next.isDisabled());
   await page.getByPlaceholder("名字或昵称").fill("林禾");
   await next.click();
-  await action(page, "先跳过").click();
+  await fillRegistrationContact(page);
   const finish = action(page, "完成注册");
   await finish.waitFor();
   assert(await finish.isDisabled());
@@ -20,8 +23,12 @@ async function register({ page, calls }) {
   await agreements.nth(1).waitFor({ state: "attached" });
   for (let i = 0; i < 2; i++) await agreements.nth(i).check({ force: true });
   await finish.click();
+  await checkContactRetry(page);
   await page.waitForURL("**/events");
-  assert.equal(JSON.parse(calls.find((c) => c.key === "/auth/register").body).display_name, "林禾");
+  assert.deepEqual(writes, ["POST", "GET"]);
+  const requests = calls.filter((c) => c.key === "/auth/register");
+  assert.equal(requests.length, 1);
+  assert.equal(JSON.parse(requests[0].body).display_name, "林禾");
 }
 async function join(test) {
   const { page, calls } = test;

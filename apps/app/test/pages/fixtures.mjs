@@ -225,7 +225,7 @@ export function examples() {
   return {
     ...organizerPages(),
     "/auth/registration": registration,
-    "/auth/register": { display_name: me.display_name, invite: null },
+    "/auth/register": { id: me.id, display_name: me.display_name, invite: null },
     "/account/me": me,
     "/account/consents": { consents: [], policy_versions: { match: "m1" } },
     "/events": { organized: [], joined: [joined] },
