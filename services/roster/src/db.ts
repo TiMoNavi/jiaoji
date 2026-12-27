@@ -29,6 +29,22 @@ export const rosters = rosterSchema.table("rosters", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+/** 到期后仅保留本场匿名认领总数，不能外键关联即将清除的名单。 */
+export const rosterTotals = rosterSchema.table(
+  "roster_totals",
+  {
+    eventId: uuid("event_id").primaryKey(),
+    total: integer("total").notNull(),
+    claimed: integer("claimed").notNull(),
+  },
+  (table) => [
+    check(
+      "roster_totals_counts",
+      sql`${table.total} > 0 AND ${table.claimed} BETWEEN 0 AND ${table.total}`,
+    ),
+  ],
+);
+
 export const entries = rosterSchema.table(
   "entries",
   {
