@@ -17,6 +17,22 @@ async function open({ page }, event) {
   await fits(page);
 }
 
+export async function dragAcross(page, x, y, delta) {
+  const touch = await page.context().newCDPSession(page);
+  const fire = (type, points) =>
+    touch.send("Input.dispatchTouchEvent", { type, touchPoints: points });
+  try {
+    await fire("touchStart", [{ x, y }]);
+    for (let index = 1; index <= 9; index++) {
+      await fire("touchMove", [{ x: x + (delta * index) / 9, y }]);
+      await page.waitForTimeout(20);
+    }
+    await fire("touchEnd", []);
+  } finally {
+    await touch.detach();
+  }
+}
+
 export async function swipe(page, sign) {
   const node = face(page);
   await page.locator(".jd-yes:enabled").waitFor();
@@ -27,22 +43,7 @@ export async function swipe(page, sign) {
   const x = Math.min(box.x + box.width / 2, width / 2 + 45);
   const y = Math.min(box.y + box.height / 2, height - 180);
   const span = Math.min(165, box.width * 0.43);
-  if (width === 390) {
-    const touch = await page.context().newCDPSession(page);
-    const fire = (type, points) =>
-      touch.send("Input.dispatchTouchEvent", { type, touchPoints: points });
-    try {
-      await fire("touchStart", [{ x, y }]);
-      for (let index = 1; index <= 9; index++) {
-        await fire("touchMove", [{ x: x + (span * index * sign) / 9, y }]);
-        await page.waitForTimeout(20);
-      }
-      await fire("touchEnd", []);
-    } finally {
-      await touch.detach();
-    }
-    return;
-  }
+  if (width === 390) return dragAcross(page, x, y, span * sign);
   await page.mouse.move(x, y);
   await page.mouse.down();
   await page.mouse.move(x + span * sign, y, { steps: 12 });

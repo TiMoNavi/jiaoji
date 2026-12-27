@@ -1,5 +1,3 @@
-import { profileFor } from "./profiles.mjs";
-
 // 虚构画者的头像与作品插图，只作为本地接口的图片内容，和页面绘制、长图导出彼此独立。
 const portrait =
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 480" width="480" height="480">' +
@@ -42,7 +40,18 @@ async function raster(page, svg) {
   return Buffer.from(encoded, "base64");
 }
 
+// 真实网关联调用原生 Node 运行，只需要头像，不载入依赖 TypeScript 的页面样例。
+export async function makePortrait(browser) {
+  const page = await browser.newPage();
+  try {
+    return await raster(page, portrait);
+  } finally {
+    await page.close();
+  }
+}
+
 export async function makeMedia(browser) {
+  const { profileFor } = await import("./profiles.mjs");
   const page = await browser.newPage();
   try {
     const { owner, facts } = profileFor("rich");

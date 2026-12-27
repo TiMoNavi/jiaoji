@@ -98,6 +98,10 @@ async function chatRetry(test) {
   const { page } = test;
   test.failTurn = true;
   await page.goto(origin + "/chat");
+  const ask = page.getByRole("button", { name: "让小云来访谈", exact: true });
+  await ask.waitFor();
+  assert(!test.calls.some((row) => row.key.endsWith("/turns")));
+  await ask.click();
   await expectText(page, "模拟服务繁忙");
   test.failTurn = false;
   await page.getByLabel("输入框", { exact: true }).first().fill("请换一个问题");

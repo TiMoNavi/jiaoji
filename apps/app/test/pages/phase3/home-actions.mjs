@@ -57,7 +57,39 @@ async function registration(page, test) {
   assert(!test.requests.some((call) => call.method === "DELETE"));
 }
 
+async function entryLabels(page, casual) {
+  const group = page.getByRole("navigation", { name: "活动入口" });
+  await group.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
+  const later = group.locator('[data-status="upcoming"] span');
+  await later.first().waitFor();
+  const labels = await later.evaluateAll((nodes) =>
+    nodes.map((el) => {
+      const rects = document.createRange();
+      rects.selectNodeContents(el);
+      return {
+        rows: new Set(Array.from(rects.getClientRects(), (rect) => Math.round(rect.top))).size,
+        fits: el.scrollWidth <= el.clientWidth + 1,
+        full: el.parentElement.title,
+        short: el.innerText,
+      };
+    }),
+  );
+  for (const item of labels) {
+    assert.equal(item.rows, 1);
+    assert(item.fits && item.full && item.short && !item.short.startsWith("待 ·"));
+  }
+  if (casual) {
+    const lines = await group
+      .locator(".mh-slot")
+      .evaluateAll((nodes) => nodes.map((el) => Math.round(el.getBoundingClientRect().top)));
+    const counts = Array.from(new Set(lines), (top) => lines.filter((y) => y === top).length);
+    assert.deepEqual(counts, page.viewportSize().width < 500 ? [3, 2] : [5]);
+  }
+  await shot(page, folder, casual ? "home-casual" : "home-hours");
+}
+
 async function ordinary(page, test) {
+  await entryLabels(page, false);
   await registration(page, test);
   const { home } = test.event;
   const root = "/api/events/" + home.event_id;
@@ -95,6 +127,7 @@ async function closed(page, test) {
   await back(page);
   assert.equal(await page.locator('.mh-slot[data-kind="team"]').count(), 0);
   assert.equal(await page.locator(".mh-slot").count(), 5);
+  await entryLabels(page, true);
   assert.equal(
     test.requests.some((r) => r.path.endsWith("/activities")),
     false,

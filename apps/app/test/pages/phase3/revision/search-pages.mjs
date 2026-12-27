@@ -3,7 +3,7 @@ import { eventId } from "../../fixtures.mjs";
 import { ready, shot } from "../capture.mjs";
 import { button, click, link, pause, show } from "../scenes/browser.mjs";
 import { site } from "../scenes/stage.mjs";
-import { swipe } from "./dual.mjs";
+import { dragAcross, swipe } from "./dual.mjs";
 
 const exact = (scope, value) => scope.getByText(value, { exact: true });
 const short = (ms) => new Promise((done) => setTimeout(done, ms));
@@ -31,7 +31,8 @@ async function back(page) {
 export async function openCards(page, state, snap) {
   await page.goto(site + state.event.route);
   await page.locator(".mh-features").waitFor();
-  await page.goto(deck);
+  await page.locator(".mh-find:not(.mh-locked)").click();
+  await page.waitForURL(deck);
   await button(page, "开始看").waitFor();
   await snap("start");
   await click(button(page, "开始看"));
@@ -98,7 +99,19 @@ export async function hints(page, state, snap) {
   assert(!decodeURIComponent(page.url()).includes("定位漂移"));
   await exact(page, state.data.chat.reply).waitFor();
   await snap("direct");
+  if (page.viewportSize().width === 390) await dragBrief(page);
   assert(state.thread && state.cloud === 1);
+}
+
+async function dragBrief(page) {
+  const track = page.locator(".pp-track");
+  await track.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
+  const { x, y, width, height } = await track.boundingBox();
+  const center = Math.max(115, Math.min(page.viewportSize().height - 175, y + height / 2));
+  await dragAcross(page, x + width * 0.8, center, -width * 0.66);
+  await page.waitForFunction(() => document.querySelector(".pp-track").scrollLeft > 40);
+  await track.press("ArrowLeft");
+  await page.waitForFunction(() => document.querySelector(".pp-track").scrollLeft < 2);
 }
 
 async function hold(page) {
@@ -106,13 +119,23 @@ async function hold(page) {
   const area = await target.boundingBox();
   const x = area.x + area.width / 2;
   const y = area.y + area.height / 2;
-  await page.mouse.move(x, y);
-  await page.mouse.down();
-  await target.locator("circle[data-holding=true]").waitFor();
-  await page.waitForTimeout(280);
-  assert(await first(page).isVisible());
-  await page.waitForTimeout(470);
-  await page.mouse.up();
+  const touch = page.viewportSize().width === 390 && (await page.context().newCDPSession(page));
+  try {
+    if (touch) {
+      await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+    } else {
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+    }
+    await target.locator("circle[data-holding=true]").waitFor();
+    await page.waitForTimeout(280);
+    assert(await first(page).isVisible());
+    await page.waitForTimeout(470);
+    if (touch) await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    else await page.mouse.up();
+  } finally {
+    if (touch) await touch.detach();
+  }
   await orbit(page).waitFor();
 }
 
