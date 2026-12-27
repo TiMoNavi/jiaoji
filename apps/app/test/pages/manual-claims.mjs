@@ -1,5 +1,4 @@
-// 与 enrollment.mjs 共用独立服务端口和虚构页面数据，两个脚本请分开运行。
-// API_ORIGIN 指向本机 16772，app 16773，site 16774。PAGE_TEST_PORT=16773 node apps/app/test/pages/manual-claims.mjs
+// 与 enrollment.mjs 共用本机页面、虚构数据和模拟服务端口，依次运行。
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { chromium } from "playwright";
@@ -304,7 +303,7 @@ async function run(browser, width) {
   }
 }
 
-assert.equal(origin, "http://127.0.0.1:16773", "请先设置 PAGE_TEST_PORT=16773");
+assert(["http://127.0.0.1:14772", "http://127.0.0.1:16773"].includes(origin));
 const browser = await chromium.launch({
   channel: process.env.CHROME_CHANNEL || "chrome",
   headless: true,

@@ -1,6 +1,6 @@
 # 整套联调
 
-页面拼装、14 个业务服务、网关和 worker 分进程接真实的 Postgres 和 Redis。经网关走注册、建场、报名、并发切换时段、组队、附件、名单、统计、画像、交换联系方式、助手权限和注销等流程，最后停掉联系方式服务检查降级。运行入口是 [run.mjs](run.mjs)，从 [scenario.mjs](scenario.mjs) 查看每一步请求和断言。[时段检查](phases.mjs)用同一个修订号同时提交两次，只有一次成功，成员只读。
+页面拼装、15 个业务服务、网关和 worker 分进程接真实的 Postgres 和 Redis。经网关走注册、建场、报名、并发切换时段、组队、附件、名单、统计、画像、交换联系方式、助手权限和注销等流程，最后停掉联系方式服务检查降级。运行入口是 [run.mjs](run.mjs)，从 [scenario.mjs](scenario.mjs) 查看每一步请求和断言。[时段检查](phases.mjs)用同一个修订号同时提交两次，只有一次成功，成员只读。
 
 登录用 `mock-oidc.mjs`：不验密码的假登录服务，只监听回环地址，**不能用于任何对外的环境**。
 
@@ -8,7 +8,14 @@
 E2E_DATABASE_URL=postgres://用户:密码@localhost:5432/jiaoji_e2e E2E_REDIS_URL=redis://localhost:6379/9 pnpm e2e
 ```
 
-请用专门的测试实例。先建好空的起始库，名字须含 `e2e`，Postgres 需有 citext 和 vector 扩展，Redis 也要使用独立测试库。脚本会跑迁移、建角色、设置 12 个服务测试账号并模拟注销，登录角色作用于整个实例。加 `E2E_SPLIT_DATABASES=1` 时还需要创建分库的权限，分别给各服务跑迁移。两次测试使用不同的起始库和 Redis 库。
+请用专门的测试实例。先建好空的起始库，名字须含 `e2e`，Postgres 需有 citext 和 vector 扩展，Redis 也要使用独立测试库。脚本会跑迁移、建角色、设置 14 个服务测试账号并模拟注销，登录角色作用于整个实例。加 `E2E_SPLIT_DATABASES=1` 时还需要创建分库的权限，分别给各服务跑迁移。两次测试使用不同的起始库和 Redis 库。
+
+## 现场和推荐走哪些步骤
+
+- [现场](onsite.mjs)和[站内通知](inbox.mjs)走两个会场、签到、任务、补抽和九类通知。
+- [画像与需要](profile-needs.mjs)用虚构成员检查草稿、发布、跨场复用、本场需要、撤回和照片处理状态。
+- [活动主页](member-home.mjs)核对未通过审批、入场、发布到退场的变化。另验三种反馈和两份导出。
+- [发现与队伍](discovery.mjs)用七个虚构账号检查私密需要、队伍缺口、活动切段、积压和介绍限额。发现与队伍只按事实选人，不调用付费模型。
 
 ## Windows 和 Linux
 
@@ -53,4 +60,4 @@ API_ORIGIN=http://127.0.0.1:14200 pnpm --filter @jiaoji/web dev
 
 ## 覆盖不到的
 
-Logto 本身、AI 对话和找人（需要 LibreChat 和模型密钥）、材料上传与解析、画像发布、容器镜像。
+模拟登录不启动真实 Logto。离线验收不调用真实对话、LibreChat 或付费模型，不测上传文件的字节和解析效果。画像会实际发布、分享和撤回，未在社交软件里验证分享预览。容器启动另外运行 [smoke-compose.sh](../smoke-compose.sh)。

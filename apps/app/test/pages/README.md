@@ -57,12 +57,16 @@ node apps/app/test/pages/production.mjs
 
 ## 2B 邀请、名单和画像范围
 
-按本文的开发环境启动，三个脚本轮流使用本机的虚构接口。不要在同一个端口并行运行。正式环境不打开预览。
+按本文的开发环境启动，以下脚本轮流使用本机的虚构接口。不要在同一个端口并行运行。正式环境不打开预览。
 
 ```powershell
 node apps/app/test/pages/invite-return.mjs
 node apps/app/test/pages/enrollment.mjs
+node apps/app/test/pages/manual-claims.mjs
 node apps/app/test/pages/visibility.mjs
+node apps/app/test/pages/match-consent.mjs
+node apps/app/test/pages/assistant.mjs
+node apps/app/test/pages/reconciliation.mjs
 ```
 
-分别检查新老账号从邀请回到原场、五个报名与名单入口和本人发布授权。每项覆盖 390、1440 两宽。默认应用端口为 14772，模拟 API 为 14771。名单专项也支持在独立工作树使用 16773 和 16772。接口用虚构响应，数据库与服务间通信另跑 [真实网关联调](../../../../scripts/e2e/README.md)。
+分别检查新老账号从邀请回到原场、报名与名单入口、人工核对、发布和导出、被推荐开关、对话切换以及两份 CSV 的实际下载。每项覆盖 390、1440 两宽。默认应用端口为 14772，模拟 API 为 14771。名单专项也支持在独立工作树使用 16773 和 16772。接口用虚构响应，数据库与服务间通信另跑 [真实网关联调](../../../../scripts/e2e/README.md)。
