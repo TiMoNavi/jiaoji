@@ -104,22 +104,19 @@ export function availability(home: Gates | null | undefined, purpose: Purpose, e
   }
   const enabled = home.assistants?.[purpose];
   if (typeof enabled !== "boolean") return "unknown";
+  if (purpose === "activity") return enabled ? "open" : "closed";
+  const state = home.profile?.state;
+  const recommendation = home.recommend?.state;
+  if (state === "empty" || state === "draft") {
+    if (recommendation !== "locked") return "unknown";
+    // 旧首页未区分对话开关与未发布。只给本人补画像的入口，发布后仍须重新验权。
+    return home.assistants?.people_enabled === false ? "closed" : "locked";
+  }
+  if (state !== "published" || recommendation === "unavailable") return "unknown";
   if (!enabled) return "closed";
-  if (purpose === "activity") return "open";
-  if (
-    home.profile?.state === "empty" ||
-    home.profile?.state === "draft" ||
-    home.recommend?.state === "locked"
-  )
-    return "locked";
-  if (
-    home.profile?.state !== "published" ||
-    !Array.isArray(home.slots) ||
-    !Array.isArray(home.phases)
-  )
-    return "unknown";
-  if (home.recommend?.state === "history") return "recommendations";
-  return home.recommend?.state === "available" ? "open" : "unknown";
+  if (!Array.isArray(home.slots) || !Array.isArray(home.phases)) return "unknown";
+  if (recommendation === "history") return "recommendations";
+  return recommendation === "available" ? "open" : "unknown";
 }
 
 export function nextCheck(home: Pick<Venue, "slots" | "as_of" | "next_phase_at" | "poster">) {

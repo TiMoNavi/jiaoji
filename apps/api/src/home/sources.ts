@@ -85,7 +85,11 @@ async function assistantsFor(sources: HomeSources, viewer: Viewer, ended: boolea
       ]);
       if (typeof flags?.enabled !== "boolean" || typeof flags.activity !== "boolean")
         throw new Error("缺少活动助手的可用状态");
-      return { enabled: flags.enabled, activity: flags.activity };
+      return {
+        enabled: flags.enabled,
+        activity: flags.activity,
+        people_enabled: flags.people_enabled,
+      };
     } finally {
       clearTimeout(timer);
     }

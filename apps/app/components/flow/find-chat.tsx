@@ -221,6 +221,11 @@ function conversation(
   );
 }
 
+function confirmedScope(page: Assistant["page"], home: Venue | null | undefined) {
+  if (!home || !("scope" in page) || page.scope?.eventId !== home.event_id) return;
+  return page.scope;
+}
+
 function AssistantChat({ purpose, expected }: { purpose: Purpose; expected?: string }) {
   const assistant = useAssistant(purpose, expected);
   const { page } = assistant;
@@ -233,8 +238,9 @@ function AssistantChat({ purpose, expected }: { purpose: Purpose; expected?: str
   );
   const key = page.state === "ready" ? page.scope.userId + page.scope.eventId : page.state;
   const canRead = check === "open" || check === "history";
+  const selected = confirmedScope(page, home);
   return (
-    <Shell key={key} current="find" headerTitle={title}>
+    <Shell key={key} current="find" headerTitle={title} assistant={selected}>
       {page.state === "ready" && home && canRead ? (
         conversation(page, assistant, home, check === "history", title)
       ) : (

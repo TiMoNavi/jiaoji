@@ -85,3 +85,23 @@ test("画像状态暂不可读时保留已核实的活动问答，不展示可�
   expect(home.issues).toEqual(["profiles"]);
   expect(home.recommend).toMatchObject({ state: "unavailable", action: "retry" });
 });
+
+test("真实找人权限未开启，仍能区分先完善画像和主办方关闭", async () => {
+  const { sources } = scene();
+  for (const state of ["empty", "draft"] as const) {
+    sources.profiles.home = async () => ({ state });
+    for (const people_enabled of [true, false]) {
+      sources.assistants.matchEnabled = async () => ({
+        enabled: false,
+        activity: true,
+        people_enabled,
+      });
+      const home = await read(sources);
+      expect(home.assistants).toEqual({ people: false, activity: true, people_enabled });
+      expect(home.recommend.state).toBe("locked");
+      expect(home.profile.state).toBe(state);
+    }
+  }
+  sources.profiles.home = async () => ({ state: "published" });
+  expect((await read(sources)).assistants).toEqual({ people: false, activity: true });
+});

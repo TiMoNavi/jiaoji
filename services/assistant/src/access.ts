@@ -105,8 +105,33 @@ async function inspect(runtime: AssistantRuntime, binding: EventBinding, userId:
   return { ...capabilities, status, config, registry: runtime.registry };
 }
 
-function decide(snapshot: Awaited<ReturnType<typeof inspect>>, binding: AssistantBinding): Access {
-  const { providers, available, kinds, config, status, registry } = snapshot;
+type Snapshot = Awaited<ReturnType<typeof inspect>>;
+
+function allowedCapabilities(
+  { registry, available }: Snapshot,
+  config: Loaded,
+  purpose: AssistantBinding["purpose"],
+) {
+  return registry.filter(
+    (capability) =>
+      capability.audience === config.audience &&
+      config.capabilities.includes(capability.name) &&
+      available.has(capability.name) &&
+      (purpose !== "activity" || activityQuery(capability)),
+  );
+}
+
+function peopleEnabled(snapshot: Snapshot) {
+  const { config, status } = snapshot;
+  if (!config?.enabled || status.denied || status.ended) return false;
+  if (config.audience === "organizer" && status.role !== "organizer") return false;
+  return allowedCapabilities(snapshot, config, "people").some(
+    (item) => item.name === "people.find" && item.tools.includes("match.find"),
+  );
+}
+
+function decide(snapshot: Snapshot, binding: AssistantBinding): Access {
+  const { providers, kinds, config, status } = snapshot;
   const { purpose } = binding;
   if (!config?.enabled) return unavailable(binding, "这个助手已经关闭");
   if (status.denied) return unavailable(binding, status.denied);
@@ -115,13 +140,7 @@ function decide(snapshot: Awaited<ReturnType<typeof inspect>>, binding: Assistan
   if (config.audience === "organizer" && status.role !== "organizer") {
     return unavailable(binding, "只有主办方能使用");
   }
-  const allowed = registry.filter(
-    (capability) =>
-      capability.audience === config.audience &&
-      config.capabilities.includes(capability.name) &&
-      available.has(capability.name) &&
-      (purpose !== "activity" || activityQuery(capability)),
-  );
+  const allowed = allowedCapabilities(snapshot, config, purpose);
   if (purpose === "people" && !allowed.some((item) => item.name === "people.find")) {
     return unavailable(binding, "这场活动暂未开放对话找人，请返回活动查看其他功能");
   }
@@ -162,6 +181,10 @@ export function homeAccess(runtime: AssistantRuntime): AssistantApi["matchEnable
     const enabled = assistant.enabled && assistant.tools.includes("match.find");
     if (!include_activity) return { enabled };
     const activity = decide(snapshot, { ...binding, purpose: "activity" }).assistant.enabled;
+    const { status } = snapshot;
+    // 仅供已核实入场者区分“需先发布”和“本场关闭”。不返回新的助手授权。
+    if (selected_event && !status.denied && !status.ended && status.published === false)
+      return { enabled, activity, people_enabled: peopleEnabled(snapshot) };
     return { enabled, activity };
   };
 }

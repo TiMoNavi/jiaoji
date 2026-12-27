@@ -108,7 +108,7 @@ it("同时在两场时打开另一场问日程，只给该场内容，移出后�
       selected_event: true,
       include_activity: true,
     }),
-  ).resolves.toEqual({ enabled: false, activity: true });
+  ).resolves.toEqual({ enabled: false, activity: true, people_enabled: false });
   const selected = await resolve(other.id);
   expect(selected).toMatchObject({ event_id: other.id, selected_event: true, enabled: true });
   await expect(ask(selected)).resolves.toMatchObject({

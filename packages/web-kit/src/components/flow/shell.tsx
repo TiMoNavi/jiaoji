@@ -5,7 +5,8 @@ import { Suspense, useEffect, useState, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { ChevronRight } from "lucide-react";
 import { AppShell } from "../app-shell";
-import { currentEvent, goLogin, landingFor, useSession } from "../../lib/session";
+import { goLogin, landingFor, useSession } from "../../lib/session";
+import { workspaceEvent, type AssistantSelection } from "./workspace-event";
 import { api } from "@jiaoji/api-client";
 import { useNavigation } from "./shell-nav";
 import type { EventSummary } from "@jiaoji/schema";
@@ -22,6 +23,7 @@ type Progress = { done: number; total: number };
 type Props = {
   current: ShellPage;
   interview?: { event: EventSummary | null; progress?: Progress };
+  assistant?: AssistantSelection;
   /** 账号还没读到时先显示的名字 */
   userName?: string;
   /** 点侧栏里的“我”：看自己的画像 */
@@ -44,7 +46,8 @@ function percentage({ done, total }: Progress) {
   return total > 0 ? Math.round((done / total) * 100) : 0;
 }
 
-function useViewer(userName?: string, interview?: Props["interview"]) {
+function useViewer(props: Props) {
+  const { userName, interview } = props;
   const router = useRouter();
   const { session } = useSession();
   useEffect(() => {
@@ -52,7 +55,7 @@ function useViewer(userName?: string, interview?: Props["interview"]) {
   }, [session.state]);
   const account = session.state === "signed-in" ? session.account : null;
   const events = session.state === "signed-in" ? session.events : null;
-  const event = interview ? interview.event : events ? currentEvent(events) : null;
+  const event = workspaceEvent(session, props);
   const [progress, setProgress] = useState<number>();
   useEffect(() => {
     if (!account || interview) return;
@@ -202,9 +205,9 @@ function SidebarDetails({
 
 /** AffectUI 的 App Shell：左侧栏、中间对话、右侧可拖宽的面板。手机上两边自动收起。 */
 export function Shell(props: Props) {
-  const { current, userName, panel, panelTitle, headerTitle, children, interview } = props;
+  const { current, panel, panelTitle, headerTitle, children } = props;
   const layout = useLayout();
-  const viewer = useViewer(userName, interview);
+  const viewer = useViewer(props);
   const { router, events, account, event } = viewer;
   const { wide, path, setPath } = layout;
   const navigation = useNavigation({
@@ -244,23 +247,24 @@ function defaultTitle(current: ShellPage) {
   return "交集";
 }
 
-function Workspace({
-  current,
-  children,
-  panel,
-  panelTitle,
-  headerTitle,
-  viewer,
-  layout,
-  navigation,
-}: Props & { viewer: Viewer; layout: Layout; navigation: ReturnType<typeof useNavigation> }) {
+type WorkspaceProps = Props & {
+  viewer: Viewer;
+  layout: Layout;
+  navigation: ReturnType<typeof useNavigation>;
+};
+function Workspace(props: WorkspaceProps) {
+  const { current, children, panel, panelTitle, headerTitle, viewer, layout, navigation } = props;
   const { event } = viewer;
+  const empty = navigation.listed.length === 0 && current !== "find";
   const { wide } = layout;
-  const { go, menu, groups, listed, activeLabel } = navigation;
+  const { go, menu, groups, activeLabel } = navigation;
   return (
     <AppShell
       workspace="交集"
-      workspaceMeta={event?.title ?? (current === "chat" ? "通用访谈" : "还没加入活动")}
+      workspaceMeta={
+        event?.title ??
+        (current === "chat" ? "通用访谈" : current === "find" ? "活动助手" : "还没加入活动")
+      }
       workspaceActions={menu}
       accountActions={menu}
       user={userInfo(viewer, layout)}
@@ -271,7 +275,7 @@ function Workspace({
       onNavigate={go}
       sideCards={false}
       sidebarWidth={{ default: 252 }}
-      sideExtra={<SidebarDetails viewer={viewer} layout={layout} empty={listed.length === 0} />}
+      sideExtra={<SidebarDetails viewer={viewer} layout={layout} empty={empty} />}
       panel={panel}
       panelTitle={panelTitle}
       header={{ title: headerTitle ?? defaultTitle(current) }}

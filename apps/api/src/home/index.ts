@@ -8,6 +8,21 @@ import { scheduleFor } from "./schedule";
 
 export type { HomeSources, HomeEvent } from "./sources";
 
+function assistantStatus(assistant: HomeData["assistant"], profile: MemberHome["profile"]) {
+  if (!assistant) return null;
+  const base = {
+    people: profile.state === "published" && assistant.enabled,
+    activity: assistant.activity,
+  };
+  if (
+    (profile.state === "empty" || profile.state === "draft") &&
+    "people_enabled" in assistant &&
+    typeof assistant.people_enabled === "boolean"
+  )
+    return { ...base, people_enabled: assistant.people_enabled };
+  return base;
+}
+
 function assemble(data: HomeData) {
   const { event, notifications, issues, track, assistant } = data;
   const { title, starts_at, ends_at, location } = event.info;
@@ -29,12 +44,7 @@ function assemble(data: HomeData) {
     poster: { title, starts_at, ends_at, location, poster_id: event.settings.poster_id ?? null },
     main: guidance(data, slots),
     profile,
-    assistants: assistant
-      ? {
-          people: profile.state === "published" && assistant.enabled,
-          activity: assistant.activity,
-        }
-      : null,
+    assistants: assistantStatus(assistant, profile),
     recommend: recommendFor(data, slots, profile),
     slots,
     plaza: plazaAccess(data),

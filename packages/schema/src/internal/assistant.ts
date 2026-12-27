@@ -46,7 +46,12 @@ export const ASSISTANT_INTERNAL = {
       include_activity: z.literal(true).optional(),
       selected_event: z.literal(true).optional(),
     }),
-    z.strictObject({ enabled: z.boolean(), activity: z.boolean().optional() }),
+    z.strictObject({
+      enabled: z.boolean(),
+      activity: z.boolean().optional(),
+      /** 已核验的本场成员未发布时，除画像外是否满足对话找人条件。不能用于授权。 */
+      people_enabled: z.boolean().optional(),
+    }),
   ),
   /** 开始一轮前：这个人该用哪份配置 */
   resolve: query(

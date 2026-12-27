@@ -110,7 +110,12 @@ const published = {
   assistants: { people: true, activity: true },
 };
 it("只锁推荐，活动问答不依赖画像，关闭任一入口后独立判断", () => {
-  const locked = { ...published, profile: { ...published.profile, state: "draft" as const } };
+  const locked = {
+    ...published,
+    profile: { ...published.profile, state: "draft" as const },
+    recommend: { ...published.recommend, state: "locked" as const },
+    assistants: { people: false, activity: true, people_enabled: true },
+  };
   expect(availability(locked, "activity")).toBe("open");
   expect(availability(locked, "people")).toBe("locked");
   const peopleOnly = { ...published, assistants: { people: true, activity: false } };
@@ -133,4 +138,33 @@ it("活动后只回顾仍可访问的往来，已撤回或未发布不展示旧�
       "people",
     ),
   ).toBe("closed");
+});
+
+it.each(["empty", "draft"] as const)(
+  "未发布、快填和撤回显示制作入口，主办方关闭时不提示发布即可找人 (%s)",
+  (state) => {
+    const locked = {
+      ...published,
+      profile: { ...published.profile, state },
+      recommend: { ...published.recommend, state: "locked" as const, via: "discover" as const },
+    };
+    const flags = { people: false, activity: true };
+    const check = (people_enabled: boolean) =>
+      availability({ ...locked, assistants: { ...flags, people_enabled } }, "people");
+    expect(check(true)).toBe("locked");
+    expect(check(false)).toBe("closed");
+    expect(availability({ ...locked, assistants: flags }, "people")).toBe("locked");
+    expect(availability({ ...locked, assistants: null }, "people")).toBe("unknown");
+    expect(availability({ ...locked, assistants: flags, ended: true }, "people")).toBe("closed");
+    expect(availability({ ...locked, assistants: flags }, "activity")).toBe("open");
+  },
+);
+
+it("无权、资料暂不可用、已发布但找人关闭均不能当作未发布", () => {
+  const assistants = { people: false, activity: true, people_enabled: true };
+  expect(availability({ ...published, assistants }, "people")).toBe("closed");
+  const profile = { ...published.profile, state: "unavailable" as const };
+  const recommend = { ...published.recommend, state: "unavailable" as const };
+  expect(availability({ ...published, profile, recommend, assistants }, "people")).toBe("unknown");
+  expect(availability({ ...published, assistants: null }, "people")).toBe("unknown");
 });

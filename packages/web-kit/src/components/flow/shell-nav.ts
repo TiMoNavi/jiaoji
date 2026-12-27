@@ -50,7 +50,7 @@ type Listed = ReturnType<typeof listEvents>;
 type OpenThreads = Record<string, string>;
 
 // 侧栏里的具体活动：没结束的、我主办的草稿；名字重了就加序号，标签要唯一
-function listEvents(events: MyEvents | null) {
+function listEvents(events: MyEvents | null, selected?: string) {
   if (!events)
     return [] as {
       label: string;
@@ -70,6 +70,7 @@ function listEvents(events: MyEvents | null) {
   const time = (v: string | null) => (v ? Date.parse(v) : Infinity);
   open.sort(
     (a, b) =>
+      Number(b.id === selected) - Number(a.id === selected) ||
       Number(eventPhase(b) === "live") - Number(eventPhase(a) === "live") ||
       time(a.starts_at) - time(b.starts_at),
   );
@@ -166,9 +167,9 @@ function historyItems({ past, scope, router, openId }: Destinations) {
       }));
 }
 
-function navigate({ router, listed, past, scope }: Destinations) {
+function navigate({ router, listed, past, scope }: Destinations, findPath: string) {
   return (label: string) => {
-    const fixed = FIXED[label];
+    const fixed = label === "找人" ? findPath : FIXED[label];
     if (fixed) {
       // 办活动页独立挂载自己的工作台，和当前 (app) 路由不共用同一段布局。
       // 用整页跳转避免 Next 客户端软导航跨布局组时落入 not-found 边界。
@@ -288,11 +289,18 @@ type SidebarContext = {
   path: string;
 };
 export function useNavigation({ router, events, event, scope, current, path }: SidebarContext) {
-  const listed = useMemo(() => listEvents(events), [events]);
+  const selected = current === "find" ? event?.id : undefined;
+  const listed = useMemo(() => listEvents(events, selected), [events, selected]);
   const { history, openId } = useHistory(scope, current === "chat" ? event?.id : undefined);
   const past = usePast(history, listed);
   const destinations = { past, scope, router, openId, listed };
-  const go = navigate(destinations);
+  const findPath =
+    current !== "find"
+      ? "/find"
+      : selected
+        ? "/find?event=" + encodeURIComponent(selected)
+        : "/events";
+  const go = navigate(destinations, findPath);
   return {
     go,
     menu: userMenu(router, go),
