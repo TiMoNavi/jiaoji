@@ -161,6 +161,34 @@ function checkPublications(calls, draftVersion) {
   });
 }
 
+async function shareLayer(page, dialog) {
+  assert(await dialog.evaluate((element) => element.matches(":modal")));
+  const clipped = await dialog.locator(".tp-share").evaluate((surface) => {
+    if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) return false;
+    return (
+      getComputedStyle(surface).clipPath !== "none" ||
+      getComputedStyle(surface.querySelector(".tp-share-actions")).opacity !== "1"
+    );
+  });
+  assert.equal(clipped, false);
+  // 原生模态层暂时接管点击和键盘，动画未结束时也不能点进下层聊天记录。
+  const target = button(dialog, "保存图片");
+  assert(
+    await target.evaluate((el) => {
+      const { left, top, width, height } = el.getBoundingClientRect();
+      return el
+        .closest("dialog")
+        .contains(document.elementFromPoint(left + width / 2, top + height / 2));
+    }),
+  );
+  await button(dialog, "完整画像").click();
+  const close = button(page, "关闭画像");
+  await close.waitFor();
+  await close.click();
+  await close.waitFor({ state: "hidden" });
+  await target.waitFor();
+}
+
 async function publicThenPrivate(test, width) {
   const { page, data, calls } = test;
   data["/me/profile/draft"] = { ...data["/me/profile/draft"], draft_version: 17 };
@@ -180,6 +208,7 @@ async function publicThenPrivate(test, width) {
   await button(dialog, "分享给朋友").waitFor();
   assert.match(await dialog.innerText(), /用地图记录街巷/);
   assert.doesNotMatch(await dialog.innerText(), /只有自己能看见/);
+  await shareLayer(page, dialog);
   await checkImage(test, dialog);
   await revokedImage(test, dialog);
   await button(dialog, "返回修改").click();
@@ -191,6 +220,8 @@ async function publicThenPrivate(test, width) {
   await button(quick, "已发布 · 更新我的画像").click();
   await button(dialog, "完整画像").waitFor();
   assert.doesNotMatch(await dialog.innerText(), /复制链接|分享给朋友|保存图片/);
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({ state: "hidden" });
   checkPublications(calls, 17);
   assert(
     !calls.some((call) => call.key === "/account/consents/match" || call.key.endsWith("/turns")),
@@ -271,18 +302,22 @@ const browser = await chromium.launch({
 });
 try {
   for (const width of [1440, 390]) {
-    const test = await setup(browser, { width, height: width === 390 ? 844 : 900 });
-    try {
-      await withdrawal(test);
-      console.info(width, "withdrawal");
-      await publicThenPrivate(test, width);
-      console.info(width, "publish");
-      await contactOptions(test);
-      console.info(width, "contacts");
-      await reader(test);
-      console.info(width, "reader");
-    } finally {
-      await finish(test);
+    for (const reducedMotion of ["reduce", "no-preference"]) {
+      const test = await setup(browser, { width, height: width === 390 ? 844 : 900 });
+      try {
+        await test.page.emulateMedia({ reducedMotion });
+        if (reducedMotion === "reduce") await withdrawal(test);
+        if (reducedMotion === "reduce") console.info(width, "withdrawal");
+        await publicThenPrivate(test, width);
+        console.info(width, "publish", reducedMotion);
+        if (reducedMotion !== "reduce") continue;
+        await contactOptions(test);
+        console.info(width, "contacts");
+        await reader(test);
+        console.info(width, "reader");
+      } finally {
+        await finish(test);
+      }
     }
   }
 } finally {

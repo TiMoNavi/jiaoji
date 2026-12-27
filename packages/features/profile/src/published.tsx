@@ -1,7 +1,8 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { motion } from "motion/react";
+import { motion, useReducedMotion } from "motion/react";
+import { PaperDialog } from "@jiaoji/web-kit/components/flow/profile-overlay";
 import { ArrowRight, Check, Download, Link2, Share2, UserRound } from "lucide-react";
 import { Cloud } from "@jiaoji/web-kit/components/flow/cloud";
 import { MatchCard } from "./match-card";
@@ -59,11 +60,12 @@ function useSharing({ publicProfile }: PublishedProps) {
 }
 
 function SharePreview({ data, canShare }: { data: ProfileData; canShare: boolean }) {
+  const reduce = useReducedMotion();
   return (
     <>
       <motion.div
         className="tp-share-head"
-        initial={{ opacity: 0, y: 20 }}
+        initial={reduce ? false : { opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ delay: 0.35 }}
       >
@@ -78,7 +80,7 @@ function SharePreview({ data, canShare }: { data: ProfileData; canShare: boolean
 
       <motion.div
         className="tp-share-card"
-        initial={{ opacity: 0, y: 50, rotate: -5 }}
+        initial={reduce ? false : { opacity: 0, y: 50, rotate: -5 }}
         animate={{ opacity: 1, y: 0, rotate: 0 }}
         transition={{ delay: 0.5, type: "spring", stiffness: 80, damping: 14 }}
       >
@@ -140,10 +142,11 @@ function PublicActions({ sharing, onView }: Pick<PublishedProps, "onView"> & { s
 function ShareActions(props: PublishedProps & { sharing: Sharing }) {
   const { onClose, onFind, sharing } = props;
   const { done } = sharing;
+  const reduce = useReducedMotion();
   return (
     <motion.div
       className="tp-share-actions"
-      initial={{ opacity: 0, y: 20 }}
+      initial={reduce ? false : { opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ delay: 0.75 }}
     >
@@ -171,21 +174,22 @@ function ShareActions(props: PublishedProps & { sharing: Sharing }) {
 /** 私人预览始终只给本人看，外部分享使用单独裁剪的访客版。 */
 export function Published(props: PublishedProps) {
   const sharing = useSharing(props);
+  const reduce = useReducedMotion();
+  const closed = { clipPath: "circle(0% at 50% 92%)" };
   return (
-    <motion.div
-      className="tp-share"
-      role="dialog"
-      aria-modal="true"
-      aria-label="发布好了"
-      initial={{ clipPath: "circle(0% at 50% 92%)" }}
-      animate={{ clipPath: "circle(145% at 50% 92%)" }}
-      exit={{ clipPath: "circle(0% at 50% 92%)" }}
-      transition={{ duration: 0.8, ease: [0.76, 0, 0.24, 1] }}
-    >
-      <div className="tp-share-body">
-        <SharePreview data={sharing.card?.data ?? props.data} canShare={Boolean(sharing.card)} />
-        <ShareActions {...props} sharing={sharing} />
-      </div>
-    </motion.div>
+    <PaperDialog className="pp-share-modal" label="发布好了" onClose={props.onClose}>
+      <motion.div
+        className="tp-share"
+        initial={reduce ? false : closed}
+        animate={reduce ? undefined : { clipPath: "circle(145% at 50% 92%)" }}
+        exit={reduce ? undefined : closed}
+        transition={{ duration: 0.8, ease: [0.76, 0, 0.24, 1] }}
+      >
+        <div className="tp-share-body">
+          <SharePreview data={sharing.card?.data ?? props.data} canShare={Boolean(sharing.card)} />
+          <ShareActions {...props} sharing={sharing} />
+        </div>
+      </motion.div>
+    </PaperDialog>
   );
 }

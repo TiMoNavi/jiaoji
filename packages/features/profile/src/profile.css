@@ -258,3 +258,21 @@
     }
   }
 }
+
+/* 圆形展开只裁剪内层画面。底下的对话在动画开始前就不能再点击。 */
+.pp-share-modal {
+  inset: 0;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  overflow: hidden;
+}
+.pp-share-modal::backdrop {
+  background: transparent;
+}
