@@ -11,6 +11,7 @@ import { events } from "../db";
 import { eq } from "drizzle-orm";
 import { saveProfile, latestProfile } from "./profile";
 import { settle } from "../phases/advance";
+import { resetReminders } from "../retention/window";
 import { endedAt } from "./presentation";
 import { AppError } from "@jiaoji/server";
 import { found, lockedRow, notFound, requireManager } from "./access";
@@ -100,6 +101,7 @@ export async function save(
     .update(events)
     .set({
       ...patch,
+      ...resetReminders(current, patch.info.ends_at),
       announcementRevision: homeAnnouncementVersion(current, patch.announcement),
       updatedAt: clock(),
     })

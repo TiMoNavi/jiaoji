@@ -64,8 +64,22 @@ export type HomeEvent = z.infer<typeof HomeEvent>;
 const viewer = z.strictObject({ user_id: Uuid, event_id: Uuid });
 const currentPoster = z.object({ poster_id: Uuid.nullable() });
 
+export const RetentionPageRequest = z.strictObject({
+  cursor: Uuid.optional(),
+  limit: z.int().min(1).max(100),
+});
+export type RetentionPageRequest = z.infer<typeof RetentionPageRequest>;
+
+export const RetentionPage = z.strictObject({
+  items: z.array(z.strictObject({ event_id: Uuid, ends_at: IsoDateTime })).max(100),
+  next_cursor: Uuid.nullable(),
+});
+export type RetentionPage = z.infer<typeof RetentionPage>;
+
 export const EVENT_INTERNAL = {
-  /** 核实公告、广场举报处理结果对收件人是否仍可见。 */
+  /** 仅供清理任务，按编号分页读取结束满 30 天的活动。 */
+  retentionDue: query(RetentionPageRequest, RetentionPage),
+  /** 核实公告、举报处理结果或导出提醒对收件人是否仍可见。 */
   notificationTarget: NOTIFICATION_TARGET,
   /** 已发布且本人仍在场，才返回本场信息与当前时段。 */
   memberHome: query(viewer, z.object({ event: HomeEvent.nullable() })),

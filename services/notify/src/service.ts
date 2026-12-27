@@ -1,8 +1,12 @@
 import type { Db } from "@jiaoji/db";
-import type { NotificationPage, NotificationSummary } from "@jiaoji/schema";
+import {
+  ExportReminderKind,
+  type NotificationPage,
+  type NotificationSummary,
+} from "@jiaoji/schema";
 import { AppError } from "@jiaoji/server";
 import type { EventTx } from "@jiaoji/service-kit";
-import { and, count, desc, eq, isNull, lt, or, sql } from "drizzle-orm";
+import { and, count, desc, eq, inArray, notInArray, isNull, lt, or, sql } from "drizzle-orm";
 import { access, describe, now, resolveTarget, type NotifySources } from "./access";
 import { notifications } from "./db";
 import { flushDelivery } from "./deliver";
@@ -29,15 +33,35 @@ async function owned(db: Pick<Db, "select">, userId: string, eventId: string, id
   return row;
 }
 
+// 同一场同时只存在一个导出窗口。先在事务外核对最新版本，再让列表和未读数共用同一可见范围。
+async function currentReminder(db: Db, sources: NotifySources, userId: string, eventId: string) {
+  const [latest] = await db
+    .select()
+    .from(notifications)
+    .where(and(inbox(userId, eventId), inArray(notifications.kind, ExportReminderKind.options)))
+    .orderBy(desc(notifications.version), desc(notifications.occurredAt))
+    .limit(1);
+  if (!latest) return;
+  const answer = await resolveTarget(sources, latest);
+  return answer.status === "available" ? latest.id : undefined;
+}
+
 async function history(
   tx: EventTx,
   userId: string,
   eventId: string,
   options: PageOptions,
   active: boolean,
+  reminderId?: string,
 ): Promise<NotificationPage> {
   const { cursor, limit = 20 } = options;
-  const scope = inbox(userId, eventId);
+  const scope = and(
+    inbox(userId, eventId),
+    or(
+      notInArray(notifications.kind, ExportReminderKind.options),
+      reminderId ? eq(notifications.id, reminderId) : undefined,
+    ),
+  );
   const before = cursor ? await owned(tx, userId, eventId, cursor) : null;
   const older = before
     ? or(
@@ -77,7 +101,9 @@ export function createNotifyService(db: Db, sources: NotifySources) {
     if (status === "expired") throw new AppError("not_found", "活动已失效，请返回活动列表。");
     if (status === "forbidden")
       throw new AppError("forbidden", "你无权查看这场活动的通知，请联系主办方。");
-    return db.transaction((tx) => history(tx, userId, eventId, options, status === "active"), {
+    const active = status === "active";
+    const reminderId = active ? await currentReminder(db, sources, userId, eventId) : undefined;
+    return db.transaction((tx) => history(tx, userId, eventId, options, active, reminderId), {
       isolationLevel: "repeatable read",
       accessMode: "read only",
     });
