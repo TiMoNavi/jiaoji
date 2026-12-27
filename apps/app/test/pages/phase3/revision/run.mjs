@@ -1,0 +1,47 @@
+/** 需要脚本刚创建的本机一次性测试库。由 scripts/e2e/run.mjs 在服务关闭前调用。 */
+import { chromium } from "playwright";
+import { checkOrigins } from "../../invitation-live-api.mjs";
+import { account } from "./sandbox.mjs";
+import { journey } from "./journey.mjs";
+import { dual } from "./dual.mjs";
+
+async function walkthrough(browser, width) {
+  let step = "注册并恢复本人的草稿";
+  const progress = (message) => {
+    step = message;
+    console.info("走查", width, step);
+  };
+  const errors = [];
+  try {
+    progress(step);
+    const host = await account(browser, width, "巷口主办");
+    const person = await account(browser, width, "林禾", true);
+    const helper = await account(browser, width, "乔岚");
+    for (const actor of [person, helper]) actor.page.on("pageerror", () => errors.push("页面异常"));
+    const marker = await journey(person, host, progress);
+    await dual(host, person, helper, marker, progress);
+    if (errors.length) throw new Error("页面异常");
+    console.info("通过", width, "注册、两场填报、画像复用、右滑暂放撤回与双向确认");
+  } catch (error) {
+    const safe = error?.name === "LiveFailure" ? error.message : error?.name;
+    const file = error.stack?.split("\n").find((row) => /revision[\\/].+\.mjs:\d+/.test(row));
+    const where = file?.match(/([a-z-]+\.mjs:\d+:\d+)/)?.[1] ?? "";
+    throw new Error(["修订走查未通过", width, step, safe, where].join(" "));
+  } finally {
+    await Promise.all(browser.contexts().map((c) => c.close()));
+  }
+}
+
+export async function runRevision(widths = [390, 1440]) {
+  checkOrigins();
+  const browser = await chromium.launch({
+    headless: true,
+    channel: "chrome",
+    args: ["--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1"],
+  });
+  try {
+    for (const width of widths) await walkthrough(browser, width);
+  } finally {
+    await browser.close();
+  }
+}
