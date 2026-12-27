@@ -6,7 +6,7 @@
 
 ## 当前交接
 
-产品方于 2026-12-26 经 Codex 确认“停点 1 通过”，原话见[进度](progress.md)。阶段 2 先验证重构前后行为，再补第一版后端。顺序和例外见[开发步骤](product/plan.md)、[已答的十道题](product/questions.md)与[D74 起的决定](design/10-decisions.md)。阶段 3 必须等产品方明确通过停点 2。
+产品方于 2026-12-26 经 Codex 确认“停点 1 通过”，原话见[进度](progress.md)。**停点 2 等待确认。** 重构前后行为对照、第一版后端和整套容器检查已完成。请复核[四个默认选择](phase-2/verification.md#请确认四个默认选择)。顺序和例外见[开发步骤](product/plan.md)、[已答的十道题](product/questions.md)与[D74 起的决定](design/10-decisions.md)。阶段 3 必须等产品方明确通过停点 2。
 
 - 看[重构对照和删除清单](phase-2/refactor.md)，再看[能做什么及样例](phase-2/capabilities.md)。前者核对旧功能，后者覆盖新规则。
 - 看[服务和数据归属](design/19-as-built.md)、[浏览器检查](../apps/app/test/pages/README.md)和[端到端检查](../scripts/e2e/README.md)。本轮结果见[停点 2 复核说明](phase-2/verification.md)，分支、命令与中途失败见[进度](progress.md)。

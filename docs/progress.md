@@ -1,11 +1,17 @@
 # 交集进度
 
-- 阶段 2 · 2B 补齐第一版能力
-- 状态：进行中
+- 阶段 2 · 停点 2
+- 状态：等待确认
 - 产品方最近一次答复原话（2026-12-27，Codex 提问）：“同意，按上述范围验证”。限 DeepSeek Flash 核对组队、开发、路演三个场景的选人和理由。只用虚构资料，按高峰价预留，本轮合计最多 3 元，计入总上限。
 - 2026-12-27 原话：“重启Docher在本设备无需授权”。仅在本机重启临时 Docker，保留数据和卷，不改 Windows 设置。
 - 产品方上一轮答复原话（2026-12-26，经对话转达并在 Codex 提问中明确）：“停点 1 通过”。“不要任何年龄逻辑”。“AI测试用deepseek”。付费总上限为“总计最多 20 元人民币”。
 - 当前范围见 [KICKOFF](../KICKOFF.md) 第 6 节、[开发步骤](product/plan.md)和 [D74](design/10-decisions.md)。停点 1 已通过。2A 保持旧行为，2B 执行新行为。DeepSeek 验证用虚构资料，实际验证前仍按要求通过 Codex 提问。
+
+## 2026-12-27 · 停点 2 · `codex/phase-2` 等待确认
+
+- `codex/p2-verify-matching` 已快进合入 `3b77fe2`。`git fetch origin` 后，主分支仍为 `23cb112`，`git merge --no-edit origin/main` 返回 `Already up to date.`。与最终实测的 `4f660ac` 相比只改文档。`git diff --check origin/main HEAD` 通过。仓库私有。#54 的阶段 1 已在本分支，#53 移植补测，不再单独合并，#2 未合。
+- [重构与删除对照](phase-2/refactor.md)、[51 项能力与样例](phase-2/capabilities.md)、[各项实测与不足](phase-2/verification.md)和[架构与服务分工](design/19-as-built.md)已整理。`pnpm check` 69/69，测试 3,037 通过、13 条件跳过。`pnpm db:check` 15/15。`pnpm e2e` 四轮各 48/48。19 个既有页面两宽度 38/38，容器热启动与全停后启动均通过。DeepSeek 最终三题与一次追问通过，五轮累计按高峰价估算至多 0.398662 元，未核账单。
+- [四个默认选择](phase-2/verification.md#请确认四个默认选择)等产品方复核。真实登录、材料处理与照片审核、真实访谈、平台预览和压测还未验证。实际五段主页、完整说明书、同版长图、推荐整卡跳转和返回在阶段 3 验收。没有部署。只在产品方明确回复“停点 2 通过”后才开始下一阶段。
 
 ## 2026-12-27 · 整套 Docker 启动通过 · `codex/p2-verify-matching`
 
