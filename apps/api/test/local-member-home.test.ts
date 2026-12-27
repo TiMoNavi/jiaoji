@@ -106,6 +106,7 @@ it("本机预览必须先登录并入场，默认空画像仍能看五段主页�
     current_phase: "signup",
     poster: { title: "折扇创作夜" },
     profile: { state: "empty" },
+    assistants: { people: false, activity: false },
     notifications: { items: [{ kind: "approval" }], unread_count: 1 },
     issues: [],
   });

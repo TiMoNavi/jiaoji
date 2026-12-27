@@ -9,7 +9,7 @@ import { scheduleFor } from "./schedule";
 export type { HomeSources, HomeEvent } from "./sources";
 
 function assemble(data: HomeData) {
-  const { event, notifications, issues, track } = data;
+  const { event, notifications, issues, track, assistant } = data;
   const { title, starts_at, ends_at, location } = event.info;
   const schedule = scheduleFor(data);
   const slots = ordinarySlots(data, schedule.selected);
@@ -29,6 +29,12 @@ function assemble(data: HomeData) {
     poster: { title, starts_at, ends_at, location, poster_id: event.settings.poster_id ?? null },
     main: guidance(data, slots),
     profile,
+    assistants: assistant
+      ? {
+          people: profile.state === "published" && assistant.enabled,
+          activity: assistant.activity,
+        }
+      : null,
     recommend: recommendFor(data, slots, profile),
     slots,
     plaza: plazaAccess(data),

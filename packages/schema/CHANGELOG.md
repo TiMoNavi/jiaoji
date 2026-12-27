@@ -1,5 +1,10 @@
 # @jiaoji/schema 变更记录
 
+## 2026-12-27 活动首页助手状态（U02、U11、B28）
+
+- `GET /api/events/:id/home` 在所有时段给出 `assistants.people` 和 `assistants.activity`，分别表示本人能否在本场新发起找人和普通问答。未发布画像只影响找人，活动结束两项均为 `false`。无法核对时返回 `assistants: null`，并在 `issues` 中标出 `assistants`。旧对话仍按原权限复核。
+- 内部 `assistant.matchEnabled` 支持传 `include_activity: true`，在 `enabled` 外返回 `activity`。未传时仍只返回 `enabled`。助手服务先升级可兼容旧首页，两端均不返回助手配置和工具列表。
+
 ## 2026-12-27 活动主页破冰问答（U02）
 
 - `PhaseGuide` 和 `MemberHome.main` 的步骤与主按钮新增 `icebreaker`，在本机打开双人问答。八个入口仍按原顺序返回，参加者页面只展示已启用的入口，`upcoming` 保留开放时间。

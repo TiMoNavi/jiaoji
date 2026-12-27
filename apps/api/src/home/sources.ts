@@ -66,9 +66,30 @@ function compatible(activity: ActivityHome | null, event: HomeEvent) {
   return activity?.event_id === event.id && activity.ended === event.ended ? activity : null;
 }
 
+// 首页不等助手内部重试走完，也为没有网络超时的进程内实现设等待上限。
+async function assistantsFor(sources: HomeSources, viewer: Viewer, ended: boolean) {
+  if (ended) return { enabled: false, activity: false };
+  return request("assistants", async () => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const deadline = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error("读取活动助手超时")), 5000);
+    });
+    try {
+      const flags = await Promise.race([
+        sources.assistants.matchEnabled({ ...viewer, include_activity: true }),
+        deadline,
+      ]);
+      if (typeof flags?.enabled !== "boolean" || typeof flags.activity !== "boolean")
+        throw new Error("缺少活动助手的可用状态");
+      return { enabled: flags.enabled, activity: flags.activity };
+    } finally {
+      clearTimeout(timer);
+    }
+  });
+}
+
 async function sections(sources: HomeSources, viewer: Viewer, event: HomeEvent, track?: string) {
   const phase = event.phases.find((item) => item.id === event.current_phase);
-  const useChat = phase?.guide?.via === "talk" && !event.ended && phase.id !== "after";
   const inbox = !event.ended && phase?.guide?.button.target === "inbox";
   const [activity, notifications, profile, assistant, pending] = await Promise.all([
     request("activities", () =>
@@ -76,7 +97,7 @@ async function sections(sources: HomeSources, viewer: Viewer, event: HomeEvent, 
     ),
     request("notifications", () => sources.notifications.summary(viewer)),
     request("profiles", () => sources.profiles.home({ user_id: viewer.user_id })),
-    useChat ? request("assistants", () => sources.assistants.matchEnabled(viewer)) : undefined,
+    assistantsFor(sources, viewer, event.ended),
     inbox ? request("contacts", () => sources.contacts.pending(viewer)) : undefined,
   ]);
   const current = compatible(activity, event);
