@@ -1,4 +1,5 @@
-import { answerFromCards, checkAnswer, type AnswerInput } from "../models";
+import { AppError } from "@jiaoji/server";
+import { answerFromCards, checkAnswer, type AnswerInput, type ChatFn } from "../models";
 import { allowedCard, modelText } from "../verify";
 import { MatchError } from "./results";
 import type { MatchRuntime } from "./runtime";
@@ -35,8 +36,7 @@ async function peopleForAnswer(
   return people;
 }
 
-async function checkedAnswer(runtime: MatchRuntime, input: AnswerInput) {
-  const { chat } = runtime;
+async function checkedAnswer(chat: ChatFn, input: AnswerInput) {
   let feedback: string[] = [];
   for (let attempt = 0; attempt < 2; attempt += 1) {
     try {
@@ -45,7 +45,8 @@ async function checkedAnswer(runtime: MatchRuntime, input: AnswerInput) {
       const unsupported = await checkAnswer(chat, input, answer);
       if (!unsupported.length) return { answer, grounded: true };
       feedback = unsupported;
-    } catch {
+    } catch (error) {
+      if (error instanceof AppError || error instanceof MatchError) throw error;
       /* 重试一次，仍不可用就只给可引用原文。 */
     }
   }
@@ -62,7 +63,13 @@ export async function askAbout(
   const { context } = active;
   const people = await peopleForAnswer(runtime, owner, active, ids, question);
   const asker = allowedCard(active.asker, { context }, undefined, question);
-  const checked = await checkedAnswer(runtime, { people, asker, question, context });
+  return answerQuestion(runtime.chat, { people, asker, question, context });
+}
+
+/** 对话和刷卡各自核对来源，只有已授权且可引用的事实能进入这一步。 */
+export async function answerQuestion(chat: ChatFn, input: AnswerInput) {
+  const { people, context } = input;
+  const checked = await checkedAnswer(chat, input);
   if (checked) return checked;
   const lines = people.flatMap((person) => [
     `${modelText(person.label, context) || "这位成员"} 自己写的：`,

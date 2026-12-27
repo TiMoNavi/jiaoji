@@ -34,13 +34,14 @@ function adapted(redis: Redis): ExposureRedis {
   };
 }
 
-function resources({ db, redis, sources, clock = () => new Date() }: Assembly) {
+function resources({ db, redis, sources, chat, clock = () => new Date() }: Assembly) {
   const sessions = createScopedSessions(redis);
   const limits = createExposureLimits(adapted(redis), sources.contact);
   const journal = createJournal(db, clock);
   const feedback = createFeedbackService(db, sources, clock);
   const needs = createNeedsService(db, sources, clock, (eventId) => refresh.changed(eventId));
   const policy: DiscoveryOptions = {
+    chat,
     sources,
     clock,
     claim: limits.claim,

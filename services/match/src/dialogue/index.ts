@@ -12,7 +12,7 @@ import {
 import { detailSourceError } from "../service/results";
 import { sessionKey } from "../service/sessions";
 import type { Reader } from "../service/types";
-import type { ChatFn } from "../models";
+import { measured } from "../measured";
 import {
   confirmDialogue,
   detailAccess,
@@ -33,21 +33,6 @@ async function permitted<T>(run: () => Promise<T>) {
   }
 }
 
-function measured(scope: Dialogue, ask: ChatFn): ChatFn {
-  return async (request) => {
-    await confirmDialogue(scope);
-    const { policy, frame } = scope;
-    let usage: Awaited<ReturnType<ChatFn>>["usage"];
-    try {
-      const reply = await ask(request);
-      usage = reply.usage;
-      return reply;
-    } finally {
-      await policy.journal.recordUsage({ eventId: frame.event.id, userId: frame.actor, ...usage });
-    }
-  };
-}
-
 async function scoped<T>(
   scope: Dialogue,
   options: MatchServiceOptions,
@@ -64,7 +49,7 @@ async function scoped<T>(
     ...options,
     sessions,
     delivery: delivery(scope),
-    chat: measured(scope, options.chat),
+    chat: measured(scope.policy, frame, options.chat, () => confirmDialogue(scope)),
     eventContext: async () => frame.event,
     resolveEvent: async () => frame.event.id,
   });
