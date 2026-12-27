@@ -1,6 +1,7 @@
 /** contact 服务自己的表：联系方式。推荐链路绝不读取这些表。改完跑 `pnpm db:generate contact` 生成本服务的迁移。 */
 import { sql } from "drizzle-orm";
 import {
+  boolean,
   check,
   integer,
   text,
@@ -49,6 +50,8 @@ export const contactGrants = contactSchema.table(
     requesterAdmissionId: uuid("requester_admission_id"),
     targetAdmissionId: uuid("target_admission_id"),
     message: text("message"),
+    /** 发出时没有留言。补句、撤回或同意都不退还当日额度。 */
+    initiallyBlank: boolean("initially_blank").notNull().default(false),
     /** request | qr_mutual */
     via: text("via").notNull(),
     /** pending | accepted | ignored | revoked */
@@ -64,6 +67,9 @@ export const contactGrants = contactSchema.table(
     index("contact_retention_events")
       .on(t.eventId)
       .where(sql`${t.eventId} IS NOT NULL`),
+    index("contact_daily_blank")
+      .on(t.requesterId, t.eventId, t.createdAt)
+      .where(sql`${t.initiallyBlank} AND ${t.via} = 'request'`),
     index("contact_pending_targets")
       .on(t.targetId, t.eventId)
       .where(sql`${t.status} = 'pending' AND ${t.via} = 'request'`),

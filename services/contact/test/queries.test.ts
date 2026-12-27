@@ -120,7 +120,7 @@ it("首页只计本场尚能回应的入站申请，与列表同口径，跨场�
   await pending(room, alice, 0);
   await pending(room, charlie, 1);
   expect(await api.pendingIntroductions({ user_ids: [bob] })).toEqual({
-    items: [{ user_id: bob, count: 2 }],
+    items: [{ user_id: bob, count: 2, with_message: 2, without_message: 0 }],
   });
   await decide(first, bob, "ignored");
   await pending(room, bob, 0);
@@ -183,6 +183,8 @@ it("权限核验期间撤销介绍不会保留待办或反馈来源，上游失�
 it("仅 match 可查反馈资格、仅 api 可取本人计数，契约不接收多余字段", () => {
   const callers = { api: "a", match: "m", notify: "n", profile: "p" };
   expect(Object.keys(contactCallers("meetingSource", callers))).toEqual(["match"]);
+  expect(Object.keys(contactCallers("incomingSource", callers))).toEqual(["match"]);
+  expect(Object.keys(contactCallers("availableIntroductions", callers))).toEqual(["notify"]);
   expect(Object.keys(contactCallers("pending", callers))).toEqual(["api"]);
   const { pending, meetingSource } = CONTACT_INTERNAL;
   const pair = { event_id: randomUUID(), user_id: randomUUID() };
@@ -214,7 +216,7 @@ it("旧共享令牌不能访问需要区分调用者的新接口", async () => {
       throw Error("不应发起内部调用");
     },
   });
-  for (const method of ["pending", "meetingSource"]) {
+  for (const method of ["pending", "meetingSource", "availableIntroductions", "incomingSource"]) {
     const response = await app.request("/internal/contact/" + method, {
       method: "POST",
       headers: { Authorization: "Bearer " + token },

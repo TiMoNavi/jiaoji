@@ -25,12 +25,14 @@ import type { Redis } from "ioredis";
 import { Redis as RedisClient } from "ioredis";
 import { createApp, serveService, requiredEnv } from "@jiaoji/server";
 import { createContactModule } from "./index";
+import { dailyBlankLimit } from "./limits";
 import { expireIntroductions } from "./retention";
 import { createContactApi, eraseContacts } from "./public";
 
 export interface ContactServiceOptions {
   db: Db;
   contactKey: string;
+  dailyBlankLimit?: number;
   /** 站点来源，写接口只接受本站页面的请求 */
   origin: string;
   identityUrl: string;
@@ -45,6 +47,7 @@ export interface ContactServiceOptions {
 function clients(options: ContactServiceOptions) {
   const { identityUrl, signupUrl, token, fetch } = options;
   return {
+    dailyBlankLimit: dailyBlankLimit.parse(options.dailyBlankLimit),
     identity: internalClient("identity", IDENTITY_INTERNAL, { url: identityUrl, token, fetch }),
     signups: internalClient("signup", SIGNUP_INTERNAL, { url: signupUrl, token, fetch }),
     events: internalClient("event", EVENT_INTERNAL, { url: options.eventUrl, token, fetch }),
@@ -56,7 +59,8 @@ function clients(options: ContactServiceOptions) {
 export function contactCallers(method: string, callers: CallerHashes) {
   let allowed = ["api"];
   if (Object.hasOwn(CONTACT_EXCHANGE, method)) allowed = ["match"];
-  else if (method === "notificationTarget") allowed = ["notify"];
+  else if (method === "notificationTarget" || method === "availableIntroductions")
+    allowed = ["notify"];
   else if (method === "connected") allowed = ["profile", "api"];
   return Object.fromEntries(Object.entries(callers).filter(([name]) => allowed.includes(name)));
 }
@@ -65,7 +69,9 @@ function contactInternal(options: ContactServiceOptions, sources: ReturnType<typ
   const api = createContactApi(options.db, options.contactKey, sources);
   return (method: string, request: Request) => {
     // 共享令牌无法区分来源，只为原有方法保留兼容。
-    const named = method === "meetingSource" || method === "pending";
+    const named = ["meetingSource", "pending", "availableIntroductions", "incomingSource"].includes(
+      method,
+    );
     const callers = options.callers
       ? contactCallers(method, options.callers)
       : named
@@ -119,6 +125,7 @@ async function main(env = process.env) {
     db: createDb(required("DATABASE_URL")).db,
     contactKey: required("CONTACT_ENCRYPTION_KEY"),
     origin: new URL(required("AUTH_PUBLIC_ORIGIN")).origin,
+    dailyBlankLimit: dailyBlankLimit.parse(env.CONTACT_DAILY_BLANK_LIMIT),
     identityUrl: required("IDENTITY_SERVICE_URL"),
     signupUrl: required("SIGNUP_SERVICE_URL"),
     eventUrl: required("EVENT_SERVICE_URL"),

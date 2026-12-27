@@ -20,7 +20,9 @@ it("收到介绍时只给目标本人发一条通知，重复提交和反向请�
   const id = await submit();
   const repeat = await send();
   expect(await repeat.json()).toMatchObject({ id, already_sent: true });
-  expect((await send(receiver, sender)).status).toBe(409);
+  const incoming = await send(receiver, sender);
+  expect(incoming.status).toBe(200);
+  expect(await incoming.json()).toEqual({ id, status: "incoming", already_sent: true });
   expect((await decide(id, "accepted", sender)).status).toBe(404);
   expect((await decide(id, "accepted", peer)).status).toBe(404);
   const [grant] = await grants();
@@ -97,10 +99,13 @@ it("同向并发发送只建一条，竞争回应只允许其中一次成功", a
 it("双方同时申请时沿用已有请求，通知只给实际收件人", async () => {
   const { sender, receiver, send, grants, notices } = modelClub(db);
   const pending = await Promise.all([send(), send(receiver, sender)]);
-  expect(pending.map((response) => response.status).sort()).toEqual([201, 409]);
+  expect(pending.map((response) => response.status).sort()).toEqual([200, 201]);
   const rows = await grants();
   expect(rows).toHaveLength(1);
   const grant = rows[0]!;
+  expect(grant.status).toBe("pending");
+  const reverse = pending.find((response) => response.status === 200)!;
+  expect(await reverse.json()).toEqual({ id: grant.id, status: "incoming", already_sent: true });
   expect(await notices()).toEqual([
     expect.objectContaining({
       target_id: grant.id,

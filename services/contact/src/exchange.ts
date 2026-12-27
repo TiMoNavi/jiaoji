@@ -4,7 +4,8 @@ import { AppError } from "@jiaoji/server";
 import { and, eq, inArray, isNull, or } from "drizzle-orm";
 import { contactGrants } from "./db";
 import { grantFields } from "./notifications";
-import { access, actionable, inScope, type Directory } from "./scope";
+import { availableIntroductions, checkedPending, incomingSource } from "./pending";
+import { access, inScope, type Directory } from "./scope";
 
 function directory(sources?: Directory) {
   if (!sources) throw new AppError("unavailable", "暂时无法核对活动资格，请稍后重试");
@@ -13,39 +14,26 @@ function directory(sources?: Directory) {
 
 type Queries = Pick<
   InternalApi<typeof CONTACT_INTERNAL>,
-  keyof typeof CONTACT_EXCHANGE | "pending"
+  keyof typeof CONTACT_EXCHANGE | "pending" | "availableIntroductions"
 >;
 
-/** 只核对本场和账号信息。外部核验期间可能已同意、忽略或撤回，回到本服务再确认。 */
 async function counts(db: Db, sources: Directory, ids: string[], eventId?: string) {
-  const totals = new Map(ids.map((id) => [id.toLowerCase(), 0]));
+  const users = [...new Set(ids.map((id) => id.toLowerCase()))];
+  const totals = new Map(
+    users.map((user_id) => [user_id, { user_id, count: 0, with_message: 0, without_message: 0 }]),
+  );
   if (!totals.size) return [];
   const filter = and(
-    inArray(contactGrants.targetId, [...totals.keys()]),
+    inArray(contactGrants.targetId, users),
     eventId === undefined ? undefined : eq(contactGrants.eventId, eventId),
-    eq(contactGrants.status, "pending"),
-    eq(contactGrants.via, "request"),
-    isNull(contactGrants.revokedAt),
   );
-  const candidates = await db
-    .select({
-      id: contactGrants.id,
-      eventId: contactGrants.eventId,
-      requesterId: contactGrants.requesterId,
-      targetId: contactGrants.targetId,
-    })
-    .from(contactGrants)
-    .where(filter);
-  if (candidates.length) {
-    const scope = await access(sources, candidates);
-    const known = new Set(candidates.map((row) => row.id));
-    const requests = await db.select(grantFields).from(contactGrants).where(filter);
-    for (const row of requests) {
-      if (!known.has(row.id) || !actionable(scope, row)) continue;
-      totals.set(row.targetId, (totals.get(row.targetId) ?? 0) + 1);
-    }
+  for (const grant of await checkedPending(db, sources, filter, true)) {
+    const item = totals.get(grant.targetId)!;
+    item.count++;
+    if (grant.hasMessage) item.with_message++;
+    else item.without_message++;
   }
-  return [...totals].map(([user_id, count]) => ({ user_id, count }));
+  return [...totals.values()];
 }
 
 type SourceInput = Parameters<Queries["meetingSource"]>[0];
@@ -81,6 +69,8 @@ async function currentSource(
 
 export function exchangeQueries(db: Db, sources?: Directory): Queries {
   return {
+    incomingSource: (input) => incomingSource(db, directory(sources), input),
+    availableIntroductions: (input) => availableIntroductions(db, directory(sources), input),
     async meetingSource(input) {
       const grant = await currentSource(db, sources, input, "meeting");
       return { accepted: Boolean(grant), recommendation_id: grant?.recommendationId ?? null };

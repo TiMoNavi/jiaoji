@@ -4,6 +4,7 @@ import { access, actionable, inScope, type Directory } from "./scope";
 import { and, desc, eq, gt, inArray, isNull, or, sql } from "drizzle-orm";
 import { contactAccessLog, contactChannels, contactGrants } from "./db";
 import { grantFields } from "./notifications";
+import { involving } from "./pending";
 import type { Sealer } from "./seal";
 
 type IdentityCards = Directory["identity"];
@@ -147,10 +148,9 @@ async function connectedContacts(db: Db, userId: string, sealer: Sealer, accepte
   return accepted.map((grant) => ({ ...grant, channels: channels.get(grant.grant_id) ?? [] }));
 }
 
-async function readGrants(db: Db, directory: Directory, userId: string) {
-  const owned = or(eq(contactGrants.targetId, userId), eq(contactGrants.requesterId, userId));
+async function readGrants(db: Db, directory: Directory, userId: string, peerId?: string) {
   const visible = and(
-    owned,
+    involving(userId, peerId),
     isNull(contactGrants.revokedAt),
     inArray(contactGrants.status, ["pending", "ignored", "accepted"]),
   );
@@ -187,8 +187,14 @@ async function readGrants(db: Db, directory: Directory, userId: string) {
   return { scope, grants };
 }
 
-export async function readInbox(db: Db, directory: Directory, sealer: Sealer, userId: string) {
-  const { scope, grants } = await readGrants(db, directory, userId);
+export async function readInbox(
+  db: Db,
+  directory: Directory,
+  sealer: Sealer,
+  userId: string,
+  peerId?: string,
+) {
+  const { scope, grants } = await readGrants(db, directory, userId, peerId);
   const accepted = acceptedRequests(userId, grants, scope.cards);
   const contacts = await connectedContacts(db, userId, sealer, accepted);
   // 读渠道和记访问日志期间也可能跨过截止时刻。
