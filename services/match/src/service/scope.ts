@@ -1,4 +1,10 @@
-import type { EventContext, PersonBrief } from "@jiaoji/schema";
+import {
+  matchCardText,
+  matchPersonCard,
+  type EventContext,
+  type PersonBrief,
+} from "@jiaoji/schema";
+import { photoForBrief } from "./brief-view";
 import { spokenTime } from "@jiaoji/server";
 import { matchContext, type MatchCard, type MatchContext } from "../types";
 import { allowedCard, modelText } from "../verify";
@@ -103,14 +109,20 @@ export async function briefOf(
 ): Promise<PersonBrief | null> {
   const profile = await runtime.data.profile(eventId, viewerId, userId, view);
   if (!profile || profile.id !== userId) return null;
-  const text = (line: string) => modelText(line, context);
+  const text = (line: string) => modelText(matchCardText(line), context);
+  const simple = view === "about" && Boolean(runtime.options.delivery);
+  const name = text(profile.page?.owner.displayName ?? profile.name) || "本场成员";
+  const media =
+    simple && profile.page
+      ? photoForBrief(name, matchPersonCard(profile.page, []).avatar)
+      : { page: profile.page };
   return {
     id: profile.id,
-    name: text(profile.name) || "本场成员",
-    ...(profile.page ? { page: profile.page } : {}),
-    ...(profile.handle ? { handle: profile.handle } : {}),
+    name,
+    ...(media.page ? media : {}),
+    ...(!simple && profile.handle ? { handle: profile.handle } : {}),
     tagline: clip(text(profile.tagline ?? ""), 120),
-    tags: (profile.tags ?? []).map(text).filter(Boolean).slice(0, 5),
+    tags: simple ? [] : (profile.tags ?? []).map(text).filter(Boolean).slice(0, 5),
     ...extra,
   };
 }

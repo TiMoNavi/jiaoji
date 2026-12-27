@@ -320,3 +320,31 @@ it("关闭被推荐的已发布读者也须核实入场，没有匹配事实不�
   });
   expect(await f.own()).toBeNull();
 });
+
+it("详情和简卡沿用发布时确认的名字，含同发布号的草稿和本人界面一律拒绝", async () => {
+  const f = fixture();
+  const release = page();
+  release.owner.displayName = "发布快照";
+  f.matchPage.mockResolvedValue({ page: release });
+  expect((await f.full())?.name).toBe("发布快照");
+  expect((await f.api.profile(event, viewer, target, "about"))?.name).toBe("发布快照");
+  release.meta.draftVersion = 24;
+  expect(await f.full()).toBeNull();
+  release.meta = { publishedNo: 3, view: "owner" };
+  expect(await f.full()).toBeNull();
+});
+
+it("个人链接、社交账号和私加的联系方式不能进入会话给模型的事实", async () => {
+  const f = fixture();
+  const profile = f.state.other!;
+  const extras = [
+    { id: "f_88888888", text: "小红书号：mock_only", block: "about", role: "identity" as const },
+    { id: "f_99999999", text: "随时私聊", block: "links", role: "link" as const },
+    { id: "f_AAAAAAAA", text: "添加微信号：demo_only", block: "offers", role: "offer" as const },
+  ];
+  profile.rank.push(...extras);
+  profile.cite.push(...extras);
+  const card = await f.card();
+  expect(card?.facts).toContainEqual(skill);
+  expect(JSON.stringify(card)).not.toMatch(/mock_only|随时私聊|demo_only/);
+});

@@ -1,4 +1,4 @@
-import type { ProfileCandidate } from "@jiaoji/schema";
+import { matchCardText, type ProfileCandidate } from "@jiaoji/schema";
 import { looksLikeInstruction, redactForModel } from "../safety";
 import type { EvidenceFact, NeedEvidence, PairInput } from "./types";
 
@@ -19,7 +19,7 @@ export function eligible(input: PairInput) {
 
 export function safeText(text: string) {
   return (
-    Boolean(text.trim()) &&
+    Boolean(matchCardText(text)) &&
     !looksLikeInstruction(text) &&
     redactForModel(text) === text &&
     !/(?:https?:\/\/|微信号|\[CONTACT_|<[^>]+>)/iu.test(text)
@@ -43,7 +43,13 @@ export function authorized(profile: ProfileCandidate, hints?: readonly string[])
   const usable: EvidenceFact[] = [];
   const quotable: EvidenceFact[] = [];
   for (const record of rank.values()) {
-    if (!record || record.block === "contact" || record.block === "seeking") continue;
+    if (
+      !record ||
+      record.role === "link" ||
+      record.role === "seek" ||
+      ["contact", "seeking", "links"].includes(record.block)
+    )
+      continue;
     if (record.category !== undefined && record.role !== "offer") continue;
     if (!safeText(record.text)) continue;
     usable.push(record);

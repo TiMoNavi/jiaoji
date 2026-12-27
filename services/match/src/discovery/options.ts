@@ -1,4 +1,5 @@
 import type { NeedEvidence } from "../evidence";
+import type { NeedsService } from "../needs/service";
 import type { ExposureQuery, ExposureResult } from "../exposure/shared";
 import type { Journal } from "../journal";
 import type { ChatFn } from "../models";
@@ -10,6 +11,7 @@ export interface DiscoveryOptions {
   sources: DiscoverySources;
   journal: Journal;
   needs: {
+    member?: NeedsService["member"];
     evidence(actor: string, event: string, ids: string[]): Promise<Map<string, NeedEvidence>>;
   };
   claim: (input: ExposureQuery) => Promise<ExposureResult>;

@@ -1,5 +1,6 @@
 import type {
   ACTIVITY_INTERNAL,
+  CONTACT_EXCHANGE,
   EVENT_INTERNAL,
   IDENTITY_INTERNAL,
   PROFILE_INTERNAL,
@@ -14,7 +15,8 @@ import { eventEnd, retentionPeriod } from "../needs/access";
 export interface DiscoverySources {
   events: Pick<InternalApi<typeof EVENT_INTERNAL>, "context" | "gates">;
   signups: Pick<InternalApi<typeof SIGNUP_INTERNAL>, "roster">;
-  profiles: Pick<InternalApi<typeof PROFILE_INTERNAL>, "matchEvidence">;
+  profiles: Pick<InternalApi<typeof PROFILE_INTERNAL>, "matchEvidence" | "matchPage">;
+  contact?: Pick<InternalApi<typeof CONTACT_EXCHANGE>, "incomingSource">;
   identity: Pick<InternalApi<typeof IDENTITY_INTERNAL>, "cards">;
   activities: Pick<InternalApi<typeof ACTIVITY_INTERNAL>, "cards" | "teamContext"> &
     Partial<Pick<InternalApi<typeof ACTIVITY_INTERNAL>, "projects" | "pool">>;

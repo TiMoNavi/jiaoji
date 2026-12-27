@@ -86,6 +86,7 @@ export interface Reader {
   eventId?: string;
   conversationId?: string;
   recommendationId?: string;
+  grantId?: string;
 }
 
 export interface Owner extends Reader {

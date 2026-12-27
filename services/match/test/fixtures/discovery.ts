@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Db } from "@jiaoji/db";
-import type { ActivityCard, ProfileCandidate } from "@jiaoji/schema";
+import { ProfileData, type ActivityCard, type ProfileCandidate } from "@jiaoji/schema";
 import { vi } from "vitest";
 import type { DiscoverySources } from "../../src/discovery/access";
 import { createDiscovery } from "../../src/discovery";
@@ -90,6 +90,17 @@ function publishedProfiles(s: Situation) {
   return { identity, matchEvidence };
 }
 
+function matchPage({ pub_no }: { pub_no: number }) {
+  return Promise.resolve({
+    page: ProfileData.parse({
+      schemaVersion: 2,
+      owner: { displayName: "乔木" },
+      layout: { template: "manual", blocks: [] },
+      facts: [],
+      meta: { publishedNo: pub_no, view: "event" },
+    }),
+  });
+}
 function remote(s: Situation) {
   const context = vi.fn(async () => ({ context: s.event }));
   const gates = vi.fn(async () => ({
@@ -118,7 +129,7 @@ function remote(s: Situation) {
     },
     events: { context, gates },
     identity,
-    profiles: { matchEvidence },
+    profiles: { matchEvidence, matchPage },
   };
 }
 

@@ -22,6 +22,7 @@ import {
   type Dialogue,
 } from "./access";
 import { delivery } from "./delivery";
+import { detailView } from "./detail-view";
 
 async function permitted<T>(run: () => Promise<T>) {
   try {
@@ -71,7 +72,9 @@ async function readDetail(
   const frame = await load();
   const prior = await detailAccess(policy, frame, reader, id);
   const active = createMatchService({ ...options, resolveEvent: async () => eventId });
-  const detail = await active.getPerson({ userId: reader.userId, eventId }, id);
+  const result = await active.getPerson({ userId: reader.userId, eventId }, id);
+  if (reader.grantId && !result.page) expired();
+  const detail = await detailView(policy, frame, id, result);
   const current = await load();
   assertCurrent(frame, current);
   if (
@@ -104,10 +107,14 @@ async function facts(options: MatchServiceOptions, policy: DiscoveryOptions, own
 }
 
 export function createScopedMatch(options: MatchServiceOptions, policy: DiscoveryOptions) {
-  function run<T>(owner: Owner, action: (value: MatchService) => Promise<T>, ids: string[] = []) {
+  function run<T>(
+    owner: Owner,
+    action: (value: MatchService, frame: Dialogue["frame"]) => Promise<T>,
+    ids: string[] = [],
+  ) {
     return permitted(async () => {
       const scope = await openDialogue(policy, options, owner, ids);
-      return scoped(scope, options, action);
+      return scoped(scope, options, (service) => action(service, scope.frame));
     });
   }
   const service: MatchService = {
@@ -119,7 +126,11 @@ export function createScopedMatch(options: MatchServiceOptions, policy: Discover
       if (issue) throw new MatchError(issue);
       if (!reader.conversationId) return permitted(() => readDetail(options, policy, reader, id));
       const owner = { ...reader, conversationId: reader.conversationId };
-      return run(owner, (s) => s.getPerson(owner, id), [id]);
+      return run(
+        owner,
+        async (s, frame) => detailView(policy, frame, id, await s.getPerson(owner, id)),
+        [id],
+      );
     },
     cards: (o, ids) => run(o, (s) => s.cards(o, ids), ids),
     compareTable: (o, ids, focus) => run(o, (s) => s.compareTable(o, ids, focus), ids),

@@ -1,5 +1,7 @@
 import { z } from "zod";
 import { ImageRef } from "./common";
+import { RichLine, richLineToText } from "./blocks/define";
+import { stackBlock } from "./blocks/p2";
 import type { ProfileData, ProfileFact } from "./profile-data";
 
 const lines = z.array(z.string().min(1).max(500)).max(12);
@@ -10,7 +12,7 @@ export const MatchPersonCard = z.strictObject({
   identity: lines,
   work: lines,
   offers: lines,
-  needs: lines,
+  needs: z.array(z.string().min(1).max(300)),
 });
 export type MatchPersonCard = z.infer<typeof MatchPersonCard>;
 
@@ -34,11 +36,10 @@ function cardAvatar({ owner, meta }: ProfileData): ImageRef | undefined {
   const member = handle && /^[\w-]+$/u.test(handle);
   const path = member ? "/api/profiles/" + handle + "/media/" : "";
   const personal = "/api/me/profile/media/";
+  const accountPath = "/api/avatars/" + handle + "?v=";
   const allowed =
     (path && src.startsWith(path) && media.test(src.slice(path.length))) ||
-    (member &&
-      src.startsWith("/api/avatars/" + handle + "?v=") &&
-      /^\d+$/u.test(src.split("?v=")[1] ?? "")) ||
+    (member && src.startsWith(accountPath) && /^\d+$/u.test(src.slice(accountPath.length))) ||
     (meta.draftVersion !== undefined &&
       src.startsWith(personal) &&
       media.test(src.slice(personal.length)));
@@ -54,12 +55,37 @@ function add(lines: string[], value: unknown) {
 function illustrated(fact: ProfileFact) {
   const { data } = fact;
   const title = matchCardText(data.title ?? data.name);
-  const description = matchCardText(data.description ?? data.note);
+  const detail = Array.isArray(data.details) ? RichLine.safeParse(data.details[0]) : undefined;
+  const description = matchCardText(
+    data.description ?? data.note ?? (detail?.success ? richLineToText(detail.data) : ""),
+  );
   if (!title || title === "我做过的事") return description || fact.text;
   if (!description || title === description) return title;
   return title + "：" + description;
 }
 
+const contributions = new Map([
+  ["individual", "个人完成"],
+  ["lead", "主导"],
+  ["core", "核心成员"],
+  ["member", "参与"],
+  ["contributor", "部分贡献"],
+]);
+const stages = new Map([
+  ["idea", "想法"],
+  ["prototype", "原型"],
+  ["beta", "试用"],
+  ["launched", "已上线"],
+  ["archived", "已归档"],
+]);
+function projectLine(fact: ProfileFact) {
+  const { contribution, stage } = fact.data;
+  const detail = [contributions.get(String(contribution)), stages.get(String(stage))]
+    .filter(Boolean)
+    .join("，");
+  const text = illustrated(fact);
+  return detail ? "（" + detail + "）" + text : text;
+}
 function about(card: MatchPersonCard, fact: ProfileFact) {
   const { data } = fact;
   if (data.kind === "now") add(card.identity, data.position);
@@ -70,14 +96,20 @@ function about(card: MatchPersonCard, fact: ProfileFact) {
 }
 
 function spread(card: MatchPersonCard, fact: ProfileFact) {
-  const { block, data, role, text } = fact;
+  const { block, data, text } = fact;
   if (block === "cover") card.tagline = matchCardText(data.headline ?? text).slice(0, 160);
   else if (block === "about") about(card, fact);
   else if (["projects", "featured", "experience"].includes(block)) {
-    add(card.work, illustrated(fact));
+    add(card.work, projectLine(fact));
     add(card.offers, data.resources);
   } else if (block === "offers" || block === "collaboration") add(card.offers, illustrated(fact));
-  else if (role === "offer" && block === "skills") add(card.offers, text);
+  else if (block === "strengths") add(card.offers, data.word);
+  else if (block === "stack") {
+    const stack = stackBlock.item.safeParse(data);
+    if (stack.success)
+      for (const item of stack.data.items)
+        if (item.level !== "learning") add(card.offers, item.name);
+  }
 }
 
 /** 输入是按同场受众裁剪过的页面。预览与正式卡片共用映射，服务另行核验发布版和本次入场。 */
@@ -107,6 +139,6 @@ export function matchPersonCard(profile: ProfileData, needs: readonly string[]):
       spread(card, fact);
     }
   }
-  for (const line of needs) add(card.needs, line);
+  card.needs = needs.map(matchCardText).filter((text) => text.length > 0 && text.length <= 300);
   return card;
 }

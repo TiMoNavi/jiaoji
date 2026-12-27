@@ -1,6 +1,7 @@
 /** 画像服务校验发布、推荐授权及事实用途。本服务再按本次入场与发布版本复核，绝不转发只允许排序的资料。 */
 import { filterProfile, isProfileFact, profileForReader } from "@jiaoji/policy";
 import {
+  matchCardText,
   Uuid,
   type ACTIVITY_INTERNAL,
   type SIGNUP_INTERNAL,
@@ -53,6 +54,9 @@ function sharedFacts({ rank, cite }: ProfileCandidate) {
     const match = ranked.get(item.id);
     return (
       isProfileFact(item) &&
+      item.role !== "link" &&
+      item.block !== "links" &&
+      Boolean(matchCardText(item.text)) &&
       match?.text === item.text &&
       match.block === item.block &&
       match.role === item.role
@@ -190,18 +194,33 @@ function summary(
   user: { id: string; displayName: string; handle: string | null },
   person: Person,
 ): PersonProfile {
-  const cover = person.facts.find((f) => f.block === "cover");
-  const tags = person.facts.flatMap((f) => f.tags ?? []);
+  const cover =
+    person.facts.find((f) => f.block === "cover") ??
+    person.facts.find((f) => f.block === "about" && ["identity", "now"].includes(f.role));
+  const tags = person.facts
+    .flatMap((f) => f.tags ?? [])
+    .map(matchCardText)
+    .filter(Boolean);
   return {
     id: user.id,
-    name: user.displayName,
+    name: matchCardText(user.displayName) || "本场成员",
     ...(user.handle ? { handle: user.handle } : {}),
-    ...(cover ? { tagline: cover.text.slice(0, 80) } : {}),
+    ...(cover ? { tagline: matchCardText(cover.text).slice(0, 80) } : {}),
     ...(tags.length ? { tags: tags.slice(0, 6) } : {}),
   };
 }
 
-function visiblePage(page: ProfileData, reader: Reader, full: boolean) {
+export function publishedForEvent(page: ProfileData | null, eventId: string, publication: number) {
+  return Boolean(
+    page &&
+    page.meta.view === "event" &&
+    page.meta.publishedNo === publication &&
+    page.meta.draftVersion === undefined &&
+    (page.scope === "global" || page.scope === "event:" + eventId),
+  );
+}
+
+export function visiblePage(page: ProfileData, reader: Reader, full: boolean) {
   const viewer = { kind: "event" as const, eventId: reader.event_id, userId: reader.viewer_id };
   const scope = { sharedEvent: true };
   // 整页按人的阅读范围裁剪，不能把卡片的模型授权当成主页可见范围。
@@ -212,7 +231,9 @@ function visiblePage(page: ProfileData, reader: Reader, full: boolean) {
     scope,
     true,
   );
-  return filterProfile(safe, viewer, scope);
+  const filtered = filterProfile(safe, viewer, scope);
+  const displayName = matchCardText(filtered.owner.displayName) || "本场成员";
+  return { ...filtered, owner: { ...filtered.owner, displayName } };
 }
 
 async function readProfile(
@@ -229,13 +250,19 @@ async function readProfile(
   const user = cards.find((card) => card.id === id && card.status === "active");
   if (!user) return null;
   const page = view === "none" ? null : (await deps.profiles.matchPage(input)).page;
-  if (view !== "none" && page?.meta.publishedNo !== original.publication) return null;
-  if (page && page.scope !== "global" && page.scope !== "event:" + reader.event_id) return null;
+  if (view !== "none" && !publishedForEvent(page, reader.event_id, original.publication))
+    return null;
   const after = await recheck(deps, reader, before);
   const current = after && unchanged(before, after, id);
   if (!current || (page && !stillVisible(original, current))) return null;
   const brief = summary(user, current);
-  return page ? { ...brief, page: visiblePage(page, reader, view === "full") } : brief;
+  if (!page) return brief;
+  const visible = visiblePage(page, reader, view === "full");
+  return {
+    ...brief,
+    name: visible.owner.displayName,
+    page: visible,
+  };
 }
 
 function reader(eventId: string, viewerId: string): Reader {
