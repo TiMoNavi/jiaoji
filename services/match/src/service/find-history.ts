@@ -8,6 +8,7 @@ function rememberBriefs(state: SessionState, items: MatchItem[]) {
   for (const { brief } of items) {
     const { angle, fit, reason, evidence, note, opener } = brief;
     state.briefs[brief.id] = {
+      ...(brief.recommendation_id ? { recommendation_id: brief.recommendation_id } : {}),
       ...(angle ? { angle } : {}),
       ...(fit ? { fit } : {}),
       ...(reason ? { reason } : {}),

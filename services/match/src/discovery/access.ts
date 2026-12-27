@@ -85,7 +85,7 @@ async function publishedMembers(
   );
   const consented = evidence.viewer_consented;
   const own = consented ? people.get(actor) : null;
-  const published = "viewer_pub_no" in evidence ? evidence.viewer_pub_no : own?.pub_no;
+  const published = evidence.viewer_pub_no ?? own?.pub_no;
   if (
     typeof published !== "number" ||
     !Number.isSafeInteger(published) ||
@@ -135,9 +135,7 @@ export async function readFrame(
 }
 
 export function consentRevision(profile: ProfileCandidate) {
-  return "consent_revision" in profile && typeof profile.consent_revision === "string"
-    ? profile.consent_revision
-    : undefined;
+  return profile.consent_revision;
 }
 
 export function assertCurrent(before: Frame, after: Frame) {

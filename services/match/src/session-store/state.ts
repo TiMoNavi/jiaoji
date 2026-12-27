@@ -24,6 +24,7 @@ const run = z.object({
 
 // 旧的自述、页面和联系方式不能代替当前发布版。只保留问答确实用到的简卡字段。
 const brief = PersonBrief.pick({
+  recommendation_id: true,
   angle: true,
   fit: true,
   reason: true,

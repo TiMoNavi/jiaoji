@@ -35,7 +35,7 @@ export async function scoped(
 
 export async function eventOf(
   runtime: MatchRuntime,
-  owner: { userId: string; conversationId?: string },
+  owner: { userId: string; conversationId?: string; eventId?: string },
 ) {
   const eventId = await runtime.options.resolveEvent(owner);
   if (!eventId) throw new MatchError("这个对话没有关联的活动，无法找人");

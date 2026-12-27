@@ -41,7 +41,8 @@ async function runSearch(
   args: SearchArgs,
 ) {
   const { eventId, context, asker } = active;
-  const cards = await scoped(runtime, eventId, owner.userId, args.scope ?? "all", context);
+  const pool = await scoped(runtime, eventId, owner.userId, args.scope ?? "all", context);
+  const cards = (await runtime.options.delivery?.filter(pool, args.query)) ?? pool;
   const query = [args.query, ...state.hints.map((h) => `（用户反馈：${h}）`)].join("\n");
   state.hints = [];
   // 历史自述与临时输入不具备画像发布和引用授权。
@@ -111,6 +112,17 @@ async function writePicks(runtime: MatchRuntime, selection: Selection) {
   return written.filter((item): item is NonNullable<typeof item> => item !== undefined);
 }
 
+async function confirmed(runtime: MatchRuntime, written: MatchItem[], intent: string) {
+  const policy = runtime.options.delivery;
+  if (!policy) return written;
+  const byId = new Map(written.map((item) => [item.brief.id, item]));
+  const verified = await policy.confirm(
+    written.map((item) => item.brief),
+    intent,
+  );
+  return verified.map((brief) => ({ ...byId.get(brief.id)!, brief }));
+}
+
 function searchResponse(
   event: EventSummary,
   cards: MatchCard[],
@@ -131,7 +143,7 @@ function searchResponse(
         }
       : {}),
     run_id: runId,
-    solved: result.solved,
+    solved: result.solved && items.some((item) => item.pick.fit === "direct"),
     summary: summaryLine(items.map((x) => ({ fit: x.pick.fit }))),
     people: items.map((x) => x.brief),
   };
@@ -172,7 +184,8 @@ export async function findPeople(runtime: MatchRuntime, owner: Owner, args: Sear
       people: [] as PersonBrief[],
     };
   }
-  const items = await writePicks(runtime, { ...active, owner, cards, query, result });
+  const written = await writePicks(runtime, { ...active, owner, cards, query, result });
+  const items = await confirmed(runtime, written, args.query);
   rememberSelection(state, runId, args.query, result, items);
   await runtime.sessions.set(sessionKey(owner), state);
   return searchResponse(event, cards, runId, result, items);
@@ -186,6 +199,14 @@ export async function browse(
   const active = await dialogueFor(runtime, owner);
   const { eventId, context } = active;
   const cards = await scoped(runtime, eventId, owner.userId, "all", context);
+  if (runtime.options.delivery) {
+    const current = await runtime.options.delivery.browse(cards, args);
+    return {
+      event: eventBrief(active.event, context),
+      ...current,
+      meaning: "只统计符合当前方向的可见画像，人数不等于报名总数。",
+    };
+  }
   const briefs = await Promise.all(
     cards.map((card) => briefOf(runtime, eventId, owner.userId, card.userId, {}, "none", context)),
   );

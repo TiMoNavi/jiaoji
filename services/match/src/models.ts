@@ -31,7 +31,9 @@ export interface ChatRequest {
   /** 统计用途的标签，例如 "批量评估" */
   label: string;
 }
-export type ChatFn = (req: ChatRequest) => Promise<{ content: string }>;
+export type ChatFn = (
+  req: ChatRequest,
+) => Promise<{ content: string; usage?: { prompt?: number; completion?: number } }>;
 
 /** 后续一律用 V4.1 Flash（用户指示：降本） */
 const MODEL: ModelName = "deepseek-flash";

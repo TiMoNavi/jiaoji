@@ -53,7 +53,14 @@ export interface RunRecord {
 }
 
 export interface SessionState {
-  /** 用户自己说的自我介绍拆出来的事实（没有已发布画像时用） */
+  eventId?: string;
+  phaseId?: string | null;
+  phaseVersion?: number;
+  admissionId?: string;
+  viewerPublication?: number;
+  viewerConsentRevision?: string;
+  recommendationIntents?: Record<string, string>;
+  /** 只识别旧对话里的字段，新请求从不拿它替代已发布的资料。 */
   asker?: MatchCard;
   known: string[];
   skipped: string[];
@@ -73,17 +80,34 @@ export interface MatchSessions {
   set(conversationId: string, state: SessionState): Promise<void>;
 }
 
-export interface Owner {
+export interface Reader {
   userId: string;
+  eventId?: string;
+  conversationId?: string;
+  recommendationId?: string;
+}
+
+export interface Owner extends Reader {
   conversationId: string;
 }
 
+export interface DialogueDelivery {
+  filter(cards: MatchCard[], intent: string): Promise<MatchCard[]>;
+  confirm(briefs: PersonBrief[], intent: string): Promise<PersonBrief[]>;
+  browse(
+    cards: MatchCard[],
+    input: { tag?: string; text?: string; limit: number; offset: number },
+  ): Promise<{ total: number; people: PersonBrief[] }>;
+  react(ids: string[], kind: string): Promise<void>;
+}
+
 export interface MatchServiceOptions {
+  delivery?: DialogueDelivery;
   data: MatchData;
   chat: ChatFn;
   sessions: MatchSessions;
   /** 这个读者此刻在哪场活动里 */
-  resolveEvent: (owner: { userId: string; conversationId?: string }) => Promise<string | undefined>;
+  resolveEvent: (owner: Reader) => Promise<string | undefined>;
   /** 活动主题和推荐目标传给找人 AI 使用。 */
   eventContext?: (eventId: string) => Promise<EventContext | null>;
   now?: () => number;

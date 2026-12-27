@@ -132,15 +132,16 @@ export function sample(db: Db, s = situation()) {
   }));
   const evidence = vi.fn(async () => s.needs);
   const cache = { read: vi.fn(async (): Promise<RefreshResult | null> => null) };
-  const service = createDiscovery({
+  const policy = {
     sources: sources as unknown as DiscoverySources,
     journal,
     clock,
     claim,
     needs: { evidence },
     cache,
-  });
+  };
+  const service = createDiscovery(policy);
   const discover = () => service.discover(s.actor, s.eventId, {});
   const team = () => service.team(s.actor, s.eventId, s.team.activity_id, s.team.target_id, {});
-  return { ...s, s, service, journal, claim, evidence, cache, discover, team, sources };
+  return { ...s, s, policy, service, journal, claim, evidence, cache, discover, team, sources };
 }

@@ -1,0 +1,116 @@
+import type { PersonBrief } from "@jiaoji/schema";
+import { deliver } from "../discovery/delivery";
+import { forDialogue, gather, type Search } from "../discovery/direction";
+import { candidates, type Ranked } from "../discovery/ranking";
+import { redactForModel } from "../safety";
+import { MatchError } from "../service/results";
+import type { DialogueDelivery } from "../service/types";
+import type { MatchCard } from "../types";
+import { expired, type Dialogue } from "./access";
+
+type Batch = { search: Search; ranked: Ranked[] };
+
+async function plan(scope: Dialogue, cards: MatchCard[], query?: string): Promise<Batch> {
+  const { policy, frame, owner } = scope;
+  const intent = query === undefined ? undefined : redactForModel(query);
+  const search = forDialogue(frame, owner.conversationId, intent);
+  const excluded = await policy.journal.excluded(frame.actor, frame.event.id, search.key);
+  const pool = await gather(policy, frame);
+  const present = new Set(
+    cards.filter((card) => card.eventId === frame.event.id).map((card) => card.userId),
+  );
+  const ranked = candidates(pool, search, excluded).filter((item) => present.has(item.userId));
+  return { search, ranked };
+}
+
+async function descriptions(
+  scope: Dialogue,
+  batch: Batch,
+  selected: Ranked[],
+  byId?: Map<string, PersonBrief>,
+) {
+  const { policy, frame, state } = scope;
+  const current = await deliver(policy, frame, batch.search, selected);
+  if (current.length !== selected.length) expired();
+  const result: PersonBrief[] = [];
+  for (const { id, display_name, reason, recommendation_id } of current) {
+    const brief = byId?.get(id);
+    const extra = { reason, recommendation_id };
+    if (batch.search.intent !== undefined) {
+      state.recommendationIntents ??= {};
+      state.recommendationIntents[recommendation_id] = batch.search.intent;
+    }
+    state.briefs[id] = extra;
+    scope.touched.add(id);
+    result.push({
+      id,
+      name: brief?.name ?? display_name.slice(0, 40),
+      tagline: brief?.tagline ?? "",
+      tags: brief?.tags ?? [],
+      ...(brief?.angle ? { angle: brief.angle } : {}),
+      ...(brief?.fit ? { fit: brief.fit } : {}),
+      ...(brief?.page ? { page: brief.page } : {}),
+      ...extra,
+    });
+  }
+  state.seen = [...new Set([...state.seen, ...result.map((person) => person.id)])];
+  return result;
+}
+
+async function browse(
+  scope: Dialogue,
+  cards: MatchCard[],
+  input: Parameters<DialogueDelivery["browse"]>[1],
+) {
+  const intent = [input.tag, input.text].filter(Boolean).join(" ") || undefined;
+  const batch = await plan(scope, cards, intent);
+  const { policy, frame } = scope;
+  const pool = batch.ranked.slice(input.offset);
+  if (!pool.length) return { people: [], total: batch.ranked.length };
+  const result = await policy.claim({
+    viewerId: frame.actor,
+    eventId: frame.event.id,
+    at: +policy.clock(),
+    surface: "dialogue",
+    limit: Math.min(4, input.limit),
+    candidates: pool.map((row) => ({ userId: row.userId, tier: row.priority })),
+  });
+  if (result.unavailable) throw new MatchError("暂时无法核对推荐设置，请稍后再试");
+  const selected = pool
+    .filter((item) => result.ids.includes(item.userId))
+    .slice(0, Math.min(input.limit, 4));
+  const people = await descriptions(scope, batch, selected);
+  return { people, total: batch.ranked.length };
+}
+
+async function react(scope: Dialogue, ids: string[], kind: string) {
+  const { frame, policy, state } = scope;
+  const reaction = kind === "known" || kind === "interested" ? kind : "skip";
+  for (const id of ids) {
+    const key = state.briefs[id]?.recommendation_id;
+    if (!key || !(await policy.journal.react(frame.actor, frame.event.id, key, reaction)))
+      expired();
+  }
+}
+
+export function delivery(scope: Dialogue): DialogueDelivery {
+  let batch: Batch | undefined;
+  return {
+    async filter(cards, query) {
+      batch = await plan(scope, cards, query);
+      const pool = new Map(cards.map((card) => [card.userId, card]));
+      return batch.ranked.map((item) => {
+        scope.touched.add(item.userId);
+        return pool.get(item.userId)!;
+      });
+    },
+    async confirm(briefs, query) {
+      if (!batch || batch.search.intent !== redactForModel(query)) expired();
+      const byId = new Map(briefs.map((brief) => [brief.id, brief]));
+      const selected = batch.ranked.filter((item) => byId.has(item.userId));
+      return descriptions(scope, batch, selected, byId);
+    },
+    browse: (cards, input) => browse(scope, cards, input),
+    react: (ids, kind) => react(scope, ids, kind),
+  };
+}
