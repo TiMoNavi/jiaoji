@@ -20,7 +20,11 @@ function invitation(header?: string) {
   return { invite_code: code };
 }
 
-export type Applicant = FormActor & { historyOnly: boolean; mayCorrect: boolean };
+export type Applicant = FormActor & {
+  historyOnly: boolean;
+  mayCorrect: boolean;
+  state: string | null;
+};
 export const stopped = () => new AppError("conflict", "本场活动已停止报名，只可查看本人已交的答卷");
 
 // 待审被拒或主动撤回都会转为 left。曾经入场后退出或解除移出会保留入场时间。
@@ -55,5 +59,10 @@ export async function applicant(
   }
   const historyOnly = event.admissions_closed === true;
   if (historyOnly && mode === "write") throw stopped();
-  return { ...actor, historyOnly, mayCorrect: !historyOnly && mayCorrect(member, actor.event_id) };
+  return {
+    ...actor,
+    state: member?.state ?? null,
+    historyOnly,
+    mayCorrect: !historyOnly && mayCorrect(member, actor.event_id),
+  };
 }

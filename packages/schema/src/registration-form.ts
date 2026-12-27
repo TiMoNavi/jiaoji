@@ -36,9 +36,10 @@ function safeProfileText(value: string) {
   const clean = value.normalize("NFKC").replace(/[\p{C}\p{Z}]/gu, "");
   if (!clean || /@|(?:https?|tel|mailto):|www\.|CONTACT_[A-Z_]+/iu.test(clean)) return false;
   if (/(?:\d[.()_-]*){7}/u.test(clean)) return false;
-  return !/(?:微信号?|wechat|weixin|vx|v信|qq|邮箱|手机|电话|联系方式)[:._=-]*[\w-]{3,}/iu.test(
-    clean,
-  );
+  if (/(?:wx|vx)(?:[:._=-][\w-]+|(?=\w*\d)[\w-]{3,})/iu.test(clean)) return false;
+  const account =
+    /(?:微信号?|wechat|weixin|v信|qq号?|邮箱|手机号?|电话|联系方式)[:._=-]*[\w-]{3,}/iu;
+  return !account.test(clean);
 }
 
 const profileLine = (max: number) =>
@@ -117,10 +118,13 @@ const questions = z
 
 function declaredContact(question: RegistrationQuestion) {
   if (!question.active || question.target === "contact") return true;
-  const label = question.label.normalize("NFKC").replace(/[\p{C}\p{Z}]/gu, "");
-  return !/联系方式|联系电话|手机号码?|电话号码?|电子邮件|邮箱|微信号|微信ID|QQ号|e-?mail/iu.test(
-    label,
-  );
+  const label = question.label.normalize("NFKC").replace(/[\p{C}\p{Z}\p{P}]/gu, "");
+  if (
+    /联系方式|联[系络]电话|手机号码?|电话号码?|电子邮件|邮箱|微信号|微信ID|QQ号|email/iu.test(label)
+  )
+    return false;
+  const name = label.replace(/^请?(?:留一下|留下|提供|填写|输入)?(?:你的|您的|常用|个人)?/u, "");
+  return !/^(?:手机|电话|微信|QQ|WX|VX|WeChat|Phone|Tel)(?:号|账号|帐号|ID)?$/iu.test(name);
 }
 
 export const RegistrationFormChange = z.strictObject({

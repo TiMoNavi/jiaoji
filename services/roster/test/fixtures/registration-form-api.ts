@@ -24,7 +24,11 @@ function fakeEvent() {
     if (invite_code === inviteCode || event_id === event.id) return { event };
     return { event: null };
   });
-  return { event, events: { brief, beginRosterChange: vi.fn(), finishRosterChange: vi.fn() } };
+  const gates = vi.fn<RosterDeps["events"]["gates"]>(async () => ({ events: [] }));
+  return {
+    event,
+    events: { brief, gates, beginRosterChange: vi.fn(), finishRosterChange: vi.fn() },
+  };
 }
 
 function fakeSignups(event: RosterEvent) {
@@ -33,6 +37,10 @@ function fakeSignups(event: RosterEvent) {
     [manager.user_id, "active"],
   ]);
   const signups: RosterDeps["signups"] = {
+    async memberships({ user_id }) {
+      const { member } = await signups.membership({ user_id, event_id: event.id });
+      return { items: member ? [member] : [] };
+    },
     async standing({ event_id, user_id }) {
       if (event_id !== event.id || states.get(user_id) !== "active") return { standing: null };
       const role = user_id === manager.user_id ? "organizer" : "member";
