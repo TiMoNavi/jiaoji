@@ -84,6 +84,7 @@ export async function saveSelection(view: MaterialSelection, ids: string[], even
     ids.some((id) => !confirmed.has(id) || !ready.has(id))
   )
     throw new Error("资料选择有变化，请重新读取并核对。");
+  return saved;
 }
 
 // 只告诉助手看哪一类资料。文件名和完整链接不进入聊天记录，正文由工具按当下授权读取。

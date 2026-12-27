@@ -1,53 +1,70 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ProfileFirstStep, SaveProfileFirstStep } from "@jiaoji/schema";
 import { errorText } from "@jiaoji/api-client";
-import { firstStage, loadFirstStep, saveFirstStep, type Stage } from "@/lib/interview-first";
+import { loadFirstStep, saveFirstStep } from "@/lib/interview-first";
+import { nextSteps, openStep, profileGaps, restoreSteps, type Stage } from "@/lib/interview-plan";
 import type { useProfileDraft } from "@jiaoji/feature-profile/use-draft";
 import { OPEN_EVENT, interviewStepKey, type ThreadChange } from "@jiaoji/web-kit/lib/threads";
 
-function restored(key: string) {
+function restored(key: string): Stage[] {
+  const steps = new URLSearchParams(window.location.search).getAll("step");
+  const direct = steps.length === 1 && steps[0] === "review";
   try {
-    const steps = new URLSearchParams(window.location.search).getAll("step");
-    if (steps.length === 1 && steps[0] === "review") return "review";
-    return sessionStorage.getItem(key);
+    return restoreSteps(
+      sessionStorage.getItem(key),
+      sessionStorage.getItem(key + ":trail"),
+      direct,
+    );
   } catch {
-    return null;
+    return restoreSteps(null, null, direct);
   }
 }
 
-function usePosition(scope: string) {
-  const [stage, setStage] = useState<Stage>();
-  const open = useCallback(
-    (next: Stage) => {
-      setStage(next);
-      try {
-        const current = new URL(window.location.href);
-        if (current.searchParams.get("step") === "review" && next !== "review") {
-          current.searchParams.delete("step");
-          window.history.replaceState(window.history.state, "", current);
-        }
-        // 本机只记当前位置。材料选择、文字、确认状态都以本人服务端草稿为准。
-        sessionStorage.setItem(scope, next);
-      } catch {
-        // 无痕窗口可以继续制作，重开时按草稿恢复。
-      }
+function remember(scope: string, path: Stage[]) {
+  const current = path.at(-1)!;
+  try {
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("step") === "review" && current !== "review") {
+      url.searchParams.delete("step");
+      window.history.replaceState(window.history.state, "", url);
+    }
+    // 只记走过的步骤，不把回答、报名资料或本场需要放进浏览器存储。
+    sessionStorage.setItem(scope, current);
+    sessionStorage.setItem(scope + ":trail", path.join(","));
+  } catch {
+    // 无痕窗口仍可从服务端草稿恢复已保存的内容。
+  }
+}
+
+function usePosition(scope: string, allowNeed: boolean) {
+  const [saved, setSaved] = useState(() => restored(scope));
+  const [requestedChat, request] = useState(false);
+  const path = allowNeed ? saved : saved.filter((item) => item !== "need");
+  const current = path.at(-1)!;
+  const change = useCallback(
+    (next: Stage[], chat = false) => {
+      setSaved(next);
+      request(chat);
+      remember(scope, next);
     },
     [scope],
   );
+  const open = (next: Stage) => change(openStep(path, next), next === "chat");
+  const back = () => change(path.slice(0, -1));
   useEffect(() => {
     const selected = (event: Event) => {
-      const change = (event as CustomEvent<ThreadChange>).detail;
+      const item = (event as CustomEvent<ThreadChange>).detail;
       if (
-        change.selected &&
-        change.module === "profile" &&
-        interviewStepKey(change.scope, change.eventId) === scope
+        item.selected &&
+        item.module === "profile" &&
+        interviewStepKey(item.scope, item.eventId) === scope
       )
-        open("chat");
+        change(["welcome", "chat"]);
     };
     window.addEventListener(OPEN_EVENT, selected);
     return () => window.removeEventListener(OPEN_EVENT, selected);
-  }, [scope, open]);
-  return { stage, open };
+  }, [scope, change]);
+  return { current, path, open, back, requestedChat };
 }
 
 type Draft = ReturnType<typeof useProfileDraft>;
@@ -83,22 +100,11 @@ function useFirstStep(version: number | undefined, eventId?: string) {
   return { page, error, retry, update };
 }
 
-export function useInterviewStep(
-  scope: string,
-  draft: Draft,
-  conversation: boolean,
-  eventId?: string,
-) {
-  const first = useFirstStep(draft.view?.draft_version, eventId);
-  const { stage, open } = usePosition(scope);
+function useSaveStep(first: ReturnType<typeof useFirstStep>, draft: Draft, eventId?: string) {
   const [saving, setSaving] = useState(false);
   const writing = useRef(false);
-  const [saved] = useState(() => restored(scope));
-  const initial = firstStage(first.page, saved, conversation);
-  const ready = !!first.page || !!first.error;
-  const current = stage ?? (ready ? initial : undefined);
-  const save = async (input: SaveProfileFirstStep, next: Stage) => {
-    if (writing.current) return;
+  const save = async (input: SaveProfileFirstStep) => {
+    if (writing.current) return false;
     if (draft.view?.draft_version !== input.draft_version)
       throw new Error("草稿已更新，请重新读取后核对。");
     writing.current = true;
@@ -106,12 +112,29 @@ export function useInterviewStep(
     try {
       const result = await saveFirstStep(input, eventId);
       first.update(result);
-      open(next);
       await draft.refresh();
+      return true;
     } finally {
       writing.current = false;
       setSaving(false);
     }
   };
-  return { ...first, current, open, save, saving };
+  return { save, saving };
+}
+
+export function useInterviewStep(
+  scope: string,
+  draft: Draft,
+  allowNeed: boolean,
+  askNeed: boolean,
+  eventId?: string,
+) {
+  const first = useFirstStep(draft.view?.draft_version, eventId);
+  const position = usePosition(scope, allowNeed);
+  const saving = useSaveStep(first, draft, eventId);
+  const gaps = first.page && draft.view && profileGaps(first.page, draft.view, askNeed);
+  const upcoming = gaps ? nextSteps(position.path, gaps) : [];
+  const next = () => position.open(upcoming[0] ?? "review");
+  const index = position.path.length;
+  return { ...first, ...position, ...saving, gaps, next, index, total: index + upcoming.length };
 }

@@ -6,9 +6,10 @@ import { opening } from "@/lib/interview-first";
 import type { EventSummary, ProfileData } from "@jiaoji/schema";
 import { goLogin, markProfileDone, type Account } from "@jiaoji/web-kit/lib/session";
 import { interviewStepKey } from "@jiaoji/web-kit/lib/threads";
-import { errorText } from "@jiaoji/api-client";
 import { agentItems } from "./agent-view";
 import { useInterviewStep } from "./interview-step";
+import { useInterviewNeeds } from "./use-interview-needs";
+import { defaultShareChoices } from "@jiaoji/feature-profile/published";
 import { hideContacts } from "@jiaoji/web-kit/components/flow/store";
 import {
   useProfileDraft,
@@ -40,30 +41,37 @@ function useDraftThread({ account, event }: InterviewContext) {
   });
   useInterviewReturn(account.id, event?.id);
   const scope = interviewStepKey(account.id, eventId);
-  const step = useInterviewStep(scope, draft, thread.entries.length > 0, eventId);
+  const needs = useInterviewNeeds(event);
+  const step = useInterviewStep(scope, draft, needs.enabled, needs.missing, eventId);
   useEffect(() => {
     window.addEventListener("jiaoji-avatar", draft.refresh);
     return () => window.removeEventListener("jiaoji-avatar", draft.refresh);
   }, [draft.refresh]);
-  return { router, account, event, eventId, draft, publisher, thread, step };
+  return { router, account, event, eventId, draft, publisher, thread, step, needs };
 }
 
 function useInterviewState(context: InterviewContext) {
   const base = useDraftThread(context);
   const [share, setShare] = useState<PublishedDraft | null>(null);
+  const [shareChoices, setShareChoices] = useState(defaultShareChoices);
   const [viewing, setViewing] = useState(false);
   const [progress, setProgress] = useState("");
+  const [submitting, setSubmitting] = useState(false);
   const hasPublished = !!base.draft.view?.published_no;
-  const busy = base.thread.busy || !!progress || base.step.saving;
+  const busy = base.thread.busy || !!progress || base.step.saving || submitting;
   return {
     ...base,
     share,
     setShare,
+    shareChoices,
+    setShareChoices,
     viewing,
     setViewing,
     hasPublished,
     progress,
     setProgress,
+    submitting,
+    setSubmitting,
     busy,
   };
 }
@@ -73,12 +81,19 @@ type InterviewState = ReturnType<typeof useInterviewState>;
 function useOpening({ thread, step, event, busy, draft }: InterviewState) {
   const opened = useRef("");
   useEffect(() => {
-    if (step.current !== "chat" || !step.page || busy || !draft.view || !thread.conversationId)
+    if (
+      !step.requestedChat ||
+      step.current !== "chat" ||
+      !step.page ||
+      busy ||
+      !draft.view ||
+      !thread.conversationId
+    )
       return;
     if (thread.entries.length || opened.current === thread.conversationId) return;
     opened.current = thread.conversationId;
     void thread.send(hideContacts(opening(event)), { silent: true });
-  }, [thread, step.current, step.page, busy, event, draft.view]);
+  }, [thread, step.current, step.requestedChat, step.page, busy, event, draft.view]);
 }
 
 function privateCard(account: Account, profile?: ProfileData) {
@@ -102,23 +117,16 @@ function privateCard(account: Account, profile?: ProfileData) {
   };
 }
 
-function publication({ account, draft, publisher, thread, setShare, setViewing }: InterviewState) {
+function publication({ account, draft, step, setShare, setViewing }: InterviewState) {
   const published = (next: PublishedDraft) => {
     setViewing(false);
+    step.open("review");
     draft.apply(next);
     window.dispatchEvent(new Event("jiaoji-avatar"));
     markProfileDone(account.id);
     if (!finishHandoff(account.id)) setShare(next);
   };
-  const publish = async () => {
-    if (!draft.view) return thread.notice("请先加载画像草稿");
-    try {
-      published(await publisher.publish());
-    } catch (failure) {
-      thread.notice(errorText(failure));
-    }
-  };
-  return { published, publish };
+  return { published };
 }
 
 function retryTurn({ thread, event }: InterviewState) {
@@ -138,7 +146,11 @@ export function useInterview(context: InterviewContext) {
     () => agentItems(thread.entries, undefined, undefined, { apply: draft.apply }),
     [thread.entries, draft.apply],
   );
-  return { ...state, spoken, mine, items, retry: retryTurn(state), ...publication(state) };
+  function restart() {
+    thread.reset();
+    state.step.open("chat");
+  }
+  return { ...state, spoken, mine, items, restart, retry: retryTurn(state), ...publication(state) };
 }
 
 export type Interview = ReturnType<typeof useInterview>;

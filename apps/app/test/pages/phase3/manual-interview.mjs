@@ -6,40 +6,13 @@ function attach(input, file) {
   return input.setInputFiles({ name, buffer, mimeType });
 }
 
-async function upload(page, state, snap) {
-  const source = button(page, "先交资料");
-  await source.waitFor();
-  await pause(page, 1150);
-  await snap("invitation");
-  await click(source);
-  const choose = page.getByLabel("上传访谈文件");
-  await choose.waitFor({ state: "attached" });
-  await pause(page, 1050);
-  await snap("sources");
-  await attach(choose, state.files[0]);
-  const accept = button(page, "确认 1 份资料，去快填");
-  await show(page, accept, 1150);
-  await snap("materials");
-  await click(accept);
-}
-
-async function quick(page, state, snap) {
-  const { fast } = state.data;
-  const offer = page.getByLabel("我能帮忙的事");
-  await offer.waitFor();
-  const start = performance.now();
-  await offer.fill(fast.offer.text);
-  await page.getByLabel("我感兴趣的事").fill(fast.interest);
-  const save = button(page, "保存快填，继续访谈");
-  await show(page, save, 1500);
-  await snap("quick");
-  const saved = page.waitForResponse(
-    (res) =>
-      res.url().includes("/profile/first-step") && res.request().method() === "PUT" && res.ok(),
-  );
-  await click(save);
-  await saved;
-  state.quickMs = Math.round(performance.now() - start);
+async function restore(page, state, snap) {
+  assert.equal(state.first, state.data.filled);
+  assert.deepEqual(state.first.material_ids, [state.data.doc.id]);
+  const resume = button(page, "让小云来访谈");
+  await show(page, resume, 1200);
+  await snap("restored");
+  await click(resume);
 }
 
 async function speak(page, turn) {
@@ -59,8 +32,9 @@ async function talk(page, state, snap) {
     await pause(page, 1900);
     await snap("interview-" + (index + 1));
   }
-  await click(button(page, "选照片"));
-  await page.getByRole("heading", { name: "给画像选照片" }).waitFor();
+  await click(button(page, "下一步"));
+  await click(button(page, "还没想好"));
+  await page.getByRole("heading", { name: "放一张你的照片？" }).waitFor();
 }
 
 async function picture(page, state, index, snap) {
@@ -116,10 +90,10 @@ async function checkHeadline(page) {
 }
 
 async function publish(page, state, snap) {
-  const preview = button(page, "预览并发布");
+  const preview = button(page, "都对，看看效果");
   await show(page, preview, 1050);
   await click(preview);
-  const dialog = page.getByRole("dialog", { name: "预览与发布" });
+  const dialog = page.getByRole("region", { name: "预览与发布" });
   const permission = dialog.getByRole("checkbox", { name: /未登录访客/ });
   await dialog.waitFor();
   await pause(page, 1240);
@@ -127,9 +101,9 @@ async function publish(page, state, snap) {
   await show(page, permission, 1250);
   assert(!(await permission.isChecked()));
   await permission.check();
-  await show(page, button(dialog, "发布我的画像"), 1600);
+  await show(page, button(dialog, "确认并发布"), 1600);
   await snap("consent");
-  await click(button(dialog, "发布我的画像"));
+  await click(button(dialog, "确认并发布"));
   await page.getByRole("dialog", { name: "发布好了" }).waitFor();
   await pause(page, 1750);
   assert(state.published);
@@ -138,8 +112,7 @@ async function publish(page, state, snap) {
 }
 
 export async function interview(page, state, snap) {
-  await upload(page, state, snap);
-  await quick(page, state, snap);
+  await restore(page, state, snap);
   await talk(page, state, snap);
   await picture(page, state, 0, snap);
   await picture(page, state, 1, snap);

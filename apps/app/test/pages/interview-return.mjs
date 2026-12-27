@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { setup, finish, origin } from "./backend.mjs";
 import { activityId, date, eventId, me, requestId } from "./fixtures.mjs";
+import { preparePreview, previewPanel } from "./phase3/wizard.mjs";
 
 const other = "a32ea8fe-1ac7-48bc-b5d2-665dcfe7c4e1";
 const destinations = [
@@ -34,6 +35,11 @@ function prepareActivities(data, id, ended) {
   data["/events"] = { organized: [], joined: [first, second] };
   const draft = data["/me/profile/draft"];
   const profile = data["/profiles/shiori/page"].profile;
+  data["/match/events/" + id + "/needs"] = {
+    default_visibility: "members",
+    writable: true,
+    items: [],
+  };
   data["/me/profile/draft"] = {
     ...draft,
     event: ended ? null : { id, title: id === other ? second.title : first.title },
@@ -52,6 +58,7 @@ function prepareActivities(data, id, ended) {
 
 async function prepare({ page, data }, id, removed, ended) {
   const first = prepareActivities(data, id, ended);
+  await preparePreview(page, data);
   await page.addInitScript(
     ({ owner, id }) => {
       sessionStorage.setItem("jiaoji-interview-step:" + owner + ":" + id, "review");
@@ -84,10 +91,9 @@ async function verify(browser, viewport, [id, via, target]) {
     await prepare(test, id, target === "/events", via === "history");
     const path = origin + "/chat?from=find&event=" + id + "&via=" + via;
     await page.goto(path);
-    await page.getByRole("button", { name: "预览并发布", exact: true }).click();
-    const dialog = page.getByRole("dialog", { name: "预览与发布" });
+    const dialog = await previewPanel(page);
     assert.equal(page.url(), path);
-    await dialog.getByRole("button", { name: "发布我的画像", exact: true }).click();
+    await dialog.getByRole("button", { name: "确认并发布", exact: true }).click();
     await page.waitForURL(origin + target, { timeout: 12000 });
     assert(!test.calls.some((call) => call.key.endsWith("/turns")));
     await finish(test);

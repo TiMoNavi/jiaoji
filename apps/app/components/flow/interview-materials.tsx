@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowRight, FilePlus2, Link2, X } from "lucide-react";
+import { FilePlus2, Link2, X } from "lucide-react";
 import { errorText } from "@jiaoji/api-client";
 import type { ProfileFirstStep } from "@jiaoji/schema";
 import { readSelection, saveSelection, type MaterialSelection } from "@/lib/interview-sources";
 import { useUploads } from "./use-uploads";
 import type { Interview } from "./use-interview";
+import { InterviewLead, Proceed } from "./interview-lead";
 
 type Props = { interview: Interview; page: ProfileFirstStep };
 
@@ -64,20 +65,20 @@ function useSources({ page, interview }: Props) {
 type Sources = ReturnType<typeof useSources>;
 
 function useSaveSources(data: Sources) {
-  const { interview, model, selected, setFailure, page } = data;
-  const [saving, setSaving] = useState(false);
+  const { interview, model, selected, setFailure } = data;
+  const { submitting: saving, setSubmitting: setSaving } = interview;
   const lock = useRef(false);
-  const next = page.next === "interview" || interview.thread.entries.length ? "chat" : "quick";
-  async function save() {
+  async function save(talk: boolean) {
     if (!model || lock.current) return;
     lock.current = true;
     setSaving(true);
     setFailure("");
     try {
-      await saveSelection(model, selected, interview.eventId);
+      const saved = await saveSelection(model, selected, interview.eventId);
+      interview.step.update(saved);
       await interview.draft.refresh();
-      interview.step.retry();
-      interview.step.open(next);
+      if (talk) interview.step.open("chat");
+      else interview.step.next();
     } catch (reason) {
       setFailure(errorText(reason));
     } finally {
@@ -85,7 +86,7 @@ function useSaveSources(data: Sources) {
       setSaving(false);
     }
   }
-  return { save, saving, next };
+  return { save, saving };
 }
 
 function FileInput({ uploads }: Sources) {
@@ -196,34 +197,47 @@ function sourceChoices({ model, selected, toggle, failure, retry }: Sources) {
   );
 }
 
+function manualLabel(count: number, previous?: number) {
+  if (count) return "保存资料，自己填";
+  return previous ? "不使用资料，自己填" : "没有，直接聊";
+}
+
 export function InterviewMaterials(props: Props) {
   const data = useSources(props);
-  const { selected, uploads, model } = data;
-  const { save, saving, next } = useSaveSources(data);
-  const action = next === "chat" ? "继续访谈" : "去快填";
+  const { selected, uploads, model, interview } = data;
+  const { save, saving } = useSaveSources(data);
+  const disabled = !model || uploads.busy || selected.length > 12 || saving;
   return (
-    <section className="iv-sheet">
-      <header>
-        <h1>访谈资料</h1>
-        <p>只把勾选的资料交给画像助手。取消勾选后保存，就能停止使用，原文件会保留。</p>
-      </header>
+    <section className="iv-sheet iv-step">
+      <InterviewLead lead="有现成的就省事了" title="有简历或作品吗？">
+        我读完再问，就不用你从头讲。只会读你勾选的资料。
+      </InterviewLead>
       <fieldset className="iv-fields" disabled={saving}>
         <SourceInputs {...data} />
         {sourceProgress(data)}
         {sourceChoices(data)}
-        <button
-          type="button"
-          className="tp-primary"
-          disabled={!model || uploads.busy || selected.length > 12}
-          onClick={save}
-        >
-          {saving
-            ? "正在保存…"
-            : (selected.length ? `确认 ${selected.length} 份资料，` : "不使用资料，") + action}
-          <ArrowRight size={17} aria-hidden />
-        </button>
+        {!!props.page.material_ids?.length && (
+          <small>取消勾选并保存，就能停止使用。原文件仍会保留。</small>
+        )}
         {selected.length > 12 && <p role="alert">最多选择 12 份资料。</p>}
       </fieldset>
+      <div className="iv-actions">
+        <Proceed disabled={disabled} onClick={() => void save(true)}>
+          {saving
+            ? "正在保存…"
+            : selected.length
+              ? `确认 ${selected.length} 份资料，让小云访谈`
+              : "让小云来访谈"}
+        </Proceed>
+        <button type="button" disabled={disabled} onClick={() => void save(false)}>
+          {manualLabel(selected.length, props.page.material_ids?.length)}
+        </button>
+        {!model && data.failure && (
+          <button type="button" onClick={interview.step.next}>
+            保持原选择，先跳过
+          </button>
+        )}
+      </div>
     </section>
   );
 }

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { setup, finish, origin } from "./backend.mjs";
 import { eventId, me } from "./fixtures.mjs";
+import { stageOf } from "./phase3/wizard.mjs";
 
 const second = "3eaefe1d-e77a-41ed-92d6-927c83a35f68";
 const ended = "dce0baeb-5b81-468b-8254-637d04ba88e7";
@@ -24,6 +25,13 @@ function activities(data) {
     ends_at: "2030-12-25T01:00:00.000Z",
   };
   data["/events"] = { organized: [], joined: [first, other, past] };
+  data["/materials"] = { items: [] };
+  for (const id of [first.id, other.id])
+    data["/match/events/" + id + "/needs"] = {
+      default_visibility: "members",
+      writable: true,
+      items: [],
+    };
 }
 
 async function enter(test, id) {
@@ -35,6 +43,8 @@ async function enter(test, id) {
   };
   const before = test.calls.length;
   await page.goto(path(id));
+  await stageOf(page, "welcome").or(stageOf(page, "chat")).waitFor();
+  if (await stageOf(page, "welcome").count()) await button(page, "让小云来访谈").click();
   await button(page, "重新聊").waitFor();
   const requests = test.calls.slice(before).filter(profileCall);
   assert(requests.some((row) => row.key === "/me/profile/draft"));
@@ -188,8 +198,10 @@ async function resumeFromReview(test) {
   const { page } = test;
   const before = turns(test).length;
   const returnTo = page.url();
-  await button(page, "核对").click();
-  await button(page, "预览并发布").waitFor();
+  await button(stageOf(page, "chat"), "下一步").click();
+  await button(stageOf(page, "need"), "还没想好").click();
+  await button(stageOf(page, "photos"), "先用默认头像").click();
+  await button(page, "都对，看看效果").waitFor();
   if (page.viewportSize().width < 500) await button(page, "Open sidebar").click();
   const history = page.locator(".ui-as-side__history-row").getByText(secondNote, { exact: true });
   await history.click();
