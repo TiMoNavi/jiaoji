@@ -22,6 +22,7 @@ const columns = new Map([
 ]);
 
 export function activityColumns(name: string) {
+  if (name === "签到汇总") return ["明细文件", "会场与环节", "签到人次", "到场人数（去重）"];
   return columns.get(name.replace(/ [1-9]\d*$/, ""));
 }
 

@@ -1,4 +1,6 @@
 import type { Db } from "@jiaoji/db";
+import { randomUUID } from "node:crypto";
+import { allocateReferences } from "../src/attendance/reference";
 import { createTestDb } from "@jiaoji/db/testing";
 import type { OnsitePeople } from "@jiaoji/schema";
 import { createApp, type CardReader } from "@jiaoji/server";
@@ -86,7 +88,9 @@ function route() {
   return { get, cards };
 }
 
-it("现场名单走登录和本场权限，成功时只给当次可选成员的编号和昵称，不缓存", async () => {
+const checkin_ref = expect.stringMatching(/^[A-F0-9]{4}-[A-F0-9]{4}(?:-\d+)?$/);
+
+it("签到名单核对登录和本场权限，只给当次可选成员的操作编号、昵称和核对号，不缓存", async () => {
   const { id } = await room.checkin();
   const { get, cards } = route();
   expect((await get(id)).status).toBe(401);
@@ -100,16 +104,66 @@ it("现场名单走登录和本场权限，成功时只给当次可选成员的�
   expect(await response.json()).toEqual({
     self_id: staff,
     items: [
-      { user_id: staff, display_name: "沈图" },
-      { user_id: guest, display_name: "陆禾" },
+      { user_id: staff, display_name: "沈图", checkin_ref },
+      { user_id: guest, display_name: "陆禾", checkin_ref },
     ],
   });
   expect(cards).toHaveBeenCalledWith([admin, staff, guest, peer]);
   room.members.delete(guest);
   expect(await (await get(id, owner)).json()).toEqual({
     self_id: owner,
-    items: [{ user_id: staff, display_name: "沈图" }],
+    items: [{ user_id: staff, display_name: "沈图", checkin_ref }],
   });
+});
+
+it("同名者的核对号与本人一致，名单顺序或搜索不影响重号区分", async () => {
+  const { id } = await room.checkin();
+  const { items } = await people(id);
+  const namesakes = items.filter((person) => person.display_name === "沈图");
+  expect(namesakes).toHaveLength(3);
+  expect(new Set(namesakes.map((person) => person.checkin_ref)).size).toBe(3);
+  const selected = namesakes.find((person) => person.user_id === peer)!;
+  const mine = await room.view(peer, id);
+  expect(mine).toEqual({
+    session_label: "整场活动",
+    checkin_ref: selected.checkin_ref,
+    checked_in_at: null,
+    source: null,
+  });
+  expect(await room.view(owner, id)).not.toHaveProperty("checkin_ref");
+  expect(JSON.stringify(items)).not.toContain(room.admissions.get(peer)!);
+  const same = new Map([
+    ["b", "1234-ABCD"],
+    ["a", "1234-ABCD"],
+  ]);
+  expect(allocateReferences(same)).toEqual(
+    new Map([
+      ["a", "1234-ABCD-1"],
+      ["b", "1234-ABCD-2"],
+    ]),
+  );
+  expect(allocateReferences(new Map([...same].reverse()))).toEqual(allocateReferences(same));
+});
+
+it("核对号不授予补签权限，同名误选或退场后重入必须重新核对", async () => {
+  const { id } = await room.checkin();
+  const reference = async (target: string) =>
+    (await people(id)).items.find((p) => p.user_id === target)!.checkin_ref!;
+  const old = await reference(peer);
+  const mark = (actor: string, checkin_ref: string) =>
+    room.act(actor, id, "mark", { user_id: peer, present: true, checkin_ref });
+  await expect(mark(guest, old)).rejects.toMatchObject(denied);
+  await expect(mark(staff, await reference(admin))).rejects.toMatchObject(conflict);
+  await mark(staff, old);
+  room.admissions.set(peer, randomUUID());
+  const fresh = await reference(peer);
+  expect(fresh).not.toBe(old);
+  await expect(mark(staff, old)).rejects.toMatchObject(conflict);
+  expect(await room.view(peer, id)).toMatchObject({ checked_in_at: null });
+  await mark(staff, fresh);
+  expect(await room.view(peer, id)).toMatchObject({ source: "staff", checkin_ref: fresh });
+  const report = await room.service.report(owner, room.id);
+  expect(JSON.stringify(report)).not.toContain(fresh);
 });
 
 it("工作人员权限不跨场、不跨板块，管理员也必须有现场权限，撤权后不能再取名单", async () => {
@@ -133,7 +187,10 @@ it("签到允许选自己，任务确认排除本人，均排除未入场、已�
   room.admissions.delete(peer);
   const attendee = { user_id: admin, display_name: "沈图" };
   const helper = { user_id: staff, display_name: "沈图" };
-  expect((await people(checkin.id)).items).toEqual([attendee, helper]);
+  expect((await people(checkin.id)).items).toEqual([
+    { ...attendee, checkin_ref },
+    { ...helper, checkin_ref },
+  ]);
   expect(await people(tasks.id)).toEqual({ items: [attendee], self_id: staff });
   expect(await people(tasks.id, admin)).toEqual({ items: [helper], self_id: admin });
   await expect(people(tasks.id, peer)).rejects.toMatchObject(denied);
@@ -162,6 +219,29 @@ it("没有有效场次、日程已关、任务为空时不泄露名单，日程�
   });
   await expect(people(connected.id)).rejects.toMatchObject(conflict);
   await expect(people(connected.id, admin)).resolves.toHaveProperty("self_id", admin);
+  expect(await room.view(guest, connected.id)).not.toHaveProperty("session_label");
+  expect(await room.view(admin, connected.id)).toHaveProperty(
+    "session_label",
+    "甲场 · 手绘图谱 · 东厅",
+  );
+});
+
+it("改期后停用现场名单，只有管理者仍能用原核对号撤销当前入场的记录", async () => {
+  const board = await room.checkin();
+  const candidate = (await people(board.id)).items.find((p) => p.user_id === peer)!;
+  await room.mark(staff, board.id, peer);
+  const record = { user_id: peer, checkin_ref: candidate.checkin_ref };
+  const opens_at = new Date(opensAt + 3000).toISOString();
+  await room.service.update(owner, room.id, board.id, {
+    version: board.version,
+    config: { item_id: null, opens_at },
+  });
+  await expect(people(board.id, owner)).rejects.toMatchObject(conflict);
+  expect(await room.view(owner, board.id)).toMatchObject({ present: [record] });
+  const helpers = await room.view(staff, board.id);
+  expect(JSON.stringify(helpers)).not.toContain(candidate.checkin_ref!);
+  await room.act(owner, board.id, "mark", { ...record, present: false });
+  expect(await room.view(owner, board.id)).toMatchObject({ present: [] });
 });
 
 it.each(["checkin", "tasks"] as const)(

@@ -12,6 +12,8 @@ const self = bridgeTasks.self.id;
 const manual = bridgeTasks.manual.id;
 const conflict = { code: "conflict" };
 const priorTime = "2031-05-05T07:15:00Z";
+const session_label = "乙场 · 纸桥工作坊 · 西厅";
+const identified = { session_label, checkin_ref: expect.any(String) };
 type Scene = Awaited<ReturnType<typeof paperBridge>>;
 let memory: Awaited<ReturnType<typeof createTestDb>>;
 let db: Db;
@@ -60,7 +62,7 @@ it.each(["先签到", "先打卡"])("退出后再入场，%s也不能把上次�
   admissions.set(designer, randomUUID());
   await scan(scene, arrivalRequest);
   await complete(taskRequest);
-  expect(await attendance(scene)).toEqual({ checked_in_at: null, source: null });
+  expect(await attendance(scene)).toEqual({ ...identified, checked_in_at: null, source: null });
   expect((await taskView(designer)).done).toEqual({});
   expect((await pool(designer)).eligibility_reasons).toHaveLength(2);
   const firstScan = order === "先签到";
@@ -94,7 +96,12 @@ it("无轮次的原签到及打卡只作历史展示，本人再次操作才得�
   const admission = admissions.get(designer);
   await addLegacyRecords(scene);
   admissions.set(designer, undefined);
-  expect(await attendance(scene)).toEqual({ checked_in_at: priorTime, source: "manual" });
+  expect(await attendance(scene)).toEqual({
+    session_label,
+    historical: true,
+    checked_in_at: priorTime,
+    source: "manual",
+  });
   expect((await taskView(designer)).done).toEqual({ [self]: priorTime });
   expect((await pool(designer)).eligibility_reasons.join(" ")).toMatch(/入场/);
   await expect(draw()).rejects.toMatchObject(conflict);
@@ -102,7 +109,11 @@ it("无轮次的原签到及打卡只作历史展示，本人再次操作才得�
   expect((await pool(designer)).eligibility_reasons).toHaveLength(2);
   await expect(draw()).rejects.toMatchObject(conflict);
   await scan(scene);
-  expect(await attendance(scene)).toEqual({ checked_in_at: now.toISOString(), source: "scan" });
+  expect(await attendance(scene)).toEqual({
+    ...identified,
+    checked_in_at: now.toISOString(),
+    source: "scan",
+  });
   expect((await pool(designer)).eligibility_reasons.join(" ")).toMatch(/打卡/);
   await complete(designer, self);
   expect((await taskView(designer)).done).toEqual({ [self]: now.toISOString() });
@@ -127,7 +138,11 @@ it("旧打卡不能免掉本次现场口令，补签和人工确认只对当次�
     })
     .where(eq(activities.id, board));
   await checkIn(designer);
-  expect(await attendance(scene)).toEqual({ checked_in_at: now.toISOString(), source: "owner" });
+  expect(await attendance(scene)).toEqual({
+    ...identified,
+    checked_in_at: now.toISOString(),
+    source: "owner",
+  });
   expect((await taskView(designer)).done).toEqual({ [manual]: priorTime, [code]: priorTime });
   await expect(complete(designer, code)).rejects.toMatchObject({ code: "validation_failed" });
   await expect(complete(designer, manual)).rejects.toMatchObject({ code: "forbidden" });

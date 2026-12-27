@@ -49,10 +49,22 @@ export function receiptText(at: string, source?: CheckinSource | null) {
     .join(" · ");
 }
 
-export function searchPeople<T extends Person>(items: T[], query: string) {
+export function searchPeople<T extends Person & { checkin_ref?: string }>(
+  items: T[],
+  query: string,
+) {
   const normalize = (s: string) => s.toLowerCase().replace(/\s/g, "");
   const term = normalize(query);
-  return items.filter((person) => normalize(person.display_name).includes(term));
+  const reference = term.replaceAll("-", "");
+  return items.filter(
+    (person) =>
+      normalize(person.display_name).includes(term) ||
+      !!(
+        reference &&
+        person.checkin_ref &&
+        normalize(person.checkin_ref).replaceAll("-", "").includes(reference)
+      ),
+  );
 }
 
 export function deskPeople(

@@ -5,7 +5,7 @@ import { activities, activityActions } from "../db";
 import { publishedEvent } from "../service/permissions";
 import { membersOf } from "../service/states";
 import type { ActivityEvents, ActivitySignups, Snapshot } from "../service/types";
-import { confirmed } from "./ledger";
+import { currentAttendees } from "./ledger";
 
 type Checkins = Record<string, { admissionId?: string }>;
 type Board = { open: boolean; present: Checkins; used: boolean };
@@ -37,10 +37,7 @@ function countAttendance(all: Board[], members: Snapshot["members"]) {
   let enabled = false;
   for (const row of all) {
     if (row.open || row.used || Object.keys(row.present).length) enabled = true;
-    for (const [id, entry] of Object.entries(row.present)) {
-      if (members.roles.get(id) !== "member") continue;
-      if (confirmed(entry, members.admissions.get(id))) attended.add(id);
-    }
+    for (const id of currentAttendees(row.present, members)) attended.add(id);
   }
   return { enabled, user_ids: [...attended].sort() };
 }

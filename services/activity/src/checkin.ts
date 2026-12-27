@@ -10,7 +10,8 @@ import {
   type CheckinSource,
 } from "@jiaoji/schema";
 import { AppError } from "@jiaoji/server";
-import { confirmed, signInReport } from "./attendance/ledger";
+import { currentAttendees, signInReport } from "./attendance/ledger";
+import { checkinReferences } from "./attendance/reference";
 import { assertOpened, isUpcoming, openingChanged } from "./opening";
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
@@ -108,7 +109,11 @@ function sessionScope({ activityId, config, upstream }: CheckinContext, suppleme
 }
 
 const scan = z.object({ token: z.string().max(64) });
-const mark = z.object({ user_id: Uuid.toLowerCase(), present: z.boolean() });
+const mark = z.object({
+  user_id: Uuid.toLowerCase(),
+  present: z.boolean(),
+  checkin_ref: z.string().min(1).max(24).optional(),
+});
 
 export const checkin: ActivityModule<CheckinConfig, State> = {
   kind: "checkin",
@@ -162,9 +167,15 @@ export const checkin: ActivityModule<CheckinConfig, State> = {
       roles: ["organizer"],
       onsite: true,
       whenClosed: "managers",
-      checkAvailability(context, { present, user_id }: z.infer<typeof mark>, replaying) {
+      checkAvailability(
+        context,
+        { present, user_id, checkin_ref }: z.infer<typeof mark>,
+        replaying,
+      ) {
         const correction = !present && (replaying || currentEntry(context, user_id));
         if (!correction) assertOpened(context, "签到");
+        if (checkin_ref && checkinReferences(context.admissions).get(user_id) !== checkin_ref)
+          throw new AppError("conflict", "这次入场的核对号已变化，请刷新名单后与本人重新核对");
       },
       async apply(context, { user_id, present }: z.infer<typeof mark>) {
         const { state, members, actor } = context;
@@ -188,14 +199,33 @@ export const checkin: ActivityModule<CheckinConfig, State> = {
   async view(context): Promise<CheckinData> {
     const { actor, members } = context;
     const own = currentEntry(context, actor.userId);
-    const mine = { checked_in_at: own?.at ?? null, source: own ? sourceOf(own) : null };
+    const corrections =
+      actor.role === "organizer" && actor.onsite && isUpcoming(context.config, context.now);
+    const references =
+      actor.participant || corrections ? checkinReferences(context.admissions) : undefined;
+    const reference = actor.participant && references?.get(actor.userId);
+    const mine = {
+      checked_in_at: own?.at ?? null,
+      source: own ? sourceOf(own) : null,
+      ...(reference && { checkin_ref: reference }),
+      ...(own && !own.admissionId && { historical: true }),
+    };
     if (!actor.onsite) return mine;
     // 只算还在场的普通成员：退出或被移出的人不计入
     const attendees = [...(await members())].filter(([, role]) => role === "member");
     const present = attendees.flatMap(([userId]) => {
       const entry = currentEntry(context, userId);
       return entry
-        ? [{ user_id: userId, at: entry.at, by: entry.by, source: sourceOf(entry) }]
+        ? [
+            {
+              user_id: userId,
+              at: entry.at,
+              by: entry.by,
+              source: sourceOf(entry),
+              ...(corrections && entry.admissionId && { checkin_ref: references?.get(userId) }),
+              ...(!entry.admissionId && { historical: true }),
+            },
+          ]
         : [];
     });
     return { ...mine, present, expected: attendees.length };
@@ -228,13 +258,10 @@ export const checkin: ActivityModule<CheckinConfig, State> = {
   provide: {
     async attendees(context) {
       if (isUpcoming(context.config, context.now)) return [];
-      const active = await context.members();
-      return Object.entries(context.state.present)
-        .filter(
-          ([id, record]) =>
-            active.get(id) === "member" && confirmed(record, context.admissions.get(id)),
-        )
-        .map(([id]) => id);
+      return currentAttendees(context.state.present, {
+        roles: await context.members(),
+        admissions: context.admissions,
+      });
     },
   },
   forget(state, userId) {

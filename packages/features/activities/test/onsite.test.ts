@@ -50,6 +50,19 @@ describe("投屏与扫码", () => {
   });
 });
 
+describe("当次补签名单", () => {
+  it("补签可按当次核对号查找同名者，但不按内部编号查找", () => {
+    const people = [
+      { user_id: eventId, display_name: "海灯", checkin_ref: "ABCD-1234-1" },
+      { user_id: activityId, display_name: "海灯", checkin_ref: "ABCD-1234-2" },
+    ];
+    expect(searchPeople(people, "abcd 1234 2")).toEqual([people[1]]);
+    expect(searchPeople(people, "ABCD-1234")).toEqual(people);
+    expect(searchPeople(people, "海灯")).toEqual(people);
+    expect(searchPeople(people, eventId)).toEqual([]);
+  });
+});
+
 describe("工作台名单的现场职责", () => {
   const first = { user_id: "a", display_name: "小莘" };
   const other = { user_id: "b", display_name: "宁书" };

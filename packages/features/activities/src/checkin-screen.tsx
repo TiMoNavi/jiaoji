@@ -7,6 +7,7 @@ import { useState, useRef } from "react";
 import { useActivities } from "./activity-api";
 import type { Checkin, Tasks } from "./activity-types";
 import { sessionInfo } from "./manage/checkin";
+import { signedCount } from "./manage/model";
 import { Feedback, useNow, useRead, useWrite } from "./manage/commands";
 import { StaffDesk } from "./manage/desk";
 import { RotatingQr } from "./manage/qr";
@@ -136,7 +137,7 @@ function Projection({ screen, activity }: { screen: State; activity: Checkin }) 
         <h1>{activity.title}</h1>
         <p>{label}</p>
         <p className="act-count">
-          <b>{activity.data.present?.length ?? 0}</b> / {activity.data.expected ?? 0} 人已签到
+          <b>{signedCount(activity)}</b> / {activity.data.expected ?? 0} 人已签到
         </p>
       </div>
       {ended ? (

@@ -227,6 +227,13 @@ function renderActivity(
   }
 }
 
+function optionTitle(item: ActivityView) {
+  if (item.kind !== "checkin" || !item.data.session_label) return item.title;
+  const label = item.data.session_label;
+  if (item.title === "签到") return label;
+  return item.links.sessions ? label + " · " + item.title : item.title + " · " + label;
+}
+
 function Switcher({
   options,
   selected,
@@ -248,7 +255,7 @@ function Switcher({
       >
         {options.map((item, index) => (
           <option key={item.id} value={item.id}>
-            {index + 1} · {item.title}
+            {index + 1} · {optionTitle(item)}
           </option>
         ))}
       </select>

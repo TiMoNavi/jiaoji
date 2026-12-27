@@ -1,3 +1,4 @@
+import { sessionLabel } from "../attendance/boards";
 import type { ActivityRuntime } from "./runtime";
 import type { Row, Snapshot } from "./types";
 import type { AnyModule, ModuleContext, Resources } from "../framework";
@@ -85,6 +86,13 @@ export async function present(
   snapshot: Snapshot,
 ): Promise<ActivityView> {
   const visible = await context(runtime, row, snapshot);
+  const data = await moduleOf(row.kind).view(visible);
+  if (
+    row.kind === "checkin" &&
+    (visible.actor.role === "organizer" || !visible.closedSources?.has("sessions"))
+  ) {
+    Object.assign(data as object, { session_label: sessionLabel(row, snapshot.rows) });
+  }
   return {
     id: row.id,
     kind: row.kind,
@@ -93,7 +101,7 @@ export async function present(
     version: visible.version,
     links: row.links,
     config: visible.config,
-    data: await moduleOf(row.kind).view(visible),
+    data,
   } as ActivityView;
 }
 

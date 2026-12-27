@@ -1,8 +1,9 @@
 "use client";
 
-import type { EventReport } from "@jiaoji/schema";
-import { useState, useEffect, useRef } from "react";
+import type { EventReport, ReportSection } from "@jiaoji/schema";
+import { useId, useState, useEffect, useRef } from "react";
 import { api, ApiFailure, errorText, reportCsv } from "@jiaoji/api-client";
+import "./report-panel.css";
 
 function save(file: Blob, filename: string) {
   const url = URL.createObjectURL(file);
@@ -73,30 +74,66 @@ function useReport(eventId: string) {
   return { ...result, deny: (error: string) => setResult({ error }) };
 }
 
-function Downloads({
-  tables,
+const venue = "会场与环节";
+
+function sessionFor(section?: ReportSection) {
+  return section?.metrics.find((metric) => metric.label === venue)?.value;
+}
+
+function FileButton({
+  name,
+  session,
   files,
 }: {
-  tables: string[];
+  name: string;
+  session?: string;
+  files: ReturnType<typeof useReportDownload>;
+}) {
+  const description = useId();
+  const button = (
+    <button
+      type="button"
+      className="ev-ghost"
+      aria-describedby={session ? description : undefined}
+      disabled={files.busy}
+      onClick={() => void files.download(name)}
+    >
+      导出{name}
+    </button>
+  );
+  if (!session) return button;
+  return (
+    <div className="org-report-download">
+      <small id={description}>
+        {session} · {name}.csv
+      </small>
+      {button}
+    </div>
+  );
+}
+
+function Downloads({
+  report,
+  files,
+}: {
+  report: EventReport;
   files: ReturnType<typeof useReportDownload>;
 }) {
   if (files.expired) return null;
+  const { tables, sections } = report;
   if (!tables.length) return <p>目前没有可以导出的明细。</p>;
   return (
     <div className="org-stack">
       <h3>导出明细</h3>
       <small>按表下载 CSV。请在活动结束后 30 天内导出所需明细，妥善保存报名资料。</small>
-      <div className="org-row">
+      <div className={tables.includes("签到汇总") ? "org-report-downloads" : "org-row"}>
         {tables.map((name) => (
-          <button
+          <FileButton
             key={name}
-            type="button"
-            className="ev-ghost"
-            disabled={files.busy}
-            onClick={() => void files.download(name)}
-          >
-            导出{name}
-          </button>
+            name={name}
+            files={files}
+            session={sessionFor(sections.find((section) => section.title === name))}
+          />
         ))}
       </div>
       {files.busy && <p role="status">正在核对权限并准备文件…</p>}
@@ -112,17 +149,26 @@ function Summary({ report }: { report: EventReport }) {
       <p className="org-muted">
         见面反馈按人去重。未回答单独计算，人数过少或可以反推出个人选择时隐藏细项。
       </p>
+      {report.sections.some((section) => section.title === "签到汇总") && (
+        <p className="org-muted">
+          同一成员每个签到板块最多记一次。人次按板块相加，人数按人去重。只计本次有效入场的成员，待核实的历史记录不计入。
+          {report.tables.includes("签到汇总") && "下载签到汇总可对照各会场的明细文件。"}
+        </p>
+      )}
       <div className="org-report">
         {report.sections.map((section, index) => (
           <section key={index}>
             <h3>{section.title}</h3>
+            {sessionFor(section) && <p className="org-report-venue">{sessionFor(section)}</p>}
             <dl>
-              {section.metrics.map(({ label, value }, i) => (
-                <div key={i}>
-                  <dt>{label}</dt>
-                  <dd>{value}</dd>
-                </div>
-              ))}
+              {section.metrics
+                .filter((metric) => metric.label !== venue)
+                .map(({ label, value }, i) => (
+                  <div key={i}>
+                    <dt>{label}</dt>
+                    <dd>{value}</dd>
+                  </div>
+                ))}
             </dl>
             {!section.metrics.length && <small>暂时没有汇总</small>}
           </section>
@@ -150,7 +196,7 @@ function CurrentReport({ eventId, refresh }: { eventId: string; refresh: () => v
       )}
       {!report && !error && <p role="status">正在读取汇总…</p>}
       {report && <Summary report={report} />}
-      {report && <Downloads tables={report.tables} files={files} />}
+      {report && <Downloads report={report} files={files} />}
     </section>
   );
 }

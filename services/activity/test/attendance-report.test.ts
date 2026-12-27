@@ -4,7 +4,17 @@ import { createTestDb } from "@jiaoji/db/testing";
 import { ACTIVITY_INTERNAL } from "@jiaoji/schema";
 import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
 import { createActivityReader } from "../src/read";
-import { admin, conference, endsAt, guest, owner, peer, staff } from "./fixtures/conference";
+import {
+  admin,
+  conference,
+  drawing,
+  paper,
+  endsAt,
+  guest,
+  owner,
+  peer,
+  staff,
+} from "./fixtures/conference";
 import { makeProject, makeTeam, moderationRoom } from "./fixtures/moderation";
 
 let storage: Awaited<ReturnType<typeof createTestDb>>;
@@ -55,6 +65,63 @@ it("创建者和管理员可核对到场及缺勤，重名也按当次入场区�
   ).toBe(false);
   await expect(scene.service.report(staff, scene.id)).rejects.toMatchObject({ code: "forbidden" });
   await expect(scene.service.report(guest, scene.id)).rejects.toMatchObject({ code: "forbidden" });
+});
+
+it("同名者跨厅签到按人去重，重复补签、撤销、重入和退场后仍与明细相符", async () => {
+  const board = await scene.schedule();
+  const east = await scene.checkin(board.id, drawing.id);
+  const west = await scene.checkin(board.id, paper.id);
+  async function verify(visits: number, unique: number) {
+    const report = ACTIVITY_INTERNAL.report.output.parse(
+      await scene.service.report(owner, scene.id),
+    );
+    const summary = report.tables.find((t) => t.name === "签到汇总")!;
+    expect(summary.rows.at(-1)).toEqual(["", "所有签到合计", String(visits), String(unique)]);
+    expect(summary.admission_ids).toBeUndefined();
+    expect(JSON.stringify(summary)).not.toMatch(/沈图|陆禾|核对号|参加者/);
+    const details = report.tables.filter((t) => t.name !== "签到汇总");
+    expect(details.flatMap((t) => t.rows.filter((row) => row[3] === "已签到"))).toHaveLength(
+      visits,
+    );
+    expect(report.sections.find((section) => section.title === "签到汇总")?.metrics).toEqual([
+      { label: "总签到人次", value: String(visits) },
+      { label: "到场人数（去重）", value: String(unique) },
+    ]);
+  }
+  await verify(0, 0);
+  await scene.mark(staff, east.id, peer);
+  await scene.mark(staff, east.id, peer);
+  await scene.mark(staff, west.id, peer);
+  await scene.mark(staff, west.id, admin);
+  await verify(3, 2);
+  await scene.mark(staff, west.id, peer, false);
+  await verify(2, 2);
+  scene.admissions.set(peer, randomUUID());
+  await verify(1, 1);
+  scene.members.delete(admin);
+  await verify(0, 0);
+});
+
+it("未连日程的多个整场签到仍有独立序号，并在会场对照中保留主办方命名", async () => {
+  const first = await scene.checkin();
+  const second = await scene.checkin();
+  await scene.service.update(admin, scene.id, second.id, {
+    version: second.version,
+    title: "东门签到",
+  });
+  expect(await scene.view(guest, first.id)).toMatchObject({
+    session_label: "整场活动 · 第 1 处签到",
+  });
+  expect(await scene.view(guest, second.id)).toMatchObject({
+    session_label: "整场活动 · 第 2 处签到",
+  });
+  const { tables } = await scene.service.report(owner, scene.id);
+  expect(tables.find((t) => t.name === "签到汇总")?.rows).toContainEqual([
+    "签到 2.csv",
+    "东门签到 · 整场活动 · 第 2 处签到",
+    "0",
+    "0",
+  ]);
 });
 
 it("活动结束且签到关闭后仍可核对补录，移出成员和旧入场不再出现在表里", async () => {

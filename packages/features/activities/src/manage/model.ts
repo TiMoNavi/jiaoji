@@ -23,12 +23,18 @@ export function statusOf(item: ActivityView, clock: EventClock) {
   return "已开放";
 }
 
+export function signedCount(item: Checkin) {
+  return item.data.present?.filter((entry) => !entry.historical).length ?? 0;
+}
+
 export function brief(item: ActivityView) {
   switch (item.kind) {
     case "schedule":
       return `${item.config.items.length} 个环节`;
-    case "checkin":
-      return `${item.data.present?.length ?? 0} / ${item.data.expected ?? 0} 人`;
+    case "checkin": {
+      const count = `${signedCount(item)} / ${item.data.expected ?? 0} 人`;
+      return [item.data.session_label, count].filter(Boolean).join(" · ");
+    }
     case "team":
       return `${item.data.teams.length} 支队伍`;
     case "board":

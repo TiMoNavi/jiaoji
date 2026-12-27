@@ -132,6 +132,31 @@ it("活动评价和见面汇总只给管理者，报表页不调用对账，不�
   );
 });
 
+it("签到汇总只下载会场与人数对照，不拼入成员、班级、答卷或核对号", async () => {
+  const { activities, summary, get, signups } = fixture();
+  const previous = await activities.report(actor);
+  const table = {
+    name: "签到汇总",
+    columns: ["明细文件", "会场与环节", "签到人次", "到场人数（去重）", "核对号", "姓名"],
+    rows: [
+      ["签到 2.csv", "乙场 · 纸桥工作坊 · 西厅", "1", "1", "1234-ABCD", "同名禾"],
+      ["", "所有签到合计", "3", "2", "", ""],
+    ],
+  };
+  activities.report.mockResolvedValue({ ...previous, tables: [...previous.tables, table] });
+  expect((await summary()).tables).toEqual(["报名表", "签到 2", "签到汇总"]);
+  signups.roster.mockClear();
+  const response = await get("签到汇总");
+  expect(response.headers.get("cache-control")).toBe("no-store");
+  expect((await response.text()).trimEnd().split("\r\n")).toEqual([
+    '"明细文件","会场与环节","签到人次","到场人数（去重）"',
+    '"签到 2.csv","乙场 · 纸桥工作坊 · 西厅","1","1"',
+    '"","所有签到合计","3","2"',
+  ]);
+  expect(signups.roster).not.toHaveBeenCalled();
+  expect((await get("签到汇总 2")).status).toBe(404);
+});
+
 it.each([
   [0, 0, false],
   [1, 0, true],
