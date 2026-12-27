@@ -65,7 +65,7 @@ flowchart TB
 
 ## 各服务的表和对外依赖
 
-每行列出一个服务能调用的内部接口和自己管理的表。表名取自各服务的 `src/db.ts` 及其导出的表定义。比如 `event` 把入场交给 `signup`，因此 `event_members` 属于 `signup`。两处 `feedback_totals` 分别归 `activity` 和 `match`。
+每行列出一个服务能调用的内部接口和自己管理的表。表名取自各服务的 `src/db.ts` 及其导出的表定义。比如 `event` 把入场交给 `signup`，因此 `event_members` 属于 `signup`。两处 `feedback_totals` 分别归 `activity` 和 `match`。按调用方和目标计，内部调用清单共 71 项，其中 2 项通向工具接口。
 
 | 调用方 | 可以直接调用 | 自己的业务表 |
 | --- | --- | --- |
@@ -73,7 +73,7 @@ flowchart TB
 | `event` | `activity`、`agent`、`identity`、`roster`、`signup` | `event_chat_edits`、`event_post_comments`、`event_post_images`、`event_post_likes`、`event_post_reports`、`event_posts`、`event_profiles`、`events`、`issued_invite_codes`、`join_checks` |
 | `share` | `event`、`identity`、`signup` | 无 |
 | `signup` | `event`、`identity`、`profile`、`roster` | `event_members` |
-| `roster` | `event`、`identity`、`onboarding`、`signup` | `access_log`、`claim_reservations`、`entries`、`registration_answers`、`registration_checks`、`registration_clearances`、`registration_forms`、`rosters`、`student_applications` |
+| `roster` | `event`、`identity`、`onboarding`、`signup` | `access_log`、`claim_reservations`、`entries`、`registration_answers`、`registration_checks`、`registration_clearances`、`registration_forms`、`roster_totals`、`rosters`、`student_applications` |
 | `activity` | `event`、`file`、`identity`、`profile`、`signup` | `activities`、`activity_actions`、`activity_feedback`、`content_reports`、`feedback_totals` |
 | `notify` | `activity`、`contact`、`event`、`identity`、`signup` | `delivery_queue`、`notifications` |
 | `identity` | `signup` | `consents`、`handle_redirects`、`identities`、`identity_flows`、`identity_rate_limits`、`identity_sessions`、`user_avatars`、`users` |
@@ -81,9 +81,9 @@ flowchart TB
 | `material` | `identity` | `link_snapshots`、`material_chunks`、`material_redactions`、`materials`、`media` |
 | `profile` | `agent`、`contact`、`event`、`file`、`identity`、`material`、`signup` | `builder_sessions`、`fact_revisions`、`facts`、`layouts`、`profile_heads`、`profile_snapshots`、`publications` |
 | `match` | `activity`、`contact`、`event`、`identity`、`profile`、`roster`、`signup` | `feedback_totals`、`match_picks`、`meeting_feedback`、`model_calls`、`need_totals`、`needs`、`sharing_feedback` |
-| `contact` | `event`、`identity`、`match`、`signup` | `contact_access_log`、`contact_channels`、`contact_grants`、`contact_qr_codes` |
+| `contact` | `event`、`identity`、`match`、`signup` | `contact_access_log`、`contact_channels`、`contact_grants`、`contact_qr_codes`、`introduction_totals` |
 | `assistant` | `activity`、`identity`、`profile`、`signup`、`tools` | `assistants`、`capability_calls` |
-| `agent` | `assistant`、`identity`、`match`、`tools` | `agent_runs`、`conversations`、`messages`、`runtime_agents`、`tool_calls` |
+| `agent` | `assistant`、`event`、`identity`、`match`、`profile`、`tools` | `agent_runs`、`conversations`、`messages`、`runtime_agents`、`tool_calls` |
 | `file` | `identity` | `files`、`profile_media` |
 
 [调用清单](../../packages/service-kit/src/callers.ts)规定哪些服务可以通信。[内部请求](../../packages/service-kit/src/internal.ts)使用 `POST /internal/服务名/方法名`，正式进程核对调用方身份，部分方法还有单独的授权范围。双方按[共同约定](../../packages/schema/src/internal)检查数据。默认超时为 5 秒，可按方法调整。查询遇到短暂故障可以重试，写入默认不自动重发。
@@ -138,7 +138,7 @@ sequenceDiagram
 ## 进场后会发生什么
 
 - **活动主页**由 [api](../../apps/api/src/home) 先查入场状态，向 `event` 取当前时段，再向 `activity`、`profile`、`notify` 取本人进度、画像状态和通知。按需再问 `assistant` 与 `contact`。返回前复核身份和时段。六种模板沿用活动档案里的 [phases](../../services/event/src/defaults.ts)，旧场保留原档案，管理者确认后才升级。切段改变行动建议，不能替人取得权限。
-- **画像与分享**沿用本人发布版，参加下一场活动不用重做。快填是草稿的第一步。每次发布单独选择是否公开，未勾选时不向场外开放。读者还受每条事实的受众和用途限制。[分享首个响应](../../apps/site/lib/profile-preview.ts)匿名读取公开版，生成名字、简介和预览图，缺头像时使用既有默认图。读不到公开版时只给通用预览。[导出](../../packages/features/profile/src/save-card.ts)保存前重读本人同一公开版本，排除联系方式和本场需要，目前仍用 1280 × 720 简卡。
+- **画像与分享**沿用本人发布版，参加下一场活动不用重做。第一步可提交材料、填简短资料或跳过材料。[访谈](../../services/agent/src/interview-materials.ts)通过 `profile` 复核本人本轮选中的材料。照片须经过处理和审核，[发布前](../../services/profile/src/service/photo-approval.ts)重新核对本人、用途和当前引用。每次发布单独选择是否公开，未勾选时不向场外开放。读者还受每条事实的受众和用途限制。[分享首个响应](../../apps/site/lib/profile-preview.ts)匿名读取公开版，生成名字、简介和预览图，缺头像时使用既有默认图。读不到公开版时只给通用预览。[导出](../../packages/features/profile/src/save-card.ts)保存前重读本人同一公开版本，排除联系方式和本场需要，目前仍用 1280 × 720 简卡。
 - **推荐与活动问答**分开。未发布时，签到、日程、组队、项目和广场照常按板块权限开放。助手开启时仍可询问活动安排。发现、对话找人和队伍找人都要核对双方在场与发布状态，候选人还要同意被推荐。旧对话在回看和继续时重新核验。撤回、离场、候选失效或助手关闭后，不能重放含失效人物的历史。
 - **本场需要与介绍**由本人按场次管理。论坛默认只用于推荐，其他模板默认本场成员可见。对方的需要仅用于推荐时，理由只说对方可以提供什么帮助。对话曝光默认每人每小时 3 次、每天 12 次，发现单独轮换。待处理介绍达到 5 份时暂停新增曝光。交换联系方式要本人操作。
 - **结束和回顾**按活动实际结束时间判断。停止新增报名和本场新介绍，普通签到、打卡和开奖关闭。授权补录、日程收藏和仍在窗口内的评分另行判断。撤下队伍的原队员仍可自行退出。公布前按有效成员核算项目、选票和评分，公布后保留当时名次。活动评价归 `activity`，见面反馈和分享意愿归 `match`。管理者可在[报表](../../apps/api/src/reports)查看汇总，导出获准的对账列。
@@ -158,7 +158,7 @@ flowchart LR
 
 | 组件 | 实际用途和条件 |
 | --- | --- |
-| PostgreSQL | [迁移顺序](../../packages/db/src/migrations.ts)为冻结的 `packages/db/migrations`、公共变更 `packages/db/changes`、14 个服务各自的 `migrations`。共 68 张业务表，另有 `shared.outbox` 和 `shared.processed_events`。单库按服务分 schema，也可分别配置数据库 |
+| PostgreSQL | [迁移顺序](../../packages/db/src/migrations.ts)为冻结的 `packages/db/migrations`、公共变更 `packages/db/changes`、14 个服务各自的 `migrations`。共 70 张业务表，另有 `shared.outbox` 和 `shared.processed_events`。单库按服务分 schema，也可分别配置数据库 |
 | 数据库角色 | [角色配置](../../packages/db/src/roles.ts)为有表的服务分别定义 `jiaoji_服务名` 角色。服务读写自己的表和共享去重表。`activity`、`contact`、`event`、`identity`、`material`、`profile`、`signup` 另有发件箱写权限。`api`、`share` 和网关没有自己的业务表 |
 | Redis | 限流、对话消息流、推荐曝光与轮换、刷新队列、材料任务、服务间事件。推荐记录和反馈仍由 `match` 写入自己的数据库 |
 | [worker](../../apps/worker/src) | 设置 `EVENT_RELAY_ENABLED=1` 后，从[各库发件箱](../../apps/worker/src/outbox-sources.ts)向 Redis Streams 转发事件，也把到期的推荐刷新任务交给 `match`。接收方须设置 `EVENT_CONSUMERS_ENABLED=1`。`notify` 在自己库里去重和补发 |
@@ -166,7 +166,7 @@ flowchart LR
 | [材料任务](../../apps/worker/src/materials/index.ts) | 设置 `MATERIAL_WORKER_ENABLED=1` 才处理材料队列。该进程沿用同一个数据库连接读取材料和身份信息。材料解析在分库条件下仍待验证 |
 | 登录和 AI | `identity` 对接 Logto。`agent` 接 LibreChat，后者使用 MongoDB。活动起草和找人有直接调用 DeepSeek 的代码。照片说明按配置使用视觉服务、DeepSeek 或占位说明 |
 
-[活动服务](../../services/event/src/main.ts)还负责定时切段和登记导出提醒。活动结束满 30 天时，[推荐服务](../../services/match/src/retention/due.ts)复核结束时间、保存匿名汇总、清理本场需要和推荐明细，再通知名单服务清理名单与答卷。这一流程与本人账号注销分开。
+[活动服务](../../services/event/src/main.ts)还负责定时切段和登记导出提醒。活动结束满 30 天时，[推荐服务](../../services/match/src/retention/due.ts)复核结束时间、保存匿名汇总、清理本场需要和推荐明细，再请名单服务保留匿名人数、清理名单和答卷。[对话服务](../../services/agent/src/retention/index.ts)向活动服务复核结束时间，按场清理到期的找人记录。[联系服务](../../services/contact/src/retention.ts)汇总介绍次数，保留已同意且未撤回的独立联系方式授权，解除其与该场活动的关联。三处任务各自重试，不能假定同一刻全部完成。本人注销另行处理。
 
 ## 怎样核对
 

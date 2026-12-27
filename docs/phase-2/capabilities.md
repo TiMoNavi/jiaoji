@@ -2,7 +2,9 @@
 
 编号对应[开发步骤](../product/plan.md)。每项写出能做什么、虚构样例和可重跑的检查。构建和浏览器测试用本机进程，服务端测试里的外部服务用明确的替身。真实模型和真实设备另计。
 
-| 编号 | 在产品里能做什么 | 样例与检查 |
+下面按阶段 2 交付的接口、权限和既有页面列出。各项以右栏的实际检查范围为准。阶段 3 再按线框接齐新页面、交互和长图。
+
+| 编号 | 能力与当前范围 | 样例与检查 |
 | --- | --- | --- |
 | R07 | 主办方、参加者和访客都打不开正式环境的开发预览。开发者在本机可显式启用。 | [开关组合](../../apps/app/test/preview.test.ts)、[正式构建请求](../../apps/app/test/pages/production.mjs)、[虚构人物和组件预览](../../apps/app/test/pages/previews.mjs) |
 | B09 | 主办方能核对、编辑或切换五段，随时恢复自动，过期修改会被挡住，活动结束进入回顾。 | [河岸共创日与旧晚宴](../../services/event/test/fixtures/phase-samples.ts)、[六种主线](../../services/event/test/guides.test.ts)、[时间边界](../../services/event/test/phase-clock.test.ts)、[读写和通知](../../services/event/test/phase-service.test.ts)、[真实网关并发](../../scripts/e2e/phases.mjs) |
@@ -25,7 +27,7 @@
 | B16 | 成员可举报帖子、队伍和作品。管理者决定保留或撤下，原作者和举报人各看自己的处理结果。 | [帖子](../../services/event/test/moderation.test.ts)、[板块](../../services/activity/test/moderation.test.ts)、[撤下后各入口](../../services/activity/test/moderation-surfaces.test.ts) |
 | B17 | 参加者查看本场通知，单条或全部设为已读。失效目标不给旧内容，断开后恢复投递不重复。 | [个人通知](../../services/notify/test/inbox.test.ts)、[复查目标](../../services/notify/test/targets.test.ts)、[补投](../../services/notify/test/redis.test.ts) |
 | B18 | 报名结果、公告、调场、切时段、入队申请和处理、介绍和回应、举报处理按本人身份送达。 | [三人两场](../../scripts/e2e/inbox.mjs)、[九类通知](../../scripts/e2e/inbox.test.mjs)、[介绍](../../services/contact/test/notifications.test.ts) |
-| U02 | 成员打开活动即可按当前时段看海报、主线、画像与找人状态、八个入口、通知和环节。没画像仍能办现场的事。 | [六套五段和八格](../../apps/api/test/member-home-matrix.test.ts)、[状态和权限](../../apps/api/test/member-home-access.test.ts)、[回到原场](../../apps/api/test/member-home-routing.test.ts)、[从审批到回顾](../../scripts/e2e/member-home.mjs) |
+| U02 | 活动主页接口按当前时段返回海报、主线、画像与找人状态、八个入口、通知和环节。没画像仍能办现场的事。 | [六套五段和八格](../../apps/api/test/member-home-matrix.test.ts)、[状态和权限](../../apps/api/test/member-home-access.test.ts)、[回到原场](../../apps/api/test/member-home-routing.test.ts)、[从审批到回顾](../../scripts/e2e/member-home.mjs) |
 | B19、U03 | 用户可交自己的简历、作品或链接，没材料也能开始。快填可以中断再继续，单存草稿不会解锁推荐。 | [中断和快填](../../services/profile/test/first-step.test.ts)、[四种输入](../../services/profile/test/first-step-material.test.ts)、[材料授权和故障](../../apps/api/test/material-service.test.ts) |
 | U04 | 助手依据本人的材料继续追问，不能把否认、别的会话或已经改过的答案当成确认。超时后可以手填或重试。 | [本人选择与撤回](../../apps/api/test/interview-materials.test.ts)、[提问场景](../../services/profile/test/interview-guidance.test.ts)、[来源和修改](../../services/profile/test/interview-evidence.test.ts)、[确认卡和同轮回复](../../apps/api/test/interview-confirmation.test.ts)、[超时](../../services/agent/test/runtime.test.ts) |
 | U05 | 本人可逐项查看、改正和删除草稿。换读者预览时只给该读者允许看到的内容，新草稿不会改旧分享。 | [三种读者](../../services/profile/test/visibility.test.ts)、[多轮修改与发布版](../../services/profile/test/interview-evidence.test.ts) |
@@ -46,7 +48,7 @@
 | B29 | 结束后停止新报名和新介绍，只允许仍有资格的人回顾。移出或重批后旧入场记录不可冒用。 | [跨服务结束和退场](../../apps/api/test/event-lifecycle.test.ts)、[管理者参赛截止](../../services/activity/test/member-deadlines.test.ts)、[创建者注销](../../services/roster/test/enrollment-boundaries.test.ts)、[现场操作](../../services/activity/test/onsite-eligibility.test.ts)、[只回顾](../../services/match/test/discovery.test.ts)、[结束后禁止新找人](../../services/match/test/guarded-dialogue.test.ts) |
 | B30 | 本人可修订见面反馈，没聊和没回答分开。活动评价匿名，分享意愿、保存、复制与本人确认分享分别记录。 | [双方看不到彼此答案](../../services/match/test/meeting-feedback.test.ts)、[匿名评价](../../services/activity/test/feedback.test.ts)、[分享统计](../../services/match/test/meeting-report.test.ts) |
 | B31 | 主办方能按当前入场名单导出报名和签到表。汇总保护小组隐私，同一个人不会因多次交流重复计入。 | [两类对账](../../apps/api/test/reports-reconciliation.test.ts)、[有无签到的分母](../../services/activity/test/attendance-report.test.ts)、[小组保护](../../services/match/test/meeting-report.test.ts)、[两种屏宽下载](../../apps/app/test/pages/reconciliation.mjs) |
-| B32 | 临近到期提醒先导出，结束满 30 天后按场清理需要、推荐记录和名单答卷，先保留匿名汇总，失败可重试。 | [提醒和到期边界](../../services/event/test/retention.test.ts)、[名单清理](../../services/roster/test/retention.test.ts)、[匿名人数](../../services/roster/test/roster-totals.test.ts)、[先汇总后清理](../../services/match/test/retention.test.ts)、[到期后保留联系](../../services/contact/test/retention.test.ts)、[跨服务清理](../../scripts/e2e/retention.mjs)、[缓存隔离](../../services/match/test/scoped-sessions.test.ts)、[注销](../../apps/api/test/erasure.test.ts) |
+| B32 | 临近到期提醒先导出，结束满 30 天后按场清理需要、推荐和找人对话、介绍来源及名单答卷，保留匿名汇总与独立授权，失败可重试。 | [提醒和到期边界](../../services/event/test/retention.test.ts)、[名单清理](../../services/roster/test/retention.test.ts)、[匿名人数](../../services/roster/test/roster-totals.test.ts)、[先汇总后清理](../../services/match/test/retention.test.ts)、[到期后保留联系](../../services/contact/test/retention.test.ts)、[对话按场清理](../../services/agent/test/retention.test.ts)、[跨服务清理](../../scripts/e2e/retention.mjs)、[缓存隔离](../../services/match/test/scoped-sessions.test.ts)、[注销](../../apps/api/test/erasure.test.ts) |
 
 ## 怎么复查
 
