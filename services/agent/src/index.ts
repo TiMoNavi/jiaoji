@@ -9,6 +9,7 @@ import { createLibreChat } from "./librechat";
 import { createLibreChatAgents } from "./librechat-agents";
 import { createAgentStore, createRuntimeAgents } from "./store";
 import { conversationRoutes, type Authenticate } from "./conversations";
+import type { MatchReview } from "./people-check";
 import type { TurnRuntime } from "./turn";
 
 export type { Authenticate } from "./conversations";
@@ -113,6 +114,7 @@ export async function createAgentRuntime(
   tools: ToolSource = [],
   /** 找人及本场问答都必须核对授权。无助手服务时仅开放其他模块。 */
   assistants?: AssistantApi,
+  matches?: MatchReview,
 ) {
   const config = runtimeConfig(env);
   if (!config) return undefined;
@@ -128,11 +130,13 @@ export async function createAgentRuntime(
     config.MCP_SERVICE_KEY,
     withUiTools(redis, tools),
     assistants,
+    matches,
   );
   const register = conversationRoutes(
     { redis, store, callAgent, agentOf },
     authenticateUser,
     assistants,
+    matches,
   );
   return { register, gateway, close: () => redis.quit() };
 }

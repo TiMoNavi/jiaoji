@@ -14,6 +14,8 @@ import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprot
 import { deliverToolResult, sameSecret } from "@jiaoji/server";
 import type { AgentTool, Delegation, ToolContext, ToolSource } from "@jiaoji/server";
 import { appendEvent } from "./replay";
+import type { MatchReview } from "./people-check";
+import { preparePeopleTool } from "./people-tools";
 import type { Redis } from "./replay";
 import type { createAgentStore } from "./store";
 
@@ -26,20 +28,28 @@ export const delegate = (redis: Redis, runId: string, value: TurnDelegation) =>
   redis.set(delegationKey(runId), JSON.stringify(value), { EX: DELEGATION_SECONDS });
 export const revoke = (redis: Redis, runId: string) => redis.del(delegationKey(runId));
 
-export type AssistantApi = InternalApi<typeof ASSISTANT_INTERNAL>;
+export type AssistantApi = Pick<InternalApi<typeof ASSISTANT_INTERNAL>, "resolve" | "call">;
 
 const blocked = (error: string) => ({ text: JSON.stringify({ error }), ok: false });
 const delivered = (value: unknown) => ({ text: JSON.stringify(value ?? null), ok: true });
 
 /** 归助手管的工具不直接执行，交给助手服务检查授权后转发 */
 async function callThroughAssistant(
-  assistants: AssistantApi,
+  request: GatewayRequest & { assistants: AssistantApi },
   tool: AgentTool,
   { assistant, ...owner }: TurnDelegation,
   input: unknown,
   ctx: ToolContext,
 ) {
   if (!assistant) return blocked("这个对话不能使用这项能力");
+  const { assistants, store, matches } = request;
+  const name = contractToolName(tool.namespace, tool.definition.name);
+  const people = name && capabilityOfTool(name)?.name.startsWith("people.");
+  const review = { id: owner.conversationId, userId: owner.userId, store, matches };
+  const check =
+    people && assistant.purpose !== "activity" && assistant.event_id
+      ? await preparePeopleTool(review, assistant.event_id, name, input)
+      : undefined;
   const { denied, ...result } = await assistants.call({
     ...assistant,
     owner,
@@ -47,7 +57,10 @@ async function callThroughAssistant(
     name: tool.definition.name,
     input,
   });
-  return denied ? blocked(denied) : delivered(await deliverToolResult(result, ctx));
+  if (denied) return blocked(denied);
+  if (people && !check) return blocked("当前活动问答不可找人");
+  await check?.(result);
+  return delivered(await deliverToolResult(result, ctx));
 }
 
 const echo: AgentTool = {
@@ -69,6 +82,7 @@ type GatewayRequest = {
   redis: Redis;
   store: ReturnType<typeof createAgentStore>;
   assistants?: AssistantApi;
+  matches?: MatchReview;
   namespace: string;
   exposed: AgentTool[];
   runId?: string;
@@ -123,18 +137,19 @@ async function toolList({ redis, assistants, exposed, runId }: GatewayRequest) {
 }
 
 async function invokeTool(
-  { redis, namespace, assistants }: GatewayRequest,
+  request: GatewayRequest,
   tool: AgentTool,
   owner: TurnDelegation,
   args: unknown,
 ) {
+  const { redis, namespace, assistants } = request;
   const ctx = toolContext(redis, owner.conversationId);
   try {
     const input = args ?? {};
     const contract = contractToolName(namespace, tool.definition.name);
     const governed = assistants && contract && capabilityOfTool(contract);
     if (governed) {
-      return await callThroughAssistant(assistants, tool, owner, input, ctx);
+      return await callThroughAssistant({ ...request, assistants }, tool, owner, input, ctx);
     }
     if (owner.assistant) {
       const local = contract && ASSISTANT_BASE_TOOLS.includes(contract);
@@ -203,6 +218,7 @@ export function createGateway(
   tools: ToolSource = [],
   /** 正式环境总是接入。测试缺少助手服务时，活动助手的委派必须拒绝。 */
   assistants?: AssistantApi,
+  matches?: MatchReview,
 ) {
   const gateway = new Hono();
   const load = typeof tools === "function" ? tools : async () => tools;
@@ -214,7 +230,7 @@ export function createGateway(
     const exposed = [echo, ...(await load())].filter((tool) => tool.namespace === namespace);
     if (exposed.length === 0) return c.notFound();
     const runId = c.req.header("x-run-id");
-    return serveTools({ redis, store, assistants, namespace, exposed, runId }, c.req.raw);
+    return serveTools({ redis, store, assistants, matches, namespace, exposed, runId }, c.req.raw);
   });
   return gateway;
 }

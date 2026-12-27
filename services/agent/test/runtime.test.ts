@@ -16,7 +16,16 @@ const begin = vi.fn(async () => ({ seq: 5, context: [{ role: "assistant", conten
 const finish = vi.fn(async () => undefined);
 const currentModule = vi.fn(async () => "profile");
 const matches = vi.fn(async () => true);
-const store = { create: vi.fn(), owner, module: currentModule, begin, finish, matches };
+const peopleHistory = vi.fn(async () => ({ expected_ids: [], require_history: false }));
+const store = {
+  create: vi.fn(),
+  owner,
+  module: currentModule,
+  begin,
+  finish,
+  matches,
+  peopleHistory,
+};
 vi.mock("../src/store", () => ({ createAgentStore: () => store }));
 
 // 用内存记录锁、工具委派和事件顺序，消息流仍走正式的编码、回放和路由。
@@ -87,6 +96,7 @@ async function appFor(assistants?: AssistantApi) {
     },
     [],
     assistants,
+    { sessionVisible: async () => ({ visible: true }) },
   );
   const app = new Hono();
   app.onError((error, c) => c.text(error instanceof AppError ? error.code : error.message, 400));
@@ -226,10 +236,10 @@ function workshop() {
   return { assistant, resolve, call: vi.fn() };
 }
 
-function ask(app: Hono, module: string) {
+function ask(app: Hono, module: string, event_id?: string) {
   return app.request(path + "/turns", {
     method: "POST",
-    body: JSON.stringify({ module, text: "今天有什么环节？" }),
+    body: JSON.stringify({ module, event_id, text: "今天有什么环节？" }),
   });
 }
 
@@ -354,3 +364,17 @@ it("未接入助手服务、旧版缺少授权记录时，找人不能直接调�
   expect(await (await app.request(path + "/stream")).text()).toBe("forbidden");
   expect(send).not.toHaveBeenCalled();
 });
+
+it.each(["activity", "people"] as const)(
+  "首轮带对本场编号的 %s 仍按服务器的当前资格和配置发起",
+  async (purpose) => {
+    const service = workshop();
+    service.assistant.purpose = purpose;
+    if (purpose === "activity") service.assistant.tools = ["activity.schedule"];
+    currentModule.mockResolvedValue(purpose);
+    const app = await appFor(service);
+    const response = await ask(app, purpose, service.assistant.event_id!);
+    expect(await response.text()).toContain("message.done");
+    expect(send).toHaveBeenCalledTimes(1);
+  },
+);

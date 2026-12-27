@@ -1,5 +1,5 @@
 import { setTimeout as wait } from "node:timers/promises";
-import { encodeSse, Uuid } from "@jiaoji/schema";
+import { encodeSse, Uuid, type SseEvent } from "@jiaoji/schema";
 import { stream } from "hono/streaming";
 import { bodyLimit } from "hono/body-limit";
 import type { Context, Hono } from "hono";
@@ -8,7 +8,8 @@ import { randomUUID } from "node:crypto";
 import type { AssistantApi } from "./gateway";
 import { eventsAfter, latestEventId, releaseTurn, turnLock, type Redis } from "./replay";
 import { runTurn, type TurnRuntime } from "./turn";
-import { reviewSession, streamFailure, submitSession } from "./session";
+import type { MatchReview } from "./people-check";
+import { reviewSession, streamFailure, submitSession, type Recheck } from "./session";
 export type Authenticate = (request: Request) => Promise<string | null>;
 
 // 对话锁需要比 turn.ts 里的模型超时时间更长。
@@ -28,13 +29,41 @@ async function identify(c: Context, authenticateUser: Authenticate) {
   if (!userId) throw new AppError("unauthorized", "请先登录");
   const id = Uuid.safeParse(c.req.param("id"));
   if (!id.success) throw new AppError("bad_request", "无效的对话 ID");
-  return { userId, id: id.data };
+  return { userId, id: id.data, account: () => authenticateUser(c.req.raw) };
 }
 
 function streamHeaders(c: Context) {
   c.header("Content-Type", "text/event-stream; charset=utf-8");
-  c.header("Cache-Control", "no-cache, no-transform");
+  c.header("Cache-Control", "private, no-store, no-transform");
   c.header("X-Accel-Buffering", "no");
+}
+
+// 同一批复验过的事件一次写完，避免慢连接在逐条发送之间滞留过期内容。
+function encodeBatch(events: SseEvent[], until?: string) {
+  const stop = events.findIndex(
+    (event) => event.type === "message.done" && event.data.message_id === until,
+  );
+  const batch = stop < 0 ? events : events.slice(0, stop + 1);
+  return { text: batch.map(encodeSse).join(""), last: batch.at(-1)!.id, done: stop >= 0 };
+}
+
+function interrupted(last: () => number): NonNullable<Parameters<typeof stream>[2]> {
+  return async (_error, output) => {
+    if (output.aborted) return;
+    const data = {
+      code: "unavailable",
+      message: "这段对话暂时无法读取，请重新打开",
+      retryable: true,
+    };
+    // 旧卡片或缓存格式错误时不把原始内容交给日志或页面。
+    await output.write(encodeSse({ id: last(), type: "run.error", data }));
+  };
+}
+
+async function finished(redis: Redis, id: string, after: number) {
+  if (await redis.exists(turnLock(id))) return false;
+  // 解锁恰好发生在上次读取后时，仍需发完最后一批。
+  return !(await eventsAfter(redis, id, after)).length;
 }
 
 function eventStream(
@@ -42,39 +71,38 @@ function eventStream(
   c: Context,
   id: string,
   after: number,
-  recheck?: Awaited<ReturnType<typeof reviewSession>>,
+  recheck?: Recheck,
   until?: string,
 ) {
   streamHeaders(c);
-  return stream(c, async (output) => {
+  const send: Parameters<typeof stream>[1] = async (output) => {
     let nextHeartbeat = Date.now() + 15_000;
     while (!output.aborted) {
       const events = await eventsAfter(redis, id, after);
-      if (recheck && events.length) {
-        const failure = await streamFailure(recheck);
+      if (recheck && (events.length || Date.now() >= nextHeartbeat)) {
+        const failure = await streamFailure(recheck, events);
         if (failure) {
           await output.write(encodeSse({ id: after, type: "run.error", data: failure }));
           return;
         }
       }
-      for (const event of events) {
-        await output.write(encodeSse(event));
-        after = event.id;
-        if (until && event.type === "message.done" && event.data.message_id === until) return;
+      if (events.length) {
+        const batch = encodeBatch(events, until);
+        await output.write(batch.text);
+        after = batch.last;
+        if (batch.done) return;
       }
       if (events.length === 128) continue;
-      if (!(await redis.exists(turnLock(id)))) {
-        const tail = await eventsAfter(redis, id, after);
-        if (tail.length) continue;
-        return;
-      }
+      if (await finished(redis, id, after)) return;
       if (Date.now() >= nextHeartbeat) {
         await output.write(": ping\n\n");
         nextHeartbeat = Date.now() + 15_000;
       }
       await wait(150);
     }
-  });
+  };
+  const onError = interrupted(() => after);
+  return stream(c, send, onError);
 }
 
 async function readTurn(c: Context) {
@@ -94,7 +122,11 @@ async function readTurn(c: Context) {
   ) {
     throw new AppError("validation_failed", "请选择画像、办活动、找人或活动问答");
   }
-  return { value, requestedCursor, asked } as const;
+  const eventId =
+    body && typeof body === "object" && "event_id" in body ? body.event_id : undefined;
+  const parsed = Uuid.optional().safeParse(eventId);
+  if (!parsed.success) throw new AppError("validation_failed", "活动编号有误，请回活动重新打开");
+  return { value, requestedCursor, asked, expectedEventId: parsed.data } as const;
 }
 
 async function lockTurn(
@@ -120,11 +152,15 @@ async function submit(
   runtime: TurnRuntime,
   authenticate: Authenticate,
   assistants?: AssistantApi,
+  matches?: MatchReview,
 ) {
   const { store, redis } = runtime;
-  const { userId, id } = await identify(c, authenticate);
-  const { value, requestedCursor, asked } = await readTurn(c);
-  const session = await submitSession({ store, assistants, id, userId }, asked);
+  const { userId, id, account } = await identify(c, authenticate);
+  const { value, requestedCursor, asked, expectedEventId } = await readTurn(c);
+  const session = await submitSession(
+    { store, assistants, matches, id, userId, account, expectedEventId },
+    asked,
+  );
   const runId = randomUUID();
   const messageId = randomUUID();
   const after = await lockTurn(redis, id, runId, requestedCursor);
@@ -141,32 +177,44 @@ async function submit(
   return eventStream(redis, c, id, after, session.recheck, messageId);
 }
 
+const limitTurn = bodyLimit({
+  maxSize: 64 * 1024,
+  onError: () => {
+    throw new AppError("payload_too_large", "对话请求体超出限制");
+  },
+});
+
 export function conversationRoutes(
   runtime: TurnRuntime,
   authenticate: Authenticate,
   assistants?: AssistantApi,
+  matches?: MatchReview,
 ) {
   const { store, redis } = runtime;
+  const review = async (c: Context) =>
+    reviewSession({ store, assistants, matches, ...(await identify(c, authenticate)) });
   return function register(api: Hono) {
+    api.use("/conversations/:id/*", async (c, next) => {
+      c.header("Cache-Control", "private, no-store");
+      await next();
+    });
+    api.get("/conversations/:id/access", async (c) => {
+      const session = await review(c);
+      if (!session) throw new AppError("not_found", "找不到此对话");
+      return c.json(await session.access());
+    });
     api.delete("/conversations/:id", async (c) => {
       const { userId, id } = await identify(c, authenticate);
       if (!(await store.remove(id, userId))) throw new AppError("not_found", "找不到此对话");
       return c.body(null, 204);
     });
-    api.use(
-      "/conversations/:id/turns",
-      bodyLimit({
-        maxSize: 64 * 1024,
-        onError: () => {
-          throw new AppError("payload_too_large", "对话请求体超出限制");
-        },
-      }),
+    api.use("/conversations/:id/turns", limitTurn);
+    api.post("/conversations/:id/turns", (c) =>
+      submit(c, runtime, authenticate, assistants, matches),
     );
-    api.post("/conversations/:id/turns", (c) => submit(c, runtime, authenticate, assistants));
     api.get("/conversations/:id/stream", async (c) => {
-      const { userId, id } = await identify(c, authenticate);
-      const recheck = await reviewSession({ store, assistants, id, userId });
-      return eventStream(redis, c, id, cursor(c), recheck);
+      const session = await review(c);
+      return eventStream(redis, c, c.req.param("id"), cursor(c), session?.recheck);
     });
   };
 }

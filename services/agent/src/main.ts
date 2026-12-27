@@ -8,6 +8,7 @@ import {
   AGENT_INTERNAL,
   ASSISTANT_INTERNAL,
   IDENTITY_INTERNAL,
+  MATCH_INTERNAL,
   TOOL_INTERNAL,
 } from "@jiaoji/schema";
 import {
@@ -30,6 +31,7 @@ export interface AgentServiceOptions {
   db: Db;
   identityUrl: string;
   assistantUrl: string;
+  matchUrl?: string;
   /** 提供 AI 工具的进程（含 core：访谈里确认头像的工具在那里） */
   toolUrls: string[];
   token: string;
@@ -57,7 +59,10 @@ export async function createAgentServiceApp(options: AgentServiceOptions) {
     token,
     fetch,
   });
-  const agent = await createAgentRuntime(db, authenticate, env, tools, assistants);
+  const matches = options.matchUrl
+    ? internalClient("match", MATCH_INTERNAL, { url: options.matchUrl, token, fetch })
+    : undefined;
+  const agent = await createAgentRuntime(db, authenticate, env, tools, assistants, matches);
   if (!agent) {
     throw new Error(
       "对话服务缺配置：LIBRECHAT_URL、LIBRECHAT_API_KEY、LIBRECHAT_ECHO_AGENT_ID、MCP_SERVICE_KEY、REDIS_URL",
@@ -96,6 +101,7 @@ async function main(env = process.env) {
     db: createDb(required("DATABASE_URL")).db,
     identityUrl: required("IDENTITY_SERVICE_URL"),
     assistantUrl: required("ASSISTANT_SERVICE_URL"),
+    matchUrl: required("MATCH_SERVICE_URL"),
     toolUrls: required("TOOL_SERVICE_URLS")
       .split(",")
       .map((url) => url.trim())
