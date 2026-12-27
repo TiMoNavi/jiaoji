@@ -5,21 +5,39 @@ import { examples, invite, date } from "./fixtures.mjs";
 import assert from "node:assert/strict";
 
 export const origin = `http://127.0.0.1:${process.env.PAGE_TEST_PORT ?? "14772"}`;
+assert.equal(new URL(origin).origin, origin);
+assert.equal(new URL(origin).hostname, "127.0.0.1");
+
+export const apiPort = Number(
+  process.env.PAGE_TEST_API_PORT ?? (origin.endsWith(":16773") ? 16772 : 14771),
+);
+assert(Number.isInteger(apiPort) && apiPort > 0 && apiPort <= 65535);
+assert.notEqual(origin, "http://127.0.0.1:" + apiPort);
 
 const unavailable = { error: { code: "not_found", message: "没有这条示例记录" } };
 
-export async function mockBackend() {
+export async function mockBackend({ anonymous = false } = {}) {
   const server = createServer((request, response) => {
     const pathname = new URL(request.url, origin).pathname;
     const found = pathname === "/api/invites/MAP234";
     response.writeHead(found ? 200 : 404, { "Content-Type": "application/json" });
-    const inside = request.headers.cookie?.split("; ").includes("jiaoji_session=example-active");
-    const viewer = inside
-      ? { role: "member", duties: [], state: "active", event_id: eventId }
-      : invite.viewer;
+    const session = request.headers.cookie?.split(/;\s*/);
+    const active = session?.includes("jiaoji_session=example-active");
+    const pending = session?.includes("jiaoji_session=example-pending");
+    const viewer =
+      active || pending
+        ? {
+            role: "member",
+            duties: [],
+            state: active ? "active" : "pending",
+            event_id: active ? eventId : null,
+          }
+        : anonymous
+          ? null
+          : invite.viewer;
     response.end(JSON.stringify(found ? { ...invite, viewer } : unavailable));
   });
-  server.listen(14771, "127.0.0.1");
+  server.listen(apiPort, "127.0.0.1");
   await once(server, "listening");
   return server;
 }
@@ -33,6 +51,14 @@ function turn() {
     .join("");
 }
 
+function conversationAccess(route, test, key) {
+  const module = test.threads.get(key.split("/")[2]);
+  if (!module) return route.fulfill({ status: 404, json: unavailable });
+  return route.fulfill({
+    json: { user_id: test.data["/account/me"].id, event_id: eventId, module, reviewable: true },
+  });
+}
+
 async function respond(route, test) {
   const req = route.request();
   const url = new URL(req.url());
@@ -40,16 +66,14 @@ async function respond(route, test) {
   if (!url.pathname.startsWith("/api/")) return route.continue();
   const key = url.pathname.slice(4);
   test.calls.push({ key, query: url.search, verb: req.method(), body: req.postData() });
+  if (test.allowed && !test.allowed(key, req.method())) {
+    test.errors.push("当前身份不应请求 " + key);
+    return route.fulfill({ status: 404, json: unavailable });
+  }
   if (test.hold === key) await test.pause;
   if (key === "/auth/login")
     return route.fulfill({ contentType: "text/html", body: "<h1>本机登录</h1>" });
-  if (/^\/conversations\/[^/]+\/access$/.test(key)) {
-    const module = test.threads.get(key.split("/")[2]);
-    if (!module) return route.fulfill({ status: 404, json: unavailable });
-    return route.fulfill({
-      json: { user_id: test.data["/account/me"].id, event_id: eventId, module, reviewable: true },
-    });
-  }
+  if (/^\/conversations\/[^/]+\/access$/.test(key)) return conversationAccess(route, test, key);
   if (/^\/conversations\/[^/]+\/turns$/.test(key)) {
     if (test.failTurn)
       return route.fulfill({ status: 503, json: { error: { message: "模拟服务繁忙" } } });

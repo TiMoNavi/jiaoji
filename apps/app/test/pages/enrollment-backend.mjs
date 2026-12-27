@@ -1,7 +1,7 @@
 // 和登录回跳轮流占用本机虚构接口。第二组端口供独立工作树使用。
 import { createServer } from "node:http";
 import { once } from "node:events";
-import { origin } from "./backend.mjs";
+import { apiPort, origin } from "./backend.mjs";
 import { eventId, invite, owned } from "./fixtures.mjs";
 
 export const base = "/events/" + eventId;
@@ -63,7 +63,7 @@ export async function inviteApi(fixture) {
     res.writeHead(ok ? 200 : 404, { "Content-Type": "application/json" });
     res.end(JSON.stringify(ok ? fixture.invite : {}));
   });
-  server.listen(origin.endsWith(":16773") ? 16772 : 14771, "127.0.0.1");
+  server.listen(apiPort, "127.0.0.1");
   await once(server, "listening");
   return server;
 }

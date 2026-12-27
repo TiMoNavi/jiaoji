@@ -1,5 +1,6 @@
 import { eventId, activityId } from "./fixtures.mjs";
 import { origin } from "./backend.mjs";
+import { configureMember, entered, outside } from "./member-home.mjs";
 import assert from "node:assert/strict";
 
 const action = (page, name) => page.getByRole("button", { name, exact: true }).first();
@@ -22,7 +23,8 @@ async function register({ page, calls }) {
   await page.waitForURL("**/events");
   assert.equal(JSON.parse(calls.find((c) => c.key === "/auth/register").body).display_name, "林禾");
 }
-async function join({ page, calls }) {
+async function join(test) {
+  const { page, calls } = test;
   await action(page, "立即报名").click();
   await says(page, "提交后需要主办方通过");
   assert(!calls.some((c) => c.key.endsWith("/join")));
@@ -31,6 +33,7 @@ async function join({ page, calls }) {
   assert.equal(calls.filter((c) => c.key.endsWith("/join") && c.verb === "POST").length, 1);
   await action(page, "关闭").click();
   await says(page, "等待主办方通过");
+  await outside(test);
 }
 async function create({ page, calls }) {
   await page.getByPlaceholder("例如：智能硬件黑客松").fill("河岸创作夜");
@@ -81,12 +84,18 @@ async function screen({ page }) {
   await page.getByText("返回管理页").click();
   await page.waitForURL(`**/organizer/${eventId}`);
 }
-async function scan({ page, calls }) {
+async function scan(test) {
+  const { page, calls } = test;
   const act = calls.find((c) => c.key.endsWith("/actions"));
   assert.equal(act.verb, "POST");
   assert.equal(JSON.parse(act.body).input.token, "entry");
+  await configureMember(test, () => true);
+  await page
+    .context()
+    .addCookies([{ name: "jiaoji_session", value: "example-active", url: origin }]);
   await page.getByText("进入活动主页").click();
   await page.waitForURL("**/e/MAP234");
+  await entered(test);
 }
 async function inbox({ page }) {
   await page.getByText("发出的", { exact: true }).first().click();
