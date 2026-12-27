@@ -13,6 +13,7 @@ import { agentTool, createToolApi, remoteTools, type Delegation } from "@jiaoji/
 import { internalClient, internalHandler } from "@jiaoji/service-kit";
 import { vi } from "vitest";
 import { createAgentServiceApp } from "../src/main";
+import { applyTurn } from "./retention-turn";
 
 export function memoryRedis() {
   const keys = new Map<string, string>();
@@ -32,11 +33,11 @@ export function memoryRedis() {
     async eval(_script: string, input: { keys: string[]; arguments: string[] }) {
       const [key, stream] = input.keys;
       const value = input.arguments[0]!;
-      if (!stream) return keys.get(key!) === value && keys.delete(key!);
-      const messages = events.get(stream) ?? [];
+      if (input.keys.length < 4) return applyTurn(keys, input.keys, input.arguments);
+      const messages = events.get(stream!) ?? [];
       const seq = messages.push(value);
       keys.set(key!, String(seq));
-      events.set(stream, messages);
+      events.set(stream!, messages);
       return seq;
     },
     async xRange(key: string, start: string) {

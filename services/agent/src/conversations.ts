@@ -6,7 +6,14 @@ import type { Context, Hono } from "hono";
 import { AppError, redactContacts } from "@jiaoji/server";
 import { randomUUID } from "node:crypto";
 import type { AssistantApi } from "./gateway";
-import { eventsAfter, latestEventId, releaseTurn, turnLock, type Redis } from "./replay";
+import {
+  eventsAfter,
+  latestEventId,
+  releaseTurn,
+  retiredKey,
+  turnLock,
+  type Redis,
+} from "./replay";
 import { runTurn, type TurnRuntime } from "./turn";
 import type { MatchReview } from "./people-check";
 import { reviewSession, streamFailure, submitSession, type Recheck } from "./session";
@@ -157,6 +164,7 @@ async function submit(
   const { store, redis } = runtime;
   const { userId, id, account } = await identify(c, authenticate);
   const { value, requestedCursor, asked, expectedEventId } = await readTurn(c);
+  if (await redis.exists(retiredKey(id))) throw new AppError("not_found", "对话已清理，请新建对话");
   const session = await submitSession(
     { store, assistants, matches, id, userId, account, expectedEventId },
     asked,

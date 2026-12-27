@@ -120,7 +120,7 @@ export async function createAgentRuntime(
   if (!config) return undefined;
   const authenticateUser = authenticate ?? identifyDeveloper(env);
   const redis = await connectRedis(config.REDIS_URL);
-  const store = createAgentStore(db);
+  const store = createAgentStore(db, matches);
   const callAgent = createLibreChat(config.LIBRECHAT_URL, config.LIBRECHAT_API_KEY);
   const ownAgents = assistantAgents(db, env, config.LIBRECHAT_URL);
   const agentOf = selectAgent(env, config.LIBRECHAT_ECHO_AGENT_ID, ownAgents);

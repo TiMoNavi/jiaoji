@@ -2,8 +2,8 @@ import { randomUUID } from "node:crypto";
 import type { ResolvedAssistant, SseEvent } from "@jiaoji/schema";
 import type { AgentMessage, createLibreChat } from "./librechat";
 import type { createAgentStore } from "./store";
-import { delegate, revoke } from "./gateway";
-import { appendEvent, releaseTurn, type Redis } from "./replay";
+import { delegateCurrentTurn, revoke } from "./gateway";
+import { appendEvent, releaseTurn, turnLock, type Redis } from "./replay";
 import { isEventFactQuestion } from "./event-question";
 import { AssistantOutputFilter, sanitizeAssistantOutput } from "./output";
 import { redactContacts } from "@jiaoji/server";
@@ -72,46 +72,37 @@ function messagesFor(
 }
 
 async function announce(redis: Redis, { id, messageId, runId, content }: Turn) {
-  await appendEvent(redis, id, {
-    type: "message.started",
-    data: { message_id: messageId, role: "assistant", run_id: runId },
-  });
+  await appendEvent(
+    redis,
+    id,
+    {
+      type: "message.started",
+      data: { message_id: messageId, role: "assistant", run_id: runId },
+    },
+    runId,
+  );
   if (content.items.length) {
-    await appendEvent(redis, id, {
-      type: "ui.directive",
-      data: {
-        directive_id: randomUUID(),
-        tool: "ui.save_contact_prompt",
-        args: { items: content.items },
+    await appendEvent(
+      redis,
+      id,
+      {
+        type: "ui.directive",
+        data: {
+          directive_id: randomUUID(),
+          tool: "ui.save_contact_prompt",
+          args: { items: content.items },
+        },
       },
-    });
+      runId,
+    );
   }
 }
 
-async function startTurn(
-  { redis, store, agentOf }: TurnRuntime,
-  request: Turn,
-  progress: Progress,
-) {
-  const { id, userId, runId, module, assistant, content } = request;
-  const eventQuestion =
-    (module === "people" || module === "activity") &&
-    isEventFactQuestion(content.text) &&
-    (!assistant || assistant.tools.includes("match.event_info"));
-  const agentId = await agentOf(module, eventQuestion, assistant);
-  const turn = await store.begin({
-    conversationId: id,
-    runId,
-    messageId: randomUUID(),
-    model: agentId,
-    content: content.text,
-  });
-  progress.seq = turn.seq;
-  await announce(redis, request);
-  await delegate(redis, runId, {
+function grantTools(redis: Redis, { id, userId, runId, assistant }: Turn, seq: number) {
+  return delegateCurrentTurn(redis, runId, {
     userId,
     conversationId: id,
-    turn: turn.seq,
+    turn: seq,
     ...(assistant
       ? {
           assistant: {
@@ -122,21 +113,51 @@ async function startTurn(
         }
       : {}),
   });
+}
+
+async function startTurn(
+  { redis, store, agentOf }: TurnRuntime,
+  request: Turn,
+  progress: Progress,
+) {
+  const { id, runId, module, assistant, content } = request;
+  const eventQuestion =
+    (module === "people" || module === "activity") &&
+    isEventFactQuestion(content.text) &&
+    (!assistant || assistant.tools.includes("match.event_info"));
+  const agentId = await agentOf(module, eventQuestion, assistant);
+  if ((await redis.get(turnLock(id))) !== runId) throw new Error("本轮已过期");
+  const turn = await store.begin({
+    userId: request.userId,
+    conversationId: id,
+    runId,
+    messageId: randomUUID(),
+    model: agentId,
+    content: content.text,
+  });
+  progress.seq = turn.seq;
+  await announce(redis, request);
+  await grantTools(redis, request, turn.seq);
   return { agentId, messages: messagesFor(eventQuestion, turn.context, content, module) };
 }
 
 async function emitDelta(
   redis: Redis,
-  { id, messageId }: Turn,
+  { id, messageId, runId }: Turn,
   progress: Progress,
   visible: string,
 ) {
   if (!visible) return;
   progress.answer += visible;
-  await appendEvent(redis, id, {
-    type: "message.delta",
-    data: { message_id: messageId, delta: visible },
-  });
+  await appendEvent(
+    redis,
+    id,
+    {
+      type: "message.delta",
+      data: { message_id: messageId, delta: visible },
+    },
+    runId,
+  );
 }
 
 async function answerTurn(runtime: TurnRuntime, request: Turn, progress: Progress) {
@@ -169,11 +190,43 @@ function retryMessage(module: Turn["module"]) {
     : "本轮对话未完成，请重试";
 }
 
+async function completeEvents(
+  redis: Redis,
+  { id, runId, messageId, module }: Turn,
+  finish: Progress["finish"],
+) {
+  try {
+    if (finish === "error") {
+      await appendEvent(
+        redis,
+        id,
+        {
+          type: "run.error",
+          data: { code: "upstream_failed", message: retryMessage(module), retryable: true },
+        },
+        runId,
+      );
+    }
+    await appendEvent(
+      redis,
+      id,
+      {
+        type: "message.done",
+        data: { message_id: messageId, finish_reason: finish },
+      },
+      runId,
+    );
+  } finally {
+    await releaseTurn(redis, id, runId);
+  }
+}
+
 async function finishTurn(
   { redis, store }: TurnRuntime,
-  { id, runId, messageId, module }: Turn,
+  turn: Turn,
   { seq, answer, finish }: Progress,
 ) {
+  const { id, runId, messageId } = turn;
   await revoke(redis, runId).catch(() => undefined);
   try {
     if (seq !== undefined) {
@@ -189,20 +242,7 @@ async function finishTurn(
   } catch {
     finish = "error";
   }
-  try {
-    if (finish === "error") {
-      await appendEvent(redis, id, {
-        type: "run.error",
-        data: { code: "upstream_failed", message: retryMessage(module), retryable: true },
-      });
-    }
-    await appendEvent(redis, id, {
-      type: "message.done",
-      data: { message_id: messageId, finish_reason: finish },
-    });
-  } finally {
-    await releaseTurn(redis, id, runId);
-  }
+  await completeEvents(redis, turn, finish);
 }
 
 export async function runTurn(runtime: TurnRuntime, request: Turn) {

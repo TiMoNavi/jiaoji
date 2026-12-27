@@ -2,10 +2,10 @@
  * agent 对其他模块开放的接口（13 第 4、5.3 节）。对话和消息只归 agent；
  * 拆进程后，核对原话用的数据改由 agent 放进工具调用信封。
  */
-import { toolCalls, agentRuns } from "./db";
+export { eraseConversations } from "./retention/store";
 import { conversations, messages } from "./db";
 import { type Db } from "@jiaoji/db";
-import { and, desc, eq, isNull, inArray } from "drizzle-orm";
+import { and, desc, eq, isNull } from "drizzle-orm";
 import type { AGENT_INTERNAL, InternalApi } from "@jiaoji/schema";
 import type { ConversationModule, Conversations } from "@jiaoji/server";
 
@@ -99,7 +99,10 @@ export function createConversations(db: Pick<Db, "select" | "insert" | "update">
   return { ...conversationHeads(db), ...eventBindings(db), ...messageHistory(db) };
 }
 
-export function createAgentApi(db: Db): InternalApi<typeof AGENT_INTERNAL> {
+export function createAgentApi(
+  db: Db,
+  unbind?: (id: string) => Promise<void>,
+): InternalApi<typeof AGENT_INTERNAL> {
   const chats = createConversations(db);
   return {
     async find({ user_id, id, module }) {
@@ -110,25 +113,11 @@ export function createAgentApi(db: Db): InternalApi<typeof AGENT_INTERNAL> {
     eventId: async ({ id }) => ({ event_id: await chats.eventId(id) }),
     bindEvent: async ({ id, event_id }) => ({ event_id: await chats.bindEvent(id, event_id) }),
     async unbindEvent({ event_id }) {
-      await chats.unbindEvent(event_id);
+      if (unbind) await unbind(event_id);
+      else await chats.unbindEvent(event_id);
       return {};
     },
     userTexts: async ({ id, limit }) => ({ texts: await chats.userTexts(id, limit) }),
     latestUserAt: async ({ id }) => ({ at: await chats.latestUserAt(id) }),
   };
-}
-
-/** 删掉一个人的对话和工具调用记录。用量记录（agent_runs）留着记账，但对不回人。 */
-export async function eraseConversations(db: Pick<Db, "select" | "delete">, userId: string) {
-  const own = db
-    .select({ id: conversations.id })
-    .from(conversations)
-    .where(eq(conversations.userId, userId));
-  const runs = db
-    .select({ id: agentRuns.runId })
-    .from(agentRuns)
-    .where(inArray(agentRuns.conversationId, own));
-  await db.delete(toolCalls).where(inArray(toolCalls.runId, runs));
-  await db.delete(messages).where(inArray(messages.conversationId, own));
-  await db.delete(conversations).where(eq(conversations.userId, userId));
 }

@@ -3,6 +3,8 @@ import { MATCH_INTERNAL } from "@jiaoji/schema";
 import { AppError } from "@jiaoji/server";
 import { and, eq, isNull } from "drizzle-orm";
 import { conversations } from "./db";
+import { lockPeople } from "./retention/store";
+import type { MatchReview } from "./people-check";
 
 export const ReviewHistory = MATCH_INTERNAL.sessionVisible.input
   .pick({ expected_ids: true, require_history: true })
@@ -37,7 +39,24 @@ function own(id: string, userId: string, eventId: string) {
   );
 }
 
-export function peopleRecords(db: Db) {
+async function confirmPeople(
+  matches: MatchReview,
+  id: string,
+  userId: string,
+  eventId: string,
+  review: ReturnType<typeof ReviewHistory.parse>,
+) {
+  // 注销处理可能已在工具查询期间完成，锁内复验防止又存下已失效的关联。
+  const { visible } = await matches.sessionVisible({
+    user_id: userId,
+    event_id: eventId,
+    session_id: id,
+    ...review,
+  });
+  if (!visible) throw new AppError("forbidden", "对话中的成员已不可用，请重新找人");
+}
+
+export function peopleRecords(db: Db, matches?: MatchReview) {
   return {
     async peopleHistory(id: string, userId: string, eventId: string) {
       const [record] = await db
@@ -49,6 +68,7 @@ export function peopleRecords(db: Db) {
     async rememberPeople(id: string, userId: string, eventId: string, ids: string[]) {
       const target = own(id, userId, eventId);
       await db.transaction(async (tx) => {
+        await lockPeople(tx, ids, "review");
         // 同一轮可并行调用多个工具。先锁定再合并，不能漏掉先前交付的人。
         const [record] = await tx
           .select({ state: conversations.state })
@@ -59,6 +79,7 @@ export function peopleRecords(db: Db) {
         if (!state) throw new AppError("forbidden", "当前对话无法继续，请重新打开找人");
         const expected_ids = [...new Set([...state.review.expected_ids, ...ids])];
         const review = ReviewHistory.parse({ expected_ids, require_history: true });
+        if (ids.length && matches) await confirmPeople(matches, id, userId, eventId, review);
         await tx
           .update(conversations)
           .set({ state: { ...state, review } })
