@@ -86,7 +86,7 @@ export async function checkinDetails(test) {
   await main.locator('.mh-slot[data-kind="checkin"]').click();
   await main.getByRole("heading", { name: "东门签到", exact: true }).waitFor();
   assert.equal(new URL(test.page.url()).hash, "#checkin");
-  assert.match(await main.locator(".act-list").innerText(), /已签到/);
+  await main.locator(".ac-member").getByText("已签到", { exact: true }).waitFor();
   assert.equal(await main.getByText("打开签到大屏").count(), 0);
   assert(
     test.calls.slice(start).some((item) => item.key === activitiesPath && item.verb === "GET"),

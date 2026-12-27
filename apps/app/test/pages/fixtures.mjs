@@ -145,8 +145,54 @@ export const members = Array.from({ length: 20 }, (_, index) => ({
   joined_at: index < 18 ? date : null,
 }));
 
+function organizerPages() {
+  const root = "/events/" + eventId;
+  const empty = { items: [], next_cursor: null };
+  return {
+    [root + "/content-reports"]: empty,
+    [root + "/activities/content-reports"]: empty,
+    [root + "/setup"]: {
+      state: "ready",
+      template_id: "hackathon",
+      created: true,
+      issues: [],
+      activities: [checkin],
+    },
+    [root + "/phases"]: {
+      event_id: eventId,
+      template_id: "hackathon",
+      time_zone: "Asia/Shanghai",
+      revision: 1,
+      profile_version: 1,
+      legacy: true,
+      manual_phase: null,
+      next_at: null,
+      current_phase: "making",
+      in_gap: false,
+      ended: false,
+      phases: [{ id: "making", label: "一起动手", goal: "找到能一起解决问题的人" }],
+    },
+    ["/assistants/events/" + eventId]: {
+      event_id: eventId,
+      capabilities: [],
+      assistants: [
+        {
+          name: "活动小助手",
+          instructions: "",
+          capabilities: [],
+          enabled: false,
+          version: 0,
+          preset: "people",
+          audience: "member",
+        },
+      ],
+    },
+  };
+}
+
 export function examples() {
   return {
+    ...organizerPages(),
     "/auth/registration": registration,
     "/auth/register": { display_name: me.display_name, invite: null },
     "/account/me": me,

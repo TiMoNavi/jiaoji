@@ -58,7 +58,11 @@ async function creation({ page, sample: fixture }) {
 async function importDraft({ page, sample: fixture }) {
   const panel = page.locator("#event-roster");
   await panel.waitFor();
-  assert(await button(page, "发布活动").isDisabled());
+  await page
+    .locator(".org-problems")
+    .getByText(/先导入有效名单/)
+    .waitFor();
+  assert.equal(await button(page, "发布活动").count(), 0);
   await panel.locator("input[type=file]").setInputFiles(sample);
   const form = panel.locator("form");
   const method = form.getByRole("checkbox", { name: "学号 + 核验码" });
@@ -82,6 +86,8 @@ async function importDraft({ page, sample: fixture }) {
   );
   assert.equal(await button(panel, "生成核验码").count(), 0);
   await button(page, "发布活动").click();
+  assert.equal(writes(fixture, "POST " + base + "/publish").length, 0);
+  await button(page, "确认发布").click();
   await button(panel, "生成核验码").waitFor();
   assert.equal(writes(fixture, "POST " + base + "/publish").length, 1);
 }
@@ -103,19 +109,28 @@ async function settings({ page, sample: fixture }) {
   await failed(panel);
   assert.equal(await select.inputValue(), "approval");
   fixture.fail.clear();
-  await select.selectOption("roster");
-  await page
-    .locator(".ap-stats")
-    .getByText(/仅限名单/)
-    .waitFor();
+  await changePolicy(page, select, "roster");
   assert.equal(await select.inputValue(), "roster");
-  await page.getByText("编辑活动信息", { exact: true }).click();
+  await button(page.locator("#event-edit"), "修改资料").click();
   assert.equal(await choice(page, "报名方式").inputValue(), "roster");
   const mode = choice(page.locator("#event-roster"), "核验通过后");
   assert(await mode.isDisabled());
   assert(await button(page, "删除名单").isDisabled());
-  await select.selectOption("open");
-  await page.locator(".ap-stats").getByText("凭邀请码直接加入").waitFor();
+  await changePolicy(page, select, "open");
+}
+
+async function changePolicy(page, select, policy) {
+  const saved = page.waitForResponse(
+    (r) => r.request().method() === "PATCH" && new URL(r.url()).pathname === "/api" + base,
+  );
+  await select.selectOption(policy);
+  const response = await saved;
+  assert(response.ok());
+  assert.equal((await response.json()).join_policy, policy);
+  await page.waitForFunction(
+    (value) => document.querySelector("#event-registration select")?.value === value,
+    policy,
+  );
 }
 
 async function purpose({ page, sample: fixture }) {
@@ -144,15 +159,23 @@ async function restrictions({ page, sample: fixture }) {
   fixture.event = { ...fixture.event, status: "draft", code: null, join_policy: "roster" };
   fixture.overview = overview(true, undefined, []);
   await page.goto(origin + pagePath);
-  await form.getByText(/先导入有效名单/).waitFor();
-  assert(await button(page, "发布活动").isDisabled());
+  await page
+    .locator(".org-problems")
+    .getByText(/先导入有效名单/)
+    .waitFor();
+  assert.equal(await button(page, "发布活动").count(), 0);
   fixture.overview = overview();
   fixture.event.is_owner = false;
   await page.reload();
-  await form.getByText(/需要创建者本人确认/).waitFor();
-  assert(await button(page, "发布活动").isDisabled());
+  await page
+    .getByText(/需要创建者本人确认/)
+    .first()
+    .waitFor();
+  assert.equal(await button(page, "发布活动").count(), 0);
+  await button(page.locator("#event-edit"), "修改资料").click();
   await button(page, "保存草稿").click();
-  await form.getByText("已保存", { exact: true }).waitFor();
+  await page.getByRole("link", { name: "资料已保存，返回总览核对" }).waitFor();
+  assert.equal(await form.count(), 1);
   assert.equal(writes(fixture, "POST " + base + "/publish").length, 1);
 }
 

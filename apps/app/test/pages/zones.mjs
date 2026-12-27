@@ -1,5 +1,6 @@
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
+import { eventId } from "./fixtures.mjs";
 import { setup, origin, mockBackend, finish } from "./backend.mjs";
 import { checkinDetails, configureMember, entered, outside } from "./member-home.mjs";
 
@@ -62,7 +63,10 @@ async function member(test, loaded) {
   assert((await loaded()).member, "已入场后没有加载成员主页");
   await checkinDetails(test);
   await main.locator(".mh-tabs").getByRole("link", { name: "我的", exact: true }).click();
-  await page.waitForURL(origin + "/me");
+  await page.waitForURL(
+    (url) =>
+      url.origin === origin && url.pathname === "/me" && url.searchParams.get("event") === eventId,
+  );
   await page.getByText("主页未发布", { exact: false }).first().waitFor();
   await page.locator(".ui-as-app").first().waitFor();
   assert((await loaded()).workspace, "个人主页没有加载工作台");
