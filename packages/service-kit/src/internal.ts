@@ -59,7 +59,7 @@ const methodRights: MethodRights = {
     signup: ["activeMembers", "membership", "managers"],
     event: ["gates", "context", "notificationTarget"],
     activity: ["notificationTarget"],
-    contact: ["notificationTarget"],
+    contact: ["notificationTarget", "availableIntroductions"],
   },
   api: {
     event: ["memberHome"],
@@ -95,6 +95,7 @@ const restrictedCallers: Partial<Record<ServiceName, Record<string, Allowed>>> =
     setPoster: "share",
   },
   signup: { managers: "notify" },
+  contact: { availableIntroductions: "notify", incomingSource: "match" },
   roster: { cleanup: "match", reconciliation: "api" },
   profile: {
     interviewSelection: "agent",
