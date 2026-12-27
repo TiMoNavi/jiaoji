@@ -1,3 +1,4 @@
+import { checkTextEdit, touchesImage } from "./editor-policy";
 import type { ProfileRuntime } from "./runtime";
 import { lensFor, prefetchLens } from "./lens";
 import { OpError, type Card, type DraftTransaction, type SessionRow } from "./types";
@@ -5,7 +6,7 @@ import { ensureSession, loadDraft, save } from "./draft";
 import { seedLayout, unplace } from "./layout";
 import { AppError } from "@jiaoji/server";
 import { pickInto } from "./choices";
-import { advancedStage, toFact, type FactRow } from "../model";
+import { advancedStage, toFact, metaOf, sourceOf, type FactRow } from "../model";
 import { meta, touch, validateItem } from "./facts";
 import type { Fact } from "@jiaoji/schema";
 
@@ -97,6 +98,8 @@ export async function reject(runtime: ProfileRuntime, userId: string, ids: strin
     for (const id of ids) {
       const row = draft.rows.get(id);
       if (!row) continue;
+      if (touchesImage(row.data))
+        throw new AppError("validation_failed", "请先在照片选择器中移除图片");
       row.status = "withdrawn";
       unplace(draft, id);
       touch(draft, row, now);
@@ -108,12 +111,28 @@ export async function reject(runtime: ProfileRuntime, userId: string, ids: strin
   });
 }
 
-type EditedFields = { text?: string; data?: Record<string, unknown>; audience?: Fact["audience"] };
+type EditedFields = {
+  text?: string;
+  data?: Record<string, unknown>;
+  audience?: Fact["audience"];
+  aiUse?: Fact["aiUse"];
+};
+
+function originalEvidence(row: FactRow) {
+  const prior = metaOf(row);
+  if (prior.original) return prior.original;
+  if (prior.origin === "user") return undefined;
+  return { source: sourceOf(row), origin: prior.origin, quote: prior.quote };
+}
 
 function applyOwnerEdit(runtime: ProfileRuntime, row: FactRow, patch: EditedFields) {
   const { clock } = runtime;
 
+  if (patch.audience) row.audience = patch.audience;
+  if (patch.aiUse) row.aiUse = [...patch.aiUse];
+  if (patch.text === undefined && patch.data === undefined) return;
   try {
+    checkTextEdit(patch.data);
     const next = patch.data
       ? { ...((row.data ?? {}) as Record<string, unknown>), ...patch.data }
       : ((row.data ?? {}) as Record<string, unknown>);
@@ -124,12 +143,13 @@ function applyOwnerEdit(runtime: ProfileRuntime, row: FactRow, patch: EditedFiel
     throw error;
   }
   if (patch.text) row.text = patch.text.slice(0, 500);
-  if (patch.audience) row.audience = patch.audience;
   row.status = "confirmed";
+  const original = originalEvidence(row);
   row.sourceKind = "user_edit";
   meta(row, {
     origin: "user",
     by: "user",
+    original,
     src: { kind: "user_edit" },
     confirmedAt: clock().toISOString(),
   });

@@ -8,6 +8,7 @@ import { checkApplicant, grant, prepareGrant } from "./grant";
 import { queueClaim, rosterTransaction } from "./locking";
 import { assertAvailable } from "./reservations";
 import type { RosterRuntime } from "./runtime";
+import { assertRetained } from "./retention";
 import { checkPurpose } from "./settings";
 import type { Transaction } from "./types";
 
@@ -122,8 +123,9 @@ export async function reject(
   eventId: string,
   applicationId: string,
 ) {
-  await manager(runtime, managerId, eventId);
+  const deadline = await manager(runtime, managerId, eventId);
   await rosterTransaction(runtime, eventId, async (tx) => {
+    assertRetained(deadline, runtime.clock());
     const { userId, entry } = await application(tx, eventId, applicationId);
     await assertAvailable(tx, eventId, runtime.clock(), { userId, entryId: entry.id });
     await tx

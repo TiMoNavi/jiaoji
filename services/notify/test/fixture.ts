@@ -24,6 +24,7 @@ function sourceFixture() {
       context: async ({ event_id }) => ({ context: { id: event_id, phase_version: 3 } }),
     },
     signups: {
+      managers: async () => ({ ids: [first] }),
       activeMembers: async () => ({
         ids: [...members].filter(([, state]) => state === "active").map(([id]) => id),
       }),

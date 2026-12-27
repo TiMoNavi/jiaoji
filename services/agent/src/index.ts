@@ -77,10 +77,12 @@ function selectAgent(
 ): TurnRuntime["agentOf"] {
   // 活动问答优先用专门的助手，模块未配置时使用默认助手。
   const agentFor = (module: string | undefined, eventFacts = false) =>
-    (module === "people" && eventFacts && env.LIBRECHAT_EVENT_FACT_AGENT_ID) ||
+    ((module === "people" || module === "activity") &&
+      eventFacts &&
+      env.LIBRECHAT_EVENT_FACT_AGENT_ID) ||
     (module === "event" && env.LIBRECHAT_EVENT_AGENT_ID) ||
     (module === "profile" && env.LIBRECHAT_PROFILE_AGENT_ID) ||
-    (module === "people" && env.LIBRECHAT_PEOPLE_AGENT_ID) ||
+    ((module === "people" || module === "activity") && env.LIBRECHAT_PEOPLE_AGENT_ID) ||
     LIBRECHAT_ECHO_AGENT_ID;
   /** 主办方改过配置的助手用它自己的 Agent，其余用部署时建好的 */
   return async function agentOf(module, eventQuestion, assistant) {
@@ -109,7 +111,7 @@ export async function createAgentRuntime(
   authenticate: Authenticate | undefined,
   env = process.env,
   tools: ToolSource = [],
-  /** 助手服务。不传时找人对话不做能力授权：只用于测试和实验台 */
+  /** 找人及本场问答都必须核对授权。无助手服务时仅开放其他模块。 */
   assistants?: AssistantApi,
 ) {
   const config = runtimeConfig(env);

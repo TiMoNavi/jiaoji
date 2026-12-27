@@ -1,3 +1,4 @@
+import { builderDraft } from "./interview-policy";
 import type { ProfileRuntime } from "./runtime";
 import { builderSessions } from "../db";
 import type { Card, DraftTransaction } from "./types";
@@ -47,7 +48,7 @@ export async function addCard(
 export async function factsDigest(runtime: ProfileRuntime, userId: string, ids: string[]) {
   const { db } = runtime;
 
-  const draft = await loadDraft(db, userId);
+  const draft = builderDraft(await loadDraft(db, userId));
   const missing = ids.filter((id) => !draft.rows.has(id));
   if (missing.length)
     throw new Error(

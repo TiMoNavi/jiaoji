@@ -38,6 +38,28 @@
       "returning_user": {
         "type": "boolean"
       },
+      "first_step": {
+        "type": "object",
+        "properties": {
+          "next": {
+            "type": "string",
+            "enum": [
+              "materials",
+              "quick_fill",
+              "interview"
+            ]
+          },
+          "prompt": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "next",
+          "prompt"
+        ],
+        "additionalProperties": false
+      },
       "readiness": {
         "type": "object",
         "properties": {

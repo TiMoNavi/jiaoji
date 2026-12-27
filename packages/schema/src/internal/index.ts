@@ -9,6 +9,7 @@ export * from "./notify";
 export * from "./onboarding";
 export * from "./profile";
 export * from "./contact";
+export * from "./match";
 export * from "./material";
 export * from "./agent";
 export * from "./assistant";

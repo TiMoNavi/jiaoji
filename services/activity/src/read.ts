@@ -26,6 +26,7 @@ async function collect<Name extends "attendees" | "entries">(
     .where(
       and(
         eq(activities.eventId, eventId),
+        eq(activities.open, true),
         inArray(
           activities.kind,
           kinds.map((module) => module.kind),
@@ -57,7 +58,9 @@ async function unassigned(db: Pick<Db, "select">, eventId: string, members: Snap
   const rows = await db
     .select({ state: activities.state })
     .from(activities)
-    .where(and(eq(activities.eventId, eventId), eq(activities.kind, "team")));
+    .where(
+      and(eq(activities.eventId, eventId), eq(activities.kind, "team"), eq(activities.open, true)),
+    );
   if (!rows.length) return null;
   const taken = new Set<string>();
   for (const row of rows) {
@@ -86,7 +89,13 @@ export function createActivityReader(
 
     /** 本场项目看板上的项目 */
     async projects(eventId: string) {
-      return (await collect(db, eventId, "entries", await membersOf({ signups }, eventId))) ?? [];
+      const members = await membersOf({ signups }, eventId);
+      const projects = await collect(db, eventId, "entries", members);
+      // 看板留有提交时的队员快照。已离场者不能继续成为推荐依据。
+      return (projects ?? []).map((entry) => ({
+        ...entry,
+        members: entry.members.filter((id) => members.roles.has(id)),
+      }));
     },
   };
 }

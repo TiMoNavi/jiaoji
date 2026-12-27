@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ProfileData } from "@jiaoji/schema";
 import { api } from "@jiaoji/api-client";
+import { useMatchConsent } from "./match-consent";
 
 /** GET /me/profile/draft 的返回：草稿（本人视图）、阶段、清单、待确认 */
 export type DraftView = {
@@ -42,29 +43,43 @@ export type PublishedDraft = DraftView & {
 };
 
 export async function publishProfile(publicPage: boolean) {
-  const next = await api<PublishedDraft>("/me/profile/publish", "POST", {
-    public_page: publicPage,
-  });
+  const next = await api<PublishedDraft>(
+    "/me/profile/publish",
+    "POST",
+    { public_page: publicPage },
+    AbortSignal.timeout(30000),
+  );
   if (publicPage && next.public_page === true) return next;
   return { ...next, public_page: false, public_profile: null };
 }
 
 /** 对话和草稿侧栏发布的是同一版。公开授权只用于这一次提交。 */
-export function useProfilePublisher() {
+export function useProfilePublisher(
+  accountId: string | undefined,
+  publishedNo: number | null | undefined,
+) {
   const [publicPage, setPublicPage] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [publishing, setPublishing] = useState(false);
+  const sending = useRef(false);
+  const consent = useMatchConsent(publishedNo === undefined ? undefined : accountId, !!publishedNo);
+  const busy = publishing || !consent.ready || !!consent.saving || !!consent.saveError;
 
-  async function publish(beforePublish?: () => Promise<void>) {
-    setBusy(true);
+  async function publish() {
+    if (sending.current) throw new Error("正在发布，请稍候");
+    sending.current = true;
+    setPublishing(true);
     try {
-      await beforePublish?.();
-      return await publishProfile(publicPage);
+      await consent.beforePublish();
+      const result = await publishProfile(publicPage);
+      consent.reload();
+      return result;
     } finally {
       setPublicPage(false);
-      setBusy(false);
+      sending.current = false;
+      setPublishing(false);
     }
   }
-  return { publicPage, setPublicPage, busy, publish };
+  return { publicPage, setPublicPage, busy, publish, consent };
 }
 
 /**

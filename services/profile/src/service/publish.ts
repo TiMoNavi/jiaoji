@@ -1,3 +1,4 @@
+import { verifyDraftPhotos } from "./photo-approval";
 import type { Draft, SessionRow, DraftTransaction } from "./types";
 import { builderSessions, profileHeads, publications } from "../db";
 import { and, desc, eq } from "drizzle-orm";
@@ -5,7 +6,9 @@ import { outbox } from "@jiaoji/db";
 import type { ProfileRuntime } from "./runtime";
 import { lensFor, prefetchLens } from "./lens";
 import { ensureSession, loadDraft } from "./draft";
-import { filterProfile } from "@jiaoji/policy";
+import { projectPage } from "./photo-view";
+import { published } from "./publication-read";
+import { publicationStatus } from "./publication-status";
 import { AppError } from "@jiaoji/server";
 import { assemble, ownerOf } from "./page";
 
@@ -49,40 +52,74 @@ async function markPublication(
 
 function confirmedFacts(draft: Draft) {
   const confirmed = [...draft.rows.values()].filter((row) => row.status === "confirmed");
-  if (!confirmed.some((row) => row.blockType === "cover")) {
-    throw new AppError("validation_failed", "还没有确认过的封面（一句话定位），先聊一聊再发布");
+  if (!confirmed.some((row) => row.blockType === "cover" || row.blockType === "interests")) {
+    throw new AppError("validation_failed", "请先确认一句话介绍或一项兴趣，再发布画像");
   }
   return confirmed;
 }
 
+type PublishChoice = { publicPage: boolean; requestId?: string; draftVersion?: number };
+
+async function retryPublication(tx: DraftTransaction, userId: string, input: PublishChoice) {
+  if (!input.requestId) return null;
+  const [row] = await tx
+    .select()
+    .from(publications)
+    .where(
+      and(
+        eq(publications.userId, userId),
+        eq(publications.scope, "global"),
+        eq(publications.requestId, input.requestId),
+      ),
+    );
+  if (!row) return null;
+  const head = await publicationStatus(tx, userId);
+  if (
+    row.pubNo !== head?.pubNo ||
+    row.publicPage !== input.publicPage ||
+    (input.draftVersion !== undefined && row.layoutRev !== input.draftVersion)
+  ) {
+    throw new AppError("conflict", "发布请求已过期或内容变化，请重新核对后发布");
+  }
+  return { pub_no: row.pubNo, published_at: row.publishedAt.toISOString() };
+}
+
+/** 旧版仍跟随账号昵称；本人单独填写的名字只在本次发布后使用。 */
+function snapshot(page: ReturnType<typeof assemble>, pubNo: number, at: Date, session: SessionRow) {
+  return {
+    ...page,
+    customName: Boolean(session.firstStep?.displayName),
+    meta: { publishedNo: pubNo, updatedAt: at.toISOString() },
+  };
+}
+
 async function freezePage(
   runtime: ProfileRuntime,
-  transaction: DraftTransaction,
+  tx: DraftTransaction,
   userId: string,
   prefetched: Awaited<ReturnType<typeof prefetchLens>>,
-  publicPage: boolean,
+  choice: PublishChoice,
+  checkPhotos: Awaited<ReturnType<typeof verifyDraftPhotos>>,
 ) {
-  const { clock } = runtime;
-
-  const session = await ensureSession(transaction, userId, true);
-  const draft = await loadDraft(transaction, userId);
+  const session = await ensureSession(tx, userId, true);
+  const previous = await retryPublication(tx, userId, choice);
+  if (previous) return { ...previous, replayed: true };
+  const draft = await loadDraft(tx, userId);
+  if (choice.draftVersion !== undefined && draft.rev !== choice.draftVersion)
+    throw new AppError("version_conflict", "草稿有新修改，请刷新预览再发布");
   const confirmed = confirmedFacts(draft);
-  const pubNo = await publicationNumber(transaction, userId);
-  const at = clock();
+  checkPhotos(confirmed);
+  const pubNo = await publicationNumber(tx, userId);
+  const at = runtime.clock();
   const { lens } = await lensFor(runtime, userId, session, prefetched);
-  const page = assemble(
-    runtime,
-    ownerOf(prefetched.user),
-    {
-      ...draft,
-      rows: new Map(confirmed.map((r) => [r.id, r])),
-    },
-    lens,
-  );
-  const pageData = { ...page, meta: { publishedNo: pubNo, updatedAt: at.toISOString() } };
-  await transaction.insert(publications).values({
+  const rows = new Map(confirmed.map((r) => [r.id, r]));
+  const owner = ownerOf(prefetched.user, session.firstStep?.displayName);
+  const page = assemble(runtime, owner, { ...draft, rows }, lens);
+  const pageData = snapshot(page, pubNo, at, session);
+  await tx.insert(publications).values({
     pageData,
-    publicPage,
+    publicPage: choice.publicPage,
+    requestId: choice.requestId,
     userId,
     scope: "global",
     pubNo,
@@ -90,28 +127,36 @@ async function freezePage(
     factRevs: Object.fromEntries(confirmed.map((r) => [r.id, r.rev])),
     publishedAt: at,
   });
-  const result = await markPublication(transaction, userId, draft, pubNo, at, session);
-  return { ...result, pageData };
+  const result = await markPublication(tx, userId, draft, pubNo, at, session);
+  return { ...result, replayed: false };
 }
 
-export async function publish(runtime: ProfileRuntime, userId: string, publicPage = false) {
-  const { db, identity } = runtime;
-
+export async function publish(
+  runtime: ProfileRuntime,
+  userId: string,
+  publicPage = false,
+  requestId?: string,
+  draftVersion?: number,
+) {
   const prefetched = await prefetchLens(runtime, userId);
-  const { pageData, ...result } = await db.transaction(async (tx) => {
-    const transaction = tx as unknown as DraftTransaction;
-    return freezePage(runtime, transaction, userId, prefetched, publicPage);
-  });
-  // 发布时默认允许用于推荐；关过的人不会被重新打开。授权归 identity，提交后再记；
-  // 记不上不影响这次发布，下次发布会再记（接口可重复调用）。
-  await identity
-    .defaultMatchConsent(userId, new Date(result.published_at))
-    .catch((error) => console.warn("记录推荐授权失败", error));
+  if (prefetched.user?.status !== "active") throw new AppError("not_found", "账号不可用，无法发布");
+  const checkPhotos = await verifyDraftPhotos(runtime, userId);
+  const choice = { publicPage, requestId, draftVersion };
+  const { replayed, ...result } = await runtime.db.transaction((tx) =>
+    freezePage(runtime, tx as unknown as DraftTransaction, userId, prefetched, choice, checkPhotos),
+  );
+  // identity 只在此前没有任何授权选择时记录默认值；重复提交不重新开启推荐。
+  if (!replayed)
+    await runtime.identity
+      .defaultMatchConsent(userId, new Date(result.published_at))
+      .catch(() => console.warn("发布已保存，推荐授权暂时未能同步"));
+  const page = publicPage ? await published(runtime, userId, true) : null;
+  if (publicPage && page?.meta.publishedNo !== result.pub_no) {
+    throw new AppError("conflict", "发布版本已变化，请刷新后查看");
+  }
   return {
     ...result,
     public_page: publicPage,
-    public_profile: publicPage
-      ? filterProfile(pageData, { kind: "anyone" }, { sharedEvent: false })
-      : null,
+    public_profile: page ? projectPage(page, { kind: "anyone" }, true) : null,
   };
 }

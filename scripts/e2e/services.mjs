@@ -96,6 +96,7 @@ function startProfilesAndAgents(start) {
     PROFILE_PORT: String(ports.profile),
   });
   start("match", "services/match", "src/main.ts", {
+    DATABASE_URL: logins.match.url,
     MATCH_PORT: String(ports.match),
     DEEPSEEK_API_KEY: "e2e",
     DEEPSEEK_BASE_URL: "http://127.0.0.1:9",

@@ -47,7 +47,7 @@
 - POST /api/events/:id/conversation 由主办方新建活动关联对话。
 - POST /api/events/:id/conversation/:conversationId/review 接收 { id, apply }，确认或放弃待确认修改。
 - POST /api/events/:id/poster 上传或替换背景图，DELETE 移除。请求体为图片字节，最大 1.5 MB，支持 JPEG、PNG、WebP。
-- GET /api/events/:id/poster/:posterId 仅主办方可读取未发布活动背景；GET /api/invites/:code/poster/:posterId 可公开读取已发布活动背景。
+- GET /api/events/:id/poster/:posterId 允许已入场成员查看已发布活动的当前海报。草稿和更换海报只限创建者或管理员。GET /api/invites/:code/poster/:posterId 凭有效邀请码读取这场活动的当前海报。两种入口在读取图片后都重新核对权限与海报编号。
 - 背景 ID 只由主办方上传接口写入 events.settings，图片本体保存在 ObjectStore。发布活动的 AI 修改保留原邀请码、报名和成员关系，必须由主办方通过 review 接口确认。
 
 ## 广场（决定 D50）
