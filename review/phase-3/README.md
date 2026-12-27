@@ -1,17 +1,48 @@
 # 交集 · 阶段 3 评审
 
-**2026-12-27 · 首批页面**　[手机 390×844](mobile/README.md) · [电脑 1440×900](desktop/README.md)
+2026-12-27　·　[活动主页与说明书 · 手机](mobile/README.md)　[电脑](desktop/README.md)　[全部录屏文件](video/)　·　正在补齐其余场景
 
-两组都可逐屏查看五个阶段、已签到的休闲局破冰和四种内容量的说明书。下载件来自不同窗口，林禾和知遥的两端文件分别逐字节一致。
+## 先看个人说明书
 
-| 活动主页 · 组队 | 林禾的公开说明书 | 知遥的精简说明书 |
+林禾会画给行人看的地图。她和助手聊过纸面作品与转弯手环，选了一张头像和一张插图。下图来自同一份发布版。未登录的人能看见她愿意公开的作品，读不到联系方式和本场需要。
+
+| 手机 · 访客 | 电脑 · 访客 | 下载到手机的长图 |
 | --- | --- | --- |
-| ![组队](mobile/home-team-390.png) | ![林禾](mobile/visitor-rich-390.png) | ![知遥](mobile/visitor-simple-390.png) |
+| [![手机](manual/manual-visitor-1-390.png)](manual/manual-visitor-1-390.png) | [![电脑](manual/manual-visitor-1-1440.png)](manual/manual-visitor-1-1440.png) | [![长图首屏](manual/manual-saved-1-390.png)](manual/manual-export-390.png) |
 
-[林禾的 1080×5943 原图](mobile/download-rich-390.png) · [知遥的 1080×2382 原图](mobile/download-simple-390.png) · [已签到后玩破冰问答](mobile/home-icebreak-dialog-390.png)
+[1080×4536 长图原件](manual/manual-export-390.png)　·　[从提交作品到访客版，逐屏看](manual/README.md)　·　[从推荐打开同场主页](meeting/README.md)
 
-下图把实际保存的两份 PNG 按手机宽度放在一起。林禾有头像、工作经历和手绘路线图。知遥只写了一件作品和想一起做的事，没有为没填的栏目留空位。
+## 六条流程，十二段录屏
 
-<a href="mobile/download-rich-390.png"><img src="mobile/download-rich-390.png" width="390" alt="林禾的个人说明书长图"></a> <a href="mobile/download-simple-390.png"><img src="mobile/download-simple-390.png" width="390" alt="知遥的个人说明书长图"></a>
+点秒数下载 MP4。均为无声 H.264，手机 390×844，电脑 1440×900。要看做画像、导出、匿名访问，请先看第 3 条。
 
-截取自 Chrome 的手机及电脑视口。人物和活动均为虚构，使用本机样例接口，未调用模型。页面截图和下载原图只放在本评审分支。阶段 3 仍在进行。
+| 流程 | 谁做了什么 | 手机 | 电脑 |
+| --- | --- | ---: | ---: |
+| 01　[建活动](host/README.md) · 从主题到发布 | 主办方采用草案，开板块，下载并核对二维码 | [69.64 秒](https://github.com/TiMoNavi/jiaoji/raw/refs/heads/codex/review-phase-3/review/phase-3/video/01-host-390.mp4) | [72.08 秒](https://github.com/TiMoNavi/jiaoji/raw/refs/heads/codex/review-phase-3/review/phase-3/video/01-host-1440.mp4) |
+| 02　从海报进活动 | 新朋友扫码注册，报名待审，获准后直接进入活动 | [45.48 秒](https://github.com/TiMoNavi/jiaoji/raw/refs/heads/codex/review-phase-3/review/phase-3/video/02-admission-390.mp4) | [43.88 秒](https://github.com/TiMoNavi/jiaoji/raw/refs/heads/codex/review-phase-3/review/phase-3/video/02-admission-1440.mp4) |
+| 03　[做个人说明书](manual/README.md) · 重点 | 林禾交资料、聊三轮、选图、发布、下载，访客打开链接 | [68.36 秒](https://github.com/TiMoNavi/jiaoji/raw/refs/heads/codex/review-phase-3/review/phase-3/video/03-manual-390.mp4) | [69.80 秒](https://github.com/TiMoNavi/jiaoji/raw/refs/heads/codex/review-phase-3/review/phase-3/video/03-manual-1440.mp4) |
+| 04　[找到乔木](meeting/README.md) | 先发布再找人，点头像和卡片看完整主页，双方确认后交换联系 | [76.40 秒](https://github.com/TiMoNavi/jiaoji/raw/refs/heads/codex/review-phase-3/review/phase-3/video/04-meeting-390.mp4) | [78.28 秒](https://github.com/TiMoNavi/jiaoji/raw/refs/heads/codex/review-phase-3/review/phase-3/video/04-meeting-1440.mp4) |
+| 05　现场签到和五个阶段 | 主办方切时段和开大屏，参加者扫码、读通知，看主线和入口变化 | [82.56 秒](https://github.com/TiMoNavi/jiaoji/raw/refs/heads/codex/review-phase-3/review/phase-3/video/05-onsite-390.mp4) | [78.80 秒](https://github.com/TiMoNavi/jiaoji/raw/refs/heads/codex/review-phase-3/review/phase-3/video/05-onsite-1440.mp4) |
+| 06　从组队到名次 | 队长接收申请，队员交作品，评委评分，主办方公布结果 | [63.48 秒](https://github.com/TiMoNavi/jiaoji/raw/refs/heads/codex/review-phase-3/review/phase-3/video/06-contest-390.mp4) | [63.76 秒](https://github.com/TiMoNavi/jiaoji/raw/refs/heads/codex/review-phase-3/review/phase-3/video/06-contest-1440.mp4) |
+
+## 活动首页和内容量对照
+
+同一场活动，依次看报名、组队、开发、路演和回顾。休闲局的破冰按钮直接开问答。没有画像也能入场、签到和组队，只显示主办方已开启的入口。
+
+| 组队 | 休闲局破冰 | 知遥的精简说明书 |
+| --- | --- | --- |
+| ![组队](mobile/home-team-390.png) | ![已签到后破冰](mobile/home-icebreak-dialog-390.png) | ![精简版](mobile/visitor-simple-390.png) |
+
+以下两份是手填样例。点原图看林禾的丰富版或知遥的精简版，再比较[手机主页](mobile/README.md)和[电脑主页](desktop/README.md)。
+
+<a href="mobile/download-rich-390.png"><img src="mobile/download-rich-390.png" width="376" alt="丰富样例，1080×5943"></a> <a href="mobile/download-simple-390.png"><img src="mobile/download-simple-390.png" width="376" alt="精简样例，1080×2382"></a>
+
+
+## 哪些是真实验证
+
+- 本机 Chrome 打开实际站点。录屏时用虚构账号、活动、作品和插图，二维码只连示例地址。演示登录、审批、文件处理、审核、通知和时间推进均由本机样例接口提供。扫码用程序识别画面里的二维码，未使用真人手机或微信。
+- 第 1、3、4 段的模型内容来自获准的 DeepSeek Flash 调用，使用项目指令、工具与虚构资料。录制时重放已经核对的答复。未经过 LibreChat，也不代表现场网络和模型等待时间。推荐按活动与发布范围筛选，联系必须由双方同意。
+- 第 3 段从填写供给到保存快填，脚本分别用 2.63 秒、2.67 秒，含自动填字和截屏等待。该数值不能证明真人一分钟内能完成。本人是否愿意分享、交流后是否真有帮助，还需实际参与者反馈。
+- 相同版本的说明书在手机和电脑下载的 PNG 逐字节一致。复制链接用隔离的剪贴板核对。未验证其他应用的分享菜单、第三方预览缓存或实体手机。
+
+评审分支单独保留图片和录屏，不合并到产品分支。
