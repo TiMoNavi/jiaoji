@@ -1,0 +1,96 @@
+/* 用实际手机栏宽排版。画布独立于本人或对话中的文档，不参与点击、滚动或读屏。 */
+.share-paper {
+  position: fixed;
+  inset: 0 auto auto 0;
+  contain: strict;
+  height: 0;
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+}
+.share-paper .profile-paper *,
+.share-paper .profile-paper {
+  animation: none !important;
+  transition: none !important;
+}
+.share-paper .paper-contents {
+  visibility: hidden !important;
+}
+.share-paper .mesh-live {
+  display: none !important;
+}
+.share-paper .mesh-still {
+  display: block !important;
+}
+.share-paper .speck {
+  opacity: 0.35 !important;
+}
+
+.mp .mp-actions {
+  flex-wrap: wrap;
+}
+.mp .mp-actions .share-message,
+.paper-home .share-message {
+  flex: 1 0 100%;
+  order: 1;
+  color: #574b74;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.paper-home .paper-toolbar .save-paper {
+  min-height: 40px;
+  gap: 6px;
+  border-radius: 24px;
+  padding: 0 14px;
+  color: #fff;
+  font-weight: 600;
+  background: #6039cf;
+}
+.paper-home .save-paper:disabled {
+  opacity: 0.7;
+  cursor: wait;
+}
+.pp-share-modal .tp-share-card,
+.pp-share-modal .tp-card-head,
+.pp-share-modal .tp-card-who {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.pp-share-modal .tp-card-who b,
+.pp-share-modal .tp-card-tags {
+  white-space: normal;
+}
+.pp-share-modal .tp-card-tags {
+  flex-wrap: wrap;
+  row-gap: 4px;
+  color: #52496a;
+}
+.pp-share-modal .tp-card-tags i + i {
+  line-height: 1.35;
+}
+.pp-share-modal .tp-card-line {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.pp-share-modal .tp-share-head p,
+.pp-share-modal .tp-share-note {
+  font-size: 14px;
+  color: #514864;
+}
+@media (max-width: 600px) {
+  .paper-home .paper-toolbar {
+    padding-block: 8px;
+    row-gap: 4px;
+  }
+  .paper-home .paper-toolbar .save-paper + button {
+    margin-inline-start: auto;
+  }
+  .paper-home .paper-toolbar > button,
+  .paper-home .paper-toolbar > a {
+    min-height: 40px;
+  }
+  .mp .mp-actions .ui-buttonc {
+    flex: 1 1 auto;
+  }
+}

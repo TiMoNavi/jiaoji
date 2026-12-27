@@ -3,10 +3,17 @@ import { request } from "./transport";
 import { ApiFailure } from "./api";
 
 export const visitorFallback = "/avatars/default-circle.png";
+const paperImages = new Set([
+  visitorFallback,
+  "/avatars/default-rect.png",
+  "/avatars/default-square.png",
+  "/avatars/contact-hi.png",
+]);
 const anonymous = (): RequestInit => ({
   credentials: "omit",
   cache: "no-store",
   redirect: "error",
+  referrerPolicy: "no-referrer",
   signal: AbortSignal.timeout(8_000),
 });
 
@@ -43,7 +50,7 @@ export function visitorPhoto(path: string) {
 }
 
 export async function fetchVisitorImage(path: string) {
-  if (path !== visitorFallback && !visitorPhoto(path)) return null;
+  if (!paperImages.has(path) && !visitorPhoto(path)) return null;
   try {
     const response = await request(path, anonymous());
     if (

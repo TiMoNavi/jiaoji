@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { ProfilePage, type ContactChannel } from "@jiaoji/blocks";
 import type { ProfileData } from "@jiaoji/schema";
 import { api, ApiFailure, errorText } from "@jiaoji/api-client";
@@ -8,7 +8,25 @@ import "@jiaoji/motion/styles.css";
 import "@jiaoji/blocks/styles.css";
 import "@jiaoji/blocks/amber.css";
 import "./paper.css";
+import "./paper-layout.css";
+import "./paper-sections.css";
 
+// 同一窗口可能同时打开草稿、别人的主页和导出预览，锚点只在当前说明书内查找。
+function openSection(event: React.MouseEvent<HTMLDivElement>) {
+  if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+  const link = (event.target as Element).closest<HTMLAnchorElement>('a[href^="#"]');
+  if (!link || !link.hash) return;
+  const root = event.currentTarget;
+  const target = root.querySelector<HTMLElement>(`#${CSS.escape(link.hash.slice(1))}`);
+  if (!target) return;
+  event.preventDefault();
+  link.closest("details")?.removeAttribute("open");
+  target.tabIndex = -1;
+  target.focus({ preventScroll: true });
+  target.scrollIntoView({ block: "start" });
+}
+
+// 休闲局的单屏名片会省略兴趣和作品。打开全文、预览或存长图时一律按说明书展示。
 export function ProfilePaper({
   profile,
   channels,
@@ -17,27 +35,16 @@ export function ProfilePaper({
   channels?: ContactChannel[];
 }) {
   const rootId = useId();
-  const viewport = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    const frame = viewport.current!;
-    const paper = frame.firstElementChild as HTMLElement;
-    // zoom 改变排版时的字宽取整，窄屏应在编辑栏尺寸排版后才缩放。
-    // 同时监听内容高度，图片加载和展开段落后更新滚动范围。
-    const fit = () => {
-      const scale = Math.min(1, frame.clientWidth / paper.offsetWidth);
-      paper.style.transform = scale < 1 ? `scale(${scale})` : "";
-      frame.style.height = scale < 1 ? `${Math.ceil(paper.offsetHeight * scale)}px` : "";
-    };
-    const observer = new ResizeObserver(fit);
-    observer.observe(frame);
-    observer.observe(paper);
-    fit();
-    return () => observer.disconnect();
-  }, []);
   return (
-    <div ref={viewport} className="profile-paper">
+    <div className="profile-paper" onClick={openSection}>
       <div className="profile-document">
-        <ProfilePage profile={profile} channels={channels} mode="embedded" rootId={rootId} />
+        <ProfilePage
+          profile={profile}
+          channels={channels}
+          mode="embedded"
+          rootId={rootId}
+          template="manual"
+        />
       </div>
     </div>
   );
@@ -62,7 +69,7 @@ export function usePublishedProfile(handle?: string | null, version = "") {
       `/profiles/${encodeURIComponent(handle)}/page`,
       "GET",
       undefined,
-      controller.signal,
+      AbortSignal.any([controller.signal, AbortSignal.timeout(15_000)]),
     ).then(
       ({ profile }) => finish({ status: "ready", profile }),
       (e) =>
