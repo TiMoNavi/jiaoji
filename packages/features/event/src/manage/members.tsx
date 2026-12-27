@@ -1,6 +1,7 @@
 import { EVENT_DUTIES } from "@jiaoji/schema";
 import type { EventDuty, EventMember, MemberAction, OwnedEvent } from "@jiaoji/schema";
 import { useCallback, useEffect, useState } from "react";
+import { useReportDownload } from "../report-panel";
 import { api, errorText } from "@jiaoji/api-client";
 import { avatarStyle, avatarText } from "@jiaoji/web-kit/event/avatar";
 import { describeTime } from "@jiaoji/web-kit/event/format";
@@ -33,7 +34,11 @@ function useMemberList(event: OwnedEvent) {
   useEffect(() => {
     void load();
   }, [load]);
-  return { event, items, removing, error, filter, setFilter, setRemoving, setError, load };
+  const deny = (message: string) => {
+    setItems(null);
+    setError(message);
+  };
+  return { event, items, removing, error, filter, setFilter, setRemoving, setError, load, deny };
 }
 
 type MemberList = ReturnType<typeof useMemberList>;
@@ -74,27 +79,6 @@ async function approveAll({ items, event, setError, load }: MemberList, onChange
   }
   await load();
   onChange();
-}
-
-/** 导出报名名单：只有昵称、状态和入场时间，没有联系方式 */
-function exportCsv({ event, items }: MemberList) {
-  const rows = [
-    ["昵称", "状态", "入场时间"],
-    ...(items ?? []).map((m) => [
-      m.display_name,
-      { active: "已报名", pending: "待审批", removed: "已移出", left: "已退出" }[m.state],
-      m.joined_at ?? "",
-    ]),
-  ];
-  const text = rows
-    .map((row) => row.map((cell) => `"${String(cell).replaceAll('"', '""')}"`).join(","))
-    .join("\r\n");
-  const url = URL.createObjectURL(new Blob(["\ufeff", text], { type: "text/csv;charset=utf-8" }));
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = `${event.info.title || "活动"}-报名名单.csv`;
-  link.click();
-  URL.revokeObjectURL(url);
 }
 
 function visibleMembers({ items, filter }: MemberList) {
@@ -141,7 +125,9 @@ function MemberFilter({ list, counts }: FilterProps) {
 }
 
 function MemberToolbar({ list, counts, onChange }: FilterProps & Pick<MembersProps, "onChange">) {
-  const { items, filter } = list;
+  const { items, filter, event } = list;
+  const files = useReportDownload(event.id, list.deny);
+  const filename = (event.info.title || "活动") + "-报名名单.csv";
   return (
     <>
       <div className="ap-people-head">
@@ -149,13 +135,18 @@ function MemberToolbar({ list, counts, onChange }: FilterProps & Pick<MembersPro
         <button
           type="button"
           className="ap-link ap-export"
-          onClick={() => exportCsv(list)}
-          disabled={!items?.length}
+          onClick={() => void files.download("报名名单", filename)}
+          disabled={!items?.length || files.busy || files.expired}
         >
           导出名单
         </button>
         <MemberFilter list={list} counts={counts} />
       </div>
+      {files.error && (
+        <p className="ev-error" role="alert">
+          {files.error}
+        </p>
+      )}
       {counts.pending > 1 && filter === "pending" && (
         <div className="ap-bulk">
           <span>{counts.pending} 人在等你审批</span>
@@ -327,7 +318,11 @@ function MemberRow(props: MemberRowProps) {
   );
 }
 
-export function Members({ event, onChange }: MembersProps) {
+export function Members(props: MembersProps) {
+  return <CurrentMembers key={props.event.id} {...props} />;
+}
+
+function CurrentMembers({ event, onChange }: MembersProps) {
   const list = useMemberList(event);
   const actions = memberActions(list, onChange);
   const { counts, shown } = visibleMembers(list);

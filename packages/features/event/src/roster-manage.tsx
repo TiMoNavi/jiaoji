@@ -20,6 +20,7 @@ const FIELDS: [RosterField, string][] = [
   ["phone", "手机号"],
   ["email", "邮箱"],
   ["student_id", "学号"],
+  ["class_name", "班级"],
   ["duty", "角色（嘉宾、评委、工作人员）"],
   ["org", "单位"],
   ["major", "专业"],
