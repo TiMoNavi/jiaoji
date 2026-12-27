@@ -16,6 +16,7 @@ import type {
   MatchContext,
   ModelAccess,
   Pick,
+  Verified,
 } from "./types";
 import {
   allowedCard,
@@ -107,6 +108,11 @@ export type FindResult =
       trace: SelectTrace[];
     };
 
+function myInterests(input: FindInput) {
+  if (input.asker?.userId !== input.askerId) return undefined;
+  return interestsOnly(input.asker, input);
+}
+
 function myCard(input: FindInput, intent: Intent) {
   if (input.context && input.asker?.userId !== input.askerId) return undefined;
   return allowedCard(input.asker, input, intent, input.query);
@@ -125,8 +131,7 @@ async function recallCandidates(input: FindInput, intent: Intent, archetypes: Ar
   const flagged: string[] = [];
   const primary = archetypes[0]!;
   const asker = myCard(input, intent);
-  const ownInterests =
-    input.asker?.userId === input.askerId ? interestsOnly(input.asker, input) : undefined;
+  const ownInterests = myInterests(input);
   const screened = recalled.flatMap((item) => {
     const result =
       input.screenInstructions === false ? { card: item.card, flagged: [] } : screenCard(item.card);
@@ -176,6 +181,8 @@ async function evaluate(
 
 function verify(input: FindInput, evaluation: Awaited<ReturnType<typeof evaluate>>) {
   const { byAlias, judged } = evaluation;
+  const ownInterests = myInterests(input);
+  const sources = new Map<Verified, MatchCard>();
   const seen = new Set<string>();
   const verified = [];
   const claims = { total: 0, passed: 0 };
@@ -184,7 +191,8 @@ function verify(input: FindInput, evaluation: Awaited<ReturnType<typeof evaluate
     // 模型编造的编号、重复判断一律忽略
     if (!item || seen.has(item.alias)) continue;
     seen.add(item.alias);
-    const { angle, asker } = item;
+    const { angle } = item;
+    const asker = item.shared ? ownInterests : item.asker;
     const v = verifyJudgment({ ...judgment, candidate: item.card.userId }, item.card, {
       ...(asker ? { asker } : {}),
       criteria: angle.criteria,
@@ -197,22 +205,23 @@ function verify(input: FindInput, evaluation: Awaited<ReturnType<typeof evaluate
     claims.passed += v.claims.passed;
     if (item.shared && !citedBothSides(v)) continue;
     if (input.context && !v.fits.some((fit) => fit.level > 0 && fit.facts.length)) continue;
+    sources.set(v, item.card);
     verified.push(v);
   }
-  return { verified, claims, seen };
+  return { verified, sources, claims, seen };
 }
 async function select(
   input: FindInput,
   config: ExposureConfig,
   archetypes: Archetype[],
   verified: ReturnType<typeof verify>["verified"],
-  screened: Candidates,
+  sources: ReadonlyMap<Verified, MatchCard>,
 ) {
   await input.ledger.load?.(verified.map((v) => v.candidate));
   const selected = selectPicks(verified, {
     angles: archetypes,
     context: input.context,
-    cards: new Map(screened.map(({ card }) => [card.userId, card])),
+    sources,
     state: input.ledger,
     ...(input.random ? { random: input.random } : {}),
     config,
@@ -246,8 +255,8 @@ export async function find(input: FindInput): Promise<FindResult> {
   progress("evaluate");
   const evaluation = await evaluate(input, intent, archetypes, screened, batchSize);
   progress("verify");
-  const { verified, claims, seen } = verify(input, evaluation);
-  const { picks, solved, trace } = await select(input, config, archetypes, verified, screened);
+  const { verified, sources, claims, seen } = verify(input, evaluation);
+  const { picks, solved, trace } = await select(input, config, archetypes, verified, sources);
   progress("done");
   return {
     status: picks.length > 0 ? "ok" : "empty",

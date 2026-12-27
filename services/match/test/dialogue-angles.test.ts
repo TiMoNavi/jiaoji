@@ -10,7 +10,7 @@ const question = "谁能教我维修车闸？";
 const shared = "我们有没有相同的爱好";
 const hiking = "周末喜欢沿着郊区步道徒步";
 const walking = "假期喜欢在山间栈道徒步";
-const mechanic = "教过同学调整自行车的刹车线";
+const mechanic = "教过同学排查自行车刹车故障并修复断线";
 
 function angle(id: string, label: string, text: string): Archetype {
   return {
@@ -22,7 +22,7 @@ function angle(id: string, label: string, text: string): Archetype {
   };
 }
 
-function response(user: string, fabricated: boolean) {
+function response(user: string, options: Options) {
   const candidate = /<candidate id="([^"]+)">([\s\S]*?)<\/candidate>/u.exec(user);
   const own = /<asker>\s*<fact id="([^"]+)"/u.exec(user)?.[1];
   const record = /<fact id="([^"]+)"[^>]*>([^<]+)/u.exec(
@@ -30,9 +30,13 @@ function response(user: string, fabricated: boolean) {
   );
   if (!record) throw new Error("没有本次可核对的依据");
   const [, fact, quote] = record;
-  if (!candidate) return { headline: "你们都喜欢徒步。", evidence: [{ fact, quote }] };
-  const askerFacts = own ? [fabricated ? "unknown" : own] : [];
-  const fit = { criterion: "e", level: 2, facts: [fact], askerFacts, quote };
+  if (!candidate) {
+    const headline = options.exaggerated ? "TA 可以当你的私人教练。" : "你们都喜欢徒步。";
+    return { headline, evidence: [{ fact, quote }] };
+  }
+  const askerFacts = own ? [options.fabricated ? "unknown" : own] : [];
+  const cited = own && options.wrongQuote ? "根本没有这行内容" : quote;
+  const fit = { criterion: "e", level: 2, facts: [fact], askerFacts, quote: cited };
   return [{ candidate: candidate[1], fits: [fit] }];
 }
 
@@ -42,12 +46,17 @@ type Options = {
   denied?: string;
   fabricated?: boolean;
   foreign?: boolean;
+  exaggerated?: boolean;
+  wrongQuote?: boolean;
+  revokeOwn?: boolean;
+  samePerson?: boolean;
 };
 
 function buildFixture(options: Options) {
   const helper = cardOf(mechanic);
   const peer = cardOf(walking, "interest", "hobbies");
   if (options.foreign) peer.eventId = "另一场";
+  if (options.samePerson) peer.userId = helper.userId;
   const asker = { ...cardOf(hiking, "interest", "hobbies"), userId: viewerId };
   peer.facts.push(
     { id: "private", text: "秘密的项目合作愿望", block: "seeking", role: "seek" },
@@ -64,7 +73,7 @@ function buildFixture(options: Options) {
       return { content: JSON.stringify({ status: "ok", intent: { goal: question } }) };
     if (label === "需求推理") return { content: JSON.stringify(angles) };
     if (label === "文案核对") return { content: JSON.stringify({ unsupported: [] }) };
-    return { content: JSON.stringify(response(user, !!options.fabricated)) };
+    return { content: JSON.stringify(response(user, options)) };
   };
   return { helper, peer, asker, angles, prompts, chat };
 }
@@ -72,7 +81,15 @@ function buildFixture(options: Options) {
 async function search(options: Options) {
   const fixture = buildFixture(options);
   const { chat, asker, helper, peer } = fixture;
-  const isCitable = (fact: CardFact) => fact.text !== options.denied;
+  const isCitable = (fact: CardFact) => {
+    if (
+      options.revokeOwn &&
+      fact.text === hiking &&
+      fixture.prompts.some((body) => body.includes(walking))
+    )
+      return false;
+    return fact.text !== options.denied;
+  };
   const result = await find({
     query: question,
     asker,
@@ -154,4 +171,38 @@ it("共同爱好写入文案时只用本次双方证据，撤回任一方授权�
     ).rejects.toThrow(/依据|引用|授权/u);
   }
   expect(prompts).toHaveLength(count);
+});
+
+it("同一个人可从两个方向召回，兴趣不会冲掉已核对的排障经验分", async () => {
+  const context = frame(scenes[2]);
+  const reference = await search({ context });
+  const same = await search({ context, samePerson: true });
+  expect(same.picks).toHaveLength(1);
+  expect(same.picks[0]?.angle).toBe("fix");
+  expect(same.picks[0]?.score).toBe(reference.picks[0]?.score);
+});
+
+it("评估期间撤销提问人兴趣的授权或提供错误摘录时不展示同好", async () => {
+  const context = frame(scenes[18]);
+  for (const option of [{ revokeOwn: true }, { wrongQuote: true }]) {
+    const { picks, helper } = await search({ context, ...option });
+    expect(picks.map((pick) => pick.userId)).toEqual([helper.userId]);
+  }
+});
+
+it("即使模型错误地把同好写成教练且核对通过，也不把声明交给读者", async () => {
+  const context = frame(scenes[18]);
+  const { picks, intent, angles, asker, peer, chat } = await search({ context, exaggerated: true });
+  const result = await present(createPresenter(chat), {
+    query: question,
+    context,
+    intent,
+    pick: picks[1]!,
+    angle: angles[1],
+    asker,
+    card: peer,
+  });
+  expect(result.source).toBe("template");
+  expect(result.headline).not.toContain("教练");
+  expect(result.evidence[0]?.quote).toBe(walking);
 });

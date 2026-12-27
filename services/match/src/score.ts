@@ -73,7 +73,7 @@ function phaseEvidence(focus: ReturnType<typeof phaseFocus>, fact: CardFact, quo
 function contextualScore(v: Verified, criteria: readonly Criterion[], options: SelectOptions) {
   const score = baseScore(v, criteria);
   const focus = phaseFocus(options.context);
-  const card = options.cards?.get(v.candidate);
+  const card = options.sources?.get(v) ?? options.cards?.get(v.candidate);
   if (!focus || !card || card.eventId !== options.context?.eventId) return score;
   const matches = v.fits.some(
     (fit) =>
@@ -89,6 +89,8 @@ function contextualScore(v: Verified, criteria: readonly Criterion[], options: S
 export interface SelectOptions {
   context?: MatchContext;
   cards?: ReadonlyMap<string, MatchCard>;
+  /** 同一人从多个角度入选时，每次判断只能使用对应角度核对过的资料。 */
+  sources?: ReadonlyMap<Verified, MatchCard>;
   angles: readonly Archetype[];
   state: ExposureState;
   config?: ExposureConfig;

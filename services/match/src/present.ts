@@ -19,6 +19,7 @@ import {
   modelText,
   normalizeQuote,
   sharedInterestAngle,
+  suggestsAbility,
 } from "./verify";
 
 export interface Presentation {
@@ -231,6 +232,7 @@ function safeDraft(draft: Presentation, input: PresentInput) {
     draft.opener,
     ...draft.evidence.map((row) => row.quote),
   ];
+  if (sharedInterestAngle(input.angle) && texts.some(suggestsAbility)) return false;
   return texts.every((text) => modelText(text, input.context) === text);
 }
 
