@@ -266,7 +266,8 @@ export const EventPeople = z.object({
 });
 export type EventPeople = z.infer<typeof EventPeople>;
 
-export const MemberAction = z.enum(["approve", "reject", "remove"]);
+/** allow_reapply 只解除移出限制，不能代替本人重新报名或名单核验。 */
+export const MemberAction = z.enum(["approve", "reject", "remove", "allow_reapply"]);
 export type MemberAction = z.infer<typeof MemberAction>;
 
 /** AI 起草的内容。时间、地点这类事实只能来自主办方，所以这里没有 */

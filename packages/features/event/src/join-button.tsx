@@ -63,7 +63,7 @@ function InvitationSummary({ event }: { event: PublicEvent }) {
   return (
     <>
       <p>{event.info.title}</p>
-      {event.viewer?.state === "left" && <p>上次申请未通过或已退出。重新报名后按当前规则入场。</p>}
+      {event.viewer?.state === "left" && <p>你目前还没有入场，请按本场当前规则重新报名。</p>}
       <p>
         {event.join_policy === "approval" ? "提交后需要主办方通过。" : "确认后即可参加这场活动。"}
       </p>

@@ -350,3 +350,42 @@ it("明确选场只核准已发布且已入场的原场，结束和再次入场�
   gate.id = randomUUID();
   await expect(entry(lower)).resolves.toEqual({ standing: null });
 });
+
+it("允许重新报名只解除移出，仍按本场当前名额、暂停和审批规则申请", async () => {
+  const { service, eventId, admin, gate } = await managedWorkshop();
+  const allow = () => service.setMember(admin, eventId, lower, "allow_reapply");
+  const apply = () => service.join(lower, "ABCDEF");
+  gate.capacity = 1;
+  const results = await Promise.allSettled([allow(), allow()]);
+  expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
+  expect(await service.membership(eventId, lower)).toMatchObject({ state: "left", duties: [] });
+  expect(await service.standing(eventId, lower)).toBeNull();
+  expect(await decisions(eventId)).toEqual([
+    receipt(eventId, 1, [lower]),
+    receipt(eventId, 2, [lower]),
+  ]);
+  await expect(apply()).rejects.toThrow("暂时停止");
+  gate.registration_paused = false;
+  await expect(apply()).rejects.toThrow("名额");
+  gate.capacity = 2;
+  await expect(apply()).resolves.toEqual({ state: "pending" });
+  await expect(allow()).rejects.toMatchObject({ code: "conflict" });
+  expect(await service.membership(eventId, lower)).toMatchObject({ state: "pending" });
+});
+
+it("解除移出不能用于在场或待审成员，普通人无权操作，结束或停止报名后不误发通知", async () => {
+  const { service, eventId, admin, gate } = await managedWorkshop();
+  const before = await decisions(eventId);
+  const allow = (actor: string, target = lower) =>
+    service.setMember(actor, eventId, target, "allow_reapply");
+  await expect(allow(host, admin)).rejects.toMatchObject({ code: "conflict" });
+  await expect(allow(host, upper)).rejects.toMatchObject({ code: "conflict" });
+  await expect(allow(lower)).rejects.toMatchObject({ code: "not_found" });
+  gate.admissions_closed = true;
+  await expect(allow(admin)).rejects.toMatchObject(stopped);
+  gate.admissions_closed = false;
+  gate.ends_at = "2001-01-01T00:00:00Z";
+  await expect(allow(host)).rejects.toMatchObject({ code: "gone" });
+  expect(await service.membership(eventId, lower)).toMatchObject({ state: "removed" });
+  expect(await decisions(eventId)).toEqual(before);
+});
