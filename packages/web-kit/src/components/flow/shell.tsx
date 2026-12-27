@@ -26,6 +26,7 @@ type Props = {
   /** 右侧面板；活动页没有 */
   panel?: ReactNode;
   panelTitle?: string;
+  headerTitle?: string;
   children: ReactNode;
 };
 
@@ -184,7 +185,7 @@ function SidebarDetails({
 }
 
 /** AffectUI 的 App Shell：左侧栏、中间对话、右侧可拖宽的面板。手机上两边自动收起。 */
-export function Shell({ current, userName, panel, panelTitle, children }: Props) {
+export function Shell({ current, userName, panel, panelTitle, headerTitle, children }: Props) {
   const layout = useLayout();
   const viewer = useViewer(userName);
   const { router, events, account, event } = viewer;
@@ -208,6 +209,7 @@ export function Shell({ current, userName, panel, panelTitle, children }: Props)
           current={current}
           panel={panel}
           panelTitle={panelTitle}
+          headerTitle={headerTitle}
           viewer={viewer}
           layout={layout}
           navigation={navigation}
@@ -219,11 +221,18 @@ export function Shell({ current, userName, panel, panelTitle, children }: Props)
   );
 }
 
+function defaultTitle(current: ShellPage) {
+  if (current === "chat") return "聊出我的画像";
+  if (current === "find") return "帮我找人";
+  return "交集";
+}
+
 function Workspace({
   current,
   children,
   panel,
   panelTitle,
+  headerTitle,
   viewer,
   layout,
   navigation,
@@ -248,9 +257,7 @@ function Workspace({
       sideExtra={<SidebarDetails viewer={viewer} layout={layout} empty={listed.length === 0} />}
       panel={panel}
       panelTitle={panelTitle}
-      header={{
-        title: current === "chat" ? "聊出我的画像" : current === "find" ? "帮我找人" : "交集",
-      }}
+      header={{ title: headerTitle ?? defaultTitle(current) }}
       panelWidth={{ default: 420, min: 320, max: 620 }}
       defaultPanelOpen={!!panel && current !== "find" && !!wide}
     >

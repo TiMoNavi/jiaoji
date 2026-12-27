@@ -91,14 +91,17 @@ function listEvents(events: MyEvents | null) {
 
 // 对话历史：本机存的，换账号、聊完一轮、从历史里换了一段都重读
 function useHistory(scope: string | null) {
-  const [history, setHistory] = useState<ThreadMeta[]>([]);
-  const [openId, setOpenId] = useState<Record<string, string>>({});
+  const [saved, setSaved] = useState<{
+    scope: string;
+    history: ThreadMeta[];
+    openId: OpenThreads;
+  } | null>(null);
   useEffect(() => {
     if (!scope) return;
     const refresh = () => {
-      setHistory(listThreads(scope));
+      const history = listThreads(scope);
       const ids: Record<string, string> = {};
-      for (const module of ["profile", "people", "event"]) {
+      for (const module of ["profile", "event"]) {
         try {
           ids[module] =
             JSON.parse(localStorage.getItem(`jiaoji-agent:${module}:${scope}`) ?? "null")
@@ -107,7 +110,7 @@ function useHistory(scope: string | null) {
           ids[module] = "";
         }
       }
-      setOpenId(ids);
+      setSaved({ scope, history, openId: ids });
     };
     refresh();
     window.addEventListener(HISTORY_EVENT, refresh);
@@ -119,7 +122,7 @@ function useHistory(scope: string | null) {
       window.removeEventListener("storage", refresh);
     };
   }, [scope]);
-  return { history, openId };
+  return saved && saved.scope === scope ? saved : { history: [], openId: {} };
 }
 
 // 每个模块自己的历史，挂在自己那一行下面（各最多 3 条）；标签要唯一（和别的行、别的对话重名时加序号）

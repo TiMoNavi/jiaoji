@@ -43,10 +43,21 @@ async function respond(route, test) {
   if (test.hold === key) await test.pause;
   if (key === "/auth/login")
     return route.fulfill({ contentType: "text/html", body: "<h1>本机登录</h1>" });
+  if (/^\/conversations\/[^/]+\/access$/.test(key)) {
+    const module = test.threads.get(key.split("/")[2]);
+    if (!module) return route.fulfill({ status: 404, json: unavailable });
+    return route.fulfill({
+      json: { user_id: test.data["/account/me"].id, event_id: eventId, module, reviewable: true },
+    });
+  }
   if (/^\/conversations\/[^/]+\/turns$/.test(key)) {
     if (test.failTurn)
       return route.fulfill({ status: 503, json: { error: { message: "模拟服务繁忙" } } });
-    return route.fulfill({ contentType: "text/event-stream", body: turn() });
+    test.threads.set(key.split("/")[2], req.postDataJSON().module);
+    return route.fulfill({
+      contentType: "text/event-stream",
+      body: turn() + "event: message.done\ndata: {}\n\n",
+    });
   }
   if (key === "/events" && req.method() === "POST")
     return route.fulfill({ json: test.data[`/events/${eventId}`] });
@@ -80,6 +91,7 @@ export async function setup(browser, viewport, hold) {
     pause,
     resume,
     data: examples(),
+    threads: new Map(),
     calls: [],
     faults: new Set(),
     withdrawn: new Set(),

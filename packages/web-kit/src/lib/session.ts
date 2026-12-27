@@ -4,7 +4,7 @@
  * 当前登录用户和他的活动。产品页（进场、对话、找人、活动）共用。
  * 接口见 services/identity/src/auth（任务 11）和 services/event/src（任务 30），同源请求，登录态走 Cookie。
  */
-import type { EventSummary, MyEvents } from "@jiaoji/schema";
+import { Uuid, type EventSummary, type MyEvents } from "@jiaoji/schema";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiFailure, loginUrl } from "@jiaoji/api-client";
 
@@ -91,7 +91,7 @@ export function currentEvent(events: MyEvents): EventSummary | null {
 
 /**
  * 找人用的活动：当前活动优先；活动都结束了就用最近结束的那场。
- * 活动像一个群组：结束之后不能再加入，但成员照样可以用本场的推荐、在广场发帖。
+ * 最近结束的场次只用来回看仍有权限的对话，不能继续提问或发起新介绍。
  */
 export function findableEvent(events: MyEvents): EventSummary | null {
   const current = currentEvent(events);
@@ -128,7 +128,24 @@ function keepQuery(url: URL, keys: string[]) {
   return query.size ? `${url.pathname}?${query}` : url.pathname;
 }
 
+function assistantEntry({ pathname, searchParams }: URL) {
+  const single = (key: string, value: string) =>
+    searchParams.getAll(key).length === 1 && searchParams.get(key) === value;
+  if (pathname === "/chat" && single("from", "find")) return "/chat?from=find";
+  if (pathname !== "/find") return;
+  const events = searchParams.getAll("event");
+  if (events.length) {
+    const [id] = events;
+    return events.length === 1 && id && Uuid.safeParse(id).success
+      ? "/find?event=" + id
+      : "/events";
+  }
+  if (single("mode", "activity")) return "/find?mode=activity";
+}
+
 function explicitPage(url: URL) {
+  const assistant = assistantEntry(url);
+  if (assistant) return assistant;
   const { pathname, searchParams } = url;
   if (pathname === "/start" && searchParams.get("edit") === "1") return "/start?edit=1";
   if (pathname === "/checkin") return keepQuery(url, ["event", "activity", "t", "code"]);

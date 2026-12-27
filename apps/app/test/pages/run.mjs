@@ -3,6 +3,7 @@ import { chromium } from "playwright";
 import { readFile, writeFile, mkdir } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { cases } from "./actions.mjs";
+import { date } from "./fixtures.mjs";
 import { setup, origin, mockBackend, finish } from "./backend.mjs";
 import { samePicture } from "./pixels.mjs";
 import assert from "node:assert/strict";
@@ -99,6 +100,7 @@ async function inspect(browser, viewport, row) {
   const [key, url, phrase, action, hold] = row;
   const file = key + "-" + viewport.width + ".png";
   const test = await setup(browser, viewport, hold);
+  if (key === "find") test.data["/me"] = { ...test.data["/me"], profile_published_at: date };
   const { page } = test;
   try {
     const shot = await capture(browser, viewport, page, url, phrase, hold);
