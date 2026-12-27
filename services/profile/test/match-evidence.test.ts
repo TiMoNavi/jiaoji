@@ -36,6 +36,7 @@ it("未发布、只有草稿及撤下发布都不返回他人证据，关闭被�
   const available = await read();
   expect(available).toMatchObject({
     viewer_published: true,
+    viewer_pub_no: 1,
     viewer_consented: false,
     people: [{ user_id, pub_no: 1 }],
   });
@@ -190,11 +191,16 @@ it("300 人批处理只向每个归属接口请求一批，重复编号不会重
   const ids = Array.from({ length: 300 }, () => room.member());
   const viewer_id = room.member();
   await releasedPeople([...ids, viewer_id]);
-  for (const id of ids) room.consented.add(id);
+  const revisions = consentVersions(room);
+  for (const [index, id] of ids.entries()) {
+    room.consented.add(id);
+    revisions[id] = index.toString(16).padStart(64, "0");
+  }
   const read = () =>
     room.api.matchEvidence({ event_id: everyone, viewer_id, ids: [...ids, ...ids, randomUUID()] });
   const result = await read();
   expect(result.people.map((p) => p.user_id).sort()).toEqual([...ids].sort());
+  expect(result.people.every((p) => p.consent_revision === revisions[p.user_id])).toBe(true);
   expect(room.count).toMatchObject({ active: 1, cards: 1, match: 1 });
   await db.update(facts).set({ eventId: otherRoom }).where(eq(facts.userId, ids[0]!));
   await db
@@ -223,3 +229,77 @@ it("读取旧卡中途本人收紧一条事实，即使另有依据也不能沿�
   const latest = await page();
   expect(latest.page?.facts.map((f) => f.text)).toEqual([coverText]);
 });
+
+function consentVersions(room: ReturnType<typeof sample>) {
+  const revisions: Record<string, string> = {};
+  const original = room.identity.matchConsented;
+  room.identity.matchConsented = async (input) => ({
+    ...(await original(input)),
+    revisions: { ...revisions },
+  });
+  return revisions;
+}
+
+it("候选人重开推荐仅改变授权版本，读者关闭被推荐也会带本人当前发布号", async () => {
+  const { room, user_id, viewer_id, unlock, read, page } = await pair(db);
+  room.revoked.add(viewer_id);
+  const revisions = consentVersions(room);
+  revisions[user_id] = "a".repeat(64);
+  await unlock();
+  const first = await read();
+  expect(first).toMatchObject({
+    viewer_published: true,
+    viewer_pub_no: 1,
+    viewer_consented: false,
+    people: [{ user_id, pub_no: 1, consent_revision: revisions[user_id] }],
+  });
+  expect(JSON.stringify(first.people[0]!.cite)).not.toContain(revisions[user_id]);
+  room.revoked.add(user_id);
+  expect((await read()).people).toEqual([]);
+  room.revoked.delete(user_id);
+  revisions[user_id] = "b".repeat(64);
+  await room.service.publish(viewer_id);
+  const next = await read();
+  expect(next).toMatchObject({
+    viewer_published: true,
+    viewer_pub_no: 2,
+    viewer_consented: false,
+    people: [{ user_id, pub_no: 1, consent_revision: revisions[user_id] }],
+  });
+  expect(next.people[0]?.cite).toEqual(first.people[0]?.cite);
+  expect(JSON.stringify(await page())).not.toContain("consent_revision");
+  await room.api.unpublish({ user_id: viewer_id });
+  expect(await read()).not.toHaveProperty("viewer_pub_no");
+});
+
+it("完整授权批次缺目标标记时不沿用旧数据，完全不带标记的早期替身仍可用", async () => {
+  const { room, user_id, read, unlock } = await pair(db);
+  await unlock();
+  expect((await read()).people[0]).not.toHaveProperty("consent_revision");
+  const revisions = consentVersions(room);
+  expect((await read()).people).toEqual([]);
+  revisions[user_id] = "a".repeat(64);
+  expect((await read()).people).toHaveLength(1);
+});
+
+it.each(["viewer", "candidate"])(
+  "读取主页期间 %s 版本已变，先关再开也不交付旧页",
+  async (change) => {
+    const { room, user_id, viewer_id, unlock } = await pair(db);
+    await unlock();
+    const revisions = consentVersions(room);
+    revisions[user_id] = "a".repeat(64);
+    const api = createProfileApi(db, {
+      identity: room.identity,
+      signups: room.signups,
+      page: async (id) => {
+        const page = await room.service.published(id);
+        if (change === "viewer") await room.service.publish(viewer_id);
+        else revisions[user_id] = "b".repeat(64);
+        return page;
+      },
+    });
+    const result = await api.matchPage({ event_id: everyone, viewer_id, user_id, pub_no: 1 });
+    expect(result.page).toBeNull();
+  },
+);

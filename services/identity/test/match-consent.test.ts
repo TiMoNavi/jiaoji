@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { outbox, type Db } from "@jiaoji/db";
 import { createTestDb } from "@jiaoji/db/testing";
-import { REGISTRATION_VERSIONS } from "@jiaoji/schema";
+import { IDENTITY_INTERNAL, REGISTRATION_VERSIONS } from "@jiaoji/schema";
 import { createApp } from "@jiaoji/server";
 import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, expect, it } from "vitest";
@@ -9,7 +9,7 @@ import { createIdentityApi } from "../src/account/public";
 import { createAccountService } from "../src/account/service";
 import { createIdentityModule } from "../src/auth";
 import { createAuthStore } from "../src/auth/store";
-import { users } from "../src/db";
+import { consents, users } from "../src/db";
 
 const origin = "https://local.test";
 const versions = { ...REGISTRATION_VERSIONS, match: "match-test-1" };
@@ -210,4 +210,102 @@ it("旧版撤回保留原记录，重试关闭和发布不替本人开启新版"
   const rows = await history(id);
   expect(rows.filter((row) => row.revokedAt)).toEqual(before);
   expect(rows.filter((row) => !row.revokedAt)).toMatchObject([{ policyVersion: versions.match }]);
+});
+
+async function revision(id: string) {
+  const result = await identity.matchConsented({ ids: [id, id.toUpperCase()] });
+  expect(result.ids).toEqual([id]);
+  expect(result.revisions?.[id]).toMatch(/^[0-9a-f]{64}$/);
+  expect(Object.keys(result.revisions!)).toEqual([id]);
+  return result.revisions![id]!;
+}
+
+it("同一毫秒内关闭再开也区分授权，重复开启和重发不改变标记", async () => {
+  const id = await person();
+  await enable(id);
+  const first = await revision(id);
+  await enable(id);
+  await publish(id);
+  expect(await revision(id)).toBe(first);
+  await disable(id);
+  expect(await identity.matchConsented({ ids: [id] })).toEqual({ ids: [], revisions: {} });
+  await Promise.all([enable(id), enable(id)]);
+  const second = await revision(id);
+  expect(second).not.toBe(first);
+  await disable(id);
+  await enable(id);
+  const latest = await revision(id);
+  expect(new Set([first, second, latest]).size).toBe(3);
+  expect(await history(id)).toHaveLength(1);
+  expect(await changes(id)).toHaveLength(5);
+});
+
+it("系统时间回拨也不能复用早先的同版授权，撤销时间不得早于该次开启", async () => {
+  const id = await person();
+  const earlier = createAccountService(db, versions, () => initial);
+  await earlier.matchConsent(id, true, versions.match);
+  const first = await revision(id);
+  await disable(id);
+  await enable(id);
+  const next = await revision(id);
+  await earlier.matchConsent(id, false, "");
+  const [revoked] = await history(id);
+  expect(revoked!.revokedAt!.getTime()).toBeGreaterThanOrEqual(revoked!.grantedAt.getTime());
+  await earlier.matchConsent(id, true, versions.match);
+  expect(new Set([first, next, await revision(id)]).size).toBe(3);
+});
+
+it("批量授权标记限本次、本人且稳定，关掉、未选择和未请求的人不出现在标记中", async () => {
+  const a = await person(),
+    b = await person(),
+    c = await person(),
+    d = await person();
+  await publish(a);
+  await publish(b);
+  await disable(c);
+  const read = async () => identity.matchConsented({ ids: [b, a, c, d, b] });
+  const current = await read();
+  expect(current.ids.sort()).toEqual([a, b].sort());
+  expect(current.revisions).toEqual({ [a]: await revision(a), [b]: await revision(b) });
+  expect(current.revisions![a]).not.toEqual(current.revisions![b]);
+  await publish(a, later);
+  expect((await read()).revisions).toEqual(current.revisions);
+  await disable(a);
+  expect(await read()).toEqual({ ids: [b], revisions: { [b]: current.revisions![b] } });
+  await enable(a);
+  expect((await read()).revisions?.[a]).not.toBe(current.revisions![a]);
+  expect(await identity.matchConsented({ ids: [] })).toEqual({ ids: [], revisions: {} });
+  expect(JSON.stringify(current)).not.toMatch(/default-on-publish|granted|2027-01-04T/);
+});
+
+it("旧替身允许只给编号，新标记必须对应 UUID 并为 64 位小写十六进制", () => {
+  const id = randomUUID();
+  const { output } = IDENTITY_INTERNAL.matchConsented;
+  expect(output.parse({ ids: [id] })).toEqual({ ids: [id] });
+  const digest = "a".repeat(64);
+  const result = { ids: [id], revisions: { [id]: digest } };
+  expect(output.parse(result)).toEqual(result);
+  for (const revisions of [
+    { [id]: digest.toUpperCase() },
+    { [id]: digest.slice(1) },
+    { old: digest },
+  ]) {
+    expect(output.safeParse({ ids: [id], revisions }).success).toBe(false);
+  }
+});
+
+it("旧数据中多条有效协议合为一个稳定版本，全部撤销后重开不能沿用任一旧标记", async () => {
+  const id = await person();
+  await enable(id);
+  const first = await revision(id);
+  await db
+    .insert(consents)
+    .values({ userId: id, purpose: "match", policyVersion: "legacy", grantedAt: initial });
+  const combined = await revision(id);
+  expect(combined).not.toBe(first);
+  expect(await revision(id)).toEqual(combined);
+  await disable(id);
+  expect(await allowed(id)).toBe(false);
+  await enable(id);
+  expect(new Set([first, combined, await revision(id)]).size).toBe(3);
 });

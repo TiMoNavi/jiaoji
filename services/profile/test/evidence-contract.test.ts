@@ -74,3 +74,19 @@ it("供给可在排序与引用证据中同时带资源分类，不能用分类�
   expect(parse({ ...offer, role: "interest" })).toBe(false);
   expect(parse({ ...offer, text: "" })).toBe(false);
 });
+
+it("读者发布号和候选人授权修订可与早期替身共存，不能明文传授权时间或协议", () => {
+  const { output } = PROFILE_INTERNAL.matchEvidence;
+  const digest = "a".repeat(64);
+  const result = { ...viewer, viewer_pub_no: 2, people: [{ ...entry, consent_revision: digest }] };
+  expect(output.parse(result)).toEqual(result);
+  expect(output.parse({ ...viewer, people: [entry] })).toEqual({ ...viewer, people: [entry] });
+  for (const viewer_pub_no of [0, -1, 1.1, "2"]) {
+    expect(output.safeParse({ ...result, viewer_pub_no }).success).toBe(false);
+  }
+  for (const consent_revision of ["default-on-publish", digest.slice(1), digest.toUpperCase()]) {
+    expect(output.safeParse({ ...result, people: [{ ...entry, consent_revision }] }).success).toBe(
+      false,
+    );
+  }
+});

@@ -10,7 +10,7 @@ import type {
   ProfileCandidate,
   ProfileMatchEvidence,
 } from "@jiaoji/schema";
-import { ResourceKind } from "@jiaoji/schema";
+import { ConsentRevision, ResourceKind } from "@jiaoji/schema";
 import { releasedPeople } from "./evidence-reader";
 import { publicationVersions, publicationStatus } from "./publication-status";
 import { projectPage } from "./photo-view";
@@ -63,10 +63,16 @@ async function allowed(db: Db, access: MatchAccess, query: Query) {
   const active = new Set(cards.filter((card) => card.status === "active").map((card) => card.id));
   if (!active.has(viewer)) return null;
   const eligible = ids.filter((id) => active.has(id));
-  const consent = new Set((await identity.matchConsented({ ids: eligible })).ids);
+  const { ids: agreed, revisions } = await identity.matchConsented({ ids: eligible });
+  const consent = new Set(
+    agreed.filter(
+      (id) => revisions === undefined || ConsentRevision.safeParse(revisions[id]).success,
+    ),
+  );
   return {
     ids: eligible.filter((id) => consent.has(id) && requested.has(id)),
     viewerConsent: consent.has(viewer),
+    revisions,
   };
 }
 
@@ -85,30 +91,51 @@ async function evidence(db: Db, access: MatchAccess, input: Query): Promise<Prof
   const result = await releasedPeople(db, eligible.ids);
   const versions = await publicationVersions(db, [query.viewer_id, ...eligible.ids]);
   const current = new Map(versions.map((row) => [row.userId, row]));
-  if (!current.has(query.viewer_id)) return locked();
+  const viewer = current.get(query.viewer_id);
+  if (!viewer) return locked();
   const people: ProfileCandidate[] = [];
   for (const user_id of eligible.ids) {
     const record = result.get(user_id);
     const head = current.get(user_id);
     if (!record || head?.pubNo !== record.pubNo || head.draftRev !== record.draftRev) continue;
     const { rank, cite } = factsForReader(record.facts, query);
-    if (cite.length || user_id === query.viewer_id)
-      people.push({ user_id, pub_no: record.pubNo, rank, cite });
+    if (!cite.length && user_id !== query.viewer_id) continue;
+    const consent_revision = eligible.revisions?.[user_id];
+    people.push({
+      user_id,
+      pub_no: record.pubNo,
+      ...(consent_revision ? { consent_revision } : {}),
+      rank,
+      cite,
+    });
   }
-  return { viewer_published: true, viewer_consented: eligible.viewerConsent, people };
+  return {
+    viewer_published: true,
+    viewer_pub_no: viewer.pubNo,
+    viewer_consented: eligible.viewerConsent,
+    people,
+  };
 }
 
 async function detail(db: Db, access: MatchAccess, input: Request) {
   const { event_id, viewer_id, user_id, pub_no } = input;
   const authorized = async () => {
     const result = await evidence(db, access, { event_id, viewer_id, ids: [user_id] });
-    return result.people.some((person) => person.pub_no === pub_no && person.cite.length > 0);
+    const person = result.people.find(
+      (item) =>
+        item.user_id === user_id.toLowerCase() && item.pub_no === pub_no && item.cite.length > 0,
+    );
+    if (person) return { consent: person.consent_revision, viewer: result.viewer_pub_no };
   };
-  if (!(await authorized())) return { page: null };
+  const initial = await authorized();
+  if (!initial) return { page: null };
   const before = await publicationStatus(db, user_id);
   if (before?.pubNo !== pub_no) return { page: null };
   const page = await access.page(user_id);
-  if (!page || page.meta.publishedNo !== pub_no || !(await authorized())) return { page: null };
+  if (!page || page.meta.publishedNo !== pub_no) return { page: null };
+  const latest = await authorized();
+  if (!latest || initial.consent !== latest.consent || initial.viewer !== latest.viewer)
+    return { page: null };
   const after = await publicationStatus(db, user_id);
   if (after?.pubNo !== pub_no || after.draftRev !== before.draftRev) return { page: null };
   return { page: projectPage(page, { kind: "event", eventId: event_id.toLowerCase() }, true) };
