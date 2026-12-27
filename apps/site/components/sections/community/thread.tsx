@@ -13,15 +13,9 @@ function MessageAvatar({ message }: { message: DemoMessage }) {
         <Sparkles className="size-4" aria-hidden />
       </span>
     );
-  if (message.own)
-    return (
-      <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-secondary text-xs font-semibold text-primary shadow-sm">
-        我
-      </span>
-    );
   return (
     <Image
-      src={`/avatars/avatar-${message.avatar}.jpg`}
+      src="/avatars/default-circle.png"
       alt=""
       width={32}
       height={32}
@@ -113,7 +107,7 @@ function TypingIndicator({ nextMessage }: { nextMessage: DemoMessage | undefined
     >
       {nextMessage?.avatar ? (
         <Image
-          src={`/avatars/avatar-${nextMessage.avatar}.jpg`}
+          src="/avatars/default-circle.png"
           alt=""
           width={20}
           height={20}

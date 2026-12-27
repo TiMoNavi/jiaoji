@@ -26,7 +26,7 @@ function expiredNotice(retryTarget: string) {
 
 function nameQuestion({ name, setName, pending }: Registration) {
   return (
-    <Question title="大家怎么称呼你？" hint="会显示在你的画像上，之后也能改">
+    <Question title="大家怎么称呼你？" hint="活动里会显示这个名字，之后可以修改">
       <input
         className="tp-line-input tp-line-input-xl"
         value={name}
@@ -59,7 +59,7 @@ function inviteNotice({ invite }: Registration) {
 function codeQuestion(current: Registration) {
   const { code, setCode, setInvite, invite } = current;
   return (
-    <Question title="有活动邀请码吗？" hint="注册后回到活动确认报名。没有邀请码也可以先跳过">
+    <Question title="有活动邀请码吗？" hint="入场不用先做画像。注册后确认报名，没邀请码可跳过">
       <div className="tp-register-code">
         <input
           className="tp-line-input tp-line-input-xl"
@@ -95,7 +95,7 @@ function agreementQuestion(current: Registration) {
           ? `完成注册后到「${current.invite.title}」确认报名或核验名单`
           : current.retryTarget.startsWith("/e/")
             ? "同意后回到原活动，报名或名单核验由你确认"
-            : "阅读并勾选后完成注册"
+            : "阅读并勾选后完成注册。画像由你另行确认发布"
       }
     >
       {agreementFields(current)}
@@ -163,6 +163,20 @@ export function Register() {
   const current = useRegistration();
   const { step, pending, next, leaving } = current;
   if (pending === "expired") return expiredNotice(current.retryTarget);
+  if (current.loadError)
+    return (
+      <Frame>
+        <section className="tp-step tp-register-note">
+          <h1 className="tp-title">暂时无法加载注册信息</h1>
+          <p role="alert" className="tp-sub">
+            {current.loadError}
+          </p>
+          <button type="button" className="tp-primary" onClick={current.retry}>
+            重试
+          </button>
+        </section>
+      </Frame>
+    );
   return (
     <Frame progress={step / LAST}>
       <form className="tp-onboard-body" onSubmit={next}>

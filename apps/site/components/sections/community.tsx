@@ -39,9 +39,9 @@ function CommunityIntroduction() {
         <KineticHeading first="从「你好」，" second="到「我们来做」。" />
       </div>
       <p className="max-w-[400px] text-base leading-[1.8] text-muted-foreground md:text-lg">
-        从一句打招呼，到一个想法群。
+        到场后看日程、签到、组队、交作品。
         <br />
-        和伙伴一起聊方向、分任务，需要时，叫上 AI 帮忙理清下一步。
+        现场还可以在广场交流，参加比赛、打卡或抽奖。具体环节由主办方开启。
       </p>
     </div>
   );
@@ -54,7 +54,7 @@ function CommunityNotice({ notice }: { notice: string }) {
         {notice || "这里的伙伴、消息与活动均为演示。试着发一句话，或请 AI 整理一下。"}
       </div>
       <div className="mt-12 flex flex-col items-center justify-between gap-4 pt-7 text-sm text-muted-foreground sm:flex-row">
-        <span>从相遇开始，让协作真正发生。</span>
+        <span>双方同意后，才能交换各自授权的联系方式。</span>
         <a
           href="#recommendations"
           className="flex min-h-11 items-center gap-2 rounded-lg text-primary transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary"

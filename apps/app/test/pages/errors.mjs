@@ -21,11 +21,65 @@ async function missingCode({ page, calls }) {
   assert(!calls.some((c) => c.key.endsWith("/actions")));
 }
 
-async function expired({ page, faults, calls }) {
-  faults.add("/auth/registration");
+async function expired({ page, calls }) {
+  await page.route(origin + "/api/auth/registration", (route) =>
+    route.fulfill({
+      status: 401,
+      json: { error: { code: "unauthorized", message: "注册已过期，请重新登录" } },
+    }),
+  );
   await page.goto(origin + "/register");
   await expectText(page, "登录已经过期了");
   assert(!calls.some((c) => c.key === "/auth/register"));
+}
+
+async function registrationRetry({ page, faults, calls }) {
+  faults.add("/auth/registration");
+  await page.goto(origin + "/register");
+  await expectText(page, "模拟服务繁忙");
+  assert.equal(await page.getByText("登录已经过期了").count(), 0);
+  faults.delete("/auth/registration");
+  await click(page, "重试");
+  await page.getByPlaceholder("名字或昵称").fill("小满");
+  assert(!calls.some((c) => c.key === "/auth/register" || c.key === "/auth/login"));
+}
+
+async function eventsRetry({ page, faults, data, calls }) {
+  const event = data["/events"].joined[0];
+  data["/events"] = { joined: [{ ...event, state: "pending" }], organized: [] };
+  faults.add("/events");
+  await page.goto(origin + "/events");
+  const main = page.locator(".mv");
+  await main.getByText(/模拟服务繁忙/).waitFor();
+  faults.delete("/events");
+  await main.getByRole("button", { name: "重试", exact: true }).click();
+  const card = main.locator("a.mv-poster").filter({ hasText: "待审批" });
+  await card.getByText("查看进度").waitFor();
+  assert.equal(await card.getByText("进入活动").count(), 0);
+  const input = main.getByLabel("邀请码", { exact: true });
+  await input.fill("O12345");
+  assert(await main.getByRole("button", { name: "查看", exact: true }).isDisabled());
+  assert(!calls.some((c) => c.key.endsWith("/join")));
+}
+
+async function sidebarInvite({ page, data, calls }) {
+  data["/events"] = { joined: [], organized: [] };
+  await page.goto(origin + "/events");
+  const side = page.locator(".tp-side-join");
+  await side.waitFor({ state: "attached" });
+  if (await page.locator(".ui-as-side[inert]").count()) await click(page, "Open sidebar");
+  const input = side.getByLabel("活动邀请码");
+  const review = side.getByRole("button", { name: "查看" });
+  await input.fill("O12345");
+  assert(await review.isDisabled());
+  await input.fill("map234");
+  const destination = page.waitForRequest((request) => {
+    const url = new URL(request.url());
+    return request.isNavigationRequest() && url.origin === origin && url.pathname === "/e/MAP234";
+  });
+  await review.click();
+  assert.equal(new URL((await destination).url()).search, "?join=1");
+  assert(!calls.some((call) => call.verb === "POST" && call.key.endsWith("/join")));
 }
 
 async function guestRetry({ page, faults, calls }) {
@@ -94,6 +148,9 @@ const checks = [
   missingInvite,
   missingCode,
   expired,
+  registrationRetry,
+  eventsRetry,
+  sidebarInvite,
   guestRetry,
   chatRetry,
   joinRetry,

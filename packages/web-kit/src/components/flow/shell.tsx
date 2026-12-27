@@ -5,8 +5,8 @@ import { Suspense, useEffect, useState, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { ChevronRight } from "lucide-react";
 import { AppShell } from "../app-shell";
-import { currentEvent, goLogin, useSession } from "../../lib/session";
-import { api, errorText } from "@jiaoji/api-client";
+import { currentEvent, goLogin, landingFor, useSession } from "../../lib/session";
+import { api } from "@jiaoji/api-client";
 import { useNavigation } from "./shell-nav";
 /**
  * 导航只有一个侧栏（手机上是抽屉），不做顶部栏和底部栏，结构跟 AI 工具一致，从上到下：
@@ -304,55 +304,36 @@ export function Face({ name, handle, size }: FaceProps) {
   );
 }
 
-/** 还没加入任何活动：在侧栏直接输入邀请码加入（本人点击） */
-function useJoinCode() {
+/** 侧栏和活动列表只负责打开邀请，报名、答题和名单核验均由该场页面处理。 */
+export function useInvitationCode() {
   const [code, setCode] = useState("");
-  const [message, setMessage] = useState("");
-  const [busy, setBusy] = useState(false);
-  async function join(event: React.FormEvent) {
+  const path = landingFor("/events", code);
+  const valid = path.startsWith("/e/");
+  const message = code.length >= 6 && !valid ? "请核对主办方提供的 6 到 8 位邀请码" : "";
+  function open(event: React.FormEvent) {
     event.preventDefault();
-    const value = code.trim().toUpperCase();
-    if (!value) return;
-    setBusy(true);
-    setMessage("");
-    try {
-      const { state } = await api<{ state: string }>(
-        `/invites/${encodeURIComponent(value)}/join`,
-        "POST",
-      );
-      if (state === "pending") setMessage("申请已提交，等主办方通过");
-      else window.location.reload();
-    } catch (error) {
-      setMessage(errorText(error));
-    } finally {
-      setBusy(false);
-    }
+    if (valid) window.location.assign(path);
   }
-  return { join, code, setCode, message, busy };
+  const change = (value: string) => setCode(value.trim().toUpperCase());
+  return { open, code, change, message, valid };
 }
 
 function SideJoin() {
-  const { join, code, setCode, message, busy } = useJoinCode();
+  const { open, code, change, message, valid } = useInvitationCode();
   return (
-    <form className="tp-side-event tp-side-join" onSubmit={join}>
+    <form className="tp-side-event tp-side-join" onSubmit={open}>
       <b>还没加入活动</b>
       <span className="tp-side-join-row">
         <input
           value={code}
-          onChange={(e) =>
-            setCode(
-              e.target.value
-                .toUpperCase()
-                .replace(/[^0-9A-Z]/g, "")
-                .slice(0, 8),
-            )
-          }
+          onChange={(event) => change(event.target.value)}
           placeholder="输入邀请码"
           aria-label="活动邀请码"
+          aria-invalid={!!message}
           autoCapitalize="characters"
         />
-        <button type="submit" disabled={busy || !code.trim()}>
-          加入
+        <button type="submit" disabled={!valid}>
+          查看
         </button>
       </span>
       {message && <small role="status">{message}</small>}

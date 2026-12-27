@@ -15,12 +15,13 @@ function RecommendationIntro() {
       <div>
         <Badge variant="secondary" className="mb-5 h-auto gap-1.5 px-3 py-1.5">
           <Sparkles aria-hidden="true" />
-          找到队友，也知道为什么
+          本场 AI 推荐
         </Badge>
         <KineticHeading id="recommendations-heading" first="有些合拍，" second="值得展开聊聊。" />
       </div>
       <p className="max-w-[410px] text-base leading-[1.75] text-muted-foreground md:text-lg">
-        认识一个人，也看看 TA 正在做什么。 AI 帮你找到技能、兴趣和时间上的交集，最后的选择留给你。
+        发布画像后，AI
+        会结合此刻的活动和你的需要，推荐同场伙伴，说明你们能怎样互补。是否发出介绍请求，由你决定。
       </p>
     </div>
   );

@@ -26,24 +26,24 @@ function InvitationHeading() {
   return (
     <header className="invitation-heading mx-auto flex max-w-3xl flex-col items-center text-center">
       <span className="invitation-kicker">
-        <Sparkles size={14} aria-hidden /> 下一段故事，留一个位置给你
+        <Sparkles size={14} aria-hidden /> 下一场活动，等你来
       </span>
-      <KineticHeading first="好想法，" second="就差你们一起做。" />
+      <KineticHeading first="下一场，" second="一起去现场。" />
       <p className="mt-6 max-w-[540px] text-base leading-8 text-muted-foreground">
-        带上你的技能，和那个一直想试试的点子。
+        主办方可以先建活动，再分享报名链接。
         <br className="hidden sm:block" />
-        剩下的一半，也许就在同一场活动里。
+        有邀请码？登录后到「我的活动」里填写。
       </p>
       <div className="invitation-actions mt-6 flex flex-wrap justify-center gap-3">
         <Button asChild size="xl" className="hero-primary">
-          <a href="#recommendations">
-            遇见我的队友
+          <a href="/organizer/new">
+            办一场活动
             <ArrowRight />
           </a>
         </Button>
         <Button asChild size="xl" variant="secondary">
-          <a href="#profile">
-            先介绍一下我
+          <a href="/go">
+            参加活动
             <ArrowUpRight />
           </a>
         </Button>
@@ -73,7 +73,7 @@ function PortraitButton({ person, index, selected, setSelected }: PortraitProps)
       onClick={() => setSelected(index)}
     >
       <Image
-        src={"/avatars/avatar-" + person.image + ".jpg"}
+        src="/avatars/default-circle.png"
         alt=""
         width={160}
         height={180}
@@ -167,7 +167,7 @@ export default function Footer() {
         </div>
         <p className="invitation-hint">悬停或点选，听听他们想做什么 · 均为演示人物</p>
         <InvitationBottom />
-        <p className="invitation-demo">独立设计预览 · 资料、推荐和互动均为演示</p>
+        <p className="invitation-demo">本页人物、资料、推荐和互动均为演示</p>
       </div>
     </footer>
   );

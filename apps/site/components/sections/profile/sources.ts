@@ -11,7 +11,7 @@ export const sources = [
     skills: ["React", "TypeScript", "Python"],
     project: "做过一个开源读书助手",
     detail: "从页面交互到检索接口，参与了完整开发。",
-    preference: "想找一位对产品和设计有想法的队友",
+    collaboration: "先把接口跑通，再和设计同伴一起试用",
     evidence: "示例公开仓库 · 项目说明与技术栈",
   },
   {
@@ -24,7 +24,7 @@ export const sources = [
     skills: ["数据分析", "产品设计", "快速原型"],
     project: "和朋友做过校园闲置地图",
     detail: "负责需求访谈、原型和最终作品演示。",
-    preference: "希望和工程队友一起打磨一个实用工具",
+    collaboration: "访谈后画出原型，再和工程同伴核对可行性",
     evidence: "示例简历 · 项目经历与协作角色",
   },
   {
@@ -37,7 +37,7 @@ export const sources = [
     skills: ["交互设计", "Figma", "前端动效"],
     project: "设计过一款专注计时工具",
     detail: "从视觉语言到动效，让小工具多一点温度。",
-    preference: "想和愿意尝试新交互的开发者合作",
+    collaboration: "用小样解释动效，和开发者一起调整细节",
     evidence: "示例作品集 · 作品介绍与设计记录",
   },
 ] as const;

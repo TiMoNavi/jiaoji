@@ -6,7 +6,7 @@ export const people = [
   {
     name: "林小满",
     english: "Xiaoman",
-    image: "/avatars/avatar-1.jpg",
+    image: "/avatars/default-circle.png",
     role: "前端开发",
     location: "上海",
     intro: "把复杂的问题，做成简单好用的界面。",
@@ -38,7 +38,7 @@ export const people = [
   {
     name: "许知夏",
     english: "Zoe",
-    image: "/avatars/avatar-3.jpg",
+    image: "/avatars/default-circle.png",
     role: "产品设计",
     location: "杭州",
     intro: "在意每一次点击，也在意屏幕另一边的人。",
@@ -67,7 +67,7 @@ export const people = [
   {
     name: "唐可",
     english: "Keke",
-    image: "/avatars/avatar-5.jpg",
+    image: "/avatars/default-circle.png",
     role: "创意开发",
     location: "苏州",
     intro: "让代码有一点好玩，也有一点温度。",

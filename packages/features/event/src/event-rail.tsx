@@ -1,9 +1,8 @@
-import type { EventInfo, EventSummary } from "@jiaoji/schema";
+import type { EventSummary } from "@jiaoji/schema";
 import { useRef, useState, useEffect } from "react";
 import { eventPhase, type Phase } from "@jiaoji/web-kit/lib/session";
 import { Poster } from "./poster";
-
-export type PosterInfo = EventInfo & { posterId?: string };
+import { posterAction, type PosterMap, type PosterInfo } from "./list-data";
 
 const PHASE_TEXT: Record<Phase, string> = { live: "进行中", upcoming: "即将开始", ended: "已结束" };
 
@@ -19,10 +18,26 @@ const hrefOf = (item: EventSummary) =>
 
 type PosterItem = {
   item: EventSummary;
-  info: PosterInfo | undefined;
+  info: PosterInfo | null | undefined;
   origin: string;
   index: number;
 };
+
+function PosterFallback({ item }: { item: EventSummary }) {
+  return (
+    <span
+      style={{
+        display: "grid",
+        placeItems: "center",
+        height: "100%",
+        padding: "1rem",
+        overflowWrap: "anywhere",
+      }}
+    >
+      {item.title || "未命名活动"}
+    </span>
+  );
+}
 
 function PosterArt({
   item,
@@ -42,6 +57,8 @@ function PosterArt({
           code={item.code}
           url={item.code && origin ? `${origin}/e/${item.code}` : null}
         />
+      ) : info === null ? (
+        <PosterFallback item={item} />
       ) : (
         <span className="mv-poster-skel" aria-hidden="true" />
       )}
@@ -76,7 +93,7 @@ function PosterCard(props: PosterItem) {
             {item.status === "published" ? `${item.member_count} 人已报名` : "还没发布"}
           </small>
           <b>
-            {organizer ? "管理活动" : "进入活动"}
+            {posterAction(item)}
             <span aria-hidden="true">→</span>
           </b>
         </span>
@@ -204,7 +221,7 @@ export function Group({
   title: string;
   hint?: string;
   items: EventSummary[];
-  infos: Record<string, PosterInfo>;
+  infos: PosterMap;
   origin: string;
   add?: { href: string; label: string; note: string };
 }) {

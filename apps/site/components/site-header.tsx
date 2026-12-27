@@ -19,10 +19,10 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { useMotionPreference } from "@jiaoji/web-kit/components/motion-preference";
 
 const links = [
-  { id: "people", label: "遇见队友", icon: UsersRound },
-  { id: "profile", label: "AI 认识你", icon: Orbit },
-  { id: "recommendations", label: "找到交集", icon: Layers3 },
-  { id: "community", label: "一起开工", icon: MessagesSquare },
+  { id: "people", label: "同场伙伴", icon: UsersRound },
+  { id: "profile", label: "AI 画像", icon: Orbit },
+  { id: "recommendations", label: "AI 推荐", icon: Layers3 },
+  { id: "community", label: "活动现场", icon: MessagesSquare },
 ];
 
 function useMenu() {
@@ -95,7 +95,7 @@ function HeaderActions({ menu }: { menu: Menu }) {
       </a>
       <Button asChild className="site-nav-cta">
         <a href="/go" onClick={closeMenu}>
-          体验组队
+          我的活动
           <span className="site-nav-cta-arrow">
             <ArrowUpRight size={15} aria-hidden />
           </span>

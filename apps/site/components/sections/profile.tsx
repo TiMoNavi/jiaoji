@@ -60,7 +60,7 @@ function useProfileDemo() {
   const [sourceId, setSourceId] = useState<SourceId>("github");
   const [previewOpen, setPreviewOpen] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
-  const [visibility, setVisibility] = useState("authenticated");
+  const [visibility, setVisibility] = useState("event");
   const { paused, reduced: reducedMotion } = useMotionPreference();
   const source = sources.find((item) => item.id === sourceId)!;
 
@@ -96,18 +96,18 @@ function ProfileIntroduction({ setPreviewOpen }: Pick<ProfileDemo, "setPreviewOp
       </div>
       <div className="max-w-[440px]">
         <p className="text-base leading-[1.75] text-muted-foreground md:text-lg">
-          你写过的代码、做过的项目、认真打磨的作品，
+          交一份简历或作品，和 AI 聊几轮，再添张照片。
           <br className="hidden xl:block" />
-          都比一张空白表单更懂你。把它们交给 AI，
+          本人确认发布后，主页可以导成长图分享。
           <br className="hidden xl:block" />
-          一起整理出真实、鲜活的自我介绍。
+          参加下一场活动，还能沿用这份主页。
         </p>
         <Button
           variant="link"
           onClick={() => setPreviewOpen(true)}
           className="mt-3 h-11 px-0 text-base font-semibold"
         >
-          预览我的画像 <ArrowRight aria-hidden />
+          预览示例画像 <ArrowRight aria-hidden />
         </Button>
       </div>
     </div>
@@ -192,8 +192,8 @@ function ProfileEvidence({ source }: { source: Source }) {
         <p className="text-sm font-medium leading-5">{source.project}</p>
         <p className="mt-1 text-xs leading-5 text-muted-foreground">{source.detail}</p>
       </ProfileDetail>
-      <ProfileDetail icon={WandSparkles} label="这次想遇见">
-        <p className="text-sm leading-6">{source.preference}</p>
+      <ProfileDetail icon={WandSparkles} label="我怎么合作">
+        <p className="text-sm leading-6">{source.collaboration}</p>
       </ProfileDetail>
     </div>
   );
@@ -256,7 +256,7 @@ function PreviewContent({ source }: { source: Source }) {
       <DialogHeader>
         <DialogTitle className="font-heading text-2xl leading-8">这段介绍，像你吗？</DialogTitle>
         <DialogDescription className="leading-6">
-          这是基于{source.name}示例资料的画像。实际使用时，你可以修改内容，并逐条决定可见范围。
+          这是用{source.name}示例资料整理的草稿。你可以逐条选谁能看，确认后再发布。
         </DialogDescription>
       </DialogHeader>
       <div className="rounded-2xl bg-muted p-5">
@@ -290,12 +290,14 @@ function VisibilityPicker({ demo }: { demo: ProfileDemo }) {
         }}
         className="h-11 w-full rounded-xl border border-input bg-background px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
       >
-        <option value="authenticated">登录用户可见</option>
-        <option value="friends">好友可见</option>
-        <option value="private">仅自己可见</option>
+        <option value="owner">仅自己</option>
+        <option value="connected">已交换联系方式的人</option>
+        <option value="event">同场成员</option>
+        <option value="members">登录成员</option>
+        <option value="public">公开</option>
       </select>
       <p className="text-xs leading-5 text-muted-foreground">
-        原始资料保持私密；只有你确认的介绍才按所选范围展示。
+        原始资料保持私密。每次发布时由你决定是否开放外部链接，访客只能看公开内容。
       </p>
     </>
   );

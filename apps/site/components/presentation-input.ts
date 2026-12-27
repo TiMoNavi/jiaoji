@@ -1,12 +1,12 @@
 import type { RefObject } from "react";
 
 export const scenes = [
-  { id: "top", title: "一次相遇", hint: "你的下一个队友，也在找你" },
-  { id: "people", title: "遇见队友", hint: "不同的技能，相近的热爱" },
-  { id: "profile", title: "AI 认识你", hint: "把认真做过的事，介绍给未来队友" },
-  { id: "recommendations", title: "找到交集", hint: "看看你们的想法，在哪里相遇" },
-  { id: "community", title: "一起开工", hint: "把一句你好，变成我们来做" },
-  { id: "invitation", title: "等你加入", hint: "最后一页，也是下一段故事的开始" },
+  { id: "top", title: "交集", hint: "办好线下活动，认识对的人" },
+  { id: "people", title: "同场伙伴", hint: "不同的技能，相近的热爱" },
+  { id: "profile", title: "AI 画像", hint: "从作品和经历到个人主页" },
+  { id: "recommendations", title: "AI 推荐", hint: "此刻值得认识谁，为什么" },
+  { id: "community", title: "活动现场", hint: "看日程、找同伴、一起做项目" },
+  { id: "invitation", title: "加入活动", hint: "办一场活动，或输入邀请码参加" },
 ];
 const controls =
   'input,textarea,select,button,a,[contenteditable="true"],[role="dialog"],[role="group"][tabindex]:not(.presentation-panel),[data-no-page-turn]';

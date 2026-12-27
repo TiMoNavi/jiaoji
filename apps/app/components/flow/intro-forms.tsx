@@ -174,7 +174,7 @@ export function MaterialsForm({
   );
 }
 
-/* ---------- 联系方式：必填一个（建议微信），由界面直接存给本人的联系方式面板，不经过 AI ---------- */
+/* ---------- 联系方式选填，直接存到本人账号，不经过 AI ---------- */
 
 const KINDS = [
   {
@@ -227,7 +227,7 @@ export function contactProblem(c: Contacts): string | null {
 }
 
 /**
- * 存到本人的联系方式面板。默认只有同一场活动的人看得到（event），本人之后可以在面板里改。
+ * 存到本人的联系方式面板。只新增本人填写的渠道，交换后可见。已保存的渠道沿用本人的原设置。
  * 返回没存成功的提示，全部成功返回空数组；这里只走联系方式接口，不会把联系方式交给 AI。
  */
 export async function saveContacts(c: Contacts): Promise<string[]> {
@@ -236,7 +236,12 @@ export async function saveContacts(c: Contacts): Promise<string[]> {
     const value = c[k.id].trim();
     if (!value) continue;
     try {
-      await api("/me/contacts", "POST", { kind: k.api, value, label: "", audience: "event" });
+      await api(
+        "/me/contacts",
+        "POST",
+        { kind: k.api, value, label: "", audience: "connected" },
+        AbortSignal.timeout(15_000),
+      );
     } catch (error) {
       problems.push(`${k.label}：${error instanceof Error ? error.message : "没存上"}`);
     }
@@ -250,7 +255,7 @@ export async function saveContactQrFiles(files: ContactQrFiles): Promise<string[
     const file = files[kind];
     if (!file) continue;
     try {
-      await api(`/me/contact-qrs/${kind}`, "PUT", file);
+      await api(`/me/contact-qrs/${kind}`, "PUT", file, AbortSignal.timeout(15_000));
     } catch (error) {
       problems.push(
         `${kind === "wechat" ? "微信二维码" : "社交媒体二维码"}：${error instanceof Error ? error.message : "没存上"}`,
@@ -307,8 +312,8 @@ function qrFields(qrFiles: ContactQrFiles, onQrFilesChange: EditQrFiles) {
     <div className="tp-contact-qrs">
       {(
         [
-          ["wechat", "微信二维码", "让别人扫码添加你的微信"],
-          ["social", "社交媒体二维码", "小红书、抖音、微博等"],
+          ["wechat", "微信二维码", "仅本人保存，上传会替换旧图"],
+          ["social", "社交媒体二维码", "仅本人保存，上传会替换旧图"],
         ] as const
       ).map(([id, title, hint]) => (
         <label className="tp-contact-qr" key={id} data-on={qrFiles[id] ? "true" : undefined}>

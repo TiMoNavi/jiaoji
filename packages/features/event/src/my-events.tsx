@@ -1,46 +1,38 @@
 "use client";
 
-import type { MyEvents, OwnedEvent, PublicEvent } from "@jiaoji/schema";
+import type { MyEvents } from "@jiaoji/schema";
 import { Input } from "./controls";
-import { useEffect, useMemo, useState, type Dispatch, type SetStateAction } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { eventPhase, useSession } from "@jiaoji/web-kit/lib/session";
-import { api, ApiFailure, errorText } from "@jiaoji/api-client";
+import { useInvitationCode } from "@jiaoji/web-kit/components/flow/shell";
 import { LoginPrompt } from "./shell";
 import { TextReveal } from "@jiaoji/web-kit/components/effects/text-reveal";
-import { Group, type PosterInfo } from "./event-rail";
+import { Group } from "./event-rail";
+import { readPoster, type PosterMap, type PosterInfo } from "./list-data";
 
-function usePosterInfo(
-  data: MyEvents | null,
-  setInfos: Dispatch<SetStateAction<Record<string, PosterInfo>>>,
-) {
-  // 海报要完整的活动信息，列表里只有摘要：已发布的读公开页，草稿读主办方自己的那份
+function usePosterInfo(data: MyEvents | null) {
+  const [loaded, setLoaded] = useState<{ data: MyEvents; infos: PosterMap }>();
   useEffect(() => {
     if (!data) return;
-    let alive = true;
+    const controller = new AbortController();
+    const update = (id: string, info: PosterInfo | null) => {
+      if (controller.signal.aborted) return;
+      setLoaded((previous) => ({
+        data,
+        infos: { ...(previous?.data === data ? previous.infos : {}), [id]: info },
+      }));
+    };
     for (const item of [...data.organized, ...data.joined]) {
-      if (item.status === "published" && item.role === "member" && item.state === "removed")
-        continue;
-      const load =
-        item.status === "published" && item.code
-          ? api<PublicEvent>(`/invites/${item.code}`).then((e) => ({
-              ...e.info,
-              posterId: e.settings.poster_id,
-            }))
-          : item.role === "organizer"
-            ? api<OwnedEvent>(`/events/${item.id}`).then((e) => ({
-                ...e.info,
-                posterId: e.settings.poster_id,
-              }))
-            : null;
-      load?.then(
-        (info) => alive && setInfos((current) => ({ ...current, [item.id]: info })),
-        () => null,
+      readPoster(item, controller.signal).then(
+        (info) => {
+          if (info) update(item.id, info);
+        },
+        () => update(item.id, null),
       );
     }
-    return () => {
-      alive = false;
-    };
+    return () => controller.abort();
   }, [data]);
+  return loaded?.data === data ? loaded.infos : {};
 }
 
 function useEventGroups(data: MyEvents | null) {
@@ -68,27 +60,31 @@ function useEventGroups(data: MyEvents | null) {
 }
 
 function useMyEvents() {
-  const [data, setData] = useState<MyEvents | null>(null);
-  const [infos, setInfos] = useState<Record<string, PosterInfo>>({});
-  const [signedOut, setSignedOut] = useState(false);
-  const [error, setError] = useState("");
-  const [code, setCode] = useState("");
   const [origin, setOrigin] = useState("");
-  const { session } = useSession();
-
-  useEffect(() => {
-    setOrigin(window.location.origin);
-    api<MyEvents>("/events").then(setData, (failure) => {
-      if (failure instanceof ApiFailure && failure.code === "unauthorized") setSignedOut(true);
-      else setError(errorText(failure));
-    });
-  }, []);
-  usePosterInfo(data, setInfos);
+  const [retrying, setRetrying] = useState(false);
+  const { session, reload } = useSession();
+  const signedOut = session.state === "anonymous";
+  const data = session.state === "signed-in" ? session.events : null;
+  const infos = usePosterInfo(data);
   const groups = useEventGroups(data);
-
-  return { data, infos, origin, signedOut, error, code, setCode, groups, session };
+  useEffect(() => setOrigin(window.location.origin), []);
+  const error =
+    session.state === "error"
+      ? session.message
+      : Object.values(infos).includes(null)
+        ? "部分海报没能加载，你仍可按活动名称打开。"
+        : "";
+  async function retry() {
+    if (retrying) return;
+    setRetrying(true);
+    try {
+      await reload();
+    } finally {
+      setRetrying(false);
+    }
+  }
+  return { data, infos, origin, signedOut, error, groups, session, retry, retrying };
 }
-
 type EventListState = ReturnType<typeof useMyEvents>;
 type IntroProps = { name: string; headline: [string, string] | null };
 function Headline({ headline }: Pick<IntroProps, "headline">) {
@@ -139,29 +135,26 @@ function EventsIntro({ name, headline }: IntroProps) {
   );
 }
 
-function InvitationForm({ code, setCode }: Pick<EventListState, "code" | "setCode">) {
+function InvitationForm() {
+  const { code, change, message, open, valid } = useInvitationCode();
   return (
-    <form
-      id="mv-join"
-      className="mv-join"
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (code.trim()) window.location.assign(`/e/${code.trim().toUpperCase()}`);
-      }}
-    >
+    <form id="mv-join" className="mv-join" onSubmit={open}>
       <div className="mv-join-text">
         <b>有邀请码？</b>
-        <small>输入主办方给你的邀请码，先看看活动再决定加不加入</small>
+        <small role="status">
+          {message || "先查看活动，再确认报名或核验名单。入场不用先做画像。"}
+        </small>
       </div>
       <div className="mv-join-row">
         <Input
           aria-label="邀请码"
           placeholder="例如 GGZGNV"
-          maxLength={8}
           value={code}
-          onChange={(e) => setCode(e.target.value.toUpperCase())}
+          aria-invalid={!!message}
+          autoCapitalize="characters"
+          onChange={(event) => change(event.target.value)}
         />
-        <button type="submit" className="mv-go" disabled={code.trim().length < 6}>
+        <button type="submit" className="mv-go" disabled={!valid}>
           查看
         </button>
       </div>
@@ -218,10 +211,18 @@ export function MyEventList() {
   return (
     <div className="mv">
       <EventsIntro name={name} headline={headline} />
-      <InvitationForm code={events.code} setCode={events.setCode} />
+      <InvitationForm />
       {error && (
         <p role="alert" className="ev-error">
-          {error}
+          {error}{" "}
+          <button
+            disabled={events.retrying}
+            type="button"
+            className="ev-ghost"
+            onClick={() => void events.retry()}
+          >
+            {events.retrying ? "正在重试…" : "重试"}
+          </button>
         </p>
       )}
       {!data && !error && (
