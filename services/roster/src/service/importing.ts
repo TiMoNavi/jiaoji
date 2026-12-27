@@ -124,6 +124,7 @@ async function saveRows(tx: Transaction, eventId: string, rows: IncomingRows) {
         target: [entries.eventId, entries.identityKey],
         set: {
           studentId: sql`excluded.student_id`,
+          className: sql`excluded.class_name`,
           phoneDigest: sql`excluded.phone_digest`,
           phoneTail: sql`excluded.phone_tail`,
           emailDigest: sql`excluded.email_digest`,

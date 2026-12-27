@@ -1,0 +1,1 @@
+ALTER TABLE "roster"."entries" ADD COLUMN "class_name" text;

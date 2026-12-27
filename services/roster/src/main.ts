@@ -83,7 +83,7 @@ export function createRosterServiceApp(options: RosterServiceOptions) {
   ]);
   const api = internalHandler(
     ROSTER_INTERNAL,
-    createRosterApi(db, { events, signups }),
+    createRosterApi(db, { events, signups, clock }),
     internalGuard("roster", "api", options),
   );
   app.post("/internal/roster/:method", (c) => api(c.req.param("method"), c.req.raw));
@@ -137,7 +137,7 @@ async function main(env = process.env) {
   });
   onShutdown(
     runLoop(
-      "清理过期名单",
+      "清理过期报名核对锁",
       async () => {
         await sweep();
         return 0;
