@@ -11,7 +11,12 @@ export const sessionLifetime = 7 * day;
 export const sessionCookie = "jiaoji_session";
 export const flowCookie = "jiaoji_login";
 export const registrationCookie = "jiaoji_registration";
-export type Registration = { claims: Identity[]; returnTo: string };
+export type Registration = {
+  claims: Identity[];
+  returnTo: string;
+  /** 仅区分同一浏览器内先后的注册草稿，与登录凭据无关。兼容部署前已签发的流程。 */
+  draftId?: string;
+};
 export type IdentitySettings = OidcSettings & {
   versions: PolicyVersions;
   secure: boolean;

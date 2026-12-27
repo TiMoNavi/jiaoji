@@ -341,7 +341,6 @@ describe("前端注册页与邀请码", () => {
 
   const form = {
     display_name: "李四",
-
     terms_version: REGISTRATION_VERSIONS.terms,
     privacy_version: REGISTRATION_VERSIONS.privacy,
   };
@@ -352,22 +351,27 @@ describe("前端注册页与邀请码", () => {
       body: JSON.stringify(body),
     });
 
-  it("前端能读到政策版本和来源地址，没有待注册时返回 401", async () => {
+  async function details(Cookie: string) {
+    const response = await app.request(`${origin}/api/auth/registration`, { headers: { Cookie } });
+    return (await response.json()) as { draft_id: string };
+  }
+
+  it("注册进度只关联当前流程，保留政策版本和原入口，不返回登录信息", async () => {
     expect((await app.request(`${origin}/api/auth/registration`)).status).toBe(401);
-    const registration = await pendingRegistration("/start?code=ABC234");
-    const info = await app.request(`${origin}/api/auth/registration`, {
-      headers: { Cookie: registration },
-    });
-    expect(await info.json()).toEqual({
+    const first = await pendingRegistration("/start?code=ABC234");
+    const info = await details(first);
+    expect(info).toEqual({
       policy_versions: { ...REGISTRATION_VERSIONS, match: "v1" },
       return_to: "/start?code=ABC234",
+      draft_id: expect.stringMatching(/^[\da-f-]{36}$/),
     });
-
-    const eventRegistration = await pendingRegistration("/start?code=BMDKJY");
-    const eventInfo = await app.request(`${origin}/api/auth/registration`, {
-      headers: { Cookie: eventRegistration },
-    });
-    expect(await eventInfo.json()).toMatchObject({ return_to: "/start?code=BMDKJY" });
+    expect(await details(first)).toEqual(info);
+    const next = await pendingRegistration("/start?code=BMDKJY");
+    const other = await details(next);
+    expect(other).toMatchObject({ return_to: "/start?code=BMDKJY" });
+    expect(other.draft_id).not.toBe(info.draft_id);
+    expect((await post(next, { ...form, draft_id: info.draft_id })).status).toBe(409);
+    expect(await details(next)).toEqual(other);
   });
 
   it("带邀请码注册后加入活动；码不可用时账号照建，并说明原因", async () => {

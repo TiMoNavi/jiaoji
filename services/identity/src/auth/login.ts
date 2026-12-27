@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import type { Context, Hono } from "hono";
 import { getCookie } from "hono/cookie";
 import { AppError, requireOrigin } from "@jiaoji/server";
@@ -66,7 +67,7 @@ function registerCallback(routes: Hono, auth: AuthRuntime) {
     const user = await accounts.signIn(claims);
     if (!user) {
       const token = await store.issueFlow<Registration>(
-        { claims, returnTo: flow.returnTo },
+        { claims, returnTo: flow.returnTo, draftId: randomUUID() },
         loginLifetime,
       );
       issue(c, registrationCookie, token, loginLifetime);
