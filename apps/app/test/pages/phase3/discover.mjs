@@ -5,6 +5,7 @@ import { eventId } from "../fixtures.mjs";
 import { openFixtures, origin } from "./backend.mjs";
 import { outputFolder, reviewPage, sequence, shot, viewports } from "./capture.mjs";
 import { discoveryExample, otherNeed, wireDiscovery } from "./discover-fixtures.mjs";
+import { postbox } from "./discover-requests.mjs";
 
 import {
   apply,
@@ -183,6 +184,31 @@ async function undo(page, state, capture) {
   assert.deepEqual(state.sent, []);
   assert.deepEqual(state.reactions, []);
   await capture(page, "undo");
+  await sendAgain(page, state);
+}
+
+async function sendAgain(page, state) {
+  state.send = true;
+  const isSend = (request) =>
+    request.method() === "POST" && new URL(request.url()).pathname === postbox;
+  const release = Promise.withResolvers();
+  await page.route("**" + postbox, async (route) => {
+    if (isSend(route.request())) await release.promise;
+    await route.fallback();
+  });
+  try {
+    await button(page, "想认识").click();
+    await page.locator(".jr-pending").waitFor();
+    await page.waitForRequest(isSend);
+    await page.locator(".jr-pending").waitFor({ state: "hidden" });
+    assert.equal(await page.getByText("已撤回，林禾不会收到").count(), 0);
+    await exact(page, "正在发送请求…").waitFor();
+    assert.equal(state.sent.length, 0);
+  } finally {
+    release.resolve();
+  }
+  await button(page, "补一句").waitFor();
+  assert.equal(state.sent.length, 1);
 }
 
 async function history(page, state) {
