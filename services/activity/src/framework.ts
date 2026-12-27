@@ -7,7 +7,7 @@ import type {
   ActivityCard,
   ActivityResource,
   EventRole,
-  NotificationKind,
+  DirectNotificationKind,
   NotificationTarget,
   ReportSection,
   ReportTable,
@@ -67,7 +67,8 @@ export interface EntryResource {
   members: string[];
 }
 
-export type ActionNotice = Pick<NotificationTarget, "kind" | "target_id" | "version"> & {
+export type ActionNotice = Pick<NotificationTarget, "target_id" | "version"> & {
+  kind: DirectNotificationKind;
   recipient_id: string;
 };
 
@@ -139,7 +140,7 @@ export interface ActivityModule<Config, State> {
   /** 接线验证后按新配置同步板块状态，同一次编辑最多发一轮通知 */
   onEdit?: (edit: ActivityEdit<Config, State>) => {
     state: State;
-    notification?: { kind: NotificationKind; recipients: string[] };
+    notification?: { kind: DirectNotificationKind; recipients: string[] };
   };
   /** 已经有数据、换上游会对不上时返回 true */
   linksLocked?: (state: State) => boolean;

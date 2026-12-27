@@ -60,6 +60,7 @@ export function createEventApi(
   plaza?: Pick<ReturnType<typeof createPlazaService>, "notificationAvailable">,
 ): InternalApi<typeof EVENT_INTERNAL> {
   return {
+    retentionDue: (input) => service.retentionDue(input),
     notificationTarget: async (input) => ({
       available: plaza ? await plaza.notificationAvailable(input) : false,
     }),

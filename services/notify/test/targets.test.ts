@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { Db } from "@jiaoji/db";
 import { createTestDb } from "@jiaoji/db/testing";
-import { NotificationOpen, type NotificationKind } from "@jiaoji/schema";
+import { NotificationOpen, type DirectNotificationKind } from "@jiaoji/schema";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { serviceFixture, type CheckTarget } from "./app";
 import { fixture } from "./fixture";
@@ -14,7 +14,7 @@ beforeAll(async () => {
 }, 60_000);
 afterAll(async () => database?.pg.close());
 
-async function inbox(kind: NotificationKind, check: CheckTarget) {
+async function inbox(kind: DirectNotificationKind, check: CheckTarget) {
   const { first, second, service, publish, request, event } = fixture(db);
   const item = { ...request, kind, recipient_ids: [first] };
   await publish(item);

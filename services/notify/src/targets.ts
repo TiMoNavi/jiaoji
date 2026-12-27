@@ -19,6 +19,9 @@ async function report(providers: Providers, input: Parameters<Probe>[0]) {
 export function targetResolver(providers: Providers): Probe {
   return async (input) => {
     switch (input.kind) {
+      case "export_ending":
+      case "export_week":
+      case "export_day":
       case "announcement":
         return providers.event(input);
       case "schedule":

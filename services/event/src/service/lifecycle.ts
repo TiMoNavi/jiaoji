@@ -9,6 +9,7 @@ import { freeCode } from "./invitation";
 import { eq } from "drizzle-orm";
 import { saveProfile, latestProfile } from "./profile";
 import { settle } from "../phases/advance";
+import { resetReminders } from "../retention/window";
 import { present } from "./presentation";
 import { AppError } from "@jiaoji/server";
 import type { Transaction } from "./types";
@@ -120,7 +121,7 @@ export async function endNow(runtime: EventRuntime, userId: string, eventId: str
     const info = { ...current.info, ends_at: now.toISOString() };
     const [row] = await tx
       .update(events)
-      .set({ info, updatedAt: now })
+      .set({ info, ...resetReminders(current, info.ends_at), updatedAt: now })
       .where(eq(events.id, eventId))
       .returning();
     const profile = await latestProfile(tx, row!.id);

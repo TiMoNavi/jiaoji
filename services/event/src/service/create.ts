@@ -1,4 +1,5 @@
 import { readSchedule } from "../phases/read";
+import { retentionDue } from "../retention";
 import { editSchedule } from "../phases/manage";
 import { createEventRuntime, type EventRuntime } from "./runtime";
 import { create, get, update } from "./draft";
@@ -33,6 +34,7 @@ function expose(runtime: EventRuntime) {
       return (await this.get(userId, eventId)).settings.poster_id ?? null;
     },
     memberHome: memberHome.bind(null, runtime),
+    retentionDue: retentionDue.bind(null, runtime),
     readPoster: readPoster.bind(null, runtime),
     setPoster: setPoster.bind(null, runtime),
     publish: publish.bind(null, runtime),
