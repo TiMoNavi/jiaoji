@@ -1,12 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ContactChannel } from "@jiaoji/blocks";
 import type { PublicProfile, ProfileData } from "@jiaoji/schema";
 import { PublishedPaper, type usePublishedProfile } from "@jiaoji/web-kit/profile/profile-paper";
 import { api, ApiFailure, errorText } from "@jiaoji/api-client";
-import { publicationFor } from "./publication";
-import { CopyButton } from "@jiaoji/web-kit/event/copy-button";
+import { confirmPublication, publicationFor } from "./publication";
+import { pagePreview, syncPreview } from "./public-preview";
 
 /** 联系方式面板：只用本人设了、这位访客看得到的（服务端已筛过），不进画像数据 */
 function channelsOf(profile: PublicProfile | null): ContactChannel[] {
@@ -37,6 +37,7 @@ async function memberSnapshot(
     !home.published_at ||
     !profile.meta.updatedAt ||
     home.handle !== profile.owner.handle ||
+    home.is_owner !== (profile.meta.view === "owner") ||
     Date.parse(home.published_at) !== Date.parse(profile.meta.updatedAt)
   )
     return { home: null, page: { status: "error", message: "画像刚刚更新，请重新加载" } };
@@ -47,7 +48,13 @@ async function readSnapshot(id: string, signal: AbortSignal): Promise<Snapshot> 
   const base = "/profiles/" + encodeURIComponent(id);
   try {
     const { profile, viewer } = await api<PageReply>(base + "/page", "GET", undefined, signal);
-    if (profile.owner.handle !== id || profile.meta.view !== viewer) return unavailable();
+    if (
+      profile.owner.handle !== id ||
+      profile.meta.view !== viewer ||
+      !profile.meta.publishedNo ||
+      profile.meta.draftVersion !== undefined
+    )
+      return unavailable();
     if (viewer === "anyone") {
       const current = publicationFor(profile);
       return current
@@ -65,15 +72,35 @@ async function readSnapshot(id: string, signal: AbortSignal): Promise<Snapshot> 
 
 type Loaded = Snapshot & { url: string; key: string };
 
-function initialSnapshot(key: string, profile?: ProfileData | null): Loaded | undefined {
-  if (profile) return { page: { status: "ready", profile }, home: null, url: "", key };
-  if (profile === null) return { ...unavailable(), url: "", key };
+function initialSnapshot(
+  key: string,
+  id: string,
+  profile?: ProfileData | null,
+): Loaded | undefined {
+  const release = publicationFor(profile);
+  if (release?.profile.owner.handle === id)
+    return { page: { status: "ready", profile: release.profile }, home: null, url: "", key };
+  if (profile !== undefined) return { ...unavailable(), url: "", key };
+}
+
+function usePagePreview(current: Loaded | null, initial?: ProfileData | null) {
+  const origin = useRef<string | null>(null);
+  useEffect(() => {
+    if (!origin.current) {
+      const url = document.querySelector<HTMLMetaElement>('meta[property="og:url"]')?.content;
+      origin.current = url ? new URL(url, location.origin).origin : location.origin;
+    }
+    if (!current || current.page.status !== "ready" || current.home?.public_page === false)
+      return syncPreview(null);
+    const release = pagePreview(current.page.profile, initial);
+    syncPreview(release, origin.current);
+  }, [current, initial]);
 }
 
 function usePublicProfile(id: string, initial?: ProfileData | null) {
   const [attempt, retry] = useState(0);
   const key = JSON.stringify([id, attempt]);
-  const [loaded, setLoaded] = useState(() => initialSnapshot(key, initial));
+  const [loaded, setLoaded] = useState(() => initialSnapshot(key, id, initial));
   useEffect(() => {
     if (id === "me") {
       window.location.replace("/me");
@@ -86,7 +113,10 @@ function usePublicProfile(id: string, initial?: ProfileData | null) {
         if (!controller.signal.aborted) setLoaded({ ...result, url, key });
       },
     );
-    const refresh = () => retry((n) => n + 1);
+    const refresh = () => {
+      syncPreview(null);
+      retry((n) => n + 1);
+    };
     const resume = (event: PageTransitionEvent) => {
       if (event.persisted) refresh();
     };
@@ -99,12 +129,48 @@ function usePublicProfile(id: string, initial?: ProfileData | null) {
     };
   }, [id, key]);
   const current = loaded?.key === key ? loaded : null;
+  usePagePreview(current, initial);
   const page: Snapshot["page"] = current?.page ?? { status: "loading" };
   return {
     home: current?.home ?? null,
     url: current?.url ?? "",
     source: { page, retry: () => retry((n) => n + 1) },
   };
+}
+
+function CopyLink({ profile, retry }: { profile: ProfileData; retry: () => void }) {
+  const [state, setState] = useState("复制链接");
+  const active = useRef(true);
+  useEffect(() => {
+    active.current = true;
+    return () => {
+      active.current = false;
+    };
+  }, []);
+  const busy = state === "正在核对…";
+  async function copy() {
+    if (busy) return;
+    setState("正在核对…");
+    const { updatedAt, publishedNo } = profile.meta;
+    const handle = profile.owner.handle;
+    if (!handle || !updatedAt || !publishedNo) return retry();
+    try {
+      const release = await confirmPublication(
+        publicationFor(profile) ?? { handle, updatedAt, publishedNo },
+      );
+      if (!active.current) return;
+      if (!release) return retry();
+      await navigator.clipboard.writeText(location.origin + release.path);
+      setState("已复制");
+    } catch {
+      setState("复制失败，请重试");
+    }
+  }
+  return (
+    <button type="button" className="ev-ghost" onClick={copy} disabled={busy}>
+      {state}
+    </button>
+  );
 }
 
 /** 公开首屏与分享预览同版。访客不读账户摘要；已登录的读者按本人授权追加联系渠道。 */
@@ -122,7 +188,7 @@ export function PublicProfileView({ id, initial }: { id: string; initial?: Profi
           </strong>
           {source.page.status === "ready" &&
             (home?.public_page || source.page.profile.meta.view === "anyone") &&
-            url && <CopyButton value={url} label="复制链接" />}
+            url && <CopyLink profile={source.page.profile} retry={source.retry} />}
           <a href={home?.is_owner ? "/chat" : "/start"}>
             {home?.is_owner ? "编辑我的画像" : "制作我的画像"}
           </a>

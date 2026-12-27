@@ -10,6 +10,19 @@ const name = "桥面绘图员";
 const intro = "把纸桥搭建过程画成图";
 const fallback = "/avatars/default-circle.png";
 const site = "https://example.invalid";
+it("公开预览不传来源或归档，站点地址不可用时只返回通用提示", () => {
+  const release = publicationFor(sample());
+  for (const invalid of [undefined, "broken", "file:///private", "https://demo@other.invalid"]) {
+    const head = previewMetadata(release, invalid);
+    expect(head).toEqual(previewMetadata(null, site));
+    expect(head.openGraph).toBeUndefined();
+    expect(head.twitter).toBeUndefined();
+  }
+  const head = previewMetadata(release, site);
+  expect(head.referrer).toBe("no-referrer");
+  expect(head.robots).toMatchObject({ index: false, follow: false, noarchive: true });
+  expect(head.openGraph).toMatchObject({ url: site + "/p/bridge" });
+});
 it("对外分享优先使用站点配置，否则使用前置应用转发的公开地址，不能把图片指向内部端口", () => {
   const request = new Headers({
     host: "127.0.0.1:3101",

@@ -1,10 +1,9 @@
 "use client";
 
-import type { ContactChannel, MyEvents, MyHome } from "@jiaoji/schema";
-import { useEffect, useState } from "react";
+import type { MyHome } from "@jiaoji/schema";
+import { Suspense, useEffect, useState } from "react";
 import { goLogin } from "@jiaoji/web-kit/lib/session";
-import { contactsApi, useMyHome } from "@jiaoji/web-kit/lib/me";
-import { api } from "@jiaoji/api-client";
+import { useMyHome } from "@jiaoji/web-kit/lib/me";
 import { SegmentedControl } from "@jiaoji/web-kit/components/aui/segmented-control-clean";
 import { Loading, Skeleton } from "@jiaoji/web-kit/components/aui/skeleton-clean";
 import { Shell } from "@jiaoji/web-kit/components/flow/shell";
@@ -15,6 +14,10 @@ import { IdentityDialog } from "./home/identity-dialog";
 import { ProfileTab } from "./home/profile-tab";
 import { ContactsTab } from "./home/contacts-tab";
 import { AccountTab } from "./home/account-tab";
+import { useChannels } from "./home/channels";
+import { AccessPanel, useHomeFeedback } from "./home/access";
+import { useHomeEvents } from "./home/events";
+import { isOwnerVersion } from "./publication";
 
 type Tab = "profile" | "contacts" | "account";
 type HomePageState = ReturnType<typeof useHomePage>;
@@ -36,46 +39,59 @@ function profileSummary(
   return { role: typeof headline === "string" ? headline : "", tags, percent };
 }
 
-function useHomeEffects(
-  setContacts: (items: ContactChannel[]) => void,
-  setEventCount: (count: number | null) => void,
-  setTab: (tab: Tab) => void,
-  error: ReturnType<typeof useMyHome>["error"],
-) {
+function useHomeEffects(setTab: (tab: Tab) => void, error: ReturnType<typeof useMyHome>["error"]) {
   useEffect(() => {
-    contactsApi.list().then(setContacts, () => setContacts([]));
-    api<MyEvents>("/events").then(
-      (events) =>
-        setEventCount(
-          [...events.organized, ...events.joined].filter((e) => e.status === "published").length,
-        ),
-      () => setEventCount(null),
-    );
-    const hash = window.location.hash.slice(1);
-    if (hash === "contacts" || hash === "account") setTab(hash);
-  }, []);
+    const change = () => {
+      const hash = window.location.hash.slice(1);
+      setTab(hash === "contacts" || hash === "account" ? hash : "profile");
+    };
+    change();
+    window.addEventListener("hashchange", change);
+    return () => window.removeEventListener("hashchange", change);
+  }, [setTab]);
 
   useEffect(() => {
-    if (error?.code === "unauthorized") goLogin("/me");
+    if (error?.code === "unauthorized")
+      goLogin(location.pathname + location.search + location.hash);
   }, [error]);
+}
+
+function useOwnerPage(
+  home: MyHome | null,
+  reload: () => Promise<void>,
+): ReturnType<typeof usePublishedProfile> {
+  const source = usePublishedProfile(
+    home?.profile_published_at ? home.handle : undefined,
+    JSON.stringify([home?.profile_published_at, home?.avatar_version, home?.display_name]),
+  );
+  if (!home?.profile_published_at || source.page.status === "loading") return source;
+  if (source.page.status === "ready" && isOwnerVersion(home, source.page.profile)) return source;
+  const message =
+    source.page.status === "error" ? source.page.message : "发布状态已变化，请重新加载";
+  return {
+    page: { status: "error", message },
+    retry: () => {
+      source.retry();
+      void reload();
+    },
+  };
 }
 
 function useHomePage() {
   const { home, setHome, error, reload } = useMyHome();
-  const [contacts, setContacts] = useState<ContactChannel[] | null>(null);
-  const [eventCount, setEventCount] = useState<number | null>(null);
+  const contacts = useChannels(home?.id);
+  const events = useHomeEvents(home?.id);
   const [tab, setTab] = useState<Tab>("profile");
   const [identity, setIdentity] = useState(false);
   const draft = useProfileDraft(home?.id);
-  const source = usePublishedProfile(
-    home?.handle,
-    JSON.stringify([home?.profile_published_at, home?.avatar_version, home?.display_name]),
-  );
+  const source = useOwnerPage(home, reload);
   const summary = profileSummary(draft, source);
-  useHomeEffects(setContacts, setEventCount, setTab, error);
+  useHomeEffects(setTab, error);
   const pick = (next: Tab) => {
     setTab(next);
-    history.replaceState(null, "", next === "profile" ? "/me" : `/me#${next}`);
+    const url = new URL(location.href);
+    url.hash = next === "profile" ? "" : next;
+    history.replaceState(history.state, "", url);
   };
   return {
     home,
@@ -83,8 +99,7 @@ function useHomePage() {
     error,
     reload,
     contacts,
-    setContacts,
-    eventCount,
+    ...events,
     tab,
     identity,
     setIdentity,
@@ -95,7 +110,7 @@ function useHomePage() {
   };
 }
 
-function LoadingProfile({ error }: Pick<HomePageState, "error">) {
+function LoadingProfile({ error, reload }: Pick<HomePageState, "error" | "reload">) {
   return (
     <>
       <Loading label="正在加载个人主页" className="mp-loading">
@@ -105,7 +120,7 @@ function LoadingProfile({ error }: Pick<HomePageState, "error">) {
       </Loading>
       {error && error.code !== "unauthorized" && (
         <p role="alert" className="ev-error" style={{ padding: 20 }}>
-          {error.message}
+          {error.message} <button onClick={() => void reload()}>重试</button>
         </p>
       )}
     </>
@@ -124,7 +139,7 @@ function HomeTabs({ state }: { state: HomePageState }) {
         onChange={pick}
         options={[
           { value: "profile", label: "我的画像" },
-          { value: "contacts", label: "联系方式", count: contacts?.length || undefined },
+          { value: "contacts", label: "联系方式", count: contacts.items.length || undefined },
           { value: "account", label: "账号设置" },
         ]}
       />
@@ -135,7 +150,8 @@ function HomeTabs({ state }: { state: HomePageState }) {
 function HomeContent({ state, home }: { state: HomePageState; home: MyHome }) {
   const { contacts, setIdentity, tab, draft, source, reload } = state;
   const [reading, setReading] = useState(0);
-  const paper = { home, reading, draft, source, onChange: reload };
+  const feedback = useHomeFeedback(home, state.scope);
+  const paper = { home, reading, draft, source, onChange: state.setHome, reload, feedback };
   useEffect(() => {
     if (tab !== "profile") setReading(0);
   }, [tab]);
@@ -148,21 +164,19 @@ function HomeContent({ state, home }: { state: HomePageState; home: MyHome }) {
       <Hero
         home={home}
         {...state.summary}
-        contactCount={contacts?.length ?? 0}
+        contactCount={contacts.error || contacts.loading ? null : contacts.items.length}
+        feedback={feedback}
         eventCount={state.eventCount}
         onEdit={() => setIdentity(true)}
         onRead={read}
       />
       <HomeTabs state={state} />
       {tab === "profile" && <ProfileTab {...paper} />}
-      {tab === "contacts" && (
-        <ContactsTab
-          items={contacts ?? []}
-          loading={contacts === null}
-          onChange={state.setContacts}
-        />
+      {tab === "contacts" && <ContactsTab {...contacts} />}
+      {tab === "account" && (
+        <AccountTab home={home} onEdit={() => setIdentity(true)} onManage={feedback.show} />
       )}
-      {tab === "account" && <AccountTab home={home} onEdit={() => setIdentity(true)} />}
+      <AccessPanel home={home} feedback={feedback} />
       <IdentityDialog
         open={state.identity}
         home={home}
@@ -173,19 +187,33 @@ function HomeContent({ state, home }: { state: HomePageState; home: MyHome }) {
   );
 }
 
-export function MyHomePage() {
+function PersonalHome() {
   const state = useHomePage();
   return (
     <Shell current="me" panelTitle="">
       <div className="tp-page ev ap">
         <main className="mp">
           {state.home ? (
-            <HomeContent state={state} home={state.home} />
+            <HomeContent key={state.home.id} state={state} home={state.home} />
           ) : (
-            <LoadingProfile error={state.error} />
+            <LoadingProfile error={state.error} reload={state.reload} />
           )}
         </main>
       </div>
     </Shell>
+  );
+}
+
+export function MyHomePage() {
+  return (
+    <Suspense
+      fallback={
+        <p className="paper-state" role="status">
+          正在加载个人主页…
+        </p>
+      }
+    >
+      <PersonalHome />
+    </Suspense>
   );
 }

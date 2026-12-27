@@ -1,4 +1,4 @@
-import type { ContactAudience, ContactChannel } from "@jiaoji/schema";
+import { MAX_CONTACTS, type ContactAudience, type ContactChannel } from "@jiaoji/schema";
 import { useState } from "react";
 import { CONTACT_AUDIENCE_OPTIONS, CONTACT_KIND_NAME, contactsApi } from "@jiaoji/web-kit/lib/me";
 import { errorText } from "@jiaoji/api-client";
@@ -7,51 +7,63 @@ import { Select } from "@jiaoji/web-kit/components/aui/select-clean";
 import { EmptyState } from "@jiaoji/web-kit/components/aui/empty-state-clean";
 import { Loading, Skeleton } from "@jiaoji/web-kit/components/aui/skeleton-clean";
 import { AddContact } from "./add-contact";
+import { ContactQrs } from "./contact-qrs";
+import type { useChannels } from "./channels";
+import "./contacts.css";
 
-type ContactsProps = {
-  items: ContactChannel[];
-  loading: boolean;
-  onChange: (items: ContactChannel[]) => void;
-};
+type ContactsProps = ReturnType<typeof useChannels>;
 type ContactList = ReturnType<typeof useContactList>;
 
-function useContactList({ items, loading, onChange }: ContactsProps) {
-  const [adding, setAdding] = useState(false);
+function useEditor() {
+  const [form, setForm] = useState<ContactChannel | "new" | null>(null);
+  const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  function edit(next: typeof form) {
+    setForm(next);
+    setError("");
+    setNotice("");
+  }
 
-  async function remove(item: ContactChannel) {
-    setError("");
+  return { form, notice, error, busy, edit, setNotice, setBusy, setError };
+}
+function useContactList(props: ContactsProps) {
+  const { items, onChange } = props;
+  const { form, notice, error, busy, edit, setNotice, setBusy, setError } = useEditor();
+  function save(item: ContactChannel) {
+    const updated = items.some((entry) => entry.id === item.id);
+    onChange(
+      updated ? items.map((entry) => (entry.id === item.id ? item : entry)) : [...items, item],
+    );
+    edit(null);
+    setNotice(updated ? "已更新联系方式" : "已添加联系方式");
+  }
+  async function change(item: ContactChannel, audience?: ContactAudience) {
+    if (busy || audience === item.audience) return;
+    if (audience === "public") return edit({ ...item, audience });
+    if (!audience && !window.confirm("确定删除这条联系方式吗？其他人将不能再从交集查看它。"))
+      return;
+    edit(null);
+    setBusy(true);
     try {
-      await contactsApi.remove(item.id);
-      onChange(items.filter((x) => x.id !== item.id));
+      const { id, kind, label, value } = item;
+      if (audience) save(await contactsApi.update(id, { kind, label, value, audience }));
+      else {
+        await contactsApi.remove(id);
+        onChange(items.filter((entry) => entry.id !== id));
+        setNotice("已删除联系方式");
+      }
     } catch (failure) {
       setError(errorText(failure));
+    } finally {
+      setBusy(false);
     }
   }
-  async function setAudience(item: ContactChannel, audience: ContactAudience) {
-    setError("");
-    try {
-      const { id: _id, ...input } = { ...item, audience };
-      const saved = await contactsApi.update(item.id, input);
-      onChange(items.map((x) => (x.id === item.id ? saved : x)));
-    } catch (failure) {
-      setError(errorText(failure));
-    }
-  }
-  return {
-    adding,
-    setAdding,
-    error,
-    remove,
-    setAudience,
-    items,
-    loading,
-    onChange,
-  };
+  return { ...props, form, edit, save, busy, change, notice, mutationError: error };
 }
 
 function ContactRow({ item, list }: { item: ContactChannel; list: ContactList }) {
-  const { setAudience, remove } = list;
+  const { change, busy, edit } = list;
   return (
     <li className="mp-row">
       <span className="mp-kind" data-kind={item.kind} aria-hidden="true">
@@ -70,10 +82,14 @@ function ContactRow({ item, list }: { item: ContactChannel; list: ContactList })
           aria-label="谁能看到"
           size="sm"
           value={item.audience}
+          disabled={busy}
           options={CONTACT_AUDIENCE_OPTIONS}
-          onChange={(v) => void setAudience(item, v as ContactAudience)}
+          onChange={(v) => void change(item, v as ContactAudience)}
         />
-        <Button size="sm" variant="ghost" onClick={() => void remove(item)}>
+        <Button size="sm" variant="secondary" disabled={busy} onClick={() => edit(item)}>
+          编辑
+        </Button>
+        <Button size="sm" variant="ghost" disabled={busy} onClick={() => void change(item)}>
           删除
         </Button>
       </span>
@@ -81,19 +97,51 @@ function ContactRow({ item, list }: { item: ContactChannel; list: ContactList })
   );
 }
 
+function ContactRetry({ list }: { list: ContactList }) {
+  const { error, mutationError, retry, edit } = list;
+  return (
+    <p role="alert" className="ev-error">
+      {error || mutationError}{" "}
+      <Button
+        size="sm"
+        variant="secondary"
+        onClick={() => {
+          edit(null);
+          retry();
+        }}
+      >
+        重新读取联系方式
+      </Button>
+    </p>
+  );
+}
+
 function ContactRows({ list }: { list: ContactList }) {
-  const { items, loading, adding, setAdding } = list;
-  return loading ? (
-    <Loading label="正在加载联系方式" className="mp-card">
-      <Skeleton height={60} radius={12} />
-    </Loading>
-  ) : items.length === 0 && !adding ? (
-    <EmptyState
-      title="还没有留联系方式"
-      text="聊得来的人想找你时，你同意了才会给 TA。现在也可以先留一个，设成“同一场活动的人可见”。"
-      action={<Button onClick={() => setAdding(true)}>添加联系方式</Button>}
-    />
-  ) : (
+  const { items, loading, form, edit, save, error, mutationError } = list;
+  if (loading)
+    return (
+      <Loading label="正在加载联系方式" className="mp-card">
+        <Skeleton height={60} radius={12} />
+      </Loading>
+    );
+  if (error || mutationError) return <ContactRetry list={list} />;
+  if (form)
+    return (
+      <AddContact
+        initial={form === "new" ? undefined : form}
+        onAdded={save}
+        onCancel={() => edit(null)}
+      />
+    );
+  if (!items.length)
+    return (
+      <EmptyState
+        title="还没有留联系方式"
+        text="默认要互相同意交换后才能看到。你也可以只留给自己，或让同场的人看到。"
+        action={<Button onClick={() => edit("new")}>添加联系方式</Button>}
+      />
+    );
+  return (
     <ul className="mp-card mp-contacts">
       {items.map((item) => (
         <ContactRow key={item.id} item={item} list={list} />
@@ -104,31 +152,27 @@ function ContactRows({ list }: { list: ContactList }) {
 
 export function ContactsTab(props: ContactsProps) {
   const list = useContactList(props);
-  const { adding, items, setAdding, error, onChange } = list;
+  const { form, items, edit, busy, notice, mutationError } = list;
   return (
     <section className="mp-page">
       <header className="mp-head mp-head-row">
         <div>
           <h2>联系方式</h2>
-          <p>AI 看不到你的联系方式，也不会写进画像或推荐理由。每一条你自己决定谁能看到。</p>
+          <p>每条联系方式单独设置可见范围。AI 看不到这些信息，分享长图也不会带上它们。</p>
         </div>
-        {!adding && items.length < 6 && <Button onClick={() => setAdding(true)}>添加</Button>}
+        {!form && !mutationError && items.length > 0 && items.length < MAX_CONTACTS && (
+          <Button disabled={busy} onClick={() => edit("new")}>
+            添加
+          </Button>
+        )}
       </header>
-      {error && (
-        <p role="alert" className="ev-error">
-          {error}
+      {notice && (
+        <p role="status" className="mp-note-ok">
+          {notice}
         </p>
       )}
-      {adding && (
-        <AddContact
-          onCancel={() => setAdding(false)}
-          onAdded={(saved) => {
-            onChange([...items, saved]);
-            setAdding(false);
-          }}
-        />
-      )}
       <ContactRows list={list} />
+      <ContactQrs />
     </section>
   );
 }

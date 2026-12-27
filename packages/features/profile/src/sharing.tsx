@@ -5,6 +5,7 @@ import { ProfilePaper } from "@jiaoji/web-kit/profile/profile-paper";
 import { confirmPublication, type Publication, type ShareSource } from "./publication";
 import { paperWidth } from "./export/paper";
 import { saveCardImage } from "./save-card";
+import type { ShareFeedback } from "./sharing-feedback";
 import "./sharing.css";
 
 type Action = "save" | "copy" | "share";
@@ -20,7 +21,7 @@ async function shareLink(card: Publication, native: boolean): Promise<Done> {
         text: card.data.opening,
         url,
       });
-      return "";
+      return "native";
     } catch (error) {
       if ((error as Error).name === "AbortError") return "";
     }
@@ -74,6 +75,7 @@ async function perform(
 
 const notices = {
   "": "",
+  native: "已打开系统分享。是否真的发出，由你自己确认。",
   saved: "已开始下载。长图只含公开内容，不含联系方式。",
   copied: "链接已复制，访客只能看到公开内容。",
   expired: "公开内容已变化，请刷新页面，核对发布设置。",
@@ -92,12 +94,12 @@ function withDeadline(task: Promise<Done>, controller: AbortController) {
   return Promise.race([task, stopped]).finally(() => window.clearTimeout(deadline));
 }
 
-function useSharingState(source: ShareSource | null) {
+function useSharingState(source: ShareSource | null, eventId?: string) {
   const active = useRef<AbortController | null>(null);
   const [done, setDone] = useState<Done>("");
   const [busy, setBusy] = useState<Action | null>(null);
   const [surface, show] = useState<Surface>();
-  const key = JSON.stringify(source);
+  const key = JSON.stringify([source, eventId]);
   useEffect(() => {
     setDone("");
     setBusy(null);
@@ -110,8 +112,11 @@ function useSharingState(source: ShareSource | null) {
   return { active, done, setDone, busy, setBusy, surface, show };
 }
 
-export function useSharing(source: ShareSource | null) {
-  const { active, done, setDone, busy, setBusy, surface, show } = useSharingState(source);
+export function useSharing(source: ShareSource | null, feedback?: ShareFeedback) {
+  const { active, done, setDone, busy, setBusy, surface, show } = useSharingState(
+    source,
+    feedback?.scope.event?.id,
+  );
   const send = async (action: Action) => {
     if (!source || active.current || done === "expired") return;
     const controller = new AbortController();
@@ -121,7 +126,9 @@ export function useSharing(source: ShareSource | null) {
     try {
       const request = perform(source, action, show, signal);
       const result = await (action === "save" ? withDeadline(request, controller) : request);
-      if (active.current === controller) setDone(result);
+      if (active.current !== controller) return;
+      setDone(result);
+      if (result === "copied" || result === "saved") feedback?.completed(result);
     } catch {
       if (!signal.aborted) setDone("failed");
     } finally {

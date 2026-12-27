@@ -5,13 +5,16 @@ import { PaperDialog } from "@jiaoji/web-kit/components/flow/profile-overlay";
 import { ArrowRight, Check, Download, Link2, Share2, UserRound } from "lucide-react";
 import { Cloud } from "@jiaoji/web-kit/components/flow/cloud";
 import { MatchCard } from "./match-card";
-import type { ProfileData as ProfileDocument } from "@jiaoji/schema";
+import type { EventSummary, ProfileData as ProfileDocument } from "@jiaoji/schema";
 import type { ProfileData } from "./profile-data";
-import { publicationFor } from "./publication";
+import { publicationFor, sharingScope } from "./publication";
 import { useSharing } from "./sharing";
+import { useShareFeedback, type ShareFeedback } from "./sharing-feedback";
+import { SharingPanel, FeedbackLink } from "./sharing-panel";
 
 type PublishedProps = {
   data: ProfileData;
+  event?: EventSummary | null;
   publicProfile: ProfileDocument | null;
   onClose: () => void;
   onView: () => void;
@@ -55,7 +58,7 @@ function SharePreview({ data, canShare }: { data: ProfileData; canShare: boolean
   );
 }
 
-type Sharing = ReturnType<typeof useSharing> & { canShare: boolean };
+type Sharing = ReturnType<typeof useSharing> & { canShare: boolean; feedback: ShareFeedback };
 
 function ShareTools({ onView, sharing }: Pick<PublishedProps, "onView"> & { sharing: Sharing }) {
   const { done, send, busy } = sharing;
@@ -118,6 +121,9 @@ function ShareActions(props: PublishedProps & { sharing: Sharing }) {
       <p className="tp-share-note" role="status">
         {sharing.notice}
       </p>
+      {sharing.done !== "expired" && (
+        <FeedbackLink feedback={sharing.feedback} saved={sharing.done === "saved"} />
+      )}
       <button type="button" className="tp-share-next" onClick={onFind}>
         去看看现场有谁和你有交集
         <ArrowRight aria-hidden />
@@ -132,8 +138,9 @@ function ShareActions(props: PublishedProps & { sharing: Sharing }) {
 /** 私人预览始终只给本人看，外部分享使用单独裁剪的访客版。 */
 export function Published(props: PublishedProps) {
   const card = publicationFor(props.publicProfile);
-  const actions = useSharing(card);
-  const sharing = { ...actions, canShare: !!card && actions.done !== "expired" };
+  const feedback = useShareFeedback(sharingScope(props.event ? [props.event] : [], []), card);
+  const actions = useSharing(card, feedback);
+  const sharing = { ...actions, feedback, canShare: !!card && actions.done !== "expired" };
   const reduce = useReducedMotion();
   const closed = { clipPath: "circle(0% at 50% 92%)" };
   return (
@@ -154,6 +161,7 @@ export function Published(props: PublishedProps) {
         </div>
       </motion.div>
       {sharing.paper}
+      {actions.done !== "expired" && <SharingPanel feedback={feedback} />}
     </PaperDialog>
   );
 }
