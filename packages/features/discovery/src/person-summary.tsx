@@ -1,6 +1,8 @@
-import type { PersonBrief } from "@jiaoji/schema";
+import { matchCardText, Uuid, type PersonBrief } from "@jiaoji/schema";
+import { hideContacts } from "@jiaoji/web-kit/components/flow/store";
 
 export interface PeopleActions {
+  eventId?: string | undefined;
   introduce?: (person: PersonBrief, draft?: { draft_id: string; note: string }) => void;
   /** 打开某个人的详情 */
   open: (person: PersonBrief) => void;
@@ -35,28 +37,50 @@ export function aboutText(profile?: Page) {
   const cover = visible("cover")[0];
   return text || (typeof cover?.data.intro === "string" && cover.data.intro) || cover?.text || "";
 }
+export function briefText(value?: string) {
+  const text = matchCardText(value);
+  return hideContacts(text) === text ? text : "";
+}
+
+function safeAvatar(profile?: Page, eventId?: string) {
+  const owner = profile?.owner;
+  const avatar = owner?.avatar;
+  if (!owner || !avatar?.src || profile?.meta.view !== "event" || !profile.meta.publishedNo) return;
+  const { handle } = owner;
+  if (!handle || !/^[\w-]+$/u.test(handle)) return;
+  const { src, mediaId } = avatar;
+  const [path, query, ...extra] = src.split("?");
+  if (extra.length) return;
+  if (path === "/api/avatars/" + handle && (!query || /^v=\d+$/u.test(query))) return src;
+  if (!Uuid.safeParse(mediaId).success || path !== "/api/profiles/" + handle + "/media/" + mediaId)
+    return;
+  const event = query?.slice("event_id=".length);
+  if (
+    event &&
+    query === "event_id=" + event &&
+    Uuid.safeParse(event).success &&
+    (!eventId || eventId === event)
+  )
+    return src;
+}
+
 export function Identity({
   name,
   profile,
+  eventId,
   angle,
 }: {
   name: string;
+  eventId?: string | undefined;
   profile: Page | undefined;
   angle?: string | undefined;
 }) {
-  const src = profile?.owner.avatar?.src;
+  const src = safeAvatar(profile, eventId);
   return (
     <span className="pp-identity">
       <img
         className="pp-tile-avatar"
-        src={
-          src &&
-          /^\/api\/(?:profiles\/[^/?#]+\/media\/[\da-f-]+|avatars\/[^/?#]+)(?:\?[^#]*)?$/iu.test(
-            src,
-          )
-            ? src
-            : "/avatars/default-circle.png"
-        }
+        src={src ?? "/avatars/default-circle.png"}
         alt=""
         onError={(e) => {
           if (e.currentTarget.getAttribute("src") !== "/avatars/default-circle.png")
@@ -84,11 +108,12 @@ function reasonTitle(reason: string) {
 }
 
 export function Reason({ person }: { person: PersonBrief }) {
-  if (!person.recommendation_id || !person.reason) return null;
+  const reason = briefText(person.reason);
+  if (!person.recommendation_id || !reason) return null;
   return (
     <span className="pp-reason">
-      <strong>{reasonTitle(person.reason)}</strong>
-      {person.reason}
+      <strong>{reasonTitle(reason)}</strong>
+      {reason}
     </span>
   );
 }

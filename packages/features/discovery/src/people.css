@@ -95,26 +95,35 @@
   padding: 2px 0 10px;
   list-style: none;
 }
+.pp-track:focus-visible,
+.pp-track button:focus-visible,
+.pp-strip-bar button:focus-visible {
+  outline: 2px solid var(--pp-violet);
+  outline-offset: -2px;
+}
+.pp-track button {
+  min-height: 44px;
+}
 .pp-track::-webkit-scrollbar {
   display: none;
 }
 .pp-track > li {
   container: tile / inline-size;
-  flex: 0 0 min(91%, 436px);
+  flex: 0 0 min(78%, 320px);
   min-width: 0;
   scroll-snap-align: start;
 }
 .pp-track > li:only-child {
-  flex-basis: min(100%, 436px);
+  flex-basis: min(100%, 336px);
 }
 @container strip (min-width: 644px) {
   .pp-track > li {
-    flex-basis: min(calc((100% - 14px) / 2), 436px);
+    flex-basis: min(calc((100% - 14px) / 2), 336px);
   }
 }
 @container strip (min-width: 984px) {
   .pp-track > li {
-    flex-basis: min(calc((100% - 28px) / 3), 436px);
+    flex-basis: min(calc((100% - 28px) / 3), 336px);
   }
 }
 @media (prefers-reduced-motion: no-preference) {

@@ -79,23 +79,24 @@ function drawFrame(
 
 function animateOrb(orb: OrbState) {
   const { count, shown, depths, setSpot } = orb;
-  const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
   const points = spherePoints(count);
   let frame = 0;
   const draw = () => {
-    drawFrame(orb, calm, points);
+    drawFrame(orb, reduced.matches, points);
     frame = requestAnimationFrame(draw);
   };
   draw();
   // 每隔一会儿点亮一位，像在人群里认出一个人
   const pick = () => {
+    if (reduced.matches) return;
     const front = depths.current
       .map((depth, i) => (depth > 0.6 ? i : -1))
       .filter((i) => i >= 0 && i < shown.length);
     const pool = front.length ? front : shown.map((_, i) => i);
     setSpot(pool[Math.floor(Math.random() * pool.length)] ?? null);
   };
-  const timer = calm || !shown.length ? 0 : window.setInterval(pick, 2600);
+  const timer = !shown.length ? 0 : window.setInterval(pick, 2600);
   return () => {
     cancelAnimationFrame(frame);
     window.clearInterval(timer);

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it, vi } from "vitest";
-import type { PersonBrief } from "@jiaoji/schema";
+import { Fact, type PersonBrief } from "@jiaoji/schema";
 import {
   PeopleDirectiveView,
   type PeopleDirective,
@@ -161,4 +161,95 @@ it("回放详情只给手动入口，未拿到新授权前不复述旧名字、�
   expect(html).not.toContain(person.name);
   expect(html).not.toContain(person.reason);
   expect(html).not.toContain("旧留言");
+});
+
+function pageWithHistory(): NonNullable<PersonBrief["page"]> {
+  return {
+    schemaVersion: 2,
+    scope: "global",
+    owner: { displayName: person.name, handle: "isle" },
+    layout: {
+      template: "manual",
+      theme: { name: "default", cover: "grid", accent: "#5b3df5" },
+      blocks: [
+        {
+          id: "b_3hTq8x",
+          type: "about",
+          factIds: ["f_7Kx2mP9q"],
+          props: {},
+          hidden: false,
+          userLocked: false,
+        },
+      ],
+    },
+    facts: [
+      Fact.parse({
+        id: "f_7Kx2mP9q",
+        role: "evidence",
+        block: "about",
+        status: "confirmed",
+        text: "仅详情可见的经历",
+        source: { kind: "user_edit" },
+        data: { kind: "bio", text: "仅详情可见的经历" },
+      }),
+    ],
+    meta: { view: "event", publishedNo: 1 },
+  };
+}
+
+it("简卡只显示已获准的四项，没有一句话也不拿经历、身份、标签或需要补位", () => {
+  const page = pageWithHistory();
+  const html = cards([
+    {
+      ...person,
+      tagline: "",
+      page,
+      tags: ["未获准的标签"],
+      evidence: "未获准的证据",
+      note: "私下想找的人",
+    },
+  ]);
+  expect(html).not.toMatch(/仅详情可见|未获准|私下想找/);
+  expect(html).toContain(person.name);
+  expect(html).toContain(person.reason);
+});
+it("简卡不会错用别人的头像、别场头像或未经核对的联系方式", () => {
+  const mediaId = randomUUID();
+  const src = (owner: string, event: string, media: string) =>
+    `/api/profiles/${owner}/media/${media}?event_id=${event}`;
+  for (const url of [
+    src("peer", eventId, mediaId),
+    src("isle", randomUUID(), mediaId),
+    src("isle", eventId, randomUUID()),
+  ]) {
+    const page: PersonBrief["page"] = {
+      schemaVersion: 2,
+      scope: "global",
+      owner: { displayName: person.name, handle: "isle", avatar: { mediaId, src: url, alt: "" } },
+      layout: {
+        template: "manual",
+        theme: { name: "default", cover: "grid", accent: "#5b3df5" },
+        blocks: [],
+      },
+      facts: [],
+      meta: { view: "event", publishedNo: 1 },
+    };
+    const html = cards([
+      { ...person, page, tagline: "发邮件给 me@example.invalid", reason: "添加微信 friend_123" },
+    ]);
+    expect(html).not.toMatch(/example.invalid|friend_123|\/api\/profiles/);
+    expect(html).toContain("/avatars/default-circle.png");
+  }
+});
+it("简卡不会把社交账号、隐藏字符或链接拼到可见字段和按钮名称", () => {
+  const html = cards([
+    {
+      ...person,
+      name: "帐号 @private",
+      tagline: "小红书：bridge-demo",
+      reason: "github.com/bridge-demo",
+    },
+  ]);
+  expect(html).not.toMatch(/private|bridge-demo|github\.com/);
+  expect(html).toContain("本场成员");
 });

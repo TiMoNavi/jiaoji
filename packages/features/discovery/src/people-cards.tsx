@@ -9,7 +9,7 @@
 import { useEffect, useState } from "react";
 import { ArrowRight, ChevronLeft, ChevronRight } from "lucide-react";
 import type { PersonBrief, ShortlistView } from "@jiaoji/schema";
-import { aboutText, Identity, Reason, type PeopleActions } from "./person-summary";
+import { briefText, Identity, Reason, type PeopleActions } from "./person-summary";
 import "./people.css";
 
 export type { PeopleActions } from "./person-summary";
@@ -26,7 +26,7 @@ function OpenProfile({
   label: string;
   actions: PeopleActions;
 }) {
-  const summary = person.tagline || aboutText(person.page);
+  const summary = briefText(person.tagline);
   return (
     <button
       type="button"
@@ -34,7 +34,11 @@ function OpenProfile({
       aria-label={`看${label}的详情`}
       onClick={() => actions.open(person)}
     >
-      <Identity name={person.name} profile={person.page} />
+      <Identity
+        name={briefText(person.name) || "本场成员"}
+        profile={person.page}
+        eventId={actions.eventId}
+      />
       {summary && <span className="pp-one-line">{summary}</span>}
       <Reason person={person} />
       <span className="pp-full-link">
@@ -55,7 +59,8 @@ function PersonBriefCard({
   actions: PeopleActions;
   draft?: ShortlistView["drafts"][number];
 }) {
-  const label = `第 ${index + 1} 位 ${person.name}`;
+  const name = briefText(person.name) || "本场成员";
+  const label = `第 ${index + 1} 位 ${name}`;
   return (
     <article className="pp-profile-tile" aria-label={label}>
       <OpenProfile label={label} person={person} actions={actions} />
@@ -63,7 +68,7 @@ function PersonBriefCard({
         <button
           type="button"
           className="pp-btn pp-btn-primary"
-          aria-label={draft ? `查看给${person.name}的介绍草稿` : `我想认识${label}`}
+          aria-label={draft ? `查看给${name}的介绍草稿` : `我想认识${label}`}
           onClick={() => actions.introduce?.(person, draft)}
         >
           {draft ? "检查介绍草稿" : "想认识 TA"} <ArrowRight aria-hidden />

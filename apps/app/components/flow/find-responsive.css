@@ -1,0 +1,159 @@
+@container find-stage (max-width:759px) {
+  .find-stage .tp-chat-top {
+    min-height: 54px;
+    padding: 4px 10px;
+    gap: 4px;
+  }
+  .find-stage .tp-chat-top .tp-ghost {
+    padding: 0 9px;
+    font-size: 13px;
+  }
+  .find-stage .tp-chat-top h1 {
+    display: none;
+  }
+  .find-stage .find-toolbar h1 {
+    display: block;
+    font-size: 16px;
+  }
+  .find-stage .find-toolbar:has(div button) {
+    grid-template-columns: auto auto 1fr;
+  }
+  .find-stage .tp-chat-top .find-back {
+    min-width: 44px;
+  }
+  .find-stage .tp-chat-top:not(.find-toolbar) .find-back span,
+  .find-toolbar:has(div button) .find-back span {
+    display: none;
+  }
+  .find-planet[data-compact="true"] .find-sky {
+    flex: 0 1 176px;
+    max-height: min(31cqh, 220px);
+  }
+  .find-planet[data-compact="true"] .find-main {
+    justify-content: flex-start;
+    padding-bottom: max(12px, env(safe-area-inset-bottom));
+  }
+  .find-planet[data-compact="true"] .find-prompt {
+    flex: 1 0 auto;
+    grid-template-rows: auto auto 1fr;
+  }
+  .find-planet[data-compact="true"] .find-question {
+    align-self: end;
+  }
+  .find-prompts {
+    flex-wrap: nowrap;
+    justify-content: safe center;
+    overflow-x: auto;
+    scrollbar-width: none;
+    scroll-snap-type: x proximity;
+  }
+  .find-prompts button {
+    font-size: 13px;
+    padding: 5px 11px;
+    scroll-snap-align: start;
+  }
+}
+
+@container find-stage (max-width:359px) {
+  .find-toolbar .find-back span,
+  .find-reopen svg {
+    display: none;
+  }
+}
+
+@container find-stage (min-width:760px) and (min-height:491px) {
+  .find-main {
+    flex-direction: row;
+    padding: 0 clamp(20px, 4cqw, 56px) 5cqh;
+    gap: 4cqw;
+  }
+  .find-sky {
+    height: min(80%, 540px);
+  }
+  .find-planet[data-compact="true"] .find-orbit {
+    scale: 0.85;
+  }
+  .find-prompt {
+    width: 46%;
+    max-width: 500px;
+    gap: 22px;
+  }
+  .find-hello .tp-say {
+    font-size: clamp(18px, 1.8cqw, 22px);
+    padding: 18px 22px;
+  }
+  .find-prompts {
+    justify-content: flex-start;
+  }
+}
+
+@container find-stage (max-height:585px) {
+  .find-stage .find-main {
+    padding-bottom: 8px;
+  }
+  .find-prompt {
+    gap: 8px;
+  }
+  .find-hello .tp-say {
+    font-size: 15px;
+    line-height: 1.45;
+    padding: 9px 12px;
+  }
+}
+
+@container find-stage (max-height:490px) {
+  .find-planet .find-direction {
+    display: none;
+  }
+  .find-planet .find-main {
+    justify-content: flex-start;
+  }
+  .find-planet .find-sky {
+    flex-basis: 180px;
+  }
+  .find-planet .find-prompt {
+    flex: 1 0 auto;
+    grid-template-rows: auto auto 1fr;
+  }
+  .find-planet .find-question {
+    align-self: end;
+  }
+  .find-planet[data-compact="true"] .find-sky {
+    max-height: 38cqh;
+  }
+}
+
+@container find-stage (max-height:355px) {
+  .find-prompts {
+    display: none;
+  }
+  .find-planet .find-prompt {
+    grid-template-rows: auto 1fr;
+  }
+  .find-stage .tp-chat-top {
+    padding-block: 0;
+    min-height: 44px;
+  }
+}
+
+@container find-stage (max-height:250px) {
+  .find-stage .find-toolbar {
+    display: none;
+  }
+  .find-stage .find-main {
+    padding-bottom: 4px;
+  }
+  .find-hello .tp-say {
+    font-size: 14px;
+    padding: 5px 10px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .find-stage .find-orbit,
+  .find-stage .find-sky,
+  .find-stage .find-star {
+    transition: none;
+    animation: none;
+  }
+}

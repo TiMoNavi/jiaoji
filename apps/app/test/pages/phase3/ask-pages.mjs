@@ -67,9 +67,13 @@ async function available(page, home, mode) {
   await box.waitFor();
   assert(await box.isEditable(), "输入框应可用");
   assert.equal(await box.inputValue(), "");
-  await page.locator(".tp-chat .tp-say").filter({ hasText: home.poster.title }).waitFor();
-  const title = mode === "people" ? "帮我找人" : "活动问答";
-  assert.equal(await page.locator(".tp-chat-top h1").textContent(), title);
+  const people = mode === "people";
+  await page
+    .locator(".tp-chat .tp-say")
+    .filter({ hasText: people ? "我帮你找人" : home.poster.title })
+    .waitFor();
+  const title = people ? "帮我找人" : "活动问答";
+  assert.equal(await page.locator(".tp-chat-top h1").textContent(), people ? "星球找人" : title);
   assert.equal(await page.locator(".ui-as-bar__title").first().textContent(), title);
   assert.equal(await page.locator(".tp-chat .tp-msg").count(), 1);
   await noMessages(page);
@@ -81,8 +85,11 @@ async function available(page, home, mode) {
   const direction = page.locator(".find-direction");
   assert.equal(await direction.locator("p span").textContent(), phase.label);
   assert((await direction.innerText()).includes(phase.goal));
-  await pathOf(page, "看推荐", `/discover?event=${home.event_id}&via=discover`);
-  await page.locator(".tp-phrase").first().waitFor();
+  assert((await direction.innerText()).includes(home.poster.title));
+  await pathOf(page, "回到刷卡片", `/discover?event=${home.event_id}&via=discover`);
+  await page.locator(".find-sky .ev-orb-core").waitFor();
+  assert.equal(await page.locator(".find-sky .find-star").count(), 0);
+  assert.equal(await page.locator(".find-prompts button").count(), 3);
 }
 
 async function locked(state) {
@@ -107,8 +114,7 @@ async function locked(state) {
   await (await pathOf(page, "帮我找人", findPath(id))).click();
   await target.click();
   await page.waitForURL(origin + destination);
-  await page.getByRole("heading", { name: "一分钟快填" }).waitFor();
-  await action(page, "先交资料").waitFor();
+  await page.locator("[data-interview-step=welcome]").or(action(page, "接着聊")).first().waitFor();
   assert(state.calls.includes("/api/me/profile/first-step?event_id=" + id));
   await record(state, "profile", "从对话进入本场画像制作 · 尚未提交资料");
 }
@@ -122,6 +128,37 @@ async function greeting(state) {
   await record(state, "empty", "已发布 · 开发时段的空白找人页");
 }
 
+async function keyboard(state) {
+  const { page, viewport } = state;
+  await action(page, "放大星球").waitFor();
+  if (viewport.width === 390) await page.setViewportSize({ width: 390, height: 440 });
+  await page.waitForFunction(() => {
+    const nodes = [".find-sky .ev-orb-core", ".find-hello .tp-say", ".find-question input"];
+    return nodes.every((selector) => {
+      const box = document.querySelector(selector)?.getBoundingClientRect();
+      return (
+        box &&
+        box.width > 0 &&
+        box.height > 0 &&
+        box.top >= 0 &&
+        box.bottom <= window.innerHeight + 1
+      );
+    });
+  });
+  await record(
+    state,
+    "keyboard",
+    viewport.width === 390
+      ? "软键盘占位模拟 · 星球收小，招呼与输入框同时可见"
+      : "输入问题 · 点星球可恢复大小",
+  );
+  if (viewport.width === 390) {
+    await page.setViewportSize({ width: 390, height: viewport.height });
+  }
+  await action(page, "放大星球").click();
+  await page.locator('.find-planet[data-compact="false"]').waitFor();
+}
+
 async function team(state) {
   const { page, home, id } = state;
   teamOpening(state);
@@ -132,6 +169,8 @@ async function team(state) {
   await input(page).fill(question);
   assert.equal(await input(page).inputValue(), question);
   assert(await action(page, "发送").first().isEnabled());
+  await keyboard(state);
+  assert.equal(await input(page).inputValue(), question);
   await record(state, "team", "本队仍有空位 · 找人问题已写好，尚未发送");
 }
 

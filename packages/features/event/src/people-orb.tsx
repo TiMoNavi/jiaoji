@@ -14,7 +14,8 @@ import { MemberPortrait } from "./member-portrait";
 import { PersonCard } from "./person-card";
 import { ProfileStatusMark } from "@jiaoji/web-kit/event/profile-status";
 
-import { dragOrb, useOrbAnimation } from "./orb-animation";
+import { useOrbAnimation } from "./orb-animation";
+import { OrbDots, OrbFrame } from "./search-globe";
 
 const LIST_STEP = 30;
 
@@ -234,48 +235,6 @@ function OrbPeople({ orb, onSelect }: OrbPeopleProps) {
   });
 }
 
-function OrbDots({ orb, dots }: { orb: OrbState; dots: number }) {
-  const { nodes } = orb;
-  return Array.from({ length: dots }, (_, i) => (
-    <span
-      key={i}
-      ref={(el) => {
-        nodes.current[i] = el;
-      }}
-      className="ev-orb-dot"
-      aria-hidden="true"
-    />
-  ));
-}
-
-function Globe({ orb, dots, onSelect }: OrbPeopleProps & { dots: number }) {
-  const { box, spin, shown } = orb;
-  return (
-    <div
-      ref={box}
-      className="ev-orb"
-      onPointerEnter={() => (spin.current.hover = true)}
-      onPointerLeave={() => Object.assign(spin.current, { hover: false, dragging: false })}
-      onPointerDown={(e) =>
-        Object.assign(spin.current, { dragging: true, moved: 0, px: e.clientX, py: e.clientY })
-      }
-      onPointerUp={() => (spin.current.dragging = false)}
-      onPointerMove={(event) => dragOrb(spin, event)}
-    >
-      <span className="ev-orb-core" aria-hidden="true">
-        <i />
-      </span>
-      <span className="ev-orb-ring" aria-hidden="true" />
-      <span className="ev-orb-ring ev-orb-ring-2" aria-hidden="true" />
-      {shown.length > 0 ? (
-        <OrbPeople orb={orb} onSelect={onSelect} />
-      ) : (
-        <OrbDots orb={orb} dots={dots} />
-      )}
-    </div>
-  );
-}
-
 function Orb({ people, dots, onSelect }: OrbProps) {
   const orb = useOrbAnimation(people, dots);
   const { spot, lanes, shown } = orb;
@@ -284,7 +243,13 @@ function Orb({ people, dots, onSelect }: OrbProps) {
   return (
     <div className="ev-orb-stage">
       <NameLanes lanes={lanes} />
-      <Globe orb={orb} dots={dots} onSelect={onSelect} />
+      <OrbFrame orb={orb}>
+        {shown.length > 0 ? (
+          <OrbPeople orb={orb} onSelect={onSelect} />
+        ) : (
+          <OrbDots orb={orb} dots={dots} />
+        )}
+      </OrbFrame>
       <p className="ev-orb-flash" aria-live="polite">
         {spotted && (
           <span key={spot}>
