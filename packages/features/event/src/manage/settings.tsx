@@ -98,26 +98,28 @@ function Capacity({ event, saving, save, capacity, setCapacity }: RegistrationSt
   );
 }
 
-function Deadline({ event, save }: RegistrationState) {
+function Deadline({ event, save, saving }: RegistrationState) {
+  const current = toInputTime(event.join_deadline);
+  const [value, change] = useState(current);
+  const clear = !!current && value === current;
   return (
     <label className="ap-field-row">
       <span>报名截止</span>
       <span className="ap-inline">
         <Input
           type="datetime-local"
-          value={toInputTime(event.join_deadline)}
-          onChange={(e) => void save({ join_deadline: fromInputTime(e.target.value) })}
+          value={value}
+          disabled={saving}
+          onChange={(e) => change(e.target.value)}
         />
-        {event.join_deadline && (
-          <button
-            type="button"
-            className="ap-pill ap-pill-quiet"
-            style={{ opacity: 1 }}
-            onClick={() => void save({ join_deadline: null })}
-          >
-            不设
-          </button>
-        )}
+        <button
+          type="button"
+          className="ap-pill"
+          disabled={saving || (!current && !value)}
+          onClick={() => (clear ? change("") : void save({ join_deadline: fromInputTime(value) }))}
+        >
+          {clear ? "清空" : !value && current ? "取消截止" : "保存"}
+        </button>
       </span>
     </label>
   );
@@ -150,7 +152,7 @@ function RegistrationSwitches({ event, saving, save, blocked }: RegistrationStat
   );
 }
 
-/** 报名设置：暂停、截止时间、审批方式、名额。改完立刻保存 */
+/** 暂停与审批方式即时保存，名额和截止时间填好再保存。 */
 export function Registration(props: RegistrationProps) {
   const state = useRegistrationSettings(props);
   const { error } = state;
@@ -158,11 +160,13 @@ export function Registration(props: RegistrationProps) {
     <section id="event-registration" className="ap-card ap-registration">
       <h2>报名设置</h2>
       <RegistrationSwitches {...state} />
-      <p className="ap-hint">
-        {props.roster?.overview?.admits === false ? prefillNotice : directNotice}
-      </p>
+      {!!props.roster?.overview?.total && (
+        <p className="ap-hint">
+          {props.roster.overview.admits === false ? prefillNotice : directNotice}
+        </p>
+      )}
       <Capacity {...state} />
-      <Deadline {...state} />
+      <Deadline key={props.event.join_deadline} {...state} />
       {error && (
         <p role="alert" className="ev-error">
           {error}
@@ -181,7 +185,14 @@ function useSectionSettings({ event, onChange }: EventEditorProps) {
     setSaving(true);
     setError("");
     try {
-      onChange(await api<OwnedEvent>(`/events/${event.id}`, "PATCH", { settings }));
+      onChange(
+        await api<OwnedEvent>(
+          `/events/${event.id}`,
+          "PATCH",
+          { settings },
+          AbortSignal.timeout(15000),
+        ),
+      );
     } catch (failure) {
       setError(errorText(failure));
     } finally {

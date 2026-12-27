@@ -21,6 +21,7 @@ export function useReportDownload(eventId: string, deny: (message: string) => vo
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [expired, setExpired] = useState(false);
+  const [message, notify] = useState("");
   const request = useRef<AbortController | null>(null);
   useEffect(() => () => request.current?.abort(), [eventId]);
   async function download(table: string, filename = table + ".csv") {
@@ -29,9 +30,13 @@ export function useReportDownload(eventId: string, deny: (message: string) => vo
     request.current = controller;
     setBusy(true);
     setError("");
+    notify("");
     try {
       const file = await reportCsv(eventId, table, controller.signal);
-      if (!controller.signal.aborted) save(file, filename);
+      if (!controller.signal.aborted) {
+        save(file, filename);
+        notify("已请求下载" + filename + "，请查看浏览器的下载记录。");
+      }
     } catch (failure) {
       if (controller.signal.aborted) return;
       if (failure instanceof ApiFailure) {
@@ -45,7 +50,7 @@ export function useReportDownload(eventId: string, deny: (message: string) => vo
       if (!controller.signal.aborted) setBusy(false);
     }
   }
-  return { busy, download, error, expired };
+  return { busy, download, error, expired, message };
 }
 
 type Result = { report?: EventReport; error?: string };
@@ -76,20 +81,54 @@ function Downloads({
   files: ReturnType<typeof useReportDownload>;
 }) {
   if (files.expired) return null;
+  if (!tables.length) return <p>目前没有可以导出的明细。</p>;
   return (
-    <div className="act-row">
-      {tables.map((name) => (
-        <button
-          key={name}
-          type="button"
-          className="ap-link"
-          disabled={files.busy}
-          onClick={() => void files.download(name)}
-        >
-          导出{name}
-        </button>
-      ))}
+    <div className="org-stack">
+      <h3>导出明细</h3>
+      <small>按表下载 CSV。请在活动结束后 30 天内导出所需明细，妥善保存报名资料。</small>
+      <div className="org-row">
+        {tables.map((name) => (
+          <button
+            key={name}
+            type="button"
+            className="ev-ghost"
+            disabled={files.busy}
+            onClick={() => void files.download(name)}
+          >
+            导出{name}
+          </button>
+        ))}
+      </div>
+      {files.busy && <p role="status">正在核对权限并准备文件…</p>}
+      {files.message && <p role="status">{files.message}</p>}
     </div>
+  );
+}
+
+function Summary({ report }: { report: EventReport }) {
+  if (!report.sections.length) return <p>暂时没有可统计的记录，稍后可以刷新。</p>;
+  return (
+    <>
+      <p className="org-muted">
+        见面反馈按人去重。未回答单独计算，人数过少或可以反推出个人选择时隐藏细项。
+      </p>
+      <div className="org-report">
+        {report.sections.map((section, index) => (
+          <section key={index}>
+            <h3>{section.title}</h3>
+            <dl>
+              {section.metrics.map(({ label, value }, i) => (
+                <div key={i}>
+                  <dt>{label}</dt>
+                  <dd>{value}</dd>
+                </div>
+              ))}
+            </dl>
+            {!section.metrics.length && <small>暂时没有汇总</small>}
+          </section>
+        ))}
+      </div>
+    </>
   );
 }
 
@@ -97,9 +136,9 @@ function CurrentReport({ eventId, refresh }: { eventId: string; refresh: () => v
   const { report, error, deny } = useReport(eventId);
   const files = useReportDownload(eventId, deny);
   return (
-    <section className="act-card" id="event-report">
+    <section className="act-card org-stack" id="event-report">
       <header>
-        <h2>数据</h2>
+        <h2>数据与导出</h2>
         <button type="button" className="ap-link" onClick={refresh}>
           {error ? "重试" : "刷新数据"}
         </button>
@@ -110,12 +149,7 @@ function CurrentReport({ eventId, refresh }: { eventId: string; refresh: () => v
         </p>
       )}
       {!report && !error && <p role="status">正在读取汇总…</p>}
-      {report?.sections.map((section) => (
-        <p key={section.title}>
-          <b>{section.title}</b>{" "}
-          {section.metrics.map((metric) => metric.label + " " + metric.value).join(" · ")}
-        </p>
-      ))}
+      {report && <Summary report={report} />}
       {report && <Downloads tables={report.tables} files={files} />}
     </section>
   );

@@ -4,32 +4,41 @@ import { useState } from "react";
 import { api, errorText } from "@jiaoji/api-client";
 import { CopyButton } from "@jiaoji/web-kit/event/copy-button";
 import type { EventEditorProps } from "./settings";
+import { useCommand } from "./resources";
 
-type InvitationProps = EventEditorProps & { code: string };
+type InvitationProps = EventEditorProps & { code: string; ended?: boolean };
 function useInvitation({ event, onChange }: InvitationProps) {
   const [confirming, setConfirming] = useState(false);
-  const [error, setError] = useState("");
-  async function reset() {
-    try {
-      onChange(await api<OwnedEvent>(`/events/${event.id}/code`, "POST"));
+  const { run, issue: error, busy } = useCommand();
+  function reset() {
+    void run<OwnedEvent>("/events/" + event.id + "/code", "POST", undefined, (saved) => {
+      onChange(saved);
       setConfirming(false);
-    } catch (failure) {
-      setError(errorText(failure));
-    }
+    });
   }
-  return { confirming, setConfirming, error, reset };
+  return { confirming, setConfirming, error, reset, busy };
 }
 
-function ResetInvitation({ confirming, setConfirming, reset }: ReturnType<typeof useInvitation>) {
+function ResetInvitation({
+  confirming,
+  setConfirming,
+  reset,
+  busy,
+}: ReturnType<typeof useInvitation>) {
   return (
     <>
       {confirming ? (
         <p className="ap-hint">
           换码后，旧链接和已经发出去的海报都会失效。
-          <button type="button" className="ap-link" onClick={reset}>
-            确认换码
+          <button type="button" className="ap-link" onClick={reset} disabled={busy}>
+            {busy ? "正在换码…" : "确认换码"}
           </button>
-          <button type="button" className="ap-link" onClick={() => setConfirming(false)}>
+          <button
+            type="button"
+            className="ap-link"
+            disabled={busy}
+            onClick={() => setConfirming(false)}
+          >
             取消
           </button>
         </p>
@@ -54,16 +63,20 @@ export function SharePanel(props: InvitationProps) {
   const url = `${window.location.origin}/e/${code}`;
   return (
     <section id="event-invite" className="ap-card ap-share">
-      <h2>邀请别人参加</h2>
+      <h2>{props.ended ? "原邀请信息" : "邀请别人参加"}</h2>
       <div className="ap-share-code">
         <span>{code}</span>
-        <CopyButton value={code} />
+        <CopyButton value={code} label="复制邀请码" />
       </div>
       <div className="ap-share-link">
         <span title={url}>{url}</span>
         <CopyButton value={url} label="复制链接" />
       </div>
-      <ResetInvitation {...invitation} />
+      {props.ended ? (
+        <p className="ap-hint">活动已结束，链接只用于查看活动信息。</p>
+      ) : (
+        <ResetInvitation {...invitation} />
+      )}
       {error && (
         <p role="alert" className="ev-error">
           {error}
@@ -88,7 +101,14 @@ function useVisibility({ event, onChange }: EventEditorProps) {
     setSaving(value);
     setError("");
     try {
-      onChange(await api<OwnedEvent>(`/events/${event.id}`, "PATCH", { people_visibility: value }));
+      onChange(
+        await api<OwnedEvent>(
+          `/events/${event.id}`,
+          "PATCH",
+          { people_visibility: value },
+          AbortSignal.timeout(15000),
+        ),
+      );
     } catch (failure) {
       setError(errorText(failure));
     } finally {
@@ -135,13 +155,19 @@ function useAnnouncement({ event, onChange }: EventEditorProps) {
   const [state, setState] = useState<"" | "saving" | "saved">("");
   const [error, setError] = useState("");
 
-  async function save() {
+  async function save(announcement = text.trim()) {
     setState("saving");
     setError("");
     try {
       onChange(
-        await api<OwnedEvent>(`/events/${event.id}`, "PATCH", { announcement: text.trim() }),
+        await api<OwnedEvent>(
+          `/events/${event.id}`,
+          "PATCH",
+          { announcement },
+          AbortSignal.timeout(15000),
+        ),
       );
+      setText(announcement);
       setState("saved");
     } catch (failure) {
       setError(errorText(failure));
@@ -149,10 +175,7 @@ function useAnnouncement({ event, onChange }: EventEditorProps) {
     }
   }
   function withdraw() {
-    setText("");
-    void api<OwnedEvent>(`/events/${event.id}`, "PATCH", { announcement: "" }).then(onChange, (f) =>
-      setError(errorText(f)),
-    );
+    void save("");
   }
   return { text, setText, state, setState, error, save, withdraw };
 }
@@ -170,11 +193,15 @@ function PublishAnnouncement({ current, text, state, save, withdraw }: Announcem
         {current ? "更新公告" : "发布公告"}
       </button>
       {current && (
-        <button type="button" className="ap-link" onClick={withdraw}>
+        <button type="button" className="ap-link" disabled={state === "saving"} onClick={withdraw}>
           撤下
         </button>
       )}
-      {state === "saved" && <span className="ap-ok">已显示在活动主页</span>}
+      {state === "saved" && (
+        <span role="status" className="ap-ok">
+          {text ? "已显示在活动主页" : "已撤下公告"}
+        </span>
+      )}
     </div>
   );
 }
@@ -190,6 +217,7 @@ export function Announcement(props: EventEditorProps) {
         className="ap-textarea"
         rows={3}
         maxLength={500}
+        disabled={state.state === "saving"}
         value={text}
         onChange={(e) => {
           setText(e.target.value);
