@@ -150,9 +150,9 @@ export const lottery: ActivityModule<LotteryConfig, State> = {
     draw: {
       input: draw,
       afterEnd: false,
+      whenClosed: "nobody",
       roles: ["organizer"],
       async apply(context: Context, { prize_id }: z.infer<typeof draw>) {
-        if (!context.open) throw new AppError("conflict", "抽奖已关闭，请先重新开放");
         const { state, config, admissions } = context;
         const prize = config.prizes.find((item) => item.id === prize_id);
         if (!prize) throw new AppError("not_found", "没有这个奖项");
