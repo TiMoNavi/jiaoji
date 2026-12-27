@@ -47,13 +47,13 @@ function choiceSource({ turn }: ProposeContext) {
 }
 
 function replaceChoice(
-  { now, draft, card, proposer }: ChoiceContext,
+  { now, draft, card, proposer, session }: ChoiceContext,
   current: FactRow,
   label: string,
   data: Record<string, unknown>,
   text: string,
 ) {
-  if (proposer.actor === "ai" && !availableToBuilder(current))
+  if (proposer.actor === "ai" && !availableToBuilder(current, session.firstStep?.materialIds))
     throw new OpError("forbidden", "请本人在页面上更新此项");
   if (proposer.actor === "ai" && metaOf(current).by === "user")
     throw new OpError("user_locked", "本人已修改此项，不能通过选项卡代为改动。");

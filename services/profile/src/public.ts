@@ -4,6 +4,7 @@ import { builderSessions, layouts, profileSnapshots } from "./db";
 import { factRevisions, facts as factsTable, profileHeads, publications } from "./db";
 import { type Db } from "@jiaoji/db";
 import { profileHome } from "./service/home";
+import { interviewSelection } from "./service/materials";
 import { releasedPeople } from "./service/evidence-reader";
 import { hasCustomAvatar } from "./service/photo-view";
 import { matchReader, type MatchAccess } from "./service/match-reader";
@@ -53,6 +54,7 @@ export function createProfileApi(
     ...matchReader(db, access),
     home: ({ user_id }) => profileHome(db, user_id),
     publishedSummary: ({ user_id }) => publicationSummary(db, user_id),
+    interviewSelection: ({ user_id }) => interviewSelection(db, user_id),
     async publishedUserIds({ ids }) {
       return reader.publicationList(ids);
     },

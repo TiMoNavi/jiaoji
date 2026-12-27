@@ -9,6 +9,7 @@ import { createLibreChat } from "./librechat";
 import { createLibreChatAgents } from "./librechat-agents";
 import { createAgentStore, createRuntimeAgents } from "./store";
 import { conversationRoutes, type Authenticate } from "./conversations";
+import type { ProfileSelection } from "./interview-materials";
 import type { MatchReview } from "./people-check";
 import type { TurnRuntime } from "./turn";
 
@@ -115,6 +116,7 @@ export async function createAgentRuntime(
   /** 找人及本场问答都必须核对授权。无助手服务时仅开放其他模块。 */
   assistants?: AssistantApi,
   matches?: MatchReview,
+  profiles?: ProfileSelection,
 ) {
   const config = runtimeConfig(env);
   if (!config) return undefined;
@@ -131,6 +133,7 @@ export async function createAgentRuntime(
     withUiTools(redis, tools),
     assistants,
     matches,
+    profiles,
   );
   const register = conversationRoutes(
     { redis, store, callAgent, agentOf },
