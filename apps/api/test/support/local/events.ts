@@ -129,7 +129,7 @@ export function createEventModule(
     cards,
   });
   const share = createShareModule(authenticate, origin, {
-    events: createApi(event.service),
+    events: createApi(event.service, event.plaza),
     signups: createSignupHandlers(signup.service),
     objects: options.objects,
   });
@@ -183,5 +183,10 @@ export function createEventApi(
   db: Db,
   service: Parameters<typeof createApi>[0] = createEventService(db),
 ) {
-  return createApi(service);
+  return createApi(service, {
+    notificationAvailable: (input) =>
+      createEventModule(db, async () => null, "http://localhost").plaza.notificationAvailable(
+        input,
+      ),
+  });
 }

@@ -198,7 +198,7 @@ describe("材料路由与工具", () => {
     });
   });
 
-  it("访谈只展示本人选中的照片，确认时重新校验来源、会话和材料后才更换头像", async () => {
+  async function interview() {
     const id = randomUUID(),
       conversationId = randomUUID(),
       origin = "https://example.org";
@@ -209,7 +209,7 @@ describe("材料路由与工具", () => {
       db,
       auth,
       origin,
-      async (userId, id) => service.avatarImage({ userId }, id),
+      async (userId, id, purpose) => service.avatarImage({ userId }, id, purpose),
       me.setAvatar,
     );
     const { app } = createApp([me.register, avatar.register]);
@@ -220,6 +220,11 @@ describe("材料路由与工具", () => {
       { id, userId: owner.userId, kind: "photo", status: "parsing", title: "photo.jpg" },
       { userId: other.userId, kind: "photo", status: "ready", title: "photo.jpg" },
     ]);
+    return { db, app, avatar, conversationId, id, origin };
+  }
+
+  async function photoForInterview() {
+    const { db, app, avatar, conversationId, id, origin } = await interview();
     const key = `media/${id}/small.webp`;
     const bytes = Buffer.from("RIFF0000WEBPtest");
     objects.set(key, bytes);
@@ -229,15 +234,20 @@ describe("材料路由与工具", () => {
       variants: { variants: [{ width: 320, key }] },
     });
     const select = { conversation_id: conversationId, material_id: id };
-    const save = (source = origin) =>
+    const save = (source = origin, others_confirmed = false) =>
       app.request("/api/me/avatar/material", {
         method: "POST",
         headers: { Origin: source, "Content-Type": "application/json" },
-        body: JSON.stringify(select),
+        body: JSON.stringify({ ...select, others_confirmed }),
       });
     expect((await save()).status).toBe(409);
     await db.update(materials).set({ status: "ready" }).where(eq(materials.id, id));
     await expect(service.avatarImage(other, id)).rejects.toMatchObject({ code: "not_found" });
+    return { db, app, avatar, conversationId, id, bytes, select, save };
+  }
+
+  it("访谈只给本人预览，保存前重新检查会话、审核和多人确认", async () => {
+    const { db, app, avatar, conversationId, id, bytes, select, save } = await photoForInterview();
     const emitUi = vi.fn(
       async (d: unknown) =>
         UiDirective.parse({ ...(d as object), directive_id: randomUUID() }).directive_id,
@@ -252,7 +262,13 @@ describe("材料路由与工具", () => {
     expect(Buffer.from(await preview.arrayBuffer())).toEqual(bytes);
     expect((await save("https://other.example.org")).status).toBe(403);
     expect(await db.select().from(userAvatars)).toHaveLength(0);
-    expect((await save()).status).toBe(200);
+    expect((await save()).status).toBe(409);
+    await db
+      .update(media)
+      .set({ moderation: "pass", faceCount: 2 })
+      .where(eq(media.materialId, id));
+    expect((await save()).status).toBe(422);
+    expect((await save(undefined, true)).status).toBe(200);
     expect(Buffer.from((await db.select().from(userAvatars))[0]!.bytes)).toEqual(bytes);
     await db.update(media).set({ moderation: "reject" }).where(eq(media.materialId, id));
     expect((await save()).status).toBe(403);

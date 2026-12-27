@@ -1,81 +1,160 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
-import { api } from "@jiaoji/api-client";
+import { useEffect, useMemo, useState } from "react";
+import { api, errorText } from "@jiaoji/api-client";
 
 interface Consents {
   consents: { purpose: string; revokedAt: string | null }[];
   policy_versions: { match: string };
 }
 
-/**
- * “允许用于推荐”（03 第 162 行、08 第 18 条）：发布时单独勾选，默认开启并写明白；随时可以关。
- * 关闭后同场的人用 AI 找人时就不会再看到我；联系方式从来不参与推荐。
- * 没勾选过的人（服务端没有记录）显示为开启，发布时一并保存；已经设过的照服务端的状态显示。
- */
-export function useMatchConsent(published: boolean) {
-  const [on, setOn] = useState(true);
-  const [ready, setReady] = useState(false);
-  const server = useRef<{ recorded: boolean; granted: boolean; version: string } | null>(null);
+type Choice = {
+  version: string;
+  saved: boolean | null;
+  selected: boolean | null;
+  saving: boolean;
+  error: string;
+  signal: AbortSignal;
+};
+type RequestKey = { owner: string | undefined; revision: number };
+type Loaded = { key: RequestKey; choice?: Choice; failure?: string };
 
-  useEffect(() => {
-    api<Consents>("/account/consents").then(
-      (data) => {
-        const match = data.consents.filter((c) => c.purpose === "match");
-        const granted = match.some((c) => !c.revokedAt);
-        server.current = {
-          recorded: match.length > 0,
-          granted,
-          version: data.policy_versions.match,
-        };
-        // 已发布却从没勾选过：当作没开，不替本人默认打开
-        setOn(match.length > 0 || published ? granted : true);
-        setReady(true);
-      },
-      () => setReady(true),
-    );
-    // 只在打开时读一次
-  }, []);
-
-  /** 把当前选择存到服务端；没变化就不发请求 */
-  const save = useCallback(async (value: boolean) => {
-    const current = server.current;
-    if (!current) return;
-    if (current.recorded ? current.granted === value : !value && !current.granted) return;
-    await api(
-      "/account/consents/match",
-      "PATCH",
-      value ? { granted: true, policy_version: current.version } : { granted: false },
-    );
-    server.current = { ...current, recorded: true, granted: value };
-  }, []);
-
-  return { on, ready, setOn, save };
+async function readChoice(signal: AbortSignal): Promise<Choice> {
+  const data = await api<Consents>(
+    "/account/consents",
+    "GET",
+    undefined,
+    AbortSignal.any([signal, AbortSignal.timeout(15000)]),
+  );
+  const rows = data.consents.filter((item) => item.purpose === "match");
+  if (!data.policy_versions.match) throw new Error("未取得推荐授权版本，请重新读取");
+  return {
+    version: data.policy_versions.match,
+    saved: rows.length ? rows.some((item) => item.revokedAt === null) : null,
+    selected: null,
+    saving: false,
+    error: "",
+    signal,
+  };
 }
 
-export function MatchConsentBox({
-  on,
-  ready,
-  onChange,
-  busy,
-}: {
-  on: boolean;
-  ready: boolean;
-  onChange: (value: boolean) => void;
-  busy?: boolean;
-}) {
-  if (!ready) return null;
+function useSavedChoice(owner: string | undefined) {
+  const [revision, setRevision] = useState(0);
+  const key = useMemo(() => ({ owner, revision }), [owner, revision]);
+  const [loaded, setLoaded] = useState<Loaded>();
+  useEffect(() => {
+    if (!key.owner) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    void readChoice(signal).then(
+      (choice) => {
+        if (!signal.aborted) setLoaded({ key, choice });
+      },
+      (reason) => {
+        if (!signal.aborted) setLoaded({ key, failure: errorText(reason) });
+      },
+    );
+    return () => controller.abort();
+  }, [key]);
+  const current = loaded?.key === key ? loaded : undefined;
+  function update(patch: Partial<Choice>) {
+    setLoaded((previous) =>
+      previous?.key === key && previous.choice
+        ? { key, choice: { ...previous.choice, ...patch } }
+        : previous,
+    );
+  }
+  const reload = () => setRevision((value) => value + 1);
+  return { choice: current?.choice, loadError: current?.failure, reload, update };
+}
+
+async function saveChoice(
+  choice: Choice,
+  value: boolean,
+  update: (patch: Partial<Choice>) => void,
+) {
+  if (choice.saved === value) return;
+  update({ saving: true, error: "" });
+  try {
+    const body = value ? { granted: true, policy_version: choice.version } : { granted: false };
+    const signal = AbortSignal.any([choice.signal, AbortSignal.timeout(15000)]);
+    await api("/account/consents/match", "PATCH", body, signal);
+    update({ saved: value, selected: null });
+  } catch (failure) {
+    // 网络中断时无法断定写入是否生效。重试或改选都要重新确认。
+    update({ saved: null });
+    throw failure;
+  } finally {
+    update({ saving: false });
+  }
+}
+
+export function useMatchConsent(owner: string | undefined, published: boolean) {
+  const { choice, loadError, reload, update } = useSavedChoice(owner);
+  const on = choice?.selected ?? choice?.saved ?? !published;
+  function change(value: boolean) {
+    if (!choice || choice.saving) return;
+    update({ selected: value, error: "" });
+    if (published)
+      void saveChoice(choice, value, update).catch((reason) =>
+        update({ error: errorText(reason) }),
+      );
+  }
+  async function beforePublish() {
+    if (!choice || choice.saving || choice.error) throw new Error("请先确认推荐设置，再发布画像");
+    // 从未选择时默认授权只由服务端决定，避免旧页面覆盖别处已经保存的关闭选择。
+    if (choice.selected !== null || (published && choice.saved === null))
+      await saveChoice(choice, on, update);
+    if (choice.signal.aborted) throw new Error("账号状态已变化，请重新打开画像");
+  }
+  return {
+    on,
+    change,
+    beforePublish,
+    reload,
+    loadError,
+    ready: !!choice,
+    saving: choice?.saving,
+    saveError: choice?.error,
+  };
+}
+
+type Control = { consent: ReturnType<typeof useMatchConsent>; busy: boolean };
+function RetryConsent({ consent }: Pick<Control, "consent">) {
+  const retry = consent.loadError ? consent.reload : () => consent.change(consent.on);
   return (
-    <label className="pp-consent">
-      <input
-        type="checkbox"
-        checked={on}
-        disabled={busy}
-        onChange={(event) => onChange(event.target.checked)}
-      />
-      <span>
-        允许同场的人用 AI 找到我<small>联系方式不参与，可随时关闭</small>
-      </span>
-    </label>
+    <div className="pp-error" role="alert">
+      {consent.loadError || consent.saveError}
+      <button type="button" onClick={retry}>
+        {consent.loadError ? "重新读取推荐设置" : "重新保存推荐设置"}
+      </button>
+    </div>
+  );
+}
+
+export function MatchConsentBox({ consent, busy }: Control) {
+  if (consent.loadError) return <RetryConsent consent={consent} />;
+  if (!consent.ready)
+    return (
+      <p role="status" className="pp-meta">
+        正在读取推荐设置…
+      </p>
+    );
+  return (
+    <>
+      <label className="pp-consent">
+        <input
+          type="checkbox"
+          checked={consent.on}
+          disabled={consent.saving || (busy && !consent.saveError)}
+          onChange={(event) => consent.change(event.target.checked)}
+        />
+        <span>
+          允许同场的人用 AI 找到我
+          <small>{consent.saving ? "正在保存推荐设置…" : "联系方式不参与，可随时关闭"}</small>
+        </span>
+      </label>
+      {consent.saveError && <RetryConsent consent={consent} />}
+    </>
   );
 }

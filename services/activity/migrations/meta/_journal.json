@@ -8,6 +8,20 @@
       "when": 1798142152960,
       "tag": "0000_activities",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1798315848286,
+      "tag": "0001_content_reports",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798319855147,
+      "tag": "0002_activity_feedback",
+      "breakpoints": true
     }
   ]
 }

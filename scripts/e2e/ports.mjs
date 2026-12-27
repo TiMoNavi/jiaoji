@@ -20,12 +20,16 @@ export const ports = {
   onboarding: Number(process.env.TEST_ONBOARDING_PORT || base + 13),
   signup: base + 14,
   share: base + 15,
+  notify: Number(process.env.TEST_NOTIFY_PORT || base + 16),
   gateway: base + 200,
   oidc: base + 400,
 };
 if (!Number.isInteger(ports.onboarding) || ports.onboarding < 1 || ports.onboarding > 65535) {
   throw new Error("TEST_ONBOARDING_PORT 必须是 1 到 65535 之间的整数");
 }
+if (!Number.isInteger(ports.notify) || ports.notify < 1 || ports.notify > 65535) {
+  throw new Error("TEST_NOTIFY_PORT 必须是 1 到 65535 之间的整数");
+}
 if (new Set(Object.values(ports)).size !== Object.keys(ports).length) {
-  throw new Error("TEST_ONBOARDING_PORT 和其他联调端口冲突");
+  throw new Error("TEST_ONBOARDING_PORT 或 TEST_NOTIFY_PORT 和其他联调端口冲突");
 }

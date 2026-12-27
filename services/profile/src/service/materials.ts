@@ -9,13 +9,18 @@ export const materialTexts = async (runtime: ProfileRuntime, userId: string, ids
 };
 
 // 材料服务连不上时访谈照常进行，只是这一轮看不到资料
-export const materialDigest = (runtime: ProfileRuntime, userId: string) => {
-  const { materials } = runtime;
-  return materials.digest({ user_id: userId }).then(
-    (result) => result.items,
-    (error: unknown) => {
-      console.warn("材料服务不可用", error);
-      return [];
-    },
-  );
-};
+export async function materialDigest(runtime: ProfileRuntime, userId: string, selected?: string[]) {
+  if (selected?.length === 0) return [];
+  try {
+    const { items } = await runtime.materials.digest({ user_id: userId });
+    return items.filter(
+      (item) =>
+        (item.kind === "file" || item.kind === "link") &&
+        item.status !== "withdrawn" &&
+        (!selected || selected.includes(item.id)),
+    );
+  } catch {
+    console.warn("本轮暂时无法核对材料，仍可手动填写");
+    return [];
+  }
+}

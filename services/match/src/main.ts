@@ -1,8 +1,5 @@
-/**
- * 推荐服务的进程入口（13 第 3 节）。它**不连数据库**：成员、同意记录、活动和已发布的画像
- * 都经内部接口问对应的服务，自己只用 Redis 存找人会话。所以它在任何情况下都碰不到联系方式。
- * 会话和曝光计数都在 Redis 里，可以多开实例。
- */
+/** 本场需要由 match 单独持久化。成员、账号、活动和画像通过各自的内部接口读取。 */
+import { createDb, type Db } from "@jiaoji/db";
 import {
   ACTIVITY_INTERNAL,
   EVENT_INTERNAL,
@@ -15,11 +12,15 @@ import {
   internalClient,
   internalHandler,
   internalGuard,
+  onShutdown,
   serviceAuth,
   type CallerHashes,
 } from "@jiaoji/service-kit";
 import { createApp, createToolApi, serveService, requiredEnv } from "@jiaoji/server";
 import { createMatchData } from "./member-data";
+import { startNeedsCleanup } from "./needs/retention";
+import { createNeedsModule } from "./needs/routes";
+import { createNeedsService } from "./needs/service";
 import { createMatchModule } from "./routes";
 import { createMatchRuntime } from "./runtime";
 import type { MatchService } from "./service";
@@ -36,7 +37,7 @@ export interface Connections {
   fetch?: typeof fetch;
 }
 
-/** 推荐要用的四个服务 */
+/** 推荐及本场需要使用的外部服务 */
 export function remoteSources(connection: Connections) {
   const { token, fetch } = connection;
   const at = (url: string) => ({ url, token, fetch });
@@ -49,14 +50,24 @@ export function remoteSources(connection: Connections) {
   };
 }
 
-export function createMatchServiceApp(options: Connections & { service: MatchService }) {
+type NeedsOptions = { db: Db; origin: string; clock?: () => Date } | { db?: never };
+
+export function createMatchServiceApp(
+  options: Connections & { service: MatchService } & NeedsOptions,
+) {
   const { service } = options;
-  const { identity } = remoteSources(options);
+  const sources = remoteSources(options);
+  const { identity } = sources;
   const authenticate = async (request: Request) => {
     const cookie = request.headers.get("Cookie") ?? "";
     return cookie ? (await identity.authenticate({ cookie })).user_id : null;
   };
-  const { app } = createApp([createMatchModule(service, authenticate)]);
+  const modules = [createMatchModule(service, authenticate)];
+  if (options.db) {
+    const needs = createNeedsService(options.db, sources, options.clock);
+    modules.push(createNeedsModule(needs, authenticate, options.origin));
+  }
+  const { app } = createApp(modules);
   // AI 工具和其他服务一样从 /internal/tools 提供
   const tools = internalHandler(
     TOOL_INTERNAL,
@@ -67,9 +78,9 @@ export function createMatchServiceApp(options: Connections & { service: MatchSer
   return app;
 }
 
-async function main(env = process.env) {
+function connectionsFrom(env: NodeJS.ProcessEnv) {
   const required = requiredEnv(env);
-  const connections = {
+  return {
     identityUrl: required("IDENTITY_SERVICE_URL"),
     eventUrl: required("EVENT_SERVICE_URL"),
     signupUrl: required("SIGNUP_SERVICE_URL"),
@@ -77,8 +88,15 @@ async function main(env = process.env) {
     profileUrl: required("PROFILE_SERVICE_URL"),
     ...serviceAuth(env, "match"),
   };
+}
+
+async function main(env = process.env) {
+  const required = requiredEnv(env);
+  const connections = connectionsFrom(env);
   required("DEEPSEEK_API_KEY");
-  required("REDIS_URL");
+  const redisUrl = required("REDIS_URL");
+  const origin = new URL(required("AUTH_PUBLIC_ORIGIN")).origin;
+  const { db, client } = createDb(required("DATABASE_URL"));
   const sources = remoteSources(connections);
   const runtime = await createMatchRuntime(env, undefined, {
     data: createMatchData(sources),
@@ -87,15 +105,18 @@ async function main(env = process.env) {
     eventContext: async (eventId) => (await sources.events.context({ event_id: eventId })).context,
   });
   if (!runtime) throw new Error("推荐没有启动起来，检查配置");
-  const app = createMatchServiceApp({ service: runtime.service, ...connections });
+  const app = createMatchServiceApp({ service: runtime.service, ...connections, db, origin });
   const port = Number(env.MATCH_PORT ?? 4005);
   serveService({
     app,
     name: "match",
     port,
     host: env.API_HOST,
-    redisUrl: env.REDIS_URL,
+    redisUrl,
+    databaseUrl: env.DATABASE_URL,
   });
+  if (env.EVENT_CONSUMERS_ENABLED === "1") await startNeedsCleanup(db, sources, redisUrl);
+  onShutdown(() => client.end());
 }
 
 if (process.argv[1]?.endsWith("match/src/main.ts")) await main();

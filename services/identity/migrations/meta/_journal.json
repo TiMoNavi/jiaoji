@@ -15,6 +15,13 @@
       "when": 1798309522265,
       "tag": "0001_retire_registration",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798319457957,
+      "tag": "0002_avatar_material",
+      "breakpoints": true
     }
   ]
 }
