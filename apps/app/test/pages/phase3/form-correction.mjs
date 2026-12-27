@@ -114,6 +114,8 @@ async function supplement(page, state, capture) {
   await page.getByText(/已保存草稿/).waitFor();
   await capture("optional-draft");
   await button(page, "关闭").click();
+  await page.getByText(/草稿，只有你能看到/).waitFor();
+  await button(page.locator(".en-record-actions"), "关闭").click();
   await button(page, "我的报名").click();
   await button(page, "继续填写").click();
   await page.getByRole("heading", { name: "看一眼，没问题就提交" }).waitFor();

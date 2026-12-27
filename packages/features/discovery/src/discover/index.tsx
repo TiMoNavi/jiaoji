@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { ChevronLeft, Menu, RefreshCw, Search, Sparkles } from "lucide-react";
 import { useDiscovery } from "./watch";
 import { Back, Status, goBack } from "./entry";
@@ -11,6 +12,7 @@ import { Candidate, Undo } from "./actions";
 import { ReviewCard } from "./people";
 import type { InboxSlot } from "./mail";
 import { Drawer } from "./drawer";
+import { NeedManager } from "./editor";
 import "./discover.css";
 import "./cards.css";
 import "./dialogs.css";
@@ -154,6 +156,33 @@ function Board(props: DeckProps) {
   );
 }
 
+function PastNeeds({ page, refresh }: DeckProps) {
+  const [open, setOpen] = useState(false);
+  const { needs, route } = page;
+  if (!needs)
+    return (
+      <button className="jd-light" onClick={refresh}>
+        需要读取失败，点此重试
+      </button>
+    );
+  return (
+    <>
+      <button className="jd-light" aria-haspopup="dialog" onClick={() => setOpen(true)}>
+        我需要 · 仅自己回看
+      </button>
+      {open && (
+        <NeedManager
+          event={route.event}
+          needs={{ ...needs, writable: false }}
+          refresh={refresh}
+          dismiss={() => setOpen(false)}
+          saved={refresh}
+        />
+      )}
+    </>
+  );
+}
+
 function Archive(props: DeckProps) {
   return (
     <main className="jd">
@@ -166,6 +195,7 @@ function Archive(props: DeckProps) {
             <div>{props.page.home.poster.title}</div>
             <h1>本场回顾</h1>
             <p>只回看仍有权查看的内容，不能发起新的介绍。</p>
+            <PastNeeds {...props} />
           </header>
           <div className="jd-stream">
             <Filters {...props} />

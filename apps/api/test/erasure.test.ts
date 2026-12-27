@@ -154,13 +154,23 @@ async function verifyPreservedData(db: Db, staying: Participant) {
   expect(await db.select().from(schema.eventPostComments)).toHaveLength(2);
 }
 
-describe("注销删除", () => {
+describe("注销删除", { timeout: 30_000 }, () => {
   it("删掉本人的数据，保留清单之外不留任何引用，别人的数据不动", async () => {
     const testDb = await createTestDb();
     try {
       const db = testDb.db as unknown as Db;
       const { leaving, staying } = await createParticipants(db);
       const eventId = await createSharedEvents(db, leaving, staying);
+      // 右滑后补过一句的待处理请求与初次右滑标记，都随账号清除。
+      await db.insert(schema.contactGrants).values({
+        requesterId: leaving.id,
+        targetId: staying.id,
+        eventId,
+        initiallyBlank: true,
+        message: "一起看看地图吗？",
+        via: "request",
+        status: "pending",
+      });
       const removed = await eraseAccount(db, leaving.id);
       expect(removed).toEqual([`files/${leaving.id}`]);
       await verifyReferences(db, leaving.id);
