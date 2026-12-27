@@ -13,12 +13,28 @@ const QrKind = z.enum(["wechat", "social"]);
 
 const SourceRef = z.strictObject({ event_id: Uuid, user_id: Uuid, grant_id: Uuid });
 
+/** 旧服务只给总数。新服务按当前是否附有留言分组，补句后不再算作空白。 */
+const PendingCounts = z
+  .strictObject({
+    user_id: Uuid,
+    count: z.int().nonnegative(),
+    with_message: z.int().nonnegative().optional(),
+    without_message: z.int().nonnegative().optional(),
+  })
+  .refine(
+    ({ count, with_message, without_message }) =>
+      (with_message === undefined && without_message === undefined) ||
+      (with_message !== undefined &&
+        without_message !== undefined &&
+        with_message + without_message === count),
+  );
+
 /** 推荐只读取实际积压和必要的资格证明，不接触渠道、介绍正文或收件人名单。 */
 export const CONTACT_EXCHANGE = {
   pendingIntroductions: query(
     z.strictObject({ user_ids: z.array(Uuid).max(500) }),
     z.strictObject({
-      items: z.array(z.strictObject({ user_id: Uuid, count: z.int().nonnegative() })).max(500),
+      items: z.array(PendingCounts).max(500),
     }),
   ),
   /** 已接受的介绍，任一方可在反馈期限内核对。本次无权时不透露来源。 */
