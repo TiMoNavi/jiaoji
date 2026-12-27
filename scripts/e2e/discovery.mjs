@@ -230,7 +230,7 @@ async function withdraw(room, card) {
   await locked(room);
 }
 
-export async function runDiscovery(alice, bob, { register, step }) {
+export async function runDiscovery(alice, bob, { register, step, withNotices = false }) {
   const actors = await section("推荐虚构账号", () => people(register));
   const start = await section("独立建场与组队", () => openRoom(actors, alice, bob));
   const room = await section("发布前两入口", () => prepare(start));
@@ -241,8 +241,9 @@ export async function runDiscovery(alice, bob, { register, step }) {
   step("U12 双向与单向理由、个人主页、队伍缺口及换场换段后旧推荐失效");
   await section("移出与重新批准", () => reenter(current));
   await section("免打扰和个人上限", () => limits(current));
-  await section("介绍追溯与积压", () => connections(current));
-  step("B27 推荐编号可追溯，免打扰及上限生效，待处理介绍从 4 到 5 暂停，回到 4 恢复");
+  await section("介绍追溯与积压", () => connections(current, withNotices));
+  step("B26 无留言、先放着、补一句和撤回，反向右滑再确认后双方只见允许交换的联系方式");
+  step("B27 来源、免打扰及上限正常，四条附言加一条空请求仍展示，补写到五条暂停，同意后恢复");
   await section("授权关闭和恢复", () => renew(current));
   const updated = await section("停止和重填需要", () => replaceNeed(current));
   const latest = await section("跳过和已认识", () => react(updated));
@@ -253,5 +254,5 @@ export async function runDiscovery(alice, bob, { register, step }) {
 
 export async function verifyDiscovery(alice, bob) {
   const { register, step } = await import("./http.mjs");
-  await runDiscovery(alice, bob, { register, step });
+  await runDiscovery(alice, bob, { register, step, withNotices: true });
 }
