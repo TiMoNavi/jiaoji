@@ -6,6 +6,7 @@ import { verifyMemberHome } from "./member-home.mjs";
 import { verifyDiscovery } from "./discovery.mjs";
 import { verifyOnsite } from "./onsite.mjs";
 import { verifyInbox } from "./inbox.mjs";
+import { verifyEndingReminder } from "./inbox-checks.mjs";
 import { verifyDraftSetups } from "./preset-drafts.mjs";
 import { verifyPhaseSwitch } from "./phases.mjs";
 import { verifyEnrollment } from "./enrollment.mjs";
@@ -39,7 +40,11 @@ export async function scenario(sqlOf, expiry) {
   await verifyProfileNeeds(alice, bob);
   const review = await verifyMemberHome(alice, bob);
   await verifyDiscovery(alice, bob);
-  await expiry?.(alice, event.data.id, review);
+  if (expiry) {
+    await verifyEndingReminder(alice, bob, event.data.id);
+    step("B32 主办方只收到一份结束前导出提醒，普通成员看不到也打不开");
+    await expiry(alice, event.data.id, review);
+  }
   await verifyErasure(bob, sqlOf);
   return { alice };
 }
