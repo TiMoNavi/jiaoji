@@ -1,0 +1,333 @@
+/* 沿用 Amber 的封面、网格和栏目。只对 ProfilePaper 生效，积木实验台保持原样。 */
+.profile-paper .amber-fit {
+  container: paper / inline-size;
+  overflow: clip;
+}
+.profile-paper .amber-fit > .amber[data-mode="embedded"] {
+  --paper-left: clamp(20px, 5cqw, 44px);
+  --paper-width: calc(100% - 2 * var(--paper-left));
+  --serif: Georgia, "Times New Roman", serif;
+  --link: #5435cf;
+  --line: #e6e3ee;
+  --secondary: #565365;
+  --ink: #221f31;
+  width: 100%;
+  overflow: visible;
+  zoom: 1;
+  padding-bottom: 20px;
+  font-size: 16px;
+  line-height: 1.7;
+}
+.profile-paper .amber :is(dialog, .amber-main) {
+  zoom: 1;
+}
+.profile-paper .amber-main {
+  width: 100%;
+  min-width: 0;
+}
+.profile-paper .amber :is(section, #bio-intro, .current-work) {
+  scroll-margin-top: 16px;
+}
+.pp-body .profile-paper .amber :is(section, #bio-intro, .current-work) {
+  scroll-margin-top: 100px;
+}
+.profile-paper .amber .topbar {
+  position: relative;
+  inset: auto;
+  height: auto;
+}
+.profile-paper .amber .topbar-inner {
+  min-height: 68px;
+  height: auto;
+  padding: 10px 0;
+  gap: 16px;
+}
+.profile-paper .amber .signature strong {
+  overflow: visible;
+  white-space: normal;
+  text-overflow: clip;
+  font-size: 18px;
+  line-height: 1.38;
+}
+.profile-paper .amber .signature small {
+  font-size: 13px;
+  letter-spacing: 0.06em;
+  color: var(--secondary);
+}
+.profile-paper .amber .signature .portrait {
+  width: 44px;
+  aspect-ratio: 3 / 4;
+  border-radius: 5px;
+  flex: none;
+  object-fit: cover;
+}
+.profile-paper .amber .signature img {
+  width: 100%;
+  height: 100%;
+}
+.profile-paper .amber .paper-contents {
+  flex: none;
+}
+.profile-paper .amber .paper-contents summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  list-style: none;
+  padding: 10px 6px 10px 12px;
+  color: var(--accent-ink);
+  font-size: 15px;
+  font-weight: 650;
+  cursor: pointer;
+}
+.profile-paper .amber .paper-contents summary::-webkit-details-marker {
+  display: none;
+}
+.profile-paper .amber .paper-contents summary::after {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: translateY(-2px) rotate(45deg);
+}
+.profile-paper .amber .paper-contents[open] summary::after {
+  transform: translateY(2px) rotate(225deg);
+}
+.profile-paper .amber .paper-contents nav {
+  position: absolute;
+  inset: 100% 0 auto;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 148px), 1fr));
+  padding: 10px;
+  margin-top: 6px;
+  max-height: min(42dvh, 360px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: white;
+  border-radius: 16px;
+  box-shadow:
+    0 12px 40px #2a186026,
+    0 0 0 1px #4e348414;
+}
+.profile-paper .amber .paper-contents a {
+  padding: 10px;
+  color: var(--ink);
+}
+.profile-paper .amber .paper-contents .rail-subsection {
+  display: none;
+}
+.profile-paper .amber .cover {
+  min-height: 0;
+  padding-block: 28px 20px;
+}
+.profile-paper .amber .hero-grid {
+  inset: -6px calc(0px - var(--paper-left));
+  background: radial-gradient(ellipse at 78% 32%, #e7dfffad, transparent 55%);
+}
+.profile-paper .amber .cover-mesh {
+  overflow: visible;
+  width: min(66%, 254px);
+  height: auto;
+  right: -8%;
+  top: 0;
+}
+.profile-paper .amber .mesh-still,
+[data-motion="paused"] .profile-paper .amber .mesh-live {
+  display: none;
+}
+.profile-paper .amber .cover-mesh .speck {
+  fill: #8753e7;
+  opacity: 0.5;
+}
+[data-motion="paused"] .profile-paper .amber .mesh-still {
+  display: block;
+}
+@media (prefers-reduced-motion: reduce) {
+  .profile-paper .amber .mesh-live {
+    display: none;
+  }
+  .profile-paper .amber .mesh-still {
+    display: block;
+  }
+}
+.profile-paper .amber .cover-copy {
+  min-width: 0;
+  margin: 0;
+  max-width: none;
+}
+.profile-paper .amber .greeting {
+  max-width: 68%;
+  font-size: clamp(38px, 11.5cqw, 54px);
+  letter-spacing: -0.035em;
+  text-wrap: balance;
+}
+.profile-paper .amber .cover-intro {
+  margin-top: 30px;
+  max-width: 29em;
+  font-size: 19px;
+  line-height: 1.56;
+  text-wrap: pretty;
+}
+.profile-paper .amber .cover-motto {
+  font-family: var(--serif);
+  font-size: 17px;
+  color: var(--secondary);
+}
+.profile-paper .amber #opening {
+  padding: 12px 0 22px;
+}
+.profile-paper .amber #opening .section-heading {
+  margin-bottom: 7px;
+}
+.profile-paper .amber #opening .section-heading h2 {
+  font-size: clamp(21px, 5.75cqw, 32px);
+  line-height: 1.4;
+  text-wrap: pretty;
+}
+.profile-paper .amber .opening-copy {
+  margin: 16px 0 0;
+  text-align: start;
+  text-wrap: pretty;
+}
+.profile-paper .amber .opening-updated {
+  font-size: 14px;
+  color: var(--secondary);
+}
+.profile-paper .amber #opening:has(.opening-portrait) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(72px, 21cqw, 104px);
+  column-gap: 12px;
+  align-content: center;
+}
+.profile-paper .amber #opening:has(.opening-portrait) > div:last-child {
+  display: contents;
+}
+.profile-paper .amber .opening-portrait {
+  grid-area: 1 / 2 / span 2;
+  align-self: center;
+}
+.profile-paper .amber .opening-portrait .portrait {
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  object-fit: cover;
+  border-radius: 8px;
+}
+.profile-paper .amber :is(.opening-copy, .shortcut-grid) {
+  grid-column: 1 / -1;
+}
+.profile-paper .amber .shortcut-grid {
+  grid-template-columns: repeat(auto-fit, minmax(77px, 1fr));
+  gap: 6px;
+}
+.profile-paper .amber .shortcut {
+  padding: 10px 2px;
+  gap: 5px;
+  border-radius: 10px;
+  color: var(--ink);
+  background: #f7f5ff;
+}
+.profile-paper .amber .shortcut:hover,
+.profile-paper .amber .paper-contents a:hover {
+  background: #eee9ff;
+  text-decoration: none;
+}
+.profile-paper .amber .shortcut-title {
+  font-size: 16px;
+}
+.profile-paper .amber .shortcut-note {
+  font-size: 13px;
+  line-height: 1.5;
+}
+@container paper (min-width: 600px) {
+  .profile-paper .amber .cover {
+    min-height: 224px;
+    padding-block: 40px;
+  }
+  .profile-paper .amber .cover-copy {
+    max-width: 64%;
+  }
+  .profile-paper .amber .greeting {
+    max-width: 100%;
+    font-size: 58px;
+  }
+  .profile-paper .amber .cover-intro {
+    font-size: 21px;
+    margin-top: 16px;
+  }
+  .profile-paper .amber .cover-mesh {
+    width: 54%;
+    top: 50%;
+    right: -10%;
+    transform: translateY(-50%);
+  }
+  .profile-paper .amber .shortcut-grid {
+    gap: 12px;
+    margin-top: 22px;
+  }
+  .profile-paper .amber .shortcut-title {
+    font-size: 18px;
+  }
+  .profile-paper .amber .shortcut-note {
+    font-size: 15px;
+  }
+}
+@container paper (min-width: 900px) {
+  .profile-paper .amber-fit > .amber[data-mode="embedded"]:has(.rail) {
+    --paper-left: 0px;
+    display: grid;
+    grid-template-columns: 18% minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    column-gap: 5cqw;
+    padding: 28px 4cqw 36px;
+  }
+  .profile-paper .amber .layout {
+    display: contents;
+  }
+  .profile-paper .amber-main {
+    grid-area: 1 / 2 / 3;
+  }
+  .profile-paper .amber .paper-contents {
+    display: none;
+  }
+  .profile-paper .amber .signature strong {
+    font-size: 23px;
+  }
+  .profile-paper .amber .topbar-inner {
+    padding-bottom: 24px;
+  }
+  .profile-paper .amber .rail {
+    display: block;
+    align-self: start;
+    position: sticky;
+    top: 24px;
+    width: auto;
+    max-height: calc(100dvh - 48px);
+    scrollbar-width: thin;
+  }
+  .profile-paper .amber .rail nav {
+    padding: 24px 0;
+  }
+  .profile-paper .amber .rail nav::before {
+    content: "目录";
+    font-size: 13px;
+    color: var(--secondary);
+    letter-spacing: 0.12em;
+    margin-bottom: 8px;
+  }
+  .profile-paper .amber .rail a {
+    border-left: 2px solid var(--line);
+    padding: 6px 10px;
+    font-size: 15px;
+    outline-offset: -2px;
+  }
+  .profile-paper .amber .rail .rail-subsection {
+    padding-left: 24px;
+    font-size: 14px;
+  }
+  .profile-paper .amber .rail a:is(:hover, [aria-current]) {
+    color: var(--purple);
+    border-color: var(--purple);
+    background: linear-gradient(90deg, #f4f0ff, transparent);
+    text-decoration: none;
+  }
+}

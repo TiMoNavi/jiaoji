@@ -10,8 +10,9 @@ export function Previews({ id, data }: { id: "social" | "cases"; data: AmberData
       <ul className={`preview-grid ${id}-grid`}>
         {p.items.map((item, i) => {
           const title = <Limited key="t" as="h3" className="preview-title" text={item.title} />;
-          const note = item.note ? (
-            <Limited key="n" as="p" className="preview-note" text={item.note} />
+          const detail = [item.note, item.description].filter(Boolean).join("\n");
+          const note = detail ? (
+            <Limited key="n" as="p" className="preview-note" text={detail} />
           ) : null;
           const image = <Photo key="i" media={item.image} className="preview-image" />;
           const content = id === "social" ? [title, image, note] : [image, title, note];

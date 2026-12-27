@@ -1,7 +1,7 @@
-import { DefaultAvatar } from "../../avatar-art";
 import { CoverMesh } from "../cover-mesh";
 import type { AmberData } from "../types";
-import { AmberIcon, Facts, Heading, Limited, Photo, SECTION_ICON, Section } from "./elements";
+import { AmberIcon, Facts, Heading, Limited, SECTION_ICON, Section } from "./elements";
+import { ProfilePortrait } from "./profile-portrait";
 /* ------------------------------------ 封面 ------------------------------------ */
 
 export function Cover({ data }: { data: AmberData }) {
@@ -23,13 +23,20 @@ export function Cover({ data }: { data: AmberData }) {
 
 /* ------------------------------------ 首页 ------------------------------------ */
 
-export function Opening({ data, has }: { data: AmberData; has: (id: string) => boolean }) {
+type OpeningProps = { data: AmberData; has: (id: string) => boolean; embedded?: boolean };
+
+export function Opening({ data, has, embedded }: OpeningProps) {
   const o = data.opening;
   if (!o) return null;
   const shortcuts = (o.shortcuts ?? []).filter(({ id }) => has(id));
   return (
     <Section id="opening" draft={data.drafts?.["cover"]} title={o.title}>
       <div>
+        {embedded && !data.about ? (
+          <div className="opening-portrait">
+            <ProfilePortrait media={data.logo} fallback={data.avatarUrls?.rect} />
+          </div>
+        ) : null}
         {o.updated ? <p className="opening-updated">{o.updated}</p> : null}
         {o.greeting || o.introduction ? (
           <div className="opening-copy">
@@ -37,7 +44,7 @@ export function Opening({ data, has }: { data: AmberData; has: (id: string) => b
             {o.introduction ? <p>{o.introduction}</p> : null}
           </div>
         ) : null}
-        {shortcuts.length ? (
+        {shortcuts.length > 1 ? (
           <nav className="shortcut-grid" aria-label="快捷入口">
             {shortcuts.map(({ id, title, note, icon }) => (
               <a key={id} className="shortcut" href={`#${id}`}>
@@ -124,11 +131,7 @@ function PortraitLayout({
       data-draft={data.drafts?.["about"] || undefined}
     >
       <div className="bio-layout has-portrait">
-        {about.portrait ? (
-          <Photo media={about.portrait} className="portrait" />
-        ) : (
-          <DefaultAvatar shape="rect" className="portrait" src={data.avatarUrls?.rect} />
-        )}
+        <ProfilePortrait media={about.portrait} fallback={data.avatarUrls?.rect} />
         <div className="bio">
           <Heading
             id="about"

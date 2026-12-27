@@ -1,8 +1,8 @@
-/* 编辑页默认右栏 420px，扣除外框 12px 和两侧各 14px，画像可用 380px。
-   保留积木模板自己的固定版心，窄屏只整体缩放，禁止按屏幕宽度改字号或行宽。 */
+/* 本人、访客、工作台和长图共用一份说明书。按实际栏宽重排，手机正文至少 16px。
+   390px 的导出容器即使放在电脑里，也应与手机同版。原模板的生成文件保持不变。 */
 :root {
-  --profile-paper-width: 380px;
-  --profile-drawer-width: 420px;
+  --profile-paper-width: 1120px;
+  --profile-drawer-width: 520px;
   --profile-shade: rgb(18 16 34 / 46%);
   --profile-slide: 520ms cubic-bezier(0.22, 0.8, 0.25, 1);
 }
@@ -12,23 +12,25 @@
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
   min-width: 0;
-  overflow: hidden;
+  overflow-wrap: anywhere;
   background: white;
   text-align: left;
   color: #252331;
 }
 .profile-document {
-  width: var(--profile-paper-width);
-  transform-origin: top left;
+  width: 100%;
 }
 .paper-state {
   text-align: center;
-  padding: 80px 16px;
-  font-size: 14px;
-  color: #736f85;
+  padding: 64px 20px;
+  font-size: 16px;
+  line-height: 1.7;
+  color: #56516a;
 }
 .paper-state button {
-  color: #654add;
+  padding: 8px 12px;
+  color: #5a37d8;
+  font-weight: 600;
   cursor: pointer;
 }
 body:has(.paper-drawer[open], .intro-sheet[open]) {
@@ -84,9 +86,9 @@ body:has(.paper-drawer[open], .intro-sheet[open]) {
 }
 .paper-bar strong {
   font-size: 16px;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  overflow: hidden;
+  min-width: 0;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
   margin-right: auto;
 }
 .paper-bar a,
@@ -115,29 +117,67 @@ body:has(.paper-drawer[open], .intro-sheet[open]) {
   padding-bottom: calc(14px + env(safe-area-inset-bottom));
 }
 .paper-public {
+  height: 100vh;
   height: 100dvh;
   overflow-y: auto;
-  background: #f7f6fa;
-  padding: 20px 0 64px;
+  background:
+    radial-gradient(62% 62% at 0 0, #e7e2ff, transparent),
+    radial-gradient(48% 72% at 100% 24%, #e1f2ff, transparent), #f7f6fa;
+  padding: 28px 32px 72px;
 }
 .paper-public > div,
 .paper-home {
-  width: min(100%, var(--profile-drawer-width));
-  margin: auto;
+  width: min(100%, var(--profile-paper-width));
+  margin-inline: auto;
   background: white;
   border-radius: 22px;
-  box-shadow: 0 8px 40px #34246a09;
-  overflow: hidden;
+  box-shadow: 0 12px 56px #3325690e;
+  overflow: clip;
   min-width: 0;
 }
 .paper-toolbar {
   border-bottom: 1px solid #eeecf3;
   min-height: 62px;
+  padding: 10px 32px;
   justify-content: flex-end;
+  gap: 6px 20px;
 }
 .paper-toolbar > strong {
   margin-right: auto;
   color: #403948;
+  overflow-wrap: anywhere;
+}
+.paper-toolbar :is(button, a) {
+  min-height: 40px;
+}
+.paper-public .paper-brand {
+  margin-right: auto;
+  font-size: 20px;
+  font-weight: 750;
+  letter-spacing: -0.06em;
+  color: #3b277b;
+}
+.paper-public .paper-brand::before {
+  content: "";
+  width: 16px;
+  height: 16px;
+  margin-right: 8px;
+  border-radius: 50%;
+  background: #673cec;
+  box-shadow: 7px 0 #b6ec49;
+}
+.paper-public .paper-brand + strong {
+  display: none;
+}
+.paper-public .paper-toolbar a:last-child {
+  padding: 0 16px;
+  border-radius: 99px;
+  color: white;
+  background: #5b3df5;
+}
+.paper-public .paper-toolbar a:last-child:hover {
+  background: #4829d6;
+  text-decoration: none;
 }
 .paper-toolbar a {
   color: #6141d8;
@@ -148,7 +188,7 @@ body:has(.paper-drawer[open], .intro-sheet[open]) {
 .paper-bar a:hover {
   text-decoration: underline;
 }
-@media (max-width: 600px) {
+@media (max-width: 720px) {
   .paper-public {
     padding: 0;
   }
@@ -160,7 +200,18 @@ body:has(.paper-drawer[open], .intro-sheet[open]) {
   .paper-toolbar,
   .paper-actions {
     padding-inline: 16px;
-    gap: 10px;
+    gap: 4px 12px;
+  }
+  .paper-public .paper-toolbar {
+    padding-inline: 20px;
+    padding-block: 8px;
+    min-height: 56px;
+  }
+  .paper-home .paper-toolbar strong {
+    width: 100%;
+  }
+  .paper-home .paper-toolbar a {
+    margin-left: auto;
   }
 }
 

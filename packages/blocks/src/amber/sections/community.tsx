@@ -1,7 +1,7 @@
-import { DEFAULT_AVATAR_URLS, DefaultAvatar } from "../../avatar-art";
 import { QrList } from "../qr";
 import type { AmberData, AmberContact, AmberInterest } from "../types";
 import { AmberIcon, Heading, Limited, Photo, Section } from "./elements";
+import { ProfilePortrait } from "./profile-portrait";
 /* ------------------------------ 合作方式 / 兴趣（图标 + 一句话的列表） ------------------------------ */
 
 export function InterestList({ items }: { items: AmberInterest[] }) {
@@ -85,14 +85,7 @@ function ContactBody({
           {contact.description ? <p>{contact.description}</p> : null}
         </div>
         <div className="contact-portrait">
-          {contact.avatar ? (
-            <Photo media={contact.avatar} />
-          ) : (
-            <DefaultAvatar
-              shape="square"
-              src={avatarUrls?.contact ?? DEFAULT_AVATAR_URLS.contact}
-            />
-          )}
+          <ProfilePortrait contact media={contact.avatar} fallback={avatarUrls?.contact} />
         </div>
       </div>
       {hasCodes ? <QrList codes={contact.qrCodes} /> : null}

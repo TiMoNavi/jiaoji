@@ -12,6 +12,31 @@ import {
   type ImageReference,
 } from "./shared";
 
+// 只展示本人填过的分工与进度。团队成果、原型不能在公开版里变成个人上线作品。
+const contributions = {
+  individual: "个人完成",
+  lead: "主导",
+  core: "核心成员",
+  member: "参与",
+  contributor: "贡献部分",
+};
+const stages = {
+  idea: "构想",
+  prototype: "原型",
+  beta: "试用版",
+  launched: "已上线",
+  archived: "已归档",
+};
+type Credit = { contribution?: keyof typeof contributions; stage?: keyof typeof stages };
+
+function credit({ contribution, stage }: Credit, detail?: string) {
+  return (
+    [contribution && contributions[contribution], stage && stages[stage], detail]
+      .filter(Boolean)
+      .join(" · ") || undefined
+  );
+}
+
 /** 一行说明里的每一段都已经在上面显示过了（“（本科）｜软件工程｜2013–2017”），就不再重复 */
 function redundantLine(line: unknown, shown: string): boolean {
   if (typeof line !== "string") return false;
@@ -40,21 +65,24 @@ function experienceFallback(fact: Fact, title: string): { period?: string; detai
 }
 
 function experienceEntry(fact: Fact, context: AdapterContext) {
-  const item = factData<{
-    period?: string;
-    start?: string;
-    location?: string;
-    title: string;
-    details?: Array<string | Array<string | { emphasis: string }>>;
-    resources?: string;
-    image?: ImageReference;
-  }>(fact);
+  const item = factData<
+    Credit & {
+      period?: string;
+      start?: string;
+      location?: string;
+      title: string;
+      details?: Array<string | Array<string | { emphasis: string }>>;
+      resources?: string;
+      image?: ImageReference;
+    }
+  >(fact);
   const fallback = item.details?.length && item.period ? {} : experienceFallback(fact, item.title);
   return {
     period: item.period ?? fallback.period,
     start: item.start,
     location: item.location,
     title: item.title,
+    role: credit(item),
     details: (item.details?.length
       ? item.details
       : fallback.detail
@@ -78,16 +106,18 @@ function addExperience({ model, data, context, options }: AdapterState) {
 }
 
 function projectPreview(fact: Fact, context: AdapterContext): AmberPreviewItem {
-  const item = factData<{
-    title: string;
-    note?: string;
-    description?: string;
-    href?: string;
-    image?: ImageReference;
-  }>(fact);
+  const item = factData<
+    Credit & {
+      title: string;
+      note?: string;
+      description?: string;
+      href?: string;
+      image?: ImageReference;
+    }
+  >(fact);
   return {
     title: item.title,
-    note: item.note,
+    note: credit(item, item.note),
     description: item.description ?? (item.note ? undefined : bodyOf(fact, item.title)),
     href: item.href,
     image: imageOf(item.image, context),
@@ -102,7 +132,7 @@ function addProjects({ model, data, options, context }: AdapterState) {
       data.cases = {
         title: section.node.title ?? options.titles.cases!.title,
         subtitle: section.node.subtitle,
-        items,
+        items: [...(data.cases?.items ?? []), ...items],
       };
     } else {
       if (
@@ -112,7 +142,10 @@ function addProjects({ model, data, options, context }: AdapterState) {
         items[0]!.description
       )
         items[0]!.featured = true;
-      data.products = { ...titleOf(section, "projects", options), items };
+      data.products = {
+        ...titleOf(section, "projects", options),
+        items: [...(data.products?.items ?? []), ...items],
+      };
     }
   }
 }
@@ -165,20 +198,22 @@ export function addWorkHistory(state: AdapterState) {
 export function addFeaturedProject({ model, data, context, options }: AdapterState) {
   const featured = factsOf(model, "featured")[0];
   if (featured) {
-    const item = factData<{
-      name: string;
-      lead?: string;
-      position?: string;
-      description?: string;
-      href?: string;
-      image?: ImageReference;
-      stats?: Array<{ value: string; label: string; basis?: string }>;
-    }>(featured);
+    const item = factData<
+      Credit & {
+        name: string;
+        lead?: string;
+        position?: string;
+        description?: string;
+        href?: string;
+        image?: ImageReference;
+        stats?: Array<{ value: string; label: string; basis?: string }>;
+      }
+    >(featured);
     data.featuredProject = {
       ...titleOf(sectionsOf(model, "featured")[0], "featured", options),
       name: item.name,
       lead: item.lead,
-      role: item.position,
+      role: credit(item, item.position),
       description: item.description,
       href: item.href,
       image: imageOf(item.image, context),

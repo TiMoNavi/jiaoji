@@ -1,0 +1,325 @@
+/* 长文在主页与长图上都需完整可读。模板的行数限制只适用于摘要。 */
+.profile-paper
+  .amber
+  :is(
+    .shortcut-title,
+    .shortcut-note,
+    .preview-title,
+    .preview-note,
+    .interest-title,
+    .interest-list .role,
+    .interest-description,
+    .products-grid .product-title,
+    .products-grid .product-note,
+    .products-grid .product-description
+  ) {
+  display: block;
+  overflow: visible;
+  -webkit-line-clamp: unset;
+}
+.profile-paper .amber .section {
+  padding-block: 24px;
+}
+.profile-paper .amber-main > :is(.section, .cloud-block) + :is(.section, .cloud-block) {
+  border-top: 1px solid var(--line);
+}
+.profile-paper .amber :is(#opening, .block) {
+  border-bottom: none;
+}
+.profile-paper .amber :is(.section-heading, .heading, .cloud-block h2) {
+  flex-wrap: wrap;
+  gap: 4px 9px;
+}
+.profile-paper .amber .section-heading .draft-badge {
+  position: static;
+  margin-top: 4px;
+}
+.profile-paper .amber .block .heading {
+  padding-right: 38px;
+}
+.profile-paper .amber #strengths {
+  min-height: 0;
+}
+.profile-paper .amber :is(.section-heading h2, .heading h2) {
+  line-height: 1.4;
+}
+.profile-paper .amber :is(.section-heading .section-subtitle, .heading em) {
+  font-size: 16px;
+  font-family: var(--serif);
+  color: var(--accent-ink);
+}
+.profile-paper
+  .amber
+  :is(
+    .bio-layout,
+    .bio,
+    .project-copy,
+    .timeline-copy,
+    .preview-body,
+    .interest-list > li,
+    .item-with-icon > a,
+    .stat,
+    .heading-with-icon
+  ) {
+  min-width: 0;
+}
+.profile-paper
+  .amber
+  :is(
+    .tags li,
+    .about-motto,
+    .project .project-role,
+    .project-stats dd,
+    .timeline-meta,
+    .timeline-resources,
+    .stat span,
+    .stat .stat-basis,
+    .quote small,
+    .text-link
+  ) {
+  font-size: 16px;
+}
+.profile-paper .amber #about.about-portrait {
+  --portrait: min(29%, 190px);
+}
+.profile-paper .amber #about[data-portrait="s"] {
+  --portrait: min(25%, 124px);
+}
+.profile-paper .amber #about .bio-layout.has-portrait {
+  grid-template-columns: var(--portrait) minmax(0, 1fr);
+  gap: clamp(16px, 3cqw, 32px);
+}
+.profile-paper .amber #about .portrait {
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  object-fit: cover;
+  border-radius: 8px;
+  margin-top: 4px;
+}
+.profile-paper .amber #about .section-heading {
+  margin-bottom: 10px;
+}
+.profile-paper .amber #about .bio > * + * {
+  margin-top: 12px;
+}
+.profile-paper .amber .bio-title {
+  line-height: 1.5;
+}
+.profile-paper .amber .tags {
+  gap: 6px;
+}
+.profile-paper .amber .tags li {
+  background: #f1ebff;
+  border-radius: 5px;
+  padding: 3px 8px;
+  color: var(--accent-ink);
+}
+.profile-paper .amber .interest-list,
+.profile-paper .amber .preview-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 235px), 1fr));
+}
+.profile-paper .amber :is(.interest-list, .preview-grid) > :only-child {
+  text-align: start;
+}
+.profile-paper .amber .interest-list li:only-child .item-with-icon {
+  justify-content: start;
+}
+.profile-paper .amber .interest-list p.role {
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+.profile-paper .amber .preview-note {
+  white-space: pre-line;
+}
+.profile-paper .amber .timeline-entry:has(.timeline-media) {
+  grid-template-columns: minmax(0, 1fr) 32%;
+  min-height: 0;
+  align-items: start;
+}
+.profile-paper .amber .timeline-media {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+}
+.profile-paper .amber .project.has-image {
+  grid-template-columns: minmax(0, 1fr) 40%;
+}
+.profile-paper .amber .product-note {
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+.profile-paper .amber .products-grid > .product-item {
+  grid-template-rows: auto auto 1fr;
+  grid-row: auto;
+  text-align: start;
+  padding-bottom: 0;
+}
+.profile-paper .amber .products-grid .product-media {
+  max-width: none;
+  aspect-ratio: 16 / 9;
+}
+.profile-paper .amber .product-image {
+  object-fit: contain;
+}
+.profile-paper .amber #contact .contact-intro .contact-topics {
+  font-size: 16px;
+}
+.profile-paper .amber .contact-portrait img {
+  object-fit: contain;
+}
+.profile-paper .amber :is(.cloud-block, #strengths.cloud-block) {
+  padding-block: 22px;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.profile-paper .amber .word-cloud {
+  grid-template-rows: repeat(3, minmax(36px, auto));
+  gap: 4px;
+}
+.profile-paper .amber .word-cloud[class] .tile {
+  white-space: normal;
+  line-height: 1.4;
+  padding: 6px;
+  font-size: 17px;
+  border-radius: 6px;
+}
+.profile-paper .amber .stats {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr));
+}
+.profile-paper .amber .stat b {
+  font-size: 30px;
+}
+.profile-paper .amber .life-gallery figure figcaption {
+  position: static;
+  max-width: none;
+  font-size: 16px;
+  font-weight: 400;
+  padding: 6px 0;
+  line-height: 1.55;
+  color: var(--secondary);
+}
+.profile-paper .amber .life-gallery:has(> :nth-child(4):last-child):not(:has(.long-caption)) {
+  grid-template-rows: auto auto;
+}
+.profile-paper .amber #life .life-gallery figure img {
+  height: auto;
+  max-height: 360px;
+  object-fit: contain;
+}
+@container paper (max-width: 599px) {
+  .profile-paper .amber .section {
+    padding-block: 20px;
+  }
+  .profile-paper .amber .section .section-heading h2,
+  .profile-paper .amber :is(#life, #experience, #featured-project) .section-heading h2 {
+    font-size: 22px;
+  }
+  .profile-paper .amber :is(h3, .interest-list h3, .preview-title, .product-title) {
+    font-size: 19px;
+  }
+  .profile-paper .amber .bio-layout.has-portrait {
+    display: flow-root;
+  }
+  .profile-paper .amber #about .portrait {
+    float: left;
+    width: var(--portrait);
+    margin: 3px 16px 10px 0;
+  }
+  .profile-paper .amber #about .bio :is(.current-work, .about-motto, .tags, .bio-facts) {
+    clear: both;
+  }
+  .profile-paper .amber #about .section-heading {
+    gap: 2px 8px;
+  }
+  .profile-paper .amber .bio-title {
+    font-size: 18px;
+  }
+  .profile-paper .amber .interest-list,
+  .profile-paper .amber .preview-grid {
+    grid-template-columns: minmax(0, 1fr);
+    text-align: start;
+    gap: 6px;
+  }
+  .profile-paper .amber .preview-item,
+  .profile-paper .amber #social .section-heading {
+    text-align: start;
+  }
+  .profile-paper .amber .interest-list .item-with-icon,
+  .profile-paper .amber #social .heading-with-icon {
+    justify-content: start;
+  }
+  .profile-paper .amber .products-grid {
+    gap: 20px;
+  }
+  .profile-paper .amber .timeline-node {
+    padding-inline-start: 24px;
+  }
+  .profile-paper .amber #experience .timeline-copy h3 {
+    font-size: 20px;
+  }
+  .profile-paper .amber .timeline-entry:has(.timeline-media),
+  .profile-paper .amber .project.has-image {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+  .profile-paper .amber .timeline-media {
+    aspect-ratio: 16 / 9;
+  }
+  .profile-paper .amber .timeline-image {
+    object-fit: contain;
+  }
+  .profile-paper .amber .featured-product:has(.product-media) {
+    display: flex;
+  }
+  .profile-paper .amber .project h3 {
+    font-size: 26px;
+  }
+  .profile-paper .amber .word-cloud[class] .tile {
+    font-size: 16px;
+    padding: 5px 3px;
+  }
+  .profile-paper .amber #life .life-gallery {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+  .profile-paper .amber #life .life-gallery > figure {
+    grid-area: auto;
+  }
+  .profile-paper .amber #quote .quote {
+    padding: 16px 18px;
+    font-size: 22px;
+  }
+  .profile-paper .amber .stat {
+    padding: 10px 8px;
+  }
+  .profile-paper .amber .stat b {
+    font-size: 25px;
+  }
+  .profile-paper .amber #contact .section-subtitle {
+    font-size: 16px;
+  }
+  .profile-paper .amber #contact .contact-intro.has-avatar {
+    grid-template-columns: minmax(0, 1fr) 30%;
+    gap: 12px;
+  }
+  .profile-paper .amber #contact .contact-portrait {
+    width: 100%;
+    height: auto;
+    aspect-ratio: 1;
+  }
+  .profile-paper .amber #contact .contact-card-body:has(.qr-list) {
+    display: block;
+  }
+  .profile-paper .amber #contact .contact-card-body .qr-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 136px), 1fr));
+  }
+  .profile-paper .amber #contact .contact-intro .contact-headline {
+    font-size: 24px;
+  }
+  .profile-paper .amber #contact .qr-image {
+    width: min(100%, 165px);
+    height: auto;
+    aspect-ratio: 1;
+  }
+}
