@@ -4,6 +4,7 @@ import { MemberHome, MyHome, OwnNeeds, Uuid } from "@jiaoji/schema";
 import { eventId } from "../fixtures.mjs";
 import { stage, eventPath, invitePath } from "./scenes/stage.mjs";
 import { savedTurn } from "./meeting-evidence.mjs";
+import { feedback, incoming, preview, withCards } from "./meeting-views.mjs";
 
 const root = "/match/events/" + eventId;
 const inboxPath = "/contacts/requests";
@@ -105,7 +106,7 @@ function establish(state) {
 }
 
 function publish(state, { role, body, url }) {
-  assert(!state.published && role === "member");
+  assert(state.previewed && !state.published && role === "member");
   assert.equal(url.search, "?event_id=" + eventId);
   const { checked, posted, final } = state.data;
   const { request_id } = body;
@@ -115,6 +116,14 @@ function publish(state, { role, body, url }) {
     public_page: posted.public_page,
     draft_version: checked.draft_version,
   });
+  // 初次发布且此前没有选择时，沿用服务端的默认推荐授权。
+  const consent = state.api.member["/api/account/consents"];
+  assert(!consent.consents.some((entry) => entry.purpose === "match"));
+  const match = { purpose: "match", revokedAt: null, policyVersion: consent.policy_versions.match };
+  state.api.member["/api/account/consents"] = {
+    ...consent,
+    consents: [...consent.consents, match],
+  };
   state.published = true;
   establish(state);
   return {
@@ -122,9 +131,12 @@ function publish(state, { role, body, url }) {
   };
 }
 
-function ownData(state, { role, path }) {
+function ownData(state, input) {
+  const { role, path, url } = input;
   const { api, data, people, published } = state;
-  if (path === "/contacts/inbox") return inbox(state, role);
+  if (path === "/contacts/inbox") return inbox(state, role, url.search);
+  if (path === "/me/profile/preview") return preview(state, input);
+  if (path === "/match/people/" + people.owner.id) return incoming(state, input);
   if (path === "/events") return api.member["/api/events"];
   if (role === "peer" && path === "/account/me") return { ...people.peer, status: "active" };
   if (path === "/me" || path === "/account/me")
@@ -137,6 +149,13 @@ function ownData(state, { role, path }) {
     return;
   }
   if (path === eventPath + "/home") return state.event.home;
+  if (path === root + "/needs") return state.needs;
+  if (path === "/me/contact-qrs") return { wechat: false, social: false };
+  if (path === inboxPath) {
+    assert(published && !state.application);
+    assert.equal(url.search, "?event_id=" + eventId);
+    return { incoming: [], outgoing: [] };
+  }
   if (
     [
       invitePath,
@@ -164,8 +183,10 @@ function sharedContact(state, role) {
   ];
 }
 
-function inbox(state, role) {
+function inbox(state, role, search) {
   const { application, people, accepted, grant } = state;
+  if (search)
+    assert.equal(search, "?peer_id=" + (role === "peer" ? people.owner.id : people.peer.id));
   const contacts = sharedContact(state, role);
   if (!application) return { incoming: [], outgoing: [], contacts };
   const status = accepted ? "accepted" : "pending";
@@ -214,10 +235,10 @@ function introduce(state, { role, body }) {
 }
 
 function accept(state, { role, body }) {
-  assert(role === "peer" && state.application && !state.accepted);
+  assert(role === "peer" && state.application && state.received && !state.accepted);
   assert.deepEqual(body, { decision: "accepted" });
   state.accepted = true;
-  return { json: {} };
+  return { json: { id: state.grant, status: "accepted" } };
 }
 
 // 录制时页面新建对话编号。只允许同一人、同一活动和原问题对应的这一轮，禁止发起第二轮。
@@ -253,7 +274,6 @@ function feed(state, list) {
 function recommendations(state, { role, path, url }) {
   assert(role === "member" && state.published);
   const { data } = state;
-  if (path === root + "/needs") return { json: state.needs };
   if (path === eventPath + "/activities") return { json: state.teams };
   if (path === root + "/discover" && !url.search) return feed(state, data.feed);
   const { activity_id, target_id } = data.group;
@@ -278,6 +298,7 @@ function response(state, input) {
   if (path.startsWith("/conversations/")) return conversation(state, input);
   if (method === "POST" && path === inboxPath) return introduce(state, input);
   if (method === "PATCH" && path === inboxPath + "/" + state.grant) return accept(state, input);
+  if (path === root + "/meetings/" + state.grant) return feedback(state, input);
   if (method === "GET") {
     const json = ownData(state, input);
     if (json) return { json };
@@ -290,8 +311,10 @@ function response(state, input) {
 export async function meetingState(data) {
   const state = await stage([2, 1]);
   Object.assign(state, setupHome(state, data), {
-    data,
+    data: withCards(data),
     people: accounts(data),
+    feedback: "unknown",
+    previewed: false,
     grant: randomUUID(),
     published: false,
     accepted: false,

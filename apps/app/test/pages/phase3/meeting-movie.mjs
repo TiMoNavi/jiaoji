@@ -10,7 +10,9 @@ import { outputFolder, ready, shot, viewports } from "./capture.mjs";
 import { button, click, film, link, pause, show } from "./scenes/browser.mjs";
 import { site } from "./scenes/stage.mjs";
 import { readEvidence } from "./meeting-evidence.mjs";
-import { meetingState, note, mailbox } from "./meeting-data.mjs";
+import { meetingState } from "./meeting-data.mjs";
+import { apply, exchange, protectRecording } from "./meeting-mail.mjs";
+import { previewPanel, stageOf } from "./wizard.mjs";
 
 const [directory, input, width = "both"] = process.argv.slice(2);
 const sizes = viewports.filter((view) => width === "both" || String(view.width) === width);
@@ -20,8 +22,7 @@ const folder = await outputFolder(directory);
 const discover = site + "/discover?event=" + eventId + "&via=discover";
 const exact = (scope, text) => scope.getByText(text, { exact: true });
 const dialog = (page, name) => page.getByRole("dialog", { name, exact: true });
-const card = (page) => page.getByRole("article", { name: data.peer.name, exact: true });
-const mail = (page) => page.locator('.mail-card[aria-current="true"]');
+const card = (page) => button(page, "看" + data.peer.name + "的完整画像");
 
 async function locked(page, state) {
   await page.goto(site + state.event.route);
@@ -46,26 +47,37 @@ async function publish(page, state, snap) {
   await pause(page, 2000);
   await snap(page, "locked");
   await click(link(page, "继续做画像"));
-  await exact(page, "发布前，逐条看一遍").waitFor();
+  const review = stageOf(page, "review");
+  await review.getByRole("heading", { name: "先核对一遍内容" }).waitFor();
   await pause(page, 1900);
   await snap(page, "review");
-  const preview = button(page, "预览并发布");
-  await show(page, preview, 1150);
-  await click(preview);
-  const panel = dialog(page, "预览与发布");
+  await show(page, button(review, "都对，看看效果"), 1150);
+  const panel = await previewPanel(page);
+  const preview = panel.getByRole("article", { name: "简卡预览", exact: true });
+  await preview.waitFor();
+  assert(state.previewed && (await preview.innerText()).includes(data.owner.display_name));
+  await show(page, preview);
+  await snap(page, "brief");
   const listed = panel.getByRole("checkbox", { name: /允许同场的人用 AI/ });
   await listed.waitFor();
   assert(await listed.isChecked());
   const share = panel.getByRole("checkbox", { name: /本次发布允许未登录访客打开主页/ });
   await show(page, share, 1000);
+  assert(!(await share.isChecked()));
   await share.check();
-  const submit = button(panel, "发布我的画像");
+  assert(await share.isChecked());
+  const submit = button(panel, "确认并发布");
   await show(page, submit, 1750);
   await snap(page, "publication");
   await click(submit);
   await page.waitForURL(discover);
   await card(page).waitFor();
   assert(state.published);
+  const start = button(page, "开始看");
+  await start.waitFor();
+  await pause(page);
+  await snap(page, "instructions");
+  await click(start);
 }
 
 function checkPaper(text) {
@@ -80,17 +92,17 @@ function checkPaper(text) {
   assert(!text.includes("@exchange.example.test"));
 }
 
-async function openPerson(page, state, target, id) {
+async function openPerson(page, state, target, id, fromChat = false) {
   const before = state.lookups.length;
   await click(target);
   const panel = dialog(page, data.peer.name + "的画像");
   const paper = panel.locator(".profile-document");
   await paper.waitFor();
-  assert(state.lookups.length > before && state.lookups.at(-1) === id);
+  assert(state.lookups.slice(before).includes(id));
   const text = await paper.innerText();
   checkPaper(text);
   assert.equal(await paper.locator("#contact").count(), 0);
-  await button(panel, "想认识 TA").waitFor();
+  await button(panel, fromChat ? "想认识 TA" : "想认识，告诉 TA").waitFor();
   return { text, panel };
 }
 
@@ -113,60 +125,88 @@ async function discovery(page, state, snap) {
   const match = data.feed.items.find((item) => item.kind === "person").person;
   const row = card(page);
   await exact(row, match.reason).waitFor();
+  await exact(row, "做过").waitFor();
+  await exact(row, "能帮忙").waitFor();
   await show(page, row, 2050);
   await snap(page, "discovery");
   const paper = await openPerson(page, state, row.locator(".jd-reason"), match.recommendation_id);
   await pause(page, 1800);
   await snap(page, "profile-card");
   await turnPage(page, paper.panel, snap);
-  await click(button(paper.panel, "回到发现"));
+  await click(button(paper.panel, "回到刷卡片"));
   await paper.panel.waitFor({ state: "hidden" });
-  const avatar = row.locator(".jd-summary img");
+  const avatar = row.locator(".jd-photo");
+  await avatar.locator("img").waitFor();
   await show(page, avatar, 1000);
   const again = await openPerson(page, state, avatar, match.recommendation_id);
   assert(again.text === paper.text, "头像和卡片应打开相同的完整主页");
   await pause(page, 1450);
   await snap(page, "profile-avatar");
-  await click(button(again.panel, "回到发现"));
+  await click(button(again.panel, "回到刷卡片"));
   await again.panel.waitFor({ state: "hidden" });
   return paper.text;
 }
 
+async function settings(page) {
+  await click(button(page, "筛选、设置和想认识我的人"));
+  const drawer = dialog(page, "筛选和设置");
+  const consent = button(drawer, "允许推荐我");
+  await consent.waitFor();
+  assert.equal(await consent.getAttribute("aria-pressed"), "true");
+  return drawer;
+}
+
 async function recruit(page, state, snap) {
-  const teams = link(page, "队伍找人");
+  const teams = link(await settings(page), "队伍找人");
   await show(page, teams, 950);
   await click(teams);
-  await exact(page, "从队伍找人").waitFor();
-  const select = page.getByLabel("选择队伍缺口");
+  await page.locator(".jd-top p").filter({ hasText: "从队伍找人" }).waitFor();
+  const drawer = await settings(page);
+  const select = drawer.getByLabel("选择队伍缺口");
   await show(page, select, 1400);
   assert.equal(await select.locator('option[value="0"]').innerText(), data.group.gaps[0]);
+  await select.selectOption("0");
+  await show(page, select, 1250, "start");
+  await snap(page, "team");
+  assert(!state.gap);
   await Promise.all([
     page.waitForResponse((res) => new URL(res.url()).search === "?gap=0"),
-    select.selectOption("0"),
+    click(button(drawer, "好了")),
   ]);
+  await page.waitForURL((url) => url.searchParams.get("gap") === "0");
   const params = new URL(page.url()).searchParams;
   assert.equal(params.get("activity"), data.group.activity_id);
   assert.equal(params.get("team"), data.group.target_id);
-  assert(state.gap && params.get("gap") === "0");
+  assert(state.gap);
   const person = data.team.items.find((row) => row.kind === "person").person;
   await exact(card(page), person.reason).waitFor();
-  await show(page, select, 1850, "start");
-  await snap(page, "team");
   await show(page, card(page), 1450);
   await snap(page, "team-result");
-  const talk = link(page, "对话找人");
+  const talk = button(page, "搜索想找的人");
   await show(page, talk, 950);
+  const back = page.url();
   await click(talk);
-  await page.waitForURL(site + "/find?event=" + eventId);
+  await page.waitForURL(
+    (url) => url.pathname === "/find" && url.searchParams.get("event") === eventId,
+  );
+  await page.waitForFunction((href) => document.querySelector("a.find-back")?.href === href, back);
 }
 
 async function ask(page, state, snap, paper) {
   const { chat, peer } = data;
-  const input = page.getByLabel("输入框", { exact: true }).first();
+  const planet = page.getByRole("region", { name: "星球找人", exact: true });
+  const greeting = await planet.locator(".find-hello .tp-say").innerText();
+  assert(!state.thread && greeting.includes("我帮你找人"));
+  await pause(page);
+  await snap(page, "planet");
+  const input = planet.getByLabel("输入框", { exact: true });
   await input.fill(chat.query);
+  await button(planet, "放大星球").waitFor();
   await pause(page, 1700);
   await snap(page, "question");
-  await click(button(page, "发送").first());
+  await click(button(planet, "发送"));
+  const thread = page.locator('.find-stage[data-mode="chat"]');
+  await exact(thread, greeting).waitFor();
   const answer = exact(page, chat.reply);
   await answer.waitFor();
   await exact(page, chat.choice.args.question).waitFor();
@@ -182,86 +222,12 @@ async function ask(page, state, snap, paper) {
     state,
     person.locator(".pp-tile-avatar"),
     peer.recommendation_id,
+    true,
   );
   assert(opened.text === paper, "对话与发现页应打开相同的发布版");
   await pause(page, 1450);
   await snap(page, "profile-conversation");
   await click(button(opened.panel, "想认识 TA"));
-}
-
-async function pending(page, state, snap, label) {
-  const row = mail(page);
-  await exact(row, note).waitFor();
-  await exact(row, label === "sent" ? "已发送" : "待处理").waitFor();
-  const name = label === "sent" ? data.peer.name : data.owner.display_name;
-  await exact(row, name).waitFor();
-  assert(!state.accepted);
-  await show(page, row, 1800);
-  await concealed(page);
-  await snap(page, label);
-}
-
-async function concealed(page) {
-  assert.equal(await page.locator(".mail-channels").count(), 0);
-  assert(!(await page.locator("body").innerText()).includes("@exchange.example.test"));
-}
-
-async function apply(page, state, snap) {
-  const sheet = dialog(page, "发送介绍请求");
-  await button(sheet, "查看我的画像").waitFor();
-  const input = sheet.getByRole("textbox");
-  await input.fill(note);
-  await show(page, input, 1650);
-  await snap(page, "note");
-  await click(button(sheet, "检查留言并继续"));
-  const send = button(sheet, "确认发送");
-  await show(page, send, 1500);
-  await snap(page, "confirm");
-  assert(!state.application);
-  const before = state.lookups.length;
-  await click(send);
-  const inbox = link(sheet, "查看收件箱");
-  await show(page, inbox, 1250);
-  assert(state.application && state.lookups.length > before);
-  await click(inbox);
-  await pending(page, state, snap, "sent");
-}
-
-async function connected(page, snap, role) {
-  const other = role === "member" ? "peer" : "member";
-  const exchange = mail(page).locator(".mail-channels");
-  await exact(exchange, mailbox[other]).waitFor();
-  await exact(mail(page), "已连接").waitFor();
-  assert(!(await exchange.innerText()).includes(mailbox[role]));
-  await show(page, exchange, 2050);
-  await snap(page, "connected-" + role);
-}
-
-async function accept(page, state, snap) {
-  await pending(page, state, snap, "received");
-  await click(button(mail(page), "查看画像"));
-  const panel = dialog(page, data.owner.display_name + "的画像");
-  await panel.locator(".profile-document").waitFor();
-  await pause(page, 1850);
-  await snap(page, "requester");
-  await click(button(panel, "同意并交换联系方式"));
-  const confirm = button(panel, "确认同意并交换");
-  await show(page, confirm, 1750);
-  assert(!state.accepted);
-  await concealed(page);
-  await snap(page, "accept");
-  await click(confirm);
-  await connected(page, snap, "peer");
-  assert(state.accepted);
-}
-
-async function exchange(page, peer, state, focus, snap) {
-  await peer.goto(site + "/inbox?tab=incoming&grant_id=" + state.grant);
-  await focus(peer);
-  await accept(peer, state, snap);
-  await focus(page);
-  await click(button(page, "刷新收件箱"));
-  await connected(page, snap, "member");
 }
 
 function writes(state) {
@@ -273,15 +239,24 @@ function writes(state) {
     ["member", "POST", "/conversations/" + state.thread + "/turns"],
     ["member", "POST", "/contacts/requests"],
     ["peer", "PATCH", "/contacts/requests/" + state.grant],
+    ["member", "PUT", "/match/events/" + eventId + "/meetings/" + state.grant],
   ]);
 }
 
 async function play({ state, open, record }) {
   const peer = await open("peer");
   const page = await open("member");
+  await Promise.all([protectRecording(page), protectRecording(peer)]);
   await locked(page, state);
   const images = [];
-  const snap = async (actor, name) => images.push(await shot(actor, folder, "meeting-" + name));
+  const snap = async (actor, name) => {
+    assert(!(await actor.locator("body").innerText()).includes("@exchange.example.test"));
+    assert.equal(
+      await actor.locator('.mail-channels b:visible, img[alt*="二维码"]:visible').count(),
+      0,
+    );
+    images.push(await shot(actor, folder, "meeting-" + name));
+  };
   const video = await record(page, async ({ focus }) => {
     await publish(page, state, snap);
     const paper = await discovery(page, state, snap);
@@ -297,6 +272,8 @@ async function play({ state, open, record }) {
     memberPublished: state.published,
     teamGap: state.gap,
     exchanged: state.accepted,
+    feedback: state.feedback === "helpful",
+    previewed: state.previewed,
   };
 }
 
@@ -308,7 +285,7 @@ async function run(browser, fixtures) {
     const result = await film(scope, { name: "04-meeting", play });
     evidence.push(result);
     console.info(
-      "画像发布、三处找人和双方同意交换核对通过",
+      "画像发布、三处找人、双方同意交换和见面反馈核对通过",
       viewport.width,
       result.video.seconds,
       "秒",
