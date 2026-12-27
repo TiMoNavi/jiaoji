@@ -91,6 +91,18 @@ export async function submitIntroduction(source: Source, attempt: Attempt, signa
     },
     signal,
   );
+  return describeReceipt(result);
+}
+
+type Delivery = Awaited<ReturnType<typeof sendIntroductionRequest>>;
+function describeReceipt(result: Delivery) {
+  if (result.status === "incoming") {
+    return {
+      ...result,
+      text: "TA 之前向你发过请求。同意后，你们能看到彼此愿意给的联系方式。",
+      href: "/inbox?tab=incoming&grant_id=" + result.id,
+    };
+  }
   const accepted = result.status === "accepted";
   const text = accepted
     ? "你们已经是联系人。"
@@ -98,5 +110,5 @@ export async function submitIntroduction(source: Source, attempt: Attempt, signa
       ? "你已发过申请，无需重复提交。"
       : "已发出介绍请求，等待对方确认。";
   const tab = accepted ? "contacts" : "outgoing";
-  return { text, href: `/inbox?tab=${tab}&grant_id=${result.id}` };
+  return { ...result, text, href: `/inbox?tab=${tab}&grant_id=${result.id}` };
 }
