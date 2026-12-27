@@ -30,8 +30,10 @@ function basic(data: HomeData) {
 
 function guideFor(data: HomeData, slots: MemberHomeSlot[]) {
   const guide = data.phase?.guide;
-  if (!guide || slots.every((slot) => slot.status === "closed")) return basic(data);
+  if (!guide) return basic(data);
   const target = guide.button.target;
+  if (target === "icebreaker") return guide;
+  if (slots.every((slot) => slot.status === "closed")) return basic(data);
   const closed = (kind: MemberHomeSlot["kind"]) =>
     slots.some((slot) => slot.kind === kind && slot.status === "closed");
   const plaza = plazaAccess(data);
@@ -42,6 +44,13 @@ function guideFor(data: HomeData, slots: MemberHomeSlot[]) {
     return closed("plaza") ? basic(data) : alternative("看总结", "plaza", ["plaza"]);
   }
   if (slots.some((slot) => slot.kind === target && slot.status === "closed")) return basic(data);
+  if (
+    target === "lottery" &&
+    closed("plaza") &&
+    guide.steps.some((step) => step.target === "plaza")
+  ) {
+    return { ...guide, headline: "看看你能否参加抽奖" };
+  }
   if (
     target === "plaza" &&
     !plaza.can_post &&
@@ -174,13 +183,29 @@ function remaining({ event }: HomeData) {
   return Math.max(0, Math.ceil((Date.parse(event.next_phase_at) - Date.parse(event.as_of)) / 1000));
 }
 
+function visibleStep(
+  data: HomeData,
+  slots: MemberHomeSlot[],
+  guide: PhaseGuide,
+  index: number,
+): Step {
+  const step = guide.steps[index]!;
+  const progress = stepProgress(data, slots, guide, index);
+  const hidden = progress === "closed" || (progress === "unavailable" && step.target !== "profile");
+  if (!hidden) return { ...step, progress };
+  // 不把关闭或暂时无法核对的入口移到小步骤里。破冰只用本机，没开签到也能玩。
+  if (guide.button.target === "icebreaker") {
+    const label = ["邀请身边的人一起玩", "和新朋友互相介绍", "轮流答题，找个共同点"][index]!;
+    return { target: "icebreaker", label, progress: "suggested" };
+  }
+  const label = ["确认活动时间和地点", "查看活动安排", "核对接下来的安排"][index]!;
+  return { target: "info", label, progress: "suggested" };
+}
+
 export function guidance(data: HomeData, slots: MemberHomeSlot[]): Main {
   const guide = guideFor(data, slots);
   const button = buttonFor(data, slots, guide.button);
-  const step = (index: number): Step => ({
-    ...guide.steps[index]!,
-    progress: stepProgress(data, slots, guide, index),
-  });
+  const step = (index: number) => visibleStep(data, slots, guide, index);
   const focus = button.target !== guide.button.target ? [button.target] : guide.focus;
   for (const slot of slots) {
     slot.focus =

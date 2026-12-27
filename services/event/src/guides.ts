@@ -1,4 +1,4 @@
-import type { EventTemplateId as TemplateId, PhaseGuide } from "@jiaoji/schema";
+import type { EventPhase, EventTemplateId as TemplateId, PhaseGuide } from "@jiaoji/schema";
 
 type Action = PhaseGuide["button"];
 type Link = [label: string, target: Action["target"]];
@@ -209,9 +209,9 @@ const guides: Partial<Record<`${TemplateId}/${string}`, PhaseGuide>> = {
   "casual/icebreak": guide(
     "和身边的新朋友打个招呼",
     ["到场签到", "checkin"],
-    ["看看破冰怎么玩", "plaza"],
-    ["和身边的人互相介绍", "plaza"],
-    ["去签到", "checkin"],
+    ["和新朋友互相介绍", "icebreaker"],
+    ["轮流答题，找个共同点", "icebreaker"],
+    ["玩破冰问答", "icebreaker"],
     "checkin",
   ),
   "casual/group": guide(
@@ -287,4 +287,24 @@ export function phaseGuide(templateId: TemplateId, phaseId: string): PhaseGuide 
   const source = guides[`${templateId}/${phaseId}`];
   if (!source) throw new Error("没有找到该模板的阶段指引");
   return structuredClone(source);
+}
+
+// 旧活动把“去签到”和指向广场的破冰步骤存进了档案。只更新本段入口，保留其他时段和主办方的文案。
+export function currentGuides(template: TemplateId, phases: EventPhase[]) {
+  if (template !== "casual") return phases;
+  return phases.map((phase) => {
+    if (phase.id !== "icebreak" || phase.guide?.button.target === "icebreaker") return phase;
+    const guide = phaseGuide(template, phase.id);
+    const saved = phase.guide;
+    if (saved) {
+      guide.headline = saved.headline;
+      guide.via = saved.via;
+      guide.focus = saved.focus;
+      const [first, second, third] = saved.steps;
+      guide.steps[0] = first;
+      if (second.target !== "plaza" || second.label !== "看看破冰怎么玩") guide.steps[1] = second;
+      if (third.target !== "plaza" || third.label !== "和身边的人互相介绍") guide.steps[2] = third;
+    }
+    return { ...phase, guide };
+  });
 }

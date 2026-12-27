@@ -127,6 +127,9 @@ test("通知、画像和现场服务短暂不可用时不伪造空通知、未�
   expect(home.schedule.mode).toBe("unavailable");
   expect(home.main.button.target).toBe("retry");
   expect(home.issues).toEqual(expect.arrayContaining(["activities", "profiles", "notifications"]));
+  event.current_phase = "signup";
+  const signup = await read(sources);
+  expect(signup.main.steps[1]).toMatchObject({ target: "profile", progress: "unavailable" });
 });
 
 test("不能用其他活动或已经结束的资料填充本场进度", async () => {

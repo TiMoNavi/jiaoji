@@ -210,6 +210,8 @@ test("会前看后两项，关闭日程回基础安排，完全空白时不编�
   expect((await read(sources)).schedule.mode).toBe("empty");
   event.info.agenda = [{ time: "入场后", title: "领取材料" }];
   expect((await read(sources)).schedule).toEqual({ mode: "basic", agenda: event.info.agenda });
+  event.phase_gap = true;
+  expect((await read(sources)).schedule).toEqual({ mode: "basic", agenda: event.info.agenda });
 });
 
 test("按当前厅选择签到入口，不把其他厅的已签到当作本厅已签到", async () => {

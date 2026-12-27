@@ -19,6 +19,7 @@ const target = z.enum([
   "registration",
   "materials",
   "members",
+  "icebreaker",
 ]);
 const prompt = z.object({ label: z.string().trim().min(1).max(32), target });
 

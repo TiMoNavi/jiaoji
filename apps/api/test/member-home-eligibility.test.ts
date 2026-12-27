@@ -59,7 +59,8 @@ test("本厅没有签到或已关闭时不借别厅的扫码入口或完成进�
   const page = () => read(sources, "?track=甲厅");
   const absent = await page();
   expect(absent.slots[1]).toMatchObject({ status: "closed", activity: null });
-  expect(absent.main.steps[2].progress).toBe("closed");
+  expect(absent.main.steps[2]).toMatchObject({ target: "info", progress: "suggested" });
+  expect(JSON.stringify(absent.main)).not.toContain("签到");
   expect(JSON.stringify(absent)).not.toContain(other.activity_id);
   activity.modules = [schedule(here), hall(nextDoor), { ...local, status: "closed" }];
   expect((await page()).slots[1]?.activity).toBeNull();

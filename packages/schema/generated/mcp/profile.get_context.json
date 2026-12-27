@@ -366,7 +366,8 @@
                           "info",
                           "registration",
                           "materials",
-                          "members"
+                          "members",
+                          "icebreaker"
                         ]
                       }
                     },
@@ -405,7 +406,8 @@
                           "info",
                           "registration",
                           "materials",
-                          "members"
+                          "members",
+                          "icebreaker"
                         ]
                       }
                     },
@@ -444,7 +446,8 @@
                           "info",
                           "registration",
                           "materials",
-                          "members"
+                          "members",
+                          "icebreaker"
                         ]
                       }
                     },
@@ -488,7 +491,8 @@
                       "info",
                       "registration",
                       "materials",
-                      "members"
+                      "members",
+                      "icebreaker"
                     ]
                   }
                 },

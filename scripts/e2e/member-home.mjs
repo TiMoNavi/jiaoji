@@ -85,6 +85,11 @@ async function home(room, track = null, actor = room.member) {
   );
   verify(page.slots.map((slot) => slot.kind).join(" ") === order, "八个入口顺序不符");
   verify(page.main.skippable && page.main.steps.length === 3 && page.main.button.label, "主线缺项");
+  const actions = [...page.main.steps, page.main.button].map((action) => action.target);
+  for (const item of page.slots.filter((slot) => slot.status === "closed")) {
+    verify(!actions.includes(item.kind) && !item.focus && !item.activity, "主线残留已关闭的入口");
+  }
+  verify(page.plaza.album || !actions.includes("album"), "主线残留已关闭的相册");
   return page;
 }
 
@@ -318,7 +323,7 @@ export async function runMemberHome(alice, bob, { register, step, wait = pause }
   const actors = await section("虚构成员", () => people(alice, bob, register));
   const base = await section("建场和审批", () => prepare(actors));
   await section("主页与实际操作", () => verifyHomeEligibility(actors, home, session));
-  step("U02 招募、满员、会场和四项开放时间与真实操作一致，提前切段不能抢跑");
+  step("U02 破冰与签到独立，关闭的入口退出主线，招募、满员、会场和四项开放时间与真实操作一致");
   const room = await section("日程、组队和看板", () => boards(base));
   await section("双厅首页", () => tracks(room));
   await section("签到与进度", () => attendance(room));

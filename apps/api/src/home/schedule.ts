@@ -38,9 +38,9 @@ function displaySchedule(
   const previous = schedule?.previous ?? null;
   if (event.ended) return { mode: "recap", previous, agenda: previous ? [] : agenda };
   const next = schedule?.next ?? null;
-  if (event.phase_gap) return { mode: "break", next };
   if (!schedule)
     return agenda.length ? { mode: "basic", agenda } : { mode: "empty", message: "暂无安排" };
+  if (event.phase_gap) return { mode: "break", next };
   const { current, upcoming } = schedule;
   if (starts_at && Date.parse(event.as_of) < Date.parse(starts_at) && upcoming.length) {
     return { mode: "upcoming", upcoming };

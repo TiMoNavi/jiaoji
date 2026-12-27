@@ -1,5 +1,9 @@
 # @jiaoji/schema 变更记录
 
+## 2026-12-27 活动主页破冰问答（U02）
+
+- `PhaseGuide` 和 `MemberHome.main` 的步骤与主按钮新增 `icebreaker`，在本机打开双人问答。八个入口仍按原顺序返回，参加者页面只展示已启用的入口，`upcoming` 保留开放时间。
+
 ## 2026-12-27 画像、活动主页、推荐与反馈（B19–B32）
 
 - `GET /api/events/:id/home` 按当前成员组装活动主页。`memberHome`、`home`、`matchEnabled` 只提供页面所需信息。板块内部的 `cards` 和 `teamContext` 重新核对可展示的队伍、作品、环节和任务。签到变化事件 `activity.checkin.changed` 只传活动编号。

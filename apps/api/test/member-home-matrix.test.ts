@@ -71,7 +71,7 @@ const walk: Record<EventTemplateId, Record<string, Example>> = {
   casual: {
     checkin: ["去做画像", "plaza", [closed, upcoming, closed, closed, closed, upcoming, upcoming]],
     icebreak: [
-      "去签到",
+      "玩破冰问答",
       "checkin",
       [closed, available, closed, closed, closed, upcoming, upcoming],
     ],

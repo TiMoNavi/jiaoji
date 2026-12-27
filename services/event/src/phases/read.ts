@@ -7,6 +7,7 @@ import { proposed } from "../service/profile";
 import { endedAt } from "../service/presentation";
 import { memberOf } from "../service/members";
 import { currentSchedule } from "./advance";
+import { currentGuides } from "../guides";
 
 export function gapAt(row: EventRow, profile: EventProfile, now: Date) {
   if (!row.activePhase || row.manualPhase || endedAt(row.info, now)) return false;
@@ -36,6 +37,7 @@ export function scheduleView(
   manager: boolean,
 ) {
   const plan = saved ?? proposed(row, 1);
+  const template = plan.template_id ?? plan.kind;
   const legacy = !!saved && !plan.phase_source;
   const ended = row.status === "published" && endedAt(row.info, now);
   const preview = legacy && manager && !ended;
@@ -43,16 +45,16 @@ export function scheduleView(
     event_id: row.id,
     revision: row.phaseRevision,
     profile_version: saved?.version ?? 0,
-    template_id: plan.template_id ?? plan.kind,
+    template_id: template,
     time_zone: plan.time_zone ?? "Asia/Shanghai",
-    phases: plan.phases,
+    phases: legacy ? plan.phases : currentGuides(template, plan.phases),
     legacy,
     ended,
     current_phase: row.activePhase,
     manual_phase: row.manualPhase,
     next_at: row.nextPhaseAt?.toISOString() ?? null,
     in_gap: gapAt(row, plan, now),
-    ...(preview ? { upgrade_preview: upgrade(row, plan) } : {}),
+    ...(preview ? { upgrade_preview: currentGuides(template, upgrade(row, plan)) } : {}),
     ...(preview && plan.phases.some((p) => p.id === "dinner")
       ? { upgrade_note: "晚宴归入交流段，请核对新时间。旧档案和原日程仍会保留。" }
       : {}),

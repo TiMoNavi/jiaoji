@@ -1,6 +1,7 @@
 import { HomeEvent, resolveEventSettings } from "@jiaoji/schema";
 import { AppError } from "@jiaoji/server";
 import { currentSchedule } from "../phases/advance";
+import { currentGuides } from "../guides";
 import { gapAt } from "../phases/read";
 import { memberOf } from "./members";
 import { endedAt } from "./presentation";
@@ -20,7 +21,9 @@ export async function memberHome(runtime: EventRuntime, userId: string, eventId:
     announcement: row.announcement,
     as_of: now.toISOString(),
     ended: endedAt(row.info, now),
-    phases: profile.phases,
+    phases: profile.phase_source
+      ? currentGuides(profile.template_id ?? profile.kind, profile.phases)
+      : profile.phases,
     current_phase: row.activePhase,
     phase_version: row.phaseRevision,
     phase_gap: gapAt(row, profile, now),

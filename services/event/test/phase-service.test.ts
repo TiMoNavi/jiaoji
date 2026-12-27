@@ -247,3 +247,35 @@ it("自定义时段与新的活动时间冲突，整次修改回滚", async () =
   expect(await server.service.context(id)).toEqual(before);
   expect((await read(id)).phases[1]?.label).toBe("自由组队");
 });
+
+it("旧休闲局沿用主办方的时间与主线，破冰按钮和原广场步骤改为现场问答，不改写历史", async () => {
+  const id = await create("casual");
+  const plan = await read(id);
+  const phase = plan.phases[1]!;
+  const guide = phase.guide!;
+  guide.headline = "和新朋友聊聊你的手作";
+  guide.steps[1] = { target: "plaza", label: "看看破冰怎么玩" };
+  guide.steps[2] = { target: "plaza", label: "和身边的人互相介绍" };
+  guide.button = { target: "checkin", label: "去签到" };
+  expect((await save(id, plan)).status).toBe(200);
+  await server.service.publish(owner, id);
+  now = times.opens;
+  const home = await server.service.memberHome(peer, id);
+  expect(home?.current_phase).toBe("icebreak");
+  expect(home?.phases).toEqual((await read(id, peer)).phases);
+  const shown = home?.phases[1];
+  expect(shown?.starts_at).toBe(phase.starts_at);
+  expect(shown?.guide?.headline).toBe(guide.headline);
+  expect(shown?.guide?.button).toEqual({ target: "icebreaker", label: "玩破冰问答" });
+  expect(shown?.guide?.steps.map((step) => step.target)).toEqual([
+    "checkin",
+    "icebreaker",
+    "icebreaker",
+  ]);
+  const history = await db
+    .select()
+    .from(eventProfiles)
+    .where(eq(eventProfiles.eventId, id))
+    .orderBy(eventProfiles.version);
+  expect(history.at(-1)?.profile.phases[1]?.guide).toEqual(guide);
+});

@@ -123,7 +123,44 @@ async function statuses(room, home, boards) {
   verify(item(peer, "lottery").activity.actions.includes("results"), "未中奖者无法看奖单");
 }
 
+async function icebreaker({ host, member }, home) {
+  const base = await draft(host, "同桌问答", "open");
+  await send(host, base.path, "PATCH", 200, {
+    kind: "casual",
+    starts_at: new Date(Date.now() - 600_000).toISOString(),
+    settings: { plaza: { enabled: false } },
+  });
+  const room = { ...(await publish(base)), member, admin: host };
+  await join(room, member, "active");
+  async function check(status, progress) {
+    const page = await home(room);
+    const { main, current_phase } = page;
+    verify(current_phase === "icebreak" && page.profile.state === "empty", "破冰前提不符");
+    verify(
+      main.button.target === "icebreaker" && main.button.label === "玩破冰问答",
+      "破冰入口错误",
+    );
+    verify(item(page, "checkin").status === status, "签到状态不符");
+    const target = status === "closed" ? "icebreaker" : "checkin";
+    verify(main.steps[0].target === target && main.steps[0].progress === progress, "签到步骤不符");
+    verify(
+      main.steps
+        .slice(1)
+        .every((step) => step.target === "icebreaker" && step.progress === "suggested"),
+      "不应假定已认识朋友或引向关闭的广场",
+    );
+  }
+  await check("closed", "suggested");
+  const checkin = await create(room, "checkin");
+  await check("available", "pending");
+  await act(host, checkin, "mark", { user_id: member.id, present: true });
+  await check("completed", "done");
+  await edit(host, checkin, { open: false });
+  await check("closed", "suggested");
+}
+
 export async function verifyHomeEligibility(actors, home, session) {
+  await section("休闲局破冰", () => icebreaker(actors, home));
   const room = await venue(actors);
   await section("招募与满员", () => hiring(room, home));
   const locations = await section("提前收藏", () => halls(room, home, session));
