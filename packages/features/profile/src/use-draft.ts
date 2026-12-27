@@ -1,8 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ProfileData } from "@jiaoji/schema";
 import { api } from "@jiaoji/api-client";
+import { publishProfile, validVersion } from "./publish-request";
 import { useMatchConsent } from "./match-consent";
 
 /** GET /me/profile/draft 的返回：草稿（本人视图）、阶段、清单、待确认 */
@@ -42,78 +43,100 @@ export type PublishedDraft = DraftView & {
   public_profile: ProfileData | null;
 };
 
-export async function publishProfile(publicPage: boolean) {
-  const next = await api<PublishedDraft>(
-    "/me/profile/publish",
-    "POST",
-    { public_page: publicPage },
-    AbortSignal.timeout(30000),
+export { publishProfile };
+
+type DraftTarget = { accountId: string | undefined; draftVersion: number | undefined };
+
+function usePublicationAttempt(target: DraftTarget) {
+  const [permission, setPermission] = useState<DraftTarget | null>(null);
+  const [active, setActive] = useState<DraftTarget | null>(null);
+  const sending = useRef<AbortController | null>(null);
+  useEffect(
+    () => () => {
+      sending.current?.abort();
+      sending.current = null;
+    },
+    [target],
   );
-  if (publicPage && next.public_page === true) return next;
-  return { ...next, public_page: false, public_profile: null };
+  const setPublicPage = (value: boolean) => setPermission(value ? target : null);
+  function begin() {
+    if (sending.current) throw new Error("正在发布，请稍候");
+    const controller = new AbortController();
+    sending.current = controller;
+    setActive(target);
+    return {
+      signal: controller.signal,
+      finish() {
+        if (sending.current !== controller) return;
+        sending.current = null;
+        setPermission(null);
+        setActive(null);
+      },
+    };
+  }
+  return { publicPage: permission === target, setPublicPage, publishing: active === target, begin };
 }
 
 /** 对话和草稿侧栏发布的是同一版。公开授权只用于这一次提交。 */
-export function useProfilePublisher(
-  accountId: string | undefined,
-  publishedNo: number | null | undefined,
-) {
-  const [publicPage, setPublicPage] = useState(false);
-  const [publishing, setPublishing] = useState(false);
-  const sending = useRef(false);
-  const consent = useMatchConsent(publishedNo === undefined ? undefined : accountId, !!publishedNo);
-  const busy = publishing || !consent.ready || !!consent.saving || !!consent.saveError;
+export function useProfilePublisher(accountId: string | undefined, draft: DraftView | null) {
+  const draftVersion = draft?.draft_version;
+  const target = useMemo(() => ({ accountId, draftVersion }), [accountId, draftVersion]);
+  const ready = !!accountId && validVersion(draftVersion);
+  const { publicPage, setPublicPage, publishing, begin } = usePublicationAttempt(target);
+  const consent = useMatchConsent(ready ? accountId : undefined, !!draft?.published_no);
+  const busy = !ready || publishing || !consent.ready || !!consent.saving || !!consent.saveError;
 
   async function publish() {
-    if (sending.current) throw new Error("正在发布，请稍候");
-    sending.current = true;
-    setPublishing(true);
+    if (!ready) throw new Error("请等本人草稿加载完成后再发布");
+    const attempt = begin();
     try {
       await consent.beforePublish();
-      const result = await publishProfile(publicPage);
+      const result = await publishProfile({ ...target, publicPage }, attempt.signal);
       consent.reload();
       return result;
     } finally {
-      setPublicPage(false);
-      sending.current = false;
-      setPublishing(false);
+      attempt.finish();
     }
   }
   return { publicPage, setPublicPage, busy, publish, consent };
 }
 
-/**
- * 读画像草稿。画像服务没开（接口 404）时返回 null，调用方退回旧的面板。
- * AI 每写一次、本人每点一下卡片都会 refresh；同一时间只留一次请求，后到的覆盖先到的。
- */
-export function useProfileDraft(enabled: boolean) {
-  const [view, setView] = useState<DraftView | null>(null);
-  const [failed, setFailed] = useState(false);
-  const seq = useRef(0);
+type DraftOwner = { id: string | undefined };
+type LoadedDraft = { owner: DraftOwner; view: DraftView | null; failed: boolean };
 
+/** 按账号隔离草稿。只接收本次登录最后一次请求，切换账号时立即隐藏上一份。 */
+export function useProfileDraft(accountId: string | undefined) {
+  const owner = useMemo(() => ({ id: accountId }), [accountId]);
+  const active = useRef<DraftOwner | null>(null);
+  const seq = useRef(0);
+  const [loaded, setLoaded] = useState<LoadedDraft>();
   const refresh = useCallback(async () => {
-    if (!enabled) return;
+    if (!owner.id || active.current !== owner) return;
     const mine = ++seq.current;
     try {
-      const next = await api<DraftView>("/me/profile/draft");
-      if (mine === seq.current) {
-        setView(next);
-        setFailed(false);
-      }
+      const view = await api<DraftView>("/me/profile/draft");
+      if (mine === seq.current) setLoaded({ owner, view, failed: false });
     } catch {
-      if (mine === seq.current) setFailed(true);
+      if (mine === seq.current) setLoaded({ owner, view: null, failed: true });
     }
-  }, [enabled]);
-
+  }, [owner]);
   useEffect(() => {
+    active.current = owner;
     void refresh();
-  }, [refresh]);
+    return () => {
+      active.current = null;
+      seq.current++;
+    };
+  }, [owner, refresh]);
 
-  const apply = useCallback((next: DraftView) => {
-    seq.current += 1;
-    setView(next);
-    setFailed(false);
-  }, []);
-
-  return { view, failed, refresh, apply };
+  const apply = useCallback(
+    (view: DraftView) => {
+      if (!owner.id || active.current !== owner) return;
+      seq.current++;
+      setLoaded({ owner, view, failed: false });
+    },
+    [owner],
+  );
+  const current = loaded?.owner === owner ? loaded : undefined;
+  return { view: current?.view ?? null, failed: current?.failed ?? false, refresh, apply };
 }

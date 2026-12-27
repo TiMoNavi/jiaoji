@@ -66,7 +66,7 @@ function useHomePage() {
   const [eventCount, setEventCount] = useState<number | null>(null);
   const [tab, setTab] = useState<Tab>("profile");
   const [identity, setIdentity] = useState(false);
-  const draft = useProfileDraft(Boolean(home));
+  const draft = useProfileDraft(home?.id);
   const source = usePublishedProfile(
     home?.handle,
     JSON.stringify([home?.profile_published_at, home?.avatar_version, home?.display_name]),
