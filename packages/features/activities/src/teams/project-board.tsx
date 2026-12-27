@@ -1,175 +1,196 @@
-import type { Board } from "../activity-types";
-import { useState, type FormEvent } from "react";
-import { EntryFiles, useEntryFiles } from "../activity-files";
-import { useAct, closed, deadline } from "./actions";
+import { useState } from "react";
+import type { EntryView } from "@jiaoji/schema";
+import { ReportContent } from "@jiaoji/web-kit/event/report-content";
+import { EntryFiles, FilesNotice, useEntryFiles } from "../activity-files";
+import { Confirm, Gaps, Heading } from "../activity-controls";
+import {
+  stageOf,
+  linkedTeams,
+  myTeam,
+  displayTime,
+  validProjectLink,
+  activityHref,
+} from "../activity-state";
+import type { BlockProps, Board } from "../activity-types";
+import { EntryForm } from "./forms";
+import { useAct } from "./actions";
 
-type BoardProps = {
-  eventId: string;
-  activity: Board;
-  onChange: () => Promise<unknown>;
-};
-type Project = Board["data"]["entries"][number];
-
-function useBoard({ eventId, activity, onChange }: BoardProps) {
-  const { act, busy, alert } = useAct(eventId, activity.id, onChange);
-  const [editing, setEditing] = useState(false);
+function useBoard(props: BlockProps<Board>) {
+  const { activity, eventId, items, ended, onChange } = props;
   const { entries, by_team } = activity.data;
   const mine = entries.find((entry) => entry.mine);
-  const attached = useEntryFiles(eventId, activity.id, entries.length);
-  const locked = closed(activity.open, activity.config.closes_at);
+  const teams = linkedTeams(activity, items);
+  const team = myTeam(teams);
+  const missing = by_team && (!team || team.hidden);
+  const phase = stageOf(activity, ended);
+  const canSubmit = phase === "active" && !missing;
+  const changes = useAct(eventId, activity.id, onChange);
+  const list = useEntryFiles(eventId, activity.id, entries);
+  const [opened, show] = useState<{ version?: string; team?: string } | null>(null);
+  const edit = () => show({ version: mine?.updated_at, team: team?.id });
+  const close = () => show(null);
+  const outdated = opened && (opened.version !== mine?.updated_at || opened.team !== team?.id);
+  const sorted = entries.toSorted((a, b) => Number(b.mine) - Number(a.mine));
+  const contest = items.find(
+    (item) => item.kind === "contest" && item.open && item.links.entries === activity.id,
+  );
   return {
-    activity,
-    act,
-    busy,
-    alert,
-    editing,
-    setEditing,
-    entries,
-    by_team,
+    props,
     mine,
-    attached,
-    locked,
+    sorted,
+    teams,
+    team,
+    missing,
+    phase,
+    canSubmit,
+    ...changes,
+    list,
+    opened,
+    edit,
+    close,
+    outdated,
+    contest,
   };
 }
-type BoardState = ReturnType<typeof useBoard>;
-
-export function BoardBlock(props: BoardProps) {
+type State = ReturnType<typeof useBoard>;
+function boardHint(state: State) {
+  if (state.phase === "upcoming") return "还没到提交时间，请在开放后回来。";
+  if (state.phase !== "active") return "提交已截止，可以继续查看作品和附件。";
+  if (!state.props.activity.data.by_team) return "每人一份作品。提交后可继续修改并添加附件。";
+  if (state.missing) return "按队伍交件，请先建队或加入一支队伍。";
+  return `${state.team?.name} · 全队共用一份作品，任一队员可修改。`;
+}
+export function BoardBlock(props: BlockProps<Board>) {
   const state = useBoard(props);
-  const { activity, entries, by_team, alert, locked, editing, mine, setEditing } = state;
+  const { sorted, mine, list, alert, contest } = state;
   return (
-    <div className="act-card">
-      <h2>{activity.title}</h2>
-      <p className="act-hint">
-        {by_team ? "按队伍提交，队里任何人都能修改。" : "每人提交一个项目。"}
-        本场成员都能看到。{deadline(activity.config.closes_at)}
-      </p>
-      {!locked && !editing && (
-        <div className="act-add">
-          <button type="button" className="ev-primary" onClick={() => setEditing(true)}>
-            {mine ? "修改我的项目" : "提交项目"}
-          </button>
+    <>
+      <Heading {...props} summary={boardHint(state)} />
+      <Compose state={state} />
+      {alert}
+      <FilesNotice list={list} />
+      {sorted.length > 0 && (
+        <div className="ac-title">
+          <h3>全部作品 · {sorted.length}</h3>
+          {contest && (
+            <a className="ac-link" href={activityHref(props.code, contest)}>
+              查看比赛
+            </a>
+          )}
         </div>
       )}
-      {editing && !locked && renderProjectForm(state)}
-      {entries.length === 0 && <p>还没有项目。</p>}
-      {entries.map((entry) => renderProject(entry, state))}
-      {alert}
-    </div>
+      {!sorted.length && <p className="ac-empty">还没有人提交作品。</p>}
+      <div className="ac-cards">
+        {sorted.map((entry) => (
+          <Project key={entry.id} entry={entry} state={state} />
+        ))}
+      </div>
+      {!mine && state.phase === "active" && state.missing && !state.teams?.open && (
+        <p className="ac-muted">组队板块已关闭。如需入队，请联系主办方。</p>
+      )}
+    </>
   );
 }
-
-function renderProjectForm({ mine, busy, setEditing, act }: BoardState) {
+function Compose({ state }: { state: State }) {
+  const { canSubmit, phase, teams, props, mine, opened, edit, close, outdated } = state;
+  if (!canSubmit) {
+    if (phase !== "active" || !teams?.open) return null;
+    return (
+      <a className="ac-primary" href={activityHref(props.code, teams)}>
+        去组队
+      </a>
+    );
+  }
+  if (!opened)
+    return (
+      <div className="ac-actions">
+        <button className="ac-primary" type="button" onClick={edit}>
+          {mine ? "修改作品" : "提交作品"}
+        </button>
+        {mine && <span className="ac-muted">已交件 · 在下方管理附件</span>}
+      </div>
+    );
+  if (outdated)
+    return (
+      <div className="ac-warning" role="alert">
+        <p>队伍或作品已更新。请重新查看最新版本后再修改。</p>
+        <button type="button" className="ac-link" onClick={close}>
+          查看最新作品
+        </button>
+      </div>
+    );
+  return <EntryForm initial={mine} act={state.act} busy={state.busy} close={close} />;
+}
+export function ProjectDetails({ entry }: { entry: EntryView }) {
   return (
-    <EntryForm
-      initial={mine}
-      busy={busy}
-      onCancel={() => setEditing(false)}
-      onSubmit={async (fields) => {
-        if (await act("submit", fields)) setEditing(false);
-      }}
-    />
+    <>
+      {entry.summary && <p className="ac-copy">{entry.summary}</p>}
+      <Gaps gaps={entry.gaps} />
+      {entry.url && validProjectLink(entry.url) && (
+        <a className="ac-link" href={entry.url} target="_blank" rel="noopener noreferrer">
+          打开演示链接 ↗
+        </a>
+      )}
+    </>
   );
 }
-
-function renderProject(entry: Project, state: BoardState) {
-  const { attached, locked } = state;
+function Project({ entry, state }: { entry: EntryView; state: State }) {
+  const {
+    list,
+    canSubmit,
+    props: { eventId, activity, timeZone },
+    busy,
+    act,
+  } = state;
+  const write = entry.mine && canSubmit;
   return (
-    <section key={entry.id} className="act-team" data-mine={entry.mine || undefined}>
-      <b>{entry.title}</b>
-      <p className="act-hint">
-        {entry.by}
-        {entry.team_id && `（${entry.members.map((m) => m.display_name).join("、")}）`}
-      </p>
-      {entry.summary && <p>{entry.summary}</p>}
+    <article className="ac-card" data-mine={entry.mine} data-ac-target={entry.id} tabIndex={-1}>
+      <ProjectHeader entry={entry} timeZone={timeZone} />
+      <ProjectDetails entry={entry} />
       <EntryFiles
-        base={attached.base}
+        key={String(write)}
+        list={list}
         entryId={entry.id}
-        files={attached.files.filter((file) => file.entry_id === entry.id)}
-        canUpload={entry.mine && !locked}
-        onChange={attached.load}
+        canUpload={write}
+        timeZone={timeZone}
       />
-      <div className="act-add">
-        {entry.url && (
-          <a className="ap-link" href={entry.url} target="_blank" rel="noopener noreferrer">
-            打开链接
-          </a>
+      {write && (
+        <Confirm
+          label="撤回作品"
+          disabled={busy}
+          question={`撤回后本场成员将看不到“${entry.title}”和相关附件，确定撤回？`}
+          onConfirm={() => void act("remove", { entry_id: entry.id }, "作品已撤回")}
+        />
+      )}
+      {!entry.mine && (
+        <ReportContent
+          eventId={eventId}
+          kind="project"
+          activityId={activity.id}
+          targetId={entry.id}
+        />
+      )}
+    </article>
+  );
+}
+
+function ProjectHeader({ entry, timeZone }: { entry: EntryView; timeZone: string }) {
+  return (
+    <>
+      <div className="ac-title">
+        <h3>{entry.title}</h3>
+        {entry.mine && (
+          <span className="ac-badge" data-active="true">
+            {entry.team_id ? "本队作品" : "我的作品"}
+          </span>
         )}
-        {entry.mine && !locked && renderRemove(entry, state)}
       </div>
-    </section>
-  );
-}
-
-function renderRemove(entry: Project, { busy, act }: BoardState) {
-  return (
-    <button
-      type="button"
-      className="ap-link"
-      disabled={busy}
-      onClick={() => {
-        if (window.confirm(`撤回“${entry.title}”？`)) {
-          void act("remove", { entry_id: entry.id });
-        }
-      }}
-    >
-      撤回
-    </button>
-  );
-}
-
-type Fields = { title: string; summary: string; url: string };
-type EntryFormProps = {
-  initial?: Fields;
-  busy: boolean;
-  onSubmit: (fields: Fields) => Promise<void>;
-  onCancel: () => void;
-};
-function EntryForm({ initial, busy, onSubmit, onCancel }: EntryFormProps) {
-  const [fields, setFields] = useState<Fields>({
-    title: initial?.title ?? "",
-    summary: initial?.summary ?? "",
-    url: initial?.url ?? "",
-  });
-  const input = (key: keyof Fields, label: string, max: number) =>
-    renderField(fields, setFields, key, label, max);
-  return (
-    <form
-      className="act-form"
-      onSubmit={(event: FormEvent) => {
-        event.preventDefault();
-        void onSubmit({ ...fields, url: fields.url.trim() });
-      }}
-    >
-      {input("title", "项目名称", 40)}
-      {input("summary", "一段说明", 500)}
-      {input("url", "链接（http 开头，可不填）", 300)}
-      <div>
-        <button type="submit" className="ev-primary" disabled={busy || !fields.title.trim()}>
-          提交
-        </button>
-        <button type="button" className="ev-ghost" onClick={onCancel}>
-          取消
-        </button>
-      </div>
-    </form>
-  );
-}
-
-function renderField(
-  fields: Fields,
-  setFields: (values: Fields) => void,
-  key: keyof Fields,
-  label: string,
-  max: number,
-) {
-  return (
-    <label>
-      <span>{label}</span>
-      <input
-        value={fields[key]}
-        maxLength={max}
-        onChange={(e) => setFields({ ...fields, [key]: e.target.value })}
-      />
-    </label>
+      <p className="ac-meta">
+        {entry.by} · {displayTime(entry.updated_at, timeZone)} 更新
+      </p>
+      {entry.team_id && (
+        <p className="ac-muted">{entry.members.map((person) => person.display_name).join("、")}</p>
+      )}
+    </>
   );
 }

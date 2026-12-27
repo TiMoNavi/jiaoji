@@ -1,159 +1,247 @@
 "use client";
-
-/** 比赛：评委打分、观众投票、看名次；主办方设赛道、评分项、评委，公布结果。 */
-import type { ContestData } from "@jiaoji/schema";
 import { useState } from "react";
-import { activityAction } from "./activity-api";
-import { errorText } from "@jiaoji/api-client";
+import type { ContestEntry, ContestCriterion } from "@jiaoji/schema";
+import type { Contest, BlockProps } from "./activity-types";
+import { stageOf, displayTime, linkedBoard, voteState, scoreValues } from "./activity-state";
 import { Standings } from "./contest/standings";
-import type { Contest } from "./activity-types";
+import { Heading, Management } from "./activity-controls";
+import { useAct } from "./teams/actions";
+import { EntryFiles, FilesNotice, useEntryFiles } from "./activity-files";
+import { ProjectDetails } from "./teams/project-board";
 
 export { ContestSettings } from "./contest/settings";
 
-type ContestProps = {
-  eventId: string;
-  activity: Contest;
-  onChange: () => Promise<unknown>;
-};
-
-function useVoting({ eventId, activity, onChange }: ContestProps) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const { data, config } = activity;
-  const locked =
-    !activity.open || (config.closes_at !== null && Date.parse(config.closes_at) < Date.now());
-
-  async function act(action: string, input: unknown) {
-    setBusy(true);
-    setError("");
-    try {
-      await activityAction(eventId, activity.id, action, input);
-      await onChange();
-    } catch (failure) {
-      setError(errorText(failure));
-    } finally {
-      setBusy(false);
-    }
-  }
-  return { busy, error, data, config, locked, act };
+function useContest(props: BlockProps<Contest>) {
+  const { eventId, activity, onChange, ended, items } = props;
+  const { config, data } = activity;
+  const actions = useAct(eventId, activity.id, onChange);
+  const phase = stageOf(activity, ended);
+  const board = linkedBoard(activity, items);
+  const ready = board && stageOf(board, false) !== "upcoming";
+  const published = !!data.published_at;
+  const list = useEntryFiles(
+    eventId,
+    ready && !published ? board.id : undefined,
+    board?.data.entries,
+  );
+  const remaining = Math.max(0, config.audience_votes - data.my_votes.length);
+  const judge = data.is_judge && phase === "active" && !!ready && !published;
+  const voting = config.audience_votes > 0 && phase === "active" && !ended && !!ready && !published;
+  const eligible = data.entries.filter((row) => !row.mine);
+  const scored = eligible.filter((row) => data.my_scores[row.id]);
+  return {
+    props,
+    ...actions,
+    phase,
+    board,
+    ready,
+    published,
+    list,
+    judge,
+    voting,
+    remaining,
+    eligible,
+    scored,
+  };
+}
+type State = ReturnType<typeof useContest>;
+function contestHint(state: State) {
+  const {
+    props: { activity, ended, timeZone },
+    phase,
+    ready,
+    judge,
+    voting,
+    remaining,
+  } = state;
+  if (activity.data.published_at)
+    return displayTime(activity.data.published_at, timeZone) + " 公布，名次以公布时为准。";
+  if (phase === "upcoming") return "比赛还没有开放，开放后再来查看。";
+  if (phase !== "active") return "评审已截止，等待主办方公布名次。";
+  if (!ready) return "项目看板尚未开放，请稍后再试或联系主办方。";
+  const text = [];
+  if (judge) text.push(`评委 · 已评 ${state.scored.length} / ${state.eligible.length} 件`);
+  if (voting) text.push(`已投 ${activity.data.my_votes.length} 票，还可投 ${remaining} 票`);
+  if (ended) text.push("活动已结束，投票已关闭");
+  return text.join("。") || "本场未开观众投票，名次由主办方公布。";
 }
 
-type Voting = ReturnType<typeof useVoting>;
-
-export function ContestBlock(props: ContestProps) {
-  const voting = useVoting(props);
-  const { error, data, config, locked } = voting;
-  const { activity } = props;
+export function ContestBlock(props: BlockProps<Contest>) {
+  const state = useContest(props);
+  const { alert, published, list, ready, phase } = state;
+  const { data } = props.activity;
   return (
-    <div className="act-card">
-      <h2>{activity.title}</h2>
-      {data.published_at ? (
+    <>
+      <Heading
+        {...props}
+        summary={contestHint(state)}
+        status={published ? "名次已公布" : undefined}
+      />
+      {props.organizer && (
+        <Management eventId={props.eventId} activityId={props.activity.id}>
+          {published ? "管理比赛" : "预览并公布名次"}
+        </Management>
+      )}
+      {alert}
+      {published ? (
         <Standings data={data} />
       ) : (
+        ready &&
+        phase !== "upcoming" && (
+          <>
+            <FilesNotice list={list} />
+            {!data.entries.length && <p className="ac-empty">还没有参赛作品。</p>}
+            {state.voting && !state.remaining && (
+              <p className="ac-warning">票已用完。可先撤回已投的票，再投给其他作品。</p>
+            )}
+            <div className="ac-cards">
+              {data.entries.map((entry) => (
+                <ContestProject key={entry.id} entry={entry} state={state} />
+              ))}
+            </div>
+          </>
+        )
+      )}
+    </>
+  );
+}
+type ProjectProps = { entry: ContestEntry; state: State };
+
+function ContestProject({ entry, state }: ProjectProps) {
+  const {
+    props: { activity, timeZone },
+    board,
+    list,
+    judge,
+  } = state;
+  const project = board?.data.entries.find((row) => row.id === entry.id);
+  const scored = activity.data.my_scores[entry.id];
+  return (
+    <article className="ac-card" data-mine={entry.mine} data-ac-target={entry.id} tabIndex={-1}>
+      <div className="ac-title">
+        <h3>{entry.title}</h3>
+        {entry.track && <span className="ac-badge">{entry.track}</span>}
+      </div>
+      <p className="ac-meta">{entry.by}</p>
+      {project && <ProjectDetails entry={project} />}
+      <EntryFiles entryId={entry.id} list={list} timeZone={timeZone} canUpload={false} />
+      {entry.mine ? (
+        <p className="ac-muted">你参与了这件作品，不能给自己评分或投票。</p>
+      ) : (
         <>
-          <p className="act-hint">
-            {data.is_judge && "你是评委。"}
-            {config.audience_votes > 0 &&
-              `每人 ${config.audience_votes} 票，已投 ${data.my_votes.length} 票。`}
-            {locked ? "评审已经结束，等主办方公布。" : "名次由主办方公布。"}
-          </p>
-          {data.entries.length === 0 && <p>还没有参赛项目。</p>}
-          {data.entries.map((entry) => renderEntry(entry, voting))}
+          {judge ? (
+            <ScoreForm
+              key={JSON.stringify([activity.config.criteria, scored])}
+              entry={entry}
+              state={state}
+            />
+          ) : (
+            scored && <p>我的评分 · {total(scored)} 分</p>
+          )}
+          <Vote entry={entry} state={state} />
         </>
       )}
-      {error && (
-        <p role="alert" className="ev-error">
-          {error}
-        </p>
-      )}
-    </div>
+    </article>
   );
 }
 
-type Entry = ContestData["entries"][number];
-
-function renderEntry(entry: Entry, { data, config, locked, busy, act }: Voting) {
-  const voted = data.my_votes.includes(entry.id);
+function Vote({ state, entry }: ProjectProps) {
+  const {
+    props: { activity, ended },
+    busy,
+    act,
+    voting,
+  } = state;
+  const { voted, enabled } = voteState(activity, entry, ended);
+  if (!voting) return voted ? <span className="ac-badge">已投票</span> : null;
   return (
-    <section key={entry.id} className="act-team">
-      <b>{entry.title}</b>
-      <p className="act-hint">
-        {entry.by}
-        {entry.track && ` · ${entry.track}`}
-      </p>
-      {!locked && !entry.mine && data.is_judge && (
-        <ScoreForm
-          criteria={config.criteria}
-          saved={data.my_scores[entry.id]}
-          busy={busy}
-          onSave={(scores) => void act("score", { entry_id: entry.id, scores })}
-        />
-      )}
-      {!locked && !entry.mine && config.audience_votes > 0 && (
-        <div className="act-add">
-          <button
-            type="button"
-            className="ev-ghost"
-            aria-pressed={voted}
-            disabled={busy}
-            onClick={() => void act("vote", { entry_id: entry.id, on: !voted })}
-          >
-            {voted ? "★ 已投，撤回" : "☆ 投一票"}
-          </button>
-        </div>
-      )}
-    </section>
+    <button
+      type="button"
+      className="ac-secondary"
+      aria-pressed={voted}
+      disabled={busy || !enabled}
+      onClick={() =>
+        void act("vote", { entry_id: entry.id, on: !voted }, voted ? "已撤回投票" : "投票成功")
+      }
+    >
+      {voted ? "已投，撤回" : enabled ? "投一票" : "票已用完"}
+    </button>
   );
 }
-
-type ScoreProps = {
-  criteria: Contest["config"]["criteria"];
-  saved: Record<string, number> | undefined;
-  busy: boolean;
-  onSave: (scores: Record<string, number>) => void;
-};
-
-function ScoreForm({ criteria, saved, busy, onSave }: ScoreProps) {
-  const [values, setValues] = useState<Record<string, string>>(() =>
+const total = (values: Record<string, number>) =>
+  Object.values(values).reduce((sum, n) => sum + n, 0);
+function ScoreForm({ entry, state }: ProjectProps) {
+  const { busy, act } = state;
+  const { activity } = state.props;
+  const { criteria } = activity.config;
+  const saved = activity.data.my_scores[entry.id];
+  const [values, change] = useState<Record<string, string>>(() =>
     Object.fromEntries(criteria.map((item) => [item.id, saved?.[item.id]?.toString() ?? ""])),
   );
-  const complete = criteria.every((item) => values[item.id]);
+  const scores = scoreValues(criteria, values);
+  const unchanged = scores && saved && criteria.every((item) => scores[item.id] === saved[item.id]);
   return (
     <form
-      className="act-form"
-      onSubmit={(event) => {
-        event.preventDefault();
-        onSave(Object.fromEntries(criteria.map((item) => [item.id, Number(values[item.id])])));
+      className="ac-score"
+      aria-label={entry.title + "评分"}
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (scores && !unchanged)
+          void act("score", { entry_id: entry.id, scores }, "已保存评分，名次公布前不会公开");
       }}
     >
-      {criteria.map((item) => renderScoreField(item, values, setValues))}
-      <div>
-        <button type="submit" className="ev-ghost" disabled={busy || !complete}>
-          {saved ? "改分" : "打分"}
+      <h4>{saved ? "已评分 · " + total(saved) + " 分" : "评委打分"}</h4>
+      {criteria.map((item) => (
+        <Criterion
+          key={item.id}
+          criterion={item}
+          value={values[item.id] ?? ""}
+          change={(value) => change((current) => ({ ...current, [item.id]: value }))}
+        />
+      ))}
+      <div className="ac-actions">
+        <button type="submit" className="ac-primary" disabled={busy || !scores || !!unchanged}>
+          {saved ? "修改评分" : "提交评分"}
         </button>
+        <span className="ac-muted">
+          {scores ? `合计 ${total(scores)} 分` : "每项都要填，限整数"}
+        </span>
       </div>
     </form>
   );
 }
 
-function renderScoreField(
-  item: Contest["config"]["criteria"][number],
-  values: Record<string, string>,
-  setValues: (values: Record<string, string>) => void,
-) {
+function Criterion({
+  criterion,
+  value,
+  change,
+}: {
+  criterion: ContestCriterion;
+  value: string;
+  change: (value: string) => void;
+}) {
+  const invalid = value !== "" && !scoreValues([criterion], { [criterion.id]: value });
   return (
-    <label key={item.id}>
-      <span>
-        {item.name}（0–{item.max}）
-      </span>
+    <label className="ac-criterion">
+      <span>{criterion.name}</span>
       <input
         type="number"
-        min={0}
-        max={item.max}
-        step={1}
-        value={values[item.id] ?? ""}
-        onChange={(event) => setValues({ ...values, [item.id]: event.target.value })}
+        inputMode="numeric"
+        min="0"
+        max={criterion.max}
+        required
+        step="1"
+        aria-invalid={invalid}
+        placeholder="分数"
+        value={value}
+        onChange={(e) => change(e.target.value)}
       />
+      <small>/ {criterion.max}</small>
+      {invalid && (
+        <span className="ac-error" role="alert">
+          请填 0 到 {criterion.max} 的整数。
+        </span>
+      )}
     </label>
   );
 }
