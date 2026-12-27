@@ -1,16 +1,35 @@
-import { Suspense } from "react";
+import { cache, Suspense } from "react";
+import { headers } from "next/headers";
+import { connection } from "next/server";
 import { PublicProfileView } from "@jiaoji/feature-profile/public-profile";
+import { loadPreview, previewMetadata, publicOrigin } from "@/lib/profile-preview";
 
-/** 分享链接打开的主页：/p/{主页地址}。路径参数要在 Suspense 里读 */
-export default function ProfilePage({ params }: { params: Promise<{ id: string }> }) {
+type Props = { params: Promise<{ id: string }> };
+// 只在同一次响应中复用，下一次打开时重新核对发布和访问权限。
+const preview = cache(loadPreview);
+export async function generateMetadata({ params }: Props) {
+  const { id } = await params;
+  const origin = publicOrigin(await headers(), process.env.SITE_ORIGIN);
+  return previewMetadata(await preview(id), origin);
+}
+
+export default function ProfilePage({ params }: Props) {
   return (
-    <Suspense fallback={null}>
+    <Suspense
+      fallback={
+        <p className="paper-state" role="status">
+          正在加载画像…
+        </p>
+      }
+    >
       <Content params={params} />
     </Suspense>
   );
 }
 
-async function Content({ params }: { params: Promise<{ id: string }> }) {
+async function Content({ params }: Props) {
+  await connection();
   const { id } = await params;
-  return <PublicProfileView key={id} id={id} />;
+  const release = await preview(id);
+  return <PublicProfileView key={id} id={id} initial={release?.profile ?? null} />;
 }
