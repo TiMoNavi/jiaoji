@@ -1,5 +1,4 @@
-import { answerFromCards, type AnswerInput } from "../models";
-import type { Presentation, PresentInput } from "../present";
+import { answerFromCards, checkAnswer, type AnswerInput } from "../models";
 import { allowedCard, modelText } from "../verify";
 import { MatchError } from "./results";
 import type { MatchRuntime } from "./runtime";
@@ -29,34 +28,22 @@ async function peopleForAnswer(
       }),
   );
   const people = current.filter((item): item is NonNullable<typeof item> => item !== undefined);
-  if (!people.length) throw new MatchError("找不到这些人，或你没有权限查看可引用的资料");
+  const wanted = new Set(ids);
+  wanted.delete(owner.userId);
+  if (!people.length || people.length !== wanted.size)
+    throw new MatchError("部分成员的资料或权限有变化，请重新选择要问的人");
   return people;
 }
 
-function answerDraft(answer: string): Presentation {
-  return {
-    headline: answer,
-    evidence: [],
-    caveat: "",
-    opener: "",
-    fit: "partial",
-    source: "model",
-  };
-}
-
 async function checkedAnswer(runtime: MatchRuntime, input: AnswerInput) {
-  const { chat, presenter } = runtime;
-  const { asker, context, people } = input;
-  const facts = people.flatMap((person) => person.card.facts);
+  const { chat } = runtime;
   let feedback: string[] = [];
   for (let attempt = 0; attempt < 2; attempt += 1) {
     try {
       const answer = await answerFromCards(chat, { ...input, feedback });
       if (!answer) continue;
-      const draft = answerDraft(answer);
-      // 多人追问没有单张推荐卡。核对时使用与本轮回答完全相同的已授权资料。
-      const unsupported = await presenter.check?.({ asker, context } as PresentInput, draft, facts);
-      if (!unsupported?.length) return { answer, grounded: true };
+      const unsupported = await checkAnswer(chat, input, answer);
+      if (!unsupported.length) return { answer, grounded: true };
       feedback = unsupported;
     } catch {
       /* 重试一次，仍不可用就只给可引用原文。 */
