@@ -135,7 +135,9 @@ async function deferThenRetract(a, b, event, capture) {
   check(
     await result.evaluate((node) => {
       const { top, left, width, height } = node.getBoundingClientRect();
-      return node.contains(document.elementFromPoint(left + width / 2, top + height / 2));
+      return [1, height / 2, height - 1].every((offset) =>
+        node.contains(document.elementFromPoint(left + width / 2, top + offset)),
+      );
     }),
     "暂放提示不在屏幕内",
   );

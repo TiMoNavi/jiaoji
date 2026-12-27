@@ -31,10 +31,14 @@ function Explanation({ name, review }: { name: string; review: boolean }) {
   );
 }
 
+function revealReceipt(node: HTMLSpanElement | null) {
+  node?.scrollIntoView({ block: "nearest", behavior: "instant" });
+}
+
 function DeferButton({ row, state }: ItemProps) {
   if (state.deferred === row.id)
     return (
-      <span role="status" className="mail-deferred">
+      <span role="status" className="mail-deferred" ref={revealReceipt}>
         <Check size={16} />
         已暂放，TA 不会收到提醒
       </span>

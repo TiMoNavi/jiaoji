@@ -31,6 +31,7 @@
   color: #5c566c;
 }
 .mail-deferred {
+  scroll-margin-block: 12px;
   display: flex;
   align-items: center;
   justify-content: center;

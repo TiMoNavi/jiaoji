@@ -62,13 +62,13 @@ function Backlog({ state }: { state: Mailbox }) {
     </aside>
   );
 }
-function InboxStatus({ state }: { state: Mailbox }) {
+function InboxStatus({ state, compact = false }: { state: Mailbox; compact?: boolean }) {
   const { busy, data, rows, tab, error, notice, stale } = state;
   return (
     <>
-      {busy && <p role="status">正在更新收件箱…</p>}
+      {busy && (!compact || !data) && <p role="status">正在更新收件箱…</p>}
       {error && <p role="alert">{error}</p>}
-      {notice && (
+      {notice && (!compact || !state.deferred) && (
         <p role="status" className="mail-notice">
           {notice}
         </p>
@@ -171,7 +171,7 @@ export function InboxPanelContent({
         aria-busy={state.busy}
         aria-label={tab === "incoming" ? "想认识我的" : "我想认识的"}
       >
-        <InboxStatus state={state} />
+        <InboxStatus state={state} compact />
         {state.error && (
           <button className="mail-link" disabled={state.busy} onClick={state.load}>
             刷新收件箱
