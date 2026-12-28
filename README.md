@@ -3,22 +3,26 @@
 交集是给 100–300 人线下活动的主办方和参加者用的软件。活动是主线，AI 用户画像和 AI 推荐是两个特色模块。
 
 - **办活动**。从建场、邀请、报名和名单，到日程、签到、组队、项目看板、比赛、打卡、抽奖、广场和复盘。取得资格后先入场，需审批时等通过。
-- **我的画像**。活动里最主要的板块。AI 先请本人交资料，再聊几轮、交照片，主页边聊边成形。本人发布后可用于推荐，下一场沿用。也能手填简介，或只写一条兴趣。本人选择公开后，可分享链接和同一版式的 1080 像素宽长图。
-- **帮我找人**。这是 AI 推荐的入口。发布画像后，按当前阶段找队友、找人帮忙或认识作品作者。点人物卡或头像，打开对方允许你看的完整说明书。对方的需要为私密时，只说他能帮你什么。
+- **我的画像**。活动里最主要的板块。可先交资料，再快填、聊几轮、交照片，或全程手填。发布时选择卡片里的经历短句，说明书保留原文。下一场能直接沿用。本人选择公开后，可分享链接和同版的 1080 像素宽长图。
+- **活动助手和推荐**。本场开了活动问答，没发布画像也能问日程。发布后，在同时开放问答和找人的活动里，可以在同一段对话里问日程、找人、看能力图，点开核对原话。全场图还需本场名单查看权。也能从“找人”刷卡，按阶段找队友、找人帮忙或认识作品作者。点卡片看同场说明书，私密需要不写进理由。
 
-## 停点 3 · 2026-12-28 第二轮修订
+## 停点 3 · 2026-12-29 第三轮修订
 
-[两段手机录屏和对照图](https://github.com/TiMoNavi/jiaoji/blob/codex/review-phase-3/review/phase-3/revision-2/README.md) · [第 9 节逐项核对](docs/phase-3/revision-2.md) · [三对人的九个云朵回答](docs/phase-3/round-2-cloud.md) · [产品方批复](docs/reviews/stop-3-round-2.md) · [合并请求 #56](https://github.com/TiMoNavi/jiaoji/pull/56)
+[两段手机录屏、三种图表与说明书对照](https://github.com/TiMoNavi/jiaoji/blob/codex/review-phase-3/review/phase-3/revision-3/README.md) · [第 9 节逐项核对](docs/phase-3/revision-3.md) · [五对申请与经历短句](docs/phase-3/revision-3-drafts.md) · [45 组说法](docs/phase-3/revision-3-roster.md) · [产品方批复](docs/reviews/stop-3-round-3.md)
 
-手机报名从第一题到提交都占满屏幕，底部保留主按钮。发布个人说明书后，从活动点“帮我找人”。刷卡看 TA 做过的事、能帮的忙或共同爱好，卡尾用 30 字以内解释依据。右滑发出后撤回，同场向同一个人默认只能再发一次。
+在活动里点“活动助手”，先问路演时间，再说“想认识做投资的人”。即使原文只写了“天使投资人”，也会交给助手判断。刷卡本身不调模型。点云朵问眼前的人，长按可以转到星球，看到主办方允许你查看的本场名单。
 
-长按云朵进入星球。名单开放时，可以拖动星球，点获准推荐的成员看完整画像。提问后横滑 16:9 简卡，理由在对话里。说明书像一页文档，换屏不改断行。点一下放大，再点还原，也可双指缩放。
+右滑或点“想认识”会弹出申请窗。可以改写草稿、换说法，也能手写。关窗不发，点“发送申请”才送达。对方在消息或刷卡里看理由，点一次同意就成为好友。双方只看到对方愿意给好友看的联系渠道。
+
+### 2026-12-28 第二轮修订
+
+[星球过渡、刷卡和整屏报名](https://github.com/TiMoNavi/jiaoji/blob/codex/review-phase-3/review/phase-3/revision-2/README.md) · [第二轮核对](docs/phase-3/revision-2.md) · [三对人的九个云朵回答](docs/phase-3/round-2-cloud.md)。当时的图片只作历史对照。手机说明书和好友申请按第三轮批复更新。
 
 ### 2026-12-28 第一轮修订
 
 [第一轮录屏和双端截图](https://github.com/TiMoNavi/jiaoji/blob/codex/review-phase-3/review/phase-3/revision-1/README.md) · [第 8 节逐项核对](docs/phase-3/revision.md) · [产品方批复](docs/reviews/stop-3.md) · [合并请求 #56](https://github.com/TiMoNavi/jiaoji/pull/56)
 
-进活动点“帮我找人”，先刷卡。点云朵问眼前这个人，长按或点搜索到星球。右滑后 4 秒内能撤回，滑到下一人会提前发出。对方也想认识你时，仍须另点同意。
+这轮记录了找人入口、云朵问答和分步填资料。申请倒计时和双向确认已按第三轮批复取消。
 
 注册收称呼和本人的联系方式。报名答过的身份、技能在做画像时让本人核对。第二场可沿用。发布前能切换简卡、卡片、完整画像、分享版。分享长图先看成品，可分别去掉联系方式和主页二维码。公开网页和图片都不放本场需要。
 
@@ -30,7 +34,7 @@
 
 | 想了解 | 从哪里看 |
 | --- | --- |
-| 主办方和第一次来的参加者分别怎么用 | [建场到发布](https://github.com/TiMoNavi/jiaoji/blob/codex/review-phase-3/review/phase-3/host/README.md) · [扫码报名](https://github.com/TiMoNavi/jiaoji/blob/codex/review-phase-3/review/phase-3/entry/README.md) · [发现与推荐](https://github.com/TiMoNavi/jiaoji/blob/codex/review-phase-3/review/phase-3/find/README.md) · [交换联系](https://github.com/TiMoNavi/jiaoji/blob/codex/review-phase-3/review/phase-3/meeting/README.md) |
+| 主办方和第一次来的参加者分别怎么用 | [建场到发布](https://github.com/TiMoNavi/jiaoji/blob/codex/review-phase-3/review/phase-3/host/README.md) · [扫码报名](https://github.com/TiMoNavi/jiaoji/blob/codex/review-phase-3/review/phase-3/entry/README.md) · [找人和加好友](https://github.com/TiMoNavi/jiaoji/blob/codex/review-phase-3/review/phase-3/revision-3/README.md) |
 | 停点 2 做过哪些检查，哪些还没验证 | [四种数据库组合、两种屏宽、容器和 DeepSeek 实测](docs/phase-2/verification.md) |
 | 重构动了哪里，如何复核 | [改动、风险、前后数字和删除清单](docs/phase-2/refactor.md) · [20 页双尺寸检查](apps/app/test/pages/README.md) |
 | 参加活动、发布画像、找人和复盘 | [逐项能力与样例](docs/phase-2/capabilities.md) · [单库、分库、升级和到期联调](scripts/e2e/README.md) |
