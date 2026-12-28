@@ -1,4 +1,7 @@
-import { useEffect, useState, type MouseEvent } from "react";
+import { useEffect, useLayoutEffect, useState, type MouseEvent } from "react";
+import { skipDeparture } from "./deck-state";
+import type { useHand } from "./hand";
+import type { Route } from "./route";
 import { PaperDialog } from "@jiaoji/web-kit/components/flow/profile-overlay";
 import type { useSwipeRequests } from "../swipe";
 
@@ -43,7 +46,7 @@ export function useDeparture({ pending, sending, interrupted, undo }: Requests) 
   }, [destination, active, interrupted]);
 
   function go(visit: Continue) {
-    if (active) queue(() => visit);
+    if (active) queue((previous) => previous ?? visit);
     else visit();
   }
 
@@ -80,4 +83,36 @@ function Waiting({ pending, stay, undo }: { pending: boolean; stay: Continue; un
       </section>
     </PaperDialog>
   );
+}
+
+export function useSkipDeparture(hand: ReturnType<typeof useHand>, route: Route, busy: boolean) {
+  const [gate] = useState(skipDeparture);
+  const [retry, remember] = useState<Continue>();
+  useLayoutEffect(() => () => gate.cancel(), [gate, hand.state.seen, route, busy]);
+  function leave(visit: Continue) {
+    gate.start(hand.commitSkip, visit, () => remember(() => visit));
+  }
+  const stay = () => remember(undefined);
+  const dialog = retry && (
+    <PaperDialog className="jr-dialog" label="跳过还没保存" onClose={stay}>
+      <section className="jr-waiting">
+        <h2>跳过还没保存</h2>
+        <p role="alert">暂时没收到保存回执。请检查网络后重试，避免再次看到刚才跳过的人。</p>
+        <button
+          type="button"
+          className="jr-accept"
+          onClick={() => {
+            stay();
+            leave(retry);
+          }}
+        >
+          重试并继续
+        </button>
+        <button type="button" className="jr-back" onClick={stay}>
+          留在这页
+        </button>
+      </section>
+    </PaperDialog>
+  );
+  return { leave, dialog };
 }

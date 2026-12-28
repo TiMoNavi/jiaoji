@@ -1,67 +1,98 @@
-import { useCallback, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import type { DiscoveryPerson } from "@jiaoji/schema";
-import { advance, initialDeck, restore, type Deck, type Disposition } from "./deck-state";
+import {
+  advance,
+  initialDeck,
+  restore,
+  skipJournal,
+  type Deck,
+  type Disposition,
+} from "./deck-state";
 import type { Ready } from "./load";
 import { reactTo } from "./requests";
 
 const saved = new WeakMap<object, Deck>();
+const journals = new WeakMap<object, ReturnType<typeof skipJournal>>();
+
+function journalFor(batch: object) {
+  const existing = journals.get(batch);
+  if (existing) return existing;
+  const journal = skipJournal();
+  journals.set(batch, journal);
+  return journal;
+}
 function useSteps(page: Ready) {
   const batch = page.batchKey ?? page.feed;
-  const [state, render] = useState(() => saved.get(batch) ?? initialDeck);
+  const read = useCallback(() => saved.get(batch) ?? initialDeck, [batch]);
+  const [state, render] = useState(read);
   const change = useCallback(
     (fn: (old: Deck) => Deck) => {
-      const next = fn(saved.get(batch) ?? initialDeck);
+      const next = fn(read());
       saved.set(batch, next);
       render(next);
     },
-    [batch],
+    [batch, read],
   );
   const undo = useCallback((id: string) => change((previous) => restore(previous, id)), [change]);
   const dismiss = useCallback(
     () => change((previous) => ({ ...previous, nudge: false })),
     [change],
   );
-  return { state, change, undo, dismiss };
+  return { batch, read, state, change, undo, dismiss };
 }
 
 export function peopleOf(page: Ready) {
   return page.feed.items.flatMap((row) => (row.kind === "person" ? [row.person] : []));
 }
 
-function useCommit(
-  people: DiscoveryPerson[],
-  last: Deck["last"],
-  event: string,
-  notify: (message: string) => void,
-) {
-  // 跳过在下一张也做出选择后才落库，上一张因此可以撤回。
-  return useCallback(async () => {
+export function cardSkips(event: string, people: DiscoveryPerson[], batch: object) {
+  function saveLast({ last }: Deck) {
     if (last?.action !== "skip") return;
-    const previous = people.find((row) => row.id === last?.id);
+    const previous = people.find((row) => row.id === last.id);
     if (!previous) return;
-    try {
-      await reactTo(event, previous, "skip");
-    } catch {
-      notify("已在这一批跳过，但偏好未保存。请稍后重新查看。");
-    }
-  }, [people, last, event, notify]);
+    return journalFor(batch).save(previous.recommendation_id, () =>
+      reactTo(event, previous, "skip"),
+    );
+  }
+
+  function commit(deck: Deck) {
+    // 与继续刷下一张一样，离开前最后一次左滑一旦交出，就不能在本地单独撤回。
+    const next = saveLast(deck) ? { ...deck, last: undefined, nudge: false } : deck;
+    return { next, pending: journalFor(batch).flush() };
+  }
+  return { saveLast, commit };
 }
+
+function useMoves(page: Ready, people: DiscoveryPerson[], notify: (message: string) => void) {
+  const { batch, state, read, change, undo, dismiss } = useSteps(page);
+  const event = page.route.event;
+  const skips = useMemo(() => cardSkips(event, people, batch), [event, people, batch]);
+  function commitSkip() {
+    const { next, pending } = skips.commit(read());
+    change(() => next);
+    return pending;
+  }
+  const take = useCallback(
+    (id: string, action: Disposition) => {
+      const current = read();
+      if (current.seen.includes(id)) return;
+      void skips.saveLast(current)?.then((ok) => {
+        if (!ok) notify("有一次跳过未能保存。换批或去星球时会重新保存。");
+      });
+      change((previous) => advance(previous, id, action));
+    },
+    [change, skips, read, notify],
+  );
+  return { state, take, undo, dismiss, commitSkip };
+}
+
 export function useHand(page: Ready, people: DiscoveryPerson[], sent?: Map<string, string>) {
-  const { state, change, undo, dismiss } = useSteps(page);
   const [note, notify] = useState("");
+  const { state, take, undo, dismiss, commitSkip } = useMoves(page, people, notify);
   const available = people.filter(
     (person) => !state.seen.includes(person.id) && !sent?.has(person.id),
   );
   const person = available.at(0);
-  const commitSkip = useCommit(people, state.last, page.route.event, notify);
-  const take = useCallback(
-    (id: string, action: Disposition) => {
-      if (state.seen.includes(id)) return;
-      void commitSkip();
-      change((previous) => advance(previous, id, action));
-    },
-    [change, commitSkip, state.seen],
-  );
   const next = useCallback((id: string) => take(id, "want"), [take]);
   const skip = () => person && take(person.id, "skip");
   const unskip = () => state.last?.action === "skip" && undo(state.last.id);

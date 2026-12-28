@@ -3,7 +3,7 @@ import { errorText } from "@jiaoji/api-client";
 import { FindNavigation, prepareFind } from "../find-handoff";
 import { useSwipeRequests } from "../swipe";
 import { canTalk } from "./choices";
-import { useDeparture } from "./departure";
+import { useDeparture, useSkipDeparture } from "./departure";
 import { discoverLink } from "./route";
 import type { Navigation } from "./entry";
 import type { Ready } from "./load";
@@ -19,11 +19,13 @@ function usePlanet(page: Ready, notify: (text: string) => void) {
   const navigate = useContext(FindNavigation);
   const planet = useCallback(
     (query?: string) => {
-      if (!talk || !page.reader) return;
+      if (!talk || !page.reader || document.hidden) return false;
       try {
         navigate(prepareFind(event, page.reader, query, discoverLink(page.route)));
+        return true;
       } catch (error) {
         notify(errorText(error));
+        return false;
       }
     },
     [event, page.reader, page.route, talk, notify, navigate],
@@ -47,7 +49,7 @@ export function useDeck(props: DeckProps) {
       else hand.notify("这条推荐已失效，请查看其他人。");
     },
   });
-  const navigation = useNavigation(props, hand, requests);
+  const navigation = useNavigation(props, hand, requests, drawer);
   return {
     ...props,
     ...moves(requests, hand),
@@ -65,20 +67,18 @@ function useNavigation(
   props: DeckProps,
   hand: ReturnType<typeof useHand>,
   requests: ReturnType<typeof useSwipeRequests>,
+  drawer: boolean,
 ) {
   const { go, follow, dialog } = useDeparture(requests);
   const { talk, planet } = usePlanet(props.page, hand.notify);
-  async function refresh() {
-    await hand.commitSkip();
-    props.refresh();
-  }
+  const skips = useSkipDeparture(hand, props.page.route, drawer || requests.busy);
   return {
     follow,
-    departure: dialog,
+    departure: dialog || skips.dialog,
     talk,
-    refresh: () => go(() => void refresh()),
+    refresh: () => go(() => skips.leave(props.refresh)),
     select: (route: Ready["route"]) => go(() => props.select(route)),
-    planet: (query?: string) => go(() => planet(query)),
+    planet: (query?: string) => go(() => skips.leave(() => planet(query))),
   };
 }
 

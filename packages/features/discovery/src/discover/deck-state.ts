@@ -38,3 +38,73 @@ export function restore(deck: Deck, id: string): Deck {
     prompted: deck.prompted,
   };
 }
+
+type Save = () => Promise<void>;
+
+// 一批最多十张。只记住这批已经给过回执、还在保存和需要重试的跳过。
+export function skipJournal() {
+  const unsaved = new Map<string, Save>();
+  const saving = new Map<string, Promise<boolean>>();
+  const saved = new Set<string>();
+
+  function save(id: string, write: Save) {
+    const current = saving.get(id);
+    if (current) return current;
+    if (saved.has(id)) return Promise.resolve(true);
+    unsaved.set(id, write);
+    const pending = Promise.resolve()
+      .then(write)
+      .then(
+        () => {
+          unsaved.delete(id);
+          saved.add(id);
+          return true;
+        },
+        () => false,
+      )
+      .finally(() => saving.delete(id));
+    saving.set(id, pending);
+    return pending;
+  }
+
+  function flush() {
+    if (!unsaved.size) return;
+    const remaining = Array.from(unsaved, ([id, write]) => save(id, write));
+    return Promise.all(remaining).then((results) => results.every(Boolean));
+  }
+
+  return { save, flush };
+}
+
+// 网络慢时多次点搜索也只交接一次。若已经滑了下一张或离开页面，就不执行旧的跳转。
+export function skipDeparture() {
+  let active: object | undefined;
+  function start(
+    save: () => Promise<boolean> | undefined,
+    visit: () => void | boolean,
+    fail: () => void,
+  ) {
+    if (active) return;
+    const ticket = {};
+    active = ticket;
+    function finish(done: boolean) {
+      if (active !== ticket) return;
+      if (!done) {
+        active = undefined;
+        fail();
+      } else if (visit() === false) {
+        // 浏览器没有保存原话时仍留在卡片页，可以重新进入。
+        active = undefined;
+      }
+    }
+    const work = save();
+    if (work) void work.then(finish, () => finish(false));
+    else finish(true);
+  }
+  return {
+    start,
+    cancel: () => {
+      active = undefined;
+    },
+  };
+}
