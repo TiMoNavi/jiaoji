@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { button, card, openCards, openProfile } from "./discover-controls.mjs";
+import { button, card, cardReason, openCards, openProfile } from "./discover-controls.mjs";
 import { otherNeed } from "./discover-fixtures.mjs";
 import { postbox } from "./discover-requests.mjs";
 
@@ -71,10 +71,10 @@ export async function privateCard(page, state, capture) {
   state.private = true;
   await openCards(page, state);
   const front = card(page);
-  await front.locator(".jd-reason b").filter({ hasText: "能帮你什么" }).waitFor();
-  const text = await front.innerText();
+  await cardReason(front, "能帮你什么");
+  const text = await front.textContent();
   assert(!text.includes(otherNeed) && !text.includes("也能帮到对方"));
-  assert.equal(await front.locator(".jd-field").filter({ hasText: "想找" }).count(), 0);
+  assert.equal(await front.locator('.sheet-highlights [id$="-needs"]').count(), 0);
   await capture(page, "private");
   const profile = await openProfile(page, "card");
   assert(!(await profile.innerText()).includes(otherNeed));

@@ -10,6 +10,8 @@ import {
   ExposurePreferences,
   OwnNeeds,
   PersonDetail,
+  PlanetPeople,
+  planetPath,
   ProfileCandidate,
   ProfileData,
   SetExposurePreferences,
@@ -299,6 +301,17 @@ function detailFor(state, query) {
 
 function readApi(state, { pathname: path, searchParams: params }) {
   if (path === postbox) return requestsFor(state, params);
+  if (path === "/api" + planetPath(eventId)) {
+    const { home } = state.test.event;
+    assert(state.expectPlanet && !params.size && !state.sent.length && !state.reactions.length);
+    assert(!home.ended && home.profile.state === "published" && home.assistants?.people);
+    assert(
+      state.test.member["/api/events"].joined.some(
+        (row) => row.id === eventId && row.state === "active",
+      ),
+    );
+    return PlanetPeople.parse({ event_id: eventId, visible: false, paused: false, items: [] });
+  }
   if (state.absent && path === events + "/home")
     return failure(state, 404, "not_found", "活动不存在或尚未入场");
   if (path === root + "/discover") {

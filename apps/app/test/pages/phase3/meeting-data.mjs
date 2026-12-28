@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { MemberHome, MyHome, OwnNeeds, Uuid } from "@jiaoji/schema";
+import { MemberHome, MyHome, OwnNeeds, PlanetPeople, planetPath, Uuid } from "@jiaoji/schema";
 import { eventId } from "../fixtures.mjs";
 import { stage, eventPath, invitePath } from "./scenes/stage.mjs";
 import { savedTurn } from "./meeting-evidence.mjs";
@@ -274,6 +274,15 @@ function feed(state, list) {
 function recommendations(state, { role, path, url }) {
   assert(role === "member" && state.published);
   const { data } = state;
+  if (path === planetPath(eventId)) {
+    const { home } = state.event;
+    assert(!url.search && !home.ended && home.assistants?.people);
+    assert(home.event_id === eventId && state.membership === "active");
+    // 旧录屏没有名单授权记录，不能拿刷卡或对话的推荐号充当星球名单。
+    return {
+      json: PlanetPeople.parse({ event_id: eventId, visible: false, paused: false, items: [] }),
+    };
+  }
   if (path === eventPath + "/activities") return { json: state.teams };
   if (path === root + "/discover" && !url.search) return feed(state, data.feed);
   const { activity_id, target_id } = data.group;

@@ -12,6 +12,7 @@ import {
   avatar,
   button,
   card,
+  cardReason,
   entrances,
   exact,
   link,
@@ -129,13 +130,18 @@ async function details(page, state, source, review = false) {
 
 async function browse(page, state, capture) {
   await openCards(page, state);
-  await card(page).locator(".jd-reason b").filter({ hasText: "你们互补在哪" }).waitFor();
   const id = state.checks.at(-1);
   const detail = state.records.get(id);
-  await exact(card(page), detail.brief.reason).waitFor();
-  await exact(card(page), otherNeed).waitFor();
-  assert(detail.card.work.length > 0);
-  assert((await card(page).innerText()).includes(detail.card.work[0]));
+  await cardReason(card(page), "你们互补在哪", detail.brief.reason);
+  const highlights = card(page).locator(".sheet-highlights");
+  await highlights.locator(":scope > :visible").first().waitFor();
+  assert.deepEqual(detail.card.needs, [otherNeed]);
+  // 画布放不下的栏目按整行隐藏，完整画像里另核对公开需要可见。
+  assert.equal(await highlights.locator('[id$="-needs"] .interest-title').textContent(), otherNeed);
+  assert.equal(
+    await highlights.locator(".timeline-copy h3").textContent(),
+    detail.card.timeline[0].title,
+  );
   assert.equal(await link(page, "返回活动").getAttribute("href"), state.test.event.route);
   await capture(page, "feed", ".jd-summary");
   assert.equal(await details(page, state, "card"), await details(page, state, "avatar"));
@@ -220,7 +226,8 @@ async function history(page, state) {
     await page.goto(start + via);
     await exact(page, "本场回顾").waitFor();
     await avatar(page).waitFor();
-    await card(page).locator(".jd-reason b").filter({ hasText: "曾经看过" }).waitFor();
+    await cardReason(card(page), "曾经看过");
+    assert.equal(await card(page).locator('[id$="-needs"]').count(), 0);
     await entrances(page, false);
     assert.equal(await page.locator(".jd-yes,.jd-cloud,.jd-act,.jd-drawer").count(), 0);
     assert.equal(await page.locator(".jd-responses,.jd-direction").count(), 0);

@@ -1,6 +1,13 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { MemberHome, MyEvents, OwnNeeds, ProfileFirstStep } from "@jiaoji/schema";
+import {
+  MemberHome,
+  MyEvents,
+  OwnNeeds,
+  PlanetPeople,
+  planetPath,
+  ProfileFirstStep,
+} from "@jiaoji/schema";
 import { fixtureFor, origin } from "./backend.mjs";
 import { reviewPage, shot } from "./capture.mjs";
 import { eventFor } from "./events.mjs";
@@ -53,7 +60,46 @@ export async function example(index) {
     data["/api/me/onboarding"] = { profile: null, updated_at: null };
     data["/api/me/contact-qrs"] = { wechat: false, social: false };
   }
-  return { data, id, home, access: "", calls: [], expected: [], index, errors: [] };
+  return {
+    data,
+    id,
+    home,
+    access: "",
+    calls: [],
+    expected: [],
+    index,
+    errors: [],
+    planets: new Map(),
+  };
+}
+
+// 只在指定活动授权一个虚构成员。未指定的名单保持隐藏，不能凭别场推荐号复核。
+export function allowMember(state, eventId, name) {
+  state.planets.set(eventId, { id: randomUUID(), display_name: name });
+}
+
+function roster(state, eventId, url) {
+  const home = state.data[homePath(eventId)];
+  assert(
+    state.data["/api/events"].joined.some((row) => row.id === eventId && row.state === "active"),
+  );
+  assert(home && !home.ended && home.event_id === eventId && home.assistants?.people);
+  assert(home.profile.state === "published" && home.recommend.state === "available");
+  const member = state.planets.get(eventId);
+  if (url.search) {
+    assert(member?.recommendation_id);
+    assert.equal(url.search, "?review=" + member.recommendation_id);
+  } else if (member) {
+    member.recommendation_id ??= randomUUID();
+  }
+  return {
+    json: PlanetPeople.parse({
+      event_id: eventId,
+      visible: !!member,
+      paused: false,
+      items: member ? [member] : [],
+    }),
+  };
 }
 
 export async function addSecond(state) {
@@ -115,6 +161,8 @@ export function responseFor(state, url, method) {
   assert.equal(method, "GET", "脚本不提交消息或更改资料");
   const path = url.pathname;
   state.calls.push(path + url.search);
+  const eventId = state.selected ?? state.id;
+  if (path === "/api" + planetPath(eventId)) return roster(state, eventId, url);
   if (state.access && path === state.access) {
     state.expected.push({ address: url.href, status: 403 });
     return { status: 403, json: { error: { code: "forbidden", message: "本场旧会话已不可查看" } } };

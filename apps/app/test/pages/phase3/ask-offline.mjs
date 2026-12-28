@@ -2,10 +2,12 @@
 // 样例自检，无需启动浏览器或本机端口。
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { planetPath } from "@jiaoji/schema";
 import { origin } from "./backend.mjs";
 import {
   example,
   addSecond,
+  allowMember,
   noAdmission,
   teamOpening,
   homePath,
@@ -51,6 +53,31 @@ test("多场分别使用同一账号的对应主页，待审批者读不到目�
   const get = (id) => responseFor(state, new URL(homePath(id), origin), "GET").json;
   assert.throws(() => get(state.id));
   assert.equal(get(second.event_id).event_id, second.event_id);
+});
+
+test("星球只交付本场获准的名字，推荐号不能用于另一场或待审用户", async () => {
+  const state = await example(2);
+  const next = await addSecond(state);
+  const get = (id, query = "") =>
+    responseFor(state, new URL("/api" + planetPath(id) + query, origin), "GET").json;
+  const hidden = get(state.id);
+  assert(!hidden.visible);
+  assert.deepEqual(hidden.items, []);
+  allowMember(state, state.id, "小桐");
+  assert.throws(() => get(state.id, "?review=" + next.event_id));
+  const people = get(state.id);
+  assert(people.visible && people.items[0].display_name === "小桐");
+  const query = "?review=" + people.items[0].recommendation_id;
+  assert.deepEqual(get(state.id, query), people);
+  assert.throws(() => get(next.event_id));
+  state.selected = next.event_id;
+  allowMember(state, next.event_id, "阿棠");
+  assert.equal(get(next.event_id).items[0].display_name, "阿棠");
+  assert.throws(() => get(next.event_id, query));
+  assert.throws(() => get(state.id));
+  state.selected = state.id;
+  noAdmission(state);
+  assert.throws(() => get(state.id, query));
 });
 
 test("活动后只有独立回顾入口，不生成对话内容和人物卡", async () => {

@@ -13,6 +13,17 @@ export const avatar = (page) => card(page).locator('.jd-photo img[src*="?event_i
 export const drawer = (page) => page.locator("dialog.jd-drawer[open]");
 export const sheet = (page) => page.locator("dialog.jd-dialog[open]");
 
+export async function cardReason(row, title, expected) {
+  const reason = row.locator(".person-sheet .jd-reason");
+  const heading = reason.locator("b").filter({ hasText: title });
+  await heading.waitFor();
+  assert.equal(await heading.evaluate((node) => node.firstChild.textContent.trim()), "为什么是 TA");
+  const text = await reason.evaluate((node) => node.lastChild.textContent.trim());
+  assert(text && [...text].length <= 50 && !text.endsWith("…"));
+  if (expected) assert.equal(text, expected);
+  return text;
+}
+
 export async function openDrawer(page) {
   await button(page, "筛选、设置和想认识我的人").click();
   const panel = drawer(page);

@@ -9,6 +9,7 @@ import { origin } from "./backend.mjs";
 import { outputFolder, viewports } from "./capture.mjs";
 import {
   addSecond,
+  allowMember,
   denyHistory,
   exercise,
   findPath,
@@ -51,7 +52,7 @@ async function noMessages(page) {
 async function blocked(page) {
   await noMessages(page);
   assert.equal(await input(page).count(), 0);
-  assert.equal(await page.locator(".find-direction").count(), 0);
+  assert.equal(await page.locator(".find-direction,.find-star,.find-prompts").count(), 0);
   assert.equal(await action(page, "发送").count(), 0);
   const controls = page.locator(".tp-chat [role=status] :is(a,button)");
   for (const control of await controls.all()) {
@@ -63,12 +64,28 @@ async function blocked(page) {
   }
 }
 
-async function available(page, home, mode) {
+async function checkSky(page, member) {
+  const sky = page.locator(".find-sky");
+  await sky.locator(".ev-orb-core").waitFor();
+  assert.equal(await sky.locator(".ev-orb-dot").count(), member ? 0 : 24);
+  assert.equal(await sky.locator(".find-star").count(), member ? 1 : 0);
+  assert.equal(await page.locator(".find-prompts button:enabled").count(), 3);
+  if (!member) {
+    await page.locator(".find-caption").filter({ hasText: "未向你开放本场名单" }).waitFor();
+    return;
+  }
+  const star = action(sky, "查看" + member + "的主页");
+  await star.locator("img").waitFor();
+  assert.equal(await star.locator("span").textContent(), member);
+}
+
+async function available(page, home, mode, member) {
+  const people = mode === "people";
+  if (people) await page.locator('.find-planet[data-ready="true"]').waitFor();
   const box = input(page);
   await box.waitFor();
   assert(await box.isEditable(), "输入框应可用");
   assert.equal(await box.inputValue(), "");
-  const people = mode === "people";
   await page
     .locator(".tp-chat .tp-say")
     .filter({ hasText: people ? "我帮你找人" : home.poster.title })
@@ -79,18 +96,19 @@ async function available(page, home, mode) {
   assert.equal(await page.locator(".tp-chat .tp-msg").count(), 1);
   await noMessages(page);
   if (mode === "activity") {
-    assert.equal(await page.locator(".find-direction,.tp-phrase").count(), 0);
+    assert.equal(await page.locator(".find-planet,.find-direction,.tp-phrase").count(), 0);
     return;
   }
   const phase = home.phases.find((row) => row.id === home.current_phase);
   const direction = page.locator(".find-direction");
   assert.equal(await direction.locator("p span").textContent(), phase.label);
-  assert((await direction.innerText()).includes(phase.goal));
-  assert((await direction.innerText()).includes(home.poster.title));
+  assert.equal(
+    await direction.getAttribute("title"),
+    [home.poster.title, phase.label, phase.goal].join(" · "),
+  );
+  assert.equal(await direction.locator("strong").textContent(), home.poster.title);
   await pathOf(page, "回到刷卡片", `/discover?event=${home.event_id}&via=discover`);
-  await page.locator(".find-sky .ev-orb-core").waitFor();
-  assert.equal(await page.locator(".find-sky .find-star").count(), 0);
-  assert.equal(await page.locator(".find-prompts button").count(), 3);
+  await checkSky(page, member);
 }
 
 async function locked(state) {
@@ -167,8 +185,9 @@ async function keyboard(state) {
 async function team(state) {
   const { page, home, id } = state;
   teamOpening(state);
+  allowMember(state, id, "小桐");
   await visit(state);
-  await available(page, home, "people");
+  await available(page, home, "people", "小桐");
   await pathOf(page, "为队伍找人", `/discover?event=${id}&via=team`);
   const question = "想请教一下原型测试，谁做过类似的项目？";
   await input(page).fill(question);
@@ -182,12 +201,15 @@ async function team(state) {
 async function anotherEvent(state) {
   const { page, home } = state;
   const next = await addSecond(state);
+  allowMember(state, home.event_id, "小桐");
+  allowMember(state, next.event_id, "阿棠");
   await visit(state);
-  await available(page, home, "people");
+  await available(page, home, "people", "小桐");
   const before = state.calls.length;
   state.selected = next.event_id;
   await visit(state, findPath(next.event_id));
-  await available(page, next, "people");
+  await available(page, next, "people", "阿棠");
+  assert(!(await page.locator(".find-sky").textContent()).includes("小桐"));
   const scope = state.calls.slice(before);
   assert(scope.includes(homePath(next.event_id)));
   assert(!scope.includes(homePath(home.event_id)));
