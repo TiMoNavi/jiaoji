@@ -70,3 +70,28 @@
 .person-sheet .amber .section {
   animation: none;
 }
+.person-sheet .amber[data-story-focus] :is(.cover-intro, .jd-photo .tags) {
+  display: none;
+}
+.person-sheet .amber[data-story-scroll] .section:has(.timeline) {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  height: 100%;
+}
+.person-sheet .amber[data-story-scroll] .section:has(.timeline) .section-subtitle {
+  display: none;
+}
+.person-sheet .amber[data-story-scroll] .section:has(.timeline) .section-heading::after {
+  content: "上下滑动读完整经历";
+  margin-inline-start: auto;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--accent-ink);
+}
+.person-sheet .amber[data-story-scroll] .timeline {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  touch-action: pan-y pinch-zoom;
+}

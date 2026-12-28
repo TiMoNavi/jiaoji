@@ -133,6 +133,13 @@ it("没有短句时用已经核对过的第一分句，卡片不因超过旧字�
   expect(html).not.toContain("别的文字");
 });
 
+it("五百字无标点旧经历完整保留在时间线内，末尾的否定不能删去", () => {
+  const detail = "试走路口".repeat(124) + "尚未通过";
+  const html = sheet({ ...basics, timeline: [{ title: "路线核验", detail }] });
+  expect(html).toContain('<p class="role">' + detail + "</p>");
+  expect(html).toContain("为什么是 TA");
+});
+
 it("有短句时沿用核对后的内容，不出现字段名或原文的第二句", () => {
   const html = sheet({
     ...basics,

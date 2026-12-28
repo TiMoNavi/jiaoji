@@ -120,6 +120,8 @@ function compare(previous, current) {
   assert(error < 0.1, "卡片断行、照片或文字位置偏差 " + error + "px");
 }
 
+const densityOf = { 乔木: "rich", 知遥: "mid", 乔岚: "mid", 周禾: "few", 叶青: "few" };
+
 async function checkInterests(sheet, person) {
   assert.equal(
     await sheet.locator(".cover-intro:visible,.tags,.timeline,.stats,.interest-list").count(),
@@ -156,6 +158,7 @@ export async function checkCard(page, person, previous) {
   assert.equal(await sheet.locator("a, .qr-list, .contact-card, .mail-channels").count(), 0);
   assert.equal(await sheet.locator("img").count(), 1);
   const size = await sheet.evaluate(dimensions);
+  assert.equal(size.density, densityOf[person.display_name], "内容档位不符合虚构样本");
   assert(size.inside && size.same && size.visible, "整张卡应在屏内，且没有被覆盖或裁切");
   assert(size.width > 200 && Math.abs(size.height - (size.width * 612) / 358) < 0.1, "画布变形");
   const [portraitWidth, greeting] = { rich: [104, 40], mid: [116, 44], few: [142, 52] }[
@@ -174,7 +177,7 @@ export async function checkCard(page, person, previous) {
     assert.equal(await sheet.locator(".timeline-node:visible").count(), 1);
   }
   if (person.card.stats) assert.equal(await sheet.locator(".stat:visible").count(), 3);
-  if (person.display_name === "周禾") await checkInterests(sheet, person);
+  if (size.density === "few") await checkInterests(sheet, person);
   if (previous) compare(previous, sample);
   return sample;
 }
