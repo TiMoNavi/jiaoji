@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import type { RegistrationQuestion } from "@jiaoji/schema";
 import type { AdmissionContext } from "./context";
 import type { Participant } from "./data";
 import type { EnabledMine } from "./read";
 import type { AnswerState } from "./answer-state";
 import { questionProblem } from "./reuse";
+import { useEnrollmentViewport } from "./viewport";
 
 export type WalkProps = {
   mine: EnabledMine;
@@ -55,7 +56,7 @@ export function useStep(props: WalkProps) {
 export type Step = ReturnType<typeof useStep>;
 
 export function useWalkFrame(props: WalkProps, step: Step) {
-  const frame = useRef<HTMLFormElement>(null);
+  const frame = useEnrollmentViewport<HTMLFormElement>();
   const { sheet, run, busy, reload } = props;
   const pending = sheet.canDraft && sheet.changed;
   function exit() {
@@ -80,7 +81,11 @@ export function useWalkFrame(props: WalkProps, step: Step) {
     const form = frame.current;
     const dialog = form?.closest("dialog");
     if (dialog) dialog.scrollTop = 0;
-    form?.querySelector<HTMLElement>(".en-walk-page")?.focus({ preventScroll: true });
+    const page = form?.querySelector<HTMLElement>(".en-walk-page");
+    if (page) {
+      page.scrollTop = 0;
+      page.focus({ preventScroll: true });
+    }
   }, [step.index, step.editing]);
   return { frame, exit, pending };
 }

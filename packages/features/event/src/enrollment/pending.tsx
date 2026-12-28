@@ -52,7 +52,7 @@ export function Pending({ code, busy, setBusy, applied }: Props) {
     }
   }
   return (
-    <div className="en-stack">
+    <div className="en-stack en-pending">
       <p>{applied ? "申请已提交。" : ""}等待主办方通过，获批后即可进入这场活动。</p>
       <button
         type="button"

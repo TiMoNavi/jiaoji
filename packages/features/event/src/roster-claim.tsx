@@ -339,7 +339,7 @@ function ClaimDialog({ event, form }: ClaimProps) {
   return (
     <dialog
       ref={dialog}
-      className="ev-dialog en-dialog"
+      className={`ev-dialog en-dialog${form.needsForm || form.returning ? " en-admission" : ""}`}
       aria-labelledby="roster-title"
       onCancel={(e) => {
         if (busy) e.preventDefault();

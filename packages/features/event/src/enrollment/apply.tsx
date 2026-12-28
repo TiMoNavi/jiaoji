@@ -69,7 +69,7 @@ function Continue({ busy, label, run, onContinue }: Flow & Pick<SheetProps, "run
   return (
     <button
       type="button"
-      className="ev-primary"
+      className="ev-primary en-continue"
       disabled={busy}
       onClick={() => void run(onContinue)}
     >
@@ -164,18 +164,18 @@ function Loaded(props: LoadedProps) {
   const { reload, busy } = props;
   const { run, error, stale, denied } = useAttempt(props);
   return (
-    <div className="en-stack">
+    <div className="en-stack en-answer">
+      {error && (
+        <div className="en-retry">
+          <p role="alert" className="ev-error">
+            {error}
+          </p>
+          <button type="button" className="en-link" disabled={busy} onClick={reload}>
+            {stale || denied ? "重新读取最新报名表" : "放弃未保存的修改，重新读取"}
+          </button>
+        </div>
+      )}
       {!denied && <Answers {...props} run={run} />}
-      {error && (
-        <p role="alert" className="ev-error">
-          {error}
-        </p>
-      )}
-      {error && (
-        <button type="button" className="en-link" disabled={busy} onClick={reload}>
-          {stale || denied ? "重新读取最新报名表" : "放弃未保存的修改，重新读取"}
-        </button>
-      )}
     </div>
   );
 }

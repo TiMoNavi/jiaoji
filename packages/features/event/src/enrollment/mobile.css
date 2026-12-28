@@ -1,0 +1,142 @@
+@media (max-width: 839px), (pointer: coarse) and (max-height: 500px) {
+  /* 报名包含读表、确认、提交和等待审批。场内的“补填报名题”也能直接从页面打开。 */
+  html:has(.en-admission[open], .en-walk),
+  body:has(.en-admission[open], .en-walk) {
+    overflow: hidden;
+  }
+  .ev-dialog.en-dialog[open]:is(.en-admission, :has(.en-walk)),
+  .en-answer:has(> .en-walk):not(.en-dialog *) {
+    --en-gutter: max(clamp(20px, 6vw, 32px), (100vw - 464px) / 2);
+    --en-head: max(8px, env(safe-area-inset-top));
+    --en-foot: calc(16px + env(safe-area-inset-bottom));
+    position: fixed;
+    inset: var(--en-top, 0px) 0 auto;
+    z-index: 10;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    max-width: none;
+    height: 100vh;
+    height: var(--en-height, 100dvh);
+    max-height: none;
+    margin: 0;
+    padding-block: var(--en-head) var(--en-foot);
+    padding-inline: max(var(--en-gutter), env(safe-area-inset-left))
+      max(var(--en-gutter), env(safe-area-inset-right));
+    overflow: auto;
+    overscroll-behavior: contain;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    background:
+      radial-gradient(75% 40% at 0% 64%, #d7eaff, transparent 76%),
+      radial-gradient(86% 42% at 80% 86%, #e8dcff, transparent 76%), white;
+  }
+  .en-admission > h3 {
+    margin: 0 100px 16px 0;
+    line-height: 44px;
+  }
+  .en-admission > .ev-dialog-row {
+    position: absolute;
+    top: var(--en-head);
+    right: max(var(--en-gutter), env(safe-area-inset-right));
+    margin: 0;
+  }
+  .en-dialog:has(.en-walk) > h3 {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    margin: 0;
+  }
+  .en-admission .en-answer:has(> .en-continue),
+  .en-admission .en-pending,
+  .en-admission .en-return,
+  .en-dialog .en-stack:has(.en-walk) {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    margin: 0;
+  }
+  .en-admission :is(.en-sheet, .en-pending > .en-stack:not(:has(.en-walk))) {
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+  .en-admission .en-pending:has(.en-walk) > :not(.en-stack) {
+    display: none;
+  }
+  .en-admission .en-continue,
+  .en-admission .en-pending > .ev-primary,
+  .en-admission .en-return > .ev-primary,
+  .en-admission .en-return:not(:has(.ev-primary)) > .ev-ghost {
+    margin-top: auto;
+    order: 1;
+    flex: none;
+  }
+  .ev-dialog.en-dialog[open]:has(.en-walk),
+  .en-answer:has(> .en-walk):not(.en-dialog *) {
+    overflow: hidden;
+  }
+  .en-answer:has(.en-walk) > .en-retry {
+    flex: none;
+    max-height: 26%;
+    overflow-y: auto;
+  }
+  .en-answer .en-walk {
+    min-height: 0;
+    flex: 1;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+    gap: 0;
+  }
+  .en-answer .en-walk-aside {
+    display: none;
+  }
+  .en-walk > .en-fields {
+    min-height: 0;
+    grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr);
+  }
+  .en-walk .en-progress {
+    gap: 10px;
+  }
+  .en-progress .en-link {
+    min-width: 44px;
+    min-height: 44px;
+    white-space: nowrap;
+  }
+  .en-progress .en-exit {
+    text-align: right;
+  }
+  .en-walk .en-walk-page {
+    min-height: 0;
+    padding: 12px 6px 20px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scroll-padding-block: 10px;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .en-walk .en-walk-page .en-event-name {
+    display: block;
+  }
+  .en-walk .en-walk-page :is(h4, legend) {
+    font-size: clamp(24px, 6.6vw, 32px);
+    font-weight: 800;
+  }
+  .en-answer .en-walk-page input[type="text"] {
+    min-height: 50px;
+    font-size: 18px;
+  }
+  .en-walk .en-walk-actions > .ev-primary,
+  .en-admission .en-continue {
+    min-height: 54px;
+    font-size: 17px;
+    transition: none;
+  }
+  .en-walk .en-walk-actions > .ev-primary:not(:disabled),
+  .en-admission .en-continue:not(:disabled) {
+    background: #5b3df5;
+    transform: none;
+  }
+}

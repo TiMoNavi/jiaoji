@@ -2,16 +2,19 @@ import { QuestionField } from "./fields";
 import { Review, Start } from "./summary";
 import { type Step, type WalkProps, useStep, useWalkFrame } from "./use-step";
 import "./stages.css";
+import "./mobile.css";
 
 type View = { step: Step; props: WalkProps };
 
-function Progress({ step }: Pick<View, "step">) {
+type ProgressProps = View & { exit: () => void; pending: boolean };
+
+function Progress({ step, props, exit, pending }: ProgressProps) {
   const { total, index, editing, advance } = step;
   return (
     <header className="en-progress">
       <button
         type="button"
-        className="en-link"
+        className="en-link en-back"
         disabled={!editing && index === 1}
         onClick={() => void advance(-1)}
       >
@@ -21,6 +24,13 @@ function Progress({ step }: Pick<View, "step">) {
       <span>
         {index} / {total}
       </span>
+      <button
+        className="en-exit en-link"
+        type="button"
+        onClick={props.mine.correction_of ? props.reload : exit}
+      >
+        {props.mine.correction_of ? "取消修改" : pending ? "保存并退出" : "关闭"}
+      </button>
     </header>
   );
 }
@@ -68,30 +78,20 @@ function label({ step, props }: View) {
   return flow.mode ? "提交答卷并" + flow.label : "提交报名";
 }
 
-function Secondary({ step, props }: View) {
-  const { mine, flow, run, sheet, reload, proceed } = props;
-  if (mine.correction_of)
-    return (
-      <button type="button" className="en-link" onClick={reload}>
-        取消修改
-      </button>
-    );
-  if (step.start && mine.complete && flow)
-    return (
-      <button type="button" className="en-link" onClick={() => void run(proceed)}>
-        跳过本版答卷，{flow.label}
-      </button>
-    );
-  if (!step.question) return null;
+function StepPage({ step, props }: View) {
+  const { mine, flow, run, sheet, proceed } = props;
   return (
-    <button
-      type="button"
-      className="en-link"
-      disabled={!sheet.canDraft}
-      onClick={() => void run(sheet.draft)}
-    >
-      存草稿
-    </button>
+    <div className="en-walk-page" tabIndex={-1} aria-label={"第 " + step.index + " 步"}>
+      {sheet.plan.resume && <p className="en-eyebrow">接着上次的草稿填写</p>}
+      <StepContent step={step} props={props} />
+      {step.start && mine.complete && flow && (
+        <button type="button" className="en-link" onClick={() => void run(proceed)}>
+          跳过本版答卷，{flow.label}
+        </button>
+      )}
+      {step.final && flow?.approval && <p className="en-muted">提交后需等主办方通过，才能入场。</p>}
+      {sheet.saved && <p role="status">已保存草稿，提交前只有你能看到。</p>}
+    </div>
   );
 }
 
@@ -115,14 +115,9 @@ function Controls({ props, step }: View) {
   const blocked = step.issue !== "" || (step.final && sheet.needConsent && !sheet.consent);
   return (
     <footer className="en-walk-actions">
-      {step.final && props.flow?.approval && (
-        <p className="en-muted">提交后需等主办方通过，才能入场。</p>
-      )}
-      {sheet.saved && <p role="status">已保存草稿，提交前只有你能看到。</p>}
-      <button type="submit" className="ev-primary" disabled={blocked}>
+      <button type="submit" className="ev-primary" disabled={blocked || props.busy}>
         {label({ props, step })}
       </button>
-      <Secondary step={step} props={props} />
     </footer>
   );
 }
@@ -142,17 +137,9 @@ export function Walk(props: WalkProps) {
     >
       <Aside props={props} />
       <fieldset className="en-fields" disabled={props.busy}>
-        <Progress step={step} />
-        <div className="en-walk-page" tabIndex={-1} aria-label={"第 " + step.index + " 步"}>
-          {props.sheet.plan.resume && <p className="en-eyebrow">接着上次的草稿填写</p>}
-          <StepContent step={step} props={props} />
-        </div>
+        <Progress step={step} props={props} exit={exit} pending={pending} />
+        <StepPage step={step} props={props} />
         <Controls step={step} props={props} />
-        {!props.mine.correction_of && (
-          <button className="en-exit en-link" type="button" onClick={exit}>
-            {pending ? "保存并退出" : "关闭"}
-          </button>
-        )}
       </fieldset>
     </form>
   );
