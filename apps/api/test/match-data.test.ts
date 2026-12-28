@@ -173,7 +173,7 @@ const data = () => createDbMatchData(db);
 const texts = (cards: { userId: string; facts: { text: string }[] }[], id: string) =>
   cards.find((c) => c.userId === id)?.facts.map((f) => f.text);
 
-async function authorizedMembers() {
+async function prepareMembers() {
   const me = await person("读者", {});
   const ok = await person("甲");
   const ghost = await person("未发布", { publish: false });
@@ -181,7 +181,11 @@ async function authorizedMembers() {
   const left = await person("已退出", { member: "left" });
   const elsewhere = await person("别的活动", { inEvent: otherEventId });
   const outsider = await person("没入场", { member: "none" });
+  return { me, ok, ghost, noConsent, left, elsewhere, outsider };
+}
 
+async function authorizedMembers(members: Awaited<ReturnType<typeof prepareMembers>>) {
+  const { me, ok, ghost, noConsent, left, elsewhere, outsider } = members;
   const cards = await data().members(eventId, me.userId);
   const ids = cards.map((c) => c.userId);
   expect(ids).toContain(ok.userId);
@@ -215,10 +219,15 @@ async function eventScope() {
   expect(brief).toMatchObject({ id: target.userId, name: "乙", tagline: "乙：做数据可视化" });
 }
 
-async function factPermissions() {
+async function prepareFactPermissions() {
   const me = await person("读者二");
   const noCite = await person("丙", { extra: { aiUse: ["build", "match_rank"] } });
   const narrow = await person("丁", { extra: { audience: "owner" } });
+  return { me, noCite, narrow };
+}
+
+async function factPermissions(members: Awaited<ReturnType<typeof prepareFactPermissions>>) {
+  const { me, noCite, narrow } = members;
   const cards = await data().members(eventId, me.userId);
   expect(texts(cards, noCite.userId)).not.toContain("擅长 D3 做可视化");
   expect(texts(cards, narrow.userId)).not.toContain("擅长 D3 做可视化");
@@ -340,9 +349,22 @@ async function noContactTables() {
 }
 
 describe("推荐的真实成员数据（读库 + policy）", () => {
-  it("读者只看到同场、已发布、同意推荐的人；看不到仅本人可见的事实", authorizedMembers);
+  describe("成员可见范围", () => {
+    let members: Awaited<ReturnType<typeof prepareMembers>>;
+    beforeAll(async () => {
+      members = await prepareMembers();
+    }, 60_000);
+    it("读者只看到同场、已发布、同意推荐的人；看不到仅本人可见的事实", () =>
+      authorizedMembers(members));
+  });
   it("不是本场成员的读者什么都读不到；单个人的卡、简卡同样受限", eventScope);
-  it("事实不允许 AI 引用、或受众收窄后，不进匹配卡", factPermissions);
+  describe("事实引用范围", () => {
+    let members: Awaited<ReturnType<typeof prepareFactPermissions>>;
+    beforeAll(async () => {
+      members = await prepareFactPermissions();
+    }, 60_000);
+    it("事实不允许 AI 引用、或受众收窄后，不进匹配卡", () => factPermissions(members));
+  });
   it("收回引用授权立即生效，排序资格不再产生对应的推荐理由", citationRevoked);
   it("发布后改草稿不影响推荐用的版本；撤回立即生效；关闭推荐后整个人消失", versionChanges);
   it(
