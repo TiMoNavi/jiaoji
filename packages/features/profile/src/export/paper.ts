@@ -1,5 +1,6 @@
 import { preparePaperImages } from "./photos";
 
+// 390 仅限定导出预览的外框。纸内仍按 868px 排版，PNG 输出 1080px。
 export const paperWidth = 390;
 const rootStyles =
   /(?:\.share-sheet\b|\.profile-paper\b|\.profile-document\b|\.amber\b|\.jp-|\.default-avatar\b)/;
@@ -46,7 +47,7 @@ function paperStyles() {
 function documentCopy(paper: HTMLElement) {
   const copy = paper.cloneNode(true) as HTMLElement;
   for (const node of copy.querySelectorAll(
-    ".mesh-live, .paper-contents nav, .skip-link, .rail, script",
+    ".mesh-live, .paper-contents nav, .paper-zoom, .skip-link, .rail, script",
   ))
     node.remove();
   for (const link of copy.querySelectorAll("[href]")) link.removeAttribute("href");
@@ -71,8 +72,15 @@ export async function snapshot(root: HTMLElement) {
     throw new Error("没有找到完整说明书");
   await preparePaperImages(paper);
   await document.fonts.ready;
+  // 解码后图文高度可能变化。让阅读器完成最后一次尺寸测量，避免按旧高度裁掉末段。
+  await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+  const footer = paper.querySelector(":scope > footer");
+  const page = paper.querySelector<HTMLElement>(".profile-document[data-fitted] .amber-main");
   const height = Math.ceil(paper.getBoundingClientRect().height);
   if (
+    !page ||
+    !footer ||
+    page.getBoundingClientRect().bottom > footer.getBoundingClientRect().top + 1 ||
     !paper.isConnected ||
     !height ||
     paper.clientWidth !== paperWidth ||

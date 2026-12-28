@@ -1,4 +1,6 @@
 "use client";
+import { useLayoutEffect, useRef } from "react";
+import { watchPaper } from "@jiaoji/web-kit/profile/profile-paper";
 import { X, Download, Share2 } from "lucide-react";
 import { PaperDialog } from "@jiaoji/web-kit/components/flow/profile-overlay";
 import { canSend, type Surface } from "../save-card";
@@ -74,7 +76,9 @@ function outputLabel(review: Review) {
     : choices.contacts
       ? "没有可分享的联系方式"
       : "不带联系方式";
-  return contact + (address ? "，带主页二维码。" : "，不带二维码。") + "上下滑动核对整张图。";
+  return (
+    contact + (address ? "，带主页二维码。" : "，不带二维码。") + "点按放大或还原，可双指缩放。"
+  );
 }
 
 function Artwork({ review }: { review: Review }) {
@@ -83,21 +87,29 @@ function Artwork({ review }: { review: Review }) {
     read,
     broken,
   } = review;
+  const viewport = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const frame = viewport.current;
+    const image = frame?.querySelector("img");
+    if (!frame || !image || !review.state.read) return;
+    const stop = watchPaper(frame, image);
+    // 默认先看到最底部实际附上的联系渠道和主页码，滚动可核对整张长图。
+    if (preview?.details.contacts.length || preview?.details.address)
+      frame.scrollTop = frame.scrollHeight;
+    return stop;
+  }, [preview, review.state.read]);
   if (!preview) return null;
   return (
-    <div className="image-sheet-scroll" tabIndex={0} role="region" aria-label="核对长图">
-      <img
-        src={preview.url}
-        alt="分享版长图成品"
-        onError={broken}
-        onLoad={(event) => {
-          // 默认先看到最底部实际附上的联系渠道和主页码，滚动可核对整张长图。
-          const frame = event.currentTarget.parentElement;
-          if (frame && (preview.details.contacts.length || preview.details.address))
-            frame.scrollTop = frame.scrollHeight;
-          read();
-        }}
-      />
+    <div
+      className="image-sheet-scroll"
+      ref={viewport}
+      tabIndex={0}
+      role="region"
+      aria-label="核对长图"
+    >
+      <div className="image-proof-sheet">
+        <img src={preview.url} alt="分享版长图成品" onError={broken} onLoad={read} />
+      </div>
     </div>
   );
 }

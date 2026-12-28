@@ -1,5 +1,4 @@
-/* 本人、访客、工作台和长图共用一份说明书。按实际栏宽重排，手机正文至少 16px。
-   390px 的导出容器即使放在电脑里，也应与手机同版。原模板的生成文件保持不变。 */
+/* 本人、访客、工作台和长图共用一份固定版式的说明书。纸面外的工具按阅读区域排布。 */
 :root {
   --profile-paper-width: 1120px;
   --profile-drawer-width: 520px;
@@ -15,10 +14,8 @@
   overflow-wrap: anywhere;
   background: white;
   text-align: left;
+  letter-spacing: normal;
   color: #252331;
-}
-.profile-document {
-  width: 100%;
 }
 .paper-state {
   text-align: center;
