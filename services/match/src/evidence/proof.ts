@@ -1,7 +1,7 @@
 import type { ResourceKind } from "@jiaoji/schema";
 import type { ProjectFact } from "../member-data";
 import { needsVisible, safeText } from "./authorization";
-import { addressedOffer, incompatible, supports } from "./constraints";
+import { addressedOffer, constrainedClaim, incompatible, supports } from "./constraints";
 import { relevance, seeksCompany, topics } from "./terms";
 import type { EvidenceFact, NeedEvidence } from "./types";
 
@@ -33,14 +33,16 @@ export function directions(needs?: NeedEvidence, intent?: string): Requested[] {
 }
 
 // 明写其他人分工时，只有单独标明本人负责的部分可以支持求助。
-function personalLines(text: string) {
+function personalLines(lines: string[]) {
   const others =
-    /(?:由|归|交给)(?:队友|同事|伙伴|他人|别人|其他人)|(?:^|[，,])(?:我们|团队|小组|队友|同事|他人|别人|其他人|朋友|公司|他们|她们|组员)/u;
-  if (!others.test(text)) return [text];
-  return text
-    .split(/[，,]/u)
-    .map((part) => part.trim())
-    .filter((part) => /^(?:由)?(?:我(?!们)|本人)/u.test(part) && !others.test(part));
+    /(?:由|归|交给)(?:队友|同事|伙伴|他人|别人|其他人)|^(?:我的)?(?:我们|团队|小组|队友|同事|他人|别人|其他人|朋友|公司|他们|她们|组员)/u;
+  const parts = lines.flatMap((line) => line.split(/[，,]/u).map((part) => part.trim()));
+  if (!parts.some((part) => others.test(part))) return lines;
+  const mine = /^(?:由)?(?:我(?!们)|本人)/u;
+  // 未标明归属的分句可能限定了本人的供给。不能删掉它再把前半句当成无条件承诺。
+  if (parts.some((part) => mine.test(part) === others.test(part))) return [];
+  const claims = parts.filter((part) => mine.test(part));
+  return claims.length === 1 ? claims : [];
 }
 
 // 看板记录能证明参与，不能把队伍给出的简介当成个人的承诺。
@@ -68,12 +70,15 @@ function excerpts(fact: EvidenceFact & Partial<Pick<ProjectFact, "project">>): Q
     const record = `《${title}》${by}${summary ? "：" + summary : ""}`;
     return text.endsWith(record) && safeText(record) ? projectQuotes(id, project) : [];
   }
+  if (fact.role !== "interest" && constrainedClaim(text)) return [];
   const direct = fact.role === "offer" && addressedOffer(text);
-  return text
+  const lines = text
     .split(/[。！；;\n]/u)
     .map((line) => line.trim())
-    .filter((line) => line && !/[?？]/u.test(line))
-    .flatMap((line) => (fact.role === "interest" ? [line] : personalLines(line)))
+    .filter(Boolean);
+  const statements = fact.role === "interest" ? lines : personalLines(lines);
+  return statements
+    .filter((line) => !/[?？]/u.test(line))
     .filter(
       (line) =>
         !/(?:我|在|也|还|正)(?:想|希望|需要|缺|找)|互补|交换条件|他也需要|私下|需要找人|我还在学/u.test(
