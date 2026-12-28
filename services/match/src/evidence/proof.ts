@@ -1,7 +1,7 @@
 import type { ResourceKind } from "@jiaoji/schema";
 import type { ProjectFact } from "../member-data";
 import { needsVisible, safeText } from "./authorization";
-import { addressedOffer, constrainedClaim, incompatible, supports } from "./constraints";
+import { addressedOffer, constrainedClaim, incompatible, supports, workText } from "./constraints";
 import { relevance, seeksCompany, topics } from "./terms";
 import type { EvidenceFact, NeedEvidence } from "./types";
 
@@ -85,7 +85,13 @@ function excerpts(fact: EvidenceFact & Partial<Pick<ProjectFact, "project">>): Q
           line,
         ),
     )
-    .map((line) => ({ id, text: line, category, direct, terms: topics(line) }));
+    .map((line) => ({
+      id,
+      text: line,
+      category,
+      direct,
+      terms: topics(fact.role === "interest" ? line : workText(line)),
+    }));
 }
 
 function supportsRequest(request: Requested, claim: Quote) {

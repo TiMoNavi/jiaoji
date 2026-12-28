@@ -74,6 +74,35 @@ it("混合署名仅引用本人明确负责的部分，不抹掉限制", () => {
 });
 
 it.each([
+  "听说小王讲了灯光编程",
+  "看小王做了灯光编程",
+  "老师教了灯光编程",
+  "老师教过灯光编程",
+  "负责灯光编程的是小王",
+  "负责灯光编程的是小王，我负责整理剪辑字幕，制作过演出当晚的流程手册",
+  "我负责整理剪辑字幕，老师教了灯光编程",
+  "我负责整理剪辑字幕，小王负责灯光编程",
+  "小王做了灯光编程，我负责整理剪辑字幕",
+])("动词前有其他主语或分工倒装时，不记作本人经历 · %s", (text) => {
+  expect(judgePair(pairOf("想学灯光编程", text)).card).toBeNull();
+});
+
+it.each([
+  "做了灯光编程",
+  "我教了灯光编程",
+  "本人讲了灯光编程",
+  "我负责的是灯光编程",
+  "在演出中做过灯光编程",
+])("句首动作或明确说本人做的经历仍可核实 · %s", (text) => {
+  expect(reason(pairOf("想学灯光编程", text))).toContain(text);
+});
+
+it.each(["押金两千元", "保证金 500 元", "押金另付"])("另起一句的费用不能省略 · %s", (condition) => {
+  const offer = "我可以提供拍摄设备。" + condition + "。";
+  expect(judgePair(pairOf("想借拍摄设备", offer, "offer")).card).toBeNull();
+});
+
+it.each([
   "同事负责交通，我可以提供拍摄设备，但不外借",
   "同事负责交通，我可以提供拍摄设备，仅限本组",
   "我可以提供拍摄设备，但不外借，同事负责交通",
@@ -122,4 +151,160 @@ it("超过画布空间时整句略去，不能拆掉原本的条件，也不露�
   const pair = pairOf("想先学手绘地图", "制作过手绘地图，" + "细节要看现场安排和工具".repeat(11));
   pair.candidate.profile!.rank.unshift(fact("开发过手绘地图内部课程"));
   expect(reason(pair)).not.toMatch(/细节要|内部课程|制作过/u);
+});
+
+const routeExperience =
+  "在《拐角导航》中调试过室内定位漂移，负责对照步行轨迹和蓝牙信号，逐段校准转角位置。";
+
+it("双方的长事实放不下时，优先连起公开目标和 TA 在项目里做过的事", () => {
+  const pair = pairOf("调试室内定位漂移", routeExperience);
+  const offer = fact("帮你看路径草图，找出容易走错的路口", "offer");
+  pair.viewer.profile!.rank = [offer];
+  pair.viewer.profile!.cite = [offer];
+  pair.candidate.needs = needs("帮忙看路径草图，找出容易走错的路口");
+  expect(judgePair(pair).card?.kind).toBe("mutual");
+  expect(reason(pair)).toBe("你想调试室内定位漂移，TA在《拐角导航》中调试过室内定位漂移");
+  pair.candidate.needs = needs("帮忙看路径草图，找出容易走错的路口", true);
+  expect(reason(pair)).toBe("你想调试室内定位漂移，TA在《拐角导航》中调试过室内定位漂移");
+  pair.viewer.needs = needs("保密试验想调试室内定位漂移", true);
+  expect(reason(pair)).not.toMatch(/保密试验|你想|路径草图|你关注/u);
+});
+
+it("从并列的实作里选出能独立支持需要的原句，空间足够时仍写出双方经历", () => {
+  const pair = pairOf(
+    "想做天文观测",
+    "制作过校庆活动海报，记录过天文观测数据，负责归档历年的夜间值守日志",
+  );
+  pair.candidate.needs = needs("天文观测记录");
+  expect(reason(pair)).toBe("你想做天文观测，TA记录过天文观测数据，你维护过天文观测记录");
+});
+
+it("公开目标整句太长时，双方原句的共同词仍能接到完整项目经历", () => {
+  const pair = pairOf(
+    "想给来参观的同学做一套导览工具，弄清楚室内定位漂移出现在哪个走廊",
+    routeExperience,
+  );
+  expect(reason(pair)).toBe("你关注室内定位漂移，TA在《拐角导航》中调试过室内定位漂移");
+  pair.viewer.needs = needs("私下排查室内定位漂移出现在哪个走廊", true);
+  expect(reason(pair)).not.toMatch(/你关注|你想|私下|走廊/u);
+});
+
+it("带有后续依赖的分句不能用作独立经历", () => {
+  const pair = pairOf(
+    "想学整理口述史",
+    "整理过口述史之后，负责审校社区博物馆周年展览的路线说明和图文，制作过来宾纪念册",
+  );
+  expect(reason(pair)).not.toContain("整理过口述史之后");
+});
+
+it("同一方向要有独立的行为依据，不能将沿途看到的话题接到另一件实作上", () => {
+  const pair = pairOf("想学灯光编程", "录制过多期舞台剧的幕后花絮，现场有灯光编程和音响调试的演示");
+  expect(reason(pair)).not.toMatch(/录制过|TA现场有|TA做过|TA负责/u);
+});
+
+it.each(["在《蓝牙信号》中绘制过插图", "绘制过《蓝牙信号》的插图", "绘制过插图《蓝牙信号》"])(
+  "只在书名里命中时，短句、长句都不把其他分工当成对应经验 · %s",
+  (part) => {
+    for (const tail of ["", "，负责配套资料的版式整理，制作过面向观众的演示海报"]) {
+      expect(judgePair(pairOf("想了解蓝牙信号", part + tail)).card).toBeNull();
+    }
+  },
+);
+
+it("同时有书名和实际经历时，选与需求直接相关的完整行为", () => {
+  const pair = pairOf(
+    "想了解蓝牙信号",
+    "绘制过《蓝牙信号》的插图，负责蓝牙信号采集，制作过面向观众的演示海报",
+  );
+  expect(reason(pair)).toBe("你想了解蓝牙信号，TA负责蓝牙信号采集");
+});
+
+it("第一本书有署名不能给第二本背书，书名中的授课和出借也不能作为承诺", () => {
+  const text = "我是《画册》的作者，绘制过《蓝牙信号》的插图";
+  expect(judgePair(pairOf("想了解蓝牙信号", text)).card).toBeNull();
+  expect(judgePair(pairOf("想借拍摄设备", "我是《可以提供拍摄设备》的作者")).card).toBeNull();
+  expect(judgePair(pairOf("找陶艺教练", "我是《陶艺教练》的作者")).card).toBeNull();
+});
+
+it("个人明确署名和看板项目仍能证明作品归属，团队项目不写成独立完成", () => {
+  const pair = pairOf("想了解河岸地图", "我是《河岸地图》的作者");
+  expect(reason(pair)).toContain("《河岸地图》的作者");
+  const record = {
+    ...fact("在本场活动提交的项目《河岸地图》（团队作品）：标注渡口"),
+    id: "p_river",
+    block: "本场项目",
+    project: { title: "河岸地图", by: "（团队作品）", summary: "标注渡口" },
+  };
+  pair.candidate.profile!.rank = [record];
+  pair.candidate.profile!.cite = [record];
+  expect(reason(pair)).toContain("TA参与了《河岸地图》（团队作品）");
+  expect(reason({ ...pair, intent: "想了解渡口" })).toContain("《河岸地图》（团队作品）");
+  expect(judgePair({ ...pair, intent: "找河岸地图导师" }).card).toBeNull();
+});
+
+it.each(["错过", "跳过", "略过", "路过", "绕过"])(
+  "不能仅凭“过”字或另一个分工推断有实际经历 · %s",
+  (verb) => {
+    const first = verb + "灯光编程培训";
+    for (const tail of ["", "，负责从演出录像中整理字幕和海报，制作过演出当晚的流程手册"]) {
+      expect(judgePair(pairOf("想学灯光编程", first + tail)).card).toBeNull();
+    }
+  },
+);
+
+it.each(["需要支付押金并当面签收", "等负责人同意", "须签署借用协议", "需场馆批准", "要先交保证金"])(
+  "跨句的交付条件不能从供给中剥离 · %s",
+  (condition) => {
+    for (const offer of [
+      "我可以提供拍摄设备。" + condition + "。",
+      condition + "；我可以提供拍摄设备",
+    ]) {
+      expect(judgePair(pairOf("想借拍摄设备", offer, "offer")).card).toBeNull();
+    }
+  },
+);
+
+it("供给本身仍不确定时，不能只认后面“可以提供”的半句话", () => {
+  expect(judgePair(pairOf("想借拍摄设备", "我可能可以提供拍摄设备", "offer")).card).toBeNull();
+});
+
+it.each(["具体范围尚在协商", "是否能借还不确定", "细节仍需确认", "可借日期待定"])(
+  "限制不因逗号或换句丢失 · %s",
+  (limit) => {
+    for (const mark of ["，", "。"]) {
+      expect(
+        judgePair(pairOf("想借拍摄设备", "我可以提供拍摄设备" + mark + limit, "offer")).card,
+      ).toBeNull();
+    }
+  },
+);
+
+it("两条长兴趣只取双方都写过的完整词组，不从兴趣推导分工", () => {
+  const pair = pairOf(
+    "找手绘地图同好",
+    "喜欢沿河散步和手绘地图，记录不同桥洞在雨季的水位变化",
+    "interest",
+  );
+  expect(reason(pair)).toContain("手绘地图");
+  const mine = fact("我也常沿河散步，平时用手绘地图标记轮椅通行点", "interest");
+  pair.viewer.needs = undefined;
+  pair.viewer.profile!.rank = [mine];
+  pair.viewer.profile!.cite = [mine];
+  const line = reason(pair);
+  expect(line).toContain("手绘地图");
+  expect(line).toContain("沿河散步");
+  expect(line).not.toMatch(/玩法|教|轮椅|水位|分工/u);
+  pair.viewer.profile!.cite = [];
+  expect(judgePair(pair).card).toBeNull();
+});
+
+it("长兴趣不能用私人目标或只有排序授权的文字凑共同词", () => {
+  const pair = pairOf(
+    "找观星同好",
+    "周末喜欢在远郊观星，偶尔还会带着望远镜寻找星云和星团",
+    "interest",
+  );
+  pair.viewer.needs = needs("私下学习观星想找观星同好", true);
+  pair.viewer.profile!.rank.push(fact("只在内部分享的观星经验", "interest"));
+  expect(reason(pair)).not.toMatch(/私下|内部|你们都|同好/u);
 });

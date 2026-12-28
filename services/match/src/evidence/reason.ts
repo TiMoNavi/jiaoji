@@ -1,5 +1,6 @@
 import { safeText } from "./authorization";
-import { topics } from "./terms";
+import { constrainedClaim, independentAction, supports, workText } from "./constraints";
+import { relevance, topics } from "./terms";
 import type { EvidenceCard, EvidenceFact, PairInput } from "./types";
 import type { Quote } from "./proof";
 
@@ -7,21 +8,30 @@ type Surface = PairInput["surface"];
 const fits = (text: string) => text.length <= 30 && safeText(text);
 const segmenter = new Intl.Segmenter("zh-CN", { granularity: "word" });
 
-/** 只有双方原句都能引用时，才可以从中找重复出现的完整词。 */
-function sharedWords({ publicRequest, text }: Quote) {
-  if (!publicRequest) return [];
+// 中文分词有时把一个词拆成数个单字。只连接紧邻的词，不跨标点、虚词或通用描述。
+function phrasesIn(text: string) {
   const phrases = new Set<string>();
-  let previous = "";
-  for (const { segment } of segmenter.segment(text)) {
-    if (segment.length < 2 || !publicRequest.includes(segment) || !topics(segment).size) {
-      previous = "";
+  const skip =
+    /^(?:我|你|他|她|我们|大家|在|去|会|常|常常|经常|平时|喜欢|热爱|爱好|爱|对|用|的|地|了|也|和|与|或|及|还|想|要|找|同好)$/u;
+  let run: string[] = [];
+  for (const { segment, isWordLike } of segmenter.segment(text)) {
+    if (!isWordLike || skip.test(segment) || (segment.length > 1 && !topics(segment).size)) {
+      run = [];
       continue;
     }
-    if (previous && publicRequest.includes(previous + segment)) phrases.add(previous + segment);
-    phrases.add(segment);
-    previous = segment;
+    run = [...run.map((part) => part + segment), segment].filter((part) => part.length <= 12);
+    for (const part of run) if (part.length >= 2) phrases.add(part);
   }
-  return [...phrases].sort((a, b) => b.length - a.length);
+  return phrases;
+}
+
+/** 两边都按完整词核对，不用仅供排序的需要或检索时扩写的同义词。 */
+function sharedWords(text: string, source?: string) {
+  if (!source || constrainedClaim(source) || constrainedClaim(text)) return [];
+  const original = phrasesIn(source);
+  return [...phrasesIn(text)]
+    .filter((part) => original.has(part) && topics(part).size)
+    .sort((a, b) => b.length - a.length);
 }
 
 function currentNeed(text: string) {
@@ -51,6 +61,60 @@ function statement(quote: Quote, person: "你" | "TA", short = false) {
   return person + text;
 }
 
+// 只在整条经历放不下时，从并列实作中选一条完整事实。不能把前一句的动作接到后一句的话题上。
+function relevantAction(quote: Quote, request: string) {
+  const { text, category } = quote;
+  if (quote.project || quote.direct || (category && !["skill", "experience"].includes(category)))
+    return;
+  const caveat =
+    /不|没|无权|未|仅|只|但|若|须|待|需要|要看|条件|限制|审批|根据|取决|看情况|协商|可能|团队|公司|同事|同学|别人|他|她|队友|伙伴|朋友|组员|由|转述/u;
+  if (constrainedClaim(text) || caveat.test(text)) return;
+  const step = /^(?:逐[\p{Script=Han}]|分步|依次|分别|反复).{4,}$/u;
+  const parts = text.split(/[，,]/u).map((part) => part.trim());
+  const unfinished = /(?:和|与|或|的|及|后|前|并|再|为|包括|其中|如|但|[：:（(])$/u;
+  if (parts.some((part) => unfinished.test(part))) return;
+  if (
+    parts.length < 2 ||
+    !parts.every((part) => independentAction(shorter(part)) || step.test(part))
+  )
+    return;
+  const sought = topics(request);
+  let best = 0;
+  let found: Quote | undefined;
+  for (const part of parts) {
+    if (!independentAction(shorter(part)) || !supports(request, null, part)) continue;
+    // 作品名能说明场景，不能替代本人的具体分工。
+    const terms = topics(workText(shorter(part)));
+    const score = relevance(sought, terms);
+    if (score > best) {
+      best = score;
+      found = { ...quote, text: part, terms };
+    }
+  }
+  return found;
+}
+
+function topicLine(quote: Quote, facts: string[]) {
+  for (const topic of sharedWords(workText(quote.text), quote.publicRequest)) {
+    const brief = facts.map((part) => `你关注${topic}，${part}`).find(fits);
+    if (brief) return brief;
+  }
+}
+
+function focusedHelp(their: Quote, own: Quote | null) {
+  if (!their.publicRequest || fits(statement(their, "TA"))) return;
+  const action = relevantAction(their, their.publicRequest);
+  if (!action) return;
+  const goal = currentNeed(their.publicRequest);
+  const facts = [statement(action, "TA"), statement(action, "TA", true)];
+  const lines = facts.map((part) => goal + "，" + part);
+  if (own) {
+    const together = lines.map((line) => line + "，" + statement(own, "你")).find(fits);
+    if (together) return together;
+  }
+  return lines.find(fits) ?? topicLine(action, facts);
+}
+
 function pairLine(their: Quote, own: Quote) {
   const first = statement(their, "TA");
   const second = statement(own, "你");
@@ -63,7 +127,7 @@ function pairLine(their: Quote, own: Quote) {
   const full = options.find(fits);
   if (full) return full;
   if (their.project) return;
-  return sharedWords(their)
+  return sharedWords(workText(their.text), their.publicRequest)
     .map((word) => `可问TA${word}，${second}`)
     .find(fits);
 }
@@ -79,10 +143,8 @@ function shortHelp(their: Quote, surface: Surface) {
       /^(?:我)?(?:想|希望|需要)?找(?:会|能|擅长|懂)(.{2,12})的(?:人|队友|伙伴)$/u,
     );
     if (ask && fits(`你关注${ask[1]}，${fact}`)) return `你关注${ask[1]}，${fact}`;
-    for (const topic of sharedWords(their)) {
-      const brief = `你关注${topic}，${fact}`;
-      if (fits(brief)) return brief;
-    }
+    const brief = topicLine(their, [fact]);
+    if (brief) return brief;
   }
   const link = surface === "team" ? "可聊聊队里怎么分工" : "你可以先问问细节";
   if (fits(fact + "，" + link)) return fact + "，" + link;
@@ -96,11 +158,11 @@ function shortHelp(their: Quote, surface: Surface) {
 }
 
 export function helpCard(their: Quote, own: Quote | null, surface?: Surface): EvidenceCard {
-  const both = own && pairLine(their, own);
-  const team = both && surface === "team" && fits(both + "，可聊分工");
+  const line = focusedHelp(their, own) ?? (own && pairLine(their, own));
+  const team = own && line && surface === "team" && fits(line + "，可聊分工");
   return {
     kind: own ? "mutual" : "help",
-    reason: team ? both + "，可聊分工" : (both ?? shortHelp(their, surface)),
+    reason: team ? line + "，可聊分工" : (line ?? shortHelp(their, surface)),
     fact_ids: [their.id],
     viewer_fact_ids: own ? [own.id] : [],
   };
@@ -118,6 +180,15 @@ function interests(their: Quote, own: Quote | null) {
   if (their.publicRequest) {
     const line = currentNeed(their.publicRequest) + "，" + statement(their, "TA");
     if (fits(line)) return line;
+  }
+  const words = sharedWords(their.text, own?.text ?? their.publicRequest);
+  const first = words[0];
+  if (first) {
+    const next = words.find((word) => their.text.split(first).some((rest) => rest.includes(word)));
+    const common = "你们都提到「" + first + "」";
+    const two = common + "和「" + next + "」";
+    if (next && fits(two)) return two;
+    if (fits(common)) return common;
   }
   const start = `TA提到「${their.text}」，你可以从兴趣聊起`;
   if (fits(start)) return start;

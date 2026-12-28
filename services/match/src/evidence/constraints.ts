@@ -26,25 +26,63 @@ function requiredResource(text: string, category: ResourceKind | null) {
 }
 
 const passive =
-  /参加过|旁听过|听说过|参观过|参访过|去过|看过|看别人|听过|读过|学过|接触过|借过|用过|使用过/u;
+  /参加过|旁听过|听说过|参观过|参访过|去过|看过|看别人|听过|读过|学过|接触过|借过|用过|使用过|错过|跳过|略过|绕过|路过/u;
 const tentative =
   /想学|想找|正在找|求助|想认识|感兴趣|希望有人|在找人|计划学习|初学|(?:是|纯|刚|我)新手|入门中|入门者/u;
 const negative =
   /不会|不懂|不擅长|不能|无法|没做过|没学过|没有.{0,6}(?:资格|经验|能力|资源)|暂不|不再|拒绝|不提供|从未|从没|尚未|并未|未曾|不曾|并非|不负责|不参与|不愿意|(?:没(?:有)?|未|不是).{0,12}(?:过|负责|参与|提供|做的|我|本人)/u;
 const restricted =
   /(?:不|禁止|谢绝|不可|不得)(?:对外|再)?(?:借|外借|出借|出租|外租|开放|共享|提供)|仅限|只限|限于|限本|(?:仅|只)(?:提供给|借给|租给|供|给|向|对|接受|允许)|如果|除非|前提|须先|需先|需经|经批准|审批后/u;
+const uncertain =
+  /不确定|不一定|未必|未定|待定|没定|没确定|也许|或许|可能(?:会|还|需|可|能|提供|帮|借)|在(?:协商|商量|商议|确认)|(?:协商|商量|商议|确认)中|(?:需|要|待)(?:另行|再)?(?:协商|商量|商议|确认|批准)|另谈/u;
+const prerequisite =
+  /(?:^|[。！；，;,\n])\s*(?:必须|务必|需(?!求)|须|得先|要先|条件是|押金|保证金|定金|租金)|[需须等经待得先要][^。！；，;,\n]{0,16}(?:同意|许可|审核|审批|批准|授权|签字|签收|签约|签署|押金|保证金)|(?:支付|缴纳|预付|收取|交).{0,6}(?:押金|保证金|定金|费用)/u;
 
 /** 否定或限制可能另起一句。未能核实适用范围时不能只凭前面的肯定句判断。 */
 export function constrainedClaim(text: string) {
-  return negative.test(text) || restricted.test(text);
+  return (
+    negative.test(text) || restricted.test(text) || uncertain.test(text) || prerequisite.test(text)
+  );
 }
 
+// “过”也能表示错失、经过或省略，只认明确写出实作的动词。
+const performed =
+  /(?:[做写拍剪画录教带搭修讲调测建]|制作|实现|研发|搭建|主持|设计|完成|维护|组织|策划|编写|修复|开发|参与|调试|校准|排查|解决|优化|演示|示范|指导|讲解|培训|管理|负责|带领|协助|测试|验证|分析|研究|改进|改造|绘制|整理|记录|拍摄|录制|剪辑|编辑|采访|校对|翻译|公开|分享|发布|运营|策展|布置|安装|维修|加工|操作|跟进|对接|实施|主导)[过了]/u;
 const action =
-  /[\p{Script=Han}]{1,4}过|曾任|已完成|已上线|曾负责|负责.{2,}|独立.{2,}|(?:制作|实现|研发|搭建|主持|设计|完成|维护|组织|策划|编写|修复|开发)了|已发布|已发表|有.{2,15}(?:案例|经验|样片|作品)|^(?:我|本人)?(?:会|能|可以|擅长|提供|愿意).{2,}/u;
+  /^(?:我|本人)?(?:曾任|已完成|已上线|已发布|已发表|有.{2,15}(?:案例|经验|样片|作品)|(?:曾负责|只?负责|独立|会|能|可以|擅长|提供|愿意).{2,})/u;
+
+// 一段里的本人动作不能给另一段的转述背书。仅保留明确的自述、署名或场景前缀。
+function attributable(part: string) {
+  if (/负责.+的(?:人)?是/u.test(part)) return false;
+  const verb = performed.exec(part);
+  if (!verb) return !part.includes("负责") || action.test(part.trim());
+  const before = part.slice(0, verb.index).trim();
+  if (/^(?:我|本人)?(?:曾经|曾|此前|以前|独立|亲自)?$/u.test(before)) return true;
+  return (
+    verb[0].endsWith("过") &&
+    /^(?:我|本人)?(?:署名|在[\p{Script=Han}\s]{1,20}[中里]|为[\p{Script=Han}]{2,12})$/u.test(before)
+  );
+}
+
+export function independentAction(text: string) {
+  const body = text.replace(/^(?:我|本人)/u, "");
+  const verb = performed.exec(body);
+  return (
+    (verb?.index === 0 && body.length >= verb[0].length + 2) ||
+    /^(?:曾?负责|已完成|独立完成).{2,}$/u.test(body)
+  );
+}
 
 // 只认开头明确的本人署名。“看过这部作品”或“认识作者”不属于作品经历。
 const authorship =
   /^(?:我是|本人是|作为)?(?:本场|本次)?(?:作品|项目)?《[^《》\n]{1,60}》的?(?:联合|共同)?作者(?:$|[，,、])/u;
+const titles = /《[^》]*》/gu;
+
+/** 仅明确的本人作品署名可以用书名匹配。看板项目由项目记录单独核对。 */
+export function workText(text: string) {
+  const by = authorship.exec(text)?.[0] ?? "";
+  return by + text.slice(by.length).replace(titles, " ");
+}
 
 /** 仅供给栏里直接说给读者的承诺可省略“我可以”，其他栏目里的同一句可能只是转述。 */
 export function addressedOffer(text: string) {
@@ -66,16 +104,23 @@ export function supports(
 ) {
   if (offer && category && offer !== category) return false;
   if (constrainedClaim(quote) || tentative.test(quote) || passive.test(quote)) return false;
+  const work = quote.replace(titles, " ");
+  if (!work.split(/[，,]/u).every(attributable)) return false;
   if (
     /导师|教练|师傅|讲师|授课|培训师|教我/u.test(need) &&
-    !/教过|指导过|授课|带过|能教|可教|可以教|可以带|带教|教练|讲师/u.test(quote)
+    !/教过|指导过|授课|带过|能教|可教|可以教|可以带|带教|教练|讲师/u.test(work)
   )
     return false;
   const resource = requiredResource(need, category);
   if (offer && resource && offer !== resource) return false;
   const requires = resource && supplies[resource];
-  if (requires) return requires.test(quote);
-  return action.test(quote) || authorship.test(quote) || (direct && addressedOffer(quote));
+  if (requires) return requires.test(work);
+  return (
+    performed.test(work) ||
+    action.test(work) ||
+    authorship.test(quote) ||
+    (direct && addressedOffer(quote))
+  );
 }
 
 const clockTimes = /上午|下午|中午|晚上|凌晨|早上|早晨|晚间|夜间|午后|清晨|傍晚/gu;
