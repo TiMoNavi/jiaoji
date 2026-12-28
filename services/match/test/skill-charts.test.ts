@@ -157,6 +157,60 @@ it("可提供、近况、个人介绍里的实作均用实心，自述才用空�
   ]);
 });
 
+it.each([
+  "我做过室内定位，我会手绘",
+  "我会手绘，我做过室内定位",
+  "我会手绘，也做过室内定位",
+  "我做过室内定位、我也会手绘",
+  "我会手绘；在校园里调试过室内定位",
+])("同一条原话“%s”的实心和空心分开判断，标签不能串到其他分句", (text) => {
+  const original = { ...fact(text, "now"), block: "about" };
+  for (const tags of [[], ["室内定位", "手绘"]]) {
+    const cite = [{ ...original, tags }];
+    const rows = chartRows(
+      [{ user_id: randomUUID(), pub_no: 1, rank: [original], cite }],
+      "person",
+    );
+    expect(rows).toHaveLength(2);
+    for (const [skill, kind] of [
+      ["室内定位", "practice"],
+      ["手绘", "statement"],
+    ]) {
+      const row = rows.find((entry) => entry.skill === skill)!;
+      expect(row.count).toBe(1);
+      expect(row.evidence).toMatchObject([{ fact_id: original.id, quote: text, kind }]);
+    }
+  }
+});
+
+it.each(["我做过室内定位，我会室内定位", "我会室内定位，也做过室内定位"])(
+  "同一条原话“%s”提到同一项能力仍只计一格，保留实作",
+  (text) => {
+    const cite = [fact(text, "offer")];
+    const rows = chartRows([{ user_id: randomUUID(), pub_no: 1, rank: cite, cite }], "person");
+    expect(rows).toMatchObject([
+      { skill: "室内定位", count: 1, evidence: [{ quote: text, kind: "practice" }] },
+    ]);
+  },
+);
+
+it("并列的技能沿用前一个动作，下一分句单独判断", () => {
+  const cite = [fact("我负责室内定位和现场测试，我会手绘、排版")];
+  const rows = chartRows([{ user_id: randomUUID(), pub_no: 1, rank: cite, cite }], "person");
+  expect(rows.map(({ skill, evidence }) => [skill, evidence[0]?.kind])).toEqual([
+    ["室内定位", "practice"],
+    ["现场测试", "practice"],
+    ["手绘", "statement"],
+    ["排版", "statement"],
+  ]);
+});
+
+it("长经历不从另一句自述里借标签", () => {
+  const cite = [fact("我做过" + "很长的项目介绍".repeat(8) + "，我会手绘")];
+  const rows = chartRows([{ user_id: randomUUID(), pub_no: 1, rank: cite, cite }], "person");
+  expect(rows).toMatchObject([{ skill: "手绘", count: 1, evidence: [{ kind: "statement" }] }]);
+});
+
 it("相同姓名照样分别计数，同一人的重复依据不增加总人数，最多展示 60 项", () => {
   const people = Array.from({ length: 2 }, () => {
     const cite = [fact("负责和声"), fact("我会和声", "offer")];

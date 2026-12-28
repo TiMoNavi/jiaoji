@@ -10,7 +10,7 @@ import { constrainedClaim, independentAction } from "../evidence/constraints";
 type Fact = ProfileCandidate["cite"][number];
 type Row = SkillChart["rows"][number];
 type Kind = SkillChart["kind"];
-type Item = { fact: Fact; labels: string[]; kind: SkillEvidence["kind"] };
+type Item = { fact: Fact; clause: string; labels: string[]; kind: SkillEvidence["kind"] };
 
 function labelKey(text: string) {
   return text.normalize("NFKC").trim().toLowerCase();
@@ -28,43 +28,60 @@ function performed(text: string) {
   return independentAction(text) || action.test(text);
 }
 
-// 可提供、近况、经历等栏目里都可能有实作或转述，不能只按栏目判定。
-function unattributed(text: string) {
-  return text.split(/[，、,。；;：:\n]/u).some((part) => {
-    const sentence = part.trim();
-    const report =
-      /负责|参与|完成|(?:[做写拍剪画录教带搭修讲调测建]|设计|开发|制作|编写|绘制|组织|测试|调试)[过了]/u;
-    return report.test(sentence) && !performed(sentence);
-  });
+function unattributed(clause: string) {
+  const report =
+    /负责|参与|完成|(?:[做写拍剪画录教带搭修讲调测建]|设计|开发|制作|编写|绘制|组织|测试|调试)[过了]/u;
+  return report.test(clause) && !performed(clause);
 }
 
 // 只在连接词上拆开，保留“和声”“参与”“协调”等完整词。
 const words = new Intl.Segmenter("zh", { granularity: "word" });
-function phrases(text: string) {
-  const separated = Array.from(words.segment(text), ({ segment }) =>
-    /^(?:以及|和|与)$/u.test(segment) ? "、" : segment,
-  ).join("");
-  return separated
-    .split(/[，、,。；;：:\n]/u)
-    .map((part) => part.trim().replace(action, "").replace(preface, "").trim())
-    .filter((term) => term.length >= 2 && term.length <= 24 && !/^[\d\p{P}\s]+$/u.test(term));
+function normalizeClause(text: string) {
+  const clause = text.trim();
+  const joined = clause.replace(/^(我|本人)?(?:同时|而且|并且|另外|也|还|又|但)/u, "$1");
+  return performed(joined) || preface.test(joined) ? joined : clause;
 }
 
-function describe(fact: Fact): Item | undefined {
+function labelsFor(clause: string) {
+  const label = clause.replace(action, "").replace(preface, "").trim();
+  if (label.length < 2 || label.length > 24 || /^[\d\p{P}\s]+$/u.test(label)) return [];
+  return [label];
+}
+
+// “做过甲和乙”里乙沿用实作。“做过甲，也会乙”里乙重新按自述算。引文仍是同一条完整原话。
+function partsOf(fact: Fact, clauses: string[]) {
+  const items: Item[] = [];
+  let kind: SkillEvidence["kind"] | undefined;
+  for (const clause of clauses) {
+    if (performed(clause)) kind = "practice";
+    else if (preface.test(clause)) kind = "statement";
+    const tags = fact.tags?.filter((tag) => containsTerm(clause, tag) && safeText(tag)) ?? [];
+    if (!kind && fact.role !== "offer" && !tags.length) continue;
+    const labels = tags.length ? tags : labelsFor(clause);
+    items.push({ fact, clause, labels, kind: kind ?? "statement" });
+  }
+  return items;
+}
+
+// 实作和自述都可以写在可提供、近况或经历里。出处、否定、意愿和转述按整条事实核对。
+function describe(fact: Fact): Item[] {
   const { role, text, category } = fact;
-  if (constrainedClaim(text) || indirect.test(text) || unattributed(text)) return;
-  if (category && !["skill", "experience"].includes(category)) return;
-  if (!["offer", "identity", "now", "evidence"].includes(role)) return;
-  const tags = fact.tags?.filter((tag) => text.includes(tag) && safeText(tag)) ?? [];
-  const practice = performed(text.trim());
-  if (!practice && !tags.length && role !== "offer" && !preface.test(text)) return;
-  const labels = tags.length ? tags : phrases(text);
-  return { fact, labels, kind: practice ? "practice" : "statement" };
+  if (constrainedClaim(text) || indirect.test(text)) return [];
+  if (category && !["skill", "experience"].includes(category)) return [];
+  if (!["offer", "identity", "now", "evidence"].includes(role)) return [];
+  const groups = Array.from(words.segment(text), ({ segment }) =>
+    /^(?:以及|和|与)$/u.test(segment) ? "、" : segment,
+  )
+    .join("")
+    .split(/[，,。；;：:\n]/u)
+    .map((part) => part.split("、").map(normalizeClause).filter(Boolean));
+  if (groups.some((parts) => parts.some(unattributed))) return [];
+  return groups.flatMap((parts) => partsOf(fact, parts));
 }
 
 function items(profile: ProfileCandidate) {
   const allowed = new Set(authorized(profile).quotable.map((fact) => fact.id));
-  return profile.cite.flatMap((fact) => (allowed.has(fact.id) ? (describe(fact) ?? []) : []));
+  return profile.cite.flatMap((fact) => (allowed.has(fact.id) ? describe(fact) : []));
 }
 
 function containsTerm(text: string, term: string) {
@@ -79,9 +96,9 @@ function containsTerm(text: string, term: string) {
 
 // 只给经历关联本人明确列出的词，不能把单列的“技能10”或“JavaScript”并入其他标签。
 function supported(item: Item, terms: Set<string>) {
-  const { fact, labels, kind } = item;
+  const { clause, labels, kind } = item;
   if (kind === "statement") return labels;
-  const explicit = [...terms].filter((term) => term.length > 1 && containsTerm(fact.text, term));
+  const explicit = [...terms].filter((term) => term.length > 1 && containsTerm(clause, term));
   if (!labels.length) return explicit;
   return labels.flatMap((label) => {
     if (terms.has(label)) return [label];
@@ -99,11 +116,12 @@ function collect(rows: Map<string, Row>, profile: ProfileCandidate) {
     for (const skill of new Set(supported(item, terms))) {
       const key = labelKey(skill);
       const row = rows.get(key) ?? { skill, evidence: [], count: 0 };
-      if (
-        !row.evidence.some(
-          (entry) => entry.person_id === profile.user_id && entry.fact_id === fact.id,
-        )
-      ) {
+      const prior = row.evidence.find(
+        (entry) => entry.person_id === profile.user_id && entry.fact_id === fact.id,
+      );
+      if (prior) {
+        if (kind === "practice") prior.kind = kind;
+      } else {
         const block = getBlock(fact.block)?.label ?? "个人说明书";
         row.evidence.push({
           person_id: profile.user_id,
