@@ -179,6 +179,27 @@ it("超过画布空间时整句略去，不能拆掉原本的条件，也不露�
 
 const routeExperience =
   "在《拐角导航》中调试过室内定位漂移，负责对照步行轨迹和蓝牙信号，逐段校准转角位置。";
+const driftGoal = "调试室内定位漂移";
+
+it.each([
+  [driftGoal, "为展厅调试过室内定位漂移", "用可通行路线约束位置，改善走廊转弯时穿墙的问题"],
+  [driftGoal, "做过室内定位漂移的回放调试", "记录游客转弯时的错误提示，整理出复现路径"],
+  ["调试舞台音轨", "修复过舞台音轨", "采集多个位置的噪声样本，归纳出录音设备的检测方案"],
+])("长经历保留能独立核实的本人动作原句 · %s · %s", (request, work, detail) => {
+  const pair = pairOf(request, work + "，" + detail);
+  expect(reason(pair)).toBe("你想" + request + "，TA" + work);
+  pair.viewer.needs = needs(request, true);
+  expect(reason(pair)).not.toMatch(/你想|你关注|也提到/u);
+});
+
+it.each([
+  "记录了到场情况后才有资格，整理出复现路径",
+  "记录现场显示的错误提示，仍未解决转弯的问题",
+  "记录失败的尝试过程，整理出复现路径",
+])("有资格限制或尝试失败时只说双方提到的话题 · %s", (detail) => {
+  const pair = pairOf(driftGoal, "做过室内定位漂移的回放调试，" + detail);
+  expect(reason(pair)).toBe("你想调试室内定位漂移，TA的资料也提到「室内定位漂移」");
+});
 
 it("调试被拆成两个单字时，话题不能从半个动词起头", () => {
   const pair = pairOf("调试室内定位漂移", "可以一起调试室内定位漂移，实地复测信号", "offer");
