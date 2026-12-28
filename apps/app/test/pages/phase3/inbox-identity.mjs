@@ -158,9 +158,12 @@ async function retainSupplement(page) {
   const tabs = page.locator(".mail-tabs");
   await button(tabs, "发出的").click();
   await button(list(page), "补一句").click();
-  const edit = page.getByRole("textbox", { name: "补充留言" });
+  const edit = list(page).getByRole("textbox", { name: "补充留言" });
+  const send = list(page).getByRole("button", { name: "发送补充", exact: true, disabled: false });
   const draft = "还想讨论下周试走的时间。";
   await edit.fill(draft);
+  // 等表单确认补句可发送再切换焦点，全程不提交。
+  await send.waitFor();
   // 自动化浏览器可能让两个标签都保持窗口焦点。只模拟并排窗口的失焦和复焦，不合成 storage。
   const focus = () =>
     page.evaluate(() => {
@@ -174,6 +177,7 @@ async function retainSupplement(page) {
     assert(await checking.isHidden(), "身份核对中仍显示旧内容");
     assert.equal(await checking.locator("textarea").count(), 1);
   });
+  await send.waitFor();
   await edit.waitFor();
   assert((await edit.inputValue()) === draft, "同一账号复焦时丢失补句");
   await tabs.getByRole("button", { name: /收到的/ }).click();
@@ -237,7 +241,10 @@ async function logoutSucceeds(settings, page, scene) {
     settings.waitForURL(origin + "/"),
     page.waitForResponse((res) => res.url() === origin + accountPath && res.status() === 401),
     page.waitForURL(
-      (url) => url.pathname === "/login" && url.searchParams.get("return_to") === "/inbox",
+      (url) =>
+        url.pathname === "/login" &&
+        url.searchParams.get("return_to") === "/inbox?event_id=" + scene.eventId,
+      { timeout: 15000 },
     ),
     watchLogout(page, () => button(dialog, "重试退出").click()),
   ]);
