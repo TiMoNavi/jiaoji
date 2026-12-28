@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
-import { afterAll, beforeAll, expect, it } from "vitest";
+import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { createTestDb } from "@jiaoji/db/testing";
 import type { Db } from "@jiaoji/db";
 import { matchPersonCard, ProposeInput } from "@jiaoji/schema";
@@ -35,6 +35,33 @@ async function setup() {
   const query = { user_id, draft_version, fact_ids: [fact_id] };
   return { room, user_id, cover, fact_id, rev, summary, body, query };
 }
+
+it.each([true, false])("勾选短句 %s，切换到同版号的另一账号也不能代为发布", async (selected) => {
+  const previous = await setup();
+  const { room, user_id, body, fact_id } = await setup();
+  const { draft_version } = previous.body;
+  expect(body.draft_version).toBe(draft_version);
+  const read = vi.spyOn(room.service, "forEvent");
+  const preview = selected ? previous.body : { draft_version };
+  for (const owner_id of [previous.user_id, null, "", "bad", 42, {}]) {
+    const response = await room.publish(user_id, { ...preview, owner_id, public_page: true });
+    expect(response.status).toBe(owner_id === previous.user_id ? 409 : 422);
+    expect(await response.text()).toContain("重新打开");
+  }
+  expect(read).not.toHaveBeenCalled();
+  expect(room.count.default).toBe(0);
+  expect(await room.service.published(user_id)).toBeNull();
+  expect(await previous.room.service.published(previous.user_id)).toBeNull();
+  expect(await db.select().from(publications).where(eq(publications.userId, user_id))).toEqual([]);
+  const current = selected ? body : { draft_version };
+  const response = await room.publish(user_id, { ...current, owner_id: user_id });
+  expect(response.status).toBe(200);
+  expect(await response.json()).toMatchObject({ owner_id: user_id, pub_no: 1 });
+  const page = await room.service.published(user_id);
+  expect(page?.facts.find((fact) => fact.id === fact_id)?.cardSummary).toBe(
+    selected ? text : undefined,
+  );
+});
 
 it("短句仅在当次勾选后进入发布快照，不改事实、草稿、完整原文、外部分享或下次选择", async () => {
   const { room, user_id, fact_id, rev, body, query } = await setup();

@@ -115,7 +115,17 @@ export function draftRoutes(options: DraftOptions): ApiModule {
     });
     api.post(storyDraftPath, limit, async (c) => {
       const id = await identify(c, options);
-      const input = await jsonBody(c, StoryDraftInput);
+      const { owner_id, ...input } = await jsonBody(c, StoryDraftInput).catch((error: unknown) => {
+        if (error instanceof AppError && error.code === "validation_failed")
+          throw new AppError(
+            error.code,
+            "经历信息有误，请重新打开画像预览并核对账号和内容。",
+            error.details,
+          );
+        throw error;
+      });
+      if (owner_id !== undefined && owner_id.toLowerCase() !== id.toLowerCase())
+        throw new AppError("conflict", "登录账号已变化，请重新打开画像预览再提炼短句。");
       return c.json(await run(options, c, id, stories(options, id, input)));
     });
   };

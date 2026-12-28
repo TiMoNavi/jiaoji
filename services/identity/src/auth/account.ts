@@ -1,4 +1,5 @@
 import type { Hono } from "hono";
+import { Uuid } from "@jiaoji/schema";
 import { AppError, requireOrigin } from "@jiaoji/server";
 import { presentAccount } from "../account/service";
 import { readInput, sessionCookie, type AuthRuntime } from "./runtime";
@@ -9,6 +10,7 @@ export function registerAccount(routes: Hono, auth: AuthRuntime) {
   routes.get("/account/consents", async (c) => {
     const user = await requireAccount(c);
     return c.json({
+      owner_id: user.id,
       consents: await accounts.consents(user.id),
       policy_versions: accounts.versions,
     });
@@ -16,7 +18,12 @@ export function registerAccount(routes: Hono, auth: AuthRuntime) {
   routes.patch("/account/consents/match", async (c) => {
     requireOrigin(c, origin);
     const user = await requireAccount(c);
-    const { granted, policy_version: version } = await readInput(c);
+    const { granted, policy_version: version, owner_id } = await readInput(c);
+    const owner = Uuid.optional().safeParse(owner_id);
+    if (!owner.success)
+      throw new AppError("validation_failed", "无法核对账号，请重新打开页面再设置推荐。");
+    if (owner.data !== undefined && owner.data.toLowerCase() !== user.id.toLowerCase())
+      throw new AppError("conflict", "登录账号已变化，请重新打开页面再设置推荐。");
     if (typeof granted !== "boolean" || (granted && typeof version !== "string")) {
       throw new AppError("validation_failed", "请选择是否授权并确认当前政策版本");
     }

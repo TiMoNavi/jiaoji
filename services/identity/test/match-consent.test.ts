@@ -82,6 +82,33 @@ async function accountRequest(id: string) {
     });
 }
 
+it.each([true, false])(
+  "推荐授权 %s 只接受预览本人，错号和无效编号均不产生授权事件",
+  async (granted) => {
+    const current = await person();
+    const previous = await person();
+    if (!granted) await enable(current);
+    const request = await accountRequest(current);
+    const body = { granted, policy_version: versions.match };
+    const before = await history(current);
+    const events = await changes(current);
+    expect(await (await request()).json()).toMatchObject({ owner_id: current });
+    for (const owner_id of [previous, null, "", "bad", 42, {}]) {
+      const response = await request({ ...body, owner_id });
+      expect(response.status).toBe(owner_id === previous ? 409 : 422);
+      expect(await response.text()).toContain("重新打开");
+    }
+    expect(await history(current)).toEqual(before);
+    expect(await allowed(current)).toBe(!granted);
+    expect(await changes(current)).toEqual(events);
+    expect(await history(previous)).toEqual([]);
+    expect(await changes(previous)).toEqual([]);
+    expect((await request({ ...body, owner_id: current })).status).toBe(204);
+    expect(await allowed(current)).toBe(granted);
+    expect(await changes(current)).toHaveLength(events.length + 1);
+  },
+);
+
 it("首次发布前从本人接口明确关闭，读回已关闭，重复关闭与重发都不替本人开启", async () => {
   const id = await person();
   const request = await accountRequest(id);

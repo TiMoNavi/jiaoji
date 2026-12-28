@@ -294,21 +294,42 @@ it("未配置、模型限流、取消和断线不会重试或回显上游异常"
   expect(api.send).toHaveBeenCalledTimes(2);
 });
 
-it("独立经历说明只传临时序号，原编号和修订号由服务填回", async () => {
+it("经历起草前先核对预览账号，错人或字段无效不读资料、不扣额度、不调用模型", async () => {
   const api = setup();
-  const text = "我负责路线绘制";
-  api.send.mockResolvedValue(completion({ items: [{ n: 1, text }] }));
-  const response = await api.stories();
-  expect(response.status).toBe(200);
-  expect(await response.json()).toEqual({ ...facts, items: [{ ...item, text }] });
-  expect(api.storySources).toHaveBeenCalledTimes(2);
-  expect(api.storySources).toHaveBeenCalledWith({ ...input, user_id: id });
-  expect(api.redis.eval.mock.calls[0]![1]).toMatchObject({ arguments: [expect.any(String), "24"] });
-  const body = String(api.send.mock.calls[0]![1]?.body);
-  expect(body).toContain("jiaoji-story-editor");
-  expect(body).not.toContain(item.fact_id);
-  expect(body).not.toContain(id);
+  const other = randomUUID();
+  for (const owner_id of [other, null, "", "bad", 42, {}]) {
+    const response = await api.post(storyDraftPath, { ...input, owner_id });
+    expect(response.status).toBe(owner_id === other ? 409 : 422);
+    expect(await response.text()).toContain("重新打开");
+  }
+  expect(api.storySources).not.toHaveBeenCalled();
+  expect(api.redis.eval).not.toHaveBeenCalled();
+  expect(api.send).not.toHaveBeenCalled();
+  expect(api.onUsage).not.toHaveBeenCalled();
 });
+
+it.each([{}, { owner_id: id }])(
+  "经历起草只传临时序号，原编号和修订号由服务填回 %o",
+  async (extra) => {
+    const api = setup();
+    const text = "我负责路线绘制";
+    api.send.mockResolvedValue(completion({ items: [{ n: 1, text }] }));
+    const response = await api.post(storyDraftPath, { ...input, ...extra });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ ...facts, items: [{ ...item, text }] });
+    expect(api.storySources).toHaveBeenCalledTimes(2);
+    const query = { ...input, user_id: id };
+    expect(api.storySources.mock.calls).toStrictEqual([[query], [query]]);
+    expect(api.redis.eval.mock.calls[0]![1]).toMatchObject({
+      arguments: [expect.any(String), "24"],
+    });
+    const body = String(api.send.mock.calls[0]![1]?.body);
+    expect(body).toContain("jiaoji-story-editor");
+    expect(body).not.toContain(item.fact_id);
+    expect(body).not.toContain("owner_id");
+    expect(body).not.toContain(id);
+  },
+);
 
 it("外部请求超时仅花一次额度，取消模型请求后释放并发锁", async () => {
   const abort = new AbortController();
