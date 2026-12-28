@@ -70,12 +70,6 @@ function Summary({ view }: { view: Invitation }) {
     <>
       {view.identity.length > 0 && <p className="mail-identity">{view.identity.join(" · ")}</p>}
       {view.tagline && <p className="mail-tagline">{view.tagline}</p>}
-      {view.reason && (
-        <div className="mail-reason">
-          <strong>为什么是 TA</strong>
-          <p>{view.reason}</p>
-        </div>
-      )}
       {details.length > 0 && (
         <dl className="mail-details">
           {details.map(({ label, items }) => (

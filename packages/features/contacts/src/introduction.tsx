@@ -1,140 +1,144 @@
 import { newRequestId } from "@jiaoji/web-kit/lib/utils";
-import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, ArrowUpRight, Send } from "lucide-react";
+import { useRef, useState } from "react";
+import { ArrowLeft, ArrowUpRight } from "lucide-react";
 import { activeEvents, eventPhase, useSession } from "@jiaoji/web-kit/lib/session";
-import { deliver, loadTarget, type Receipt, type Target, type Source } from "./service";
+import {
+  Agreement,
+  EventProfileDialog,
+  OpeningMessage,
+  readRelationship,
+  useReviewedPeer,
+} from "@jiaoji/web-kit/contacts";
+import { decide, deliver, destination, loadTarget, type Receipt, type Source } from "./service";
 import { useRequest } from "./use-request";
 
 type Draft = { message: string; requestId: string };
-type EditorProps = { target: Target; source: Source; eventTitle: string };
+type View = { source: Source; eventTitle: string };
+type Peer = ReturnType<typeof useReviewedPeer>;
+type Incoming = { id: string; message: string; source: Source; peer: Peer };
 
-function TargetTitle({ target, eventTitle }: Pick<EditorProps, "target" | "eventTitle">) {
+function Result({ receipt }: { receipt: Receipt }) {
   return (
-    <>
-      <p className="mail-context">{eventTitle}</p>
-      <h2>想认识{target.name}</h2>
-      {target.handle && (
-        <a
-          className="mail-link"
-          href={"/p/" + encodeURIComponent(target.handle)}
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          查看对方的主页 <ArrowUpRight size={15} />
-        </a>
-      )}
-    </>
-  );
-}
-
-function useDraft(source: Source) {
-  const [message, setMessage] = useState("");
-  const [review, setReview] = useState(false);
-  const draft = useRef<Draft | null>(null);
-  const { run, value, busy, error } = useRequest<Receipt>();
-  function confirm() {
-    const text = message.trim();
-    if (!review || !text || busy || value) return;
-    if (!draft.current || draft.current.message !== text)
-      draft.current = { message: text, requestId: newRequestId() };
-    const { requestId } = draft.current;
-    void run((signal) => deliver(source, text, requestId, signal));
-  }
-  return { message, setMessage, review, setReview, value, busy, error, confirm };
-}
-type EditorState = ReturnType<typeof useDraft>;
-function EditorButtons({ state }: { state: EditorState }) {
-  const { review, busy, confirm, setReview, message } = state;
-  return (
-    <div className="mail-buttons">
-      {review ? (
-        <>
-          <button disabled={busy} className="mail-quiet" onClick={() => setReview(false)}>
-            修改
-          </button>
-          <button className="mail-primary" disabled={busy} onClick={confirm}>
-            <Send size={16} />
-            {busy ? "发送中…" : "确认发送"}
-          </button>
-        </>
-      ) : (
-        <button className="mail-primary" disabled={!message.trim()} onClick={() => setReview(true)}>
-          预览介绍
-        </button>
-      )}
+    <div role="status">
+      <a className="mail-receipt" href={receipt.href}>
+        {receipt.label}
+        <ArrowUpRight size={16} />
+      </a>
     </div>
   );
 }
-function DraftMessage({ state }: { state: EditorState }) {
-  const { review, message, setMessage, error } = state;
-  return (
-    <>
-      {review ? (
-        <p className="mail-note">{message.trim()}</p>
-      ) : (
-        <label className="mail-editor">
-          写给对方的介绍
-          <textarea
-            maxLength={500}
-            rows={5}
-            value={message}
-            onChange={(e) => setMessage(e.target.value)}
-            placeholder="想跟对方聊什么？从一句具体的问题开始吧。"
-          />
-          <span>{message.length} / 500</span>
-        </label>
-      )}
-      <p>
-        对方会看到你的名字和这段介绍。请勿写入私人信息。对方同意后，双方才能看到彼此设为交换后可见的联系方式。
-      </p>
+
+function useAcceptance(id: string, source: Source) {
+  const { run, busy, error, value } = useRequest<Receipt>();
+  const [open, show] = useState(false);
+  function accept() {
+    if (document.hidden || busy || value) return;
+    void run(async (signal) => {
+      const latest = await readRelationship(source, signal);
+      if (latest.kind !== "incoming" || latest.id !== id)
+        throw new Error("这条申请已变化，请到收件箱核对。");
+      signal.throwIfAborted();
+      await decide(id, "accepted", signal);
+      return destination(id, "contacts");
+    });
+  }
+  return { accept, busy, error, value, open, show };
+}
+function Received({ id, message, source, peer }: Incoming) {
+  const { accept, busy, error, value, open, show } = useAcceptance(id, source);
+  if (value) return <Result receipt={value} />;
+  const actions = (
+    <div className="mail-decisions">
+      <Agreement />
+      <div className="mail-buttons">
+        <button type="button" className="mail-primary" disabled={busy} onClick={accept}>
+          同意
+        </button>
+      </div>
       {error && (
         <p role="alert">
-          {error} <a href="/inbox">先到收件箱核对</a>
+          {error} <a href="/inbox">核对收件箱</a>
         </p>
       )}
-      <EditorButtons state={state} />
-    </>
+    </div>
   );
-}
-function IntroductionEditor({ target, eventTitle, source }: EditorProps) {
-  const state = useDraft(source);
-  const receipt = state.value;
   return (
     <>
-      <TargetTitle target={target} eventTitle={eventTitle} />
-      {receipt ? (
-        <div role="status">
-          <a className="mail-receipt" href={receipt.href}>
-            {receipt.label}
-            <ArrowUpRight size={16} />
-          </a>
-        </div>
-      ) : (
-        <DraftMessage state={state} />
-      )}
+      <h2>TA 想认识你</h2>
+      <p className="mail-note">{message}</p>
+      <button type="button" className="mail-link" onClick={() => show(true)}>
+        完整画像
+      </button>
+      {actions}
+      {open && <EventProfileDialog peer={peer} onClose={() => show(false)} actions={actions} />}
     </>
   );
 }
 
-function VerifiedIntroduction({ source, eventTitle }: { source: Source; eventTitle: string }) {
-  const { run, value, busy, error } = useRequest<Target>();
-  useEffect(() => {
-    void run((signal) => loadTarget(source, signal));
-  }, [run, source]);
-  if (error)
-    return (
-      <div role="alert">
-        {error}
-        <button
-          className="mail-link"
-          onClick={() => void run((signal) => loadTarget(source, signal))}
-        >
-          重新核对介绍对象
-        </button>
-      </div>
-    );
-  if (!value || busy) return <p role="status">正在核对介绍对象…</p>;
-  return <IntroductionEditor source={source} target={value} eventTitle={eventTitle} />;
+function useSend(source: Source, peer: Peer) {
+  const draft = useRef<Draft | null>(null);
+  const [text, edit] = useState<string>();
+  const { run, busy, error, value } = useRequest<Receipt>();
+  function send(message: string) {
+    if (document.hidden || busy || value) return;
+    if (!draft.current || draft.current.message !== message)
+      draft.current = { message, requestId: newRequestId() };
+    const { requestId } = draft.current;
+    void run(async (signal) => {
+      await loadTarget(source, signal);
+      signal.throwIfAborted();
+      const result = await deliver(source, message, requestId, signal);
+      if (result.tab === "incoming") peer.retry();
+      return result;
+    });
+  }
+  return { send, draft: { value: text, edit }, busy, error, value };
+}
+
+function Checking({ peer }: { peer: Peer }) {
+  if (peer.state.status !== "error") return <p role="status">正在核对申请对象…</p>;
+  return (
+    <p role="alert">
+      暂时无法核对本场申请和画像。
+      <button className="mail-link" onClick={peer.retry}>
+        重试
+      </button>
+    </p>
+  );
+}
+function VerifiedIntroduction({ source, eventTitle }: View) {
+  const peer = useReviewedPeer({ ref: source });
+  const form = useSend(source, peer);
+  const { state } = peer;
+  if (form.value && form.value.tab !== "incoming") return <Result receipt={form.value} />;
+  if (state.status !== "ready") return <Checking peer={peer} />;
+  const { profile, relation } = state;
+  if (relation.kind === "incoming") return <Received source={source} peer={peer} {...relation} />;
+  if (form.value) return <Result receipt={form.value} />;
+  if (relation.kind !== "none") {
+    const tab =
+      relation.kind === "elsewhere"
+        ? relation.tab
+        : relation.kind === "friend"
+          ? "contacts"
+          : "outgoing";
+    return <Result receipt={destination(relation.id, tab)} />;
+  }
+  return (
+    <>
+      <p className="mail-context">{eventTitle}</p>
+      <OpeningMessage
+        source={source}
+        name={profile.brief.name}
+        busy={form.busy}
+        draft={form.draft}
+        onSend={form.send}
+        error={form.error}
+        onCancel={() => window.location.assign("/inbox")}
+      />
+      {form.error && <a href="/inbox">先到收件箱核对</a>}
+    </>
+  );
 }
 
 function IntroductionAccess({ source }: { source: Source }) {
@@ -151,7 +155,7 @@ function IntroductionAccess({ source }: { source: Source }) {
   if (session.state !== "signed-in") return <p role="status">正在确认活动资格…</p>;
   const event = activeEvents(session.events).find((event) => event.id === source.eventId);
   if (!event || eventPhase(event) === "ended" || session.account.id === source.targetId)
-    return <p role="alert">现在无法发起这次介绍，请从活动重新选择。已有的连接仍可在收件箱查看。</p>;
+    return <p role="alert">现在无法发出申请，请从活动重新选择。已加的好友仍可在收件箱查看。</p>;
   return <VerifiedIntroduction key={session.account.id} source={source} eventTitle={event.title} />;
 }
 
@@ -161,7 +165,7 @@ export function Introduction(source: Source) {
       <a href="/inbox" className="mail-link">
         <ArrowLeft size={16} /> 返回收件箱
       </a>
-      <h1>发起介绍</h1>
+      <h1>好友申请</h1>
       <article className="mail-card mail-compose">
         <IntroductionAccess source={source} />
       </article>

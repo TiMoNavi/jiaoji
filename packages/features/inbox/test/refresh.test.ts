@@ -42,7 +42,7 @@ test("补留言的响应丢失只重读一次，结果必须是本人补的原�
   for (const reply of [message, "另一句话", null]) {
     const request = vi.fn<typeof fetch>().mockRejectedValueOnce(Error("网络断开"));
     vi.stubGlobal("fetch", request);
-    const outgoing = [{ ...snapshot("pending").incoming[0], message: reply }];
+    const outgoing = [{ ...snapshot("pending").incoming[0], message: reply, supplemented: true }];
     const actions = {
       decide: vi.fn(),
       list: vi.fn(async () => ({ incoming: [], outgoing, contacts: [] })),
@@ -101,4 +101,30 @@ test("重读失败后不保留联系方式，也不默许重发", async () => {
   );
   expect(result.data).toBeUndefined();
   expect(result.error).toContain("刷新");
+});
+
+test("已留言的申请只补一次，按原理由及补句完整核对", async () => {
+  const original = "想请你看看我们的路线规划";
+  const message = "也带了两张草图";
+  const combined = original + "\n" + message;
+  for (const [value, supplemented] of [
+    [combined, true],
+    [combined, false],
+    [message, true],
+    [original, true],
+  ] as const) {
+    const request = patches("pending");
+    const outgoing = [{ ...snapshot("pending").incoming[0], message: value, supplemented }];
+    const actions = {
+      decide: vi.fn(),
+      list: async () => ({ incoming: [], outgoing, contacts: [] }),
+    };
+    const result = await refresh(actions, signal, { id, action: "append", message, original });
+    expect(Boolean(result.notice)).toBe(value === combined && supplemented);
+    expect(request).toHaveBeenCalledOnce();
+    expect(JSON.parse(String(request.mock.calls[0][1]?.body))).toEqual({
+      action: "append",
+      message,
+    });
+  }
 });

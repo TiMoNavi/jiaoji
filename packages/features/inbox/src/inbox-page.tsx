@@ -1,7 +1,8 @@
 "use client";
 import { Inbox, RefreshCw, UsersRound, Send, ShieldCheck } from "lucide-react";
 import { Shell } from "@jiaoji/web-kit/components/flow/shell";
-import { ProfileOverlay } from "@jiaoji/web-kit/components/flow/profile-overlay";
+import { EventProfileDialog, useReviewedPeer } from "@jiaoji/web-kit/contacts";
+import { profileSource, type Row } from "./rows";
 import { useSession } from "@jiaoji/web-kit/lib/session";
 import { readRoute, type Query, type ListScope } from "./route";
 import { useMailbox, type Features, type Mailbox } from "./mailbox";
@@ -12,13 +13,13 @@ import "./details.css";
 import "./invitation.css";
 
 const tabs = [
-  { label: "收到的", key: "incoming", icon: Inbox, empty: "还没有收到介绍请求" },
-  { label: "发出的", key: "outgoing", icon: Send, empty: "还没有发出介绍请求" },
+  { label: "收到的", key: "incoming", icon: Inbox, empty: "还没有收到好友申请" },
+  { label: "发出的", key: "outgoing", icon: Send, empty: "还没有发出好友申请" },
   {
-    label: "已连接",
+    label: "好友",
     key: "contacts",
     icon: UsersRound,
-    empty: "同意介绍请求后，可以在这里查看联系方式",
+    empty: "成为好友后，可以在这里查看联系方式",
   },
 ] as const;
 
@@ -32,7 +33,7 @@ function InboxNav({ state }: { state: Mailbox }) {
           <RefreshCw size={18} />
         </button>
       </header>
-      <nav className="mail-tabs" aria-label="介绍请求">
+      <nav className="mail-tabs" aria-label="好友申请">
         {tabs.map(({ key, label, icon: Icon }) => (
           <button key={key} aria-pressed={tab === key} onClick={() => choose(key)}>
             <Icon size={17} />
@@ -51,11 +52,8 @@ function Backlog({ state }: { state: Mailbox }) {
   if (!state.paused) return null;
   return (
     <aside className="mail-backlog" role="status">
-      <strong>还有 {state.pending} 条介绍待处理</strong>
-      <p>
-        其中 {state.withMessage} 条有留言，{state.withoutMessage}{" "}
-        条没有留言。积压太多时，可能会暂停向其他人推荐你。
-      </p>
+      <strong>还有 {state.pending} 条申请待处理</strong>
+      <p>待处理的申请已达到上限。处理后，你就可以继续被推荐。</p>
       {(state.scope.eventId || state.tab !== "incoming" || state.pinned) && (
         <a href="/inbox">查看全部待处理</a>
       )}
@@ -75,7 +73,7 @@ function InboxStatus({ state, compact = false }: { state: Mailbox; compact?: boo
       )}
       {data && stale && (
         <p role="alert">
-          这条介绍已更新或失效。<a href="/inbox">查看全部收件箱</a>
+          这条申请已更新或失效。<a href="/inbox">查看全部收件箱</a>
         </p>
       )}
       {data && !stale && rows.length === 0 && (
@@ -98,7 +96,7 @@ function RequestList({ state }: { state: Mailbox }) {
     <>
       {eventId && (
         <div className="mail-scope">
-          <strong>{titles.get(eventId) || "本场介绍"}</strong>
+          <strong>{titles.get(eventId) || "本场申请"}</strong>
           <a href="/inbox">所有活动</a>
         </div>
       )}
@@ -124,14 +122,28 @@ function RequestList({ state }: { state: Mailbox }) {
 }
 
 function Profile({ state }: { state: Mailbox }) {
-  const { profile, setProfile } = state;
-  if (!profile) return null;
+  const row = state.profile;
+  const source = row && profileSource(row);
+  if (!row || !source) return null;
+  return <CurrentProfile key={row.id} row={row} source={source} state={state} />;
+}
+
+function CurrentProfile({
+  state,
+  source,
+  row,
+}: {
+  state: Mailbox;
+  source: NonNullable<ReturnType<typeof profileSource>>;
+  row: Row;
+}) {
+  const peer = useReviewedPeer(source);
   return (
-    <ProfileOverlay
-      name={profile.name}
-      handle={profile.handle}
-      onClose={() => setProfile(null)}
-      actions={profile.state === "pending" && <DecisionButtons row={profile} state={state} />}
+    <EventProfileDialog
+      peer={peer}
+      initial={<h2>{row.name}</h2>}
+      onClose={() => state.setProfile(null)}
+      actions={row.state === "pending" && <DecisionButtons row={row} state={state} />}
     />
   );
 }
@@ -142,13 +154,14 @@ function MailboxView({ contacts, scope }: { contacts: Features; scope: ListScope
     <>
       <InboxNav state={state} />
       <Backlog state={state} />
-      <section ref={state.list} className="mail-list" aria-label="介绍记录" aria-busy={state.busy}>
+      <section ref={state.list} className="mail-list" aria-label="申请记录" aria-busy={state.busy}>
         <RequestList state={state} />
       </section>
       <aside className="mail-privacy">
         <ShieldCheck size={18} />
         <div>
-          双方同意后，只交换各自授权的联系方式。<a href="/me#contacts">管理我的联系方式</a>
+          成为好友后，双方可以看到彼此愿意给好友看的联系方式。
+          <a href="/me#contacts">管理我的联系方式</a>
         </div>
       </aside>
       <Profile state={state} />
