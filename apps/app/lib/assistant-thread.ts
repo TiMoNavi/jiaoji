@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { MemberHome } from "@jiaoji/schema";
 import { api, ApiFailure } from "@jiaoji/api-client";
 import { conversationDetail } from "./conversation-detail";
+import { assistantPurpose } from "@/app/(product)/find/direction";
 import { eventPhase } from "@jiaoji/web-kit/lib/session";
 import {
   ask,
@@ -14,7 +15,6 @@ import {
   type AssistantScope,
   type EntryCheck,
   type Transcript,
-  type Purpose,
 } from "./assistant-session";
 
 type Ready = Extract<EntryCheck, { state: "ready" }> & { thread: Transcript; question?: string };
@@ -55,28 +55,28 @@ async function explicitHome(scope: AssistantScope, controller: AbortController) 
   const home = await api<
     MemberHome & { assistants?: { people: boolean; activity: boolean } | null }
   >(`/events/${scope.eventId}/home`, "GET", undefined, timed(controller));
-  if (home?.event_id !== scope.eventId || (!home.ended && !home.assistants?.[scope.purpose]))
+  if (home?.event_id !== scope.eventId)
     throw new ApiFailure("forbidden", "这个入口在本场暂时不可用，请查看活动主页");
   return home;
 }
 
-async function open(
-  purpose: Purpose,
-  controller: AbortController,
-  expected?: string,
-): Promise<Page> {
-  const check = await inspectAssistant(purpose, timed(controller), expected);
+export async function openAssistant(controller: AbortController, expected?: string): Promise<Page> {
+  const check = await inspectAssistant("activity", timed(controller), expected);
   if (check.state !== "ready") return check;
+  let scope = check.scope;
   try {
-    const home = expected ? await explicitHome(check.scope, controller) : undefined;
-    const thread = await restore(check.scope, timed(controller));
-    return { ...check, thread, home };
+    const home = await explicitHome(scope, controller);
+    const purpose = assistantPurpose(home, eventPhase(check.event) === "ended");
+    scope = { ...scope, purpose };
+    if (!home.ended && !home.assistants?.[purpose]) return { state: "unavailable", scope };
+    const thread = await restore(scope, timed(controller));
+    return { ...check, scope, thread, home };
   } catch {
-    return { state: "unavailable", scope: check.scope };
+    return { state: "unavailable", scope };
   }
 }
 
-function useWorkspace(purpose: Purpose, expected?: string) {
+function useWorkspace(expected?: string) {
   const [page, setPage] = useState<Page>({ state: "checking" });
   const active = useRef<AbortController | null>(null);
   const hide = useCallback(() => {
@@ -90,7 +90,7 @@ function useWorkspace(purpose: Purpose, expected?: string) {
     const controller = new AbortController();
     active.current = controller;
     try {
-      const result = await open(purpose, controller, expected);
+      const result = await openAssistant(controller, expected);
       if (!controller.signal.aborted) setPage(result);
     } catch (error) {
       if (controller.signal.aborted) return;
@@ -101,7 +101,7 @@ function useWorkspace(purpose: Purpose, expected?: string) {
             : "unavailable",
       });
     }
-  }, [hide, purpose, expected]);
+  }, [hide, expected]);
   useEffect(() => {
     void load();
     const stop = watch(load, hide);
@@ -133,7 +133,14 @@ function useReview({ page, active, load }: Workspace) {
           )
             throw new Error();
         }
-        if (wasEnded !== (eventPhase(event) === "ended")) void load();
+        const home = await explicitHome(scope, controller);
+        const ended = eventPhase(event) === "ended";
+        if (
+          wasEnded !== ended ||
+          assistantPurpose(home, ended) !== scope.purpose ||
+          (!home.ended && !home.assistants?.[scope.purpose])
+        )
+          void load();
       } catch {
         if (!controller.signal.aborted) void load();
       }
@@ -176,8 +183,8 @@ function usePersonDetail({ page, active, setPage }: Workspace) {
   );
 }
 
-export function useAssistant(purpose: Purpose, expected?: string) {
-  const workspace = useWorkspace(purpose, expected);
+export function useAssistant(expected?: string) {
+  const workspace = useWorkspace(expected);
   const { page, setPage, active, load } = workspace;
   useReview(workspace);
   const loadPerson = usePersonDetail(workspace);

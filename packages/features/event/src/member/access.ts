@@ -10,3 +10,7 @@ export function memberAccess(viewer: PublicEvent["viewer"]) {
 export function earlyReview(home: MemberHome) {
   return !home.ended && home.recommend.state === "history" && home.recommend.via === "history";
 }
+
+export function assistantOpen(home: MemberHome) {
+  return !home.ended && !!(home.assistants?.activity || home.assistants?.people);
+}

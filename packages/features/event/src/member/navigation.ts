@@ -1,7 +1,7 @@
 import type { MemberHome, NotificationTarget } from "@jiaoji/schema";
 import { useEffect, useState } from "react";
 import type { HomeDestination } from "./types";
-import { earlyReview } from "./access";
+import { assistantOpen, earlyReview } from "./access";
 
 const panels = {
   news: "全部通知",
@@ -45,8 +45,7 @@ export function external(home: MemberHome, target: HomeDestination, grantId?: st
   const id = home.event_id;
   if (target === "manage") return `/organizer/${id}`;
   if (target === "reports") return `/organizer/${id}#event-report`;
-  if (target === "ask")
-    return home.assistants?.activity && !home.ended ? `/find?event=${id}&mode=activity` : null;
+  if (target === "ask") return assistantOpen(home) ? `/find?event=${id}` : null;
   if (target === "profile")
     return home.profile.action === "page" ? `/me?event=${id}` : `/chat?event=${id}`;
   const messages = `/inbox?event_id=${id}`;

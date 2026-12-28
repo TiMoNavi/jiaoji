@@ -9,17 +9,8 @@ export type Home = Pick<
 
 export function entryOptions(query: Pick<URLSearchParams, "getAll">) {
   const events = query.getAll("event");
-  const modes = query.getAll("mode");
   const expected = events.length > 1 ? "" : events.at(0);
-  const purpose: Purpose = modes.length === 1 && modes[0] === "activity" ? "activity" : "people";
-  return { purpose, expected };
-}
-
-export function switchPath(purpose: Purpose, eventId?: string) {
-  const params = new URLSearchParams();
-  if (eventId) params.set("event", eventId);
-  if (purpose === "people") params.set("mode", "activity");
-  return params.size ? "/find?" + params : "/find";
+  return { expected };
 }
 
 export function profilePath(eventId: string) {
@@ -90,6 +81,13 @@ export function CurrentDirection({ eventId, home }: { eventId: string; home: Hom
 
 export type Venue = MemberHome;
 type Gates = Pick<Venue, "ended" | "profile" | "recommend" | "slots" | "phases" | "assistants">;
+/** 已发布且可找人时，同一授权同时提供日程和推荐。旧链接不能指定或提升权限。 */
+export function assistantPurpose(home: Gates, ended = false): Purpose {
+  if (home.ended || ended) return "activity";
+  if (availability(home, "people") === "open") return "people";
+  return availability(home, "activity") === "open" ? "activity" : "people";
+}
+
 export function availability(home: Gates | null | undefined, purpose: Purpose, ended = false) {
   if (home === undefined) return "checking";
   if (!home || typeof home.ended !== "boolean") return "unknown";

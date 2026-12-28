@@ -6,7 +6,7 @@ import {
   availability,
   entryOptions,
   profilePath,
-  switchPath,
+  assistantPurpose,
   type Home,
 } from "../app/(product)/find/direction";
 
@@ -62,9 +62,8 @@ function withTeam(change: Partial<typeof team> & { closes_at?: string } = {}) {
 
 it("活动问答与找人沿用原场，制作入口只持有允许的回跳参数", () => {
   const query = new URLSearchParams({ event: id, mode: "activity", via: "team", next: "other" });
-  expect(entryOptions(query)).toEqual({ purpose: "activity", expected: id });
-  expect(switchPath("people", id)).toEqual("/find?event=" + id + "&mode=activity");
-  expect(switchPath("activity", id)).toEqual("/find?event=" + id);
+  expect(entryOptions(query)).toEqual({ expected: id });
+  expect(entryOptions(query)).toEqual(entryOptions(new URLSearchParams({ event: id })));
   expect(profilePath(id)).toEqual("/chat?from=find&event=" + id + "&via=talk");
   query.append("event", randomUUID());
   expect(entryOptions(query).expected).toBe("");
@@ -118,6 +117,8 @@ it("只锁推荐，活动问答不依赖画像，关闭任一入口后独立判�
   };
   expect(availability(locked, "activity")).toBe("open");
   expect(availability(locked, "people")).toBe("locked");
+  expect(assistantPurpose(locked)).toBe("activity");
+  expect(assistantPurpose(published)).toBe("people");
   const peopleOnly = { ...published, assistants: { people: true, activity: false } };
   expect(availability(peopleOnly, "activity")).toBe("closed");
   expect(availability(peopleOnly, "people")).toBe("open");

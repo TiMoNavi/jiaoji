@@ -1,0 +1,198 @@
+.tp-msg[data-from="wide"] .tp-msg-body:has(.pp-skills) {
+  grid-column: 1 / -1;
+}
+
+.pp-skills {
+  --skill-ink: #262340;
+  --skill-sub: #67637a;
+  --skill-line: #edeaf6;
+  --skill-accent: #6749dd;
+  --skill-peer: #087c75;
+  width: min(100%, 540px);
+  min-width: 0;
+  padding: clamp(14px, 4vw, 22px);
+  border: 1px solid var(--skill-line);
+  border-radius: 20px;
+  background: #fff;
+  color: var(--skill-ink);
+  box-shadow: 0 5px 22px rgb(50 29 120 / 5%);
+  font-size: 14px;
+  line-height: 1.55;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.pp-skills h3 {
+  font: inherit;
+  font-weight: 650;
+  font-size: 17px;
+  margin: 0;
+}
+
+.pp-skills p {
+  font-size: 12px;
+  line-height: 1.65;
+  color: var(--skill-sub);
+  margin: 8px 0 0;
+}
+
+.pp-skills-state,
+.pp-skills-key,
+.pp-skills-key > span {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.pp-skills-key {
+  column-gap: 14px;
+}
+.pp-skills-state {
+  justify-content: space-between;
+}
+
+.pp-skills [data-fact] {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border: 1.5px solid var(--skill-accent);
+  border-radius: 3px;
+  box-sizing: border-box;
+}
+.pp-skills [data-fact="practice"] {
+  background: var(--skill-accent);
+}
+
+.pp-skills-rows {
+  margin-top: 10px;
+  border-block: 1px solid var(--skill-line);
+}
+.pp-skills-row {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 32% minmax(0, 1fr) auto 14px;
+  gap: 8px;
+  width: 100%;
+  min-height: 45px;
+  padding: 10px 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  color: inherit;
+  cursor: pointer;
+}
+.pp-skills-row + .pp-skills-row {
+  border-top: 1px solid var(--skill-line);
+}
+.pp-skills-row:focus-visible,
+.pp-skills-row:hover {
+  background: #f9f8ff;
+}
+.pp-skills-row svg {
+  color: var(--skill-sub);
+}
+.pp-skills-row b {
+  font-size: 13px;
+  font-weight: 550;
+}
+.pp-skills-count {
+  font-weight: 600;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.pp-skills-marks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.pp-skills-pair {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: 1fr 32% 1fr;
+  align-items: center;
+  text-align: center;
+  gap: 8px;
+}
+.pp-skills-pair > :first-child {
+  text-align: right;
+  justify-content: end;
+}
+.pp-skills-pair > :last-child {
+  text-align: left;
+  --skill-accent: var(--skill-peer);
+}
+.pp-skills-blank {
+  color: var(--skill-sub);
+  font-size: 12px;
+}
+.pp-skills-names {
+  margin-top: 15px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.pp-skills-names > :first-child,
+.pp-skills-names > :last-child {
+  color: var(--skill-accent);
+}
+.pp-skills-track,
+.pp-skills-track > span {
+  display: block;
+  height: 11px;
+  background: #f0edfc;
+  border-radius: 6px;
+}
+.pp-skills-track > span {
+  background: var(--skill-accent);
+}
+
+.pp-skills-dialog {
+  position: fixed;
+  inset: 0;
+  width: min(540px, 92vw);
+  max-height: 76dvh;
+  margin: auto;
+  overscroll-behavior: contain;
+  overflow-y: auto;
+  padding-top: 0;
+}
+.pp-skills-dialog::backdrop {
+  background: rgb(26 18 54 / 36%);
+}
+.pp-skills-dialog header {
+  position: sticky;
+  top: 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 12px 0 6px;
+  border-bottom: 1px solid var(--skill-line);
+  background: white;
+}
+.pp-skills-dialog header button {
+  flex: 0 0 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  background: none;
+  color: var(--skill-sub);
+  cursor: pointer;
+}
+.pp-skills-dialog ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.pp-skills-dialog li {
+  padding: 14px 0;
+}
+.pp-skills-dialog li + li {
+  border-top: 1px solid var(--skill-line);
+}
+.pp-skills-dialog blockquote {
+  margin: 8px 0 0;
+  white-space: pre-wrap;
+  padding-left: 12px;
+  border-left: 3px solid #d6cdfc;
+}

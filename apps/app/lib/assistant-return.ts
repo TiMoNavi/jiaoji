@@ -17,8 +17,8 @@ function remember(target?: Target) {
   }
 }
 
-export function beginProfile({ userId, eventId, purpose }: AssistantScope) {
-  remember(purpose === "people" ? { userId, eventId } : undefined);
+export function beginProfile({ userId, eventId }: AssistantScope) {
+  remember({ userId, eventId });
 }
 
 function destination(search: string, eventId: string) {

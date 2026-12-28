@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import type { PersonBrief, PersonDetail, UiDirective } from "@jiaoji/schema";
+import type { PersonBrief, PersonDetail, UiDirective, SkillChartRef } from "@jiaoji/schema";
 import {
   CompareTableView,
   NeedCard,
@@ -10,6 +10,7 @@ import {
   ShortlistCard,
 } from "./people-cards";
 import type { PeopleActions } from "./people-cards";
+import { SkillChartCard } from "./skill-chart";
 
 const PEOPLE_TOOLS = [
   "ui.show_people",
@@ -17,6 +18,7 @@ const PEOPLE_TOOLS = [
   "ui.compare_people",
   "ui.show_need",
   "ui.show_shortlist",
+  "ui.show_skills",
 ] as const;
 export type PeopleDirective = Extract<UiDirective, { tool: (typeof PEOPLE_TOOLS)[number] }>;
 export const isPeopleDirective = (d: { tool?: unknown }): d is PeopleDirective =>
@@ -24,6 +26,8 @@ export const isPeopleDirective = (d: { tool?: unknown }): d is PeopleDirective =
 
 type PeopleProps = {
   eventId?: string;
+  conversationId?: string;
+  userId?: string;
   allowIntroduce?: boolean;
   hasReply?: boolean;
   directive: PeopleDirective;
@@ -32,14 +36,17 @@ type PeopleProps = {
   load: (id: string, recommendationId?: string, signal?: AbortSignal) => Promise<PersonDetail>;
 };
 
-function usePersonRequest({ directive, claimOpen }: PeopleProps) {
+function usePersonRequest({ directive, claimOpen, allowIntroduce, eventId }: PeopleProps) {
   const [opened, setOpened] = useState<PersonBrief>();
   const [draft, setDraft] = useState<{ draft_id: string; note: string }>();
   const request = directive.tool === "ui.open_person" ? directive.args : undefined;
   const reopen = useCallback(() => {
-    setDraft(request?.intro_draft);
+    const permitted = eventId && allowIntroduce !== false && request?.person.recommendation_id;
+    setDraft(
+      permitted && request?.application ? { draft_id: request.person.id, note: "" } : undefined,
+    );
     setOpened(request?.person);
-  }, [request]);
+  }, [request, allowIntroduce, eventId]);
   useEffect(() => {
     if (!request || !claimOpen?.() || document.hidden || document.querySelector("dialog[open]"))
       return;
@@ -60,21 +67,16 @@ function usePeopleDialog(props: PeopleProps) {
     introduce:
       allowIntroduce === false || !eventId
         ? undefined
-        : (person, draft) => {
+        : (person) => {
             if (!person.recommendation_id) return;
-            setDraft(draft ?? { draft_id: person.id, note: "" });
+            setDraft({ draft_id: person.id, note: "" });
             setOpened(person);
           },
   };
-  const savedDraft =
-    actions.introduce && opened?.recommendation_id && directive.tool === "ui.show_shortlist"
-      ? directive.args.drafts.find((row) => row.person_id === opened.id)
-      : undefined;
   const detail = opened && (
     <PersonDetailDialog
       eventId={eventId}
       person={opened}
-      savedDraft={savedDraft}
       {...(directive.tool === "ui.open_person" && directive.args.focus
         ? { focus: directive.args.focus }
         : {})}
@@ -90,7 +92,7 @@ function usePeopleDialog(props: PeopleProps) {
 /**
  * 渲染找人相关的 ui.directive：简卡、详情（在对话上方打开画像）、对比表、
  * “我理解的需求”、候选夹。选择题（ui.ask_choice）仍由对话页自己的选项卡处理。
- * 修改找人条件通过 `say` 回到对话。打开详情和起草介绍直接使用所选人员的 ID。
+ * 修改找人条件通过 `say` 回到对话。申请只打开独立窗口，旧对话里的草稿不能回填。
  */
 export function PeopleDirectiveView(props: PeopleProps) {
   const { actions, detail, reopen } = usePeopleDialog(props);
@@ -117,8 +119,10 @@ function card(props: PeopleProps, actions: PeopleActions, reopen: () => void) {
       return (
         <div className="pp">
           <button type="button" className="pp-btn" onClick={reopen}>
-            {directive.args.intro_draft && props.allowIntroduce !== false && props.eventId
-              ? "查看介绍草稿"
+            {directive.args.application &&
+            directive.args.person.recommendation_id &&
+            actions.introduce
+              ? "打开申请窗"
               : "查看这位成员的主页"}
           </button>
         </div>
@@ -128,6 +132,15 @@ function card(props: PeopleProps, actions: PeopleActions, reopen: () => void) {
     case "ui.show_need":
       return <NeedCard need={directive.args} say={say} />;
     case "ui.show_shortlist":
-      return <ShortlistCard view={directive.args} actions={actions} />;
+      return <ShortlistCard view={{ ...directive.args, drafts: [] }} actions={actions} />;
+    case "ui.show_skills":
+      return chartCard(props, directive.args);
   }
+}
+
+function chartCard({ userId, eventId, conversationId }: PeopleProps, chart: SkillChartRef) {
+  if (!userId || chart.event_id !== eventId || chart.conversation_id !== conversationId)
+    return null;
+  const key = [userId, eventId, conversationId, chart.kind, chart.person_id].join(":");
+  return <SkillChartCard key={key} chart={chart} userId={userId} />;
 }
