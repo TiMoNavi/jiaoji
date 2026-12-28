@@ -72,6 +72,12 @@ async function skipThree(page, state, snap) {
     await swipe(page, -1);
     if (i === 2) {
       await button(page, "去星球找").waitFor();
+      const image = cards[i + 1].card?.avatar?.src;
+      if (image)
+        await page
+          .locator('.jd-summary:visible .jd-photo img[src="' + image + '"]')
+          .first()
+          .evaluate((node) => node.decode());
       await snap("three-skips");
       await click(button(page, "再刷刷"));
     } else {
