@@ -7,8 +7,9 @@
   .ev-dialog.en-dialog[open]:is(.en-admission, :has(.en-walk)),
   .en-answer:has(> .en-walk):not(.en-dialog *) {
     --en-gutter: max(clamp(20px, 6vw, 32px), (100vw - 464px) / 2);
-    --en-head: max(8px, env(safe-area-inset-top));
-    --en-foot: calc(16px + env(safe-area-inset-bottom));
+    --en-space: clamp(0px, var(--en-height, 100dvh) - 200px, 16px);
+    --en-head: max(calc(var(--en-space) / 2), env(safe-area-inset-top));
+    --en-foot: calc(var(--en-space) + env(safe-area-inset-bottom));
     position: fixed;
     inset: var(--en-top, 0px) 0 auto;
     z-index: 10;
@@ -61,12 +62,9 @@
     min-height: 0;
     margin: 0;
   }
-  .en-admission :is(.en-sheet, .en-pending > .en-stack:not(:has(.en-walk))) {
+  .en-admission :is(.en-sheet, .en-pending > .en-stack) {
     overflow: auto;
     overscroll-behavior: contain;
-  }
-  .en-admission .en-pending:has(.en-walk) > :not(.en-stack) {
-    display: none;
   }
   .en-admission .en-continue,
   .en-admission .en-pending > .ev-primary,
@@ -78,6 +76,7 @@
   }
   .ev-dialog.en-dialog[open]:has(.en-walk),
   .en-answer:has(> .en-walk):not(.en-dialog *) {
+    container: enrollment / size;
     overflow: hidden;
   }
   .en-answer:has(.en-walk) > .en-retry {
@@ -138,5 +137,23 @@
   .en-admission .en-continue:not(:disabled) {
     background: #5b3df5;
     transform: none;
+  }
+  /* 横屏键盘弹出后，布局视口可能仍很高，以实际可用空间为准。 */
+  @container enrollment (max-height: 190px) {
+    .en-walk > .en-fields {
+      gap: 0;
+    }
+    .en-walk .en-walk-page {
+      padding-block: 2px;
+      scroll-padding-block: 2px;
+    }
+    .en-answer .en-walk-page input[type="text"],
+    .en-walk .en-walk-actions > .ev-primary {
+      min-height: 44px;
+    }
+    .en-admission:has(.en-walk) > p:not([role]) {
+      position: absolute;
+      clip-path: inset(50%);
+    }
   }
 }

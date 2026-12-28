@@ -22,6 +22,7 @@ type Flow = Actions & {
   title?: string;
   approval?: boolean;
   mode?: "roster" | "pending";
+  onExit?: () => void;
   onContinue: (returning?: ReturningMember) => Promise<void>;
 };
 type LoadedProps = Actions & {
