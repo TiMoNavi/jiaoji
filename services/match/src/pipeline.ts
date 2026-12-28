@@ -2,10 +2,17 @@
  * 找人流水线（09 第 2 节）：意图理解 → 需求推理 → 多路召回 → 推理评估 → 校验 → 打分与曝光 → 呈现。
  * 模型和召回都从外部注入：本文件只做编排，便于用假模型做单元测试和评测。
  */
-import { DEFAULT_EXPOSURE, decideExposure } from "./exposure";
+import { DEFAULT_EXPOSURE } from "./exposure";
 import type { ExposureConfig, ExposureState } from "./exposure";
-import { screenCard } from "./safety";
-import { requestPreference, selectPicks } from "./score";
+import {
+  available,
+  isEvidence,
+  myCard,
+  myInterests,
+  planCandidates,
+  type Candidate,
+} from "./pipeline-candidates";
+import { fitOf, requestPreference, selectPicks } from "./score";
 import type { SelectTrace } from "./score";
 import { Intent } from "./types";
 import { focusOnPhase, subjectOf } from "./phase-criteria";
@@ -20,15 +27,11 @@ import type {
   Verified,
 } from "./types";
 import {
-  allowedCard,
   citedBothSides,
   interestFocus,
-  interestsOnly,
   modelText,
-  sharedInterestAngle,
   suggestsAbility,
   verifyJudgment,
-  wantsCompanion,
 } from "./verify";
 
 export type Understood = { status: "ok"; intent: Intent } | { status: "clarify"; question: string };
@@ -55,7 +58,7 @@ export interface MatchModels {
 }
 
 export interface Recall {
-  /** 先后次序由召回提供，未命中任何词的合格人选也须交给模型。 */
+  /** 召回控制先后，archetype 可提示补充角度，不能替代首个角度。 */
   candidates(
     intent: Intent,
     archetypes: readonly Archetype[],
@@ -120,84 +123,18 @@ function originalQuery(input: FindInput) {
   return input.context ? modelText(input.query, input.context) : undefined;
 }
 
-function myInterests(input: FindInput) {
-  if (input.asker?.userId !== input.askerId) return undefined;
-  return interestsOnly(input.asker, input);
-}
-
-function myCard(input: FindInput, intent: Intent) {
-  if (input.context && input.asker?.userId !== input.askerId) return undefined;
-  return allowedCard(input.asker, input, intent, input.query);
-}
-
-function isEvidence(fact: CardFact) {
-  return fact.role === "offer" || fact.role === "evidence";
-}
-
-function focusCard(card: MatchCard, intent: Intent) {
-  if (wantsCompanion(intent)) return card;
-  const facts = card.facts.toSorted((a, b) => Number(isEvidence(b)) - Number(isEvidence(a)));
-  return { ...card, facts };
-}
-
-async function recallPool(input: FindInput, intent: Intent, archetypes: Archetype[]) {
-  const exclude = new Set([...intent.exclude, input.askerId]);
-  return (
-    await input.recall.candidates(intent, archetypes, {
-      askerId: input.askerId,
-      exclude,
-      context: input.context,
-    })
-  ).filter(({ card }) => !exclude.has(card.userId));
-}
-
-async function recallCandidates(input: FindInput, intent: Intent, archetypes: Archetype[]) {
-  // 不以用词决定能否评估。先按本次授权清洗原话，再核对当前是否暂停推荐。
-  const recalled = await recallPool(input, intent, archetypes);
-  const flagged: string[] = [];
-  const primary = archetypes[0]!;
-  const companion = archetypes.slice(1).find(sharedInterestAngle);
-  const asker = myCard(input, intent);
-  const ownInterests = myInterests(input);
-  const screened = recalled.flatMap((item) => {
-    const result =
-      input.screenInstructions === false ? { card: item.card, flagged: [] } : screenCard(item.card);
-    if (result.flagged.length > 0) flagged.push(item.card.userId);
-    const assigned = archetypes.find((candidate) => candidate.id === item.archetype) ?? primary;
-    const current = allowedCard(result.card, input);
-    if (!current) return [];
-    const shared = assigned !== primary && sharedInterestAngle(assigned);
-    const onlyInterests = current.facts.every((fact) => fact.role === "interest");
-    const secondary = shared ? assigned : onlyInterests ? companion : undefined;
-    const hobby = secondary && ownInterests ? interestsOnly(current, input) : undefined;
-    const angle = hobby && secondary ? secondary : shared ? primary : assigned;
-    return [
-      {
-        card: hobby ?? focusCard(current, intent),
-        angle,
-        shared: Boolean(hobby),
-        asker: hobby ? ownInterests : asker,
-      },
-    ];
-  });
-  await input.ledger.load?.(screened.map(({ card }) => card.userId));
-  const available = screened.filter(
-    ({ card }) => !decideExposure(card.userId, input.ledger, input.config),
-  );
-  return { screened: available, flagged };
-}
-type Candidates = Awaited<ReturnType<typeof recallCandidates>>["screened"];
 async function evaluate(
   input: FindInput,
   intent: Intent,
   archetypes: Archetype[],
-  screened: Candidates,
+  screened: Candidate[],
   batchSize: number,
+  offset = 0,
 ) {
   if (!Number.isSafeInteger(batchSize) || batchSize < 1) throw new Error("每批人数必须是正整数");
-  const items = screened.map((item, i) => ({ ...item, alias: `c${i + 1}` }));
+  const items = screened.map((item, i) => ({ ...item, alias: `c${offset + i + 1}` }));
   const byAlias = new Map(items.map((item) => [item.alias, item]));
-  // 每个候选只对照自己所属角度的判断标准评估；同一角度的人分批
+  // 一次请求只包含同一角度。两轮使用不同临时编号，避免把主评结果误认成补评。
   const batches: { angle: Archetype; items: typeof items }[] = [];
   for (const angle of archetypes) {
     const mine = items.filter((item) => item.angle === angle);
@@ -225,7 +162,7 @@ async function evaluate(
 }
 
 // 按每个判断复核角色。问“想认识做投资的人”时职业就是依据，但不能用它证明愿意出资。
-function boundedJudgment(input: FindInput, item: Candidates[number], judgment: Judgment) {
+function boundedJudgment(input: FindInput, item: Candidate, judgment: Judgment) {
   const candidate = item.card.userId;
   if (item.shared) return { ...judgment, candidate };
   const ids = new Set(item.card.facts.filter(isEvidence).map((fact) => fact.id));
@@ -285,6 +222,38 @@ function verify(input: FindInput, evaluation: Awaited<ReturnType<typeof evaluate
   }
   return { verified, sources, claims, seen };
 }
+// 先给每人一次首要评估。已有明确匹配的不再补评，其余最多再评一个召回建议的角度。
+async function assess(
+  input: FindInput,
+  intent: Intent,
+  angles: Archetype[],
+  plan: Awaited<ReturnType<typeof planCandidates>>,
+  size: number,
+) {
+  const first = await available(input, intent, plan.primary);
+  const main = await evaluate(input, intent, angles, first, size);
+  if (!plan.reserve.size) return main;
+  const matched = new Set(
+    verify(input, main)
+      .verified.filter(
+        (row) => row.archetype === angles[0]!.id && fitOf(row, angles[0]!.criteria) !== "weak",
+      )
+      .map((row) => row.candidate),
+  );
+  const pending = first.flatMap(({ card }) =>
+    matched.has(card.userId) ? [] : (plan.reserve.get(card.userId) ?? []),
+  );
+  const more = await available(input, intent, pending);
+  if (!more.length) return main;
+  const extra = await evaluate(input, intent, angles, more, size, main.items.length);
+  return {
+    items: [...main.items, ...extra.items],
+    byAlias: new Map([...main.byAlias, ...extra.byAlias]),
+    batches: [...main.batches, ...extra.batches],
+    judged: [...main.judged, ...extra.judged],
+  };
+}
+
 async function select(
   input: FindInput,
   intent: Intent,
@@ -338,9 +307,9 @@ export async function find(input: FindInput): Promise<FindResult> {
   const archetypes = await reason(input, intent, subject);
 
   progress("recall");
-  const { screened, flagged } = await recallCandidates(input, intent, archetypes);
+  const plan = await planCandidates(input, intent, archetypes);
   progress("evaluate");
-  const evaluation = await evaluate(input, intent, archetypes, screened, batchSize);
+  const evaluation = await assess(input, intent, archetypes, plan, Math.min(batchSize, 8));
   progress("verify");
   const result = verify(input, evaluation);
   const { picks, solved, trace } = await select(input, intent, archetypes, result);
@@ -352,9 +321,10 @@ export async function find(input: FindInput): Promise<FindResult> {
     picks,
     solved,
     metrics: {
-      candidates: evaluation.items.length,
-      flagged: flagged.length,
-      judged: result.seen.size,
+      candidates: new Set(evaluation.items.map((item) => item.card.userId)).size,
+      flagged: plan.flagged,
+      judged: new Set([...result.seen].map((alias) => evaluation.byAlias.get(alias)!.card.userId))
+        .size,
       batches: evaluation.batches.length,
       claims: result.claims,
     },
