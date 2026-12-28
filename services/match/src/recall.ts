@@ -208,7 +208,7 @@ export function hybridRecall(cards: readonly MatchCard[], index: RecallIndex): R
     async candidates(intent, archetypes, scope) {
       const channels = channelsFor(index, intent, archetypes);
       const fused = fuse(channels.lists);
-      // 每个人归到名次最靠前的那类帮助者，供多样性使用
+      // 名次最靠前的角度可供补评。主评始终覆盖全体合格人选。
       const home = new Map<string, { archetype: string; rank: number }>();
       for (const { archetype, list } of channels.byArchetype) {
         for (const [rank, item] of list.entries()) {

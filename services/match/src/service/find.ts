@@ -4,6 +4,7 @@ import { spokenTime } from "@jiaoji/server";
 import { find, type MatchModels } from "../pipeline";
 import { present, summaryLine, type Presentation } from "../present";
 import { hybridRecall, RecallIndex } from "../recall";
+import { matchesPrimary } from "../score";
 import type { Archetype, MatchCard, MatchContext } from "../types";
 import { modelText } from "../verify";
 import { rememberSelection } from "./find-history";
@@ -128,6 +129,11 @@ function searchResponse(
   result: Matched,
   items: MatchItem[],
 ) {
+  const picks = items.map((item) => item.pick);
+  const solved = matchesPrimary(picks, result.angles);
+  const retry = result.metrics.supplementUnavailable
+    ? "网络异常，部分补充人选暂时无法核对，请稍后重试。"
+    : "";
   return {
     status: items.length > 0 ? ("ok" as const) : ("empty" as const),
     event,
@@ -135,14 +141,15 @@ function searchResponse(
     ...(items.length === 0
       ? {
           empty_reason:
-            cards.length === 0
+            retry ||
+            (cards.length === 0
               ? "本场没有可供 AI 推荐的画像。这表示缺少已发布且同意参与推荐的可见画像，不代表活动无人报名。报名人数和名单以活动页面为准。"
-              : "本次需求没有找到合适画像，不代表活动无人报名。可以放宽条件或浏览本场可推荐画像。",
+              : "本次需求没有找到合适画像，不代表活动无人报名。可以放宽条件或浏览本场可推荐画像。"),
         }
       : {}),
     run_id: runId,
-    solved: result.solved && items.some((item) => item.pick.fit === "direct"),
-    summary: summaryLine(items.map((x) => ({ fit: x.pick.fit }))),
+    solved,
+    summary: retry + summaryLine(picks, solved),
     people: items.map((x) => x.brief),
   };
 }
