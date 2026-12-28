@@ -1,5 +1,6 @@
 import { useCallback, useState, type ReactNode } from "react";
-import { ArrowUpRight, HandHeart, Sparkles } from "lucide-react";
+import { HandHeart } from "lucide-react";
+import { PersonSheet } from "@jiaoji/blocks";
 import type { DiscoveryPerson, PersonBrief } from "@jiaoji/schema";
 import { PersonDetailDialog } from "../person-detail";
 import { cardTitle } from "./choices";
@@ -28,56 +29,35 @@ export function useViewer(source: Source, expire: () => void) {
   return { event, person, info, open, show, portrait, load, available: status === "ready" };
 }
 
-function Cover({ view, incoming }: { view: Viewer; incoming?: string }) {
-  const { src, reset } = view.portrait;
+function FaceContent({ view, incoming, slide }: FaceProps) {
+  const { portrait, info, person } = view;
   return (
-    <span className="jd-photo" data-default={src === fallback}>
-      <img src={src} alt="" onError={src === fallback ? undefined : reset} draggable={false} />
+    <>
+      <PersonSheet
+        name={info.name}
+        card={info.fields}
+        avatar={portrait.src === fallback ? undefined : portrait.src}
+        reason={info.reason}
+        reasonTitle={cardTitle(person.kind)}
+      />
       {incoming && (
         <span className="jd-inbound">
           <HandHeart size={16} />
           TA 想认识你
         </span>
       )}
-      <span className="jd-expand">
-        完整画像 <ArrowUpRight size={15} />
-      </span>
-    </span>
-  );
-}
-
-function Line({ label, text }: { label: string; text: string }) {
-  if (!text) return null;
-  return (
-    <span className="jd-field">
-      <span>{label}</span>
-      <span>{text}</span>
-    </span>
-  );
-}
-
-function Facts({ view }: { view: Viewer }) {
-  const { info, person } = view;
-  return (
-    <span className="jd-info">
-      <span className="jd-name">
-        <strong>{info.name}</strong>
-        {info.identity && <span>{info.identity}</span>}
-      </span>
-      {info.tagline && <span className="jd-oneline">{info.tagline}</span>}
-      {info.reason && (
-        <span className="jd-reason">
-          <b>
-            <Sparkles size={15} aria-hidden />
-            为什么是 TA · {cardTitle(person.kind)}
-          </b>
-          <span>{info.reason}</span>
-        </span>
+      <span className="jd-expand">完整画像 ↗</span>
+      {slide && (
+        <>
+          <span className="jd-stamp jd-like" aria-hidden>
+            想认识
+          </span>
+          <span className="jd-stamp jd-pass" aria-hidden>
+            跳过
+          </span>
+        </>
       )}
-      <Line label="做过" text={info.work} />
-      <Line label="能帮忙" text={info.offers} />
-      <Line label="想找" text={info.needs} />
-    </span>
+    </>
   );
 }
 
@@ -125,18 +105,7 @@ export function CardFace({ view, incoming, slide, locked }: FaceProps) {
           aria-label={`看${info.name}的完整画像`}
           {...events}
         >
-          <Cover view={view} incoming={incoming} />
-          <Facts view={view} />
-          {slide && (
-            <>
-              <span className="jd-stamp jd-like" aria-hidden>
-                想认识
-              </span>
-              <span className="jd-stamp jd-pass" aria-hidden>
-                跳过
-              </span>
-            </>
-          )}
+          <FaceContent view={view} incoming={incoming} slide={slide} />
         </button>
       ) : (
         <Checking view={view} />
@@ -160,7 +129,7 @@ export function FullProfile({
     id: person.id,
     name: info.name,
     tags: [],
-    tagline: info.tagline,
+    tagline: info.fields.tagline,
     recommendation_id: person.recommendation_id,
   };
   return (

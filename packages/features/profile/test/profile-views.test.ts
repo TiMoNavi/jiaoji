@@ -212,3 +212,30 @@ it("只在普通卡片和完整画像时读本场需要，分享版不携带活�
     expect(info.method).toBe("GET");
   }
 });
+
+it("简卡标签需要允许匹配和引用，且原文确实提过，按顺序去重取三个", () => {
+  const page = profile("event");
+  function add(tags: string[], text: string, aiUse: ProfileFact["aiUse"], hidden = false) {
+    const row = fact("about", "identity", text, { kind: "tags", tags });
+    page.facts.push({ ...row, aiUse } as ProfileFact);
+    page.layout.blocks.push({
+      type: "about",
+      id: newBlockId(),
+      factIds: [row.id],
+      hidden,
+      props: {},
+      userLocked: false,
+    });
+  }
+  add(["只允许排序"], "只允许排序", ["match_rank"]);
+  add(["只允许引用"], "只允许引用", ["match_cite"]);
+  add(["隐藏掉"], "隐藏掉", ["match_rank", "match_cite"], true);
+  add(
+    ["步行", "步行", "未提到", "地图", "小红书：paper", "导览", "超出的"],
+    "步行 地图 小红书：paper 导览 超出的",
+    ["match_rank", "match_cite"],
+  );
+  const shown = projectTier(target("brief"), page);
+  expect(shown).toMatchObject({ tags: ["步行", "地图", "导览"] });
+  expect(JSON.stringify(shown)).not.toMatch(/隐藏掉|只允许|未提到|paper|超出的/);
+});

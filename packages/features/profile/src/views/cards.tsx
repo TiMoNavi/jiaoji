@@ -1,71 +1,36 @@
-import { Sparkles } from "lucide-react";
+import { PersonSheet, PersonSlip } from "@jiaoji/blocks";
 import { ProfilePaper } from "@jiaoji/web-kit/profile/profile-paper";
-import type { MatchPersonCard } from "@jiaoji/schema";
 import type { Preview } from "./projection";
 
 type CardPreview = Extract<Preview, { tier: "brief" | "card" }>;
-const fallback = "/avatars/default-circle.png";
 
-function CardHeader({ value }: { value: CardPreview }) {
-  const { avatar, tagline } = value.tier === "brief" ? value : value.card;
+export function PreviewCard({ value, onOpen }: { value: CardPreview; onOpen: () => void }) {
+  const brief = value.tier === "brief";
   return (
-    <div className="pv-identity">
-      <img
-        src={avatar?.src || fallback}
-        width={64}
-        height={64}
-        alt=""
-        onError={(event) => {
-          if (event.currentTarget.getAttribute("src") !== fallback)
-            event.currentTarget.src = fallback;
-        }}
-      />
-      <div>
-        <strong>{value.name}</strong>
-        {tagline && <p>{tagline}</p>}
-      </div>
-    </div>
-  );
-}
-
-function Fields({ card }: { card: MatchPersonCard }) {
-  const rows = [
-    ["身份", card.identity],
-    ["做过", card.work],
-    ["能帮忙", card.offers],
-    ["这场想找", card.needs],
-  ] as const;
-  return (
-    <dl className="pv-fields">
-      {rows.map(
-        ([label, entries]) =>
-          entries.length > 0 && (
-            <div key={label}>
-              <dt>{label}</dt>
-              <dd>
-                {entries.map((text, index) => (
-                  <p key={index}>{text}</p>
-                ))}
-              </dd>
-            </div>
-          ),
-      )}
-    </dl>
-  );
-}
-
-export function PreviewCard({ value }: { value: CardPreview }) {
-  return (
-    <article className="pv-card" aria-label={value.tier === "brief" ? "简卡预览" : "卡片预览"}>
-      <CardHeader value={value} />
-      {value.tier === "card" && <Fields card={value.card} />}
-      <div className="pv-reason">
-        <strong>
-          <Sparkles size={15} aria-hidden />
-          为什么推荐
-        </strong>
-        <p>AI 会按对方的情况说明你们互补在哪。</p>
-      </div>
+    <article
+      className="pv-card"
+      data-tier={value.tier}
+      aria-label={brief ? "简卡预览" : "卡片预览"}
+    >
+      <button type="button" aria-label="点开完整画像预览" onClick={onOpen}>
+        {brief ? (
+          <PersonSlip
+            name={value.name}
+            avatar={value.avatar?.src}
+            tagline={value.tagline}
+            tags={value.tags}
+          />
+        ) : (
+          <div className="pv-fields">
+            <PersonSheet
+              name={value.name}
+              avatar={value.card.avatar?.src}
+              card={value.card}
+              reason="这里会根据对方的需要和你允许展示的内容，说明为什么推荐你。"
+            />
+          </div>
+        )}
+      </button>
     </article>
   );
 }

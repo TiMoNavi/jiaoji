@@ -4,13 +4,13 @@ import { AmberIcon, Facts, Heading, Limited, SECTION_ICON, Section } from "./ele
 import { ProfilePortrait } from "./photo";
 /* ------------------------------------ 封面 ------------------------------------ */
 
-export function Cover({ data }: { data: AmberData }) {
+export function Cover({ data, anchor }: { data: AmberData; anchor?: string }) {
   const { cover } = data;
   if (!cover) return null;
   return (
-    <section className="cover" id="cover">
+    <section className="cover" id={anchor ?? "cover"}>
       <div className="hero-grid" aria-hidden="true" />
-      {cover.mesh ? <CoverMesh /> : null}
+      {cover.mesh ? <CoverMesh stillId={anchor} /> : null}
       <div className="cover-copy">
         <h1 className="visually-hidden">{data.name}</h1>
         <p className="greeting">{cover.greeting}</p>
@@ -113,10 +113,12 @@ function portraitSize(about: AboutContent) {
 }
 
 function PortraitLayout({
+  anchor = "about",
   about,
   data,
   children,
 }: {
+  anchor?: string;
   about: AboutContent;
   data: AmberData;
   children: React.ReactNode;
@@ -124,17 +126,18 @@ function PortraitLayout({
   const size = portraitSize(about);
   return (
     <section
-      id="about"
+      id={anchor}
       className="section about-portrait"
       data-portrait={size}
-      aria-labelledby="about-heading"
+      aria-labelledby={anchor + "-heading"}
       data-draft={data.drafts?.["about"] || undefined}
     >
       <div className="bio-layout has-portrait">
         <ProfilePortrait media={about.portrait} fallback={data.avatarUrls?.rect} />
         <div className="bio">
           <Heading
-            id="about"
+            id={anchor}
+            icon="user"
             title={about.title}
             subtitle={about.subtitle}
             draft={data.drafts?.["about"]}
@@ -146,7 +149,7 @@ function PortraitLayout({
   );
 }
 
-export function About({ data }: { data: AmberData }) {
+export function About({ data, anchor }: { data: AmberData; anchor?: string }) {
   const about = data.about;
   if (!about) return null;
   const body = <Biography about={about} />;
@@ -159,7 +162,7 @@ export function About({ data }: { data: AmberData }) {
   // 有头像时，标题放进右列和正文一起，头像顶端和标题对齐；没有头像就走模板原来的结构
   if (about.portrait !== undefined) {
     return (
-      <PortraitLayout about={about} data={data}>
+      <PortraitLayout anchor={anchor} about={about} data={data}>
         {body}
         {motto}
       </PortraitLayout>
@@ -167,7 +170,8 @@ export function About({ data }: { data: AmberData }) {
   }
   return (
     <Section
-      id="about"
+      id={anchor ?? "about"}
+      icon="user"
       draft={data.drafts?.["about"]}
       title={about.title}
       subtitle={about.subtitle}

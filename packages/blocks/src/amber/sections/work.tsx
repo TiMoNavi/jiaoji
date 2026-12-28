@@ -1,5 +1,5 @@
 import type { AmberData, AmberExperienceEntry, AmberLine, AmberPreviewItem } from "../types";
-import { AmberIcon, Facts, Limited, Section } from "./elements";
+import { AmberIcon, Facts, Limited, Section, SECTION_ICON } from "./elements";
 import { Photo } from "./photo";
 /* ------------------------------ 常用链接 / 合作案例 ------------------------------ */
 
@@ -140,15 +140,23 @@ function TimelineCopy({ entry }: { entry: AmberExperienceEntry }) {
 
 export function Experience({
   data,
+  anchor,
   which = "experience",
 }: {
   data: AmberData;
+  anchor?: string;
   which?: "experience" | "education";
 }) {
   const e = data[which];
   if (!e) return null;
   return (
-    <Section id={which} draft={data.drafts?.[which]} title={e.title} subtitle={e.subtitle}>
+    <Section
+      id={anchor ?? which}
+      icon={SECTION_ICON[which]}
+      draft={data.drafts?.[which]}
+      title={e.title}
+      subtitle={e.subtitle}
+    >
       <ol className="timeline">
         {e.entries.map((entry, i) => (
           <li key={`${entry.title}-${i}`} className="timeline-node">

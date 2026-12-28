@@ -47,17 +47,13 @@ export function cloudPattern(count: number, seed: string): string | null {
   return options[sum % options.length]!;
 }
 
-export function Cloud({ cloud }: { cloud: AmberCloud }) {
+export function Cloud({ cloud, anchor = cloud.id }: { cloud: AmberCloud; anchor?: string }) {
   const words = cloud.words.slice(0, 5);
   const pattern = cloudPattern(words.length, cloud.id);
   if (!pattern) return null;
   return (
-    <section
-      className="cloud-block cloud-sample"
-      id={cloud.id}
-      aria-labelledby={`${cloud.id}-heading`}
-    >
-      <h2 id={`${cloud.id}-heading`}>
+    <section className="cloud-block cloud-sample" id={anchor} aria-labelledby={`${anchor}-heading`}>
+      <h2 id={`${anchor}-heading`}>
         <AmberIcon name={cloud.icon} />
         {cloud.title}
         <Draft n={cloud.draft} />
@@ -74,9 +70,15 @@ export function Cloud({ cloud }: { cloud: AmberCloud }) {
 }
 
 /** 词少于 3 个时不硬凑方块：退成模板里的标签行 */
-export function CloudFallback({ cloud }: { cloud: AmberCloud }) {
+export function CloudFallback({
+  cloud,
+  anchor = cloud.id,
+}: {
+  cloud: AmberCloud;
+  anchor?: string;
+}) {
   return (
-    <Section id={cloud.id} title={cloud.title} icon={cloud.icon}>
+    <Section id={anchor} title={cloud.title} icon={cloud.icon}>
       <ul className="tags">
         {cloud.words.map((w, i) => (
           <li key={`${w.text}-${i}`} title={w.note}>
@@ -122,11 +124,11 @@ export function Quote({ data }: { data: AmberData }) {
   );
 }
 
-export function Stats({ data }: { data: AmberData }) {
+export function Stats({ data, anchor }: { data: AmberData; anchor?: string }) {
   const s = data.stats;
   if (!s) return null;
   return (
-    <section className="section block" id="stats">
+    <section className="section block" id={anchor ?? "stats"}>
       <div className="heading">
         <span className="ico">⌁</span>
         <h2>{s.title}</h2>
