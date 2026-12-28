@@ -3,15 +3,9 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it, vi } from "vitest";
 import { FindPlanet } from "../components/flow/find-planet";
 import { SearchGlobe } from "@jiaoji/feature-event/people-orb";
-import {
-  findEntry,
-  recentPeople,
-  openingLine,
-  previousCards,
-} from "../components/flow/find-search";
+import { findEntry, openingLine, previousCards } from "../components/flow/find-search";
 import { viewportSpace } from "../components/flow/find-keyboard";
-import type { PersonBrief } from "@jiaoji/schema";
-import type { Entry } from "../lib/agent";
+import type { PlanetPeople } from "@jiaoji/schema";
 
 const uuid = randomUUID(),
   event = randomUUID();
@@ -28,48 +22,64 @@ it("刷卡只交接明确的同场星球入口，不能从旧对话或活动问�
     expect(findEntry(new URLSearchParams(query)).transfer).toBeNull();
   }
 });
-it("无本场已核验卡片时星球只用匿名光点，不把活动名单当推荐", () => {
-  const html = renderToStaticMarkup(<SearchGlobe names={[]} onSelect={vi.fn()} />);
+const first = {
+  id: randomUUID(),
+  display_name: "青桥",
+  recommendation_id: randomUUID(),
+  avatar: { src: "/api/avatars/qingqiao?v=121", alt: "" },
+};
+const visible: PlanetPeople = { event_id: event, visible: true, paused: false, items: [first] };
+
+it("核验期间直接显示星球轮廓和招呼，不出现姓名、状态文字或可发送的入口", () => {
+  const html = renderToStaticMarkup(<FindPlanet />);
   expect(html).toContain('class="ev-orb-core"');
-  expect(html).toContain('class="ev-orb-dot"');
-  expect(html).not.toMatch(/<img|<button/);
-  expect(openingLine(false)).toContain("我帮你找人");
+  expect(html).toContain(openingLine(false));
+  expect(html).toContain('data-ready="false"');
+  expect(html).not.toMatch(/ev-orb-dot|find-star|青桥|加载|正在核对/);
+  expect(html.match(/<(?:button|input)\b[^>]+disabled/g)).toHaveLength(5);
+});
+
+it("只有名单未开放才用匿名光点，并说明原因，真空名单保留招呼", () => {
+  const hidden = { ...visible, visible: false, items: [] };
+  const html = renderToStaticMarkup(<FindPlanet roster={hidden} onAsk={vi.fn()} />);
+  expect(html.match(/class="ev-orb-dot"/g)).toHaveLength(24);
+  expect(html).toContain("主办方未向你开放本场名单");
+  expect(html).not.toMatch(/find-star|青桥/);
+  const empty = planetOpening(false);
+  expect(empty).toContain("暂时没有适合展示的成员");
+  expect(empty).not.toMatch(/ev-orb-dot/);
   expect(openingLine(true)).toContain("接着帮你找");
 });
-it("只接回这一轮能复看的推荐卡，排除旧批次、普通浏览和重名编号", () => {
-  const card = {
-    id: randomUUID(),
-    name: "青桥",
-    tagline: "景观设计",
-    tags: [],
-    recommendation_id: randomUUID(),
-  };
-  function row(id: number, people: PersonBrief[]): Entry {
-    return {
-      id,
-      kind: "ui",
-      directive: { directive_id: String(id), tool: "ui.show_people", args: { people } },
-    };
-  }
-  const before = { ...card, id: randomUUID(), name: "木川" };
-  const rows = [
-    row(1, [before]),
-    row(2, [
-      card,
-      card,
-      { ...before, recommendation_id: undefined },
-      { ...before, name: "微博:bridge" },
-    ]),
+
+it("头像和姓名同在可键盘操作的按钮上，默认名单不混入其他活动的照片", () => {
+  const src = "/api/profiles/qingqiao/media/" + randomUUID() + "?event_id=";
+  const shown = [
+    first,
+    ...[src + event, src + uuid, "https://example.invalid/private"].map((url) => ({
+      ...first,
+      id: randomUUID(),
+      recommendation_id: randomUUID(),
+      avatar: { src: url, alt: "" },
+    })),
   ];
-  expect(recentPeople([...rows, row(3, [])])).toEqual([]);
-  const selected = recentPeople(rows);
-  expect(selected).toEqual([card]);
   const html = renderToStaticMarkup(
-    <SearchGlobe names={selected.map((p) => p.name)} onSelect={vi.fn()} />,
+    <SearchGlobe eventId={event} people={shown} onSelect={vi.fn()} />,
   );
-  expect(html).toContain("青桥");
-  expect(html).not.toMatch(/木川|景观设计/);
+  expect(html.match(/aria-label="查看青桥的主页"/g)).toHaveLength(4);
+  expect(html).toContain(first.avatar.src);
+  expect(html).toContain(src + event);
+  expect(html).not.toContain(src + uuid);
+  expect(html).not.toContain("example.invalid");
+  expect(html).not.toContain("ev-orb-dot");
 });
+
+it("权限不通过，星球留在页面并提示下一步，不显示输入框或示例", () => {
+  const html = renderToStaticMarkup(<FindPlanet notice={<button>重新进入活动</button>} />);
+  expect(html).toContain("ev-orb-core");
+  expect(html).toContain("重新进入活动");
+  expect(html).not.toMatch(/<input|find-star|find-prompts|发送/);
+});
+
 it("软键盘压缩和视口上移时，容器从实际可见处开始，不把输入框留到键盘下", () => {
   expect(viewportSpace(70, 438, 0)).toEqual({ height: 368, inset: 0 });
   expect(viewportSpace(70, 383, 128)).toEqual({ height: 441, inset: 58 });
@@ -116,7 +126,7 @@ function planetOpening(previous: boolean) {
       leaving={false}
       question=""
       retry={false}
-      people={[]}
+      roster={{ event_id: event, visible: true, paused: false, items: [] }}
       load={load}
     />,
   );

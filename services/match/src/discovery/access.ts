@@ -9,12 +9,17 @@ import type {
   InternalApi,
   ProfileCandidate,
 } from "@jiaoji/schema";
+import { canInEvent } from "@jiaoji/policy";
+import { PeopleVisibility } from "@jiaoji/schema";
+import { directionKey, type JournalRecord } from "../journal";
+import type { DiscoveryOptions } from "./options";
 import { AppError } from "@jiaoji/server";
 import { eventEnd, retentionPeriod } from "../needs/access";
 
 export interface DiscoverySources {
   events: Pick<InternalApi<typeof EVENT_INTERNAL>, "context" | "gates">;
-  signups: Pick<InternalApi<typeof SIGNUP_INTERNAL>, "roster">;
+  signups: Pick<InternalApi<typeof SIGNUP_INTERNAL>, "roster"> &
+    Partial<Pick<InternalApi<typeof SIGNUP_INTERNAL>, "membership">>;
   profiles: Pick<InternalApi<typeof PROFILE_INTERNAL>, "matchEvidence" | "matchPage">;
   contact?: Pick<InternalApi<typeof CONTACT_EXCHANGE>, "incomingSource">;
   identity: Pick<InternalApi<typeof IDENTITY_INTERNAL>, "cards">;
@@ -25,6 +30,7 @@ export interface DiscoverySources {
 export interface Frame {
   actor: string;
   event: EventContext;
+  peopleVisibility: string;
   phaseId: string | null;
   phaseVersion: number;
   ended: boolean;
@@ -64,7 +70,15 @@ export async function participant(sources: DiscoverySources, actor: string, even
   for (const item of members) if (item.admission_id) admissions.set(item.id, item.admission_id);
   const admissionId = admissions.get(actor);
   if (!admissionId) throw new AppError("forbidden", "请先加入这场活动");
-  return { event, phaseVersion: event.phase_version, admissions, admissionId, ends };
+  const peopleVisibility = gate.people_visibility;
+  return {
+    event,
+    phaseVersion: event.phase_version,
+    admissions,
+    admissionId,
+    ends,
+    peopleVisibility,
+  };
 }
 
 async function publishedMembers(
@@ -108,11 +122,8 @@ export async function readFrame(
   eventId: string,
   only?: string[],
 ): Promise<Frame> {
-  const { event, admissions, admissionId, ends, phaseVersion } = await participant(
-    sources,
-    actor,
-    eventId,
-  );
+  const seat = await participant(sources, actor, eventId);
+  const { event, admissions, admissionId, ends, phaseVersion, peopleVisibility } = seat;
   const { people, viewer, consented } = await publishedMembers(
     sources,
     actor,
@@ -132,6 +143,7 @@ export async function readFrame(
     people,
     phaseId,
     phaseVersion,
+    peopleVisibility,
     ended: now >= ends,
     expired: now >= ends + retentionPeriod,
   };
@@ -155,6 +167,68 @@ export function assertCurrent(before: Frame, after: Frame) {
     before.expired !== after.expired
   )
     throw stale();
+}
+
+type Phase = Pick<Frame, "phaseId" | "phaseVersion">;
+export function planetKey({ phaseId, phaseVersion }: Phase) {
+  return directionKey("planet", phaseId, phaseVersion);
+}
+
+export function isPlanetRecord(row: JournalRecord) {
+  return row.surface === "discover" && row.directionKey === planetKey(row);
+}
+
+async function rosterVisible(options: DiscoveryOptions, frame: Frame) {
+  const scope = PeopleVisibility.safeParse(frame.peopleVisibility);
+  if (!scope.success) throw new AppError("unavailable", "暂时无法确认名单范围，请稍后再试");
+  // roster 只包含已入场成员。仅主办方可见时，还要复核本人在本场的管理职责。
+  if (scope.data !== "organizer") return true;
+  const { signups } = options.sources;
+  if (!signups.membership) throw stale();
+  const event_id = frame.event.id;
+  const { member } = await signups.membership({ event_id, user_id: frame.actor });
+  if (member?.event_id !== event_id || member.state !== "active") throw stale();
+  return canInEvent(member, "manage");
+}
+
+async function stillRecommended(options: DiscoveryOptions, frame: Frame, ids: string[]) {
+  if (!ids.length) return new Set<string>();
+  if (!options.reviewExposure)
+    throw new AppError("unavailable", "暂时无法确认推荐设置，请稍后重试");
+  const skip = (key: string) => options.journal.excluded(frame.actor, frame.event.id, key);
+  const general = directionKey("discover", frame.phaseId, frame.phaseVersion, null, null);
+  const [allowed, skipped, hidden] = await Promise.all([
+    options.reviewExposure(ids, +options.clock()),
+    skip(general),
+    skip(planetKey(frame)),
+  ]);
+  return new Set(ids.filter((id) => allowed.has(id) && !skipped.has(id) && !hidden.has(id)));
+}
+
+export async function planetRoster(options: DiscoveryOptions, frame: Frame, review?: string[]) {
+  const visible = await rosterVisible(options, frame);
+  const targets = visible ? (review ?? [...frame.people.keys()]) : [];
+  const [{ cards }, allowed] = await Promise.all([
+    options.sources.identity.cards({ ids: [frame.actor, ...targets] }),
+    review ? stillRecommended(options, frame, targets) : undefined,
+  ]);
+  const active = new Set(cards.filter((row) => row.status === "active").map((row) => row.id));
+  if (!active.has(frame.actor)) throw new AppError("forbidden", "请重新登录后进入活动");
+  const people = new Map(
+    [...frame.people].filter(([id]) => visible && active.has(id) && (!allowed || allowed.has(id))),
+  );
+  return { ...frame, people, visible };
+}
+
+export async function allowedHistory(
+  options: DiscoveryOptions,
+  frame: Frame,
+  rows: JournalRecord[],
+) {
+  const ids = rows.filter(isPlanetRecord).map((row) => row.targetId);
+  if (!ids.length) return rows;
+  const roster = await planetRoster(options, frame, ids);
+  return rows.filter((row) => !isPlanetRecord(row) || roster.people.has(row.targetId));
 }
 
 export function requireOpen(frame: Frame) {

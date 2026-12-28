@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useEffectEvent, type ReactNode } from "react";
+import { useState, useEffect, useEffectEvent, useRef, type ReactNode } from "react";
 import { Globe2 } from "lucide-react";
 import { useReducedMotion } from "motion/react";
 import { consumeFind, returnToCards } from "@jiaoji/feature-discovery/find-handoff";
@@ -10,15 +10,10 @@ import { startTurn } from "@/lib/assistant-reply";
 import type { Venue } from "@/app/(product)/find/direction";
 import { AgentView, agentItems } from "./agent-view";
 import { Thread, type Item } from "./thread";
-import {
-  openingLine,
-  recentPeople,
-  previousCards,
-  type findEntry,
-  type FindReturn,
-} from "./find-search";
+import { openingLine, previousCards, type findEntry, type FindReturn } from "./find-search";
 import { useFindViewport } from "./find-keyboard";
 import { FindPlanet, ToCards } from "./find-planet";
+import { usePlanetRoster, type PlanetBatch } from "./find-roster";
 
 type Assistant = ReturnType<typeof useAssistant>;
 type Ready = Extract<Assistant["page"], { state: "ready" }>;
@@ -31,19 +26,36 @@ type SceneProps = {
 };
 type Mode = "planet" | "leaving" | "chat";
 
-/** 重新核验会卸载原对话，外层只暂存返回路径，绝不缓存找人原句与人选。 */
+type LastView = { userId: string; eventId: string; mode: "chat" | "planet" };
+
+/** 重新核验会卸载原对话。只保留视图、返回路径和用于复核的编号，不留人名、照片或原句。 */
 export function useFindBridge(entry: ReturnType<typeof findEntry>) {
   const [saved, remember] = useState<FindReturn>();
-  return { ...entry, saved, remember };
+  const batch = useRef<PlanetBatch | undefined>(undefined);
+  const [view, saveView] = useState<LastView>();
+  return { ...entry, saved, remember, batch, view, saveView };
+}
+
+function initialMode(
+  { scope, thread }: Ready,
+  route: SceneProps["route"],
+  previous?: string,
+): Mode {
+  if (!thread.entries.length) return "planet";
+  const { view } = route;
+  if (view?.eventId === scope.eventId && view.userId === scope.userId) return view.mode;
+  return route.discover && !previous ? "planet" : "chat";
 }
 
 function useScene({ page, assistant, route }: SceneProps) {
   const { eventId, userId } = page.scope;
   const previous = previousCards(route.saved, userId, eventId, route.transfer);
   const token = previous ? null : route.transfer;
-  const [mode, setMode] = useState<Mode>(
-    (route.discover && !previous) || !page.thread.entries.length ? "planet" : "chat",
-  );
+  const [mode, setMode] = useState(() => initialMode(page, route, previous));
+  const save = route.saveView;
+  useEffect(() => {
+    if (mode !== "leaving") save({ userId, eventId, mode });
+  }, [mode, save, userId, eventId]);
   const back = previous ?? returnToCards(eventId);
   const [retry, setRetry] = useState(false);
   function ask(text: string) {
@@ -52,10 +64,35 @@ function useScene({ page, assistant, route }: SceneProps) {
     setMode(window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "chat" : "leaving");
     void assistant.send(hideContacts(text));
   }
+  useTransfer(route, page, token, ask, () => setRetry(true));
+  useEffect(() => {
+    if (mode !== "leaving") return;
+    const fade = window.setTimeout(() => setMode("chat"), 420);
+    return () => window.clearTimeout(fade);
+  }, [mode]);
+  const waiting = !!token && !retry;
+  const roster = usePlanetRoster(
+    page.scope,
+    page.thread.conversationId,
+    route.batch,
+    mode === "planet" && !waiting,
+    mode === "leaving",
+  );
+  return { mode, setMode, ask, back, retry, ...roster };
+}
+
+function useTransfer(
+  route: SceneProps["route"],
+  page: Ready,
+  token: string | null,
+  ask: (text: string) => void,
+  retry: () => void,
+) {
+  const { eventId, userId } = page.scope;
   const receive = useEffectEvent((id: string) => {
     const incoming = consumeFind(eventId, userId, id);
     if (!incoming) {
-      setRetry(true);
+      retry();
       return;
     }
     route.remember({ eventId, userId, transfer: id, back: incoming.back });
@@ -67,12 +104,6 @@ function useScene({ page, assistant, route }: SceneProps) {
     const pending = window.setTimeout(() => receive(token), 0);
     return () => window.clearTimeout(pending);
   }, [token, eventId, userId]);
-  useEffect(() => {
-    if (mode !== "leaving") return;
-    const fade = window.setTimeout(() => setMode("chat"), 420);
-    return () => window.clearTimeout(fade);
-  }, [mode]);
-  return { mode, setMode, ask, back, retry };
 }
 
 type Show = { scene: ReturnType<typeof useScene> };
@@ -149,6 +180,20 @@ function FindThread(props: SceneProps & Show) {
   );
 }
 
+function RosterError({ error, assistant }: { error: string; assistant: Assistant }) {
+  return (
+    <>
+      <strong>{error}</strong>
+      <button type="button" className="tp-ghost" onClick={() => void assistant.load()}>
+        重新核对
+      </button>
+      <a className="tp-ghost" href="/events">
+        查看活动
+      </a>
+    </>
+  );
+}
+
 export function FindScene(props: SceneProps) {
   const scene = useScene(props);
   const stage = useFindViewport();
@@ -168,8 +213,10 @@ export function FindScene(props: SceneProps) {
           leaving={scene.mode === "leaving"}
           question={page.question ?? ""}
           retry={scene.retry}
-          people={recentPeople(page.thread.entries)}
-          load={assistant.loadPerson}
+          roster={scene.roster}
+          load={scene.load}
+          invalidate={scene.invalidate}
+          notice={scene.error && <RosterError error={scene.error} assistant={assistant} />}
         />
       )}
     </div>

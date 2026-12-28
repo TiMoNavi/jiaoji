@@ -15,6 +15,7 @@ export interface DiscoveryOptions {
     evidence(actor: string, event: string, ids: string[]): Promise<Map<string, NeedEvidence>>;
   };
   claim: (input: ExposureQuery) => Promise<ExposureResult>;
+  reviewExposure?: (ids: string[], at: number) => Promise<Set<string>>;
   clock: () => Date;
   cache?: Pick<MatchRefresh, "read">;
   loadIntent?: (

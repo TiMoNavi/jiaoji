@@ -1,10 +1,12 @@
-import type { EventPerson } from "@jiaoji/schema";
-import { useEffect, useRef, useMemo, useState } from "react";
+import type { EventPerson, PlanetPerson } from "@jiaoji/schema";
+import { useLayoutEffect, useRef, useMemo, useState } from "react";
 import type { PointerEvent } from "react";
 
 const ORB_LIMIT = 36;
 
-function useOrbState(people: EventPerson[], dots: number) {
+export type OrbMember = EventPerson | PlanetPerson;
+
+function useOrbState<T extends OrbMember>(people: T[], dots: number) {
   const box = useRef<HTMLDivElement>(null);
   const nodes = useRef<(HTMLElement | null)[]>([]);
   const spin = useRef({
@@ -17,6 +19,7 @@ function useOrbState(people: EventPerson[], dots: number) {
     px: 0,
     py: 0,
     hover: false,
+    focused: false,
   });
   const [spot, setSpot] = useState<number | null>(null);
   // 每个人当前离屏幕多近（0 背面，1 正面）：点亮时只挑转到正面的人
@@ -50,8 +53,8 @@ function drawFrame(
   points: ReturnType<typeof spherePoints>,
 ) {
   const rotation = spin.current;
-  if (!rotation.dragging && !calm) {
-    rotation.y += rotation.hover ? rotation.vy * 0.3 : rotation.vy;
+  if (!rotation.dragging && !rotation.focused && !calm) {
+    rotation.y += rotation.hover ? 0 : rotation.vy;
     rotation.x += rotation.vx;
     rotation.vx *= 0.95;
     rotation.vy += (0.0028 - rotation.vy) * 0.03;
@@ -68,7 +71,10 @@ function drawFrame(
     const z2 = y * Math.sin(rotation.x) + z1 * Math.cos(rotation.x);
     const depth = (z2 + 1) / 2;
     depths.current[i] = depth;
-    element.style.transform = `translate(-50%, -50%) translate3d(${x1 * radius}px, ${y1 * radius}px, 0) scale(${0.62 + depth * 0.5})`;
+    const scale = 0.62 + depth * 0.5;
+    const margin = Math.min(width * 0.16, 63) * scale;
+    const dx = x1 * Math.min(radius, width * 0.5 - margin);
+    element.style.transform = `translate(-50%, -50%) translate3d(${dx}px, ${y1 * radius}px, 0) scale(${scale})`;
     element.style.opacity = String(0.28 + depth * 0.72);
     element.style.zIndex = String(Math.round(depth * 100));
     // 转到背面的人名字淡掉，只留头像
@@ -103,10 +109,10 @@ function animateOrb(orb: OrbState) {
   };
 }
 
-export function useOrbAnimation(people: EventPerson[], dots: number) {
+export function useOrbAnimation<T extends OrbMember>(people: T[], dots: number) {
   const orb = useOrbState(people, dots);
   const { count, shown } = orb;
-  useEffect(() => animateOrb(orb), [count, shown.length]);
+  useLayoutEffect(() => animateOrb(orb), [count, shown.length]);
   return orb;
 }
 

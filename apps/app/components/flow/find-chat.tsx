@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
+import { MessagesSquare } from "lucide-react";
+import { returnToCards } from "@jiaoji/feature-discovery/find-handoff";
 import { api } from "@jiaoji/api-client";
 import { eventPhase, goLogin } from "@jiaoji/web-kit/lib/session";
 import { hideContacts } from "@jiaoji/web-kit/components/flow/store";
@@ -21,6 +23,8 @@ import { AgentView, agentItems } from "./agent-view";
 import { Say, Thread, type Item } from "./thread";
 import { FindScene, useFindBridge } from "./find-scene";
 import { findEntry } from "./find-search";
+import { FindPlanet } from "./find-planet";
+import { useFindViewport } from "./find-keyboard";
 import "./find-states.css";
 
 type Assistant = ReturnType<typeof useAssistant>;
@@ -59,9 +63,16 @@ function switchEntry(purpose: Purpose, home?: Venue | null) {
   if (!home || home.ended) return null;
   const other = purpose === "people" ? "activity" : "people";
   if (!["open", "locked"].includes(availability(home, other))) return null;
+  const label = other === "activity" ? "活动问答" : "帮我找人";
   return (
-    <a className="tp-ghost find-switch" href={switchPath(purpose, home.event_id)}>
-      {other === "activity" ? "活动问答" : "帮我找人"}
+    <a
+      className="tp-ghost find-switch"
+      href={switchPath(purpose, home.event_id)}
+      aria-label={label}
+      title={label}
+    >
+      <MessagesSquare aria-hidden size={18} />
+      <span>{label}</span>
     </a>
   );
 }
@@ -230,6 +241,39 @@ function confirmedScope(page: Assistant["page"], home: Venue | null | undefined)
   return page.scope;
 }
 
+function PlanetEntry(props: React.ComponentProps<typeof FindPlanet>) {
+  const stage = useFindViewport();
+  return (
+    <div ref={stage} className="find-stage" data-mode="planet">
+      <FindPlanet {...props} />
+    </div>
+  );
+}
+
+export function FindLanding() {
+  return (
+    <Shell current="find" headerTitle="帮我找人">
+      <PlanetEntry />
+    </Shell>
+  );
+}
+
+function peopleNotice(assistant: Assistant, home: ReturnType<typeof useVenue>, check: Check) {
+  const page = assistant.page;
+  const checking =
+    page.state === "checking" || (check === "checking" && "scope" in page && !!page.scope);
+  return (
+    <PlanetEntry
+      other={switchEntry("people", home)}
+      back={
+        home && !home.ended && home.recommend?.state === "available"
+          ? returnToCards(home.event_id)
+          : undefined
+      }
+      notice={checking ? undefined : prompt(assistant, home, check)}
+    />
+  );
+}
 function notice(
   assistant: Assistant,
   home: ReturnType<typeof useVenue>,
@@ -237,6 +281,7 @@ function notice(
   title: string,
   check: Check,
 ) {
+  if (purpose === "people") return peopleNotice(assistant, home, check);
   return (
     <Thread
       readOnly

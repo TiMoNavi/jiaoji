@@ -1,7 +1,13 @@
+import { createContext } from "react";
 import { Uuid } from "@jiaoji/schema";
 import { hideContacts } from "@jiaoji/web-kit/components/flow/store";
 import { newRequestId } from "@jiaoji/web-kit/lib/utils";
 import { discoverLink, parseRoute } from "./discover/route";
+
+/** 刷卡组件不依赖具体路由实现，应用层负责连续显示新旧画面。 */
+export const FindNavigation = createContext<(path: string) => void>((path) =>
+  location.assign(path),
+);
 
 const storageKey = "jiaoji-find-transfer";
 const lifespan = 90_000;
