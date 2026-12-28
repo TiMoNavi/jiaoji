@@ -14,6 +14,7 @@ import { openFixtures, origin } from "./backend.mjs";
 import { outputFolder, shot, viewports, withReview } from "./capture.mjs";
 import { eligibility, sample } from "./entrance-fixture.mjs";
 import { eventFor } from "./events.mjs";
+import { enrollmentSteps } from "./enrollment-screen.mjs";
 
 const label = "你想在现场分享什么";
 const original = "展示一套硬件原型";
@@ -107,20 +108,23 @@ async function requests(state, route) {
 }
 
 async function supplement(page, state, capture) {
+  const step = enrollmentSteps(page, capture);
   await button(page, "我的报名").click();
   await button(page, "补填报名题").click();
   await field(page).fill(revised);
-  await button(page, "存草稿").click();
-  await page.getByText(/已保存草稿/).waitFor();
-  await capture("optional-draft");
-  await button(page, "关闭").click();
+  await step("optional-edit", "下一步", "保存并退出");
+  await button(page, "保存并退出").click();
   await page.getByText(/草稿，只有你能看到/).waitFor();
+  assert.equal(state.drafts, 1);
+  assert.equal(state.submissions, 0);
+  await capture("optional-draft");
   await button(page.locator(".en-record-actions"), "关闭").click();
   await button(page, "我的报名").click();
   await button(page, "继续填写").click();
   await page.getByRole("heading", { name: "看一眼，没问题就提交" }).waitFor();
   await page.getByText(revised, { exact: true }).waitFor();
   assert.equal(await field(page).count(), 0);
+  await step("optional-review", "提交答卷");
   await button(page, "提交答卷").click();
   await page.locator(".en-sheet").getByText(revised, { exact: true }).waitFor();
   assert.equal(state.joins, 0);
@@ -132,30 +136,65 @@ async function supplement(page, state, capture) {
 }
 
 async function reapply(page, state, capture) {
+  const step = enrollmentSteps(page, capture);
   await button(page, "重新报名").click();
   const dialog = page.getByRole("dialog", { name: "报名参加" });
   await button(dialog, "修改答卷").click();
   assert.equal(await field(dialog).inputValue(), original);
   await field(dialog).fill(revised);
+  await step(null, "下一步", "取消修改");
   await button(dialog, "取消修改").click();
   await dialog.getByText(original, { exact: true }).waitFor();
   assert.equal(state.submissions, 0);
+  await step(null, "确认报名", null);
   await capture("reapply");
   await button(dialog, "修改答卷").click();
   await field(dialog).fill(revised);
-  assert.equal(await button(dialog, "存草稿").count(), 0);
+  await step(null, "下一步", "取消修改");
   await capture("correct");
   await button(dialog, "下一步").click();
   await dialog.getByText(revised, { exact: true }).waitFor();
+  await step("correct-review", "提交补正并重新申请", "取消修改");
   await button(dialog, "提交补正并重新申请").click();
   const pending = page.getByRole("dialog", { name: "申请已提交" });
   await button(pending, "我的答卷与撤回申请").click();
   await pending.getByText(revised, { exact: true }).waitFor();
+  await step(null, "刷新进度", null);
   assert.equal(state.drafts, 0);
   assert.equal(state.submissions, 1);
   assert.equal(state.joins, 1);
   assert.equal(await button(pending, "修改答卷").count(), 0);
   await capture("pending");
+  if (page.viewportSize().width === 390) await updatedForm(page, state, step);
+}
+
+async function updatedForm(page, state, step) {
+  await button(page.getByRole("dialog"), "关闭").click();
+  await page.getByRole("dialog").waitFor({ state: "hidden" });
+  // 审批期间主办方发布新版本，参加者即使不补题也必须能撤回。
+  state.form = RegistrationForm.parse({
+    ...state.form,
+    version: state.form.version + 1,
+    questions: [
+      ...state.form.questions,
+      { ...state.form.questions[0], id: "extra", label: "会带电脑吗" },
+    ],
+  });
+  state.sheet = null;
+  await button(page, "我的申请").click();
+  const dialog = page.getByRole("dialog", { name: "报名进度" });
+  await button(dialog, "我的答卷与撤回申请").click();
+  await button(dialog, "补填报名题").waitFor();
+  await step("pending-updated", "刷新进度", null);
+  await button(dialog, "撤回申请").click();
+  await button(dialog, "确认撤回申请").waitFor();
+  await step("pending-withdraw", "刷新进度", null);
+  await button(dialog, "取消").click();
+  await button(dialog, "补填报名题").click();
+  await step("pending-fill", "开始");
+  await button(dialog, "关闭").click();
+  await button(dialog, "撤回申请").waitFor();
+  assert.deepEqual([state.drafts, state.submissions, state.joins], [0, 1, 1]);
 }
 
 export async function verifyForm(page, state, capture) {
