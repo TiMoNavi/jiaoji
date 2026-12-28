@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { BUILTIN_LENSES, EventContext, ProfileData, UiDirective } from "@jiaoji/schema";
 import {
   MemorySessions,
@@ -97,11 +98,24 @@ const event = EventContext.parse({
 });
 
 interface Scenario {
+  delivered?: boolean;
   unsupported?: boolean;
   empty?: boolean;
   withPage?: boolean;
   differentEvent?: boolean;
 }
+
+// 只有确认交付的推荐才有推荐号。仅在需要这步的工具测试中模拟入账，不干预模型选择。
+const delivery: NonNullable<Parameters<typeof createMatchService>[0]["delivery"]> = {
+  briefFields: () => ({ tagline: "本场参与者", tags: [] }),
+  filter: async (cards) => cards,
+  confirm: async (people) =>
+    people.map((person) => ({ ...person, recommendation_id: randomUUID() })),
+  react: async () => {},
+  browse: async () => {
+    throw new Error("这个用例只从找人结果选人");
+  },
+};
 
 function participants(options: Scenario) {
   const source = options.differentEvent ? "00000000-0000-4000-8000-0000000000e2" : event.id;
@@ -162,6 +176,7 @@ export function setup(options: Scenario = {}) {
 
   const service = createMatchService({
     data: participants(options),
+    delivery: options.delivered ? delivery : undefined,
     chat,
     sessions,
     resolveEvent: async () => event.id,
@@ -172,6 +187,7 @@ export function setup(options: Scenario = {}) {
   const tools = toolsFor(service, directives);
   const owner: Delegation = {
     userId: ids.me,
+    ...(options.delivered ? { eventId: event.id } : {}),
     conversationId: "00000000-0000-4000-8000-0000000000c1",
     turn: 1,
   };

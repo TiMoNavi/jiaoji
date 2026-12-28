@@ -71,7 +71,8 @@ async function independentContact(sql, room) {
       where event_id = ${room.id} and sent = 1 and accepted = 1) as counted,
     exists(select 1 from contact.contact_grants
       where requester_id = ${room.member.id} and target_id = ${room.peer.id} and status = 'accepted'
-      and event_id is null and message is null and recommendation_id is null and request_id is null
+      and event_id is null and message is null and supplemented is false
+      and recommendation_id is null and request_id is null
       and requester_admission_id is null and target_admission_id is null) as detached`;
   return row.counted && row.detached;
 }

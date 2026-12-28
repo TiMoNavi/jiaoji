@@ -4,6 +4,14 @@ import { isDeepStrictEqual } from "node:util";
 import { send } from "./registration-client.mjs";
 import { section, verify } from "./onsite-client.mjs";
 import {
+  dailyLimit,
+  invitation,
+  manualAfterFailure,
+  original,
+  rejectDraft,
+  requests,
+} from "./discovery-application.mjs";
+import {
   absent,
   checkOffer,
   checkPersonCard,
@@ -16,21 +24,12 @@ import {
   teammates,
 } from "./discovery-checks.mjs";
 
-const requests = "/api/contacts/requests";
 const inbox = "/api/contacts/inbox";
 const exposure = "/api/match/exposure";
 
-function invitation(room, card) {
-  return {
-    event_id: room.id,
-    target_id: room.helper.id,
-    request_id: randomUUID(),
-    ...(card ? { recommendation_id: card.recommendation_id } : { message: "想交流展馆导览的做法" }),
-  };
-}
-
 export async function rejectOld(room, card) {
   await send(room.seeker, requests, "POST", 403, invitation(room, card));
+  await rejectDraft(room, card);
 }
 
 async function preferences(helper, quiet, max_intros_today) {
@@ -58,6 +57,8 @@ async function invite(room, card) {
   const grant = await send(room.seeker, requests, "POST", 201, input);
   const repeated = await send(room.seeker, requests, "POST", 200, input);
   verify(repeated.already_sent && repeated.id === grant.id, "推荐介绍重试时重复投递");
+  const replay = await send(room.seeker, requests, "POST", 200, { ...input, message: "" });
+  verify(isDeepStrictEqual(replay, repeated), "重放同一请求号时没有取回已有回执");
   const sent = await send(room.seeker, inbox);
   verify(grant.status === "pending" && sent.contacts.length === 0, "收到同意前请求状态不符");
   const { outgoing } = sent;
@@ -66,7 +67,8 @@ async function invite(room, card) {
     own.length === 1 &&
       own[0].event_id === room.id &&
       own[0].targetId === card.id &&
-      !own[0].message &&
+      own[0].message === original &&
+      own[0].supplemented === false &&
       own[0].recommendation_id === card.recommendation_id,
     "本人发出的介绍未关联本场推荐号",
   );
@@ -74,7 +76,8 @@ async function invite(room, card) {
 }
 
 async function pending(room, expected) {
-  const { incoming } = await send(room.helper, inbox);
+  const { incoming, pending_limit } = await send(room.helper, inbox);
+  verify(pending_limit === 20, "收件箱没有显示统一的 20 条积压上限");
   const current = incoming.filter((row) => row.status === "pending");
   verify(
     current.length === expected && current.every((row) => row.event_id === room.id),
@@ -111,6 +114,7 @@ async function indexes(room, id, otherCount) {
     "刷卡入口读取了多余的收信资料",
   );
   privateData(received);
+  return ours[0]?.id;
 }
 
 function incomingPath(room, id) {
@@ -164,10 +168,19 @@ async function defer(room, id) {
 async function append(room, id, expected) {
   const path = requests + "/" + id;
   const message = "想了解你在巷口调试室内定位的经验";
+  await send(room.helper, path, "PATCH", 404, { action: "append", message });
+  await send(room.seeker, path, "PATCH", 404, { decision: "accepted" });
   await send(room.seeker, path, "PATCH", 200, { action: "append", message });
   await send(room.seeker, path, "PATCH", 409, { action: "append", message: "试着补第二次" });
   const items = await pending(room, expected);
-  verify(items.find((row) => row.id === id)?.message === message, "补充留言没有送到或被重复覆盖");
+  const sender = await send(room.seeker, inbox);
+  for (const rows of [items, sender.outgoing]) {
+    const row = rows.find((item) => item.id === id);
+    verify(
+      row?.message === original + "\n" + message && row.supplemented === true,
+      "补一句没有保留原文、重复写入或漏记补充状态",
+    );
+  }
 }
 
 async function notices(room, actor, kind) {
@@ -181,15 +194,19 @@ async function delivered(room) {
     const items = await notices(room, room.helper, "introduction");
     if (items.length === 1) return;
   }
-  verify(false, "等待右滑来信通知超时");
+  verify(false, "等待发送申请后的来信通知超时");
 }
 
 async function retract(room, withNotices) {
   const card = await shown(room, discover(room));
+  await section("核对独立起草权限及手写退路", () => manualAfterFailure(room, card));
   const id = await invite(room, card);
   await indexes(room, id, 0);
   const [arrived] = await pending(room, 1);
-  verify(arrived.id === id && !arrived.message, "右滑没有产生一条无留言申请");
+  verify(
+    arrived.id === id && arrived.message === original && arrived.supplemented === false,
+    "手写理由没有原样送达或被标为已补充",
+  );
   await senderCard(room, id, card);
   if (withNotices) await delivered(room);
   await defer(room, id);
@@ -218,13 +235,18 @@ async function reverse(room, id) {
     event_id: room.id,
     target_id: room.seeker.id,
     request_id: randomUUID(),
-    message: "",
+    message: "正好也想请教你怎样绘图",
   });
   verify(
     isDeepStrictEqual(receipt, { id, status: "incoming", already_sent: true }),
-    "反向右滑未要求再次同意",
+    "已有来信时未返回原申请，或又生成了一条申请",
   );
-  await indexes(room, id, 4);
+  await indexes(room, id, room.writers.length);
+  const received = await send(room.helper, inbox + "?peer_id=" + room.seeker.id);
+  verify(
+    received.incoming.length === 1 && received.incoming[0].message === original,
+    "来信与刷卡申请没有指向原理由",
+  );
   await noExchange(room);
 }
 
@@ -244,9 +266,22 @@ async function exchanged(actor, peer, id, permitted) {
 }
 
 async function confirm(room, id, card) {
-  await send(room.helper, requests + "/" + id, "PATCH", 200, { decision: "accepted" });
-  await pending(room, 4);
-  await indexes(room, undefined, 4);
+  const incoming = await indexes(room, id, room.writers.length);
+  const receipt = await send(room.helper, requests + "/" + incoming, "PATCH", 200, {
+    decision: "accepted",
+  });
+  verify(receipt.id === id && receipt.status === "accepted", "单次同意没有完成好友申请");
+  await pending(room, room.writers.length);
+  await indexes(room, undefined, room.writers.length);
+  const path = requests + "?event_id=" + room.id + "&include_friends=1";
+  for (const [actor, peer] of [
+    [room.helper, room.seeker],
+    [room.seeker, room.helper],
+  ]) {
+    const list = await send(actor, path);
+    verify(isDeepStrictEqual(list.connected, [peer.id]), "好友没有从刷卡申请中区分出来");
+    privateData(list);
+  }
   const sent = await exchanged(room.seeker, room.helper, id, proof.contact);
   const received = await exchanged(room.helper, room.seeker, id, proof.senderContact);
   verify(
@@ -315,18 +350,25 @@ export async function connections(room, withNotices) {
   await addChannel(room.seeker, proof.senderContact);
   await addChannel(room.helper, proof.ownerContact, "owner");
   await section("先放着、补一句和发出后撤回", () => retract(room, withNotices));
-  for (const other of room.writers) await send(other, requests, "POST", 201, invitation(room));
-  await pending(room, 4);
+  for (const [index, other] of room.writers.entries()) {
+    await send(other, requests, "POST", 201, invitation(room));
+    if (index === 4) {
+      await pending(room, 5);
+      await shown(room, discover(room));
+    }
+  }
+  await pending(room, 19);
   const card = await shown(room, discover(room));
   await respond(room, card, "interested");
   const id = await invite(room, card);
-  await pending(room, 5);
-  await shown(room, discover(room));
-  await section("反向右滑和再次确认", () => reverse(room, id));
+  await pending(room, 20);
+  await absent(room);
+  await section("刷卡遇到已来信的人时取回原申请", () => reverse(room, id));
   await defer(room, id);
-  await append(room, id, 5);
+  await append(room, id, 20);
   await absent(room);
   await absent(room, teammates(room));
   await section("同意后双方按设置交换联系方式", () => confirm(room, id, card));
   await section("同场撤回后换留言只可重发一次", () => resendLimit(room));
+  await section("按日计入有理由的申请，补充和重试不计次，撤回不恢复", () => dailyLimit(room));
 }

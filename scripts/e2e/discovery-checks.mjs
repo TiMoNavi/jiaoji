@@ -78,6 +78,11 @@ function reasonFor(person, team) {
   if (kind === "mutual") {
     const mine = proof.mine.replace(/^为校园导览/u, "");
     verify(reason === offer + "，你" + mine, "互补理由缺少双方允许引用的依据或归属错误");
+  } else if (kind === "member") {
+    verify(
+      reason === "TA 写道「" + proof.help + "」" || reason === "TA 的兴趣栏写着「排球训练」",
+      "普通同场成员只能引用本人的可见原话",
+    );
   } else {
     verify(!/路线图|帮到对方|你提到|对方也|私密|互补/.test(reason), "私密需要暴露反向理由");
     const expected = team ? offer + "，可聊聊队里怎么分工" : "你想" + proof.need + "，" + offer;

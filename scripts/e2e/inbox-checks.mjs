@@ -9,8 +9,8 @@ const titles = new Map([
   ["phase", "活动已切换时段"],
   ["team_request", "你收到了一条入队申请"],
   ["team_result", "你的入队申请有更新"],
-  ["introduction", "你收到了一条介绍请求"],
-  ["introduction_result", "你的介绍请求有更新"],
+  ["introduction", "你收到了一条好友申请"],
+  ["introduction_result", "你的好友申请有更新"],
   ["report_result", "你的举报有处理结果"],
   [null, "活动权限已变更，请联系主办方。"],
 ]);

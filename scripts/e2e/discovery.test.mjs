@@ -7,6 +7,15 @@ import { offline } from "./discovery-offline.mjs";
 
 test("虚构成员从需要和队伍找人，保护理由、撤销旧卡、核对联系来源和限额", async () => {
   await offline(async (room) => {
+    for (const kind of ["application", "stories"]) {
+      const path = "/api/conversations/drafts/" + kind;
+      const input = { method: "POST", body: {} };
+      const login = await room.guest.request(path, input);
+      assert.equal(login.status, 401);
+      const crossSite = await room.alice.request(path, { ...input, from: "https://other.invalid" });
+      assert.equal(crossSite.status, 403);
+      assert.equal((await room.alice.request(path, input)).status, 422);
+    }
     await runDiscovery(room.alice, room.bob, room);
     assert.deepEqual(
       room.steps.map((step) => step.split(" ")[0]),
@@ -89,6 +98,17 @@ test("一方设为只用于推荐后，不能暗示双向、混进需要或返�
   assert.throws(() => read({ ...item, admission_id: "hidden" }));
   assert.throws(() => cardFor([item, item], helper, "help"));
   assert.throws(() => cardFor([item], helper, "mutual"));
+});
+
+test("没有共同用词也保留同场成员，只能引用可见事实，不能虚构互补或透露私密需要", () => {
+  const { helper, item, person } = sample();
+  const card = { ...person, kind: "member", reason: "TA 写道「" + proof.help + "」" };
+  const read = (reason) => cardFor([{ ...item, person: { ...card, reason } }], helper, "member");
+  assert.deepEqual(read(card.reason), card);
+  checkDetail(detailsFor(card), card);
+  assert.throws(() => read(person.reason));
+  assert.throws(() => read("TA 写道「" + proof.privateNeed + "」"));
+  assert.throws(() => read("TA 擅长木工，可以帮你完成雕刻"));
 });
 
 test("仅成员可见的需要可以进入当前人的卡片，改为私密后从详情和卡片同时收起", () => {

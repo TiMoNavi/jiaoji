@@ -8,8 +8,8 @@ const titles = {
   phase: "活动已切换时段",
   team_request: "你收到了一条入队申请",
   team_result: "你的入队申请有更新",
-  introduction: "你收到了一条介绍请求",
-  introduction_result: "你的介绍请求有更新",
+  introduction: "你收到了一条好友申请",
+  introduction_result: "你的好友申请有更新",
   report_result: "你的举报有处理结果",
 };
 
@@ -228,7 +228,9 @@ function introduction({ id, add, deliver }, sender) {
   add(sender, "POST", requests, 201, { id: grant }, (input) => {
     if (input.event_id !== id || input.target_id !== peer || !input.request_id)
       throw Error("介绍上下文缺失");
-    if ((sender === host) !== (input.message === "")) throw Error("无留言介绍不符");
+    const expected =
+      sender === host ? "想邀请你来纸船展台交流布展经验" : "想请教纸船折法，现场请找折页队";
+    if (input.message !== expected) throw Error("申请理由或发件人不符");
     key = input.request_id;
     deliver("introduction", [peer], grant);
   });

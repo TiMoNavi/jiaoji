@@ -60,8 +60,7 @@ async function exposure(api, contacts) {
   };
   createExposureModule(limits, authenticate, origin)(api);
   const personal = new Map();
-  return async ({ candidates, limit, surface, at }) => {
-    const users = candidates.map((item) => item.userId);
+  const eligible = async (users, surface, review = false) => {
     const pending = await pendingCounts(contacts, users);
     const ledger = {
       windowCount: (id) => (surface === "discover" ? 0 : counts.windowCount(id)),
@@ -71,13 +70,18 @@ async function exposure(api, contacts) {
         const groups = pending.get(id);
         return !groups || reachedPendingCap(groups, config);
       },
-      personalCount: (id) => personal.get(id) ?? 0,
+      personalCount: (id) => (review ? 0 : (personal.get(id) ?? 0)),
     };
-    const ids = users.filter((id) => !decideExposure(id, ledger)).slice(0, limit);
+    return users.filter((id) => !decideExposure(id, ledger));
+  };
+  const claim = async ({ candidates, limit, surface, at }) => {
+    const users = candidates.map((item) => item.userId);
+    const ids = (await eligible(users, surface)).slice(0, limit);
     if (surface !== "discover") counts.recordExposure(ids, at);
     for (const id of ids) personal.set(id, (personal.get(id) ?? 0) + 1);
     return { ids, unavailable: false };
   };
+  return { claim, reviewExposure: async (ids) => new Set(await eligible(ids, "discover", true)) };
 }
 
 async function details(api, db, policy, chat) {
@@ -93,6 +97,18 @@ async function details(api, db, policy, chat) {
   createMatchModule(service, authenticate)(api);
 }
 
+async function draftModule(api, policy, unexpected) {
+  const { draftRoutes } = await load("@jiaoji/agent/drafts/index");
+  const { applicationFacts } = await load("@jiaoji/match/discovery/application");
+  draftRoutes({
+    authenticate,
+    env: { AUTH_PUBLIC_ORIGIN: origin },
+    matches: { applicationFacts: (query) => applicationFacts(policy, query) },
+    redis: { eval: unexpected },
+    fetch: unexpected,
+  })(api);
+}
+
 async function mount(api, db, matches, chat) {
   const { createContactModule } = await load("@jiaoji/contact");
   const { createNeedsService } = await load("@jiaoji/match/needs/service");
@@ -103,12 +119,11 @@ async function mount(api, db, matches, chat) {
   const { sources, secret } = await participants(api, db);
   const needs = createNeedsService(matches, sources);
   const journal = createJournal(matches);
-  const claim = await exposure(api, sources.contacts);
   const policy = {
     sources: { ...sources, contact: sources.contacts },
     needs,
     journal,
-    claim,
+    ...(await exposure(api, sources.contacts)),
     chat,
     clock: () => new Date(),
   };
@@ -121,6 +136,7 @@ async function mount(api, db, matches, chat) {
     }),
   };
   createContactModule(db, authenticate, origin, secret, { ...sources, match })(api);
+  await draftModule(api, policy, chat);
   await details(api, db, policy, chat);
 }
 
@@ -136,7 +152,7 @@ async function routes(db, matches, chat) {
     const code = Object.hasOwn(API_ERROR_STATUS, error.code) ? error.code : "internal";
     const { status, body } = apiError(
       code,
-      code === "forbidden" ? error.message : "离线请求未完成",
+      code === "internal" ? "离线请求未完成" : error.message,
       error.details,
     );
     return c.json(body, status);
@@ -147,12 +163,12 @@ async function routes(db, matches, chat) {
 function actor(app, id) {
   return {
     id,
-    async request(path, { method, body }) {
+    async request(path, { method, body, from = origin }) {
       const response = await app.request(origin + path, {
         method,
         headers: {
-          Origin: origin,
-          "X-Offline-Participant": id,
+          Origin: from,
+          ...(id ? { "X-Offline-Participant": id } : {}),
           "Content-Type": "application/json",
         },
         body: body === undefined ? undefined : JSON.stringify(body),
@@ -185,6 +201,7 @@ async function fixture(db, matches, work) {
     alice: await register("alice", "导览路人甲"),
     bob: await register("bob", "导览路人乙"),
     register,
+    guest: actor(app),
     steps,
     step: (label) => steps.push(label),
   });

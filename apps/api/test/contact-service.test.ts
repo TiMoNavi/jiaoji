@@ -115,14 +115,16 @@ describe("联系方式服务单独部署", () => {
 });
 
 function registerRequestTests() {
-  it("受限角色可接收空请求，反向需确认，延后、补句与撤回不开放任何渠道", async () => {
+  it("受限角色拒绝空理由，已有来信返回原申请，暂放、补句与撤回不开放任何渠道", async () => {
     const path = "/contacts/requests";
-    const post = (user: string, target_id: string) =>
-      as(user, path, { method: "POST", body: JSON.stringify({ target_id }) });
-    const first = await post(alice, bob);
+    const post = (user: string, target_id: string, message?: string) =>
+      as(user, path, { method: "POST", body: JSON.stringify({ target_id, message }) });
+    expect((await post(alice, bob)).status).toBe(422);
+    expect((await post(alice, bob, "  ")).status).toBe(422);
+    const first = await post(alice, bob, "想了解你折纸的经验");
     expect(first.status).toBe(201);
     const { id } = (await first.json()) as { id: string };
-    expect(await (await post(bob, alice)).json()).toEqual({
+    expect(await (await post(bob, alice, "我也想认识你")).json()).toEqual({
       id,
       status: "incoming",
       already_sent: true,
@@ -130,13 +132,17 @@ function registerRequestTests() {
     const change = (user: string, input: object) =>
       as(user, path + "/" + id, { method: "PATCH", body: JSON.stringify(input) });
     expect((await change(bob, { action: "defer" })).status).toBe(200);
+    expect((await change(alice, { decision: "accepted" })).status).toBe(404);
     expect((await change(alice, { action: "append", message: "交流一下纸桥设计" })).status).toBe(
       200,
     );
+    expect((await change(alice, { action: "append", message: "再补一句" })).status).toBe(409);
     const selected = await as(bob, "/contacts/inbox?peer_id=" + alice);
     expect(await selected.json()).toMatchObject({
+      pending_limit: 20,
       contacts: [],
-      incoming: [{ id, message: "交流一下纸桥设计" }],
+      incoming: [{ id, message: "想了解你折纸的经验\n交流一下纸桥设计", supplemented: true }],
+      outgoing: [],
     });
     expect((await change(alice, { action: "withdraw" })).status).toBe(200);
     expect((await change(bob, { decision: "accepted" })).ok).toBe(false);
@@ -163,6 +169,7 @@ function registerConnectionTests() {
       body: JSON.stringify({ decision: "accepted" }),
     });
     expect(accepted.status).toBe(200);
+    expect(await accepted.json()).toEqual({ id, status: "accepted" });
     const inbox = (await (await as(alice, "/contacts/inbox")).json()) as {
       contacts: { name: string; channels: { value: string }[] }[];
     };
