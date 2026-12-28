@@ -3,7 +3,7 @@
 import { useLayoutEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { ZoomIn, ZoomOut } from "lucide-react";
-import { watchPaper } from "./paper-zoom";
+import { followRail, watchPaper } from "./paper-zoom";
 
 export function PaperControls({ rootId }: { rootId: string }) {
   const [toolbar, setToolbar] = useState<HTMLElement>();
@@ -17,6 +17,9 @@ export function PaperControls({ rootId }: { rootId: string }) {
     if (buttons && !viewport.closest(".share-paper")) setToolbar(buttons);
     return watchPaper(viewport, canvas, setLarge);
   }, [rootId]);
+  useLayoutEffect(() => {
+    if (large && toolbar) return followRail(toolbar);
+  }, [large, toolbar]);
   if (!toolbar) return null;
   return createPortal(
     <button
