@@ -10,7 +10,7 @@
 
 产品方于 2026-12-28 在 [#56 第三轮留言](https://github.com/TiMoNavi/jiaoji/pull/56#issuecomment-8153094367) 回复“停点 3 还不通过（第三轮）”。这次按[第三轮批复](reviews/stop-3-round-3.md)修订。阶段 3B 的扩展标准、团队和项目海报，以及阶段 4 都未开始。
 
-- 本轮先看[手机录屏与双端图册](https://github.com/TiMoNavi/jiaoji/blob/codex/review-phase-3/review/phase-3/revision-3/README.md)，再看[第 9 节复核](phase-3/revision-3.md)、[申请草稿](phase-3/revision-3-drafts.md)和[名单与缺席原因](phase-3/revision-3-roster.md)。分工、检查、费用和限制见[进度](progress.md)。D117–D121 记录新决定。
+- 本轮先看[手机录屏与双端图册](https://github.com/TiMoNavi/jiaoji/blob/codex/review-phase-3/review/phase-3/revision-3/README.md)，再看[第 9 节复核](phase-3/revision-3.md)、[申请草稿](phase-3/revision-3-drafts.md)、[名单与缺席原因](phase-3/revision-3-roster.md)和[助手五轮实测](phase-3/revision-3-assistant.md)。分工、检查、费用和限制见[进度](progress.md)。D117–D122 记录新决定。
 - 活动助手在同一段对话里回答日程、找人和展示能力图。查原话时再核授权。全场图按人去重，主办方没有开放名单就不能查看。对话按主要需求逐批判断，刷卡只排序。照片缺省时沿用自带卡通头像。简卡保留横向 16:9，理由放在对话里。
 - 进入星球后，核对前不能发、看不到人。名单未开放时有光点和说明，名单已开放时最多展示 24 个可推荐的人。点选与重返页面都要重新核对。长按过场随刷卡页停用清除，浏览器后退不会自己再跳入。
 - 同意一次成为好友。双方只见对方允许给好友看的联系渠道。每人每场每天默认发 20 次，积压 20 条暂停推荐。撤回已送达的申请后，同场同方向默认再发一次。`CONTACT_WITHDRAW_RESEND_LIMIT=0` 可禁止重发。补一句、跨日或重新入场不恢复重发次数。

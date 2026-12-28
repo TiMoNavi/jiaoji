@@ -63,6 +63,8 @@ flowchart TB
 | [agent](../../services/agent/src) | `/conversations/:id` 下的 `access`、`turns`、`stream`、`skills` 及 `/conversations/drafts/` 下的 `application`、`stories` | 重新核验对话和图表权限，发送和接收消息。独立起草申请理由与经历短句，没有发送申请或发布画像的能力 |
 | [file](../../services/file/src) | 仅内部接口 | 由 `activity` 核对项目附件权限，由 `profile` 核对画像照片权限，文件服务管理存取与检查 |
 
+**本人预览和写入。** `GET /me/profile/draft` 和 `GET /account/consents` 返回本人的 `owner_id`。新版页面在 `POST /conversations/drafts/stories`、`POST /me/profile/publish`、`PATCH /account/consents/match` 带上这个编号。它只用来核对预览与当前登录是否同一人。账号冲突返回 409，服务不会按提交的编号代别人操作。推荐设置写入成功返回 204 空响应。旧请求没有这个字段时继续要求本人登录，缺少跨窗核对。起草只把已核准的经历原文交给模型，不把这个编号交给模型。见 [D122](10-decisions.md)。
+
 ## 各服务的表和对外依赖
 
 每行列出一个服务能调用的内部接口和自己管理的表。表名取自各服务的 `src/db.ts` 及其导出的表定义。比如 `event` 把入场交给 `signup`，因此 `event_members` 属于 `signup`。两处 `feedback_totals` 分别归 `activity` 和 `match`。按调用方和目标计，内部调用清单共 71 项，其中 2 项通向工具接口。

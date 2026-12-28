@@ -8,7 +8,7 @@
 
 ## 停点 3 · 2026-12-29 第三轮修订
 
-[两段手机录屏、三种图表与说明书对照](https://github.com/TiMoNavi/jiaoji/blob/codex/review-phase-3/review/phase-3/revision-3/README.md) · [第 9 节逐项核对](docs/phase-3/revision-3.md) · [五对申请与经历短句](docs/phase-3/revision-3-drafts.md) · [45 组说法](docs/phase-3/revision-3-roster.md) · [产品方批复](docs/reviews/stop-3-round-3.md)
+[两段手机录屏、三种图表与说明书对照](https://github.com/TiMoNavi/jiaoji/blob/codex/review-phase-3/review/phase-3/revision-3/README.md) · [第 9 节逐项核对](docs/phase-3/revision-3.md) · [五对申请与经历短句](docs/phase-3/revision-3-drafts.md) · [45 组说法](docs/phase-3/revision-3-roster.md) · [助手实测和费用](docs/phase-3/revision-3-assistant.md) · [产品方批复](docs/reviews/stop-3-round-3.md)
 
 在活动里点“活动助手”，先问路演时间，再说“想认识做投资的人”。即使原文只写了“天使投资人”，也会交给助手判断。刷卡本身不调模型。点云朵问眼前的人，长按可以转到星球，看到主办方允许你查看的本场名单。
 
