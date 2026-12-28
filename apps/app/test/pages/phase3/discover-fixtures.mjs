@@ -25,7 +25,7 @@ import { defaultVisibility } from "../../../../../services/match/src/needs/acces
 import { eventId } from "../fixtures.mjs";
 import { fixtureFor, origin } from "./backend.mjs";
 import { eventFor } from "./events.mjs";
-import { filtersFor, postbox, requestsFor, introduced } from "./discover-requests.mjs";
+import { filtersFor, postbox, requestsFor, applicationWrite } from "./discover-requests.mjs";
 import { accountFor, profileFor } from "./profiles.mjs";
 
 const events = "/api/events/" + eventId;
@@ -228,6 +228,7 @@ export async function discoveryExample(phase = 2) {
     reactions: [],
     mailReads: 0,
     sent: [],
+    drafts: [],
     edits: [],
     checks: [],
     queries: [],
@@ -348,7 +349,8 @@ function changeNeed(state, method, path, body) {
 }
 
 function writeApi(state, method, path, body) {
-  if (path === postbox) return introduced(state, method, body);
+  if (path === postbox || path === "/api/conversations/drafts/application")
+    return applicationWrite(state, method, path, body);
   if (path === exposure) {
     assert.equal(method, "PUT");
     const fields = SetExposurePreferences.parse(body);

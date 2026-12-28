@@ -15,7 +15,9 @@ import { searchState } from "./search-state.mjs";
 
 const [directory, input, size = "both"] = process.argv.slice(2);
 
-async function openDeck(page) {
+async function openDeck(page, state) {
+  await page.goto(site + state.event.route);
+  await page.locator(".mh-features").waitFor();
   await page.goto(site + "/discover?event=" + eventId + "&via=discover");
   const start = button(page, "开始看");
   await click(start);
@@ -36,7 +38,7 @@ async function collect({ state, open }, folder, reference) {
   const page = await open("member");
   const capture = photos(page, folder);
   const labels = ["card-rich", "card-stats", "card-interests"];
-  await openDeck(page);
+  await openDeck(page, state);
   for (const [index, person] of state.data.cards.entries()) {
     const sample = await checkCard(page, person, reference.get(person.id));
     assert(state.lookups.includes(person.recommendation_id));

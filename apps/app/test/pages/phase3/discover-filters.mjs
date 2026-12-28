@@ -119,12 +119,18 @@ export async function filters(page, state, capture) {
 }
 
 export async function team(page, state, capture) {
+  // 先模拟候选人撤权，仍覆盖合法的空结果。恢复授权后不能只因为缺口用词不同而消失。
+  state.revoked = true;
   await page.goto(start + teamRoute(state) + "&gap=0");
   await exact(page, "这个方向暂时没有合适的结果").waitFor();
   const back = state.test.event.route + "#team";
   assert.equal(await link(page, "回到组队").getAttribute("href"), back);
   assert.equal(state.queries.at(-1).gap, "0");
   await capture(page, "team-empty");
+  state.revoked = false;
+  await nextBatch(page, () => button(page, "再换一批").click());
+  await firstCard(page, state);
+  assert.equal(state.queries.at(-1).gap, "0");
   const side = await openDrawer(page);
   await side.getByLabel("选择队伍缺口").selectOption("1");
   await button(side, "还没组队").click();
