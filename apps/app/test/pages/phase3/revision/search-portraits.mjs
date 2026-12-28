@@ -4,17 +4,17 @@ import { eventId } from "../../fixtures.mjs";
 
 // 仅虚构账号的已发布头像。调用方仍须通过推荐号、同场范围和撤权检查。
 const portraits = new Map([
-  ["乔木", ["qiaomu", 2]],
-  ["乔然", ["qiaoran", 1]],
-  ["陆寻", ["luxun", 4]],
-  ["游栩", ["youxu", 6]],
-  ["陈柠", ["chenning", 5]],
+  ["乔木", "qiaomu"],
+  ["乔然", "qiaoran"],
+  ["陆寻", "luxun"],
+  ["游栩", "youxu"],
+  ["陈柠", "chenning"],
 ]);
 
 export function samplePhoto(page) {
   const { handle, displayName, avatar } = page.owner;
   const expected = portraits.get(displayName);
-  assert(expected && handle === expected[0]);
+  assert(expected && handle === expected);
   assert(page.scope === "global" || page.scope === "event:" + eventId);
   assert(
     page.meta.view === "event" && page.meta.publishedNo > 0 && page.meta.draftVersion === undefined,
@@ -36,11 +36,10 @@ export async function photoResponse(state, { url, method, role }) {
   const detail = issued.find((item) => item && samplePhoto(item.page)?.src === key);
   assert(detail && !detail.contacts, "只能读取已签发的虚构成员头像");
   assert(!state.planet.withdrawn.has(detail.brief.id), "已撤权成员的头像不应被请求");
-  const number = portraits.get(detail.page.owner.displayName)[1];
-  const file = new URL("../../../../public/avatars/avatar-" + number + ".jpg", import.meta.url);
+  const file = new URL("../../../../public/avatars/default-rect.png", import.meta.url);
   return {
     body: await readFile(file),
-    contentType: "image/jpeg",
+    contentType: "image/png",
     headers: { "cache-control": "private, no-store" },
   };
 }

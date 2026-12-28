@@ -104,33 +104,6 @@ function publishedPage({ name, handle, headline, fill }) {
   });
 }
 
-// 只从仓库内的虚构样稿取三张头像，页面和栏目均由产品组件绘制。
-async function portraits() {
-  const source = new URL(
-    "../../../../../../docs/design/mockups/people-cards.html",
-    import.meta.url,
-  );
-  const text = await readFile(source, "utf8");
-  const start = "const P = ";
-  const offset = text.indexOf(start);
-  const end = text.indexOf(", deck =", offset);
-  assert(offset >= 0 && end > offset, "样稿缺少人物数据");
-  const rows = JSON.parse(text.slice(offset + start.length, end));
-  assert.deepEqual(
-    rows.map(({ n }) => n),
-    samples.map(({ name }) => name),
-  );
-  return rows.map(({ h }) => {
-    const images = [...h.matchAll(/data:image\/webp;base64,([A-Za-z0-9+/]+=*)"/gu)];
-    assert.equal(images.length, 1, "每个人应有一张 WebP 头像");
-    const bytes = Buffer.from(images[0][1], "base64");
-    assert.equal(bytes.toString("ascii", 0, 4), "RIFF");
-    assert.equal(bytes.toString("ascii", 8, 12), "WEBP");
-    assert.equal(bytes.readUInt32LE(4) + 8, bytes.length);
-    return bytes;
-  });
-}
-
 function interestsOnly(page, card) {
   assert.equal(page.facts.length, 3);
   assert.deepEqual(
@@ -165,7 +138,8 @@ function candidate(sample, index) {
 
 // 先由 searchState 校验原有活动、本人和授权，再替换这一批推荐及其对应的同场详情。
 export async function useCardSamples(state) {
-  const photos = await portraits();
+  const image = new URL("../../../../public/avatars/default-rect.png", import.meta.url);
+  const photo = await readFile(image);
   const rows = samples.map(candidate);
   const cards = rows.map(({ person }) => person);
   const details = new Map(rows.map(({ person, detail }) => [person.recommendation_id, detail]));
@@ -182,8 +156,8 @@ export async function useCardSamples(state) {
     assert(index >= 0 && role === "member" && method === "GET");
     assert(state.lookups.includes(cards[index].recommendation_id), "未核对同场画像就读取了头像");
     return {
-      body: photos[index],
-      contentType: "image/webp",
+      body: photo,
+      contentType: "image/png",
       headers: { "cache-control": "private, no-store" },
     };
   };
