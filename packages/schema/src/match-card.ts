@@ -74,10 +74,7 @@ function add(lines: string[], value: unknown) {
 function illustrated(fact: ProfileFact) {
   const { data } = fact;
   const title = matchCardText(data.title ?? data.name);
-  const detail = Array.isArray(data.details) ? RichLine.safeParse(data.details[0]) : undefined;
-  const description = matchCardText(
-    data.description ?? data.note ?? (detail?.success ? richLineToText(detail.data) : ""),
-  );
+  const description = matchCardText(data.description ?? data.note ?? firstDetail(data.details));
   if (!title || /^(?:我做过的事|我负责的部分|我能负责的部分)$/u.test(title))
     return description || fact.text;
   if (!description || title === description) return title;
@@ -128,13 +125,39 @@ const storyTime =
 const storyQualification =
   /(?:但|然而|其实|却|不|未|没|而非|并非|并无|仅|只是|尚|前提|除非|才能|如果|才会|[,，；;]\s*只)/u;
 
+// 一条经历的原话可能跨行。逗号两侧直接接回；没有标点的独立条目只在需要上下文时连读。
+function firstDetail(details: unknown) {
+  if (!Array.isArray(details)) return "";
+  let text = "";
+  for (const item of details) {
+    const parsed = RichLine.safeParse(item);
+    if (!parsed.success) break;
+    const line = richLineToText(parsed.data).trim();
+    if (!line) continue;
+    const joined = /[,，；;：:]$/u.test(text) || /^[,，；;：:]/u.test(line);
+    if (text && !joined) {
+      const last =
+        text
+          .split(/[,，；;\n]/u)
+          .at(-1)
+          ?.trim() ?? "";
+      const pending = storyCondition.test(last) || storyTime.test(last);
+      if (!pending && !storyCondition.test(line) && !storyQualification.test(line)) break;
+      text += "\n";
+    }
+    text += line;
+    if (/[。！？!?]/u.test(line)) break;
+  }
+  return text;
+}
+
 function firstClause(value: string) {
   // 先限定到第一句。后文的转折不应让整段都挤进卡片，句内的条件或否定则必须保留。
   const sentence = value.match(/^[^。！？!?]+[。！？!?]*[”’」』）】"]*/u)?.[0].trim() || value;
   const lead = sentence.split(/[,，](?!\d)|[；;。！？!?\r\n]/u, 1)[0]?.trim();
   if (!lead || /[？?]/u.test(sentence)) return sentence;
   if (
-    storyCondition.test(lead) ||
+    storyCondition.test(sentence) ||
     storyTime.test(lead) ||
     storyQualification.test(sentence.slice(lead.length))
   )
@@ -156,8 +179,7 @@ function storyLine(fact: ProfileFact) {
   const { block, data } = fact;
   const rawTitle = matchCardText(data.title ?? data.name);
   if (!rawTitle) return;
-  const first = Array.isArray(data.details) ? RichLine.safeParse(data.details[0]) : undefined;
-  const raw = data.description || data.note || (first?.success ? richLineToText(first.data) : "");
+  const raw = data.description || data.note || firstDetail(data.details);
   const summary = fact.aiUse.includes("match_cite") ? matchCardText(fact.cardSummary) : "";
   if (block === "interests") return { title: rawTitle, detail: shortLine(raw, 500) };
   const placeholder = /^(?:我做过的事|我负责的部分|我能负责的部分)$/u.test(rawTitle);
