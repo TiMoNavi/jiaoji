@@ -12,7 +12,7 @@
 ## 分开看每一步
 
 1. [申请、收件箱、同意和补一句](request.md) · [五对虚构人物的真实首稿、用时和花费](https://github.com/TiMoNavi/jiaoji/blob/codex/phase-3/docs/phase-3/revision-3-drafts.md)
-2. [原版与新版说明书并排、四种宽度、三档卡片和发布预览](profile.md)
+2. [原版与新版说明书并排、四种宽度、两张导出长图、三档卡片和发布预览](profile.md)
 3. [未发布也能问日程、找人简卡、三图和原话](assistant.md) · [逐行计数与五轮模型实测](https://github.com/TiMoNavi/jiaoji/blob/codex/phase-3/docs/phase-3/revision-3-assistant.md)
 4. [45 种说法、六种受限情况和 67 人分批核对](https://github.com/TiMoNavi/jiaoji/blob/codex/phase-3/docs/phase-3/revision-3-roster.md)
 
