@@ -58,10 +58,11 @@ function attributable(part: string) {
   if (!verb) return !part.includes("负责") || action.test(part.trim());
   const before = part.slice(0, verb.index).trim();
   if (/^(?:我|本人)?(?:曾经|曾|此前|以前|独立|亲自)?$/u.test(before)) return true;
-  return (
-    verb[0].endsWith("过") &&
-    /^(?:我|本人)?(?:署名|在[\p{Script=Han}\s]{1,20}[中里]|为[\p{Script=Han}]{2,12})$/u.test(before)
-  );
+  if (!verb[0].endsWith("过")) return false;
+  // 只认单个短场景。“在……看到某人在……”不能靠最后的地点证明本人参与。
+  const scene =
+    /^(?:我|本人)?在(?!.*在)(?:(?:\s+|\p{Script=Han}{2,4})[中里]|\p{Script=Han}{1,2}(?:项目|系统|平台|应用|网站|导航|导览|终端))$/u;
+  return scene.test(before) || /^(?:我|本人)?(?:署名|为[\p{Script=Han}]{2,12})$/u.test(before);
 }
 
 export function independentAction(text: string) {
