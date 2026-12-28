@@ -151,7 +151,7 @@ export const ShortlistView = z
 export type ShortlistView = z.infer<typeof ShortlistView>;
 
 // 仅界面可以读取发布页，模型工具结果的契约也排除它。
-const AgentBrief = PersonBrief.omit({ page: true });
+const AgentBrief = PersonBrief.omit({ page: true, handle: true });
 const AgentDetail = PersonDetail.omit({ page: true, card: true }).extend({ brief: AgentBrief });
 
 export const MatchFindArgs = z.object({

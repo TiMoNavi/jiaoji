@@ -1,7 +1,7 @@
 import type { DiscoveryPerson } from "@jiaoji/schema";
 import type { Receipt } from "../person-access";
 import { ApiFailure } from "@jiaoji/api-client";
-import { requestProblem } from "./requests";
+import { requestProblem, resendLimitReached } from "./requests";
 
 export type Target = { person: DiscoveryPerson; advance: boolean };
 export type Panel = Target & ({ mode: "compose" } | { mode: "append" | "confirm"; id: string });
@@ -33,6 +33,7 @@ export function connected(name: string, id: string): Notice {
 
 export function failed(person: DiscoveryPerson, error: unknown): Notice {
   const notice = { text: requestProblem(error, true), problem: true };
+  if (resendLimitReached(error)) return notice;
   if (error instanceof ApiFailure && error.code === "rate_limited") {
     return {
       ...notice,

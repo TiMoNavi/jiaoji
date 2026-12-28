@@ -47,7 +47,7 @@ async function guarded<T>(work: () => Promise<T>): Promise<T | { error: string }
 }
 
 // 发布页仅由 UI 渲染，其中可能有读者可见但未授权 AI 引用的内容。
-function forAgent({ page: _page, ...brief }: PersonBrief) {
+function forAgent({ page: _page, handle: _handle, ...brief }: PersonBrief) {
   return brief;
 }
 

@@ -6,7 +6,8 @@ import { visiblePublication } from "../discovery/person";
 import { judgePair } from "../evidence";
 import { authorized } from "../evidence/authorization";
 import { MatchError } from "../service/results";
-import { approvedIntro } from "../service/brief-view";
+import { approvedDetail } from "../service/brief-view";
+import { matchContext } from "../types";
 
 function unavailable(): never {
   throw new MatchError("本次介绍已失效，请回到活动重新查看");
@@ -50,17 +51,14 @@ export async function detailView(
   id: string,
   detail: PersonDetail,
 ): Promise<PersonDetail> {
-  if (!detail.page) return detail;
+  const current = approvedDetail(detail, frame.people.get(id), matchContext(frame.event));
+  if (!detail.page) return current;
   const page = visiblePublication(frame, id, detail.page);
   if (!page) unavailable();
   const active = frame.ended
     ? undefined
     : await policy.needs.member?.(frame.actor, frame.event.id, id);
   const card = matchPersonCard(page, active?.items.map((row) => row.text) ?? []);
-  const brief = {
-    ...detail.brief,
-    name: page.owner.displayName,
-    tagline: approvedIntro(frame.people.get(id)),
-  };
-  return { ...detail, brief, page, card };
+  const brief = { ...current.brief, name: page.owner.displayName };
+  return { ...current, brief, page, card };
 }

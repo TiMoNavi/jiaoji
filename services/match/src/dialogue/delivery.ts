@@ -4,9 +4,9 @@ import { forDialogue, type Search } from "../discovery/direction";
 import { candidates, type Ranked } from "../discovery/ranking";
 import { redactForModel } from "../safety";
 import { MatchError } from "../service/results";
-import { approvedIntro, photoForBrief } from "../service/brief-view";
+import { approvedFields, photoForBrief } from "../service/brief-view";
 import type { DialogueDelivery, RunRecord } from "../service/types";
-import type { MatchCard } from "../types";
+import { matchContext, type MatchCard } from "../types";
 import { expired, gatherDialogue, type Dialogue } from "./access";
 
 type Batch = { search: Search; ranked: Ranked[] };
@@ -46,11 +46,10 @@ async function descriptions(
     result.push({
       id,
       name: display_name.slice(0, 40),
-      tagline: approvedIntro(frame.people.get(id)),
-      tags: [],
+      ...approvedFields(frame.people.get(id), matchContext(frame.event)),
       ...(brief?.angle ? { angle: brief.angle } : {}),
       ...(brief?.fit ? { fit: brief.fit } : {}),
-      ...photoForBrief(display_name, card?.avatar),
+      ...photoForBrief(display_name, frame.event.id, frame.people.get(id)?.pub_no, card?.avatar),
       ...extra,
     });
   }
@@ -124,6 +123,8 @@ function withPriority(batch: Batch, briefs: PersonBrief[]) {
 export function delivery(scope: Dialogue): DialogueDelivery {
   let batch: Batch | undefined;
   return {
+    briefFields: (id) =>
+      approvedFields(scope.frame.people.get(id), matchContext(scope.frame.event)),
     async filter(cards, query) {
       batch = await plan(scope, cards, query);
       const pool = new Map(cards.map((card) => [card.userId, card]));

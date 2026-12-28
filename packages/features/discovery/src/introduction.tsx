@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { requestProblem, resendLimitReached } from "./swipe/requests";
 import { ExchangeConfirmation } from "./swipe/exchange";
 import { ApiFailure } from "@jiaoji/api-client";
 import { hideContacts } from "@jiaoji/web-kit/components/flow/store";
@@ -13,11 +14,15 @@ import {
 
 type State =
   | { status: "editing" | "confirm" | "sending" }
-  | { status: "invalid" | "retry" | "conflict" | "expired" | "recheck"; message: string }
+  | {
+      status: "invalid" | "retry" | "conflict" | "expired" | "recheck" | "limited";
+      message: string;
+    }
   | { status: "sent"; receipt: Receipt };
 type Form = ReturnType<typeof useIntroduction>;
 
 function failure(error: unknown): State {
+  if (resendLimitReached(error)) return { status: "limited", message: requestProblem(error) };
   if (error instanceof IntroductionCheckFailed)
     return { status: "recheck", message: error.message };
   const code = error instanceof ApiFailure ? error.code : "network";
@@ -117,7 +122,8 @@ function Explanation({ form, name }: { form: Form; name: string }) {
   if ("message" in state)
     return (
       <p role="alert" className="pp-error">
-        {state.message} {state.status !== "invalid" && <a href="/inbox">核对收件箱</a>}
+        {state.message}{" "}
+        {!["invalid", "limited"].includes(state.status) && <a href="/inbox">核对收件箱</a>}
       </p>
     );
   return <p className="pp-small">先说说你想聊什么。双方同意后，才能看到彼此授权的联系方式。</p>;
@@ -146,7 +152,7 @@ export function IntroductionNote({ form, name }: { form: Form; name: string }) {
 
 export function SubmitIntroduction({ form }: { form: Form }) {
   const { state, note, submit } = form;
-  if (["sent", "conflict", "expired", "recheck"].includes(state.status)) return null;
+  if (["sent", "conflict", "expired", "recheck", "limited"].includes(state.status)) return null;
   const text =
     state.status === "sending"
       ? "正在发送…"

@@ -56,7 +56,13 @@ export async function appendRequest(source: Source, id: string, note: string, si
   await changeIntroductionRequest(id, { action: "append", message }, signal);
 }
 
+export function resendLimitReached(error: unknown) {
+  return error instanceof ApiFailure && error.code === "resend_limit_reached";
+}
+
 export function requestProblem(error: unknown, blank = false) {
+  if (resendLimitReached(error))
+    return "在这场活动里，给这位成员重发请求的次数已用完。可以看看其他人。";
   if (error instanceof IntroductionCheckFailed)
     return "暂时无法核对这条推荐。请求没有发出，请稍后再试。";
   const code = error instanceof ApiFailure ? error.code : "network";
