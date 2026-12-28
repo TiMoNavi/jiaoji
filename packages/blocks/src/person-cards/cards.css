@@ -196,6 +196,24 @@
 .person-sheet .amber .sheet-highlights .word-cloud .tile-a {
   font-size: 16px;
 }
+/* 只在整页仅有三项兴趣时用余量。给标题、分隔线和上下留白预留 86px。 */
+.person-sheet .amber .sheet-highlights:has(> [id$="-interests"]:only-child .mosaic-trio) {
+  container: sheet-interests / size;
+}
+@container sheet-interests (min-height: 188px) {
+  .person-sheet .amber .cloud-block {
+    padding-block: 16px;
+  }
+  .person-sheet .amber .word-cloud.mosaic-trio {
+    grid-template-rows: repeat(3, min(60px, calc((100cqh - 86px) / 3)));
+  }
+  .person-sheet .amber .sheet-highlights .word-cloud .tile {
+    font-size: 16px;
+  }
+  .person-sheet .amber .sheet-highlights .word-cloud .tile-a {
+    font-size: 17px;
+  }
+}
 .person-sheet .amber .sheet-highlights .section > .tags li {
   padding: 10px 17px;
   background: #f2edff;
@@ -285,13 +303,14 @@
 }
 .person-sheet .amber .jd-reason {
   margin: auto 0 0;
-  padding: 7px 13px;
+  padding: 7px 12px;
+  text-wrap: balance;
   font-size: 13.5px;
   line-height: 1.5;
   color: var(--ink);
 }
 .person-sheet .amber .jd-reason b {
-  margin-right: 15px;
+  margin-right: 10px;
   color: var(--purple);
   font-weight: 700;
 }
