@@ -1,29 +1,50 @@
-/* 沿用 Amber 的封面、网格和栏目。只对 ProfilePaper 生效，积木实验台保持原样。 */
-.profile-paper .amber-fit {
+/* Amber 内嵌版的纸面固定为 820px 版心、两边各 24px。顶栏和目录在纸面外。 */
+.profile-document {
   container: paper / inline-size;
+  width: 100%;
   overflow: clip;
+  overflow-anchor: none;
+}
+.profile-document[data-zoomed] {
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+}
+.profile-paper .amber-fit {
+  overflow: visible;
 }
 .profile-paper .amber-fit > .amber[data-mode="embedded"] {
-  --paper-left: clamp(20px, 5cqw, 44px);
-  --paper-width: calc(100% - 2 * var(--paper-left));
+  --paper-left: 24px;
+  --paper-width: 820px;
   --serif: Georgia, "Times New Roman", serif;
-  --link: #5435cf;
-  --line: #e6e3ee;
-  --secondary: #565365;
-  --ink: #221f31;
   width: 100%;
   overflow: visible;
   zoom: 1;
-  padding-bottom: 20px;
-  font-size: 16px;
-  line-height: 1.7;
 }
-.profile-paper .amber :is(dialog, .amber-main) {
-  zoom: 1;
+.profile-paper .amber .layout {
+  margin-inline: auto;
+  width: var(--paper-shown, min(100%, 868px));
+  height: var(--paper-height, auto);
+  overflow: clip;
 }
 .profile-paper .amber-main {
-  width: 100%;
-  min-width: 0;
+  width: 868px;
+  overflow: clip;
+  /* 服务端先给出完整纸面，浏览器接管后改用 transform，避免小数字号舍入引起断行。 */
+  zoom: min(1, tan(atan2(100cqw, 868px)));
+}
+.profile-document[data-fitted] .amber-main {
+  zoom: 1;
+  transform-origin: top left;
+  transform: scale(var(--paper-scale, 1));
+  cursor: zoom-in;
+  touch-action: pan-x pan-y;
+}
+.profile-document[data-zoomed] .amber-main {
+  cursor: zoom-out;
+}
+.profile-paper .amber-main a {
+  cursor: pointer;
 }
 .profile-paper .amber :is(section, #bio-intro, .current-work) {
   scroll-margin-top: 16px;
@@ -32,15 +53,20 @@
   scroll-margin-top: 100px;
 }
 .profile-paper .amber .topbar {
-  position: relative;
-  inset: auto;
+  position: sticky;
+  inset: auto auto auto 0;
+  width: min(100%, 868px);
   height: auto;
+  margin-inline: auto;
 }
 .profile-paper .amber .topbar-inner {
   min-height: 68px;
   height: auto;
-  padding: 10px 0;
-  gap: 16px;
+  padding: 10px 18px;
+  gap: 12px;
+}
+.profile-paper .amber .signature {
+  margin-right: auto;
 }
 .profile-paper .amber .signature strong {
   overflow: visible;
@@ -61,24 +87,32 @@
   border-radius: 5px;
   flex: none;
   object-fit: cover;
+  height: auto;
 }
-.profile-paper .amber .signature img {
+.profile-paper .amber .signature .portrait img {
   width: 100%;
   height: 100%;
 }
 .profile-paper .amber .paper-contents {
   flex: none;
 }
-.profile-paper .amber .paper-contents summary {
+.profile-paper .amber .paper-contents summary,
+.profile-paper .amber .paper-zoom {
   display: flex;
   align-items: center;
-  gap: 10px;
+  min-height: 44px;
+  gap: 8px;
   list-style: none;
-  padding: 10px 6px 10px 12px;
+  padding: 8px 5px;
   color: var(--accent-ink);
   font-size: 15px;
   font-weight: 650;
   cursor: pointer;
+}
+.profile-paper .amber .paper-zoom {
+  background: transparent;
+  border: 0;
+  white-space: nowrap;
 }
 .profile-paper .amber .paper-contents summary::-webkit-details-marker {
   display: none;
@@ -117,207 +151,29 @@
 .profile-paper .amber .paper-contents .rail-subsection {
   display: none;
 }
-.profile-paper .amber .cover {
-  min-height: 0;
-  padding-block: 28px 20px;
-  overflow: clip;
-}
-.profile-paper .amber .hero-grid {
-  inset: 0;
-  background: radial-gradient(ellipse at 78% 32%, #e7dfffad, transparent 55%);
-}
-.profile-paper .amber .cover-mesh {
-  overflow: visible;
-  width: min(56%, 246px);
-  height: auto;
-  right: 0;
-  top: 0;
-}
-.profile-paper .amber .mesh-still,
-[data-motion="paused"] .profile-paper .amber .mesh-live {
-  display: none;
-}
-.profile-paper .amber .cover-mesh .speck {
-  fill: #8753e7;
-  opacity: 0.5;
-}
-[data-motion="paused"] .profile-paper .amber .mesh-still {
-  display: block;
-}
-[data-motion="paused"] .profile-paper *,
-[data-motion="paused"] .profile-paper *::before,
-[data-motion="paused"] .profile-paper *::after {
-  animation: none !important;
-  transition: none !important;
-}
-@media (prefers-reduced-motion: reduce) {
-  .profile-paper .amber .mesh-live {
-    display: none;
-  }
-  .profile-paper .amber .mesh-still {
-    display: block;
-  }
-}
-.profile-paper .amber .cover-copy {
-  min-width: 0;
-  margin: 0;
-  max-width: none;
-}
-.profile-paper .amber .greeting {
-  max-width: 68%;
-  font-size: clamp(38px, 11.5cqw, 54px);
-  letter-spacing: -0.035em;
-  text-wrap: balance;
-}
-.profile-paper .amber .cover-intro {
-  margin-top: 30px;
-  max-width: 29em;
-  font-size: 19px;
-  line-height: 1.56;
-  text-wrap: pretty;
-}
-.profile-paper .amber .cover-motto {
-  font-family: var(--serif);
-  font-size: 17px;
-  color: var(--secondary);
-}
-.profile-paper .amber #opening {
-  padding: 12px 0 22px;
-}
-.profile-paper .amber #opening .section-heading {
-  margin-bottom: 7px;
-}
-.profile-paper .amber #opening .section-heading h2 {
-  font-size: clamp(21px, 5.75cqw, 32px);
-  line-height: 1.4;
-  text-wrap: balance;
-}
-.profile-paper .amber .opening-copy {
-  margin: 16px 0 0;
-  text-align: start;
-  text-wrap: pretty;
-}
-.profile-paper .amber .opening-updated {
-  font-size: 14px;
-  color: var(--secondary);
-}
-.profile-paper .amber #opening:has(.opening-portrait) {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) clamp(72px, 21cqw, 104px);
-  column-gap: 12px;
-  align-content: center;
-}
-.profile-paper .amber #opening:has(.opening-portrait) > div:last-child {
-  display: contents;
-}
-.profile-paper .amber #opening:has(.opening-portrait) .section-heading {
-  align-self: end;
-}
-.profile-paper .amber .opening-portrait {
-  grid-area: 1 / 2 / span 2;
-  align-self: center;
-}
-.profile-paper .amber .opening-portrait .portrait {
-  width: 100%;
-  aspect-ratio: 3 / 4;
-  object-fit: cover;
-  border-radius: 8px;
-}
-.profile-paper .amber :is(.opening-copy, .shortcut-grid) {
-  grid-column: 1 / -1;
-}
-.profile-paper .amber .shortcut-grid {
-  grid-template-columns: repeat(auto-fit, minmax(77px, 1fr));
-  gap: 6px;
-}
-.profile-paper .amber .shortcut {
-  padding: 10px 2px;
-  gap: 5px;
-  border-radius: 10px;
-  color: var(--ink);
-  background: #f7f5ff;
-}
-.profile-paper .amber .shortcut:hover,
-.profile-paper .amber .paper-contents a:hover {
+.profile-paper .amber .paper-contents a:hover,
+.profile-paper .amber .paper-zoom:hover {
   background: #eee9ff;
   text-decoration: none;
 }
-.profile-paper .amber .shortcut-title {
-  font-size: 16px;
-}
-.profile-paper .amber .shortcut-note {
-  font-size: 13px;
-  line-height: 1.5;
-}
-.profile-paper .amber .shortcut-grid:has(a:nth-child(4)) {
-  gap: 4px;
-}
-.profile-paper .amber .shortcut-grid:has(a:nth-child(4)) a {
-  padding-inline: 0;
-}
-@container paper (max-width: 373px) {
-  .profile-paper .amber .shortcut-grid:has(a:nth-child(4)) {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-@container paper (min-width: 600px) {
-  .profile-paper .amber .cover {
-    min-height: 224px;
-    padding-block: 40px;
-  }
-  .profile-paper .amber .cover-copy {
-    max-width: 68%;
-  }
-  .profile-paper .amber .greeting {
-    max-width: 100%;
-    font-size: 58px;
-  }
-  .profile-paper .amber .cover-intro {
-    font-size: 20px;
-    margin-top: 16px;
-    text-wrap: balance;
-  }
-  .profile-paper .amber .cover-mesh {
-    width: 40%;
-    top: 50%;
-    transform: translateY(-50%);
-  }
-  .profile-paper .amber .shortcut-grid {
-    gap: 12px;
-    margin-top: 22px;
-  }
-  .profile-paper .amber .shortcut-title {
-    font-size: 18px;
-  }
-  .profile-paper .amber .shortcut-note {
-    font-size: 15px;
-  }
-}
-@container paper (min-width: 900px) {
-  .profile-paper .amber-fit > .amber[data-mode="embedded"]:is(:has(.rail), [data-brief]) {
-    --paper-left: 0px;
+@container paper (min-width: 1090px) {
+  .profile-document:not([data-zoomed]) .amber[data-mode="embedded"]:has(.rail) {
     display: grid;
-    grid-template-columns: 18% minmax(0, 1fr);
-    grid-template-rows: auto minmax(0, 1fr);
-    column-gap: 5cqw;
-    padding: 28px 4cqw 36px;
+    grid-template-columns: minmax(0, 1fr) 868px;
+    grid-template-rows: auto 1fr;
+    padding-block: 20px;
   }
-  .profile-paper .amber .layout {
+  .profile-document:not([data-zoomed]) .amber:has(.rail) .layout {
     display: contents;
   }
-  .profile-paper .amber-main {
+  .profile-document:not([data-zoomed]) .amber:has(.rail) .amber-main {
     grid-area: 1 / 2 / 3;
+    align-self: start;
   }
-  .profile-paper .amber .paper-contents {
+  .profile-document:not([data-zoomed]) .amber:has(.rail) .paper-contents {
     display: none;
   }
-  .profile-paper .amber .signature strong {
-    font-size: 23px;
-  }
-  .profile-paper .amber .topbar-inner {
-    padding-bottom: 24px;
-  }
-  .profile-paper .amber .rail {
+  .profile-document:not([data-zoomed]) .amber .rail {
     display: block;
     align-self: start;
     position: sticky;
@@ -327,7 +183,7 @@
     scrollbar-width: thin;
   }
   .profile-paper .amber .rail nav {
-    padding: 24px 0;
+    padding: 24px 16px;
   }
   .profile-paper .amber .rail nav::before {
     content: "目录";

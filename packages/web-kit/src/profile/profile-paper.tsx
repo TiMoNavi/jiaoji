@@ -8,14 +8,18 @@ import { reviewVisible } from "../lib/visible-review";
 import "@jiaoji/motion/styles.css";
 import "@jiaoji/blocks/styles.css";
 import "@jiaoji/blocks/amber.css";
+import { PaperControls } from "./paper-controls";
 import "./paper.css";
 import "./paper-layout.css";
 import "./paper-sections.css";
 import "./paper-brief.css";
 
+export { watchPaper } from "./paper-zoom";
+
 // 同一窗口可能同时打开草稿、别人的主页和导出预览，锚点只在当前说明书内查找。
 function openSection(event: React.MouseEvent<HTMLDivElement>) {
-  if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+  if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey)
+    return;
   const link = (event.target as Element).closest<HTMLAnchorElement>('a[href^="#"]');
   if (!link || !link.hash) return;
   const root = event.currentTarget;
@@ -47,6 +51,7 @@ export function ProfilePaper({
           rootId={rootId}
           template="manual"
         />
+        <PaperControls rootId={rootId} />
       </div>
     </div>
   );

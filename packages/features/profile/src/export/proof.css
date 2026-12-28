@@ -64,12 +64,29 @@
   background: #ebe8f4;
   border-block: 1px solid #dcd7e9;
 }
+.image-proof-sheet {
+  width: var(--paper-shown, 100%);
+  height: var(--paper-height, auto);
+  overflow: clip;
+  margin: auto;
+}
 .image-proof > .image-sheet-scroll img {
+  transform: scale(var(--paper-scale, 1));
+  transform-origin: top left;
+  cursor: zoom-in;
+  touch-action: pan-x pan-y;
   display: block;
-  width: min(100%, 390px);
+  width: 1080px;
+  max-width: none;
   height: auto;
   max-height: none;
   margin: auto;
+}
+.image-proof .image-sheet-scroll:not([data-fitted]) img {
+  width: 100%;
+}
+.image-proof .image-sheet-scroll[data-zoomed] img {
+  cursor: zoom-out;
 }
 .image-proof > .image-result {
   margin: 0 18px;
