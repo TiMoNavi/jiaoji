@@ -260,7 +260,7 @@ it("本机逐条复核只显示仍有效的请求，目标缺失时不公开任�
   });
   const page = await service.page(first, event);
   expect(page.items).toMatchObject([
-    { title: "你收到了一条介绍请求", occurred_at: before.occurred_at },
+    { title: "你收到了一条好友申请", occurred_at: before.occurred_at },
   ]);
   const { id } = page.items[0]!;
   expect(await service.open(first, event, id)).toMatchObject({

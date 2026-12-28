@@ -115,7 +115,7 @@ function Contact({ form, change, recovery }: Fields) {
       <Channels form={form} change={change} />
       <ContactInput form={form} change={change} />
       <p id="contact-hint" className="tp-signup-note">
-        默认只有双方同意交换后，对方才看得到。主办方看不到，推荐也不会读取。
+        默认成为好友后，对方才看得到。主办方看不到，推荐也不会读取。
       </p>
     </Question>
   );

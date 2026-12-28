@@ -5,8 +5,8 @@
  * - `match.find` 在服务端运行整条流水线，并**由服务端**把结果以卡片的形式推到对话里（`ui.show_people`），
  *   Agent 不能改卡片上的内容；返回给 Agent 的是同一批人的摘要，用来接着聊；
  * - 追问和比较（`match.ask_about`、`match.compare`）的回答同样由服务端写好并核对过，Agent 转述，不自己编；
- * - 发布、交换联系方式、发出介绍请求只能由人在界面上点击，这里没有对应的 AI 工具：
- *   `match.introduce` 只生成草稿，用户在详情里点“发送介绍请求”才发出（任务 24）。
+ * - 发布画像、发送和同意好友申请都由本人操作。
+ *   `match.introduce` 只打开申请窗，独立助手起草理由，本人点“发送申请”才发出。
  *
  * 联系方式不会出现在任何输入或输出里。
  */
@@ -78,7 +78,7 @@ export const PersonDetail = z
     brief: PersonBrief,
     /** 同场读者看到的卡片，包含此刻仍允许本场成员查看的需要。 */
     card: MatchPersonCard.optional(),
-    /** 发布的画像页面，供详情抽屉与介绍请求复用。 */
+    /** 发布的画像页面，供详情抽屉与好友申请复用。 */
     page: ProfileData.optional(),
     facts: z.array(PersonFact).max(60),
     /** 来自这次找人的结果；浏览或没有找过时没有 */

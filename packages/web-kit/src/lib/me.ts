@@ -9,7 +9,7 @@ export const CONTACT_KIND_NAME = { wechat_id: "微信号", phone: "手机号", e
 export const AUDIENCE_NAME: Record<ContactAudience, string> = {
   public: "所有人",
   event: "同一场活动的人",
-  connected: "互相同意交换后",
+  connected: "好友可见",
   owner: "只有我",
 };
 export const AUDIENCE_ORDER: ContactAudience[] = ["owner", "connected", "event", "public"];

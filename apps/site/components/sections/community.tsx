@@ -54,7 +54,7 @@ function CommunityNotice({ notice }: { notice: string }) {
         {notice || "这里的伙伴和活动都是虚构的。试着写一句话，消息只在当前页面显示。"}
       </div>
       <div className="mt-12 flex flex-col items-center justify-between gap-4 pt-7 text-sm text-muted-foreground sm:flex-row">
-        <span>双方同意后，才能交换各自授权的联系方式。</span>
+        <span>对方同意申请后，你们就能看到彼此设为好友可见的联系方式。</span>
         <a
           href="#recommendations"
           className="flex min-h-11 items-center gap-2 rounded-lg text-primary transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary"

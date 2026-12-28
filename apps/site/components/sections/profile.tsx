@@ -291,7 +291,7 @@ function VisibilityPicker({ demo }: { demo: ProfileDemo }) {
         className="h-11 w-full rounded-xl border border-input bg-background px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
       >
         <option value="owner">仅自己</option>
-        <option value="connected">已交换联系方式的人</option>
+        <option value="connected">好友</option>
         <option value="event">同场成员</option>
         <option value="members">登录成员</option>
         <option value="public">公开</option>

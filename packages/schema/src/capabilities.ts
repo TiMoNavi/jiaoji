@@ -120,8 +120,8 @@ export const CAPABILITIES: readonly Capability[] = [
   },
   {
     name: "people.introduce",
-    label: "起草介绍",
-    description: "替本人写一段开场介绍；发送仍由本人点击",
+    label: "打开好友申请",
+    description: "打开申请窗，由独立助手起草理由。只有本人可以发送",
     audience: "member",
     effect: "draft",
     tools: ["match.introduce"],

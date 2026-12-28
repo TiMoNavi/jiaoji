@@ -12,6 +12,14 @@ ARG APP=@jiaoji/api
 RUN apk add --no-cache libc6-compat
 COPY . .
 RUN npx --yes turbo@2 prune "$APP" --docker
+# 独立起草在运行时读取这两份说明。它们位于工作包之外，turbo 不会自动带上。
+RUN if [ "$APP" = "@jiaoji/agent" ]; then \
+      set -e; \
+      for skill in jiaoji-application-writer jiaoji-story-editor; do \
+        mkdir -p "out/full/skills/$skill"; \
+        cp "skills/$skill/SKILL.md" "out/full/skills/$skill/"; \
+      done; \
+    fi
 
 FROM base
 ARG APP=@jiaoji/api

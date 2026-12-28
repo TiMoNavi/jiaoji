@@ -155,7 +155,7 @@ export function InterviewWelcome({ interview }: Props) {
       <InterviewLead lead={lead} title={title}>
         {view.published_no
           ? "以前填过的，核对一下就行。这里的修改不会改变交给主办方的答案。"
-          : "再聊几句，就能做成一份好看的个人主页，也能打开“帮我找人”。每一步都可以跳过。"}
+          : "再聊几句，做成自己的个人主页。发布后，还能请活动助手帮你找人。每一步都可以跳过。"}
       </InterviewLead>
       <div className="iv-summary">
         <DisplayName interview={interview} onEdit={edit} />

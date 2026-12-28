@@ -28,7 +28,7 @@ it("一屏只出现当步内容；确认页不重复显示称呼和联系方式"
   expect(name).not.toMatch(/填写邮箱|手机号|微信|邀请码|example.test|隐私政策/);
   const contact = screen(1);
   expect(contact).toContain("平舟，很高兴认识你");
-  for (const label of ["微信", "手机号", "邮箱", "填写邮箱", "双方同意交换后", "推荐也不会读取"])
+  for (const label of ["微信", "手机号", "邮箱", "填写邮箱", "成为好友后", "推荐也不会读取"])
     expect(contact).toContain(label);
   expect(contact).not.toMatch(/邀请码|隐私政策/);
   const confirm = screen(2);

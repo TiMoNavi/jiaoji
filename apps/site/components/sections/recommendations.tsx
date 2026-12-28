@@ -21,7 +21,7 @@ function RecommendationIntro() {
       </div>
       <p className="max-w-[410px] text-base leading-[1.75] text-muted-foreground md:text-lg">
         发布画像后，AI
-        会结合此刻的活动和你的需要，推荐同场伙伴，说明你们能怎样互补。是否发出介绍请求，由你决定。
+        会结合此刻的活动和你的需要，推荐同场伙伴，说明你们能怎样互补。要不要发送好友申请，由你决定。
       </p>
     </div>
   );

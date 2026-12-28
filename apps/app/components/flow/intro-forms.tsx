@@ -227,7 +227,7 @@ export function contactProblem(c: Contacts): string | null {
 }
 
 /**
- * 存到本人的联系方式面板。只新增本人填写的渠道，交换后可见。已保存的渠道沿用本人的原设置。
+ * 存到本人的联系方式面板。只新增本人填写的渠道，默认好友可见。已保存的渠道沿用本人的原设置。
  * 返回没存成功的提示，全部成功返回空数组；这里只走联系方式接口，不会把联系方式交给 AI。
  */
 export async function saveContacts(c: Contacts): Promise<string[]> {

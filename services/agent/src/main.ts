@@ -26,6 +26,7 @@ import {
 import { Redis } from "ioredis";
 import { AppError, createApp, serveService, requiredEnv } from "@jiaoji/server";
 import { createAgentRuntime } from "./index";
+import { draftRoutes } from "./drafts";
 import { retireCache } from "./retention/cache";
 import { retention } from "./retention";
 import { historyCheck } from "./retention/history";
@@ -103,7 +104,15 @@ export async function createAgentServiceApp(
       "对话服务缺配置：LIBRECHAT_URL、LIBRECHAT_API_KEY、LIBRECHAT_ECHO_AGENT_ID、MCP_SERVICE_KEY、REDIS_URL",
     );
   }
-  const { app } = createApp([agent.register]);
+  const drafts = draftRoutes({
+    authenticate,
+    matches,
+    profiles,
+    env,
+    fetch: options.fetch,
+    redis: agent.redis,
+  });
+  const { app } = createApp([agent.register, drafts]);
   app.route("/mcp", agent.gateway);
   const internal = internalHandler(
     AGENT_INTERNAL,

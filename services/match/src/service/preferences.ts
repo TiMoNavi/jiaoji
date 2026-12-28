@@ -21,7 +21,7 @@ export async function need(runtime: MatchRuntime, owner: Owner, runId?: string):
   };
 }
 
-/** 候选夹：标记过“想认识”的人和起草过的介绍 */
+/** 候选夹只展示标记过“想认识”的人，旧版本留在会话内的草稿不再交付 */
 export async function shortlist(runtime: MatchRuntime, owner: Owner): Promise<ShortlistView> {
   const { sessions } = runtime;
 
@@ -36,8 +36,6 @@ export async function shortlist(runtime: MatchRuntime, owner: Owner): Promise<Sh
   ).filter((b): b is PersonBrief => b !== null);
   return {
     people: people.slice(0, 20),
-    drafts: state.drafts
-      .filter((d) => people.some((p) => p.id === d.person))
-      .map((d) => ({ draft_id: d.id, person_id: d.person, note: d.note })),
+    drafts: [],
   };
 }

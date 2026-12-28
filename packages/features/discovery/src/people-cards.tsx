@@ -165,7 +165,7 @@ export function PeopleStrip({ title, people, actions, hasReply }: StripProps) {
   );
 }
 
-/** 候选夹：想认识的人和起草过的介绍 */
+/** 候选夹只展示想认识的人 */
 export function ShortlistCard({ view, actions }: { view: ShortlistView; actions: PeopleActions }) {
   if (view.people.length === 0) {
     return (

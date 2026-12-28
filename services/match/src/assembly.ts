@@ -5,6 +5,8 @@ import type { Redis } from "ioredis";
 import type { remoteSources } from "./main";
 import { createScopedMatch } from "./dialogue";
 import { createDiscovery, type DiscoveryOptions } from "./discovery";
+import { applicationFacts } from "./discovery/application";
+import { skillChart } from "./charts";
 import type { ExposureConfig } from "./exposure";
 import { createExposureLimits, type ExposureRedis } from "./exposure-redis";
 import { createFeedbackService } from "./feedback/service";
@@ -126,6 +128,8 @@ export function assembleMatch(input: Assembly) {
       available: await discovery.source(q.user_id, q.event_id, q.target_id, q.recommendation_id),
     }),
     feedbackSummary: (q) => feedback.summary(q.user_id, q.event_id),
+    applicationFacts: (q) => applicationFacts(policy, q),
+    skillChart: (q) => skillChart(policy, q, sessions),
   };
   return { service, internal, ...state, start: () => background(input, state) };
 }

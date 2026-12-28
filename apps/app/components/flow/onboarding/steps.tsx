@@ -184,10 +184,7 @@ function contactsStep({
   setContactQrFiles,
 }: OnboardingState) {
   return (
-    <Question
-      title="聊得来的话，怎么加你？"
-      hint="选填，可跳过。新填的号码和邮箱仅在双方同意交换后可见"
-    >
+    <Question title="聊得来的话，怎么加你？" hint="选填，可跳过。新填的号码和邮箱默认仅好友可见">
       <ContactForm
         value={contacts}
         onChange={setContacts}
