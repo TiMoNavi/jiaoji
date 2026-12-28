@@ -264,6 +264,12 @@ function createPicker(chosen: Pick[], trace: SelectTrace[], contextKey?: string)
   return take;
 }
 
+/** 每次名单缩减后，只有仍在名单里的主要需求直接匹配者才算满足。 */
+export function matchesPrimary(picks: readonly Pick[], angles: readonly Archetype[]) {
+  const primary = angles[0];
+  return !!primary && picks.some((pick) => pick.fit === "direct" && pick.angle === primary.id);
+}
+
 export function selectPicks(verified: readonly Verified[], options: SelectOptions): SelectResult {
   const config = options.config ?? DEFAULT_EXPOSURE;
   const trace: SelectTrace[] = [];
@@ -285,6 +291,6 @@ export function selectPicks(verified: readonly Verified[], options: SelectOption
     for (let i = 0; i < Math.min(2, limit); i += 1) if (!take(closest)) break;
   }
 
-  const solved = chosen.some((p) => p.fit === "direct" && (!primary || p.angle === primary.id));
+  const solved = matchesPrimary(chosen, angles);
   return { picks: chosen, solved, trace };
 }

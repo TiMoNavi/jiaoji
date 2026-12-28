@@ -304,3 +304,21 @@ it.each([true, false])("同一人按角度分卡也只主评一次，纯兴趣�
   const result = await find(input);
   expect(result).toMatchObject({ solved: true, metrics: { candidates: 1, batches: 1 } });
 });
+
+it("曝光只接纳补充角度的直接匹配时，不再把主要需求标成已满足", async () => {
+  const primary = cardOf("我设计过展台");
+  const extra = cardOf("我策划过展览");
+  const input = forced([primary, extra], async (_intent, angle, batch) => {
+    const target = angle.id === "main" ? primary : extra;
+    return batch.filter((row) => row.card.userId === target.userId).map((row) => rated(row));
+  });
+  input.ledger.recordExposure = async (ids) => {
+    expect(ids).toEqual([primary.userId, extra.userId]);
+    return [extra.userId];
+  };
+  const result = await find(input);
+  expect(result).toMatchObject({
+    solved: false,
+    picks: [{ userId: extra.userId, angle: "reserve", fit: "direct" }],
+  });
+});

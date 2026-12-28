@@ -12,7 +12,8 @@ import {
   planCandidates,
   type Candidate,
 } from "./pipeline-candidates";
-import { fitOf, requestPreference, selectPicks } from "./score";
+import { fitOf, matchesPrimary, requestPreference, selectPicks } from "./score";
+import { ModelTransportError } from "./llm";
 import type { SelectTrace } from "./score";
 import { Intent } from "./types";
 import { focusOnPhase, subjectOf } from "./phase-criteria";
@@ -101,6 +102,7 @@ export interface FindMetrics {
   flagged: number;
   judged: number;
   batches: number;
+  supplementUnavailable?: boolean;
   claims: { total: number; passed: number };
 }
 
@@ -123,6 +125,21 @@ function originalQuery(input: FindInput) {
   return input.context ? modelText(input.query, input.context) : undefined;
 }
 
+type Batch = { angle: Archetype; items: (Candidate & { alias: string })[] };
+
+async function assessBatch(input: FindInput, intent: Intent, batch: Batch) {
+  const first = batch.items[0]!;
+  const rows = await input.models.evaluate(
+    first.shared ? { ...intent, ...interestFocus, constraints: [] } : intent,
+    batch.angle,
+    batch.items.map(({ alias, card }) => ({ alias, card })),
+    first.asker,
+    input.context,
+    first.shared ? undefined : originalQuery(input),
+  );
+  return rows.filter((row) => batch.items.some((item) => item.alias === row.candidate));
+}
+
 async function evaluate(
   input: FindInput,
   intent: Intent,
@@ -135,30 +152,28 @@ async function evaluate(
   const items = screened.map((item, i) => ({ ...item, alias: `c${offset + i + 1}` }));
   const byAlias = new Map(items.map((item) => [item.alias, item]));
   // 一次请求只包含同一角度。两轮使用不同临时编号，避免把主评结果误认成补评。
-  const batches: { angle: Archetype; items: typeof items }[] = [];
+  const batches: Batch[] = [];
   for (const angle of archetypes) {
     const mine = items.filter((item) => item.angle === angle);
     for (let i = 0; i < mine.length; i += batchSize) {
       batches.push({ angle, items: mine.slice(i, i + batchSize) });
     }
   }
-  const assess = async (batch: (typeof batches)[number]) => {
-    const first = batch.items[0]!;
-    const rows = await input.models.evaluate(
-      first.shared ? { ...intent, ...interestFocus, constraints: [] } : intent,
-      batch.angle,
-      batch.items.map(({ alias, card }) => ({ alias, card })),
-      first.asker,
-      input.context,
-      first.shared ? undefined : originalQuery(input),
-    );
-    return rows.filter((row) => batch.items.some((item) => item.alias === row.candidate));
+  let supplementUnavailable = false;
+  const assess = async (batch: Batch) => {
+    try {
+      return await assessBatch(input, intent, batch);
+    } catch (error) {
+      if (batch.angle === archetypes[0] || !(error instanceof ModelTransportError)) throw error;
+      supplementUnavailable = true;
+      return [];
+    }
   };
   // 只限制每轮并发，不限制有机会参加评估的人数。
   const judged: Judgment[][] = [];
   for (let i = 0; i < batches.length; i += 4)
     judged.push(...(await Promise.all(batches.slice(i, i + 4).map(assess))));
-  return { items, byAlias, batches, judged };
+  return { items, byAlias, batches, judged, supplementUnavailable };
 }
 
 // 按每个判断复核角色。问“想认识做投资的人”时职业就是依据，但不能用它证明愿意出资。
@@ -251,6 +266,7 @@ async function assess(
     byAlias: new Map([...main.byAlias, ...extra.byAlias]),
     batches: [...main.batches, ...extra.batches],
     judged: [...main.judged, ...extra.judged],
+    supplementUnavailable: main.supplementUnavailable || extra.supplementUnavailable,
   };
 }
 
@@ -277,7 +293,7 @@ async function select(
   // 别的实例在这一会儿里把某人推满了：这次不再展示他
   const kept = accepted && new Set(accepted);
   const picks = kept ? selected.picks.filter((pick) => kept.has(pick.userId)) : selected.picks;
-  const solved = selected.solved && picks.some((pick) => pick.fit === "direct");
+  const solved = matchesPrimary(picks, archetypes);
   const { trace } = selected;
   return { picks, solved, trace };
 }
@@ -326,6 +342,7 @@ export async function find(input: FindInput): Promise<FindResult> {
       judged: new Set([...result.seen].map((alias) => evaluation.byAlias.get(alias)!.card.userId))
         .size,
       batches: evaluation.batches.length,
+      ...(evaluation.supplementUnavailable ? { supplementUnavailable: true } : {}),
       claims: result.claims,
     },
     trace,

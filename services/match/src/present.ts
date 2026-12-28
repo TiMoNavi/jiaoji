@@ -178,11 +178,13 @@ export function templatePresentation(pick: Pick, card: MatchCard, angle?: Archet
 }
 
 /** 开头那句话：鼓励交流，如实但不防御——没有人完全写到时，说“比较接近、值得先聊聊”，不说“没有人满足” */
-export function summaryLine(items: readonly { fit: FitLevel }[]): string {
+export function summaryLine(
+  items: readonly { fit: FitLevel }[],
+  solved = items.some((item) => item.fit === "direct"),
+): string {
   if (items.length === 0)
     return "这场里暂时没有资料能对上你说的这件事，换个说法或者放宽一点条件试试？";
-  if (items.some((item) => item.fit === "direct"))
-    return `我给你挑了 ${items.length} 位值得聊一聊的人：`;
+  if (solved) return `我给你挑了 ${items.length} 位值得聊一聊的人：`;
   return `没有人把你要的几点都明确写出来，不过下面 ${items.length} 位和你要的比较接近，值得先聊聊看：`;
 }
 
