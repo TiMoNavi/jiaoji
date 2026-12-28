@@ -201,6 +201,21 @@ export function consentSample(account) {
   return { owner_id: account.id, consents: [], policy_versions: { match: "m1" } };
 }
 
+export const reusablePath = (event) => "/events/" + event + "/roster/form/mine/reusable";
+
+// 切换账号或活动后重新从当前会话核对，不复用上一页的报名答复。
+export function reusableAnswers(data, path, prefix = "") {
+  const draft = data[prefix + "/me/profile/draft"];
+  const event = draft?.event?.id;
+  if (!event || path !== reusablePath(event)) return;
+  const account = data[prefix + "/account/me"];
+  if (account?.status !== "active" || !account.id) return;
+  if (account.id !== draft.owner_id || account.id !== data[prefix + "/me"]?.id) return;
+  const member = data[prefix + "/events"]?.joined?.find((row) => row.id === event);
+  if (member?.state !== "active") return;
+  return { user_id: account.id, current: {}, previous: {} };
+}
+
 export function profileSession(account) {
   return {
     "/account/me": account,

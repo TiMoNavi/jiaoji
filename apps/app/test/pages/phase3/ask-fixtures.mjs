@@ -8,6 +8,7 @@ import {
   planetPath,
   ProfileFirstStep,
 } from "@jiaoji/schema";
+import { reusableAnswers, reusablePath } from "../fixtures.mjs";
 import { fixtureFor, origin } from "./backend.mjs";
 import { reviewPage, shot } from "./capture.mjs";
 import { eventFor } from "./events.mjs";
@@ -163,6 +164,12 @@ export function responseFor(state, url, method) {
   state.calls.push(path + url.search);
   const eventId = state.selected ?? state.id;
   if (path === "/api" + planetPath(eventId)) return roster(state, eventId, url);
+  if (path === "/api" + reusablePath(eventId)) {
+    assert(state.index === 0 && !url.search);
+    const json = reusableAnswers(state.data, path.slice(4), "/api");
+    assert(json, "仅核对本人已加入的本场报名资料");
+    return { json };
+  }
   if (state.access && path === state.access) {
     state.expected.push({ address: url.href, status: 403 });
     return { status: 403, json: { error: { code: "forbidden", message: "本场旧会话已不可查看" } } };

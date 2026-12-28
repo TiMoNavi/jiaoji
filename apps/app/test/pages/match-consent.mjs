@@ -31,7 +31,17 @@ async function open(test, { previous, number = null } = {}) {
     policy_versions: { match: "current" },
   };
   data[draft] = { ...data[draft], published_no: number };
-  data[write] = { owner_id: me.id };
+  test.saveConsent = ({ owner_id, granted }) => {
+    assert.equal(owner_id, data["/account/me"].id);
+    assert.equal(owner_id, data[read].owner_id);
+    assert.equal(typeof granted, "boolean");
+    const policyVersion = data[read].policy_versions.match;
+    const other = data[read].consents.filter((item) => item.purpose !== "match");
+    data[read].consents = [
+      ...other,
+      { purpose: "match", policyVersion, revokedAt: granted ? null : date },
+    ];
+  };
   data[publish] = {
     ...data[draft],
     published_no: (number ?? 0) + 1,

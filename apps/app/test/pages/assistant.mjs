@@ -3,7 +3,7 @@ import { chromium } from "playwright";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { origin, setup, finish } from "./backend.mjs";
-import { date, me, profileSession } from "./fixtures.mjs";
+import { date, me, profileSession, reusablePath } from "./fixtures.mjs";
 import { assistantHome as home } from "./member-home.mjs";
 import { prepareFilledProfile, previewPanel } from "./phase3/wizard.mjs";
 
@@ -359,6 +359,9 @@ async function handoff(browser, viewport, mode) {
       await page.waitForURL(origin + "/chat?from=find&event=" + original + "&via=talk");
     }
     await button(page, "去核对").click();
+    const registration = test.calls.filter((item) => item.key.endsWith("/mine/reusable"));
+    assert.equal(registration.length > 0, mode !== "direct");
+    for (const item of registration) assert.equal(item.key, reusablePath(original));
     const preview = await previewPanel(page);
     await button(preview, "确认并发布").click();
     if (mode === "direct") {

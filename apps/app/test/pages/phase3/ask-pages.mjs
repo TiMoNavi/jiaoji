@@ -5,6 +5,7 @@ import { writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
+import { reusablePath } from "../fixtures.mjs";
 import { origin } from "./backend.mjs";
 import { outputFolder, viewports } from "./capture.mjs";
 import {
@@ -158,6 +159,8 @@ async function locked(state) {
   const welcome = page.locator("[data-interview-step=welcome]");
   await welcome.getByRole("button", { name: "接着聊", exact: true }).waitFor();
   await welcome.getByRole("button", { name: "以后再说", exact: true }).waitFor();
+  await welcome.locator("fieldset.iv-forward:enabled").waitFor();
+  assert(state.calls.includes("/api" + reusablePath(id)));
   assert(state.calls.includes("/api/me/profile/first-step?event_id=" + id));
   assert(state.calls.includes(ownNeedsPath(id)), "画像入口应核对本人的本场需要");
   await record(state, "profile", "从对话进入本场画像制作 · 尚未提交资料");

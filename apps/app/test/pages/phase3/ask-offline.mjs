@@ -2,7 +2,8 @@
 // 样例自检，无需启动浏览器或本机端口。
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { planetPath } from "@jiaoji/schema";
+import { planetPath, RegistrationReusable } from "@jiaoji/schema";
+import { me, reusablePath } from "../fixtures.mjs";
 import { origin } from "./backend.mjs";
 import {
   example,
@@ -38,6 +39,33 @@ test("未发布和草稿仍能问活动，不得读取星球名单", async () =>
       assert.deepEqual(json.materials, []);
     }
   }
+});
+
+test("画像欢迎页只读当前登录者本场的可复用报名资料", async () => {
+  const state = await example(0);
+  const other = await addSecond(state);
+  const request = (event, query = "", method = "GET") =>
+    responseFor(state, new URL("/api" + reusablePath(event) + query, origin), method).json;
+  const account = state.data["/api/account/me"];
+  assert.deepEqual(RegistrationReusable.parse(request(state.id)), {
+    user_id: account.id,
+    current: {},
+    previous: {},
+  });
+  assert.throws(() => request(state.id, "", "POST"));
+  assert.throws(() => request(state.id, "?event_id=" + other.event_id));
+  assert.throws(() => request(other.event_id));
+  state.selected = other.event_id;
+  assert.throws(() => request(state.id));
+  assert.throws(() => request(other.event_id));
+  state.selected = state.id;
+  state.data["/api/account/me"] = me;
+  assert.throws(() => request(state.id));
+  state.data["/api/account/me"] = { ...account, status: "disabled" };
+  assert.throws(() => request(state.id));
+  state.data["/api/account/me"] = account;
+  noAdmission(state);
+  assert.throws(() => request(state.id));
 });
 
 test("多场分别使用同一账号的对应主页，待审批者读不到目标场", async () => {
