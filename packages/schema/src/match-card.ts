@@ -39,7 +39,7 @@ export type MatchPersonCard = z.infer<typeof MatchPersonCard>;
 const address =
   /(?:@|&#64;|&commat;|https?:|www\.|[\w-]+\.(?:com|cn|net|io|org|me|dev|app)(?!\w)|(?:\d[ ().+-]*){7,}|\[CONTACT_|<[^>]+>)/iu;
 const account =
-  /(?:微信号|公众号|社交账[号戶户]|联系(?:我|方式)|\b(?:wx|vx|qq|wechat|weixin|telegram|discord|instagram)\b|(?:小红书|抖音|微博|微信|知乎|快手|豆瓣|哔哩哔哩|B站|github|linkedin|twitter|xhs|wx|vx|qq)(?:号|账[号户]|帐号|昵称|主页|ID|[:：\s/]|[a-z\d_-]))/iu;
+  /(?:微信号|公众号|社交账[号戶户]|联系(?:我|方式)|\b(?:wx|vx|qq|wechat|weixin|telegram|discord|instagram)\b|(?:小红书|抖音|微博|微信|知乎|快手|豆瓣|哔哩哔哩|B站|github|linkedin|twitter|xhs|wx|vx|qq)(?:号|账[号户]|帐号|昵称|主页|ID|(?:名|账号)?(?:是|为|叫|搜|找|同名)|[:：\s/]|[a-z\d_-]))/iu;
 
 export function matchCardText(value: unknown) {
   if (typeof value !== "string") return "";

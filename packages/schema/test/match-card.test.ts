@@ -4,6 +4,7 @@ import {
   MatchPersonCard,
   PlanetPeople,
   ProfileData,
+  matchCardText,
   matchPersonCard,
   newBlockId,
   newFactId,
@@ -95,6 +96,21 @@ it("仅兴趣的卡片不补空栏目，隐藏、未确认、私有和联系方�
     needs: [],
     interests: [{ title: "听鸟鸣" }],
   });
+});
+
+it("兴趣与简介中的社交账号连同所在的整句去掉，保留普通工作经历", () => {
+  for (const line of [
+    "我的微信是demo_only",
+    "小红书为demo_only",
+    "微博叫demo_only",
+    "抖音搜demo_only",
+    "知乎名是demo_only",
+  ]) {
+    const card = project([row("interests", { title: "划船", note: line })]);
+    expect(card.interests).toEqual([{ title: "划船" }]);
+    expect(matchCardText(line)).toBe("");
+  }
+  expect(matchCardText("我做过微信小程序")).toBe("我做过微信小程序");
 });
 
 it("超出字数的整条略去，保留完整作品名，不改写成半句话", () => {
