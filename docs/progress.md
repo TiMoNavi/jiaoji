@@ -16,6 +16,12 @@
 - [第二轮批复第 9 节逐项复核](phase-3/revision-2.md) · [两段录屏与手机电脑图册](https://github.com/TiMoNavi/jiaoji/blob/codex/review-phase-3/review/phase-3/revision-2/README.md) · [三对人、九个真实问答](phase-3/round-2-cloud.md) · [第一轮记录](phase-3/revision.md)。
 - DeepSeek Flash 第二轮估算 0.075860 元。云朵和星球两轮合计约 0.210374 元（上限 3 元），全部测试累计约 0.928746 元（总上限 20 元）。未查实际账单。新的实际调用仍须经 Codex 提问确认。
 
+## 2026-12-28 · 第三轮公共约定 · `codex/p3t-contracts`
+
+- `036dede` 定下申请回执、本人确认过的短句、只在当前权限下重读的图表。补句加独立标志，旧空白申请补过的话保留，新增按天核对申请次数的索引。`5852a95` 补上普通成员、发布版署名和计数校验。主对话只能打开申请窗，不能替本人写理由或发出申请。
+- `pnpm schema:export` 导出 99 份，`pnpm db:check` 通过。四个包分别跑 `pnpm --filter @jiaoji/<包名> typecheck`、`exec vitest run --maxWorkers=1`，schema 46、service-kit 59、api-client 47、web-kit 117 项通过，11 项需 Redis 待整仓运行。补充接口后再跑导出和 schema，47 项通过。对改动的源码执行 ESLint、Prettier 并用 `git diff --check` 核对，均通过。
+- 北京时间 22:37 两人独立复核公共约定后合入。22:38 至 22:39 第一至四组各在一棵工作树开工。22:42 至 22:45 第一组暂停写入，主代理补充四组共用的定义。22:45 复核通过，22:46 合入。接下来分别接服务和页面。
+
 ## 2026-12-28 · 第三轮分工与顺序 · `codex/p3t-contracts`
 
 按[第三轮批复](reviews/stop-3-round-3.md)和[样稿](design/mockups/round-3.html)只改下面四块，阶段 3B 和阶段 4 继续等。先定申请状态、短句字段和图表格式，公共接口提交并由他人复核后各自从阶段分支开工作树。任务分支统一用 `codex/p3t-` 前缀。主代理与子代理合计最多四人同时写代码。
