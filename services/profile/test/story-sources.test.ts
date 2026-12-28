@@ -133,7 +133,7 @@ it("拒绝直接提交新增、错人、错版、重复、过长、无原文或�
   expect(await room.service.published(user_id)).toBeNull();
 });
 
-it("取材时核对本人、版号和用途，不能读其他场次、隐藏、仅本人或待确认的记录", async () => {
+it("取材时核对本人、版号和经历类型，拒绝注销中的账号和隐藏栏目", async () => {
   const { room, cover, query, user_id } = await setup();
   const read = (change: Partial<typeof query>) => room.api.storySources({ ...query, ...change });
   await expect(read({ user_id: room.member() })).rejects.toThrow();
@@ -149,19 +149,20 @@ it("取材时核对本人、版号和用途，不能读其他场次、隐藏、�
   await expect(
     read({ draft_version: (await room.service.view(user_id)).draft_version }),
   ).rejects.toThrow();
-  for (const patch of [
-    { status: "draft" },
-    { audience: "owner" as const },
-    { aiUse: ["build"] },
-    { aiUse: ["match_cite"] },
-    { eventId: everyone },
-    { role: "offer" },
-    { text: "微信号 sample789" },
-  ]) {
-    const fresh = await setup();
-    await db.update(facts).set(patch).where(eq(facts.id, fresh.fact_id));
-    await expect(fresh.room.api.storySources(fresh.query)).rejects.toThrow();
-  }
+});
+
+it.each([
+  { reason: "待本人确认的经历", patch: { status: "draft" } },
+  { reason: "仅本人可见的经历", patch: { audience: "owner" as const } },
+  { reason: "未授权推荐引用的经历", patch: { aiUse: ["build"] } },
+  { reason: "未授权撰写的经历", patch: { aiUse: ["match_cite"] } },
+  { reason: "未指定场次时读取限定活动的经历", patch: { eventId: everyone } },
+  { reason: "用于说明能提供什么的记录", patch: { role: "offer" } },
+  { reason: "包含联系方式的经历", patch: { text: "微信号 sample789" } },
+])("经历取材拒绝$reason", async ({ patch }) => {
+  const fresh = await setup();
+  await db.update(facts).set(patch).where(eq(facts.id, fresh.fact_id));
+  await expect(fresh.room.api.storySources(fresh.query)).rejects.toThrow();
 });
 
 it("指定活动必须还在场且未结束", async () => {
