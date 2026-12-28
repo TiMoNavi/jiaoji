@@ -63,11 +63,6 @@
 .profile-paper .amber .contact-portrait img {
   object-fit: contain;
 }
-.profile-paper .amber .contact-portrait .default-avatar > svg {
-  inset: 2%;
-  width: 96%;
-  height: 96%;
-}
 .profile-paper .amber .word-cloud {
   grid-template-rows: repeat(3, minmax(38px, auto));
 }

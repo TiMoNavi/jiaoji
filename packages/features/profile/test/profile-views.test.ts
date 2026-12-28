@@ -122,6 +122,7 @@ it("同一个人的四种展示仅使用相应级别的已确认内容", () => {
   expect(JSON.stringify(full)).toContain("公开社交账号");
   expect(JSON.stringify(full)).toContain("当场兴趣");
   expect(JSON.stringify(full)).toContain(needed);
+  expect(full).toMatchObject({ tier: "manual", eventId, needs: [needed] });
   expect(JSON.stringify(share)).toContain("公开社交账号");
   expect(JSON.stringify(share)).not.toContain("当场兴趣");
   expect(JSON.stringify(share)).not.toContain(needed);

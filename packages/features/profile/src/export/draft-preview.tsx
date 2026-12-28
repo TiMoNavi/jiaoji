@@ -45,7 +45,7 @@ function DraftPaper({ profile, choices, publicPage }: DraftProps) {
         ) : !items ? (
           <p role="status">正在核对联系方式…</p>
         ) : !items.length ? (
-          <p>还没有愿意交换的联系方式，图中不会显示。</p>
+          <p>没有可分享的联系方式，图中不会显示。</p>
         ) : null)}
       <ShareSheet
         profile={profile}

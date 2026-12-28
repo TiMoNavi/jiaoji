@@ -128,6 +128,16 @@ function firstClause(value: string) {
   return value.split(/[,，](?!\d)|[；;。！？\n]/u, 1)[0]?.trim() || value;
 }
 
+// 旧快填只有“项目名：具体工作”。先检查整条原文，再去掉与标题逐字相同的前缀。
+function legacyDetail(fact: ProfileFact, title: string, placeholder: boolean) {
+  const text = matchCardText(fact.text);
+  if (text.startsWith(title)) {
+    const after = text.slice(title.length).trimStart();
+    if (/^[：:]/u.test(after)) return after.slice(1).trim();
+  }
+  return placeholder ? text : "";
+}
+
 function storyLine(fact: ProfileFact) {
   const { block, data } = fact;
   const rawTitle = matchCardText(data.title ?? data.name);
@@ -137,7 +147,7 @@ function storyLine(fact: ProfileFact) {
   const summary = fact.aiUse.includes("match_cite") ? matchCardText(fact.cardSummary) : "";
   if (block === "interests") return { title: rawTitle, detail: shortLine(raw, 500) };
   const placeholder = /^(?:我做过的事|我负责的部分|我能负责的部分)$/u.test(rawTitle);
-  const source = matchCardText(raw || (placeholder ? fact.text : ""));
+  const source = raw ? matchCardText(raw) : legacyDetail(fact, rawTitle, placeholder);
   const text = summary || shortLine(firstClause(source), 500);
   if (placeholder && (!text || text === rawTitle)) return;
   return { title: placeholder ? text : rawTitle, detail: placeholder ? "" : text };

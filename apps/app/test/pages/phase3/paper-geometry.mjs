@@ -8,6 +8,7 @@ import { checkLayout, ready, withReview } from "./capture.mjs";
 import { eventFor } from "./events.mjs";
 import { setup, finish, origin as appOrigin } from "../backend.mjs";
 import { profileFor } from "./profiles.mjs";
+import { checkWidth, structure } from "./revision-3/paper-metrics.mjs";
 import { plainProof } from "./share-image.mjs";
 
 const widths = [1440, 768, 390, 320];
@@ -75,7 +76,7 @@ export async function measurePaper(scope) {
       clearTimeout(timer);
     }
   });
-  return content.evaluate(geometry);
+  return { ...(await content.evaluate(geometry)), ...(await content.evaluate(structure)) };
 }
 
 function samePositions(expected, current, label) {
@@ -97,6 +98,15 @@ function samePositions(expected, current, label) {
 }
 
 export function comparePaper(sample, current) {
+  assert.deepEqual(current.sections, sample.sections, "栏目顺序改变");
+  assert.deepEqual(current.columns, sample.columns, "左右位置或入口数量改变");
+  assert(current.orderedCover, "封面图文次序错误");
+  assert(
+    current.columns.every(([, count, horizontal]) => count >= 2 && horizontal),
+    "左右位置被堆叠",
+  );
+  assert(current.canvas === 456 || current.canvas === 868, "纸面宽度不对");
+  assert.equal(current.body, current.canvas === 456 ? 416 : 820, "版心宽度不对");
   const breaks = (report) => report.lines.map((line) => [line.text, line.breaks]);
   const positions = (report) => report.lines.flatMap((line) => line.boxes);
   assert.deepEqual(breaks(current), breaks(sample), "正文或断行位置改变");
@@ -108,6 +118,8 @@ export function comparePaper(sample, current) {
   );
   return {
     width: current.width,
+    canvas: current.canvas,
+    minimum: current.minimum,
     elements: current.elements.length,
     lines: positions(current).length,
     wraps: current.lines.reduce((n, line) => n + line.breaks.length, 0),
@@ -116,30 +128,21 @@ export function comparePaper(sample, current) {
   };
 }
 
-async function clickAtText(page, measurement) {
+async function clickAtText(page, sample) {
   const title = page.locator(".profile-document .greeting");
-  const box = await title.boundingBox();
-  const x = Math.floor(box.x + box.width / 2);
-  const y = Math.floor(box.y + box.height / 2);
-  const press = () =>
-    page.viewportSize().width === 390 ? page.touchscreen.tap(x, y) : page.mouse.click(x, y);
-  await press();
-  const large = page.locator(".profile-document[data-zoomed]");
-  await large.waitFor();
-  const expanded = await measurePaper(page);
-  assert(expanded.width > measurement.width, "点按没有放大");
-  comparePaper(measurement, expanded);
-  if (page.viewportSize().width < 768) {
-    const after = await title.boundingBox();
-    assert(Math.abs(after.x + after.width / 2 - x) < 3, "横向偏离点按位置");
-    assert(Math.abs(after.y + after.height / 2 - y) < 3, "纵向偏离点按位置");
-    assert(
-      await large.evaluate((node) => node.scrollLeft > 0 && node.scrollWidth > node.clientWidth),
-    );
-  }
-  await press();
-  await large.waitFor({ state: "detached" });
-  assert(Math.abs((await title.boundingBox()).width - box.width) < 1);
+  const before = await title.boundingBox();
+  const x = Math.floor(before.x + before.width / 2);
+  const y = Math.floor(before.y + before.height / 2);
+  assert.equal(await page.locator(".paper-zoom").count(), 0);
+  await page.mouse.click(x, y);
+  comparePaper(sample, await measurePaper(page));
+  await page.mouse.dblclick(x, y);
+  const current = await measurePaper(page);
+  comparePaper(sample, current);
+  assert.equal(current.width, sample.width, "单击或双击改变纸面宽度");
+  assert.equal(await page.locator(".profile-document[data-zoomed]").count(), 0);
+  const after = await title.boundingBox();
+  assert(Math.abs(after.x - before.x) < 1 && Math.abs(after.y - before.y) < 1, "文本点按造成位移");
 }
 
 async function checkPinch(page, sample, y = 215) {
@@ -158,62 +161,31 @@ async function checkPinch(page, sample, y = 215) {
     await input("touchStart", 40);
     for (const d of [48, 60, 75, 80]) await input("touchMove", d);
     await input("touchEnd");
-    const large = await measurePaper(page);
-    assert(Math.abs(large.width / sample.width - 2) < 0.02, "双指缩放倍率不对");
-    assert.equal(await page.evaluate(() => visualViewport.scale), 1, "发生浏览器二次缩放");
-    comparePaper(sample, large);
-    await page.touchscreen.tap(190, y);
-    await page.locator(".profile-document[data-zoomed]").waitFor({ state: "detached" });
+    await page.waitForFunction(() => visualViewport.scale > 1.05);
+    const current = await measurePaper(page);
+    comparePaper(sample, current);
+    assert.equal(current.width, sample.width, "双指只应触发原生缩放");
   } finally {
+    await client.send("Emulation.setPageScaleFactor", { pageScaleFactor: 1 });
     await client.detach();
   }
 }
 
-async function checkDesktopAnchor(page) {
-  const paper = page.locator(".profile-document");
-  const main = paper.locator(".amber-main");
-  const links = paper.locator(".shortcut");
-  const [before, first, second] = await Promise.all(
-    [main, links.nth(0), links.nth(1)].map((node) => node.boundingBox()),
-  );
-  const gap = Math.floor((first.x + first.width + second.x) / 2);
-  const points = [
-    [Math.floor(before.x + before.width * 0.18), Math.floor(before.y + 245)],
-    [gap, Math.floor(first.y + first.height / 2)],
-  ];
-  for (const [x, y] of points) {
-    await page.mouse.click(x, y);
-    const large = await main.boundingBox();
-    assert(large.width > before.width, "桌面点按正文未放大");
-    samePoint(before, large, x, y);
-    await page.mouse.click(x, y);
-    const restored = await main.boundingBox();
-    assert(Math.abs(restored.width - before.width) < 1, "点按原处未还原，可能误入了快捷入口");
-    samePoint(before, restored, x, y);
-  }
-}
-
 export async function exercisePaper(page, sample) {
-  if (page.viewportSize().width === 1440) await checkDesktopAnchor(page);
   await clickAtText(page, sample);
   if (page.viewportSize().width === 390) await checkPinch(page, sample);
-  const zoom = page.locator(".paper-zoom");
-  await zoom.focus();
-  await page.keyboard.press("Enter");
-  await page.locator(".profile-document[data-zoomed]").waitFor();
   if (page.viewportSize().width === 1440) {
     const rail = page.locator(".profile-document .rail");
-    await rail.locator('a[href="#about"]').click();
+    const link = rail.locator('a[href="#about"]');
+    await link.focus();
+    await page.keyboard.press("Enter");
     const about = await page.locator(".profile-document #about:focus").boundingBox();
     const side = await rail.boundingBox();
     assert(about.x >= side.x + side.width - 1, "目录遮挡了章节开头");
-    await zoom.focus();
   }
-  await page.keyboard.press("Space");
-  await page.locator(".profile-document[data-zoomed]").waitFor({ state: "detached" });
   await page.locator('.profile-document .shortcut[href="#about"]').click();
   await page.locator(".profile-document #about:focus").waitFor();
-  assert.equal(await page.locator(".profile-document[data-zoomed]").count(), 0, "点击链接误放大");
+  assert.equal(await page.locator(".profile-document[data-zoomed]").count(), 0);
   await checkLayout(page);
 }
 
@@ -228,11 +200,12 @@ async function inactivePanel(browser, width) {
     await page.locator(".ui-as-panel[inert] .profile-document").waitFor({ state: "attached" });
     await page.getByRole("button", { name: "Open 我的画像", exact: true }).click();
     const active = page.locator(".ui-as-panel:not([inert])");
-    await active.getByRole("button", { name: "放大说明书" }).click();
-    await active.locator(".profile-document[data-zoomed]").waitFor();
-    await active.getByRole("button", { name: "还原说明书" }).click();
+    const sample = await measurePaper(active);
     await active.locator(".greeting").click();
-    await active.locator(".profile-document[data-zoomed]").waitFor();
+    const current = await measurePaper(active);
+    comparePaper(sample, current);
+    assert.equal(current.width, sample.width);
+    assert.equal(await active.locator(".paper-zoom").count(), 0);
   } finally {
     await finish(shell);
   }
@@ -256,36 +229,21 @@ async function checkMesh(page) {
   }
 }
 
-function samePoint(before, current, x, y) {
-  const left = current.x + ((x - before.x) * current.width) / before.width;
-  const top = current.y + ((y - before.y) * current.height) / before.height;
-  assert(Math.abs(left - x) < 2, "缩放后横向偏离点按位置");
-  assert(Math.abs(top - y) < 2, "缩放后纵向偏离点按位置");
-}
-
 export async function checkProofZoom(page, panel) {
-  const frame = panel.locator(".image-sheet-scroll[data-fitted]");
+  const frame = panel.locator(".image-sheet-scroll");
   await frame.waitFor({ timeout: 45000 });
   const image = frame.getByRole("img", { name: "分享版长图成品" });
+  await image.evaluate((node) => node.decode());
   const before = await image.boundingBox();
   const area = await frame.boundingBox();
   const x = Math.floor(area.x + area.width / 2);
   const y = Math.floor(area.y + area.height / 2);
-  const tap = () =>
-    page.viewportSize().width === 390 ? page.touchscreen.tap(x, y) : page.mouse.click(x, y);
-  await tap();
-  const large = await image.boundingBox();
-  assert(large.width > before.width && Math.abs(large.width - 1080) < 1, "成品未同步放大");
-  samePoint(before, large, x, y);
+  await page.mouse.dblclick(x, y);
+  const current = await image.boundingBox();
+  assert.equal(current.width, before.width, "长图不处理双击缩放");
+  assert(current.width <= area.width + 1);
   assert.equal(await image.evaluate((item) => item.naturalWidth), 1080);
   await panel.getByRole("button", { name: "确认保存长图" }).click({ trial: true });
-  await tap();
-  const restored = await image.boundingBox();
-  assert(
-    Math.abs(restored.width - before.width) < 1 && Math.abs(restored.height - before.height) < 1,
-    "成品未还原",
-  );
-  samePoint(before, restored, x, y);
 }
 
 async function inspectProof(page, sample) {
@@ -302,32 +260,16 @@ async function inspectProof(page, sample) {
 
 export async function checkShortCover(page) {
   const paper = page.locator(".profile-document");
-  const cover = paper.locator('.amber[data-brief="signature"] .signature');
-  const jump = paper.getByRole("link", { name: "跳到正文", exact: true });
-  await jump.waitFor();
   const sample = await measurePaper(page);
-  const large = page.locator(".profile-document[data-zoomed]");
-  for (const part of [cover.locator(".portrait"), cover.locator("strong"), cover]) {
-    const box = await part.boundingBox();
-    const x = Math.floor(box.x + box.width * (part === cover ? 0.85 : 0.5));
-    const y = Math.floor(box.y + box.height * (part === cover ? 0.8 : 0.5));
-    const tap = () =>
-      page.viewportSize().width === 390 ? page.touchscreen.tap(x, y) : page.mouse.click(x, y);
-    await tap();
-    await large.waitFor();
-    assert((await cover.boundingBox()).width > sample.width);
-    assert.equal(await paper.locator("#main-content:focus").count(), 0, "点按封面误跳转");
-    await tap();
-    await large.waitFor({ state: "detached" });
-    assert(Math.abs((await cover.boundingBox()).width - sample.width) < 1);
-  }
-  if (page.viewportSize().width === 390) {
-    const box = await cover.boundingBox();
-    await checkPinch(page, sample, Math.round(box.y + box.height / 2));
-  }
-  await jump.click();
-  await paper.locator("#main-content:focus").waitFor();
-  assert.equal(await large.count(), 0, "正文快捷入口误放大");
+  assert.equal(await paper.locator("[data-brief],.paper-zoom,.opening-portrait").count(), 0);
+  assert.equal(await paper.locator("#about .portrait").count(), 1);
+  assert.equal(await paper.locator("#about .bio-facts dd").count(), 1);
+  assert.equal(await paper.locator("#life").count(), 1);
+  await paper.locator("#about .portrait").click();
+  const after = await measurePaper(page);
+  comparePaper(sample, after);
+  assert.equal(after.width, sample.width);
+  await checkLayout(page);
 }
 
 async function shortCover(browser, test) {
@@ -357,6 +299,7 @@ async function shortCover(browser, test) {
 export async function paperGeometry(browser, test) {
   const results = [];
   let desktop;
+  let phone;
   for (const width of widths) {
     const viewport = { width, height: width === 1440 ? 900 : 844 };
     await withReview(browser, viewport, test, false, async (page) => {
@@ -365,7 +308,17 @@ export async function paperGeometry(browser, test) {
       await ready(page);
       const sample = await measurePaper(page);
       desktop ??= sample;
-      const report = comparePaper(desktop, sample);
+      checkWidth(sample, width);
+      if (width < 600) phone ??= sample;
+      const baseline = width < 600 ? phone : desktop;
+      assert.deepEqual(sample.sections, desktop.sections, "四个宽度栏目顺序要一致");
+      assert.deepEqual(sample.columns, desktop.columns, "四个宽度左右结构要一致");
+      assert.deepEqual(
+        sample.lines.map((line) => line.text),
+        desktop.lines.map((line) => line.text),
+        "切换纸面会丢失内容",
+      );
+      const report = comparePaper(baseline, sample);
       assert(report.photos.length >= 2 && report.wraps > 0, "需要同时包含两张图片和多行文字的样例");
       assert(report.width <= width && report.width > 0);
       if (width < 1440) assert(report.width < desktop.width, "窄屏未缩小");
@@ -375,7 +328,7 @@ export async function paperGeometry(browser, test) {
     });
   }
   await withReview(browser, { width: 390, height: 844 }, test, true, (page) =>
-    inspectProof(page, desktop),
+    inspectProof(page, phone),
   );
   await shortCover(browser, test);
   for (const width of [390, 1280]) await inactivePanel(browser, width);

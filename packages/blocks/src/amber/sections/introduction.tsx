@@ -23,20 +23,15 @@ export function Cover({ data, anchor }: { data: AmberData; anchor?: string }) {
 
 /* ------------------------------------ 首页 ------------------------------------ */
 
-type OpeningProps = { data: AmberData; has: (id: string) => boolean; embedded?: boolean };
+type OpeningProps = { data: AmberData; has: (id: string) => boolean };
 
-export function Opening({ data, has, embedded }: OpeningProps) {
+export function Opening({ data, has }: OpeningProps) {
   const o = data.opening;
   if (!o) return null;
-  const shortcuts = (o.shortcuts ?? []).filter(({ id }) => has(id));
+  const shortcuts = (o.shortcuts ?? []).filter(({ id }) => has(id)).slice(0, 3);
   return (
     <Section id="opening" draft={data.drafts?.["cover"]} title={o.title}>
       <div>
-        {embedded && !data.about ? (
-          <div className="opening-portrait">
-            <ProfilePortrait media={data.logo} fallback={data.avatarUrls?.rect} />
-          </div>
-        ) : null}
         {o.updated ? <p className="opening-updated">{o.updated}</p> : null}
         {o.greeting || o.introduction ? (
           <div className="opening-copy">
@@ -99,7 +94,6 @@ function Biography({ about }: { about: AboutContent }) {
 }
 
 function portraitSize(about: AboutContent) {
-  // 文字少时跟着缩小头像。手机让较长的正文绕过头像，回到完整行宽。
   const weight = [
     ...(about.bioText ?? []),
     about.bioTitle ?? "",

@@ -68,6 +68,17 @@ function addSeeking({ model, options, lists }: AdapterState, clouds: AmberCloud[
   }
 }
 
+function addEventNeeds({ lists, context }: AdapterState) {
+  const texts = new Set(context.eventNeeds?.map((text) => text.trim()).filter(Boolean));
+  if (!texts.size) return;
+  lists.push({
+    id: "event-needs",
+    title: "这场想找",
+    icon: "coffee",
+    items: [...texts].map((title) => ({ title })),
+  });
+}
+
 function addPurpose({ model, options, lists }: AdapterState) {
   // 这次来（D22）：一句话 + 想聊的话题；想找什么样的人属于找人模块，不写在页面上
   const purpose = sectionsOf(model, "purpose")[0];
@@ -123,7 +134,8 @@ function addQuestions({ model, options, lists }: AdapterState, clouds: AmberClou
 export function addTopics(state: AdapterState) {
   const clouds: AmberCloud[] = [];
   addKeywords(state, clouds);
-  addSeeking(state, clouds);
+  if (state.context.eventNeeds) addEventNeeds(state);
+  else addSeeking(state, clouds);
   addPurpose(state);
   addQuestions(state, clouds);
   if (clouds.length) state.data.clouds = clouds;

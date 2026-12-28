@@ -140,6 +140,43 @@ it("没有分句时保留完整作品和原文，不改写成半句话", () => {
   expect(card.timeline?.[0]?.detail).toHaveLength(500);
 });
 
+it("只在旧原文以本条经历标题起头时取首个分句，保留归属、否定和数字", () => {
+  const data = { title: "地图开发", contribution: "member" };
+  const old = (text: string) => row("experience", data, { text });
+  const card = project([
+    old("地图开发：定位校准，后续测试"),
+    old("地图开发 : 测了 2,500 个路口；同伴负责复核"),
+    old("地图开发：调试定位，但还未通过实地测试"),
+    old("地图开发：定位校准，联系方式：微信号 demo"),
+    old("地图开发组：同伴画过地图"),
+    old("同场资料"),
+    old("地图开发"),
+  ]);
+  expect(card.timeline?.every((item) => item.title === "（参与）地图开发")).toBe(true);
+  expect(card.timeline?.map((item) => item.detail)).toEqual([
+    "定位校准",
+    "测了 2,500 个路口",
+    "调试定位，但还未通过实地测试",
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+  ]);
+});
+
+it("详情和本人确认的短句优先，旧原文不绕开敏感字段检查", () => {
+  const title = "地图开发";
+  const text = "地图开发：旧分句，别的说明";
+  const card = project([
+    row("projects", { title }, { text, cardSummary: "校准路口" }),
+    row("projects", { title, description: "补画路口，标注坡道" }, { text }),
+    row("projects", { title, note: "微信号：demo" }, { text }),
+    row("interests", { title }, { text }),
+  ]);
+  expect(card.timeline?.map((item) => item.detail)).toEqual(["校准路口", "补画路口", undefined]);
+  expect(card.interests).toEqual([{ title }]);
+});
+
 it("星球只交付本次阅读所需的字段，名单不可见或暂停时不能携带人名", () => {
   const item = { id: randomUUID(), recommendation_id: randomUUID(), display_name: "知遥" };
   const data = { event_id: randomUUID(), visible: true, paused: false, items: [item] };

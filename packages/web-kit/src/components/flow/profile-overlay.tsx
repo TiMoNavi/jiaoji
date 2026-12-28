@@ -20,40 +20,64 @@ type OverlayProps = EventPaperProps & {
   children?: ReactNode;
 };
 
-export function ProfileOverlay({
-  name,
-  handle,
+function ReaderHeader({
+  title,
   draft,
-  published,
-  onClose,
-  actions,
-  children,
-}: OverlayProps) {
+  handle,
+  close,
+}: {
+  title: string;
+  draft?: ProfileData;
+  handle?: string | null;
+  close: ReactNode;
+}) {
+  return (
+    <header className="paper-bar">
+      <strong>
+        {title}
+        {draft && " · 草稿"}
+      </strong>
+      {handle && !draft && (
+        <a href={`/p/${encodeURIComponent(handle)}`} target="_blank" rel="noopener noreferrer">
+          打开主页 <ArrowUpRight size={16} />
+        </a>
+      )}
+      {close}
+    </header>
+  );
+}
+
+export function ProfileOverlay(props: OverlayProps) {
+  const { name, handle, draft, published, onClose, actions, children, ...context } = props;
   const profile = published ?? draft;
   const source = usePublishedProfile(profile ? null : handle, "", true);
   const visible = profile || !handle || source.page.status === "ready";
   const title = visible ? name + "的画像" : "个人主页";
+  const close = (
+    <button type="button" className="paper-close" aria-label="关闭画像" onClick={onClose}>
+      <X size={19} aria-hidden />
+      {context.eventId && "关闭"}
+    </button>
+  );
   return (
     <PaperDialog label={title} onClose={onClose}>
-      <header className="paper-bar">
-        <strong>
-          {title}
-          {draft && " · 草稿"}
-        </strong>
-        {visible && handle && !draft && (
-          <a href={`/p/${encodeURIComponent(handle)}`} target="_blank" rel="noopener noreferrer">
-            打开主页 <ArrowUpRight size={16} />
-          </a>
-        )}
-        <button aria-label="关闭画像" onClick={onClose}>
-          <X size={19} />
-        </button>
-      </header>
+      {!context.eventId && (
+        <ReaderHeader title={title} draft={draft} handle={visible ? handle : null} close={close} />
+      )}
       <div className="paper-scroll">
         {children}
-        {profile ? <ProfilePaper profile={profile} /> : <PublishedPaper source={source} />}
+        {profile ? (
+          <ProfilePaper profile={profile} {...context} />
+        ) : (
+          <PublishedPaper source={source} {...context} />
+        )}
       </div>
-      {actions && <footer className="paper-actions">{actions}</footer>}
+      {(context.eventId || actions) && (
+        <footer className="paper-actions">
+          {context.eventId && close}
+          {actions}
+        </footer>
+      )}
     </PaperDialog>
   );
 }

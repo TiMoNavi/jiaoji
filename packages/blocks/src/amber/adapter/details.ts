@@ -127,8 +127,8 @@ function contactChannels(context: AdapterContext) {
 function addContact({ model, data, options, context }: AdapterState) {
   /* 联系我：渠道由调用方按访问者权限筛好 */
   const contact = sectionsOf(model, "contact")[0];
-  if (contact) {
-    const props = contact.props as {
+  if (contact || context.channels.length) {
+    const props = (contact?.props ?? {}) as {
       headline?: string;
       description?: string;
       topics?: string[];
@@ -146,7 +146,7 @@ function addContact({ model, data, options, context }: AdapterState) {
         description:
           props.description ??
           (empty ? "打开个人主页的「联系方式」，设置谁能看到你的联系信息。" : undefined),
-        // 联系面板的插画：本人在版式里指定了就用，否则用统一的“Hi!”插画（不拿本人照片顶替）
+        // 好友渠道独立授权，版式里可能没有这一栏。
         avatar: imageOf(props.avatar, context) ?? null,
         qrCodes: qr,
         links: contactLinks,

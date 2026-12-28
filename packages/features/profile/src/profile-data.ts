@@ -125,7 +125,7 @@ export const everyone: ProfileData[] = people.map((p, i) => ({
   ...DETAILS[i],
   name: p.name,
   role: p.role,
-  avatar: `/avatars/avatar-${p.image}.jpg`,
+  avatar: "/avatars/default-circle.png",
   tags: p.tag.split(" / "),
 }));
 
