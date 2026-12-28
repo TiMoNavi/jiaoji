@@ -141,21 +141,22 @@ it("两条都有依据的自述也不能拼成一个输入选项", async () => {
 });
 
 it.each([
-  "想问问，混音台你最初怎么入手的？",
-  "混音台这块，你当时是怎么取舍的？",
-  "想请教一下，混音台你是怎么实现的？",
-  "混音台这部分，你通常怎么安排？",
-  "请问，混音台你当时怎么测试的？",
-])("起草说明给出的具体问法仍须通过完整原话校验 %s", (ending) => {
-  const mine = "我在做声音装置";
-  const theirs = "我做过混音台";
-  const message = "嗨，" + mine + "。看到你分享的「" + theirs + "」，" + ending;
+  ["我曾经修复过旧唱片", "旧唱片", "旧唱片，你当时怎么处理的？"],
+  ["我整理了录音档案", "录音档案", "录音档案，你当时怎么处理的？"],
+  ["我学过配乐", "配乐", "关于配乐，你最初怎么入手的？"],
+  ["我组织了排练", "排练", "排练这部分，你当时怎么安排的？"],
+  ["我设计过音箱外壳", "外壳", "想请教一下，外壳这部分，你是怎么设计的？"],
+  ["我选过麦克风", "麦克风", "麦克风这块，你当时是怎么取舍的？"],
+  ["我测试了耳机", "耳机", "关于耳机，你当时怎么测试的？"],
+])("自述补主语，按对方原话中的名词提问 %s", (theirs, topic, ending) => {
+  const mine = "给剧场做声音装置";
+  const message = "嗨，我" + mine + "。看到你分享的「" + theirs + "」，" + ending;
   expect(validMessage({ mine, theirs, message })).toBe(true);
   expect(
     validMessage({
       mine,
       theirs,
-      message: message.replace(ending, ending.replace("混音台", "灯光台")),
+      message: message.replace(ending, ending.replace(topic, "灯光台")),
     }),
   ).toBe(false);
 });
