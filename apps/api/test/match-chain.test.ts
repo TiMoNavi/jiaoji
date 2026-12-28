@@ -149,7 +149,7 @@ it("ui.open_person：在对话中间打开详情；ui.ask_choice：出选择题"
   ).rejects.toThrow();
 });
 
-it("match.ask_about / compare：回答由服务端写好并核对；核对不过退回 TA 自己写的原文", async () => {
+it("match.ask_about / compare：回答由服务端核对后返回", async () => {
   const ok = setup();
   expect(await ok.call("match_ask_about", { ids: [ids.mr], question: "擅长什么" })).toMatchObject({
     grounded: true,
@@ -158,11 +158,23 @@ it("match.ask_about / compare：回答由服务端写好并核对；核对不过
   expect(await ok.call("match_compare", { ids: [ids.mr, ids.algo] })).toMatchObject({
     grounded: true,
   });
-  const bad = setup({ unsupported: true });
-  const fallback = await bad.call("match_ask_about", { ids: [ids.mr], question: "擅长什么" });
+});
+
+it("match.ask_about：核对失败只引用所问者的原文，同场详情仍能认人", async () => {
+  const { call, sent, directives } = setup({ unsupported: true });
+  const fallback = await call("match_ask_about", { ids: [ids.mr], question: "擅长什么" });
   expect(fallback.grounded).toBe(false);
-  expect(fallback.answer).toContain("林夏");
-  expect(fallback.answer).not.toMatch(/13812345678/u);
+  expect(fallback.answer).toContain("全国一等奖（获奖作品：万象元伴 AI+MR 空间计算系统）");
+  expect(fallback.answer).not.toMatch(/林夏|第\s*[一1１]\s*位|适合带你|ICPC|13812345678/u);
+  const drafts = sent.filter((request) => request.label === "追问回答");
+  expect(drafts).toHaveLength(2);
+  expect(JSON.stringify(drafts)).not.toMatch(/林夏|13812345678/u);
+
+  await call("ui_open_person", { id: ids.mr, focus: "f_mr1" });
+  expect(directives.at(-1)).toMatchObject({
+    tool: "ui.open_person",
+    args: { person: { id: ids.mr, name: "林夏" }, focus: "f_mr1" },
+  });
 });
 
 it("match.feedback：已认识的人不再出现；介绍只生成草稿并打开详情", async () => {
