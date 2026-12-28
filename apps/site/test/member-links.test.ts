@@ -14,6 +14,7 @@ const home = {
 
 it("画像、找人及收件通知各自保留本场", () => {
   expect(external(home, "profile")).toBe(`/me?event=${event}`);
+  expect(external(home, "ask")).toBe(`/find?event=${event}`);
   expect(external(home, "recommend")).toBe(`/discover?event=${event}&via=discover`);
   const grant = randomUUID();
   expect(external(home, "inbox", grant)).toBe(`/inbox?event_id=${event}&grant_id=${grant}`);
@@ -30,17 +31,29 @@ it("活动后的推荐回顾和交换联系方式分开", () => {
   expect(external(ended, "ask")).toBeNull();
 });
 
-it("未发布画像仍可使用活动问答，关闭、缺失或结束时不新开问答", () => {
+it("未发布画像仍能进本场活动助手问日程，找人先去做画像", () => {
   const empty = {
     ...home,
     profile: { action: "start" },
     assistants: { activity: true, people: false },
     recommend: { state: "locked", via: "team" },
   } as MemberHome;
-  expect(external(empty, "ask")).toBe(`/find?event=${event}&mode=activity`);
+  expect(external(empty, "ask")).toBe(`/find?event=${event}`);
   expect(external(empty, "recommend")).toBe(`/chat?from=find&event=${event}&via=team`);
   expect(external(empty, "profile")).toBe(`/chat?event=${event}`);
-  for (const assistants of [null, { activity: false, people: true }]) {
+});
+
+it("只开放找人时仍能进本场助手，提前回顾时只保留开放的活动问答", () => {
+  const other = randomUUID();
+  const peopleOnly = { ...home, event_id: other, assistants: { activity: false, people: true } };
+  expect(external(peopleOnly, "ask")).toBe(`/find?event=${other}`);
+  const review = { ...home.recommend, state: "history" as const, via: "history" as const };
+  expect(external({ ...peopleOnly, recommend: review }, "ask")).toBeNull();
+  expect(external({ ...home, recommend: review }, "ask")).toBe(`/find?event=${event}`);
+});
+
+it("助手全部关闭或权限未知时收起入口", () => {
+  for (const assistants of [null, { activity: false, people: false }]) {
     expect(external({ ...home, assistants }, "ask")).toBeNull();
   }
 });
