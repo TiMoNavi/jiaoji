@@ -129,6 +129,38 @@ it("相同原话和提问重复主题仍能够辨明双方，不能给未完成�
   );
 });
 
+it("两条都有依据的自述也不能拼成一个输入选项", async () => {
+  const api = setup();
+  const lines = ["我在录制环境声", "我在搭试听台"];
+  api.applicationFacts.mockResolvedValue({ ...shared, mine: lines });
+  const joined = lines.join("，");
+  api.send.mockResolvedValue(
+    completion({ ...draft, mine: joined, message: message.replace(mine, joined) }),
+  );
+  expect((await api.request()).ok).toBe(false);
+});
+
+it.each([
+  ["我曾经修复过旧唱片", "旧唱片", "旧唱片，你当时怎么处理的？"],
+  ["我整理了录音档案", "录音档案", "录音档案，你当时怎么处理的？"],
+  ["我学过配乐", "配乐", "关于配乐，你最初怎么入手的？"],
+  ["我组织了排练", "排练", "排练这部分，你当时怎么安排的？"],
+  ["我设计过音箱外壳", "外壳", "想请教一下，外壳这部分，你是怎么设计的？"],
+  ["我选过麦克风", "麦克风", "麦克风这块，你当时是怎么取舍的？"],
+  ["我测试了耳机", "耳机", "关于耳机，你当时怎么测试的？"],
+])("自述补主语，按对方原话中的名词提问 %s", (theirs, topic, ending) => {
+  const mine = "给剧场做声音装置";
+  const message = "嗨，我" + mine + "。看到你分享的「" + theirs + "」，" + ending;
+  expect(validMessage({ mine, theirs, message })).toBe(true);
+  expect(
+    validMessage({
+      mine,
+      theirs,
+      message: message.replace(ending, ending.replace(topic, "灯光台")),
+    }),
+  ).toBe(false);
+});
+
 it.each([
   { ...source, user_id: id },
   { ...source, mine: "加个微信" },
