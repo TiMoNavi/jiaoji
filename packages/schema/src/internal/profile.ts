@@ -59,7 +59,7 @@ export type ProfileMatchEvidence = z.infer<typeof ProfileMatchEvidence>;
 export const PROFILE_INTERNAL = {
   /** 只允许独立起草读取本人指定版本、已确认、允许用于撰写的经历。 */
   storySources: query(
-    StoryDraftInput.extend({ user_id: Uuid }),
+    StoryDraftInput.omit({ owner_id: true }).extend({ user_id: Uuid }),
     z.strictObject({
       draft_version: z.int().nonnegative(),
       items: z

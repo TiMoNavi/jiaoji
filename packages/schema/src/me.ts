@@ -17,6 +17,8 @@ export const REGISTRATION_VERSIONS = {
 /** 未传或未明确选择时，本次发布只向同场成员开放。 */
 export const PublishProfileInput = z
   .object({
+    // 老客户端可以缺省。传入时只核对当前登录账号，不能指定发布到谁名下。
+    owner_id: Uuid.optional(),
     public_page: z.boolean().default(false),
     request_id: Uuid.optional(),
     draft_version: z.int().nonnegative().optional(),

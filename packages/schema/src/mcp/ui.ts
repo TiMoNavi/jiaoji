@@ -184,7 +184,7 @@ export const uiShowShortlist = defineTool({
   namespace: "ui",
   status: "stable",
   sideEffect: "ui",
-  description: "展示用户标记过“想认识”的人（候选夹）。用户问“我都选了谁”时用。",
+  description: "展示用户在本段对话中标记过感兴趣的人。用户问“我都选了谁”时用。标记不等于发送申请。",
   input: UiShowShortlistArgs,
   output: DirectiveOutput,
 });

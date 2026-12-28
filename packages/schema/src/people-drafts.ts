@@ -38,6 +38,8 @@ export const ConfirmedSummary = z.strictObject({
 export type ConfirmedSummary = z.infer<typeof ConfirmedSummary>;
 
 export const StoryDraftInput = z.strictObject({
+  // 浏览器打开这份预览时的账号，仅用于提交前核对。
+  owner_id: Uuid.optional(),
   draft_version: z.int().nonnegative(),
   event_id: Uuid.optional(),
   fact_ids: z

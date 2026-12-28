@@ -324,7 +324,7 @@ export const matchFeedback = defineTool({
   status: "stable",
   sideEffect: "draft",
   description:
-    "记录用户的反馈：swap 换一批、too_shallow 太浅了、wrong_direction 方向不对、known 已经认识、interested 想认识。记录后再调用 match.find 重新找。",
+    "记录反馈。swap 换一批、too_shallow 太浅了、wrong_direction 方向不对、known 已经认识。只有明确要求标记感兴趣或加入候选夹时才用 interested。只有要求重新找人时才继续 match.find。用户想认识某位时，只用 match.introduce 打开申请窗。",
   input: MatchFeedbackArgs,
   output: z.object({ ok: z.boolean() }),
 });

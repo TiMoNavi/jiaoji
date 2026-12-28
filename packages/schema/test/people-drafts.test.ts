@@ -43,6 +43,19 @@ it("起草只交本场推荐号，不接受前端指定的发起人、原文或�
   expect(ApplicationDraft.safeParse({ ...reply, message: "手".repeat(81) }).success).toBe(false);
 });
 
+it("预览携带当时的账号，错格式不能当成省略，旧请求仍可解析", () => {
+  const stories = { draft_version: 4, fact_ids: [fact] };
+  const publish = { draft_version: 4, public_page: false };
+  for (const owner_id of [null, "", "unknown", 1, {}]) {
+    expect(StoryDraftInput.safeParse({ ...stories, owner_id }).success).toBe(false);
+    expect(PublishProfileInput.safeParse({ ...publish, owner_id }).success).toBe(false);
+  }
+  for (const extra of [{}, { owner_id: actor }]) {
+    expect(StoryDraftInput.parse({ ...stories, ...extra })).toEqual({ ...stories, ...extra });
+    expect(PublishProfileInput.parse({ ...publish, ...extra })).toEqual({ ...publish, ...extra });
+  }
+});
+
 it("确认经历必须给出本次版本、事实版本和唯一的短句，旧发布仍可读取", () => {
   const item = { fact_id: fact, rev: 2, text: "复核蓝牙定位" };
   const body = { draft_version: 4, confirmed_summaries: [item] };
