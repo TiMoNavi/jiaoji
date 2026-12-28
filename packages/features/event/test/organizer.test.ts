@@ -150,6 +150,7 @@ it("草稿不受旧日期误判，开场和结束边界决定下一步", () => {
   expect(eventStage(started, Date.parse(slot(3)))).toBe("已结束");
   expect(afterPublish(started, "进行中").href).toBe("#event-members");
   expect(afterPublish(started, "已结束").href).toBe("#event-report");
+  expect(afterPublish(started, "已结束").hint).toContain("不再接受报名或新的好友申请");
 });
 
 it("同一场复制失败可沿用原编号，另一场不会复用", () => {

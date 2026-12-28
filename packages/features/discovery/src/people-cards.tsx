@@ -3,7 +3,7 @@
 /**
  * 对话里的找人界面（任务 43）：人物简卡、详情、对比表、“我理解的需求”、候选夹。
  * 都是展示组件：数据来自 SSE 的 ui.directive（见 packages/schema 的 UiDirective），内容全部由服务端按读者的权限生成。
- * 简卡只打开完整画像。先重新核对同场权限，再在详情里提供介绍入口。
+ * 简卡只打开完整画像。先重新核对同场权限，再在详情里提供好友申请入口。
  * 产品页没有 Tailwind，样式在 people.css（pp- 前缀）。
  */
 import { useEffect, useState } from "react";
@@ -165,18 +165,18 @@ export function PeopleStrip({ title, people, actions, hasReply }: StripProps) {
   );
 }
 
-/** 候选夹只展示想认识的人 */
+/** 候选夹只展示本人在这段对话中标记为感兴趣且仍可查看的人。 */
 export function ShortlistCard({ view, actions }: { view: ShortlistView; actions: PeopleActions }) {
   if (view.people.length === 0) {
     return (
       <p className="pp pp-small" role="status">
-        还没有标记“想认识”的人。
+        暂时没有可查看的人。你可以在对话里标记感兴趣的人。
       </p>
     );
   }
   return (
     <section className="pp" aria-label="候选夹">
-      <h2 className="pp-title">你想认识的人（{view.people.length}）</h2>
+      <h2 className="pp-title">你标记为感兴趣的人（{view.people.length}）</h2>
       <ul className="pp-list">
         {view.people.map((person, index) => (
           <li key={person.id}>
