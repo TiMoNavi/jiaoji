@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { PersonDetail, PlanetPeople, Uuid, planetPath } from "@jiaoji/schema";
 import { eventId } from "../../fixtures.mjs";
 import { establish, meetingState } from "../meeting-data.mjs";
+import { samplePhoto, photoResponse } from "./search-portraits.mjs";
 
 const match = "/match/events/" + eventId;
 const details = "/match/people/";
@@ -20,14 +21,20 @@ function issue(state, card) {
   assert(source && source.brief.id === card.id && source.brief.name === card.display_name);
   assert(source.page.meta.view === "event" && source.page.meta.publishedNo > 0);
   assert.equal(source.page.owner.displayName, card.display_name);
-  assert(!source.page.owner.avatar && !source.contacts);
+  assert(!source.contacts);
+  const avatar = samplePhoto(source.page);
+  assert.equal(avatar?.src, card.card?.avatar?.src);
   const recommendation_id = randomUUID();
   const detail = PersonDetail.parse({
     ...source,
     brief: { ...source.brief, recommendation_id },
   });
-  // 已核验的这组虚构画像未上传头像，和线上一样显示产品默认图。
-  const item = { id: card.id, display_name: card.display_name, recommendation_id };
+  const item = {
+    id: card.id,
+    display_name: card.display_name,
+    recommendation_id,
+    ...(avatar && { avatar }),
+  };
   state.planet.issued.set(recommendation_id, { item, detail });
   state.shown.add(recommendation_id);
   return item;
@@ -94,6 +101,7 @@ function respond(state, original, input) {
   const { path, role, method } = input;
   const { cards, chat } = state.data;
   assert.equal(role, "member");
+  if (path.startsWith("/avatars/")) return photoResponse(state, input);
   if (method === "GET" && path === match + "/discover") {
     assert.equal(input.url.search, "");
     for (const item of cards) state.shown.add(item.recommendation_id);

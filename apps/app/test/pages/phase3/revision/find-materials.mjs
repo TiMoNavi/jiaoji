@@ -3,16 +3,32 @@ import { realpath } from "node:fs/promises";
 import { DiscoveryFeed, MatchAnswer, PersonDetail, UiDirective } from "@jiaoji/schema";
 import { eventId } from "../../fixtures.mjs";
 import { assertDisplayable, readEvidence, readSource } from "../meeting-evidence.mjs";
+import { samplePhoto } from "./search-portraits.mjs";
 
 const people = new Set(["乔木", "乔然", "陆寻", "游栩", "陈柠"]);
+
+function verifySmall(brief, page) {
+  if (brief.handle) assert.equal(brief.handle, page.owner.handle);
+  if (!brief.page) return;
+  const small = brief.page;
+  assert.equal(small.meta.publishedNo, page.meta.publishedNo);
+  assert.equal(small.owner.displayName, page.owner.displayName);
+  assert.equal(small.owner.handle, page.owner.handle);
+  assert(!small.facts.length && !small.layout.blocks.length);
+  assert.deepEqual(samplePhoto(small), samplePhoto(page));
+}
 
 function verify(detail) {
   const { brief, page } = PersonDetail.parse(detail);
   assert(people.has(brief.name) && brief.id && brief.recommendation_id);
   assert(page?.meta.view === "event" && page.meta.publishedNo > 0);
   assert.equal(page.owner.displayName, brief.name);
-  assert(!page.owner.avatar && !detail.contacts);
+  assert(!detail.contacts);
+  verifySmall(brief, page);
+  const image = samplePhoto(page);
+  assert.equal(detail.card?.avatar?.src ?? brief.page?.owner.avatar?.src, image?.src);
   for (const fact of page.facts) {
+    assert(fact.eventId == null || fact.eventId === eventId);
     assert(!["contact", "seeking"].includes(fact.block) && fact.role !== "seek");
     assert(fact.status === "confirmed" && fact.aiUse.includes("match_cite"));
   }
@@ -23,6 +39,8 @@ function verify(detail) {
 function bind(details, card) {
   const item = details.get(card.recommendation_id);
   assert(item && item.brief.id === card.id && item.brief.name === (card.name ?? card.display_name));
+  verifySmall(card, item.page);
+  assert.equal(card.card?.avatar?.src ?? card.page?.owner.avatar?.src, item.page.owner.avatar?.src);
   assert.equal(item.brief.reason, card.reason);
   return item;
 }

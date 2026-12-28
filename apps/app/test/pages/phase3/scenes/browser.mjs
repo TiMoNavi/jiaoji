@@ -43,6 +43,22 @@ export async function manage(page, hash = "") {
   await ready(page);
 }
 
+// 只保留 Next 路由协商的请求头，避免把局部导航误回放成整页重载。
+function navigationHeaders(request) {
+  const source = request.headers();
+  const keys = [
+    "rsc",
+    "next-router-state-tree",
+    "next-router-prefetch",
+    "next-router-segment-prefetch",
+    "next-url",
+    "next-hmr-refresh",
+    "x-nextjs-html-request-id",
+    "x-nextjs-request-id",
+  ];
+  return Object.fromEntries(keys.filter((key) => source[key]).map((key) => [key, source[key]]));
+}
+
 async function product(page, route, url) {
   const target = localOrigin + url.pathname + url.search;
   // 示例域名和本机不共用 Cookie。服务端首屏只转发测试会话，页面跳转仍按原角色取数。
@@ -53,7 +69,7 @@ async function product(page, route, url) {
   const cookie = active ? fixtureCookie.name + "=" + fixtureCookie.value : "";
   const response = await route.fetch({
     url: target,
-    headers: { cookie },
+    headers: { ...navigationHeaders(route.request()), cookie },
     maxRedirects: 0,
     timeout: 60000,
   });
@@ -91,13 +107,30 @@ async function handle(state, role, page, route) {
   return route.fulfill({ json });
 }
 
+// 只固定虚构活动日期。模拟全套时钟会把上个文档的运行时间带到新页面，
+// 使 Web Animations 的起点晚于 document.timeline，人物和回复要等十多秒才出现。
+function fixCalendar(page, when) {
+  return page.addInitScript((date) => {
+    const NativeDate = Date;
+    const now = NativeDate.parse(date);
+    window.Date = new Proxy(NativeDate, {
+      apply: () => new NativeDate(now).toString(),
+      construct: (original, args, ctor) =>
+        Reflect.construct(original, args.length ? args : [now], ctor),
+      get: (original, key, receiver) =>
+        key === "now" ? () => now : Reflect.get(original, key, receiver),
+    });
+  }, when);
+}
+
 async function actor(scope, role, signed = true) {
   const { browser, viewport, state } = scope;
   const actor = await reviewPage(browser, viewport, {
-    when: signed ? state.event.home.as_of : undefined,
+    when: signed && !state.planet ? state.event.home.as_of : undefined,
     signed,
   });
   const { page, errors } = actor;
+  if (signed && state.planet) await fixCalendar(page, state.event.home.as_of);
   state.actors.push(actor);
   page.on("requestfailed", (request) => {
     if (request.isNavigationRequest() && request.failure()?.errorText !== "net::ERR_ABORTED")
