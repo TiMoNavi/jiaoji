@@ -12,5 +12,7 @@ export function earlyReview(home: MemberHome) {
 }
 
 export function assistantOpen(home: MemberHome) {
-  return !home.ended && !!(home.assistants?.activity || home.assistants?.people);
+  return (
+    !home.ended && !!(home.assistants?.activity || (home.assistants?.people && !earlyReview(home)))
+  );
 }

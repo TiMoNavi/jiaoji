@@ -43,12 +43,20 @@ function usePersonRequest({ directive, claimOpen, allowIntroduce, eventId }: Peo
   const reopen = useCallback(() => {
     const permitted = eventId && allowIntroduce !== false && request?.person.recommendation_id;
     setDraft(
-      permitted && request?.application ? { draft_id: request.person.id, note: "" } : undefined,
+      permitted && request?.application && !request.intro_draft
+        ? { draft_id: request.person.id, note: "" }
+        : undefined,
     );
     setOpened(request?.person);
   }, [request, allowIntroduce, eventId]);
   useEffect(() => {
-    if (!request || !claimOpen?.() || document.hidden || document.querySelector("dialog[open]"))
+    if (
+      !request ||
+      request.intro_draft ||
+      !claimOpen?.() ||
+      document.hidden ||
+      document.querySelector("dialog[open]")
+    )
       return;
     reopen();
   }, [request, claimOpen, reopen]);
@@ -120,6 +128,7 @@ function card(props: PeopleProps, actions: PeopleActions, reopen: () => void) {
         <div className="pp">
           <button type="button" className="pp-btn" onClick={reopen}>
             {directive.args.application &&
+            !directive.args.intro_draft &&
             directive.args.person.recommendation_id &&
             actions.introduce
               ? "打开申请窗"

@@ -6,6 +6,29 @@ import {
   sanitizeAssistantOutput,
 } from "@jiaoji/agent/output";
 
+it.each(["people", "activity"])("%s 只在明确要求展开时放开字数", (module) => {
+  for (const question of [
+    "不要展开，一句话告诉我下个环节几点",
+    "详细设计师是谁",
+    "能否告诉我展开图在哪一页？",
+    "能用一句话详细说明吗？",
+    "不用说得更详细，简单回答。",
+    "不要细讲",
+    "别逐项介绍了",
+    "Please don't elaborate.",
+  ])
+    expect(conciseTurn(module, question), question).toBe(true);
+  for (const question of [
+    "请细说",
+    "请逐项说明",
+    "请把日程展开讲讲",
+    "可以详细一点吗？",
+    "能详细介绍她做过的项目吗？",
+    "Explain in detail.",
+  ])
+    expect(conciseTurn(module, question), question).toBe(false);
+});
+
 describe("assistant output filtering", () => {
   it("普通活动和找人的回答都限八十字，优先保留整句，明确要求细说或其他模块不限", () => {
     const long = "室内定位".repeat(35);

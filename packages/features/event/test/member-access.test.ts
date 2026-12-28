@@ -52,6 +52,11 @@ it("交流反馈进入本场已连接，手动提前回顾只看联系人，不�
   expect(external(home, "connections")).toBe(inbox + "&tab=contacts");
   expect(external(home, "inbox")).toBe(inbox);
   expect(external(home, "recommend")).toBe(inbox + "&tab=contacts");
+  home.assistants = { people: true, activity: false };
+  expect(assistantOpen(home)).toBe(false);
+  home.assistants.activity = true;
+  expect(external(home, "ask")).toBe("/find?event=" + event_id);
+  expect(external(home, "connections")).toBe(inbox + "&tab=contacts");
   home.ended = true;
   expect(external(home, "recommend")).toBe("/discover?event=" + event_id + "&via=history");
   expect(external(home, "connections")).toBe(inbox + "&tab=contacts");

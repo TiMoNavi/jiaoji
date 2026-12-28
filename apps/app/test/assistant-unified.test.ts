@@ -33,7 +33,7 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-function prepareHome(published: boolean) {
+function prepareHome(published: boolean, activity = true) {
   request
     .mockResolvedValueOnce(Response.json(signed))
     .mockResolvedValueOnce(Response.json(events))
@@ -43,7 +43,7 @@ function prepareHome(published: boolean) {
         ended: false,
         slots: [],
         phases: [],
-        assistants: { people: published, activity: true, people_enabled: true },
+        assistants: { people: published, activity, people_enabled: true },
         profile: { state: published ? "published" : "draft" },
         recommend: { state: published ? "available" : "locked" },
       }),
@@ -99,4 +99,47 @@ it("撤下画像后仍能进同一活动问安排，不恢复之前的找人内�
     thread: { entries: [] },
   });
   expect(request).toHaveBeenCalledTimes(3);
+});
+
+it.each(["暂时无法确认推荐设置，请稍后再试。", "暂时无法确认本场成员，稍后可以再试。"])(
+  "已发布但星球提示%s时，用同场受限会话问日程，忽略所有人物图表",
+  async (reason) => {
+    remember(scope, id);
+    prepareHome(true);
+    const page = await openAssistant(new AbortController(), undefined, { scope, reason });
+    if (page.state !== "ready") throw new Error("活动问答未打开");
+    expect(page.scope).toEqual({ ...scope, purpose: "activity" });
+    expect(page.rosterError).toBe(reason);
+    expect(page.thread.conversationId).not.toBe(id);
+    expect(request).toHaveBeenCalledTimes(3);
+    const body =
+      'event: ui.directive\ndata: {"tool":"ui.show_skills","args":{"kind":"event"}}\n\n' +
+      'event: message.delta\ndata: {"message_id":"msg","delta":"下午两点集合"}\n\n' +
+      "event: message.done\ndata: {}\n\n";
+    request
+      .mockResolvedValueOnce(Response.json(signed))
+      .mockResolvedValueOnce(Response.json(events))
+      .mockResolvedValueOnce(
+        new Response(body, { headers: { "Content-Type": "text/event-stream" } }),
+      )
+      .mockResolvedValueOnce(Response.json({ ...access, module: "activity" }));
+    const result = await ask(page.scope, page.thread, "下一场几点？", signal);
+    expect(result.entries.map((entry) => entry.kind)).toEqual(["me", "ai"]);
+    expect(JSON.parse(request.mock.calls[5]![1].body)).toMatchObject({
+      module: "activity",
+      event_id: scope.eventId,
+    });
+  },
+);
+
+it("名单失败不绕过活动助手开关，也不切换到其他人在用的账号", async () => {
+  prepareHome(true, false);
+  const attempt = () =>
+    openAssistant(new AbortController(), scope.eventId, { scope, reason: "名单暂时无法核对" });
+  expect((await attempt()).state).toBe("unavailable");
+  request
+    .mockResolvedValueOnce(Response.json({ id: randomUUID() }))
+    .mockResolvedValueOnce(Response.json(events));
+  expect((await attempt()).state).toBe("unavailable");
+  expect(request).toHaveBeenCalledTimes(5);
 });

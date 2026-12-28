@@ -177,6 +177,29 @@ function activityGreeting({ event, scope }: Ready, home: Venue, over: boolean): 
     ),
   };
 }
+function activityTop(page: Ready, assistant: Assistant) {
+  const busy = !!page.question;
+  return (
+    <>
+      {page.rosterError && (
+        <button
+          type="button"
+          className="tp-ghost"
+          disabled={busy}
+          onClick={() => void assistant.load()}
+        >
+          重新找人
+        </button>
+      )}
+      {page.thread.entries.length > 0 && (
+        <button type="button" className="tp-ghost" disabled={busy} onClick={assistant.reset}>
+          重新聊
+        </button>
+      )}
+    </>
+  );
+}
+
 function activityConversation(page: Ready, assistant: Assistant, home: Venue, over: boolean) {
   const { thread, question } = page;
   const greeting = activityGreeting(page, home, over);
@@ -185,21 +208,12 @@ function activityConversation(page: Ready, assistant: Assistant, home: Venue, ov
   const entries = agentItems(thread.entries);
   if (question) entries.push({ id: -2, from: "me", node: <p>{question}</p> });
   const busy = !!question;
-  const top = !over && (
-    <>
-      {thread.entries.length > 0 && (
-        <button type="button" className="tp-ghost" disabled={busy} onClick={assistant.reset}>
-          重新聊
-        </button>
-      )}
-    </>
-  );
   return (
     <AgentView thread={{ busy, round: thread.round, send: submit }}>
       <Thread
         title="活动助手"
-        top={top}
-        items={[greeting, ...entries]}
+        top={!over && activityTop(page, assistant)}
+        items={[greeting, ...rosterNotice(page.rosterError, over), ...entries]}
         placeholder="想了解什么活动安排？"
         busy={busy}
         readOnly={over}
@@ -207,6 +221,21 @@ function activityConversation(page: Ready, assistant: Assistant, home: Venue, ov
       />
     </AgentView>
   );
+}
+
+function rosterNotice(message: string | undefined, over: boolean): Item[] {
+  if (!message || over) return [];
+  return [
+    {
+      id: -3,
+      from: "ai",
+      node: (
+        <p className="tp-say tp-say-plain" role="status">
+          {message}活动安排仍然可以问我。
+        </p>
+      ),
+    },
+  ];
 }
 
 type EntryProps = { expected?: string; route: ReturnType<typeof findEntry> };

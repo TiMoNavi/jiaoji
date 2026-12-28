@@ -18,11 +18,25 @@ function labelKey(text: string) {
 
 // 图中用本人写过的标签或短语。兴趣、意愿、别人的事和只有排序权限的内容都不推成技能。
 const indirect =
-  /想(?:要|学|找|认识|做|试)|希望|打算|需要|感兴趣|计划|求助|正在学|初学|刚学|自学中|新手|入门|旁听|参观|听说|看过|去过|接触过|看别人|队友|他人|同事|别人|(?:^|[，、。])(?:我的?)?(?:团队|我们)|[?？]/u;
+  /想(?:要|学|找|认识|做|试)|希望|愿意|打算|需要|感兴趣|计划|求助|正在学|初学|刚学|自学中|新手|入门|旁听|参观|听说|看过|去过|接触过|看别人|队友|他人|同事|别人|(?:^|[，、。])(?:我的?)?(?:团队|我们)|[?？]/u;
 const action =
   /^(?:我|本人)?(?:在[^在，、。]{1,18}[中里]|为[\p{Script=Han}]{2,10}?)?(?:独立|曾经|曾|已)?(?:负责|参与|完成|做过|做了|(?:搭建|开发|绘制|编写|制作|维护|校准|调试|实现|组织|解决|设计|协助|排查|测试|写|画|带|调|修)[过了])/u;
 const preface =
-  /^(?:我|本人)?(?:能帮你|可以帮你|擅长|可以|能做|会做|可提供|提供|熟悉|掌握|会|能|愿意|帮你|主攻|专注于)(?:做|帮忙)?/u;
+  /^(?:我|本人)?(?:能帮你|可以帮你|擅长|可以|能做|会做|可提供|提供|熟悉|掌握|会|能|帮你|主攻|专注于)(?:做|帮忙)?/u;
+
+function performed(text: string) {
+  return independentAction(text) || action.test(text);
+}
+
+// 可提供、近况、经历等栏目里都可能有实作或转述，不能只按栏目判定。
+function unattributed(text: string) {
+  return text.split(/[，、,。；;：:\n]/u).some((part) => {
+    const sentence = part.trim();
+    const report =
+      /负责|参与|完成|(?:[做写拍剪画录教带搭修讲调测建]|设计|开发|制作|编写|绘制|组织|测试|调试)[过了]/u;
+    return report.test(sentence) && !performed(sentence);
+  });
+}
 
 // 只在连接词上拆开，保留“和声”“参与”“协调”等完整词。
 const words = new Intl.Segmenter("zh", { granularity: "word" });
@@ -38,11 +52,11 @@ function phrases(text: string) {
 
 function describe(fact: Fact): Item | undefined {
   const { role, text, category } = fact;
-  if (constrainedClaim(text) || indirect.test(text)) return;
+  if (constrainedClaim(text) || indirect.test(text) || unattributed(text)) return;
   if (category && !["skill", "experience"].includes(category)) return;
   if (!["offer", "identity", "now", "evidence"].includes(role)) return;
   const tags = fact.tags?.filter((tag) => text.includes(tag) && safeText(tag)) ?? [];
-  const practice = role === "evidence" && (independentAction(text) || action.test(text));
+  const practice = performed(text.trim());
   if (!practice && !tags.length && role !== "offer" && !preface.test(text)) return;
   const labels = tags.length ? tags : phrases(text);
   return { fact, labels, kind: practice ? "practice" : "statement" };

@@ -177,6 +177,17 @@ it("本次申请只给独立窗口入口，需要真实推荐记录", () => {
     });
   expect(open({ ...person, recommendation_id: randomUUID() })).toContain("打开申请窗");
   expect(open({ ...person, recommendation_id: undefined })).not.toContain("打开申请窗");
+  const old = render({
+    directive_id: "old",
+    tool: "ui.open_person",
+    args: {
+      person,
+      application: true,
+      intro_draft: { draft_id: randomUUID(), note: "旧申请原话" },
+    },
+  });
+  expect(old).toContain("查看这位成员的主页");
+  expect(old).not.toMatch(/打开申请窗|旧申请原话|发送申请/u);
 });
 
 function pageWithHistory(): NonNullable<PersonBrief["page"]> {

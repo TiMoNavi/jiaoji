@@ -198,6 +198,12 @@ export function FindScene(props: SceneProps) {
   const scene = useScene(props);
   const stage = useFindViewport();
   const { page, assistant, home } = props;
+  const { load } = assistant;
+  const reason = scene.mode === "planet" && home.assistants?.activity ? scene.error : undefined;
+  useEffect(() => {
+    if (!reason || page.thread.entries.length || page.question) return;
+    void load({ scope: page.scope, reason });
+  }, [load, page, reason]);
   return (
     <div ref={stage} className="find-stage" data-mode={scene.mode}>
       {scene.mode === "chat" ? (

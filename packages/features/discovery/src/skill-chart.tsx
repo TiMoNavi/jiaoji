@@ -13,35 +13,57 @@ type Reading = { data: SkillChart; selection: Selection };
 
 function useChart(chart: SkillChartRef, userId: string) {
   const [selection, select] = useState<Selection>({});
+  const [visible, show] = useState(false);
   const [reading, set] = useState<Reading | null>();
-  useEffect(
-    () =>
-      reviewVisible({
-        read: (signal) => readSkillChart(chart, signal),
-        accept(data) {
-          if (data.people.some((person) => person.self !== (person.id === userId))) {
-            set(null);
-            return false;
-          }
-          set({ data, selection });
-          return true;
-        },
-        conceal: () => set(undefined),
-        fail: () => set(null),
-      }),
-    [chart, userId, selection],
-  );
+  useEffect(() => {
+    function clear(value: null | undefined) {
+      show(false);
+      set(value);
+    }
+    return reviewVisible({
+      read: (signal) => readSkillChart(chart, signal),
+      accept(data) {
+        if (data.people.some((person) => person.self !== (person.id === userId))) {
+          clear(null);
+          return false;
+        }
+        set({ data, selection });
+        return true;
+      },
+      conceal: () => clear(undefined),
+      fail: () => clear(null),
+    });
+  }, [chart, userId, selection]);
   function retry() {
     set(undefined);
     select({});
   }
-  // 展开前再读一次。不能从上一份图中直接取出已撤回的原话。
-  const reviewed = reading?.selection === selection;
-  return { reading, select, retry, pending: !reviewed && selection.skill };
+  function open(skill: string) {
+    select({ skill });
+    show(true);
+  }
+  return {
+    reading,
+    open,
+    retry,
+    close: () => show(false),
+    active: visible ? selection : undefined,
+  };
+}
+
+// 同一行重开也要重新核对。关闭只改变本地可见性，不能等待下一次读取。
+export function evidenceStatus(
+  reading: Reading,
+  active?: Selection,
+): { pending?: boolean; selected?: Row; missing?: boolean } {
+  if (!active?.skill) return {};
+  if (reading.selection !== active) return { pending: true };
+  const selected = reading.data.rows.find((row) => row.skill === active.skill);
+  return selected ? { selected } : { missing: true };
 }
 
 export function SkillChartCard({ chart, userId }: { chart: SkillChartRef; userId: string }) {
-  const { reading, select, retry, pending } = useChart(chart, userId);
+  const { reading, open, close, retry, active } = useChart(chart, userId);
   if (!reading)
     return (
       <div className="pp-skills pp-skills-state" role="status">
@@ -57,22 +79,18 @@ export function SkillChartCard({ chart, userId }: { chart: SkillChartRef; userId
         )}
       </div>
     );
-  const { data, selection } = reading;
-  const selected = data.rows.find((row) => row.skill === selection.skill);
+  const { data } = reading;
+  const { pending, selected, missing } = evidenceStatus(reading, active);
   return (
     <>
-      <SkillChartView data={data} open={(skill) => select({ skill })} />
+      <SkillChartView data={data} open={open} />
       {pending && (
         <p className="pp-skills-state" role="status">
           正在核对原话…
         </p>
       )}
-      {!pending && selected && (
-        <EvidenceDialog row={selected} people={data.people} close={() => select({})} />
-      )}
-      {!pending && !selected && selection.skill && (
-        <p role="status">这项资料已变化，请查看更新后的图表。</p>
-      )}
+      {selected && <EvidenceDialog row={selected} people={data.people} close={close} />}
+      {missing && <p role="status">这项资料已变化，请查看更新后的图表。</p>}
     </>
   );
 }

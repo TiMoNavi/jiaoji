@@ -20,7 +20,7 @@ const matching = {
 
 function ConnectionHistory({ open }: Pick<HomeProps, "open">) {
   return (
-    <button type="button" className="mh-find" onClick={() => open("connections")}>
+    <button type="button" className="mh-find mh-connections" onClick={() => open("connections")}>
       <strong>本场联系人</strong>
       <small>结束后可看推荐历史</small>
       <em>看记录</em>
@@ -85,6 +85,7 @@ function ActivityAssistant({ home, open }: HomeProps) {
 
 export function Features({ home, open }: HomeProps) {
   const [text, action] = profileCopy[home.profile.state];
+  const assistant = assistantOpen(home);
   return (
     <section className="mh-features" aria-label="画像和推荐">
       <button type="button" className="mh-profile" onClick={() => open("profile")}>
@@ -93,11 +94,8 @@ export function Features({ home, open }: HomeProps) {
         <img src="/avatars/default-rect.png" alt="" />
         <em>{action}</em>
       </button>
-      {assistantOpen(home) ? (
-        <ActivityAssistant home={home} open={open} />
-      ) : (
-        <Find home={home} open={open} />
-      )}
+      {assistant ? <ActivityAssistant home={home} open={open} /> : <Find home={home} open={open} />}
+      {assistant && earlyReview(home) && <ConnectionHistory open={open} />}
     </section>
   );
 }

@@ -17,7 +17,12 @@ import {
   type Transcript,
 } from "./assistant-session";
 
-type Ready = Extract<EntryCheck, { state: "ready" }> & { thread: Transcript; question?: string };
+type RosterFailure = { scope: AssistantScope; reason: string };
+type Ready = Extract<EntryCheck, { state: "ready" }> & {
+  thread: Transcript;
+  question?: string;
+  rosterError?: string;
+};
 type Page =
   | Ready
   | Exclude<EntryCheck, { state: "ready" }>
@@ -60,17 +65,33 @@ async function explicitHome(scope: AssistantScope, controller: AbortController) 
   return home;
 }
 
-export async function openAssistant(controller: AbortController, expected?: string): Promise<Page> {
-  const check = await inspectAssistant("activity", timed(controller), expected);
+export async function openAssistant(
+  controller: AbortController,
+  expected?: string,
+  fallback?: RosterFailure,
+): Promise<Page> {
+  const check = await inspectAssistant(
+    "activity",
+    timed(controller),
+    expected ?? fallback?.scope.eventId,
+  );
   if (check.state !== "ready") return check;
   let scope = check.scope;
+  if (
+    fallback &&
+    (scope.eventId !== fallback.scope.eventId || scope.userId !== fallback.scope.userId)
+  )
+    return { state: "unavailable" };
   try {
     const home = await explicitHome(scope, controller);
-    const purpose = assistantPurpose(home, eventPhase(check.event) === "ended");
+    // 星球暂时不可用时，只恢复同人同场的活动问答。原找人会话和人物指令都不带入。
+    const preferred = assistantPurpose(home, eventPhase(check.event) === "ended");
+    const purpose = fallback ? "activity" : preferred;
     scope = { ...scope, purpose };
     if (!home.ended && !home.assistants?.[purpose]) return { state: "unavailable", scope };
     const thread = await restore(scope, timed(controller));
-    return { ...check, scope, thread, home };
+    const notice = fallback && preferred === "people" ? { rosterError: fallback.reason } : {};
+    return { ...check, scope, thread, home, ...notice };
   } catch {
     return { state: "unavailable", scope };
   }
@@ -84,24 +105,27 @@ function useWorkspace(expected?: string) {
     active.current = null;
     setPage({ state: "checking" });
   }, []);
-  const load = useCallback(async () => {
-    hide();
-    if (document.hidden) return;
-    const controller = new AbortController();
-    active.current = controller;
-    try {
-      const result = await openAssistant(controller, expected);
-      if (!controller.signal.aborted) setPage(result);
-    } catch (error) {
-      if (controller.signal.aborted) return;
-      setPage({
-        state:
-          error instanceof ApiFailure && error.code === "unauthorized"
-            ? "anonymous"
-            : "unavailable",
-      });
-    }
-  }, [hide, expected]);
+  const load = useCallback(
+    async (fallback?: RosterFailure) => {
+      hide();
+      if (document.hidden) return;
+      const controller = new AbortController();
+      active.current = controller;
+      try {
+        const result = await openAssistant(controller, expected, fallback);
+        if (!controller.signal.aborted) setPage(result);
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        setPage({
+          state:
+            error instanceof ApiFailure && error.code === "unauthorized"
+              ? "anonymous"
+              : "unavailable",
+        });
+      }
+    },
+    [hide, expected],
+  );
   useEffect(() => {
     void load();
     const stop = watch(load, hide);
@@ -137,7 +161,7 @@ function useReview({ page, active, load }: Workspace) {
         const ended = eventPhase(event) === "ended";
         if (
           wasEnded !== ended ||
-          assistantPurpose(home, ended) !== scope.purpose ||
+          assistantPurpose(home, ended) !== (page.rosterError ? "people" : scope.purpose) ||
           (!home.ended && !home.assistants?.[scope.purpose])
         )
           void load();

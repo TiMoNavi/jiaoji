@@ -3,7 +3,11 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it, vi } from "vitest";
 import type { SkillChart, SkillEvidence } from "@jiaoji/schema";
 import { PeopleDirectiveView } from "@jiaoji/feature-discovery/directive-view";
-import { EvidenceList, SkillChartView } from "../../../packages/features/discovery/src/skill-chart";
+import {
+  EvidenceList,
+  evidenceStatus,
+  SkillChartView,
+} from "../../../packages/features/discovery/src/skill-chart";
 
 const me = { id: randomUUID(), name: "你", self: true };
 const peer = { id: randomUUID(), name: "新叶", self: false };
@@ -40,6 +44,19 @@ it("单人图每个事实一格，区分做过和自述，原话只在点开后�
   expect(html.match(/data-fact="statement"/g)).toHaveLength(2);
   expect(html).not.toContain(done.quote);
   expect(html).not.toContain(peer.id);
+});
+
+it("关闭原话立即生效，网络仍在等待、重新打开同一行也不沿用旧选择", () => {
+  const data: SkillChart = { kind: "person", people: [peer], rows: [row] };
+  const selection = { skill };
+  const reading = { data, selection };
+  expect(evidenceStatus(reading, selection).selected).toBe(row);
+  expect(evidenceStatus(reading)).toEqual({});
+  const reopened = { skill };
+  expect(evidenceStatus(reading, reopened)).toEqual({ pending: true });
+  expect(
+    evidenceStatus({ data: { ...data, rows: [] }, selection: reopened }, reopened),
+  ).toMatchObject({ missing: true });
 });
 
 it("对照左边自己，右边对方，空白能力只写没写", () => {

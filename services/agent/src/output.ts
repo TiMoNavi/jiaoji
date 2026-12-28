@@ -1,10 +1,15 @@
 const INTERNAL_STATUS = "这一题先放下了，你已经往下聊了";
 
+// “不要展开”和“详细设计师”都不表示希望长答。明确要求简短时优先采用短答。
+const briefRequest =
+  /简短|简单(?:点|说|讲|回答|介绍)|简要|一句话|简洁|精简|长话短说|只(?:说|讲|要)重点|(?:不用|不必|不要|别|无需|不需要|不想|不要再).{0,8}(?:展开|详|细说|细讲|多说|多讲|逐条|逐项|具体|完整)|\b(?:brief(?:ly)?|short answer|one sentence|(?:do not|don['’]t|no need to).{0,12}(?:elaborate|detail))\b/iu;
+const detailedRequest =
+  /(?:展开|详细|逐条|逐项)(?:地)?(?:讲|说|谈|一点|点|些|一下|介绍|分析|解释|聊|描述|比较|对比|列出|列举|说明|回答|[吧。？！?!]|$)|细说|细讲|详谈|详述|具体(?:说|讲|介绍|分析|解释)|完整(?:说|讲|介绍|列出)|说(?:得)?(?:更)?细(?:一点|点|些)|多(?:说|讲)(?:一点|点|些)|\b(?:in detail|elaborate)\b/iu;
+
 export function conciseTurn(module: string | undefined, question: string) {
   if (module !== "people" && module !== "activity") return false;
-  return !/细说|细讲|详细|详述|展开|多说|多讲|逐条|逐项|具体(?:说|讲|介绍|分析)|说细|完整(?:说|讲|介绍|列出)|in detail|elaborate/iu.test(
-    question,
-  );
+  const text = question.trim();
+  return briefRequest.test(text) || !detailedRequest.test(text);
 }
 
 /** 先按句子收尾。若模型连一句也写得过长，保留整段短语，避免从半个数字或字形切开。 */

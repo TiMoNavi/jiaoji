@@ -131,6 +131,32 @@ it("和声、协调不拆词，自己的项目、自己列的能力和学习意�
   expect(rows.at(-1)?.evidence[0]?.quote).toBe(allowed[2]!.text);
 });
 
+it("可提供、近况、个人介绍里的实作均用实心，自述才用空心，别人的事和意愿不算", () => {
+  const offer = { ...fact("我做过室内定位", "offer"), category: "experience" as const };
+  const now = { ...fact("本人调试过室内定位", "now"), block: "about" };
+  const about = { ...fact("我曾负责室内定位", "identity"), block: "about" };
+  const claim = fact("我会室内定位", "evidence");
+  const other = [
+    "我愿意做室内定位",
+    "我没有做过室内定位",
+    "团队做过室内定位",
+    "听说过室内定位",
+    "朋友做过室内定位",
+    "我做过室内定位，朋友负责测试",
+  ];
+  const cite = [offer, now, about, claim, ...other.map((text) => fact(text, "offer"))];
+  const profile = { user_id: randomUUID(), pub_no: 1, rank: cite, cite };
+  const rows = chartRows([profile], "person");
+  expect(rows).toHaveLength(1);
+  expect(rows[0]).toMatchObject({ skill: "室内定位", count: 4 });
+  expect(rows[0]?.evidence.map(({ kind, quote }) => [kind, quote])).toEqual([
+    ["practice", offer.text],
+    ["practice", now.text],
+    ["practice", about.text],
+    ["statement", claim.text],
+  ]);
+});
+
 it("相同姓名照样分别计数，同一人的重复依据不增加总人数，最多展示 60 项", () => {
   const people = Array.from({ length: 2 }, () => {
     const cite = [fact("负责和声"), fact("我会和声", "offer")];
