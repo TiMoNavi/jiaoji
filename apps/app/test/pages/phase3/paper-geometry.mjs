@@ -54,10 +54,26 @@ export async function measurePaper(scope) {
   const content = scope.locator(".profile-document[data-fitted] .amber-main");
   await content.waitFor();
   await content.evaluate(async (main) => {
-    const images = main.querySelectorAll("img");
-    await Promise.all([...images].map((image) => image.decode()));
-    await document.fonts.ready;
-    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    // 未滚到下方作品时，懒加载可能一直未发请求。只在测量页主动加载全部纸面图片。
+    const images = [...main.querySelectorAll("img")];
+    for (const image of images) if (image.loading === "lazy") image.loading = "eager";
+    async function settle() {
+      await Promise.all(images.map((image) => image.decode()));
+      await document.fonts.ready;
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    }
+    let timer;
+    const deadline = new Promise((_, reject) => {
+      timer = setTimeout(() => {
+        const missing = images.filter((image) => !image.complete || !image.naturalWidth).length;
+        reject(new Error("等待纸面稳定超时（15 秒），未载入图片 " + missing + " 张"));
+      }, 15_000);
+    });
+    try {
+      await Promise.race([settle(), deadline]);
+    } finally {
+      clearTimeout(timer);
+    }
   });
   return content.evaluate(geometry);
 }
