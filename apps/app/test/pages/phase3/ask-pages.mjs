@@ -20,7 +20,7 @@ import {
   teamOpening,
 } from "./ask-fixtures.mjs";
 
-const input = (page) => page.getByLabel("输入框", { exact: true }).first();
+const input = (scope) => scope.getByLabel("输入框", { exact: true });
 const link = (page, name) => page.getByRole("link", { name, exact: true });
 const action = (page, name) => page.getByRole("button", { name, exact: true });
 const status = (page, text) => page.locator(".tp-chat [role=status]").filter({ hasText: text });
@@ -28,7 +28,11 @@ const status = (page, text) => page.locator(".tp-chat [role=status]").filter({ h
 async function visit(state, route = findPath(state.id)) {
   const { page } = state;
   await page.goto(origin + route, { waitUntil: "domcontentloaded" });
-  await page.locator(".tp-chat").waitFor();
+  // 首屏交接时，隐藏的占位与正在接管的聊天区可能同时留在文档里。
+  await page.waitForFunction(() => {
+    const chats = document.querySelectorAll(".tp-chat");
+    return chats.length === 1 && chats[0].checkVisibility({ visibilityProperty: true });
+  });
   assert.equal(page.url(), origin + route);
 }
 
@@ -81,15 +85,18 @@ async function checkSky(page, member) {
 
 async function available(page, home, mode, member) {
   const people = mode === "people";
-  if (people) await page.locator('.find-planet[data-ready="true"]').waitFor();
-  const box = input(page);
+  // 两个入口的首屏都有禁用的星球输入框，等当前入口的招呼出现后再检查。
+  const chat = people
+    ? page.locator('.find-planet[data-ready="true"]')
+    : page.getByRole("region", { name: "活动问答", exact: true });
+  await chat
+    .locator(".tp-say")
+    .filter({ hasText: people ? "我帮你找人" : home.poster.title })
+    .waitFor();
+  const box = input(chat);
   await box.waitFor();
   assert(await box.isEditable(), "输入框应可用");
   assert.equal(await box.inputValue(), "");
-  await page
-    .locator(".tp-chat .tp-say")
-    .filter({ hasText: people ? "我帮你找人" : home.poster.title })
-    .waitFor();
   const title = people ? "帮我找人" : "活动问答";
   assert.equal(await page.locator(".tp-chat-top h1").textContent(), people ? "星球找人" : title);
   assert.equal(await page.locator(".ui-as-bar__title").first().textContent(), title);
