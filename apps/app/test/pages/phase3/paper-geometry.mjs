@@ -169,13 +169,46 @@ async function checkPinch(page, sample, y = 215) {
   }
 }
 
+async function checkDesktopAnchor(page) {
+  const paper = page.locator(".profile-document");
+  const main = paper.locator(".amber-main");
+  const links = paper.locator(".shortcut");
+  const [before, first, second] = await Promise.all(
+    [main, links.nth(0), links.nth(1)].map((node) => node.boundingBox()),
+  );
+  const gap = Math.floor((first.x + first.width + second.x) / 2);
+  const points = [
+    [Math.floor(before.x + before.width * 0.18), Math.floor(before.y + 245)],
+    [gap, Math.floor(first.y + first.height / 2)],
+  ];
+  for (const [x, y] of points) {
+    await page.mouse.click(x, y);
+    const large = await main.boundingBox();
+    assert(large.width > before.width, "桌面点按正文未放大");
+    samePoint(before, large, x, y);
+    await page.mouse.click(x, y);
+    const restored = await main.boundingBox();
+    assert(Math.abs(restored.width - before.width) < 1, "点按原处未还原，可能误入了快捷入口");
+    samePoint(before, restored, x, y);
+  }
+}
+
 export async function exercisePaper(page, sample) {
+  if (page.viewportSize().width === 1440) await checkDesktopAnchor(page);
   await clickAtText(page, sample);
   if (page.viewportSize().width === 390) await checkPinch(page, sample);
   const zoom = page.locator(".paper-zoom");
   await zoom.focus();
   await page.keyboard.press("Enter");
   await page.locator(".profile-document[data-zoomed]").waitFor();
+  if (page.viewportSize().width === 1440) {
+    const rail = page.locator(".profile-document .rail");
+    await rail.locator('a[href="#about"]').click();
+    const about = await page.locator(".profile-document #about:focus").boundingBox();
+    const side = await rail.boundingBox();
+    assert(about.x >= side.x + side.width - 1, "目录遮挡了章节开头");
+    await zoom.focus();
+  }
   await page.keyboard.press("Space");
   await page.locator(".profile-document[data-zoomed]").waitFor({ state: "detached" });
   await page.locator('.profile-document .shortcut[href="#about"]').click();
@@ -226,8 +259,8 @@ async function checkMesh(page) {
 function samePoint(before, current, x, y) {
   const left = current.x + ((x - before.x) * current.width) / before.width;
   const top = current.y + ((y - before.y) * current.height) / before.height;
-  assert(Math.abs(left - x) < 2, "长图缩放后横向偏离点按位置");
-  assert(Math.abs(top - y) < 2, "长图缩放后纵向偏离点按位置");
+  assert(Math.abs(left - x) < 2, "缩放后横向偏离点按位置");
+  assert(Math.abs(top - y) < 2, "缩放后纵向偏离点按位置");
 }
 
 export async function checkProofZoom(page, panel) {

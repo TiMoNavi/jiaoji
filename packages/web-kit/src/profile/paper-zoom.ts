@@ -14,6 +14,27 @@ function scrollParent(viewport: HTMLElement) {
   return document.scrollingElement ?? document.documentElement;
 }
 
+// 纸面可左右滚动后，目录的 sticky 会改为相对纸面定位。补上外层已经纵向滚过的距离。
+export function followRail(toolbar: HTMLElement) {
+  const viewport = toolbar.closest<HTMLElement>(".profile-document");
+  const rail = viewport?.querySelector<HTMLElement>(".rail");
+  if (!viewport || !rail) return;
+  const area = scrollParent(viewport);
+  const target = area === document.scrollingElement ? window : area;
+  const update = () => {
+    if (!rail.clientWidth) return;
+    const top = target === window ? 0 : area.getBoundingClientRect().top;
+    const offset = Math.max(0, top - viewport.getBoundingClientRect().top);
+    rail.style.setProperty("--paper-scroll", offset + "px");
+  };
+  update();
+  target.addEventListener("scroll", update, { passive: true });
+  return () => {
+    target.removeEventListener("scroll", update);
+    rail.style.removeProperty("--paper-scroll");
+  };
+}
+
 function anchor(canvas: HTMLElement, point: Point): Anchor {
   const { left, top, width } = canvas.getBoundingClientRect();
   return { x: (point.x - left) / width, y: (point.y - top) / width, width };

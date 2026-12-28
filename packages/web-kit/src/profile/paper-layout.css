@@ -1,6 +1,8 @@
 /* Amber 内嵌版的纸面固定为 820px 版心、两边各 24px。顶栏和目录在纸面外。 */
-.profile-document {
+.profile-paper {
   container: paper / inline-size;
+}
+.profile-document {
   width: 100%;
   overflow: clip;
   overflow-anchor: none;
@@ -157,28 +159,49 @@
   text-decoration: none;
 }
 @container paper (min-width: 1090px) {
-  .profile-document:not([data-zoomed]) .amber[data-mode="embedded"]:has(.rail) {
+  .profile-document .amber[data-mode="embedded"]:has(.rail) {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 868px;
     grid-template-rows: auto 1fr;
     padding-block: 20px;
   }
-  .profile-document:not([data-zoomed]) .amber:has(.rail) .layout {
+  .profile-document .amber:has(.rail) .layout {
     display: contents;
   }
-  .profile-document:not([data-zoomed]) .amber:has(.rail) .amber-main {
+  .profile-document .amber:has(.rail) .amber-main {
     grid-area: 1 / 2 / 3;
     align-self: start;
   }
-  .profile-document:not([data-zoomed]) .amber:has(.rail) .paper-contents {
+  .profile-document .amber:has(.rail) .paper-contents {
     display: none;
   }
-  .profile-document:not([data-zoomed]) .amber .rail {
+  .profile-document .amber .rail {
     display: block;
     align-self: start;
     position: sticky;
     top: 24px;
     width: auto;
+    max-height: calc(100dvh - 48px);
+    scrollbar-width: thin;
+  }
+  /* 放大时保留桌面两栏，正文从同一位置起算，横向滚动时由目录遮住左边溢出的纸面。 */
+  .profile-document[data-zoomed]:has(.rail) {
+    scroll-padding-left: calc(100% - 868px);
+  }
+  .profile-document[data-zoomed] .amber[data-mode="embedded"]:has(.rail) {
+    min-height: calc(var(--paper-height) + 40px);
+  }
+  .profile-document[data-zoomed] .amber .rail {
+    top: auto;
+    left: 0;
+    align-self: stretch;
+    max-height: none;
+    overflow: clip;
+  }
+  .profile-document[data-zoomed] .amber .rail nav {
+    position: sticky;
+    top: calc(24px + var(--paper-scroll, 0px));
+    overflow-y: auto;
     max-height: calc(100dvh - 48px);
     scrollbar-width: thin;
   }
