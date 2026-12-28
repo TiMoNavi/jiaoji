@@ -165,7 +165,10 @@ it.each([true, false])("活动事实提示取决于本次助手是否开放查�
   const app = await appFor(service);
   const output = await submit(app, "这场活动什么时候开始？");
   expect(calledWith().model).toBe(allowed ? "schedule" : "introductions");
-  expect(calledWith().messages[0]?.role).toBe(allowed ? "system" : "assistant");
+  expect(calledWith().messages[0]?.role).toBe("system");
+  expect(
+    calledWith().messages.some((message) => message.content.includes("match_event_info_mcp")),
+  ).toBe(allowed);
   expect(output).not.toContain("我们继续聊刚才的话题");
 });
 

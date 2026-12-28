@@ -28,8 +28,10 @@ export function previousCards(
   return saved.back;
 }
 
-export function openingLine(again: boolean) {
+export function openingLine(again: boolean, activity = false) {
+  if (!activity)
+    return again ? "还想找谁？我接着帮你找。" : "你好，我是活动助手。说说你想认识什么样的人。";
   return again
-    ? "还想找谁？我接着帮你找。"
-    : "你好，我帮你找人。想认识什么样的？说一句就行，我从全场找。";
+    ? "还想找谁？我接着帮你找，也可以问我活动安排。"
+    : "你好，我是活动助手。可以问我活动安排，或说说想认识什么样的人。";
 }

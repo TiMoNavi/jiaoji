@@ -4,6 +4,7 @@ import {
   PersonBrief,
   UiDirective,
   UiShowPeopleArgs,
+  UiShowSkillsArgs,
   type ASSISTANT_INTERNAL,
   type InternalApi,
 } from "@jiaoji/schema";
@@ -22,6 +23,11 @@ function expired(): never {
 
 function targets(tool: string, input: unknown) {
   switch (tool) {
+    case "ui.show_skills": {
+      const { person_id, position } = UiShowSkillsArgs.parse(input);
+      if (position) expired();
+      return person_id ? [person_id] : [];
+    }
     case "match.get_person":
     case "activity.person":
     case "match.introduce":
@@ -42,6 +48,22 @@ function targets(tool: string, input: unknown) {
     default:
       return expired();
   }
+}
+
+function checkChart(result: ToolOutput, input: unknown, id: string, eventId: string) {
+  const [card] = result.directives;
+  if (result.directives.length !== 1 || !card || typeof card !== "object") expired();
+  const directive = UiDirective.parse({ ...card, directive_id: "pending" });
+  if (directive.tool !== "ui.show_skills") expired();
+  const { args } = directive;
+  const choice = UiShowSkillsArgs.parse(input);
+  if (
+    args.conversation_id !== id ||
+    args.event_id !== eventId ||
+    args.kind !== choice.kind ||
+    args.person_id !== choice.person_id
+  )
+    expired();
 }
 
 function deliveredIds({ output, directives }: ToolOutput) {
@@ -84,9 +106,12 @@ export async function preparePeopleTool(
     const outputIds = deliveredIds(result);
     if (outputIds) {
       if (!discovery && outputIds.some((id) => !prior.includes(id))) expired();
-      const ids = [...new Set([...requested, ...outputIds])];
-      // 即使没有下发卡片，模型后续也可能在文字里提到浏览过的成员。
-      await review.store.rememberPeople(review.id, review.userId, eventId, ids);
+      if (tool === "ui.show_skills") checkChart(result, input, review.id, eventId);
+      else {
+        const ids = [...new Set([...requested, ...outputIds])];
+        // 即使没有下发卡片，模型后续也可能在文字里提到浏览过的成员。
+        await review.store.rememberPeople(review.id, review.userId, eventId, ids);
+      }
     }
     const confirmed = await checkPeople(review, eventId);
     if (outputIds?.some((id) => !confirmed.includes(id))) expired();

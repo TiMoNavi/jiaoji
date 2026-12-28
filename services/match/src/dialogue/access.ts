@@ -150,7 +150,7 @@ async function validate(scope: Dialogue, required: boolean, expected: string[]) 
 
 export async function openDialogue(
   policy: DiscoveryOptions,
-  options: MatchServiceOptions,
+  options: Pick<MatchServiceOptions, "sessions" | "resolveEvent">,
   owner: Owner,
   expected: string[],
   required = false,

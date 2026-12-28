@@ -17,6 +17,7 @@ function safeEvent(purpose: Purpose, type: string, data: Record<string, unknown>
     typeof data.tool === "string" &&
     [
       "ui.show_people",
+      "ui.show_skills",
       "ui.open_person",
       "ui.compare_people",
       "ui.show_need",

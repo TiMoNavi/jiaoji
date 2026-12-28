@@ -1,7 +1,7 @@
 import type { MemberHomeSlot } from "@jiaoji/schema";
 import type { HomeProps } from "./types";
 import { Icon } from "./visuals";
-import { earlyReview } from "./access";
+import { assistantOpen, earlyReview } from "./access";
 import { openingTime } from "./time";
 
 const profileCopy = {
@@ -20,7 +20,7 @@ const matching = {
 
 function ConnectionHistory({ open }: Pick<HomeProps, "open">) {
   return (
-    <button type="button" className="mh-find" onClick={() => open("connections")}>
+    <button type="button" className="mh-find mh-connections" onClick={() => open("connections")}>
       <strong>本场联系人</strong>
       <small>结束后可看推荐历史</small>
       <em>看记录</em>
@@ -65,8 +65,27 @@ function Find({ home, open }: HomeProps) {
   );
 }
 
+function ActivityAssistant({ home, open }: HomeProps) {
+  const people = home.assistants?.people && home.recommend.state === "available";
+  const locked = home.assistants?.people_enabled && home.recommend.state === "locked";
+  const activity = home.assistants?.activity;
+  const intro = people
+    ? home.recommend.goal || "按你的画像，找这场值得认识的人"
+    : locked
+      ? "活动安排现在就能问，发布画像后还能找人和看人"
+      : "问问本场的活动安排";
+  return (
+    <button type="button" className="mh-find" onClick={() => open("ask")}>
+      <strong>活动助手</strong>
+      <small className="mh-goal">{intro}</small>
+      <em>{people ? (activity ? "问活动、找人" : "找人") : "问活动"}</em>
+    </button>
+  );
+}
+
 export function Features({ home, open }: HomeProps) {
   const [text, action] = profileCopy[home.profile.state];
+  const assistant = assistantOpen(home);
   return (
     <section className="mh-features" aria-label="画像和推荐">
       <button type="button" className="mh-profile" onClick={() => open("profile")}>
@@ -75,7 +94,8 @@ export function Features({ home, open }: HomeProps) {
         <img src="/avatars/default-rect.png" alt="" />
         <em>{action}</em>
       </button>
-      <Find home={home} open={open} />
+      {assistant ? <ActivityAssistant home={home} open={open} /> : <Find home={home} open={open} />}
+      {assistant && earlyReview(home) && <ConnectionHistory open={open} />}
     </section>
   );
 }

@@ -17,6 +17,7 @@ import {
 } from "./replay";
 import { runTurn, type TurnRuntime } from "./turn";
 import type { MatchReview } from "./people-check";
+import { readChart } from "./skill-charts";
 import { reviewSession, streamFailure, submitSession, type Recheck } from "./session";
 export type Authenticate = (request: Request) => Promise<string | null>;
 
@@ -128,7 +129,7 @@ async function readTurn(c: Context) {
     asked !== "people" &&
     asked !== "activity"
   ) {
-    throw new AppError("validation_failed", "请选择画像、办活动、找人或活动问答");
+    throw new AppError("validation_failed", "请选择画像、办活动或活动助手");
   }
   const eventId =
     body && typeof body === "object" && "event_id" in body ? body.event_id : undefined;
@@ -213,6 +214,11 @@ export function conversationRoutes(
       const session = await review(c);
       if (!session) throw new AppError("not_found", "找不到此对话");
       return c.json(await session.access());
+    });
+    api.post("/conversations/:id/skills", limitTurn, async (c) => {
+      const viewer = await identify(c, authenticate);
+      const body: unknown = await c.req.json().catch(() => null);
+      return c.json(await readChart({ store, assistants, matches, ...viewer }, redis, body));
     });
     api.delete("/conversations/:id", async (c) => {
       const { userId, id } = await identify(c, authenticate);

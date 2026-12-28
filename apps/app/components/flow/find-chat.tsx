@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { MessagesSquare } from "lucide-react";
 import { returnToCards } from "@jiaoji/feature-discovery/find-handoff";
 import { api } from "@jiaoji/api-client";
 import { eventPhase, goLogin } from "@jiaoji/web-kit/lib/session";
@@ -10,12 +9,11 @@ import { hideContacts } from "@jiaoji/web-kit/components/flow/store";
 import { Shell } from "@jiaoji/web-kit/components/flow/shell";
 import { useAssistant } from "@/lib/assistant-thread";
 import { beginProfile } from "@/lib/assistant-return";
-import type { AssistantScope, Purpose } from "@/lib/assistant-session";
+import type { AssistantScope } from "@/lib/assistant-session";
 import {
   availability,
   entryOptions,
   profilePath,
-  switchPath,
   nextCheck,
   type Venue,
 } from "@/app/(product)/find/direction";
@@ -59,24 +57,6 @@ function useVenue({ page, load }: Assistant) {
   return home;
 }
 
-function switchEntry(purpose: Purpose, home?: Venue | null) {
-  if (!home || home.ended) return null;
-  const other = purpose === "people" ? "activity" : "people";
-  if (!["open", "locked"].includes(availability(home, other))) return null;
-  const label = other === "activity" ? "活动问答" : "帮我找人";
-  return (
-    <a
-      className="tp-ghost find-switch"
-      href={switchPath(purpose, home.event_id)}
-      aria-label={label}
-      title={label}
-    >
-      <MessagesSquare aria-hidden size={18} />
-      <span>{label}</span>
-    </a>
-  );
-}
-
 function unavailable({ page, load, reset }: Assistant, canRestart: boolean) {
   return (
     <>
@@ -118,9 +98,6 @@ function afterEvent(eventId: string) {
       <a className="tp-ghost" href={`/discover?event=${eventId}&via=history`}>
         查看推荐记录
       </a>
-      <a className="tp-ghost" href={switchPath("people", eventId)}>
-        回看活动问答
-      </a>
     </>
   );
 }
@@ -149,7 +126,7 @@ function prompt(assistant: Assistant, home: Venue | null | undefined, check: Che
   if (check === "closed")
     return (
       <>
-        <strong>这场活动暂未开放{scope.purpose === "people" ? "对话找人" : "活动问答"}。</strong>
+        <strong>这场活动暂未开放活动助手。</strong>
         {scope.purpose === "people" && !home?.ended && home?.recommend?.state === "available" && (
           <a className="tp-ghost" href={`/discover?event=${scope.eventId}&via=discover`}>
             看推荐
@@ -164,16 +141,33 @@ function prompt(assistant: Assistant, home: Venue | null | undefined, check: Che
   return unavailable(assistant, check === "open");
 }
 
-function activityGreeting({ event }: Ready, over: boolean): Item {
+function activityGreeting({ event, scope }: Ready, home: Venue, over: boolean): Item {
+  const locked = !over && availability(home, "people") === "locked";
   const text = over
     ? `「${event.title}」已结束，只能回顾仍可查看的对话。`
-    : `关于「${event.title}」，你想了解哪些活动安排？`;
+    : locked
+      ? "活动的事现在就能问我。想找人、看其他成员的画像和能力图表，先发布你的画像。"
+      : `关于「${event.title}」，你想了解哪些活动安排？`;
   return {
     id: -1,
     from: "ai",
     node: (
       <>
         <Say text={text} />
+        {locked && (
+          <a
+            className="tp-ghost find-publish"
+            href={profilePath(scope.eventId)}
+            onClick={() => beginProfile(scope)}
+          >
+            去做画像
+          </a>
+        )}
+        {over && availability(home, "people", true) === "recommendations" && (
+          <a className="tp-ghost" href={`/discover?event=${scope.eventId}&via=history`}>
+            查看推荐记录
+          </a>
+        )}
         {over && (
           <a className="tp-ghost" href="/events">
             查看活动
@@ -183,31 +177,44 @@ function activityGreeting({ event }: Ready, over: boolean): Item {
     ),
   };
 }
-function activityConversation(page: Ready, assistant: Assistant, home: Venue, over: boolean) {
-  const { scope, thread, question } = page;
-  const greeting = activityGreeting(page, over);
-  const submit = (value: string) =>
-    over ? Promise.resolve() : assistant.send(hideContacts(value));
-  const entries = agentItems(thread.entries);
-  if (question) entries.push({ id: -2, from: "me", node: <p>{question}</p> });
-  const busy = !!question;
-  const top = !over && (
+function activityTop(page: Ready, assistant: Assistant) {
+  const busy = !!page.question;
+  return (
     <>
-      {switchEntry(scope.purpose, home)}
-      {thread.entries.length > 0 && (
+      {page.rosterError && (
+        <button
+          type="button"
+          className="tp-ghost"
+          disabled={busy}
+          onClick={() => void assistant.load()}
+        >
+          重新找人
+        </button>
+      )}
+      {page.thread.entries.length > 0 && (
         <button type="button" className="tp-ghost" disabled={busy} onClick={assistant.reset}>
           重新聊
         </button>
       )}
     </>
   );
+}
+
+function activityConversation(page: Ready, assistant: Assistant, home: Venue, over: boolean) {
+  const { thread, question } = page;
+  const greeting = activityGreeting(page, home, over);
+  const submit = (value: string) =>
+    over ? Promise.resolve() : assistant.send(hideContacts(value));
+  const entries = agentItems(thread.entries);
+  if (question) entries.push({ id: -2, from: "me", node: <p>{question}</p> });
+  const busy = !!question;
   return (
     <AgentView thread={{ busy, round: thread.round, send: submit }}>
       <Thread
-        title="活动问答"
-        top={top}
-        items={[greeting, ...entries]}
-        placeholder="比如，下一场分享在哪里？"
+        title="活动助手"
+        top={!over && activityTop(page, assistant)}
+        items={[greeting, ...rosterNotice(page.rosterError, over), ...entries]}
+        placeholder="想了解什么活动安排？"
         busy={busy}
         readOnly={over}
         onSend={submit}
@@ -216,7 +223,22 @@ function activityConversation(page: Ready, assistant: Assistant, home: Venue, ov
   );
 }
 
-type EntryProps = { purpose: Purpose; expected?: string; route: ReturnType<typeof findEntry> };
+function rosterNotice(message: string | undefined, over: boolean): Item[] {
+  if (!message || over) return [];
+  return [
+    {
+      id: -3,
+      from: "ai",
+      node: (
+        <p className="tp-say tp-say-plain" role="status">
+          {message}活动安排仍然可以问我。
+        </p>
+      ),
+    },
+  ];
+}
+
+type EntryProps = { expected?: string; route: ReturnType<typeof findEntry> };
 function content(
   page: Ready,
   assistant: Assistant,
@@ -225,15 +247,7 @@ function content(
   route: ReturnType<typeof useFindBridge>,
 ) {
   if (page.scope.purpose === "activity") return activityConversation(page, assistant, home, over);
-  return (
-    <FindScene
-      page={page}
-      assistant={assistant}
-      home={home}
-      route={route}
-      other={switchEntry("people", home)}
-    />
-  );
+  return <FindScene page={page} assistant={assistant} home={home} route={route} />;
 }
 
 function confirmedScope(page: Assistant["page"], home: Venue | null | undefined) {
@@ -252,7 +266,7 @@ function PlanetEntry(props: React.ComponentProps<typeof FindPlanet>) {
 
 export function FindLanding() {
   return (
-    <Shell current="find" headerTitle="帮我找人">
+    <Shell current="find" headerTitle="活动助手">
       <PlanetEntry />
     </Shell>
   );
@@ -264,7 +278,6 @@ function peopleNotice(assistant: Assistant, home: ReturnType<typeof useVenue>, c
     page.state === "checking" || (check === "checking" && "scope" in page && !!page.scope);
   return (
     <PlanetEntry
-      other={switchEntry("people", home)}
       back={
         home && !home.ended && home.recommend?.state === "available"
           ? returnToCards(home.event_id)
@@ -274,42 +287,12 @@ function peopleNotice(assistant: Assistant, home: ReturnType<typeof useVenue>, c
     />
   );
 }
-function notice(
-  assistant: Assistant,
-  home: ReturnType<typeof useVenue>,
-  purpose: Purpose,
-  title: string,
-  check: Check,
-) {
-  if (purpose === "people") return peopleNotice(assistant, home, check);
-  return (
-    <Thread
-      readOnly
-      title={title}
-      top={switchEntry(purpose, home)}
-      placeholder=""
-      onSend={() => {}}
-      items={[
-        {
-          id: -1,
-          from: "ai",
-          node: (
-            <p className="tp-say tp-say-plain find-notice" role="status">
-              {prompt(assistant, home, check)}
-            </p>
-          ),
-        },
-      ]}
-    />
-  );
-}
-
-function AssistantChat({ purpose, expected, route }: EntryProps) {
-  const assistant = useAssistant(purpose, expected);
+function AssistantChat({ expected, route }: EntryProps) {
+  const assistant = useAssistant(expected);
   const bridge = useFindBridge(route);
   const { page } = assistant;
   const home = useVenue(assistant);
-  const title = purpose === "people" ? "帮我找人" : "活动问答";
+  const purpose = ("scope" in page && page.scope?.purpose) || "people";
   const check = availability(
     home,
     purpose,
@@ -319,10 +302,10 @@ function AssistantChat({ purpose, expected, route }: EntryProps) {
   const canRead = check === "open" || check === "history";
   const selected = confirmedScope(page, home);
   return (
-    <Shell key={key} current="find" headerTitle={title} assistant={selected}>
+    <Shell key={key} current="find" headerTitle="活动助手" assistant={selected}>
       {page.state === "ready" && home && canRead
         ? content(page, assistant, home, check === "history", bridge)
-        : notice(assistant, home, purpose, title, check)}
+        : peopleNotice(assistant, home, check)}
     </Shell>
   );
 }
@@ -333,7 +316,7 @@ export function FindChat() {
   const route = findEntry(query);
   return (
     <AssistantChat
-      key={[options.purpose, options.expected, route.discover, route.transfer].join(":")}
+      key={[options.expected, route.discover, route.transfer].join(":")}
       route={route}
       {...options}
     />

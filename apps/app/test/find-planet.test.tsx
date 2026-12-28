@@ -95,7 +95,7 @@ it("切回标签页需要重新授权，返回路径只复用同人同场同一�
   expect(previousCards(saved, user, event, randomUUID())).toBeUndefined();
   expect(previousCards(saved, user, event, null)).toBeUndefined();
 });
-function planetOpening(previous: boolean) {
+function planetOpening(previous: boolean, activity = false) {
   const load = vi.fn();
   const home = {
     poster: { title: "纸桥漫游会" },
@@ -103,6 +103,7 @@ function planetOpening(previous: boolean) {
     ended: false,
     as_of: "2026-12-14T01:00:00Z",
     current_phase: "meet",
+    assistants: { people: true, activity },
     phase_gap: false,
     phases: [{ id: "meet", label: "交流", goal: "认识做过相似项目的人" }],
     recommend: {
@@ -118,7 +119,6 @@ function planetOpening(previous: boolean) {
   const html = renderToStaticMarkup(
     <FindPlanet
       home={home}
-      other={null}
       back={"/discover?event=" + event}
       onAsk={vi.fn()}
       onHistory={vi.fn()}
@@ -147,4 +147,13 @@ it("星球第一页先展示完整招呼、示例和本场时段，未操作不�
   const resumed = planetOpening(true);
   expect(resumed).toContain(openingLine(true));
   expect(resumed).toContain("继续对话");
+});
+
+it("开通活动问答的星球和找人共用输入框，未开日程板块时不放日程示例", () => {
+  const open = planetOpening(false, true);
+  expect(open).toContain(openingLine(false, true));
+  expect(open).toContain("问活动，或说说想找谁");
+  expect(open).not.toContain("下个环节几点");
+  expect(open.match(/<input /g)).toHaveLength(1);
+  expect(planetOpening(false)).not.toContain("可以问我活动安排");
 });

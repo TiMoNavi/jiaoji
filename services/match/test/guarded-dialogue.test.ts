@@ -28,7 +28,7 @@ it.each(["未发布", "活动已结束", "被移出"])(
       browse,
       () => match.askAbout(owner, [s.target], "请介绍"),
       () => match.shortlist(owner),
-      () => match.introduce(owner, { id: s.target, note: "想问一个定位问题" }),
+      () => match.introduce(owner, { id: s.target }),
       () => match.need(owner),
     ])
       await expect(call()).rejects.toBeInstanceOf(MatchError);
@@ -110,9 +110,7 @@ it.each(["下架", "重新入场", "撤回后授权", "换阶段", "新发布版
 it("直接填别人的编号不能通过对话查人或起草介绍", async () => {
   const { s, match, owner, chat } = guarded(db);
   await expect(match.getPerson(owner, s.target)).rejects.toBeInstanceOf(MatchError);
-  await expect(match.introduce(owner, { id: s.target, note: "你好" })).rejects.toBeInstanceOf(
-    MatchError,
-  );
+  await expect(match.introduce(owner, { id: s.target })).rejects.toBeInstanceOf(MatchError);
   expect(chat).not.toHaveBeenCalled();
 });
 

@@ -60,11 +60,16 @@ function fixture(purpose: "people" | "activity" = "people", disconnected = false
   const context = credentials(purpose);
   const { authenticate, assistants, store, matches, id } = context;
   const runtime = { redis: replay(), store, callAgent: vi.fn(), agentOf: vi.fn() };
+  const skillChart = vi.fn(async () => ({
+    kind: "person" as const,
+    people: [{ ...person, self: false }],
+    rows: [],
+  }));
   const routes = conversationRoutes(
     runtime as unknown as TurnRuntime,
     authenticate,
     assistants,
-    disconnected ? undefined : matches,
+    disconnected ? undefined : { ...matches, skillChart },
   );
   const { app } = createApp([routes]);
   const path = `/api/conversations/${id}/`;
@@ -76,8 +81,57 @@ function fixture(purpose: "people" | "activity" = "people", disconnected = false
       body: JSON.stringify({ text: "继续刚才的话题", module, event_id }),
       headers: { "Last-Event-ID": "1" },
     });
-  return { ...context, ...runtime, get, send };
+  const read = (data: unknown) =>
+    app.request(path + "skills", {
+      method: "POST",
+      body: JSON.stringify(data),
+      headers: { "Content-Type": "application/json" },
+    });
+  return { ...context, ...runtime, get, send, read, skillChart };
 }
+
+async function chartRoom() {
+  const room = fixture();
+  const { assistant, eventId, id, redis } = room;
+  assistant.selected_event = true;
+  assistant.tools.push("ui.show_skills");
+  const ref = { kind: "person", event_id: eventId, conversation_id: id, person_id: person.id };
+  const data = { tool: "ui.show_skills", directive_id: randomUUID(), args: ref };
+  const event = JSON.stringify({ type: "ui.directive", data });
+  const records = await redis.xRange("unused", "(0-0");
+  redis.xRange.mockResolvedValue([...records, { id: "3-0", message: { event } }]);
+  return { ...room, ref };
+}
+
+it("图表只读本次已下发的引用，核验原推荐、开关、登录与场次，禁用缓存", async () => {
+  const { read, ref, skillChart, userId, history, assistant } = await chartRoom();
+  const result = await read(ref);
+  expect(result.status).toBe(200);
+  expect(result.headers.get("Cache-Control")).toContain("no-store");
+  expect(skillChart).toHaveBeenCalledWith({ user_id: userId, chart: ref });
+  await denied(await read({ ...ref, kind: "pair" }), 403);
+  await denied(await read({ ...ref, event_id: randomUUID() }), 403);
+  await denied(await read({ ...ref, conversation_id: randomUUID() }), 422);
+  await denied(await read({ ...ref, person_id: randomUUID() }), 403);
+  assistant.tools = ["ui.show_skills"];
+  await denied(await read(ref), 403);
+  assistant.tools = ["match.find"];
+  await denied(await read(ref), 403);
+  assistant.tools.push("ui.show_skills");
+  history.expected_ids = [];
+  await denied(await read(ref), 403);
+  expect(skillChart).toHaveBeenCalledTimes(1);
+});
+
+it("图表查询途中关闭能力或失去权限时，原文与姓名都收回", async () => {
+  const { read, ref, skillChart, assistant } = await chartRoom();
+  skillChart.mockImplementationOnce(async () => {
+    assistant.tools = [];
+    return { kind: "person", people: [{ ...person, self: false }], rows: [] };
+  });
+  await denied(await read(ref), 403);
+  expect(skillChart).toHaveBeenCalledTimes(1);
+});
 
 async function denied(response: Response, status: number) {
   const content = await response.text();

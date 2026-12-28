@@ -179,6 +179,23 @@
   opacity: 0.86;
   margin-bottom: 12px;
 }
+.mh-features .mh-find + .mh-connections {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  min-height: 0;
+  background: #fff;
+  color: var(--ink);
+}
+.mh-features .mh-find + .mh-connections small {
+  grid-column: 1;
+  color: var(--text);
+}
+.mh-features .mh-find + .mh-connections em {
+  grid-area: 1 / 2 / 3;
+  margin: 0;
+}
 @media (max-width: 365px) {
   .mh-features button {
     padding: 13px;

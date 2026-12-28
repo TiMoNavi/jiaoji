@@ -19,8 +19,7 @@ import "./find-planet.css";
 import "./find-responsive.css";
 
 type PlanetProps = {
-  home?: Home & { poster: Pick<Venue["poster"], "title"> };
-  other?: ReactNode;
+  home?: Home & { poster: Pick<Venue["poster"], "title">; assistants?: Venue["assistants"] };
   back?: string;
   onAsk?: (text: string) => void;
   onHistory?: () => void;
@@ -60,11 +59,11 @@ function Direction({ home }: PlanetProps) {
   );
 }
 
-function PlanetTop({ home, other, previous, back, onHistory, leaving }: PlanetProps) {
+function PlanetTop({ home, previous, back, onHistory, leaving }: PlanetProps) {
   return (
     <header className="tp-chat-top find-toolbar">
       {back && <ToCards href={back} />}
-      <h1>星球找人</h1>
+      <h1>活动助手</h1>
       <Direction home={home} />
       {home && canFindForTeam(home) && (
         <a
@@ -90,7 +89,6 @@ function PlanetTop({ home, other, previous, back, onHistory, leaving }: PlanetPr
           <span>继续对话</span>
         </button>
       )}
-      {other}
     </header>
   );
 }
@@ -143,8 +141,8 @@ function PlanetProfile({ roster, load, invalidate, selection, select }: PlanetPr
       load={load}
       onUnavailable={invalidate}
       actions={{
-        introduce: (person, draft) =>
-          select({ key: selection.key, draft: draft ?? { draft_id: person.id, note: "" } }),
+        introduce: (person) =>
+          select({ key: selection.key, draft: { draft_id: person.id, note: "" } }),
       }}
       onClose={() => select(undefined)}
     />
@@ -160,18 +158,26 @@ function caption(roster?: PlanetPeople) {
 }
 
 const examples = ["会做供电的人", "能一起路演的人", "懂外壳结构的人"];
-function Greeting({ previous, leaving, retry, onAsk, roster }: PlanetProps) {
+function Greeting({ previous, leaving, retry, onAsk, roster, home }: PlanetProps) {
+  const schedule =
+    home?.assistants?.activity &&
+    home.slots.some(
+      ({ kind, status }) => kind === "schedule" && ["available", "completed"].includes(status),
+    );
+  const prompts = schedule ? ["下个环节几点？", ...examples.slice(1)] : examples;
   return (
     <>
       <div className="tp-msg find-hello" data-from="ai">
         <Cloud className="tp-avatar" />
         <div className="tp-msg-body">
-          <p className="tp-say tp-say-plain">{openingLine(!!previous)}</p>
+          <p className="tp-say tp-say-plain">
+            {openingLine(!!previous, !!home?.assistants?.activity)}
+          </p>
           {retry && <p role="status">没能接上刚才的问题，请再说一遍。</p>}
         </div>
       </div>
       <div className="find-prompts" role="group" aria-label="试试这样问">
-        {examples.map((example) => (
+        {prompts.map((example) => (
           <button
             key={example}
             type="button"
@@ -186,7 +192,7 @@ function Greeting({ previous, leaving, retry, onAsk, roster }: PlanetProps) {
   );
 }
 
-function SearchForm({ onAsk, roster, leaving, question, setCompact }: PlanetProps & Control) {
+function SearchForm({ onAsk, roster, leaving, question, setCompact, home }: PlanetProps & Control) {
   const [draft, setDraft] = useState("");
   const blocked = leaving || !roster || !onAsk;
   return (
@@ -200,7 +206,7 @@ function SearchForm({ onAsk, roster, leaving, question, setCompact }: PlanetProp
       <input
         type="text"
         aria-label="输入框"
-        placeholder="比如：会做供电的人"
+        placeholder={home?.assistants?.activity ? "问活动，或说说想找谁" : "比如：会做供电的人"}
         enterKeyHint="search"
         autoComplete="off"
         disabled={blocked}
@@ -216,7 +222,7 @@ function SearchForm({ onAsk, roster, leaving, question, setCompact }: PlanetProp
         }}
       />
       <button type="submit" aria-label="发送" disabled={!draft.trim() || blocked}>
-        去找
+        发送
         <ArrowUp size={16} aria-hidden />
       </button>
     </form>

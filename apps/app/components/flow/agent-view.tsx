@@ -31,7 +31,8 @@ const TOOL_LABEL: Record<string, string> = {
   "match.ask_about": "查 TA 的资料来回答",
   "match.compare": "对比几位",
   "match.feedback": "记下你的反馈",
-  "match.introduce": "起草一段介绍",
+  "match.introduce": "打开好友申请窗",
+  "ui.show_skills": "核对能力和出处",
   "profile.get_context": "读活动和你的资料",
   "profile.propose": "写进画像",
   "profile.get_draft": "看看现在的画像",
@@ -42,7 +43,7 @@ const TOOL_LABEL: Record<string, string> = {
   "material.describe_photo": "看你给的图片",
 };
 
-/** 卡片收起后显示“你的回答”。找人和普通活动问答刷新后不保留用户原话。 */
+/** 卡片收起后显示“你的回答”。活动助手刷新后不保留用户原话。 */
 function answerAfter(entries: Entry[], index: number): string | undefined {
   for (let i = index + 1; i < entries.length; i++) {
     const entry = entries[i]!;
@@ -166,6 +167,8 @@ export function agentItems(
     load: (id: string, recommendationId?: string, signal?: AbortSignal) => Promise<PersonDetail>;
     say: (text: string) => void;
     eventId?: string;
+    conversationId?: string;
+    userId?: string;
     allowIntroduce?: boolean;
   },
   /** 画像：卡片上的点选写进画像后，把新的草稿交回侧栏 */

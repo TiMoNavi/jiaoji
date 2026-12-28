@@ -19,6 +19,7 @@ import { appendEvent, delegationKey, retiredKey, turnLock } from "./replay";
 import { isInterview, interviewMaterial, type ProfileSelection } from "./interview-materials";
 import type { MatchReview } from "./people-check";
 import { preparePeopleTool } from "./people-tools";
+import { chartSelection } from "./skill-charts";
 import { checkInterview } from "./session-profile";
 import type { Redis } from "./replay";
 import type { createAgentStore } from "./store";
@@ -91,6 +92,10 @@ async function callThroughAssistant(
   const name = contractToolName(tool.namespace, tool.definition.name);
   const people = name && capabilityOfTool(name)?.name.startsWith("people.");
   const review = { id: owner.conversationId, userId: owner.userId, store, matches };
+  if (name === "ui.show_skills" && assistant.purpose === "activity")
+    return blocked("找人和看人需要先发布画像，活动的事现在就能问");
+  if (name === "ui.show_skills")
+    input = await chartSelection(request.redis, owner.conversationId, input);
   const check =
     people && assistant.purpose !== "activity" && assistant.event_id
       ? await preparePeopleTool(review, assistant.event_id, name, input)
@@ -103,7 +108,7 @@ async function callThroughAssistant(
     input,
   });
   if (denied) return blocked(denied);
-  if (people && !check) return blocked("当前活动问答不可找人");
+  if (people && !check) return blocked("当前对话不可找人");
   await check?.(result);
   return delivered(await deliverToolResult(result, ctx));
 }

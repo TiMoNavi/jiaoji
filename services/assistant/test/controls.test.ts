@@ -146,17 +146,30 @@ it("工具执行期间撤销权限，返回的卡片和正文都不发给模型"
   expect(JSON.stringify(record.mock.calls)).not.toContain("纸桥工坊");
 });
 
-it("介绍只准提供草稿，模型不能追加代发、确认、交换或改用发布工具", async () => {
+it("主对话只准打开申请窗，模型不能提交草稿、代发、确认、交换或改用发布工具", async () => {
   const { call, run, binding } = paperWorkshop();
-  const draft = { id: randomUUID(), note: "一起搭纸桥吗？" };
-  for (const field of ["send", "confirm", "exchange"]) {
+  const draft = { id: randomUUID() };
+  for (const field of ["send", "confirm", "exchange", "note"]) {
     await expect(
-      call("match.introduce", binding, { ...draft, [field]: true }),
+      call("match.introduce", binding, {
+        ...draft,
+        [field]: field === "note" ? "一起搭纸桥吗？" : true,
+      }),
     ).resolves.toMatchObject(blocked);
   }
   await expect(call("profile.propose")).rejects.toMatchObject({ code: "not_found" });
   expect(run).not.toHaveBeenCalled();
-  run.mockResolvedValueOnce({ draft_id: randomUUID(), note: draft.note, status: "draft" });
+  run.mockImplementationOnce(async (_owner, _input, ctx) => {
+    const person = {
+      id: draft.id,
+      name: "乔木",
+      recommendation_id: randomUUID(),
+      tags: [],
+      tagline: "",
+    };
+    await ctx!.emitUi({ tool: "ui.open_person", args: { person, application: true } });
+    return { status: "opened" };
+  });
   await expect(call("match.introduce", binding, draft)).resolves.toMatchObject({ denied: null });
   expect(run).toHaveBeenCalledTimes(1);
 });
@@ -191,8 +204,8 @@ it("工具的卡片和草稿结果也不能越过本次授权", async () => {
     return { ok: true };
   });
   await expect(call("match.find")).resolves.toMatchObject(blocked);
-  const draft = { id: randomUUID(), note: "一起搭桥吗？" };
-  run.mockResolvedValueOnce({ draft_id: randomUUID(), note: draft.note, status: "sent" });
+  const draft = { id: randomUUID() };
+  run.mockResolvedValueOnce({ draft_id: randomUUID(), note: "一起搭桥吗？", status: "sent" });
   await expect(call("match.introduce", binding, draft)).resolves.toMatchObject(blocked);
 });
 
@@ -204,4 +217,68 @@ it("画像发布状态暂不可用时停止找人，活动查询仍可用", asyn
   expect(run).not.toHaveBeenCalled();
   const ordinary = await resolve("activity");
   await expect(call("match.event_info", ordinary)).resolves.toMatchObject({ denied: null });
+});
+
+it("同一个活动助手既能查日程又能找人，没发布时只保留活动能力", async () => {
+  const { resolve, state, call, run } = paperWorkshop();
+  const assistant = await resolve();
+  expect(assistant.name).toBe("活动助手");
+  expect(assistant.tools).toEqual(
+    expect.arrayContaining(["activity.schedule", "match.find", "ui.show_skills"]),
+  );
+  await expect(call("activity.schedule", assistant)).resolves.toMatchObject({ denied: null });
+  await expect(call("match.find", assistant)).resolves.toMatchObject({ denied: null });
+  state.published = false;
+  const limited = await resolve("activity");
+  expect(limited.name).toBe("活动助手");
+  await expect(call("activity.schedule", limited)).resolves.toMatchObject({ denied: null });
+  await expect(call("ui.show_skills", limited, { kind: "event" })).resolves.toMatchObject(blocked);
+  expect(run).toHaveBeenCalledTimes(3);
+});
+
+it("图表只接受原会话引用，不能把统计数字、原话或其他场次塞进结果", async () => {
+  const { state, resolve, call, run } = paperWorkshop();
+  const assistant = await resolve();
+  const read = () => call("ui.show_skills", assistant, { kind: "event" });
+  const args = {
+    kind: "event" as const,
+    event_id: state.eventId,
+    conversation_id: state.owner.conversationId,
+  };
+  run.mockImplementation(async (_owner, _input, ctx) => {
+    const directive_id = await ctx!.emitUi({ tool: "ui.show_skills", args });
+    return { directive_id, delivered: true };
+  });
+  await expect(read()).resolves.toMatchObject({ denied: null });
+  await expect(
+    call("ui.show_skills", assistant, { kind: "event", count: 1 }),
+  ).resolves.toMatchObject(blocked);
+  args.conversation_id = randomUUID();
+  await expect(read()).resolves.toMatchObject(blocked);
+  expect(run).toHaveBeenCalledTimes(2);
+});
+
+it("普通详情不能夹带申请或过去的对话草稿，申请也不能打开别人的窗口", async () => {
+  const { call, run, binding } = paperWorkshop();
+  const person = {
+    id: randomUUID(),
+    name: "乔木",
+    recommendation_id: randomUUID(),
+    tags: [],
+    tagline: "",
+  };
+  run.mockImplementation(async (_owner, _input, ctx) => {
+    await ctx!.emitUi({ tool: "ui.open_person", args: { person, application: true } });
+    return { status: "opened" };
+  });
+  await expect(call("ui.open_person", binding, { id: person.id })).resolves.toMatchObject(blocked);
+  await expect(call("match.introduce", binding, { id: randomUUID() })).resolves.toMatchObject(
+    blocked,
+  );
+  run.mockImplementationOnce(async (_owner, _input, ctx) => {
+    const intro_draft = { draft_id: randomUUID(), note: "不能从旧会话恢复" };
+    await ctx!.emitUi({ tool: "ui.open_person", args: { person, application: true, intro_draft } });
+    return { status: "opened" };
+  });
+  await expect(call("match.introduce", binding, { id: person.id })).resolves.toMatchObject(blocked);
 });

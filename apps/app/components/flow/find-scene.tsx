@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useEffectEvent, useRef, type ReactNode } from "react";
+import { useState, useEffect, useEffectEvent, useRef } from "react";
 import { Globe2 } from "lucide-react";
 import { useReducedMotion } from "motion/react";
 import { consumeFind, returnToCards } from "@jiaoji/feature-discovery/find-handoff";
@@ -21,7 +21,6 @@ type SceneProps = {
   page: Ready;
   assistant: Assistant;
   home: Venue;
-  other: ReactNode;
   route: ReturnType<typeof useFindBridge>;
 };
 type Mode = "planet" | "leaving" | "chat";
@@ -107,7 +106,7 @@ function useTransfer(
 }
 
 type Show = { scene: ReturnType<typeof useScene> };
-function FindTop({ page, assistant, other, scene }: SceneProps & Show) {
+function FindTop({ page, assistant, scene }: SceneProps & Show) {
   return (
     <>
       <ToCards href={scene.back} />
@@ -120,7 +119,6 @@ function FindTop({ page, assistant, other, scene }: SceneProps & Show) {
         <Globe2 size={17} aria-hidden />
         回到星球
       </button>
-      {other}
       <button
         type="button"
         className="tp-ghost"
@@ -133,18 +131,18 @@ function FindTop({ page, assistant, other, scene }: SceneProps & Show) {
   );
 }
 
-const welcome: Item = {
+const welcome = (activity: boolean): Item => ({
   id: -1,
   from: "ai",
-  node: <p className="tp-say tp-say-plain">{openingLine(false)}</p>,
-};
+  node: <p className="tp-say tp-say-plain">{openingLine(false, activity)}</p>,
+});
 
 const searching: Item = {
   id: -3,
   from: "ai",
   node: (
     <p className="tp-say tp-say-plain" role="status">
-      正在从本场同意被推荐的人里找…
+      正在核对本场信息…
     </p>
   ),
 };
@@ -159,6 +157,8 @@ function FindThread(props: SceneProps & Show) {
     load: assistant.loadPerson,
     say: submit,
     eventId: scope.eventId,
+    conversationId: thread.conversationId,
+    userId: scope.userId,
     allowIntroduce: true,
   });
   if (question) entries.push(searching);
@@ -167,12 +167,12 @@ function FindThread(props: SceneProps & Show) {
   return (
     <AgentView thread={{ busy: !!question, round: thread.round, send: submit }}>
       <Thread
-        title="帮我找人"
+        title="活动助手"
         instant={instant}
         followLatest={!firstTurn}
         top={<FindTop {...props} />}
-        items={[welcome, ...entries]}
-        placeholder="说说你想找谁，或想一起做什么"
+        items={[welcome(!!props.home.assistants?.activity), ...entries]}
+        placeholder={props.home.assistants?.activity ? "问活动，或说说想找谁" : "说说你想找谁"}
         busy={!!question}
         onSend={submit}
       />
@@ -197,7 +197,13 @@ function RosterError({ error, assistant }: { error: string; assistant: Assistant
 export function FindScene(props: SceneProps) {
   const scene = useScene(props);
   const stage = useFindViewport();
-  const { page, assistant, home, other } = props;
+  const { page, assistant, home } = props;
+  const { load } = assistant;
+  const reason = scene.mode === "planet" && home.assistants?.activity ? scene.error : undefined;
+  useEffect(() => {
+    if (!reason || page.thread.entries.length || page.question) return;
+    void load({ scope: page.scope, reason });
+  }, [load, page, reason]);
   return (
     <div ref={stage} className="find-stage" data-mode={scene.mode}>
       {scene.mode === "chat" ? (
@@ -205,7 +211,6 @@ export function FindScene(props: SceneProps) {
       ) : (
         <FindPlanet
           home={home}
-          other={other}
           back={scene.back}
           onAsk={scene.ask}
           onHistory={() => scene.setMode("chat")}

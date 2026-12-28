@@ -63,6 +63,8 @@ async function allowed(
   if (request.selected_event && (!request.revision || request.revision !== assistant.revision)) {
     return { denied: "本场授权已变化，请重新打开助手", providers: [], revision: undefined };
   }
+  if (tool === "ui.show_skills" && !assistant.tools.includes("match.find"))
+    return { denied: "本场未开放找人，暂时无法显示图表", providers: [], revision: undefined };
   const denied = assistant.tools.includes(tool)
     ? null
     : (assistant.denied ?? `这个助手没有开放“${capability.label}”`);
@@ -89,13 +91,13 @@ function callCapability(runtime: AssistantRuntime): AssistantApi["call"] {
         return refuse("本次委派与活动不一致，请重新打开助手");
       const before = await allowed(runtime, request, capability, tool);
       if (before.denied) return refuse(before.denied);
-      if (!permittedInput(tool, input)) return refuse("助手只能起草介绍，发送和确认请本人操作");
+      if (!permittedInput(tool, input)) return refuse("请从本场对话选择成员，发送和同意请本人操作");
       const provider = createToolApi(before.providers);
       const result = await provider.call({ owner, namespace, name, input });
       const after = await allowed(runtime, request, capability, tool);
       if (after.denied) return refuse(after.denied);
       if (before.revision !== after.revision) return refuse("助手设置有变，请重新提问");
-      if (!permittedOutput(tool, result)) return refuse("助手不能执行这个操作");
+      if (!permittedOutput(tool, request, result)) return refuse("助手不能执行这个操作");
       await record("ok");
       return { denied: null, ...result };
     } catch (error) {
