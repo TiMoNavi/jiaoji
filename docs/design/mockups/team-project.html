@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>团队和项目：AI 起草与海报样稿</title>
+<!-- 海报的背景、标题、标签和票根照 packages/features/event/src/poster.tsx、poster-art.tsx 画。人物、活动和 AI 回答均为虚构，二维码是示意图，不连接任何服务。 -->
+<style>
+* { box-sizing: border-box; }
+body { margin: 0; background: #ebe8f3; color: #1f1a33; font: 15px/1.6 "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif; }
+button, input, textarea { font: inherit; color: inherit; } button { border: 0; background: none; padding: 0; cursor: pointer; }
+.wrap { max-width: 1240px; margin: 0 auto; padding: 28px 16px 56px; } h2 { font-size: 19px; margin: 0; } .lead { margin: 2px 0 16px; color: #5a536f; font-size: 14px; }
+.posters { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 26px; margin-bottom: 44px; } figure { margin: 0; } figcaption { margin-top: 10px; font-weight: 700; } figcaption small { display: block; font-weight: 400; color: #5a536f; font-size: 13px; }
+figure svg, .mini svg { display: block; width: 100%; border-radius: 22px; box-shadow: 0 16px 40px #2f1c6a26; }
+.tabs { display: inline-flex; gap: 4px; padding: 4px; border-radius: 14px; background: #ded9ee; margin-bottom: 18px; } .tabs button { padding: 8px 20px; border-radius: 11px; } .tabs [aria-pressed=true] { background: #fff; font-weight: 700; }
+.flow { display: flex; flex-wrap: wrap; gap: 26px; justify-content: center; }
+.phone { width: 380px; max-width: 100%; height: 780px; border-radius: 34px; background: linear-gradient(165deg, #f8f7fe, #eef0fc 60%, #e6defb); box-shadow: 0 18px 46px #2f1c6a24; display: flex; flex-direction: column; overflow: hidden; }
+.bar { padding: 18px 20px 12px; font-weight: 700; text-align: center; } .body { flex: 1; overflow: auto; padding: 6px 18px 16px; scrollbar-width: none; } .foot { padding: 12px 18px 22px; display: grid; gap: 8px; }
+.say { display: flex; gap: 10px; margin-bottom: 14px; } .say svg { width: 34px; height: 29px; flex: none; } .say p { margin: 0; } .me { margin: 0 0 16px auto; width: fit-content; max-width: 86%; background: #5b3df5; color: #fff; padding: 9px 15px; border-radius: 18px 18px 5px 18px; }
+.draft { background: #fff; border-radius: 18px; padding: 4px 16px; margin-bottom: 14px; } .draft > div { padding: 12px 0; border-bottom: 1px solid #ece8f6; } .draft > div:last-child { border: 0; }
+.draft dt, .draft b { font-size: 13px; color: #6a6480; font-weight: 500; display: flex; justify-content: space-between; } .draft em { font-style: normal; font-size: 12px; color: #5b3df5; } .draft em.you { color: #277a4c; }
+.draft p { margin: 3px 0 0; font-weight: 600; outline: none; } .chips { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 6px; } .chips span, .chips button { background: #eee9fe; color: #4b2fd0; border-radius: 20px; padding: 3px 12px; font-size: 14px; }
+.chips button { background: #fff; border: 1px solid #cfc5f5; padding: 6px 14px; } .go { height: 50px; border-radius: 25px; background: #5b3df5; color: #fff; font-weight: 700; } .soft { height: 38px; color: #5b3df5; font-weight: 600; }
+textarea { width: 100%; min-height: 92px; resize: none; border: 1px solid #d6cff0; border-radius: 18px; padding: 12px 15px; background: #fff; } .note { font-size: 13px; color: #5a536f; margin: 0; text-align: center; } .mini { width: 268px; margin: 0 auto; } .consent { font-size: 13px; background: #fff; border-radius: 14px; padding: 10px 14px; margin: 14px 0 0; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h2>三张海报，同一种画法</h2><p class="lead">左边是现有的活动海报，右边两张是新增的。</p>
+  <div class="posters" id="posters"></div>
+  <h2>AI 起草：说一句，改一改，出海报</h2><p class="lead">AI 写的都是草稿，本人点了确认才生效。</p>
+  <div class="tabs" role="group" aria-label="选择类型"><button data-kind="team">建队伍</button><button data-kind="project">交项目</button></div>
+  <div class="flow" id="flow"></div>
+</div>
+<script>
+const W = 360, H = 640, S = 25, V = "#5b3df5", IN = W - S * 2, esc = s => String(s).replace(/[&<>"]/g, c => "&#" + c.charCodeAt() + ";");
+const cw = c => /[\u2E80-\u9FFF\uFF00-\uFFEF]/.test(c) ? 1 : /[A-Z]/.test(c) ? .7 : /[a-z0-9]/.test(c) ? .58 : c === " " ? .3 : .45, tw = (t, s) => [...t].reduce((n, c) => n + cw(c), 0) * s;
+function wrap(t, s, w, max) { const out = []; let l = ""; for (const c of t) { if (l && tw(l + c, s) > w && !/[，。、！？：）》]/.test(c)) { out.push(l); l = c; } else l += c; } if (l) out.push(l); if (out.length > max) { out.length = max; out[max - 1] = out[max - 1].slice(0, -1) + "…"; } return out; }
+const GLOW = [[346,38,220,218,"#ff9bd2",.85],[7,13,220,218,"#87c3ff",.85],[209,154,250,192,"#b8a0ff",.7],[374,358,238,192,"#ffd0a0",.62],[-22,525,260,218,"#b0f0d4",.75],[324,653,216,166,"#beb0ff",.6]];
+const defs = id => `<defs>${GLOW.map((g, i) => `<radialGradient id="${id}g${i}"><stop offset="0" stop-color="${g[4]}" stop-opacity="${g[5]}"/><stop offset=".72" stop-color="${g[4]}" stop-opacity="0"/></radialGradient>`).join("")}
+<radialGradient id="${id}orb" cx=".32" cy=".28" r=".85"><stop offset="0" stop-color="#fff"/><stop offset=".34" stop-color="#cbbcff"/><stop offset=".7" stop-color="#8d6cff"/><stop offset="1" stop-color="#ee73bb"/></radialGradient>
+<linearGradient id="${id}peach" x2="1" y2="1"><stop offset="0" stop-color="#ffd48a"/><stop offset="1" stop-color="#ff8fb4"/></linearGradient><linearGradient id="${id}aqua" x2="1" y2="1"><stop offset="0" stop-color="#8ee8e0"/><stop offset="1" stop-color="#7fa8ff"/></linearGradient>
+<linearGradient id="${id}shine" gradientUnits="userSpaceOnUse" x1="${S}" x2="${S + 240}"><stop offset="0" stop-color="#5b3df5"/><stop offset=".48" stop-color="#a445e8"/><stop offset="1" stop-color="#ea4c97"/></linearGradient>
+<pattern id="${id}dots" width="11" height="11" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1.4" fill="${V}" fill-opacity=".34"/></pattern></defs>`;
+const base = `<g fill="#fff"><path d="M130 74q2 10 12 12q-10 2-12 12q-2-10-12-12q10-2 12-12z"/><path d="M330 190q1.4 7 8.4 8.4q-7 1.4-8.4 8.4q-1.4-7-8.4-8.4q7-1.4 8.4-8.4z"/></g><path d="M28 146q9-9 18 0t18 0t18 0t18 0" fill="none" stroke="#e4489b" stroke-width="2.2" stroke-linecap="round" stroke-opacity=".7"/>`;
+const rings = `<g fill="none" stroke="#fff" stroke-width="1.4"><circle cx="286" cy="112" r="68" stroke-opacity=".95"/><circle cx="286" cy="112" r="94" stroke-opacity=".7"/><circle cx="286" cy="112" r="122" stroke-opacity=".45"/></g>`;
+const ART = {
+  event: id => `${rings}<rect x="26" y="70" width="86" height="64" fill="url(#${id}dots)"/><circle cx="272" cy="118" r="49" fill="url(#${id}orb)"/><ellipse cx="272" cy="118" rx="78" ry="21" fill="none" stroke="${V}" stroke-opacity=".55" stroke-width="1.3" transform="rotate(-22 272 118)"/><circle cx="342" cy="84" r="5" fill="${V}"/><circle cx="150" cy="112" r="17" fill="url(#${id}peach)"/><path d="M180 62a22 22 0 0 1 44 0z" fill="url(#${id}aqua)" transform="rotate(-28 202 62)"/>${base}`,
+  // 队伍：几颗球绕同一条轨道，虚线的那颗是还没到的人
+  team: id => `${rings}<rect x="26" y="70" width="86" height="64" fill="url(#${id}dots)"/><ellipse cx="252" cy="122" rx="82" ry="46" fill="none" stroke="${V}" stroke-opacity=".5" stroke-width="1.3" transform="rotate(-16 252 122)"/><circle cx="252" cy="122" r="33" fill="url(#${id}orb)"/><circle cx="178" cy="146" r="19" fill="url(#${id}peach)"/><circle cx="322" cy="88" r="21" fill="url(#${id}aqua)"/><circle cx="236" cy="74" r="16" fill="#fff" fill-opacity=".6" stroke="${V}" stroke-width="1.6" stroke-dasharray="4 4"/><path d="M236 68v12m-6-6h12" stroke="${V}" stroke-width="1.8" stroke-linecap="round"/>${base}`,
+  // 项目：上半张放作品图，没有图时画成一张样机
+  project: id => `${rings}<rect x="26" y="70" width="86" height="64" fill="url(#${id}dots)"/><circle cx="142" cy="96" r="15" fill="url(#${id}peach)"/><g transform="rotate(7 250 130)"><rect x="176" y="66" width="152" height="122" rx="15" fill="#fff"/><rect x="185" y="75" width="134" height="88" rx="9" fill="#ece6ff"/><path d="M196 144c18-34 34 8 52-22s30-22 58-32" fill="none" stroke="${V}" stroke-width="3.2" stroke-linecap="round" stroke-dasharray="1 8"/><circle cx="196" cy="144" r="6" fill="#ea4c97"/><circle cx="306" cy="90" r="9" fill="url(#${id}orb)"/><rect x="186" y="171" width="58" height="7" rx="3.5" fill="#d9d0fa"/><rect x="250" y="171" width="30" height="7" rx="3.5" fill="#efeafd"/></g>${base}` };
+function code() { let p = "", n = 7; for (let y = 0; y < 21; y++) for (let x = 0; x < 21; x++) { n = (n * 73 + 41) % 1009; if (n % 2) p += `M${x} ${y}h1v1h-1z`; } return `<g transform="translate(12 12) scale(3.9)"><path d="${p}" fill="#17142e" opacity=".2"/></g><rect x="33" y="42" width="40" height="22" rx="11" fill="#fff"/><text x="53" y="57" font-size="11" font-weight="700" text-anchor="middle" fill="${V}">示意</text>`; }
+function people(list, y, label) {
+  const gap = 58; return `<g transform="translate(${S} ${y})"><rect width="${IN}" height="84" rx="13" fill="#fff" opacity=".74"/><text x="14" y="20" font-size="10" font-weight="700" letter-spacing="1.8" fill="${V}">${label}</text>${list.map((p, i) => { const x = 34 + i * gap; return p.open ? `<circle cx="${x}" cy="44" r="15" fill="#fff" stroke="${V}" stroke-width="1.5" stroke-dasharray="4 3.5"/><path d="M${x} 38v12m-6-6h12" stroke="${V}" stroke-width="1.8" stroke-linecap="round"/><text x="${x}" y="74" font-size="10" text-anchor="middle" fill="${V}" font-weight="700">${p.n}</text>` : `<circle cx="${x}" cy="44" r="15" fill="${p.c}"/><text x="${x}" y="48.6" font-size="13" font-weight="700" text-anchor="middle" fill="#fff">${p.n[0]}</text><text x="${x}" y="74" font-size="10" text-anchor="middle" fill="#5b5775">${esc(p.r || p.n)}</text>`; }).join("")}</g>`; }
+const two = (rows, y) => `<g transform="translate(${S} ${y})"><rect width="${IN}" height="70" rx="13" fill="#fff" opacity=".7"/><line x1="${IN / 2}" y1="12" x2="${IN / 2}" y2="58" stroke="${V}" stroke-opacity=".16"/>${rows.map((r, i) => `<g transform="translate(${14 + i * IN / 2})"><text y="20" font-size="10" font-weight="700" letter-spacing="1.8" fill="${V}">${r[0]}</text><text y="40" font-size="14.4" font-weight="700">${r[1]}</text><text y="57" font-size="10.4" fill="#5b5775">${r[2]}</text></g>`).join("")}</g>`;
+function poster(d, id) {
+  const stub = H - 128, mid = d.people ? 84 : 70, info = stub - 12 - mid; let y = info - 14; const intro = wrap(d.intro, 12.6, IN, 3), iy = (y -= intro.length * 22); y -= 12;
+  let x = 0, row = 0; const tags = d.tags.map(t => { const w = tw(t, 11) + 20; if (x && x + w > IN) { x = 0; row++; } const r = { t, x, row, w }; x += w + 7; return r; }), ty = (y -= (row + 1) * 28 - 6); y -= 14; const sy = (y -= 24); y -= 6;
+  const size = d.title.reduce((n, l) => Math.min(n, 54, IN / tw(l, 1)), 54), top = y - d.title.length * size * 1.15;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" font-family="'Noto Sans SC','Noto Sans CJK SC','PingFang SC','Microsoft YaHei',sans-serif" fill="#17142e" role="img" aria-label="${esc(d.title.join(""))}的海报">${defs(id)}<rect width="${W}" height="${H}" fill="#fff"/>${GLOW.map((g, i) => `<ellipse cx="${g[0]}" cy="${g[1]}" rx="${g[2]}" ry="${g[3]}" fill="url(#${id}g${i})"/>`).join("")}${ART[d.art](id)}
+<rect x="${S}" y="23" width="22" height="22" rx="7" fill="url(#${id}shine)"/><text x="${S + 30}" y="39" font-size="12.6" font-weight="700">${esc(d.org)}</text><rect x="${W - S - 74}" y="23" width="74" height="22" rx="11" fill="#fff" opacity=".72"/><text x="${W - S - 37}" y="38" font-size="11" font-weight="500" text-anchor="middle">${d.chip}</text>
+${d.title.map((l, i) => `<text x="${S}" y="${top + i * size * 1.15 + size * .92}" font-size="${size}" font-weight="900" ${i && i === d.title.length - 1 ? `fill="url(#${id}shine)"` : ""}>${esc(l)}</text>`).join("")}<text x="${S}" y="${sy + 17}" font-size="16" font-weight="500">${esc(d.sub)}</text>
+${tags.map(t => `<g transform="translate(${S + t.x} ${ty + t.row * 28})"><rect width="${t.w}" height="22" rx="11" fill="#fff" fill-opacity=".82" stroke="${V}" stroke-opacity=".2"/><text x="${t.w / 2}" y="15" font-size="11" font-weight="500" text-anchor="middle" fill="${V}">${esc(t.t)}</text></g>`).join("")}${intro.map((l, i) => `<text x="${S}" y="${iy + i * 22 + 15}" font-size="12.6" fill="#46425f">${esc(l)}</text>`).join("")}
+${d.people ? people(d.people, info, d.label) : two(d.rows, info)}<g transform="translate(${S} ${stub})"><rect width="${IN}" height="106" rx="14" fill="#fff"/>${code()}<g transform="translate(110)"><text y="33" font-size="15" font-weight="900">${d.scan}</text><text y="52" font-size="10.4" fill="#5b5775">${esc(d.meta)}</text><text y="85" font-size="${d.big.length > 6 ? 19 : 27}" font-weight="800" letter-spacing="1.4" fill="${V}">${esc(d.big)}</text></g></g></svg>`; }
+const EVENT = { art:"event", org:"创客工坊", chip:"活动邀请", title:["智能硬件","黑客松"], sub:"把想法做成拿在手里的东西", tags:["组队","原型","路演"], intro:"两天时间，从组队到做出能演示的原型。带上你的想法，或者带上你的手艺，都能找到位置。", rows:[["时间","9 月 16 日","09:00 开始"],["地点","创客工坊","一楼大厅"]], scan:"扫码报名参加", meta:"邀请码 · 限 200 人", big:"MAP234" };
+const TEAM = { art:"team", org:"智能硬件黑客松", chip:"寻找队友", title:["转弯","手环队"], sub:"走路不用看手机，手腕告诉你往哪拐", tags:["缺：外壳设计","缺：供电","两天都在"], intro:"第一次来的地方总走错路。我们想做一个手环，快到路口时震动提醒。现在能震动了，还不知道该往哪边震。", label:"已经有 3 人，还缺 2 人", people:[{ n:"林禾", r:"嵌入式", c:"#7a5cf0" },{ n:"乔木", r:"定位", c:"#e06aa8" },{ n:"知遥", r:"走线", c:"#4fa9b8" },{ n:"外壳", open:1 },{ n:"供电", open:1 }], scan:"扫码申请加入", meta:"组队截止 9 月 16 日 12:00", big:"还缺 2 人" };
+const PROJECT = { art:"project", org:"智能硬件黑客松", chip:"项目展示", title:["转弯","手环"], sub:"快到路口，手腕先知道", tags:["导航","嵌入式","室内定位"], intro:"左转震左边，右转震右边。在一楼大厅走完 8 个转角，提醒对了 7 次，剩下一次在玻璃门旁边。", label:"谁做了什么", people:[{ n:"林禾", r:"写固件", c:"#7a5cf0" },{ n:"乔木", r:"调定位", c:"#e06aa8" },{ n:"知遥", r:"走线", c:"#4fa9b8" },{ n:"沈岸", r:"做供电", c:"#e79a55" }], scan:"扫码看作品", meta:"转弯手环队 · 一楼大厅", big:"3 号展台" };
+document.querySelector("#posters").innerHTML = [[EVENT,"活动海报","现有的"],[TEAM,"团队海报","想做什么、有谁、还缺谁。扫码申请加入"],[PROJECT,"项目海报","做出了什么、谁做了哪部分。扫码看作品"]].map(([d, t, s], i) => `<figure>${poster(d, "p" + i)}<figcaption>${t}<small>${s}</small></figcaption></figure>`).join("");
+
+const cloud = '<svg viewBox="0 0 66 56" aria-hidden="true"><g fill="#cfc1fb"><circle cx="19" cy="28" r="15"/><circle cx="34" cy="20" r="17"/><circle cx="49" cy="29" r="14"/><circle cx="34" cy="34" r="15"/></g><rect x="26" y="20" width="6" height="13" rx="3" fill="#5b3df5"/><rect x="38" y="20" width="6" height="13" rx="3" fill="#5b3df5"/></svg>', say = t => `<div class="say">${cloud}<p>${t}</p></div>`;
+const FLOW = {
+  team: { bar:"建队伍", hi:"想做什么？说一句就行，我帮你写成招募。", said:"第一次来的地方总走错路，想做个手环，快到路口就震动。现在能震动了，还不知道往哪边震。我们三个人，不会做外壳和供电。", ask:"外壳和供电，希望对方能来几天？", picks:["两天都在","第一天就行","都可以"], made:TEAM, done:"就这样，建队伍", after:"队伍建好了。缺的两种人，要我去现场找吗？", next:"帮队伍找人",
+    rows:[["队名","转弯手环队","AI 起草"],["想做什么","走路不用看手机，手腕告诉你往哪拐","AI 起草"],["做到哪了","能震动了，还不知道往哪边震","你说的"],["需要什么","一起把外壳和供电做出来","AI 起草"],["还缺谁",["外壳设计","供电"],"你说的"],["来几天","两天都在","你选的"]] },
+  project: { bar:"交项目", hi:"做出了什么？说一句，我帮你写成介绍。", said:"左转震左边，右转震右边。在一楼大厅走了 8 个转角，对了 7 次，错的那次在玻璃门旁边。", ask:"沈岸负责哪一块？其他人的分工队伍里已经写了。", picks:["做供电","做外壳","让 TA 自己写"], made:PROJECT, done:"就这样，提交项目", after:"项目交上去了。海报可以发给朋友，也能贴在展台上。", next:"保存海报",
+    rows:[["项目名","转弯手环","AI 起草"],["一句话","快到路口，手腕先知道","AI 起草"],["做到哪了","8 个转角，提醒对了 7 次","你说的"],["谁做了什么","林禾写固件，乔木调定位，知遥走线，沈岸做供电","本人确认"],["还需要",["玻璃门附近的定位办法"],"AI 起草"],["演示链接","还没有，可以以后补","没填"]] } };
+let kind = "team";
+function draw() {
+  const f = FLOW[kind], tag = s => `<em class="${/^AI/.test(s) ? "" : "you"}">${s}</em>`; document.querySelectorAll(".tabs button").forEach(b => b.setAttribute("aria-pressed", b.dataset.kind === kind));
+  document.querySelector("#flow").innerHTML = `<section class="phone"><div class="bar">${f.bar}</div><div class="body">${say(f.hi)}<p class="me">${f.said}</p>${say(f.ask)}<div class="chips" style="margin-left:44px">${f.picks.map(p => `<button>${p}</button>`).join("")}</div></div><div class="foot"><textarea aria-label="继续说" placeholder="也可以直接打字，或自己填表"></textarea><button class="go">发送</button></div></section>
+<section class="phone"><div class="bar">看一眼，不对就改</div><div class="body"><div class="draft">${f.rows.map(r => `<div><b>${r[0]}${tag(r[2])}</b>${Array.isArray(r[1]) ? `<div class="chips">${r[1].map(x => `<span>${x}</span>`).join("")}</div>` : `<p contenteditable="true" spellcheck="false">${r[1]}</p>`}</div>`).join("")}</div></div><div class="foot"><p class="note">点文字就能改。确认前只有你能看到。</p><button class="go">${f.done}</button></div></section>
+<section class="phone"><div class="bar">海报</div><div class="body">${say(f.after)}<div class="mini">${poster(f.made, "m")}</div><p class="consent">成员的名字，本人同意后才印上去。联系方式不上海报。</p></div><div class="foot"><button class="go">${f.next}</button></div></section>`; }
+document.querySelector(".tabs").onclick = e => { const b = e.target.closest("button"); if (b) { kind = b.dataset.kind; draw(); } }; draw();
+</script>
+</body>
+</html>
