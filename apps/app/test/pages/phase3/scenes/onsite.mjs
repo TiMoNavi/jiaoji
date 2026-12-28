@@ -26,8 +26,9 @@ async function current(page, state) {
     slots,
     home.slots.map(({ kind, status }) => [kind, status]),
   );
-  const find = page.locator(".mh-find");
-  const expected = home.recommend.state === "locked" ? "发布画像后打开" : home.recommend.goal;
+  const find = page.locator(".mh-profile + .mh-find");
+  if (!home.ended) await find.getByText("活动助手", { exact: true }).waitFor();
+  const expected = home.recommend.state === "locked" ? "问活动" : home.recommend.goal;
   assert((await find.innerText()).includes(expected));
   const mode = home.schedule;
   const point = mode.current ?? mode.previous ?? mode.upcoming[0];

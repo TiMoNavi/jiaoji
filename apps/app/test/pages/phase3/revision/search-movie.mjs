@@ -1,4 +1,5 @@
-/** 本机真实页面，五张刷卡候选、云朵和两张星球简卡由实际 DeepSeek 调用记录回放。 */
+/** 本机真实页面。刷卡不调模型，云朵回答和星球简卡沿用第二轮虚构材料的实测记录。 */
+import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { openFixtures } from "../backend.mjs";
 import { outputFolder, viewports } from "../capture.mjs";
@@ -33,6 +34,14 @@ async function exercise(browser, fixtures, data, folder, viewport, route) {
   const scope = { browser, fixtures, state, folder, viewport };
   const name = route === "steps" ? "shortcuts" : "planet";
   const movie = await film(scope, { name, play: play(folder, route) });
+  assert(state.thread && !state.application);
+  const turns = state.calls.filter(
+    ({ method, path }) => method === "POST" && path.endsWith("/turns"),
+  );
+  assert.deepEqual(
+    turns.map(({ path }) => path),
+    ["/conversations/" + state.thread + "/turns"],
+  );
   console.info(
     "通过",
     viewport.width,

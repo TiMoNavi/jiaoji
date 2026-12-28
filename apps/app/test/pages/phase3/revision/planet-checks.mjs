@@ -8,7 +8,7 @@ import { dragAcross } from "./dual.mjs";
 
 const sky = (page) => page.locator('.find-planet[data-ready="true"]');
 const stars = (page) => sky(page).locator(".find-star");
-const profile = (page) => page.getByRole("dialog", { name: "乔木的画像" });
+const profile = (page) => page.getByRole("dialog", { name: "乔木的完整画像" });
 const member = (page) => button(sky(page), "查看乔木的主页");
 const refresh = (page) => page.evaluate(() => window.dispatchEvent(new Event("focus")));
 const atPlanet = (url) => url.origin === site && url.pathname === "/find";
@@ -16,6 +16,7 @@ const endpoint = site + "/api" + planetPath(eventId);
 
 async function checkHeader(page, home) {
   const header = sky(page).locator(".find-toolbar");
+  assert.equal(await header.locator("h1").innerText(), "活动助手");
   const direction = await header.locator(".find-direction").getAttribute("title");
   assert(direction.includes(home.poster.title));
   const phase = home.phases.find((row) => row.id === home.current_phase);
@@ -98,11 +99,12 @@ async function paper(page, state) {
   const drawer = profile(page);
   await drawer.locator(".profile-paper .profile-document").waitFor();
   await drawer.getByText("拐角导航", { exact: true }).first().waitFor();
-  await button(drawer, "想认识 TA").waitFor();
+  await button(drawer, "想认识").waitFor();
   const key = state.lookups.at(-1);
   assert.equal(state.planet.issued.get(key)?.item.id, state.data.cards[0].id);
   assert(state.planet.reviews.some((ids) => ids.length === 1 && ids[0] === key));
-  assert.equal(await drawer.locator('.mail-channels, img[alt*="二维码"]').count(), 0);
+  const privateParts = drawer.locator('.mail-channels, .jj-friend-channels, img[alt*="二维码"]');
+  assert.equal(await privateParts.count(), 0);
   return drawer;
 }
 
@@ -118,7 +120,7 @@ export async function visitPlanet(page, state, snap) {
   const drawer = await paper(page, state);
   await pause(page, 850);
   await snap?.("planet-profile");
-  await click(button(drawer, "回到星球"));
+  await click(button(drawer, "关闭"));
   await drawer.waitFor({ state: "hidden" });
   await member(page).waitFor();
   assert(await sky(page).getByLabel("输入框", { exact: true }).isEnabled());
@@ -253,9 +255,16 @@ async function shutEntry(page, state, snap) {
   const assistants = home.assistants;
   const reads = state.planet.reviews.length;
   try {
-    home.assistants = { ...assistants, people: false };
+    home.assistants = { ...assistants, people: false, activity: true };
     await refresh(page);
-    await page.locator(".find-notice").filter({ hasText: "暂未开放对话找人" }).waitFor();
+    const questions = page.getByRole("region", { name: "活动助手", exact: true });
+    await questions.locator(".tp-say").filter({ hasText: home.poster.title }).waitFor();
+    assert(await questions.getByLabel("输入框", { exact: true }).isEditable());
+    assert.equal(await page.locator(".find-star, .find-planet").count(), 0);
+    assert.equal(state.planet.reviews.length, reads);
+    home.assistants = { ...assistants, people: false, activity: false };
+    await refresh(page);
+    await page.locator(".find-notice").filter({ hasText: "暂未开放活动助手" }).waitFor();
     assert.equal(await page.locator(".find-star, .find-question, .find-prompts").count(), 0);
     assert.equal(state.planet.reviews.length, reads);
     assert(!state.thread && !state.application);

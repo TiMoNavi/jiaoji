@@ -80,6 +80,20 @@ function lookup(state, input) {
   return privateResponse(detail);
 }
 
+function peerInbox(state, { url }) {
+  const id = url.searchParams.get("peer_id");
+  assert(Uuid.safeParse(id).success && url.search === "?peer_id=" + id);
+  assert(state.published && state.membership === "active" && !state.application);
+  assert(!state.planet.withdrawn.has(id));
+  const granted = [...state.shown].some((key) => {
+    const planet = state.planet.issued.get(key);
+    if (planet) return planet.item.id === id && allowed(state, id);
+    return state.data.details.get(key)?.brief.id === id;
+  });
+  assert(granted, "只核对当前已交付成员的好友关系");
+  return privateResponse({ incoming: [], outgoing: [], contacts: [], pending_limit: 20 });
+}
+
 function proposal(state, { path, body }) {
   const { ask, cards } = state.data;
   const item = cards.find((row) =>
@@ -109,11 +123,18 @@ function respond(state, original, input) {
   }
   if (method === "GET" && path === planetPath(eventId)) return planet(state, input);
   if (method === "GET" && path.startsWith(details)) return lookup(state, input);
+  if (method === "GET" && path === "/contacts/inbox" && input.url.search)
+    return peerInbox(state, input);
   if (method === "POST" && path.startsWith(match + "/recommendations/"))
     return proposal(state, input);
-  if (method === "POST" && path.endsWith("/turns"))
-    for (const person of chat.actions[0].args.people) state.shown.add(person.recommendation_id);
-  return original(input);
+  const response = original(input);
+  if (method === "POST" && path.endsWith("/turns") && input.body.text === chat.query) {
+    for (const action of chat.actions) {
+      if (action.tool !== "ui.show_people") continue;
+      for (const person of action.args.people) state.shown.add(person.recommendation_id);
+    }
+  }
+  return response;
 }
 
 export async function searchState(data) {

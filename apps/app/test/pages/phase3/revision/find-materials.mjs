@@ -53,20 +53,25 @@ function search(setup, dialogue, more) {
   assert(notes.at(0).selected === "match.find" && notes.at(0).result.status === "ok");
   assert(result.reply?.trim() && setup.query.includes("室内定位漂移"));
   assert(actions.args.people.length >= 2 && more.length === actions.args.people.length);
-  const details = new Map([...setup.details, ...more].map((item) => [verify(item), item]));
-  for (const person of actions.args.people) bind(details, person);
+  const details = new Map(setup.details.map((item) => [verify(item), item]));
+  const answers = new Map(more.map((item) => [verify(item), item]));
+  for (const person of actions.args.people) bind(answers, person);
   for (const list of [setup.feed, setup.team]) {
     assert(DiscoveryFeed.safeParse(list).success && list.event_id === eventId && !list.ended);
     for (const row of list.items) if (row.person) bind(details, row.person);
   }
   const cards = setup.feed.items.flatMap((row) => row.person ?? []);
   assert.equal(new Set(cards.map((item) => item.id)).size, 5);
+  for (const [id, detail] of answers) {
+    assert(!details.has(id), "刷卡、队伍和对话要各自使用本次签发的推荐号");
+    details.set(id, detail);
+  }
   const chat = {
     actions: [actions],
     choice,
     query: setup.query,
     reply: result.reply,
-    detail: more[0],
+    detail: answers.get(actions.args.people[0].recommendation_id),
   };
   assertDisplayable([chat, setup.feed, setup.team]);
   return { chat, details, cards };

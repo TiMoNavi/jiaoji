@@ -14,8 +14,8 @@ import { eventFor } from "./events.mjs";
 
 export const ownNeedsPath = (id) => `/api/match/events/${id}/needs`;
 export const homePath = (id) => `/api/events/${id}/home`;
-export const findPath = (id, purpose = "people") =>
-  `/find?event=${id}${purpose === "activity" ? "&mode=activity" : ""}`;
+export const findPath = (id) => `/find?event=${id}`;
+export const oldActivityPath = (id) => findPath(id) + "&mode=activity";
 
 function firstStep(sample) {
   const owner = sample.member["/api/me"];
@@ -43,8 +43,8 @@ export async function example(index) {
   const id = home.event_id;
   const data = sample.member;
   if (index < 2) {
-    assert.equal(home.assistants.people, false, "未发布时首页不能开放找人助手");
-    // 兼容新增本场开关前的首页样例。此虚构主办方启用对话，未发布者仍无使用资格。
+    assert.equal(home.assistants.people, false, "未发布时不能找人或看人");
+    // 兼容新增本场开关前的首页样例。未发布者能问活动，不能找人或看人。
     home.assistants.people_enabled ??= true;
     assert.equal(home.assistants.people_enabled, true);
     assert.equal(home.recommend.state, "locked");

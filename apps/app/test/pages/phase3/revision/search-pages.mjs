@@ -18,7 +18,9 @@ export function photos(page, folder) {
   return async (name) => {
     const body = await page.locator("body").innerText();
     assert(!/https?:\/\/|localhost|127\.0\.0\.1|@|\d{8}/iu.test(body));
-    assert(!(await page.locator('.mail-channels, img[alt*="二维码"]').count()));
+    assert(
+      !(await page.locator('.mail-channels, .jj-friend-channels, img[alt*="二维码"]').count()),
+    );
     await shot(page, folder, "find-" + name);
   };
 }
@@ -32,7 +34,8 @@ async function back(page) {
 export async function openCards(page, state, snap) {
   await page.goto(site + state.event.route);
   await page.locator(".mh-features").waitFor();
-  await page.locator(".mh-find:not(.mh-locked)").click();
+  await page.locator(".mh-profile + .mh-find").getByText("活动助手", { exact: true }).waitFor();
+  await click(button(page.getByRole("navigation", { name: "主导航" }), "找人"));
   await page.waitForURL(deck);
   await button(page, "开始看").waitFor();
   await snap("start");
@@ -133,7 +136,7 @@ async function directQuestion(page, chat) {
   try {
     await field(page).fill(chat.query);
     await field(page).press("Enter");
-    await exact(thread, "正在从本场同意被推荐的人里找…").waitFor();
+    await exact(thread, "正在核对本场信息…").waitFor();
     pending = await question.elementHandle();
     assert(!decodeURIComponent(page.url()).includes("定位漂移"));
   } finally {
@@ -146,7 +149,7 @@ async function directQuestion(page, chat) {
   await pending.dispose();
   await thread
     .getByRole("status")
-    .filter({ hasText: "正在从本场" })
+    .filter({ hasText: "正在核对本场信息" })
     .waitFor({ state: "detached", timeout: 2000 });
 }
 
@@ -155,7 +158,7 @@ async function readFromStart(page, query) {
   await pause(page, 1450);
   assert.equal(await scroller.evaluate((node) => node.scrollTop), 0);
   const welcome = scroller.locator(".tp-msg").first();
-  assert((await welcome.innerText()).includes("我帮你找人"));
+  assert((await welcome.innerText()).includes("我是活动助手"));
   for (const node of [
     welcome,
     exact(scroller, query),
@@ -213,7 +216,7 @@ export async function compact(page, snap, state) {
   await stopFrames(page, false);
   const planet = orbit(page);
   const hello = await planet.locator(".find-hello .tp-say").innerText();
-  assert(hello.includes("我帮你找人"));
+  assert(hello.includes("我是活动助手") && hello.includes("想认识什么样的人"));
   await pause(page, 2000);
   await snap("planet");
   if (state) await visitPlanet(page, state, snap);
@@ -283,16 +286,11 @@ async function checkReason(page, thread, chat) {
       "首屏没能同时读完简卡和回复",
     );
   }
-  console.info(
-    "简卡与理由同屏",
-    page.viewportSize().width,
-    tile.width,
-    tile.height,
-    "回复底部",
-    text.y + text.height,
-    "可用底部",
-    view.y + view.height,
-  );
+  console.info("简卡与理由同屏", page.viewportSize().width, {
+    card: [tile.width, tile.height],
+    replyBottom: text.y + text.height,
+    viewBottom: view.y + view.height,
+  });
 }
 
 export async function conversation(page, state, snap) {
@@ -326,8 +324,10 @@ export async function conversation(page, state, snap) {
   }
   await slideBrief(page, snap);
   await click(briefs.first().locator(".pp-open-profile"));
-  const paper = page.getByRole("dialog", { name: "乔木的画像" });
+  const paper = page.getByRole("dialog", { name: "乔木的完整画像" });
   await paper.getByText("拐角导航", { exact: true }).first().waitFor();
+  await button(paper, "想认识").waitFor();
+  assert.equal(state.lookups.at(-1), chat.actions[0].args.people[0].recommendation_id);
   await ready(page);
   await pause(page, 1600);
   await snap("full");
