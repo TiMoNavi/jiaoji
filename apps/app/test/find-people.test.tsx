@@ -12,16 +12,18 @@ const person: PersonBrief = {
   id: randomUUID(),
   recommendation_id: randomUUID(),
   name: "溪桥",
+  handle: "isle",
   tagline: "绘制无障碍路线",
   tags: [],
   reason: "能帮你核对路面坡度。本人做过无障碍地图。",
 };
-function render(directive: PeopleDirective, allowIntroduce = true) {
+function render(directive: PeopleDirective, allowIntroduce = true, hasReply = false) {
   const load = vi.fn();
   const page = renderToStaticMarkup(
     <PeopleDirectiveView
       eventId={eventId}
       allowIntroduce={allowIntroduce}
+      hasReply={hasReply}
       directive={directive}
       say={vi.fn()}
       load={load}
@@ -80,15 +82,16 @@ it.each([
   expect(html).not.toMatch(/双方都需要|没有授权的补充|另一条未确认的提示/);
 });
 
-it("头像、卡片正文和理由都能进入同一个完整主页，介绍另行确认", () => {
+it("整张简卡只打开完整画像，理由在对话里，介绍在详情内", () => {
   const html = cards([person]);
   const action = html.split('aria-label="看第 1 位 溪桥的详情"')[1]?.split("</button>")[0] ?? "";
   expect(action).toContain("/avatars/default-circle.png");
   expect(action).toContain(person.tagline);
-  expect(action).toContain(person.reason);
-  expect(action).toContain("查看完整主页");
+  expect(action).not.toContain(person.reason);
+  expect(action).not.toContain("查看完整主页");
+  expect(html.split("</article>")[1]).toContain(person.reason);
   expect(action).not.toContain("想认识 TA");
-  expect(html).toContain("想认识 TA");
+  expect(html).not.toContain("想认识 TA");
   expect(cards([person], false)).not.toContain("想认识 TA");
   const old = { ...person, recommendation_id: undefined };
   expect(cards([old])).not.toContain("想认识 TA");
@@ -115,7 +118,8 @@ it("仅回顾时不展示候选夹中以前的私人草稿，头像不用字母"
   );
   expect(html).not.toContain("未发送的留言");
   expect(html).toContain("/avatars/default-circle.png");
-  expect(html).toContain("查看完整主页");
+  expect(html).toContain("看第 1 位 溪桥的详情");
+  expect(html).not.toContain("检查介绍草稿");
 });
 
 it("对比表的人名和头像也能打开对应主页", () => {
@@ -197,19 +201,20 @@ function pageWithHistory(): NonNullable<PersonBrief["page"]> {
   };
 }
 
-it("简卡只显示已获准的四项，没有一句话也不拿经历、身份、标签或需要补位", () => {
+it("简卡只展示已核验的标签，没有一句话也不拿经历、身份或需要补位", () => {
   const page = pageWithHistory();
   const html = cards([
     {
       ...person,
       tagline: "",
       page,
-      tags: ["未获准的标签"],
+      tags: ["步行", "小红书：未获准的账号", "桥梁", "地图", "超出的标签"],
       evidence: "未获准的证据",
       note: "私下想找的人",
     },
   ]);
-  expect(html).not.toMatch(/仅详情可见|未获准|私下想找/);
+  expect(html).not.toMatch(/仅详情可见|未获准|私下想找|超出的标签/);
+  for (const tag of ["步行", "桥梁", "地图"]) expect(html).toContain(tag);
   expect(html).toContain(person.name);
   expect(html).toContain(person.reason);
 });
@@ -252,4 +257,60 @@ it("简卡不会把社交账号、隐藏字符或链接拼到可见字段和按�
   ]);
   expect(html).not.toMatch(/private|bridge-demo|github\.com/);
   expect(html).toContain("本场成员");
+});
+
+it("同一回合已有助手正文时，简卡后不重复解释理由", () => {
+  const html = render(
+    {
+      directive_id: "batch",
+      tool: "ui.show_people",
+      args: { people: [person] },
+    },
+    true,
+    true,
+  );
+  expect(html).toContain(person.tagline);
+  expect(html).not.toContain(person.reason);
+  expect(html).not.toContain("pp-reason");
+});
+
+it("候选夹先打开画像，不能把未发的介绍稿带进卡片", () => {
+  const html = render({
+    directive_id: "star",
+    tool: "ui.show_shortlist",
+    args: {
+      people: [person],
+      drafts: [{ person_id: person.id, draft_id: randomUUID(), note: "未发送的留言" }],
+    },
+  });
+  expect(html).toContain("看第 1 位 溪桥的详情");
+  expect(html).not.toMatch(/想认识 TA|检查介绍草稿|未发送的留言/);
+});
+
+it("即使账号头像路径本身有效，也须核对推荐对象、本场授权和发布版本", () => {
+  const page = pageWithHistory();
+  const url = "/api/avatars/isle?v=1";
+  page.owner.avatar = { src: url, alt: "" };
+  expect(cards([{ ...person, page }])).toContain(url);
+  expect(cards([{ ...person, page: { ...page, scope: "event:" + eventId } }])).toContain(url);
+  const invalid: PersonBrief[] = [
+    { ...person, page, handle: undefined },
+    { ...person, page, handle: "another" },
+    { ...person, page: { ...page, scope: "event:" + randomUUID() } },
+    { ...person, page: { ...page, meta: { ...page.meta, draftVersion: 1 } } },
+    { ...person, page: { ...page, meta: { view: "event" } } },
+    { ...person, page: { ...page, meta: { view: "owner", publishedNo: 1 } } },
+  ];
+  for (const candidate of invalid) {
+    const html = cards([candidate]);
+    expect(html).not.toContain(url);
+    expect(html).toContain("/avatars/default-circle.png");
+  }
+});
+
+it("没有本次推荐凭据的旧记录只保留详情入口，不重放标签和推荐理由", () => {
+  const html = cards([{ ...person, recommendation_id: undefined, tags: ["旧记录里的标签"] }]);
+  expect(html).not.toContain("旧记录里的标签");
+  expect(html).not.toContain(person.reason);
+  expect(html).toContain("看第 1 位 溪桥的详情");
 });

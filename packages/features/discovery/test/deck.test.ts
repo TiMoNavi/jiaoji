@@ -100,14 +100,14 @@ it("仅从本场授权的卡面选取事实，联系方式、社交链接和活�
     offers: ["提供场地", "test@example.invalid", "小红书号：paper"],
     needs: ["改进传感器"],
   };
-  expect(cardText(person, card)).toMatchObject({
-    identity: "纸艺爱好者",
-    work: "纸桥模型",
-    offers: "提供场地",
-    needs: "改进传感器",
+  expect(cardText(person, card).fields).toMatchObject({
+    identity: ["纸艺爱好者"],
+    work: ["纸桥模型"],
+    offers: ["提供场地"],
+    needs: ["改进传感器"],
   });
-  expect(cardText({ ...person, kind: "review" }, card).needs).toBe("");
-  expect(cardText(person).needs).toBe("");
+  expect(cardText({ ...person, kind: "review" }, card).fields.needs).toEqual([]);
+  expect(cardText(person).fields.needs).toEqual([]);
 });
 it("明确标记已认识仅作为本场反馈，打断连跳且不能当作普通跳过撤回", () => {
   const before = advance(initialDeck, "A", "skip");
@@ -115,4 +115,37 @@ it("明确标记已认识仅作为本场反馈，打断连跳且不能当作普�
   expect(marked.seen).toEqual(["A", "B"]);
   expect(marked.skips).toBe(0);
   expect(restore(marked, "B")).toBe(marked);
+});
+
+it("新增的标签、兴趣、词块、时间线、数字和口径也先过滤联系信息", () => {
+  const info = cardText(
+    {
+      id: randomUUID(),
+      display_name: "河岸",
+      recommendation_id: randomUUID(),
+      kind: "help",
+      reason: "去私聊 me@example.test",
+    },
+    {
+      tagline: "",
+      identity: [],
+      work: [],
+      needs: [],
+      offers: [],
+      tags: ["绘画", "社交账号：bad"],
+      interests: [{ title: "散步", detail: "小红书号：bad" }],
+      strengths: ["摄影", "微信: bad"],
+      timeline: [
+        { title: "地图", location: "@bad", period: "2025 年", detail: "https://bad.test" },
+      ],
+      stats: [{ value: "42", label: "公里", basis: "关注微博：bad" }],
+    },
+  );
+  expect(info.reason).toBe("");
+  expect(info.fields.tags).toEqual(["绘画"]);
+  expect(info.fields.strengths).toEqual(["摄影"]);
+  expect(info.fields.interests?.[0]?.title).toBe("散步");
+  expect(info.fields.timeline?.[0]?.period).toBe("2025 年");
+  expect(info.fields.stats).toEqual([]);
+  expect(JSON.stringify(info)).not.toMatch(/bad|example/);
 });

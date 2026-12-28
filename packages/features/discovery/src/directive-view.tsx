@@ -25,6 +25,7 @@ export const isPeopleDirective = (d: { tool?: unknown }): d is PeopleDirective =
 type PeopleProps = {
   eventId?: string;
   allowIntroduce?: boolean;
+  hasReply?: boolean;
   directive: PeopleDirective;
   claimOpen?: () => boolean;
   say: (text: string) => void;
@@ -65,10 +66,15 @@ function usePeopleDialog(props: PeopleProps) {
             setOpened(person);
           },
   };
+  const savedDraft =
+    actions.introduce && opened?.recommendation_id && directive.tool === "ui.show_shortlist"
+      ? directive.args.drafts.find((row) => row.person_id === opened.id)
+      : undefined;
   const detail = opened && (
     <PersonDetailDialog
       eventId={eventId}
       person={opened}
+      savedDraft={savedDraft}
       {...(directive.tool === "ui.open_person" && directive.args.focus
         ? { focus: directive.args.focus }
         : {})}
@@ -103,6 +109,7 @@ function card(props: PeopleProps, actions: PeopleActions, reopen: () => void) {
         <PeopleStrip
           {...(directive.args.title ? { title: directive.args.title } : {})}
           people={directive.args.people}
+          hasReply={props.hasReply}
           actions={actions}
         />
       );

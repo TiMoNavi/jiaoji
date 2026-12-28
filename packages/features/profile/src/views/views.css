@@ -58,48 +58,34 @@
   overflow: hidden;
 }
 .pv-card {
-  display: grid;
-  gap: 16px;
-  padding: clamp(14px, 4vw, 24px);
+  width: min(100%, 358px);
+  margin-inline: auto;
+  border: 0;
 }
-.pv-card p,
+.pv-card[data-tier="brief"] {
+  width: min(100%, 304px);
+  border-radius: 18px;
+}
+.pv-view .pv-card > button {
+  display: block;
+  width: 100%;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: inherit;
+  cursor: pointer;
+  background: white;
+}
+.pv-view .pv-card > button:focus-visible {
+  outline: 3px solid var(--pv-violet);
+  outline-offset: -3px;
+}
 .pv-manual .pv-context p {
   margin: 0;
   line-height: 1.6;
   color: inherit;
   font-size: 15px;
 }
-.pv-identity {
-  display: grid;
-  gap: 12px;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: center;
-}
-.pv-identity img {
-  border-radius: 50%;
-  object-fit: cover;
-}
-.pv-identity strong {
-  display: block;
-  margin-bottom: 3px;
-  font-size: 22px;
-  line-height: 1.25;
-}
-.pv-fields {
-  margin: 0;
-  font-size: 15px;
-}
-.pv-fields:empty {
-  display: none;
-}
-.pv-fields > div {
-  display: grid;
-  grid-template-columns: 4.5em minmax(0, 1fr);
-  gap: 8px;
-  padding: 10px 0;
-  border-top: 1px solid #f0ecf6;
-}
-.pv-fields dt,
 .pv-context small {
   color: var(--pv-muted);
   font-size: 14px;
@@ -107,7 +93,6 @@
 .pv-fields dd {
   margin: 0;
 }
-.pv-reason,
 .pv-context {
   display: grid;
   gap: 4px;
@@ -116,17 +101,12 @@
   padding: 12px 14px;
   background: #f6f4ff;
 }
-.pv-reason strong,
 .pv-context strong {
   display: flex;
   gap: 6px;
   align-items: center;
   color: #4832b0;
   font-size: 14px;
-}
-.pv-card .pv-reason p {
-  font-size: 14px;
-  text-wrap: pretty;
 }
 .pv-context {
   border-radius: 0;

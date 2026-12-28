@@ -46,6 +46,8 @@ export function safeAvatar(profile?: Page, eventId?: string) {
   const owner = profile?.owner;
   const avatar = owner?.avatar;
   if (!owner || !avatar?.src || profile?.meta.view !== "event" || !profile.meta.publishedNo) return;
+  if (profile.meta.draftVersion !== undefined) return;
+  if (profile.scope !== "global" && (!eventId || profile.scope !== "event:" + eventId)) return;
   const { handle } = owner;
   if (!handle || !/^[\w-]+$/u.test(handle)) return;
   const { src, mediaId } = avatar;
@@ -63,6 +65,18 @@ export function safeAvatar(profile?: Page, eventId?: string) {
     (!eventId || eventId === event)
   )
     return src;
+}
+
+export function briefLabels(person: PersonBrief, eventId?: string) {
+  if (!Uuid.safeParse(eventId).success || !Uuid.safeParse(person.recommendation_id).success)
+    return [];
+  return (person.tags ?? []).map(briefText).filter(Boolean);
+}
+
+export function briefAvatar(person: PersonBrief, eventId?: string) {
+  if (!person.handle || person.handle !== person.page?.owner.handle) return;
+  if (!Uuid.safeParse(eventId).success) return;
+  return safeAvatar(person.page, eventId);
 }
 
 export function Identity({
@@ -116,5 +130,17 @@ export function Reason({ person }: { person: PersonBrief }) {
       <strong>{reasonTitle(reason)}</strong>
       {reason}
     </span>
+  );
+}
+
+// 已有助手正文时由对话本身解释。旧记录或仅有卡片的回合，单独展示本次已核验的原话。
+export function ChatReason({ person }: { person: PersonBrief }) {
+  const reason = briefText(person.reason);
+  const name = briefText(person.name) || "本场成员";
+  if (!person.recommendation_id || !reason) return null;
+  return (
+    <p className="pp-reason" aria-live="polite" aria-label={reasonTitle(reason)}>
+      <b>{name}</b> · {reason}
+    </p>
   );
 }

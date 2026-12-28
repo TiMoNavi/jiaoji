@@ -62,9 +62,11 @@ function usePreview(target: Target) {
 }
 
 function Display({
+  onOpen,
   target,
   options,
 }: {
+  onOpen: () => void;
   target: Target;
   options: ChoiceProps & { publicPage: boolean };
 }) {
@@ -87,7 +89,7 @@ function Display({
     );
   if (value.tier === "share") return <DraftSharePreview {...options} profile={value.profile} />;
   if (value.tier === "manual") return <PreviewManual value={value} />;
-  return <PreviewCard value={value} />;
+  return <PreviewCard value={value} onOpen={onOpen} />;
 }
 
 export function ProfileViews(props: Props) {
@@ -112,7 +114,7 @@ export function ProfileViews(props: Props) {
         {labels.find(([key]) => key === tier)?.[2]}
         {!eventId && tier !== "share" && " 未选择活动，暂按公开资料预览。"}
       </p>
-      <Display target={target} options={options} />
+      <Display target={target} options={options} onOpen={() => choose("manual")} />
     </section>
   );
 }

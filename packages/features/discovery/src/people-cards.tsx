@@ -3,13 +3,20 @@
 /**
  * 对话里的找人界面（任务 43）：人物简卡、详情、对比表、“我理解的需求”、候选夹。
  * 都是展示组件：数据来自 SSE 的 ui.directive（见 packages/schema 的 UiDirective），内容全部由服务端按读者的权限生成。
- * 简卡按用户 ID 打开详情和介绍草稿，只有用户确认才会提交介绍请求。
+ * 简卡只打开完整画像。先重新核对同场权限，再在详情里提供介绍入口。
  * 产品页没有 Tailwind，样式在 people.css（pp- 前缀）。
  */
 import { useEffect, useState } from "react";
-import { ArrowRight, ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
+import { PersonSlip } from "@jiaoji/blocks";
 import type { PersonBrief, ShortlistView } from "@jiaoji/schema";
-import { briefText, Identity, Reason, type PeopleActions } from "./person-summary";
+import {
+  briefAvatar,
+  briefLabels,
+  briefText,
+  ChatReason,
+  type PeopleActions,
+} from "./person-summary";
 import "./people.css";
 
 export type { PeopleActions } from "./person-summary";
@@ -17,75 +24,47 @@ export { PersonDetailDialog } from "./person-detail";
 export { CompareTableView } from "./comparison";
 export { NeedCard } from "./need";
 
-function OpenProfile({
-  person,
-  label,
-  actions,
-}: {
-  person: PersonBrief;
-  label: string;
-  actions: PeopleActions;
-}) {
-  const summary = briefText(person.tagline);
-  return (
-    <button
-      type="button"
-      className="pp-open-profile"
-      aria-label={`看${label}的详情`}
-      onClick={() => actions.open(person)}
-    >
-      <Identity
-        name={briefText(person.name) || "本场成员"}
-        profile={person.page}
-        eventId={actions.eventId}
-      />
-      {summary && <span className="pp-one-line">{summary}</span>}
-      <Reason person={person} />
-      <span className="pp-full-link">
-        查看完整主页 <ChevronRight aria-hidden size={16} />
-      </span>
-    </button>
-  );
-}
-
 function PersonBriefCard({
   person,
   index,
   actions,
-  draft,
 }: {
   person: PersonBrief;
   index: number;
   actions: PeopleActions;
-  draft?: ShortlistView["drafts"][number];
 }) {
   const name = briefText(person.name) || "本场成员";
-  const label = `第 ${index + 1} 位 ${name}`;
+  const label = "第 " + (index + 1) + " 位 " + name;
+  const avatar = briefAvatar(person, actions.eventId);
   return (
     <article className="pp-profile-tile" aria-label={label}>
-      <OpenProfile label={label} person={person} actions={actions} />
-      {actions.introduce && person.recommendation_id && (
-        <button
-          type="button"
-          className="pp-btn pp-btn-primary"
-          aria-label={draft ? `查看给${name}的介绍草稿` : `我想认识${label}`}
-          onClick={() => actions.introduce?.(person, draft)}
-        >
-          {draft ? "检查介绍草稿" : "想认识 TA"} <ArrowRight aria-hidden />
-        </button>
-      )}
+      <button
+        type="button"
+        className="pp-open-profile"
+        aria-label={`看${label}的详情`}
+        onClick={() => actions.open(person)}
+      >
+        <PersonSlip
+          name={name}
+          avatar={avatar}
+          tagline={briefText(person.tagline)}
+          tags={briefLabels(person, actions.eventId)}
+        />
+      </button>
     </article>
   );
 }
 
 type StripProps = {
   title?: string;
+  hasReply?: boolean;
   people: readonly PersonBrief[];
   actions: PeopleActions;
 };
 
 function usePeopleTrack(people: readonly PersonBrief[]) {
   const [track, setTrack] = useState<HTMLOListElement | null>(null);
+  const [range, select] = useState({ start: 0, end: 1 });
   const [edges, setEdges] = useState({ left: false, right: false });
   useEffect(() => {
     const el = track;
@@ -93,6 +72,8 @@ function usePeopleTrack(people: readonly PersonBrief[]) {
     const update = () => {
       const left = el.scrollLeft > 1,
         right = el.scrollLeft + el.clientWidth < el.scrollWidth - 1;
+      const { start, end } = visiblePeople(el);
+      select((prev) => (prev.start === start && prev.end === end ? prev : { start, end }));
       setEdges((prev) => (prev.left === left && prev.right === right ? prev : { left, right }));
     };
     const observer = new ResizeObserver(update);
@@ -106,12 +87,29 @@ function usePeopleTrack(people: readonly PersonBrief[]) {
   function slide(direction: number) {
     const el = track;
     if (!el || el.children.length < 2) return;
-    const step =
-      el.children[1]!.getBoundingClientRect().left - el.children[0]!.getBoundingClientRect().left;
-    el.scrollBy({ left: direction * step });
+    el.scrollBy({ left: direction * trackStep(el) });
   }
   const scrollable = people.length > 1 && (edges.left || edges.right);
-  return { setTrack, scrollable, edges, slide };
+  return { setTrack, scrollable, edges, slide, visible: people.slice(range.start, range.end) };
+}
+
+function trackStep(el: HTMLOListElement) {
+  if (el.children.length < 2) return 0;
+  return (
+    el.children[1]!.getBoundingClientRect().left - el.children[0]!.getBoundingClientRect().left
+  );
+}
+
+// 桌面经常能并排放两位，滚到最右时最后一张只贴右边，不一定对齐左边的步长。
+function visiblePeople(el: HTMLOListElement) {
+  const total = el.children.length;
+  const step = trackStep(el);
+  if (!step || el.scrollWidth <= el.clientWidth + 1) return { start: 0, end: total };
+  const gap = step - el.children[0]!.getBoundingClientRect().width;
+  const count = Math.max(1, Math.floor((el.clientWidth + gap + 1) / step));
+  const right = el.scrollLeft + el.clientWidth >= el.scrollWidth - 1;
+  const start = right ? total - count : Math.max(0, Math.round(el.scrollLeft / step));
+  return { start, end: start + count };
 }
 
 function StripControls({ track }: { track: ReturnType<typeof usePeopleTrack> }) {
@@ -128,7 +126,7 @@ function StripControls({ track }: { track: ReturnType<typeof usePeopleTrack> }) 
   );
 }
 
-export function PeopleStrip({ title, people, actions }: StripProps) {
+export function PeopleStrip({ title, people, actions, hasReply }: StripProps) {
   const track = usePeopleTrack(people);
   const { setTrack, scrollable, slide } = track;
   if (!people.length)
@@ -162,6 +160,7 @@ export function PeopleStrip({ title, people, actions }: StripProps) {
           </li>
         ))}
       </ol>
+      {!hasReply && track.visible.map((person) => <ChatReason key={person.id} person={person} />)}
     </section>
   );
 }
@@ -179,14 +178,11 @@ export function ShortlistCard({ view, actions }: { view: ShortlistView; actions:
     <section className="pp" aria-label="候选夹">
       <h2 className="pp-title">你想认识的人（{view.people.length}）</h2>
       <ul className="pp-list">
-        {view.people.map((person, index) => {
-          const draft = view.drafts.find((d) => d.person_id === person.id);
-          return (
-            <li key={person.id}>
-              <PersonBriefCard person={person} index={index} draft={draft} actions={actions} />
-            </li>
-          );
-        })}
+        {view.people.map((person, index) => (
+          <li key={person.id}>
+            <PersonBriefCard person={person} index={index} actions={actions} />
+          </li>
+        ))}
       </ul>
     </section>
   );

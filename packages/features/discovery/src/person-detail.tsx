@@ -18,6 +18,7 @@ export type DialogProps = Source & {
   actionSlot?: ReactNode;
   focus?: string;
   introDraft?: { draft_id: string; note: string };
+  savedDraft?: { draft_id: string; note: string };
   onClose: () => void;
   actions: Pick<PeopleActions, "introduce">;
 };
@@ -193,8 +194,12 @@ function primaryAction({ props, form, exchange }: DialogState) {
   return introDraft ? (
     <SubmitIntroduction form={form} />
   ) : (
-    <button type="button" className="pp-btn pp-btn-primary" onClick={() => introduce(person)}>
-      想认识 TA <ArrowRight />
+    <button
+      type="button"
+      className="pp-btn pp-btn-primary"
+      onClick={() => introduce(person, props.savedDraft)}
+    >
+      {props.savedDraft ? "检查介绍草稿" : "想认识 TA"} <ArrowRight />
     </button>
   );
 }

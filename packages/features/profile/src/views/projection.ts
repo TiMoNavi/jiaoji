@@ -62,6 +62,27 @@ function checkOwner(input: ProfileData, target: Target, eventId?: string) {
     throw new Error("草稿或可见范围已变化，请返回核对最新内容。");
 }
 
+function briefTags(profile: ProfileData) {
+  const tags = new Set<string>();
+  for (const fact of profile.facts) {
+    if (
+      fact.block !== "about" ||
+      fact.data.kind !== "tags" ||
+      fact.role === "link" ||
+      !fact.aiUse.includes("match_rank") ||
+      !fact.aiUse.includes("match_cite") ||
+      !Array.isArray(fact.data.tags)
+    )
+      continue;
+    for (const raw of fact.data.tags) {
+      const tag = matchCardText(raw);
+      if (tag && tag.length <= 20 && fact.text.includes(tag)) tags.add(tag);
+      if (tags.size === 3) return [...tags];
+    }
+  }
+  return [...tags];
+}
+
 export function projectTier(target: Target, input: ProfileData, needs: string[] = []) {
   const { tier } = target;
   const eventId = tier === "share" ? undefined : target.eventId;
@@ -74,7 +95,14 @@ export function projectTier(target: Target, input: ProfileData, needs: string[] 
   if (tier === "manual") return { tier, profile, needs: card.needs } as const;
   const name = matchCardText(profile.owner.displayName) || "交集成员";
   if (tier === "card") return { tier, name, card } as const;
-  return { tier, name, avatar: card.avatar, tagline: card.tagline } as const;
+  const tags = briefTags(profile);
+  return {
+    tier,
+    name,
+    avatar: card.avatar,
+    tagline: card.tagline,
+    ...(tags.length ? { tags } : {}),
+  } as const;
 }
 
 export type Preview = ReturnType<typeof projectTier>;

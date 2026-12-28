@@ -84,7 +84,7 @@ function Spokes({ anim, cx, cy }: MeshTracks) {
   });
 }
 
-function MeshCenter({ live, tracks }: { live: boolean; tracks: MeshTracks }) {
+function MeshCenter({ tracks, glow }: { tracks: MeshTracks; glow: string }) {
   const { anim, cx, cy } = tracks;
   return (
     <>
@@ -93,7 +93,7 @@ function MeshCenter({ live, tracks }: { live: boolean; tracks: MeshTracks }) {
         cy={CENTER[1]}
         r="9"
         fill="rgba(131, 55, 255, .55)"
-        filter={`url(#mesh-glow-${live ? "l" : "s"})`}
+        filter={`url(#${glow})`}
       >
         {anim("cx", cx)}
         {anim("cy", cy)}
@@ -106,7 +106,7 @@ function MeshCenter({ live, tracks }: { live: boolean; tracks: MeshTracks }) {
   );
 }
 
-function Mesh({ live }: { live: boolean }) {
+function Mesh({ live, glow }: { live: boolean; glow: string }) {
   const tracks = meshTracks(live);
   return (
     <svg
@@ -118,12 +118,12 @@ function Mesh({ live }: { live: boolean }) {
       focusable="false"
     >
       <defs>
-        <filter id={`mesh-glow-${live ? "l" : "s"}`} x="-200%" y="-200%" width="500%" height="500%">
+        <filter id={glow} x="-200%" y="-200%" width="500%" height="500%">
           <feGaussianBlur stdDeviation="6" />
         </filter>
       </defs>
       <Spokes {...tracks} />
-      <MeshCenter live={live} tracks={tracks} />
+      <MeshCenter glow={glow} tracks={tracks} />
       {SPECKS.map(([x, y, r, d, delay], i) => (
         <circle
           key={`s${i}`}
@@ -138,11 +138,12 @@ function Mesh({ live }: { live: boolean }) {
   );
 }
 
-export function CoverMesh() {
+export function CoverMesh({ stillId }: { stillId?: string } = {}) {
+  if (stillId) return <Mesh live={false} glow={stillId + "-glow"} />;
   return (
     <>
-      <Mesh live />
-      <Mesh live={false} />
+      <Mesh live glow="mesh-glow-l" />
+      <Mesh live={false} glow="mesh-glow-s" />
     </>
   );
 }
