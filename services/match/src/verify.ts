@@ -92,7 +92,7 @@ const SHARED_HOBBY =
 export function suggestsAbility(text: string) {
   return (
     SKILL_REQUEST.test(text) ||
-    /教|能力|擅长|借用|提供|解难|实操|指导|能帮|互补|导师|带你入门|负责|做过|解决|排查|经验|能否出资|愿意投资|可以投资|能投资|可以出资/u.test(
+    /教|能力|擅长|借用|提供|解难|实操|指导|能帮|互补|导师|带你入门|负责|做过|解决|排查|经验|(?:能否|愿意|可以|能够|能)(?:出资|投资)/u.test(
       text,
     )
   );

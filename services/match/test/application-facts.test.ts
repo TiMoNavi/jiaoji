@@ -34,13 +34,13 @@ async function setup() {
   const direct = sources.profiles.matchEvidence;
   sources.profiles.matchEvidence = async (request) => {
     const result = await direct(request);
-    if (request.viewer_id === s.actor) return result;
+    if (request.viewer_id === s.actor) return structuredClone(result);
     const yours = reverse.extra;
     return {
       viewer_published: true,
       viewer_consented: reverse.allowed,
       viewer_pub_no: s.other.pub_no,
-      people: [s.other, { ...s.me, rank: [yours], cite: [yours] }],
+      people: structuredClone([s.other, { ...s.me, rank: [yours], cite: [yours] }]),
     };
   };
   const review = vi.fn(async () => new Set([s.target]));
@@ -84,6 +84,54 @@ it.each(["user_id", "target_id", "event_id", "recommendation_id"] as const)(
     expect(evidence).not.toHaveBeenCalled();
   },
 );
+
+function latch() {
+  let open!: () => void;
+  const wait = new Promise<void>((resolve) => {
+    open = resolve;
+  });
+  return { wait, open };
+}
+
+it.each([
+  "本人撤回",
+  "对方撤回",
+  "本人退出",
+  "对方退出",
+  "本人重新入场",
+  "对方重新入场",
+  "本人变更原话",
+  "对方变更原话",
+  "发布版本变化",
+  "授权版本变化",
+  "时段切换",
+])("等待曝光复核时%s，不能交付之前的原话", async (change) => {
+  const { s, read, review, reverse } = await setup();
+  const entered = latch();
+  const release = latch();
+  review.mockImplementationOnce(async () => {
+    entered.open();
+    await release.wait;
+    return new Set([s.target]);
+  });
+  const pending = read();
+  await entered.wait;
+  if (change === "本人撤回") s.consented = false;
+  if (change === "对方撤回") reverse.allowed = false;
+  if (change === "本人退出") s.members.shift();
+  if (change === "对方退出") s.members.pop();
+  if (change === "本人重新入场") s.members[0]!.admission_id = randomUUID();
+  if (change === "对方重新入场") s.members[1]!.admission_id = randomUUID();
+  if (change === "本人变更原话") reverse.extra = fact("这次允许看到的另一句话");
+  if (change === "对方变更原话") s.other.cite = [];
+  if (change === "发布版本变化") s.other.pub_no++;
+  if (change === "授权版本变化") s.other.consent_revision = "a".repeat(64);
+  if (change === "时段切换") s.event.phase_version = 18;
+  release.open();
+  await expect(pending).rejects.toMatchObject({
+    code: change.endsWith("退出") ? "forbidden" : "conflict",
+  });
+});
 
 it.each([
   "换场次阶段",

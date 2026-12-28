@@ -79,8 +79,18 @@ async function checkRecord(options: DiscoveryOptions, frame: Frame, row: Journal
   if (!currentEvidence(pool, row, await previous(options, pool, row))) throw stale();
 }
 
-export async function applicationFacts(options: DiscoveryOptions, query: Query) {
-  const row = await original(options, query);
+function version(frame: Frame) {
+  return [
+    frame.admissionId,
+    frame.viewer.pub_no,
+    frame.viewer.consent_revision,
+    frame.phaseId,
+    frame.phaseVersion,
+    frame.peopleVisibility,
+  ];
+}
+
+async function readPair(options: DiscoveryOptions, query: Query, row: JournalRecord) {
   const { user_id, event_id, target_id } = query;
   const [sender, recipient] = await Promise.all([
     readFrame(options.sources, options.clock, user_id, event_id, [target_id]),
@@ -88,19 +98,27 @@ export async function applicationFacts(options: DiscoveryOptions, query: Query) 
   ]);
   const myProfile = forReader(recipient, sender);
   const theirProfile = forReader(sender, recipient);
-  await checkRecord(options, sender, row);
   const mine = facts(recipient, myProfile);
   const theirs = facts(sender, theirProfile);
   const source = [
     row.recommendationId,
     event_id,
-    row.viewerAdmissionId,
-    row.targetAdmissionId,
     row.snapshot.revision,
-    row.phaseVersion,
+    version(sender),
+    version(recipient),
     [...mine],
     [...theirs],
   ];
   const revision = createHash("sha256").update(JSON.stringify(source)).digest("hex");
-  return { mine: [...mine.keys()], theirs: [...theirs.keys()], revision };
+  return { sender, data: { mine: [...mine.keys()], theirs: [...theirs.keys()], revision } };
+}
+
+export async function applicationFacts(options: DiscoveryOptions, query: Query) {
+  const row = await original(options, query);
+  const before = await readPair(options, query, row);
+  await checkRecord(options, before.sender, row);
+  // 排队期间任一方可能退场或收回引用授权。最后一次双向读取后不再等待其他服务。
+  const latest = await readPair(options, query, row);
+  if (before.data.revision !== latest.data.revision) throw stale();
+  return latest.data;
 }

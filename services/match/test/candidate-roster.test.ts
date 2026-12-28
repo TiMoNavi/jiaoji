@@ -74,6 +74,52 @@ it("天使投资人仅有职业自述，也能排在刷卡前面并进入模型�
   expect(result.people[0]?.reason).not.toMatch(/愿意|出资|可以帮/u);
 });
 
+it.each([
+  { claim: "有天使投资经验" },
+  { claim: "愿意出资给创业项目" },
+  { claim: "本人是天使投资人，经验年限未说明" },
+  { criterion: "有天使投资经验" },
+  { criterion: "做过天使投资", claim: "愿意出资给创业项目" },
+])("评估里推测了身份以外的能力时仍交付原话，%j", async (assessment) => {
+  const text = "天使投资人";
+  const room = candidateRoom("想认识做投资的人", text, assessment);
+  const target = room.add("木槿", text, "identity");
+  const result = await room.find();
+  expect(result.people).toHaveLength(1);
+  expect(result.people[0]).toMatchObject({
+    id: target.user_id,
+    reason: "TA 写道「天使投资人」",
+    fit: "weak",
+  });
+  expect(result.solved).toBe(false);
+  expect(JSON.stringify(result)).not.toMatch(/做过|经验|出资|愿意/u);
+});
+
+it("评语夸大且摘录是编造的，不能用身份自述补成依据", async () => {
+  const text = "天使投资人";
+  const room = candidateRoom("想认识做投资的人", text, {
+    claim: "有天使投资经验",
+    quote: "做过五年投资",
+  });
+  room.add("木槿", text, "identity");
+  const result = await room.find();
+  expect(room.seen).toEqual([text]);
+  expect(result.people).toEqual([]);
+});
+
+it("原问题提到经验时保留近况原话，不以近况证明能力", async () => {
+  const text = "我在筹备播客";
+  const room = candidateRoom("想认识有播客制作经验的人", text);
+  const person = room.add("南星", text, "now");
+  const result = await room.find();
+  expect(result.people[0]).toMatchObject({
+    id: person.user_id,
+    reason: "TA 写道「我在筹备播客」",
+    fit: "weak",
+  });
+  expect(result.solved).toBe(false);
+});
+
 it("第 67 位在词面上没有命中也要送评，星球只展示 24 位", async () => {
   const last = "用 Lightroom 校正人像色温";
   const room = candidateRoom("能帮忙把照片的颜色调自然吗", last);

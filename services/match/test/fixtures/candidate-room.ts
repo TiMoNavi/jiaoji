@@ -66,14 +66,24 @@ function limits({ s, policy, claim, journal }: Room) {
 }
 
 // 观察真正写给批量评估的资料，模型替身不做语义判断。仅在指定原话时回一条可核验的选择。
-function observedModel(question: string, select?: string) {
+interface Assessment {
+  criterion?: string;
+  claim?: string;
+  quote?: string;
+}
+
+function observedModel(question: string, select?: string, assessment?: Assessment) {
   const prompts: string[] = [];
   const seen: string[] = [];
   const chat: ChatFn = async ({ user, label }) => {
     prompts.push(user);
     if (label === "意图理解")
       return { content: JSON.stringify({ status: "ok", intent: { goal: question } }) };
-    if (label === "需求推理") return { content: "[]" };
+    if (label === "需求推理") {
+      const text = assessment?.criterion;
+      const criteria = [{ id: "c1", text, importance: "must" }];
+      return { content: JSON.stringify(text ? [{ label: "相关人士", criteria }] : []) };
+    }
     if (label !== "批量评估") return { content: "{}" };
     const candidates = [...user.matchAll(/<candidate id="(c\d+)">([\s\S]*?)<\/candidate>/gu)];
     const rows = [];
@@ -82,20 +92,27 @@ function observedModel(question: string, select?: string) {
       if (!first) throw new Error("候选缺少经授权的原话");
       const [, id, quote] = first;
       seen.push(quote!);
-      if (quote === select)
-        rows.push({ candidate, fits: [{ criterion: "c1", level: 2, facts: [id], quote }] });
+      if (quote !== select) continue;
+      const fit = {
+        criterion: "c1",
+        level: 2,
+        facts: [id],
+        quote: assessment?.quote ?? quote,
+        claim: assessment?.claim,
+      };
+      rows.push({ candidate, fits: [fit] });
     }
     return { content: JSON.stringify(rows) };
   };
   return { chat, prompts, seen };
 }
 
-export function candidateRoom(question: string, select?: string) {
+export function candidateRoom(question: string, select?: string, assessment?: Assessment) {
   const room = recorded();
   const { s, claim } = room;
   const { add, names } = roster(room);
   const { ledger, skipped, options } = limits(room);
-  const { chat, prompts, seen } = observedModel(question, select);
+  const { chat, prompts, seen } = observedModel(question, select, assessment);
   const { sources } = options;
   const activities = {
     pool: async () => ({ ids: [...names.keys()] }),

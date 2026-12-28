@@ -233,7 +233,19 @@ function boundedJudgment(input: FindInput, item: Candidates[number], judgment: J
   const fits = judgment.fits.map((fit) => {
     const subject = criteria.get(fit.criterion) ?? "";
     if (![input.query, subject, fit.claim].some(suggestsAbility)) return fit;
-    return { ...fit, facts: fit.facts.filter((id) => ids.has(id)) };
+    const facts = fit.facts.filter((id) => ids.has(id));
+    if (!fit.level) return { ...fit, facts };
+    // 标准和评语都可能把自述夸成能力。只保留确实引用的身份或近况，不能靠它认定直接满足。
+    const quote = fit.quote.trim();
+    const original = item.card.facts.find(
+      (fact) =>
+        (fact.role === "identity" || fact.role === "now") &&
+        fit.facts.includes(fact.id) &&
+        quote &&
+        fact.text.includes(quote),
+    );
+    if (!original) return { ...fit, facts };
+    return { ...fit, level: 1 as const, facts: [original.id], askerFacts: [], claim: "" };
   });
   const trust = judgment.credibility;
   const credibility = { ...trust, facts: trust.facts.filter((id) => ids.has(id)) };
