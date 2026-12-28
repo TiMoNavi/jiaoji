@@ -7,7 +7,8 @@ import { chromium } from "playwright";
 import { origin } from "../backend.mjs";
 import { outputFolder, ready, reviewPage, shot, viewports } from "../capture.mjs";
 import { button } from "../checklist-actions.mjs";
-import { routeSample, sample, stories, unavailable } from "./publish-fixture.mjs";
+import { reportFailure, routeSample, sample, stories, unavailable } from "./publish-fixture.mjs";
+import { panelShot, positionPanel } from "./publish-frame.mjs";
 
 const [directory, width = "both"] = process.argv.slice(2);
 const sizes = viewports.filter((size) => width === "both" || String(size.width) === width);
@@ -61,11 +62,19 @@ function snapshots(page, state, images) {
   return async (name, focus) => {
     if (state.failure) throw state.failure;
     await focus.waitFor();
-    await focus.evaluate((node) => node.scrollIntoView({ block: "center", behavior: "instant" }));
+    await ready(page);
+    const panel = await focus.evaluate(positionPanel);
+    if (!panel)
+      await focus.evaluate((node) => node.scrollIntoView({ block: "center", behavior: "instant" }));
     await page.mouse.move(1, 1);
     await ready(page);
     assert(await focus.evaluate(readable), name + " 的文字被遮住或没有显示");
     await safePage(page);
+    if (panel) {
+      const frame = await panelShot(page, folder, "publish-" + name, focus);
+      images.push(frame.file);
+      return frame.needsTail;
+    }
     images.push(await shot(page, folder, "publish-" + name));
   };
 }
@@ -151,8 +160,9 @@ async function choose({ review, take }) {
     true,
   ]);
   const originals = review.locator(".pp-original");
-  await take("selected-first", originals.first());
-  if (!(await originals.last().evaluate(readable))) await take("selected-last", originals.last());
+  const needsTail = await take("selected-first", originals.first());
+  if (needsTail || !(await originals.last().evaluate(readable)))
+    await take("selected-last", originals.last());
 }
 
 async function publish({ panel, state, dialog, take }, selected, name, again = true) {
@@ -217,8 +227,7 @@ async function run(browser, viewport) {
     );
     console.info(viewport.width, "经历短句、重发与失败后原文发布通过", images.length);
   } catch (error) {
-    console.error(viewport.width, "发布检查未通过", images.at(-1), errors);
-    throw state.failure ?? error;
+    reportFailure(state.failure ?? error, [viewport.width, images.at(-1) ?? "进入预览前"]);
   } finally {
     await page.close();
   }
@@ -231,6 +240,8 @@ const browser = await chromium.launch({
 });
 try {
   for (const viewport of sizes) await run(browser, viewport);
+} catch (error) {
+  reportFailure(error, "打开发布样例");
 } finally {
   await browser.close();
 }
