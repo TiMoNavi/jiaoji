@@ -231,8 +231,19 @@
   }
 }
 
-/* 账号复核不拆掉编辑框或复制按钮，保留当前账号的补句和操作状态。 */
+/* 保留草稿和滚动位置。全局减少动态效果仍有非零时长，后代不能等过渡结束才隐藏。 */
 .mail-page .mail-list[data-checking],
-.mail-page .mail-list[data-checking] ~ .jj-event-profile {
-  visibility: hidden;
+.mail-page .mail-list[data-checking]::before,
+.mail-page .mail-list[data-checking]::after,
+.mail-page .mail-list[data-checking] *,
+.mail-page .mail-list[data-checking] *::before,
+.mail-page .mail-list[data-checking] *::after,
+.mail-page .mail-list[data-checking] ~ .jj-event-profile,
+.mail-page .mail-list[data-checking] ~ .jj-event-profile::before,
+.mail-page .mail-list[data-checking] ~ .jj-event-profile::after,
+.mail-page .mail-list[data-checking] ~ .jj-event-profile *,
+.mail-page .mail-list[data-checking] ~ .jj-event-profile *::before,
+.mail-page .mail-list[data-checking] ~ .jj-event-profile *::after {
+  visibility: hidden !important;
+  transition-property: none !important;
 }
