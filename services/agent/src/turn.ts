@@ -1,11 +1,12 @@
 import { randomUUID } from "node:crypto";
-import type { ResolvedAssistant, SseEvent } from "@jiaoji/schema";
+import type { ResolvedAssistant, SseEvent, UiShowSkillsArgs } from "@jiaoji/schema";
 import type { AgentMessage, createLibreChat } from "./librechat";
 import type { createAgentStore } from "./store";
 import { delegateCurrentTurn, revoke } from "./gateway";
 import { appendEvent, releaseTurn, turnLock, type Redis } from "./replay";
 import { isEventFactQuestion } from "./event-question";
 import { recentTargets } from "./skill-charts";
+import { chartAnswer, chartPlan } from "./chart-turn";
 import {
   AssistantOutputFilter,
   conciseAnswer,
@@ -31,7 +32,7 @@ export interface TurnRuntime {
   ) => Promise<string>;
 }
 
-interface Turn {
+export interface Turn {
   id: string;
   userId: string;
   runId: string;
@@ -82,7 +83,7 @@ function assistantInstructions(module: string, question: string) {
   const scope =
     module === "activity"
       ? "只回答本场开放的活动问题，不能找人、看人或展示人物图表。要找人需先发布画像且本场已开启。"
-      : "可以在这段对话里接着找人。能力分析、与我对照、全场分布分别调用 ui_show_skills_mcp_jiaoji-ui 的 person、pair、event。只传类型和已展示的目标，按最近一批简卡从 1 起的 position 选人。不猜数字，不打分。想认识时只用 match.introduce 打开申请窗，不能写申请理由。";
+      : "可以在这段对话里接着找人。每次请求能力分析、与我对照、全场分布，都必须在当前轮重新调用 ui_show_skills_mcp_jiaoji-ui 的 person、pair、event。只传类型和已展示的目标，按最近一批简卡从 1 起的 position 选人。不能用之前的出图回复代替本轮调用。不猜数字，不打分。想认识时只用 match.introduce 打开申请窗，不能写申请理由。";
   const length = conciseTurn(module, question)
     ? "回复限 80 字内，先说答案。"
     : "用户要求细说，可适当展开。";
@@ -95,7 +96,7 @@ function assistantInstructions(module: string, question: string) {
 }
 
 async function announce(redis: Redis, { id, messageId, runId, content }: Turn) {
-  await appendEvent(
+  const after = await appendEvent(
     redis,
     id,
     {
@@ -119,17 +120,20 @@ async function announce(redis: Redis, { id, messageId, runId, content }: Turn) {
       runId,
     );
   }
+  return after;
 }
 
 function grantTools(
   redis: Redis,
   { id, userId, runId, assistant, interviewAdmission }: Turn,
   seq: number,
+  expectedChart?: UiShowSkillsArgs,
 ) {
   return delegateCurrentTurn(redis, runId, {
     userId,
     conversationId: id,
     turn: seq,
+    ...(expectedChart ? { expectedChart } : {}),
     ...(interviewAdmission ? { interviewAdmission } : {}),
     ...(assistant
       ? {
@@ -167,9 +171,13 @@ async function startTurn(
     content: content.text,
   });
   progress.seq = turn.seq;
-  await announce(redis, request);
-  await grantTools(redis, request, turn.seq);
-  return { agentId, messages: messagesFor(eventQuestion, turn.context, content, module) };
+  const after = await announce(redis, request);
+  return {
+    agentId,
+    after,
+    seq: turn.seq,
+    messages: messagesFor(eventQuestion, turn.context, content, module),
+  };
 }
 
 async function emitDelta(
@@ -191,10 +199,10 @@ async function emitDelta(
   );
 }
 
-async function answerTurn(runtime: TurnRuntime, request: Turn, progress: Progress) {
-  const { redis, callAgent } = runtime;
-  const { runId, module } = request;
-  const { agentId, messages } = await startTurn(runtime, request, progress);
+async function prepareMessages(runtime: TurnRuntime, request: Turn, progress: Progress) {
+  const { redis } = runtime;
+  const { module } = request;
+  const { agentId, messages, after, seq } = await startTurn(runtime, request, progress);
   // 同步助手配置可能要等一段时间。把旧消息交给模型之前再验一次权限。
   const people = module === "people" && request.assistant?.tools.includes("match.find");
   const latest =
@@ -203,8 +211,20 @@ async function answerTurn(runtime: TurnRuntime, request: Turn, progress: Progres
       : undefined;
   if (request.recheck) await request.recheck(latest ? [latest.event] : undefined);
   if (latest) messages.unshift({ role: "system", content: latest.content });
+  const plan = chartPlan(request, latest);
+  if (plan?.hint) messages.splice(-1, 0, { role: "system", content: plan.hint });
+  if (!plan?.clarification) await grantTools(redis, request, seq, plan?.expectedChart);
+  return { agentId, messages, after, plan };
+}
+
+async function answerTurn(runtime: TurnRuntime, request: Turn, progress: Progress) {
+  const { redis, callAgent } = runtime;
+  const { runId, module } = request;
+  const { agentId, messages, after, plan } = await prepareMessages(runtime, request, progress);
+  if (plan?.clarification) return emitDelta(redis, request, progress, plan.clarification);
   const output = new AssistantOutputFilter();
-  const concise = conciseTurn(module, request.content.text);
+  // 活动助手即使细说也要先核对本轮是否真的发了所说的图，不能先把错误的确认送到页面。
+  const verify = module === "people" || module === "activity";
   for await (const delta of callAgent(
     agentId,
     runId,
@@ -213,12 +233,16 @@ async function answerTurn(runtime: TurnRuntime, request: Turn, progress: Progres
   )) {
     if (delta.text) {
       const visible = output.push(delta.text);
-      if (!concise) await emitDelta(redis, request, progress, visible);
+      if (!verify) await emitDelta(redis, request, progress, visible);
     }
     if (delta.finish) progress.finish = delta.finish;
   }
-  const tail = output.flush();
-  await emitDelta(redis, request, progress, concise ? conciseAnswer(output.result()) : tail);
+  let answer = output.flush();
+  if (verify) {
+    answer = await chartAnswer(redis, request, after, plan, output.result());
+    if (conciseTurn(module, request.content.text)) answer = conciseAnswer(answer);
+  }
+  await emitDelta(redis, request, progress, answer);
   if (!progress.answer.trim() && module === "profile" && progress.finish !== "error") {
     progress.answer = "";
     await emitDelta(redis, request, progress, "我们继续聊刚才的话题。你可以直接告诉我你的想法。");

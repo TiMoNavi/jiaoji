@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { toMcpToolName, type ASSISTANT_INTERNAL, type InternalApi } from "@jiaoji/schema";
 import type { AgentTool } from "@jiaoji/server";
 import { expect, it, vi } from "vitest";
-import { createGateway, delegate, type AssistantApi } from "../src/gateway";
+import { createGateway, delegate, type AssistantApi, type TurnDelegation } from "../src/gateway";
 import type { Redis } from "../src/replay";
 import type { createAgentStore } from "../src/store";
 
@@ -89,7 +89,11 @@ function invoke(
   };
 }
 
-async function channel(tool: string, disconnected = false) {
+async function channel(
+  tool: string,
+  disconnected = false,
+  expectedChart?: TurnDelegation["expectedChart"],
+) {
   const context = fixture();
   const { redis, store, matches } = context;
   const runId = randomUUID(),
@@ -98,6 +102,7 @@ async function channel(tool: string, disconnected = false) {
     userId,
     conversationId,
     turn: 1,
+    expectedChart,
     assistant: { event_id: eventId, ref: "preset:people", purpose: "people" },
   });
   const call = vi.fn<InternalApi<typeof ASSISTANT_INTERNAL>["call"]>(async () =>
@@ -236,6 +241,33 @@ it("全场图只送出引用，不要求先推荐、写入推荐历史或带出�
   expect(cache.join("")).not.toContain(paper.id);
   expect((await ask({ kind: "person", person_id: paper.id })).isError).toBe(true);
   expect(call).toHaveBeenCalledTimes(1);
+});
+
+it("图表委派在调用助手前锁定已选的人和类型，不能换成其他有权查看的人", async () => {
+  const expected = { kind: "pair" as const, person_id: model.id };
+  const { ask, call, cache, history } = await channel("ui.show_skills", false, expected);
+  history.require_history = true;
+  history.expected_ids = [paper.id, model.id];
+  const data = {
+    directive_id: randomUUID(),
+    tool: "ui.show_people",
+    args: { people: [paper, model] },
+  };
+  cache.push(JSON.stringify({ type: "ui.directive", data }));
+  const args = { ...expected, event_id: eventId, conversation_id: conversationId };
+  call.mockResolvedValue(response({ delivered: true }, [{ tool: "ui.show_skills", args }]));
+  for (const wrong of [
+    { kind: "event" },
+    { kind: "pair", position: 1 },
+    { kind: "pair", person_id: paper.id },
+    { kind: "person", position: 2 },
+  ])
+    expect((await ask(wrong)).isError).toBe(true);
+  expect(call).not.toHaveBeenCalled();
+  expect(cache.join("")).not.toContain('"tool":"ui.show_skills","args"');
+  expect((await ask({ kind: "pair", position: 2 })).isError).toBe(false);
+  expect(call).toHaveBeenCalledTimes(1);
+  expect(call.mock.calls[0]?.[0].owner).not.toHaveProperty("expectedChart");
 });
 
 it("按最后已交付一批的顺序定位，越界或工具私自换人被拦下", async () => {
