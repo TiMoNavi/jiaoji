@@ -8,6 +8,35 @@ import { inbox, peerRows } from "./inbox-access.mjs";
 export const accountPath = "/api/account/me";
 export const logoutPath = "/api/auth/logout";
 
+// 在浏览器里核对原来那份文档。空白页和重载后的新文档都不能作为清除旧内容的证据。
+export function clearedInbox({ doc, values }) {
+  return (
+    doc === document &&
+    !!doc.querySelector(".mail-title") &&
+    !doc.querySelector(".mail-card,.mail-note,.mail-channels,.jj-friend-channels") &&
+    !values.some((value) => doc.body.textContent.includes(value))
+  );
+}
+
+function accepted(pending, sender) {
+  const row = {
+    ...pending,
+    id: randomUUID(),
+    status: "accepted",
+    requesterId: randomUUID(),
+    requesterName: sender + "的搭档",
+    message: sender + "介绍我来对照一下步骤图。",
+  };
+  const value = randomUUID().slice(0, 12) + "@example.invalid";
+  const friend = {
+    grant_id: row.id,
+    user_id: row.requesterId,
+    name: row.requesterName,
+    channels: [{ kind: "email", label: "邮箱", value }],
+  };
+  return { row, friend, value };
+}
+
 function sample(event, kind, title, sender, message) {
   const { member } = fixtureFor(event, kind);
   const name = member[accountPath].display_name;
@@ -29,13 +58,17 @@ function sample(event, kind, title, sender, message) {
     targetName: "竹青",
     message: "要一起画个草图吗？",
   };
-  member[inbox] = { incoming: [received], outgoing: [sent], contacts: [] };
+  const { row, friend, value } = accepted(pending, sender);
+  member[inbox] = { incoming: [received, row], outgoing: [sent], contacts: [friend] };
   member["/api/match/people/" + requesterId] = PersonDetail.parse({
     brief: { id: requesterId, name: sender },
     facts: [],
   });
   member["/api/me/contact-qrs"] = { wechat: false, social: false };
-  return { member, labels: { name, title, sender, message } };
+  return {
+    member,
+    labels: { name, title, sender, message, accepted: row.message, channel: value },
+  };
 }
 
 export async function identityScene() {

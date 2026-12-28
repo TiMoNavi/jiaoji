@@ -6,7 +6,13 @@ import { origin } from "./backend.mjs";
 import { viewports } from "./capture.mjs";
 import { localOnly } from "./local-only.mjs";
 import { inbox } from "./inbox-access.mjs";
-import { accountPath, identityScene, logoutPath, routeScene } from "./inbox-identity-data.mjs";
+import {
+  accountPath,
+  clearedInbox,
+  identityScene,
+  logoutPath,
+  routeScene,
+} from "./inbox-identity-data.mjs";
 
 const button = (root, name) => root.getByRole("button", { name, exact: true });
 const exact = (root, text) => root.getByText(text, { exact: true });
@@ -21,12 +27,15 @@ function watchIdentity({ first, second }) {
   const original = count("inbox") === 1;
   window.addEventListener("storage", (event) => {
     if (event.key !== "jiaoji-account-logout") return;
+    const row = document.querySelector(".mail-card[data-contact]");
     const native =
       event.isTrusted &&
       event.storageArea === localStorage &&
       new URL(event.url).pathname === "/me" &&
       event.oldValue === null &&
-      /^\d+$/.test(event.newValue);
+      /^\d+$/.test(event.newValue) &&
+      row?.querySelector(".mail-note")?.textContent === second.accepted &&
+      row?.querySelector(".jj-friend-channels dd")?.textContent === second.channel;
     mark(native ? "logout" : "invalid");
   });
   const observer = new MutationObserver(() => {
@@ -37,7 +46,9 @@ function watchIdentity({ first, second }) {
     const heading = (label) =>
       has(".mail-scope strong", label.title) || has(".tp-side-me b", label.name);
     const content = (label) =>
-      has(".mail-note", label.message) || has(".mail-card h2", label.sender);
+      has(".mail-note", label.message) ||
+      has(".mail-card h2", label.sender) ||
+      has(".jj-friend-channels dd", label.channel);
     if (
       (content(second) && (original || heading(first))) ||
       (content(first) && (!original || heading(second)))
@@ -61,16 +72,34 @@ async function assertSignals(page, loads, signals) {
   assert.deepEqual(counts, [loads, signals, 0, 0, signals], "页面刷新、退出通知或账号归属不符");
 }
 
+async function assertFriend(ready, { accepted, channel }) {
+  const card = ready.locator(".mail-card[data-contact]");
+  await card.locator("[data-message]").scrollIntoViewIfNeeded();
+  const field = card.locator(".jj-friend-channels dd").first();
+  await field.waitFor();
+  await field.scrollIntoViewIfNeeded();
+  assert(
+    await field.evaluate((node, expected) => node.textContent === expected, channel),
+    "好友授权与当前账号不符",
+  );
+  assert((await card.locator(".mail-note").textContent()) === accepted, "好友的申请记录不符");
+}
+
 async function assertInbox(page, current, other) {
   const { title, sender, message } = current.labels;
   const ready = list(page);
   await exact(ready.locator(".mail-scope"), title).waitFor();
-  await exact(ready.locator(".mail-card"), sender).waitFor();
-  await exact(ready.locator(".mail-card"), message).waitFor();
-  assert.equal(await ready.locator(".mail-card").count(), 1);
-  const text = await page.locator("body").innerText();
-  for (const value of Object.values(other.labels))
-    assert(!text.includes(value), "旧身份或申请仍在页面");
+  const pending = ready.locator(".mail-card[data-pending]");
+  await exact(pending, sender).waitFor();
+  await pending.locator("[data-message]").scrollIntoViewIfNeeded();
+  await exact(pending, message).waitFor();
+  await assertFriend(ready, current.labels);
+  assert.equal(await ready.locator(".mail-card").count(), 2);
+  const clean = await page.evaluate(
+    (values) => !values.some((value) => document.body.textContent.includes(value)),
+    Object.values(other.labels),
+  );
+  assert(clean, "旧身份、申请或好友渠道仍在页面");
 }
 
 async function openSettings(page, account) {
@@ -83,9 +112,8 @@ async function openSettings(page, account) {
   await button(main, "退出登录").waitFor();
 }
 
-// 暂停这一页的下一次身份读取，检查数据到达而身份尚未核准的瞬间。
-async function duringVerification(page, action, inspect) {
-  const path = origin + accountPath;
+// 只暂停下一次指定请求。核对完成后继续走原来的本机响应。
+async function whileHeld(page, path, action, inspect) {
   let resume;
   const waiting = new Promise((resolve) => {
     resume = resolve;
@@ -99,10 +127,30 @@ async function duringVerification(page, action, inspect) {
     { times: 1 },
   );
   try {
-    await Promise.all([page.waitForRequest(path), action()]);
-    await inspect();
+    const [request] = await Promise.all([page.waitForRequest(path), action()]);
+    await inspect(request);
   } finally {
     resume();
+  }
+}
+
+// 保存旧文档本身。重载请求已经发出、下一个页面还没收到时，检查申请和渠道都已从旧文档移除。
+async function beforeReload(page, scene, loads, signals, action) {
+  const texts = [scene.first, scene.second].flatMap(({ labels }) => [
+    labels.sender,
+    labels.message,
+    labels.accepted,
+    labels.channel,
+  ]);
+  const prior = await page.evaluateHandle((values) => ({ doc: document, values }), texts);
+  try {
+    await whileHeld(page, page.url(), action, async (request) => {
+      assert(request.isNavigationRequest() && request.frame() === page.mainFrame());
+      await page.waitForFunction(clearedInbox, prior, { polling: 50, timeout: 4000 });
+      await assertSignals(page, loads, signals);
+    });
+  } finally {
+    await prior.dispose();
   }
 }
 
@@ -120,7 +168,7 @@ async function retainSupplement(page) {
       window.dispatchEvent(new FocusEvent("blur"));
       window.dispatchEvent(new FocusEvent("focus"));
     });
-  await duringVerification(page, focus, async () => {
+  await whileHeld(page, origin + accountPath, focus, async () => {
     const checking = page.locator(".mail-list[data-checking]");
     await checking.waitFor({ state: "attached" });
     assert(await checking.isHidden(), "身份核对中仍显示旧内容");
@@ -132,16 +180,27 @@ async function retainSupplement(page) {
 }
 
 async function switchAccount(page, scene) {
-  scene.current = scene.second;
   const refresh = () =>
     Promise.all([
       page.waitForResponse((res) => res.url() === origin + inbox && res.ok()),
       button(page, "刷新收件箱").click(),
     ]);
-  await duringVerification(page, refresh, async () => {
-    await page.locator('.mail-list[aria-busy="true"]').waitFor();
-    assert.equal(await page.locator(".mail-card").count(), 0);
-    await assertSignals(page, 1, 0);
+  await beforeReload(page, scene, 1, 0, async () => {
+    // 在下一次整批读取时模拟另一窗口已经换号。避免刷新按钮滚入视野时误伤前一账号的单项复核。
+    await page.route(
+      origin + inbox,
+      (route) => {
+        scene.current = scene.second;
+        return route.fallback();
+      },
+      { times: 1 },
+    );
+    await whileHeld(page, origin + accountPath, refresh, async () => {
+      assert(scene.current === scene.second);
+      await page.locator('.mail-list[aria-busy="true"]').waitFor();
+      assert.equal(await page.locator(".mail-card").count(), 0);
+      await assertSignals(page, 1, 0);
+    });
   });
   await assertInbox(page, scene.second, scene.first);
   await assertSignals(page, 2, 0);
@@ -175,15 +234,11 @@ async function logoutSucceeds(settings, page, scene) {
     page.waitForURL(
       (url) => url.pathname === "/login" && url.searchParams.get("return_to") === "/inbox",
     ),
-    button(dialog, "重试退出").click(),
+    beforeReload(page, scene, 2, 1, () => button(dialog, "重试退出").click()),
   ]);
   assert.deepEqual(scene.logouts, [503, 200, 204]);
   assert(scene.current === null);
   await assertSignals(page, 3, 1);
-  assert.equal(
-    await page.locator(".mail-card,.mail-note,.mail-scope,.jj-friend-channels").count(),
-    0,
-  );
 }
 
 async function openPage(context, scene, role) {
