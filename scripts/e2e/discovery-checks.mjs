@@ -48,7 +48,7 @@ export function privateData(value) {
 
 export function checkPersonCard(data, visibleNeeds) {
   const { card, ...rest } = data;
-  const keys = ["avatar", "tagline", "identity", "work", "offers", "needs"];
+  const keys = ["avatar", "tagline", "identity", "work", "offers", "needs", "interests"];
   verify(
     card &&
       typeof card.tagline === "string" &&
@@ -61,12 +61,33 @@ export function checkPersonCard(data, visibleNeeds) {
       "卡片栏目格式不符",
     );
   }
+  if (card.interests !== undefined) {
+    const title = visibleNeeds.includes(proof.need) ? "观测彗星" : "排球训练";
+    verify(isDeepStrictEqual(card.interests, [{ title }]), "兴趣栏目混入未授权的内容");
+  }
   verify(isDeepStrictEqual(card.needs, visibleNeeds), "应展示的同场需要与卡片不符");
-  // 只有这一处允许出现同场需要。理由、正文和其他属性仍逐一核对。
+  // 同场需要的原文只在这个栏目里放行，其他字段仍逐一核对。
   privateData({ ...rest, card: { ...card, needs: [] } });
 }
 
-export function cardFor(items, helper, kind) {
+// 这对虚构成员只有两项公开技能。缩短时可以省去“为校园导览”，不能丢掉事实或互换归属。
+function reasonFor(person, team) {
+  const { reason, kind } = person;
+  verify(typeof reason === "string" && reason.length <= 30, "推荐理由缺失或超过 30 字");
+  const offer = "TA" + proof.help;
+  if (kind === "mutual") {
+    const mine = proof.mine.replace(/^为校园导览/u, "");
+    verify(reason === offer + "，你" + mine, "互补理由缺少双方允许引用的依据或归属错误");
+  } else {
+    verify(!/路线图|帮到对方|你提到|对方也|私密|互补/.test(reason), "私密需要暴露反向理由");
+    const expected = team ? offer + "，可聊聊队里怎么分工" : "你想" + proof.need + "，" + offer;
+    verify(reason === expected, "单向理由未对应本次公开需要或队伍缺口与本人经历");
+  }
+  // 只排除这句已校验过的公开需要，不能整体放宽详情、画像和其他字段的私密检查。
+  return reason.replace(proof.need, "");
+}
+
+export function cardFor(items, helper, kind, team = false) {
   const people = items.filter((row) => row.kind === "person");
   verify(people.length === 1, "人物卡缺失、重复或混入不合格成员");
   const [item] = people;
@@ -79,27 +100,44 @@ export function cardFor(items, helper, kind) {
     person.id === helper.id && person.display_name === proof.name && person.recommendation_id,
     "没找到本次推荐的人",
   );
-  verify(person.kind === kind && person.reason.includes(proof.help), "推荐没有引用有效依据");
-  if (kind === "mutual") {
-    verify(person.reason.includes(proof.mine), "双方都有公开依据却只说了一边");
-  } else {
-    verify(!/路线图|帮到对方|你提到|对方也|私密|互补/.test(person.reason), "私密需要暴露反向理由");
-  }
-  checkPersonCard(person, kind === "mutual" ? [proof.privateNeed] : []);
+  verify(person.kind === kind, "推荐关系与双方授权不符");
+  const reason = reasonFor(person, team);
+  checkPersonCard({ ...person, reason }, kind === "mutual" ? [proof.privateNeed] : []);
   return person;
 }
 
-export function checkDetail(detail, card) {
-  checkPersonCard(detail, card.kind === "mutual" ? [proof.privateNeed] : []);
+export function checkOffer(detail, text) {
+  const fact = detail.page?.facts.find(
+    (item) => item.text === text && item.role === "offer" && item.block === "offers",
+  );
+  verify(
+    fact?.id &&
+      detail.card.offers.includes(text) &&
+      detail.facts.some(
+        (row) =>
+          row.id === fact.id &&
+          row.role === fact.role &&
+          row.block === fact.block &&
+          row.text === text,
+      ),
+    "卡片、完整主页与可引用事实中没有同一条公开供给",
+  );
+}
+
+export function checkDetail(detail, card, team = false) {
+  verify(
+    detail.brief?.reason === card.reason &&
+      detail.brief?.recommendation_id === card.recommendation_id,
+    "详情与本次推荐的理由或编号不符",
+  );
+  const brief = { ...detail.brief, reason: reasonFor(card, team) };
+  checkPersonCard({ ...detail, brief }, card.kind === "mutual" ? [proof.privateNeed] : []);
   verify(isDeepStrictEqual(detail.card, card.card), "卡片和详情的可见内容不一致");
   verify(
     detail.brief?.id === card.id && detail.page?.owner?.displayName === proof.name,
     "旧卡混入其他人的主页或没有完整发布页",
   );
-  verify(
-    detail.page.facts.some((fact) => fact.text === proof.help),
-    "完整主页缺少推荐所依据的事实",
-  );
+  checkOffer(detail, proof.help);
 }
 
 async function read(actor, path) {
@@ -123,9 +161,10 @@ export async function feed(room, path = discover(room)) {
   return data.items;
 }
 
-export async function shown(room, path, kind = "help") {
-  const card = cardFor(await feed(room, path), room.helper, kind);
-  checkDetail(await read(room.seeker, detailPath(room, card)), card);
+export async function shown(room, path = discover(room), kind = "help") {
+  const team = path.startsWith(root(room) + "/teams/");
+  const card = cardFor(await feed(room, path), room.helper, kind, team);
+  checkDetail(await read(room.seeker, detailPath(room, card)), card, team);
   return card;
 }
 

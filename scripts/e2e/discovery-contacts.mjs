@@ -5,6 +5,7 @@ import { send } from "./registration-client.mjs";
 import { section, verify } from "./onsite-client.mjs";
 import {
   absent,
+  checkOffer,
   checkPersonCard,
   discover,
   privateData,
@@ -119,10 +120,12 @@ async function senderCard(room, id, card) {
   const path = incomingPath(room, id);
   const detail = await send(room.helper, path);
   checkPersonCard(detail, [proof.need]);
+  checkOffer(detail, proof.mine);
+  const mine = proof.mine.replace(/^为校园导览/u, "");
   verify(
     detail.brief.id === room.seeker.id &&
-      detail.brief.reason?.trim() &&
-      detail.page?.facts?.some((fact) => fact.text === proof.mine) &&
+      detail.brief.reason === "TA" + mine + "，你" + proof.help &&
+      detail.brief.reason.length <= 30 &&
       !JSON.stringify(detail).includes(card.recommendation_id),
     "来件未提供收件人能看的依据，或串入原推荐编号",
   );
@@ -256,6 +259,51 @@ async function confirm(room, id, card) {
   await shown(room, discover(room));
 }
 
+async function mailboxes(room) {
+  const sent = await send(room.seeker, inbox);
+  const received = await send(room.helper, inbox);
+  const index = await send(room.helper, requests + "?event_id=" + room.id);
+  return { sent, received, index };
+}
+
+async function sendAndWithdraw(room, message, before) {
+  const input = { ...invitation(room), message };
+  const grant = await send(room.seeker, requests, "POST", 201, input);
+  verify(grant.id && grant.status === "pending" && grant.already_sent === false, "附言未新建申请");
+  const [letter] = await pending(room, 1);
+  verify(
+    letter.id === grant.id &&
+      letter.requesterId === room.seeker.id &&
+      letter.targetId === room.helper.id &&
+      letter.message === message,
+    "收到的申请与本次发件人、收件人或新留言不符",
+  );
+  const receipt = await send(room.seeker, requests + "/" + grant.id, "PATCH", 200, {
+    action: "withdraw",
+  });
+  verify(receipt.id === grant.id && receipt.status === "revoked", "附言申请撤回失败");
+  verify(isDeepStrictEqual(await mailboxes(room), before), "撤回后仍有来信或影响了原有申请");
+  return grant.id;
+}
+
+async function resendLimit({ id, writers }) {
+  // 两名已经入场的写信人此前只给乔岚发过请求，保留这些来信以验证限额按对象隔离。
+  const [seeker, helper] = writers;
+  const room = { id, seeker, helper };
+  const before = await mailboxes(room);
+  verify(!before.received.incoming.length && !before.index.incoming.length, "检查前已有其他来信");
+  const first = await sendAndWithdraw(room, "想交流场馆路线的标记方法", before);
+  const second = await sendAndWithdraw(room, "可以一起核对拐角的路标吗？", before);
+  verify(first !== second, "换留言重发未生成独立申请");
+  const input = { ...invitation(room), message: "还想请教楼层标识的画法" };
+  const result = await send(seeker, requests, "POST", 429, input);
+  verify(
+    result.error?.code === "resend_limit_reached" && !result.id,
+    "未按撤回重发限额拒绝第三次申请",
+  );
+  verify(isDeepStrictEqual(await mailboxes(room), before), "超限后仍有来信或影响了原有申请");
+}
+
 export async function connections(room, withNotices) {
   await addChannel(room.helper, proof.contact);
   await addChannel(room.seeker, proof.senderContact);
@@ -274,4 +322,5 @@ export async function connections(room, withNotices) {
   await absent(room);
   await absent(room, teammates(room));
   await section("同意后双方按设置交换联系方式", () => confirm(room, id, card));
+  await section("同场撤回后换留言只可重发一次", () => resendLimit(room));
 }
