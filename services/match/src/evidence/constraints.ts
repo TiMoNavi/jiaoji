@@ -36,7 +36,7 @@ const restricted =
 const uncertain =
   /不确定|不一定|未必|未定|待定|没定|没确定|也许|或许|可能(?:会|还|需|可|能|提供|帮|借)|在(?:协商|商量|商议|确认)|(?:协商|商量|商议|确认)中|(?:需|要|待)(?:另行|再)?(?:协商|商量|商议|确认|批准)|另谈/u;
 const prerequisite =
-  /(?:^|[。！；，;,\n])\s*(?:必须|务必|需(?!求)|须|得先|要先|条件是)|[需须等经待得先要][^。！；，;,\n]{0,16}(?:同意|许可|审核|审批|批准|授权|签字|签收|签约|签署|押金|保证金)|(?:支付|缴纳|预付|收取|交).{0,6}(?:押金|保证金|定金|费用)/u;
+  /(?:^|[。！；，;,\n])\s*(?:必须|务必|需(?!求)|须|得先|要先|条件是|押金|保证金|定金|租金)|[需须等经待得先要][^。！；，;,\n]{0,16}(?:同意|许可|审核|审批|批准|授权|签字|签收|签约|签署|押金|保证金)|(?:支付|缴纳|预付|收取|交).{0,6}(?:押金|保证金|定金|费用)/u;
 
 /** 否定或限制可能另起一句。未能核实适用范围时不能只凭前面的肯定句判断。 */
 export function constrainedClaim(text: string) {
@@ -49,7 +49,20 @@ export function constrainedClaim(text: string) {
 const performed =
   /(?:[做写拍剪画录教带搭修讲调测建]|制作|实现|研发|搭建|主持|设计|完成|维护|组织|策划|编写|修复|开发|参与|调试|校准|排查|解决|优化|演示|示范|指导|讲解|培训|管理|负责|带领|协助|测试|验证|分析|研究|改进|改造|绘制|整理|记录|拍摄|录制|剪辑|编辑|采访|校对|翻译|公开|分享|发布|运营|策展|布置|安装|维修|加工|操作|跟进|对接|实施|主导)[过了]/u;
 const action =
-  /曾任|已完成|已上线|曾负责|负责.{2,}|独立.{2,}|已发布|已发表|有.{2,15}(?:案例|经验|样片|作品)|^(?:我|本人)?(?:会|能|可以|擅长|提供|愿意).{2,}/u;
+  /^(?:我|本人)?(?:曾任|已完成|已上线|已发布|已发表|有.{2,15}(?:案例|经验|样片|作品)|(?:曾负责|只?负责|独立|会|能|可以|擅长|提供|愿意).{2,})/u;
+
+// 一段里的本人动作不能给另一段的转述背书。仅保留明确的自述、署名或场景前缀。
+function attributable(part: string) {
+  if (/负责.+的(?:人)?是/u.test(part)) return false;
+  const verb = performed.exec(part);
+  if (!verb) return !part.includes("负责") || action.test(part.trim());
+  const before = part.slice(0, verb.index).trim();
+  if (/^(?:我|本人)?(?:曾经|曾|此前|以前|独立|亲自)?$/u.test(before)) return true;
+  return (
+    verb[0].endsWith("过") &&
+    /^(?:我|本人)?(?:署名|在[\p{Script=Han}\s]{1,20}[中里]|为[\p{Script=Han}]{2,12})$/u.test(before)
+  );
+}
 
 export function independentAction(text: string) {
   const body = text.replace(/^(?:我|本人)/u, "");
@@ -92,6 +105,7 @@ export function supports(
   if (offer && category && offer !== category) return false;
   if (constrainedClaim(quote) || tentative.test(quote) || passive.test(quote)) return false;
   const work = quote.replace(titles, " ");
+  if (!work.split(/[，,]/u).every(attributable)) return false;
   if (
     /导师|教练|师傅|讲师|授课|培训师|教我/u.test(need) &&
     !/教过|指导过|授课|带过|能教|可教|可以教|可以带|带教|教练|讲师/u.test(work)
