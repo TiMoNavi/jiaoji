@@ -11,6 +11,7 @@ import {
   privateData,
   proof,
   respond,
+  root,
   shown,
   teammates,
 } from "./discovery-checks.mjs";
@@ -117,17 +118,22 @@ function incomingPath(room, id) {
 }
 
 async function senderCard(room, id, card) {
+  // 收件人已被移出后重新入场，上一份入场记录的需要不能继续产生互补理由。
+  const needs = await send(room.helper, root(room) + "/needs");
+  verify(needs.items.length === 0, "重新入场后仍在使用上次的需要");
   const path = incomingPath(room, id);
   const detail = await send(room.helper, path);
   checkPersonCard(detail, [proof.need]);
   checkOffer(detail, proof.mine);
-  const mine = proof.mine.replace(/^为校园导览/u, "");
+  const { brief } = detail;
+  verify(brief.id === room.seeker.id, "来件没有绑定本次发件人");
   verify(
-    detail.brief.id === room.seeker.id &&
-      detail.brief.reason === "TA" + mine + "，你" + proof.help &&
-      detail.brief.reason.length <= 30 &&
-      !JSON.stringify(detail).includes(card.recommendation_id),
-    "来件未提供收件人能看的依据，或串入原推荐编号",
+    brief.reason === "TA想认识你，资料里提到「" + proof.mine + "」" && brief.reason.length <= 30,
+    "收件人没有当前需要时，来件只能引用发件人的公开供给",
+  );
+  verify(
+    !("recommendation_id" in brief) && !JSON.stringify(detail).includes(card.recommendation_id),
+    "来件泄露了发件人的推荐编号",
   );
   await send(room.helper, path + "&recommendation_id=" + card.recommendation_id, "GET", 400);
   await send(room.seeker, path, "GET", 404);
