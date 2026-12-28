@@ -138,13 +138,43 @@ it("非授权事实、含社交账号的原文和模型返回的联系方式都�
   expect(JSON.stringify({ result, sent })).not.toMatch(/只作排序|小红书|测试称呼|example/u);
 });
 
-it("单人答复不能照抄内部序号，重复出现则只展示无序号的获准原话", async () => {
-  const people = [{ label: "千海", card: cardOf("平时和朋友轮流记录海鸟种类") }];
-  const chat: ChatFn = async () => ({ content: "第1位会观察鸟类。" });
-  const result = await answerQuestion(chat, { question: "能帮我什么", people });
-  expect(result.grounded).toBe(false);
-  expect(result.answer).not.toContain("第1位");
-  expect(result.answer).toContain("平时和朋友轮流记录海鸟种类");
+it.each(["第1位", "第 1 位", "第１位", "第一位"])(
+  "单人答复不能照抄内部序号 %s，重复出现则只展示无序号的获准原话",
+  async (alias) => {
+    const people = [{ label: "千海", card: cardOf("平时和朋友轮流记录海鸟种类") }];
+    const chat: ChatFn = async () => ({ content: alias + "会观察鸟类。" });
+    const result = await answerQuestion(chat, { question: "能帮我什么", people });
+    expect(result.grounded).toBe(false);
+    expect(result.answer).not.toContain("第1位");
+    expect(result.answer).toContain("平时和朋友轮流记录海鸟种类");
+  },
+);
+
+it.each(["TA 在比赛中拿到第1位。", "TA 把安全放在第一位。"])(
+  "正文排名不作匿名编号拦截 · %s",
+  async (answer) => {
+    const people = [{ label: "池溪", card: cardOf(answer) }];
+    const chat: ChatFn = async ({ label }) => ({
+      content: label === "追问回答" ? answer : '{"unsupported":[]}',
+    });
+    const result = await answerQuestion(chat, { question: "做过什么", people });
+    expect(result).toEqual({ grounded: true, answer });
+  },
+);
+
+it.each([true, false])("多人核对通过或回退原句都按原始序号标明归属 · %s", async (grounded) => {
+  const people = [
+    { label: "池溪", card: cardOf("参加过划艇比赛") },
+    { label: "千海", card: cardOf("参加过飞盘比赛") },
+  ];
+  const answer = "第1位参加过划艇比赛，第2位参加过飞盘比赛。";
+  const chat: ChatFn = async ({ label }) => ({
+    content:
+      label === "追问回答" ? answer : JSON.stringify({ unsupported: grounded ? [] : [answer] }),
+  });
+  const result = await answerQuestion(chat, { question: "他们做过什么", people });
+  expect(result.grounded).toBe(grounded);
+  expect(result.answer).toMatch(/第1位.*划艇比赛.*第2位.*飞盘比赛/su);
 });
 
 it("核对拒绝跨领域联想后，重写只留下直接交集并明说另一问题缺少依据", async () => {
