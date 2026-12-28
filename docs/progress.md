@@ -16,6 +16,11 @@
 - [第二轮批复第 9 节逐项复核](phase-3/revision-2.md) · [两段录屏与手机电脑图册](https://github.com/TiMoNavi/jiaoji/blob/codex/review-phase-3/review/phase-3/revision-2/README.md) · [三对人、九个真实问答](phase-3/round-2-cloud.md) · [第一轮记录](phase-3/revision.md)。
 - DeepSeek Flash 第二轮估算 0.075860 元。云朵和星球两轮合计约 0.210374 元（上限 3 元），全部测试累计约 0.928746 元（总上限 20 元）。未查实际账单。新的实际调用仍须经 Codex 提问确认。
 
+## 2026-12-28 · 45 组说法与六种缺席原因 · `codex/p3t-candidates`、`codex/p3t-roster-report`
+
+- [逐组核对](phase-3/revision-3-roster.md)。`9974f46` 的 45 组虚构原话均出现在刷卡、星球和交给模型的名单中。13 人排第一，32 人排在两位对照之后。提问“想认识做投资的人”，木槿的“天使投资人”仍在。星球放 24 人时，67 位符合条件的人都能交给对话评估。这里用模型替身测范围，真实模型效果另测。
+- 找人包 `pnpm --filter @jiaoji/match exec vitest run <对应文件> --maxWorkers=1` 四批分别通过 56、378、286、107 项，批次有重叠。12 项真实 Redis 检查待整仓验证。格式、ESLint、行数、Git 差异检查均通过。单包类型仍待整合 `assembly.ts` 两处方法和 `tools.ts` 原有的旧留言字段。23:05:15 二组停写，23:05:39 三组继续处理旧经历。
+
 ## 2026-12-28 · 分开核对各组边界 · `codex/p3t-coverage`
 
 - 第一组后端 `6066cc8` 在联系包跑类型和单进程 Vitest，9 个文件 82 项通过。独立复核提醒，若最后一封申请达到积压上限，原推荐可能刚好失效。第一组追加了响应丢失的重试检查。三组不再写入后，一组独占 `discover/card-data.ts` 的来件取值，不能伪造推荐号。
