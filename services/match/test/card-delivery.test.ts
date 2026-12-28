@@ -175,6 +175,7 @@ it("来信只凭收件人自己的许可和当前可见事实解释，不访问�
   const detail = PersonDetail.parse(await res.json());
   expect(detail.card).toMatchObject(expected);
   expect(detail.brief.reason).toContain("室内定位");
+  expect(detail.brief.reason!.length).toBeLessThanOrEqual(30);
   expect(detail.brief.recommendation_id).toBeUndefined();
   expect(f.incomingSource).toHaveBeenCalledTimes(2);
   expect(f.incomingSource).toHaveBeenCalledWith({
@@ -183,6 +184,21 @@ it("来信只凭收件人自己的许可和当前可见事实解释，不访问�
     grant_id: f.grant,
   });
   expect(read).not.toHaveBeenCalled();
+  expect(f.chat).not.toHaveBeenCalled();
+});
+
+it("没有匹配关系的来信不猜测原因，不截断大段经历，也不复述私密需要", async () => {
+  const f = fixture();
+  f.s.needs.clear();
+  f.s.needs.set(f.target, needs("私密意向", true));
+  const first = f.s.other.rank[0]!;
+  const long = { ...first, text: "经历写得很长".repeat(40) };
+  f.s.other.rank = [long];
+  f.s.other.cite = [long];
+  const detail = PersonDetail.parse(await (await f.request()).json());
+  expect(detail.brief.reason).toContain("认识请求");
+  expect(detail.brief.reason!.length).toBeLessThanOrEqual(30);
+  expect(detail.brief.reason).not.toMatch(/经历写得很长|私密意向|想找|也需要/u);
   expect(f.chat).not.toHaveBeenCalled();
 });
 

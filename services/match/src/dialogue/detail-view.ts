@@ -5,6 +5,7 @@ import type { Frame } from "../discovery/access";
 import { visiblePublication } from "../discovery/person";
 import { judgePair } from "../evidence";
 import { authorized } from "../evidence/authorization";
+import { invitationLine } from "../evidence/reason";
 import { MatchError } from "../service/results";
 import { approvedIntro } from "../service/brief-view";
 
@@ -39,9 +40,7 @@ export async function incomingReason(
     candidate: { profile, needs: needs?.get(id) },
   });
   if (card) return { reason: card.reason };
-  const item =
-    quotable.find((fact) => fact.role === "offer" || fact.role === "evidence") ?? quotable[0]!;
-  return { reason: "对方提到「" + item.text.slice(0, 180) + "」，可以从这里聊起。" };
+  return { reason: invitationLine(quotable) };
 }
 
 export async function detailView(
