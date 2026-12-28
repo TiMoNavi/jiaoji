@@ -146,7 +146,8 @@ function routes(db: Db, key: string, services: ReturnType<typeof directory>["ser
   return { send, decide, inbox, call };
 }
 
-export function campus(db: Db, options: { clock?: () => Date; dailyBlankLimit?: number } = {}) {
+type Settings = { clock?: () => Date; dailyBlankLimit?: number; withdrawResendLimit?: number };
+export function campus(db: Db, options: Settings = {}) {
   const key = randomUUID();
   const group = participants();
   const { services, ...checks } = directory(group);

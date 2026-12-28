@@ -25,7 +25,7 @@ import type { Redis } from "ioredis";
 import { Redis as RedisClient } from "ioredis";
 import { createApp, serveService, requiredEnv } from "@jiaoji/server";
 import { createContactModule } from "./index";
-import { dailyBlankLimit } from "./limits";
+import { dailyBlankLimit, withdrawResendLimit } from "./limits";
 import { expireIntroductions } from "./retention";
 import { createContactApi, eraseContacts } from "./public";
 
@@ -33,6 +33,7 @@ export interface ContactServiceOptions {
   db: Db;
   contactKey: string;
   dailyBlankLimit?: number;
+  withdrawResendLimit?: number;
   /** 站点来源，写接口只接受本站页面的请求 */
   origin: string;
   identityUrl: string;
@@ -48,6 +49,7 @@ function clients(options: ContactServiceOptions) {
   const { identityUrl, signupUrl, token, fetch } = options;
   return {
     dailyBlankLimit: dailyBlankLimit.parse(options.dailyBlankLimit),
+    withdrawResendLimit: withdrawResendLimit.parse(options.withdrawResendLimit),
     identity: internalClient("identity", IDENTITY_INTERNAL, { url: identityUrl, token, fetch }),
     signups: internalClient("signup", SIGNUP_INTERNAL, { url: signupUrl, token, fetch }),
     events: internalClient("event", EVENT_INTERNAL, { url: options.eventUrl, token, fetch }),
@@ -126,6 +128,7 @@ async function main(env = process.env) {
     contactKey: required("CONTACT_ENCRYPTION_KEY"),
     origin: new URL(required("AUTH_PUBLIC_ORIGIN")).origin,
     dailyBlankLimit: dailyBlankLimit.parse(env.CONTACT_DAILY_BLANK_LIMIT),
+    withdrawResendLimit: withdrawResendLimit.parse(env.CONTACT_WITHDRAW_RESEND_LIMIT),
     identityUrl: required("IDENTITY_SERVICE_URL"),
     signupUrl: required("SIGNUP_SERVICE_URL"),
     eventUrl: required("EVENT_SERVICE_URL"),
