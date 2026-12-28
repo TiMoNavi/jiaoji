@@ -16,6 +16,18 @@
 - [第二轮批复第 9 节逐项复核](phase-3/revision-2.md) · [两段录屏与手机电脑图册](https://github.com/TiMoNavi/jiaoji/blob/codex/review-phase-3/review/phase-3/revision-2/README.md) · [三对人、九个真实问答](phase-3/round-2-cloud.md) · [第一轮记录](phase-3/revision.md)。
 - DeepSeek Flash 第二轮估算 0.075860 元。云朵和星球两轮合计约 0.210374 元（上限 3 元），全部测试累计约 0.928746 元（总上限 20 元）。未查实际账单。新的实际调用仍须经 Codex 提问确认。
 
+## 2026-12-28 · 分开核对各组边界 · `codex/p3t-coverage`
+
+- 第一组后端 `6066cc8` 在联系包跑类型和单进程 Vitest，9 个文件 82 项通过。独立复核提醒，若最后一封申请达到积压上限，原推荐可能刚好失效。第一组追加了响应丢失的重试检查。三组不再写入后，一组独占 `discover/card-data.ts` 的来件取值，不能伪造推荐号。
+- 三组 `4282572` 在 blocks、web-kit、feature-profile 定向检查 63 项通过，补改后再跑 46 项通过。23:01:55 暂停写入，23:02:24 第五组开始。独立手机审查指出，无标点的旧经历可能长得放不下，仍会整条消失。合入前先补齐这个边界。
+- 更新分工如下。只改已分配的文件，第四组从现有对话运行环境提供 Redis 连接，不另开连接。第五组在三组结束画像预览改动后接手需要显示短句的三处调用。
+
+| 接手人 | 范围 | 依赖 | 复核重点 |
+| --- | --- | --- | --- |
+| 三组 · paper | 原有卡片范围，另独占 `packages/schema/src/match-card.ts` 的旧经历取值及对应测试、`revision/card-checks.mjs` 和 `revision-3/paper-*` | 独立手机审查和空出一个写入名额 | 首分句仅在原文、长句无标点时仍有读全文的路径，三档用例分别核对 |
+| 五组 · drafts | 原范围，另接 `apps/app/components/flow/interview-preview.tsx`、`packages/features/profile/src/views/{index.tsx,projection.ts}`、`packages/schema/src/story-extract.ts` 与导出和测试 | 公共短句结构和三组已完成的预览改动 | 两个入口都能看见选中的短句。原文摘句只判一次规则，供两端使用 |
+| 页面联调 · pages | 补 `revision/card-gallery.mjs` 与 `media.mjs`、`revision/search-portraits.mjs` 等演示数据 | 三组组件和一组交互 | 卡片按预期档位检查，演示中只使用默认卡通图，不把旧的手绘头像当作真实资料 |
+
 ## 2026-12-28 · 现行验收规则 · `codex/p3t-plan`
 
 - [开发验收](product/plan.md) B23–B28、U07–U12、R02 与[机制表](product/mechanisms.md)、[五场活动](product/scenarios.md)、[产品摘要](product/README.md)、[阶段规划](design/20-product-plan.md)同步更新。各场未发布画像时仍能问日程，刷卡、对话找人和队伍找人均要求发布。旧线框只作原稿。
