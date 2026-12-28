@@ -1,16 +1,31 @@
 import { check } from "../../invitation-live-api.mjs";
 import { click, exclude, findUrl, fits, label, until, visit } from "./sandbox.mjs";
 import { pairRoom, send } from "./event.mjs";
+import {
+  acceptOnce,
+  assertFriend,
+  checkIncoming,
+  composer,
+  observeApplications,
+  profile,
+  replayDraft,
+  requests,
+  sendChecked,
+  unsent,
+  verifyReason,
+} from "./application.mjs";
 
 const menu = (page) => page.getByRole("dialog", { name: "筛选和设置" });
 const face = (page) => page.locator(".jd-summary:visible").first();
-const pending = (page) => page.locator(".jr-pending");
-const requests = (person, event) => send(person, "/api/contacts/requests?event_id=" + event.id);
-const see = (person, other) => send(person, "/api/contacts/inbox?peer_id=" + other.id);
+const firstReason = "我给校园开放日画过导览路线，想请教室内定位的校准。";
+const followUp = "还想聊聊走到拐角时怎么记录误差。";
+const secondReason = "我在画校园导览图，能请教怎么把室内轨迹和路线对齐吗？";
+const editor = (form) => form.getByRole("textbox", { name: "申请理由" });
 
 async function open({ page }, event) {
   await page.bringToFront();
   await visit(page, findUrl(event.id));
+  await page.locator(".jd-yes:enabled").waitFor();
   await face(page).waitFor();
   const coach = page.getByRole("button", { name: "开始看", exact: true });
   if (await coach.isVisible()) await coach.click();
@@ -63,48 +78,52 @@ async function draw(person, event, other, privateMarker) {
   exclude(feed, person.contact, other.contact, privateMarker);
   check(feed.items.filter((row) => row.kind === "person").length === 1, "人物范围没有限制在本场");
   await face(page).click();
-  await page.getByRole("dialog", { name: other.name + "的画像" }).waitFor();
-  await click(page, "回到刷卡片");
+
+  const detail = profile(page, other);
+  await detail.waitFor();
+  exclude(await detail.innerText(), person.contact, other.contact, privateMarker);
+  await click(detail, "关闭");
 }
 
 async function undo(a, b, event) {
   const { page } = a;
-  let attempts = 0;
-  const count = (req) => {
-    if (req.method() === "POST" && new URL(req.url()).pathname === "/api/contacts/requests")
-      attempts++;
-  };
-  page.on("request", count);
+  const tracker = observeApplications(page);
+  const replay = await replayDraft(a, event, b);
   try {
     await swipe(page, -1);
     await click(page, "撤回上一张");
     await face(page).waitFor();
     await swipe(page, 1);
-    await click(pending(page), "撤回");
-    await face(page).waitFor();
-    await page.waitForTimeout(4300);
-    check(attempts === 0, "撤回后仍有申请发给服务器");
-    check(!(await requests(b, event)).incoming.length, "未发送的请求出现在对方收件箱");
+    const form = composer(page);
+    await editor(form).fill("临时写下的草稿，不发送。");
+    await click(form, "关闭");
+    await form.waitFor({ state: "hidden" });
+    await page.locator(".jd-yes:enabled").waitFor();
+    check((await face(page).innerText()).includes(b.name), "关闭后没有保留原卡片");
+    await unsent(a, b, event, tracker);
   } finally {
-    page.off("request", count);
+    tracker.close();
+    await replay.close();
   }
 }
 
-async function dispatch(a, b, event) {
-  const now = Date.now();
-  await swipe(a.page, 1);
-  await pending(a.page).waitFor();
-  check(!(await requests(b, event)).incoming.length, "尚未过撤销期就送达");
-  const result = await until(
-    () => requests(b, event),
-    (r) => r.incoming.length === 1,
-    "右滑未送达",
-  );
-  check(Date.now() - now >= 3900, "撤销窗口提前关闭");
-  exclude(result, a.contact, b.contact);
-  const incoming = result.incoming[0];
-  check(incoming.requesterId === a.id && incoming.event_id === event.id, "送达了错误的申请人");
-  return incoming.id;
+async function dispatch(a, b, event, reason, tap = false) {
+  const { page } = a;
+  const replay = await replayDraft(a, event, b);
+  const tracker = observeApplications(page);
+  try {
+    if (tap) await click(page.locator(".jd-act"), "想认识");
+    else await swipe(page, 1);
+    const form = composer(page);
+    await label(form, "AI 暂时没写好，可以自己写，或换一种说法。").waitFor();
+    check(await form.getByRole("button", { name: "发送申请" }).isDisabled(), "空申请不应能发送");
+    await editor(form).fill(reason);
+    await fits(page);
+    return await sendChecked(a, b, event, reason, tracker, replay);
+  } finally {
+    tracker.close();
+    await replay.close();
+  }
 }
 
 async function drawer(person, event, tab) {
@@ -121,26 +140,32 @@ async function drawer(person, event, tab) {
   return row;
 }
 
+async function supplement(sender, receiver, event, id) {
+  const outgoing = await drawer(sender, event, /我想认识的/);
+  await click(outgoing, "补一句");
+  await outgoing.getByRole("textbox", { name: "补充留言" }).fill(followUp);
+  await click(outgoing, "发送补充");
+  await click(outgoing, "详情");
+  const expected = firstReason + "\n" + followUp;
+  await outgoing.locator(".mail-note").filter({ hasText: followUp }).waitFor();
+  check(
+    (await outgoing.locator(".mail-note").textContent()) === expected,
+    "发件人看不到原话和补句",
+  );
+  check(!(await outgoing.getByRole("button", { name: "补一句" }).count()), "已补过仍能再补");
+  await verifyReason(receiver, sender, id, expected, true);
+}
+
 async function deferThenRetract(a, b, event, capture) {
-  const id = await dispatch(a, b, event);
+  const id = await dispatch(a, b, event, firstReason);
+  await supplement(a, b, event, id);
   const incoming = await drawer(b, event, /想认识我的/);
-  await click(incoming, "看看");
-  await label(incoming, "为什么是 TA").waitFor();
+  await click(incoming, "详情");
+  const note = await incoming.locator(".mail-note").textContent();
+  check(note === firstReason + "\n" + followUp, "收件人看不到原话和补句");
   exclude(await incoming.innerText(), a.contact, b.contact);
   await capture?.(b.page, "received");
-  await click(incoming, "先放着，TA 不会收到提醒");
-  await label(incoming, "已先放着").waitFor();
-  const result = label(incoming, "已暂放，TA 不会收到提醒");
-  await result.waitFor();
-  check(
-    await result.evaluate((node) => {
-      const { top, left, width, height } = node.getBoundingClientRect();
-      return [1, height / 2, height - 1].every((offset) =>
-        node.contains(document.elementFromPoint(left + width / 2, top + offset)),
-      );
-    }),
-    "暂放提示不在屏幕内",
-  );
+  await putAside(incoming);
   await capture?.(b.page, "deferred");
   check((await requests(a, event)).outgoing[0]?.id === id, "暂放被误算为完成");
   const outgoing = await drawer(a, event, /我想认识的/);
@@ -160,48 +185,48 @@ async function deferThenRetract(a, b, event, capture) {
   await open(a, event);
 }
 
-async function assertContact(person, other, event) {
-  const { page } = person;
-  const entry = await see(person, other);
+async function putAside(incoming) {
+  await click(incoming, "先放着");
+  await label(incoming, "已先放着").waitFor();
+  const result = label(incoming, "已暂放，TA 不会收到提醒");
+  await result.waitFor();
   check(
-    entry.contacts.some(
-      (row) => row.user_id === other.id && row.channels.some((c) => c.value === other.contact),
-    ),
-    "交换后缺少经对方授权的联系方式",
+    await result.evaluate((node) => {
+      const { top, left, width, height } = node.getBoundingClientRect();
+      return [1, height / 2, height - 1].every((offset) =>
+        node.contains(document.elementFromPoint(left + width / 2, top + offset)),
+      );
+    }),
+    "暂放提示不在屏幕内",
   );
-  await open(person, event);
-  await face(page).click();
-  const reveal = page.getByRole("button", { name: /已交换.*查看联系方式/ });
-  await reveal.waitFor();
-  exclude(await page.locator("body").innerText(), other.contact);
-  await reveal.click();
-  await page.getByText(other.contact, { exact: false }).first().waitFor();
+}
+
+async function viewIncoming(receiver, sender, scope, reason) {
+  const { page } = receiver;
+  await click(scope, "完整画像");
+  const detail = profile(page, sender);
+  const note = detail.locator(".jj-received-note");
+  await note.waitFor();
+  check((await note.textContent()).endsWith(reason), "完整画像中缺少原申请理由");
+  exclude(await detail.innerText(), sender.contact, receiver.contact);
+  await detail.getByRole("button", { name: "同意", exact: true }).waitFor();
+  await click(detail, "关闭");
+  await detail.waitFor({ state: "hidden" });
 }
 
 async function consent(a, b, event) {
-  await dispatch(a, b, event);
+  const id = await dispatch(a, b, event, secondReason, true);
   await open(b, event);
-  await label(b.page, "TA 想认识你").first().waitFor();
-  await swipe(b.page, 1);
-  const panel = b.page.getByRole("dialog", { name: /都想认识对方/ });
-  await panel.waitFor();
-  exclude(await see(a, b), b.contact);
-  exclude(await see(b, a), a.contact);
-  await click(panel, "先不交换，接着看");
-  check((await requests(b, event)).incoming.length === 1, "取消确认后仍发生交换");
-  // 关掉确认框后，卡片会先重读本场授权。未核对完时不能靠方向键发请求。
-  await panel.waitFor({ state: "hidden" });
-  await b.page.locator(".jd-yes:enabled").waitFor();
-  await label(b.page, "TA 想认识你").first().waitFor();
-  await b.page.keyboard.press("ArrowRight");
-  await click(panel, "同意，交换联系方式");
-  await until(
-    () => requests(b, event),
-    (r) => r.incoming.length === 0,
-    "确认后仍然待处理",
-  );
-  await assertContact(a, b, event);
-  await assertContact(b, a, event);
+  await checkIncoming(b.page, a, secondReason);
+  await swipe(b.page, -1);
+  await click(b.page, "撤回上一张");
+  await checkIncoming(b.page, a, secondReason);
+  check((await requests(a, event)).outgoing[0]?.id === id, "跳过来件错误地改变了对方的申请");
+  const controls = b.page.locator(".jd-arrival-actions");
+  await viewIncoming(b, a, controls, secondReason);
+  await acceptOnce(a, b, event, id, controls);
+  await assertFriend(a, b, event, id);
+  await assertFriend(b, a, event, id);
 }
 
 export async function captureDrawer(host, seeker, guest, capture) {
@@ -213,39 +238,34 @@ export async function captureDrawer(host, seeker, guest, capture) {
 export async function acceptInDrawer(host, seeker, guest) {
   const event = await pairRoom(host, seeker, guest);
   await open(seeker, event);
-  const id = await dispatch(seeker, guest, event);
+  const id = await dispatch(seeker, guest, event, firstReason);
   const incoming = await drawer(guest, event, /想认识我的/);
-  await click(incoming, "看看");
-  const reason = label(incoming, "为什么是 TA");
+  await label(incoming, firstReason).waitFor();
+  await click(incoming, "详情");
+  const reason = label(incoming, firstReason);
   await reason.waitFor();
   const visible = await reason.evaluate((node) => {
     const { left, top, width, height } = node.getBoundingClientRect();
     return node.contains(document.elementFromPoint(left + width / 2, top + height / 2));
   });
-  check(visible, "展开来信后推荐理由仍在屏幕外");
-  await click(incoming, "同意，交换联系方式");
-  exclude(await incoming.innerText(), seeker.contact);
-  exclude(await see(seeker, guest), guest.contact);
-  exclude(await see(guest, seeker), seeker.contact);
-  check((await requests(guest, event)).incoming[0]?.id === id, "首次点同意时就关闭了请求");
-  await click(incoming, "确认同意并交换");
-  await until(
-    () => requests(guest, event),
-    (r) => r.incoming.length === 0,
-    "收件侧栏同意后仍然待处理",
-  );
-  await assertContact(seeker, guest, event);
-  await assertContact(guest, seeker, event);
+  check(visible, "展开来信后申请理由仍在屏幕外");
+  await menu(guest.page).getByRole("link", { name: "在收件箱里查看" }).click();
+  const row = guest.page.locator(".mail-card[data-pending]").filter({ hasText: seeker.name });
+  await label(row, firstReason).waitFor();
+  await viewIncoming(guest, seeker, row, firstReason);
+  await acceptOnce(seeker, guest, event, id, row);
+  await assertFriend(seeker, guest, event, id);
+  await assertFriend(guest, seeker, event, id);
 }
 
 export async function dual(host, person, helper, marker, progress) {
   const event = await pairRoom(host, person, helper);
   progress("互补卡片与同场详情");
   await draw(person, event, helper, marker);
-  progress("左右滑撤回，未通知对方");
+  progress("左滑撤回后右滑取消，未发送申请");
   await undo(person, helper, event);
-  progress("送达、从来件查看理由、先放着、从发件侧栏撤回");
+  progress("起草失败后手写发送、补一句、先放着和撤回");
   await deferThenRetract(person, helper, event);
-  progress("对方先发，右滑需再次确认，取消后再同意，两边各自查看");
+  progress("点想认识重发，对方刷卡看到原理由，点一次同意，双方各自查看并复制");
   await consent(person, helper, event);
 }

@@ -28,12 +28,16 @@ async function walkthrough(browser, width) {
     for (const actor of [person, helper]) actor.page.on("pageerror", () => errors.push("页面异常"));
     const marker = await journey(person, host, progress);
     await dual(host, person, helper, marker, progress);
-    progress("另用一对未交换过的账号，右滑后在收件侧栏同意，两边各自查看");
+    progress("另一对账号右滑发送，在消息查看原申请，点一次同意，双方各自查看并复制");
     const guest = await account(browser, width, "黎川");
     guest.page.on("pageerror", () => errors.push("页面异常"));
     await acceptInDrawer(host, person, guest);
     if (errors.length) throw new Error("页面异常");
-    console.info("通过", width, "注册、两场填报、画像复用、右滑暂放撤回与双向确认");
+    console.info(
+      "通过",
+      width,
+      "注册、两场填报、画像复用、申请取消、手写、补充、暂放、撤回、刷卡与消息同意、双方复制",
+    );
   } catch (error) {
     const safe = failureLabel(error);
     const trace = error.stack?.split("\n").filter((row) => /revision[\\/].+\.mjs:\d+/.test(row));
