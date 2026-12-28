@@ -219,16 +219,27 @@ it("只渲染当前读者的活动发布版头像，无权、外链和跨场都�
   const mediaId = randomUUID(),
     handle = "zhi-yao";
   const url = "/api/profiles/" + handle + "/media/" + mediaId + "?event_id=" + event;
-  function source(src: string, view = "event", publishedNo = 1) {
+  function source(src?: string, view = "event", publishedNo = 1, scope: string | null = "global") {
     return {
-      page: { meta: { view, publishedNo }, owner: { handle, avatar: { src, mediaId } } },
+      page: {
+        ...(scope && { scope }),
+        meta: { view, publishedNo },
+        owner: { handle, avatar: { src, mediaId } },
+      },
     } as PersonDetail;
   }
   const avatar = "/api/avatars/" + handle;
   const uploaded = avatar + "?v=1782000000000";
   expect(portraitOf(event, source(avatar))).toBe(avatar);
   expect(portraitOf(event, source(uploaded))).toBe(uploaded);
+  expect(portraitOf(event, source(uploaded, "event", 1, "event:" + event))).toBe(uploaded);
+  expect(portraitOf(event, source(uploaded, "event", 1, "event:" + randomUUID()))).toBe(fallback);
+  expect(portraitOf(event, source(uploaded, "event", 1, null))).toBe(fallback);
   for (const invalid of [
+    undefined,
+    "",
+    "//example.invalid/avatar",
+    avatar + "#extra",
     uploaded + "&other=1",
     uploaded + "?v=2",
     avatar + "?v=bad",
