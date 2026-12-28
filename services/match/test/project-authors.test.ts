@@ -150,27 +150,40 @@ it("理解问题后作品撤下，在发送候选材料前停止，未交付不�
   expect(await rows()).toEqual([]);
 });
 
-it.each(["没有可引用的画像", "未获推荐授权", "已离场", "其他人的作品"])(
+it.each(["没有可引用的画像", "未获推荐授权", "已离场"])(
   "%s时本场项目不能补出推荐资格，也不领取曝光",
   async (caseName) => {
-    const { s, browse, claim, rows, entry } = exhibition();
+    const { s, browse, claim, rows } = exhibition();
     if (caseName === "没有可引用的画像") s.other.cite = [];
     if (caseName === "未获推荐授权") s.people = [s.me];
     if (caseName === "已离场") s.members.pop();
-    if (caseName === "其他人的作品") entry.members = [s.actor];
     expect((await browse()).people).toEqual([]);
     expect(claim).not.toHaveBeenCalled();
     expect(await rows()).toEqual([]);
   },
 );
 
+it("作品由别人署名时保留本人的普通资料，但不引用别人的项目", async () => {
+  const { s, browse, claim, entry } = exhibition();
+  entry.members = [s.actor];
+  const result = await browse();
+  expect(result.people[0]?.id).toBe(s.target);
+  expect(result.people[0]?.reason).toContain("陶艺");
+  expect(JSON.stringify(result.people)).not.toContain(entry.title);
+  expect(claim.mock.calls[0]![0].candidates).toEqual([{ userId: s.target, tier: 0 }]);
+});
+
 it("仅有团队成果，不把简介里的授课、设备供给视为个人承诺", async () => {
   const { browse, claim, entry } = exhibition();
   entry.summary = "团队可提供设备出借，曾授课讲解室内导览";
   for (const request of ["想借室内导览设备", "找室内导览讲师"]) {
-    expect((await browse(request)).people).toEqual([]);
+    const { people } = await browse(request);
+    expect(people).toHaveLength(1);
+    expect(people[0]?.reason).toContain("陶艺");
+    expect(people[0]?.reason).not.toMatch(/授课|借|能帮|教学|讲师|设备/u);
   }
-  expect(claim).not.toHaveBeenCalled();
+  expect(claim).toHaveBeenCalledTimes(2);
+  expect(claim.mock.calls.every(([input]) => input.candidates[0]?.tier === 0)).toBe(true);
 });
 
 it("发现和队内找人不新增作品查询", async () => {

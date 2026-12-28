@@ -11,7 +11,15 @@ export interface AnswerInput extends ModelAccess {
 }
 
 export const answerPrompt = `你在回答关于本场参与者的问题。
-只问事实时用一句话贴着原文回答，不另加建议或邀请。说人话，不提标记、分数或核对过程。只输出回答正文，不超过 150 字。`;
+只问事实时用一句话贴着原文回答，不另加建议或邀请。说人话，不提标记、分数或核对过程。只输出回答正文。`;
+
+export function answerLimit(question: string) {
+  const brief =
+    /简短|简单说|简要|一句话|简洁|精简|长话短说|(?:不用|不必|不要|别|无需|不需要).{0,6}(?:展开|详|细说|多说)/u;
+  const expand =
+    /展开(?:讲|说|谈|一点|一下|介绍|分析|解释|聊|描述|[吧。？！?!]|$)|细说|详谈|详细(?:地|一点|点|些|说|讲|谈|聊|介绍|解释|分析|描述|比较|对比|列出|[吧。？！?!]|$)|说(?:得)?(?:更)?细(?:一点|点|些)|多说(?:一点|点|些)/u;
+  return !brief.test(question) && expand.test(question) ? 150 : 80;
+}
 
 export const answerCheck = `只核对 <draft>，逐人检查事实和下面的答题要求。不能混用不同人的经历。错人、夸大贡献、隐含在问句里的无依据前提、泄露个人信息、替人承诺都要指出。
 对双方有依据的交流建议、征询意愿的问句、如实说明缺少资料都可接受。开场白里的“我”对应 <you>，“你”对应 <ta>。
@@ -81,6 +89,7 @@ export function questionEvidence(input: AnswerInput) {
   const asker = questionCard(input.asker, input);
   return [
     boundaries,
+    `整段回答含标点和序号不超过 ${answerLimit(input.question)} 字，超出需重写。`,
     people.length === 1
       ? "本次只问一个人。序号仅供内部核对，正文中绝不写序号或第几位。"
       : "比较几位时按序号分开说，指代不清先问是第几位。",

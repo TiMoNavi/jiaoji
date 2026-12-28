@@ -1,17 +1,17 @@
 /**
- * 召回（09 第 2.3 节）：从全场挑出值得让模型评估的一小批人。
+ * 按全文、概念和兴趣提供排序线索，保留所有通过授权的候选。
  *
  * 这里是**内存版的参考实现**：全文（BM25）、概念匹配、融合三部分，规则和生产里的 Postgres
  * 实现保持一致（M1 用 pg 全文检索、概念表和 pgvector 实现同样的接口）。向量通道还没有，
  * 因为 DeepSeek 没有向量接口、自托管的中文向量模型未定（见 41 STATUS）；融合方式对通道数量没有要求，
  * 补上之后只是多一路排名。
  *
- * 找能力只看对方的“能给”和“证据”，找同好另看兴趣，始终不看对方的“想找”。召回只负责“别漏”，
+ * 找能力只看对方的“能给”和“证据”，另按身份、现状和同好排顺序。始终不看对方的“想找”。
  * 精排由模型评估和代码打分完成。
  */
 import type { Archetype, Intent, MatchCard } from "./types";
 import type { Recall } from "./pipeline";
-import { wantsCompanion } from "./verify";
+import { allowedCard, wantsCompanion } from "./verify";
 
 /** 汉字取相邻二元组（单个汉字的“词”是虚词、噪声，丢掉）；字母数字取整个词（Rust、STM32、ROS2 这类词不能被切碎） */
 export function tokenize(text: string): string[] {
@@ -34,6 +34,7 @@ interface Doc {
   tf: Map<string, number>;
   concepts: string[][];
   interest: Set<string>;
+  identity: Set<string>;
 }
 
 const ROLES = new Set(["offer", "evidence"]);
@@ -59,7 +60,10 @@ function cardTerms(card: MatchCard, concepts: readonly string[]) {
   const interest = card.facts
     .filter((fact) => fact.role === "interest")
     .flatMap((fact) => tokenize(fact.text));
-  return { tokens, own, interest: new Set(interest) };
+  const identity = card.facts
+    .filter((fact) => fact.role === "identity" || fact.role === "now")
+    .flatMap((fact) => tokenize(fact.text));
+  return { tokens, own, interest: new Set(interest), identity: new Set(identity) };
 }
 
 export class RecallIndex {
@@ -75,13 +79,13 @@ export class RecallIndex {
     concepts: ReadonlyMap<string, readonly string[]> = new Map(),
   ) {
     this.docs = cards.map((card) => {
-      const { tokens, own, interest } = cardTerms(card, concepts.get(card.userId) ?? []);
+      const { tokens, own, interest, identity } = cardTerms(card, concepts.get(card.userId) ?? []);
       const tf = new Map<string, number>();
       for (const token of tokens) tf.set(token, (tf.get(token) ?? 0) + 1);
       for (const token of tf.keys()) this.df.set(token, (this.df.get(token) ?? 0) + 1);
       const seen = new Set(own.flat());
       for (const token of seen) this.conceptDf.set(token, (this.conceptDf.get(token) ?? 0) + 1);
-      return { id: card.userId, length: tokens.length, tf, concepts: own, interest };
+      return { id: card.userId, length: tokens.length, tf, concepts: own, interest, identity };
     });
     this.avgLength =
       this.docs.reduce((sum, d) => sum + d.length, 0) / Math.max(1, this.docs.length);
@@ -94,11 +98,15 @@ export class RecallIndex {
   /** 只有明确找同好的问题走这路，兴趣不会增加能力检索的分数。 */
   companions(goal: string) {
     const topic = goal.replace(/同好|一起|玩伴|搭子|伙伴|兴趣|找人|一个|想找/gu, " ");
+    return this.related(topic, "interest");
+  }
+
+  related(topic: string, field: "interest" | "identity") {
     const terms = [...new Set(tokenize(topic))];
     return this.docs
       .map((doc) => ({
         id: doc.id,
-        score: terms.filter((term) => doc.interest.has(term)).length,
+        score: terms.filter((term) => doc[field].has(term)).length,
       }))
       .filter((item) => item.score > 0)
       .toSorted((a, b) => b.score - a.score || a.id.localeCompare(b.id));
@@ -173,11 +181,6 @@ export function fuse(lists: readonly (readonly { id: string }[])[], k = 60): Map
   return scores;
 }
 
-export interface RecallOptions {
-  /** 最多召回几人，默认 40 */
-  limit?: number;
-}
-
 /** 一次召回用到的各通道排名：整句需求、每类帮助者各一路、概念匹配一路 */
 export function channelsFor(
   index: RecallIndex,
@@ -194,16 +197,12 @@ export function channelsFor(
   lists.push(...byArchetype.map((x) => x.list));
   const concepts = archetypes.flatMap((a) => a.concepts);
   lists.push(index.conceptMatch(concepts.length ? concepts : [intent.goal], intent.goal));
+  lists.push(index.related(intent.goal, "identity"));
   if (wantsCompanion(intent)) lists.push(index.companions(intent.goal));
   return { lists: lists.filter((list) => list.length > 0), byArchetype };
 }
 
-export function hybridRecall(
-  cards: readonly MatchCard[],
-  index: RecallIndex,
-  options: RecallOptions = {},
-): Recall {
-  const limit = options.limit ?? 40;
+export function hybridRecall(cards: readonly MatchCard[], index: RecallIndex): Recall {
   const byId = new Map(cards.map((card) => [card.userId, card]));
   return {
     async candidates(intent, archetypes, scope) {
@@ -217,14 +216,14 @@ export function hybridRecall(
           if (!seen || rank < seen.rank) home.set(item.id, { archetype, rank });
         }
       }
-      return [...fused]
-        .filter(([id]) => !scope.exclude.has(id) && byId.has(id))
-        .filter(([id]) => !scope.context || byId.get(id)?.eventId === scope.context.eventId)
-        .toSorted((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1))
-        .slice(0, limit)
-        .map(([id]) => {
-          const archetype = home.get(id)?.archetype;
-          return { card: byId.get(id)!, ...(archetype ? { archetype } : {}) };
+      // 从授权名单出发。没有任何命中时仍按传入顺序交给模型。
+      return [...byId.values()]
+        .filter((card) => card.userId !== scope.askerId && !scope.exclude.has(card.userId))
+        .flatMap((card) => allowedCard(card, { context: scope.context }) ?? [])
+        .sort((a, b) => (fused.get(b.userId) ?? 0) - (fused.get(a.userId) ?? 0))
+        .map((card) => {
+          const archetype = home.get(card.userId)?.archetype;
+          return { card, ...(archetype ? { archetype } : {}) };
         });
     },
   };

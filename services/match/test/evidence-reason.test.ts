@@ -1,4 +1,5 @@
 import { expect, it } from "vitest";
+import { expectMember } from "./fixtures/ordinary-member";
 import { judgePair, recheckPair, snapshotFor, type PairInput } from "../src/evidence";
 import { fact, needs, pairInput, pairOf } from "./fixtures/evidence-input";
 import { mutualPairs } from "./fixtures/mutual-pairs";
@@ -63,7 +64,7 @@ it.each([
   "我负责现场调度，动画渲染由同事完成",
   "我负责动画渲染吗？",
 ])("不能把否定、疑问或别人的分工说成本人会做 · %s", (text) => {
-  expect(judgePair(pairOf("想找动画渲染", text)).card).toBeNull();
+  expectMember(pairOf("想找动画渲染", text));
 });
 
 it("混合署名仅引用本人明确负责的部分，不抹掉限制", () => {
@@ -86,7 +87,7 @@ it.each([
   "我负责整理剪辑字幕，小王负责灯光编程",
   "小王做了灯光编程，我负责整理剪辑字幕",
 ])("动词前有其他主语或分工倒装时，不记作本人经历 · %s", (text) => {
-  expect(judgePair(pairOf("想学灯光编程", text)).card).toBeNull();
+  expectMember(pairOf("想学灯光编程", text));
 });
 
 it.each([
@@ -103,7 +104,7 @@ it.each(["押金两千元", "保证金 500 元", "押金另付", "费用另计",
   "另起一句的费用不能省略 · %s",
   (condition) => {
     const offer = "我可以提供拍摄设备。" + condition + "。";
-    expect(judgePair(pairOf("想借拍摄设备", offer, "offer")).card).toBeNull();
+    expectMember(pairOf("想借拍摄设备", offer, "offer"));
   },
 );
 
@@ -123,7 +124,7 @@ it.each([
   "在展厅听小王说他在现场",
   "在展厅听说小王在导览项目中",
 ])("项目后又出现第三方主语，不当成本人做过 · %s", (scene) => {
-  expect(judgePair(pairOf("校准室内定位", scene + "调试过室内定位漂移", "offer")).card).toBeNull();
+  expectMember(pairOf("校准室内定位", scene + "调试过室内定位漂移", "offer"));
 });
 
 it.each([
@@ -146,7 +147,7 @@ it.each([
   "我的同事可以提供拍摄设备",
   "我负责交通，同事可以提供拍摄设备",
 ])("不拆开条件或把别人的设备说成自己能借 · %s", (offer) => {
-  expect(judgePair(pairOf("想借拍摄设备", offer, "offer")).card).toBeNull();
+  expectMember(pairOf("想借拍摄设备", offer, "offer"));
 });
 
 it.each([
@@ -168,7 +169,7 @@ it("共同兴趣指向双方写过的事，不扩写为教学、组队或帮助�
   pair.viewer.profile!.rank = [own];
   pair.viewer.profile!.cite = [own];
   expect(reason(pair)).toBe("你们都对「观鸟」感兴趣");
-  expect(judgePair({ ...pair, intent: "想找观鸟教练" }).card).toBeNull();
+  expectMember({ ...pair, intent: "想找观鸟教练" });
 });
 
 it("超过画布空间时整句略去，不能拆掉原本的条件，也不露出排序专用事实", () => {
@@ -293,7 +294,7 @@ it.each(["在《蓝牙信号》中绘制过插图", "绘制过《蓝牙信号》
   "只在书名里命中时，短句、长句都不把其他分工当成对应经验 · %s",
   (part) => {
     for (const tail of ["", "，负责配套资料的版式整理，制作过面向观众的演示海报"]) {
-      expect(judgePair(pairOf("想了解蓝牙信号", part + tail)).card).toBeNull();
+      expectMember(pairOf("想了解蓝牙信号", part + tail));
     }
   },
 );
@@ -308,9 +309,9 @@ it("同时有书名和实际经历时，选与需求直接相关的完整行为"
 
 it("第一本书有署名不能给第二本背书，书名中的授课和出借也不能作为承诺", () => {
   const text = "我是《画册》的作者，绘制过《蓝牙信号》的插图";
-  expect(judgePair(pairOf("想了解蓝牙信号", text)).card).toBeNull();
-  expect(judgePair(pairOf("想借拍摄设备", "我是《可以提供拍摄设备》的作者")).card).toBeNull();
-  expect(judgePair(pairOf("找陶艺教练", "我是《陶艺教练》的作者")).card).toBeNull();
+  expectMember(pairOf("想了解蓝牙信号", text));
+  expectMember(pairOf("想借拍摄设备", "我是《可以提供拍摄设备》的作者"));
+  expectMember(pairOf("找陶艺教练", "我是《陶艺教练》的作者"));
 });
 
 it("个人明确署名和看板项目仍能证明作品归属，团队项目不写成独立完成", () => {
@@ -326,7 +327,7 @@ it("个人明确署名和看板项目仍能证明作品归属，团队项目不�
   pair.candidate.profile!.cite = [record];
   expect(reason(pair)).toContain("TA参与了《河岸地图》（团队作品）");
   expect(reason({ ...pair, intent: "想了解渡口" })).toContain("《河岸地图》（团队作品）");
-  expect(judgePair({ ...pair, intent: "找河岸地图导师" }).card).toBeNull();
+  expectMember({ ...pair, intent: "找河岸地图导师" });
 });
 
 it.each(["错过", "跳过", "略过", "路过", "绕过"])(
@@ -334,7 +335,7 @@ it.each(["错过", "跳过", "略过", "路过", "绕过"])(
   (verb) => {
     const first = verb + "灯光编程培训";
     for (const tail of ["", "，负责从演出录像中整理字幕和海报，制作过演出当晚的流程手册"]) {
-      expect(judgePair(pairOf("想学灯光编程", first + tail)).card).toBeNull();
+      expectMember(pairOf("想学灯光编程", first + tail));
     }
   },
 );
@@ -346,22 +347,20 @@ it.each(["需要支付押金并当面签收", "等负责人同意", "须签署�
       "我可以提供拍摄设备。" + condition + "。",
       condition + "；我可以提供拍摄设备",
     ]) {
-      expect(judgePair(pairOf("想借拍摄设备", offer, "offer")).card).toBeNull();
+      expectMember(pairOf("想借拍摄设备", offer, "offer"));
     }
   },
 );
 
 it("供给本身仍不确定时，不能只认后面“可以提供”的半句话", () => {
-  expect(judgePair(pairOf("想借拍摄设备", "我可能可以提供拍摄设备", "offer")).card).toBeNull();
+  expectMember(pairOf("想借拍摄设备", "我可能可以提供拍摄设备", "offer"));
 });
 
 it.each(["具体范围尚在协商", "是否能借还不确定", "细节仍需确认", "可借日期待定"])(
   "限制不因逗号或换句丢失 · %s",
   (limit) => {
     for (const mark of ["，", "。"]) {
-      expect(
-        judgePair(pairOf("想借拍摄设备", "我可以提供拍摄设备" + mark + limit, "offer")).card,
-      ).toBeNull();
+      expectMember(pairOf("想借拍摄设备", "我可以提供拍摄设备" + mark + limit, "offer"));
     }
   },
 );
@@ -382,7 +381,7 @@ it("两条长兴趣只取双方都写过的完整词组，不从兴趣推导分�
   expect(line).toContain("沿河散步");
   expect(line).not.toMatch(/玩法|教|轮椅|水位|分工/u);
   pair.viewer.profile!.cite = [];
-  expect(judgePair(pair).card).toBeNull();
+  expectMember(pair);
 });
 
 it("长兴趣不能用私人目标或只有排序授权的文字凑共同词", () => {

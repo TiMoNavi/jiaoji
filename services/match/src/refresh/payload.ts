@@ -27,7 +27,7 @@ const member = z.object({
 });
 const pair = z.object({
   userId: Uuid,
-  priority: z.int().min(1).max(3),
+  priority: z.int().min(0).max(3),
   snapshot: z.object({
     eventId: Uuid,
     viewer: member,

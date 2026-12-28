@@ -10,10 +10,6 @@ export function exposureSettings(env: Record<string, string | undefined>): Expos
   }
   return {
     ...DEFAULT_EXPOSURE,
-    pendingRequestCap: threshold("MATCH_PENDING_WITH_MESSAGE", DEFAULT_EXPOSURE.pendingRequestCap),
-    pendingWithoutMessageCap: threshold(
-      "MATCH_PENDING_WITHOUT_MESSAGE",
-      DEFAULT_EXPOSURE.pendingWithoutMessageCap ?? 20,
-    ),
+    pendingRequestCap: threshold("MATCH_PENDING_LIMIT", DEFAULT_EXPOSURE.pendingRequestCap),
   };
 }

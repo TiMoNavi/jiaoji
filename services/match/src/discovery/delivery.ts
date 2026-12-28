@@ -120,7 +120,9 @@ export async function deliver(
   const pages = await pagesFor(options, before, ids);
   const latest = await again(options, before, ids);
   const frame = checkFrame ? await checkFrame(latest) : latest;
-  const pool = await gather(options, frame, search.surface);
+  const pool: Pool = search.planet
+    ? { frame, needs: new Map() }
+    : await gather(options, frame, search.surface);
   const eligible = selected.flatMap((item) => {
     const id = item.userId;
     const needs = search.surface === "dialogue" ? [] : pool.needs.get(id)?.memberTexts;

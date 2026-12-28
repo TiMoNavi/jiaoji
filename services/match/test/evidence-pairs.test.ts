@@ -1,4 +1,5 @@
 import { expect, it } from "vitest";
+import { expectMember } from "./fixtures/ordinary-member";
 import { ProfileCandidate } from "@jiaoji/schema";
 import { judgePair } from "../src/evidence";
 import { pairInput } from "./fixtures/evidence-input";
@@ -20,6 +21,7 @@ it.each(mutualPairs)("第 $number 对 · $why", (sample) => {
     if (side.profile) ProfileCandidate.parse(side.profile);
   }
   const { status, card } = judgePair(input);
+  if (sample.expected === "unmatched") return expectMember(input);
   if (!sample.proof) {
     expect(status).toBe(sample.expected);
     expect(card).toBeNull();
@@ -47,7 +49,7 @@ it.each(mutualPairs)("交换方向需独立复核第 $number 对", (sample) => {
     expect(reverse.card?.kind).toBe("mutual");
     expect(reverse.card?.reason).toContain(sample.proof!.viewer);
   } else if (!sample.candidate.privateNeed) {
-    expect(reverse.card).toBeNull();
+    expectMember({ ...input, candidate: input.viewer, viewer: input.candidate });
   } else {
     expect(reverse.card?.fact_ids).toEqual([input.viewer.profile!.cite[0]!.id]);
   }

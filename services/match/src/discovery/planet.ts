@@ -1,7 +1,7 @@
 import { PlanetPeople, type DiscoveryPerson, type PlanetPerson } from "@jiaoji/schema";
-import { isPlanetRecord, planetKey, planetRoster, requireOpen, type Frame } from "./access";
+import { isPlanetRecord, planetRoster, requireOpen, type Frame } from "./access";
 import { again, currentEvidence, deliver, stillVisible } from "./delivery";
-import { discovery, gather } from "./direction";
+import { discovery, forPlanet } from "./direction";
 import type { DiscoveryOptions } from "./options";
 import { pagesFor, personView } from "./person";
 import { choose } from "./ranking";
@@ -33,8 +33,8 @@ async function recheck(options: DiscoveryOptions, frame: Roster, requested: stri
   const pages = await pagesFor(options, frame, ids);
   const latest = await planetRoster(options, await again(options, frame, ids), ids);
   if (!latest.visible) return result(latest);
-  const pool = await gather(options, latest);
-  const search = { ...discovery(pool, {}), key: planetKey(latest) };
+  const pool = { frame: latest, needs: new Map() };
+  const search = forPlanet(latest);
   const items = rows.flatMap((row) => {
     const id = row.targetId;
     if (!currentEvidence(pool, row, search)) return [];
@@ -50,14 +50,14 @@ export async function planet(options: DiscoveryOptions, frame: Frame, review?: s
   if (!allowed.visible) return result(allowed);
   // 回到前台、停留复核和打开详情只能重看原推荐，不能再申请一批曝光。
   if (review) return recheck(options, allowed, review);
-  const key = planetKey(frame);
-  const hidden = await options.journal.excluded(frame.actor, frame.event.id, key);
+  const pool = { frame: allowed, needs: new Map() };
+  const general = discovery(pool, {});
+  const hidden = await options.journal.excluded(frame.actor, frame.event.id, general.key);
   for (const id of hidden) allowed.people.delete(id);
-  const pool = await gather(options, allowed);
-  const search = discovery(pool, {});
+  const search = forPlanet(allowed);
   const { selected, paused } = await choose(options, pool, search, 24);
   let latest = allowed;
-  const people = await deliver(options, allowed, { ...search, key }, selected, async (current) => {
+  const people = await deliver(options, allowed, search, selected, async (current) => {
     latest = await planetRoster(options, current, [...current.people.keys()]);
     return latest;
   });

@@ -220,3 +220,62 @@ it("核对拒绝跨领域联想后，重写只留下直接交集并明说另一�
   expect(sent[2]!.user).toContain(invented);
   expect(sent[3]!.user).toContain("证据缺口");
 });
+
+it.each([
+  ["能展开讲讲他的经历吗？", 150],
+  ["详细介绍一下", 150],
+  ["请细说", 150],
+  ["他具体做了什么？", 80],
+  ["片子什么时候展开活动？", 80],
+  ["不要详细介绍，一句话就好", 80],
+  ["不用展开说", 80],
+] as const)("回答与核对都遵守同一长度 · %s", async (question, limit) => {
+  const people = [{ label: "之禾", card: cardOf("演示过声音采集") }];
+  const body = "桥".repeat(limit - 1) + "🌱";
+  const sent: ChatRequest[] = [];
+  const chat: ChatFn = async (request) => {
+    sent.push(request);
+    return { content: request.label === "追问回答" ? body : '{"unsupported":[]}' };
+  };
+  expect(await answerQuestion(chat, { question, people })).toEqual({
+    answer: body,
+    grounded: true,
+  });
+  expect(sent).toHaveLength(2);
+  for (const call of sent) expect(call.user).toContain(`不超过 ${limit} 字`);
+});
+
+it("超长回答先重写再核对，不能截断限定条件后直接交付", async () => {
+  const people = [{ label: "之禾", card: cardOf("做过户外录音") }];
+  const text = "做过户外录音，周六没空。";
+  const responses = ["可以帮忙".repeat(20) + "但还需要确认", text, '{"unsupported":[]}'];
+  const requests: ChatRequest[] = [];
+  const chat: ChatFn = async (request) => {
+    requests.push(request);
+    return { content: responses.shift()! };
+  };
+  expect(await answerQuestion(chat, { people, question: "能帮我吗？" })).toEqual({
+    answer: text,
+    grounded: true,
+  });
+  expect(requests.map((request) => request.label)).toEqual(["追问回答", "追问回答", "文案核对"]);
+  expect(requests[1]?.user).toContain("保留必要事实和限制条件");
+});
+
+it.each([
+  ["想问问他的经历", 80],
+  ["请展开讲讲", 150],
+] as const)("两次超长后只回退到能放下的完整原话 · %s", async (question, limit) => {
+  const card = cardOf("我可以借出器材".repeat(30) + "，但要先获批准");
+  const other = cardOf("调试过室内定位系统");
+  const people = [
+    { label: "之禾", card },
+    { label: "南林", card: other },
+  ];
+  const chat: ChatFn = async () => ({ content: "不应出现".repeat(50) });
+  const result = await answerQuestion(chat, { people, question });
+  expect(result.grounded).toBe(false);
+  expect(Array.from(result.answer).length).toBeLessThanOrEqual(limit);
+  expect(result.answer).toContain("第2位：调试过室内定位系统");
+  expect(result.answer).not.toMatch(/器材|不应出现|第1位/u);
+});

@@ -5,6 +5,8 @@
  * 生产计数与本人设置保存在 Redis，介绍积压由 contact 实时提供。
  */
 
+import { DEFAULT_PENDING_LIMIT } from "@jiaoji/schema";
+
 export interface ExposureConfig {
   /** 每次查询最多返回几人 */
   perQuery: number;
@@ -12,22 +14,17 @@ export interface ExposureConfig {
   windowCap: number;
   /** 每人每天最多出现几次 */
   dailyCap: number;
-  /** 有留言的未处理请求上限，旧服务只提供总数时沿用此上限 */
+  /** 所有未处理申请的合计上限 */
   pendingRequestCap: number;
-  /** 没有留言的未处理请求上限 */
-  pendingWithoutMessageCap?: number;
   /** 默认时间窗，没有时段时使用 */
   defaultWindowMs: number;
 }
-
-const DEFAULT_WITHOUT_MESSAGE_CAP = 20;
 
 export const DEFAULT_EXPOSURE: ExposureConfig = {
   perQuery: 4,
   windowCap: 3,
   dailyCap: 12,
-  pendingRequestCap: 5,
-  pendingWithoutMessageCap: DEFAULT_WITHOUT_MESSAGE_CAP,
+  pendingRequestCap: DEFAULT_PENDING_LIMIT,
   defaultWindowMs: 60 * 60 * 1000,
 };
 
@@ -45,10 +42,7 @@ export interface PendingGroups {
 }
 
 export function reachedPendingCap(counts: PendingGroups, config: ExposureConfig) {
-  const withoutMessageCap = config.pendingWithoutMessageCap ?? DEFAULT_WITHOUT_MESSAGE_CAP;
-  return (
-    counts.withMessage >= config.pendingRequestCap || counts.withoutMessage >= withoutMessageCap
-  );
+  return counts.withMessage + counts.withoutMessage >= config.pendingRequestCap;
 }
 
 export interface ExposureState {
@@ -60,7 +54,7 @@ export interface ExposureState {
   personalCount?(userId: string): number;
   /** 未处理的介绍请求数 */
   pendingRequests(userId: string): number;
-  /** 老账本只有总数，按原门槛判断 */
+  /** 外部账本还需核对自身配置和计数是否可用 */
   pendingBlocked?(userId: string, config: ExposureConfig): boolean;
   limit(userId: string): PersonalLimit | undefined;
 }

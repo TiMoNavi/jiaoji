@@ -21,8 +21,8 @@ it("授权的兴趣可以找到同好，不把玩伴推成教练", async () => {
   const teacher = cardOf("我能教新手练习飞盘", "offer", "offers");
   const cards = [weekend, teacher];
   expect(await recall(cards, "找飞盘玩伴")).toContain(weekend.userId);
-  expect(await recall(cards, "找飞盘教练")).toEqual([teacher.userId]);
-  expect(await recall(cards, "想找人教我飞盘")).not.toContain(weekend.userId);
+  expect(await recall(cards, "找飞盘教练")).toEqual([teacher.userId, weekend.userId]);
+  expect(await recall(cards, "想找人教我飞盘")).toEqual([teacher.userId, weekend.userId]);
 });
 
 it("单片机和 MCU 同义，电影缩写不扩大，缺概念词表仍按正文召回", async () => {
@@ -30,9 +30,15 @@ it("单片机和 MCU 同义，电影缩写不扩大，缺概念词表仍按正�
   const film = cardOf("剪过漫威 MCU 电影解说视频");
   const unrelated = cardOf("参与日语字幕校正");
   const cards = [board, film, unrelated];
-  expect(await recall(cards, "想找做过单片机的人")).toEqual([board.userId]);
-  expect(await recall(cards, "电影 MCU")).not.toContain(board.userId);
-  expect(await recall(cards, "日语字幕")).toEqual([unrelated.userId]);
+  for (const [goal, id] of [
+    ["想找做过单片机的人", board.userId],
+    ["电影 MCU", film.userId],
+    ["日语字幕", unrelated.userId],
+  ] as const) {
+    const order = await recall(cards, goal);
+    expect(order[0]).toBe(id);
+    expect(new Set(order)).toEqual(new Set(cards.map((card) => card.userId)));
+  }
 });
 
 it("旧概念词表只参与找人，不会把额外的标签附加为候选事实", async () => {
@@ -43,7 +49,7 @@ it("旧概念词表只参与找人，不会把额外的标签附加为候选事�
   expect(JSON.stringify(person.facts)).not.toContain("模型压缩");
 });
 
-it("电影问题的候选角度只写了 MCU，不能把单片机开发者召回来", async () => {
+it("电影问题的候选角度只写了 MCU，电影排在单片机前", async () => {
   const clips = cardOf("参与拍摄了漫威电影的评论短片");
   const board = cardOf("单片机外设驱动调试");
   const cards = [clips, board];
@@ -61,7 +67,7 @@ it("电影问题的候选角度只写了 MCU，不能把单片机开发者召回
     exclude: new Set([viewerId]),
     context: frame(),
   });
-  expect(result.map((row) => row.card.userId)).toEqual([clips.userId]);
+  expect(result.map((row) => row.card.userId)).toEqual([clips.userId, board.userId]);
 });
 
 it("即使模型把明确找教练的需求写成找同好，也不拿兴趣当作能力评估", async () => {
@@ -94,7 +100,10 @@ it("即使模型把明确找教练的需求写成找同好，也不拿兴趣当�
     now: 1,
   });
   expect(result.status).toBe("empty");
-  expect(sent.some((request) => request.label === "批量评估")).toBe(false);
+  const batch = sent.find((request) => request.label === "批量评估");
+  expect(batch?.user).toContain(hobby.facts[0]!.text);
+  expect(batch?.user).toContain('role="interest"');
+  expect(batch?.system).toContain("不能当作教学");
 });
 
 it("追问教学能力时不可把爱好放入教学依据，正常问爱好仍可使用", async () => {

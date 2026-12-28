@@ -1,6 +1,6 @@
 import { AppError } from "@jiaoji/server";
 import { answerFromCards, checkAnswer, type AnswerInput, type ChatFn } from "../models";
-import { questionCard } from "../question-evidence";
+import { answerLimit, questionCard } from "../question-evidence";
 import { allowedCard } from "../verify";
 import { MatchError } from "./results";
 import type { MatchRuntime } from "./runtime";
@@ -45,6 +45,11 @@ async function checkedAnswer(chat: ChatFn, input: AnswerInput) {
     try {
       const answer = await answerFromCards(chat, { ...input, feedback });
       if (!answer) continue;
+      const limit = answerLimit(input.question);
+      if (Array.from(answer).length > limit) {
+        feedback = [`请保留必要事实和限制条件，整段不超过 ${limit} 字`];
+        continue;
+      }
       if (input.people.length === 1 && anonymousSubject.test(answer)) {
         feedback = ["单人回答中不使用序号"];
         continue;
@@ -73,22 +78,27 @@ export async function askAbout(
   return answerQuestion(runtime.chat, { people, asker, question, context });
 }
 
+// 只放完整原话，不能为了限字省略否定或前提。多人时保留原来序号。
+function fallback(input: AnswerInput) {
+  const limit = answerLimit(input.question);
+  const lines = ["这点还没法确认。以下是本人原话。"];
+  const many = input.people.length > 1;
+  for (const [index, person] of input.people.entries()) {
+    const card = questionCard(person.card, input);
+    const prefix = many ? `第${index + 1}位：` : "· ";
+    for (const fact of card?.facts ?? []) {
+      const line = prefix + fact.text;
+      if (Array.from([...lines, line].join("\n")).length > limit) continue;
+      lines.push(line);
+      if (many || lines.length === 4) break;
+    }
+  }
+  return lines.length > 1 ? lines.join("\n") : "现有资料不足以回答这个问题，建议直接问对方。";
+}
+
 /** 对话和刷卡各自核对来源，只有已授权且可引用的事实能进入这一步。 */
 export async function answerQuestion(chat: ChatFn, input: AnswerInput) {
-  const { people } = input;
   const checked = await checkedAnswer(chat, input);
   if (checked) return checked;
-  const lines = people.flatMap((person, index) => {
-    const card = questionCard(person.card, input);
-    const facts = card?.facts.filter((fact) => fact.text.length <= 160).slice(0, 3);
-    if (!facts?.length) return [];
-    const heading = people.length === 1 ? [] : [`第${index + 1}位`];
-    return [...heading, ...facts.map((fact) => `· ${fact.text}`)];
-  });
-  return {
-    answer: lines.length
-      ? `这个我没法确认。你可以看看对方自己写的内容。\n${lines.join("\n")}`
-      : "现有资料不足以回答这个问题，建议直接问对方。",
-    grounded: false,
-  };
+  return { answer: fallback(input), grounded: false };
 }

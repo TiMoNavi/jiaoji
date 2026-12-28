@@ -10,7 +10,7 @@ export type PendingSource = Pick<InternalApi<typeof CONTACT_EXCHANGE>, "pendingI
 
 export interface ExposureCandidate {
   userId: string;
-  /** 仅排序使用。双向互补 3、单向 2、同好 1，0 不合格。 */
+  /** 仅排序使用。双向互补 3、单向 2、同好或相关话题 1，其他合格成员 0。 */
   tier: number;
   score?: number;
 }

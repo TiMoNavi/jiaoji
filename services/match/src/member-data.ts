@@ -1,5 +1,5 @@
 /** 画像服务校验发布、推荐授权及事实用途。本服务再按本次入场与发布版本复核，绝不转发只允许排序的资料。 */
-import { filterProfile, isProfileFact, profileForReader } from "@jiaoji/policy";
+import { filterProfile, profileForReader } from "@jiaoji/policy";
 import {
   matchCardText,
   Uuid,
@@ -13,6 +13,7 @@ import {
 } from "@jiaoji/schema";
 import { AppError } from "@jiaoji/server";
 import { redactForModel } from "./safety";
+import { authorized as evidenceForReader } from "./evidence/authorization";
 import type { MatchData, PersonProfile } from "./service";
 import type { CardFact, MatchCard } from "./types";
 
@@ -48,20 +49,9 @@ async function admissionsOf({ signups }: MatchSources, event_id: string) {
   return ids;
 }
 
-function sharedFacts({ rank, cite }: ProfileCandidate) {
-  const ranked = new Map(rank.map((item) => [item.id, item]));
-  return cite.filter((item) => {
-    const match = ranked.get(item.id);
-    return (
-      isProfileFact(item) &&
-      item.role !== "link" &&
-      item.block !== "links" &&
-      Boolean(matchCardText(item.text)) &&
-      match?.text === item.text &&
-      match.block === item.block &&
-      match.role === item.role
-    );
-  });
+function sharedFacts(profile: ProfileCandidate) {
+  const ids = new Set(evidenceForReader(profile).quotable.map((fact) => fact.id));
+  return profile.cite.filter((fact) => ids.has(fact.id));
 }
 
 async function snapshot(

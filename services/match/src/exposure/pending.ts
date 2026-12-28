@@ -13,7 +13,7 @@ function validCount(value: unknown): value is number {
 
 function groups({ count, with_message, without_message }: PendingRow): PendingGroups {
   if (!validCount(count)) throw unavailable();
-  // 旧版只能发送有留言的请求，不能把未升级的总数当成无留言右滑。
+  // 兼容只报总数的旧服务。分组只用来核对合计，不改变上限。
   if (with_message === undefined && without_message === undefined)
     return { withMessage: count, withoutMessage: 0 };
   if (

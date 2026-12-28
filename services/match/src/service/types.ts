@@ -115,8 +115,6 @@ export interface MatchServiceOptions {
   eventContext?: (eventId: string) => Promise<EventContext | null>;
   now?: () => number;
   random?: () => number;
-  /** 召回候选上限，默认 50 */
-  recallLimit?: number;
   /** 曝光账本；多实例部署要传共用的（exposure-redis.ts） */
   exposure?: (at: number) => ExposureLedger;
 }

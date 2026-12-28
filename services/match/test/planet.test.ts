@@ -1,31 +1,11 @@
 import { randomUUID } from "node:crypto";
-import type { Db } from "@jiaoji/db";
 import { PlanetPeople, planetPath } from "@jiaoji/schema";
 import { createApp } from "@jiaoji/server";
 import { expect, it, vi } from "vitest";
 import { createExposureLimits } from "../src/exposure-redis";
 import { createDiscoveryModule } from "../src/discovery/routes";
-import { batch } from "../src/journal/validate";
-import type { JournalRecord } from "../src/journal";
-import { sample } from "./fixtures/discovery";
+import { recorded } from "./fixtures/recorded";
 
-function recorded() {
-  // 所有读写均在内存，沿用发现页样例的同场事实与排序。
-  const state = sample({} as Db);
-  const { s, journal } = state;
-  const rows: JournalRecord[] = [];
-  const save = vi.spyOn(journal, "save").mockImplementation(async (entries) => {
-    const records = batch(entries).map((item) => ({ ...item, reaction: null, createdAt: s.at }));
-    rows.push(...records);
-    return records;
-  });
-  vi.spyOn(journal, "recent").mockResolvedValue(rows);
-  vi.spyOn(journal, "read").mockImplementation(
-    async (_, _event, id) => rows.find((row) => row.recommendationId === id) ?? null,
-  );
-  vi.spyOn(journal, "excluded").mockResolvedValue(new Set());
-  return { ...state, rows, save };
-}
 function preferences() {
   const settings = { quiet: false, zero: false, paused: false, missing: false };
   const redis = {
@@ -47,7 +27,7 @@ function preferences() {
   };
   const limits = createExposureLimits(redis, {
     pendingIntroductions: async ({ user_ids }) => ({
-      items: user_ids.map((user_id) => ({ user_id, count: settings.paused ? 5 : 0 })),
+      items: user_ids.map((user_id) => ({ user_id, count: settings.paused ? 20 : 0 })),
     }),
   });
   return { settings, redis, reviewExposure: limits.review };

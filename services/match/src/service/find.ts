@@ -48,17 +48,15 @@ async function runSearch(
   // 历史自述与临时输入不具备画像发布和引用授权。
   delete state.asker;
   const at = runtime.now();
-  const limit = runtime.options.recallLimit ?? 50;
   const result = await find({
     askerId: owner.userId,
     asker,
     context,
     query,
     models: excludingPast(runtime, state),
-    recall: hybridRecall(cards, new RecallIndex(cards), { limit }),
+    recall: hybridRecall(cards, new RecallIndex(cards)),
     ledger: ledgerFor(runtime, at),
     now: at,
-    maxCandidates: limit,
     random: runtime.random,
   });
   return { cards, query, result };
@@ -191,7 +189,8 @@ export async function findPeople(runtime: MatchRuntime, owner: Owner, args: Sear
   return searchResponse(event, cards, runId, result, items);
 }
 
-const browseMeaning = "total 只统计符合当前条件、画像可见且同意参与推荐的成员，不是活动报名人数。";
+const browseMeaning =
+  "total 只统计本场画像可见且同意参与推荐的成员。标签和文字只调整顺序，报名人数另计。";
 
 export async function browse(
   runtime: MatchRuntime,
@@ -213,13 +212,16 @@ export async function browse(
     cards.map((card) => briefOf(runtime, eventId, owner.userId, card.userId, {}, "none", context)),
   );
   const text = args.text?.trim().toLowerCase();
-  const matched = briefs.filter(
-    (brief): brief is PersonBrief =>
-      brief !== null &&
-      (!args.tag || brief.tags.includes(args.tag)) &&
-      (!text ||
-        `${brief.name} ${brief.tagline} ${brief.tags.join(" ")}`.toLowerCase().includes(text)),
-  );
+  const priority = (brief: PersonBrief) => {
+    const about = [brief.name, brief.tagline, ...brief.tags].join(" ").toLowerCase();
+    return (
+      Number(Boolean(args.tag && brief.tags.includes(args.tag))) +
+      Number(Boolean(text && about.includes(text)))
+    );
+  };
+  const matched = briefs
+    .filter((brief): brief is PersonBrief => brief !== null)
+    .sort((a, b) => priority(b) - priority(a));
   return {
     event: eventBrief(active.event, context),
     total: matched.length,

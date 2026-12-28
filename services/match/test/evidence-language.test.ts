@@ -1,4 +1,5 @@
 import { expect, it } from "vitest";
+import { expectMember } from "./fixtures/ordinary-member";
 import { judgePair } from "../src/evidence";
 import { fact, needs, pairOf } from "./fixtures/evidence-input";
 
@@ -28,13 +29,13 @@ it.each([
   ["申请场地", "参加过场地开放日"],
   ["找插画导师", "喜欢插画，做过插画素材"],
 ])("不足以证明能帮忙 · %s / %s", (need, evidence) => {
-  expect(judgePair(pairOf(need, evidence)).card).toBeNull();
+  expectMember(pairOf(need, evidence));
 });
 
 it("提问优先，不能用以前填的其他需要凑卡", () => {
   const pair = pairOf("食品摄影", "拍过食品摄影样片");
   expect(judgePair(pair).card?.kind).toBe("help");
-  expect(judgePair({ ...pair, intent: "优化消息队列" }).card).toBeNull();
+  expectMember({ ...pair, intent: "优化消息队列" });
   const proof = fact("优化过消息队列吞吐量");
   pair.candidate.profile!.cite.push(proof);
   pair.candidate.profile!.rank.push(proof);
@@ -44,7 +45,7 @@ it("提问优先，不能用以前填的其他需要凑卡", () => {
 it("明确愿意出借才可按场地设备推荐，交付方式优先于名词重合", () => {
   const pair = pairOf("借一架望远镜", "用过天文望远镜");
   pair.viewer.needs = needs("需要望远镜", false, "equipment");
-  expect(judgePair(pair).card).toBeNull();
+  expectMember(pair);
   const loan = fact("可出借一架天文望远镜", "offer");
   pair.candidate.profile!.cite.push(loan);
   pair.candidate.profile!.rank.push(loan);
@@ -57,10 +58,10 @@ it("同好单独判断，双方的兴趣可核对，不能提升为技能或教�
   expect(result.card?.kind).toBe("interest");
   expect(result.card?.reason).toContain("每周六玩飞盘");
   expect(result.card?.reason).not.toMatch(/教|技能|互补|培训/);
-  expect(judgePair({ ...pair, intent: "找飞盘教练" }).card).toBeNull();
-  expect(judgePair({ ...pair, intent: "借一个飞盘" }).card).toBeNull();
+  expectMember({ ...pair, intent: "找飞盘教练" });
+  expectMember({ ...pair, intent: "借一个飞盘" });
   pair.viewer.needs = undefined;
-  expect(judgePair(pair).card).toBeNull();
+  expectMember(pair);
   const own = fact("周末常去玩飞盘", "interest");
   pair.viewer.profile!.rank.push(own);
   pair.viewer.profile!.cite.push(own);
@@ -70,12 +71,13 @@ it("同好单独判断，双方的兴趣可核对，不能提升为技能或教�
 });
 
 it("个人介绍、标签以及不相关的事实不能据此推断技能", () => {
-  for (const role of ["identity", "style", "link", "now", "none"] as const) {
-    expect(judgePair(pairOf("求助木雕", "做过木雕展示", role)).card).toBeNull();
+  for (const role of ["identity", "style", "now", "none"] as const) {
+    expectMember(pairOf("求助木雕", "做过木雕展示", role));
   }
+  expect(judgePair(pairOf("求助木雕", "做过木雕展示", "link")).card).toBeNull();
   const pair = pairOf("求助木雕", "做过剪纸展示");
   pair.candidate.profile!.cite[0]!.tags = ["木雕"];
-  expect(judgePair(pair).card).toBeNull();
+  expectMember(pair);
 });
 
 it("得分用于候选排序，互补优先于帮助，兴趣最后", () => {
@@ -100,7 +102,7 @@ it.each([
 ] as const)("对 %s 需求，需要有提供该资源的依据", (category, need, activity, offer) => {
   const pair = pairOf(need, activity);
   pair.viewer.needs = needs(need, false, category);
-  expect(judgePair(pair).card).toBeNull();
+  expectMember(pair);
   const available = fact(offer, "offer");
   pair.candidate.profile!.rank.push(available);
   pair.candidate.profile!.cite.push(available);
@@ -114,7 +116,7 @@ it("同一角色的多句资料只引用与需求相符的原句，不会把兴�
   expect(card?.reason).not.toMatch(/养花|跑步/);
 });
 
-it("兴趣卡不抢占已有的具体互补关系，也不从没有共同点的兴趣生成卡", () => {
+it("兴趣卡不抢占已有的具体互补关系，没有共同点时只显示普通卡", () => {
   const pair = pairOf("找木工师傅", "周末做手工", "interest");
   const expertise = fact("带过木工课程");
   pair.candidate.profile!.rank.push(expertise);
@@ -124,7 +126,7 @@ it("兴趣卡不抢占已有的具体互补关系，也不从没有共同点的�
   const own = fact("周末跑步", "interest");
   pair.viewer.profile!.rank.push(own);
   pair.viewer.profile!.cite.push(own);
-  expect(judgePair(pair).card).toBeNull();
+  expectMember(pair);
 });
 
 it.each([
@@ -137,24 +139,25 @@ it.each([
   ["找版画讲师", "自己做过几幅版画"],
   ["上午录制乐器", "做过乐器录制，仅在15:30有空"],
 ])("相邻词、到访经历、技能标签或时间冲突不能代替具体承诺 · %s", (need, experience) => {
-  expect(judgePair(pairOf(need, experience)).card).toBeNull();
+  expectMember(pairOf(need, experience));
 });
 
 it("能明确教新手且有获准证据才可按教学意图推荐", () => {
   const pair = pairOf("找飞盘教练", "我能教新手练习飞盘基础动作", "offer");
   expect(judgePair(pair).card?.kind).toBe("help");
-  expect(judgePair(pairOf("找飞盘教练", "我能教新手练习飞盘基础动作", "interest")).card).toBeNull();
+  expectMember(pairOf("找飞盘教练", "我能教新手练习飞盘基础动作", "interest"));
 });
 
 it("其他句子注明不能到场时不能只截取有利的事实", () => {
   const pair = pairOf("周四下午需要法语口译", "做过法语口译");
   const time = fact("本周只有周末方便", "now");
   pair.candidate.profile!.rank.push(time);
-  expect(judgePair(pair).card).toBeNull();
+  expectMember(pair);
+  expect(judgePair(pair).card?.reason).not.toContain("周末");
 });
 
 it("对模糊的同行邀请可以说共同兴趣，具有具体教学目标时只检查能力", () => {
   const pair = pairOf("谁愿意一起玩桌游", "平时在社团玩桌游", "interest");
   expect(judgePair(pair).card?.kind).toBe("interest");
-  expect(judgePair({ ...pair, intent: "想一起玩桌游，需要人教我教学流程" }).card).toBeNull();
+  expectMember({ ...pair, intent: "想一起玩桌游，需要人教我教学流程" });
 });
