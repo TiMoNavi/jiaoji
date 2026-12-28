@@ -3,6 +3,7 @@ import { AppError } from "@jiaoji/server";
 import type { DiscoveryOptions } from "../discovery";
 import type { Frame } from "../discovery/access";
 import { visiblePublication } from "../discovery/person";
+import { eventNeed } from "../discovery/quotable";
 import { judgePair } from "../evidence";
 import { authorized } from "../evidence/authorization";
 import { invitationLine } from "../evidence/reason";
@@ -37,8 +38,8 @@ export async function incomingReason(
     : await policy.needs.evidence(frame.actor, eventId, [frame.actor, id]);
   const { card } = judgePair({
     eventId,
-    viewer: { profile: frame.viewer, needs: needs?.get(frame.actor) },
-    candidate: { profile, needs: needs?.get(id) },
+    viewer: { profile: frame.viewer, needs: eventNeed(frame.event, needs?.get(frame.actor)) },
+    candidate: { profile, needs: eventNeed(frame.event, needs?.get(id)) },
   });
   if (card) return { reason: card.reason };
   return { reason: invitationLine(quotable) };

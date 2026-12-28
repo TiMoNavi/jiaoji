@@ -62,8 +62,10 @@ function approvedIntro(profile: ProfileCandidate | undefined, context: MatchCont
   if (!profile) return "";
   const { quotable } = authorized(profile);
   const cover = quotable.find((f) => f.block === "cover");
+  // 标签本身常被放在“关于我”的身份栏，不能再当成一句话介绍重复印在简卡上。
+  const tagged = new Set(profile.cite.filter((f) => f.tags?.length).map((f) => f.id));
   const identity = quotable.find(
-    (f) => f.block === "about" && ["identity", "now"].includes(f.role),
+    (f) => f.block === "about" && !tagged.has(f.id) && ["identity", "now"].includes(f.role),
   );
   const line = matchCardText((cover ?? identity)?.text);
   return line.length <= 120 && modelText(line, context) === line ? line : "";

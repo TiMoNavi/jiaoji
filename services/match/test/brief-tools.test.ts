@@ -3,6 +3,7 @@ import { createTestDb } from "@jiaoji/db/testing";
 import type { Db } from "@jiaoji/db";
 import { matchGetPerson, newFactId, ProfileData } from "@jiaoji/schema";
 import { it, expect, vi } from "vitest";
+import { readFrame } from "../src/discovery/access";
 import { createMatchTools } from "../src/tools";
 import { guarded } from "./fixtures/authorized-dialogue";
 
@@ -10,6 +11,19 @@ function forumFixture(db: Db) {
   const f = guarded(db);
   f.s.event.profile.template_id = "forum";
   f.s.event.profile.kind = "forum";
+  const mixed = { ...f.other.cite[0]!, text: "校准室内定位，也负责工具采购" };
+  const alternative = {
+    ...mixed,
+    id: newFactId(),
+    role: "offer" as const,
+    block: "offers",
+    text: "调试过室内定位漂移",
+  };
+  f.other.rank.splice(0, 1, mixed, alternative);
+  f.other.cite.splice(0, 1, mixed, alternative);
+  const own = { ...f.me.cite[0]!, id: newFactId(), text: "为导览项目绘图并参与采购" };
+  f.me.rank.push(own);
+  f.me.cite.push(own);
   const label = {
     id: newFactId(),
     role: "identity" as const,
@@ -49,9 +63,18 @@ it("论坛的浏览、简卡回看和 AI 回查同一个人都按本场证据去
   const database = await createTestDb();
   try {
     const f = forumFixture(database.db as unknown as Db);
-    const [row] = (await f.browse()).people;
+    const frame = await readFrame(f.policy.sources, f.policy.clock, f.actor, f.eventId);
+    expect(
+      [frame.viewer, ...frame.people.values()].flatMap((profile) =>
+        profile.cite.map((fact) => fact.text),
+      ),
+    ).not.toContainEqual(expect.stringContaining("采购"));
+    const [row] = (await f.match.browse(f.owner, { text: "校准室内定位", limit: 8, offset: 0 }))
+      .people;
     const [again] = await f.match.cards(f.owner, [f.s.target]);
     for (const card of [row, again]) {
+      expect(card?.reason).toContain("室内定位");
+      expect(card?.reason).not.toContain("采购");
       expect(card).toMatchObject({
         name: "乔木",
         handle: "river",

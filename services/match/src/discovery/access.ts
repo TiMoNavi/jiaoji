@@ -15,6 +15,7 @@ import { directionKey, type JournalRecord } from "../journal";
 import type { DiscoveryOptions } from "./options";
 import { AppError } from "@jiaoji/server";
 import { eventEnd, retentionPeriod } from "../needs/access";
+import { eventProfiles } from "./quotable";
 
 export interface DiscoverySources {
   events: Pick<InternalApi<typeof EVENT_INTERNAL>, "context" | "gates">;
@@ -136,11 +137,10 @@ export async function readFrame(
   return {
     actor,
     event,
-    viewer,
+    ...eventProfiles(event, viewer, people),
     consented,
     admissionId,
     admissions,
-    people,
     phaseId,
     phaseVersion,
     peopleVisibility,
