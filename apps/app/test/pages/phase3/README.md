@@ -84,16 +84,16 @@ node --import tsx apps/app/test/pages/phase3/scenes/run.mjs "$review/films" all 
 
 第二轮先看[第 9 节逐项核对](../../../../../docs/phase-3/revision-2.md)和[同版画像与卡片](https://github.com/TiMoNavi/jiaoji/blob/codex/review-phase-3/review/phase-3/revision-2/README.md)。`paper-geometry.mjs` 在公开页逐行比较四个宽度的文字和图片，核对点按、双指和键盘缩放。`paper-variants.mjs` 在同一公开页把丰富、精简、长名字和无照片四种画像分别对照，检查字体、行高和断行。另测长图成品的缩放与还原、本人草稿预览的操作，这两处未做完整的四份画像乘四个宽度对照。
 
-第一轮见[逐项核对](../../../../../docs/phase-3/revision.md)和[新版图册](https://github.com/TiMoNavi/jiaoji/blob/codex/review-phase-3/review/phase-3/revision-1/README.md)。单库、分库各按[网关联调](../../../../../scripts/e2e/README.md)启用 `E2E_STOP3=1`。两场填报、发布、双账号撤回、暂放、再次确认和双方读联系方式都在[这个入口](revision/run.mjs)，只在内存检查私密字段。
+第一轮见[逐项核对](../../../../../docs/phase-3/revision.md)和[新版图册](https://github.com/TiMoNavi/jiaoji/blob/codex/review-phase-3/review/phase-3/revision-1/README.md)。单库、分库各按[网关联调](../../../../../scripts/e2e/README.md)启用 `E2E_STOP3=1`。两场填报、发布、双账号撤回、暂放、同意一次和双方读联系方式都在[这个入口](revision/run.mjs)，只在内存检查私密字段。
 
 **右滑录屏**用同一套本机网关、回环地址和模拟登录。按联调说明加 `E2E_KEEP=1`，待联调通过，在另一个终端设置同一组 `API_ORIGIN`、`E2E_ORIGIN` 和端口。只在全新的专用测试环境中使用，会创建虚构账号、活动和已发布画像。用完在保留服务的终端结束联调。
 
 ```powershell
-node --import tsx apps/app/test/pages/phase3/revision/pair-movie.mjs "$review/swipe"
+node --import tsx apps/app/test/pages/phase3/revision/pair-movie.mjs "$review/swipe" "$records/approved-request.json"
 node --import tsx apps/app/test/pages/phase3/revision/pair-drawer.mjs "$review/drawer"
 ```
 
-[脚本](revision/pair-film.mjs)用自选插画头像，停在双方同意的结果，不展开联系方式。录制结束后，程序在镜头外分别核对两边实际读到的值。第二条命令用另外两对账号，双端核对侧栏中的来信、暂放和撤回。
+[脚本](revision/pair-film.mjs)使用自带的卡通头像。把仓库外的 `$records/approved-request.json` 设为[第一对人物](../../../../../docs/phase-3/revision-3-drafts.md)通过核对的真实草稿，只含 `mine`、`theirs` 和 `message`。程序会逐字核对两个虚构人物的依据，只重放起草结果，发送、收件和一次同意走本机网关。录制结束后，程序在镜头外分别核对两边实际读到的值。第二条命令用另外两对账号，双端核对侧栏中的来信、暂放和撤回。
 
 **星球录屏**使用上文的示例域名、本机 14771 样例接口和已获授权的虚构样例记录。把 `$records` 设为仓库外的记录目录。这个流程和上面的联调分开运行。
 
