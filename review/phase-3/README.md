@@ -1,5 +1,15 @@
 # 交集 · 阶段 3 评审
 
+## 2026-12-29 · 停点 3 第三轮修订
+
+[第三轮图册和两段手机录屏](revision-3/README.md) · [单向申请](revision-3/request.md) · [说明书和卡片](revision-3/profile.md) · [同一个活动助手和三种图表](revision-3/assistant.md)
+
+| [从卡片到申请窗](revision-3/request.md) | [个人能力和依据](revision-3/assistant.md) |
+| --- | --- |
+| [![林禾写给乔岚的申请](revision-3/request/390-application.png)](revision-3/request.md) | [![木槿的个人能力图](revision-3/assistant/person-390.png)](revision-3/assistant.md) |
+
+以下旧图留作对照。右滑后的申请窗、一次同意、手机正常字号和图表以第三轮为准。
+
 ## 2026-12-28 · 停点 3 第二轮修订
 
 [本轮图册和两段新录屏](revision-2/README.md) · [星球和简卡](revision-2/ask.md) · [四宽个人说明书与长图](revision-2/paper.md) · [手机整屏报名](revision-2/join.md) · [从右滑到双方认识](revision-2/match.md)
