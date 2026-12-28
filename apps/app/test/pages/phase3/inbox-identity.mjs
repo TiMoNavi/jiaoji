@@ -18,6 +18,7 @@ import {
 const button = (root, name) => root.getByRole("button", { name, exact: true });
 const exact = (root, text) => root.getByText(text, { exact: true });
 const list = (page) => page.locator('.mail-list[aria-busy="false"]');
+const channelValue = ".jj-friend-channels > div > dd:first-of-type";
 
 // 监测换号时是否短暂出现了新旧两套信息，整页刷新后仍然保留异常计数。
 function watchIdentity({ first, second }) {
@@ -68,7 +69,7 @@ async function assertSignals(page, loads, signals) {
 async function assertFriend(ready, { accepted, channel }) {
   const card = ready.locator(".mail-card[data-contact]");
   await card.locator("[data-message]").scrollIntoViewIfNeeded();
-  const field = card.locator(".jj-friend-channels dd").first();
+  const field = card.locator(channelValue);
   await field.waitFor();
   await field.scrollIntoViewIfNeeded();
   assert(
@@ -289,7 +290,7 @@ let stage = "准备本机样例";
 async function checkSameAccount(page, first, second) {
   await assertInbox(page, first, second);
   stage = "好友渠道复焦";
-  await checkFocus(page, ".mail-card[data-contact] .jj-friend-channels dd");
+  await checkFocus(page, ".mail-card[data-contact] " + channelValue);
   await assertFriend(list(page), first.labels);
   stage = "补句复焦";
   await retainSupplement(page);
