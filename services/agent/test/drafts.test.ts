@@ -129,6 +129,37 @@ it("相同原话和提问重复主题仍能够辨明双方，不能给未完成�
   );
 });
 
+it("两条都有依据的自述也不能拼成一个输入选项", async () => {
+  const api = setup();
+  const lines = ["我在录制环境声", "我在搭试听台"];
+  api.applicationFacts.mockResolvedValue({ ...shared, mine: lines });
+  const joined = lines.join("，");
+  api.send.mockResolvedValue(
+    completion({ ...draft, mine: joined, message: message.replace(mine, joined) }),
+  );
+  expect((await api.request()).ok).toBe(false);
+});
+
+it.each([
+  "想问问，混音台你最初怎么入手的？",
+  "混音台这块，你当时是怎么取舍的？",
+  "想请教一下，混音台你是怎么实现的？",
+  "混音台这部分，你通常怎么安排？",
+  "请问，混音台你当时怎么测试的？",
+])("起草说明给出的具体问法仍须通过完整原话校验 %s", (ending) => {
+  const mine = "我在做声音装置";
+  const theirs = "我做过混音台";
+  const message = "嗨，" + mine + "。看到你分享的「" + theirs + "」，" + ending;
+  expect(validMessage({ mine, theirs, message })).toBe(true);
+  expect(
+    validMessage({
+      mine,
+      theirs,
+      message: message.replace(ending, ending.replace("混音台", "灯光台")),
+    }),
+  ).toBe(false);
+});
+
 it.each([
   { ...source, user_id: id },
   { ...source, mine: "加个微信" },
