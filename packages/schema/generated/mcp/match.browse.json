@@ -131,10 +131,6 @@
               "minLength": 1,
               "maxLength": 40
             },
-            "handle": {
-              "type": "string",
-              "maxLength": 40
-            },
             "tagline": {
               "default": "",
               "type": "string",
