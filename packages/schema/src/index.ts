@@ -34,6 +34,7 @@ export * from "./event";
 export * from "./event-plaza";
 export * from "./me";
 export * from "./people-drafts";
+export * from "./story-extract";
 export * from "./skill-chart";
 export * from "./lenses/index";
 export * from "./flow";
