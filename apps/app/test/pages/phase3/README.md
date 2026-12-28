@@ -82,7 +82,7 @@ node --import tsx apps/app/test/pages/phase3/scenes/run.mjs "$review/films" all 
 
 ## 两轮修订的找人和信息采集
 
-第二轮先看[第 9 节逐项核对](../../../../../docs/phase-3/revision-2.md)和[同版画像与卡片](https://github.com/TiMoNavi/jiaoji/blob/codex/review-phase-3/review/phase-3/revision-2/README.md)。上面的 `paper-geometry.mjs` 逐行比较四个宽度的文字和图片，核对点按、双指、键盘、长图和预览。 `paper-variants.mjs` 再把丰富、精简、长名字和无照片四种画像分别对照，检查字体、行高和断行。
+第二轮先看[第 9 节逐项核对](../../../../../docs/phase-3/revision-2.md)和[同版画像与卡片](https://github.com/TiMoNavi/jiaoji/blob/codex/review-phase-3/review/phase-3/revision-2/README.md)。`paper-geometry.mjs` 在公开页逐行比较四个宽度的文字和图片，核对点按、双指和键盘缩放。`paper-variants.mjs` 在同一公开页把丰富、精简、长名字和无照片四种画像分别对照，检查字体、行高和断行。另测长图成品的缩放与还原、本人草稿预览的操作，这两处未做完整的四份画像乘四个宽度对照。
 
 第一轮见[逐项核对](../../../../../docs/phase-3/revision.md)和[新版图册](https://github.com/TiMoNavi/jiaoji/blob/codex/review-phase-3/review/phase-3/revision-1/README.md)。单库、分库各按[网关联调](../../../../../scripts/e2e/README.md)启用 `E2E_STOP3=1`。两场填报、发布、双账号撤回、暂放、再次确认和双方读联系方式都在[这个入口](revision/run.mjs)，只在内存检查私密字段。
 

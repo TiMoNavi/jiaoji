@@ -10,6 +10,7 @@ import { profileKinds } from "./profiles.mjs";
 function fonts(main) {
   const text = [...main.querySelectorAll("*")].filter(
     (el) =>
+      !el.closest("svg, .visually-hidden") &&
       el.checkVisibility() &&
       [...el.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && n.textContent.trim()),
   );
@@ -25,9 +26,7 @@ async function read(page, test) {
   await ready(page);
   const sample = await measurePaper(page);
   const scope = page.locator(".profile-document[data-fitted] .amber-main");
-  assert(
-    await scope.getByText(test.profile.owner.displayName, { exact: false }).first().isVisible(),
-  );
+  assert(sample.lines.some(({ text }) => text.includes(test.profile.owner.displayName)));
   const sizes = await scope.evaluate(fonts);
   assert(sizes.length && sample.elements.length && sample.lines.length);
   return { sample, sizes };
