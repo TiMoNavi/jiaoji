@@ -20,8 +20,15 @@ function changes(input: Change, message: string | null, at: Date) {
   if ("decision" in input) return { status: input.decision, decidedAt: at };
   // 先放着与旧版的忽略分开。无需写入对方可观察到的状态，仍可以回来同意。
   if (input.action === "defer") return null;
+  // 主动撤回有本人的决定时间。入场失效时自动清理待处理请求不记决定。
   if (input.action === "withdraw")
-    return { status: "revoked", revokedAt: at, message: null, recommendationId: null };
+    return {
+      status: "revoked",
+      decidedAt: at,
+      revokedAt: at,
+      message: null,
+      recommendationId: null,
+    };
   if (message?.trim()) throw new AppError("conflict", "这条请求已经有留言了，不能重复补充");
   return { status: "pending", message: input.message };
 }

@@ -153,6 +153,7 @@ it("上海自然日按每人每场限 20 次，额满仍能留言或重试，补
   const at = new Date("2035-02-01T15:59:59.999Z");
   const { alice, bob, charlie, submit, send, event, call, host, arrive } = campus(db, {
     clock: () => new Date(at),
+    withdrawResendLimit: 2,
   });
   const first = await submit(alice, bob, event, blank);
   expect((await call(alice, "requests/" + first, "PATCH", append)).ok).toBe(true);

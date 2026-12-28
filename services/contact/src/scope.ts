@@ -18,6 +18,7 @@ export interface Directory {
 
 export interface ExchangeServices extends Directory {
   dailyBlankLimit?: number;
+  withdrawResendLimit?: number;
   signups: Directory["signups"] & Pick<InternalApi<typeof SIGNUP_INTERNAL>, "memberships">;
   match?: Pick<InternalApi<typeof MATCH_INTERNAL>, "recommendationSource">;
 }

@@ -131,7 +131,7 @@ async function prior(tx: Transaction, scope: Access, request: Request, observed?
   if (active.id !== observed) throw new AppError("conflict", "请求已更新，请刷新后再试");
   await tx
     .update(contactGrants)
-    .set({ status: "revoked", revokedAt: now(scope.directory) })
+    .set({ status: "revoked", decidedAt: null, revokedAt: now(scope.directory) })
     .where(eq(contactGrants.id, active.id));
 }
 
