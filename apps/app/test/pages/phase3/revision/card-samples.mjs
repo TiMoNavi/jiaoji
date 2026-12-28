@@ -74,8 +74,7 @@ const samples = [
   {
     name: "周禾",
     handle: "zhouhe",
-    headline: "周末沿着河岸，画写生地图",
-    reason: "你画步行图，周禾也画河岸地图。",
+    reason: "你画步行图，周禾也爱手绘地图。",
     kind: "interest",
     fill: interests,
   },
@@ -93,7 +92,7 @@ function publishedPage({ name, handle, headline, fill }) {
     else blocks.push({ id: newBlockId(), type: block, factIds: [id] });
     return id;
   }
-  add("cover", "identity", { headline }, headline);
+  if (headline) add("cover", "identity", { headline }, headline);
   fill(add);
   const avatar = { src: "/api/avatars/" + handle + "?v=1", alt: name + "的头像" };
   return ProfileData.parse({
@@ -132,10 +131,29 @@ async function portraits() {
   });
 }
 
+function interestsOnly(page, card) {
+  assert.equal(page.facts.length, 3);
+  assert.deepEqual(
+    page.layout.blocks.map((block) => block.type),
+    ["interests"],
+  );
+  assert(page.facts.every((fact) => fact.block === "interests" && fact.role === "interest"));
+  assert.deepEqual(card, {
+    avatar: page.owner.avatar,
+    tagline: "",
+    identity: [],
+    work: [],
+    offers: [],
+    needs: [],
+    interests: page.facts.map(({ data }) => ({ title: data.title })),
+  });
+}
+
 function candidate(sample, index) {
   const page = publishedPage(sample);
   const card = matchPersonCard(page, []);
   const { name, reason, handle, kind } = sample;
+  if (name === "周禾") interestsOnly(page, card);
   assert(matchCardText(reason) === reason && [...reason].length <= 30);
   const keys = { id: key(801 + index), recommendation_id: key(901 + index), reason };
   const brief = { ...keys, name, handle, tagline: card.tagline, tags: card.tags };
