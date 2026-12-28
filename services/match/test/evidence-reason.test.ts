@@ -107,6 +107,23 @@ it.each(["押金两千元", "保证金 500 元", "押金另付", "费用另计",
   },
 );
 
+it.each(["在巷口导航", "在展厅终端", "在校园地图中"])(
+  "项目场景可以直接接实作动词 · %s",
+  (scene) => {
+    const text = scene + "调试过室内定位漂移";
+    expect(reason(pairOf("校准室内定位", text, "offer"))).toBe("你想校准室内定位，TA" + text);
+  },
+);
+
+it.each(["在巷口导航看小王", "在展厅终端老师", "在校园地图中同学"])(
+  "项目后又出现第三方主语，不当成本人做过 · %s",
+  (scene) => {
+    expect(
+      judgePair(pairOf("校准室内定位", scene + "调试过室内定位漂移", "offer")).card,
+    ).toBeNull();
+  },
+);
+
 it.each([
   "同事负责交通，我可以提供拍摄设备，但不外借",
   "同事负责交通，我可以提供拍摄设备，仅限本组",
@@ -160,6 +177,39 @@ it("超过画布空间时整句略去，不能拆掉原本的条件，也不露�
 
 const routeExperience =
   "在《拐角导航》中调试过室内定位漂移，负责对照步行轨迹和蓝牙信号，逐段校准转角位置。";
+
+it("调试被拆成两个单字时，话题不能从半个动词起头", () => {
+  const pair = pairOf("调试室内定位漂移", "可以一起调试室内定位漂移，实地复测信号", "offer");
+  expect(reason(pair)).toBe("你关注室内定位，TA可以一起调试室内定位漂移，实地复测信号");
+});
+
+it.each([
+  ["调试室内定位漂移", "室内定位漂移"],
+  ["室内定位", "室内定位"],
+  ["定位漂移", "定位漂移"],
+])("完整供给和话题放不下时，保留共同原词与独立的协作说明 · %s", (request, topic) => {
+  const offer = "可以一起调试室内定位漂移";
+  for (const detail of [
+    "核对方向和步长",
+    "复测场馆里各楼层入口处的蓝牙信号，记录转弯前后的坐标差异",
+  ]) {
+    expect(reason(pairOf(request, offer + "，" + detail, "offer"))).toBe(
+      "你关注" + topic + "，TA" + offer,
+    );
+  }
+});
+
+it("协作说明不去掉限制、借用其他分句的话题或复述私密目标", () => {
+  for (const limit of ["要看场地安排和现场设备情况", "安排在工作日的下午两点以后"]) {
+    const offer = "可以一起调试室内定位漂移，核对方向和步长" + limit;
+    expect(reason(pairOf("室内定位", offer, "offer"))).not.toContain("TA可以一起");
+  }
+  const other = "可以一起整理历史资料，核对场馆里十处室内定位设备的采购记录和出入库流程";
+  expect(reason(pairOf("室内定位", other, "offer"))).not.toContain("TA可以一起");
+  const pair = pairOf("室内定位", "可以一起调试室内定位漂移，核对方向和步长", "offer");
+  pair.viewer.needs = needs("私下排查室内定位漂移", true);
+  expect(reason(pair)).not.toMatch(/私下|你关注|你想/u);
+});
 
 it("双方的长事实放不下时，优先连起公开目标和 TA 在项目里做过的事", () => {
   const pair = pairOf("调试室内定位漂移", routeExperience);

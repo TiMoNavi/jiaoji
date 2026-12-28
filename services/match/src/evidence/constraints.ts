@@ -58,10 +58,11 @@ function attributable(part: string) {
   if (!verb) return !part.includes("负责") || action.test(part.trim());
   const before = part.slice(0, verb.index).trim();
   if (/^(?:我|本人)?(?:曾经|曾|此前|以前|独立|亲自)?$/u.test(before)) return true;
-  return (
-    verb[0].endsWith("过") &&
-    /^(?:我|本人)?(?:署名|在[\p{Script=Han}\s]{1,20}[中里]|为[\p{Script=Han}]{2,12})$/u.test(before)
-  );
+  if (!verb[0].endsWith("过")) return false;
+  // 项目名可直接接动作，但场景后不能再跟人名或转述。
+  const scene =
+    /^(?:我|本人)?在[\p{Script=Han}\s]{1,20}(?:中|里|项目|系统|平台|应用|网站|导航|导览|终端|现场)$/u;
+  return scene.test(before) || /^(?:我|本人)?(?:署名|为[\p{Script=Han}]{2,12})$/u.test(before);
 }
 
 export function independentAction(text: string) {

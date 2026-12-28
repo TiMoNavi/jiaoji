@@ -8,14 +8,27 @@ type Surface = PairInput["surface"];
 const fits = (text: string) => text.length <= 30 && safeText(text);
 const segmenter = new Intl.Segmenter("zh-CN", { granularity: "word" });
 
-// 中文分词有时把一个词拆成数个单字。只连接紧邻的词，不跨标点、虚词或通用描述。
-function phrasesIn(text: string) {
-  const phrases = new Set<string>();
+// 分词器可能将一个词拆成相邻单字。整组使用，防止选到半个词。
+function wordUnits(text: string) {
   const skip =
     /^(?:我|你|他|她|我们|大家|在|去|会|常|常常|经常|平时|喜欢|热爱|爱好|爱|对|用|的|地|了|也|和|与|或|及|还|想|要|找|同好)$/u;
-  let run: string[] = [];
+  const words: string[] = [];
+  let previousSingle = false;
   for (const { segment, isWordLike } of segmenter.segment(text)) {
-    if (!isWordLike || skip.test(segment) || (segment.length > 1 && !topics(segment).size)) {
+    const word = isWordLike && !skip.test(segment) ? segment : "";
+    const single = /^\p{Script=Han}$/u.test(word);
+    if (single && previousSingle) words[words.length - 1] += word;
+    else words.push(word);
+    previousSingle = single;
+  }
+  return words;
+}
+
+function phrasesIn(text: string) {
+  const phrases = new Set<string>();
+  let run: string[] = [];
+  for (const segment of wordUnits(text)) {
+    if (!segment || (segment.length > 1 && !topics(segment).size)) {
       run = [];
       continue;
     }
@@ -61,22 +74,23 @@ function statement(quote: Quote, person: "你" | "TA", short = false) {
   return person + text;
 }
 
-// 只在整条经历放不下时，从并列实作中选一条完整事实。不能把前一句的动作接到后一句的话题上。
-function relevantAction(quote: Quote, request: string) {
+function actionParts(quote: Quote) {
   const { text, category } = quote;
   if (quote.project || quote.direct || (category && !["skill", "experience"].includes(category)))
-    return;
+    return [];
   const caveat =
     /不|没|无权|未|仅|只|但|若|须|待|需要|要看|条件|限制|审批|根据|取决|看情况|协商|可能|团队|公司|同事|同学|别人|他|她|队友|伙伴|朋友|组员|由|转述/u;
-  if (constrainedClaim(text) || caveat.test(text)) return;
-  const step = /^(?:逐[\p{Script=Han}]|分步|依次|分别|反复).{4,}$/u;
+  if (constrainedClaim(text) || caveat.test(text)) return [];
   const parts = text.split(/[，,]/u).map((part) => part.trim());
   const unfinished = /(?:和|与|或|的|及|后|前|并|再|为|包括|其中|如|但|[：:（(])$/u;
-  if (parts.some((part) => unfinished.test(part))) return;
-  if (
-    parts.length < 2 ||
-    !parts.every((part) => independentAction(shorter(part)) || step.test(part))
-  )
+  return parts.length < 2 || parts.some((part) => unfinished.test(part)) ? [] : parts;
+}
+
+// 只在整条经历放不下时，从并列实作中选一条完整事实。不能把前一句的动作接到后一句的话题上。
+function relevantAction(quote: Quote, request: string) {
+  const parts = actionParts(quote);
+  const step = /^(?:逐[\p{Script=Han}]|分步|依次|分别|反复).{4,}$/u;
+  if (!parts.length || !parts.every((part) => independentAction(shorter(part)) || step.test(part)))
     return;
   const sought = topics(request);
   let best = 0;
@@ -99,6 +113,19 @@ function topicLine(quote: Quote, facts: string[]) {
     const brief = facts.map((part) => `你关注${topic}，${part}`).find(fits);
     if (brief) return brief;
   }
+}
+
+// 省略的只能是并列步骤。首句本身要能支持请求，话题也只能取自这一句。
+function jointOffer(quote: Quote, request: string) {
+  const [first, ...steps] = actionParts(quote);
+  if (!first || !/^(?:可以|能|愿意)(?:一起|共同|协助|帮忙).{2,}$/u.test(first)) return;
+  const step =
+    /^(?:实地|现场|逐项)?(?:核对|复测|测量|检查|记录|整理|验证|校准|分析|排查|对照|测试).{2,}$/u;
+  const condition = /需|要|限|先|才|安排|负责|同意|费|押金|周|星期|时|午|晚|早|点|\d/u;
+  if (steps.some((part) => !step.test(part) || condition.test(part))) return;
+  if (!supports(request, null, first, quote.category)) return;
+  const offer = { ...quote, text: first };
+  return topicLine(offer, [statement(offer, "TA")]);
 }
 
 function focusedHelp(their: Quote, own: Quote | null) {
@@ -143,7 +170,7 @@ function shortHelp(their: Quote, surface: Surface) {
       /^(?:我)?(?:想|希望|需要)?找(?:会|能|擅长|懂)(.{2,12})的(?:人|队友|伙伴)$/u,
     );
     if (ask && fits(`你关注${ask[1]}，${fact}`)) return `你关注${ask[1]}，${fact}`;
-    const brief = topicLine(their, [fact]);
+    const brief = topicLine(their, [fact]) ?? jointOffer(their, request);
     if (brief) return brief;
   }
   const link = surface === "team" ? "可聊聊队里怎么分工" : "你可以先问问细节";
