@@ -205,6 +205,75 @@ it("并列的技能沿用前一个动作，下一分句单独判断", () => {
   ]);
 });
 
+it("参与了产品设计与负责产品设计合并计格，保留两条完整原话和出处", () => {
+  const first = fact("我负责产品设计，做过街区导览。");
+  const second = fact("我做过路线图，参与了产品设计。");
+  const cite = [first, second, fact("我会手绘", "offer")];
+  const person = { user_id: randomUUID(), pub_no: 1, rank: cite, cite };
+  const rows = chartRows([person], "person");
+  expect(rows.map(({ skill, count }) => [skill, count])).toEqual([
+    ["产品设计", 2],
+    ["街区导览", 1],
+    ["路线图", 1],
+    ["手绘", 1],
+  ]);
+  expect(rows[0]?.evidence).toMatchObject(
+    [first, second].map(({ id, text }) => ({
+      fact_id: id,
+      quote: text,
+      source: "已发布画像 · 经历",
+      kind: "practice",
+    })),
+  );
+  expect(chartRows([person], "event").find((row) => row.skill === "产品设计")?.count).toBe(1);
+});
+
+it("自述和实作各计一格，财务分析和用户访谈各有两条依据", () => {
+  const cite = [
+    fact("我会财务分析，也会用户访谈。", "offer"),
+    fact("我做过财务分析，参与了用户访谈。"),
+    fact("我会路演辅导", "offer"),
+  ];
+  const rows = chartRows([{ user_id: randomUUID(), pub_no: 1, rank: cite, cite }], "person");
+  expect(
+    rows.map(({ skill, count, evidence }) => [skill, count, evidence.map((item) => item.kind)]),
+  ).toEqual([
+    ["财务分析", 2, ["statement", "practice"]],
+    ["用户访谈", 2, ["statement", "practice"]],
+    ["路演辅导", 1, ["statement"]],
+  ]);
+});
+
+it("只去除动作后的独立助词，保留完整词和同一事实编号，不把否定或他人动作算给本人", () => {
+  const cite = [
+    fact("我负责了产品设计，也参与过产品设计。"),
+    fact("本人完成了产品设计。"),
+    fact("我曾负责过产品设计。"),
+    fact("我负责着产品设计。"),
+    fact("我负责了解用户需求。"),
+    fact("我负责过程管理和过渡动画。"),
+    fact("我负责过场动画。"),
+    fact("我负责过山车模型。"),
+    fact("我负责过场地搭建。"),
+    fact("我没有参与过产品设计。"),
+    fact("我负责手绘，朋友参与了产品设计。"),
+    fact("团队完成了产品设计。"),
+  ];
+  const rows = chartRows([{ user_id: randomUUID(), pub_no: 1, rank: cite, cite }], "person");
+  expect(rows.map(({ skill, count }) => [skill, count])).toEqual([
+    ["产品设计", 4],
+    ["了解用户需求", 1],
+    ["过程管理", 1],
+    ["过渡动画", 1],
+    ["过场动画", 1],
+    ["过山车模型", 1],
+    ["场地搭建", 1],
+  ]);
+  expect(rows[0]?.evidence.map((entry) => entry.fact_id)).toEqual(
+    cite.slice(0, 4).map(({ id }) => id),
+  );
+});
+
 it("长经历不从另一句自述里借标签", () => {
   const cite = [fact("我做过" + "很长的项目介绍".repeat(8) + "，我会手绘")];
   const rows = chartRows([{ user_id: randomUUID(), pub_no: 1, rank: cite, cite }], "person");

@@ -42,8 +42,20 @@ function normalizeClause(text: string) {
   return performed(joined) || preface.test(joined) ? joined : clause;
 }
 
+// “负责、参与、完成”后可以接助词。只去掉单独成词的助词，保留“了解、过程、过渡”等词。
+function withoutAction(clause: string) {
+  const prefix = action.exec(clause)?.[0];
+  if (!prefix) return clause;
+  const rest = clause.slice(prefix.length);
+  if (/[了过]$/u.test(prefix) || !/^[了过着]/u.test(rest)) return rest;
+  // ICU 会把这两个名词的首字单独切出。“负责过场地搭建”里的“过”仍是助词。
+  if (rest.startsWith("过场动画") || rest.startsWith("过山车")) return rest;
+  const next = words.segment(clause).containing(prefix.length);
+  return next?.index === prefix.length && next.segment.length === 1 ? rest.slice(1) : rest;
+}
+
 function labelsFor(clause: string) {
-  const label = clause.replace(action, "").replace(preface, "").trim();
+  const label = withoutAction(clause).replace(preface, "").trim();
   if (label.length < 2 || label.length > 24 || /^[\d\p{P}\s]+$/u.test(label)) return [];
   return [label];
 }
