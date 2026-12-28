@@ -103,6 +103,7 @@ async function replay(tx: Transaction, scope: Access, request: Request) {
     sent.eventId !== eventId ||
     sent.targetId !== targetId ||
     sent.recommendationId !== recommendationId ||
+    sent.via !== "request" ||
     !inScope(scope, sent)
   ) {
     throw new AppError("conflict", "这次操作已失效，请刷新后再试");
@@ -142,6 +143,22 @@ function existing(active: Stored, request: Pair) {
   return { id: active.id, status: active.status, already_sent: true };
 }
 
+async function insertRequest(
+  tx: Transaction,
+  scope: Access,
+  request: Request,
+  services: ExchangeServices,
+) {
+  const createdAt = await sentAt(tx, services, request);
+  requireOpen(scope, request.eventId);
+  const [grant] = await tx
+    .insert(contactGrants)
+    .values({ ...request, via: "request", status: "pending", createdAt })
+    .returning(grantFields);
+  await queueIntroduction(tx, grant!);
+  return { id: grant!.id, status: grant!.status, already_sent: false };
+}
+
 export async function sendIntroduction(
   db: Db,
   services: ExchangeServices,
@@ -159,22 +176,10 @@ export async function sendIntroduction(
     }
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${"contact:" + pair}))`);
     requireOpen(scope, request.eventId);
-    const duplicate =
-      (await replay(tx, scope, request)) ?? (await prior(tx, scope, request, observed));
-    if (duplicate) return duplicate;
-    const createdAt = await sentAt(tx, services, request);
-    requireOpen(scope, request.eventId);
-    const [grant] = await tx
-      .insert(contactGrants)
-      .values({
-        ...request,
-        via: "request",
-        status: "pending",
-        initiallyBlank: !request.message,
-        createdAt,
-      })
-      .returning(grantFields);
-    await queueIntroduction(tx, grant!);
-    return { id: grant!.id, status: grant!.status, already_sent: false };
+    const replayed = await replay(tx, scope, request);
+    if (replayed) return replayed;
+    if (!request.message) throw new AppError("validation_failed", "请先写一句申请理由。");
+    const duplicate = await prior(tx, scope, request, observed);
+    return duplicate ?? insertRequest(tx, scope, request, services);
   });
 }

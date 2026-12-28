@@ -34,7 +34,12 @@ it("满 30 天前最后一毫秒仍可见，恰好到期收件箱只保留独立
     contacts: [{ grant_id, channels: [{ value: "builder@example.test" }] }],
   });
   expect(await inbox(bob)).toMatchObject({ incoming: [], outgoing: [], contacts: [{ grant_id }] });
-  expect(await inbox(charlie)).toEqual({ incoming: [], outgoing: [], contacts: [] });
+  expect(await inbox(charlie)).toEqual({
+    pending_limit: 20,
+    incoming: [],
+    outgoing: [],
+    contacts: [],
+  });
 });
 
 it("清理未执行时，旧通知、介绍来源、反馈资格和二次回应也准时失效", async () => {
@@ -127,6 +132,7 @@ it("同一场并发清理只计一次，待处理、忽略和已撤销不再保�
       eventId: null,
       requestId: null,
       message: null,
+      supplemented: false,
       recommendationId: null,
       requesterAdmissionId: null,
       targetAdmissionId: null,

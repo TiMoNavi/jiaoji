@@ -65,6 +65,7 @@ async function detach(tx: Transaction, ids: string[]) {
       eventId: null,
       message: null,
       initiallyBlank: false,
+      supplemented: false,
       recommendationId: null,
       requestId: null,
       requesterAdmissionId: null,

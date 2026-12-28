@@ -1,4 +1,5 @@
 import type { Db } from "@jiaoji/db";
+import { DEFAULT_DAILY_REQUEST_LIMIT, DEFAULT_PENDING_LIMIT } from "@jiaoji/schema";
 import { AppError } from "@jiaoji/server";
 import { and, count, eq, gte, lt, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -7,7 +8,11 @@ import { now, type ExchangeServices } from "./scope";
 
 type Transaction = Parameters<Parameters<Db["transaction"]>[0]>[0];
 
-export const dailyBlankLimit = z.coerce.number().int().positive().default(20);
+const positiveLimit = z
+  .union([z.number(), z.string().trim().regex(/^\d+$/u).transform(Number)])
+  .pipe(z.int().positive());
+export const dailyRequestLimit = positiveLimit.default(DEFAULT_DAILY_REQUEST_LIMIT);
+export const pendingLimit = positiveLimit.default(DEFAULT_PENDING_LIMIT);
 export const withdrawResendLimit = z
   .union([z.number(), z.string().trim().regex(/^\d+$/u).transform(Number)])
   .pipe(z.int().nonnegative())
@@ -17,7 +22,6 @@ type NewRequest = {
   requesterId: string;
   targetId: string;
   eventId: string;
-  message: string | null;
 };
 
 /** 持有双方的锁且已排除重试和来件。只看同场同向发过的请求，不看留言和当前入场编号。 */
@@ -62,17 +66,17 @@ async function checkResends(tx: Transaction, request: NewRequest, limit: number)
 export async function sentAt(tx: Transaction, services: ExchangeServices, request: NewRequest) {
   const limit = withdrawResendLimit.parse(services.withdrawResendLimit);
   const latest = await checkResends(tx, request, limit);
-  const at = request.message ? now(services) : await blankSentAt(tx, services, request);
+  const at = await dailySentAt(tx, services, request);
   // 服务时钟只有毫秒精度。相同毫秒内的多次发送用数据库的微秒位保留先后顺序。
   if (!latest) return at;
   return sql<Date>`greatest(${at.toISOString()}::timestamptz, ${latest}::timestamptz + interval '1 microsecond')`;
 }
 
 /** 同一发起人对不同收件人也要排队。在获得锁之后按上海时间取发送日。 */
-async function blankSentAt(tx: Transaction, services: ExchangeServices, request: NewRequest) {
-  const limit = dailyBlankLimit.parse(services.dailyBlankLimit);
+async function dailySentAt(tx: Transaction, services: ExchangeServices, request: NewRequest) {
+  const limit = dailyRequestLimit.parse(services.dailyRequestLimit);
   const { requesterId, eventId } = request;
-  const key = "blank:" + requesterId + ":" + eventId;
+  const key = "daily:" + requesterId + ":" + eventId;
   await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${key}))`);
   const at = now(services);
   const midnight = sql`date_trunc('day', ${at.toISOString()}::timestamptz at time zone 'Asia/Shanghai')`;
@@ -83,7 +87,7 @@ async function blankSentAt(tx: Transaction, services: ExchangeServices, request:
       and(
         eq(contactGrants.requesterId, requesterId),
         eq(contactGrants.eventId, eventId),
-        sql`${contactGrants.initiallyBlank} AND ${contactGrants.via} = 'request'`,
+        eq(contactGrants.via, "request"),
         gte(contactGrants.createdAt, sql`${midnight} at time zone 'Asia/Shanghai'`),
         lt(
           contactGrants.createdAt,
@@ -92,9 +96,6 @@ async function blankSentAt(tx: Transaction, services: ExchangeServices, request:
       ),
     );
   if (used!.value >= limit)
-    throw new AppError(
-      "rate_limited",
-      `你今天在这场活动已发出 ${limit} 次无留言请求。可以写一句话再发，或明天再试。`,
-    );
+    throw new AppError("rate_limited", `你今天在这场活动已发出 ${limit} 次好友申请。请明天再试。`);
   return at;
 }

@@ -14,10 +14,11 @@ export interface Directory {
   signups: Pick<InternalApi<typeof SIGNUP_INTERNAL>, "roster">;
   events: Pick<InternalApi<typeof EVENT_INTERNAL>, "gates">;
   clock?: () => Date;
+  pendingLimit?: number;
 }
 
 export interface ExchangeServices extends Directory {
-  dailyBlankLimit?: number;
+  dailyRequestLimit?: number;
   withdrawResendLimit?: number;
   signups: Directory["signups"] & Pick<InternalApi<typeof SIGNUP_INTERNAL>, "memberships">;
   match?: Pick<InternalApi<typeof MATCH_INTERNAL>, "recommendationSource">;

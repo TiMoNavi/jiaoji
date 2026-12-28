@@ -3,6 +3,7 @@ import type { Db } from "@jiaoji/db";
 import { access, actionable, inScope, type Directory } from "./scope";
 import { and, desc, eq, gt, inArray, isNull, or, sql } from "drizzle-orm";
 import { contactAccessLog, contactChannels, contactGrants } from "./db";
+import { pendingLimit } from "./limits";
 import { grantFields } from "./notifications";
 import { involving } from "./pending";
 import type { Sealer } from "./seal";
@@ -11,13 +12,14 @@ type IdentityCards = Directory["identity"];
 type Card = Awaited<ReturnType<IdentityCards["cards"]>>["cards"][number];
 type Grant = Pick<
   typeof contactGrants.$inferSelect,
-  keyof typeof grantFields | "message" | "recommendationId"
+  keyof typeof grantFields | "message" | "recommendationId" | "supplemented"
 >;
 
-const summary = ({ id, message, status, createdAt, eventId }: Grant) => ({
+const summary = ({ id, message, supplemented, status, createdAt, eventId }: Grant) => ({
   id,
   event_id: eventId,
   message,
+  supplemented,
   status,
   createdAt,
 });
@@ -168,6 +170,7 @@ async function readGrants(db: Db, directory: Directory, userId: string, peerId?:
   const grants = await db
     .select({
       ...grantFields,
+      supplemented: contactGrants.supplemented,
       message: sql<string | null>`case when ${retained} then ${contactGrants.message} end`,
       recommendationId: sql<
         string | null
@@ -209,5 +212,10 @@ export async function readInbox(
     current.filter((row) => row.requesterId === userId),
     scope.cards,
   );
-  return { incoming: receivedRequests(incoming), outgoing: sentRequests(outgoing), contacts };
+  return {
+    pending_limit: pendingLimit.parse(directory.pendingLimit),
+    incoming: receivedRequests(incoming),
+    outgoing: sentRequests(outgoing),
+    contacts,
+  };
 }

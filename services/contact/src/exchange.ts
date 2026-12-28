@@ -27,7 +27,7 @@ async function counts(db: Db, sources: Directory, ids: string[], eventId?: strin
     inArray(contactGrants.targetId, users),
     eventId === undefined ? undefined : eq(contactGrants.eventId, eventId),
   );
-  for (const grant of await checkedPending(db, sources, filter, true)) {
+  for (const grant of await checkedPending(db, sources, filter, { classify: true })) {
     const item = totals.get(grant.targetId)!;
     item.count++;
     if (grant.hasMessage) item.with_message++;

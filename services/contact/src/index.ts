@@ -75,7 +75,13 @@ export function createContactModule(
       const event = z.string().uuid().safeParse(c.req.query("event_id"));
       if (!event.success) throw new AppError("validation_failed", "请指定这场活动");
       return c.json(
-        await requestList(db, services, userId.toLowerCase(), event.data.toLowerCase()),
+        await requestList(
+          db,
+          services,
+          userId.toLowerCase(),
+          event.data.toLowerCase(),
+          c.req.query("include_friends") === "1",
+        ),
       );
     });
     registerDecision(api, db, writer, services);

@@ -16,7 +16,7 @@ beforeAll(async () => {
 }, 60_000);
 afterAll(() => memory?.pg.close());
 
-const blank = { message: "" };
+const another = { message: "一起研究承重吗？" };
 const withNote = { message: note };
 
 function room(options: Parameters<typeof campus>[1] = {}) {
@@ -52,17 +52,17 @@ async function exhausted(attempt: Promise<Response> | Response) {
 }
 
 it.each([
-  ["先留言再空发", withNote, blank],
-  ["先空发再留言", blank, withNote],
-  ["两次都有留言", withNote, withNote],
-  ["两次都没有留言", blank, blank],
+  ["改写理由后重发", withNote, another],
+  ["两种不同的理由", another, withNote],
+  ["两次同一句", withNote, withNote],
+  ["两次同一问句", another, another],
 ] as const)("默认同场同向只有一次重发，%s，跨日仍受限", async (_name, first, next) => {
   const { event, at, retry, sendAndWithdraw } = room();
   await sendAndWithdraw(first);
   await sendAndWithdraw(next);
   await exhausted(retry(withNote));
   at.setTime(at.getTime() + 1);
-  await exhausted(retry(blank));
+  await exhausted(retry(another));
   expect(
     await db.select().from(contactGrants).where(eq(contactGrants.eventId, event)),
   ).toHaveLength(2);
@@ -86,16 +86,18 @@ it("先前被忽略的请求不扣重发额度，主动撤回后被忽略的重�
   await exhausted(retry({ request_id: randomUUID() }));
 });
 
-it("补句不会恢复任何额度，重发限制优先于当天的无留言上限", async () => {
-  const { event, alice, bob, change, submit, retry, withdraw, sendAndWithdraw } = room({
-    dailyBlankLimit: 1,
+it("补句不会恢复任何额度，重发限制优先于当天的申请上限", async () => {
+  const { event, alice, bob, change, submit, retry, withdraw, sendAndWithdraw, at } = room({
+    dailyRequestLimit: 1,
   });
-  const first = await submit(alice, bob, event, blank);
+  const first = await submit(alice, bob, event, another);
   expect((await change(first, { action: "append", message: note })).ok).toBe(true);
   await withdraw(first);
-  expect(await (await retry(blank)).json()).toMatchObject({ error: { code: "rate_limited" } });
+  expect(await (await retry(another)).json()).toMatchObject({ error: { code: "rate_limited" } });
+  expect((await retry(withNote)).status).toBe(429);
+  at.setTime(at.getTime() + 1);
   await sendAndWithdraw(withNote);
-  await exhausted(retry(blank));
+  await exhausted(retry(another));
   await exhausted(retry(withNote));
 });
 
@@ -105,7 +107,11 @@ it("并发只交付一份重发，原请求重放、待处理重复和反向点�
   });
   await sendAndWithdraw();
   const request_id = randomUUID();
-  const responses = await Promise.all([retry({ request_id }), retry({ request_id }), retry(blank)]);
+  const responses = await Promise.all([
+    retry({ request_id }),
+    retry({ request_id }),
+    retry(another),
+  ]);
   expect(responses.map((response) => response.status).sort()).toEqual([200, 200, 201]);
   const ids = await Promise.all(responses.map(grantId));
   expect(new Set(ids).size).toBe(1);
@@ -132,11 +138,11 @@ it("同场换收件人或发件人、换场、反向各自计算，已收到的�
 });
 
 it.each(["alice", "bob"] as const)(
-  "自动清理旧入场的空请求不触发上限，主动撤回后重新入场也不重置 · %s",
+  "自动清理旧入场的待办不触发上限，主动撤回后重新入场也不重置 · %s",
   async (key) => {
     const group = room({ withdrawResendLimit: 0 });
     const { alice, bob, event, retry, submit, arrive, sendAndWithdraw } = group;
-    await submit(alice, bob, event, blank);
+    await submit(alice, bob, event, another);
     arrive(event, group[key]);
     await sendAndWithdraw();
     arrive(event, group[key]);
