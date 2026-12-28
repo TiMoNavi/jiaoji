@@ -9,7 +9,8 @@ import {
   planetPath,
   Uuid,
 } from "@jiaoji/schema";
-import { eventId } from "../fixtures.mjs";
+import { consentSample, eventId } from "../fixtures.mjs";
+import { recordedProfile } from "./backend.mjs";
 import { stage, eventPath, invitePath } from "./scenes/stage.mjs";
 import { savedTurn } from "./meeting-evidence.mjs";
 import { feedback, incoming, preview, withCards } from "./meeting-views.mjs";
@@ -102,9 +103,12 @@ function accounts({ owner, peer, posted, chat }) {
 export function establish(state) {
   const { api, published, data, people } = state;
   const current = published ? people.published : people.owner;
+  const draft = published ? data.final : data.checked;
+  assert.equal(draft.owner_id, current.id);
+  assert.equal(api.member["/api/account/consents"].owner_id, current.id);
   api.member["/api/account/me"] = { ...current, status: "active" };
   api.member["/api/me"] = current;
-  api.member["/api/me/profile/draft"] = published ? data.final : data.checked;
+  api.member["/api/me/profile/draft"] = draft;
   api.member["/api/me/profile/first-step"] = published ? data.finalStep : data.first;
   if (published) {
     Object.assign(state.event.home, state.available);
@@ -120,15 +124,20 @@ function publish(state, { role, body, url }) {
   assert(state.previewed && !state.published && role === "member");
   assert.equal(url.search, "?event_id=" + eventId);
   const { checked, posted, final } = state.data;
+  const owner = state.people.owner;
+  assert.equal(posted.owner_id, owner.id);
+  assert.equal(final.owner_id, owner.id);
   const { request_id } = body;
   assert(Uuid.safeParse(request_id).success);
   assert.deepEqual(body, {
     request_id,
+    owner_id: owner.id,
     public_page: posted.public_page,
     draft_version: checked.draft_version,
   });
   // 初次发布且此前没有选择时，沿用服务端的默认推荐授权。
   const consent = state.api.member["/api/account/consents"];
+  assert.equal(consent.owner_id, owner.id);
   assert(!consent.consents.some((entry) => entry.purpose === "match"));
   const match = { purpose: "match", revokedAt: null, policyVersion: consent.policy_versions.match };
   state.api.member["/api/account/consents"] = {
@@ -154,7 +163,9 @@ function ownData(state, input) {
     return role === "peer" ? people.peer : api.member["/api" + path];
   if (role === "peer") {
     const count = data.chat.detail.page.facts.length;
-    if (path === "/me/profile/draft") return { checklist: { done: count, total: count } };
+    if (path === "/account/consents") return consentSample(people.peer);
+    if (path === "/me/profile/draft")
+      return { owner_id: people.peer.id, checklist: { done: count, total: count } };
     if (path === "/profiles/" + people.owner.handle + "/page" && published && state.application)
       return data.publicPage;
     return;
@@ -348,7 +359,12 @@ function response(state, input) {
 export async function meetingState(data) {
   const state = await stage([2, 1]);
   Object.assign(state, setupHome(state, data), {
-    data: withCards(data),
+    data: {
+      ...withCards(data),
+      checked: recordedProfile(data.owner, data.checked),
+      final: recordedProfile(data.owner, data.final),
+      posted: recordedProfile(data.owner, data.posted),
+    },
     people: accounts(data),
     feedback: "unknown",
     previewed: false,

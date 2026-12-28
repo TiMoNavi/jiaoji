@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { createServer } from "node:http";
-import { MyEvents } from "@jiaoji/schema";
-import { examples } from "../fixtures.mjs";
+import { MyEvents, Uuid } from "@jiaoji/schema";
+import { profileSession } from "../fixtures.mjs";
 import { accountFor, profileFor } from "./profiles.mjs";
 import { makeMedia } from "./media.mjs";
 
@@ -37,10 +37,25 @@ function joined({ member, home }) {
   return MyEvents.parse({ organized: [], joined: [row] });
 }
 
+// 旧回放可能没有 owner_id。用已核实的原账号和画像逐份比对，拒绝替换已有的属主。
+export function recordedProfile(account, record) {
+  assert(Uuid.safeParse(account.id).success && account.handle && account.display_name);
+  for (const field of ["owner_id", "user_id"]) {
+    if (Object.hasOwn(record, field)) assert.equal(record[field], account.id);
+  }
+  const profiles = [record.profile, record.public_profile].filter(Boolean);
+  assert(profiles.length > 0);
+  for (const { owner } of profiles) {
+    assert.equal(owner.handle, account.handle);
+    assert.equal(owner.displayName, account.display_name);
+  }
+  return { ...record, owner_id: account.id };
+}
+
 function personal(kind, stage, event) {
-  const data = examples();
   const published = stage === "published";
   const account = accountFor(kind, published);
+  const data = profileSession(account);
   const sample = data["/me/profile/draft"];
   const draft = stage === "empty" ? structuredClone(sample.profile) : profileFor(kind, "owner");
   draft.owner = { displayName: account.display_name, handle: account.handle };

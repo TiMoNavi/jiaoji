@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { setup, finish, origin } from "./backend.mjs";
-import { eventId, me } from "./fixtures.mjs";
+import { eventId, me, profileSession } from "./fixtures.mjs";
 import { stageOf } from "./phase3/wizard.mjs";
 
 const second = "3eaefe1d-e77a-41ed-92d6-927c83a35f68";
@@ -143,8 +143,9 @@ async function checkAccess(test, { b }) {
 
 async function switchAccount(test, { b }) {
   const { page, data } = test;
-  const member = data["/profiles/shiori"];
-  data["/account/me"] = data["/me"] = member;
+  const other = profileSession(data["/profiles/shiori"]);
+  const previous = Object.fromEntries(Object.keys(other).map((key) => [key, data[key]]));
+  Object.assign(data, other);
   const before = test.calls.length;
   await enter(test, second);
   assert.equal(await page.getByText(secondNote, { exact: true }).count(), 0);
@@ -152,7 +153,7 @@ async function switchAccount(test, { b }) {
   const next = checkTurn(test, second);
   assert.notEqual(next, b);
   assert.equal(await speak(test, second, "另一位参与者的选择"), next);
-  data["/account/me"] = data["/me"] = me;
+  Object.assign(data, previous);
   await enter(test, second);
   await page.locator("main").getByText(secondNote, { exact: true }).first().waitFor();
   assert.equal(await page.getByText("另一位参与者的选择", { exact: true }).count(), 0);

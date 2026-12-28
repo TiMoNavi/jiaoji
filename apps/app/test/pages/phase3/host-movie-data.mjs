@@ -14,7 +14,7 @@ import {
   missingForPublish,
   resolveEventSettings,
 } from "@jiaoji/schema";
-import { eventId, examples, invite, owned } from "../fixtures.mjs";
+import { consentSample, eventId, invite, owned } from "../fixtures.mjs";
 import {
   addTasks,
   hackathon,
@@ -23,7 +23,6 @@ import {
   verifySetup,
 } from "./host-movie-activities.mjs";
 
-const consents = examples()["/account/consents"];
 const eventPath = "/events/" + eventId;
 const activities = eventPath + "/activities";
 const invitation = "/api/invites/" + invite.code;
@@ -120,9 +119,10 @@ function sessionData(state, role, path) {
   const account = state.accounts[role];
   assert(account);
   if (path === "/me" || path === "/account/me") return account;
-  if (path === "/account/consents") return consents;
+  if (path === "/account/consents") return consentSample(account);
   if (path === "/contacts/inbox") return { incoming: [], outgoing: [], contacts: [] };
-  if (path === "/me/profile/draft") return { checklist: { done: 0, total: 3 } };
+  if (path === "/me/profile/draft")
+    return { owner_id: account.id, checklist: { done: 0, total: 3 } };
   if (path === "/events") {
     const event = state.owned;
     const row = event && { ...event, ...event.info, role: "organizer", state: "active" };

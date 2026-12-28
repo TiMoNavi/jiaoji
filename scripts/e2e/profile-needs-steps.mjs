@@ -30,8 +30,22 @@ export async function confirm(actor, entries) {
   return result;
 }
 
+async function ownDraft(actor) {
+  const current = await send(actor, root + "/draft");
+  verify(actor.id && current?.owner_id === actor.id, "草稿不属于当前账号");
+  noNeeds(current);
+  return current;
+}
+
 export async function publishPage(actor, draft, publicPage, expected = 200) {
+  if (Object.hasOwn(draft, "owner_id")) verify(draft.owner_id === actor.id, "待发布草稿账号不符");
+  const current = await ownDraft(actor);
+  verify(
+    Number.isSafeInteger(current.draft_version) && current.draft_version === draft.draft_version,
+    "发布前草稿版本已变化",
+  );
   const body = {
+    owner_id: current.owner_id,
     draft_version: draft.draft_version,
     request_id: randomUUID(),
     public_page: publicPage,
@@ -39,6 +53,7 @@ export async function publishPage(actor, draft, publicPage, expected = 200) {
   const result = await send(actor, root + "/publish", "POST", expected, body);
   noNeeds(result);
   if (expected === 200) {
+    verify(result?.owner_id === actor.id, "发布结果不属于当前账号");
     verify(
       result.public_page === publicPage &&
         result.pub_no > 0 &&
@@ -46,6 +61,7 @@ export async function publishPage(actor, draft, publicPage, expected = 200) {
       "发布版本或外链范围错误",
     );
     const replay = await send(actor, root + "/publish", "POST", 200, body);
+    verify(replay?.owner_id === actor.id, "发布重试结果不属于当前账号");
     verify(
       replay.pub_no === result.pub_no && replay.published_at === result.published_at,
       "重试发布生成了新版本",
@@ -112,7 +128,8 @@ export async function begin({ author, guest }) {
     "未确认资料被自动确认",
   );
   await publishPage(author, ready, true, 422);
-  noNeeds(ready, await send(author, root + "/draft"));
+  noNeeds(ready);
+  await ownDraft(author);
   return ready;
 }
 
@@ -181,7 +198,8 @@ export async function revise(author) {
     "续写没有保留旧版或没有重新请求确认",
   );
   const preview = await send(author, root + "/preview?view=owner&version=draft");
-  noNeeds(changed, preview, await send(author, root + "/draft"));
+  noNeeds(changed, preview);
+  await ownDraft(author);
   verify(
     preview.profile.owner.displayName === nextName &&
       preview.profile.facts.some((row) => row.text === nextInterest),

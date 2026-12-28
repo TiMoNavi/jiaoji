@@ -128,16 +128,36 @@ async function nextEvent(context, original, prior) {
   return forum;
 }
 
-async function consent(author, granted) {
-  const path = "/api/account/consents";
-  const { policy_versions } = await send(author, path);
-  const body = { granted, policy_version: policy_versions.match };
-  await send(author, path + "/match", "PATCH", 204, body);
-  const { consents } = await send(author, path);
+const settings = "/api/account/consents";
+
+async function ownSettings(actor) {
+  const result = await send(actor, settings);
+  verify(actor.id && result?.owner_id === actor.id, "推荐设置不属于当前账号");
+  return result;
+}
+
+async function consent(actor, granted) {
+  const { owner_id, policy_versions } = await ownSettings(actor);
+  const body = { owner_id, granted, policy_version: policy_versions.match };
+  await send(actor, settings + "/match", "PATCH", 204, body);
+  const { consents } = await ownSettings(actor);
   const recorded = consents.find(
     (row) => row.purpose === "match" && row.policyVersion === body.policy_version,
   );
   verify(recorded && (recorded.revokedAt === null) === granted, "推荐授权状态未更新");
+}
+
+async function changedAccount({ author, reader }, original) {
+  const previous = await ownSettings(author);
+  verify(reader.id && reader.id !== author.id, "换号样例需要两个不同的账号");
+  // 相同发布编号也要先检查身份，不能返回原账号的旧回执。
+  await send(author, root + "/publish", "POST", 409, { ...original.body, owner_id: reader.id });
+  await send(author, settings + "/match", "PATCH", 409, {
+    owner_id: reader.id,
+    granted: true,
+    policy_version: previous.policy_versions.match,
+  });
+  verify(isDeepStrictEqual(await ownSettings(author), previous), "错误账号改变了推荐授权");
 }
 
 async function accessibleCard(context, event) {
@@ -164,6 +184,7 @@ async function changeConsent(context, original) {
   await accessibleCard(context, room);
   await consent(reader, true);
   await consent(author, false);
+  await changedAccount(context, original);
   await send(reader, person(context, room), "GET", 404);
   await publication(context, room, original);
 }
@@ -232,6 +253,7 @@ async function tighten(context, latest) {
     aiUse: ["match_rank", "match_cite"],
   });
   const replay = await send(author, root + "/publish", "POST", 200, latest.body);
+  verify(replay?.owner_id === author.id, "旧发布回执不属于当前账号");
   const visit = await send(guest, path + "/page");
   const seen = await send(author, preview("anyone"));
   const event = await send(reader, eventPage(context, room));

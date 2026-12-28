@@ -34,10 +34,7 @@ async function openChat({ page, data, threads }) {
   await page.route(/\/api\/avatars\/linhe\?v=\d+$/, (route) =>
     route.fulfill({ status: 404, body: "" }),
   );
-  data["/account/consents"] = {
-    consents: [{ purpose: "match", revokedAt: date }],
-    policy_versions: { match: "m1" },
-  };
+  data["/account/consents"].consents = [{ purpose: "match", revokedAt: date }];
   await preparePreview(page, data);
   await page.goto(origin + "/chat?step=review");
 }
@@ -179,6 +176,7 @@ function checkPublications(calls, draftVersion) {
     /^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i,
   );
   assert.deepEqual(first, {
+    owner_id: me.id,
     public_page: true,
     draft_version: draftVersion,
     request_id: first.request_id,
@@ -186,6 +184,7 @@ function checkPublications(calls, draftVersion) {
   assert.deepEqual(retried, first);
   assert.notEqual(first.request_id, changed.request_id);
   assert.deepEqual(changed, {
+    owner_id: me.id,
     public_page: false,
     draft_version: draftVersion,
     request_id: changed.request_id,

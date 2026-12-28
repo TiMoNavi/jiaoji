@@ -133,6 +133,8 @@ function preview(state, url) {
 }
 
 function publish(state, body) {
+  assert.equal(body.owner_id, state.account.id);
+  assert.equal(state.draft.owner_id, state.account.id);
   assert(Uuid.safeParse(body.request_id).success);
   assert.equal(body.draft_version, state.draft.draft_version);
   assert.equal(state.draft.pending.length, 0);
@@ -269,7 +271,8 @@ function answer(state, request) {
   if (method === "POST" && /^\/api\/(materials|checklist-uploads)\//.test(path))
     return upload(state, call);
   if (method === "PATCH" && path === "/api/account/consents/match") {
-    assert.deepEqual(body, { granted: false });
+    assert.deepEqual(body, { owner_id: state.account.id, granted: false });
+    assert.equal(state.member["/api/account/consents"].owner_id, state.account.id);
     state.member["/api/account/consents"].consents = [{ purpose: "match", revokedAt: state.when }];
     return { status: 204 };
   }
