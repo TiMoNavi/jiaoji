@@ -13,7 +13,7 @@ import {
   type Candidate,
 } from "./pipeline-candidates";
 import { fitOf, matchesPrimary, requestPreference, selectPicks } from "./score";
-import { ModelTransportError } from "./llm";
+import { ModelTransportError, SupplementTimer } from "./llm";
 import type { SelectTrace } from "./score";
 import { Intent } from "./types";
 import { focusOnPhase, subjectOf } from "./phase-criteria";
@@ -55,6 +55,7 @@ export interface MatchModels {
     asker?: MatchCard,
     context?: MatchContext,
     query?: string,
+    supplementSignal?: AbortSignal,
   ): Promise<Judgment[]>;
 }
 
@@ -127,7 +128,12 @@ function originalQuery(input: FindInput) {
 
 type Batch = { angle: Archetype; items: (Candidate & { alias: string })[] };
 
-async function assessBatch(input: FindInput, intent: Intent, batch: Batch) {
+async function assessBatch(
+  input: FindInput,
+  intent: Intent,
+  batch: Batch,
+  supplement?: AbortSignal,
+) {
   const first = batch.items[0]!;
   const rows = await input.models.evaluate(
     first.shared ? { ...intent, ...interestFocus, constraints: [] } : intent,
@@ -136,8 +142,21 @@ async function assessBatch(input: FindInput, intent: Intent, batch: Batch) {
     first.asker,
     input.context,
     first.shared ? undefined : originalQuery(input),
+    supplement,
   );
   return rows.filter((row) => batch.items.some((item) => item.alias === row.candidate));
+}
+
+// 同一请求只评一种角度，两轮保留各自的临时编号。
+function batchesFor(items: Batch["items"], archetypes: Archetype[], batchSize: number) {
+  const batches: Batch[] = [];
+  for (const angle of archetypes) {
+    const mine = items.filter((item) => item.angle === angle);
+    for (let i = 0; i < mine.length; i += batchSize) {
+      batches.push({ angle, items: mine.slice(i, i + batchSize) });
+    }
+  }
+  return batches;
 }
 
 async function evaluate(
@@ -146,25 +165,27 @@ async function evaluate(
   archetypes: Archetype[],
   screened: Candidate[],
   batchSize: number,
+  timer: SupplementTimer,
   offset = 0,
 ) {
   if (!Number.isSafeInteger(batchSize) || batchSize < 1) throw new Error("每批人数必须是正整数");
   const items = screened.map((item, i) => ({ ...item, alias: `c${offset + i + 1}` }));
   const byAlias = new Map(items.map((item) => [item.alias, item]));
-  // 一次请求只包含同一角度。两轮使用不同临时编号，避免把主评结果误认成补评。
-  const batches: Batch[] = [];
-  for (const angle of archetypes) {
-    const mine = items.filter((item) => item.angle === angle);
-    for (let i = 0; i < mine.length; i += batchSize) {
-      batches.push({ angle, items: mine.slice(i, i + batchSize) });
-    }
-  }
+  const batches = batchesFor(items, archetypes, batchSize);
   let supplementUnavailable = false;
+  let requests = 0;
   const assess = async (batch: Batch) => {
+    const signal = batch.angle === archetypes[0] ? undefined : timer.signal;
+    if (signal && supplementUnavailable) return [];
     try {
-      return await assessBatch(input, intent, batch);
+      signal?.throwIfAborted();
+      requests++;
+      return await assessBatch(input, intent, batch, signal);
     } catch (error) {
-      if (batch.angle === archetypes[0] || !(error instanceof ModelTransportError)) throw error;
+      if (!signal || !(error instanceof ModelTransportError)) {
+        timer.cancel();
+        throw error;
+      }
       supplementUnavailable = true;
       return [];
     }
@@ -173,7 +194,7 @@ async function evaluate(
   const judged: Judgment[][] = [];
   for (let i = 0; i < batches.length; i += 4)
     judged.push(...(await Promise.all(batches.slice(i, i + 4).map(assess))));
-  return { items, byAlias, batches, judged, supplementUnavailable };
+  return { items, byAlias, requests, judged, supplementUnavailable };
 }
 
 // 按每个判断复核角色。问“想认识做投资的人”时职业就是依据，但不能用它证明愿意出资。
@@ -245,29 +266,35 @@ async function assess(
   plan: Awaited<ReturnType<typeof planCandidates>>,
   size: number,
 ) {
-  const first = await available(input, intent, plan.primary);
-  const main = await evaluate(input, intent, angles, first, size);
-  if (!plan.reserve.size) return main;
-  const matched = new Set(
-    verify(input, main)
-      .verified.filter(
-        (row) => row.archetype === angles[0]!.id && fitOf(row, angles[0]!.criteria) !== "weak",
-      )
-      .map((row) => row.candidate),
-  );
-  const pending = first.flatMap(({ card }) =>
-    matched.has(card.userId) ? [] : (plan.reserve.get(card.userId) ?? []),
-  );
-  const more = await available(input, intent, pending);
-  if (!more.length) return main;
-  const extra = await evaluate(input, intent, angles, more, size, main.items.length);
-  return {
-    items: [...main.items, ...extra.items],
-    byAlias: new Map([...main.byAlias, ...extra.byAlias]),
-    batches: [...main.batches, ...extra.batches],
-    judged: [...main.judged, ...extra.judged],
-    supplementUnavailable: main.supplementUnavailable || extra.supplementUnavailable,
-  };
+  const timer = new SupplementTimer();
+  try {
+    const first = await available(input, intent, plan.primary);
+    const main = await evaluate(input, intent, angles, first, size, timer);
+    if (!plan.reserve.size || main.supplementUnavailable) return main;
+    if (timer.expired) return { ...main, supplementUnavailable: true };
+    const matched = new Set(
+      verify(input, main)
+        .verified.filter(
+          (row) => row.archetype === angles[0]!.id && fitOf(row, angles[0]!.criteria) !== "weak",
+        )
+        .map((row) => row.candidate),
+    );
+    const pending = first.flatMap(({ card }) =>
+      matched.has(card.userId) ? [] : (plan.reserve.get(card.userId) ?? []),
+    );
+    const more = await available(input, intent, pending);
+    if (!more.length) return main;
+    const extra = await evaluate(input, intent, angles, more, size, timer, main.items.length);
+    return {
+      items: [...main.items, ...extra.items],
+      byAlias: new Map([...main.byAlias, ...extra.byAlias]),
+      requests: main.requests + extra.requests,
+      judged: [...main.judged, ...extra.judged],
+      supplementUnavailable: main.supplementUnavailable || extra.supplementUnavailable,
+    };
+  } finally {
+    timer.close();
+  }
 }
 
 async function select(
@@ -341,7 +368,7 @@ export async function find(input: FindInput): Promise<FindResult> {
       flagged: plan.flagged,
       judged: new Set([...result.seen].map((alias) => evaluation.byAlias.get(alias)!.card.userId))
         .size,
-      batches: evaluation.batches.length,
+      batches: evaluation.requests,
       ...(evaluation.supplementUnavailable ? { supplementUnavailable: true } : {}),
       claims: result.claims,
     },

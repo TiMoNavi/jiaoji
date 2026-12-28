@@ -26,6 +26,8 @@ import { PromptFacts, allowedCard, escapedText, modelFact, modelText } from "./v
 
 export type ModelName = "deepseek-flash" | "deepseek-v4-pro";
 export interface ChatRequest {
+  /** 仅补充角度共享，覆盖整轮补评。 */
+  supplementSignal?: AbortSignal;
   model: ModelName;
   system?: string;
   user: string;
@@ -184,7 +186,7 @@ function anglePrompt(angle: Archetype, context?: MatchContext) {
 }
 
 function evaluateBatch(chat: ChatFn, evalThinking: boolean): MatchModels["evaluate"] {
-  return async (intent, angle, batch, asker, context, query) => {
+  return async (intent, angle, batch, asker, context, query, supplementSignal) => {
     const ids = new PromptFacts();
     const cards = batch.flatMap(({ alias, card }) => {
       const safe = allowedCard(card, { context });
@@ -202,14 +204,26 @@ function evaluateBatch(chat: ChatFn, evalThinking: boolean): MatchModels["evalua
       "",
       renderCandidates(cards),
     ].join("\n");
-    const rows = await readJudgments(scopedChat(chat, context), user, evalThinking);
+    const rows = await readJudgments(
+      scopedChat(chat, context),
+      user,
+      evalThinking,
+      supplementSignal,
+    );
     return rows.map((row) => ids.judgment(row));
   };
 }
 
-async function readJudgments(chat: ChatFn, user: string, thinking: boolean) {
-  for (let attempt = 0; attempt < 2; attempt += 1) {
+async function readJudgments(
+  chat: ChatFn,
+  user: string,
+  thinking: boolean,
+  supplementSignal?: AbortSignal,
+) {
+  const attempts = supplementSignal ? 1 : 2;
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
     const result = await chat({
+      ...(supplementSignal ? { supplementSignal } : {}),
       model: MODEL,
       thinking,
       user: attempt === 0 ? user : `${user}\n（请确保是合法 JSON 数组）`,
@@ -223,7 +237,7 @@ async function readJudgments(chat: ChatFn, user: string, thinking: boolean) {
         return parsed.success ? [parsed.data] : [];
       });
     } catch {
-      /* 重试一次 */
+      /* 只有主评会请求重写一次。 */
     }
   }
   return [];
