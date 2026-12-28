@@ -16,6 +16,18 @@
 - [第二轮批复第 9 节逐项复核](phase-3/revision-2.md) · [两段录屏与手机电脑图册](https://github.com/TiMoNavi/jiaoji/blob/codex/review-phase-3/review/phase-3/revision-2/README.md) · [三对人、九个真实问答](phase-3/round-2-cloud.md) · [第一轮记录](phase-3/revision.md)。
 - DeepSeek Flash 第二轮估算 0.075860 元。云朵和星球两轮合计约 0.210374 元（上限 3 元），全部测试累计约 0.928746 元（总上限 20 元）。未查实际账单。新的实际调用仍须经 Codex 提问确认。
 
+## 2026-12-28 · 现行验收规则 · `codex/p3t-plan`
+
+- [开发验收](product/plan.md) B23–B28、U07–U12、R02 与[机制表](product/mechanisms.md)、[五场活动](product/scenarios.md)、[产品摘要](product/README.md)、[阶段规划](design/20-product-plan.md)同步更新。各场未发布画像时仍能问日程，刷卡、对话找人和队伍找人均要求发布。旧线框只作原稿。
+- 逐个核对变动行中的本地链接，缺失 0 处。`git diff --check` 通过。以下为后续联调的细分范围，仍与产品组共享四个同时写入的名额，先让第五组开工。
+
+| 任务、分支后缀 | 只改哪些地方 | 依赖 | 完成条件 |
+| --- | --- | --- | --- |
+| 主代理 · assembly | `services/{match/src/assembly,agent/src/main}.ts`、网关配置、跨包公共提示与调用、[现状](design/19-as-built.md) | 已定公共定义和各服务导出 | 两个起草入口和三图走已登录路由，资料与操作均按本场核验 |
+| 服务联调 · journeys | `scripts/e2e` 和 `apps/api/test` 中申请、找人、通知及旧助手工具的测试 | 一、二、四组接口 | 两账号的申请、补句、单次同意、成员范围及拒绝路径有正反例。单库和分库由主代理统一跑 |
+| 页面联调 · pages | `apps/app/test/pages` 中旧的找人、收件箱和活动助手测试与演示数据，不改画像尺寸脚本和新助手录屏 | 一至四组页面 | 手机与电脑检查草稿取消、手写、申请、两个同意入口，接入现有真实服务走查。使用默认头像 |
+| 主代理 · proof | `apps/app/test/pages/phase3/revision-3` 中新录屏与走查脚本、`docs/phase-3`、评审分支 | 五组功能、独立复核 | 检查真实调用费用、两段影片和各项对照，公开画面不含联系方式及可扫二维码 |
+
 ## 2026-12-28 · 第三轮公共约定 · `codex/p3t-contracts`
 
 - `036dede` 定下申请回执、本人确认过的短句、只在当前权限下重读的图表。补句加独立标志，旧空白申请补过的话保留，新增按天核对申请次数的索引。`5852a95` 补上普通成员、发布版署名和计数校验。主对话只能打开申请窗，不能替本人写理由或发出申请。
