@@ -147,7 +147,7 @@ function Explanation({ props, state, name }: ContentProps) {
           想认识
         </button>
         <button type="button" onClick={state.act(props.onNote)}>
-          附一句话
+          完整画像
         </button>
         <button type="button" onClick={state.hide}>
           知道了
@@ -161,8 +161,8 @@ function Coach({ hide }: Pick<CloudState, "hide">) {
   return (
     <>
       <b>左右滑，看看今天有谁</b>
-      <p>右滑是想认识，会告诉 TA。左滑跳过，TA 不会知道。</p>
-      <p>TA 同意后，你们能看到彼此愿意给的联系方式。</p>
+      <p>右滑写申请，点“发送申请”才发出。左滑跳过，TA 不会知道。</p>
+      <p>TA 同意后，你们能看到彼此愿意给好友看的联系方式。</p>
       <p>问 TA 怎么样就点我，找特定的人就长按我。</p>
       <div className="jd-cloud-choices">
         <button type="button" className="jd-cloud-primary" onClick={hide}>

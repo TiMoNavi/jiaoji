@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { ChevronDown } from "lucide-react";
-import { RequestCard } from "./request";
+import { RequestCard, DecisionButtons } from "./request";
 import { SenderActions } from "./sender";
 import type { Mailbox } from "./mailbox";
 import type { Row } from "./rows";
@@ -12,10 +12,10 @@ export type PanelProps = {
 };
 
 function status(row: Row) {
-  if (row.state === "connected") return "已连接";
-  if (row.state === "sent") return "已告诉 TA，等 TA 同意";
-  if (row.state === "pending") return "还没回应，不回应 TA 也不会收到提醒";
-  return row.state === "ignored" ? "已忽略" : "暂时无法查看";
+  if (row.state === "connected") return "已是好友";
+  if (row.state === "sent") return "已发出申请";
+  if (row.state === "pending") return "TA 想认识你";
+  return row.state === "ignored" ? "已跳过" : "暂时无法查看";
 }
 
 export function InboxPanelRows({ state }: { state: Mailbox }) {
@@ -45,15 +45,26 @@ export function InboxPanelRows({ state }: { state: Mailbox }) {
             disabled={state.busy}
             onClick={() => show(open ? "" : row.id)}
           >
-            {open ? "收起" : "看看"} <ChevronDown size={16} />
+            {open ? "收起" : "详情"} <ChevronDown size={16} />
           </button>
         </div>
         {open ? (
           <RequestCard row={row} state={state} />
         ) : (
-          row.state === "sent" && <SenderActions row={row} state={state} />
+          <CompactActions row={row} state={state} />
         )}
       </div>
     );
   });
+}
+
+function CompactActions({ row, state }: { row: Row; state: Mailbox }) {
+  if (row.state === "pending")
+    return (
+      <>
+        <p className="mail-note">{row.item?.message}</p>
+        <DecisionButtons row={row} state={state} />
+      </>
+    );
+  return row.state === "sent" ? <SenderActions row={row} state={state} /> : null;
 }

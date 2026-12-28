@@ -16,7 +16,8 @@ export const updateInput = z.union([
 type Change = z.infer<typeof updateInput>;
 const missing = () => new AppError("not_found", "找不到这条请求");
 
-function changes(input: Change, message: string | null, at: Date) {
+type Original = Pick<typeof contactGrants.$inferSelect, "message" | "supplemented">;
+function changes(input: Change, original: Original, at: Date) {
   if ("decision" in input) return { status: input.decision, decidedAt: at };
   // 先放着与旧版的忽略分开。无需写入对方可观察到的状态，仍可以回来同意。
   if (input.action === "defer") return null;
@@ -27,10 +28,14 @@ function changes(input: Change, message: string | null, at: Date) {
       decidedAt: at,
       revokedAt: at,
       message: null,
+      supplemented: false,
       recommendationId: null,
     };
-  if (message?.trim()) throw new AppError("conflict", "这条请求已经有留言了，不能重复补充");
-  return { status: "pending", message: input.message };
+  if (original.supplemented) throw new AppError("conflict", "这条申请已经补充过一次了。");
+  const message = original.message?.trim()
+    ? original.message + "\n" + input.message
+    : input.message;
+  return { status: "pending", message, supplemented: true };
 }
 
 export async function updateIntroduction(
@@ -51,14 +56,18 @@ export async function updateIntroduction(
   const scope = await access(services, [initial]);
   return db.transaction(async (tx) => {
     const [grant] = await tx
-      .select({ ...grantFields, message: contactGrants.message })
+      .select({
+        ...grantFields,
+        message: contactGrants.message,
+        supplemented: contactGrants.supplemented,
+      })
       .from(contactGrants)
       .where(target)
       .for("update");
     if (!grant || !inScope(scope, grant)) throw missing();
     if (grant.status !== "pending") throw new AppError("conflict", "这条请求已经处理过了");
     requireOpen(scope, grant.eventId);
-    const update = changes(input, grant.message, now(services));
+    const update = changes(input, grant, now(services));
     if (!update) return { id: grant.id, status: grant.status };
     const [updated] = await tx
       .update(contactGrants)

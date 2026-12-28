@@ -33,7 +33,7 @@ function setup() {
   const batch = {};
   const skips = cardSkips(event, people, batch);
   let deck: Deck = initialDeck;
-  const advanceTo = (index: number, action: "want" | "skip" = "skip") => {
+  const advanceTo = (index: number, action: "want" | "skip" | "defer" = "skip") => {
     void skips.saveLast(deck);
     deck = advance(deck, people[index]!.id, action);
   };
@@ -123,11 +123,11 @@ it("撤回上一次左滑后直接进入，无跳过时长按不需要异步等�
   expect(request).not.toHaveBeenCalled();
 });
 
-it("右滑尚可撤回，等待结束后只保存之前的左滑", async () => {
+it("来件暂放可在本地撤回，离开时只保存之前的推荐左滑", async () => {
   request.mockResolvedValue(saved);
   const desk = setup();
   desk.advanceTo(0);
-  desk.advanceTo(1, "want");
+  desk.advanceTo(1, "defer");
   desk.undo(1);
   expect(desk.read().seen).toEqual([people[0]!.id]);
   await desk.flush();
@@ -228,4 +228,15 @@ it("网络或暂时无法核对时只重试没有收到确认的推荐", async (
   expect(await desk.flush()).toBe("retry");
   expect(await desk.flush()).toBe("saved");
   expect(request.mock.calls.map((call) => call[0])).toEqual([path(0), path(1), path(1)]);
+});
+
+it("已送达的申请不能撤回成未发送，下一张只提交前一次左滑", async () => {
+  request.mockResolvedValue(saved);
+  const desk = setup();
+  desk.advanceTo(0);
+  desk.advanceTo(1, "want");
+  desk.undo(1);
+  expect(desk.read().seen).toEqual([people[0]!.id, people[1]!.id]);
+  await desk.flush();
+  expect(request).toHaveBeenCalledExactlyOnceWith(path(0), "POST", saved, expect.any(AbortSignal));
 });

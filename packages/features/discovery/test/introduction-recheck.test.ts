@@ -27,7 +27,7 @@ it.each(["network", "unavailable", "upstream_failed", "rate_limited", "internal"
     const signal = new AbortController().signal;
     source.load.mockRejectedValueOnce(new ApiFailure(code, "来自服务的内部细节"));
     await expect(submitIntroduction(source, note, signal)).rejects.toMatchObject({
-      message: "暂时无法核对这条推荐。\n介绍没有发出，留言已保留。",
+      message: "暂时无法核对这条推荐。\n本次申请没有发出，理由已保留。",
     });
     expect(source.load).toHaveBeenCalledExactlyOnceWith(
       person.id,
@@ -58,7 +58,7 @@ it("推荐复核超时后返回的旧内容不能触发发送", async () => {
     return {};
   });
   await expect(submitIntroduction(source, note, controller.signal)).rejects.toMatchObject({
-    message: "暂时无法核对这条推荐。\n介绍没有发出，留言已保留。",
+    message: "暂时无法核对这条推荐。\n本次申请没有发出，理由已保留。",
   });
   expect(fetcher).not.toHaveBeenCalled();
 });

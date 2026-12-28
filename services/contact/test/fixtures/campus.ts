@@ -146,7 +146,12 @@ function routes(db: Db, key: string, services: ReturnType<typeof directory>["ser
   return { send, decide, inbox, call };
 }
 
-type Settings = { clock?: () => Date; dailyBlankLimit?: number; withdrawResendLimit?: number };
+type Settings = {
+  clock?: () => Date;
+  dailyRequestLimit?: number;
+  pendingLimit?: number;
+  withdrawResendLimit?: number;
+};
 export function campus(db: Db, options: Settings = {}) {
   const key = randomUUID();
   const group = participants();

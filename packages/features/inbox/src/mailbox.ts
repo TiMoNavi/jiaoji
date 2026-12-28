@@ -3,7 +3,7 @@ import type { ContactActions } from "@jiaoji/web-kit/contacts";
 import { inViewport, reviewVisible } from "@jiaoji/web-kit/lib/visible-review";
 import { refresh, type Actions, type Decision, type Snapshot } from "./refresh";
 import type { Introduction, ListScope, Tab } from "./route";
-import { actionable, resolveInbox, type Row } from "./rows";
+import { actionable, profileSource, resolveInbox, type Row } from "./rows";
 
 export type Features = Actions &
   Pick<ContactActions, "Channels"> & {
@@ -131,7 +131,10 @@ export function useMailbox(actions: Features, scope: ListScope, onChange?: () =>
   const view = resolveInbox(data ?? empty, scope, choice);
   const profile =
     view.rows.find(
-      (row) => row.id === state.profile?.id && row.handle && row.handle === state.profile.handle,
+      (row) =>
+        row.id === state.profile?.id &&
+        !!profileSource(row) &&
+        JSON.stringify(profileSource(row)) === JSON.stringify(profileSource(state.profile)),
     ) ?? null;
   function decide(change: Decision) {
     if (state.busy || !view.rows.some((row) => actionable(row, change))) return;

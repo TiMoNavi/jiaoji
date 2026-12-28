@@ -79,9 +79,9 @@ test("不确定状态只做查询，不自动重发，不拿其他人的回执�
   await expect(deliver(source, "交流下", grantId, signal)).rejects.toThrow();
   expect(calls.map(([, options]) => options.method)).toEqual(["POST", "GET"]);
 });
-test("未填及超长正文都不能发出", async () => {
+test("未填、超长以及含联系方式的理由都不能发出", async () => {
   const calls = respond();
-  for (const message of ["  ", "x".repeat(501)])
+  for (const message of ["  ", "x".repeat(501), "请联系 fictional@example.invalid"])
     await expect(deliver(source, message, grantId, signal)).rejects.toThrow();
   expect(calls).toHaveLength(0);
 });

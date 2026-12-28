@@ -1,61 +1,23 @@
-.pp-person-event {
-  display: grid;
-  gap: 10px;
-  padding: 14px clamp(16px, 5vw, 24px);
-  background: #f7f5ff;
-  border-bottom: 1px solid #e9e4fb;
-  color: #292442;
-  font-size: 15px;
-  line-height: 1.6;
-  overflow-wrap: anywhere;
+.pp-initial {
+  width: min(100%, 358px);
+  margin: 0 auto 18px;
+  border-radius: 20px;
+  color: #211c34;
+  text-align: start;
+  box-shadow: 0 12px 34px #37295718;
 }
-.pp-person-event p {
-  margin: 0;
+.pp-initial:has(.person-slip) {
+  width: min(100%, 280px);
 }
-.pp-person-event strong,
-.pp-grant-toggle {
-  display: flex;
-  gap: 6px;
+.jj-event-profile .jj-profile-buttons > .pp:empty {
+  display: none;
+}
+.jj-event-profile .jj-profile-buttons > a.pp-btn {
+  display: inline-flex;
   align-items: center;
-  color: #4832b0;
-  font-size: 14px;
-  font-weight: 650;
-}
-.pp-grant-toggle {
-  padding: 6px 0;
-  min-height: 40px;
-  width: 100%;
-  cursor: pointer;
-  border: 0;
-  background: none;
-  font-family: inherit;
-}
-.pp-grant-toggle svg:last-child {
-  margin-left: auto;
-}
-.pp-grant-toggle[aria-expanded="true"] svg:last-child {
-  transform: rotate(180deg);
-}
-.pp-shared-channels {
-  margin: 2px 0 0;
-  padding: 8px 12px;
-  background: white;
-  border-radius: 14px;
-}
-.pp-shared-channels > div {
-  display: grid;
-  align-items: center;
-  gap: 8px;
-  grid-template-columns: minmax(4em, 24%) minmax(0, 1fr) auto;
-}
-.pp-shared-channels dt {
-  color: #676078;
-  font-size: 13px;
-}
-.pp-shared-channels dd {
-  margin: 0;
-  user-select: text;
-}
-.pp-shared-channels .pp-btn {
-  min-height: 40px;
+  min-height: 44px;
+  padding-inline: 14px;
+  border-radius: 22px;
+  color: #4e31c7;
+  background: #f1ecff;
 }

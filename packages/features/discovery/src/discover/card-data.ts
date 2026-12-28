@@ -43,7 +43,10 @@ function statistics(rows: MatchPersonCard["stats"] = []) {
 }
 
 // 只展示本场卡片字段。头像由复核过的同场主页单独校验，不能直接使用卡片中的地址。
-export function cardText(person: DiscoveryPerson, card?: MatchPersonCard) {
+export function cardText(
+  person: Pick<DiscoveryPerson, "display_name" | "reason" | "kind">,
+  card?: MatchPersonCard,
+) {
   const name = publicText(person.display_name) || "本场成员";
   const reason = publicText(person.reason);
   const fields: MatchPersonCard = {

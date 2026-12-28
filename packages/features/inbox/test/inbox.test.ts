@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { readRoute } from "../src/route";
-import { actionable, resolveInbox } from "../src/rows";
+import { actionable, profileSource, resolveInbox } from "../src/rows";
 
 const eventId = "b71927a3-5060-4c74-aba0-a53fe14a3444";
 const grantId = "e26371e9-56b7-453d-b232-7164f923e657";
@@ -26,11 +26,13 @@ const notice = { grantId, eventId };
 const inbox = { incoming: [item], outgoing: [], contacts: [] };
 
 test.each([
-  [4, 19, false],
-  [5, 0, true],
+  [4, 19, true],
+  [4, 15, false],
+  [5, 0, false],
+  [20, 0, true],
   [0, 20, true],
   [5, 20, true],
-])("有留言 %i 条、没留言 %i 条分别计数，积压提示 %s", (withMessage, withoutMessage, paused) => {
+])("有留言 %i 条、没留言 %i 条合计，积压提示 %s", (withMessage, withoutMessage, paused) => {
   const incoming = Array.from({ length: withMessage + withoutMessage }, (_, index) => ({
     ...item,
     event_id: index ? other : eventId,
@@ -42,7 +44,7 @@ test.each([
   expect(state.rows).toHaveLength(1);
 });
 
-test("收信方可以先放着或同意，发件方可撤回、空留言可补一次", () => {
+test("收信方可以先放着或同意，发件方可撤回、有无理由都能再补一次", () => {
   const id = grantId;
   const append = { id, action: "append", message: "一起画图吗" } as const;
   const withdraw = { id, action: "withdraw" } as const;
@@ -55,7 +57,10 @@ test("收信方可以先放着或同意，发件方可撤回、空留言可补�
   for (const message of [null, "写过了", " "]) {
     const outgoing = [{ ...item, targetId: peer, message }];
     const row = resolveInbox({ ...inbox, incoming: [], outgoing }, { tab: "outgoing" }).rows[0];
-    expect(actionable(row, append)).toBe(!message?.trim());
+    expect(actionable(row, append)).toBe(true);
+    expect(actionable({ ...row, item: { ...outgoing[0], supplemented: true } }, append)).toBe(
+      false,
+    );
     expect(actionable(row, withdraw)).toBe(true);
     expect(actionable(row, defer)).toBe(false);
     expect(actionable(row, { id, decision: "accepted" })).toBe(false);
@@ -101,7 +106,7 @@ test("本人待办始终优先，本场筛选不改变全局积压判断", () =>
     id: other.slice(0, -1) + index,
     event_id: other,
   }));
-  const data = { ...inbox, incoming: [...others, item] };
+  const data = { ...inbox, pending_limit: 5, incoming: [...others, item] };
   const state = resolveInbox(data, notice);
   expect(state.rows.map((row) => row.id)).toEqual([grantId]);
   expect(state.pending).toBe(5);
@@ -114,7 +119,7 @@ test("本人待办始终优先，本场筛选不改变全局积压判断", () =>
   expect(after.paused).toBe(false);
   expect(after.rows[0].state).toBe("ignored");
 });
-test("同意通知跳到已连接，只有当前同一人的交换渠道和同场反馈入口", () => {
+test("同意通知跳到好友，只有当前同一人的交换渠道和同场反馈入口", () => {
   const data = { ...inbox, incoming: [{ ...item, status: "accepted" }], contacts: [contact] };
   const result = resolveInbox(data, notice);
   expect(result.tab).toBe("contacts");
@@ -189,4 +194,25 @@ test("缺对方编号或重复的连接回执，不能认作本条已核实", ()
     resolveInbox({ ...inbox, incoming: [row, item], contacts: [contact] }, { tab: "contacts" })
       .rows,
   ).toEqual([]);
+});
+
+test("来件不用对方推荐号或公开地址，好友只用同场身份重新读画像", () => {
+  const incoming = [{ ...item, recommendation_id: other }];
+  const pending = resolveInbox({ ...inbox, incoming }, notice).rows[0];
+  const ref = { eventId, targetId: peer };
+  expect(profileSource(pending)).toEqual({ ref, grantId });
+  const accepted = { ...item, recommendation_id: other, status: "accepted" };
+  const data = { ...inbox, incoming: [accepted], contacts: [contact] };
+  const friend = resolveInbox(data, { tab: "contacts" }).rows[0];
+  expect(profileSource(friend)).toEqual({ ref, expected: { kind: "friend", id: grantId } });
+  expect(profileSource({ ...friend, item: undefined })).toBeUndefined();
+  expect(profileSource({ ...pending, item: { ...item, requesterId: "" } })).toBeUndefined();
+  const sent = resolveInbox(
+    { ...inbox, outgoing: [{ ...item, id: other, targetId: peer, recommendation_id: grantId }] },
+    { tab: "outgoing" },
+  ).rows[0];
+  expect(profileSource(sent)).toEqual({
+    ref: { ...ref, recommendationId: grantId },
+    expected: { kind: "outgoing", id: other },
+  });
 });

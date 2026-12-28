@@ -4,19 +4,21 @@ import type { ContactActions, ContactDecision, InboxData } from "@jiaoji/web-kit
 export type Actions = Pick<ContactActions, "list"> & {
   decide: (id: string, decision: ContactDecision, signal?: AbortSignal) => Promise<void>;
 };
-export type Decision = { id: string } & ({ decision: ContactDecision } | IntroductionChange);
+export type Decision = { id: string; original?: string | null } & (
+  { decision: ContactDecision } | IntroductionChange
+);
 export type Snapshot = { data?: InboxData; error?: string; notice?: string; deferred?: string };
 
 function processed(data: InboxData, change: Decision, error?: string): Snapshot {
   const { id } = change;
   const incoming = data.incoming.filter((item) => item.id === id);
   const outgoing = data.outgoing.filter((item) => item.id === id);
-  const uncertain = { data, error: error || "这条介绍的状态有变化，请核对收件箱后再操作" };
+  const uncertain = { data, error: error || "这条申请的状态有变化，请核对收件箱后再操作" };
   if (incoming.length + outgoing.length > 1) return uncertain;
   if ("decision" in change) {
     if (incoming[0]?.status !== change.decision) return uncertain;
-    if (change.decision === "ignored") return { data, notice: "已忽略，对方不会收到通知。" };
-    return { data, notice: "已同意介绍，可以在「已连接」里查看对方授权的联系方式。" };
+    if (change.decision === "ignored") return { data, notice: "已跳过，对方不会收到通知。" };
+    return { data, notice: "已同意申请。到「好友」里查看 TA 愿意分享的联系方式。" };
   }
   if (change.action === "defer") {
     if (error || incoming[0]?.status !== "pending") return uncertain;
@@ -30,10 +32,11 @@ function processed(data: InboxData, change: Decision, error?: string): Snapshot 
       data.contacts.some((item) => item.grant_id === id)
     )
       return uncertain;
-    return { data, notice: "已撤回，TA 的收件箱里不再显示这条请求。" };
+    return { data, notice: "已撤回，TA 的收件箱里不再显示这条申请。" };
   }
   const row = outgoing[0];
-  if (row?.message !== change.message.trim()) return uncertain;
+  const message = [change.original, change.message.trim()].filter(Boolean).join("\n");
+  if (!row?.supplemented || row.message !== message) return uncertain;
   return { data, notice: "已补上留言。" };
 }
 

@@ -1,7 +1,8 @@
 import { useState } from "react";
-import { Check, ArrowUpRight, LockKeyhole } from "lucide-react";
+import { Check, ArrowUpRight } from "lucide-react";
 import type { Mailbox } from "./mailbox";
-import type { Row } from "./rows";
+import { Agreement } from "@jiaoji/web-kit/contacts";
+import { profileSource, type Row } from "./rows";
 import { InvitationCard } from "./invitation-card";
 import { SenderActions } from "./sender";
 
@@ -13,23 +14,12 @@ const format = new Intl.DateTimeFormat("zh-CN", {
   minute: "2-digit",
 });
 const status = {
-  pending: "待处理",
+  pending: "TA 想认识你",
   sent: "已发送",
-  ignored: "已忽略",
-  connected: "已连接",
+  ignored: "已跳过",
+  connected: "已是好友",
   unavailable: "当前不可用",
 };
-
-function Explanation({ name, review }: { name: string; review: boolean }) {
-  return (
-    <small>
-      <LockKeyhole size={15} />
-      {review
-        ? `确认和${name}交换？只分享双方各自设为交换后可见的联系方式。`
-        : "同意后，你们能看到彼此愿意给的联系方式。"}
-    </small>
-  );
-}
 
 function revealReceipt(node: HTMLSpanElement | null) {
   node?.scrollIntoView({ block: "nearest", behavior: "instant" });
@@ -49,41 +39,34 @@ function DeferButton({ row, state }: ItemProps) {
       disabled={state.busy}
       onClick={() => state.decide({ id: row.id, action: "defer" })}
     >
-      先放着，TA 不会收到提醒
+      先放着
     </button>
   );
 }
 
 export function DecisionButtons({ row, state }: ItemProps) {
-  const [review, setReview] = useState(false);
   if (row.state !== "pending") return null;
   const { busy, decide } = state;
   return (
     <div className="mail-decisions">
-      <Explanation name={row.name} review={review} />
+      <Agreement />
       <div className="mail-buttons">
-        {review ? (
-          <>
-            <button className="mail-quiet" disabled={busy} onClick={() => setReview(false)}>
-              返回
-            </button>
-            <button
-              className="mail-primary"
-              disabled={busy}
-              onClick={() => decide({ id: row.id, decision: "accepted" })}
-            >
-              确认同意并交换
-            </button>
-          </>
-        ) : (
-          <>
-            <DeferButton row={row} state={state} />
-            <button className="mail-primary" disabled={busy} onClick={() => setReview(true)}>
-              <Check size={17} />
-              同意，交换联系方式
-            </button>
-          </>
-        )}
+        <DeferButton row={row} state={state} />
+        <button
+          className="mail-quiet"
+          disabled={busy}
+          onClick={() => decide({ id: row.id, decision: "ignored" })}
+        >
+          跳过
+        </button>
+        <button
+          className="mail-primary"
+          disabled={busy}
+          onClick={() => decide({ id: row.id, decision: "accepted" })}
+        >
+          <Check size={17} />
+          同意
+        </button>
       </div>
     </div>
   );
@@ -112,9 +95,9 @@ function Person({ row, state }: ItemProps) {
           <time dateTime={item?.createdAt}>{format.format(date)}</time>
         )}
       </div>
-      {row.handle && (
+      {profileSource(row) && (
         <button className="mail-link" onClick={() => state.setProfile(row)}>
-          查看画像 <ArrowUpRight size={15} />
+          完整画像 <ArrowUpRight size={15} />
         </button>
       )}
     </header>
@@ -157,8 +140,8 @@ export function RequestCard({ row, state, eventTitle }: ItemProps & { eventTitle
         <b data-state={row.state}>{state.deferred === row.id ? "已先放着" : status[row.state]}</b>
       </div>
       <Person row={row} state={state} />
-      {row.state === "pending" && <InvitationCard row={row} />}
       {message && <p className="mail-note">{message}</p>}
+      {row.state === "pending" && <InvitationCard row={row} />}
       <ContactStatus row={row} state={state} />
     </article>
   );

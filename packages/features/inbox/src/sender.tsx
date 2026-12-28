@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { OpeningMessage } from "@jiaoji/web-kit/contacts";
-import { useInvitation } from "./invitation-card";
 import type { Mailbox } from "./mailbox";
 import type { Row } from "./rows";
 import { actionable } from "./rows";
@@ -8,31 +7,16 @@ import { actionable } from "./rows";
 type Props = { row: Row; state: Mailbox };
 type EditProps = Props & { cancel: () => void };
 function Append({ row, state, cancel }: EditProps) {
-  const { marker, view, pending, retry } = useInvitation(row);
-  const topics = view?.topics ?? [];
   return (
-    <div ref={marker}>
-      {retry && (
-        <small>
-          暂时读不到开场素材。你可以自己写，或
-          <button className="mail-link" type="button" disabled={state.busy} onClick={retry}>
-            重新读取
-          </button>
-        </small>
-      )}
-      {pending ? (
-        <p role="status">正在查看 TA 做过的事…</p>
-      ) : (
-        <OpeningMessage
-          key={JSON.stringify(topics)}
-          name={row.name}
-          topics={topics}
-          busy={state.busy}
-          onCancel={cancel}
-          onSend={(message) => state.decide({ id: row.id, action: "append", message })}
-        />
-      )}
-    </div>
+    <OpeningMessage
+      name={row.name}
+      supplement
+      busy={state.busy}
+      onCancel={cancel}
+      onSend={(message) =>
+        state.decide({ id: row.id, action: "append", message, original: row.item?.message })
+      }
+    />
   );
 }
 
@@ -86,7 +70,7 @@ export function SenderActions({ row, state }: Props) {
   return (
     <footer className="mail-decisions">
       <small>
-        {withdraw ? "撤回后，这条请求会从 TA 的收件箱里消失。" : "对方同意后，你会收到通知。"}
+        {withdraw ? "撤回后，这条申请会从 TA 的收件箱里消失。" : "对方同意后，你会收到通知。"}
       </small>
       {actionable(row, { id, action: "withdraw" }) && (
         <div className="mail-buttons">

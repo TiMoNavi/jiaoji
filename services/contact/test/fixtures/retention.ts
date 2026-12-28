@@ -14,6 +14,7 @@ async function exchanges({
   charlie,
   event,
   proofs,
+  call,
   submit,
   decide,
   book,
@@ -22,6 +23,10 @@ async function exchanges({
   const pair = { user_id: alice, event_id: event };
   proofs.set(recommendation_id, { ...pair, recommendation_id, target_id: bob });
   const grant_id = await submit(alice, bob, event, { recommendation_id, request_id: randomUUID() });
+  await call(alice, "requests/" + grant_id, "PATCH", {
+    action: "append",
+    message: "也想对照一下纸桥宽度。",
+  });
   await decide(grant_id, bob);
   const ignored = await submit(alice, charlie);
   await decide(ignored, charlie, "ignored");

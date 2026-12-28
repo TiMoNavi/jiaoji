@@ -4,6 +4,7 @@ import {
   decideIntroductionRequest,
   sendIntroductionRequest,
 } from "@jiaoji/api-client";
+import { hideContacts } from "@jiaoji/web-kit/components/flow/store";
 import { readInbox, type InboxData, type ContactDecision } from "@jiaoji/web-kit/contacts";
 
 export type Source = { eventId: string; targetId: string; recommendationId?: string };
@@ -60,18 +61,28 @@ export async function loadTarget(source: Source, signal: AbortSignal): Promise<T
     !person.name?.trim() ||
     source.recommendationId !== person.recommendation_id
   )
-    throw new Error("原来的介绍对象或推荐已更新，请从活动重新打开");
+    throw new Error("原来的申请对象或推荐已更新，请从活动重新打开");
   return { name: person.name, handle: person.handle };
 }
 
-export type Receipt = { href: string; label: string };
-function destination(id: string, tab: "outgoing" | "incoming" | "contacts"): Receipt {
+export type Receipt = {
+  href: string;
+  label: string;
+  tab: "outgoing" | "incoming" | "contacts";
+  id: string;
+};
+export function destination(id: string, tab: "outgoing" | "incoming" | "contacts"): Receipt {
   const labels = {
     outgoing: "已发送，查看发出的申请",
-    incoming: "对方也想认识你，去处理",
-    contacts: "已连接，查看联系方式",
+    incoming: "TA 想认识你，查看申请",
+    contacts: "已是好友，查看联系方式",
   };
-  return { href: "/inbox?tab=" + tab + "&grant_id=" + encodeURIComponent(id), label: labels[tab] };
+  return {
+    id,
+    tab,
+    href: "/inbox?tab=" + tab + "&grant_id=" + encodeURIComponent(id),
+    label: labels[tab],
+  };
 }
 
 function prior(data: InboxData, targetId: string) {
@@ -94,7 +105,8 @@ export async function deliver(
   signal: AbortSignal,
 ): Promise<Receipt> {
   const message = text.trim();
-  if (!message || message.length > 500) throw new Error("请写 1 到 500 字介绍");
+  if (!message || message.length > 500 || hideContacts(message) !== message)
+    throw new Error("请写 1 到 500 字申请理由，先别留下联系方式。");
   try {
     const sent = await sendIntroductionRequest(
       source.targetId,

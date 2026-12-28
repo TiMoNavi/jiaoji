@@ -51,26 +51,30 @@ it("三次连续跳过提示一次，撤回不重复提示，仅上次动作可�
   expect(advance(deck, "C", "skip").nudge).toBe(false);
 });
 
-it("右滑中断连续跳过，反向确认取消或迟到的重复动作不改当前卡", () => {
+it("只有跳过可以撤回，申请已发出或同意后不允许本地还原旧卡", () => {
   const skipped = advance(initialDeck, "A", "skip");
   const requested = advance(skipped, "B", "want");
   expect(requested.skips).toBe(0);
   expect(advance(requested, "B", "want")).toBe(requested);
-  expect(restore(requested, "B").seen).toEqual(["A"]);
-  expect(restore(requested, "B").skips).toBe(1);
+  expect(restore(requested, "B")).toBe(requested);
+  const deferred = advance(skipped, "B", "defer");
+  expect(restore(deferred, "B").seen).toEqual(["A"]);
+  expect(restore(deferred, "B").skips).toBe(1);
 });
 
 it("来信只取本场请求号，缺省、串场、撤下、重复编号均不可代替本人确认", async () => {
   const grant = { event_id: event, requesterId: randomUUID(), status: "pending", id: randomUUID() };
   const outgoing = { event_id: event, targetId: randomUUID(), status: "pending", id: randomUUID() };
-  api.mockResolvedValueOnce({ incoming: [grant], outgoing: [outgoing] });
+  const friend = randomUUID();
+  api.mockResolvedValueOnce({ incoming: [grant], outgoing: [outgoing], connected: [friend] });
   const scopes = await readRequests(event, new AbortController().signal);
   expect(api).toHaveBeenCalledWith(
-    "/contacts/requests?event_id=" + event,
+    "/contacts/requests?event_id=" + event + "&include_friends=1",
     "GET",
     undefined,
     expect.any(AbortSignal),
   );
+  expect(scopes.connected.has(friend)).toBe(true);
   expect(scopes.incoming.get(grant.requesterId)).toBe(grant.id);
   expect(scopes.outgoing.get(outgoing.targetId)).toBe(outgoing.id);
   for (const row of [
@@ -80,7 +84,10 @@ it("来信只取本场请求号，缺省、串场、撤下、重复编号均不�
     { requesterId: undefined },
   ]) {
     expect(() =>
-      scopedRequests({ incoming: [{ ...grant, ...row }], outgoing: [outgoing] }, event),
+      scopedRequests(
+        { incoming: [{ ...grant, ...row }], outgoing: [outgoing], connected: [friend] },
+        event,
+      ),
     ).toThrow();
   }
 });

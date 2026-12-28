@@ -9,6 +9,7 @@ import type { Route } from "./route";
 
 export function cardTitle(kind: DiscoveryPerson["kind"]) {
   return {
+    member: "同场成员",
     mutual: "你们互补在哪",
     help: "能帮你什么",
     interest: "你们的共同兴趣",

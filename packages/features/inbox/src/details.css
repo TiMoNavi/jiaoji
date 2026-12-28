@@ -193,3 +193,40 @@
     width: 100%;
   }
 }
+
+.mail-list .mail-note {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.mail-page .jj-event-profile .jj-profile-buttons:has(.mail-decisions) {
+  grid-template-columns: auto minmax(0, 1fr);
+}
+.mail-page .jj-event-profile .mail-decisions {
+  width: 100%;
+  gap: 6px;
+}
+.mail-page .mail-decisions .mail-buttons {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+}
+.mail-page .mail-decisions .mail-buttons button {
+  min-width: 4em;
+  white-space: nowrap;
+  min-height: 44px;
+  padding-inline: 8px;
+  width: auto;
+}
+.mail-page .mail-decisions .mail-buttons .mail-primary {
+  min-width: 5em;
+}
+@media (max-width: 500px) {
+  .mail-page .jj-event-profile .jj-profile-buttons:has(.mail-decisions) {
+    display: flex;
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+  .mail-page .jj-event-profile .mail-buttons {
+    gap: 6px;
+  }
+}

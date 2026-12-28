@@ -1,8 +1,12 @@
-import type { Contact, InboxData, RequestItem } from "@jiaoji/web-kit/contacts";
+import {
+  DEFAULT_PENDING_LIMIT,
+  type Contact,
+  type InboxData,
+  type RequestItem,
+} from "@jiaoji/web-kit/contacts";
 import { validId, type Tab, type ListScope } from "./route";
 import type { Decision } from "./refresh";
 
-const backlogLimits = { withMessage: 5, withoutMessage: 20 };
 type State = "connected" | "pending" | "sent" | "ignored" | "unavailable";
 export type Row = {
   id: string;
@@ -45,7 +49,7 @@ function requestState(incoming: boolean, status: string): State {
 export function actionable(row: Row, change: Decision) {
   if (row.id !== change.id || row.item?.status !== "pending") return false;
   if ("decision" in change || change.action === "defer") return row.state === "pending";
-  return row.state === "sent" && (change.action === "withdraw" || !row.item.message?.trim());
+  return row.state === "sent" && (change.action === "withdraw" || !row.item.supplemented);
 }
 
 // 已交换的联系可独立于介绍保留，不能从联系人倒推活动、正文或推荐来源。
@@ -107,8 +111,9 @@ export function resolveInbox(data: InboxData, scope: ListScope, choice?: Tab) {
   const rows = groups[tab];
   const { pending, withMessage } = groups;
   const withoutMessage = pending - withMessage;
+  const limit = data.pending_limit;
   const paused =
-    withMessage >= backlogLimits.withMessage || withoutMessage >= backlogLimits.withoutMessage;
+    pending >= (limit && Number.isSafeInteger(limit) && limit > 0 ? limit : DEFAULT_PENDING_LIMIT);
   const pinned = grantId && rows.find((row) => row.id === grantId);
   const stale = !!grantId && !pinned;
   const priority = (row: Row) => (row === pinned ? 2 : Number(row.state === "pending"));
@@ -123,4 +128,22 @@ export function resolveInbox(data: InboxData, scope: ListScope, choice?: Tab) {
     stale,
     pinned: grantId,
   };
+}
+
+/** 同场好友重新取本人可见的画像，不能复用对方的推荐号或失效的来信凭据。 */
+export function profileSource({ state, contact, item, id }: Row) {
+  const eventId = item?.event_id;
+  if (!item || item.id !== id || !validId(id) || !validId(eventId)) return;
+  const targetId = contact?.user_id ?? (state === "pending" ? item.requesterId : item.targetId);
+  if (!validId(targetId)) return;
+  const ref = { eventId, targetId };
+  if (state === "connected" && contact?.grant_id === id && item.status === "accepted") {
+    return { ref, expected: { kind: "friend" as const, id } };
+  }
+  if (item.status !== "pending" || contact) return;
+  if (state === "pending") return { ref, grantId: id };
+  if (state !== "sent") return;
+  const recommendationId = item.recommendation_id ?? undefined;
+  if (recommendationId !== undefined && !validId(recommendationId)) return;
+  return { ref: { ...ref, recommendationId }, expected: { kind: "outgoing" as const, id } };
 }

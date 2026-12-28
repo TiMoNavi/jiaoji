@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
-import { MailOpen, MessageCirclePlus, Undo2, X } from "lucide-react";
+import { useCallback, useState } from "react";
+import { Expand, Undo2, X } from "lucide-react";
 import type { DiscoveryPerson } from "@jiaoji/schema";
 import { CloudAsk } from "./cloud";
 import type { Desk } from "./deck";
@@ -9,7 +9,7 @@ import { reactTo } from "./requests";
 import { revoked } from "./portrait";
 import { errorText } from "@jiaoji/api-client";
 
-function useKnown({ hand, event, requests }: Desk, view: Viewer) {
+function useKnown({ hand, event }: Desk, view: Viewer) {
   const [saving, wait] = useState(false);
   const [error, notice] = useState("");
   async function mark() {
@@ -18,7 +18,6 @@ function useKnown({ hand, event, requests }: Desk, view: Viewer) {
     notice("");
     try {
       await reactTo(event, view.person, "known");
-      requests.flush();
       hand.known(view.person.id);
       hand.notify("已标记认识，本场不再推荐。");
     } catch (error) {
@@ -34,41 +33,38 @@ function useKnown({ hand, event, requests }: Desk, view: Viewer) {
 function useIntent(desk: Desk, view: Viewer) {
   const { event, mail, requests, skip, hand, drawer } = desk;
   const person = { ...view.person, display_name: view.info.name, card: view.portrait.data };
-  const incoming = mail.items?.incoming.get(person.id);
   const known = useKnown(desk, view);
   const blocked = drawer || requests.busy || !view.available || known.saving;
   const ready = !!mail.items && !blocked;
-  const send = (note: boolean) => {
+  const want = () => {
     if (!ready) return;
     view.show(false);
     hand.dismiss();
-    if (note) requests.compose(person, incoming);
-    else requests.want(person, incoming);
+    requests.want(person);
   };
   return {
     event,
     person,
     known,
-    incoming,
     blocked,
     ready,
     skip,
-    want: () => send(false),
-    note: () => send(true),
+    want,
+    expand: () => view.show(true),
   };
 }
 type Intent = ReturnType<typeof useIntent>;
 
-export function Undo({ desk }: { desk: Desk }) {
+export function Undo({ desk, disabled }: { desk: Desk; disabled?: boolean }) {
   const { requests, hand, previous } = desk;
-  const enabled = !!requests.pending || hand.state.last?.action === "skip";
+  const enabled = hand.state.last?.action === "skip" || hand.state.last?.action === "defer";
   return (
     <button
       type="button"
       className="jd-circle"
       aria-label="撤回上一张"
       title="撤回上一张"
-      disabled={!enabled || requests.busy}
+      disabled={disabled || !enabled || requests.busy}
       onClick={previous}
     >
       <Undo2 size={21} />
@@ -76,12 +72,19 @@ export function Undo({ desk }: { desk: Desk }) {
   );
 }
 
-function Buttons({ desk, intent }: { desk: Desk; intent: Intent }) {
-  const note = intent.incoming ? "查看 TA 的请求" : "附一句话";
-  const Icon = intent.incoming ? MailOpen : MessageCirclePlus;
+type CardIntent = Pick<Intent, "blocked" | "ready" | "skip" | "want" | "expand">;
+export function Buttons({
+  desk,
+  intent,
+  label = "想认识",
+}: {
+  desk: Desk;
+  intent: CardIntent;
+  label?: string;
+}) {
   return (
     <div className="jd-act">
-      <Undo desk={desk} />
+      <Undo desk={desk} disabled={intent.blocked} />
       <button
         type="button"
         className="jd-circle"
@@ -93,17 +96,17 @@ function Buttons({ desk, intent }: { desk: Desk; intent: Intent }) {
         <X size={25} />
       </button>
       <button type="button" className="jd-yes" disabled={!intent.ready} onClick={intent.want}>
-        想认识
+        {label}
       </button>
       <button
         type="button"
         className="jd-circle"
-        aria-label={note}
-        title={note}
+        aria-label="完整画像"
+        title="完整画像"
         disabled={!intent.ready}
-        onClick={intent.note}
+        onClick={intent.expand}
       >
-        <Icon size={21} />
+        <Expand size={21} />
       </button>
     </div>
   );
@@ -113,23 +116,17 @@ function ProfileButtons({ intent }: { intent: Intent }) {
   return (
     <div className="jd-detail-actions">
       <button type="button" className="jd-primary" disabled={!intent.ready} onClick={intent.want}>
-        {intent.incoming ? "TA 想认识你，查看请求" : "想认识，告诉 TA"}
+        想认识
       </button>
-      {!intent.incoming && (
-        <button type="button" className="jd-link" disabled={!intent.ready} onClick={intent.note}>
-          附一句话
-        </button>
-      )}
-      {!intent.incoming && (
-        <button
-          type="button"
-          className="jd-link"
-          disabled={!intent.ready}
-          onClick={intent.known.mark}
-        >
-          {intent.known.saving ? "记录中…" : "已认识"}
-        </button>
-      )}
+
+      <button
+        type="button"
+        className="jd-link"
+        disabled={!intent.ready}
+        onClick={intent.known.mark}
+      >
+        {intent.known.saving ? "记录中…" : "已认识"}
+      </button>
       {intent.known.error && <p role="alert">{intent.known.error}</p>}
     </div>
   );
@@ -139,7 +136,7 @@ function Instructions() {
   return (
     <div className="jd-instructions">
       <strong>左右滑，看看今天有谁</strong>
-      <p>左滑跳过，对方不会知道。右滑想认识，可以在 4 秒内撤回。滑下一张会立即发出。</p>
+      <p>左滑跳过，对方不会知道。右滑写申请，点“发送申请”才会发出。</p>
       <p>
         <kbd>←</kbd>
         <kbd>→</kbd> 也可以用方向键
@@ -147,7 +144,7 @@ function Instructions() {
     </div>
   );
 }
-function RequestStatus({ mail }: { mail: Desk["mail"] }) {
+export function RequestStatus({ mail }: { mail: Desk["mail"] }) {
   return (
     <>
       {!mail.items && !mail.error && (
@@ -181,11 +178,7 @@ function Tools({ desk, intent, view }: { desk: Desk; intent: Intent; view: Viewe
     <div className="jd-side">
       <Instructions />
       <Buttons desk={desk} intent={intent} />
-      <p className="jd-policy">
-        {desk.requests.pending
-          ? "4 秒内可撤回，离开页面会取消。滑下一张会立即发出。"
-          : "右滑会告诉对方。双方同意后，互相看到愿意给的联系方式。"}
-      </p>
+      <p className="jd-policy">右滑写申请，点“发送申请”才发出。左滑跳过，TA 不会知道。</p>
       <RequestStatus mail={mail} />
       {talk && !view.open && !desk.drawer && (
         <div className="jd-cloud-slot">
@@ -194,7 +187,7 @@ function Tools({ desk, intent, view }: { desk: Desk; intent: Intent; view: Viewe
             person={intent.person}
             onPlanet={desk.planet}
             onWant={intent.want}
-            onNote={intent.note}
+            onNote={intent.expand}
             nudge={hand.state.nudge}
             coach={coach.coach}
             disabled={!intent.ready}
@@ -208,20 +201,9 @@ function Tools({ desk, intent, view }: { desk: Desk; intent: Intent; view: Viewe
 
 type CandidateProps = { desk: Desk; person: DiscoveryPerson };
 
-export function Candidate(props: CandidateProps) {
-  const { busy } = props.desk.requests;
-  const [recheck, requireCheck] = useState(false);
-  useEffect(() => {
-    if (busy) requireCheck(true);
-  }, [busy]);
-  // 弹窗和卡片不能各自保留一份过期资料。关窗后先重新核对，再恢复刷卡。
-  return busy ? null : <ActiveCandidate {...props} recheck={recheck} />;
-}
-
-function ActiveCandidate({ desk, person, recheck }: CandidateProps & { recheck: boolean }) {
+export function Candidate({ desk, person }: CandidateProps) {
   const { page, hand, event } = desk;
   const returning =
-    recheck ||
     page.returning ||
     hand.restored ||
     (!!page.deliveredAt && Date.now() - page.deliveredAt >= 30000);
@@ -231,12 +213,19 @@ function ActiveCandidate({ desk, person, recheck }: CandidateProps & { recheck: 
     <>
       <CardFace
         view={view}
-        incoming={intent.incoming}
         locked={intent.blocked}
         slide={(side) => (side === "skip" ? intent.skip() : intent.want())}
       />
       {view.available && <Tools desk={desk} intent={intent} view={view} />}
-      <FullProfile view={view} inTeam={!!page.team} slot={<ProfileButtons intent={intent} />} />
+      <FullProfile
+        view={view}
+        inTeam={!!page.team}
+        onAccepted={(id) => {
+          view.show(false);
+          desk.requests.accept(person.id, view.info.name, id);
+        }}
+        slot={<ProfileButtons intent={intent} />}
+      />
     </>
   );
 }

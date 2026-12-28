@@ -1,23 +1,15 @@
-import { useEffect, useRef, type ReactNode } from "react";
-import { X, UsersRound } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Agreement, visibleWrite } from "@jiaoji/web-kit/contacts";
 import { PaperDialog } from "@jiaoji/web-kit/components/flow/profile-overlay";
 import type { Source } from "../person-access";
-import { acceptRequest } from "./requests";
-import { usePanelAccess } from "./access";
+import { acceptRequest, requestProblem } from "./requests";
+import type { usePanelAccess } from "./access";
 import "./swipe.css";
-
-type Props = {
-  id: string;
-  source: Source;
-  onAccepted: () => void;
-  onCancel: () => void;
-  onExpired?: () => void;
-};
 
 type DialogProps = { label: string; busy: boolean; onClose: () => void; children: ReactNode };
 export function RequestDialog({ label, busy, onClose, children }: DialogProps) {
   const content = useRef<HTMLDivElement>(null);
-  // 已点同意后的网络请求未必能撤回。等服务明确回复，避免误报“先不交换”。
+  // 写入后等待回执，避免 Esc 让用户误以为刚才的操作已取消。
   useEffect(() => {
     const dialog = content.current?.closest("dialog");
     if (!dialog || !busy) return;
@@ -62,9 +54,11 @@ export function Waiting({ title, access, close }: WaitingProps) {
       ) : state.phase === "limited" ? (
         <p role="alert">{state.message}</p>
       ) : state.phase === "expired" ? (
-        <p role="alert">这条推荐已失效，请回到本场重新查看。</p>
+        <p role="alert">
+          本场资料已变化，请先到收件箱核对。<a href="/inbox">查看收件箱</a>
+        </p>
       ) : (
-        <p role="status">{busy ? "正在确认请求…" : "正在核对本场资料…"}</p>
+        <p role="status">{busy ? "正在处理…" : "正在核对本场资料…"}</p>
       )}
       {!busy && (
         <button type="button" className="jr-back" onClick={close}>
@@ -75,33 +69,55 @@ export function Waiting({ title, access, close }: WaitingProps) {
   );
 }
 
-export function ExchangeConfirmation({ source, id, onAccepted, onCancel, onExpired }: Props) {
-  const access = usePanelAccess(source, "confirm", onExpired);
-  const { state, post } = access;
-  const title = state.phase === "ready" ? "你和" + state.name + "都想认识对方" : "确认交换联系方式";
-  const confirm = () => post((signal) => acceptRequest(source, id, signal), onAccepted);
+type Acceptance = { source: Source; id: string; accepted: () => void; refresh: () => void };
+export function useAcceptance({ source, id, accepted, refresh }: Acceptance) {
+  const active = useRef<AbortController | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  useEffect(
+    () => () => {
+      active.current?.abort();
+      active.current = null;
+    },
+    [id],
+  );
+  async function accept() {
+    if (document.hidden || busy || active.current) return;
+    const current = (active.current = new AbortController());
+    setBusy(true);
+    setError("");
+    try {
+      const limit = AbortSignal.any([current.signal, AbortSignal.timeout(30_000)]);
+      await visibleWrite(limit, (signal) => acceptRequest(source, id, signal));
+      if (!current.signal.aborted) accepted();
+    } catch (error) {
+      if (current.signal.aborted) return;
+      setError(requestProblem(error));
+      refresh();
+    } finally {
+      if (active.current === current) {
+        active.current = null;
+        setBusy(false);
+      }
+    }
+  }
+  return { busy, error, accept };
+}
+
+type AcceptProps = ReturnType<typeof useAcceptance>;
+export function Accept({ busy, error, accept }: AcceptProps) {
   return (
-    <RequestDialog label={title} busy={access.busy} onClose={onCancel}>
-      {state.phase !== "ready" ? (
-        <Waiting title={title} access={access} close={onCancel} />
-      ) : (
-        <section className="jr-exchange">
-          <button type="button" className="jr-close" aria-label="关闭确认" onClick={onCancel}>
-            <X size={19} aria-hidden />
-          </button>
-          <span className="jr-people">
-            <UsersRound size={32} aria-hidden />
-          </span>
-          <h2>{title}</h2>
-          <p>TA 之前向你发过请求。同意后，你们能看到彼此愿意给的联系方式。</p>
-          <button type="button" className="jr-accept" onClick={confirm}>
-            同意，交换联系方式
-          </button>
-          <button type="button" className="jr-back" onClick={onCancel}>
-            先不交换，接着看
-          </button>
-        </section>
+    <div className="jr-consent">
+      <Agreement />
+      <button type="button" className="jr-accept" disabled={busy} onClick={accept}>
+        {busy ? "正在处理…" : "同意"}
+      </button>
+      {error && (
+        <p role="alert">
+          {error}
+          <a href="/inbox">核对收件箱</a>
+        </p>
       )}
-    </RequestDialog>
+    </div>
   );
 }

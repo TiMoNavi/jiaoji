@@ -1,5 +1,5 @@
 export type Gesture = "want" | "skip";
-export type Disposition = Gesture | "known" | "stale";
+export type Disposition = Gesture | "known" | "stale" | "defer";
 export type Deck = {
   seen: string[];
   skips: number;
@@ -30,7 +30,7 @@ export function advance(deck: Deck, id: string, action: Disposition): Deck {
 }
 
 export function restore(deck: Deck, id: string): Deck {
-  if (deck.last?.id !== id || ["stale", "known"].includes(deck.last.action)) return deck;
+  if (deck.last?.id !== id || !["skip", "defer"].includes(deck.last.action)) return deck;
   return {
     seen: deck.seen.slice(0, -1),
     skips: deck.last.previousSkips,

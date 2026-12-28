@@ -1,7 +1,25 @@
+import { copyChannel } from "../src/opening-message.copy";
 import { renderToStaticMarkup } from "react-dom/server";
-import { expect, it, vi } from "vitest";
-import { OpeningMessage, openingTopics } from "../src/opening-message";
+import { afterEach, expect, it, vi } from "vitest";
+import {
+  OpeningMessage,
+  openingTopics,
+  Agreement,
+  draftRequests,
+  FriendChannels,
+} from "../src/opening-message";
 
+const source = {
+  eventId: "b2374f83-36d9-45ab-a3bf-fef786351253",
+  targetId: "440623f5-16de-45f6-bdef-6691ee86932c",
+  recommendationId: "5f29c230-3375-42d4-a843-7b97699e1095",
+};
+const draft = {
+  message: "我在整理公园路标，想和你聊聊怎么画路线图。",
+  mine: "整理公园路标",
+  theirs: "画路线图",
+};
+afterEach(() => vi.unstubAllGlobals());
 function profile(work: string[]) {
   return {
     brief: {
@@ -41,16 +59,12 @@ it("长事实按完整字符截短，保留省略号并按屏幕可见文字去�
 it("打开只给可编辑的草稿，不代发，不在界面露出不可用的话题", () => {
   const onSend = vi.fn();
   const html = renderToStaticMarkup(
-    <OpeningMessage
-      name="乔木"
-      topics={["test@example.invalid", "公园路线图"]}
-      busy={false}
-      onSend={onSend}
-      onCancel={vi.fn()}
-    />,
+    <OpeningMessage name="乔木" source={source} busy={false} onSend={onSend} onCancel={vi.fn()} />,
   );
-  expect(html).toContain("想和乔木聊什么？");
-  expect(html).toContain("你好，看到你写的“公园路线图”，想跟你聊聊。");
+  expect(html).toContain("想认识乔木");
+  expect(html).toContain("换一种说法");
+  expect(html).toContain("发送申请");
+  expect(html).not.toContain("确认发送");
   expect(html).not.toContain("test@example.invalid");
   expect(onSend).not.toHaveBeenCalled();
 });
@@ -58,7 +72,7 @@ it("没有公开话题时不编造经历，空白禁发，重试前能看到原�
   const html = renderToStaticMarkup(
     <OpeningMessage
       name="乔木"
-      topics={[]}
+
       busy={false}
       error="已经撤回"
       onSend={vi.fn()}
@@ -67,7 +81,7 @@ it("没有公开话题时不编造经历，空白禁发，重试前能看到原�
   );
   expect(html).toContain("已经撤回");
   expect(html).not.toContain("看到你写的");
-  expect(html).toMatch(/disabled[^>]*>告诉 TA/u);
+  expect(html).toMatch(/disabled[^>]*>发送申请/u);
 });
 
 it.each(["我想聊路标", ""])("重新核对后恢复本人的原文，包括用户自己清空的草稿 %s", (value) => {
@@ -75,7 +89,7 @@ it.each(["我想聊路标", ""])("重新核对后恢复本人的原文，包括�
   const html = renderToStaticMarkup(
     <OpeningMessage
       name="林禾"
-      topics={["纸桥地图"]}
+      source={source}
       busy={false}
       draft={{ value, edit: vi.fn() }}
       onSend={onSend}
@@ -85,4 +99,125 @@ it.each(["我想聊路标", ""])("重新核对后恢复本人的原文，包括�
   expect(html).toContain(">" + value + "</textarea>");
   expect(html).not.toContain("看到你写的");
   expect(onSend).not.toHaveBeenCalled();
+});
+
+it("换一种说法只提交引用，旧草稿迟到也不能改动最新一版", async () => {
+  const pending = new Map<number, (value: Response) => void>();
+  const fetcher = vi.fn<typeof fetch>(
+    (_path, init) =>
+      new Promise((resolve) => {
+        pending.set(JSON.parse(String(init?.body)).variant, resolve);
+      }),
+  );
+  vi.stubGlobal("fetch", fetcher);
+  const requests = draftRequests();
+  const finish = vi.fn();
+  const first = requests.start(source, 0, finish);
+  await Promise.resolve();
+  const next = requests.start(source, 1, finish);
+  await Promise.resolve();
+  pending.get(1)!(Response.json(draft));
+  await next;
+  pending.get(0)!(Response.json({ ...draft, message: "旧稿" }));
+  await first;
+  expect(finish).toHaveBeenCalledOnce();
+  expect(finish).toHaveBeenCalledWith(draft);
+  expect(fetcher.mock.calls.map(([path]) => path)).toEqual(
+    Array(2).fill("/api/conversations/drafts/application"),
+  );
+  expect(JSON.parse(String(fetcher.mock.calls[1][1]?.body))).toEqual({
+    target_id: source.targetId,
+    event_id: source.eventId,
+    recommendation_id: source.recommendationId,
+    variant: 1,
+  });
+});
+it("手写和关闭都会取消正在起草的文字，缺推荐凭据不发起草请求", async () => {
+  const requests = draftRequests();
+  const finish = vi.fn();
+  const request = vi.fn<typeof fetch>().mockResolvedValue(Response.json(draft));
+  vi.stubGlobal("fetch", request);
+  const active = requests.start(source, 0, finish);
+  await Promise.resolve();
+  requests.cancel();
+  await active;
+  await requests.start({ ...source, recommendationId: undefined }, 1, finish);
+  expect(finish).not.toHaveBeenCalled();
+  expect(request).toHaveBeenCalledOnce();
+});
+it("模型失败、捏造联系方式或超长，只回到手写", async () => {
+  const request = vi
+    .fn<typeof fetch>()
+    .mockRejectedValueOnce(Error())
+    .mockResolvedValueOnce(Response.json({ ...draft, mine: "test@example.invalid" }))
+    .mockResolvedValueOnce(Response.json({ ...draft, message: "长".repeat(81) }));
+  vi.stubGlobal("fetch", request);
+  const finish = vi.fn();
+  const requests = draftRequests();
+  for (let i = 0; i < 3; i++) await requests.start(source, i, finish);
+  expect(finish.mock.calls.map(([result]) => result)).toEqual([undefined, undefined, undefined]);
+});
+it("同意旁只有一句说明，好友渠道直接给复制按钮，不另设展开", () => {
+  const html = renderToStaticMarkup(
+    <>
+      <Agreement />
+      <FriendChannels
+        friend={{
+          id: source.targetId,
+          channels: [{ label: "试用邮箱", kind: "email", value: "fictional@example.invalid" }],
+        }}
+        verify={vi.fn()}
+      />
+    </>,
+  );
+  expect(html).toContain("同意后，双方能看到彼此愿意给好友看的联系方式。");
+  expect(html).toContain("fictional@example.invalid");
+  expect(html).toContain("复制");
+  expect(html).not.toContain("确认");
+});
+
+it("复制先核对授权，撤回、离开画像或未获剪贴板权限均不报成功", async () => {
+  vi.stubGlobal("ClipboardItem", undefined);
+  const writeText = vi.fn().mockRejectedValueOnce(Error()).mockResolvedValue(undefined);
+  vi.stubGlobal("navigator", { clipboard: { writeText } });
+  const copy = (allowed: boolean, visible = true) =>
+    copyChannel(
+      "演示文字",
+      async () => allowed,
+      () => visible,
+    );
+  expect(await copy(false)).toBe("请重新打开");
+  expect(await copy(true, false)).toBe("请重新打开");
+  expect(writeText).not.toHaveBeenCalled();
+  expect(await copy(true)).toBe("请长按复制");
+  expect(await copy(true)).toBe("已复制");
+  expect(writeText).toHaveBeenCalledTimes(2);
+});
+it("手机复制在点击时登记，不给已撤销的值创建可读内容", async () => {
+  class Item {
+    constructor(readonly data: Record<string, Promise<Blob>>) {}
+  }
+  vi.stubGlobal("ClipboardItem", Item);
+  const values: string[] = [];
+  const write = vi.fn(async ([item]: Item[]) => {
+    const text = await item.data["text/plain"];
+    values.push(await text.text());
+  });
+  vi.stubGlobal("navigator", { clipboard: { write } });
+  const pending = copyChannel(
+    "试用文字",
+    async () => true,
+    () => true,
+  );
+  expect(write).toHaveBeenCalledOnce();
+  expect(values).toEqual([]);
+  expect(await pending).toBe("已复制");
+  expect(
+    await copyChannel(
+      "失效值",
+      async () => false,
+      () => true,
+    ),
+  ).toBe("请重新打开");
+  expect(values).toEqual(["试用文字"]);
 });
