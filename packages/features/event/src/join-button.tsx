@@ -131,7 +131,7 @@ function JoinDialog({ event, registration }: DialogProps) {
   return (
     <dialog
       ref={dialog}
-      className="ev-dialog en-dialog"
+      className="ev-dialog en-dialog en-admission"
       aria-labelledby="join-title"
       onClose={registration.close}
       onCancel={(e) => {

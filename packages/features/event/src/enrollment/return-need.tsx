@@ -4,6 +4,7 @@ import { errorText } from "@jiaoji/api-client";
 import type { NeedVisibility } from "@jiaoji/schema";
 import type { ReturningMember } from "./answer-state";
 import { needOffer, sendNeed } from "./need";
+import { useEnrollmentViewport } from "./viewport";
 
 type Props = {
   member: ReturningMember;
@@ -121,10 +122,11 @@ function Question({ state }: { state: ReturnType<typeof useNeed> }) {
 }
 
 export function ReturnNeed(props: Props) {
+  const frame = useEnrollmentViewport<HTMLFieldSetElement>();
   const state = useNeed(props);
   const { visibility, error } = state;
   return (
-    <fieldset className="en-fields en-stack en-return" disabled={props.busy}>
+    <fieldset className="en-fields en-stack en-return" disabled={props.busy} ref={frame}>
       <p className="en-eyebrow">已入场 · 仅限本场</p>
       {visibility && <Question state={state} />}
       {visibility === null && <p>本场已有需要或已结束，无需再填。</p>}

@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import type { RegistrationQuestion } from "@jiaoji/schema";
 import type { AdmissionContext } from "./context";
 import type { Participant } from "./data";
 import type { EnabledMine } from "./read";
 import type { AnswerState } from "./answer-state";
 import { questionProblem } from "./reuse";
+import { useEnrollmentViewport } from "./viewport";
 
 export type WalkProps = {
   mine: EnabledMine;
@@ -12,7 +13,13 @@ export type WalkProps = {
   participant: Participant;
   sheet: AnswerState;
   busy: boolean;
-  flow?: { label: string; title?: string; approval?: boolean; mode?: "roster" | "pending" };
+  flow?: {
+    label: string;
+    title?: string;
+    approval?: boolean;
+    mode?: "roster" | "pending";
+    onExit?: () => void;
+  };
   run: (work: () => Promise<void>) => Promise<void>;
   reload: () => void;
   submit: () => Promise<void>;
@@ -55,12 +62,13 @@ export function useStep(props: WalkProps) {
 export type Step = ReturnType<typeof useStep>;
 
 export function useWalkFrame(props: WalkProps, step: Step) {
-  const frame = useRef<HTMLFormElement>(null);
+  const frame = useEnrollmentViewport<HTMLFormElement>();
   const { sheet, run, busy, reload } = props;
   const pending = sheet.canDraft && sheet.changed;
   function exit() {
     void run(async () => {
       if (pending) await sheet.draft();
+      if (props.flow?.onExit) return props.flow.onExit();
       const dialog = frame.current?.closest("dialog");
       if (dialog?.open) dialog.close();
       else reload();
@@ -69,7 +77,7 @@ export function useWalkFrame(props: WalkProps, step: Step) {
   useEffect(() => {
     const dialog = frame.current?.closest("dialog");
     function cancel(e: Event) {
-      if (!pending || busy) return;
+      if (busy || (!pending && !props.flow?.onExit)) return;
       e.preventDefault();
       exit();
     }
@@ -80,7 +88,11 @@ export function useWalkFrame(props: WalkProps, step: Step) {
     const form = frame.current;
     const dialog = form?.closest("dialog");
     if (dialog) dialog.scrollTop = 0;
-    form?.querySelector<HTMLElement>(".en-walk-page")?.focus({ preventScroll: true });
+    const page = form?.querySelector<HTMLElement>(".en-walk-page");
+    if (page) {
+      page.scrollTop = 0;
+      page.focus({ preventScroll: true });
+    }
   }, [step.index, step.editing]);
   return { frame, exit, pending };
 }

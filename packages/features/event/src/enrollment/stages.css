@@ -42,7 +42,7 @@
   font-variant-numeric: tabular-nums;
   color: #514575;
 }
-.en-progress .en-link:disabled {
+.en-progress .en-back[disabled] {
   visibility: hidden;
 }
 .en-progress progress {
@@ -125,7 +125,7 @@
   width: 100%;
   min-height: 48px;
 }
-.en-walk-actions > p[role="status"] {
+.en-walk .en-walk-page > p[role="status"] {
   color: #236753;
   font-size: 13px;
   margin: 0;
