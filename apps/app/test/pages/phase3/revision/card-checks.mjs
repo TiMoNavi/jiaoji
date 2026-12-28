@@ -79,7 +79,7 @@ function checkWords({ fragments, clipped }, person) {
   assert.deepEqual(clipped, [], "刷卡文字被裁切或遮挡");
   const expected = [
     display_name,
-    card.tagline,
+    ...(card.tagline ? [card.tagline] : []),
     ...card.identity,
     ...(card.tags ?? []),
     ...(card.strengths ?? []),
@@ -109,6 +109,28 @@ function compare(previous, current) {
   assert(error < 0.1, "卡片断行、照片或文字位置偏差 " + error + "px");
 }
 
+async function checkInterests(sheet, person) {
+  assert.equal(
+    await sheet.locator(".cover-intro:visible,.tags,.timeline,.stats,.interest-list").count(),
+    0,
+  );
+  assert.deepEqual(await sheet.locator(".bio-facts dt").allTextContents(), ["叫我"]);
+  assert.deepEqual(await sheet.locator(".bio-facts dd").allTextContents(), [person.display_name]);
+  assert.equal(await sheet.locator(".sheet-highlights > *").count(), 1);
+  const words = sheet.locator('.word-cloud[aria-label="我喜欢"] .tile:visible');
+  assert.deepEqual(
+    await words.allTextContents(),
+    person.card.interests.map(({ title }) => title),
+  );
+  const photo = await sheet.locator(".jd-photo").boundingBox();
+  const interests = await sheet.locator(".cloud-block").boundingBox();
+  const reason = await sheet.locator(".jd-reason").boundingBox();
+  const before = interests.y - photo.y - photo.height;
+  const after = reason.y - interests.y - interests.height;
+  assert(before >= -1 && after >= -1, "兴趣不应盖住头像或推荐理由");
+  assert(Math.max(before, after) <= interests.height, "兴趣旁留出了一整栏空白");
+}
+
 export async function checkCard(page, person, previous) {
   const face = button(page, "看" + person.display_name + "的完整画像");
   const sheet = face.locator(".person-sheet");
@@ -133,11 +155,7 @@ export async function checkCard(page, person, previous) {
     assert.equal(await sheet.locator(".timeline-node:visible").count(), 1);
   }
   if (person.card.stats) assert.equal(await sheet.locator(".stat:visible").count(), 3);
-  if (person.card.interests) {
-    assert.equal(await sheet.locator(".bio-facts dd").count(), 1, "只有兴趣的人不应补身份");
-    assert.equal(await sheet.locator(".tags,.timeline,.stats,.interest-list").count(), 0);
-    assert.equal(await sheet.locator(".word-cloud .tile:visible").count(), 3);
-  }
+  if (person.display_name === "周禾") await checkInterests(sheet, person);
   if (previous) compare(previous, sample);
   return sample;
 }
