@@ -8,6 +8,41 @@ import { inbox, peerRows } from "./inbox-access.mjs";
 export const accountPath = "/api/account/me";
 export const logoutPath = "/api/auth/logout";
 
+// 在核对标记刚写入时检查样式，不能让脚本往返的时间掩盖很短的可见过渡。
+export function observeFocus(target) {
+  const page = target.closest(".mail-page");
+  const list = target.closest(".mail-list");
+  const draft = target.value;
+  if (!page.scrollTop && page.scrollHeight > page.clientHeight)
+    page.scrollTo({ top: 32, behavior: "instant" });
+  const box = (node) => [node.offsetTop, node.offsetLeft, node.offsetWidth, node.offsetHeight];
+  const measure = () => [page.scrollTop, page.scrollLeft, ...box(list), ...box(target)];
+  const before = measure();
+  const retained = (node) =>
+    node === target &&
+    node.value === draft &&
+    target.isConnected &&
+    page.contains(list) &&
+    list.contains(target) &&
+    measure().every((value, index) => value === before[index]);
+  const hidden = () =>
+    [list, ...list.querySelectorAll("*")].every((node) => {
+      const style = getComputedStyle(node);
+      return style.visibility === "hidden" && style.transitionProperty === "none";
+    });
+  let immediate = false;
+  const observer = new MutationObserver(() => {
+    if (!list.hasAttribute("data-checking")) return;
+    immediate = hidden() && retained(target);
+    observer.disconnect();
+  });
+  observer.observe(list, { attributes: true, attributeFilter: ["data-checking"] });
+  return {
+    concealed: (node) => immediate && retained(node) && hidden(),
+    restored: (node) => retained(node) && !list.hasAttribute("data-checking"),
+  };
+}
+
 // 只在真实退出通知到达且旧页仍有好友申请与渠道时启动观察，跨文档只保留计数。
 export function observeRetirement({ first, second }) {
   if (window !== window.top || location.pathname !== "/inbox") return;

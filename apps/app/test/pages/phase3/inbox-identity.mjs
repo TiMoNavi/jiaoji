@@ -1,4 +1,4 @@
-// node --import tsx apps/app/test/pages/phase3/inbox-identity.mjs [390|1440|both]
+// node --import tsx apps/app/test/pages/phase3/inbox-identity.mjs [390|1440|both] [reduce|no-preference|both]
 // 仅需本机前端。两个真实页面共享一个隔离上下文，所有接口由虚构样例响应，不写截图或影片。
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
@@ -10,6 +10,7 @@ import {
   accountPath,
   identityScene,
   logoutPath,
+  observeFocus,
   observeRetirement,
   routeScene,
 } from "./inbox-identity-data.mjs";
@@ -154,6 +155,40 @@ async function watchLogout(page, retry) {
   });
 }
 
+async function checkFocus(page, selector) {
+  const target = list(page).locator(selector);
+  await target.scrollIntoViewIfNeeded();
+  const snapshot = await target.evaluateHandle(observeFocus);
+  // 自动化浏览器可能让两个标签都保持窗口焦点。只模拟并排窗口的失焦和复焦，不合成 storage。
+  const focus = () =>
+    page.evaluate(() => {
+      if (document.hidden) throw new Error("收件箱不在前台");
+      window.dispatchEvent(new FocusEvent("blur"));
+      window.dispatchEvent(new FocusEvent("focus"));
+    });
+  try {
+    await whileHeld(page, origin + accountPath, focus, async () => {
+      const checking = page.locator(".mail-list[data-checking]");
+      await checking.waitFor({ state: "attached" });
+      assert(await checking.isHidden(), "身份核对中仍显示旧内容");
+      const child = checking.locator(selector);
+      assert.equal(await child.count(), 1);
+      assert(await child.isHidden(), "身份核对中仍显示内部内容");
+      assert(
+        await child.evaluate((node, state) => state.concealed(node), snapshot),
+        "核对开始时内容未立即隐藏，或原节点、布局和滚动位置发生变化",
+      );
+    });
+    await target.waitFor();
+    assert(
+      await target.evaluate((node, state) => state.restored(node), snapshot),
+      "复焦后未保留原节点、布局或滚动位置",
+    );
+  } finally {
+    await snapshot.dispose();
+  }
+}
+
 async function retainSupplement(page) {
   const tabs = page.locator(".mail-tabs");
   await button(tabs, "发出的").click();
@@ -164,19 +199,7 @@ async function retainSupplement(page) {
   await edit.fill(draft);
   // 等表单确认补句可发送再切换焦点，全程不提交。
   await send.waitFor();
-  // 自动化浏览器可能让两个标签都保持窗口焦点。只模拟并排窗口的失焦和复焦，不合成 storage。
-  const focus = () =>
-    page.evaluate(() => {
-      if (document.hidden) throw new Error("收件箱不在前台");
-      window.dispatchEvent(new FocusEvent("blur"));
-      window.dispatchEvent(new FocusEvent("focus"));
-    });
-  await whileHeld(page, origin + accountPath, focus, async () => {
-    const checking = page.locator(".mail-list[data-checking]");
-    await checking.waitFor({ state: "attached" });
-    assert(await checking.isHidden(), "身份核对中仍显示旧内容");
-    assert.equal(await checking.locator("textarea").count(), 1);
-  });
+  await checkFocus(page, "textarea");
   await send.waitFor();
   await edit.waitFor();
   assert((await edit.inputValue()) === draft, "同一账号复焦时丢失补句");
@@ -263,7 +286,18 @@ async function openPage(context, scene, role) {
 
 let stage = "准备本机样例";
 
-async function inspect(browser, viewport) {
+async function checkSameAccount(page, first, second) {
+  await assertInbox(page, first, second);
+  stage = "好友渠道复焦";
+  await checkFocus(page, ".mail-card[data-contact] .jj-friend-channels dd");
+  await assertFriend(list(page), first.labels);
+  stage = "补句复焦";
+  await retainSupplement(page);
+  await assertInbox(page, first, second);
+  await assertSignals(page, 1, 0);
+}
+
+async function inspect(browser, viewport, reducedMotion) {
   const scene = identityScene();
   const context = await browser.newContext({
     viewport,
@@ -272,7 +306,7 @@ async function inspect(browser, viewport) {
     serviceWorkers: "block",
     locale: "zh-CN",
     timezoneId: "Asia/Shanghai",
-    reducedMotion: "reduce",
+    reducedMotion,
   });
   context.setDefaultTimeout(15000);
   context.setDefaultNavigationTimeout(90000);
@@ -285,11 +319,11 @@ async function inspect(browser, viewport) {
     await page.addInitScript(watchIdentity, labels);
     await page.addInitScript(observeRetirement, labels);
     await page.goto(origin + "/inbox?event_id=" + scene.eventId);
-    await assertInbox(page, first, second);
-    stage = "同账号复焦";
-    await retainSupplement(page);
-    await assertInbox(page, first, second);
-    await assertSignals(page, 1, 0);
+    const reduced = await page.evaluate(
+      () => matchMedia("(prefers-reduced-motion: reduce)").matches,
+    );
+    assert.equal(reduced, reducedMotion === "reduce", "浏览器动态效果偏好未生效");
+    await checkSameAccount(page, first, second);
     stage = "切换账号";
     await switchAccount(page, scene);
     await openSettings(settings, second);
@@ -298,7 +332,7 @@ async function inspect(browser, viewport) {
     stage = "正式退出与登录跳转";
     await logoutSucceeds(settings, page, scene);
     assert.equal(scene.errors.length, 0, "账号走查存在页面异常或未登记的请求");
-    console.info("收件箱跨页核对通过，复焦保留补句、换号、两次退出失败、正式退出通知");
+    console.info("收件箱跨页核对通过，渠道与补句复焦、换号、两次退出失败、正式退出通知");
   } finally {
     await context.close();
   }
@@ -306,7 +340,10 @@ async function inspect(browser, viewport) {
 
 async function run() {
   const width = process.argv[2] ?? "both";
+  const motion = process.argv[3] ?? "reduce";
+  const modes = ["reduce", "no-preference"];
   assert(["390", "1440", "both"].includes(width));
+  assert(motion === "both" || modes.includes(motion));
   const browser = await chromium.launch({
     channel: process.env.CHROME_CHANNEL || "chrome",
     args: ["--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE localhost"],
@@ -314,8 +351,10 @@ async function run() {
   try {
     for (const viewport of viewports) {
       if (width !== "both" && String(viewport.width) !== width) continue;
-      stage = "打开本机样例";
-      await inspect(browser, viewport);
+      for (const mode of motion === "both" ? modes : [motion]) {
+        stage = "打开本机样例";
+        await inspect(browser, viewport, mode);
+      }
     }
   } finally {
     await browser.close();
