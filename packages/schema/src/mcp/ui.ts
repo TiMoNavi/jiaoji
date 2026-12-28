@@ -6,6 +6,7 @@
 import { z } from "zod";
 import { Uuid } from "../common";
 import { ProfileStage } from "../flow";
+import { SkillChartRef, UiShowSkillsArgs } from "../skill-chart";
 import { CompareTable, NeedView, PersonBrief, ShortlistView } from "./match";
 import { RedactionKind } from "./material";
 import { defineTool } from "./define";
@@ -123,6 +124,17 @@ export const uiFocusBlock = defineTool({
   output: DirectiveOutput,
 });
 
+export const uiShowSkills = defineTool({
+  name: "ui.show_skills",
+  namespace: "ui",
+  status: "stable",
+  sideEffect: "ui",
+  description:
+    "分析能力用 person，与我对照用 pair。传本对话已展示的 person_id 或最近一批简卡从 1 开始的 position。全场能力分布用 event，不传人。图表和原话由服务核对后展示，不给人打分，不猜数字。",
+  input: UiShowSkillsArgs,
+  output: DirectiveOutput,
+});
+
 export const uiShowPeople = defineTool({
   name: "ui.show_people",
   namespace: "ui",
@@ -188,6 +200,7 @@ export const UI_TOOLS = [
   uiOpenContactSettings,
   uiFocusBlock,
   uiShowPeople,
+  uiShowSkills,
   uiOpenPerson,
   uiComparePeople,
   uiShowNeed,
@@ -253,6 +266,7 @@ export const UiDirective = z
         intro_draft: z.object({ draft_id: Uuid, note: z.string().max(300) }).optional(),
       }),
     }),
+    z.object({ directive_id: z.string(), tool: z.literal("ui.show_skills"), args: SkillChartRef }),
     z.object({
       directive_id: z.string(),
       tool: z.literal("ui.compare_people"),

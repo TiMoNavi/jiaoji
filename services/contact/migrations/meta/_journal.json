@@ -29,6 +29,13 @@
       "when": 1798388953118,
       "tag": "0003_blank_introductions",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798468318007,
+      "tag": "0004_application_notes",
+      "breakpoints": true
     }
   ]
 }

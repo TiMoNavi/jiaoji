@@ -1,5 +1,12 @@
 # @jiaoji/schema 变更记录
 
+## 2026-12-28 停点 3 第三轮修订
+
+- 申请回执统一用 `ApplicationReceipt`。独立起草只能凭本场推荐号请求双方各自允许对方引用的原话，发送仍由本人决定。
+- 本人可随当前版本一起交 `confirmed_summaries`，只在冻结后的 `ProfileFact.cardSummary` 中出现。旧画像没有短句也能打开。
+- `ui.show_skills` 只选择个人、对照或全场及目标。对话存查询引用，原文和人数不在历史里。阅读时重新核对，数字按不同事实或不同人数计算。
+- 新的 `applicationFacts`、`storySources` 和 `skillChart` 仅允许已识别的对话服务调用。
+
 ## 2026-12-28 停点 3 第一轮修订
 
 - `DiscoveryQuery` 和 `TeamSearch` 增加可选的 `checked_in=1` 与 `unteamed=1`。同时启用取交集，返回中不包含名单或成员状态。

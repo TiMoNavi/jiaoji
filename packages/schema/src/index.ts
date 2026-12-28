@@ -33,6 +33,8 @@ export * from "./assistant";
 export * from "./event";
 export * from "./event-plaza";
 export * from "./me";
+export * from "./people-drafts";
+export * from "./skill-chart";
 export * from "./lenses/index";
 export * from "./flow";
 export * from "./canvas";

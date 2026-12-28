@@ -116,7 +116,7 @@ export const CAPABILITIES: readonly Capability[] = [
     description: "打开某个人的详情和画像，回答关于 TA 的追问",
     audience: "member",
     effect: "read",
-    tools: ["match.get_person", "match.ask_about", "ui.open_person"],
+    tools: ["match.get_person", "match.ask_about", "ui.open_person", "ui.show_skills"],
   },
   {
     name: "people.introduce",

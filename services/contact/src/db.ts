@@ -50,7 +50,9 @@ export const contactGrants = contactSchema.table(
     requesterAdmissionId: uuid("requester_admission_id"),
     targetAdmissionId: uuid("target_admission_id"),
     message: text("message"),
-    /** 发出时没有留言。补句、撤回或同意都不退还当日额度。 */
+    /** 有无申请理由都可补充一次，不按文字内容推断使用次数。 */
+    supplemented: boolean("supplemented").notNull().default(false),
+    /** 保留旧版空白申请记录，发送额度按本场当天全部申请计算。 */
     initiallyBlank: boolean("initially_blank").notNull().default(false),
     /** request | qr_mutual */
     via: text("via").notNull(),
@@ -67,9 +69,9 @@ export const contactGrants = contactSchema.table(
     index("contact_retention_events")
       .on(t.eventId)
       .where(sql`${t.eventId} IS NOT NULL`),
-    index("contact_daily_blank")
+    index("contact_daily_requests")
       .on(t.requesterId, t.eventId, t.createdAt)
-      .where(sql`${t.initiallyBlank} AND ${t.via} = 'request'`),
+      .where(sql`${t.via} = 'request'`),
     index("contact_pending_targets")
       .on(t.targetId, t.eventId)
       .where(sql`${t.status} = 'pending' AND ${t.via} = 'request'`),

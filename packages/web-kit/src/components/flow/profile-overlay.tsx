@@ -3,9 +3,14 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { ArrowUpRight, X } from "lucide-react";
 import type { ProfileData } from "@jiaoji/schema";
-import { ProfilePaper, PublishedPaper, usePublishedProfile } from "../../profile/profile-paper";
+import {
+  ProfilePaper,
+  PublishedPaper,
+  usePublishedProfile,
+  type EventPaperProps,
+} from "../../profile/profile-paper";
 
-type OverlayProps = {
+type OverlayProps = EventPaperProps & {
   name: string;
   handle?: string | null;
   draft?: ProfileData;

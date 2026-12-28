@@ -71,9 +71,9 @@ const methodRights: MethodRights = {
   activity: { profile: ["publishedUserIds"] },
   assistant: { profile: ["publishedUserIds"], activity: ["enabledKinds"] },
   agent: {
-    match: ["sessionVisible"],
+    match: ["sessionVisible", "applicationFacts", "skillChart"],
     event: ["retentionDue", "gates"],
-    profile: ["interviewSelection"],
+    profile: ["interviewSelection", "storySources"],
   },
   contact: { event: ["gates"], match: ["recommendationSource"] },
   match: {
@@ -98,6 +98,7 @@ const restrictedCallers: Partial<Record<ServiceName, Record<string, Allowed>>> =
   contact: { availableIntroductions: "notify", incomingSource: "match" },
   roster: { cleanup: "match", reconciliation: "api" },
   profile: {
+    storySources: "agent",
     interviewSelection: "agent",
     matchEvidence: "match",
     matchPage: "match",
@@ -105,6 +106,7 @@ const restrictedCallers: Partial<Record<ServiceName, Record<string, Allowed>>> =
     home: "api",
     publishedSummary: "api",
   },
+  match: { applicationFacts: "agent", skillChart: "agent" },
   assistant: { matchEnabled: "api" },
 };
 
@@ -118,7 +120,8 @@ function permitted(self: ServiceName, name: ServiceName, method?: string) {
 
 const requiresNamedCaller: Partial<Record<ServiceName, readonly string[]>> = {
   roster: ["cleanup"],
-  profile: ["publishedSummary", "interviewSelection"],
+  profile: ["publishedSummary", "interviewSelection", "storySources"],
+  match: ["applicationFacts", "skillChart"],
   agent: ["unbindEvent"],
   event: ["retentionDue"],
 };

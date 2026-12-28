@@ -42,6 +42,12 @@ const examples: Array<[ServiceName, ServiceName, string, string]> = [
   ["file", "profile", "readPhoto", "removeScope"],
   ["assistant", "api", "matchEnabled", "call"],
   ["match", "agent", "sessionVisible", "feedbackSummary"],
+  ["match", "agent", "applicationFacts", "recommendationSource"],
+  ["match", "agent", "skillChart", "feedbackSummary"],
+  ["match", "contact", "recommendationSource", "applicationFacts"],
+  ["match", "api", "feedbackSummary", "skillChart"],
+  ["profile", "agent", "storySources", "matchEvidence"],
+  ["profile", "match", "matchPage", "storySources"],
   ["match", "api", "feedbackSummary", "recommendationSource"],
   ["match", "contact", "recommendationSource", "sessionVisible"],
 ];
@@ -49,6 +55,15 @@ const examples: Array<[ServiceName, ServiceName, string, string]> = [
 it.each(examples)("%s 给 %s 开放 %s，不开放 %s", (server, client, allowed, forbidden) => {
   expect(authorized(server, client, allowed)).toBe(true);
   expect(authorized(server, client, forbidden)).toBe(false);
+});
+
+it.each([
+  ["match", "applicationFacts"],
+  ["match", "skillChart"],
+  ["profile", "storySources"],
+] as const)("旧通用凭据不能从 %s 读取 %s", (service, method) => {
+  const check = internalGuard(service, "api", { token: "local" });
+  expect(typeof check === "function" && !check("Bearer local", method)).toBe(true);
 });
 
 it("清理名单须识别为指定服务，旧单进程令牌不能用来触发清理", () => {

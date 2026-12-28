@@ -78,7 +78,8 @@ function illustrated(fact: ProfileFact) {
   const description = matchCardText(
     data.description ?? data.note ?? (detail?.success ? richLineToText(detail.data) : ""),
   );
-  if (!title || title === "我做过的事") return description || fact.text;
+  if (!title || /^(?:我做过的事|我负责的部分|我能负责的部分)$/u.test(title))
+    return description || fact.text;
   if (!description || title === description) return title;
   return title + "：" + description;
 }
@@ -120,15 +121,33 @@ function shortLine(value: unknown, max: number) {
   return text.length <= max ? text : "";
 }
 
+function firstClause(value: string) {
+  // 数字中的逗号和带转折、否定的后半句不能被截成另一个结论。
+  if (/(?:[,，；;](?:\s*)(?:但|不|未|没有|而非|不是|仅|只|并非|也没|尚))/u.test(value))
+    return value;
+  return value.split(/[,，](?!\d)|[；;。！？\n]/u, 1)[0]?.trim() || value;
+}
+
+function storyLine(fact: ProfileFact) {
+  const { block, data } = fact;
+  const rawTitle = matchCardText(data.title ?? data.name);
+  if (!rawTitle) return;
+  const first = Array.isArray(data.details) ? RichLine.safeParse(data.details[0]) : undefined;
+  const raw = data.description || data.note || (first?.success ? richLineToText(first.data) : "");
+  const summary = fact.aiUse.includes("match_cite") ? matchCardText(fact.cardSummary) : "";
+  if (block === "interests") return { title: rawTitle, detail: shortLine(raw, 500) };
+  const placeholder = /^(?:我做过的事|我负责的部分|我能负责的部分)$/u.test(rawTitle);
+  const source = matchCardText(raw || (placeholder ? fact.text : ""));
+  const text = summary || shortLine(firstClause(source), 500);
+  if (placeholder && (!text || text === rawTitle)) return;
+  return { title: placeholder ? text : rawTitle, detail: placeholder ? "" : text };
+}
+
 function addStory(card: MatchPersonCard, fact: ProfileFact) {
   const { block, data } = fact;
-  const title = matchCardText(data.title ?? data.name);
-  if (!title || title === "我做过的事") return;
-  const first = Array.isArray(data.details) ? RichLine.safeParse(data.details[0]) : undefined;
-  const detail = shortLine(
-    data.description ?? data.note ?? (first?.success ? richLineToText(first.data) : ""),
-    500,
-  );
+  const story = storyLine(fact);
+  if (!story) return;
+  const { title, detail } = story;
   const line = {
     title: attribution(fact) + title,
     ...(detail && detail !== title ? { detail } : {}),

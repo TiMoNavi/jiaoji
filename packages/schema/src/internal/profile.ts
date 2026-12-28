@@ -3,6 +3,7 @@ import { z } from "zod";
 import { Uuid } from "../common";
 import { FactRole } from "../fact";
 import { FactId } from "../ids";
+import { StoryDraftInput } from "../people-drafts";
 import { ResourceKind } from "../resources";
 import { ProfileData, ProfileOwner } from "../profile-data";
 import { method, query } from "./common";
@@ -54,6 +55,22 @@ export type ProfileMatchEvidence = z.infer<typeof ProfileMatchEvidence>;
 
 /** 只有当前在场且已发布的读者可读取推荐证据。撤回推荐授权不等于撤回发布。 */
 export const PROFILE_INTERNAL = {
+  /** 只允许独立起草读取本人指定版本、已确认、允许用于撰写的经历。 */
+  storySources: query(
+    StoryDraftInput.extend({ user_id: Uuid }),
+    z.strictObject({
+      draft_version: z.int().nonnegative(),
+      items: z
+        .array(
+          z.strictObject({
+            fact_id: FactId,
+            rev: z.int().positive(),
+            text: z.string().trim().min(1).max(1200),
+          }),
+        )
+        .max(24),
+    }),
+  ),
   /** 活动首页只按本人标识读进度，不携带画像正文或授权设置。 */
   home: query(
     z.strictObject({ user_id: Uuid }),

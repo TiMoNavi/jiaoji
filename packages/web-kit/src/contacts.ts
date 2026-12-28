@@ -20,6 +20,7 @@ export type RequestItem = {
   targetName?: string;
   targetHandle?: string | null;
   message: string | null;
+  supplemented?: boolean;
   status: string;
   createdAt: string;
   avatar_url: string | null;
@@ -30,7 +31,12 @@ export type Contact = {
   name: string;
   channels: { kind: string; label: string; value: string }[];
 };
-export type InboxData = { incoming: RequestItem[]; outgoing: RequestItem[]; contacts: Contact[] };
+export type InboxData = {
+  pending_limit?: number;
+  incoming: RequestItem[];
+  outgoing: RequestItem[];
+  contacts: Contact[];
+};
 export type ContactDecision = "accepted" | "ignored";
 
 export async function readInbox(signal?: AbortSignal, peerId?: string) {

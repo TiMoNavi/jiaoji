@@ -22,11 +22,11 @@
 
 | 负责人、分支后缀 | 可改范围 | 依赖 | 怎样算完 |
 | --- | --- | --- | --- |
-| 主代理 · contracts | `docs`、`packages/schema`、`packages/api-client`、`infra` 的配置与接口测试 | 最新主线和样稿 | 三份公共约定可校验，划清权限、路由和并发写入范围 |
+| 主代理 · contracts | `docs`、`packages/schema`、`packages/api-client`、`packages/service-kit`、`packages/web-kit` 公共参数、`infra` 配置、`services/contact` 新增补句字段及迁移和接口测试 | 最新主线和样稿 | 三份公共约定可校验，划清权限、路由和并发写入范围 |
 | 一 · request | `services/contact`、`packages/features/{discovery,inbox,contacts}` 中的申请、刷卡手势与详情操作，`packages/web-kit/src/opening-message*`、`contacts.ts` 及对应测试 | 公共约定，先用本机模拟的起草回包 | 右滑只开草稿，点发送才送达。消息和卡片都能点一次同意，好友能看和复制获准的渠道，保留补句、撤回，验证每日次数 |
 | 二 · candidates | `services/match` 的候选、排序、星球、追问和复核及对应测试，不改图表和工具登记 | 公共约定 | 硬条件之外不按用词过滤，实测 40 条及投资例，保留时段差别，积压统一计算 |
-| 三 · paper | `packages/blocks`、`packages/web-kit/src/profile`、`packages/features/profile` 的展示、下载、`discovery/src/discover` 的卡片静态内容及对应测试 | 公共约定 | 四宽无横滚、字号达标、资料少保留左右结构，三档卡、简卡和默认卡通头像可用 |
-| 四 · assistant | `services/assistant`、`services/agent` 的对话与授权、`services/match` 的图表和工具登记、`apps/app/components/flow` 的活动对话、`discovery/src/directive-view.tsx` 和图表、找人技能及对应测试 | 公共约定 | 同一对话先问日程再找人。未发布只锁人物，三图数字可追溯、撤权后不可回看 |
+| 三 · paper | `packages/blocks`、`packages/web-kit/src/profile`、`profile-overlay.tsx`、`packages/features/profile` 的展示、下载、`discovery/src/discover` 的卡片静态内容及对应测试 | 公共约定 | 四宽无横滚、字号达标、资料少保留左右结构，三档卡、简卡和默认卡通头像可用 |
+| 四 · assistant | `services/assistant`、`services/agent` 的对话与授权、`services/match` 的图表和工具登记、`apps/app` 的活动对话和入口、`features/event` 的活动助手入口、`discovery/src/directive-view.tsx` 和图表、找人技能及对应测试 | 公共约定 | 同一对话先问日程再找人。未发布只锁人物，三图数字可追溯、撤权后不可回看 |
 | 五 · drafts | `skills` 的申请和短句说明、`services/agent` 的独立草稿入口、`services/profile`、`packages/features/profile` 的短句核对及发布、相应测试 | 公共约定及一个空出的写入名额 | 独立起草只用双方可见且可引用原话，不替人发送。经历短句须经本人确认，旧资料可读 |
 | 独立检查 · 共用、手机、电脑、权限 | 只读上述工作树、提交和验收材料 | 各自非作者提交，整合后复查 | 分开查接口与用词、手机操作、桌面布局、跨场和撤权。问题退回原作者修改 |
 | 主代理 · 联调与送审 | 各任务之外的服务装配、跨包接口和验证、`scripts/e2e`、文档、评审分支 | 已审核的功能 | 逐一核验第 9 节，付费调用、整仓检查、录屏分别串行。两段手机录屏、截图和分工附在 #56 后再停 |

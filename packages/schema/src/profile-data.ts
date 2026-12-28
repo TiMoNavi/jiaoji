@@ -18,6 +18,7 @@ import {
   Uuid,
 } from "./common";
 import { Fact, SourceRef } from "./fact";
+import { StorySummary } from "./people-drafts";
 import { BlockId, FactId, Handle } from "./ids";
 
 export const Theme = z
@@ -84,6 +85,8 @@ export const ProfileMeta = z
 
 /** 只有读出的主页可以隐去来源。写入事实、画布和 AI 提案仍须满足原始来源契约。 */
 const ProfileFact = Fact.extend({
+  /** 随该次发布冻结，不能由访谈工具直接写入事实。 */
+  cardSummary: StorySummary.optional(),
   source: z.union([SourceRef, z.object({ kind: z.literal("withheld") })]),
 }).meta({ id: "ProfileFact" });
 export type ProfileFact = z.infer<typeof ProfileFact>;

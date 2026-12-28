@@ -6,6 +6,7 @@
 import { z } from "zod";
 import { ContactAudience, IsoDateTime, Uuid } from "./common";
 import { Handle } from "./ids";
+import { ConfirmedSummary } from "./people-drafts";
 
 /** 注册时展示并记录的默认协议版本。 */
 export const REGISTRATION_VERSIONS = {
@@ -14,11 +15,19 @@ export const REGISTRATION_VERSIONS = {
 } as const;
 
 /** 未传或未明确选择时，本次发布只向同场成员开放。 */
-export const PublishProfileInput = z.object({
-  public_page: z.boolean().default(false),
-  request_id: Uuid.optional(),
-  draft_version: z.int().nonnegative().optional(),
-});
+export const PublishProfileInput = z
+  .object({
+    public_page: z.boolean().default(false),
+    request_id: Uuid.optional(),
+    draft_version: z.int().nonnegative().optional(),
+    confirmed_summaries: z.array(ConfirmedSummary).max(500).optional(),
+  })
+  .refine(
+    ({ draft_version, confirmed_summaries: items }) =>
+      !items?.length ||
+      (draft_version !== undefined && new Set(items.map((s) => s.fact_id)).size === items.length),
+    { message: "请在同一版草稿上逐项确认经历短句" },
+  );
 
 /** 昵称 */
 export const DisplayNameInput = z.object({ display_name: z.string().trim().min(1).max(16) });

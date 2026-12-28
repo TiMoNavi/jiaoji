@@ -1,5 +1,5 @@
 import { request } from "./transport";
-import { Uuid, type PersonDetail, type ApiErrorCode } from "@jiaoji/schema";
+import { ApplicationReceipt, Uuid, type PersonDetail, type ApiErrorCode } from "@jiaoji/schema";
 import { api, ApiFailure } from "./api";
 
 /**
@@ -24,11 +24,7 @@ export async function fetchPersonDetail(
 }
 
 type Introduction = { event_id: string; recommendation_id?: string; request_id: string };
-type Receipt = {
-  id: string;
-  status: "pending" | "sent" | "accepted" | "incoming";
-  already_sent: boolean;
-};
+type Receipt = ApplicationReceipt;
 
 async function receipt(response: Response): Promise<Receipt> {
   const result = (await response.json().catch(() => null)) as Receipt & {
@@ -39,14 +35,9 @@ async function receipt(response: Response): Promise<Receipt> {
       result?.error?.code ?? (response.status === 409 ? "conflict" : "internal"),
       result?.error?.message ?? "发送失败，请返回收件箱核对",
     );
-  if (
-    !Uuid.safeParse(result?.id).success ||
-    !["pending", "sent", "accepted", "incoming"].includes(result.status) ||
-    (result.status === "incoming" && !result.already_sent) ||
-    typeof result.already_sent !== "boolean"
-  )
-    throw new ApiFailure("network", "还不能确认是否发出，请在收件箱核对");
-  return { id: result.id, status: result.status, already_sent: result.already_sent };
+  const receipt = ApplicationReceipt.safeParse(result);
+  if (!receipt.success) throw new ApiFailure("network", "还不能确认是否发出，请在收件箱核对");
+  return receipt.data;
 }
 
 export async function sendIntroductionRequest(

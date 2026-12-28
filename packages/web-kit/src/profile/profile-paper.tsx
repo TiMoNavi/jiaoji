@@ -32,14 +32,15 @@ function openSection(event: React.MouseEvent<HTMLDivElement>) {
   target.scrollIntoView({ block: "start" });
 }
 
-// 休闲局的单屏名片会省略兴趣和作品。打开全文、预览或存长图时一律按说明书展示。
-export function ProfilePaper({
-  profile,
-  channels,
-}: {
-  profile: ProfileData;
+/** 这些内容在打开详情时分别核对，不能写回画像或推荐数据。 */
+export interface EventPaperProps {
+  eventId?: string;
+  eventNeeds?: readonly string[];
   channels?: ContactChannel[];
-}) {
+}
+
+// 休闲局的单屏名片会省略兴趣和作品。打开全文、预览或存长图时一律按说明书展示。
+export function ProfilePaper({ profile, channels }: EventPaperProps & { profile: ProfileData }) {
   const rootId = useId();
   return (
     <div className="profile-paper" onClick={openSection}>
@@ -102,10 +103,7 @@ export function usePublishedProfile(handle?: string | null, version = "", live =
 export function PublishedPaper({
   source,
   channels,
-}: {
-  source: ReturnType<typeof usePublishedProfile>;
-  channels?: ContactChannel[];
-}) {
+}: EventPaperProps & { source: ReturnType<typeof usePublishedProfile> }) {
   const { page, retry } = source;
   if (page.status === "ready") return <ProfilePaper profile={page.profile} channels={channels} />;
   return (

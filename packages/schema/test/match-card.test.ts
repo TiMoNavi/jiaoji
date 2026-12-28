@@ -113,7 +113,28 @@ it("兴趣与简介中的社交账号连同所在的整句去掉，保留普通�
   expect(matchCardText("我做过微信小程序")).toBe("我做过微信小程序");
 });
 
-it("超出字数的整条略去，保留完整作品名，不改写成半句话", () => {
+it("经历短句只跟随确认过的可引用条目，否则保留完整首句", () => {
+  const data = { title: "导路手环", description: "负责手环外壳，测试由同伴完成" };
+  const detail = "负责手环外壳";
+  const rows = [
+    row("projects", data, { cardSummary: "负责外壳" }),
+    row("projects", data),
+    row("projects", data, { cardSummary: "联系方式：微信号 demo" }),
+    row("projects", data, { cardSummary: "负责外壳", aiUse: ["build"] }),
+    row("projects", { title: "我负责的部分", note: "走了三遍，画出路线图" }),
+    row("experience", { title: "寻路", details: [["测试了转角，", "但未达到目标"]] }),
+  ];
+  expect(project(rows).timeline?.map((x) => x.detail ?? x.title)).toEqual([
+    "负责外壳",
+    detail,
+    detail,
+    detail,
+    "走了三遍",
+    "测试了转角，但未达到目标",
+  ]);
+});
+
+it("没有分句时保留完整作品和原文，不改写成半句话", () => {
   const card = project([row("projects", { title: "潮汐", description: "很".repeat(499) + "长" })]);
   expect(card.work).toEqual([]);
   expect(card.timeline?.[0]?.detail).toHaveLength(500);

@@ -11,3 +11,4 @@ export { fetchVisitorPage, fetchVisitorImage, visitorFallback, visitorPhoto } fr
 export { fetchInvite, fetchLabState, posterBackground } from "./pages";
 export { uploadPhoto, uploadImage, postMaterial, postAttachment } from "./uploads";
 export { reportCsv } from "./report";
+export { draftApplication, draftStories, readSkillChart } from "./people-drafts";

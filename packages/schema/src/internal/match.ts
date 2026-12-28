@@ -1,10 +1,21 @@
-/** 仅供核验本场推荐、会话与匿名汇总，不返回配对、理由或个人资料。 */
+/** 按调用方隔离推荐复核、起草材料、图表与匿名汇总。 */
 import { z } from "zod";
 import { Uuid } from "../common";
 import { ReportSection } from "../report";
+import { ApplicationSource } from "../people-drafts";
+import { SkillChart, SkillChartRef } from "../skill-chart";
 import { query } from "./common";
 
+const lines = z.array(z.string().trim().min(1).max(500)).min(1).max(12);
 export const MATCH_INTERNAL = {
+  /** 仅供独立起草。各自站在对方立场取原话，不返回仅排序事实或联系方式。 */
+  applicationFacts: query(
+    ApplicationSource.extend({ user_id: Uuid }),
+    z.strictObject({ mine: lines, theirs: lines, revision: z.string().min(1).max(256) }),
+    15_000,
+  ),
+  /** 调用方另从当前登录状态取得本人。图表的人员与数据在打开时重新核对。 */
+  skillChart: query(z.strictObject({ user_id: Uuid, chart: SkillChartRef }), SkillChart, 15_000),
   /** 历史交付过找人结果时必须仍有有效证据。expected_ids 只包含候选人的用户编号。 */
   sessionVisible: query(
     z.strictObject({

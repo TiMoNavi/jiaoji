@@ -235,6 +235,7 @@ const peopleTools = [
     [
       "ui_ask_choice",
       "ui_show_people",
+      "ui_show_skills",
       "ui_open_person",
       "ui_compare_people",
       "ui_show_need",
