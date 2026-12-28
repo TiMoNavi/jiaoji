@@ -33,10 +33,15 @@ export async function undoBeforePlanet(page, state) {
   await button(hold, "留在这页").click();
   await page.locator(".jr-pending").waitFor();
   assert.equal(new URL(page.url()).pathname, "/discover");
-  await page.route("**/find?**", (route) => route.fulfill({ contentType: "text/html", body: "" }));
   await button(page, "搜索想找的人").click();
+  state.expectPlanet = true;
   await button(hold, "撤回并继续").click();
   await page.waitForURL((url) => url.pathname === "/find");
+  const planet = page.locator('.find-planet[data-ready="true"]');
+  await planet.locator(".find-caption").filter({ hasText: "未向你开放本场名单" }).waitFor();
+  assert.equal(await planet.locator(".ev-orb-dot").count(), 24);
+  assert.equal(await planet.locator(".find-star").count(), 0);
+  assert(await planet.getByLabel("输入框", { exact: true }).isEditable());
   assert.equal(state.sent.length, 0);
   assert.equal(state.reactions.length, 0);
 }

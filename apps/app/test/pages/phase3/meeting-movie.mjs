@@ -3,10 +3,12 @@
 import assert from "node:assert/strict";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { matchCardText } from "@jiaoji/schema";
 import { chromium } from "playwright";
 import { eventId } from "../fixtures.mjs";
 import { openFixtures } from "./backend.mjs";
 import { outputFolder, ready, shot, viewports } from "./capture.mjs";
+import { cardReason } from "./discover-controls.mjs";
 import { button, click, film, link, pause, show } from "./scenes/browser.mjs";
 import { site } from "./scenes/stage.mjs";
 import { readEvidence } from "./meeting-evidence.mjs";
@@ -121,15 +123,47 @@ async function turnPage(page, panel, snap) {
   }
 }
 
-async function discovery(page, state, snap) {
-  const match = data.feed.items.find((item) => item.kind === "person").person;
+// 仅旧录屏沿用 50 字容量。先根据证据判断应展示的内容，不能从画面倒推是否允许省略。
+const recordedLimit = 50;
+function recordedReason(value) {
+  const full = matchCardText(value);
+  if ([...full].length <= recordedLimit) return full;
+  const first = full.match(/^[^。！？!?]+[。！？!?]+[”’」』）】"]*/u)?.[0];
+  if (!first || [...first].length > recordedLimit) return "";
+  for (const [open, close] of ["“”", "「」", "『』", "（）"]) {
+    if (first.includes(open) !== first.includes(close)) return "";
+  }
+  return first;
+}
+
+async function recordedCard(page, match) {
   const row = card(page);
-  await exact(row, match.reason).waitFor();
-  await exact(row, "做过").waitFor();
-  await exact(row, "能帮忙").waitFor();
+  const highlights = row.locator(".sheet-highlights");
+  await highlights.locator(":scope > :visible").first().waitFor();
+  const history =
+    match.card.timeline?.find((item) => [...item.title].length <= 32)?.title ??
+    match.card.work.find((item) => [...item].length <= 42);
+  assert.equal(await highlights.locator(".timeline-copy h3").textContent(), history);
+  assert((await highlights.locator('[id$="-offers"],[id$="-strengths"]').count()) > 0);
+  assert.equal(await highlights.locator('[id$="-needs"]').count(), 0);
+  assert(!(await highlights.textContent()).includes(data.need.rank[0].text));
+  const reason = recordedReason(match.reason);
+  const quote = row.locator(".jd-reason");
+  if (!reason) {
+    assert.equal(await quote.count(), 0, "旧理由不可完整引用时应整段隐藏");
+    return row.locator(".person-sheet");
+  }
+  await cardReason(row, "为什么是 TA", reason, recordedLimit);
+  return quote;
+}
+
+async function discovery(page, state, snap) {
+  const match = state.data.feed.items.find((item) => item.kind === "person").person;
+  const row = card(page);
+  const zone = await recordedCard(page, match);
   await show(page, row, 2050);
   await snap(page, "discovery");
-  const paper = await openPerson(page, state, row.locator(".jd-reason"), match.recommendation_id);
+  const paper = await openPerson(page, state, zone, match.recommendation_id);
   await pause(page, 1800);
   await snap(page, "profile-card");
   await turnPage(page, paper.panel, snap);
@@ -178,8 +212,8 @@ async function recruit(page, state, snap) {
   assert.equal(params.get("activity"), data.group.activity_id);
   assert.equal(params.get("team"), data.group.target_id);
   assert(state.gap);
-  const person = data.team.items.find((row) => row.kind === "person").person;
-  await exact(card(page), person.reason).waitFor();
+  const person = state.data.team.items.find((row) => row.kind === "person").person;
+  await recordedCard(page, person);
   await show(page, card(page), 1450);
   await snap(page, "team-result");
   const talk = button(page, "搜索想找的人");
@@ -192,9 +226,29 @@ async function recruit(page, state, snap) {
   await page.waitForFunction((href) => document.querySelector("a.find-back")?.href === href, back);
 }
 
+async function conversationCard(thread, peer) {
+  const label = "第 1 位 " + peer.name;
+  const person = thread.getByRole("article", { name: label, exact: true });
+  const open = button(person, "看" + label + "的详情");
+  const slip = open.locator(".person-slip");
+  await slip.locator(".portrait").waitFor();
+  assert.equal(await slip.locator(".slip-copy b").textContent(), peer.name);
+  assert((await slip.locator(".slip-tags > span").count()) <= 3);
+  const { width, height } = await slip.boundingBox();
+  assert(Math.abs(width - (height * 16) / 9) < 2);
+  assert.equal(await person.locator("a,button").count(), 1);
+  // 这一轮已经核对了助手正文，卡内和卡外都不应重复一段理由。
+  assert.equal(await thread.locator(".pp-reason").count(), 0);
+  assert(!(await person.textContent()).includes(peer.reason));
+  return { person, open };
+}
+
 async function ask(page, state, snap, paper) {
   const { chat, peer } = data;
   const planet = page.getByRole("region", { name: "星球找人", exact: true });
+  await page.locator('.find-planet[data-ready="true"]').waitFor();
+  assert.equal(await planet.locator(".find-star").count(), 0);
+  assert.equal(await planet.locator(".ev-orb-dot").count(), 24);
   const greeting = await planet.locator(".find-hello .tp-say").innerText();
   assert(!state.thread && greeting.includes("我帮你找人"));
   await pause(page);
@@ -213,17 +267,10 @@ async function ask(page, state, snap, paper) {
   assert(state.thread);
   await show(page, answer, 2250);
   await snap(page, "reply");
-  const person = page.getByRole("article", { name: "第 1 位 " + peer.name, exact: true });
+  const { person, open } = await conversationCard(thread, peer);
   await show(page, person, 1800);
-  assert((await person.locator(".pp-reason").innerText()).includes(peer.reason));
   await snap(page, "conversation");
-  const opened = await openPerson(
-    page,
-    state,
-    person.locator(".pp-tile-avatar"),
-    peer.recommendation_id,
-    true,
-  );
+  const opened = await openPerson(page, state, open, peer.recommendation_id, true);
   assert(opened.text === paper, "对话与发现页应打开相同的发布版");
   await pause(page, 1450);
   await snap(page, "profile-conversation");

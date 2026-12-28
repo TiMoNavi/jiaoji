@@ -5,6 +5,7 @@ import {
   avatar,
   button,
   card,
+  cardReason,
   drawer,
   entrances,
   exact,
@@ -57,7 +58,7 @@ async function interest(page, state, capture) {
   await capture(page, "interest-checked");
   await apply(page, true);
   await firstCard(page, state);
-  await card(page).locator(".jd-reason b").filter({ hasText: "你们的共同兴趣" }).waitFor();
+  await cardReason(card(page), "你们的共同兴趣");
   assert.equal(state.queries.length, before + 1);
   assert.equal(query(page).get("direction"), "interest");
   assert.equal(query(page).get("checked_in"), "1");
@@ -78,7 +79,7 @@ async function selectNeed(page, state) {
   await side.getByLabel("选择推荐方向").selectOption(state.needs.items[0].id);
   await apply(page, true);
   await firstCard(page, state);
-  await card(page).locator(".jd-reason b").filter({ hasText: "你们互补在哪" }).waitFor();
+  await cardReason(card(page), "你们互补在哪");
   assert.equal(query(page).get("unteamed"), "1");
   assert.deepEqual(state.queries.at(-1), {
     direction: state.needs.items[0].id,
