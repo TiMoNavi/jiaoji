@@ -146,7 +146,7 @@ function activityGreeting({ event, scope }: Ready, home: Venue, over: boolean): 
   const text = over
     ? `「${event.title}」已结束，只能回顾仍可查看的对话。`
     : locked
-      ? "活动的事现在就能问我。想找人、看其他成员的画像和能力图表，先发布你的画像。"
+      ? "活动的事现在就能问我。发布画像后，就能找人、看画像和能力图。"
       : `关于「${event.title}」，你想了解哪些活动安排？`;
   return {
     id: -1,
