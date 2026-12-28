@@ -206,10 +206,13 @@ export function interestCard(their: Quote, own: Quote | null): EvidenceCard {
 
 /** 没有匹配证据时只说明来信，不替发件人解释来意。 */
 export function invitationLine(facts: readonly EvidenceFact[]) {
-  for (const fact of facts) {
-    if (!["offer", "evidence", "interest"].includes(fact.role)) continue;
-    const line = `TA想认识你，资料里提到「${fact.text}」`;
-    if (fits(line)) return line;
+  for (const role of ["offer", "evidence", "interest"]) {
+    const [line] = facts
+      .filter((fact) => fact.role === role)
+      .map((fact) => `TA想认识你，资料里提到「${fact.text}」`)
+      .filter(fits)
+      .sort();
+    if (line) return line;
   }
   return "TA向你发来认识请求，可以先看看个人说明书";
 }

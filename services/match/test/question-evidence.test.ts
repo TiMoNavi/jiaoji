@@ -78,6 +78,20 @@ it("两次都没有依据只返回允许引用的原句", async () => {
   expect(result.answer).not.toContain(invented);
 });
 
+it("回答和核对都不把做过纸桥测试升级成负责测试", async () => {
+  const { service, state, sent } = dialogue();
+  state.viewer!.facts = cardOf("我做过纸桥承重测试").facts;
+  const card = state.cards[0]!;
+  card.facts = cardOf("我参与了纸桥承重测试").facts;
+  await service.askAbout(owner, [card.userId], "适合跟我组队吗");
+  expect(sent.map(({ label }) => label)).toEqual(["追问回答", "文案核对"]);
+  for (const { user } of sent) {
+    expect(user).toContain("我做过纸桥承重测试");
+    expect(user).toContain("我参与了纸桥承重测试");
+    expect(user).toMatch(/“参与”或“做过”.*不能改成“负责”或“主导”.*退回/u);
+  }
+});
+
 it.each([
   ["适合跟我组队吗", "分工只作建议"],
   ["能帮我什么", "哪一步可以请教"],
