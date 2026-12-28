@@ -13,12 +13,15 @@ async function scan(
   redis: Redis,
   id: string,
   visit: (directive: UiDirective, event: SseEvent) => void,
+  after = 0,
 ) {
-  let cursor = 0;
+  let cursor = after;
   // replay.ts 的流最多保留 2048 条，每次取 128 条。
   for (let batch = 0; batch < 16; batch++) {
     const events = await eventsAfter(redis, id, cursor);
     for (const event of events) {
+      if (event.id <= cursor) continue;
+      if (after && (event.type === "message.started" || event.type === "message.done")) expired();
       if (event.type === "ui.directive") visit(event.data, event);
     }
     if (events.length < 128) return;
@@ -26,9 +29,32 @@ async function scan(
   }
 }
 
+// 一段会话同一时间只有一轮持锁写入。只认本轮开始后真正写入事件流的图表指令。
+export async function currentCharts(redis: Redis, id: string, eventId: string, after: number) {
+  if (!Number.isSafeInteger(after) || after <= 0) expired();
+  const result: { ref: SkillChartRef; event: SseEvent }[] = [];
+  await scan(
+    redis,
+    id,
+    (directive, event) => {
+      if (directive.tool !== "ui.show_skills") return;
+      const ref = directive.args;
+      if (ref.event_id === eventId && ref.conversation_id === id) result.push({ ref, event });
+    },
+    after,
+  );
+  return result;
+}
+
 // 上下文只保存对话正文。后续轮次按简卡序号定位，不能把成员自行填写的文字拼进系统指令。
 export async function recentTargets(redis: Redis, id: string, question: string) {
-  let latest: { event: SseEvent; content: string } | undefined;
+  let latest:
+    | {
+        event: SseEvent;
+        content: string;
+        entries: { id: string; position: number; named: boolean }[];
+      }
+    | undefined;
   await scan(redis, id, (card, event) => {
     if (card.tool !== "ui.show_people") return;
     const entries = card.args.people.map(({ id, name }, index) => ({
@@ -37,6 +63,7 @@ export async function recentTargets(redis: Redis, id: string, question: string) 
       named: name.length > 1 && question.includes(name),
     }));
     latest = {
+      entries,
       event,
       content:
         "最近一批已展示简卡，编号只供调用工具，不能在正文中复述。named 表示问题中含此人的名字，同名或目标不清先询问序号。" +
