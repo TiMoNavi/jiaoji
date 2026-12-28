@@ -132,7 +132,7 @@ function searchResponse(
   const picks = items.map((item) => item.pick);
   const solved = matchesPrimary(picks, result.angles);
   const retry = result.metrics.supplementUnavailable
-    ? "网络异常，部分补充人选暂时无法核对，请稍后重试。"
+    ? "部分补充人选暂时无法核对，请稍后重试。"
     : "";
   return {
     status: items.length > 0 ? ("ok" as const) : ("empty" as const),

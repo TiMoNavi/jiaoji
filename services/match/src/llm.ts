@@ -2,15 +2,41 @@
  * 线上的模型客户端：DeepSeek 官方接口（OpenAI 兼容），默认 V4.1 Flash。
  *
  * - 调用方负责先过 `redactForModel`（联系方式永远不进模型）；这里再做一次兜底，不记录请求和回答内容；
- * - 429 和 5xx 退避重试，其他错误直接抛出；
+ * - 主评遇到 429 或 5xx 退避重试，补评只发一次；
  * - 用量只按标签累计（token 数），不含任何内容，供成本监控。
  */
 import type { ChatFn, ChatRequest } from "./models";
 import { redactForModel } from "./safety";
 
-// 只标记模型客户端的传输异常。外层权限读取和用量记录也会超时，不能被一并降级。
+// 只标记模型客户端的传输异常、限流或服务暂不可用。外层权限读取和用量记录也会超时，不能被一并降级。
 export class ModelTransportError extends Error {}
 class RejectedCompletion extends Error {}
+
+// 只从第一个可选请求开始计时。首要角度不持有该信号，耗时多久都要评完整个名单。
+export class SupplementTimer {
+  private readonly controller = new AbortController();
+  private timer?: ReturnType<typeof setTimeout>;
+
+  get signal() {
+    this.timer ??= setTimeout(
+      () => this.controller.abort(new ModelTransportError("补评超时")),
+      12_000,
+    );
+    return this.controller.signal;
+  }
+
+  get expired() {
+    return this.controller.signal.aborted;
+  }
+
+  cancel() {
+    this.controller.abort(new ModelTransportError("补评已结束"));
+  }
+
+  close() {
+    clearTimeout(this.timer);
+  }
+}
 
 export interface DeepseekOptions {
   apiKey: string;
@@ -46,7 +72,12 @@ async function readCompletion(response: Response) {
     usage: { prompt: json.usage?.prompt_tokens, completion: json.usage?.completion_tokens },
   };
 }
-function requestOptions(options: DeepseekOptions, body: string): RequestInit {
+function requestOptions(
+  options: DeepseekOptions,
+  body: string,
+  supplement?: AbortSignal,
+): RequestInit {
+  const request = AbortSignal.timeout(options.timeoutMs ?? 90_000);
   return {
     method: "POST",
     headers: {
@@ -54,24 +85,25 @@ function requestOptions(options: DeepseekOptions, body: string): RequestInit {
       "Content-Type": "application/json",
     },
     body,
-    signal: AbortSignal.timeout(options.timeoutMs ?? 90_000),
+    signal: supplement ? AbortSignal.any([request, supplement]) : request,
   };
 }
 
 export function createDeepseekClient(options: DeepseekOptions): ChatFn {
   const base = (options.baseUrl ?? "https://api.deepseek.com/v1").replace(/\/$/u, "");
   const doFetch = options.fetch ?? fetch;
-  const retries = options.retries ?? 4;
   return async function chat(req: ChatRequest) {
+    const retries = req.supplementSignal ? 0 : (options.retries ?? 4);
     const body = requestBody(req);
     let last = new Error("模型调用失败");
     for (let attempt = 0; attempt <= retries; attempt += 1) {
       let result: Awaited<ReturnType<typeof readCompletion>> | undefined;
-      const init = requestOptions(options, body);
+      const init = requestOptions(options, body, req.supplementSignal);
       try {
+        init.signal?.throwIfAborted();
         const response = await doFetch(`${base}/chat/completions`, init);
         if (response.status === 429 || response.status >= 500) {
-          last = new Error(`模型调用失败，HTTP ${response.status}`);
+          last = new ModelTransportError(`模型调用失败，HTTP ${response.status}`);
         } else {
           if (!response.ok) throw new RejectedCompletion(`模型返回 ${response.status}`);
           result = await readCompletion(response);

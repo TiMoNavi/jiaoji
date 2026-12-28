@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { InMemoryExposure } from "../src/exposure";
 import { createMatchModels, type ChatFn } from "../src/models";
 import { find, type FindInput, type MatchModels } from "../src/pipeline";
@@ -276,19 +276,19 @@ it("兴趣角度不能替换同一人获准引用的职业，补评只发双方�
   });
 });
 
-it("补评结果两次都不是合法数组时，保留已经核实的主需求人选", async () => {
+it("补评未返回合法数组时不重试，保留已经核实的主需求人选", async () => {
   const room = rooms[0]!;
   const { main, minor, unrelated, angles } = setup(room);
   const { models } = simulated(room, angles);
-  let retries = 0;
+  let requests = 0;
   const invalid = createMatchModels(async () => {
-    retries++;
+    requests++;
     return { content: "无法判断" };
   });
   const evaluate: MatchModels["evaluate"] = (...args) =>
     (args[1].id === "main" ? models : invalid).evaluate(...args);
   const result = await find(request(room.query, [unrelated, minor, main], { ...models, evaluate }));
-  expect(retries).toBe(2);
+  expect(requests).toBe(1);
   expect(result).toMatchObject({ solved: true, picks: [{ userId: main.userId, angle: "main" }] });
 });
 
@@ -321,4 +321,36 @@ it("曝光只接纳补充角度的直接匹配时，不再把主要需求标成�
     solved: false,
     picks: [{ userId: extra.userId, angle: "reserve", fit: "direct" }],
   });
+});
+
+it("用户只想找同好时，多批兴趣主评超过补评时限也必须全部评完", async () => {
+  const cards = Array.from({ length: 41 }, (_, i) =>
+    cardOf("每周玩飞盘" + i, "interest", "hobbies"),
+  );
+  const seen: string[] = [];
+  const input = forced(cards, async (_intent, angle, batch, _asker, _context, _query, signal) => {
+    expect(signal).toBeUndefined();
+    expect(angle.id).toBe("main");
+    await new Promise((resolve) => setTimeout(resolve, 13_000));
+    seen.push(...batch.map((row) => row.card.userId));
+    return batch.map((row) => rated(row));
+  });
+  input.query = "想找飞盘玩伴";
+  input.models.understand = async () => ({
+    status: "ok",
+    intent: { goal: input.query, helpKind: "同好", layer: "now", constraints: [], exclude: [] },
+  });
+  input.models.reason = async () => [angle("main", "飞盘同好"), angle("reserve", "其他合作")];
+  vi.useFakeTimers();
+  try {
+    const result = find(input);
+    await vi.advanceTimersByTimeAsync(26_000);
+    await expect(result).resolves.toMatchObject({
+      solved: true,
+      metrics: { candidates: 41, batches: 6 },
+    });
+    expect(new Set(seen)).toEqual(new Set(cards.map((card) => card.userId)));
+  } finally {
+    vi.useRealTimers();
+  }
 });
