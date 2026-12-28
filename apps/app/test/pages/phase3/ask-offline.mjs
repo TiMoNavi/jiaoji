@@ -12,10 +12,11 @@ import {
   teamOpening,
   homePath,
   findPath,
+  oldActivityPath,
   responseFor,
 } from "./ask-fixtures.mjs";
 
-test("未发布和草稿沿用首页的实际权限，画像不能绕开，活动问答可用", async () => {
+test("未发布和草稿仍能问活动，不得读取星球名单", async () => {
   for (const [index, label] of [
     [0, "empty"],
     [1, "draft"],
@@ -27,6 +28,8 @@ test("未发布和草稿沿用首页的实际权限，画像不能绕开，活�
     assert.equal(home.assistants.people_enabled, true);
     assert.equal(home.assistants.activity, true);
     assert.equal(home.recommend.state, "locked");
+    const roster = new URL("/api" + planetPath(state.id), origin);
+    assert.throws(() => responseFor(state, roster, "GET"));
     if (index === 0) {
       const route = "/api/me/profile/first-step?event_id=" + state.id;
       const { json } = responseFor(state, new URL(route, origin), "GET");
@@ -42,9 +45,12 @@ test("多场分别使用同一账号的对应主页，待审批者读不到目�
   teamOpening(state);
   const second = await addSecond(state);
   assert.notEqual(state.home.poster.title, second.poster.title);
-  const selected = new URL(findPath(second.event_id, "activity"), origin);
+  const selected = new URL(findPath(second.event_id), origin);
   assert.equal(selected.searchParams.get("event"), second.event_id);
-  assert.equal(selected.searchParams.get("mode"), "activity");
+  assert.equal(selected.searchParams.size, 1);
+  const legacy = new URL(oldActivityPath(second.event_id), origin);
+  assert.equal(legacy.searchParams.get("mode"), "activity");
+  assert.equal(legacy.searchParams.get("event"), selected.searchParams.get("event"));
   noAdmission(state);
   assert.deepEqual(
     state.data["/api/events"].joined.map((row) => row.state),
@@ -80,11 +86,24 @@ test("星球只交付本场获准的名字，推荐号不能用于另一场或�
   assert.throws(() => get(state.id, query));
 });
 
-test("活动后只有独立回顾入口，不生成对话内容和人物卡", async () => {
+test("关闭对话找人后，旧星球的推荐号不能再读，活动问题仍然开放", async () => {
+  const state = await example(2);
+  const roster = new URL("/api" + planetPath(state.id), origin);
+  allowMember(state, state.id, "阿棠");
+  const person = responseFor(state, roster, "GET").json.items[0];
+  state.home.assistants.people = false;
+  assert(state.home.assistants.activity);
+  assert.throws(() => responseFor(state, roster, "GET"));
+  roster.searchParams.set("review", person.recommendation_id);
+  assert.throws(() => responseFor(state, roster, "GET"));
+});
+
+test("活动结束后助手只读，未授权的历史记录与星球都不可读", async () => {
   const state = await example(4);
   assert(state.home.ended);
   assert.equal(state.home.recommend.state, "history");
   assert(!state.home.assistants.people && !state.home.assistants.activity);
+  assert.throws(() => responseFor(state, new URL("/api" + planetPath(state.id), origin), "GET"));
   state.access = "/api/conversations/old/access";
   const response = responseFor(state, new URL(state.access, origin), "GET");
   assert.equal(response.status, 403);

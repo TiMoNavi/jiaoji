@@ -116,7 +116,7 @@ async function scan(test) {
 }
 async function inbox({ page }) {
   await page.getByText("发出的", { exact: true }).first().click();
-  await says(page, "还没有发出介绍请求");
+  await says(page, "还没有发出好友申请");
   await page
     .getByRole("button", { name: /收到的/ })
     .first()
@@ -185,7 +185,7 @@ export const cases = [
   ],
   ["chat", "/chat", "让小云来访谈", interview],
   ["discover", `/discover?event=${eventId}&via=discover`, "先发布画像，再用推荐", discovery],
-  ["find", "/find", "帮我找人", (t) => sendMessage(t, "people")],
+  ["find", "/find", "活动助手", (t) => sendMessage(t, "people")],
   ["inbox", "/inbox", "一起画路线图吗", inbox],
   ["me", "/me", "主页未发布", personal],
   ["published", "/p/shiori", "知遥", published],

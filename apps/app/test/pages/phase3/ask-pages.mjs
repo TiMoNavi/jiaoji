@@ -15,6 +15,7 @@ import {
   findPath,
   homePath,
   noAdmission,
+  oldActivityPath,
   ownNeedsPath,
   record,
   teamOpening,
@@ -85,27 +86,40 @@ async function checkSky(page, member) {
 
 async function available(page, home, mode, member) {
   const people = mode === "people";
-  // 两个入口的首屏都有禁用的星球输入框，等当前入口的招呼出现后再检查。
+  // 首屏有禁用的占位输入框。等本场权限对应的招呼出现再检查。
   const chat = people
     ? page.locator('.find-planet[data-ready="true"]')
-    : page.getByRole("region", { name: "活动问答", exact: true });
+    : page.getByRole("region", { name: "活动助手", exact: true });
+  const locked = home.recommend.state === "locked" && home.assistants.people_enabled;
+  const greeting = locked ? "活动的事现在就能问我" : home.poster.title;
   await chat
     .locator(".tp-say")
-    .filter({ hasText: people ? "我帮你找人" : home.poster.title })
+    .filter({ hasText: people ? "我是活动助手" : greeting })
     .waitFor();
   const box = input(chat);
   await box.waitFor();
   assert(await box.isEditable(), "输入框应可用");
   assert.equal(await box.inputValue(), "");
-  const title = people ? "帮我找人" : "活动问答";
-  assert.equal(await page.locator(".tp-chat-top h1").textContent(), people ? "星球找人" : title);
+  const title = "活动助手";
+  assert.equal(await page.locator(".tp-chat-top h1").textContent(), title);
   assert.equal(await page.locator(".ui-as-bar__title").first().textContent(), title);
+  assert.equal(await page.getByRole("link", { name: /^(活动问答|帮我找人)$/ }).count(), 0);
   assert.equal(await page.locator(".tp-chat .tp-msg").count(), 1);
   await noMessages(page);
   if (mode === "activity") {
     assert.equal(await page.locator(".find-planet,.find-direction,.tp-phrase").count(), 0);
     return;
   }
+  await findOptions(page, chat, home);
+  await checkSky(page, member);
+}
+
+async function findOptions(page, chat, home) {
+  assert.equal(
+    await input(chat).getAttribute("placeholder"),
+    home.assistants.activity ? "问活动，或说说想找谁" : "比如：会做供电的人",
+  );
+  assert.equal(await action(chat, "下个环节几点？").count(), Number(home.assistants.activity));
   const phase = home.phases.find((row) => row.id === home.current_phase);
   const direction = page.locator(".find-direction");
   assert.equal(await direction.locator("p span").textContent(), phase.label);
@@ -115,29 +129,29 @@ async function available(page, home, mode, member) {
   );
   assert.equal(await direction.locator("strong").textContent(), home.poster.title);
   await pathOf(page, "回到刷卡片", `/discover?event=${home.event_id}&via=discover`);
-  await checkSky(page, member);
 }
 
 async function locked(state) {
   const { page, index, id } = state;
-  const label = index === 0 ? "去做画像" : "继续做画像";
   await visit(state);
+  await available(page, state.home, "activity");
   const destination = `/chat?from=find&event=${id}&via=talk`;
-  const target = await pathOf(page, label, destination);
-  await blocked(page);
-  const other = await pathOf(page, "活动问答", findPath(id, "activity"));
+  const target = await pathOf(page, "去做画像", destination);
   assert.equal(await link(page, "看推荐").count(), 0);
+  assert(!state.calls.some((path) => path.includes("/match/")));
   assert(state.calls.includes(homePath(id)));
   if (index === 1) {
-    await record(state, "draft", "未发布 · 从当前草稿继续");
+    await record(state, "draft", "尚有草稿 · 问活动或去完善画像");
+    state.home.assistants.activity = false;
+    await visit(state, oldActivityPath(id));
+    await pathOf(page, "继续做画像", destination);
+    await blocked(page);
     return;
   }
-  await record(state, "locked", "对话找人直链 · 先完成并发布画像");
-  await other.click();
-  await page.waitForURL(origin + findPath(id, "activity"));
-  await available(page, state.home, "activity");
-  await record(state, "activity", "没有画像也可以问活动安排");
-  await (await pathOf(page, "帮我找人", findPath(id))).click();
+  await record(state, "locked", "活动助手 · 找人和看人前需要发布画像");
+  await input(page).fill("下一场活动几点开始？");
+  assert(await action(page, "发送").isEnabled());
+  await record(state, "activity", "没有画像也能输入日程问题，尚未发送");
   assert(!state.calls.includes(ownNeedsPath(id)), "尚未进入画像时不读取本场需要");
   await target.click();
   await page.waitForURL(origin + destination);
@@ -153,9 +167,10 @@ async function greeting(state) {
   const { page, home, id } = state;
   await visit(state, "/find");
   await available(page, home, "people");
-  await pathOf(page, "活动问答", findPath(id, "activity"));
   assert.equal(await link(page, "为队伍找人").count(), 0);
-  await record(state, "empty", "已发布 · 开发时段的空白找人页");
+  await record(state, "empty", "已发布 · 同一入口可问日程和找人");
+  await visit(state, oldActivityPath(id));
+  await available(page, home, "people");
 }
 
 async function keyboard(state) {
@@ -220,7 +235,7 @@ async function anotherEvent(state) {
   const scope = state.calls.slice(before);
   assert(scope.includes(homePath(next.event_id)));
   assert(!scope.includes(homePath(home.event_id)));
-  await pathOf(page, "活动问答", findPath(next.event_id, "activity"));
+  assert(!scope.some((path) => path.includes(home.event_id)), "不能获取上一场的名单或资料");
   if (state.viewport.width === 1440)
     await page
       .locator(".ui-as-side__feature > b")
@@ -240,22 +255,21 @@ async function ended(state) {
   assert.equal(state.home.ended, true);
   await visit(state);
   await pathOf(page, "查看推荐记录", `/discover?event=${id}&via=history`);
-  const old = await pathOf(page, "回看活动问答", findPath(id, "activity"));
   await blocked(page);
-  await record(state, "ended", "活动结束 · 通过独立入口查看推荐记录");
-  await old.click();
-  await page.waitForURL(origin + findPath(id, "activity"));
+  await record(state, "ended", "活动结束 · 助手只读，可查看推荐记录");
+  await visit(state, oldActivityPath(id));
   await page.locator(".tp-say").filter({ hasText: "已结束" }).waitFor();
+  await pathOf(page, "查看推荐记录", `/discover?event=${id}&via=history`);
   await blocked(page);
   assert.equal(await action(page, "重新聊").count(), 0);
-  await record(state, "history", "活动问答只读 · 本机没有旧消息");
+  await record(state, "history", "旧问答链接仍可回顾 · 本机没有旧消息");
 }
 
 async function expired(state) {
   const { page, id, home } = state;
   const purpose = home.ended ? "activity" : "people";
   await denyHistory(state, purpose);
-  await visit(state, findPath(id, purpose));
+  await visit(state, findPath(id));
   await action(page, "重新核对").waitFor();
   assert(state.calls.includes(state.access));
   await blocked(page);
@@ -277,31 +291,30 @@ async function peopleClosed(state) {
   if (state.index === 0) home.assistants.people_enabled = false;
   else home.recommend.via = home.recommend.action = "discover";
   await visit(state);
-  await status(page, "暂未开放对话找人").waitFor();
-  await blocked(page);
+  await available(page, home, "activity");
+  assert.equal(await link(page, "去做画像").count(), 0);
+  assert(!state.calls.some((path) => path.includes("/match/")));
   if (state.index === 0) {
-    assert.equal(await link(page, "去做画像").count(), 0);
     assert.equal(await link(page, "看推荐").count(), 0);
-    await pathOf(page, "活动问答", findPath(id, "activity"));
-    await record(state, "before-off", "尚未发布且主办方已关闭对话找人 · 可切换到活动问答");
+    await record(state, "before-off", "尚未发布且主办方关闭找人 · 只问活动");
     return;
   }
+  await record(state, "people-off", "主办方关闭对话找人 · 仍可问活动");
+  home.assistants.activity = false;
+  await visit(state, oldActivityPath(id));
+  await status(page, "暂未开放活动助手").waitFor();
+  await blocked(page);
   await pathOf(page, "看推荐", `/discover?event=${id}&via=discover`);
-  const other = await pathOf(page, "活动问答", findPath(id, "activity"));
-  await record(state, "people-off", "主办方关闭对话找人 · 保留发现和活动问答");
-  await other.click();
-  await available(page, home, "activity");
-  assert.equal(await link(page, "帮我找人").count(), 0);
+  await record(state, "assistant-off", "助手全部关闭 · 仍能去刷卡");
 }
 
 async function activityClosed(state) {
   const { home, page, id } = state;
   home.assistants.activity = false;
-  await visit(state, findPath(id, "activity"));
-  await status(page, "暂未开放活动问答").waitFor();
-  await blocked(page);
-  await pathOf(page, "帮我找人", findPath(id));
-  await record(state, "activity-off", "主办方关闭活动问答 · 对话找人独立开放");
+  await visit(state, oldActivityPath(id));
+  await available(page, home, "people");
+  assert.doesNotMatch(await page.locator(".find-hello").innerText(), /活动安排/);
+  await record(state, "activity-off", "主办方关闭活动问题 · 助手仍可找人");
 }
 
 async function unavailable(state) {

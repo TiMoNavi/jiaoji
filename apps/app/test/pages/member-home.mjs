@@ -40,13 +40,51 @@ async function assemble(published) {
   notification.unread_count = 0;
   notification.items = [];
   sources.profiles.home = async () => ({ state: published ? "published" : "empty" });
+  sources.assistants.matchEnabled = async () => ({
+    enabled: published,
+    people_enabled: true,
+    activity: true,
+  });
   return read(sources, "", eventId);
 }
 
 const samples = new Map();
+
+function addPlanet(data, id) {
+  const key = "/match/events/" + id + "/planet";
+  data[key] = { event_id: id, visible: false, paused: false, items: [] };
+}
+
+// 助手权限走查需要在不换账号的情况下模拟发布、收回和切场。
+export function assistantHome(data, unpublished = "empty") {
+  const event = data["/events"].joined[0];
+  const published = Boolean(data["/me"].profile_published_at);
+  const phase = { id: "making", label: "一起动手", goal: "找到能一起解决问题的人" };
+  const via = published ? "talk" : "discover";
+  const result = {
+    event_id: event.id,
+    poster: { title: event.title },
+    as_of: date,
+    profile: { state: published ? "published" : unpublished },
+    recommend: { state: published ? "available" : "locked", via, goal: phase.goal },
+    assistants: { people: published, people_enabled: true, activity: true },
+    slots: [],
+    phases: [phase],
+    current_phase: phase.id,
+    phase_gap: false,
+    ended: false,
+    issues: [],
+  };
+  data[`/events/${event.id}/home`] = result;
+  if (published) addPlanet(data, event.id);
+  else delete data[`/match/events/${event.id}/planet`];
+  return result;
+}
+
 export async function configureMember(test, admitted, published = false) {
   if (!samples.has(published)) samples.set(published, assemble(published));
   test.data[homePath] = structuredClone(await samples.get(published));
+  if (published) addPlanet(test.data, eventId);
   const source = test.data[activitiesPath].items.find((item) => item.id === activityId);
   const checkin = { ...source, data: { checked_in_at: date } };
   test.data[activitiesPath] = {
@@ -74,9 +112,15 @@ export async function entered(test) {
   assert(test.calls.some((call) => call.key === homePath && call.verb === "GET"));
   assert.equal(await main.locator(".mh-tabs a[href^='/me?event=']").count(), 1);
   assert.equal(await main.locator('a[href^="/organizer/"]').count(), 0);
-  if (test.data[homePath].profile.state === "empty")
-    await main.locator(".mh-find.mh-locked").waitFor();
-  else assert.equal(await main.locator(".mh-find.mh-locked").count(), 0);
+  const home = test.data[homePath];
+  assert(home.assistants?.activity);
+  const assistant = main.locator(".mh-profile + .mh-find");
+  await assistant.getByText("活动助手", { exact: true }).waitFor();
+  assert.equal(await main.locator(".mh-find.mh-locked").count(), 0);
+  if (home.profile.state === "empty") {
+    assert.equal(home.recommend.state, "locked");
+    assert.match(await assistant.innerText(), /发布画像后还能找人和看人/);
+  } else assert.equal(home.recommend.state, "available");
   return main;
 }
 

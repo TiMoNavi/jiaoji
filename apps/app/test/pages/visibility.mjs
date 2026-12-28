@@ -275,13 +275,13 @@ async function contactOptions({ page, data }) {
   await page.locator(".mp-tabs").getByText("联系方式", { exact: true }).click();
   await button(page, "添加联系方式").click();
   const box = page.locator(".mp-add").getByRole("combobox", { name: /谁能看到/ });
-  assert.match(await box.innerText(), /互相同意交换后/);
+  assert.match(await box.innerText(), /好友可见/);
   await box.click();
   const options = page.getByRole("option");
   await options.first().waitFor();
   assert.deepEqual(await options.allTextContents(), [
     "只有我可见",
-    "互相同意交换后可见",
+    "好友可见",
     "同一场活动的人可见",
     "所有人可见",
   ]);

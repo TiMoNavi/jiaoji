@@ -179,7 +179,12 @@ async function entered(page, event, id, gate) {
   const main = page.locator('main.mh[data-event-id="' + event.id + '"]');
   await main.getByRole("heading", { name: event.title, exact: true }).waitFor();
   await main.locator(".mh-guide").waitFor();
-  await main.locator(".mh-find.mh-locked").waitFor();
+  const assistant = main.locator(".mh-profile + .mh-find");
+  await assistant.getByText("活动助手", { exact: true }).waitFor();
+  check(
+    (await assistant.innerText()).includes("发布画像后还能找人和看人"),
+    "未发布时只开放活动问题",
+  );
   check(!gate.early && gate.loaded, "报名确认和审批通过前不能请求本场内部资料");
   check((await main.locator('a[href^="/organizer/"]').count()) === 0, "参加者出现管理入口");
   check(page.url() === site + event.invitation, "入场后没有回到原活动");

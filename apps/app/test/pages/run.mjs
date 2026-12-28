@@ -28,8 +28,8 @@ async function waitForIntro(page, url) {
     return page.getByRole("button", { name: "让小云来访谈", exact: true }).first().waitFor();
   }
   if (url === "/find") {
-    const planet = page.getByRole("region", { name: "星球找人" });
-    await planet.getByText("我帮你找人", { exact: false }).waitFor();
+    const planet = page.locator('.find-planet[data-ready="true"]');
+    await planet.getByText("我是活动助手。可以问我活动安排", { exact: false }).waitFor();
     return planet.getByRole("group", { name: "试试这样问" }).waitFor();
   }
   if (url !== "/organizer/new") return;

@@ -43,8 +43,8 @@ async function registration(page, test) {
   const { home } = test.event;
   const path = "/api/events/" + home.event_id + "/roster/form/mine";
   test.member[path] = { enabled: false };
-  if (home.assistants?.activity) await button(page, "活动问答").waitFor();
-  else assert.equal(await button(page, "活动问答").count(), 0);
+  assert.equal(await button(page, "活动问答").count(), 0);
+  await page.locator(".mh-profile + .mh-find").getByText("活动助手", { exact: true }).waitFor();
   await button(page, "我的报名").click();
   await page.getByText("本场没有开放报名题。").waitFor();
   assert.equal(new URL(page.url()).hash, "#registration");
@@ -116,7 +116,27 @@ async function ordinary(page, test) {
   await shot(page, folder, "home-checkin");
   await page.goBack();
   await page.locator(".mh-guide").waitFor();
-  assert.equal(await page.locator(".mh-features .mh-locked").count(), 1);
+  await activityQuestions(page, test);
+}
+
+async function activityQuestions(page, test) {
+  const { home } = test.event;
+  assert(home.assistants.activity && !home.assistants.people && home.recommend.state === "locked");
+  const assistant = page.locator(".mh-profile + .mh-find:not(.mh-locked)");
+  await assistant.getByText("问活动", { exact: true }).waitFor();
+  await assistant.click();
+  await page.waitForURL(origin + "/find?event=" + home.event_id);
+  const chat = page.getByRole("region", { name: "活动助手", exact: true });
+  const profile = chat.getByRole("link", { name: "去做画像", exact: true });
+  await profile.waitFor();
+  assert.equal(
+    await profile.getAttribute("href"),
+    "/chat?from=find&event=" + home.event_id + "&via=talk",
+  );
+  assert(await chat.getByLabel("输入框", { exact: true }).isEditable());
+  assert(
+    !test.requests.some(({ path }) => path.startsWith("/api/match/") || path.endsWith("/turns")),
+  );
 }
 
 async function closed(page, test) {

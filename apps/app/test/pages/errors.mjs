@@ -127,12 +127,14 @@ async function deferIntroduction({ page, data, calls }) {
   data["/contacts/inbox"] = { ...data["/contacts/inbox"], contacts: [] };
   await page.goto(origin + "/inbox");
   const reply = page.waitForResponse((r) => r.url().endsWith(`/contacts/requests/${requestId}`));
-  await click(page, "先放着，TA 不会收到提醒");
+  await click(page, "先放着");
   await reply;
   const patch = calls.find((c) => c.key === `/contacts/requests/${requestId}`);
   assert.equal(patch.verb, "PATCH");
   assert.deepEqual(JSON.parse(patch.body), { action: "defer" });
   await expectText(page, "已先放着。TA 不会收到提醒，你可以稍后再决定。");
+  await page.locator(".mail-card").getByText("已暂放，TA 不会收到提醒").waitFor();
+  assert.equal(await page.getByRole("button", { name: "先放着" }).count(), 0);
 }
 
 async function landing(test, setting, expected) {
