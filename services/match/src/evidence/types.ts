@@ -18,6 +18,7 @@ export interface EvidenceSide {
 
 export interface PairInput {
   eventId: string;
+  surface?: "discover" | "dialogue" | "team";
   viewer: EvidenceSide;
   candidate: EvidenceSide;
   /** 提问或队伍明确给出的方向，优先于平时填写的需要。 */

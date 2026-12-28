@@ -36,12 +36,19 @@ async function peopleForAnswer(
   return people;
 }
 
+// 只检查作为主语的匿名编号。诸如“拿到第1位”“把安全放在第一位”仍按原句核对。
+const anonymousSubject = /(?:^|[。！？；，,!?;\n])\s*第\s*[1１一]\s*位/u;
+
 async function checkedAnswer(chat: ChatFn, input: AnswerInput) {
   let feedback: string[] = [];
   for (let attempt = 0; attempt < 2; attempt += 1) {
     try {
       const answer = await answerFromCards(chat, { ...input, feedback });
       if (!answer) continue;
+      if (input.people.length === 1 && anonymousSubject.test(answer)) {
+        feedback = ["单人回答中不使用序号"];
+        continue;
+      }
       const unsupported = await checkAnswer(chat, input, answer);
       if (!unsupported.length) return { answer, grounded: true };
       feedback = unsupported;
@@ -75,7 +82,8 @@ export async function answerQuestion(chat: ChatFn, input: AnswerInput) {
     const card = questionCard(person.card, input);
     const facts = card?.facts.filter((fact) => fact.text.length <= 160).slice(0, 3);
     if (!facts?.length) return [];
-    return [`第${index + 1}位`, ...facts.map((fact) => `· ${fact.text}`)];
+    const heading = people.length === 1 ? [] : [`第${index + 1}位`];
+    return [...heading, ...facts.map((fact) => `· ${fact.text}`)];
   });
   return {
     answer: lines.length
