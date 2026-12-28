@@ -64,6 +64,11 @@
   background: #ebe8f4;
   border-block: 1px solid #dcd7e9;
 }
+/* 缩放后立即按点击位置计算滚动量。减少动态的全局过渡即使不足一帧，也会读到旧尺寸。 */
+.image-proof-sheet,
+.image-proof-sheet > img {
+  transition: none;
+}
 .image-proof-sheet {
   width: var(--paper-shown, 100%);
   height: var(--paper-height, auto);
