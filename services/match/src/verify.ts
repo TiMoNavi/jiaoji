@@ -20,7 +20,7 @@ import type {
   VerifiedFit,
 } from "./types";
 
-const ELIGIBLE_ROLES = new Set(["offer", "evidence", "interest", "style"]);
+const ELIGIBLE_ROLES = new Set(["offer", "evidence", "interest", "style", "identity", "now"]);
 const PROCUREMENT =
   /采购|求购|询价|招标|购买意向|下单|买入|购入|购置|采买|供应商|(?:想|要|准备|计划|打算|考虑|希望|拟)买|purchase intent|procurement/iu;
 
@@ -52,7 +52,7 @@ export function wantsCompanion(intent: { goal: string; helpKind: string }) {
 export function modelFact(fact: CardFact, context?: MatchContext): CardFact | undefined {
   const { id, role, block } = fact;
   if (!ELIGIBLE_ROLES.has(role) || !/^[\p{L}\d_-]+$/u.test(block)) return undefined;
-  if (/contact|seeking|^needs?$|联系方式|我需要/iu.test(block)) return undefined;
+  if (/contact|seeking|^needs?$|^links$|联系方式|我需要/iu.test(block)) return undefined;
   if (
     modelText(block, context) !== block ||
     looksLikeInstruction(block) ||
@@ -92,7 +92,9 @@ const SHARED_HOBBY =
 export function suggestsAbility(text: string) {
   return (
     SKILL_REQUEST.test(text) ||
-    /教|能力|擅长|借用|提供|解难|实操|指导|能帮|互补|导师|带你入门/u.test(text)
+    /教|能力|擅长|借用|提供|解难|实操|指导|能帮|互补|导师|带你入门|负责|做过|解决|排查|经验|(?:能否|愿意|可以|能够|能)(?:出资|投资)/u.test(
+      text,
+    )
   );
 }
 

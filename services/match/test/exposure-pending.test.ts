@@ -33,11 +33,11 @@ function fixture(
   return { redis, limits, ledger };
 }
 
-it("未处理的 4 条留言和 19 次无留言右滑互不挤占，任一组满即停，处理后恢复", () => {
+it("有留言和无留言申请合计到 20 条即停，处理任一条后恢复", () => {
   const state = new InMemoryExposure(0);
   for (let i = 0; i < 4; i++) state.addRequest(candidate, "withMessage");
-  for (let i = 0; i < 19; i++) state.addRequest(candidate, "withoutMessage");
-  expect(state.pendingRequests(candidate)).toBe(23);
+  for (let i = 0; i < 15; i++) state.addRequest(candidate, "withoutMessage");
+  expect(state.pendingRequests(candidate)).toBe(19);
   for (const kind of ["withMessage", "withoutMessage"] as const) {
     expect(decideExposure(candidate, state)).toBeUndefined();
     state.addRequest(candidate, kind);
@@ -48,8 +48,8 @@ it("未处理的 4 条留言和 19 次无留言右滑互不挤占，任一组满
 });
 
 for (const surface of ["discover", "team", "dialogue"] as const) {
-  it(surface + " 在两条边界暂停和恢复，只为能推荐的人记账", async () => {
-    const counts = groups(4, 19);
+  it(surface + " 按同一积压上限暂停和恢复，只为能推荐的人记账", async () => {
+    const counts = groups(4, 15);
     const { redis, limits } = fixture(counts);
     const check = async (withMessage: number, withoutMessage: number, visible: boolean) => {
       Object.assign(counts, groups(withMessage, withoutMessage));
@@ -58,35 +58,41 @@ for (const surface of ["discover", "team", "dialogue"] as const) {
         unavailable: false,
       });
     };
-    await check(4, 19, true);
-    await check(4, 20, false);
-    await check(5, 19, false);
-    await check(4, 19, true);
-    await check(5, 0, false);
-    await check(4, 0, true);
-    expect(redis.eval).toHaveBeenCalledTimes(3);
+    await check(4, 15, true);
+    await check(4, 16, false);
+    await check(5, 15, false);
+    await check(5, 14, true);
+    await check(5, 0, true);
+    await check(19, 0, true);
+    await check(20, 0, false);
+    await check(0, 20, false);
+    await check(0, 19, true);
+    expect(redis.eval).toHaveBeenCalledTimes(5);
   });
 }
 
-it("对话预读和最终展示分别复查，补留言会换组，处理中随时可能跨线", async () => {
-  const counts = groups(4, 19);
+it("对话预读和最终展示分别复查，补一句不改变总数，新申请可能跨线", async () => {
+  const counts = groups(4, 15);
   const { ledger, redis } = fixture(counts);
   await ledger.load!([candidate]);
-  expect(ledger.pendingRequests(candidate)).toBe(23);
+  expect(ledger.pendingRequests(candidate)).toBe(19);
   expect(decideExposure(candidate, ledger)).toBeUndefined();
-  Object.assign(counts, groups(5, 18));
+  Object.assign(counts, groups(5, 14));
+  await ledger.load!([candidate]);
+  expect(decideExposure(candidate, ledger)).toBeUndefined();
+  Object.assign(counts, groups(6, 14));
   expect(await ledger.recordExposure([candidate], query.at)).toEqual([]);
   await ledger.load!([candidate]);
   expect(decideExposure(candidate, ledger)).toBe("pending_requests");
   expect(redis.eval).not.toHaveBeenCalled();
-  Object.assign(counts, groups(4, 18));
+  Object.assign(counts, groups(4, 14));
   await ledger.load!([candidate]);
   expect(decideExposure(candidate, ledger)).toBeUndefined();
   expect(await ledger.recordExposure([candidate], query.at)).toEqual([candidate]);
 });
 
-it("两种阈值都可调，内存、对话预读和实际展示保持一致", async () => {
-  const config = { ...DEFAULT_EXPOSURE, pendingRequestCap: 7, pendingWithoutMessageCap: 2 };
+it("统一阈值可调，内存、对话预读和实际展示保持一致", async () => {
+  const config = { ...DEFAULT_EXPOSURE, pendingRequestCap: 8 };
   const counts = groups(6, 1);
   const { ledger } = fixture(counts, config);
   const state = new InMemoryExposure(0);
@@ -128,8 +134,8 @@ it.each([
   expect(redis.eval).not.toHaveBeenCalled();
 });
 
-it("只给总数的旧来源保持五条暂停", async () => {
-  const counts = { count: 4 };
+it("只给总数的旧来源也按二十条暂停", async () => {
+  const counts = { count: 19 };
   const { limits } = fixture(counts);
   const claim = () => limits.claim({ ...query, surface: "discover" });
   expect((await claim()).ids).toEqual([candidate]);

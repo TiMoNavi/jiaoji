@@ -73,19 +73,20 @@ describe("融合与召回", () => {
     },
   ];
 
-  it("排除提问人，按上限截断，并标出所属的帮助者类型", async () => {
+  it("排除自己、仅有需要的人，保留零分候选，标出所属的帮助者类型", async () => {
     const index = new RecallIndex(cards, new Map([["ml", ["模型蒸馏", "边缘部署"]]]));
-    const recall = hybridRecall(cards, index, { limit: 2 });
+    const recall = hybridRecall(cards, index);
     const out = await recall.candidates(intent, archetypes, {
       askerId: "ml",
       exclude: new Set(["ml"]),
     });
     expect(out.map((x) => x.card.userId)).not.toContain("ml");
-    expect(out.length).toBeLessThanOrEqual(2);
+    expect(out.map((x) => x.card.userId).sort()).toEqual(["hw", "web"]);
     const all = await recall.candidates(intent, archetypes, {
       askerId: "x",
       exclude: new Set(),
     });
+    expect(all).toHaveLength(3);
     expect(all[0]!.card.userId).toBe("ml");
     expect(all[0]!.archetype).toBe("a1");
   });

@@ -67,10 +67,20 @@ it("旧对话入口批量查看真实积压，保存展示时再查一次，未�
   expect(contact.mock.calls.map(([body]) => body.user_ids.length)).toEqual([500, 1]);
   expect(decideExposure(ids[0]!, ledger)).toBeUndefined();
   expect(decideExposure(userId, ledger)).toBe("pending_requests");
-  count.set(ids[0]!, 5);
+  count.set(ids[0]!, 20);
   expect(await ledger.recordExposure([ids[0]!], at)).toEqual([]);
   expect(contact).toHaveBeenCalledTimes(3);
   expect(redis.eval).not.toHaveBeenCalled();
+});
+
+it("零分候选也要复核积压和预留曝光，不能因没有共同用词被删除", async () => {
+  const redis = fake();
+  const pending = vi.fn(clear.pendingIntroductions);
+  const api = createExposureLimits(redis, { pendingIntroductions: pending });
+  const candidates = [{ userId, tier: 0 }];
+  expect(await api.claim({ ...query, candidates })).toEqual({ ids: [userId], unavailable: false });
+  expect(pending).toHaveBeenCalledWith({ user_ids: [userId] });
+  expect(redis.eval).toHaveBeenCalledTimes(1);
 });
 
 it("不凭空补人，不查询本人或禁入对象，Redis 故障不返回上次的许可", async () => {
@@ -86,7 +96,7 @@ it("不凭空补人，不查询本人或禁入对象，Redis 故障不返回上�
   const api = createExposureLimits(redis, { pendingIntroductions: pending });
   const blocked = [
     { userId: viewerId, tier: 3 },
-    { userId, tier: 0 },
+    { userId, tier: -1 },
   ];
   expect(await api.claim({ ...query, candidates: blocked })).toEqual({
     ids: [],

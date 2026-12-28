@@ -199,7 +199,7 @@ export function currentPresentation(input: PresentInput) {
     citedBothSides(pick.verified);
   const currentCard = (source?: MatchCard) =>
     shared ? interestsOnly(source, input) : allowedCard(source, input, input.intent, input.query);
-  const card = currentCard(input.card);
+  const card = shared ? interestsOnly(input.card, input) : allowedCard(input.card, input);
   const asker = currentCard(input.asker);
   if (!card || card.userId !== pick.userId) throw new StaleEvidence("候选人的引用权限已失效");
   const allowed = citedFacts(pick, card);
@@ -232,7 +232,9 @@ function safeDraft(draft: Presentation, input: PresentInput) {
     draft.opener,
     ...draft.evidence.map((row) => row.quote),
   ];
-  if (sharedInterestAngle(input.angle) && texts.some(suggestsAbility)) return false;
+  const facts = citedFacts(input.pick, input.card);
+  const personal = facts.every((f) => f.role !== "offer" && f.role !== "evidence");
+  if ((personal || sharedInterestAngle(input.angle)) && texts.some(suggestsAbility)) return false;
   return texts.every((text) => modelText(text, input.context) === text);
 }
 

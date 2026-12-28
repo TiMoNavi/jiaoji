@@ -1,5 +1,6 @@
 import { authorized, eligible, needsVisible } from "./authorization";
 import { directions, helpFor, sharedInterest } from "./proof";
+import { memberCard } from "./member";
 import { helpCard, interestCard } from "./reason";
 import { matchesSnapshot, snapshot } from "./snapshot";
 import type { EvidenceCard, PairDecision, PairInput, PairSnapshot } from "./types";
@@ -27,8 +28,11 @@ export function judgePair(input: PairInput): PairDecision {
   if (!them.quotable.length) return decision("unmatched", 0);
   const mine = authorized(viewer.profile!, hints?.viewerFactIds);
   const requests = directions(viewer.needs, intent);
-  if (!requests.length && (intent !== undefined || viewer.needs?.rank.length))
-    return decision("unmatched", 0);
+  const fallback = () => {
+    const { card, related } = memberCard(them.quotable, requests);
+    return decision(card, related ? 1 : 0);
+  };
+  if (!requests.length && (intent !== undefined || viewer.needs?.rank.length)) return fallback();
   const forward = helpFor(requests, them.quotable, them.usable);
   if (forward) {
     const other = directions(candidate.needs);
@@ -39,7 +43,7 @@ export function judgePair(input: PairInput): PairDecision {
     return decision(helpCard(forward, reverse, input.surface), rank ? 3 : 2);
   }
   const interest = sharedInterest(requests, mine.quotable, them.quotable);
-  if (!interest) return decision("unmatched", 0);
+  if (!interest) return fallback();
   return decision(interestCard(interest.candidate, interest.viewer), 1);
 }
 

@@ -48,7 +48,7 @@ function setup() {
   return { ...fixture, api: limits(), other: limits() };
 }
 
-check("真实计数从4到5再回4，三入口同步暂停和恢复，无法核对也不展示", async () => {
+check("真实计数从19到20再回19，三入口同步暂停和恢复，无法核对也不展示", async () => {
   const { api, blocked, connection } = setup();
   const id = randomUUID();
   const show = async (now: number) => {
@@ -58,11 +58,11 @@ check("真实计数从4到5再回4，三入口同步暂停和恢复，无法核�
     }
     return result;
   };
-  blocked.set(id, 4);
+  blocked.set(id, 19);
   expect(await show(at)).toEqual(Array(3).fill({ ids: [id], unavailable: false }));
-  blocked.set(id, 5);
+  blocked.set(id, 20);
   expect(await show(at + hour)).toEqual(Array(3).fill({ ids: [], unavailable: false }));
-  blocked.set(id, 4);
+  blocked.set(id, 19);
   expect(await show(at + hour)).toEqual(Array(3).fill({ ids: [id], unavailable: false }));
   connection.offline = true;
   expect(await show(at + 2 * hour)).toEqual(Array(3).fill({ ids: [], unavailable: true }));
@@ -70,9 +70,9 @@ check("真实计数从4到5再回4，三入口同步暂停和恢复，无法核�
   expect((await api.claim(request([id]))).ids).toEqual([id]);
 });
 
-check("按两种积压决定是否记曝光，补一句后换组，处理后恢复", async () => {
+check("按积压合计决定是否记曝光，已满时补一句仍暂停，处理后恢复", async () => {
   const id = randomUUID();
-  const counts = { with_message: 4, without_message: 19 };
+  const counts = { with_message: 4, without_message: 15 };
   const contact: PendingSource = {
     async pendingIntroductions() {
       return {
@@ -144,11 +144,13 @@ check("先选更互补的人，再按同等适合者的本场曝光轮换，缺�
     best = randomUUID(),
     busy = randomUUID(),
     hobby = randomUUID();
-  blocked.set(busy, 5);
+  blocked.set(busy, 20);
+  const other = randomUUID();
   const batch = {
     ...request([]),
     limit: 1,
     candidates: [
+      { userId: other, tier: 0 },
       { userId: busy, tier: 3 },
       { userId: hobby, tier: 1 },
       { userId: good, tier: 2 },
@@ -159,7 +161,7 @@ check("先选更互补的人，再按同等适合者的本场曝光轮换，缺�
     ],
   };
   for (let i = 0; i < 4; i++) expect((await api.claim(batch)).ids).toEqual([best]);
-  expect((await api.claim({ ...batch, limit: 10 })).ids).toEqual([best, good, hobby]);
+  expect((await api.claim({ ...batch, limit: 10 })).ids).toEqual([best, good, hobby, other]);
   expect((await api.claim(request([busy, viewerId, busy]))).ids).toEqual([]);
   const first = randomUUID(),
     next = randomUUID();

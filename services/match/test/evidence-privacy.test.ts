@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { expect, it } from "vitest";
+import { expectMember } from "./fixtures/ordinary-member";
 import { judgePair, recheckPair, snapshotFor } from "../src/evidence";
 import { fact, needs, pairInput, pairOf } from "./fixtures/evidence-input";
 import { mutualPairs } from "./fixtures/mutual-pairs";
@@ -65,8 +66,9 @@ it("只准排序的事实不能代替另一条无关的可引用事实", () => {
   const unrelated = fact("完成过校刊排版");
   pair.candidate.profile!.rank.push(unrelated);
   pair.candidate.profile!.cite = [unrelated];
-  expect(judgePair(pair).status).toBe("unmatched");
-  expect(snapshotFor(pair)).toBeNull();
+  expectMember(pair);
+  expect(judgePair(pair).card?.fact_ids).toEqual([unrelated.id]);
+  expect(judgePair(pair).card?.reason).not.toContain("室内定位");
 });
 
 it("同编号篡改的事实、重复的编号和失效用途不作凭据", () => {
@@ -89,7 +91,8 @@ it("模型只能限制本次允许核查的证据编号，不能替用户扩大�
   const unrelated = fact("做过活动海报设计");
   candidate.rank.push(hidden, unrelated);
   candidate.cite.push(unrelated);
-  for (const id of [hidden.id, unrelated.id, pair.viewer.profile!.cite[0]!.id, "unknown"]) {
+  expectMember({ ...pair, hints: { factIds: [unrelated.id] } });
+  for (const id of [hidden.id, pair.viewer.profile!.cite[0]!.id, "unknown"]) {
     expect(judgePair({ ...pair, hints: { factIds: [id] } }).card).toBeNull();
   }
   const hints = {

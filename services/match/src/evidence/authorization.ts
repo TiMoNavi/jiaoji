@@ -1,3 +1,4 @@
+import { isProfileFact, isPortrait } from "@jiaoji/policy";
 import { matchCardText, type ProfileCandidate } from "@jiaoji/schema";
 import { looksLikeInstruction, redactForModel } from "../safety";
 import type { EvidenceFact, NeedEvidence, PairInput } from "./types";
@@ -43,7 +44,13 @@ export function authorized(profile: ProfileCandidate, hints?: readonly string[])
   const usable: EvidenceFact[] = [];
   const quotable: EvidenceFact[] = [];
   for (const record of rank.values()) {
-    if (!record || record.role === "link" || ["contact", "seeking", "links"].includes(record.block))
+    if (
+      !record ||
+      !isProfileFact(record) ||
+      isPortrait(record) ||
+      record.role === "link" ||
+      record.block === "links"
+    )
       continue;
     if (record.category !== undefined && record.role !== "offer") continue;
     if (!safeText(record.text)) continue;

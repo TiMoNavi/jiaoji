@@ -18,6 +18,7 @@ export interface Search {
   key: string;
   team?: TeamRef;
   sessionId?: string;
+  planet?: true;
   intent?: string;
   need?: string;
 }
@@ -68,6 +69,11 @@ export function discovery(pool: Pool, { direction }: DiscoveryQuery): Search {
     need?.version ?? null,
   );
   return { surface: "discover", key, need: direction };
+}
+
+/** 星球按名单与曝光轮换，同场成员不需要先与本人产生交集。 */
+export function forPlanet(frame: Frame): Search {
+  return { surface: "discover", planet: true, key: planetKey(frame) };
 }
 
 export async function teamCard(options: DiscoveryOptions, frame: Frame, ref: TeamRef) {
@@ -136,17 +142,18 @@ function candidate(pool: Pool, search: Search, id: string) {
 }
 
 export function pair(pool: Pool, search: Search, id: string): PairInput {
-  const { frame, needs } = pool;
+  const { frame } = pool;
+  const needs = search.planet ? undefined : pool.needs;
   return {
     eventId: frame.event.id,
     surface: search.surface,
     viewer: {
       profile: frame.viewer,
-      needs: selected(eventNeed(frame.event, needs.get(frame.actor)), search.need),
+      needs: selected(eventNeed(frame.event, needs?.get(frame.actor)), search.need),
     },
     candidate: {
       profile: candidate(pool, search, id),
-      needs: eventNeed(frame.event, needs.get(id)),
+      needs: eventNeed(frame.event, needs?.get(id)),
     },
     intent: search.intent,
   };
@@ -170,7 +177,7 @@ export async function previous(options: DiscoveryOptions, pool: Pool, row: Journ
   if (isPlanetRecord(row)) {
     const current = await planetRoster(options, pool.frame, [row.targetId]);
     if (!current.people.has(row.targetId)) return;
-    return { ...discovery(pool, {}), key: planetKey(current) };
+    return forPlanet(current);
   }
   const choices = await priorChoices(options, pool, row);
   return choices.find((search) => search.key === row.directionKey);

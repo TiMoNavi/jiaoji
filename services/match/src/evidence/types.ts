@@ -31,7 +31,7 @@ export interface PairInput {
 export type EvidenceFact = ProfileCandidate["rank"][number] & { category?: ResourceKind };
 
 export interface EvidenceCard {
-  kind: "mutual" | "help" | "interest";
+  kind: "mutual" | "help" | "interest" | "member";
   reason: string;
   fact_ids: string[];
   viewer_fact_ids: string[];

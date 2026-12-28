@@ -1,4 +1,5 @@
 import { expect, it } from "vitest";
+import { expectMember } from "./fixtures/ordinary-member";
 import { judgePair } from "../src/evidence";
 import { needs, pairOf, side } from "./fixtures/evidence-input";
 
@@ -37,10 +38,10 @@ it.each([
   ["帮你看路径草图，但我不会", "offer"],
   ["想找能帮你看路径草图的人", "offer"],
 ] as const)("不把无明确承诺的内容当供给 %s", (text, role) => {
-  expect(judgePair(pairOf(request, text, role)).card).toBeNull();
+  expectMember(pairOf(request, text, role));
 });
 
 it("出借、招募或教学有独立条件，不因当事人表达愿意帮忙而放宽", () => {
-  expect(judgePair(pairOf("借望远镜", "帮你调试望远镜", "offer")).card).toBeNull();
-  expect(judgePair(pairOf("路径草图导师", line, "offer")).card).toBeNull();
+  expectMember(pairOf("借望远镜", "帮你调试望远镜", "offer"));
+  expectMember(pairOf("路径草图导师", line, "offer"));
 });

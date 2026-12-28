@@ -20,7 +20,7 @@ function uniqueCandidates(input: ExposureQuery) {
     if (
       !id ||
       id === input.viewerId.toLowerCase() ||
-      tier <= 0 ||
+      tier < 0 ||
       !Number.isFinite(tier) ||
       !Number.isFinite(score)
     )

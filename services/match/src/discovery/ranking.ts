@@ -17,7 +17,11 @@ export function rank(pool: Pool, search: Search, userId: string): Ranked | null 
   const input = pair(pool, search, userId);
   const decision = judgePair(input);
   if (!decision.card) return null;
-  return { userId, priority: decision.priority, snapshot: snapshot(input, decision.card) };
+  return {
+    userId,
+    priority: search.planet ? 0 : decision.priority,
+    snapshot: snapshot(input, decision.card),
+  };
 }
 
 function ordered(pool: Pool, cache?: RefreshResult | null) {
@@ -86,7 +90,7 @@ export function precompute(options: DiscoveryOptions) {
 export async function choose(options: DiscoveryOptions, pool: Pool, search: Search, limit: number) {
   if (!limit) return { selected: [], paused: false };
   const { actor: viewerId, event } = pool.frame;
-  const batch = search.surface === "discover" && !search.need;
+  const batch = search.surface === "discover" && !search.need && !search.planet;
   const [excluded, cache] = await Promise.all([
     options.journal.excluded(viewerId, event.id, search.key),
     batch

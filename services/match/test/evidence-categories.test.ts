@@ -1,4 +1,5 @@
 import { expect, it } from "vitest";
+import { expectMember } from "./fixtures/ordinary-member";
 import { judgePair, recheckPair, snapshotFor } from "../src/evidence";
 import { fact, needs, workshopOffer } from "./fixtures/evidence-input";
 
@@ -6,8 +7,8 @@ it.each(["skill", "funding", "network", "data", "time", "experience", "job"] as 
   "供给标为 %s 时，即使字面相同也不能许诺场地设备",
   (kind) => {
     const pair = workshopOffer(kind);
-    expect(judgePair(pair).card).toBeNull();
-    expect(snapshotFor(pair)).toBeNull();
+    expectMember(pair);
+    expect(snapshotFor(pair)).not.toBeNull();
   },
 );
 
@@ -17,7 +18,7 @@ it("场地供给与需要一致仍要有明确表述，不能只凭类别或项�
   const passive = { ...fact("参加过工坊参观", "offer"), category: "equipment" as const };
   pair.candidate.profile!.rank = [passive];
   pair.candidate.profile!.cite = [passive];
-  expect(judgePair(pair).card).toBeNull();
+  expectMember(pair);
 });
 
 it("旧快填没有供给类别，仍按具体可引用经验判断", () => {
@@ -27,7 +28,7 @@ it("旧快填没有供给类别，仍按具体可引用经验判断", () => {
 });
 
 it("明确选择的需要类别也要匹配，不能因字面上的安排参观忽略冲突", () => {
-  expect(judgePair(workshopOffer("equipment", "funding")).card).toBeNull();
+  expectMember(workshopOffer("equipment", "funding"));
 });
 
 it("同编号排序与引用用途矛盾时撤销旧卡，不向模型候选号放行", () => {

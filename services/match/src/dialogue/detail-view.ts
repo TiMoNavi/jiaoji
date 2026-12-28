@@ -41,7 +41,7 @@ export async function incomingReason(
     viewer: { profile: frame.viewer, needs: eventNeed(frame.event, needs?.get(frame.actor)) },
     candidate: { profile, needs: eventNeed(frame.event, needs?.get(id)) },
   });
-  if (card) return { reason: card.reason };
+  if (card && card.kind !== "member") return { reason: card.reason };
   return { reason: invitationLine(quotable) };
 }
 
