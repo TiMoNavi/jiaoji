@@ -1,6 +1,10 @@
 # 交集 · 阶段 3 评审
 
-## 2026-12-28 · 找人和信息采集已修订
+## 2026-12-28 · 停点 3 第二轮修订
+
+[本轮图册和两段新录屏](revision-2/README.md) · [星球和简卡](revision-2/ask.md) · [四宽个人说明书与长图](revision-2/paper.md) · [手机整屏报名](revision-2/join.md) · [从右滑到双方认识](revision-2/match.md)
+
+## 2026-12-28 · 第一轮找人和信息采集，保留作对照
 
 [新版双端图册](revision-1/README.md) · [注册到第二场](revision-1/steps.md) · [四种展示](revision-1/views.md) · [长图原件](revision-1/share.md) · [入口小改](revision-1/home.md)
 
