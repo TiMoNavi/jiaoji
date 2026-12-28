@@ -17,6 +17,16 @@
 - [第二轮批复第 9 节逐项复核](phase-3/revision-2.md) · [两段录屏与手机电脑图册](https://github.com/TiMoNavi/jiaoji/blob/codex/review-phase-3/review/phase-3/revision-2/README.md) · [三对人、九个真实问答](phase-3/round-2-cloud.md) · [第一轮记录](phase-3/revision.md)。
 - DeepSeek Flash 第二轮估算 0.075860 元。云朵和星球两轮合计约 0.210374 元（上限 3 元），全部测试累计约 0.928746 元（总上限 20 元）。未查实际账单。第三轮批准范围外的调用和超额重试仍须经 Codex 提问确认。
 
+## 2026-12-29 · 重试仍要本人重新选择公开 · `codex/p3t-coord`
+
+- `codex/p3t-assistant-pages` 合入后，`assistant.mjs` 两宽各通过活动问答与找人、申请、回看撤权和三种发布去向。`interview-files.mjs` 两宽各两类入口通过，`interview-return.mjs` 两宽各五条回跳通过。
+- `visibility.mjs` 在 1440 宽、`phase3/checklist-all.mjs` 在 390 宽各自模拟 503。前者第 87 行、后者的 `checklist-preview.mjs` 第 83 行都发现公开勾选未清。为保留尚未交付的请求编号，前一版同步保留了站外公开勾选，超出了 D92 的重试范围。D76 仍要求每次重发都请本人勾选。按以下分工修正，保留原有两个浏览器断言。
+
+| 负责人 | 限定范围 | 依赖和验收 |
+| --- | --- | --- |
+| 一组 · request | `packages/features/profile/src/publish-request.ts`、`use-draft.ts` 和对应单测 | D76、D92。发布失败或回执核对中断后取消本次公开勾选。本人同版重新做相同选择仍复用原编号，改选后换号 |
+| 主代理 · coord | 第三轮核对、D122 和进度 | 上述两份浏览器脚本都在两宽重跑，保留首次失败与复验结果 |
+
 ## 2026-12-29 · 手填长图和本人授权 · `codex/p3t-coord`
 
 - 内存库真实发起本机注册。用 `phase3/hand-entry.mjs` 分别只填简介和能帮的事、只填兴趣。390 和 1440 宽各跑两人，均调用发布一次、对话零次，未登录都能打开明确允许访客访问的主页。去掉渠道和主页码，下载的两张长图为 1080 × 1931、1080 × 1288。按同一个样例跨两端对照，PNG 原文件逐字节一致。内存测试服务已停止。
