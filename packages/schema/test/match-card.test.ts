@@ -140,6 +140,51 @@ it("没有分句时保留完整作品和原文，不改写成半句话", () => {
   expect(card.timeline?.[0]?.detail).toHaveLength(500);
 });
 
+it.each([
+  ["若有经费，我负责上线", "若有经费，我负责上线"],
+  ["我负责上线，若有经费", "我负责上线，若有经费"],
+  ["我负责上线，预算允许的话。次年换了项目。", "我负责上线，预算允许的话。"],
+  ["如果能借到设备，我会试装。后来改了方案。", "如果能借到设备，我会试装。"],
+  ["在地图上线之前，我画过路线。交付后转给同事。", "在地图上线之前，我画过路线。"],
+  ["试点期间，负责采集路线", "试点期间，负责采集路线"],
+  ["验收通过后，才会安排发布", "验收通过后，才会安排发布"],
+  ["完成过部署，实际未通过验收。后来调整了配置。", "完成过部署，实际未通过验收。"],
+  ["我负责上线，其实只是上测试环境", "我负责上线，其实只是上测试环境"],
+  ["负责绘图，伙伴试走。改了两版，但还没定稿。", "负责绘图"],
+  ["当过绘图员，参与两次修订", "当过绘图员"],
+  ["整理了若干底图，补画了地标", "整理了若干底图"],
+])("旧经历按第一句判断条件、时间和转折，保留原意：%s", (description, expected) => {
+  const card = project([row("projects", { title: "地图", description })]);
+  expect(card.timeline?.[0]?.detail).toBe(expected);
+});
+
+it("旧经历的换行不能拆散前置或后置条件、时间和否定", () => {
+  const entry = (...details: unknown[]) => row("experience", { title: "地图", details });
+  const card = project([
+    entry("若有经费，", "我负责上线"),
+    entry("我负责上线", ["，若有", { emphasis: "经费" }]),
+    entry("试点期间，", "我负责采样", "另一项独立工作"),
+    entry("曾经发布，", "但只供内部测试。", "另有一项计划。"),
+    entry("我负责上线", "若有经费"),
+    entry("整理路标", "绘制地图"),
+    entry("绘制地图。", "若有经费，我负责上线"),
+    entry("若有经费，", "我负责上线，微信号：demo"),
+  ]);
+  expect(card.timeline?.map((item) => item.detail)).toEqual([
+    "若有经费，我负责上线",
+    "我负责上线，若有经费",
+    "试点期间，我负责采样",
+    "曾经发布，但只供内部测试。",
+    "我负责上线\n若有经费",
+    "整理路标",
+    "绘制地图",
+    undefined,
+  ]);
+  expect(card.work).toContain("地图：若有经费，我负责上线");
+  expect(card.work).not.toContain("地图：我负责上线");
+  expect(card.work.join("")).not.toContain("微信号");
+});
+
 it("只在旧原文以本条经历标题起头时取首个分句，保留归属、否定和数字", () => {
   const data = { title: "地图开发", contribution: "member" };
   const old = (text: string) => row("experience", data, { text });

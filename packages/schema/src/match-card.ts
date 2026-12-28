@@ -74,10 +74,7 @@ function add(lines: string[], value: unknown) {
 function illustrated(fact: ProfileFact) {
   const { data } = fact;
   const title = matchCardText(data.title ?? data.name);
-  const detail = Array.isArray(data.details) ? RichLine.safeParse(data.details[0]) : undefined;
-  const description = matchCardText(
-    data.description ?? data.note ?? (detail?.success ? richLineToText(detail.data) : ""),
-  );
+  const description = matchCardText(data.description ?? data.note ?? firstDetail(data.details));
   if (!title || /^(?:我做过的事|我负责的部分|我能负责的部分)$/u.test(title))
     return description || fact.text;
   if (!description || title === description) return title;
@@ -121,11 +118,51 @@ function shortLine(value: unknown, max: number) {
   return text.length <= max ? text : "";
 }
 
+const storyCondition =
+  /(?:若(?!干)|如果|如有|要是|万一|假设|假如|倘|前提|除非|只要|只有|一旦|即使|即便|无论|虽然|尽管|因为|由于|为了|有机会|有条件|有预算|有经费|有时间|的话|情况下|条件下)/u;
+const storyTime =
+  /^(?:当(?!过|选|作|任)|每当|等到|等有|待|直到)|(?:时|期间|之际|以来|之初|前|后|为止|那年|去年|今年|上周|上月|[春夏秋冬]天|\d年|\d月|\d日)$/u;
+const storyQualification =
+  /(?:但|然而|其实|却|不|未|没|而非|并非|并无|仅|只是|尚|前提|除非|才能|如果|才会|[,，；;]\s*只)/u;
+
+// 一条经历的原话可能跨行。逗号两侧直接接回；没有标点的独立条目只在需要上下文时连读。
+function firstDetail(details: unknown) {
+  if (!Array.isArray(details)) return "";
+  let text = "";
+  for (const item of details) {
+    const parsed = RichLine.safeParse(item);
+    if (!parsed.success) break;
+    const line = richLineToText(parsed.data).trim();
+    if (!line) continue;
+    const joined = /[,，；;：:]$/u.test(text) || /^[,，；;：:]/u.test(line);
+    if (text && !joined) {
+      const last =
+        text
+          .split(/[,，；;\n]/u)
+          .at(-1)
+          ?.trim() ?? "";
+      const pending = storyCondition.test(last) || storyTime.test(last);
+      if (!pending && !storyCondition.test(line) && !storyQualification.test(line)) break;
+      text += "\n";
+    }
+    text += line;
+    if (/[。！？!?]/u.test(line)) break;
+  }
+  return text;
+}
+
 function firstClause(value: string) {
-  // 数字中的逗号和带转折、否定的后半句不能被截成另一个结论。
-  if (/(?:[,，；;](?:\s*)(?:但|不|未|没有|而非|不是|仅|只|并非|也没|尚))/u.test(value))
-    return value;
-  return value.split(/[,，](?!\d)|[；;。！？\n]/u, 1)[0]?.trim() || value;
+  // 先限定到第一句。后文的转折不应让整段都挤进卡片，句内的条件或否定则必须保留。
+  const sentence = value.match(/^[^。！？!?]+[。！？!?]*[”’」』）】"]*/u)?.[0].trim() || value;
+  const lead = sentence.split(/[,，](?!\d)|[；;。！？!?\r\n]/u, 1)[0]?.trim();
+  if (!lead || /[？?]/u.test(sentence)) return sentence;
+  if (
+    storyCondition.test(sentence) ||
+    storyTime.test(lead) ||
+    storyQualification.test(sentence.slice(lead.length))
+  )
+    return sentence;
+  return lead;
 }
 
 // 旧快填只有“项目名：具体工作”。先检查整条原文，再去掉与标题逐字相同的前缀。
@@ -142,8 +179,7 @@ function storyLine(fact: ProfileFact) {
   const { block, data } = fact;
   const rawTitle = matchCardText(data.title ?? data.name);
   if (!rawTitle) return;
-  const first = Array.isArray(data.details) ? RichLine.safeParse(data.details[0]) : undefined;
-  const raw = data.description || data.note || (first?.success ? richLineToText(first.data) : "");
+  const raw = data.description || data.note || firstDetail(data.details);
   const summary = fact.aiUse.includes("match_cite") ? matchCardText(fact.cardSummary) : "";
   if (block === "interests") return { title: rawTitle, detail: shortLine(raw, 500) };
   const placeholder = /^(?:我做过的事|我负责的部分|我能负责的部分)$/u.test(rawTitle);
