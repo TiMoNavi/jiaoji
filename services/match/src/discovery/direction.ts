@@ -1,7 +1,8 @@
 import type { ActivityTeamCard, DiscoveryQuery, TeamSearch } from "@jiaoji/schema";
 import type { NeedEvidence, PairInput } from "../evidence";
 import { directionKey, type JournalRecord, type JournalSurface } from "../journal";
-import { authorized, safeText } from "../evidence/authorization";
+import { authorized, needsVisible, safeText } from "../evidence/authorization";
+import { eventNeed } from "./quotable";
 import { projectsOf, type ProjectFact } from "../member-data";
 import { matchContext } from "../types";
 import { modelFact } from "../verify";
@@ -118,7 +119,9 @@ function selected(needs: NeedEvidence | undefined, direction?: string) {
   if (direction === "interest") return;
   const rank = needs?.rank.filter((row) => row.id === direction);
   if (!rank?.length) throw stale();
-  return { rank, cite: [], hasPrivate: true };
+  if (!needsVisible(needs)) return { rank, cite: [], hasPrivate: true };
+  const cite = needs!.cite.filter((row) => row.id === direction);
+  return { rank, cite, hasPrivate: false };
 }
 
 function candidate(pool: Pool, search: Search, id: string) {
@@ -136,8 +139,15 @@ export function pair(pool: Pool, search: Search, id: string): PairInput {
   const { frame, needs } = pool;
   return {
     eventId: frame.event.id,
-    viewer: { profile: frame.viewer, needs: selected(needs.get(frame.actor), search.need) },
-    candidate: { profile: candidate(pool, search, id), needs: needs.get(id) },
+    surface: search.surface,
+    viewer: {
+      profile: frame.viewer,
+      needs: selected(eventNeed(frame.event, needs.get(frame.actor)), search.need),
+    },
+    candidate: {
+      profile: candidate(pool, search, id),
+      needs: eventNeed(frame.event, needs.get(id)),
+    },
     intent: search.intent,
   };
 }

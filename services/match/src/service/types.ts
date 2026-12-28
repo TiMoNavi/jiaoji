@@ -94,6 +94,7 @@ export interface Owner extends Reader {
 }
 
 export interface DialogueDelivery {
+  briefFields(id: string): Pick<PersonBrief, "tagline" | "tags">;
   filter(cards: MatchCard[], intent: string): Promise<MatchCard[]>;
   confirm(briefs: PersonBrief[], intent: string): Promise<PersonBrief[]>;
   browse(

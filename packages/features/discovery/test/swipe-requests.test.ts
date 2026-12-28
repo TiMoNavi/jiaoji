@@ -11,6 +11,7 @@ import {
   sendRequest,
   swipeSource,
 } from "../src/swipe/requests";
+import { accessFailure } from "../src/swipe/access";
 import { failed, sent } from "../src/swipe/result";
 
 vi.mock("../src/discover/requests", () => ({ detailFor: vi.fn() }));
@@ -146,6 +147,13 @@ it("写开场、补一句和确认反向请求时，临时核对失败不触发�
   expect(failed(person, new ApiFailure("not_found", "已失效")).text).not.toContain(
     person.display_name,
   );
+});
+
+it("同场对同一个人的重发次数耗尽，无留言和附留言都不能继续试发", () => {
+  const error = new ApiFailure("resend_limit_reached", "无其他详情");
+  const notice = failed(person, error);
+  expect(notice).toEqual({ text: expect.stringContaining("重发请求的次数已用完"), problem: true });
+  expect(accessFailure(error, "compose", true)).toEqual({ phase: "limited", message: notice.text });
 });
 
 it("回顾不发新请求", async () => {

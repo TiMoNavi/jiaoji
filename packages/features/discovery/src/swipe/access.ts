@@ -8,13 +8,14 @@ import {
   type Authorized,
   type Source,
 } from "../person-access";
-import { requestProblem } from "./requests";
+import { requestProblem, resendLimitReached } from "./requests";
 import type { Panel } from "./result";
 
 type Mode = Panel["mode"];
 export type Access =
   | { phase: "checking" | "posting" | "expired" }
   | { phase: "ready"; name: string; topics: string[]; version: number; confirmed: boolean }
+  | { phase: "limited"; message: string }
   | { phase: "recheck"; message: string; inbox?: boolean };
 
 function visible(state: Access) {
@@ -43,6 +44,7 @@ const notSent = {
   confirm: "还没有同意交换，请重新核对。",
 };
 export function accessFailure(error: unknown, mode: Mode, posting = false): Access {
+  if (resendLimitReached(error)) return { phase: "limited", message: requestProblem(error) };
   if (revoked(error)) return { phase: "expired" };
   if (!posting || error instanceof IntroductionCheckFailed)
     return {

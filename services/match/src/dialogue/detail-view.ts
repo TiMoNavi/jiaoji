@@ -3,11 +3,13 @@ import { AppError } from "@jiaoji/server";
 import type { DiscoveryOptions } from "../discovery";
 import type { Frame } from "../discovery/access";
 import { visiblePublication } from "../discovery/person";
+import { eventNeed } from "../discovery/quotable";
 import { judgePair } from "../evidence";
 import { authorized } from "../evidence/authorization";
 import { invitationLine } from "../evidence/reason";
 import { MatchError } from "../service/results";
-import { approvedIntro } from "../service/brief-view";
+import { approvedDetail } from "../service/brief-view";
+import { matchContext } from "../types";
 
 function unavailable(): never {
   throw new MatchError("本次介绍已失效，请回到活动重新查看");
@@ -36,8 +38,8 @@ export async function incomingReason(
     : await policy.needs.evidence(frame.actor, eventId, [frame.actor, id]);
   const { card } = judgePair({
     eventId,
-    viewer: { profile: frame.viewer, needs: needs?.get(frame.actor) },
-    candidate: { profile, needs: needs?.get(id) },
+    viewer: { profile: frame.viewer, needs: eventNeed(frame.event, needs?.get(frame.actor)) },
+    candidate: { profile, needs: eventNeed(frame.event, needs?.get(id)) },
   });
   if (card) return { reason: card.reason };
   return { reason: invitationLine(quotable) };
@@ -49,17 +51,14 @@ export async function detailView(
   id: string,
   detail: PersonDetail,
 ): Promise<PersonDetail> {
-  if (!detail.page) return detail;
+  const current = approvedDetail(detail, frame.people.get(id), matchContext(frame.event));
+  if (!detail.page) return current;
   const page = visiblePublication(frame, id, detail.page);
   if (!page) unavailable();
   const active = frame.ended
     ? undefined
     : await policy.needs.member?.(frame.actor, frame.event.id, id);
   const card = matchPersonCard(page, active?.items.map((row) => row.text) ?? []);
-  const brief = {
-    ...detail.brief,
-    name: page.owner.displayName,
-    tagline: approvedIntro(frame.people.get(id)),
-  };
-  return { ...detail, brief, page, card };
+  const brief = { ...current.brief, name: page.owner.displayName };
+  return { ...current, brief, page, card };
 }

@@ -109,14 +109,19 @@ export async function briefOf(
   const profile = await runtime.data.profile(eventId, viewerId, userId, view);
   if (!profile || profile.id !== userId) return null;
   const text = (line: string) => modelText(matchCardText(line), context);
-  const simple = view === "about" && Boolean(runtime.options.delivery);
+  const simple = view === "about" && runtime.options.delivery;
   // 只有受本场授权约束的简卡沿用发布名。普通工具不从界面专用页面反取任何字段。
   const displayName = simple && profile.page ? profile.page.owner.displayName : profile.name;
   const name = text(displayName) || "本场成员";
   const tagline = text(profile.tagline ?? "");
   const media =
     simple && profile.page
-      ? photoForBrief(name, matchPersonCard(profile.page, []).avatar)
+      ? photoForBrief(
+          name,
+          eventId,
+          profile.page.meta.publishedNo,
+          matchPersonCard(profile.page, []).avatar,
+        )
       : { page: profile.page };
   return {
     id: profile.id,
@@ -129,5 +134,6 @@ export async function briefOf(
       .filter((tag) => tag && tag.length <= 20)
       .slice(0, simple ? 3 : 5),
     ...extra,
+    ...(simple && simple.briefFields(userId)),
   };
 }

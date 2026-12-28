@@ -59,6 +59,8 @@ export function Waiting({ title, access, close }: WaitingProps) {
             重新核对
           </button>
         </div>
+      ) : state.phase === "limited" ? (
+        <p role="alert">{state.message}</p>
       ) : state.phase === "expired" ? (
         <p role="alert">这条推荐已失效，请回到本场重新查看。</p>
       ) : (

@@ -88,13 +88,32 @@ function choiceItem(entry: EntryOf<"choice">, ownHint: string, answer: string | 
   };
 }
 
-function peopleItem(entry: EntryOf<"ui">, people: Parameters<typeof agentItems>[2]): Item {
+// 只关联本段卡片之后的助手正文。工具结果、错误和下一回合不替代本轮解释。
+function hasReplyAfter(entries: Entry[], index: number) {
+  for (let i = index + 1; i < entries.length; i++) {
+    const entry = entries[i]!;
+    if (entry.kind === "me" || entry.kind === "ui") break;
+    if (entry.kind === "ai" && entry.text.trim()) return true;
+  }
+  return false;
+}
+
+function peopleItem(
+  entry: EntryOf<"ui">,
+  people: Parameters<typeof agentItems>[2],
+  hasReply: boolean,
+): Item {
   if (!people) return { id: entry.id, from: "wide", node: null };
   return {
     id: entry.id,
     from: "wide",
     node: (
-      <PeopleDirectiveView directive={entry.directive} claimOpen={entry.claimOpen} {...people} />
+      <PeopleDirectiveView
+        directive={entry.directive}
+        claimOpen={entry.claimOpen}
+        hasReply={hasReply}
+        {...people}
+      />
     ),
   };
 }
@@ -167,7 +186,7 @@ export function agentItems(
       case "choice":
         return choiceItem(entry, ownHint, answerAfter(entries, index));
       case "ui":
-        return peopleItem(entry, people);
+        return peopleItem(entry, people, hasReplyAfter(entries, index));
       case "profile-ui":
         return profileItem(entry, profile, answerAfter(entries, index));
       case "upload":
