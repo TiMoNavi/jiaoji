@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { matchCardText } from "@jiaoji/schema";
 import { chromium } from "playwright";
 import { eventId } from "../fixtures.mjs";
 import { openFixtures } from "./backend.mjs";
@@ -122,6 +123,19 @@ async function turnPage(page, panel, snap) {
   }
 }
 
+// 仅旧录屏沿用 50 字容量。先根据证据判断应展示的内容，不能从画面倒推是否允许省略。
+const recordedLimit = 50;
+function recordedReason(value) {
+  const full = matchCardText(value);
+  if ([...full].length <= recordedLimit) return full;
+  const first = full.match(/^[^。！？!?]+[。！？!?]+[”’」』）】"]*/u)?.[0];
+  if (!first || [...first].length > recordedLimit) return "";
+  for (const [open, close] of ["“”", "「」", "『』", "（）"]) {
+    if (first.includes(open) !== first.includes(close)) return "";
+  }
+  return first;
+}
+
 async function recordedCard(page, match) {
   const row = card(page);
   const highlights = row.locator(".sheet-highlights");
@@ -133,17 +147,13 @@ async function recordedCard(page, match) {
   assert((await highlights.locator('[id$="-offers"],[id$="-strengths"]').count()) > 0);
   assert.equal(await highlights.locator('[id$="-needs"]').count(), 0);
   assert(!(await highlights.textContent()).includes(data.need.rank[0].text));
-  // 旧记录可能有超过卡面容量的长理由，只接受原文或可完整引用的首句。
-  const reason = match.reason.trim();
+  const reason = recordedReason(match.reason);
   const quote = row.locator(".jd-reason");
-  if ([...reason].length <= 50) {
-    await cardReason(row, "为什么是 TA", reason);
-  } else if (await quote.count()) {
-    const shown = await cardReason(row, "为什么是 TA");
-    assert(reason.startsWith(shown) && /[。！？!?][”’」』）】"]*$/u.test(shown));
-  } else {
+  if (!reason) {
+    assert.equal(await quote.count(), 0, "旧理由不可完整引用时应整段隐藏");
     return row.locator(".person-sheet");
   }
+  await cardReason(row, "为什么是 TA", reason, recordedLimit);
   return quote;
 }
 

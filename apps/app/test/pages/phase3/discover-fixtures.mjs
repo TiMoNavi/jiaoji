@@ -239,6 +239,7 @@ export async function discoveryExample(phase = 2) {
 function personFor(state, card) {
   if (!card || state.revoked || state.dismissed || state.paused) return [];
   const { kind, reason } = card;
+  assert(reason.trim() && reason.length <= 30, "本轮虚构推荐的原文必须在 30 字以内");
   const id = target;
   const recommendation_id = randomUUID();
   const { displayName: name, handle } = state.peer.owner;

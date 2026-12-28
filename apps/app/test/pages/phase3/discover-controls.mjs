@@ -13,15 +13,17 @@ export const avatar = (page) => card(page).locator('.jd-photo img[src*="?event_i
 export const drawer = (page) => page.locator("dialog.jd-drawer[open]");
 export const sheet = (page) => page.locator("dialog.jd-dialog[open]");
 
-export async function cardReason(row, title, expected) {
+export async function cardReason(row, title, expected, limit = 30) {
   const reason = row.locator(".person-sheet .jd-reason");
   const heading = reason.locator("b").filter({ hasText: title });
   await heading.waitFor();
   assert.equal(await heading.evaluate((node) => node.firstChild.textContent.trim()), "为什么是 TA");
   const text = await reason.evaluate((node) => node.lastChild.textContent.trim());
-  assert(text && [...text].length <= 50 && !text.endsWith("…"));
-  if (expected) assert.equal(text, expected);
-  return text;
+  assert(
+    text && [...text].length <= limit && !text.endsWith("…"),
+    "推荐理由应完整且不超过 " + limit + " 字",
+  );
+  if (expected !== undefined) assert.equal(text, expected);
 }
 
 export async function openDrawer(page) {
@@ -70,6 +72,8 @@ export async function firstCard(page, state) {
     state.welcomed = true;
   }
   await page.locator(".jd-yes:enabled").waitFor();
+  const detail = state.records.get(state.checks.at(-1));
+  await cardReason(card(page), "为什么是 TA", detail.brief.reason);
   assert(state.mailReads > 0);
 }
 
