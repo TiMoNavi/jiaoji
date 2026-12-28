@@ -1,5 +1,7 @@
 // node --import tsx apps/app/test/pages/phase3/inbox.mjs <仓库外目录> [390|1440|both]
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { DEFAULT_PENDING_LIMIT, ApplicationDraftInput, PersonDetail } from "@jiaoji/schema";
 import { chromium } from "playwright";
 import { eventId } from "../fixtures.mjs";
 import { fixtureFor, openFixtures, origin } from "./backend.mjs";
@@ -10,7 +12,7 @@ import { profileFor } from "./profiles.mjs";
 const [directory, width = "both"] = process.argv.slice(2);
 assert(["390", "1440", "both"].includes(width));
 const folder = await outputFolder(directory);
-const peer = profileFor("plain");
+const peer = profileFor("plain", "event");
 const target = "2c3591db-51fe-4713-8404-00ec4f177319";
 const grant = "f98f7dbc-fba1-4a39-84bb-42ddfbaf9fd9";
 const recommendation = "c4e61c6d-d4e5-4bc2-a863-3d5755e61bb4";
@@ -43,16 +45,17 @@ function invitations() {
     "想讨论无障碍路线。",
     "地图配色真好看。",
   ];
-  return names.map((requesterName, index) => ({
-    id: index ? grant.slice(0, -1) + index : grant,
-    requesterId: index ? target.slice(0, -1) + index : target,
-    requesterName,
+  return Array.from({ length: DEFAULT_PENDING_LIMIT }, (_, index) => ({
+    id: index ? randomUUID() : grant,
+    requesterId: index ? randomUUID() : target,
+    requesterName: names[index] ?? "同场成员" + (index + 1),
     requesterHandle: index ? null : peer.owner.handle,
     event_id: eventId,
-    message: greetings[index],
+    message: greetings[index] ?? "想一起试走这条步行路线。",
+    supplemented: false,
     avatar_url: null,
     status: "pending",
-    createdAt: "2031-09-16T01:0" + index + ":00.000Z",
+    createdAt: new Date(Date.UTC(2031, 8, 16, 1, index)).toISOString(),
   }));
 }
 
@@ -62,15 +65,17 @@ async function example(phase) {
   const entry = test.member["/api/events"].joined[0];
   entry.starts_at = "2031-09-16T00:00:00.000Z";
   entry.ends_at = "2031-09-16T10:00:00.000Z";
-  test.member["/api/profiles/" + peer.owner.handle + "/page"] = { profile: peer, viewer: "anyone" };
-  test.member["/api/match/people/" + target] = {
+  test.member[inbox].pending_limit = DEFAULT_PENDING_LIMIT;
+  test.member["/api/match/people/" + target] = PersonDetail.parse({
+    page: peer,
+    facts: [],
     brief: {
       id: target,
       name: peer.owner.displayName,
       handle: peer.owner.handle,
       recommendation_id: recommendation,
     },
-  };
+  });
   test.member[meeting] = { answer: "unknown" };
   return test;
 }
@@ -78,14 +83,22 @@ async function example(phase) {
 async function capture(page, name) {
   const area = page.locator(".mail-page");
   await area.evaluate((element) => element.scrollTo(0, 0));
-  const file = await shot(page, folder, "inbox-" + name);
+  const mask = await page.addStyleTag({
+    content:
+      '.jj-friend-channels,.profile-document #contact,.qr-list,img[alt*="二维码"]{display:none!important}',
+  });
+  try {
+    assert(!(await page.locator("body").innerText()).includes(email), "截图出现联系渠道");
+    console.info("收件箱", await shot(page, folder, "inbox-" + name));
+  } finally {
+    await mask.evaluate((node) => node.remove());
+  }
   const clipped = await page
     .locator(".mail-page,.mail-card,.mail-tabs,.mail-buttons")
     .evaluateAll((nodes) =>
       nodes.some((node) => node.clientWidth > 0 && node.scrollWidth > node.clientWidth + 1),
     );
   assert(!clipped, "收件箱出现横向溢出");
-  console.info("收件箱", file);
 }
 
 const reason = "你们都在设计步行路线，也都想让地图对更多人有用。";
@@ -98,6 +111,12 @@ const card = {
 };
 
 async function checkIncoming(page, data) {
+  await page.route(origin + inbox + "?peer_id=" + target, (route) => {
+    assert.equal(route.request().method(), "GET");
+    const incoming = data.incoming.filter((item) => item.requesterId === target);
+    assert.equal(incoming.length, 1);
+    return route.fulfill({ json: { incoming, outgoing: [], contacts: [] } });
+  });
   await page.route(origin + "/api/match/people/**", (route) => {
     const url = new URL(route.request().url());
     const id = url.pathname.split("/").at(-1);
@@ -112,8 +131,8 @@ async function checkIncoming(page, data) {
       ],
     );
     const brief = { id, name: row.requesterName };
-    const view = id === target ? { brief: { ...brief, reason }, card } : { brief };
-    return route.fulfill({ json: { ...view, facts: [] } });
+    const view = id === target ? { brief: { ...brief, reason }, card, page: peer } : { brief };
+    return route.fulfill({ json: PersonDetail.parse({ ...view, facts: [] }) });
   });
 }
 
@@ -138,32 +157,33 @@ async function receive(page, test) {
   const writes = await decisionHandler(page, data);
   await checkIncoming(page, data);
   await page.goto(origin + locate);
-  await exact(page, "还有 5 条介绍待处理").waitFor();
+  await exact(page, "还有 " + DEFAULT_PENDING_LIMIT + " 条申请待处理").waitFor();
   assert.equal(await page.getByText(email).count(), 0);
-  await exact(active(page), reason).waitFor();
+  await exact(active(page), data.incoming[0].message).waitFor();
+  assert.equal(await exact(active(page), reason).count(), 0);
   await exact(active(page), card.tagline).waitFor();
   await capture(page, "pending");
-  await button(active(page), "查看画像").click();
+  await button(active(page), "完整画像").click();
   const dialog = page.getByRole("dialog");
   await dialog.locator(".profile-document").waitFor();
   assert.equal(await dialog.getByText(email).count(), 0);
-  await page.keyboard.press("Escape");
+  assert(
+    (await dialog.locator(".jj-received-note").textContent()).endsWith(data.incoming[0].message),
+  );
+  await button(dialog, "关闭").click();
   await dialog.waitFor({ state: "hidden" });
   const second = page.locator(".mail-card").filter({ hasText: "齐夏" });
-  await button(second, "先放着，TA 不会收到提醒").click();
+  await button(second, "先放着").click();
   await exact(second, "已先放着").waitFor();
   await exact(second, "已暂放，TA 不会收到提醒").waitFor();
-  assert.equal(await button(second, "先放着，TA 不会收到提醒").count(), 0);
-  await button(second, "同意，交换联系方式").waitFor();
-  await exact(page, "还有 5 条介绍待处理").waitFor();
-  await button(active(page), "同意，交换联系方式").click();
+  assert.equal(await button(second, "先放着").count(), 0);
+  await button(second, "同意").waitFor();
+  await exact(page, "还有 " + DEFAULT_PENDING_LIMIT + " 条申请待处理").waitFor();
   assert.deepEqual(writes, [["PATCH", data.incoming[1].id, { action: "defer" }]]);
-  await button(active(page), "返回").click();
-  await button(active(page), "同意，交换联系方式").click();
-  assert.equal(await page.getByText(email).count(), 0);
-  await capture(page, "confirm");
-  await button(active(page), "确认同意并交换").click();
-  await exact(active(page), email).waitFor();
+  await exact(active(page), "同意后，双方能看到彼此愿意给好友看的联系方式。").waitFor();
+  await button(active(page), "同意").click();
+  await active(page).locator(".jj-friend-channels").waitFor();
+  assert(await exact(active(page), email).isVisible());
   assert.deepEqual(writes[1], ["PATCH", grant, { decision: "accepted" }]);
   assert.equal(writes.length, 2);
   assert.equal(await page.locator(".mail-backlog").count(), 0);
@@ -172,10 +192,10 @@ async function receive(page, test) {
 }
 
 async function checkHidden(page, data) {
-  await exact(active(page), email).scrollIntoViewIfNeeded();
+  await active(page).locator(".jj-friend-channels").scrollIntoViewIfNeeded();
   data.contacts[0].channels = [];
   await page.waitForResponse(origin + inbox, { timeout: 48_000 });
-  await exact(active(page), "对方暂未设置可交换的联系方式").waitFor();
+  await exact(active(page), "你们已是好友，TA 暂未设置好友可见的联系方式。").waitFor();
   await capture(page, "hidden");
   assert.equal(await page.getByText(email).count(), 0);
 }
@@ -208,17 +228,24 @@ async function outgoingHandler(page, test) {
 
 async function send(page, test) {
   const writes = await outgoingHandler(page, test);
+  await page.route(origin + "/api/conversations/drafts/application", (route) => {
+    const input = ApplicationDraftInput.parse(route.request().postDataJSON());
+    assert.equal(input.recommendation_id, recommendation);
+    assert.equal(input.target_id, target);
+    assert.equal(input.event_id, eventId);
+    // 只有手写路线需要离线核对，用缺字段的结果触发起草失败。
+    return route.fulfill({ json: {} });
+  });
   await page.goto(origin + compose);
-  const input = page.getByRole("textbox", { name: /写给对方的介绍/ });
+  await page.getByText("AI 暂时没写好，可以自己写，或换一种说法。").waitFor();
+  const input = page.getByRole("textbox", { name: "申请理由" });
   await input.fill("先写一行草稿");
-  await button(page, "预览介绍").click();
-  await button(page, "修改").click();
+  assert.equal(writes.length, 0);
   const message = "想听听你怎么选步行路线，可以一起走一段吗？";
   await input.fill(message);
-  await button(page, "预览介绍").click();
   assert.equal(writes.length, 0);
   await capture(page, "compose");
-  await button(page, "确认发送").click();
+  await button(page, "发送申请").click();
   await page.getByRole("link", { name: "已发送，查看发出的申请" }).click();
   await exact(active(page), "已发送").waitFor();
   assert.equal(writes.length, 1);
@@ -234,7 +261,7 @@ async function send(page, test) {
       message,
     },
   ]);
-  assert.equal(await page.getByText("已忽略").count(), 0);
+  assert.equal(await page.getByText("已跳过").count(), 0);
   assert.equal(await page.locator(".mail-channels").count(), 0);
   await capture(page, "sent");
 }
@@ -250,7 +277,8 @@ async function editHandler(page, test) {
       event_id: eventId,
       recommendation_id: recommendation,
       status: "pending",
-      message: null,
+      message: "想和你一起核对步行路线。",
+      supplemented: false,
       createdAt: "2031-09-16T05:20:00.000Z",
       avatar_url: null,
     },
@@ -260,7 +288,13 @@ async function editHandler(page, test) {
     const input = route.request().postDataJSON();
     writes.push([route.request().method(), input]);
     if (input.action === "withdraw") data.outgoing = [];
-    else data.outgoing[0].message = input.message;
+    else {
+      const row = data.outgoing[0];
+      assert.equal(input.action, "append");
+      assert(!row.supplemented);
+      row.message += "\n" + input.message;
+      row.supplemented = true;
+    }
     const status = data.outgoing.length ? "pending" : "revoked";
     return route.fulfill({ json: { id: grant, status } });
   });
@@ -271,19 +305,18 @@ async function modifyOutgoing(page, test) {
   const writes = await editHandler(page, test);
   await page.goto(origin + locate);
   await button(active(page), "补一句").click();
-  await button(active(page), card.work[1]).click();
-  const input = page.getByRole("textbox", { name: "打招呼的话" });
-  assert((await input.inputValue()).includes(card.work[1]));
+  const input = page.getByRole("textbox", { name: "补充留言" });
+  assert.equal(await input.inputValue(), "");
   await capture(page, "append");
   const message = "你好，想聊聊你做过的无障碍导览。";
   await input.fill(message);
-  await button(active(page), "告诉 TA").click();
-  await exact(active(page), message).waitFor();
+  await button(active(page), "发送补充").click();
+  await exact(active(page), "想和你一起核对步行路线。\n" + message).waitFor();
   assert.equal(await button(active(page), "补一句").count(), 0);
   await button(active(page), "撤回").click();
   assert.deepEqual(writes, [["PATCH", { action: "append", message }]]);
   await button(active(page), "确认撤回").click();
-  await page.getByText("还没有发出介绍请求").waitFor();
+  await page.getByText("还没有发出好友申请").waitFor();
   assert.deepEqual(writes.slice(1), [["PATCH", { action: "withdraw" }]]);
   await capture(page, "withdrawn");
 }
@@ -326,10 +359,12 @@ async function feedback(page, test) {
 async function retention(page, data) {
   data.incoming = [];
   await button(page, "刷新收件箱").click();
-  await page.getByText("这条介绍已更新或失效").waitFor();
+  await page.getByText("这条申请已更新或失效").waitFor();
   assert.equal(await page.getByText(email).count(), 0);
   await page.goto(origin + "/inbox?tab=contacts&grant_id=" + grant);
-  await exact(active(page), email).waitFor();
+  await active(page).locator(".jj-friend-channels").waitFor();
+  assert(await exact(active(page), email).isVisible());
+  assert.equal(await button(page, "好友").getAttribute("aria-pressed"), "true");
   assert.equal(await button(page, "见面反馈").count(), 0);
   assert.equal(await page.locator(".mail-note").count(), 0);
   await capture(page, "retained");

@@ -28,7 +28,7 @@ const card = (page) => button(page, "看" + data.peer.name + "的完整画像");
 
 async function locked(page, state) {
   await page.goto(site + state.event.route);
-  await page.locator(".mh-features .mh-locked").waitFor();
+  await exact(page.locator(".mh-features .mh-profile + .mh-find"), "活动助手").waitFor();
   await page.goto(discover);
   await exact(page, "先发布画像，再用推荐").waitFor();
   assert.equal(state.shown.size, 0);
@@ -94,17 +94,17 @@ function checkPaper(text) {
   assert(!text.includes("@exchange.example.test"));
 }
 
-async function openPerson(page, state, target, id, fromChat = false) {
+async function openPerson(page, state, target, id) {
   const before = state.lookups.length;
   await click(target);
-  const panel = dialog(page, data.peer.name + "的画像");
+  const panel = dialog(page, data.peer.name + "的完整画像");
   const paper = panel.locator(".profile-document");
   await paper.waitFor();
   assert(state.lookups.slice(before).includes(id));
   const text = await paper.innerText();
   checkPaper(text);
   assert.equal(await paper.locator("#contact").count(), 0);
-  await button(panel, fromChat ? "想认识 TA" : "想认识，告诉 TA").waitFor();
+  await button(panel, "想认识").waitFor();
   return { text, panel };
 }
 
@@ -167,7 +167,7 @@ async function discovery(page, state, snap) {
   await pause(page, 1800);
   await snap(page, "profile-card");
   await turnPage(page, paper.panel, snap);
-  await click(button(paper.panel, "回到刷卡片"));
+  await click(button(paper.panel, "关闭"));
   await paper.panel.waitFor({ state: "hidden" });
   const avatar = row.locator(".jd-photo");
   await avatar.locator("img").waitFor();
@@ -176,7 +176,7 @@ async function discovery(page, state, snap) {
   assert(again.text === paper.text, "头像和卡片应打开相同的完整主页");
   await pause(page, 1450);
   await snap(page, "profile-avatar");
-  await click(button(again.panel, "回到刷卡片"));
+  await click(button(again.panel, "关闭"));
   await again.panel.waitFor({ state: "hidden" });
   return paper.text;
 }
@@ -250,7 +250,7 @@ async function ask(page, state, snap, paper) {
   assert.equal(await planet.locator(".find-star").count(), 0);
   assert.equal(await planet.locator(".ev-orb-dot").count(), 24);
   const greeting = await planet.locator(".find-hello .tp-say").innerText();
-  assert(!state.thread && greeting.includes("我帮你找人"));
+  assert(!state.thread && greeting.includes("活动助手"));
   await pause(page);
   await snap(page, "planet");
   const input = planet.getByLabel("输入框", { exact: true });
@@ -270,11 +270,11 @@ async function ask(page, state, snap, paper) {
   const { person, open } = await conversationCard(thread, peer);
   await show(page, person, 1800);
   await snap(page, "conversation");
-  const opened = await openPerson(page, state, open, peer.recommendation_id, true);
+  const opened = await openPerson(page, state, open, peer.recommendation_id);
   assert(opened.text === paper, "对话与发现页应打开相同的发布版");
   await pause(page, 1450);
   await snap(page, "profile-conversation");
-  await click(button(opened.panel, "想认识 TA"));
+  await click(button(opened.panel, "想认识"));
 }
 
 function writes(state) {
@@ -284,6 +284,7 @@ function writes(state) {
   assert.deepEqual(actions, [
     ["member", "POST", "/me/profile/publish"],
     ["member", "POST", "/conversations/" + state.thread + "/turns"],
+    ["member", "POST", "/conversations/drafts/application"],
     ["member", "POST", "/contacts/requests"],
     ["peer", "PATCH", "/contacts/requests/" + state.grant],
     ["member", "PUT", "/match/events/" + eventId + "/meetings/" + state.grant],
@@ -299,7 +300,11 @@ async function play({ state, open, record }) {
   const snap = async (actor, name) => {
     assert(!(await actor.locator("body").innerText()).includes("@exchange.example.test"));
     assert.equal(
-      await actor.locator('.mail-channels b:visible, img[alt*="二维码"]:visible').count(),
+      await actor
+        .locator(
+          '.jj-friend-channels:visible, .profile-document #contact:visible, .qr-list:visible, img[alt*="二维码"]:visible',
+        )
+        .count(),
       0,
     );
     images.push(await shot(actor, folder, "meeting-" + name));
@@ -332,7 +337,7 @@ async function run(browser, fixtures) {
     const result = await film(scope, { name: "04-meeting", play });
     evidence.push(result);
     console.info(
-      "画像发布、三处找人、双方同意交换和见面反馈核对通过",
+      "画像发布、三处找人、一次同意成为好友和见面反馈核对通过",
       viewport.width,
       result.video.seconds,
       "秒",

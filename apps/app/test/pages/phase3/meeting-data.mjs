@@ -1,6 +1,14 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { MemberHome, MyHome, OwnNeeds, PlanetPeople, planetPath, Uuid } from "@jiaoji/schema";
+import {
+  ApplicationDraftInput,
+  MemberHome,
+  MyHome,
+  OwnNeeds,
+  PlanetPeople,
+  planetPath,
+  Uuid,
+} from "@jiaoji/schema";
 import { eventId } from "../fixtures.mjs";
 import { stage, eventPath, invitePath } from "./scenes/stage.mjs";
 import { savedTurn } from "./meeting-evidence.mjs";
@@ -57,7 +65,10 @@ function setupHome(state, data) {
   const available = MemberHome.parse(home);
   const draft = state.events[1].home;
   const recommend = { ...draft.recommend, goal: home.recommend.goal };
-  Object.assign(home, MemberHome.parse({ ...home, profile: draft.profile, recommend }));
+  Object.assign(
+    home,
+    MemberHome.parse({ ...home, profile: draft.profile, assistants: draft.assistants, recommend }),
+  );
   const needs = OwnNeeds.parse({
     default_visibility: "members",
     writable: true,
@@ -153,8 +164,8 @@ function ownData(state, input) {
   if (path === "/me/contact-qrs") return { wechat: false, social: false };
   if (path === inboxPath) {
     assert(published && !state.application);
-    assert.equal(url.search, "?event_id=" + eventId);
-    return { incoming: [], outgoing: [] };
+    assert.equal(url.search, "?event_id=" + eventId + "&include_friends=1");
+    return { incoming: [], outgoing: [], connected: [] };
   }
   if (
     [
@@ -195,6 +206,7 @@ function inbox(state, role, search) {
     event_id: eventId,
     targetId: people.peer.id,
     message: application.message,
+    supplemented: false,
     status,
     avatar_url: null,
     createdAt: state.event.home.as_of,
@@ -215,6 +227,20 @@ function inbox(state, role, search) {
   return role === "peer"
     ? { incoming: [received], outgoing: [], contacts }
     : { incoming: [], outgoing: [target], contacts };
+}
+
+function draftApplication(state, { role, body }) {
+  assert(role === "member" && state.published && state.thread && !state.application);
+  const { id, recommendation_id } = state.data.peer;
+  assert(state.shown.has(recommendation_id) && state.lookups.at(-1) === recommendation_id);
+  assert.deepEqual(ApplicationDraftInput.parse(body), {
+    event_id: eventId,
+    target_id: id,
+    recommendation_id,
+    variant: 0,
+  });
+  // 旧录制没有申请理由的模型答复，用缺字段的回包走手写入口。
+  return { json: {} };
 }
 
 function introduce(state, { role, body }) {
@@ -304,6 +330,8 @@ function response(state, input) {
   const { method, path, role } = input;
   assert(["member", "peer"].includes(role));
   if (method === "POST" && path === "/me/profile/publish") return publish(state, input);
+  if (method === "POST" && path === "/conversations/drafts/application")
+    return draftApplication(state, input);
   if (path.startsWith("/conversations/")) return conversation(state, input);
   if (method === "POST" && path === inboxPath) return introduce(state, input);
   if (method === "PATCH" && path === inboxPath + "/" + state.grant) return accept(state, input);
