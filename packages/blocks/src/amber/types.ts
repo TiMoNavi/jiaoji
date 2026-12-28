@@ -49,7 +49,7 @@ export interface AmberContact {
   headlineWithoutCodes?: string;
   topics?: string[];
   description?: string;
-  /** 头像：真实头像，或默认头像（null = 用默认的像素头像） */
+  /** 头像：真实头像，或默认头像（null = 用产品的方形卡通头像） */
   avatar?: AmberImage | null;
   qrCodes: Array<{ title: string; image: AmberImage }>;
   /** 没有 href 的是纯文字（例如只给部分人看的微信号） */

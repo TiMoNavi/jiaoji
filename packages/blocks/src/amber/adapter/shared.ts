@@ -102,6 +102,7 @@ export interface AdapterContext {
   mediaUrl: (mediaId: string) => string;
   ownerView: boolean;
   channels: ContactChannel[];
+  eventNeeds?: readonly string[];
 }
 
 export type ImageReference =
@@ -129,8 +130,14 @@ export const sectionsOf = (model: PageModel, type: string) =>
   model.sections.filter((s) => s.node.type === type);
 export const factsOf = (model: PageModel, type: string) =>
   sectionsOf(model, type).flatMap((s) => s.facts);
+// 早期快填把字段名写成了标题。这个标签不说明内容，也不能充当作品名或依据。
+export function contentTitle(...values: Array<string | undefined>) {
+  return values.find(
+    (value) => value?.trim() && !/^(?:我做过的事|我负责的部分|我能负责的部分)$/u.test(value.trim()),
+  );
+}
 export const titleOf = (s: Section | undefined, key: string, options: AmberOptions) => ({
-  title: s?.node.title || options.titles[key]?.title || "",
+  title: contentTitle(s?.node.title, options.titles[key]?.title) ?? "",
   subtitle: s?.node.subtitle || options.titles[key]?.subtitle,
 });
 

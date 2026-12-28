@@ -38,18 +38,10 @@ export function PreviewCard({ value, onOpen }: { value: CardPreview; onOpen: () 
 export function PreviewManual({ value }: { value: Extract<Preview, { tier: "manual" }> }) {
   return (
     <div className="pv-manual">
+      <ProfilePaper profile={value.profile} eventId={value.eventId} eventNeeds={value.needs} />
       <div className="pv-context">
-        {value.needs.length > 0 && (
-          <div>
-            <strong>这场想找</strong>
-            {value.needs.map((text, index) => (
-              <p key={index}>{text}</p>
-            ))}
-          </div>
-        )}
-        <small>联系方式 · 双方同意交换后可见</small>
+        <small>成为好友后，双方能看到彼此愿意给好友看的联系方式。</small>
       </div>
-      <ProfilePaper profile={value.profile} />
     </div>
   );
 }

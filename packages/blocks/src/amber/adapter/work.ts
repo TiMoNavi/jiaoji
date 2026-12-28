@@ -1,7 +1,8 @@
-import type { ProfileFact as Fact } from "@jiaoji/schema";
+import { richLineToText, type ProfileFact as Fact } from "@jiaoji/schema";
 import type { AmberPreviewItem } from "../types";
 import {
   bodyOf,
+  contentTitle,
   factData,
   factsOf,
   imageOf,
@@ -77,18 +78,19 @@ function experienceEntry(fact: Fact, context: AdapterContext) {
     }
   >(fact);
   const fallback = item.details?.length && item.period ? {} : experienceFallback(fact, item.title);
+  const details = item.details?.length ? item.details : fallback.detail ? [fallback.detail] : [];
+  const title = contentTitle(item.title, ...details.map(richLineToText), bodyOf(fact, item.title));
+  if (!title) return;
   return {
     period: item.period ?? fallback.period,
     start: item.start,
     location: item.location,
-    title: item.title,
+    title,
     role: credit(item),
-    details: (item.details?.length
-      ? item.details
-      : fallback.detail
-        ? [fallback.detail]
-        : []
-    ).filter((l) => !redundantLine(l, `${item.title} ${item.period ?? fallback.period ?? ""}`)),
+    details: details.filter(
+      (line) =>
+        !redundantLine(richLineToText(line), `${title} ${item.period ?? fallback.period ?? ""}`),
+    ),
     resources: item.resources,
     image: imageOf(item.image, context),
   };
@@ -97,15 +99,18 @@ function experienceEntry(fact: Fact, context: AdapterContext) {
 function addExperience({ model, data, context, options }: AdapterState) {
   /* 经历 */
   const exp = sectionsOf(model, "experience")[0];
-  if (exp) {
+  const entries = factsOf(model, "experience")
+    .map((fact) => experienceEntry(fact, context))
+    .filter((entry) => !!entry);
+  if (exp && entries.length) {
     data.experience = {
       ...titleOf(exp, "experience", options),
-      entries: factsOf(model, "experience").map((fact) => experienceEntry(fact, context)),
+      entries,
     };
   }
 }
 
-function projectPreview(fact: Fact, context: AdapterContext): AmberPreviewItem {
+function projectPreview(fact: Fact, context: AdapterContext): AmberPreviewItem | undefined {
   const item = factData<
     Credit & {
       title: string;
@@ -115,10 +120,13 @@ function projectPreview(fact: Fact, context: AdapterContext): AmberPreviewItem {
       image?: ImageReference;
     }
   >(fact);
+  const description = item.description ?? (item.note ? undefined : bodyOf(fact, item.title));
+  const title = contentTitle(item.title, description, item.note);
+  if (!title) return;
   return {
-    title: item.title,
-    note: credit(item, item.note),
-    description: item.description ?? (item.note ? undefined : bodyOf(fact, item.title)),
+    title,
+    note: credit(item, item.note === title ? undefined : item.note),
+    description: description === title ? undefined : description,
     href: item.href,
     image: imageOf(item.image, context),
   };
@@ -127,11 +135,13 @@ function projectPreview(fact: Fact, context: AdapterContext): AmberPreviewItem {
 function addProjects({ model, data, options, context }: AdapterState) {
   /* 作品：版式 case → 合作案例（竖版海报），其余 → 作品与产品 */
   for (const section of sectionsOf(model, "projects")) {
-    const items = section.facts.map((fact) => projectPreview(fact, context));
+    const items = section.facts
+      .map((fact) => projectPreview(fact, context))
+      .filter((entry) => !!entry);
+    if (!items.length) continue;
     if (section.node.variant === "case") {
       data.cases = {
-        title: section.node.title ?? options.titles.cases!.title,
-        subtitle: section.node.subtitle,
+        ...titleOf(section, "cases", options),
         items: [...(data.cases?.items ?? []), ...items],
       };
     } else {
@@ -209,12 +219,14 @@ export function addFeaturedProject({ model, data, context, options }: AdapterSta
         stats?: Array<{ value: string; label: string; basis?: string }>;
       }
     >(featured);
+    const name = contentTitle(item.name, item.lead, item.description, bodyOf(featured, item.name));
+    if (!name) return;
     data.featuredProject = {
       ...titleOf(sectionsOf(model, "featured")[0], "featured", options),
-      name: item.name,
-      lead: item.lead,
+      name,
+      lead: item.lead === name ? undefined : item.lead,
       role: credit(item, item.position),
-      description: item.description,
+      description: item.description === name ? undefined : item.description,
       href: item.href,
       image: imageOf(item.image, context),
       stats: (item.stats ?? []).map(

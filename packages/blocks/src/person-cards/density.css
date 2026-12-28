@@ -1,0 +1,72 @@
+/* 不同设备共用同一张 358 × 612 的画布。按可展示的栏目选字号，测量时如需换行再微调。 */
+.person-sheet .amber[data-density="mid"] {
+  --greeting-size: 44px;
+  --intro-size: 17.5px;
+  --portrait-width: 116px;
+  --bio-size: 15px;
+  --story-size: 18px;
+  --body-size: 14.5px;
+}
+.person-sheet .amber[data-density="few"] {
+  --greeting-size: 52px;
+  --intro-size: 20px;
+  --copy-width: 250px;
+  --portrait-width: 142px;
+  --bio-size: 15.5px;
+  --heading-size: 20px;
+  --story-size: 21px;
+  --body-size: 15px;
+  --tag-size: 14px;
+}
+.person-sheet .amber[data-density="few"] .cover {
+  padding-block: 32px 20px;
+  min-height: 146px;
+}
+.person-sheet .amber[data-density="few"] .bio-layout.has-portrait {
+  gap: 18px;
+}
+.person-sheet .amber[data-density="few"] .bio-facts {
+  gap: 5px;
+}
+.person-sheet .amber[data-density="few"] .bio-facts div {
+  padding-left: 0;
+}
+.person-sheet .amber[data-density="few"] .bio-facts div::before {
+  content: none;
+}
+.person-sheet .amber[data-density="few"] .section:only-child {
+  padding-block: 14px;
+}
+.person-sheet .amber .sheet-highlights:not(:has(> :not([hidden]))) {
+  flex: none;
+  height: 0;
+}
+.person-sheet .amber:not(:has(.sheet-highlights > :not([hidden]))) {
+  justify-content: space-evenly;
+}
+.person-sheet
+  .amber[data-packed]
+  :is(.section, .sheet-highlights > .section:only-child, .cloud-block) {
+  padding-block: 6px;
+}
+.person-sheet .amber[data-packed] .cover {
+  padding-block: 16px 8px;
+}
+.person-sheet .amber[data-packed] .interest-list li {
+  padding-block-end: 0;
+}
+.person-sheet .amber[data-packed] .section-heading {
+  margin-bottom: 3px;
+}
+.person-sheet .amber[data-packed] .jd-reason {
+  margin-top: 0;
+}
+.person-sheet .amber .jd-photo,
+.person-sheet .amber .bio,
+.person-sheet .amber .bio-facts,
+.person-sheet .amber .bio-facts div {
+  min-width: 0;
+}
+.person-sheet .amber .section {
+  animation: none;
+}

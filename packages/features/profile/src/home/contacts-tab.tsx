@@ -137,7 +137,7 @@ function ContactRows({ list }: { list: ContactList }) {
     return (
       <EmptyState
         title="还没有留联系方式"
-        text="默认要互相同意交换后才能看到。你也可以只留给自己，或让同场的人看到。"
+        text="默认只有好友能看到。你也可以只留给自己，或让同场的人看到。"
         action={<Button onClick={() => edit("new")}>添加联系方式</Button>}
       />
     );
@@ -160,7 +160,7 @@ export function ContactsTab(props: ContactsProps) {
           <h2>联系方式</h2>
           <p>
             每条联系方式单独设置可见范围，AI
-            看不到。分享长图默认带上你愿意交换的联系方式，“只有我”的条目除外。发送前可以去掉。
+            看不到。分享长图默认带上“只有我”以外的联系方式，包括仅好友可见的条目。发送前可以去掉。
           </p>
         </div>
         {!form && !mutationError && items.length > 0 && items.length < MAX_CONTACTS && (

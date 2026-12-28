@@ -1,6 +1,14 @@
 import type { ProfileFact as Fact } from "@jiaoji/schema";
 import type { AmberInterest } from "../types";
-import { bodyOf, factData, factsOf, sectionsOf, titleOf, type AdapterState } from "./shared";
+import {
+  bodyOf,
+  contentTitle,
+  factData,
+  factsOf,
+  sectionsOf,
+  titleOf,
+  type AdapterState,
+} from "./shared";
 
 /* 其余小模块：论文、演讲、仓库、奖项、语言、书影音、地点，都用“具体合作方式”的列表版式（每条一个标题、一行副题、一句说明） */
 const KIND = {
@@ -149,7 +157,7 @@ export function addOffers({ model, options, lists }: AdapterState) {
           .map((b) => {
             if (!b) return undefined;
             if (b.block === "experience" || b.block === "projects")
-              return factData<{ title: string }>(b).title;
+              return contentTitle(factData<{ title: string }>(b).title, b.text);
             return undefined;
           })
           .filter((t): t is string => !!t);

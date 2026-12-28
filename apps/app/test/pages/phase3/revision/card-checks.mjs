@@ -47,7 +47,8 @@ function linesOf(sheet) {
 function dimensions(sheet) {
   const paper = sheet.getBoundingClientRect();
   const canvas = sheet.querySelector(".amber").getBoundingClientRect();
-  const portrait = sheet.querySelector("img.portrait");
+  const portrait = sheet.querySelector("img.portrait, .default-avatar.portrait img");
+  const density = sheet.querySelector(".amber").dataset.density;
   const image = portrait.getBoundingClientRect();
   const inside =
     paper.left >= 0 && paper.top >= 0 && paper.right <= innerWidth && paper.bottom <= innerHeight;
@@ -67,7 +68,18 @@ function dimensions(sheet) {
   const relative = [image.x - paper.x, image.y - paper.y, image.width, image.height].map(
     (n) => (n * 358) / paper.width,
   );
-  return { width: paper.width, height: paper.height, inside, visible, same, photo, relative };
+  const greeting = parseFloat(getComputedStyle(sheet.querySelector(".greeting")).fontSize);
+  return {
+    width: paper.width,
+    height: paper.height,
+    inside,
+    visible,
+    same,
+    photo,
+    relative,
+    density,
+    greeting,
+  };
 }
 
 function checkWords({ fragments, clipped, reasonLine }, person) {
@@ -87,12 +99,9 @@ function checkWords({ fragments, clipped, reasonLine }, person) {
     ...(card.strengths ?? []),
     ...(card.interests ?? []).map((item) => item.title),
     ...(card.stats ?? []).flatMap((item) => [item.value, item.label, item.basis]),
-    ...(card.timeline ?? []).flatMap((item) => [
-      item.title,
-      item.period,
-      item.location,
-      item.detail,
-    ]),
+    ...(card.timeline ?? [])
+      .flatMap((item) => [item.title, item.period, item.location, item.detail])
+      .filter(Boolean),
     ...card.offers.flatMap((line) => line.split("：")),
     "为什么是 TA",
     reason,
@@ -136,20 +145,28 @@ async function checkInterests(sheet, person) {
 export async function checkCard(page, person, previous) {
   const face = button(page, "看" + person.display_name + "的完整画像");
   const sheet = face.locator(".person-sheet");
-  const photo = sheet.locator('img.portrait[src="' + person.card.avatar.src + '"]');
+  const photo = sheet.locator(person.card.avatar ? "img.portrait" : ".default-avatar.portrait img");
   await photo.waitFor();
   await photo.evaluate((image) => image.decode());
   await page.locator(".jd-yes:enabled").waitFor();
   await ready(page);
+  const src = await photo.getAttribute("src");
+  assert.equal(src, person.card.avatar?.src ?? "/avatars/default-rect.png");
+  assert.equal(await sheet.locator(".default-avatar svg").count(), 0);
   assert.equal(await sheet.locator("a, .qr-list, .contact-card, .mail-channels").count(), 0);
   assert.equal(await sheet.locator("img").count(), 1);
   const size = await sheet.evaluate(dimensions);
   assert(size.inside && size.same && size.visible, "整张卡应在屏内，且没有被覆盖或裁切");
   assert(size.width > 200 && Math.abs(size.height - (size.width * 612) / 358) < 0.1, "画布变形");
+  const [portraitWidth, greeting] = { rich: [104, 40], mid: [116, 44], few: [142, 52] }[
+    size.density
+  ];
   assert(
-    size.photo && Math.abs(size.relative[2] - 104) < 0.1 && Math.abs(size.relative[3] - 134) < 0.1,
-    "头像缺失或变形",
+    size.photo && Math.abs(size.relative[2] - portraitWidth) < 0.1,
+    "头像没有跟随内容多少变化",
   );
+  assert(Math.abs(size.relative[3] - (portraitWidth * 4) / 3) < 0.1, "头像变形");
+  assert.equal(size.greeting, greeting, "封面字号没有跟随内容多少变化");
   const sample = { ...size, ...(await sheet.evaluate(linesOf)) };
   checkWords(sample, person);
   if (person.card.timeline) {

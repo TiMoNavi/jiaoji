@@ -11,7 +11,7 @@ import {
 
 export const audiences: Record<Audience, string> = {
   owner: "仅自己",
-  connected: "已交换联系方式的人",
+  connected: "好友",
   event: "同场成员",
   members: "登录成员",
   public: "公开",

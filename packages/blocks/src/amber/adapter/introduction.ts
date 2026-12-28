@@ -44,13 +44,14 @@ function addCover({ data, model, profile, options }: AdapterState) {
       updated: updatedText(profile.meta.updatedAt),
       introduction: coverText.intro,
       // 只有一个目标时，封面后的单格导航会重复栏目标题并占满一行。
-      shortcuts: options.shortcuts
-        ? SHORTCUTS.filter(
-            ({ id }) => sectionsOf(model, id === "products" ? "projects" : id).length > 0,
-          ).length > 1
+      shortcuts:
+        options.shortcuts &&
+        SHORTCUTS.some(
+          ({ id }) =>
+            id !== "about" && sectionsOf(model, id === "products" ? "projects" : id).length > 0,
+        )
           ? SHORTCUTS
-          : undefined
-        : undefined,
+          : undefined,
     };
   }
 }

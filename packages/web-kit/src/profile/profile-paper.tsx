@@ -8,13 +8,11 @@ import { reviewVisible } from "../lib/visible-review";
 import "@jiaoji/motion/styles.css";
 import "@jiaoji/blocks/styles.css";
 import "@jiaoji/blocks/amber.css";
-import { PaperControls } from "./paper-controls";
+import { PaperSize } from "./paper-size";
 import "./paper.css";
 import "./paper-layout.css";
 import "./paper-sections.css";
-import "./paper-brief.css";
-
-export { watchPaper } from "./paper-zoom";
+import "./paper-mobile.css";
 
 // 同一窗口可能同时打开草稿、别人的主页和导出预览，锚点只在当前说明书内查找。
 function openSection(event: React.MouseEvent<HTMLDivElement>) {
@@ -40,19 +38,30 @@ export interface EventPaperProps {
 }
 
 // 休闲局的单屏名片会省略兴趣和作品。打开全文、预览或存长图时一律按说明书展示。
-export function ProfilePaper({ profile, channels }: EventPaperProps & { profile: ProfileData }) {
+export function ProfilePaper({
+  profile,
+  channels,
+  eventId,
+  eventNeeds,
+}: EventPaperProps & { profile: ProfileData }) {
   const rootId = useId();
+  const sameEvent = eventId && (profile.scope === "global" || profile.scope === "event:" + eventId);
+  const view = profile.meta.view;
+  const eventReader = sameEvent && (view === "event" || view === "owner" || view === "connected");
+  const showChannels = view && view !== "anyone" && (!eventId || eventReader);
   return (
     <div className="profile-paper" onClick={openSection}>
       <div className="profile-document">
         <ProfilePage
           profile={profile}
-          channels={channels}
+          channels={showChannels ? channels : undefined}
+          eventNeeds={eventReader ? (eventNeeds ?? []) : undefined}
+          chrome={!eventId}
           mode="embedded"
           rootId={rootId}
           template="manual"
         />
-        <PaperControls rootId={rootId} />
+        <PaperSize rootId={rootId} />
       </div>
     </div>
   );
@@ -102,10 +111,10 @@ export function usePublishedProfile(handle?: string | null, version = "", live =
 
 export function PublishedPaper({
   source,
-  channels,
+  ...props
 }: EventPaperProps & { source: ReturnType<typeof usePublishedProfile> }) {
   const { page, retry } = source;
-  if (page.status === "ready") return <ProfilePaper profile={page.profile} channels={channels} />;
+  if (page.status === "ready") return <ProfilePaper profile={page.profile} {...props} />;
   return (
     <div className="paper-state" role="status">
       {page.status === "error" ? (

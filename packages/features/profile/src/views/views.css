@@ -80,36 +80,14 @@
   outline: 3px solid var(--pv-violet);
   outline-offset: -3px;
 }
-.pv-manual .pv-context p {
-  margin: 0;
-  line-height: 1.6;
-  color: inherit;
-  font-size: 15px;
+.pv-context {
+  color: var(--pv-muted);
+  padding: 14px 18px;
+  background: #f6f4ff;
 }
 .pv-context small {
-  color: var(--pv-muted);
   font-size: 14px;
 }
 .pv-fields dd {
   margin: 0;
-}
-.pv-context {
-  display: grid;
-  gap: 4px;
-  color: #443575;
-  border-radius: 16px;
-  padding: 12px 14px;
-  background: #f6f4ff;
-}
-.pv-context strong {
-  display: flex;
-  gap: 6px;
-  align-items: center;
-  color: #4832b0;
-  font-size: 14px;
-}
-.pv-context {
-  border-radius: 0;
-  gap: 8px;
-  padding: 14px 18px;
 }

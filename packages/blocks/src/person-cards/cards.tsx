@@ -5,7 +5,6 @@ import type { MatchPersonCard } from "@jiaoji/schema";
 import { About, Cloud, CloudFallback, Cover, Experience, Lists, Stats } from "../amber/sections";
 import { ProfilePortrait } from "../amber/sections/photo";
 import type { AmberCloud } from "../amber/types";
-import { DEFAULT_AVATAR_URLS } from "../avatar-art";
 import { contents, front, labels, sentence, whole } from "./content";
 import { useWholeRows } from "./whole-rows";
 
@@ -23,9 +22,9 @@ function Words({ cloud, anchor }: { cloud?: AmberCloud; anchor: string }) {
   return <Group cloud={cloud} anchor={anchor} />;
 }
 
-function Highlights({ id, name, card }: { id: string; name: string; card: MatchPersonCard }) {
-  const { data, strengths, interests } = contents(id, name, card);
-  const slot = useWholeRows<HTMLDivElement>();
+function Highlights({ id, content }: { id: string; content: ReturnType<typeof contents> }) {
+  const { data, strengths, interests } = content;
+  const slot = useWholeRows<HTMLDivElement>("sheet", content.density);
   return (
     <div className="sheet-highlights" ref={slot}>
       <Words cloud={strengths} anchor={id + "-strengths"} />
@@ -43,15 +42,15 @@ export function PersonSheet({ name, avatar, card, reason, reasonTitle }: Sheet) 
   const person = whole(name, 40) || "本场成员";
   const data = front(person, avatar, card);
   const why = sentence(reason, 50);
-  const short = (data.cover?.introduction?.length ?? 0) <= 20;
+  const content = card && contents(id, person, card);
   return (
     <div className="person-sheet">
-      <div className="amber" data-mode="embedded" data-short={short || undefined}>
+      <div className="amber" data-mode="embedded" data-density={content?.density ?? "few"}>
         <Cover data={data} anchor={id + "-cover"} />
         <div className="jd-photo">
           <About data={data} anchor={id + "-about"} />
         </div>
-        {card && <Highlights id={id} name={person} card={card} />}
+        {content && <Highlights id={id} content={content} />}
         {why && (
           <blockquote className="about-motto jd-reason">
             <b>
@@ -68,7 +67,7 @@ export function PersonSheet({ name, avatar, card, reason, reasonTitle }: Sheet) 
 type Brief = Pick<Sheet, "name" | "avatar"> & { tagline?: string; tags?: string[] };
 
 export function PersonSlip({ name, tagline, avatar, tags }: Brief) {
-  const slot = useWholeRows<HTMLSpanElement>();
+  const slot = useWholeRows<HTMLSpanElement>("slip");
   const person = whole(name, 40) || "本场成员";
   const intro = sentence(tagline, 48);
   const shown = labels(tags);
@@ -77,7 +76,7 @@ export function PersonSlip({ name, tagline, avatar, tags }: Brief) {
       <span className="amber" data-mode="embedded">
         <span className="hero-grid" aria-hidden="true" />
         <span className="slip-copy" ref={slot}>
-          <b data-long={[...person].length > 12 || undefined}>{person}</b>
+          <b data-long={[...person].length > 10 || undefined}>{person}</b>
           {intro && <span className="slip-intro">{intro}</span>}
           {!!shown.length && (
             <span className="slip-tags">
@@ -87,10 +86,7 @@ export function PersonSlip({ name, tagline, avatar, tags }: Brief) {
             </span>
           )}
         </span>
-        <ProfilePortrait
-          media={avatar ? { src: avatar } : null}
-          fallback={DEFAULT_AVATAR_URLS.circle}
-        />
+        <ProfilePortrait media={avatar ? { src: avatar } : null} />
       </span>
     </span>
   );

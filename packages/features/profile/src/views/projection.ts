@@ -92,7 +92,7 @@ export function projectTier(target: Target, input: ProfileData, needs: string[] 
   const profile = documentFor(parsed.data, eventId);
   if (tier === "share") return { tier, profile } as const;
   const card = matchPersonCard(profile, eventId && tier !== "brief" ? needs : []);
-  if (tier === "manual") return { tier, profile, needs: card.needs } as const;
+  if (tier === "manual") return { tier, profile, eventId, needs: card.needs } as const;
   const name = matchCardText(profile.owner.displayName) || "交集成员";
   if (tier === "card") return { tier, name, card } as const;
   const tags = briefTags(profile);

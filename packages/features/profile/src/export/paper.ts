@@ -1,6 +1,6 @@
 import { preparePaperImages } from "./photos";
 
-// 390 仅限定导出预览的外框。纸内仍按 868px 排版，PNG 输出 1080px。
+// 390 是导出预览的外框，按 456px 的手机纸面断行，PNG 输出 1080px。
 export const paperWidth = 390;
 const rootStyles =
   /(?:\.share-sheet\b|\.profile-paper\b|\.profile-document\b|\.amber\b|\.jp-|\.default-avatar\b)/;
@@ -47,7 +47,7 @@ function paperStyles() {
 function documentCopy(paper: HTMLElement) {
   const copy = paper.cloneNode(true) as HTMLElement;
   for (const node of copy.querySelectorAll(
-    ".mesh-live, .paper-contents nav, .paper-zoom, .skip-link, .rail, script",
+    ".mesh-live, .paper-contents nav, .skip-link, .rail, script",
   ))
     node.remove();
   for (const link of copy.querySelectorAll("[href]")) link.removeAttribute("href");

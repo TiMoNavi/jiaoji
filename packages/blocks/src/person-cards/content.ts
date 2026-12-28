@@ -1,6 +1,6 @@
 import { matchCardText, type MatchPersonCard } from "@jiaoji/schema";
 import type { AmberCloud, AmberData } from "../amber/types";
-import { DEFAULT_AVATAR_URLS } from "../avatar-art";
+import { contentTitle } from "../amber/adapter/shared";
 
 type Story = NonNullable<MatchPersonCard["timeline"]>[number];
 
@@ -49,7 +49,6 @@ function facts(name: string, card?: MatchPersonCard) {
 export function front(name: string, avatar?: string, card?: MatchPersonCard): AmberData {
   return {
     name,
-    avatarUrls: { rect: DEFAULT_AVATAR_URLS.circle },
     cover: {
       greeting: "Hello,",
       introduction: sentence(card?.tagline, 42),
@@ -79,9 +78,14 @@ function cloud(values: string[], interest: boolean): AmberCloud | undefined {
 }
 
 function story(card: MatchPersonCard) {
-  const item = card.timeline?.find((row) => whole(row.title, 32));
-  if (item) return item;
-  const title = card.work.map((line) => whole(line, 42)).find(Boolean);
+  for (const row of card.timeline ?? []) {
+    const original = whole(row.title, 120);
+    if (!original) continue;
+    const detail = whole(row.detail, 500);
+    const title = contentTitle(original, detail);
+    if (title) return { ...row, title, detail: detail === title ? undefined : detail };
+  }
+  const title = contentTitle(...card.work.map((line) => whole(line, 42)));
   if (title) return { title };
 }
 
@@ -95,7 +99,7 @@ function experience(item?: Story): AmberData["experience"] {
         title: item.title,
         period: whole(item.period, 18),
         location: whole(item.location, 12),
-        role: sentence(item.detail, 38),
+        role: item.detail,
       },
     ],
   };
@@ -159,5 +163,9 @@ export function contents(id: string, name: string, card: MatchPersonCard) {
     experience: experience(story(card)),
     lists: lists(id, card, strengths, interests),
   };
-  return { data, strengths, interests };
+  const count = [data.experience, strengths, data.stats, ...(data.lists ?? []), interests].filter(
+    Boolean,
+  ).length;
+  const density = count < 2 ? "few" : count > 2 || (strengths && data.experience) ? "rich" : "mid";
+  return { data, strengths, interests, density };
 }

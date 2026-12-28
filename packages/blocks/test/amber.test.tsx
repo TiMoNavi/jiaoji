@@ -29,11 +29,11 @@ describe("默认头像", () => {
         },
       ]),
     );
-  it("没有头像时“关于我”用长方形默认头像，图片地址可换，图下垫着像素小人兜底", () => {
+  it("没有头像时“关于我”用长方形默认头像，图片地址可换，不绘制像素人", () => {
     const out = renderToStaticMarkup(<ProfilePage profile={about()} />);
     expect(out).toContain('data-shape="rect"');
     expect(out).toContain('src="/avatars/default-rect.png"');
-    expect(out).toContain('data-placeholder="avatar"');
+    expect(out).not.toContain('data-placeholder="avatar"');
     const custom = renderToStaticMarkup(
       <ProfilePage profile={about()} options={{ avatarUrls: { rect: "/x/r.png" } }} />,
     );
@@ -52,13 +52,13 @@ describe("默认头像", () => {
     expect(html).not.toContain('aria-label="快捷入口"');
     expect(html).toContain('src="/avatars/default-rect.png"');
   });
-  it("联系面板默认用“Hi!”插画，不拿本人照片顶替", () => {
+  it("联系面板默认用方形卡通插画，不拿本人照片顶替", () => {
     const profile = ProfileData.parse(structuredClone(amberProfile));
     profile.owner.avatar = { src: "/me.jpg", alt: "我" };
     for (const b of profile.layout.blocks)
       if (b.type === "contact") delete (b.props as Record<string, unknown>).avatar;
     const out = renderToStaticMarkup(<ProfilePage profile={profile} />);
-    expect(out).toContain("/avatars/contact-hi.png");
+    expect(out).toContain("/avatars/default-square.png");
   });
 });
 

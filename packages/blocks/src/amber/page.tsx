@@ -1,6 +1,5 @@
 import type { ReactNode } from "react";
 import { AmberRuntime } from "./runtime";
-import { ProfilePortrait } from "./sections/photo";
 import {
   About,
   Clouds,
@@ -79,11 +78,10 @@ function sectionRenderers(
   data: AmberData,
   cloudMin: number,
   entries: TocEntry[],
-  embedded: boolean,
 ): Record<AmberModule, () => ReactNode> {
   const has = (id: string) => entries.some((entry) => entry.id === id);
   return {
-    opening: () => <Opening data={data} has={has} embedded={embedded} />,
+    opening: () => <Opening data={data} has={has} />,
     about: () => <About data={data} />,
     social: () => <Previews id="social" data={data} />,
     clouds: () => <Clouds data={data} min={cloudMin} />,
@@ -141,9 +139,6 @@ function TopBar({ data, entries, embedded }: Navigation & { data: AmberData }) {
       <header className="topbar">
         <div className="topbar-inner">
           <a className="signature" href={data.cover ? "#cover" : "#main-content"}>
-            {embedded && !data.about && !data.cover ? (
-              <ProfilePortrait media={data.logo} fallback={data.avatarUrls?.rect} />
-            ) : null}
             <span>
               <strong title={data.name}>{data.name || "个人说明书"}</strong>
               {data.name ? <small>个人说明书</small> : null}
@@ -174,7 +169,7 @@ function Chapters({
   embedded,
   chrome,
 }: AmberPageProps & Navigation) {
-  const render = sectionRenderers(data, cloudMin, entries, embedded);
+  const render = sectionRenderers(data, cloudMin, entries);
   const empty = !data.cover && !entries.length && !data.text?.length;
   return (
     <div
@@ -183,7 +178,7 @@ function Chapters({
       role={embedded ? undefined : "main"}
       tabIndex={-1}
     >
-      {empty && chrome ? (
+      {empty && (chrome || embedded) ? (
         <p className="paper-state" role="status">
           暂时没有可查看的画像
         </p>
@@ -196,34 +191,39 @@ function Chapters({
   );
 }
 
-// 只看当前读者能看到的栏目，不能因隐藏的经历、照片或草稿改变页面密度。
-function briefFormat(data: AmberData, entries: TocEntry[]) {
-  if (data.life?.photos.length || data.text?.length) return;
-  if (entries.some(({ id }) => !["opening", "offers", "life", "contact"].includes(id))) return;
-  const interests = data.life?.interests.length ?? 0;
-  const offers = data.lists?.find(({ id }) => id === "offers")?.items.length ?? 0;
-  if (interests + offers > 2) return;
-  if (data.cover) return "intro";
-  if (interests || offers) return "signature";
+// 只有名字或兴趣时，用本人已有的称呼填右栏，头像仍在同一行左侧。
+function withIdentity(data: AmberData): AmberData {
+  if (!data.name || (data.about && data.cover)) return data;
+  const about = data.about ?? {
+    title: "关于我",
+    subtitle: "About me",
+    portrait: data.logo ?? null,
+  };
+  const facts = about.facts ?? [];
+  if (facts.some(([, value]) => value === data.name)) return data;
+  return {
+    ...data,
+    about: { ...about, facts: [["叫我", data.name], ...facts] },
+  };
 }
 
 export function AmberPage({
-  data,
+  data: input,
   mode = "page",
   chrome = true,
   order = DEFAULT_ORDER,
   cloudMin = 3,
   rootId = "amber-root",
 }: AmberPageProps) {
-  const entries = toc(data, order);
   const embedded = mode === "embedded";
+  const data = embedded ? withIdentity(input) : input;
+  const entries = toc(data, order);
   const showChrome = chrome && (embedded || data.cover !== undefined);
-  const brief = embedded ? briefFormat(data, entries) : undefined;
-  const showContents = showChrome && entries.length > (brief ? 1 : 0);
+  const showContents = showChrome && entries.length > (embedded ? 1 : 0);
   const chapters = { data, entries, order, cloudMin, embedded, chrome: showChrome };
   return (
     <div className="amber-fit">
-      <div className="amber" id={rootId} data-mode={mode} data-template="manual" data-brief={brief}>
+      <div className="amber" id={rootId} data-mode={mode} data-template="manual">
         {showChrome ? <TopBar data={data} entries={entries} embedded={embedded} /> : null}
         <div className="layout">
           {showContents ? <TableOfContents entries={entries} /> : null}
