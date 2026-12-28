@@ -1,5 +1,7 @@
 import { useState, useMemo, useRef, useCallback, useEffect, type ComponentType } from "react";
 import { mailboxLoader } from "./loader";
+import { LOGOUT_SIGNAL } from "@jiaoji/web-kit/lib/session";
+import { mailboxAccount, watchMailboxFocus } from "./account";
 import type { ContactActions } from "@jiaoji/web-kit/contacts";
 import { inViewport, reviewVisible } from "@jiaoji/web-kit/lib/visible-review";
 import { refresh, type Actions, type Decision, type Snapshot } from "./refresh";
@@ -23,13 +25,17 @@ function useReload(load: () => void, clear: () => void, hide: () => void) {
       else load();
     }
     function restore(event: PageTransitionEvent) {
-      if (event.persisted) load();
+      if (event.persisted) change();
     }
     function accountChanged() {
       lock();
       if (!document.hidden) load();
     }
     function storage(event: StorageEvent) {
+      if (event.key === LOGOUT_SIGNAL && event.newValue) {
+        lock();
+        return window.location.reload();
+      }
       if (!event.key || event.key.startsWith("jiaoji-account")) accountChanged();
     }
     change();
@@ -84,15 +90,52 @@ function useVisibleRequests(
   return list;
 }
 
-function useLiveInbox(actions: Actions) {
+function useAccountFocus(
+  verify: (signal: AbortSignal) => Promise<void>,
+  cancel: () => void,
+  commit: (snapshot: Snapshot) => void,
+  active: boolean,
+) {
+  const [checking, set] = useState(false);
+  useEffect(() => {
+    if (!active) return;
+    const stop = watchMailboxFocus({
+      verify,
+      checking: set,
+      fail() {
+        cancel();
+        commit({ error: "暂时无法确认当前账号，请刷新收件箱。" });
+      },
+    });
+    return () => {
+      stop();
+      set(false);
+    };
+  }, [active, verify, cancel, commit]);
+  return checking;
+}
+
+function useLiveInbox(features: Actions) {
   const [snapshot, setSnapshot] = useState<Snapshot>({});
   const [busy, setBusy] = useState(true);
-  const list = useVisibleRequests(actions, snapshot, setSnapshot, busy);
   const [profile, setProfile] = useState<Row | null>(null);
   const hide = useCallback(() => {
     setSnapshot({});
     setProfile(null);
   }, []);
+  const commit = useCallback((fresh: Snapshot) => {
+    setSnapshot(fresh);
+    setBusy(false);
+  }, []);
+  const { actions, verify } = useMemo(
+    () =>
+      mailboxAccount(features, () => {
+        hide();
+        window.location.reload();
+      }),
+    [features, hide],
+  );
+  const list = useVisibleRequests(actions, snapshot, setSnapshot, busy);
   const loader = useMemo(
     () =>
       mailboxLoader(actions, {
@@ -101,15 +144,13 @@ function useLiveInbox(actions: Actions) {
           setProfile(null);
           setBusy(true);
         },
-        commit(fresh) {
-          setSnapshot(fresh);
-          setBusy(false);
-        },
+        commit,
       }),
-    [actions, hide],
+    [actions, hide, commit],
   );
   useReload(loader.load, loader.cancel, hide);
-  return { ...snapshot, list, ...loader, busy, profile, setProfile };
+  const checking = useAccountFocus(verify, loader.cancel, commit, !!snapshot.data);
+  return { ...snapshot, list, ...loader, checking, busy, profile, setProfile };
 }
 
 export function useMailbox(actions: Features, scope: ListScope, onChange?: () => void) {

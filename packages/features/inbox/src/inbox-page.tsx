@@ -159,7 +159,13 @@ function MailboxView({ contacts, scope }: { contacts: Features; scope: ListScope
     <>
       <InboxNav state={state} />
       <Backlog state={state} />
-      <section ref={state.list} className="mail-list" aria-label="申请记录" aria-busy={state.busy}>
+      <section
+        ref={state.list}
+        className="mail-list"
+        data-checking={state.checking || undefined}
+        aria-label="申请记录"
+        aria-busy={state.busy || state.checking}
+      >
         <RequestList state={state} />
       </section>
       <aside className="mail-privacy">
@@ -185,7 +191,8 @@ function PanelView({ contacts, eventId, tab, onChange }: PanelProps & { contacts
       <section
         className="mail-list"
         ref={state.list}
-        aria-busy={state.busy}
+        data-checking={state.checking || undefined}
+        aria-busy={state.busy || state.checking}
         aria-label={tab === "incoming" ? "想认识我的" : "我想认识的"}
       >
         <InboxStatus state={state} compact />
