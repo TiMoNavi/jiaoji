@@ -8,6 +8,7 @@ import {
   composer,
   observeApplications,
   profile,
+  readOnClick,
   replayDraft,
   requests,
   sendChecked,
@@ -145,7 +146,7 @@ async function supplement(sender, receiver, event, id) {
   await click(outgoing, "补一句");
   await outgoing.getByRole("textbox", { name: "补充留言" }).fill(followUp);
   await click(outgoing, "发送补充");
-  await click(outgoing, "详情");
+  await readOnClick(sender.page, outgoing, "详情", receiver);
   const expected = firstReason + "\n" + followUp;
   await outgoing.locator(".mail-note").filter({ hasText: followUp }).waitFor();
   check(
@@ -160,8 +161,8 @@ async function deferThenRetract(a, b, event, capture) {
   const id = await dispatch(a, b, event, firstReason);
   await supplement(a, b, event, id);
   const incoming = await drawer(b, event, /想认识我的/);
-  await click(incoming, "详情");
-  const note = await incoming.locator(".mail-note").textContent();
+  await readOnClick(b.page, incoming, "详情", a);
+  const note = await incoming.locator(".mail-card .mail-note").textContent();
   check(note === firstReason + "\n" + followUp, "收件人看不到原话和补句");
   exclude(await incoming.innerText(), a.contact, b.contact);
   await capture?.(b.page, "received");
@@ -241,8 +242,8 @@ export async function acceptInDrawer(host, seeker, guest) {
   const id = await dispatch(seeker, guest, event, firstReason);
   const incoming = await drawer(guest, event, /想认识我的/);
   await label(incoming, firstReason).waitFor();
-  await click(incoming, "详情");
-  const reason = label(incoming, firstReason);
+  await readOnClick(guest.page, incoming, "详情", seeker);
+  const reason = label(incoming.locator(".mail-card"), firstReason);
   await reason.waitFor();
   const visible = await reason.evaluate((node) => {
     const { left, top, width, height } = node.getBoundingClientRect();

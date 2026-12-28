@@ -11,7 +11,7 @@ import { outputFolder, ready, shot, viewports } from "./capture.mjs";
 import { cardReason } from "./discover-controls.mjs";
 import { button, click, film, link, pause, show } from "./scenes/browser.mjs";
 import { site } from "./scenes/stage.mjs";
-import { readEvidence } from "./meeting-evidence.mjs";
+import { assertDisplayable, readEvidence } from "./meeting-evidence.mjs";
 import { meetingState } from "./meeting-data.mjs";
 import { apply, exchange, protectRecording } from "./meeting-mail.mjs";
 import { previewPanel, stageOf } from "./wizard.mjs";
@@ -139,11 +139,12 @@ function recordedReason(value) {
 async function recordedCard(page, match) {
   const row = card(page);
   const highlights = row.locator(".sheet-highlights");
-  await highlights.locator(":scope > :visible").first().waitFor();
+  const story = highlights.locator(".timeline-copy h3:visible");
+  await story.waitFor();
   const history =
     match.card.timeline?.find((item) => [...item.title].length <= 32)?.title ??
     match.card.work.find((item) => [...item].length <= 42);
-  assert.equal(await highlights.locator(".timeline-copy h3").textContent(), history);
+  assert.equal(await story.innerText(), history);
   assert((await highlights.locator('[id$="-offers"],[id$="-strengths"]').count()) > 0);
   assert.equal(await highlights.locator('[id$="-needs"]').count(), 0);
   assert(!(await highlights.textContent()).includes(data.need.rank[0].text));
@@ -291,6 +292,22 @@ function writes(state) {
   ]);
 }
 
+async function checkFrame(page) {
+  const text = await page.locator("body").innerText();
+  const values = await page
+    .locator("textarea:visible,input:visible")
+    .evaluateAll((fields) => fields.map((field) => field.value));
+  assertDisplayable([text, ...values]);
+  assert.equal(
+    await page
+      .locator(
+        '.jj-friend-channels:visible, .contact-links:visible, .profile-document #contact:visible, .qr-list:visible, img[alt*="二维码"]:visible',
+      )
+      .count(),
+    0,
+  );
+}
+
 async function play({ state, open, record }) {
   const peer = await open("peer");
   const page = await open("member");
@@ -298,15 +315,7 @@ async function play({ state, open, record }) {
   await locked(page, state);
   const images = [];
   const snap = async (actor, name) => {
-    assert(!(await actor.locator("body").innerText()).includes("@exchange.example.test"));
-    assert.equal(
-      await actor
-        .locator(
-          '.jj-friend-channels:visible, .profile-document #contact:visible, .qr-list:visible, img[alt*="二维码"]:visible',
-        )
-        .count(),
-      0,
-    );
+    await checkFrame(actor);
     images.push(await shot(actor, folder, "meeting-" + name));
   };
   const video = await record(page, async ({ focus }) => {

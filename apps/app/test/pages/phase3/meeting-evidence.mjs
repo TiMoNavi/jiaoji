@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFile, realpath, stat } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { isDeepStrictEqual } from "node:util";
 import {
   DiscoveryFeed,
   PersonDetail,
@@ -36,8 +37,23 @@ export async function readSource(directory, name) {
   return data;
 }
 
+// 先去掉完整的内部编号，避免把纯数字 UUID 的片段连成手机号。普通年份和时间戳可保留。
+const identifier = /(?<![a-f\d])[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}(?![a-f\d])/giu;
+const mobile = /(?<!\d)(?:(?:\+|00)?86[ .-]*)?1[ .-]*[3-9](?:[ .-]*\d){9}(?!\d)/u;
+const messenger =
+  /(?:微\s*信|[vw]信|wechat|weixin|\b(?:vx|wx|qq)|扣扣)\s*(?:号(?:码)?|账号|id)?\s*[是为]?\s*[:=]?\s*@?[a-z\d][\w-]{4,}|wxid_[\w-]+/iu;
+const contactField =
+  /"(?:wechat|weixin|wx|vx|qq|mobile|phone|email)"\s*:\s*"[^"]+"|"kind"\s*:\s*"(?:wechat|qq|phone|email)"/iu;
+
 export function assertDisplayable(value) {
-  const text = JSON.stringify(value);
+  const text = JSON.stringify(value)
+    .normalize("NFKC")
+    .replace(/\p{Cf}/gu, "");
+  const plain = text.replace(identifier, "UUID").replace(/\\[nrt]/gu, " ");
+  assert(
+    !mobile.test(plain) && !messenger.test(plain) && !contactField.test(text),
+    "录制内容含未获许可的联系方式",
+  );
   const local = /[a-z]:\\|127\.0\.0\.1|localhost|https?:\/\/|[a-z0-9._+-]+@[a-z0-9.-]+\.[a-z]+/i;
   assert(!local.test(text), "录制材料中包含本机路径、邮箱或外部地址");
   assert(
@@ -54,7 +70,7 @@ function checkedStep(start, end, owner) {
       ProfileFirstStep.safeParse(step).success && step.draft_version === checked.draft_version,
     );
     assert(step.display_name === owner.display_name);
-    assert.deepEqual(step.material_ids, start.filled.material_ids);
+    assert(isDeepStrictEqual(step.material_ids, start.filled.material_ids), "核对材料与访谈不一致");
     const proofs = new Set(step.evidence.filter((item) => item.confirmed).map((item) => item.id));
     assert(checked.profile.facts.every((item) => proofs.has(item.id)));
   }
@@ -140,7 +156,7 @@ function verifyResult(feed, details, peer) {
   );
   assert(person.id === detail.brief.id && person.id === peer.brief.id);
   assert(person.display_name === detail.brief.name && person.reason === detail.brief.reason);
-  assert.deepEqual(detail.page, peer.page, "发现、队伍和对话必须打开同一发布版");
+  assert(isDeepStrictEqual(detail.page, peer.page), "发现、队伍和对话必须打开同一发布版");
   return detail;
 }
 
@@ -150,7 +166,7 @@ function verifySearch(setup, record, owner) {
   assert(setup.owner.turn === 1 && Uuid.safeParse(setup.owner.conversationId).success);
   assert(group.kind === "team" && group.remaining > 0 && group.gaps.length === 1);
   assert(!need.hasPrivate && need.rank.length === 1);
-  assert.deepEqual(need.rank, need.cite);
+  assert(isDeepStrictEqual(need.rank, need.cite), "用于排序的需要与获准引用的需要不一致");
   const chat = verifyQuestion(setup, record);
   const cards = [feed, team].map((list) => verifyResult(list, setup.details, chat.detail));
   const details = new Map(

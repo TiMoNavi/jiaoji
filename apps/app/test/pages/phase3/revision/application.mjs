@@ -143,6 +143,16 @@ export async function verifyFriend(person, other, grantId) {
   );
 }
 
+export async function readOnClick(page, scope, name, peer) {
+  const url = site + "/api/contacts/inbox" + (peer ? "?peer_id=" + peer.id : "");
+  await Promise.all([
+    page.waitForResponse(
+      (res) => res.url() === url && res.request().method() === "GET" && res.ok(),
+    ),
+    click(scope, name),
+  ]);
+}
+
 // 只把最终交给剪贴板的文本存到本页面内存，不覆盖操作者的系统剪贴板。
 async function copyInPage(page, footer, expected) {
   await page.evaluate(() => {
@@ -182,8 +192,12 @@ export async function assertFriend(person, other, event, id) {
   await verifyFriend(person, other, id);
   await page.bringToFront();
   await visit(page, "/inbox?event_id=" + event.id);
-  await click(page.locator(".mail-tabs"), "好友");
+  await page.locator('.mail-list[aria-busy="false"]').waitFor();
+  await readOnClick(page, page.locator(".mail-tabs"), "好友");
   const row = page.locator(".mail-card[data-contact]").filter({ hasText: other.name });
+  const shared = row.locator(".jj-friend-channels");
+  await shared.waitFor();
+  check((await shared.innerText()).includes(other.contact), "好友栏未重读对方授权");
   await click(row, "完整画像");
   const detail = profile(page, other);
   const channel = detail.locator(".paper-scroll #contact .contact-links");

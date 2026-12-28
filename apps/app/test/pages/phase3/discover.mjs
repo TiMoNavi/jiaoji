@@ -116,7 +116,9 @@ async function details(page, state, source, review = false) {
   assert.equal(text.includes(otherNeed), !review);
   assert(!text.includes(state.needs.items[0].text));
   assert.equal(await paper.locator("#contact").count(), 0);
-  assert.equal(await exact(paper.locator("#event-needs"), otherNeed).count(), Number(!review));
+  const need = exact(paper.locator("#event-needs"), otherNeed);
+  if (review) assert.equal(await need.count(), 0);
+  else await need.waitFor();
   assert.equal(await button(panel, "想认识").count(), Number(!review));
   assert.equal(await button(panel, "已认识").count(), Number(!review));
   await capture(
@@ -129,20 +131,27 @@ async function details(page, state, source, review = false) {
   return text;
 }
 
+async function visibleHighlights(page, expected) {
+  await page.evaluate(() => document.fonts.ready.then(() => true));
+  const highlights = card(page).locator(".sheet-highlights");
+  const need = highlights.locator('[id$="-needs"] .interest-title:visible');
+  const story = highlights.locator(".timeline-copy h3:visible");
+  // 卡片按可用高度整栏排版。隐藏的需要仍能从完整画像打开，不能拿它当刷卡凭证。
+  await need.or(story).first().waitFor();
+  if (await need.isVisible()) {
+    await exact(highlights.locator('[id$="-needs"]'), "这场想找").waitFor();
+    assert.equal(await need.innerText(), otherNeed);
+  }
+  if (await story.isVisible()) assert.equal(await story.innerText(), expected.timeline[0].title);
+}
+
 async function browse(page, state, capture) {
   await openCards(page, state);
   const id = state.checks.at(-1);
   const detail = state.records.get(id);
   await cardReason(card(page), "你们互补在哪", detail.brief.reason);
-  const highlights = card(page).locator(".sheet-highlights");
-  await highlights.locator(":scope > :visible").first().waitFor();
   assert.deepEqual(detail.card.needs, [otherNeed]);
-  // 刷卡和完整画像都要能看到对方在同场公开的需要。
-  assert.equal(await highlights.locator('[id$="-needs"] .interest-title').textContent(), otherNeed);
-  assert.equal(
-    await highlights.locator(".timeline-copy h3").textContent(),
-    detail.card.timeline[0].title,
-  );
+  await visibleHighlights(page, detail.card);
   assert.equal(await link(page, "返回活动").getAttribute("href"), state.test.event.route);
   await capture(page, "feed", ".jd-summary");
   assert.equal(await details(page, state, "card"), await details(page, state, "avatar"));
