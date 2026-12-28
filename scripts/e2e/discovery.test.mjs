@@ -38,11 +38,45 @@ function sample() {
     display_name: proof.name,
     recommendation_id: randomUUID(),
     kind: "help",
-    card: { tagline: "导览地图", identity: [], work: [], offers: [proof.help], needs: [] },
-    reason: "对方写道「" + proof.help + "」，你可以就这件事向对方请教。",
+    card: {
+      tagline: "导览地图",
+      identity: [],
+      work: [],
+      offers: [proof.help],
+      needs: [],
+      interests: [{ title: "排球训练" }],
+    },
+    reason: "你想校准室内定位，TA在巷口导航调试过室内定位漂移",
   };
   return { helper, person, item: { kind: "person", person } };
 }
+
+function detailsFor({ id, recommendation_id, reason, card }) {
+  const fact = { id: "offer", role: "offer", block: "offers", text: proof.help };
+  return {
+    brief: { id, recommendation_id, reason },
+    card,
+    facts: [fact],
+    page: { owner: { displayName: proof.name }, facts: [fact] },
+  };
+}
+
+test("刷卡与队伍理由按各自入口核对公开依据，拒绝 31 字、未授权事实及反向暗示", () => {
+  const { helper, item, person } = sample();
+  const read = (reason, team = false) =>
+    cardFor([{ ...item, person: { ...person, reason } }], helper, "help", team);
+  const team = "TA在巷口导航调试过室内定位漂移，可聊聊队里怎么分工";
+  assert.equal(read(team, true).reason, team);
+  assert.throws(() => read(team));
+  assert.throws(() => read(person.reason, true));
+  assert.throws(() => read(person.reason.padEnd(31, "长")), /超过 30 字/);
+  for (const reason of [
+    "你想校准室内定位，TA在巷口导航主持过定位研发",
+    "TA在巷口导航调试过室内定位漂移，也需要路线图",
+    "你想校准室内定位，TA提到误差记录",
+  ])
+    assert.throws(() => read(reason));
+});
 
 test("一方设为只用于推荐后，不能暗示双向、混进需要或返回额外字段", () => {
   const { helper, item, person } = sample();
@@ -63,15 +97,14 @@ test("仅成员可见的需要可以进入当前人的卡片，改为私密后�
   const mutual = {
     ...person,
     kind: "mutual",
-    reason: person.reason + proof.mine,
+    reason: "TA在巷口导航调试过室内定位漂移，你绘制过分层路线图",
     card: publicInfo,
   };
-  const detail = {
-    brief: { id: person.id },
-    card: publicInfo,
-    page: { owner: { displayName: proof.name }, facts: [{ text: proof.help }] },
-  };
+  const detail = detailsFor(mutual);
   assert.equal(cardFor([{ ...item, person: mutual }], helper, "mutual"), mutual);
+  assert.throws(() =>
+    cardFor([{ ...item, person: { ...mutual, reason: person.reason } }], helper, "mutual"),
+  );
   checkDetail(detail, mutual);
   assert.throws(() =>
     checkDetail({ ...detail, page: { ...detail.page, needs: [proof.privateNeed] } }, mutual),
@@ -86,10 +119,12 @@ test("仅成员可见的需要可以进入当前人的卡片，改为私密后�
     { work: [proof.senderContact] },
     { identity: [proof.ownerContact] },
     { tagline: proof.privateNeed },
+    { tagline: proof.need },
+    { interests: [{ title: "排球训练", detail: proof.privateNeed }] },
   ]) {
     const card = { ...person.card, ...nested };
     assert.throws(() => cardFor([{ ...item, person: { ...person, card } }], helper, "help"));
-    assert.throws(() => checkDetail({ ...detail, card }, { ...person, card }));
+    assert.throws(() => checkDetail(detailsFor({ ...person, card }), { ...person, card }));
   }
 });
 
@@ -104,12 +139,21 @@ test("详情绑定本场、此人和本次推荐，不能只给简卡或携带�
     "&recommendation_id=" +
     person.recommendation_id;
   assert.equal(detailPath(room, person), expected);
-  const detail = {
-    brief: { id: person.id },
-    card: person.card,
-    page: { owner: { displayName: proof.name }, facts: [{ text: proof.help }] },
-  };
+  const detail = detailsFor(person);
   checkDetail(detail, person);
+  assert.throws(() => checkDetail({ ...detail, facts: [] }, person));
+  assert.throws(() =>
+    checkDetail({ ...detail, facts: [{ ...detail.facts[0], block: "interests" }] }, person),
+  );
+  assert.throws(() =>
+    checkDetail({ ...detail, facts: [{ ...detail.facts[0], id: "other" }] }, person),
+  );
+  assert.throws(() =>
+    checkDetail({ ...detail, brief: { ...detail.brief, reason: proof.privateNeed } }, person),
+  );
+  assert.throws(() =>
+    checkDetail({ ...detail, brief: { ...detail.brief, recommendation_id: randomUUID() } }, person),
+  );
   assert.throws(() => checkDetail({ brief: detail.brief }, person));
   assert.throws(() => checkDetail({ ...detail, contacts: ["private"] }, person));
   assert.throws(() => checkDetail({ ...detail, needs: [proof.privateNeed] }, person));
