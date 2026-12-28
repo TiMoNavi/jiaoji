@@ -87,7 +87,7 @@ export function afterPublish(event: OwnedEvent, stage: Stage, setup?: Setup) {
     return {
       title: "查看活动复盘",
       href: "#event-report",
-      hint: "已停止报名和新介绍。请在明细保留期内导出需要的记录。",
+      hint: "本场已结束，不再接受报名或新的好友申请。请在明细保留期内导出需要的记录。",
     };
   if (event.pending_count)
     return {

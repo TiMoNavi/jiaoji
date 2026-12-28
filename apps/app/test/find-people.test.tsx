@@ -61,6 +61,13 @@ function cards(people: PersonBrief[], allowIntroduce = true) {
   );
 }
 
+function expectSlipPortrait(html: string, photo?: string) {
+  const sources = Array.from(html.matchAll(/<img\b[^>]*\ssrc="([^"]*)"/gu), (match) => match[1]);
+  expect(sources).toEqual([photo ?? "/avatars/default-rect.png"]);
+  if (photo) expect(html).not.toContain("/avatars/default-");
+  else expect(html).toContain('data-shape="rect"');
+}
+
 it.each([
   [help, "能帮你什么"],
   [mutual, "你们互补在哪"],
@@ -85,7 +92,7 @@ it.each([
 it("整张简卡只打开完整画像，理由在对话里，介绍在详情内", () => {
   const html = cards([person]);
   const action = html.split('aria-label="看第 1 位 溪桥的详情"')[1]?.split("</button>")[0] ?? "";
-  expect(action).toContain("/avatars/default-circle.png");
+  expectSlipPortrait(action);
   expect(action).toContain(person.tagline);
   expect(action).not.toContain(person.reason);
   expect(action).not.toContain("查看完整主页");
@@ -117,7 +124,7 @@ it("仅回顾时不展示候选夹中以前的私人草稿，头像不用字母"
     false,
   );
   expect(html).not.toContain("未发送的留言");
-  expect(html).toContain("/avatars/default-circle.png");
+  expectSlipPortrait(html);
   expect(html).toContain("看第 1 位 溪桥的详情");
   expect(html).not.toContain("检查介绍草稿");
 });
@@ -147,10 +154,10 @@ it("只使用已授权的头像地址，媒体编号或本人素材库不能替�
     meta: { view: "event", publishedNo: 1 },
   });
   const url = `/api/profiles/isle/media/${mediaId}?event_id=${eventId}`;
-  expect(cards([{ ...person, page: profile(url) }])).toContain(url);
+  expectSlipPortrait(cards([{ ...person, page: profile(url) }]), url);
   for (const src of [undefined, "/api/me/profile/media/" + mediaId]) {
     const html = cards([{ ...person, page: profile(src) }]);
-    expect(html).toContain("/avatars/default-circle.png");
+    expectSlipPortrait(html);
     expect(html).not.toMatch(/\/api\/(avatars|me)\//u);
   }
 });
@@ -266,7 +273,7 @@ it("简卡不会错用别人的头像、别场头像或未经核对的联系方�
       { ...person, page, tagline: "发邮件给 me@example.invalid", reason: "添加微信 friend_123" },
     ]);
     expect(html).not.toMatch(/example.invalid|friend_123|\/api\/profiles/);
-    expect(html).toContain("/avatars/default-circle.png");
+    expectSlipPortrait(html);
   }
 });
 it("简卡不会把社交账号、隐藏字符或链接拼到可见字段和按钮名称", () => {
@@ -297,7 +304,7 @@ it("同一回合已有助手正文时，简卡后不重复解释理由", () => {
   expect(html).not.toContain("pp-reason");
 });
 
-it("候选夹先打开画像，不能把未发的介绍稿带进卡片", () => {
+it("候选夹只显示标记为感兴趣的人，不带入申请草稿", () => {
   const html = render({
     directive_id: "star",
     tool: "ui.show_shortlist",
@@ -307,15 +314,26 @@ it("候选夹先打开画像，不能把未发的介绍稿带进卡片", () => {
     },
   });
   expect(html).toContain("看第 1 位 溪桥的详情");
+  expect(html).toContain("你标记为感兴趣的人（1）");
   expect(html).not.toMatch(/想认识 TA|检查介绍草稿|未发送的留言/);
+});
+
+it("空候选夹提示可以标记感兴趣的人，不暗示申请状态", () => {
+  const html = render({
+    directive_id: "empty",
+    tool: "ui.show_shortlist",
+    args: { people: [], drafts: [] },
+  });
+  expect(html).toContain("在对话里标记感兴趣的人");
+  expect(html).not.toMatch(/想认识|申请|已发送/);
 });
 
 it("即使账号头像路径本身有效，也须核对推荐对象、本场授权和发布版本", () => {
   const page = pageWithHistory();
   const url = "/api/avatars/isle?v=1";
   page.owner.avatar = { src: url, alt: "" };
-  expect(cards([{ ...person, page }])).toContain(url);
-  expect(cards([{ ...person, page: { ...page, scope: "event:" + eventId } }])).toContain(url);
+  expectSlipPortrait(cards([{ ...person, page }]), url);
+  expectSlipPortrait(cards([{ ...person, page: { ...page, scope: "event:" + eventId } }]), url);
   const invalid: PersonBrief[] = [
     { ...person, page, handle: undefined },
     { ...person, page, handle: "another" },
@@ -327,7 +345,7 @@ it("即使账号头像路径本身有效，也须核对推荐对象、本场授�
   for (const candidate of invalid) {
     const html = cards([candidate]);
     expect(html).not.toContain(url);
-    expect(html).toContain("/avatars/default-circle.png");
+    expectSlipPortrait(html);
   }
 });
 

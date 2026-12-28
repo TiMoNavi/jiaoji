@@ -90,7 +90,7 @@ function AssistantFields({ editor }: { editor: ReturnType<typeof useAssistant> }
         />
         开启{form.audience === "member" ? "参加者" : "主办方"}对话助手
       </label>
-      <small>关闭后，本场新旧对话都会停用。助手不能代发介绍或替人确认。</small>
+      <small>关闭后，本场新旧对话都会停用。助手不能代发好友申请，也不能替人同意。</small>
       <label>
         助手名称
         <input
