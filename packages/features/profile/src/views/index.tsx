@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import type { ProfileFirstStep } from "@jiaoji/schema";
+import type { ConfirmedSummary, ProfileFirstStep } from "@jiaoji/schema";
 import { reviewVisible } from "@jiaoji/web-kit/lib/visible-review";
 import { DraftSharePreview } from "../export/draft-preview";
 import { defaultShareChoices, type ChoiceProps, type ShareChoices } from "../export/options";
@@ -15,6 +15,7 @@ type Props = {
   eventId?: string;
   page?: ProfileFirstStep | null;
   publicPage?: boolean;
+  confirmedSummaries?: ConfirmedSummary[];
   shareChoices?: ShareChoices;
   onShareChoicesChange?: (next: ShareChoices) => void;
 };
@@ -98,9 +99,10 @@ export function ProfileViews(props: Props) {
   const [choices, update] = useState(defaultShareChoices);
   const { handle, displayName } = view.profile.owner;
   const version = view.draft_version;
+  const confirmed = tier === "card" ? props.confirmedSummaries : undefined;
   const target = useMemo(
-    () => ({ tier, eventId, version, handle, displayName }),
-    [tier, eventId, version, handle, displayName],
+    () => ({ tier, eventId, version, handle, displayName, confirmed }),
+    [tier, eventId, version, handle, displayName, confirmed],
   );
   const onChange = (next: ShareChoices) => {
     update(next);

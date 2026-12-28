@@ -76,7 +76,11 @@ export function projectPage(
   const ownPath = viewer.kind === "owner" || ownerPreview;
   const base = ownPath ? "/api/me/profile/media/" : path;
   const suffix = !ownPath && viewer.eventId ? "?event_id=" + viewer.eventId : "";
-  const facts = profile.facts.flatMap((f) => photoFact(f, base, suffix));
+  const facts = profile.facts.flatMap((f) => {
+    const item = { ...f };
+    if (viewer.kind !== "owner" && viewer.kind !== "event") delete item.cardSummary;
+    return photoFact(item, base, suffix);
+  });
   const blocks = safeBlocks(profile, facts);
   const owner =
     profile.facts.some(isPortrait) || profile.owner.avatar?.mediaId

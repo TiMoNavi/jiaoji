@@ -5,9 +5,11 @@ import {
   matchPersonCard,
   OwnNeeds,
   ProfileData,
+  type ConfirmedSummary,
   type ProfileFact,
 } from "@jiaoji/schema";
 import { previewPath, readPreview } from "../cards/reader";
+import { summaryPreview } from "../summary";
 
 export type Tier = "brief" | "card" | "manual" | "share";
 export type Target = {
@@ -16,6 +18,7 @@ export type Target = {
   handle?: string;
   displayName: string;
   version: number;
+  confirmed?: ConfirmedSummary[];
 };
 
 function allowed(fact: ProfileFact, eventId?: string) {
@@ -91,7 +94,9 @@ export function projectTier(target: Target, input: ProfileData, needs: string[] 
   checkOwner(parsed.data, target, eventId);
   const profile = documentFor(parsed.data, eventId);
   if (tier === "share") return { tier, profile } as const;
-  const card = matchPersonCard(profile, eventId && tier !== "brief" ? needs : []);
+  const inputForCard =
+    tier === "card" ? summaryPreview(profile, target.confirmed ?? [], eventId) : profile;
+  const card = matchPersonCard(inputForCard, eventId && tier !== "brief" ? needs : []);
   if (tier === "manual") return { tier, profile, needs: card.needs } as const;
   const name = matchCardText(profile.owner.displayName) || "交集成员";
   if (tier === "card") return { tier, name, card } as const;
