@@ -173,13 +173,67 @@ it("同一方向要有独立的行为依据，不能将沿途看到的话题接�
   expect(reason(pair)).not.toMatch(/录制过|TA现场有|TA做过|TA负责/u);
 });
 
-it("只在项目名里命中时，不把其他分工压缩为对应经验", () => {
+it.each(["在《蓝牙信号》中绘制过插图", "绘制过《蓝牙信号》的插图", "绘制过插图《蓝牙信号》"])(
+  "只在书名里命中时，短句、长句都不把其他分工当成对应经验 · %s",
+  (part) => {
+    for (const tail of ["", "，负责配套资料的版式整理，制作过面向观众的演示海报"]) {
+      expect(judgePair(pairOf("想了解蓝牙信号", part + tail)).card).toBeNull();
+    }
+  },
+);
+
+it("同时有书名和实际经历时，选与需求直接相关的完整行为", () => {
   const pair = pairOf(
     "想了解蓝牙信号",
-    "在《蓝牙信号》中绘制过插图，负责配套资料的版式整理，制作过面向观众的演示海报",
+    "绘制过《蓝牙信号》的插图，负责蓝牙信号采集，制作过面向观众的演示海报",
   );
-  expect(reason(pair)).not.toMatch(/绘制过|版式整理|制作过/u);
+  expect(reason(pair)).toBe("你想了解蓝牙信号，TA负责蓝牙信号采集");
 });
+
+it("第一本书有署名不能给第二本背书，书名中的授课和出借也不能作为承诺", () => {
+  const text = "我是《画册》的作者，绘制过《蓝牙信号》的插图";
+  expect(judgePair(pairOf("想了解蓝牙信号", text)).card).toBeNull();
+  expect(judgePair(pairOf("想借拍摄设备", "我是《可以提供拍摄设备》的作者")).card).toBeNull();
+  expect(judgePair(pairOf("找陶艺教练", "我是《陶艺教练》的作者")).card).toBeNull();
+});
+
+it("个人明确署名和看板项目仍能证明作品归属，团队项目不写成独立完成", () => {
+  const pair = pairOf("想了解河岸地图", "我是《河岸地图》的作者");
+  expect(reason(pair)).toContain("《河岸地图》的作者");
+  const record = {
+    ...fact("在本场活动提交的项目《河岸地图》（团队作品）：标注渡口"),
+    id: "p_river",
+    block: "本场项目",
+    project: { title: "河岸地图", by: "（团队作品）", summary: "标注渡口" },
+  };
+  pair.candidate.profile!.rank = [record];
+  pair.candidate.profile!.cite = [record];
+  expect(reason(pair)).toContain("TA参与了《河岸地图》（团队作品）");
+  expect(reason({ ...pair, intent: "想了解渡口" })).toContain("《河岸地图》（团队作品）");
+  expect(judgePair({ ...pair, intent: "找河岸地图导师" }).card).toBeNull();
+});
+
+it.each(["错过", "跳过", "略过", "路过", "绕过"])(
+  "不能仅凭“过”字或另一个分工推断有实际经历 · %s",
+  (verb) => {
+    const first = verb + "灯光编程培训";
+    for (const tail of ["", "，负责从演出录像中整理字幕和海报，制作过演出当晚的流程手册"]) {
+      expect(judgePair(pairOf("想学灯光编程", first + tail)).card).toBeNull();
+    }
+  },
+);
+
+it.each(["需要支付押金并当面签收", "等负责人同意", "须签署借用协议", "需场馆批准", "要先交保证金"])(
+  "跨句的交付条件不能从供给中剥离 · %s",
+  (condition) => {
+    for (const offer of [
+      "我可以提供拍摄设备。" + condition + "。",
+      condition + "；我可以提供拍摄设备",
+    ]) {
+      expect(judgePair(pairOf("想借拍摄设备", offer, "offer")).card).toBeNull();
+    }
+  },
+);
 
 it("供给本身仍不确定时，不能只认后面“可以提供”的半句话", () => {
   expect(judgePair(pairOf("想借拍摄设备", "我可能可以提供拍摄设备", "offer")).card).toBeNull();

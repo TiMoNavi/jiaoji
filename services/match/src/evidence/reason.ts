@@ -1,5 +1,5 @@
 import { safeText } from "./authorization";
-import { constrainedClaim, supports } from "./constraints";
+import { constrainedClaim, independentAction, supports, workText } from "./constraints";
 import { relevance, topics } from "./terms";
 import type { EvidenceCard, EvidenceFact, PairInput } from "./types";
 import type { Quote } from "./proof";
@@ -26,7 +26,7 @@ function phrasesIn(text: string) {
 }
 
 /** 两边都按完整词核对，不用仅供排序的需要或检索时扩写的同义词。 */
-function sharedWords({ publicRequest, text }: Quote, source = publicRequest) {
+function sharedWords(text: string, source?: string) {
   if (!source || constrainedClaim(source) || constrainedClaim(text)) return [];
   const original = phrasesIn(source);
   return [...phrasesIn(text)]
@@ -69,30 +69,33 @@ function relevantAction(quote: Quote, request: string) {
   const caveat =
     /不|没|无权|未|仅|只|但|若|须|待|需要|要看|条件|限制|审批|根据|取决|看情况|协商|可能|团队|公司|同事|同学|别人|他|她|队友|伙伴|朋友|组员|由|转述/u;
   if (constrainedClaim(text) || caveat.test(text)) return;
-  const action = /^(?:我|本人)?(?:[\p{Script=Han}]{1,2}过|曾?负责|已完成|独立完成).{2,}$/u;
   const step = /^(?:逐[\p{Script=Han}]|分步|依次|分别|反复).{4,}$/u;
   const parts = text.split(/[，,]/u).map((part) => part.trim());
   const unfinished = /(?:和|与|或|的|及|后|前|并|再|为|包括|其中|如|但|[：:（(])$/u;
   if (parts.some((part) => unfinished.test(part))) return;
-  if (parts.length < 2 || !parts.every((part) => action.test(shorter(part)) || step.test(part)))
+  if (
+    parts.length < 2 ||
+    !parts.every((part) => independentAction(shorter(part)) || step.test(part))
+  )
     return;
   const sought = topics(request);
   let best = 0;
   let found: Quote | undefined;
   for (const part of parts) {
-    if (!action.test(shorter(part)) || !supports(request, null, part)) continue;
+    if (!independentAction(shorter(part)) || !supports(request, null, part)) continue;
     // 作品名能说明场景，不能替代本人的具体分工。
-    const score = relevance(sought, topics(shorter(part)));
+    const terms = topics(workText(shorter(part)));
+    const score = relevance(sought, terms);
     if (score > best) {
       best = score;
-      found = { ...quote, text: part, terms: topics(part) };
+      found = { ...quote, text: part, terms };
     }
   }
   return found;
 }
 
 function topicLine(quote: Quote, facts: string[]) {
-  for (const topic of sharedWords(quote)) {
+  for (const topic of sharedWords(workText(quote.text), quote.publicRequest)) {
     const brief = facts.map((part) => `你关注${topic}，${part}`).find(fits);
     if (brief) return brief;
   }
@@ -124,7 +127,7 @@ function pairLine(their: Quote, own: Quote) {
   const full = options.find(fits);
   if (full) return full;
   if (their.project) return;
-  return sharedWords(their)
+  return sharedWords(workText(their.text), their.publicRequest)
     .map((word) => `可问TA${word}，${second}`)
     .find(fits);
 }
@@ -178,7 +181,7 @@ function interests(their: Quote, own: Quote | null) {
     const line = currentNeed(their.publicRequest) + "，" + statement(their, "TA");
     if (fits(line)) return line;
   }
-  const words = sharedWords(their, own?.text);
+  const words = sharedWords(their.text, own?.text ?? their.publicRequest);
   const first = words[0];
   if (first) {
     const next = words.find((word) => their.text.split(first).some((rest) => rest.includes(word)));
