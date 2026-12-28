@@ -3,12 +3,16 @@
 import { useEffect, useMemo, useState } from "react";
 import { api, errorText } from "@jiaoji/api-client";
 
+import { checkOwner, WrongOwner, type PreviewAccount } from "./preview-account";
+
 interface Consents {
+  owner_id: string;
   consents: { purpose: string; revokedAt: string | null }[];
   policy_versions: { match: string };
 }
 
 type Choice = {
+  owner: PreviewAccount;
   version: string;
   saved: boolean | null;
   selected: boolean | null;
@@ -16,19 +20,18 @@ type Choice = {
   error: string;
   signal: AbortSignal;
 };
-type RequestKey = { owner: string | undefined; revision: number };
+type RequestKey = { owner: PreviewAccount | undefined; revision: number };
 type Loaded = { key: RequestKey; choice?: Choice; failure?: string };
 
-async function readChoice(signal: AbortSignal): Promise<Choice> {
-  const data = await api<Consents>(
-    "/account/consents",
-    "GET",
-    undefined,
-    AbortSignal.any([signal, AbortSignal.timeout(15000)]),
-  );
+export async function readChoice(owner: PreviewAccount, signal: AbortSignal): Promise<Choice> {
+  const active = AbortSignal.any([signal, owner.signal, AbortSignal.timeout(15_000)]);
+  const data = await api<Consents>("/account/consents", "GET", undefined, active);
+  active.throwIfAborted();
+  checkOwner(owner.id, data?.owner_id);
   const rows = data.consents.filter((item) => item.purpose === "match");
   if (!data.policy_versions.match) throw new Error("未取得推荐授权版本，请重新读取");
   return {
+    owner,
     version: data.policy_versions.match,
     saved: rows.length ? rows.some((item) => item.revokedAt === null) : null,
     selected: null,
@@ -38,7 +41,7 @@ async function readChoice(signal: AbortSignal): Promise<Choice> {
   };
 }
 
-function useSavedChoice(owner: string | undefined) {
+function useSavedChoice(owner: PreviewAccount | undefined) {
   const [revision, setRevision] = useState(0);
   const key = useMemo(() => ({ owner, revision }), [owner, revision]);
   const [loaded, setLoaded] = useState<Loaded>();
@@ -46,12 +49,14 @@ function useSavedChoice(owner: string | undefined) {
     if (!key.owner) return;
     const controller = new AbortController();
     const { signal } = controller;
-    void readChoice(signal).then(
+    void readChoice(key.owner, signal).then(
       (choice) => {
         if (!signal.aborted) setLoaded({ key, choice });
       },
       (reason) => {
-        if (!signal.aborted) setLoaded({ key, failure: errorText(reason) });
+        if (signal.aborted) return;
+        if (reason instanceof WrongOwner) key.owner?.discard("changed");
+        setLoaded({ key, failure: errorText(reason) });
       },
     );
     return () => controller.abort();
@@ -68,7 +73,7 @@ function useSavedChoice(owner: string | undefined) {
   return { choice: current?.choice, loadError: current?.failure, reload, update };
 }
 
-async function saveChoice(
+export async function saveChoice(
   choice: Choice,
   value: boolean,
   update: (patch: Partial<Choice>) => void,
@@ -76,9 +81,22 @@ async function saveChoice(
   if (choice.saved === value) return;
   update({ saving: true, error: "" });
   try {
-    const body = value ? { granted: true, policy_version: choice.version } : { granted: false };
-    const signal = AbortSignal.any([choice.signal, AbortSignal.timeout(15000)]);
-    await api("/account/consents/match", "PATCH", body, signal);
+    const body = {
+      owner_id: choice.owner.id,
+      granted: value,
+      ...(value ? { policy_version: choice.version } : {}),
+    };
+    await choice.owner.write(choice.signal, async (current) => {
+      const signal = AbortSignal.any([current, AbortSignal.timeout(15_000)]);
+      const result = await api<{ owner_id?: string } | undefined>(
+        "/account/consents/match",
+        "PATCH",
+        body,
+        signal,
+      );
+      signal.throwIfAborted();
+      if (result !== undefined) checkOwner(choice.owner.id, result?.owner_id);
+    });
     update({ saved: value, selected: null });
   } catch (failure) {
     // 网络中断时无法断定写入是否生效。重试或改选都要重新确认。
@@ -89,7 +107,7 @@ async function saveChoice(
   }
 }
 
-export function useMatchConsent(owner: string | undefined, published: boolean) {
+export function useMatchConsent(owner: PreviewAccount | undefined, published: boolean) {
   const { choice, loadError, reload, update } = useSavedChoice(owner);
   const on = choice?.selected ?? choice?.saved ?? !published;
   function change(value: boolean) {

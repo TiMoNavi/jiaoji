@@ -5,6 +5,7 @@ import type { ConfirmedSummary, ProfileFirstStep } from "@jiaoji/schema";
 import { reviewVisible } from "@jiaoji/web-kit/lib/visible-review";
 import { DraftSharePreview } from "../export/draft-preview";
 import { defaultShareChoices, type ChoiceProps, type ShareChoices } from "../export/options";
+import { usePreviewOwner } from "../preview-owner";
 import type { DraftView } from "../use-draft";
 import { PreviewCard, PreviewManual } from "./cards";
 import { readTier, type Preview, type Target, type Tier } from "./projection";
@@ -42,11 +43,19 @@ function ViewPicker({ tier, choose }: Selection) {
 type Loaded = { target: Target; value?: Preview };
 
 function usePreview(target: Target) {
+  const owner = usePreviewOwner();
   const [state, set] = useState<Loaded>();
   const [attempt, retry] = useState(0);
   useEffect(() => {
     return reviewVisible({
-      read: (signal) => readTier(target, signal),
+      read: async (signal) => {
+        if (!owner) throw new Error("请重新打开本人的画像。");
+        const active = AbortSignal.any([signal, owner.signal]);
+        const result = await readTier(target, active);
+        // 读者视图没有本人账号字段，不能只凭同名和相同版本判定归属。
+        await owner.verify(active);
+        return result;
+      },
       accept(value) {
         set({ target, value });
         return true;
@@ -54,7 +63,7 @@ function usePreview(target: Target) {
       conceal: () => set(undefined),
       fail: () => set({ target }),
     });
-  }, [target, attempt]);
+  }, [owner, target, attempt]);
   function reload() {
     set(undefined);
     retry((i) => i + 1);

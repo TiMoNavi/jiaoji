@@ -2,6 +2,7 @@ import { newRequestId } from "@jiaoji/web-kit/lib/utils";
 import { api, ApiFailure } from "@jiaoji/api-client";
 import { Uuid, type ConfirmedSummary } from "@jiaoji/schema";
 import type { PublishedDraft } from "./use-draft";
+import { checkOwner, type PreviewAccount } from "./preview-account";
 import { draftPath } from "./draft-path";
 
 type PublishInput = {
@@ -70,7 +71,7 @@ export function validVersion(version: number | undefined): version is number {
   return version !== undefined && Number.isSafeInteger(version) && version >= 0;
 }
 
-function checkResponse(next: PublishedDraft) {
+function checkResponse(next: PublishedDraft, owner: string | undefined) {
   if (
     !validVersion(next?.draft_version) ||
     !next.published_no ||
@@ -79,12 +80,13 @@ function checkResponse(next: PublishedDraft) {
     typeof next.public_page !== "boolean"
   )
     throw new Error("未能确认发布结果，请重试");
+  checkOwner(owner, next.owner_id);
 }
 
-export async function publishProfile(
+async function submitPublication(
   { accountId, draftVersion, publicPage, eventId, confirmedSummaries = [] }: PublishInput,
   ownerSignal?: AbortSignal,
-): Promise<PublishedDraft> {
+) {
   if (
     !Uuid.safeParse(accountId).success ||
     !validVersion(draftVersion) ||
@@ -97,7 +99,7 @@ export async function publishProfile(
   const items = [...confirmedSummaries].sort((a, b) => a.fact_id.localeCompare(b.fact_id));
   const selection = items.length ? await selectionTag(items) : undefined;
   if (ownerSignal?.aborted) throw new Error("账号或草稿已变化，请重新确认");
-  const body = operation(key, draftVersion, publicPage, selection);
+  const body = { ...operation(key, draftVersion, publicPage, selection), owner_id: accountId };
   const timeout = AbortSignal.timeout(30000);
   const signal = ownerSignal ? AbortSignal.any([ownerSignal, timeout]) : timeout;
   const clear = () => {
@@ -108,16 +110,41 @@ export async function publishProfile(
     const next = await api<PublishedDraft>(path, "POST", payload, signal);
     if (ownerSignal?.aborted) throw new Error("账号或草稿已变化，请重新确认");
     if (timeout.aborted) throw new Error("请求超时，请稍后重试");
-    checkResponse(next);
-    clear();
-    if (publicPage && next.public_page === true) return next;
-    return { ...next, public_page: false, public_profile: null };
+    checkResponse(next, accountId);
+    const draft =
+      publicPage && next.public_page ? next : { ...next, public_page: false, public_profile: null };
+    return { draft, clear };
   } catch (error) {
     if (
       error instanceof ApiFailure &&
       (error.code === "conflict" || error.code === "version_conflict")
     )
       clear();
+    throw error;
+  }
+}
+
+// 服务已发布但最终身份核对被打断时，仍需凭原编号重试，不能提前当成已交付。
+export async function publishProfile(
+  input: PublishInput,
+  signal?: AbortSignal,
+  owner?: PreviewAccount,
+): Promise<PublishedDraft> {
+  if (owner) checkOwner(owner.id, input.accountId);
+  let acknowledged = false;
+  async function send(current?: AbortSignal) {
+    const receipt = await submitPublication(input, current);
+    acknowledged = true;
+    return receipt;
+  }
+  try {
+    const receipt = owner ? await owner.write(signal ?? owner.signal, send) : await send(signal);
+    signal?.throwIfAborted();
+    receipt.clear();
+    return receipt.draft;
+  } catch (error) {
+    if (acknowledged && owner && !owner.signal.aborted)
+      throw new Error("已收到发布回执，但核对中断了。请保持原选择，再点一次发布来核对结果。");
     throw error;
   }
 }

@@ -45,6 +45,7 @@ it("活动编号仅用于制作和同场预览，不传给本人、访客预览�
   const fact = row("projects");
   const request = vi.fn(async (_url: string, _init: RequestInit) =>
     Response.json({
+      owner_id: materialId,
       media_id: mediaId,
       fact_id: fact.id,
       draft_version: 3,

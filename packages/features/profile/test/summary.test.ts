@@ -59,6 +59,7 @@ it("向助手只提交编号和版本，每批最多 24 条，返回后每项默
     const body = JSON.parse(String(request.body));
     expect(request.signal).toBeInstanceOf(AbortSignal);
     expect(body.event_id).toBe(eventId);
+    expect(body.owner_id).toBe(accountId);
     expect(String(request.body)).not.toContain(source);
     const items = body.fact_ids.map((fact_id: string) => ({ ...selected, fact_id }));
     return Response.json({ draft_version: 8, items });
@@ -139,6 +140,7 @@ it("同一批勾选断线重试复用编号，删改短句换号，浏览器存�
     expect([...data.values()].join("")).not.toMatch(/地图|路线|confirmed_summaries/);
   }
   const bodies = send.mock.calls.map(([, request]) => JSON.parse(String(request.body)));
+  expect(bodies.every((body) => body.owner_id === accountId)).toBe(true);
   expect(bodies[0]).toEqual(bodies[1]);
   expect(bodies[0].confirmed_summaries).toHaveLength(2);
   expect(new Set(bodies.map((body) => body.request_id)).size).toBe(4);

@@ -1,5 +1,6 @@
 import { draftStories } from "@jiaoji/api-client";
 import {
+  Uuid,
   isStoryExtract,
   storySource,
   type ConfirmedSummary,
@@ -36,13 +37,15 @@ export async function requestSummaries(
   originals: Originals,
   signal: AbortSignal,
 ) {
-  const { draftVersion, eventId } = target;
+  const { accountId, draftVersion, eventId } = target;
+  if (!Uuid.safeParse(accountId).success) throw new Error("请重新打开本人的画像再起草。");
   if (draftVersion === undefined) throw new Error("草稿还没载入，请稍后重试。");
   const choices: Suggestion[] = [];
   for (let index = 0; index < originals.length; index += 24) {
     signal.throwIfAborted();
     const batch = originals.slice(index, index + 24);
     const input = {
+      owner_id: accountId,
       draft_version: draftVersion,
       event_id: eventId,
       fact_ids: batch.map((fact) => fact.id),

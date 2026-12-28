@@ -35,8 +35,10 @@ it.each([
   [true, false, false],
   [true, true, true],
 ] as const)("本次选择 %s，服务端确认 %s 时允许公开 %s", async (choice, confirmed, visible) => {
+  const accountId = randomUUID();
   const request = vi.fn<typeof fetch>().mockResolvedValue(
     Response.json({
+      owner_id: accountId,
       public_page: confirmed,
       public_profile: visitor,
       published_no: 1,
@@ -45,7 +47,7 @@ it.each([
   );
   vi.stubGlobal("fetch", request);
   const result = await publishProfile({
-    accountId: randomUUID(),
+    accountId,
     draftVersion: 0,
     publicPage: choice,
   });
@@ -55,6 +57,7 @@ it.each([
   ]);
   const body = JSON.parse(String(request.mock.calls[0][1]?.body));
   expect(body).toEqual({
+    owner_id: accountId,
     public_page: choice,
     draft_version: 0,
     request_id: Uuid.parse(body.request_id),
@@ -96,7 +99,12 @@ it("联系方式受众按条选择，包含互相同意后和仅自己可见", (
     "public",
   ]);
 });
-type RequestBody = { public_page: boolean; draft_version: number; request_id: string };
+type RequestBody = {
+  owner_id: string;
+  public_page: boolean;
+  draft_version: number;
+  request_id: string;
+};
 
 function server(respond: (body: RequestBody) => Response | Promise<Response>) {
   const sent: RequestBody[] = [];
@@ -110,6 +118,7 @@ function server(respond: (body: RequestBody) => Response | Promise<Response>) {
 
 function saved(body: RequestBody, published = 1) {
   return Response.json({
+    owner_id: body.owner_id,
     published_no: published,
     draft_version: body.draft_version,
     public_page: body.public_page,
@@ -278,6 +287,7 @@ it("损坏的本地记录不妨碍发布，无法挟带字段或替用户选择�
   expect(new Set(sent.map((body) => body.request_id)).size).toBe(4);
   for (const body of sent)
     expect(body).toEqual({
+      owner_id: input.accountId,
       public_page: false,
       draft_version: 4,
       request_id: Uuid.parse(body.request_id),
