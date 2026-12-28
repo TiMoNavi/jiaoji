@@ -121,11 +121,25 @@ function shortLine(value: unknown, max: number) {
   return text.length <= max ? text : "";
 }
 
+const storyCondition =
+  /(?:若(?!干)|如果|如有|要是|万一|假设|假如|倘|前提|除非|只要|只有|一旦|即使|即便|无论|虽然|尽管|因为|由于|为了|有机会|有条件|有预算|有经费|有时间|的话|情况下|条件下)/u;
+const storyTime =
+  /^(?:当(?!过|选|作|任)|每当|等到|等有|待|直到)|(?:时|期间|之际|以来|之初|前|后|为止|那年|去年|今年|上周|上月|[春夏秋冬]天|\d年|\d月|\d日)$/u;
+const storyQualification =
+  /(?:但|然而|其实|却|不|未|没|而非|并非|并无|仅|只是|尚|前提|除非|才能|如果|才会|[,，；;]\s*只)/u;
+
 function firstClause(value: string) {
-  // 数字中的逗号和带转折、否定的后半句不能被截成另一个结论。
-  if (/(?:[,，；;](?:\s*)(?:但|不|未|没有|而非|不是|仅|只|并非|也没|尚))/u.test(value))
-    return value;
-  return value.split(/[,，](?!\d)|[；;。！？\n]/u, 1)[0]?.trim() || value;
+  // 先限定到第一句。后文的转折不应让整段都挤进卡片，句内的条件或否定则必须保留。
+  const sentence = value.match(/^[^。！？!?]+[。！？!?]*[”’」』）】"]*/u)?.[0].trim() || value;
+  const lead = sentence.split(/[,，](?!\d)|[；;。！？!?\r\n]/u, 1)[0]?.trim();
+  if (!lead || /[？?]/u.test(sentence)) return sentence;
+  if (
+    storyCondition.test(lead) ||
+    storyTime.test(lead) ||
+    storyQualification.test(sentence.slice(lead.length))
+  )
+    return sentence;
+  return lead;
 }
 
 // 旧快填只有“项目名：具体工作”。先检查整条原文，再去掉与标题逐字相同的前缀。
