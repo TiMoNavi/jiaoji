@@ -104,6 +104,7 @@ async function evidence(db: Db, access: MatchAccess, input: Query): Promise<Prof
     const consent_revision = eligible.revisions?.[user_id];
     people.push({
       user_id,
+      ...(cite.length && record.displayName ? { display_name: record.displayName } : {}),
       pub_no: record.pubNo,
       ...(consent_revision ? { consent_revision } : {}),
       rank,

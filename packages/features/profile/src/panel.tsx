@@ -19,6 +19,7 @@ export {
   type PhotoTarget,
 } from "./cards/photos";
 import { MatchConsentBox } from "./match-consent";
+import { SummaryReview } from "./summary-review";
 import type { DraftView, PublishedDraft, useProfilePublisher } from "./use-draft";
 
 type PanelProps = {
@@ -144,6 +145,7 @@ function Progress({
 export function PublicPageConsent({ publisher }: Pick<PanelProps, "publisher">) {
   return (
     <>
+      <SummaryReview review={publisher.summaries} busy={publisher.busy} />
       <MatchConsentBox consent={publisher.consent} busy={publisher.busy} />
       <label className="pp-consent">
         <input

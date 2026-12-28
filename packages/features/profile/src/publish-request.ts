@@ -1,6 +1,6 @@
 import { newRequestId } from "@jiaoji/web-kit/lib/utils";
 import { api, ApiFailure } from "@jiaoji/api-client";
-import { Uuid } from "@jiaoji/schema";
+import { Uuid, type ConfirmedSummary } from "@jiaoji/schema";
 import type { PublishedDraft } from "./use-draft";
 import { draftPath } from "./draft-path";
 
@@ -9,8 +9,14 @@ type PublishInput = {
   accountId: string | undefined;
   draftVersion: number | undefined;
   publicPage: boolean;
+  confirmedSummaries?: ConfirmedSummary[];
 };
-type Publication = { public_page: boolean; draft_version: number; request_id: string };
+type Publication = {
+  public_page: boolean;
+  draft_version: number;
+  request_id: string;
+  selection?: string;
+};
 
 // 只记未确认操作，不保留画像内容。存储受限时，当前页面内仍可重试。
 const fallback = new Map<string, Publication | null>();
@@ -34,14 +40,29 @@ function remember(key: string, body: Publication | null) {
   }
 }
 
-function operation(key: string, draftVersion: number, publicPage: boolean): Publication {
+async function selectionTag(items: ConfirmedSummary[]) {
+  const bytes = new TextEncoder().encode(
+    JSON.stringify(items.map((s) => [s.fact_id, s.rev, s.text])),
+  );
+  if (crypto.subtle) {
+    const value = await crypto.subtle.digest("SHA-256", bytes);
+    return Array.from(new Uint8Array(value)).join(".");
+  }
+  // 局域网 HTTP 没有 Web Crypto。此值只判断是否先尝试复用编号，服务端仍逐项核对全文。
+  return "local-" + bytes.reduce((value, byte) => Math.imul(value ^ byte, 16777619), 2166136261);
+}
+
+function operation(key: string, draftVersion: number, publicPage: boolean, selection?: string) {
   const previous = pending(key);
-  const same = previous?.draft_version === draftVersion && previous.public_page === publicPage;
+  const same =
+    previous?.draft_version === draftVersion &&
+    previous.public_page === publicPage &&
+    previous.selection === selection;
   const requestId =
     same && Uuid.safeParse(previous.request_id).success ? previous.request_id : newRequestId();
   // 存储值只能提供编号，不能替本人勾选或更改本次提交的范围。
   const body = { public_page: publicPage, draft_version: draftVersion, request_id: requestId };
-  remember(key, body);
+  remember(key, { ...body, selection });
   return body;
 }
 
@@ -61,7 +82,7 @@ function checkResponse(next: PublishedDraft) {
 }
 
 export async function publishProfile(
-  { accountId, draftVersion, publicPage, eventId }: PublishInput,
+  { accountId, draftVersion, publicPage, eventId, confirmedSummaries = [] }: PublishInput,
   ownerSignal?: AbortSignal,
 ): Promise<PublishedDraft> {
   if (
@@ -73,14 +94,18 @@ export async function publishProfile(
   if (ownerSignal?.aborted) throw new Error("账号或草稿已变化，请重新确认");
   const path = draftPath("publish", eventId);
   const key = `jiaoji-profile-publish:${accountId}` + (eventId ? ":" + eventId : "");
-  const body = operation(key, draftVersion, publicPage);
+  const items = [...confirmedSummaries].sort((a, b) => a.fact_id.localeCompare(b.fact_id));
+  const selection = items.length ? await selectionTag(items) : undefined;
+  if (ownerSignal?.aborted) throw new Error("账号或草稿已变化，请重新确认");
+  const body = operation(key, draftVersion, publicPage, selection);
   const timeout = AbortSignal.timeout(30000);
   const signal = ownerSignal ? AbortSignal.any([ownerSignal, timeout]) : timeout;
   const clear = () => {
     if (pending(key)?.request_id === body.request_id) remember(key, null);
   };
   try {
-    const next = await api<PublishedDraft>(path, "POST", body, signal);
+    const payload = items.length ? { ...body, confirmed_summaries: items } : body;
+    const next = await api<PublishedDraft>(path, "POST", payload, signal);
     if (ownerSignal?.aborted) throw new Error("账号或草稿已变化，请重新确认");
     if (timeout.aborted) throw new Error("请求超时，请稍后重试");
     checkResponse(next);

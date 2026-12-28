@@ -1,20 +1,33 @@
 import type { Db } from "@jiaoji/db";
 import type { PublishedFact } from "@jiaoji/server";
-import { FactRole, getBlock, type LayoutNode } from "@jiaoji/schema";
+import { FactRole, ProfileOwner, getBlock, isDraftSource, type LayoutNode } from "@jiaoji/schema";
 import { and, eq, inArray } from "drizzle-orm";
 import { facts, layouts, profileHeads, publications } from "../db";
 import { containsContact, type FactRow } from "../model";
 import { permissionHistory, releasedRevision } from "./published-facts";
-import { currentPublication } from "./publication-status";
+import { currentPublication, snapshotName } from "./publication-status";
 
 type Reader = Pick<Db, "select">;
 type History = Awaited<ReturnType<typeof permissionHistory>>;
+
+function visibleName(value: unknown) {
+  const name = ProfileOwner.shape.displayName.safeParse(value);
+  if (
+    !name.success ||
+    !isDraftSource(name.data) ||
+    containsContact(name.data) ||
+    /[\r\n]/u.test(name.data)
+  )
+    return;
+  return name.data.trim();
+}
 
 export async function releasedHeads(db: Reader, ids: string[]) {
   if (!ids.length) return new Map<string, Head>();
   const rows = await db
     .select({
       id: publications.userId,
+      name: snapshotName,
       pubNo: publications.pubNo,
       draftRev: profileHeads.draftLayoutRev,
       revisions: publications.factRevs,
@@ -36,6 +49,7 @@ export async function releasedHeads(db: Reader, ids: string[]) {
     const blocks = (row.blocks as LayoutNode[] | null) ?? [];
     const shown = blocks.filter((node) => !node.hidden).flatMap((node) => node.factIds);
     heads.set(row.id, {
+      displayName: visibleName(row.name),
       pubNo: row.pubNo,
       draftRev: row.draftRev,
       revisions: row.revisions as Record<string, number>,
@@ -46,6 +60,7 @@ export async function releasedHeads(db: Reader, ids: string[]) {
 }
 
 type Head = {
+  displayName?: string;
   pubNo: number;
   draftRev: number | null;
   revisions: Record<string, number>;
@@ -79,15 +94,22 @@ function releasedFact(row: FactRow, head: Head, history: History) {
   };
 }
 
+type Person = Pick<Head, "pubNo" | "draftRev" | "displayName"> & { facts: PublishedFact[] };
+
 export async function releasedPeople(db: Reader, ids: string[]) {
-  const out = new Map<string, { pubNo: number; draftRev: number | null; facts: PublishedFact[] }>();
+  const out = new Map<string, Person>();
   const heads = await releasedHeads(db, ids);
   const owners = [...heads.keys()];
   if (!owners.length) return out;
   const rows = await db.select().from(facts).where(inArray(facts.userId, owners));
   const history = await permissionHistory(db, owners);
   for (const [id, head] of heads)
-    out.set(id, { pubNo: head.pubNo, draftRev: head.draftRev, facts: [] });
+    out.set(id, {
+      displayName: head.displayName,
+      pubNo: head.pubNo,
+      draftRev: head.draftRev,
+      facts: [],
+    });
   for (const row of rows) {
     const head = heads.get(row.userId);
     if (!head) continue;

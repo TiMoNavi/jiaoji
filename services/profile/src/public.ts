@@ -4,6 +4,7 @@ import { builderSessions, layouts, profileSnapshots } from "./db";
 import { factRevisions, facts as factsTable, profileHeads, publications } from "./db";
 import { type Db } from "@jiaoji/db";
 import { profileHome } from "./service/home";
+import { storySources } from "./service/story-sources";
 import { interviewSelection } from "./service/materials";
 import { verifiedEvent } from "./service/event";
 import { releasedPeople } from "./service/evidence-reader";
@@ -53,6 +54,7 @@ export function createProfileApi(
   const control = createPublicationControl(db);
   return {
     ...matchReader(db, access),
+    storySources: (input) => storySources(db, access, input),
     home: ({ user_id }) => profileHome(db, user_id),
     publishedSummary: ({ user_id }) => publicationSummary(db, user_id),
     async interviewSelection({ user_id, event_id }) {

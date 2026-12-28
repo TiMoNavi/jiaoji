@@ -5,6 +5,7 @@ import type { ProfileData } from "@jiaoji/schema";
 import { api } from "@jiaoji/api-client";
 import { publishProfile, validVersion } from "./publish-request";
 import { useMatchConsent } from "./match-consent";
+import { useSummaries } from "./use-summaries";
 import { draftPath } from "./draft-path";
 export { draftPath };
 
@@ -113,21 +114,25 @@ export function useProfilePublisher(
   const consent = useMatchConsent(ready ? accountId : undefined, !!draft?.published_no);
   const busy = !ready || publishing || !consent.ready || !!consent.saving || !!consent.saveError;
   const missingIntro = needsIntroduction(draft);
+  const summaries = useSummaries(draft, target);
 
   async function publish() {
     if (!ready) throw new Error("请等本人草稿加载完成后再发布");
     if (missingIntro) throw new Error("请先确认一句话介绍或一项兴趣，再发布画像。");
     const attempt = begin();
     try {
+      if (summaries.current?.loading) summaries.reset();
       await consent.beforePublish();
-      const result = await publishProfile({ ...target, publicPage }, attempt.signal);
+      const input = { ...target, publicPage, confirmedSummaries: summaries.confirmed };
+      const result = await publishProfile(input, attempt.signal);
+      summaries.reset();
       consent.reload();
       return result;
     } finally {
       attempt.finish();
     }
   }
-  return { publicPage, setPublicPage, busy, publish, consent, missingIntro };
+  return { publicPage, setPublicPage, busy, publish, consent, missingIntro, summaries };
 }
 
 type DraftOwner = { id: string | undefined; eventId?: string };

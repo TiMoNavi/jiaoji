@@ -52,6 +52,7 @@ export function InterviewPreview({ interview }: { interview: Interview }) {
         eventId={eventId}
         page={step.page}
         publicPage={publisher.publicPage}
+        confirmedSummaries={publisher.summaries.confirmed}
         shareChoices={shareChoices}
         onShareChoicesChange={setShareChoices}
       />

@@ -11,6 +11,8 @@ import { published } from "./publication-read";
 import { publicationStatus } from "./publication-status";
 import { AppError } from "@jiaoji/server";
 import { assemble, ownerOf } from "./page";
+import { sameSummaries, withSummaries } from "./story-sources";
+import type { ConfirmedSummary } from "@jiaoji/schema";
 
 async function publicationNumber(transaction: DraftTransaction, userId: string) {
   const [last] = await transaction
@@ -58,7 +60,12 @@ function confirmedFacts(draft: Draft) {
   return confirmed;
 }
 
-type PublishChoice = { publicPage: boolean; requestId?: string; draftVersion?: number };
+type PublishChoice = {
+  publicPage: boolean;
+  requestId?: string;
+  draftVersion?: number;
+  summaries: ConfirmedSummary[];
+};
 
 async function retryPublication(tx: DraftTransaction, userId: string, input: PublishChoice) {
   if (!input.requestId) return null;
@@ -77,6 +84,8 @@ async function retryPublication(tx: DraftTransaction, userId: string, input: Pub
   if (
     row.pubNo !== head?.pubNo ||
     row.publicPage !== input.publicPage ||
+    !sameSummaries(row.pageData, input.summaries) ||
+    (input.summaries.length > 0 && head?.draftRev !== input.draftVersion) ||
     (input.draftVersion !== undefined && row.layoutRev !== input.draftVersion)
   ) {
     throw new AppError("conflict", "发布请求已过期或内容变化，请重新核对后发布");
@@ -85,9 +94,15 @@ async function retryPublication(tx: DraftTransaction, userId: string, input: Pub
 }
 
 /** 本人确认时的名字随页面一起冻结，包括当时选用的默认名。 */
-function snapshot(page: ReturnType<typeof assemble>, pubNo: number, at: Date) {
+function snapshot(
+  page: ReturnType<typeof assemble>,
+  pubNo: number,
+  at: Date,
+  choice: PublishChoice,
+  eventId?: string,
+) {
   return {
-    ...page,
+    ...withSummaries(page, choice.summaries, choice.draftVersion, eventId),
     meta: { publishedNo: pubNo, updatedAt: at.toISOString() },
   };
 }
@@ -114,7 +129,7 @@ async function freezePage(
   const rows = new Map(confirmed.map((r) => [r.id, r]));
   const owner = ownerOf(prefetched.user, session.firstStep?.displayName);
   const page = assemble(runtime, owner, { ...draft, rows }, lens);
-  const pageData = snapshot(page, pubNo, at);
+  const pageData = snapshot(page, pubNo, at, choice, prefetched.event?.id);
   await tx.insert(publications).values({
     pageData,
     publicPage: choice.publicPage,
@@ -136,11 +151,12 @@ export async function publish(
   publicPage = false,
   requestId?: string,
   draftVersion?: number,
+  summaries: ConfirmedSummary[] = [],
 ) {
   const prefetched = await prefetchLens(runtime, userId);
   if (prefetched.user?.status !== "active") throw new AppError("not_found", "账号不可用，无法发布");
   const checkPhotos = await verifyDraftPhotos(runtime, userId);
-  const choice = { publicPage, requestId, draftVersion };
+  const choice = { publicPage, requestId, draftVersion, summaries };
   const { replayed, ...result } = await runtime.db.transaction((tx) =>
     freezePage(runtime, tx as unknown as DraftTransaction, userId, prefetched, choice, checkPhotos),
   );

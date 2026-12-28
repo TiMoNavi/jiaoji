@@ -148,6 +148,7 @@ function registerFacts(api: Hono, profiles: ProfileHandlers, { writer }: Profile
       input.public_page,
       input.request_id,
       input.draft_version,
+      input.confirmed_summaries,
     );
     return c.json({ ...result, ...(await service.view(userId)) });
   });

@@ -2,7 +2,14 @@ import { approvedPage } from "./photo-approval";
 import { facts as factsTable, layouts, profileHeads, publications } from "../db";
 import { toFact, type FactRow } from "../model";
 import type { ProfileRuntime } from "./runtime";
-import { ProfileData, getBlock, type Fact, type LayoutNode } from "@jiaoji/schema";
+import {
+  ProfileData,
+  getBlock,
+  storySource,
+  isStoryExtract,
+  type Fact,
+  type LayoutNode,
+} from "@jiaoji/schema";
 import { ownerOf } from "./page";
 import { and, eq } from "drizzle-orm";
 import { permissionHistory, releasedPermissions, releasedRevision } from "./published-facts";
@@ -34,13 +41,17 @@ function filteredPage(
     if (row.rev === fact.rev && row.status !== "confirmed") return [];
     const value = releasedData(row.blockType, fact.data, row.data);
     if (!value) return [];
-    return [
-      {
-        ...fact,
-        data: value as Record<string, unknown>,
-        ...releasedPermissions(row, fact, history.get(fact.id)),
-      },
-    ];
+    const visible = {
+      ...fact,
+      data: value as Record<string, unknown>,
+      ...releasedPermissions(row, fact, history.get(fact.id)),
+    };
+    if (
+      visible.cardSummary &&
+      !isStoryExtract(storySource(visible, visible.eventId ?? undefined), visible.cardSummary)
+    )
+      delete visible.cardSummary;
+    return [visible];
   });
   return { ...page, facts };
 }
