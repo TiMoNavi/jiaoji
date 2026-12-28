@@ -26,17 +26,17 @@ export function judgePair(input: PairInput): PairDecision {
   const them = authorized(candidate.profile!, hints?.factIds);
   if (!them.quotable.length) return decision("unmatched", 0);
   const mine = authorized(viewer.profile!, hints?.viewerFactIds);
-  const requests = directions(viewer.needs?.rank ?? [], intent);
+  const requests = directions(viewer.needs, intent);
   if (!requests.length && (intent !== undefined || viewer.needs?.rank.length))
     return decision("unmatched", 0);
   const forward = helpFor(requests, them.quotable, them.usable);
   if (forward) {
-    const other = directions(candidate.needs?.rank ?? []);
+    const other = directions(candidate.needs);
     const reverse = needsVisible(candidate.needs)
       ? helpFor(other, mine.quotable, mine.usable)
       : null;
     const rank = reverse || helpFor(other, mine.usable, mine.usable);
-    return decision(helpCard(forward, reverse), rank ? 3 : 2);
+    return decision(helpCard(forward, reverse, input.surface), rank ? 3 : 2);
   }
   const interest = sharedInterest(requests, mine.quotable, them.quotable);
   if (!interest) return decision("unmatched", 0);

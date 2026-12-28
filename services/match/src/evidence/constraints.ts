@@ -30,7 +30,15 @@ const passive =
 const tentative =
   /想学|想找|正在找|求助|想认识|感兴趣|希望有人|在找人|计划学习|初学|(?:是|纯|刚|我)新手|入门中|入门者/u;
 const negative =
-  /不会|不懂|不擅长|不能|无法|没做过|没学过|没有.{0,6}(?:资格|经验|能力|资源)|暂不|不再|拒绝|不提供/u;
+  /不会|不懂|不擅长|不能|无法|没做过|没学过|没有.{0,6}(?:资格|经验|能力|资源)|暂不|不再|拒绝|不提供|从未|从没|尚未|并未|未曾|不曾|并非|不负责|不参与|不愿意|(?:没(?:有)?|未|不是).{0,12}(?:过|负责|参与|提供|做的|我|本人)/u;
+const restricted =
+  /(?:不|禁止|谢绝|不可|不得)(?:对外|再)?(?:借|外借|出借|出租|外租|开放|共享|提供)|仅限|只限|限于|限本|(?:仅|只)(?:提供给|借给|租给|供|给|向|对|接受|允许)|如果|除非|前提|须先|需先|需经|经批准|审批后/u;
+
+/** 否定或限制可能另起一句。未能核实适用范围时不能只凭前面的肯定句判断。 */
+export function constrainedClaim(text: string) {
+  return negative.test(text) || restricted.test(text);
+}
+
 const action =
   /[\p{Script=Han}]{1,4}过|曾任|已完成|已上线|曾负责|负责.{2,}|独立.{2,}|(?:制作|实现|研发|搭建|主持|设计|完成|维护|组织|策划|编写|修复|开发)了|已发布|已发表|有.{2,15}(?:案例|经验|样片|作品)|^(?:我|本人)?(?:会|能|可以|擅长|提供|愿意).{2,}/u;
 
@@ -57,7 +65,7 @@ export function supports(
   direct = false,
 ) {
   if (offer && category && offer !== category) return false;
-  if (negative.test(quote) || tentative.test(quote) || passive.test(quote)) return false;
+  if (constrainedClaim(quote) || tentative.test(quote) || passive.test(quote)) return false;
   if (
     /导师|教练|师傅|讲师|授课|培训师|教我/u.test(need) &&
     !/教过|指导过|授课|带过|能教|可教|可以教|可以带|带教|教练|讲师/u.test(quote)

@@ -59,6 +59,8 @@ export function authorized(profile: ProfileCandidate, hints?: readonly string[])
 /** 只要有一项未确认公开，整张卡禁用反向说明，不能从其他公开项推断私密意向。 */
 export function needsVisible(needs?: NeedEvidence) {
   if (!needs || needs.hasPrivate !== false || !needs.rank.length) return false;
+  if (new Set(needs.rank.map((item) => item.id)).size !== needs.rank.length) return false;
+  if (new Set(needs.cite.map((item) => item.id)).size !== needs.cite.length) return false;
   return needs.rank.every((item) =>
     needs.cite.some(
       (source) =>
