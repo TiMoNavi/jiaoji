@@ -167,6 +167,35 @@ function pairLine(their: Quote, own: Quote) {
     .find(fits);
 }
 
+// 只有首句能独立核实、后文仅说明方法和结果时才引用首句。其他情况只说明双方提过的话题。
+function longEvidence(their: Quote, request: string) {
+  if (their.text.length <= 30) return;
+  const topic = sharedWords(workText(their.text), request)[0];
+  if (!topic) return;
+  const goal = currentNeed(request);
+  const [first, method, outcome, ...extra] = actionParts(their);
+  const how = /^(?:用|采用|通过|记录|采集|分析|对比|测量)\p{Script=Han}{4,12}$/u;
+  const result =
+    /^(?:改善|缓解|解决|修复|整理出|归纳出|形成|生成)\p{Script=Han}{2,12}(?:问题|异常|故障|误差|方案|路径|报告|文档|步骤)$/u;
+  if (
+    first &&
+    method &&
+    outcome &&
+    !extra.length &&
+    how.test(method) &&
+    result.test(outcome) &&
+    !/需|要|限|后|先|才|方可|资格|授权|负责|失败|无效|仍|中断|放弃/u.test(their.text) &&
+    independentAction(shorter(first)) &&
+    supports(request, null, first, their.category) &&
+    sharedWords(workText(shorter(first)), request).includes(topic)
+  ) {
+    const line = goal + "，" + statement({ ...their, text: first }, "TA");
+    if (fits(line)) return line;
+  }
+  const mention = goal + "，TA的资料也提到「" + topic + "」";
+  return fits(mention) ? mention : undefined;
+}
+
 function shortHelp(their: Quote, surface: Surface) {
   const fact = statement(their, "TA");
   const request = their.publicRequest;
@@ -187,7 +216,7 @@ function shortHelp(their: Quote, surface: Surface) {
   if (their.project) return "TA有本场作品，可先问问具体分工";
   if (request) {
     const ask = currentNeed(request) + "，可以问问TA的做法";
-    if (fits(ask)) return ask;
+    if (fits(ask)) return longEvidence(their, request) ?? ask;
   }
   return "可以对照你的需要，问问TA能参与哪一步";
 }
