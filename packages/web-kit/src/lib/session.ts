@@ -22,6 +22,20 @@ export type Session =
   | { state: "error"; message: string }
   | { state: "signed-in"; account: Account; events: MyEvents };
 
+// 侧栏与收件箱有各自的会话读取。只在所属浏览器文档中记住本页首次登录的身份。
+const pageAccounts = new WeakMap<Document, string>();
+
+export function matchesPageAccount(id: string) {
+  if (typeof document === "undefined" || !id) return false;
+  const owner = pageAccounts.get(document);
+  return owner === undefined || owner === id;
+}
+
+function rememberPageAccount(id: string) {
+  if (typeof document !== "undefined" && id && !pageAccounts.has(document))
+    pageAccounts.set(document, id);
+}
+
 export function useSession() {
   const [session, setSession] = useState<Session>({ state: "loading" });
 
@@ -34,6 +48,7 @@ export function useSession() {
     try {
       const account = await api<Account>("/account/me", "GET", undefined, signal);
       if (controller.signal.aborted) return;
+      rememberPageAccount(account.id);
       const events = await api<MyEvents>("/events", "GET", undefined, signal);
       if (controller.signal.aborted) return;
       setSession({ state: "signed-in", account, events });
@@ -160,7 +175,7 @@ export function landingFor(requested?: string | null, enteredCode?: string): str
   return explicitPage(url);
 }
 
-export { logout, useLogout } from "./logout";
+export { LOGOUT_SIGNAL, logout, useLogout } from "./logout";
 
 /** 去登录，回来时落到 returnTo（默认当前页） */
 export function goLogin(returnTo?: string) {

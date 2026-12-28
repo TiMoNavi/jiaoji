@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { logout, useLogout } from "../src/lib/session";
+import { LOGOUT_SIGNAL, logout, useLogout } from "../src/lib/session";
 
 vi.mock("react", async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
@@ -107,4 +107,29 @@ it("等待超时会中止请求并恢复重试，迟到的成功响应也不会�
   expect(assign).not.toHaveBeenCalled();
   useLogout().dismiss();
   expect(vi.getTimerCount()).toBe(0);
+});
+
+it("仅确认退出后才通知其他窗口，存储里只有时间戳", async () => {
+  const setItem = vi.fn();
+  vi.stubGlobal("window", { location: { assign }, localStorage: { setItem } });
+  request.mockResolvedValueOnce(Response.json({ ok: true })).mockResolvedValueOnce(success());
+  await logout();
+  expect(setItem).not.toHaveBeenCalled();
+  await useLogout().retry();
+  expect(setItem).toHaveBeenCalledOnce();
+  expect(setItem).toHaveBeenCalledWith(LOGOUT_SIGNAL, expect.stringMatching(/^\d+$/));
+  expect(assign).toHaveBeenCalledWith("/");
+});
+
+it("本地存储被禁用也能完成已确认的退出", async () => {
+  vi.stubGlobal("window", {
+    location: { assign },
+    get localStorage() {
+      throw Error("存储不可用");
+    },
+  });
+  request.mockResolvedValueOnce(success());
+  await logout("/events");
+  expect(assign).toHaveBeenCalledWith("/events");
+  expect(useLogout().error).toBe("");
 });

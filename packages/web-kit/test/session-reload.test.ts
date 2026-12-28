@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { api, ApiFailure } from "@jiaoji/api-client";
-import { useSession } from "../src/lib/session";
+import { matchesPageAccount, useSession } from "../src/lib/session";
 
 const hooks = vi.hoisted(() => ({
   effect: vi.fn(),
@@ -83,4 +83,24 @@ it("本人活动读取失败时展示错误，重试成功后恢复本人的列�
     [{ state: "error", message: "暂时无法读取活动" }],
     [{ state: "signed-in", account, events }],
   ]);
+});
+
+it("侧栏本人只属于当前浏览器文档，首次登录前或换文档不会沿用上个账号", async () => {
+  expect(matchesPageAccount("first")).toBe(false);
+  vi.stubGlobal("document", new EventTarget());
+  expect(matchesPageAccount("first")).toBe(true);
+  const events = { organized: [], joined: [] };
+  vi.mocked(api)
+    .mockResolvedValueOnce({ id: "first" })
+    .mockResolvedValueOnce(events)
+    .mockResolvedValueOnce({ id: "second" })
+    .mockResolvedValueOnce(events);
+  const { reload } = useSession();
+  await reload();
+  expect(matchesPageAccount("first")).toBe(true);
+  expect(matchesPageAccount("second")).toBe(false);
+  await reload();
+  expect(matchesPageAccount("second")).toBe(false);
+  vi.stubGlobal("document", new EventTarget());
+  expect(matchesPageAccount("second")).toBe(true);
 });

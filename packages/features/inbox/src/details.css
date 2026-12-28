@@ -230,3 +230,9 @@
     gap: 6px;
   }
 }
+
+/* 账号复核不拆掉编辑框或复制按钮，保留当前账号的补句和操作状态。 */
+.mail-page .mail-list[data-checking],
+.mail-page .mail-list[data-checking] ~ .jj-event-profile {
+  visibility: hidden;
+}

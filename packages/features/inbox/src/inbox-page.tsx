@@ -35,7 +35,12 @@ function InboxNav({ state }: { state: Mailbox }) {
       </header>
       <nav className="mail-tabs" aria-label="好友申请">
         {tabs.map(({ key, label, icon: Icon }) => (
-          <button key={key} aria-pressed={tab === key} onClick={() => choose(key)}>
+          <button
+            key={key}
+            aria-pressed={tab === key}
+            disabled={busy && !!state.data}
+            onClick={() => choose(key)}
+          >
             <Icon size={17} />
             {label}
             {key === "incoming" && pending > 0 && (
@@ -154,7 +159,13 @@ function MailboxView({ contacts, scope }: { contacts: Features; scope: ListScope
     <>
       <InboxNav state={state} />
       <Backlog state={state} />
-      <section ref={state.list} className="mail-list" aria-label="申请记录" aria-busy={state.busy}>
+      <section
+        ref={state.list}
+        className="mail-list"
+        data-checking={state.checking || undefined}
+        aria-label="申请记录"
+        aria-busy={state.busy || state.checking}
+      >
         <RequestList state={state} />
       </section>
       <aside className="mail-privacy">
@@ -169,19 +180,19 @@ function MailboxView({ contacts, scope }: { contacts: Features; scope: ListScope
   );
 }
 
-export function InboxPanelContent({
-  contacts,
-  eventId,
-  tab,
-  onChange,
-}: PanelProps & { contacts: Features }) {
+export function InboxPanelContent(props: PanelProps & { contacts: Features }) {
+  return <PanelView key={props.eventId + "/" + props.tab} {...props} />;
+}
+
+function PanelView({ contacts, eventId, tab, onChange }: PanelProps & { contacts: Features }) {
   const state = useMailbox(contacts, { eventId, tab }, onChange);
   return (
     <div className="mail-page mail-panel">
       <section
         className="mail-list"
         ref={state.list}
-        aria-busy={state.busy}
+        data-checking={state.checking || undefined}
+        aria-busy={state.busy || state.checking}
         aria-label={tab === "incoming" ? "想认识我的" : "我想认识的"}
       >
         <InboxStatus state={state} compact />

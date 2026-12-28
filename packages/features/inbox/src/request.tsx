@@ -5,6 +5,7 @@ import { Agreement } from "@jiaoji/web-kit/contacts";
 import { profileSource, type Row } from "./rows";
 import { InvitationCard } from "./invitation-card";
 import { SenderActions } from "./sender";
+import { Exposed } from "./exposed";
 
 type ItemProps = { row: Row; state: Mailbox };
 const format = new Intl.DateTimeFormat("zh-CN", {
@@ -124,7 +125,8 @@ function ContactStatus({ row, state }: ItemProps) {
   return <small>暂时无法查看联系方式，请刷新收件箱。</small>;
 }
 
-export function RequestCard({ row, state, eventTitle }: ItemProps & { eventTitle?: string }) {
+type RequestProps = ItemProps & { eventTitle?: string; expanded?: boolean };
+export function RequestCard({ row, state, eventTitle, expanded }: RequestProps) {
   const pinned = state.pinned === row.id;
   const message = state.tab !== "contacts" && row.item?.message;
   return (
@@ -140,9 +142,14 @@ export function RequestCard({ row, state, eventTitle }: ItemProps & { eventTitle
         <b data-state={row.state}>{state.deferred === row.id ? "已先放着" : status[row.state]}</b>
       </div>
       <Person row={row} state={state} />
-      {message && <p className="mail-note">{message}</p>}
+      {(message || row.contact) && (
+        <Exposed row={row} tab={state.tab} delayed={expanded}>
+          {message && <p className="mail-note">{message}</p>}
+          {row.contact && <ContactStatus row={row} state={state} />}
+        </Exposed>
+      )}
       {row.state === "pending" && <InvitationCard row={row} />}
-      <ContactStatus row={row} state={state} />
+      {!row.contact && <ContactStatus row={row} state={state} />}
     </article>
   );
 }

@@ -3,6 +3,17 @@
 import { useSyncExternalStore } from "react";
 import { api, ApiFailure } from "@jiaoji/api-client";
 
+export const LOGOUT_SIGNAL = "jiaoji-account-logout";
+
+function announceLogout() {
+  try {
+    // 仅用变化值触发其他窗口的 storage 事件，不记录账号或会话内容。
+    window.localStorage.setItem(LOGOUT_SIGNAL, String(Date.now()));
+  } catch {
+    // 禁用存储时仍应完成退出。收件箱重获焦点和整批返回时也会核对当前账号。
+  }
+}
+
 type Destination = "/" | "/events";
 type SignOut = { pending: boolean; error: string; destination: Destination; trigger?: HTMLElement };
 const idle: SignOut = { pending: false, error: "", destination: "/" };
@@ -57,6 +68,7 @@ export async function logout(destination: Destination = "/") {
     ]);
     // 此接口只用 204 确认会话已撤销，不能把代理返回的登录页当作成功。
     if (result !== undefined) throw new Error("退出响应与约定不符");
+    announceLogout();
     window.location.assign(destination);
     update(idle);
   } catch (error) {
