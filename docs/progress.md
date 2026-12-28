@@ -1,7 +1,7 @@
 # 交集进度
 
 - 阶段 3 · 停点 3 第二轮修订
-- 状态：进行中
+- 状态：等待确认
 - 最新答复原话（2026-12-28，[合并请求 #56 留言](https://github.com/TiMoNavi/jiaoji/pull/56#issuecomment-8141020754)）：“停点 3 还不通过（第二轮）。右滑发请求、三层信息、四种展示、侧边栏和四处小改都做到了，保留。要改的是人物卡片、画像排版、星球和手机报名。改完重新停在停点 3，不要开始阶段 3B 和阶段 4。”
 - 上一轮答复原话（2026-12-27，[合并请求 #56 留言](https://github.com/TiMoNavi/jiaoji/pull/56#issuecomment-8124260103)）：“停点 3 不通过。请按批复改找人和信息采集两块，改完重新停一次。不要开始阶段 4。”“活动主页、个人说明书和其他已开启的入口保留，不用重做。”
 - 本轮 Codex 提问答复（2026-12-28）：“同意，最多再用 3 元”。只用 DeepSeek Flash 验证云朵问人和星球搜索，含重试计入 20 元总上限。只发虚构且允许用于推荐的内容。
@@ -14,6 +14,14 @@
 - 产品方上一轮答复原话（2026-12-26，经对话转达并在 Codex 提问中明确）：“停点 1 通过”。“不要任何年龄逻辑”。“AI测试用deepseek”。付费总上限为“总计最多 20 元人民币”。
 - [第二轮批复第 9 节逐项复核](phase-3/revision-2.md) · [两段录屏与手机电脑图册](https://github.com/TiMoNavi/jiaoji/blob/codex/review-phase-3/review/phase-3/revision-2/README.md) · [三对人、九个真实问答](phase-3/round-2-cloud.md) · [第一轮记录](phase-3/revision.md)。
 - DeepSeek Flash 第二轮估算 0.075860 元。云朵和星球两轮合计约 0.210374 元（上限 3 元），全部测试累计约 0.928746 元（总上限 20 元）。未查实际账单。新的实际调用仍须经 Codex 提问确认。
+
+## 2026-12-28 · 停点 3 第二次重提 · `codex/phase-3`
+
+- `codex/p3s-final-evidence` 整理[第 9 节核对和未验证范围](phase-3/revision-2.md)，记录各组实际并行时间。按 [#56 第二轮留言](https://github.com/TiMoNavi/jiaoji/pull/56#issuecomment-8141020754)保留已接受的流程。下次只在收到产品方原话“停点 3 通过”后启动阶段 3B，当前未做扩展标准、团队或项目海报、阶段 4。
+- `git fetch origin --prune` 后再次核对 `origin/main` 为 `f35daaa`，已在 `c0d1b8b` 合入，主线没有缺失提交。未改主分支。图册引用的阶段文档和本轮双端素材都核对过，`git diff --check` 通过。
+- 整仓首次在 `match.find.json` 发现旧的账号导出。工具不再拿到主页账号，用 `pnpm schema:export` 同步三份 JSON，`pnpm --filter @jiaoji/schema test` 通过 41 项。本轮首次成功复跑 75 项任务通过，4,059 项测试通过。最后两条长经历的理由等合入后重跑 `pnpm check`，75 项任务全部通过（72 项复用缓存），37 组测试共 4,082 项通过。另有 13 项按各服务是否具备接口、工具和表等条件跳过。结构检查 10 项通过，`pnpm db:check` 15 组均无待生成的迁移。
+- 在最终实现上重新执行 `node --test --test-concurrency=1 scripts/e2e/discovery.test.mjs` 7 项通过。独立的 PostgreSQL 17 和 Redis 环境开启 `E2E_INVITATIONS=1`、`E2E_STOP3=1` 执行 `pnpm e2e`。单库 46 个服务步骤、6 条浏览器流程全部通过，耗时 319.98 秒。每个服务分库后同样 46 个步骤、6 条浏览器流程全部通过，耗时 430.46 秒。两种环境都验证了换留言、再撤回、第三次发送被拒。另核对双账号确认、侧栏同意和本人查看的范围。浏览器用 390 与 1440 两种宽度。登录和活动资料为测试用，未接生产。
+- 本轮 `infra/compose.yaml` 只给联系服务透传重发配置。没有操作本机 Docker 或既有数据卷。`sh scripts/smoke-compose.sh` 由 [GitHub 检查](../.github/workflows/ci.yml)的 `images` 任务在新环境执行，结果以 #56 当前提交为准。本轮九个回答复核后未再请求付费模型。未部署。
 
 ## 2026-12-28 · 实际并行时间和复核
 
