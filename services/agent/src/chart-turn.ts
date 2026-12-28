@@ -41,7 +41,6 @@ function category(text: string, claim = false): Kind | undefined {
     ? /个人|单人|单独|individual/iu.test(text)
     : individual.test(text) || positionInCards.test(text.normalize("NFKC"));
   if (person) return "person";
-  if (/(?:能力|技能)分布/u.test(text)) return "event";
 }
 
 export function requestedChart(text: string) {
@@ -51,8 +50,10 @@ export function requestedChart(text: string) {
     .join("，");
   if (noChart.test(question)) return;
   const kind = category(question);
+  // “分布”说明要看什么，范围由明确的全场、双方或已展示的人选决定。
+  const distribution = /(?:能力|技能)分布/u.test(question);
   const analyze =
-    /(?:分析|展示|统计|可视化|看看).{0,8}(?:能力|技能|专长|强项)|(?:能力|技能)(?:分析|分布|统计|可视化)|show|analy[sz]e/iu.test(
+    /(?:分析|展示|统计|可视化|看看).{0,8}(?:能力|技能|专长|强项)|(?:能力|技能)(?:分析|统计|可视化)|show|analy[sz]e/iu.test(
       question,
     );
   const overview =
@@ -62,6 +63,7 @@ export function requestedChart(text: string) {
   );
   if (
     !overview &&
+    !distribution &&
     !(kind && analyze && abilities.test(question)) &&
     !(charts.test(question) && (asks || abilities.test(question) || question.length <= 8))
   )

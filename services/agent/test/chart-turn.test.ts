@@ -286,6 +286,26 @@ it("按名字选人，用户解读原图时不要求重画", async () => {
   expect(explanation.messages.at(-2)?.role).toBe("assistant");
 });
 
+it("技能分布按明确人选出图，仅明确全场时才锁定全场类型", async () => {
+  const room = workshop();
+  await room.submit("找做摄影的朋友", { answer: "看看这两位。", before: card(room) });
+  const text = "给我看木桥的技能分布图";
+  const answer = "木桥的能力分布图已展示。";
+  const result = await room.submit(text, { before: chart(room, "person"), answer });
+  expect(result.answer).toBe(answer);
+  expect(result.messages.at(-2)?.content).toContain("kind=person，position=1");
+  expect(room.grants.at(-1)?.expectedChart).toEqual({ kind: "person", person_id: first.id });
+  const mismatch = await room.submit(text, { before: chart(room, "person"), answer: claimed });
+  expect(mismatch.answer).toContain("重新提问");
+  const event = await room.submit("看过木桥了，再看全场技能分布", {
+    before: chart(room, "event"),
+    answer: claimed,
+  });
+  expect(event.answer).toBe(claimed);
+  expect(room.grants.at(-1)?.expectedChart).toEqual({ kind: "event" });
+  expect(requestedChart("看一下技能分布")).toBe("unspecified");
+});
+
 it("没有开放权限就不能确认出图，真实的拒绝、澄清和对原图的提问照常保留", async () => {
   const room = workshop();
   for (const policy of [{ purpose: "activity" as const }, { disabled: true }]) {
@@ -331,6 +351,7 @@ it("越界序号或同名人选在工具委派前先问清楚，给出序号后�
     "和第12位对比画张图",
     "看看第七位的技能分布图",
     "展示木桥的技能图",
+    "给我看木桥的技能分布图",
   ]) {
     const result = await room.submit(text, {
       answer: "第一位的能力图已展示。",
