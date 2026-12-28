@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { pathToFileURL } from "node:url";
 import { chromium } from "playwright";
+import { ProfileData } from "@jiaoji/schema";
 import { fixtureFor, openFixtures, origin } from "./backend.mjs";
 import { checkLayout, ready, withReview } from "./capture.mjs";
 import { eventFor } from "./events.mjs";
@@ -125,15 +126,15 @@ async function clickAtText(page, measurement) {
   assert(Math.abs((await title.boundingBox()).width - box.width) < 1);
 }
 
-async function checkPinch(page, sample) {
+async function checkPinch(page, sample, y = 215) {
   const client = await page.context().newCDPSession(page);
   const input = (type, d) =>
     client.send("Input.dispatchTouchEvent", {
       type,
       touchPoints: d
         ? [
-            { x: 190 - d, y: 215, id: 1 },
-            { x: 190 + d, y: 215, id: 2 },
+            { x: 190 - d, y, id: 1 },
+            { x: 190 + d, y, id: 2 },
           ]
         : [],
     });
@@ -145,7 +146,7 @@ async function checkPinch(page, sample) {
     assert(Math.abs(large.width / sample.width - 2) < 0.02, "双指缩放倍率不对");
     assert.equal(await page.evaluate(() => visualViewport.scale), 1, "发生浏览器二次缩放");
     comparePaper(sample, large);
-    await page.touchscreen.tap(190, 215);
+    await page.touchscreen.tap(190, y);
     await page.locator(".profile-document[data-zoomed]").waitFor({ state: "detached" });
   } finally {
     await client.detach();
@@ -229,6 +230,60 @@ async function inspectProof(page, sample) {
   await panel.waitFor({ state: "hidden" });
 }
 
+export async function checkShortCover(page) {
+  const paper = page.locator(".profile-document");
+  const cover = paper.locator('.amber[data-brief="signature"] .signature');
+  const jump = paper.getByRole("link", { name: "跳到正文", exact: true });
+  await jump.waitFor();
+  const sample = await measurePaper(page);
+  const large = page.locator(".profile-document[data-zoomed]");
+  for (const part of [cover.locator(".portrait"), cover.locator("strong"), cover]) {
+    const box = await part.boundingBox();
+    const x = Math.floor(box.x + box.width * (part === cover ? 0.85 : 0.5));
+    const y = Math.floor(box.y + box.height * (part === cover ? 0.8 : 0.5));
+    const tap = () =>
+      page.viewportSize().width === 390 ? page.touchscreen.tap(x, y) : page.mouse.click(x, y);
+    await tap();
+    await large.waitFor();
+    assert((await cover.boundingBox()).width > sample.width);
+    assert.equal(await paper.locator("#main-content:focus").count(), 0, "点按封面误跳转");
+    await tap();
+    await large.waitFor({ state: "detached" });
+    assert(Math.abs((await cover.boundingBox()).width - sample.width) < 1);
+  }
+  if (page.viewportSize().width === 390) {
+    const box = await cover.boundingBox();
+    await checkPinch(page, sample, Math.round(box.y + box.height / 2));
+  }
+  await jump.click();
+  await paper.locator("#main-content:focus").waitFor();
+  assert.equal(await large.count(), 0, "正文快捷入口误放大");
+}
+
+async function shortCover(browser, test) {
+  const response = test.guest[test.pagePath];
+  const original = response.profile;
+  const profile = structuredClone(original);
+  const title = "沿着河岸画写生地图";
+  profile.facts = [
+    { ...profile.facts[0], block: "interests", role: "interest", text: title, data: { title } },
+  ];
+  profile.layout.blocks = [
+    { ...profile.layout.blocks[0], type: "interests", factIds: [profile.facts[0].id] },
+  ];
+  response.profile = ProfileData.parse(profile);
+  try {
+    await withReview(browser, { width: 390, height: 844 }, test, false, async (page) => {
+      await page.goto(origin + "/p/" + profile.owner.handle);
+      await page.getByRole("button", { name: "复制链接" }).waitFor();
+      await ready(page);
+      await checkShortCover(page);
+    });
+  } finally {
+    response.profile = original;
+  }
+}
+
 export async function paperGeometry(browser, test) {
   const results = [];
   let desktop;
@@ -252,6 +307,7 @@ export async function paperGeometry(browser, test) {
   await withReview(browser, { width: 390, height: 844 }, test, true, (page) =>
     inspectProof(page, desktop),
   );
+  await shortCover(browser, test);
   for (const width of [390, 1280]) await inactivePanel(browser, width);
   return results;
 }

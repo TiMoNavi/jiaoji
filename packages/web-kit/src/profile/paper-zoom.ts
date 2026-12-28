@@ -59,8 +59,15 @@ function gesture(touches: TouchList): Gesture {
   };
 }
 
+// 极简画像把署名放在正文上方作为封面，仍属于同一张纸。
+const signatureCover = '.amber[data-brief="signature"]:not(:has(.paper-contents)) .signature';
+
+function onPaper(canvas: HTMLElement, target: Element) {
+  return canvas.contains(target) || !!target.closest(signatureCover);
+}
+
 function bindPinch(
-  canvas: HTMLElement,
+  { viewport, canvas }: View,
   change: (start: Anchor, point: Point, width: number) => void,
   signal: AbortSignal,
 ) {
@@ -68,7 +75,7 @@ function bindPinch(
   function begin(event: TouchEvent) {
     if (
       event.touches.length !== 2 ||
-      ![...event.touches].every((touch) => canvas.contains(touch.target as Node))
+      ![...event.touches].every((touch) => onPaper(canvas, touch.target as Element))
     )
       return;
     if (!event.cancelable) return;
@@ -86,10 +93,10 @@ function bindPinch(
   function end() {
     pinch = undefined;
   }
-  canvas.addEventListener("touchstart", begin, { signal, passive: false });
-  canvas.addEventListener("touchmove", move, { signal, passive: false });
-  canvas.addEventListener("touchend", end, { signal });
-  canvas.addEventListener("touchcancel", end, { signal });
+  viewport.addEventListener("touchstart", begin, { signal, passive: false });
+  viewport.addEventListener("touchmove", move, { signal, passive: false });
+  viewport.addEventListener("touchend", end, { signal });
+  viewport.addEventListener("touchcancel", end, { signal });
 }
 
 function toggleAt({ viewport, canvas }: View, event: MouseEvent): Point | null {
@@ -100,11 +107,10 @@ function toggleAt({ viewport, canvas }: View, event: MouseEvent): Point | null {
     const rect = viewport.getBoundingClientRect();
     return { x: rect.left + rect.width / 2, y: Math.max(0, canvas.getBoundingClientRect().top) };
   }
-  if (
-    !canvas.contains(target) ||
-    target.closest("a,button,summary,input,select,textarea,[role=button]")
-  )
-    return null;
+  if (!onPaper(canvas, target)) return null;
+  // 模板用整块署名作跳转链接。键盘仍可回车跳转，点按封面则放大，独立的“跳到正文”照常工作。
+  if (target.closest(signatureCover) && event.detail) event.preventDefault();
+  else if (target.closest("a,button,summary,input,select,textarea,[role=button]")) return null;
   if (window.getSelection()?.isCollapsed === false) return null;
   return { x: event.clientX, y: event.clientY };
 }
@@ -153,7 +159,7 @@ export function watchPaper(
   });
   if (!viewport.closest(".share-paper")) {
     viewport.addEventListener("click", toggle, { signal });
-    bindPinch(canvas, change, signal);
+    bindPinch(view, change, signal);
   }
   return () => {
     observer.disconnect();

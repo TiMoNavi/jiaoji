@@ -96,3 +96,37 @@
   font-size: 30px;
   line-height: 1.62;
 }
+
+/* 单栏封面的署名占满整页上方，把模板已有的正文入口放在放大按钮旁。 */
+.profile-document[data-fitted] .amber[data-brief="signature"]:not(:has(.paper-contents)) {
+  position: relative;
+}
+.profile-document[data-fitted]
+  .amber[data-brief="signature"]:not(:has(.paper-contents))
+  .signature {
+  cursor: zoom-in;
+  touch-action: pan-x pan-y;
+  text-decoration: none;
+}
+.profile-document[data-zoomed]
+  .amber[data-brief="signature"]:not(:has(.paper-contents))
+  .signature {
+  cursor: zoom-out;
+}
+.profile-document
+  .amber[data-brief="signature"]:not(:has(.paper-contents)):has(.paper-zoom)
+  .skip-link {
+  position: absolute;
+  z-index: 11;
+  inset: 10px max(92px, calc((100% - var(--paper-shown)) / 2 + 92px)) auto auto;
+  display: inline-flex;
+  align-items: center;
+  width: auto;
+  height: 44px;
+  padding: 0 6px;
+  clip-path: none;
+  font-size: 15px;
+  font-weight: 650;
+  color: var(--accent-ink);
+  background: transparent;
+}
