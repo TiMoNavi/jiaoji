@@ -60,7 +60,10 @@ export async function recentTargets(redis: Redis, id: string, question: string) 
     const entries = card.args.people.map(({ id, name }, index) => ({
       position: index + 1,
       id,
-      named: name.length > 1 && question.includes(name),
+      named:
+        name.length > 1
+          ? question.includes(name)
+          : Boolean(name && !/[你我他她您]/u.test(name) && question.includes(name + "的")),
     }));
     latest = {
       entries,

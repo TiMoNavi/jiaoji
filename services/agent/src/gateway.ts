@@ -6,6 +6,7 @@ import {
   capabilityOfTool,
   contractToolName,
   UiDirective,
+  UiShowSkillsArgs,
   Uuid,
 } from "@jiaoji/schema";
 import type { ASSISTANT_INTERNAL, InternalApi } from "@jiaoji/schema";
@@ -30,6 +31,7 @@ const DELEGATION_SECONDS = 270;
 export type TurnDelegation = Delegation & {
   assistant?: AssistantBinding;
   interviewAdmission?: string;
+  expectedChart?: UiShowSkillsArgs;
 };
 const grantScript = `
 if redis.call('GET',KEYS[1])~=ARGV[1] or redis.call('EXISTS',KEYS[2])==1 then return 0 end
@@ -55,6 +57,7 @@ export const revoke = (redis: Redis, runId: string) => redis.del(delegationKey(r
 const delegationRecord = ToolOwner.extend({
   assistant: AssistantBinding.optional(),
   interviewAdmission: Uuid.optional(),
+  expectedChart: UiShowSkillsArgs.optional(),
 });
 
 /** 委派只认这轮对话核准的活动，列表和调用都不能回退到另一场默认活动。 */
@@ -94,8 +97,13 @@ async function callThroughAssistant(
   const review = { id: owner.conversationId, userId: owner.userId, store, matches };
   if (name === "ui.show_skills" && assistant.purpose === "activity")
     return blocked("找人和看人需要先发布画像，活动的事现在就能问");
-  if (name === "ui.show_skills")
-    input = await chartSelection(request.redis, owner.conversationId, input);
+  if (name === "ui.show_skills") {
+    const chosen = await chartSelection(request.redis, owner.conversationId, input);
+    const expected = request.expectedChart;
+    if (expected && (chosen.kind !== expected.kind || chosen.person_id !== expected.person_id))
+      return blocked("图表类型或人选与本轮请求不符，请核对本轮指令或询问用户。");
+    input = chosen;
+  }
   const check =
     people && assistant.purpose !== "activity" && assistant.event_id
       ? await preparePeopleTool(review, assistant.event_id, name, input)
@@ -129,6 +137,7 @@ const echo: AgentTool = {
 };
 
 type GatewayRequest = {
+  expectedChart?: UiShowSkillsArgs;
   redis: Redis;
   store: ReturnType<typeof createAgentStore>;
   assistants?: AssistantApi;
@@ -262,8 +271,9 @@ async function runAuthorized(
   args: unknown,
   delegated: string,
 ) {
-  const { interviewAdmission, ...actor } = owner;
-  if (!interviewAdmission) return invokeTool(request, tool, actor, args, delegated);
+  const { interviewAdmission, expectedChart, ...actor } = owner;
+  if (!interviewAdmission)
+    return invokeTool({ ...request, expectedChart }, tool, actor, args, delegated);
   try {
     await verifyInterview(request, owner);
     const output = await invokeTool(request, tool, actor, args, delegated);

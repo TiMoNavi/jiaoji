@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { ResolvedAssistant, SseEvent } from "@jiaoji/schema";
+import type { ResolvedAssistant, SseEvent, UiShowSkillsArgs } from "@jiaoji/schema";
 import type { AgentMessage, createLibreChat } from "./librechat";
 import type { createAgentStore } from "./store";
 import { delegateCurrentTurn, revoke } from "./gateway";
@@ -127,11 +127,13 @@ function grantTools(
   redis: Redis,
   { id, userId, runId, assistant, interviewAdmission }: Turn,
   seq: number,
+  expectedChart?: UiShowSkillsArgs,
 ) {
   return delegateCurrentTurn(redis, runId, {
     userId,
     conversationId: id,
     turn: seq,
+    ...(expectedChart ? { expectedChart } : {}),
     ...(interviewAdmission ? { interviewAdmission } : {}),
     ...(assistant
       ? {
@@ -170,8 +172,12 @@ async function startTurn(
   });
   progress.seq = turn.seq;
   const after = await announce(redis, request);
-  await grantTools(redis, request, turn.seq);
-  return { agentId, after, messages: messagesFor(eventQuestion, turn.context, content, module) };
+  return {
+    agentId,
+    after,
+    seq: turn.seq,
+    messages: messagesFor(eventQuestion, turn.context, content, module),
+  };
 }
 
 async function emitDelta(
@@ -196,7 +202,7 @@ async function emitDelta(
 async function prepareMessages(runtime: TurnRuntime, request: Turn, progress: Progress) {
   const { redis } = runtime;
   const { module } = request;
-  const { agentId, messages, after } = await startTurn(runtime, request, progress);
+  const { agentId, messages, after, seq } = await startTurn(runtime, request, progress);
   // 同步助手配置可能要等一段时间。把旧消息交给模型之前再验一次权限。
   const people = module === "people" && request.assistant?.tools.includes("match.find");
   const latest =
@@ -206,7 +212,8 @@ async function prepareMessages(runtime: TurnRuntime, request: Turn, progress: Pr
   if (request.recheck) await request.recheck(latest ? [latest.event] : undefined);
   if (latest) messages.unshift({ role: "system", content: latest.content });
   const plan = chartPlan(request, latest);
-  if (plan) messages.splice(-1, 0, { role: "system", content: plan.hint });
+  if (plan?.hint) messages.splice(-1, 0, { role: "system", content: plan.hint });
+  if (!plan?.clarification) await grantTools(redis, request, seq, plan?.expectedChart);
   return { agentId, messages, after, plan };
 }
 
@@ -214,6 +221,7 @@ async function answerTurn(runtime: TurnRuntime, request: Turn, progress: Progres
   const { redis, callAgent } = runtime;
   const { runId, module } = request;
   const { agentId, messages, after, plan } = await prepareMessages(runtime, request, progress);
+  if (plan?.clarification) return emitDelta(redis, request, progress, plan.clarification);
   const output = new AssistantOutputFilter();
   // 活动助手即使细说也要先核对本轮是否真的发了所说的图，不能先把错误的确认送到页面。
   const verify = module === "people" || module === "activity";
