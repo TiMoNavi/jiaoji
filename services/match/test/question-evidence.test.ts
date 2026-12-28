@@ -92,10 +92,17 @@ it.each([
   for (const { user } of sent) {
     expect(user).toContain(instruction);
     expect(user).toContain("双方各取一处相关细节");
+    expect(user).toContain("正文中绝不写序号");
+    expect(user).toContain("不类推能力或用途");
+    expect(user).toContain("不得把活动主题当成两人的项目或分工");
     expect(user).toMatch(/<you>\s*<fact role="evidence">负责手绘场馆路线图/u);
     expect(user).toMatch(/<ta name="第1位">\s*<fact role="offer">愿意参与导览校对/u);
   }
   expect(sent[1]!.user).toContain("只复述一方也需重写");
+  expect(sent[1]!.user).toContain("没有直接交集的开场白允许只问对方一件事");
+  if (question !== "第一句说什么") {
+    for (const { user } of sent) expect(user).toContain("务必明确说资料没写哪方面的经验");
+  }
 });
 
 it("缺少提问人的事实时明确说明限制，开场白不虚构自己的情况", async () => {
@@ -129,4 +136,38 @@ it("非授权事实、含社交账号的原文和模型返回的联系方式都�
   expect(result.grounded).toBe(false);
   expect(result.answer).toContain("修复了拐角会跳楼层的问题");
   expect(JSON.stringify({ result, sent })).not.toMatch(/只作排序|小红书|测试称呼|example/u);
+});
+
+it("单人答复不能照抄内部序号，重复出现则只展示无序号的获准原话", async () => {
+  const people = [{ label: "千海", card: cardOf("平时和朋友轮流记录海鸟种类") }];
+  const chat: ChatFn = async () => ({ content: "第1位会观察鸟类。" });
+  const result = await answerQuestion(chat, { question: "能帮我什么", people });
+  expect(result.grounded).toBe(false);
+  expect(result.answer).not.toContain("第1位");
+  expect(result.answer).toContain("平时和朋友轮流记录海鸟种类");
+});
+
+it("核对拒绝跨领域联想后，重写只留下直接交集并明说另一问题缺少依据", async () => {
+  const invented = "记录音轨可能对排查供电故障有参考";
+  const grounded = "你们都做过录音，可以聊音轨标记。TA没写供电排查经验。";
+  const sent: ChatRequest[] = [];
+  const responses = [
+    invented,
+    JSON.stringify({ unsupported: [invented] }),
+    grounded,
+    '{"unsupported":[]}',
+  ];
+  const chat: ChatFn = async (request) => {
+    sent.push(request);
+    return { content: responses.shift()! };
+  };
+  const input = {
+    question: "能帮我什么",
+    asker: cardOf("录过访谈，最近遇到供电故障"),
+    people: [{ label: "明塘", card: cardOf("实地录音并为音轨做过标记") }],
+  };
+  expect(await answerQuestion(chat, input)).toEqual({ answer: grounded, grounded: true });
+  expect(sent[1]!.user).toContain("哪怕用了“可能”");
+  expect(sent[2]!.user).toContain(invented);
+  expect(sent[3]!.user).toContain("证据缺口");
 });

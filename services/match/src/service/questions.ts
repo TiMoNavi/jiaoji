@@ -42,6 +42,10 @@ async function checkedAnswer(chat: ChatFn, input: AnswerInput) {
     try {
       const answer = await answerFromCards(chat, { ...input, feedback });
       if (!answer) continue;
+      if (input.people.length === 1 && /第(?:1|一)位/u.test(answer)) {
+        feedback = ["单人回答中不使用序号"];
+        continue;
+      }
       const unsupported = await checkAnswer(chat, input, answer);
       if (!unsupported.length) return { answer, grounded: true };
       feedback = unsupported;
@@ -75,7 +79,8 @@ export async function answerQuestion(chat: ChatFn, input: AnswerInput) {
     const card = questionCard(person.card, input);
     const facts = card?.facts.filter((fact) => fact.text.length <= 160).slice(0, 3);
     if (!facts?.length) return [];
-    return [`第${index + 1}位`, ...facts.map((fact) => `· ${fact.text}`)];
+    const heading = people.length === 1 ? [] : [`第${index + 1}位`];
+    return [...heading, ...facts.map((fact) => `· ${fact.text}`)];
   });
   return {
     answer: lines.length
