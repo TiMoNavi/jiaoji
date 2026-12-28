@@ -136,13 +136,26 @@ function registerFacts(api: Hono, profiles: ProfileHandlers, { writer }: Profile
     await service.userEdit(userId, id.data, await jsonBody(c, editInput));
     return c.json(await service.view(userId));
   });
-  // 发布只能由本人点击
+}
+
+function registerPublish(api: Hono, profiles: ProfileHandlers, { writer }: ProfileGuards) {
   api.post("/me/profile/publish", async (c) => {
     const userId = await writer(c);
-    const service = await profiles.forEvent(userId, requestedEvent(c));
     const input = c.req.raw.body
-      ? await jsonBody(c, PublishProfileInput)
+      ? await jsonBody(c, PublishProfileInput).catch((error: unknown) => {
+          if (error instanceof AppError && error.code === "validation_failed")
+            throw new AppError(
+              error.code,
+              "发布信息有误，请重新打开画像预览并核对账号和内容。",
+              error.details,
+            );
+          throw error;
+        })
       : PublishProfileInput.parse({});
+    // 另一窗口可能已切换账号，两份草稿的版本号也可能相同。
+    if (input.owner_id !== undefined && input.owner_id.toLowerCase() !== userId.toLowerCase())
+      throw new AppError("conflict", "登录账号已变化，请重新打开画像预览再发布。");
+    const service = await profiles.forEvent(userId, requestedEvent(c));
     const result = await service.publish(
       userId,
       input.public_page,
@@ -197,6 +210,7 @@ export function createProfileModule(
     protectDraft(api);
     registerDraft(api, service, guards);
     registerFacts(api, service, guards);
+    registerPublish(api, service, guards);
     registerPhotos(api, db, service, options, authenticate, guards);
     api.get("/me/profile/preview", async (c) => {
       const user = await guards.signedIn(c);
