@@ -8,6 +8,7 @@ import { fixtureFor, openFixtures, origin } from "./backend.mjs";
 import { outputFolder, shot, viewports, withReview } from "./capture.mjs";
 import { eventFor } from "./events.mjs";
 import { profileFor } from "./profiles.mjs";
+import { checkFriendsTab, checkReentry, inbox, wirePeerInbox } from "./inbox-access.mjs";
 
 const [directory, width = "both"] = process.argv.slice(2);
 assert(["390", "1440", "both"].includes(width));
@@ -17,7 +18,6 @@ const target = "2c3591db-51fe-4713-8404-00ec4f177319";
 const grant = "f98f7dbc-fba1-4a39-84bb-42ddfbaf9fd9";
 const recommendation = "c4e61c6d-d4e5-4bc2-a863-3d5755e61bb4";
 const email = "demo@exchange.example.test";
-const inbox = "/api/contacts/inbox";
 const requests = "/api/contacts/requests";
 const meeting = "/api/match/events/" + eventId + "/meetings/" + grant;
 const locate = "/inbox?event_id=" + eventId + "&grant_id=" + grant;
@@ -111,12 +111,6 @@ const card = {
 };
 
 async function checkIncoming(page, data) {
-  await page.route(origin + inbox + "?peer_id=" + target, (route) => {
-    assert.equal(route.request().method(), "GET");
-    const incoming = data.incoming.filter((item) => item.requesterId === target);
-    assert.equal(incoming.length, 1);
-    return route.fulfill({ json: { incoming, outgoing: [], contacts: [] } });
-  });
   await page.route(origin + "/api/match/people/**", (route) => {
     const url = new URL(route.request().url());
     const id = url.pathname.split("/").at(-1);
@@ -188,6 +182,7 @@ async function receive(page, test) {
   assert.equal(writes.length, 2);
   assert.equal(await page.locator(".mail-backlog").count(), 0);
   await capture(page, "connected");
+  await checkReentry(page, data, active(page));
   await checkHidden(page, data);
 }
 
@@ -197,6 +192,7 @@ async function checkHidden(page, data) {
   await page.waitForResponse(origin + inbox, { timeout: 48_000 });
   await exact(active(page), "你们已是好友，TA 暂未设置好友可见的联系方式。").waitFor();
   await capture(page, "hidden");
+  await checkFriendsTab(page);
   assert.equal(await page.getByText(email).count(), 0);
 }
 
@@ -379,7 +375,10 @@ async function inspect(browser, fixtures, viewport) {
   ]) {
     const test = await example(phase);
     fixtures.use(test);
-    await withReview(browser, viewport, test, true, (page) => review(page, test));
+    await withReview(browser, viewport, test, true, async (page) => {
+      await wirePeerInbox(page, test.member[inbox]);
+      await review(page, test);
+    });
   }
 }
 

@@ -36,8 +36,23 @@ export async function readSource(directory, name) {
   return data;
 }
 
+// 先去掉完整的内部编号，避免把纯数字 UUID 的片段连成手机号。普通年份和时间戳可保留。
+const identifier = /(?<![a-f\d])[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}(?![a-f\d])/giu;
+const mobile = /(?<!\d)(?:(?:\+|00)?86[ .-]*)?1[ .-]*[3-9](?:[ .-]*\d){9}(?!\d)/u;
+const messenger =
+  /(?:微\s*信|[vw]信|wechat|weixin|\b(?:vx|wx|qq)|扣扣)\s*(?:号(?:码)?|账号|id)?\s*[是为]?\s*[:=]?\s*@?[a-z\d][\w-]{4,}|wxid_[\w-]+/iu;
+const contactField =
+  /"(?:wechat|weixin|wx|vx|qq|mobile|phone|email)"\s*:\s*"[^"]+"|"kind"\s*:\s*"(?:wechat|qq|phone|email)"/iu;
+
 export function assertDisplayable(value) {
-  const text = JSON.stringify(value);
+  const text = JSON.stringify(value)
+    .normalize("NFKC")
+    .replace(/\p{Cf}/gu, "");
+  const plain = text.replace(identifier, "UUID").replace(/\\[nrt]/gu, " ");
+  assert(
+    !mobile.test(plain) && !messenger.test(plain) && !contactField.test(text),
+    "录制内容含未获许可的联系方式",
+  );
   const local = /[a-z]:\\|127\.0\.0\.1|localhost|https?:\/\/|[a-z0-9._+-]+@[a-z0-9.-]+\.[a-z]+/i;
   assert(!local.test(text), "录制材料中包含本机路径、邮箱或外部地址");
   assert(
