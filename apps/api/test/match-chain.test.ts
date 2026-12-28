@@ -29,6 +29,7 @@ it("暴露 match.* 和 ui.* 工具，名称与契约一致", () => {
       "ui_show_people",
       "ui_show_preview",
       "ui_show_shortlist",
+      "ui_show_skills",
     ].toSorted(),
   );
 });
@@ -114,10 +115,16 @@ it("人物与对话属于不同活动时不能读到详情或发布页", async (
 it("match.browse + ui.show_people：先看一批简卡，再挑几位展示；陌生的 id 不会生成卡片", async () => {
   const { call, directives } = setup();
   const list = await call("match_browse", { tag: "MR", limit: 8, offset: 0 });
-  expect(list.total).toBe(1);
-  expect(list.meaning).toContain("不是活动报名人数");
+  expect(list.total).toBe(3);
+  expect(list.meaning).toContain("报名人数另计");
   expect(list.event.title).toBe("AI 产品共创活动");
   expect(list.people[0].name).toBe("林夏");
+  expect(list.people.map((person: { id: string }) => person.id).sort()).toEqual(
+    [ids.mr, ids.algo, ids.design].sort(),
+  );
+  const other = await call("match_browse", { text: "设计", limit: 1, offset: 0 });
+  expect(other).toMatchObject({ total: 3, people: [{ id: ids.design }] });
+  expect((await call("match_browse", { text: "木工雕刻" })).total).toBe(3);
   const shown = await call("ui_show_people", { ids: [ids.mr, ids.algo], title: "你问到的两位" });
   expect(shown).toEqual({ directive_id: "d1", delivered: true });
   expect(directives.at(-1)).toMatchObject({
@@ -177,8 +184,10 @@ it("match.ask_about：核对失败只引用所问者的原文，同场详情仍�
   });
 });
 
-it("match.feedback：已认识的人不再出现；介绍只生成草稿并打开详情", async () => {
-  const { call, directives } = setup();
+it("match.feedback：已认识的人不再出现，助手只能打开已交付成员的申请窗口", async () => {
+  const { call, directives } = setup({ delivered: true });
+  expect(await call("match_introduce", { id: ids.algo })).toHaveProperty("error");
+  expect(directives).toHaveLength(0);
   const first = await call("match_find", { query: "找 MR 队友" });
   const names = first.people.map((p: { id: string }) => p.id);
   expect(names).toContain(ids.mr);
@@ -187,12 +196,18 @@ it("match.feedback：已认识的人不再出现；介绍只生成草稿并打�
   ).toEqual({ ok: true });
   const second = await call("match_find", { query: "找 MR 队友" });
   expect(second.people.map((p: { id: string }) => p.id)).not.toContain(ids.mr);
-  const draft = await call("match_introduce", { id: ids.algo, note: "想聊聊一起做 MR 项目" });
-  expect(draft).toMatchObject({ status: "draft", note: "想聊聊一起做 MR 项目" });
+  const selected = second.people.find((row: { id: string }) => row.id === ids.algo);
+  expect(selected.recommendation_id).toBeTruthy();
+  await expect(call("match_introduce", { id: ids.algo, note: "替我发出" })).rejects.toThrow();
+  expect(await call("match_introduce", { id: ids.algo })).toEqual({ status: "opened" });
   expect(directives.at(-1)).toMatchObject({
     tool: "ui.open_person",
-    args: { person: { name: "周衍" }, intro_draft: { note: "想聊聊一起做 MR 项目" } },
+    args: {
+      person: { name: "周衍", recommendation_id: selected.recommendation_id },
+      application: true,
+    },
   });
+  expect(directives.at(-1)).not.toHaveProperty("args.intro_draft");
   expect(
     await call("match_feedback", {
       run_id: "00000000-0000-4000-8000-00000000ffff",
@@ -201,6 +216,28 @@ it("match.feedback：已认识的人不再出现；介绍只生成草稿并打�
   ).toMatchObject({
     error: expect.any(String),
   });
+});
+
+it("ui.show_skills 只传本场对话目标，不能带原话或自行指定人数", async () => {
+  const { call, directives, owner } = setup({ delivered: true });
+  await call("match_find", { query: "找 MR 队友" });
+  for (const choice of [
+    { kind: "person", person_id: ids.algo },
+    { kind: "pair", person_id: ids.algo },
+    { kind: "event" },
+  ]) {
+    expect(await call("ui_show_skills", choice)).toEqual({ directive_id: "d1", delivered: true });
+    expect(directives.at(-1)).toEqual({
+      directive_id: "d1",
+      tool: "ui.show_skills",
+      args: { ...choice, event_id: owner.eventId, conversation_id: owner.conversationId },
+    });
+  }
+  await expect(call("ui_show_skills", { kind: "event", count: 4 })).rejects.toThrow();
+  expect(await call("ui_show_skills", { kind: "person", person_id: ids.me })).toHaveProperty(
+    "error",
+  );
+  expect(directives).toHaveLength(4);
 });
 it("ui.compare_people：按这次找人的判断标准并排对比，没评过的格子为空", async () => {
   const { call, directives } = setup();
@@ -244,20 +281,26 @@ it("ui.show_need：展示这次理解的目标和判断标准；没找过时告�
   });
 });
 
-it("ui.show_shortlist：想认识的人和介绍草稿；换了对话就是空的", async () => {
-  const { call, directives, owner, tools } = setup();
-  await call("match_find", { query: "找 MR 队友", about_me: "我擅长做 MR" });
-  await call("match_introduce", { id: ids.algo, note: "想聊聊一起做 MR" });
+it("ui.show_shortlist：只保留本人标记的人，申请窗不产生对话草稿，换对话后为空", async () => {
+  const { call, directives, owner, tools } = setup({ delivered: true });
+  const { run_id } = await call("match_find", { query: "找 MR 队友", about_me: "我擅长做 MR" });
+  await call("match_feedback", { run_id, kind: "interested", ids: [ids.algo] });
+  expect(await call("match_introduce", { id: ids.algo })).toEqual({ status: "opened" });
   await call("ui_show_shortlist", {});
   expect(directives.at(-1)).toMatchObject({
     tool: "ui.show_shortlist",
     args: {
       people: [{ name: "周衍" }],
-      drafts: [{ person_id: ids.algo, note: "想聊聊一起做 MR" }],
+      drafts: [],
     },
   });
   const elsewhere = { ...owner, conversationId: "00000000-0000-4000-8000-0000000000c9" };
-  const ctx = { emitUi: async () => "x" };
+  const ctx = {
+    emitUi: async (card: unknown) => {
+      expect(card).toEqual({ tool: "ui.show_shortlist", args: { people: [], drafts: [] } });
+      return "x";
+    },
+  };
   const empty = (await tools.get("ui_show_shortlist")!.run(elsewhere, {}, ctx)) as {
     delivered: boolean;
   };

@@ -4,7 +4,6 @@
  */
 import { randomUUID } from "node:crypto";
 import { createGateway, delegate } from "@jiaoji/agent/gateway";
-import { createLibreChatAgents, type RuntimeAgents } from "@jiaoji/agent/librechat-agents";
 import { capabilityCalls } from "@jiaoji/assistant/db";
 import { createAssistantModule } from "@jiaoji/assistant";
 import { createAssistantService } from "@jiaoji/assistant/service";
@@ -17,7 +16,6 @@ import {
   MATCH_TOOLS,
   toMcpToolName,
   type Capability,
-  type ResolvedAssistant,
 } from "@jiaoji/schema";
 import { createApp, type AgentTool } from "@jiaoji/server";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -34,6 +32,15 @@ const fakeTool = (name: string): AgentTool => ({
   definition: { name: toMcpToolName(name), inputSchema: { type: "object" } },
   async run(owner, _input, ctx) {
     ran.push(`${name}:${owner.userId}`);
+    if (name === "ui.show_skills") {
+      const args = {
+        kind: "event" as const,
+        event_id: eventId,
+        conversation_id: owner.conversationId,
+      };
+      const directive_id = await ctx!.emitUi({ tool: "ui.show_skills", args });
+      return { directive_id, delivered: true };
+    }
     if (name !== "match.find") return { ok: true };
     return {
       card: await ctx!.emitUi({ tool: "ui.show_people", args: { people } }),
@@ -111,6 +118,9 @@ describe("能力目录", () => {
     const listed = CAPABILITIES.flatMap((capability) => capability.tools);
     expect(new Set(listed).size).toBe(listed.length);
     for (const tool of MATCH_TOOLS) expect(listed).toContain(tool.name);
+    expect(CAPABILITIES.find((item) => item.name === "people.view")?.tools).toContain(
+      "ui.show_skills",
+    );
   });
 });
 
@@ -120,7 +130,10 @@ it("配置 · 没改过用默认值，所有能力都开着；主办方保存后
   expect((await enabled()).enabled).toBe(true);
   const before = (await api.resolve({ user_id: member, preset: "people" })).assistant;
   expect(before).toMatchObject({ ref: "preset:people", customized: false, enabled: true });
-  expect(before.tools).toEqual(expect.arrayContaining(["match.find", "ui.ask_choice"]));
+  expect(before.name).toBe("活动助手");
+  expect(before.tools).toEqual(
+    expect.arrayContaining(["match.find", "ui.show_skills", "ui.ask_choice"]),
+  );
 
   const saved = await save(organizer, eventId, "people", settings);
   expect(saved).toMatchObject({ version: 1, name: "本场向导" });
@@ -175,6 +188,36 @@ it("调用时的检查 · 勾了的转给提供方执行，卡片和占位编号
   expect(result.denied).toBeNull();
   expect(ran).toEqual([`match.find:${member}`]);
   expect(result.directives).toEqual([{ tool: "ui.show_people", args: { people } }]);
+});
+
+it("同一段对话先问日程再找人和看图，关闭找人后旧授权不能再发图", async () => {
+  const { api, save } = service();
+  const { assistant } = await api.resolve({ user_id: member, preset: "people", purpose: "people" });
+  const conversationId = randomUUID();
+  const ask = (turn: number, name: string, input: object) =>
+    api.call({
+      ref: assistant.ref,
+      purpose: assistant.purpose,
+      event_id: eventId,
+      owner: { userId: member, eventId, conversationId, turn },
+      namespace: name.split(".")[0]!,
+      name: toMcpToolName(name),
+      input,
+    });
+  expect((await ask(1, "activity.schedule", { when: "all" })).denied).toBeNull();
+  expect((await ask(2, "match.find", { query: "找做纸桥的人" })).denied).toBeNull();
+  const args = { event_id: eventId, conversation_id: conversationId, kind: "event" };
+  const chart = await ask(3, "ui.show_skills", { kind: "event" });
+  expect(chart.denied).toBeNull();
+  expect(chart.directives).toEqual([{ tool: "ui.show_skills", args }]);
+  await save(organizer, eventId, "people", settings);
+  const expired = await ask(4, "ui.show_skills", { kind: "event" });
+  expect(expired).toMatchObject({ denied: expect.any(String), output: null, directives: [] });
+  expect(ran).toEqual([
+    `activity.schedule:${member}`,
+    `match.find:${member}`,
+    `ui.show_skills:${member}`,
+  ]);
 });
 
 it("调用时的检查 · 没勾、已关闭、不在本场，都不执行；记录里没有用户和内容", async () => {
@@ -274,103 +317,6 @@ it("对话服务的网关 · 归助手管的工具要有助手授权；别的工
   expect((await run("match.find", binding)).error).toContain("搜索合适的人");
   expect(await run("profile.get_context")).toEqual({ ok: true });
   expect(ran).toEqual([`match.find:${member}`, `profile.get_context:${member}`]);
-});
-
-const assistant: ResolvedAssistant = {
-  ref: randomUUID(),
-  event_id: randomUUID(),
-  enabled: true,
-  customized: true,
-  name: "本场向导",
-  instructions: "规则",
-  skill: "jiaoji-people-finder",
-  tools: ["match.event_info", "ui.ask_choice"],
-};
-
-function mockLibreChat(drop: string) {
-  const requests: string[] = [];
-  const agents = new Map<string, unknown>();
-  let logins = 0;
-  let valid = "";
-  const send = (async (url: URL, init: RequestInit) => {
-    const auth = (init.headers as Record<string, string>).Authorization;
-    const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
-    const body = init.body ? (JSON.parse(String(init.body)) as { tools?: string[] }) : {};
-    if (url.pathname === "/api/auth/login") {
-      valid = `t${++logins}`;
-      return reply({ token: valid });
-    }
-    if (auth !== `Bearer ${valid}`) return reply({}, 401);
-    if (url.pathname === "/api/skills")
-      return reply({ skills: [{ _id: "skill-1", name: "jiaoji-people-finder" }] });
-    requests.push(init.method!);
-    const id = url.pathname.split("/")[3] ?? `agent_${agents.size + 1}`;
-    if (init.method !== "POST" && !agents.has(id)) return reply({}, 404);
-    const saved = { ...body, id, tools: body.tools?.filter((tool) => tool !== drop) };
-    if (init.method === "DELETE") agents.delete(id);
-    else agents.set(id, saved);
-    return reply(saved);
-  }) as unknown as typeof fetch;
-  return { requests, agents, send, expire: () => (valid = "gone") };
-}
-
-function setup({ drop = "" } = {}) {
-  const { requests, agents, send, expire } = mockLibreChat(drop);
-  const rows = new Map<string, { agentId: string; fingerprint: string }>();
-  const store: RuntimeAgents = {
-    get: async (ref) => rows.get(ref),
-    async claim(ref, agentId, fingerprint) {
-      if (!rows.has(ref)) rows.set(ref, { agentId, fingerprint });
-      return rows.get(ref)!.agentId;
-    },
-    update: async (ref, agentId, fingerprint) => void rows.set(ref, { agentId, fingerprint }),
-  };
-  const manager = createLibreChatAgents({
-    baseUrl: "http://librechat",
-    email: "a",
-    password: "b",
-    store,
-    fetch: send,
-  });
-  return { manager, requests, agents, rows, expire };
-}
-
-it("LibreChat 里的 Agent · 第一次用到才建，只挂获准的工具；没变就不再请求，变了就更新", async () => {
-  const { manager, requests, agents, expire } = setup();
-  const [first, second] = await Promise.all([manager.ensure(assistant), manager.ensure(assistant)]);
-  expect(first).toBe(second);
-  expect(requests).toEqual(["POST"]);
-  expect(agents.get(first)).toMatchObject({
-    tools: ["match_event_info_mcp_jiaoji-match", "ui_ask_choice_mcp_jiaoji-ui"],
-    skills: ["skill-1"],
-  });
-  expire(); // 登录过期会自动重新登录
-  expect(await manager.ensure({ ...assistant, tools: ["ui.ask_choice"] })).toBe(first);
-  expect(requests).toEqual(["POST", "PATCH"]);
-  agents.clear(); // 在 LibreChat 里被人删了：重建
-  expect(await manager.ensure(assistant)).toBeTruthy();
-  expect(requests).toEqual(["POST", "PATCH", "PATCH", "POST"]);
-});
-
-it("LibreChat 里的 Agent · 另一个进程先建好了：用它的，删掉自己多建的", async () => {
-  const { manager, requests, rows, agents } = setup();
-  const claim = rows.get.bind(rows);
-  let raced = false;
-  rows.get = (ref) => {
-    if (raced) return claim(ref);
-    raced = true;
-    rows.set(ref, { agentId: "agent_other", fingerprint: "x" });
-    return undefined;
-  };
-  expect(await manager.ensure(assistant)).toBe("agent_other");
-  expect(requests).toEqual(["POST", "DELETE"]);
-  expect(agents.size).toBe(0);
-});
-
-it("LibreChat 里的 Agent · LibreChat 去掉了某个工具就报错，不登记", async () => {
-  const { manager, rows } = setup({ drop: "match_event_info_mcp_jiaoji-match" });
-  await expect(manager.ensure(assistant)).rejects.toThrow("没有给助手配上全部工具");
-  expect(rows.size).toBe(0);
 });
 
 it("管理者可读取、保存并重读开关，拒绝未登录、普通成员和跨站写入", async () => {

@@ -30,8 +30,8 @@ export async function scenario(sqlOf, expiry) {
   await verifyProfile(alice, event);
   await exchangeContacts(alice, bob);
   await checkMaterialsAndMatch(alice, bob);
-  const chat = await conversation(alice, event);
-  await checkAssistant(alice, bob, event, chat);
+  await conversation(alice, bob, event);
+  await checkAssistant(alice, bob, event);
   await verifyEnrollment(alice, bob);
   await verifyRegistration(alice, bob);
   await verifyDraftSetups(bob);
@@ -221,7 +221,7 @@ async function checkMaterialsAndMatch(alice, bob) {
   step("推荐服务：未发布的读者直接取人只得到完善画像提示");
 }
 
-async function conversation(alice, event) {
+async function conversation(alice, bob, event) {
   // 对话归 agent：新对话经它建，core 起草活动的预览经内部接口读它
   const chat = await alice.request(`/api/events/${event.data.id}/conversation`, {
     method: "POST",
@@ -229,13 +229,29 @@ async function conversation(alice, event) {
   });
   await alice.request(`/api/events/by-conversation/${chat.data.id}`, { expect: 200 });
   await verifyTools();
+  await deniedCharts(alice, bob, event.data.id, chat.data.id);
   await alice.request(`/api/conversations/${chat.data.id}`, { method: "DELETE", expect: 204 });
-  step("对话服务：建对话、core 经内部接口读、从 core 取 AI 工具、删对话");
-  return chat;
+  step("办活动对话可读写和删除，不能拿来查询全场能力，别人的会话不可查看");
 }
 
-async function verifyTools() {
-  const tools = await requestUrl(`http://127.0.0.1:${ports.agent}/mcp/profile`, {
+async function deniedCharts(owner, other, event_id, conversation_id) {
+  const path = `/api/conversations/${conversation_id}/skills`;
+  const body = { event_id, conversation_id, kind: "event" };
+  const read = (actor, expect, fields = body) =>
+    actor.request(path, { method: "POST", body: fields, expect });
+  const forbidden = await read(owner, 403);
+  assert(
+    forbidden.data.error?.code === "forbidden" && !forbidden.data.people,
+    "办活动越权查看图表",
+  );
+  const denied = await read(other, 404);
+  assert(denied.data.error?.code === "not_found" && !denied.data.people, "外人读到了对话图表");
+  await read(owner, 422, { ...body, conversation_id: randomUUID() });
+  await read(owner, 422, { ...body, count: 300 });
+}
+
+async function toolsIn(namespace) {
+  const tools = await requestUrl(`http://127.0.0.1:${ports.agent}/mcp/${namespace}`, {
     method: "POST",
     headers: {
       Authorization: `Bearer ${mcpKey}`,
@@ -245,25 +261,31 @@ async function verifyTools() {
     body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
   });
   const listed = await tools.json();
+  assert(Array.isArray(listed.result?.tools), "无法读取 " + namespace + " 工具清单");
+  return listed.result.tools;
+}
+
+async function verifyTools() {
+  const profile = await toolsIn("profile");
   assert(
-    listed.result?.tools?.some((tool) => tool.name === "profile_propose"),
+    profile.some((tool) => tool.name === "profile_propose"),
     "agent 应该从 core 拿到画像工具",
-    listed,
   );
-  const eventTools = await requestUrl(`http://127.0.0.1:${ports.agent}/mcp/event`, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${mcpKey}`,
-      "Content-Type": "application/json",
-      Accept: "application/json, text/event-stream",
-    },
-    body: JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/list" }),
-  });
-  const eventListed = await eventTools.json();
+  const event = await toolsIn("event");
   assert(
-    eventListed.result?.tools?.some((tool) => tool.name === "event_propose"),
+    event.some((tool) => tool.name === "event_propose"),
     "agent 应该从活动服务拿到办活动工具",
-    eventListed,
+  );
+  const ui = await toolsIn("ui");
+  assert(ui.filter((tool) => tool.name === "ui_show_skills").length === 1, "图表工具缺失或重复");
+  const match = await toolsIn("match");
+  const input = match.find((tool) => tool.name === "match_introduce")?.inputSchema;
+  assert(
+    input?.properties?.id &&
+      Object.keys(input.properties).length === 1 &&
+      input.required?.includes("id") &&
+      input.additionalProperties === false,
+    "打开申请窗的工具只允许指定对象，不能接收理由或代发",
   );
 }
 
@@ -295,12 +317,13 @@ function verifyCapabilities(items) {
   }
 }
 
-async function checkAssistant(alice, bob, event, chat) {
+async function checkAssistant(alice, bob, event) {
   // 助手：主办方关掉“搜索合适的人”后，同一个调用被助手服务拦下
   const assistantsPath = `/api/assistants/events/${event.data.id}`;
   const before = await alice.request(assistantsPath, { expect: 200 });
   const [people] = before.data.assistants;
   assert(people.version === 0 && people.enabled, "没改过的助手应该是默认配置", before.data);
+  assert(people.name === "活动助手" && before.data.assistants.length === 1, "应共用一个活动助手");
   verifyCapabilities(before.data.capabilities);
   await bob.request(assistantsPath, { expect: 403 });
   const { preset, audience: _audience, ...settings } = people;
@@ -309,7 +332,9 @@ async function checkAssistant(alice, bob, event, chat) {
     body: { ...settings, capabilities: ["event.info"] },
     expect: 200,
   });
-  const ask = (name) => askAssistant(bob, chat, preset, name);
+  // 此处离线核对内部调用授权，不启动模型会话。
+  const conversationId = randomUUID();
+  const ask = (name) => askAssistant(bob, conversationId, preset, name);
   const allowed = await ask("match_event_info");
   assert(
     allowed.denied === null && allowed.output?.value?.title === testTitle,
@@ -318,10 +343,12 @@ async function checkAssistant(alice, bob, event, chat) {
   );
   const refused = await ask("match_browse");
   assert(refused.denied?.includes("搜索合适的人"), "没开放的能力应该被拒绝", refused);
+  const chart = await ask("ui_show_skills");
+  assert(chart.denied && !chart.output && !chart.directives.length, "未开放找人时不应发出图表");
   step("助手：主办方勾选能力，没勾的由助手服务拦下");
 }
 
-async function askAssistant(bob, chat, preset, name) {
+async function askAssistant(bob, conversationId, preset, name) {
   const internal = (method, input) =>
     requestUrl(`http://127.0.0.1:${ports.assistant}/internal/assistant/${method}`, {
       method: "POST",
@@ -336,10 +363,10 @@ async function askAssistant(bob, chat, preset, name) {
     ref: assistant.ref,
     purpose: "activity",
     event_id: assistant.event_id,
-    owner: { userId: bob.id, eventId: assistant.event_id, conversationId: chat.data.id, turn: 1 },
-    namespace: "match",
+    owner: { userId: bob.id, eventId: assistant.event_id, conversationId, turn: 1 },
+    namespace: name === "ui_show_skills" ? "ui" : "match",
     name,
-    input: {},
+    input: name === "ui_show_skills" ? { kind: "event" } : {},
   });
 }
 

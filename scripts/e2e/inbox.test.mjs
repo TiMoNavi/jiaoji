@@ -202,7 +202,7 @@ test("合并项只计一条未读，首页摘要不能残留另一个编号或�
   for (const change of [
     (preview) => preview.unread_count++,
     (preview) => (preview.items[0].id = randomUUID()),
-    (preview) => (preview.items[0].title = "你收到了一条介绍请求"),
+    (preview) => (preview.items[0].title = "你收到了一条好友申请"),
   ]) {
     await assert.rejects(
       altered(({ data }) => {
@@ -242,7 +242,7 @@ test("已处理的旧通知不残留，失效链接不能跳到下一位申请�
   let prior;
   await assert.rejects(
     altered(({ data, intro, path }) => {
-      if (intro?.read_at && intro.title === "你收到了一条介绍请求") prior = intro;
+      if (intro?.read_at && intro.title === "你收到了一条好友申请") prior = intro;
       if (prior && path.endsWith("?limit=50") && data?.items && !intro) data.items.push(prior);
     }),
     /重复投递/,

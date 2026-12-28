@@ -22,9 +22,10 @@ async function people(register) {
   const seeker = await user("viewer", "林绘");
   const helper = await user("guide", proof.name);
   const writers = [];
-  for (const index of [1, 2, 3, 4]) writers.push(await user("note" + index, "导览员" + index));
+  for (let index = 1; index <= 19; index++)
+    writers.push(await user("note" + index, "导览员" + index));
   verify(
-    new Set([host, seeker, helper, ...writers].map((person) => person.id)).size === 7,
+    new Set([host, seeker, helper, ...writers].map((person) => person.id)).size === 22,
     "虚构账号重复",
   );
   return { host, seeker, helper, writers };
@@ -97,6 +98,7 @@ async function prepare(room) {
   await section("本人确认与发布", () => release(seeker, mine));
   await absent(room);
   await absent(room, teammates(room));
+  await absent(room, teammates(room) + "?gap=1");
   await section("候选人确认与发布", () => release(helper, theirs));
   return { ...room, own, partner };
 }
@@ -126,14 +128,13 @@ async function privateReason(room) {
   await absent(room.other);
   await send(seeker, discover(room) + "?direction=" + partner.id, "GET", 409);
   await send(seeker, discover(room) + "?direction=interest&direction=interest", "GET", 400);
-  await absent(room, discover(room) + "?direction=interest");
+  await shown(room, discover(room) + "?direction=interest", "member");
 }
 
 async function gaps(room) {
   const base = teammates(room);
   await send(room.seeker, base + "?gap=8", "GET", 400);
   await send(room.seeker, base + "?gap=7", "GET", 409);
-  await absent(room, base + "?gap=1");
   const old = await shown(room, base + "?gap=0");
   await act(room.seeker, room.board, "update", {
     team_id: room.teamId,
@@ -141,7 +142,8 @@ async function gaps(room) {
   });
   await stale(room, old);
   await rejectOld(room, old);
-  await absent(room, base + "?gap=0");
+  // 队伍找人每小时只有三次曝光。换序后两个缺口各查一次，木工缺口也要有同场成员。
+  await shown(room, base + "?gap=0", "member");
   await shown(room, base + "?gap=1");
 }
 
@@ -192,7 +194,7 @@ async function replaceNeed(room) {
   const path = root(room) + "/needs/" + room.own.id + "/stop";
   await send(room.seeker, path, "POST", 200, { version: room.own.version });
   await send(room.seeker, direction(room), "GET", 409);
-  await absent(room);
+  await shown(room, discover(room), "member");
   await stale(room, card);
   const own = await need(room, room.seeker, proof.need);
   verify(own.id !== room.own.id, "新需要复用了已停用的编号");
@@ -238,12 +240,12 @@ export async function runDiscovery(alice, bob, { register, step, withNotices = f
   await section("公开与私密理由", () => privateReason(room));
   await section("本队缺口", () => gaps(room));
   const current = await section("切换时段", () => changePhase(room));
-  step("U12 双向与单向理由、个人主页、队伍缺口及换场换段后旧推荐失效");
+  step("U12 互补和单向理由可核对，兴趣与队伍缺口词不重合也有同场成员，换场换段后旧推荐失效");
   await section("移出与重新批准", () => reenter(current));
   await section("免打扰和个人上限", () => limits(current));
   await section("介绍追溯与积压", () => connections(current, withNotices));
-  step("B26 无留言、先放着、补一句和撤回，反向右滑再确认后双方只见允许交换的联系方式");
-  step("B27 来源、免打扰及上限正常，四条附言加一条空请求仍展示，补写到五条暂停，同意后恢复");
+  step("B26 起草不可用仍能手写，申请可暂放、补一句和撤回，单次同意后双方只见好友渠道");
+  step("B27 核对来源和免打扰，5 条和 19 条仍展示，20 条暂停推荐，处理后恢复");
   await section("授权关闭和恢复", () => renew(current));
   const updated = await section("停止和重填需要", () => replaceNeed(current));
   const latest = await section("跳过和已认识", () => react(updated));

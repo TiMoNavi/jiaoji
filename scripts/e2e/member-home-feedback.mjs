@@ -21,6 +21,8 @@ async function introduce({ id, member, peer }) {
     message: "想听听你的纸桥方案",
   });
   await send(member, match({ id }) + "/meetings/" + grant, "GET", 404);
+  const supplement = { action: "append", message: "尤其想请教折叠步骤" };
+  await send(member, path + "/" + grant, "PATCH", 200, supplement);
   await send(peer, path + "/" + grant, "PATCH", 200, { decision: "accepted" });
   return "/meetings/" + grant;
 }

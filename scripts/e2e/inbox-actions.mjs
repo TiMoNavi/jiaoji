@@ -114,7 +114,7 @@ export async function groupedIntroductions(room) {
   const { host, member, peer, inbox } = room;
   const first = await request(room, member, invitation);
   const id = await inbox.collect("introduction", [peer], first);
-  const second = await request(room, host, "");
+  const second = await request(room, host, "想邀请你来纸船展台交流布展经验");
   ensure(first !== second, "不同人的介绍共用了编号");
   const group = await inbox.pair(peer, id);
   await send(host, inbox.root + "/" + group.id + "/open", "GET", 404);
