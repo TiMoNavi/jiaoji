@@ -71,7 +71,7 @@ function useNavigation(
 ) {
   const { go, follow, dialog } = useDeparture(requests);
   const { talk, planet } = usePlanet(props.page, hand.notify);
-  const skips = useSkipDeparture(hand, props.page.route, drawer || requests.busy);
+  const skips = useSkipDeparture(hand, props.page.route, drawer || requests.busy, props.refresh);
   return {
     follow,
     departure: dialog || skips.dialog,

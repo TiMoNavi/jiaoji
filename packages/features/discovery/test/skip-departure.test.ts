@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { afterEach, expect, it, vi } from "vitest";
 import type { DiscoveryPerson } from "@jiaoji/schema";
-import { api } from "@jiaoji/api-client";
+import { api, ApiFailure } from "@jiaoji/api-client";
 import {
   advance,
   initialDeck,
@@ -11,7 +11,7 @@ import {
 } from "../src/discover/deck-state";
 import { cardSkips } from "../src/discover/hand";
 
-vi.mock("@jiaoji/api-client", () => ({ api: vi.fn() }));
+vi.mock("@jiaoji/api-client", async (original) => ({ ...(await original()), api: vi.fn() }));
 const request = vi.mocked(api);
 const event = randomUUID();
 const people: DiscoveryPerson[] = Array.from({ length: 6 }, (_, index) => ({
@@ -104,7 +104,7 @@ it("三连跳提示去星球时失败留在原页，重试只提交未收到回�
   retry();
   await settle();
   expect(visit).not.toHaveBeenCalled();
-  expect(problem).toHaveBeenCalledTimes(1);
+  expect(problem).toHaveBeenCalledExactlyOnceWith("retry");
   retry();
   await settle();
   expect(request.mock.calls.map((call) => call[0])).toEqual([path(0), path(1), path(2), path(2)]);
@@ -172,8 +172,60 @@ it("最后一位已收到回执但先前的跳过失败时，仅重试先前那�
   request.mockRejectedValueOnce(new Error("断网")).mockResolvedValue(saved);
   desk.advanceTo(0);
   desk.advanceTo(1);
-  expect(await desk.flush()).toBe(false);
-  expect(await desk.flush()).toBe(true);
+  expect(await desk.flush()).toBe("retry");
+  expect(await desk.flush()).toBe("saved");
   expect(desk.flush()).toBeUndefined();
   expect(request.mock.calls.map((call) => call[0])).toEqual([path(0), path(1), path(0)]);
+});
+
+it.each(["conflict", "forbidden", "not_found", "gone", "unauthorized"] as const)(
+  "跳过的推荐已失效（%s），仅主动刷新本场，不转发旧问题或重发失效推荐",
+  async (code) => {
+    const desk = setup();
+    const gate = skipDeparture();
+    const visit = vi.fn();
+    const problem = vi.fn();
+    const refresh = vi.fn();
+    request.mockRejectedValueOnce(new ApiFailure(code, "本场情况有变，请刷新后重新找人"));
+    desk.advanceTo(0);
+    gate.start(desk.flush, () => visit("会做纸桥的人"), problem);
+    await settle();
+    expect(problem).toHaveBeenCalledExactlyOnceWith("stale");
+    expect(desk.read().last).toBeUndefined();
+    expect(refresh).not.toHaveBeenCalled();
+    gate.start(desk.flush, refresh, problem);
+    await settle();
+    expect(problem.mock.calls).toEqual([["stale"], ["stale"]]);
+    expect(visit).not.toHaveBeenCalled();
+    expect(refresh).not.toHaveBeenCalled();
+    gate.reload(refresh);
+    gate.reload(refresh);
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(request).toHaveBeenCalledTimes(1);
+  },
+);
+
+it("前一张已失效时也不因最后一张保存成功就带着问题离开", async () => {
+  const desk = setup();
+  request.mockRejectedValueOnce(new ApiFailure("conflict", "已失效")).mockResolvedValue(saved);
+  desk.advanceTo(0);
+  desk.advanceTo(1);
+  await settle();
+  expect(await desk.flush()).toBe("stale");
+  const same = cardSkips(event, people, desk.batch);
+  expect(await same.saveLast(advance(initialDeck, people[0]!.id, "skip"))).toBe("stale");
+  expect(request.mock.calls.map((call) => call[0])).toEqual([path(0), path(1)]);
+});
+
+it("网络或暂时无法核对时只重试没有收到确认的推荐", async () => {
+  const desk = setup();
+  request
+    .mockResolvedValueOnce(saved)
+    .mockRejectedValueOnce(new ApiFailure("unavailable", "暂时无法核对"))
+    .mockResolvedValue(saved);
+  desk.advanceTo(0);
+  desk.advanceTo(1);
+  expect(await desk.flush()).toBe("retry");
+  expect(await desk.flush()).toBe("saved");
+  expect(request.mock.calls.map((call) => call[0])).toEqual([path(0), path(1), path(1)]);
 });

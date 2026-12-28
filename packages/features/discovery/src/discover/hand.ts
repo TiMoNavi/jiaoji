@@ -9,6 +9,8 @@ import {
   type Disposition,
 } from "./deck-state";
 import type { Ready } from "./load";
+import { ApiFailure } from "@jiaoji/api-client";
+import { revoked } from "./portrait";
 import { reactTo } from "./requests";
 
 const saved = new WeakMap<object, Deck>();
@@ -17,7 +19,9 @@ const journals = new WeakMap<object, ReturnType<typeof skipJournal>>();
 function journalFor(batch: object) {
   const existing = journals.get(batch);
   if (existing) return existing;
-  const journal = skipJournal();
+  const journal = skipJournal(
+    (error) => revoked(error) || (error instanceof ApiFailure && error.code === "unauthorized"),
+  );
   journals.set(batch, journal);
   return journal;
 }
@@ -76,8 +80,9 @@ function useMoves(page: Ready, people: DiscoveryPerson[], notify: (message: stri
     (id: string, action: Disposition) => {
       const current = read();
       if (current.seen.includes(id)) return;
-      void skips.saveLast(current)?.then((ok) => {
-        if (!ok) notify("有一次跳过未能保存。换批或去星球时会重新保存。");
+      void skips.saveLast(current)?.then((result) => {
+        if (result === "stale") notify("有一条推荐已失效，请刷新本场推荐。");
+        if (result === "retry") notify("有一次跳过未能保存。换批或去星球时会重新保存。");
       });
       change((previous) => advance(previous, id, action));
     },
