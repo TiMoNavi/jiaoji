@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it, vi } from "vitest";
 import { DiscoveryScreen } from "@jiaoji/feature-discovery/discover";
 import type { DiscoveryPerson } from "@jiaoji/schema";
+import { CloudAsk } from "../../../packages/features/discovery/src/discover/cloud";
 
 type Page = ComponentProps<typeof DiscoveryScreen>["page"];
 type Ready = Extract<Page, { state: "ready" }>;
@@ -73,7 +74,7 @@ it("草稿只能跳到制作页和普通活动，保留本场、队伍及招募�
   expect(body).not.toContain(person.display_name);
   expect(body).not.toContain("换一批");
 });
-it("首屏只挂一张卡，整卡和默认图在同一个画像按钮里，单向不猜对方需要", () => {
+it("首屏只挂一张卡，整卡和默认竖幅插画在同一个画像按钮里，单向不猜对方需要", () => {
   const page = entry();
   const next = {
     ...person,
@@ -84,15 +85,18 @@ it("首屏只挂一张卡，整卡和默认图在同一个画像按钮里，单�
   page.feed.items.push({ kind: "person", person: next });
   const body = render(page);
   expect(body).not.toContain(next.display_name);
-  const summary = body.match(/<button class="jd-summary"[^>]*>([\s\S]*?)<\/button>/)?.[1] ?? "";
+  const summaries = [...body.matchAll(/<button class="jd-summary"[^>]*>([\s\S]*?)<\/button>/g)];
+  expect(summaries).toHaveLength(1);
+  const summary = summaries[0]?.[1] ?? "";
   for (const text of [
-    "/avatars/default-circle.png",
+    'src="/avatars/default-rect.png"',
     "完整画像",
     person.display_name,
     "能帮你什么",
     person.reason,
   ])
     expect(summary).toContain(text);
+  expect(summary).not.toContain("联系方式");
   for (const text of ["你们互补在哪", "只用于推荐", "对方的需要"]) expect(body).not.toContain(text);
   for (const text of [
     "想认识",
@@ -100,11 +104,25 @@ it("首屏只挂一张卡，整卡和默认图在同一个画像按钮里，单�
     "先跳过",
     "搜索想找的人",
     "筛选、设置和想认识我的人",
-    "右滑",
-    "联系方式",
+    "右滑写申请，点“发送申请”才发出。左滑跳过，TA 不会知道。",
   ])
     expect(body).toContain(text);
   expect(body).not.toContain("确认发送");
+});
+it("首次刷卡的云朵提示说明同意后只展示好友可见的联系方式", () => {
+  const body = renderToStaticMarkup(
+    <CloudAsk
+      event={event}
+      person={person}
+      coach
+      onWant={vi.fn()}
+      onNote={vi.fn()}
+      onPlanet={vi.fn()}
+      onDismiss={vi.fn()}
+    />,
+  );
+  expect(body).toContain("TA 同意后，你们能看到彼此愿意给好友看的联系方式。");
+  expect(body).toContain("开始看");
 });
 it("共同兴趣和互补严格使用服务端标签，关闭对话后不显示入口", () => {
   const page = entry();
