@@ -221,7 +221,7 @@ function MessageEditor(props: Props) {
   }
   function send() {
     if (!message || warning || busy || document.hidden) return;
-    form.cancel();
+    form.edit(message);
     onSend(message);
   }
   return (

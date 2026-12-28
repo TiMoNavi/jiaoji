@@ -227,27 +227,73 @@ export async function reviewPeer(options: PeerReview, signal: AbortSignal): Prom
   return { profile, relation };
 }
 
+function onAccountChange(stop: () => void) {
+  const storage = (event: StorageEvent) => {
+    if (!event.key || event.key.startsWith("jiaoji-account")) stop();
+  };
+  window.addEventListener("jiaoji-account", stop);
+  window.addEventListener("storage", storage);
+  return () => {
+    window.removeEventListener("jiaoji-account", stop);
+    window.removeEventListener("storage", storage);
+  };
+}
+
+/** 预检期间离开页面或切走账号，恢复后也不能继续旧操作。已送出的结果只由收件箱重新确认。 */
+export async function visibleWrite<T>(
+  signal: AbortSignal,
+  write: (current: AbortSignal) => Promise<T>,
+) {
+  const controller = new AbortController();
+  const current = AbortSignal.any([signal, controller.signal]);
+  const stop = () => controller.abort();
+  const hide = () => {
+    if (document.hidden) stop();
+  };
+  const off = onAccountChange(stop);
+  document.addEventListener("visibilitychange", hide);
+  window.addEventListener("pagehide", stop);
+  try {
+    hide();
+    current.throwIfAborted();
+    const result = await write(current);
+    current.throwIfAborted();
+    return result;
+  } finally {
+    off();
+    document.removeEventListener("visibilitychange", hide);
+    window.removeEventListener("pagehide", stop);
+  }
+}
+
 function useReview(options: PeerReview, key: string, update: (state: PeerState) => void) {
   const check = useEffectEvent((signal: AbortSignal) => reviewPeer(options, signal));
   const failed = useEffectEvent((error: unknown) => options.failed?.(error));
-  useEffect(
-    () =>
-      reviewVisible({
-        read: (signal) => check(signal),
-        accept(result) {
-          update({ key, status: "ready", ...result });
-          return true;
-        },
-        fail(error) {
-          update({ key, status: "error" });
-          failed(error);
-        },
-        conceal() {
-          update({ key, status: "hidden" });
-        },
-      }),
-    [key, update],
-  );
+  useEffect(() => {
+    const cancel = reviewVisible({
+      read: (signal) => check(signal),
+      accept(result) {
+        update({ key, status: "ready", ...result });
+        return true;
+      },
+      fail(error) {
+        update({ key, status: "error" });
+        failed(error);
+      },
+      conceal() {
+        update({ key, status: "hidden" });
+      },
+    });
+    const off = onAccountChange(() => {
+      cancel();
+      update({ key, status: "error" });
+      failed(new ApiFailure("unauthorized", "登录账号已变化，重新打开后再试。"));
+    });
+    return () => {
+      cancel();
+      off();
+    };
+  }, [key, update]);
 }
 
 /** 纸面和底栏共用一份复核结果。复制时再检查同一个人、授权和渠道，变化即收回。 */

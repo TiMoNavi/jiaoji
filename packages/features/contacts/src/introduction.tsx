@@ -7,15 +7,18 @@ import {
   EventProfileDialog,
   OpeningMessage,
   readRelationship,
+  readEventPerson,
+  visibleWrite,
   useReviewedPeer,
 } from "@jiaoji/web-kit/contacts";
-import { decide, deliver, destination, loadTarget, type Receipt, type Source } from "./service";
+import { decide, destination, type Receipt, type Source } from "./service";
+import { checkEditor, EditorChanged, deliverByEditor } from "./editor";
 import { useRequest } from "./use-request";
 
 type Draft = { message: string; requestId: string };
-type View = { source: Source; eventTitle: string };
+type View = { source: Source; eventTitle: string; editor: string };
 type Peer = ReturnType<typeof useReviewedPeer>;
-type Incoming = { id: string; message: string; source: Source; peer: Peer };
+type Incoming = { editor: string; id: string; message: string; source: Source; peer: Peer };
 
 function Result({ receipt }: { receipt: Receipt }) {
   return (
@@ -28,24 +31,27 @@ function Result({ receipt }: { receipt: Receipt }) {
   );
 }
 
-function useAcceptance(id: string, source: Source) {
+function useAcceptance(id: string, source: Source, editor: string) {
   const { run, busy, error, value } = useRequest<Receipt>();
   const [open, show] = useState(false);
   function accept() {
     if (document.hidden || busy || value) return;
-    void run(async (signal) => {
-      const latest = await readRelationship(source, signal);
-      if (latest.kind !== "incoming" || latest.id !== id)
-        throw new Error("这条申请已变化，请到收件箱核对。");
-      signal.throwIfAborted();
-      await decide(id, "accepted", signal);
-      return destination(id, "contacts");
-    });
+    void run((active) =>
+      visibleWrite(active, async (signal) => {
+        const latest = await readRelationship(source, signal);
+        if (latest.kind !== "incoming" || latest.id !== id)
+          throw new Error("这条申请已变化，请到收件箱核对。");
+        await checkEditor(editor, signal);
+        signal.throwIfAborted();
+        await decide(id, "accepted", signal);
+        return destination(id, "contacts");
+      }),
+    );
   }
   return { accept, busy, error, value, open, show };
 }
-function Received({ id, message, source, peer }: Incoming) {
-  const { accept, busy, error, value, open, show } = useAcceptance(id, source);
+function Received({ id, message, source, peer, editor }: Incoming) {
+  const { accept, busy, error, value, open, show } = useAcceptance(id, source, editor);
   if (value) return <Result receipt={value} />;
   const actions = (
     <div className="mail-decisions">
@@ -75,7 +81,7 @@ function Received({ id, message, source, peer }: Incoming) {
   );
 }
 
-function useSend(source: Source, peer: Peer) {
+function useSend(source: Source, peer: Peer, editor: string) {
   const draft = useRef<Draft | null>(null);
   const [text, edit] = useState<string>();
   const { run, busy, error, value } = useRequest<Receipt>();
@@ -85,11 +91,14 @@ function useSend(source: Source, peer: Peer) {
       draft.current = { message, requestId: newRequestId() };
     const { requestId } = draft.current;
     void run(async (signal) => {
-      await loadTarget(source, signal);
-      signal.throwIfAborted();
-      const result = await deliver(source, message, requestId, signal);
-      if (result.tab === "incoming") peer.retry();
-      return result;
+      try {
+        const result = await deliverByEditor(editor, source, message, requestId, signal);
+        if (result.tab === "incoming") peer.retry();
+        return result;
+      } catch (error) {
+        if (error instanceof EditorChanged) peer.retry();
+        throw error;
+      }
     });
   }
   return { send, draft: { value: text, edit }, busy, error, value };
@@ -106,14 +115,33 @@ function Checking({ peer }: { peer: Peer }) {
     </p>
   );
 }
-function VerifiedIntroduction({ source, eventTitle }: View) {
-  const peer = useReviewedPeer({ ref: source });
-  const form = useSend(source, peer);
+function Owner(view: View) {
+  const { source, editor } = view;
+  const [changed, clear] = useState(false);
+  const peer = useReviewedPeer({
+    ref: source,
+    async read(signal) {
+      const [profile] = await Promise.all([
+        readEventPerson(source, signal),
+        checkEditor(editor, signal),
+      ]);
+      return profile;
+    },
+    failed(error) {
+      if (error instanceof EditorChanged) clear(true);
+    },
+  });
+  if (changed) return <p role="alert">登录账号已变化，请返回活动重新选择。</p>;
+  return <VerifiedIntroduction {...view} peer={peer} />;
+}
+function VerifiedIntroduction({ source, eventTitle, editor, peer }: View & { peer: Peer }) {
+  const form = useSend(source, peer, editor);
   const { state } = peer;
-  if (form.value && form.value.tab !== "incoming") return <Result receipt={form.value} />;
   if (state.status !== "ready") return <Checking peer={peer} />;
+  if (form.value && form.value.tab !== "incoming") return <Result receipt={form.value} />;
   const { profile, relation } = state;
-  if (relation.kind === "incoming") return <Received source={source} peer={peer} {...relation} />;
+  if (relation.kind === "incoming")
+    return <Received editor={editor} source={source} peer={peer} {...relation} />;
   if (form.value) return <Result receipt={form.value} />;
   if (relation.kind !== "none") {
     const tab =
@@ -156,7 +184,14 @@ function IntroductionAccess({ source }: { source: Source }) {
   const event = activeEvents(session.events).find((event) => event.id === source.eventId);
   if (!event || eventPhase(event) === "ended" || session.account.id === source.targetId)
     return <p role="alert">现在无法发出申请，请从活动重新选择。已加的好友仍可在收件箱查看。</p>;
-  return <VerifiedIntroduction key={session.account.id} source={source} eventTitle={event.title} />;
+  return (
+    <Owner
+      key={session.account.id}
+      editor={session.account.id}
+      source={source}
+      eventTitle={event.title}
+    />
+  );
 }
 
 export function Introduction(source: Source) {
