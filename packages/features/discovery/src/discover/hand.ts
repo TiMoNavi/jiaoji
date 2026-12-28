@@ -8,6 +8,8 @@ import {
   type Deck,
   type Disposition,
 } from "./deck-state";
+import type { Summary } from "./mail";
+import type { Route } from "./route";
 import type { Ready } from "./load";
 import { ApiFailure } from "@jiaoji/api-client";
 import { revoked } from "./portrait";
@@ -91,32 +93,64 @@ function useMoves(page: Ready, people: DiscoveryPerson[], notify: (message: stri
   return { state, take, undo, dismiss, commitSkip };
 }
 
-export function useHand(page: Ready, people: DiscoveryPerson[], sent?: Map<string, string>) {
+export type Arrival = { id: string; grantId: string };
+
+/** 普通刷卡也带上本场未入选推荐的来信。筛选或队伍招募只在原来的人选里处理来信。 */
+export function visibleCards(
+  route: Route,
+  people: DiscoveryPerson[],
+  seen: string[],
+  mail?: Summary,
+) {
+  const delivered = new Set(people.map((row) => row.id));
+  const general =
+    route.via === "discover" && !route.checkedIn && !route.unteamed && !route.direction;
+  const incoming: Arrival[] = [];
+  if (!route.kind || route.kind === "person") {
+    for (const [id, grantId] of mail?.incoming ?? []) {
+      if (general || delivered.has(id)) incoming.push({ id, grantId });
+    }
+  }
+  const candidates = people.filter(
+    (row) =>
+      !mail?.incoming.has(row.id) && !mail?.outgoing.has(row.id) && !mail?.connected.has(row.id),
+  );
+  const waiting = incoming.filter((row) => !seen.includes(row.id));
+  const available = candidates.filter((row) => !seen.includes(row.id));
+  const remaining = available.length + waiting.length;
+  return {
+    arrival: waiting.at(0),
+    person: waiting.length ? undefined : available.at(0),
+    remaining,
+    total: remaining + seen.length,
+  };
+}
+
+export function useHand(page: Ready, people: DiscoveryPerson[], mail?: Summary) {
   const [note, notify] = useState("");
   const { state, take, undo, dismiss, commitSkip } = useMoves(page, people, notify);
-  const available = people.filter(
-    (person) => !state.seen.includes(person.id) && !sent?.has(person.id),
-  );
-  const person = available.at(0);
+  const cards = visibleCards(page.route, people, state.seen, mail);
+  const { person, arrival } = cards;
   const next = useCallback((id: string) => take(id, "want"), [take]);
-  const skip = () => person && take(person.id, "skip");
-  const unskip = () => state.last?.action === "skip" && undo(state.last.id);
+  const skip = () => (arrival ? take(arrival.id, "defer") : person && take(person.id, "skip"));
+  const unskip = () => {
+    const last = state.last;
+    if (last && (last.action === "skip" || last.action === "defer")) undo(last.id);
+  };
   const expire = useCallback(() => {
     if (person) take(person.id, "stale");
-    notify("这条推荐已失效，已为你移除。");
+    notify("这条推荐已失效，请先核对收件箱。");
   }, [person, take]);
   return {
-    person,
+    ...cards,
     state,
     restored: state !== initialDeck && !state.last,
     note,
     notify,
-    remaining: available.length,
     skip,
     expire,
     next,
     known: (id: string) => take(id, "known"),
-    undo,
     unskip,
     dismiss,
     commitSkip,

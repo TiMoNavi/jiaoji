@@ -1,5 +1,4 @@
 import { useCallback, useState, type ReactNode } from "react";
-import { HandHeart } from "lucide-react";
 import { PersonSheet } from "@jiaoji/blocks";
 import type { DiscoveryPerson, PersonBrief } from "@jiaoji/schema";
 import { PersonDetailDialog } from "../person-detail";
@@ -29,23 +28,22 @@ export function useViewer(source: Source, expire: () => void) {
   return { event, person, info, open, show, portrait, load, available: status === "ready" };
 }
 
-function FaceContent({ view, incoming, slide }: FaceProps) {
+function PreviewCard({ view }: { view: Viewer }) {
   const { portrait, info, person } = view;
   return (
+    <PersonSheet
+      name={info.name}
+      card={info.fields}
+      avatar={portrait.src === fallback ? undefined : portrait.src}
+      reason={info.reason}
+      reasonTitle={cardTitle(person.kind)}
+    />
+  );
+}
+function FaceContent({ view, slide }: FaceProps) {
+  return (
     <>
-      <PersonSheet
-        name={info.name}
-        card={info.fields}
-        avatar={portrait.src === fallback ? undefined : portrait.src}
-        reason={info.reason}
-        reasonTitle={cardTitle(person.kind)}
-      />
-      {incoming && (
-        <span className="jd-inbound">
-          <HandHeart size={16} />
-          TA 想认识你
-        </span>
-      )}
+      <PreviewCard view={view} />
       <span className="jd-expand">完整画像 ↗</span>
       {slide && (
         <>
@@ -80,11 +78,10 @@ function Checking({ view }: { view: Viewer }) {
 
 type FaceProps = {
   view: Viewer;
-  incoming?: string;
   slide?: (side: Gesture) => void;
   locked?: boolean;
 };
-export function CardFace({ view, incoming, slide, locked }: FaceProps) {
+export function CardFace({ view, slide, locked }: FaceProps) {
   const { available, person, info, open, show, portrait } = view;
   const events = useGesture(
     !!slide && available && !locked && !open,
@@ -105,7 +102,7 @@ export function CardFace({ view, incoming, slide, locked }: FaceProps) {
           aria-label={`看${info.name}的完整画像`}
           {...events}
         >
-          <FaceContent view={view} incoming={incoming} slide={slide} />
+          <FaceContent view={view} slide={slide} />
         </button>
       ) : (
         <Checking view={view} />
@@ -118,10 +115,12 @@ export function FullProfile({
   view,
   slot,
   inTeam,
+  onAccepted,
 }: {
   view: Viewer;
   slot?: ReactNode;
   inTeam?: boolean;
+  onAccepted?: (id: string) => void;
 }) {
   const { event, person, info, show, open, portrait, load, available } = view;
   if (!open || !available) return null;
@@ -135,6 +134,12 @@ export function FullProfile({
   return (
     <PersonDetailDialog
       onUnavailable={portrait.fail}
+      onAccepted={onAccepted}
+      preview={
+        <div className="pp-initial">
+          <PreviewCard view={view} />
+        </div>
+      }
       eventId={event}
       person={brief}
       actionSlot={slot}

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { afterEach, expect, it, vi } from "vitest";
-import type { InboxData } from "@jiaoji/web-kit/contacts";
+import { reviewPeer, type InboxData } from "@jiaoji/web-kit/contacts";
 import { peerGrant, readPeerGrant } from "../src/peer-grant";
 
 const eventId = randomUUID();
@@ -76,4 +76,64 @@ it("联系人服务混入其他人或不认识的渠道时不展示", async () =
   const check = () => readPeerGrant(eventId, peerId, new AbortController().signal);
   await expect(check()).rejects.toThrow();
   await expect(check()).rejects.toThrow();
+});
+
+const ref = { targetId: peerId, eventId };
+const profile = {
+  brief: { id: peerId, name: "许舟", tagline: "地图绘制", tags: [] },
+  facts: [],
+  page: {
+    schemaVersion: 2,
+    scope: "event:" + eventId,
+    owner: { displayName: "许舟", handle: "xuzhou" },
+    layout: {
+      template: "manual",
+      theme: { name: "default", cover: "grid", accent: "#5b3df5" },
+      blocks: [],
+    },
+    facts: [],
+    meta: { view: "event", publishedNo: 1 },
+  },
+};
+
+function respond(details: unknown, mail: unknown) {
+  const calls = vi.fn<typeof fetch>(async (path) =>
+    Response.json(String(path).includes("/match/people/") ? details : mail),
+  );
+  vi.stubGlobal("fetch", calls);
+  return calls;
+}
+
+it("来信只用自己的授权号复核，显示申请原话，不能把别人的推荐号带进来", async () => {
+  const row = { ...incoming, status: "pending", message: "一起核对路标吗？" };
+  const mail = { incoming: [row], outgoing: [], contacts: [] };
+  const signal = new AbortController().signal;
+  const calls = respond(profile, mail);
+  const current = await reviewPeer({ ref, grantId: id }, signal);
+  expect(calls.mock.calls.map(([path]) => path)).toEqual([
+    "/api/match/people/" + peerId + "?event_id=" + eventId + "&grant_id=" + id,
+    "/api/contacts/inbox?peer_id=" + peerId,
+  ]);
+  expect(current.relation).toEqual({ kind: "incoming", id, message: row.message });
+  respond({ ...profile, brief: { ...profile.brief, recommendation_id: randomUUID() } }, mail);
+  await expect(reviewPeer({ ref, grantId: id }, signal)).rejects.toThrow();
+  respond(profile, { ...mail, incoming: [{ ...row, id: randomUUID() }] });
+  await expect(reviewPeer({ ref, grantId: id }, signal)).rejects.toThrow();
+});
+
+it("已是好友读完整同场画像时不再传旧申请授权，任一处撤回都不能显示渠道", async () => {
+  const options = { ref, expected: { kind: "friend" as const, id } };
+  const signal = new AbortController().signal;
+  const calls = respond(profile, inbox);
+  expect((await reviewPeer(options, signal)).relation).toEqual({ kind: "friend", id, channels });
+  expect(calls.mock.calls[0][0]).toBe("/api/match/people/" + peerId + "?event_id=" + eventId);
+  respond(profile, { ...inbox, contacts: [] });
+  await expect(reviewPeer(options, signal)).rejects.toThrow();
+  respond({ ...profile, page: { ...profile.page, scope: "event:" + randomUUID() } }, inbox);
+  await expect(reviewPeer(options, signal)).rejects.toThrow();
+  respond(
+    { ...profile, page: { ...profile.page, meta: { view: "draft", draftVersion: 2 } } },
+    inbox,
+  );
+  await expect(reviewPeer(options, signal)).rejects.toThrow();
 });

@@ -26,30 +26,8 @@
   color: var(--pp-muted);
   font-size: 12px;
 }
-.pp-draft {
-  display: block;
-  width: 100%;
-  min-height: 100px;
-  margin-top: 6px;
-  color: inherit;
-  font: inherit;
-  line-height: 1.6;
-  resize: vertical;
-  padding: 8px 10px;
-  border-radius: 10px;
-  background: var(--pp-soft);
-  border: 1px solid var(--pp-line);
-}
 .pp-error {
   color: #b42318;
-}
-.pp-confirm-note {
-  margin: 0;
-  padding: 9px 11px;
-  border-radius: 10px;
-  background: rgba(217, 248, 95, 0.3);
-  color: #4330b8;
-  font-size: 12px;
 }
 
 /* 对比表 */
@@ -183,19 +161,6 @@
   }
 }
 
-.pp.intro-sheet[open] {
-  position: fixed;
-  inset: 0;
-  margin: auto;
-  max-width: 100%;
-  width: min(740px, calc(100vw - 32px));
-  max-height: calc(100dvh - 36px);
-  overflow: hidden;
-  border-radius: 22px;
-  display: flex;
-  flex-direction: column;
-}
-.pp-compose,
 .pp-explanation {
   padding: 20px 22px;
   font-size: 14px;
@@ -209,90 +174,4 @@
   font-weight: 600;
   cursor: pointer;
   color: var(--pp-violet);
-}
-.pp-compose {
-  display: grid;
-  gap: 18px;
-}
-.pp-compose p {
-  margin: 0;
-}
-.pp-intro-profiles {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-}
-.pp-preview {
-  min-width: 0;
-  cursor: pointer;
-  text-align: left;
-  font: inherit;
-  color: inherit;
-  padding: 16px;
-  gap: 12px;
-}
-.pp-preview:hover {
-  border-color: #b8a6ef;
-}
-.pp-preview small {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  color: var(--pp-violet);
-  font-size: 12px;
-}
-.pp-note-label {
-  font-weight: 600;
-}
-.pp-note-label span {
-  float: right;
-  color: var(--pp-muted);
-  font-weight: 400;
-  font-size: 12px;
-}
-.pp-note-label .pp-draft {
-  box-sizing: border-box;
-  background: #faf9fd;
-  padding: 12px;
-  font-weight: 400;
-  font-size: 15px;
-}
-@media (max-width: 600px) {
-  .pp.intro-sheet[open] {
-    width: 100%;
-    max-height: 94dvh;
-    margin: auto 0 0;
-    border-radius: 22px 22px 0 0;
-  }
-  .pp-compose {
-    padding: 16px;
-    gap: 12px;
-  }
-  .pp-intro-profiles {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 10px;
-  }
-  .pp-preview {
-    padding: 12px 14px;
-    gap: 6px;
-  }
-  .pp-note-label .pp-draft {
-    font-size: 16px;
-  }
-}
-
-.pp .pp-recheck[role="alert"] {
-  display: grid;
-  justify-items: center;
-  gap: 16px;
-  padding: 24px 20px;
-  text-align: center;
-}
-.pp-recheck p {
-  font-size: 16px;
-  line-height: 1.7;
-  color: #252039;
-  max-width: 24em;
-  white-space: pre-line;
-  margin: 0;
 }

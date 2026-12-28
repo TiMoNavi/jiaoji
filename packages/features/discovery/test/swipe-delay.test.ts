@@ -1,7 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { DiscoveryPerson } from "@jiaoji/schema";
-import { swipeDelay } from "../src/swipe/delay";
+import { applicationPanel } from "../src/swipe/result";
+import { canEdit } from "../src/swipe/compose";
+import { visibleCards } from "../src/discover/hand";
+import { advance, initialDeck, restore } from "../src/discover/deck-state";
 
 function person(display_name: string): DiscoveryPerson {
   return {
@@ -20,66 +23,87 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.useRealTimers();
+  vi.unstubAllGlobals();
 });
 
-it("4 秒内撤回不通知，对方未收到，定时器不能再补发", () => {
-  const delay = swipeDelay();
-  const send = vi.fn();
-  expect(delay.start(first, send)).toBe(true);
-  vi.advanceTimersByTime(3999);
-  expect(send).not.toHaveBeenCalled();
-  expect(delay.clear()).toBe(first);
-  delay.flush();
-  vi.advanceTimersByTime(4001);
-  expect(send).not.toHaveBeenCalled();
-  expect(delay.clear()).toBeUndefined();
+const event = randomUUID();
+const route = { event, via: "discover" as const };
+const grant = randomUUID();
+
+it("右滑只选择申请对象，关闭、切换和计时结束都不会发送，也不会从原卡离开", () => {
+  const fetcher = vi.fn();
+  vi.stubGlobal("fetch", fetcher);
+  const cards = [first, second];
+  const before = visibleCards(route, cards, []);
+  const original = applicationPanel(first);
+  expect(original).toEqual({ person: first });
+  vi.advanceTimersByTime(4_001);
+  expect(visibleCards(route, cards, [])).toEqual(before);
+  expect(applicationPanel(first)).toEqual(original);
+  expect(applicationPanel(second)).toEqual({ person: second });
+  vi.advanceTimersByTime(30_000);
+  expect(fetcher).not.toHaveBeenCalled();
+  expect(vi.getTimerCount()).toBe(0);
 });
 
-it("到 4 秒才发，清除和下一次滑动不能重复提交", () => {
-  const delay = swipeDelay();
-  const send = vi.fn();
-  delay.start(first, send);
-  vi.advanceTimersByTime(3999);
-  expect(send).not.toHaveBeenCalled();
-  vi.advanceTimersByTime(1);
-  expect(send).toHaveBeenCalledExactlyOnceWith(first);
-  expect(delay.clear()).toBeUndefined();
-  delay.flush();
-  expect(send).toHaveBeenCalledTimes(1);
+it("收到申请或已有好友关系就不再写一份，原申请只能补一句", () => {
+  const incoming = { kind: "incoming" as const, id: grant, message: "想一起看路线" };
+  const outgoing = { kind: "outgoing" as const, id: grant, supplemented: false };
+  expect(canEdit({ kind: "none" })).toBe(true);
+  expect(canEdit(incoming)).toBe(false);
+  expect(canEdit({ kind: "friend", id: grant, channels: [] })).toBe(false);
+  expect(canEdit(outgoing)).toBe(false);
+  expect(canEdit(outgoing, grant)).toBe(true);
+  expect(canEdit({ ...outgoing, supplemented: true }, grant)).toBe(false);
+  expect(canEdit(outgoing, randomUUID())).toBe(false);
+  expect(canEdit({ kind: "none" }, undefined, grant)).toBe(false);
 });
 
-it("右滑紧接左滑，上一人立即收到，不会写给跳过的人", () => {
-  const delay = swipeDelay();
-  const send = vi.fn();
-  delay.start(first, send);
-  vi.advanceTimersByTime(850);
-  delay.flush();
-  expect(send).toHaveBeenCalledExactlyOnceWith(first);
-  delay.flush();
-  vi.advanceTimersByTime(4000);
-  expect(send).toHaveBeenCalledTimes(1);
+const mail = {
+  incoming: new Map([[first.id, grant]]),
+  outgoing: new Map<string, string>(),
+  connected: new Set<string>(),
+};
+it("本批没有来信人也能看到申请，不伪造推荐编号；左滑只暂放，撤回可恢复", () => {
+  const before = visibleCards(route, [second], [], mail);
+  expect(before).toMatchObject({
+    arrival: { id: first.id, grantId: grant },
+    remaining: 2,
+    total: 2,
+  });
+  expect(before.person).toBeUndefined();
+  expect(visibleCards(route, [], [], mail).arrival).toEqual(before.arrival);
+  const skip = advance(initialDeck, first.id, "defer");
+  expect(visibleCards(route, [second], skip.seen, mail).person).toBe(second);
+  expect(visibleCards(route, [second], restore(skip, first.id).seen, mail)).toEqual(before);
 });
 
-it("连续右滑，立即发给上一人，撤回只影响当前人", () => {
-  const delay = swipeDelay();
-  const send = vi.fn();
-  delay.start(first, send);
-  vi.advanceTimersByTime(3500);
-  delay.start(second, send);
-  expect(send).toHaveBeenCalledExactlyOnceWith(first);
-  vi.advanceTimersByTime(1000);
-  expect(delay.clear()).toBe(second);
-  vi.advanceTimersByTime(4000);
-  expect(send).toHaveBeenCalledTimes(1);
+it("队伍和显式筛选不混入批外来件，有匹配时只出现一回", () => {
+  for (const scope of [
+    { via: "team" as const },
+    { direction: "interest" },
+    { checkedIn: true as const },
+    { unteamed: true as const },
+  ]) {
+    const filtered = { ...route, ...scope };
+    expect(visibleCards(filtered, [second], [], mail).arrival).toBeUndefined();
+    expect(visibleCards(filtered, [first, second], [], mail)).toMatchObject({
+      arrival: { id: first.id },
+      remaining: 2,
+    });
+  }
+  expect(visibleCards({ ...route, kind: "task" }, [first], [], mail).arrival).toBeUndefined();
 });
 
-it("同一张卡误触两次不抢发，不重复计时", () => {
-  const delay = swipeDelay();
-  const send = vi.fn();
-  delay.start(first, send);
-  vi.advanceTimersByTime(3900);
-  expect(delay.start({ ...first }, send)).toBe(false);
-  expect(send).not.toHaveBeenCalled();
-  vi.advanceTimersByTime(100);
-  expect(send).toHaveBeenCalledExactlyOnceWith(first);
+it("成为好友和已发出申请的成员都从待刷卡片排除", () => {
+  const filtered = {
+    incoming: new Map<string, string>(),
+    outgoing: new Map([[first.id, grant]]),
+    connected: new Set([second.id]),
+  };
+  expect(visibleCards(route, [first, second], [], filtered)).toMatchObject({
+    remaining: 0,
+    arrival: undefined,
+    person: undefined,
+  });
 });

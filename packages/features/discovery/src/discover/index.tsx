@@ -8,7 +8,8 @@ import { type Desk, type DeckProps, useDeck } from "./deck";
 import type { Ready } from "./load";
 import { currentKind, Filters } from "./filters";
 import { ActivityCard, enabled } from "./activities";
-import { Candidate, Undo } from "./actions";
+import { ReceivedCandidate } from "./received";
+import { Candidate, Undo, RequestStatus } from "./actions";
 import { ReviewCard } from "./people";
 import type { InboxSlot } from "./mail";
 import { Drawer } from "./drawer";
@@ -52,7 +53,7 @@ function MenuButton({ desk }: { desk: Desk }) {
 }
 
 function Top({ desk }: { desk: Desk }) {
-  const { page, hand, people, talk, planet } = desk;
+  const { page, hand, talk, planet } = desk;
   const filter = currentKind(page);
   return (
     <header className="jd-top">
@@ -61,10 +62,10 @@ function Top({ desk }: { desk: Desk }) {
         <h1>{page.home.poster.title}</h1>
         <p>
           {page.team ? "从队伍找人" : "帮我找人"} · {scene(page)}
-          {(!filter || filter === "person") && !!hand.person && (
+          {(!filter || filter === "person") && (hand.person || hand.arrival) && (
             <span>
               {" "}
-              · {people.length - hand.remaining + 1} / {people.length}
+              · {hand.total - hand.remaining + 1} / {hand.total}
             </span>
           )}
         </p>
@@ -194,7 +195,7 @@ function Archive(props: DeckProps) {
           <header className="jd-caption">
             <div>{props.page.home.poster.title}</div>
             <h1>本场回顾</h1>
-            <p>只回看仍有权查看的内容，不能发起新的介绍。</p>
+            <p>只回看仍有权查看的内容，不能发起新的申请。</p>
             <PastNeeds {...props} />
           </header>
           <div className="jd-stream">
@@ -209,9 +210,10 @@ function Archive(props: DeckProps) {
 
 function Finish({ desk }: { desk: Desk }) {
   const { talk, planet, refresh, page, people } = desk;
-  const done = people.length > 0;
+  const done = people.length > 0 || desk.hand.state.seen.length > 0;
   return (
     <div className="jd-finish">
+      <RequestStatus mail={desk.mail} />
       {done ? (
         <div>
           <Sparkles aria-hidden size={30} />
@@ -249,10 +251,13 @@ function Finish({ desk }: { desk: Desk }) {
 function Stage({ desk }: { desk: Desk }) {
   const { page, hand, people } = desk;
   const filter = currentKind(page);
+  if (hand.arrival)
+    return <ReceivedCandidate key={hand.arrival.grantId} arrival={hand.arrival} desk={desk} />;
   if (
     (filter && filter !== "person") ||
     (!filter &&
       !people.length &&
+      !hand.state.seen.length &&
       page.feed.items.some((row) => row.kind !== "person" && enabled(page, row.kind)))
   )
     return (
@@ -271,10 +276,14 @@ function DiscoveryView(props: DeckProps) {
   const desk = useDeck(props);
   const { page, drawer, requests, hand } = desk;
   return (
-    <main className="jd jd-live" onClick={desk.follow}>
+    <main className="jd jd-live">
       <div className="jd-space">
         <Top desk={desk} />
-        <section className="jd-table" aria-label="推荐内容">
+        <section
+          className="jd-table"
+          data-leaving={requests.leaving === undefined ? undefined : ""}
+          aria-label="推荐内容"
+        >
           <Stage desk={desk} />
         </section>
         <footer className="jd-return">

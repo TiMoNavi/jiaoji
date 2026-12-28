@@ -3,7 +3,7 @@ import { errorText } from "@jiaoji/api-client";
 import { FindNavigation, prepareFind } from "../find-handoff";
 import { useSwipeRequests } from "../swipe";
 import { canTalk } from "./choices";
-import { useDeparture, useSkipDeparture } from "./departure";
+import { useSkipDeparture } from "./departure";
 import { discoverLink } from "./route";
 import type { Navigation } from "./entry";
 import type { Ready } from "./load";
@@ -38,21 +38,21 @@ export function useDeck(props: DeckProps) {
   const [drawer, showDrawer] = useState(false);
   const people = useMemo(() => peopleOf(page), [page.feed]);
   const mail = useMail(event, !!page.reader);
-  const hand = useHand(page, people, mail.items?.outgoing);
+  const hand = useHand(page, people, mail.items);
   const requests = useSwipeRequests({
     event,
-    onUndo: hand.undo,
     onChanged: mail.refresh,
     onAdvance: hand.next,
     onExpired: (id) => {
       if (hand.person?.id === id) hand.expire();
-      else hand.notify("这条推荐已失效，请查看其他人。");
+      else hand.notify("这条推荐已变化，请先核对收件箱。");
     },
   });
   const navigation = useNavigation(props, hand, requests, drawer);
   return {
     ...props,
-    ...moves(requests, hand),
+    previous: hand.unskip,
+    skip: hand.skip,
     event,
     people,
     drawer,
@@ -69,27 +69,13 @@ function useNavigation(
   requests: ReturnType<typeof useSwipeRequests>,
   drawer: boolean,
 ) {
-  const { go, follow, dialog } = useDeparture(requests);
   const { talk, planet } = usePlanet(props.page, hand.notify);
   const skips = useSkipDeparture(hand, props.page.route, drawer || requests.busy, props.refresh);
   return {
-    follow,
-    departure: dialog || skips.dialog,
+    departure: skips.dialog,
     talk,
-    refresh: () => go(() => skips.leave(props.refresh)),
-    select: (route: Ready["route"]) => go(() => props.select(route)),
-    planet: (query?: string) => go(() => skips.leave(() => planet(query))),
-  };
-}
-
-function moves(requests: ReturnType<typeof useSwipeRequests>, hand: ReturnType<typeof useHand>) {
-  return {
-    previous: () => {
-      if (!requests.undo()) hand.unskip();
-    },
-    skip: () => {
-      requests.flush();
-      hand.skip();
-    },
+    refresh: () => skips.leave(props.refresh),
+    select: (route: Ready["route"]) => props.select(route),
+    planet: (query?: string) => skips.leave(() => planet(query)),
   };
 }

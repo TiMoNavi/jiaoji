@@ -1,20 +1,27 @@
+import { ApiFailure } from "@jiaoji/api-client";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import { contactCardText, openingTopics } from "@jiaoji/web-kit/contacts";
+import {
+  contactCardText,
+  openingTopics,
+  reviewPeer,
+  visibleWrite,
+  type Relationship,
+} from "@jiaoji/web-kit/contacts";
 import { reviewVisible } from "@jiaoji/web-kit/lib/visible-review";
 import { revoked } from "../discover/portrait";
 import {
+  asPeer,
   IntroductionCheckFailed,
   loadAuthorized,
   type Authorized,
   type Source,
 } from "../person-access";
 import { requestProblem, resendLimitReached } from "./requests";
-import type { Panel } from "./result";
 
-type Mode = Panel["mode"];
+type Mode = "compose" | "append" | "accept";
 export type Access =
   | { phase: "checking" | "posting" | "expired" }
-  | { phase: "ready"; name: string; topics: string[]; version: number; confirmed: boolean }
+  | { phase: "ready"; name: string; topics: string[]; version: number; relation: Relationship }
   | { phase: "limited"; message: string }
   | { phase: "recheck"; message: string; inbox?: boolean };
 
@@ -22,8 +29,8 @@ function visible(state: Access) {
   return state.phase === "checking" || state.phase === "ready";
 }
 
-// 可见时定期复核。只用本次授权返回的姓名和开场资料，旧请求不能解除失败状态或恢复旧确认。
-export function reviewed(state: Access, detail: Authorized): Access {
+// 可见时定期复核。只用本次授权返回的姓名和开场资料，旧请求不能解除失败状态或恢复已撤回的申请。
+export function reviewed(state: Access, detail: Authorized, relation: Relationship): Access {
   if (!visible(state)) return state;
   const name = contactCardText(detail.brief.name) || "本场成员";
   const topics = openingTopics(detail);
@@ -32,19 +39,24 @@ export function reviewed(state: Access, detail: Authorized): Access {
     state.phase === "ready" &&
     state.name === name &&
     state.version === version &&
+    JSON.stringify(state.relation) === JSON.stringify(relation) &&
     JSON.stringify(state.topics) === JSON.stringify(topics)
   )
     return state;
-  return { phase: "ready", name, topics, version, confirmed: false };
+  return { phase: "ready", name, topics, version, relation };
 }
 
 const notSent = {
-  compose: "介绍没有发出，留言已保留。",
+  compose: "本次申请没有发出，理由已保留。",
   append: "补充的留言没有发出，文字已保留。",
-  confirm: "还没有同意交换，请重新核对。",
+  accept: "尚未同意这条申请，请重新核对。",
 };
 export function accessFailure(error: unknown, mode: Mode, posting = false): Access {
-  if (resendLimitReached(error)) return { phase: "limited", message: requestProblem(error) };
+  if (
+    resendLimitReached(error) ||
+    (mode === "compose" && posting && error instanceof ApiFailure && error.code === "rate_limited")
+  )
+    return { phase: "limited", message: requestProblem(error) };
   if (revoked(error)) return { phase: "expired" };
   if (!posting || error instanceof IntroductionCheckFailed)
     return {
@@ -61,13 +73,15 @@ function useReview(source: Source, mode: Mode, enabled: boolean, change: Change)
     eventId,
     person: { id, recommendation_id },
   } = source;
-  const read = useEffectEvent((signal: AbortSignal) => loadAuthorized(source, signal));
+  const read = useEffectEvent((signal: AbortSignal) =>
+    reviewPeer({ ref: asPeer(source), read: (limit) => loadAuthorized(source, limit) }, signal),
+  );
   useEffect(() => {
     if (!enabled) return;
     return reviewVisible({
       read: (signal) => read(signal),
-      accept(detail) {
-        change((state) => reviewed(state, detail));
+      accept({ profile, relation }) {
+        change((state) => reviewed(state, profile, relation));
         return true;
       },
       fail(error) {
@@ -88,12 +102,11 @@ function usePosting(state: Access, mode: Mode, change: Change) {
     finish: (value: T) => void,
   ) {
     if (active.current || state.phase !== "ready" || document.hidden) return;
-    if (mode !== "confirm" && !state.confirmed) return;
     const controller = (active.current = new AbortController());
     change({ phase: "posting" });
     try {
       const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(30_000)]);
-      const result = await send(signal);
+      const result = await visibleWrite(signal, send);
       if (!controller.signal.aborted) finish(result);
     } catch (error) {
       if (!controller.signal.aborted) change(accessFailure(error, mode, true));
@@ -110,9 +123,8 @@ export function usePanelAccess(source: Source, mode: Mode, onExpired?: () => voi
     if (state.phase === "expired") expire();
   }, [state.phase]);
   useReview(source, mode, visible(state), change);
-  const post = usePosting(state, mode, change);
-  const confirm = (confirmed: boolean) =>
-    change((current) => (current.phase === "ready" ? { ...current, confirmed } : current));
+  const operation = state.phase === "ready" && state.relation.kind === "incoming" ? "accept" : mode;
+  const post = usePosting(state, operation, change);
   const retry = () => change({ phase: "checking" });
-  return { state, post, confirm, retry, busy: state.phase === "posting" };
+  return { state, post, retry, busy: state.phase === "posting" };
 }

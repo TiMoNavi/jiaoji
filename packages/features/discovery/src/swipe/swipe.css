@@ -23,8 +23,7 @@
   outline: 3px solid #5432db;
   outline-offset: 2px;
 }
-.jr-waiting,
-.jr-exchange {
+.jr-waiting {
   display: grid;
   text-align: center;
   gap: 12px;
@@ -34,16 +33,7 @@
   gap: 14px;
   white-space: pre-line;
 }
-.jr-dialog .jr-note {
-  white-space: pre-wrap;
-  text-align: start;
-  padding: 14px;
-  color: #30274e;
-  background: #f6f4fa;
-  border-radius: 16px;
-}
-.jr-waiting h2,
-.jr-exchange h2 {
+.jr-waiting h2 {
   font-size: 22px;
   font-weight: 750;
   margin: 0;
@@ -60,27 +50,6 @@
 .jr-dialog a {
   text-decoration: underline;
 }
-.jr-dialog .jr-close {
-  display: grid;
-  place-items: center;
-  position: absolute;
-  inset: 14px 14px auto auto;
-  width: 44px;
-  height: 44px;
-  background: #f6f4fa;
-  border-radius: 22px;
-  color: #4e496b;
-}
-.jr-people {
-  display: grid;
-  place-items: center;
-  margin: 6px auto;
-  width: 66px;
-  height: 66px;
-  color: #5635d8;
-  border-radius: 50%;
-  background: #eeeaff;
-}
 .jr-dialog .jr-back,
 .jr-dialog .jr-accept {
   min-height: 48px;
@@ -88,17 +57,14 @@
   font-weight: 650;
   border-radius: 24px;
 }
-.jr-dialog .jr-cancel-previous {
-  width: 100%;
+.jr-dialog .jr-accept,
+.jr-consent button.jr-accept {
   min-height: 44px;
-  padding: 6px 14px;
-  border-radius: 14px;
-  color: #d9f85f;
-  background: #17142e;
-  margin-bottom: 14px;
-}
-.jr-dialog .jr-accept {
-  margin-top: 8px;
+  padding: 6px 20px;
+  border: 0;
+  border-radius: 24px;
+  font-weight: 650;
+  cursor: pointer;
   color: white;
   background: #5b3df5;
 }
@@ -147,32 +113,37 @@
   outline: 2px solid #d9f85f;
   outline-offset: -2px;
 }
-.jr-pending button {
-  padding-inline: 14px;
-}
-.jr-pending::after {
-  content: "";
-  position: absolute;
-  inset: auto 0 0;
-  height: 3px;
-  background: #d9f85f;
-  transform-origin: left;
-  animation: jr-countdown 4s linear forwards;
-}
-@keyframes jr-countdown {
-  to {
-    transform: scaleX(0);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .jr-pending::after {
-    animation: none;
-  }
-}
 @media (max-width: 540px) {
   .jr-dialog {
     margin: auto 0 0;
     padding: 22px 20px calc(20px + env(safe-area-inset-bottom));
     border-radius: 26px 26px 0 0;
   }
+}
+
+.jr-consent {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.jr-consent .jj-agreement {
+  flex: 1 1 140px;
+  min-width: 0;
+}
+.jr-consent p[role="alert"] {
+  flex-basis: 100%;
+  margin: 0;
+  color: #9a1937;
+  font-size: 14px;
+}
+.jr-consent a {
+  margin-inline-start: 6px;
+  text-decoration: underline;
+}
+.jr-waiting .jj-received-note {
+  padding: 12px;
+  background: #faf9ff;
+  border-radius: 14px;
+  max-height: 36dvh;
 }
