@@ -2,6 +2,7 @@ import type { InternalApi, MATCH_INTERNAL } from "@jiaoji/schema";
 import { AppError } from "@jiaoji/server";
 import { isDeepStrictEqual } from "node:util";
 import {
+  allowedHistory,
   assertCurrent,
   consentRevision,
   readFrame,
@@ -216,6 +217,7 @@ export async function detailAccess(
     const row = rows.find((item) => item.targetId === id);
     if (!row || (key && key.toLowerCase() !== row.recommendationId) || !stillVisible(frame, row))
       expired();
+    if (!(await allowedHistory(policy, frame, [row])).length) expired();
     return key ? { recommendation_id: row.recommendationId, reason: reviewReason } : undefined;
   }
   if (!key) return;

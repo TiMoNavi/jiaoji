@@ -5,7 +5,7 @@ import { authorized, safeText } from "../evidence/authorization";
 import { projectsOf, type ProjectFact } from "../member-data";
 import { matchContext } from "../types";
 import { modelFact } from "../verify";
-import { stale, type Frame } from "./access";
+import { isPlanetRecord, planetKey, planetRoster, stale, type Frame } from "./access";
 import type { DiscoveryOptions } from "./options";
 
 export interface TeamRef {
@@ -157,6 +157,11 @@ async function priorChoices(options: DiscoveryOptions, pool: Pool, row: JournalR
 }
 
 export async function previous(options: DiscoveryOptions, pool: Pool, row: JournalRecord) {
+  if (isPlanetRecord(row)) {
+    const current = await planetRoster(options, pool.frame, [row.targetId]);
+    if (!current.people.has(row.targetId)) return;
+    return { ...discovery(pool, {}), key: planetKey(current) };
+  }
   const choices = await priorChoices(options, pool, row);
   return choices.find((search) => search.key === row.directionKey);
 }

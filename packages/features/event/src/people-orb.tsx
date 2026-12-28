@@ -15,7 +15,7 @@ import { PersonCard } from "./person-card";
 import { ProfileStatusMark } from "@jiaoji/web-kit/event/profile-status";
 
 import { useOrbAnimation } from "./orb-animation";
-import { OrbDots, OrbFrame } from "./search-globe";
+import { OrbDots, OrbFrame, OrbPeople } from "./search-globe";
 
 const LIST_STEP = 30;
 
@@ -196,43 +196,6 @@ function NameLanes({ lanes }: { lanes: string[][] }) {
       ))}
     </div>
   );
-}
-
-type OrbState = ReturnType<typeof useOrbAnimation>;
-type OrbPeopleProps = { orb: OrbState; onSelect: OrbProps["onSelect"] };
-function OrbPeople({ orb, onSelect }: OrbPeopleProps) {
-  const { shown, nodes, spot, spin } = orb;
-  return shown.map((person, i) => {
-    return (
-      <span
-        key={`${person.handle ?? person.display_name}-${i}`}
-        ref={(el) => {
-          nodes.current[i] = el;
-        }}
-        className="ev-orb-person"
-        role={onSelect ? "button" : undefined}
-        tabIndex={onSelect ? 0 : undefined}
-        onClick={() => onSelect && spin.current.moved < 8 && onSelect(person)}
-        onKeyDown={(event) => {
-          if (onSelect && (event.key === "Enter" || event.key === " ")) {
-            event.preventDefault();
-            onSelect(person);
-          }
-        }}
-        data-spot={spot === i || undefined}
-        data-organizer={person.role === "organizer" || undefined}
-        title={
-          person.role === "organizer" ? `${person.display_name}（主办方）` : person.display_name
-        }
-      >
-        <MemberPortrait size={24} />
-        <span style={{ maxWidth: "min(12em,38vw)", overflow: "hidden", textOverflow: "ellipsis" }}>
-          {person.display_name}
-        </span>
-        {!person.has_profile && <ProfileStatusMark inline />}
-      </span>
-    );
-  });
 }
 
 function Orb({ people, dots, onSelect }: OrbProps) {

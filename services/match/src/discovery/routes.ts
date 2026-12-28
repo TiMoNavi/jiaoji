@@ -1,12 +1,32 @@
-import { DiscoveryQuery, DiscoveryReaction, MatchAskAboutArgs, TeamSearch } from "@jiaoji/schema";
+import {
+  DiscoveryQuery,
+  DiscoveryReaction,
+  MatchAskAboutArgs,
+  planetPath,
+  TeamSearch,
+  Uuid,
+} from "@jiaoji/schema";
 import { AppError, httpGuards, jsonBody, uuidParam, type ApiModule } from "@jiaoji/server";
 import type { Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
-import type { z } from "zod";
+import { z } from "zod";
 import type { DiscoveryService } from "./index";
 
 const root = "/match/events/:eventId";
 const discover = root + "/discover";
+const planet = planetPath(":eventId");
+const review = z
+  .string()
+  .max(24 * 37 - 1)
+  .transform((raw) => raw.toLowerCase().split(","))
+  .pipe(
+    z
+      .array(Uuid)
+      .min(1)
+      .max(24)
+      .refine((ids) => ids.length === new Set(ids).size),
+  );
+const planetQuery = z.strictObject({ review: review.optional() });
 const team = root + "/teams/:board/:team/people";
 const react = root + "/recommendations/:id/reaction";
 const ask = root + "/recommendations/:id/question";
@@ -30,7 +50,7 @@ export function createDiscoveryModule(
 ): ApiModule {
   const { writer, signedIn } = httpGuards(authenticate, origin, { sameHost: true });
   return (api) => {
-    for (const path of [discover, team, react, ask]) {
+    for (const path of [discover, team, planet, react, ask]) {
       api.use(path, async (c, next) => {
         c.header("Cache-Control", "private, no-store");
         await next();
@@ -39,6 +59,10 @@ export function createDiscoveryModule(
     api.get(discover, async (c) => {
       const actor = await signedIn(c);
       return c.json(await service.discover(actor, id(c), query(c, DiscoveryQuery)));
+    });
+    api.get(planet, async (c) => {
+      const actor = await signedIn(c);
+      return c.json(await service.planet(actor, id(c), query(c, planetQuery).review));
     });
     api.get(team, async (c) => {
       const actor = await signedIn(c);

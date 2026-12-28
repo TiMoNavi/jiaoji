@@ -57,6 +57,22 @@ async function load({ redis, prefix, contact }: Reader, at: number, userIds: rea
   return state;
 }
 
+// 已展示的推荐只复核是否暂停。曝光额度被这一批用完，不能让刚展示的人消失。
+export async function reviewExposure(reader: Reader, ids: string[], at: number) {
+  const current = await load(reader, at, ids);
+  return new Set(
+    ids.filter((id) => {
+      const state = current.get(id.toLowerCase());
+      return (
+        state &&
+        !state.limit.quiet &&
+        state.limit.maxIntrosToday !== 0 &&
+        !reachedPendingCap(state.pending, reader.config)
+      );
+    }),
+  );
+}
+
 function pendingState(snapshot: (id: string) => Snapshot | undefined, config: ExposureConfig) {
   return {
     pendingRequests(id: string) {

@@ -1,3 +1,28 @@
+.find-transition {
+  position: fixed;
+  inset: 0;
+  z-index: 999;
+  padding: 0 8px 8px;
+  background: var(--field-2), var(--field), var(--base);
+  animation: find-arrive 240ms ease-out both;
+}
+@keyframes find-arrive {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* 与侧栏按钮共用一行，保留手机侧栏入口。 */
+.tp-app .ui-as-app[data-header]:has(.find-planet) > .ui-as-main {
+  grid-row: 1 / 3;
+}
+.tp-app .ui-as-app:has(.find-planet) > .ui-as-bar--main {
+  display: none;
+}
+
 .find-stage {
   box-sizing: border-box;
   height: min(100%, var(--find-height, 100dvh));
@@ -36,47 +61,58 @@
 }
 
 .find-stage .find-toolbar {
-  display: grid;
-  grid-template-columns: 1fr auto 1fr;
+  flex-wrap: nowrap;
+  justify-content: flex-start;
+  gap: 10px;
+  padding: 4px 16px;
+  white-space: nowrap;
 }
 
 .find-stage .find-toolbar h1 {
+  flex: none;
   display: block;
   font-size: 17px;
 }
 
-.find-toolbar .find-back {
-  justify-self: start;
-}
-.find-toolbar > div {
-  display: flex;
-  justify-content: flex-end;
-  align-items: center;
-  gap: 4px;
-}
-
 .find-toolbar .find-switch {
-  margin: 0;
+  margin-left: 0;
+  border: 0;
 }
-
-.find-planet .find-direction {
-  margin: 0 auto;
+.find-toolbar :is(.find-direction, div) {
+  flex: 1;
+  min-width: 0;
+}
+.find-toolbar .find-direction {
   display: flex;
-  max-width: min(95%, 780px);
-  flex-wrap: wrap;
-  justify-content: center;
   align-items: center;
-  column-gap: 14px;
-  row-gap: 4px;
-  color: #706584;
-  font-size: 13px;
-  overflow-wrap: anywhere;
-}
-
-.find-planet .find-direction p {
-  font-size: inherit;
   justify-content: center;
-  line-height: 1.45;
+  gap: 12px;
+  margin: 0;
+  color: #534973;
+  font-size: 14px;
+  overflow: hidden;
+}
+.find-toolbar .find-direction :is(strong, p, small, span) {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: inherit;
+}
+.find-toolbar .find-direction p {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  flex-shrink: 0;
+  max-width: 55%;
+  gap: 8px;
+}
+.find-toolbar .find-direction p span {
+  flex-shrink: 0;
+  max-width: 100%;
+  background: #efeaff;
+  color: #5237bf;
+  border-radius: 12px;
+  padding: 3px 9px;
 }
 
 .find-main {
@@ -134,22 +170,43 @@
   box-shadow: 0 0 12px 2px #57c9ef42;
 }
 
-.find-sky .find-star,
-.find-sky .find-star[data-back] {
-  display: block;
-  max-width: min(24cqw, 9em);
-  padding: 7px 10px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  font-size: 14px;
-  color: #38267b;
+.find-sky .find-star {
+  display: inline-flex;
+  padding: 4px 10px 4px 4px;
+  max-width: min(32cqw, 9em);
   cursor: pointer;
+  color: #2f215e;
+  background: #ffffffef;
+  font-size: 14px;
 }
-
+.find-sky .find-star img {
+  border-radius: 50%;
+  object-fit: cover;
+  flex: none;
+}
+.find-sky .find-star[data-back]:not(:focus-visible, :hover) {
+  padding-right: 4px;
+  max-width: none;
+  font-size: 0;
+}
+.find-sky .find-star[data-back]:not(:focus-visible, :hover) span {
+  display: none;
+}
 .find-sky .find-star:is(:focus-visible, :hover) {
   opacity: 1 !important;
   z-index: 110 !important;
   background: white;
+}
+.find-planet[data-compact="true"] .find-orbit .find-star {
+  padding: 2px;
+  max-width: none;
+}
+.find-planet[data-compact="true"] .find-star img {
+  width: min(10cqmin, 26px);
+  height: min(10cqmin, 26px);
+}
+.find-planet[data-compact="true"] .find-star span {
+  display: none;
 }
 
 .find-expand {
@@ -167,6 +224,15 @@
   grid-template-columns: minmax(0, 1fr);
   flex: none;
   gap: 14px;
+}
+
+.find-caption {
+  min-height: 1.5em;
+  font-size: 13px;
+  color: #5a4d78;
+  line-height: 1.5;
+  text-align: center;
+  text-wrap: balance;
 }
 
 .find-hello {
@@ -259,6 +325,11 @@
   padding: 0 16px;
   min-height: 44px;
   flex: none;
+}
+
+.find-question input:disabled {
+  opacity: 1;
+  background: transparent;
 }
 
 .find-question button:disabled {

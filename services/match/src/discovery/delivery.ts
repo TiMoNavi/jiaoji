@@ -3,7 +3,14 @@ import { recheckPair, type PairSnapshot } from "../evidence";
 import { authorized } from "../evidence/authorization";
 import { pagesFor, personView } from "./person";
 import type { JournalEntry, JournalRecord } from "../journal";
-import { assertCurrent, consentRevision, readFrame, stale, type Frame } from "./access";
+import {
+  allowedHistory,
+  assertCurrent,
+  consentRevision,
+  readFrame,
+  stale,
+  type Frame,
+} from "./access";
 import { gather, pair, previous, type Pool, type Search } from "./direction";
 import type { DiscoveryOptions } from "./options";
 import type { Ranked } from "./ranking";
@@ -106,11 +113,13 @@ export async function deliver(
   before: Frame,
   search: Search,
   selected: Ranked[],
+  checkFrame?: (current: Frame) => Promise<Frame>,
 ) {
   const ids = selected.map((item) => item.userId);
   if (!ids.length) return [];
   const pages = await pagesFor(options, before, ids);
-  const frame = await again(options, before, ids);
+  const latest = await again(options, before, ids);
+  const frame = checkFrame ? await checkFrame(latest) : latest;
   const pool = await gather(options, frame, search.surface);
   const eligible = selected.flatMap((item) => {
     const id = item.userId;
@@ -122,6 +131,7 @@ export async function deliver(
     const person = { ...view, kind: card.kind, reason: card.reason };
     return [{ record: entry(frame, search, item), person }];
   });
+  if (!eligible.length) return [];
   const saved = await options.journal.save(eligible.map((item) => item.record));
   return eligible.map(({ person }, i): DiscoveryPerson => ({
     ...person,
@@ -134,11 +144,12 @@ export const reviewReason = "你在这场活动里看过这位成员。";
 export async function review(options: DiscoveryOptions, frame: Frame, limit: number) {
   if (frame.expired || !limit) return [];
   const recent = await options.journal.recent(frame.actor, frame.event.id, frame.admissionId);
-  const rows = recent.filter((row) => stillVisible(frame, row)).slice(0, limit);
+  const valid = recent.filter((row) => stillVisible(frame, row));
+  const rows = (await allowedHistory(options, frame, valid)).slice(0, limit);
   const ids = rows.map((row) => row.targetId);
   const pages = await pagesFor(options, frame, ids);
   const fresh = await again(options, frame, ids);
-  return rows.flatMap((row): DiscoveryPerson[] => {
+  return (await allowedHistory(options, fresh, rows)).flatMap((row): DiscoveryPerson[] => {
     const view = personView(frame, fresh, row.targetId, pages.get(row.targetId));
     if (!view || !stillVisible(fresh, row)) return [];
     return [

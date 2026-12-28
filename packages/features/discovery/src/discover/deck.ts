@@ -1,6 +1,6 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useContext, useMemo, useState } from "react";
 import { errorText } from "@jiaoji/api-client";
-import { prepareFind } from "../find-handoff";
+import { FindNavigation, prepareFind } from "../find-handoff";
 import { useSwipeRequests } from "../swipe";
 import { canTalk } from "./choices";
 import { useDeparture } from "./departure";
@@ -16,16 +16,17 @@ export type Desk = ReturnType<typeof useDeck>;
 function usePlanet(page: Ready, notify: (text: string) => void) {
   const event = page.route.event;
   const talk = canTalk(page.home);
+  const navigate = useContext(FindNavigation);
   const planet = useCallback(
     (query?: string) => {
       if (!talk || !page.reader) return;
       try {
-        location.assign(prepareFind(event, page.reader, query, discoverLink(page.route)));
+        navigate(prepareFind(event, page.reader, query, discoverLink(page.route)));
       } catch (error) {
         notify(errorText(error));
       }
     },
-    [event, page.reader, page.route, talk, notify],
+    [event, page.reader, page.route, talk, notify, navigate],
   );
   return { talk, planet };
 }

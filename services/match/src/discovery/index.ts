@@ -7,6 +7,7 @@ import { deliver, react, review, validateRecord } from "./delivery";
 import { filterFrame, filterSelected } from "./audience";
 import { discovery, forTeam, gather, teamCard, type TeamRef } from "./direction";
 import type { DiscoveryOptions } from "./options";
+import { planet } from "./planet";
 import { askFromCard } from "./question";
 import { choose, precompute } from "./ranking";
 
@@ -71,6 +72,8 @@ export function createDiscovery(options: DiscoveryOptions) {
   return {
     discover: async (actor: string, event: string, query: DiscoveryQuery) =>
       browse(options, await read(actor, event), query),
+    planet: async (actor: string, event: string, review?: string[]) =>
+      planet(options, await read(actor, event), review),
     team: async (actor: string, event: string, board: string, id: string, query: TeamSearch) =>
       teammates(options, await read(actor, event), { board, id }, query),
     react: (actor: string, event: string, id: string, reaction: JournalReaction) =>

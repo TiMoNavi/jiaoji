@@ -47,6 +47,7 @@ function resources({ db, redis, sources, chat, exposure, clock = () => new Date(
     sources,
     clock,
     claim: limits.claim,
+    reviewExposure: limits.review,
     journal,
     needs,
     loadIntent: async (userId, conversationId, key) => {

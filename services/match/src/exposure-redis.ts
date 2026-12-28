@@ -1,7 +1,7 @@
 /** 活动内发现独立轮换。对话和队伍沿用全局 UTC 整点、自然日上限。 */
 import { DEFAULT_EXPOSURE, type ExposureConfig } from "./exposure";
 import { claimant } from "./exposure/claim";
-import { dialogueLedger } from "./exposure/ledger";
+import { dialogueLedger, reviewExposure } from "./exposure/ledger";
 import { preferenceMethods } from "./exposure/preferences";
 import { PREFIX, type ExposureRedis, type PendingSource } from "./exposure/shared";
 
@@ -24,6 +24,7 @@ export function createExposureLimits(
   return {
     claim,
     dialogue: (at: number) => dialogueLedger(reader, claim, at),
+    review: (ids: string[], at: number) => reviewExposure(reader, ids, at),
     ...preferenceMethods(redis, prefix),
   };
 }
