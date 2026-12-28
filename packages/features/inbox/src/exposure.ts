@@ -72,7 +72,7 @@ export function watchExposure(node: HTMLElement, { initial, check, show }: Expos
         if (!operation.signal.aborted) show(allowed);
       });
   }
-  const stop = observe(node, change);
+  const stop = observeViewport(node, change);
   return () => {
     active = false;
     current?.abort();
@@ -80,7 +80,7 @@ export function watchExposure(node: HTMLElement, { initial, check, show }: Expos
   };
 }
 
-function observe(node: HTMLElement, change: (shown: boolean) => void) {
+export function observeViewport(node: HTMLElement, change: (shown: boolean) => void) {
   if (typeof IntersectionObserver !== "undefined") {
     const observer = new IntersectionObserver((events) => {
       for (const entry of events) change(entry.isIntersecting);

@@ -1,27 +1,50 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ApiFailure } from "@jiaoji/api-client";
 import { reviewVisible } from "@jiaoji/web-kit/lib/visible-review";
 import { invitationSource, readInvitation, type Invitation } from "./invitation";
 import type { Row } from "./rows";
+import { observeViewport } from "./exposure";
 
 type Result = { key: string; view?: Invitation; retry?: boolean };
 
-function observe(element: HTMLElement, read: () => () => void) {
-  if (typeof IntersectionObserver === "undefined") return read();
+type Source = Parameters<typeof readInvitation>[0];
+type Display = (result?: Result) => void;
+
+function review(source: Source, show: Display) {
+  const key = source.path;
+  return reviewVisible({
+    read: (signal) => readInvitation(source, signal),
+    accept(view) {
+      show({ key, view });
+      return true;
+    },
+    conceal: () => show(),
+    fail(error) {
+      const denied =
+        error instanceof ApiFailure &&
+        ["gone", "unauthorized", "forbidden", "not_found", "conflict"].includes(error.code);
+      show({ key, retry: !denied });
+    },
+  });
+}
+
+export function watchInvitation(node: HTMLElement, source: Source, show: Display) {
   let stop: (() => void) | undefined;
   let active = true;
-  const observer = new IntersectionObserver((entries) => {
+  const disconnect = observeViewport(node, (visible) => {
     if (!active) return;
-    if (entries.at(-1)?.isIntersecting) stop ??= read();
-    else {
-      stop?.();
+    if (visible) stop ??= review(source, show);
+    else if (stop) {
+      stop();
       stop = undefined;
+      // 移除正文时保留原高度，避免列表跳动导致同一项反复重读。
+      node.style.minHeight = node.offsetHeight + "px";
+      show();
     }
   });
-  observer.observe(element);
   return () => {
     active = false;
-    observer.disconnect();
+    disconnect();
     stop?.();
   };
 }
@@ -34,24 +57,12 @@ export function useInvitation(row: Row) {
   useEffect(() => {
     const node = marker.current;
     if (!node || !path || !peer || incoming === undefined || recommendation === undefined) return;
-    return observe(node, () => {
-      return reviewVisible({
-        read: (signal) => readInvitation({ peer, incoming, path, recommendation }, signal),
-        accept(view) {
-          show({ key: path, view });
-          return true;
-        },
-        conceal: () => show(undefined),
-        fail(error) {
-          const denied =
-            error instanceof ApiFailure &&
-            ["gone", "unauthorized", "forbidden", "not_found", "conflict"].includes(error.code);
-          show({ key: path, retry: !denied });
-        },
-      });
-    });
+    return watchInvitation(node, { peer, incoming, path, recommendation }, show);
   }, [path, peer, incoming, recommendation, attempt]);
   const current = result?.key === path ? result : undefined;
+  useLayoutEffect(() => {
+    if (current) marker.current?.style.removeProperty("min-height");
+  }, [current]);
   return {
     marker,
     view: current?.view,

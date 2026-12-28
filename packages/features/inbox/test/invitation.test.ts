@@ -1,6 +1,7 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { invitationSource, readInvitation } from "../src/invitation";
 import type { Row } from "../src/rows";
+import { watchInvitation } from "../src/invitation-card";
 
 const eventId = "b71927a3-5060-4c74-aba0-a53fe14a3444";
 const id = "e26371e9-56b7-453d-b232-7164f923e657";
@@ -94,4 +95,60 @@ test("换人或隐藏页面后不再接受晚到的卡片", async () => {
   const reading = readInvitation(source, control.signal);
   control.abort();
   await expect(reading).rejects.toThrow();
+});
+
+function invitationMonitor() {
+  let enter!: (entries: { isIntersecting: boolean }[]) => void;
+  vi.stubGlobal(
+    "IntersectionObserver",
+    class {
+      constructor(callback: typeof enter) {
+        enter = callback;
+      }
+      observe() {}
+      disconnect() {}
+    },
+  );
+  vi.stubGlobal("window", Object.assign(new EventTarget(), { setTimeout, clearTimeout }));
+  vi.stubGlobal("document", Object.assign(new EventTarget(), { hidden: false }));
+  const node = { style: {}, offsetHeight: 144 };
+  const show = vi.fn();
+  const close = watchInvitation(node as unknown as HTMLElement, source, show);
+  return {
+    node,
+    show,
+    close,
+    move: (...flags: boolean[]) => enter(flags.map((isIntersecting) => ({ isIntersecting }))),
+  };
+}
+
+test("申请卡片滑走清除身份和经历，滑回等待同场授权期间不展示，拒绝后也不恢复", async () => {
+  const request = answer(Response.json(detail));
+  let reply!: (response: Response) => void;
+  request.mockReturnValueOnce(
+    new Promise((resolve) => {
+      reply = resolve;
+    }),
+  );
+  const view = invitationMonitor();
+  try {
+    view.move(true);
+    await vi.waitFor(() =>
+      expect(view.show).toHaveBeenLastCalledWith(
+        expect.objectContaining({ view: expect.objectContaining({ identity: ["地图设计师"] }) }),
+      ),
+    );
+    view.move(false, true);
+    expect(view.node.style).toMatchObject({ minHeight: "144px" });
+    expect(view.show).toHaveBeenLastCalledWith();
+    expect(request).toHaveBeenCalledTimes(2);
+    expect(request.mock.calls[0][1]?.signal?.aborted).toBe(true);
+    reply(Response.json({ error: { code: "forbidden" } }, { status: 403 }));
+    await vi.waitFor(() =>
+      expect(view.show).toHaveBeenLastCalledWith({ key: source.path, retry: false }),
+    );
+    expect(request).toHaveBeenCalledTimes(2);
+  } finally {
+    view.close();
+  }
 });
