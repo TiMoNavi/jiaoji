@@ -127,3 +127,32 @@ it("积压可读旧总数，新分组要完整，批量通知最多 500 条且�
   expect(input.safeParse({ ...ref, targets: Array(501).fill(target) }).success).toBe(false);
   expect(output.safeParse({ available: [{ ...target, message: note }] }).success).toBe(false);
 });
+
+it("申请令推荐暂时下线，原来同一笔只取回执，其他提交仍要当前推荐凭据", async () => {
+  const { event, alice, bob, submit, send, proofs, arrive } = campus(db);
+  const recommendation_id = randomUUID();
+  const request_id = randomUUID();
+  const ids = { recommendation_id, request_id };
+  proofs.set(recommendation_id, {
+    event_id: event,
+    user_id: alice,
+    target_id: bob,
+    recommendation_id,
+  });
+  const id = await submit(alice, bob, event, ids);
+  proofs.clear();
+  expect(await (await send(alice, bob, event, ids)).json()).toEqual({
+    id,
+    status: "pending",
+    already_sent: true,
+  });
+  expect(
+    (await send(alice, bob, event, { recommendation_id, request_id: randomUUID() })).status,
+  ).toBe(403);
+  expect(
+    (await send(alice, bob, event, { recommendation_id: randomUUID(), request_id })).status,
+  ).toBe(409);
+  expect((await send(bob, alice, event, ids)).status).toBe(403);
+  arrive(event, alice);
+  expect((await send(alice, bob, event, ids)).status).toBe(409);
+});

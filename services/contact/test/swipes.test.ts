@@ -68,20 +68,24 @@ it("写明理由的申请只创建一次，反向点击只提示来件，先放�
   expect((await call(alice, "requests/" + id, "PATCH", withdraw)).status).toBe(409);
 });
 
-it("补句只成功一次，保留原申请理由，静默撤回后两人收件箱、通知与来件资格同时移除", async () => {
-  const { submit, call, api, inbox, alice, bob, event, decide, send } = campus(db);
-  const request_id = randomUUID();
-  const grant_id = await submit(alice, bob, event, { ...reason, request_id });
-  const route = "requests/" + grant_id;
-  const input = { event_id: event, user_id: bob, grant_id };
+async function originalNotice(event: string, bob: string, grant_id: string) {
   const notice = (await notices(event))[0]!;
-  const opened = {
+  return {
     event_id: event,
     user_id: bob,
     target_id: grant_id,
     version: notice.version,
     kind: notice.kind,
   };
+}
+
+it("补句只成功一次，保留原申请理由，静默撤回后两人收件箱、通知与来件资格同时移除", async () => {
+  const { submit, call, api, inbox, alice, bob, event, decide, send } = campus(db);
+  const request_id = randomUUID();
+  const grant_id = await submit(alice, bob, event, { ...reason, request_id });
+  const route = "requests/" + grant_id;
+  const input = { event_id: event, user_id: bob, grant_id };
+  const opened = await originalNotice(event, bob, grant_id);
   expect(await api.incomingSource(input)).toEqual({ sender_id: alice });
   expect(await api.notificationTarget(opened)).toEqual({ available: true });
   expect(await (await call(alice, route, "PATCH", append)).json()).toEqual({

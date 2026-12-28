@@ -57,7 +57,7 @@ function activePair({ requesterId, targetId }: Pair) {
 
 async function checkSource(services: ExchangeServices, request: Request) {
   const { eventId, requesterId, targetId, recommendationId } = request;
-  if (!recommendationId) return;
+  if (!recommendationId) return true;
   if (!services.match) throw new AppError("unavailable", "暂时无法核对推荐，请稍后重试");
   const verified = await services.match.recommendationSource({
     event_id: eventId,
@@ -65,7 +65,7 @@ async function checkSource(services: ExchangeServices, request: Request) {
     target_id: targetId,
     recommendation_id: recommendationId,
   });
-  if (!verified.available) throw new AppError("forbidden", "推荐已经失效，请回到本场活动重新查看");
+  return verified.available;
 }
 
 async function prepare(db: Db, services: ExchangeServices, userId: string, input: Input) {
@@ -86,8 +86,8 @@ async function prepare(db: Db, services: ExchangeServices, userId: string, input
     recommendationId: input.recommendation_id ?? null,
     requestId: input.request_id ?? null,
   };
-  await checkSource(services, request);
-  return { scope, request, observed: current?.id };
+  const sourceAvailable = await checkSource(services, request);
+  return { scope, request, observed: current?.id, sourceAvailable };
 }
 
 async function replay(tx: Transaction, scope: Access, request: Request) {
@@ -165,7 +165,7 @@ export async function sendIntroduction(
   userId: string,
   input: Input,
 ) {
-  const { scope, request, observed } = await prepare(db, services, userId, input);
+  const { scope, request, observed, sourceAvailable } = await prepare(db, services, userId, input);
   return db.transaction(async (tx) => {
     // 唯一约束不区分方向，两人同时点击也必须按同一顺序检查。
     const pair = [request.requesterId, request.targetId].sort().join(":");
@@ -177,7 +177,9 @@ export async function sendIntroduction(
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${"contact:" + pair}))`);
     requireOpen(scope, request.eventId);
     const replayed = await replay(tx, scope, request);
+    // 首次送达可能恰好让对方暂停被推荐。已核实原身份、入场和申请的重试只能取原回执。
     if (replayed) return replayed;
+    if (!sourceAvailable) throw new AppError("forbidden", "推荐已经失效，请先核对收件箱。");
     if (!request.message) throw new AppError("validation_failed", "请先写一句申请理由。");
     const duplicate = await prior(tx, scope, request, observed);
     return duplicate ?? insertRequest(tx, scope, request, services);
