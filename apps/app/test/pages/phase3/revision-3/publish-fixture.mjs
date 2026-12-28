@@ -36,7 +36,9 @@ export const stories = [
   },
 ];
 
-const draftPath = "/api" + storyDraftPath;
+export const draftPath = "/api" + storyDraftPath;
+export const publishPath = "/api/me/profile/publish";
+export const consentPath = "/api/account/consents/match";
 export const unavailable = "这次没有写好卡片短句，可以重新起草或直接用原文发布。";
 
 function project({ id, rev, title, text }) {
@@ -66,7 +68,13 @@ export async function sample() {
   profile.facts = [interest, ...stories.map(project)];
   refresh(state);
   // 已经做过推荐选择的虚构老成员。此次核对短句时不需要另写账号设置。
-  state.member["/api/account/consents"].consents = [{ purpose: "match", revokedAt: null }];
+  state.owner = Uuid.parse(state.draft.owner_id);
+  assert.equal(state.owner, state.account.id);
+  assert.equal(state.member["/api/account/me"].id, state.owner);
+  const settings = state.member["/api/account/consents"];
+  settings.owner_id ??= state.owner;
+  assert.equal(settings.owner_id, state.owner);
+  settings.consents = [{ purpose: "match", revokedAt: null }];
   state.attempts = 0;
   state.expectedErrors = 0;
   return state;
@@ -76,6 +84,7 @@ function draft(state, body, expected) {
   const { draft_version } = state.draft;
   assert.deepEqual(StoryDraftInput.parse(body), body);
   assert.deepEqual(body, {
+    owner_id: state.owner,
     event_id: state.eventId,
     draft_version,
     fact_ids: stories.map((row) => row.id),
@@ -97,28 +106,51 @@ function publish(state, body, selected) {
   assert(!state.publications.some((item) => item.request_id === request_id));
   assert.deepEqual(body, {
     request_id,
+    owner_id: state.owner,
     draft_version: state.draft.draft_version,
     public_page: false,
     ...(chosen.length ? { confirmed_summaries: chosen } : {}),
   });
   state.publications.push(body);
-  return { json: freeze(state, false) };
+  const json = freeze(state, false);
+  assert.equal(json.owner_id, state.owner);
+  return { json };
 }
 
-function respond(state, request) {
+function changeConsent(state, body, expected) {
+  assert.equal(expected, "consent");
+  assert.deepEqual(body, { owner_id: state.owner, granted: false });
+  state.member["/api/account/consents"].consents = [{ purpose: "match", revokedAt: state.when }];
+  return { status: 204 };
+}
+
+export function respond(state, request) {
   const url = new URL(request.url());
   assert.equal(url.origin, origin);
-  assert.equal(request.method(), "POST");
+  assert.equal(state.draft.owner_id, state.owner);
   const expected = state.expected;
   state.expected = undefined;
   const body = request.postDataJSON();
+  if (url.pathname === consentPath) {
+    assert.equal(request.method(), "PATCH");
+    assert.equal(url.search, "");
+    return changeConsent(state, body, expected);
+  }
+  assert.equal(request.method(), "POST");
   if (url.pathname === draftPath) {
     assert.equal(url.search, "");
     return draft(state, body, expected);
   }
-  assert.equal(url.pathname, "/api/me/profile/publish");
+  assert.equal(url.pathname, publishPath);
   assert.equal(url.search, "?event_id=" + state.eventId);
   return publish(state, body, expected);
+}
+
+// 浏览器失败信息可能带请求、原文和账号。只保留脚本位置和错误类型。
+export function reportFailure(error, phase) {
+  const location = error.stack?.match(/publish-[a-z-]+\.mjs:\d+:\d+/)?.[0];
+  console.error("发布检查未通过", phase, error.name, location ?? "");
+  process.exitCode = 1;
 }
 
 // 只排除本脚本主动返回的起草 503。页面异常和其他请求报错都要留下。
