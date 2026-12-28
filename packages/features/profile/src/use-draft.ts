@@ -82,7 +82,6 @@ function usePublicationAttempt(target: DraftTarget) {
       finish() {
         if (sending.current !== controller) return;
         sending.current = null;
-        setPermission(null);
         setActive(null);
       },
     };
@@ -123,7 +122,6 @@ export function useProfilePublisher(
   const busy = !ready || publishing || !consent.ready || !!consent.saving || !!consent.saveError;
   const missingIntro = needsIntroduction(draft);
   const summaries = useSummaries(draft, target);
-
   async function publish() {
     if (!ready) throw new Error("请等本人草稿加载完成后再发布");
     if (missingIntro) throw new Error("请先确认一句话介绍或一项兴趣，再发布画像。");
@@ -132,7 +130,8 @@ export function useProfilePublisher(
       if (summaries.current?.loading) summaries.reset();
       await consent.beforePublish();
       const input = { ...target, publicPage, confirmedSummaries: summaries.confirmed };
-      const result = await owner.write(attempt.signal, (signal) => publishProfile(input, signal));
+      const result = await publishProfile(input, attempt.signal, owner);
+      setPublicPage(false);
       summaries.reset();
       consent.reload();
       return result;

@@ -2,7 +2,7 @@ import { newRequestId } from "@jiaoji/web-kit/lib/utils";
 import { api, ApiFailure } from "@jiaoji/api-client";
 import { Uuid, type ConfirmedSummary } from "@jiaoji/schema";
 import type { PublishedDraft } from "./use-draft";
-import { checkOwner } from "./preview-account";
+import { checkOwner, type PreviewAccount } from "./preview-account";
 import { draftPath } from "./draft-path";
 
 type PublishInput = {
@@ -83,10 +83,10 @@ function checkResponse(next: PublishedDraft, owner: string | undefined) {
   checkOwner(owner, next.owner_id);
 }
 
-export async function publishProfile(
+async function submitPublication(
   { accountId, draftVersion, publicPage, eventId, confirmedSummaries = [] }: PublishInput,
   ownerSignal?: AbortSignal,
-): Promise<PublishedDraft> {
+) {
   if (
     !Uuid.safeParse(accountId).success ||
     !validVersion(draftVersion) ||
@@ -111,15 +111,40 @@ export async function publishProfile(
     if (ownerSignal?.aborted) throw new Error("账号或草稿已变化，请重新确认");
     if (timeout.aborted) throw new Error("请求超时，请稍后重试");
     checkResponse(next, accountId);
-    clear();
-    if (publicPage && next.public_page === true) return next;
-    return { ...next, public_page: false, public_profile: null };
+    const draft =
+      publicPage && next.public_page ? next : { ...next, public_page: false, public_profile: null };
+    return { draft, clear };
   } catch (error) {
     if (
       error instanceof ApiFailure &&
       (error.code === "conflict" || error.code === "version_conflict")
     )
       clear();
+    throw error;
+  }
+}
+
+// 服务已发布但最终身份核对被打断时，仍需凭原编号重试，不能提前当成已交付。
+export async function publishProfile(
+  input: PublishInput,
+  signal?: AbortSignal,
+  owner?: PreviewAccount,
+): Promise<PublishedDraft> {
+  if (owner) checkOwner(owner.id, input.accountId);
+  let acknowledged = false;
+  async function send(current?: AbortSignal) {
+    const receipt = await submitPublication(input, current);
+    acknowledged = true;
+    return receipt;
+  }
+  try {
+    const receipt = owner ? await owner.write(signal ?? owner.signal, send) : await send(signal);
+    signal?.throwIfAborted();
+    receipt.clear();
+    return receipt.draft;
+  } catch (error) {
+    if (acknowledged && owner && !owner.signal.aborted)
+      throw new Error("已收到发布回执，但核对中断了。请保持原选择，再点一次发布来核对结果。");
     throw error;
   }
 }
