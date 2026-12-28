@@ -1,21 +1,50 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { PersonDetail } from "@jiaoji/schema";
+import { date, eventId, invite } from "../fixtures.mjs";
 import { fixtureFor, origin } from "./backend.mjs";
-import { eventFor } from "./events.mjs";
 import { inbox, peerRows } from "./inbox-access.mjs";
 
 export const accountPath = "/api/account/me";
 export const logoutPath = "/api/auth/logout";
 
-// 在浏览器里核对原来那份文档。空白页和重载后的新文档都不能作为清除旧内容的证据。
-export function clearedInbox({ doc, values }) {
-  return (
-    doc === document &&
-    !!doc.querySelector(".mail-title") &&
-    !doc.querySelector(".mail-card,.mail-note,.mail-channels,.jj-friend-channels") &&
-    !values.some((value) => doc.body.textContent.includes(value))
-  );
+// 只在真实退出通知到达且旧页仍有好友申请与渠道时启动观察，跨文档只保留计数。
+export function observeRetirement({ first, second }) {
+  if (window !== window.top || location.pathname !== "/inbox") return;
+  const doc = document;
+  const fields = (user) => [user.sender, user.message, user.accepted, user.channel];
+  const texts = [...fields(first), ...fields(second)];
+  const inspect = () => [
+    doc === document ? doc.querySelectorAll(".mail-title").length : 0,
+    doc.querySelectorAll(".mail-card,.mail-note,.mail-channels,.jj-friend-channels").length,
+    texts.filter((text) => doc.body.textContent.includes(text)).length,
+  ];
+  window.readInboxCounts = inspect;
+  const mark = (key) =>
+    sessionStorage.setItem(key, String(Number(sessionStorage.getItem(key)) + 1));
+  function storage(event) {
+    if (event.key !== "jiaoji-account-logout") return;
+    const row = doc.querySelector(".mail-card[data-contact]");
+    const native =
+      event.isTrusted &&
+      event.storageArea === localStorage &&
+      new URL(event.url).pathname === "/me" &&
+      event.oldValue === null &&
+      /^\d+$/.test(event.newValue) &&
+      row?.querySelector(".mail-note")?.textContent === second.accepted &&
+      row?.querySelector(".jj-friend-channels dd")?.textContent === second.channel;
+    if (!native) return mark("walk-invalid");
+    mark("walk-logout");
+    const changes = new MutationObserver(() => {
+      const [titles, nodes, matches] = inspect();
+      if (titles !== 1 || nodes || matches) return;
+      changes.disconnect();
+      mark("walk-cleared");
+      void window.reportInboxClear(titles, nodes, matches);
+    });
+    changes.observe(doc, { childList: true, characterData: true, subtree: true });
+  }
+  window.addEventListener("storage", storage, true);
 }
 
 function accepted(pending, sender) {
@@ -41,6 +70,7 @@ function sample(event, kind, title, sender, message) {
   const { member } = fixtureFor(event, kind);
   const name = member[accountPath].display_name;
   const joined = member["/api/events"].joined[0];
+  delete member["/api/events/" + joined.id + "/home"];
   joined.title = title;
   const pending = {
     event_id: joined.id,
@@ -71,12 +101,15 @@ function sample(event, kind, title, sender, message) {
   };
 }
 
-export async function identityScene() {
-  const event = await eventFor(2);
+export function identityScene() {
+  // 只取样例活动的账号和已入场信息，不走会记录请求编号的活动首页接口。
+  const home = { event_id: eventId, as_of: date, profile: { state: "published" } };
+  const viewer = { role: "member", duties: [], state: "active", event_id: eventId };
+  const event = { member: { ...invite, viewer }, visitor: invite, home };
   const first = sample(event, "simple", "纸桥试搭小组", "青山", "一起试试折桥面的方法吗？");
   const second = sample(event, "plain", "河岸导览小组", "方竹", "还想一起看看河边的岔路。");
   assert(first.member[accountPath].id !== second.member[accountPath].id);
-  return { first, second, current: first, eventId: event.home.event_id, logouts: [], errors: [] };
+  return { first, second, current: first, eventId, logouts: [], errors: [] };
 }
 
 function failure(status, code) {
