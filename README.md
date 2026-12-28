@@ -6,9 +6,17 @@
 - **我的画像**。活动里最主要的板块。AI 先请本人交资料，再聊几轮、交照片，主页边聊边成形。本人发布后可用于推荐，下一场沿用。也能手填简介，或只写一条兴趣。本人选择公开后，可分享链接和同一版式的 1080 像素宽长图。
 - **帮我找人**。这是 AI 推荐的入口。发布画像后，按当前阶段找队友、找人帮忙或认识作品作者。点人物卡或头像，打开对方允许你看的完整说明书。对方的需要为私密时，只说他能帮你什么。
 
-## 停点 3 · 2026-12-28 修订
+## 停点 3 · 2026-12-28 第二轮修订
 
-[两段新录屏和双端截图](https://github.com/TiMoNavi/jiaoji/blob/codex/review-phase-3/review/phase-3/revision-1/README.md) · [第 8 节逐项核对](docs/phase-3/revision.md) · [产品方批复](docs/reviews/stop-3.md) · [合并请求 #56](https://github.com/TiMoNavi/jiaoji/pull/56)
+[两段手机录屏和对照图](https://github.com/TiMoNavi/jiaoji/blob/codex/review-phase-3/review/phase-3/revision-2/README.md) · [第 9 节逐项核对](docs/phase-3/revision-2.md) · [三对人的九个云朵回答](docs/phase-3/round-2-cloud.md) · [产品方批复](docs/reviews/stop-3-round-2.md) · [合并请求 #56](https://github.com/TiMoNavi/jiaoji/pull/56)
+
+手机报名从第一题到提交都占满屏幕，底部保留主按钮。发布个人说明书后，从活动点“帮我找人”。刷卡看 TA 做过的事、能帮的忙或共同爱好，卡尾用 30 字以内解释依据。右滑发出后撤回，同场向同一个人默认只能再发一次。
+
+长按云朵进入星球。名单开放时，可以拖动星球，点获准推荐的成员看完整画像。提问后横滑 16:9 简卡，理由在对话里。说明书像一页文档，换屏不改断行。点一下放大，再点还原，也可双指缩放。
+
+### 2026-12-28 第一轮修订
+
+[第一轮录屏和双端截图](https://github.com/TiMoNavi/jiaoji/blob/codex/review-phase-3/review/phase-3/revision-1/README.md) · [第 8 节逐项核对](docs/phase-3/revision.md) · [产品方批复](docs/reviews/stop-3.md) · [合并请求 #56](https://github.com/TiMoNavi/jiaoji/pull/56)
 
 进活动点“帮我找人”，先刷卡。点云朵问眼前这个人，长按或点搜索到星球。右滑后 4 秒内能撤回，滑到下一人会提前发出。对方也想认识你时，仍须另点同意。
 

@@ -8,9 +8,18 @@
 
 产品方在 2026-12-26 确认“停点 1 通过”，又于 2026-12-27 在 [#55](https://github.com/TiMoNavi/jiaoji/pull/55#issuecomment-8114203300) 确认“停点 2 通过”，四项均选 A。阶段 3 从 `codex/phase-2` 继续。优先完成活动主页和个人说明书，首批手机图已先交。**到停点 3 为止，下一阶段须等产品方明确说“停点 3 通过”。** 原话和当前状态见[进度](progress.md)。
 
+2026-12-28，产品方在 [#56 第二轮留言](https://github.com/TiMoNavi/jiaoji/pull/56#issuecomment-8141020754) 回复“停点 3 还不通过（第二轮）”。按[批复](reviews/stop-3-round-2.md)完成本轮修改后重新等确认。阶段 3B 的扩展标准、团队和项目海报均未开始，阶段 4 也未开始。
+
+- 本轮先看[两段手机录屏与双端图册](https://github.com/TiMoNavi/jiaoji/blob/codex/review-phase-3/review/phase-3/revision-2/README.md)，再看[逐项核对](phase-3/revision-2.md)、[云朵实测](phase-3/round-2-cloud.md)和[分工与验证](progress.md)。D113–D116 更新了刷卡与简卡、文档缩放、星球名单、手机报名和撤回上限。
+- 报名手机整屏，电脑保留原弹窗。刷卡沿用说明书组件。简卡只放姓名、头像、一句话及至多三个标签。头像和简卡打开同场授权版，助手把理由放在对话里。
+- 进入星球后，核对前不能发、看不到人。名单未开放时有光点和说明，名单已开放时最多展示 24 个可推荐的人。点选与重返页面都要重新核对。长按过场随刷卡页停用清除，浏览器后退不会自己再跳入。
+- 撤回已送达的请求后，同一场同一方向默认可再发 1 次。配置 `CONTACT_WITHDRAW_RESEND_LIMIT=0` 可禁止重发。旧撤销记录无法区分本人操作和系统清理，不倒扣额度。换留言、跨日或重新入场都不会恢复额度。
+
+### 此前送审
+
 2026-12-27，产品方在 [#56](https://github.com/TiMoNavi/jiaoji/pull/56#issuecomment-8124260103) 回复“停点 3 不通过”。2026-12-28 按[第一轮批复](reviews/stop-3.md)重新送审。状态以[进度](progress.md)为准，收到产品方明确的“停点 3 通过”前停在这里。
 
-- 先看[刷卡、星球和分步填资料](https://github.com/TiMoNavi/jiaoji/blob/codex/review-phase-3/review/phase-3/revision-1/README.md)及[第一轮修订的核对记录](phase-3/revision.md)。D109–D112 记录本轮取代的旧规则。
+- [刷卡、星球和分步填资料](https://github.com/TiMoNavi/jiaoji/blob/codex/review-phase-3/review/phase-3/revision-1/README.md)及[第一轮修订的核对记录](phase-3/revision.md)。D109–D112 记录第一轮变化。
 - 首次送审的[图册和六条双端录像](https://github.com/TiMoNavi/jiaoji/blob/codex/review-phase-3/review/phase-3/README.md)、[六个身份的走查](phase-3/walkthrough.md)和[停点 3 复核](phase-3/verification.md)。评审分支只放样例，不合并。
 - 看[重构对照和删除清单](phase-2/refactor.md)，再看[能做什么及样例](phase-2/capabilities.md)。前者核对旧功能，后者覆盖新规则。
 - 看[服务和数据归属](design/19-as-built.md)、[浏览器检查](../apps/app/test/pages/README.md)和[端到端检查](../scripts/e2e/README.md)。前一轮结果见[停点 2 复核说明](phase-2/verification.md)，分支、命令与中途失败见[进度](progress.md)。
@@ -50,11 +59,11 @@
 
 ## 5. 验证范围
 
-[进度](progress.md)记录命令、版本、失败和复验。两种宽度的 Chrome 打开实际页面，20 页常规操作与专项检查分开。本轮刷卡录像走本机网关和数据库，星球录像在本机样例接口重放真实模型对虚构资料的回答。另用本机账号验证手填发布与设置，用 PostgreSQL、Redis 和网关联调独立服务，外部登录由本机模拟。已检查旧场升级、到期和正式构建。本轮已按新迁移和编排重建 18 种镜像，实际启动全部 25 项，健康入口返回 200，13 个无效会话请求均返回 401。本轮结果和限制见[逐项复核](phase-3/revision.md)，[首次送审记录](phase-3/verification.md)保留作对照。
+[进度](progress.md)记录命令、版本、失败和复验。第一轮已用两种宽度的 Chrome 打开实际页面，20 页常规操作与专项检查分开。本轮刷卡录像走本机网关和数据库，星球录像在本机样例接口重放真实模型对虚构资料的回答。另用本机账号验证手填发布与设置，用 PostgreSQL、Redis 和网关联调独立服务，外部登录由本机模拟。已检查旧场升级、到期和正式构建。第一轮按当时的迁移和编排重建 18 种镜像，实际启动全部 25 项，健康入口返回 200，13 个无效会话请求均返回 401。本轮结果和限制见[第二轮复核](phase-3/revision-2.md)，[第一轮记录](phase-3/revision.md)和[首次送审记录](phase-3/verification.md)保留作对照。
 
 ## 6. 接下来做什么
 
-停点 3 看[新版评审](https://github.com/TiMoNavi/jiaoji/blob/codex/review-phase-3/review/phase-3/revision-1/README.md)两段手机录屏，再对比第二场报名和发布预览。长图默认加本人选择分享的联系方式和主页二维码，发送前本人可分别去掉。扫码按未登录访客读取，默认隐藏联系方式。活动结束、授权撤回或核对失败时收起已失效内容。
+停点 3 看[第二轮评审](https://github.com/TiMoNavi/jiaoji/blob/codex/review-phase-3/review/phase-3/revision-2/README.md)两段手机录屏，再对比手机报名、四种宽度的说明书和实际下载的分享图。长图默认加本人选择分享的联系方式和主页二维码，发送前本人可分别去掉。扫码按未登录访客读取，默认隐藏联系方式。活动结束、授权撤回或核对失败时收起已失效内容。
 
 阶段 4 单列真实设备、外部平台、故障恢复、备份、压测和真人试用。现场板块的并发写入会排队，300 人同时签到等指标须实测。域名、部署、真实登录和发消息另经批准。转让创建者、未注册嘉宾展示、自建助手等以[后续规划](product/plan.md)为准。
 

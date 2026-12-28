@@ -23,6 +23,8 @@ $env:PAGE_TEST_EXAMPLE = "0"
 node --import tsx apps/app/test/pages/phase3/first.mjs "$review/first" both
 node --import tsx apps/app/test/pages/phase3/home-actions.mjs "$review/home"
 node --import tsx apps/app/test/pages/phase3/keyboard.mjs
+node --import tsx apps/app/test/pages/phase3/paper-geometry.mjs
+node --import tsx apps/app/test/pages/phase3/paper-variants.mjs
 node apps/site/test/share-pages.mjs
 ```
 
@@ -78,9 +80,11 @@ node --import tsx apps/app/test/pages/phase3/scenes/run.mjs "$review/films" all 
 - [01 建场](host-movie.mjs)、[03 说明书](manual-movie.mjs)、[04 推荐](meeting-movie.mjs) 需要已授权的模型实测记录。首个参数仍是输出目录。第二个参数分别为仓库外的起草结果 JSON、访谈记录目录、推荐和发布记录目录，第三个为 `both`。输入校验见[起草](host-movie-data.mjs)、[访谈](manual-evidence.mjs)和[选人](meeting-evidence.mjs)。它们只重放核对过的结果，不会发起新的付费请求。原始记录不随代码分发。缺少材料时请注明“未录”，不要用预写台词替代。
 - 公共评审分支仅放核对过的画面、录屏和说明。运行目录中的状态文件、原始请求、会话、凭据和个人资料不得一起上传。
 
-## 第一轮修订的找人和信息采集
+## 两轮修订的找人和信息采集
 
-先看[逐项核对](../../../../../docs/phase-3/revision.md)和[新版图册](https://github.com/TiMoNavi/jiaoji/blob/codex/review-phase-3/review/phase-3/revision-1/README.md)。单库、分库各按[网关联调](../../../../../scripts/e2e/README.md)启用 `E2E_STOP3=1`。两场填报、发布、双账号撤回、暂放、再次确认和双方读联系方式都在[这个入口](revision/run.mjs)，只在内存检查私密字段。
+第二轮先看[第 9 节逐项核对](../../../../../docs/phase-3/revision-2.md)和[同版画像与卡片](https://github.com/TiMoNavi/jiaoji/blob/codex/review-phase-3/review/phase-3/revision-2/README.md)。上面的 `paper-geometry.mjs` 逐行比较四个宽度的文字和图片，核对点按、双指、键盘、长图和预览。 `paper-variants.mjs` 再把丰富、精简、长名字和无照片四种画像分别对照，检查字体、行高和断行。
+
+第一轮见[逐项核对](../../../../../docs/phase-3/revision.md)和[新版图册](https://github.com/TiMoNavi/jiaoji/blob/codex/review-phase-3/review/phase-3/revision-1/README.md)。单库、分库各按[网关联调](../../../../../scripts/e2e/README.md)启用 `E2E_STOP3=1`。两场填报、发布、双账号撤回、暂放、再次确认和双方读联系方式都在[这个入口](revision/run.mjs)，只在内存检查私密字段。
 
 **右滑录屏**用同一套本机网关、回环地址和模拟登录。按联调说明加 `E2E_KEEP=1`，待联调通过，在另一个终端设置同一组 `API_ORIGIN`、`E2E_ORIGIN` 和端口。只在全新的专用测试环境中使用，会创建虚构账号、活动和已发布画像。用完在保留服务的终端结束联调。
 
@@ -94,8 +98,14 @@ node --import tsx apps/app/test/pages/phase3/revision/pair-drawer.mjs "$review/d
 **星球录屏**使用上文的示例域名、本机 14771 样例接口和已获授权的虚构样例记录。把 `$records` 设为仓库外的记录目录。这个流程和上面的联调分开运行。
 
 ```powershell
-$env:PAGE_TEST_EXAMPLE = "1"
+$env:PAGE_TEST_EXAMPLE = "0"
+node --import tsx apps/app/test/pages/phase3/revision/card-gallery.mjs "$review/cards" "$records" both
 node --import tsx apps/app/test/pages/phase3/revision/search-movie.mjs "$review/planet" "$records" both both
 ```
 
-[材料核对](revision/find-materials.mjs)检查推荐依据、人物、云朵问答和两张简卡。最后两个参数各自控制宽度（`390`、`1440`、`both`）和路线（`steps`、`film`、`both`）。两宽都执行操作，只有手机的 `film` 生成录像。`steps` 从卡片带话去星球，延迟回复并核对只送出一次、回执前后仍为同一条提问。两条路线都检查首轮招呼、本人原话和第一位头像同时在视野内。另测手机实际横滑和电脑键盘移到第二张。没有已核对的模型记录时，可用 [discover](discover.mjs)、[ask-pages](ask-pages.mjs)、[admission-steps](admission-steps.mjs)、[checklist-all](checklist-all.mjs) 和 [visibility](visibility.mjs) 走查离线样例。录屏脚本不会向模型发起请求。
+[材料核对](revision/find-materials.mjs)检查推荐依据、人物、云朵问答和两张简卡。最后两个参数各自控制宽度（`390`、`1440`、`both`）和路线（`steps`、`preview`、`film`、`both`）。两宽都执行操作，只有手机的 `film` 生成录像。`steps` 从卡片带话去星球，延迟回复并核对只送出一次、回执前后仍为同一条提问。两条路线都检查首轮招呼、本人原话和第一位头像同时在视野内。另测手机实际横滑和电脑键盘移到第二张。没有已核对的模型记录时，可用 [discover](discover.mjs)、[ask-pages](ask-pages.mjs)、[admission-steps](admission-steps.mjs)、[checklist-all](checklist-all.mjs) 和 [visibility](visibility.mjs) 走查离线样例。录屏脚本不会向模型发起请求。
+
+
+第二轮的 `card-gallery.mjs` 在真实刷卡页逐一量三类虚构人物的文字框，头像取自批复样稿。星球的 `preview` 走完长按、拖动、详情、提问和简卡但不录像。`steps` 还会延迟权限核对、撤回推荐资格、关闭名单和入口，随后用浏览器后退测试过场是否清除。转场按浏览器实际刷新帧检查。遇到页面整体重载、白屏、加载字样或未获准时可发送都会报错。
+
+示例域名只用来展示地址。脚本在浏览器内转交给 127.0.0.1，保留路由切换请求头，只固定虚构日期，不改变动画时钟。记录要放在仓库外，原始对话和事实须与本轮核对过的人物一致。示例头像限[指定的五个插画编号](revision/search-portraits.mjs)，按已发布的全局或同场画像、推荐号和版本读取。
