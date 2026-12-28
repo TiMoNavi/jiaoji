@@ -161,9 +161,8 @@ async function receive(page, test) {
   const dialog = page.getByRole("dialog");
   await dialog.locator(".profile-document").waitFor();
   assert.equal(await dialog.getByText(email).count(), 0);
-  assert(
-    (await dialog.locator(".jj-received-note").textContent()).endsWith(data.incoming[0].message),
-  );
+  const note = await dialog.locator(".jj-received-note").textContent();
+  assert(note.endsWith(data.incoming[0].message));
   await button(dialog, "关闭").click();
   await dialog.waitFor({ state: "hidden" });
   const second = page.locator(".mail-card").filter({ hasText: "齐夏" });
