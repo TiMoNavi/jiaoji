@@ -115,14 +115,16 @@ it.each(["在巷口导航", "在展厅终端", "在校园地图中"])(
   },
 );
 
-it.each(["在巷口导航看小王", "在展厅终端老师", "在校园地图中同学"])(
-  "项目后又出现第三方主语，不当成本人做过 · %s",
-  (scene) => {
-    expect(
-      judgePair(pairOf("校准室内定位", scene + "调试过室内定位漂移", "offer")).card,
-    ).toBeNull();
-  },
-);
+it.each([
+  "在巷口导航看小王",
+  "在展厅终端老师",
+  "在校园地图中同学",
+  "在展厅看到小王在现场",
+  "在展厅听小王说他在现场",
+  "在展厅听说小王在导览项目中",
+])("项目后又出现第三方主语，不当成本人做过 · %s", (scene) => {
+  expect(judgePair(pairOf("校准室内定位", scene + "调试过室内定位漂移", "offer")).card).toBeNull();
+});
 
 it.each([
   "同事负责交通，我可以提供拍摄设备，但不外借",
@@ -210,6 +212,15 @@ it("协作说明不去掉限制、借用其他分句的话题或复述私密目�
   pair.viewer.needs = needs("私下排查室内定位漂移", true);
   expect(reason(pair)).not.toMatch(/私下|你关注|你想/u);
 });
+
+it.each(["核对身份后方可进入现场", "核对通行证方可领取工具", "检查证件通过方可入场"])(
+  "不能把准入条件当成可略去的并列操作 · %s",
+  (condition) => {
+    const offer = "可以一起调试室内定位漂移，" + condition;
+    const line = reason(pairOf("调试室内定位漂移", offer, "offer"));
+    expect(line).toContain(offer);
+  },
+);
 
 it("双方的长事实放不下时，优先连起公开目标和 TA 在项目里做过的事", () => {
   const pair = pairOf("调试室内定位漂移", routeExperience);

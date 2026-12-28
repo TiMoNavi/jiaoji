@@ -115,14 +115,22 @@ function topicLine(quote: Quote, facts: string[]) {
   }
 }
 
-// 省略的只能是并列步骤。首句本身要能支持请求，话题也只能取自这一句。
+// 核对身份等也会以动作起头。只省略明确的测量步骤，操作对象须是具体的测量项。
+function measurementStep(part: string) {
+  const step =
+    /^(?:实地|现场|逐项)?(?:核对|复测|测量|检查|记录|验证|校准|对照|测试)(?:\p{Script=Han}{1,10}(?:处|内|间|前后)的)?(.+)$/u;
+  const reading =
+    /^(?:\p{Script=Han}{2})?(?:方向|角度|步长|距离|位置|坐标|信号|速度|温度|压力|读数|误差|偏差|差异)$/u;
+  const target = step.exec(part)?.[1];
+  return target && target.split("和").every((word) => reading.test(word));
+}
+
+// 首句本身要能支持请求，话题也只能取自这一句。
 function jointOffer(quote: Quote, request: string) {
   const [first, ...steps] = actionParts(quote);
   if (!first || !/^(?:可以|能|愿意)(?:一起|共同|协助|帮忙).{2,}$/u.test(first)) return;
-  const step =
-    /^(?:实地|现场|逐项)?(?:核对|复测|测量|检查|记录|整理|验证|校准|分析|排查|对照|测试).{2,}$/u;
   const condition = /需|要|限|先|才|安排|负责|同意|费|押金|周|星期|时|午|晚|早|点|\d/u;
-  if (steps.some((part) => !step.test(part) || condition.test(part))) return;
+  if (steps.some((part) => !measurementStep(part) || condition.test(part))) return;
   if (!supports(request, null, first, quote.category)) return;
   const offer = { ...quote, text: first };
   return topicLine(offer, [statement(offer, "TA")]);

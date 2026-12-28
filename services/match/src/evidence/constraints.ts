@@ -59,9 +59,9 @@ function attributable(part: string) {
   const before = part.slice(0, verb.index).trim();
   if (/^(?:我|本人)?(?:曾经|曾|此前|以前|独立|亲自)?$/u.test(before)) return true;
   if (!verb[0].endsWith("过")) return false;
-  // 项目名可直接接动作，但场景后不能再跟人名或转述。
+  // 只认单个短场景。“在……看到某人在……”不能靠最后的地点证明本人参与。
   const scene =
-    /^(?:我|本人)?在[\p{Script=Han}\s]{1,20}(?:中|里|项目|系统|平台|应用|网站|导航|导览|终端|现场)$/u;
+    /^(?:我|本人)?在(?!.*在)(?:(?:\s+|\p{Script=Han}{2,4})[中里]|\p{Script=Han}{1,2}(?:项目|系统|平台|应用|网站|导航|导览|终端))$/u;
   return scene.test(before) || /^(?:我|本人)?(?:署名|为[\p{Script=Han}]{2,12})$/u.test(before);
 }
 
