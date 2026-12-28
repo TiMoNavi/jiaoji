@@ -77,12 +77,17 @@ function visibility(hidden: boolean) {
   document.dispatchEvent(new Event("visibilitychange"));
 }
 
-it.each([true, false])(
-  "短句勾选 %s，发布已成功但最后核对中途转到后台，恢复后同一选择重试不新建版本",
-  async (selected) => {
+it.each([
+  [true, true],
+  [true, false],
+  [false, true],
+  [false, false],
+])(
+  "短句勾选 %s，站外公开 %s，发布已成功但最后核对中途转到后台，恢复后同一选择重试不新建版本",
+  async (selected, publicPage) => {
     const page = openPreview();
     try {
-      const sending = page.publish(selected, selected);
+      const sending = page.publish(selected, publicPage);
       await vi.waitFor(() => expect(page.status.checking).toBe(true));
       expect(page.versions.size).toBe(1);
       visibility(true);
@@ -91,10 +96,12 @@ it.each([true, false])(
       await vi.waitFor(() => expect(page.notify).toHaveBeenLastCalledWith("ready"));
       page.finish();
       await expect(sending).rejects.toThrow("保持原选择");
-      expect((await page.publish(selected, selected)).published_no).toBe(1);
+      if (publicPage) await expect(sending).rejects.toThrow(/重新勾选.*未登录访客.*核对结果/);
+      else await expect(sending).rejects.not.toThrow(/勾选|公开|未登录访客/);
+      expect((await page.publish(selected, publicPage)).published_no).toBe(1);
       expect(page.sent[1]).toEqual(page.sent[0]);
       expect(page.versions.size).toBe(1);
-      expect((await page.publish(selected, selected)).published_no).toBe(2);
+      expect((await page.publish(selected, publicPage)).published_no).toBe(2);
       expect(page.sent[2].request_id).not.toBe(page.sent[1].request_id);
     } finally {
       page.stop();

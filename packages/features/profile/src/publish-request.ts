@@ -144,7 +144,11 @@ export async function publishProfile(
     return receipt.draft;
   } catch (error) {
     if (acknowledged && owner && !owner.signal.aborted)
-      throw new Error("已收到发布回执，但核对中断了。请保持原选择，再点一次发布来核对结果。");
+      throw new Error(
+        input.publicPage
+          ? "已收到发布回执，但核对中断了。如需保持原选择，请重新勾选「本次发布允许未登录访客打开主页」，再点一次发布核对结果。"
+          : "已收到发布回执，但核对中断了。请保持原选择，再点一次发布来核对结果。",
+      );
     throw error;
   }
 }

@@ -82,6 +82,7 @@ function usePublicationAttempt(target: DraftTarget) {
       finish() {
         if (sending.current !== controller) return;
         sending.current = null;
+        setPermission(null);
         setActive(null);
       },
     };
@@ -131,7 +132,6 @@ export function useProfilePublisher(
       await consent.beforePublish();
       const input = { ...target, publicPage, confirmedSummaries: summaries.confirmed };
       const result = await publishProfile(input, attempt.signal, owner);
-      setPublicPage(false);
       summaries.reset();
       consent.reload();
       return result;
