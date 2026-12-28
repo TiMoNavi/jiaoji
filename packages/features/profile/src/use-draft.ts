@@ -6,6 +6,9 @@ import { api } from "@jiaoji/api-client";
 import { publishProfile, validVersion } from "./publish-request";
 import { useMatchConsent } from "./match-consent";
 import { useSummaries } from "./use-summaries";
+import { checkOwner, WrongOwner } from "./preview-account";
+import { usePreviewOwner } from "./preview-owner";
+export { PreviewOwner } from "./preview-owner";
 import { draftPath } from "./draft-path";
 export { draftPath };
 
@@ -104,14 +107,19 @@ export function useProfilePublisher(
   draft: DraftView | null,
   eventId?: string,
 ) {
+  const owner = usePreviewOwner();
   const draftVersion = draft?.draft_version;
   const target = useMemo(
     () => ({ accountId, draftVersion, eventId }),
     [accountId, draftVersion, eventId],
   );
-  const ready = !!accountId && validVersion(draftVersion);
+  const ready =
+    !!accountId &&
+    owner?.id === accountId &&
+    draft?.owner_id === accountId &&
+    validVersion(draftVersion);
   const { publicPage, setPublicPage, publishing, begin } = usePublicationAttempt(target);
-  const consent = useMatchConsent(ready ? accountId : undefined, !!draft?.published_no);
+  const consent = useMatchConsent(ready ? owner : undefined, !!draft?.published_no);
   const busy = !ready || publishing || !consent.ready || !!consent.saving || !!consent.saveError;
   const missingIntro = needsIntroduction(draft);
   const summaries = useSummaries(draft, target);
@@ -124,7 +132,7 @@ export function useProfilePublisher(
       if (summaries.current?.loading) summaries.reset();
       await consent.beforePublish();
       const input = { ...target, publicPage, confirmedSummaries: summaries.confirmed };
-      const result = await publishProfile(input, attempt.signal);
+      const result = await owner.write(attempt.signal, (signal) => publishProfile(input, signal));
       summaries.reset();
       consent.reload();
       return result;
@@ -137,45 +145,66 @@ export function useProfilePublisher(
 
 type DraftOwner = { id: string | undefined; eventId?: string };
 type LoadedDraft = { owner: DraftOwner; view: DraftView | null; failed: boolean };
+type PendingDraft = { owner: DraftOwner; request?: AbortController };
+
+export function checkedDraft(id: string, view: DraftView) {
+  checkOwner(id, view?.owner_id);
+  return view;
+}
+
+function useDraftApply(owner: DraftOwner, account: ReturnType<typeof usePreviewOwner>) {
+  const pending = useRef<PendingDraft | null>(null);
+  const [loaded, setLoaded] = useState<LoadedDraft>();
+  const apply = useCallback(
+    (view: DraftView | null) => {
+      if (!owner.id || pending.current?.owner !== owner || account?.signal.aborted) return;
+      pending.current.request?.abort();
+      try {
+        if (view) checkedDraft(owner.id, view);
+        setLoaded({ owner, view, failed: !view });
+      } catch (error) {
+        if (error instanceof WrongOwner) account?.discard("changed");
+        setLoaded({ owner, view: null, failed: true });
+      }
+    },
+    [owner, account],
+  );
+  return { pending, apply, loaded };
+}
 
 /** 按账号隔离草稿。只接收本次登录最后一次请求，切换账号时立即隐藏上一份。 */
 export function useProfileDraft(accountId: string | undefined, eventId?: string) {
   const owner = useMemo(() => ({ id: accountId, eventId }), [accountId, eventId]);
-  const active = useRef<DraftOwner | null>(null);
-  const seq = useRef(0);
-  const [loaded, setLoaded] = useState<LoadedDraft>();
+  const account = usePreviewOwner();
+  const { pending, apply, loaded } = useDraftApply(owner, account);
   const refresh = useCallback(async () => {
-    if (!owner.id || active.current !== owner) return;
-    const mine = ++seq.current;
+    if (!owner.id || pending.current?.owner !== owner || account?.signal.aborted) return;
+    pending.current.request?.abort();
+    const request = (pending.current.request = new AbortController());
+    const signals = [request.signal, AbortSignal.timeout(15_000)];
+    if (account) signals.push(account.signal);
+    const active = AbortSignal.any(signals);
     try {
       const view = await api<DraftView>(
         draftPath("draft", owner.eventId),
         "GET",
         undefined,
-        AbortSignal.timeout(15000),
+        active,
       );
-      if (mine === seq.current) setLoaded({ owner, view, failed: false });
+      active.throwIfAborted();
+      apply(view);
     } catch {
-      if (mine === seq.current) setLoaded({ owner, view: null, failed: true });
+      if (!request.signal.aborted) apply(null);
     }
-  }, [owner]);
+  }, [owner, account, apply, pending]);
   useEffect(() => {
-    active.current = owner;
+    pending.current = { owner };
     void refresh();
     return () => {
-      active.current = null;
-      seq.current++;
+      pending.current?.request?.abort();
+      pending.current = null;
     };
-  }, [owner, refresh]);
-
-  const apply = useCallback(
-    (view: DraftView) => {
-      if (!owner.id || active.current !== owner) return;
-      seq.current++;
-      setLoaded({ owner, view, failed: false });
-    },
-    [owner],
-  );
+  }, [owner, pending, refresh]);
   const current = loaded?.owner === owner ? loaded : undefined;
   return { view: current?.view ?? null, failed: current?.failed ?? false, refresh, apply };
 }

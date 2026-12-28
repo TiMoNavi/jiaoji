@@ -3,12 +3,14 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { errorText } from "@jiaoji/api-client";
 import { requestSummaries, sourcesForReview, type Suggestion, type SummaryTarget } from "./summary";
+import { usePreviewOwner } from "./preview-owner";
 import type { DraftView } from "./use-draft";
 
 type Source = { target: SummaryTarget; originals: ReturnType<typeof sourcesForReview> };
 type Review = { source: Source; loading: boolean; items: Suggestion[]; error?: string };
 
 function useReview(source: Source) {
+  const owner = usePreviewOwner();
   const [review, set] = useState<Review>();
   const controller = useRef<AbortController | null>(null);
   function stop() {
@@ -21,12 +23,20 @@ function useReview(source: Source) {
     set(undefined);
   };
   async function write() {
-    if (controller.current || !source.originals.length) return;
+    if (
+      !owner ||
+      owner.id !== source.target.accountId ||
+      controller.current ||
+      !source.originals.length
+    )
+      return;
     const request = new AbortController();
     controller.current = request;
     set({ source, items: [], loading: true });
     try {
-      const items = await requestSummaries(source.target, source.originals, request.signal);
+      const items = await owner.write(request.signal, (signal) =>
+        requestSummaries(source.target, source.originals, signal),
+      );
       if (!request.signal.aborted) set({ source, items, loading: false });
     } catch (reason) {
       if (!request.signal.aborted)

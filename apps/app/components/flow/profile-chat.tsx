@@ -8,6 +8,7 @@ import { eventPhase, goLogin, useSession } from "@jiaoji/web-kit/lib/session";
 import { InterviewStudio, InterviewSidebar } from "./interview-studio";
 import { AgentView } from "./agent-view";
 import { ProfileOverlay } from "@jiaoji/web-kit/components/flow/profile-overlay";
+import { PreviewOwner } from "@jiaoji/feature-profile/use-draft";
 import { Published } from "@jiaoji/feature-profile/published";
 import { Shell } from "@jiaoji/web-kit/components/flow/shell";
 import { hideContacts } from "@jiaoji/web-kit/components/flow/store";
@@ -248,7 +249,9 @@ function InterviewPage() {
   const event = interviewEvent(session.events, new URLSearchParams(params.toString()));
   if (params.has("event") && !event) return <UnavailableInterview userId={session.account.id} />;
   return (
-    <Workspace key={session.account.id + ":" + event?.id} account={session.account} event={event} />
+    <PreviewOwner key={session.account.id + ":" + event?.id} accountId={session.account.id}>
+      <Workspace account={session.account} event={event} />
+    </PreviewOwner>
   );
 }
 
