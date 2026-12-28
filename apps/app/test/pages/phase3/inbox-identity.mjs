@@ -8,9 +8,9 @@ import { localOnly } from "./local-only.mjs";
 import { inbox } from "./inbox-access.mjs";
 import {
   accountPath,
-  clearedInbox,
   identityScene,
   logoutPath,
+  observeRetirement,
   routeScene,
 } from "./inbox-identity-data.mjs";
 
@@ -18,26 +18,13 @@ const button = (root, name) => root.getByRole("button", { name, exact: true });
 const exact = (root, text) => root.getByText(text, { exact: true });
 const list = (page) => page.locator('.mail-list[aria-busy="false"]');
 
-// 在页面代码之前监听真实浏览器事件，只在本标签保留计数和异常标记，跨整页刷新继续检查。
+// 监测换号时是否短暂出现了新旧两套信息，整页刷新后仍然保留异常计数。
 function watchIdentity({ first, second }) {
   if (window !== window.top || location.pathname !== "/inbox") return;
   const count = (key) => Number(sessionStorage.getItem("walk-" + key));
   const mark = (key) => sessionStorage.setItem("walk-" + key, String(count(key) + 1));
   mark("inbox");
   const original = count("inbox") === 1;
-  window.addEventListener("storage", (event) => {
-    if (event.key !== "jiaoji-account-logout") return;
-    const row = document.querySelector(".mail-card[data-contact]");
-    const native =
-      event.isTrusted &&
-      event.storageArea === localStorage &&
-      new URL(event.url).pathname === "/me" &&
-      event.oldValue === null &&
-      /^\d+$/.test(event.newValue) &&
-      row?.querySelector(".mail-note")?.textContent === second.accepted &&
-      row?.querySelector(".jj-friend-channels dd")?.textContent === second.channel;
-    mark(native ? "logout" : "invalid");
-  });
   const observer = new MutationObserver(() => {
     const has = (selector, value) =>
       Array.from(document.querySelectorAll(selector)).some((node) =>
@@ -50,7 +37,7 @@ function watchIdentity({ first, second }) {
       has(".mail-card h2", label.sender) ||
       has(".jj-friend-channels dd", label.channel);
     if (
-      (content(second) && (original || heading(first))) ||
+      (content(second) && (original || heading(first) || count("cleared"))) ||
       (content(first) && (!original || heading(second)))
     )
       mark("mixed");
@@ -64,12 +51,17 @@ async function assertSignals(page, loads, signals) {
     return [
       read("inbox"),
       read("logout"),
+      read("cleared"),
       read("invalid"),
       read("mixed"),
       Number(localStorage.getItem("jiaoji-account-logout") !== null),
     ];
   });
-  assert.deepEqual(counts, [loads, signals, 0, 0, signals], "页面刷新、退出通知或账号归属不符");
+  assert.deepEqual(
+    counts,
+    [loads, signals, signals, 0, 0, signals],
+    "页面刷新、退出通知或账号归属不符",
+  );
 }
 
 async function assertFriend(ready, { accepted, channel }) {
@@ -112,6 +104,18 @@ async function openSettings(page, account) {
   await button(main, "退出登录").waitFor();
 }
 
+async function deadline(task, milliseconds) {
+  let timer;
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error("核对超时")), milliseconds);
+  });
+  try {
+    return await Promise.race([task, timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 // 只暂停下一次指定请求。核对完成后继续走原来的本机响应。
 async function whileHeld(page, path, action, inspect) {
   let resume;
@@ -127,31 +131,27 @@ async function whileHeld(page, path, action, inspect) {
     { times: 1 },
   );
   try {
-    const [request] = await Promise.all([page.waitForRequest(path), action()]);
-    await inspect(request);
+    const [request] = await deadline(Promise.all([page.waitForRequest(path), action()]), 15000);
+    await deadline(inspect(request), 10000);
   } finally {
     resume();
   }
 }
 
-// 保存旧文档本身。重载请求已经发出、下一个页面还没收到时，检查申请和渠道都已从旧文档移除。
-async function beforeReload(page, scene, loads, signals, action) {
-  const texts = [scene.first, scene.second].flatMap(({ labels }) => [
-    labels.sender,
-    labels.message,
-    labels.accepted,
-    labels.channel,
-  ]);
-  const prior = await page.evaluateHandle((values) => ({ doc: document, values }), texts);
-  try {
-    await whileHeld(page, page.url(), action, async (request) => {
-      assert(request.isNavigationRequest() && request.frame() === page.mainFrame());
-      await page.waitForFunction(clearedInbox, prior, { polling: 50, timeout: 4000 });
-      await assertSignals(page, loads, signals);
-    });
-  } finally {
-    await prior.dispose();
-  }
+// 浏览器已开始导航时，不再向旧页发送求值请求。只等预先安装的观察器传回三个计数。
+async function watchLogout(page, retry) {
+  let report;
+  const counts = new Promise((resolve) => {
+    report = resolve;
+  });
+  await page.exposeBinding("reportInboxClear", ({ frame }, titles, nodes, matches) => {
+    if (frame === page.mainFrame()) report([titles, nodes, matches]);
+  });
+  await whileHeld(page, page.url(), retry, async (request) => {
+    assert(request.isNavigationRequest() && request.frame() === page.mainFrame());
+    const measured = await deadline(counts, 5000);
+    assert.deepEqual(measured, [1, 0, 0], "旧收件箱未清除申请与好友渠道");
+  });
 }
 
 async function retainSupplement(page) {
@@ -185,23 +185,28 @@ async function switchAccount(page, scene) {
       page.waitForResponse((res) => res.url() === origin + inbox && res.ok()),
       button(page, "刷新收件箱").click(),
     ]);
-  await beforeReload(page, scene, 1, 0, async () => {
-    // 在下一次整批读取时模拟另一窗口已经换号。避免刷新按钮滚入视野时误伤前一账号的单项复核。
-    await page.route(
-      origin + inbox,
-      (route) => {
-        scene.current = scene.second;
-        return route.fallback();
-      },
-      { times: 1 },
-    );
-    await whileHeld(page, origin + accountPath, refresh, async () => {
-      assert(scene.current === scene.second);
-      await page.locator('.mail-list[aria-busy="true"]').waitFor();
-      assert.equal(await page.locator(".mail-card").count(), 0);
-      await assertSignals(page, 1, 0);
-    });
-  });
+  const [titles, nodes, matches] = await page.evaluate(() => window.readInboxCounts());
+  assert(titles === 1 && nodes > 0 && matches > 0, "换号前没有看到旧申请");
+  // 新账号的申请先到，身份答复暂不放行。此时未触发重载，可直接核验原文档。
+  await page.route(
+    origin + inbox,
+    (route) => {
+      scene.current = scene.second;
+      return route.fallback();
+    },
+    { times: 1 },
+  );
+  const inspectBeforeReload = async () => {
+    assert(scene.current === scene.second);
+    await page.locator('.mail-list[aria-busy="true"]').waitFor();
+    const remaining = await page.evaluate(() => window.readInboxCounts());
+    assert.deepEqual(remaining, [1, 0, 0], "换号核实前出现了申请或渠道");
+    await assertSignals(page, 1, 0);
+  };
+  await Promise.all([
+    page.waitForEvent("framenavigated", (frame) => frame === page.mainFrame()),
+    whileHeld(page, origin + accountPath, refresh, inspectBeforeReload),
+  ]);
   await assertInbox(page, scene.second, scene.first);
   await assertSignals(page, 2, 0);
 }
@@ -234,7 +239,7 @@ async function logoutSucceeds(settings, page, scene) {
     page.waitForURL(
       (url) => url.pathname === "/login" && url.searchParams.get("return_to") === "/inbox",
     ),
-    beforeReload(page, scene, 2, 1, () => button(dialog, "重试退出").click()),
+    watchLogout(page, () => button(dialog, "重试退出").click()),
   ]);
   assert.deepEqual(scene.logouts, [503, 200, 204]);
   assert(scene.current === null);
@@ -249,8 +254,10 @@ async function openPage(context, scene, role) {
   return page;
 }
 
+let stage = "准备本机样例";
+
 async function inspect(browser, viewport) {
-  const scene = await identityScene();
+  const scene = identityScene();
   const context = await browser.newContext({
     viewport,
     hasTouch: viewport.width === 390,
@@ -267,40 +274,50 @@ async function inspect(browser, viewport) {
     await openSettings(settings, scene.first);
     const page = await openPage(context, scene, "inbox");
     const { first, second } = scene;
-    await page.addInitScript(watchIdentity, { first: first.labels, second: second.labels });
+    const labels = { first: first.labels, second: second.labels };
+    await page.addInitScript(watchIdentity, labels);
+    await page.addInitScript(observeRetirement, labels);
     await page.goto(origin + "/inbox?event_id=" + scene.eventId);
     await assertInbox(page, first, second);
+    stage = "同账号复焦";
     await retainSupplement(page);
     await assertInbox(page, first, second);
     await assertSignals(page, 1, 0);
+    stage = "切换账号";
     await switchAccount(page, scene);
     await openSettings(settings, second);
+    stage = "退出失败";
     await logoutFails(settings, page, scene);
+    stage = "正式退出与登录跳转";
     await logoutSucceeds(settings, page, scene);
     assert.equal(scene.errors.length, 0, "账号走查存在页面异常或未登记的请求");
-    console.info(
-      "收件箱跨页核对通过",
-      viewport.width,
-      "复焦保留补句、换号、两次退出失败、正式退出通知",
-    );
+    console.info("收件箱跨页核对通过，复焦保留补句、换号、两次退出失败、正式退出通知");
   } finally {
     await context.close();
   }
 }
 
-const width = process.argv[2] ?? "both";
-assert(["390", "1440", "both"].includes(width));
-const browser = await chromium.launch({
-  channel: process.env.CHROME_CHANNEL || "chrome",
-  args: ["--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE localhost"],
-});
+async function run() {
+  const width = process.argv[2] ?? "both";
+  assert(["390", "1440", "both"].includes(width));
+  const browser = await chromium.launch({
+    channel: process.env.CHROME_CHANNEL || "chrome",
+    args: ["--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE localhost"],
+  });
+  try {
+    for (const viewport of viewports) {
+      if (width !== "both" && String(viewport.width) !== width) continue;
+      stage = "打开本机样例";
+      await inspect(browser, viewport);
+    }
+  } finally {
+    await browser.close();
+  }
+}
+
 try {
-  for (const viewport of viewports)
-    if (width === "both" || String(viewport.width) === width) await inspect(browser, viewport);
-} catch (error) {
-  const where = error.stack?.match(/inbox-identity(?:-data)?\.mjs:\d+:\d+/)?.[0];
-  console.error("收件箱跨页走查未通过", error.name, where ?? "");
+  await run();
+} catch {
+  console.error("收件箱跨页走查未通过", stage);
   process.exitCode = 1;
-} finally {
-  await browser.close();
 }
