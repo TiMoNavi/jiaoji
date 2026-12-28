@@ -5,7 +5,13 @@ import type { createAgentStore } from "./store";
 import { delegateCurrentTurn, revoke } from "./gateway";
 import { appendEvent, releaseTurn, turnLock, type Redis } from "./replay";
 import { isEventFactQuestion } from "./event-question";
-import { AssistantOutputFilter, sanitizeAssistantOutput } from "./output";
+import { recentTargets } from "./skill-charts";
+import {
+  AssistantOutputFilter,
+  conciseAnswer,
+  conciseTurn,
+  sanitizeAssistantOutput,
+} from "./output";
 import { redactContacts } from "@jiaoji/server";
 
 /**
@@ -34,7 +40,7 @@ interface Turn {
   module?: string;
   assistant?: ResolvedAssistant;
   interviewAdmission?: string;
-  recheck?: () => Promise<ResolvedAssistant | void>;
+  recheck?: (events?: SseEvent[]) => Promise<ResolvedAssistant | void>;
 }
 
 interface Progress {
@@ -50,11 +56,11 @@ function messagesFor(
   module?: string,
 ): AgentMessage[] {
   return [
-    ...(module === "activity"
+    ...(module === "activity" || module === "people"
       ? [
           {
             role: "system" as const,
-            content: "只回答本场开放的活动问题，不能找人、代发、确认或承诺已经完成操作。",
+            content: assistantInstructions(module, content.text),
           },
         ]
       : []),
@@ -70,6 +76,22 @@ function messagesFor(
     ...context,
     { role: "user" as const, content: content.text },
   ];
+}
+
+function assistantInstructions(module: string, question: string) {
+  const scope =
+    module === "activity"
+      ? "只回答本场开放的活动问题，不能找人、看人或展示人物图表。要找人需先发布画像且本场已开启。"
+      : "可以在这段对话里接着找人。能力分析、与我对照、全场分布分别调用 ui_show_skills_mcp_jiaoji-ui 的 person、pair、event。只传类型和已展示的目标，按最近一批简卡从 1 起的 position 选人。不猜数字，不打分。想认识时只用 match.introduce 打开申请窗，不能写申请理由。";
+  const length = conciseTurn(module, question)
+    ? "回复限 80 字内，先说答案。"
+    : "用户要求细说，可适当展开。";
+  return (
+    "你是活动助手。问日程先查 activity.schedule，按工具实际返回回答。" +
+    scope +
+    length +
+    "不能代发、确认或承诺已完成操作。"
+  );
 }
 
 async function announce(redis: Redis, { id, messageId, runId, content }: Turn) {
@@ -174,19 +196,29 @@ async function answerTurn(runtime: TurnRuntime, request: Turn, progress: Progres
   const { runId, module } = request;
   const { agentId, messages } = await startTurn(runtime, request, progress);
   // 同步助手配置可能要等一段时间。把旧消息交给模型之前再验一次权限。
-  if (request.recheck) await request.recheck();
+  const people = module === "people" && request.assistant?.tools.includes("match.find");
+  const latest =
+    people && request.recheck && (progress.seq ?? 0) > 1
+      ? await recentTargets(redis, request.id, request.content.text)
+      : undefined;
+  if (request.recheck) await request.recheck(latest ? [latest.event] : undefined);
+  if (latest) messages.unshift({ role: "system", content: latest.content });
   const output = new AssistantOutputFilter();
+  const concise = conciseTurn(module, request.content.text);
   for await (const delta of callAgent(
     agentId,
     runId,
     messages,
     AbortSignal.timeout(TURN_TIMEOUT_MS),
   )) {
-    if (delta.text) await emitDelta(redis, request, progress, output.push(delta.text));
+    if (delta.text) {
+      const visible = output.push(delta.text);
+      if (!concise) await emitDelta(redis, request, progress, visible);
+    }
     if (delta.finish) progress.finish = delta.finish;
   }
   const tail = output.flush();
-  if (tail) await emitDelta(redis, request, progress, tail);
+  await emitDelta(redis, request, progress, concise ? conciseAnswer(output.result()) : tail);
   if (!progress.answer.trim() && module === "profile" && progress.finish !== "error") {
     progress.answer = "";
     await emitDelta(redis, request, progress, "我们继续聊刚才的话题。你可以直接告诉我你的想法。");

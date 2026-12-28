@@ -3,8 +3,6 @@ import type { Owner } from "./types";
 import { sessionKey } from "./sessions";
 import { MatchError, runBrief } from "./results";
 import { briefOf, eventOf } from "./scope";
-import { randomUUID } from "node:crypto";
-import { redactForModel } from "../safety";
 
 export async function feedback(
   runtime: MatchRuntime,
@@ -33,22 +31,14 @@ export async function feedback(
   return { ok: true };
 }
 
-/** 起草介绍：只是草稿，发送由用户在界面上点击（任务 24） */
-export async function introduce(
-  runtime: MatchRuntime,
-  owner: Owner,
-  args: { id: string; note: string },
-) {
-  const { sessions } = runtime;
-
+/** 主对话只能打开本次推荐的申请窗。理由由本人在窗口里单独起草、修改和发送。 */
+export async function introduce(runtime: MatchRuntime, owner: Owner, args: { id: string }) {
   const eventId = await eventOf(runtime, owner);
-  const brief = await briefOf(runtime, eventId, owner.userId, args.id);
+  const state = await runtime.sessions.get(sessionKey(owner));
+  const fields = runBrief(state, args.id);
+  if (!fields.recommendation_id || !state.seen.includes(args.id))
+    throw new MatchError("请从本次对话已推荐的成员里选择");
+  const brief = await briefOf(runtime, eventId, owner.userId, args.id, fields);
   if (!brief) throw new MatchError("找不到这个人，或你没有权限查看");
-  const state = await sessions.get(sessionKey(owner));
-  const draft = { id: randomUUID(), person: args.id, note: redactForModel(args.note) };
-  state.drafts = [...state.drafts, draft].slice(-10);
-  state.interested = [...new Set([...state.interested, args.id])];
-  await sessions.set(sessionKey(owner), state);
-  const withRun = await briefOf(runtime, eventId, owner.userId, args.id, runBrief(state, args.id));
-  return { draft, brief: withRun ?? brief };
+  return brief;
 }

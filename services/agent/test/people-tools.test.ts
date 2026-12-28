@@ -19,6 +19,10 @@ function fixture() {
   const sequence: string[] = [];
   const cache: string[] = [];
   const redis = {
+    xRange: async (_key: string, start: string) =>
+      cache
+        .map((event, index) => ({ id: `${index + 1}-0`, message: { event } }))
+        .slice(Number(start.slice(1).split("-")[0])),
     get: async () => delegation,
     set: async (_key: string, value: string) => {
       delegation = value;
@@ -219,6 +223,46 @@ it("人员复验依赖缺失时不执行找人工具", async () => {
   const { ask, call } = await channel("match.find", true);
   expect((await ask({ query: "纸桥" })).isError).toBe(true);
   expect(call).not.toHaveBeenCalled();
+});
+
+it("全场图只送出引用，不要求先推荐、写入推荐历史或带出名单", async () => {
+  const { ask, call, history, rememberPeople, cache } = await channel("ui.show_skills");
+  const args = { kind: "event", event_id: eventId, conversation_id: conversationId };
+  call.mockResolvedValue(response({ delivered: true }, [{ tool: "ui.show_skills", args }]));
+  expect((await ask({ kind: "event" })).isError).toBe(false);
+  expect(rememberPeople).not.toHaveBeenCalled();
+  expect(history).toEqual({ expected_ids: [], require_history: false });
+  expect(cache.join("")).toContain("ui.show_skills");
+  expect(cache.join("")).not.toContain(paper.id);
+  expect((await ask({ kind: "person", person_id: paper.id })).isError).toBe(true);
+  expect(call).toHaveBeenCalledTimes(1);
+});
+
+it("按最后已交付一批的顺序定位，越界或工具私自换人被拦下", async () => {
+  const { ask, call, cache, history } = await channel("ui.show_skills");
+  history.require_history = true;
+  history.expected_ids = [paper.id, model.id];
+  expect((await ask({ kind: "person", person_id: model.id })).isError).toBe(true);
+  expect(call).not.toHaveBeenCalled();
+  for (const people of [[paper, model], [model]]) {
+    const data = { directive_id: randomUUID(), tool: "ui.show_people", args: { people } };
+    cache.push(JSON.stringify({ type: "ui.directive", data }));
+  }
+  const args = {
+    kind: "pair",
+    person_id: model.id,
+    event_id: eventId,
+    conversation_id: conversationId,
+  };
+  call.mockResolvedValue(response({ delivered: true }, [{ tool: "ui.show_skills", args }]));
+  expect((await ask({ kind: "pair", position: 2 })).isError).toBe(true);
+  expect(call).not.toHaveBeenCalled();
+  expect((await ask({ kind: "pair", position: 1 })).isError).toBe(false);
+  expect(call).toHaveBeenCalledWith(
+    expect.objectContaining({ input: { kind: "pair", person_id: model.id } }),
+  );
+  expect((await ask({ kind: "pair", person_id: paper.id })).isError).toBe(true);
+  expect((await ask({ kind: "pair", position: 1, count: 5 })).isError).toBe(true);
 });
 
 it("没有找到人也保留时段复核要求，业务报错不冒充一次已交付的查询", async () => {

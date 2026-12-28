@@ -50,9 +50,11 @@ function entry(config: Loaded, binding: AssistantBinding, allowed: Capability[],
     reviewable: true,
     revision,
     customized: config.customized || general || allowed.length !== config.capabilities.length,
-    name: general && !config.customized ? "活动问答" : config.name,
+    name: config.name,
     instructions: composeInstructions(
-      general ? "只回答本场开放的活动问题，不查询或推荐人员。" : rules,
+      general
+        ? "只回答本场开放的活动问题，不查询或推荐人员。找人需已发布画像且本场已开放。"
+        : rules,
       config.instructions,
     ),
     skill: general ? null : skill,

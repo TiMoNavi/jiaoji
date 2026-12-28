@@ -4,7 +4,8 @@ import { AppError } from "@jiaoji/server";
 import type { createAgentStore } from "./store";
 import { ReviewHistory } from "./people-history";
 
-export type MatchReview = Pick<InternalApi<typeof MATCH_INTERNAL>, "sessionVisible">;
+type Matches = InternalApi<typeof MATCH_INTERNAL>;
+export type MatchReview = Pick<Matches, "sessionVisible"> & Partial<Pick<Matches, "skillChart">>;
 export interface Review {
   id: string;
   userId: string;
@@ -16,6 +17,8 @@ export function cardUsers(card: UiDirective): string[] {
   switch (card.tool) {
     case "ui.open_person":
       return [card.args.person.id];
+    case "ui.show_skills":
+      return card.args.person_id ? [card.args.person_id] : [];
     case "ui.show_people":
     case "ui.compare_people":
       return card.args.people.map(({ id }) => id);
@@ -37,9 +40,20 @@ function unavailable(): never {
   throw new AppError("unavailable", "暂时无法核对推荐权限，请稍后重试");
 }
 
-export function confirmCards(events: SseEvent[], expected: string[] = [], required = false) {
+export function confirmCards(
+  events: SseEvent[],
+  expected: string[] = [],
+  required = false,
+  scope?: { id: string; eventId: string },
+) {
   for (const event of events) {
     if (event.type !== "ui.directive") continue;
+    if (event.data.tool === "ui.show_skills") {
+      const { args } = event.data;
+      if (scope?.id !== args.conversation_id || scope.eventId !== args.event_id) expired();
+      // 全场图只是一条引用。不能因此要求一个尚未产生的推荐会话，更不能授予详情权限。
+      if (args.kind === "event") continue;
+    }
     if (!required && capabilityOfTool(event.data.tool)?.name.startsWith("people.")) expired();
     if (cardUsers(event.data).some((id) => !expected.includes(id))) expired();
   }
@@ -56,7 +70,7 @@ export async function checkPeople(
   const parsed = ReviewHistory.safeParse(history);
   if (!parsed.success) expired();
   const { expected_ids, require_history } = parsed.data;
-  confirmCards(events, expected_ids, require_history);
+  confirmCards(events, expected_ids, require_history, { id, eventId });
   const result = await matches
     .sessionVisible({
       user_id: userId,

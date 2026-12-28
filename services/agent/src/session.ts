@@ -1,4 +1,4 @@
-import type { ResolvedAssistant, SseEvent } from "@jiaoji/schema";
+import type { ResolvedAssistant, SkillChartRef, SseEvent } from "@jiaoji/schema";
 import { AppError } from "@jiaoji/server";
 import type { AssistantApi } from "./gateway";
 import type { ProfileSelection } from "./interview-materials";
@@ -87,6 +87,20 @@ async function authorized(
 
 async function sameAccount(session: Session) {
   if ((await session.account()) !== session.userId) denied("登录状态已变化，请重新登录");
+}
+
+/** 读图时重新核对当前会话、入场和能力。活动问答的受限授权不能被图表提升。 */
+export async function authorizeChart(session: Session, chart: SkillChartRef) {
+  if ((await identify(session)) !== "people" || chart.conversation_id !== session.id) denied();
+  const target = await scoped({ ...session, expectedEventId: chart.event_id });
+  const { assistant, link } = await resolve(target, "people", false);
+  const { store, id, userId } = session;
+  if (!assistant.tools.includes("match.find") || !assistant.tools.includes("ui.show_skills"))
+    denied();
+  if (!(await store.matches(id, userId, "people", link))) denied();
+  const prior = await checkPeople(target, link.eventId);
+  if (chart.person_id && !prior.includes(chart.person_id)) denied();
+  await sameAccount(session);
 }
 
 function verifyAgain(session: Session, module: AssistantModule, review: boolean): Recheck {

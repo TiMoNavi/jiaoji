@@ -4,7 +4,7 @@ const eventFactQuestion =
 /** 判断找人对话中的当前活动事实问题，仅用于给模型补充工具调用指引。 */
 /** 问的是现场某个板块，要查对应的 activity.* 工具，不是活动的基本信息 */
 const boardQuestion =
-  /日程|环节|分享|开幕|闭幕|组队|队伍|项目|比赛|评审|投票|名次|打卡|任务|抽奖|签到|主办方/u;
+  /日程|环节|分享|开幕|闭幕|组队|队伍|项目|比赛|评审|投票|名次|打卡|任务|抽奖|签到|主办方|找人|会什么|能力|技能|对照|分布|图表/u;
 
 export function isEventFactQuestion(question: string) {
   return eventFactQuestion.test(question) && !boardQuestion.test(question);

@@ -142,5 +142,5 @@ export async function createAgentRuntime(
     matches,
     profiles,
   );
-  return { register, gateway, close: () => redis.quit() };
+  return { register, gateway, redis, close: () => redis.quit() };
 }
