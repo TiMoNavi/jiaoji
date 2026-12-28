@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { expect, it } from "vitest";
 import {
+  MatchIntroduceArgs,
   ApplicationDraftInput,
   ApplicationDraft,
   PublishProfileInput,
@@ -18,6 +19,13 @@ const actor = randomUUID();
 const target = randomUUID();
 const event = randomUUID();
 const fact = newFactId();
+
+it("主对话只能打开申请窗，不能夹带理由或发送指令", () => {
+  const input = { id: target };
+  expect(MatchIntroduceArgs.parse(input)).toEqual(input);
+  expect(MatchIntroduceArgs.safeParse({ ...input, note: "旧稿" }).success).toBe(false);
+  expect(MatchIntroduceArgs.safeParse({ ...input, send: true }).success).toBe(false);
+});
 
 it("起草只交本场推荐号，不接受前端指定的发起人、原文或发送开关", () => {
   const args = { event_id: event, target_id: target, recommendation_id: randomUUID() };
@@ -85,13 +93,21 @@ it("对照左侧必须是本人，每格来自该人的一条原话，同一依�
     quote: "校准过蓝牙",
     source: "经历",
   };
-  const row = { skill: "校准", evidence: [practice] };
+  const row = { skill: "校准", count: 1, evidence: [practice] };
   const chart = { kind: "pair", people, rows: [row] };
   expect(SkillChart.parse(chart)).toEqual(chart);
+  const eventChart = {
+    kind: "event",
+    people: [people[1]],
+    rows: [{ ...row, evidence: [practice, { ...practice, fact_id: newFactId() }] }],
+  };
+  expect(SkillChart.parse(eventChart)).toEqual(eventChart);
+  expect(SkillChart.safeParse({ ...eventChart, people }).success).toBe(false);
   for (const patch of [
     { people: people.slice().reverse() },
     { people: [people[0], people[0]] },
     { rows: [row, row] },
+    { rows: [{ ...row, count: 2 }] },
     { rows: [{ ...row, evidence: [practice, practice] }] },
     { rows: [{ ...row, evidence: [{ ...practice, person_id: randomUUID() }] }] },
     { rows: [{ ...row, evidence: [] }] },

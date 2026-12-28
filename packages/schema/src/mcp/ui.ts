@@ -262,7 +262,8 @@ export const UiDirective = z
       args: z.object({
         person: PersonBrief,
         focus: z.string().max(40).optional(),
-        /** 正在起草的介绍；用户在详情里点“发送介绍请求”才会发出（任务 24） */
+        application: z.literal(true).optional(),
+        /** 兼容旧消息。界面只能将其视为打开申请窗的信号，不复用旧理由。 */
         intro_draft: z.object({ draft_id: Uuid, note: z.string().max(300) }).optional(),
       }),
     }),

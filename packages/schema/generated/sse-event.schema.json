@@ -1316,6 +1316,10 @@
                   "type": "string",
                   "maxLength": 40
                 },
+                "application": {
+                  "type": "boolean",
+                  "const": true
+                },
                 "intro_draft": {
                   "type": "object",
                   "properties": {

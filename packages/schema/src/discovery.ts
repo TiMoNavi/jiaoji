@@ -34,7 +34,7 @@ export const DiscoveryPerson = z.strictObject({
   display_name: z.string().min(1),
   card: MatchPersonCard.optional(),
   recommendation_id: Uuid,
-  kind: z.enum(["mutual", "help", "interest", "review"]),
+  kind: z.enum(["mutual", "help", "interest", "review", "member"]),
   reason: z.string().min(1),
 });
 export type DiscoveryPerson = z.infer<typeof DiscoveryPerson>;

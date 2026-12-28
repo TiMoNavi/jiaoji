@@ -45,6 +45,7 @@ const subject = z.strictObject({
 });
 const row = z.strictObject({
   skill: z.string().trim().min(1).max(60),
+  count: z.int().min(1).max(5000),
   evidence: z.array(SkillEvidence).min(1).max(5000),
 });
 const chart = z.strictObject({
@@ -60,7 +61,12 @@ export const SkillChart = chart.refine(({ kind, people, rows }) => {
     return false;
   if (kind === "person" && (people.length !== 1 || people[0]?.self)) return false;
   if (kind === "pair" && (people.length !== 2 || !people[0]?.self || people[1]?.self)) return false;
-  return rows.every(({ evidence }) => {
+  const sources = new Set(rows.flatMap((r) => r.evidence.map((item) => item.person_id)));
+  if (kind === "event" && sources.size !== ids.size) return false;
+  return rows.every(({ count, evidence }) => {
+    const expected =
+      kind === "event" ? new Set(evidence.map((item) => item.person_id)).size : evidence.length;
+    if (count !== expected) return false;
     const keys = new Set(evidence.map((item) => item.person_id + ":" + item.fact_id));
     return keys.size === evidence.length && evidence.every((item) => ids.has(item.person_id));
   });

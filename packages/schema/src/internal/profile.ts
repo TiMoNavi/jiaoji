@@ -27,6 +27,8 @@ function validCategory(item: z.infer<typeof evidenceFact>) {
 
 export const ProfileCandidate = z.strictObject({
   user_id: Uuid,
+  /** 仅使用本场读者可见、去掉联系方式后的发布版署名。 */
+  display_name: z.string().trim().min(1).max(40).optional(),
   pub_no: z.int().positive(),
   /** 仅用于复验同一次推荐授权，不交付给读者或模型。 */
   consent_revision: ConsentRevision.optional(),

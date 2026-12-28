@@ -257,7 +257,7 @@ export const MatchFeedbackArgs = z.object({
   /** 针对哪几位；没有就针对这一批 */
   ids: z.array(Uuid).max(4).optional(),
 });
-export const MatchIntroduceArgs = z.object({ id: Uuid, note: z.string().min(1).max(300) });
+export const MatchIntroduceArgs = z.strictObject({ id: Uuid });
 
 export const matchFind = defineTool({
   name: "match.find",
@@ -334,9 +334,9 @@ export const matchIntroduce = defineTool({
   status: "stable",
   sideEffect: "ui",
   description:
-    "为用户想认识的人起草一段开场介绍并打开 TA 的详情。只是草稿：发送由用户在界面上点“发送介绍请求”，对方本人确认后才会交换联系方式。你不能发送，也不要说已经发送。",
+    "打开申请窗，理由由独立助手起草。你不写理由，也不能代发。只有本人点「发送申请」才会发出，不要声称已发送。",
   input: MatchIntroduceArgs,
-  output: z.object({ draft_id: Uuid, note: z.string(), status: z.literal("draft") }),
+  output: z.strictObject({ status: z.literal("opened") }),
 });
 
 export const MATCH_TOOLS = [

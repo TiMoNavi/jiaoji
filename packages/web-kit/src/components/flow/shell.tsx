@@ -248,7 +248,7 @@ export function Shell(props: Props) {
 
 function defaultTitle(current: ShellPage) {
   if (current === "chat") return "聊出我的画像";
-  if (current === "find") return "帮我找人";
+  if (current === "find") return "活动助手";
   return "交集";
 }
 
