@@ -4,6 +4,7 @@ import { openFixtures } from "../backend.mjs";
 import { outputFolder, viewports } from "../capture.mjs";
 import { film } from "../scenes/browser.mjs";
 import { searchState } from "./search-state.mjs";
+import { checkPlanet } from "./planet-checks.mjs";
 import { findEvidence } from "./find-materials.mjs";
 import { askCloud, conversation, hints, openCards, photos } from "./search-pages.mjs";
 
@@ -13,14 +14,15 @@ function play(folder, route) {
   return async ({ state, open, record }) => {
     const page = await open("member");
     const snap = photos(page, folder);
-    await page.emulateMedia({ reducedMotion: route === "film" ? "no-preference" : "reduce" });
+    await page.emulateMedia({ reducedMotion: "no-preference" });
     await openCards(page, state, snap);
     if (route === "steps") {
       await askCloud(page, state.data, snap);
+      await checkPlanet(page, state, snap);
       await hints(page, state, snap);
       return;
     }
-    if (page.viewportSize().width === 390)
+    if (page.viewportSize().width === 390 && route === "film")
       return record(page, () => conversation(page, state, snap));
     await conversation(page, state, snap);
   };
@@ -45,8 +47,8 @@ async function run() {
   const folder = await outputFolder(directory);
   const data = await findEvidence(input);
   const screens = viewports.filter((v) => size === "both" || String(v.width) === size);
-  if (!screens.length || !["steps", "film", "both"].includes(mode))
-    throw new Error("请选择 390、1440 或 both，以及 steps、film 或 both");
+  if (!screens.length || !["steps", "film", "preview", "both"].includes(mode))
+    throw new Error("请选择 390、1440 或 both，以及 steps、preview、film 或 both");
   const browser = await chromium.launch({
     channel: "chrome",
     args: ["--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1"],

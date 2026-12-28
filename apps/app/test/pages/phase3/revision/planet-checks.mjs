@@ -127,7 +127,7 @@ export async function visitPlanet(page, state, snap) {
 }
 
 // 在浏览器逐帧记录实际可见的卡片和星球。跨整页重载会丢失记录，必须判为失败。
-async function startFrames(page) {
+export async function startFrames(page) {
   await page.evaluate(() => {
     const stats = { blank: 0, loading: 0, exposure: 0, overlap: 0, frames: 0 };
     const visible = (element) =>
@@ -151,7 +151,7 @@ async function startFrames(page) {
   });
 }
 
-async function stopFrames(page) {
+export async function stopFrames(page, pending = true) {
   const stats = await page.evaluate(() => {
     const sample = window.planetFrames;
     if (!sample) return null;
@@ -163,7 +163,17 @@ async function stopFrames(page) {
   assert(stats.overlap > 0, "切换时没有保留旧卡片");
   assert.equal(stats.blank, 0, "卡片和星球同时消失");
   assert.equal(stats.loading, 0, "转场出现加载提示");
-  assert.equal(stats.exposure, 0, "复核前展示姓名或允许发送");
+  if (pending) assert.equal(stats.exposure, 0, "复核前展示姓名或允许发送");
+  console.info(
+    pending ? "慢速切换" : "长按进入",
+    stats.frames,
+    "帧，同时可见",
+    stats.overlap,
+    "空白",
+    stats.blank,
+    "加载提示",
+    stats.loading,
+  );
 }
 
 async function waiting(page, state, snap) {

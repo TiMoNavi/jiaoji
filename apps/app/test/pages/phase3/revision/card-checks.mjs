@@ -39,7 +39,9 @@ function linesOf(sheet) {
       }
     }
   }
-  return { rows, fragments, clipped };
+  const last = sheet.querySelector(".amber > .jd-reason:last-child");
+  const reasonLine = last?.textContent?.trim() ?? "";
+  return { rows, fragments, clipped, reasonLine };
 }
 
 function dimensions(sheet) {
@@ -68,7 +70,7 @@ function dimensions(sheet) {
   return { width: paper.width, height: paper.height, inside, visible, same, photo, relative };
 }
 
-function checkWords({ fragments, clipped }, person) {
+function checkWords({ fragments, clipped, reasonLine }, person) {
   const { card, reason, display_name } = person;
   const text = fragments.join("");
   assert(
@@ -97,7 +99,7 @@ function checkWords({ fragments, clipped }, person) {
   ];
   for (const original of expected)
     assert(text.includes(original), display_name + "的卡片缺少完整内容 " + original);
-  assert(text.endsWith(reason) && [...reason].length <= 30, "理由须完整显示在最后");
+  assert(reasonLine.endsWith(reason) && [...reason].length <= 30, "理由须完整显示在最后");
 }
 
 function compare(previous, current) {

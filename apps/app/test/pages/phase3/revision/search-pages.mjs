@@ -3,6 +3,7 @@ import { eventId } from "../../fixtures.mjs";
 import { ready, shot } from "../capture.mjs";
 import { button, click, link, pause, show } from "../scenes/browser.mjs";
 import { site } from "../scenes/stage.mjs";
+import { visitPlanet, startFrames, stopFrames } from "./planet-checks.mjs";
 import { dragAcross, swipe } from "./dual.mjs";
 
 const exact = (scope, value) => scope.getByText(value, { exact: true });
@@ -86,12 +87,25 @@ async function skipThree(page, state, snap) {
   await back(page);
 }
 
-export async function hints(page, state, snap) {
+async function returnWithBrowser(page, state) {
   await click(button(page, "搜索想找的人"));
-  await orbit(page).waitFor();
-  await back(page);
+  await page.locator('.find-planet[data-ready="true"]:visible').waitFor();
+  const count = state.planet.batches;
+  await page.goBack();
+  await first(page).waitFor();
+  await cloud(page).waitFor();
+  await page.locator(".jd-yes:enabled:visible").waitFor();
+  await pause(page, 520);
+  assert.equal(new URL(page.url()).pathname, "/discover");
+  assert.equal(await page.locator(".find-transition").count(), 0);
+  assert(!(await first(page).evaluate((node) => !!node.closest("[inert]"))));
+  assert.equal(state.planet.batches, count, "后退时重复进入星球");
+}
+
+export async function hints(page, state, snap) {
+  await returnWithBrowser(page, state);
   await skipThree(page, state, snap);
-  assert(state.skips.length >= 4);
+  assert.deepEqual([...state.skips].sort(), state.data.cards.map((p) => p.id).sort());
   await directQuestion(page, state.data.chat);
   await readFromStart(page, state.data.chat.query);
   await snap("direct");
@@ -124,7 +138,10 @@ async function directQuestion(page, chat) {
   assert.equal(await question.count(), 1);
   assert(await question.evaluate((node, before) => node === before, pending));
   await pending.dispose();
-  assert.equal(await thread.getByRole("status").filter({ hasText: "正在从本场" }).count(), 0);
+  await thread
+    .getByRole("status")
+    .filter({ hasText: "正在从本场" })
+    .waitFor({ state: "detached", timeout: 2000 });
 }
 
 async function readFromStart(page, query) {
@@ -136,7 +153,7 @@ async function readFromStart(page, query) {
   for (const node of [
     welcome,
     exact(scroller, query),
-    scroller.locator(".pp-tile-avatar").first(),
+    scroller.locator(".pp-open-profile").first(),
   ]) {
     const inside = await node.evaluate((el) => {
       const view = el.closest(".tp-scroll").getBoundingClientRect();
@@ -183,13 +200,17 @@ async function hold(page) {
   await orbit(page).waitFor();
 }
 
-export async function compact(page, snap) {
+export async function compact(page, snap, state) {
+  await startFrames(page);
   await hold(page);
+  await page.locator('.find-planet[data-ready="true"]').waitFor();
+  await stopFrames(page, false);
   const planet = orbit(page);
   const hello = await planet.locator(".find-hello .tp-say").innerText();
   assert(hello.includes("我帮你找人"));
   await pause(page, 2000);
   await snap("planet");
+  if (state) await visitPlanet(page, state, snap);
   const input = planet.getByLabel("输入框", { exact: true });
   await click(input);
   const expand = button(planet, "放大星球");
@@ -226,9 +247,51 @@ async function slideBrief(page, snap) {
   await pause(page, 850);
 }
 
+async function checkReason(page, thread, chat) {
+  const reply = exact(thread, chat.reply);
+  const card = thread.locator(".pp-open-profile").first();
+  const [view, tile, text] = await Promise.all([
+    thread.locator(".tp-scroll").boundingBox(),
+    card.boundingBox(),
+    reply.boundingBox(),
+  ]);
+  assert(tile && view && text);
+  for (const item of [reply, card]) {
+    assert(
+      await item.evaluate(
+        (node) =>
+          node.checkVisibility({ opacityProperty: true, visibilityProperty: true }) &&
+          Number(getComputedStyle(node.closest(".tp-msg")).opacity) > 0.97,
+      ),
+      "回复或简卡仍然透明",
+    );
+  }
+  assert.equal(await thread.locator(".pp-strip .pp-reason").count(), 0, "对话不重复列理由");
+  for (const box of [tile, text]) {
+    assert(
+      box.x >= view.x - 1 && box.x + box.width <= view.x + view.width + 1,
+      "简卡或理由横向越界",
+    );
+    assert(
+      box.y >= view.y - 1 && box.y + box.height <= view.y + view.height + 1,
+      "首屏没能同时读完简卡和回复",
+    );
+  }
+  console.info(
+    "简卡与理由同屏",
+    page.viewportSize().width,
+    tile.width,
+    tile.height,
+    "回复底部",
+    text.y + text.height,
+    "可用底部",
+    view.y + view.height,
+  );
+}
+
 export async function conversation(page, state, snap) {
   await pause(page, 1450);
-  const { input, hello } = await compact(page, snap);
+  const { input, hello } = await compact(page, snap, state);
   assert(!state.thread);
   const chat = state.data.chat;
   await input.pressSequentially(chat.query, { delay: 52 });
@@ -240,6 +303,8 @@ export async function conversation(page, state, snap) {
   await exact(thread, chat.choice.args.question).waitFor();
   assert(state.thread);
   await readFromStart(page, chat.query);
+  await checkReason(page, thread, chat);
+  await snap("first-answer");
   await show(page, exact(thread, chat.reply), 1550);
   await snap("search");
   const briefs = page.locator(".pp-track article");
@@ -247,10 +312,14 @@ export async function conversation(page, state, snap) {
   for (const [index, person] of chat.actions[0].args.people.entries()) {
     const row = briefs.nth(index);
     assert((await row.innerText()).includes(person.name));
-    assert((await row.locator(".pp-reason").innerText()).includes(person.reason));
+    assert.equal(await row.locator(".pp-reason,.pp-note-label,.pp-small").count(), 0);
+    assert.equal(await row.getByRole("button").count(), 1);
+    assert(!(await row.innerText()).includes("想认识"));
+    const box = await row.locator(".pp-open-profile").boundingBox();
+    assert(box && Math.abs((box.width * 9) / 16 - box.height) < 0.1, "简卡必须整张 16:9");
   }
   await slideBrief(page, snap);
-  await click(briefs.first().locator(".pp-tile-avatar"));
+  await click(briefs.first().locator(".pp-open-profile"));
   const paper = page.getByRole("dialog", { name: "乔木的画像" });
   await paper.getByText("拐角导航", { exact: true }).first().waitFor();
   await ready(page);

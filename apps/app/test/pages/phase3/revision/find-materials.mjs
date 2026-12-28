@@ -3,6 +3,7 @@ import { realpath } from "node:fs/promises";
 import { DiscoveryFeed, MatchAnswer, PersonDetail, UiDirective } from "@jiaoji/schema";
 import { eventId } from "../../fixtures.mjs";
 import { assertDisplayable, readEvidence, readSource } from "../meeting-evidence.mjs";
+import { samplePhoto } from "./search-portraits.mjs";
 
 const people = new Set(["乔木", "乔然", "陆寻", "游栩", "陈柠"]);
 
@@ -11,7 +12,9 @@ function verify(detail) {
   assert(people.has(brief.name) && brief.id && brief.recommendation_id);
   assert(page?.meta.view === "event" && page.meta.publishedNo > 0);
   assert.equal(page.owner.displayName, brief.name);
-  assert(!page.owner.avatar && !detail.contacts);
+  assert(!detail.contacts);
+  const image = samplePhoto(page);
+  if (image) assert.equal(detail.card?.avatar?.src ?? brief.page?.owner.avatar?.src, image.src);
   for (const fact of page.facts) {
     assert(!["contact", "seeking"].includes(fact.block) && fact.role !== "seek");
     assert(fact.status === "confirmed" && fact.aiUse.includes("match_cite"));
