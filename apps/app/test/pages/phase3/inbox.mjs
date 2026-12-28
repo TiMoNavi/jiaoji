@@ -150,7 +150,7 @@ async function receive(page, test) {
   data.incoming = invitations();
   const writes = await decisionHandler(page, data);
   await checkIncoming(page, data);
-  await page.goto(origin + locate);
+  await page.goto(origin + locate + "&tab=incoming");
   await exact(page, "还有 " + DEFAULT_PENDING_LIMIT + " 条申请待处理").waitFor();
   assert.equal(await page.getByText(email).count(), 0);
   await exact(active(page), data.incoming[0].message).waitFor();
@@ -181,6 +181,7 @@ async function receive(page, test) {
   assert.deepEqual(writes[1], ["PATCH", grant, { decision: "accepted" }]);
   assert.equal(writes.length, 2);
   assert.equal(await page.locator(".mail-backlog").count(), 0);
+  assert.equal(await page.locator(".mail-card").count(), DEFAULT_PENDING_LIMIT);
   await capture(page, "connected");
   await checkReentry(page, data, active(page));
   await checkHidden(page, data);

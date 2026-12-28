@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFile, realpath, stat } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { isDeepStrictEqual } from "node:util";
 import {
   DiscoveryFeed,
   PersonDetail,
@@ -69,7 +70,7 @@ function checkedStep(start, end, owner) {
       ProfileFirstStep.safeParse(step).success && step.draft_version === checked.draft_version,
     );
     assert(step.display_name === owner.display_name);
-    assert.deepEqual(step.material_ids, start.filled.material_ids);
+    assert(isDeepStrictEqual(step.material_ids, start.filled.material_ids), "核对材料与访谈不一致");
     const proofs = new Set(step.evidence.filter((item) => item.confirmed).map((item) => item.id));
     assert(checked.profile.facts.every((item) => proofs.has(item.id)));
   }
@@ -155,7 +156,7 @@ function verifyResult(feed, details, peer) {
   );
   assert(person.id === detail.brief.id && person.id === peer.brief.id);
   assert(person.display_name === detail.brief.name && person.reason === detail.brief.reason);
-  assert.deepEqual(detail.page, peer.page, "发现、队伍和对话必须打开同一发布版");
+  assert(isDeepStrictEqual(detail.page, peer.page), "发现、队伍和对话必须打开同一发布版");
   return detail;
 }
 
@@ -165,7 +166,7 @@ function verifySearch(setup, record, owner) {
   assert(setup.owner.turn === 1 && Uuid.safeParse(setup.owner.conversationId).success);
   assert(group.kind === "team" && group.remaining > 0 && group.gaps.length === 1);
   assert(!need.hasPrivate && need.rank.length === 1);
-  assert.deepEqual(need.rank, need.cite);
+  assert(isDeepStrictEqual(need.rank, need.cite), "用于排序的需要与获准引用的需要不一致");
   const chat = verifyQuestion(setup, record);
   const cards = [feed, team].map((list) => verifyResult(list, setup.details, chat.detail));
   const details = new Map(
