@@ -79,6 +79,8 @@ it.each([
   "老师教了灯光编程",
   "老师教过灯光编程",
   "负责灯光编程的是小王",
+  "负责灯光编程的老师姓王",
+  "负责灯光编程的同学叫小林",
   "负责灯光编程的是小王，我负责整理剪辑字幕，制作过演出当晚的流程手册",
   "我负责整理剪辑字幕，老师教了灯光编程",
   "我负责整理剪辑字幕，小王负责灯光编程",
@@ -97,10 +99,13 @@ it.each([
   expect(reason(pairOf("想学灯光编程", text))).toContain(text);
 });
 
-it.each(["押金两千元", "保证金 500 元", "押金另付"])("另起一句的费用不能省略 · %s", (condition) => {
-  const offer = "我可以提供拍摄设备。" + condition + "。";
-  expect(judgePair(pairOf("想借拍摄设备", offer, "offer")).card).toBeNull();
-});
+it.each(["押金两千元", "保证金 500 元", "押金另付", "费用另计", "收费按天算"])(
+  "另起一句的费用不能省略 · %s",
+  (condition) => {
+    const offer = "我可以提供拍摄设备。" + condition + "。";
+    expect(judgePair(pairOf("想借拍摄设备", offer, "offer")).card).toBeNull();
+  },
+);
 
 it.each([
   "同事负责交通，我可以提供拍摄设备，但不外借",

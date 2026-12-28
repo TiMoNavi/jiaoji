@@ -12,7 +12,7 @@ import {
 } from "@jiaoji/schema";
 import { it, expect, vi, afterAll, beforeAll } from "vitest";
 import { guarded } from "./fixtures/authorized-dialogue";
-import { needs } from "./fixtures/evidence-input";
+import { fact, needs } from "./fixtures/evidence-input";
 
 let database: Awaited<ReturnType<typeof createTestDb>>;
 let db: Db;
@@ -185,6 +185,31 @@ it("来信只凭收件人自己的许可和当前可见事实解释，不访问�
   });
   expect(read).not.toHaveBeenCalled();
   expect(f.chat).not.toHaveBeenCalled();
+});
+
+it("收件人没有需要时，来信按可引用的供给、经历、兴趣排序，不受返回顺序影响", async () => {
+  const f = fixture();
+  f.s.needs.clear();
+  const hobby = fact("观测彗星", "interest");
+  const work = fact("为校园导览绘制过分层路线图");
+  const similar = fact("制作过图例样张");
+  const offer = fact("可以帮忙校对地图", "offer");
+  const long = fact("可以带你走访老城区的历史建筑并逐一介绍典故", "offer");
+  const read = async (rank: typeof f.s.other.rank, cite = rank) => {
+    f.s.other.rank = rank;
+    f.s.other.cite = cite;
+    const line = PersonDetail.parse(await (await f.request()).json()).brief.reason!;
+    expect(line.length).toBeLessThanOrEqual(30);
+    return line;
+  };
+  const expectedWork = await read([hobby, work]);
+  expect(expectedWork).toContain(work.text);
+  expect(await read([work, hobby])).toBe(expectedWork);
+  expect(await read([work, similar])).toBe(await read([similar, work]));
+  expect(await read([hobby, work, offer])).toContain(offer.text);
+  expect(await read([long, hobby, work])).toBe(expectedWork);
+  expect(await read([offer, hobby, work], [hobby, work])).toBe(expectedWork);
+  expect(await read([offer, hobby, work], [hobby])).toContain(hobby.text);
 });
 
 it("没有匹配关系的来信不猜测原因，不截断大段经历，也不复述私密需要", async () => {
