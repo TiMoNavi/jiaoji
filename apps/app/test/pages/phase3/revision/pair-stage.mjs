@@ -6,16 +6,20 @@ import { proof, send } from "./event.mjs";
 import { account, portrait } from "./sandbox.mjs";
 import { check, checkOrigins } from "../../invitation-live-api.mjs";
 
+export const seekerFacts = {
+  headline: "走一遍新生报到路线，画一张不迷路的地图",
+  made: "为校园开放日画了三条无障碍导览路线",
+  part: "我负责走查、制图和新生试走",
+  offer: { category: "skill", text: proof.mine },
+  interest: "喜欢收集手绘地图",
+};
+
 async function seekerProfile(seeker) {
   const draft = await send(seeker, first);
   await send(seeker, first, "PUT", 200, {
     draft_version: draft.draft_version,
     material_ids: [],
-    headline: "走一遍新生报到路线，画一张不迷路的地图",
-    made: "为校园开放日画了三条无障碍导览路线",
-    part: "我负责走查、制图和新生试走",
-    offer: { category: "skill", text: proof.mine },
-    interest: "喜欢收集手绘地图",
+    ...seekerFacts,
   });
   const { profile } = await send(seeker, "/api/me/profile/draft");
   const facts = profile.facts.filter((row) => row.status !== "confirmed").map((row) => row.id);
@@ -24,7 +28,7 @@ async function seekerProfile(seeker) {
   await publishPage(seeker, await send(seeker, first), false);
 }
 
-// 右滑后仍有另一位参加者可以看，撤回通知与下一张卡在同一屏。
+// 需要核对发送后能否继续看下一位时，再加入一名虚构成员。
 export async function anotherCandidate(room, host) {
   const browser = host.page.context().browser();
   const person = await account(browser, 390, "许遥");

@@ -18,8 +18,7 @@ const [directory, input, size = "both"] = process.argv.slice(2);
 async function openDeck(page, state) {
   await page.goto(site + state.event.route);
   await page.locator(".mh-features").waitFor();
-  await page.locator(".mh-find:not(.mh-locked)").click();
-  await page.waitForURL(site + "/discover?event=" + eventId + "&via=discover");
+  await page.goto(site + "/discover?event=" + eventId + "&via=discover");
   const start = button(page, "开始看");
   await click(start);
   await start.waitFor({ state: "hidden" });

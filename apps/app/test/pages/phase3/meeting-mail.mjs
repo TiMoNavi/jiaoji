@@ -12,17 +12,16 @@ async function pending(page, state, snap, label) {
   const { data } = state;
   const row = mail(page);
   await exact(row, note).waitFor();
-  await exact(row, label === "sent" ? "已发送" : "待处理").waitFor();
+  await exact(row, label === "sent" ? "已发送" : "TA 想认识你").waitFor();
   const name = label === "sent" ? data.peer.name : data.owner.display_name;
   await exact(row, name).waitFor();
   assert(!state.accepted);
   await show(page, row, 1800);
   if (label === "received") {
-    const reason = row.locator(".mail-reason p");
-    await reason.waitFor();
-    assert.equal(await reason.innerText(), state.received);
     await exact(row, "做过").waitFor();
     await exact(row, "能帮忙").waitFor();
+    assert.equal(await row.locator(".mail-note").textContent(), state.received);
+    assert.equal(state.received, note);
     assert(!(await row.innerText()).includes(data.need.rank[0].text));
   }
   await concealed(page);
@@ -35,16 +34,16 @@ async function concealed(page) {
 }
 
 export async function apply(page, state, snap) {
-  const sheet = dialog(page, "发送介绍请求");
-  await button(sheet, "查看我的画像").waitFor();
+  const sheet = dialog(page, "好友申请");
+  await exact(sheet, "AI 暂时没写好，可以自己写，或换一种说法。").waitFor();
   const input = sheet.getByRole("textbox");
+  const send = button(sheet, "发送申请");
+  assert.equal(await input.inputValue(), "");
+  assert(await send.isDisabled());
   await input.fill(note);
   await show(page, input, 1650);
   await snap(page, "note");
-  await click(button(sheet, "检查留言并继续"));
-  const send = button(sheet, "确认发送");
-  await show(page, send, 1500);
-  await snap(page, "confirm");
+  assert(await send.isEnabled());
   assert(!state.application);
   const before = state.lookups.length;
   await click(send);
@@ -59,7 +58,8 @@ export async function apply(page, state, snap) {
 export async function protectRecording(page) {
   const content = `
     .mail-card .mail-channels > :not(strong), .pp-shared-channels,
-    .profile-document #contact, img[alt*="二维码"] { display: none !important; }
+    .jj-friend-channels, .qr-list, .profile-document #contact,
+    img[alt*="二维码"] { display: none !important; }
     .mail-card .mail-channels::after { content: "演示录屏已隐藏联系方式"; display: block; }
   `;
   await page.addInitScript((css) => {
@@ -72,10 +72,11 @@ export async function protectRecording(page) {
 async function connected(page, snap, role) {
   const other = role === "member" ? "peer" : "member";
   const exchange = mail(page).locator(".mail-channels");
-  const value = exact(exchange, mailbox[other]);
+  const value = exchange.locator(".jj-friend-channels dd").first();
   await value.waitFor({ state: "attached" });
   assert(await value.isHidden());
-  await exact(mail(page), "已连接").waitFor();
+  assert((await value.textContent()) === mailbox[other]);
+  await exact(mail(page), "已是好友").waitFor();
   assert(!(await exchange.textContent()).includes(mailbox[role]));
   assert(!(await page.locator("body").innerText()).includes("@exchange.example.test"));
   await show(page, exchange, 2050);
@@ -84,20 +85,23 @@ async function connected(page, snap, role) {
 
 async function accept(page, state, snap) {
   await pending(page, state, snap, "received");
-  await click(button(mail(page), "查看画像"));
-  const panel = dialog(page, state.data.owner.display_name + "的画像");
+  await click(button(mail(page), "完整画像"));
+  const panel = dialog(page, state.data.owner.display_name + "的完整画像");
   await panel.locator(".profile-document").waitFor();
   assert.equal(await panel.locator(".profile-document #contact").count(), 0);
   await concealed(page);
   await pause(page, 1850);
   await snap(page, "requester");
-  await click(button(panel, "同意，交换联系方式"));
-  const confirm = button(panel, "确认同意并交换");
-  await show(page, confirm, 1750);
+  const footer = panel.locator(".paper-actions");
+  assert.equal(await footer.locator(".jj-received-note").textContent(), "TA 想认识你" + note);
+  await exact(footer, "同意后，双方能看到彼此愿意给好友看的联系方式。").waitFor();
+  const agree = button(footer, "同意");
+  await show(page, agree, 1750);
   assert(!state.accepted);
   await concealed(page);
   await snap(page, "accept");
-  await click(confirm);
+  await click(agree);
+  await panel.waitFor({ state: "hidden" });
   await connected(page, snap, "peer");
   assert(state.accepted);
 }

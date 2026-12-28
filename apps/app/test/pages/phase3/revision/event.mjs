@@ -39,16 +39,20 @@ export function needAddress(event) {
   return "/api/match/events/" + event.id + "/needs";
 }
 
+export const helperProfile = {
+  headline: "把室内定位用在校园和老街导览里",
+  made: "在巷口做了一张室内导航图",
+  part: "对照实测轨迹校准室内定位漂移",
+  offer: { category: "skill", text: proof.help },
+  interest: "排球训练",
+};
+
 async function publishHelper(person) {
   const page = await send(person, first);
   const updated = await send(person, first, "PUT", 200, {
     draft_version: page.draft_version,
     material_ids: [],
-    headline: "把室内定位用在校园和老街导览里",
-    made: "在巷口做了一张室内导航图",
-    part: "对照实测轨迹校准室内定位漂移",
-    offer: { category: "skill", text: proof.help },
-    interest: "排球训练",
+    ...helperProfile,
   });
   const entries = ["made", "part", "interest", "offer"].map((key) => updated[key]);
   check(entries.every(Boolean), "没有带回已提交的事实");

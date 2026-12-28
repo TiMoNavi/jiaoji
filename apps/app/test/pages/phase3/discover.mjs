@@ -32,6 +32,7 @@ import {
   withdrawTeam,
 } from "./discover-filters.mjs";
 import {
+  compose,
   interruptedIntroduction,
   privateCard,
   confirmedIntroduction,
@@ -112,18 +113,18 @@ async function details(page, state, source, review = false) {
   ]) {
     assert(text.includes(expected), "画像缺少公开内容 " + expected);
   }
-  assert(!text.includes(otherNeed));
+  assert.equal(text.includes(otherNeed), !review);
   assert(!text.includes(state.needs.items[0].text));
   assert.equal(await paper.locator("#contact").count(), 0);
-  assert.equal(await exact(panel, otherNeed).count(), Number(!review));
-  assert.equal(await button(panel, "想认识，告诉 TA").count(), Number(!review));
+  assert.equal(await exact(paper.locator("#event-needs"), otherNeed).count(), Number(!review));
+  assert.equal(await button(panel, "想认识").count(), Number(!review));
   assert.equal(await button(panel, "已认识").count(), Number(!review));
   await capture(
     page,
     "profile-" + source,
     source === "card" ? "dialog[open] .profile-document" : undefined,
   );
-  await button(panel, "回到刷卡片").click();
+  await button(panel, "关闭").click();
   await panel.waitFor({ state: "hidden" });
   return text;
 }
@@ -136,7 +137,7 @@ async function browse(page, state, capture) {
   const highlights = card(page).locator(".sheet-highlights");
   await highlights.locator(":scope > :visible").first().waitFor();
   assert.deepEqual(detail.card.needs, [otherNeed]);
-  // 画布放不下的栏目按整行隐藏，完整画像里另核对公开需要可见。
+  // 刷卡和完整画像都要能看到对方在同场公开的需要。
   assert.equal(await highlights.locator('[id$="-needs"] .interest-title').textContent(), otherNeed);
   assert.equal(
     await highlights.locator(".timeline-copy h3").textContent(),
@@ -182,11 +183,19 @@ async function dismiss(page, state, capture) {
 async function undo(page, state, capture) {
   await openCards(page, state);
   const id = state.checks.at(-1);
-  await button(page, "想认识").click();
-  await button(page, "撤回上一张").click();
+  const panel = await compose(page, "写完还没想好，关掉先不发。");
+  await button(panel, "换一种说法").click();
+  await panel.getByText("AI 暂时没写好，可以自己写，或换一种说法。").waitFor();
+  assert.deepEqual(
+    state.drafts.map((draft) => draft.variant),
+    [0, 1],
+  );
+  assert.equal(await panel.getByLabel("申请理由").inputValue(), "写完还没想好，关掉先不发。");
+  await button(panel, "关闭").click();
+  await panel.waitFor({ state: "hidden" });
   await avatar(page).waitFor();
   assert.equal(state.checks.at(-1), id);
-  await page.getByText("已撤回，林禾不会收到").waitFor();
+  assert(await button(page, "想认识").isEnabled());
   assert.deepEqual(state.sent, []);
   assert.deepEqual(state.reactions, []);
   await capture(page, "undo");
@@ -203,18 +212,19 @@ async function sendAgain(page, state) {
     await route.fallback();
   });
   try {
-    await button(page, "想认识").click();
-    await page.locator(".jr-pending").waitFor();
-    await page.waitForRequest(isSend);
-    await page.locator(".jr-pending").waitFor({ state: "hidden" });
-    assert.equal(await page.getByText("已撤回，林禾不会收到").count(), 0);
-    await exact(page, "正在发送请求…").waitFor();
+    const form = await compose(page, "想和你核对一段步行路线。");
+    await Promise.all([page.waitForRequest(isSend), button(form, "发送申请").click()]);
+    await exact(form, "正在处理…").waitFor();
+    await page.keyboard.press("Escape");
+    assert(await form.isVisible());
+    assert.equal(await page.locator(".jd-summary").count(), 1);
     assert.equal(state.sent.length, 0);
   } finally {
     release.resolve();
   }
   await button(page, "补一句").waitFor();
   assert.equal(state.sent.length, 1);
+  assert.equal(state.sent[0].message, "想和你核对一段步行路线。");
 }
 
 async function history(page, state) {

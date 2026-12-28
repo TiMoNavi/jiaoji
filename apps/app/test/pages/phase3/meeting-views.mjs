@@ -1,11 +1,5 @@
 import assert from "node:assert/strict";
-import {
-  DiscoveryFeed,
-  PersonDetail,
-  ProfileData,
-  matchCardText,
-  matchPersonCard,
-} from "@jiaoji/schema";
+import { DiscoveryFeed, PersonDetail, ProfileData, matchPersonCard } from "@jiaoji/schema";
 import { eventId } from "../fixtures.mjs";
 
 // 历史证据早于刷卡版。只用同场发布页补齐展示字段，完整答复、追问、推荐理由和推荐号均沿用原记录。
@@ -29,14 +23,8 @@ export function withCards(data) {
   return { ...data, details, feed: feed(data.feed), team: feed(data.team) };
 }
 
-export function preview(state, { role, url }) {
-  assert.equal(role, "member");
-  const { checked } = state.data;
-  const params = url.searchParams;
-  assert.equal(params.get("version"), "draft");
-  assert.equal(params.get("view"), "event");
-  assert.equal(params.get("event_id"), eventId);
-  const profile = structuredClone(checked.profile);
+function eventPage(source) {
+  const profile = structuredClone(source);
   const facts = profile.facts.filter(
     (fact) =>
       fact.status === "confirmed" &&
@@ -54,12 +42,23 @@ export function preview(state, { role, url }) {
     }));
   const visible = new Set(profile.layout.blocks.flatMap((block) => block.factIds));
   profile.facts = facts.filter((fact) => visible.has(fact.id));
+  return profile;
+}
+
+export function preview(state, { role, url }) {
+  assert.equal(role, "member");
+  const { checked } = state.data;
+  const params = url.searchParams;
+  assert.equal(params.get("version"), "draft");
+  assert.equal(params.get("view"), "event");
+  assert.equal(params.get("event_id"), eventId);
+  const profile = eventPage(checked.profile);
   profile.meta = { view: "event", draftVersion: checked.draft_version };
   state.previewed = true;
   return { profile: ProfileData.parse(profile), viewer: "event", version: "draft" };
 }
 
-// 来信没有原发件人的搜索内容。按同场来信的兜底规则，只引述已授权给推荐的公开事实。
+// 收件人看申请原文，不用公开画像拼凑理由，也不复用发件人的推荐号。
 export function incoming(state, { role, url }) {
   assert(role === "peer" && state.published && state.application && !state.accepted);
   const params = url.searchParams;
@@ -67,28 +66,18 @@ export function incoming(state, { role, url }) {
   assert.equal(params.get("grant_id"), state.grant);
   assert.equal(params.size, 2);
   const { owner, publicPage } = state.data;
-  const page = structuredClone(publicPage.profile);
+  const page = eventPage(publicPage.profile);
+  assert(page.meta.publishedNo > 0 && page.meta.draftVersion === undefined);
   page.meta.view = "event";
-  const quote = page.facts.find(
-    (fact) =>
-      fact.status === "confirmed" &&
-      fact.audience === "public" &&
-      fact.aiUse.includes("match_cite") &&
-      ["offer", "evidence"].includes(fact.role) &&
-      matchCardText(fact.text),
-  );
-  assert(quote);
-  const reason = "对方提到「" + quote.text.slice(0, 180) + "」，可以从这里聊起。";
   const card = matchPersonCard(page, []);
   const brief = {
     id: owner.id,
     name: owner.display_name,
     handle: owner.handle,
     tagline: card.tagline,
-    reason,
   };
   const detail = PersonDetail.parse({ brief, page, card, facts: [] });
-  state.received = reason;
+  state.received = state.application.message;
   return detail;
 }
 
