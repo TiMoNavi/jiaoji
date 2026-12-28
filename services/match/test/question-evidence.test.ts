@@ -3,7 +3,8 @@ import { randomUUID } from "node:crypto";
 import { createMatchService, MemorySessions } from "../src/service";
 import type { ChatFn, ChatRequest } from "../src/models";
 import { dialogue, owner } from "./fixtures/dialogue-service";
-import { author, eventId } from "./fixtures/match-context";
+import { author, cardOf, eventId } from "./fixtures/match-context";
+import { answerQuestion } from "../src/service/questions";
 
 function twoPeople() {
   const d = dialogue();
@@ -75,4 +76,57 @@ it("两次都没有依据只返回允许引用的原句", async () => {
   expect(reqs).toHaveLength(4);
   expect(result.answer).toContain(original);
   expect(result.answer).not.toContain(invented);
+});
+
+it.each([
+  ["适合跟我组队吗", "分工只作建议"],
+  ["能帮我什么", "哪一步可以请教"],
+  ["第一句说什么", "能直接发给对方的开场白"],
+])("回答和核对都针对问法，分别给双方原文和事实类别 · %s", async (question, instruction) => {
+  const { service, state, sent } = dialogue();
+  const card = state.cards[0]!;
+  state.viewer!.facts = cardOf("负责手绘场馆路线图").facts;
+  card.facts = cardOf("愿意参与导览校对", "offer", "offers").facts;
+  await service.askAbout(owner, [card.userId], question);
+  expect(sent).toHaveLength(2);
+  for (const { user } of sent) {
+    expect(user).toContain(instruction);
+    expect(user).toContain("双方各取一处相关细节");
+    expect(user).toMatch(/<you>\s*<fact role="evidence">负责手绘场馆路线图/u);
+    expect(user).toMatch(/<ta name="第1位">\s*<fact role="offer">愿意参与导览校对/u);
+  }
+  expect(sent[1]!.user).toContain("只复述一方也需重写");
+});
+
+it("缺少提问人的事实时明确说明限制，开场白不虚构自己的情况", async () => {
+  const { service, state, sent } = dialogue();
+  state.viewer!.facts = [];
+  await service.askAbout(owner, [state.cards[0]!.userId], "第一句说什么");
+  for (const { user } of sent) {
+    expect(user).toContain("没有提问人可引用的资料");
+    expect(user).toContain("不编提问人的情况");
+    expect(user).not.toContain("双方各取一处相关细节");
+  }
+});
+
+it("非授权事实、含社交账号的原文和模型返回的联系方式都不进入核对或兜底", async () => {
+  const sent: ChatRequest[] = [];
+  const card = cardOf("修复了拐角会跳楼层的问题");
+  card.facts.push(
+    { ...card.facts[0]!, id: "rank", text: "只作排序" },
+    { ...card.facts[0]!, id: "social", text: "查阅笔记 小红书：纸飞机" },
+  );
+  const chat: ChatFn = async (request) => {
+    sent.push(request);
+    return { content: "联系我 person@example.invalid" };
+  };
+  const result = await answerQuestion(chat, {
+    question: "能帮我什么",
+    people: [{ label: "测试称呼", card }],
+    isCitable: (record) => record.id !== "rank",
+  });
+  expect(sent.map(({ label }) => label)).toEqual(["追问回答", "追问回答"]);
+  expect(result.grounded).toBe(false);
+  expect(result.answer).toContain("修复了拐角会跳楼层的问题");
+  expect(JSON.stringify({ result, sent })).not.toMatch(/只作排序|小红书|测试称呼|example/u);
 });

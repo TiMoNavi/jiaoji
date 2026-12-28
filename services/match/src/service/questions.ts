@@ -1,10 +1,10 @@
 import { AppError } from "@jiaoji/server";
 import { answerFromCards, checkAnswer, type AnswerInput, type ChatFn } from "../models";
-import { allowedCard, modelText } from "../verify";
+import { questionCard } from "../question-evidence";
+import { allowedCard } from "../verify";
 import { MatchError } from "./results";
 import type { MatchRuntime } from "./runtime";
 import { dialogueFor } from "./scope";
-import { clip } from "./text";
 import type { Owner } from "./types";
 
 async function peopleForAnswer(
@@ -68,15 +68,19 @@ export async function askAbout(
 
 /** 对话和刷卡各自核对来源，只有已授权且可引用的事实能进入这一步。 */
 export async function answerQuestion(chat: ChatFn, input: AnswerInput) {
-  const { people, context } = input;
+  const { people } = input;
   const checked = await checkedAnswer(chat, input);
   if (checked) return checked;
-  const lines = people.flatMap((person) => [
-    `${modelText(person.label, context) || "这位成员"} 自己写的：`,
-    ...person.card.facts.slice(0, 3).map((fact) => `· ${clip(fact.text, 160)}`),
-  ]);
+  const lines = people.flatMap((person, index) => {
+    const card = questionCard(person.card, input);
+    const facts = card?.facts.filter((fact) => fact.text.length <= 160).slice(0, 3);
+    if (!facts?.length) return [];
+    return [`第${index + 1}位`, ...facts.map((fact) => `· ${fact.text}`)];
+  });
   return {
-    answer: `这个我没法从资料里确认，下面是 TA 自己写的，你可以直接问 TA：\n${lines.join("\n")}`,
+    answer: lines.length
+      ? `这个我没法确认。你可以看看对方自己写的内容。\n${lines.join("\n")}`
+      : "现有资料不足以回答这个问题，建议直接问对方。",
     grounded: false,
   };
 }

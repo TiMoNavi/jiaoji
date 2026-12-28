@@ -6,6 +6,7 @@
  * 画像内容是不可信数据，输出只当作数据解析。
  */
 import { extractJson } from "./json";
+import { safeText } from "./evidence/authorization";
 import type { MatchModels } from "./pipeline";
 import { currentPresentation } from "./present";
 import type { Presenter } from "./present";
@@ -353,13 +354,8 @@ export function createPresenter(chat: ChatFn, model: ModelName = MODEL): Present
   return { write: writePresentation(chat, model), check: checkPresentation(chat) };
 }
 
-function questionSource(input: AnswerInput) {
-  const mine = allowedCard(input.asker, input, undefined, input.question);
-  return questionEvidence(input) + youBlock(mine);
-}
-
 export function checkAnswer(chat: ChatFn, input: AnswerInput, answer: string) {
-  const evidence = [answerCheck, questionSource(input)].join("\n");
+  const evidence = [answerCheck, questionEvidence(input)].join("\n");
   return checkDraft(chat, input.context, evidence, answer);
 }
 
@@ -374,7 +370,12 @@ export async function answerFromCards(chat: ChatFn, input: AnswerInput) {
     thinking: false,
     maxTokens: 1200,
     label: "追问回答",
-    user: [answerPrompt, questionSource(input), retryPrompt(feedback, context)].join("\n"),
+    user: [
+      answerPrompt,
+      questionEvidence(input),
+      retryPrompt(feedback?.filter(safeText), context),
+    ].join("\n"),
   });
-  return modelText(result.content.trim(), context);
+  const answer = result.content.trim();
+  return safeText(answer) && modelText(answer, context) === answer ? answer : "";
 }
