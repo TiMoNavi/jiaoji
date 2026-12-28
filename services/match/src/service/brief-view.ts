@@ -33,5 +33,6 @@ export function approvedIntro(profile?: ProfileCandidate) {
   const identity = quotable.find(
     (f) => f.block === "about" && ["identity", "now"].includes(f.role),
   );
-  return matchCardText((cover ?? identity)?.text).slice(0, 120);
+  const line = matchCardText((cover ?? identity)?.text);
+  return line.length <= 120 ? line : "";
 }

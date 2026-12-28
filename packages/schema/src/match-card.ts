@@ -6,7 +6,26 @@ import type { ProfileData, ProfileFact } from "./profile-data";
 
 const lines = z.array(z.string().min(1).max(500)).max(12);
 
+const detailLine = z.strictObject({
+  title: z.string().min(1).max(120),
+  detail: z.string().min(1).max(500).optional(),
+});
+const timelineItem = detailLine.extend({
+  period: z.string().min(1).max(40).optional(),
+  location: z.string().min(1).max(40).optional(),
+});
+const statistic = z.strictObject({
+  value: z.string().min(1).max(20),
+  label: z.string().min(1).max(60),
+  basis: z.string().min(1).max(80),
+});
+
 export const MatchPersonCard = z.strictObject({
+  tags: z.array(z.string().min(1).max(24)).max(12).optional(),
+  strengths: z.array(z.string().min(1).max(12)).max(5).optional(),
+  interests: z.array(detailLine).max(12).optional(),
+  timeline: z.array(timelineItem).max(12).optional(),
+  stats: z.array(statistic).max(6).optional(),
   avatar: ImageRef.optional(),
   tagline: z.string().max(160),
   identity: lines,
@@ -16,7 +35,7 @@ export const MatchPersonCard = z.strictObject({
 });
 export type MatchPersonCard = z.infer<typeof MatchPersonCard>;
 
-// 卡片仅展示纯文字。即使账号或链接夹在一句自述中，也不把原句的一部分拼成新的陈述。
+// 卡片中的文字只用纯文本。即使账号或链接夹在一句自述中，也不把原句的一部分拼成新的陈述。
 const address =
   /(?:@|&#64;|&commat;|https?:|www\.|[\w-]+\.(?:com|cn|net|io|org|me|dev|app)(?!\w)|(?:\d[ ().+-]*){7,}|\[CONTACT_|<[^>]+>)/iu;
 const account =
@@ -48,7 +67,7 @@ function cardAvatar({ owner, meta }: ProfileData): ImageRef | undefined {
 }
 
 function add(lines: string[], value: unknown) {
-  const text = matchCardText(value).slice(0, 500);
+  const text = shortLine(value, 500);
   if (text && lines.length < 12 && !lines.includes(text)) lines.push(text);
 }
 
@@ -78,17 +97,66 @@ const stages = new Map([
   ["launched", "已上线"],
   ["archived", "已归档"],
 ]);
-function projectLine(fact: ProfileFact) {
+function attribution(fact: ProfileFact) {
   const { contribution, stage } = fact.data;
   const detail = [contributions.get(String(contribution)), stages.get(String(stage))]
     .filter(Boolean)
     .join("，");
-  const text = illustrated(fact);
-  return detail ? "（" + detail + "）" + text : text;
+  return detail ? "（" + detail + "）" : "";
 }
+
+function addStatistic(card: MatchPersonCard, fact: ProfileFact) {
+  const { value, label, basis } = fact.data;
+  const row = statistic.safeParse({
+    value: matchCardText(value),
+    label: matchCardText(label),
+    basis: matchCardText(basis),
+  });
+  if (row.success && (card.stats?.length ?? 0) < 6) (card.stats ??= []).push(row.data);
+}
+
+function shortLine(value: unknown, max: number) {
+  const text = matchCardText(value);
+  return text.length <= max ? text : "";
+}
+
+function addStory(card: MatchPersonCard, fact: ProfileFact) {
+  const { block, data } = fact;
+  const title = matchCardText(data.title ?? data.name);
+  if (!title || title === "我做过的事") return;
+  const first = Array.isArray(data.details) ? RichLine.safeParse(data.details[0]) : undefined;
+  const detail = shortLine(
+    data.description ?? data.note ?? (first?.success ? richLineToText(first.data) : ""),
+    500,
+  );
+  const line = {
+    title: attribution(fact) + title,
+    ...(detail && detail !== title ? { detail } : {}),
+  };
+  if (line.title.length > 120) return;
+  if (block === "interests") {
+    if ((card.interests?.length ?? 0) < 12) (card.interests ??= []).push(line);
+    return;
+  }
+  const period = shortLine(data.period, 40);
+  const location = shortLine(data.location, 40);
+  if ((card.timeline?.length ?? 0) < 12)
+    (card.timeline ??= []).push({
+      ...line,
+      ...(period ? { period } : {}),
+      ...(location ? { location } : {}),
+    });
+}
+
 function about(card: MatchPersonCard, fact: ProfileFact) {
   const { data } = fact;
   if (data.kind === "now") add(card.identity, data.position);
+  if (data.kind === "tags" && Array.isArray(data.tags)) {
+    for (const tag of data.tags) {
+      const text = shortLine(tag, 24);
+      if (text) add((card.tags ??= []), text);
+    }
+  }
   if (data.kind !== "info") return;
   if (data.label === "会什么" || data.label === "技能") add(card.offers, data.value);
   if (["身份", "职业", "职位", "专业", "方向", "学校", "公司", "角色"].includes(String(data.label)))
@@ -97,14 +165,20 @@ function about(card: MatchPersonCard, fact: ProfileFact) {
 
 function spread(card: MatchPersonCard, fact: ProfileFact) {
   const { block, data, text } = fact;
-  if (block === "cover") card.tagline = matchCardText(data.headline ?? text).slice(0, 160);
+  if (block === "cover") card.tagline = shortLine(data.headline ?? text, 160);
   else if (block === "about") about(card, fact);
   else if (["projects", "featured", "experience"].includes(block)) {
-    add(card.work, projectLine(fact));
+    add(card.work, attribution(fact) + illustrated(fact));
+    addStory(card, fact);
     add(card.offers, data.resources);
   } else if (block === "offers" || block === "collaboration") add(card.offers, illustrated(fact));
-  else if (block === "strengths") add(card.offers, data.word);
-  else if (block === "stack") {
+  else if (block === "stats") addStatistic(card, fact);
+  else if (block === "interests") addStory(card, fact);
+  else if (block === "strengths") {
+    const word = shortLine(data.word, 12);
+    if (word && (card.strengths?.length ?? 0) < 5) add((card.strengths ??= []), word);
+    add(card.offers, word);
+  } else if (block === "stack") {
     const stack = stackBlock.item.safeParse(data);
     if (stack.success)
       for (const item of stack.data.items)

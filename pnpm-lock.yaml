@@ -536,6 +536,9 @@ importers:
       '@jiaoji/api-client':
         specifier: workspace:*
         version: link:../../api-client
+      '@jiaoji/blocks':
+        specifier: workspace:*
+        version: link:../../blocks
       '@jiaoji/schema':
         specifier: workspace:*
         version: link:../../schema

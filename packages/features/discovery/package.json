@@ -18,6 +18,7 @@
   },
   "dependencies": {
     "@jiaoji/api-client": "workspace:*",
+    "@jiaoji/blocks": "workspace:*",
     "@jiaoji/schema": "workspace:*",
     "@jiaoji/web-kit": "workspace:*",
     "lucide-react": "^0.577",

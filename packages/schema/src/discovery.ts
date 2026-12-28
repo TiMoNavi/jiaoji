@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { Uuid } from "./common";
+import { ImageRef, Uuid } from "./common";
 import { DiscoveryActivityCard } from "./discovery-activity";
 import { EventPhase } from "./lens";
 import { MatchPersonCard } from "./match-card";
@@ -55,3 +55,24 @@ export const DiscoveryFeed = z.strictObject({
     .max(10),
 });
 export type DiscoveryFeed = z.infer<typeof DiscoveryFeed>;
+
+/** GET /match/events/:eventId/planet。点开时用本场推荐号复核，名单不交付整份资料。 */
+export const planetPath = (eventId: string) => "/match/events/" + eventId + "/planet";
+export const PlanetPerson = z.strictObject({
+  id: Uuid,
+  recommendation_id: Uuid,
+  display_name: z.string().min(1).max(40),
+  avatar: ImageRef.optional(),
+});
+export type PlanetPerson = z.infer<typeof PlanetPerson>;
+export const PlanetPeople = z
+  .strictObject({
+    event_id: Uuid,
+    visible: z.boolean(),
+    paused: z.boolean(),
+    items: z.array(PlanetPerson).max(24),
+  })
+  .refine((data) => !data.items.length || (data.visible && !data.paused), {
+    message: "名单不可见或暂停推荐时不能展示成员",
+  });
+export type PlanetPeople = z.infer<typeof PlanetPeople>;

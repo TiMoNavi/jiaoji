@@ -116,7 +116,9 @@ it("同一个人的四种展示仅使用相应级别的已确认内容", () => {
       needs: [needed],
     },
   });
-  expect(JSON.stringify([brief, card])).not.toMatch(/公开社交账号|当场兴趣|example\.test/);
+  expect(JSON.stringify([brief, card])).not.toMatch(/公开社交账号|example\.test/);
+  expect(JSON.stringify(brief)).not.toContain("当场兴趣");
+  expect(card).toMatchObject({ card: { interests: [{ title: "当场兴趣" }] } });
   expect(JSON.stringify(full)).toContain("公开社交账号");
   expect(JSON.stringify(full)).toContain("当场兴趣");
   expect(JSON.stringify(full)).toContain(needed);

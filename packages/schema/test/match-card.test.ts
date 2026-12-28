@@ -1,0 +1,117 @@
+import { randomUUID } from "node:crypto";
+import { expect, it } from "vitest";
+import {
+  MatchPersonCard,
+  PlanetPeople,
+  ProfileData,
+  matchPersonCard,
+  newBlockId,
+  newFactId,
+  type ProfileFact,
+} from "../src";
+
+function row(block: string, data: Record<string, unknown>, extra: Partial<ProfileFact> = {}) {
+  return {
+    id: newFactId(),
+    block,
+    data,
+    role: "evidence",
+    status: "confirmed",
+    text: "同场资料",
+    source: { kind: "withheld" },
+    ...extra,
+  };
+}
+
+function project(facts: ReturnType<typeof row>[], hidden?: string) {
+  const page = ProfileData.parse({
+    schemaVersion: 2,
+    owner: { displayName: "乔木" },
+    facts,
+    layout: {
+      template: "manual",
+      blocks: facts.map((fact) => ({
+        id: newBlockId(),
+        type: fact.block,
+        factIds: [fact.id],
+        hidden: fact.id === hidden,
+      })),
+    },
+    meta: { view: "event", publishedNo: 1 },
+  });
+  return MatchPersonCard.parse(matchPersonCard(page, []));
+}
+
+it("保留词块、数据的统计口径、经历的原分工和整句兴趣", () => {
+  const stats = { value: "18 场", label: "社区活动", basis: "团队去年合计" };
+  const card = project([
+    row("about", { kind: "tags", tags: ["地图", "室内导航", "地图"] }),
+    row("strengths", { word: "轨迹校准" }),
+    row("stats", stats),
+    row("experience", {
+      period: "2025 年",
+      location: "杭州",
+      title: "拐角导航",
+      contribution: "member",
+      details: [["负责", { emphasis: "蓝牙测距" }]],
+    }),
+    row("interests", { title: "徒步", note: "每周看不同的河岸" }),
+  ]);
+  expect(card.tags).toEqual(["地图", "室内导航"]);
+  expect(card.strengths).toEqual(["轨迹校准"]);
+  expect(card.stats).toEqual([stats]);
+  expect(card.timeline).toEqual([
+    {
+      period: "2025 年",
+      location: "杭州",
+      title: "（参与）拐角导航",
+      detail: "负责蓝牙测距",
+    },
+  ]);
+  expect(card.interests).toEqual([{ title: "徒步", detail: "每周看不同的河岸" }]);
+});
+
+it("仅兴趣的卡片不补空栏目，隐藏、未确认、私有和联系方式不会从新字段漏出", () => {
+  const hidden = row("interests", { title: "隐藏" });
+  const card = project(
+    [
+      row("about", { kind: "tags", tags: ["社交账号：demo", "ＶＸ：demo"] }),
+      row("strengths", { word: "已撤回" }, { status: "withdrawn" }),
+      row("experience", { title: "只有自己" }, { audience: "owner" }),
+      row("interests", { title: "只给朋友" }, { audience: "connected" }),
+      row("interests", { title: "草稿" }, { status: "draft" }),
+      row("stats", { value: "30", label: "缺少口径" }),
+      row("stats", { value: "30", label: "年度统计", basis: "联系我：demo" }),
+      row("interests", { title: "听鸟鸣", note: "微博：demo" }),
+      hidden,
+    ],
+    hidden.id,
+  );
+  expect(card).toEqual({
+    identity: [],
+    tagline: "",
+    offers: [],
+    work: [],
+    needs: [],
+    interests: [{ title: "听鸟鸣" }],
+  });
+});
+
+it("超出字数的整条略去，保留完整作品名，不改写成半句话", () => {
+  const card = project([row("projects", { title: "潮汐", description: "很".repeat(499) + "长" })]);
+  expect(card.work).toEqual([]);
+  expect(card.timeline?.[0]?.detail).toHaveLength(500);
+});
+
+it("星球只交付本次阅读所需的字段，名单不可见或暂停时不能携带人名", () => {
+  const item = { id: randomUUID(), recommendation_id: randomUUID(), display_name: "知遥" };
+  const data = { event_id: randomUUID(), visible: true, paused: false, items: [item] };
+  expect(PlanetPeople.parse(data)).toEqual(data);
+  for (const change of [
+    { visible: false },
+    { paused: true },
+    { items: Array(25).fill(item) },
+    { items: [{ ...item, needs: ["不在名单里传"] }] },
+  ])
+    expect(PlanetPeople.safeParse({ ...data, ...change }).success).toBe(false);
+});

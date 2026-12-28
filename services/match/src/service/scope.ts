@@ -10,7 +10,6 @@ import { matchContext, type MatchCard, type MatchContext } from "../types";
 import { allowedCard, modelText } from "../verify";
 import { MatchError } from "./results";
 import type { MatchRuntime } from "./runtime";
-import { clip } from "./text";
 import type { FindScope, Owner } from "./types";
 
 /** 每次按当前读者的权限重取，再限定范围。个人主页仍然可见不代表仍允许推荐。 */
@@ -114,6 +113,7 @@ export async function briefOf(
   // 只有受本场授权约束的简卡沿用发布名。普通工具不从界面专用页面反取任何字段。
   const displayName = simple && profile.page ? profile.page.owner.displayName : profile.name;
   const name = text(displayName) || "本场成员";
+  const tagline = text(profile.tagline ?? "");
   const media =
     simple && profile.page
       ? photoForBrief(name, matchPersonCard(profile.page, []).avatar)
@@ -123,8 +123,11 @@ export async function briefOf(
     name,
     ...(media.page ? media : {}),
     ...(!simple && profile.handle ? { handle: profile.handle } : {}),
-    tagline: clip(text(profile.tagline ?? ""), 120),
-    tags: simple ? [] : (profile.tags ?? []).map(text).filter(Boolean).slice(0, 5),
+    tagline: tagline.length <= 120 ? tagline : "",
+    tags: (profile.tags ?? [])
+      .map(text)
+      .filter((tag) => tag && tag.length <= 20)
+      .slice(0, simple ? 3 : 5),
     ...extra,
   };
 }

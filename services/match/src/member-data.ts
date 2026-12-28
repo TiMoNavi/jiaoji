@@ -205,7 +205,7 @@ function summary(
     id: user.id,
     name: matchCardText(user.displayName) || "本场成员",
     ...(user.handle ? { handle: user.handle } : {}),
-    ...(cover ? { tagline: matchCardText(cover.text).slice(0, 80) } : {}),
+    ...(cover && cover.text.length <= 120 ? { tagline: matchCardText(cover.text) } : {}),
     ...(tags.length ? { tags: tags.slice(0, 6) } : {}),
   };
 }
