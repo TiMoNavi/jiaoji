@@ -223,6 +223,38 @@ async function checkMesh(page) {
   }
 }
 
+function samePoint(before, current, x, y) {
+  const left = current.x + ((x - before.x) * current.width) / before.width;
+  const top = current.y + ((y - before.y) * current.height) / before.height;
+  assert(Math.abs(left - x) < 2, "长图缩放后横向偏离点按位置");
+  assert(Math.abs(top - y) < 2, "长图缩放后纵向偏离点按位置");
+}
+
+export async function checkProofZoom(page, panel) {
+  const frame = panel.locator(".image-sheet-scroll[data-fitted]");
+  await frame.waitFor({ timeout: 45000 });
+  const image = frame.getByRole("img", { name: "分享版长图成品" });
+  const before = await image.boundingBox();
+  const area = await frame.boundingBox();
+  const x = Math.floor(area.x + area.width / 2);
+  const y = Math.floor(area.y + area.height / 2);
+  const tap = () =>
+    page.viewportSize().width === 390 ? page.touchscreen.tap(x, y) : page.mouse.click(x, y);
+  await tap();
+  const large = await image.boundingBox();
+  assert(large.width > before.width && Math.abs(large.width - 1080) < 1, "成品未同步放大");
+  samePoint(before, large, x, y);
+  assert.equal(await image.evaluate((item) => item.naturalWidth), 1080);
+  await panel.getByRole("button", { name: "确认保存长图" }).click({ trial: true });
+  await tap();
+  const restored = await image.boundingBox();
+  assert(
+    Math.abs(restored.width - before.width) < 1 && Math.abs(restored.height - before.height) < 1,
+    "成品未还原",
+  );
+  samePoint(before, restored, x, y);
+}
+
 async function inspectProof(page, sample) {
   const home = page.locator(".paper-home");
   const save = home.getByRole("button", { name: "保存长图", exact: true });
@@ -230,18 +262,7 @@ async function inspectProof(page, sample) {
   await save.waitFor();
   comparePaper(sample, await measurePaper(home));
   const panel = await plainProof(page, save);
-  const frame = panel.locator(".image-sheet-scroll[data-fitted]");
-  await frame.waitFor({ timeout: 45000 });
-  const image = frame.getByRole("img", { name: "分享版长图成品" });
-  const before = await image.boundingBox();
-  const area = await frame.boundingBox();
-  const point = { x: area.width / 2, y: area.height / 2 };
-  await frame.click({ position: point });
-  assert((await image.boundingBox()).width > before.width, "成品未放大");
-  assert.equal(await image.evaluate((item) => item.naturalWidth), 1080);
-  await panel.getByRole("button", { name: "确认保存长图" }).click({ trial: true });
-  await frame.click({ position: point });
-  assert(Math.abs((await image.boundingBox()).width - before.width) < 1, "成品未还原");
+  await checkProofZoom(page, panel);
   await panel.getByRole("button", { name: "关闭分享版" }).click();
   await panel.waitFor({ state: "hidden" });
 }
