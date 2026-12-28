@@ -8,6 +8,7 @@ import type { EventPeer, Friend } from "./contacts";
 import { Cloud } from "./components/flow/cloud";
 import { hideContacts } from "./components/flow/store";
 import { CONTACT_KIND_NAME } from "./lib/me";
+import { copyChannel } from "./opening-message.copy";
 import "./opening-message.css";
 
 type Props = {
@@ -287,15 +288,9 @@ function VerifiedCopy({ value, verify }: CopyProps) {
   }, [label]);
   async function copy() {
     set("核对中…");
-    const allowed = await verify().catch(() => false);
-    if (!mounted.current || document.hidden) return;
-    if (!allowed) return set("请重新打开");
-    try {
-      await navigator.clipboard.writeText(value);
-      set("已复制");
-    } catch {
-      set("请长按复制");
-    }
+    const active = () => mounted.current && !document.hidden;
+    const result = await copyChannel(value, verify, active);
+    if (active()) set(result);
   }
   return (
     <button type="button" onClick={copy} disabled={label === "核对中…"}>

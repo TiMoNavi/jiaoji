@@ -1,3 +1,4 @@
+import { copyChannel } from "../src/opening-message.copy";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, expect, it, vi } from "vitest";
 import {
@@ -173,4 +174,50 @@ it("同意旁只有一句说明，好友渠道直接给复制按钮，不另设�
   expect(html).toContain("fictional@example.invalid");
   expect(html).toContain("复制");
   expect(html).not.toContain("确认");
+});
+
+it("复制先核对授权，撤回、离开画像或未获剪贴板权限均不报成功", async () => {
+  vi.stubGlobal("ClipboardItem", undefined);
+  const writeText = vi.fn().mockRejectedValueOnce(Error()).mockResolvedValue(undefined);
+  vi.stubGlobal("navigator", { clipboard: { writeText } });
+  const copy = (allowed: boolean, visible = true) =>
+    copyChannel(
+      "演示文字",
+      async () => allowed,
+      () => visible,
+    );
+  expect(await copy(false)).toBe("请重新打开");
+  expect(await copy(true, false)).toBe("请重新打开");
+  expect(writeText).not.toHaveBeenCalled();
+  expect(await copy(true)).toBe("请长按复制");
+  expect(await copy(true)).toBe("已复制");
+  expect(writeText).toHaveBeenCalledTimes(2);
+});
+it("手机复制在点击时登记，不给已撤销的值创建可读内容", async () => {
+  class Item {
+    constructor(readonly data: Record<string, Promise<Blob>>) {}
+  }
+  vi.stubGlobal("ClipboardItem", Item);
+  const values: string[] = [];
+  const write = vi.fn(async ([item]: Item[]) => {
+    const text = await item.data["text/plain"];
+    values.push(await text.text());
+  });
+  vi.stubGlobal("navigator", { clipboard: { write } });
+  const pending = copyChannel(
+    "试用文字",
+    async () => true,
+    () => true,
+  );
+  expect(write).toHaveBeenCalledOnce();
+  expect(values).toEqual([]);
+  expect(await pending).toBe("已复制");
+  expect(
+    await copyChannel(
+      "失效值",
+      async () => false,
+      () => true,
+    ),
+  ).toBe("请重新打开");
+  expect(values).toEqual(["试用文字"]);
 });
