@@ -15,6 +15,13 @@
 - [第二轮批复第 9 节逐项复核](phase-3/revision-2.md) · [两段录屏与手机电脑图册](https://github.com/TiMoNavi/jiaoji/blob/codex/review-phase-3/review/phase-3/revision-2/README.md) · [三对人、九个真实问答](phase-3/round-2-cloud.md) · [第一轮记录](phase-3/revision.md)。
 - DeepSeek Flash 第二轮估算 0.075860 元。云朵和星球两轮合计约 0.210374 元（上限 3 元），全部测试累计约 0.928746 元（总上限 20 元）。未查实际账单。新的实际调用仍须经 Codex 提问确认。
 
+## 2026-12-28 · 核对匿名回答和同场详情 · `codex/p3s-quote-tests`
+
+- [本轮首次远端检查](https://github.com/TiMoNavi/jiaoji/actions/runs/52259552831)的格式、规范、类型、单库和分库联调、镜像和整套 Docker 启动均通过。[测试任务](https://github.com/TiMoNavi/jiaoji/actions/runs/52259552831/job/161609768601)在 [追问测试](../apps/api/test/match-chain.test.ts)发现一处旧断言。核对失败时原先要求在回答里出现姓名，与这轮[单人只回退到可引用原文](../services/match/test/question-evidence.test.ts)的规则冲突。
+- 本机此前显示 4,082 项通过，接口包那次复用了旧缓存，没覆盖新的推荐服务。直接执行 `pnpm --filter @jiaoji/api exec vitest run test/match-chain.test.ts --maxWorkers=1 -t 'match.ask_about / compare'` 复现同一失败。调整跨包行为后应直接复核调用方，不能只依赖缓存读数。
+- `2250ca1` 把正常回答和核对失败分开测。失败时检查引用所问成员的完整获奖原句，禁止混入另一人的奖项、未通过的说法、单人内部序号、姓名或联系方式。另在授权的详情里核对同一人的编号、姓名和原始条目。生产逻辑、提示词、图册均未改，未发起模型调用。
+- 去掉筛选条件后同文件 18 项全部通过。这次 `pnpm check` 确认接口包没有命中缓存，54 个文件、589 项测试通过。整仓 75 项任务通过（73 项使用缓存），共 4,083 项测试通过，另 13 项按条件跳过。下一步在 #56 核对最终提交的检查，继续等产品方确认。
+
 ## 2026-12-28 · 停点 3 第二次重提 · `codex/phase-3`
 
 - `codex/p3s-final-evidence` 整理[第 9 节核对和未验证范围](phase-3/revision-2.md)，记录各组实际并行时间。按 [#56 第二轮留言](https://github.com/TiMoNavi/jiaoji/pull/56#issuecomment-8141020754)保留已接受的流程。下次只在收到产品方原话“停点 3 通过”后启动阶段 3B，当前未做扩展标准、团队或项目海报、阶段 4。
