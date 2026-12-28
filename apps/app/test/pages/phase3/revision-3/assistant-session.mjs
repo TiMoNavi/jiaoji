@@ -92,6 +92,15 @@ function respond(state, input) {
   assert.fail("助手走查没有登记这个接口 " + path);
 }
 
+function alignSchedule(home, pitch, published) {
+  const { next, current, previous, upcoming = [] } = home.schedule;
+  const items = [current, next, previous, ...upcoming].filter(
+    (item) => item?.starts_at === pitch.starts_at,
+  );
+  if (published) assert(next && items.includes(next));
+  for (const item of items) Object.assign(item, pitch);
+}
+
 export async function assistantSession(source, published) {
   const state = await stage([published ? 2 : 1]);
   const { home } = state.event;
@@ -99,6 +108,7 @@ export async function assistantSession(source, published) {
   assert(me.id === source.owner.userId && !!me.profile_published_at === published);
   assert(home.assistants.activity && home.assistants.people === published);
   assert(home.event_id === eventId && !home.ended);
+  alignSchedule(home, source.pitch, published);
   if (!published) home.assistants.people_enabled ??= true;
   // 采用虚构资料里没有上传照片的本人，界面回落到自带的卡通头像。
   for (const key of ["/api/me", "/api/account/me"]) {

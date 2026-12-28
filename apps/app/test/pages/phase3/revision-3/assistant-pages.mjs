@@ -143,6 +143,15 @@ export async function goHome(scope) {
   await page.goto(site + state.event.route);
   const entrance = page.locator(".mh-profile + .mh-find").filter({ hasText: "活动助手" });
   await show(page, entrance, 200);
+  if (state.published) {
+    const { pitch } = state.source;
+    const session = page.locator("li.mh-row").filter({ hasText: pitch.title });
+    await session.waitFor();
+    const time = session.locator("time");
+    assert.equal(await time.getAttribute("datetime"), pitch.starts_at);
+    assert.equal(await time.innerText(), "15:00");
+    assert.equal(await session.locator("p").innerText(), pitch.track + " · " + pitch.location);
+  }
   return entrance;
 }
 

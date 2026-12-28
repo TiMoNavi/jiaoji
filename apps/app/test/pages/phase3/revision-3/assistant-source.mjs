@@ -55,10 +55,22 @@ function verifyTurns(rows) {
       assert(index > 0 || item.tool === "ui.ask_choice");
     }
   }
+}
+
+function verifySchedule({ schedule, rows }) {
+  assert(schedule.open && schedule.kind === "schedule" && schedule.config.items.length === 1);
+  const [{ title, starts_at, ends_at, track, location }] = schedule.config.items;
   assert(
-    rows[0].reply.includes("二楼") &&
-      /15[:：点]|(?:下午)?3[:：点]|三点|十五点/u.test(rows[0].reply),
+    title === "项目路演" &&
+      starts_at === "2031-09-16T07:00:00.000Z" &&
+      ends_at === "2031-09-16T08:10:00.000Z",
   );
+  assert(track === "主会场" && location === "二楼报告厅");
+  const answer = rows[0].reply;
+  assert(
+    [title, "下午3:00开始", "4:10结束", track, location].every((part) => answer.includes(part)),
+  );
+  return { title, starts_at, ends_at, track, location };
 }
 
 function verifyPerson(detail, shown, cards) {
@@ -93,6 +105,25 @@ const counts = [
   },
 ];
 
+// 逐条比对虚构原稿，防止图表和弹窗同时标错“做过”或出处却通过。
+const quotations = {
+  林禾: ["我负责产品设计，做过街区导览。", "我做过路线图，参与了产品设计。", "我会手绘"],
+  木槿: ["我会财务分析，也会用户访谈。", "我做过财务分析，参与了用户访谈。", "我会路演辅导"],
+  乔然: ["我会手绘", "我做过木工，设计过展架。", "我会产品设计"],
+  陆寻: ["我会用户访谈", "我做过离线存储，组织过用户访谈。", "我会产品设计"],
+};
+
+function verifyEvidence(cards, ev, skill) {
+  const author = cards.find((c) => c.user_id === ev.person_id);
+  const record = author.cite.find((f) => f.id === ev.fact_id);
+  assert(record && record.text === ev.quote && ev.quote.includes(skill));
+  const place = ["about", "projects", "offers"].indexOf(record.block);
+  assert(place >= 0 && quotations[author.display_name][place] === ev.quote);
+  const practice = place === 1 || (place === 0 && author.display_name === "林禾");
+  assert(ev.kind === (practice ? "practice" : "statement"));
+  assert(ev.source === "已发布画像 · " + ["关于我", "作品与案例", "能给"][place]);
+}
+
 function verifyChart({ owner, rows, cards }, index, chart) {
   const refs = rows[index + 2].actions.filter((a) => a.tool === "ui.show_skills");
   assert(refs.length === 1);
@@ -113,9 +144,7 @@ function verifyChart({ owner, rows, cards }, index, chart) {
   for (const row of chart.rows) {
     const distinct = new Set();
     for (const ev of row.evidence) {
-      const original = cards.find((c) => c.user_id === ev.person_id);
-      assert(original.cite.some((f) => f.id === ev.fact_id && f.text === ev.quote));
-      assert(ev.quote.includes(row.skill));
+      verifyEvidence(cards, ev, row.skill);
       distinct.add(chart.kind === "event" ? ev.person_id : ev.person_id + ":" + ev.fact_id);
     }
     assert(row.count === distinct.size);
@@ -149,7 +178,7 @@ function verify(payload) {
   const charts = payload.charts.map((value) => SkillChart.parse(value));
   assert(charts.length === 3);
   for (const [i, chart] of charts.entries()) verifyChart(payload, i, chart);
-  return { owner, rows, planet, charts, details, people };
+  return { owner, rows, planet, charts, details, people, pitch: verifySchedule(payload) };
 }
 
 export async function readAssistant(source) {
