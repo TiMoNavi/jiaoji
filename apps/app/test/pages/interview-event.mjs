@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { setup, finish, origin } from "./backend.mjs";
-import { eventId, me } from "./fixtures.mjs";
+import { eventId, me, profileSession, reusablePath } from "./fixtures.mjs";
 import { stageOf } from "./phase3/wizard.mjs";
 
 const second = "3eaefe1d-e77a-41ed-92d6-927c83a35f68";
@@ -44,9 +44,18 @@ async function enter(test, id) {
   const before = test.calls.length;
   await page.goto(path(id));
   await stageOf(page, "welcome").or(stageOf(page, "chat")).waitFor();
-  if (await stageOf(page, "welcome").count()) await button(page, "让小云来访谈").click();
+  const welcome = await stageOf(page, "welcome").count();
+  if (welcome) await button(page, "让小云来访谈").click();
   await button(page, "重新聊").waitFor();
-  const requests = test.calls.slice(before).filter(profileCall);
+  const calls = test.calls.slice(before);
+  const reusable = calls.filter((call) => call.key.endsWith("/mine/reusable"));
+  if (welcome && id && id !== ended) assert(reusable.length > 0);
+  for (const call of reusable) {
+    assert(id && id !== ended);
+    assert.equal(call.key, reusablePath(id));
+    assert.equal(call.verb, "GET");
+  }
+  const requests = calls.filter(profileCall);
   assert(requests.some((row) => row.key === "/me/profile/draft"));
   assert(requests.some((row) => row.key === "/me/profile/first-step"));
   for (const request of requests) assert.equal(request.query, id ? "?event_id=" + id : "");
@@ -143,8 +152,9 @@ async function checkAccess(test, { b }) {
 
 async function switchAccount(test, { b }) {
   const { page, data } = test;
-  const member = data["/profiles/shiori"];
-  data["/account/me"] = data["/me"] = member;
+  const other = profileSession(data["/profiles/shiori"]);
+  const previous = Object.fromEntries(Object.keys(other).map((key) => [key, data[key]]));
+  Object.assign(data, other);
   const before = test.calls.length;
   await enter(test, second);
   assert.equal(await page.getByText(secondNote, { exact: true }).count(), 0);
@@ -152,7 +162,7 @@ async function switchAccount(test, { b }) {
   const next = checkTurn(test, second);
   assert.notEqual(next, b);
   assert.equal(await speak(test, second, "另一位参与者的选择"), next);
-  data["/account/me"] = data["/me"] = me;
+  Object.assign(data, previous);
   await enter(test, second);
   await page.locator("main").getByText(secondNote, { exact: true }).first().waitFor();
   assert.equal(await page.getByText("另一位参与者的选择", { exact: true }).count(), 0);

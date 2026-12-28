@@ -3,7 +3,7 @@ import { chromium } from "playwright";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { origin, setup, finish } from "./backend.mjs";
-import { date, me } from "./fixtures.mjs";
+import { date, me, profileSession, reusablePath } from "./fixtures.mjs";
 import { assistantHome as home } from "./member-home.mjs";
 import { prepareFilledProfile, previewPanel } from "./phase3/wizard.mjs";
 
@@ -282,9 +282,8 @@ async function switched(test, state) {
   data["/events"] = original;
   await changed(page);
   await card(page).waitFor();
-  const other = { ...data["/me"], id: randomUUID(), display_name: "虚构画匠" };
-  data["/account/me"] = other;
-  data["/me"] = other;
+  const other = { ...data["/me"], id: randomUUID(), handle: "huajiang", display_name: "虚构画匠" };
+  Object.assign(data, profileSession(other));
   await changed(page);
   await card(page).waitFor({ state: "detached" });
   await page.locator('.find-planet[data-ready="true"]').waitFor();
@@ -317,11 +316,9 @@ async function prepareProfile(test, mode) {
   home(data);
   const event = mode === "direct" ? null : data["/events"].joined[0].id;
   await prepareFilledProfile(test, event);
-  data["/account/consents"] = {
-    consents: [{ purpose: "match", revokedAt: date }],
-    policy_versions: { match: "m1" },
-  };
+  data["/account/consents"].consents = [{ purpose: "match", revokedAt: date }];
   await page.route(/\/api\/me\/profile\/publish(\?|$)/, (route) => {
+    assert.equal(route.request().postDataJSON().owner_id, data["/account/me"].id);
     data["/me"] = { ...me, profile_published_at: date };
     home(data);
     if (mode === "switch") {
@@ -362,6 +359,9 @@ async function handoff(browser, viewport, mode) {
       await page.waitForURL(origin + "/chat?from=find&event=" + original + "&via=talk");
     }
     await button(page, "去核对").click();
+    const registration = test.calls.filter((item) => item.key.endsWith("/mine/reusable"));
+    assert.equal(registration.length > 0, mode !== "direct");
+    for (const item of registration) assert.equal(item.key, reusablePath(original));
     const preview = await previewPanel(page);
     await button(preview, "确认并发布").click();
     if (mode === "direct") {

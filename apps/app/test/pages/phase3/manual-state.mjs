@@ -1,5 +1,6 @@
 // 只对照仓库外的真实画像服务快照。虚构文件库、审核和发布账号均留在本机。
 import assert from "node:assert/strict";
+import { recordedProfile } from "./backend.mjs";
 import { stage } from "./scenes/stage.mjs";
 import {
   modelResponse,
@@ -19,7 +20,7 @@ function savePhoto(state, body) {
   const choice = state.data.chosen[state.selections];
   assert.equal(body.material_id, state.uploaded.at(-1).id);
   assert.deepEqual(body, choice.payload);
-  state.draft = choice.draft;
+  state.draft = recordedProfile(state.account, choice.draft);
   state.selections++;
   return { json: choice.result };
 }
@@ -28,20 +29,24 @@ function confirm(state, body) {
   const { confirmations, firstNow } = state.data;
   const row = confirmations[state.confirmations++];
   assert.deepEqual(body, { facts: [row.id] });
-  state.draft = row.draft;
+  state.draft = recordedProfile(state.account, row.draft);
   if (!row.draft.pending.length) state.first = firstNow;
-  return { json: row.draft };
+  return { json: state.draft };
 }
 
 function publish(state, body) {
   const { data, api } = state;
+  assert.equal(body.owner_id, state.account.id);
+  recordedProfile(state.account, data.checked);
+  const final = recordedProfile(state.account, data.final);
+  const posted = recordedProfile(state.account, data.posted);
   assert.equal(body.draft_version, data.checked.draft_version);
   assert.equal(body.public_page, true);
   assert.equal(state.draft.pending.length, 0);
   assert.equal(state.confirmations, data.confirmations.length);
   assert(!state.published);
   state.published = true;
-  state.draft = data.final;
+  state.draft = final;
   state.first = data.finalStep;
   api.guest[api.pagePath] = data.publicPage;
   api.member[api.pagePath] = data.ownerPage;
@@ -50,7 +55,7 @@ function publish(state, body) {
   state.account.public_page = true;
   state.account.share_path = "/p/" + data.person.handle;
   api.member["/api/events/" + data.eventId + "/home"] = state.events[2].home;
-  return { json: { ...data.final, ...data.posted } };
+  return { json: { ...posted, ...final } };
 }
 
 function profile(state, call) {
@@ -62,7 +67,7 @@ function profile(state, call) {
   }
   if (method !== "GET") assert.equal(url.searchParams.get("event_id"), state.data.eventId);
   if (path.endsWith("/first-step")) return firstStep(state, call);
-  if (path.endsWith("/draft")) return { json: state.draft };
+  if (path.endsWith("/draft")) return { json: recordedProfile(state.account, state.draft) };
   if (method === "POST" && path.endsWith("/photos")) return savePhoto(state, body);
   if (method === "POST" && path.endsWith("/facts/confirm")) return confirm(state, body);
   if (method === "POST" && path.endsWith("/publish")) return publish(state, body);
@@ -73,7 +78,11 @@ function account(state, { path, method, body }) {
     return { json: { default_visibility: "members", writable: true, items: [] } };
   if (method === "GET" && path === "/events/" + state.data.eventId + "/roster/form/mine/reusable")
     return { json: { user_id: state.data.userId, current: {}, previous: {} } };
-  if (path.endsWith("/turns")) return modelResponse(state, body);
+  if (path.endsWith("/turns")) {
+    const response = modelResponse(state, body);
+    state.draft = recordedProfile(state.account, state.draft);
+    return response;
+  }
   if (path.endsWith("/access")) {
     const { userId, eventId } = state.data;
     return { json: { user_id: userId, event_id: eventId, reviewable: true, module: "profile" } };
@@ -114,14 +123,14 @@ function respond(state, call) {
 export async function prepareManual(browser, data) {
   const state = await stage([0, 2]);
   assert.equal(state.event.home.event_id, data.eventId);
-  const samples = await uploadSamples(browser, data);
   const account = state.api.member["/api/me"];
-  Object.assign(account, {
-    id: data.userId,
-    handle: data.person.handle,
-    display_name: data.person.displayName,
-  });
-  state.api.member["/api/account/me"] = { ...account, status: "active" };
+  assert.equal(data.userId, account.id);
+  assert.equal(data.person.id, account.id);
+  assert.equal(data.person.handle, account.handle);
+  assert.equal(data.person.displayName, account.display_name);
+  assert.equal(state.api.member["/api/account/consents"].owner_id, account.id);
+  const initial = recordedProfile(account, data.initial);
+  const samples = await uploadSamples(browser, data);
   // 上次实访前，文件和两项文字已保存在这份快照。新建、选资料和逐题手填另由 checklist-all 验证。
   const { id, kind, title } = samples.files[0];
   samples.uploaded.push({ id, kind, title, status: "ready" });
@@ -129,7 +138,7 @@ export async function prepareManual(browser, data) {
     recordedAI: true,
     data,
     account,
-    draft: data.initial,
+    draft: initial,
     first: data.filled,
     publicReads: 0,
     selections: 0,

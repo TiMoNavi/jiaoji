@@ -1,7 +1,6 @@
-import { eventId } from "./fixtures.mjs";
 import { createServer } from "node:http";
 import { once } from "node:events";
-import { examples, invite, date } from "./fixtures.mjs";
+import { eventId, examples, invite, date, reusableAnswers } from "./fixtures.mjs";
 import assert from "node:assert/strict";
 
 export const origin = `http://127.0.0.1:${process.env.PAGE_TEST_PORT ?? "14772"}`;
@@ -76,6 +75,17 @@ function rememberTurn(test, key, { module, event_id }) {
   });
 }
 
+function profileReply(test, request, key) {
+  if (request.method() === "GET") {
+    const json = reusableAnswers(test.data, key);
+    if (json) return { json };
+  }
+  if (request.method() === "PATCH" && key === "/account/consents/match" && test.saveConsent) {
+    test.saveConsent(request.postDataJSON());
+    return { status: 204 };
+  }
+}
+
 async function respond(route, test) {
   const req = route.request();
   const url = new URL(req.url());
@@ -108,6 +118,8 @@ async function respond(route, test) {
       status: 503,
       json: { error: { code: "internal", message: "模拟服务繁忙" } },
     });
+  const reply = !url.search && profileReply(test, req, key);
+  if (reply) return route.fulfill(reply);
   if (key in test.data) return route.fulfill({ json: test.data[key] });
   if (!key.startsWith("/events/by-conversation/") && ![`/reports/events/${eventId}`].includes(key))
     test.missing.add(key);

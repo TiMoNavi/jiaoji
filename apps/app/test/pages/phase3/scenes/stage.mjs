@@ -7,7 +7,7 @@ import {
   PhaseSchedule,
   PublicEvent,
 } from "@jiaoji/schema";
-import { eventId, examples, invite, me, owned } from "../../fixtures.mjs";
+import { consentSample, eventId, examples, invite, me, owned } from "../../fixtures.mjs";
 import { fixtureFor } from "../backend.mjs";
 import { eventFor } from "../events.mjs";
 
@@ -156,8 +156,8 @@ function workspace(state, role) {
     "/account/me": account,
     "/me": account,
     "/events": events,
-    "/account/consents": sample["/account/consents"],
-    "/me/profile/draft": { checklist: { done: 0, total: 3 } },
+    "/account/consents": consentSample(account),
+    "/me/profile/draft": { owner_id: account.id, checklist: { done: 0, total: 3 } },
     "/contacts/inbox": { incoming: [], outgoing: [], contacts: [] },
   };
 }

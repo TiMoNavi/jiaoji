@@ -72,6 +72,7 @@ function page(user, view, draft = false) {
 }
 
 function publish(user, body) {
+  if (body.owner_id !== undefined && body.owner_id !== user.id) return reject(409);
   if (user.history.includes(body.request_id)) {
     if (user.publication?.request_id !== body.request_id) return reject(409);
   } else {
@@ -82,6 +83,7 @@ function publish(user, body) {
   }
   const { pub_no, public_page } = user.publication;
   return response({
+    owner_id: user.id,
     pub_no,
     public_page,
     published_at: "2026-01-01",
@@ -118,7 +120,12 @@ function profile(q) {
   }
   if (route === base + "/first-step") return firstStep(user, q);
   if (route === base + "/publish") return publish(user, body);
-  if (route === base + "/draft") return response({ profile: page(user, "owner", true) });
+  if (route === base + "/draft")
+    return response({
+      owner_id: user.id,
+      draft_version: draft.draft_version,
+      profile: page(user, "owner", true),
+    });
   if (route === base + "/preview") return preview(q);
   if (route === base + "/facts/confirm") {
     for (const entry of [draft.offer, draft.interest]) {
@@ -241,6 +248,7 @@ function dispatch(q, rooms) {
     );
   }
   if (route === "/api/account/consents/match") {
+    if (body.owner_id !== undefined && body.owner_id !== user.id) return reject(409);
     user.consent = body.granted;
     return reject(204);
   }
@@ -250,7 +258,7 @@ function dispatch(q, rooms) {
       policyVersion: "v1",
       revokedAt: user.consent ? null : "2026-01-01",
     };
-    return response({ policy_versions: { match: "v1" }, consents: [record] });
+    return response({ owner_id: user.id, policy_versions: { match: "v1" }, consents: [record] });
   }
   throw new Error("离线路由未登记");
 }

@@ -109,8 +109,9 @@ const checkin = {
   config: {},
   data: { present: [{ user_id: me.id, at: date, by: "scan" }], expected: 18, checked_in_at: date },
 };
-const draft = {
-  profile: page(me),
+const draft = (account) => ({
+  owner_id: account.id,
+  profile: page(account),
   draft_version: 0,
   stage: "basic",
   stages: [{ id: "basic", label: "关于我" }],
@@ -118,8 +119,8 @@ const draft = {
   pending: [],
   lens: "global",
   event: { id: owned.id, title: info.title },
-  published_no: null,
-};
+  published_no: account.profile_published_at ? 1 : null,
+});
 const incoming = {
   id: requestId,
   requesterName: "知遥",
@@ -196,15 +197,37 @@ function organizerPages() {
   };
 }
 
-function profilePages() {
+export function consentSample(account) {
+  return { owner_id: account.id, consents: [], policy_versions: { match: "m1" } };
+}
+
+export const reusablePath = (event) => "/events/" + event + "/roster/form/mine/reusable";
+
+// 切换账号或活动后重新从当前会话核对，不复用上一页的报名答复。
+export function reusableAnswers(data, path, prefix = "") {
+  const draft = data[prefix + "/me/profile/draft"];
+  const event = draft?.event?.id;
+  if (!event || path !== reusablePath(event)) return;
+  const account = data[prefix + "/account/me"];
+  if (account?.status !== "active" || !account.id) return;
+  if (account.id !== draft.owner_id || account.id !== data[prefix + "/me"]?.id) return;
+  const member = data[prefix + "/events"]?.joined?.find((row) => row.id === event);
+  if (member?.state !== "active") return;
+  return { user_id: account.id, current: {}, previous: {} };
+}
+
+export function profileSession(account) {
   return {
-    "/me/profile/draft": draft,
+    "/account/me": account,
+    "/account/consents": consentSample(account),
+    "/me": account,
+    "/me/profile/draft": draft(account),
     "/me/profile/first-step": {
       next: "interview",
       prompt: "从本人说过的经历切入。",
-      state: "draft",
+      state: account.profile_published_at ? "published" : "draft",
       draft_version: 0,
-      display_name: me.display_name,
+      display_name: account.display_name,
       material_ids: [],
       materials: [],
       materials_unavailable: false,
@@ -212,6 +235,11 @@ function profilePages() {
       interest: null,
       evidence: [],
     },
+  };
+}
+
+function profilePages() {
+  return {
     "/profiles/shiori": guest,
     "/profiles/shiori/page": {
       viewer: "event",
@@ -226,10 +254,8 @@ export function examples() {
     ...organizerPages(),
     "/auth/registration": registration,
     "/auth/register": { id: me.id, display_name: me.display_name, invite: null },
-    "/account/me": me,
-    "/account/consents": { consents: [], policy_versions: { match: "m1" } },
+    ...profileSession(me),
     "/events": { organized: [], joined: [joined] },
-    "/me": me,
     "/me/contacts": { items: [] },
     "/me/onboarding": { profile: null, updated_at: null },
     ...profilePages(),

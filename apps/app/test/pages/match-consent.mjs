@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { setup, origin, finish } from "./backend.mjs";
-import { date } from "./fixtures.mjs";
+import { date, me } from "./fixtures.mjs";
 import { prepareFilledProfile, previewPanel, stageOf } from "./phase3/wizard.mjs";
 
 const read = "/account/consents";
@@ -20,13 +20,28 @@ const changes = (test) =>
     .map((item) => JSON.parse(item.body));
 const published = (test) => attempts(test).filter((item) => item.key === publish);
 const revoked = { purpose: "match", policyVersion: "previous", revokedAt: date };
+const decline = { owner_id: me.id, granted: false };
 
 async function open(test, { previous, number = null } = {}) {
   const { page, data } = test;
   await prepareFilledProfile(test);
-  data[read] = { consents: previous ? [previous] : [], policy_versions: { match: "current" } };
+  data[read] = {
+    owner_id: me.id,
+    consents: previous ? [previous] : [],
+    policy_versions: { match: "current" },
+  };
   data[draft] = { ...data[draft], published_no: number };
-  data[write] = {};
+  test.saveConsent = ({ owner_id, granted }) => {
+    assert.equal(owner_id, data["/account/me"].id);
+    assert.equal(owner_id, data[read].owner_id);
+    assert.equal(typeof granted, "boolean");
+    const policyVersion = data[read].policy_versions.match;
+    const other = data[read].consents.filter((item) => item.purpose !== "match");
+    data[read].consents = [
+      ...other,
+      { purpose: "match", policyVersion, revokedAt: granted ? null : date },
+    ];
+  };
   data[publish] = {
     ...data[draft],
     published_no: (number ?? 0) + 1,
@@ -61,7 +76,7 @@ async function firstDecline(test) {
   test.faults.add(write);
   await submit(card).click();
   await Promise.race([card.getByRole("alert").first().waitFor(), dialog(test.page).waitFor()]);
-  assert.deepEqual(changes(test), [{ granted: false }]);
+  assert.deepEqual(changes(test), [decline]);
   assert.equal(published(test).length, 0);
   assert.equal(await recommend(card).isChecked(), false);
   test.faults.delete(write);
@@ -71,7 +86,7 @@ async function firstDecline(test) {
     attempts(test).map((call) => call.verb),
     ["PATCH", "PATCH", "POST"],
   );
-  assert.deepEqual(changes(test), [{ granted: false }, { granted: false }]);
+  assert.deepEqual(changes(test), [decline, decline]);
 }
 
 async function revisitAfterDecline(test) {
@@ -94,7 +109,7 @@ async function revisitAfterDecline(test) {
     attempts(test).map((call) => call.verb),
     ["PATCH", "POST"],
   );
-  assert.deepEqual(changes(test), [{ granted: false }]);
+  assert.deepEqual(changes(test), [decline]);
 }
 
 async function oldDecline(test) {
@@ -147,7 +162,7 @@ async function explicitEnable(test) {
   assert(await recommend(card).isChecked());
   await submit(card).click();
   await dialog(test.page).waitFor();
-  const yes = { granted: true, policy_version: "current" };
+  const yes = { owner_id: me.id, granted: true, policy_version: "current" };
   assert.deepEqual(changes(test), [yes, yes]);
   assert.equal(published(test).length, 1);
 }
@@ -159,7 +174,7 @@ async function alreadyPublishedWithoutRecord(test) {
   assert.equal(await recommend(view).isChecked(), false);
   await submit(view).click();
   await dialog(test.page).waitFor();
-  assert.deepEqual(changes(test), [{ granted: false }]);
+  assert.deepEqual(changes(test), [decline]);
 }
 
 async function untouchedDefault(test) {
@@ -193,7 +208,7 @@ async function retryPublicationOnly(test) {
     attempts(test).map((call) => call.verb),
     ["PATCH", "POST", "POST"],
   );
-  assert.deepEqual(changes(test), [{ granted: false }]);
+  assert.deepEqual(changes(test), [decline]);
   const [firstTry, retry] = published(test);
   assert.deepEqual(JSON.parse(firstTry.body), JSON.parse(retry.body));
 }
@@ -216,7 +231,7 @@ async function lostConnection(test) {
     .first()
     .waitFor();
   assert(await submit(view).isDisabled());
-  assert.deepEqual(sent, [{ granted: false }]);
+  assert.deepEqual(sent, [decline]);
   assert.equal(published(test).length, 0);
   const retry = view.getByRole("button", { name: "重新保存推荐设置" });
   await retry.click();
@@ -225,7 +240,7 @@ async function lostConnection(test) {
   assert.equal(await recommend(card).isChecked(), false);
   await submit(card).click();
   await dialog(test.page).waitFor();
-  assert.deepEqual(changes(test), [{ granted: false }]);
+  assert.deepEqual(changes(test), [decline]);
   assert.equal(published(test).length, 1);
 }
 
@@ -258,6 +273,7 @@ try {
             /^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i,
           );
           assert.deepEqual(body, {
+            owner_id: me.id,
             public_page: false,
             draft_version: test.data[draft].draft_version,
             request_id: body.request_id,
