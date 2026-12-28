@@ -33,3 +33,8 @@ export function connected(name: string, id: string): Notice {
     href: "/inbox?tab=contacts&grant_id=" + id,
   };
 }
+
+export function interestFailed(current: Notice | undefined, grantId: string): Notice | undefined {
+  if (current?.action?.panel.appendId !== grantId) return current;
+  return { ...current, text: "申请已发送，兴趣未能记下，请刷新推荐。", problem: true };
+}

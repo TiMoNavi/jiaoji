@@ -126,6 +126,13 @@ export function visibleCards(
   };
 }
 
+export function leavingCurrentCard(
+  cards: Pick<ReturnType<typeof visibleCards>, "arrival" | "person">,
+  leavingId?: string,
+) {
+  return !!leavingId && (cards.arrival?.id ?? cards.person?.id) === leavingId;
+}
+
 export function useHand(page: Ready, people: DiscoveryPerson[], mail?: Summary) {
   const [note, notify] = useState("");
   const { state, take, undo, dismiss, commitSkip } = useMoves(page, people, notify);

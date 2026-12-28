@@ -4,7 +4,14 @@ import { useCallback, useEffect, useEffectEvent, useState } from "react";
 import type { DiscoveryPerson } from "@jiaoji/schema";
 import { reactTo } from "../discover/requests";
 import type { Receipt } from "../person-access";
-import { applicationPanel, connected, sent, type Notice, type Panel } from "./result";
+import {
+  applicationPanel,
+  connected,
+  interestFailed,
+  sent,
+  type Notice,
+  type Panel,
+} from "./result";
 import { swipeSource } from "./requests";
 import { ComposeWindow } from "./compose";
 import { RequestNotice } from "./notices";
@@ -54,11 +61,7 @@ function useResult(options: Options) {
     leave(person.id);
     if (receipt.status !== "pending" || receipt.already_sent) return;
     void reactTo(options.event, person, "interested").catch(() =>
-      show({
-        text: "申请已发送，兴趣未能记下，请刷新推荐。",
-        href: receipt.href,
-        problem: true,
-      }),
+      show((current) => interestFailed(current, receipt.id)),
     );
   }
   return { notice, dismiss, leaving, finish, accept };

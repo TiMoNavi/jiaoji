@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { DiscoveryPerson } from "@jiaoji/schema";
-import { applicationPanel } from "../src/swipe/result";
+import { applicationPanel, interestFailed, sent } from "../src/swipe/result";
 import { canEdit } from "../src/swipe/compose";
-import { visibleCards } from "../src/discover/hand";
+import { leavingCurrentCard, visibleCards } from "../src/discover/hand";
 import { advance, initialDeck, restore } from "../src/discover/deck-state";
 
 function person(display_name: string): DiscoveryPerson {
@@ -106,4 +106,41 @@ it("成为好友和已发出申请的成员都从待刷卡片排除", () => {
     arrival: undefined,
     person: undefined,
   });
+});
+
+it("兴趣反馈只更新同一条申请的提示，保留补一句，不覆盖后来的结果", () => {
+  const receipt = {
+    id: grant,
+    already_sent: false,
+    status: "pending" as const,
+    text: "申请已发送",
+    href: "/inbox?grant_id=" + grant,
+  };
+  const original = sent(first, receipt);
+  const issue = interestFailed(original, grant);
+  expect(issue).toMatchObject({
+    problem: true,
+    text: expect.stringContaining("兴趣未能记下"),
+    href: receipt.href,
+    action: { label: "补一句", panel: { person: first, appendId: grant } },
+  });
+  const id = randomUUID();
+  const newer = sent(second, { ...receipt, id, href: "/inbox?grant_id=" + id });
+  expect(interestFailed(newer, grant)).toBe(newer);
+  const samePerson = sent(first, { ...receipt, id });
+  expect(interestFailed(samePerson, grant)).toBe(samePerson);
+  expect(interestFailed(undefined, grant)).toBeUndefined();
+  const approved = sent(first, { ...receipt, status: "accepted" });
+  expect(interestFailed(approved, grant)).toBe(approved);
+});
+
+it("成功动画只给当前人，刷新插入的来件和接替的推荐保持原位", () => {
+  const before = visibleCards(route, [second], []);
+  expect(leavingCurrentCard(before, second.id)).toBe(true);
+  const arrived = visibleCards(route, [second], [], mail);
+  expect(leavingCurrentCard(arrived, second.id)).toBe(false);
+  expect(leavingCurrentCard(arrived, first.id)).toBe(true);
+  expect(leavingCurrentCard(before, first.id)).toBe(false);
+  expect(leavingCurrentCard(visibleCards(route, [], []), second.id)).toBe(false);
+  expect(leavingCurrentCard(visibleCards(route, [], []))).toBe(false);
 });

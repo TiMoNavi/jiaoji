@@ -12,6 +12,7 @@ import { ReceivedCandidate } from "./received";
 import { Candidate, Undo, RequestStatus } from "./actions";
 import { ReviewCard } from "./people";
 import type { InboxSlot } from "./mail";
+import { leavingCurrentCard } from "./hand";
 import { Drawer } from "./drawer";
 import { NeedManager } from "./editor";
 import "./discover.css";
@@ -281,7 +282,7 @@ function DiscoveryView(props: DeckProps) {
         <Top desk={desk} />
         <section
           className="jd-table"
-          data-leaving={requests.leaving === undefined ? undefined : ""}
+          data-leaving={leavingCurrentCard(hand, requests.leaving) ? "" : undefined}
           aria-label="推荐内容"
         >
           <Stage desk={desk} />
