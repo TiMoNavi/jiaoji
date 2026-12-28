@@ -170,8 +170,9 @@ export function useMailbox(actions: Features, scope: ListScope, onChange?: () =>
     if (state.switchTab(tab, view)) setChoice(tab);
   }
   function decide(change: Decision) {
-    if (state.busy || !view.rows.some((row) => actionable(row, change))) return;
-    void state.update(change).then((fresh) => {
+    const source = view.rows.find((row) => actionable(row, change));
+    if (state.busy || !source) return;
+    void state.update(change, source).then((fresh) => {
       if (!fresh?.data) return;
       if ("action" in change && change.action === "withdraw" && fresh.notice) setChoice("outgoing");
       onChange?.();

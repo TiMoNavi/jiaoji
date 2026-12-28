@@ -1,4 +1,5 @@
 import { changeIntroductionRequest, errorText, type IntroductionChange } from "@jiaoji/api-client";
+import type { Approval } from "./approval";
 import type { ContactActions, ContactDecision, InboxData } from "@jiaoji/web-kit/contacts";
 
 export type Actions = Pick<ContactActions, "list"> & {
@@ -7,7 +8,13 @@ export type Actions = Pick<ContactActions, "list"> & {
 export type Decision = { id: string; original?: string | null } & (
   { decision: ContactDecision } | IntroductionChange
 );
-export type Snapshot = { data?: InboxData; error?: string; notice?: string; deferred?: string };
+export type Snapshot = {
+  data?: InboxData;
+  error?: string;
+  notice?: string;
+  deferred?: string;
+  approval?: Approval;
+};
 
 function processed(data: InboxData, change: Decision, error?: string): Snapshot {
   const { id } = change;

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { RequestCard, DecisionButtons } from "./request";
 import { SenderActions } from "./sender";
@@ -19,23 +19,27 @@ function status(row: Row) {
   return row.state === "ignored" ? "已跳过" : "暂时无法查看";
 }
 
-function useExpandedRow() {
-  const [expanded, show] = useState("");
+function useExpandedRow(approval: Mailbox["approval"]) {
+  const [opened, show] = useState({ id: "", manual: false });
+  useLayoutEffect(() => {
+    if (approval) show({ id: approval.id, manual: false });
+  }, [approval]);
   const [visited, mark] = useState(new Set<string>());
   const current = useRef<HTMLDivElement>(null);
   // 只在本人点开时定位一次。来信卡片进入视野后才会按当前授权加载。
   useEffect(() => {
-    if (expanded) current.current?.scrollIntoView({ block: "start", behavior: "instant" });
-  }, [expanded]);
+    if (opened.manual && opened.id)
+      current.current?.scrollIntoView({ block: "start", behavior: "instant" });
+  }, [opened]);
   function toggle(id: string) {
     mark((prior) => new Set(prior).add(id));
-    show(expanded === id ? "" : id);
+    show({ id: opened.id === id ? "" : id, manual: true });
   }
-  return { current, expanded, toggle, visited };
+  return { current, expanded: opened.id, toggle, visited };
 }
 
 export function InboxPanelRows({ state }: { state: Mailbox }) {
-  const { current, expanded, toggle, visited } = useExpandedRow();
+  const { current, expanded, toggle, visited } = useExpandedRow(state.approval);
   return state.rows.map((row) => {
     const open = row.id === expanded;
     return (

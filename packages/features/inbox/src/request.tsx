@@ -131,6 +131,7 @@ export function RequestCard({ row, state, eventTitle, expanded }: RequestProps) 
   const message = state.tab !== "contacts" && row.item?.message;
   return (
     <article
+      ref={state.approval?.id === row.id ? state.approval.reveal : undefined}
       className="mail-card"
       data-contact={row.contact ? "" : undefined}
       data-pending={row.item?.status === "pending" ? "" : undefined}
