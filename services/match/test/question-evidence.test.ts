@@ -138,15 +138,20 @@ it("非授权事实、含社交账号的原文和模型返回的联系方式都�
   expect(JSON.stringify({ result, sent })).not.toMatch(/只作排序|小红书|测试称呼|example/u);
 });
 
-it.each(["第1位", "第 1 位", "第１位", "第一位"])(
+it.each(["第1位", "第 1 位", "第１位", "第一位", "可以交流。第 １ 位"])(
   "单人答复不能照抄内部序号 %s，重复出现则只展示无序号的获准原话",
   async (alias) => {
-    const people = [{ label: "千海", card: cardOf("平时和朋友轮流记录海鸟种类") }];
-    const chat: ChatFn = async () => ({ content: alias + "会观察鸟类。" });
+    const people = [{ label: "千海", card: cardOf("参加过划艇比赛") }];
+    const calls: string[] = [];
+    const chat: ChatFn = async ({ label }) => {
+      calls.push(label);
+      return { content: label === "追问回答" ? alias + "参加过划艇比赛。" : '{"unsupported":[]}' };
+    };
     const result = await answerQuestion(chat, { question: "能帮我什么", people });
+    expect(calls).toEqual(["追问回答", "追问回答"]);
     expect(result.grounded).toBe(false);
-    expect(result.answer).not.toContain("第1位");
-    expect(result.answer).toContain("平时和朋友轮流记录海鸟种类");
+    expect(result.answer).not.toMatch(/第\s*[1１一]\s*位/u);
+    expect(result.answer).toContain("参加过划艇比赛");
   },
 );
 
