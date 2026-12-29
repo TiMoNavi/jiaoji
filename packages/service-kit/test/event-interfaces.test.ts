@@ -12,7 +12,7 @@ function authorized(server: ServiceName, client: ServiceName, method: string) {
 
 const examples: Array<[ServiceName, ServiceName, string, string]> = [
   ["event", "api", "memberHome", "setPoster"],
-  ["event", "share", "readPoster", "memberHome"],
+  ["event", "agent", "createChatDraft", "readPoster"],
   ["event", "contact", "gates", "memberHome"],
   ["event", "match", "retentionDue", "readPoster"],
   ["event", "agent", "retentionDue", "memberHome"],
@@ -20,36 +20,36 @@ const examples: Array<[ServiceName, ServiceName, string, string]> = [
 
   ["roster", "match", "cleanup", "reconciliation"],
   ["roster", "api", "reconciliation", "cleanup"],
-  ["roster", "event", "copyRegistrationForm", "cleanup"],
-  ["signup", "notify", "managers", "report"],
+  ["roster", "api", "summary", "copyRegistrationForm"],
+  ["signup", "api", "join", "managers"],
   ["signup", "match", "roster", "managers"],
-  ["contact", "notify", "availableIntroductions", "incomingSource"],
-  ["contact", "notify", "availableIntroductions", "list"],
+  ["contact", "api", "availableIntroductions", "incomingSource"],
+  ["contact", "match", "pendingIntroductions", "list"],
   ["contact", "match", "incomingSource", "availableIntroductions"],
-  ["contact", "api", "pending", "availableIntroductions"],
+  ["contact", "api", "pending", "meetingSource"],
   ["contact", "profile", "connected", "incomingSource"],
   ["profile", "agent", "interviewSelection", "publishedAt"],
   ["profile", "agent", "interviewSelection", "matchEvidence"],
   ["profile", "api", "publishedSummary", "interviewSelection"],
   ["profile", "match", "matchEvidence", "interviewSelection"],
   ["profile", "match", "matchEvidence", "unpublish"],
-  ["profile", "assistant", "publishedUserIds", "matchPage"],
+  ["profile", "agent", "publishedUserIds", "matchPage"],
   ["profile", "api", "home", "matchEvidence"],
   ["profile", "api", "publishedSummary", "matchPage"],
   ["profile", "match", "publishedAt", "publishedSummary"],
-  ["profile", "assistant", "publishedUserIds", "publishedSummary"],
-  ["profile", "activity", "publishedUserIds", "unpublish"],
+  ["profile", "agent", "publishedUserIds", "publishedSummary"],
+  ["profile", "match", "publishedUserIds", "unpublish"],
   ["file", "profile", "readPhoto", "removeScope"],
   ["assistant", "api", "matchEnabled", "call"],
   ["match", "agent", "sessionVisible", "feedbackSummary"],
   ["match", "agent", "applicationFacts", "recommendationSource"],
   ["match", "agent", "skillChart", "feedbackSummary"],
-  ["match", "contact", "recommendationSource", "applicationFacts"],
+  ["match", "api", "recommendationSource", "applicationFacts"],
   ["match", "api", "feedbackSummary", "skillChart"],
   ["profile", "agent", "storySources", "matchEvidence"],
   ["profile", "match", "matchPage", "storySources"],
-  ["match", "api", "feedbackSummary", "recommendationSource"],
-  ["match", "contact", "recommendationSource", "sessionVisible"],
+  ["match", "api", "feedbackSummary", "applicationFacts"],
+  ["match", "api", "recommendationSource", "sessionVisible"],
 ];
 
 it.each(examples)("%s 给 %s 开放 %s，不开放 %s", (server, client, allowed, forbidden) => {
@@ -78,8 +78,8 @@ it("通用旧凭据没有网关的发布姓名读取授权，仍可查普通发�
   expect(typeof check === "function" && check("Bearer local", "publishedAt")).toBe(true);
 });
 
-it("活动解绑只能由活动服务请求，不能让其他能读对话的服务触发清理", () => {
-  expect(authorized("agent", "event", "unbindEvent")).toBe(true);
+it("活动删除由事件解绑，其他进程都不能请求清理", () => {
+  expect(authorized("agent", "event", "unbindEvent")).toBe(false);
   expect(authorized("agent", "profile", "unbindEvent")).toBe(false);
   expect(authorized("agent", "api", "unbindEvent")).toBe(false);
   expect(authorized("event", "signup", "retentionDue")).toBe(false);
@@ -91,4 +91,36 @@ it.each([
 ] as const)("通用旧凭据不能用 %s 触发或读取清理任务", (service, method) => {
   const check = internalGuard(service, "api", { token: "local" });
   expect(typeof check === "function" && !check("Bearer local", method)).toBe(true);
+});
+
+it.each([
+  ["event", "share", "readPoster"],
+  ["roster", "event", "copyRegistrationForm"],
+  ["signup", "notify", "managers"],
+  ["contact", "notify", "availableIntroductions"],
+  ["profile", "assistant", "publishedUserIds"],
+  ["profile", "activity", "publishedUserIds"],
+  ["match", "contact", "recommendationSource"],
+  ["signup", "identity", "join"],
+  ["contact", "match", "list"],
+  ["contact", "match", "contactImage"],
+  ["contact", "match", "contactSection"],
+  ["contact", "match", "submitIntroduction"],
+  ["contact", "match", "introductionSource"],
+  ["assistant", "agent", "resolve"],
+  ["assistant", "agent", "call"],
+] as const)("%s 已不接受 %s 的网络请求 %s", (server, client, method) => {
+  expect(authorized(server, client, method)).toBe(false);
+});
+it.each([
+  ["signup", "join"],
+  ["event", "chat"],
+  ["event", "chatAccess"],
+  ["event", "createChatDraft"],
+  ["contact", "submitIntroduction"],
+  ["match", "recommendationSource"],
+  ["notify", "settleDelivery"],
+] as const)("%s 的 %s 必须核验调用进程名", (server, method) => {
+  const guard = internalGuard(server, "api", { token: "local" });
+  expect(typeof guard === "function" && !guard("Bearer local", method)).toBe(true);
 });
