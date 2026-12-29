@@ -3,6 +3,7 @@
  * 一个人最多中一次；作废（例如人不在场）的名额可以重抽，作废过的人不再抽中。
  */
 import { blockDefinition, LotteryConfig, Uuid, type LotteryData } from "@jiaoji/schema";
+import { projectPrizes } from "./assistant";
 import { progressOf, copyLottery, lotteryIssues } from "./details";
 import { AppError } from "@jiaoji/server";
 import { randomInt } from "node:crypto";
@@ -123,6 +124,7 @@ const lottery: ActivityModule<LotteryConfig, State> = {
   needs: { ...details.needs },
   config: LotteryConfig,
   progress: progressOf,
+  assistantData: projectPrizes,
   copySettings: copyLottery,
   setupIssues: lotteryIssues,
   defaultConfig: () => ({ prizes: [], min_tasks: 1 }),

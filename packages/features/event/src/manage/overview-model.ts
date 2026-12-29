@@ -1,4 +1,5 @@
 import {
+  activityMap,
   missingForPublish,
   type ActivityKind,
   type ActivityPresetStatus,
@@ -28,15 +29,7 @@ export const setupHints: Record<EventTemplateId, string> = {
   academic: "核对分场日程、会场和签到关联，时间变动后再发通知。",
   custom: "按活动需要开启板块。只用活动资料和公告也能办一场。",
 };
-const labels: Record<ActivityKind, string> = {
-  schedule: "日程",
-  checkin: "签到",
-  team: "组队",
-  board: "作品",
-  contest: "比赛",
-  tasks: "打卡",
-  lottery: "抽奖",
-};
+const labels = activityMap(({ home, label }) => home.panelTitle ?? label);
 
 export function activityList(setup: Setup, event: OwnedEvent) {
   const kinds = Object.keys(labels) as ActivityKind[];

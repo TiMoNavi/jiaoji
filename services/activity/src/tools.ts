@@ -32,6 +32,7 @@ import {
   type AgentTool,
   type Delegation,
 } from "@jiaoji/server";
+import { assistantData } from "./assistant-data";
 import type { createActivityService } from "./service";
 import { contestTiming } from "./contest";
 import { availableToAssistant } from "./opening";
@@ -41,12 +42,6 @@ type Person = { user_id: string; display_name: string };
 
 const LIST_LIMIT = 40;
 const NEXT_LIMIT = 5;
-const HOW = {
-  self: "完成后自己点“完成”",
-  code: "输入现场公布的口令",
-  organizer: "找主办方确认",
-} as const;
-
 const people = (list: Person[]) => list.map((p) => ({ id: p.user_id, name: p.display_name }));
 const matches = (wanted: string | undefined, ...fields: string[]) =>
   !wanted || fields.join(" ").toLowerCase().includes(wanted.toLowerCase());
@@ -72,6 +67,7 @@ function forModel<T>(value: T): T {
 type Board = {
   userId: string;
   eventId: string;
+  fields: (personId?: string) => Map<string, unknown[]>;
   of: <Kind extends ActivityKind>(kind: Kind) => Of<Kind>[];
 };
 
@@ -216,31 +212,11 @@ function contestTool({ tool, clock }: ToolContext) {
   });
 }
 
-function gamesTool({ tool, clock }: ToolContext) {
-  return tool(activityGames, ({ of }) => {
-    const now = clock();
-    const tasks = of("tasks")
-      .filter((item) => item.open && !passed(item.config.closes_at, now))
-      .flatMap(({ config, data }) =>
-        config.tasks.map((task) => ({
-          title: task.title,
-          description: task.description,
-          how: HOW[task.verify],
-          closes_at: config.closes_at,
-          done: Boolean(data.done[task.id]),
-        })),
-      );
-    const lotteries = of("lottery")
-      .filter((item) => item.open)
-      .map(({ title, config, data }) => ({
-        name: title,
-        eligible: data.eligible,
-        prizes: config.prizes.map((prize) => ({
-          name: prize.name,
-          count: prize.count,
-          winners: data.winners.filter((w) => w.prize_id === prize.id).map((w) => w.name),
-        })),
-      }));
+function gamesTool({ tool }: ToolContext) {
+  return tool(activityGames, ({ fields }) => {
+    const result = fields();
+    const tasks = result.get("tasks") ?? [],
+      lotteries = result.get("lotteries") ?? [];
     const empty = !tasks.length && !lotteries.length;
     return { tasks, lotteries, ...(empty ? { note: "当前没有打卡任务或抽奖可参加" } : {}) };
   });
@@ -279,7 +255,7 @@ function mineTool({ tool }: ToolContext) {
 }
 
 function personTool({ tool }: ToolContext) {
-  return tool(activityPerson, ({ of }, input) => {
+  return tool(activityPerson, ({ of, fields }, input) => {
     const { id } = ActivityPersonArgs.parse(input);
     const isIn = (list: Person[]) => list.some((member) => member.user_id === id);
     const teams = personTeams(id, of, isIn);
@@ -294,11 +270,7 @@ function personTool({ tool }: ToolContext) {
             .map(({ title, track, rank }) => ({ title, track, rank }))
         : [],
     );
-    const prizes = of("lottery").flatMap(({ config, data }) =>
-      data.winners
-        .filter((winner) => winner.user_id === id)
-        .flatMap((winner) => config.prizes.find((p) => p.id === winner.prize_id)?.name ?? []),
-    );
+    const prizes = fields(id).get("prizes") ?? [];
     const projects = entries.map((entry) => ({
       title: entry.title,
       summary: entry.summary,
@@ -342,6 +314,21 @@ async function toolEvent(signups: SignupChecks, { userId, eventId }: Delegation)
   return proof.id;
 }
 
+function readableBoard(
+  userId: string,
+  eventId: string,
+  items: ActivityView[],
+  contract: ToolDefinition,
+  now: Date,
+): Board {
+  return {
+    userId,
+    eventId,
+    of: byKind(items, contract, now),
+    fields: (person) => assistantData(items, contract.name, now, person),
+  };
+}
+
 export function createActivityTools(
   events: Pick<InternalApi<typeof EVENT_INTERNAL>, "hosts">,
   signups: SignupChecks,
@@ -355,7 +342,7 @@ export function createActivityTools(
         const eventId = await toolEvent(signups, owner);
         if (!eventId) return { error: "用户现在没有参加活动" };
         const { items } = await activity.list(userId, eventId);
-        const board: Board = { userId, eventId, of: byKind(items, contract, clock()) };
+        const board = readableBoard(userId, eventId, items, contract, clock());
         return forModel(contract.output.parse(await run(board, contract.input.parse(input ?? {}))));
       } catch (error) {
         if (error instanceof AppError) return { error: error.message };

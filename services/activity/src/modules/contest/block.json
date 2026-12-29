@@ -55,7 +55,9 @@
     "entries": "entries"
   },
   "home": {
-    "detail": "看比赛"
+    "detail": "看比赛",
+    "panelTitle": "比赛",
+    "activeAfterEnd": true
   },
   "pages": ["member", "settings"],
   "notifications": [],

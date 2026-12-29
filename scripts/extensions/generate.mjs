@@ -36,6 +36,9 @@ function catalog(blocks, settings) {
   const variants = enabled.filter((b) => b.engine !== "native");
   const lines = [
     "export const activityIds = " + names(enabled) + " as const;",
+    "export const nativeIds = " +
+      names(enabled.filter((b) => b.engine === "native")) +
+      " as const;",
     "export const additionalIds = " + names(variants) + " as const;",
     "export const widgetIds = " + names(blocks.filter((b) => b.engine === "widget")) + " as const;",
     object("blockData", Object.fromEntries(blocks.map((b) => [b.kind, b]))),
@@ -51,13 +54,14 @@ function registry(items) {
   return [...names, "export const implementations = {", ...fields, "};"].join("\n");
 }
 
-function pages(items, base) {
-  const adapters = items.filter((b) =>
-    existsSync(join(base, web, "src/modules", b.kind, "index.tsx")),
-  );
+function pages(blocks) {
   return [
+    ...blocks.map((b, i) => "import view" + i + ' from "../../modules/' + b.kind + '/view";'),
+    "export const displays = {",
+    ...blocks.map((b, i) => JSON.stringify(b.kind) + ": view" + i + ","),
+    "};",
     "export const pages = {",
-    ...adapters.map(
+    ...blocks.map(
       (b) => JSON.stringify(b.kind) + ': () => import("../../modules/' + b.kind + '"),',
     ),
     "};",
@@ -71,7 +75,15 @@ export function generate(base = root, target = base) {
   if (!native.length) throw new Error("找不到内置板块，请在完整的源码目录运行");
   emit(target, schema, "catalog", catalog(blocks, settings));
   emit(target, activity, "registry", registry(native));
-  emit(target, web, "pages", pages(blocks, base));
+  if (existsSync(join(target, web, "package.json"))) {
+    for (const { kind } of native) {
+      for (const file of ["index.tsx", "view.ts"]) {
+        if (!existsSync(join(base, web, "src/modules", kind, file)))
+          throw new Error(kind + " 缺少页面 " + file);
+      }
+    }
+    emit(target, web, "pages", pages(native));
+  }
   return {
     blocks: blocks.length,
     settings: Object.values(settings).map((m) => Object.keys(m).length),

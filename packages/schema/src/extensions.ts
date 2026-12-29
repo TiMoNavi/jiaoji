@@ -1,8 +1,15 @@
 import type { ActivityKind, ActivityResource } from "./activity";
-import { activityIds, blockData, widgetIds, additionalIds } from "./generated/extensions/catalog";
+import {
+  type nativeIds,
+  activityIds,
+  blockData,
+  widgetIds,
+  additionalIds,
+} from "./generated/extensions/catalog";
 
 export { widgetIds, additionalIds };
 export { templateData, draftData, posterData } from "./generated/extensions/catalog";
+export type NativeKind = (typeof nativeIds)[number];
 export type BlockKey = keyof typeof blockData;
 export type AdditionalKind = (typeof additionalIds)[number];
 export type WidgetKind = (typeof widgetIds)[number];
@@ -34,6 +41,10 @@ export interface HomeDescription {
   blocked?: string;
   results?: string;
   resultButton?: string;
+  panelTitle?: string;
+  activeAfterEnd?: boolean;
+  checkInDesk?: boolean;
+  sourceCaption?: string;
   followLink?: { slot: string; label: string };
   closedCompanion?: { kind: string; headline: string };
 }
@@ -56,6 +67,7 @@ export interface BlockDescription {
   home: HomeDescription;
   pages: readonly string[];
   columns: readonly string[];
+  reportSummary?: { title: string; columns: readonly string[] };
   notifications: readonly string[];
   recommendation: readonly string[];
   retention: {

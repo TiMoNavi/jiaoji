@@ -1,13 +1,6 @@
+import { activityMap } from "@jiaoji/schema";
 const icons = {
-  schedule: "M5 5h14v15H5zM5 10h14M9 3v4M15 3v4",
-  checkin: "M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M8 12.5l3 3l5.5-6",
-  team: "M9 11a3.5 3.5 0 1 0 0-7a3.5 3.5 0 0 0 0 7zM3 20c.4-4 2.8-6 6-6s5.6 2 6 6M16 4.5a3.5 3.5 0 0 1 0 6.5M17.5 14.5c2 .8 3.2 2.6 3.5 5.5",
-  board: "M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5l8-4.5M12 12v9",
-  contest:
-    "M7 4h10v5a5 5 0 0 1-10 0zM7 6H4c0 3 1.5 4.5 3.5 4.5M17 6h3c0 3-1.5 4.5-3.5 4.5M12 14v4M8 20h8",
-  tasks: "M6 21V4h12l-3 4.5l3 4.5H6",
-  lottery:
-    "M5 11h14v9H5zM4 7h16v4H4zM12 7v13M12 7c-1-3-5-4-5.5-1.8C6.2 7 9 7 12 7c3 0 5.8 0 5.5-1.8C17 3 13 4 12 7",
+  ...activityMap((description) => description.icon),
   plaza: "M4 5h16v11H11l-5 4v-4H4zM8.5 10.5h7",
   home: "M4 11l8-7l8 7v9h-5v-6H9v6H4z",
   find: "M10.5 17a6.5 6.5 0 1 0 0-13a6.5 6.5 0 0 0 0 13zM15.5 15.5L20 20",

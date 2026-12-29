@@ -5,10 +5,8 @@ import { useEffect, useState, useRef, type ReactNode } from "react";
 import { useActivities } from "./activity-api";
 import { availableActivities } from "./activity-state";
 import { activityLink, selectionFor } from "./activity-link";
-import { ContestBlock } from "./activity-contest";
-import { LotteryBlock, TasksBlock } from "./activity-play";
-import { BoardBlock, TeamBlock } from "./activity-teams";
-import { ScheduleBlock, CheckinBlock } from "./activity-schedule";
+import { ModulePages } from "./module-pages";
+import { displayOf } from "./module-view";
 import type { MemberContext } from "./activity-types";
 import "./activity-member.css";
 import "./activity-member-cards.css";
@@ -49,11 +47,8 @@ function Feedback({ data, code }: { data: Loaded; code: string }) {
 }
 function milestones(activity: ActivityView) {
   const { config } = activity;
-  if (activity.kind === "schedule")
-    return activity.config.items.flatMap((item) => [
-      Date.parse(item.starts_at),
-      item.ends_at ? Date.parse(item.ends_at) : Date.parse(item.starts_at) + 3_600_000,
-    ]);
+  const milestones = displayOf(activity.kind).milestones;
+  if (milestones) return milestones(activity);
   const opens = "opens_at" in config && config.opens_at,
     closes = "closes_at" in config && config.closes_at;
   return [opens ? Date.parse(opens) : 0, closes ? Date.parse(closes) : 0];
@@ -152,9 +147,8 @@ function ActivityPicker(props: PickerProps) {
       <p className="ac-empty" role="status">
         {link.notice === undefined
           ? "这里暂未开放，请返回活动主页查看其他安排。"
-          : props.kind === "schedule"
-            ? "原日程已变更或暂不可见，请返回活动主页查看最新安排。"
-            : "原申请已处理、已撤回或暂不可见，请返回活动主页查看最新进展。"}
+          : ((props.kind && displayOf(props.kind).notice?.unavailable) ??
+            "原内容暂不可见，请返回活动主页查看最新进展。")}
       </p>
     );
   return (
@@ -165,9 +159,18 @@ function ActivityPicker(props: PickerProps) {
           原板块已关闭，当前显示其他开放板块。
         </p>
       )}
-      <Located key={selected.id} target={link.activity === selected.id ? link.target : undefined}>
-        {renderActivity(selected, props.context, link.notice?.target_id, () => change(selected.id))}
-      </Located>
+      <ModulePages key={selected.id} kind={selected.kind}>
+        {({ Member }) => (
+          <Located target={link.activity === selected.id ? link.target : undefined}>
+            <Member
+              activity={selected}
+              {...props.context}
+              applicationId={link.notice?.target_id}
+              onHandled={() => change(selected.id)}
+            />
+          </Located>
+        )}
+      </ModulePages>
     </>
   );
 }
@@ -196,42 +199,8 @@ function Located({ target, children }: { target?: string; children: ReactNode })
     </section>
   );
 }
-function renderActivity(
-  activity: ActivityView,
-  context: MemberContext,
-  applicationId?: string,
-  onHandled?: () => void,
-) {
-  switch (activity.kind) {
-    case "schedule":
-      return <ScheduleBlock activity={activity} {...context} />;
-    case "checkin":
-      return <CheckinBlock activity={activity} {...context} />;
-    case "team":
-      return (
-        <TeamBlock
-          activity={activity}
-          applicationId={applicationId}
-          onHandled={onHandled}
-          {...context}
-        />
-      );
-    case "board":
-      return <BoardBlock activity={activity} {...context} />;
-    case "contest":
-      return <ContestBlock activity={activity} {...context} />;
-    case "tasks":
-      return <TasksBlock activity={activity} {...context} />;
-    case "lottery":
-      return <LotteryBlock activity={activity} {...context} />;
-  }
-}
-
 function optionTitle(item: ActivityView) {
-  if (item.kind !== "checkin" || !item.data.session_label) return item.title;
-  const label = item.data.session_label;
-  if (item.title === "签到") return label;
-  return item.links.sessions ? label + " · " + item.title : item.title + " · " + label;
+  return displayOf(item.kind).option?.(item) ?? item.title;
 }
 
 function Switcher({

@@ -1,12 +1,5 @@
 import type { LotteryData } from "@jiaoji/schema";
-import type { Lottery } from "../activity-types";
-
-export const Failure = ({ text }: { text: string }) =>
-  text ? (
-    <p role="alert" className="ev-error">
-      {text}
-    </p>
-  ) : null;
+import type { Lottery } from "../../activity-types";
 
 type WinnersProps = {
   activity: Lottery;

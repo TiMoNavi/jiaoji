@@ -36,6 +36,7 @@ const topLevel = new Set([
   "retention",
   "ai",
   "columns",
+  "reportSummary",
   "pages",
   "collection",
   "integration",
@@ -145,6 +146,13 @@ export function inspectBlock(block, kind) {
     /^[Mm][MmLlAaVvHhSsQqZzCcTtEe0-9.+,\s-]*$/.test(block.icon),
     kind + " 图标必须是 SVG 路径数据",
   );
+  if (block.reportSummary) {
+    assert(block.engine === "native", kind + " 不能声明内置汇总表");
+    onlyKeys(block.reportSummary, new Set(["title", "columns"]), kind + ".reportSummary");
+    text(block.reportSummary.title, kind + ".reportSummary.title", 30);
+    for (const name of list(block.reportSummary.columns, kind + ".reportSummary.columns"))
+      text(name, kind + " 的汇总报表列名", 40);
+  }
   plain(block.home, kind + ".home");
   text(block.home.detail, kind + ".home.detail", 40);
   plain(block.retention, kind + ".retention");

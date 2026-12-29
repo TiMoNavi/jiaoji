@@ -1,5 +1,5 @@
 import { Discard, useDraft } from "./commands";
-import type { ActivityView } from "@jiaoji/schema";
+import { blockDefinition, type ActivityView } from "@jiaoji/schema";
 import { boundaries, fieldValue, stamp, timeConfig, type EventClock } from "./clock";
 import { patchActivity } from "./network";
 import type { Run } from "../activity-types";
@@ -74,7 +74,7 @@ function WindowEditor(props: Props) {
       }}
     >
       <p className="act-hint">按活动时区（{zone}）填写。留空不另设限制，切换时段不会提前开放。</p>
-      {(activity.kind === "checkin" || activity.kind === "tasks") && (
+      {blockDefinition(activity.kind).home.checkInDesk && (
         <small>修改开放时间后，旧的签到码或打卡口令会失效。</small>
       )}
       <div className="act-form">

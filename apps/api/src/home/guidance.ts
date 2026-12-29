@@ -1,3 +1,4 @@
+import { blockDefinition, findBlock } from "@jiaoji/schema";
 import type { ActivityHomeModule, MemberHome, MemberHomeSlot, PhaseGuide } from "@jiaoji/schema";
 import type { HomeData } from "./sources";
 import { plazaAccess } from "./slots";
@@ -49,12 +50,13 @@ function guideFor(data: HomeData, slots: MemberHomeSlot[]) {
     return closed("plaza") ? basic(data) : alternative("看总结", "plaza", ["plaza"]);
   }
   if (slots.some((slot) => slot.kind === target && slot.status === "closed")) return basic(data);
+  const companion = findBlock(target)?.home.closedCompanion;
   if (
-    target === "lottery" &&
-    closed("plaza") &&
-    guide.steps.some((step) => step.target === "plaza")
+    companion &&
+    slots.some((slot) => slot.kind === companion.kind && slot.status === "closed") &&
+    guide.steps.some((step) => step.target === companion.kind)
   ) {
-    return { ...guide, headline: "看看你能否参加抽奖" };
+    return { ...guide, headline: companion.headline };
   }
   if (
     target === "plaza" &&
@@ -110,11 +112,9 @@ function moduleButton(item: ActivityHomeModule, button: Button): Button {
         return { label: "查打卡记录", target };
       }
       break;
-    case "lottery":
-      if (item.actions.includes("results")) return { label: "看奖单", target };
-      break;
   }
-  return button;
+  const results = blockDefinition(target).home.resultButton;
+  return results && item.actions.includes("results") ? { label: results, target } : button;
 }
 
 function buttonFor(data: HomeData, slots: MemberHomeSlot[], button: PhaseGuide["button"]): Button {

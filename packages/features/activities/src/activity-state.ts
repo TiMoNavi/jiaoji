@@ -1,3 +1,5 @@
+import { displayOf } from "./module-view";
+import { blockDefinition } from "@jiaoji/schema";
 import type { ActivityKind, ActivityView, TeamView } from "@jiaoji/schema";
 import type { Board, Team, Contest } from "./activity-types";
 
@@ -9,7 +11,7 @@ export function stageOf(activity: ActivityView, ended: boolean, now = Date.now()
   const { open, config } = activity;
   if (!open) return "closed";
   if ("closes_at" in config && closed(true, config.closes_at, now)) return "past";
-  if (ended && activity.kind !== "schedule" && activity.kind !== "contest") return "ended";
+  if (ended && !blockDefinition(activity.kind).home.activeAfterEnd) return "ended";
   if ("opens_at" in config && config.opens_at != null && !(now >= Date.parse(config.opens_at)))
     return "upcoming";
   return "active";
@@ -45,18 +47,12 @@ export function availableActivities(
 ): ActivityView[] {
   // 本人原链接可以退出撤下的队伍，现场切换器始终只列开放板块。
   const linked =
-    kind === "team" && requested ? items.find((item) => item.id === requested) : undefined;
-  if (linked?.kind === "team" && (exitOnly || !linked.open)) {
-    const hidden = myTeam(linked);
-    if (hidden?.hidden)
-      return [
-        {
-          ...linked,
-          open: false,
-          title: "已撤下的招募",
-          data: { ...linked.data, teams: [hidden], applied: [] },
-        },
-      ];
+    kind && requested
+      ? items.find((item) => item.id === requested && item.kind === kind)
+      : undefined;
+  if (linked && (exitOnly || !linked.open)) {
+    const view = displayOf(linked.kind).exit?.(linked);
+    if (view) return [view];
   }
   if (exitOnly) return [];
   return items.filter((item) => item.open && (!kind || item.kind === kind));

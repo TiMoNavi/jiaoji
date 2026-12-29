@@ -1,5 +1,6 @@
 "use client";
 
+import { ACTIVITY_KINDS } from "@jiaoji/schema";
 import type { ActivityView, CreateActivity, OwnedEvent, PhaseSchedule } from "@jiaoji/schema";
 import { Activity, useEffect, useState } from "react";
 import { useActivities } from "./activity-api";
@@ -198,7 +199,7 @@ function ModuleButton({ item, manager }: { item: ActivityView; manager: Manager 
 
 function AddModule({ manager }: { manager: Manager }) {
   const { write, items, create } = manager;
-  const [kind, setKind] = useState<keyof typeof labels>("schedule");
+  const [kind, setKind] = useState<keyof typeof labels>(ACTIVITY_KINDS[0]);
   const [title, setTitle] = useState("");
   const count = items.filter((item) => item.kind === kind).length;
   const suggested = labels[kind] + (count ? ` ${count + 1}` : "");

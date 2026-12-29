@@ -1,53 +1,27 @@
-import type { ActivityKind, ActivityView, ScheduleItem } from "@jiaoji/schema";
-import type { Checkin, Contest, Lottery, Schedule, Tasks } from "../activity-types";
+import { displayOf } from "../module-view";
+import { activityMap, type ActivityView, type ScheduleItem } from "@jiaoji/schema";
+import type { Checkin, Contest, Schedule, Tasks } from "../activity-types";
 import { boundaries, type EventClock } from "./clock";
 
-export const labels: Record<ActivityKind, string> = {
-  schedule: "日程",
-  checkin: "签到",
-  team: "组队",
-  board: "项目看板",
-  contest: "比赛",
-  tasks: "打卡任务",
-  lottery: "抽奖",
-};
+export const labels = activityMap((item) => item.title);
+export { signedCount } from "../modules/checkin/view";
 
 export function statusOf(item: ActivityView, clock: EventClock) {
   const { opening, closing } = boundaries(item);
   if (!item.open) return "已关闭";
-  if (item.kind === "contest" && item.data.published_at) return "名次已公布";
+  const display = displayOf(item.kind);
+  const override = display.status?.(item);
+  if (override) return override;
   if (clock.draft) return "发布后生效";
   if (opening && !(Date.parse(opening) <= clock.now)) return "未到开放时间";
   if (closing && clock.now >= Date.parse(closing)) return "已截止";
-  if (clock.ended) return item.kind === "contest" ? "仅评委可打分" : "活动已结束";
+  if (clock.ended) return display.ended ?? "活动已结束";
   return "已开放";
 }
 
-export function signedCount(item: Checkin) {
-  return item.data.present?.filter((entry) => !entry.historical).length ?? 0;
-}
-
 export function brief(item: ActivityView) {
-  switch (item.kind) {
-    case "schedule":
-      return `${item.config.items.length} 个环节`;
-    case "checkin": {
-      const count = `${signedCount(item)} / ${item.data.expected ?? 0} 人`;
-      return [item.data.session_label, count].filter(Boolean).join(" · ");
-    }
-    case "team":
-      return `${item.data.teams.length} 支队伍`;
-    case "board":
-      return `${item.data.entries.length} 件作品`;
-    case "contest":
-      return `${item.config.judges.length} 位评委`;
-    case "tasks":
-      return `${item.config.tasks.length} 项任务`;
-    case "lottery":
-      return `${item.data.winners.length} 人中奖`;
-  }
+  return displayOf(item.kind).brief(item);
 }
-
 export function sessionPatch(activity: Checkin, value: string) {
   const [schedule, item] = value.split(":");
   return {
@@ -99,23 +73,6 @@ export function scoreConfig(
     throw new Error("每项满分请填 1 至 100 的整数");
   }
   return { ...config, tracks, criteria: items, audience_votes: votes };
-}
-
-type Prize = Lottery["config"]["prizes"][number];
-
-export function prizeSlots(activity: Lottery, prize: Prize) {
-  return (
-    prize.count - activity.data.winners.filter((winner) => winner.prize_id === prize.id).length
-  );
-}
-
-export function drawReason(activity: Lottery, prize: Prize, clock: EventClock, changed: boolean) {
-  if (changed) return "请先保存奖项";
-  if (prizeSlots(activity, prize) <= 0) return "已抽完";
-  const status = statusOf(activity, clock);
-  if (status !== "已开放") return status;
-  if (!activity.data.remaining) return activity.data.empty_reason || "暂无符合条件的成员";
-  return "";
 }
 
 export function deskAccess(activity: Checkin | Tasks, clock: EventClock, manager: boolean) {

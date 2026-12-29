@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { drawReason } from "../src/modules/lottery/draw";
 import type { Checkin, Contest, Lottery, Schedule } from "../src/activity-types";
 import { fieldValue, isoValue, timeConfig } from "../src/manage/clock";
 import {
@@ -6,7 +7,6 @@ import {
   checkinPlan,
   deskAccess,
   sessionPatch,
-  drawReason,
   statusOf,
   scoreConfig,
 } from "../src/manage/model";

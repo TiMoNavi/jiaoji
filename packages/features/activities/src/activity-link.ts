@@ -1,4 +1,10 @@
-import { NotificationTarget, type ActivityKind, type ActivityView } from "@jiaoji/schema";
+import { displayOf } from "./module-view";
+import {
+  blockDefinition,
+  NotificationTarget,
+  type ActivityKind,
+  type ActivityView,
+} from "@jiaoji/schema";
 import { stageOf } from "./activity-state";
 
 type Link = {
@@ -15,14 +21,13 @@ function single(params: URLSearchParams, key: string) {
 
 function readNotice(params: URLSearchParams, eventId: string, panel: ActivityKind) {
   const kind = single(params, "notice");
-  const schedule = kind === "schedule";
-  if (schedule ? panel !== "schedule" : panel !== "team") return null;
-  if (!schedule && kind !== "team_request" && kind !== "team_result") return null;
-  if (params.has(schedule ? "target" : "activity")) return null;
+  const rule = displayOf(panel).notice;
+  if (!kind || !rule || !blockDefinition(panel).notifications.includes(kind)) return null;
+  if (params.has(rule.address === "activity" ? "target" : "activity")) return null;
   const parsed = NotificationTarget.safeParse({
     kind,
     event_id: single(params, "notice_event"),
-    target_id: single(params, schedule ? "activity" : "target"),
+    target_id: single(params, rule.address),
     version: Number(single(params, "notice_version")),
   });
   return parsed.success && parsed.data.event_id === eventId.toLowerCase() ? parsed.data : null;
@@ -41,30 +46,12 @@ export function activityLink(
 }
 
 function matches(activity: ActivityView, notice: NotificationTarget, ended: boolean) {
-  if (!activity.open) return false;
-  const { target_id: id, version } = notice;
-  if (notice.kind === "schedule")
-    return (
-      activity.kind === "schedule" &&
-      activity.id === id &&
-      activity.version >= version &&
-      activity.config.items.some((item) => activity.data.favorites.includes(item.id))
-    );
-  if (activity.kind !== "team") return false;
-  const { teams, my_team_id } = activity.data;
-  if (notice.kind === "team_request" && version === 1 && stageOf(activity, ended) === "active")
-    return teams.some(
-      (team) =>
-        !team.hidden &&
-        team.id === my_team_id &&
-        team.applicants?.some((applicant) => applicant.application_id === id),
-    );
-  if (notice.kind !== "team_result" || version !== 2) return false;
-  return teams.some(
-    (team) =>
-      !team.hidden &&
-      team.my_application?.id === id &&
-      (team.my_application.status === "accepted" || team.my_application.status === "rejected"),
+  const rule = displayOf(activity.kind).notice;
+  return (
+    activity.open &&
+    !!rule &&
+    blockDefinition(activity.kind).notifications.includes(notice.kind) &&
+    rule.matches(activity, notice, stageOf(activity, ended) === "active")
   );
 }
 
