@@ -171,7 +171,7 @@ it.each([
   ["/events/1", "event"],
   ["/events/1/activities", "event"],
   ["/events/1/roster", "event"],
-  ["/events/1/notifications", "event"],
+  ["/events/1/notifications/a/read", "event"],
   ["/invites/code", "event"],
   ["/invites/code/join", "event"],
   ["/conversations", "agent"],
@@ -192,27 +192,65 @@ it.each([
 });
 
 describe("活动服务的路由", () => {
-  it("站内信及本人已读操作走通知服务，不截断相邻活动路径", () => {
-    for (const suffix of ["", "/a/open", "/a/read", "/read-all"]) {
-      expect(routeFor("/api/events/1/notifications" + suffix)).toBe("notify");
-    }
+  it("站内信读取由入口复核，本人已读操作仍走通知模块，不截断相邻路径", () => {
+    for (const suffix of ["", "/a/open"])
+      expect(routeFor("/api/events/1/notifications" + suffix)).toBeUndefined();
+    for (const suffix of ["/a/read", "/read-all"])
+      expect(routeFor("/api/events/1/notifications" + suffix, "POST")).toBe("notify");
     expect(routeFor("/api/events/1/notifications-other")).toBe("event");
   });
-  it("报名和成员的路径转给 signup，活动本身和邀请页仍归 event", () => {
+  it("准备交付名单时由入口复核，报名和成员操作仍交给 signup", () => {
     for (const path of [
       "/api/events/1/leave",
-      "/api/events/1/members",
       "/api/events/1/members/2/duties",
       "/api/invites/abc/join",
-      "/api/invites/abc/people",
     ]) {
       expect(routeFor(path)).toBe("signup");
+    }
+    for (const path of ["/api/events/1/members", "/api/invites/abc/people"]) {
+      expect(routeFor(path)).toBeUndefined();
+      expect(routeFor(path, "HEAD")).toBeUndefined();
     }
     expect(routeFor("/api/events/1")).toBe("event");
     for (const path of ["/api/invites/abc", "/api/invites/abc/poster/2", "/api/events/1/poster"]) {
       expect(routeFor(path)).toBe("share");
     }
   });
+});
+
+it.each([
+  ["GET", "/events/by-conversation/second", "agent"],
+  ["POST", "/events/first/conversation", "agent"],
+  ["POST", "/events/first/conversation/second/review", "agent"],
+  ["GET", "/events/first/conversations", "event"],
+  ["POST", "/events/first/conversation/second/other", "event"],
+  ["GET", "/events/first/notifications", "local"],
+  ["GET", "/events/first/notifications/second/open", "local"],
+  ["POST", "/events/first/notifications/second/read", "event"],
+  ["POST", "/events/first/notifications/read-all", "event"],
+  ["GET", "/contacts/requests", "contact"],
+  ["POST", "/contacts/requests", "local"],
+  ["PATCH", "/contacts/requests/first", "contact"],
+  ["GET", "/invites/sample/people", "local"],
+  ["GET", "/events/first/members", "local"],
+  ["PATCH", "/events/first/members/second", "event"],
+])("%s %s 保留旧地址并交给 %s", async (method, path, host) => {
+  const options = targets();
+  for (const key of SERVICE_HOSTS) options.urls[key] = "http://" + key;
+  const fetch = vi.fn<typeof globalThis.fetch>(async () => new Response(null, { status: 204 }));
+  const local = vi.fn(options.local);
+  const app = createGateway({ ...options, local, fetch });
+  const response = await app.request("/api" + path + "?trace=1", { method });
+  if (host === "local") {
+    expect(await response.json()).toEqual({ path: "/api" + path });
+    expect(fetch).not.toHaveBeenCalled();
+    return;
+  }
+  expect(local).not.toHaveBeenCalled();
+  expect(fetch).toHaveBeenCalledExactlyOnceWith(
+    "http://" + host + "/api" + path + "?trace=1",
+    expect.objectContaining({ method }),
+  );
 });
 
 describe("画像服务的路由", () => {
