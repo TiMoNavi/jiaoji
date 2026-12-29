@@ -8,9 +8,17 @@
 
 产品方在 2026-12-26 确认“停点 1 通过”，又于 2026-12-27 在 [#55](https://github.com/TiMoNavi/jiaoji/pull/55#issuecomment-8114203300) 确认“停点 2 通过”，四项均选 A。阶段 3 从 `codex/phase-2` 继续。优先完成活动主页和个人说明书，首批手机图已先交。**到停点 3 为止，下一阶段须等产品方明确说“停点 3 通过”。** 原话和当前状态见[进度](progress.md)。
 
+2026-12-29，产品方在 [#56](https://github.com/TiMoNavi/jiaoji/pull/56#issuecomment-8177041946) 要求修订三处，又[补充](https://github.com/TiMoNavi/jiaoji/pull/56#issuecomment-8178479037)本轮的可扩展性要求。按[第四轮批复](reviews/stop-3-round-4.md)重新送审。先看[个人主页与活动助手的两段录像](https://github.com/TiMoNavi/jiaoji/blob/codex/review-phase-3/review/phase-3/revision-4/README.md)，再看[逐项核对](phase-3/revision-4.md)、[八对申请](phase-3/revision-4-drafts.md)和[十二问的原文、核验和用量](phase-3/revision-4-assistant.md)。
+
+- 个人主页和场内完整画像共用“联系我”。底部跳转到正文。能不能看、能看哪一项都在交付前复核。老图沿用本人权限。添加二维码种类看[种类说明](../packages/schema/src/contact-methods.ts)。
+- 起草前先读双方获准的资料，选择按本版话题编号核对。助手要解释找人依据和图上的数据。找人、起草和助手都无权读取联系渠道。
+- [最新留言](https://github.com/TiMoNavi/jiaoji/pull/56#issuecomment-8178975262)已确认主办方后台样稿。阶段 3B 仍未启动。只有收到“停点 3 通过”才按第 5.6 节、后台样稿和 KICKOFF 的顺序接手。
+
+### 第三轮记录
+
 产品方于 2026-12-28 在 [#56 第三轮留言](https://github.com/TiMoNavi/jiaoji/pull/56#issuecomment-8153094367) 回复“停点 3 还不通过（第三轮）”。这次按[第三轮批复](reviews/stop-3-round-3.md)修订。阶段 3B 的扩展标准、团队和项目海报，以及阶段 4 都未开始。
 
-- 本轮先看[手机录屏与双端图册](https://github.com/TiMoNavi/jiaoji/blob/codex/review-phase-3/review/phase-3/revision-3/README.md)，再看[第 9 节复核](phase-3/revision-3.md)、[申请草稿](phase-3/revision-3-drafts.md)、[名单与缺席原因](phase-3/revision-3-roster.md)和[助手五轮实测](phase-3/revision-3-assistant.md)。分工、检查、费用和限制见[进度](progress.md)。D117–D122 记录新决定。
+- 当时的[手机录屏与双端图册](https://github.com/TiMoNavi/jiaoji/blob/codex/review-phase-3/review/phase-3/revision-3/README.md)，再看[第 9 节复核](phase-3/revision-3.md)、[申请草稿](phase-3/revision-3-drafts.md)、[名单与缺席原因](phase-3/revision-3-roster.md)和[助手五轮实测](phase-3/revision-3-assistant.md)。分工、检查、费用和限制见[进度](progress.md)。D117–D122 记录新决定。
 - 活动助手在同一段对话里回答日程、找人和展示能力图。查原话时再核授权。全场图按人去重，主办方没有开放名单就不能查看。对话按主要需求逐批判断，刷卡只排序。照片缺省时沿用自带卡通头像。简卡保留横向 16:9，理由放在对话里。
 - 进入星球后，核对前不能发、看不到人。名单未开放时有光点和说明，名单已开放时最多展示 24 个可推荐的人。点选与重返页面都要重新核对。长按过场随刷卡页停用清除，浏览器后退不会自己再跳入。
 - 同意一次成为好友。双方只见对方允许给好友看的联系渠道。每人每场每天默认发 20 次，积压 20 条暂停推荐。撤回已送达的申请后，同场同方向默认再发一次。`CONTACT_WITHDRAW_RESEND_LIMIT=0` 可禁止重发。补一句、跨日或重新入场不恢复重发次数。
@@ -60,11 +68,11 @@
 
 ## 5. 验证范围
 
-[进度](progress.md)记录命令、版本和中途失败。[第三轮核对](phase-3/revision-3.md)区分了真实模型调用、网页回放、模拟登录、真实网关和数据库测试。首次评审及前两轮的浏览器、构建和启动结果只说明当时的版本，见[第二轮](phase-3/revision-2.md)、[第一轮](phase-3/revision.md)和[首次送审记录](phase-3/verification.md)。
+[进度](progress.md)记录命令、版本和中途失败。[第四轮核对](phase-3/revision-4.md)区分了真实模型调用、网页回放、模拟登录、真实网关和数据库测试。首次评审及前两轮的浏览器、构建和启动结果只说明当时的版本，见[第二轮](phase-3/revision-2.md)、[第一轮](phase-3/revision.md)和[首次送审记录](phase-3/verification.md)。
 
 ## 6. 接下来做什么
 
-停点 3 看[第三轮评审](https://github.com/TiMoNavi/jiaoji/blob/codex/review-phase-3/review/phase-3/revision-3/README.md)的两段手机录屏，再对照三档卡片、不同宽度的说明书和三种能力图的原话。没收到产品方明确的“停点 3 通过”前暂停。通过后先做阶段 3B，完成其独立停点。
+停点 3 看[第四轮评审](https://github.com/TiMoNavi/jiaoji/blob/codex/review-phase-3/review/phase-3/revision-4/README.md)的两段手机录屏，再对照解锁前后的完整画像、八份申请和十二次助手回答。没有收到产品方明确的“停点 3 通过”前暂停。通过后再做阶段 3B，完成其独立停点。
 
 阶段 4 单列真实设备、外部平台、故障恢复、备份、压测和真人试用。现场板块的并发写入会排队，300 人同时签到等指标须实测。域名、部署、真实登录和发消息另经批准。转让创建者、未注册嘉宾展示、自建助手等以[后续规划](product/plan.md)为准。
 

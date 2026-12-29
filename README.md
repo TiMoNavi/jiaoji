@@ -6,7 +6,15 @@
 - **我的画像**。活动里最主要的板块。可先交资料，再快填、聊几轮、交照片，或全程手填。发布时选择卡片里的经历短句，说明书保留原文。下一场能直接沿用。本人选择公开后，可分享链接和同版的 1080 像素宽长图。
 - **活动助手和推荐**。本场开了活动问答，没发布画像也能问日程。发布后，在同时开放问答和找人的活动里，可以在同一段对话里问日程、找人、看能力图，点开核对原话。全场图还需本场名单查看权。也能从“找人”刷卡，按阶段找队友、找人帮忙或认识作品作者。点卡片看同场说明书，私密需要不写进理由。
 
-## 停点 3 · 2026-12-29 第三轮修订
+## 停点 3 · 2026-12-29 第四轮修订
+
+[两段手机录屏与双端图册](https://github.com/TiMoNavi/jiaoji/blob/codex/review-phase-3/review/phase-3/revision-4/README.md) · [第 8 节逐项核对](docs/phase-3/revision-4.md) · [八对人的申请原文](docs/phase-3/revision-4-drafts.md) · [十二问和模型费用](docs/phase-3/revision-4-assistant.md) · [产品方批复](docs/reviews/stop-3-round-4.md)
+
+先看周禾打开乔木的个人主页。点“联系我”里的小锁就能看到下一步。同场可以申请认识。乔木同意后，原处能放大二维码、复制文字。底部“看联系方式”直接跳回该栏。在活动里打开完整画像也一样。本人可以按项改可见范围，以前存的图仍只给自己看。
+
+申请窗先列想聊的事。如果你填过“这场想找”且有人对得上，会自动写一份草稿。否则先选话题或自己写。看活动助手的录像，可以跟着林禾找做过木工的人，再看对方、双方和全场三张图。点图上的内容能查到依据。
+
+### 2026-12-29 第三轮修订记录
 
 [两段手机录屏、三种图表与说明书对照](https://github.com/TiMoNavi/jiaoji/blob/codex/review-phase-3/review/phase-3/revision-3/README.md) · [第 9 节逐项核对](docs/phase-3/revision-3.md) · [五对申请与经历短句](docs/phase-3/revision-3-drafts.md) · [45 组说法](docs/phase-3/revision-3-roster.md) · [助手实测和费用](docs/phase-3/revision-3-assistant.md) · [产品方批复](docs/reviews/stop-3-round-3.md)
 

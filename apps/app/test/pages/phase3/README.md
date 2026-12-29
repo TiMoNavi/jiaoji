@@ -80,6 +80,25 @@ node --import tsx apps/app/test/pages/phase3/scenes/run.mjs "$review/films" all 
 - [01 建场](host-movie.mjs)、[03 说明书](manual-movie.mjs)、[04 推荐](meeting-movie.mjs) 需要已授权的模型实测记录。首个参数仍是输出目录。第二个参数分别为仓库外的起草结果 JSON、访谈记录目录、推荐和发布记录目录，第三个为 `both`。输入校验见[起草](host-movie-data.mjs)、[访谈](manual-evidence.mjs)和[选人](meeting-evidence.mjs)。它们只重放核对过的结果，不会发起新的付费请求。原始记录不随代码分发。缺少材料时请注明“未录”，不要用预写台词替代。
 - 公共评审分支仅放核对过的画面、录屏和说明。运行目录中的状态文件、原始请求、会话、凭据和个人资料不得一起上传。
 
+## 第四轮的联系栏与助手四问
+
+一定使用独立的虚构测试账号。输出目录和核准后的模型记录都放在仓库外。下面两种走查分开执行，以免本机样例接口与真实测试网关混用。它们不会再调用模型。
+
+1. [联系栏](revision-4/contact-walk.mjs)连接[本机网关联调](../../../../../scripts/e2e/README.md)，用模拟登录和真实发布、报名、申请、同意及解除接口。在专用测试库启动 `E2E_KEEP=1`，前端连接相同网关，另一个终端保留同一组 `E2E_ORIGIN`、`API_ORIGIN` 和端口。浏览器只在起草边界回放[周禾和乔木的核准结果](../../../../../docs/phase-3/revision-4-drafts.md)。`$draftRecord` 是该组含 `mine`、`theirs`、`need`、`message` 的原始对象，或包含该组及其回执核对结果的数组。输入必须通过[原文和摘要检查](revision-4/contact-pair.mjs)。
+2. [助手四问](revision-4/assistant-film.mjs)按本页开头的方式用 Next 和本机样例接口，采用测试用的示例域名。将 `$assistantRecord` 设为同一段[木工组](../../../../../docs/phase-3/revision-4-assistant.md)核准的四轮原始记录。需要四人的授权引用、名单、实际推荐的乔然详情、三图、事件及匹配的已复核回答。只有收到过的模型输出能作输入。缺原始记录时可看图册和报告，不用手写答复代替。
+
+```powershell
+# 在保留联调进程的终端之外，先跑联系栏
+$env:PAGE_TEST_EXAMPLE = "0"
+node --import tsx apps/app/test/pages/phase3/revision-4/contact-walk.mjs "$review/contact" "$draftRecord"
+
+# 切回本机样例接口后，另跑助手
+$env:PAGE_TEST_EXAMPLE = "1"
+node --import tsx apps/app/test/pages/phase3/revision-4/assistant-film.mjs "$review/assistant-four" "$assistantRecord" both film
+```
+
+两条命令都走手机和电脑。每条只录手机。助手改用 `preview` 只拍照，不录影。联系栏脚本检查接口和源码未提前返回号码或图片地址、旧版上传和本人主动开放、申请入口、两边的授权与恢复、放大、复制及解锁前后的尺寸和位置。复制检查只在测试页面内存进行，不读取系统剪贴板。时间与限制见[本轮复核](../../../../../docs/phase-3/revision-4.md)。
+
 ## 第三轮的好友申请、说明书和活动助手
 
 先看[第 9 节逐项核对](../../../../../docs/phase-3/revision-3.md)和[手机录屏与图册](https://github.com/TiMoNavi/jiaoji/blob/codex/review-phase-3/review/phase-3/revision-3/README.md)。下面先用虚构接口，沿用上面的网页地址。每条命令结束再启动下一条。本机检查可能显示专门用于测试的联系渠道，例如 [visibility](visibility.mjs) 的本人联系方式，整套输出不要直接放到演示分支。
@@ -114,11 +133,11 @@ node --import tsx apps/app/test/pages/phase3/revision-3/assistant-film.mjs "$rev
 **右滑录屏**用同一套本机网关、回环地址和模拟登录。按联调说明加 `E2E_KEEP=1`，待联调通过，在另一个终端设置同一组 `API_ORIGIN`、`E2E_ORIGIN` 和端口。只在全新的专用测试环境中使用，会创建虚构账号、活动和已发布画像。用完在保留服务的终端结束联调。
 
 ```powershell
-node --import tsx apps/app/test/pages/phase3/revision/pair-movie.mjs "$review/swipe" "$records/approved-request.json"
+node --import tsx apps/app/test/pages/phase3/revision/pair-movie.mjs "$review/swipe" "$draftRecord"
 node --import tsx apps/app/test/pages/phase3/revision/pair-drawer.mjs "$review/drawer"
 ```
 
-[脚本](revision/pair-film.mjs)使用自带的卡通头像。把仓库外的 `$records/approved-request.json` 设为[第一对人物](../../../../../docs/phase-3/revision-3-drafts.md)通过核对的真实草稿，只含 `mine`、`theirs` 和 `message`。程序会逐字核对两个虚构人物的依据，只重放起草结果，发送、收件和一次同意走本机网关。录制结束后，程序在镜头外分别核对两边实际读到的值。第二条命令用另外两对账号，双端核对侧栏中的来信、暂放和撤回。
+[脚本](revision/pair-film.mjs)使用自带的卡通头像。第一条使用与第四轮联系栏相同的 `$draftRecord`。程序逐字核对周禾、乔木的虚构原话，只回放本次核准的起草结果，实际发送和同意仍走本机网关。第二条命令用另外两对账号，双端核对侧栏中的来信、暂放和撤回。
 
 **第二轮星球录屏**保留单轮找人和过渡检查。第三轮同场五轮改用上面的活动助手。星球脚本使用上文的示例域名、本机 14771 样例接口和已获授权的虚构样例记录。把 `$records` 设为仓库外的记录目录。这个流程和上面的联调分开运行。
 

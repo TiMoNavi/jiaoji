@@ -55,13 +55,15 @@ E2E_INVITATIONS=1 E2E_ORIGIN=http://127.0.0.1:14772 API_ORIGIN=http://127.0.0.1:
 
 使用上面相同的本机地址、前端和新建的联调测试库。将第二条命令里的 `E2E_INVITATIONS=1` 替换成 `E2E_STOP3=1`，也可以两项一起启用。Chrome 会在 390 和 1440 两种宽度分别注册主办方和三名虚构来宾，完成两场问卷、画像确认与发布、刷卡、关闭申请窗、发送后撤回和暂放。右滑打开申请窗，写好理由后点“发送申请”才送达。用两对尚未成为好友的账号分别核对消息和刷卡两个入口，收件人看到原理由，点一次“同意”就成为好友。程序会核对本人答卷与双方获准查看的联系方式，不保存屏幕内容。使用模拟登录和手填画像，不需要付费模型。
 
-另录手机演示时，在仓库根目录运行下面的命令，将两个占位符换成本机路径。
+另录第四轮手机演示时，以 `E2E_KEEP=1` 保留全新的测试网关。使用相同的回环地址和端口，从仓库根目录执行下列命令。把两个占位符换成本机路径。
 
 ```sh
-node --import tsx apps/app/test/pages/phase3/revision/pair-movie.mjs <仓库外输出目录> <已复核的申请理由.json>
+node --import tsx apps/app/test/pages/phase3/revision-4/contact-walk.mjs <仓库外输出目录> <已核准的第一对真实申请结果.json>
 ```
 
-只用本机虚构人物已复核的 DeepSeek 回包。UTF-8 文件只放一个对象，字段为 `mine`、`theirs` 和 `message`。前两项分别摘自 [seekerFacts](../../apps/app/test/pages/phase3/revision/pair-stage.mjs) 和 [helperProfile](../../apps/app/test/pages/phase3/revision/event.mjs)。理由须含这两段原话，最多 80 字，不含联系方式。录制时回放起草结果，展开双方依据，点发送后由对方在刷卡时同意。停止录制后再通过接口核对好友渠道，画面中不展示联系方式。
+[联系栏走查](../../apps/app/test/pages/phase3/revision-4/contact-walk.mjs)从个人主页和活动内完整画像各走一遍。独立创建两位虚构来宾、主办方和场外观察者。回放用的申请理由与双方授权原话见[第一对虚构人物](../../docs/phase-3/revision-4-drafts.md)。只回放这条起草结果，发送、同意、解除和权限复核仍由本机网关完成。文字用保留域，图片是无编码的棋格示意。示例数据和录屏细节见[页面脚本说明](../../apps/app/test/pages/phase3/README.md)。常规 `E2E_STOP3=1` 不会录制该片。
+
+`pnpm e2e` 的[联系权限用例](profile-contacts.mjs)涵盖两入口、旧客户端、同场及好友受众、解除后的旧地址和注销。另用隔离进程，在加载共享说明时只增加一种虚构二维码，按同一份路由和数据表测通。运行 `node --test --test-concurrency=1 scripts/e2e/profile-contacts.test.mjs scripts/e2e/discovery.test.mjs` 同时复核申请话题与无可用模型时的手写路径。
 
 ## 接前端手动看
 
