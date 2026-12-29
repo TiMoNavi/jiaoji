@@ -55,7 +55,6 @@ export async function delayedCards(db: Db) {
     room.signups,
     room.service.report,
     { gates: room.gateLookup },
-    { publishedUserIds: room.publishedUserIds },
     () => new Date(room.now),
   );
   const begin = () => room.now.setTime(Date.parse(next));

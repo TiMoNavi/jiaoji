@@ -5,7 +5,8 @@ import { CONTACT_INTERNAL } from "@jiaoji/schema";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { contactAccessLog, contactGrants } from "../src/db";
-import { contactCallers, createContactService } from "../src/main";
+import { createContactService } from "../src/main";
+import { contactCallers } from "./fixtures/entry";
 import { createContactApi } from "../src/public";
 import { campus } from "./fixtures/campus";
 
@@ -181,11 +182,10 @@ it("权限核验期间撤销介绍不会保留待办或反馈来源，上游失�
 });
 
 it("仅 match 可查反馈资格、仅 api 可取本人计数，契约不接收多余字段", () => {
-  const callers = { api: "a", match: "m", notify: "n", profile: "p" };
-  expect(Object.keys(contactCallers("meetingSource", callers))).toEqual(["match"]);
-  expect(Object.keys(contactCallers("incomingSource", callers))).toEqual(["match"]);
-  expect(Object.keys(contactCallers("availableIntroductions", callers))).toEqual(["notify"]);
-  expect(Object.keys(contactCallers("pending", callers))).toEqual(["api"]);
+  expect(contactCallers("meetingSource")).toEqual(["match"]);
+  expect(contactCallers("incomingSource")).toEqual(["match"]);
+  expect(contactCallers("availableIntroductions")).toEqual(["api"]);
+  expect(contactCallers("pending")).toEqual(["api"]);
   for (const method of [
     "contactSection",
     "contactImage",
@@ -193,7 +193,7 @@ it("仅 match 可查反馈资格、仅 api 可取本人计数，契约不接收�
     "setQrAudience",
     "confirmRead",
   ])
-    expect(Object.keys(contactCallers(method, callers))).toEqual(["api"]);
+    expect(contactCallers(method)).toEqual(["api"]);
   const { pending, meetingSource } = CONTACT_INTERNAL;
   const pair = { event_id: randomUUID(), user_id: randomUUID() };
   expect(pending.input.safeParse({ ...pair, grant_id: randomUUID() }).success).toBe(false);
@@ -217,15 +217,17 @@ it("旧共享令牌不能访问需要区分调用者的新接口", async () => {
     token,
     contactKey: randomUUID(),
     eventUrl: origin,
-    signupUrl: origin,
     identityUrl: origin,
-    matchUrl: origin,
     fetch: async () => {
       throw Error("不应发起内部调用");
     },
   });
   for (const method of [
     "pending",
+    "pendingIntroductions",
+    "submitIntroduction",
+    "notificationTarget",
+    "introductionSource",
     "meetingSource",
     "availableIntroductions",
     "incomingSource",
@@ -278,10 +280,8 @@ it("具名 api 可读空待办，不能代推荐服务确认见面，其他服�
     token: randomUUID(),
     contactKey: randomUUID(),
     callers: { api: hash, profile: hash },
-    signupUrl: origin,
     eventUrl: origin,
     identityUrl: origin,
-    matchUrl: origin,
     fetch: async () => {
       throw Error("空待办无需查询其他服务");
     },

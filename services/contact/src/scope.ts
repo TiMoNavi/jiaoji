@@ -2,7 +2,6 @@ import type {
   EVENT_INTERNAL,
   IDENTITY_INTERNAL,
   InternalApi,
-  MATCH_INTERNAL,
   SIGNUP_INTERNAL,
   EventGate,
 } from "@jiaoji/schema";
@@ -22,7 +21,6 @@ export interface ExchangeServices extends Directory {
   dailyRequestLimit?: number;
   withdrawResendLimit?: number;
   signups: Directory["signups"] & Pick<InternalApi<typeof SIGNUP_INTERNAL>, "memberships">;
-  match?: Pick<InternalApi<typeof MATCH_INTERNAL>, "recommendationSource">;
 }
 
 type EventPair = Pick<typeof contactGrants.$inferSelect, "requesterId" | "targetId" | "eventId">;

@@ -4,7 +4,7 @@ import type { CardReader } from "@jiaoji/server";
 import type { createPlazaService } from "./plaza";
 import type { createEventService } from "./service";
 /** event 对其他模块开放的读接口（13 第 4 节）。其他模块不直接查它的表。 */
-import type { EVENT_INTERNAL, InternalApi } from "@jiaoji/schema";
+import type { EVENT_INTERNAL, EVENT_CHAT_INTERNAL, InternalApi } from "@jiaoji/schema";
 import {
   eventChatEdits,
   eventPostComments,
@@ -107,4 +107,21 @@ export function createEventApi(
     context: async ({ event_id }) => ({ context: await service.context(event_id) }),
   };
   return { ...api, lockedGate, lockedBrief };
+}
+
+/** 对话服务核实会话，活动模块只接收具名调用并重新检查管理权。 */
+export function createEventChatApi(
+  service: ReturnType<typeof createEventService>,
+): InternalApi<typeof EVENT_CHAT_INTERNAL> {
+  return {
+    async chatAccess({ user_id, event_id }) {
+      await service.get(user_id, event_id);
+      return {};
+    },
+    async createChatDraft({ user_id }) {
+      return { event_id: (await service.create(user_id, {})).id };
+    },
+    chat: ({ user_id, event_id, conversation_id, decision }) =>
+      service.chat(user_id, event_id, conversation_id, decision),
+  };
 }

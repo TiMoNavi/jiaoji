@@ -1,6 +1,5 @@
 import { randomUUID } from "node:crypto";
 import type { Db } from "@jiaoji/db";
-import type { Conversations } from "@jiaoji/server";
 import { createApp } from "@jiaoji/server";
 import { createEventModule, type EventAuthentication } from "../../src/index";
 import type { EventSignups } from "../../src/service";
@@ -12,16 +11,6 @@ const origin = "https://studio.example";
 const session: EventAuthentication = async (req) => req.headers.get("x-person");
 const unexpected = async (): Promise<never> => {
   throw new Error("不应调用聊天");
-};
-
-const chats: Conversations = {
-  find: unexpected,
-  create: unexpected,
-  unbindEvent: unexpected,
-  eventId: unexpected,
-  bindEvent: unexpected,
-  userTexts: unexpected,
-  latestUserAt: unexpected,
 };
 
 const signups: EventSignups = {
@@ -67,7 +56,6 @@ export function phaseServer(db: Db, clock: () => Date, options: EnrollmentOption
       counts: options.counts ?? signups.counts,
     },
     rosters: options.rosters ?? { enrollment: unexpected },
-    conversations: chats,
     cards: options.cards ?? (async () => new Map()),
   });
   const app = createApp([module.register]).app;

@@ -7,18 +7,6 @@ import { AppError } from "@jiaoji/server";
 import type { Db } from "@jiaoji/db";
 import type { MemberRow, Transaction } from "./types";
 
-// 画像服务不可用时，场内不标“有画像”，场外不展示任何个人信息。
-export const publishedAmong = (runtime: SignupRuntime, ids: string[], publicOnly = false) => {
-  const { publications } = runtime;
-  return publications.publishedUserIds({ ids }).then(
-    (result) => new Set(publicOnly ? result.public_ids : result.ids),
-    (error: unknown) => {
-      console.warn("画像服务不可用", error);
-      return new Set<string>();
-    },
-  );
-};
-
 /** 我是有效成员或主办方的已发布活动，最近创建的在前 */
 export async function memberEvents(runtime: SignupRuntime, userId: string): Promise<EventGate[]> {
   const { db, events } = runtime;

@@ -14,11 +14,8 @@ const origin = "https://sample.invalid";
 const connection = {
   identityUrl: origin,
   eventUrl: origin,
-  signupUrl: origin,
   profileUrl: origin,
-  activityUrl: origin,
   contactUrl: origin,
-  rosterUrl: origin,
   token: "fixture",
   callers: Object.fromEntries(
     ["agent", "api", "contact"].map((c) => [
@@ -63,6 +60,10 @@ const fetch: typeof globalThis.fetch = async (url) => {
       return Response.json({ events: [gate] });
     case "/internal/signup/roster":
       return Response.json({ members: [{ id: user, admission_id: admission, role: "member" }] });
+    case "/internal/activity/publicationTargets":
+      return Response.json({ targets: [{ user_id: user, admission_id: admission }] });
+    case "/internal/profile/publishedUserIds":
+      return Response.json({ ids: published ? [user] : [], public_ids: [] });
     case "/internal/profile/matchEvidence":
       return Response.json({
         viewer_published: published,
@@ -153,7 +154,8 @@ function serviceRoutes() {
       });
     expect((await check("fixture")).status).toBe(401);
     expect((await check("contact.fixture-contact")).status).toBe(401);
-    expect((await check("api.fixture-api", "recommendationSource")).status).toBe(401);
+    expect((await check("contact.fixture-contact", "recommendationSource")).status).toBe(401);
+    expect((await check("api.fixture-api", "recommendationSource")).status).toBe(400);
     expect((await check("agent.fixture-agent", "feedbackSummary")).status).toBe(401);
     published = true;
     expect(await (await check("agent.fixture-agent")).json()).toEqual({ visible: true });

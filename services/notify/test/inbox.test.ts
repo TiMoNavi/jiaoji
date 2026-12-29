@@ -7,7 +7,7 @@ import { createApp } from "@jiaoji/server";
 import { beforeAll, afterAll, expect, it, vi } from "vitest";
 import { notificationPoll } from "../src/consume";
 import { createNotifyModule } from "../src";
-import { createNotifyService } from "../src/service";
+import { entryReads, notificationFixture, readRoutes } from "./entry";
 import { fixture } from "./fixture";
 
 let database: Awaited<ReturnType<typeof createTestDb>>;
@@ -137,8 +137,8 @@ it("活动、账号、收件人和 Origin 不可从状态变化或参数中绕�
   await publish();
   const origin = "https://workshop.example";
   const session = vi.fn(async (): Promise<string | null> => null);
-  const { register } = createNotifyModule(db, session, origin, sources);
-  const { app } = createApp([register]);
+  const { register, internal } = createNotifyModule(db, session, origin, sources);
+  const { app } = createApp([register, readRoutes(session, origin, entryReads(internal, sources))]);
   const root = "/api/events/" + event + "/notifications";
   const get = (suffix = "") => app.request(root + suffix);
   const post = (suffix: string, sent: string) =>
@@ -193,7 +193,7 @@ it("服务中断、重启和重复消费后补一次，不阻塞后来的消息"
   await service.flush();
   expect((await service.summary(first, event)).unread_count).toBe(0);
   sources.signups.activeMembers = original;
-  const restarted = createNotifyService(db, sources);
+  const restarted = notificationFixture(db, sources);
   await queue({ ...request, target_id: randomUUID() });
   await restarted.flush();
   expect((await restarted.summary(first, event)).unread_count).toBe(1);

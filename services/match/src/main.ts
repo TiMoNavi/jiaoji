@@ -2,6 +2,7 @@
 import { createDb, type Db } from "@jiaoji/db";
 import {
   ACTIVITY_INTERNAL,
+  ACTIVITY_PUBLICATION,
   CONTACT_EXCHANGE,
   MATCH_INTERNAL,
   ROSTER_INTERNAL,
@@ -32,14 +33,12 @@ import { createNeedsService } from "./needs/service";
 import { createMatchModule } from "./routes";
 import type { MatchService } from "./service";
 import { createMatchTools } from "./tools";
+import { checkMatchDatabase, checkMatchEnvironment } from "./isolation";
 
 export interface Connections {
   identityUrl: string;
   eventUrl: string;
-  signupUrl: string;
-  activityUrl: string;
   profileUrl: string;
-  rosterUrl: string;
   contactUrl: string;
   token: string;
   callers?: CallerHashes;
@@ -49,14 +48,23 @@ export interface Connections {
 /** 推荐及本场需要使用的外部服务 */
 export function remoteSources(connection: Connections) {
   const { token, fetch } = connection;
+  const { pendingIntroductions, incomingSource, meetingSource } = CONTACT_EXCHANGE;
   const at = (url: string) => ({ url, token, fetch });
   return {
     identity: internalClient("identity", IDENTITY_INTERNAL, at(connection.identityUrl)),
     events: internalClient("event", EVENT_INTERNAL, at(connection.eventUrl)),
-    signups: internalClient("signup", SIGNUP_INTERNAL, at(connection.signupUrl)),
-    activities: internalClient("activity", ACTIVITY_INTERNAL, at(connection.activityUrl)),
-    contact: internalClient("contact", CONTACT_EXCHANGE, at(connection.contactUrl)),
-    rosters: internalClient("roster", ROSTER_INTERNAL, at(connection.rosterUrl)),
+    signups: internalClient("signup", SIGNUP_INTERNAL, at(connection.eventUrl)),
+    activities: internalClient(
+      "activity",
+      { ...ACTIVITY_INTERNAL, ...ACTIVITY_PUBLICATION },
+      at(connection.eventUrl),
+    ),
+    contact: internalClient(
+      "contact",
+      { pendingIntroductions, incomingSource, meetingSource },
+      at(connection.contactUrl),
+    ),
+    rosters: internalClient("roster", ROSTER_INTERNAL, at(connection.eventUrl)),
     profiles: internalClient("profile", PROFILE_INTERNAL, at(connection.profileUrl)),
   };
 }
@@ -90,7 +98,7 @@ export function createMatchServiceApp(
   }
   const { app } = createApp(modules);
   if (options.features) {
-    // 旧共享凭据不能证明是助手、联系还是报表服务。
+    // 旧共享凭据不能证明是助手、入口还是报表服务。
     const guard = options.callers ? internalGuard("match", "api", options) : () => false;
     const handle = internalHandler(MATCH_INTERNAL, options.features.internal, guard);
     app.post("/internal/match/:method", (c) => handle(c.req.param("method"), c.req.raw));
@@ -110,23 +118,37 @@ function connectionsFrom(env: NodeJS.ProcessEnv) {
   return {
     identityUrl: required("IDENTITY_SERVICE_URL"),
     eventUrl: required("EVENT_SERVICE_URL"),
-    signupUrl: required("SIGNUP_SERVICE_URL"),
-    activityUrl: required("ACTIVITY_SERVICE_URL"),
     profileUrl: required("PROFILE_SERVICE_URL"),
     contactUrl: required("CONTACT_SERVICE_URL"),
-    rosterUrl: required("ROSTER_SERVICE_URL"),
     ...serviceAuth(env, "match"),
   };
 }
 
+async function matchDatabase(url: string) {
+  let connection: ReturnType<typeof createDb>;
+  try {
+    connection = createDb(url);
+  } catch {
+    throw new Error("无法创建找人数据库连接，请检查服务配置");
+  }
+  try {
+    await checkMatchDatabase(connection.db);
+    return connection;
+  } catch (error) {
+    await connection.client.end().catch(() => console.warn("找人数据库连接未正常关闭"));
+    throw error;
+  }
+}
+
 async function main(env = process.env) {
+  checkMatchEnvironment(env);
   const required = requiredEnv(env);
   const connections = connectionsFrom(env);
   const exposure = exposureSettings(env);
   const apiKey = required("DEEPSEEK_API_KEY");
   const redisUrl = required("REDIS_URL");
   const origin = new URL(required("AUTH_PUBLIC_ORIGIN")).origin;
-  const { db, client } = createDb(required("DATABASE_URL"));
+  const { db, client } = await matchDatabase(required("DATABASE_URL"));
   const sources = remoteSources(connections);
   const redis = new Redis(redisUrl, {
     commandTimeout: 6000,

@@ -180,7 +180,6 @@ function connectServices() {
     db,
     () => new Date(),
     undefined,
-    { conversations: async () => ({ conversations: [] }) } as never,
     localSignups(db),
     localCards(accounts),
     createRosterApi(own.db as unknown as Db),

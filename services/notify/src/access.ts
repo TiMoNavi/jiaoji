@@ -1,5 +1,4 @@
 import type {
-  CONTACT_INTERNAL,
   InternalApi,
   NOTIFICATION_TARGET,
   NotificationKind,
@@ -14,7 +13,6 @@ type EventRef = { event_id: string };
 export interface NotifySources {
   clock?: () => Date;
   introductionWindowMs?: number;
-  availableIntroductions?: InternalApi<typeof CONTACT_INTERNAL>["availableIntroductions"];
   events: {
     gates: (input: {
       event_ids: string[];

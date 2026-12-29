@@ -1,7 +1,7 @@
 import type { Db } from "@jiaoji/db";
-import { isExportReminder } from "@jiaoji/schema";
+import { isExportReminder, type InternalApi, type NOTIFY_DELIVERY } from "@jiaoji/schema";
 import { log, type EventTx } from "@jiaoji/service-kit";
-import { and, asc, eq, gte, lte, sql } from "drizzle-orm";
+import { and, asc, eq, gte, lte, inArray, not, sql } from "drizzle-orm";
 import { currentPhase, now, published, type NotifySources } from "./access";
 import { deliveryQueue, notifications, type Job } from "./db";
 
@@ -27,7 +27,7 @@ async function audience(job: Job, sources: NotifySources) {
   return selected;
 }
 
-/** 消费延迟时重新核对，避免在介绍撤销或导出窗口结束后补发。 */
+/** 消费延迟时重新核对，避免在导出窗口结束后补发。 */
 async function stillRelevant(job: Job, sources: NotifySources, userId: string) {
   const result = await sources.notificationTarget?.({
     event_id: job.eventId,
@@ -63,7 +63,6 @@ async function recipients(job: Job, sources: NotifySources) {
     cards.filter((person) => person.status === "active").map((person) => person.id),
   );
   const selected = ids.filter((id) => eligible.has(id));
-  if (introduction && selected[0] && !(await stillRelevant(job, sources, selected[0]))) return [];
   return isExportReminder(job.kind) ? managerRecipients(job, sources, selected) : selected;
 }
 
@@ -124,19 +123,80 @@ async function retryLater(db: Db, job: Job, at: Date) {
   log("warn", "通知投递暂不可用，已安排重试", { attempt: job.attempts + 1 });
 }
 
-export async function flushDelivery(db: Db, sources: NotifySources) {
+// 只有单收件人的介绍进入待核队列。旧的空名单、多收件人等异常任务仍由普通循环丢弃。
+const needsReview = and(
+  inArray(deliveryQueue.kind, ["introduction", "introduction_result"]),
+  sql`coalesce(cardinality(${deliveryQueue.recipientIds}), 0) = 1`,
+)!;
+
+async function due(db: Db, sources: NotifySources, review: boolean) {
   const [job] = await db
     .select()
     .from(deliveryQueue)
-    .where(lte(deliveryQueue.retryAt, now(sources)))
+    .where(and(lte(deliveryQueue.retryAt, now(sources)), review ? needsReview : not(needsReview)))
     .orderBy(asc(deliveryQueue.retryAt), asc(deliveryQueue.sourceId))
     .limit(1);
-  if (!job) return 0;
+  return job;
+}
+
+async function finish(db: Db, sources: NotifySources, job: Job, expired: boolean) {
   try {
-    const ids = await recipients(job, sources);
+    const ids = expired ? [] : await recipients(job, sources);
     await db.transaction((tx) => deliver(tx, job, ids));
   } catch {
     await retryLater(db, job, now(sources));
   }
+}
+
+export async function flushDelivery(db: Db, sources: NotifySources) {
+  const job = await due(db, sources, false);
+  if (!job) return 0;
+  await finish(db, sources, job, false);
   return 1;
+}
+
+type Delivery = InternalApi<typeof NOTIFY_DELIVERY>;
+
+async function candidate(db: Db, sources: NotifySources) {
+  const job = await due(db, sources, true);
+  if (!job || (job.kind !== "introduction" && job.kind !== "introduction_result")) return null;
+  return {
+    source_id: job.sourceId,
+    revision: job.revision,
+    kind: job.kind,
+    event_id: job.eventId,
+    user_id: job.recipientIds![0]!,
+    target_id: job.targetId,
+    version: job.version,
+  };
+}
+
+export function deliveryApi(db: Db, sources: NotifySources): Delivery {
+  return {
+    async deliveryCandidate() {
+      return { job: await candidate(db, sources) };
+    },
+    async settleDelivery(input) {
+      const [job] = await db
+        .select()
+        .from(deliveryQueue)
+        .where(
+          and(
+            needsReview,
+            eq(deliveryQueue.sourceId, input.source_id),
+            eq(deliveryQueue.revision, input.revision),
+            eq(deliveryQueue.eventId, input.event_id),
+            eq(deliveryQueue.kind, input.kind),
+            eq(deliveryQueue.targetId, input.target_id),
+            eq(deliveryQueue.version, input.version),
+            lte(deliveryQueue.retryAt, now(sources)),
+          ),
+        );
+      // 账号清理、其他投递者和更晚的重试均会使原版本失效。
+      if (!job || job.recipientIds?.[0] !== input.user_id) return {};
+      if (input.status === "retry") await retryLater(db, job, now(sources));
+      else await finish(db, sources, job, input.status === "expired");
+      return {};
+    },
+  };
 }

@@ -41,7 +41,6 @@ async function admissions(status = "published", id: string = randomUUID()) {
       lockedGate: async () => gate,
     },
     rosters: formNotRequired,
-    publications: { publishedUserIds: async () => ({ ids: [], public_ids: [] }) },
     cards: async (ids) =>
       new Map(
         ids.map((id) => [

@@ -202,11 +202,17 @@ it.each(["quiet", "zero", "paused"] as const)(
   async (kind) => {
     const { load, s, service, settings, redis, claim } = fixture();
     const key = (await load()).items[0]!.recommendation_id;
-    const valid = () => service.source(s.actor, s.eventId, s.target, key);
-    expect(await valid()).toBe(true);
+    const valid = () =>
+      service.source({
+        user_id: s.actor,
+        event_id: s.eventId,
+        target_id: s.target,
+        recommendation_id: key,
+      });
+    expect(await valid()).toMatchObject({ available: true, proof: expect.any(Object) });
     settings[kind] = true;
     expect((await load([key])).items).toEqual([]);
-    expect(await valid()).toBe(false);
+    expect(await valid()).toEqual({ available: false, proof: null });
     expect(redis.eval).not.toHaveBeenCalled();
     expect(claim).toHaveBeenCalledTimes(1);
   },
@@ -226,11 +232,17 @@ it("普通刷卡号不能在星球复核，名单收起不影响原刷卡号", a
   const normal = rows[0]!.recommendationId;
   expect((await load([normal])).items).toEqual([]);
   const star = (await load()).items[0]!.recommendation_id;
-  const valid = (key: string) => service.source(s.actor, s.eventId, s.target, key);
-  expect(await valid(star)).toBe(true);
+  const valid = (key: string) =>
+    service.source({
+      user_id: s.actor,
+      event_id: s.eventId,
+      target_id: s.target,
+      recommendation_id: key,
+    });
+  expect(await valid(star)).toMatchObject({ available: true, proof: expect.any(Object) });
   access.visibility = "organizer";
-  expect(await valid(star)).toBe(false);
-  expect(await valid(normal)).toBe(true);
+  expect(await valid(star)).toEqual({ available: false, proof: null });
+  expect(await valid(normal)).toMatchObject({ available: true, proof: expect.any(Object) });
   rows.shift();
   s.ended = true;
   expect((await discover()).items.some((item) => item.kind === "person")).toBe(false);

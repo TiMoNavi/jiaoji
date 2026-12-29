@@ -7,6 +7,7 @@ import { projectsOf, type ProjectFact } from "../member-data";
 import { matchContext } from "../types";
 import { modelFact } from "../verify";
 import { isPlanetRecord, planetKey, planetRoster, stale, type Frame } from "./access";
+import { publishedForCards } from "./publications";
 import type { DiscoveryOptions } from "./options";
 
 export interface TeamRef {
@@ -77,7 +78,9 @@ export function forPlanet(frame: Frame): Search {
 }
 
 export async function teamCard(options: DiscoveryOptions, frame: Frame, ref: TeamRef) {
+  const published = await publishedForCards(options.sources, frame, "team");
   const { event_id, team } = await options.sources.activities.teamContext({
+    published,
     event_id: frame.event.id,
     user_id: frame.actor,
     activity_id: ref.board,

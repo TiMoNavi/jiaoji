@@ -3,7 +3,7 @@ import type { Db } from "@jiaoji/db";
 import type { DomainEventTopic, DomainEventPayload, NotificationRequest } from "@jiaoji/schema";
 import type { Redis } from "ioredis";
 import { expect, vi } from "vitest";
-import { createNotifyService, type NotifySources } from "../src/service";
+import { notificationFixture, type FixtureSources } from "./entry";
 import { createNotifyConsumer } from "../src/consume";
 
 function sourceFixture() {
@@ -15,7 +15,7 @@ function sourceFixture() {
   ]);
   const deleting = new Set<string>();
   const time = { now: Date.parse("2026-12-26T12:00:00Z") };
-  const sources: NotifySources = {
+  const sources: FixtureSources = {
     clock: () => new Date(time.now),
     events: {
       gates: async ({ event_ids }) => ({
@@ -43,7 +43,7 @@ function sourceFixture() {
   return { first, second, members, deleting, time, sources };
 }
 
-function stream(db: Db, sources: NotifySources) {
+function stream(db: Db, sources: FixtureSources) {
   const entries: [string, string[]][] = [];
   const redis = {
     xgroup: vi.fn(),
@@ -80,7 +80,7 @@ export function fixture(db: Db) {
     recipient_ids: [first, second],
   };
   const consume = stream(db, sources);
-  const service = createNotifyService(db, sources);
+  const service = notificationFixture(db, sources);
   const queue = (body: NotificationRequest = request, id?: string) =>
     consume("notification.requested", body, id);
   const publish = async (body: NotificationRequest = request, id?: string) => {

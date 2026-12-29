@@ -1,12 +1,10 @@
 import { randomUUID } from "node:crypto";
 import {
   ASSISTANT_BASE_TOOLS,
-  AssistantBinding,
-  ToolOwner,
   capabilityOfTool,
   contractToolName,
   UiDirective,
-  UiShowSkillsArgs,
+  type UiShowSkillsArgs,
   Uuid,
 } from "@jiaoji/schema";
 import type { ASSISTANT_INTERNAL, InternalApi } from "@jiaoji/schema";
@@ -15,8 +13,8 @@ import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import { deliverToolResult, sameSecret } from "@jiaoji/server";
-import type { AgentTool, Delegation, ToolContext, ToolSource } from "@jiaoji/server";
-import { appendEvent, delegationKey, retiredKey, turnLock } from "./replay";
+import type { AgentTool, ToolContext, ToolSource } from "@jiaoji/server";
+import { appendEvent, delegationKey } from "./replay";
 import { isInterview, interviewMaterial, type ProfileSelection } from "./interview-materials";
 import type { MatchReview } from "./people-check";
 import { preparePeopleTool } from "./people-tools";
@@ -26,58 +24,9 @@ import { chartSelection } from "./skill-charts";
 import { checkInterview } from "./session-profile";
 import type { Redis } from "./replay";
 import type { createAgentStore } from "./store";
+import { readDelegation, revoke, activeTurn, type TurnDelegation } from "./delegation";
 
-/** 委派要活得比一轮对话久（turn.ts 的 TURN_TIMEOUT_MS），否则这一轮后半段的工具全会被拒 */
-const DELEGATION_SECONDS = 270;
-/** 本轮代表谁；用助手的对话还带上是哪个助手 */
-export type TurnDelegation = Delegation & {
-  assistant?: AssistantBinding;
-  interviewAdmission?: string;
-  expectedChart?: UiShowSkillsArgs;
-};
-const grantScript = `
-if redis.call('GET',KEYS[1])~=ARGV[1] or redis.call('EXISTS',KEYS[2])==1 then return 0 end
-redis.call('SET',KEYS[3],ARGV[2],'EX',ARGV[3])
-return 1
-`;
-
-/** 独立工具测试可直接提供委派。正式运行只用下方核验回合锁的入口。 */
-export const delegate = (redis: Redis, runId: string, value: TurnDelegation) =>
-  redis.set(delegationKey(runId), JSON.stringify(value), { EX: DELEGATION_SECONDS });
-
-export async function delegateCurrentTurn(redis: Redis, runId: string, value: TurnDelegation) {
-  const key = delegationKey(runId);
-  const id = value.conversationId;
-  const granted = await redis.eval(grantScript, {
-    keys: [turnLock(id), retiredKey(id), key],
-    arguments: [runId, JSON.stringify(value), String(DELEGATION_SECONDS)],
-  });
-  if (granted !== 1) throw new Error("本轮工具委派已失效");
-}
-export const revoke = (redis: Redis, runId: string) => redis.del(delegationKey(runId));
-
-const delegationRecord = ToolOwner.extend({
-  assistant: AssistantBinding.optional(),
-  interviewAdmission: Uuid.optional(),
-  expectedChart: UiShowSkillsArgs.optional(),
-});
-
-/** 委派只认这轮对话核准的活动，列表和调用都不能回退到另一场默认活动。 */
-function readDelegation(value: string): TurnDelegation | undefined {
-  let data: unknown;
-  try {
-    data = JSON.parse(value);
-  } catch {
-    return;
-  }
-  const record = delegationRecord.safeParse(data);
-  if (!record.success) return;
-  const { assistant, eventId } = record.data;
-  if (!assistant) return eventId === undefined ? record.data : undefined;
-  if (record.data.interviewAdmission || (assistant.selected_event && !assistant.revision)) return;
-  if (!assistant.event_id || (eventId !== undefined && eventId !== assistant.event_id)) return;
-  return { ...record.data, eventId: assistant.event_id };
-}
+export { delegate, delegateCurrentTurn, revoke, type TurnDelegation } from "./delegation";
 
 export type AssistantApi = Pick<InternalApi<typeof ASSISTANT_INTERNAL>, "resolve" | "call">;
 
@@ -152,6 +101,7 @@ const echo: AgentTool = {
 
 type GatewayRequest = {
   expectedChart?: UiShowSkillsArgs;
+  interviewAdmission?: string;
   redis: Redis;
   store: ReturnType<typeof createAgentStore>;
   assistants?: AssistantApi;
@@ -230,6 +180,12 @@ async function toolList(request: GatewayRequest) {
   });
 }
 
+function suppliedIdentity(input: object, assistant: boolean) {
+  if (assistant && ("event_id" in input || "eventId" in input || "owner" in input))
+    return blocked("活动由本轮对话确定，请勿在工具参数中指定活动或调用人");
+  if ("conversation" in input || "owner" in input) return blocked("请使用本轮已核准的会话");
+}
+
 async function invokeTool(
   request: GatewayRequest,
   tool: AgentTool,
@@ -237,20 +193,16 @@ async function invokeTool(
   args: unknown,
   delegated: string,
 ) {
-  const { redis, namespace, assistants } = request;
+  const { redis, namespace, assistants, runId, interviewAdmission } = request;
   const ctx = toolContext(redis, owner.conversationId, request.runId);
   try {
     const input = args ?? {};
+    const identity = typeof input === "object" && suppliedIdentity(input, !!owner.assistant);
+    if (identity) return identity;
     if (namespace === "material") {
       const current = async () => (await redis.get(delegationKey(request.runId!))) === delegated;
       return delivered(await interviewMaterial(request, tool, owner, input, ctx, current));
     }
-    if (
-      owner.assistant &&
-      typeof input === "object" &&
-      ("event_id" in input || "eventId" in input || "owner" in input)
-    )
-      return blocked("活动由本轮对话确定，请勿在工具参数中指定活动或调用人");
     const contract = contractToolName(namespace, tool.definition.name);
     const governed = assistants && contract && capabilityOfTool(contract);
     if (governed) {
@@ -262,7 +214,9 @@ async function invokeTool(
         return blocked("这个对话不能使用这项能力");
       }
     }
-    return delivered(await tool.run(owner, input, ctx));
+    const turn = activeTurn(redis, runId!, owner, delegated, interviewAdmission);
+    const context = { ...ctx, turn };
+    return delivered(await tool.run(owner, input, context));
   } catch {
     // 工具的原始错误可能带有受限数据。
     if (namespace === "material")
@@ -295,7 +249,13 @@ async function runAuthorized(
     return invokeTool({ ...request, expectedChart }, tool, actor, args, delegated);
   try {
     await verifyInterview(request, owner);
-    const output = await invokeTool(request, tool, actor, args, delegated);
+    const output = await invokeTool(
+      { ...request, interviewAdmission },
+      tool,
+      actor,
+      args,
+      delegated,
+    );
     await verifyInterview(request, owner);
     return output;
   } catch {
