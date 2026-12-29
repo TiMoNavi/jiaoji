@@ -35,6 +35,61 @@ export async function rejectDraft(room, card) {
   await rejected(room.seeker, source(room, card), 409, "conflict");
 }
 
+async function selectTopic(seeker, input) {
+  const result = await send(seeker, drafts + "/topics", "POST", 200, input);
+  const { items, automatic, revision } = result;
+  const chosen = items.find((row) => row.id === automatic);
+  verify(
+    chosen?.need_by === "mine" && chosen.mine === proof.need && chosen.theirs === proof.help,
+    "没有按本人这场需要与对方公开经历自动选话题",
+  );
+  verify(
+    revision && items.length === 2 && items.some((row) => !row.need_by && row.id !== automatic),
+    "没有给出版本与打招呼选项，或夹带了其他话题",
+  );
+  // 本人的这条公开需要只应出现在选中项的原话和标题里。
+  const visible = { ...chosen, mine: "", label: chosen.label.replace(proof.need, "") };
+  privateData({ ...result, items: items.map((row) => (row === chosen ? visible : row)) });
+  return { ...input, topic: chosen.id, revision };
+}
+
+async function expectManualFallback(seeker, input) {
+  const message = await rejected(seeker, { ...input, variant: 1 }, 503, "unavailable");
+  verify(
+    message.includes("暂未开通起草") && message.includes("自己写"),
+    "模型未配置时缺少手写提示",
+  );
+}
+
+function profileSource({ event_id, target_id }) {
+  return { event_id, target_id, origin: "profile" };
+}
+
+async function unavailableDraft(seeker, input) {
+  const selected = await selectTopic(seeker, input);
+  const profile = await selectTopic(seeker, profileSource(input));
+  await rejected(seeker, { ...profile, revision: selected.revision }, 409, "conflict");
+  // 仅旧版推荐入口可以沿用自动匹配。主页即使有匹配，也需传选中项与版本。
+  await rejected(seeker, profileSource(input), 409, "conflict");
+  for (const request of [input, selected, profile]) await expectManualFallback(seeker, request);
+}
+
+export async function requireTopic(room, card) {
+  const recommendation = source(room, card);
+  for (const input of [recommendation, profileSource(recommendation)]) {
+    const topics = await send(room.seeker, drafts + "/topics", "POST", 200, input);
+    privateData(topics);
+    const { automatic, revision, items } = topics;
+    verify(
+      automatic === null && items.length === 1 && !items[0].need_by && items[0].id && revision,
+      "停用唯一需要后仍自动选择话题，或没有打招呼选项",
+    );
+    const reason = await rejected(room.seeker, input, 409, "conflict");
+    verify(reason.includes("没有这个话题"), "没选话题时没有在起草前拦下");
+    await expectManualFallback(room.seeker, { ...input, topic: items[0].id, revision });
+  }
+}
+
 export async function manualAfterFailure(room, card) {
   const { seeker, helper, writers } = room;
   const input = source(room, card);
@@ -44,11 +99,7 @@ export async function manualAfterFailure(room, card) {
   await rejected(seeker, { ...input, target_id: writers[0].id }, 409, "conflict");
   await rejected(writers[0], input, 409, "conflict");
   await rejected(seeker, { ...input, event_id: room.other.id }, 409, "conflict");
-  const message = await rejected(seeker, { ...input, variant: 1 }, 503, "unavailable");
-  verify(
-    message.includes("暂未开通起草") && message.includes("自己写"),
-    "模型未配置时缺少手写提示",
-  );
+  await unavailableDraft(seeker, input);
   const blank = await send(seeker, requests, "POST", 422, {
     ...invitation(room, card),
     message: " ",

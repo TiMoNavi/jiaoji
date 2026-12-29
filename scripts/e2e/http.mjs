@@ -1,4 +1,5 @@
 import { gateway, origin } from "./config.mjs";
+import { payload, responseData } from "./http-data.mjs";
 
 export function step(title) {
   console.info(`✔ ${title}`);
@@ -28,9 +29,10 @@ export function requestUrl(url, options = {}) {
 }
 
 /** 一个浏览器：自己的 Cookie，经网关访问 */
-function browser() {
+export function browser() {
   const jar = new Map();
   return async (path, { method = "GET", body, expect, inviteCode } = {}) => {
+    const content = payload(body);
     const response = await requestUrl(`${gateway}${path}`, {
       method,
       redirect: "manual",
@@ -38,9 +40,9 @@ function browser() {
         Origin: origin,
         ...(inviteCode ? { "X-Invite-Code": inviteCode } : {}),
         Cookie: [...jar].map(([name, value]) => `${name}=${value}`).join("; "),
-        ...(body ? { "Content-Type": "application/json" } : {}),
+        ...(body ? { "Content-Type": content.type } : {}),
       },
-      body: body ? JSON.stringify(body) : undefined,
+      body: content.data,
     });
     for (const cookie of response.headers.getSetCookie()) {
       const [pair] = cookie.split(";");
@@ -49,18 +51,16 @@ function browser() {
       if (pair.slice(at + 1)) jar.set(name, pair.slice(at + 1));
       else jar.delete(name);
     }
-    const text = await response.text();
     if (expect) {
       // 路径可能包含回调参数或邀请码，响应中也可能有用户资料。
       assert(response.status === expect, `${method} 请求应该返回 ${expect}`, {
         status: response.status,
       });
     }
-    const json = response.headers.get("content-type")?.includes("json");
     return {
       status: response.status,
       headers: response.headers,
-      data: json ? JSON.parse(text) : text,
+      data: await responseData(response),
     };
   };
 }

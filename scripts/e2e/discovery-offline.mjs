@@ -2,6 +2,7 @@
 import { randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
+import { payload, responseData } from "./http-data.mjs";
 
 const local = createRequire(new URL("../../apps/api/package.json", import.meta.url));
 const origin = "https://hall-guide.invalid";
@@ -163,19 +164,19 @@ async function routes(db, matches, chat) {
 function actor(app, id) {
   return {
     id,
-    async request(path, { method, body, from = origin }) {
+    async request(path, { method, body, from = origin } = {}) {
+      const content = payload(body);
       const response = await app.request(origin + path, {
         method,
         headers: {
           Origin: from,
           ...(id ? { "X-Offline-Participant": id } : {}),
-          "Content-Type": "application/json",
+          "Content-Type": content.type,
         },
-        body: body === undefined ? undefined : JSON.stringify(body),
+        body: content.data,
       });
       const { status, headers } = response;
-      const data = headers.get("content-type")?.includes("json") ? await response.json() : null;
-      return { status, headers, data };
+      return { status, headers, data: await responseData(response) };
     },
   };
 }
@@ -193,7 +194,7 @@ async function fixture(db, matches, work) {
       throw new Error("虚构账号重复或不符");
     names.add(name);
     const id = randomUUID();
-    await db.insert(users).values({ id, displayName });
+    await db.insert(users).values({ id, displayName, handle: "offline-" + names.size });
     return actor(app, id);
   };
   const steps = [];
@@ -208,11 +209,12 @@ async function fixture(db, matches, work) {
   if (calls) throw new Error("离线检查产生模型调用");
 }
 
-export async function offline(work) {
+export async function offline(work, beforeLoad) {
   const { register } = local("tsx/esm/api");
   const unregister = register();
   let memory, matches;
   try {
+    await beforeLoad?.();
     const { createTestDb } = await load("@jiaoji/db/testing");
     memory = await createTestDb();
     matches = await createTestDb();
