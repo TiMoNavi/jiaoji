@@ -115,10 +115,6 @@ export function Buttons({
 function ProfileButtons({ intent }: { intent: Intent }) {
   return (
     <div className="jd-detail-actions">
-      <button type="button" className="jd-primary" disabled={!intent.ready} onClick={intent.want}>
-        想认识
-      </button>
-
       <button
         type="button"
         className="jd-link"
@@ -220,10 +216,7 @@ export function Candidate({ desk, person }: CandidateProps) {
       <FullProfile
         view={view}
         inTeam={!!page.team}
-        onAccepted={(id) => {
-          view.show(false);
-          desk.requests.accept(person.id, view.info.name, id);
-        }}
+        onChange={desk.mail.refresh}
         slot={<ProfileButtons intent={intent} />}
       />
     </>

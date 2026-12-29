@@ -1,17 +1,16 @@
-import { useState, type ReactNode } from "react";
-import { ArrowRight } from "lucide-react";
+import type { ReactNode } from "react";
 import { PersonSlip } from "@jiaoji/blocks";
-import { EventProfileDialog, useReviewedPeer } from "@jiaoji/web-kit/contacts";
-import { asPeer, canIntroduce, loadAuthorized, type Source } from "./person-access";
+import { EventProfileDialog } from "@jiaoji/web-kit/contacts";
+import { canIntroduce, type Source } from "./person-access";
 import { Introduction } from "./introduction";
 import { briefAvatar, briefLabels, briefText, type PeopleActions } from "./person-summary";
 import { Explanation } from "./comparison";
-import { EventActions } from "./person-event";
+import { useEventPeer } from "./person-event";
 import "./people.css";
 
 export type DialogProps = Source & {
   onUnavailable?: (error: unknown) => void;
-  onAccepted?: (id: string) => void;
+  onChange?: () => void;
   preview?: ReactNode;
   returnLabel?: string;
   actionSlot?: ReactNode;
@@ -39,57 +38,16 @@ function Preview({ props }: { props: DialogProps }) {
   );
 }
 
-function Start({ props }: { props: DialogProps }) {
-  const { actionSlot, actions, person } = props;
-  if (actionSlot !== undefined) return actionSlot;
-  const { introduce } = actions;
-  if (!introduce || !canIntroduce(props)) return null;
-  return (
-    <button type="button" className="pp-btn pp-btn-primary" onClick={() => introduce(person)}>
-      想认识 <ArrowRight size={17} />
-    </button>
-  );
-}
-
-function useProfile(props: DialogProps) {
-  const [friendId, found] = useState<string>();
-  const ref = asPeer(props);
-  // 刚通过的申请可能立即结束这条推荐。好友用自己的同场身份重新核对。
-  const peer = useReviewedPeer(
-    friendId
-      ? {
-          ref: { eventId: ref.eventId, targetId: ref.targetId },
-          expected: { kind: "friend", id: friendId },
-        }
-      : {
-          ref,
-          read: (signal) => loadAuthorized(props, signal),
-          failed: props.onUnavailable,
-        },
-  );
-  function accepted(id: string) {
-    if (props.onAccepted) props.onAccepted(id);
-    else found(id);
-  }
-  return { peer, accepted };
-}
-
 function DetailSheet(props: DialogProps) {
-  const { peer, accepted } = useProfile(props);
+  const peer = useEventPeer(props);
   const { state } = peer;
-  const actions = state.status === "ready" && (
-    <EventActions source={props} relation={state.relation} accepted={accepted} refresh={peer.retry}>
-      <div className="pp">
-        <Start props={props} />
-      </div>
-    </EventActions>
-  );
   return (
     <EventProfileDialog
       peer={peer}
       onClose={props.onClose}
       initial={<Preview props={props} />}
-      actions={actions}
+      extra={props.actionSlot}
+      onChange={props.onChange}
     >
       {state.status === "ready" && (
         <div className="pp">

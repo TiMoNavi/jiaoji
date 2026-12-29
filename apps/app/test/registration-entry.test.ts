@@ -82,11 +82,11 @@ it("只新增本人填写的渠道，默认限于交换后可见，已存在时�
     });
   }
 });
-it("二维码只送本人二维码接口，不参与介绍交换或 AI 资料处理", async () => {
+it("新图明确选择好友可见，只送本人二维码接口，不参与 AI 资料处理", async () => {
   const calls = reply(Response.json({}));
   const file = new File(["synthetic"], "sample.png", { type: "image/png" });
   expect(await saveContactQrFiles({ ...noContactQrFiles, wechat: file })).toEqual([]);
   expect(calls).toHaveLength(1);
-  expect(calls[0][0]).toBe("/api/me/contact-qrs/wechat");
+  expect(calls[0][0]).toBe("/api/me/contact-qrs/wechat?audience=connected");
   expect(calls[0][1]).toMatchObject({ method: "PUT", body: file, signal: expect.any(AbortSignal) });
 });

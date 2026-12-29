@@ -14,7 +14,7 @@ import {
 } from "lucide-react";
 import { checkContactValue } from "@jiaoji/schema";
 import type { ContactKind } from "@jiaoji/schema";
-import { api } from "@jiaoji/api-client";
+import { api, contactCodeUploadPath } from "@jiaoji/api-client";
 import { GitHubIcon } from "./github-icon";
 import { rejectReason } from "@jiaoji/web-kit/lib/materials";
 
@@ -255,7 +255,7 @@ export async function saveContactQrFiles(files: ContactQrFiles): Promise<string[
     const file = files[kind];
     if (!file) continue;
     try {
-      await api(`/me/contact-qrs/${kind}`, "PUT", file, AbortSignal.timeout(15_000));
+      await api(contactCodeUploadPath(kind), "PUT", file, AbortSignal.timeout(15_000));
     } catch (error) {
       problems.push(
         `${kind === "wechat" ? "微信二维码" : "社交媒体二维码"}：${error instanceof Error ? error.message : "没存上"}`,
@@ -312,8 +312,8 @@ function qrFields(qrFiles: ContactQrFiles, onQrFilesChange: EditQrFiles) {
     <div className="tp-contact-qrs">
       {(
         [
-          ["wechat", "微信二维码", "仅本人保存，上传会替换旧图"],
-          ["social", "社交媒体二维码", "仅本人保存，上传会替换旧图"],
+          ["wechat", "微信二维码", "新图默认好友可见，会替换旧图"],
+          ["social", "社交媒体二维码", "新图默认好友可见，会替换旧图"],
         ] as const
       ).map(([id, title, hint]) => (
         <label className="tp-contact-qr" key={id} data-on={qrFiles[id] ? "true" : undefined}>
@@ -327,7 +327,15 @@ function qrFields(qrFiles: ContactQrFiles, onQrFilesChange: EditQrFiles) {
             <Upload aria-hidden />
           </span>
           <b>{title}</b>
-          <small>{qrFiles[id]?.name ?? hint}</small>
+          <small>
+            {qrFiles[id]?.name && (
+              <>
+                {qrFiles[id].name}
+                <br />
+              </>
+            )}
+            {hint}
+          </small>
         </label>
       ))}
     </div>

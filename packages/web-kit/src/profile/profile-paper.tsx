@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useState } from "react";
-import { ProfilePage, type ContactChannel } from "@jiaoji/blocks";
+import { ProfilePage, type ContactChannel, type LiveContact } from "@jiaoji/blocks";
 import type { ProfileData } from "@jiaoji/schema";
 import { api, ApiFailure, errorText } from "@jiaoji/api-client";
 import { reviewVisible } from "../lib/visible-review";
@@ -35,12 +35,14 @@ export interface EventPaperProps {
   eventId?: string;
   eventNeeds?: readonly string[];
   channels?: ContactChannel[];
+  liveContact?: LiveContact;
 }
 
 // 休闲局的单屏名片会省略兴趣和作品。打开全文、预览或存长图时一律按说明书展示。
 export function ProfilePaper({
   profile,
   channels,
+  liveContact,
   eventId,
   eventNeeds,
 }: EventPaperProps & { profile: ProfileData }) {
@@ -50,11 +52,16 @@ export function ProfilePaper({
   const eventReader = sameEvent && (view === "event" || view === "owner" || view === "connected");
   const showChannels = view && view !== "anyone" && (!eventId || eventReader);
   return (
-    <div className="profile-paper" onClick={openSection}>
+    <div
+      className="profile-paper"
+      data-live-contact={liveContact ? "" : undefined}
+      onClick={openSection}
+    >
       <div className="profile-document">
         <ProfilePage
           profile={profile}
           channels={showChannels ? channels : undefined}
+          liveContact={liveContact}
           eventNeeds={eventReader ? (eventNeeds ?? []) : undefined}
           chrome={!eventId}
           mode="embedded"

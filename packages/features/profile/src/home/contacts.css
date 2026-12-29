@@ -19,14 +19,20 @@
 .mp .mp-codes {
   padding: 0 14px 12px;
 }
-.mp .mp-codes:not([open]) {
-  padding-bottom: 0;
+.mp .mp-codes h3,
+.mp .mp-page > h3 {
+  margin: 0;
+  padding: 14px 4px 8px;
+  font-size: 15px;
+  font-weight: 650;
+  color: #39364f;
 }
-.mp .mp-codes summary {
-  padding: 16px 2px;
-  cursor: pointer;
-  font-weight: 500;
-  font-size: 14px;
+.mp .mp-codes .mp-label {
+  flex: 1 1 130px;
+}
+.mp .mp-codes .mp-control {
+  flex: 1 1 278px;
+  justify-content: flex-end;
 }
 .mp .mp-codes .mp-row {
   padding-inline: 4px;

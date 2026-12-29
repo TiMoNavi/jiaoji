@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { ContactChannel } from "@jiaoji/schema";
 import { contactsApi } from "@jiaoji/web-kit/lib/me";
+import { notifyContactChange } from "@jiaoji/web-kit/contacts";
 import { errorText } from "@jiaoji/api-client";
 
 type Directory = { userId: string; items?: ContactChannel[]; error?: string };
@@ -32,7 +33,15 @@ export function useChannels(userId?: string) {
     setAttempt((n) => n + 1);
   };
   const onChange = (items: ContactChannel[]) => {
+    notifyContactChange();
     setResult((previous) => (userId && previous?.userId === userId ? { userId, items } : previous));
   };
-  return { items: current?.items ?? [], loading: !current, error: current?.error, retry, onChange };
+  return {
+    userId,
+    items: current?.items ?? [],
+    loading: !current,
+    error: current?.error,
+    retry,
+    onChange,
+  };
 }

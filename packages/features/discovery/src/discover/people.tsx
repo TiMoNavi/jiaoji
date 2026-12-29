@@ -115,12 +115,12 @@ export function FullProfile({
   view,
   slot,
   inTeam,
-  onAccepted,
+  onChange,
 }: {
   view: Viewer;
   slot?: ReactNode;
   inTeam?: boolean;
-  onAccepted?: (id: string) => void;
+  onChange?: () => void;
 }) {
   const { event, person, info, show, open, portrait, load, available } = view;
   if (!open || !available) return null;
@@ -134,7 +134,7 @@ export function FullProfile({
   return (
     <PersonDetailDialog
       onUnavailable={portrait.fail}
-      onAccepted={onAccepted}
+      onChange={onChange}
       preview={
         <div className="pp-initial">
           <PreviewCard view={view} />

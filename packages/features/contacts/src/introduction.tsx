@@ -76,7 +76,7 @@ function Received({ id, message, source, peer, editor }: Incoming) {
         完整画像
       </button>
       {actions}
-      {open && <EventProfileDialog peer={peer} onClose={() => show(false)} actions={actions} />}
+      {open && <EventProfileDialog peer={peer} onClose={() => show(false)} onChange={peer.retry} />}
     </>
   );
 }

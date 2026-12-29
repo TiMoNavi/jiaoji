@@ -6,7 +6,7 @@ import { profileSource, type Row } from "./rows";
 import { useSession } from "@jiaoji/web-kit/lib/session";
 import { readRoute, type Query, type ListScope } from "./route";
 import { useMailbox, type Features, type Mailbox } from "./mailbox";
-import { DecisionButtons, RequestCard } from "./request";
+import { RequestCard } from "./request";
 import { InboxPanelRows, type PanelProps } from "./panel";
 import "./inbox.css";
 import "./details.css";
@@ -148,7 +148,7 @@ function CurrentProfile({
       peer={peer}
       initial={<h2>{row.name}</h2>}
       onClose={() => state.setProfile(null)}
-      actions={row.state === "pending" && <DecisionButtons row={row} state={state} />}
+      onChange={state.load}
     />
   );
 }

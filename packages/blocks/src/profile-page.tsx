@@ -4,6 +4,7 @@ import { UNNAMED_OWNER, defaultMediaUrl, type ContactChannel, type RenderContext
 import { buildPageModel } from "./model";
 import { CardTemplate } from "./templates/card";
 import { AmberPage } from "./amber/page";
+import type { LiveContact } from "./amber/types";
 import { toAmberData, type AmberOptions } from "./amber/adapter";
 
 export interface ProfilePageProps {
@@ -14,6 +15,7 @@ export interface ProfilePageProps {
   mediaUrl?: (mediaId: string) => string;
   /** 已按访问者权限筛过的联系渠道（来自联系方式服务）；不传 = 看不到任何渠道 */
   channels?: ContactChannel[];
+  liveContact?: LiveContact;
   /** 当前读者在这一场获准查看的需要，随详情一起清除。 */
   eventNeeds?: readonly string[];
   chrome?: boolean;
@@ -42,7 +44,12 @@ export function ProfilePage(props: ProfilePageProps) {
   const use: TemplateId = IMPLEMENTED.has(wanted) ? wanted : "manual";
   if (use === "manual") {
     // 个人说明书（manual）：Amber 模板和积木原型的原样移植，见 amber/
-    const data = toAmberData(profile, { ...ctx, eventNeeds }, options, model);
+    const data = toAmberData(
+      profile,
+      { ...ctx, eventNeeds, liveContact: props.liveContact },
+      options,
+      model,
+    );
     return (
       <AmberPage
         rootId={rootId}

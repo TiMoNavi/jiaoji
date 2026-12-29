@@ -47,9 +47,21 @@ function requestState(incoming: boolean, status: string): State {
 }
 
 export function actionable(row: Row, change: Decision) {
-  if (row.id !== change.id || row.item?.status !== "pending") return false;
-  if ("decision" in change || change.action === "defer") return row.state === "pending";
-  return row.state === "sent" && (change.action === "withdraw" || !row.item.supplemented);
+  if (row.id !== change.id) return false;
+  if ("action" in change && change.action === "disconnect")
+    return (
+      row.state === "connected" &&
+      row.contact?.grant_id === row.id &&
+      row.contact.user_id === change.peer
+    );
+  if ("decision" in change || change.action === "defer")
+    return row.state === "pending" && row.item?.status === "pending";
+  return (
+    row.state === "sent" &&
+    !!row.item &&
+    requestState(false, row.item.status) === "sent" &&
+    (change.action === "withdraw" || !row.item.supplemented)
+  );
 }
 
 // 已交换的联系可独立于介绍保留，不能从联系人倒推活动、正文或推荐来源。
@@ -140,9 +152,9 @@ export function profileSource({ state, contact, item, id }: Row) {
   if (state === "connected" && contact?.grant_id === id && item.status === "accepted") {
     return { ref, expected: { kind: "friend" as const, id } };
   }
-  if (item.status !== "pending" || contact) return;
-  if (state === "pending") return { ref, grantId: id };
-  if (state !== "sent") return;
+  if (contact) return;
+  if (state === "pending" && item.status === "pending") return { ref, grantId: id };
+  if (state !== "sent" || requestState(false, item.status) !== "sent") return;
   const recommendationId = item.recommendation_id ?? undefined;
   if (recommendationId !== undefined && !validId(recommendationId)) return;
   return { ref: { ...ref, recommendationId }, expected: { kind: "outgoing" as const, id } };

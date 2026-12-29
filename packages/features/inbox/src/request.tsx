@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Check, ArrowUpRight } from "lucide-react";
 import type { Mailbox } from "./mailbox";
-import { Agreement } from "@jiaoji/web-kit/contacts";
+import { Agreement, DisconnectDialog } from "@jiaoji/web-kit/contacts";
 import { profileSource, type Row } from "./rows";
 import { InvitationCard } from "./invitation-card";
 import { SenderActions } from "./sender";
@@ -105,12 +105,39 @@ function Person({ row, state }: ItemProps) {
   );
 }
 
+function Disconnect({ row, state }: ItemProps) {
+  const [open, show] = useState(false);
+  const peer = row.contact?.user_id;
+  if (!peer) return null;
+  function disconnect() {
+    if (!peer || state.busy || document.hidden) return;
+    show(false);
+    state.decide({ id: row.id, action: "disconnect", peer });
+  }
+  return (
+    <>
+      <button type="button" className="mail-quiet" disabled={state.busy} onClick={() => show(true)}>
+        解除好友
+      </button>
+      {open && (
+        <DisconnectDialog
+          name={row.name}
+          busy={state.busy}
+          cancel={() => show(false)}
+          confirm={disconnect}
+        />
+      )}
+    </>
+  );
+}
+
 function ContactStatus({ row, state }: ItemProps) {
   const { Channels, MeetingFeedback } = state.actions;
   if (row.contact)
     return (
       <>
         <Channels contact={row.contact} />
+        <Disconnect row={row} state={state} />
         {row.meeting && <MeetingFeedback {...row.meeting} />}
       </>
     );

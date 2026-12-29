@@ -93,6 +93,28 @@ function ContactBody({
   );
 }
 
+function ContactLink({ item }: { item: AmberContact["links"][number] }) {
+  if (item.choose)
+    return (
+      <button
+        className="text-link"
+        type="button"
+        onClick={item.choose}
+        data-locked={item.locked || undefined}
+        title={item.title}
+      >
+        {item.title}
+      </button>
+    );
+  return item.href ? (
+    <a href={item.href} className="text-link" rel="noopener noreferrer nofollow">
+      {item.title}
+    </a>
+  ) : (
+    <span className="text-link">{item.title}</span>
+  );
+}
+
 export function Contact({ data }: { data: AmberData }) {
   const contact = data.contact;
   if (!contact) return null;
@@ -110,15 +132,9 @@ export function Contact({ data }: { data: AmberData }) {
       </div>
       {contact.links.length ? (
         <ul className="contact-links">
-          {contact.links.map((l, i) => (
-            <li key={`${l.title}-${i}`}>
-              {l.href ? (
-                <a href={l.href} className="text-link" rel="noopener noreferrer nofollow">
-                  {l.title}
-                </a>
-              ) : (
-                <span className="text-link">{l.title}</span>
-              )}
+          {contact.links.map((item, index) => (
+            <li key={index}>
+              <ContactLink item={item} />
             </li>
           ))}
         </ul>

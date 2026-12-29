@@ -160,7 +160,23 @@ test("已发送和被忽略在申请人一侧显示一致，未接受时无联�
     expect(state.tab).toBe("outgoing");
     expect(state.rows[0].state).toBe("sent");
     expect(state.rows[0].contact).toBeUndefined();
+    expect(actionable(state.rows[0], { id: grantId, action: "withdraw" })).toBe(true);
+    expect(actionable(state.rows[0], { id: grantId, action: "append", message: "补一句" })).toBe(
+      true,
+    );
+    expect(profileSource(state.rows[0])).toEqual({
+      ref: { eventId, targetId: peer },
+      expected: { kind: "outgoing", id: grantId },
+    });
   }
+});
+test("本人只能解除明确对应这名好友的授权，活动结束后的独立好友也可解除", () => {
+  const change = { id: grantId, action: "disconnect", peer } as const;
+  const standalone = resolveInbox({ ...inbox, incoming: [], contacts: [contact] }, { grantId });
+  expect(actionable(standalone.rows[0], change)).toBe(true);
+  expect(actionable(standalone.rows[0], { ...change, peer: other })).toBe(false);
+  expect(actionable(standalone.rows[0], { ...change, id: other })).toBe(false);
+  expect(actionable(resolveInbox(inbox, notice).rows[0], change)).toBe(false);
 });
 test("同一人跨场多次介绍只按确切请求显示，切换标签可退出通知定位", () => {
   const data = {

@@ -9,7 +9,7 @@ import {
   type EventPerson,
 } from "@jiaoji/web-kit/contacts";
 import type { Source } from "../person-access";
-import { Accept, useAcceptance } from "../swipe/exchange";
+import { useAcceptance } from "../swipe/exchange";
 import { Buttons } from "./actions";
 import { cardText } from "./card-data";
 import type { Desk } from "./deck";
@@ -21,7 +21,6 @@ import "./received.css";
 
 type Props = { desk: Desk; arrival: Arrival };
 type Current = Props & { retry: () => void; profile: EventPerson; message: string };
-type Approval = ReturnType<typeof useAcceptance>;
 
 function receiptRef({ desk, arrival }: Props) {
   return { ref: { eventId: desk.event, targetId: arrival.id }, grantId: arrival.grantId };
@@ -116,22 +115,14 @@ function ReceivedPreview({ profile }: { profile: EventPerson }) {
     </div>
   );
 }
-function ArrivalProfile({
-  props,
-  close,
-  approval,
-}: {
-  props: Current;
-  close: () => void;
-  approval: Approval;
-}) {
+function ArrivalProfile({ props, close }: { props: Current; close: () => void }) {
   const peer = useReviewedPeer({ ...receiptRef(props), failed: () => props.desk.mail.refresh() });
   return (
     <EventProfileDialog
       peer={peer}
       onClose={close}
       initial={<ReceivedPreview profile={props.profile} />}
-      actions={<Accept {...approval} />}
+      onChange={props.desk.mail.refresh}
     />
   );
 }
@@ -162,7 +153,7 @@ function Ready({ props }: { props: Current }) {
         <Agreement />
         {approval.error && <p role="alert">{approval.error}</p>}
       </div>
-      {open && <ArrivalProfile props={props} close={() => show(false)} approval={approval} />}
+      {open && <ArrivalProfile props={props} close={() => show(false)} />}
     </>
   );
 }

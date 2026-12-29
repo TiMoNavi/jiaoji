@@ -127,7 +127,8 @@ function contactChannels(context: AdapterContext) {
 function addContact({ model, data, options, context }: AdapterState) {
   /* 联系我：渠道由调用方按访问者权限筛好 */
   const contact = sectionsOf(model, "contact")[0];
-  if (contact || context.channels.length) {
+  const live = context.liveContact;
+  if (contact || context.channels.length || live) {
     const props = (contact?.props ?? {}) as {
       headline?: string;
       description?: string;
@@ -137,7 +138,7 @@ function addContact({ model, data, options, context }: AdapterState) {
     const { qr, contactLinks } = contactChannels(context);
     const empty = qr.length === 0 && contactLinks.length === 0;
     // 本人预览不一定加载独立的联系渠道，不能据此判断本人是否已经填写。
-    if (!empty || context.ownerView)
+    if (live || !empty || context.ownerView)
       data.contact = {
         ...titleOf(contact, "contact", options),
         headline: props.headline ?? (qr.length ? "想聊合作，直接扫码" : "想认识我？"),
@@ -145,11 +146,11 @@ function addContact({ model, data, options, context }: AdapterState) {
         topics: props.topics?.length ? props.topics : undefined,
         description:
           props.description ??
-          (empty ? "打开个人主页的「联系方式」，设置谁能看到你的联系信息。" : undefined),
+          (empty && !live ? "打开个人主页的「联系方式」，设置谁能看到你的联系信息。" : undefined),
         // 好友渠道独立授权，版式里可能没有这一栏。
         avatar: imageOf(props.avatar, context) ?? null,
-        qrCodes: qr,
-        links: contactLinks,
+        qrCodes: live?.qrCodes ?? qr,
+        links: live?.links ?? contactLinks,
       };
   }
 }

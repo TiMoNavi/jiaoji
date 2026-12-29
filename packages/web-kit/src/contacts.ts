@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useEffectEvent, useRef, useState, type ComponentType } from "react";
+import { useEffect, useEffectEvent, useState, type ComponentType } from "react";
 import { reviewVisible } from "./lib/visible-review";
 import { api, ApiFailure } from "@jiaoji/api-client";
 import { ContactInput, MAX_CONTACTS, matchCardText, PersonDetail, Uuid } from "@jiaoji/schema";
@@ -9,6 +9,9 @@ import type { ContactChannel } from "@jiaoji/blocks";
 import { CONTACT_KIND_NAME } from "./lib/me";
 export { DEFAULT_PENDING_LIMIT } from "@jiaoji/schema";
 export { EventProfileDialog } from "./opening-message.profile";
+export { ContactPaper } from "./profile/contact-paper";
+export { DisconnectDialog } from "./profile/contact-bar";
+export { contactChangeSignal, notifyContactChange } from "./profile/contact-events";
 export { OpeningMessage, openingTopics, FriendChannels, Agreement } from "./opening-message";
 
 export function contactCardText(value: unknown) {
@@ -168,10 +171,8 @@ export function relationship(data: InboxData, ref: EventPeer): Relationship {
   const incoming = data.incoming.filter(
     (row) => row.requesterId === targetId && row.status === "pending",
   );
-  const outgoing = data.outgoing.filter(
-    (row) => row.targetId === targetId && row.status === "pending",
-  );
   const contacts = data.contacts.filter((row) => row.user_id === targetId);
+  const outgoing = outgoingRequests(data.outgoing, ref, !!(incoming.length || contacts.length));
   if (incoming.length + outgoing.length + contacts.length > 1) stale();
   if (contacts.length) {
     const approved = peerGrant(data, eventId, targetId);
@@ -197,6 +198,16 @@ export function relationship(data: InboxData, ref: EventPeer): Relationship {
   return incoming.length
     ? { kind: "incoming", id, message: row.message?.trim() || "TA 想认识你，旧申请没有附言。" }
     : { kind: "outgoing", id, supplemented: !!row.supplemented };
+}
+
+/** 旧记录可能已有新来信或好友关系。发件人不能从操作入口推断对方是否跳过。 */
+function outgoingRequests(rows: RequestItem[], ref: EventPeer, superseded: boolean) {
+  const addressed = rows.filter((row) => row.targetId === ref.targetId);
+  const pending = addressed.filter((row) => row.status === "pending");
+  if (pending.length || superseded) return pending;
+  const sent = addressed.filter((row) => row.status === "sent" || row.status === "ignored");
+  const current = sent.find((row) => row.event_id === ref.eventId) ?? sent[0];
+  return current ? [current] : [];
 }
 
 export async function readRelationship(ref: EventPeer, signal: AbortSignal) {
@@ -233,7 +244,7 @@ export async function reviewPeer(options: PeerReview, signal: AbortSignal): Prom
   return { profile, relation };
 }
 
-function onAccountChange(stop: () => void) {
+export function onAccountChange(stop: () => void) {
   const storage = (event: StorageEvent) => {
     if (!event.key || event.key.startsWith("jiaoji-account")) stop();
   };
@@ -302,7 +313,7 @@ function useReview(options: PeerReview, key: string, update: (state: PeerState) 
   }, [key, update]);
 }
 
-/** 纸面和底栏共用一份复核结果。复制时再检查同一个人、授权和渠道，变化即收回。 */
+/** 这里只核对画像出处和原申请。文档联系栏单独按当前读者和发布版读取。 */
 export function useReviewedPeer(options: PeerReview) {
   const { ref, grantId } = options;
   const [attempt, setAttempt] = useState(0);
@@ -318,24 +329,6 @@ export function useReviewedPeer(options: PeerReview) {
   const [snapshot, set] = useState<PeerState>();
   const state: PeerState = snapshot?.key === key ? snapshot : { key, status: "waiting" };
   useReview(options, key, set);
-  const copy = useRef<AbortController | null>(null);
-  useEffect(() => () => copy.current?.abort(), [snapshot, key]);
   const retry = () => setAttempt((n) => n + 1);
-  async function verify() {
-    if (document.hidden || state.status !== "ready" || state.relation.kind !== "friend")
-      return false;
-    copy.current?.abort();
-    const controller = (copy.current = new AbortController());
-    const checked = await reviewPeer(options, controller.signal).catch(() => undefined);
-    if (controller.signal.aborted || document.hidden) return false;
-    if (!checked || JSON.stringify(checked.relation) !== JSON.stringify(state.relation)) {
-      retry();
-      return false;
-    }
-    return true;
-  }
-  const friend =
-    state.status === "ready" && state.relation.kind === "friend" ? state.relation : undefined;
-  const channels = friend ? paperChannels(friend) : undefined;
-  return { state, retry, verify, friend, channels, eventId: ref.eventId };
+  return { state, retry, eventId: ref.eventId, ref, grantId };
 }
