@@ -4,15 +4,14 @@
  * 网关会把工具抛出的错误统一成“工具调用失败”，模型看不到原因；所以需要让模型知道原因的情况
  * （清单没满足、writes 写不进页面……）一律返回 { ok: false, error } 而不是抛错。
  */
-import { type Conversations } from "@jiaoji/server";
-
-import type { Db } from "@jiaoji/db";
 import {
   profileGetContext,
   profileGetDraft,
   profilePropose,
   toJsonSchema,
   toMcpToolName,
+  ToolConversation,
+  Uuid,
   uiAsk,
   uiConfirmFacts,
   uiOpenContactSettings,
@@ -75,19 +74,32 @@ function wrap(
   };
 }
 
-function profileToolContext(service: ProfileService, chats: Conversations) {
-  /** 只有画像对话能用这些工具；对话行里指定了活动的话，镜头跟着活动走 */
-  async function guard(owner: Delegation) {
-    const conversation = await chats.find(owner.userId, owner.conversationId, "profile");
-    if (!conversation) throw new AppError("forbidden", "这不是做画像的对话");
-    const selected = await service.forEvent(owner.userId, conversation.eventId ?? undefined);
-    return { service: selected, reader: selected.conversationReader(owner.conversationId) };
-  }
-  return { guard };
+function profileGuard(service: ProfileService) {
+  // 只认对话服务随本次委派传来的访谈，工具参数不能提供或覆盖这个上下文。
+  return async (owner: Delegation, evidence: "none" | "count" | "history" = "none") => {
+    const conversation = ToolConversation.safeParse(owner.conversation).data;
+    if (
+      !Uuid.safeParse(owner.conversationId).success ||
+      owner.eventId !== undefined ||
+      conversation?.module !== "profile" ||
+      (conversation.eventId === null) !== (conversation.admissionId === null) ||
+      (evidence === "none" && conversation.userTextCount !== 0) ||
+      (evidence === "history"
+        ? conversation.userTexts.length !== conversation.userTextCount
+        : conversation.userTexts.length !== 0 || conversation.latestUserAt !== null)
+    )
+      throw new AppError("forbidden", "这不是做画像的对话");
+    const selected = await service.forEvent(
+      owner.userId,
+      conversation.eventId ?? undefined,
+      conversation.admissionId ?? undefined,
+    );
+    return { service: selected, conversation };
+  };
 }
-type ProfileToolContext = ReturnType<typeof profileToolContext>;
+type ProfileGuard = ReturnType<typeof profileGuard>;
 
-function draftTools({ guard }: ProfileToolContext) {
+function draftTools(guard: ProfileGuard) {
   return [
     wrap(profileGetContext, async (owner) => {
       const { service } = await guard(owner);
@@ -98,14 +110,14 @@ function draftTools({ guard }: ProfileToolContext) {
       return service.digest(owner.userId, profileGetDraft.input.parse(raw).sections);
     }),
     wrap(profilePropose, async (owner, raw, ctx) => {
-      const { service, reader } = await guard(owner);
+      const { service, conversation } = await guard(owner, "history");
       const input = profilePropose.input.parse(raw);
       return service.propose(owner.userId, input, {
         actor: "ai",
         conversationId: owner.conversationId,
         turn: owner.turn,
-        userTexts: reader.userTexts,
-        latestUserAt: reader.latestUserAt,
+        userTexts: conversation.userTexts,
+        latestUserAt: conversation.latestUserAt ? new Date(conversation.latestUserAt) : null,
         onStage: async (from, to) => {
           await ctx.emitUi({ tool: "ui.set_stage", args: { from, to, auto: true } });
         },
@@ -114,10 +126,10 @@ function draftTools({ guard }: ProfileToolContext) {
   ];
 }
 
-function questionTool({ guard }: ProfileToolContext) {
+function questionTool(guard: ProfileGuard) {
   return [
     wrap(uiAsk, async (owner, raw, ctx) => {
-      const { service, reader } = await guard(owner);
+      const { service, conversation } = await guard(owner, "count");
       const input = uiAsk.input.parse(raw);
       try {
         service.validateWrites(input.questions);
@@ -126,7 +138,7 @@ function questionTool({ guard }: ProfileToolContext) {
       }
       const review = {
         conversationId: owner.conversationId,
-        previousMessages: (await reader.userTexts()).length,
+        previousMessages: conversation.userTextCount,
       };
       const card = await service.addCard(owner.userId, "ask", {
         questions: input.questions,
@@ -154,10 +166,10 @@ function questionTool({ guard }: ProfileToolContext) {
   ];
 }
 
-function confirmationTool({ guard }: ProfileToolContext) {
+function confirmationTool(guard: ProfileGuard) {
   return [
     wrap(uiConfirmFacts, async (owner, raw, ctx) => {
-      const { service, reader } = await guard(owner);
+      const { service, conversation } = await guard(owner, "count");
       const input = uiConfirmFacts.input.parse(raw);
       let items;
       try {
@@ -170,7 +182,7 @@ function confirmationTool({ guard }: ProfileToolContext) {
         prompt: input.prompt,
         review: {
           conversationId: owner.conversationId,
-          previousMessages: (await reader.userTexts()).length,
+          previousMessages: conversation.userTextCount,
           revisions: Object.fromEntries(items.map((item) => [item.fact, item.revision])),
         },
       });
@@ -192,7 +204,7 @@ function confirmationTool({ guard }: ProfileToolContext) {
   ];
 }
 
-function previewTool({ guard }: ProfileToolContext) {
+function previewTool(guard: ProfileGuard) {
   return [
     wrap(uiShowPreview, async (owner, raw, ctx) => {
       const { service } = await guard(owner);
@@ -221,7 +233,7 @@ function previewTool({ guard }: ProfileToolContext) {
   ];
 }
 
-function stageTools({ guard }: ProfileToolContext) {
+function stageTools(guard: ProfileGuard) {
   return [
     wrap(uiSetStage, async (owner, raw, ctx) => {
       const { service } = await guard(owner);
@@ -256,17 +268,13 @@ function stageTools({ guard }: ProfileToolContext) {
   ];
 }
 
-export function createProfileTools(
-  db: Db,
-  service: ProfileService,
-  chats: Conversations,
-): AgentTool[] {
-  const context = profileToolContext(service, chats);
+export function createProfileTools(service: ProfileService): AgentTool[] {
+  const guard = profileGuard(service);
   return [
-    ...draftTools(context),
-    ...questionTool(context),
-    ...confirmationTool(context),
-    ...previewTool(context),
-    ...stageTools(context),
+    ...draftTools(guard),
+    ...questionTool(guard),
+    ...confirmationTool(guard),
+    ...previewTool(guard),
+    ...stageTools(guard),
   ];
 }

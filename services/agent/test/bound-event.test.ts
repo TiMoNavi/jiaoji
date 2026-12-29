@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeAll, it, expect, vi } from "vitest";
 import type { Db } from "@jiaoji/db";
+import { hostRole, roleStatements } from "@jiaoji/db/roles";
 import { createTestDb } from "@jiaoji/db/testing";
 import { ASSISTANT_INTERNAL, TOOL_INTERNAL, ToolOwner } from "@jiaoji/schema";
 import { createGateway } from "../src/gateway";
@@ -13,6 +14,8 @@ let storage: Awaited<ReturnType<typeof createTestDb>>;
 let db: Db;
 beforeAll(async () => {
   storage = await createTestDb();
+  for (const statement of roleStatements) await storage.pg.exec(statement);
+  await storage.pg.exec(`SET ROLE ${hostRole("agent")}`);
   db = storage.db as unknown as Db;
 }, 90000);
 afterEach(() => {
@@ -41,7 +44,7 @@ it.each([
   ["people", "match.find", { query: "找纸桥伙伴" }],
   ["activity", "match.event_info", {}],
 ] as const)(
-  "正式代理和 MCP 两跳转发 %s 时使用核准活动，不受另一默认活动影响",
+  "对话经本地助手授权后通过 MCP 调用 %s 使用核准活动，不受另一默认活动影响",
   async (module, tool, input) => {
     const { ask, room } = await boundWorkshop(db);
     const { body, id } = await ask(module, tool, input);
@@ -68,6 +71,93 @@ it.each([
   },
   30000,
 );
+
+it("同一进程处理主办方配置，开关立即影响首页与对话，保留身份、来源和内部调用权限", async () => {
+  const { app, room, origin, ask } = await boundWorkshop(db);
+  const path = "/api/assistants/events/" + room.active;
+  const headers = { cookie: "fixture=paper", "content-type": "application/json" };
+  expect((await app.request(path)).status).toBe(401);
+  expect((await app.request(path, { headers })).status).toBe(403);
+  room.organizer = true;
+  const settings = await app.request(path, { headers });
+  expect(settings.status).toBe(200);
+  expect(settings.headers.get("cache-control")).toBe("private, no-store");
+  const config = {
+    name: "纸桥问答",
+    instructions: "",
+    capabilities: [],
+    enabled: false,
+    version: 0,
+  };
+  const save = (source: string) =>
+    app.request(path + "/people", {
+      method: "PUT",
+      headers: { ...headers, origin: source },
+      body: JSON.stringify(config),
+    });
+  expect((await save("https://outsider.example.invalid")).status).toBe(403);
+  const home = (token = "api." + room.apiSecret) =>
+    app.request("/internal/assistant/matchEnabled", {
+      method: "POST",
+      headers: { authorization: "Bearer " + token },
+      body: JSON.stringify({ user_id: room.user, event_id: room.active, selected_event: true }),
+    });
+  expect((await home(room.token)).status).toBe(401);
+  expect(await (await home()).json()).toEqual({ enabled: true });
+  expect((await save(origin)).status).toBe(200);
+  expect(await (await home()).json()).toEqual({ enabled: false });
+  expect((await ask("people", "match.find", { query: "帮我找搭档" })).status).toBe(403);
+  expect(room.modelCalls).toBe(0);
+  expect(room.received).toHaveLength(0);
+});
+
+it("组内授权、会话写入和原话查询不通过网络开放", async () => {
+  const { app, room } = await boundWorkshop(db);
+  const headers = { authorization: "Bearer api." + room.apiSecret };
+  const request = (method: string, body = {}) =>
+    app.request("/internal/" + method, {
+      method: "POST",
+      headers,
+      body: JSON.stringify(body),
+    });
+  for (const method of [
+    "assistant/call",
+    "assistant/resolve",
+    "agent/create",
+    "agent/userTexts",
+    "agent/bindEvent",
+    "agent/latestUserAt",
+    "agent/eventId",
+  ]) {
+    expect((await request(method)).status).toBe(404);
+  }
+  const id = randomUUID();
+  await createAgentStore(db).create(id, room.user, "profile");
+  const input = { user_id: room.user, id, module: "profile" };
+  expect(await (await request("agent/find", input)).json()).toEqual({
+    conversation: { id, event_id: null },
+  });
+  const other = { ...input, user_id: randomUUID() };
+  expect(await (await request("agent/find", other)).json()).toEqual({ conversation: null });
+  await expect(storage.pg.query("select * from identity.users")).rejects.toThrow(
+    /permission denied/,
+  );
+});
+
+it("头像确认在对话进程读取本人照片，账号注销后不再预览", async () => {
+  const { ask, room } = await boundWorkshop(db);
+  const id = randomUUID();
+  const { body } = await ask("profile", "material.request_avatar", { id });
+  expect(body).toContain("ui.confirm_avatar");
+  expect(body).not.toContain("no-image-in-chat");
+  expect(room.previews).toEqual([{ user_id: room.user, id }]);
+  room.deleting = true;
+  const denied = await ask("profile", "material.request_avatar", { id });
+  expect(denied.body).not.toContain("ui.confirm_avatar");
+  expect(denied.body).toContain('"ok":false');
+  expect(room.previews).toHaveLength(1);
+  expect(room.received).toHaveLength(0);
+});
 
 it.each(["event_id", "eventId", "owner"])("工具参数中的 %s 不能另选活动", async (key) => {
   const { room, ask } = await boundWorkshop(db);

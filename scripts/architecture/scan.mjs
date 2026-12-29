@@ -18,7 +18,7 @@ const skip = new Set([
   "fixtures",
 ]);
 
-function* sources(folder) {
+export function* sources(folder) {
   for (const item of readdirSync(folder, { withFileTypes: true })) {
     if (item.name.startsWith(".") || skip.has(item.name)) continue;
     const file = posix.join(folder, item.name);

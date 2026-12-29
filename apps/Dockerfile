@@ -1,4 +1,4 @@
-# 一个服务一个镜像：只装这个服务和它依赖的包。core、网关、worker 用同一份配方。
+# 按进程裁剪，宿主携带其模块。入口和 worker 用同一份配方。
 # 在仓库根目录构建，例如：
 #   docker build -f apps/Dockerfile --build-arg APP=@jiaoji/match --build-arg APP_DIR=services/match \
 #     --build-arg APP_ENTRY=src/main.ts -t jiaoji-match .

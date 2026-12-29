@@ -77,7 +77,7 @@ export const CONTACT_INTERNAL = {
   ),
   /** 核实介绍请求及回应仍属于当前收件人。 */
   notificationTarget: NOTIFICATION_TARGET,
-  /** 仅通知服务可批量核对当前的待处理来信，返回编号和原版本。 */
+  /** 仅入口可按本场收件人批量核对当前仍可处理的来信，返回编号和原版本。 */
   availableIntroductions: query(
     z.strictObject({
       event_id: Uuid,

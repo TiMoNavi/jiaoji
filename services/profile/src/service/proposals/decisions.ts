@@ -19,10 +19,10 @@ export function removeFact(proposal: Proposal, op: OperationOf<"remove">, index:
   applied.push({ index, fact_id: row.id as never });
 }
 
-export async function confirmFact(proposal: Proposal, op: OperationOf<"confirm">, index: number) {
+export function confirmFact(proposal: Proposal, op: OperationOf<"confirm">, index: number) {
   const { rowOf, draft, now, applied } = proposal;
   const row = rowOf(op.fact);
-  await requireApproval(proposal, row);
+  requireApproval(proposal, row);
   row.status = "confirmed";
   // 确认不改变撰写者，尤其不能解开本人快填内容的保护。
   meta(row, { confirmedAt: now.toISOString() });
@@ -47,7 +47,7 @@ export async function acceptChoice(proposal: Proposal, op: OperationOf<"pick">, 
   } = proposal;
   const card = cardsFor(session, draft).find((c) => c.id === op.card && c.type === "ask");
   if (!card) throw new OpError("not_found", `找不到选项卡 ${op.card}`);
-  await requireChoice(proposal, card, op.choices);
+  requireChoice(proposal, card, op.choices);
   const picked = pickInto(
     userId,
     session,

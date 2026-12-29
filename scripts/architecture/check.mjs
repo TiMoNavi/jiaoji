@@ -1,4 +1,11 @@
 import { scan } from "./scan.mjs";
+import { serviceReport } from "./services.mjs";
+const serviceChecks = serviceReport();
+console.info("业务进程及调用", serviceChecks.stats);
+if (serviceChecks.errors.length) {
+  for (const message of serviceChecks.errors) console.error(message);
+  process.exitCode = 1;
+}
 const labels = {
   file: "文件超过 400 行",
   function: "函数超过 40 行",

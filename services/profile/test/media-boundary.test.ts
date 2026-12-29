@@ -64,7 +64,7 @@ it("旧资料中的本场需要不能再次写入主页，AI 主动收紧的用�
   ];
   const result = await room.service.propose(id, ProposeInput.parse({ ops }), {
     actor: "ai",
-    userTexts: async () => ["制作步行地图", "临时招募"],
+    userTexts: ["制作步行地图", "临时招募"],
   });
   expect(result.rejected.map((item) => item.index)).toEqual([0]);
   const profile = (await room.service.view(id)).profile;

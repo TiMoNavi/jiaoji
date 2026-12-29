@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { mcpKey, ports, tokens } from "./config.mjs";
+import { mcpKey, ports } from "./config.mjs";
+import { queryAssistant } from "./assistant.mjs";
 import { register, step, assert, until, requestUrl } from "./http.mjs";
 import { verifyProfileNeeds } from "./profile-needs.mjs";
 import { verifyMemberHome } from "./member-home.mjs";
@@ -349,15 +350,7 @@ async function checkAssistant(alice, bob, event) {
 }
 
 async function askAssistant(bob, conversationId, preset, name) {
-  const internal = (method, input) =>
-    requestUrl(`http://127.0.0.1:${ports.assistant}/internal/assistant/${method}`, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer agent.${tokens.agent}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify(input),
-    }).then((response) => response.json());
+  const internal = queryAssistant;
   const { assistant } = await internal("resolve", { user_id: bob.id, preset, purpose: "activity" });
   return internal("call", {
     ref: assistant.ref,

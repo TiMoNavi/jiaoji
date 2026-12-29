@@ -19,15 +19,6 @@ export const interestText = "周六常玩飞盘";
 const unexpected = async (): Promise<never> => {
   throw new Error("不应访问资料或对话");
 };
-const conversations = {
-  find: unexpected,
-  create: unexpected,
-  unbindEvent: unexpected,
-  eventId: unexpected,
-  bindEvent: unexpected,
-  userTexts: unexpected,
-  latestUserAt: unexpected,
-};
 
 type Directory = Pick<InternalApi<typeof IDENTITY_INTERNAL>, "cards" | "matchConsented">;
 type Attendance = Pick<InternalApi<typeof SIGNUP_INTERNAL>, "activeMembers" | "sharedEvent">;
@@ -80,7 +71,6 @@ function profileModule(
   return createProfileModule(db, authenticate, origin, {
     files,
     materials: materials ?? { texts: unexpected, digest: async () => ({ items: [] }) },
-    conversations,
     signups,
     contacts: { connected: async () => ({ connected: false }) },
     identity: {
@@ -136,7 +126,7 @@ export async function createFact(
   const input = ProposeInput.parse({
     ops: [{ op: "add", block, text, value, quote: text, origin: "said" }],
   });
-  const result = await service.propose(id, input, { actor: "ai", userTexts: async () => [text] });
+  const result = await service.propose(id, input, { actor: "ai", userTexts: [text] });
   const fact = result.applied[0]?.fact_id;
   if (!fact) throw new Error("未生成虚构事实");
   return fact;
