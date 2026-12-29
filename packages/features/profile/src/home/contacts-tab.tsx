@@ -6,7 +6,7 @@ import { Button } from "@jiaoji/web-kit/components/aui/button-clean";
 import { Select } from "@jiaoji/web-kit/components/aui/select-clean";
 import { EmptyState } from "@jiaoji/web-kit/components/aui/empty-state-clean";
 import { Loading, Skeleton } from "@jiaoji/web-kit/components/aui/skeleton-clean";
-import { AddContact } from "./add-contact";
+import { AddContact, saveTextContact } from "./add-contact";
 import { ContactQrs } from "./contact-qrs";
 import type { useChannels } from "./channels";
 import "./contacts.css";
@@ -28,7 +28,7 @@ function useEditor() {
   return { form, notice, error, busy, edit, setNotice, setBusy, setError };
 }
 function useContactList(props: ContactsProps) {
-  const { items, onChange } = props;
+  const { owner, items, onChange } = props;
   const { form, notice, error, busy, edit, setNotice, setBusy, setError } = useEditor();
   function save(item: ContactChannel) {
     const updated = items.some((entry) => entry.id === item.id);
@@ -39,7 +39,7 @@ function useContactList(props: ContactsProps) {
     setNotice(updated ? "已更新联系方式" : "已添加联系方式");
   }
   async function change(item: ContactChannel, audience?: ContactAudience) {
-    if (busy || audience === item.audience) return;
+    if (!owner || busy || audience === item.audience) return;
     if (audience === "public") return edit({ ...item, audience });
     if (!audience && !window.confirm("确定删除这条联系方式吗？其他人将不能再从交集查看它。"))
       return;
@@ -47,9 +47,9 @@ function useContactList(props: ContactsProps) {
     setBusy(true);
     try {
       const { id, kind, label, value } = item;
-      if (audience) save(await contactsApi.update(id, { kind, label, value, audience }));
+      if (audience) save(await saveTextContact(owner, { kind, label, value, audience }, id));
       else {
-        await contactsApi.remove(id);
+        await owner.write(AbortSignal.timeout(15_000), (signal) => contactsApi.remove(id, signal));
         onChange(items.filter((entry) => entry.id !== id));
         setNotice("已删除联系方式");
       }
@@ -125,9 +125,10 @@ function ContactRows({ list }: { list: ContactList }) {
       </Loading>
     );
   if (error || mutationError) return <ContactRetry list={list} />;
-  if (form)
+  if (form && list.owner)
     return (
       <AddContact
+        owner={list.owner}
         initial={form === "new" ? undefined : form}
         onAdded={save}
         onCancel={() => edit(null)}
@@ -174,7 +175,9 @@ export function ContactsTab(props: ContactsProps) {
           {notice}
         </p>
       )}
-      {props.userId && <ContactQrs key={props.userId} userId={props.userId} />}
+      {props.owner && props.codes && (
+        <ContactQrs owner={props.owner} settings={props.codes} onChange={props.onCodes} />
+      )}
       <h3>文字</h3>
       <ContactRows list={list} />
     </section>

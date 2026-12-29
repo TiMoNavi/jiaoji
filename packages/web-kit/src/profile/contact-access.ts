@@ -16,14 +16,19 @@ export type ContactPage = {
   viewer?: string;
 };
 
+export function expectedContactOwner(viewer: string) {
+  const id = Uuid.safeParse(viewer).data;
+  if (!id || (typeof document !== "undefined" && !matchesPageAccount(id)))
+    throw new ApiFailure("unauthorized", "账号已变化，请重新打开联系方式。");
+  return id;
+}
+
 export function contactCodeWritePath(
   kind: ContactCodeKind,
   viewer: string,
   method: "PUT" | "DELETE",
 ) {
-  const id = Uuid.safeParse(viewer).data;
-  if (!id || (typeof document !== "undefined" && !matchesPageAccount(id)))
-    throw new ApiFailure("unauthorized", "账号已变化，请重新打开联系方式。");
+  const id = expectedContactOwner(viewer);
   const path =
     method === "PUT"
       ? contactCodeUploadPath(kind) + "&"

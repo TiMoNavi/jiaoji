@@ -2,10 +2,14 @@
 
 /** 个人主页用到的：账号信息、头像上传、联系方式的名称。接口见 apps/api/src/me。 */
 import type { ContactAudience, ContactChannel, ContactInput, MyHome } from "@jiaoji/schema";
+import { CONTACT_TEXT_KINDS, type ContactKind } from "@jiaoji/schema";
+import { expectedContactOwner } from "../profile/contact-access";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiFailure, uploadPhoto } from "@jiaoji/api-client";
 
-export const CONTACT_KIND_NAME = { wechat_id: "微信号", phone: "手机号", email: "邮箱" } as const;
+export const CONTACT_KIND_NAME = Object.fromEntries(
+  CONTACT_TEXT_KINDS.map(({ kind, name }) => [kind, name]),
+) as Record<ContactKind, string>;
 export const AUDIENCE_NAME: Record<ContactAudience, string> = {
   public: "所有登录用户",
   event: "同一场活动的人",
@@ -119,20 +123,30 @@ export async function uploadAvatar(blob: Blob): Promise<MyHome> {
 }
 
 export const contactsApi = {
-  list: () =>
+  list: (signal?: AbortSignal) =>
     api<{ items: ContactChannel[] }>(
       "/me/contacts",
       "GET",
       undefined,
-      AbortSignal.timeout(15_000),
+      contactDeadline(signal),
     ).then((r) => r.items),
-  add: (input: ContactInput) =>
-    api<ContactChannel>("/me/contacts", "POST", input, AbortSignal.timeout(15_000)),
-  update: (id: string, input: ContactInput) =>
-    api<ContactChannel>(`/me/contacts/${id}`, "PATCH", input, AbortSignal.timeout(15_000)),
-  remove: (id: string) =>
-    api<void>(`/me/contacts/${id}`, "DELETE", undefined, AbortSignal.timeout(15_000)),
+  add: (input: ContactInput, viewer: string, signal?: AbortSignal) =>
+    api<ContactChannel>(
+      "/me/contacts",
+      "POST",
+      { ...input, expected_user_id: expectedContactOwner(viewer) },
+      contactDeadline(signal),
+    ),
+  update: (id: string, input: ContactInput, signal?: AbortSignal) =>
+    api<ContactChannel>(`/me/contacts/${id}`, "PATCH", input, contactDeadline(signal)),
+  remove: (id: string, signal?: AbortSignal) =>
+    api<void>(`/me/contacts/${id}`, "DELETE", undefined, contactDeadline(signal)),
 };
+
+function contactDeadline(signal?: AbortSignal) {
+  const deadline = AbortSignal.timeout(15_000);
+  return signal ? AbortSignal.any([signal, deadline]) : deadline;
+}
 
 /** 通知侧栏等地方重新读账号 */
 export const accountChanged = () => window.dispatchEvent(new Event("jiaoji-account"));

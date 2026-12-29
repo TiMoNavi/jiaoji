@@ -57,7 +57,7 @@ it("服务端若未返回所需的同意版本，不能直接进入填写", asyn
 });
 it("不填联系方式与二维码不产生写入", async () => {
   const calls = reply();
-  expect(await saveContacts(noContacts)).toEqual([]);
+  expect(await saveContacts(noContacts, viewer)).toEqual([]);
   expect(await saveContactQrFiles(noContactQrFiles, viewer)).toEqual([]);
   expect(calls).toHaveLength(0);
 });
@@ -68,8 +68,9 @@ it("只新增本人填写的渠道，默认限于交换后可见，已存在时�
   );
   const calls = reply(Response.json({}), conflict);
   const fields = { ...noContacts, email: "hello@example.test" };
-  expect(await saveContacts(fields)).toEqual([]);
-  expect(await saveContacts(fields)).toEqual(["邮箱：已经添加过了"]);
+  expect(await saveContacts(fields, viewer)).toEqual([]);
+  expect(await saveContacts(fields, viewer)).toEqual(["邮箱：已经添加过了"]);
+  expect(await saveContacts(fields, "")).toEqual([expect.stringContaining("账号")]);
   expect(calls).toHaveLength(2);
   for (const [path, options] of calls) {
     expect(path).toBe("/api/me/contacts");
@@ -80,6 +81,7 @@ it("只新增本人填写的渠道，默认限于交换后可见，已存在时�
       label: "",
       value: fields.email,
       audience: "connected",
+      expected_user_id: viewer,
     });
   }
 });

@@ -26,7 +26,12 @@ export async function originalReason({ panel, signal }: LivePanel) {
     (row) => row.id === panel.grant_id && row.event_id === panel.event_id,
   );
   const row = matching[0];
-  if (matching.length !== 1 || !row || !!row.supplemented !== !!panel.supplemented)
+  if (matching.length !== 1 || !row) throw changedContacts();
+  // 旧版来信面板未带补句标志，原话只认刚核对过的收件箱。
+  if (
+    (!received || panel.supplemented !== undefined) &&
+    !!row.supplemented !== !!panel.supplemented
+  )
     throw changedContacts();
   if (
     received

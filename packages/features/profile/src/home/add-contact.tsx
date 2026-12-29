@@ -1,5 +1,6 @@
 import type { ContactAudience, ContactChannel, ContactInput, ContactKind } from "@jiaoji/schema";
-import { checkContactValue } from "@jiaoji/schema";
+import { checkContactValue, CONTACT_TEXT_KINDS } from "@jiaoji/schema";
+import type { PreviewAccount } from "../preview-account";
 import { useState, type FormEvent } from "react";
 import { CONTACT_AUDIENCE_OPTIONS, CONTACT_KIND_NAME, contactsApi } from "@jiaoji/web-kit/lib/me";
 import { errorText } from "@jiaoji/api-client";
@@ -8,6 +9,7 @@ import { TextField } from "@jiaoji/web-kit/components/aui/text-field-clean";
 import { Select } from "@jiaoji/web-kit/components/aui/select-clean";
 
 type NewContactProps = {
+  owner: PreviewAccount;
   initial?: ContactChannel;
   onAdded: (item: ContactChannel) => void;
   onCancel: () => void;
@@ -15,13 +17,19 @@ type NewContactProps = {
 type ContactForm = ReturnType<typeof useNewContact>;
 
 function useContactFields(initial?: ContactChannel) {
-  const [kind, setKind] = useState<ContactKind>(initial?.kind ?? "wechat_id");
+  const [kind, setKind] = useState<ContactKind>(initial?.kind ?? CONTACT_TEXT_KINDS[0].kind);
   const [value, setValue] = useState(initial?.value ?? "");
   const [label, setLabel] = useState(initial?.label ?? "");
   return { kind, setKind, value, setValue, label, setLabel };
 }
 
-function useNewContact({ onAdded, onCancel, initial }: NewContactProps) {
+export function saveTextContact(owner: PreviewAccount, input: ContactInput, id?: string) {
+  return owner.write(AbortSignal.timeout(15_000), (signal) =>
+    id ? contactsApi.update(id, input, signal) : contactsApi.add(input, owner.id, signal),
+  );
+}
+
+function useNewContact({ owner, onAdded, onCancel, initial }: NewContactProps) {
   const fields = useContactFields(initial);
   const { kind, value, label } = fields;
   const [audience, setAudience] = useState<ContactAudience>(initial?.audience ?? "connected");
@@ -37,7 +45,7 @@ function useNewContact({ onAdded, onCancel, initial }: NewContactProps) {
     setBusy(true);
     setError("");
     try {
-      onAdded(initial ? await contactsApi.update(initial.id, input) : await contactsApi.add(input));
+      onAdded(await saveTextContact(owner, input, initial?.id));
     } catch (failure) {
       setError(errorText(failure));
     } finally {
@@ -63,9 +71,9 @@ function ContactDetails({ form }: { form: ContactForm }) {
         label="类型"
         disabled={form.busy}
         value={kind}
-        options={(Object.keys(CONTACT_KIND_NAME) as ContactKind[]).map((k) => ({
-          value: k,
-          label: CONTACT_KIND_NAME[k],
+        options={CONTACT_TEXT_KINDS.map(({ kind, name }) => ({
+          value: kind,
+          label: name,
         }))}
         onChange={(v) => setKind(v as ContactKind)}
       />
@@ -74,7 +82,7 @@ function ContactDetails({ form }: { form: ContactForm }) {
         disabled={form.busy}
         value={value}
         onChange={(e) => setValue(e.target.value)}
-        placeholder={kind === "email" ? "name@example.com" : kind === "phone" ? "手机号" : "微信号"}
+        placeholder={"输入" + CONTACT_KIND_NAME[kind]}
         maxLength={80}
         autoFocus
       />
