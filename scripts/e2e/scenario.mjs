@@ -90,12 +90,12 @@ async function postAndRead(alice, bob, event) {
 }
 
 async function openTeams(alice, bob, event) {
-  // 板块归 activity 服务：身份和名单经内部接口问活动服务
+  // 活动服务的板块模块通过组内公开接口核对身份和名单
   const activitiesPath = `/api/events/${event.data.id}/activities`;
   await alice.request(activitiesPath, { method: "POST", body: { kind: "team" }, expect: 201 });
   await bob.request(activitiesPath, { method: "POST", body: { kind: "team" }, expect: 403 });
   await bob.request(activitiesPath, { expect: 200 });
-  step("活动板块服务：主办方开组队板块，成员可读");
+  step("主办方开组队板块，成员可读");
   return activitiesPath;
 }
 
@@ -125,7 +125,7 @@ async function submitProject(alice, bob, activitiesPath) {
   assert(ticket.data.url && ticket.data.fields, "没拿到直传凭据", ticket.data);
   const attached = await alice.request(`${boardPath}/files`, { expect: 200 });
   assert(attached.data.files.length === 0, "没传完的附件不该出现", attached.data);
-  step("附件服务：经看板拿上传凭据，没传完的不显示");
+  step("文件服务经看板给上传凭据，没传完的不显示");
 }
 
 async function importRoster(alice, rosterPath) {
@@ -170,7 +170,7 @@ async function claimRoster(alice, bob, event, published) {
   });
   const rosterNow = await alice.request(rosterPath, { expect: 200 });
   assert(rosterNow.data.claimed === 1, "名单应该记下认领", rosterNow.data);
-  step("名单服务：导入、发核验码、认领、预填资料");
+  step("活动名单的导入、发核验码、认领和预填资料");
 }
 
 async function verifyReport(alice, bob, event) {
@@ -208,7 +208,7 @@ async function verifyProfile(alice, event) {
 async function checkMaterialsAndMatch(alice, bob) {
   const materials = await alice.request("/api/materials", { expect: 200 });
   assert(materials.data.items.length === 0, "材料列表应该是空的", materials.data);
-  // 再次打开访谈视图时应能读取资料摘要
+  // 检查列出资料后仍能打开访谈草稿
   await alice.request("/api/me/profile/draft", { expect: 200 });
   step("文件服务经入口列出当前用户的资料");
 
@@ -219,7 +219,7 @@ async function checkMaterialsAndMatch(alice, bob) {
     "未发布的读者不能绕过推荐入口直接取人",
     person.data,
   );
-  step("推荐服务：未发布的读者直接取人只得到完善画像提示");
+  step("找人服务对未发布的读者只给出完善画像提示");
 }
 
 async function conversation(alice, bob, event) {
@@ -319,7 +319,7 @@ function verifyCapabilities(items) {
 }
 
 async function checkAssistant(alice, bob, event) {
-  // 助手：主办方关掉“搜索合适的人”后，同一个调用被助手服务拦下
+  // 助手：主办方关掉“搜索合适的人”后，同一个调用被对话服务拦下
   const assistantsPath = `/api/assistants/events/${event.data.id}`;
   const before = await alice.request(assistantsPath, { expect: 200 });
   const [people] = before.data.assistants;
@@ -346,7 +346,7 @@ async function checkAssistant(alice, bob, event) {
   assert(refused.denied?.includes("搜索合适的人"), "没开放的能力应该被拒绝", refused);
   const chart = await ask("ui_show_skills");
   assert(chart.denied && !chart.output && !chart.directives.length, "未开放找人时不应发出图表");
-  step("助手：主办方勾选能力，没勾的由助手服务拦下");
+  step("助手：主办方勾选能力，没勾的由对话服务拦下");
 }
 
 async function askAssistant(bob, conversationId, preset, name) {
