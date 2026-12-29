@@ -1,4 +1,6 @@
 import { copyChannel } from "../src/opening-message.copy";
+import { DraftSources, TopicPicker } from "../src/opening-message.picker";
+import { availableTopics } from "../src/opening-message.topics";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, expect, it, vi } from "vitest";
 import {
@@ -20,6 +22,26 @@ const draft = {
   theirs: "画路线图",
 };
 afterEach(() => vi.unstubAllGlobals());
+
+const intro = { id: "t_open", mine: draft.mine, theirs: draft.theirs, label: "只是想认识一下" };
+const direction = { ...intro, need_by: "theirs", label: "TA 想找人画路线图" };
+const options = { revision: "current", automatic: null, items: [intro] };
+const selected = { item: intro, revision: options.revision };
+it.each([
+  {
+    ...options,
+    items: [intro, ...["t_one", "t_two", "t_three"].map((id) => ({ ...direction, id }))],
+  },
+  { ...options, items: [intro, direction] },
+  { ...options, items: [intro, { ...direction, id: "t_other" }], automatic: "t_other" },
+  { ...options, items: [{ id: "t_intro", label: "认识一下" }] },
+  { ...options, items: [{ ...intro, theirs: "发到 test@example.invalid" }] },
+])("过多、编号重复、错选、不完整和含联系信息的话题一律不用 %#", async (result) => {
+  const requests = vi.fn<typeof fetch>().mockResolvedValueOnce(Response.json(result));
+  vi.stubGlobal("fetch", requests);
+  await expect(availableTopics(source, new AbortController().signal)).rejects.toBeDefined();
+  expect(requests).toHaveBeenCalledOnce();
+});
 function profile(work: string[]) {
   return {
     brief: {
@@ -62,11 +84,53 @@ it("打开只给可编辑的草稿，不代发，不在界面露出不可用的�
     <OpeningMessage name="乔木" source={source} busy={false} onSend={onSend} onCancel={vi.fn()} />,
   );
   expect(html).toContain("想认识乔木");
-  expect(html).toContain("换一种说法");
+  expect(html).toContain("正在核对可以聊的话题");
+  expect(html).not.toContain("换一种说法");
   expect(html).toContain("发送申请");
   expect(html).not.toContain("确认发送");
   expect(html).not.toContain("test@example.invalid");
   expect(onSend).not.toHaveBeenCalled();
+});
+
+it("三项话题只选中一个，按所选方向展开本人、对方及这场想找的原话", () => {
+  const need = "我想找人画路线图";
+  const topics = {
+    revision: "fresh",
+    automatic: "t_route",
+    items: [
+      { id: "t_route", need_by: "mine" as const, label: need, mine: need, theirs: draft.theirs },
+      {
+        id: "t_mark",
+        need_by: "theirs" as const,
+        label: "TA 想找人整理路标",
+        mine: draft.mine,
+        theirs: need,
+      },
+      { id: "t_open", label: "只是想认识一下", mine: draft.mine, theirs: draft.theirs },
+    ],
+  };
+  const status = { ...draft, need };
+  const html = renderToStaticMarkup(
+    <>
+      <TopicPicker
+        form={{ topics, selected: topics.items[0], status, pick: vi.fn() }}
+        busy={false}
+      />
+      <DraftSources status={status} selected={topics.items[0]} />
+    </>,
+  );
+  expect(html.match(/aria-pressed="true"/gu)).toHaveLength(1);
+  expect(html.match(/aria-pressed="false"/gu)).toHaveLength(2);
+  expect(html).toContain("你想和 TA 聊什么？");
+  expect(html).toContain("<details");
+  expect(html).toContain("你这场想找「" + need + "」");
+  expect(html).toContain("你写的「" + draft.mine + "」");
+  expect(html).toContain("TA 写的「" + draft.theirs + "」");
+  const reverse = renderToStaticMarkup(<DraftSources status={status} selected={topics.items[1]} />);
+  expect(reverse).toContain("TA 这场想找「" + need + "」");
+  expect(renderToStaticMarkup(<DraftSources status="edited" selected={topics.items[0]} />)).toBe(
+    "",
+  );
 });
 it("没有公开话题时不编造经历，空白禁发，重试前能看到原因", () => {
   const html = renderToStaticMarkup(
@@ -112,9 +176,9 @@ it("换一种说法只提交引用，旧草稿迟到也不能改动最新一版"
   vi.stubGlobal("fetch", fetcher);
   const requests = draftRequests();
   const finish = vi.fn();
-  const first = requests.start(source, 0, finish);
+  const first = requests.start(source, 0, finish, selected);
   await Promise.resolve();
-  const next = requests.start(source, 1, finish);
+  const next = requests.start(source, 1, finish, selected);
   await Promise.resolve();
   pending.get(1)!(Response.json(draft));
   await next;
@@ -129,6 +193,8 @@ it("换一种说法只提交引用，旧草稿迟到也不能改动最新一版"
     target_id: source.targetId,
     event_id: source.eventId,
     recommendation_id: source.recommendationId,
+    topic: selected.item.id,
+    revision: selected.revision,
     variant: 1,
   });
 });
@@ -137,11 +203,11 @@ it("手写和关闭都会取消正在起草的文字，缺推荐凭据不发起�
   const finish = vi.fn();
   const request = vi.fn<typeof fetch>().mockResolvedValue(Response.json(draft));
   vi.stubGlobal("fetch", request);
-  const active = requests.start(source, 0, finish);
+  const active = requests.start(source, 0, finish, selected);
   await Promise.resolve();
   requests.cancel();
   await active;
-  await requests.start({ ...source, recommendationId: undefined }, 1, finish);
+  await requests.start({ ...source, recommendationId: undefined }, 1, finish, selected);
   expect(finish).not.toHaveBeenCalled();
   expect(request).toHaveBeenCalledOnce();
 });
@@ -154,7 +220,7 @@ it("模型失败、捏造联系方式或超长，只回到手写", async () => {
   vi.stubGlobal("fetch", request);
   const finish = vi.fn();
   const requests = draftRequests();
-  for (let i = 0; i < 3; i++) await requests.start(source, i, finish);
+  for (let i = 0; i < 3; i++) await requests.start(source, i, finish, selected);
   expect(finish.mock.calls.map(([result]) => result)).toEqual([undefined, undefined, undefined]);
 });
 it("同意旁只有一句说明，好友渠道直接给复制按钮，不另设展开", () => {

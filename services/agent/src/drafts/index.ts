@@ -1,15 +1,17 @@
 import { isDeepStrictEqual } from "node:util";
 import {
   ApplicationDraftInput,
+  ApplicationSource,
   StoryDraftInput,
   Uuid,
   applicationDraftPath,
+  applicationTopicsPath,
   storyDraftPath,
 } from "@jiaoji/schema";
 import { AppError, httpGuards, jsonBody, type ApiModule } from "@jiaoji/server";
 import { bodyLimit } from "hono/body-limit";
 import type { Context } from "hono";
-import { application } from "./application";
+import { application, topicList } from "./application";
 import { complete } from "./model";
 import { reserve } from "./quota";
 import { stories } from "./stories";
@@ -51,40 +53,67 @@ async function sourceOf(task: DraftTask<unknown>) {
   }
 }
 
-async function execute<Result>(
-  options: DraftOptions,
-  request: Request,
-  userId: string,
-  task: DraftTask<Result>,
-  signal: AbortSignal,
-) {
-  const source = await sourceOf(task);
-  const { prompt, check } = task.prepare(source);
+type ContextForDraft = {
+  options: DraftOptions;
+  request: Request;
+  userId: string;
+  signal: AbortSignal;
+};
+
+async function recheck(context: ContextForDraft, task: DraftTask<unknown>, source: unknown) {
+  const { options, request, userId, signal } = context;
   signal.throwIfAborted();
-  if (!options.env.DEEPSEEK_API_KEY?.trim())
-    throw new AppError("unavailable", "暂未开通起草。" + task.fallback);
-  const release = await reserve(options.redis, userId, task);
-  const reply = await complete(options, task, prompt, signal)
-    .catch(() => {
-      throw new AppError("unavailable", "暂时没写好。" + task.fallback);
-    })
-    .finally(release);
-  signal.throwIfAborted();
-  const draft = check(reply);
   const [current, latest] = await Promise.all([
     options.authenticate(request).catch(() => null),
     sourceOf(task),
   ]);
   if (userId !== current || !isDeepStrictEqual(source, latest)) throw changed();
   signal.throwIfAborted();
-  return draft;
 }
 
-async function run<Result>(
+async function attempt(
+  context: ContextForDraft,
+  task: DraftTask<unknown>,
+  source: unknown,
+  prompt: object,
+) {
+  const { options, signal, userId } = context;
+  signal.throwIfAborted();
+  const release = await reserve(options.redis, userId, task);
+  try {
+    if (task.kind === "application") await recheck(context, task, source);
+    return await complete(options, task, prompt, signal).catch(() => {
+      throw new AppError("unavailable", "暂时没写好。" + task.fallback);
+    });
+  } finally {
+    await release();
+  }
+}
+
+async function execute<Result>(context: ContextForDraft, task: DraftTask<Result>) {
+  const source = await sourceOf(task);
+  const { prompt, check } = task.prepare(source);
+  if (!context.options.env.DEEPSEEK_API_KEY?.trim())
+    throw new AppError("unavailable", "暂未开通起草。" + task.fallback);
+  const first = await attempt(context, task, source, prompt);
+  await recheck(context, task, source);
+  try {
+    return check(first);
+  } catch (error) {
+    if (task.kind !== "application") throw error;
+  }
+  // 只重写核对未通过的申请。不回传错误原文，模型中断、限流和超时都不重试。
+  const rewrite = await attempt(context, task, source, { ...prompt, rewrite: true });
+  await recheck(context, task, source);
+  return check(rewrite);
+}
+
+async function bounded<Result>(
   options: DraftOptions,
   c: Context,
   userId: string,
-  task: DraftTask<Result>,
+  task: DraftTask<unknown>,
+  work: (context: ContextForDraft) => Promise<Result>,
 ) {
   const request = c.req.raw;
   const signal = AbortSignal.any([request.signal, AbortSignal.timeout(18_000)]);
@@ -96,7 +125,7 @@ async function run<Result>(
   });
   try {
     signal.throwIfAborted();
-    return await Promise.race([execute(options, request, userId, task, signal), timeout]);
+    return await Promise.race([work({ options, request, userId, signal }), timeout]);
   } catch (error) {
     // 不转发上游正文、凭据或可能包含原始资料的解析错误。
     if (error instanceof AppError) throw error;
@@ -106,8 +135,31 @@ async function run<Result>(
   }
 }
 
+function run<Result>(options: DraftOptions, c: Context, id: string, task: DraftTask<Result>) {
+  return bounded(options, c, id, task, (context) => execute(context, task));
+}
+
+function topics(options: DraftOptions, c: Context, id: string, task: DraftTask<unknown>) {
+  return bounded(options, c, id, task, async ({ request, signal }) => {
+    const facts = await sourceOf(task);
+    signal.throwIfAborted();
+    if (id !== (await options.authenticate(request).catch(() => null))) throw changed();
+    signal.throwIfAborted();
+    try {
+      return topicList(facts);
+    } catch {
+      throw new AppError("conflict", "暂时无法核对可选话题。" + task.fallback);
+    }
+  });
+}
+
 export function draftRoutes(options: DraftOptions): ApiModule {
   return (api) => {
+    api.post(applicationTopicsPath, limit, async (c) => {
+      const id = await identify(c, options);
+      const input = await jsonBody(c, ApplicationSource);
+      return c.json(await topics(options, c, id, application(options, id, input)));
+    });
     api.post(applicationDraftPath, limit, async (c) => {
       const id = await identify(c, options);
       const input = await jsonBody(c, ApplicationDraftInput);

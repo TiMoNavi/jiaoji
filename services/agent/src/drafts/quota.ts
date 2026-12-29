@@ -22,7 +22,7 @@ function dailyLimit(value: string | undefined, fallback: number) {
   return Number.isSafeInteger(parsed) && parsed >= 0 ? parsed : 0;
 }
 
-/** 上海自然日。发出前原子预扣，超时、取消和失败都不返还，不自动重试付费请求。 */
+/** 上海自然日。每次发出前原子预扣，重写也单独计次，超时、取消和失败都不返还。 */
 export async function reserve(redis: DraftOptions["redis"], id: string, task: DraftTask<unknown>) {
   const token = randomUUID();
   const day = new Date(Date.now() + 8 * 3600_000).toISOString().slice(0, 10);
