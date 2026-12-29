@@ -51,7 +51,7 @@ function hidden(text, owner) {
 
 async function delivered(response, peer) {
   const url = new URL(response.url());
-  if (url.origin !== site || !url.pathname.startsWith("/api/") || !response.ok()) return;
+  if (url.origin !== site || !url.pathname.startsWith("/api/")) return;
   if (!response.headers()["content-type"]?.includes("json")) return;
   let text;
   try {
@@ -154,26 +154,27 @@ async function maskedContact(page, owner, count) {
   );
 }
 
+function measure(root) {
+  const box = (selector) => {
+    const { x, y, width, height } = root.querySelector(selector).getBoundingClientRect();
+    return { x, y, width, height };
+  };
+  const boxes = {
+    title: box("#contact-heading"),
+    portrait: box(".contact-portrait"),
+    code: box(".qr-image"),
+    links: box(".contact-links"),
+    text: box(".contact-links button"),
+  };
+  const pane = root.closest(".paper-scroll,.paper-public") ?? document.scrollingElement;
+  const scroll = { top: pane.scrollTop, max: Math.max(0, pane.scrollHeight - pane.clientHeight) };
+  const paper = root.closest(".profile-document").getBoundingClientRect();
+  return { boxes, scroll, paper: { x: paper.x, y: paper.y } };
+}
+
 export async function position(page) {
-  const contact = section(page);
   await ready(page);
-  const { boxes, scroll, paper } = await contact.evaluate((root) => {
-    const box = (selector) => {
-      const { x, y, width, height } = root.querySelector(selector).getBoundingClientRect();
-      return { x, y, width, height };
-    };
-    const boxes = {
-      title: box("#contact-heading"),
-      portrait: box(".contact-portrait"),
-      code: box(".qr-image"),
-      links: box(".contact-links"),
-      text: box(".contact-links button"),
-    };
-    const pane = root.closest(".paper-scroll") ?? document.scrollingElement;
-    const scroll = { top: pane.scrollTop, max: Math.max(0, pane.scrollHeight - pane.clientHeight) };
-    const paper = root.closest(".profile-document").getBoundingClientRect();
-    return { boxes, scroll, paper: { x: paper.x, y: paper.y } };
-  });
+  const { boxes, scroll, paper } = await section(page).evaluate(measure);
   const cutoff = (await bar(page).boundingBox()).y;
   const { width } = page.viewportSize();
   for (const item of Object.values(boxes))
