@@ -25,10 +25,19 @@ export function useViewer(source: Source, expire: () => void) {
   );
   const { data, status } = portrait;
   const info = cardText(person, data);
-  return { event, person, info, open, show, portrait, load, available: status === "ready" };
+  return {
+    event,
+    person,
+    info,
+    open,
+    show: (visible: boolean) => show(visible),
+    portrait,
+    load,
+    available: status === "ready",
+  };
 }
 
-function PreviewCard({ view }: { view: Viewer }) {
+export function PreviewCard({ view }: { view: Viewer }) {
   const { portrait, info, person } = view;
   return (
     <PersonSheet

@@ -14,7 +14,8 @@ import {
 } from "lucide-react";
 import { checkContactValue } from "@jiaoji/schema";
 import type { ContactKind } from "@jiaoji/schema";
-import { api, contactCodeUploadPath } from "@jiaoji/api-client";
+import { api } from "@jiaoji/api-client";
+import { contactCodeWritePath } from "@jiaoji/web-kit/contacts";
 import { GitHubIcon } from "./github-icon";
 import { rejectReason } from "@jiaoji/web-kit/lib/materials";
 
@@ -249,13 +250,18 @@ export async function saveContacts(c: Contacts): Promise<string[]> {
   return problems;
 }
 
-export async function saveContactQrFiles(files: ContactQrFiles): Promise<string[]> {
+export async function saveContactQrFiles(files: ContactQrFiles, viewer: string): Promise<string[]> {
   const problems: string[] = [];
   for (const kind of ["wechat", "social"] as const) {
     const file = files[kind];
     if (!file) continue;
     try {
-      await api(contactCodeUploadPath(kind), "PUT", file, AbortSignal.timeout(15_000));
+      await api(
+        contactCodeWritePath(kind, viewer, "PUT"),
+        "PUT",
+        file,
+        AbortSignal.timeout(15_000),
+      );
     } catch (error) {
       problems.push(
         `${kind === "wechat" ? "微信二维码" : "社交媒体二维码"}：${error instanceof Error ? error.message : "没存上"}`,

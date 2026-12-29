@@ -1,5 +1,10 @@
-import { ApiFailure, readProfileContacts, type ContactSurface } from "@jiaoji/api-client";
-import type { ProfileContactSection } from "@jiaoji/schema";
+import {
+  ApiFailure,
+  contactCodeUploadPath,
+  readProfileContacts,
+  type ContactSurface,
+} from "@jiaoji/api-client";
+import { ContactCodeKind, Uuid, type ProfileContactSection } from "@jiaoji/schema";
 import type { EventPeer } from "../contacts";
 import { matchesPageAccount } from "../lib/session";
 
@@ -8,7 +13,23 @@ export type ContactPage = {
   version: number;
   owner: boolean;
   peer?: EventPeer;
+  viewer?: string;
 };
+
+export function contactCodeWritePath(
+  kind: ContactCodeKind,
+  viewer: string,
+  method: "PUT" | "DELETE",
+) {
+  const id = Uuid.safeParse(viewer).data;
+  if (!id || (typeof document !== "undefined" && !matchesPageAccount(id)))
+    throw new ApiFailure("unauthorized", "账号已变化，请重新打开联系方式。");
+  const path =
+    method === "PUT"
+      ? contactCodeUploadPath(kind) + "&"
+      : "/me/contact-qrs/" + ContactCodeKind.parse(kind) + "?";
+  return path + "expected_user_id=" + encodeURIComponent(id);
+}
 
 export function changedContacts() {
   return new ApiFailure("conflict", "联系方式或申请已变化，请重新打开主页。");
@@ -26,6 +47,8 @@ export async function readPanel(page: ContactPage, signal: AbortSignal) {
     throw changedContacts();
   if (page.peer && (panel.peer_id !== page.peer.targetId || panel.state === "guest"))
     throw changedContacts();
+  if (page.viewer && panel.viewer_id !== page.viewer)
+    throw new ApiFailure("unauthorized", "登录账号已变化，请重新打开主页。");
   if (panel.state !== "guest" && (!panel.viewer_id || !matchesPageAccount(panel.viewer_id)))
     throw new ApiFailure("unauthorized", "登录账号已变化，请重新打开主页。");
   return panel;

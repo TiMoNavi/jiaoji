@@ -8,13 +8,12 @@ import type {
 import {
   api,
   changeContactCodeAudience,
-  contactCodeUploadPath,
   errorText,
   readContactCodeSettings,
 } from "@jiaoji/api-client";
 import { Button } from "@jiaoji/web-kit/components/aui/button-clean";
 import { Select } from "@jiaoji/web-kit/components/aui/select-clean";
-import { notifyContactChange } from "@jiaoji/web-kit/contacts";
+import { contactCodeWritePath, notifyContactChange } from "@jiaoji/web-kit/contacts";
 
 const names = { wechat: "微信二维码", social: "社交媒体二维码" };
 const options = [
@@ -44,8 +43,8 @@ export async function saveCode(user: string, input: Change, signal: AbortSignal)
   const before = await readContactCodeSettings(signal);
   signal.throwIfAborted();
   if (before.user_id !== user) throw new Error("账号已变化，请重新打开联系方式。");
-  if (file) await api(contactCodeUploadPath(kind), "PUT", file, signal);
-  else await api("/me/contact-qrs/" + kind, "DELETE", undefined, signal);
+  const method = file ? "PUT" : "DELETE";
+  await api(contactCodeWritePath(kind, user, method), method, file, signal);
   signal.throwIfAborted();
   const after = await readContactCodeSettings(signal);
   if (after.user_id !== user) throw new Error("账号已变化，请重新打开联系方式。");

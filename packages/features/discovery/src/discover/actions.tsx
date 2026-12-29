@@ -3,13 +3,16 @@ import { Expand, Undo2, X } from "lucide-react";
 import type { DiscoveryPerson } from "@jiaoji/schema";
 import { CloudAsk } from "./cloud";
 import type { Desk } from "./deck";
-import { CardFace, FullProfile, useViewer, type Viewer } from "./people";
+import { CardFace, PreviewCard, useViewer, type Viewer } from "./people";
+import { useEventProfile } from "@jiaoji/web-kit/contacts";
+import { loadAuthorized } from "../person-access";
+import { Explanation } from "../comparison";
 import { useInvitation } from "./invitation";
 import { reactTo } from "./requests";
 import { revoked } from "./portrait";
 import { errorText } from "@jiaoji/api-client";
 
-function useKnown({ hand, event }: Desk, view: Viewer) {
+function useKnown({ hand, event }: Desk, view: Viewer, close: () => void) {
   const [saving, wait] = useState(false);
   const [error, notice] = useState("");
   async function mark() {
@@ -20,9 +23,12 @@ function useKnown({ hand, event }: Desk, view: Viewer) {
       await reactTo(event, view.person, "known");
       hand.known(view.person.id);
       hand.notify("已标记认识，本场不再推荐。");
+      close();
     } catch (error) {
-      if (revoked(error)) view.portrait.fail(error);
-      else notice(errorText(error));
+      if (revoked(error)) {
+        view.portrait.fail(error);
+        close();
+      } else notice(errorText(error));
     } finally {
       wait(false);
     }
@@ -33,8 +39,7 @@ function useKnown({ hand, event }: Desk, view: Viewer) {
 function useIntent(desk: Desk, view: Viewer) {
   const { event, mail, requests, skip, hand, drawer } = desk;
   const person = { ...view.person, display_name: view.info.name, card: view.portrait.data };
-  const known = useKnown(desk, view);
-  const blocked = drawer || requests.busy || !view.available || known.saving;
+  const blocked = drawer || requests.busy || !view.available;
   const ready = !!mail.items && !blocked;
   const want = () => {
     if (!ready) return;
@@ -45,7 +50,6 @@ function useIntent(desk: Desk, view: Viewer) {
   return {
     event,
     person,
-    known,
     blocked,
     ready,
     skip,
@@ -112,18 +116,19 @@ export function Buttons({
   );
 }
 
-function ProfileButtons({ intent }: { intent: Intent }) {
+function ProfileButtons({ desk, view, close }: { desk: Desk; view: Viewer; close: () => void }) {
+  const known = useKnown(desk, view, close);
   return (
     <div className="jd-detail-actions">
       <button
         type="button"
         className="jd-link"
-        disabled={!intent.ready}
-        onClick={intent.known.mark}
+        disabled={known.saving || !desk.mail.items}
+        onClick={known.mark}
       >
-        {intent.known.saving ? "记录中…" : "已认识"}
+        {known.saving ? "记录中…" : "已认识"}
       </button>
-      {intent.known.error && <p role="alert">{intent.known.error}</p>}
+      {known.error && <p role="alert">{known.error}</p>}
     </div>
   );
 }
@@ -197,13 +202,40 @@ function Tools({ desk, intent, view }: { desk: Desk; intent: Intent; view: Viewe
 
 type CandidateProps = { desk: Desk; person: DiscoveryPerson };
 
-export function Candidate({ desk, person }: CandidateProps) {
+function useCandidate({ desk, person }: CandidateProps) {
   const { page, hand, event } = desk;
   const returning =
     page.returning ||
     hand.restored ||
     (!!page.deliveredAt && Date.now() - page.deliveredAt >= 30000);
   const view = useViewer({ event, person, returning }, hand.expire);
+  const reader = useEventProfile();
+  function show(open: boolean) {
+    if (!open || !view.available) return;
+    reader.open({
+      source: {
+        ref: { eventId: event, targetId: person.id, recommendationId: person.recommendation_id },
+        read: (signal) => loadAuthorized({ eventId: event, person, load: view.load }, signal),
+      },
+      onChange: desk.mail.refresh,
+      initial: (
+        <div className="pp-initial">
+          <PreviewCard view={view} />
+        </div>
+      ),
+      extra: (close) => <ProfileButtons desk={desk} view={view} close={close} />,
+      details: (detail) => (
+        <div className="pp">
+          <Explanation detail={detail} />
+        </div>
+      ),
+    });
+  }
+  return { ...view, show, open: reader.showing };
+}
+
+export function Candidate({ desk, person }: CandidateProps) {
+  const view = useCandidate({ desk, person });
   const intent = useIntent(desk, view);
   return (
     <>
@@ -213,12 +245,6 @@ export function Candidate({ desk, person }: CandidateProps) {
         slide={(side) => (side === "skip" ? intent.skip() : intent.want())}
       />
       {view.available && <Tools desk={desk} intent={intent} view={view} />}
-      <FullProfile
-        view={view}
-        inTeam={!!page.team}
-        onChange={desk.mail.refresh}
-        slot={<ProfileButtons intent={intent} />}
-      />
     </>
   );
 }

@@ -97,7 +97,7 @@ function Person({ row, state }: ItemProps) {
         )}
       </div>
       {profileSource(row) && (
-        <button className="mail-link" onClick={() => state.setProfile(row)}>
+        <button className="mail-link" onClick={() => state.showProfile(row)}>
           完整画像 <ArrowUpRight size={15} />
         </button>
       )}

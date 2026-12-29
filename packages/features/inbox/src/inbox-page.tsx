@@ -1,8 +1,7 @@
 "use client";
 import { Inbox, RefreshCw, UsersRound, Send, ShieldCheck } from "lucide-react";
 import { Shell } from "@jiaoji/web-kit/components/flow/shell";
-import { EventProfileDialog, useReviewedPeer } from "@jiaoji/web-kit/contacts";
-import { profileSource, type Row } from "./rows";
+import { EventProfileScope } from "@jiaoji/web-kit/contacts";
 import { useSession } from "@jiaoji/web-kit/lib/session";
 import { readRoute, type Query, type ListScope } from "./route";
 import { useMailbox, type Features, type Mailbox } from "./mailbox";
@@ -126,33 +125,6 @@ function RequestList({ state }: { state: Mailbox }) {
   );
 }
 
-function Profile({ state }: { state: Mailbox }) {
-  const row = state.profile;
-  const source = row && profileSource(row);
-  if (!row || !source) return null;
-  return <CurrentProfile key={row.id} row={row} source={source} state={state} />;
-}
-
-function CurrentProfile({
-  state,
-  source,
-  row,
-}: {
-  state: Mailbox;
-  source: NonNullable<ReturnType<typeof profileSource>>;
-  row: Row;
-}) {
-  const peer = useReviewedPeer(source);
-  return (
-    <EventProfileDialog
-      peer={peer}
-      initial={<h2>{row.name}</h2>}
-      onClose={() => state.setProfile(null)}
-      onChange={state.load}
-    />
-  );
-}
-
 function MailboxView({ contacts, scope }: { contacts: Features; scope: ListScope }) {
   const state = useMailbox(contacts, scope);
   return (
@@ -175,13 +147,16 @@ function MailboxView({ contacts, scope }: { contacts: Features; scope: ListScope
           <a href="/me#contacts">管理我的联系方式</a>
         </div>
       </aside>
-      <Profile state={state} />
     </>
   );
 }
 
 export function InboxPanelContent(props: PanelProps & { contacts: Features }) {
-  return <PanelView key={props.eventId + "/" + props.tab} {...props} />;
+  return (
+    <EventProfileScope key={props.eventId + "/" + props.tab}>
+      <PanelView {...props} />
+    </EventProfileScope>
+  );
 }
 
 function PanelView({ contacts, eventId, tab, onChange }: PanelProps & { contacts: Features }) {
@@ -206,7 +181,6 @@ function PanelView({ contacts, eventId, tab, onChange }: PanelProps & { contacts
       <a className="mail-link" href={`/inbox?event_id=${encodeURIComponent(eventId)}&tab=${tab}`}>
         在收件箱里查看
       </a>
-      <Profile state={state} />
     </div>
   );
 }
@@ -218,17 +192,19 @@ export function InboxContent({ contacts, query = {} }: { contacts: Features; que
   const key = JSON.stringify(route);
   return (
     <Shell current="inbox">
-      <main className="mail-page">
-        <div className={route.type === "list" ? "mail-frame mail-grid" : "mail-frame"}>
-          {route.type === "list" && <MailboxView key={key} contacts={contacts} scope={route} />}
-          {route.type === "compose" && <contacts.Introduction key={key} {...route} />}
-          {route.type === "invalid" && (
-            <p role="alert">
-              链接不完整，请从活动重新打开，或<a href="/inbox">查看收件箱</a>。
-            </p>
-          )}
-        </div>
-      </main>
+      <EventProfileScope key={key}>
+        <main className="mail-page">
+          <div className={route.type === "list" ? "mail-frame mail-grid" : "mail-frame"}>
+            {route.type === "list" && <MailboxView key={key} contacts={contacts} scope={route} />}
+            {route.type === "compose" && <contacts.Introduction key={key} {...route} />}
+            {route.type === "invalid" && (
+              <p role="alert">
+                链接不完整，请从活动重新打开，或<a href="/inbox">查看收件箱</a>。
+              </p>
+            )}
+          </div>
+        </main>
+      </EventProfileScope>
     </Shell>
   );
 }

@@ -35,7 +35,7 @@ it("本人主页上传默认指定好友可见，替换前后均核对本人和�
   await expect(saveCode(user, { kind: "wechat", file }, signal)).resolves.toEqual(next);
   expect(fetch.mock.calls.map(([url]) => url)).toEqual([
     "/api/me/contact-qrs/settings",
-    "/api/me/contact-qrs/wechat?audience=connected",
+    "/api/me/contact-qrs/wechat?audience=connected&expected_user_id=" + user,
     "/api/me/contact-qrs/settings",
   ]);
   expect(fetch.mock.calls[1][1]).toMatchObject({ body: file, method: "PUT" });
@@ -49,4 +49,5 @@ it("登录账号变化或图片无效不能覆盖，删除后仍有记录时不�
   expect(fetch).toHaveBeenCalledOnce();
   await expect(saveCode(user, { kind: "wechat" }, signal)).rejects.toThrow("核对");
   expect(fetch.mock.calls[2][1]?.method).toBe("DELETE");
+  expect(fetch.mock.calls[2][0]).toBe("/api/me/contact-qrs/wechat?expected_user_id=" + user);
 });

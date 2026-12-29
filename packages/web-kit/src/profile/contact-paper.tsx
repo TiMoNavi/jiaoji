@@ -1,9 +1,16 @@
 "use client";
 
-import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { contactImageUrl, type ContactSurface } from "@jiaoji/api-client";
 import type { LiveContact } from "@jiaoji/blocks";
-import type { ContactSectionItem, ProfileData } from "@jiaoji/schema";
+import type { ContactSectionItem, ProfileContactSection, ProfileData } from "@jiaoji/schema";
 import type { EventPeer } from "../contacts";
 import { ProfilePaper } from "./profile-paper";
 import { readPanel, type ContactPage } from "./contact-access";
@@ -19,6 +26,9 @@ type Props = {
   eventNeeds?: readonly string[];
   onClose?: () => void;
   onChange?: () => void;
+  viewer?: string;
+  onPanel?: (panel: ProfileContactSection) => void;
+  position?: { top: number };
   extra?: ReactNode;
   children?: ReactNode;
 };
@@ -95,11 +105,39 @@ function jumpToContact(node: HTMLElement | null) {
   contact.scrollIntoView({ block: "start", behavior: "instant" });
 }
 
+function useReaderPosition(position?: Props["position"]) {
+  const root = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const node = root.current;
+    if (!position || !node) return;
+    const frame = requestAnimationFrame(() => {
+      node.scrollTop = position.top;
+    });
+    const remember = () => {
+      position.top = node.scrollTop;
+    };
+    node.addEventListener("scroll", remember);
+    return () => {
+      cancelAnimationFrame(frame);
+      node.removeEventListener("scroll", remember);
+    };
+  }, [position]);
+  return root;
+}
+
+function usePanelChange(panel?: ProfileContactSection, onPanel?: Props["onPanel"]) {
+  const notify = useEffectEvent((fresh: ProfileContactSection) => onPanel?.(fresh));
+  useEffect(() => {
+    if (panel) notify(panel);
+  }, [panel]);
+}
+
 function LivePaper({ page, ...props }: Props & { page: ContactPage }) {
   const { profile, eventNeeds, onClose, extra, children } = props;
   const watch = useWatch(page);
   const flow = useContactFlow(page, watch.current, watch.refresh, props.onChange);
-  const root = useRef<HTMLDivElement>(null);
+  usePanelChange(watch.current?.panel, props.onPanel);
+  const root = useReaderPosition(props.position);
   const live = liveContact(page.surface, watch.current?.panel.items ?? watch.masked, {
     hint: () => flow.show("hint"),
     failed: watch.failed,
@@ -136,6 +174,7 @@ export function ContactPaper(props: Props) {
     surface,
     version: profile.meta.publishedNo ?? 0,
     owner: profile.meta.view === "owner",
+    viewer: props.viewer,
     peer,
   };
   return <LivePaper key={JSON.stringify(page)} {...props} page={page} />;

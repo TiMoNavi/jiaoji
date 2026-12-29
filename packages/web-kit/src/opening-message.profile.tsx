@@ -4,6 +4,7 @@ import { useRef, type ReactNode } from "react";
 import { PaperDialog } from "./components/flow/profile-overlay";
 import { ContactPaper } from "./profile/contact-paper";
 import type { useReviewedPeer } from "./contacts";
+import { relationChanged } from "./profile/event-reader";
 
 type ProfileProps = {
   peer: ReturnType<typeof useReviewedPeer>;
@@ -12,6 +13,7 @@ type ProfileProps = {
   children?: ReactNode;
   extra?: ReactNode;
   onChange?: () => void;
+  position?: { top: number };
 };
 
 function Pending({ peer, initial, onClose }: ProfileProps) {
@@ -57,6 +59,11 @@ function Content(props: ProfileProps) {
       eventNeeds={profile.card?.needs}
       onClose={onClose}
       onChange={onChange}
+      viewer={state.viewer}
+      position={props.position}
+      onPanel={(panel) => {
+        if (state.source && relationChanged(state.relation, panel)) peer.recheck();
+      }}
       extra={extra}
     >
       {children}

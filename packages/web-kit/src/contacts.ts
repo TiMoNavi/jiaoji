@@ -9,7 +9,9 @@ import type { ContactChannel } from "@jiaoji/blocks";
 import { CONTACT_KIND_NAME } from "./lib/me";
 export { DEFAULT_PENDING_LIMIT } from "@jiaoji/schema";
 export { EventProfileDialog } from "./opening-message.profile";
+export { EventProfileScope, useEventProfile } from "./profile/event-profile-scope";
 export { ContactPaper } from "./profile/contact-paper";
+export { contactCodeWritePath } from "./profile/contact-access";
 export { DisconnectDialog } from "./profile/contact-bar";
 export { contactChangeSignal, notifyContactChange } from "./profile/contact-events";
 export { OpeningMessage, openingTopics, FriendChannels, Agreement } from "./opening-message";
@@ -217,14 +219,20 @@ export async function readRelationship(ref: EventPeer, signal: AbortSignal) {
   return relationship(inbox, ref);
 }
 
-type PeerReview = {
+export type PeerReview = {
   ref: EventPeer;
   grantId?: string;
   expected?: { kind: "friend" | "outgoing"; id: string };
   read?: (signal: AbortSignal) => Promise<EventPerson>;
   failed?: (error: unknown) => void;
 };
-type PeerSnapshot = { profile: EventPerson; relation: Relationship };
+export type PeerSnapshot = {
+  profile: EventPerson;
+  relation: Relationship;
+  source?: Pick<PeerReview, "ref" | "grantId">;
+  viewer?: string;
+};
+type OpenPeer = PeerReview & { follow?: (signal: AbortSignal) => Promise<PeerSnapshot> };
 type PeerState = { key: string } & (
   { status: "waiting" | "hidden" | "error" } | ({ status: "ready" } & PeerSnapshot)
 );
@@ -283,8 +291,15 @@ export async function visibleWrite<T>(
   }
 }
 
-function useReview(options: PeerReview, key: string, update: (state: PeerState) => void) {
-  const check = useEffectEvent((signal: AbortSignal) => reviewPeer(options, signal));
+function useReview(
+  options: OpenPeer,
+  key: string,
+  update: (state: PeerState) => void,
+  revision: number,
+) {
+  const check = useEffectEvent(
+    (signal: AbortSignal) => options.follow?.(signal) ?? reviewPeer(options, signal),
+  );
   const failed = useEffectEvent((error: unknown) => options.failed?.(error));
   useEffect(() => {
     const cancel = reviewVisible({
@@ -310,13 +325,14 @@ function useReview(options: PeerReview, key: string, update: (state: PeerState) 
       cancel();
       off();
     };
-  }, [key, update]);
+  }, [key, update, revision]);
 }
 
 /** 这里只核对画像出处和原申请。文档联系栏单独按当前读者和发布版读取。 */
-export function useReviewedPeer(options: PeerReview) {
+export function useReviewedPeer(options: OpenPeer) {
   const { ref, grantId } = options;
   const [attempt, setAttempt] = useState(0);
+  const [revision, bump] = useState(0);
   const key = [
     ref.eventId,
     ref.targetId,
@@ -328,7 +344,15 @@ export function useReviewedPeer(options: PeerReview) {
   ].join("/");
   const [snapshot, set] = useState<PeerState>();
   const state: PeerState = snapshot?.key === key ? snapshot : { key, status: "waiting" };
-  useReview(options, key, set);
+  useReview(options, key, set, revision);
   const retry = () => setAttempt((n) => n + 1);
-  return { state, retry, eventId: ref.eventId, ref, grantId };
+  const current = (state.status === "ready" && state.source) || options;
+  return {
+    state,
+    retry,
+    recheck: () => bump((n) => n + 1),
+    eventId: ref.eventId,
+    ref: current.ref,
+    grantId: current.grantId,
+  };
 }
