@@ -121,7 +121,7 @@ services:
     volumes:
       - ./librechat:/app/jiaoji:ro
     ports: ["127.0.0.1:${LIBRECHAT_PORT:-3080}:3080"]
-    # MCP 网关跑在 Docker 主机上的 API（4010）
+    # MCP 由对话进程提供。开发环境可经宿主地址连接。
     extra_hosts: ["host.docker.internal:host-gateway"]
     healthcheck: *librechat-health
 
@@ -166,7 +166,7 @@ services:
         "-c",
         "node_modules/.bin/tsx scripts/migrate.ts && node_modules/.bin/tsx scripts/roles.ts",
       ]
-    environment: &app-env
+    environment:
       DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
       REDIS_URL: redis://redis:6379
       DB_PASSWORD_FILE:
@@ -462,7 +462,8 @@ services:
       migrate: { condition: service_completed_successfully }
       redis: { condition: service_healthy }
     environment:
-      <<: *app-env
+      DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      REDIS_URL: redis://redis:6379
       S3_ENDPOINT: http://storage:8333
       MATERIAL_PARSER_URL: ${APP_MATERIAL_PARSER_URL:-}
       EVENT_RELAY_ENABLED:

@@ -12,11 +12,9 @@ import { eq } from "drizzle-orm";
 import {
   accessLog,
   entries,
-  claimReservations,
   rosters,
   studentApplications,
   registrationClearances,
-  registrationChecks,
   registrationForms,
   registrationAnswers,
 } from "../src/db";
@@ -185,7 +183,6 @@ it("结束满 30 天拒绝读写，旧定时任务不能先清理，也不能下
   expect((await report()).submitted).toHaveLength(1);
   await expect(api.cleanup(cleanup)).rejects.toMatchObject({ code: "conflict" });
   advance(1);
-  await service.sweep();
   const expired = { code: "gone" };
   await expect(overview()).rejects.toMatchObject(expired);
   await expect(service.mine(visitor, event.id)).rejects.toMatchObject(expired);
@@ -245,14 +242,8 @@ it("汇总未确认、错场、未发布、尚未结束、日期无效或变更�
 async function pendingProofs(eventId: string) {
   const [row] = await db.select().from(entries).where(eq(entries.eventId, eventId));
   await db
-    .insert(claimReservations)
-    .values({ entryId: row!.id, eventId, userId: second, expiresAt: new Date(now) });
-  await db
     .insert(registrationClearances)
     .values({ entryId: row!.id, eventId, userId: second, method: "email" });
-  await db
-    .insert(registrationChecks)
-    .values({ token: randomUUID(), eventId, until: new Date(now) });
 }
 
 it("到期后只清本场已认领和未认领名单、核验、草稿、历版答卷与日志，重试无害，题版可复制", async () => {
@@ -268,9 +259,7 @@ it("到期后只清本场已认领和未认领名单、核验、草稿、历版�
     entries,
     rosters,
     registrationAnswers,
-    registrationChecks,
     registrationClearances,
-    claimReservations,
     studentApplications,
     accessLog,
   ]) {

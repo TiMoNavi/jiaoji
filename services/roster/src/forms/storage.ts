@@ -4,7 +4,6 @@ import { AppError } from "@jiaoji/server";
 import { and, desc, eq, isNotNull, isNull, or } from "drizzle-orm";
 import { rosterTransaction } from "../service/locking";
 import type { Transaction } from "../service/types";
-import { assertEditable } from "./checks";
 import type { AnswerSheet, FormActor, SubmittedSheet } from "./access";
 import { answersComplete } from "./submissions";
 import { registrationAnswers as sheets, registrationForms as forms } from "./tables";
@@ -167,7 +166,6 @@ export function copyRegistrationForm(db: Db, sourceId: string, targetId: string)
     if (!source?.enabled || (await formAt(tx, targetId))) return;
     const questions = source.questions.filter((q) => q.active);
     if (!questions.length) return;
-    await assertEditable(tx, targetId);
     await tx
       .insert(forms)
       .values({ eventId: targetId, enabled: true, version: 1, questions })

@@ -5,7 +5,6 @@ import { accessLog, entries } from "../db";
 import { assertRetained } from "../service/retention";
 import { stopped, type Applicant, type FormManager } from "./permissions";
 import { rosterTransaction } from "../service/locking";
-import { assertAvailable } from "../service/reservations";
 import type { RosterRuntime } from "../service/runtime";
 import type { Transaction } from "../service/types";
 import { readAnswers, readPrefill, type FormActor, type FormPrefill } from "./access";
@@ -17,14 +16,12 @@ export async function prefillFor(
   tx: Transaction,
   form: RegistrationForm,
   actor: FormActor,
-  now: Date,
 ): Promise<FormPrefill | null> {
   const mapped = form.questions.flatMap((question) => {
     if (!question.active || question.kind !== "short_text" || !question.prefill_field) return [];
     return [{ id: question.id, field: question.prefill_field }];
   });
   if (!form.enabled || !mapped.length) return null;
-  await assertAvailable(tx, actor.event_id, now, { userId: actor.user_id });
   const [entry] = await tx
     .select({ prefill: entries.prefill })
     .from(entries)
@@ -72,7 +69,7 @@ export function viewMine(runtime: RosterRuntime, actor: Applicant, requested?: n
     const prefill =
       historical || (sheet?.status === "submitted" && !correction)
         ? null
-        : await prefillFor(tx, form, actor, runtime.clock());
+        : await prefillFor(tx, form, actor);
     return {
       enabled: true,
       form: { ...form, questions: form.questions.filter((question) => question.active) },

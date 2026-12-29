@@ -4,7 +4,7 @@
  */
 import { apiError, moduleHost, type ServiceHost } from "@jiaoji/schema";
 import { finishRegistration, registrationInviteHeader } from "@jiaoji/server";
-import { log, withRequestId } from "@jiaoji/service-kit";
+import { log, requestLogPath, withRequestId } from "@jiaoji/service-kit";
 import { Hono, type Context } from "hono";
 import type { GatewayLimits } from "./limit";
 import { routeFor } from "./routes";
@@ -100,7 +100,7 @@ function proxyHandler(options: GatewayOptions) {
   const { limits = {}, addressOf } = options;
   return async (c: Context) => {
     const incoming = new URL(c.req.url);
-    const path = incoming.pathname.replace(/^\/api\/invites\/[^/]+/, "/api/invites/:code");
+    const path = requestLogPath(incoming.pathname);
     const headers = forwardingHeaders(c.req.raw);
     // 请求号由网关给，下游服务的日志和内部调用沿用它
     const requestId = crypto.randomUUID();

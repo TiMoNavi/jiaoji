@@ -2,7 +2,7 @@ import { outbox } from "@jiaoji/db";
 import { outboxMessage } from "@jiaoji/schema";
 import { createFromTemplate } from "../setup/service";
 import type { EventCreate } from "@jiaoji/schema";
-import { inspectEnrollment, verifyEnrollment, type EnrollmentCheck } from "./enrollment";
+import { verifyEnrollment } from "./enrollment";
 import type { EventRow, Transaction } from "./types";
 import { EMPTY_EVENT_INFO, EventInfo, resolveEventSettings, type EventEdit } from "@jiaoji/schema";
 import { checkComplete, checkTimes, toDate } from "./validation";
@@ -14,7 +14,7 @@ import { settle } from "../phases/advance";
 import { resetReminders } from "../retention/window";
 import { endedAt } from "./presentation";
 import { AppError } from "@jiaoji/server";
-import { found, lockedRow, notFound, requireManager } from "./access";
+import { lockedRow, notFound, requireManager } from "./access";
 import { present } from "./presentation";
 import { admitPending } from "./lifecycle";
 
@@ -90,14 +90,13 @@ export async function save(
   tx: Transaction,
   current: EventRow,
   edit: EventEdit,
-  review?: EnrollmentCheck,
 ) {
   const { clock } = runtime;
 
   const eventId = current.id;
   const patch = eventChanges(current, edit);
   if (patch.joinPolicy === "roster" && current.joinPolicy !== "roster")
-    verifyEnrollment(current, clock(), review, current.status === "published");
+    await verifyEnrollment(runtime, tx, current, current.status === "published");
   if (
     current.status === "published" &&
     endedAt(current.info, clock()) &&
@@ -173,9 +172,10 @@ export async function create(runtime: EventRuntime, userId: string, edit: EventC
       })
       .returning();
     if (!row) throw new AppError("internal", "未能创建活动");
+    await runtime.signups.found({ event_id: row.id, user_id: userId }, tx);
     return row;
   });
-  return found(runtime, created, userId);
+  return present(runtime.signups, created, userId);
 }
 
 export async function get(runtime: EventRuntime, userId: string, eventId: string) {
@@ -196,10 +196,8 @@ export async function update(
   const { signups, db } = runtime;
 
   await requireManager(signups, userId, eventId);
-  const review =
-    edit.join_policy === "roster" ? await inspectEnrollment(runtime, eventId, "switch") : undefined;
   const row = await db.transaction(async (tx) =>
-    save(runtime, tx, await lockedRow(tx, eventId), edit, review),
+    save(runtime, tx, await lockedRow(tx, eventId), edit),
   );
   if (edit.join_policy === "open" && row.status === "published" && !row.settings.admissions_closed)
     await admitPending(runtime, eventId);

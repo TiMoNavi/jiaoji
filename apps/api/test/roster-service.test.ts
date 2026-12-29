@@ -2,7 +2,7 @@
  * 名单（18 第 2 节）：roster 服务只连自己的表；入场问 event，摘要问 identity，资料写进 profile。
  */
 import { type Db } from "@jiaoji/db";
-import { roleStatements } from "@jiaoji/db/roles";
+import { hostRole, roleStatements } from "@jiaoji/db/roles";
 import { createTestDb } from "@jiaoji/db/testing";
 import { events } from "@jiaoji/event/db";
 import { eventMembers } from "@jiaoji/signup/db";
@@ -89,6 +89,7 @@ describe("读表", () => {
 let core: Awaited<ReturnType<typeof createTestDb>>;
 let own: Awaited<ReturnType<typeof createTestDb>>;
 let db: Db;
+let accounts: Db;
 let service: RosterService;
 let eventService: ReturnType<typeof createEventService>;
 let onboarding: ReturnType<typeof createOnboarding>;
@@ -129,15 +130,16 @@ const member = async (userId: string) =>
 async function prepareServices() {
   core = await createTestDb();
   own = await createTestDb();
-  db = core.db as unknown as Db;
-  await db.insert(users).values(
+  db = own.db as unknown as Db;
+  accounts = core.db as unknown as Db;
+  await accounts.insert(users).values(
     [host, ming, hong, stranger].map((id, i) => ({
       id,
       displayName: ["主办", "小明", "小红", "路人"][i]!,
       handle: `r${id.slice(0, 8)}`,
     })),
   );
-  await db.insert(identities).values({
+  await accounts.insert(identities).values({
     userId: ming,
     provider: "phone",
     subject: identifierDigest(KEY, "phone", "+8613800000001"),
@@ -145,7 +147,7 @@ async function prepareServices() {
   });
   await createSampleEvent();
   for (const statement of roleStatements) await own.pg.exec(statement);
-  await own.pg.exec("SET ROLE jiaoji_roster");
+  await own.pg.exec("SET ROLE " + hostRole("event"));
   connectServices();
 }
 
@@ -180,14 +182,14 @@ function connectServices() {
     undefined,
     { conversations: async () => ({ conversations: [] }) } as never,
     localSignups(db),
-    localCards(db),
+    localCards(accounts),
     createRosterApi(own.db as unknown as Db),
   );
-  onboarding = createOnboarding(db);
+  onboarding = createOnboarding(accounts);
   service = createRosterService(own.db as unknown as Db, {
     events: createEventApi(eventService),
     signups: createSignupApi(db),
-    identity: createIdentityApi(db, async () => null, KEY),
+    identity: createIdentityApi(accounts, async () => null, KEY),
     onboarding: {
       onboarding: ({ user_id }) => onboarding.get(user_id),
       saveOnboarding: ({ user_id, data }) => onboarding.save(user_id, data, new Date()),
@@ -304,10 +306,10 @@ async function checkOptionalEnrollment() {
   await service.import(host, eventId, { ...upload(["phone"]), admits: false });
   await service.configure(host, eventId, { admits: false });
   const person = randomUUID();
-  await db
+  await accounts
     .insert(users)
     .values({ id: person, displayName: "赵工", handle: "r" + person.slice(0, 8) });
-  await db.insert(identities).values({
+  await accounts.insert(identities).values({
     userId: person,
     provider: "phone",
     subject: identifierDigest(KEY, "phone", "+8613800000003"),

@@ -20,7 +20,7 @@ import { describe, expect, it } from "vitest";
 import { SERVICES as ROUTED } from "../../gateway/src/routes";
 
 const ROOT = fileURLToPath(new URL("../../..", import.meta.url));
-const read = (path: string) => readFileSync(join(ROOT, path), "utf8");
+const read = (path: string) => readFileSync(join(ROOT, path), "utf8").replaceAll("\r", "");
 const directories = readdirSync(join(ROOT, "services"), { withFileTypes: true })
   .filter((entry) => entry.isDirectory())
   .map((entry) => entry.name);

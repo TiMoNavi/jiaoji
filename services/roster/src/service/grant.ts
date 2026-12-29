@@ -1,31 +1,44 @@
 import type { RosterEvent, RosterMethod } from "@jiaoji/schema";
 import { needsRegistration, revokeClearance } from "../forms/clearance";
 import { AppError } from "@jiaoji/server";
-import { assertAvailable, commit, markClaimed, release, reserve } from "./reservations";
+import { markClaimed } from "./ownership";
 import type { RosterRuntime } from "./runtime";
 import type { Duty, Entry, Transaction } from "./types";
 
-export async function memberState(runtime: RosterRuntime, eventId: string, userId: string) {
-  const { member } = await runtime.signups.membership({
-    event_id: eventId.toLowerCase(),
-    user_id: userId.toLowerCase(),
-  });
+export async function memberState(
+  runtime: RosterRuntime,
+  eventId: string,
+  userId: string,
+  tx?: Transaction,
+) {
+  const { member } = await runtime.signups.membership(
+    {
+      event_id: eventId.toLowerCase(),
+      user_id: userId.toLowerCase(),
+    },
+    tx,
+  );
   if (member && member.event_id.toLowerCase() !== eventId.toLowerCase())
     throw new AppError("not_found", "活动不存在");
   if (member?.state === "removed") {
-    await revokeClearance(runtime.db, eventId, userId);
+    if (!tx) await revokeClearance(runtime.db, eventId, userId);
     throw new AppError("forbidden", "主办方已经把你移出这场活动");
   }
   return member?.state;
 }
 
-export async function checkApplicant(runtime: RosterRuntime, event: RosterEvent, userId: string) {
+export async function checkApplicant(
+  runtime: RosterRuntime,
+  event: RosterEvent,
+  userId: string,
+  tx?: Transaction,
+) {
   if (event.status !== "published") throw new AppError("not_found", "活动尚未发布");
   if (event.ends_at && Date.parse(event.ends_at) <= runtime.clock().getTime()) {
     throw new AppError("gone", "活动已经结束");
   }
   if (event.admissions_closed) throw new AppError("conflict", "本场活动已停止报名，请联系主办方");
-  return memberState(runtime, event.id, userId);
+  return memberState(runtime, event.id, userId, tx);
 }
 
 interface Request {
@@ -39,86 +52,37 @@ interface Request {
   applicationId?: string;
 }
 
-type Admission = Awaited<ReturnType<typeof reserve>> & { duties: Duty[] };
 export interface Ownership {
   entry: Entry;
-  admission?: Admission;
+  admitted: boolean;
   registrationRequired?: boolean;
 }
 
-// 只填资料的归属可立即确认。需要远程入场时先占用，名单行仍然保持原状。
-export async function prepareGrant(tx: Transaction, request: Request): Promise<Ownership> {
-  const { entry, userId, now, admits, state, duties } = request;
-  if (!admits || (state === "active" && entry.status === "claimed")) {
-    await assertAvailable(tx, entry.eventId, now, { entryId: entry.id, userId });
-    return {
-      entry: entry.status === "claimed" ? entry : await markClaimed(tx, entry, userId, now),
-    };
-  }
-  if (state !== "active" && (await needsRegistration(tx, request))) {
-    return { entry, registrationRequired: true };
-  }
-  const held = await reserve(tx, entry, userId, now);
-  const returning = entry.status === "claimed" || state === "left";
-  return { entry, admission: { ...held, duties: returning ? [] : duties } };
-}
-
-class UnverifiedAdmission extends AppError {
-  constructor() {
-    super("unavailable", "暂时无法核实入场结果，请稍后刷新并重新核验");
-  }
-}
-
-async function requestAdmission(runtime: RosterRuntime, admission: Admission, alreadyIn: boolean) {
-  // 超时后若实际已经入场，只需补写归属，不能重复授予先前的职责。
-  if (admission.recovering && alreadyIn) return "accepted";
-  const { eventId, userId } = admission.reservation;
-  try {
-    await runtime.signups.admit({ event_id: eventId, user_id: userId, duties: admission.duties });
-    return "accepted";
-  } catch (error) {
-    if (error instanceof AppError) {
-      if (error.code === "unavailable") return "unavailable";
-      throw error;
-    }
-    // 应答可能丢失。先用同一账号复核，不能直接再发一次入场请求。
-    return "interrupted";
-  }
-}
-
-async function confirmedState(runtime: RosterRuntime, admission: Admission) {
-  const { eventId, userId } = admission.reservation;
-  try {
-    return await memberState(runtime, eventId, userId);
-  } catch (error) {
-    if (error instanceof AppError && error.code === "forbidden") throw error;
-    throw new UnverifiedAdmission();
-  }
-}
-
+// 核验通过但答题未完时只保存核验结果，待提交后本人仍可继续。其余情况和成员记录一起提交。
 export async function grant(
   runtime: RosterRuntime,
-  state: string | undefined,
-  { entry, admission }: Ownership,
-) {
-  if (!admission) return state === "active";
-  const { reservation } = admission;
-  try {
-    const reply = await requestAdmission(runtime, admission, state === "active");
-    const actual = await confirmedState(runtime, admission);
-    if (actual !== "active") {
-      if (reply === "interrupted") throw new UnverifiedAdmission();
-      if (reply === "unavailable")
-        throw new AppError("unavailable", "暂未收到入场确认，请稍后重新核验");
-      throw new AppError("conflict", "本次入场尚未生效，请稍后重新核验");
-    }
-  } catch (error) {
-    // 应答未定或复核中断时保留标记，以便下次区分入场成功和从未入场。
-    if (!(error instanceof UnverifiedAdmission)) await release(runtime, reservation);
-    if (error instanceof AppError && error.code === "forbidden")
-      await revokeClearance(runtime.db, reservation.eventId, reservation.userId);
-    throw error;
+  tx: Transaction,
+  request: Request,
+): Promise<Ownership> {
+  const { entry, userId, now, admits, state, duties } = request;
+  const active = state === "active";
+  if (admits && !active && (await needsRegistration(tx, request))) {
+    return { entry, registrationRequired: true, admitted: false };
   }
-  await commit(runtime, reservation, entry);
-  return true;
+  const recovered = active && entry.legacyAdmissionUserId === userId.toLowerCase();
+  if (admits && !recovered && (!active || entry.status !== "claimed")) {
+    const returning = entry.status === "claimed" || state === "left";
+    await runtime.signups.admit(
+      {
+        event_id: entry.eventId,
+        user_id: userId,
+        duties: returning ? [] : duties,
+      },
+      tx,
+    );
+    if ((await memberState(runtime, entry.eventId, userId, tx)) !== "active")
+      throw new AppError("conflict", "本次入场尚未生效，请稍后重新核验");
+  }
+  const owned = entry.status === "claimed" ? entry : await markClaimed(tx, entry, userId, now);
+  return { entry: owned, admitted: active || admits };
 }
