@@ -1,6 +1,6 @@
 /**
- * 对话单独部署：agent 在只能访问对话表的数据库角色下跑；别的模块经内部接口读写对话，
- * 它们的 AI 工具经内部接口调用，卡片由 agent 这边推送。
+ * 对话模块使用自己的受限数据库角色。入口只能核对本人的会话，
+ * 其他模块提供远程 AI 工具，卡片由对话模块推送。
  */
 import { randomUUID } from "node:crypto";
 import { users } from "@jiaoji/identity/db";
@@ -11,8 +11,7 @@ import { AGENT_INTERNAL, TOOL_INTERNAL } from "@jiaoji/schema";
 import { internalClient, internalHandler } from "@jiaoji/service-kit";
 import { Hono } from "hono";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { remoteConversations } from "@jiaoji/server";
-import { createAgentApi } from "@jiaoji/agent/public";
+import { createAgentApi, createConversations } from "@jiaoji/agent/public";
 import { type AgentTool } from "@jiaoji/server";
 import { createToolApi, remoteTools } from "@jiaoji/server";
 
@@ -20,9 +19,18 @@ const token = "t".repeat(32);
 const via = (app: Hono): typeof fetch =>
   (async (input, init) => app.request(String(input), init)) as typeof fetch;
 
-describe("对话服务单独部署", () => {
+function agentReader(db: Db) {
+  const app = new Hono();
+  const contract = { find: AGENT_INTERNAL.find };
+  const handle = internalHandler(contract, createAgentApi(db), token);
+  app.post("/internal/agent/find", (c) => handle("find", c.req.raw));
+  return internalClient("agent", contract, { url: "http://agent", token, fetch: via(app) });
+}
+
+describe("对话模块的受限账号", () => {
   let own: Awaited<ReturnType<typeof createTestDb>>;
-  let chats: ReturnType<typeof remoteConversations>;
+  let chats: ReturnType<typeof createConversations>;
+  let api: ReturnType<typeof agentReader>;
   const alice = randomUUID();
 
   beforeAll(async () => {
@@ -31,53 +39,60 @@ describe("对话服务单独部署", () => {
     await db.insert(users).values({ id: alice, displayName: "甲" });
     for (const statement of roleStatements) await own.pg.exec(statement);
     await own.pg.exec(`SET ROLE ${AGENT_ROLE}`);
-    const app = new Hono();
-    const handle = internalHandler(AGENT_INTERNAL, createAgentApi(db), token);
-    app.post("/internal/agent/:method", (c) => handle(c.req.param("method"), c.req.raw));
-    chats = remoteConversations(
-      internalClient("agent", AGENT_INTERNAL, { url: "http://agent", token, fetch: via(app) }),
-    );
+    chats = createConversations(db);
+    api = agentReader(db);
   }, 90_000);
 
-  afterAll(async () => {
-    await own?.pg.close();
-  });
+  afterAll(async () => own?.pg.close());
 
-  it("受限账号下，别的服务经内部接口建对话、绑活动、解绑", async () => {
+  it("受限账号下建对话、绑活动、解绑，入口只能查本人指定模块的会话", async () => {
     const eventId = randomUUID();
     const { id } = await chats.create(alice, "event", eventId);
     expect(await chats.find(alice, id, "event")).toEqual({ id, eventId });
     expect(await chats.find(alice, id, "profile")).toBeNull();
+    const input = { user_id: alice, id, module: "event" as const };
+    expect(await api.find(input)).toEqual({ conversation: { id, event_id: eventId } });
+    expect(await api.find({ ...input, user_id: randomUUID() })).toEqual({ conversation: null });
+    expect(await api.find({ ...input, module: "profile" })).toEqual({ conversation: null });
     expect(await chats.bindEvent(id, randomUUID())).toBe(eventId);
     await chats.unbindEvent(eventId);
     expect(await chats.eventId(id)).toBeNull();
     expect(await chats.userTexts(id)).toEqual([]);
     expect(await chats.latestUserAt(id)).toBeNull();
     await expect(own.pg.query("select * from identity.users")).rejects.toThrow(/permission denied/);
+    await expect(own.pg.query("select * from assistant.assistants")).rejects.toThrow(
+      /permission denied/,
+    );
   });
 });
 
-describe("跨进程的 AI 工具", () => {
-  const card: AgentTool = {
-    namespace: "profile",
-    auditName: "profile.card",
-    definition: { name: "profile_card", inputSchema: { type: "object", properties: {} } },
-    async run(owner, input, ctx) {
-      const directive_id = await ctx!.emitUi({ tool: "ui.open_contact_settings", args: {} });
-      return { directive_id, user: owner.userId, input };
-    },
-  };
-  const provider = () => {
-    const app = new Hono();
-    const handle = internalHandler(TOOL_INTERNAL, createToolApi([card]), token);
-    app.post("/internal/tools/:method", (c) => handle(c.req.param("method"), c.req.raw));
-    return internalClient("tools", TOOL_INTERNAL, {
-      url: "http://core",
-      token,
-      fetch: via(app),
-    });
-  };
+const card: AgentTool = {
+  namespace: "profile",
+  auditName: "profile.card",
+  definition: { name: "profile_card", inputSchema: { type: "object", properties: {} } },
+  async run(owner, input, ctx) {
+    const directive_id = await ctx!.emitUi({ tool: "ui.open_contact_settings", args: {} });
+    return { directive_id, user: owner.userId, input };
+  },
+};
+const provider = () => {
+  const app = new Hono();
+  const handle = internalHandler(TOOL_INTERNAL, createToolApi([card]), token);
+  app.post("/internal/tools/:method", (c) => handle(c.req.param("method"), c.req.raw));
+  return internalClient("tools", TOOL_INTERNAL, {
+    url: "http://profile",
+    token,
+    fetch: via(app),
+  });
+};
 
+const down = internalClient("tools", TOOL_INTERNAL, {
+  url: "http://down",
+  token,
+  fetch: (async () => Promise.reject(new Error("连不上"))) as typeof fetch,
+});
+
+describe("跨进程的 AI 工具", () => {
   it("工具定义照搬；执行在提供方，卡片在调用方推送并换成真实编号", async () => {
     const [tool] = await remoteTools([provider()])();
     expect(tool).toMatchObject({ namespace: "profile", auditName: "profile.card" });
@@ -99,11 +114,6 @@ describe("跨进程的 AI 工具", () => {
   });
 
   it("一个服务问不到时不影响别的；问到过的沿用上次清单", async () => {
-    const down = internalClient("tools", TOOL_INTERNAL, {
-      url: "http://down",
-      token,
-      fetch: (async () => Promise.reject(new Error("连不上"))) as typeof fetch,
-    });
     let clock = 0;
     let broken = false;
     const real = provider();
