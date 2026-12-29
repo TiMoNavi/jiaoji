@@ -15,9 +15,9 @@ export function keepContactPosition(
   }
   function remember() {
     const top = node.scrollTop;
-    // 内容缩短时，浏览器可能先把滚动位置夹到新文末，再通知尺寸变化。这不是读者主动上滚。
+    // 内容缩短时，浏览器可能先把位置夹到文末。两种高度是整数，滚动位置仍可能带小数。
     const end = node.scrollHeight - node.clientHeight;
-    if (position.top > end && Math.ceil(top) === end) return fit();
+    if (position.top > end + 1 && Math.abs(top - end) <= 1) return fit();
     position.top = top;
     if (spacer.style.height) fit();
   }

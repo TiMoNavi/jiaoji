@@ -19,6 +19,57 @@ function watchSize() {
   return { resize: () => resize(), disconnect };
 }
 
+function fractionalPaper(viewport: number, content: number) {
+  watchSize();
+  let natural = content + 100,
+    top = 0;
+  const style = { height: "" };
+  const height = () => natural + (parseInt(style.height) || 0);
+  const spacer = {
+    style,
+    getBoundingClientRect: () => ({ top: natural - top }),
+  } as unknown as HTMLElement;
+  const node = Object.assign(new EventTarget(), {
+    children: [{}, spacer],
+    clientHeight: Math.round(viewport),
+    getBoundingClientRect: () => ({ top: 0 }),
+  }) as unknown as HTMLElement;
+  Object.defineProperties(node, {
+    scrollHeight: { get: () => Math.round(height()) },
+    scrollTop: {
+      get: () => top,
+      set: (value: number) => {
+        top = Math.min(value, height() - viewport);
+      },
+    },
+  });
+  const position = { top: 251 };
+  const stop = keepContactPosition(node, spacer, position);
+  natural = content;
+  node.scrollTop = position.top;
+  return { node, position, stop };
+}
+
+it.each([
+  [686.625, 875, 188.375],
+  [687, 874.625, 187.625],
+])(
+  "实际视高 %s、纸面高 %s 时容纳两侧的文末舍入误差，主动上滚 1px 不被拉回",
+  (viewport, content, clamped) => {
+    const { node, position, stop } = fractionalPaper(viewport, content);
+    expect(node.scrollHeight - node.clientHeight).toBe(188);
+    expect(node.scrollTop).toBe(clamped);
+    node.dispatchEvent(new Event("scroll"));
+    expect(position.top).toBe(251);
+    expect(node.scrollTop).toBe(251);
+    node.scrollTop -= 1;
+    node.dispatchEvent(new Event("scroll"));
+    expect(position.top).toBe(250);
+    expect(node.scrollTop).toBe(250);
+    stop();
+  },
+);
+
 it("长画像首帧过短时保留原位置，同意和解除改变底栏后仍在原处，滚离底部会回收余量", () => {
   const { resize, disconnect } = watchSize();
   let height = 1290,
