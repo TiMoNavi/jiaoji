@@ -140,7 +140,7 @@ async function openCard({ page, data, calls }) {
 
 async function checkStorage(page) {
   const stored = await page.evaluate(() => Object.values(localStorage).join());
-  const privateText = [candidate.name, schedule, search, "怎样测试承重"];
+  const privateText = [candidate.name, schedule, search, "怎样测试承重", "测试过纸桥承重"];
   assert.doesNotMatch(stored, /日程在东厅|本轮候选介绍|旧记录中的人名|我在画地图/);
   assert(!privateText.some((value) => stored.includes(value)));
 }

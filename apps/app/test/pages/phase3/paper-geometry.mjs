@@ -14,7 +14,7 @@ import { openSharePaper, plainProof } from "./share-image.mjs";
 const widths = [1440, 768, 390, 320];
 
 // 在真实 DOM 逐个字量行首、行尾，坐标还原到未缩放的纸面，排除纸外按钮、目录和装饰动画。
-function geometry(main) {
+function geometry(main, shared = false) {
   const paper = main.getBoundingClientRect();
   const ratio = main.offsetWidth / paper.width;
   const box = ({ left, top, width, height }) =>
@@ -25,6 +25,7 @@ function geometry(main) {
   const range = new Range();
   const blocks = main.querySelectorAll("*");
   for (const item of blocks) {
+    if (shared && item.closest('#contact, a[href="#contact"]')) continue;
     if (item.closest("svg, .visually-hidden") || !item.checkVisibility()) continue;
     const rect = item.getBoundingClientRect();
     if (!rect.width || !rect.height) continue;
@@ -296,11 +297,36 @@ async function shortCover(browser, test) {
   }
 }
 
-async function compareSharedProof(browser, test) {
+// 普通主页多一个联系栏及相应入口，纸面内其余元素仍用原来的坐标和断行标准。
+async function sharedBody(page) {
+  const paper = page.locator(".profile-document[data-fitted] .amber-main");
+  const sections = await paper
+    .locator("section:not(#contact)")
+    .evaluateAll((rows) => rows.map((item) => item.id));
+  const { width, elements, photos, lines } = await paper.evaluate(geometry, true);
+  return {
+    width,
+    sections,
+    elements,
+    photos,
+    text: lines.map(({ text, breaks }) => [text, breaks]),
+    positions: lines.flatMap(({ boxes }) => boxes),
+  };
+}
+
+async function compareSharedProof(browser, test, visitor) {
   const mobile = { width: 390, height: 844 };
   const share = await withReview(browser, mobile, test, false, async (page) => {
     await openSharePaper(page, origin + "/p/" + test.profile.owner.handle);
-    return measurePaper(page);
+    const sample = await measurePaper(page);
+    const current = await sharedBody(page);
+    assert.equal(current.width, visitor.width);
+    assert.deepEqual(current.sections, visitor.sections, "普通访客与分享版栏目顺序不同");
+    assert.deepEqual(current.text, visitor.text, "普通访客与分享版正文或断行不同");
+    samePositions(visitor.elements, current.elements, "普通访客与分享版元素");
+    samePositions(visitor.photos, current.photos, "普通访客与分享版图片");
+    samePositions(visitor.positions, current.positions, "普通访客与分享版文字");
+    return sample;
   });
   await withReview(browser, mobile, test, true, (page) => inspectProof(page, share));
 }
@@ -309,6 +335,7 @@ export async function paperGeometry(browser, test) {
   const results = [];
   let desktop;
   let phone;
+  let visitor;
   for (const width of widths) {
     const viewport = { width, height: width === 1440 ? 900 : 844 };
     await withReview(browser, viewport, test, false, async (page) => {
@@ -316,6 +343,7 @@ export async function paperGeometry(browser, test) {
       await page.getByRole("button", { name: "复制链接" }).waitFor();
       await ready(page);
       const sample = await measurePaper(page);
+      if (width === 390) visitor = await sharedBody(page);
       desktop ??= sample;
       checkWidth(sample, width);
       if (width < 600) phone ??= sample;
@@ -336,7 +364,7 @@ export async function paperGeometry(browser, test) {
       results.push({ viewport: width, ...report });
     });
   }
-  await compareSharedProof(browser, test);
+  await compareSharedProof(browser, test, visitor);
   await shortCover(browser, test);
   for (const width of [390, 1280]) await inactivePanel(browser, width);
   return results;

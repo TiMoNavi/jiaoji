@@ -51,6 +51,7 @@ async function documentReady(page, test) {
 
 async function visitor(browser, viewport, test, folder) {
   return withReview(browser, viewport, test, false, async (page) => {
+    const before = test.requests.length;
     const path = "/p/" + test.profile.owner.handle;
     await page.goto(origin + path);
     await page.getByRole("button", { name: "复制链接" }).waitFor();
@@ -58,7 +59,9 @@ async function visitor(browser, viewport, test, folder) {
     await documentReady(page, test);
     const label = "visitor-" + test.kind;
     const images = folder ? await sequence(page, folder, label, ".profile-document") : [];
-    const calls = test.requests.filter((item) => item.path === test.pagePath && !item.signed);
+    const calls = test.requests
+      .slice(before)
+      .filter((item) => item.path === test.pagePath && !item.signed);
     assert(calls.length >= 2, "应由公开站和浏览器分别核对公开版");
     await openSharePaper(page, origin + path);
     const paper = await documentReady(page, test);
@@ -82,11 +85,12 @@ async function save(page, test, folder) {
 
 async function owner(browser, viewport, test, folder, exportImage) {
   return withReview(browser, viewport, test, true, async (page) => {
+    const before = test.requests.length;
     await page.goto(origin + "/me");
     await page.locator(".paper-home").getByText("已发布的画像", { exact: true }).waitFor();
     await documentReady(page, test);
     const images = await sequence(page, folder, "owner-" + test.kind, ".profile-document");
-    assert(test.requests.some((row) => row.path === test.pagePath && row.signed));
+    assert(test.requests.slice(before).some((row) => row.path === test.pagePath && row.signed));
     const file = exportImage ? await save(page, test, folder) : undefined;
     return { path: "/me", images, file };
   });

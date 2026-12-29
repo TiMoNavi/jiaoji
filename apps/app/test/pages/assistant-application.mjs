@@ -10,11 +10,12 @@ const requests = "/contacts/requests";
 const inbox = "/contacts/inbox";
 const button = (root, name) => root.getByRole("button", { name, exact: true });
 const channel = (id) => "/profiles/by-id/" + id + "/contacts";
-const topic = { id: "t_1", label: "纸桥承重", mine: "画地图", theirs: "测试过纸桥承重" };
+const topic = { id: "t_1", label: "只是想认识一下", mine: "画地图", theirs: "测试过纸桥承重" };
 
 export function prepareCandidate(data, candidate) {
   const profile = structuredClone(data["/profiles/shiori/page"].profile);
   profile.owner = { displayName: candidate.name, handle: "bridge-maker" };
+  profile.facts[0].aiUse = ["build", "match_rank", "match_cite"];
   profile.facts[0].text = topic.theirs;
   profile.facts[0].data.headline = topic.theirs;
   const key = "/match/people/" + candidate.id;
@@ -32,7 +33,7 @@ export function prepareCandidate(data, candidate) {
   };
   data[topics] = { items: [topic], automatic: null, revision: "bridge-first" };
   data[draft] = {
-    message: "我在画地图，想请教纸桥承重。",
+    message: "我在画地图，你测试过纸桥承重，想请教你怎样测试承重？",
     mine: topic.mine,
     theirs: topic.theirs,
   };
