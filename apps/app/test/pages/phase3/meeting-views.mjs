@@ -60,11 +60,17 @@ export function preview(state, { role, url }) {
 
 // 收件人看申请原文，不用公开画像拼凑理由，也不复用发件人的推荐号。
 export function incoming(state, { role, url }) {
-  assert(role === "peer" && state.published && state.application && !state.accepted);
+  assert(role === "peer" && state.published && state.application);
   const params = url.searchParams;
   assert.equal(params.get("event_id"), eventId);
-  assert.equal(params.get("grant_id"), state.grant);
-  assert.equal(params.size, 2);
+  if (state.accepted) {
+    assert(state.received);
+    assert.equal(params.size, 1, "同意后不得再借用旧来信授权");
+    state.friendRead = true;
+  } else {
+    assert.equal(params.get("grant_id"), state.grant);
+    assert.equal(params.size, 2);
+  }
   const { owner, publicPage } = state.data;
   const page = eventPage(publicPage.profile);
   assert(page.meta.publishedNo > 0 && page.meta.draftVersion === undefined);

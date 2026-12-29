@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import {
-  ApplicationDraftInput,
+  ApplicationSource,
+  applicationTopicsPath,
   MemberHome,
   MyHome,
   OwnNeeds,
@@ -13,6 +14,7 @@ import { consentSample, eventId } from "../fixtures.mjs";
 import { recordedProfile } from "./backend.mjs";
 import { stage, eventPath, invitePath } from "./scenes/stage.mjs";
 import { savedTurn } from "./meeting-evidence.mjs";
+import { meetingContacts } from "./meeting-contacts.mjs";
 import { feedback, incoming, preview, withCards } from "./meeting-views.mjs";
 
 const root = "/match/events/" + eventId;
@@ -155,6 +157,8 @@ function ownData(state, input) {
   const { role, path, url } = input;
   const { api, data, people, published } = state;
   if (path === "/contacts/inbox") return inbox(state, role, url.search);
+  if (path.startsWith("/profiles/") && path.endsWith("/contacts"))
+    return meetingContacts(state, input, sharedContact(state, role)[0]);
   if (path === "/me/profile/preview") return preview(state, input);
   if (path === "/match/people/" + people.owner.id) return incoming(state, input);
   if (path === "/events") return api.member["/api/events"];
@@ -172,12 +176,7 @@ function ownData(state, input) {
   }
   if (path === eventPath + "/home") return state.event.home;
   if (path === root + "/needs") return state.needs;
-  if (path === "/me/contact-qrs") return { wechat: false, social: false };
-  if (path === inboxPath) {
-    assert(published && !state.application);
-    assert.equal(url.search, "?event_id=" + eventId + "&include_friends=1");
-    return { incoming: [], outgoing: [], connected: [] };
-  }
+  if (path === inboxPath) return pending(state, url);
   if (
     [
       invitePath,
@@ -185,10 +184,20 @@ function ownData(state, input) {
       "/me/profile/draft",
       "/me/profile/first-step",
       "/me/contacts",
+      "/me/contact-qrs/settings",
     ].includes(path)
   )
     return api.member["/api" + path];
   if (published && "/api" + path === api.pagePath) return data.ownerPage;
+}
+
+function pending({ application, accepted, grant, people, published }, url) {
+  assert(published);
+  assert.equal(url.search, "?event_id=" + eventId + "&include_friends=1");
+  const targetId = people.peer.id;
+  const outgoing =
+    application && !accepted ? [{ id: grant, event_id: eventId, status: "pending", targetId }] : [];
+  return { incoming: [], outgoing, connected: accepted ? [targetId] : [] };
 }
 
 function sharedContact(state, role) {
@@ -240,18 +249,21 @@ function inbox(state, role, search) {
     : { incoming: [], outgoing: [target], contacts };
 }
 
-function draftApplication(state, { role, body }) {
+function unavailableTopics(state, { role, body, url }) {
+  assert.equal(url.search, "");
   assert(role === "member" && state.published && state.thread && !state.application);
   const { id, recommendation_id } = state.data.peer;
   assert(state.shown.has(recommendation_id) && state.lookups.at(-1) === recommendation_id);
-  assert.deepEqual(ApplicationDraftInput.parse(body), {
+  assert.deepEqual(ApplicationSource.parse(body), {
     event_id: eventId,
     target_id: id,
     recommendation_id,
-    variant: 0,
   });
-  // 旧录制没有申请理由的模型答复，用缺字段的回包走手写入口。
-  return { json: {} };
+  // 旧材料只有找人和发布记录，没有双方可用于申请理由的原话授权，禁止起草。
+  return {
+    status: 409,
+    json: { error: { code: "conflict", message: "资料或权限有变化，请重新打开核对。" } },
+  };
 }
 
 function introduce(state, { role, body }) {
@@ -341,8 +353,7 @@ function response(state, input) {
   const { method, path, role } = input;
   assert(["member", "peer"].includes(role));
   if (method === "POST" && path === "/me/profile/publish") return publish(state, input);
-  if (method === "POST" && path === "/conversations/drafts/application")
-    return draftApplication(state, input);
+  if (method === "POST" && path === applicationTopicsPath) return unavailableTopics(state, input);
   if (path.startsWith("/conversations/")) return conversation(state, input);
   if (method === "POST" && path === inboxPath) return introduce(state, input);
   if (method === "PATCH" && path === inboxPath + "/" + state.grant) return accept(state, input);

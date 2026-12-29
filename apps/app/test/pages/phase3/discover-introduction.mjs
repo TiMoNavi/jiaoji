@@ -2,11 +2,15 @@ import assert from "node:assert/strict";
 import { button, card, cardReason, openCards, openProfile } from "./discover-controls.mjs";
 import { otherNeed } from "./discover-fixtures.mjs";
 import { postbox } from "./discover-requests.mjs";
+import { checkTopics, drafts, topics } from "./discover-topics.mjs";
 
-export async function compose(page, draft) {
+export async function compose(page, state, draft) {
+  const attempts = state.topic?.attempts.length ?? 0;
   await button(page, "想认识").click();
   const panel = page.getByRole("dialog", { name: "好友申请" });
-  await panel.getByText("AI 暂时没写好，可以自己写，或换一种说法。").waitFor();
+  await checkTopics(panel, state);
+  assert(state.topic.selection.automatic);
+  assert.equal(state.topic.attempts.length, attempts + 1);
   assert(await button(panel, "发送申请").isDisabled());
   const input = panel.getByRole("textbox", { name: "申请理由" });
   await input.fill(draft);
@@ -39,6 +43,28 @@ async function interrupted(page, state, sheet, capture) {
   return recheck;
 }
 
+async function checkExpired(page, state, sheet, note) {
+  const labels = state.topic.selection.items.map((item) => item.label);
+  const requests = [];
+  page.on("request", (request) => {
+    const path = new URL(request.url()).pathname;
+    if ([topics, drafts].includes(path)) requests.push(path);
+  });
+  state.revoked = true;
+  await button(sheet, "发送申请").click();
+  await sheet.getByRole("alert").filter({ hasText: "本场资料已变化" }).waitFor();
+  assert.equal(await sheet.locator("textarea,.jj-opening-topics,.jj-opening-basis").count(), 0);
+  const contents = await sheet.textContent();
+  assert([note, ...labels].every((text) => !contents.includes(text)));
+  await button(sheet, "返回").click();
+  await page.getByText("这条推荐已失效").waitFor();
+  assert(state.failures.includes(404));
+  assert.equal(state.topic, undefined);
+  assert.deepEqual(requests, [], "撤权后不能再次查话题或起草");
+  assert.equal(await page.locator(".jd-summary,dialog[open]").count(), 0);
+  assert.doesNotMatch(await page.locator(".jd").innerText(), /林禾|桥下的地图/);
+}
+
 export async function interruptedIntroduction(page, state, capture) {
   const note = "可以一起看看桥下的地图吗？";
   let sends = 0;
@@ -46,7 +72,7 @@ export async function interruptedIntroduction(page, state, capture) {
     if (request.method() === "POST" && new URL(request.url()).pathname === postbox) sends++;
   });
   await openCards(page, state);
-  const sheet = await compose(page, note);
+  const sheet = await compose(page, state, note);
 
   const id = state.checks.at(-1);
   state.checkUnavailable = true;
@@ -61,15 +87,10 @@ export async function interruptedIntroduction(page, state, capture) {
   assert.equal(await sheet.locator("textarea").inputValue(), note);
   assert(await button(sheet, "发送申请").isEnabled());
   assert.equal(sends, 0);
+  await sheet.locator(".jj-opening-topics").waitFor();
+  assert.equal(state.topic.attempts.length, 0, "重新核对后不覆盖手写的理由");
   await capture(page, "retained");
-  state.revoked = true;
-  await button(sheet, "发送申请").click();
-  await sheet.getByRole("alert").filter({ hasText: "本场资料已变化" }).waitFor();
-  await button(sheet, "返回").click();
-  await page.getByText("这条推荐已失效").waitFor();
-  assert(state.failures.includes(404));
-  assert.equal(await page.locator(".jd-summary,dialog[open]").count(), 0);
-  assert.doesNotMatch(await page.locator(".jd").innerText(), /林禾|桥下的地图/);
+  await checkExpired(page, state, sheet, note);
   assert.equal(sends, 0);
 }
 
@@ -87,14 +108,14 @@ export async function privateCard(page, state, capture) {
   assert.equal(await profile.locator("#event-needs").count(), 0);
   await button(profile, "关闭").click();
   const note = "想带路径草图来请教，方便一起看一下吗？";
-  const sheet = await compose(page, note);
+  const sheet = await compose(page, state, note);
   assert.equal(state.sent.length, 0);
   assert.equal(state.reactions.length, 0);
   assert.equal(await sheet.getByLabel("申请理由").inputValue(), note);
   assert(!(await sheet.innerText()).includes(otherNeed));
   await capture(page, "introduce");
   await sheet.getByLabel("申请理由").fill(note + "我会带上纸笔。");
-  assert.equal(state.drafts.length, 1);
+  assert.equal(state.topic.attempts.length, 1);
   await button(sheet, "关闭").click();
   await sheet.waitFor({ state: "hidden" });
   assert.equal(state.sent.length, 0);
@@ -104,7 +125,7 @@ export async function privateCard(page, state, capture) {
 export async function confirmedIntroduction(page, state, capture) {
   await openCards(page, state);
   const note = "想一起试走桥下的小路吗？";
-  const sheet = await compose(page, note);
+  const sheet = await compose(page, state, note);
   const id = state.checks.at(-1);
   assert.equal(state.sent.length, 0);
   assert.equal(state.reactions.length, 0);

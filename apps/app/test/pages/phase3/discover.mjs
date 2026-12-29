@@ -6,6 +6,7 @@ import { openFixtures, origin } from "./backend.mjs";
 import { outputFolder, reviewPage, sequence, shot, viewports } from "./capture.mjs";
 import { discoveryExample, otherNeed, wireDiscovery } from "./discover-fixtures.mjs";
 import { postbox } from "./discover-requests.mjs";
+import { checkMasked } from "./meeting-contacts.mjs";
 
 import {
   apply,
@@ -102,6 +103,7 @@ async function details(page, state, source, review = false) {
   const panel = await openProfile(page, source);
   const paper = panel.locator(".profile-document");
   assert(state.checks.length > before);
+  await checkMasked(panel, review);
   const text = await paper.innerText();
   const facts = state.peer.facts;
   for (const expected of [
@@ -115,7 +117,6 @@ async function details(page, state, source, review = false) {
   }
   assert.equal(text.includes(otherNeed), !review);
   assert(!text.includes(state.needs.items[0].text));
-  assert.equal(await paper.locator("#contact").count(), 0);
   const need = exact(paper.locator("#event-needs"), otherNeed);
   if (review) assert.equal(await need.count(), 0);
   else await need.waitFor();
@@ -192,11 +193,11 @@ async function dismiss(page, state, capture) {
 async function undo(page, state, capture) {
   await openCards(page, state);
   const id = state.checks.at(-1);
-  const panel = await compose(page, "写完还没想好，关掉先不发。");
+  const panel = await compose(page, state, "写完还没想好，关掉先不发。");
   await button(panel, "换一种说法").click();
   await panel.getByText("AI 暂时没写好，可以自己写，或换一种说法。").waitFor();
   assert.deepEqual(
-    state.drafts.map((draft) => draft.variant),
+    state.topic.attempts.map((draft) => draft.variant),
     [0, 1],
   );
   assert.equal(await panel.getByLabel("申请理由").inputValue(), "写完还没想好，关掉先不发。");
@@ -221,7 +222,7 @@ async function sendAgain(page, state) {
     await route.fallback();
   });
   try {
-    const form = await compose(page, "想和你核对一段步行路线。");
+    const form = await compose(page, state, "想和你核对一段步行路线。");
     await Promise.all([page.waitForRequest(isSend), button(form, "发送申请").click()]);
     await exact(form, "正在处理…").waitFor();
     await page.keyboard.press("Escape");

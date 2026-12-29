@@ -6,7 +6,7 @@ const note = "想聊聊如何把散步路线画得更容易看懂。";
 
 export async function waitForDelivery(page, state) {
   await openCards(page, state);
-  const form = await compose(page, note);
+  const form = await compose(page, state, note);
   const queries = state.queries.length;
   assert.equal(state.sent.length, 0);
   assert.equal(await page.locator(".jd-summary").count(), 1);
@@ -25,7 +25,7 @@ export async function waitForDelivery(page, state) {
 
 export async function undoBeforePlanet(page, state) {
   await openCards(page, state);
-  const form = await compose(page, note);
+  const form = await compose(page, state, note);
   await page.keyboard.press("Escape");
   await form.waitFor({ state: "hidden" });
   await card(page).waitFor();
@@ -44,7 +44,7 @@ export async function undoBeforePlanet(page, state) {
 
 export async function stayOnFailure(page, state) {
   await openCards(page, state);
-  const form = await compose(page, note);
+  const form = await compose(page, state, note);
   const queries = state.queries.length;
   state.checkUnavailable = true;
   const errors = state.failures.length;

@@ -25,7 +25,7 @@ import { defaultVisibility } from "../../../../../services/match/src/needs/acces
 import { eventId } from "../fixtures.mjs";
 import { fixtureFor, origin } from "./backend.mjs";
 import { eventFor } from "./events.mjs";
-import { filtersFor, postbox, requestsFor, applicationWrite } from "./discover-requests.mjs";
+import * as requests from "./discover-requests.mjs";
 import { accountFor, profileFor } from "./profiles.mjs";
 
 const events = "/api/events/" + eventId;
@@ -206,6 +206,7 @@ export async function discoveryExample(phase = 2) {
   if (home.profile.state === "published") {
     test.kind = "rich"; // 让本机图片接口同时提供同场成员的两张虚构插图。
     test.member[test.pagePath].profile = mine;
+    requests.grantMatch(test);
   }
   const needs = await initialNeeds(home);
   const board = home.slots.find((slot) => slot.kind === "team")?.activity;
@@ -228,7 +229,6 @@ export async function discoveryExample(phase = 2) {
     reactions: [],
     mailReads: 0,
     sent: [],
-    drafts: [],
     edits: [],
     checks: [],
     queries: [],
@@ -258,7 +258,7 @@ function feed(state, team, params) {
   const { home } = state.test.event;
   assert.equal(home.profile.state, "published");
   assert(!team || !home.ended);
-  const entry = filtersFor(params, team);
+  const entry = requests.filtersFor(params, team);
   const { direction, gap } = entry;
   const intent = team ? (gap === null ? gaps.join("、") : gaps[gap]) : undefined;
   if (team) assert(intent);
@@ -295,14 +295,19 @@ function detailFor(state, query) {
   );
   assert(state.records.has(id));
   state.checks.push(id);
+  state.approvedRecommendation = undefined;
+  if (state.checkUnavailable || state.revoked) state.topic = undefined;
   if (state.checkUnavailable) return failure(state, 503, "unavailable", "核对服务暂时不可用");
   if (state.revoked)
     return failure(state, 404, "not_found", "当前找人记录已失效，请回到活动重新找人");
+  state.approvedRecommendation = id;
   return state.records.get(id);
 }
 
-function readApi(state, { pathname: path, searchParams: params }) {
-  if (path === postbox) return requestsFor(state, params);
+function readApi(state, url) {
+  const { pathname: path, searchParams: params } = url;
+  const contact = requests.readContacts(state, url, target);
+  if (contact) return contact;
   if (path === "/api" + planetPath(eventId)) {
     const { home } = state.test.event;
     assert(state.expectPlanet && !params.size && !state.sent.length && !state.reactions.length);
@@ -349,8 +354,8 @@ function changeNeed(state, method, path, body) {
 }
 
 function writeApi(state, method, path, body) {
-  if (path === postbox || path === "/api/conversations/drafts/application")
-    return applicationWrite(state, method, path, body);
+  if (requests.applicationPaths.includes(path))
+    return requests.applicationWrite(state, method, path, body);
   if (path === exposure) {
     assert.equal(method, "PUT");
     const fields = SetExposurePreferences.parse(body);

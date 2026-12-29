@@ -1,8 +1,86 @@
 import assert from "node:assert/strict";
 import { Uuid } from "@jiaoji/schema";
 import { origin } from "./backend.mjs";
+import { reviewPage } from "./capture.mjs";
+import { checkTopics, drafts, topics, topicExample } from "./discover-topics.mjs";
+import { checkMasked, contactPath, eventContacts, expectedFailure } from "./meeting-contacts.mjs";
 
 export const inbox = "/api/contacts/inbox";
+const headers = { "cache-control": "private, no-store" };
+
+export async function wireIncomingContact(page, data, viewer, profile) {
+  const request = data.incoming[0];
+  const peer = request.requesterId;
+  const path = origin + "/api" + contactPath(peer, profile.owner.handle);
+  await page.route(
+    (url) => url.origin + url.pathname === path,
+    (route) => {
+      assert.equal(route.request().method(), "GET");
+      assert.equal(request.status, "pending");
+      assert.equal(request.targetId, viewer);
+      assert.equal(request.requesterHandle, profile.owner.handle);
+      const json = eventContacts(new URL(route.request().url()), {
+        viewer,
+        peer,
+        profile,
+        grant: request.id,
+        state: "incoming",
+      });
+      return route.fulfill({ json, headers });
+    },
+  );
+}
+
+export async function checkIncomingProfile(page, row, request, email) {
+  const button = (root, name) => root.getByRole("button", { name, exact: true });
+  await button(row, "完整画像").click();
+  const dialog = page.getByRole("dialog");
+  await checkMasked(dialog);
+  await button(dialog, "同意").waitFor();
+  assert.equal(await dialog.getByText(email).count(), 0);
+  const note = await dialog.locator(".jj-received-note").textContent();
+  assert.equal(note, "TA 想认识你" + request.message);
+  await button(dialog, "关闭").click();
+  await dialog.waitFor({ state: "hidden" });
+}
+
+export async function composeByHand(page, test, url, source, peer) {
+  const topic = topicExample(source, test.member[test.pagePath].profile, peer);
+  await page.route(origin + topics, (route) => {
+    assert.equal(route.request().method(), "POST");
+    return route.fulfill({ json: topic.read(route.request().postDataJSON()), headers });
+  });
+  await page.route(origin + drafts, (route) => {
+    assert.equal(route.request().method(), "POST");
+    const json = topic.fail(route.request().postDataJSON());
+    return route.fulfill({ status: 503, json, headers });
+  });
+  await page.goto(url);
+  await checkTopics(page.locator(".mail-compose"), { topic });
+  assert.equal(topic.attempts.length, 1);
+}
+
+export async function reviewInbox(browser, viewport, test, run, offlineDraft) {
+  const actor = await reviewPage(browser, viewport, { when: test.event.home.as_of, signed: true });
+  const { page, errors } = actor;
+  try {
+    if (offlineDraft) expectedFailure(actor, origin + drafts, 503);
+    await wirePeerInbox(page, test.member[inbox]);
+    await run(page, test);
+    assert(test.requests.length > 0, "未访问本机示例接口，请检查 API_ORIGIN 和页面端口");
+    assert.deepEqual(
+      test.requests.filter((row) => row.status >= 400),
+      [],
+      "存在未登记的本机接口",
+    );
+    assert.deepEqual(errors, []);
+  } catch (error) {
+    console.error("收件箱检查未通过", viewport.width, run.name, errors);
+    throw error;
+  } finally {
+    await page.close();
+  }
+}
 
 export function peerRows(data, id) {
   assert(Uuid.safeParse(id).success);
@@ -20,7 +98,7 @@ export async function wirePeerInbox(page, data) {
       assert.equal(route.request().method(), "GET");
       const { searchParams } = new URL(route.request().url());
       assert.equal(searchParams.size, 1);
-      return route.fulfill({ json: peerRows(data, searchParams.get("peer_id")) });
+      return route.fulfill({ json: peerRows(data, searchParams.get("peer_id")), headers });
     },
   );
 }

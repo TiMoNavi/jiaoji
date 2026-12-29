@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { matchCardText } from "@jiaoji/schema";
+import { applicationTopicsPath, matchCardText } from "@jiaoji/schema";
 import { chromium } from "playwright";
 import { eventId } from "../fixtures.mjs";
 import { openFixtures } from "./backend.mjs";
@@ -13,6 +13,7 @@ import { button, click, film, link, pause, show } from "./scenes/browser.mjs";
 import { site } from "./scenes/stage.mjs";
 import { assertDisplayable, readEvidence } from "./meeting-evidence.mjs";
 import { meetingState } from "./meeting-data.mjs";
+import { checkMasked, expectedFailure } from "./meeting-contacts.mjs";
 import { apply, exchange, protectRecording } from "./meeting-mail.mjs";
 import { previewPanel, stageOf } from "./wizard.mjs";
 
@@ -103,7 +104,7 @@ async function openPerson(page, state, target, id) {
   assert(state.lookups.slice(before).includes(id));
   const text = await paper.innerText();
   checkPaper(text);
-  assert.equal(await paper.locator("#contact").count(), 0);
+  await checkMasked(panel);
   await button(panel, "想认识").waitFor();
   return { text, panel };
 }
@@ -285,7 +286,7 @@ function writes(state) {
   assert.deepEqual(actions, [
     ["member", "POST", "/me/profile/publish"],
     ["member", "POST", "/conversations/" + state.thread + "/turns"],
-    ["member", "POST", "/conversations/drafts/application"],
+    ["member", "POST", applicationTopicsPath],
     ["member", "POST", "/contacts/requests"],
     ["peer", "PATCH", "/contacts/requests/" + state.grant],
     ["member", "PUT", "/match/events/" + eventId + "/meetings/" + state.grant],
@@ -312,6 +313,8 @@ async function play({ state, open, record }) {
   const peer = await open("peer");
   const page = await open("member");
   await Promise.all([protectRecording(page), protectRecording(peer)]);
+  const actor = state.actors.find((row) => row.page === page);
+  expectedFailure(actor, site + "/api" + applicationTopicsPath, 409);
   await locked(page, state);
   const images = [];
   const snap = async (actor, name) => {
