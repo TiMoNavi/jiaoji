@@ -3,6 +3,15 @@ export const expiryHosts = ["agent", "contact", "activity"].map(moduleHost);
 import { once } from "node:events";
 import { startProcess, stop } from "./processes.mjs";
 
+/** 先让活动服务恢复。其他两组启动时就要向它核实本场结束时间。 */
+export async function restartForExpiry(restart, ready) {
+  const provider = moduleHost("activity");
+  await restart(provider);
+  await ready();
+  await Promise.all(expiryHosts.filter((host) => host !== provider).map(restart));
+  await ready();
+}
+
 /** 只跟踪本轮子进程。用相同端口重启，真实验证启动后的首轮清理。 */
 export function restartable(start = startProcess, end = stop) {
   const running = new Map();

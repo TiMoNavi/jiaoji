@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import { EventEmitter } from "node:events";
 import { strict as assert } from "node:assert";
-import { expiryHosts, restartable } from "./restart.mjs";
+import { expiryHosts, restartable, restartForExpiry } from "./restart.mjs";
 
 function example() {
   const actions = [];
@@ -47,4 +47,23 @@ test("未知服务和意外退出不能冒充主动重启成功", async () => {
 
 test("过期清理只重启承载原模块的进程", () => {
   assert.deepEqual(expiryHosts, ["agent", "contact", "event"]);
+});
+
+test("先等活动服务恢复再启动要读它的过期检查，启动失败不继续", async () => {
+  const steps = [];
+  const launch = async (name) => {
+    steps.push(name);
+  };
+  await restartForExpiry(launch, async () => {
+    steps.push("ready");
+  });
+  assert.deepEqual(steps, ["event", "ready", "agent", "contact", "ready"]);
+  steps.length = 0;
+  await assert.rejects(
+    restartForExpiry(launch, async () => {
+      throw new Error("依赖未就绪");
+    }),
+    /依赖未就绪/,
+  );
+  assert.deepEqual(steps, ["event"]);
 });
