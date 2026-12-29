@@ -8,6 +8,7 @@ import {
   enrollmentFixture,
   host,
   visitor,
+  second,
   upload,
   now,
 } from "./fixtures/enrollment";
@@ -48,153 +49,125 @@ function holdAdmission(
   return { started: started.wait, finish: finish.release };
 }
 
-async function expectBusy({ peer, event, saveOnboarding }: Fixture) {
-  const results = await Promise.allSettled([
-    peer.mine(visitor, event.id),
-    peer.confirm(visitor, event.id, prefill),
-    peer.claim(visitor, claimEmail),
-  ]);
-  for (const result of results)
-    expect(result).toMatchObject({
-      status: "rejected",
-      reason: { code: "conflict", message: expect.stringContaining("稍后") },
-    });
-  expect(saveOnboarding).not.toHaveBeenCalled();
+// PGlite 在同一连接排队，跨连接的场次锁另有 PostgreSQL 并发检查。
+async function blocked<T>(work: Promise<T>, release: () => void) {
+  let done = false;
+  const result = work.finally(() => {
+    done = true;
+  });
+  try {
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    expect(done).toBe(false);
+  } finally {
+    release();
+  }
+  return result;
 }
 
-it("实例甲正在入场，乙不能读写预填或重试绕过。甲失败后不留归属，乙可重新核验", async () => {
+it("实例甲核验失败时乙的读写不先拿到预填，回滚后仍可重试", async () => {
   const fixture = enrollmentFixture(db);
-  const { event, service, peer, admit, overview, importRows } = fixture;
+  const { event, service, peer, admit, overview, importRows, saveOnboarding } = fixture;
   await importRows();
   const gate = holdAdmission(fixture);
   const result = expect(service.claim(visitor, claimEmail)).rejects.toMatchObject({
     code: "forbidden",
   });
   await gate.started;
-  try {
-    await expectBusy(fixture);
-    expect((await overview()).claimed).toBe(0);
-    expect(admit).toHaveBeenCalledTimes(1);
-  } finally {
-    gate.finish();
-    await result;
-  }
-  expect(await peer.mine(visitor, event.id)).toEqual({ state: null, prefill: null });
+  const checks = Promise.allSettled([
+    peer.mine(visitor, event.id),
+    peer.confirm(visitor, event.id, prefill),
+  ]);
+  const [read, write] = await blocked(checks, gate.finish);
+  await result;
+  expect(read).toMatchObject({ status: "fulfilled", value: { state: null, prefill: null } });
+  expect(write).toMatchObject({ status: "rejected", reason: { code: "not_found" } });
+  expect(saveOnboarding).not.toHaveBeenCalled();
+  expect((await overview()).claimed).toBe(0);
+  expect(admit).toHaveBeenCalledTimes(1);
   expect((await peer.claim(visitor, claimEmail)).admitted).toBe(true);
 });
 
-it("实例甲成功后才向乙开放预填，重复核验不会重发职责", async () => {
+it("实例甲提交后才向乙开放预填，重复核验不重发职责", async () => {
   const fixture = enrollmentFixture(db);
   const { event, service, peer, admit, importRows, saveOnboarding } = fixture;
   await importRows();
   const gate = holdAdmission(fixture, "ok");
   const first = service.claim(visitor, claimEmail);
   await gate.started;
-  try {
-    await expectBusy(fixture);
-  } finally {
-    gate.finish();
-    await first;
-  }
-  expect(await peer.mine(visitor, event.id)).toMatchObject({
-    state: "claimed",
-    prefill: { name: "虚构林" },
-  });
+  const read = await blocked(peer.mine(visitor, event.id), gate.finish);
+  await first;
+  expect(read).toMatchObject({ state: "claimed", prefill: { name: "虚构林" } });
   await peer.confirm(visitor, event.id, prefill);
   expect(saveOnboarding).toHaveBeenCalledOnce();
   expect((await peer.claim(visitor, claimEmail)).admitted).toBe(true);
   expect(admit).toHaveBeenCalledTimes(1);
 });
 
-it("已认领的人重新入场也需等报名完成，其它实例不重新发职责", async () => {
+it("已认领者重新入场也要等提交，其他实例不重新发职责", async () => {
   const fixture = enrollmentFixture(db);
-  const { service, states, importRows, admit } = fixture;
+  const { service, peer, states, importRows, admit } = fixture;
   await importRows();
   await service.claim(visitor, claimEmail);
   states.set(visitor, "left");
   const gate = holdAdmission(fixture, "ok");
   const rejoin = service.claim(visitor, claimEmail);
   await gate.started;
-  try {
-    await expectBusy(fixture);
-  } finally {
-    gate.finish();
-    await rejoin;
-  }
+  const retry = await blocked(peer.claim(visitor, claimEmail), gate.finish);
+  expect(retry.admitted).toBe(true);
+  await rejoin;
   expect(admit).toHaveBeenCalledTimes(2);
   expect(admit.mock.calls[1]![0].duties).toEqual([]);
 });
 
-it("人工审批正在入场时，其它实例不能重复批准、驳回或领取资料", async () => {
+it("人工审批入场期间，其他实例不能重复批准、驳回或领取别人的资料", async () => {
   const fixture = enrollmentFixture(db, "approval");
-  const { event, service, peer, importRows, overview } = fixture;
+  const { event, service, peer, importRows, overview, admit } = fixture;
   await importRows(upload(["student", "email"]));
   await service.claim(visitor, claimStudent);
-  const row = (await overview()).entries[0]!;
-  const gate = holdAdmission(fixture);
-  const approval = expect(
-    service.approve(host, event.id, row.applications[0]!.id),
-  ).rejects.toMatchObject({
-    code: "forbidden",
-  });
+  const id = (await overview()).entries[0]!.applications[0]!.id;
+  const gate = holdAdmission(fixture, "ok");
+  const approval = service.approve(host, event.id, id);
   await gate.started;
-  try {
-    await expectBusy(fixture);
-    await expect(
-      peer.import(host, event.id, upload(["student"], true, "虚构新,new@example.invalid,S001,")),
-    ).rejects.toMatchObject({ code: "conflict" });
-    await expect(peer.approve(host, event.id, row.applications[0]!.id)).rejects.toMatchObject({
-      code: "conflict",
-    });
-    await expect(peer.reject(host, event.id, row.applications[0]!.id)).rejects.toMatchObject({
-      code: "conflict",
-    });
-  } finally {
-    gate.finish();
-    await approval;
-  }
-  expect(await peer.mine(visitor, event.id)).toEqual({ state: "awaiting", prefill: null });
+  const pending = Promise.allSettled([
+    peer.approve(host, event.id, id),
+    peer.reject(host, event.id, id),
+  ]);
+  const results = await blocked(pending, gate.finish);
+  await approval;
+  for (const result of results)
+    expect(result).toMatchObject({ status: "rejected", reason: { code: "conflict" } });
+  expect(admit).toHaveBeenCalledOnce();
+  expect((await peer.mine(visitor, event.id)).state).toBe("claimed");
 });
 
-it("过期后乙可重新核验。甲迟到的失败只释放自己的标记", async () => {
+it("超过旧保护时限时乙仍需等待甲回滚，然后可以立即重试", async () => {
   const fixture = enrollmentFixture(db);
   const { service, peer, importRows, advance, event } = fixture;
   await importRows();
-  const old = holdAdmission(fixture),
-    fresh = holdAdmission(fixture, "ok");
+  const old = holdAdmission(fixture);
   const first = expect(service.claim(visitor, claimEmail)).rejects.toMatchObject({
     code: "forbidden",
   });
   await old.started;
-  advance(65000);
-  const retry = peer.claim(visitor, claimEmail);
-  await fresh.started;
-  old.finish();
+  advance(65_000);
+  const retry = await blocked(peer.claim(visitor, claimEmail), old.finish);
   await first;
-  try {
-    await expect(service.mine(visitor, event.id)).rejects.toMatchObject({ code: "conflict" });
-  } finally {
-    fresh.finish();
-    await retry;
-  }
+  expect(retry.admitted).toBe(true);
   expect((await service.mine(visitor, event.id)).state).toBe("claimed");
 });
 
-it("原请求已入场但未确认时，过期恢复只补归属，旧响应不能再确认或重发职责", async () => {
+it("原请求写入成员尚未提交时不重发职责，旧时限后也只有一份归属", async () => {
   const fixture = enrollmentFixture(db);
   const { service, peer, admit, importRows, advance } = fixture;
   await importRows();
   const old = holdAdmission(fixture, "already-in");
   const first = service.claim(visitor, claimEmail);
   await old.started;
-  advance(65000);
-  try {
-    expect((await peer.claim(visitor, claimEmail)).admitted).toBe(true);
-    expect(admit).toHaveBeenCalledTimes(1);
-  } finally {
-    old.finish();
-  }
-  await expect(first).rejects.toMatchObject({ code: "conflict" });
+  advance(65_000);
+  const second = await blocked(peer.claim(visitor, claimEmail), old.finish);
+  expect((await first).admitted).toBe(true);
+  expect(second.admitted).toBe(true);
+  expect(admit).toHaveBeenCalledOnce();
 });
 
 it.each([true, false])("被移出后重复认领、读取和修改预填全部拒绝，直通为 %s", async (admits) => {
@@ -245,49 +218,41 @@ it("同一实例混合大小写 UUID 仍排队，失败后不会先读到归属"
   expect(await read).toEqual({ state: null, prefill: null });
 });
 
-it("临时标记释放失败可重试，连续失败要提示稍后核验", async () => {
+it("入场被拒保留拒绝原因，只用一个事务，不需清理或重试", async () => {
   const { service, importRows, admit } = enrollmentFixture(db);
   await importRows();
   const transactions = vi.spyOn(db, "transaction");
-  const failed = new Error("虚构存储故障");
-  admit.mockImplementationOnce(async () => {
-    transactions.mockRejectedValueOnce(failed).mockRejectedValueOnce(failed);
-    throw new AppError("forbidden", "未能入场");
-  });
+  admit.mockRejectedValueOnce(new AppError("forbidden", "未能入场"));
   try {
     await expect(service.claim(visitor, claimEmail)).rejects.toMatchObject({
-      code: "unavailable",
-      message: expect.stringContaining("稍后"),
+      code: "forbidden",
+      message: "未能入场",
     });
+    expect(transactions).toHaveBeenCalledOnce();
   } finally {
     transactions.mockRestore();
   }
 });
 
-it("报名已经成功但响应丢失，查到已在场后原子确认，重试不重复授权", async () => {
-  const { service, peer, admit, states, importRows, event } = enrollmentFixture(db);
+it("报名已经提交但原响应丢失，重试不重复授权", async () => {
+  const { service, peer, admit, importRows, event } = enrollmentFixture(db);
   await importRows();
-  admit.mockImplementationOnce(async () => {
-    states.set(visitor, "active");
-    throw new Error("虚构超时");
-  });
-  expect(await service.claim(visitor, claimEmail)).toMatchObject({
-    state: "claimed",
-    admitted: true,
-  });
+  const claim = async () => {
+    await service.claim(visitor, claimEmail);
+    throw new Error("模拟发送响应失败");
+  };
+  await expect(claim()).rejects.toThrow("模拟发送响应失败");
   expect((await peer.mine(visitor, event.id)).prefill?.name).toBe("虚构林");
   expect((await peer.claim(visitor, claimEmail)).admitted).toBe(true);
-  expect(admit).toHaveBeenCalledTimes(1);
+  expect(admit).toHaveBeenCalledOnce();
 });
 
-it("入场后状态查询暂不可用，保留原尝试，过期后仅确认归属", async () => {
-  const { service, peer, admit, states, signups, importRows, event, advance } =
-    enrollmentFixture(db);
+it("核对实际状态失败时回滚归属，恢复后立即可重试", async () => {
+  const { service, peer, admit, signups, importRows, event } = enrollmentFixture(db);
   await importRows();
   const membership = vi.spyOn(signups, "membership");
   admit.mockImplementationOnce(async () => {
-    states.set(visitor, "active");
-    membership.mockRejectedValue(new Error("虚构查询中断"));
+    membership.mockRejectedValueOnce(new AppError("unavailable", "稍后重试"));
     return {};
   });
   try {
@@ -298,54 +263,51 @@ it("入场后状态查询暂不可用，保留原尝试，过期后仅确认归�
   } finally {
     membership.mockRestore();
   }
-  await expect(peer.mine(visitor, event.id)).rejects.toMatchObject({ code: "conflict" });
-  advance(65000);
+  expect(await peer.mine(visitor, event.id)).toEqual({ state: null, prefill: null });
   expect((await peer.claim(visitor, claimEmail)).admitted).toBe(true);
-  expect(admit).toHaveBeenCalledTimes(1);
+  expect(admit).toHaveBeenCalledTimes(2);
 });
 
-it("确认过程禁止并发替换名单或移走正在核验的行", async () => {
-  const fixture = enrollmentFixture(db);
-  const { service, peer, event, importRows } = fixture;
-  await importRows();
-  const gate = holdAdmission(fixture);
-  const claim = expect(service.claim(visitor, claimEmail)).rejects.toMatchObject({
-    code: "forbidden",
-  });
-  await gate.started;
-  try {
-    await expect(peer.destroy(host, event.id)).rejects.toMatchObject({ code: "conflict" });
-    await expect(peer.import(host, event.id, upload())).rejects.toMatchObject({ code: "conflict" });
-  } finally {
-    gate.finish();
+it.each(["destroy", "import"])(
+  "确认过程串行处理名单的 %s，失败前不会替换或移走正在核验的行",
+  async (action) => {
+    const fixture = enrollmentFixture(db);
+    const { service, peer, event, importRows, overview } = fixture;
+    await importRows();
+    const gate = holdAdmission(fixture);
+    const claim = expect(service.claim(visitor, claimEmail)).rejects.toMatchObject({
+      code: "forbidden",
+    });
+    await gate.started;
+    const work =
+      action === "destroy" ? peer.destroy(host, event.id) : peer.import(host, event.id, upload());
+    await blocked(Promise.resolve<unknown>(work), gate.finish);
     await claim;
-  }
-});
+    expect((await overview()).claimed).toBe(0);
+  },
+);
 
-it("入场请求超时，稍后才查到已生效，原标记仍能防止重复授予", async () => {
-  const { service, peer, importRows, states, admit, advance } = enrollmentFixture(db);
+it("事务内成员写入失败，恢复后只授予一次职责", async () => {
+  const { service, peer, importRows, admit, overview } = enrollmentFixture(db);
   await importRows();
-  admit.mockRejectedValueOnce(new Error("模拟应答超时"));
+  admit.mockRejectedValueOnce(new AppError("unavailable", "模拟写入中断"));
   await expect(service.claim(visitor, claimEmail)).rejects.toMatchObject({ code: "unavailable" });
-  states.set(visitor, "active");
-  await expect(peer.claim(visitor, claimEmail)).rejects.toMatchObject({ code: "conflict" });
-  advance(60_000);
+  expect((await overview()).claimed).toBe(0);
   expect((await peer.claim(visitor, claimEmail)).admitted).toBe(true);
-  expect(admit).toHaveBeenCalledTimes(1);
+  expect((await service.claim(visitor, claimEmail)).admitted).toBe(true);
+  expect(admit).toHaveBeenCalledTimes(2);
 });
 
-it("第一次释放遇到存储瞬断，重试成功后保留原始拒绝原因", async () => {
-  const { service, peer, importRows, admit } = enrollmentFixture(db);
+it("首个事务未提交时，另一人不能从相同凭证拿到已认领的行", async () => {
+  const fixture = enrollmentFixture(db);
+  const { service, peer, event, importRows, admit } = fixture;
   await importRows();
-  const transactions = vi.spyOn(db, "transaction");
-  admit.mockImplementationOnce(async () => {
-    transactions.mockRejectedValueOnce(new Error("写入暂时不可用"));
-    throw new AppError("forbidden", "本次申请已被拒绝");
-  });
-  try {
-    await expect(service.claim(visitor, claimEmail)).rejects.toMatchObject({ code: "forbidden" });
-  } finally {
-    transactions.mockRestore();
-  }
-  expect((await peer.claim(visitor, claimEmail)).admitted).toBe(true);
+  const gate = holdAdmission(fixture, "ok");
+  const first = service.claim(visitor, claimEmail);
+  await gate.started;
+  const retry = await blocked(peer.claim(second, claimEmail), gate.finish);
+  await first;
+  expect(retry).toMatchObject({ state: "not_found", admitted: false, prefill: null });
+  expect(await peer.mine(second, event.id)).toEqual({ state: null, prefill: null });
+  expect(admit).toHaveBeenCalledOnce();
 });

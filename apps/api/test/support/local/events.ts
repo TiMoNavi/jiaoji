@@ -1,16 +1,21 @@
 /**
  * 单进程部署时的活动与报名装配：对话、画像发布状态、账号名片没传的就用同一个库里的实现。
- * 独立部署的服务（services/event、services/signup）没有这些默认值，只能传远程客户端。
+ * 业务模块使用与活动进程相同的同事务入口。
  */
+import { createHash, randomUUID } from "node:crypto";
+import { createEventServiceApp } from "@jiaoji/event/main";
+import { createIdentityApi } from "@jiaoji/identity/account/public";
+import { IDENTITY_INTERNAL } from "@jiaoji/schema";
+import { internalHandler } from "@jiaoji/service-kit";
 import { createConversations } from "@jiaoji/agent/public";
 import type { Db } from "@jiaoji/db";
 import { createEventModule as createModule } from "@jiaoji/event";
 import { createPlazaService as createPlaza } from "@jiaoji/event/plaza";
-import { createEventApi as createApi } from "@jiaoji/event/public";
+import { createEventApi as createApi, eventAccess } from "@jiaoji/event/public";
 import { createEventService as createService } from "@jiaoji/event/service";
 import { createEventTools as createTools } from "@jiaoji/event/tools";
 import { createPublicationReader } from "@jiaoji/profile/public";
-import { createRosterApi } from "@jiaoji/roster/public";
+import { createRosterApi, eligibleUsers } from "@jiaoji/roster/public";
 import { createShareModule } from "@jiaoji/share";
 import { createSignupModule } from "@jiaoji/signup";
 import {
@@ -31,22 +36,13 @@ const publicationsOf = (db: Db) => ({
 type ServiceArgs = Parameters<typeof createService>;
 type SignupDeps = Parameters<typeof createSignupService>[1];
 
-/** 活动只在问它的时候才建服务，免得活动和报名两个服务互相等对方先建好 */
-const gatesOf = (db: Db, clock?: () => Date): SignupDeps["events"] => ({
-  beginJoin: ({ invite_code }) => createEventService(db, clock).beginJoin(invite_code),
-  finishJoin: ({ token }) => createEventService(db, clock).finishJoin(token),
-  gates: async (input) => ({
-    events: await createEventService(db, clock).gates(input),
-  }),
-});
-
 function signupDeps(
   db: Db,
   clock?: () => Date,
   publications: SignupDeps["publications"] = publicationsOf(db),
   cards: SignupDeps["cards"] = localCards(db),
 ): SignupDeps {
-  return { clock, events: gatesOf(db, clock), publications, cards, rosters: createRosterApi(db) };
+  return { clock, events: eventAccess(db, cards), publications, cards, rosters: { eligibleUsers } };
 }
 
 export function createSignupApi(db: Db, clock?: () => Date) {
@@ -58,7 +54,7 @@ export const localSignups = createSignupApi;
 
 function localRosters(db: Db, clock?: ServiceArgs[1]) {
   return createRosterApi(db, {
-    events: { brief: (input) => createEventApi(db).brief(input) },
+    events: eventAccess(db, localCards(db)),
     signups: { membership: (input) => localSignups(db, clock).membership(input) },
   });
 }
@@ -189,4 +185,41 @@ export function createEventApi(
         input,
       ),
   });
+}
+
+// 账号独立，六个活动模块均须本地调用。任何发往同组的内部请求都不转发。
+export function isolatedEventApp(db: Db, accounts: Db, origin: string) {
+  const key = randomUUID();
+  const hash = createHash("sha256").update(key).digest("hex");
+  const token = "event." + key;
+  const callers = { api: hash, agent: hash, profile: hash, match: hash };
+  const identify = createIdentityApi(accounts, async (request) => request.headers.get("Cookie"));
+  const identity = internalHandler(IDENTITY_INTERNAL, identify, token);
+  const network: typeof fetch = async (input, init) => {
+    const request = new Request(input, init);
+    const url = new URL(request.url);
+    if (url.hostname === "profile") return new Response(null, { status: 404 });
+    if (url.hostname !== "identity" || !url.pathname.startsWith("/internal/identity/")) {
+      throw new Error("不应访问同组模块或未授权目标");
+    }
+    return identity(url.pathname.split("/").at(-1)!, request);
+  };
+  const app = createEventServiceApp({
+    db,
+    origin,
+    token,
+    callers,
+    identityUrl: "http://identity",
+    fileUrl: "http://file",
+    agentUrl: "http://agent",
+    profileUrl: "http://profile",
+    contactUrl: "http://contact",
+    fetch: network,
+  });
+  const at = (name: keyof typeof callers) => ({
+    url: "http://event",
+    token: name + "." + key,
+    fetch: ((input, init) => app.request(String(input), init)) as typeof fetch,
+  });
+  return { app, at };
 }

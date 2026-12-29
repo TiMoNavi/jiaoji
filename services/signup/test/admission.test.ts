@@ -38,8 +38,7 @@ async function admissions(status = "published", id: string = randomUUID()) {
   const service = createSignupService(db, {
     events: {
       gates: async () => ({ events: [gate] }),
-      beginJoin: async () => ({ event: gate, token: randomUUID() }),
-      finishJoin: async () => ({}),
+      lockedGate: async () => gate,
     },
     rosters: formNotRequired,
     publications: { publishedUserIds: async () => ({ ids: [], public_ids: [] }) },
@@ -166,11 +165,7 @@ it("直通和批量放行都不会复用上次已退出的入场编号", async (
 });
 
 const formNotRequired = {
-  beginRegistration: async ({ user_ids }: { user_ids: string[] }) => ({
-    token: randomUUID(),
-    eligible: user_ids,
-  }),
-  finishRegistration: async () => ({}),
+  eligibleUsers: async (_tx: unknown, _eventId: string, ids: string[]) => ids,
 };
 
 async function decisions(eventId: string) {

@@ -5,7 +5,7 @@ import { importRoster, preview } from "./importing";
 import { overview } from "./overview";
 import { approve, reject } from "./applications";
 import { credentials, destroy } from "./credentials";
-import { claim, confirm, lookup, mine, sweep } from "./claim";
+import { claim, confirm, lookup, mine } from "./claim";
 import type { Db } from "@jiaoji/db";
 import type { RosterDeps } from "./types";
 
@@ -24,7 +24,6 @@ function expose(runtime: RosterRuntime) {
     claim: claim.bind(null, runtime),
     mine: mine.bind(null, runtime),
     confirm: confirm.bind(null, runtime),
-    sweep: sweep.bind(null, runtime),
   };
 }
 

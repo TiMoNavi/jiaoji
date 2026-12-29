@@ -1,12 +1,13 @@
 import type { Db } from "@jiaoji/db";
 import { createTestDb } from "@jiaoji/db/testing";
 import { AppError } from "@jiaoji/server";
-import { afterAll, beforeAll, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, expect, it } from "vitest";
 import {
   claimEmail,
   claimStudent,
   enrollmentFixture,
   host,
+  now,
   past,
   second,
   upload,
@@ -223,50 +224,39 @@ it("报名服务拒绝后恢复原名单行，允许本人重试", async () => {
   });
 });
 
-it("活动服务给出的最新规则生效，提交失败仍释放，凭据只用于当前请求", async () => {
+it("场次锁内读到的最新规则生效，提交失败后保留原有设置", async () => {
   const { events, event, configure, importRows, overview } = enrollmentFixture(db);
   await importRows();
-  const reserved = crypto.randomUUID();
-  events.beginRosterChange.mockResolvedValueOnce({
-    token: reserved,
-    event: { ...event, join_policy: "roster" },
-  });
+  events.lockedBrief.mockResolvedValueOnce({ ...event, join_policy: "roster" });
   await expect(configure(false)).rejects.toMatchObject({ code: "conflict" });
-  expect(events.finishRosterChange).toHaveBeenLastCalledWith({
-    event_id: event.id,
-    token: reserved,
-  });
+  expect(events.lockedBrief).toHaveBeenLastCalledWith(
+    expect.objectContaining({ select: expect.any(Function) }),
+    event.id,
+  );
   expect((await overview()).admits).toBe(true);
 });
 
-it.each([0, 1])("取得互斥时已到截止或超时 %i 毫秒，不落库并释放", async (extra) => {
-  const { events, importRows, enrollment, event } = enrollmentFixture(db);
-  const start = 9_000.000009;
-  const monotonic = vi.spyOn(performance, "now").mockReturnValue(start);
-  events.beginRosterChange.mockImplementationOnce(async () => {
-    monotonic.mockReturnValue(start + 30_000 + extra);
-    return { token: crypto.randomUUID(), event };
+it.each([0, 1])("取得场次锁时数据恰好到期或超过期限 %i 毫秒，不落库", async (extra) => {
+  const { events, event, advance, importRows, enrollment } = enrollmentFixture(db);
+  events.lockedBrief.mockImplementationOnce(async () => {
+    advance(30 * 86400_000 + extra);
+    return { ...event, ends_at: now };
   });
-  try {
-    await expect(importRows()).rejects.toMatchObject({ code: "conflict" });
-    expect(events.finishRosterChange).toHaveBeenCalledTimes(1);
-    expect((await enrollment()).configured).toBe(false);
-  } finally {
-    monotonic.mockRestore();
-  }
+  await expect(importRows()).rejects.toMatchObject({ code: "gone" });
+  expect(events.lockedBrief).toHaveBeenCalledOnce();
+  expect((await enrollment()).configured).toBe(false);
 });
 
-it("释放遇到短暂错误重试相同凭据，持续失败时提示稍后核对结果", async () => {
+it("活动读取暂时失败不保存，恢复后重试不会被旧占位卡住", async () => {
   const { events, importRows, configure, overview } = enrollmentFixture(db);
-  const unavailable = new AppError("unavailable", "暂时无法释放");
-  events.finishRosterChange.mockRejectedValueOnce(unavailable);
   await importRows();
-  expect(events.finishRosterChange.mock.calls[0]).toEqual(events.finishRosterChange.mock.calls[1]);
-  events.finishRosterChange.mockRejectedValue(unavailable);
+  events.lockedBrief.mockRejectedValueOnce(new AppError("unavailable", "暂时无法核对，请稍后重试"));
   await expect(configure(false)).rejects.toMatchObject({
     code: "unavailable",
     message: expect.stringContaining("稍后"),
   });
+  expect((await overview()).admits).toBe(true);
+  await configure(false);
   expect((await overview()).admits).toBe(false);
 });
 

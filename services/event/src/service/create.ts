@@ -9,8 +9,6 @@ import { memberHome } from "./member-home";
 import { duplicate, setup, resume } from "../setup/service";
 import { endNow, publish, remove, resetCode } from "./lifecycle";
 import { brief, context, gates, hosts, invite, mine } from "./views";
-import { beginJoin, finishJoin } from "./join-checks";
-import { beginRosterChange, finishRosterChange } from "./enrollment";
 import type { EventSignups, EventRosters, EventActivities } from "./types";
 import type { EventRead } from "@jiaoji/schema";
 import { memberOf } from "./members";
@@ -48,10 +46,6 @@ function expose(runtime: EventRuntime) {
     invite: invite.bind(null, runtime),
     hosts: hosts.bind(null, runtime),
     brief: brief.bind(null, runtime),
-    beginJoin: beginJoin.bind(null, runtime),
-    finishJoin: finishJoin.bind(null, runtime),
-    beginRosterChange: beginRosterChange.bind(null, runtime),
-    finishRosterChange: finishRosterChange.bind(null, runtime),
     gates: gates.bind(null, runtime),
     context: context.bind(null, runtime),
   };

@@ -1,4 +1,4 @@
-import { inspectEnrollment, verifyEnrollment, ensureIdle } from "./enrollment";
+import { verifyEnrollment } from "./enrollment";
 import type { EventRuntime } from "./runtime";
 import { outboxMessage, posterKey } from "@jiaoji/schema";
 import { checkSetup } from "../setup/service";
@@ -36,12 +36,11 @@ export async function publish(runtime: EventRuntime, userId: string, eventId: st
 
   await requireManager(signups, userId, eventId, "own");
   await checkSetup(runtime, userId, eventId);
-  const review = await inspectEnrollment(runtime, eventId, "publish");
   const changed = await db.transaction(async (tx) => {
     const current = await lockedRow(tx, eventId);
     if (current.status === "published") return current;
     checkComplete(current.info);
-    if (current.joinPolicy === "roster") verifyEnrollment(current, clock(), review, true);
+    if (current.joinPolicy === "roster") await verifyEnrollment(runtime, tx, current, true);
     const [row] = await tx
       .update(events)
       .set({ status: "published", inviteCode: await freeCode(tx), updatedAt: clock() })
@@ -75,31 +74,25 @@ export async function resetCode(runtime: EventRuntime, userId: string, eventId: 
 
 /** 只能删草稿。发布过的活动有人报名、有邀请码，不能删 */
 export async function remove(runtime: EventRuntime, userId: string, eventId: string) {
-  const { signups, db, chats } = runtime;
+  const { signups, db } = runtime;
 
   const draft = async (tx: Transaction) => {
     const row = await lockedRow(tx, eventId);
-    ensureIdle(row, runtime.clock());
     if (row.status !== "draft") {
       throw new AppError("conflict", "已发布的活动不能删除，可以提前结束它");
     }
     return row;
   };
   await requireManager(signups, userId, eventId, "own");
-  // 解绑对话可能跨服务，不能夹在事务里：先确认能删，解绑，再删
-  await db.transaction(draft);
-  await chats.unbindEvent(eventId);
+  // 删除事件与草稿一起提交。对话服务按已有消费组解绑，任一写入失败都不会留下半份删除。
   const poster = await db.transaction(async (tx) => {
     const row = await draft(tx);
     await tx.delete(eventChatEdits).where(eq(eventChatEdits.eventId, eventId));
     await tx.delete(eventProfiles).where(eq(eventProfiles.eventId, eventId));
+    await signups.drop({ event_id: eventId }, tx);
     await tx.delete(events).where(eq(events.id, eventId));
     await tx.insert(outbox).values(outboxMessage("event.deleted", eventId, { event_id: eventId }));
     return row.settings.poster_id;
-  });
-  // 删完活动再清成员记录；清不掉也只是留下读不到的记录
-  await signups.drop({ event_id: eventId }).catch((error: unknown) => {
-    console.warn("成员记录没有清掉", error);
   });
   await dropPoster(runtime, eventId, poster);
 }

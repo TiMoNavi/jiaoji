@@ -44,10 +44,6 @@ export const events = eventSchema.table(
     /** 发布时生成；作废后换新码 */
     inviteCode: text("invite_code").unique(),
     joinPolicy: text("join_policy").notNull().default("open"),
-    /** 结束时保留上次编号，让正在核对旧名单的请求能识别并发修改。 */
-    rosterChange: uuid("roster_change"),
-    latestJoin: uuid("latest_join"),
-    rosterChangeUntil: timestamp("roster_change_until", { withTimezone: true }),
     /** 参加者名单给谁看：organizer | members | public（见 @jiaoji/schema 的 PeopleVisibility） */
     peopleVisibility: text("people_visibility").notNull().default("members"),
     /** 主办方暂停了报名：已报名的不受影响，新的人暂时进不来 */
@@ -94,19 +90,6 @@ export const events = eventSchema.table(
       sql`${t.peopleVisibility} IN ('organizer','members','public')`,
     ),
   ],
-);
-
-/** 只跟踪正在使用旧规则的报名，不记录申请人。 */
-export const joinChecks = eventSchema.table(
-  "join_checks",
-  {
-    token: uuid("token").primaryKey(),
-    eventId: uuid("event_id")
-      .notNull()
-      .references(() => events.id, { onDelete: "cascade" }),
-    until: timestamp("until", { withTimezone: true }).notNull(),
-  },
-  (t) => [index("join_checks_event_until").on(t.eventId, t.until)],
 );
 
 /** 换码后旧链接不能指向别场。只留已用的码，不关联用户或活动。 */

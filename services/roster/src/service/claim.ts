@@ -9,13 +9,11 @@ import { AppError } from "@jiaoji/server";
 import { and, eq, inArray, type SQL } from "drizzle-orm";
 import { hasApplication, requestStudent, referenceFor } from "./applications";
 import { approvedStudent } from "../forms/clearance";
-import { discardExpiredChecks } from "../forms/checks";
 import { entries } from "../db";
 import { assertRetained, checkRetention } from "./retention";
 import { claimedBy, eventByCode, settings } from "./access";
 import { sha } from "./credentials";
-import { assertAvailable, isReserved } from "./reservations";
-import { checkApplicant, grant, memberState, prepareGrant, type Ownership } from "./grant";
+import { checkApplicant, grant, memberState, type Ownership } from "./grant";
 import { queueClaim, rosterTransaction } from "./locking";
 import type { RosterRuntime } from "./runtime";
 import { checkPurpose } from "./settings";
@@ -65,6 +63,7 @@ async function existingClaim(tx: Transaction, entryId: string, match: SQL | unde
 }
 
 async function saveClaim(
+  runtime: RosterRuntime,
   tx: Transaction,
   request: Request,
   match: SQL | undefined,
@@ -73,20 +72,19 @@ async function saveClaim(
 ): Promise<Outcome> {
   const { event, userId, input } = request;
   const { admits } = await requireMethod(tx, request);
-  await assertAvailable(tx, event.id, now, { userId });
   const options = { userId, now, admits, state, method: input.method };
   const mine = await claimedBy(tx, event.id, userId);
   if (mine) {
     if (!(await existingClaim(tx, mine.id, match)))
       return { state: input.method === "student" ? "awaiting" : "not_found" };
-    const ownership = await prepareGrant(tx, { entry: mine, ...options, duties: [] });
+    const ownership = await grant(runtime, tx, { entry: mine, ...options, duties: [] });
     return { state: "claimed", ...ownership };
   }
   if (!match) return { state: "not_found" };
   const target = and(eq(entries.eventId, event.id), match)!;
   const candidate = await verifiedCandidate(tx, request, target, now);
   if (!candidate) return { state: input.method === "student" ? "awaiting" : "not_found" };
-  return { state: "claimed", ...(await prepareGrant(tx, { ...candidate, ...options })) };
+  return { state: "claimed", ...(await grant(runtime, tx, { ...candidate, ...options })) };
 }
 
 async function verifiedCandidate(tx: Transaction, request: Request, target: SQL, now: Date) {
@@ -102,12 +100,7 @@ async function verifiedCandidate(tx: Transaction, request: Request, target: SQL,
   }
   const found = await tx.select().from(entries).where(target).limit(2);
   const entry = found.length === 1 ? found[0] : undefined;
-  if (
-    !entry ||
-    entry.status === "claimed" ||
-    (await isReserved(tx, event.id, now, { entryId: entry.id }))
-  )
-    return;
+  if (!entry || entry.status === "claimed") return;
   const strong = input.method === "phone" || input.method === "email";
   const duties = entry.duties.filter(
     (duty): duty is Duty => duty === "guest" || duty === "judge" || (strong && duty === "staff"),
@@ -130,16 +123,19 @@ export async function lookup(runtime: RosterRuntime, code: string) {
 
 async function claimOne(runtime: RosterRuntime, request: Request): Promise<RosterClaimResult> {
   const { event, userId } = request;
-  const state = await checkApplicant(runtime, event, userId);
+  await checkApplicant(runtime, event, userId);
   // 先拒绝关闭的方式，避免额外查询用户标识或占用尝试次数。写事务中还会复核一次。
   await requireMethod(runtime.db, request);
-  await assertAvailable(runtime.db, event.id, runtime.clock(), { userId });
   const mine = await claimedBy(runtime.db, event.id, userId);
   const needsProof = !mine || !["phone", "email"].includes(request.input.method);
   const match = needsProof ? await proof(runtime, request) : undefined;
-  const result = await rosterTransaction(runtime, event.id, (tx) =>
-    saveClaim(tx, request, match, runtime.clock(), state),
-  );
+  const { result, state } = await rosterTransaction(runtime, event.id, async (tx) => {
+    const current = await runtime.events.lockedBrief(tx, event.id, request.input.invite_code);
+    const state = await checkApplicant(runtime, current, userId, tx);
+    const input = { ...request, event: current };
+    const result = await saveClaim(runtime, tx, input, match, runtime.clock(), state);
+    return { result, state };
+  });
   if (result.state !== "claimed")
     return {
       state: result.state,
@@ -153,7 +149,7 @@ async function claimOne(runtime: RosterRuntime, request: Request): Promise<Roste
       registration_required: true,
     });
   }
-  const admitted = await grant(runtime, state, result);
+  const { admitted } = result;
   return {
     state: "claimed",
     event_id: event.id,
@@ -171,7 +167,6 @@ async function visibleEntry(runtime: RosterRuntime, userId: string, eventId: str
   const deadline = await checkRetention(runtime.events, eventId, runtime.clock);
   const entry = await rosterTransaction(runtime, eventId, async (tx) => {
     assertRetained(deadline, runtime.clock());
-    await assertAvailable(tx, eventId, runtime.clock(), { userId });
     const owned = await claimedBy(tx, eventId, userId);
     if (owned) return owned;
     return (await hasApplication(tx, eventId, userId))
@@ -221,9 +216,4 @@ export async function confirm(
       },
     });
   });
-}
-
-/** 这里仅释放短时核验锁。名单和答卷必须等匿名汇总完成后由清理接口同步处理。 */
-export async function sweep(runtime: RosterRuntime) {
-  await discardExpiredChecks(runtime.db);
 }

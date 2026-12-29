@@ -1,24 +1,9 @@
-import type { EventRuntime } from "./runtime";
-import type { EventRow, EventSignups, Transaction } from "./types";
+import type { EventSignups, Transaction } from "./types";
 import { events } from "../db";
-import { eq } from "drizzle-orm";
-import { present } from "./presentation";
+import { eq, sql } from "drizzle-orm";
 import { AppError } from "@jiaoji/server";
 import { memberCan, type EventPermission } from "@jiaoji/policy";
 import { memberOf } from "./members";
-
-/** 建好活动后请报名服务记下创建者；记不上就把活动删掉，不留没人能管的活动 */
-export async function found(runtime: EventRuntime, row: EventRow, userId: string) {
-  const { signups, db } = runtime;
-
-  try {
-    await signups.found({ event_id: row.id, user_id: userId });
-  } catch (error) {
-    await db.delete(events).where(eq(events.id, row.id));
-    throw error;
-  }
-  return present(signups, row, userId);
-}
 
 export const notFound = () => new AppError("not_found", "活动不存在");
 
@@ -38,6 +23,8 @@ export async function requireManager(
 }
 
 export async function lockedRow(tx: Transaction, eventId: string) {
+  // 统一先锁场次，再锁活动行。报名、审批、名单和活动设置遵守同一顺序。
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${eventId.toLowerCase()}))`);
   const [row] = await tx.select().from(events).where(eq(events.id, eventId)).for("update");
   if (!row) throw notFound();
   return row;

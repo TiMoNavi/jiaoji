@@ -13,7 +13,7 @@ import { mayCorrect, type Applicant, type FormManager } from "./permissions";
 import { rosterTransaction } from "../service/locking";
 import type { RosterRuntime } from "../service/runtime";
 import type { Transaction } from "../service/types";
-import { editForm, type FormActor, type SubmittedSheet } from "./access";
+import { editForm, type FormActor } from "./access";
 import {
   formAt,
   formRow,
@@ -26,7 +26,6 @@ import {
 import { saveDraft, submitForm } from "./submissions";
 import { registrationForms } from "./tables";
 import { prefillFor } from "./views";
-import { assertEditable, consumeCorrection, releaseCorrection, reserveCorrection } from "./checks";
 
 async function requireForm(tx: Transaction, actor: FormActor) {
   const current = await formAt(tx, actor.event_id);
@@ -43,7 +42,6 @@ export function revise(
   return rosterTransaction(runtime, eventId, async (tx) => {
     assertRetained(reader.deadline, runtime.clock());
     const form = editForm(await formAt(tx, eventId), reader, input);
-    await assertEditable(tx, eventId);
     const [saved] = await tx
       .insert(registrationForms)
       .values(formRow(form))
@@ -74,13 +72,11 @@ export function draft(
   }).catch(writeError);
 }
 
-type Correction = { stamp: string; original: string; sheet: SubmittedSheet };
-
 async function prepare(
   runtime: RosterRuntime,
   actor: Applicant,
   input: RegistrationSubmitInput,
-): Promise<RegistrationSubmitResult | Correction> {
+): Promise<RegistrationSubmitResult> {
   return rosterTransaction(runtime, actor.event_id, async (tx) => {
     const form = await requireForm(tx, actor);
     const existing = await submissions(tx, actor, input);
@@ -88,7 +84,7 @@ async function prepare(
     const correction = input.correction_of && actor.mayCorrect;
     const replay = existing.some((row) => row.submission_id === input.submission_id);
     const needsPrefill = !input.confirm_prefill && !replay && (!existing.length || correction);
-    const prefill = needsPrefill ? await prefillFor(tx, form, actor, now) : null;
+    const prefill = needsPrefill ? await prefillFor(tx, form, actor) : null;
     const { sheet, replayed } = submitForm(form, actor, input, {
       existing,
       prefill,
@@ -96,33 +92,16 @@ async function prepare(
     });
     if (replayed) return { replayed };
     if (input.correction_of) {
-      const stamp = await reserveCorrection(tx, actor.event_id);
-      return { stamp, original: input.correction_of, sheet };
-    }
-    await storeSheet(tx, sheet, now);
+      const { member } = await runtime.signups.membership(
+        { event_id: actor.event_id, user_id: actor.user_id },
+        tx,
+      );
+      if (!mayCorrect(member, actor.event_id))
+        throw new AppError("forbidden", "当前报名状态不允许补正答卷，请刷新查看");
+      await replaceSubmission(tx, sheet, input.correction_of, runtime.clock());
+    } else await storeSheet(tx, sheet, now);
     return { replayed };
   });
-}
-
-async function correct(runtime: RosterRuntime, change: Correction) {
-  const { sheet, original, stamp } = change;
-  const eventId = sheet.form.event_id;
-  try {
-    const { member } = await runtime.signups.membership({
-      event_id: eventId,
-      user_id: sheet.user_id,
-    });
-    if (!mayCorrect(member, eventId))
-      throw new AppError("forbidden", "当前报名状态不允许补正答卷，请刷新查看");
-    await rosterTransaction(runtime, eventId, async (tx) => {
-      await consumeCorrection(tx, eventId, stamp);
-      await replaceSubmission(tx, sheet, original, runtime.clock());
-    });
-    return { replayed: false };
-  } catch (error) {
-    await releaseCorrection(runtime.db, eventId, stamp);
-    throw error;
-  }
 }
 
 export async function submit(
@@ -131,8 +110,7 @@ export async function submit(
   input: RegistrationSubmitInput,
 ): Promise<RegistrationSubmitResult> {
   try {
-    const result = await prepare(runtime, actor, input);
-    return "replayed" in result ? result : await correct(runtime, result);
+    return await prepare(runtime, actor, input);
   } catch (error) {
     writeError(error);
   }

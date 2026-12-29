@@ -14,9 +14,7 @@ import {
   rosters,
   rosterTotals,
   studentApplications,
-  claimReservations,
   registrationAnswers,
-  registrationChecks,
   registrationClearances,
 } from "../db";
 import type { CopyAuthority } from "../forms/copy";
@@ -87,10 +85,8 @@ export async function rosterSummary(db: Db, eventId: string) {
 
 /** 报名题本身没有答卷或填写人，可继续复制。删除活动时再移除题版。 */
 export async function eraseEventDetails(db: Pick<Db, "delete">, eventId: string) {
-  await db.delete(registrationChecks).where(eq(registrationChecks.eventId, eventId));
   await db.delete(registrationAnswers).where(eq(registrationAnswers.eventId, eventId));
   await db.delete(registrationClearances).where(eq(registrationClearances.eventId, eventId));
-  await db.delete(claimReservations).where(eq(claimReservations.eventId, eventId));
   await db.delete(studentApplications).where(eq(studentApplications.eventId, eventId));
   const removed = await db
     .delete(entries)
