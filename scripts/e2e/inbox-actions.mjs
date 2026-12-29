@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import { ensure } from "./inbox-checks.mjs";
 import { send } from "./registration-client.mjs";
 
@@ -99,9 +100,13 @@ async function request({ event, peer }, sender, message) {
     message,
   };
   const grant = await send(sender, requests, "POST", 201, input);
+  ensure(
+    grant.id && grant.status === "pending" && grant.already_sent === false,
+    "未新建待处理申请",
+  );
   const replay = await send(sender, requests, "POST", 200, input);
   ensure(replay.id === grant.id && replay.already_sent, "重复发送创建了新介绍");
-  return grant.id;
+  return { id: grant.id, input };
 }
 
 async function decide(peer, grantId, decision) {
@@ -110,11 +115,44 @@ async function decide(peer, grantId, decision) {
   await send(peer, path, "PATCH", 409, { decision });
 }
 
+function correspondence({ member, peer }) {
+  return send(member, "/api/contacts/inbox?peer_id=" + peer.id);
+}
+
+async function unchangedAfterSkip(room, before) {
+  ensure(isDeepStrictEqual(before, await correspondence(room)), "跳过或重试改变了发件箱");
+  const recipient = await send(room.peer, requests + "?event_id=" + room.event.id);
+  ensure(
+    isDeepStrictEqual(recipient, { incoming: [], outgoing: [] }),
+    "跳过或重试后收件人又看到待处理申请",
+  );
+  await room.inbox.verify();
+}
+
+async function retryThenWithdraw(room, { grantId, input, before }) {
+  // 原请求号重放与换号重试都不能暴露对方已经跳过，也不能替换原留言。
+  const changed = { ...input, request_id: randomUUID(), message: "想请教折纸船的收尾方法" };
+  for (const body of [input, changed]) {
+    const receipt = await send(room.member, requests, "POST", 200, body);
+    ensure(
+      isDeepStrictEqual(receipt, { id: grantId, status: "pending", already_sent: true }),
+      "跳过后重试没有只返回原申请的待处理回执",
+    );
+    await unchangedAfterSkip(room, before);
+  }
+  const path = requests + "/" + grantId;
+  const result = await send(room.member, path, "PATCH", 200, { action: "withdraw" });
+  ensure(result.id === grantId && result.status === "revoked", "发起人没有撤回原申请");
+  const box = await correspondence(room);
+  ensure(!box.outgoing.length && !box.contacts.length, "主动撤回后仍显示已申请或交换了联系");
+  await room.inbox.verify();
+}
+
 export async function groupedIntroductions(room) {
   const { host, member, peer, inbox } = room;
-  const first = await request(room, member, invitation);
+  const { id: first, input } = await request(room, member, invitation);
   const id = await inbox.collect("introduction", [peer], first);
-  const second = await request(room, host, "想邀请你来纸船展台交流布展经验");
+  const { id: second } = await request(room, host, "想邀请你来纸船展台交流布展经验");
   ensure(first !== second, "不同人的介绍共用了编号");
   const group = await inbox.pair(peer, id);
   await send(host, inbox.root + "/" + group.id + "/open", "GET", 404);
@@ -124,16 +162,28 @@ export async function groupedIntroductions(room) {
   const result = await send(host, requests + "/" + second, "PATCH", 200, { action: "withdraw" });
   ensure(result.id === second && result.status === "revoked", "未撤回本人的介绍");
   await inbox.remaining(peer, group, first);
+  const before = await correspondence(room);
+  const [sent] = before.outgoing;
+  ensure(
+    before.outgoing.length === 1 &&
+      !before.contacts.length &&
+      sent.id === first &&
+      sent.status === "pending" &&
+      sent.message === invitation,
+    "发件箱缺少原申请或已提前交付联系方式",
+  );
   await decide(peer, first, "ignored");
   await inbox.resolved(peer, id);
   await inbox.blocked(peer, group.id, "expired");
-  await inbox.verify();
-  return group;
+  await unchangedAfterSkip(room, before);
+  return { ...group, grantId: first, input, before };
 }
 
 export async function introduce(room, previous) {
   const { event, member, peer, inbox } = room;
-  const grant = await request(room, member, invitation);
+  await retryThenWithdraw(room, previous);
+  const { id: grant } = await request(room, member, invitation);
+  ensure(grant !== previous.grantId, "重发复用了已撤回的申请");
   // 同一批次已有撤回和处理记录。新通知单独计数，打开时只进本场，不指向其他人。
   const id = await inbox.collect("introduction", [peer], event.id, 1);
   ensure(id !== previous.id && id !== previous.first.id, "重发复用了已失效的通知");

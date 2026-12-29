@@ -90,7 +90,7 @@ async function scenario({ host, member, register, step, clock, limit }) {
   const group = await step("合并介绍、整组已读、撤回与忽略不回信", () =>
     groupedIntroductions(room),
   );
-  const result = await step("重新介绍、先放着与同意", () => introduce(room, group));
+  const result = await step("跳过后重试、本人撤回再发、先放着与同意", () => introduce(room, group));
   await step("广场举报处理", () => postReport(room));
   const report = await step("项目举报处理", () => projectReport(room));
   await step("分页与跨人跨场已读", () => isolate(room, post, clock));

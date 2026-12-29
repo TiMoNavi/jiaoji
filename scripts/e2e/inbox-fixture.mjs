@@ -222,22 +222,54 @@ function activities({ add, deliver, root, expire }) {
 
 const requests = "/api/contacts/requests";
 
-function introduction({ id, add, deliver }, sender) {
+function introduction({ id, add, deliver }, sender, keys = new Set()) {
   const grant = randomUUID();
+  const pending = { id: grant, status: "pending" };
   let key;
-  add(sender, "POST", requests, 201, { id: grant }, (input) => {
+  add(sender, "POST", requests, 201, { ...pending, already_sent: false }, (input) => {
     if (input.event_id !== id || input.target_id !== peer || !input.request_id)
       throw Error("介绍上下文缺失");
     const expected =
       sender === host ? "想邀请你来纸船展台交流布展经验" : "想请教纸船折法，现场请找折页队";
     if (input.message !== expected) throw Error("申请理由或发件人不符");
     key = input.request_id;
+    if (keys.has(key)) throw Error("创建新介绍复用了旧请求号");
+    keys.add(key);
     deliver("introduction", [peer], grant);
   });
-  add(sender, "POST", requests, 200, { id: grant, already_sent: true }, (input) => {
+  add(sender, "POST", requests, 200, { ...pending, already_sent: true }, (input) => {
     if (input.request_id !== key) throw Error("重试未复用请求号");
   });
   return grant;
+}
+
+function skipped(room, grant, keys) {
+  const { add, id } = room;
+  const path = "/api/contacts/inbox?peer_id=" + peer;
+  const pending = { id: grant, status: "pending" };
+  const message = "想请教纸船折法，现场请找折页队";
+  const outgoing = [{ ...pending, message, targetId: peer, event_id: id }];
+  const box = { incoming: [], outgoing, contacts: [] };
+  function unchanged() {
+    add(member, "GET", path, 200, box);
+    add(peer, "GET", requests + "?event_id=" + id, 200, { incoming: [], outgoing: [] });
+  }
+  add(member, "GET", path, 200, box);
+  decide(room, grant, "ignored");
+  unchanged();
+  for (const replay of [true, false]) {
+    add(member, "POST", requests, 200, { ...pending, already_sent: true }, (input) => {
+      if (input.event_id !== id || input.target_id !== peer || !input.request_id)
+        throw Error("重试没有指向同一个人和同一场活动");
+      if (keys.has(input.request_id) !== replay || (input.message === message) !== replay)
+        throw Error("应先原样重试，再换请求号和留言");
+      keys.add(input.request_id);
+    });
+    unchanged();
+  }
+  const revoked = { id: grant, status: "revoked" };
+  add(member, "PATCH", requests + "/" + grant, 200, revoked, null, "withdraw");
+  add(member, "GET", path, 200, { ...box, outgoing: [] });
 }
 
 function decide({ add, deliver, expire }, grant, choice) {
@@ -251,7 +283,8 @@ function decide({ add, deliver, expire }, grant, choice) {
 }
 
 function introductions(room) {
-  const first = introduction(room, member);
+  const keys = new Set();
+  const first = introduction(room, member, keys);
   const second = introduction(room, host);
   const revoked = { id: second, status: "revoked" };
   room.add(
@@ -263,8 +296,8 @@ function introductions(room) {
     () => room.expire(second, "introduction"),
     "withdraw",
   );
-  decide(room, first, "ignored");
-  const third = introduction(room, member);
+  skipped(room, first, keys);
+  const third = introduction(room, member, keys);
   const pending = { id: third, status: "pending" };
   room.add(peer, "PATCH", requests + "/" + third, 200, pending, null, "defer");
   decide(room, third, "accepted");

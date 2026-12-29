@@ -148,21 +148,63 @@ test("三人两场回放九类通知，涵盖介绍合并和撤回、两次举�
 });
 
 // 逐步改坏一份公开响应，确认联调断言能区分通知列表、首页摘要和旧链接上的错误。
-function altered(change) {
+function altered(change, includeSender = false) {
   const { host, member, peer } = rehearsal();
-  for (const user of [host, peer]) {
+  for (const user of includeSender ? [host, peer, member] : [host, peer]) {
     const request = user.request;
     user.request = async (path, options) => {
       const result = await request(path, options);
       if (result.status >= 400) return result;
       const data = structuredClone(result.data);
       const intro = data?.items?.find((item) => item.kind === "introduction");
-      change({ data, intro, path, options });
-      return { ...result, data };
+      const response = { ...result, data };
+      change({ data, intro, path, options, response });
+      return response;
     };
   }
   return runInbox(host, member, async () => peer, { clock });
 }
+
+function rejectAfterSkip(reason, change) {
+  let skipped = false;
+  let attempts = 0;
+  const replay = altered((row) => {
+    if (row.options.body?.decision === "ignored") skipped = true;
+    if (!skipped) return;
+    const submission = row.path === "/api/contacts/requests";
+    if (submission) attempts++;
+    change(row, attempts, submission);
+  }, true);
+  return assert.rejects(replay, reason);
+}
+
+test("跳过后原号和换号重试只返回原待处理回执，主动撤回后重发必须新建", async () => {
+  const changes = [
+    { status: "ignored" },
+    { id: randomUUID() },
+    { already_sent: false },
+    { ignored: true },
+  ];
+  for (const attempt of [1, 2]) {
+    for (const patch of changes) {
+      await rejectAfterSkip(/待处理回执/, ({ data }, count, submitted) => {
+        if (submitted && count === attempt) Object.assign(data, patch);
+      });
+    }
+  }
+  await rejectAfterSkip(/应返回 201，收到 200/, ({ response }, count, submitted) => {
+    if (submitted && count === 3) response.status = 200;
+  });
+});
+
+test("跳过后不得改写原留言或让收件人重复处理", async () => {
+  await rejectAfterSkip(/改变了发件箱/, ({ data }, count) => {
+    if (count === 2 && data?.outgoing?.length) data.outgoing[0].message = privateText;
+  });
+  await rejectAfterSkip(/又看到待处理/, ({ data, path }, count) => {
+    if (count === 1 && path.startsWith("/api/contacts/requests?")) data.incoming.push(note);
+  });
+});
 
 test("合并前后不能并列展示，合并项不夹带个人编号、姓名或留言", async () => {
   let original;
