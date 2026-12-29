@@ -98,13 +98,15 @@ async function visibleWinners(
   roles: ReadonlyMap<string, string>,
 ) {
   // 离场者的名额仍被占用，管理者手动作废才可补抽。公开名单不再展示其身份。
+  const assistant = actor.purpose === "assistant";
   const active = state.winners.filter(
     ({ user_id, admissionId }) =>
-      roles.get(user_id) === "member" && (!admissionId || admissionId === admissions.get(user_id)),
+      roles.get(user_id) === "member" &&
+      (admissionId ? admissionId === admissions.get(user_id) : !assistant),
   );
   const current = new Set(active.map((winner) => winner.user_id));
   const cards = await names([...current]);
-  const visible = actor.role === "organizer" ? state.winners : active;
+  const visible = !assistant && actor.role === "organizer" ? state.winners : active;
   return visible.map(({ user_id, prize_id }) => ({
     user_id,
     prize_id,

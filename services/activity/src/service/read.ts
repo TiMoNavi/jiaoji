@@ -22,10 +22,11 @@ export async function list(
   runtime: ActivityRuntime,
   userId: string,
   eventId: string,
+  purpose?: "assistant",
 ): Promise<ActivityList> {
   const { db } = runtime;
 
-  const actor = await viewer(runtime, eventId, userId);
+  const actor = { ...(await viewer(runtime, eventId, userId)), purpose };
   const members = await membersOf(runtime, eventId);
   const snapshot = { actor, members, rows: await listRows(db, eventId) };
   const items = await Promise.all(snapshot.rows.map((row) => present(runtime, row, snapshot)));

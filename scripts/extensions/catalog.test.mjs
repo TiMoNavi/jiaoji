@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readBlocks } from "./catalog.mjs";
+import { readBlocks, validateReports } from "./catalog.mjs";
 import { inspectBlock, inspectKey } from "./validate.mjs";
 
 const blocks = readBlocks();
@@ -42,4 +42,20 @@ test("新说明的目录、控件、资源与角色都要检查", () => {
   );
   assert.throws(() => inspectBlock({ ...example, actions: { publish: ["anyone"] } }, example.kind));
   assert.throws(() => inspectBlock({ ...example, provides: ["contacts"] }, example.kind));
+});
+
+test("导出名称不会覆盖原表、带编号的明细或汇总，不能追加同名列", () => {
+  const general = { ...example, kind: "news" };
+  const reportSummary = { title: "现场回顾", columns: ["人数"] };
+  const summary = { ...general, title: "现场记录", reportSummary };
+  assert.doesNotThrow(() => validateReports([...blocks, summary]));
+  for (const title of [example.title, "报名名单", "报名表", "签到汇总", "自定义 2", " 计分"]) {
+    assert.throws(() => validateReports([...blocks, { ...general, title }]), /重名/);
+  }
+  for (const columns of [[], ["人数", "人数"]]) {
+    assert.throws(
+      () => validateReports([{ ...summary, reportSummary: { ...reportSummary, columns } }]),
+      /列名/,
+    );
+  }
 });

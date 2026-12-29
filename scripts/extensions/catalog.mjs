@@ -26,6 +26,30 @@ function parse(directory, file) {
   }
 }
 
+/** 报表名也是下载请求的键。留出同场多实例的编号和报名专用表名。 */
+export function validateReports(blocks) {
+  const seen = new Set(["报名名单", "报名表"]);
+  function register(title, columns, id) {
+    if (title.trim() !== title || / [1-9]\d*$/u.test(title) || seen.has(title)) {
+      throw new Error(id + " 与已有报表或系统保留名称重名 " + title);
+    }
+    if (
+      !columns.length ||
+      columns.some((field) => field.trim() !== field) ||
+      new Set(columns).size !== columns.length
+    )
+      throw new Error(id + " 的报表需要不同的有效列名");
+    seen.add(title);
+  }
+  for (const block of blocks) {
+    if (block.columns.length) register(block.title, block.columns, block.kind);
+    if (block.reportSummary) {
+      if (!block.columns.length) throw new Error(block.kind + " 缺少明细列");
+      register(block.reportSummary.title, block.reportSummary.columns, block.kind);
+    }
+  }
+}
+
 export function readBlocks(base = root) {
   const blocks = join(base, blocksRoot);
   const result = sources(blocks).map((kind) => {
@@ -37,6 +61,7 @@ export function readBlocks(base = root) {
       throw new Error(kind + " 缺少活动服务的 index.ts");
     return block;
   });
+  validateReports(result);
   return result.sort((a, b) => a.order - b.order || a.kind.localeCompare(b.kind, "en"));
 }
 

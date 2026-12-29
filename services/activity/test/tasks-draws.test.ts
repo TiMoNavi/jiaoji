@@ -4,6 +4,8 @@ import { beforeAll, afterAll, expect, it } from "vitest";
 import type { Db } from "@jiaoji/db";
 import { createTestDb } from "@jiaoji/db/testing";
 import { activityActions, activities } from "../src/db";
+import { assistantData } from "../src/assistant-data";
+import { activityGames, activityPerson } from "@jiaoji/schema";
 import { eraseActivityData } from "../src/service";
 import {
   bridgeTasks,
@@ -357,4 +359,26 @@ it("缺少当次入场编号时不新增打卡或奖单，恢复后再参与", a
   const result = results(await draw());
   expect(result.winners).toHaveLength(1);
   expect(Object.keys(result.winners[0]!).sort()).toEqual(["name", "prize_id", "user_id"]);
+});
+
+it("管理者问助手查人或查奖，均不能把离场或重新入场的本人连回原奖单", async () => {
+  const room = await paperBridge(db, 1);
+  const { checkIn, complete, draw, host, designer, admissions, eventId, service, now } = room;
+  await checkIn(designer);
+  await complete(designer, self);
+  await draw();
+  async function assistant() {
+    const { items } = await service.list(host, eventId, "assistant");
+    const person = assistantData(items, activityPerson.name, now, designer);
+    const games = assistantData(items, activityGames.name, now);
+    return { prizes: person.get("prizes"), lists: games.get("lotteries") };
+  }
+  expect((await assistant()).prizes).toHaveLength(1);
+  admissions.delete(designer);
+  expect((await assistant()).prizes).toEqual([]);
+  admissions.set(designer, randomUUID());
+  const after = await assistant();
+  expect(after.prizes).toEqual([]);
+  expect(after.lists).toMatchObject([{ prizes: prizes.map(() => ({ winners: [] })) }]);
+  expect((await room.pool(host)).winners[0]).toMatchObject({ user_id: designer, name: "已离场" });
 });

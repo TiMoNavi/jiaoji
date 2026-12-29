@@ -341,7 +341,7 @@ export function createActivityTools(
       try {
         const eventId = await toolEvent(signups, owner);
         if (!eventId) return { error: "用户现在没有参加活动" };
-        const { items } = await activity.list(userId, eventId);
+        const { items } = await activity.list(userId, eventId, "assistant");
         const board = readableBoard(userId, eventId, items, contract, clock());
         return forModel(contract.output.parse(await run(board, contract.input.parse(input ?? {}))));
       } catch (error) {
