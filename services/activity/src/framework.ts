@@ -208,6 +208,7 @@ export interface ActivityModule<Config, State> extends ActivityIntegration {
     context: ModuleContext<Config, State>,
     slot: string,
     present: ReadonlyMap<string, EventRole>,
+    writing?: boolean,
   ) => {
     writable: boolean;
     mayModerate: boolean;

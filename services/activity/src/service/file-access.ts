@@ -35,7 +35,8 @@ export async function attachable(
   const module = moduleOf(row.kind);
   if (!module.attachments) throw new AppError("not_found", "这个板块不能传附件");
   const ctx = await context(runtime, row, { actor, members, rows });
-  const slot = (entryId: string) => module.attachments!(ctx, entryId.toLowerCase(), members.roles);
+  const slot = (entryId: string, writing = false) =>
+    module.attachments!(ctx, entryId.toLowerCase(), members.roles, writing);
   const admissionId = members.admissions.get(actor.userId) ?? null;
   return {
     files,
@@ -63,7 +64,7 @@ function deadlines(found: Access, deadline: string | null) {
 }
 
 export function uploadSlot(found: Access, entryId: string) {
-  const slot = found.slot(entryId);
+  const slot = found.slot(entryId, true);
   const handout = found.row.kind === "schedule";
   if (!slot)
     throw new AppError(
