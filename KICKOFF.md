@@ -179,6 +179,8 @@
 
 **先看**：[扩展标准](docs/design/21-extension-standard.md)全文，第 10 节是 2026-12-28 补充的硬性要求，细节在[第四轮批复第 5 节](docs/reviews/stop-3-round-4.md)。再打开[主办方后台样稿](docs/design/mockups/organizer.html)和[团队和项目样稿](docs/design/mockups/team-project.html)，最后看 `services/activity/src/framework.ts`。
 
+**2026-12-29 补充**：停点 3 已通过。能对话或会调用工具的 AI 必须走 LibreChat，测试可以临时不走；必须开多个子代理并行做。细节和建议分工见[第五轮批复](docs/reviews/stop-3-round-5.md)。
+
 按这个顺序做：
 
 1. **量现状**：每一类现在加一种要改几个文件，写成对照表。
@@ -202,13 +204,14 @@
 - [ ] 讲座、个人摄影比赛、篮球赛、找搭子的休闲局、自定义活动，五场虚构活动各从建活动走到结束。
 - [ ] 每个板块声明 AI 能读什么，主办方能逐项开关。声明读取联系方式会被检查拦下，有测试。
 - [ ] 公共代码里按板块名、活动类型名和步骤编号分开处理的地方，改前改后各数一遍，改后是 0，并有自动检查。
+- [ ] 能对话或会调用工具的 AI 都走 LibreChat，助手的工具清单由板块说明生成。没经过 LibreChat 的测试逐条列出，见[第五轮批复第 5 节](docs/reviews/stop-3-round-5.md)。
 - [ ] 分工表，见 [AGENTS.md](AGENTS.md#多个子代理一起做)。
 - [ ] 代码推到 `codex/phase-3b`，合并请求已打开，然后停下。
 
 启动时把这段发给 Codex：
 
 ```text
-/goal 停点 3 已通过，产品方的答复是：【粘贴答复原话】。按 KICKOFF.md 只做“阶段 3B”，遵守 AGENTS.md。明确要求你开多个子代理并行做，先写分工表再动手。完成条件：“停点 3B”列出的每一项都做到，代码已推到 codex/phase-3b，指向 main 的合并请求已打开。满足后立即停止，不开始阶段 4。
+/goal 停点 3 已通过，产品方的答复是：“要求 Agent 要走这个 LibreChat，后面的测试可以临时不走这个。另外要求使用多 agent 开发。我觉得可以继续。”先合进最新的 origin/main，读 docs/reviews/stop-3-round-5.md，再按 KICKOFF.md 只做“阶段 3B”，遵守 AGENTS.md。明确要求你开多个子代理并行做，先写分工表再动手。完成条件：KICKOFF.md 的“停点 3B”和这份批复第 5 节列出的每一项都做到，代码已推到 codex/phase-3b，指向 main 的合并请求已打开。满足后立即停止，不开始阶段 4。
 ```
 
 ## 8. 阶段 4：完整测试和上线质量
