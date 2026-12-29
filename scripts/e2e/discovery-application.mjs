@@ -35,6 +35,36 @@ export async function rejectDraft(room, card) {
   await rejected(room.seeker, source(room, card), 409, "conflict");
 }
 
+async function selectTopic(seeker, input) {
+  const result = await send(seeker, drafts + "/topics", "POST", 200, input);
+  const { items, automatic, revision } = result;
+  const chosen = items.find((row) => row.id === automatic);
+  verify(
+    chosen?.need_by === "mine" && chosen.mine === proof.need && chosen.theirs === proof.help,
+    "没有按本人这场需要与对方公开经历自动选话题",
+  );
+  verify(
+    revision && items.length === 2 && items.some((row) => !row.need_by && row.id !== automatic),
+    "没有给出版本与打招呼选项，或夹带了其他话题",
+  );
+  // 本人的这条公开需要只应出现在选中项的原话和标题里。
+  const visible = { ...chosen, mine: "", label: chosen.label.replace(proof.need, "") };
+  privateData({ ...result, items: items.map((row) => (row === chosen ? visible : row)) });
+  return { ...input, topic: chosen.id, revision };
+}
+
+async function unavailableDraft(seeker, input) {
+  const selected = await selectTopic(seeker, input);
+  const { event_id, target_id } = input;
+  const profile = await selectTopic(seeker, { event_id, target_id, origin: "profile" });
+  await rejected(seeker, { ...profile, revision: selected.revision }, 409, "conflict");
+  const message = await rejected(seeker, { ...selected, variant: 1 }, 503, "unavailable");
+  verify(
+    message.includes("暂未开通起草") && message.includes("自己写"),
+    "模型未配置时缺少手写提示",
+  );
+}
+
 export async function manualAfterFailure(room, card) {
   const { seeker, helper, writers } = room;
   const input = source(room, card);
@@ -44,11 +74,7 @@ export async function manualAfterFailure(room, card) {
   await rejected(seeker, { ...input, target_id: writers[0].id }, 409, "conflict");
   await rejected(writers[0], input, 409, "conflict");
   await rejected(seeker, { ...input, event_id: room.other.id }, 409, "conflict");
-  const message = await rejected(seeker, { ...input, variant: 1 }, 503, "unavailable");
-  verify(
-    message.includes("暂未开通起草") && message.includes("自己写"),
-    "模型未配置时缺少手写提示",
-  );
+  await unavailableDraft(seeker, input);
   const blank = await send(seeker, requests, "POST", 422, {
     ...invitation(room, card),
     message: " ",

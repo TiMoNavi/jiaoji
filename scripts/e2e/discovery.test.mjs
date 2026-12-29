@@ -7,7 +7,7 @@ import { offline } from "./discovery-offline.mjs";
 
 test("虚构成员从需要和队伍找人，保护理由、撤销旧卡、核对联系来源和限额", async () => {
   await offline(async (room) => {
-    for (const kind of ["application", "stories"]) {
+    for (const kind of ["application", "application/topics", "stories"]) {
       const path = "/api/conversations/drafts/" + kind;
       const input = { method: "POST", body: {} };
       const login = await room.guest.request(path, input);

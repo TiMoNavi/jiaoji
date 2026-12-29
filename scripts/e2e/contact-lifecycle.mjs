@@ -1,4 +1,6 @@
-import { step, assert, until } from "./http.mjs";
+import { sampleImage } from "./contact-fixture.mjs";
+import { browser, register, step, assert, until } from "./http.mjs";
+import { runProfileContacts } from "./profile-contacts.mjs";
 
 export async function exchangeContacts(alice, bob) {
   // core 经内部接口写进联系方式服务
@@ -21,7 +23,6 @@ export async function exchangeContacts(alice, bob) {
   assert(
     inbox.data.contacts[0]?.channels[0]?.value === "e2e_bob_wx",
     "同意后应该看到对方的联系方式",
-    inbox.data,
   );
   step("联系方式服务：添加、发请求、同意、查看（认人和同场来自 core）");
 
@@ -32,25 +33,39 @@ export async function exchangeContacts(alice, bob) {
     assert(!JSON.stringify(page.data).includes("e2e_bob_wx"), "未发布的主页带出了联系方式");
   }
   step("同意交换后可在收件箱读联系方式，未发布的主页仍然关闭");
+  await runProfileContacts({ register, guest: { request: browser() }, step });
+}
+
+async function contactRecords(actor, sqlOf) {
+  const [counts] = await sqlOf("contact")`select
+    (select count(*) from contact.contact_channels where user_id = ${actor.id})::int as channels,
+    (select count(*) from contact.contact_qr_codes where user_id = ${actor.id})::int as pictures,
+    (select count(*) from contact.contact_access_log where viewer_id = ${actor.id}
+       or owner_id = ${actor.id})::int as reads,
+    (select count(*) from contact.contact_grants where target_id = ${actor.id}
+       or requester_id = ${actor.id})::int as grants`;
+  return counts;
 }
 
 export async function verifyErasure(bob, sqlOf) {
+  await bob.request("/api/me/contact-qrs/wechat?audience=connected", {
+    method: "PUT",
+    body: sampleImage(51),
+    expect: 200,
+  });
+  const before = await contactRecords(bob, sqlOf);
+  assert(before.pictures > 0 && before.reads > 0, "注销前缺少图片或访问记录");
   await bob.request("/api/account/me", { method: "DELETE", expect: 202 });
   await bob.request("/api/account/me", { expect: 401 });
   await until("注销删除清掉联系方式", async () => {
-    const [contacts] = await sqlOf("contact")`select
-      (select count(*) from contact.contact_channels where user_id = ${bob.id})::int as channels,
-      (select count(*) from contact.contact_grants where target_id = ${bob.id}
-         or requester_id = ${bob.id})::int as grants`;
+    const contacts = await contactRecords(bob, sqlOf);
     const [events] = await sqlOf("signup")`select
       count(*)::int as members from signup.event_members where user_id = ${bob.id}`;
     const [accounts] = await sqlOf("identity")`select
       count(*)::int as logins from identity.identities where user_id = ${bob.id}`;
     const row = { ...contacts, ...events, ...accounts };
-    if (row.channels || row.grants || row.members || row.logins)
-      throw new Error(JSON.stringify(row));
+    if (Object.values(row).some((count) => count !== 0)) throw new Error(JSON.stringify(row));
     return true;
   });
-  step("注销：事件经 Redis 投递，账号、联系方式等服务各删各的");
+  step("注销后账号、入场、文字、图片、好友关系和访问记录全部清除");
 }
-/** 联系方式服务挂掉：主页照常打开，只有联系方式相关的接口报暂时不可用 */
