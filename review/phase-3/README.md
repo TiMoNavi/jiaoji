@@ -1,5 +1,15 @@
 # 交集 · 阶段 3 评审
 
+## 2026-12-29 · 停点 3 第四轮修订
+
+[第四轮图册和两段手机录屏](revision-4/README.md) · [个人主页六种状态](revision-4/contact.md) · [位置实测](revision-4/layout.md) · [活动助手四问](revision-4/assistant.md)
+
+| [同意后原位查看](revision-4/contact.md) | [找人和看图](revision-4/assistant.md) |
+| --- | --- |
+| [![乔木同意后](revision-4/contact/friend-390.png)](revision-4/contact.md) | [![林禾找到乔然](revision-4/assistant/found-390.png)](revision-4/assistant.md) |
+
+联系栏、申请理由和助手回答以第四轮为准。之前的图册保留作对照。
+
 ## 2026-12-29 · 停点 3 第三轮修订
 
 [第三轮图册和两段手机录屏](revision-3/README.md) · [单向申请](revision-3/request.md) · [说明书和卡片](revision-3/profile.md) · [同一个活动助手和三种图表](revision-3/assistant.md)
