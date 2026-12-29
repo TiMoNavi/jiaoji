@@ -4,8 +4,8 @@ import { check } from "../../invitation-live-api.mjs";
 import { outputFolder } from "../capture.mjs";
 import { recordFlow } from "../movie.mjs";
 import { swipe } from "./dual.mjs";
-import { seekerFacts } from "./pair-stage.mjs";
-import { helperProfile, pairRoom } from "./event.mjs";
+import { checkReplay, startRoom, fillNeeds } from "../revision-4/contact-pair.mjs";
+import { confirmTopics } from "./draft-probe.mjs";
 import {
   acceptOnce,
   checkIncoming,
@@ -18,38 +18,8 @@ import {
 } from "./application.mjs";
 import { button, click, exclude, findUrl, fits, label, visit } from "./sandbox.mjs";
 
-function fromProfile({ headline, made, part, offer, interest }, quote) {
-  return [headline, made, part, offer.text, interest].some((text) => text.includes(quote));
-}
-
 const unsafe =
   /127\.0\.0\.1|localhost|https?:|@|\d{7}|[a-z]:\\|二维码|微信号|手机号|邮箱|[a-z]+[-_a-z]*\d{4}/iu;
-
-export function checkReplay(draft) {
-  check(
-    draft && Object.keys(draft).sort().join("/") === "message/mine/theirs",
-    "请提供已核对的真实起草结果",
-  );
-  for (const text of Object.values(draft))
-    check(
-      typeof text === "string" &&
-        text.trim() === text &&
-        Array.from(text).length >= 2 &&
-        !unsafe.test(text) &&
-        !/[\r\n]/u.test(text),
-      "申请草稿含不适合展示的内容",
-    );
-  const { message, mine, theirs } = draft;
-  check(
-    fromProfile(seekerFacts, mine) && fromProfile(helperProfile, theirs),
-    "起草依据与这对虚构人物不一致",
-  );
-  check(
-    Array.from(message).length <= 80 && message.includes(mine) && message.includes(theirs),
-    "申请理由没有保留双方原话或超过 80 字",
-  );
-  return { message, mine, theirs };
-}
 
 export async function checkFrame(page, peers) {
   await fits(page);
@@ -57,11 +27,12 @@ export async function checkFrame(page, peers) {
   const fields = await page
     .locator("textarea:visible,input:visible")
     .evaluateAll((items) => items.map((item) => item.value).join("\n"));
-  const content = text + "\n" + fields;
+  // 只允许说明书中的锁定提示，好友明文和真实图片仍然不能进入刷卡录屏。
+  const content = text.replaceAll("邮箱：同意后可看", "") + "\n" + fields;
   exclude(content, ...peers.map((person) => person.contact));
   check(!unsafe.test(content), "页面上有不宜公开的内容");
   const forbidden =
-    "canvas,img[alt*=二维码],.qr-list,.jj-friend-channels,.contact-links,.mail-channels";
+    "canvas,img[alt*=二维码],.qr-list,.jj-friend-channels,.contact-links button:not([data-locked]),.contact-links a,.contact-links span,.mail-channels";
   check(!(await page.locator(forbidden).count()), "请避开联系方式和二维码区域");
 }
 
@@ -71,18 +42,18 @@ function takeShot(folder, peers) {
     await checkFrame(page, peers);
     await page.waitForTimeout(delay);
     await checkFrame(page, peers);
-    if (name) await page.screenshot({ path: join(folder, "390-" + name + ".png") });
+    if (name) await page.screenshot({ path: join(folder, "390-round-4-" + name + ".png") });
   };
 }
 
-async function inspectDraft(page, draft, hold) {
-  const form = composer(page);
-  await label(form, "AI 写了一版，你可以直接修改。").waitFor();
+export async function inspectDraft(page, form, draft, hold, replay) {
+  await confirmTopics(form, replay, true, draft);
   const field = form.getByRole("textbox", { name: "申请理由" });
   check((await field.inputValue()) === draft.message, "申请窗未显示已核对的起草结果");
   await hold(page, 2400, "application");
-  const reference = label(form, "参考了你和 TA 的两段原话");
+  const reference = form.locator(".jj-opening-basis summary");
   await reference.click();
+  await label(form, "你这场想找「" + draft.need + "」").waitFor();
   await label(form, "你写的「" + draft.mine + "」").waitFor();
   await label(form, "TA 写的「" + draft.theirs + "」").waitFor();
   await hold(page, 2600, "sources");
@@ -99,7 +70,7 @@ async function recordSender(actor, other, room, draft, hold) {
   const replay = await replayDraft(actor, room, other, draft);
   try {
     await swipe(page, 1);
-    await inspectDraft(page, draft, hold);
+    await inspectDraft(page, composer(page), draft, hold, replay);
     const id = await sendChecked(actor, other, room, draft.message, tracker, replay);
     await card.waitFor({ state: "hidden" });
     await hold(page, 1700, "sent");
@@ -138,7 +109,8 @@ export async function film(host, actor, other, directory, approvedDraft) {
   const draft = checkReplay(approvedDraft);
   const peers = [actor, other, host];
   exclude(draft, ...peers.map((person) => person.contact));
-  const room = await pairRoom(host, actor, other);
+  const room = await startRoom(host, actor, other);
+  await fillNeeds(room, actor, other);
   const folder = await outputFolder(directory);
   const hold = takeShot(folder, peers);
   const { page } = actor;
@@ -149,7 +121,7 @@ export async function film(host, actor, other, directory, approvedDraft) {
   await click(page, "开始看");
   await checkFrame(page, peers);
   let id;
-  const result = await recordFlow(page, folder, "swipe", async ({ focus }) => {
+  const result = await recordFlow(page, folder, "swipe-round-4", async ({ focus }) => {
     id = await recordSender(actor, other, room, draft, hold);
     await recordReceiver(actor, other, room, draft.message, id, hold, focus);
   });

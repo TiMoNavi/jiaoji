@@ -33,6 +33,10 @@ export async function sendChecked(actor, peer, event, reason, tracker, replay) {
   await click(form, "发送申请");
   await form.waitFor({ state: "hidden" });
   await label(actor.page, "已向" + peer.name + "发送申请。").waitFor();
+  return verifyDelivery(actor, peer, event, reason, tracker, replay);
+}
+
+export async function verifyDelivery(actor, peer, event, reason, tracker, replay) {
   const { attempts } = tracker;
   check(attempts.length === 1, "一次点击必须只发出一份申请");
   const [sent] = attempts;
@@ -40,7 +44,8 @@ export async function sendChecked(actor, peer, event, reason, tracker, replay) {
     sent.target_id === peer.id && sent.event_id === event.id && sent.message === reason,
     "申请内容或场次不一致",
   );
-  check(replay.matches(sent.recommendation_id), "起草与发送应对应同一条推荐");
+  if (replay) check(replay.matches(sent.recommendation_id), "起草与发送应对应同一条推荐或主页");
+  else check(!sent.recommendation_id, "从个人主页手写的申请不应指向推荐");
   const result = await until(
     () => requests(peer, event),
     (r) => r.incoming.length === 1,

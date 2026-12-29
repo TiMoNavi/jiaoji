@@ -24,7 +24,7 @@ const followUp = "还想聊聊走到拐角时怎么记录误差。";
 const secondReason = "我在画校园导览图，能请教怎么把室内轨迹和路线对齐吗？";
 const editor = (form) => form.getByRole("textbox", { name: "申请理由" });
 
-async function open({ page }, event) {
+export async function openDiscovery({ page }, event) {
   await page.bringToFront();
   await visit(page, findUrl(event.id));
   await page.locator(".jd-yes:enabled").waitFor();
@@ -69,7 +69,7 @@ export async function swipe(page, sign) {
 
 async function draw(person, event, other, privateMarker) {
   const { page } = person;
-  await open(person, event);
+  await openDiscovery(person, event);
   const photo = face(page).locator('.jd-photo img[src^="/api/avatars/"]');
   await photo.evaluate((node) => node.decode());
   check((await photo.getAttribute("src"))?.includes("/api/avatars/"), "自选头像未随授权画像展示");
@@ -187,7 +187,7 @@ async function deferThenRetract(a, b, event, capture) {
     (r) => r.outgoing.length === 0,
     "撤回后自己仍能看到",
   );
-  await open(a, event);
+  await openDiscovery(a, event);
 }
 
 async function putAside(incoming) {
@@ -221,7 +221,7 @@ async function viewIncoming(receiver, sender, scope, reason) {
 
 async function consent(a, b, event) {
   const id = await dispatch(a, b, event, secondReason, { tap: true });
-  await open(b, event);
+  await openDiscovery(b, event);
   await checkIncoming(b.page, a, secondReason);
   await swipe(b.page, -1);
   await click(b.page, "撤回上一张");
@@ -236,13 +236,13 @@ async function consent(a, b, event) {
 
 export async function captureDrawer(host, seeker, guest, capture) {
   const event = await pairRoom(host, seeker, guest);
-  await open(seeker, event);
+  await openDiscovery(seeker, event);
   await deferThenRetract(seeker, guest, event, capture);
 }
 
 export async function acceptInDrawer(host, seeker, guest) {
   const event = await pairRoom(host, seeker, guest, "recommendation_only");
-  await open(seeker, event);
+  await openDiscovery(seeker, event);
   const id = await dispatch(seeker, guest, event, firstReason, { manual: true });
   const incoming = await drawer(guest, event, /想认识我的/);
   await label(incoming, firstReason).waitFor();
