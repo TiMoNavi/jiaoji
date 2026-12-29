@@ -25,7 +25,7 @@ import { defaultVisibility } from "../../../../../services/match/src/needs/acces
 import { eventId } from "../fixtures.mjs";
 import { fixtureFor, origin } from "./backend.mjs";
 import { eventFor } from "./events.mjs";
-import { filtersFor, postbox, requestsFor, applicationWrite } from "./discover-requests.mjs";
+import * as requests from "./discover-requests.mjs";
 import { accountFor, profileFor } from "./profiles.mjs";
 
 const events = "/api/events/" + eventId;
@@ -228,7 +228,6 @@ export async function discoveryExample(phase = 2) {
     reactions: [],
     mailReads: 0,
     sent: [],
-    drafts: [],
     edits: [],
     checks: [],
     queries: [],
@@ -258,7 +257,7 @@ function feed(state, team, params) {
   const { home } = state.test.event;
   assert.equal(home.profile.state, "published");
   assert(!team || !home.ended);
-  const entry = filtersFor(params, team);
+  const entry = requests.filtersFor(params, team);
   const { direction, gap } = entry;
   const intent = team ? (gap === null ? gaps.join("、") : gaps[gap]) : undefined;
   if (team) assert(intent);
@@ -301,8 +300,10 @@ function detailFor(state, query) {
   return state.records.get(id);
 }
 
-function readApi(state, { pathname: path, searchParams: params }) {
-  if (path === postbox) return requestsFor(state, params);
+function readApi(state, url) {
+  const { pathname: path, searchParams: params } = url;
+  const contact = requests.readContacts(state, url, target);
+  if (contact) return contact;
   if (path === "/api" + planetPath(eventId)) {
     const { home } = state.test.event;
     assert(state.expectPlanet && !params.size && !state.sent.length && !state.reactions.length);
@@ -349,8 +350,8 @@ function changeNeed(state, method, path, body) {
 }
 
 function writeApi(state, method, path, body) {
-  if (path === postbox || path === "/api/conversations/drafts/application")
-    return applicationWrite(state, method, path, body);
+  if (requests.applicationPaths.includes(path))
+    return requests.applicationWrite(state, method, path, body);
   if (path === exposure) {
     assert.equal(method, "PUT");
     const fields = SetExposurePreferences.parse(body);

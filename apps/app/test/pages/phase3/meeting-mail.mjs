@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { eventId } from "../fixtures.mjs";
-import { button, click, link, pause, show } from "./scenes/browser.mjs";
+import { button, click, pause, show } from "./scenes/browser.mjs";
 import { site } from "./scenes/stage.mjs";
 import { note, mailbox } from "./meeting-data.mjs";
+import { checkMasked, contactPath } from "./meeting-contacts.mjs";
 
 const exact = (scope, text) => scope.getByText(text, { exact: true });
 const dialog = (page, name) => page.getByRole("dialog", { name, exact: true });
@@ -34,8 +35,11 @@ async function concealed(page) {
 }
 
 export async function apply(page, state, snap) {
-  const sheet = dialog(page, "好友申请");
-  await exact(sheet, "AI 暂时没写好，可以自己写，或换一种说法。").waitFor();
+  const panel = dialog(page, state.data.peer.name + "的完整画像");
+  const sheet = dialog(page, "想认识" + state.data.peer.name);
+  await exact(sheet, "暂时无法核对话题，你可以自己写，或重新打开申请。").waitFor();
+  assert.equal(await sheet.locator(".jj-opening-topics,.jj-opening-basis").count(), 0);
+  assert.equal(await button(sheet, "换一种说法").count(), 0);
   const input = sheet.getByRole("textbox");
   const send = button(sheet, "发送申请");
   assert.equal(await input.inputValue(), "");
@@ -47,10 +51,19 @@ export async function apply(page, state, snap) {
   assert(!state.application);
   const before = state.lookups.length;
   await click(send);
-  const inbox = link(sheet, "查看收件箱");
-  await show(page, inbox, 1250);
+  await sheet.waitFor({ state: "hidden" });
+  const status = button(panel, "已申请，等 TA 同意");
+  await show(page, status, 1250);
   assert(state.application && state.lookups.length > before);
-  await click(inbox);
+  await checkMasked(panel);
+  await click(status);
+  const manage = dialog(page, "已申请，等" + state.data.peer.name + "同意");
+  await exact(manage, note).waitFor();
+  await button(manage, "补一句").waitFor();
+  await button(manage, "撤回申请").waitFor();
+  await click(button(manage, "知道了"));
+  await click(button(panel, "关闭"));
+  await page.goto(site + "/inbox?tab=outgoing&grant_id=" + state.grant);
   await pending(page, state, snap, "sent");
 }
 
@@ -88,7 +101,7 @@ async function accept(page, state, snap) {
   await click(button(mail(page), "完整画像"));
   const panel = dialog(page, state.data.owner.display_name + "的完整画像");
   await panel.locator(".profile-document").waitFor();
-  assert.equal(await panel.locator(".profile-document #contact").count(), 0);
+  await checkMasked(panel);
   await concealed(page);
   await pause(page, 1850);
   await snap(page, "requester");
@@ -100,10 +113,31 @@ async function accept(page, state, snap) {
   assert(!state.accepted);
   await concealed(page);
   await snap(page, "accept");
-  await click(agree);
+  await approveProfile(page, panel, state, agree);
+  await click(button(panel, "关闭"));
   await panel.waitFor({ state: "hidden" });
   await connected(page, snap, "peer");
   assert(state.accepted);
+}
+
+async function approveProfile(page, panel, state, agree) {
+  const path = site + "/api" + contactPath(state.people.owner.id) + "?event_id=" + eventId;
+  await Promise.all([
+    page.waitForResponse(
+      (res) => res.ok() && res.url() === path && res.request().method() === "GET",
+    ),
+    click(agree),
+  ]);
+  assert(state.accepted && state.friendRead);
+  const bar = panel.locator(".jj-contact-bar");
+  await button(bar, "看联系方式").waitFor();
+  await button(bar, "解除好友").waitFor();
+  assert(!(await bar.textContent()).includes("@exchange.example.test"));
+  const value = panel.locator("#contact .contact-links button:not([data-locked])");
+  await value.waitFor({ state: "attached" });
+  assert(await value.isHidden());
+  assert.equal(await value.textContent(), "邮箱：" + mailbox.member);
+  assert(!(await page.locator("body").innerText()).includes("@exchange.example.test"));
 }
 
 async function report(page, state, snap) {

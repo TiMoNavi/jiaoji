@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { ApplicationDraftInput, DiscoveryQuery, TeamSearch, Uuid } from "@jiaoji/schema";
+import { DiscoveryQuery, TeamSearch, Uuid } from "@jiaoji/schema";
 import { eventId } from "../fixtures.mjs";
+import { contactPath, eventContacts } from "./meeting-contacts.mjs";
+import { drafts, topics, topicExample } from "./discover-topics.mjs";
 
 export const postbox = "/api/contacts/requests";
+export const applicationPaths = [postbox, drafts, topics];
 
 export function filtersFor(params, team) {
   assert.equal(params.size, new Set(params.keys()).size, "筛选参数不能重复");
@@ -18,7 +21,7 @@ export function filtersFor(params, team) {
   };
 }
 
-export function requestsFor(state, params) {
+function requestsFor(state, params) {
   assert.deepEqual(
     [...params],
     [
@@ -38,19 +41,61 @@ export function requestsFor(state, params) {
   return { incoming: [], outgoing, connected: [] };
 }
 
+export function readContacts(state, url, target) {
+  const { home } = state.test.event;
+  if (url.pathname === postbox) return requestsFor(state, url.searchParams);
+  if (url.pathname === "/api/contacts/inbox" && url.searchParams.has("peer_id")) {
+    assert.equal(url.search, "?peer_id=" + target);
+    assert.equal(home.profile.state, "published");
+    const outgoing = state.sent.map((row) => ({
+      id: row.id,
+      targetId: row.target_id,
+      event_id: row.event_id,
+      message: row.message,
+      recommendation_id: row.recommendation_id,
+      status: "pending",
+      supplemented: false,
+      createdAt: home.as_of,
+      targetName: state.peer.owner.displayName,
+      targetHandle: state.peer.owner.handle,
+      avatar_url: null,
+    }));
+    return { incoming: [], outgoing, contacts: [] };
+  }
+  if (url.pathname !== "/api" + contactPath(target)) return;
+  assert.equal(url.search, "?event_id=" + eventId);
+  assert.equal(home.profile.state, "published");
+  assert(state.records.get(state.checks.at(-1))?.brief.id === target);
+  if (home.ended) {
+    state.failures.push(404);
+    return { error: { code: "not_found", message: "联系信息有变化，请重新打开主页。" } };
+  }
+  assert(!state.revoked && !state.sent.length);
+  return eventContacts(url, {
+    viewer: state.test.member["/api/me"].id,
+    peer: target,
+    profile: state.peer,
+    state: "available",
+  });
+}
+
 // 离线走查只演练无法起草时的手写路径，成功起草的演示另用真实模型回包。
 export function applicationWrite(state, method, path, body) {
   if (path === postbox) return introduced(state, method, body);
-  assert.equal(path, "/api/conversations/drafts/application");
   assert.equal(method, "POST");
-  const input = ApplicationDraftInput.parse(body);
-  assert.equal(input.event_id, eventId);
-  assert.equal(state.records.get(input.recommendation_id)?.brief.id, input.target_id);
-  assert.equal(input.recommendation_id, state.checks.at(-1));
   assert.equal(state.sent.length, 0);
-  state.drafts.push(input);
+  const id = state.checks.at(-1);
+  const detail = state.records.get(id);
+  assert(detail && body.recommendation_id === id && body.target_id === detail.brief.id);
+  if (path === topics) {
+    const source = { event_id: eventId, recommendation_id: id, target_id: detail.brief.id };
+    state.topic ??= topicExample(source, state.mine, detail.page, state.needs.items[0]);
+    return state.topic.read(body);
+  }
+  assert.equal(path, drafts);
+  const error = state.topic.fail(body);
   state.failures.push(503);
-  return { error: { code: "unavailable", message: "暂时无法起草，请手写申请。" } };
+  return error;
 }
 
 // 只有明确点过发送才允许写入。
