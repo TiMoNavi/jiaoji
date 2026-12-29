@@ -51,43 +51,108 @@ function readControls({ read, update }: Review) {
       masked = maskedItems(panel);
       update({ current, masked: [] });
     }
-    return panel.state === "guest" ? 15_000 : 1_500;
+    return {
+      delay: panel.state === "guest" ? 15_000 : 1_500,
+      image: panel.items.some((item) => "ticket" in item),
+    };
   }
-  return { load, lock, dispose: () => scope.abort() };
+  return {
+    load,
+    lock,
+    active: (view: LivePanel) => view === current && !view.signal.aborted,
+    dispose: () => scope.abort(),
+  };
 }
 
-function schedule(controls: ReturnType<typeof readControls>) {
+// 读取和图片失败共用一次补查。读到凭据不代表图片已加载，持续坏图不能触发循环。
+function recovery() {
+  let pending = false;
+  let imageRetried = false;
+  let error: string | undefined;
+  function failed(cause: unknown, image = false) {
+    const code = cause instanceof ApiFailure ? cause.code : undefined;
+    const changed = code === "not_found" || code === "conflict";
+    if (!pending && (image ? !imageRetried : changed || code === "network")) {
+      pending = true;
+      if (image) imageRetried = true;
+      return code === "network" ? 5000 : 500;
+    }
+    error = errorText(cause);
+  }
+  function accepted(hasImage: boolean) {
+    pending = false;
+    if (!hasImage) imageRetried = false;
+  }
+  return {
+    failed,
+    accepted,
+    error: () => error,
+    reset() {
+      error = undefined;
+      accepted(false);
+    },
+  };
+}
+
+function requests() {
   let timer: number | undefined;
   let request: AbortController | undefined;
-  let stopped = false;
   function cancel() {
     request?.abort();
     window.clearTimeout(timer);
   }
+  return {
+    cancel,
+    start() {
+      cancel();
+      request = new AbortController();
+      return request.signal;
+    },
+    later(check: () => Promise<void>, delay: number) {
+      timer = window.setTimeout(check, delay);
+    },
+  };
+}
+
+function schedule(controls: ReturnType<typeof readControls>) {
+  const queue = requests();
+  const retry = recovery();
+  let stopped = false;
+  function fail(error: unknown, image = false) {
+    queue.cancel();
+    const delay = retry.failed(error, image);
+    controls.lock(retry.error(), true);
+    if (delay) queue.later(check, delay);
+  }
   async function check() {
-    cancel();
-    if (stopped || document.hidden || !navigator.onLine) return;
-    const running = (request = new AbortController());
+    if (stopped || retry.error() || document.hidden || !navigator.onLine) return;
+    const signal = queue.start();
     try {
-      const delay = await controls.load(running.signal);
-      if (!running.signal.aborted) timer = window.setTimeout(check, delay);
+      const { delay, image } = await controls.load(signal);
+      if (signal.aborted) return;
+      retry.accepted(image);
+      queue.later(check, delay);
     } catch (error) {
-      if (running.signal.aborted) return;
-      controls.lock(errorText(error), error instanceof ApiFailure && error.code !== "network");
-      if (error instanceof ApiFailure && error.code === "network")
-        timer = window.setTimeout(check, 5_000);
+      if (!signal.aborted) fail(error);
     }
   }
-  function hide(error?: string, reset?: boolean) {
-    cancel();
-    controls.lock(error, reset);
-  }
-  function stop() {
-    stopped = true;
-    cancel();
-    controls.dispose();
-  }
-  return { check, hide, stop };
+  return {
+    check,
+    reset: retry.reset,
+    imageFailed(view: LivePanel) {
+      if (!stopped && controls.active(view))
+        fail(new Error("二维码暂时无法查看，请重新核对授权。"), true);
+    },
+    hide(error?: string, reset?: boolean) {
+      queue.cancel();
+      controls.lock(error ?? retry.error(), reset);
+    },
+    stop() {
+      stopped = true;
+      queue.cancel();
+      controls.dispose();
+    },
+  };
 }
 
 function permissionEvents(
@@ -146,7 +211,11 @@ export function watchContacts(review: Review) {
   const events = new AbortController();
   const resume = visibility(poll, { signal: events.signal });
   return {
-    retry: resume,
+    retry() {
+      poll.reset();
+      resume();
+    },
+    imageFailed: poll.imageFailed,
     conceal: poll.hide,
     stop() {
       events.abort();

@@ -101,7 +101,7 @@ function useWatch(page: ContactPage) {
     if (!reason) retry();
   }
   function failed() {
-    active.current?.conceal("二维码暂时无法查看，请重新核对授权。");
+    if (snapshot.current) active.current?.imageFailed(snapshot.current);
   }
   return { ...snapshot, retry, refresh, failed };
 }
