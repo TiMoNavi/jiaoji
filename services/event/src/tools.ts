@@ -18,8 +18,7 @@ import {
 } from "@jiaoji/schema";
 import type { EventDraftField, EventDraftOp, EventDraftView, OwnedEvent } from "@jiaoji/schema";
 
-import { redactContacts } from "@jiaoji/server";
-import { AppError } from "@jiaoji/server";
+import { AppError, redactContacts, redactionLabels } from "@jiaoji/server";
 import { type AgentTool, type Delegation } from "@jiaoji/server";
 import type { EventService } from "./service";
 
@@ -52,6 +51,39 @@ function isClear(value: unknown) {
   return value === null || value === "" || (Array.isArray(value) && value.length === 0);
 }
 
+function hideContacts(text: string) {
+  const masked = redactContacts(text);
+  // 短标签不会让已接近长度上限的关键词等字段超长，也能拦住模型把标签写回页面。
+  return masked.items.reduce(
+    (value, { kind, placeholder }) => value.replaceAll(placeholder, `[${redactionLabels[kind]}]`),
+    masked.text,
+  );
+}
+
+function toolInfo(info: OwnedEvent["info"]): EventDraftView["info"] {
+  return {
+    title: hideContacts(info.title),
+    subtitle: hideContacts(info.subtitle),
+    keywords: info.keywords.map(hideContacts),
+    description: hideContacts(info.description),
+    starts_at: info.starts_at,
+    ends_at: info.ends_at,
+    location: hideContacts(info.location),
+    organizer_name: hideContacts(info.organizer_name),
+    capacity: info.capacity,
+    fee: hideContacts(info.fee),
+    highlights: info.highlights.map(({ title, text }) => ({
+      title: hideContacts(title),
+      text: hideContacts(text),
+    })),
+    agenda: info.agenda.map(({ time, title }) => ({
+      time: hideContacts(time),
+      title: hideContacts(title),
+    })),
+    notes: info.notes.map(hideContacts),
+  };
+}
+
 function view(event: OwnedEvent, now: Date): EventDraftView {
   return {
     event_id: event.id,
@@ -59,9 +91,9 @@ function view(event: OwnedEvent, now: Date): EventDraftView {
     pending_changes: Boolean(event.pending),
     has_poster_background: Boolean(event.settings.poster_id),
     kind: event.kind,
-    audience: event.audience,
+    audience: hideContacts(event.audience),
     join_policy: event.join_policy,
-    info: event.info,
+    info: toolInfo(event.info),
     missing: missingForPublish(event.info),
     today: todayText(now),
   };

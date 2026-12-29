@@ -138,6 +138,42 @@ it("原话已遮蔽时按联系方式拒绝写入，同批其他字段仍分别�
   });
 });
 
+it("读取和修改草稿都只在工具副本里遮蔽历史联系方式，保留正文和时段", async () => {
+  const { delegated, identity, propose, chat, read, service } = await scene();
+  const audience = "纸艺社，微信 bridge_demo";
+  const info = {
+    description: "一起做纸桥，咨询 13800000000，限 35 人。",
+    keywords: ["纸艺", "q@a.test"],
+    starts_at: times.opens,
+    ends_at: times.end,
+    capacity: 35,
+    highlights: [{ title: "展示", text: "寄给 bridge@example.invalid" }],
+    agenda: [{ time: "09:30–10:15", title: "分组，微信 bridge_demo" }],
+    notes: ["带 2 张纸", "电话 13800000000"],
+  };
+  await service.update(identity.user_id, identity.event_id, { ...info, audience });
+  const initial = EventDraftView.parse(await read());
+  const edit = eventPropose.output.parse(
+    await propose(delegated(), [{ field: "title", origin: "ai", value: "纸桥工坊" }]),
+  );
+  expect(edit.applied).toEqual(["title"]);
+  for (const draft of [initial, edit.draft]) {
+    expect(draft.audience).toBe("纸艺社，[微信号]");
+    expect(draft.info).toMatchObject({
+      ...info,
+      description: "一起做纸桥，咨询 [手机号]，限 35 人。",
+      keywords: ["纸艺", "[邮箱]"],
+      highlights: [{ title: "展示", text: "寄给 [邮箱]" }],
+      agenda: [{ time: "09:30–10:15", title: "分组，[微信号]" }],
+      notes: ["带 2 张纸", "电话 [手机号]"],
+    });
+  }
+  expect(await chat.chat(identity)).toMatchObject({
+    audience,
+    info: { ...info, title: "纸桥工坊" },
+  });
+});
+
 it("待确认的类别只能由原会话本人确认，同一决定不重复执行", async () => {
   const { identity, delegated, propose, chat } = await scene();
   await propose(delegated(), [{ field: "kind", origin: "ai", value: "academic" }]);
