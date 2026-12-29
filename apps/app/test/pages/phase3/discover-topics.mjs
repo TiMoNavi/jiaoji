@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import {
   ApplicationSource,
   ApplicationDraftInput,
   ApplicationTopics,
   applicationDraftPath,
   applicationTopicsPath,
+  isDraftSource,
 } from "@jiaoji/schema";
 
 export const drafts = "/api" + applicationDraftPath;
@@ -14,6 +16,12 @@ export const topics = "/api" + applicationTopicsPath;
 function quote(profile, role) {
   const fact = profile.facts.find((row) => row.role === role);
   assert(fact?.status === "confirmed" && fact.audience === "public");
+  assert(fact.aiUse.includes("match_cite") && isDraftSource(fact.text));
+  assert(
+    profile.layout.blocks.some(
+      (block) => !block.hidden && block.type === fact.block && block.factIds.includes(fact.id),
+    ),
+  );
   return fact.text;
 }
 
@@ -26,7 +34,7 @@ function choices(mine, peer, need) {
     theirs: quote(peer, "identity"),
   };
   if (!need) return { items: [greeting], automatic: null };
-  assert(need.status === "active" && need.visibility === "members");
+  assert(need.status === "active" && need.visibility === "members" && isDraftSource(need.text));
   const request = need.text.split("，")[0];
   const offer = quote(peer, "offer");
   assert(request.includes("看路径草图") && offer.includes("看路径草图"));
@@ -40,14 +48,29 @@ function choices(mine, peer, need) {
   return { items: [direct, greeting], automatic: direct.id };
 }
 
-export function topicExample(source, mine, peer, need) {
-  const selection = ApplicationTopics.parse({
-    ...choices(mine, peer, need),
-    revision: randomUUID(),
-  });
+function reviewed(source, mine, peer, need) {
+  assert(mine.meta.view === "owner" && peer.meta.view === "event");
+  assert(mine.meta.publishedNo > 0 && peer.meta.publishedNo > 0);
+  return {
+    source,
+    author: mine.meta.publishedNo,
+    target: peer.meta.publishedNo,
+    need: need && [need.id, need.version],
+    choices: choices(mine, peer, need),
+  };
+}
+
+export function topicExample(source, mine, peer, need, previous) {
+  const proof = reviewed(source, mine, peer, need);
+  if (previous) {
+    assert(isDeepStrictEqual(previous.proof, proof), "核对过的原话或发布版已经变化");
+    return previous;
+  }
+  const selection = ApplicationTopics.parse({ ...proof.choices, revision: randomUUID() });
   const attempts = [];
   let checked = false;
   return {
+    proof,
     selection,
     attempts,
     read(body) {

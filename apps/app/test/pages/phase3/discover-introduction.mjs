@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { button, card, cardReason, openCards, openProfile } from "./discover-controls.mjs";
 import { otherNeed } from "./discover-fixtures.mjs";
 import { postbox } from "./discover-requests.mjs";
-import { checkTopics } from "./discover-topics.mjs";
+import { checkTopics, drafts, topics } from "./discover-topics.mjs";
 
 export async function compose(page, state, draft) {
   const attempts = state.topic?.attempts.length ?? 0;
@@ -43,6 +43,28 @@ async function interrupted(page, state, sheet, capture) {
   return recheck;
 }
 
+async function checkExpired(page, state, sheet, note) {
+  const labels = state.topic.selection.items.map((item) => item.label);
+  const requests = [];
+  page.on("request", (request) => {
+    const path = new URL(request.url()).pathname;
+    if ([topics, drafts].includes(path)) requests.push(path);
+  });
+  state.revoked = true;
+  await button(sheet, "发送申请").click();
+  await sheet.getByRole("alert").filter({ hasText: "本场资料已变化" }).waitFor();
+  assert.equal(await sheet.locator("textarea,.jj-opening-topics,.jj-opening-basis").count(), 0);
+  const contents = await sheet.textContent();
+  assert([note, ...labels].every((text) => !contents.includes(text)));
+  await button(sheet, "返回").click();
+  await page.getByText("这条推荐已失效").waitFor();
+  assert(state.failures.includes(404));
+  assert.equal(state.topic, undefined);
+  assert.deepEqual(requests, [], "撤权后不能再次查话题或起草");
+  assert.equal(await page.locator(".jd-summary,dialog[open]").count(), 0);
+  assert.doesNotMatch(await page.locator(".jd").innerText(), /林禾|桥下的地图/);
+}
+
 export async function interruptedIntroduction(page, state, capture) {
   const note = "可以一起看看桥下的地图吗？";
   let sends = 0;
@@ -65,15 +87,10 @@ export async function interruptedIntroduction(page, state, capture) {
   assert.equal(await sheet.locator("textarea").inputValue(), note);
   assert(await button(sheet, "发送申请").isEnabled());
   assert.equal(sends, 0);
+  await sheet.locator(".jj-opening-topics").waitFor();
+  assert.equal(state.topic.attempts.length, 0, "重新核对后不覆盖手写的理由");
   await capture(page, "retained");
-  state.revoked = true;
-  await button(sheet, "发送申请").click();
-  await sheet.getByRole("alert").filter({ hasText: "本场资料已变化" }).waitFor();
-  await button(sheet, "返回").click();
-  await page.getByText("这条推荐已失效").waitFor();
-  assert(state.failures.includes(404));
-  assert.equal(await page.locator(".jd-summary,dialog[open]").count(), 0);
-  assert.doesNotMatch(await page.locator(".jd").innerText(), /林禾|桥下的地图/);
+  await checkExpired(page, state, sheet, note);
   assert.equal(sends, 0);
 }
 

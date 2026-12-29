@@ -206,6 +206,7 @@ export async function discoveryExample(phase = 2) {
   if (home.profile.state === "published") {
     test.kind = "rich"; // 让本机图片接口同时提供同场成员的两张虚构插图。
     test.member[test.pagePath].profile = mine;
+    requests.grantMatch(test);
   }
   const needs = await initialNeeds(home);
   const board = home.slots.find((slot) => slot.kind === "team")?.activity;
@@ -294,9 +295,12 @@ function detailFor(state, query) {
   );
   assert(state.records.has(id));
   state.checks.push(id);
+  state.approvedRecommendation = undefined;
+  if (state.checkUnavailable || state.revoked) state.topic = undefined;
   if (state.checkUnavailable) return failure(state, 503, "unavailable", "核对服务暂时不可用");
   if (state.revoked)
     return failure(state, 404, "not_found", "当前找人记录已失效，请回到活动重新找人");
+  state.approvedRecommendation = id;
   return state.records.get(id);
 }
 
