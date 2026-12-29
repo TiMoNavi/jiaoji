@@ -4,7 +4,7 @@ import { outbox } from "@jiaoji/db";
 import type { Db } from "@jiaoji/db";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { REGISTRATION_VERSIONS } from "@jiaoji/schema";
-import { createApp } from "@jiaoji/server";
+import { createApp, registrationInvites } from "@jiaoji/server";
 import { createIdentityModule } from "@jiaoji/identity/auth";
 import { createAccountService, day } from "@jiaoji/identity/account/service";
 import type { Identity } from "@jiaoji/identity/account/service";
@@ -315,7 +315,7 @@ describe("前端注册页与邀请码", () => {
       },
     };
     const identity = createIdentityModule(db, { ...settings, registerPage: "/register" }, login);
-    identity.onInvite(async (userId, code) => {
+    const entry = registrationInvites(async (userId, code) => {
       if (code === "FULL88") {
         const { AppError } = await import("@jiaoji/server");
         throw new AppError("conflict", "名额已满");
@@ -323,7 +323,7 @@ describe("前端注册页与邀请码", () => {
       joined.push({ userId, code });
       return { state: "active" };
     });
-    app = createApp([identity.register]).app;
+    app = createApp([entry, identity.register]).app;
   }, 60_000);
 
   afterAll(async () => testDb?.pg.close());

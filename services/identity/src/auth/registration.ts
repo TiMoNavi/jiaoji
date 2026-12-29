@@ -1,6 +1,6 @@
 import type { Context, Hono } from "hono";
 import { getCookie } from "hono/cookie";
-import { AppError, requireOrigin } from "@jiaoji/server";
+import { AppError, registrationInviteHeader, requireOrigin } from "@jiaoji/server";
 import { presentAccount, type PolicyVersions } from "../account/service";
 import {
   readInput,
@@ -56,20 +56,8 @@ async function applyRegistration(
     termsVersion: accounts.versions.terms,
   });
   issue(c, sessionCookie, await store.issueSession(user.id, sessionLifetime), sessionLifetime);
-  const { joinByInvite } = auth;
-  // 账号已经建好；邀请码失效、满员等问题不回滚注册，原样告诉前端
-  let invite: { state: string } | { error: { code: string; message: string } } | undefined;
-  if (inviteCode && joinByInvite) {
-    invite = await joinByInvite(user.id, inviteCode).catch((error: unknown) => ({
-      error:
-        error instanceof AppError
-          ? { code: error.code, message: error.message }
-          : { code: "internal", message: "加入活动失败，请稍后在活动页重试" },
-    }));
-  }
-  return browserForm
-    ? c.redirect(registration.returnTo, 303)
-    : c.json({ ...presentAccount(user), ...(invite ? { invite } : {}) }, 201);
+  if (inviteCode) c.header(registrationInviteHeader, user.id + "." + inviteCode);
+  return browserForm ? c.redirect(registration.returnTo, 303) : c.json(presentAccount(user), 201);
 }
 
 async function submitRegistration(c: Context, auth: AuthRuntime) {

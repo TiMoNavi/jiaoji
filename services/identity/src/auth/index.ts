@@ -10,7 +10,6 @@ import {
   createAuthRuntime,
   sessionCookie,
   type AuthRuntime,
-  type JoinByInvite,
   type LoginProvider,
   type IdentitySettings,
 } from "./runtime";
@@ -18,8 +17,6 @@ import { registrationVersions } from "./versions";
 import { registerLogin } from "./login";
 import { registerRegistration } from "./registration";
 import { registerAccount } from "./account";
-
-export type { JoinByInvite } from "./runtime";
 
 function configureRoutes(routes: Hono) {
   routes.use("/auth/*", async (c, next) => {
@@ -80,10 +77,7 @@ export function createIdentityModule(
   };
   return {
     register,
-    /** 注入“用邀请码加入活动”，注册接口收到 invite_code 时调用 */
-    onInvite(join: JoinByInvite) {
-      auth.joinByInvite = join;
-    },
+    origin: auth.origin,
     authenticate(request: Request) {
       const token = parse(request.headers.get("Cookie") ?? "", sessionCookie)[sessionCookie];
       return token

@@ -1,12 +1,10 @@
-/**
- * 账号单独部署：identity 在只能访问账号表的数据库角色下跑；注册时的邀请码经内部接口交给
- * event，别的服务经内部接口认人、读写账号资料。
- */
+/** 受限账号可以在同一个进程中处理初步资料。注册后报名由入口接续。 */
 import { randomUUID } from "node:crypto";
 import type { Db } from "@jiaoji/db";
 import { IDENTITY_ROLE, roleStatements } from "@jiaoji/db/roles";
 import { createTestDb } from "@jiaoji/db/testing";
-import { IDENTITY_INTERNAL } from "@jiaoji/schema";
+import { finishRegistration, registrationInviteHeader } from "@jiaoji/server";
+import { IDENTITY_INTERNAL, SIGNUP_INTERNAL, ONBOARDING_INTERNAL } from "@jiaoji/schema";
 import { internalClient } from "@jiaoji/service-kit";
 import { Hono } from "hono";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -48,6 +46,7 @@ describe("账号服务单独部署", () => {
   let own: Awaited<ReturnType<typeof createTestDb>>;
   let app: ReturnType<typeof createIdentityServiceApp>;
   const joins: unknown[] = [];
+  const peers = new Hono();
 
   beforeAll(async () => {
     own = await createTestDb();
@@ -55,7 +54,6 @@ describe("账号服务单独部署", () => {
     await own.pg.exec(`SET ROLE ${IDENTITY_ROLE}`);
     const db = own.db as unknown as Db;
 
-    const peers = new Hono();
     peers.post("/internal/signup/join", async (c) => {
       joins.push(await c.req.json());
       return c.json({ state: "active" });
@@ -63,9 +61,7 @@ describe("账号服务单独部署", () => {
     app = createIdentityServiceApp({
       db,
       identity: createIdentityModule(db, settings, login),
-      signupUrl: "http://core",
       token,
-      fetch: (async (input, init) => peers.request(String(input), init)) as typeof fetch,
     });
   }, 90_000);
 
@@ -83,7 +79,7 @@ describe("账号服务单独部署", () => {
     const callback = await app.request(`${origin}/api/auth/callback?code=x`, {
       headers: { Cookie: cookie(start, "jiaoji_login") },
     });
-    const registered = await app.request(`${origin}/api/auth/register`, {
+    const upstream = await app.request(`${origin}/api/auth/register`, {
       method: "POST",
       headers: {
         Origin: origin,
@@ -97,6 +93,17 @@ describe("账号服务单独部署", () => {
         invite_code: "ABCD12",
       }),
     });
+    expect(joins).toEqual([]);
+    const signups = internalClient("signup", SIGNUP_INTERNAL, {
+      url: "http://event",
+      token,
+      fetch: (async (input, init) => peers.request(String(input), init)) as typeof fetch,
+    });
+    const registered = await finishRegistration(upstream, (user_id, code) =>
+      signups.join({ user_id, code }),
+    );
+    expect(registered.headers.has(registrationInviteHeader)).toBe(false);
+    expect(registered.headers.getSetCookie()).toHaveLength(2);
     expect(registered.status).toBe(201);
     const account = (await registered.json()) as { id: string; invite: unknown };
     expect(account.invite).toEqual({ state: "active" });
@@ -106,6 +113,16 @@ describe("账号服务单独部署", () => {
     const session = cookie(registered, "jiaoji_session");
     expect(await identity.authenticate({ cookie: session })).toEqual({ user_id: account.id });
 
+    const onboarding = internalClient("onboarding", ONBOARDING_INTERNAL, {
+      url: "http://identity",
+      token,
+      fetch: (async (input, init) => app.request(String(input), init)) as typeof fetch,
+    });
+    const data = { name: "甲", role: "主持", skills: [], interests: [], material: "" };
+    await onboarding.saveOnboarding({ user_id: account.id, data });
+    const read = await app.request(origin + "/api/me/onboarding", { headers: { Cookie: session } });
+    expect(await read.json()).toMatchObject({ profile: data });
+    expect((await app.request(origin + "/api/me/onboarding")).status).toBe(401);
     await identity.rename({ user_id: account.id, display_name: "甲二" });
     const bytes = Buffer.from([0xff, 0xd8, 0xff, 1]).toString("base64");
     await identity.saveAvatar({

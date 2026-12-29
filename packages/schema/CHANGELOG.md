@@ -2,6 +2,8 @@
 
 ## 2026-12-29 阶段 3B 共同约定
 
+- 新增 `SERVICE_GROUPS` 及 `moduleHost`。按账号、文件、活动、联系方式、画像、找人、对话的顺序确定进程、端口和模块归属。浏览器地址、各模块公开接口和原有数据分区保留。
+
 - 活动板块名称和顺序由各目录的 `block.json` 汇合。新增 `BlockDescription`、`PhasePeriod`、`PhaseLimits`、`ContestSource`、`ContestScoring`、`EventEntrances`、`LiveChange`。沿用服务分工、原版活动数据和身份权限界线。
 - 活动服务的七种原生实现按目录装配。前端预留按目录索引的生成入口，合并服务后再接入。安装、测试、启动及打包前通过 `pnpm extensions:sync` 重建索引，索引不进入版本库。
 

@@ -1,5 +1,5 @@
 /**
- * 数据库账号的权限隔离（13 第 6 节）。每个服务一个 schema、一个角色，角色只碰自己的 schema，
+ * 数据库账号的权限隔离（13 第 6 节）。每个模块一个 schema、一个角色，进程只继承所负责的角色，
  * 外加 `shared` 里的两张事件表。跨服务读数据在数据库这一层就会被拒绝，不依赖代码自觉。
  *
  * 角色本身不能登录；部署时建一个登录用户并 GRANT 给它（roles 脚本可按环境变量代建）。
@@ -85,6 +85,7 @@ export const roleStatements: string[] = [
   ].flatMap((schema) => ownSchema(NO_CONTACTS_ROLE, schema)),
   `REVOKE ALL ON material.material_redactions FROM ${NO_CONTACTS_ROLE}`,
   ...SERVICE_ROLES.flatMap(serviceStatements),
+  "GRANT jiaoji_onboarding TO jiaoji_identity",
 ];
 
 /**

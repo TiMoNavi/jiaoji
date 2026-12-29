@@ -23,8 +23,6 @@ export type IdentitySettings = OidcSettings & {
   /** 前端的注册页路径（如 /register）。不设时用本模块自带的简易 HTML 页 */
   registerPage?: string;
 };
-/** 注册成功后用邀请码加入活动。由组装处注入活动模块的实现，身份模块不依赖活动模块 */
-export type JoinByInvite = (userId: string, code: string) => Promise<{ state: string }>;
 export type LoginProvider = ReturnType<typeof createLogto>;
 
 export async function readInput(c: Context): Promise<Record<string, unknown>> {
@@ -72,4 +70,4 @@ export function createAuthRuntime(
   return { origin, store, accounts, login, settings, issue, clear, requireAccount };
 }
 
-export type AuthRuntime = ReturnType<typeof createAuthRuntime> & { joinByInvite?: JoinByInvite };
+export type AuthRuntime = ReturnType<typeof createAuthRuntime>;

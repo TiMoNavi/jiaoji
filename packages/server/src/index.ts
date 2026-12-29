@@ -6,6 +6,7 @@ export * from "./identity";
 export * from "./local-time";
 export * from "./privacy";
 export * from "./published-fact";
+export * from "./registration-invite";
 export * from "./remote-tools";
 export * from "./serve";
 export * from "./storage";

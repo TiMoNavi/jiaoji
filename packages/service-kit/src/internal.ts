@@ -94,7 +94,7 @@ const restrictedCallers: Partial<Record<ServiceName, Record<string, Allowed>>> =
     retentionDue: ["match", "agent"],
     setPoster: "share",
   },
-  signup: { managers: "notify" },
+  signup: { managers: "notify", join: "api" },
   contact: { availableIntroductions: "notify", incomingSource: "match" },
   roster: { cleanup: "match", reconciliation: "api" },
   profile: {

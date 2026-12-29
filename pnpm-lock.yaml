@@ -1090,6 +1090,9 @@ importers:
       '@jiaoji/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@jiaoji/onboarding':
+        specifier: workspace:*
+        version: link:../onboarding
       '@jiaoji/schema':
         specifier: workspace:*
         version: link:../../packages/schema

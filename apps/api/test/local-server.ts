@@ -20,7 +20,7 @@ import { eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { createAgentRuntime } from "@jiaoji/agent";
 import { createAssistantModule, createAssistantService } from "@jiaoji/assistant";
-import { createApp, type ApiModule } from "@jiaoji/server";
+import { createApp, registrationInvites, type ApiModule } from "@jiaoji/server";
 import { createIdentityModule } from "@jiaoji/identity/auth";
 import { createDbMatchData } from "./support/local/match-data";
 import { createActivityApi, createActivityModule } from "./support/local/activity";
@@ -111,7 +111,7 @@ const events = createEventModule(db, identity.authenticate, origin, {
   // 本机联调有 S3 配置就用 S3，没有就放内存里（重启就没了，和内存数据库一样）
   objects: createObjectStoreFromEnv() ?? createMemoryObjectStore(),
 });
-identity.onInvite((userId, code) => events.service.join(userId, code));
+
 // 个人主页：联系方式在库里是密文，本机联调用一把固定的开发密钥
 const contactKey =
   process.env.CONTACT_ENCRYPTION_KEY ?? "local-development-only-contact-key-0123456789";
@@ -293,6 +293,7 @@ if (!real) runLoop("本机站内通知", home.deliver);
 
 const { app } = createApp([
   devStorage,
+  registrationInvites((userId, code) => events.service.join(userId, code)),
   identity.register,
   createActivityModule(db, identity.authenticate, origin, { files }).register,
   createRosterModule(roster, identity.authenticate, origin).register,

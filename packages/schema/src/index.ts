@@ -1,3 +1,4 @@
+export * from "./service-groups";
 /**
  * @jiaoji/schema：交集的数据契约（唯一来源）。
  * 改动契约时，在同一个提交中更新 CHANGELOG.md，并在受影响任务的 STATUS.md 中留言。
