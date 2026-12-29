@@ -1,11 +1,14 @@
 import type {
   ActivityHome,
+  ActivityHomeModule,
   ActivityHomeSession,
   ActivitySessionCard,
   ActivityView,
 } from "@jiaoji/schema";
-import type { CardInput, CardSnapshot } from "./snapshot";
-import { publicText, sourceVersion } from "./source";
+import type { CardInput, CardSnapshot } from "../../snapshot";
+import { publicText, sourceVersion } from "../../source";
+
+import { base } from "../../progress";
 
 type Schedule = Extract<ActivityView, { kind: "schedule" }>;
 type Timed = { session: ActivityHomeSession; start: number; end: number; checked: number };
@@ -14,7 +17,8 @@ function rooms(view: Schedule, snapshot: CardSnapshot): Timed[] {
   const checked = new Map<string, number>();
   for (const item of snapshot.views.values()) {
     if (
-      item.kind !== "checkin" ||
+      !("checked_in_at" in item.data) ||
+      !("item_id" in item.config) ||
       item.links.sessions !== view.id ||
       !item.config.item_id ||
       !item.data.checked_in_at
@@ -100,3 +104,19 @@ export function agenda(snapshot: CardSnapshot): ActivityHome["schedule"] {
   );
   return { current: current?.session ?? null, next: next[0] ?? null, upcoming: next, previous };
 }
+
+export function progressOf(view: ActivityView, snapshot: CardSnapshot): ActivityHomeModule {
+  if (view.kind !== "schedule") throw new Error("入口与板块类型不一致");
+  const { items } = view.config;
+  // 环节开始前就能查阅和收藏。具体开场时间由当前和下一个环节提供。
+  const status = snapshot.ended ? "readonly" : items.length ? "available" : "blocked";
+  return {
+    ...base(view, status, items.length ? ["view", "favorite"] : ["view"]),
+    kind: view.kind,
+    total: items.length,
+    favorites: view.data.favorites.length,
+    conflicts: view.data.conflicts?.length ?? 0,
+  };
+}
+
+export default { progress: progressOf, agenda };
