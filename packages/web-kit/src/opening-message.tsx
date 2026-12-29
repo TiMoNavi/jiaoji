@@ -1,23 +1,21 @@
 "use client";
 
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { RotateCw, X } from "lucide-react";
-import { draftApplication } from "@jiaoji/api-client";
-import { ApplicationSource, type ApplicationDraft, type PersonDetail } from "@jiaoji/schema";
-import type { EventPeer, Friend } from "./contacts";
-import { Cloud } from "./components/flow/cloud";
+import type { PersonDetail } from "@jiaoji/schema";
+import type { Friend } from "./contacts";
 import { hideContacts } from "./components/flow/store";
 import { CONTACT_KIND_NAME } from "./lib/me";
 import { copyChannel } from "./opening-message.copy";
+import { containsContact, useDraft, type DraftProps } from "./opening-message.topics";
+import { DraftSources, TopicPicker } from "./opening-message.picker";
 import "./opening-message.css";
 
-type Props = {
+export { applicationReference, draftRequests } from "./opening-message.topics";
+
+type Props = DraftProps & {
   name: string;
-  source?: EventPeer;
-  busy: boolean;
   error?: string;
-  supplement?: boolean;
-  draft?: { value?: string; edit: (value: string) => void };
   onSend: (message: string) => void;
   onCancel: () => void;
 };
@@ -43,115 +41,6 @@ export function openingTopics(detail: PersonDetail & { card?: { work: string[] }
   return choices(detail.card?.work ?? []);
 }
 
-export function applicationReference(source?: EventPeer) {
-  return ApplicationSource.safeParse({
-    event_id: source?.eventId,
-    target_id: source?.targetId,
-    recommendation_id: source?.recommendationId,
-  }).data;
-}
-
-function containsContact(value: string) {
-  return hideContacts(value) !== value || /［.+?已隐藏］/u.test(value);
-}
-
-// 只有最近一次明确起草可写回编辑框。手写、关闭或换人时，即使网络忽略取消也不能覆盖。
-export function draftRequests() {
-  let current: AbortController | undefined;
-  function cancel() {
-    current?.abort();
-    current = undefined;
-  }
-  async function start(
-    source: EventPeer,
-    variant: number,
-    finish: (draft?: ApplicationDraft) => void,
-  ) {
-    cancel();
-    const ref = applicationReference(source);
-    if (!ref) return;
-    const controller = (current = new AbortController());
-    await Promise.resolve();
-    if (controller.signal.aborted) return;
-    try {
-      const value = await draftApplication({ ...ref, variant }, controller.signal);
-      if (controller.signal.aborted) return;
-      finish([value.message, value.mine, value.theirs].some(containsContact) ? undefined : value);
-    } catch {
-      if (!controller.signal.aborted) finish();
-    } finally {
-      if (current === controller) current = undefined;
-    }
-  }
-  return { start, cancel };
-}
-
-type Status = "loading" | "edited" | "failed" | ApplicationDraft;
-function useDraft(props: Props) {
-  const { source, draft, supplement, busy } = props;
-  const enabled = !!applicationReference(source) && !supplement;
-  const [queue] = useState(draftRequests);
-  const [local, setLocal] = useState("");
-  const [status, setStatus] = useState<Status>("edited");
-  const version = useRef(0);
-  const value = draft?.value ?? local;
-  const update = draft?.edit ?? setLocal;
-  function suggest() {
-    if (!enabled || !source || busy || document.hidden) return;
-    setStatus("loading");
-    void queue.start(source, version.current++ % 101, (result) => {
-      if (document.hidden) return;
-      if (result) update(result.message);
-      setStatus(result ?? "failed");
-    });
-  }
-  const initial = useEffectEvent(() => {
-    version.current = 0;
-    if (draft?.value === undefined) suggest();
-  });
-  useEffect(() => {
-    initial();
-    return queue.cancel;
-  }, [queue, source?.eventId, source?.recommendationId, source?.targetId, enabled]);
-  useEffect(() => {
-    if (busy) queue.cancel();
-  }, [busy, queue]);
-  function edit(note: string) {
-    queue.cancel();
-    setStatus("edited");
-    update(note);
-  }
-  return { value, status, edit, suggest, enabled, cancel: queue.cancel };
-}
-
-function DraftStatus({ status }: { status: Status }) {
-  const description =
-    status === "loading"
-      ? "AI 正在起草，你也可以直接写。"
-      : status === "failed"
-        ? "AI 暂时没写好，可以自己写，或换一种说法。"
-        : status === "edited"
-          ? "写下你在做什么，想和 TA 聊什么。"
-          : "AI 写了一版，你可以直接修改。";
-  return (
-    <div className="jj-opening-ai" role="status">
-      <Cloud className="jj-opening-cloud" />
-      <span>{description}</span>
-    </div>
-  );
-}
-
-function DraftSources({ status }: { status: Status }) {
-  if (typeof status === "string") return null;
-  return (
-    <details className="jj-opening-basis">
-      <summary>参考了你和 TA 的两段原话</summary>
-      <p>你写的「{status.mine}」</p>
-      <p>TA 写的「{status.theirs}」</p>
-    </details>
-  );
-}
-
 type Editor = Pick<Props, "busy" | "supplement"> & {
   form: ReturnType<typeof useDraft>;
   close: () => void;
@@ -159,7 +48,6 @@ type Editor = Pick<Props, "busy" | "supplement"> & {
 function EditorHeader({ name, form, busy, supplement, close }: Editor & { name: string }) {
   return (
     <>
-      {" "}
       <div className="jj-opening-title">
         <h2>{supplement ? "给" + name + "补一句" : "想认识" + name}</h2>
         <button
@@ -173,7 +61,7 @@ function EditorHeader({ name, form, busy, supplement, close }: Editor & { name: 
         </button>
       </div>
       {form.enabled ? (
-        <DraftStatus status={form.status} />
+        <TopicPicker form={form} busy={busy} />
       ) : (
         <p>
           {supplement
@@ -189,7 +77,7 @@ type Controls = Editor & { send: () => void; disabled: boolean };
 function EditorActions({ form, busy, supplement, close, send, disabled }: Controls) {
   return (
     <div className="jj-opening-actions">
-      {form.enabled ? (
+      {form.selected ? (
         <button
           className="jj-opening-variant"
           type="button"
@@ -199,15 +87,45 @@ function EditorActions({ form, busy, supplement, close, send, disabled }: Contro
           <RotateCw size={16} />
           换一种说法
         </button>
-      ) : (
+      ) : !form.enabled ? (
         <button className="jj-opening-variant" type="button" disabled={busy} onClick={close}>
           先不发
         </button>
-      )}
-      <button className="jj-opening-send" type="button" disabled={busy || disabled} onClick={send}>
-        {busy ? "正在发送…" : supplement ? "发送补充" : "发送申请"}
+      ) : null}
+      <button
+        className="jj-opening-send"
+        type="button"
+        disabled={busy || disabled || form.checking}
+        onClick={send}
+      >
+        {busy ? "正在发送…" : form.checking ? "正在核对…" : supplement ? "发送补充" : "发送申请"}
       </button>
     </div>
+  );
+}
+
+function EditorField({ form, supplement, busy }: Omit<Editor, "close">) {
+  return (
+    <textarea
+      aria-label={supplement ? "补充留言" : "申请理由"}
+      value={form.value}
+      rows={4}
+      maxLength={500}
+      disabled={busy}
+      placeholder={supplement ? "想再补充什么？" : "也可以直接自己写"}
+      onChange={(event) => form.edit(event.target.value)}
+    />
+  );
+}
+
+function Expired({ close }: { close: () => void }) {
+  return (
+    <section className="jj-opening">
+      <p role="alert">登录账号已变化，请重新打开申请。</p>
+      <button type="button" className="jj-opening-variant" onClick={close}>
+        关闭
+      </button>
+    </section>
   );
 }
 
@@ -220,24 +138,17 @@ function MessageEditor(props: Props) {
     form.cancel();
     onCancel();
   }
-  function send() {
-    if (!message || warning || busy || document.hidden) return;
-    form.edit(message);
+  if (form.expired) return <Expired close={close} />;
+  async function send() {
+    if (!message || warning || busy || form.status === "loading" || document.hidden) return;
+    if (!(await form.verify())) return;
     onSend(message);
   }
   return (
     <section className="jj-opening">
       <EditorHeader name={name} form={form} busy={busy} supplement={supplement} close={close} />
-      <textarea
-        aria-label={supplement ? "补充留言" : "申请理由"}
-        value={form.value}
-        rows={4}
-        maxLength={500}
-        disabled={busy}
-        placeholder={supplement ? "想再补充什么？" : "写一句你想认识 TA 的理由"}
-        onChange={(event) => form.edit(event.target.value)}
-      />
-      <DraftSources status={form.status} />
+      <EditorField form={form} busy={busy} supplement={supplement} />
+      <DraftSources status={form.status} selected={form.selected} />
       {(warning || error) && <p role="alert">{warning || error}</p>}
       <EditorActions
         form={form}
@@ -245,7 +156,7 @@ function MessageEditor(props: Props) {
         supplement={supplement}
         close={close}
         send={send}
-        disabled={!message || !!warning}
+        disabled={!message || !!warning || form.status === "loading"}
       />
     </section>
   );
@@ -259,6 +170,7 @@ export function OpeningMessage(props: Props) {
         source?.eventId,
         source?.targetId,
         source?.recommendationId,
+        source?.origin,
         name,
         !!props.supplement,
       ].join("/")}

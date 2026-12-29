@@ -65,6 +65,18 @@ it("只给出对方作为读者能引用的原话，核对原推荐，不再申�
     mine: [reverse.extra.text],
     theirs: [s.other.cite[0]!.text],
     revision: expect.stringMatching(/^[a-f0-9]{64}$/u),
+    topics: {
+      revision: result.revision,
+      automatic: null,
+      items: [
+        {
+          kind: "hello",
+          label: "只是想认识一下",
+          mine: reverse.extra.text,
+          theirs: s.other.cite[0]!.text,
+        },
+      ],
+    },
   });
   expect(MATCH_INTERNAL.applicationFacts.output.parse(result)).toEqual(result);
   expect(await read()).toEqual(result);

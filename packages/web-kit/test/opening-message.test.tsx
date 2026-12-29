@@ -1,4 +1,5 @@
 import { copyChannel } from "../src/opening-message.copy";
+import { DraftSources, TopicPicker } from "../src/opening-message.picker";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, expect, it, vi } from "vitest";
 import {
@@ -62,11 +63,42 @@ it("打开只给可编辑的草稿，不代发，不在界面露出不可用的�
     <OpeningMessage name="乔木" source={source} busy={false} onSend={onSend} onCancel={vi.fn()} />,
   );
   expect(html).toContain("想认识乔木");
-  expect(html).toContain("换一种说法");
+  expect(html).toContain("正在核对可以聊的话题");
+  expect(html).not.toContain("换一种说法");
   expect(html).toContain("发送申请");
   expect(html).not.toContain("确认发送");
   expect(html).not.toContain("test@example.invalid");
   expect(onSend).not.toHaveBeenCalled();
+});
+
+it("三项话题只选中一个，按所选方向展开本人、对方及这场想找的原话", () => {
+  const need = "我想找人画路线图";
+  const topics = {
+    revision: "fresh",
+    automatic: "mine" as const,
+    items: [
+      { kind: "mine" as const, label: need },
+      { kind: "theirs" as const, label: "TA 想找人整理路标" },
+      { kind: "hello" as const, label: "只是想认识一下" },
+    ],
+  };
+  const status = { ...draft, need };
+  const html = renderToStaticMarkup(
+    <>
+      <TopicPicker form={{ topics, selected: "mine", status, pick: vi.fn() }} busy={false} />
+      <DraftSources status={status} selected="mine" />
+    </>,
+  );
+  expect(html.match(/aria-pressed="true"/gu)).toHaveLength(1);
+  expect(html.match(/aria-pressed="false"/gu)).toHaveLength(2);
+  expect(html).toContain("你想和 TA 聊什么？");
+  expect(html).toContain("<details");
+  expect(html).toContain("你这场想找「" + need + "」");
+  expect(html).toContain("你写的「" + draft.mine + "」");
+  expect(html).toContain("TA 写的「" + draft.theirs + "」");
+  const reverse = renderToStaticMarkup(<DraftSources status={status} selected="theirs" />);
+  expect(reverse).toContain("TA这场想找「" + need + "」");
+  expect(renderToStaticMarkup(<DraftSources status="edited" selected="mine" />)).toBe("");
 });
 it("没有公开话题时不编造经历，空白禁发，重试前能看到原因", () => {
   const html = renderToStaticMarkup(

@@ -27,7 +27,12 @@ async function result(reply: Response, options: DraftOptions, task: DraftTask<un
   const text = first?.message?.content;
   if (typeof text !== "string" || (first?.finish_reason && first.finish_reason !== "stop"))
     throw new Error("起草中断");
-  return JSON.parse(text) as unknown;
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    // 模型有正常回复但没有按约定返回 JSON，也算本次核对未通过。
+    return null;
+  }
 }
 
 export async function complete(
