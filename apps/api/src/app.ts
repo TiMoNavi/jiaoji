@@ -11,7 +11,10 @@ import {
   EVENT_INTERNAL,
   MATCH_INTERNAL,
   NOTIFY_INTERNAL,
+  NOTIFY_READ,
   CONTACT_INTERNAL,
+  CONTACT_SUBMISSION,
+  SIGNUP_DIRECTORY,
   SIGNUP_INTERNAL,
   IDENTITY_INTERNAL,
   MATERIAL_INTERNAL,
@@ -24,6 +27,9 @@ import { createMemberHome } from "./home";
 import { createMeModule } from "./me";
 import { createReports } from "./reports";
 import { createInterviewAvatar } from "./me/interview-avatar";
+import { createDirectory } from "./directory";
+import { introductionRoutes } from "./introduction";
+import { createNotifications } from "./notifications";
 
 export interface EntryOptions extends Omit<GatewayOptions, "local" | "join"> {
   /** 站点来源，写接口只接受本站页面的请求 */
@@ -49,15 +55,15 @@ function clients({ urls, token, fetch }: EntryOptions) {
   return {
     identity: client("identity", IDENTITY_INTERNAL),
     materials: client("material", MATERIAL_INTERNAL),
-    contacts: client("contact", CONTACT_INTERNAL),
+    contacts: client("contact", { ...CONTACT_INTERNAL, ...CONTACT_SUBMISSION }),
     profiles: client("profile", PROFILE_INTERNAL),
-    signups: client("signup", SIGNUP_INTERNAL),
+    signups: client("signup", { ...SIGNUP_INTERNAL, ...SIGNUP_DIRECTORY }),
     activities: client("activity", ACTIVITY_INTERNAL),
     rosters: client("roster", ROSTER_INTERNAL),
     events: client("event", EVENT_INTERNAL),
     assistants: client("assistant", ASSISTANT_INTERNAL),
     match: client("match", MATCH_INTERNAL),
-    notifications: client("notify", NOTIFY_INTERNAL),
+    notifications: client("notify", { ...NOTIFY_INTERNAL, ...NOTIFY_READ }),
     agent: client("agent", AGENT_INTERNAL),
   };
 }
@@ -68,7 +74,8 @@ export function createEntry(options: EntryOptions) {
   const authenticate = remoteSession(readers.identity);
   const me = createMeModule(authenticate, origin, readers);
   const reports = createReports(authenticate, origin, readers);
-  const home = createMemberHome(authenticate, origin, readers);
+  const notifications = createNotifications(authenticate, origin, readers);
+  const home = createMemberHome(authenticate, origin, { ...readers, notifications });
   const avatar = createInterviewAvatar(
     authenticate,
     origin,
@@ -76,7 +83,15 @@ export function createEntry(options: EntryOptions) {
     me.setAvatar,
     remoteConversations(readers.agent),
   );
-  const { app } = createApp([me.register, avatar.register, reports.register, home.register]);
+  const { app } = createApp([
+    me.register,
+    avatar.register,
+    reports.register,
+    home.register,
+    createDirectory(authenticate, origin, readers).register,
+    introductionRoutes(authenticate, origin, readers),
+    notifications.register,
+  ]);
   return createGateway({
     urls: options.urls,
     fetch: options.fetch,

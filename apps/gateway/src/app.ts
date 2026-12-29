@@ -65,7 +65,7 @@ function proxyResponse(response: Response) {
 }
 
 async function dispatch(options: GatewayOptions, request: Request, url: URL, headers: Headers) {
-  const service = routeFor(url.pathname);
+  const service = routeFor(url.pathname, request.method);
   const init = requestOptions(request, request.method, headers);
   if (!service) return options.local(new Request(request.url, init));
 
