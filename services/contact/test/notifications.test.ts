@@ -66,11 +66,13 @@ it("接受只通知发起人一次，原申请随即过期，回应不包含介�
   expect(await db.select().from(contactAccessLog)).toEqual([]);
 });
 
-it("忽略不发回应，再次申请是独立版本，旧目标和旧版本均不可复用", async () => {
-  const { receiver, submit, decide, send, notices, open } = modelClub(db);
+it("跳过且重试不发新通知，撤回重发的通知与原通知互不通用", async () => {
+  const { receiver, submit, decide, send, notices, open, withdraw } = modelClub(db);
   const first = await submit();
   expect((await decide(first, "ignored")).status).toBe(200);
+  expect(await (await send()).json()).toEqual({ id: first, status: "pending", already_sent: true });
   expect(await notices()).toHaveLength(1);
+  expect((await withdraw(first)).status).toBe(200);
   const second = await submit();
   expect(second).not.toBe(first);
   expect(await (await send()).json()).toMatchObject({ id: second, already_sent: true });

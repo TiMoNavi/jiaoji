@@ -11,7 +11,8 @@ import type { contactGrants } from "./db";
 
 export interface Directory {
   identity: Pick<InternalApi<typeof IDENTITY_INTERNAL>, "cards">;
-  signups: Pick<InternalApi<typeof SIGNUP_INTERNAL>, "roster">;
+  signups: Pick<InternalApi<typeof SIGNUP_INTERNAL>, "roster"> &
+    Partial<Pick<InternalApi<typeof SIGNUP_INTERNAL>, "memberships">>;
   events: Pick<InternalApi<typeof EVENT_INTERNAL>, "gates">;
   clock?: () => Date;
   pendingLimit?: number;
@@ -150,6 +151,23 @@ export function requireOpen(scope: Access, eventId: string | null) {
     throw new AppError("conflict", "活动已结束或未开放，请返回活动查看详情");
 }
 
+export function admissions(scope: Access, pair: EventPair & { eventId: string }) {
+  const room = scope.rosters.get(pair.eventId);
+  const requester = room?.get(pair.requesterId);
+  const target = room?.get(pair.targetId);
+  const requesterAdmissionId = requester?.admission_id;
+  const targetAdmissionId = target?.admission_id;
+  const at = now(scope.directory);
+  if (
+    !requesterAdmissionId ||
+    !targetAdmissionId ||
+    !unchanged(requester, requesterAdmissionId, at) ||
+    !unchanged(target, targetAdmissionId, at)
+  )
+    return;
+  return { requesterAdmissionId, targetAdmissionId };
+}
+
 export function bind(scope: Access, pair: EventPair & { eventId: string }) {
   const room = scope.rosters.get(pair.eventId);
   if (!scope.cards.has(pair.targetId) || !scope.cards.has(pair.requesterId)) {
@@ -159,18 +177,11 @@ export function bind(scope: Access, pair: EventPair & { eventId: string }) {
   if (!room?.has(pair.requesterId) || !room.has(pair.targetId)) {
     throw new AppError("forbidden", "双方都需入场后才能发送介绍请求");
   }
-  const requesterAdmissionId = room.get(pair.requesterId)?.admission_id;
-  const targetAdmissionId = room.get(pair.targetId)?.admission_id;
-  const at = now(scope.directory);
-  if (
-    !requesterAdmissionId ||
-    !targetAdmissionId ||
-    !unchanged(room.get(pair.requesterId), requesterAdmissionId, at) ||
-    !unchanged(room.get(pair.targetId), targetAdmissionId, at)
-  ) {
+  const current = admissions(scope, pair);
+  if (!current) {
     throw new AppError("conflict", "暂时无法核对入场记录，请刷新后再试");
   }
-  return { requesterAdmissionId, targetAdmissionId };
+  return current;
 }
 
 /** 旧入口没带场次时，仅有一个仍开放的共同活动才可推定。 */

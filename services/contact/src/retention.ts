@@ -18,7 +18,10 @@ export async function introductionCounts(db: Db, eventId: string) {
   const counts = await db
     .select({
       sent: count(),
-      accepted: sql<number>`count(*) filter (where ${grants.status} = 'accepted')`.mapWith(Number),
+      accepted:
+        sql<number>`count(*) filter (where ${grants.status} in ('accepted','disconnected'))`.mapWith(
+          Number,
+        ),
     })
     .from(grants)
     .where(and(eq(grants.eventId, eventId), eq(grants.via, "request")))
@@ -38,7 +41,7 @@ async function accumulate(tx: Transaction, rows: Archived[]) {
     if (!row.eventId || row.via !== "request") continue;
     const value = byEvent.get(row.eventId) ?? { eventId: row.eventId, sent: 0, accepted: 0 };
     value.sent++;
-    if (row.status === "accepted") value.accepted++;
+    if (row.status === "accepted" || row.status === "disconnected") value.accepted++;
     byEvent.set(row.eventId, value);
   }
   const values = [...byEvent.keys()].sort().map((event) => byEvent.get(event)!);

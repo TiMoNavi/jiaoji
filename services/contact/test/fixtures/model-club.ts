@@ -110,7 +110,8 @@ function requests(db: Db, services: ReturnType<typeof sources>, sender: string, 
     if (response.status !== 201) throw new Error(`创建虚构介绍失败（${response.status}）`);
     return ((await response.json()) as { id: string }).id;
   };
-  return { send, decide, submit };
+  const withdraw = (id: string) => call(sender, "PATCH", "/" + id, { action: "withdraw" });
+  return { send, decide, submit, withdraw };
 }
 
 export function modelClub(db: Db) {

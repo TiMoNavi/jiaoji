@@ -80,14 +80,18 @@ it("来自推荐的请求必须同时属于本人、对方和本场，仅发起�
   expect(JSON.stringify(eventNotice)).not.toContain(recommendation_id);
 });
 
-it("忽略后重试原请求不重复，不透露选择，再次主动发起才生成新介绍", async () => {
-  const { submit, event, send, alice, bob, decide, api } = campus(db);
+it("跳过后重试或换请求编号都沿用待处理回执，先撤回才能发新申请", async () => {
+  const { submit, event, send, alice, bob, decide, api, call } = campus(db);
   const request_id = randomUUID();
   const first = await submit(alice, bob, event, { request_id });
   await decide(first, bob, "ignored");
   const replay = await send(alice, bob, event, { request_id });
   expect(replay.status).toBe(200);
-  expect(await replay.json()).toMatchObject({ id: first, already_sent: true, status: "sent" });
+  const original = { id: first, already_sent: true, status: "pending" };
+  expect(await replay.json()).toEqual(original);
+  const again = await send(alice, bob, event, { request_id: randomUUID() });
+  expect(await again.json()).toEqual(original);
+  expect((await call(alice, "requests/" + first, "PATCH", { action: "withdraw" })).ok).toBe(true);
   const second = await submit(alice, bob, event, { request_id: randomUUID() });
   expect(second).not.toBe(first);
   expect(

@@ -16,6 +16,7 @@ function participants() {
   const rooms = new Map<string, Map<string, Member>>();
   const published = new Map<string, EventGate>();
   const people = new Map<string, string>();
+  const handles = new Map<string, string>();
   function arrive(eventId: string, id: string) {
     const seat: Member = {
       id,
@@ -49,7 +50,7 @@ function participants() {
     for (const member of ids) arrive(id, member);
     return id;
   }
-  return { rooms, published, people, arrive, host };
+  return { rooms, published, people, handles, arrive, host };
 }
 
 function signupsFor({ rooms }: ReturnType<typeof participants>) {
@@ -113,7 +114,7 @@ function directory(group: ReturnType<typeof participants>) {
             id,
             status: people.get(id)!,
             displayName: "搭桥人",
-            handle: null,
+            handle: group.handles.get(id) ?? null,
             avatarUpdatedAt: null,
           })),
       };
@@ -162,7 +163,7 @@ export function campus(db: Db, options: Settings = {}) {
   const charlie = randomUUID();
   const event = group.host([alice, bob, charlie]);
   const api = createContactApi(db, key, services);
-  const book = createContactBook(db, key);
+  const book = createContactBook(db, key, services);
   const handlers = routes(db, key, services);
   const submit = async (sender = alice, target = bob, eventId = event, extra: object = {}) => {
     const sent = await handlers.send(sender, target, eventId, extra);

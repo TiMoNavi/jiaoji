@@ -186,6 +186,14 @@ it("仅 match 可查反馈资格、仅 api 可取本人计数，契约不接收�
   expect(Object.keys(contactCallers("incomingSource", callers))).toEqual(["match"]);
   expect(Object.keys(contactCallers("availableIntroductions", callers))).toEqual(["notify"]);
   expect(Object.keys(contactCallers("pending", callers))).toEqual(["api"]);
+  for (const method of [
+    "contactSection",
+    "contactImage",
+    "qrSettings",
+    "setQrAudience",
+    "confirmRead",
+  ])
+    expect(Object.keys(contactCallers(method, callers))).toEqual(["api"]);
   const { pending, meetingSource } = CONTACT_INTERNAL;
   const pair = { event_id: randomUUID(), user_id: randomUUID() };
   expect(pending.input.safeParse({ ...pair, grant_id: randomUUID() }).success).toBe(false);
@@ -216,7 +224,17 @@ it("旧共享令牌不能访问需要区分调用者的新接口", async () => {
       throw Error("不应发起内部调用");
     },
   });
-  for (const method of ["pending", "meetingSource", "availableIntroductions", "incomingSource"]) {
+  for (const method of [
+    "pending",
+    "meetingSource",
+    "availableIntroductions",
+    "incomingSource",
+    "contactSection",
+    "contactImage",
+    "qrSettings",
+    "setQrAudience",
+    "confirmRead",
+  ]) {
     const response = await app.request("/internal/contact/" + method, {
       method: "POST",
       headers: { Authorization: "Bearer " + token },
