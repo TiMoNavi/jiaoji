@@ -110,6 +110,34 @@ it("事实核对只采用本轮交过来的本人消息，不把工具参数当�
   expect((await chat.chat(identity)).info.location).toEqual("河岸一楼");
 });
 
+it("原话已遮蔽时按联系方式拒绝写入，同批其他字段仍分别核验", async () => {
+  const { delegated, identity, propose, chat } = await scene();
+  const quote = "咨询 bridge@example.invalid";
+  const person = delegated({ userTextCount: 1, userTexts: ["咨询 [CONTACT_EMAIL_1]"] });
+  const result = eventPropose.output.parse(
+    await propose(person, [
+      { field: "agenda", origin: "said", quote, value: [{ time: "09:30", title: quote }] },
+      { field: "description", origin: "ai", value: "欢迎来信 [CONTACT_EMAIL_1]" },
+      { field: "location", origin: "said", quote: "在河岸集合", value: "河岸" },
+      { field: "title", origin: "ai", value: "纸桥工坊" },
+    ]),
+  );
+  const reason = "联系方式不写进活动页面，请换个说法";
+  expect(result.applied).toEqual(["title"]);
+  expect(result.rejected).toEqual([
+    { field: "agenda", reason },
+    { field: "description", reason },
+    { field: "location", reason: expect.stringContaining("找不到这句原话") },
+  ]);
+  expect(JSON.stringify(result)).not.toMatch(/bridge@example|CONTACT_EMAIL/);
+  expect((await chat.chat(identity)).info).toMatchObject({
+    title: "纸桥工坊",
+    agenda: [],
+    description: "",
+    location: "",
+  });
+});
+
 it("待确认的类别只能由原会话本人确认，同一决定不重复执行", async () => {
   const { identity, delegated, propose, chat } = await scene();
   await propose(delegated(), [{ field: "kind", origin: "ai", value: "academic" }]);

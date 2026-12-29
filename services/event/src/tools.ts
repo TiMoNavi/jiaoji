@@ -116,6 +116,11 @@ function saidInConversation(texts: string[], quote: string) {
   return wanted.length >= 2 && texts.some((text) => squash(text).includes(wanted));
 }
 function reject(texts: string[], op: EventDraftOp, audience: string): string | undefined {
+  // 对话中的联系方式已经遮蔽，先检查写入值，避免把拒绝原因误报成找不到原话。
+  const text = JSON.stringify(op.value ?? "");
+  if (PLACEHOLDER.test(text) || redactContacts(text).items.length > 0) {
+    return "联系方式不写进活动页面，请换个说法";
+  }
   const clearing = isClear(op.value);
   if (isEventFactField(op.field) && !clearing) {
     if (op.origin !== "said" || !op.quote) {
@@ -126,14 +131,10 @@ function reject(texts: string[], op: EventDraftOp, audience: string): string | u
     }
   }
   if (clearing && CLEARED[op.field] === undefined) return "这一项不能清空，只能改成别的值";
-  const text = JSON.stringify(op.value ?? "");
   if ((PUBLIC_COPY as readonly string[]).includes(op.field)) {
     if (AUDIENCE_TALK.test(text) || (audience.length >= 4 && text.includes(audience))) {
       return "面向人群只写进 audience 字段，公开文字里不要写适合谁、欢迎谁，也不要放面向人群的原话";
     }
-  }
-  if (PLACEHOLDER.test(text) || redactContacts(text).items.length > 0) {
-    return "联系方式不写进活动页面，请换个说法";
   }
   return undefined;
 }
