@@ -1,32 +1,28 @@
 # 现在的后端长什么样
 
-2026-12-29 按阶段 3 第四轮修订代码核对。交集以办活动为主线。参加者通过报名后就能进场，做画像由本人决定。发布画像才能使用推荐。后端已有 15 个业务服务，其中 14 个有自己的表。`apps/api` 负责拼页面和报表，服务名是 `api`，网关配置里叫 `core`。
-
-本页说明网页请求由谁处理、数据存在哪里、服务之间怎样配合。设计沿革见[微服务架构](13-microservices.md)和[决定记录](10-decisions.md)，第一版逐项要求见[开发步骤与验收](../product/plan.md)，实际跑过的检查见[进度](../progress.md)。
+2026-12-29 按阶段 3B 的合并改动更新。活动是主线。报名通过就能入场，画像由本人选择是否发布，找人推荐需要已发布画像。后端有七个业务进程，保留十五个原模块。入口承担转发和页面拼装，不能连接数据库。见[设计依据](13-microservices.md)、[决定记录](10-decisions.md)、[产品规划](../product/plan.md)和[验证进度](../progress.md)。
 
 ## 整体
 
-图里按用途归组。实线表示页面转发或服务请求，虚线表示要单独开启的开发预览。每个服务可以调用谁，见下方的依赖表。
+实线表示同步请求，虚线表示可选组件或后台工作。图里只展示主要路径。完整调用方向见下表。
 
-```mermaid
+~~~mermaid
 flowchart TB
-  browser["浏览器"] --> app["apps/app 登录应用和统一入口"]
-  app --> site["apps/site 公开站"]
-  app -.-> preview["apps/devtools 开发预览"]
-  app --> gateway["apps/gateway 分发 /api 请求"]
-  site --> gateway
-  preview --> gateway
-  gateway --> api["apps/api 活动首页、个人资料和统计"]
-  gateway --> host["办活动<br/>event · share · signup · roster"]
-  gateway --> live["现场与通知<br/>activity · notify"]
-  gateway --> person["账号与资料<br/>identity · onboarding · profile · material"]
-  gateway --> people["推荐与联系<br/>match · contact"]
-  gateway --> chat["对话与开关<br/>agent · assistant"]
-  live -->|仅 activity| file["file 内部文件服务"]
-  person -->|仅 profile| file
-```
+  browser[浏览器] --> app[登录应用和公开站]
+  app --> entry[4200 统一入口]
+  entry --> identity[账号]
+  entry --> file[文件]
+  entry --> event[活动]
+  entry --> contact[联系方式]
+  entry --> profile[画像]
+  entry --> match[找人]
+  entry --> agent[对话]
+  agent --> LibreChat
+  file -.-> parser[文档解析]
+  worker[后台任务] -.-> Redis
+~~~
 
-### 从哪里看页面
+### 浏览器入口
 
 [启动脚本](../../apps/app/scripts/zones.mjs)让两个产品站点分别运行。浏览器只需打开应用入口，路径由[应用配置](../../apps/app/next.config.ts)转发。以下端口是本机默认值。
 
@@ -42,88 +38,79 @@ flowchart TB
 
 ## 网关把请求送到哪里
 
-[网关](../../apps/gateway/src/app.ts)只转发 `/api/*`，自行响应 `/healthz`，不向网页开放 `/internal/*` 和 `/mcp`。网关去掉客户端传来的内部请求头，分配请求编号。表内路径省略 `/api`，展示常用入口。[分发规则](../../apps/gateway/src/routes.ts)先认具体路径，再看前缀。未命中规则或未配置对应地址时，网关交给 `api`。它只处理自己注册的路径。
+[网关](../../apps/gateway/src/app.ts)只转发 `/api/*`，自行响应 `/healthz`，不向网页开放 `/internal/*` 和 `/mcp`。网关去掉客户端传来的内部请求头，分配请求编号。入口内还直接处理两种名单的读取、发送好友申请、读取和打开通知。表内路径省略 `/api`，展示常用入口。[分发规则](../../apps/gateway/src/routes.ts)先认具体路径，再看前缀。请求在入口内拼装或转交给归属模块的宿主。只有已注册的路径会处理。
 
 | 归属 | 常用入口 | 谁处理什么 |
 | --- | --- | --- |
-| [api](../../apps/api/src/app.ts) | `/events/:id/home`、`/me`、`/profiles/:handle`、`/avatars/:handle`、`/reports/events/:id` | 活动首页、个人摘要、头像、本人联系渠道、统计和 CSV 导出。撤回发布的 `DELETE /me/profile` 也从这里进入 |
+| [api](../../apps/api/src/app.ts) | `/events/:id/home`、`/me`、`/profiles/:handle`、`/avatars/:handle`、`/reports/events/:id` | 活动首页、名单读取、通知核验、发送好友申请、个人摘要、头像、本人联系渠道、统计和 CSV 导出。撤回发布的 `DELETE /me/profile` 也从这里进入 |
 | [event](../../services/event/src) | `/events` 和活动下的 `setup`、`publish`、`code`、`phases`、`posts`、`photos`、`content-reports` | 建场、复制、发布、换码、时段、广场、公告、相册和相关举报 |
 | [share](../../services/share/src) | `/invites/:code`、`/invites/:code/poster/:posterId`、`/events/:id/poster` | 活动邀请和海报。个人主页分享走公开站和画像服务 |
-| [signup](../../services/signup/src) | `/invites/:code/join`、`/invites/:code/people`、`/events/:id/members`、`/events/:id/leave` | 报名、审批、成员、职责、退出和移出 |
+| [signup](../../services/signup/src) | `/invites/:code/join`、`/events/:id/members`、`/events/:id/leave` | 报名、审批、成员写操作、职责、退出和移出 |
 | [roster](../../services/roster/src) | `/events/:id/roster`、`/events/:id/roster/form`、`/roster/lookup`、`/roster/claim` | 名单、核验、认领、报名题和答卷 |
 | [activity](../../services/activity/src) | `/events/:id/activities` 及子路径 | 日程、签到、组队、项目看板、比赛、打卡、抽奖，以及队伍和作品举报、项目附件、活动评价 |
-| [notify](../../services/notify/src) | `/events/:eventId/notifications` 及子路径 | 本场站内通知、已读进度、打开前复核去向 |
+| [notify](../../services/notify/src) | `/events/:eventId/notifications` 及子路径 | 保留已读写入口，读取与打开由入口拼装后复核 |
 | [identity](../../services/identity/src) | `/auth`、`/account` | 登录、注册、会话、账号资料、授权和注销 |
 | [onboarding](../../services/onboarding/src) | `/me/onboarding` | 进场资料的保存和读取。报名资格和画像发布分别检查 |
 | [material](../../services/material/src) | `/materials` 及子路径 | 本人上传的材料、提交的链接、解析结果和照片说明 |
 | [profile](../../services/profile/src) | `/me/profile/*`、`/profiles/:handle/page`、`/profiles/:handle/media/:mediaId` | 快填、草稿、访谈、照片、预览、核对经历短句、发布、按读者提供主页和图片 |
 | [match](../../services/match/src) | `/match/events/:eventId` 下的 `needs`、`discover`、`planet`、`teams/:board/:team/people` 和反馈接口，另有 `/match/people/:id`、`/match/exposure` | 本场需要、发现、星球名单及复核、队伍找人、人物详情、曝光控制、见面和分享反馈 |
-| [contact](../../services/contact/src) | `/contacts/requests`、`/contacts/inbox` | 申请、补句、撤回、暂放、一次同意成为好友，按双方授权交付联系方式 |
+| [contact](../../services/contact/src) | `/contacts/requests`、`/contacts/inbox` | 申请读取、补句、撤回、暂放、一次同意成为好友，按双方授权交付联系方式 |
 | [assistant](../../services/assistant/src) | `/assistants/events/:eventId` 及子路径 | 管理者设置本场助手能做什么 |
-| [agent](../../services/agent/src) | `/conversations/:id` 下的 `access`、`turns`、`stream`、`skills` 及 `/conversations/drafts/` 下的 `application`、`stories` | 重新核验对话和图表权限，发送和接收消息。独立起草申请理由与经历短句，没有发送申请或发布画像的能力 |
+| [agent](../../services/agent/src) | `/conversations/:id` 下的 `access`、`turns`、`stream`、`skills` 及 `/conversations/drafts/` 下的 `application`、`stories` | 接手建场、活动预览和确认的会话入口，重新核验对话和图表权限，发送和接收消息。独立起草申请理由与经历短句，没有发送申请或发布画像的能力 |
 | [file](../../services/file/src) | 仅内部接口 | 由 `activity` 核对项目附件权限，由 `profile` 核对画像照片权限，文件服务管理存取与检查 |
 
 **本人预览和写入。** `GET /me/profile/draft` 和 `GET /account/consents` 返回本人的 `owner_id`。新版页面在 `POST /conversations/drafts/stories`、`POST /me/profile/publish`、`PATCH /account/consents/match` 带上这个编号。它只用来核对预览与当前登录是否同一人。账号冲突返回 409，服务不会按提交的编号代别人操作。推荐设置写入成功返回 204 空响应。旧请求没有这个字段时继续要求本人登录，缺少跨窗核对。起草只把已核准的经历原文交给模型，不把这个编号交给模型。见 [D122](10-decisions.md)。
 
 ## 各服务的表和对外依赖
 
-每行列出一个服务能调用的内部接口和自己管理的表。表名取自各服务的 `src/db.ts` 及其导出的表定义。比如 `event` 把入场交给 `signup`，因此 `event_members` 属于 `signup`。两处 `feedback_totals` 分别归 `activity` 和 `match`。按调用方和目标计，内部调用清单共 71 项，其中 2 项通向工具接口。
-
-| 调用方 | 可以直接调用 | 自己的业务表 |
+| 进程 | 模块 | 可同步调用的业务进程 |
 | --- | --- | --- |
-| `api` | `activity`、`agent`、`assistant`、`contact`、`event`、`identity`、`match`、`material`、`notify`、`profile`、`roster`、`signup` | 无 |
-| `event` | `activity`、`agent`、`identity`、`roster`、`signup` | `event_chat_edits`、`event_post_comments`、`event_post_images`、`event_post_likes`、`event_post_reports`、`event_posts`、`event_profiles`、`events`、`issued_invite_codes`、`join_checks` |
-| `share` | `event`、`identity`、`signup` | 无 |
-| `signup` | `event`、`identity`、`profile`、`roster` | `event_members` |
-| `roster` | `event`、`identity`、`onboarding`、`signup` | `access_log`、`claim_reservations`、`entries`、`registration_answers`、`registration_checks`、`registration_clearances`、`registration_forms`、`roster_totals`、`rosters`、`student_applications` |
-| `activity` | `event`、`file`、`identity`、`profile`、`signup` | `activities`、`activity_actions`、`activity_feedback`、`content_reports`、`feedback_totals` |
-| `notify` | `activity`、`contact`、`event`、`identity`、`signup` | `delivery_queue`、`notifications` |
-| `identity` | `signup` | `consents`、`handle_redirects`、`identities`、`identity_flows`、`identity_rate_limits`、`identity_sessions`、`user_avatars`、`users` |
+| 账号 4002 | identity、onboarding | 无 |
+| 文件 4011 | file、material | 账号 |
+| 活动 4008 | event、signup、roster、share、activity、notify | 账号、文件 |
+| 联系方式 4003 | contact | 账号、活动 |
+| 画像 4007 | profile | 账号、文件、活动、联系方式 |
+| 找人 4005 | match | 账号、活动、联系方式、画像 |
+| 对话 4006 | agent、assistant | 账号、文件、活动、画像、找人 |
+
+入口可以访问七个进程。方法按[白名单](../../packages/service-kit/src/callers.ts)单独放行。工具只有对话进程可以调用，实际提供方为活动、材料、画像和找人。头像预览在对话组核对本人，不再从对话服务调回入口。跨进程仍请求各模块的内部地址。写入不自动重发。原模块只通过公开函数协作，即使共用账号也不得读写另一模块的表。
+
+| 模块 | 所在进程 | 原分区内的业务表 |
+| --- | --- | --- |
+| `event` | `event` | `event_chat_edits`、`event_post_comments`、`event_post_images`、`event_post_likes`、`event_post_reports`、`event_posts`、`event_profiles`、`events`、`issued_invite_codes` |
+| `share` | `event` | 无 |
+| `signup` | `event` | `event_members` |
+| `roster` | `event` | `access_log`、`entries`、`registration_answers`、`registration_clearances`、`registration_forms`、`roster_totals`、`rosters`、`student_applications` |
+| `activity` | `event` | `activities`、`activity_actions`、`activity_feedback`、`content_reports`、`feedback_totals` |
+| `notify` | `event` | `delivery_queue`、`notifications` |
+| `identity` | `identity` | `consents`、`handle_redirects`、`identities`、`identity_flows`、`identity_rate_limits`、`identity_sessions`、`user_avatars`、`users` |
 | `onboarding` | `identity` | `onboarding_profiles` |
-| `material` | `identity` | `link_snapshots`、`material_chunks`、`material_redactions`、`materials`、`media` |
-| `profile` | `agent`、`contact`、`event`、`file`、`identity`、`material`、`signup` | `builder_sessions`、`fact_revisions`、`facts`、`layouts`、`profile_heads`、`profile_snapshots`、`publications` |
-| `match` | `activity`、`contact`、`event`、`identity`、`profile`、`roster`、`signup` | `feedback_totals`、`match_picks`、`meeting_feedback`、`model_calls`、`need_totals`、`needs`、`sharing_feedback` |
-| `contact` | `event`、`identity`、`match`、`signup` | `contact_access_log`、`contact_channels`、`contact_grants`、`contact_qr_codes`、`introduction_totals` |
-| `assistant` | `activity`、`identity`、`profile`、`signup`、`tools` | `assistants`、`capability_calls` |
-| `agent` | `assistant`、`event`、`identity`、`match`、`profile`、`tools` | `agent_runs`、`conversations`、`messages`、`runtime_agents`、`tool_calls` |
-| `file` | `identity` | `files`、`profile_media` |
+| `material` | `file` | `link_snapshots`、`material_chunks`、`material_redactions`、`materials`、`media` |
+| `profile` | `profile` | `builder_sessions`、`fact_revisions`、`facts`、`layouts`、`profile_heads`、`profile_snapshots`、`publications` |
+| `match` | `match` | `feedback_totals`、`match_picks`、`meeting_feedback`、`model_calls`、`need_totals`、`needs`、`sharing_feedback` |
+| `contact` | `contact` | `contact_access_log`、`contact_channels`、`contact_grants`、`contact_qr_codes`、`introduction_totals` |
+| `assistant` | `agent` | `assistants`、`capability_calls` |
+| `agent` | `agent` | `agent_runs`、`conversations`、`messages`、`runtime_agents`、`tool_calls` |
+| `file` | `file` | `files`、`profile_media` |
 
-[调用清单](../../packages/service-kit/src/callers.ts)规定哪些服务可以通信。[内部请求](../../packages/service-kit/src/internal.ts)使用 `POST /internal/服务名/方法名`，正式进程核对调用方身份，部分方法还有单独的授权范围。双方按[共同约定](../../packages/schema/src/internal)检查数据。默认超时为 5 秒，可按方法调整。查询遇到短暂故障可以重试，写入默认不自动重发。
-
-- `tools` 代表一组工具接口。`agent` 和 `assistant` 可以通过它访问 `api`、`profile`、`event`、`activity`、`match`、`material` 提供的工具。工具权限和业务接口权限分开。LibreChat 调用的 `/mcp` 在 [agent](../../services/agent/src/main.ts)。
-- `match` 和 `contact` 双向核验。推荐只能从[联系接口](../../packages/schema/src/internal/contact.ts)核对积压数量、介绍或见面的来源，取不到联系渠道和介绍正文。联系服务可向推荐服务核实一份推荐属于哪场活动、哪两个人。
-- `notify` 通过事件接收通知请求。表中列出的依赖主要用于认人、核对收件资格和检查目标是否仍可打开。发通知的业务服务不用同步等待收件箱写入。`notify` 用 `contact.availableIntroductions` 批量核对本场当前收件人仍能处理的请求。默认 5 分钟内合成一条，只按有效请求计数。
+- 名单只在入口补齐发布标记。管理者和场内读者可以看到已发布标记。场外读者只能看到同时同意公开的成员，查不到许可时不展示。找人只为当前可读的项目作者和本人核对发布状态，入场编号已变的许可不能沿用。
+- 申请由入口提交。找人只接收本人、本场、目标和推荐记录四个编号。联系方式模块复核双方当次入场。重复编号经核对可以拿原回执，推荐失效后不能以旧来源新建申请。找人只能查积压及来信、见面资格，不能查渠道、二维码或申请正文。
+- 入口读取通知清单、摘要和单条目标前向联系方式进程复核。以收件人、活动、编号、版本为准，每批至多 500 条。延迟投递由联系方式进程向活动组核对到期项并回交结果。没有权限时不显示正文或重定向目标。
 
 ## 一次报名怎么走
 
-登录或注册后，[页面回跳](../../packages/web-kit/src/lib/session.ts)保留可核实的目的地。带活动邀请时回到对应场次，未指定时去活动列表。下图是参加者确认普通报名、需要核对题版并成功提交的路径。已有有效申请时直接返回当前状态。
+| 环节 | 合并前 | 合并后 |
+| --- | --- | --- |
+| 识别人和活动 | 入口和报名进程验身份，向活动登记申请 | 入口保留原地址，报名模块验证身份并定位活动 |
+| 确认主办方 | 占用申请期间向账号核对 | 事务前核对账号，锁定后重查同一创建者和停止信号 |
+| 当前规则 | 活动和名单分别占用，返回短期凭据 | 同一事务按场加锁，活动模块核对当前邀请码、状态、入场方式、暂停和截止 |
+| 答卷和资格 | 跨进程保留题版，通知结束时释放 | 名单模块在同一事务核验必填答案，仅返回符合条件的编号 |
+| 最后一席 | 报名处检查容量，另通知名单和活动释放 | 报名模块在锁内核对原成员、人数和上限，一起写成员、通知及事件。任一步失败一起回滚 |
 
-```mermaid
-sequenceDiagram
-  participant W as 页面
-  participant G as gateway
-  participant S as signup
-  participant I as identity
-  participant E as event
-  participant R as roster
-  W->>G: POST /api/invites/邀请码/join
-  G->>S: 转发报名请求
-  S->>I: 核对当前登录会话
-  I-->>S: 本人编号
-  S->>E: beginJoin 核对邀请码和入场规则
-  E-->>S: 当前活动、规则和本次核对编号
-  S->>S: 按场次加锁，查成员和名额后释放锁
-  S->>R: beginRegistration 核对本场必答题
-  R-->>S: 合格人编号和本次核对编号
-  S->>S: 重新加锁，复核后写入成员与事件
-  S->>R: finishRegistration 解除题版保护
-  S->>E: finishJoin 结束本次核对
-  S-->>G: active 已入场或 pending 待审
-  G-->>W: 返回本人状态
-```
+旧的短期登记和两次收尾请求已移除。旧用户可能已经入场而名单归属未收到回执。迁移只给对应的未认领行保留旧申请人编号，不据此自动认领。该用户仍要重新验证，若已入场则只补归属，不能再次授予主办方已撤掉的职责。详见[活动迁移](../../services/event/migrations/0013_single_transaction.sql)与[名单迁移](../../services/roster/migrations/0008_single_transaction.sql)。
 
 - [报名](../../services/signup/src/service/enrollment.ts)核对暂停、截止、容量和移出状态。仅限名单的活动不走普通加入。待审者只能看本人进度和允许公开的资料。拒绝后可以重新申请，移出后须由管理者放回。从审批改为直接加入时，[按申请顺序放行](../../services/signup/src/service/pending.ts)仍符合条件的人，满员即停，缺必答项的人保留原申请。
-- [报名题](../../services/roster/src/forms)在手机整屏逐步填写，主要操作留在底部。用“保存并退出”存草稿，最终提交按题版保存。本人核对后才能使用名单预填。旧题默认只给主办方。另设联系方式题必须写清用途，是否给出由本人选。复用接口只给本人本场或上一场有效答卷里明确映射的身份和技能。报名答卷与画像草稿分别保存。管理者只能看本场已交答卷。[资格核对](../../services/signup/src/service/registration.ts)只传编号，不传答案。缺必填项时先补答，核验服务不可用时稍后重试。报名侧限时 30 秒，题版保护最长 60 秒。
+- [报名题](../../services/roster/src/forms)在手机整屏逐步填写，主要操作留在底部。用“保存并退出”存草稿，最终提交按题版保存。本人核对后才能使用名单预填。旧题默认只给主办方。另设联系方式题必须写清用途，是否给出由本人选。复用接口只给本人本场或上一场有效答卷里明确映射的身份和技能。报名答卷与画像草稿分别保存。管理者只能看本场已交答卷。[资格核对](../../services/signup/src/service/registration.ts)只传编号，不传答案。缺必填项时先补答，核验服务不可用时稍后重试。同一事务内按当前题版确认。
 - [名单](../../services/roster/src/service)分为只填资料和直通。只填资料不会授予职责或自动入场。直通可越过普通报名的暂停、截止和容量限制，仍检查必答题、移出和活动结束。只填学号时可以多人分别申请同一行，主办方核对本人回执后选定申请，先提交的人不能占住这一行。
 
 ### 活动里谁能做什么
@@ -166,7 +153,7 @@ flowchart LR
 | 组件 | 实际用途和条件 |
 | --- | --- |
 | PostgreSQL | [迁移顺序](../../packages/db/src/migrations.ts)为冻结的 `packages/db/migrations`、公共变更 `packages/db/changes`、14 个服务各自的 `migrations`。共 70 张业务表，另有 `shared.outbox` 和 `shared.processed_events`。单库按服务分 schema，也可分别配置数据库 |
-| 数据库角色 | [角色配置](../../packages/db/src/roles.ts)为有表的服务分别定义 `jiaoji_服务名` 角色。服务读写自己的表和共享去重表。`activity`、`contact`、`event`、`identity`、`material`、`profile`、`signup` 另有发件箱写权限。`api`、`share` 和网关没有自己的业务表 |
+| 数据库角色 | [角色配置](../../packages/db/src/roles.ts)保留 14 个模块角色。组合进程另有组角色，继承组内角色。单模块进程只用原角色。入口没有数据库连接。后台任务沿用后台数据库连接，不继承七个进程的口令 |
 | Redis | 限流、对话消息流、推荐曝光与轮换、刷新队列、材料任务、服务间事件。推荐记录和反馈仍由 `match` 写入自己的数据库 |
 | [worker](../../apps/worker/src) | 设置 `EVENT_RELAY_ENABLED=1` 后，从[各库发件箱](../../apps/worker/src/outbox-sources.ts)向 Redis Streams 转发事件，也把到期的推荐刷新任务交给 `match`。接收方须设置 `EVENT_CONSUMERS_ENABLED=1`。`notify` 在自己库里去重和补发 |
 | 上传与解析 | `event`、`share`、`material`、`file` 使用兼容 S3 的对象存储，本机用 SeaweedFS。项目附件要经过扫描。本机 `files` 可启用 ClamAV，`parser` 可启用 [Python 解析器](../../apps/parser)和 ClamAV |
@@ -178,6 +165,6 @@ flowchart LR
 ## 怎样核对
 
 - 前端分站与预览可查[正式构建检查](../../apps/app/test/pages/production.mjs)和[浏览器测试说明](../../apps/app/test/pages/README.md)。页面基线使用虚构数据和模拟请求。
-- [测试专用的本地装配](../../apps/api/test/support/local)允许多个模块在同一进程配合，正式进程按服务分别启动。进程和路由可查[服务装配](../../apps/api/test/service-wiring.test.ts)、[模块边界](../../apps/api/test/architecture.test.ts)、[网关分发](../../apps/gateway/test/gateway.test.ts)和[迁移测试](../../apps/api/test/migrations.test.ts)。新增服务按[扩展指南](15-extending.md)办理。
+- [测试专用的本地装配](../../apps/api/test/support/local)允许多个模块在同一进程配合，正式环境按七组分别启动。进程和路由可查[服务装配](../../apps/api/test/service-wiring.test.ts)、[模块边界](../../apps/api/test/architecture.test.ts)、[网关分发](../../apps/gateway/test/gateway.test.ts)和[迁移测试](../../apps/api/test/migrations.test.ts)。新增服务按[扩展指南](15-extending.md)办理。
 - 业务边界可查[报名与放回](../../apps/api/test/signup-admission.test.ts)、[学号核验](../../services/roster/test/student-applications.test.ts)、[角色](../../apps/api/test/role-boundaries.test.ts)、[主页](../../apps/api/test/member-home-access.test.ts)、[分享](../../apps/site/test/share.test.ts)、[发现](../../services/match/test/discovery.test.ts)、[旧对话](../../services/agent/test/access.test.ts)、[联系](../../services/contact/test/exchange.test.ts)、[通知重投](../../services/notify/test/redis.test.ts)和[导出](../../apps/api/test/reports-reconciliation.test.ts)。更多例子见[能力对照](../phase-2/capabilities.md)。
-- [本机联调](../../scripts/e2e/services.mjs)分进程启动网关、`api`、业务服务和 `worker`，接专用 PostgreSQL 与 Redis。登录使用[模拟身份服务](../../scripts/e2e/mock-oidc.mjs)。[流程脚本](../../scripts/e2e/scenario.mjs)核对接口行为，未接真实对象存储、解析器、LibreChat 或 DeepSeek。不能用这组结果认定真实登录、文件上传解析、模型效果、现场并发容量或线上部署已验收。
+- [本机联调](../../scripts/e2e/services.mjs)启动一个入口、七个业务进程和后台任务，接专用 PostgreSQL 与 Redis。登录使用[模拟身份服务](../../scripts/e2e/mock-oidc.mjs)。[流程脚本](../../scripts/e2e/scenario.mjs)核对接口行为，未接真实对象存储、解析器、LibreChat 或 DeepSeek。不能用这组结果认定真实登录、文件上传解析、模型效果、现场并发容量或线上部署已验收。

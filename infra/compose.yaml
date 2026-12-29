@@ -200,6 +200,9 @@ services:
       INTERNAL_CALLER_HASHES:
       NODE_ENV:
       GATEWAY_HOST: 0.0.0.0
+      GATEWAY_TRUST_PROXY:
+      GATEWAY_RATE_PER_SESSION:
+      GATEWAY_RATE_PER_ADDRESS:
     ports: ["127.0.0.1:${GATEWAY_PORT:-4200}:4200"]
 
   # 账号、登录和初步资料

@@ -38,7 +38,11 @@ async function main(sqlOf) {
     redirectUri: `${origin}/api/auth/callback`,
   });
   try {
-    const workers = restartable();
+    const workers = restartable(
+      process.env.E2E_MERGE === "1"
+        ? (await import("./merge/permissions.mjs")).launchWithIsolation
+        : undefined,
+    );
     startServices(oidc, workers.launch);
     await waitForServices();
     const expiry =

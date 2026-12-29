@@ -114,6 +114,7 @@ sh infra/gen-env.sh
 pnpm infra:up
 export DATABASE_URL="$(grep '^DATABASE_URL=' infra/.env | cut -d= -f2-)"
 pnpm db:migrate
+node --env-file=infra/.env --import tsx packages/db/scripts/roles.ts
 ```
 
 再往后按需要选：
@@ -123,35 +124,32 @@ pnpm db:migrate
 | 整套服务跑一遍，不含 AI | 无，登录是假的 | [端到端联调](scripts/e2e/README.md) |
 | 真实的 AI 访谈和找人 | DeepSeek 密钥 | [AI 联调](infra/librechat/README.md) |
 | 真实登录 | 在 Logto 控制台建应用 | [登录配置](infra/logto/README.md)，然后 `pnpm dev` |
-| 只查整套容器能否启动 | 隔离测试配置，先备份 `infra/.env`，结束后恢复。脚本会替换若干项 | [启动检查](scripts/smoke-compose.sh) · [基础环境](infra/README.md) |
+| 只查整套容器能否启动 | 隔离测试配置。先备份 `infra/.env`，结束后恢复。脚本只在测试进程中覆盖模型和登录设置 | [启动检查](scripts/smoke-compose.sh) · [基础环境](infra/README.md) |
 
 ## 架构
 
 ```mermaid
 flowchart TB
-  browser["浏览器"] --> app["统一入口 apps/app"]
-  app --> site["公开站 apps/site"]
-  app -. "仅开发时显式开启" .-> dev["预览 apps/devtools"]
-  app --> gw["apps/gateway"]
-  site --> gw
-  gw --> core["apps/api 组装主页、报表"]
-  gw --> account["identity · signup · roster · onboarding"]
-  gw --> event["event · activity · share · notify"]
-  gw --> portrait["material · profile · match · contact"]
-  gw --> help["agent · assistant"]
-  portrait --> parser["apps/parser 文档解析"]
-  help --> llm["LibreChat"]
-  event --> file["file 附件和照片"]
-  portrait --> file
-  worker["apps/worker"] -. "转发领域事件、处理材料" .-> queue["Redis 和各服务消费者"]
+  browser[浏览器] --> app[登录应用与公开站]
+  app --> entry[4200 统一入口]
+  entry --> identity[账号与初步资料]
+  entry --> file[文件与材料]
+  entry --> event[活动与现场]
+  entry --> contact[联系方式]
+  entry --> profile[画像]
+  entry --> match[找人]
+  entry --> chat[对话与助手]
+  file -.-> parser[按需解析]
+  chat --> LibreChat
+  worker[后台任务] -.-> queue[事件与队列]
 ```
 
-图按业务归组。每条路由、调用方和数据归属见[后端现状](docs/design/19-as-built.md)。15 个业务服务中 14 个有自己的表，`share` 无业务表。推荐读取获准证据，不拿联系渠道。AI 提建议，发布、交换联系方式和发邀请由人确认。
+[七个业务进程](docs/design/19-as-built.md)保留原来的十五个模块。活动、报名和名单在一次数据库事务里合作。找人读不到联系方式表和加密密钥。发布、加好友和共享内容仍由人确认。具体见[调用方向和模块边界](docs/design/13-microservices.md)。
 
 | 目录 | 负责什么 |
 | --- | --- |
 | `apps/` | `app` 是登录应用和浏览器统一入口，包名沿用 `@jiaoji/web`。另有 `site`、`devtools`、`gateway`、`api`、`worker` 和独立的 Python 解析器 `parser` |
-| `services/` | 15 个独立业务服务。通过内部接口和领域事件协作，各自管理本服务的表、迁移和测试 |
+| `services/` | 七个业务进程，十五个模块。同组用公开函数，跨组用内部接口和领域事件。表、迁移和测试按模块归属 |
 | `packages/` | `features` 各前端功能包，`api-client` 统一请求，`web-kit` 共用页面能力，`schema` 契约、`db` 迁移工具、`policy` 权限、`service-kit` 和 `server` 服务公共件、`blocks` 主页积木及 `ui`、`motion` |
 | `skills/` | AI 怎么聊：画像访谈、活动策划、找人 |
 | `benchmarks/`、`mocks/` | 评测样例。演示只用虚构资料，避开真人样例 |
