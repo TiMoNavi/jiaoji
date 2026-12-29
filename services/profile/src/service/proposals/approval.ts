@@ -4,7 +4,7 @@ import type { Proposal } from "./session";
 import { cardsFor } from "../cards";
 
 // 口头答复只能对应同一对话里紧接着的那张卡。旧卡、同轮多张卡或缺少核对信息时，仍可由本人点选。
-async function replyFor({ session, draft, proposer, spoken, userRepliedAfter }: Proposal) {
+function replyFor({ session, draft, proposer, spoken }: Proposal) {
   if (!spoken?.length || !proposer.conversationId) return;
   const choices = cardsFor(session, draft).filter(
     (c) => c.review?.conversationId === proposer.conversationId,
@@ -13,7 +13,7 @@ async function replyFor({ session, draft, proposer, spoken, userRepliedAfter }: 
   const review = card?.review;
   if (!card || !review || review.previousMessages + 1 !== spoken.length) return;
   if (choices.at(-2)?.review?.previousMessages === review.previousMessages) return;
-  if (!(await userRepliedAfter(card.at))) return;
+  if (!proposer.latestUserAt || !(new Date(card.at) < proposer.latestUserAt)) return;
   const text = spoken[0]!
     .normalize("NFKC")
     .trim()
@@ -33,10 +33,10 @@ function explicitlyAgreed(text: string, amount: number) {
   );
 }
 
-export async function requireApproval(proposal: Proposal, row: FactRow) {
+export function requireApproval(proposal: Proposal, row: FactRow) {
   if (proposal.proposer.actor !== "ai") return;
   if (row.status === "confirmed") proposal.lockedByUser(row);
-  const reply = await replyFor(proposal);
+  const reply = replyFor(proposal);
   const versions = reply?.review.revisions;
   if (
     !reply ||
@@ -49,9 +49,9 @@ export async function requireApproval(proposal: Proposal, row: FactRow) {
   }
 }
 
-export async function requireChoice(proposal: Proposal, card: Card, choices: string[]) {
+export function requireChoice(proposal: Proposal, card: Card, choices: string[]) {
   if (proposal.proposer.actor !== "ai") return;
-  const reply = await replyFor(proposal);
+  const reply = replyFor(proposal);
   const labels = choices.map((label) => label.normalize("NFKC").trim());
   const answer = reply?.text.replace(/^我选(?:择)?\s*/u, "");
   if (

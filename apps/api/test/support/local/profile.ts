@@ -3,6 +3,8 @@
  * 独立部署的画像服务（services/profile）没有这些默认值。
  */
 import { createConversations } from "@jiaoji/agent/public";
+import { createAgentStore } from "@jiaoji/agent/store";
+import { AppError, redactContacts, type AgentTool } from "@jiaoji/server";
 import { createConnectionReader } from "@jiaoji/contact/public";
 import type { Db } from "@jiaoji/db";
 import { localSignups } from "./events";
@@ -17,13 +19,12 @@ import { createProfileTools as createTools } from "@jiaoji/profile/tools";
 import { createIdentityApi, localDirectory } from "./identity";
 
 type ServiceOptions = Parameters<typeof createService>[1];
-type Local = "conversations" | "identity" | "materials";
+type Local = "identity" | "materials";
 export type LocalServiceOptions = Omit<ServiceOptions, Local> &
   Partial<Pick<ServiceOptions, Local>>;
 
 const filled = (db: Db, options: LocalServiceOptions): ServiceOptions => ({
   ...options,
-  conversations: options.conversations ?? createConversations(db),
   identity: options.identity ?? localDirectory(db),
   materials: options.materials ?? createMaterialApi(db),
 });
@@ -32,12 +33,34 @@ export function createProfileService(db: Db, options: LocalServiceOptions = {}) 
   return createService(db, filled(db, options));
 }
 
-export function createProfileTools(
-  db: Db,
-  service: Parameters<typeof createTools>[1],
-  conversations: Parameters<typeof createTools>[2] = createConversations(db),
-) {
-  return createTools(db, service, conversations);
+// 旧样例可在还没有第一条发言时打开问题卡。始终从本机测试库读取，不能沿用调用者传来的原话。
+function localTools(db: Db, tools: AgentTool[]): AgentTool[] {
+  const store = createAgentStore(db);
+  const chats = createConversations(db);
+  return tools.map((tool) => ({
+    ...tool,
+    async run(owner, input, ctx) {
+      const link = await store.profileScope(owner.conversationId, owner.userId);
+      if (!link) throw new AppError("forbidden", "这不是做画像的对话");
+      const propose = tool.auditName === "profile.propose";
+      const review =
+        propose || tool.auditName === "ui.ask" || tool.auditName === "ui.confirm_facts";
+      const texts = review ? await chats.userTexts(owner.conversationId) : [];
+      const latest = propose ? await chats.latestUserAt(owner.conversationId) : null;
+      const conversation = {
+        module: "profile" as const,
+        ...link,
+        userTextCount: texts.length,
+        userTexts: propose ? texts.map((line) => redactContacts(line).text) : [],
+        latestUserAt: latest?.toISOString() ?? null,
+      };
+      return tool.run({ ...owner, conversation }, input, ctx);
+    },
+  }));
+}
+
+export function createProfileTools(db: Db, service: Parameters<typeof createTools>[0]) {
+  return localTools(db, createTools(service));
 }
 
 type ModuleOptions = Parameters<typeof createModule>[3];
@@ -50,7 +73,7 @@ export function createProfileModule(
   options: Omit<ModuleOptions, Remote> & Partial<Pick<ModuleOptions, Remote>> = {},
 ) {
   const connections = createConnectionReader(db);
-  return createModule(db, authenticate, origin, {
+  const module = createModule(db, authenticate, origin, {
     ...options,
     ...filled(db, options),
     contacts: options.contacts ?? {
@@ -58,6 +81,7 @@ export function createProfileModule(
     },
     signups: options.signups ?? localSignups(db, options.clock),
   });
+  return { ...module, tools: localTools(db, module.tools) };
 }
 
 export function createPublishedPageReader(db: Db) {

@@ -2,6 +2,10 @@
 
 ## 2026-12-29 阶段 3B 共同约定
 
+- 名单按 `SIGNUP_DIRECTORY` 取本次候选，入口区分已发布与可在场外公开。人物卡按同次入场匹配发布编号。好友申请只由入口附上找人核对的依据，联系模块复查同次入场。通知的列表、摘要、打开与延迟投递使用经服务端确认的对象和版本。
+- 办活动时，由对话进程核验会话、取回需要的本人原话，活动模块独立复核管理权和待确认操作。`ToolConversation` 只用于内部委派，`EVENT_CHAT_INTERNAL` 只允许对话进程调用。
+- 报名改成组内同一次事务。移除活动、名单的三对临时占用与释放接口，浏览器入口不变。
+- `HOST_TARGETS` 和 `TOOL_HOSTS` 限定开发及联调进程收到的目标地址，正式容器按同一份清单核对。
 - 新增 `SERVICE_GROUPS` 及 `moduleHost`。按账号、文件、活动、联系方式、画像、找人、对话的顺序确定进程、端口和模块归属。浏览器地址、各模块公开接口和原有数据分区保留。
 
 - 活动板块名称和顺序由各目录的 `block.json` 汇合。新增 `BlockDescription`、`PhasePeriod`、`PhaseLimits`、`ContestSource`、`ContestScoring`、`EventEntrances`、`LiveChange`。沿用服务分工、原版活动数据和身份权限界线。

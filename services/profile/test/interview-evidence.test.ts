@@ -18,7 +18,7 @@ function propose(room: Room, turn: number, spoken: string[], ...ops: unknown[]) 
   return room.service.propose(room.id, ProposeInput.parse({ ops }), {
     actor: "ai",
     turn,
-    userTexts: async () => spoken,
+    userTexts: spoken,
   });
 }
 const fromProject = {

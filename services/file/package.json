@@ -2,7 +2,7 @@
   "name": "@jiaoji/file",
   "version": "0.1.0",
   "private": true,
-  "description": "附件：上传、识别类型、病毒扫描、归属和短时下载链接（18 第 5 节）。",
+  "description": "文件进程：附件上传与扫描、材料提交与解析，以及原有照片和工具接口。",
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
@@ -19,6 +19,7 @@
     "@aws-sdk/s3-presigned-post": "^3.1189.0",
     "@aws-sdk/s3-request-presigner": "3.1189.0",
     "@jiaoji/db": "workspace:*",
+    "@jiaoji/material": "workspace:*",
     "@jiaoji/schema": "workspace:*",
     "@jiaoji/server": "workspace:*",
     "@jiaoji/service-kit": "workspace:*",

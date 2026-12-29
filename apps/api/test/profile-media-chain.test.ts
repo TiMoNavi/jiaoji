@@ -98,7 +98,7 @@ async function fixture() {
   ];
   await profile.service.propose(owner, ProposeInput.parse({ ops }), {
     actor: "ai",
-    userTexts: async () => [text],
+    userTexts: [text],
   });
   const publish = () => profile.service.publish(owner, true);
   await publish();

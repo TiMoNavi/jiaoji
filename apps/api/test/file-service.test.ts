@@ -1,5 +1,5 @@
 /**
- * 附件（18 第 5 节）：file 服务只连自己的表，项目看板经内部接口用它。
+ * 附件（18 第 5 节）：在文件进程里仅授予附件模块的表，项目看板经原内部接口使用附件。
  * 谁能传、谁能撤由看板判断；内容对不上、带病毒的过不了。
  */
 import { type Db } from "@jiaoji/db";
@@ -132,6 +132,9 @@ function prepareApp(db: Db) {
       }
     },
     identityUrl: "http://identity",
+    fetch: async () => {
+      throw new Error("板块已核对用户，附件操作不能再请求其他服务");
+    },
     token,
   });
   const activity = createActivityModule(db, async (r) => r.headers.get("X-Test-User"), origin, {
@@ -251,6 +254,9 @@ async function eraseUploads() {
   expect((await call(host, "DELETE", `/${board}`)).status).toBe(204);
   expect(objects.size).toBe(0);
   await expect(own.pg.query("select * from activity.activities")).rejects.toThrow(
+    /permission denied/,
+  );
+  await expect(own.pg.query("select * from material.materials")).rejects.toThrow(
     /permission denied/,
   );
 }

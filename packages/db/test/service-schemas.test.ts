@@ -87,7 +87,13 @@ describe("分 schema 迁移", () => {
     await pg.exec(`INSERT INTO shared.outbox (topic, key, payload) VALUES ('x', 'y', '{}')`);
 
     // 角色脚本可以重复跑
-    for (const statement of [...roleStatements, ...roleStatements]) await pg.exec(statement);
+    for (const statement of roleStatements) await pg.exec(statement);
+    await pg.exec("GRANT jiaoji_onboarding TO jiaoji_identity");
+    for (const statement of roleStatements) await pg.exec(statement);
+    const privileges = await pg.query(
+      "SELECT has_schema_privilege('jiaoji_identity','onboarding','USAGE') AS single,has_schema_privilege('jiaoji_identity_host','onboarding','USAGE') AS grouped",
+    );
+    expect(privileges.rows).toEqual([{ single: false, grouped: true }]);
     await pg.exec(`SET ROLE ${CONTACT_ROLE}`);
     await pg.query("SELECT * FROM contact.contact_channels");
     await checkCodes(pg);
@@ -97,6 +103,9 @@ describe("分 schema 迁移", () => {
 
   it("按环境变量建登录账号，拒绝会破坏 SQL 的密码", () => {
     expect(loginStatements({})).toEqual([]);
+    expect(loginStatements({ DB_PASSWORD_EVENT: "b".repeat(16) }).at(-1)).toBe(
+      "GRANT jiaoji_event_host TO jiaoji_event_app",
+    );
     expect(loginStatements({ DB_PASSWORD_CONTACT: "a".repeat(16) }).at(-1)).toBe(
       "GRANT jiaoji_contact TO jiaoji_contact_app",
     );

@@ -21,6 +21,24 @@ export const SERVICE_PORTS: Record<ServiceHost, number> = {
   agent: 4006,
 };
 
+/** 按实际调用给进程分配内网地址。方法授权还须通过 service-kit 的逐项检查。 */
+export const HOST_TARGETS: Record<ServiceHost | "api", readonly ServiceHost[]> = {
+  api: SERVICE_HOSTS,
+  identity: [],
+  file: ["identity"],
+  event: ["identity", "file"],
+  contact: ["identity", "event"],
+  profile: ["identity", "file", "event", "contact"],
+  match: ["identity", "event", "contact", "profile"],
+  agent: ["identity", "file", "event", "profile", "match"],
+};
+export const TOOL_HOSTS = [
+  "profile",
+  "event",
+  "match",
+  "file",
+] as const satisfies readonly ServiceHost[];
+
 export function moduleHost(name: ServiceModule) {
   const host = SERVICE_HOSTS.find((host) =>
     (SERVICE_GROUPS[host] as readonly string[]).includes(name),

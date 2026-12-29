@@ -41,7 +41,7 @@ function changeText(row: FactRow, op: SetFact, data: Record<string, unknown>, no
   }
 }
 
-async function settleUpdate(
+function settleUpdate(
   runtime: ProfileRuntime,
   proposal: Proposal,
   row: FactRow,
@@ -55,7 +55,7 @@ async function settleUpdate(
   const exact =
     origin === "material"
       ? Boolean(op.quote && quoteIsVerbatim(op.quote, [proposal.materialOf(op.src)]))
-      : origin === "said" && (await proposal.verbatim(op.quote));
+      : origin === "said" && proposal.verbatim(op.quote);
   const src = proposalSource(proposal, op);
   row.sourceKind = src.kind;
   meta(row, { src, by: proposal.proposer.actor, quote: op.quote, confirmedAt: undefined });
@@ -67,7 +67,7 @@ async function settleUpdate(
   return settle(runtime, row, origin, exact, promise);
 }
 
-export async function updateFact(
+export function updateFact(
   runtime: ProfileRuntime,
   proposal: Proposal,
   op: SetFact,
@@ -79,7 +79,7 @@ export async function updateFact(
   const { data, changed, promise } = updatedItem(op, row);
   let note: string | null = null;
   if (changed) {
-    note = await settleUpdate(runtime, proposal, row, op, promise);
+    note = settleUpdate(runtime, proposal, row, op, promise);
     changeText(row, op, data, notes);
     touch(draft, row, now);
     if (row.blockType === "offers" && (op.value as { backedBy?: unknown } | undefined)?.backedBy)

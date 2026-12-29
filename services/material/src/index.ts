@@ -1,4 +1,4 @@
-import { agentTool, httpGuards, uuidParam, type AgentTool } from "@jiaoji/server";
+import { agentTool, httpGuards, requiredEnv, uuidParam, type AgentTool } from "@jiaoji/server";
 import { MATERIAL_TOOLS, MaterialToolName } from "@jiaoji/schema";
 import type { InternalApi, MATERIAL_INTERNAL } from "@jiaoji/schema";
 
@@ -36,22 +36,24 @@ export function materialConnection(url: string) {
   };
 }
 
-function storageAndParser(env: NodeJS.ProcessEnv) {
-  function required(name: string) {
-    const value = env[name];
-    if (!value) throw new Error(`材料模块缺少 ${name}`);
-    return value;
-  }
-  const redactionKey = Buffer.from(required("MATERIAL_REDACTION_KEY"), "hex");
-  if (redactionKey.length !== 32) throw new Error("MATERIAL_REDACTION_KEY 需要 64 个十六进制字符");
-  const storage = createMaterialStorage({
+/** 两类上传共用私有桶配置，各自保留不同的签名有效期和大小限制。 */
+export function uploadStorageConfig(env: NodeJS.ProcessEnv) {
+  const required = requiredEnv(env);
+  return {
     endpoint: required("S3_ENDPOINT"),
     uploadEndpoint: env.S3_UPLOAD_ENDPOINT,
     bucket: required("S3_BUCKET"),
     region: env.S3_REGION ?? "us-east-1",
     accessKeyId: required("S3_ACCESS_KEY_ID"),
     secretAccessKey: required("S3_SECRET_ACCESS_KEY"),
-  });
+  };
+}
+
+function storageAndParser(env: NodeJS.ProcessEnv) {
+  const required = requiredEnv(env);
+  const redactionKey = Buffer.from(required("MATERIAL_REDACTION_KEY"), "hex");
+  if (redactionKey.length !== 32) throw new Error("MATERIAL_REDACTION_KEY 需要 64 个十六进制字符");
+  const storage = createMaterialStorage(uploadStorageConfig(env));
   const parser = createParser(required("MATERIAL_PARSER_URL"), required("MATERIAL_PARSER_TOKEN"));
   // 有单独的视觉服务就用它；否则有 DEEPSEEK_API_KEY 时直接让 DeepSeek 读图；都没有就用占位说明
   const describePhoto =

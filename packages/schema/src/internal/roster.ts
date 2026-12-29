@@ -3,20 +3,16 @@ import { z } from "zod";
 import { IsoDateTime, Uuid } from "../common";
 import { Done, method, query } from "./common";
 
-const applicants = z.array(Uuid).max(5000);
-export const ROSTER_INTERNAL = {
-  /** 暂时保留当前题版，单人或批量都只返回本次提交的合格成员编号。 */
-  beginRegistration: method(
-    z.strictObject({
-      event_id: Uuid,
-      user_ids: applicants
-        .min(1)
-        .refine((ids) => new Set(ids.map((id) => id.toLowerCase())).size === ids.length),
-    }),
-    z.strictObject({ token: Uuid, eligible: applicants }),
-    15_000,
+/** 仅在同一事务内传递编号，不能用答卷或临时令牌代替。 */
+export const RegistrationEligibleIds = z.array(Uuid).max(5000);
+export const RegistrationBatch = z.strictObject({
+  eventId: Uuid,
+  userIds: RegistrationEligibleIds.min(1).refine(
+    (ids) => new Set(ids.map((id) => id.toLowerCase())).size === ids.length,
   ),
-  finishRegistration: method(z.strictObject({ token: Uuid }), Done),
+});
+
+export const ROSTER_INTERNAL = {
   /** 活动服务发布和切换规则前只核对状态，不取名单内容。 */
   enrollment: query(
     z.object({ event_id: Uuid }),
