@@ -55,7 +55,7 @@ JIAOJI_PEOPLE_MATCH=1 node infra/librechat/seed-runtime.mjs
 
 初始化脚本还会把服务账号写成 `LIBRECHAT_SERVICE_EMAIL`、`LIBRECHAT_SERVICE_PASSWORD`。对话服务用它登录 LibreChat，按本场需要的工具清单同步助手（见 [17 第 8 节](../../docs/design/17-assistants.md)）。需要独立同步时，若缺少服务账号、服务不可用或清单校对不一致，暂停这次对话，其他功能照常。每次读取和操作都要重新核对本场许可。
 
-清单从各板块说明生成到 `packages/schema/src/generated/extensions/assistant-tools.json`。发布新版本或更新说明后需要重新生成。单独复制初始化脚本时，带上同目录的 `assistant-tools.mjs` 和生成好的清单，以环境变量 `JIAOJI_ASSISTANT_TOOLS` 指定清单的绝对路径。文件不含用户数据。
+清单从各板块说明生成到 `packages/schema/src/generated/extensions/assistant-tools.json`。发布新版本或更新说明后需要重新生成。从完整项目根目录运行，保留初始化脚本同目录的 `assistant-tools.mjs`、项目内的 Skill 目录和本机忽略的运行配置。若清单另存，以环境变量 `JIAOJI_ASSISTANT_TOOLS` 指定清单的绝对路径。清单不含用户数据。
 
 初始化脚本会创建或更新回声、办活动、画像通用助手和找人通用助手。回声脚本 `scripts/agents/smoke.mjs` 只适用于未启用身份模块的开发 API。生产模式会关闭开发 Bearer token，应通过 LibreChat 登录和真实对话验证。
 
