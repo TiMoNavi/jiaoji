@@ -83,7 +83,9 @@ function activeRequests({ text, category }: MemberNeed) {
     .split(/[，,。！？!；;]/u)
     .map((part) => part.trim())
     .filter(Boolean);
-  const start = clauses.findLastIndex((clause) => closed.test(clause));
+  const start = clauses.findLastIndex(
+    (clause) => closed.test(clause) || /算了|作罢|暂时不|先不|已搁置/u.test(clause),
+  );
   const current = clauses.slice(start + 1);
   // 时间是求助条件的一部分。不能截掉再判断对方是否有空。
   if (/(?:周|星期|礼拜)[一二三四五六日天末]|上午|下午|晚上|中午|\d{1,2}[:：]\d{2}/u.test(text))

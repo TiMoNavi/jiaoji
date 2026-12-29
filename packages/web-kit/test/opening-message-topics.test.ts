@@ -370,3 +370,20 @@ it("授权变化后收回话题，重新输入也不恢复旧选项", async () =
   expect(render()).toMatchObject({ topics: undefined, value: "我自己写" });
   stop();
 });
+
+it("先手写再选题，撤下自动稿后恢复的手写内容仍可以发", async () => {
+  requests
+    .mockResolvedValueOnce(Response.json({ ...options, automatic: null }))
+    .mockResolvedValueOnce(Response.json(draft))
+    .mockResolvedValueOnce(Response.json({ ...options, revision: "new" }));
+  const { render, stop } = mount();
+  await tick();
+  render().edit("我自己写的");
+  render().pick(render().topics!.items[2]);
+  await tick();
+  expect(render().value).toBe(draft.message);
+  expect(await render().verify()).toBe(false);
+  expect(render().value).toBe("我自己写的");
+  expect(await render().verify()).toBe(true);
+  stop();
+});

@@ -148,7 +148,6 @@ function useChoice(props: DraftProps, text: ReturnType<typeof useText>) {
           }
           return;
         }
-        text.manual.current = false;
         text.saved.current = { ...choice, draft };
         text.setStatus(draft);
       },
@@ -249,12 +248,12 @@ function useTopicResult(text: ReturnType<typeof useText>, choice: ReturnType<typ
       text.saved.current = undefined;
       return text.setStatus("changed");
     }
-    if (text.manual.current) return text.setStatus("edited");
     const saved = text.saved.current;
     if (saved && saved.revision === fresh.revision) {
       choice.select(saved);
       return text.setStatus(saved.draft);
     }
+    if (text.manual.current) return text.setStatus("edited");
     if (automatic) choice.write(automatic);
     else text.setStatus("choose");
   });

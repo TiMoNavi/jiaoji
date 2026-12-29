@@ -111,7 +111,7 @@ function describes(clause: string, source: string) {
 }
 
 function preservesPolarity(clause: string, source: string) {
-  if (!/不|没|未|并非|尚非|并无|否认|从无|无意/u.test(source)) return true;
+  if (!/不|没|未|并非|尚非|并无|否认|从无|无意|想|希望|计划|打算|准备/u.test(source)) return true;
   // 否定跟着它修饰的整段原话走，不能只保留一个否定字再改换对象。
   const simplify = (line: string) => line.replace(/^我/u, "").replace(/掉/gu, "");
   return simplify(clause).includes(simplify(source));
