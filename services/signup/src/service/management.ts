@@ -11,19 +11,11 @@ import type {
   MemberState,
   PeopleVisibility,
 } from "@jiaoji/schema";
-import {
-  announce,
-  assertAdmission,
-  assertSeat,
-  byCode,
-  gate,
-  lockEvent,
-  requireManager,
-} from "./access";
-import { activeCount, applicationOrder, memberRow, notFound, publishedAmong } from "./members";
+import { announce, assertAdmission, assertSeat, byCode, lockEvent, requireManager } from "./access";
+import { activeCount, applicationOrder, memberRow, publishedAmong } from "./members";
 import { AppError } from "@jiaoji/server";
 import { memberCan } from "@jiaoji/policy";
-import { applicationVersion, needsRegistration, withRegistration } from "./registration";
+import { checkHost, requireAnswers } from "./registration";
 
 async function visibleMemberRows(runtime: SignupRuntime, eventId: string) {
   const { db, cardsOf } = runtime;
@@ -100,7 +92,7 @@ async function manageableTarget(
       duties: eventMembers.duties,
       state: eventMembers.state,
       joinedAt: eventMembers.joinedAt,
-      version: applicationVersion,
+      admissionId: eventMembers.admissionId,
     })
     .from(eventMembers)
     .where(and(eq(eventMembers.eventId, eventId), eq(eventMembers.userId, targetId)));
@@ -135,10 +127,11 @@ export async function setMember(
   targetId: string,
   action: MemberAction,
 ) {
-  let reviewedVersion: string | undefined;
-  const event = await gate(runtime, eventId);
-  if (!event) throw notFound();
-  await withRegistration<void>(runtime, eventId, targetId, async (tx, checked) => {
+  await requireManager(runtime.db, userId, eventId);
+  const prior = action === "approve" ? await memberRow(runtime.db, eventId, targetId) : null;
+  const host = action === "approve" ? await checkHost(runtime, eventId) : null;
+  await runtime.db.transaction(async (tx) => {
+    const event = await runtime.events.lockedGate(tx, eventId);
     await requireManager(tx, userId, eventId);
     const target = await manageableTarget(tx, userId, eventId, targetId, action);
     const state = requestedStates[action];
@@ -147,26 +140,41 @@ export async function setMember(
     if (state === "active" || action === "allow_reapply") assertAdmission(event, now);
     if (state === "active") {
       await assertSeat(tx, event);
-      if (!checked) {
-        reviewedVersion = target.version;
-        return needsRegistration;
-      }
-      if (target.version !== reviewedVersion) {
+      if (
+        !host ||
+        !prior ||
+        target.admissionId !== prior.admissionId ||
+        target.state !== prior.state
+      ) {
         throw new AppError("conflict", "申请状态已变化，请刷新名单后再决定");
       }
+      await requireAnswers(runtime, tx, eventId, targetId);
+      await host(tx);
     }
-    await tx
-      .update(eventMembers)
-      .set({
-        state,
-        joinedAt: state === "active" ? now : target.joinedAt,
-        admissionId: sql`gen_random_uuid()`,
-        duties: [],
-      })
-      .where(and(eq(eventMembers.eventId, eventId), eq(eventMembers.userId, targetId)));
-    await notifyDecisions(tx, eventId, [targetId], now);
-    await announce(tx, eventId, targetId, state);
+    const joinedAt = state === "active" ? now : target.joinedAt;
+    await changeState(tx, eventId, targetId, state, joinedAt, now);
   });
+}
+
+async function changeState(
+  tx: Transaction,
+  eventId: string,
+  targetId: string,
+  state: MemberState,
+  joinedAt: Date | null,
+  now: Date,
+) {
+  await tx
+    .update(eventMembers)
+    .set({
+      state,
+      joinedAt,
+      admissionId: sql`gen_random_uuid()`,
+      duties: [],
+    })
+    .where(and(eq(eventMembers.eventId, eventId), eq(eventMembers.userId, targetId)));
+  await notifyDecisions(tx, eventId, [targetId], now);
+  await announce(tx, eventId, targetId, state);
 }
 
 export async function setDuties(

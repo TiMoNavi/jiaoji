@@ -3,28 +3,39 @@ import type { Db } from "@jiaoji/db";
 import type { InternalApi, SIGNUP_INTERNAL } from "@jiaoji/schema";
 import { and, eq, ne } from "drizzle-orm";
 import { eventMembers } from "./db";
+import type { Transaction } from "./service/types";
 import type { SignupService } from "./service";
 
 export { createSignupService } from "./service";
 
+function founders(
+  service: SignupService,
+): Pick<InternalApi<typeof SIGNUP_INTERNAL>, "found" | "drop"> {
+  return {
+    async found({ event_id, user_id }, tx?: Transaction) {
+      await service.found(event_id, user_id, tx);
+      return {};
+    },
+    async drop({ event_id }, tx?: Transaction) {
+      await service.drop(event_id, tx);
+      return {};
+    },
+  };
+}
+
 export function createSignupApi(service: SignupService): InternalApi<typeof SIGNUP_INTERNAL> {
   return {
-    membership: async ({ event_id, user_id }) => ({
-      member: await service.membership(event_id, user_id),
+    membership: async ({ event_id, user_id }, tx?: Transaction) => ({
+      member: await service.membership(event_id, user_id, tx),
     }),
     memberships: async ({ user_id }) => ({ items: await service.memberships(user_id) }),
     roles: async ({ event_id, ids }) => ({ roles: await service.roles(event_id, ids) }),
-    counts: async ({ event_ids }) => ({ items: await service.counts(event_ids) }),
+    counts: async ({ event_ids }, tx?: Transaction) => ({
+      items: await service.counts(event_ids, tx),
+    }),
     organizers: async ({ event_id }) => ({ ids: await service.organizers(event_id) }),
     managers: async ({ event_id }) => ({ ids: await service.managers(event_id) }),
-    async found({ event_id, user_id }) {
-      await service.found(event_id, user_id);
-      return {};
-    },
-    async drop({ event_id }) {
-      await service.drop(event_id);
-      return {};
-    },
+    ...founders(service),
     sharedEvent: async ({ a, b }) => ({ event_id: await service.sharedEvent(a, b) }),
     activeMembers: async ({ event_id }) => ({ ids: await service.activeIds(event_id) }),
     role: async ({ event_id, user_id }) => ({ role: await service.role(event_id, user_id) }),
@@ -39,8 +50,8 @@ export function createSignupApi(service: SignupService): InternalApi<typeof SIGN
       await service.admitPending(event_id);
       return {};
     },
-    async admit({ event_id, user_id, duties }) {
-      await service.admit(user_id, event_id, duties);
+    async admit({ event_id, user_id, duties }, tx?: Transaction) {
+      await service.admit(user_id, event_id, duties, tx);
       return {};
     },
     join: async ({ user_id, code }) => ({ state: (await service.join(user_id, code)).state }),

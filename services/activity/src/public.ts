@@ -13,6 +13,7 @@ import type { ActivitySignups, createActivityService } from "./service";
 
 type ActivityReport = ReturnType<typeof createActivityService>["report"];
 
+export { expireFeedback } from "./feedback";
 export { eraseActivityData, removeEventActivities } from "./service";
 
 export function createActivityApi(
