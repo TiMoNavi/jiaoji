@@ -15,6 +15,7 @@ import {
   teammates,
 } from "./discovery-checks.mjs";
 import { connections, limits, rejectOld } from "./discovery-contacts.mjs";
+import { requireTopic } from "./discovery-application.mjs";
 
 async function people(register) {
   const user = (role, name) => register("find-" + role + "-" + randomUUID().slice(0, 12), name);
@@ -194,7 +195,8 @@ async function replaceNeed(room) {
   const path = root(room) + "/needs/" + room.own.id + "/stop";
   await send(room.seeker, path, "POST", 200, { version: room.own.version });
   await send(room.seeker, direction(room), "GET", 409);
-  await shown(room, discover(room), "member");
+  const ordinary = await shown(room, discover(room), "member");
+  await requireTopic(room, ordinary);
   await stale(room, card);
   const own = await need(room, room.seeker, proof.need);
   verify(own.id !== room.own.id, "新需要复用了已停用的编号");

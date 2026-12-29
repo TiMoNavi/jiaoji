@@ -133,6 +133,7 @@ export async function readContacts(viewer, owner, expected) {
 
 export async function deniedImage({ viewer, owner, path }, expected = 404) {
   const { data, status, headers } = await viewer.request(path);
+  noStore(headers);
   verify(
     status === expected &&
       !headers.get("content-type")?.startsWith("image/") &&
