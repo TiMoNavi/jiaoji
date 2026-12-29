@@ -3,7 +3,6 @@
  * 服务在只能访问自己表的数据库角色下跑；活动身份用假的接口给。
  */
 import { randomUUID } from "node:crypto";
-import { createGateway, delegate } from "@jiaoji/agent/gateway";
 import { capabilityCalls } from "@jiaoji/assistant/db";
 import { createAssistantModule } from "@jiaoji/assistant";
 import { createAssistantService } from "@jiaoji/assistant/service";
@@ -14,23 +13,32 @@ import {
   ACTIVITY_KINDS,
   CAPABILITIES,
   MATCH_TOOLS,
+  MatchFindArgs,
+  MatchFindOutput,
+  Uuid,
   toMcpToolName,
   type Capability,
 } from "@jiaoji/schema";
 import { createApp, type AgentTool } from "@jiaoji/server";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { gatewayFor } from "./assistant-gateway-fixture";
 
 const organizer = randomUUID();
 const member = randomUUID();
 const outsider = randomUUID();
-const people = [{ id: randomUUID(), name: "许跃", tagline: "纸桥结构设计", tags: ["折纸"] }];
+const evidence = "我做过纸桥结构设计。";
+const people = [
+  { id: randomUUID(), name: "许跃", tagline: "纸桥结构设计", evidence, tags: ["折纸"] },
+];
+const search = { query: "找做纸桥的人" };
+const summary = "找到一位做过纸桥的人。";
 
 const ran: string[] = [];
 const fakeTool = (name: string): AgentTool => ({
   namespace: name.split(".")[0]!,
   auditName: name,
   definition: { name: toMcpToolName(name), inputSchema: { type: "object" } },
-  async run(owner, _input, ctx) {
+  async run(owner, input, ctx) {
     ran.push(`${name}:${owner.userId}`);
     if (name === "ui.show_skills") {
       const args = {
@@ -42,9 +50,17 @@ const fakeTool = (name: string): AgentTool => ({
       return { directive_id, delivered: true };
     }
     if (name !== "match.find") return { ok: true };
-    return {
-      card: await ctx!.emitUi({ tool: "ui.show_people", args: { people } }),
-    };
+    MatchFindArgs.parse(input);
+    const run_id = randomUUID();
+    await ctx!.emitUi({ tool: "ui.show_people", args: { run_id, people } });
+    return MatchFindOutput.parse({
+      status: "ok",
+      run_id,
+      people,
+      summary,
+      matchable_profile_count: people.length,
+      solved: true,
+    });
   },
 });
 const tools = CAPABILITIES.flatMap((capability) => capability.tools).map(fakeTool);
@@ -95,7 +111,7 @@ async function call(name: string, userId = member, given?: { ref: string; event_
     owner: { userId, conversationId: randomUUID(), turn: 1 },
     namespace: name.split(".")[0]!,
     name: toMcpToolName(name),
-    input: {},
+    input: name === "match.find" ? search : {},
   });
 }
 
@@ -187,7 +203,14 @@ it("调用时的检查 · 勾了的转给提供方执行，卡片和占位编号
   const result = await call("match.find");
   expect(result.denied).toBeNull();
   expect(ran).toEqual([`match.find:${member}`]);
-  expect(result.directives).toEqual([{ tool: "ui.show_people", args: { people } }]);
+  const [card] = result.directives;
+  const directive = card as { args: { run_id: string } };
+  const run_id = Uuid.parse(directive.args.run_id);
+  expect(result.directives).toEqual([{ tool: "ui.show_people", args: { run_id, people } }]);
+  expect(result.output).toMatchObject({
+    placeholders: [expect.stringMatching(/^pending-[0-9a-f-]{36}$/u)],
+    value: { run_id, people },
+  });
 });
 
 it("同一段对话先问日程再找人和看图，关闭找人后旧授权不能再发图", async () => {
@@ -259,63 +282,46 @@ it("调用时的检查 · 服务账号读不到别的服务的表", async () => 
   await expect(own.pg.query("select * from event.events")).rejects.toThrow(/permission denied/);
 });
 
-const shownPeople = people.map((person) => person.id);
-const reviewStore = {
-  audit: async () => {},
-  peopleHistory: async () => ({ expected_ids: shownPeople, require_history: true }),
-  rememberPeople: async () => {},
-};
-
-const run = async (tool: string, assistant?: { ref: string; event_id: string }) => {
-  const kept = new Map<string, string>();
-  const redis = {
-    get: async (key: string) => kept.get(key) ?? null,
-    set: async (key: string, value: string) => void kept.set(key, value),
-    eval: async () => 1,
-  } as never;
-  const runId = randomUUID();
-  await delegate(redis, runId, {
-    userId: member,
-    conversationId: randomUUID(),
-    turn: 1,
-    assistant,
-  });
-  const gateway = createGateway(
-    redis,
-    reviewStore as never,
-    "secret",
-    [...tools, fakeTool("profile.get_context")],
-    service().api,
-    { sessionVisible: async () => ({ visible: true }) },
-  );
-  const response = await gateway.request(`http://x/${tool.split(".")[0]}`, {
-    method: "POST",
-    headers: {
-      authorization: "Bearer secret",
-      "x-run-id": runId,
-      "content-type": "application/json",
-      accept: "application/json, text/event-stream",
+function expectDelivery(result: Awaited<ReturnType<ReturnType<typeof gatewayFor>>>) {
+  const run_id = Uuid.parse(result.value.run_id);
+  // 网关把真实卡片编号发给页面。模型只拿到本批次的名字、原话和匹配情况。
+  expect(result.cards).toEqual([
+    {
+      tool: "ui.show_people",
+      directive_id: expect.stringMatching(/^[0-9a-f-]{36}$/u),
+      args: { run_id, people },
     },
-    body: JSON.stringify({
-      jsonrpc: "2.0",
-      id: 1,
-      method: "tools/call",
-      params: { name: toMcpToolName(tool), arguments: {} },
-    }),
+  ]);
+  expect(Uuid.parse(result.cards[0]!.directive_id)).not.toBe(run_id);
+  expect(result.value).toStrictEqual({
+    run_id,
+    status: "ok",
+    summary,
+    solved: true,
+    matchable_profile_count: people.length,
+    conclusion: { kind: "people", facts: [{ name: "许跃", quote: evidence, partial: false }] },
   });
-  const body = (await response.json()) as { result: { content: { text: string }[] } };
-  return JSON.parse(body.result.content[0]!.text) as Record<string, unknown>;
-};
+  expect(result.remembered).toEqual([people[0]!.id]);
+  expect(result.revoked).toBe(true);
+}
 
 it("对话服务的网关 · 归助手管的工具要有助手授权；别的工具照旧直接执行", async () => {
-  expect(await run("match.browse")).toHaveProperty("error");
+  const { api, save } = service();
+  const run = gatewayFor(api, [...tools, fakeTool("profile.get_context")], member);
+  const refused = await run("match.browse");
+  expect(refused.value).toHaveProperty("error");
+  expect(refused.cards).toEqual([]);
   expect(ran).toEqual([]);
   const binding = { ref: "preset:people", event_id: eventId };
-  // 卡片已经由网关推送，占位编号换成了真实编号
-  expect((await run("match.find", binding)).card).toMatch(/^[0-9a-f-]{36}$/);
-  await service().save(organizer, eventId, "people", settings);
-  expect((await run("match.find", binding)).error).toContain("搜索合适的人");
-  expect(await run("profile.get_context")).toEqual({ ok: true });
+  expectDelivery(await run("match.find", binding, search));
+  await save(organizer, eventId, "people", settings);
+  const denied = await run("match.find", binding, search);
+  expect(denied.value.error).toContain("搜索合适的人");
+  expect(denied.cards).toEqual([]);
+  const closed = await run("match.find", { ...binding, purpose: "people" }, search);
+  expect(closed.value.error).toContain("暂未开放对话找人");
+  expect(closed.cards).toEqual([]);
+  expect((await run("profile.get_context")).value).toEqual({ ok: true });
   expect(ran).toEqual([`match.find:${member}`, `profile.get_context:${member}`]);
 });
 
