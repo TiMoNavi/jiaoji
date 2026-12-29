@@ -10,6 +10,20 @@ const connect = (url) => postgres(url, { max: 1, onnotice: () => {} });
 const migrateOne = (url) => runPreparation("packages/db", "scripts/migrate.ts", url);
 const prepareRoles = (url) => runPreparation("packages/db", "scripts/roles.ts", url);
 
+/** 合并专项只在本次明确指定的空库里跑。在迁移、创建账号及启动服务之前检查所有目标。 */
+async function emptyLocalDatabases(pool) {
+  const { localTargets, prepareEmptyTargets } = await import("./enrollment-upgrade-targets.mjs");
+  const targets = localTargets(databases);
+  const owner = pool(databaseUrl);
+  const [prior] =
+    await owner`SELECT EXISTS (SELECT FROM pg_catalog.pg_roles WHERE starts_with(rolname,'jiaoji_')) AS found`;
+  if (prior?.found !== false) throw new Error("合并专项需要无交集角色的专用新测试实例");
+  const { drizzle } = createRequire(new URL("../../packages/db/package.json", import.meta.url))(
+    "drizzle-orm/postgres-js",
+  );
+  await prepareEmptyTargets(targets, (url) => drizzle(pool(url)));
+}
+
 async function prepareDatabases(pool) {
   if (process.env.E2E_ENROLLMENT_UPGRADE === "1") {
     const { upgradeEnrollment } = await import("./enrollment-upgrade.mjs");
@@ -35,7 +49,12 @@ async function prepareDatabases(pool) {
 
 async function prepareLogins(sql) {
   for (const { role, username, password } of Object.values(logins)) {
-    await sql.unsafe(`DO $$ BEGIN
+    if (process.env.E2E_MERGE === "1") {
+      await sql.unsafe(`CREATE ROLE ${username} LOGIN PASSWORD '${password}'`);
+      await sql.unsafe(`GRANT ${role} TO ${username}`);
+      continue;
+    }
+    await sql.unsafe(`DO $ BEGIN
       IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '${username}') THEN
         CREATE ROLE ${username} LOGIN;
       END IF;
@@ -52,6 +71,11 @@ export async function withDatabases(work) {
     return pools.get(url);
   };
   try {
+    if (process.env.E2E_MERGE === "1" || process.env.E2E_MERGE_UPGRADE === "1") {
+      if (process.env.E2E_MERGE_UPGRADE === "1" && databases.length !== 1)
+        throw new Error("逐表升级只接受一个空库");
+      await emptyLocalDatabases(pool);
+    }
     if (process.env.E2E_MERGE_UPGRADE === "1") {
       const { verifyServiceUpgrade } = await import("./merge/upgrade.mjs");
       await verifyServiceUpgrade({

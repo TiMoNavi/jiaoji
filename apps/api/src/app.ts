@@ -22,7 +22,7 @@ import {
   ROSTER_INTERNAL,
 } from "@jiaoji/schema";
 import { internalClient } from "@jiaoji/service-kit";
-import { createApp, remoteConversations, remoteSession } from "@jiaoji/server";
+import { createApp, remoteSession } from "@jiaoji/server";
 import { createMemberHome } from "./home";
 import { createMeModule } from "./me";
 import { createReports } from "./reports";
@@ -81,7 +81,12 @@ export function createEntry(options: EntryOptions) {
     origin,
     avatarReader(readers.materials),
     me.setAvatar,
-    remoteConversations(readers.agent),
+    {
+      async find(user_id, id, module) {
+        const { conversation } = await readers.agent.find({ user_id, id, module });
+        return conversation ? { id: conversation.id, eventId: conversation.event_id } : null;
+      },
+    },
   );
   const { app } = createApp([
     me.register,

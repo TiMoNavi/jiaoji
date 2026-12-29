@@ -100,7 +100,7 @@ export function createConversations(db: Pick<Db, "select" | "insert" | "update">
 }
 
 /** 入口只核对当前用户能否访问该会话。历史和绑定均不对外提供。 */
-export function createAgentApi(db: Db): Pick<InternalApi<typeof AGENT_INTERNAL>, "find"> {
+export function createAgentApi(db: Db): InternalApi<typeof AGENT_INTERNAL> {
   const chats = createConversations(db);
   return {
     async find({ user_id, id, module }) {

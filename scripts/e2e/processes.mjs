@@ -19,9 +19,10 @@ function launchOptions(directory, env) {
 export function runPreparation(directory, script, url) {
   const result = spawnSync(process.execPath, ["--import", "tsx", script], {
     ...launchOptions(directory, { DATABASE_URL: url }),
-    stdio: "inherit",
+    stdio:
+      process.env.E2E_MERGE === "1" || process.env.E2E_MERGE_UPGRADE === "1" ? "ignore" : "inherit",
   });
-  if (result.error) throw result.error;
+  if (result.error) throw new Error("无法启动本机准备脚本 " + script);
   if (result.status !== 0) throw new Error(`${script} 失败`);
 }
 

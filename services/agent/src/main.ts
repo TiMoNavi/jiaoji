@@ -58,7 +58,7 @@ function internalRoutes(
   assistant: AssistantService,
 ) {
   const internal = internalHandler(
-    { find: AGENT_INTERNAL.find },
+    AGENT_INTERNAL,
     createAgentApi(options.db),
     internalGuard("agent", "api", options),
   );

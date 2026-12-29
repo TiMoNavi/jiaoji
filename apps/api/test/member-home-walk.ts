@@ -71,13 +71,9 @@ async function startDay(db: Db, template: EventTemplateId) {
   const gate = gateFor(event, times.end);
   member.joined_at = gate.created_at;
   const events = { gates: async () => ({ events: [gate] }) };
-  const profiles = {
-    publishedUserIds: async () => {
-      throw Error("普通入口不应取推荐候选");
-    },
-  };
+  // 普通主页没有画像候选依赖。只有找人进程能带当次入场的发布证明。
   const service = createActivityService(db, times.clock, async () => new Map(), signups, events);
-  const api = createActivityApi(db, signups, service.report, events, profiles, times.clock);
+  const api = createActivityApi(db, signups, service.report, events, times.clock);
   sources.activities = api;
   const input = { event_id, user_id: host, template_id: template };
   const initial = await api.applyPreset(input);

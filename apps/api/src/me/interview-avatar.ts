@@ -60,7 +60,7 @@ export function createInterviewAvatar(
   origin: string,
   read: ReadPhoto,
   save: ReturnType<typeof createMeModule>["setAvatar"],
-  chats: Conversations,
+  chats: Pick<Conversations, "find">,
 ) {
   async function photo(userId: string | null, raw: unknown, purpose?: "avatar") {
     if (!userId) throw new AppError("unauthorized", "请先登录");
