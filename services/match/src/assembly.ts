@@ -124,9 +124,7 @@ export function assembleMatch(input: Assembly) {
   );
   const internal: InternalApi<typeof MATCH_INTERNAL> = {
     sessionVisible: async (query) => ({ visible: await visible(query) }),
-    recommendationSource: async (q) => ({
-      available: await discovery.source(q.user_id, q.event_id, q.target_id, q.recommendation_id),
-    }),
+    recommendationSource: discovery.source,
     feedbackSummary: (q) => feedback.summary(q.user_id, q.event_id),
     applicationFacts: (q) => applicationFacts(policy, q),
     skillChart: (q) => skillChart(policy, q, sessions),

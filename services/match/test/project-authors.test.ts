@@ -111,7 +111,14 @@ it.each(["撤下", "换稿", "换署名", "换项目编号", "撤回引用"])(
     if (!id) throw new Error("没有交付项目卡");
     expect(claim).toHaveBeenCalledTimes(1);
     expect(claim.mock.calls[0]![0].surface).toBe("dialogue");
-    expect(await service.source(s.actor, s.eventId, s.target, id)).toBe(true);
+    expect(
+      await service.source({
+        user_id: s.actor,
+        event_id: s.eventId,
+        target_id: s.target,
+        recommendation_id: id,
+      }),
+    ).toMatchObject({ available: true, proof: expect.any(Object) });
     const source = { userId: s.actor, eventId: s.eventId, recommendationId: id };
     expect((await match.getPerson(source, s.target)).brief.reason).toBe(result.people[0]?.reason);
     if (change === "撤下") items.pop();
@@ -120,7 +127,14 @@ it.each(["撤下", "换稿", "换署名", "换项目编号", "撤回引用"])(
     if (change === "换项目编号") entry.id = randomUUID();
     if (change === "撤回引用") s.other.cite = [];
     expect(await visible()).toBe(false);
-    expect(await service.source(s.actor, s.eventId, s.target, id)).toBe(false);
+    expect(
+      await service.source({
+        user_id: s.actor,
+        event_id: s.eventId,
+        target_id: s.target,
+        recommendation_id: id,
+      }),
+    ).toEqual({ available: false, proof: null });
     await expect(match.getPerson(source, s.target)).rejects.toBeInstanceOf(MatchError);
     await expect(match.getPerson(owner, s.target)).rejects.toBeInstanceOf(MatchError);
     await expect(match.cards(owner, [s.target])).rejects.toBeInstanceOf(MatchError);

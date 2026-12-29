@@ -5,14 +5,15 @@ import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import type {
   EventDuty,
   EventMember,
-  EventPeople,
+  InternalApi,
+  SIGNUP_DIRECTORY,
   EventRole,
   MemberAction,
   MemberState,
   PeopleVisibility,
 } from "@jiaoji/schema";
 import { announce, assertAdmission, assertSeat, byCode, lockEvent, requireManager } from "./access";
-import { activeCount, applicationOrder, memberRow, publishedAmong } from "./members";
+import { activeCount, activeIds, applicationOrder, memberRow, notFound } from "./members";
 import { AppError } from "@jiaoji/server";
 import { memberCan } from "@jiaoji/policy";
 import { checkHost, requireAnswers } from "./registration";
@@ -20,6 +21,7 @@ import { checkHost, requireAnswers } from "./registration";
 async function visibleMemberRows(runtime: SignupRuntime, eventId: string) {
   const { db, cardsOf } = runtime;
 
+  const cards = await cardsOf(await activeIds(runtime, eventId));
   const joined = await db
     .select({
       userId: eventMembers.userId,
@@ -29,21 +31,26 @@ async function visibleMemberRows(runtime: SignupRuntime, eventId: string) {
     .from(eventMembers)
     .where(and(eq(eventMembers.eventId, eventId), eq(eventMembers.state, "active")))
     .orderBy(asc(eventMembers.joinedAt));
-  const cards = await cardsOf(joined.map((m) => m.userId));
-  const rows = joined.flatMap((member) => {
+  return joined.flatMap((member) => {
     const card = cards.get(member.userId);
-    return card?.status === "active"
-      ? [{ ...member, name: card.displayName, handle: card.handle }]
-      : [];
+    if (card?.status !== "active") return [];
+    return [
+      {
+        user_id: member.userId,
+        display_name: card.displayName,
+        handle: card.handle,
+        role: member.role as EventRole,
+        joined_at: member.joinedAt?.toISOString() ?? null,
+      },
+    ];
   });
-  return rows;
 }
 
 export async function members(
   runtime: SignupRuntime,
   userId: string,
   eventId: string,
-): Promise<EventMember[]> {
+): Promise<Omit<EventMember, "has_profile">[]> {
   const { db, cardsOf } = runtime;
 
   await requireManager(db, userId, eventId);
@@ -59,7 +66,7 @@ export async function members(
     .orderBy(...applicationOrder);
   const ids = members.map((member) => member.userId);
   const cards = await cardsOf(ids);
-  const publishedIds = await publishedAmong(runtime, ids);
+  await requireManager(db, userId, eventId);
   return members.flatMap((member) => {
     const card = cards.get(member.userId);
     if (!card) return [];
@@ -67,7 +74,6 @@ export async function members(
       {
         user_id: member.userId,
         display_name: card.displayName,
-        has_profile: publishedIds.has(member.userId),
         role: member.role as EventRole,
         duties: member.duties as EventDuty[],
         state: member.state as MemberState,
@@ -206,44 +212,28 @@ export async function setDuties(
   });
 }
 
-/**
- * 活动主页上的参加者名单。主办方总能看到；其余人按 people_visibility：
- * members 要求已入场，public 允许场外读者查看本人明确公开发布的成员。
- * 只给昵称、handle、身份和入场时间。
- */
+async function peopleAccess(runtime: SignupRuntime, code: string, userId: string | null) {
+  const event = await byCode(runtime, code);
+  const viewer = userId ? await memberRow(runtime.db, event.id, userId) : undefined;
+  const organizer = memberCan(viewer, "manage");
+  const insider = organizer || viewer?.state === "active";
+  const visibility = event.people_visibility as PeopleVisibility;
+  const visible = organizer || visibility === "public" || (visibility === "members" && insider);
+  return { id: event.id, admission: viewer?.admissionId, scope: { visibility, insider, visible } };
+}
+
+/** 入口再核对发布状态及场外公开范围，候选编号不交付给浏览器。 */
 export async function people(
   runtime: SignupRuntime,
   code: string,
   userId: string | null,
-): Promise<EventPeople> {
-  const { db } = runtime;
-
-  const event = await byCode(runtime, code);
-  const viewer = userId ? await memberRow(db, event.id, userId) : undefined;
-  const organizer = memberCan(viewer, "manage");
-  const insider = organizer || viewer?.state === "active";
-  const visibility = event.people_visibility as PeopleVisibility;
-  const total = await activeCount(db, event.id);
-  const visible = organizer || visibility === "public" || (visibility === "members" && insider);
-  if (!visible) return { visibility, visible: false, total, items: [] };
-  const rows = await visibleMemberRows(runtime, event.id);
-  const publishedIds = await publishedAmong(
-    runtime,
-    rows.map((person) => person.userId),
-    !insider,
-  );
-  return {
-    visibility,
-    visible: true,
-    total,
-    items: rows
-      .filter((person) => insider || publishedIds.has(person.userId))
-      .map((person) => ({
-        handle: person.handle,
-        display_name: person.name,
-        has_profile: publishedIds.has(person.userId),
-        role: person.role as EventRole,
-        joined_at: person.joinedAt?.toISOString() ?? null,
-      })),
-  };
+): ReturnType<InternalApi<typeof SIGNUP_DIRECTORY>["people"]> {
+  const before = await peopleAccess(runtime, code, userId);
+  const total = await activeCount(runtime.db, before.id);
+  if (!before.scope.visible) return { ...before.scope, total, items: [] };
+  const items = await visibleMemberRows(runtime, before.id);
+  // 读取账号期间可能已退场、换邀请码或收紧名单可见性。
+  const latest = await peopleAccess(runtime, code, userId);
+  if (before.id !== latest.id || before.admission !== latest.admission) throw notFound();
+  return { ...latest.scope, total, items: latest.scope.visible ? items : [] };
 }

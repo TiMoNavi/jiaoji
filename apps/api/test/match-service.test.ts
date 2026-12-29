@@ -1,5 +1,5 @@
 /** 经真实内部接口验证同场阅读、项目依据与工具调用，不直读画像原始记录。 */
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { conversations, messages } from "@jiaoji/agent/db";
 import { activities } from "@jiaoji/activity/db";
 import { events } from "@jiaoji/event/db";
@@ -9,6 +9,7 @@ import { type Db } from "@jiaoji/db";
 import { createTestDb } from "@jiaoji/db/testing";
 import {
   ACTIVITY_INTERNAL,
+  ACTIVITY_PUBLICATION,
   EMPTY_EVENT_INFO,
   EVENT_INTERNAL,
   SIGNUP_INTERNAL,
@@ -16,13 +17,14 @@ import {
   TOOL_INTERNAL,
   PROFILE_INTERNAL,
 } from "@jiaoji/schema";
-import { internalClient, internalHandler } from "@jiaoji/service-kit";
+import { internalClient, internalGuard, internalHandler } from "@jiaoji/service-kit";
 import { eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createIdentityApi } from "@jiaoji/identity/account/public";
 import { createApp, remoteTools } from "@jiaoji/server";
-import { createActivityApi } from "./support/local/activity";
+import { createActivityApi } from "@jiaoji/activity/public";
+import { createActivityModule } from "./support/local/activity";
 import { createEventApi, createSignupApi } from "./support/local/events";
 import { createMatchData } from "@jiaoji/match/member-data";
 import { MemorySessions, createMatchService } from "@jiaoji/match/service";
@@ -31,7 +33,9 @@ import { createProfileModule, createProfileApi } from "./support/local/profile";
 import { fakeChat } from "./support/fake-match-chat";
 
 const origin = "https://jiaoji.test";
-const token = "t".repeat(32);
+const secret = randomUUID();
+const token = "match." + secret;
+const callers = { match: createHash("sha256").update(secret).digest("hex") };
 const via = (app: Hono): typeof fetch =>
   (async (input, init) => app.request(String(input), init)) as typeof fetch;
 
@@ -77,6 +81,15 @@ async function publish(userId: string, said: string) {
   expect(published.status).toBe(200);
 }
 
+function boardHandler() {
+  const { report } = createActivityModule(db, async () => null, origin);
+  return internalHandler(
+    { ...ACTIVITY_INTERNAL, ...ACTIVITY_PUBLICATION },
+    createActivityApi(db, createSignupApi(db), report, createEventApi(db)),
+    internalGuard("activity", "api", { token, callers }),
+  );
+}
+
 function coreServices() {
   const coreApp = new Hono();
   const apis = {
@@ -91,7 +104,7 @@ function coreServices() {
     event: internalHandler(EVENT_INTERNAL, createEventApi(db), token),
     signup: internalHandler(SIGNUP_INTERNAL, createSignupApi(db), token),
     profile: internalHandler(PROFILE_INTERNAL, createProfileApi(db), token),
-    activity: internalHandler(ACTIVITY_INTERNAL, createActivityApi(db), token),
+    activity: boardHandler(),
   };
   for (const [name, handle] of Object.entries(apis)) {
     coreApp.post(`/internal/${name}/:method`, (c) => {
@@ -107,11 +120,8 @@ function installMatch(coreApp: Hono) {
   const connection = {
     identityUrl: "http://core",
     eventUrl: "http://core",
-    signupUrl: "http://core",
-    activityUrl: "http://core",
     profileUrl: "http://core",
     contactUrl: "http://core",
-    rosterUrl: "http://core",
     token,
     fetch: via(coreApp),
   };
