@@ -13,7 +13,9 @@ import { appointedState, currentAppointments } from "./judges";
 import { manager } from "./permissions";
 import { change, checkDownstream, find, listRows, lockEvent, wire } from "./store";
 import { activities } from "../db";
-import { eq } from "drizzle-orm";
+import { asc, eq } from "drizzle-orm";
+import { isUpcoming } from "../opening";
+import { notFound } from "./permissions";
 import { log } from "@jiaoji/service-kit";
 
 function editedActivity(current: Row, input: UpdateActivity, members: Snapshot["members"]) {
@@ -143,6 +145,23 @@ export async function update(
   });
 }
 
+async function detachUsers(tx: Transaction, source: Row, snapshot: Snapshot, now: Date) {
+  for (const stored of snapshot.rows) {
+    if (!Object.values(stored.links).includes(source.id)) continue;
+    const row = currentAppointments(stored, snapshot.members.admissions);
+    const module = moduleOf(row.kind);
+    if (!module.detach) throw new AppError("conflict", `“${row.title}”接着这个板块，先断开再删`);
+    const change = module.detach(row, source, snapshot);
+    wire(module, change.config, change.links, snapshot.rows);
+    // 暂停中的参赛名单不会因为失去来源而再次公开。
+    const open = row.open && source.open && !isUpcoming(source.config, now);
+    await tx
+      .update(activities)
+      .set({ ...change, open, version: row.version + 1, updatedAt: now })
+      .where(eq(activities.id, row.id));
+  }
+}
+
 export async function remove(
   runtime: ActivityRuntime,
   userId: string,
@@ -151,14 +170,20 @@ export async function remove(
 ) {
   const { db, files } = runtime;
 
-  await manager(runtime, eventId, userId);
+  const actor = await manager(runtime, eventId, userId);
+  const members = await membersOf(runtime, eventId);
   await db.transaction(async (tx) => {
     await lockEvent(tx, eventId);
-    const current = await find(tx, eventId, id, true);
-    const user = (await listRows(tx, eventId)).find((row) =>
-      Object.values(row.links).includes(current.id),
-    );
-    if (user) throw new AppError("conflict", `“${user.title}”接着这个板块，先断开再删`);
+    // 和撤下内容按同一顺序加锁，保存最新票分后再删除来源。
+    const rows = await tx
+      .select()
+      .from(activities)
+      .where(eq(activities.eventId, eventId))
+      .orderBy(asc(activities.id))
+      .for("update");
+    const current = rows.find((row) => row.id === id.toLowerCase());
+    if (!current) throw notFound();
+    await detachUsers(tx, current, { rows, members, actor }, runtime.clock());
     await tx.delete(activities).where(eq(activities.id, id));
   });
   // 板块没了，附件跟着删。删不掉只记日志：没有板块就拿不到下载地址

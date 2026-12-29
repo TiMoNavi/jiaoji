@@ -2,9 +2,7 @@ import { and, eq } from "drizzle-orm";
 import type { CreateContentReport } from "@jiaoji/schema";
 import { AppError } from "@jiaoji/server";
 import { contentReports as reports } from "../db";
-import { shown, type BoardState } from "../board";
-import { active, type State } from "../team/state";
-import { membersOf } from "../service/states";
+import { membersOf, moduleOf } from "../service/states";
 import { find, lockEvent } from "../service/store";
 import type { Row, Snapshot, Transaction } from "../service/types";
 import { missing, present, type Access, type Moderation } from "./records";
@@ -14,15 +12,7 @@ type Target = Exclude<CreateContentReport, { target_kind: "post" }>;
 function visible(row: Row, target: Target, members: Snapshot["members"]) {
   if (!row.open) return false;
   const id = target.target_id.toLowerCase();
-  if (target.target_kind === "team" && row.kind === "team") {
-    const { teams } = active(row.state as State, members.roles, members.admissions);
-    return Boolean(teams[id] && !teams[id].hidden);
-  }
-  return (
-    target.target_kind === "project" &&
-    row.kind === "board" &&
-    shown(row.state as BoardState, members.roles).some(([entry]) => entry === id)
-  );
+  return moduleOf(row.kind).reportable?.(row, target.target_kind, id, members) ?? false;
 }
 
 async function replay(tx: Transaction, access: Access, input: Target) {

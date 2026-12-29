@@ -8,7 +8,6 @@ import { currentAppointments } from "./judges";
 import { notFound } from "./permissions";
 import { isUpcoming } from "../opening";
 import { AppError } from "@jiaoji/server";
-import { contestEntries } from "./contest-team";
 
 /** 本场已入场的人 */
 export async function membersOf(
@@ -65,9 +64,8 @@ export async function context(
       upstream: {},
     });
     Object.assign(upstream, { [name]: given });
-    if (row.kind === "contest" && name === "entries" && source.kind === "board" && upstream.entries)
-      upstream.entries = contestEntries(source, snapshot, upstream.entries);
   }
+  moduleOf(row.kind).prepareResources?.(row, snapshot, upstream);
   return {
     ...base,
     activityId: row.id,

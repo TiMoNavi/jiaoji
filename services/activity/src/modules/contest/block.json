@@ -3,11 +3,23 @@
   "title": "比赛",
   "label": "投票",
   "icon": "M7 4h10v5a5 5 0 0 1-10 0zM7 6H4c0 3 1.5 4.5 3.5 4.5M17 6h3c0 3-1.5 4.5-3.5 4.5M12 14v4M8 20h8",
-  "description": "按本场规则打分、投票和公布结果。",
+  "description": "选择参赛名单，由评委打分、观众投票或主办方记录成绩。",
   "version": 1,
   "order": 50,
   "engine": "native",
   "settings": [
+    {
+      "key": "source",
+      "label": "参赛的是",
+      "control": "choice",
+      "choices": ["entries", "teams", "members", "manual"]
+    },
+    {
+      "key": "scoring",
+      "label": "怎么算成绩",
+      "control": "choice",
+      "choices": ["jury", "audience", "manual", "combined"]
+    },
     {
       "key": "opens_at",
       "label": "开放时间",
@@ -50,21 +62,24 @@
     "score": ["organizer", "member"],
     "vote": ["organizer", "member"],
     "assign": ["organizer"],
+    "record": ["organizer"],
     "publish": ["organizer"],
     "unpublish": ["organizer"]
   },
   "access": {
-    "member": "参赛作品、本人投票和已公布的名次",
-    "organizer": "汇总与名次发布"
+    "member": "参赛对象、本人投票和已公布的名次",
+    "organizer": "管理参赛名单、录入成绩和公布名次"
   },
   "provides": ["results"],
   "needs": {
-    "entries": "entries"
+    "entries": "entries",
+    "teams": "teams"
   },
   "home": {
     "detail": "看比赛",
     "panelTitle": "比赛",
-    "activeAfterEnd": true
+    "activeAfterEnd": true,
+    "followLink": { "slot": "entries", "label": "查看比赛" }
   },
   "pages": ["member", "settings"],
   "notifications": [],
