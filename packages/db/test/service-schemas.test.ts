@@ -87,7 +87,13 @@ describe("分 schema 迁移", () => {
     await pg.exec(`INSERT INTO shared.outbox (topic, key, payload) VALUES ('x', 'y', '{}')`);
 
     // 角色脚本可以重复跑
-    for (const statement of [...roleStatements, ...roleStatements]) await pg.exec(statement);
+    for (const statement of roleStatements) await pg.exec(statement);
+    await pg.exec("GRANT jiaoji_onboarding TO jiaoji_identity");
+    for (const statement of roleStatements) await pg.exec(statement);
+    const privileges = await pg.query(
+      "SELECT has_schema_privilege('jiaoji_identity','onboarding','USAGE') AS single,has_schema_privilege('jiaoji_identity_host','onboarding','USAGE') AS grouped",
+    );
+    expect(privileges.rows).toEqual([{ single: false, grouped: true }]);
     await pg.exec(`SET ROLE ${CONTACT_ROLE}`);
     await pg.query("SELECT * FROM contact.contact_channels");
     await checkCodes(pg);

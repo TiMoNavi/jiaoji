@@ -2,6 +2,7 @@
 import { z } from "zod";
 import { IsoDateTime, Uuid } from "../common";
 import { method, query } from "./common";
+import { EventMember, EventPeople, EventPerson } from "../event";
 
 const Role = z.enum(["organizer", "member"]);
 const EventRef = z.object({ event_id: Uuid });
@@ -18,6 +19,20 @@ export const Membership = z.object({
 });
 export type Membership = z.infer<typeof Membership>;
 
+/** 入口要在交付前核对画像，本次候选的内部编号不能送到场外浏览器。 */
+export const SIGNUP_DIRECTORY = {
+  people: query(
+    z.strictObject({ code: z.string(), user_id: Uuid.nullable() }),
+    EventPeople.extend({
+      insider: z.boolean(),
+      items: z.array(EventPerson.omit({ has_profile: true }).extend({ user_id: Uuid })),
+    }),
+  ),
+  members: query(
+    EventUser,
+    z.strictObject({ items: z.array(EventMember.omit({ has_profile: true })) }),
+  ),
+};
 export const SIGNUP_INTERNAL = {
   /** 这个人在这场活动的成员记录；从没报过名为 null */
   membership: query(EventUser, z.object({ member: Membership.nullable() })),

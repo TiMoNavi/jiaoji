@@ -12,7 +12,7 @@ import {
 import { EventContext, EventPhase, EventProfile } from "../lens";
 import { EventTemplateId } from "../phase-guide";
 import { ActivityOrganizerOutput } from "../mcp/activity";
-import { method, query } from "./common";
+import { Done, method, query } from "./common";
 import { NOTIFICATION_TARGET } from "./notify";
 
 /** 报名服务判断能不能报名、名额和截止时间时要看的几项 */
@@ -78,6 +78,19 @@ export const RetentionPage = z.strictObject({
   next_cursor: Uuid.nullable(),
 });
 export type RetentionPage = z.infer<typeof RetentionPage>;
+
+/** 只有对话组可提交。本人会话由对话组核对，活动组另核对管理权。 */
+export const EVENT_CHAT_INTERNAL = {
+  chatAccess: query(viewer, Done),
+  createChatDraft: method(z.strictObject({ user_id: Uuid }), z.strictObject({ event_id: Uuid })),
+  chat: method(
+    viewer.extend({
+      conversation_id: Uuid,
+      decision: z.strictObject({ id: Uuid, apply: z.boolean() }).optional(),
+    }),
+    OwnedEvent,
+  ),
+};
 
 export const EVENT_INTERNAL = {
   /** 仅供清理任务，按编号分页读取结束满 30 天的活动。 */

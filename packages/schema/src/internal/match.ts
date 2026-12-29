@@ -5,6 +5,7 @@ import { ReportSection } from "../report";
 import { ApplicationSource, ApplicationTopics } from "../people-drafts";
 import { SkillChart, SkillChartRef } from "../skill-chart";
 import { query } from "./common";
+import { RecommendationRef, RecommendationProof } from "./introduction";
 
 const lines = z.array(z.string().trim().min(1).max(500)).min(1).max(12);
 export const MATCH_INTERNAL = {
@@ -39,7 +40,10 @@ export const MATCH_INTERNAL = {
     15_000,
   ),
   recommendationSource: query(
-    z.strictObject({ event_id: Uuid, user_id: Uuid, target_id: Uuid, recommendation_id: Uuid }),
-    z.strictObject({ available: z.boolean() }),
+    RecommendationRef,
+    z.strictObject({
+      available: z.boolean(),
+      proof: RecommendationProof.nullable().optional(),
+    }),
   ),
 };

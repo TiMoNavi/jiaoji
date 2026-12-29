@@ -176,8 +176,17 @@ export type ActivityTeamContext = z.infer<typeof ActivityTeamContext>;
 
 const member = z.strictObject({ event_id: Uuid, user_id: Uuid });
 const request = member.extend({ track: z.string().trim().max(30).optional() });
-const cards = request.extend({ references: z.array(ActivityCardReference).max(100).optional() });
+const admission = z.strictObject({ user_id: Uuid, admission_id: Uuid });
+export const ACTIVITY_PUBLICATION = {
+  publicationTargets: query(member, z.strictObject({ targets: z.array(admission) })),
+};
+const published = z.array(admission).optional();
+const cards = request.extend({
+  published,
+  references: z.array(ActivityCardReference).max(100).optional(),
+});
 const context = member.extend({
+  published,
   activity_id: Uuid,
   team_id: Uuid,
   source_version: source.source_version.optional(),
