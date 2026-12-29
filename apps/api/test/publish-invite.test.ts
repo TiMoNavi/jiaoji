@@ -178,3 +178,30 @@ it("两场发布后邀请和海报逐场对应，换码后旧链接失效，不�
   expect((await call(null, "GET", current + first.poster)).status).toBe(404);
   await photo(current + "/poster/" + changed.settings.poster_id, other.bytes);
 });
+
+it("匿名访问获取展示所需设置，不返回入口顺序与隐藏名称", async () => {
+  const owner = randomUUID(),
+    id = randomUUID();
+  const entrances = {
+    profile: false,
+    people: false,
+    order: [id],
+    widgets: [{ kind: "feedback", id, title: "还没开放的结束问卷", open: false }],
+  };
+  const created = await owned(
+    call(owner, "POST", "/events", { ...paperBridge, settings: { entrances } }),
+    201,
+  );
+  expect(created.settings.entrances).toEqual(entrances);
+  const live = await owned(call(owner, "POST", eventPath(created.id) + "/publish"));
+  const response = await call(null, "GET", invitePath(InviteCode.parse(live.code)));
+  expect(response.status).toBe(200);
+  const body = await response.json();
+  expect(body).toMatchObject({
+    settings: { plaza: { enabled: true }, album: { enabled: true } },
+    viewer: null,
+  });
+  expect(body).not.toHaveProperty("settings.entrances");
+  expect(JSON.stringify(body)).not.toContain(id);
+  expect(JSON.stringify(body)).not.toContain("还没开放的结束问卷");
+});

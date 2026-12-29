@@ -195,13 +195,20 @@ export const OwnedEvent = z.object({
 });
 export type OwnedEvent = z.infer<typeof OwnedEvent>;
 
+/** 邀请链接不给出未开放入口的题目、实例编号和管理排序。 */
+export const PublicEventSettings = EventSettings.pick({
+  poster_id: true,
+  plaza: true,
+  album: true,
+});
+
 /** 凭邀请码能看到的活动。viewer 是当前访问者与这场活动的关系，未登录为 null */
 export const PublicEvent = z.object({
   code: InviteCode,
   join_policy: JoinPolicy,
   people_visibility: PeopleVisibility,
   announcement: z.string(),
-  settings: EventSettings,
+  settings: PublicEventSettings,
   registration: RegistrationState,
   join_deadline: IsoDateTime.nullable(),
   info: EventInfo,

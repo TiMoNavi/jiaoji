@@ -119,7 +119,12 @@ export const MemberHome = z.strictObject({
       const keys = items.map((item) => item.instance_id ?? item.activity?.activity_id ?? item.kind);
       return (
         keys.length === new Set(keys).size &&
-        items.every((item) => !item.activity || item.kind === item.activity.kind)
+        items.every(
+          (item) =>
+            !item.activity ||
+            (item.kind === item.activity.kind &&
+              (!item.instance_id || item.instance_id === item.activity.activity_id)),
+        )
       );
     }),
   entrances: EventEntrances.pick({ profile: true, people: true }).optional(),

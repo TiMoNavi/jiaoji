@@ -319,3 +319,28 @@ it("历史记录缺评分项不当作零分计入，评委可重新补齐", asyn
   await score(judge, one);
   expect((await view()).results?.find((entry) => entry.entry_id === one)?.score).toBe(8);
 });
+
+it("未开放的手录名单和评委原值只给管理本人，助手和参加者均拿不到", async () => {
+  const { service, host, judge, eventId, config } = await contestRoom(db);
+  const entrants = [{ id: randomUUID(), title: "虚构乙队", by: "星河社" }];
+  const created = await service.create(host, eventId, {
+    kind: "contest",
+    open: false,
+    config: { ...config, source: "manual", entrants },
+  });
+  expect(created.config).toMatchObject({ entrants, judges: config.judges });
+  for (const result of [
+    await service.list(judge, eventId),
+    await service.list(host, eventId, "assistant"),
+  ]) {
+    const item = result.items.find((value) => value.id === created.id);
+    if (item) {
+      expect(item.config).not.toHaveProperty("entrants");
+      expect(item.config).toMatchObject({ judges: [] });
+      expect(JSON.stringify(item)).not.toContain(entrants[0]!.title);
+    }
+  }
+  await expect(
+    service.create(host, eventId, { kind: "contest", config: { ...config, entrants } }),
+  ).rejects.toMatchObject({ code: "validation_failed" });
+});

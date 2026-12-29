@@ -31,12 +31,19 @@
     {
       "key": "judges",
       "label": "评委",
-      "control": "items"
+      "control": "items",
+      "private": "empty_list"
     },
     {
       "key": "audience_votes",
       "label": "票数",
       "control": "number"
+    },
+    {
+      "key": "entrants",
+      "label": "手动录入的名单",
+      "control": "items",
+      "private": "omit"
     }
   ],
   "actions": {

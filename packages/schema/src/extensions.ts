@@ -25,6 +25,8 @@ export interface BlockCapability {
 }
 
 export interface SettingField {
+  /** 不向参与者或助手传递管理设置中保存的身份原值。 */
+  private?: "omit" | "empty_list";
   key: string;
   label: string;
   control:

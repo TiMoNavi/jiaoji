@@ -2,7 +2,7 @@ import { sessionLabel } from "../attendance/boards";
 import type { ActivityRuntime } from "./runtime";
 import type { Row, Snapshot } from "./types";
 import type { AnyModule, ModuleContext, Resources } from "../framework";
-import type { ActivityKind, ActivityView } from "@jiaoji/schema";
+import { blockDefinition, type ActivityKind, type ActivityView } from "@jiaoji/schema";
 import { MODULES } from "../registry";
 import { currentAppointments } from "./judges";
 import { notFound } from "./permissions";
@@ -80,6 +80,20 @@ export async function context(
   };
 }
 
+/** 判断资格和汇总用原配置，返回明细时才隐藏管理字段。 */
+function settingsForReader(kind: string, context: ModuleContext<unknown, unknown>) {
+  const { actor, config } = context;
+  if (actor.role === "organizer" && !actor.purpose) return config;
+  const rules = blockDefinition(moduleOf(kind).kind).settings.filter((field) => field.private);
+  if (!rules.length || !config || typeof config !== "object") return config;
+  const result: Record<string, unknown> = { ...config };
+  for (const field of rules) {
+    if (field.private === "empty_list") result[field.key] = [];
+    else delete result[field.key];
+  }
+  return result;
+}
+
 export async function present(
   runtime: ActivityRuntime,
   row: Row,
@@ -100,7 +114,7 @@ export async function present(
     open: row.open,
     version: visible.version,
     links: row.links,
-    config: visible.config,
+    config: settingsForReader(row.kind, visible),
     data,
   } as ActivityView;
 }

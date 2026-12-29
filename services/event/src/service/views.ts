@@ -3,6 +3,7 @@ import type { EventRuntime } from "./runtime";
 import type { EventRow } from "./types";
 import {
   EventContext,
+  PublicEventSettings,
   resolveEventSettings,
   type EventGate,
   type EventStatus,
@@ -95,7 +96,7 @@ export async function invite(runtime: EventRuntime, code: string) {
     join_policy: row.joinPolicy as JoinPolicy,
     people_visibility: row.peopleVisibility as PeopleVisibility,
     announcement: row.announcement,
-    settings: resolveEventSettings(row.settings),
+    settings: PublicEventSettings.parse(resolveEventSettings(row.settings)),
     registration: registrationState(gateOf(row), clock()),
     join_deadline: row.joinDeadline?.toISOString() ?? null,
     info: row.info,

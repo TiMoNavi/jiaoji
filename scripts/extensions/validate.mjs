@@ -103,10 +103,28 @@ function inspectSettings(block) {
   for (const field of list(block.settings, block.kind + ".settings")) {
     onlyKeys(
       field,
-      new Set(["key", "label", "control", "required", "max", "min", "choices", "hint", "default"]),
+      new Set([
+        "key",
+        "label",
+        "control",
+        "required",
+        "max",
+        "min",
+        "choices",
+        "hint",
+        "default",
+        "private",
+      ]),
       block.kind + ".settings",
     );
     inspectKey(field.key);
+    if (field.private !== undefined) {
+      assert(["omit", "empty_list"].includes(field.private), field.key + " 未知的设置可见性");
+      assert(
+        field.private !== "empty_list" || field.control === "items",
+        field.key + " 只允许对多项设置清空列表",
+      );
+    }
     assert(!known.has(field.key), block.kind + " 重复设置 " + field.key);
     known.add(field.key);
     text(field.label, field.key, 40);

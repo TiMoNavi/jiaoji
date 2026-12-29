@@ -38,6 +38,10 @@ export const ContestConfig = z
     /** 打分和投票截止时间；空表示不设 */
     closes_at: IsoDateTime.nullable(),
   })
+  .refine((c) => !c.entrants?.length || c.source === "manual", {
+    message: "只有手动录入的比赛可以保存参赛名单",
+    path: ["entrants"],
+  })
   .refine(orderedWindow, {
     message: "比赛截止时间要晚于开放时间",
     path: ["closes_at"],
