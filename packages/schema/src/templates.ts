@@ -48,6 +48,7 @@ const shape = z.strictObject({
   phases: z.array(step).min(PhaseLimits.min).max(PhaseLimits.max),
   legacyNotes: z.record(key, line).optional(),
   sessionsRequired: z.boolean().optional(),
+  evidenceByLayout: z.boolean().optional(),
 });
 export type StartingTemplate = z.infer<typeof shape>;
 const entries = z.record(EventTemplateId, shape).parse(templateData);

@@ -1,10 +1,8 @@
-import {
-  EventPhase,
-  PhaseLimits,
-  phaseAttributes,
-  type EventTemplateId,
-  type EventInfo,
-} from "@jiaoji/schema";
+import { EventPhase } from "./lens";
+import { PhaseLimits } from "./extension-contracts";
+import { phaseAttributes } from "./templates";
+import type { EventTemplateId } from "./phase-guide";
+import type { EventInfo } from "./event";
 
 type EventDates = Pick<EventInfo, "starts_at" | "ends_at" | "untimed">;
 

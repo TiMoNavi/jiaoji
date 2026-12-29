@@ -19,6 +19,7 @@ export * from "./meeting-feedback";
 export * from "./exposure";
 export * from "./phase-guide";
 export * from "./event-phases";
+export * from "./schedule-issue";
 export * from "./activity";
 export * from "./extensions";
 export * from "./widget-entries";
