@@ -5,7 +5,7 @@
  */
 import { createHash, timingSafeEqual } from "node:crypto";
 import type { ApiErrorCode, InternalApi, InternalContract } from "@jiaoji/schema";
-import { allowedCallers, type ServiceName } from "./callers";
+import { allowedCallers, permitted, type ServiceName } from "./callers";
 import { AppError } from "./errors";
 import { currentRequestId } from "./runtime";
 
@@ -51,79 +51,16 @@ function equal(left: string, right: string) {
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
-// 服务登记只授权双方通信，具体方法按数据用途收窄。未列出的旧调用沿用原服务规则。
-type MethodRights = Partial<Record<ServiceName, Partial<Record<ServiceName, readonly string[]>>>>;
-const methodRights: MethodRights = {
-  notify: {
-    identity: ["authenticate", "cards", "isDeleting"],
-    signup: ["activeMembers", "membership", "managers"],
-    event: ["gates", "context", "notificationTarget"],
-    activity: ["notificationTarget"],
-    contact: ["notificationTarget", "availableIntroductions"],
-  },
-  api: {
-    event: ["memberHome"],
-    profile: ["publishedAt", "publishedSummary", "publishedUserIds", "home", "unpublish"],
-    roster: ["reconciliation", "summary"],
-    match: ["feedbackSummary"],
-    assistant: ["matchEnabled"],
-  },
-  activity: { profile: ["publishedUserIds"] },
-  assistant: { profile: ["publishedUserIds"], activity: ["enabledKinds"] },
-  agent: {
-    match: ["sessionVisible", "applicationFacts", "skillChart"],
-    event: ["retentionDue", "gates"],
-    profile: ["interviewSelection", "storySources"],
-  },
-  contact: { event: ["gates"], match: ["recommendationSource"] },
-  match: {
-    event: ["gates", "context", "retentionDue"],
-    profile: ["matchEvidence", "matchPage", "publishedAt", "publishedUserIds"],
-    roster: ["cleanup"],
-  },
-  profile: { file: ["savePhoto", "checkPhotos", "readPhoto"] },
-  signup: { profile: ["publishedUserIds"] },
-};
-
-type Allowed = ServiceName | readonly ServiceName[];
-const restrictedCallers: Partial<Record<ServiceName, Record<string, Allowed>>> = {
-  agent: { unbindEvent: "event" },
-  event: {
-    memberHome: "api",
-    readPoster: "share",
-    retentionDue: ["match", "agent"],
-    setPoster: "share",
-  },
-  signup: { managers: "notify", join: "api" },
-  contact: { availableIntroductions: "notify", incomingSource: "match" },
-  roster: { cleanup: "match", reconciliation: "api" },
-  profile: {
-    storySources: "agent",
-    interviewSelection: "agent",
-    matchEvidence: "match",
-    matchPage: "match",
-    unpublish: "api",
-    home: "api",
-    publishedSummary: "api",
-  },
-  match: { applicationFacts: "agent", skillChart: "agent" },
-  assistant: { matchEnabled: "api" },
-};
-
-function permitted(self: ServiceName, name: ServiceName, method?: string) {
-  const selected = methodRights[name]?.[self];
-  if (selected && (!method || !selected.includes(method))) return false;
-  const required = method && restrictedCallers[self]?.[method];
-  if (!required) return true;
-  return typeof required === "string" ? required === name : required.includes(name);
-}
-
 const requiresNamedCaller: Partial<Record<ServiceName, readonly string[]>> = {
   roster: ["cleanup"],
+  signup: ["join", "people", "members"],
+  contact: ["submitIntroduction", "availableIntroductions", "notificationTarget"],
+  notify: ["summary", "targets", "settleDelivery", "deliveryCandidate", "page", "open"],
+  activity: ["publicationTargets", "cards", "teamContext"],
   profile: ["publishedSummary", "interviewSelection", "storySources"],
-  match: ["applicationFacts", "skillChart"],
+  match: ["applicationFacts", "skillChart", "recommendationSource"],
   agent: ["unbindEvent"],
-  event: ["retentionDue"],
+  event: ["retentionDue", "chatAccess", "createChatDraft", "chat"],
 };
 
 /** 这个服务的业务接口或工具接口接受谁 */
