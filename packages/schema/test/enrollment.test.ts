@@ -32,8 +32,8 @@ it("配置和发布核对实时状态，只在内部交换必要字段", () => {
   expect(
     ROSTER_INTERNAL.enrollment.output.parse({ ...state, entries: [{ name: "虚构林禾" }] }),
   ).toEqual(state);
-  expect(EVENT_INTERNAL.beginRosterChange.output.parse({ event, token: event_id }).event).toEqual(
-    event,
-  );
-  expect(EVENT_INTERNAL.finishRosterChange.input.safeParse({ event_id }).success).toBe(false);
+  for (const oldMethod of ["beginJoin", "finishJoin", "beginRosterChange", "finishRosterChange"]) {
+    expect(EVENT_INTERNAL).not.toHaveProperty(oldMethod);
+  }
+  expect(EVENT_INTERNAL.brief.output.parse({ event, token: event_id })).toEqual({ event });
 });
