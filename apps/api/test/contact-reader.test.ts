@@ -1,19 +1,13 @@
 import { randomUUID } from "node:crypto";
-import { createContactApi } from "@jiaoji/contact/public";
 import type { Db } from "@jiaoji/db";
 import { createTestDb } from "@jiaoji/db/testing";
 import { events } from "@jiaoji/event/db";
-import { createIdentityApi } from "@jiaoji/identity/account/public";
-import { users } from "@jiaoji/identity/db";
 import { eventMembers } from "@jiaoji/signup/db";
-import { ContactCodeSettings, EMPTY_EVENT_INFO, ProfileContactSection, Uuid } from "@jiaoji/schema";
-import { createApp } from "@jiaoji/server";
+import { EMPTY_EVENT_INFO, type ProfileContactSection } from "@jiaoji/schema";
 import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, expect, it } from "vitest";
-import { createContactModule } from "./support/local/contacts";
-import { createEventApi, localSignups } from "./support/local/events";
-import { createMeModule } from "./support/local/me";
-import { publishProfile, withdrawProfile } from "./support/local/publication";
+import { accept, contactRoom, jpeg, send, type Room } from "./support/contact-reader";
+import { withdrawProfile } from "./support/local/publication";
 
 let memory: Awaited<ReturnType<typeof createTestDb>>;
 let db: Db;
@@ -23,8 +17,6 @@ beforeAll(async () => {
 }, 60_000);
 afterAll(() => memory?.pg.close());
 
-const origin = "https://contact.test";
-const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4]);
 const code = "/me/contact-qrs/wechat";
 const text = {
   label: "纸桥活动",
@@ -33,109 +25,7 @@ const text = {
   audience: "connected",
 };
 
-function application() {
-  const key = randomUUID();
-  const authenticate = async (request: Request) => request.headers.get("X-Test-User");
-  const directory = {
-    identity: createIdentityApi(db),
-    signups: localSignups(db),
-    events: createEventApi(db),
-  };
-  const contacts = createContactApi(db, key, directory);
-  const me = createMeModule(db, authenticate, origin, { contacts });
-  const exchange = createContactModule(db, authenticate, origin, key);
-  const { app } = createApp([me.register, exchange]);
-  const call = (user: string | null, path: string, method = "GET", data?: object) =>
-    app.request(origin + "/api" + path, {
-      method,
-      headers: {
-        Origin: origin,
-        "Content-Type": data === jpeg ? "image/jpeg" : "application/json",
-        ...(user ? { "X-Test-User": user } : {}),
-      },
-      body: data === jpeg ? jpeg : JSON.stringify(data),
-    });
-  return { call, contacts };
-}
-
-async function participants(publicPage: boolean) {
-  const owner = randomUUID();
-  const viewer = randomUUID();
-  const stranger = randomUUID();
-  const handle = "host-" + owner.slice(0, 12);
-  const event = randomUUID();
-  await db.insert(users).values([
-    { id: owner, handle, displayName: "乔木" },
-    { id: viewer, displayName: "周禾" },
-    { id: stranger, displayName: "新来的" },
-  ]);
-  await db
-    .insert(events)
-    .values({ id: event, createdBy: owner, status: "published", info: EMPTY_EVENT_INFO });
-  await db.insert(eventMembers).values(
-    [owner, viewer].map((userId) => ({
-      eventId: event,
-      userId,
-      state: "active",
-      joinedAt: new Date(),
-    })),
-  );
-  await publishProfile(db, owner, publicPage);
-  await publishProfile(db, viewer, false);
-  return { owner, viewer, stranger, handle, event };
-}
-
-async function room(publicPage = true) {
-  const { call, contacts } = application();
-  const { owner, viewer, stranger, handle, event } = await participants(publicPage);
-  const summary = "/profiles/" + handle;
-  const profile = summary + "/contacts";
-  const byId = "/profiles/by-id/" + owner + "/contacts";
-  const activity = byId + "?event_id=" + event;
-  const read = async (user: string | null, path = profile) => {
-    const response = await call(user, path);
-    expect(response.status).toBe(200);
-    expect(response.headers.get("Cache-Control")).toContain("no-store");
-    return ProfileContactSection.parse(await response.json());
-  };
-  const settings = async () =>
-    ContactCodeSettings.parse(await (await call(owner, "/me/contact-qrs/settings")).json());
-  return {
-    call,
-    contacts,
-    owner,
-    viewer,
-    stranger,
-    event,
-    profile,
-    summary,
-    byId,
-    activity,
-    read,
-    settings,
-  };
-}
-
-type Room = Awaited<ReturnType<typeof room>>;
-
-async function send({ call, owner, viewer, event }: Room) {
-  const result = await call(viewer, "/contacts/requests", "POST", {
-    event_id: event,
-    target_id: owner,
-    message: "想了解你是怎么搭纸桥的。",
-  });
-  expect(result.status).toBe(201);
-  return Uuid.parse(((await result.json()) as { id?: unknown }).id);
-}
-
-async function accept(group: Room, pending?: string) {
-  const grant = pending ?? (await send(group));
-  const result = await group.call(group.owner, "/contacts/requests/" + grant, "PATCH", {
-    decision: "accepted",
-  });
-  expect(result.status).toBe(200);
-  return grant;
-}
+const room = (publicPage = true) => contactRoom(db, publicPage);
 
 function ticket(panel: ProfileContactSection) {
   const image = panel.items.find((row) => row.kind === "wechat");

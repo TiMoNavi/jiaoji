@@ -157,7 +157,8 @@ describe("个人主页", () => {
       (await call(id, "PUT", "/me/contact-qrs/social", undefined, new Uint8Array([1]))).status,
     ).toBe(422);
     const [stored] = await db.select().from(contactQrCodes).where(eq(contactQrCodes.userId, id));
-    expect(stored?.wechat).toEqual(jpeg);
+    expect(stored).toMatchObject({ kind: "wechat", encrypted: true, audience: null });
+    expect(stored?.bytes).not.toEqual(jpeg);
     expect((await call(id, "DELETE", "/me/contact-qrs/wechat")).status).toBe(204);
     expect(await (await call(id, "GET", "/me/contact-qrs")).json()).toEqual({
       wechat: false,

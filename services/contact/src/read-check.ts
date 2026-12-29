@@ -24,9 +24,13 @@ async function versions(db: Db, ownerId: string, at: Date) {
         ),
       )
       .orderBy(asc(channels.id)),
-    db.select({ version }).from(codes).where(eq(codes.userId, ownerId)),
+    db
+      .select({ id: codes.id, kind: codes.kind, version })
+      .from(codes)
+      .where(eq(codes.userId, ownerId))
+      .orderBy(asc(codes.kind), asc(codes.id)),
   ]);
-  return [text, pictures[0]?.version];
+  return [text, pictures];
 }
 
 async function snapshot(db: Db, proof: Signature, pair: Pair, access: Access) {

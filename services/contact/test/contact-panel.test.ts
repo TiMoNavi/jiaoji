@@ -99,6 +99,7 @@ it("匿名只有种类，不同场无申请编号，未同意、已发送和已�
     peer_id: alice,
     event_id: event,
     grant_id,
+    supplemented: false,
     items: locked,
   });
   expect(await api.visibleTo({ viewer_id: alice, owner_id: bob, same_event: true })).toEqual({
@@ -107,6 +108,36 @@ it("匿名只有种类，不同场无申请编号，未同意、已发送和已�
   expect(await db.select().from(contactAccessLog).where(eq(contactAccessLog.ownerId, bob))).toEqual(
     [],
   );
+});
+
+it("补句后两端联系栏同一轮显示已补充，收件箱可核对申请原文和补句，旧复核值失效", async () => {
+  const { reader, reverse, section, alice, bob, event, submit, api, call, inbox } = room();
+  const grant_id = await submit();
+  const before = await api.contactSection(reverse);
+  expect(before).toMatchObject({ state: "incoming", supplemented: false });
+  const message = "想再请教桥面的厚度。";
+  const result = await call(alice, "requests/" + grant_id, "PATCH", { action: "append", message });
+  expect(result.status).toBe(200);
+  const shared = { grant_id, event_id: event, supplemented: true };
+  expect(await section(reader)).toMatchObject({ ...shared, state: "outgoing" });
+  expect(await section(reverse)).toMatchObject({ ...shared, state: "incoming" });
+  expect(await inbox(bob)).toMatchObject({
+    incoming: [
+      {
+        id: grant_id,
+        event_id: event,
+        supplemented: true,
+        message: expect.stringContaining("\n" + message),
+      },
+    ],
+  });
+  const check = {
+    viewer_id: bob,
+    owner_id: alice,
+    handle: reverse.handle,
+    revision: before.revision!,
+  };
+  expect(await api.confirmRead(check)).toEqual({ valid: false });
 });
 
 it("跳过后主页、列表、发件和重试完全相同，补句不恢复来信、通知或推荐资格", async () => {

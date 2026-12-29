@@ -124,7 +124,7 @@ export function createContactBook(db: Db, contactKey: string, directory?: Direct
     async visibleTo(viewerId: string | null, ownerId: string, sameEvent: boolean) {
       return (await summary(viewerId, ownerId, sameEvent)).items;
     },
-    ...qrCodes(db, proof),
+    ...qrCodes(db, proof, sealer),
     ...contactPanel(db, proof, sealer, checks),
   };
 }

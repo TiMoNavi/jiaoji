@@ -9,9 +9,9 @@ import {
   type InternalApi,
 } from "@jiaoji/schema";
 import { and, asc, eq, gt, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
-import { contactAccessLog, contactChannels as channels, contactQrCodes as codes } from "./db";
+import { contactAccessLog, contactChannels as channels } from "./db";
 import { canRead, unavailable, type Reader } from "./panel-access";
-import { readCodes, type Signature } from "./qr";
+import { openCode, readCodes, type Signature } from "./qr";
 import type { ReadChecks } from "./read-check";
 import { now } from "./scope";
 import type { Sealer } from "./seal";
@@ -113,29 +113,31 @@ function codeItems(
   return items;
 }
 
-async function readImage(db: Db, proof: Signature, checks: ReadChecks, reader: ImageInput) {
+async function readImage(
+  db: Db,
+  proof: Signature,
+  checks: ReadChecks,
+  sealer: Sealer,
+  reader: ImageInput,
+) {
   const { owner_id, viewer_id, kind } = reader;
-  const { settings, version } = await readCodes(db, proof, owner_id);
-  const item = settings.items.find((row) => row.kind === kind);
-  if (!version || !item) throw unavailable();
+  const { items } = await readCodes(db, proof, owner_id);
+  const item = items.find((row) => row.kind === kind);
+  if (!item) throw unavailable();
   const access = await checks.begin(reader);
   if (
     !canRead(access.panel, item.audience) ||
     ![0, 1].some((age) => proof.valid(reader.ticket, ticket(proof, reader, access, item, age)))
   )
     throw unavailable();
-  const [row] = await db
-    .select({ bytes: codes[kind] })
-    .from(codes)
-    .where(and(eq(codes.userId, owner_id), sql`xmin::text = ${version}`));
-  if (!row?.bytes) throw unavailable();
+  const bytes = await openCode(db, proof, sealer, owner_id, item);
   if (owner_id !== viewer_id)
     await db.insert(contactAccessLog).values({
       viewerId: viewer_id,
       ownerId: owner_id,
       context: "profile_qr",
     });
-  return { base64: Buffer.from(row.bytes).toString("base64"), revision: access.revision };
+  return { base64: Buffer.from(bytes).toString("base64"), revision: access.revision };
 }
 
 export function contactPanel(db: Db, proof: Signature, sealer: Sealer, checks: ReadChecks) {
@@ -144,11 +146,11 @@ export function contactPanel(db: Db, proof: Signature, sealer: Sealer, checks: R
     async contactSection(reader: Reader) {
       const access = await checks.begin(reader);
       const { panel } = access;
-      const { settings } = await readCodes(db, proof, reader.owner_id);
+      const settings = await readCodes(db, proof, reader.owner_id);
       const items = codeItems(proof, reader, access, settings.items);
       items.push(...(await textItems(db, sealer, reader.owner_id, panel, now(access.directory))));
       return { ...panel, items, ...(access.revision ? { revision: access.revision } : {}) };
     },
-    contactImage: (reader: ImageInput) => readImage(db, proof, checks, reader),
+    contactImage: (reader: ImageInput) => readImage(db, proof, checks, sealer, reader),
   };
 }

@@ -88,7 +88,7 @@ function pendingPanel(row: Relationship, viewer: string, peer: string): Panel {
     peer_id: peer,
     event_id: row.eventId!,
     grant_id: row.id,
-    ...(outgoing ? { supplemented: row.supplemented } : {}),
+    supplemented: row.supplemented,
   };
 }
 
