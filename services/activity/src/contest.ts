@@ -20,13 +20,8 @@ import {
 } from "./contest-results";
 export type { ContestState } from "./contest-results";
 
-export function contestTiming(config: ContestConfig, now: Date) {
-  if (config.opens_at && Date.parse(config.opens_at) > now.getTime())
-    return "比赛尚未开始，请到开放时间再试";
-  if (config.closes_at && Date.parse(config.closes_at) <= now.getTime())
-    return "评审已经截止了，请等待主办方公布结果";
-  return null;
-}
+import { contestTiming } from "./modules/contest/rules";
+export { contestTiming };
 
 function entryOf({ upstream }: Context, id: string) {
   const entry = upstream.entries?.find((item) => item.id === id);
