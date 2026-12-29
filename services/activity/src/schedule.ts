@@ -2,7 +2,7 @@
 import { ScheduleConfig, Uuid, type ScheduleData } from "@jiaoji/schema";
 import { AppError } from "@jiaoji/server";
 import { z } from "zod";
-import { sessionCards } from "./cards/sessions";
+import { sessionCards } from "./cards/modules/schedule";
 import type { ActivityModule } from "./framework";
 import { reviseSchedule, type ScheduleState } from "./schedule-changes";
 import { handoutData, handouts, handoutSlot } from "./schedule-handouts";

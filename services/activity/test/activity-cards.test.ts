@@ -3,6 +3,9 @@ import { createTestDb } from "@jiaoji/db/testing";
 import type { Db } from "@jiaoji/db";
 import { ACTIVITY_CARD_QUERIES, type ActivityCard } from "@jiaoji/schema";
 import { afterAll, beforeAll, it, expect } from "vitest";
+import { eq } from "drizzle-orm";
+import { activities } from "../src/db";
+import type { BoardState } from "../src/board";
 import { cardRoom, submitted, at } from "./fixtures/activity-cards";
 import { recruitment, project } from "./fixtures/moderation";
 
@@ -17,6 +20,37 @@ afterAll(async () => memory?.pg.close());
 function reference({ kind, activity_id, target_id, source_version }: ActivityCard) {
   return { kind, activity_id, target_id, source_version };
 }
+
+it("作品只给出实际连接的已开放入口，作者换轮入场后旧署名不能触发新介绍", async () => {
+  const room = cardRoom(db);
+  const { team, board, target } = await submitted(room);
+  await room.add("team");
+  const linked = async () =>
+    (await room.reader.home(room.viewer())).modules.find((item) => item.activity_id === board.id);
+  expect(await linked()).toMatchObject({ team_activity_id: team.activity_id });
+  const [row] = await db.select().from(activities).where(eq(activities.id, board.id));
+  const state = row!.state as BoardState;
+  const entry = state.entries[target.target_id]!;
+  Object.assign(entry, { admissions: { [room.leader]: room.roles.get(room.leader) } });
+  await db.update(activities).set({ state }).where(eq(activities.id, board.id));
+  const owners = async () =>
+    (await room.api.publicationTargets(room.viewer())).targets.map((person) => person.user_id);
+  expect(await owners()).toContain(room.leader);
+  room.roles.set(room.leader, randomUUID());
+  expect(await owners()).not.toContain(room.leader);
+  const cards = await room.api.cards({
+    ...room.viewer(),
+    published: [room.reporter, room.leader].map((user_id) => ({
+      user_id,
+      admission_id: room.roles.get(user_id)!,
+    })),
+  });
+  expect(
+    cards.items.some((item) => item.kind === "project" && item.author_id === room.leader),
+  ).toBe(false);
+  await room.setOpen(team.activity_id, 0, false);
+  expect(JSON.stringify(await linked())).not.toContain(team.activity_id);
+});
 
 it("已入场无需画像就能看普通入口，发现卡和本队找人均复验发布状态", async () => {
   const room = cardRoom(db);
