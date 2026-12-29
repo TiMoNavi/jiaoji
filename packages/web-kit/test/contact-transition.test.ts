@@ -93,14 +93,124 @@ function render(source?: string, position?: { top: number }) {
 }
 
 function deferResize() {
+  let resize!: () => void;
   vi.stubGlobal(
     "ResizeObserver",
     class {
+      constructor(check: () => void) {
+        resize = check;
+      }
       observe() {}
       disconnect() {}
     },
   );
+  return () => resize();
 }
+
+function publicView() {
+  hooks.index = 0;
+  const element = ContactPaper({ surface: { handle: "pencil" }, profile });
+  const [sheet, footer] = element.type(element.props).props.children;
+  return { sheet, jump: footer.props.jump, state: footer.props.flow.panel?.state };
+}
+
+// 公开页的工具栏和底栏都在滚动区内，短页由弹性布局填满一屏。
+function publicPane(content: number, padding: number) {
+  const resize = deferResize();
+  let top = 0,
+    bar = 191;
+  const pane = Object.assign(new EventTarget(), {
+    clientHeight: 844,
+    getBoundingClientRect: () => ({ top: 0 }),
+  });
+  const spacer = {
+    style: { height: "" },
+    getBoundingClientRect: () => ({ top: content - top }),
+  };
+  const extra = () => parseInt(spacer.style.height) || 0;
+  const height = () => Math.max(pane.clientHeight, content + bar + extra()) + padding;
+  const max = () => height() - pane.clientHeight;
+  Object.defineProperties(pane, {
+    scrollHeight: { get: height },
+    scrollTop: {
+      get: () => top,
+      set: (value: number) => {
+        top = Math.min(value, max());
+      },
+    },
+  });
+  vi.stubGlobal("getComputedStyle", () => ({ paddingBottom: padding + "px" }));
+  const scroll = (value: number) => {
+    Object.assign(pane, { scrollTop: value });
+    pane.dispatchEvent(new Event("scroll"));
+  };
+  const accept = () => {
+    bar = 73;
+    top = Math.min(top, max());
+  };
+  const footer = { getBoundingClientRect: () => ({ height: bar }) };
+  return { pane, spacer, footer, scroll, max, extra, top: () => top, accept, resize };
+}
+
+async function receive(content: number, padding: number) {
+  const paper = publicPane(content, padding);
+  const { pane, footer, spacer } = paper;
+  const contact = {
+    focus: vi.fn(),
+    scrollIntoView: vi.fn(() => Object.assign(pane, { scrollTop: paper.max() })),
+  };
+  reply = { ...sent, state: "incoming" };
+  const { sheet } = publicView();
+  sheet.props.ref.current = {
+    closest: (selector: string) => (selector === ".paper-public" ? pane : null),
+    children: [{}, spacer],
+    previousElementSibling: {},
+    nextElementSibling: footer,
+    querySelector: () => contact,
+  };
+  const ref = sheet.props.children.at(-1)?.props?.ref;
+  if (ref) ref.current = spacer;
+  await vi.advanceTimersByTimeAsync(0);
+  expect(publicView().state).toBe("incoming");
+  paper.scroll(paper.max());
+  reply = { ...sent, state: "friend" };
+  await vi.advanceTimersByTimeAsync(1500);
+  return { ...paper, contact };
+}
+
+it.each([0, 72])(
+  "公开页底部内边距 %spx，同意后原位可读、回滚收掉余量，跳到联系栏不会被拉回",
+  async (padding) => {
+    const page = await receive(1038, padding);
+    expect(page.top()).toBe(385 + padding);
+    page.accept();
+    expect(page.top()).toBe(267 + padding);
+    const friend = publicView();
+    expect(friend.state).toBe("friend");
+    expect(page.top()).toBe(385 + padding);
+    expect(page.extra()).toBe(118);
+    page.scroll(328 + padding);
+    expect(page.extra()).toBe(61);
+    page.scroll(0);
+    expect(page.extra()).toBe(0);
+    friend.jump();
+    page.resize();
+    expect(page.contact.focus).toHaveBeenCalledWith({ preventScroll: true });
+    expect(page.top()).toBe(267 + padding);
+  },
+);
+
+it.each([600, 672])("公开页短文档 %spx 收起理由后即使不足一屏也保留原位置", async (content) => {
+  const page = await receive(content, 0);
+  const before = page.top();
+  page.accept();
+  expect(page.max()).toBe(0);
+  publicView();
+  expect(page.top()).toBe(before);
+  expect(page.max()).toBe(before);
+  page.scroll(0);
+  expect(page.extra()).toBe(0);
+});
 
 // 390px 视口的实测纸面。详情移除时浏览器先将滚动位置夹在新的文末，再派发 scroll。
 function mobilePaper() {
