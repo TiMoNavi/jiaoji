@@ -6,7 +6,7 @@ import { join } from "../../../../../../scripts/e2e/registration-client.mjs";
 import { first, publishPage } from "../../../../../../scripts/e2e/profile-needs-steps.mjs";
 import { check, checkOrigins } from "../../invitation-live-api.mjs";
 import { needAddress, room, send } from "../revision/event.mjs";
-import { account, portrait } from "../revision/sandbox.mjs";
+import { account, portrait, request } from "../revision/sandbox.mjs";
 
 const sender = {
   name: "周禾",
@@ -131,10 +131,37 @@ async function replaceRegistration(actor, example) {
   return { initial: actor.contact, contact: example };
 }
 
+async function preparePage(page, viewport) {
+  page.setDefaultTimeout(30000);
+  page.setDefaultNavigationTimeout(90000);
+  await page.setViewportSize(viewport);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+}
+
+// 上一段的在途核对全部完成后才换页。沿用两个独立登录上下文和本机网络限制，避免跨页轮询混进下一段。
+export async function freshPages(...people) {
+  for (const person of people) {
+    const { page: previous, context } = person;
+    const viewport = previous.viewportSize();
+    check(!previous.isClosed() && previous.context() === context, "切换前账号窗口已变化");
+    await previous.close();
+    const page = await context.newPage();
+    check(
+      previous.isClosed() && page.context() === context && page.url() === "about:blank",
+      "场景未从本账号独立空白页开始",
+    );
+    await preparePage(page, viewport);
+    // sandbox 的 request 闭包指向注册页，需要与录像和交互使用的页面同时更新。
+    person.page = page;
+    person.request = (path, options) => request(page, path, options);
+    const me = await send(person, "/api/account/me");
+    check(me.id === person.id && me.display_name === person.name, "场景切换后登录身份有误");
+  }
+}
+
 async function speaker(browser, viewport, person) {
   const actor = await account(browser, viewport.width, person.name);
-  await actor.page.setViewportSize(viewport);
-  await actor.page.emulateMedia({ reducedMotion: "reduce" });
+  await preparePage(actor.page, viewport);
   // 周禾沿用未上传时的默认卡通，乔木沿用已上传的卡通，覆盖两条展示路径。
   if (person === receiver) await portrait(browser, actor);
   const email = await replaceRegistration(actor, person.example);
@@ -153,7 +180,11 @@ export async function withContactPair(viewport, run) {
     const actor = await speaker(browser, viewport, sender);
     const other = await speaker(browser, viewport, receiver);
     const errors = [];
-    for (const person of [actor, other]) person.page.on("pageerror", () => errors.push(true));
+    const watchPage = (page) => page.on("pageerror", () => errors.push(true));
+    for (const person of [actor, other]) {
+      watchPage(person.page);
+      person.context.on("page", watchPage);
+    }
     await run(host, actor, other);
     check(!errors.length, "双账号页面异常");
   } finally {

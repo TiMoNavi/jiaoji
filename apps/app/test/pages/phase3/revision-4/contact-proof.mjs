@@ -170,7 +170,7 @@ export async function position(page) {
   return { boxes, scroll, paper, loaded: await page.evaluate(() => performance.timeOrigin) };
 }
 
-// 收件人的理由栏在同意后收起，滚到末尾时视口会自然回落。纸面上的几处位置仍须完全一致。
+// 收件人的理由栏收起时，纸面和屏幕上的位置都要保持不动。
 export function receiverPosition(before, after) {
   const relative = (reading) => {
     const { boxes, paper, loaded } = reading;
@@ -183,9 +183,15 @@ export function receiverPosition(before, after) {
   const original = relative(before);
   const current = relative(after);
   samePosition(original, current);
+  samePosition(before, after);
   const top = Math.min(before.scroll.top, after.scroll.max);
   check(Math.abs(top - after.scroll.top) <= 1, "收件人点同意后跳离了原来阅读的位置");
-  return { before: original.boxes, after: current.boxes, scroll: [before.scroll, after.scroll] };
+  return {
+    before: original.boxes,
+    after: current.boxes,
+    scroll: [before.scroll, after.scroll],
+    viewport: { before: before.boxes, after: after.boxes },
+  };
 }
 
 export function samePosition(first, after) {
