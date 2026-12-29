@@ -2,7 +2,7 @@
 import { z } from "zod";
 import { Uuid } from "../common";
 import { ReportSection } from "../report";
-import { ApplicationSource } from "../people-drafts";
+import { ApplicationSource, ApplicationTopics } from "../people-drafts";
 import { SkillChart, SkillChartRef } from "../skill-chart";
 import { query } from "./common";
 
@@ -10,8 +10,13 @@ const lines = z.array(z.string().trim().min(1).max(500)).min(1).max(12);
 export const MATCH_INTERNAL = {
   /** 仅供独立起草。各自站在对方立场取原话，不返回仅排序事实或联系方式。 */
   applicationFacts: query(
-    ApplicationSource.extend({ user_id: Uuid }),
-    z.strictObject({ mine: lines, theirs: lines, revision: z.string().min(1).max(256) }),
+    ApplicationSource.safeExtend({ user_id: Uuid }),
+    z.strictObject({
+      mine: lines,
+      theirs: lines,
+      revision: z.string().min(1).max(256),
+      topics: ApplicationTopics.optional(),
+    }),
     15_000,
   ),
   /** 调用方另从当前登录状态取得本人。图表的人员与数据在打开时重新核对。 */

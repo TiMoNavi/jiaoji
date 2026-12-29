@@ -78,7 +78,13 @@ export type ContactActions = {
 };
 
 export type EventPerson = PersonDetail & { page: NonNullable<PersonDetail["page"]> };
-export type EventPeer = { eventId: string; targetId: string; recommendationId?: string };
+export type EventPeer = {
+  eventId: string;
+  targetId: string;
+  recommendationId?: string;
+  /** 仅从已核对的个人主页直接发起，不能由缺少推荐号推断。 */
+  origin?: "profile";
+};
 
 function stale(): never {
   throw new ApiFailure("forbidden", "本场资料或申请已变化，请重新打开。");

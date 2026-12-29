@@ -35,6 +35,9 @@ export const contactQrCodes = contactSchema.table("contact_qr_codes", {
   userId: uuid("user_id").primaryKey(),
   wechat: bytea("wechat"),
   social: bytea("social"),
+  // 老图没有本人授权记录。空值与本人点选的“只有自己”不同，面板需要单独提示。
+  wechatAudience: contactAudienceEnum("wechat_audience"),
+  socialAudience: contactAudienceEnum("social_audience"),
 });
 
 export const contactGrants = contactSchema.table(

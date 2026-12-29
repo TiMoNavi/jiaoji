@@ -21,6 +21,15 @@
 - [第二轮批复第 9 节逐项复核](phase-3/revision-2.md) · [两段录屏与手机电脑图册](https://github.com/TiMoNavi/jiaoji/blob/codex/review-phase-3/review/phase-3/revision-2/README.md) · [三对人、九个真实问答](phase-3/round-2-cloud.md) · [第一轮记录](phase-3/revision.md)。
 - DeepSeek Flash 第二轮估算 0.075860 元。云朵和星球两轮合计约 0.210374 元（上限 3 元），截至第二轮全部测试累计约 0.928746 元。
 
+## 2026-12-29 · 联系栏和申请话题约定 · `codex/p3q-agreement`
+
+- `pnpm db:generate contact --name contact_qr_audiences` 生成两列可空受众，无旧数据回填。公共类型、前端接口包和页面组件包的类型检查、单文件格式与 ESLint 通过。`contact-section` 和 `people-drafts` 两份测试 10 项通过。独立复核确认约定可交下游。此时联系服务仍需补四个实现，推荐服务还需区分直接从主页发起的申请，暂不具备整仓通过条件。
+
+- `packages/schema/src/contact-section.ts` 定义 `ProfileContactSection`。联系栏用 `readProfileContacts({handle})` 或 `readProfileContacts({peerId,eventId})`。分别请求 `GET /profiles/:handle/contacts` 和 `GET /profiles/by-id/:peer/contacts?event_id=…`，后者必须核对本场和已发布的本人资料。页面用 `pub_no` 对照当前发布版。访客不返回任何账号编号，只有种类。其余状态按受众逐项给出种类、获准的文字或临时图片凭据。好友可见项同意前只给种类。普通同场可见须由本人明确选定并在读取时仍同场，只有本人可见项完全省略。
+- 图片用同一路径追加 `/images/:kind`，由 `contactImageUrl` 附上短时凭据。每次核身份、发布和有效关系，服务端不保存长期地址，响应禁止缓存。解除走 `DELETE /contacts/friends/:grantId`，两边都可操作，旧凭据立即失效。联系设置用 `GET /me/contact-qrs/settings` 及 `PATCH /me/contact-qrs/:kind`。旧图受众留空，仅本人能看。新上传默认好友可见。个人主页和访谈两处都先明确提示，通过 `contactCodeUploadPath` 指明 `?audience=connected`。未携带标记的旧客户端仍遵守仅本人保存的提示。保留旧版状态接口、文字渠道和上传接口。
+- 话题走 `POST /conversations/drafts/application/topics`，浏览器调用 `readApplicationTopics`，不调用模型。来源为本场、目标和推荐编号。从个人主页直接发起时在 `EventPeer` 和请求中明确传 `origin: "profile"` 代替编号，仍由服务双向核对本场和授权。最多三类 `mine`、`theirs`、`hello`，只有匹配的本人本场需要可自动选中。选择后提交类别和版本，不接受外部指定的依据、发件人或自由填写的提示词。依据只来自署名双方可见、允许引用的原话。
+- 接口和类型约定由主代理先交，三组分别负责落实。所有浏览器读写走 `packages/api-client`，共享的 `OpeningMessage` 保留原有调用方式。`packages/web-kit/src/opening-message.tsx` 整个文件由第二组维护，第一组调整联系底栏另用组件。`services/match/src/discovery/application.ts` 和其专用辅助文件只归第二组。
+
 ## 2026-12-29 · 第四轮分工及待办 · `codex/p3q-agreement`
 
 - 先读产品方最新留言。刷新远端分支，未安装 gh，用 GitHub 查询到 #56、#55、#54、#53 和 #2。阶段分支 `618b105` 已包含前面各轮工作。用 `8a22427` 合入主线 `c1f7c39`，只带来第四轮批复、样稿、预览和两份说明。按顺序读完[批复](reviews/stop-3-round-4.md)，在 Chrome 点完[样稿](design/mockups/round-4.html)，再依次查看联系服务、说明书、理由取材和助手。
@@ -30,7 +39,7 @@
 | 任务和分支（前缀 `codex/p3q-`） | 只能改的范围 | 先等谁 | 怎样算完 |
 | --- | --- | --- | --- |
 | 主代理 agreement | 进度、`packages/schema`、`packages/api-client`、`services/contact/src/db.ts` 和迁移、接口装配约定 | 读完批复和样稿 | 定好联系栏返回、每项受众和话题依据，旧二维码保持本人可见 |
-| 第一组 contact，联系栏与设置 | `packages/blocks`、`packages/web-kit` 的画像与联系人组件（不含申请窗）、`packages/features/{profile,discovery,inbox,contacts}`、站点对应的个人主页与登录回跳 | agreement | 主页和活动内复用原栏，六种状态、原位清晰、复制、解除、登录回原页，长图不变 |
+| 第一组 contact，联系栏与设置 | `packages/blocks`、`packages/web-kit` 的画像与联系人组件（不含申请窗）、`packages/features/{profile,discovery,inbox,contacts}`、站点对应的个人主页与登录回跳、`apps/app/components/flow/intro-forms.tsx` 联系上传提示与请求 | agreement | 主页和活动内复用原栏，六种状态、原位清晰、复制、解除、登录回原页，长图不变 |
 | 第二组 topics，申请话题 | `services/agent/src/drafts`、`services/match/src/discovery` 申请取材、`skills/jiaoji-application-writer`、`packages/web-kit/src/opening-message.tsx` 的申请窗及独立子文件和相应测试 | agreement | 最多三项，仅匹配本人需要时自动写，原话可查，错误重写一次，再失败保留手写 |
 | 第三组 answers，助手结论 | `services/agent` 非起草部分、`services/match` 图表和找人回答、`skills/jiaoji-people-finder`、助手状态显示及对应测试 | agreement | 三图与人选各有可核验短答，数字不符按程序回退，原有图表与名单保持 |
 | 第一组后端配套 book | `services/contact` 除 db 和迁移、`apps/api/src/me`、对应测试 | agreement 和写入空位 | 每次读取复核权限、旧二维码主动开放、禁止缓存、解除后双方失效 |

@@ -1,5 +1,8 @@
 import {
   applicationDraftPath,
+  applicationTopicsPath,
+  ApplicationSource,
+  ApplicationTopics,
   ApplicationDraft,
   ApplicationDraftInput,
   storyDraftPath,
@@ -14,6 +17,14 @@ import { api, ApiFailure } from "./api";
 function deadline(signal?: AbortSignal) {
   const timeout = AbortSignal.timeout(20_000);
   return signal ? AbortSignal.any([signal, timeout]) : timeout;
+}
+
+export async function readApplicationTopics(input: ApplicationSource, signal?: AbortSignal) {
+  const args = ApplicationSource.parse(input);
+  const raw = await api(applicationTopicsPath, "POST", args, deadline(signal));
+  const result = ApplicationTopics.safeParse(raw);
+  if (!result.success) throw new ApiFailure("unavailable", "暂时没能确认话题，可以自己写申请。");
+  return result.data;
 }
 
 export async function draftApplication(input: ApplicationDraftInput, signal?: AbortSignal) {

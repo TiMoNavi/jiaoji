@@ -2,6 +2,13 @@
 import { z } from "zod";
 import { ContactAudience, Uuid } from "../common";
 import { ContactInput, ContactKind } from "../me";
+import {
+  ContactCodeSettings,
+  ContactCodeAudience,
+  ContactSection,
+  ContactReader,
+  ContactImageRequest,
+} from "../contact-section";
 import { Done, method, query } from "./common";
 import { NOTIFICATION_TARGET } from "./notify";
 
@@ -95,10 +102,36 @@ export const CONTACT_INTERNAL = {
     z.object({ viewer_id: Uuid.nullable(), owner_id: Uuid, same_event: z.boolean() }),
     z.object({ items: z.array(Visible) }),
   ),
+  /** 仅由已复核发布版的个人主页接口调用，禁止向推荐和模型开放。 */
+  contactSection: query(ContactReader, ContactSection, 12_000),
+  contactImage: query(
+    ContactImageRequest,
+    z.strictObject({ base64: z.string().min(1).max(1_400_000) }),
+    12_000,
+  ),
+  qrSettings: query(z.strictObject({ user_id: Uuid }), ContactCodeSettings),
+  setQrAudience: method(
+    z.strictObject({
+      user_id: Uuid,
+      kind: QrKind,
+      audience: ContactCodeAudience,
+      revision: z.string().min(1).max(256),
+    }),
+    ContactCodeSettings,
+  ),
   qrStatus: query(
     z.object({ user_id: Uuid }),
     z.object({ wechat: z.boolean(), social: z.boolean() }),
   ),
-  saveQr: method(z.object({ user_id: Uuid, kind: QrKind, base64: z.string() }), Done),
+  saveQr: method(
+    z.object({
+      user_id: Uuid,
+      kind: QrKind,
+      base64: z.string(),
+      // 旧版上传界面承诺仅本人可见，缺省时绝不替用户开放。
+      audience: ContactCodeAudience.optional(),
+    }),
+    Done,
+  ),
   removeQr: method(z.object({ user_id: Uuid, kind: QrKind }), Done),
 };

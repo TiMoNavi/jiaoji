@@ -1,4 +1,5 @@
 export { api, ApiFailure, loginUrl, errorText } from "./api";
+export * from "./contact-section";
 export { sendTurn, readEvents, replayConversation, discardThread } from "./conversation";
 export {
   fetchPersonDetail,
@@ -11,4 +12,9 @@ export { fetchVisitorPage, fetchVisitorImage, visitorFallback, visitorPhoto } fr
 export { fetchInvite, fetchLabState, posterBackground } from "./pages";
 export { uploadPhoto, uploadImage, postMaterial, postAttachment } from "./uploads";
 export { reportCsv } from "./report";
-export { draftApplication, draftStories, readSkillChart } from "./people-drafts";
+export {
+  readApplicationTopics,
+  draftApplication,
+  draftStories,
+  readSkillChart,
+} from "./people-drafts";
