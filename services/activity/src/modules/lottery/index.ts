@@ -2,13 +2,14 @@
  * 抽奖：从本场成员里抽，可以限定已签到或完成了若干打卡任务的人。开奖只能由主办方点击。
  * 一个人最多中一次；作废（例如人不在场）的名额可以重抽，作废过的人不再抽中。
  */
-import { LotteryConfig, Uuid, type LotteryData } from "@jiaoji/schema";
+import { blockDefinition, LotteryConfig, Uuid, type LotteryData } from "@jiaoji/schema";
+import { progressOf, copyLottery, lotteryIssues } from "./details";
 import { AppError } from "@jiaoji/server";
 import { randomInt } from "node:crypto";
 import { z } from "zod";
-import type { ActivityModule, ModuleContext } from "./framework";
-import { rejectContacts } from "./text";
-import { assertOpened, isUpcoming } from "./opening";
+import type { ActivityModule, ModuleContext } from "../../framework";
+import { rejectContacts } from "../../text";
+import { assertOpened, isUpcoming } from "../../opening";
 
 interface Winner {
   prize_id: string;
@@ -113,13 +114,17 @@ async function visibleWinners(
 const draw = z.object({ prize_id: Uuid });
 const voidWin = z.object({ user_id: Uuid });
 
-export const lottery: ActivityModule<LotteryConfig, State> = {
+const details = blockDefinition("lottery");
+const lottery: ActivityModule<LotteryConfig, State> = {
   kind: "lottery",
-  version: 1,
-  title: "抽奖",
-  provides: [],
-  needs: { attendees: "attendees", completions: "completions" },
+  version: details.version,
+  title: details.title,
+  provides: [...details.provides],
+  needs: { ...details.needs },
   config: LotteryConfig,
+  progress: progressOf,
+  copySettings: copyLottery,
+  setupIssues: lotteryIssues,
   defaultConfig: () => ({ prizes: [], min_tasks: 1 }),
   initialState: () => ({ winners: [], excluded: [] }),
   validate(config) {
@@ -134,7 +139,7 @@ export const lottery: ActivityModule<LotteryConfig, State> = {
     return {
       metrics: [{ label: "已抽出", value: String(winners.length) }],
       table: {
-        columns: ["奖项", "姓名"],
+        columns: [...details.columns],
         rows: winners.map((winner) => [prizes.get(winner.prize_id) ?? "", winner.name]),
       },
     };
@@ -207,3 +212,5 @@ export const lottery: ActivityModule<LotteryConfig, State> = {
     excluded: state.excluded.filter((id) => id !== userId),
   }),
 };
+
+export default lottery;

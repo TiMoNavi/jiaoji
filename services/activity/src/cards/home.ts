@@ -1,7 +1,7 @@
 import type {
   ActivityHome,
-  ActivityHomeAction,
   ActivityHomeModule,
+  ActivityHomeAction,
   ActivityView,
 } from "@jiaoji/schema";
 import { ACTIVITY_KINDS, ActivityKind } from "@jiaoji/schema";
@@ -10,16 +10,10 @@ import { agenda } from "./sessions";
 import { endedAt, publicText } from "./source";
 import { canFindTeammates, taskAction } from "./entities";
 import { isUpcoming } from "../opening";
+import { base, availability } from "./progress";
+import { moduleOf } from "../service/states";
 
 type Of<Kind extends ActivityKind> = Extract<ActivityView, { kind: Kind }>;
-
-function base(
-  view: ActivityView,
-  status: ActivityHomeModule["status"],
-  actions: ActivityHomeAction[],
-) {
-  return { activity_id: view.id, title: publicText(view.title), status, actions };
-}
 
 function schedule(view: Of<"schedule">, snapshot: CardSnapshot): ActivityHomeModule {
   const { items } = view.config;
@@ -32,25 +26,6 @@ function schedule(view: Of<"schedule">, snapshot: CardSnapshot): ActivityHomeMod
     favorites: view.data.favorites.length,
     conflicts: view.data.conflicts?.length ?? 0,
   };
-}
-
-function availability(
-  view: Of<"checkin" | "board" | "tasks" | "lottery">,
-  snapshot: CardSnapshot,
-  state: { completed: boolean; readonly?: boolean; blocked?: boolean },
-) {
-  const opens_at = view.config.opens_at ?? null;
-  const deadline = "closes_at" in view.config ? view.config.closes_at : null;
-  const closed = state.readonly || endedAt(deadline, snapshot);
-  const waiting = isUpcoming(view.config, snapshot.now);
-  // 已交件可以继续修改，但重新调整开放时间、资格或截止后不能继续写。
-  const allowed = !closed && !waiting && !state.blocked;
-  let status: ActivityHomeModule["status"];
-  if (state.completed) status = "completed";
-  else if (closed) status = "readonly";
-  else if (waiting) status = "upcoming";
-  else status = state.blocked ? "blocked" : "available";
-  return { status, allowed, opens_at };
 }
 
 function checkin(view: Of<"checkin">, snapshot: CardSnapshot): ActivityHomeModule {
@@ -194,26 +169,9 @@ function tasks(view: Of<"tasks">, snapshot: CardSnapshot): ActivityHomeModule {
   };
 }
 
-function lottery(view: Of<"lottery">, snapshot: CardSnapshot): ActivityHomeModule {
-  const won = view.data.winners.some((item) => item.user_id === snapshot.actor.userId);
-  const results = view.data.winners.length > 0;
-  const { status, allowed, opens_at } = availability(view, snapshot, {
-    completed: won,
-    readonly: results && !view.data.eligible,
-    blocked: !view.data.eligible,
-  });
-  const reasons = snapshot.ended ? ["活动已结束"] : view.data.eligibility_reasons;
-  return {
-    ...base(view, status, results ? ["view", "results"] : ["view"]),
-    kind: view.kind,
-    opens_at,
-    won,
-    eligible: allowed,
-    reasons,
-  };
-}
-
 function progress(view: ActivityView, snapshot: CardSnapshot): ActivityHomeModule {
+  const render = moduleOf(view.kind).progress;
+  if (render) return render(view, snapshot);
   switch (view.kind) {
     case "schedule":
       return schedule(view, snapshot);
@@ -227,8 +185,11 @@ function progress(view: ActivityView, snapshot: CardSnapshot): ActivityHomeModul
       return contest(view, snapshot);
     case "tasks":
       return tasks(view, snapshot);
-    case "lottery":
-      return lottery(view, snapshot);
+    default:
+      return {
+        ...base(view, snapshot.ended ? "readonly" : "available", ["view"]),
+        kind: view.kind,
+      };
   }
 }
 

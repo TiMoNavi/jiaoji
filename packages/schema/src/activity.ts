@@ -4,16 +4,9 @@
  */
 import { z } from "zod";
 import { IsoDateTime, Uuid } from "./common";
+import { activityIds } from "./generated/extensions/catalog";
 
-export const ACTIVITY_KINDS = [
-  "schedule",
-  "checkin",
-  "team",
-  "board",
-  "contest",
-  "tasks",
-  "lottery",
-] as const;
+export const ACTIVITY_KINDS = activityIds;
 export const ActivityKind = z.enum(ACTIVITY_KINDS);
 export type ActivityKind = z.infer<typeof ActivityKind>;
 

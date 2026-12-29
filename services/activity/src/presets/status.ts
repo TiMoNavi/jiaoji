@@ -4,7 +4,6 @@ import {
   CheckinConfig,
   ContestConfig,
   type EventTemplateId,
-  LotteryConfig,
   ScheduleConfig,
   TasksConfig,
 } from "@jiaoji/schema";
@@ -66,21 +65,12 @@ function inspectCheckin(row: Row, inspection: Inspection) {
   return [];
 }
 
-function inspectLottery(row: Row, rows: Row[]) {
-  const config = LotteryConfig.parse(row.config);
-  const issues: ActivityPresetIssue[] = [];
-  if (!config.prizes.length) issues.push(issue(row, "prizes", "请添加至少一个奖项"));
-  const source = rows.find((item) => item.id === row.links.completions);
-  const count = source && TasksConfig.safeParse(source.config).data?.tasks.length;
-  if (count && config.min_tasks > count) {
-    issues.push(issue(row, "min_tasks", `请将抽奖门槛降到 ${count} 项以内或增加任务`));
-  }
-  return issues;
-}
-
 function inspect(row: Row, inspection: Inspection) {
   const invalid = invalidSettings(row, inspection.rows);
   if (invalid) return [invalid];
+  const check = moduleOf(row.kind).setupIssues;
+  if (check)
+    return check({ ...inspection, row }).map(({ field, action }) => issue(row, field, action));
   const issues: ActivityPresetIssue[] = [];
   switch (row.kind) {
     case "checkin":
@@ -101,8 +91,6 @@ function inspect(row: Row, inspection: Inspection) {
         issues.push(issue(row, "tasks", "请添加至少一个打卡任务"));
       }
       break;
-    case "lottery":
-      return inspectLottery(row, inspection.rows);
   }
   return issues;
 }

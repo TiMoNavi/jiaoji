@@ -1,0 +1,78 @@
+{
+  "kind": "contest",
+  "title": "比赛",
+  "label": "投票",
+  "icon": "M7 4h10v5a5 5 0 0 1-10 0zM7 6H4c0 3 1.5 4.5 3.5 4.5M17 6h3c0 3-1.5 4.5-3.5 4.5M12 14v4M8 20h8",
+  "description": "按本场规则打分、投票和公布结果。",
+  "version": 1,
+  "order": 50,
+  "engine": "native",
+  "settings": [
+    {
+      "key": "opens_at",
+      "label": "开放时间",
+      "control": "time"
+    },
+    {
+      "key": "closes_at",
+      "label": "截止时间",
+      "control": "time"
+    },
+    {
+      "key": "criteria",
+      "label": "评分项目",
+      "control": "items"
+    },
+    {
+      "key": "tracks",
+      "label": "赛道",
+      "control": "items"
+    },
+    {
+      "key": "judges",
+      "label": "评委",
+      "control": "items"
+    },
+    {
+      "key": "audience_votes",
+      "label": "票数",
+      "control": "number"
+    }
+  ],
+  "actions": {
+    "score": ["organizer", "member"],
+    "vote": ["organizer", "member"],
+    "assign": ["organizer"],
+    "publish": ["organizer"],
+    "unpublish": ["organizer"]
+  },
+  "access": {
+    "member": "参赛作品、本人投票和已公布的名次",
+    "organizer": "汇总与名次发布"
+  },
+  "provides": ["results"],
+  "needs": {
+    "entries": "entries"
+  },
+  "home": {
+    "detail": "看比赛"
+  },
+  "pages": ["member", "settings"],
+  "notifications": [],
+  "recommendation": [],
+  "columns": ["赛道", "名次", "项目", "队伍或个人", "平均分", "评委数", "票数"],
+  "retention": {
+    "period": "event",
+    "erasure": "remove"
+  },
+  "ai": [
+    {
+      "capability": "activity.contest",
+      "tool": "activity.contest",
+      "label": "比赛和名次",
+      "description": "赛道、评分项、截止时间和已公布的名次",
+      "read": "published",
+      "audience": "member"
+    }
+  ]
+}

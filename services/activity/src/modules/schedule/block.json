@@ -1,0 +1,56 @@
+{
+  "kind": "schedule",
+  "title": "日程",
+  "label": "日程",
+  "icon": "M5 5h14v15H5zM5 10h14M9 3v4M15 3v4",
+  "description": "按时间和会场安排环节，收藏后接收变更通知。",
+  "version": 1,
+  "order": 10,
+  "engine": "native",
+  "settings": [
+    {
+      "key": "items",
+      "label": "环节",
+      "control": "items"
+    }
+  ],
+  "actions": {
+    "handouts": ["organizer"],
+    "favorite": ["organizer", "member"]
+  },
+  "access": {
+    "member": "日程与本人收藏",
+    "organizer": "安排、讲者资料与调整环节"
+  },
+  "provides": ["sessions"],
+  "needs": {},
+  "home": {
+    "detail": "看安排"
+  },
+  "pages": ["member", "settings"],
+  "notifications": ["schedule"],
+  "recommendation": ["session"],
+  "columns": [],
+  "retention": {
+    "period": "event",
+    "erasure": "remove"
+  },
+  "ai": [
+    {
+      "capability": "activity.schedule",
+      "tool": "activity.schedule",
+      "label": "日程",
+      "description": "现在、接下来和收藏的环节",
+      "read": "public",
+      "audience": "member"
+    },
+    {
+      "capability": "activity.mine",
+      "tool": "activity.mine",
+      "label": "本人的进度",
+      "description": "提问的人自己的签到、队伍、项目和任务",
+      "read": "own_progress",
+      "audience": "member"
+    }
+  ]
+}

@@ -1,5 +1,10 @@
 # @jiaoji/schema 变更记录
 
+## 2026-12-29 阶段 3B 共同约定
+
+- 活动板块名称和顺序由各目录的 `block.json` 汇合。新增 `BlockDescription`、`PhasePeriod`、`PhaseLimits`、`ContestSource`、`ContestScoring`、`EventEntrances`、`LiveChange`。沿用服务分工、原版活动数据和身份权限界线。
+- 活动服务的七种原生实现按目录装配。前端预留按目录索引的生成入口，合并服务后再接入。安装、测试、启动及打包前通过 `pnpm extensions:sync` 重建索引，索引不进入版本库。
+
 ## 2026-12-29 停点 3 第四轮修订
 
 - `CONTACT_METHODS` 统一声明种类、显示名和文字或图片格式。二维码的种类、状态、可见设置和联系栏数量上限从它派生。联系服务迁移 0006 将每个旧图保留为独立条目，原图只对本人可见，主动修改前保留旧版提示。替代 2026-12-18 二维码只能由本人读取的限制。

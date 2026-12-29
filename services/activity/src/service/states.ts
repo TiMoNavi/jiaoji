@@ -106,7 +106,7 @@ export async function present(
 }
 
 export const moduleOf = (kind: string): AnyModule => {
-  const found = MODULES[kind as ActivityKind];
+  const found = Object.hasOwn(MODULES, kind) ? MODULES[kind as ActivityKind] : undefined;
   if (!found) throw notFound();
   return found;
 };

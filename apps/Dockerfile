@@ -12,6 +12,8 @@ ARG APP=@jiaoji/api
 RUN apk add --no-cache libc6-compat
 COPY . .
 RUN npx --yes turbo@2 prune "$APP" --docker
+# 服务裁剪后只留下各自需要的索引，不能依赖开发机的生成物。
+RUN node scripts/extensions/generate.mjs --docker
 # 独立起草在运行时读取这两份说明。它们位于工作包之外，turbo 不会自动带上。
 RUN if [ "$APP" = "@jiaoji/agent" ]; then \
       set -e; \

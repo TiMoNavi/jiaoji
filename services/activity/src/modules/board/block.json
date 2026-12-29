@@ -1,0 +1,71 @@
+{
+  "kind": "board",
+  "title": "项目看板",
+  "label": "作品",
+  "icon": "M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5l8-4.5M12 12v9",
+  "description": "个人或队伍提交作品并展示。",
+  "version": 1,
+  "order": 40,
+  "engine": "native",
+  "settings": [
+    {
+      "key": "opens_at",
+      "label": "开放时间",
+      "control": "time"
+    },
+    {
+      "key": "closes_at",
+      "label": "提交截止时间",
+      "control": "time"
+    }
+  ],
+  "actions": {
+    "submit": ["organizer", "member"],
+    "remove": ["organizer", "member"]
+  },
+  "access": {
+    "member": "已提交作品和本人可编辑项",
+    "organizer": "作品列表与导出"
+  },
+  "provides": ["entries"],
+  "needs": {
+    "teams": "teams"
+  },
+  "home": {
+    "detail": "看作品"
+  },
+  "pages": ["member", "settings"],
+  "notifications": [],
+  "recommendation": ["project"],
+  "columns": ["项目", "队伍", "成员", "简介", "链接", "项目缺口", "最后修改"],
+  "retention": {
+    "period": "event",
+    "erasure": "remove"
+  },
+  "ai": [
+    {
+      "capability": "activity.projects",
+      "tool": "activity.projects",
+      "label": "项目看板",
+      "description": "已经提交的项目和做项目的人",
+      "read": "published",
+      "audience": "member"
+    },
+    {
+      "capability": "activity.mine",
+      "tool": "activity.mine",
+      "label": "本人的进度",
+      "description": "提问的人自己的签到、队伍、项目和任务",
+      "read": "own_progress",
+      "audience": "member"
+    },
+    {
+      "capability": "people.activity",
+      "tool": "activity.person",
+      "label": "某人的活动轨迹",
+      "description": "某个人在本场公开的队伍、项目、名次和奖项",
+      "read": "published",
+      "audience": "member"
+    }
+  ]
+}

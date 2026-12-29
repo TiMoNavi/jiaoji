@@ -1,7 +1,5 @@
-/**
- * 活动功能模块的约定（13 第 13.2 节、16 第 8 节）。加一种功能 = 写一个模块文件并在 registry 里登记，
- * 不改表、不改别的模块。
- */
+/** 板块用各自的 block.json 说明，由目录生成注册索引。服务只运行仓库内受信任的实现。 */
+import type { ActivityIntegration } from "./integration";
 import type {
   ActivityKind,
   ActivityCard,
@@ -128,7 +126,7 @@ export interface OnsiteQuery<Config, State> {
   checkAvailability: (context: ModuleContext<Config, State>) => void;
 }
 
-export interface ActivityModule<Config, State> {
+export interface ActivityModule<Config, State> extends ActivityIntegration {
   kind: ActivityKind;
   version: number;
   title: string;
