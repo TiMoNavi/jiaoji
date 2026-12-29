@@ -78,6 +78,31 @@ export function liveContact(
   return row;
 }
 
+// 只接受当前阅读区里此次授权的全部缩略图和已打开的预览，头像或旧图片不能恢复重试机会。
+export function loadedContactImages(
+  root: HTMLElement,
+  target: EventTarget,
+  surface: ContactSurface,
+  panel: ProfileContactSection,
+) {
+  const images = Array.from(
+    root.querySelectorAll<HTMLImageElement>(
+      ".profile-paper[data-live-contact] #contact :is(.qr-list img.qr-image, #qr-preview img.qr-preview-image)",
+    ),
+  );
+  if (!images.some((image) => image === target)) return false;
+  const urls = panel.items.flatMap((item) =>
+    "ticket" in item ? [contactImageUrl(surface, item.kind, item.ticket)] : [],
+  );
+  const expected = new Set(urls);
+  for (const image of images) {
+    const src = image.getAttribute("src");
+    if (!image.complete || !image.naturalWidth || !src || !urls.includes(src)) return false;
+    if (image.classList.contains("qr-image")) expected.delete(src);
+  }
+  return expected.size === 0;
+}
+
 function useWatch(page: ContactPage) {
   const key = JSON.stringify([page.surface, page.peer?.recommendationId]);
   const [last, update] = useState<{ key: string; value: ContactSnapshot }>({
@@ -101,9 +126,14 @@ function useWatch(page: ContactPage) {
     if (!reason) retry();
   }
   function failed() {
-    active.current?.conceal("二维码暂时无法查看，请重新核对授权。");
+    if (snapshot.current) active.current?.imageFailed(snapshot.current);
   }
-  return { ...snapshot, retry, refresh, failed };
+  function loaded(event: React.SyntheticEvent<HTMLDivElement>) {
+    const view = snapshot.current;
+    if (view && loadedContactImages(event.currentTarget, event.target, page.surface, view.panel))
+      active.current?.imagesLoaded(view);
+  }
+  return { ...snapshot, retry, refresh, failed, loaded };
 }
 
 function jumpToContact(node: HTMLElement | null) {
@@ -144,7 +174,11 @@ function LivePaper({ page, ...props }: Props & { page: ContactPage }) {
   });
   return (
     <>
-      <div ref={root} className={onClose ? "paper-scroll" : "paper-reader"}>
+      <div
+        ref={root}
+        onLoadCapture={watch.loaded}
+        className={onClose ? "paper-scroll" : "paper-reader"}
+      >
         <ProfilePaper
           profile={profile}
           eventId={page.peer?.eventId}

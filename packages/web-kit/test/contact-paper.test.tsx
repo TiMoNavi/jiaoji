@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ProfileData, type ProfileContactSection } from "@jiaoji/schema";
 import { ProfilePaper } from "../src/profile/profile-paper";
-import { liveContact } from "../src/profile/contact-paper";
+import { liveContact, loadedContactImages } from "../src/profile/contact-paper";
 import { applicationPeer, maskedItems, readPanel } from "../src/profile/contact-access";
 import { originalReason, performContact, copyItem } from "../src/profile/contact-actions";
 import { DisconnectDialog, lockedHint } from "../src/profile/contact-bar";
@@ -79,6 +79,49 @@ it("未获授权的原版联系栏无文字值、真图和地址，开放后复�
   expect(clear).toContain("/api/profiles/pencil/contacts/images/wechat?ticket=" + ticket);
   expect(render([])).not.toMatch(/class="qr-list"|同意后可看|class="contact-links"/);
   expect(maskedItems({ ...panel, state: "self" })).toEqual([]);
+});
+
+function codeElement(src: string, preview = false) {
+  return Object.assign(new EventTarget(), {
+    complete: true,
+    naturalWidth: 92,
+    getAttribute: () => src,
+    classList: { contains: (name: string) => !preview && name === "qr-image" },
+  });
+}
+
+it("只有当前阅读区内全部凭据对应的图片加载成功才恢复补查资格，排除头像、旧图和坏预览", () => {
+  const surface = page.surface;
+  const second = "second-code-ticket";
+  const both: ProfileContactSection = {
+    ...panel,
+    items: [...panel.items, { kind: "social", ticket: second }],
+  };
+  const src = "/api/profiles/pencil/contacts/images/wechat?ticket=" + ticket;
+  const first = codeElement(src);
+  const another = codeElement("/api/profiles/pencil/contacts/images/social?ticket=" + second);
+  const preview = codeElement(src, true);
+  const images = [first, another];
+  const root = { querySelectorAll: () => images } as unknown as HTMLElement;
+  const loaded = (target: EventTarget) => loadedContactImages(root, target, surface, both);
+  expect(loaded(first)).toBe(true);
+  expect(loaded(new EventTarget())).toBe(false);
+  expect(loadedContactImages(root, first, { handle: "another" }, both)).toBe(false);
+  another.complete = false;
+  expect(loaded(first)).toBe(false);
+  another.complete = true;
+  another.naturalWidth = 0;
+  expect(loaded(first)).toBe(false);
+  another.naturalWidth = 92;
+  images.push(preview);
+  preview.complete = false;
+  expect(loaded(first)).toBe(false);
+  preview.complete = true;
+  expect(loaded(preview)).toBe(true);
+  images[1] = codeElement(src + "-expired");
+  expect(loaded(first)).toBe(false);
+  images.length = 0;
+  expect(loaded(first)).toBe(false);
 });
 
 it("访问者状态逐项说明，登录后可回原主页，解除前说明已保存的收不回来", () => {
