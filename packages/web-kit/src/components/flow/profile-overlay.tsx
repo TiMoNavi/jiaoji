@@ -108,7 +108,10 @@ export function PaperDialog({ label, className = "paper-drawer", onClose, childr
       className={className}
       aria-label={label}
       onCancel={(event) => {
-        if (event.target === event.currentTarget) onClose();
+        if (event.target !== event.currentTarget) return;
+        // 忙碌时调用方可以拒绝关闭，避免原生弹窗先消失、错误提示却还留在里面。
+        event.preventDefault();
+        onClose();
       }}
       onClick={(event) => {
         const node = event.currentTarget;

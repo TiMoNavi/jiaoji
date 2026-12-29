@@ -7,7 +7,7 @@ import { api, ApiFailure, uploadPhoto } from "@jiaoji/api-client";
 
 export const CONTACT_KIND_NAME = { wechat_id: "微信号", phone: "手机号", email: "邮箱" } as const;
 export const AUDIENCE_NAME: Record<ContactAudience, string> = {
-  public: "所有人",
+  public: "所有登录用户",
   event: "同一场活动的人",
   connected: "好友",
   owner: "只有我",

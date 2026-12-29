@@ -1,7 +1,13 @@
 import type { ProfileFact as Fact, ProfileData } from "@jiaoji/schema";
 import type { ContactChannel } from "../../context";
 import type { PageModel, Section } from "../../model";
-import { DEFAULT_ORDER, type AmberData, type AmberModule, type AmberImage } from "../types";
+import {
+  DEFAULT_ORDER,
+  type AmberData,
+  type AmberModule,
+  type AmberImage,
+  type LiveContact,
+} from "../types";
 
 /**
  * 我们的 profileData（事实 + 版式）→ Amber 渲染器要的数据。
@@ -102,6 +108,7 @@ export interface AdapterContext {
   mediaUrl: (mediaId: string) => string;
   ownerView: boolean;
   channels: ContactChannel[];
+  liveContact?: LiveContact;
   eventNeeds?: readonly string[];
 }
 

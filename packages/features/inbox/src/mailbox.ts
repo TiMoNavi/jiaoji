@@ -2,7 +2,11 @@ import { useState, useMemo, useRef, useCallback, useEffect, type ComponentType }
 import { mailboxLoader } from "./loader";
 import { LOGOUT_SIGNAL } from "@jiaoji/web-kit/lib/session";
 import { mailboxAccount, watchMailboxFocus } from "./account";
-import type { ContactActions } from "@jiaoji/web-kit/contacts";
+import {
+  contactChangeSignal,
+  useEventProfile,
+  type ContactActions,
+} from "@jiaoji/web-kit/contacts";
 import { inViewport, reviewVisible } from "@jiaoji/web-kit/lib/visible-review";
 import { refresh, type Actions, type Decision, type Snapshot } from "./refresh";
 import type { Introduction, ListScope, Tab } from "./route";
@@ -36,21 +40,20 @@ function useReload(load: () => void, clear: () => void, hide: () => void) {
         lock();
         return window.location.reload();
       }
-      if (!event.key || event.key.startsWith("jiaoji-account")) accountChanged();
+      if (!event.key || event.key === contactChangeSignal || event.key.startsWith("jiaoji-account"))
+        accountChanged();
     }
     change();
-    window.addEventListener("storage", storage);
-    window.addEventListener("jiaoji-account", accountChanged);
-    document.addEventListener("visibilitychange", change);
-    window.addEventListener("pageshow", restore);
-    window.addEventListener("pagehide", lock);
+    const events = new AbortController();
+    const options = { signal: events.signal };
+    window.addEventListener("storage", storage, options);
+    window.addEventListener("jiaoji-account", accountChanged, options);
+    document.addEventListener("visibilitychange", change, options);
+    window.addEventListener("pageshow", restore, options);
+    window.addEventListener("pagehide", lock, options);
     return () => {
+      events.abort();
       clear();
-      window.removeEventListener("storage", storage);
-      window.removeEventListener("jiaoji-account", accountChanged);
-      document.removeEventListener("visibilitychange", change);
-      window.removeEventListener("pageshow", restore);
-      window.removeEventListener("pagehide", lock);
     };
   }, [load, clear, hide]);
 }
@@ -76,7 +79,7 @@ function useVisibleRequests(
     const apply = (fresh: Snapshot) =>
       setSnapshot((prior) => (prior.data === data ? fresh : prior));
     return reviewVisible({
-      initialDelay: list.current?.querySelector("[data-pending]") ? 15_000 : 30_000,
+      initialDelay: list.current?.querySelector("[data-contact]") ? 2_500 : 15_000,
       read: async (signal) => (requestsVisible(list.current) ? refresh(actions, signal) : null),
       accept(fresh) {
         if (!fresh) return true;
@@ -118,10 +121,8 @@ function useAccountFocus(
 function useLiveInbox(features: Actions) {
   const [snapshot, setSnapshot] = useState<Snapshot>({});
   const [busy, setBusy] = useState(true);
-  const [profile, setProfile] = useState<Row | null>(null);
   const hide = useCallback(() => {
     setSnapshot({});
-    setProfile(null);
   }, []);
   const commit = useCallback((fresh: Snapshot) => {
     setSnapshot(fresh);
@@ -141,7 +142,6 @@ function useLiveInbox(features: Actions) {
       mailboxLoader(actions, {
         hide,
         start() {
-          setProfile(null);
           setBusy(true);
         },
         commit,
@@ -150,7 +150,7 @@ function useLiveInbox(features: Actions) {
   );
   useReload(loader.load, loader.cancel, hide);
   const checking = useAccountFocus(verify, loader.cancel, commit, !!snapshot.data);
-  return { ...snapshot, list, ...loader, checking, busy, profile, setProfile };
+  return { ...snapshot, list, ...loader, checking, busy };
 }
 
 export function useMailbox(actions: Features, scope: ListScope, onChange?: () => void) {
@@ -159,13 +159,18 @@ export function useMailbox(actions: Features, scope: ListScope, onChange?: () =>
   const { data } = state;
   const empty = { incoming: [], outgoing: [], contacts: [] };
   const view = resolveInbox(data ?? empty, scope, choice);
-  const profile =
-    view.rows.find(
-      (row) =>
-        row.id === state.profile?.id &&
-        !!profileSource(row) &&
-        JSON.stringify(profileSource(row)) === JSON.stringify(profileSource(state.profile)),
-    ) ?? null;
+  const reader = useEventProfile();
+  function showProfile(row: Row) {
+    const source = profileSource(row);
+    if (!source || state.busy || state.checking || !view.rows.includes(row)) return;
+    reader.open({
+      source,
+      onChange: () => {
+        state.load();
+        onChange?.();
+      },
+    });
+  }
   function choose(tab: Tab) {
     if (state.switchTab(tab, view)) setChoice(tab);
   }
@@ -175,9 +180,10 @@ export function useMailbox(actions: Features, scope: ListScope, onChange?: () =>
     void state.update(change, source).then((fresh) => {
       if (!fresh?.data) return;
       if ("action" in change && change.action === "withdraw" && fresh.notice) setChoice("outgoing");
+      if ("action" in change && change.action === "disconnect" && fresh.notice) setChoice(view.tab);
       onChange?.();
     });
   }
-  return { ...state, ...view, profile, decide, choose, actions, scope };
+  return { ...state, ...view, showProfile, decide, choose, actions, scope };
 }
 export type Mailbox = ReturnType<typeof useMailbox>;

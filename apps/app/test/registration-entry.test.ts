@@ -8,6 +8,7 @@ import {
 } from "../components/flow/intro-forms";
 
 const signal = new AbortController().signal;
+const viewer = "e2b80043-c46c-481c-8bff-f5d5b5873599";
 const registration = {
   return_to: "/e/map234?join=1",
   policy_versions: { privacy: "v1", terms: "v1", match: "v1" },
@@ -57,7 +58,7 @@ it("服务端若未返回所需的同意版本，不能直接进入填写", asyn
 it("不填联系方式与二维码不产生写入", async () => {
   const calls = reply();
   expect(await saveContacts(noContacts)).toEqual([]);
-  expect(await saveContactQrFiles(noContactQrFiles)).toEqual([]);
+  expect(await saveContactQrFiles(noContactQrFiles, viewer)).toEqual([]);
   expect(calls).toHaveLength(0);
 });
 it("只新增本人填写的渠道，默认限于交换后可见，已存在时不覆盖授权", async () => {
@@ -82,11 +83,21 @@ it("只新增本人填写的渠道，默认限于交换后可见，已存在时�
     });
   }
 });
-it("二维码只送本人二维码接口，不参与介绍交换或 AI 资料处理", async () => {
+it("新图明确选择好友可见，只送本人二维码接口，不参与 AI 资料处理", async () => {
   const calls = reply(Response.json({}));
   const file = new File(["synthetic"], "sample.png", { type: "image/png" });
-  expect(await saveContactQrFiles({ ...noContactQrFiles, wechat: file })).toEqual([]);
+  expect(await saveContactQrFiles({ ...noContactQrFiles, wechat: file }, viewer)).toEqual([]);
   expect(calls).toHaveLength(1);
-  expect(calls[0][0]).toBe("/api/me/contact-qrs/wechat");
+  expect(calls[0][0]).toBe(
+    "/api/me/contact-qrs/wechat?audience=connected&expected_user_id=" + viewer,
+  );
   expect(calls[0][1]).toMatchObject({ method: "PUT", body: file, signal: expect.any(AbortSignal) });
+});
+it("预期的账号无效时不上传二维码", async () => {
+  const calls = reply();
+  const social = new File(["synthetic"], "sample.png", { type: "image/png" });
+  expect(await saveContactQrFiles({ ...noContactQrFiles, social }, "")).toEqual([
+    expect.stringContaining("账号"),
+  ]);
+  expect(calls).toHaveLength(0);
 });

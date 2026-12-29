@@ -1,0 +1,149 @@
+.paper-actions.jj-contact-bar {
+  position: relative;
+  z-index: 3;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: stretch;
+  gap: 5px;
+  min-height: 73px;
+  box-sizing: border-box;
+  color: #514b68;
+  background: rgb(255 255 255 / 98%);
+  font-size: 15px;
+  line-height: 1.5;
+  max-height: 48dvh;
+  overflow-y: auto;
+  box-shadow: 0 -3px 14px #34174907;
+}
+.paper-public > div:has(.jj-contact-bar) {
+  display: flex;
+  flex-direction: column;
+  min-height: calc(100dvh - 28px);
+}
+.paper-public .paper-reader {
+  flex: auto;
+}
+.paper-public .jj-contact-bar {
+  position: sticky;
+  bottom: 0;
+  padding-inline: clamp(16px, 4vw, 40px);
+}
+.jj-contact-bar .contact-buttons,
+.jj-contact-dialog .contact-buttons {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.jj-contact-bar .contact-buttons > span {
+  flex: auto;
+  text-align: center;
+  min-width: 0;
+}
+.jj-contact-bar .contact-buttons > button,
+.jj-contact-dialog .contact-buttons > button,
+.jj-contact-bar .contact-buttons > a,
+.jj-contact-bar [role="alert"] button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 16px;
+  min-height: 44px;
+  border-radius: 24px;
+  border: none;
+  font: inherit;
+  font-weight: 600;
+  color: #5031be;
+  background: #f2efff;
+  cursor: pointer;
+  text-decoration: none;
+  box-sizing: border-box;
+}
+.jj-contact-bar .contact-buttons > .contact-primary,
+.jj-contact-dialog .contact-buttons > .contact-primary {
+  background: #5b3df5;
+  color: white;
+  padding-inline: 24px;
+}
+.jj-contact-bar .contact-buttons > .jj-profile-close {
+  margin-right: auto;
+}
+.jj-contact-bar :focus-visible,
+.jj-contact-dialog :focus-visible {
+  outline: 3px solid #7250ed;
+  outline-offset: 2px;
+}
+.jj-contact-dialog {
+  margin: auto;
+  padding: 22px;
+  width: min(480px, calc(100vw - 32px));
+  box-sizing: border-box;
+  max-height: calc(100dvh - 46px);
+  overflow: auto;
+  background: #fff;
+  border-radius: 22px;
+  border: 0;
+  box-shadow: 0 14px 46px #28204030;
+  color: #1c1a33;
+  font-size: 15px;
+  line-height: 1.6;
+}
+.jj-contact-dialog::backdrop {
+  background: rgb(22 18 46 / 42%);
+}
+.jj-contact-dialog > h2 {
+  font-size: 20px;
+  margin: 0;
+  font-weight: 700;
+  line-height: 1.4;
+}
+.jj-contact-dialog > p {
+  font-size: 15px;
+  line-height: 1.65;
+  color: #534e6d;
+  margin: 12px 0;
+}
+.jj-contact-dialog .contact-original {
+  max-height: 40dvh;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.jj-contact-dialog > .contact-buttons {
+  margin-top: 20px;
+}
+.jj-contact-bar [role="alert"],
+.jj-contact-dialog [role="alert"] {
+  color: #93213b;
+  margin: 0;
+}
+.jj-contact-bar .contact-notice {
+  position: fixed;
+  bottom: calc(86px + env(safe-area-inset-bottom));
+  justify-self: center;
+  padding: 10px 18px;
+  margin: 0;
+  max-width: min(86vw, 520px);
+  font-size: 15px;
+  border-radius: 16px;
+  user-select: text;
+  color: white;
+  background: #211b3e;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 720px) {
+  .paper-public > div:has(.jj-contact-bar) {
+    min-height: 100dvh;
+  }
+  .paper-public .jj-contact-bar .contact-primary {
+    flex: auto;
+  }
+}
+@media (max-width: 380px) {
+  .jj-contact-bar .contact-buttons > button,
+  .jj-contact-dialog .contact-buttons > button {
+    padding-inline: 12px;
+    font-size: 14px;
+  }
+}

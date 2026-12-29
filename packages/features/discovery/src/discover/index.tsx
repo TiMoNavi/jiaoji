@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { EventProfileScope } from "@jiaoji/web-kit/contacts";
 import { ChevronLeft, Menu, RefreshCw, Search, Sparkles } from "lucide-react";
 import { useDiscovery } from "./watch";
 import { Back, Status, goBack } from "./entry";
@@ -312,7 +313,9 @@ function DiscoveryView(props: DeckProps) {
   );
 }
 
-export function DiscoveryScreen({ page, ...props }: ReturnType<typeof useDiscovery> & InboxSlot) {
+type Screen = ReturnType<typeof useDiscovery> & InboxSlot;
+
+function DiscoveryContent({ page, ...props }: Screen) {
   if (page.state !== "ready") return <Status page={page} refresh={props.refresh} />;
   if (page.home.ended) return <Archive {...props} page={page} />;
   return (
@@ -321,6 +324,21 @@ export function DiscoveryScreen({ page, ...props }: ReturnType<typeof useDiscove
       page={page}
       key={[page.route.event, page.reader, page.deliveredAt].join(":")}
     />
+  );
+}
+
+export function DiscoveryScreen(props: Screen) {
+  const { page } = props;
+  const active = page.state === "ready" && !page.home.ended;
+  const batch = active
+    ? (page.batchKey ?? page.feed)
+    : page.state === "loading"
+      ? "loading"
+      : "unavailable";
+  return (
+    <EventProfileScope batch={batch} viewer={active ? page.reader : undefined}>
+      <DiscoveryContent {...props} />
+    </EventProfileScope>
   );
 }
 

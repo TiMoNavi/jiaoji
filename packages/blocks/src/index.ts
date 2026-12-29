@@ -5,6 +5,7 @@
  */
 export { PersonSheet, PersonSlip } from "./person-cards/cards";
 export { ProfilePage, type ProfilePageProps } from "./profile-page";
+export type { LiveContact } from "./amber/types";
 export { buildPageModel, type PageModel, type Section } from "./model";
 export { RENDERERS } from "./blocks";
 export { defaultMediaUrl, type ContactChannel, type RenderContext } from "./context";

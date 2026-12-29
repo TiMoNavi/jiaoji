@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import type { ContactChannel } from "@jiaoji/blocks";
+import { ContactPaper, onAccountChange } from "@jiaoji/web-kit/contacts";
 import type { PublicProfile, ProfileData } from "@jiaoji/schema";
 import { PublishedPaper, type usePublishedProfile } from "@jiaoji/web-kit/profile/profile-paper";
 import { api, ApiFailure, errorText, fetchVisitorPage } from "@jiaoji/api-client";
@@ -10,18 +10,8 @@ import { reviewVisible } from "@jiaoji/web-kit/lib/visible-review";
 import { confirmPublication, publicationFor } from "./publication";
 import { pagePreview, syncPreview } from "./public-preview";
 
-/** 联系方式面板：只用本人设了、这位访客看得到的（服务端已筛过），不进画像数据 */
-function channelsOf(profile: PublicProfile | null): ContactChannel[] {
-  return (profile?.contacts ?? []).map((contact, i) => ({
-    id: `c${i}`,
-    kind: contact.kind === "wechat_id" ? "wechat" : contact.kind,
-    label: contact.label,
-    value: contact.value,
-  }));
-}
-
 type Snapshot = {
-  home: PublicProfile | null;
+  home: Pick<PublicProfile, "public_page" | "is_owner"> | null;
   page: ReturnType<typeof usePublishedProfile>["page"];
 };
 
@@ -34,7 +24,7 @@ async function memberSnapshot(
   signal: AbortSignal,
 ): Promise<Snapshot> {
   const home = await api<PublicProfile>(base, "GET", undefined, signal);
-  // 登录后的联系方式来自独立服务，只拼接同一人、同一次发布的结果。
+  // 只用同一人的同次发布来判断能否分享。联系信息由文档单独复核。
   if (
     !home.published_at ||
     !profile.meta.updatedAt ||
@@ -43,7 +33,10 @@ async function memberSnapshot(
     Date.parse(home.published_at) !== Date.parse(profile.meta.updatedAt)
   )
     return { home: null, page: { status: "error", message: "画像刚刚更新，请重新加载" } };
-  return { home, page: { status: "ready", profile } };
+  return {
+    home: { is_owner: home.is_owner, public_page: home.public_page },
+    page: { status: "ready", profile },
+  };
 }
 
 async function readSnapshot(id: string, signal: AbortSignal): Promise<Snapshot> {
@@ -137,10 +130,10 @@ function usePublicProfile(id: string, initial?: ProfileData | null) {
       syncPreview(null);
       retry((n) => n + 1);
     };
-    window.addEventListener("jiaoji-account", refresh);
+    const off = onAccountChange(refresh);
     return () => {
       stop();
-      window.removeEventListener("jiaoji-account", refresh);
+      off();
     };
   }, [id, key]);
   const current = loaded?.key === key ? loaded : null;
@@ -209,7 +202,11 @@ export function PublicProfileView({ id, initial }: { id: string; initial?: Profi
             {home?.is_owner ? "编辑我的画像" : "制作我的画像"}
           </a>
         </header>
-        <PublishedPaper source={source} channels={channelsOf(home)} />
+        {source.page.status === "ready" && url && !anonymousShare(new URL(url).search) ? (
+          <ContactPaper profile={source.page.profile} surface={{ handle: id }} />
+        ) : (
+          <PublishedPaper source={source} />
+        )}
       </div>
     </main>
   );

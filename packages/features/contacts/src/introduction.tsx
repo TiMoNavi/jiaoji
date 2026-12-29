@@ -4,7 +4,7 @@ import { ArrowLeft, ArrowUpRight } from "lucide-react";
 import { activeEvents, eventPhase, useSession } from "@jiaoji/web-kit/lib/session";
 import {
   Agreement,
-  EventProfileDialog,
+  useEventProfile,
   OpeningMessage,
   readRelationship,
   readEventPerson,
@@ -33,7 +33,6 @@ function Result({ receipt }: { receipt: Receipt }) {
 
 function useAcceptance(id: string, source: Source, editor: string) {
   const { run, busy, error, value } = useRequest<Receipt>();
-  const [open, show] = useState(false);
   function accept() {
     if (document.hidden || busy || value) return;
     void run((active) =>
@@ -48,10 +47,15 @@ function useAcceptance(id: string, source: Source, editor: string) {
       }),
     );
   }
-  return { accept, busy, error, value, open, show };
+  return { accept, busy, error, value };
 }
 function Received({ id, message, source, peer, editor }: Incoming) {
-  const { accept, busy, error, value, open, show } = useAcceptance(id, source, editor);
+  const { accept, busy, error, value } = useAcceptance(id, source, editor);
+  const reader = useEventProfile();
+  function open() {
+    const { eventId, targetId } = source;
+    reader.open({ source: { ref: { eventId, targetId }, grantId: id }, onChange: peer.retry });
+  }
   if (value) return <Result receipt={value} />;
   const actions = (
     <div className="mail-decisions">
@@ -72,11 +76,10 @@ function Received({ id, message, source, peer, editor }: Incoming) {
     <>
       <h2>TA 想认识你</h2>
       <p className="mail-note">{message}</p>
-      <button type="button" className="mail-link" onClick={() => show(true)}>
+      <button type="button" className="mail-link" onClick={open}>
         完整画像
       </button>
       {actions}
-      {open && <EventProfileDialog peer={peer} onClose={() => show(false)} actions={actions} />}
     </>
   );
 }

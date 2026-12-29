@@ -10,6 +10,41 @@ const snapshot = (status: string) => ({
 });
 afterEach(() => vi.unstubAllGlobals());
 
+const peer = "1e57baeb-ff74-405e-a750-35545cbc1ea9";
+const disconnect = { id, action: "disconnect", peer } as const;
+const friend = { grant_id: id, user_id: peer, name: "虚构同学", channels: [] };
+const connected = { incoming: [], outgoing: [], contacts: [friend] };
+const removed = { incoming: [], outgoing: [], contacts: [] };
+
+test("解除前核对同一人和授权，解除后双方关系消失才报成功", async () => {
+  const request = vi.fn<typeof fetch>().mockResolvedValueOnce(new Response(null, { status: 204 }));
+  vi.stubGlobal("fetch", request);
+  const list = vi.fn().mockResolvedValueOnce(connected).mockResolvedValueOnce(removed);
+  const result = await refresh({ list, decide: vi.fn() }, signal, disconnect);
+  expect(result.notice).toContain("已解除好友");
+  expect(request).toHaveBeenCalledExactlyOnceWith(
+    "/api/contacts/friends/" + id,
+    expect.objectContaining({ method: "DELETE", cache: "no-store" }),
+  );
+  expect(list).toHaveBeenCalledTimes(2);
+});
+test("错人、重复授权、无权限均不解除，仍在好友名单中不提前报成功", async () => {
+  for (const contacts of [[], [friend, friend], [{ ...friend, user_id: id }], [friend]]) {
+    const list = vi
+      .fn()
+      .mockResolvedValueOnce({ ...connected, contacts })
+      .mockResolvedValueOnce(connected);
+    const request = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(new Response(null, { status: 204 }));
+    vi.stubGlobal("fetch", request);
+    const result = await refresh({ list, decide: vi.fn() }, signal, disconnect);
+    expect(result.notice).toBeUndefined();
+    expect(result.error).toContain("核对");
+    expect(request).toHaveBeenCalledTimes(contacts.length === 1 && contacts[0] === friend ? 1 : 0);
+  }
+});
+
 function patches(status: string) {
   const request = vi.fn<typeof fetch>().mockResolvedValueOnce(Response.json({ id, status }));
   vi.stubGlobal("fetch", request);

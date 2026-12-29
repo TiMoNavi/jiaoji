@@ -106,7 +106,7 @@ export function AddContact(props: NewContactProps) {
       {audience === "public" && (
         <label className="mp-confirm mp-span" key={JSON.stringify([form.kind, value, form.label])}>
           <input type="checkbox" required disabled={busy} />
-          我同意所有有权查看主页的人都能看到这条联系方式和备注，无需先成为好友。
+          我同意已登录且有权查看主页的人都能看到这条联系方式和备注，无需先成为好友。
         </label>
       )}
       {error && (

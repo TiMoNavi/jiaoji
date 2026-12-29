@@ -1,12 +1,22 @@
-import { changeIntroductionRequest, errorText, type IntroductionChange } from "@jiaoji/api-client";
+import {
+  changeIntroductionRequest,
+  disconnectFriend,
+  errorText,
+  type IntroductionChange,
+} from "@jiaoji/api-client";
 import type { Approval } from "./approval";
-import type { ContactActions, ContactDecision, InboxData } from "@jiaoji/web-kit/contacts";
+import {
+  notifyContactChange,
+  type ContactActions,
+  type ContactDecision,
+  type InboxData,
+} from "@jiaoji/web-kit/contacts";
 
 export type Actions = Pick<ContactActions, "list"> & {
   decide: (id: string, decision: ContactDecision, signal?: AbortSignal) => Promise<void>;
 };
 export type Decision = { id: string; original?: string | null } & (
-  { decision: ContactDecision } | IntroductionChange
+  { decision: ContactDecision } | IntroductionChange | { action: "disconnect"; peer: string }
 );
 export type Snapshot = {
   data?: InboxData;
@@ -31,15 +41,24 @@ function processed(data: InboxData, change: Decision, error?: string): Snapshot 
     if (error || incoming[0]?.status !== "pending") return uncertain;
     return { data, deferred: id, notice: "已先放着。TA 不会收到提醒，你可以稍后再决定。" };
   }
-  if (change.action === "withdraw") {
+  if (change.action === "withdraw" || change.action === "disconnect") {
     if (
       error ||
       incoming.length ||
       outgoing.length ||
-      data.contacts.some((item) => item.grant_id === id)
+      data.contacts.some(
+        (item) =>
+          item.grant_id === id || (change.action === "disconnect" && item.user_id === change.peer),
+      )
     )
       return uncertain;
-    return { data, notice: "已撤回，TA 的收件箱里不再显示这条申请。" };
+    return {
+      data,
+      notice:
+        change.action === "disconnect"
+          ? "已解除好友，对方不会收到通知。"
+          : "已撤回，TA 的收件箱里不再显示这条申请。",
+    };
   }
   const row = outgoing[0];
   const message = [change.original, change.message.trim()].filter(Boolean).join("\n");
@@ -57,7 +76,15 @@ export async function refresh(
   if (change) {
     try {
       if ("decision" in change) await actions.decide(change.id, change.decision, signal);
-      else await changeIntroductionRequest(change.id, change, signal);
+      else if (change.action === "disconnect") {
+        const current = await actions.list(signal);
+        const matches = current.contacts.filter((row) => row.grant_id === change.id);
+        if (matches.length !== 1 || matches[0].user_id !== change.peer)
+          throw new Error("好友关系有变化，请重新核对。");
+        signal.throwIfAborted();
+        await disconnectFriend(change.id, signal);
+      } else await changeIntroductionRequest(change.id, change, signal);
+      if (!("action" in change && change.action === "defer")) notifyContactChange();
     } catch (error) {
       failure = errorText(error);
     }

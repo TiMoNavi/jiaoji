@@ -22,7 +22,7 @@ export function mailboxLoader(actions: Actions, hooks: Hooks) {
     if (current) return;
     const operation = (current = new AbortController());
     writing = !!change;
-    if (!writing) hooks.hide();
+    if (!change || ("action" in change && change.action === "disconnect")) hooks.hide();
     const follow = followApproval(change, row);
     hooks.start();
     try {

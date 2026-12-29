@@ -79,7 +79,7 @@ function ContactRow({ item, list }: { item: ContactChannel; list: ContactList })
       <span className="mp-control">
         <Select
           className="mp-select"
-          aria-label="谁能看到"
+          aria-label={"谁能看到" + (item.label || CONTACT_KIND_NAME[item.kind])}
           size="sm"
           value={item.audience}
           disabled={busy}
@@ -136,7 +136,7 @@ function ContactRows({ list }: { list: ContactList }) {
   if (!items.length)
     return (
       <EmptyState
-        title="还没有留联系方式"
+        title="还没有留文字联系方式"
         text="默认只有好友能看到。你也可以只留给自己，或让同场的人看到。"
         action={<Button onClick={() => edit("new")}>添加联系方式</Button>}
       />
@@ -159,8 +159,8 @@ export function ContactsTab(props: ContactsProps) {
         <div>
           <h2>联系方式</h2>
           <p>
-            每条联系方式单独设置可见范围，AI
-            看不到。分享长图默认带上“只有我”以外的联系方式，包括仅好友可见的条目。发送前可以去掉。
+            每一项都能单独选谁能看，改完马上生效。AI
+            看不到这些内容。分享长图默认带上“只有我”以外的文字联系方式，发送前可以去掉。联系二维码不会放进长图。
           </p>
         </div>
         {!form && !mutationError && items.length > 0 && items.length < MAX_CONTACTS && (
@@ -174,8 +174,9 @@ export function ContactsTab(props: ContactsProps) {
           {notice}
         </p>
       )}
+      {props.userId && <ContactQrs key={props.userId} userId={props.userId} />}
+      <h3>文字</h3>
       <ContactRows list={list} />
-      <ContactQrs />
     </section>
   );
 }

@@ -1,15 +1,14 @@
-import { useState } from "react";
 import { HandHeart } from "lucide-react";
 import { PersonSheet } from "@jiaoji/blocks";
 import {
   Agreement,
-  EventProfileDialog,
+  useEventProfile,
   readEventPerson,
   useReviewedPeer,
   type EventPerson,
 } from "@jiaoji/web-kit/contacts";
 import type { Source } from "../person-access";
-import { Accept, useAcceptance } from "../swipe/exchange";
+import { useAcceptance } from "../swipe/exchange";
 import { Buttons } from "./actions";
 import { cardText } from "./card-data";
 import type { Desk } from "./deck";
@@ -21,7 +20,6 @@ import "./received.css";
 
 type Props = { desk: Desk; arrival: Arrival };
 type Current = Props & { retry: () => void; profile: EventPerson; message: string };
-type Approval = ReturnType<typeof useAcceptance>;
 
 function receiptRef({ desk, arrival }: Props) {
   return { ref: { eventId: desk.event, targetId: arrival.id }, grantId: arrival.grantId };
@@ -46,12 +44,11 @@ function useArrival(props: Current) {
     profile.card,
   );
   const avatar = portraitOf(desk.event, profile);
-  const [open, show] = useState(false);
+  const reader = useEventProfile();
   const approval = useAcceptance({
     id: arrival.grantId,
     source: sourceFor(props),
     accepted: () => {
-      show(false);
       desk.requests.accept(arrival.id, name, arrival.grantId);
     },
     refresh() {
@@ -61,9 +58,14 @@ function useArrival(props: Current) {
     },
   });
   const locked = desk.drawer || desk.requests.busy || approval.busy;
-  const expand = () => show(true);
+  const expand = () =>
+    reader.open({
+      source: receiptRef(props),
+      initial: <ReceivedPreview profile={profile} />,
+      onChange: desk.mail.refresh,
+    });
   const events = useGesture(
-    !locked && !open,
+    !locked && !reader.showing,
     (side) => (side === "skip" ? desk.skip() : expand()),
     expand,
   );
@@ -71,7 +73,7 @@ function useArrival(props: Current) {
     (!profile.card || profile.card.avatar?.src === avatar) && avatar !== fallback
       ? avatar
       : undefined;
-  return { name, fields, src, open, show, approval, locked, expand, events };
+  return { name, fields, src, approval, locked, expand, events };
 }
 
 type View = ReturnType<typeof useArrival>;
@@ -116,30 +118,10 @@ function ReceivedPreview({ profile }: { profile: EventPerson }) {
     </div>
   );
 }
-function ArrivalProfile({
-  props,
-  close,
-  approval,
-}: {
-  props: Current;
-  close: () => void;
-  approval: Approval;
-}) {
-  const peer = useReviewedPeer({ ...receiptRef(props), failed: () => props.desk.mail.refresh() });
-  return (
-    <EventProfileDialog
-      peer={peer}
-      onClose={close}
-      initial={<ReceivedPreview profile={props.profile} />}
-      actions={<Accept {...approval} />}
-    />
-  );
-}
-
 function Ready({ props }: { props: Current }) {
   const { desk, message } = props;
   const view = useArrival(props);
-  const { locked, approval, open, show, expand } = view;
+  const { locked, approval, expand } = view;
   return (
     <>
       <ArrivalFace view={view} message={message} />
@@ -162,7 +144,6 @@ function Ready({ props }: { props: Current }) {
         <Agreement />
         {approval.error && <p role="alert">{approval.error}</p>}
       </div>
-      {open && <ArrivalProfile props={props} close={() => show(false)} approval={approval} />}
     </>
   );
 }
