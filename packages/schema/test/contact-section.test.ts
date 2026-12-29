@@ -3,6 +3,8 @@ import { expect, it } from "vitest";
 import {
   ApplicationDraftInput,
   ApplicationTopics,
+  ContactReader,
+  CONTACT_INTERNAL,
   ContactCodeChange,
   ContactSectionItem,
   ProfileContactSection,
@@ -44,6 +46,19 @@ it("只有已获准的二维码可以取得读取凭据，文字没有这一项"
   expect(ContactCodeChange.safeParse({ ...body, audience: "public" }).success).toBe(false);
 });
 
+it("读联系信息需绑定当前发布版，入口和无效账号不能混用", () => {
+  const ref = { viewer_id: viewer, owner_id: owner, pub_no: 2, handle: "qingmu" };
+  expect(ContactReader.parse(ref)).toEqual(ref);
+  for (const extra of [
+    { pub_no: undefined },
+    { pub_no: 0 },
+    { handle: "../other" },
+    { handle: undefined },
+  ])
+    expect(ContactReader.safeParse({ ...ref, ...extra }).success).toBe(false);
+  expect(ProfileContactSection.safeParse({ ...guest, state: "different" }).success).toBe(false);
+});
+
 it("同场申请、收到的申请和好友分别绑定本场与本次授权", () => {
   const base = { ...guest, state: "available", viewer_id: viewer, peer_id: owner };
   expect(ProfileContactSection.safeParse(base).success).toBe(false);
@@ -57,6 +72,26 @@ it("同场申请、收到的申请和好友分别绑定本场与本次授权", (
         .success,
     ).toBe(true);
   }
+});
+
+it("联系页最终复核只携带身份、入口与版本，网页拿不到内部复核值", () => {
+  const check = CONTACT_INTERNAL.confirmRead;
+  const pair = { viewer_id: viewer, owner_id: owner, revision: "current" };
+  expect(check.input.parse(pair)).toEqual(pair);
+  for (const change of [
+    { viewer_id: null },
+    { revision: "" },
+    { revision: undefined },
+    { value: "隐藏" },
+  ])
+    expect(check.input.safeParse({ ...pair, ...change }).success).toBe(false);
+  expect(check.output.safeParse({ valid: true, items: [] }).success).toBe(false);
+  const { pub_no, ...panel } = guest;
+  const internal = CONTACT_INTERNAL.contactSection.output.parse({
+    ...panel,
+    revision: "reader-only",
+  });
+  expect(ProfileContactSection.safeParse({ ...internal, pub_no }).success).toBe(false);
 });
 
 it("话题和版本成对传递，直接从主页发起也必须指明一场活动", () => {

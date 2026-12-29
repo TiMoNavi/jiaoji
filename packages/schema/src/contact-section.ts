@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { Uuid } from "./common";
+import { Handle } from "./ids";
 import { ContactKind, MAX_CONTACTS } from "./me";
 
 /** 旧图受众为空，只有本人明确选择后才变更。二维码没有公开给匿名访客的选项。 */
@@ -34,12 +35,17 @@ export const ContactSectionItem = z.union([
   z.strictObject({ kind: ContactCodeKind, ticket: ContactImageTicket }),
 ]);
 export type ContactSectionItem = z.infer<typeof ContactSectionItem>;
-export const ContactReader = z.strictObject({
-  viewer_id: Uuid.nullable(),
-  owner_id: Uuid,
-  event_id: Uuid.optional(),
-});
-export const ContactImageRequest = ContactReader.extend({
+export const ContactReader = z
+  .strictObject({
+    viewer_id: Uuid.nullable(),
+    owner_id: Uuid,
+    // 仅由页面服务在核对发布范围和归属后传入。不同发布版或主页入口不共用图片凭据。
+    pub_no: z.int().positive(),
+    handle: Handle.optional(),
+    event_id: Uuid.optional(),
+  })
+  .refine((input) => Boolean(input.handle || input.event_id));
+export const ContactImageRequest = ContactReader.safeExtend({
   viewer_id: Uuid,
   kind: ContactCodeKind,
   ticket: ContactImageTicket,
@@ -60,6 +66,7 @@ export const ProfileContactSection = ContactSection.extend({
   const active = ["available", "incoming", "outgoing"].includes(panel.state);
   const grant = ["friend", "incoming", "outgoing"].includes(panel.state);
   if (
+    (panel.state !== "guest" && !panel.viewer_id) ||
     (active && !panel.event_id) ||
     (grant && !panel.grant_id) ||
     ((active || grant) && (!panel.viewer_id || !panel.peer_id)) ||

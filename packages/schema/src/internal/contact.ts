@@ -2,6 +2,7 @@
 import { z } from "zod";
 import { ContactAudience, Uuid } from "../common";
 import { ContactInput, ContactKind } from "../me";
+import { Handle } from "../ids";
 import {
   ContactCodeSettings,
   ContactCodeAudience,
@@ -17,6 +18,7 @@ const Visible = z.object({ kind: ContactKind, label: z.string(), value: z.string
 const Stored = Visible.extend({ id: Uuid, audience: ContactAudience });
 
 const QrKind = z.enum(["wechat", "social"]);
+const ReadRevision = z.string().min(1).max(256);
 
 const SourceRef = z.strictObject({ event_id: Uuid, user_id: Uuid, grant_id: Uuid });
 
@@ -100,13 +102,29 @@ export const CONTACT_INTERNAL = {
   /** 访问者按受众看得到的联系方式；看别人的会留访问记录 */
   visibleTo: query(
     z.object({ viewer_id: Uuid.nullable(), owner_id: Uuid, same_event: z.boolean() }),
-    z.object({ items: z.array(Visible) }),
+    z.object({ items: z.array(Visible), revision: ReadRevision.optional() }),
   ),
   /** 仅由已复核发布版的个人主页接口调用，禁止向推荐和模型开放。 */
-  contactSection: query(ContactReader, ContactSection, 12_000),
+  contactSection: query(
+    ContactReader,
+    ContactSection.extend({ revision: ReadRevision.optional() }),
+    12_000,
+  ),
+  /** 页面服务最后一次核对身份和发布版后再确认，复核不返回明文，也不再次记录访问。 */
+  confirmRead: query(
+    z.strictObject({
+      viewer_id: Uuid,
+      owner_id: Uuid,
+      event_id: Uuid.optional(),
+      handle: Handle.optional(),
+      revision: ReadRevision,
+    }),
+    z.strictObject({ valid: z.boolean() }),
+    12_000,
+  ),
   contactImage: query(
     ContactImageRequest,
-    z.strictObject({ base64: z.string().min(1).max(1_400_000) }),
+    z.strictObject({ base64: z.string().min(1).max(1_400_000), revision: ReadRevision.optional() }),
     12_000,
   ),
   qrSettings: query(z.strictObject({ user_id: Uuid }), ContactCodeSettings),
