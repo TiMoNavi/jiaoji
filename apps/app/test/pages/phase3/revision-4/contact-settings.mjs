@@ -1,7 +1,15 @@
 import { check } from "../../invitation-live-api.mjs";
 import { button, click, label, until, visit } from "../revision/sandbox.mjs";
 import { send } from "../revision/event.mjs";
-import { bar, center, contactPath, readImage, section, visibleImage } from "./contact-proof.mjs";
+import {
+  bar,
+  center,
+  contactPath,
+  locked,
+  readImage,
+  section,
+  visibleImage,
+} from "./contact-proof.mjs";
 
 const base = "/api/me/contact-qrs";
 const fresh = { kind: "wechat", title: "微信二维码", shared: true, color: "#174939" };
@@ -155,6 +163,16 @@ export async function openLegacy(reader, person, hold) {
   await readImage(reader, address);
 }
 
+async function verifyOutside(outsider, person, address) {
+  const outside = await send(outsider, contactPath(person));
+  check(
+    outside.state === "different" &&
+      outside.items.every((item) => !("ticket" in item) && !("value" in item)),
+    "不同场的读者得到了同场开放的内容",
+  );
+  await readImage(outsider, address);
+}
+
 export async function verifyAudiences(reader, person, outsider, hold) {
   const image = person.codes.find((item) => item.shared);
   await settings(person);
@@ -164,13 +182,7 @@ export async function verifyAudiences(reader, person, outsider, hold) {
   await button(bar(reader.page), "想认识").waitFor();
   const address = await visibleImage(reader, person, image);
   await section(reader.page).locator("button[data-locked]").waitFor();
-  const outside = await send(outsider, contactPath(person));
-  check(
-    outside.state === "different" &&
-      outside.items.every((item) => !("ticket" in item) && !("value" in item)),
-    "不同场的读者得到了同场开放的内容",
-  );
-  await readImage(outsider, address);
+  await verifyOutside(outsider, person, address);
   await hold(reader.page, 0, "event-only");
   await person.page.bringToFront();
   await change(person.page, image.title, "只有自己");
@@ -191,4 +203,8 @@ export async function verifyAudiences(reader, person, outsider, hold) {
   await person.page.bringToFront();
   await change(person.page, "邮箱", "好友可见");
   await change(person.page, image.title, "好友可见");
+  // 设置同步回对方仍然打开的主页后才进入下一场，避免在浏览器读到响应之前中断上一次权限核对。
+  await reader.page.bringToFront();
+  await button(bar(reader.page), "想认识").waitFor();
+  await locked(reader, person, "available");
 }
