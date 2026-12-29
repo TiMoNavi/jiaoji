@@ -36,7 +36,7 @@ describe("按板块说明装入前台和管理页", () => {
     }
   });
   it("只列本次关联且开放的入口，同类两场可分别打开", () => {
-    const other = { ...prize, id: "next" };
+    const other = { ...prize, id: "next", title: "收官小奖" };
     const mixes = [
       list,
       prize,
@@ -44,9 +44,10 @@ describe("按板块说明装入前台和管理页", () => {
       { ...prize, open: false, id: "closed" },
       { ...prize, links: { completions: "else" } },
     ];
+    expect(nextLinks([list, prize], list.id)).toEqual([{ item: prize, label: "查看抽奖资格" }]);
     expect(nextLinks(mixes, list.id)).toEqual([
-      { item: prize, label: "查看抽奖资格" },
-      { item: other, label: "查看抽奖资格" },
+      { item: prize, label: "周末小奖 · 查看抽奖资格" },
+      { item: other, label: "收官小奖 · 查看抽奖资格" },
     ]);
     expect(connectedTo(mixes, prize, "completions")).toEqual(list);
     expect(connectedTo([{ ...list, open: false }], prize, "completions")).toBeUndefined();

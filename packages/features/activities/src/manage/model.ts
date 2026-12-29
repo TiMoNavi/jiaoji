@@ -4,7 +4,6 @@ import type { Checkin, Contest, Schedule, Tasks } from "../activity-types";
 import { boundaries, type EventClock } from "./clock";
 
 export const labels = activityMap((item) => item.title);
-export { signedCount } from "../modules/checkin/view";
 
 export function statusOf(item: ActivityView, clock: EventClock) {
   const { opening, closing } = boundaries(item);
