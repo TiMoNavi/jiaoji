@@ -138,27 +138,34 @@ it("注销只处理本人和确证涉及该人的找人记录，相同文字、�
   for (const item of keep) await item.verify(false);
 });
 
-it("删场在解绑前复验草稿，事件遗漏补偿只认真的已删除", async () => {
+it("已发布和草稿都不能提前解绑。确认删场后清掉找人记录，其他对话只解绑，重复投递无副作用", async () => {
   const f = fixture(db);
   const event = randomUUID();
   const record = await f.add(event);
-  const draft = await f.add(event, { role: "event" });
-  f.page([event]);
-  await expect(f.job.unbind(event)).rejects.toThrow();
-  await record.verify(false);
-  f.gates.get(event)!.status = "draft";
-  await f.job.unbind(event);
-  await record.verify(true);
-  await draft.verify(false);
-  expect(await createConversations(db).eventId(draft.id)).toBeNull();
   const orphan = await f.add(event, { soft: true });
-  f.emit("event.deleted", { event_id: event });
-  await f.job.poll();
-  await orphan.verify(false);
+  const draft = await f.add(event, { role: "event" });
+  const chats = createConversations(db);
+  const deliver = async () => {
+    f.emit("event.deleted", { event_id: event });
+    await f.job.poll();
+  };
+  f.page([event]);
+  for (const status of ["published", "draft"] as const) {
+    f.gates.get(event)!.status = status;
+    await deliver();
+    await record.verify(false);
+    await orphan.verify(false);
+    expect(await chats.eventId(draft.id)).toBe(event);
+  }
   f.gates.delete(event);
-  f.emit("event.deleted", { event_id: event });
-  await f.job.poll();
+  await deliver();
+  await record.verify(true);
   await orphan.verify(true);
+  await draft.verify(false);
+  expect(await chats.eventId(draft.id)).toBeNull();
+  const before = f.forget.mock.calls.length;
+  await deliver();
+  expect(f.forget.mock.calls).toHaveLength(before);
 });
 
 it("旧共享凭据不能启动新的清理", async () => {
@@ -332,36 +339,45 @@ it("核实历史注销遇到身份服务故障时不删除，恢复后立即补�
   await f.job.backfill();
   await record.verify(true);
 });
-it.each([true, false])("解绑只允许活动服务调用，拒绝时保留原会话（分服务 %s）", async (secure) => {
-  const f = fixture(db, secure);
-  const eventId = randomUUID();
-  const target = await f.add(eventId, { soft: true });
-  const other = await f.add(randomUUID());
-  f.page([eventId]);
-  f.gates.get(eventId)!.status = "draft";
-  const secret = randomUUID();
-  const callers = secure ? { event: createHash("sha256").update(secret).digest("hex") } : undefined;
-  const env = {
-    LIBRECHAT_URL: "https://model.invalid",
-    LIBRECHAT_API_KEY: randomUUID(),
-    LIBRECHAT_ECHO_AGENT_ID: "fixture",
-    MCP_SERVICE_KEY: randomUUID(),
-    REDIS_URL: "redis://cache.invalid",
-  };
-  const { app, close } = await createAgentServiceApp({ ...f.options, callers, env }, f.job);
-  try {
-    const token = secure ? "event." + secret : f.options.token;
-    const reply = await app.request("/internal/agent/unbindEvent", {
-      method: "POST",
-      headers: { authorization: "Bearer " + token, "content-type": "application/json" },
-      body: JSON.stringify({ event_id: eventId }),
-    });
-    expect(reply.status).toBe(secure ? 200 : 401);
-    if (!secure) expect(await reply.json()).toEqual({ error: "未授权" });
-    await target.verify(secure);
-    await other.verify(false);
-    if (!secure) expect(f.forget).not.toHaveBeenCalled();
-  } finally {
-    await close();
-  }
-});
+it.each([true, false])(
+  "活动服务不能反向解绑，旧路径拒绝后只处理已删除事件（分服务 %s）",
+  async (secure) => {
+    const f = fixture(db, secure);
+    const eventId = randomUUID();
+    const target = await f.add(eventId, { soft: true });
+    const other = await f.add(randomUUID());
+    f.page([eventId]);
+    f.gates.get(eventId)!.status = "draft";
+    const secret = randomUUID();
+    const callers = secure
+      ? { event: createHash("sha256").update(secret).digest("hex") }
+      : undefined;
+    const env = {
+      LIBRECHAT_URL: "https://model.invalid",
+      LIBRECHAT_API_KEY: randomUUID(),
+      LIBRECHAT_ECHO_AGENT_ID: "fixture",
+      MCP_SERVICE_KEY: randomUUID(),
+      REDIS_URL: "redis://cache.invalid",
+    };
+    const { app, close } = await createAgentServiceApp({ ...f.options, callers, env });
+    try {
+      const token = secure ? "event." + secret : f.options.token;
+      const reply = await app.request("/internal/agent/unbindEvent", {
+        method: "POST",
+        headers: { authorization: "Bearer " + token, "content-type": "application/json" },
+        body: JSON.stringify({ event_id: eventId }),
+      });
+      expect(reply.status).toBe(404);
+      await target.verify(false);
+      expect(f.forget).not.toHaveBeenCalled();
+      f.gates.delete(eventId);
+      f.emit("event.deleted", { event_id: eventId });
+      await f.job.poll();
+      await target.verify(secure);
+      await other.verify(false);
+      if (!secure) expect(f.forget).not.toHaveBeenCalled();
+    } finally {
+      await close();
+    }
+  },
+);

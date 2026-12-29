@@ -1,16 +1,8 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import type { Db } from "@jiaoji/db";
-import {
-  ASSISTANT_INTERNAL,
-  TOOL_INTERNAL,
-  matchEventInfo,
-  matchFind,
-  profileGetContext,
-  toMcpToolName,
-  type InternalApi,
-} from "@jiaoji/schema";
-import { agentTool, createToolApi, remoteTools, type Delegation } from "@jiaoji/server";
-import { internalClient, internalHandler } from "@jiaoji/service-kit";
+import { ALL_TOOLS, TOOL_INTERNAL, capabilityOfTool, toMcpToolName } from "@jiaoji/schema";
+import { agentTool, createToolApi, type Delegation } from "@jiaoji/server";
+import { internalHandler } from "@jiaoji/service-kit";
 import { vi } from "vitest";
 import { createAgentServiceApp } from "../src/main";
 import { applyTurn } from "./retention-turn";
@@ -24,7 +16,7 @@ export function memoryRedis() {
     quit: vi.fn(),
     get: async (key: string) => keys.get(key),
     exists: async (key: string) => keys.has(key),
-    del: async (key: string) => keys.delete(key),
+    del: async (key: string) => Number(keys.delete(key)),
     async set(key: string, value: string, options: { NX?: boolean }) {
       if (options.NX && keys.has(key)) return null;
       keys.set(key, value);
@@ -50,7 +42,14 @@ export function memoryRedis() {
   };
 }
 
-const toolUrl = "https://tools.example.invalid";
+const endpoints = {
+  origin: "https://web.example.invalid",
+  identityUrl: "https://identity.example.invalid",
+  eventUrl: "https://event.example.invalid",
+  fileUrl: "https://file.example.invalid",
+  matchUrl: "https://match.example.invalid",
+  profileUrl: "https://profile.example.invalid",
+};
 function workshop() {
   return {
     active: randomUUID(),
@@ -58,7 +57,11 @@ function workshop() {
     other: randomUUID(),
     user: randomUUID(),
     token: randomUUID(),
+    apiSecret: randomUUID(),
     key: randomUUID(),
+    organizer: false,
+    deleting: false,
+    previews: [] as unknown[],
     gateway: [] as Delegation[],
     received: [] as Delegation[],
     selected: [] as string[],
@@ -75,77 +78,100 @@ function tools(room: Workshop) {
     room.selected.push(owner.eventId ?? room.other);
     return { status: "empty", people: [] };
   };
-  const registered = [matchFind, matchEventInfo, profileGetContext].map((tool) =>
-    agentTool(tool, receive),
-  );
-  return internalHandler(TOOL_INTERNAL, createToolApi(registered), room.token);
-}
-
-// 模拟助手只按已核准的活动转发；两次 HTTP 序列化、契约校验、远程工具和卡片封装均走正式实现。
-function assistants(room: Workshop, provider: typeof fetch) {
-  const remote = remoteTools([
-    internalClient("tools", TOOL_INTERNAL, { url: toolUrl, token: room.token, fetch: provider }),
-  ]);
-  const service: InternalApi<typeof ASSISTANT_INTERNAL> = {
-    async resolve({ purpose, event_id }) {
-      return {
-        assistant: {
-          purpose,
-          event_id: event_id ? room.active : room.other,
-          selected_event: event_id ? true : undefined,
-          ref: "preset:people",
-          enabled: true,
-          reviewable: true,
-          revision: "1:people.find",
-          name: "纸桥问答",
-          instructions: "",
-          skill: null,
-          customized: false,
-          tools: ["match.find", "match.event_info"],
-        },
-      };
-    },
-    async call({ owner, event_id, namespace, name, input, selected_event, revision }) {
-      if (!selected_event || revision !== "1:people.find") throw Error("本次场次授权遗漏");
-      if (event_id !== room.active) throw new Error("换场后不应再查旧会话");
+  const registered = ALL_TOOLS.filter((tool) => {
+    const capability = capabilityOfTool(tool.name);
+    return capability?.name === "people.find" || tool.name === "match.event_info";
+  });
+  const provider = (list: typeof registered) =>
+    internalHandler(
+      TOOL_INTERNAL,
+      createToolApi(list.map((tool) => agentTool(tool, receive))),
+      room.token,
+    );
+  const match = provider(registered);
+  const profile = provider(ALL_TOOLS.filter((tool) => tool.name === "profile.get_context"));
+  return async (url: URL, request: Request) => {
+    const method = url.pathname.split("/").at(-1)!;
+    if (url.origin === endpoints.profileUrl) return profile(method, request);
+    if (url.origin !== endpoints.matchUrl) throw Error("工具被送到错误的服务");
+    if (method === "call") {
+      const { owner } = TOOL_INTERNAL.call.input.parse(await request.clone().json());
       room.gateway.push(owner);
-      const result = await createToolApi(await remote()).call({ owner, namespace, name, input });
-      return { denied: null, ...result };
-    },
-    async matchEnabled() {
-      throw new Error("本次不读取首页");
-    },
+    }
+    return match(method, request);
   };
-  return internalHandler(ASSISTANT_INTERNAL, service, room.token);
 }
 
+async function activity(room: Workshop, request: Request, path: string) {
+  const { user_id, event_id, verify_event } = (await request.json()) as {
+    user_id?: string;
+    event_id?: string;
+    verify_event?: boolean;
+  };
+  if (path === "/internal/activity/enabledKinds") return Response.json({ kinds: [] });
+  if (path === "/internal/signup/matchEvent" || path === "/internal/signup/currentEvent")
+    return Response.json({ event_id: room.other });
+  if (path !== "/internal/signup/standing") throw Error("意外的活动请求");
+  if (user_id !== room.user || event_id !== room.active) return Response.json({ standing: null });
+  const event = { id: room.active, admission_id: room.admission, ended: false };
+  return Response.json({
+    standing: {
+      role: room.organizer ? "organizer" : "member",
+      participant: true,
+      onsite: false,
+      event: verify_event ? event : undefined,
+    },
+  });
+}
+
+async function profileResponse(room: Workshop, request: Request, path: string) {
+  if (path === "/internal/profile/publishedUserIds")
+    return Response.json({ ids: [room.user], public_ids: [] });
+  if (path === "/internal/profile/interviewSelection") {
+    const { event_id, user_id } = (await request.json()) as {
+      event_id?: string;
+      user_id: string;
+    };
+    const event =
+      event_id === room.active && user_id === room.user
+        ? { id: room.active, admission_id: room.admission, ended: false }
+        : null;
+    return Response.json({ material_ids: [], event });
+  }
+
+  throw Error("意外的画像请求");
+}
+
+// 助手授权走正式实现。只替代其他进程，按目标地址、凭据和方法核对下游请求。
 function mockServices(room: Workshop) {
   const provider = tools(room);
-  const fetchTool: typeof fetch = async (url, init) => {
-    const request = new Request(url, init);
-    const path = new URL(request.url).pathname;
-    if (!path.startsWith("/internal/tools/")) throw new Error("意外的工具调用");
-    return provider(path.split("/").at(-1)!, request);
-  };
-  const assistant = assistants(room, fetchTool);
   const transport: typeof fetch = async (url, init) => {
     const request = new Request(url, init);
-    const path = new URL(request.url).pathname;
-    if (path === "/internal/identity/authenticate") return Response.json({ user_id: room.user });
-    if (path === "/internal/profile/interviewSelection") {
-      const { event_id, user_id } = (await request.json()) as {
-        event_id?: string;
-        user_id: string;
-      };
-      const event =
-        event_id === room.active && user_id === room.user
-          ? { id: room.active, admission_id: room.admission, ended: false }
-          : null;
-      return Response.json({ material_ids: [], event });
+    const target = new URL(request.url);
+    const { origin, pathname: path } = target;
+    if (request.headers.get("authorization") !== "Bearer " + room.token)
+      throw Error("错误的调用凭据");
+    if (path.startsWith("/internal/tools/")) return provider(target, request);
+    if (origin === endpoints.eventUrl) return activity(room, request, path);
+    if (origin === endpoints.identityUrl) {
+      if (path === "/internal/identity/authenticate") return Response.json({ user_id: room.user });
+      if (path === "/internal/identity/isDeleting") {
+        const { user_id } = (await request.json()) as { user_id: string };
+        return Response.json({ deleting: room.deleting || user_id !== room.user });
+      }
     }
-    if (path === "/internal/match/sessionVisible") return Response.json({ visible: true });
-    if (path.startsWith("/internal/assistant/")) return assistant(path.split("/").at(-1)!, request);
-    return fetchTool(url, init);
+    if (origin === endpoints.fileUrl && path === "/internal/material/avatarImage") {
+      room.previews.push(await request.json());
+      return Response.json({
+        base64: "no-image-in-chat",
+        content_type: "image/webp",
+        face_count: 1,
+      });
+    }
+    if (origin === endpoints.profileUrl) return profileResponse(room, request, path);
+    if (origin === endpoints.matchUrl && path === "/internal/match/sessionVisible")
+      return Response.json({ visible: true });
+    throw Error("意外的跨进程请求");
   };
   return transport;
 }
@@ -186,6 +212,7 @@ export async function boundWorkshop(db: Db) {
   const { app } = await createAgentServiceApp({
     db,
     token: room.token,
+    callers: { api: createHash("sha256").update(room.apiSecret).digest("hex") },
     env: {
       LIBRECHAT_URL: "https://model.example.invalid",
       LIBRECHAT_API_KEY: randomUUID(),
@@ -193,11 +220,8 @@ export async function boundWorkshop(db: Db) {
       MCP_SERVICE_KEY: room.key,
       REDIS_URL: "redis://cache.invalid",
     },
-    identityUrl: "https://identity.example.invalid",
-    assistantUrl: "https://assistant.example.invalid",
-    matchUrl: "https://match.example.invalid",
-    profileUrl: "https://profile.example.invalid",
-    toolUrls: [toolUrl],
+    ...endpoints,
+    toolUrls: [endpoints.matchUrl, endpoints.profileUrl],
     fetch: mockServices(room),
   });
   async function ask(
@@ -217,5 +241,5 @@ export async function boundWorkshop(db: Db) {
     });
     return { id, body: await response.text(), status: response.status };
   }
-  return { room, ask };
+  return { room, ask, app, origin: endpoints.origin };
 }
