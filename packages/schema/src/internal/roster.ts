@@ -3,6 +3,15 @@ import { z } from "zod";
 import { IsoDateTime, Uuid } from "../common";
 import { Done, method, query } from "./common";
 
+/** 仅在同一事务内传递编号，不能用答卷或临时令牌代替。 */
+export const RegistrationEligibleIds = z.array(Uuid).max(5000);
+export const RegistrationBatch = z.strictObject({
+  eventId: Uuid,
+  userIds: RegistrationEligibleIds.min(1).refine(
+    (ids) => new Set(ids.map((id) => id.toLowerCase())).size === ids.length,
+  ),
+});
+
 export const ROSTER_INTERNAL = {
   /** 活动服务发布和切换规则前只核对状态，不取名单内容。 */
   enrollment: query(
