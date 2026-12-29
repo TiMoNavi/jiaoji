@@ -17,7 +17,7 @@ function makePlan(template: EventTemplateId = "hackathon") {
 }
 
 const bounds = [new Date(riverStudio.starts_at!), new Date(riverStudio.ends_at!)] as const;
-it.each(Object.keys(slots) as EventTemplateId[])("%s 的五段正好命中五个时刻", (template) => {
+it.each(Object.keys(slots) as (keyof typeof slots)[])("%s 的五段正好命中五个时刻", (template) => {
   const plan = EventProfile.parse(makePlan(template));
   expect(plan.template_id).toBe(template);
   expect(plan.phases.map((p) => p.id)).toEqual(slots[template]);

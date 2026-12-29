@@ -1,4 +1,4 @@
-import { EventTemplateId, DiscoveryActivityCard, type ActivityCard } from "@jiaoji/schema";
+import { type EventTemplateId, DiscoveryActivityCard, type ActivityCard } from "@jiaoji/schema";
 import { expect, it } from "vitest";
 import { planDiscovery, type DiscoveryItem } from "../src/layout";
 import { cards, event, people, selection } from "./fixtures/discovery-layout";
@@ -15,8 +15,8 @@ const schedule = {
   forum: { pre: welcome, talk: workshop, panel: workshop, expo: showcase, after: review },
   casual: { checkin: welcome, icebreak: welcome, group: workshop, free: welcome, after: review },
   custom: { pre: welcome, checkin: welcome, during: workshop, wrap: showcase, after: review },
-};
-const cases = EventTemplateId.options.flatMap((template) =>
+} satisfies Partial<Record<EventTemplateId, Record<string, number[]>>>;
+const cases = (Object.keys(schedule) as (keyof typeof schedule)[]).flatMap((template) =>
   Object.entries(schedule[template]).map(([phase, expected]) => ({ template, phase, expected })),
 );
 

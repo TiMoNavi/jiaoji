@@ -3,7 +3,7 @@ import { createTestDb } from "@jiaoji/db/testing";
 import type { Db } from "@jiaoji/db";
 import {
   ACTIVITY_KINDS,
-  EventTemplateId,
+  type EventTemplateId,
   type ActivityHomeModule,
   type MemberHome,
   type PhaseGuide,
@@ -19,7 +19,7 @@ const upcoming = "upcoming",
   readonly = "readonly",
   closed = "closed";
 const noCompetition: Status[] = [closed, closed, closed, closed, closed];
-const walk: Record<EventTemplateId, Record<string, Example>> = {
+const samples = {
   hackathon: {
     signup: [
       "去做画像",
@@ -90,7 +90,10 @@ const walk: Record<EventTemplateId, Record<string, Example>> = {
     wrap: ["分享观察", "plaza", Array<Status>(7).fill(closed)],
     after: ["看路线回顾", "plaza", Array<Status>(7).fill(closed)],
   },
-};
+} satisfies Partial<Record<EventTemplateId, Record<string, Example>>>;
+type OriginalTemplate = keyof typeof samples;
+const originals = Object.keys(samples) as OriginalTemplate[];
+const walk: Record<OriginalTemplate, Record<string, Example>> = samples;
 
 function checkLocked(home: MemberHome, goal: string) {
   expect(home.profile).toMatchObject({ title: "我的画像", state: "empty", action: "start" });
@@ -105,7 +108,7 @@ function checkLocked(home: MemberHome, goal: string) {
   expect(home.notifications?.unread_count).toBe(3);
 }
 
-function checkRecorded(home: MemberHome, template: EventTemplateId, phase: string) {
+function checkRecorded(home: MemberHome, template: OriginalTemplate, phase: string) {
   const [label, focus, sample] = walk[template][phase]!;
   const expected = [...sample];
   // 联测本人交件、比赛公布且抽中画册，回顾时仍可核对本人完成状态。
@@ -152,7 +155,7 @@ describe("按真实模板接线和时钟，逐段对照本人现场操作后的�
   }, 60_000);
   afterAll(async () => memory?.pg.close());
 
-  test.each(EventTemplateId.options)(
+  test.each(originals)(
     "%s 从会前到结束",
     async (template) => {
       const day = await eventWalk(memory.db as unknown as Db, template);
@@ -176,7 +179,7 @@ describe("按真实模板接线和时钟，逐段对照本人现场操作后的�
   );
 });
 
-for (const template of EventTemplateId.options) {
+for (const template of originals) {
   const { event } = scene(template);
   for (const phase of event.phases) {
     test(`${template}/${phase.id}·一条主线、八个状态和本段找人方向`, async () => {

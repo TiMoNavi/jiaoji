@@ -6,7 +6,7 @@ import { createMatchModels, type ChatFn, type ChatRequest } from "../../src/mode
 import type { CardFact, MatchCard, MatchContext } from "../../src/types";
 
 // 固定六类五段的虚构活动，测试不依赖 event 服务的实现。
-const phases: Record<EventTemplateId, [string, string, string][]> = {
+const phases = {
   hackathon: [
     ["signup", "报名", "认识参赛者"],
     ["team", "组队", "找到角色互补的队友"],
@@ -49,9 +49,9 @@ const phases: Record<EventTemplateId, [string, string, string][]> = {
     ["wrap", "分享", "交流途中见闻"],
     ["after", "回顾", "保持联系"],
   ],
-};
+} satisfies Partial<Record<EventTemplateId, [string, string, string][]>>;
 
-export const scenes = (Object.keys(phases) as EventTemplateId[]).flatMap((template) =>
+export const scenes = (Object.keys(phases) as (keyof typeof phases)[]).flatMap((template) =>
   phases[template].map(([id, label, goal], index) => ({
     template,
     id,

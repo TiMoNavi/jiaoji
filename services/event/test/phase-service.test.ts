@@ -3,7 +3,7 @@ import { and, eq } from "drizzle-orm";
 import { expect, it, beforeAll, beforeEach, afterAll } from "vitest";
 import { createTestDb } from "@jiaoji/db/testing";
 import { outbox, type Db } from "@jiaoji/db";
-import { PhaseSchedule, type EventKind, type EventTemplateId } from "@jiaoji/schema";
+import { PhaseSchedule, type EventKind } from "@jiaoji/schema";
 import { eventProfiles, events } from "../src/db";
 import { buildEventProfile } from "../src/defaults";
 import { advanceDuePhases } from "../src/phases/advance";
@@ -183,7 +183,7 @@ it.each(["academic", "custom"] as const)("旧 %s 保留原版，主办方确认�
   expect((await server.service.context(id))?.location).toBe(riverStudio.location);
 });
 
-it.each(Object.keys(slots) as EventTemplateId[])(
+it.each(Object.keys(slots) as (keyof typeof slots)[])(
   "主办方可预览 %s，逐段手动切换后恢复自动",
   async (template) => {
     const kind = template === "academy" ? "custom" : template;
