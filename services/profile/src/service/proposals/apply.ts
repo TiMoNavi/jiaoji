@@ -116,7 +116,7 @@ export async function propose(
 ): Promise<ProposeResult> {
   const { db, clock } = runtime;
 
-  const evidence = await proposalEvidence(runtime, userId, input, proposer);
+  const evidence = await proposalEvidence(runtime, userId, input);
   const prefetched = await prefetchLens(runtime, userId);
   return db.transaction(async (tx) => {
     const transaction = tx as unknown as DraftTransaction;

@@ -104,16 +104,7 @@ function fakePeople() {
     }),
   };
   const contacts = { connected: async () => ({ connected: false }) };
-  const conversations = {
-    find: unexpected,
-    create: unexpected,
-    unbindEvent: unexpected,
-    eventId: unexpected,
-    bindEvent: unexpected,
-    userTexts: unexpected,
-    latestUserAt: unexpected,
-  };
-  return { owner, peer, event, members, services: { identity, contacts, signups, conversations } };
+  return { owner, peer, event, members, services: { identity, contacts, signups } };
 }
 
 function requests(app: ReturnType<typeof createApp>["app"], owner: string) {
@@ -175,7 +166,7 @@ async function seed(service: ProfileService, owner: string, block = "cover") {
   const ops = [{ op: "add", block, value, text, quote: text, origin: "said" }];
   const result = await service.propose(owner, ProposeInput.parse({ ops }), {
     actor: "ai",
-    userTexts: async () => [text],
+    userTexts: [text],
   });
   expect(result.rejected).toEqual([]);
   const id = result.applied[0]?.fact_id;

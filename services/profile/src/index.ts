@@ -221,5 +221,5 @@ export function createProfileModule(
     });
     registerPublicProfile(api, service, authenticate, options);
   };
-  return { register, service, tools: createProfileTools(db, service, options.conversations) };
+  return { register, service, tools: createProfileTools(service) };
 }

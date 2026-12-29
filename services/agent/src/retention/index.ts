@@ -93,23 +93,13 @@ export function retention(ctx: Context) {
         throw unavailable();
       }
     },
-    // 删除草稿先解绑后删场。先核对当前状态，清掉找人记录，再照旧解绑其他模块。
-    async unbind(id: string) {
-      if (!ctx.events) throw unavailable();
-      const eventId = id.toLowerCase();
-      const gate = (await current(ctx.events, [eventId])).get(eventId);
-      if (gate && gate.status !== "draft")
-        throw new AppError("conflict", "已发布的活动不能解除绑定");
-      await ctx.db.transaction(async (tx) => {
-        await eraseEventPeople(tx, eventId, ctx.retire);
-        await createConversations(tx).unbindEvent(eventId);
-      });
-    },
+    // 活动组在删场事务中投递事件。消费前再核实活动已不存在，重试仍在同一事务内解绑。
     async deleted(tx: EventTx, id: string) {
       if (!ctx.events) throw unavailable();
       const eventId = id.toLowerCase();
-      if (!(await current(ctx.events, [eventId])).size)
-        await eraseEventPeople(tx, eventId, ctx.retire);
+      if ((await current(ctx.events, [eventId])).size) return;
+      await eraseEventPeople(tx, eventId, ctx.retire);
+      await createConversations(tx).unbindEvent(eventId);
     },
   };
 }

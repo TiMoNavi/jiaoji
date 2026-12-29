@@ -1,11 +1,10 @@
 /**
- * 助手服务（17）：主办方勾选能力，调用时按三道检查放行。
- * 服务在只能访问自己表的数据库角色下跑；活动身份用假的接口给。
+ * 助手模块（17）：主办方勾选能力，调用时按三道检查放行。
+ * 模块在只能访问自己表的数据库角色下跑；活动身份用假的接口给。
  */
 import { randomUUID } from "node:crypto";
 import { capabilityCalls } from "@jiaoji/assistant/db";
-import { createAssistantModule } from "@jiaoji/assistant";
-import { createAssistantService } from "@jiaoji/assistant/service";
+import { createAssistantModule, createAssistantService } from "@jiaoji/assistant";
 import type { Db } from "@jiaoji/db";
 import { ASSISTANT_ROLE, roleStatements } from "@jiaoji/db/roles";
 import { createTestDb } from "@jiaoji/db/testing";
@@ -280,6 +279,9 @@ it("调用时的检查 · 回答到一半切换了活动，旧活动的授权不
 
 it("调用时的检查 · 服务账号读不到别的服务的表", async () => {
   await expect(own.pg.query("select * from event.events")).rejects.toThrow(/permission denied/);
+  await expect(own.pg.query("select * from agent.conversations")).rejects.toThrow(
+    /permission denied/,
+  );
 });
 
 function expectDelivery(result: Awaited<ReturnType<ReturnType<typeof gatewayFor>>>) {

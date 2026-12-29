@@ -1,19 +1,6 @@
 import { requireProfileBlock, checkTextEdit } from "./editor-policy";
-import type { ProfileRuntime } from "./runtime";
 import { validateItem } from "./facts";
 import { OpError } from "./types";
-
-/** 本人在这场对话里发过的话（已去掉联系方式）和最近一次发话时间，核对 quote 和确认用 */
-export function conversationReader(runtime: ProfileRuntime, conversationId: string) {
-  const { options } = runtime;
-
-  const chats = options.conversations;
-  return {
-    userTexts: () => chats.userTexts(conversationId),
-    latestUserAt: () => chats.latestUserAt(conversationId),
-    eventId: () => chats.eventId(conversationId),
-  };
-}
 
 /** 发卡之前先确认每个选项的 writes 写得进页面，免得本人点了才发现写不进去 */
 export function validateWrites(

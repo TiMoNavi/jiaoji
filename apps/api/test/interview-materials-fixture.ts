@@ -4,8 +4,6 @@ import { vi } from "vitest";
 import type { Db } from "@jiaoji/db";
 import { conversations } from "@jiaoji/agent/db";
 import { createAgentServiceApp } from "@jiaoji/agent/main";
-import { createConversations } from "@jiaoji/agent/public";
-import { createInterviewAvatar } from "../src/me/interview-avatar";
 import { delegate } from "@jiaoji/agent/gateway";
 import { createMaterialAgentTools } from "@jiaoji/material";
 import { builderSessions } from "@jiaoji/profile/db";
@@ -91,27 +89,17 @@ function answer(room: Room, name: string, input: unknown) {
   };
 }
 
-function avatarTool(db: Db, room: Room) {
-  const { tool } = createInterviewAvatar(
-    async () => null,
-    "https://interview.example.invalid",
-    async (userId, id) => {
-      if (userId !== room.userId || id !== photo.id) throw new Error("请使用本人的照片");
-      await room.after?.("material.request_avatar");
-      return {
-        bytes: Buffer.alloc(0),
-        contentType: "image/webp",
-        filename: "蓝外套.webp",
-        description: "蓝外套",
-        face_count: 1,
-      };
-    },
-    async () => {
-      throw new Error("工具不能直接改头像");
-    },
-    createConversations(db),
-  );
-  return tool;
+async function avatarImage(room: Room, request: Request) {
+  const { user_id, id } = (await request.json()) as { user_id: string; id: string };
+  if (user_id !== room.userId || id !== photo.id) throw new Error("请使用本人的照片");
+  await room.after?.("material.request_avatar");
+  return Response.json({
+    base64: "",
+    content_type: "image/webp",
+    filename: "蓝外套.webp",
+    description: "蓝外套",
+    face_count: 1,
+  });
 }
 
 function services(db: Db, room: Room) {
@@ -125,15 +113,16 @@ function services(db: Db, room: Room) {
       return { output };
     },
   });
-  const tools = internalHandler(
-    TOOL_INTERNAL,
-    createToolApi([...materials, avatarTool(db, room)]),
-    room.token,
-  );
+  const tools = internalHandler(TOOL_INTERNAL, createToolApi(materials), room.token);
   const fetch: typeof globalThis.fetch = async (url, init) => {
     const request = new Request(url, init);
     const path = new URL(request.url).pathname;
     const method = path.split("/").at(-1)!;
+    if (path === "/internal/material/avatarImage") return avatarImage(room, request);
+    if (path === "/internal/identity/isDeleting") {
+      const input = (await request.json()) as { user_id: string };
+      if (input.user_id === room.userId) return Response.json({ deleting: false });
+    }
     if (path.startsWith("/internal/tools/")) return tools(method, request);
     if (path.startsWith("/internal/profile/") && !room.failed) return profile(method, request);
     return new Response("不可用", { status: 503 });
@@ -142,6 +131,7 @@ function services(db: Db, room: Room) {
 }
 
 async function runtime(db: Db, room: Room, configured: boolean) {
+  const fileUrl = "https://file.example.invalid";
   return createAgentServiceApp({
     db,
     token: room.token,
@@ -153,9 +143,11 @@ async function runtime(db: Db, room: Room, configured: boolean) {
       REDIS_URL: "mock://memory",
     },
     identityUrl: "https://identity.example.invalid",
-    assistantUrl: "https://assistant.example.invalid",
+    origin: "https://interview.example.invalid",
+    fileUrl,
+    eventUrl: "https://event.example.invalid",
     profileUrl: configured ? "https://profile.example.invalid" : undefined,
-    toolUrls: ["https://tools.example.invalid"],
+    toolUrls: [fileUrl],
     fetch: services(db, room),
   });
 }

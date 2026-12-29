@@ -79,19 +79,9 @@ const material = {
   excerpt: "折纸",
 };
 
-function options(user: string): ProfileRoutesOptions {
+function options(): ProfileRoutesOptions {
   return {
     clock: () => new Date(now),
-    conversations: {
-      find: async (id, conversation, module) =>
-        id === user && module === "profile" ? { id: conversation, eventId: conversation } : null,
-      userTexts: async () => [],
-      latestUserAt: async () => null,
-      eventId: unexpected,
-      bindEvent: unexpected,
-      unbindEvent: unexpected,
-      create: unexpected,
-    },
     identity: {
       card: async (id) => ({
         id,
@@ -132,7 +122,7 @@ export function interviewEvents(db: Db) {
   const user = randomUUID();
   const room = attendance(user);
   const module = createProfileModule(db, async (req) => req.headers.get("X-Person"), origin, {
-    ...options(user),
+    ...options(),
     ...room,
   });
   const { service } = module;
@@ -141,11 +131,19 @@ export function interviewEvents(db: Db) {
   const { send, read } = requests(app, user);
   const draft = async (id: string) =>
     (await read("draft?event_id=" + id)) as Awaited<ReturnType<typeof service.view>>;
-  function tool(conversationId: string, name: string, input: unknown = {}) {
+  const sessions = new Map([...room.entries].map(([id, entry]) => [id, entry.admission_id]));
+  function tool(eventId: string, name: string, input: unknown = {}) {
     const tool = module.tools.find((t) => t.definition.name === name)!;
-    return tool.run({ userId: user, conversationId, turn: 1 }, input, {
-      emitUi: async () => randomUUID(),
-    });
+    const conversation = {
+      module: "profile" as const,
+      eventId,
+      admissionId: sessions.get(eventId) ?? null,
+      userTextCount: 0,
+      userTexts: [],
+      latestUserAt: null,
+    };
+    const owner = { userId: user, conversationId: eventId, turn: 1, conversation };
+    return tool.run(owner, input, { emitUi: async () => randomUUID() });
   }
   async function ask(id: string, text: string) {
     const options = [text, "其他选项"].map((label) => ({
@@ -156,5 +154,5 @@ export function interviewEvents(db: Db) {
     expect(result).toMatchObject({ delivered: true });
     return (result as { card: string }).card;
   }
-  return { user, service, api, send, read, draft, tool, ask, ...room };
+  return { user, service, api, send, read, draft, tool, ask, tools: module.tools, ...room };
 }
