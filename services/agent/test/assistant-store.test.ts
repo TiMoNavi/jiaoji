@@ -152,7 +152,11 @@ it("首次找人、工具交付和下次重开共用同一条证据，缓存过�
   const { id, userId } = session;
   const started = await submitSession(session, "people");
   const check = await preparePeopleTool(session, eventId, "match.find", { query: "纸桥结构" });
-  await check({ output: { value: { people: [person] } }, directives: [] });
+  const batch = { run_id: randomUUID(), people: [person] };
+  await check({
+    output: { value: batch },
+    directives: [{ tool: "ui.show_people", args: batch }],
+  });
   const [row] = await db
     .select({ state: conversations.state })
     .from(conversations)

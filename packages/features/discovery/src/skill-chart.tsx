@@ -9,9 +9,26 @@ import "./skill-chart.css";
 
 type Row = SkillChart["rows"][number];
 type Selection = { skill?: string };
-type Reading = { data: SkillChart; selection: Selection };
+type Reading = { data: SkillChart; selection: Selection; current?: boolean };
 
-function useChart(chart: SkillChartRef, userId: string) {
+// 标记只判断当前这次读图是否与回答时完全相同。身份和查看权限始终由服务端检查。
+export async function matchesConclusion(data: SkillChart, stamp: string) {
+  const [salt, expected] = stamp.split(".");
+  if (!salt || !expected || !globalThis.crypto?.subtle) return false;
+  const bytes = new TextEncoder().encode(salt + JSON.stringify(data));
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  return (
+    Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("") === expected
+  );
+}
+
+async function readReviewedChart(chart: SkillChartRef, signal: AbortSignal, stamp?: string) {
+  const data = await readSkillChart(chart, signal);
+  const current = stamp ? await matchesConclusion(data, stamp).catch(() => false) : false;
+  return { data, current };
+}
+
+function useChart(chart: SkillChartRef, userId: string, stamp?: string) {
   const [selection, select] = useState<Selection>({});
   const [visible, show] = useState(false);
   const [reading, set] = useState<Reading | null>();
@@ -21,19 +38,19 @@ function useChart(chart: SkillChartRef, userId: string) {
       set(value);
     }
     return reviewVisible({
-      read: (signal) => readSkillChart(chart, signal),
-      accept(data) {
+      read: (signal) => readReviewedChart(chart, signal, stamp),
+      accept({ data, current }) {
         if (data.people.some((person) => person.self !== (person.id === userId))) {
           clear(null);
           return false;
         }
-        set({ data, selection });
+        set({ data, current, selection });
         return true;
       },
       conceal: () => clear(undefined),
       fail: () => clear(null),
     });
-  }, [chart, userId, selection]);
+  }, [chart, userId, selection, stamp]);
   function retry() {
     set(undefined);
     select({});
@@ -44,6 +61,7 @@ function useChart(chart: SkillChartRef, userId: string) {
   }
   return {
     reading,
+    current: reading?.current && reading.selection === selection,
     open,
     retry,
     close: () => show(false),
@@ -62,8 +80,15 @@ export function evidenceStatus(
   return selected ? { selected } : { missing: true };
 }
 
-export function SkillChartCard({ chart, userId }: { chart: SkillChartRef; userId: string }) {
-  const { reading, open, close, retry, active } = useChart(chart, userId);
+type ChartProps = { chart: SkillChartRef; userId: string; stamp?: string; conclusion?: string };
+export function SkillChartCard({ chart, userId, stamp, conclusion }: ChartProps) {
+  const state = useChart(chart, userId, stamp);
+  return <ReviewedChart {...state} conclusion={conclusion} />;
+}
+
+type ReviewProps = ReturnType<typeof useChart> & Pick<ChartProps, "conclusion">;
+export function ReviewedChart(props: ReviewProps) {
+  const { reading, open, close, retry, active, current, conclusion } = props;
   if (!reading)
     return (
       <div className="pp-skills pp-skills-state" role="status">
@@ -84,6 +109,11 @@ export function SkillChartCard({ chart, userId }: { chart: SkillChartRef; userId
   return (
     <>
       <SkillChartView data={data} open={open} />
+      {conclusion && !pending && (
+        <p className="tp-say tp-say-plain">
+          {current ? conclusion : "暂时无法核对上次的结论，请重新提问。"}
+        </p>
+      )}
       {pending && (
         <p className="pp-skills-state" role="status">
           正在核对原话…

@@ -1,176 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { expect, it, vi } from "vitest";
-import type { ResolvedAssistant, SkillChartRef, SseEvent } from "@jiaoji/schema";
-import type { AgentMessage } from "../src/librechat";
-import type { TurnDelegation } from "../src/gateway";
-import { appendEvent, type Redis, type EventBody } from "../src/replay";
-import { runTurn, type Turn, type TurnRuntime } from "../src/turn";
+import { expect, it } from "vitest";
 import { requestedChart } from "../src/chart-turn";
-
-const first = { id: randomUUID(), name: "木桥" };
-const other = { id: randomUUID(), name: "绿弦" };
-const question = "想看看全场参与者的技能分布图";
-const claimed = "全场能力分布图已放进对话，可以点开查看原话和出处。";
-
-function journal() {
-  let run = randomUUID();
-  const events: SseEvent[] = [];
-  const grants: TurnDelegation[] = [];
-  const redis = {
-    get: async () => run,
-    del: async () => 1,
-    xRange: vi.fn(async (_key: string, start: string) => {
-      const after = Number(start.slice(1).split("-")[0]);
-      return events.slice(after, after + 128).map((event) => ({
-        id: event.id + "-0",
-        message: { event: JSON.stringify(event) },
-      }));
-    }),
-    eval: async (_script: string, query: { arguments: string[] }) => {
-      const raw = query.arguments[0]!;
-      if (query.arguments[1]?.startsWith("{")) grants.push(JSON.parse(query.arguments[1]));
-      if (!raw.startsWith("{")) return 1;
-      const id = events.length + 1;
-      events.push({ ...JSON.parse(raw), id });
-      return id;
-    },
-  } as unknown as Redis;
-  return { events, redis, grants, next: () => (run = randomUUID()) };
-}
-
-type ResponsePlan = {
-  answer: string;
-  before?: () => Promise<void>;
-  purpose?: "people" | "activity";
-  disabled?: boolean;
-  withdraw?: boolean;
-};
-
-function assistant(redis: Redis) {
-  const history: AgentMessage[] = [];
-  const store = {
-    begin: async () => ({ seq: history.length + 1, context: [...history] }),
-    finish: vi.fn(async ({ content }: { content: string }) => {
-      history.push({ role: "assistant", content });
-    }),
-  };
-  let reply: ResponsePlan;
-  const send = vi.fn(async function* (_agent: string, _run: string, _messages: AgentMessage[]) {
-    yield { text: reply.answer.slice(0, 5) };
-    await reply.before?.();
-    yield { text: reply.answer.slice(5), finish: "stop" as const };
-  });
-  const runtime = {
-    store,
-    redis,
-    agentOf: async () => "offline",
-    callAgent: send,
-  } as unknown as TurnRuntime;
-  return {
-    send,
-    runtime,
-    store,
-    history,
-    setReply: (value: ResponsePlan) => {
-      reply = value;
-    },
-  };
-}
-
-function workshop() {
-  const { events, redis, grants, next } = journal();
-  const event_id = randomUUID(),
-    id = randomUUID(),
-    userId = randomUUID();
-  const { send, runtime, store, history, setReply } = assistant(redis);
-  let runId = "";
-  const append = async (event: EventBody) => {
-    await appendEvent(redis, id, event, runId);
-  };
-  const submit = async (text: string, response: ResponsePlan) => {
-    setReply(response);
-    runId = next();
-    const request = turn({ event_id, id, runId, userId }, text, response);
-    const start = events.length;
-    const call = send.mock.calls.length;
-    await runTurn(runtime, request);
-    const messages = send.mock.calls[call]?.[2] ?? [];
-    if (messages.length) expect(messages.at(-1)).toEqual({ role: "user", content: text });
-    history.splice(history.length - 1, 0, { role: "user", content: text });
-    const deltas = events
-      .slice(start)
-      .flatMap((event) => (event.type === "message.delta" ? [event.data.delta] : []));
-    const answer = deltas.join("");
-    expect(store.finish).toHaveBeenLastCalledWith(
-      expect.objectContaining({ content: answer, status: "completed" }),
-    );
-    return { answer, messages, recheck: request.recheck, deltas };
-  };
-  return { event_id, id, send, submit, append, grants };
-}
-
-function turn(
-  scope: { id: string; event_id: string; runId: string; userId: string },
-  text: string,
-  options: ResponsePlan,
-): Turn {
-  const { event_id, ...ids } = scope;
-  const purpose = options.purpose ?? "people";
-  const people = options.disabled ? ["match.find"] : ["match.find", "ui.show_skills"];
-  const assistant: ResolvedAssistant = {
-    ref: "preset:people",
-    event_id,
-    purpose,
-    enabled: true,
-    reviewable: true,
-    customized: false,
-    name: "活动助手",
-    instructions: "测试",
-    skill: null,
-    tools: purpose === "people" ? people : ["activity.schedule"],
-  };
-  return {
-    ...ids,
-    messageId: randomUUID(),
-    content: { text, items: [] },
-    module: purpose,
-    assistant,
-    recheck: vi.fn(async (events?: SseEvent[]) =>
-      options.withdraw &&
-      events?.some((event) => event.type === "ui.directive" && event.data.tool === "ui.show_skills")
-        ? { ...assistant, tools: ["match.find"] }
-        : assistant,
-    ),
-  };
-}
-
-type Room = ReturnType<typeof workshop>;
-function card(room: Room, people = [first, other]) {
-  return () =>
-    room.append({
-      type: "ui.directive",
-      data: {
-        directive_id: randomUUID(),
-        tool: "ui.show_people",
-        args: { people },
-      },
-    });
-}
-
-function chart(room: Room, kind: SkillChartRef["kind"], override: Partial<SkillChartRef> = {}) {
-  const args = {
-    kind,
-    event_id: room.event_id,
-    conversation_id: room.id,
-    ...(kind === "event" ? {} : { person_id: first.id }),
-    ...override,
-  };
-  return () =>
-    room.append({
-      type: "ui.directive",
-      data: { directive_id: randomUUID(), tool: "ui.show_skills", args },
-    });
-}
+import { card, chart, workshop, first, other, question, claimed } from "./chart-harness";
 
 it("每次新提问都提供新的调用指令，上一轮的回复和同一类型的旧图都不算交付", async () => {
   const room = workshop();
@@ -190,7 +21,8 @@ it("每次新提问都提供新的调用指令，上一轮的回复和同一类�
     expect(room.grants.at(-1)?.expectedChart).toEqual(
       kind === "event" ? { kind } : { kind, person_id: first.id },
     );
-    expect(result.answer).toBe(answer);
+    expect(result.answer).toContain("收音");
+    expect(result.answer).not.toContain("展示");
     expect(result.recheck).toHaveBeenLastCalledWith([
       expect.objectContaining({
         type: "ui.directive",
@@ -199,7 +31,7 @@ it("每次新提问都提供新的调用指令，上一轮的回复和同一类�
     ]);
   }
   const failed = await room.submit("再来一张全员能力图", { answer: claimed });
-  expect(failed.messages.some((entry) => entry.content === claimed)).toBe(true);
+  expect(failed.messages.some((entry) => entry.content === claimed)).toBe(false);
   expect(failed.answer).toContain("重新提问");
   expect(failed.deltas).toHaveLength(1);
   expect(failed.answer).not.toContain("放进对话");
@@ -229,6 +61,34 @@ it.each(["说得详细一点，展示全场的能力图", "大家都会什么？
   },
 );
 
+it("全场图和全场技能人数提问在委派前锁定范围，不接受个人图或对照图", async () => {
+  const room = workshop();
+  const text = "全场有多少人提到离线存储和用户访谈？给我看全场图";
+  for (const question of [
+    text,
+    "给我看全场图",
+    "全场有多少人提到离线存储和用户访谈？",
+    "想看整场的图。",
+  ])
+    expect(requestedChart(question)).toBe("event");
+  for (const other of [
+    "全场有多少人报名？",
+    "全场有多少人提交了作品？",
+    "不要画全场图",
+    "全场图标由谁设计？",
+  ])
+    expect(requestedChart(other)).toBeUndefined();
+  for (const kind of ["person", "pair", "event"] as const) {
+    const result = await room.submit(text, {
+      answer: "全场有1人写了收音。",
+      before: chart(room, kind),
+    });
+    expect(room.grants.at(-1)?.expectedChart).toEqual({ kind: "event" });
+    if (kind === "event") expect(result.answer).toContain("收音");
+    else expect(result.answer).toContain("重新提问");
+  }
+});
+
 it("只核对本活动、本会话、本次请求的视图和人选", async () => {
   const room = workshop();
   await room.submit("帮我找人", { answer: "看看这两位。", before: card(room) });
@@ -254,7 +114,7 @@ it("上轮对照图不能充当本轮全场图，换图不多请求一次模型"
     answer: "你和他的能力图已展示。",
     before: chart(room, "pair"),
   });
-  expect(pair.answer).toBe("你和他的能力图已展示。");
+  expect(pair.answer).toMatch(/木工.*收音/u);
   const result = await room.submit("全场的人都会什么？给我看看图表", { answer: claimed });
   expect(result.messages.at(-2)?.content).toContain('{"kind":"event"}');
   expect(result.answer).toContain("重新提问");
@@ -292,7 +152,7 @@ it("技能分布按明确人选出图，仅明确全场时才锁定全场类型"
   const text = "给我看木桥的技能分布图";
   const answer = "木桥的能力分布图已展示。";
   const result = await room.submit(text, { before: chart(room, "person"), answer });
-  expect(result.answer).toBe(answer);
+  expect(result.answer).toContain("收音");
   expect(result.messages.at(-2)?.content).toContain("kind=person，position=1");
   expect(room.grants.at(-1)?.expectedChart).toEqual({ kind: "person", person_id: first.id });
   const mismatch = await room.submit(text, { before: chart(room, "person"), answer: claimed });
@@ -301,7 +161,7 @@ it("技能分布按明确人选出图，仅明确全场时才锁定全场类型"
     before: chart(room, "event"),
     answer: claimed,
   });
-  expect(event.answer).toBe(claimed);
+  expect(event.answer).toBe("全场有1人写了收音。");
   expect(room.grants.at(-1)?.expectedChart).toEqual({ kind: "event" });
   expect(requestedChart("看一下技能分布")).toBe("unspecified");
 });
@@ -330,7 +190,7 @@ it("没有开放权限就不能确认出图，真实的拒绝、澄清和对原�
 });
 
 it.each([
-  ["给我推荐擅长做数据图表的人", "我已展示两位擅长做数据图表的朋友。"],
+  ["给我推荐擅长做数据图表的人", "你希望对方擅长交互还是数据图表设计？"],
   ["给我找做图表设计的同行", "这两位图表设计师都做过可视化。"],
   ["请给我看看日程图表，路演几点？", "路演在下午两点开始。"],
 ])("找人、职业和日程里的图表不触发能力图核验，保留原问题和回答 %s", async (text, answer) => {
@@ -366,7 +226,7 @@ it("越界序号或同名人选在工具委派前先问清楚，给出序号后�
     answer: "已展示第二位的能力图。",
     before: chart(room, "person", { person_id: other.id }),
   });
-  expect(result.answer).toContain("已展示");
+  expect(result.answer).toContain("收音");
   expect(room.grants.at(-1)?.expectedChart).toEqual({ kind: "person", person_id: other.id });
 });
 

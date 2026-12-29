@@ -20,6 +20,8 @@ import { appendEvent, delegationKey, retiredKey, turnLock } from "./replay";
 import { isInterview, interviewMaterial, type ProfileSelection } from "./interview-materials";
 import type { MatchReview } from "./people-check";
 import { preparePeopleTool } from "./people-tools";
+import { forModel, toolSummary, toolDescription } from "./answers/tools";
+import { missingPeople } from "./answers/missing";
 import { chartSelection } from "./skill-charts";
 import { checkInterview } from "./session-profile";
 import type { Redis } from "./replay";
@@ -82,24 +84,33 @@ export type AssistantApi = Pick<InternalApi<typeof ASSISTANT_INTERNAL>, "resolve
 const blocked = (error: string) => ({ text: JSON.stringify({ error }), ok: false });
 const delivered = (value: unknown) => ({ text: JSON.stringify(value ?? null), ok: true });
 
+async function finishTools(request: GatewayRequest, owner: TurnDelegation, chart?: string) {
+  const tools = await activeTools(request.assistants, owner);
+  if (!tools.includes("match.find") || (chart && !tools.includes("ui.show_skills")))
+    return blocked("本场权限已变化，请回活动重新提问。");
+  // 只有抢先收回本轮委派的一次调用能交付依据。拿到原话后不能再把它写进选项、标题或查询。
+  if (!request.runId || (await revoke(request.redis, request.runId)) !== 1)
+    return blocked("本轮已结束，请按已核对的资料回答。");
+}
+
 /** 归助手管的工具不直接执行，交给助手服务检查授权后转发 */
 async function callThroughAssistant(
   request: GatewayRequest & { assistants: AssistantApi },
   tool: AgentTool,
   { assistant, ...owner }: TurnDelegation,
   input: unknown,
-  ctx: ToolContext,
 ) {
   if (!assistant) return blocked("这个对话不能使用这项能力");
-  const { assistants, store, matches } = request;
+  const { assistants, store, matches, expectedChart: expected } = request;
   const name = contractToolName(tool.namespace, tool.definition.name);
   const people = name && capabilityOfTool(name)?.name.startsWith("people.");
   const review = { id: owner.conversationId, userId: owner.userId, store, matches };
+  if (name === "match.find" && expected)
+    return blocked("这轮已明确要看的图表，请按本轮要求查图，不必重新找人。");
   if (name === "ui.show_skills" && assistant.purpose === "activity")
     return blocked("找人和看人需要先发布画像，活动的事现在就能问");
   if (name === "ui.show_skills") {
     const chosen = await chartSelection(request.redis, owner.conversationId, input);
-    const expected = request.expectedChart;
     if (expected && (chosen.kind !== expected.kind || chosen.person_id !== expected.person_id))
       return blocked("图表类型或人选与本轮请求不符，请核对本轮指令或询问用户。");
     input = chosen;
@@ -117,8 +128,11 @@ async function callThroughAssistant(
   });
   if (denied) return blocked(denied);
   if (people && !check) return blocked("当前对话不可找人");
-  await check?.(result);
-  return delivered(await deliverToolResult(result, ctx));
+  const proof = await check?.(result);
+  const stopped = proof && (await finishTools(request, { assistant, ...owner }, proof.key));
+  if (stopped) return stopped;
+  const ctx = toolContext(request.redis, owner.conversationId, request.runId, proof?.key);
+  return delivered(forModel(await deliverToolResult(result, ctx), proof?.conclusion));
 }
 
 const echo: AgentTool = {
@@ -152,10 +166,15 @@ function result(text: string, isError = false) {
   return { content: [{ type: "text" as const, text }], isError };
 }
 
-function toolContext(redis: Redis, conversationId: string, runId?: string): ToolContext {
+function toolContext(
+  redis: Redis,
+  conversationId: string,
+  runId?: string,
+  chart?: string,
+): ToolContext {
   return {
     async emitUi(directive) {
-      const directiveId = randomUUID();
+      const directiveId = chart ?? randomUUID();
       const checked = UiDirective.parse({ ...directive, directive_id: directiveId });
       await appendEvent(redis, conversationId, { type: "ui.directive", data: checked }, runId);
       return directiveId;
@@ -235,7 +254,7 @@ async function invokeTool(
     const contract = contractToolName(namespace, tool.definition.name);
     const governed = assistants && contract && capabilityOfTool(contract);
     if (governed) {
-      return await callThroughAssistant({ ...request, assistants }, tool, owner, input, ctx);
+      return await callThroughAssistant({ ...request, assistants }, tool, owner, input);
     }
     if (owner.assistant) {
       const local = contract && ASSISTANT_BASE_TOOLS.includes(contract);
@@ -293,13 +312,16 @@ async function callTool(request: GatewayRequest, name: string, args: unknown) {
   const owner = delegated && readDelegation(delegated);
   if (!owner || !runId || !delegated) return result("本轮委派无效或已过期", true);
   const callId = randomUUID();
-  const auditName = tool.auditName ?? `${namespace}.${tool.definition.name}`;
+  const auditName =
+    tool.auditName ??
+    contractToolName(namespace, tool.definition.name) ??
+    `${namespace}.${tool.definition.name}`;
   const seq = await appendEvent(
     redis,
     owner.conversationId,
     {
       type: "tool.started",
-      data: { call_id: callId, tool: auditName, summary: "正在调用工具" },
+      data: { call_id: callId, tool: auditName, summary: toolSummary(auditName) },
     },
     runId,
   );
@@ -311,7 +333,8 @@ async function callTool(request: GatewayRequest, name: string, args: unknown) {
     owner.conversationId,
     {
       type: "tool.finished",
-      data: { call_id: callId, tool: auditName, ok, summary: ok ? "工具已完成" : "工具调用失败" },
+      missingPeople: missingPeople(auditName, output),
+      data: { call_id: callId, tool: auditName, ok, summary: toolSummary(auditName, ok) },
     },
     runId,
   );
@@ -325,7 +348,7 @@ async function serveTools(request: GatewayRequest, raw: Request) {
     { capabilities: { tools: {} } },
   );
   server.setRequestHandler(ListToolsRequestSchema, async () => ({
-    tools: (await toolList(request)).map((tool) => tool.definition),
+    tools: (await toolList(request)).map(toolDescription),
   }));
   server.setRequestHandler(CallToolRequestSchema, async ({ params }) =>
     callTool(request, params.name, params.arguments),
