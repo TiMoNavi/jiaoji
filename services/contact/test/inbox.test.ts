@@ -4,7 +4,7 @@ import { createTestDb } from "@jiaoji/db/testing";
 import { createApp } from "@jiaoji/server";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { contactAccessLog } from "../src/db";
-import { createContactModule } from "../src";
+import { contactFixture } from "./fixtures/entry";
 import { createContactBook } from "../src/public";
 import { sources } from "./fixtures/model-club";
 
@@ -30,7 +30,7 @@ function members() {
 
     avatarUpdatedAt: new Date(2000),
   });
-  const contacts = createContactModule(db, async (req) => req.headers.get("user"), origin, key, {
+  const contacts = contactFixture(db, async (req) => req.headers.get("user"), origin, key, {
     ...sources(
       event_id,
       new Map([

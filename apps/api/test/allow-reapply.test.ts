@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { createContactApi } from "@jiaoji/contact/public";
 import type { Db } from "@jiaoji/db";
 import { createTestDb } from "@jiaoji/db/testing";
 import { users } from "@jiaoji/identity/db";
@@ -6,9 +7,11 @@ import { createNotifyService } from "@jiaoji/notify/service";
 import { createOnboarding } from "@jiaoji/onboarding/public";
 import { createRosterModule } from "@jiaoji/roster";
 import { createRosterService } from "@jiaoji/roster/service";
+import { NotificationOpen, NotificationPage } from "@jiaoji/schema";
 import { createApp } from "@jiaoji/server";
 import { memoryRateLimiter } from "@jiaoji/service-kit";
 import { afterAll, beforeAll, expect, it } from "vitest";
+import { createNotifications } from "../src/notifications";
 import { createEventApi, createEventModule, createSignupApi } from "./support/local/events";
 import { createIdentityApi } from "./support/local/identity";
 import { localDelivery } from "./support/local/notification-delivery";
@@ -40,11 +43,22 @@ function arrange(db: Db) {
     },
   });
   const local = createRosterModule(roster, authenticate, origin);
-  const app = createApp([module.register, local.register]).app;
   const sources = { events, signups, identity, clock };
   const notify = createNotifyService(db, sources);
-  const deliver = localDelivery(db, sources, notify.flush);
-  return { service: module.service, signups, roster, app, notify, deliver };
+  const contacts = createContactApi(db, randomUUID(), sources);
+  const notices = createNotifications(authenticate, origin, {
+    notifications: notify.internal,
+    contacts,
+  });
+  const app = createApp([module.register, local.register, notices.register]).app;
+  const deliver = localDelivery(
+    db,
+    sources,
+    notify.flush,
+    notify.internal,
+    contacts.notificationTarget,
+  );
+  return { service: module.service, signups, roster, app, deliver };
 }
 
 beforeAll(async () => {
@@ -169,13 +183,19 @@ async function checkUpdates(forum: Forum) {
     if (!(await scene.deliver())) break;
   }
   expect(await scene.deliver()).toBe(0);
-  const inbox = await scene.notify.page(guest, forum.id);
+  const path = "/events/" + forum.id + "/notifications";
+  const page = async (user: string) =>
+    NotificationPage.parse(await (await request(user, path, "GET")).json());
+  const inbox = await page(guest);
   const notices = inbox.items.filter((item) => item.kind === "approval");
   expect(notices).toHaveLength(3);
-  const others = await scene.notify.page(helper, forum.id);
+  const others = await page(helper);
   expect(others.items.some((item) => item.kind === "approval")).toBe(false);
   const updates = await Promise.all(
-    notices.map((item) => scene.notify.open(guest, forum.id, item.id)),
+    notices.map(async (item) => {
+      const response = await request(guest, path + "/" + item.id + "/open", "GET");
+      return NotificationOpen.parse(await response.json());
+    }),
   );
   expect(updates).toContainEqual(
     expect.objectContaining({

@@ -40,7 +40,7 @@ it.each([
   const { first, second, event, sources, service, publish, reminder, managers } = room(kind);
   const provider = vi.fn(async () => ({ available: true }));
   const wrong = vi.fn(async () => ({ available: false }));
-  sources.notificationTarget = targetResolver({ event: provider, activity: wrong, contact: wrong });
+  sources.notificationTarget = targetResolver({ event: provider, activity: wrong });
   await publish(reminder);
   await publish(reminder);
   expect(managers).toHaveBeenCalledWith({ event_id: event });

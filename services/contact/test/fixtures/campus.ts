@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { Db } from "@jiaoji/db";
 import type { EventGate, Membership } from "@jiaoji/schema";
 import { createApp } from "@jiaoji/server";
-import { createContactModule } from "../../src";
+import { contactFixture } from "./entry";
 import { createContactApi, createContactBook } from "../../src/public";
 
 type Member = Membership & { id: string; admission_id: string };
@@ -81,22 +81,29 @@ function signupsFor({ rooms }: ReturnType<typeof participants>) {
   return { signups, calls };
 }
 
-function proofChecks(proofs: Map<string, Proof>, traffic: { recommendations: number }) {
-  const match = {
-    async recommendationSource(input: Proof) {
-      traffic.recommendations++;
-      const fact = proofs.get(input.recommendation_id);
-      return {
-        available: Boolean(
-          fact &&
-          fact.event_id === input.event_id &&
-          fact.user_id === input.user_id &&
-          fact.target_id === input.target_id,
-        ),
-      };
-    },
+function proofReader(
+  group: ReturnType<typeof participants>,
+  proofs: Map<string, Proof>,
+  traffic: { recommendations: number },
+): NonNullable<Parameters<typeof contactFixture>[5]> {
+  return (user, input) => {
+    if (!input.recommendation_id) return null;
+    traffic.recommendations++;
+    const fact = proofs.get(input.recommendation_id);
+    if (
+      !fact ||
+      user !== fact.user_id ||
+      input.target_id !== fact.target_id ||
+      input.event_id !== fact.event_id
+    )
+      return null;
+    const room = group.rooms.get(fact.event_id);
+    const requester_admission_id = room?.get(fact.user_id)?.admission_id;
+    const target_admission_id = room?.get(fact.target_id)?.admission_id;
+    return requester_admission_id && target_admission_id
+      ? { ...fact, requester_admission_id, target_admission_id }
+      : null;
   };
-  return match;
 }
 
 function directory(group: ReturnType<typeof participants>) {
@@ -126,13 +133,18 @@ function directory(group: ReturnType<typeof participants>) {
       return { events: event_ids.flatMap((id) => published.get(id) ?? []) };
     },
   };
-  const match = proofChecks(proofs, traffic);
-  return { calls, traffic, proofs, services: { identity, signups, events, match } };
+  const verify = proofReader(group, proofs, traffic);
+  return { calls, traffic, proofs, verify, services: { identity, signups, events } };
 }
 
-function routes(db: Db, key: string, services: ReturnType<typeof directory>["services"]) {
+function routes(
+  db: Db,
+  key: string,
+  services: ReturnType<typeof directory>["services"],
+  verify: ReturnType<typeof directory>["verify"],
+) {
   const auth = async (req: Request) => req.headers.get("user");
-  const { app } = createApp([createContactModule(db, auth, origin, key, services)]);
+  const { app } = createApp([contactFixture(db, auth, origin, key, services, verify)]);
   const call = (user: string, path: string, method: string, body?: unknown) =>
     app.request(origin + "/api/contacts/" + path, {
       method,
@@ -164,7 +176,7 @@ export function campus(db: Db, options: Settings = {}) {
   const event = group.host([alice, bob, charlie]);
   const api = createContactApi(db, key, services);
   const book = createContactBook(db, key, services);
-  const handlers = routes(db, key, services);
+  const handlers = routes(db, key, services, checks.verify);
   const submit = async (sender = alice, target = bob, eventId = event, extra: object = {}) => {
     const sent = await handlers.send(sender, target, eventId, extra);
     if (sent.status !== 201) throw new Error(`纸桥介绍未创建 ${sent.status}`);

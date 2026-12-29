@@ -1,15 +1,15 @@
 /**
  * 联系方式服务的进程入口（13 第 3 节）。它只读写 contact_* 表和共享事件表。
- * 账号、活动、成员和推荐来源都向对应服务核验。数据库账号见 packages/db/src/roles.ts。
+ * 向账号和活动核实身份、入场及通知，推荐来自入口的具名凭据。数据库账号见 packages/db/src/roles.ts。
  */
 import { createDb, type Db } from "@jiaoji/db";
 import {
   CONTACT_INTERNAL,
-  CONTACT_EXCHANGE,
+  CONTACT_SUBMISSION,
   SIGNUP_INTERNAL,
   IDENTITY_INTERNAL,
   EVENT_INTERNAL,
-  MATCH_INTERNAL,
+  NOTIFY_DELIVERY,
 } from "@jiaoji/schema";
 import {
   createConsumer,
@@ -24,7 +24,9 @@ import {
 import type { Redis } from "ioredis";
 import { Redis as RedisClient } from "ioredis";
 import { createApp, serveService, requiredEnv } from "@jiaoji/server";
-import { createContactModule } from "./index";
+import { createContactModule, createContactSubmission } from "./index";
+import { deliverIntroduction } from "./delivery";
+import { canOpenIntroduction } from "./notifications";
 import { dailyRequestLimit, pendingLimit, withdrawResendLimit } from "./limits";
 import { expireIntroductions } from "./retention";
 import { createContactApi, eraseContacts } from "./public";
@@ -38,61 +40,32 @@ export interface ContactServiceOptions {
   /** 站点来源，写接口只接受本站页面的请求 */
   origin: string;
   identityUrl: string;
-  signupUrl: string;
   eventUrl: string;
-  matchUrl: string;
   token: string;
   callers?: CallerHashes;
   fetch?: typeof fetch;
 }
 
 function clients(options: ContactServiceOptions) {
-  const { identityUrl, signupUrl, token, fetch } = options;
+  const { identityUrl, eventUrl, token, fetch } = options;
   return {
     dailyRequestLimit: dailyRequestLimit.parse(options.dailyRequestLimit),
     pendingLimit: pendingLimit.parse(options.pendingLimit),
     withdrawResendLimit: withdrawResendLimit.parse(options.withdrawResendLimit),
     identity: internalClient("identity", IDENTITY_INTERNAL, { url: identityUrl, token, fetch }),
-    signups: internalClient("signup", SIGNUP_INTERNAL, { url: signupUrl, token, fetch }),
-    events: internalClient("event", EVENT_INTERNAL, { url: options.eventUrl, token, fetch }),
-    match: internalClient("match", MATCH_INTERNAL, { url: options.matchUrl, token, fetch }),
+    signups: internalClient("signup", SIGNUP_INTERNAL, { url: eventUrl, token, fetch }),
+    events: internalClient("event", EVENT_INTERNAL, { url: eventUrl, token, fetch }),
+    delivery: internalClient("notify", NOTIFY_DELIVERY, { url: eventUrl, token, fetch }),
   };
-}
-
-/** 服务级许可之外再按方法缩小范围，推荐和通知都没有读写渠道的权限。 */
-export function contactCallers(method: string, callers: CallerHashes) {
-  let allowed = ["api"];
-  if (Object.hasOwn(CONTACT_EXCHANGE, method)) allowed = ["match"];
-  else if (method === "notificationTarget" || method === "availableIntroductions")
-    allowed = ["notify"];
-  else if (method === "connected") allowed = ["profile", "api"];
-  return Object.fromEntries(Object.entries(callers).filter(([name]) => allowed.includes(name)));
 }
 
 function contactInternal(options: ContactServiceOptions, sources: ReturnType<typeof clients>) {
-  const api = createContactApi(options.db, options.contactKey, sources);
-  return (method: string, request: Request) => {
-    // 共享令牌无法区分来源，只为原有方法保留兼容。
-    const named = [
-      "meetingSource",
-      "pending",
-      "availableIntroductions",
-      "incomingSource",
-      "contactSection",
-      "contactImage",
-      "qrSettings",
-      "setQrAudience",
-      "confirmRead",
-    ].includes(method);
-    const callers = options.callers
-      ? contactCallers(method, options.callers)
-      : named
-        ? {}
-        : undefined;
-    const guard = internalGuard("contact", "api", { token: options.token, callers });
-    const handle = internalHandler(CONTACT_INTERNAL, api, guard);
-    return handle(method, request);
+  const contract = { ...CONTACT_INTERNAL, ...CONTACT_SUBMISSION };
+  const api = {
+    ...createContactApi(options.db, options.contactKey, sources),
+    ...createContactSubmission(options.db, sources),
   };
+  return internalHandler(contract, api, internalGuard("contact", "api", options));
 }
 
 export function createContactService(options: ContactServiceOptions) {
@@ -145,9 +118,7 @@ async function main(env = process.env) {
     pendingLimit: pendingLimit.parse(env.MATCH_PENDING_LIMIT),
     withdrawResendLimit: withdrawResendLimit.parse(env.CONTACT_WITHDRAW_RESEND_LIMIT),
     identityUrl: required("IDENTITY_SERVICE_URL"),
-    signupUrl: required("SIGNUP_SERVICE_URL"),
     eventUrl: required("EVENT_SERVICE_URL"),
-    matchUrl: required("MATCH_SERVICE_URL"),
     ...serviceAuth(env, "contact"),
   };
   const port = Number(env.CONTACT_PORT ?? 4003);
@@ -160,6 +131,12 @@ async function main(env = process.env) {
     redisUrl: env.REDIS_URL,
   });
   if (env.EVENT_CONSUMERS_ENABLED === "1") {
+    const sources = clients(options);
+    const deliver = () =>
+      deliverIntroduction(sources.delivery, async (input) => ({
+        available: await canOpenIntroduction(options.db, sources, input),
+      }));
+    onShutdown(runLoop("复核好友通知", deliver, 1_000));
     const consumer = createContactEraser(options, new RedisClient(required("REDIS_URL")));
     await consumer.ensureGroup();
     onShutdown(runLoop("注销删除", () => consumer.poll(), 2_000));

@@ -1,8 +1,12 @@
 import type { Db } from "@jiaoji/db";
-import { Uuid } from "@jiaoji/schema";
+import type {
+  CONTACT_SUBMISSION,
+  InternalApi,
+  IntroductionRequest,
+  RecommendationProof,
+} from "@jiaoji/schema";
 import { AppError } from "@jiaoji/server";
 import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
-import { z } from "zod";
 import { contactGrants } from "./db";
 import { sentAt } from "./limits";
 import { grantFields, queueIntroduction } from "./notifications";
@@ -18,17 +22,8 @@ import {
   type ExchangeServices,
 } from "./scope";
 
-const id = Uuid.transform((value) => value.toLowerCase());
-export const requestInput = z.strictObject({
-  target_id: id,
-  event_id: id.optional(),
-  recommendation_id: id.nullish(),
-  request_id: id.optional(),
-  message: z.string().trim().max(500).default(""),
-});
-
 type Transaction = Parameters<Parameters<Db["transaction"]>[0]>[0];
-type Input = z.infer<typeof requestInput>;
+type Submission = InternalApi<typeof CONTACT_SUBMISSION>;
 type Pair = { requesterId: string; targetId: string };
 type Request = Pair & {
   eventId: string;
@@ -65,20 +60,25 @@ function currentPair(db: Pick<Db, "select">, { requesterId, targetId }: Pair) {
     .limit(1);
 }
 
-async function checkSource(services: ExchangeServices, request: Request) {
-  const { eventId, requesterId, targetId, recommendationId } = request;
-  if (!recommendationId) return true;
-  if (!services.match) throw new AppError("unavailable", "暂时无法核对推荐，请稍后重试");
-  const verified = await services.match.recommendationSource({
-    event_id: eventId,
-    user_id: requesterId,
-    target_id: targetId,
-    recommendation_id: recommendationId,
-  });
-  return verified.available;
+function validSource(request: Request, proof: RecommendationProof | null) {
+  if (!request.recommendationId) return proof === null;
+  return (
+    proof !== null &&
+    proof.user_id === request.requesterId &&
+    proof.target_id === request.targetId &&
+    proof.event_id === request.eventId &&
+    proof.recommendation_id === request.recommendationId &&
+    proof.requester_admission_id === request.requesterAdmissionId &&
+    proof.target_admission_id === request.targetAdmissionId
+  );
 }
 
-async function prepare(db: Db, services: ExchangeServices, userId: string, input: Input) {
+async function prepare(
+  db: Db,
+  services: ExchangeServices,
+  userId: string,
+  input: IntroductionRequest,
+) {
   const requesterId = userId.toLowerCase();
   const targetId = input.target_id;
   if (requesterId === targetId) throw new AppError("bad_request", "不能向自己发送介绍请求");
@@ -99,8 +99,7 @@ async function prepare(db: Db, services: ExchangeServices, userId: string, input
     recommendationId: input.recommendation_id ?? null,
     requestId: input.request_id ?? null,
   };
-  const sourceAvailable = await checkSource(services, request);
-  return { scope, request, observed: current?.id, sourceAvailable };
+  return { scope, request, observed: current?.id };
 }
 
 async function replay(tx: Transaction, scope: Access, request: Request) {
@@ -170,13 +169,12 @@ async function insertRequest(
   return { id: grant!.id, status: grant!.status, already_sent: false };
 }
 
-export async function sendIntroduction(
+async function sendIntroduction(
   db: Db,
   services: ExchangeServices,
-  userId: string,
-  input: Input,
+  { user_id, input, proof }: Parameters<Submission["submitIntroduction"]>[0],
 ) {
-  const { scope, request, observed, sourceAvailable } = await prepare(db, services, userId, input);
+  const { scope, request, observed } = await prepare(db, services, user_id, input);
   return db.transaction(async (tx) => {
     // 唯一约束不区分方向，两人同时点击也必须按同一顺序检查。
     const pair = [request.requesterId, request.targetId].sort().join(":");
@@ -190,9 +188,14 @@ export async function sendIntroduction(
     const replayed = await replay(tx, scope, request);
     // 首次送达可能恰好让对方暂停被推荐。已核实原身份、入场和申请的重试只能取原回执。
     if (replayed) return replayed;
-    if (!sourceAvailable) throw new AppError("forbidden", "推荐已经失效，请先核对收件箱。");
+    if (!validSource(request, proof))
+      throw new AppError("forbidden", "推荐已经失效，请先核对收件箱。");
     if (!request.message) throw new AppError("validation_failed", "请先写一句申请理由。");
     const duplicate = await prior(tx, scope, request, observed);
     return duplicate ?? insertRequest(tx, scope, request, services);
   });
+}
+
+export function createContactSubmission(db: Db, services: ExchangeServices): Submission {
+  return { submitIntroduction: (submission) => sendIntroduction(db, services, submission) };
 }

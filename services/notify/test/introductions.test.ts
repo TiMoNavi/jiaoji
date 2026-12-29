@@ -4,7 +4,7 @@ import { createTestDb } from "@jiaoji/db/testing";
 import { NotificationOpen, NotificationPage, type NotificationRequest } from "@jiaoji/schema";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { notifications } from "../src/db";
-import { createNotifyService, type NotifySources } from "../src/service";
+import { notificationFixture, type FixtureSources } from "./entry";
 import { serviceFixture } from "./app";
 import { fixture } from "./fixture";
 
@@ -17,7 +17,7 @@ beforeAll(async () => {
 afterAll(async () => database?.pg.close());
 
 const start = Date.parse("2026-12-26T11:04:58.000Z");
-type Check = NonNullable<NotifySources["availableIntroductions"]>;
+type Check = NonNullable<FixtureSources["availableIntroductions"]>;
 
 function room() {
   const state = fixture(db);
@@ -197,9 +197,9 @@ it("五分钟从首条起算，边界另起一批，配置可调，撤回页末�
   expect(next.items[0]?.title).toBe("有 2 人想认识你");
   expect(next.next_cursor).toBeNull();
   gone.clear();
-  const shorter = createNotifyService(db, { ...sources, introductionWindowMs: 1 });
+  const shorter = notificationFixture(db, { ...sources, introductionWindowMs: 1 });
   expect((await shorter.summary(first, event)).unread_count).toBe(4);
-  expect(() => createNotifyService(db, { ...sources, introductionWindowMs: 0 })).toThrow("正整数");
+  expect(() => notificationFixture(db, { ...sources, introductionWindowMs: 0 })).toThrow("正整数");
 });
 
 it("撤权时不查联系人，重入后按本人本场和当前版本核实，故障不使用旧授权", async () => {
@@ -271,7 +271,7 @@ it("本机逐条复核只显示仍有效的请求，目标缺失时不公开任�
   expect(await service.open(first, event, id)).toMatchObject({ status: "expired" });
 });
 
-it("正式装配的列表和打开都走联系服务批量授权，不接受夹带内容的回应", async () => {
+it("入口为列表和合并项批量核实授权，不接受夹带内容的回应", async () => {
   const { first, event, publish, invite } = room();
   const requests = [invite(0), invite(1)];
   for (const entry of requests) await publish(entry);

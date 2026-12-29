@@ -1,5 +1,6 @@
 /** 只在临时内存库使用。用共享发件箱代替 Redis 传输，不改其他服务的投递进度。 */
 import { outbox, processedEvents, type Db } from "@jiaoji/db";
+import { deliverIntroduction } from "@jiaoji/contact/delivery";
 import { createNotifyConsumer } from "@jiaoji/notify/consume";
 import type { NotifySources } from "@jiaoji/notify/service";
 import { DOMAIN_EVENTS, type DomainEventTopic } from "@jiaoji/schema";
@@ -39,7 +40,12 @@ function entry(row: typeof outbox.$inferSelect) {
   ];
 }
 
-export function localDelivery(db: Db, sources: NotifySources, flush: () => Promise<number>) {
+export function localDelivery(
+  db: Db,
+  sources: NotifySources,
+  flush: () => Promise<number>,
+  ...review: Parameters<typeof deliverIntroduction>
+) {
   const deleting = new Set<string>();
   const stream = {
     // 正式消费者在事务里写入去重记录。未提交的事件下轮自然重读。
@@ -67,6 +73,6 @@ export function localDelivery(db: Db, sources: NotifySources, flush: () => Promi
   });
   return async () => {
     await consumer.poll();
-    return flush();
+    return (await flush()) + (await deliverIntroduction(...review));
   };
 }
