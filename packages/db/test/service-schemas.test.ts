@@ -97,6 +97,9 @@ describe("分 schema 迁移", () => {
 
   it("按环境变量建登录账号，拒绝会破坏 SQL 的密码", () => {
     expect(loginStatements({})).toEqual([]);
+    expect(loginStatements({ DB_PASSWORD_EVENT: "b".repeat(16) }).at(-1)).toBe(
+      "GRANT jiaoji_event_host TO jiaoji_event_app",
+    );
     expect(loginStatements({ DB_PASSWORD_CONTACT: "a".repeat(16) }).at(-1)).toBe(
       "GRANT jiaoji_contact TO jiaoji_contact_app",
     );

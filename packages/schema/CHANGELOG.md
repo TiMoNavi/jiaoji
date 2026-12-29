@@ -3,6 +3,7 @@
 ## 2026-12-29 阶段 3B 共同约定
 
 - 报名改成组内同一次事务。移除活动、名单的三对临时占用与释放接口，浏览器入口不变。
+- `HOST_TARGETS` 和 `TOOL_HOSTS` 限定开发及联调进程收到的目标地址，正式容器按同一份清单核对。
 - 新增 `SERVICE_GROUPS` 及 `moduleHost`。按账号、文件、活动、联系方式、画像、找人、对话的顺序确定进程、端口和模块归属。浏览器地址、各模块公开接口和原有数据分区保留。
 
 - 活动板块名称和顺序由各目录的 `block.json` 汇合。新增 `BlockDescription`、`PhasePeriod`、`PhaseLimits`、`ContestSource`、`ContestScoring`、`EventEntrances`、`LiveChange`。沿用服务分工、原版活动数据和身份权限界线。
