@@ -65,7 +65,7 @@ async function publishHelper(person) {
   await publishPage(person, await send(person, first), false);
 }
 
-export async function pairRoom(host, seeker, helper) {
+export async function pairRoom(host, seeker, helper, visibility = "members") {
   const event = await room(host, "巷口导航");
   await join(event, seeker, "active");
   await join(event, helper, "active");
@@ -74,7 +74,12 @@ export async function pairRoom(host, seeker, helper) {
     [seeker, proof.need],
     [helper, proof.privateNeed],
   ]) {
-    await send(person, needAddress(event), "POST", 200, { text, request_id: randomUUID() });
+    const need = await send(person, needAddress(event), "POST", 200, {
+      text,
+      request_id: randomUUID(),
+      visibility: person === seeker ? visibility : "members",
+    });
+    if (person === seeker) check(need.visibility === visibility, "需要的授权范围有误");
   }
   return event;
 }
