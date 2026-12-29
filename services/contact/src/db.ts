@@ -30,15 +30,25 @@ export const contactChannels = contactSchema.table("contact_channels", {
   expiresAt: timestamp("expires_at", { withTimezone: true }),
 });
 
-/** 联系方式二维码独立保存，图片不会进入材料解析或 AI 对话。 */
-export const contactQrCodes = contactSchema.table("contact_qr_codes", {
-  userId: uuid("user_id").primaryKey(),
-  wechat: bytea("wechat"),
-  social: bytea("social"),
-  // 老图没有本人授权记录。空值与本人点选的“只有自己”不同，面板需要单独提示。
-  wechatAudience: contactAudienceEnum("wechat_audience"),
-  socialAudience: contactAudienceEnum("social_audience"),
-});
+/** 图片一项一行。种类由共享说明校验，增加种类不需要改表。 */
+export const contactQrCodes = contactSchema.table(
+  "contact_qr_codes",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id").notNull(),
+    kind: text("kind").notNull(),
+    bytes: bytea("bytes").notNull(),
+    // 历史图片原样迁移，服务在本人首次设置受众时转存为密文。
+    encrypted: boolean("encrypted").notNull().default(true),
+    // 空值表示沿用旧版“仅本人保存”，和本人新选的“只有自己”分开。
+    audience: contactAudienceEnum("audience"),
+  },
+  (t) => [
+    uniqueIndex("contact_qr_user_kind").on(t.userId, t.kind),
+    check("contact_qr_audience", sql`${t.audience} IS NULL OR ${t.audience} <> 'public'`),
+    check("contact_qr_legacy", sql`${t.encrypted} OR ${t.audience} IS NULL`),
+  ],
+);
 
 export const contactGrants = contactSchema.table(
   "contact_grants",

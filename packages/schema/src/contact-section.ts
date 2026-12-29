@@ -1,10 +1,12 @@
 import { z } from "zod";
 import { Uuid } from "./common";
 import { Handle } from "./ids";
+import { CONTACT_METHODS } from "./contact-methods";
 import { ContactKind, MAX_CONTACTS } from "./me";
 
 /** 旧图受众为空，只有本人明确选择后才变更。二维码没有公开给匿名访客的选项。 */
-export const ContactCodeKind = z.enum(["wechat", "social"]);
+export const CONTACT_CODE_KINDS = CONTACT_METHODS.filter((row) => row.format === "qr");
+export const ContactCodeKind = z.enum(CONTACT_CODE_KINDS.map((row) => row.kind));
 export type ContactCodeKind = z.infer<typeof ContactCodeKind>;
 export const ContactCodeAudience = z.enum(["owner", "connected", "event"]);
 export type ContactCodeAudience = z.infer<typeof ContactCodeAudience>;
@@ -18,7 +20,10 @@ export const ContactCodeSetting = z.strictObject({
 export type ContactCodeSetting = z.infer<typeof ContactCodeSetting>;
 export const ContactCodeSettings = z.strictObject({
   user_id: Uuid,
-  items: z.array(ContactCodeSetting).max(2),
+  items: z
+    .array(ContactCodeSetting)
+    .max(CONTACT_CODE_KINDS.length)
+    .refine((items) => new Set(items.map((item) => item.kind)).size === items.length),
 });
 export type ContactCodeSettings = z.infer<typeof ContactCodeSettings>;
 export const ContactCodeChange = z.strictObject({
@@ -57,7 +62,7 @@ export const ContactSection = z.strictObject({
   grant_id: Uuid.optional(),
   event_id: Uuid.optional(),
   supplemented: z.boolean().optional(),
-  items: z.array(ContactSectionItem).max(MAX_CONTACTS + 2),
+  items: z.array(ContactSectionItem).max(MAX_CONTACTS + CONTACT_CODE_KINDS.length),
 });
 export type ContactSection = z.infer<typeof ContactSection>;
 export const ProfileContactSection = ContactSection.extend({

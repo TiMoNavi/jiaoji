@@ -5,6 +5,7 @@ import { ContactInput, ContactKind } from "../me";
 import { Handle } from "../ids";
 import {
   ContactCodeSettings,
+  ContactCodeKind,
   ContactCodeAudience,
   ContactSection,
   ContactReader,
@@ -17,7 +18,6 @@ const Visible = z.object({ kind: ContactKind, label: z.string(), value: z.string
 
 const Stored = Visible.extend({ id: Uuid, audience: ContactAudience });
 
-const QrKind = z.enum(["wechat", "social"]);
 const ReadRevision = z.string().min(1).max(256);
 
 const SourceRef = z.strictObject({ event_id: Uuid, user_id: Uuid, grant_id: Uuid });
@@ -131,25 +131,22 @@ export const CONTACT_INTERNAL = {
   setQrAudience: method(
     z.strictObject({
       user_id: Uuid,
-      kind: QrKind,
+      kind: ContactCodeKind,
       audience: ContactCodeAudience,
       revision: z.string().min(1).max(256),
     }),
     ContactCodeSettings,
   ),
-  qrStatus: query(
-    z.object({ user_id: Uuid }),
-    z.object({ wechat: z.boolean(), social: z.boolean() }),
-  ),
+  qrStatus: query(z.object({ user_id: Uuid }), z.record(ContactCodeKind, z.boolean())),
   saveQr: method(
     z.object({
       user_id: Uuid,
-      kind: QrKind,
+      kind: ContactCodeKind,
       base64: z.string(),
       // 旧版上传界面承诺仅本人可见，缺省时绝不替用户开放。
       audience: ContactCodeAudience.optional(),
     }),
     Done,
   ),
-  removeQr: method(z.object({ user_id: Uuid, kind: QrKind }), Done),
+  removeQr: method(z.object({ user_id: Uuid, kind: ContactCodeKind }), Done),
 };
