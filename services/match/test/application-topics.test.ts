@@ -43,13 +43,13 @@ it("直接从已发布主页发起时，分别按两个读者取本场原话和�
   const result = await read();
   expect(MATCH_INTERNAL.applicationFacts.output.parse(result)).toEqual(result);
   expect(result.topics).toMatchObject({
-    automatic: "mine",
+    automatic: result.topics.items[0]!.id,
     revision: result.revision,
     items: [
-      { kind: "mine", mine: "校准室内定位", theirs: s.other.cite[0]!.text },
-      { kind: "theirs", mine: s.me.cite[0]!.text, theirs: "把误差记录画成路线图" },
+      { need_by: "mine", mine: "校准室内定位", theirs: s.other.cite[0]!.text },
+      { need_by: "theirs", mine: s.me.cite[0]!.text, theirs: "把误差记录画成路线图" },
       {
-        kind: "hello",
+        id: expect.stringMatching(/^t_/u),
         label: "只是想认识一下",
         mine: s.me.cite[0]!.text,
         theirs: s.other.cite[0]!.text,
@@ -68,7 +68,8 @@ it("推荐编号仍按原推荐复查，通过后才取两个方向的需要", a
   const reviewExposure = vi.fn(async () => new Set([s.target]));
   const request = { ...query, origin: undefined, recommendation_id: rows[0]!.recommendationId };
   const read = () => applicationFacts({ ...policy, reviewExposure }, request);
-  expect((await read()).topics.automatic).toBe("mine");
+  const { topics } = await read();
+  expect(topics.automatic).toBe(topics.items[0]!.id);
   expect(reviewExposure).toHaveBeenCalled();
   s.members[1]!.admission_id = randomUUID();
   await expect(read()).rejects.toMatchObject({ code: "conflict" });
@@ -83,11 +84,11 @@ it("可以同时请对方看定位和聊自己打样过的外壳，保留本人�
   s.needs.set(s.actor, needs("想找人排查定位漂移"));
   s.needs.set(s.target, needs("我想找人一起做手环外壳"));
   const { topics } = await read();
-  expect(topics.automatic).toBe("mine");
+  expect(topics.automatic).toBe(topics.items[0]!.id);
   expect(topics.items).toMatchObject([
-    { kind: "mine", theirs: offer.text },
-    { kind: "theirs", mine: shell.text },
-    { kind: "hello" },
+    { need_by: "mine", theirs: offer.text },
+    { need_by: "theirs", mine: shell.text },
+    { id: expect.stringMatching(/^t_/u) },
   ]);
 });
 
@@ -98,7 +99,7 @@ it("无意向、仅推荐和不相干的意向绝不自动选择，也不拿对�
     if (item) s.needs.set(s.actor, item);
     const result = await read();
     expect(result.topics.automatic).toBeNull();
-    expect(result.topics.items.map((item) => item.kind)).toEqual(["theirs", "hello"]);
+    expect(result.topics.items.map((item) => item.need_by)).toEqual(["theirs", undefined]);
     expect(JSON.stringify(result)).not.toContain("校准室内定位");
   }
 });
@@ -144,7 +145,7 @@ it("只会、希望、搭档负责，不能当成我做过", async () => {
   for (const text of ["我会画路线图", "希望做路线图", "队友画过路线图"]) {
     const offer = fact(text, "offer");
     s.me.rank = s.me.cite = [offer];
-    expect((await read()).topics.items.map((topic) => topic.kind)).toEqual(["hello"]);
+    expect((await read()).topics.items.map((topic) => topic.need_by)).toEqual([undefined]);
   }
 });
 
@@ -169,7 +170,7 @@ it("前一项已解决，后一项仍在求助时，只比较并引用后一项"
   const { s, read } = setup();
   s.other.rank = s.other.cite = [fact("我画过路线图")];
   s.needs.set(s.actor, needs("手环外壳已解决，想找人画路线图"));
-  expect((await read()).topics.items[0]).toMatchObject({ kind: "mine", mine: "想找人画路线图" });
+  expect((await read()).topics.items[0]).toMatchObject({ need_by: "mine", mine: "想找人画路线图" });
 });
 
 it.each(["想找人做手环外壳，只限周六", "想找人做手环外壳，周六下午"])(
@@ -192,7 +193,7 @@ it.each([
   s.me.rank = s.me.cite = [fact(text)];
   s.needs.clear();
   s.needs.set(s.target, needs("想找人画路线图"));
-  expect((await read()).topics.items.map((item) => item.kind)).toEqual(["hello"]);
+  expect((await read()).topics.items.map((item) => item.need_by)).toEqual([undefined]);
 });
 
 it("主页来路不能由漏传推荐编号推断，不能混传、自荐或跨场", async () => {

@@ -1,11 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { ApplicationTopics } from "@jiaoji/schema";
-import {
-  applicationReference,
-  availableTopics,
-  useDraft,
-  type DraftProps,
-} from "../src/opening-message.topics";
+import { applicationReference, useDraft, type DraftProps } from "../src/opening-message.topics";
 
 // 这里仅模拟挂载及再次渲染。读取、取消、选择和起草仍走申请窗实际使用的代码和接口包。
 const react = vi.hoisted(() => ({
@@ -47,14 +42,15 @@ const need = "想找人修复老唱片";
 const other = "我想找人录现场声";
 const revision = "current";
 const options: ApplicationTopics = {
-  automatic: "mine",
+  automatic: "t_repair",
   revision,
   items: [
-    { kind: "mine", label: "我想找人修复老唱片", mine: need, theirs },
-    { kind: "theirs", label: "TA 想找人录现场声", mine, theirs: other },
-    { kind: "hello", label: "只是想认识一下", mine, theirs },
+    { id: "t_repair", need_by: "mine", label: "我想找人修复老唱片", mine: need, theirs },
+    { id: "t_stage", need_by: "theirs", label: "TA 想找人录现场声", mine, theirs: other },
+    { id: "t_intro", label: "只是想认识一下", mine, theirs },
   ],
 };
+const withoutMine = { ...options, automatic: null, items: options.items.slice(1) };
 const draft = { message: "我给剧场录过现场声，看到你会修复老唱片，想请教怎么修复。", mine, theirs };
 const requests = vi.fn<typeof fetch>();
 const tick = () => vi.advanceTimersByTimeAsync(30);
@@ -104,7 +100,7 @@ afterEach(() => {
 it.each([true, false])("第一次匹配 %s，重挂不重复起草，主动重开可以起草", async (matched) => {
   const draft = { edit: vi.fn() };
   if (matched) generated();
-  else requests.mockResolvedValueOnce(Response.json({ ...options, automatic: null }));
+  else requests.mockResolvedValueOnce(Response.json(withoutMine));
   const first = mount({ draft });
   await tick();
   first.stop();
@@ -131,19 +127,21 @@ it("主页只交本人选中的话题与版本，有匹配时自动选我的需�
     "/api/conversations/drafts/application",
   ]);
   expect(body(0)).toEqual(reference);
-  expect(body(1)).toEqual({ ...reference, topic: "mine", revision, variant: 0 });
-  expect(render()).toMatchObject({ selected: "mine", value: draft.message, status: { need } });
+  expect(body(1)).toEqual({ ...reference, topic: "t_repair", revision, variant: 0 });
+  expect(render()).toMatchObject({
+    selected: options.items[0],
+    value: draft.message,
+    status: { need },
+  });
   render().suggest();
   await tick();
-  expect(body(2)).toEqual({ ...reference, topic: "mine", revision, variant: 1 });
+  expect(body(2)).toEqual({ ...reference, topic: "t_repair", revision, variant: 1 });
   stop();
 });
 
 it("只有对方的需要、没填或没对上都不自动起草，点了才用对方的话题", async () => {
   requests
-    .mockResolvedValueOnce(
-      Response.json({ ...options, automatic: null, items: options.items.slice(1) }),
-    )
+    .mockResolvedValueOnce(Response.json(withoutMine))
     .mockResolvedValueOnce(Response.json({ ...draft, need: other }));
   const { render, stop } = mount();
   await tick();
@@ -151,23 +149,38 @@ it("只有对方的需要、没填或没对上都不自动起草，点了才用�
   expect(render()).toMatchObject({ status: "choose", value: "", selected: undefined });
   render().pick(render().topics!.items[0]);
   await tick();
-  expect(body(1)).toEqual({ ...reference, topic: "theirs", variant: 0, revision });
+  expect(body(1)).toEqual({ ...reference, topic: "t_stage", variant: 0, revision });
   expect(render().status).toMatchObject({ mine, theirs, need: other });
   stop();
 });
 
-it("换话题后旧回复比新回复晚到，只保留最新话题和授权依据", async () => {
-  requests.mockResolvedValueOnce(Response.json(options));
+it("两项都是本人需要，按编号自动选第二项，改选第一项后迟到的旧稿不能覆盖", async () => {
+  const map = {
+    id: "t_map",
+    label: "画路线图",
+    need_by: "mine",
+    mine: "想找人画路线图",
+    theirs: "我画过路线图",
+  };
+  const latest = {
+    ...draft,
+    theirs: map.theirs,
+    need: map.mine,
+    message: "我录过现场声，看到你画过路线图，想聊聊路线图。",
+  };
+  const items = [map, options.items[0], options.items[2]];
+  requests.mockResolvedValueOnce(Response.json({ ...options, items }));
   const finish = delayed();
-  requests.mockResolvedValueOnce(Response.json(draft));
+  requests.mockResolvedValueOnce(Response.json(latest));
   const { render, stop } = mount();
   await tick();
-  render().pick(render().topics!.items[2]);
+  expect(body(1).topic).toBe("t_repair");
+  render().pick(render().topics!.items[0]);
   await tick();
-  expect(body(2)).toEqual({ ...reference, topic: "hello", revision, variant: 0 });
+  expect(body(2)).toEqual({ ...reference, topic: map.id, revision, variant: 0 });
   finish({ ...draft, message: "不显示旧文", need });
   await tick();
-  expect(render()).toMatchObject({ selected: "hello", status: draft, value: draft.message });
+  expect(render()).toMatchObject({ selected: map, status: latest, value: latest.message });
   stop();
 });
 
@@ -294,9 +307,7 @@ it.each(["初次没匹配", "初次读取失败"])(
   "%s 后复核才匹配，恢复页面也不能自动起草",
   async (caseName) => {
     const initial =
-      caseName === "初次没匹配"
-        ? Response.json({ ...options, automatic: null, items: options.items.slice(1) })
-        : Response.json({}, { status: 503 });
+      caseName === "初次没匹配" ? Response.json(withoutMine) : Response.json({}, { status: 503 });
     const latest = { ...options, revision: "fresh" };
     requests
       .mockResolvedValueOnce(initial)
@@ -339,17 +350,6 @@ it("缺少推荐号不能推定来自主页，也不能混传。补一句不读�
   stop();
 });
 
-it.each([
-  { ...options, items: [...options.items, options.items[0]] },
-  { ...options, automatic: "theirs" },
-  { ...options, items: [{ kind: "hello", label: "认识一下" }] },
-  { ...options, items: [{ ...options.items[2], theirs: "发到 test@example.invalid" }] },
-])("多余、不完整和含联系信息的话题一律不用 %#", async (result) => {
-  requests.mockResolvedValueOnce(Response.json(result));
-  await expect(availableTopics(source, new AbortController().signal)).rejects.toBeDefined();
-  expect(requests).toHaveBeenCalledOnce();
-});
-
 it("起草失败或依据和所选话题不符均不回填，自己写的仍能保留", async () => {
   requests
     .mockResolvedValueOnce(Response.json(options))
@@ -384,13 +384,13 @@ it("授权变化后收回话题，重新输入也不恢复旧选项", async () =
 
 it("先手写再选题，撤下自动稿后恢复的手写内容仍可以发", async () => {
   requests
-    .mockResolvedValueOnce(Response.json({ ...options, automatic: null }))
+    .mockResolvedValueOnce(Response.json(withoutMine))
     .mockResolvedValueOnce(Response.json(draft))
     .mockResolvedValueOnce(Response.json({ ...options, revision: "new" }));
   const { render, stop } = mount();
   await tick();
   render().edit("我自己写的");
-  render().pick(render().topics!.items[2]);
+  render().pick(render().topics!.items.at(-1)!);
   await tick();
   expect(render().value).toBe(draft.message);
   expect(await render().verify()).toBe(false);

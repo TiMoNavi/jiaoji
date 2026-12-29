@@ -1,6 +1,6 @@
 "use client";
 
-import type { ApplicationTopicKind } from "@jiaoji/schema";
+import type { ApplicationTopic } from "@jiaoji/schema";
 import { Cloud } from "./components/flow/cloud";
 import type { DraftStatus, useDraft } from "./opening-message.topics";
 
@@ -26,9 +26,9 @@ export function TopicPicker({ form, busy }: { form: Picker; busy: boolean }) {
           <div>
             {topics.items.map((item) => (
               <button
-                key={item.kind}
+                key={item.id}
                 type="button"
-                aria-pressed={selected === item.kind}
+                aria-pressed={selected?.id === item.id}
                 onClick={() => pick(item)}
               >
                 {item.label}
@@ -45,13 +45,13 @@ export function TopicPicker({ form, busy }: { form: Picker; busy: boolean }) {
   );
 }
 
-type Sources = { status: DraftStatus; selected?: ApplicationTopicKind };
+type Sources = { status: DraftStatus; selected?: ApplicationTopic };
 
 export function DraftSources({ status, selected }: Sources) {
   if (typeof status === "string" || !selected) return null;
-  const owner = selected === "mine" ? "你" : "TA";
+  const owner = selected.need_by === "mine" ? "你" : "TA ";
   return (
-    <details className="jj-opening-basis" key={selected}>
+    <details className="jj-opening-basis" key={selected.id}>
       <summary>
         {status.need ? "参考了" + owner + "的“这场想找”和双方原话" : "参考了你和 TA 的两段原话"}
       </summary>

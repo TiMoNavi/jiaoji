@@ -17,11 +17,11 @@ const mine = "我为校园开放日画了三条无障碍导览路线";
 const theirs = "我做过路线标注";
 const need = "想找人看看路线标注";
 const topics: ApplicationTopics = {
-  automatic: "mine",
+  automatic: "t_note",
   revision: "current",
   items: [
-    { kind: "mine", mine: need, theirs, label: "我想找人看看路线标注" },
-    { kind: "hello", mine, theirs, label: "只是想认识一下" },
+    { id: "t_note", need_by: "mine", mine: need, theirs, label: "我想找人看看路线标注" },
+    { id: "t_intro", mine, theirs, label: "只是想认识一下" },
   ],
 };
 const shared = { mine: [mine], theirs: [theirs], revision: "current", topics };

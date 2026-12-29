@@ -50,14 +50,14 @@ export async function availableTopics(source: EventPeer, signal: AbortSignal) {
 type Selection = { item: ApplicationTopic; revision: string };
 type Finish = (draft?: ApplicationDraft, changed?: boolean) => void;
 
-function matches(value: ApplicationDraft, selection?: Selection) {
+function matches(value: ApplicationDraft, selection: Selection) {
   if (![value.message, value.mine, value.theirs, value.need ?? value.mine].every(safe))
     return false;
-  if (!selection) return true;
   const { item } = selection;
-  if (item.kind === "mine") return item.mine === value.need && item.theirs === value.theirs;
-  if (item.kind === "theirs") return item.mine === value.mine && item.theirs === value.need;
-  return !value.need && item.mine === value.mine && item.theirs === value.theirs;
+  if (!!item.need_by !== !!value.need) return false;
+  return (["mine", "theirs"] as const).every(
+    (owner) => item[owner] === (owner === item.need_by ? value.need : value[owner]),
+  );
 }
 
 // 每次编辑、切换话题、换人或离开都废弃之前的回应，即使底层没有中止网络请求。
@@ -67,14 +67,14 @@ export function draftRequests() {
     current?.abort();
     current = undefined;
   }
-  async function start(source: EventPeer, variant: number, finish: Finish, selection?: Selection) {
+  async function start(source: EventPeer, variant: number, finish: Finish, selection: Selection) {
     cancel();
     const ref = applicationReference(source);
-    if (!ref || (ref.origin && !selection)) return;
+    if (!ref || !selection) return;
     const controller = (current = new AbortController());
     await Promise.resolve();
     if (controller.signal.aborted) return;
-    const choice = selection && { topic: selection.item.kind, revision: selection.revision };
+    const choice = { topic: selection.item.id, revision: selection.revision };
     try {
       const value = await draftApplication({ ...ref, variant, ...choice }, controller.signal);
       if (!controller.signal.aborted) finish(matches(value, selection) ? value : undefined);
@@ -104,8 +104,9 @@ export type DraftStatus =
   | ApplicationDraft;
 
 function automaticChoice(topics: ApplicationTopics) {
-  if (topics.automatic !== "mine") return;
-  const item = topics.items.find(({ kind }) => kind === "mine");
+  const item = topics.items.find(
+    ({ id, need_by }) => id === topics.automatic && need_by === "mine",
+  );
   if (item) return { item, revision: topics.revision };
 }
 
@@ -370,7 +371,7 @@ export function useDraft(props: DraftProps) {
     topics: available ? topics : undefined,
     pick: (item: ApplicationTopic) =>
       available && topics && choice.write({ item, revision: topics.revision }),
-    selected: available ? choice.selected?.item.kind : undefined,
+    selected: available ? choice.selected?.item : undefined,
     suggest: choice.suggest,
   };
 }

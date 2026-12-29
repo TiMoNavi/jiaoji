@@ -29,12 +29,12 @@ function checked(source: unknown) {
       !item.mine ||
       !item.theirs ||
       ![item.mine, item.theirs, item.label].every(usable) ||
-      (item.kind !== "mine" && !mine.includes(item.mine)) ||
-      (item.kind !== "theirs" && !theirs.includes(item.theirs))
+      (item.need_by !== "mine" && !mine.includes(item.mine)) ||
+      (item.need_by !== "theirs" && !theirs.includes(item.theirs))
     )
       throw changed();
   }
-  return { topics, mine: mine.filter(usable), theirs: theirs.filter(usable) };
+  return { topics, mine, theirs };
 }
 
 export function topicList(source: unknown): ApplicationTopics {
@@ -42,27 +42,31 @@ export function topicList(source: unknown): ApplicationTopics {
 }
 
 function basis(data: ReturnType<typeof checked>, selected: ApplicationTopic) {
-  if (selected.kind === "hello") return { mine: selected.mine, theirs: selected.theirs };
-  if (selected.kind === "mine")
-    return { mine: data.mine[0], theirs: selected.theirs, need: selected.mine };
-  return { mine: selected.mine, theirs: data.theirs[0], need: selected.theirs };
+  const { mine, theirs, need_by: owner } = selected;
+  if (!owner) return { mine, theirs };
+  // 取材服务按各自需要的顺序放置对应自述。外部选择只认本版编号。
+  const choices = data.topics.items.filter((item) => item.need_by === owner);
+  const index = choices.findIndex((item) => item.id === selected.id);
+  const context = choices.length === 1 ? data[owner].find(usable) : data[owner][index];
+  if (!context || !usable(context)) throw changed();
+  return { mine, theirs, [owner]: context, need: selected[owner] };
 }
 
 function prepare(source: unknown, input: ApplicationDraftInput) {
   const data = checked(source);
   const { items, automatic, revision } = data.topics;
   // 旧客户端没选话题时也只接受本场本人有匹配需要的情况，不能按第一项兜底。
-  const topic = input.topic ?? (input.recommendation_id ? automatic : null);
-  const selected = items.find((item) => item.kind === topic);
+  const id = input.topic ?? (input.recommendation_id ? automatic : null);
+  const selected = items.find((item) => item.id === id);
   if (!selected || (input.topic && input.revision !== revision)) throw changed();
   const facts = basis(data, selected);
   if (!facts.mine || !facts.theirs) throw changed();
   return {
-    prompt: { topic, ...facts, variant: input.variant ?? 0 },
+    prompt: { topic: selected.need_by ?? "hello", ...facts, variant: input.variant ?? 0 },
     check(raw: unknown) {
       // 依据来自本次读取，不允许模型重填、替换或拼接原话。
       const draft = ApplicationDraft.parse({ ...facts, ...reply.parse(raw) });
-      if (!validMessage(draft, selected.kind)) throw new Error("申请依据不符");
+      if (!validMessage(draft, selected.need_by)) throw new Error("申请依据不符");
       return draft;
     },
   };

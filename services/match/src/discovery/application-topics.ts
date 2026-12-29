@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import {
   isDraftSource,
   MemberNeed,
@@ -33,12 +34,15 @@ async function currentNeeds(options: DiscoveryOptions, reader: Frame, author: st
   const result = await options.needs.evidence(reader.actor, reader.event.id, [author]);
   const needs = eventNeed(reader.event, result.get(author));
   if (!needs || !needsVisible(needs)) return [];
-  return needs.rank.filter(
-    (item) =>
-      MemberNeed.safeParse(item).success &&
-      usable(item.text) &&
-      (!needs.memberTexts || needs.memberTexts.includes(item.text)),
-  );
+  // 存储返回的先后不是授权变化，同一批原话换序不应该令正在编辑的版本失效。
+  return needs.rank
+    .filter(
+      (item) =>
+        MemberNeed.safeParse(item).success &&
+        usable(item.text) &&
+        (!needs.memberTexts || needs.memberTexts.includes(item.text)),
+    )
+    .sort((a, b) => a.id.localeCompare(b.id));
 }
 
 export async function applicationSide(
@@ -65,7 +69,10 @@ function related(facts: EvidenceFact[], need: string) {
 function label(need: string, mine: boolean) {
   const words = need.replace(/^(?:本人|我)(?!们|的)/u, "").replace(/[。！？?!]$/u, "");
   const shortened = Array.from(words);
-  const brief = shortened.length > 20 ? shortened.slice(0, 19).join("") + "…" : words;
+  const brief =
+    shortened.length > 20
+      ? shortened.slice(0, 8).join("") + "…" + shortened.slice(-11).join("")
+      : words;
   if (/^(?:想|希望|需要|在找|正在找|找|缺)/u.test(brief)) return (mine ? "我" : "TA ") + brief;
   return (mine ? "我想聊" : "TA 想聊") + brief;
 }
@@ -126,52 +133,108 @@ function experience(fact: EvidenceFact) {
     .filter((line) => performed(line.text));
 }
 
-function matched(asking: Side, answering: Side, mine: boolean): ApplicationTopic | undefined {
-  const requests = asking.needs.flatMap(activeRequests);
-  if (!requests.length) return;
+type Author = NonNullable<ApplicationTopic["need_by"]>;
+type Candidate = {
+  item: ApplicationTopic;
+  request: string;
+  subject: string;
+  coverage: number;
+  overlap: number;
+};
+
+function subjectOf(need: string) {
+  return need
+    .normalize("NFKC")
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]/gu, "")
+    .replace(/^(?:本人|我)(?:也|还)?(?=想|希望|找|需|请|求|缺)/u, "");
+}
+
+function identify(item: Omit<ApplicationTopic, "id">): ApplicationTopic {
+  const digest = createHash("sha256").update(JSON.stringify(item)).digest("base64url");
+  return { ...item, id: "t_" + digest.slice(0, 20) };
+}
+
+function candidates(asking: Side, answering: Side, author: Author): Candidate[] {
+  const mine = author === "mine";
   const facts = mine ? answering.facts.map(forComparison) : answering.facts.flatMap(experience);
-  const proof =
-    helpFor(requests, facts, answering.facts) ??
-    (mine ? sharedInterest(requests, asking.facts, facts)?.candidate : undefined);
-  const need = proof?.publicRequest;
-  const support = answering.facts.find((fact) => fact.id === proof?.id);
-  if (!need || !support) return;
-  return {
-    kind: mine ? "mine" : "theirs",
-    label: label(need, mine),
-    mine: mine ? need : support.text,
-    theirs: mine ? support.text : need,
-  };
+  const evidence = new Map(answering.facts.map((fact) => [fact.id, fact]));
+  const found: Candidate[] = [];
+  for (const request of asking.needs.flatMap(activeRequests)) {
+    const proof =
+      helpFor([request], facts, answering.facts) ??
+      (mine ? sharedInterest([request], asking.facts, facts)?.candidate : undefined);
+    if (!proof?.publicRequest) continue;
+    const support = evidence.get(proof.id);
+    if (!support) continue;
+    const need = proof.publicRequest;
+    const wanted = topics(need);
+    const shared = [...wanted].filter((term) => proof.terms.has(term));
+    if (!shared.length) continue;
+    const item = identify({
+      need_by: author,
+      label: label(need, mine),
+      mine: mine ? need : support.text,
+      theirs: mine ? support.text : need,
+    });
+    found.push({
+      item,
+      request: subjectOf(need),
+      subject: JSON.stringify(shared.sort()),
+      coverage: shared.length / wanted.size,
+      overlap: shared.length,
+    });
+  }
+  return found;
+}
+
+function bestFirst(a: Candidate, b: Candidate) {
+  return b.coverage - a.coverage || b.overlap - a.overlap || a.item.id.localeCompare(b.item.id);
 }
 
 export function chooseTopics(mine: Side, theirs: Side): Omit<ApplicationTopics, "revision"> {
-  const direct = matched(mine, theirs, true);
-  const reverse = matched(theirs, mine, false);
+  const pool = [...candidates(mine, theirs, "mine"), ...candidates(theirs, mine, "theirs")].sort(
+    bestFirst,
+  );
+  // 本人有匹配时必须给出它。余下位置按双方真实匹配度竞争，也可以来自同一位。
+  const first = pool.find(({ item }) => item.need_by === "mine") ?? pool[0];
   const items: ApplicationTopic[] = [];
-  if (direct) items.push(direct);
-  if (reverse) items.push(reverse);
-  items.push({
-    kind: "hello",
-    label: "只是想认识一下",
-    mine: mine.facts[0]!.text,
-    theirs: theirs.facts[0]!.text,
-  });
-  return { items, automatic: direct ? "mine" : null };
+  if (first) {
+    items.push(first.item);
+    const next = pool.find(
+      (other) =>
+        other.subject !== first.subject &&
+        other.request !== first.request &&
+        other.item.label !== first.item.label,
+    );
+    if (next) items.push(next.item);
+  }
+  items.push(
+    identify({
+      label: "只是想认识一下",
+      mine: mine.facts[0]!.text,
+      theirs: theirs.facts[0]!.text,
+    }),
+  );
+  const automatic = items.find((item) => item.need_by === "mine")?.id ?? null;
+  return { items, automatic };
 }
 
-// 优先保留与需要相关的自述，以及已选中的那条依据。浏览器不接收全部候选事实。
-function lines(side: Side, selected?: string, need?: string) {
-  const texts = side.facts.map((item) => item.text);
-  if (selected) texts.unshift(selected);
-  if (need) texts.unshift(related(side.facts, need));
-  return [...new Set(texts)].slice(0, 12);
+// 先留出各项所用原话的位置，不能被未选中的前十二条经历挤掉。
+function lines(side: Side, owner: Author, items: ApplicationTopic[]) {
+  const context = items
+    .filter((item) => item.need_by === owner)
+    .map((item) => related(side.facts, item[owner]));
+  const quotes = items.filter((item) => item.need_by !== owner).map((item) => item[owner]);
+  // 内部接口按该方需求的先后保留对应自述；两项用同一条时也要各占一位。
+  const rest = new Set([...quotes, ...side.facts.map((fact) => fact.text)]);
+  for (const text of context) rest.delete(text);
+  return [...context, ...rest].slice(0, 12);
 }
 
 export function material(mine: Side, theirs: Side, selection: ApplicationTopics) {
-  const direct = selection.items.find((item) => item.kind === "mine");
-  const reverse = selection.items.find((item) => item.kind === "theirs");
   return {
-    mine: lines(mine, reverse?.mine, direct?.mine),
-    theirs: lines(theirs, direct?.theirs, reverse?.theirs),
+    mine: lines(mine, "mine", selection.items),
+    theirs: lines(theirs, "theirs", selection.items),
   };
 }

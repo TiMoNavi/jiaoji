@@ -2,7 +2,7 @@ import {
   canAskDraftExperience,
   isDraftSource,
   type ApplicationDraft,
-  type ApplicationTopicKind,
+  type ApplicationTopic,
 } from "@jiaoji/schema";
 import { redactMaterial } from "@jiaoji/server";
 
@@ -145,7 +145,7 @@ function statementMatches(
   statement: string,
   actor: Actor | undefined,
   draft: ApplicationDraft,
-  topic: ApplicationTopicKind,
+  topic: ApplicationTopic["need_by"],
 ) {
   if (!statement.replace(conversation, "").trim()) return "empty";
   if (!actor) return;
@@ -173,7 +173,7 @@ function specificAsk(clause: string, sources: string[]) {
   );
 }
 
-function backed(draft: ApplicationDraft, topic: ApplicationTopicKind) {
+function backed(draft: ApplicationDraft, topic: ApplicationTopic["need_by"]) {
   const { message, mine, theirs, need } = draft;
   const all = need ? [mine, theirs, need] : [mine, theirs];
   if (need && !mentions(message, need)) return false;
@@ -201,7 +201,7 @@ function backed(draft: ApplicationDraft, topic: ApplicationTopicKind) {
   return aboutMe && aboutYou && invitation;
 }
 
-export function validMessage(draft: ApplicationDraft, topic: ApplicationTopicKind = "hello") {
+export function validMessage(draft: ApplicationDraft, topic?: ApplicationTopic["need_by"]) {
   const { message } = draft;
   return isDraftSource(message) && redactMaterial(message) === message && backed(draft, topic);
 }

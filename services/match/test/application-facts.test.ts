@@ -70,7 +70,7 @@ it("只给出对方作为读者能引用的原话，核对原推荐，不再申�
       automatic: null,
       items: [
         {
-          kind: "hello",
+          id: expect.stringMatching(/^t_/u),
           label: "只是想认识一下",
           mine: reverse.extra.text,
           theirs: s.other.cite[0]!.text,
