@@ -84,3 +84,11 @@ export interface ContestData {
   /** 公布后所有人可见；公布前只有主办方能看到实时汇总 */
   results: ContestResult[] | null;
 }
+
+export function contestSource(config: ContestConfig): ContestSource {
+  return config.source ?? "entries";
+}
+
+export function contestScoring(config: ContestConfig): ContestScoring {
+  return config.scoring ?? "combined";
+}

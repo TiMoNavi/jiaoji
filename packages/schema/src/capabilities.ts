@@ -22,6 +22,7 @@ export interface Capability {
   tools: readonly string[];
   /** 一项能力可以有多个来源。旧场保留原开关，新来源不自动得到授权。 */
   sources?: readonly ActivityKind[];
+  defaultEnabled?: boolean;
 }
 
 export function blockCapabilities(descriptions: readonly BlockDescription[]): Capability[] {
@@ -42,7 +43,16 @@ export function blockCapabilities(descriptions: readonly BlockDescription[]): Ca
         throw new Error("同一助手能力的名称、可见范围和说明必须一致 " + name);
       const tools = [...new Set([...(earlier?.tools ?? []), tool])];
       const sources = [...new Set([...(earlier?.sources ?? []), block.kind as ActivityKind])];
-      directory.set(name, { name, label, description, audience, effect: "read", tools, sources });
+      directory.set(name, {
+        name,
+        label,
+        description,
+        audience,
+        effect: "read",
+        tools,
+        sources,
+        defaultEnabled: entry.defaultEnabled === true,
+      });
     }
   }
   return [...directory.values()].sort(

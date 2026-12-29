@@ -44,7 +44,8 @@
       "description": "现在、接下来和收藏的环节",
       "read": "public",
       "audience": "member",
-      "order": 20
+      "order": 20,
+      "defaultEnabled": true
     },
     {
       "capability": "activity.mine",
@@ -53,7 +54,8 @@
       "description": "提问的人自己的签到、队伍、项目和任务",
       "read": "own_progress",
       "audience": "member",
-      "order": 70
+      "order": 70,
+      "defaultEnabled": true
     }
   ]
 }

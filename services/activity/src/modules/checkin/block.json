@@ -52,7 +52,8 @@
       "description": "提问的人自己的签到、队伍、项目和任务",
       "read": "own_progress",
       "audience": "member",
-      "order": 70
+      "order": 70,
+      "defaultEnabled": true
     }
   ],
   "reportSummary": {

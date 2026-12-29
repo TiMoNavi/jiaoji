@@ -28,6 +28,7 @@
   },
   "ai": [],
   "integration": {
-    "initial": "linked"
+    "initial": "linked",
+    "dependsOn": "plaza"
   }
 }

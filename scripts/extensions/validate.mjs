@@ -40,6 +40,7 @@ const topLevel = new Set([
   "pages",
   "collection",
   "integration",
+  "assistantBeforeOpening",
   "automation",
   "external",
 ]);
@@ -79,9 +80,20 @@ function inspectAI(feature, kind) {
   const where = kind + ".ai";
   onlyKeys(
     feature,
-    new Set(["capability", "tool", "label", "description", "read", "audience", "order"]),
+    new Set([
+      "capability",
+      "tool",
+      "label",
+      "description",
+      "read",
+      "audience",
+      "order",
+      "defaultEnabled",
+    ]),
     where,
   );
+  if (feature.defaultEnabled !== undefined)
+    assert(typeof feature.defaultEnabled === "boolean", where + " 默认权限只接受布尔值");
   if (feature.order !== undefined)
     assert(Number.isSafeInteger(feature.order), where + " 需要有效排序值");
   assert(
@@ -160,6 +172,11 @@ export function inspectBlock(block, kind) {
   inspectKey(kind);
   onlyKeys(block, topLevel, kind);
   assert.equal(block.kind, kind, kind + " 的 kind 应与目录名相同");
+  if (block.assistantBeforeOpening !== undefined)
+    assert(
+      block.engine === "native" && typeof block.assistantBeforeOpening === "boolean",
+      kind + " 不能在开放前提供信息",
+    );
   assert(engines.includes(block.engine), kind + " 的 engine 不正确");
   assert(Number.isInteger(block.version) && block.version > 0, kind + " 需要版本号");
   assert(Number.isSafeInteger(block.order), kind + " 需要整数排序");

@@ -1,4 +1,6 @@
 /** 板块用各自的 block.json 说明，由目录生成注册索引。服务只运行仓库内受信任的实现。 */
+import type { Row, Snapshot } from "./service/types";
+import type { RecordRow } from "./moderation/records";
 import type { ActivityIntegration } from "./integration";
 import type {
   ActivityKind,
@@ -142,6 +144,19 @@ export interface ActivityModule<Config, State> extends ActivityIntegration {
   config: z.ZodType<Config>;
   defaultConfig: () => Config;
   initialState: () => State;
+  /** 入场、退出和配置修改后，以当前入场重新核对人员身份。 */
+  currentRow?: (row: Row, admissions: ReadonlyMap<string, string>) => Row;
+  bindState?: (state: State, config: Config, admissions: ReadonlyMap<string, string>) => State;
+  /** 删除上游和改接来源共用的兼容处理，在场次写入锁内进行。 */
+  detach?: (row: Row, source: Row, snapshot: Snapshot) => Pick<Row, "config" | "links" | "state">;
+  prepareResources?: (source: Row, snapshot: Snapshot, upstream: Partial<Resources>) => void;
+  reportable?: (
+    row: Row,
+    kind: RecordRow["targetKind"],
+    id: string,
+    members: Snapshot["members"],
+  ) => boolean;
+  redact?: (row: Row, report: RecordRow, rows: Row[]) => boolean;
   /** 检查配置和接入的上游对不对得上 */
   validate?: (config: Config, upstream: Record<string, { kind: string; config: unknown }>) => void;
   actions: Record<string, ModuleAction<Config, State>>;

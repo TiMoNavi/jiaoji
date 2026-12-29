@@ -32,6 +32,7 @@ const setup = z.strictObject({
 });
 const shape = z.strictObject({
   id: EventTemplateId,
+  default: z.literal(true).optional(),
   kind: EventKind,
   name: line.max(32),
   hint: line.max(200),
@@ -51,6 +52,11 @@ const shape = z.strictObject({
 export type StartingTemplate = z.infer<typeof shape>;
 const entries = z.record(EventTemplateId, shape).parse(templateData);
 export const startingTemplates = templateIds.map((id) => entries[id]);
+const standard = startingTemplates.filter((entry) => entry.default);
+if (standard.length !== 1) throw new Error("请选择唯一的默认活动类型");
+export const defaultTemplateId: EventTemplateId = standard[0]!.id;
+export const defaultEventKind: EventKind = standard[0]!.kind;
+
 export function eventTemplate(id: EventTemplateId) {
   if (!Object.hasOwn(entries, id)) throw new Error("找不到活动的起始配置");
   return entries[id];

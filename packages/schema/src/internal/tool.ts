@@ -1,5 +1,6 @@
 /** 各服务提供给对话服务的 AI 工具的内部接口。改这里只影响它的提供方和调用方。 */
 import { z } from "zod";
+import { ActivityKind } from "../activity";
 import { IsoDateTime, Uuid } from "../common";
 import { method, query } from "./common";
 
@@ -21,6 +22,8 @@ export const ToolOwner = z.object({
   /** 仅活动助手携带，取自服务端本轮核验过的活动，不从工具参数读取。 */
   eventId: Uuid.optional(),
   conversation: ToolConversation.optional(),
+  /** 只由助手授权层逐次计算，不能从模型或浏览器请求复制。 */
+  activitySources: z.array(ActivityKind).max(64).optional(),
 });
 export type ToolOwner = z.infer<typeof ToolOwner>;
 

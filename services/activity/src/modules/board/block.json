@@ -50,7 +50,8 @@
       "description": "已经提交的项目和做项目的人",
       "read": "published",
       "audience": "member",
-      "order": 40
+      "order": 40,
+      "defaultEnabled": true
     },
     {
       "capability": "activity.mine",
@@ -59,7 +60,8 @@
       "description": "提问的人自己的签到、队伍、项目和任务",
       "read": "own_progress",
       "audience": "member",
-      "order": 70
+      "order": 70,
+      "defaultEnabled": true
     },
     {
       "capability": "people.activity",
@@ -68,7 +70,8 @@
       "description": "某个人在本场公开的队伍、项目、名次和奖项",
       "read": "published",
       "audience": "member",
-      "order": 80
+      "order": 80,
+      "defaultEnabled": true
     }
   ]
 }

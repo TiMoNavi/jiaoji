@@ -177,5 +177,6 @@
         "via": "discover"
       }
     }
-  ]
+  ],
+  "default": true
 }

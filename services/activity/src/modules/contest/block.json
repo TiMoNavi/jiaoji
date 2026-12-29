@@ -82,7 +82,19 @@
       "description": "赛道、评分项、截止时间和已公布的名次",
       "read": "published",
       "audience": "member",
-      "order": 50
+      "order": 50,
+      "defaultEnabled": true
+    },
+    {
+      "capability": "people.activity",
+      "tool": "activity.person",
+      "label": "某人的活动轨迹",
+      "description": "某个人在本场公开的队伍、项目、名次和奖项",
+      "read": "published",
+      "audience": "member",
+      "order": 80,
+      "defaultEnabled": true
     }
-  ]
+  ],
+  "assistantBeforeOpening": true
 }

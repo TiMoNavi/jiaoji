@@ -57,9 +57,24 @@ export function validateToolSources(blocks) {
   for (const block of blocks)
     for (const access of block.ai) {
       const { capability, tool, read, audience, label, description, order } = access;
-      const signature = JSON.stringify([read, audience, label, description, order]);
+      if (block.engine !== "native" && access.defaultEnabled)
+        throw new Error(block.kind + " 新增能力必须默认关闭");
+      if (block.engine === "external" || block.engine === "widget")
+        throw new Error(block.kind + " 不能向助手提供工具");
+      if (block.engine !== "native" && (tool === "activity.organizer" || block.ai.length > 1))
+        throw new Error(block.kind + " 不能覆盖已有工具");
+      const signature = JSON.stringify([
+        read,
+        audience,
+        label,
+        description,
+        order,
+        access.defaultEnabled,
+      ]);
       if (declarations.has(capability) && declarations.get(capability) !== signature)
         throw new Error(block.kind + " 助手能力范围不一致 " + capability);
+      if (providers.has(tool) && (!access.defaultEnabled || block.engine !== "native"))
+        throw new Error(block.kind + " 不能借用其他能力的工具 " + tool);
       if (providers.has(tool) && providers.get(tool) !== capability)
         throw new Error(block.kind + " 重复借用其他能力的工具 " + tool);
       if (block.engine !== "native" && (tool !== "activity." + block.kind || capability !== tool))
