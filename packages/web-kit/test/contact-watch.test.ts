@@ -136,6 +136,75 @@ it("缩略图和放大图同时失败只补查一次，坏图反复失败和旧�
   watch.stop();
 });
 
+it.each(["not_found", "conflict"] as const)(
+  "接口先报 %s，补查询到新凭据但图依然坏，不应再次补查",
+  async (code) => {
+    const watch = start();
+    await vi.advanceTimersByTimeAsync(0);
+    const replacement = {
+      ...panel,
+      items: [{ kind: "wechat" as const, ticket: ticket + "-fresh" }],
+    };
+    watch.read
+      .mockRejectedValueOnce(new ApiFailure(code, "权限变化"))
+      .mockResolvedValue(replacement);
+    await vi.advanceTimersByTimeAsync(2000);
+    const retried = watch.last().current!;
+    expect(retried.panel).toEqual(replacement);
+    watch.imageFailed(retried);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(watch.read).toHaveBeenCalledTimes(3);
+    expect(watch.last()).toMatchObject({ masked: [], error: expect.stringContaining("二维码") });
+    watch.stop();
+  },
+);
+
+it("补查后只有当前凭据的真实图片加载成功，下一次独立的授权变动才可再补查", async () => {
+  const watch = start();
+  await vi.advanceTimersByTimeAsync(0);
+  const previous = watch.last().current!;
+  watch.read.mockRejectedValueOnce(new ApiFailure("conflict", "权限变化"));
+  await vi.advanceTimersByTimeAsync(2000);
+  const current = watch.last().current!;
+  watch.imagesLoaded(current);
+  watch.read.mockResolvedValue(available);
+  watch.imageFailed(current);
+  watch.imagesLoaded(previous);
+  await vi.advanceTimersByTimeAsync(500);
+  expect(watch.last().current?.panel).toEqual(available);
+  expect(watch.read).toHaveBeenCalledTimes(4);
+  watch.stop();
+});
+
+it("旧图片的成功回调不能解除补查限制，重新聚焦和网络恢复也不能重发", async () => {
+  const watch = start();
+  await vi.advanceTimersByTimeAsync(0);
+  const stale = watch.last().current!;
+  watch.imageFailed(stale);
+  await vi.advanceTimersByTimeAsync(500);
+  watch.imagesLoaded(stale);
+  watch.imageFailed(watch.last().current!);
+  window.dispatchEvent(new Event("focus"));
+  window.dispatchEvent(new Event("online"));
+  window.dispatchEvent(Object.assign(new Event("storage"), { key: contactChangeSignal }));
+  await vi.advanceTimersByTimeAsync(60000);
+  expect(watch.read).toHaveBeenCalledTimes(2);
+  expect(watch.last().error).toContain("二维码");
+  watch.stop();
+});
+
+it("首次读取尚未返回时账号变化，旧窗口不能因焦点、联网或联系栏通知重新读取", async () => {
+  const watch = start();
+  window.dispatchEvent(new Event("jiaoji-account"));
+  window.dispatchEvent(new Event("focus"));
+  window.dispatchEvent(new Event("online"));
+  window.dispatchEvent(Object.assign(new Event("storage"), { key: contactChangeSignal }));
+  await vi.advanceTimersByTimeAsync(60000);
+  expect(watch.read).toHaveBeenCalledOnce();
+  expect(watch.last()).toMatchObject({ masked: [], error: expect.stringContaining("账号") });
+  watch.stop();
+});
+
 it("图片失效后补查又遇到接口拒绝，共用一次机会，不能交替重发", async () => {
   const watch = start();
   await vi.advanceTimersByTimeAsync(0);

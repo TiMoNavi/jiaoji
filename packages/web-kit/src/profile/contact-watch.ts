@@ -66,30 +66,23 @@ function readControls({ read, update }: Review) {
 
 // 读取和图片失败共用一次补查。读到凭据不代表图片已加载，持续坏图不能触发循环。
 function recovery() {
-  let pending = false;
-  let imageRetried = false;
+  let spent = false;
   let error: string | undefined;
   function failed(cause: unknown, image = false) {
     const code = cause instanceof ApiFailure ? cause.code : undefined;
     const changed = code === "not_found" || code === "conflict";
-    if (!pending && (image ? !imageRetried : changed || code === "network")) {
-      pending = true;
-      if (image) imageRetried = true;
+    if (!spent && (image || changed || code === "network")) {
+      spent = true;
       return code === "network" ? 5000 : 500;
     }
     error = errorText(cause);
   }
-  function accepted(hasImage: boolean) {
-    pending = false;
-    if (!hasImage) imageRetried = false;
-  }
   return {
     failed,
-    accepted,
     error: () => error,
     reset() {
       error = undefined;
-      accepted(false);
+      spent = false;
     },
   };
 }
@@ -130,7 +123,7 @@ function schedule(controls: ReturnType<typeof readControls>) {
     try {
       const { delay, image } = await controls.load(signal);
       if (signal.aborted) return;
-      retry.accepted(image);
+      if (!image) retry.reset();
       queue.later(check, delay);
     } catch (error) {
       if (!signal.aborted) fail(error);
@@ -138,11 +131,8 @@ function schedule(controls: ReturnType<typeof readControls>) {
   }
   return {
     check,
+    fail,
     reset: retry.reset,
-    imageFailed(view: LivePanel) {
-      if (!stopped && controls.active(view))
-        fail(new Error("二维码暂时无法查看，请重新核对授权。"), true);
-    },
     hide(error?: string, reset?: boolean) {
       queue.cancel();
       controls.lock(error ?? retry.error(), reset);
@@ -160,7 +150,8 @@ function permissionEvents(
   resume: () => void,
   options: AddEventListenerOptions,
 ) {
-  const account = () => poll.hide("登录账号已变化，请重新打开主页。", true);
+  const account = () =>
+    poll.fail(new ApiFailure("unauthorized", "登录账号已变化，请重新打开主页。"));
   window.addEventListener("jiaoji-account", account, options);
   window.addEventListener(
     "storage",
@@ -207,7 +198,8 @@ function visibility(poll: ReturnType<typeof schedule>, options: AddEventListener
 
 /** 后台页、断线和切换账号立即移除明文、临时地址和弹层，恢复时先按当前身份重读。 */
 export function watchContacts(review: Review) {
-  const poll = schedule(readControls(review));
+  const controls = readControls(review);
+  const poll = schedule(controls);
   const events = new AbortController();
   const resume = visibility(poll, { signal: events.signal });
   return {
@@ -215,7 +207,12 @@ export function watchContacts(review: Review) {
       poll.reset();
       resume();
     },
-    imageFailed: poll.imageFailed,
+    imagesLoaded(view: LivePanel) {
+      if (controls.active(view)) poll.reset();
+    },
+    imageFailed(view: LivePanel) {
+      if (controls.active(view)) poll.fail(new Error("二维码暂时无法查看，请重新核对授权。"), true);
+    },
     conceal: poll.hide,
     stop() {
       events.abort();
