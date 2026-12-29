@@ -1,5 +1,5 @@
 import { memberCan } from "@jiaoji/policy";
-import { PhaseSchedule, type EventProfile } from "@jiaoji/schema";
+import { eventTemplate, PhaseSchedule, type EventProfile } from "@jiaoji/schema";
 import type { EventRow } from "../service/types";
 import type { EventRuntime } from "../service/runtime";
 import { notFound } from "../service/access";
@@ -17,13 +17,13 @@ export function gapAt(row: EventRow, profile: EventProfile, now: Date) {
 
 function upgrade(row: EventRow, profile: EventProfile) {
   const draft = proposed(row, profile.version + 1, profile.template_id);
-  // 复用旧键的内容。旧会议的晚宴仍在原档，预览明确说明合入交流段。
+  const original = currentGuides(profile.template_id ?? profile.kind, profile.phases);
   return draft.phases.map((p) => {
-    const old = profile.phases.find((item) => p.id === item.id);
+    const old = original.find((item) => p.id === item.id);
     if (!old) return p;
     return {
       ...p,
-      label: p.id === "after" ? p.label : old.label.trim() || p.label,
+      label: p.period === "after" ? p.label : old.label.trim() || p.label,
       goal: old.goal.trim() || p.goal,
       guide: old.guide ?? p.guide,
     };
@@ -41,6 +41,12 @@ export function scheduleView(
   const legacy = !!saved && !plan.phase_source;
   const ended = row.status === "published" && endedAt(row.info, now);
   const preview = legacy && manager && !ended;
+  const notes = eventTemplate(template).legacyNotes;
+  const note =
+    preview &&
+    plan.phases
+      .map((p) => (notes && Object.hasOwn(notes, p.id) ? notes[p.id] : undefined))
+      .find(Boolean);
   return PhaseSchedule.parse({
     event_id: row.id,
     revision: row.phaseRevision,
@@ -55,9 +61,7 @@ export function scheduleView(
     next_at: row.nextPhaseAt?.toISOString() ?? null,
     in_gap: gapAt(row, plan, now),
     ...(preview ? { upgrade_preview: currentGuides(template, upgrade(row, plan)) } : {}),
-    ...(preview && plan.phases.some((p) => p.id === "dinner")
-      ? { upgrade_note: "晚宴归入交流段，请核对新时间。旧档案和原日程仍会保留。" }
-      : {}),
+    ...(note ? { upgrade_note: note } : {}),
   });
 }
 

@@ -40,20 +40,19 @@ export function proposed(
     audience: row.audience,
     capacity: row.info.capacity,
     start: row.info.starts_at,
+    untimed: row.info.untimed,
     end: row.info.ends_at,
     version,
   });
 }
 
 export function checkSchedule(row: EventRow, profile: EventProfile) {
-  if (!row.info.starts_at || !row.info.ends_at) {
-    throw new AppError("validation_failed", "请先填写活动开始和结束时间");
-  }
   validateSchedule(
     profile.phases,
     profile.template_id ?? profile.kind,
-    new Date(row.info.starts_at),
-    new Date(row.info.ends_at),
+    row.info.starts_at ? new Date(row.info.starts_at) : null,
+    row.info.ends_at ? new Date(row.info.ends_at) : null,
+    row.info.untimed,
   );
 }
 
@@ -73,6 +72,26 @@ function revise(row: EventRow, previous: EventProfile | undefined) {
     return proposed(row, version);
   }
   const defaults = proposed(row, version, previous.template_id);
+  // 已开场改成手动时，保留正在显示的步骤和后续安排。
+  if (
+    previous.phase_source === "default" &&
+    row.activePhase &&
+    row.info.untimed &&
+    previous.phases.some((phase) => phase.starts_at || phase.until)
+  ) {
+    const phases = previous.phases.map((phase) => {
+      const step = { ...phase };
+      delete step.starts_at;
+      delete step.until;
+      return step;
+    });
+    return {
+      ...defaults,
+      phases,
+      phase_source: "organizer" as const,
+      time_zone: previous.time_zone,
+    };
+  }
   return {
     ...previous,
     version,

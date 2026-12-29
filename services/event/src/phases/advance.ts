@@ -1,6 +1,6 @@
 import { and, eq, lte } from "drizzle-orm";
 import { outbox, type Db } from "@jiaoji/db";
-import { outboxMessage, type EventProfile } from "@jiaoji/schema";
+import { outboxMessage, phaseAttributes, type EventProfile } from "@jiaoji/schema";
 import { events } from "../db";
 import { lockedRow, notFound } from "../service/access";
 import { endedAt } from "../service/presentation";
@@ -8,11 +8,13 @@ import { latestProfile, readWithProfile } from "../service/profile";
 import type { EventRow, Transaction } from "../service/types";
 import { phaseAt } from "./clock";
 
-function choice(row: EventRow, profile: EventProfile, now: Date, manual: string | null) {
+export function choice(row: EventRow, profile: EventProfile, now: Date, manual: string | null) {
   if (row.status !== "published" || !profile.phase_source)
     return { id: null, next: null, manual: null };
-  if (endedAt(row.info, now)) return { id: "after", next: null, manual: null };
-  return { ...phaseAt(profile.phases, now, manual), manual };
+  const template = profile.template_id ?? profile.kind;
+  const phases = profile.phases.map((phase) => ({ ...phase, ...phaseAttributes(template, phase) }));
+  const end = row.info.ends_at ? new Date(row.info.ends_at) : null;
+  return { ...phaseAt(phases, now, manual, end), manual: endedAt(row.info, now) ? null : manual };
 }
 
 type Options = { manual?: string | null; revised?: boolean };

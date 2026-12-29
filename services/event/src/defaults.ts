@@ -7,22 +7,21 @@ import type { EventTemplateId, EventKind } from "@jiaoji/schema";
 
 const DEFAULT_SIZE = 200;
 
-export function phaseKeys(template: EventTemplateId) {
-  return eventTemplate(template).phases.map((item) => item.id);
-}
-
 export function buildEventProfile(input: {
   kind: EventKind;
   template?: EventTemplateId;
   start?: string | null;
   end?: string | null;
+  untimed?: boolean;
   audience: string;
   capacity: number | null;
   version: number;
 }): EventProfile {
   const template = input.template ?? input.kind;
   const preset = eventTemplate(template);
-  const phases = preset.phases.map(({ id, label, goal, period, layout, guide }) => ({
+  const live = preset.phases.find((item) => item.period === "live");
+  const initial = input.untimed ? [live ?? preset.phases[0]!] : preset.phases;
+  const phases = initial.map(({ id, label, goal, period, layout, guide }) => ({
     id,
     label,
     goal,

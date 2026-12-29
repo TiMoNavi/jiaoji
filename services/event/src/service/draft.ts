@@ -1,6 +1,6 @@
 import { outbox } from "@jiaoji/db";
 import { outboxMessage } from "@jiaoji/schema";
-import { createFromTemplate } from "../setup/service";
+import { createFromTemplate, setup } from "../setup/service";
 import type { EventCreate } from "@jiaoji/schema";
 import { verifyEnrollment } from "./enrollment";
 import type { EventRow, Transaction } from "./types";
@@ -38,7 +38,24 @@ function changedSettings(current: EventRow, settings: EventEdit["settings"]) {
   };
 }
 
-function eventChanges(current: EventRow, edit: EventEdit) {
+function checkInfo(current: EventRow, info: EventInfo, now: Date) {
+  const published = current.status === "published";
+  const manualEnd = published && current.info.untimed && endedAt(current.info, now);
+  if (
+    published &&
+    endedAt(current.info, now) &&
+    (info.ends_at !== current.info.ends_at ||
+      info.starts_at !== current.info.starts_at ||
+      !!info.untimed !== !!current.info.untimed)
+  )
+    throw new AppError("conflict", "活动已结束，请复制为新的活动再安排时间");
+  // 手动结束落下的时间是记录，其他资料仍按未定时活动校验。
+  const entered = manualEnd ? { ...info, ends_at: null } : info;
+  checkTimes(entered);
+  if (published) checkComplete(entered);
+}
+
+function eventChanges(current: EventRow, edit: EventEdit, now: Date) {
   checkEnrollmentChanges(current, edit);
   const {
     kind,
@@ -55,8 +72,7 @@ function eventChanges(current: EventRow, edit: EventEdit) {
   if (current.templateId && kind && kind !== current.kind)
     throw new AppError("conflict", "更换模板请另建活动，现有板块会保留");
   const info = EventInfo.parse({ ...current.info, ...changes });
-  checkTimes(info);
-  if (current.status === "published") checkComplete(info);
+  checkInfo(current, info, now);
   return {
     info,
     kind,
@@ -100,16 +116,9 @@ export async function save(
   const { clock } = runtime;
 
   const eventId = current.id;
-  const patch = eventChanges(current, edit);
+  const patch = eventChanges(current, edit, clock());
   if (patch.joinPolicy === "roster" && current.joinPolicy !== "roster")
     await verifyEnrollment(runtime, tx, current, current.status === "published");
-  if (
-    current.status === "published" &&
-    endedAt(current.info, clock()) &&
-    (patch.info.ends_at !== current.info.ends_at || patch.info.starts_at !== current.info.starts_at)
-  ) {
-    throw new AppError("conflict", "活动已结束，请复制为新的活动再安排时间");
-  }
   const [row] = await tx
     .update(events)
     .set({
@@ -129,6 +138,7 @@ async function alignProfile(tx: Transaction, current: EventRow, row: EventRow, n
     row.kind !== current.kind ||
     row.audience !== current.audience ||
     row.info.capacity !== current.info.capacity ||
+    !!row.info.untimed !== !!current.info.untimed ||
     row.info.starts_at !== current.info.starts_at ||
     row.info.ends_at !== current.info.ends_at;
   if (!changed) return row;
@@ -140,11 +150,26 @@ async function alignProfile(tx: Transaction, current: EventRow, row: EventRow, n
   const profile = await saveProfile(tx, row);
   return settle(tx, row, profile, now, {
     revised: true,
-    manual: row.kind !== current.kind ? null : row.manualPhase,
+    manual: row.kind !== current.kind ? null : row.info.untimed ? row.activePhase : row.manualPhase,
   });
 }
 
+function checkEntries(edit: EventEdit, activities: readonly { id: string }[] = []) {
+  const entrances = edit.settings?.entrances;
+  if (!entrances) return;
+  const order = entrances.order ?? [];
+  if (new Set(order.map((key) => key.toLowerCase())).size !== order.length)
+    throw new AppError("validation_failed", "入口排序中有重复项，请重新选择");
+  const used = new Set(activities.map(({ id }) => id.toLowerCase()));
+  for (const widget of entrances.widgets ?? []) {
+    const id = widget.id.toLowerCase();
+    if (used.has(id)) throw new AppError("validation_failed", "入口编号重复，请重新添加小组件");
+    used.add(id);
+  }
+}
+
 export async function create(runtime: EventRuntime, userId: string, edit: EventCreate) {
+  checkEntries(edit);
   if (edit.template_id || edit.request_id) return createFromTemplate(runtime, userId, edit);
   const { db } = runtime;
 
@@ -201,10 +226,14 @@ export async function update(
 ) {
   const { signups, db } = runtime;
 
-  await requireManager(signups, userId, eventId);
-  const row = await db.transaction(async (tx) =>
-    save(runtime, tx, await lockedRow(tx, eventId), edit),
-  );
+  const items = edit.settings?.entrances?.widgets;
+  const activities = items?.length ? (await setup(runtime, userId, eventId)).activities : [];
+  const row = await db.transaction(async (tx) => {
+    const current = await lockedRow(tx, eventId);
+    await requireManager(signups, userId, eventId, "manage", tx);
+    checkEntries(edit, activities);
+    return save(runtime, tx, current, edit);
+  });
   if (edit.join_policy === "open" && row.status === "published" && !row.settings.admissions_closed)
     await admitPending(runtime, eventId);
   return present(signups, row, userId);

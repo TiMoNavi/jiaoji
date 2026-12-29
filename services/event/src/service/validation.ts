@@ -3,6 +3,8 @@ import { missingForPublish } from "@jiaoji/schema";
 import { AppError } from "@jiaoji/server";
 
 export function checkTimes(info: EventInfo) {
+  if (info.untimed && (info.starts_at || info.ends_at))
+    throw new AppError("validation_failed", "选择手动推进时，请清空活动开始和结束时间");
   if (info.starts_at && info.ends_at && Date.parse(info.ends_at) <= Date.parse(info.starts_at)) {
     throw new AppError("validation_failed", "结束时间要晚于开始时间");
   }

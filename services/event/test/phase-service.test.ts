@@ -252,6 +252,9 @@ it("旧休闲局沿用主办方的时间与主线，破冰按钮和原广场步�
   const id = await create("casual");
   const plan = await read(id);
   const phase = plan.phases[1]!;
+  // 模拟缺少时段属性的旧档案，新版同名指引保留主办方的选择。
+  delete phase.period;
+  delete phase.layout;
   const guide = phase.guide!;
   guide.headline = "和新朋友聊聊你的手作";
   guide.steps[1] = { target: "plaza", label: "看看破冰怎么玩" };
