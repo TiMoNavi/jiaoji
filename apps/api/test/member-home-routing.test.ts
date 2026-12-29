@@ -1,38 +1,26 @@
 import { expect, test } from "vitest";
-import { createEntry } from "../src/app";
+import { randomUUID } from "node:crypto";
+import { stubEntry } from "./entry-fixture";
 import { eventId, memberRequest, scene, userId } from "./member-home-samples";
 
-import { urls } from "./entry-fixture";
+const notice = { target_id: randomUUID(), version: 1 };
+const incoming = { ...notice, kind: "introduction" };
 
 function core(active: boolean) {
   const { member, event, activity, notification } = scene();
-  const requests = new Map<string, unknown[]>();
   const answers: Record<string, unknown> = {
     "identity/authenticate": { user_id: userId },
     "signup/membership": { member: active ? member : null },
     "event/memberHome": { event },
     "activity/home": activity,
+    "notify/targets": { targets: [incoming] },
+    "contact/availableIntroductions": { available: [notice] },
     "notify/summary": notification,
     "assistant/matchEnabled": { enabled: false, activity: true },
     "profile/home": { state: "empty" },
     "contact/pending": { count: 0 },
   };
-  const fetch: typeof globalThis.fetch = async (url, init) => {
-    const { hostname, pathname } = new URL(String(url));
-    const key = pathname.slice("/internal/".length);
-    const module = key.split("/")[0]!;
-    const host = ["signup", "activity", "notify"].includes(module)
-      ? "event"
-      : module === "assistant"
-        ? "agent"
-        : module;
-    if (host !== hostname || !Object.hasOwn(answers, key))
-      return new Response(null, { status: 404 });
-    const input = JSON.parse(String(init?.body));
-    requests.set(key, [...(requests.get(key) ?? []), input]);
-    return Response.json(answers[key]);
-  };
-  const app = createEntry({ urls, origin: "http://localhost", fetch, token: "fixture" });
+  const { app, requests } = stubEntry(answers);
   return {
     requests,
     visit: () =>
@@ -60,7 +48,11 @@ test("正式装配由本人会话核实入场，未发布也能拿到完整活�
   expect(requests.get("activity/home")).toEqual([{ ...memberRequest, track: "甲厅" }]);
   expect(requests.get("profile/home")).toEqual([{ user_id: userId }]);
   expect(requests.get("event/memberHome")).toEqual([memberRequest, memberRequest]);
-  expect(requests.get("notify/summary")).toEqual([memberRequest]);
+  expect(requests.get("notify/targets")).toEqual([memberRequest]);
+  expect(requests.get("contact/availableIntroductions")).toEqual([
+    { ...memberRequest, targets: [notice] },
+  ]);
+  expect(requests.get("notify/summary")).toEqual([{ ...memberRequest, confirmed: [incoming] }]);
 });
 
 test("未入场直接请求正式首页，拒绝且不读取内部资料", async () => {

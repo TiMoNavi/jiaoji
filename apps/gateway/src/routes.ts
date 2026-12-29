@@ -21,11 +21,13 @@ export type Service = (typeof SERVICES)[number];
 
 /** 同一个前缀下只有一部分归某个服务时，按整条路径匹配；优先于前缀 */
 const PATTERNS: ReadonlyArray<readonly [RegExp, Service]> = [
+  [/^\/events\/by-conversation\/[^/]+$/, "agent"],
+  [/^\/events\/[^/]+\/conversation(?:\/[^/]+\/review)?$/, "agent"],
   [/^\/events\/[^/]+\/activities(\/|$)/, "activity"],
   [/^\/events\/[^/]+\/notifications(\/|$)/, "notify"],
   [/^\/events\/[^/]+\/roster(\/|$)/, "roster"],
   [/^\/me\/onboarding$/, "onboarding"],
-  // 邀请页和海报归 share，同一前缀下的报名和参加者名单归 signup。
+  // 入口核对目录后再交付名单，报名和成员操作仍归 signup。
   [/^\/events\/[^/]+\/(leave|members)(\/|$)/, "signup"],
   [/^\/invites\/[^/]+\/(join|people)$/, "signup"],
   [/^\/events\/[^/]+\/poster(\/|$)/, "share"],
@@ -49,9 +51,14 @@ const PREFIXES: ReadonlyArray<readonly [string, Service]> = [
   ["/roster", "roster"],
 ];
 
-export function routeFor(pathname: string): Service | undefined {
+export function routeFor(pathname: string, method = "GET"): Service | undefined {
   const path = pathname.slice("/api".length);
   if (/^\/events\/[^/]+\/home\/?$/.test(path)) return;
+  if (method === "POST" && path === "/contacts/requests") return;
+  if (method === "GET" || method === "HEAD") {
+    if (/^\/invites\/[^/]+\/people$/.test(path)) return;
+    if (/^\/events\/[^/]+\/(members|notifications(?:\/[^/]+\/open)?)$/.test(path)) return;
+  }
   const hit =
     PATTERNS.find(([pattern]) => pattern.test(path)) ??
     PREFIXES.find(([prefix]) => path === prefix || path.startsWith(`${prefix}/`));
