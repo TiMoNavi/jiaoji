@@ -6,6 +6,7 @@
 import { z } from "zod";
 import { ContactAudience, IsoDateTime, Uuid } from "./common";
 import { Handle } from "./ids";
+import { CONTACT_METHODS } from "./contact-methods";
 import { ConfirmedSummary } from "./people-drafts";
 
 /** 注册时展示并记录的默认协议版本。 */
@@ -34,7 +35,8 @@ export const PublishProfileInput = z
 /** 昵称 */
 export const DisplayNameInput = z.object({ display_name: z.string().trim().min(1).max(16) });
 
-export const CONTACT_KINDS = ["wechat_id", "phone", "email"] as const;
+export const CONTACT_TEXT_KINDS = CONTACT_METHODS.filter((row) => row.format === "text");
+export const CONTACT_KINDS = CONTACT_TEXT_KINDS.map((row) => row.kind);
 export const ContactKind = z.enum(CONTACT_KINDS);
 export type ContactKind = z.infer<typeof ContactKind>;
 export const MAX_CONTACTS = 6;

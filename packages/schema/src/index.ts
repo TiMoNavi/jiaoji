@@ -33,6 +33,7 @@ export * from "./assistant";
 export * from "./event";
 export * from "./event-plaza";
 export * from "./me";
+export * from "./contact-methods";
 export * from "./contact-section";
 export * from "./people-drafts";
 export * from "./story-extract";
