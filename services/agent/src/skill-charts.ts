@@ -1,4 +1,10 @@
-import { SkillChartRef, UiShowSkillsArgs, type UiDirective, type SseEvent } from "@jiaoji/schema";
+import {
+  capabilityOfTool,
+  SkillChartRef,
+  UiShowSkillsArgs,
+  type UiDirective,
+  type SseEvent,
+} from "@jiaoji/schema";
 import { AppError } from "@jiaoji/server";
 import { eventsAfter, type Redis } from "./replay";
 import { cardUsers } from "./people-check";
@@ -32,6 +38,22 @@ async function scan(
   }
 }
 
+function rememberRead(access: { people: boolean; activity: boolean }, event: SseEvent) {
+  if (event.type !== "tool.finished" || !event.data.ok) return;
+  const name = event.data.tool;
+  const scope = capabilityOfTool(name);
+  if (
+    scope?.effect !== "read" ||
+    name.startsWith("ui.") ||
+    name === "match.find" ||
+    name === "match.browse" ||
+    name === "match.feedback"
+  )
+    return;
+  if (scope.name.startsWith("people.")) access.people = true;
+  else access.activity = true;
+}
+
 // 一段会话同一时间只有一轮持锁写入。只认本轮开始后真正写入事件流的图表指令。
 export async function currentResults(redis: Redis, id: string, eventId: string, after: number) {
   if (!Number.isSafeInteger(after) || after <= 0) expired();
@@ -40,11 +62,12 @@ export async function currentResults(redis: Redis, id: string, eventId: string, 
     { card: Extract<UiDirective, { tool: "ui.show_people" }>; event: SseEvent } | undefined;
   let missing: ReviewNote["missingPeople"];
   let chartAttempt = false;
+  const access = { people: false, activity: false };
   await scan(
     redis,
     id,
     (directive, event) => {
-      if (directive.tool === "ui.show_people" && directive.args.run_id)
+      if (directive.tool === "ui.show_people" && directive.args.people.length)
         found = { card: directive, event };
       if (directive.tool !== "ui.show_skills") return;
       const ref = directive.args;
@@ -54,11 +77,12 @@ export async function currentResults(redis: Redis, id: string, eventId: string, 
     after,
     (event) => {
       if (event.type !== "tool.finished" && event.type !== "tool.started") return;
+      rememberRead(access, event);
       if (event.data.tool === "ui.show_skills") chartAttempt = true;
       if (event.data.tool === "match.find") missing = event.missingPeople ?? "unavailable";
     },
   );
-  return { charts, found, missing, chartAttempt };
+  return { charts, found, missing, chartAttempt, access };
 }
 
 // 上下文只保存对话正文。后续轮次按简卡序号定位，不能把成员自行填写的文字拼进系统指令。
@@ -68,9 +92,11 @@ export async function recentTargets(redis: Redis, id: string, question: string) 
         event: SseEvent;
         content: string;
         entries: { id: string; position: number; named: boolean }[];
+        selected?: string;
       }
     | undefined;
   await scan(redis, id, (card, event) => {
+    if (card.tool === "ui.show_skills" && latest) latest.selected = card.args.person_id;
     if (card.tool !== "ui.show_people") return;
     const entries = card.args.people.map(({ id, name }, index) => ({
       position: index + 1,

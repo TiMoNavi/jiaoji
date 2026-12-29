@@ -326,7 +326,8 @@ async function callTool(request: GatewayRequest, name: string, args: unknown) {
     runId,
   );
   const output = await runAuthorized(request, tool, owner, args, delegated);
-  const ok = output?.ok ?? false;
+  // 工具返回的业务拒绝仍可供模型解释，但不能视作已读到人物或日程的依据。
+  const ok = output?.ok === true && !JSON.parse(output.text)?.error;
   await store.audit(runId, seq, auditName, ok);
   await appendEvent(
     redis,
@@ -338,7 +339,7 @@ async function callTool(request: GatewayRequest, name: string, args: unknown) {
     },
     runId,
   );
-  return output === undefined ? result("工具调用失败", true) : result(output.text, !ok);
+  return output === undefined ? result("工具调用失败", true) : result(output.text, !output.ok);
 }
 
 async function serveTools(request: GatewayRequest, raw: Request) {

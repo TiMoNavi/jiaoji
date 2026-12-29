@@ -1,4 +1,4 @@
-import { contractToolName } from "@jiaoji/schema";
+import { capabilityOfTool, contractToolName } from "@jiaoji/schema";
 import type { AgentTool } from "@jiaoji/server";
 import { permitted, type Evidence } from "./evidence";
 
@@ -36,28 +36,10 @@ export function toolDescription({ namespace, definition }: AgentTool) {
   return definition;
 }
 
-const status: Record<string, [string, string]> = {
-  "match.event_info": ["正在查活动信息", "查了活动信息"],
-  "activity.schedule": ["正在查日程", "查了日程"],
-  "activity.teams": ["正在看队伍", "看了队伍和招募"],
-  "activity.projects": ["正在看项目", "看了本场项目"],
-  "activity.contest": ["正在查比赛安排", "查了比赛安排"],
-  "activity.games": ["正在看打卡和抽奖", "看了打卡和抽奖"],
-  "activity.mine": ["正在查你的进度", "查了你的进度"],
-  "activity.person": ["正在查本场经历", "查了本场经历"],
-  "activity.organizer": ["正在查主办方信息", "查了主办方信息"],
-  "match.find": ["正在找人", "查了本场人选"],
-  "match.browse": ["正在查看成员", "看了本场成员"],
-  "match.get_person": ["正在看资料", "看了TA的资料"],
-  "match.ask_about": ["正在核对原话", "核对了原话"],
-  "match.compare": ["正在对照资料", "对照了几位的资料"],
-  "match.feedback": ["正在记录反馈", "记下了你的反馈"],
-  "match.introduce": ["正在准备申请窗", "准备好了申请窗"],
-  "ui.show_skills": ["正在核对原话", "核对了原话和计数"],
-};
-
 export function toolSummary(name: string, ok?: boolean) {
   if (ok === false) return "这次没能完成，请稍后重试";
-  const label = status[name];
-  return ok ? (label?.[1] ?? "已处理") : (label?.[0] ?? "正在处理");
+  const label = capabilityOfTool(name)?.label;
+  if (!label) return ok ? "已处理" : "正在处理";
+  if (/^(?:搜索|查看|看|打开|记录|比较)/u.test(label)) return (ok ? "已" : "正在") + label;
+  return (ok ? "查了" : "正在查") + label;
 }

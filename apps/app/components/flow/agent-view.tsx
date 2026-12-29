@@ -6,7 +6,7 @@ import type { AgentThread, Entry } from "@/lib/agent";
 import { ProfileDirectiveView } from "@jiaoji/feature-profile/cards";
 import type { DraftView } from "@jiaoji/feature-profile/use-draft";
 import { PeopleDirectiveView } from "@jiaoji/feature-discovery/directive-view";
-import type { PersonDetail } from "@jiaoji/schema";
+import { capabilityOfTool, type PersonDetail } from "@jiaoji/schema";
 import { ChoiceQuestion } from "./ask-choice";
 import { ChatContext } from "@jiaoji/web-kit/components/flow/chat-context";
 import { Mine, type Item } from "./thread";
@@ -16,23 +16,6 @@ import { UploadCard } from "./upload-card";
 const TOOL_LABEL: Record<string, string> = {
   "event.get_draft": "查看活动草稿",
   "event.propose": "写进活动草稿",
-  "match.event_info": "查看当前活动信息",
-  "activity.schedule": "查日程",
-  "activity.teams": "看有哪些队伍",
-  "activity.projects": "看项目看板",
-  "activity.contest": "查比赛安排",
-  "activity.games": "看打卡和抽奖",
-  "activity.mine": "看你在本场的进度",
-  "activity.person": "看 TA 在本场做了什么",
-  "activity.organizer": "查主办方信息",
-  "match.find": "在这场活动里找人",
-  "match.browse": "翻看这场的人",
-  "match.get_person": "读 TA 写的资料",
-  "match.ask_about": "查 TA 的资料来回答",
-  "match.compare": "对比几位",
-  "match.feedback": "记下你的反馈",
-  "match.introduce": "打开好友申请窗",
-  "ui.show_skills": "核对能力和出处",
   "profile.get_context": "读活动和你的资料",
   "profile.propose": "写进画像",
   "profile.get_draft": "看看现在的画像",
@@ -57,7 +40,7 @@ type EntryOf<K extends Entry["kind"]> = Extract<Entry, { kind: K }>;
 
 function toolItem(entry: EntryOf<"tool">): Item {
   const generic = /^(?:工具已完成|工具调用失败|正在调用工具|正在处理|已处理)$/u.test(entry.summary);
-  const fallback = TOOL_LABEL[entry.tool] ?? "核对资料";
+  const fallback = capabilityOfTool(entry.tool)?.label ?? TOOL_LABEL[entry.tool] ?? "核对资料";
   const activity = /^(?:match|activity)\./u.test(entry.tool);
   const summary = generic || !entry.summary ? undefined : entry.summary;
   const name = activity && entry.status !== "error" && summary ? summary : fallback;

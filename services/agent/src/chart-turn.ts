@@ -3,7 +3,8 @@ import type { Redis } from "./replay";
 import { currentResults, type recentTargets } from "./skill-charts";
 import { chartEnabled, verifyChartReply, type SavedChart } from "./answers/chart-review";
 import { checkedAnswer, peopleEvidence } from "./answers";
-import { noPeople, plainChartMessage, unverifiedCount } from "./answers/missing";
+import { noPeople, plainChartMessage, needsProof, missingReply } from "./answers/missing";
+import { skillCountQuestion } from "./event-question";
 import type { Turn } from "./turn";
 
 type Kind = SkillChartRef["kind"];
@@ -20,8 +21,6 @@ const charts =
 const all =
   /全场|整场|全员|全体|所有(?:人|成员|参加者)|大家|本场(?:的)?(?:人|成员|参与者)|全活动|everyone|event[- ]wide/iu;
 const eventView = /(?:全场|整场|全员|全体|本场)(?:的)?图(?:表)?(?=$|[吧呢吗呀啊了，。！？\s])/u;
-const eventCount =
-  /(?:多少|几)(?:个?人|位(?:成员|参与者)?)(?:写[了过]|提(?:到|过)|做[过了]|会(?!来|去|参加|报名|到场)|能做|擅长|熟悉|掌握)|(?:写[了过]|提[到过]|擅长|熟悉).{1,36}(?:多少|几)(?:个人|位|人)/u;
 const comparison =
   /对照|对比|比较|互补|补足|比一比|双方|两人|[我你您](?:和|与|跟)|(?:和|与|跟)[我你您]|compare|comparison/iu;
 const individual = /个人|单人|这位|这个人|这人|他|她|\bta\b|单独|individual|person/iu;
@@ -55,8 +54,14 @@ export function requestedChart(text: string) {
     .filter((part) => !otherTopic(part))
     .join("，");
   if (noChart.test(question)) return;
-  if (eventView.test(question) || (all.test(question) && eventCount.test(question))) return "event";
+  const positions = question.normalize("NFKC").match(new RegExp(positionInCards, "gu"));
+  if (positions && new Set(positions).size > 1) return;
+  if (eventView.test(question) || skillCountQuestion(question)) return "event";
   const kind = category(question);
+  if (kind && /(?:能力|技能|对照|对比|个人)图(?!标|片)/u.test(question)) return kind;
+  if (/分析|对照|对比|比较/u.test(question) && positionInCards.test(question.normalize("NFKC")))
+    return kind;
+  if (/我\s*(?:和|跟|与)\s*(?:TA|他|她|这位)\s*呢/iu.test(question)) return "pair";
   // “分布”说明要看什么，范围由明确的全场、双方或已展示的人选决定。
   const distribution = /(?:能力|技能)分布/u.test(question);
   const analyze =
@@ -98,7 +103,16 @@ function target(question: string, latest: Targets) {
   }
   if (named.length > 1)
     return { clarification: "这个名字对应多位人选，请按最近一批简卡告诉我想看第几位。" };
-  return { person: named[0] };
+  if (named.length) return { person: named[0] };
+  const pronoun = /这位|这个人|他|她|TA/iu.test(question);
+  const selected = pronoun && entries.find(({ id }) => id === latest?.selected);
+  if (selected) return { person: selected };
+  if (entries.length === 1 && pronoun) return { person: entries[0] };
+  return {
+    clarification: entries.length
+      ? "你想看最近一批简卡里的第几位？"
+      : "你想看哪一位？请先说说想认识什么样的人。",
+  };
 }
 
 export function chartPlan(request: Turn, latest: Targets): Plan | undefined {
@@ -112,24 +126,18 @@ export function chartPlan(request: Turn, latest: Targets): Plan | undefined {
   if (selection?.clarification) return { kind: requested, clarification: selection.clarification };
   const person = selection?.person;
   const kind = requested === "unspecified" && person ? "person" : requested;
+  if (kind === "unspecified" || (kind !== "event" && !person))
+    return { kind, clarification: "你想看哪一位、和自己对照，还是看看全场？" };
   const input =
     kind === "event"
       ? '只传 {"kind":"event"}，不带任何人的编号。'
-      : kind === "unspecified"
-        ? "按本次提问选择图表类型，无法判断就先问要看哪种图。"
-        : "本轮需要 kind=" +
-          kind +
-          (person ? "，position=" + person.position + "。" : "。人选不清就先问是哪一位。");
+      : "本轮需要 kind=" + kind + "，position=" + person!.position + "。";
   const hint =
     "用户正在提出新的出图请求。本轮尚未出图。即使刚刚看过同一张图，也必须在本轮重新调用 ui_show_skills_mcp_jiaoji-ui。" +
     input +
     "只需调用一次，等工具成功后根据本轮 conclusion 说结论。不要复述出图或操作步骤。没有成功就说明原因和下一步。";
-  const expectedChart: UiShowSkillsArgs | undefined =
-    kind === "event"
-      ? { kind }
-      : person && kind !== "unspecified"
-        ? { kind, person_id: person.id }
-        : undefined;
+  const expectedChart: UiShowSkillsArgs =
+    kind === "event" ? { kind } : { kind, person_id: person!.id };
   return { kind, expectedChart, hint };
 }
 
@@ -194,6 +202,16 @@ async function peopleConclusion(request: Turn, found: NonNullable<Results["found
   return { text: checkedAnswer(evidence, text) };
 }
 
+async function activityAnswer(redis: Redis, request: Turn, after: number, text: string) {
+  if (!needsProof(request.content.text, text)) return { text };
+  const eventId = request.assistant?.event_id;
+  if (request.module !== "activity" || !eventId) return { text: closed };
+  const result = await currentResults(redis, request.id, eventId, after).catch(() => null);
+  const access = { people: false, activity: result?.access.activity === true };
+  if (access.activity && !needsProof(request.content.text, text, access)) return { text };
+  return { text: "这次没有可核对的资料，请先确认活动安排或稍后重试。" };
+}
+
 export async function chartAnswer(
   redis: Redis,
   request: Turn,
@@ -203,16 +221,17 @@ export async function chartAnswer(
 ): Promise<Reply> {
   const claim = chartClaim(text, plan);
   const { module, assistant, id } = request;
-  const ordinary = !claim && !unverifiedCount(text) && (!plan || plainChartMessage(text.trim()));
-  if (module !== "people" || !assistant?.event_id) return { text: ordinary ? text : closed };
+  const ordinary = !claim && (!plan || plainChartMessage(text.trim()));
+  if (module !== "people" || !assistant?.event_id)
+    return ordinary ? activityAnswer(redis, request, after, text) : { text: closed };
   const delivered = await currentResults(redis, id, assistant.event_id, after).catch(() => null);
   if (!delivered) return { text: "暂时无法核对本轮资料，请稍后重试。" };
   if (!delivered.charts.length && !plan && delivered.found)
     return peopleConclusion(request, delivered.found, text);
   if (!delivered.charts.length && delivered.missing && !plan)
     return { text: noPeople(delivered.missing) };
-  if (!delivered.charts.length && !plan && unverifiedCount(text))
-    return { text: noPeople("unavailable") };
+  if (!delivered.charts.length && !plan && needsProof(request.content.text, text, delivered.access))
+    return { text: missingReply(text) };
   if (!delivered.charts.length && ordinary && !delivered.chartAttempt) return { text };
   if (!chartEnabled(assistant)) return { text: closed };
   const claimed = claim && charts.test(claim) ? category(claim, true) : undefined;

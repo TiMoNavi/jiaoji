@@ -3,10 +3,10 @@ import { SkillChart, SkillChartRef, type ResolvedAssistant, type SseEvent } from
 import { AppError } from "@jiaoji/server";
 import type { MatchReview } from "../people-check";
 import type { MissingPeople } from "./missing";
-import { chartEvidence, chartReply, restoreReply, type Choice } from "./index";
+import { chartEvidence, chartReply, restoreReply, type Passage } from "./index";
 
 type Reader = { id: string; userId: string; matches?: MatchReview };
-export type SavedChart = { chart: SkillChartRef; key: string; choice: Choice };
+export type SavedChart = { chart: SkillChartRef; key: string; passage: Passage };
 export type ReviewNote = { chartReply?: SavedChart; missingPeople?: MissingPeople };
 export type Recorded = SseEvent & ReviewNote;
 
@@ -55,8 +55,8 @@ export async function verifyChartReply(
 ) {
   const result = await fetchChart(reader, chart);
   if (chartKey(result, key.split(".")[0]) !== key) unavailable();
-  const { choice, text: answer } = chartReply(chartEvidence(result), text, question);
-  return choice ? { text: answer, review: { chart, key, choice } } : { text: answer };
+  const { passage, text: answer } = chartReply(chartEvidence(result), text, question);
+  return passage ? { text: answer, review: { chart, key, passage } } : { text: answer };
 }
 
 async function restore(reader: Reader, assistant: ResolvedAssistant, saved: SavedChart) {
@@ -64,7 +64,7 @@ async function restore(reader: Reader, assistant: ResolvedAssistant, saved: Save
   if (!chartEnabled(assistant) || chart.event_id !== assistant.event_id) unavailable();
   const current = await fetchChart(reader, chart);
   if (chartKey(current, saved.key.split(".")[0]) !== saved.key) unavailable();
-  return restoreReply(chartEvidence(current), saved.choice);
+  return restoreReply(chartEvidence(current), saved.passage);
 }
 
 // 无论从哪一条事件开始回放，都重新检查该图表本身，尤其是没有推荐记录的全场名单。

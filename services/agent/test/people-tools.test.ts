@@ -69,7 +69,7 @@ it("只给模型返回同一批人选的名字和获准原话，取得依据后�
       .isError,
   ).toBe(true);
   expect(cache.join("")).not.toContain("另写一遍原话");
-  expect(cache.join("")).toContain("查了本场人选");
+  expect(cache.join("")).toContain("已搜索合适的人");
 });
 
 it("只要一侧的姓名、原话、简介或匹配程度不同就拒绝，不能把网页内容当作引用授权", async () => {
@@ -309,9 +309,10 @@ it("按最后已交付一批的顺序定位，越界或工具私自换人被拦�
 });
 
 it("没有找到人也保留时段复核要求，业务报错不冒充一次已交付的查询", async () => {
-  const { ask, call, rememberPeople, matches } = await channel("match.find");
+  const { ask, call, rememberPeople, matches, cache } = await channel("match.find");
   call.mockResolvedValueOnce(response({ error: "无法查询" }));
   expect((await ask()).isError).toBe(false);
+  expect(JSON.parse(cache.at(-1)!).data.ok).toBe(false);
   expect(rememberPeople).not.toHaveBeenCalled();
   call.mockResolvedValueOnce(response({ status: "empty", people: [] }));
   expect((await ask()).isError).toBe(false);

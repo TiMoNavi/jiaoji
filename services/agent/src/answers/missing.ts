@@ -1,3 +1,5 @@
+import { isEventFactQuestion } from "../event-question";
+
 const findResponses = {
   clarify: "你想解决什么问题，或者想认识哪一类人？",
   unavailable: "这次没能核对本场人选，请稍后重新找人。",
@@ -35,13 +37,70 @@ export function plainChartMessage(text: string) {
     /^(?:本场|这次|现在|我)?(?:暂时|目前|尚)?(?:暂未|未|还没|无法|不能|没有权限)(?:为你)?(?:开放|展示|生成|查看|绘制|提供)?(?:个人|全场|双方)?(?:能力|技能|对照)?图表?(?:，请稍后重试)?[。！]?$/u.test(
       text,
     ) ||
-    /^(?:我已展示[一二两三四五六]位候选，)?(?:请问)?(?:你)?(?:需要我为你|想|要)?(?:查看|生成|看|展示)?哪(?:一)?(?:位|种)(?:的)?(?:个人|全场|双方)?(?:图表|图|能力图|技能图|对照图)[？?]$/u.test(
+    /^(?:请问)?(?:你)?(?:需要我为你|想|要)?(?:查看|生成|看|展示)?哪(?:一)?(?:位|种)(?:的)?(?:个人|全场|双方)?(?:图表|图|能力图|技能图|对照图)[？?]$/u.test(
       text,
     )
   );
 }
 
-export function unverifiedCount(text: string) {
+const seeking =
+  /(?:帮(?:我)?|想|能否|可以)?找(?:人|位|个|一|些|会|有|能|擅长|做过|伙伴|搭档|队友|朋友|同伴|同学|懂|负责)|(?:找|认识|推荐|介绍).{1,28}(?:人|朋友|伙伴|搭子|同行|同伴|同学|老师|队友|搭档|师)|想认识|谁(?:能|会|擅长|做过)|有没有人|换一批/u;
+const implied =
+  /(?:找|推荐|介绍|认识)(?:一|几|两|些|个|位|名|擅长|会|做过|有经验)|有(?:没有)?(?:做过|会|懂|擅长|熟悉|能帮|能做|能教|负责).{1,30}的(?:人|吗|朋友|伙伴|同学|同伴|师|嘛|[?？]|$)/u;
+
+function anonymousQuestion(answer: string) {
+  if (!/[?？]$/u.test(answer) || !/(?:哪|什么|怎样|如何|还是)/u.test(answer)) return false;
+  const remaining = answer.replace(
+    /请问|可以|能否|请|你|您|希望|需要|想|找|认识|帮忙|对方|人|擅长|做|什么|哪|类|种|个|样|方面|问题|方向|技能|经验|的|比较|更|交流|具体|说说|解决|一下|[?？\s]/gu,
+    "",
+  );
+  return !remaining;
+}
+
+export function missingReply(text: string) {
+  return noPeople(/[?？]$/u.test(text.trim()) ? "clarify" : "unavailable");
+}
+
+// 问法可以省略“人”甚至只说一个职业。没有姓名或经历的来源时，回答本身也必须检查。
+const personalClaim =
+  /[\p{L}\p{N}]{1,24}(?:做[过了]|负责|组织[过了]|参与[过了]|擅长|熟悉|写过|掌握|设计过|开发过|调[试过]|会(?!在|来|去|于|后|前|有|场|面|把|开始|结束|议|员|话|务|安排|公布|进行|举行|开放|提供)|懂|能帮)|(?:先看|先找|推荐你|建议找|比较接近|值得先聊)[\p{L}\p{N}]+/u;
+
+export function needsProof(
+  question: string,
+  answer: string,
+  access = { people: false, activity: false },
+) {
+  const text = answer.trim();
+  if (anonymousQuestion(text) || plainChartMessage(text)) return false;
+  const speaker =
+    access.activity && /谁(?:会|来|将|要)?(?:主讲|主持|分享|发言|致辞|上台|负责)/u.test(question);
+  // “大会”的会是名词，图例解释的“做过”也不属于人物断言。
+  const description = text
+    .replace(/\s+/gu, "")
+    .replace(/大会|晚会|例会|聚会|参会/gu, "")
+    .replace(
+      /(?:实心|空心)(?:格|标记|点)?(?:代表|表示|指|是)(?:有)?(?:亲手|实际)?做过的(?:记录|事情|事|经历)/gu,
+      "",
+    );
+  if (!access.people && !speaker && personalClaim.test(description)) return true;
+  const known =
+    /第\s*[0-9一二两三四五六]+\s*(?:位|个)|申请|候选夹|标记|收藏|对方|这位|打开主页/u.test(
+      question,
+    );
+  if (
+    (seeking.test(question) || implied.test(question)) &&
+    !speaker &&
+    !access.people &&
+    !known &&
+    !isEventFactQuestion(question)
+  )
+    return true;
+  if (
+    /(?:先看|先找|先认识|推荐你|建议找|比较接近).{0,16}(?:写过|做过|提到|TA)|(?:做过|会|擅长|熟悉).{1,26}的(?:有|共|是|只有)?[0-9零〇一二两三四五六七八九十百千]+[人位]/iu.test(
+      text.replace(/\s+/gu, ""),
+    )
+  )
+    return true;
   return /[0-9零〇一二两三四五六七八九十百千]+\s*(?:人|位(?:成员|朋友|参与者)?)\s*(?:写[过了]|提[到过]|做[过了]|会|擅长|掌握|熟悉|能帮)|(?:依据|自述|做过的事|实作经历)\s*(?:有|共)?\s*[0-9零〇一二两三四五六七八九十百千]+\s*条/u.test(
     text.normalize("NFKC"),
   );

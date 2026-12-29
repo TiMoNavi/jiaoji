@@ -113,13 +113,13 @@ function savedConclusion() {
   const chart = { kind: "event" as const, event_id: eventId, conversation_id: id };
   const sample = sampleChart(chart, userId);
   const key = chartKey(sample);
-  const { choice, text } = chartReply(chartEvidence(sample), "全场有1人写了收音。");
+  const { passage, text } = chartReply(chartEvidence(sample), "全场有1人写了收音。");
   const records = [
     { type: "ui.directive", data: { tool: "ui.show_skills", directive_id: key, args: chart } },
     {
       type: "message.delta",
       data: { message_id: messageId, delta: "" },
-      chartReply: { chart, key, choice },
+      chartReply: { chart, key, passage },
     },
   ];
   redis.xRange.mockImplementation(async (_key, start) =>
@@ -135,7 +135,7 @@ it("全场图从正文中途回放也重新核对，不能把服务端的选择�
   const { get, text, skillChart, sample, assistant } = savedConclusion();
   const valid = await (await get("stream", "1")).text();
   expect(valid).toContain(text);
-  expect(valid).not.toMatch(/chartReply|choice|我做过收音|木桥/u);
+  expect(valid).not.toMatch(/chartReply|passage|我做过收音|木桥/u);
   skillChart.mockResolvedValueOnce({
     ...sample,
     people: [{ ...sample.people[0]!, name: "新名字" }],
