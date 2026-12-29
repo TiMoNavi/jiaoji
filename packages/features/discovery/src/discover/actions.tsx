@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useLayoutEffect, useState } from "react";
 import { Expand, Undo2, X } from "lucide-react";
 import type { DiscoveryPerson } from "@jiaoji/schema";
 import { CloudAsk } from "./cloud";
@@ -202,6 +202,21 @@ function Tools({ desk, intent, view }: { desk: Desk; intent: Intent; view: Viewe
 
 type CandidateProps = { desk: Desk; person: DiscoveryPerson };
 
+function useExpiredCard({ desk, person }: CandidateProps) {
+  const reader = useEventProfile();
+  const { expired } = reader;
+  const { event, hand } = desk;
+  useLayoutEffect(() => {
+    if (
+      expired?.eventId === event &&
+      expired.targetId === person.id &&
+      expired.recommendationId === person.recommendation_id
+    )
+      hand.expire();
+  }, [expired, event, person, hand.expire]);
+  return reader;
+}
+
 function useCandidate({ desk, person }: CandidateProps) {
   const { page, hand, event } = desk;
   const returning =
@@ -209,7 +224,7 @@ function useCandidate({ desk, person }: CandidateProps) {
     hand.restored ||
     (!!page.deliveredAt && Date.now() - page.deliveredAt >= 30000);
   const view = useViewer({ event, person, returning }, hand.expire);
-  const reader = useEventProfile();
+  const reader = useExpiredCard({ desk, person });
   function show(open: boolean) {
     if (!open || !view.available) return;
     reader.open({
@@ -217,6 +232,7 @@ function useCandidate({ desk, person }: CandidateProps) {
         ref: { eventId: event, targetId: person.id, recommendationId: person.recommendation_id },
         read: (signal) => loadAuthorized({ eventId: event, person, load: view.load }, signal),
       },
+      revoked,
       onChange: desk.mail.refresh,
       initial: (
         <div className="pp-initial">

@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { onAccountChange, useReviewedPeer, type EventPerson, type PeerReview } from "../contacts";
 import { EventProfileDialog } from "../opening-message.profile";
 import { eventReader } from "./event-reader";
@@ -11,16 +11,20 @@ type Entry = {
   extra?: (close: () => void) => ReactNode;
   details?: (detail: EventPerson) => ReactNode;
   onChange?: () => void;
+  revoked?: (error: unknown) => boolean;
 };
 type Reader = {
   open: (entry: Entry) => void;
   showing: boolean;
+  expired?: PeerReview["ref"];
 };
 type Selection = {
+  id: number;
   batch?: object;
   reader: ReturnType<typeof eventReader>;
   entry: Entry;
 };
+type Expired = { batch?: object; expired: PeerReview["ref"] };
 type Scope = {
   batch?: object | "loading" | "unavailable";
   viewer?: string;
@@ -56,21 +60,32 @@ function OpenProfile({ selection, close }: { selection: Selection; close: () => 
 
 /** 原卡片或来信可以先离开列表。当前画像由自己的核对结果决定是否继续展示。 */
 function ProfileHost({ batch, viewer, children }: Scope) {
-  const [selection, select] = useState<Selection>();
-  const close = () => select(undefined);
-  useEffect(() => onAccountChange(close), []);
-  const resume = selection && selection.batch === batch;
+  const [selection, select] = useState<Selection | Expired>();
+  const serial = useRef(0);
+  useEffect(() => onAccountChange(() => select(undefined)), []);
+  const active = selection?.batch === batch ? selection : undefined;
+  const resume = active && "reader" in active ? active : undefined;
+  const expired = active && "expired" in active ? active.expired : undefined;
+  const close = () => select((current) => (current === selection ? undefined : current));
   useEffect(() => {
-    if (batch !== "loading" && selection && !resume) select(undefined);
+    if (batch !== "loading" && selection && !resume) close();
   }, [batch, selection, resume]);
   function open(entry: Entry) {
     if (document.hidden || typeof batch === "string") return;
-    select({ batch, entry, reader: eventReader(entry.source, viewer) });
+    const id = ++serial.current;
+    const reader = eventReader(entry.source, viewer);
+    reader.failed = (error) => {
+      if (!entry.revoked?.(error)) return entry.source.failed?.(error);
+      // 卡片回到前台后可能已重新挂载，只把失效的定位交还给同批次当前卡片。
+      select((current) => (current === opened ? { batch, expired: entry.source.ref } : current));
+    };
+    const opened = { id, batch, entry, reader };
+    select(opened);
   }
   return (
-    <ActiveProfile.Provider value={{ open, showing: !!resume }}>
+    <ActiveProfile.Provider value={{ open, showing: !!resume, expired }}>
       {children}
-      {resume && <OpenProfile selection={selection} close={close} />}
+      {resume && <OpenProfile key={resume.id} selection={resume} close={close} />}
     </ActiveProfile.Provider>
   );
 }
