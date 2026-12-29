@@ -19,6 +19,12 @@ async function readTopics(response, expected) {
   if (Object.keys(input).some((key) => !referenceFields.includes(key))) return;
   const { items, automatic, revision } = await response.json();
   if (!items?.length || items.length > 3 || !revision) return;
+  if (
+    !items.every((item) => /^t_.+/.test(item.id)) ||
+    new Set(items.map(({ id }) => id)).size !== items.length
+  )
+    return;
+  if (automatic && !items.some((item) => item.id === automatic && item.need_by === "mine")) return;
   return { items, automatic, revision, recommendation: input.recommendation_id };
 }
 
@@ -31,7 +37,7 @@ function canWrite(input, topics, approved) {
   )
     return false;
   if (Object.keys(input).some((key) => !fields.includes(key))) return false;
-  const item = topics.items.find((row) => row.kind === input.topic);
+  const item = topics.items.find((row) => row.id === input.topic);
   if (!item) return false;
   if (!approved) return true;
   return (
@@ -88,7 +94,7 @@ export async function confirmTopics(form, replay, automatic, approved) {
   check((await choices.getByRole("button").count()) === topics.items.length, "页面与可用话题不符");
   for (const item of topics.items) {
     const selected = await button(choices, item.label).getAttribute("aria-pressed");
-    check(selected === String(item.kind === topics.automatic), "话题选中状态不正确");
+    check(selected === String(item.id === topics.automatic), "话题选中状态不正确");
   }
   if (!automatic) {
     check(!replay.attempts.length, "尚未选择话题就调用了起草");
@@ -105,14 +111,14 @@ export async function confirmTopics(form, replay, automatic, approved) {
 
 export async function chooseGreeting(form, replay) {
   const offered = await confirmTopics(form, replay, false);
-  const greeting = offered.items.find((item) => item.label === "只是想认识一下");
+  const greeting = offered.items.find((item) => !item.need_by);
   check(greeting, "缺少仅打招呼的话题");
   await button(form, greeting.label).click();
   await label(form, "AI 暂时没写好，可以自己写，或换一种说法。").waitFor();
   check(
     replay.attempts.length === 1 &&
       replay.matches(offered.recommendation) &&
-      replay.attempts[0].topic === greeting.kind,
+      replay.attempts[0].topic === greeting.id,
     "本人选择之后起草话题有误",
   );
 }
