@@ -139,15 +139,18 @@ export async function verifyLegacy(databases, before) {
   const after = await snapshot(databases);
   assert.deepEqual(priorColumns(before.events, after.events), before.events);
   assert.deepEqual(priorColumns(before.rosters, after.rosters), before.rosters);
-  // B31 单独增加班级列。旧单位不能充当班级，既有字段逐项保持原值。
+  // 入场方式改造前没有短期预留，不应凭旧单位或旧名单推断班级和待认领人。
   assert.deepEqual(
     after.entries,
-    before.entries.map(({ item }) => ({ item: { ...item, class_name: null } })),
+    before.entries.map(({ item }) => ({
+      item: { ...item, class_name: null, legacy_admission_user_id: null },
+    })),
   );
   assert.deepEqual(after.codes, before.codes);
   for (const { item } of after.events) {
-    assert.equal(item.roster_change, null);
-    assert.equal(item.roster_change_until, null);
+    for (const field of ["roster_change", "roster_change_until", "latest_join"]) {
+      assert.equal(Object.hasOwn(item, field), false, "事务合并后仍保留旧占位列 " + field);
+    }
   }
   for (const { item } of after.rosters) {
     assert.equal(item.admits, item.event_id !== prefillOnly);

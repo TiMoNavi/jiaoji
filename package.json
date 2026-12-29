@@ -17,7 +17,7 @@
     "test": "pnpm extensions:sync && turbo run test",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "check:architecture": "node --test --test-concurrency=1 scripts/architecture/*.test.mjs scripts/e2e/local-environment.test.mjs scripts/e2e/launch.test.mjs scripts/e2e/retention.test.mjs scripts/e2e/merge/*.test.mjs && node scripts/architecture/check.mjs",
+    "check:architecture": "node --test --test-concurrency=1 scripts/architecture/*.test.mjs scripts/e2e/local-environment.test.mjs scripts/e2e/launch.test.mjs scripts/e2e/retention.test.mjs scripts/e2e/enrollment-upgrade.test.mjs scripts/e2e/merge/*.test.mjs && node scripts/architecture/check.mjs",
     "check": "pnpm extensions:check && pnpm format:check && pnpm check:architecture && pnpm lint && turbo run typecheck test",
     "e2e": "pnpm extensions:sync && node scripts/e2e/run.mjs",
     "schema:export": "pnpm --filter @jiaoji/schema export",
