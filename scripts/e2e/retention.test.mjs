@@ -67,3 +67,24 @@ test("先等活动服务恢复再启动要读它的过期检查，启动失败�
   );
   assert.deepEqual(steps, ["event"]);
 });
+
+test("活动服务未就绪期间，即使重启命令已返回也不启动下游", async () => {
+  const { promise: started, resolve: notify } = Promise.withResolvers();
+  const { promise: gate, resolve: open } = Promise.withResolvers();
+  const steps = [];
+  const work = restartForExpiry(
+    async (name) => {
+      steps.push(name);
+    },
+    async () => {
+      notify();
+      await gate;
+    },
+  );
+  await started;
+  await Promise.resolve();
+  assert.deepEqual(steps, ["event"]);
+  open();
+  await work;
+  assert.deepEqual(steps, ["event", "agent", "contact"]);
+});
