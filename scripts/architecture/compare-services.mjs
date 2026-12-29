@@ -58,7 +58,7 @@ function details(ref, old) {
   return lines;
 }
 const before = details(process.argv[2] ?? "00331532", true);
-const after = details(process.argv[3] ?? "2593801e", false);
+const after = details(process.argv[3] ?? "3301bc10", false);
 for (const host of SERVICE_HOSTS) {
   const total = (data) => SERVICE_GROUPS[host].reduce((n, m) => n + data[m], 0);
   console.info(host, total(before), total(after), total(after) - total(before));
