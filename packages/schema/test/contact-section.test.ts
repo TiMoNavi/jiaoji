@@ -3,6 +3,8 @@ import { expect, it } from "vitest";
 import {
   ApplicationDraftInput,
   ApplicationTopics,
+  ContactReader,
+  CONTACT_INTERNAL,
   ContactCodeChange,
   ContactSectionItem,
   ProfileContactSection,
@@ -44,6 +46,19 @@ it("只有已获准的二维码可以取得读取凭据，文字没有这一项"
   expect(ContactCodeChange.safeParse({ ...body, audience: "public" }).success).toBe(false);
 });
 
+it("读联系信息需绑定当前发布版，入口和无效账号不能混用", () => {
+  const ref = { viewer_id: viewer, owner_id: owner, pub_no: 2, handle: "qingmu" };
+  expect(ContactReader.parse(ref)).toEqual(ref);
+  for (const extra of [
+    { pub_no: undefined },
+    { pub_no: 0 },
+    { handle: "../other" },
+    { handle: undefined },
+  ])
+    expect(ContactReader.safeParse({ ...ref, ...extra }).success).toBe(false);
+  expect(ProfileContactSection.safeParse({ ...guest, state: "different" }).success).toBe(false);
+});
+
 it("同场申请、收到的申请和好友分别绑定本场与本次授权", () => {
   const base = { ...guest, state: "available", viewer_id: viewer, peer_id: owner };
   expect(ProfileContactSection.safeParse(base).success).toBe(false);
@@ -59,12 +74,32 @@ it("同场申请、收到的申请和好友分别绑定本场与本次授权", (
   }
 });
 
+it("联系页最终复核只携带身份、入口与版本，网页拿不到内部复核值", () => {
+  const check = CONTACT_INTERNAL.confirmRead;
+  const pair = { viewer_id: viewer, owner_id: owner, revision: "current" };
+  expect(check.input.parse(pair)).toEqual(pair);
+  for (const change of [
+    { viewer_id: null },
+    { revision: "" },
+    { revision: undefined },
+    { value: "隐藏" },
+  ])
+    expect(check.input.safeParse({ ...pair, ...change }).success).toBe(false);
+  expect(check.output.safeParse({ valid: true, items: [] }).success).toBe(false);
+  const { pub_no, ...panel } = guest;
+  const internal = CONTACT_INTERNAL.contactSection.output.parse({
+    ...panel,
+    revision: "reader-only",
+  });
+  expect(ProfileContactSection.safeParse({ ...internal, pub_no }).success).toBe(false);
+});
+
 it("话题和版本成对传递，直接从主页发起也必须指明一场活动", () => {
   const ref = {
     event_id: event,
     target_id: owner,
     origin: "profile",
-    topic: "hello",
+    topic: "t_open",
     revision: "rev",
   };
   expect(ApplicationDraftInput.parse(ref)).toEqual(ref);
@@ -76,9 +111,46 @@ it("话题和版本成对传递，直接从主页发起也必须指明一场活�
     { mine: "自填" },
   ])
     expect(ApplicationDraftInput.safeParse({ ...ref, ...bad }).success).toBe(false);
-  const hello = { kind: "hello", label: "只是想认识一下" };
-  const data = { revision: "rev", items: [hello], automatic: null };
+  const open = { id: "t_open", label: "只是想认识一下", mine: "做导览", theirs: "做路线图" };
+  const data = { revision: "rev", items: [open], automatic: null };
   expect(ApplicationTopics.parse(data)).toEqual(data);
-  for (const bad of [{ automatic: "hello" }, { automatic: "mine" }, { items: [hello, hello] }])
+  for (const bad of [{ automatic: "t_open" }, { automatic: "t_absent" }, { items: [open, open] }])
     expect(ApplicationTopics.safeParse({ ...data, ...bad }).success).toBe(false);
+});
+
+it("同一人有两个可聊的需要时能同时出现，只能自动选择本人提出的需要", () => {
+  const open = { id: "t_open", label: "只是想认识一下", mine: "做展览", theirs: "做导览" };
+  const map = {
+    id: "t_map",
+    label: "画路线图",
+    mine: "想找人画路线图",
+    theirs: "我画过路线图",
+    need_by: "mine",
+  };
+  const record = {
+    id: "t_record",
+    label: "修复唱片",
+    mine: "想找人修复唱片",
+    theirs: "我修复过唱片",
+    need_by: "mine",
+  };
+  const data = { revision: "rev", items: [map, record, open], automatic: record.id };
+  expect(ApplicationTopics.parse(data)).toEqual(data);
+  expect(ApplicationTopics.safeParse({ ...data, automatic: map.id }).success).toBe(true);
+  for (const bad of [
+    { automatic: null },
+    { automatic: open.id },
+    { items: [map, record] },
+    { items: [map, { ...record, id: map.id }, open] },
+    { items: [...data.items, { ...map, id: "t_another" }] },
+    { items: [{ ...map, need_by: "theirs" }, open], automatic: map.id },
+  ])
+    expect(ApplicationTopics.safeParse({ ...data, ...bad }).success).toBe(false);
+  expect(
+    ApplicationTopics.safeParse({
+      ...data,
+      items: [{ ...record, need_by: "theirs" }, open],
+      automatic: null,
+    }).success,
+  ).toBe(true);
 });

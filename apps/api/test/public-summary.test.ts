@@ -3,12 +3,15 @@ import { createContactApi } from "@jiaoji/contact/public";
 import type { Db } from "@jiaoji/db";
 import { createTestDb } from "@jiaoji/db/testing";
 import { users } from "@jiaoji/identity/db";
-import { PROFILE_INTERNAL, PublicProfile } from "@jiaoji/schema";
+import { events } from "@jiaoji/event/db";
+import { eventMembers } from "@jiaoji/signup/db";
+import { createIdentityApi } from "@jiaoji/identity/account/public";
+import { EMPTY_EVENT_INFO, PROFILE_INTERNAL, PublicProfile } from "@jiaoji/schema";
 import { createApp } from "@jiaoji/server";
 import { internalClient, internalGuard, internalHandler } from "@jiaoji/service-kit";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, expect, it } from "vitest";
-import { localSignups } from "./support/local/events";
+import { createEventApi, localSignups } from "./support/local/events";
 import { createMeModule } from "./support/local/me";
 import { createProfileApi, createProfileModule } from "./support/local/profile";
 import { publishProfile, withdrawProfile } from "./support/local/publication";
@@ -25,15 +28,32 @@ beforeAll(async () => {
 afterAll(async () => memory?.pg.close());
 
 function setup(clock?: () => Date) {
-  const contacts = createContactApi(db, "synthetic-public-test-only".padEnd(32, "."));
-  const peers = new Set<string>();
+  const signups = localSignups(db);
+  const contacts = createContactApi(db, "synthetic-public-test-only".padEnd(32, "."), {
+    identity: createIdentityApi(db),
+    events: createEventApi(db),
+    signups,
+  });
   const eventId = randomUUID();
-  const signups = {
-    ...localSignups(db),
-    sharedEvent: async ({ a, b }: { a: string; b: string }) => ({
-      event_id: peers.has(a) && peers.has(b) ? eventId : null,
-    }),
-  };
+  async function join(owner: string, peer: string) {
+    await db.insert(events).values({
+      id: eventId,
+      createdBy: owner,
+      status: "published",
+      info: EMPTY_EVENT_INFO,
+    });
+    await db.insert(eventMembers).values(
+      [owner, peer].map((userId) => ({
+        userId,
+        eventId,
+        state: "active",
+        joinedAt: new Date(),
+      })),
+    );
+  }
+  async function change(peer: string, state: "active" | "left") {
+    await db.update(eventMembers).set({ state }).where(eq(eventMembers.userId, peer));
+  }
   const me = createMeModule(db, authenticate, origin, { contacts, signups });
   const profile = createProfileModule(db, authenticate, origin, { signups, clock });
   const { app } = createApp([me.register, profile.register]);
@@ -43,7 +63,7 @@ function setup(clock?: () => Date) {
     });
   const read = (handle: string, viewer?: string) =>
     Promise.all([get("profiles/" + handle, viewer), get("profiles/" + handle + "/page", viewer)]);
-  return { contacts, peers, service: profile.service, get, read };
+  return { contacts, join, change, service: profile.service, get, read };
 }
 type Room = ReturnType<typeof setup>;
 
@@ -126,8 +146,10 @@ it("两人公开名相同，仍按主页地址和实际归属读取姓名与联�
       input: { kind: "email", value: "hidden@example.org", label: "", audience: "owner" },
     });
   }
+  const viewer = await person("bird-friend", "同行");
   for (const handle of people) {
-    const { body, view } = await visible(room, handle, "冬青");
+    expect((await visible(room, handle, "冬青")).body.contacts).toEqual([]);
+    const { body, view } = await visible(room, handle, "冬青", viewer);
     expect(body.contacts).toEqual([{ kind: "email", label: "", value: handle + "@example.org" }]);
     expect(JSON.stringify(view)).not.toMatch(/私下|example\.org/);
   }
@@ -156,7 +178,7 @@ it("场外关闭后只给同场成员已发布的名字和获准渠道，退出�
   const handle = "shared-park";
   const owner = await person(handle, "账号名");
   const peer = await person("peer-park", "同行");
-  room.peers.add(owner).add(peer);
+  await room.join(owner, peer);
   await prepare(room, owner, "公开名");
   await room.contacts.add({
     user_id: owner,
@@ -169,9 +191,9 @@ it("场外关闭后只给同场成员已发布的名字和获准渠道，退出�
   await hidden(room, handle, randomUUID());
   const { body } = await visible(room, handle, "公开名", peer);
   expect(body.contacts).toEqual([{ kind: "email", label: "", value: "event@example.org" }]);
-  room.peers.delete(peer);
+  await room.change(peer, "left");
   await hidden(room, handle, peer);
-  room.peers.add(peer);
+  await room.change(peer, "active");
   await withdrawProfile(db, owner);
   await hidden(room, handle, peer);
   await room.service.publish(owner, true);
@@ -239,7 +261,7 @@ it("查阅同场渠道期间退场，丢弃已读渠道，重新访问只剩公�
   const room = setup();
   const owner = await person("end-visit", "后台称呼");
   const peer = await person("end-guest", "同场人");
-  room.peers.add(owner).add(peer);
+  await room.join(owner, peer);
   await prepare(room, owner, "芦苇");
   await room.service.publish(owner, true);
   await room.contacts.add({
@@ -249,7 +271,7 @@ it("查阅同场渠道期间退场，丢弃已读渠道，重新访问只剩公�
   const visibleTo = room.contacts.visibleTo;
   room.contacts.visibleTo = async (input) => {
     const found = await visibleTo(input);
-    room.peers.delete(peer);
+    await room.change(peer, "left");
     return found;
   };
   const response = await room.get("profiles/end-visit", peer);
@@ -304,10 +326,12 @@ it("单独收紧联系渠道可见范围后，旧链接不再返回该渠道，�
     user_id: owner,
     input: { ...channel, audience: "public" },
   });
-  const before = await visible(room, handle, "苔原");
+  const viewer = await person("moss-reader", "访客");
+  expect((await visible(room, handle, "苔原")).body.contacts).toEqual([]);
+  const before = await visible(room, handle, "苔原", viewer);
   expect(before.body.contacts).toEqual([channel]);
   await room.contacts.update({ user_id: owner, id, input: { ...channel, audience: "owner" } });
-  const after = await visible(room, handle, "苔原");
+  const after = await visible(room, handle, "苔原", viewer);
   expect(after.body.contacts).toEqual([]);
   expect(after.body.published_at).toBe(before.body.published_at);
   expect((await visible(room, handle, "苔原", owner)).body.contacts).toEqual([channel]);

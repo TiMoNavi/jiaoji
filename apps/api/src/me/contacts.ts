@@ -1,6 +1,14 @@
-import { ContactInput, MAX_CONTACTS, checkContactValue, Uuid } from "@jiaoji/schema";
+import {
+  ContactCodeAudience,
+  ContactCodeChange,
+  ContactCodeKind,
+  ContactInput,
+  MAX_CONTACTS,
+  checkContactValue,
+  Uuid,
+} from "@jiaoji/schema";
 import { AppError, imageType, jsonBody } from "@jiaoji/server";
-import type { Hono } from "hono";
+import type { Context, Hono } from "hono";
 import type { MeContext } from "./context";
 
 export const CONTACT_QR_LIMIT = 1024 * 1024;
@@ -10,35 +18,73 @@ function checkContact(input: ContactInput) {
   if (problem) throw new AppError("validation_failed", problem);
 }
 
+function qrKind(c: Context) {
+  const kind = ContactCodeKind.safeParse(c.req.param("kind"));
+  if (!kind.success) throw new AppError("not_found", "没有这个二维码类型");
+  return kind.data;
+}
+
+function requestedAudience(c: Context) {
+  const values = c.req.queries("audience");
+  if (!values) return undefined;
+  const selected = ContactCodeAudience.safeParse(values[0]);
+  if (values.length !== 1 || !selected.success)
+    throw new AppError("validation_failed", "请选择有效的二维码可见范围。");
+  return selected.data;
+}
+
+/** 新客户端绑定打开面板时的账号。未升级的客户端仍按当前登录账号保存。 */
+function checkCodeOwner(c: Context, userId: string) {
+  const expected = c.req.queries("expected_user_id");
+  if (expected && (expected.length !== 1 || expected[0] !== userId))
+    throw new AppError("forbidden", "登录账号已变化，请重新打开联系方式。");
+}
+
+async function uploadCode(c: Context, { book, writer, account }: MeContext) {
+  const userId = await writer(c);
+  checkCodeOwner(c, userId);
+  const kind = qrKind(c);
+  const audience = requestedAudience(c);
+  const bytes = new Uint8Array(await c.req.arrayBuffer());
+  if (!bytes.length || !imageType(bytes))
+    throw new AppError("validation_failed", "请选一张 JPG、PNG 或 WebP 二维码图片");
+  if (bytes.length > CONTACT_QR_LIMIT)
+    throw new AppError("payload_too_large", "二维码图片不能超过 1MB");
+  await account(userId);
+  await book.saveQr({
+    user_id: userId,
+    kind,
+    base64: Buffer.from(bytes).toString("base64"),
+    ...(audience ? { audience } : {}),
+  });
+  return c.json({ kind, uploaded: true });
+}
+
 /** 二维码不进入材料、画像或 AI。 */
-export function registerContactQrs(api: Hono, { book, signedIn, writer }: MeContext) {
+export function registerContactQrs(api: Hono, context: MeContext) {
+  const { book, signedIn, writer, account } = context;
   api.get("/me/contact-qrs", async (c) =>
     c.json(await book.qrStatus({ user_id: await signedIn(c) })),
   );
-  api.put("/me/contact-qrs/:kind", async (c) => {
-    const userId = await writer(c);
-    const kind = c.req.param("kind");
-    if (kind !== "wechat" && kind !== "social")
-      throw new AppError("not_found", "没有这个二维码类型");
-    const bytes = new Uint8Array(await c.req.arrayBuffer());
-    const type = imageType(bytes);
-    if (!bytes.length || !type)
-      throw new AppError("validation_failed", "请选一张 JPG、PNG 或 WebP 二维码图片");
-    if (bytes.length > CONTACT_QR_LIMIT)
-      throw new AppError("payload_too_large", "二维码图片不能超过 1MB");
-    await book.saveQr({
-      user_id: userId,
-      kind,
-      base64: Buffer.from(bytes).toString("base64"),
-    });
-    return c.json({ kind, uploaded: true });
+  api.get("/me/contact-qrs/settings", async (c) => {
+    const user_id = await signedIn(c);
+    await account(user_id);
+    return c.json(await book.qrSettings({ user_id }));
   });
+  api.patch("/me/contact-qrs/:kind", async (c) => {
+    const user_id = await writer(c);
+    const { expected_user_id, audience, revision } = await jsonBody(c, ContactCodeChange);
+    if (expected_user_id !== user_id)
+      throw new AppError("forbidden", "登录账号已变化，请重新打开联系方式。");
+    await account(user_id);
+    return c.json(await book.setQrAudience({ user_id, kind: qrKind(c), audience, revision }));
+  });
+  api.put("/me/contact-qrs/:kind", (c) => uploadCode(c, context));
   api.delete("/me/contact-qrs/:kind", async (c) => {
-    const userId = await writer(c);
-    const kind = c.req.param("kind");
-    if (kind !== "wechat" && kind !== "social")
-      throw new AppError("not_found", "没有这个二维码类型");
-    await book.removeQr({ user_id: userId, kind });
+    const user_id = await writer(c);
+    checkCodeOwner(c, user_id);
+    await account(user_id);
+    await book.removeQr({ user_id, kind: qrKind(c) });
     return c.body(null, 204);
   });
 }

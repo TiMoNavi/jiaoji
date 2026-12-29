@@ -59,7 +59,7 @@ export const contactGrants = contactSchema.table(
     initiallyBlank: boolean("initially_blank").notNull().default(false),
     /** request | qr_mutual */
     via: text("via").notNull(),
-    /** pending | accepted | ignored | revoked */
+    /** pending | accepted | ignored | revoked | disconnected（好友解除，保留曾经同意的统计） */
     status: text("status").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     decidedAt: timestamp("decided_at", { withTimezone: true }),

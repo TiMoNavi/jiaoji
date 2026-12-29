@@ -17,6 +17,7 @@ import {
   visibleAvatarVersion,
 } from "./avatars";
 import { CONTACT_QR_LIMIT, registerContacts, registerContactQrs } from "./contacts";
+import { registerContactReader } from "./contact-reader";
 import { createMeContext, type MeAuthentication, type MeContext, type MeServices } from "./context";
 
 export type { MeAuthentication } from "./context";
@@ -76,17 +77,29 @@ async function visibleContacts(
   viewer: string | null,
   owner: string,
   sameEvent: boolean,
-): Promise<PublicProfile["contacts"]> {
+): Promise<() => Promise<PublicProfile["contacts"]>> {
+  const empty = async () => [];
   try {
-    const { items } = await book.visibleTo({
+    const { items, revision } = await book.visibleTo({
       viewer_id: viewer,
       owner_id: owner,
       same_event: sameEvent,
     });
-    return items.map(({ kind, label, value }) => ({ kind, label, value }));
+    if (!viewer || !items.length || !revision) return empty;
+    // 分批更新时，旧服务没有末次复核能力，正文仍可打开，摘要不交付联系方式。
+    return async () => {
+      const check = { viewer_id: viewer, owner_id: owner, revision };
+      try {
+        if (!(await book.confirmRead(check)).valid) return [];
+        return items.map(({ kind, label, value }) => ({ kind, label, value }));
+      } catch {
+        console.warn("暂时无法确认联系方式，请稍后重新查看。");
+        return [];
+      }
+    };
   } catch {
     console.warn("联系方式服务不可用");
-    return [];
+    return empty;
   }
 }
 
@@ -95,7 +108,7 @@ function registerPublicProfile(api: Hono, context: MeContext) {
     const viewer = await context.viewerId(c);
     const path = c.req.param("handle");
     const initial = await authorizedSummary(context, viewer, path);
-    const contacts = await visibleContacts(
+    const confirmContacts = await visibleContacts(
       context.book,
       viewer,
       initial.owner.id,
@@ -104,6 +117,8 @@ function registerPublicProfile(api: Hono, context: MeContext) {
     // 查联系方式期间可能改名、撤回、退场或注销。不同归属、版本和受众的数据不能拼在一起。
     const { owner, handle, permission } = await authorizedSummary(context, viewer, path);
     if (
+      (await context.viewerId(c)) !== viewer ||
+      handle !== initial.handle ||
       owner.id !== initial.owner.id ||
       permission.pubNo !== initial.permission.pubNo ||
       permission.sameEvent !== initial.permission.sameEvent ||
@@ -119,7 +134,7 @@ function registerPublicProfile(api: Hono, context: MeContext) {
       avatar_version: version,
       published_at: permission.at?.toISOString() ?? null,
       public_page: permission.publicPage,
-      contacts,
+      contacts: await confirmContacts(),
       is_owner: permission.isOwner,
     } satisfies PublicProfile);
   });
@@ -138,6 +153,7 @@ export function createMeModule(
     registerAccount(api, context);
     registerAvatarChanges(api, context, setAvatar);
     registerContactQrs(api, context);
+    registerContactReader(api, context);
     registerAvatarReader(api, context);
     registerContacts(api, context);
     registerWithdrawal(api, context);

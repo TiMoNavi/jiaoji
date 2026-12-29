@@ -7,11 +7,14 @@ import { contactAccessLog, contactChannels, contactGrants, contactQrCodes } from
 import { type Db } from "@jiaoji/db";
 import type { ContactAudience, ContactInput, ContactKind } from "@jiaoji/schema";
 import { createSealer, type Sealer } from "./seal";
-import { and, asc, eq, gt, isNull, or, inArray } from "drizzle-orm";
+import { and, asc, eq, isNull, or } from "drizzle-orm";
 import { exchangeQueries } from "./exchange";
 import { archiveGrants, introductionCounts } from "./retention";
 import { canOpenIntroduction } from "./notifications";
-import type { Directory } from "./scope";
+import { now, type Directory } from "./scope";
+import { readChecks, type ReadChecks } from "./read-check";
+import { contactPanel, textItems } from "./panel";
+import { qrCodes, signatures } from "./qr";
 
 export function createConnectionReader(db: Pick<Db, "select">) {
   return {
@@ -36,22 +39,14 @@ export function createConnectionReader(db: Pick<Db, "select">) {
   };
 }
 
-export type QrKind = "wechat" | "social";
+export type { ContactCodeKind as QrKind } from "@jiaoji/schema";
 
 function channelReader(db: Db, sealer: Sealer) {
-  async function list(userId: string, allowed?: ContactAudience[]) {
+  async function list(userId: string) {
     const rows = await db
       .select()
       .from(contactChannels)
-      .where(
-        and(
-          eq(contactChannels.userId, userId),
-          allowed ? inArray(contactChannels.audience, allowed) : undefined,
-          allowed
-            ? or(isNull(contactChannels.expiresAt), gt(contactChannels.expiresAt, new Date()))
-            : undefined,
-        ),
-      )
+      .where(eq(contactChannels.userId, userId))
       .orderBy(asc(contactChannels.id));
     return rows.flatMap((row) =>
       row.valueCiphertext
@@ -101,68 +96,36 @@ function channelWriter(db: Db, sealer: Sealer) {
   };
 }
 
-function qrCodes(db: Db) {
-  const qrRow = async (userId: string) => {
-    const [row] = await db
-      .select({ wechat: contactQrCodes.wechat, social: contactQrCodes.social })
-      .from(contactQrCodes)
-      .where(eq(contactQrCodes.userId, userId));
-    return row ?? null;
-  };
-
-  return {
-    async qrStatus(userId: string) {
-      const row = await qrRow(userId);
-      return { wechat: Boolean(row?.wechat), social: Boolean(row?.social) };
-    },
-    async saveQr(userId: string, kind: QrKind, bytes: Uint8Array) {
-      await db
-        .insert(contactQrCodes)
-        .values({ userId, [kind]: bytes })
-        .onConflictDoUpdate({ target: contactQrCodes.userId, set: { [kind]: bytes } });
-    },
-    async removeQr(userId: string, kind: QrKind) {
-      const row = await qrRow(userId);
-      if (!row) return;
-      const other = kind === "wechat" ? row.social : row.wechat;
-      if (other) {
-        await db
-          .update(contactQrCodes)
-          .set({ [kind]: null })
-          .where(eq(contactQrCodes.userId, userId));
-      } else {
-        await db.delete(contactQrCodes).where(eq(contactQrCodes.userId, userId));
-      }
-    },
+function summaryReader(db: Db, sealer: Sealer, checks: ReadChecks) {
+  return async function summary(viewerId: string | null, ownerId: string, sameEvent: boolean) {
+    if (!viewerId) return { items: [] };
+    const { panel, directory, revision } = await checks.begin({
+      viewer_id: viewerId,
+      owner_id: ownerId,
+    });
+    if (!sameEvent) delete panel.event_id;
+    const visible = await textItems(db, sealer, ownerId, panel, now(directory));
+    const items = visible.flatMap((item) => ("value" in item ? [item] : []));
+    return { items, ...(items.length ? { revision } : {}) };
   };
 }
 
-export function createContactBook(db: Db, contactKey: string) {
+export function createContactBook(db: Db, contactKey: string, directory?: Directory) {
   const sealer = createSealer(contactKey);
   const list = channelReader(db, sealer);
+  const proof = signatures(contactKey);
+  const checks = readChecks(db, proof, directory);
+  const summary = summaryReader(db, sealer, checks);
   return {
     list,
+    summary,
     ...channelWriter(db, sealer),
-    /** 访问者按受众看得到的联系方式；看到别人的会留访问记录 */
+    /** 旧摘要只取获准的文字，不传图片、占位或授权编号。 */
     async visibleTo(viewerId: string | null, ownerId: string, sameEvent: boolean) {
-      if (viewerId === ownerId) {
-        const all = await list(ownerId);
-        return all.map(({ kind, label, value }) => ({ kind, label, value }));
-      }
-      const allowed: ContactAudience[] = ["public"];
-      if (viewerId && sameEvent) allowed.push("event");
-      if (viewerId && (await createConnectionReader(db).connected(viewerId, ownerId)))
-        allowed.push("connected");
-      const visible: { kind: ContactKind; label: string; value: string }[] = [];
-      for (const item of await list(ownerId, allowed)) {
-        visible.push({ kind: item.kind, label: item.label, value: item.value });
-        await db
-          .insert(contactAccessLog)
-          .values({ viewerId, ownerId, channelId: item.id, context: "profile" });
-      }
-      return visible;
+      return (await summary(viewerId, ownerId, sameEvent)).items;
     },
-    ...qrCodes(db),
+    ...qrCodes(db, proof),
+    ...contactPanel(db, proof, sealer, checks),
   };
 }
 
@@ -184,7 +147,7 @@ export function createContactApi(
   contactKey: string,
   sources?: Directory,
 ): InternalApi<typeof CONTACT_INTERNAL> {
-  const book = createContactBook(db, contactKey);
+  const book = createContactBook(db, contactKey, sources);
   const connections = createConnectionReader(db);
   return {
     ...exchangeQueries(db, sources),
@@ -200,12 +163,16 @@ export function createContactApi(
       await book.remove(user_id, id);
       return {};
     },
-    visibleTo: async ({ viewer_id, owner_id, same_event }) => ({
-      items: await book.visibleTo(viewer_id, owner_id, same_event),
-    }),
+    visibleTo: ({ viewer_id, owner_id, same_event }) =>
+      book.summary(viewer_id, owner_id, same_event),
+    confirmRead: book.confirmRead,
+    contactSection: book.contactSection,
+    contactImage: book.contactImage,
+    qrSettings: book.qrSettings,
+    setQrAudience: book.setQrAudience,
     qrStatus: ({ user_id }) => book.qrStatus(user_id),
-    async saveQr({ user_id, kind, base64 }) {
-      await book.saveQr(user_id, kind, Buffer.from(base64, "base64"));
+    async saveQr({ user_id, kind, base64, audience }) {
+      await book.saveQr(user_id, kind, Buffer.from(base64, "base64"), audience);
       return {};
     },
     async removeQr({ user_id, kind }) {

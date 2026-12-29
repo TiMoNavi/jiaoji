@@ -70,9 +70,11 @@ it.each([
 });
 
 it("先前被忽略的请求不扣重发额度，主动撤回后被忽略的重发计一次，重试不能打扰对方", async () => {
-  const { bob, submit, decide, retry, sendAndWithdraw } = room();
-  expect((await decide(await submit(), bob, "ignored")).ok).toBe(true);
-  await sendAndWithdraw();
+  const { bob, submit, decide, retry, withdraw } = room();
+  const original = await submit();
+  expect((await decide(original, bob, "ignored")).ok).toBe(true);
+  expect((await retry()).status).toBe(200);
+  await withdraw(original);
   const request_id = randomUUID();
   const sent = await retry({ request_id });
   expect(sent.status).toBe(201);
@@ -80,9 +82,11 @@ it("先前被忽略的请求不扣重发额度，主动撤回后被忽略的重�
   expect((await decide(id, bob, "ignored")).ok).toBe(true);
   expect(await (await retry({ request_id })).json()).toMatchObject({
     id,
-    status: "sent",
+    status: "pending",
     already_sent: true,
   });
+  expect((await retry({ request_id: randomUUID() })).status).toBe(200);
+  await withdraw(id);
   await exhausted(retry({ request_id: randomUUID() }));
 });
 

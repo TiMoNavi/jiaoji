@@ -73,9 +73,17 @@ function contactInternal(options: ContactServiceOptions, sources: ReturnType<typ
   const api = createContactApi(options.db, options.contactKey, sources);
   return (method: string, request: Request) => {
     // 共享令牌无法区分来源，只为原有方法保留兼容。
-    const named = ["meetingSource", "pending", "availableIntroductions", "incomingSource"].includes(
-      method,
-    );
+    const named = [
+      "meetingSource",
+      "pending",
+      "availableIntroductions",
+      "incomingSource",
+      "contactSection",
+      "contactImage",
+      "qrSettings",
+      "setQrAudience",
+      "confirmRead",
+    ].includes(method);
     const callers = options.callers
       ? contactCallers(method, options.callers)
       : named
@@ -96,7 +104,11 @@ export function createContactService(options: ContactServiceOptions) {
   };
   const { app } = createApp([createContactModule(db, authenticate, origin, contactKey, sources)]);
   const internal = contactInternal(options, sources);
-  app.post("/internal/contact/:method", (c) => internal(c.req.param("method"), c.req.raw));
+  app.post("/internal/contact/:method", async (c) => {
+    const response = await internal(c.req.param("method"), c.req.raw);
+    response.headers.set("Cache-Control", "private, no-store");
+    return response;
+  });
   return app;
 }
 

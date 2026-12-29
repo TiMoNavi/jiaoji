@@ -1,7 +1,7 @@
 import type { Db } from "@jiaoji/db";
 import { Uuid } from "@jiaoji/schema";
 import { AppError } from "@jiaoji/server";
-import { and, eq, inArray, or, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { contactGrants } from "./db";
 import { sentAt } from "./limits";
@@ -45,14 +45,24 @@ const requestFields = {
 };
 type Stored = Pick<typeof contactGrants.$inferSelect, keyof typeof requestFields>;
 
-function activePair({ requesterId, targetId }: Pair) {
-  return and(
+function currentPair(db: Pick<Db, "select">, { requesterId, targetId }: Pair) {
+  const filter = and(
     or(
       and(eq(contactGrants.requesterId, requesterId), eq(contactGrants.targetId, targetId)),
       and(eq(contactGrants.requesterId, targetId), eq(contactGrants.targetId, requesterId)),
     ),
-    inArray(contactGrants.status, ["pending", "accepted"]),
+    inArray(contactGrants.status, ["pending", "accepted", "ignored"]),
   );
+  // 旧数据可能有多封被跳过的申请。已有好友和真正的待处理申请优先。
+  return db
+    .select(requestFields)
+    .from(contactGrants)
+    .where(filter)
+    .orderBy(
+      sql`case when ${contactGrants.status} = 'ignored' then 1 else 0 end`,
+      desc(contactGrants.createdAt),
+    )
+    .limit(1);
 }
 
 async function checkSource(services: ExchangeServices, request: Request) {
@@ -77,8 +87,11 @@ async function prepare(db: Db, services: ExchangeServices, userId: string, input
   }
   const eventId = input.event_id ?? (await onlySharedEvent(services, requesterId, targetId));
   const pair = { requesterId, targetId, eventId };
-  const [current] = await db.select(grantFields).from(contactGrants).where(activePair(pair));
-  const scope = await access(services, current?.status === "pending" ? [pair, current] : [pair]);
+  const [current] = await currentPair(db, pair);
+  const scope = await access(
+    services,
+    current && current.status !== "accepted" ? [pair, current] : [pair],
+  );
   const request = {
     ...pair,
     ...bind(scope, pair),
@@ -110,22 +123,20 @@ async function replay(tx: Transaction, scope: Access, request: Request) {
   }
   return {
     id: sent.id,
-    status: sent.status === "ignored" ? "sent" : sent.status,
+    status: sent.status === "ignored" ? "pending" : sent.status,
     already_sent: true,
   };
 }
 
 async function prior(tx: Transaction, scope: Access, request: Request, observed?: string) {
-  const [active] = await tx
-    .select(requestFields)
-    .from(contactGrants)
-    .where(activePair(request))
-    .for("update");
+  const [active] = await currentPair(tx, request).for("update");
   if (!active) return;
   if (active.status === "accepted" && !active.revokedAt) {
     return { id: active.id, status: "accepted", already_sent: true };
   }
-  if (running(scope, active.eventId) && inScope(scope, active)) {
+  const reverseAfterSkip =
+    active.status === "ignored" && active.requesterId !== request.requesterId;
+  if (!reverseAfterSkip && running(scope, active.eventId) && inScope(scope, active)) {
     return existing(active, request);
   }
   // 另一个事务刚建的请求尚未核过场次，不能当成失效请求替换。
@@ -140,7 +151,7 @@ function existing(active: Stored, request: Pair) {
   if (active.requesterId !== request.requesterId) {
     return { id: active.id, status: "incoming", already_sent: true };
   }
-  return { id: active.id, status: active.status, already_sent: true };
+  return { id: active.id, status: "pending", already_sent: true };
 }
 
 async function insertRequest(

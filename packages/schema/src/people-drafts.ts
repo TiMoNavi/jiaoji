@@ -14,33 +14,38 @@ export const ApplicationSource = source.refine(
   (input) => (input.origin === "profile") !== Boolean(input.recommendation_id),
 );
 export type ApplicationSource = z.infer<typeof ApplicationSource>;
-export const ApplicationTopicKind = z.enum(["mine", "theirs", "hello"]);
-export type ApplicationTopicKind = z.infer<typeof ApplicationTopicKind>;
 const Revision = z.string().min(1).max(256);
+/** 编号只在同一版候选中有效，不携带原话、活动名或账号。 */
+export const ApplicationTopicId = z.string().regex(/^t_[A-Za-z0-9_-]{1,64}$/);
+export type ApplicationTopicId = z.infer<typeof ApplicationTopicId>;
 export const ApplicationTopic = z.strictObject({
-  kind: ApplicationTopicKind,
+  id: ApplicationTopicId,
   label: z.string().trim().min(1).max(120),
-  // 仅限双方可见并允许引用的内容。选择时浏览器只回传类别和版本。
-  mine: z.string().trim().min(1).max(500).optional(),
-  theirs: z.string().trim().min(1).max(500).optional(),
+  // 双方允许引用的对应原话。若有一方提出需要，指出该句属于谁。
+  mine: z.string().trim().min(1).max(500),
+  theirs: z.string().trim().min(1).max(500),
+  need_by: z.enum(["mine", "theirs"]).optional(),
 });
 export type ApplicationTopic = z.infer<typeof ApplicationTopic>;
 export const ApplicationTopics = z
   .strictObject({
     revision: Revision,
     items: z.array(ApplicationTopic).min(1).max(3),
-    automatic: z.literal("mine").nullable(),
+    automatic: ApplicationTopicId.nullable(),
   })
   .refine(({ items, automatic }) => {
-    const kinds = new Set(items.map((item) => item.kind));
+    const ids = new Set(items.map((item) => item.id));
+    const direct = items.filter((item) => item.need_by === "mine");
     return (
-      kinds.size === items.length && kinds.has("hello") && (!automatic || kinds.has(automatic))
+      ids.size === items.length &&
+      items.filter((item) => item.need_by === undefined).length === 1 &&
+      (direct.length ? direct.some((item) => item.id === automatic) : automatic === null)
     );
   });
 export type ApplicationTopics = z.infer<typeof ApplicationTopics>;
 export const ApplicationDraftInput = ApplicationSource.safeExtend({
   variant: z.int().min(0).max(100).optional(),
-  topic: ApplicationTopicKind.optional(),
+  topic: ApplicationTopicId.optional(),
   revision: Revision.optional(),
 }).refine((input) => Boolean(input.topic) === Boolean(input.revision));
 export type ApplicationDraftInput = z.infer<typeof ApplicationDraftInput>;
