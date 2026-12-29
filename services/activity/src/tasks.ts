@@ -6,7 +6,7 @@ import { TasksConfig, Uuid, type TaskItem, type TasksData } from "@jiaoji/schema
 import { AppError } from "@jiaoji/server";
 import { createHmac, randomBytes } from "node:crypto";
 import { z } from "zod";
-import { taskCards } from "./cards/entities";
+import { taskCards } from "./cards/modules/tasks";
 import { confirmed } from "./attendance/ledger";
 import type { ActivityModule, ModuleContext } from "./framework";
 import { rejectContacts } from "./text";
