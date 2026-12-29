@@ -31,7 +31,7 @@ function literal(node) {
   return node && ts.isStringLiteralLike(node) ? node.text : undefined;
 }
 
-function modulePath(node) {
+export function modulePath(node) {
   if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node))
     return literal(node.moduleSpecifier);
   if (ts.isExternalModuleReference(node)) return literal(node.expression);

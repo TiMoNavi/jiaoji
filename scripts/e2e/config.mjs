@@ -1,3 +1,4 @@
+import { SERVICE_HOSTS, SERVICE_GROUPS, moduleHost } from "../service-hosts.mjs";
 import { ports } from "./ports.mjs";
 import { createHash, randomBytes } from "node:crypto";
 
@@ -17,72 +18,34 @@ export const shared = {
   AUTH_PUBLIC_ORIGIN: origin,
   EVENT_CONSUMERS_ENABLED: "1",
 };
-// 和 compose 一样：每个进程拿到全部服务的地址
-for (const [name, port] of Object.entries(ports)) {
-  if (name === "core" || name === "gateway" || name === "oidc") continue;
-  shared[`${name.toUpperCase()}_SERVICE_URL`] = `http://127.0.0.1:${port}`;
-}
 // 和 gen-env.sh 一样：每个服务一个密钥，各家拿到的是哈希
-export const tokens = Object.fromEntries(
-  Object.keys(ports).map((name) => [name === "core" ? "api" : name, secret()]),
-);
+export const tokens = Object.fromEntries(["api", ...SERVICE_HOSTS].map((name) => [name, secret()]));
 shared.INTERNAL_CALLER_HASHES = Object.entries(tokens)
   .map(([name, token]) => `${name}:${createHash("sha256").update(token).digest("hex")}`)
-  .join(",");
-shared.TOOL_SERVICE_URLS = ["core", "profile", "event", "activity", "match", "material"]
-  .map((name) => `http://127.0.0.1:${ports[name]}`)
   .join(",");
 export const contactKey = secret();
 export const client = { id: "jiaoji-e2e", secret: secret() };
 
 export const split = process.env.E2E_SPLIT_DATABASES === "1";
-export const serviceNames = [
-  "identity",
-  "event",
-  "material",
-  "contact",
-  "profile",
-  "agent",
-  "assistant",
-  "activity",
-  "file",
-  "roster",
-  "onboarding",
-  "signup",
-  "notify",
-  "match",
-];
+export const serviceNames = SERVICE_HOSTS;
+const modules = Object.values(SERVICE_GROUPS).flat();
 /** 某个服务的库：共用时就是那一个，分库时库名加服务名 */
 export const databaseOf = (name) => {
-  if (!split || !serviceNames.includes(name)) return databaseUrl;
+  if (!split || !modules.includes(name)) return databaseUrl;
   const url = new URL(databaseUrl);
-  url.pathname = `${url.pathname}_${name}`;
+  url.pathname = `${url.pathname}_${moduleHost(name)}`;
   return url.href;
 };
 export const databases = [...new Set(["core", ...serviceNames].map(databaseOf))];
 
 /** 拆出去的服务各用一个只能碰自己表的登录账号 */
-const serviceLogin = (role) => {
+const serviceLogin = (host) => {
+  const role = "jiaoji_" + host + (SERVICE_GROUPS[host].length > 1 ? "_host" : "");
   const password = secret();
-  const username = `${role}_e2e`;
-  const at = databaseOf(role.replace("jiaoji_", ""));
+  const username = "jiaoji_" + host + "_e2e";
+  const at = databaseOf(host);
   const url = Object.assign(new URL(at), { username, password }).href;
   return { role, username, password, url };
 };
-export const logins = {
-  contact: serviceLogin("jiaoji_contact"),
-  material: serviceLogin("jiaoji_material"),
-  agent: serviceLogin("jiaoji_agent"),
-  assistant: serviceLogin("jiaoji_assistant"),
-  profile: serviceLogin("jiaoji_profile"),
-  identity: serviceLogin("jiaoji_identity"),
-  event: serviceLogin("jiaoji_event"),
-  activity: serviceLogin("jiaoji_activity"),
-  file: serviceLogin("jiaoji_file"),
-  roster: serviceLogin("jiaoji_roster"),
-  onboarding: serviceLogin("jiaoji_onboarding"),
-  signup: serviceLogin("jiaoji_signup"),
-  notify: serviceLogin("jiaoji_notify"),
-  match: serviceLogin("jiaoji_match"),
-};
+export const logins = Object.fromEntries(serviceNames.map((name) => [name, serviceLogin(name)]));
 export const mcpKey = secret();

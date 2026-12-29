@@ -28,7 +28,7 @@ jobs:
       matrix:
         include:
           - name: format
-            run: pnpm format:check
+            run: pnpm extensions:check && pnpm format:check && pnpm check:architecture
           - name: lint
             run: pnpm lint
           - name: typecheck
@@ -87,17 +87,17 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      # 十几个镜像放不下：删掉构建机自带、这里用不到的工具链
+      # 给整套镜像留出空间：删掉构建机自带、这里用不到的工具链
       - name: free disk space
         run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
       - name: build
         run: |
           sh infra/gen-env.sh
-          docker compose -f infra/compose.yaml --env-file infra/.env --profile app build migrate api gateway worker identity event activity file roster onboarding signup share notify material contact profile match agent assistant
+          docker compose -f infra/compose.yaml --env-file infra/.env --profile app build migrate api worker identity file event contact profile match agent
       - name: start without configuration
         run: |
           # 没给任何配置：服务应当报缺配置或正常监听，而不是找不到模块
-          for image in server gateway worker identity event activity file roster onboarding signup share notify material contact profile match agent assistant; do
+          for image in server worker identity file event contact profile match agent; do
             output=$(timeout 20 docker run --rm "jiaoji-$image:dev" 2>&1) || true
             echo "== $image"; echo "$output" | head -20
             if echo "$output" | grep -qE "ERR_MODULE_NOT_FOUND|Cannot find (module|package)|SyntaxError|does not provide an export"; then

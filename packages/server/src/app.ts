@@ -23,7 +23,7 @@ function registerRequestLog(app: Hono) {
       if (c.req.path === "/healthz" || c.req.path === "/readyz") return;
       log("info", "请求", {
         method: c.req.method,
-        path: c.req.path,
+        path: c.req.path.replace(/^\/api\/invites\/[^/]+/, "/api/invites/:code"),
         status: c.res.status,
         ms: Date.now() - started,
       });
