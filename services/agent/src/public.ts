@@ -3,6 +3,7 @@
  * 拆进程后，核对原话用的数据改由 agent 放进工具调用信封。
  */
 export { eraseConversations } from "./retention/store";
+export { confirmAvatarTool } from "./interview-avatar";
 import { conversations, messages } from "./db";
 import { type Db } from "@jiaoji/db";
 import { and, desc, eq, isNull } from "drizzle-orm";
