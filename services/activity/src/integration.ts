@@ -16,7 +16,15 @@ export type InspectSettings = {
 };
 
 /** 定制能力均跟随板块，不让装配层反查板块名。未声明复制方式时回到空白设置。 */
+export type AssistantProjection = (
+  view: ActivityView,
+  tool: string,
+  now: Date,
+  personId?: string,
+) => Record<string, unknown[]> | undefined;
+
 export interface ActivityIntegration {
+  assistantData?: AssistantProjection;
   progress?: (view: ActivityView, snapshot: CardSnapshot) => ActivityHomeModule;
   copySettings?: (value: unknown) => unknown;
   setupIssues?: (input: InspectSettings) => SetupIssue[];

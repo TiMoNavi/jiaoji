@@ -25,37 +25,23 @@
     }
   ],
   "actions": {
-    "complete": [
-      "member"
-    ],
-    "mark": [
-      "organizer",
-      "onsite"
-    ]
+    "complete": ["member"],
+    "mark": ["organizer", "onsite"]
   },
   "access": {
     "member": "任务与本人进度",
     "organizer": "任务、确认口令与参与进度"
   },
-  "provides": [
-    "completions"
-  ],
+  "provides": ["completions"],
   "needs": {},
   "home": {
-    "detail": "看任务"
+    "detail": "看任务",
+    "checkInDesk": true
   },
-  "pages": [
-    "member",
-    "settings"
-  ],
+  "pages": ["member", "settings"],
   "notifications": [],
-  "recommendation": [
-    "task"
-  ],
-  "columns": [
-    "姓名",
-    "完成任务数"
-  ],
+  "recommendation": ["task"],
+  "columns": ["姓名", "完成任务数"],
   "retention": {
     "period": "event",
     "erasure": "remove"

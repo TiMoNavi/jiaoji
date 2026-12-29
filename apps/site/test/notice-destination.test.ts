@@ -1,11 +1,18 @@
 import { randomUUID } from "node:crypto";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { afterEach, expect, it, vi } from "vitest";
+import { beforeAll, afterEach, expect, it, vi } from "vitest";
 import type { ActivityView, NotificationTarget, TeamView } from "@jiaoji/schema";
 import { ActivityPanel } from "@jiaoji/feature-activities/activity-panel";
 import { panelPath } from "../../../packages/features/event/src/member/navigation";
 import { actOnNotification } from "../../../packages/features/event/src/member/news/requests";
+
+import { loadPages } from "../../../packages/features/activities/src/module-pages";
+
+// 静态渲染没有挂载期。先载入被访问的真实页面，仍逐项检查标题、可见内容和操作。
+beforeAll(async () => {
+  await Promise.all([loadPages("schedule"), loadPages("team")]);
+});
 
 const boards = vi.hoisted(() => ({ items: [] as ActivityView[] }));
 vi.mock("../../../packages/features/activities/src/activity-api", () => ({

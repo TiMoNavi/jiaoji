@@ -1,15 +1,10 @@
 import type { ActivityView, CreateActivity } from "@jiaoji/schema";
 import { useDraft, Discard } from "./commands";
-import type { Board, Checkin, Run, Schedule, Team } from "../activity-types";
-import { ContestSettings } from "../contest/settings";
-import { LotterySettings } from "../play/lottery-settings";
-import { TasksSettings } from "../play/task-settings";
-import { CheckinBoard } from "./checkin";
+import type { Run } from "../activity-types";
+import { ModulePages } from "../module-pages";
 import type { EventClock } from "./clock";
 import { labels, statusOf } from "./model";
 import { activityPath, patchActivity, request } from "./network";
-import { BoardSettings, TeamSettings } from "./projects";
-import { ScheduleEditor } from "./schedule";
 import { TimeWindow } from "./time";
 
 export type PanelProps = {
@@ -56,7 +51,9 @@ export function ActivityPanel(props: Current) {
       )}
       <Connections {...props} />
       <TimeWindow {...props} />
-      <ModuleSettings {...props} />
+      <ModulePages key={activity.id} kind={activity.kind}>
+        {({ Settings }) => <Settings {...props} />}
+      </ModulePages>
       <MoreSettings {...props} />
     </fieldset>
   );
@@ -82,42 +79,6 @@ function Connections({ activity, items, select, busy }: Current) {
       ))}
     </div>
   );
-}
-
-function ModuleSettings(props: Current) {
-  const { items, activity, eventId, run, busy, clock, select, create } = props;
-  const shared = { eventId, run, busy, clock };
-  switch (activity.kind) {
-    case "schedule": {
-      const gates = items.filter((item): item is Checkin => item.kind === "checkin");
-      return (
-        <ScheduleEditor
-          {...shared}
-          activity={activity}
-          gates={gates}
-          select={select}
-          create={create}
-        />
-      );
-    }
-    case "checkin": {
-      const schedules = items.filter((item): item is Schedule => item.kind === "schedule");
-      return <CheckinBoard {...shared} activity={activity} schedules={schedules} />;
-    }
-    case "team":
-      return <TeamSettings {...shared} activity={activity} />;
-    case "board": {
-      const teams = items.filter((item): item is Team => item.kind === "team");
-      return <BoardSettings {...shared} activity={activity} teams={teams} />;
-    }
-    case "contest": {
-      const boards = items.filter((item): item is Board => item.kind === "board");
-      return <ContestSettings {...shared} activity={activity} boards={boards} />;
-    }
-    case "tasks":
-    case "lottery":
-      return <PlaySettings {...props} activity={activity} />;
-  }
 }
 
 function MoreSettings(props: Current) {
@@ -168,27 +129,6 @@ function RenameBoard({ activity, eventId, busy, run }: Current) {
         {form.changed && <Discard stale={form.stale} reset={form.reset} />}
       </div>
     </form>
-  );
-}
-
-type PlayProps = PanelProps & { activity: Extract<ActivityView, { kind: "tasks" | "lottery" }> };
-function PlaySettings({ activity, items, eventId, run, busy, clock }: PlayProps) {
-  const shared = { eventId, run, busy, clock };
-  const patch = (change: Record<string, unknown>) =>
-    run(() => patchActivity(eventId, activity, change));
-  if (activity.kind === "tasks") {
-    return (
-      <TasksSettings {...shared} activity={activity} onSaveConfig={(config) => patch({ config })} />
-    );
-  }
-  return (
-    <LotterySettings
-      {...shared}
-      activity={activity}
-      onSave={patch}
-      checkins={items.filter((item) => item.kind === "checkin")}
-      taskLists={items.filter((item) => item.kind === "tasks")}
-    />
   );
 }
 

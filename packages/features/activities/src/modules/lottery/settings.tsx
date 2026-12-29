@@ -1,9 +1,10 @@
 import type { ActivityView } from "@jiaoji/schema";
-import { newId } from "../activity-api";
-import type { Lottery, Run } from "../activity-types";
-import { type EventClock } from "../manage/clock";
-import { Discard, useCommand, useDraft } from "../manage/commands";
-import { drawReason, prizeSlots, statusOf } from "../manage/model";
+import { newId } from "../../activity-api";
+import type { Lottery, Run } from "../../activity-types";
+import { type EventClock } from "../../manage/clock";
+import { Discard, useCommand, useDraft } from "../../manage/commands";
+import { drawReason, prizeSlots } from "./draw";
+import { statusOf } from "../../manage/model";
 import { Winners } from "./display";
 
 type SettingsProps = {
@@ -87,7 +88,7 @@ function Participation({ drawing }: { drawing: Drawing }) {
     props: { taskLists },
   } = drawing;
   const list = taskLists.find((item) => item.id === draft.links.completions);
-  const total = list?.kind === "tasks" ? list.config.tasks.length : 0;
+  const total = list && "tasks" in list.config ? list.config.tasks.length : 0;
   return (
     <>
       <h4>谁能参加</h4>

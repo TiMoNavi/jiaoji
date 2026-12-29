@@ -1,4 +1,4 @@
-import type { ReportTable } from "@jiaoji/schema";
+import { ACTIVITY_BLOCKS, type ReportTable } from "@jiaoji/schema";
 import { AppError } from "@jiaoji/server";
 import {
   unavailable,
@@ -12,18 +12,23 @@ import { enrolled, reconcile, registrations } from "./registration";
 type ActivityTable = ActivityReport["tables"][number];
 
 // 逐列列明允许带走的内容，新增板块不会自动把内部数据变成导出表。
-const signIn = ["姓名", "签到时间", "方式", "到场状态"];
-const columns = new Map([
-  ["签到", signIn],
-  ["项目看板", ["项目", "队伍", "成员", "简介", "链接", "项目缺口", "最后修改"]],
-  ["比赛", ["赛道", "名次", "项目", "队伍或个人", "平均分", "评委数", "票数"]],
-  ["抽奖", ["奖项", "姓名"]],
-  ["打卡任务", ["姓名", "完成任务数"]],
-]);
-
+const exportable = ACTIVITY_BLOCKS.filter((block) => block.columns.length);
+const columns = new Map(exportable.map((block) => [block.title, [...block.columns]]));
+// 只有带本次入场凭据的内置明细可以和报名答卷核对。
+const attendance = new Set<readonly string[]>(
+  exportable
+    .filter((block) => block.engine === "native" && block.provides.includes("attendees"))
+    .map((block) => columns.get(block.title)!),
+);
+const summaries = new Map(
+  exportable.flatMap((block) =>
+    block.reportSummary
+      ? [[block.reportSummary.title, [...block.reportSummary.columns]] as const]
+      : [],
+  ),
+);
 export function activityColumns(name: string) {
-  if (name === "签到汇总") return ["明细文件", "会场与环节", "签到人次", "到场人数（去重）"];
-  return columns.get(name.replace(/ [1-9]\d*$/, ""));
+  return summaries.get(name) ?? columns.get(name.replace(/ [1-9]\d*$/, ""));
 }
 
 function visitKeys(table: ActivityTable, current: ReadonlySet<string>) {
@@ -36,11 +41,11 @@ function visitKeys(table: ActivityTable, current: ReadonlySet<string>) {
 
 function activityTable(
   table: ActivityTable,
-  allowed: string[],
+  allowed: readonly string[],
   source: Reconciliation,
   current: ReadonlySet<string>,
 ): ReportTable {
-  const signed = allowed === signIn;
+  const signed = attendance.has(allowed);
   const visits = signed ? visitKeys(table, current) : [];
   const fields = allowed.filter((column) => table.columns.includes(column));
   if (!fields.length || new Set(table.columns).size !== table.columns.length) throw unavailable();
@@ -65,9 +70,8 @@ export async function exportTable(sources: ReportSources, actor: Actor, name: st
   const { tables } = await sources.activities.report(actor);
   const found = tables.find((table) => table.name === name);
   if (!found) throw missing();
-  const current =
-    fields === signIn
-      ? new Set(enrolled(await sources.signups.roster({ event_id: actor.event_id })).values())
-      : new Set<string>();
+  const current = attendance.has(fields)
+    ? new Set(enrolled(await sources.signups.roster({ event_id: actor.event_id })).values())
+    : new Set<string>();
   return activityTable(found, fields, source, current);
 }

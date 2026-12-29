@@ -2,7 +2,7 @@
 references/
 .claude/
 docs/
-tasks/
+/tasks/
 *.md
 pnpm-lock.yaml
 node_modules/

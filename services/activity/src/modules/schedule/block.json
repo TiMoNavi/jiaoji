@@ -25,7 +25,8 @@
   "provides": ["sessions"],
   "needs": {},
   "home": {
-    "detail": "看安排"
+    "detail": "看安排",
+    "activeAfterEnd": true
   },
   "pages": ["member", "settings"],
   "notifications": ["schedule"],

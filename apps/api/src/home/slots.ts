@@ -1,5 +1,6 @@
 import {
   ACTIVITY_KINDS,
+  blockDefinition,
   type ActivityHomeModule,
   type ActivityHomeSession,
   type ActivityKind,
@@ -8,16 +9,6 @@ import {
 } from "@jiaoji/schema";
 import type { HomeData } from "./sources";
 import { canFindTeammates } from "./features";
-
-const labels: Record<ActivityKind, string> = {
-  schedule: "日程",
-  checkin: "签到",
-  team: "组队",
-  board: "作品",
-  contest: "投票",
-  tasks: "打卡",
-  lottery: "抽奖",
-};
 
 function localTime(value: string, zone: string) {
   return new Intl.DateTimeFormat("zh-CN", {
@@ -54,7 +45,8 @@ function detail(item: ActivityHomeModule, data: HomeData) {
   if (item.status === "upcoming") {
     return item.opens_at ? `待 · ${localTime(item.opens_at, event.time_zone)} 开放` : "尚未到时间";
   }
-  if (item.status === "blocked") return item.kind === "lottery" ? "查资格" : "查看参与条件";
+  const { home } = blockDefinition(item.kind);
+  if (item.status === "blocked") return home.blocked ?? "查看参与条件";
   switch (item.kind) {
     case "schedule":
       return event.ended ? "看回顾" : "看安排";
@@ -77,8 +69,10 @@ function detail(item: ActivityHomeModule, data: HomeData) {
       return item.done !== undefined && item.total !== undefined
         ? `${item.done} / ${item.total}`
         : "看任务";
-    case "lottery":
-      return item.actions.includes("results") || item.won ? "看结果" : "查资格";
+    default:
+      return home.results && (item.actions.includes("results") || item.status === "completed")
+        ? home.results
+        : home.detail;
   }
 }
 
@@ -125,7 +119,7 @@ function pickModule(kind: ActivityKind, data: HomeData, session: Session) {
 }
 
 function activitySlot(kind: ActivityKind, data: HomeData, session: Session): MemberHomeSlot {
-  const base = { kind, label: labels[kind], focus: false };
+  const base = { kind, label: blockDefinition(kind).label, focus: false };
   if (!data.activity)
     return { ...base, status: "unavailable", detail: "暂不可用，请重试", activity: null };
   const item = pickModule(kind, data, session);

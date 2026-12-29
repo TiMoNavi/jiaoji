@@ -1,4 +1,4 @@
-import type { MemberHome, NotificationTarget } from "@jiaoji/schema";
+import { activityMap, type MemberHome, type NotificationTarget } from "@jiaoji/schema";
 import { useEffect, useState } from "react";
 import type { HomeDestination } from "./types";
 import { assistantOpen, earlyReview } from "./access";
@@ -16,13 +16,7 @@ const panels = {
   live: "现场",
   album: "相册",
   plaza: "广场",
-  schedule: "日程",
-  team: "组队",
-  board: "作品",
-  contest: "比赛",
-  tasks: "打卡",
-  lottery: "抽奖",
-  checkin: "签到",
+  ...activityMap(({ home, label }) => home.panelTitle ?? label),
 } satisfies Partial<Record<HomeDestination, string>>;
 export type Panel = keyof typeof panels;
 

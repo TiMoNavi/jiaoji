@@ -32,7 +32,9 @@
     "sessions": "sessions"
   },
   "home": {
-    "detail": "去扫码"
+    "detail": "去扫码",
+    "checkInDesk": true,
+    "sourceCaption": "去签到"
   },
   "pages": ["member", "settings"],
   "notifications": [],
@@ -51,5 +53,9 @@
       "read": "own_progress",
       "audience": "member"
     }
-  ]
+  ],
+  "reportSummary": {
+    "title": "签到汇总",
+    "columns": ["明细文件", "会场与环节", "签到人次", "到场人数（去重）"]
+  }
 }

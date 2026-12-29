@@ -3,6 +3,7 @@
  * 一个人最多中一次；作废（例如人不在场）的名额可以重抽，作废过的人不再抽中。
  */
 import { blockDefinition, LotteryConfig, Uuid, type LotteryData } from "@jiaoji/schema";
+import { projectPrizes } from "./assistant";
 import { progressOf, copyLottery, lotteryIssues } from "./details";
 import { AppError } from "@jiaoji/server";
 import { randomInt } from "node:crypto";
@@ -97,13 +98,15 @@ async function visibleWinners(
   roles: ReadonlyMap<string, string>,
 ) {
   // 离场者的名额仍被占用，管理者手动作废才可补抽。公开名单不再展示其身份。
+  const assistant = actor.purpose === "assistant";
   const active = state.winners.filter(
     ({ user_id, admissionId }) =>
-      roles.get(user_id) === "member" && (!admissionId || admissionId === admissions.get(user_id)),
+      roles.get(user_id) === "member" &&
+      (admissionId ? admissionId === admissions.get(user_id) : !assistant),
   );
   const current = new Set(active.map((winner) => winner.user_id));
   const cards = await names([...current]);
-  const visible = actor.role === "organizer" ? state.winners : active;
+  const visible = !assistant && actor.role === "organizer" ? state.winners : active;
   return visible.map(({ user_id, prize_id }) => ({
     user_id,
     prize_id,
@@ -123,6 +126,7 @@ const lottery: ActivityModule<LotteryConfig, State> = {
   needs: { ...details.needs },
   config: LotteryConfig,
   progress: progressOf,
+  assistantData: projectPrizes,
   copySettings: copyLottery,
   setupIssues: lotteryIssues,
   defaultConfig: () => ({ prizes: [], min_tasks: 1 }),

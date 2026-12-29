@@ -1,1 +1,3 @@
-export { tasks as default } from "../../tasks";
+import { tasks } from "../../tasks";
+import { projectTasks } from "./assistant";
+export default { ...tasks, assistantData: projectTasks };

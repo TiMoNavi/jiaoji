@@ -7,7 +7,7 @@ import { useState, useRef } from "react";
 import { useActivities } from "./activity-api";
 import type { Checkin, Tasks } from "./activity-types";
 import { sessionInfo } from "./manage/checkin";
-import { signedCount } from "./manage/model";
+import { signedCount } from "./modules/checkin/view";
 import { Feedback, useNow, useRead, useWrite } from "./manage/commands";
 import { StaffDesk } from "./manage/desk";
 import { RotatingQr } from "./manage/qr";
