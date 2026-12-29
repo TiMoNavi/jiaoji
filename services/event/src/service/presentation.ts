@@ -30,7 +30,7 @@ export function owned(row: EventRow, count: Counts, userId: string): OwnedEvent 
   };
 }
 
-/** 人数归报名服务，要在事务外面问：不能拿着行锁等别的服务 */
+/** 页面展示在写入结束后读取最新人数。 */
 export const present = async (signups: EventSignups, row: EventRow, userId: string) =>
   owned(row, await countsOf(signups, row.id), userId);
 

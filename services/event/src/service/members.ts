@@ -1,11 +1,11 @@
-import type { EventSignups } from "./types";
+import type { EventSignups, Transaction } from "./types";
 import type { EventRole, Membership } from "@jiaoji/schema";
 import { memberCan } from "@jiaoji/policy";
 
 const NO_ONE = { active: 0, pending: 0 };
 
-export async function countsOf(signups: EventSignups, eventId: string) {
-  const { items } = await signups.counts({ event_ids: [eventId] });
+export async function countsOf(signups: EventSignups, eventId: string, tx?: Transaction) {
+  const { items } = await signups.counts({ event_ids: [eventId] }, tx);
   return items[0] ?? NO_ONE;
 }
 

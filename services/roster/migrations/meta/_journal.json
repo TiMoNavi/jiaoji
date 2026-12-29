@@ -57,6 +57,13 @@
       "when": 1798337961133,
       "tag": "0007_roster_totals",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798558113678,
+      "tag": "0008_single_transaction",
+      "breakpoints": true
     }
   ]
 }

@@ -1,3 +1,6 @@
+import { lockedBrief, lockedGate } from "./service/enrollment";
+import { brief, gates, hosts } from "./service/views";
+import type { CardReader } from "@jiaoji/server";
 import type { createPlazaService } from "./plaza";
 import type { createEventService } from "./service";
 /** event 对其他模块开放的读接口（13 第 4 节）。其他模块不直接查它的表。 */
@@ -58,19 +61,34 @@ export async function eraseEventContent(
     .where(and(eq(events.createdBy, userId), eq(events.status, "published")));
 }
 
+/** 不依赖成员、名单或板块的底层活动读取。给同进程用例按需取值，无循环装配。 */
+export function eventAccess(db: Db, cardsOf: CardReader) {
+  return {
+    gates: async (input: Parameters<typeof gates>[1]) => ({ events: await gates({ db }, input) }),
+    brief: async (input: Parameters<typeof brief>[1]) => ({
+      event: await brief({ db, cardsOf }, input),
+    }),
+    lockedGate,
+    lockedBrief,
+  };
+}
+export function eventHosts(
+  db: Db,
+  cardsOf: CardReader,
+  signups: Parameters<typeof hosts>[0]["signups"],
+): InternalApi<typeof EVENT_INTERNAL>["hosts"] {
+  return ({ user_id, event_id }) => hosts({ db, cardsOf, signups }, user_id, event_id);
+}
+
 export function createEventApi(
   service: ReturnType<typeof createEventService>,
   plaza?: Pick<ReturnType<typeof createPlazaService>, "notificationAvailable">,
-): InternalApi<typeof EVENT_INTERNAL> {
-  return {
+) {
+  const api: InternalApi<typeof EVENT_INTERNAL> = {
     retentionDue: (input) => service.retentionDue(input),
     notificationTarget: async (input) => ({
       available: plaza ? await plaza.notificationAvailable(input) : false,
     }),
-    beginJoin: ({ invite_code }) => service.beginJoin(invite_code),
-    finishJoin: ({ token }) => service.finishJoin(token),
-    beginRosterChange: ({ event_id }) => service.beginRosterChange(event_id),
-    finishRosterChange: ({ event_id, token }) => service.finishRosterChange(event_id, token),
     gates: async (input) => ({ events: await service.gates(input) }),
     brief: async (input) => ({ event: await service.brief(input) }),
     invite: async ({ code }) => ({ invite: await service.invite(code) }),
@@ -88,4 +106,5 @@ export function createEventApi(
     hosts: ({ user_id, event_id }) => service.hosts(user_id, event_id),
     context: async ({ event_id }) => ({ context: await service.context(event_id) }),
   };
+  return { ...api, lockedGate, lockedBrief };
 }

@@ -11,21 +11,20 @@ export type Transaction = Parameters<Parameters<Db["transaction"]>[0]>[0];
 
 export type EventRow = typeof events.$inferSelect;
 
-/** 成员记录归 signup 服务 */
+type InTransaction<Fn> = Fn extends (input: infer Input) => infer Output
+  ? (input: Input, tx?: Transaction) => Output
+  : never;
+type SignupApi = InternalApi<typeof SIGNUP_INTERNAL>;
+
+/** 成员写入、名单核对与活动处于同一事务，不把事务句柄暴露给 HTTP。 */
 export type EventSignups = Pick<
   InternalApi<typeof SIGNUP_INTERNAL>,
-  | "membership"
-  | "memberships"
-  | "roles"
-  | "counts"
-  | "organizers"
-  | "found"
-  | "drop"
-  | "admitPending"
->;
+  "membership" | "memberships" | "roles" | "organizers" | "admitPending"
+> & { [K in "counts" | "found" | "drop"]: InTransaction<SignupApi[K]> };
 
-export type EventRosters = Pick<InternalApi<typeof ROSTER_INTERNAL>, "enrollment"> &
-  Partial<Pick<InternalApi<typeof ROSTER_INTERNAL>, "copyRegistrationForm">>;
+export type EventRosters = {
+  enrollment: InTransaction<InternalApi<typeof ROSTER_INTERNAL>["enrollment"]>;
+} & Partial<Pick<InternalApi<typeof ROSTER_INTERNAL>, "copyRegistrationForm">>;
 export type EventActivities = Pick<
   InternalApi<typeof ACTIVITY_INTERNAL>,
   "applyPreset" | "presetStatus" | "copyConfiguration"
