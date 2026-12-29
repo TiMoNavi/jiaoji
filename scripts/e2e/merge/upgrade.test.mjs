@@ -1,0 +1,122 @@
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+import { test } from "node:test";
+import { loadMigrationUnits } from "../enrollment-upgrade.mjs";
+import { isolatedDatabase } from "../enrollment-upgrade-pglite.mjs";
+import { assertEmptyDatabase } from "../enrollment-upgrade-targets.mjs";
+import { verifyRecovery } from "./upgrade-data.mjs";
+import { upgradePlan, verifyJournals } from "./upgrade-migrations.mjs";
+import { compareTables, snapshot } from "./upgrade-snapshot.mjs";
+import { rehearseServiceUpgrade, verifyServiceUpgrade } from "./upgrade.mjs";
+
+const dbRequire = createRequire(new URL("../../../packages/db/package.json", import.meta.url));
+const { tsImport } = dbRequire("tsx/esm/api");
+const { migrate } = dbRequire("drizzle-orm/pglite/migrator");
+const local = "postgres://127.0.0.1:15432/merge_e2e";
+
+test("非本机、非专用库和附加参数都在尝试连接前被拒绝，连接错误不带原文", async () => {
+  let calls = 0;
+  const connect = () => {
+    calls += 1;
+    throw new Error("do-not-print");
+  };
+  for (const url of [
+    local.replace("127.0.0.1", "demo.invalid"),
+    local.replace(":15432", ""),
+    local.replace("merge_e2e", "existing"),
+    local + "?host=demo.invalid",
+  ])
+    await assert.rejects(verifyServiceUpgrade({ url, connect }), /升级联调/);
+  assert.equal(calls, 0);
+  await assert.rejects(
+    verifyServiceUpgrade({ url: local, connect }),
+    /^Error: 检查独占的本机新空库失败$/,
+  );
+  assert.equal(calls, 1);
+});
+
+async function exercise({ db, pg }) {
+  const units = await loadMigrationUnits();
+  const { roleStatements } = await tsImport("../../../packages/db/src/roles.ts", import.meta.url);
+  let rounds = 0;
+  const result = await rehearseServiceUpgrade({
+    db,
+    async migrate() {
+      for (const unit of units) await migrate(db, unit);
+    },
+    async roles() {
+      for (const statement of roleStatements) await pg.exec(statement);
+      rounds += 1;
+    },
+  });
+  assert.equal(rounds, 2);
+  assert.equal(result.legacy, 68);
+  assert.equal(result.merged, 70);
+  assert.ok(result.latest >= result.merged);
+  const retained = result.tables.filter(({ after }) => after !== null);
+  assert.equal(result.tables.length, 72);
+  assert.equal(retained.length, 69);
+  assert.ok(result.tables.every(({ before }) => before > 0));
+  assert.equal(
+    result.tables.reduce((sum, table) => sum + table.before, 0),
+    85,
+  );
+  assert.equal(
+    retained.reduce((sum, table) => sum + table.after, 0),
+    80,
+  );
+  assert.equal(
+    retained.reduce((sum, table) => sum + table.columns, 0),
+    508,
+  );
+}
+
+test("PGlite 从合并前逐表升级，重跑迁移与角色授权，再反查错误的迁移时间、摘要和跨行标记", () =>
+  isolatedDatabase(async ({ db, pg, name }) => {
+    await exercise({ db, pg });
+    await assert.rejects(assertEmptyDatabase(db, name), /新空库/);
+    for (const change of [{ hash: "wrong" }, { folderMillis: 1 }]) {
+      const plan = await upgradePlan();
+      Object.assign(plan[0].migrations[0], change);
+      await assert.rejects(verifyJournals(db, plan, "latest"), /迁移顺序、时间或摘要不一致/);
+    }
+    await pg.exec(
+      "UPDATE roster.entries SET legacy_admission_user_id = gen_random_uuid() WHERE student_id='D3'",
+    );
+    await assert.rejects(verifyRecovery(db), /原申请人/);
+  }));
+
+test("空表和重复行都核对，顺序可变，精度、空值、字节或行数有变化必须拦住且不输出行内容", () =>
+  isolatedDatabase(async ({ db, pg }) => {
+    await pg.exec("CREATE TABLE public.demo(n bigint, t timestamptz, v text, b bytea)");
+    const empty = await snapshot(db);
+    assert.deepEqual(compareTables(empty, await snapshot(db)), [
+      { name: "public.demo", before: 0, after: 0, columns: 4 },
+    ]);
+    await pg.exec(`INSERT INTO demo VALUES
+      (9007199254740992,'2037-01-01 00:00:00.123456+00',NULL,decode('0001','hex')),
+      (0,NULL,'do-not-print',NULL), (0,NULL,'do-not-print',NULL)`);
+    const original = await snapshot(db);
+    assert.throws(() => compareTables(empty, original), /行数变化/);
+    const reversed = await snapshot(db);
+    reversed.get("public.demo").records.reverse();
+    compareTables(original, reversed);
+    for (const assignment of [
+      "n=n+1",
+      "t=t+interval '1 microsecond'",
+      "v='NULL'",
+      "b=decode('0002','hex')",
+    ]) {
+      await pg.exec("BEGIN");
+      await pg.exec("UPDATE demo SET " + assignment + " WHERE n>0");
+      const changed = await snapshot(db);
+      assert.throws(
+        () => compareTables(original, changed),
+        (error) => error.message === "持久列内容变化 public.demo",
+      );
+      await pg.exec("ROLLBACK");
+    }
+    await pg.exec("ALTER TABLE demo DROP COLUMN b");
+    const dropped = await snapshot(db);
+    assert.throws(() => compareTables(original, dropped), /持久列结构变化/);
+  }));

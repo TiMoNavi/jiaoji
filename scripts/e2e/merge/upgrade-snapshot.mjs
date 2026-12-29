@@ -1,0 +1,121 @@
+import assert from "node:assert/strict";
+import { rows, sql } from "../enrollment-upgrade-data.mjs";
+
+const retiredTables = [
+  "event.join_checks",
+  "roster.claim_reservations",
+  "roster.registration_checks",
+];
+const retiredColumns = ["roster_change", "roster_change_until", "latest_join"];
+const marker = "legacy_admission_user_id";
+
+// 不依赖有主键或已有数据。先查表，再查行，新增表和空表也必须出现在核对清单里。
+async function catalog(db) {
+  const fields = await rows(
+    db,
+    sql`
+    SELECT n.nspname AS space, t.relname AS relation, a.attname AS field,
+      pg_catalog.format_type(a.atttypid, a.atttypmod) AS type, a.attnotnull AS required
+    FROM pg_catalog.pg_class t
+    JOIN pg_catalog.pg_namespace n ON n.oid = t.relnamespace
+    LEFT JOIN pg_catalog.pg_attribute a ON a.attrelid = t.oid AND a.attnum > 0 AND NOT a.attisdropped
+    WHERE n.nspname NOT IN ('information_schema', 'drizzle') AND n.nspname !~ '^pg_'
+      AND t.relkind IN ('r', 'p') AND t.relpersistence <> 't'
+    ORDER BY n.nspname, t.relname, a.attnum
+  `,
+  );
+  const tables = new Map();
+  for (const { space, relation, field, type, required } of fields) {
+    const key = space + "." + relation;
+    if (!tables.has(key)) tables.set(key, { space, relation, columns: [] });
+    if (field !== null) tables.get(key).columns.push({ field, type, required });
+  }
+  return tables;
+}
+
+// 每列在库内转 text，保留大整数、二进制、时间的微秒和 JSON 数字精度。
+// 数组只用作无歧义的边界，SQL NULL、文本 "NULL"、空字符串各不相同。
+async function readTable(db, { space, relation, columns }) {
+  const table = sql`${sql.identifier(space)}.${sql.identifier(relation)}`;
+  const values = columns.map(({ field }) => sql`${sql.identifier(field)}::text`);
+  const records = await rows(
+    db,
+    sql`
+    SELECT array_to_json(ARRAY[${sql.join(values, sql`, `)}]::text[])::text AS encoded FROM ${table}
+  `,
+  );
+  return records.map(({ encoded }) => JSON.parse(encoded));
+}
+
+export async function snapshot(db) {
+  const tables = await catalog(db);
+  for (const table of tables.values()) table.records = await readTable(db, table);
+  return tables;
+}
+
+function project(table, excluded) {
+  const indexes = table.columns.flatMap(({ field }, index) =>
+    excluded.includes(field) ? [] : [index],
+  );
+  const columns = indexes.map((index) => table.columns[index]);
+  const data = table.records
+    .map((row) => JSON.stringify(indexes.map((index) => row[index])))
+    .sort();
+  return { columns, data };
+}
+
+function compare(name, before, after, merging) {
+  const old = project(before, merging && name === "event.events" ? retiredColumns : []);
+  const current = project(after, merging && name === "roster.entries" ? [marker] : []);
+  assert.ok(
+    JSON.stringify(old.columns) === JSON.stringify(current.columns),
+    "持久列结构变化 " + name,
+  );
+  assert.equal(current.data.length, old.data.length, "行数变化 " + name);
+  assert.ok(
+    old.data.every((row, index) => row === current.data[index]),
+    "持久列内容变化 " + name,
+  );
+  return { name, before: old.data.length, after: current.data.length, columns: old.columns.length };
+}
+
+function checkRetirement(before, after) {
+  for (const name of retiredTables) {
+    assert.ok(
+      before.get(name)?.records.length > 0 && !after.has(name),
+      "旧占位表未正确退出 " + name,
+    );
+  }
+  const present = (tables, table, field) =>
+    tables.get(table)?.columns.some((c) => c.field === field);
+  for (const field of retiredColumns) {
+    assert.ok(
+      present(before, "event.events", field) && !present(after, "event.events", field),
+      "旧活动占位列未正确退出 " + field,
+    );
+  }
+  assert.ok(!present(before, "roster.entries", marker), "名单已经有旧申请人标记，起点不正确");
+  assert.ok(
+    after
+      .get("roster.entries")
+      ?.columns.some(
+        (column) => column.field === marker && column.type === "uuid" && !column.required,
+      ),
+    "名单缺少可空的旧申请人标记",
+  );
+}
+
+export function compareTables(before, after, merging = false) {
+  if (merging) checkRetirement(before, after);
+  const report = [];
+  for (const [name, table] of before) {
+    if (merging && retiredTables.includes(name)) {
+      report.push({ name, before: table.records.length, after: null, columns: 0 });
+      continue;
+    }
+    assert.ok(after.has(name), "升级丢失表 " + name);
+    report.push(compare(name, table, after.get(name), merging));
+  }
+  for (const name of after.keys()) assert.ok(before.has(name), "核对中意外增加表 " + name);
+  return report;
+}
