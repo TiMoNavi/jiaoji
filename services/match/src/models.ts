@@ -196,7 +196,7 @@ function evaluateBatch(chat: ChatFn, evalThinking: boolean): MatchModels["evalua
     if (!cards.length) return [];
     const user = [
       UNTRUSTED_NOTICE,
-      evaluationPrompt(phaseFocus(context) === "team"),
+      evaluationPrompt(phaseFocus(context) === "recruiting"),
       "",
       `${originalRequest(query, context)}<intent>\n${escapedText(renderIntent(intent), context)}\n</intent>`,
       anglePrompt(angle, context),
@@ -317,7 +317,7 @@ function writePresentation(chat: ChatFn, model: ModelName): Presenter["write"] {
       user: [
         context && allowed.length === 1
           ? oneFactPrompt
-          : presentationPrompt(phaseFocus(context) === "team"),
+          : presentationPrompt(phaseFocus(context) === "recruiting"),
         `<query>${escapedText(query, context)}</query>`,
         `目标：${escapedText(intent.goal, context)}`,
         angle ? anglePrompt(angle, context) : "",

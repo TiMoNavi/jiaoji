@@ -1,5 +1,5 @@
 import type { Db } from "@jiaoji/db";
-import type { NeedVisibility } from "@jiaoji/schema";
+import { EventTemplateId, eventTemplate, type NeedVisibility } from "@jiaoji/schema";
 import { AppError } from "@jiaoji/server";
 import { sql } from "drizzle-orm";
 
@@ -83,8 +83,10 @@ export async function defaultVisibility(
   const { context } = await sources.events.context({ event_id: eventId });
   if (!context || context.id !== eventId)
     throw new AppError("unavailable", "暂时无法确认活动模板，请稍后重试");
-  const template = context.profile.template_id ?? context.profile.kind;
-  return template === "forum" ? "recommendation_only" : "members";
+  const template = EventTemplateId.safeParse(context.profile.template_id ?? context.profile.kind);
+  if (!template.success) throw new AppError("unavailable", "暂时无法确认活动模板，请稍后重试");
+  const { needs_visibility } = eventTemplate(template.data).setup;
+  return needs_visibility === "private" ? "recommendation_only" : "members";
 }
 
 // 数据库异常可能附带原始 SQL 参数，不能把这些异常交给通用错误日志。

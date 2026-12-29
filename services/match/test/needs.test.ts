@@ -373,3 +373,11 @@ it("数据库带参数失败时，通用错误处理和日志都收不到输入�
     errors.mockRestore();
   }
 });
+
+it("找不到原起始配置时不把需要默认公开", async () => {
+  const { owner, event, state, service } = setup();
+  state.template = "missing";
+  await expect(service.create(owner, event, input())).rejects.toMatchObject({
+    code: "unavailable",
+  });
+});

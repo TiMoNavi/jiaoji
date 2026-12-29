@@ -3,7 +3,15 @@
  * 这些类型是流水线各步骤之间的约定；对外的 MCP 契约在 M2 迁入 packages/schema。
  */
 import { z } from "zod";
-import type { EventContext, EventTemplateId, FactRole } from "@jiaoji/schema";
+import {
+  eventTemplate,
+  phaseAttributes,
+  templatePhase,
+  type EventContext,
+  type EventPhase,
+  type EventTemplateId,
+  type FactRole,
+} from "@jiaoji/schema";
 
 /** 事实所属的积木。“来这场的目的”是待 00/20/22/30 落地的新积木（09 第 3.2 节） */
 export const MOTIVE_BLOCK = "purpose";
@@ -29,7 +37,13 @@ export interface MatchContext {
   title: string;
   description: string;
   audience: string;
-  phase?: { id: string; label: string; goal: string };
+  phase?: {
+    id: string;
+    label: string;
+    goal: string;
+    period?: EventPhase["period"];
+    layout?: EventPhase["layout"];
+  };
   phaseVersion: number;
   phaseGap: boolean;
 }
@@ -45,7 +59,13 @@ export function matchContext(event: EventContext, fallbackEventId = ""): MatchCo
     title: event.title,
     description: event.description,
     audience: profile.audience,
-    phase: phase && { id: phase.id, label: phase.label, goal: phase.goal },
+    phase: phase && {
+      id: phase.id,
+      label: phase.label,
+      goal: phase.goal,
+      period: phase.period,
+      layout: phase.layout,
+    },
     phaseVersion: event.phase_version ?? profile.version,
     phaseGap: event.phase_gap ?? false,
   };
@@ -62,15 +82,19 @@ export function matchContextKey(context?: MatchContext) {
     phase?.id,
     phase?.label,
     phase?.goal,
+    ...(phase?.period || phase?.layout ? [phase.period, phase.layout] : []),
   ]);
 }
 
-/** 各类活动先按实际时段的目标找人，只有这三个时段额外比较已核实的证据。 */
+/** 目标始终取本场设置，原来启用了证据偏好的活动按当前布局选择核验角度。 */
 export function phaseFocus(context?: MatchContext) {
-  if (context?.template !== "hackathon" || context.phaseGap) return undefined;
-  const phase = context.phase?.id;
-  if (phase === "team" || phase === "build" || phase === "demo") return phase;
-  return undefined;
+  if (!context?.phase || context.phaseGap || !eventTemplate(context.template).evidenceByLayout)
+    return;
+  const { template, phase } = context;
+  if (!phase.layout && !phase.period && !templatePhase(template, phase.id)) return;
+  const { period, layout } = phaseAttributes(template, phase);
+  if (period !== "live") return;
+  if (layout === "recruiting" || layout === "workshop" || layout === "showcase") return layout;
 }
 
 export interface ModelAccess {

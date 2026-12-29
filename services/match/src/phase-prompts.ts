@@ -2,15 +2,16 @@ import { phaseFocus, type MatchContext } from "./types";
 import { escapedText } from "./verify";
 
 const direction = {
-  team: "优先找明确愿意围绕该主题参与协作的队友。",
-  build: "优先找做过类似工作、能解难的人，要看具体排查和解决经验。",
-  demo: "优先找本场作品作者，分清团队和个人贡献。",
+  recruiting: "优先找明确愿意围绕该主题参与协作的队友。",
+  workshop: "优先找做过类似工作、能解难的人，要看具体排查和解决经验。",
+  showcase: "优先找本场作品作者，分清团队和个人贡献。",
 };
 
 const criteria = {
-  team: "先找同主题的潜在队友。首角度的必须项核对本人对该主题的协作意愿。具体技能、角色、作品经历单独判断，原话没有要求时仅作加分。缺少提问人的事实就不要求或断言双方互补。",
-  build: "首角度核对解决同类问题的实际经历，不能仅靠项目名称或技术标签。",
-  demo: "首角度核对相关本场作品及本人的贡献，不能把全队成果算给个人。",
+  recruiting:
+    "先找同主题的潜在队友。首角度的必须项核对本人对该主题的协作意愿。具体技能、角色、作品经历单独判断，原话没有要求时仅作加分。缺少提问人的事实就不要求或断言双方互补。",
+  workshop: "首角度核对解决同类问题的实际经历，不能仅靠项目名称或技术标签。",
+  showcase: "首角度核对相关本场作品及本人的贡献，不能把全队成果算给个人。",
 };
 
 export function phaseAdvice(context: MatchContext, stage: string) {
@@ -30,7 +31,7 @@ export function phaseAdvice(context: MatchContext, stage: string) {
     lines.push(
       "逐个按该角度评估，不能靠活动背景补证据。facts 只填该候选 fact 的临时编号，引用保留主题、动作和限定词。",
     );
-    if (focus === "team")
+    if (focus === "recruiting")
       lines.push(
         "只在标准核对意愿本身时，明确表达愿意参与同主题协作的原文可直接证明意愿，逐字引用才可给 2 以上。过去合作、招募他人、否定或主题不符均不证明本人愿意。意愿不证明能力、履历或互补，也不提高实力可信度。",
       );

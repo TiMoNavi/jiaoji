@@ -201,3 +201,19 @@ it("名次只公开比赛、赛道和名次，回顾不凭空授予浏览操作"
   expect(DiscoveryActivityCard.safeParse(page[0]).success).toBe(true);
   expect(JSON.stringify(page)).not.toContain("private_notes");
 });
+
+it("名字和编号不决定布局，新编号和沿用旧编号都取显式属性", () => {
+  const manual = event("custom", "after");
+  Object.assign(manual.profile.phases[0]!, { period: "live", layout: "recruiting", label: "看展" });
+  const arbitrary = event("academic", "stage-1");
+  Object.assign(arbitrary.profile.phases[0]!, {
+    period: "live",
+    layout: "showcase",
+    label: "报名",
+  });
+  expect(mix(planDiscovery(manual, selection()).fill(people(10)))).toEqual(team);
+  expect(mix(planDiscovery(arbitrary, selection()).fill(people(10)))).toEqual(showcase);
+  expect(mix(planDiscovery(manual, selection(), 10, true).fill(people(10)))).toEqual(review);
+  arbitrary.profile.phases[0]!.period = "after";
+  expect(mix(planDiscovery(arbitrary, selection()).fill(people(10)))).toEqual(review);
+});
