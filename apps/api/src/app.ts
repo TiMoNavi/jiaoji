@@ -1,9 +1,10 @@
-/**
- * core 只做页面拼装（13 第 3 节）：活动首页、个人主页和主办方统计由各服务提供数据，
- * 外加访谈里确认头像。它不连数据库，全部经内部接口取。
- */
+/** 入口只转发请求和拼装跨模块数据，不连接数据库。 */
+import { createGateway, type GatewayOptions } from "@jiaoji/gateway";
 import {
   type InternalApi,
+  type InternalContract,
+  type ServiceModule,
+  moduleHost,
   ACTIVITY_INTERNAL,
   AGENT_INTERNAL,
   ASSISTANT_INTERNAL,
@@ -16,38 +17,18 @@ import {
   MATERIAL_INTERNAL,
   PROFILE_INTERNAL,
   ROSTER_INTERNAL,
-  TOOL_INTERNAL,
 } from "@jiaoji/schema";
-import {
-  internalClient,
-  internalHandler,
-  internalGuard,
-  type CallerHashes,
-} from "@jiaoji/service-kit";
-import { createApp, createToolApi, remoteConversations, remoteSession } from "@jiaoji/server";
+import { internalClient } from "@jiaoji/service-kit";
+import { createApp, remoteConversations, remoteSession } from "@jiaoji/server";
 import { createMemberHome } from "./home";
 import { createMeModule } from "./me";
 import { createReports } from "./reports";
 import { createInterviewAvatar } from "./me/interview-avatar";
 
-export interface CoreOptions {
+export interface EntryOptions extends Omit<GatewayOptions, "local" | "join"> {
   /** 站点来源，写接口只接受本站页面的请求 */
   origin: string;
-  identityUrl: string;
-  contactUrl: string;
-  profileUrl: string;
-  signupUrl: string;
-  materialUrl: string;
-  agentUrl: string;
-  activityUrl: string;
-  rosterUrl: string;
-  eventUrl: string;
-  assistantUrl: string;
-  matchUrl: string;
-  notifyUrl: string;
   token: string;
-  callers?: CallerHashes;
-  fetch?: typeof fetch;
 }
 
 function avatarReader(materials: InternalApi<typeof MATERIAL_INTERNAL>) {
@@ -57,32 +38,31 @@ function avatarReader(materials: InternalApi<typeof MATERIAL_INTERNAL>) {
       bytes: Buffer.from(image.base64, "base64"),
       approved_for: image.approved_for,
       contentType: image.content_type,
-      filename: image.filename ?? null,
-      description: image.description,
       face_count: image.face_count,
     };
   };
 }
 
-function clients(options: CoreOptions) {
-  const at = (url: string) => ({ url, token: options.token, fetch: options.fetch });
+function clients({ urls, token, fetch }: EntryOptions) {
+  const client = <C extends InternalContract>(name: ServiceModule, contract: C) =>
+    internalClient(name, contract, { url: urls[moduleHost(name)], token, fetch });
   return {
-    identity: internalClient("identity", IDENTITY_INTERNAL, at(options.identityUrl)),
-    materials: internalClient("material", MATERIAL_INTERNAL, at(options.materialUrl)),
-    contacts: internalClient("contact", CONTACT_INTERNAL, at(options.contactUrl)),
-    profiles: internalClient("profile", PROFILE_INTERNAL, at(options.profileUrl)),
-    signups: internalClient("signup", SIGNUP_INTERNAL, at(options.signupUrl)),
-    activities: internalClient("activity", ACTIVITY_INTERNAL, at(options.activityUrl)),
-    rosters: internalClient("roster", ROSTER_INTERNAL, at(options.rosterUrl)),
-    events: internalClient("event", EVENT_INTERNAL, at(options.eventUrl)),
-    assistants: internalClient("assistant", ASSISTANT_INTERNAL, at(options.assistantUrl)),
-    match: internalClient("match", MATCH_INTERNAL, at(options.matchUrl)),
-    notifications: internalClient("notify", NOTIFY_INTERNAL, at(options.notifyUrl)),
-    agent: internalClient("agent", AGENT_INTERNAL, at(options.agentUrl)),
+    identity: client("identity", IDENTITY_INTERNAL),
+    materials: client("material", MATERIAL_INTERNAL),
+    contacts: client("contact", CONTACT_INTERNAL),
+    profiles: client("profile", PROFILE_INTERNAL),
+    signups: client("signup", SIGNUP_INTERNAL),
+    activities: client("activity", ACTIVITY_INTERNAL),
+    rosters: client("roster", ROSTER_INTERNAL),
+    events: client("event", EVENT_INTERNAL),
+    assistants: client("assistant", ASSISTANT_INTERNAL),
+    match: client("match", MATCH_INTERNAL),
+    notifications: client("notify", NOTIFY_INTERNAL),
+    agent: client("agent", AGENT_INTERNAL),
   };
 }
 
-export function createCoreApp(options: CoreOptions) {
+export function createEntry(options: EntryOptions) {
   const { origin } = options;
   const readers = clients(options);
   const authenticate = remoteSession(readers.identity);
@@ -97,12 +77,12 @@ export function createCoreApp(options: CoreOptions) {
     remoteConversations(readers.agent),
   );
   const { app } = createApp([me.register, avatar.register, reports.register, home.register]);
-  // 访谈里确认头像的 AI 工具在这里：它要读材料、写账号头像
-  const tools = internalHandler(
-    TOOL_INTERNAL,
-    createToolApi([avatar.tool]),
-    internalGuard("api", "tools", options),
-  );
-  app.post("/internal/tools/:method", (c) => tools(c.req.param("method"), c.req.raw));
-  return app;
+  return createGateway({
+    urls: options.urls,
+    fetch: options.fetch,
+    limits: options.limits,
+    addressOf: options.addressOf,
+    local: app.fetch,
+    join: (userId, code) => readers.signups.join({ user_id: userId, code }),
+  });
 }

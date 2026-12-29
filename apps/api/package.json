@@ -2,7 +2,7 @@
   "name": "@jiaoji/api",
   "version": "0.1.0",
   "private": true,
-  "description": "Hono：REST、SSE、MCP（/mcp/profile、/mcp/material、/mcp/ui）。各任务在 src/<模块>/ 下实现。",
+  "description": "统一入口。对外转发业务请求，在本进程拼装页面和接续注册报名。",
   "type": "module",
   "scripts": {
     "dev": "tsx watch src/index.ts",
@@ -12,6 +12,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@jiaoji/gateway": "workspace:*",
     "@jiaoji/schema": "workspace:*",
     "@jiaoji/server": "workspace:*",
     "@jiaoji/service-kit": "workspace:*",
