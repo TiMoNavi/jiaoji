@@ -1,6 +1,12 @@
 import { randomUUID } from "node:crypto";
 import type { Db } from "@jiaoji/db";
-import type { ActivityKind, ScheduleItem, TaskItem } from "@jiaoji/schema";
+import type {
+  ActivityCardsRequest,
+  ActivityTeamRequest,
+  ActivityKind,
+  ScheduleItem,
+  TaskItem,
+} from "@jiaoji/schema";
 import { vi } from "vitest";
 import { createActivityCards } from "../../src/cards";
 import { decision, makeTeam, moderationRoom, project, report } from "./moderation";
@@ -16,22 +22,39 @@ export function cardRoom(db: Db) {
   const gates = vi.fn(async ({ event_ids }: { event_ids?: string[] }) => ({
     events: room.gates.filter((gate) => event_ids?.includes(gate.id)),
   }));
-  const reader = createActivityCards(
-    db,
-    room.signups,
-    { gates },
-    { publishedUserIds },
-    () => new Date(room.now),
-  );
+  const api = createActivityCards(db, room.signups, { gates }, () => new Date(room.now));
   const viewer = (user_id: string = reporter) => ({ event_id: id, user_id });
   return {
     ...room,
-    reader,
+    api,
+    reader: withPublications(api, roles, publishedUserIds),
     viewer,
     published,
     publishedUserIds,
     gateLookup: gates,
     ...operations(room),
+  };
+}
+
+function withPublications(
+  api: ReturnType<typeof createActivityCards>,
+  roles: Map<string, string>,
+  publishedUserIds: (input: { ids: string[] }) => Promise<{ ids: string[] }>,
+) {
+  return {
+    ...api,
+    async cards(input: ActivityCardsRequest) {
+      const { targets } = await api.publicationTargets(input);
+      const { ids } = await publishedUserIds({ ids: targets.map((row) => row.user_id) });
+      return api.cards({ ...input, published: targets.filter((row) => ids.includes(row.user_id)) });
+    },
+    async teamContext(input: ActivityTeamRequest) {
+      const { user_id } = input;
+      const admission_id = roles.get(user_id);
+      const { ids } = await publishedUserIds({ ids: [user_id] });
+      const published = admission_id && ids.includes(user_id) ? [{ user_id, admission_id }] : [];
+      return api.teamContext({ ...input, published });
+    },
   };
 }
 

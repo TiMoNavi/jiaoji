@@ -1,6 +1,6 @@
 /** signup 对其他服务开放的接口。其他服务不直接查它的表。 */
 import type { Db } from "@jiaoji/db";
-import type { InternalApi, SIGNUP_INTERNAL } from "@jiaoji/schema";
+import type { InternalApi, SIGNUP_DIRECTORY, SIGNUP_INTERNAL } from "@jiaoji/schema";
 import { and, eq, ne } from "drizzle-orm";
 import { eventMembers } from "./db";
 import type { Transaction } from "./service/types";
@@ -23,8 +23,12 @@ function founders(
   };
 }
 
-export function createSignupApi(service: SignupService): InternalApi<typeof SIGNUP_INTERNAL> {
+export function createSignupApi(
+  service: SignupService,
+): InternalApi<typeof SIGNUP_INTERNAL & typeof SIGNUP_DIRECTORY> {
   return {
+    people: ({ code, user_id }) => service.people(code, user_id),
+    members: async ({ event_id, user_id }) => ({ items: await service.members(user_id, event_id) }),
     membership: async ({ event_id, user_id }, tx?: Transaction) => ({
       member: await service.membership(event_id, user_id, tx),
     }),

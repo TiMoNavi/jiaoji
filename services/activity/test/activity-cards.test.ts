@@ -30,8 +30,35 @@ it("已入场无需画像就能看普通入口，发现卡和本队找人均复�
   published.add(leader);
   expect((await reader.teamContext(context())).team.gaps).toEqual(recruitment.gaps);
   room.publishedUserIds.mockRejectedValueOnce(new Error("模拟发布服务故障"));
-  await expect(reader.cards(viewer(leader))).rejects.toMatchObject({ code: "unavailable" });
+  await expect(reader.cards(viewer(leader))).rejects.toThrow("模拟发布服务故障");
+  await expect(room.api.cards(viewer(leader))).rejects.toMatchObject({ code: "forbidden" });
   expect((await reader.home(viewer(leader))).modules).toHaveLength(2);
+});
+
+it("只核本人和当前开放项目作者的入场，用户或作者重新入场后不能沿用旧结果", async () => {
+  const room = cardRoom(db);
+  const { api, roles, reporter, leader } = room;
+  const { board, context } = await submitted(room);
+  const input = room.viewer();
+  const self = { user_id: reporter, admission_id: roles.get(reporter)! };
+  const author = { user_id: leader, admission_id: roles.get(leader)! };
+  const { targets: published } = await api.publicationTargets(input);
+  expect(published).toEqual([self, author]);
+  const load = () => api.cards({ ...input, published });
+  const owner = async () => (await load()).items.find((row) => row.kind === "project")?.author_id;
+  expect(await owner()).toBe(leader);
+  roles.set(leader, randomUUID());
+  expect(await owner()).toBeNull();
+  await expect(api.teamContext({ ...context(), published })).rejects.toMatchObject({
+    code: "not_found",
+  });
+  room.gate.people_visibility = "organizer";
+  expect(await api.publicationTargets(input)).toEqual({ targets: [self] });
+  room.gate.people_visibility = "members";
+  await room.setOpen(board.id, board.version, false);
+  expect(await api.publicationTargets(input)).toEqual({ targets: [self] });
+  roles.set(reporter, randomUUID());
+  await expect(load()).rejects.toMatchObject({ code: "not_found" });
 });
 
 it("队伍和项目只给可见内容与依据，不复制名单、申请、文件地址或投票明细", async () => {

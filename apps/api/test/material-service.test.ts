@@ -1,7 +1,7 @@
 /** 文件进程在独立内存库运行。模拟账号服务和对象存储，不访问网络。 */
 import { createHash, randomUUID } from "node:crypto";
 import type { Db } from "@jiaoji/db";
-import { MATERIAL_ROLE, roleStatements } from "@jiaoji/db/roles";
+import { MATERIAL_ROLE, roleStatements, hostRole } from "@jiaoji/db/roles";
 import { createTestDb } from "@jiaoji/db/testing";
 import {
   createFileServiceApp,
@@ -119,8 +119,7 @@ beforeAll(async () => {
     { id: suspended, displayName: "暂停账号", handle: "suspended", status: "suspended" },
   ]);
   for (const statement of roleStatements) await own.pg.exec(statement);
-  await own.pg.exec(`CREATE ROLE file_test NOLOGIN;
-    GRANT jiaoji_file, ${MATERIAL_ROLE} TO file_test; SET ROLE file_test`);
+  await own.pg.exec("SET ROLE " + hostRole("file"));
   options = prepareFileApp(own.db as unknown as Db, identityApp(accountDb));
   app = createFileServiceApp(options);
 }, 90_000);
@@ -168,7 +167,7 @@ it("只授予材料表权限仍可提交链接、读取摘要和调用材料工�
     await expect(own.pg.query("SELECT * FROM identity.users")).rejects.toThrow(/permission denied/);
     await expect(own.pg.query("SELECT * FROM file.files")).rejects.toThrow(/permission denied/);
   } finally {
-    await own.pg.exec("SET ROLE file_test");
+    await own.pg.exec("SET ROLE " + hostRole("file"));
   }
 });
 

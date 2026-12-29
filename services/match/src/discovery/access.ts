@@ -1,5 +1,6 @@
 import type {
   ACTIVITY_INTERNAL,
+  ACTIVITY_PUBLICATION,
   CONTACT_EXCHANGE,
   EVENT_INTERNAL,
   IDENTITY_INTERNAL,
@@ -21,10 +22,14 @@ export interface DiscoverySources {
   events: Pick<InternalApi<typeof EVENT_INTERNAL>, "context" | "gates">;
   signups: Pick<InternalApi<typeof SIGNUP_INTERNAL>, "roster"> &
     Partial<Pick<InternalApi<typeof SIGNUP_INTERNAL>, "membership">>;
-  profiles: Pick<InternalApi<typeof PROFILE_INTERNAL>, "matchEvidence" | "matchPage">;
+  profiles: Pick<
+    InternalApi<typeof PROFILE_INTERNAL>,
+    "matchEvidence" | "matchPage" | "publishedUserIds"
+  >;
   contact?: Pick<InternalApi<typeof CONTACT_EXCHANGE>, "incomingSource">;
   identity: Pick<InternalApi<typeof IDENTITY_INTERNAL>, "cards">;
   activities: Pick<InternalApi<typeof ACTIVITY_INTERNAL>, "cards" | "teamContext"> &
+    InternalApi<typeof ACTIVITY_PUBLICATION> &
     Partial<Pick<InternalApi<typeof ACTIVITY_INTERNAL>, "projects" | "pool">>;
 }
 

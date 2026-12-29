@@ -13,7 +13,6 @@ it("导出提醒只发本场仍然在场的创建者和管理员，兼任职责�
       createSignupService(db, {
         events: { gates: vi.fn(), lockedGate: vi.fn() },
         rosters: { eligibleUsers: vi.fn() },
-        publications: { publishedUserIds: vi.fn() },
         cards: vi.fn(),
       }),
     );

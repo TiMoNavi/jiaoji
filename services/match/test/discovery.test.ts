@@ -57,13 +57,24 @@ it("发现只交付白名单字段，双向命中，按本次入场、版本和�
   const row = await journal.read(s.actor, s.eventId, shown.recommendation_id);
   expect(row).toMatchObject({ viewerAdmissionId: s.members[0]!.admission_id, phaseVersion: 2 });
   expect(claim).toHaveBeenCalledTimes(1);
-  const valid = () => service.source(s.actor, s.eventId, s.target, shown.recommendation_id);
-  expect(await valid()).toBe(true);
-  expect(await service.source(s.actor, s.eventId, randomUUID(), shown.recommendation_id)).toBe(
-    false,
-  );
+  const valid = () =>
+    service.source({
+      user_id: s.actor,
+      event_id: s.eventId,
+      target_id: s.target,
+      recommendation_id: shown.recommendation_id,
+    });
+  expect(await valid()).toMatchObject({ available: true, proof: expect.any(Object) });
+  expect(
+    await service.source({
+      user_id: s.actor,
+      event_id: s.eventId,
+      target_id: randomUUID(),
+      recommendation_id: shown.recommendation_id,
+    }),
+  ).toEqual({ available: false, proof: null });
   s.other.pub_no++;
-  expect(await valid()).toBe(false);
+  expect(await valid()).toEqual({ available: false, proof: null });
 });
 
 it("他人私密意向只影响排序，本人不接受推荐仍可主动读", async () => {
@@ -98,10 +109,16 @@ it("本队缺口单独核对，满员或权限变动后不能沿用缓存", asyn
   const { s, team, service, sources } = sample(db);
   s.needs.delete(s.actor);
   const card = person(await team());
-  const source = () => service.source(s.actor, s.eventId, s.target, card.recommendation_id);
-  expect(await source()).toBe(true);
+  const source = () =>
+    service.source({
+      user_id: s.actor,
+      event_id: s.eventId,
+      target_id: s.target,
+      recommendation_id: card.recommendation_id,
+    });
+  expect(await source()).toMatchObject({ available: true, proof: expect.any(Object) });
   s.team.source_version = "2";
-  expect(await source()).toBe(false);
+  expect(await source()).toEqual({ available: false, proof: null });
   expect(sources.activities.teamContext).toHaveBeenCalled();
 });
 
@@ -114,7 +131,14 @@ it("跳过仅当前方向，已认识不再发现，重开授权不能复用旧�
   await service.react(s.actor, s.eventId, other.recommendation_id, "known");
   expect((await team()).items).toHaveLength(0);
   Object.assign(s.other, { consent_revision: "b".repeat(64) });
-  expect(await service.source(s.actor, s.eventId, s.target, first.recommendation_id)).toBe(false);
+  expect(
+    await service.source({
+      user_id: s.actor,
+      event_id: s.eventId,
+      target_id: s.target,
+      recommendation_id: first.recommendation_id,
+    }),
+  ).toEqual({ available: false, proof: null });
 });
 
 it("只可选本场仍有效的自己的需要，停止后原方向与原卡均失效", async () => {
@@ -124,7 +148,14 @@ it("只可选本场仍有效的自己的需要，停止后原方向与原卡均�
   const shown = person(await load());
   s.needs.delete(s.actor);
   await expect(load()).rejects.toMatchObject({ code: "conflict" });
-  expect(await service.source(s.actor, s.eventId, s.target, shown.recommendation_id)).toBe(false);
+  expect(
+    await service.source({
+      user_id: s.actor,
+      event_id: s.eventId,
+      target_id: s.target,
+      recommendation_id: shown.recommendation_id,
+    }),
+  ).toEqual({ available: false, proof: null });
 });
 
 it("结束后只有曾看过且仍允许查看的回顾，不重放意向或发起新介绍", async () => {
@@ -137,7 +168,14 @@ it("结束后只有曾看过且仍允许查看的回顾，不重放意向或发�
   expect(result.ended).toBe(true);
   expect(person(result)).toMatchObject({ kind: "review", id: s.target });
   expect(JSON.stringify(result)).not.toMatch(/路线图|室内定位|误差记录/);
-  expect(await service.source(s.actor, s.eventId, s.target, card.recommendation_id)).toBe(false);
+  expect(
+    await service.source({
+      user_id: s.actor,
+      event_id: s.eventId,
+      target_id: s.target,
+      recommendation_id: card.recommendation_id,
+    }),
+  ).toEqual({ available: false, proof: null });
   await expect(team()).rejects.toMatchObject({ code: "conflict" });
   expect(claim).toHaveBeenCalledTimes(1);
   s.people = [s.me];

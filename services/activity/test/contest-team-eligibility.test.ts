@@ -29,7 +29,6 @@ async function home(room: Room) {
     db,
     room.signups,
     { gates: async () => ({ events: [room.gate] }) },
-    { publishedUserIds: async () => ({ ids: [], public_ids: [] }) },
     () => new Date(room.now),
   );
   const { modules } = await reader.home({ event_id: room.eventId, user_id: room.judge });

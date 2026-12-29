@@ -7,18 +7,16 @@ it("邀请码失效时不查询其他成员的资料，也不新增报名", asyn
   const database = await createTestDb();
   try {
     const gates = vi.fn(async () => ({ events: [] }));
-    const publishedUserIds = vi.fn(async () => ({ ids: [], public_ids: [] }));
     const cards = vi.fn(async () => new Map());
     const eligibleUsers = vi.fn();
     const service = createSignupService(database.db as unknown as Db, {
       events: { gates, lockedGate: vi.fn() },
       rosters: { eligibleUsers },
-      publications: { publishedUserIds },
       cards,
     });
     await expect(service.join("访客", "expired")).rejects.toThrow("邀请码无效");
     expect(gates).toHaveBeenCalledWith({ invite_code: "expired" });
-    expect(publishedUserIds).not.toHaveBeenCalled();
+    await expect(service.people("expired", null)).rejects.toThrow();
     expect(cards).not.toHaveBeenCalled();
     expect(eligibleUsers).not.toHaveBeenCalled();
   } finally {

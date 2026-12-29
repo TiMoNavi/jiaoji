@@ -1,3 +1,5 @@
+import { moduleHost } from "../service-hosts.mjs";
+export const expiryHosts = ["agent", "contact", "activity"].map(moduleHost);
 import { once } from "node:events";
 import { startProcess, stop } from "./processes.mjs";
 

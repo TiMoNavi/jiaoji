@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import { EventEmitter } from "node:events";
 import { strict as assert } from "node:assert";
-import { restartable } from "./restart.mjs";
+import { expiryHosts, restartable } from "./restart.mjs";
 
 function example() {
   const actions = [];
@@ -43,4 +43,8 @@ test("未知服务和意外退出不能冒充主动重启成功", async () => {
   runner.launch("agent", "here", "main", {}).exitCode = 1;
   await assert.rejects(runner.restart("agent"), /进程/);
   assert.equal(runner.actions.length, 1);
+});
+
+test("过期清理只重启承载原模块的进程", () => {
+  assert.deepEqual(expiryHosts, ["agent", "contact", "event"]);
 });

@@ -1,3 +1,4 @@
+import { expiryHosts } from "./restart.mjs";
 /** 仅在独立联调库运行。只改本轮两个虚构活动的时间，不改系统时钟。 */
 import { randomUUID } from "node:crypto";
 import { send } from "./registration-client.mjs";
@@ -108,7 +109,7 @@ async function verifyOther(room, keptNeed) {
 export async function verifyExpiry(sql, host, id, room, restart) {
   const { old, current, keptNeed } = await advance(sql, host, id, room);
   step("B32 模拟两场满 30 天，后台清理前已经不能读取明细");
-  await Promise.all(["agent", "contact", "activity"].map(restart));
+  await Promise.all(expiryHosts.map(restart));
   await waitForServices();
   await until("过期对话删除且其他场完整", () => chatsClean(sql("agent"), old, current));
   await until("已交换的联系脱离过期活动", () => independentContact(sql("contact"), room));

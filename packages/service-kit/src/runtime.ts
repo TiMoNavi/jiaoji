@@ -15,6 +15,11 @@ export function currentRequestId() {
   return requests.getStore();
 }
 
+/** 入口和业务应用记录相同的路径占位符，不能把邀请码写进任何一层日志。 */
+export function requestLogPath(pathname: string) {
+  return pathname.replace(/^\/api\/invites\/[^/]+/, "/api/invites/:code");
+}
+
 export type LogLevel = "info" | "warn" | "error";
 
 export function log(level: LogLevel, message: string, fields: Record<string, unknown> = {}) {

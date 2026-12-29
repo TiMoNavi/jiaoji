@@ -21,6 +21,7 @@ import {
 import { Redis } from "ioredis";
 import { AppError, createApp, remoteSession, serveService, requiredEnv } from "@jiaoji/server";
 import { createDialogueServices, type DialogueOptions } from "./compose";
+import { eventChatRoutes } from "./event-chat";
 import { createAgentRuntime } from "./index";
 import { draftRoutes } from "./drafts";
 import { retireCache } from "./retention/cache";
@@ -75,7 +76,7 @@ export async function createAgentServiceApp(options: AgentServiceOptions) {
   const identity = identityClient(options);
   const authenticate = remoteSession(identity);
   const avatar = localAvatar(options, identity);
-  const { tools, assistant, matches, profiles } = createDialogueServices(options);
+  const { tools, assistant, matches, profiles, events } = createDialogueServices(options);
   const provided = async () =>
     (await tools()).filter((tool) => tool.definition.name !== avatar.definition.name);
   const agent = await createAgentRuntime(
@@ -101,7 +102,8 @@ export async function createAgentServiceApp(options: AgentServiceOptions) {
     redis: agent.redis,
   });
   const settings = createAssistantModule(assistant, authenticate, options.origin);
-  const { app } = createApp([agent.register, drafts, settings]);
+  const chats = eventChatRoutes(createConversations(db), events, authenticate, options.origin);
+  const { app } = createApp([agent.register, drafts, settings, chats]);
   app.route("/mcp", agent.gateway);
   internalRoutes(app, options, assistant);
   return { app, close: agent.close };

@@ -3,10 +3,11 @@ import { AppError } from "@jiaoji/server";
 import { planDiscovery } from "../layout";
 import type { JournalReaction } from "../journal";
 import { readFrame, requireOpen, stale, type Frame } from "./access";
-import { deliver, react, review, validateRecord } from "./delivery";
+import { deliver, react, review, recommendationSource } from "./delivery";
 import { filterFrame, filterSelected } from "./audience";
 import { discovery, forTeam, gather, teamCard, type TeamRef } from "./direction";
 import type { DiscoveryOptions } from "./options";
+import { publishedForCards } from "./publications";
 import { planet } from "./planet";
 import { askFromCard } from "./question";
 import { choose, precompute } from "./ranking";
@@ -27,7 +28,12 @@ function feed(frame: Frame, items: DiscoveryFeed["items"], paused = false) {
 
 async function layout(options: DiscoveryOptions, frame: Frame) {
   const event_id = frame.event.id;
-  const response = await options.sources.activities.cards({ event_id, user_id: frame.actor });
+  const published = await publishedForCards(options.sources, frame, "cards");
+  const response = await options.sources.activities.cards({
+    event_id,
+    user_id: frame.actor,
+    published,
+  });
   if (response.event_id !== event_id) throw stale();
   const event = frame.ended ? { ...frame.event, current_phase: "after" } : frame.event;
   return planDiscovery(event, response.items);
@@ -79,18 +85,7 @@ export function createDiscovery(options: DiscoveryOptions) {
     react: (actor: string, event: string, id: string, reaction: JournalReaction) =>
       react(options, actor, event, id, reaction),
     question: askFromCard.bind(null, options),
-    async source(actor: string, event: string, target: string, id: string) {
-      try {
-        return await validateRecord(options, actor, event, id, target);
-      } catch (error) {
-        if (
-          error instanceof AppError &&
-          ["forbidden", "not_found", "conflict"].includes(error.code)
-        )
-          return false;
-        throw error;
-      }
-    },
+    source: recommendationSource.bind(null, options),
     precompute: precompute(options),
   };
 }

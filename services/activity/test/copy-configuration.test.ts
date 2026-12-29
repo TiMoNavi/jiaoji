@@ -46,21 +46,11 @@ const signups: ActivitySignups = {
 beforeAll(async () => {
   memory = await createTestDb();
   db = memory.db as unknown as Db;
-  api = createActivityApi(
-    db,
-    signups,
-    async () => ({ sections: [], tables: [] }),
-    {
-      gates: async () => {
-        throw Error("复制设置无需查询活动闸门");
-      },
+  api = createActivityApi(db, signups, async () => ({ sections: [], tables: [] }), {
+    gates: async () => {
+      throw Error("复制设置无需查询活动闸门");
     },
-    {
-      publishedUserIds: async () => {
-        throw Error("复制设置不应读取画像");
-      },
-    },
-  );
+  });
 }, 60000);
 afterAll(async () => memory?.pg.close());
 

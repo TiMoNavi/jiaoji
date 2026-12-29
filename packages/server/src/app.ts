@@ -3,7 +3,13 @@
  *   services/ 下各服务注册自己的路由；core（apps/api）注册页面拼装的路由。
  */
 import { API_PREFIX, ApiError, apiError } from "@jiaoji/schema";
-import { AppError, InternalCallError, log, withRequestId } from "@jiaoji/service-kit";
+import {
+  AppError,
+  InternalCallError,
+  log,
+  requestLogPath,
+  withRequestId,
+} from "@jiaoji/service-kit";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { requestId } from "hono/request-id";
@@ -23,7 +29,7 @@ function registerRequestLog(app: Hono) {
       if (c.req.path === "/healthz" || c.req.path === "/readyz") return;
       log("info", "请求", {
         method: c.req.method,
-        path: c.req.path,
+        path: requestLogPath(c.req.path),
         status: c.res.status,
         ms: Date.now() - started,
       });
