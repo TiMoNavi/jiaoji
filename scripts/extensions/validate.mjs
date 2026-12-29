@@ -40,6 +40,7 @@ const topLevel = new Set([
   "pages",
   "collection",
   "integration",
+  "assistantBeforeOpening",
   "automation",
   "external",
 ]);
@@ -171,6 +172,11 @@ export function inspectBlock(block, kind) {
   inspectKey(kind);
   onlyKeys(block, topLevel, kind);
   assert.equal(block.kind, kind, kind + " 的 kind 应与目录名相同");
+  if (block.assistantBeforeOpening !== undefined)
+    assert(
+      block.engine === "native" && typeof block.assistantBeforeOpening === "boolean",
+      kind + " 不能在开放前提供信息",
+    );
   assert(engines.includes(block.engine), kind + " 的 engine 不正确");
   assert(Number.isInteger(block.version) && block.version > 0, kind + " 需要版本号");
   assert(Number.isSafeInteger(block.order), kind + " 需要整数排序");

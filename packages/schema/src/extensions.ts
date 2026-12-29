@@ -80,6 +80,8 @@ export interface BlockDescription {
   };
   ai: readonly BlockCapability[];
   collection?: unknown;
+  /** 仅允许内置板块提前说明规则，实际结果仍按权限裁剪。 */
+  assistantBeforeOpening?: boolean;
   integration?: { initial?: "always" | "linked" | "guide"; dependsOn?: WidgetKind };
   automation?: unknown;
   external?: unknown;
