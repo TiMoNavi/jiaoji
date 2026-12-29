@@ -1,8 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { expect, it } from "vitest";
-import { upstreamFor } from "../src/routes";
-it("取图和编辑交给画像服务，旧账户路由仍由 core 处理", () => {
-  const paths = { core: "https://core.invalid", services: { profile: "https://profile.invalid" } };
+import { routeFor } from "../src/routes";
+it("取图和编辑交给画像服务，旧账户路由仍由入口本地处理", () => {
   const id = randomUUID();
   for (const path of [
     "/me/profile/photos",
@@ -10,12 +9,12 @@ it("取图和编辑交给画像服务，旧账户路由仍由 core 处理", () =
     `/me/profile/media/${id}`,
     `/profiles/lushan/media/${id}`,
   ])
-    expect(upstreamFor("/api" + path, paths)).toBe(paths.services.profile);
+    expect(routeFor("/api" + path)).toBe("profile");
   for (const path of [
     "/me/profile",
     "/profiles/lushan",
     "/avatars/lushan",
     `/profiles/lushan/media/${id}/extra`,
   ])
-    expect(upstreamFor("/api" + path, paths)).toBe(paths.core);
+    expect(routeFor("/api" + path)).toBeUndefined();
 });

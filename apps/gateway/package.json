@@ -2,22 +2,22 @@
   "name": "@jiaoji/gateway",
   "version": "0.1.0",
   "private": true,
-  "description": "对外唯一入口：按路径前缀把请求转给后面的服务（13 第 3 节）。不含业务规则。",
+  "description": "入口的路由、限流与响应转发模块，由 api 装配。",
   "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
   "scripts": {
-    "dev": "tsx watch src/index.ts",
-    "start": "tsx src/index.ts",
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run"
   },
   "dependencies": {
-    "@hono/node-server": "^1.19.19",
     "@jiaoji/schema": "workspace:*",
+    "@jiaoji/server": "workspace:*",
     "@jiaoji/service-kit": "workspace:*",
     "hono": "^4.13.24"
   },
   "devDependencies": {
-    "tsx": "^4.23.15",
     "typescript": "~6.0.3",
     "vitest": "^4.1.12"
   }

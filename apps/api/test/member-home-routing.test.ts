@@ -1,21 +1,8 @@
 import { expect, test } from "vitest";
-import { createCoreApp } from "../src/app";
+import { createEntry } from "../src/app";
 import { eventId, memberRequest, scene, userId } from "./member-home-samples";
 
-const urls = {
-  identityUrl: "http://identity",
-  activityUrl: "http://activity",
-  assistantUrl: "http://assistant",
-  rosterUrl: "http://roster",
-  matchUrl: "http://match",
-  notifyUrl: "http://notify",
-  materialUrl: "http://material",
-  eventUrl: "http://event",
-  agentUrl: "http://agent",
-  profileUrl: "http://profile",
-  signupUrl: "http://signup",
-  contactUrl: "http://contact",
-};
+import { urls } from "./entry-fixture";
 
 function core(active: boolean) {
   const { member, event, activity, notification } = scene();
@@ -33,13 +20,19 @@ function core(active: boolean) {
   const fetch: typeof globalThis.fetch = async (url, init) => {
     const { hostname, pathname } = new URL(String(url));
     const key = pathname.slice("/internal/".length);
-    if (!key.startsWith(hostname + "/") || !Object.hasOwn(answers, key))
+    const module = key.split("/")[0]!;
+    const host = ["signup", "activity", "notify"].includes(module)
+      ? "event"
+      : module === "assistant"
+        ? "agent"
+        : module;
+    if (host !== hostname || !Object.hasOwn(answers, key))
       return new Response(null, { status: 404 });
     const input = JSON.parse(String(init?.body));
     requests.set(key, [...(requests.get(key) ?? []), input]);
     return Response.json(answers[key]);
   };
-  const app = createCoreApp({ ...urls, origin: "http://localhost", fetch, token: "fixture" });
+  const app = createEntry({ urls, origin: "http://localhost", fetch, token: "fixture" });
   return {
     requests,
     visit: () =>
