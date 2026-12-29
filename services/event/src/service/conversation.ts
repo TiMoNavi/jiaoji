@@ -1,6 +1,6 @@
 import { EventInfo, type EventEdit, type OwnedEvent } from "@jiaoji/schema";
 import type { EventRuntime } from "./runtime";
-import type { Counts, Transaction } from "./types";
+import type { Transaction } from "./types";
 import { lockedRow, notFound, requireManager } from "./access";
 import { eventChatEdits } from "../db";
 import { eq } from "drizzle-orm";
@@ -17,31 +17,45 @@ type ProposedEdit = { propose: EventEdit };
 
 type EditAnswer = { id: string; apply: boolean };
 
+// 上游核对会话归属。这里用已有待确认记录再次绑定场次和本人，不能跨场复用同一会话。
+async function boundState(
+  tx: Transaction,
+  eventId: string,
+  userId: string,
+  conversationId: string,
+) {
+  await tx
+    .insert(eventChatEdits)
+    .values({ conversationId, eventId, userId, state: {} })
+    .onConflictDoNothing();
+  const [saved] = await tx
+    .select()
+    .from(eventChatEdits)
+    .where(eq(eventChatEdits.conversationId, conversationId));
+  if (!saved || saved.eventId !== eventId.toLowerCase() || saved.userId !== userId.toLowerCase())
+    throw notFound();
+  return saved.state;
+}
+
 async function lockedConversation(
   runtime: EventRuntime,
   tx: Transaction,
   eventId: string,
   conversationId: string,
   userId: string,
-  count: Counts,
 ) {
   const { clock } = runtime;
 
   // 活动行的锁同时挡住对待确认修改的并发读写
   const row = await lockedRow(tx, eventId);
-  const [saved] = await tx
-    .select({ state: eventChatEdits.state })
-    .from(eventChatEdits)
-    .where(eq(eventChatEdits.conversationId, conversationId));
-  const state = saved?.state ?? {};
+  await requireManager(runtime.signups, userId, eventId, "manage", tx);
+  const count = await countsOf(runtime.signups, eventId, tx);
+  const state = await boundState(tx, eventId, userId, conversationId);
   const setState = async (next: typeof state) => {
     await tx
-      .insert(eventChatEdits)
-      .values({ conversationId, eventId, userId, state: next })
-      .onConflictDoUpdate({
-        target: eventChatEdits.conversationId,
-        set: { state: next, updatedAt: clock() },
-      });
+      .update(eventChatEdits)
+      .set({ state: next, updatedAt: clock() })
+      .where(eq(eventChatEdits.conversationId, conversationId));
   };
   const current = owned(row, count, userId);
   const base = {
@@ -146,21 +160,9 @@ export async function chat(
   conversationId: string,
   action?: { propose: EventEdit } | { id: string; apply: boolean },
 ): Promise<OwnedEvent> {
-  const { chats, signups, db } = runtime;
-
-  const found = await chats.find(userId, conversationId, "event");
-  if (!found || found.eventId !== eventId) throw notFound();
-  await requireManager(signups, userId, eventId);
-  const count = await countsOf(signups, eventId);
+  const { db } = runtime;
   const result = await db.transaction(async (tx): Promise<OwnedEvent> => {
-    const conversation = await lockedConversation(
-      runtime,
-      tx,
-      eventId,
-      conversationId,
-      userId,
-      count,
-    );
+    const conversation = await lockedConversation(runtime, tx, eventId, conversationId, userId);
     if (action && "id" in action) return answerEdit(runtime, conversation, action);
     if (conversation.row.status === "draft") return proposeDraft(runtime, conversation, action);
     return proposeLive(conversation, action);

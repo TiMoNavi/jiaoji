@@ -13,20 +13,15 @@ import type { EventSignups, EventRosters, EventActivities } from "./types";
 import type { EventRead } from "@jiaoji/schema";
 import { memberOf } from "./members";
 import type { Db } from "@jiaoji/db";
-import type { CardReader, Conversations, ObjectStore } from "@jiaoji/server";
+import type { CardReader, ObjectStore } from "@jiaoji/server";
 
 function expose(runtime: EventRuntime) {
-  const { chats } = runtime;
   return {
     create: create.bind(null, runtime),
     phases: readSchedule.bind(null, runtime),
     editPhases: editSchedule.bind(null, runtime),
     get: get.bind(null, runtime),
     update: update.bind(null, runtime),
-    async openChat(userId: string, eventId: string) {
-      await this.get(userId, eventId);
-      return chats.create(userId, "event", eventId);
-    },
     chat: chat.bind(null, runtime),
     async posterOf(userId: string, eventId: string): Promise<string | null> {
       return (await this.get(userId, eventId)).settings.poster_id ?? null;
@@ -69,13 +64,10 @@ export function createEventService(
   db: Db,
   clock = () => new Date(),
   objects: ObjectStore | undefined,
-  chats: Conversations,
   signups: EventSignups,
   cardsOf: CardReader,
   rosters: EventRosters,
   activities?: EventActivities,
 ) {
-  return expose(
-    createEventRuntime(db, clock, objects, chats, signups, cardsOf, rosters, activities),
-  );
+  return expose(createEventRuntime(db, clock, objects, signups, cardsOf, rosters, activities));
 }

@@ -9,15 +9,16 @@ export const notFound = () => new AppError("not_found", "活动不存在");
 
 /**
  * 只有能管理的人拿得到活动本身，对其他人一律当作不存在；own 类操作对管理员说明原因。
- * 身份归报名服务，同样在事务之前问。
+ * 敏感写入传入场次事务，避免在权限变化后使用锁外身份。
  */
 export async function requireManager(
   signups: EventSignups,
   userId: string,
   eventId: string,
   permission: EventPermission = "manage",
+  tx?: Transaction,
 ) {
-  const member = await memberOf(signups, eventId, userId);
+  const member = await memberOf(signups, eventId, userId, tx);
   if (!memberCan(member, "manage")) throw notFound();
   if (!memberCan(member, permission)) throw new AppError("forbidden", "只有创建者能做这个操作");
 }

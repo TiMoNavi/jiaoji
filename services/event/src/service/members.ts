@@ -9,8 +9,12 @@ export async function countsOf(signups: EventSignups, eventId: string, tx?: Tran
   return items[0] ?? NO_ONE;
 }
 
-export const memberOf = async (signups: EventSignups, eventId: string, userId: string) =>
-  (await signups.membership({ event_id: eventId, user_id: userId })).member;
+export const memberOf = async (
+  signups: EventSignups,
+  eventId: string,
+  userId: string,
+  tx?: Transaction,
+) => (await signups.membership({ event_id: eventId, user_id: userId }, tx)).member;
 
 /** 对外的身份：能管理活动的人按主办方对待 */
 export const roleOf = (member: Membership): EventRole =>

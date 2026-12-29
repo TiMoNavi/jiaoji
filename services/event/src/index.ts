@@ -1,10 +1,10 @@
 /**
  * 活动模块的路由。接口说明见 ./README.md。
  */
-import { type Conversations, httpGuards, jsonBody, uuidParam } from "@jiaoji/server";
+import { httpGuards, jsonBody, uuidParam } from "@jiaoji/server";
 import type { Db } from "@jiaoji/db";
 
-import { EventCreate, EventEdit, POST_IMAGE_BYTES, Uuid } from "@jiaoji/schema";
+import { EventCreate, EventEdit, POST_IMAGE_BYTES } from "@jiaoji/schema";
 
 import { memoryRateLimiter, type RateLimiter } from "@jiaoji/service-kit";
 import type { Hono } from "hono";
@@ -35,7 +35,6 @@ type EventRoutes = ReturnType<typeof httpGuards> & {
   plaza: ReturnType<typeof createPlazaService>;
   drafter?: EventDrafter;
   countDraft: (userId: string) => Promise<void>;
-  conversations: Conversations;
 };
 function protectEvent(api: Hono) {
   const limit = bodyLimit({
@@ -67,10 +66,7 @@ function protectEvent(api: Hono) {
   }
 }
 
-function registerDraft(
-  api: Hono,
-  { service, signedIn, writer, drafter, countDraft, conversations }: EventRoutes,
-) {
+function registerDraft(api: Hono, { service, signedIn, writer, drafter, countDraft }: EventRoutes) {
   api.get("/events", async (c) => c.json(await service.mine(await signedIn(c))));
   api.post("/events", async (c) => {
     const userId = await writer(c);
@@ -83,33 +79,6 @@ function registerDraft(
     if (!drafter) throw new AppError("unavailable", "AI 起草还没有开通，直接填表就行");
     await countDraft(userId);
     return c.json(await drafter(idea));
-  });
-  // 对话里正在起草的活动，给右栏预览用。路径里的不是活动编号，要排在 :id 之前
-  api.get("/events/by-conversation/:conversationId", async (c) => {
-    const userId = await signedIn(c);
-    const id = Uuid.safeParse(c.req.param("conversationId"));
-    if (!id.success) throw new AppError("not_found", "对话不存在");
-    const conversation = await conversations.find(userId, id.data, "event");
-    if (!conversation?.eventId) throw new AppError("not_found", "这场对话还没有开始起草活动");
-    return c.json(await service.chat(userId, conversation.eventId, id.data));
-  });
-}
-
-function registerConversation(api: Hono, { service, writer }: EventRoutes) {
-  api.post("/events/:id/conversation", async (c) =>
-    c.json(await service.openChat(await writer(c), uuidParam(c, "id", "活动不存在"))),
-  );
-  api.post("/events/:id/conversation/:conversationId/review", async (c) => {
-    const userId = await writer(c);
-    const decision = await jsonBody(c, z.object({ id: Uuid, apply: z.boolean() }));
-    return c.json(
-      await service.chat(
-        userId,
-        uuidParam(c, "id", "活动不存在"),
-        uuidParam(c, "conversationId"),
-        decision,
-      ),
-    );
   });
 }
 
@@ -170,12 +139,11 @@ function registerContext(api: Hono, { service, signedIn }: EventRoutes) {
 }
 
 type EventModuleOptions = {
-  rosters: Parameters<typeof createEventService>[6];
-  activities?: Parameters<typeof createEventService>[7];
+  rosters: Parameters<typeof createEventService>[5];
+  activities?: Parameters<typeof createEventService>[6];
   clock?: () => Date;
   drafter?: EventDrafter;
   objects?: ObjectStore;
-  conversations: Conversations;
   signups: EventSignups;
   cards: CardReader;
   /** 起草限频；多实例部署要传 Redis 版 */
@@ -185,7 +153,6 @@ function registerRoutes(routes: EventRoutes): ApiModule {
   const register: ApiModule = (api: Hono) => {
     protectEvent(api);
     registerDraft(api, routes);
-    registerConversation(api, routes);
     registerEvent(api, routes);
     registerSetup(api, routes);
     registerContext(api, routes);
@@ -214,7 +181,6 @@ export function createEventModule(
     clock = () => new Date(),
     drafter,
     objects,
-    conversations,
     signups,
     cards,
     drafts = memoryRateLimiter(DRAFT_RULE),
@@ -223,7 +189,6 @@ export function createEventModule(
     db,
     clock,
     objects,
-    conversations,
     signups,
     cards,
     options.rosters,
@@ -233,13 +198,13 @@ export function createEventModule(
   const countDraft = draftCounter(drafts, clock);
   // 邀请页可能经局域网地址或备用域名打开
   const { signedIn, writer } = httpGuards(authenticate, origin, { sameHost: true });
-  const routes = { service, plaza, signedIn, writer, drafter, countDraft, conversations };
+  const routes = { service, plaza, signedIn, writer, drafter, countDraft };
   const register = registerRoutes(routes);
   return {
     register,
     service,
     plaza,
     read: createEventRead(signups, service),
-    tools: [...createEventTools(db, service, clock, conversations)],
+    tools: [...createEventTools(service, clock)],
   };
 }

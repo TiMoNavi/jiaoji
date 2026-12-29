@@ -1,14 +1,14 @@
 /**
  * event.* 工具的实现（对话里起草活动）。契约见 packages/schema/src/mcp/event.ts。
  *
- * 草稿跟着对话走：对话行的 event_id 指向它在写的那场活动，第一次读草稿时自动新建。
+ * 对话服务负责新建和绑定，工具只接受本轮已核实的活动与本人原话。
  * 事实类字段必须带主办方的原话，并且这句话要能在他自己的消息里找到。
  */
-import { type Conversations } from "@jiaoji/server";
 
-import type { Db } from "@jiaoji/db";
 import {
   EventEdit,
+  ToolConversation,
+  Uuid,
   eventGetDraft,
   eventPropose,
   isEventFactField,
@@ -90,38 +90,38 @@ function todayText(now: Date) {
   return `${local.toISOString().slice(0, 10)} 周${WEEKDAYS[local.getUTCDay()]}`;
 }
 
-function drafting(service: EventService, chats: Conversations, clock: () => Date) {
-  /** 对话在写的那场活动；没有就新建一份空草稿 */
-  async function draftId(owner: Delegation) {
-    const conversation = await chats.find(owner.userId, owner.conversationId, "event");
-    if (!conversation) throw new AppError("forbidden", "这不是办活动的对话");
-    if (conversation.eventId) return conversation.eventId;
-    const created = await service.create(owner.userId, {});
-    return chats.bindEvent(conversation.id, created.id);
-  }
+type Drafting = { service: EventService; clock: () => Date };
 
-  /** 这句话是不是主办方自己在这场对话里说过的 */
-  async function saidInConversation(conversationId: string, quote: string) {
-    const wanted = squash(quote);
-    if (wanted.length < 2) return false;
-    const rows = await chats.userTexts(conversationId, 100);
-    return rows.some((row) => squash(row).includes(wanted));
-  }
-  return { draftId, saidInConversation, service, clock };
+// 绑定取自对话进程的本轮确认，模型的 input 不能提供或补写任何授权字段。
+function contextFor(owner: Delegation, allowTexts: boolean) {
+  const parsed = ToolConversation.safeParse(owner.conversation);
+  const context = parsed.success ? parsed.data : null;
+  if (
+    !context ||
+    !Uuid.safeParse(owner.conversationId).success ||
+    owner.eventId !== undefined ||
+    context.module !== "event" ||
+    !context.eventId ||
+    context.admissionId !== null ||
+    context.latestUserAt !== null ||
+    context.userTextCount !== context.userTexts.length ||
+    context.userTexts.length > (allowTexts ? 100 : 0)
+  )
+    throw new AppError("forbidden", "这不是办活动的对话");
+  return { id: context.eventId, texts: context.userTexts };
 }
-type Drafting = ReturnType<typeof drafting>;
-async function reject(
-  { saidInConversation }: Drafting,
-  owner: Delegation,
-  op: EventDraftOp,
-  audience: string,
-): Promise<string | undefined> {
+
+function saidInConversation(texts: string[], quote: string) {
+  const wanted = squash(quote);
+  return wanted.length >= 2 && texts.some((text) => squash(text).includes(wanted));
+}
+function reject(texts: string[], op: EventDraftOp, audience: string): string | undefined {
   const clearing = isClear(op.value);
   if (isEventFactField(op.field) && !clearing) {
     if (op.origin !== "said" || !op.quote) {
       return "这是事实，只能照主办方说的写：先问他，再带上他的原话";
     }
-    if (!(await saidInConversation(owner.conversationId, op.quote))) {
+    if (!saidInConversation(texts, op.quote)) {
       return "在主办方的消息里找不到这句原话，请逐字摘录，或者先问一问他";
     }
   }
@@ -137,7 +137,7 @@ async function reject(
   }
   return undefined;
 }
-function getDraftTool({ service, clock, draftId }: Drafting): AgentTool {
+function getDraftTool({ service, clock }: Drafting): AgentTool {
   return {
     namespace: "event",
     auditName: eventGetDraft.name,
@@ -147,13 +147,19 @@ function getDraftTool({ service, clock, draftId }: Drafting): AgentTool {
       inputSchema: { ...toJsonSchema(eventGetDraft.input, "input"), type: "object" },
     },
     async run(owner) {
+      const { id } = contextFor(owner, false);
       return eventGetDraft.output.parse(
-        view(await service.chat(owner.userId, await draftId(owner), owner.conversationId), clock()),
+        view(await service.chat(owner.userId, id, owner.conversationId), clock()),
       );
     },
   };
 }
-async function parseEdits(context: Drafting, owner: Delegation, id: string, ops: EventDraftOp[]) {
+async function parseEdits(
+  context: Drafting,
+  owner: Delegation,
+  { id, texts }: ReturnType<typeof contextFor>,
+  ops: EventDraftOp[],
+) {
   const { service } = context;
   const rejected: { field: string; reason: string }[] = [];
   const accepted = new Map<EventDraftField, unknown>();
@@ -163,7 +169,7 @@ async function parseEdits(context: Drafting, owner: Delegation, id: string, ops:
     ops.find((op) => op.field === "audience" && typeof op.value === "string")?.value ??
     (await service.chat(owner.userId, id, owner.conversationId)).audience;
   for (const op of ops) {
-    const reason = await reject(context, owner, op, String(audience).trim());
+    const reason = reject(texts, op, String(audience).trim());
     const value = isClear(op.value) ? (CLEARED[op.field] ?? op.value) : op.value;
     const parsed = reason ? undefined : EventEdit.safeParse({ [op.field]: value });
     if (reason) rejected.push({ field: op.field, reason });
@@ -186,7 +192,7 @@ async function parseEdits(context: Drafting, owner: Delegation, id: string, ops:
   return { accepted, rejected };
 }
 function editDraftTool(context: Drafting): AgentTool {
-  const { draftId, service, clock } = context;
+  const { service, clock } = context;
   return {
     namespace: "event",
     auditName: eventPropose.name,
@@ -197,8 +203,9 @@ function editDraftTool(context: Drafting): AgentTool {
     },
     async run(owner, raw) {
       const { ops } = eventPropose.input.parse(raw);
-      const id = await draftId(owner);
-      const { accepted, rejected } = await parseEdits(context, owner, id, ops);
+      const source = contextFor(owner, true);
+      const { id } = source;
+      const { accepted, rejected } = await parseEdits(context, owner, source, ops);
       return eventPropose.output.parse({
         applied: [...accepted.keys()],
         rejected,
@@ -207,12 +214,7 @@ function editDraftTool(context: Drafting): AgentTool {
     },
   };
 }
-export function createEventTools(
-  db: Db,
-  service: EventService,
-  clock = () => new Date(),
-  chats: Conversations,
-): AgentTool[] {
-  const context = drafting(service, chats, clock);
+export function createEventTools(service: EventService, clock = () => new Date()): AgentTool[] {
+  const context = { service, clock };
   return [getDraftTool(context), editDraftTool(context)];
 }

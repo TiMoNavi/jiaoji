@@ -4,7 +4,14 @@ import { users } from "@jiaoji/identity/db";
 import type { Db } from "@jiaoji/db";
 import { EVENT_ROLE, SIGNUP_ROLE, hostRole, roleStatements } from "@jiaoji/db/roles";
 import { createTestDb } from "@jiaoji/db/testing";
-import { SIGNUP_INTERNAL, TOOL_INTERNAL, ACTIVITY_TOOLS, toMcpToolName } from "@jiaoji/schema";
+import {
+  EVENT_CHAT_INTERNAL,
+  SIGNUP_DIRECTORY,
+  SIGNUP_INTERNAL,
+  TOOL_INTERNAL,
+  ACTIVITY_TOOLS,
+  toMcpToolName,
+} from "@jiaoji/schema";
 import { internalClient } from "@jiaoji/service-kit";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { isolatedEventApp } from "./support/local/events";
@@ -58,8 +65,12 @@ async function verifyIsolatedMembership() {
     [alice, bob].sort(),
   );
   expect(await callAs("agent").currentEvent({ user_id: bob })).toEqual({ event_id: id });
-  expect((await as(alice, `/api/events/${id}/members`)).status).toBe(200);
-  // 人数来自报名服务
+  const directory = internalClient("signup", SIGNUP_DIRECTORY, group.at("api"));
+  const { items } = await directory.members({ user_id: alice, event_id: id });
+  expect(items.map((item) => item.user_id).sort()).toEqual([alice, bob].sort());
+  expect(items.every((item) => !("has_profile" in item))).toBe(true);
+  expect((await as(alice, "/api/events/" + id + "/members")).status).toBe(404);
+  // 人数来自本进程的报名模块
   const mine = (await (await as(alice, `/api/events/${id}`)).json()) as { member_count: number };
   expect(mine.member_count).toBe(1);
   await expect(own.pg.query("select * from identity.users")).rejects.toThrow(/permission denied/);
@@ -102,4 +113,20 @@ describe("活动和报名使用同一进程", () => {
 
   it("各模块保留原有数据库角色隔离", verifyModuleRoles);
   it("AI 工具经内部接口提供给 agent", verifyEventTools);
+  it("新建对话草稿只允许具名对话进程，拒绝入口和找人代办", async () => {
+    const chat = internalClient("event", EVENT_CHAT_INTERNAL, group.at("agent"));
+    const { event_id } = await chat.createChatDraft({ user_id: alice });
+    await expect(chat.chatAccess({ user_id: alice, event_id })).resolves.toEqual({});
+    await expect(chat.chatAccess({ user_id: bob, event_id })).rejects.toMatchObject({
+      code: "not_found",
+    });
+    for (const caller of ["api", "match"] as const) {
+      const denied = internalClient("event", EVENT_CHAT_INTERNAL, group.at(caller));
+      await expect(denied.createChatDraft({ user_id: alice })).rejects.toThrow("401");
+      await expect(denied.chatAccess({ user_id: alice, event_id })).rejects.toThrow("401");
+      await expect(
+        denied.chat({ user_id: alice, event_id, conversation_id: randomUUID() }),
+      ).rejects.toThrow("401");
+    }
+  });
 });

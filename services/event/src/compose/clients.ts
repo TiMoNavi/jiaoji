@@ -1,12 +1,5 @@
 import type { Db } from "@jiaoji/db";
-import {
-  AGENT_INTERNAL,
-  CONTACT_INTERNAL,
-  IDENTITY_INTERNAL,
-  ONBOARDING_INTERNAL,
-  FILE_INTERNAL,
-  PROFILE_INTERNAL,
-} from "@jiaoji/schema";
+import { IDENTITY_INTERNAL, ONBOARDING_INTERNAL, FILE_INTERNAL } from "@jiaoji/schema";
 import { internalClient, type RateLimiter, type ServiceAuth } from "@jiaoji/service-kit";
 import { cardReader, remoteSession, type ObjectStore } from "@jiaoji/server";
 import type { createDrafterFromEnv } from "../index";
@@ -15,10 +8,7 @@ export interface EventServiceOptions extends ServiceAuth {
   db: Db;
   origin: string;
   identityUrl: string;
-  agentUrl: string;
   fileUrl: string;
-  contactUrl: string;
-  profileUrl: string;
   objects?: ObjectStore;
   drafter?: ReturnType<typeof createDrafterFromEnv>;
   drafts?: RateLimiter;
@@ -38,9 +28,6 @@ export function clients(options: EventServiceOptions) {
     cards: cardReader(identity),
     onboarding: internalClient("onboarding", ONBOARDING_INTERNAL, at(identityUrl)),
     files: internalClient("file", FILE_INTERNAL, at(options.fileUrl)),
-    profiles: internalClient("profile", PROFILE_INTERNAL, at(options.profileUrl)),
-    contacts: internalClient("contact", CONTACT_INTERNAL, at(options.contactUrl)),
-    agent: internalClient("agent", AGENT_INTERNAL, at(options.agentUrl)),
   };
 }
 export type Clients = ReturnType<typeof clients>;

@@ -1,0 +1,126 @@
+import { randomUUID } from "node:crypto";
+import type { Db } from "@jiaoji/db";
+import { createTestDb } from "@jiaoji/db/testing";
+import {
+  EventDraftView,
+  eventPropose,
+  type ToolConversation,
+  type ToolOwner,
+} from "@jiaoji/schema";
+import { afterAll, beforeAll, expect, it } from "vitest";
+import { createEventChatApi } from "../src/public";
+import { createEventTools } from "../src/tools";
+import { admin, owner, peer, phaseServer } from "./fixtures/phase-app";
+import { times } from "./fixtures/phase-samples";
+
+let memory: Awaited<ReturnType<typeof createTestDb>>;
+let db: Db;
+const clock = () => new Date(times.before);
+beforeAll(async () => {
+  memory = await createTestDb();
+  db = memory.db as unknown as Db;
+}, 60_000);
+afterAll(async () => memory?.pg.close());
+
+async function scene() {
+  const { service } = phaseServer(db, clock);
+  const chat = createEventChatApi(service);
+  const tools = createEventTools(service, clock);
+  const { event_id } = await chat.createChatDraft({ user_id: owner });
+  const conversation_id = randomUUID();
+  const identity = { user_id: owner, event_id, conversation_id };
+  const delegated = (overrides: Partial<ToolConversation> = {}): ToolOwner => ({
+    userId: owner,
+    conversationId: conversation_id,
+    turn: 1,
+    conversation: {
+      module: "event",
+      eventId: event_id,
+      admissionId: null,
+      latestUserAt: null,
+      userTextCount: 0,
+      userTexts: [],
+      ...overrides,
+    },
+  });
+  const read = (person = delegated()) =>
+    tools.find((tool) => tool.auditName === "event.get_draft")!.run(person, {});
+  const propose = (person: ToolOwner, ops: unknown[]) =>
+    tools.find((tool) => tool.auditName === "event.propose")!.run(person, { ops });
+  return { chat, service, identity, delegated, read, propose };
+}
+
+it("活动模块复核管理权，已关联的对话不能交给另一位管理员或转到另一场", async () => {
+  const { chat, identity, read, delegated } = await scene();
+  await expect(
+    chat.chatAccess({ user_id: peer, event_id: identity.event_id }),
+  ).rejects.toMatchObject({ code: "not_found" });
+  await expect(chat.chat({ ...identity, user_id: peer })).rejects.toMatchObject({
+    code: "not_found",
+  });
+  expect(EventDraftView.parse(await read()).event_id).toBe(identity.event_id);
+  await expect(read({ ...delegated(), userId: admin })).rejects.toMatchObject({
+    code: "not_found",
+  });
+  await expect(chat.chat({ ...identity, user_id: admin })).rejects.toMatchObject({
+    code: "not_found",
+  });
+  const other = await chat.createChatDraft({ user_id: owner });
+  await expect(read(delegated({ eventId: other.event_id }))).rejects.toMatchObject({
+    code: "not_found",
+  });
+  await expect(chat.chat({ ...identity, ...other })).rejects.toMatchObject({ code: "not_found" });
+  expect((await chat.chat(identity)).id).toBe(identity.event_id);
+});
+
+it("没有核验过的本场会话，或误带活动助手、画像、入场资料时拒绝", async () => {
+  const { read, delegated, propose } = await scene();
+  const person = delegated();
+  for (const invalid of [
+    { ...person, conversation: undefined },
+    { ...person, eventId: randomUUID() },
+    { ...person, conversationId: "not-a-conversation" },
+    delegated({ module: "profile" }),
+    delegated({ eventId: null }),
+    delegated({ admissionId: randomUUID() }),
+    delegated({ latestUserAt: times.before }),
+    delegated({ userTextCount: 1, userTexts: [] }),
+    delegated({ userTextCount: 1, userTexts: ["只读草稿不传原文"] }),
+  ])
+    await expect(read(invalid)).rejects.toMatchObject({ code: "forbidden" });
+  const overLimit = delegated({ userTextCount: 101, userTexts: Array<string>(101).fill("周末") });
+  await expect(
+    propose(overLimit, [{ field: "title", origin: "ai", value: "折纸" }]),
+  ).rejects.toMatchObject({ code: "forbidden" });
+});
+
+it("事实核对只采用本轮交过来的本人消息，不把工具参数当作原话", async () => {
+  const { delegated, identity, propose, chat } = await scene();
+  const quote = "在河岸一楼集合";
+  const op = { field: "location", origin: "said", value: "河岸一楼", quote };
+  const denied = eventPropose.output.parse(await propose(delegated(), [op]));
+  expect(denied.applied).toEqual([]);
+  expect(denied.rejected).toMatchObject([
+    { field: "location", reason: expect.stringContaining("原话") },
+  ]);
+  const passed = eventPropose.output.parse(
+    await propose(delegated({ userTextCount: 1, userTexts: [quote] }), [op]),
+  );
+  expect(passed.applied).toEqual(["location"]);
+  expect((await chat.chat(identity)).info.location).toEqual("河岸一楼");
+});
+
+it("待确认的类别只能由原会话本人确认，同一决定不重复执行", async () => {
+  const { identity, delegated, propose, chat } = await scene();
+  await propose(delegated(), [{ field: "kind", origin: "ai", value: "academic" }]);
+  const { pending } = await chat.chat(identity);
+  const decision = { id: pending!.id, apply: true };
+  await expect(chat.chat({ ...identity, decision, user_id: admin })).rejects.toMatchObject({
+    code: "not_found",
+  });
+  await expect(
+    chat.chat({ ...identity, decision, conversation_id: randomUUID() }),
+  ).rejects.toMatchObject({ code: "conflict" });
+  expect((await chat.chat({ ...identity, decision })).kind).toBe("academic");
+  await expect(chat.chat({ ...identity, decision })).rejects.toMatchObject({ code: "conflict" });
+});

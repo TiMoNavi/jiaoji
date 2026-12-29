@@ -1,9 +1,8 @@
-/** 单进程部署时的活动板块装配。独立部署的 activity 服务只能传远程客户端。 */
+/** 单库活动板块装配。本人发布状态与当次入场信息由找人服务核对。 */
 import { createActivityModule as createModule } from "@jiaoji/activity";
 import { createActivityApi as createApi } from "@jiaoji/activity/public";
 import type { Db } from "@jiaoji/db";
 import { createEventApi, localSignups } from "./events";
-import { createProfileApi } from "./profile";
 import { localCards } from "./identity";
 
 type ModuleOptions = Parameters<typeof createModule>[3];
@@ -28,7 +27,5 @@ export function createActivityApi(
   signups: Parameters<typeof createApi>[1] = localSignups(db),
 ) {
   const { report } = createActivityModule(db, async () => null, "http://localhost");
-  return createApi(db, signups, report, createEventApi(db), {
-    publishedUserIds: (input) => createProfileApi(db).publishedUserIds(input),
-  });
+  return createApi(db, signups, report, createEventApi(db));
 }

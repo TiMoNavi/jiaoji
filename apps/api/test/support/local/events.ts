@@ -8,10 +8,13 @@ import { createIdentityApi } from "@jiaoji/identity/account/public";
 import { IDENTITY_INTERNAL } from "@jiaoji/schema";
 import { internalHandler } from "@jiaoji/service-kit";
 import { createConversations } from "@jiaoji/agent/public";
+import { eventChatRoutes } from "@jiaoji/agent/event-chat";
+import { AppError, redactContacts, type AgentTool } from "@jiaoji/server";
+import { createDirectory } from "../../../src/directory";
 import type { Db } from "@jiaoji/db";
 import { createEventModule as createModule } from "@jiaoji/event";
 import { createPlazaService as createPlaza } from "@jiaoji/event/plaza";
-import { createEventApi as createApi, eventAccess } from "@jiaoji/event/public";
+import { createEventApi as createApi, eventAccess, createEventChatApi } from "@jiaoji/event/public";
 import { createEventService as createService } from "@jiaoji/event/service";
 import { createEventTools as createTools } from "@jiaoji/event/tools";
 import { createPublicationReader } from "@jiaoji/profile/public";
@@ -39,10 +42,9 @@ type SignupDeps = Parameters<typeof createSignupService>[1];
 function signupDeps(
   db: Db,
   clock?: () => Date,
-  publications: SignupDeps["publications"] = publicationsOf(db),
   cards: SignupDeps["cards"] = localCards(db),
 ): SignupDeps {
-  return { clock, events: eventAccess(db, cards), publications, cards, rosters: { eligibleUsers } };
+  return { clock, events: eventAccess(db, cards), cards, rosters: { eligibleUsers } };
 }
 
 export function createSignupApi(db: Db, clock?: () => Date) {
@@ -59,7 +61,7 @@ function localRosters(db: Db, clock?: ServiceArgs[1]) {
   });
 }
 
-function eventActivities(db: Db, clock?: ServiceArgs[1]): NonNullable<ServiceArgs[7]> {
+function eventActivities(db: Db, clock?: ServiceArgs[1]): NonNullable<ServiceArgs[6]> {
   const boards = () => createActivityApi(db, localSignups(db, clock));
   return {
     presetStatus: (input) => boards().presetStatus(input),
@@ -72,15 +74,13 @@ export function createEventService(
   db: Db,
   clock?: ServiceArgs[1],
   objects?: ServiceArgs[2],
-  conversations: ServiceArgs[3] = createConversations(db),
-  signups?: ServiceArgs[4],
-  cards: ServiceArgs[5] = localCards(db),
+  signups?: ServiceArgs[3],
+  cards: ServiceArgs[4] = localCards(db),
 ): ReturnType<typeof createService> {
   return createService(
     db,
     clock,
     objects,
-    conversations,
     signups ?? localSignups(db, clock),
     cards,
     localRosters(db, clock),
@@ -88,63 +88,105 @@ export function createEventService(
   );
 }
 
+// 老的单库测试直接调用工具，模拟对话进程已完成本人核验，不提供产品运行入口。
+function localChatTools(
+  db: Db,
+  service: ReturnType<typeof createService>,
+  tools: AgentTool[],
+): AgentTool[] {
+  const chats = createConversations(db);
+  const events = createEventChatApi(service);
+  return tools.map((tool) => ({
+    ...tool,
+    async run(owner, input, ctx) {
+      const { userId, conversationId } = owner;
+      const found = await chats.find(userId, conversationId, "event");
+      if (!found) throw new AppError("forbidden", "这不是办活动的对话");
+      const eventId =
+        found.eventId ??
+        (await chats.bindEvent(
+          found.id,
+          (await events.createChatDraft({ user_id: userId })).event_id,
+        ));
+      const texts =
+        tool.auditName === "event.propose" ? await chats.userTexts(conversationId, 100) : [];
+      const conversation = {
+        module: "event" as const,
+        eventId,
+        admissionId: null,
+        latestUserAt: null,
+        userTexts: texts.map((text) => redactContacts(text).text),
+        userTextCount: texts.length,
+      };
+      return tool.run({ ...owner, conversation }, input, ctx);
+    },
+  }));
+}
+
 export function createEventTools(
   db: Db,
-  service: Parameters<typeof createTools>[1],
-  clock?: Parameters<typeof createTools>[2],
-  conversations: Parameters<typeof createTools>[3] = createConversations(db),
+  service: Parameters<typeof createTools>[0],
+  clock?: Parameters<typeof createTools>[1],
 ) {
-  return createTools(db, service, clock, conversations);
+  return localChatTools(db, service, createTools(service, clock));
 }
 
 type ModuleOptions = Parameters<typeof createModule>[3];
-type Optional = "conversations" | "signups" | "cards" | "rosters";
+type Optional = "signups" | "cards" | "rosters";
 
-/** 活动和报名两个服务的路由装在一起；service 上两边的方法都有 */
+type LocalOptions = Omit<ModuleOptions, Optional> &
+  Partial<Pick<ModuleOptions, Optional>> & {
+    publications?: ReturnType<typeof publicationsOf>;
+  };
+
+/** 在测试进程注册入口的名单和对话路由，业务服务仍各管自己的数据。 */
 export function createEventModule(
   db: Db,
   authenticate: Parameters<typeof createModule>[1],
   origin: string,
-  options: Omit<ModuleOptions, Optional> &
-    Partial<Pick<ModuleOptions, Optional>> & { publications?: SignupDeps["publications"] } = {},
+  options: LocalOptions = {},
 ) {
   const { publications, ...rest } = options;
   const cards = options.cards ?? localCards(db);
-  const signup = createSignupModule(
-    db,
-    authenticate,
-    origin,
-    signupDeps(db, options.clock, publications, cards),
-  );
+  const signup = createSignupModule(db, authenticate, origin, signupDeps(db, options.clock, cards));
+  const signups = createSignupHandlers(signup.service);
   const event = createModule(db, authenticate, origin, {
     ...rest,
-    conversations: options.conversations ?? createConversations(db),
     rosters: options.rosters ?? localRosters(db, options.clock),
     activities: options.activities ?? eventActivities(db, options.clock),
-    signups: options.signups ?? createSignupHandlers(signup.service),
+    signups: options.signups ?? signups,
     cards,
   });
   const share = createShareModule(authenticate, origin, {
     events: createApi(event.service, event.plaza),
-    signups: createSignupHandlers(signup.service),
+    signups,
     objects: options.objects,
   });
+  const profiles = publications ?? publicationsOf(db);
+  const directory = createDirectory(authenticate, origin, { signups, profiles });
+  const chat = createEventChatApi(event.service);
+  const conversations = eventChatRoutes(createConversations(db), chat, authenticate, origin);
   const register: typeof event.register = (api) => {
     share.register(api);
     signup.register(api);
+    directory.register(api);
+    conversations(api);
     event.register(api);
   };
-  return { ...event, register, service: combinedService(event, signup, share) };
+  const tools = localChatTools(db, event.service, event.tools);
+  return { ...event, register, tools, service: combinedService(event, signup, share, directory) };
 }
 
 function combinedService(
   event: ReturnType<typeof createModule>,
   signup: ReturnType<typeof createSignupModule>,
   share: ReturnType<typeof createShareModule>,
+  directory: ReturnType<typeof createDirectory>,
 ) {
-  const { join, leave, members, setMember, setDuties, people, admit } = signup.service;
+  const { join, leave, setMember, setDuties, admit } = signup.service;
   const { currentEventId, matchEventId } = signup.service;
   const { publicByCode, replacePoster, poster } = share.service;
+  const { members, people } = directory;
   return Object.assign({}, event.service, {
     publicByCode,
     replacePoster,
@@ -198,7 +240,6 @@ export function isolatedEventApp(db: Db, accounts: Db, origin: string) {
   const network: typeof fetch = async (input, init) => {
     const request = new Request(input, init);
     const url = new URL(request.url);
-    if (url.hostname === "profile") return new Response(null, { status: 404 });
     if (url.hostname !== "identity" || !url.pathname.startsWith("/internal/identity/")) {
       throw new Error("不应访问同组模块或未授权目标");
     }
@@ -211,9 +252,6 @@ export function isolatedEventApp(db: Db, accounts: Db, origin: string) {
     callers,
     identityUrl: "http://identity",
     fileUrl: "http://file",
-    agentUrl: "http://agent",
-    profileUrl: "http://profile",
-    contactUrl: "http://contact",
     fetch: network,
   });
   const at = (name: keyof typeof callers) => ({

@@ -1,5 +1,10 @@
 import {
   ACTIVITY_INTERNAL,
+  ACTIVITY_PUBLICATION,
+  EVENT_CHAT_INTERNAL,
+  NOTIFY_READ,
+  NOTIFY_DELIVERY,
+  SIGNUP_DIRECTORY,
   EVENT_INTERNAL,
   SIGNUP_INTERNAL,
   ROSTER_INTERNAL,
@@ -17,7 +22,8 @@ import {
 } from "@jiaoji/service-kit";
 import type { Modules } from "./modules";
 
-export function routes(modules: Modules, auth: ServiceAuth) {
+export function routes(modules: Modules, options: ServiceAuth) {
+  const auth = { token: options.token, callers: options.callers ?? {} };
   const { app } = createApp(modules.routes);
   const mount = <C extends InternalContract>(
     name: ServiceName,
@@ -27,13 +33,15 @@ export function routes(modules: Modules, auth: ServiceAuth) {
     const handle = internalHandler(contract, api, internalGuard(name, "api", auth));
     app.post("/internal/" + name + "/:method", (c) => handle(c.req.param("method")!, c.req.raw));
   };
-  mount("event", EVENT_INTERNAL, modules.events);
-  mount("activity", ACTIVITY_INTERNAL, modules.activities);
-  mount("signup", SIGNUP_INTERNAL, modules.signups);
+  mount("event", { ...EVENT_INTERNAL, ...EVENT_CHAT_INTERNAL }, modules.events);
+  mount("activity", { ...ACTIVITY_INTERNAL, ...ACTIVITY_PUBLICATION }, modules.activities);
+  mount("signup", { ...SIGNUP_INTERNAL, ...SIGNUP_DIRECTORY }, modules.signups);
   mount("roster", ROSTER_INTERNAL, modules.rosters);
-  mount("notify", NOTIFY_INTERNAL, {
-    summary: ({ user_id, event_id }) => modules.notifications.summary(user_id, event_id),
-  });
+  mount(
+    "notify",
+    { ...NOTIFY_INTERNAL, ...NOTIFY_READ, ...NOTIFY_DELIVERY },
+    modules.notificationApi,
+  );
   const tools = internalHandler(
     TOOL_INTERNAL,
     createToolApi(modules.tools),

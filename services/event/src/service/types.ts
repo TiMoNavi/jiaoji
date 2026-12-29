@@ -19,8 +19,8 @@ type SignupApi = InternalApi<typeof SIGNUP_INTERNAL>;
 /** 成员写入、名单核对与活动处于同一事务，不把事务句柄暴露给 HTTP。 */
 export type EventSignups = Pick<
   InternalApi<typeof SIGNUP_INTERNAL>,
-  "membership" | "memberships" | "roles" | "organizers" | "admitPending"
-> & { [K in "counts" | "found" | "drop"]: InTransaction<SignupApi[K]> };
+  "memberships" | "roles" | "organizers" | "admitPending"
+> & { [K in "membership" | "counts" | "found" | "drop"]: InTransaction<SignupApi[K]> };
 
 export type EventRosters = {
   enrollment: InTransaction<InternalApi<typeof ROSTER_INTERNAL>["enrollment"]>;
