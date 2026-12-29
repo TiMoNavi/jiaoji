@@ -59,8 +59,8 @@ async function finish(current: OnboardingState) {
   const { ready, problems } = await prepareMaterials(entries, setFinishing);
   setFinishing("正在保存…");
   // 联系方式直接存到本人的联系方式面板，不经过 AI。
-  const contactProblems = await saveContacts(contacts).catch(() => ["没存上"]);
   const viewer = current.session.state === "signed-in" ? current.session.account.id : "";
+  const contactProblems = await saveContacts(contacts, viewer).catch(() => ["没存上"]);
   const qrProblems = await saveContactQrFiles(contactQrFiles, viewer).catch(() => ["没存上"]);
   const intro = introduction(current, ready);
   try {

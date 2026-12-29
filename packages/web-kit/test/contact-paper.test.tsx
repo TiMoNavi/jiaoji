@@ -211,3 +211,24 @@ it("复制前复核原值，先撤权或修改后不能再复制", async () => {
   await expect(copy()).resolves.toBe("请重新打开");
   expect(writeText).toHaveBeenCalledExactlyOnceWith(value);
 });
+
+it("旧版未提供补句标志的来信可以读到本次原话，两边都有值时必须相符", async () => {
+  const item = {
+    id: grant,
+    event_id: eventId,
+    targetId: viewer,
+    requesterId: targetId,
+    status: "pending",
+    message: "原话\n补充",
+    supplemented: true,
+  };
+  for (const supplemented of [undefined, true, false]) {
+    fetch.mockResolvedValueOnce(Response.json({ incoming: [item], outgoing: [], contacts: [] }));
+    const pending = originalReason({
+      panel: { ...panel, state: "incoming", supplemented },
+      signal,
+    });
+    if (supplemented === false) await expect(pending).rejects.toThrow("变化");
+    else await expect(pending).resolves.toBe(item.message);
+  }
+});

@@ -52,7 +52,9 @@ export interface AmberContact {
   /** 头像：真实头像，或默认头像（null = 用产品的方形卡通头像） */
   avatar?: AmberImage | null;
   qrCodes: Array<
-    { title: string } & ({ image: AmberImage; failed?: () => void } | { locked: () => void })
+    { title: string; kind?: string } & (
+      { image: AmberImage; failed?: () => void } | { locked: () => void }
+    )
   >;
   /** 没有 href 的是纯文字（例如只给部分人看的微信号） */
   links: Array<{ title: string; href?: string; choose?: () => void; locked?: boolean }>;

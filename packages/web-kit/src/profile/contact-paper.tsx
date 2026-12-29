@@ -10,10 +10,16 @@ import {
 } from "react";
 import { contactImageUrl, type ContactSurface } from "@jiaoji/api-client";
 import type { LiveContact } from "@jiaoji/blocks";
-import type { ContactSectionItem, ProfileContactSection, ProfileData } from "@jiaoji/schema";
+import {
+  CONTACT_METHODS,
+  type ContactSectionItem,
+  type ProfileContactSection,
+  type ProfileData,
+} from "@jiaoji/schema";
 import type { EventPeer } from "../contacts";
 import { ProfilePaper } from "./profile-paper";
-import { readPanel, type ContactPage } from "./contact-access";
+import { maskedItems, readPanel, type ContactPage } from "./contact-access";
+import { keepContactPosition } from "./contact-position";
 import { watchContacts, type ContactSnapshot } from "./contact-watch";
 import { ContactBar } from "./contact-bar";
 import { useContactFlow } from "./contact-flow";
@@ -33,14 +39,6 @@ type Props = {
   children?: ReactNode;
 };
 
-const labels = {
-  wechat: "微信二维码",
-  social: "社交媒体二维码",
-  wechat_id: "微信",
-  phone: "电话",
-  email: "邮箱",
-};
-
 type Choices = {
   hint: () => void;
   failed: () => void;
@@ -54,17 +52,19 @@ export function liveContact(
 ) {
   const row: LiveContact = { qrCodes: [], links: [] };
   for (const item of items) {
-    const { kind } = item;
-    const title = labels[kind];
-    if (kind === "wechat" || kind === "social") {
+    const method = CONTACT_METHODS.find((entry) => entry.kind === item.kind);
+    if (!method) continue;
+    const title = method.format === "qr" ? method.name : method.shortName;
+    if (method.format === "qr") {
       row.qrCodes.push(
         "ticket" in item
           ? {
+              kind: method.kind,
               title,
-              image: { src: contactImageUrl(surface, kind, item.ticket), alt: title },
+              image: { src: contactImageUrl(surface, method.kind, item.ticket), alt: title },
               failed: actions.failed,
             }
-          : { title, locked: actions.hint },
+          : { kind: method.kind, title, locked: actions.hint },
       );
     } else if ("value" in item) {
       row.links.push({
@@ -79,13 +79,22 @@ export function liveContact(
 }
 
 function useWatch(page: ContactPage) {
-  const [snapshot, update] = useState<ContactSnapshot>({ masked: [] });
+  const key = JSON.stringify([page.surface, page.peer?.recommendationId]);
+  const [last, update] = useState<{ key: string; value: ContactSnapshot }>({
+    key,
+    value: { masked: [] },
+  });
+  const snapshot: ContactSnapshot =
+    last.key === key ? last.value : { masked: maskedItems(last.value.current?.panel) };
   const active = useRef<ReturnType<typeof watchContacts> | null>(null);
   const read = useEffectEvent((signal: AbortSignal) => readPanel(page, signal));
-  useEffect(() => {
-    const review = (active.current = watchContacts({ read: (signal) => read(signal), update }));
+  useLayoutEffect(() => {
+    const review = (active.current = watchContacts({
+      read: (signal) => read(signal),
+      update: (value) => update({ key, value }),
+    }));
     return () => review.stop();
-  }, []);
+  }, [key]);
   const retry = () => active.current?.retry();
   function refresh(reason?: string) {
     active.current?.conceal(reason);
@@ -105,24 +114,14 @@ function jumpToContact(node: HTMLElement | null) {
   contact.scrollIntoView({ block: "start", behavior: "instant" });
 }
 
-function useReaderPosition(position?: Props["position"]) {
+function useReaderPosition(position?: Props["position"], state?: ProfileContactSection["state"]) {
   const root = useRef<HTMLDivElement>(null);
+  const spacer = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
-    const node = root.current;
-    if (!position || !node) return;
-    const frame = requestAnimationFrame(() => {
-      node.scrollTop = position.top;
-    });
-    const remember = () => {
-      position.top = node.scrollTop;
-    };
-    node.addEventListener("scroll", remember);
-    return () => {
-      cancelAnimationFrame(frame);
-      node.removeEventListener("scroll", remember);
-    };
-  }, [position]);
-  return root;
+    if (position && root.current && spacer.current)
+      return keepContactPosition(root.current, spacer.current, position);
+  }, [position, state]);
+  return { root, spacer };
 }
 
 function usePanelChange(panel?: ProfileContactSection, onPanel?: Props["onPanel"]) {
@@ -137,7 +136,7 @@ function LivePaper({ page, ...props }: Props & { page: ContactPage }) {
   const watch = useWatch(page);
   const flow = useContactFlow(page, watch.current, watch.refresh, props.onChange);
   usePanelChange(watch.current?.panel, props.onPanel);
-  const root = useReaderPosition(props.position);
+  const { root, spacer } = useReaderPosition(props.position, watch.current?.panel.state);
   const live = liveContact(page.surface, watch.current?.panel.items ?? watch.masked, {
     hint: () => flow.show("hint"),
     failed: watch.failed,
@@ -153,6 +152,7 @@ function LivePaper({ page, ...props }: Props & { page: ContactPage }) {
           liveContact={live}
         />
         {children}
+        {props.position && <div aria-hidden ref={spacer} />}
       </div>
       <ContactBar
         name={profile.owner.displayName}
@@ -177,5 +177,7 @@ export function ContactPaper(props: Props) {
     viewer: props.viewer,
     peer,
   };
-  return <LivePaper key={JSON.stringify(page)} {...props} page={page} />;
+  const identity =
+    peer && page.viewer ? [peer.eventId, peer.targetId, page.viewer, page.version] : page;
+  return <LivePaper key={JSON.stringify(identity)} {...props} page={page} />;
 }

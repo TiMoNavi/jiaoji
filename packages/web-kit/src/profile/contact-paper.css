@@ -34,6 +34,24 @@
 .profile-paper[data-live-contact] .amber #contact .qr-preview-image {
   display: block;
 }
+/* 说明书的旧模板会把四张图也放在头像旁。联系栏的多张图都在头像下一行。 */
+.profile-paper[data-live-contact] .amber #contact .contact-card-body:has(.qr-list > :nth-child(2)) {
+  display: block;
+}
+.profile-paper[data-live-contact] .amber #contact .qr-list:has(> :nth-child(2)) {
+  display: grid;
+  grid-template-columns: none;
+  grid-template-rows: auto auto;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(183px, 1fr);
+  overflow-x: auto;
+  padding: 6px;
+  margin: 16px auto 0;
+}
+.profile-paper[data-live-contact] .amber #contact .qr-list:has(> :nth-child(2)) li {
+  grid-row: span 2;
+  grid-template-rows: subgrid;
+}
 .profile-paper[data-live-contact] .amber #contact .contact-links:has(button) {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(244px, 1fr));
@@ -97,6 +115,11 @@
   }
   .profile-paper[data-live-contact] .amber #contact .qr-label {
     font-size: 14px;
+  }
+  .profile-paper[data-live-contact] .amber #contact .qr-list:has(> :nth-child(2)) {
+    grid-auto-columns: minmax(100px, 1fr);
+    gap: 4px 8px;
+    padding: 4px;
   }
   .profile-paper[data-live-contact] .amber #contact .contact-card-body:has(.qr-list > :only-child) {
     display: grid;

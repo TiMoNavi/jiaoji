@@ -79,20 +79,22 @@ function openPreview(node: HTMLDialogElement | null) {
   if (node && !node.open) node.showModal();
 }
 
-/** 只记录当前打开的位置。每次渲染都从最新授权取图，撤权时连弹层一起卸载。 */
+const selectionKey = (code: Code, index: number) => code.kind ?? index + "/" + code.title;
+
+/** 只记录种类。列表重排时重新按当前授权定位，撤权时连弹层一起卸载。 */
 export function QrList({ codes }: { codes: AmberContact["qrCodes"] }) {
-  const [selected, select] = useState<{ index: number; title: string }>();
-  const code = selected && codes[selected.index];
-  const current = code && code.title === selected?.title && "image" in code ? code : undefined;
+  const [selected, select] = useState<string>();
+  const code = codes.find((item, index) => selectionKey(item, index) === selected);
+  const current = code && "image" in code ? code : undefined;
   if (selected && !current) select(undefined);
   return (
     <>
       <ul className="qr-list">
         {codes.map((item, index) => (
           <QrItem
-            key={item.title + index}
+            key={selectionKey(item, index)}
             code={item}
-            open={() => select({ index, title: item.title })}
+            open={() => select(selectionKey(item, index))}
           />
         ))}
       </ul>

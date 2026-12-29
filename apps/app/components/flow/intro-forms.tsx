@@ -12,8 +12,14 @@ import {
   Upload,
   X,
 } from "lucide-react";
-import { checkContactValue } from "@jiaoji/schema";
-import type { ContactKind } from "@jiaoji/schema";
+import {
+  checkContactValue,
+  CONTACT_CODE_KINDS,
+  CONTACT_TEXT_KINDS,
+  type ContactKind,
+  type ContactCodeKind,
+} from "@jiaoji/schema";
+import { contactsApi } from "@jiaoji/web-kit/lib/me";
 import { api } from "@jiaoji/api-client";
 import { contactCodeWritePath } from "@jiaoji/web-kit/contacts";
 import { GitHubIcon } from "./github-icon";
@@ -177,41 +183,26 @@ export function MaterialsForm({
 
 /* ---------- 联系方式选填，直接存到本人账号，不经过 AI ---------- */
 
-const KINDS = [
-  {
-    id: "wechat",
-    api: "wechat_id",
-    label: "微信",
-    icon: MessageCircle,
-    placeholder: "输入微信号",
-    mode: "text",
-  },
-  {
-    id: "phone",
-    api: "phone",
-    label: "手机号",
-    icon: Phone,
-    placeholder: "输入手机号",
-    mode: "tel",
-  },
-  { id: "email", api: "email", label: "邮箱", icon: Mail, placeholder: "输入邮箱", mode: "email" },
-] as const satisfies readonly {
-  id: string;
-  api: ContactKind;
-  label: string;
-  icon: unknown;
-  placeholder: string;
-  mode: string;
-}[];
+const fieldStyle: Partial<
+  Record<ContactKind, { icon: typeof Mail; mode: "text" | "tel" | "email" }>
+> = {
+  phone: { icon: Phone, mode: "tel" },
+  email: { icon: Mail, mode: "email" },
+};
+const KINDS = CONTACT_TEXT_KINDS.map(({ kind: id, name }) => ({
+  id,
+  label: name,
+  placeholder: "输入" + name,
+  ...(fieldStyle[id] ?? { icon: MessageCircle, mode: "text" as const }),
+}));
 
-type Kind = (typeof KINDS)[number]["id"];
-
-export type Contacts = Record<Kind, string>;
-
-export const noContacts: Contacts = { wechat: "", phone: "", email: "" };
-
-export type ContactQrFiles = { wechat: File | null; social: File | null };
-export const noContactQrFiles: ContactQrFiles = { wechat: null, social: null };
+type Kind = ContactKind;
+export type Contacts = Record<ContactKind, string>;
+export const noContacts = Object.fromEntries(KINDS.map(({ id }) => [id, ""])) as Contacts;
+export type ContactQrFiles = Partial<Record<ContactCodeKind, File | null>>;
+export const noContactQrFiles: ContactQrFiles = {};
+export const hasContactCode = (files: ContactQrFiles) =>
+  CONTACT_CODE_KINDS.some(({ kind }) => !!files[kind]);
 
 const filled = (c: Contacts, kind: Kind) => !!c[kind].trim();
 
@@ -221,7 +212,7 @@ export const hasContact = (c: Contacts) => KINDS.some((k) => filled(c, k.id));
 export function contactProblem(c: Contacts): string | null {
   for (const k of KINDS) {
     if (!filled(c, k.id)) continue;
-    const problem = checkContactValue(k.api, c[k.id].trim());
+    const problem = checkContactValue(k.id, c[k.id].trim());
     if (problem) return `${k.label}：${problem}`;
   }
   return null;
@@ -231,18 +222,13 @@ export function contactProblem(c: Contacts): string | null {
  * 存到本人的联系方式面板。只新增本人填写的渠道，默认好友可见。已保存的渠道沿用本人的原设置。
  * 返回没存成功的提示，全部成功返回空数组；这里只走联系方式接口，不会把联系方式交给 AI。
  */
-export async function saveContacts(c: Contacts): Promise<string[]> {
+export async function saveContacts(c: Contacts, viewer: string): Promise<string[]> {
   const problems: string[] = [];
   for (const k of KINDS) {
     const value = c[k.id].trim();
     if (!value) continue;
     try {
-      await api(
-        "/me/contacts",
-        "POST",
-        { kind: k.api, value, label: "", audience: "connected" },
-        AbortSignal.timeout(15_000),
-      );
+      await contactsApi.add({ kind: k.id, value, label: "", audience: "connected" }, viewer);
     } catch (error) {
       problems.push(`${k.label}：${error instanceof Error ? error.message : "没存上"}`);
     }
@@ -252,7 +238,7 @@ export async function saveContacts(c: Contacts): Promise<string[]> {
 
 export async function saveContactQrFiles(files: ContactQrFiles, viewer: string): Promise<string[]> {
   const problems: string[] = [];
-  for (const kind of ["wechat", "social"] as const) {
+  for (const { kind, name } of CONTACT_CODE_KINDS) {
     const file = files[kind];
     if (!file) continue;
     try {
@@ -263,9 +249,7 @@ export async function saveContactQrFiles(files: ContactQrFiles, viewer: string):
         AbortSignal.timeout(15_000),
       );
     } catch (error) {
-      problems.push(
-        `${kind === "wechat" ? "微信二维码" : "社交媒体二维码"}：${error instanceof Error ? error.message : "没存上"}`,
-      );
+      problems.push(`${name}：${error instanceof Error ? error.message : "没存上"}`);
     }
   }
   return problems;
@@ -284,7 +268,7 @@ function contactChoices(value: Contacts, kind: Kind, setKind: (kind: Kind) => vo
         >
           <Icon aria-hidden />
           {label}
-          {id === "wechat" && <small className="tp-kind-tip">建议</small>}
+          {id === KINDS[0].id && <small className="tp-kind-tip">建议</small>}
         </button>
       ))}
     </div>
@@ -316,12 +300,7 @@ function chooseQr(
 function qrFields(qrFiles: ContactQrFiles, onQrFilesChange: EditQrFiles) {
   return (
     <div className="tp-contact-qrs">
-      {(
-        [
-          ["wechat", "微信二维码", "新图默认好友可见，会替换旧图"],
-          ["social", "社交媒体二维码", "新图默认好友可见，会替换旧图"],
-        ] as const
-      ).map(([id, title, hint]) => (
+      {CONTACT_CODE_KINDS.map(({ kind: id, name: title }) => (
         <label className="tp-contact-qr" key={id} data-on={qrFiles[id] ? "true" : undefined}>
           <input
             type="file"
@@ -340,7 +319,7 @@ function qrFields(qrFiles: ContactQrFiles, onQrFilesChange: EditQrFiles) {
                 <br />
               </>
             )}
-            {hint}
+            新图默认好友可见，会替换旧图
           </small>
         </label>
       ))}
@@ -359,7 +338,7 @@ export function ContactForm({
   qrFiles: ContactQrFiles;
   onQrFilesChange: (next: ContactQrFiles) => void;
 }) {
-  const [kind, setKind] = useState<Kind>("wechat");
+  const [kind, setKind] = useState<Kind>(KINDS[0].id);
   const current = KINDS.find((k) => k.id === kind)!;
   const problem = contactProblem(value);
 

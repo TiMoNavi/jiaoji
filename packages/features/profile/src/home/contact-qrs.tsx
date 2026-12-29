@@ -1,4 +1,6 @@
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { CONTACT_CODE_KINDS } from "@jiaoji/schema";
+import type { PreviewAccount } from "../preview-account";
 import type {
   ContactCodeAudience,
   ContactCodeKind,
@@ -13,9 +15,11 @@ import {
 } from "@jiaoji/api-client";
 import { Button } from "@jiaoji/web-kit/components/aui/button-clean";
 import { Select } from "@jiaoji/web-kit/components/aui/select-clean";
-import { contactCodeWritePath, notifyContactChange } from "@jiaoji/web-kit/contacts";
+import { contactCodeWritePath } from "@jiaoji/web-kit/contacts";
 
-const names = { wechat: "微信二维码", social: "社交媒体二维码" };
+const names = Object.fromEntries(
+  CONTACT_CODE_KINDS.map(({ kind, name }) => [kind, name]),
+) as Record<ContactCodeKind, string>;
 const options = [
   { value: "connected", label: "好友可见" },
   { value: "event", label: "同场可见" },
@@ -25,6 +29,11 @@ type Change =
   | { kind: ContactCodeKind; file?: File }
   | { item: ContactCodeSetting; audience: ContactCodeAudience };
 type Codes = ReturnType<typeof useCodes>;
+type CodeList = {
+  owner: PreviewAccount;
+  settings: ContactCodeSettings;
+  onChange: (settings: ContactCodeSettings) => void;
+};
 type Row = { kind: ContactCodeKind; codes: Codes; item?: ContactCodeSetting };
 
 export async function saveCode(user: string, input: Change, signal: AbortSignal) {
@@ -68,8 +77,7 @@ function confirmChange(input?: Change) {
   return window.confirm("确定删除" + names[input.kind] + "吗？");
 }
 
-function useCodes(user: string) {
-  const [status, setStatus] = useState<ContactCodeSettings>();
+function useCodes({ owner, onChange }: CodeList) {
   const [pending, wait] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -77,50 +85,31 @@ function useCodes(user: string) {
   async function change(input?: Change) {
     if (active.current || !confirmChange(input)) return;
     const request = (active.current = new AbortController());
-    const signal = AbortSignal.any([request.signal, AbortSignal.timeout(15_000)]);
+    const signal = AbortSignal.any([request.signal, owner.signal, AbortSignal.timeout(15_000)]);
     wait(true);
     setError("");
     setNotice("");
     try {
       const latest = await (input
-        ? saveCode(user, input, signal)
+        ? saveCode(owner.id, input, signal)
         : readContactCodeSettings(signal));
       signal.throwIfAborted();
-      if (latest.user_id !== user) throw new Error("账号已变化，请重新打开联系方式。");
-      if (input) notifyContactChange();
-      setStatus(latest);
+      if (latest.user_id !== owner.id) throw new Error("账号已变化，请重新打开联系方式。");
+      onChange(latest);
       setNotice(message(input));
     } catch (failure) {
       if (request.signal.aborted) return;
-      setStatus(undefined);
       setError(errorText(failure));
     } finally {
       if (active.current === request) active.current = null;
       if (!request.signal.aborted) wait(false);
     }
   }
-  useCodeLoader(change, active, user);
-  return { status, pending, error, notice, change };
+  useEffect(() => () => active.current?.abort(), [owner]);
+  return { pending, error, notice, change };
 }
 
-function useCodeLoader(
-  change: CodesChange,
-  active: React.RefObject<AbortController | null>,
-  user: string,
-) {
-  const load = useEffectEvent(() => void change());
-  useEffect(() => {
-    load();
-    return () => {
-      active.current?.abort();
-      active.current = null;
-    };
-  }, [user, active]);
-}
-
-type CodesChange = (input?: Change) => Promise<void>;
-
-function CodeAudience({ item, codes, kind }: Row) {
+export function CodeAudience({ item, codes, kind }: Row) {
   if (!item) return null;
   if (item.legacy)
     return (
@@ -207,21 +196,21 @@ function CodeRow(props: Row) {
   );
 }
 
-export function ContactQrs({ userId }: { userId: string }) {
-  const codes = useCodes(userId);
+export function ContactQrs(props: CodeList) {
+  const codes = useCodes(props);
   return (
     <section className="mp-card mp-codes mp-contacts" aria-label="二维码">
       <h3>二维码</h3>
       <p className="mp-foot">
         新上传和替换的二维码默认好友可见。支持 1 MB 以内的 JPG、PNG 或 WebP。
       </p>
-      {codes.status &&
-        (["wechat", "social"] as const).map((kind) => (
+      {!codes.error &&
+        CONTACT_CODE_KINDS.map(({ kind }) => (
           <CodeRow
             key={kind}
             kind={kind}
             codes={codes}
-            item={codes.status?.items.find((row) => row.kind === kind)}
+            item={props.settings.items.find((row) => row.kind === kind)}
           />
         ))}
       {codes.pending && (
