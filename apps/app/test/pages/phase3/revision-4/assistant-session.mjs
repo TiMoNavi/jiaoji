@@ -89,3 +89,13 @@ export async function assistantSession(source) {
   state.respond = (input) => respond(state, input);
   return state;
 }
+// 只看本次点发送到页面显示答复之间的真实请求。首问前还没有可复核的会话。
+export function verifyAccess(state, start, index) {
+  const path = "/conversations/" + state.thread;
+  const calls = state.calls.slice(start).filter((c) => /\/(access|turns)$/u.test(c.path));
+  const turn = calls.findIndex((c) => c.method === "POST" && c.path === path + "/turns");
+  assert(turn >= 0 && state.sent === index + 1);
+  assert(calls.every((c, i) => i === turn || (c.method === "GET" && c.path === path + "/access")));
+  if (index > 0) assert(turn > 0, "追问前没有核对本段对话权限");
+  assert(turn < calls.length - 1, "这轮答复显示前没有核对本段对话权限");
+}
