@@ -104,7 +104,8 @@ export function loadedContactImages(
 }
 
 function useWatch(page: ContactPage) {
-  const key = JSON.stringify([page.surface, page.peer?.recommendationId]);
+  // 外层按读者、场次、本人和发布版隔离。推荐号只核对起草和发送，发出后移除它不能取消已确认的联系栏。
+  const key = JSON.stringify(page.surface);
   const [last, update] = useState<{ key: string; value: ContactSnapshot }>({
     key,
     value: { masked: [] },
