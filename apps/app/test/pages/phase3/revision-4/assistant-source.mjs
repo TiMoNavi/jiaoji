@@ -48,6 +48,18 @@ function verifyReply(row, line, index) {
   assert(/产品设计.*双方.*只有自述/u.test(parts[1]) && parts[0] + parts[2] === reply);
 }
 
+// 定稿只有推荐对象的完整同场页面。另三人只能核对这轮已经获准的两份列表。
+function verifyPublishedPage(page, facts, card) {
+  assert(page.meta.publishedNo === card.pub_no && page.scope === "global");
+  assert(isDeepStrictEqual(facts, card.cite));
+  const approved = page.facts.map(({ id, role, block, text, status, audience, eventId, aiUse }) => {
+    assert(status === "confirmed" && audience === "event" && eventId === null);
+    assert(aiUse.includes("match_rank") && aiUse.includes("match_cite"));
+    return { id, role, block, text };
+  });
+  assert(isDeepStrictEqual(approved, card.cite));
+}
+
 function verifyPortrait({ cards, details, rows }) {
   const { tool, args } = rows[0].actions[0];
   const { conclusion, run_id } = rows[0].steps[0].result;
@@ -60,13 +72,8 @@ function verifyPortrait({ cards, details, rows }) {
   assert(!contacts && !page.owner.avatar && page.meta.view === "event");
   assert(brief.recommendation_id === found.recommendation_id && brief.id === found.id);
   assert(brief.name === found.name && page.owner.displayName === found.name);
-  assert(
-    page.facts.length &&
-      page.facts.every((f) => {
-        const permitted = f.status === "confirmed" && f.aiUse.includes("match_cite");
-        return permitted && card.cite.some((c) => c.id === f.id && c.text === f.text);
-      }),
-  );
+  assert(brief.handle && page.owner.handle === brief.handle);
+  verifyPublishedPage(page, details[0].facts, card);
   const [basis] = conclusion.facts;
   assert(
     conclusion.kind === "people" && basis.name === found.name && basis.quote === found.evidence,
@@ -75,6 +82,33 @@ function verifyPortrait({ cards, details, rows }) {
   assert(rows[0].reply.includes(found.name) && rows[0].reply.includes(basis.quote));
   assert(basis.quote.includes("木工") && card.cite.some((f) => f.text === found.tagline));
   return found;
+}
+
+function verifyPublications(cards) {
+  const roles = {
+    cover: "identity",
+    about: "identity",
+    projects: "evidence",
+    offers: "offer",
+    interests: "interest",
+  };
+  // 这四人用同一份授权设置首次发布。不同授权批次、排序和引用不同的样例不能混用。
+  const revision = cards[0].consent_revision;
+  assert(
+    typeof revision === "string" && /^[a-f0-9]{64}$/u.test(revision) && !/^0+$/u.test(revision),
+  );
+  const ids = new Set();
+  for (const card of cards) {
+    assert(card.pub_no === 1 && card.consent_revision === revision);
+    assert(card.cite.length === 5 && isDeepStrictEqual(card.cite, card.rank));
+    assert(new Set(card.cite.map((f) => f.block)).size === card.cite.length);
+    for (const { id, text, block, role } of card.cite) {
+      assert(typeof id === "string" && id && !ids.has(id));
+      assert(Object.hasOwn(roles, block) && roles[block] === role);
+      assert(typeof text === "string" && text.trim());
+      ids.add(id);
+    }
+  }
 }
 
 function verifyRoster({ cards, owner, prepared }) {
@@ -87,6 +121,7 @@ function verifyRoster({ cards, owner, prepared }) {
     ),
   );
   assert(cards[0].user_id === owner.userId && new Set(cards.map((c) => c.user_id)).size === 4);
+  verifyPublications(cards);
   const planet = PlanetPeople.parse(prepared.planet);
   assert(planet.event_id === eventId && planet.visible && !planet.paused);
   assert(

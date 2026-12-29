@@ -37,9 +37,24 @@ async function run(options) {
     turns.length === 4 &&
       turns.every((c) => c.path === "/conversations/" + state.thread + "/turns"),
   );
+  const access = state.calls.filter((c) => c.path.endsWith("/access"));
+  assert(
+    access.length >= 7 &&
+      access.every(
+        (c) => c.method === "GET" && c.path === "/conversations/" + state.thread + "/access",
+      ),
+  );
   assert(state.reads.every((count, i) => count > source.charts[i].rows.length));
   if (recording) assert(movie && Math.abs(movie.frames - movie.seconds * 25) <= 1);
-  console.info("助手四问通过", viewport.width, "图表复核次数", state.reads, movie?.seconds ?? "");
+  console.info(
+    "助手四问通过",
+    viewport.width,
+    "会话复核次数",
+    access.length,
+    "图表复核次数",
+    state.reads,
+    movie?.seconds ?? "",
+  );
 }
 
 async function main() {

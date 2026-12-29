@@ -4,6 +4,7 @@ import { shot } from "../capture.mjs";
 import { assertDisplayable } from "../meeting-evidence.mjs";
 import { button, click, pause, show } from "../scenes/browser.mjs";
 import { site } from "../scenes/stage.mjs";
+import { verifyAccess } from "./assistant-session.mjs";
 
 const chat = (page) => page.locator(".tp-chat:visible");
 const board = (page, index) => chat(page).locator("section.pp-skills").nth(index);
@@ -54,10 +55,11 @@ async function submit({ page, state, wait, recording }, index) {
   await click(field);
   await field.pressSequentially(question, { delay: recording ? 65 : 1 });
   await pause(page, wait / 2);
+  const start = state.calls.length;
   await click(button(page, "发送").filter({ visible: true }));
   const answer = exact(chat(page), reply);
   await answer.waitFor();
-  assert(state.sent === index + 1);
+  verifyAccess(state, start, index);
   await pause(page, wait);
   assert((await exact(chat(page), question).count()) === 1);
   assert((await chat(page).locator(".ui-tclc").count()) === 1);
