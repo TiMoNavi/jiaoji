@@ -33,13 +33,13 @@ function rejectDuplicate(
     );
 }
 
-async function requestedAudience({ proposer, notes, verbatim }: Proposal, op: OperationOf<"add">) {
+function requestedAudience({ proposer, notes, verbatim }: Proposal, op: OperationOf<"add">) {
   // 可见范围由本人决定：模型自己收紧（试跑里它给封面都写了“仅同场”）会让页面对外一片空白。没有本人原话撑着就按默认
   let audience = op.audience;
   if (
     audience &&
     proposer.actor === "ai" &&
-    !(RESTRICT.test(op.quote ?? "") && (await verbatim(op.quote)))
+    !(RESTRICT.test(op.quote ?? "") && verbatim(op.quote))
   ) {
     notes.push(
       "没有本人要求收紧的原话，可见范围按默认保存；不要自己收紧可见范围，他说了“只给部分人看”再带上那句原话",
@@ -58,9 +58,9 @@ function newText({ notes }: Proposal, op: OperationOf<"add">, data: Record<strin
   return text;
 }
 
-async function addedRow(proposal: Proposal, op: OperationOf<"add">, data: Record<string, unknown>) {
+function addedRow(proposal: Proposal, op: OperationOf<"add">, data: Record<string, unknown>) {
   const { userId, proposer, eventId, now } = proposal;
-  const audience = await requestedAudience(proposal, op);
+  const audience = requestedAudience(proposal, op);
   const text = newText(proposal, op, data);
   const row = rowFor(userId, op.block, data, text, {
     eventId: op.scope === "global" ? null : eventId,
@@ -96,7 +96,7 @@ export async function addFact(
   if (definition.cardinality === "many") rejectDuplicate(op, data, proposal);
   if (definition.eventScoped && !eventId)
     notes.push("现在没有绑定活动，这条按通用内容保存，不限定在某场活动");
-  const row = await addedRow(proposal, op, data);
+  const row = addedRow(proposal, op, data);
   place(draft, lens, row, op.place, refs);
   const note = settle(
     runtime,
@@ -104,7 +104,7 @@ export async function addFact(
     op.origin,
     op.origin === "material"
       ? Boolean(op.quote && quoteIsVerbatim(op.quote, [fromMaterial!]))
-      : op.origin === "said" && (await verbatim(op.quote)),
+      : op.origin === "said" && verbatim(op.quote),
     touchesOffer(op.block, undefined, data),
   );
   touch(draft, row, now);

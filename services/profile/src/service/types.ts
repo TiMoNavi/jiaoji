@@ -1,6 +1,6 @@
 import type { Db } from "@jiaoji/db";
 import type { builderSessions } from "../db";
-import type { Conversations, IdentityDirectory } from "@jiaoji/server";
+import type { IdentityDirectory } from "@jiaoji/server";
 import type {
   EventContext,
   FILE_INTERNAL,
@@ -37,16 +37,15 @@ export interface ProposeContext {
   runId?: string;
   conversationId?: string;
   turn?: number;
-  /** 本人在这场对话里发过的话（已去掉联系方式），用来核对 quote；null = 无法核对，保留为待确认 */
-  userTexts?: () => Promise<string[] | null>;
+  /** 本轮委派带来的本人全部原话，已遮蔽联系方式，最新在前。无法核对的保留为待确认。 */
+  userTexts?: string[] | null;
   /** 本人最近一次发消息的时间，用来判断“卡片之后他回过话” */
-  latestUserAt?: () => Promise<Date | null>;
+  latestUserAt?: Date | null;
   /** 阶段自动推进时通知前端 */
   onStage?: (from: string, to: string) => Promise<void> | void;
 }
 
 export interface ServiceOptions {
-  conversations: Conversations;
   /** 账号名片和推荐授权归 identity */
   identity: IdentityDirectory;
   materials: Pick<InternalApi<typeof MATERIAL_INTERNAL>, "texts" | "digest"> &

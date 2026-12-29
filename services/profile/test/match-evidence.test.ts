@@ -133,7 +133,7 @@ it("隐藏栏目、未确认供给和同场需要不能进入推荐理由，撤�
   });
   await room.service.propose(user_id, input, {
     actor: "ai",
-    userTexts: async () => ["本场求搭档"],
+    userTexts: ["本场求搭档"],
   });
   await room.service.publish(user_id);
   const evidence = await read();

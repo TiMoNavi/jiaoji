@@ -36,15 +36,6 @@ beforeAll(async () => {
   service = createProfileService(db, {
     identity: directory(),
     materials: { texts: unexpected, digest: unexpected },
-    conversations: {
-      find: unexpected,
-      create: unexpected,
-      unbindEvent: unexpected,
-      eventId: unexpected,
-      bindEvent: unexpected,
-      userTexts: unexpected,
-      latestUserAt: unexpected,
-    },
   });
 }, 60_000);
 afterAll(async () => storage?.pg.close());
@@ -58,7 +49,7 @@ const cover = {
   quote: headline,
   value: { headline },
 };
-const context = { actor: "ai" as const, userTexts: async () => [headline] };
+const context = { actor: "ai" as const, userTexts: [headline] };
 
 async function confirmedCover(userId: string) {
   const result = await service.propose(userId, ProposeInput.parse({ ops: [cover] }), context);

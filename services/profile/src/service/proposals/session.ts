@@ -13,11 +13,7 @@ export async function proposalEvidence(
   runtime: ProfileRuntime,
   userId: string,
   input: ProposeInput,
-  proposer: ProposeContext,
 ) {
-  // 对话记录在事务外读好：事务里不能再走另一条连接
-  const spoken = proposer.userTexts ? await proposer.userTexts() : null;
-  const lastSpoken = proposer.latestUserAt ? await proposer.latestUserAt() : null;
   // 来自资料的内容：资料必须是本人自己的、已解析好的；原文在事务外读好
   const wanted = new Set<string>();
   for (const op of input.ops) {
@@ -31,8 +27,7 @@ export async function proposalEvidence(
       wanted.add(op.src.materialId);
     }
   }
-  const evidence = await materialEvidence(runtime, userId, wanted);
-  return { spoken, lastSpoken, ...evidence };
+  return materialEvidence(runtime, userId, wanted);
 }
 
 export function proposalSession(
@@ -41,7 +36,8 @@ export function proposalSession(
   proposer: ProposeContext,
   evidence: Awaited<ReturnType<typeof proposalEvidence>>,
 ) {
-  const { sources, spoken, lastSpoken } = evidence;
+  const { sources } = evidence;
+  const spoken = proposer.userTexts ?? null;
   const refs = new Map<string, string>();
   const applied: ProposeResult["applied"] = [];
   const rejected: ProposeResult["rejected"] = [];
@@ -50,8 +46,7 @@ export function proposalSession(
   const resolve = (id: string) => refs.get(id) ?? id;
   const rowOf = lookup(draft, session, proposer, resolve);
   const materialOf = materialSource(sources, session.firstStep);
-  const verbatim = async (quote?: string) => (quote ? quoteIsVerbatim(quote, spoken) : false);
-  const userRepliedAfter = async (at: string) => lastSpoken !== null && new Date(at) < lastSpoken;
+  const verbatim = (quote?: string) => (quote ? quoteIsVerbatim(quote, spoken) : false);
   const { lockedByUser, advance } = proposalRules(session, proposer);
   return {
     refs,
@@ -64,7 +59,6 @@ export function proposalSession(
     rowOf,
     materialOf,
     verbatim,
-    userRepliedAfter,
     lockedByUser,
     advance,
   };

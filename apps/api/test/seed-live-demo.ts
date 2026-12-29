@@ -274,7 +274,7 @@ for (let index = 0; index < accounts.length; index++) {
           ...(item.block === "seeking" ? { scope: "event" as const } : {}),
         })),
       },
-      { actor: "user", userTexts: async () => quotes },
+      { actor: "user", userTexts: quotes },
     );
     if (result.rejected.length)
       throw new Error(`profile ${account.handle} rejected ${JSON.stringify(result.rejected)}`);
