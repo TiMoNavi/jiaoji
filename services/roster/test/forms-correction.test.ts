@@ -2,12 +2,8 @@ import { randomUUID } from "node:crypto";
 import type { Db } from "@jiaoji/db";
 import { createTestDb } from "@jiaoji/db/testing";
 import { RegistrationMine, RegistrationSubmissions } from "@jiaoji/schema";
-import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
-import { entries, registrationChecks } from "../src/db";
-import { consumeCorrection, releaseCorrection, reserveCorrection } from "../src/forms/checks";
-import { beginRegistration, finishRegistration } from "../src/forms/eligibility";
-import { rosterTransaction } from "../src/service/locking";
+import { entries } from "../src/db";
 import {
   manager,
   member,
@@ -143,10 +139,7 @@ it("曾入场再退出不能补正，已交旧版和停止报名后的历史只�
 
 it("入场核验期间拒绝补正，等锁时变为待审也不覆盖", async () => {
   const { request, event, signups } = await declined();
-  const held = await beginRegistration(db, { event_id: event.id, user_ids: [owner.user_id] });
   const send = () => request("POST", submit, { body: corrected });
-  expect((await send()).status).toBe(409);
-  await finishRegistration(db, { token: held.token });
   const identity = { event_id: event.id, role: "member" as const, duties: [], joined_at: null };
   vi.spyOn(signups, "membership")
     .mockResolvedValueOnce({ member: { ...identity, state: "left" } })
@@ -179,44 +172,32 @@ it("补正时也要本人确认名单建议，不会自动填入", async () => {
   expect((await request("POST", submit, { body })).status).toBe(200);
 });
 
-it("补正复核期间另一窗口已完成入场，旧复核结果失效，重新核对后可恢复", async () => {
+it("提交前已经入场时拒绝补正，重新核对后可恢复", async () => {
   const { request, event, signups } = await declined();
-  const identity = {
-    event_id: event.id,
-    role: "member" as const,
-    duties: [],
-    state: "left",
-    joined_at: null,
-  };
   const original = signups.membership;
-  vi.spyOn(signups, "membership")
+  const read = vi
+    .spyOn(signups, "membership")
     .mockImplementationOnce(original)
-    .mockImplementationOnce(async () => {
-      const batch = await beginRegistration(db, { event_id: event.id, user_ids: [owner.user_id] });
-      expect(batch.eligible).toEqual([owner.user_id]);
-      await finishRegistration(db, { token: batch.token });
-      return { member: identity };
-    });
+    .mockResolvedValueOnce({
+      member: { event_id: event.id, state: "active", role: "member", duties: [], joined_at: null },
+    })
+    .mockImplementation(original);
   const send = () => request("POST", submit, { body: corrected });
-  expect((await send()).status).toBe(409);
+  expect((await send()).status).toBe(403);
+  expect(read.mock.calls[1]?.[1]).toMatchObject({ select: expect.any(Function) });
   expect(await (await request("GET", mine)).json()).toMatchObject({
     sheet: { answers: [writing] },
   });
   expect((await send()).status).toBe(200);
 });
 
-it("补正遇到身份服务故障原卷不变，恢复后外部不能凭场次编号释放补正标记", async () => {
-  const { request, event, signups } = await declined();
+it("补正遇到身份核对失败原卷不变，恢复后可重新提交", async () => {
+  const { request, signups } = await declined();
   const original = signups.membership;
   vi.spyOn(signups, "membership")
     .mockImplementationOnce(original)
     .mockRejectedValueOnce(new Error("虚构服务暂不可用"))
-    .mockImplementationOnce(original)
-    .mockImplementationOnce(original)
-    .mockImplementationOnce(async (user) => {
-      await finishRegistration(db, { token: event.id });
-      return original(user);
-    });
+    .mockImplementation(original);
   const send = () => request("POST", submit, { body: corrected });
   expect((await send()).status).toBe(503);
   expect(await (await request("GET", mine)).json()).toMatchObject({
@@ -226,7 +207,7 @@ it("补正遇到身份服务故障原卷不变，恢复后外部不能凭场次�
 });
 
 it("两人同时补正各自的答卷，过期的请求不能写入或抢走后来者的操作", async () => {
-  const { request, event, signups, states } = await declined();
+  const { request, states } = await declined();
   const other = { user: member.user_id };
   await request("POST", submit, { ...other, body: first });
   states.set(member.user_id, "left");
@@ -236,40 +217,30 @@ it("两人同时补正各自的答卷，过期的请求不能写入或抢走后�
       ...other,
       body: { ...corrected, answers: [replacement] },
     });
-  const original = signups.membership;
-  vi.spyOn(signups, "membership")
-    .mockImplementationOnce(original)
-    .mockImplementationOnce(async (user) => {
-      expect((await sendOther()).status).toBe(409);
-      await db
-        .update(registrationChecks)
-        .set({ until: new Date(0) })
-        .where(eq(registrationChecks.eventId, event.id));
-      expect((await sendOther()).status).toBe(200);
-      return original(user);
-    });
-  expect((await request("POST", submit, { body: corrected })).status).toBe(409);
-  expect(await (await request("GET", mine)).json()).toMatchObject({
-    sheet: { answers: [writing] },
-  });
+  const responses = await Promise.all([request("POST", submit, { body: corrected }), sendOther()]);
+  expect(responses.map((response) => response.status)).toEqual([200, 200]);
+  expect(await (await request("GET", mine)).json()).toMatchObject({ sheet: { answers: [entry] } });
   expect(await (await request("GET", mine, other)).json()).toMatchObject({
     sheet: { answers: [replacement] },
   });
 });
 
-it("先前复核过期后再返回，提交与失败清理都不能误用新复核的标记", async () => {
-  const eventId = randomUUID();
-  const reserve = () => rosterTransaction({ db }, eventId, (tx) => reserveCorrection(tx, eventId));
-  const consume = (stamp: string) =>
-    rosterTransaction({ db }, eventId, (tx) => consumeCorrection(tx, eventId, stamp));
-  const first = await reserve();
-  await db
-    .update(registrationChecks)
-    .set({ until: new Date(0) })
-    .where(eq(registrationChecks.eventId, eventId));
-  const next = await reserve();
-  expect(next).not.toBe(first);
-  await expect(consume(first)).rejects.toMatchObject({ code: "conflict" });
-  expect(await releaseCorrection(db, eventId, first)).toEqual([]);
-  await expect(consume(next)).resolves.toBeUndefined();
+it("两个窗口用同一个旧号补正时只有一条记录提交，另一个窗口重试不会改动已提交内容", async () => {
+  const { request } = await declined();
+  const later = {
+    ...corrected,
+    submission_id: randomUUID(),
+    answers: [{ ...entry, value: "纸桥故事" }],
+  };
+  const bodies = [corrected, later];
+  const send = (body: typeof corrected) => request("POST", submit, { body });
+  const responses = await Promise.all(bodies.map(send));
+  expect(responses.map((response) => response.status).sort()).toEqual([200, 409]);
+  const winner = bodies[responses.findIndex((response) => response.ok)]!;
+  const other = bodies.find((body) => body !== winner)!;
+  expect((await send(other)).status).toBe(409);
+  expect(await (await request("GET", mine)).json()).toMatchObject({
+    sheet: { answers: winner.answers },
+  });
+  expect(await (await send(winner)).json()).toEqual({ replayed: true });
 });

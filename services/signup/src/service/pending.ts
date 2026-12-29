@@ -3,9 +3,9 @@ import { outbox, type Db } from "@jiaoji/db";
 import { outboxMessage, type EventGate } from "@jiaoji/schema";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { eventMembers } from "../db";
-import { ended, gate, lockEvent } from "./access";
+import { ended, gate } from "./access";
 import { activeCount, applicationOrder } from "./members";
-import { applicationVersion, reviewed } from "./registration";
+import { checkHost, verified } from "./registration";
 import type { SignupRuntime } from "./runtime";
 import type { Transaction } from "./types";
 
@@ -13,7 +13,7 @@ function waiting(source: Db | Transaction, eventId: string) {
   return source
     .select({
       userId: eventMembers.userId,
-      version: applicationVersion,
+      admissionId: eventMembers.admissionId,
     })
     .from(eventMembers)
     .where(and(eq(eventMembers.eventId, eventId), eq(eventMembers.state, "pending")))
@@ -25,8 +25,7 @@ async function freeSeats(source: Db | Transaction, event: EventGate) {
   return Math.max(0, event.capacity - (await activeCount(source, event.id)));
 }
 
-async function openEvent(runtime: SignupRuntime, eventId: string) {
-  const event = await gate(runtime, eventId);
+function openEvent(runtime: SignupRuntime, event: EventGate | undefined) {
   if (
     event?.status !== "published" ||
     event.join_policy !== "open" ||
@@ -72,32 +71,25 @@ async function admitBatch(tx: Transaction, eventId: string, userIds: string[], n
 /** 只放行仍然是同一次申请的人。名额、顺序、题版和活动均须在执行时依然有效。 */
 export async function admitPending(runtime: SignupRuntime, eventId: string) {
   const { clock, db } = runtime;
-  const initial = await openEvent(runtime, eventId);
+  const initial = openEvent(runtime, await gate(runtime, eventId));
   if (!initial || !(await freeSeats(db, initial))) return;
-  const applicants = await waiting(db, initial.id);
-  if (!applicants.length) return;
-  const users = applicants.map(({ userId }) => userId);
-  const versions = new Map(applicants.map(({ userId, version }) => [userId, version]));
-  return reviewed(runtime, eventId, users, async ({ eligible, guard }) => {
-    if (!eligible.size) return;
-    const event = await openEvent(runtime, eventId);
+  const before = await waiting(db, eventId);
+  if (!before.length) return;
+  const ids = new Set(before.map((row) => row.admissionId));
+  const host = await checkHost(runtime, eventId);
+  await db.transaction(async (tx) => {
+    const event = openEvent(runtime, await runtime.events.lockedGate(tx, eventId));
     if (!event) return;
-    await db.transaction(async (tx) => {
-      await lockEvent(tx, event.id);
-      guard();
-      const now = clock();
-      if (ended(event, now)) return;
-      const free = await freeSeats(tx, event);
-      const ready = (await waiting(tx, event.id)).filter(
-        ({ userId, version }) => eligible.has(userId) && versions.get(userId) === version,
-      );
-      await admitBatch(
-        tx,
-        event.id,
-        ready.slice(0, free).map((row) => row.userId),
-        now,
-      );
-      guard();
-    });
+    const free = await freeSeats(tx, event);
+    if (!free) return;
+    const applicants = (await waiting(tx, eventId))
+      .filter((row) => ids.has(row.admissionId))
+      .map((row) => row.userId);
+    const eligible = await verified(runtime, tx, eventId, applicants);
+    if (!eligible.size) return;
+    await host(tx);
+    const now = clock();
+    if (ended(event, now)) return;
+    await admitBatch(tx, eventId, applicants.filter((id) => eligible.has(id)).slice(0, free), now);
   });
 }

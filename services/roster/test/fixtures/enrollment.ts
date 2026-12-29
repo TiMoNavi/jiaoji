@@ -61,7 +61,7 @@ function signupStandIn(eventId: string) {
         return { standing: { role: "member", participant: true, onsite: false } };
       return { standing: null };
     },
-    admit,
+    admit: (input) => admit(input),
   };
   return { states, admit, signups };
 }
@@ -82,14 +82,9 @@ const identity: RosterDeps["identity"] = {
 function eventStandIn(
   event: NonNullable<Awaited<ReturnType<RosterDeps["events"]["brief"]>>["event"]>,
 ) {
-  const beginRosterChange = vi.fn<RosterDeps["events"]["beginRosterChange"]>(async () => ({
-    token: randomUUID(),
-    event: { ...event },
-  }));
-  const finishRosterChange = vi.fn<RosterDeps["events"]["finishRosterChange"]>(async () => ({}));
+  const lockedBrief = vi.fn<RosterDeps["events"]["lockedBrief"]>(async () => ({ ...event }));
   return {
-    beginRosterChange,
-    finishRosterChange,
+    lockedBrief,
     gates: vi.fn<RosterDeps["events"]["gates"]>(async () => ({ events: [] })),
     brief: vi.fn<RosterDeps["events"]["brief"]>(async () => ({ event })),
   };

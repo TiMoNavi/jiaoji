@@ -4,9 +4,8 @@ import { AppError } from "@jiaoji/server";
 import { and, eq, isNull, type SQL } from "drizzle-orm";
 import { entries, studentApplications as applications } from "../db";
 import { claimedBy, manager, settings } from "./access";
-import { checkApplicant, grant, prepareGrant } from "./grant";
+import { checkApplicant, grant } from "./grant";
 import { queueClaim, rosterTransaction } from "./locking";
-import { assertAvailable } from "./reservations";
 import type { RosterRuntime } from "./runtime";
 import { assertRetained } from "./retention";
 import { checkPurpose } from "./settings";
@@ -90,19 +89,22 @@ export async function approve(
   await manager(runtime, managerId, eventId);
   const { userId } = await application(runtime.db, eventId, applicationId);
   await queueClaim(runtime, eventId, userId, async () => {
-    const { event } = await runtime.events.brief({ event_id: eventId, admission: true });
-    if (!event) throw new AppError("not_found", "活动不存在");
-    const state = await checkApplicant(runtime, event, userId);
-    const claim = await rosterTransaction(runtime, eventId, async (tx) => {
+    const { event: prior } = await runtime.events.brief({ event_id: eventId, admission: true });
+    if (!prior) throw new AppError("not_found", "活动不存在");
+    await checkApplicant(runtime, prior, userId);
+    await rosterTransaction(runtime, eventId, async (tx) => {
+      const event = await runtime.events.lockedBrief(tx, eventId);
+      const state = await checkApplicant(runtime, event, userId, tx);
       const config = await settings(tx, eventId);
       if (!config?.methods.includes("student"))
         throw new AppError("conflict", "本场已关闭学号核验，请刷新名单");
       checkPurpose(event, config.admits);
-      const { entry } = await application(tx, eventId, applicationId);
+      const { entry, userId: currentUser } = await application(tx, eventId, applicationId);
+      if (currentUser !== userId) throw new AppError("conflict", "申请已变更，请刷新名单");
       if (await claimedBy(tx, eventId, userId))
         throw new AppError("conflict", "该申请人已认领，请刷新名单");
       const duties = entry.duties.filter((duty): duty is "guest" => duty === "guest");
-      return prepareGrant(tx, {
+      return grant(runtime, tx, {
         entry,
         userId,
         now: runtime.clock(),
@@ -113,7 +115,6 @@ export async function approve(
         applicationId,
       });
     });
-    await grant(runtime, state, claim);
   });
 }
 
@@ -126,8 +127,7 @@ export async function reject(
   const deadline = await manager(runtime, managerId, eventId);
   await rosterTransaction(runtime, eventId, async (tx) => {
     assertRetained(deadline, runtime.clock());
-    const { userId, entry } = await application(tx, eventId, applicationId);
-    await assertAvailable(tx, eventId, runtime.clock(), { userId, entryId: entry.id });
+    await application(tx, eventId, applicationId);
     await tx
       .delete(applications)
       .where(and(eq(applications.eventId, eventId), eq(applications.id, applicationId)));

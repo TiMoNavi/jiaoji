@@ -1,3 +1,4 @@
+import type { Transaction } from "./types";
 import type { SignupRuntime } from "./runtime";
 import { countsOf, memberRow, present } from "./members";
 import { ended, gate, standingRow } from "./access";
@@ -6,10 +7,13 @@ import { and, arrayContains, eq, inArray, or } from "drizzle-orm";
 import type { EventRole } from "@jiaoji/schema";
 import { eventRoleOf, memberCan } from "@jiaoji/policy";
 
-export async function membership(runtime: SignupRuntime, eventId: string, userId: string) {
-  const { db } = runtime;
-
-  const row = await memberRow(db, eventId, userId);
+export async function membership(
+  runtime: SignupRuntime,
+  eventId: string,
+  userId: string,
+  tx?: Transaction,
+) {
+  const row = await memberRow(tx ?? runtime.db, eventId, userId);
   return row ? present(row) : null;
 }
 
@@ -31,15 +35,13 @@ export async function roles(runtime: SignupRuntime, eventId: string, ids: string
   return rows.map((row) => ({ id: row.id, role: row.role as EventRole }));
 }
 
-export async function counts(runtime: SignupRuntime, eventIds: string[]) {
-  const { db } = runtime;
-
-  const counts = await countsOf(db, eventIds);
+export async function counts(runtime: SignupRuntime, eventIds: string[], tx?: Transaction) {
+  const counts = await countsOf(tx ?? runtime.db, eventIds);
   return [...counts].map(([event_id, count]) => ({ event_id, ...count }));
 }
 
-export async function organizers(runtime: SignupRuntime, eventId: string) {
-  const { db } = runtime;
+export async function organizers(runtime: SignupRuntime, eventId: string, tx?: Transaction) {
+  const db = tx ?? runtime.db;
 
   const rows = await db
     .select({ userId: eventMembers.userId })
@@ -63,8 +65,14 @@ export async function managers({ db }: SignupRuntime, eventId: string) {
   return rows.map((row) => row.id);
 }
 
-export async function found(runtime: SignupRuntime, eventId: string, userId: string) {
-  const { db, clock } = runtime;
+export async function found(
+  runtime: SignupRuntime,
+  eventId: string,
+  userId: string,
+  tx?: Transaction,
+) {
+  const db = tx ?? runtime.db;
+  const { clock } = runtime;
 
   await db
     .insert(eventMembers)
@@ -72,8 +80,8 @@ export async function found(runtime: SignupRuntime, eventId: string, userId: str
     .onConflictDoNothing();
 }
 
-export async function drop(runtime: SignupRuntime, eventId: string) {
-  const { db } = runtime;
+export async function drop(runtime: SignupRuntime, eventId: string, tx?: Transaction) {
+  const db = tx ?? runtime.db;
 
   await db.delete(eventMembers).where(eq(eventMembers.eventId, eventId));
 }
