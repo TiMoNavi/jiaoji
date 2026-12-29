@@ -4,6 +4,7 @@ import {
   ApplicationDraftInput,
   ApplicationTopics,
   ContactReader,
+  CONTACT_INTERNAL,
   ContactCodeChange,
   ContactSectionItem,
   ProfileContactSection,
@@ -71,6 +72,26 @@ it("同场申请、收到的申请和好友分别绑定本场与本次授权", (
         .success,
     ).toBe(true);
   }
+});
+
+it("联系页最终复核只携带身份、入口与版本，网页拿不到内部复核值", () => {
+  const check = CONTACT_INTERNAL.confirmRead;
+  const pair = { viewer_id: viewer, owner_id: owner, revision: "current" };
+  expect(check.input.parse(pair)).toEqual(pair);
+  for (const change of [
+    { viewer_id: null },
+    { revision: "" },
+    { revision: undefined },
+    { value: "隐藏" },
+  ])
+    expect(check.input.safeParse({ ...pair, ...change }).success).toBe(false);
+  expect(check.output.safeParse({ valid: true, items: [] }).success).toBe(false);
+  const { pub_no, ...panel } = guest;
+  const internal = CONTACT_INTERNAL.contactSection.output.parse({
+    ...panel,
+    revision: "reader-only",
+  });
+  expect(ProfileContactSection.safeParse({ ...internal, pub_no }).success).toBe(false);
 });
 
 it("话题和版本成对传递，直接从主页发起也必须指明一场活动", () => {
