@@ -152,12 +152,23 @@ function useReaderPosition(
 ) {
   const root = useRef<HTMLDivElement>(null);
   const spacer = useRef<HTMLDivElement>(null);
+  const home = useRef<{ top: number } | null>(null);
   // 确认已申请后，下一次同场复核才会移除推荐理由。此时底栏状态仍相同，须在绘制前重新测量。
   useLayoutEffect(() => {
-    if (position && root.current && spacer.current)
-      return keepContactPosition(root.current, spacer.current, position);
+    const body = root.current;
+    if (!body || !spacer.current) return;
+    const pane = position ? body : body.closest<HTMLElement>(".paper-public");
+    if (!pane) return;
+    const current = position ?? (home.current ??= { top: pane.scrollTop });
+    return keepContactPosition(pane, spacer.current, current, body);
   }, [position, state, details]);
-  return { root, spacer };
+  function jump() {
+    jumpToContact(root.current);
+    if (!home.current) return;
+    const pane = root.current?.closest<HTMLElement>(".paper-public");
+    if (pane) home.current.top = pane.scrollTop;
+  }
+  return { root, spacer, jump };
 }
 
 function usePanelChange(panel?: ProfileContactSection, onPanel?: Props["onPanel"]) {
@@ -171,9 +182,9 @@ function LivePaper({ page, ...props }: Props & { page: ContactPage }) {
   const { profile, eventNeeds, onClose, extra, children } = props;
   const watch = useWatch(page);
   const flow = useContactFlow(page, watch.current, watch.refresh, props.onChange);
-  usePanelChange(watch.current?.panel, props.onPanel);
-  const { root, spacer } = useReaderPosition(props.position, watch.current?.panel.state, children);
-  const live = liveContact(page.surface, watch.current?.panel.items ?? watch.masked, {
+  usePanelChange(flow.panel, props.onPanel);
+  const { root, spacer, jump } = useReaderPosition(props.position, flow.panel?.state, children);
+  const live = liveContact(page.surface, flow.panel?.items ?? watch.masked, {
     hint: () => flow.show("hint"),
     failed: watch.failed,
     copy: flow.copy,
@@ -192,14 +203,14 @@ function LivePaper({ page, ...props }: Props & { page: ContactPage }) {
           liveContact={live}
         />
         {children}
-        {props.position && <div aria-hidden ref={spacer} />}
+        {(props.position || !onClose) && <div aria-hidden ref={spacer} />}
       </div>
       <ContactBar
         name={profile.owner.displayName}
         flow={flow}
         error={watch.error}
         retry={() => watch.refresh()}
-        jump={() => jumpToContact(root.current)}
+        jump={jump}
         close={onClose}
         extra={extra}
       />
