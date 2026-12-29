@@ -15,6 +15,7 @@ export type AdditionalKind = (typeof additionalIds)[number];
 export type WidgetKind = (typeof widgetIds)[number];
 
 export interface BlockCapability {
+  order?: number;
   capability: string;
   tool: string;
   label: string;

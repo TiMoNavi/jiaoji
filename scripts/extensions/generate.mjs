@@ -1,4 +1,5 @@
 /** 一次读取各份说明。生成的索引不进版本库，产品进程不扫描目录、不执行外部文件。 */
+import { checkTemplates } from "./templates.mjs";
 import { mkdirSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -34,7 +35,13 @@ function catalog(blocks, settings) {
   const names = (items) => JSON.stringify(items.map((b) => b.kind));
   const enabled = blocks.filter((b) => b.engine !== "widget");
   const variants = enabled.filter((b) => b.engine !== "native");
+  const templates = Object.values(settings.template).sort(
+    (a, b) => a.order - b.order || a.id.localeCompare(b.id, "en"),
+  );
+  const kinds = [...new Set(templates.filter((t) => t.id === t.kind).map((t) => t.kind))];
   const lines = [
+    "export const eventKindIds = " + JSON.stringify(kinds) + " as const;",
+    "export const templateIds = " + JSON.stringify(templates.map((t) => t.id)) + " as const;",
     "export const activityIds = " + names(enabled) + " as const;",
     "export const nativeIds = " +
       names(enabled.filter((b) => b.engine === "native")) +
@@ -54,6 +61,40 @@ function registry(items) {
   return [...names, "export const implementations = {", ...fields, "};"].join("\n");
 }
 
+function moduleTypes(blocks) {
+  const exports = blocks.map(({ kind }) => 'export * from "../../modules/' + kind + '/model";');
+  const variants = blocks.map(({ kind }) => {
+    const prefix = kind[0].toUpperCase() + kind.slice(1);
+    const source = 'import("../../modules/' + kind + '/model").' + prefix;
+    return (
+      "  | { kind: " +
+      JSON.stringify(kind) +
+      "; config: " +
+      source +
+      "Config; data: " +
+      source +
+      "Data }"
+    );
+  });
+  return [...exports, "export type NativeView =", ...variants, ";"].join("\n");
+}
+
+function homeFields(blocks) {
+  return [
+    'import { z } from "zod";',
+    'import { moduleStatus } from "../../internal/module-status";',
+    ...blocks.map(
+      ({ kind }, i) => "import fields" + i + ' from "../../modules/' + kind + '/home";',
+    ),
+    "export const homeFields = [",
+    ...blocks.map(
+      ({ kind }, i) =>
+        "moduleStatus.extend({kind:z.literal(" + JSON.stringify(kind) + "),...fields" + i + "}),",
+    ),
+    "] as const;",
+  ].join("\n");
+}
+
 function pages(blocks) {
   return [
     ...blocks.map((b, i) => "import view" + i + ' from "../../modules/' + b.kind + '/view";'),
@@ -71,9 +112,12 @@ function pages(blocks) {
 export function generate(base = root, target = base) {
   const blocks = readBlocks(base);
   const settings = readSettings(base);
+  checkTemplates(settings.template, blocks);
   const native = blocks.filter((b) => b.engine === "native");
   if (!native.length) throw new Error("找不到内置板块，请在完整的源码目录运行");
   emit(target, schema, "catalog", catalog(blocks, settings));
+  emit(target, schema, "forms", moduleTypes(native));
+  emit(target, schema, "home", homeFields(native));
   emit(target, activity, "registry", registry(native));
   if (existsSync(join(target, web, "package.json"))) {
     for (const { kind } of native) {

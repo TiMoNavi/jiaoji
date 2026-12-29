@@ -1,0 +1,81 @@
+import { z } from "zod";
+import { ActivityKind } from "./activity";
+import { EventKind, LensKind } from "./common";
+import { JoinPolicy, PeopleVisibility, PostingRule } from "./event";
+import { PhaseLayout, PhaseLimits, PhasePeriod } from "./extension-contracts";
+import { EventTemplateId, PhaseGuide } from "./phase-guide";
+import { templateData, templateIds } from "./generated/extensions/catalog";
+
+const line = z.string().trim().min(1);
+const key = line.regex(/^[a-z][a-z0-9_-]{0,30}$/);
+const step = z.strictObject({
+  id: key,
+  label: line.max(20),
+  goal: line.max(60),
+  period: PhasePeriod,
+  layout: PhaseLayout,
+  guide: PhaseGuide.strict(),
+  legacySteps: z
+    .array(z.strictObject({ index: z.int().min(0).max(4), target: line, label: line }))
+    .optional(),
+  replaceLegacyButton: z.boolean().optional(),
+  readOnlyFallback: PhaseGuide.shape.button.optional(),
+});
+const setup = z.strictObject({
+  join: JoinPolicy,
+  visibility: PeopleVisibility,
+  posting: PostingRule,
+  album: z.boolean(),
+  roster: z.enum(["admit", "prefill", "none"]),
+  needs_visibility: z.enum(["members", "private"]),
+  method: z.literal("student_code").optional(),
+});
+const shape = z.strictObject({
+  id: EventTemplateId,
+  kind: EventKind,
+  name: line.max(32),
+  hint: line.max(200),
+  order: z.int(),
+  display: z.strictObject({ title: line, boards: line, prepare: line, visibility: line }),
+  setup,
+  initial: z
+    .array(z.strictObject({ kind: ActivityKind, links: z.record(line, ActivityKind).optional() }))
+    .max(20),
+  lens: LensKind,
+  matchGoals: z.array(line.max(40)).max(10),
+  facets: z.array(line).max(10),
+  phases: z.array(step).min(PhaseLimits.min).max(PhaseLimits.max),
+  legacyNotes: z.record(key, line).optional(),
+  sessionsRequired: z.boolean().optional(),
+});
+export type StartingTemplate = z.infer<typeof shape>;
+const entries = z.record(EventTemplateId, shape).parse(templateData);
+export const startingTemplates = templateIds.map((id) => entries[id]);
+export function eventTemplate(id: EventTemplateId) {
+  if (!Object.hasOwn(entries, id)) throw new Error("找不到活动的起始配置");
+  return entries[id];
+}
+
+export function templateMap<T>(map: (item: StartingTemplate) => T) {
+  return Object.fromEntries(startingTemplates.map((t) => [t.id, map(t)])) as Record<
+    EventTemplateId,
+    T
+  >;
+}
+export function templatePhase(template: EventTemplateId, phaseId?: string | null) {
+  return eventTemplate(template).phases.find((item) => item.id === phaseId);
+}
+
+/** 旧档案按它自己的模板补属性。主办方写过的属性优先，步骤编号不决定行为。 */
+export function phaseAttributes(
+  template: EventTemplateId,
+  phase: { id: string; period?: z.infer<typeof PhasePeriod>; layout?: z.infer<typeof PhaseLayout> },
+) {
+  const preset = templatePhase(template, phase.id);
+  const period = phase.period ?? preset?.period ?? "live";
+  const layout =
+    phase.layout ??
+    preset?.layout ??
+    (period === "after" ? "review" : period === "before" ? "welcome" : "workshop");
+  return { period, layout };
+}

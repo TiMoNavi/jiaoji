@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { Uuid, IsoDateTime } from "./common";
+import { PhaseLimits } from "./extension-contracts";
 import { EventPhase } from "./lens";
 import { PhaseGuide, EventTemplateId } from "./phase-guide";
 
@@ -27,7 +28,8 @@ export const SavePhaseSchedule = z.strictObject({
   revision,
   time_zone: timeZone,
   template_id: EventTemplateId,
-  phases: z.array(configured).length(5),
+  phases: z.array(configured).min(PhaseLimits.min).max(PhaseLimits.max),
+  confirm_current: EventPhase.shape.id.optional(),
   confirm_upgrade: z.boolean().optional(),
 });
 export type SavePhaseSchedule = z.infer<typeof SavePhaseSchedule>;
@@ -48,7 +50,7 @@ export const PhaseSchedule = z.object({
   phases: z.array(EventPhase).min(1).max(12),
   legacy: z.boolean(),
   upgrade_note: z.string().max(200).optional(),
-  upgrade_preview: z.array(configured).length(5).optional(),
+  upgrade_preview: z.array(configured).min(PhaseLimits.min).max(PhaseLimits.max).optional(),
   current_phase: EventPhase.shape.id.nullable(),
   manual_phase: EventPhase.shape.id.nullable(),
   next_at: IsoDateTime.nullable(),

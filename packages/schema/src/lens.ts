@@ -4,6 +4,7 @@
  * 镜头配置归活动模块所有（是活动档案的一部分）；画像模块通过 profile.get_context /
  * EventRead.context 读取。内置的 4 份镜头起始配置在 ./lenses/*.json，由任务 22 打磨。
  */
+import { PhasePeriod, PhaseLayout } from "./extension-contracts";
 import { PhaseGuide, EventTemplateId } from "./phase-guide";
 import { z } from "zod";
 import { ContactAudience, EventKind, IsoDateTime, LensKind, TemplateId, Uuid } from "./common";
@@ -61,6 +62,8 @@ export const EventPhase = z
     id: z.string().regex(/^[a-z][a-z0-9_-]{0,30}$/),
     label: z.string().max(20),
     guide: PhaseGuide.optional(),
+    period: PhasePeriod.optional(),
+    layout: PhaseLayout.optional(),
     /** 这个时段推荐追求的目标，例如“组队” */
     goal: z.string().max(60),
     starts_at: IsoDateTime.optional(),

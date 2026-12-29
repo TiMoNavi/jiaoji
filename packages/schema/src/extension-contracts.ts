@@ -1,5 +1,16 @@
 import { z } from "zod";
 import { Uuid } from "./common";
+import { widgetIds } from "./generated/extensions/catalog";
+export const PhaseLayout = z.enum(["welcome", "recruiting", "workshop", "showcase", "review"]);
+export type PhaseLayout = z.infer<typeof PhaseLayout>;
+
+export const WidgetInstance = z.strictObject({
+  id: Uuid,
+  kind: z.enum(widgetIds),
+  title: z.string().trim().min(1).max(30),
+  open: z.boolean(),
+});
+export type WidgetInstance = z.infer<typeof WidgetInstance>;
 
 /** period 只决定语义，id 是不透明的稳定标识。旧活动由原模板补语义。 */
 export const PhasePeriod = z.enum(["before", "live", "after"]);
@@ -21,6 +32,12 @@ export type LiveChange = z.infer<typeof LiveChange>;
 export const EventEntrances = z.strictObject({
   profile: z.boolean().optional(),
   people: z.boolean().optional(),
+  widgets: z
+    .array(WidgetInstance)
+    .max(20)
+    .refine((ws) => new Set(ws.map((w) => w.id)).size === ws.length)
+    .optional(),
+  hidden: z.array(z.enum(widgetIds)).max(20).optional(),
   order: z
     .array(z.string().min(1).max(64))
     .max(64)

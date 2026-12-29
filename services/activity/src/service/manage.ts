@@ -65,6 +65,7 @@ export async function create(
         kind: module.kind,
         kindVersion: module.version,
         title: input.title ?? module.title,
+        open: input.open ?? true,
         config,
         links,
         state: appointedState(initial, members.admissions),

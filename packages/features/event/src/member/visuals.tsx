@@ -1,7 +1,9 @@
-import { activityMap } from "@jiaoji/schema";
+import { BLOCKS, type BlockKey } from "@jiaoji/schema";
 const icons = {
-  ...activityMap((description) => description.icon),
-  plaza: "M4 5h16v11H11l-5 4v-4H4zM8.5 10.5h7",
+  ...(Object.fromEntries(BLOCKS.map((block) => [block.kind, block.icon])) as Record<
+    BlockKey,
+    string
+  >),
   home: "M4 11l8-7l8 7v9h-5v-6H9v6H4z",
   find: "M10.5 17a6.5 6.5 0 1 0 0-13a6.5 6.5 0 0 0 0 13zM15.5 15.5L20 20",
   inbox: "M4 5h16v11H11l-5 4v-4H4z",

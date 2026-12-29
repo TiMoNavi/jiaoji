@@ -21,6 +21,7 @@ export * from "./phase-guide";
 export * from "./event-phases";
 export * from "./activity";
 export * from "./extensions";
+export * from "./templates";
 export * from "./extension-contracts";
 export * from "./activity-feedback";
 export * from "./discovery-activity";

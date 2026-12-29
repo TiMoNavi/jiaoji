@@ -66,7 +66,8 @@
       "label": "打卡和抽奖",
       "description": "任务怎么完成、有什么奖、谁中了奖",
       "read": "public",
-      "audience": "member"
+      "audience": "member",
+      "order": 60
     },
     {
       "capability": "people.activity",
@@ -74,7 +75,8 @@
       "label": "某人的活动轨迹",
       "description": "某个人在本场公开的队伍、项目、名次和奖项",
       "read": "published",
-      "audience": "member"
+      "audience": "member",
+      "order": 80
     }
   ]
 }

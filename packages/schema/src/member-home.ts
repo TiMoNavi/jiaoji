@@ -1,17 +1,19 @@
 import { z } from "zod";
-import { ACTIVITY_KINDS } from "./activity";
+import { EventEntrances, PhaseLimits } from "./extension-contracts";
 import { IsoDateTime, Uuid } from "./common";
 import { EventInfo } from "./event";
 import { ActivityHome, ActivityHomeModule } from "./internal/activity-cards";
 import { EventPhase } from "./lens";
 import { NotificationSummary } from "./notify";
-import { EventTemplateId, PhaseGuide } from "./phase-guide";
+import { EventTemplateId, EntranceKind, PhaseGuide } from "./phase-guide";
 
 const label = z.string().min(1);
 const target = PhaseGuide.shape.button.shape.target;
-const entrance = z.enum([...ACTIVITY_KINDS, "plaza"]);
+
 const slot = z.strictObject({
-  kind: entrance,
+  kind: EntranceKind,
+  instance_id: Uuid.optional(),
+  icon: z.string().max(1000).optional(),
   label,
   status: z.enum([
     "closed",
@@ -31,14 +33,19 @@ export type MemberHomeSlot = z.infer<typeof slot>;
 const step = z.strictObject({
   label,
   target,
+  activity_id: Uuid.optional(),
   progress: z.enum(["done", "pending", "suggested", "closed", "unavailable"]),
 });
 const main = z.strictObject({
   headline: label,
   skippable: z.literal(true),
   remaining_seconds: z.int().nonnegative().nullable(),
-  steps: z.tuple([step, step, step]),
-  button: z.strictObject({ label, target: target.or(z.literal("retry")) }),
+  steps: z.array(step).max(PhaseLimits.maxSteps),
+  button: z.strictObject({
+    label,
+    target: target.or(z.literal("retry")),
+    activity_id: Uuid.optional(),
+  }),
 });
 const profile = z.strictObject({
   title: z.literal("我的画像"),
@@ -107,8 +114,15 @@ export const MemberHome = z.strictObject({
     .nullable(),
   slots: z
     .array(slot)
-    .length(8)
-    .refine((items) => items.every((item, index) => item.kind === entrance.options[index])),
+    .max(64)
+    .refine((items) => {
+      const keys = items.map((item) => item.instance_id ?? item.activity?.activity_id ?? item.kind);
+      return (
+        keys.length === new Set(keys).size &&
+        items.every((item) => !item.activity || item.kind === item.activity.kind)
+      );
+    }),
+  entrances: EventEntrances.pick({ profile: true, people: true }).optional(),
   plaza: z.strictObject({ can_post: z.boolean(), album: z.boolean() }),
   announcement: z.string(),
   notifications: NotificationSummary.nullable(),

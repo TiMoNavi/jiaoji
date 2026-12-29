@@ -1,5 +1,6 @@
 import {
   activityMap,
+  templateMap,
   missingForPublish,
   type ActivityKind,
   type ActivityPresetStatus,
@@ -13,22 +14,8 @@ export type Setup = ActivityPresetStatus & {
   template_id: EventTemplateId;
   state: "pending" | "ready";
 };
-export const templateNames: Record<EventTemplateId, string> = {
-  academy: "学院活动",
-  hackathon: "黑客松",
-  casual: "休闲局",
-  forum: "企业论坛",
-  academic: "学术会议",
-  custom: "自定义活动",
-};
-export const setupHints: Record<EventTemplateId, string> = {
-  academy: "核对班级名单和入场凭证，再安排报到和课后反馈。",
-  hackathon: "核对组队、作品和比赛的连接，再安排提交截止和评审。",
-  casual: "用双人问答破冰。开了抽奖时，记得核对签到、打卡和奖品。",
-  forum: "核对普通报名与嘉宾名单的入场方式，按需开放助手能力。",
-  academic: "核对分场日程、会场和签到关联，时间变动后再发通知。",
-  custom: "按活动需要开启板块。只用活动资料和公告也能办一场。",
-};
+export const templateNames = templateMap((item) => item.name);
+export const setupHints = templateMap((item) => item.hint);
 const labels = activityMap(({ home, label }) => home.panelTitle ?? label);
 
 export function activityList(setup: Setup, event: OwnedEvent) {

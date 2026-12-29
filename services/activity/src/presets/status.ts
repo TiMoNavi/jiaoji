@@ -1,3 +1,4 @@
+import { eventTemplate } from "@jiaoji/schema";
 import {
   type ActivityPresetIssue,
   ActivityPresetStatus,
@@ -47,7 +48,7 @@ function invalidSettings(row: Row, rows: Row[]) {
 }
 
 function inspectCheckin(row: Row, inspection: Inspection) {
-  const academic = inspection.template === "academic";
+  const academic = eventTemplate(inspection.template).sessionsRequired;
   if (!academic && !row.links.sessions) return [];
   const item = CheckinConfig.parse(row.config).item_id;
   if (!item) {

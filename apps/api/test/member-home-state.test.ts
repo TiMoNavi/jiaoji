@@ -44,11 +44,11 @@ test("报名段沿用发布版，撤回后重新显示锁，不把草稿标为�
   sources.profiles.home = async () => ({ state: "published" });
   const live = await read(sources);
   expect(live.main.button.label).toBe("查看我的画像");
-  expect(live.main.steps[1].progress).toBe("done");
+  expect(live.main.steps[1]!.progress).toBe("done");
   sources.profiles.home = async () => ({ state: "draft" });
   const draft = await read(sources);
   expect(draft.main.button.label).toBe("继续做画像");
-  expect(draft.main.steps[1].progress).toBe("pending");
+  expect(draft.main.steps[1]!.progress).toBe("pending");
   expect(draft.recommend.state).toBe("locked");
 });
 
@@ -94,7 +94,7 @@ test("实际任务数和抽奖资格来自本人记录，待确认不能写成�
   activity.modules = [field("tasks"), field("lottery", "blocked")];
   const pending = await read(sources);
   expect(pending.slots[5]?.detail).toBe("0 / 1");
-  expect(pending.main.steps[2].progress).toBe("pending");
+  expect(pending.main.steps[2]!.progress).toBe("pending");
   expect(pending.slots[6]?.activity).toMatchObject({ eligible: false });
   event.current_phase = "free";
   activity.modules = [field("tasks", "completed"), field("lottery")];
@@ -251,7 +251,7 @@ test("按当前厅选择签到入口，不把其他厅的已签到当作本厅�
     activity_id: selected.activity_id,
     checked_in: false,
   });
-  expect(home.main.steps[2].progress).toBe("pending");
+  expect(home.main.steps[2]!.progress).toBe("pending");
   expect(home.slots[1]?.detail).toBe("分场签到");
 });
 

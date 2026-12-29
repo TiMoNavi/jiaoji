@@ -1,3 +1,4 @@
+import { ACTIVITY_BLOCKS } from "../extensions";
 /**
  * activity.* 工具：活动现场的信息，由活动服务提供，给助手查询（17 第 4 节）。
  *
@@ -236,6 +237,18 @@ export const activityOrganizer = read(
   ActivityOrganizerOutput,
 );
 
+export const ActivitySummaryOutput = z.strictObject({
+  items: z
+    .array(z.strictObject({ title: z.string().max(30), detail: z.string().max(500) }))
+    .max(40),
+});
+export const extensionReadTools = ACTIVITY_BLOCKS.filter((def) => def.engine !== "native").flatMap(
+  (def) =>
+    def.ai.map((feature) =>
+      read(def.kind, feature.description, z.strictObject({}), ActivitySummaryOutput),
+    ),
+);
+
 export const ACTIVITY_TOOLS = [
   activitySchedule,
   activityTeams,
@@ -245,4 +258,5 @@ export const ACTIVITY_TOOLS = [
   activityMine,
   activityPerson,
   activityOrganizer,
+  ...extensionReadTools,
 ] as const;

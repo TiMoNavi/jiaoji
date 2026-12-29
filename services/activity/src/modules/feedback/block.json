@@ -1,0 +1,35 @@
+{
+  "kind": "feedback",
+  "title": "活动反馈",
+  "label": "活动反馈",
+  "icon": "M5 5h14v11h-7l-5 4v-4H5zM8 10l3 2 5-4",
+  "description": "回顾体验，为下次活动留下建议。",
+  "version": 1,
+  "order": 110,
+  "engine": "widget",
+  "settings": [],
+  "actions": {
+    "submit": ["member"]
+  },
+  "access": {
+    "member": "只能填写和查看自己的回答",
+    "organizer": "只看达到统计门槛的汇总"
+  },
+  "provides": [],
+  "needs": {},
+  "home": {
+    "detail": "写反馈"
+  },
+  "pages": ["member", "settings"],
+  "columns": [],
+  "notifications": [],
+  "recommendation": [],
+  "retention": {
+    "period": "thirty_days",
+    "erasure": "anonymize"
+  },
+  "ai": [],
+  "integration": {
+    "initial": "guide"
+  }
+}

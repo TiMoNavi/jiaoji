@@ -1,0 +1,191 @@
+{
+  "id": "academic",
+  "kind": "academic",
+  "order": 30,
+  "name": "学术会议",
+  "hint": "核对分场日程、会场和签到关联，时间变动后再发通知。",
+  "display": {
+    "title": "学术会议",
+    "boards": "日程 → 分场签到",
+    "prepare": "添加日程，为每场签到选择环节。名单可设为只填资料。",
+    "visibility": "成员可查看成员列表，只有管理者能发帖。相册开启。"
+  },
+  "setup": {
+    "join": "open",
+    "visibility": "members",
+    "posting": "organizer",
+    "album": true,
+    "roster": "prefill",
+    "needs_visibility": "members"
+  },
+  "initial": [
+    {
+      "kind": "schedule"
+    },
+    {
+      "kind": "checkin",
+      "links": {
+        "sessions": "schedule"
+      }
+    }
+  ],
+  "lens": "academic",
+  "matchGoals": ["同方向交流", "方法互补", "找合作者"],
+  "facets": ["research", "publications"],
+  "phases": [
+    {
+      "id": "pre",
+      "label": "报名",
+      "goal": "找到同方向的人",
+      "period": "before",
+      "layout": "welcome",
+      "guide": {
+        "headline": "做一份参会画像",
+        "steps": [
+          {
+            "label": "确认参会信息",
+            "target": "registration"
+          },
+          {
+            "label": "补上研究方向与经历",
+            "target": "profile"
+          },
+          {
+            "label": "发布画像后认识同行",
+            "target": "recommend"
+          }
+        ],
+        "button": {
+          "label": "去做画像",
+          "target": "profile"
+        },
+        "focus": ["schedule"],
+        "via": "discover"
+      }
+    },
+    {
+      "id": "checkin",
+      "label": "签到",
+      "goal": "认识参加同一场报告的人",
+      "period": "live",
+      "layout": "welcome",
+      "guide": {
+        "headline": "选好要听的场次",
+        "steps": [
+          {
+            "label": "查看分会场安排",
+            "target": "schedule"
+          },
+          {
+            "label": "收藏感兴趣的报告",
+            "target": "schedule"
+          },
+          {
+            "label": "到所选场次签到",
+            "target": "checkin"
+          }
+        ],
+        "button": {
+          "label": "选场次",
+          "target": "schedule"
+        },
+        "focus": ["schedule"],
+        "via": "discover"
+      }
+    },
+    {
+      "id": "session",
+      "label": "听会",
+      "goal": "围绕报告交流",
+      "period": "live",
+      "layout": "workshop",
+      "guide": {
+        "headline": "收藏感兴趣的报告，查看讲者资料",
+        "steps": [
+          {
+            "label": "确认所在分会场",
+            "target": "schedule"
+          },
+          {
+            "label": "打开报告详情并收藏",
+            "target": "schedule"
+          },
+          {
+            "label": "看公开资料，记下想讨论的问题",
+            "target": "materials"
+          }
+        ],
+        "button": {
+          "label": "查看报告",
+          "target": "schedule"
+        },
+        "focus": ["schedule"],
+        "via": "discover"
+      }
+    },
+    {
+      "id": "break",
+      "label": "交流",
+      "goal": "短时间认识合作者",
+      "period": "live",
+      "layout": "welcome",
+      "guide": {
+        "headline": "约一位同行交流",
+        "steps": [
+          {
+            "label": "挑一个感兴趣的话题",
+            "target": "schedule"
+          },
+          {
+            "label": "查看交流地点",
+            "target": "schedule"
+          },
+          {
+            "label": "双方愿意再交换联系方式",
+            "target": "inbox"
+          }
+        ],
+        "button": {
+          "label": "看交流地点",
+          "target": "schedule"
+        },
+        "focus": ["schedule"],
+        "via": "talk"
+      }
+    },
+    {
+      "id": "after",
+      "label": "回顾",
+      "goal": "深入交流",
+      "period": "after",
+      "layout": "review",
+      "guide": {
+        "headline": "带走收藏的会后资料",
+        "steps": [
+          {
+            "label": "回看收藏的报告",
+            "target": "schedule"
+          },
+          {
+            "label": "打开讲者授权的资料",
+            "target": "materials"
+          },
+          {
+            "label": "给组织者留个反馈",
+            "target": "feedback"
+          }
+        ],
+        "button": {
+          "label": "看会后资料",
+          "target": "schedule"
+        },
+        "focus": ["schedule"],
+        "via": "discover"
+      }
+    }
+  ],
+  "legacyNotes": {
+    "dinner": "晚宴归入交流段，请核对新时间。旧档案和原日程仍会保留。"
+  },
+  "sessionsRequired": true
+}

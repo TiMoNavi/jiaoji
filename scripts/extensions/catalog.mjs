@@ -50,6 +50,25 @@ export function validateReports(blocks) {
   }
 }
 
+/** 多个板块可共同提供一个查询，但声明不得互相放宽权限或借用其他工具。 */
+export function validateToolSources(blocks) {
+  const declarations = new Map();
+  const providers = new Map();
+  for (const block of blocks)
+    for (const access of block.ai) {
+      const { capability, tool, read, audience, label, description, order } = access;
+      const signature = JSON.stringify([read, audience, label, description, order]);
+      if (declarations.has(capability) && declarations.get(capability) !== signature)
+        throw new Error(block.kind + " 助手能力范围不一致 " + capability);
+      if (providers.has(tool) && providers.get(tool) !== capability)
+        throw new Error(block.kind + " 重复借用其他能力的工具 " + tool);
+      if (block.engine !== "native" && (tool !== "activity." + block.kind || capability !== tool))
+        throw new Error(block.kind + " 不能借用其他能力");
+      declarations.set(capability, signature);
+      providers.set(tool, capability);
+    }
+}
+
 export function readBlocks(base = root) {
   const blocks = join(base, blocksRoot);
   const result = sources(blocks).map((kind) => {
@@ -62,6 +81,7 @@ export function readBlocks(base = root) {
     return block;
   });
   validateReports(result);
+  validateToolSources(result);
   return result.sort((a, b) => a.order - b.order || a.kind.localeCompare(b.kind, "en"));
 }
 

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { ActivityKind, EventTemplateId } from "@jiaoji/schema";
+import { eventTemplate, type ActivityKind, type EventTemplateId } from "@jiaoji/schema";
 import { AppError } from "@jiaoji/server";
 import { moduleOf, parse } from "../service/states";
 import { wire } from "../service/store";
@@ -9,26 +9,6 @@ interface Step {
   kind: ActivityKind;
   links?: Record<string, ActivityKind>;
 }
-
-const meeting: Step[] = [{ kind: "schedule" }, { kind: "checkin" }];
-
-const presets: Record<EventTemplateId, Step[]> = {
-  hackathon: [
-    ...meeting,
-    { kind: "team" },
-    { kind: "board", links: { teams: "team" } },
-    { kind: "contest", links: { entries: "board" } },
-  ],
-  academy: meeting,
-  academic: [{ kind: "schedule" }, { kind: "checkin", links: { sessions: "schedule" } }],
-  forum: meeting,
-  casual: [
-    { kind: "checkin" },
-    { kind: "tasks" },
-    { kind: "lottery", links: { attendees: "checkin", completions: "tasks" } },
-  ],
-  custom: [],
-};
 
 function connect(step: Step, earlier: Row[]) {
   const links: Record<string, string> = {};
@@ -41,7 +21,7 @@ function connect(step: Step, earlier: Row[]) {
 }
 
 export function presetRows(eventId: string, template: EventTemplateId): Row[] {
-  const steps = presets[template];
+  const steps = eventTemplate(template).initial;
   // 同一批的创建时间相同，列表第二排序键为编号，保留模板里的展示顺序。
   const ids = steps.map(() => randomUUID()).sort();
   const now = new Date();

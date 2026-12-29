@@ -80,10 +80,7 @@ export const events = eventSchema.table(
       .on(t.nextPhaseAt)
       .where(sql`${t.nextPhaseAt} is not null`),
     check("events_status_check", sql`${t.status} IN ('draft','published')`),
-    check(
-      "events_kind_check",
-      sql`${t.kind} IN ('hackathon','academic','casual','forum','custom')`,
-    ),
+    check("events_kind_check", sql`${t.kind} ~ '^[a-z][a-z0-9_]{1,31}$'`),
     check("events_join_policy_check", sql`${t.joinPolicy} IN ('open','approval','roster')`),
     check(
       "events_people_visibility_check",

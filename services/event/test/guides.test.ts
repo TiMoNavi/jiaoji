@@ -46,11 +46,11 @@ it.each(slots)("$templateId/$phaseId 的 $target 对照机制表检查重点", (
 
 it("同名阶段按模板独立取值，调用方调整入口不会改写默认值", () => {
   const first = phaseGuide("academy", "checkin");
-  first.steps[0].label = "本场安排";
+  first.steps[0]!.label = "本场安排";
   first.focus.length = 0;
   first.button.label = "本场按钮";
   const next = phaseGuide("academy", "checkin");
-  expect(next.steps[0].label).not.toBe("本场安排");
+  expect(next.steps[0]!.label).not.toBe("本场安排");
   expect(next.focus).toEqual(["checkin"]);
   expect(next.button.label).toBe("去签到");
   expect(phaseGuide("casual", "checkin").button.label).toBe("去做画像");

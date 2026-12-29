@@ -49,7 +49,8 @@
       "label": "项目看板",
       "description": "已经提交的项目和做项目的人",
       "read": "published",
-      "audience": "member"
+      "audience": "member",
+      "order": 40
     },
     {
       "capability": "activity.mine",
@@ -57,7 +58,8 @@
       "label": "本人的进度",
       "description": "提问的人自己的签到、队伍、项目和任务",
       "read": "own_progress",
-      "audience": "member"
+      "audience": "member",
+      "order": 70
     },
     {
       "capability": "people.activity",
@@ -65,7 +67,8 @@
       "label": "某人的活动轨迹",
       "description": "某个人在本场公开的队伍、项目、名次和奖项",
       "read": "published",
-      "audience": "member"
+      "audience": "member",
+      "order": 80
     }
   ]
 }

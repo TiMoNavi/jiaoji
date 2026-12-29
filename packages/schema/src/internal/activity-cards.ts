@@ -1,10 +1,8 @@
-/** 现场板块只给本人进度与有权展示的资料。所有名单、联系方式、任务口令、评委评分留在原服务。 */
 import { z } from "zod";
 import { ACTIVITY_LIMIT } from "../activity";
 import { Uuid, IsoDateTime } from "../common";
 import { query } from "./common";
 
-const count = z.int().nonnegative();
 const source = {
   activity_id: Uuid,
   target_id: Uuid,
@@ -79,80 +77,10 @@ export type ActivityTaskCard = z.infer<typeof task>;
 export const ActivityCard = z.discriminatedUnion("kind", [team, project, sessionCard, task]);
 export type ActivityCard = z.infer<typeof ActivityCard>;
 
-const action = z.enum([
-  "view",
-  "favorite",
-  "scan",
-  "create",
-  "apply",
-  "leave",
-  "submit",
-  "vote",
-  "unvote",
-  "score",
-  "results",
-  "complete",
-  "enter_code",
-  "ask_staff",
-]);
-export type ActivityHomeAction = z.infer<typeof action>;
-
-const moduleStatus = z.strictObject({
-  activity_id: Uuid,
-  title: label,
-  status: z.enum(["closed", "upcoming", "available", "completed", "readonly", "blocked"]),
-  actions: z.array(action),
-  opens_at: IsoDateTime.nullable().optional(),
-  closes_at: IsoDateTime.nullable().optional(),
-});
+import { homeFields } from "../generated/extensions/home";
+export type { ActivityHomeAction } from "./module-status";
 /** 关闭的板块只保留入口名、编号和关闭状态，进度字段缺省。 */
-export const ActivityHomeModule = z.discriminatedUnion("kind", [
-  moduleStatus.extend({
-    kind: z.literal("schedule"),
-    favorites: count.optional(),
-    total: count.optional(),
-    conflicts: count.optional(),
-  }),
-  moduleStatus.extend({
-    kind: z.literal("checkin"),
-    checked_in: z.boolean().optional(),
-    /** 只有日程和环节编号同时相同，才能复用这个分场的到场记录。全场签到的 item_id 为 null。 */
-    schedule_id: Uuid.optional(),
-    item_id: Uuid.nullable().optional(),
-  }),
-  moduleStatus.extend({
-    kind: z.literal("team"),
-    joined: z.boolean().optional(),
-    /** 仅代表本队招募条件。点开时仍需复核入场、画像与招募。 */
-    can_find_teammates: z.boolean().optional(),
-    applied: count.optional(),
-    remaining: count.optional(),
-  }),
-  moduleStatus.extend({
-    kind: z.literal("board"),
-    submitted: z.boolean().optional(),
-    by_team: z.boolean().optional(),
-  }),
-  moduleStatus.extend({
-    kind: z.literal("contest"),
-    voted: count.optional(),
-    remaining: count.optional(),
-    judged: count.optional(),
-    is_judge: z.boolean().optional(),
-    published: z.boolean().optional(),
-  }),
-  moduleStatus.extend({
-    kind: z.literal("tasks"),
-    done: count.optional(),
-    total: count.optional(),
-  }),
-  moduleStatus.extend({
-    kind: z.literal("lottery"),
-    eligible: z.boolean().optional(),
-    won: z.boolean().optional(),
-    reasons: z.array(z.string()).optional(),
-  }),
-]);
+export const ActivityHomeModule = z.discriminatedUnion("kind", homeFields);
 export type ActivityHomeModule = z.infer<typeof ActivityHomeModule>;
 
 const stamp = { event_id: Uuid, as_of: IsoDateTime };

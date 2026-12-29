@@ -1,0 +1,37 @@
+import { z } from "zod";
+import { IsoDateTime } from "../../common";
+import { opening, orderedWindow } from "../../opening-window";
+import type { Person } from "../../activity";
+export const BoardConfig = z
+  .object({
+    opens_at: opening,
+    /** 提交截止时间；空表示不设 */
+    closes_at: IsoDateTime.nullable(),
+  })
+  .refine(orderedWindow, { message: "项目提交截止时间要晚于开放时间", path: ["closes_at"] });
+export type BoardConfig = z.infer<typeof BoardConfig>;
+
+export interface EntryView {
+  tagline?: string;
+  progress?: string;
+  contributions?: { user_id: string; description: string }[];
+  poster_members?: Person[];
+  id: string;
+  title: string;
+  summary: string;
+  /** 作者写的项目缺口。旧作品按空数组展示。 */
+  gaps: string[];
+  url: string;
+  /** 队伍项目是队名，个人项目是本人昵称 */
+  by: string;
+  team_id: string | null;
+  members: Person[];
+  updated_at: string;
+  mine: boolean;
+}
+
+export interface BoardData {
+  entries: EntryView[];
+  /** 接了组队板块时按队伍提交 */
+  by_team: boolean;
+}

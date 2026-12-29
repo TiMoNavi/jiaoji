@@ -5,6 +5,7 @@
  * 经 EventRead.context 读取。
  */
 import { z } from "zod";
+import { EventEntrances } from "./extension-contracts";
 import { EventTemplateId } from "./phase-guide";
 import { EventKind, IsoDateTime, Uuid } from "./common";
 
@@ -27,7 +28,7 @@ export const PeopleVisibility = z.enum(PEOPLE_VISIBILITIES);
 export type PeopleVisibility = z.infer<typeof PeopleVisibility>;
 
 /**
- * 活动主页上的板块设置（主办方在管理页设置，AI 工具不能改）。以后新增板块就在这里加一项，默认开启。
+ * 本场的入口和旧版广场、相册设置。主办方在管理页设置，AI 工具不能改。
  * - plaza：广场。posting 决定谁能发帖：members 本场所有成员；organizer 只有主办方（成员仍可评论、点赞）。
  * - album：相册（汇集广场里的图片）。
  */
@@ -38,6 +39,7 @@ export type PostingRule = z.infer<typeof PostingRule>;
 export const EventSettings = z.object({
   /** 只由海报上传接口生成，普通 settings 编辑不能指定图片 */
   poster_id: Uuid.optional(),
+  entrances: EventEntrances.optional(),
   plaza: z.object({ enabled: z.boolean(), posting: PostingRule }),
   album: z.object({ enabled: z.boolean() }),
 });
@@ -51,6 +53,7 @@ export const DEFAULT_EVENT_SETTINGS: EventSettings = {
 /** 修改板块设置时只写要改的项 */
 export const EventSettingsEdit = z
   .object({
+    entrances: EventEntrances,
     plaza: z.object({ enabled: z.boolean(), posting: PostingRule }).partial(),
     album: z.object({ enabled: z.boolean() }).partial(),
   })
@@ -63,6 +66,7 @@ export function resolveEventSettings(
 ): EventSettings {
   return {
     ...(stored?.poster_id ? { poster_id: stored.poster_id } : {}),
+    ...(stored?.entrances ? { entrances: stored.entrances } : {}),
     plaza: { ...DEFAULT_EVENT_SETTINGS.plaza, ...stored?.plaza },
     album: { ...DEFAULT_EVENT_SETTINGS.album, ...stored?.album },
   };

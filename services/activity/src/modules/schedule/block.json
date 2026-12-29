@@ -43,7 +43,8 @@
       "label": "日程",
       "description": "现在、接下来和收藏的环节",
       "read": "public",
-      "audience": "member"
+      "audience": "member",
+      "order": 20
     },
     {
       "capability": "activity.mine",
@@ -51,7 +52,8 @@
       "label": "本人的进度",
       "description": "提问的人自己的签到、队伍、项目和任务",
       "read": "own_progress",
-      "audience": "member"
+      "audience": "member",
+      "order": 70
     }
   ]
 }

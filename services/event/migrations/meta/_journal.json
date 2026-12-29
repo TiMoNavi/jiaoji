@@ -99,6 +99,13 @@
       "when": 1798555366656,
       "tag": "0013_single_transaction",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1798562913508,
+      "tag": "0014_activity_kind_format",
+      "breakpoints": true
     }
   ]
 }

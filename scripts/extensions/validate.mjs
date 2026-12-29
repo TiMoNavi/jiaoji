@@ -79,8 +79,14 @@ function inspectAI(feature, kind) {
   const where = kind + ".ai";
   onlyKeys(
     feature,
-    new Set(["capability", "tool", "label", "description", "read", "audience"]),
+    new Set(["capability", "tool", "label", "description", "read", "audience", "order"]),
     where,
+  );
+  if (feature.order !== undefined)
+    assert(Number.isSafeInteger(feature.order), where + " 需要有效排序值");
+  assert(
+    feature.capability.startsWith("activity.") || feature.capability.startsWith("people."),
+    where + " 能力需属于现场或本场公开轨迹",
   );
   const toolName = /^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$/;
   for (const key of ["capability", "tool"])

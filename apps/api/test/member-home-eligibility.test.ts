@@ -74,7 +74,7 @@ test("本厅没有签到或已关闭时不借别厅的扫码入口或完成进�
   activity.modules = [schedule(here), other, local];
   const moved = await read(sources, "?track=乙厅");
   expect(moved.slots[1]?.activity).toEqual(other);
-  expect(moved.main.steps[2].progress).toBe("done");
+  expect(moved.main.steps[2]!.progress).toBe("done");
   expect(JSON.stringify(moved)).not.toContain(local.activity_id);
 });
 

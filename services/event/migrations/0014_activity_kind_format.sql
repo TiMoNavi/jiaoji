@@ -1,0 +1,2 @@
+ALTER TABLE "event"."events" DROP CONSTRAINT "events_kind_check";--> statement-breakpoint
+ALTER TABLE "event"."events" ADD CONSTRAINT "events_kind_check" CHECK ("event"."events"."kind" ~ '^[a-z][a-z0-9_]{1,31}$');

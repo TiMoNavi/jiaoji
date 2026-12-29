@@ -74,7 +74,8 @@
       "label": "比赛和名次",
       "description": "赛道、评分项、截止时间和已公布的名次",
       "read": "published",
-      "audience": "member"
+      "audience": "member",
+      "order": 50
     }
   ]
 }

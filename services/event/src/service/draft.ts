@@ -25,6 +25,19 @@ function checkEnrollmentChanges(current: EventRow, edit: EventEdit) {
     throw new AppError("conflict", "本场活动已停止报名，不能再更改入场方式或恢复报名");
 }
 
+/** 主办方每次只提交改动项。后台字段和未编辑的设置都要保留。 */
+function changedSettings(current: EventRow, settings: EventEdit["settings"]) {
+  if (!settings) return undefined;
+  return {
+    ...current.settings,
+    ...(settings.entrances
+      ? { entrances: { ...current.settings.entrances, ...settings.entrances } }
+      : {}),
+    plaza: { ...current.settings.plaza, ...settings.plaza },
+    album: { ...current.settings.album, ...settings.album },
+  };
+}
+
 function eventChanges(current: EventRow, edit: EventEdit) {
   checkEnrollmentChanges(current, edit);
   const {
@@ -54,14 +67,7 @@ function eventChanges(current: EventRow, edit: EventEdit) {
     // null 表示清掉截止时间，undefined 表示不改
     joinDeadline: toDate(joinDeadline),
     announcement,
-    // 只改传来的项，其余保持
-    settings: settings
-      ? {
-          ...current.settings,
-          plaza: { ...current.settings.plaza, ...settings.plaza },
-          album: { ...current.settings.album, ...settings.album },
-        }
-      : undefined,
+    settings: changedSettings(current, settings),
   };
 }
 

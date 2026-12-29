@@ -2,6 +2,7 @@
  * 基础枚举与通用小结构。见 docs/design/08-data-model.md 第 1 节、07 第 1 节。
  */
 import { z } from "zod";
+import { eventKindIds } from "./generated/extensions/catalog";
 
 /** 受众：人能看到。严格递增：public ⊂ members ⊂ event ⊂ connected ⊂ owner */
 export const AUDIENCES = ["public", "members", "event", "connected", "owner"] as const;
@@ -40,9 +41,7 @@ export const ViewerKind = z.enum(VIEWER_KINDS).meta({ id: "ViewerKind" });
 export type ViewerKind = z.infer<typeof ViewerKind>;
 
 /** 活动类型（11 第 2 节） */
-export const EventKind = z
-  .enum(["hackathon", "academic", "casual", "forum", "custom"])
-  .meta({ id: "EventKind" });
+export const EventKind = z.enum(eventKindIds).meta({ id: "EventKind" });
 export type EventKind = z.infer<typeof EventKind>;
 
 /** 镜头：决定访谈问什么、默认模板和覆盖清单（02 第 3 节） */

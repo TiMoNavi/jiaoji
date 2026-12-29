@@ -1,4 +1,4 @@
-import { Uuid } from "@jiaoji/schema";
+import { Uuid, ActivityKind } from "@jiaoji/schema";
 import { Album } from "../album";
 import { RegistrationPanel } from "../enrollment/details";
 import { About } from "../event-home";
@@ -69,8 +69,9 @@ function Content(props: PanelProps) {
   if (slot?.status === "closed" || (panel === "album" && !home.plaza.album))
     return <p role="status">这个板块暂未开放，请返回主页查看其他安排。</p>;
   if (slot?.status === "unavailable") return <RetryActivity refresh={refresh} />;
-  if (slot && slot.kind !== "plaza")
-    return renderActivities(slot.kind, slot.activity?.activity_id, home.time_zone, home.ended);
+  const kind = ActivityKind.safeParse(slot?.kind);
+  if (kind.success)
+    return renderActivities(kind.data, slot?.activity?.activity_id, home.time_zone, home.ended);
   switch (panel) {
     case "news":
       return <NotificationCenter home={home} open={open} refresh={refresh} />;

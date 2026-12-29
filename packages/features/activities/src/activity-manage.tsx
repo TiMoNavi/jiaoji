@@ -204,7 +204,7 @@ function AddModule({ manager }: { manager: Manager }) {
   const count = items.filter((item) => item.kind === kind).length;
   const suggested = labels[kind] + (count ? ` ${count + 1}` : "");
   async function add(form: HTMLFormElement) {
-    if (!(await create({ kind, title: title.trim() || suggested }))) return;
+    if (!(await create({ kind, title: title.trim() || suggested, open: false }))) return;
     setTitle("");
     form.closest("details")?.removeAttribute("open");
   }

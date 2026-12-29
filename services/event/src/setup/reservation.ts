@@ -46,6 +46,13 @@ export function templateOf(row: EventRow) {
   return row.templateId ?? EventTemplateId.parse(row.kind);
 }
 
+function copyVisibility(preferences: EventRow["settings"]["entrances"]) {
+  if (!preferences) return {};
+  // 不把旧场的实例号或用户填写的标题带进新场。
+  const { profile, people, hidden } = preferences;
+  return { entrances: { profile, people, hidden } };
+}
+
 export async function reserveCopy(
   tx: Transaction,
   userId: string,
@@ -67,7 +74,11 @@ export async function reserveCopy(
     setupPending: true,
     joinPolicy: source.joinPolicy,
     peopleVisibility: source.peopleVisibility,
-    settings: { plaza: source.settings.plaza, album: source.settings.album },
+    settings: {
+      plaza: source.settings.plaza,
+      album: source.settings.album,
+      ...copyVisibility(source.settings.entrances),
+    },
     createdBy: userId,
   });
 }

@@ -51,7 +51,8 @@
       "label": "本人的进度",
       "description": "提问的人自己的签到、队伍、项目和任务",
       "read": "own_progress",
-      "audience": "member"
+      "audience": "member",
+      "order": 70
     }
   ],
   "reportSummary": {
