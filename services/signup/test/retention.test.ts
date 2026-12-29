@@ -11,8 +11,8 @@ it("导出提醒只发本场仍然在场的创建者和管理员，兼任职责�
     const db = database.db as unknown as Db;
     const api = createSignupApi(
       createSignupService(db, {
-        events: { gates: vi.fn(), beginJoin: vi.fn(), finishJoin: vi.fn() },
-        rosters: { beginRegistration: vi.fn(), finishRegistration: vi.fn() },
+        events: { gates: vi.fn(), lockedGate: vi.fn() },
+        rosters: { eligibleUsers: vi.fn() },
         publications: { publishedUserIds: vi.fn() },
         cards: vi.fn(),
       }),
