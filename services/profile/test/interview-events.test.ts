@@ -1,8 +1,13 @@
 import { randomUUID } from "node:crypto";
 import type { Db } from "@jiaoji/db";
 import { createTestDb } from "@jiaoji/db/testing";
-import { ProfileFirstStep } from "@jiaoji/schema";
-import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
+import {
+  ProfileFirstStep,
+  type ProposeResult,
+  type ToolConversation,
+  type ToolOwner,
+} from "@jiaoji/schema";
+import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { builderSessions } from "../src/db";
 import { academic, casual, interviewEvents, now, paper } from "./interview-events";
 
@@ -245,4 +250,151 @@ it("场次不一致、依赖暂时不可用时不误用默认活动，不写入�
   expect(await step(academic)).toEqual(before);
   room.eventContext.mockRejectedValueOnce(new Error("暂时不可用"));
   expect((await room.send("draft?event_id=" + academic)).status).toBe(503);
+});
+
+function interview(patch: Partial<ToolConversation> = {}): ToolOwner {
+  return {
+    userId: room.user,
+    conversationId: randomUUID(),
+    turn: 7,
+    conversation: {
+      module: "profile",
+      eventId: academic,
+      admissionId: room.entries.get(academic)!.admission_id,
+      userTexts: [],
+      userTextCount: 0,
+      latestUserAt: null,
+      ...patch,
+    },
+  };
+}
+
+const invoke = (
+  owner: ToolOwner,
+  name: string,
+  input: unknown = {},
+  emitUi = async () => randomUUID(),
+) => room.tools.find((tool) => tool.definition.name === name)!.run(owner, input, { emitUi });
+
+it("未指定场次才沿用本人绑定，没有绑定才读取默认活动", async () => {
+  const owner = interview({ eventId: null, admissionId: null });
+  const read = () => invoke(owner, "profile_get_context");
+  expect(await read()).toMatchObject({ event: { id: academic } });
+  await room.service.bindEvent(room.user, casual);
+  expect(await read()).toMatchObject({ event: { id: casual } });
+  expect(room.defaultEvent).toHaveBeenCalledTimes(1);
+});
+
+it("未委派访谈时八个工具都先拒绝，模型参数不能补交访谈，也不对外提供核验字段", async () => {
+  const { conversation, ...owner } = interview();
+  const emitUi = vi.fn(async () => randomUUID());
+  expect(room.tools).toHaveLength(8);
+  for (const tool of room.tools) {
+    expect(JSON.stringify(tool.definition.inputSchema)).not.toMatch(
+      /admissionId|userTexts|userTextCount|latestUserAt/,
+    );
+    await expect(tool.run(owner, { conversation }, { emitUi })).rejects.toMatchObject({
+      code: "forbidden",
+    });
+  }
+  expect(emitUi).not.toHaveBeenCalled();
+  expect(room.signups.standing).not.toHaveBeenCalled();
+  expect(room.defaultEvent).not.toHaveBeenCalled();
+});
+
+it("对话身份、场次和原凭据必须一致，换人、退场重入或核验失败均不能回落到另一场", async () => {
+  const owner = interview();
+  const read = (who: ToolOwner) => invoke(who, "profile_get_context", { event_id: casual });
+  for (const invalid of [
+    { ...owner, conversationId: "bad" },
+    { ...owner, eventId: casual },
+    { ...owner, userId: randomUUID() },
+    interview({ module: "event" }),
+    interview({ admissionId: null }),
+    interview({ eventId: null }),
+    interview({ admissionId: "bad" }),
+    interview({ userTexts: ["对"] }),
+    interview({ userTextCount: 1 }),
+  ])
+    await expect(read(invalid)).rejects.toMatchObject({ code: "forbidden" });
+  room.signups.standing.mockRejectedValueOnce(new Error("暂时不可用"));
+  await expect(read(owner)).rejects.toMatchObject({ code: "unavailable" });
+  expect(room.eventContext).not.toHaveBeenCalled();
+  expect(await read(owner)).toMatchObject({ event: { id: academic } });
+  room.entries.set(academic, { id: academic, ended: false, admission_id: randomUUID() });
+  await expect(read(owner)).rejects.toMatchObject({ code: "forbidden" });
+  room.entries.get(academic)!.ended = true;
+  await expect(read(owner)).rejects.toMatchObject({ code: "forbidden" });
+  expect(await read(interview())).toMatchObject({ event: null, lens_kind: "pro" });
+  expect(room.defaultEvent).not.toHaveBeenCalled();
+});
+
+it("提案只凭随委派来的原话核验，模型夹带的原话不能作证，其他消息不回传", async () => {
+  const actual = "我走过四条步行路线";
+  const invented = "我组织过三场步行活动";
+  const other = "只想聊聊途中的花草";
+  const owner = interview({ userTexts: [other, actual], userTextCount: 2, latestUserAt: now });
+  const ops = [actual, invented].map((text) => ({
+    op: "add",
+    block: "experience",
+    text,
+    quote: text,
+    origin: "said",
+    value: { title: text },
+  }));
+  const emitUi = vi.fn(async () => randomUUID());
+  const input = { ops, conversation: { ...owner.conversation, userTexts: [invented] } };
+  for (const tool of room.tools.filter((tool) => tool.definition.name !== "profile_propose"))
+    await expect(tool.run(owner, input, { emitUi })).rejects.toMatchObject({ code: "forbidden" });
+  const partial = interview({ userTexts: [actual], userTextCount: 2, latestUserAt: now });
+  await expect(invoke(partial, "profile_propose", input, emitUi)).rejects.toMatchObject({
+    code: "forbidden",
+  });
+  expect(emitUi).not.toHaveBeenCalled();
+  expect(room.signups.standing).not.toHaveBeenCalled();
+  const result = (await invoke(owner, "profile_propose", input, emitUi)) as ProposeResult;
+  expect(result.rejected).toEqual([]);
+  expect(result.applied).toHaveLength(2);
+  expect(result.applied[0]?.needs_confirm).toBeUndefined();
+  expect(result.applied[1]?.needs_confirm).toBe(true);
+  const outputs = [result, emitUi.mock.calls, await room.draft(academic)];
+  expect(JSON.stringify(outputs)).not.toContain(other);
+  expect(JSON.stringify(outputs)).not.toContain(owner.conversation!.admissionId);
+});
+
+it("发卡仅收本人发言总数，确认需要全部原话和发卡后的时间，不能借用别轮或另一对话", async () => {
+  const saved = await step(academic, {
+    draft_version: 0,
+    material_ids: [],
+    offer: { text: "我能帮忙画路线图" },
+  });
+  const fact = saved.offer!.id;
+  const owner = interview({ userTextCount: 1 });
+  const emitUi = vi.fn(async () => randomUUID());
+  const card = await invoke(owner, "ui_confirm_facts", { facts: [fact] }, emitUi);
+  expect(card).toMatchObject({ delivered: true });
+  expect(JSON.stringify([card, emitUi.mock.calls])).not.toContain(owner.conversationId);
+  const reply = async (patch: Partial<ToolConversation>, conversationId = owner.conversationId) => {
+    const conversation = {
+      ...owner.conversation!,
+      userTextCount: 2,
+      userTexts: ["对", "请核对"],
+      latestUserAt: "2037-06-01T08:00:01Z",
+      ...patch,
+    };
+    const caller = { ...owner, conversationId, conversation, turn: 8 };
+    return (await invoke(caller, "profile_propose", {
+      ops: [{ op: "confirm", fact }],
+    })) as ProposeResult;
+  };
+  for (const patch of [
+    { latestUserAt: null },
+    { latestUserAt: now },
+    { userTextCount: 3, userTexts: ["对", "先聊别的", "请核对"] },
+  ])
+    expect((await reply(patch)).rejected[0]?.code).toBe("forbidden");
+  expect((await reply({}, randomUUID())).rejected[0]?.code).toBe("forbidden");
+  expect((await step(academic)).offer?.confirmed).toBe(false);
+  expect((await reply({})).rejected).toEqual([]);
+  expect((await step(academic)).offer?.confirmed).toBe(true);
 });

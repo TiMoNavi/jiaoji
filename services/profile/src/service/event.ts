@@ -34,6 +34,7 @@ export async function selectedEvent(
   userId: string,
   eventId: string,
   explicit: boolean,
+  admissionId?: string,
 ): Promise<InterviewEvent> {
   const { options } = runtime;
   const general = { userId, event: null };
@@ -44,6 +45,9 @@ export async function selectedEvent(
     if (explicit) throw new AppError("forbidden", "入场后才能使用本场访谈，请回活动重新打开");
     return general;
   }
+  // 先核对对话原来的入场编号，不能让退场重进的旧对话借“已结束”转成通用访谈。
+  if (admissionId && entry?.admission_id !== admissionId)
+    throw new AppError("forbidden", "访谈所属活动或入场资格已变化，请重新打开画像");
   if (entry?.ended) return general;
   if (!options.eventContext) throw unavailable();
   const event = await options.eventContext(eventId).catch(() => {

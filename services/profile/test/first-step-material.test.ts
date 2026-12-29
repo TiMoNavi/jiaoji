@@ -116,7 +116,7 @@ it("无材料时访谈只从本人确认的小经历开始，不能外搜或把�
       { op: "add", origin: "said", text, quote: text, block: "experience", value: { title: text } },
     ],
   });
-  const result = await service.propose(id, input, { actor: "ai", userTexts: async () => null });
+  const result = await service.propose(id, input, { actor: "ai", userTexts: null });
   expect(result.applied[0]?.needs_confirm).toBe(true);
   await createFact(service, id);
   const released = await service.publish(id, true);

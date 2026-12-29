@@ -29,9 +29,10 @@ export async function selectRuntime(
   runtime: ProfileRuntime,
   userId: string,
   eventId?: string,
+  admissionId?: string,
 ): Promise<ProfileRuntime> {
   const selection = eventId
-    ? await selectedEvent(runtime, userId, eventId, true)
+    ? await selectedEvent(runtime, userId, eventId, true, admissionId)
     : await eventFor(runtime, await currentBinding(runtime, userId), userId);
   return { ...runtime, selection };
 }

@@ -13,7 +13,7 @@ import { context, digest } from "./interview-query";
 import { view } from "./draft-view";
 import { publish } from "./publish";
 import { published } from "./publication-read";
-import { conversationReader, validateWrites } from "./conversation";
+import { validateWrites } from "./conversation";
 import { stageIndex } from "../model";
 
 function operations(runtime: ProfileRuntime) {
@@ -37,7 +37,6 @@ function operations(runtime: ProfileRuntime) {
     published: published.bind(null, runtime),
     bindEvent: bindEvent.bind(null, runtime),
     validateWrites,
-    conversationReader: conversationReader.bind(null, runtime),
     stageIndex,
   };
 }
@@ -46,8 +45,8 @@ export function createProfileService(db: Db, options: ServiceOptions) {
   const runtime = profileRuntime(db, options);
   return {
     ...operations(runtime),
-    forEvent: async (userId: string, eventId?: string) =>
-      operations(await selectRuntime(runtime, userId, eventId)),
+    forEvent: async (userId: string, eventId?: string, admissionId?: string) =>
+      operations(await selectRuntime(runtime, userId, eventId, admissionId)),
   };
 }
 

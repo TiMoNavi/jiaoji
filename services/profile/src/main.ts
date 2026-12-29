@@ -1,10 +1,9 @@
 /**
  * 画像服务的进程入口（13 第 3 节）：画像事实、版式、确认与发布，以及访谈用的 profile.* / ui.* 工具。
- * 它只读写自己的表；认人和名片问 identity，活动问 event，对话、联系方式、材料各问归属的服务。
+ * 访谈上下文由对话服务随工具调用交付，画像服务不回查对话。
  */
 import { createDb, type Db } from "@jiaoji/db";
 import {
-  AGENT_INTERNAL,
   CONTACT_INTERNAL,
   EVENT_INTERNAL,
   FILE_INTERNAL,
@@ -26,7 +25,6 @@ import {
 } from "@jiaoji/service-kit";
 import { Redis } from "ioredis";
 import { identityDirectory, serveService, requiredEnv } from "@jiaoji/server";
-import { remoteConversations } from "@jiaoji/server";
 import { createApp } from "@jiaoji/server";
 import { createToolApi } from "@jiaoji/server";
 import { createProfileModule } from "./index";
@@ -37,11 +35,8 @@ export interface ProfileServiceOptions {
   origin: string;
   identityUrl: string;
   eventUrl: string;
-  signupUrl: string;
-  agentUrl: string;
   contactUrl: string;
-  materialUrl: string;
-  fileUrl?: string;
+  fileUrl: string;
   token: string;
   callers?: CallerHashes;
   fetch?: typeof fetch;
@@ -53,17 +48,16 @@ function clients(options: ProfileServiceOptions) {
   return {
     identity: internalClient("identity", IDENTITY_INTERNAL, at(options.identityUrl)),
     events: internalClient("event", EVENT_INTERNAL, at(options.eventUrl)),
-    signups: internalClient("signup", SIGNUP_INTERNAL, at(options.signupUrl)),
-    agent: internalClient("agent", AGENT_INTERNAL, at(options.agentUrl)),
+    signups: internalClient("signup", SIGNUP_INTERNAL, at(options.eventUrl)),
     contacts: internalClient("contact", CONTACT_INTERNAL, at(options.contactUrl)),
-    files: options.fileUrl ? internalClient("file", FILE_INTERNAL, at(options.fileUrl)) : undefined,
-    materials: internalClient("material", MATERIAL_INTERNAL, at(options.materialUrl)),
+    files: internalClient("file", FILE_INTERNAL, at(options.fileUrl)),
+    materials: internalClient("material", MATERIAL_INTERNAL, at(options.fileUrl)),
   };
 }
 
 export function createProfileServiceApp(options: ProfileServiceOptions) {
   const { db, origin } = options;
-  const { identity, events, signups, agent, contacts, materials, files } = clients(options);
+  const { identity, events, signups, contacts, materials, files } = clients(options);
   const authenticate = async (request: Request) => {
     const cookie = request.headers.get("Cookie") ?? "";
     return cookie ? (await identity.authenticate({ cookie })).user_id : null;
@@ -74,7 +68,6 @@ export function createProfileServiceApp(options: ProfileServiceOptions) {
     contacts,
     files,
     materials,
-    conversations: remoteConversations(agent),
     defaultEvent: async (userId) => (await signups.currentEvent({ user_id: userId })).event_id,
     eventContext: async (eventId) => (await events.context({ event_id: eventId })).context,
   });
@@ -88,7 +81,10 @@ export function createProfileServiceApp(options: ProfileServiceOptions) {
   const tools = internalHandler(
     TOOL_INTERNAL,
     createToolApi(profile.tools),
-    internalGuard("profile", "tools", options),
+    internalGuard("profile", "tools", {
+      token: options.token,
+      callers: options.callers?.agent ? { agent: options.callers.agent } : {},
+    }),
   );
   app.post("/internal/tools/:method", (c) => tools(c.req.param("method"), c.req.raw));
   return app;
@@ -117,10 +113,7 @@ async function main(env = process.env) {
     origin: new URL(required("AUTH_PUBLIC_ORIGIN")).origin,
     identityUrl: required("IDENTITY_SERVICE_URL"),
     eventUrl: required("EVENT_SERVICE_URL"),
-    signupUrl: required("SIGNUP_SERVICE_URL"),
-    agentUrl: required("AGENT_SERVICE_URL"),
     contactUrl: required("CONTACT_SERVICE_URL"),
-    materialUrl: required("MATERIAL_SERVICE_URL"),
     fileUrl: required("FILE_SERVICE_URL"),
     ...serviceAuth(env, "profile"),
   };
