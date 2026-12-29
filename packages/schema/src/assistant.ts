@@ -35,6 +35,8 @@ export const EventAssistants = z.object({
       audience: z.enum(["member", "organizer"]),
       effect: z.enum(["read", "draft"]),
       available: z.boolean(),
+      /** 由服务按本场可用来源返回，不能跟随客户端保存。 */
+      requiresAny: z.array(z.string().max(60)).max(50).optional(),
     }),
   ),
 });

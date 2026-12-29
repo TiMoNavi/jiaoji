@@ -46,13 +46,16 @@ powershell -NoProfile -File infra/librechat/submit-link.ps1 -Url https://github.
 | `LIBRECHAT_API_KEY`、`LIBRECHAT_ECHO_AGENT_ID`、`LIBRECHAT_EVENT_AGENT_ID` | 初始化脚本写入的 LibreChat API 密钥和 Agent ID |
 | `JIAOJI_AGENT_DEV_TOKEN`、`JIAOJI_AGENT_DEV_USER_ID` | 未启用身份模块的本地回声冒烟测试令牌和 UUID 用户 ID |
 
-生成运行时配置后，由现有 API 服务加载它。LibreChat 通过其原生服务连接 API 与 MCP 网关。将服务账号的 `email` 和 `password` 写入忽略文件 `infra/.local/runtime-login.json`，再运行初始化脚本：
+生成运行时配置后，由现有 API 服务加载它。LibreChat 通过其原生服务连接 API 与 MCP 网关。将服务账号的 `email` 和 `password` 写入忽略文件 `infra/.local/runtime-login.json`，在宿主机的项目根目录重新生成清单，再运行初始化脚本。
 
 ```bash
-node infra/librechat/seed-runtime.mjs
+pnpm extensions:sync
+JIAOJI_PEOPLE_MATCH=1 node infra/librechat/seed-runtime.mjs
 ```
 
-初始化脚本还会把服务账号写成 `LIBRECHAT_SERVICE_EMAIL`、`LIBRECHAT_SERVICE_PASSWORD`。对话服务用它登录 LibreChat，给主办方改过配置的助手各建一个 Agent（见 [17 第 8 节](../../docs/design/17-assistants.md)）；没配时这些助手退回共用的找人 Agent，未授权的能力仍会被助手服务拒绝。
+初始化脚本还会把服务账号写成 `LIBRECHAT_SERVICE_EMAIL`、`LIBRECHAT_SERVICE_PASSWORD`。对话服务用它登录 LibreChat，按本场需要的工具清单同步助手（见 [17 第 8 节](../../docs/design/17-assistants.md)）。需要独立同步时，若缺少服务账号、服务不可用或清单校对不一致，暂停这次对话，其他功能照常。每次读取和操作都要重新核对本场许可。
+
+清单从各板块说明生成到 `packages/schema/src/generated/extensions/assistant-tools.json`。发布新版本或更新说明后需要重新生成。单独复制初始化脚本时，带上同目录的 `assistant-tools.mjs` 和生成好的清单，以环境变量 `JIAOJI_ASSISTANT_TOOLS` 指定清单的绝对路径。文件不含用户数据。
 
 初始化脚本会创建或更新回声、办活动、画像通用助手和找人通用助手。回声脚本 `scripts/agents/smoke.mjs` 只适用于未启用身份模块的开发 API。生产模式会关闭开发 Bearer token，应通过 LibreChat 登录和真实对话验证。
 
