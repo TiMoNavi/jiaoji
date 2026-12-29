@@ -54,7 +54,7 @@ async function prepareLogins(sql) {
       await sql.unsafe(`GRANT ${role} TO ${username}`);
       continue;
     }
-    await sql.unsafe(`DO $ BEGIN
+    await sql.unsafe(`DO $$ BEGIN
       IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '${username}') THEN
         CREATE ROLE ${username} LOGIN;
       END IF;
