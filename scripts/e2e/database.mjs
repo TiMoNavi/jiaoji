@@ -52,6 +52,17 @@ export async function withDatabases(work) {
     return pools.get(url);
   };
   try {
+    if (process.env.E2E_MERGE_UPGRADE === "1") {
+      const { verifyServiceUpgrade } = await import("./merge/upgrade.mjs");
+      await verifyServiceUpgrade({
+        url: databaseUrl,
+        connect: pool,
+        migrate: migrateOne,
+        roles: prepareRoles,
+      });
+      console.info("联调通过");
+      return;
+    }
     await prepareDatabases(pool);
     for (const url of databases) pool(url);
     await prepareLogins(pool(databaseUrl));

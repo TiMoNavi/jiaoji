@@ -45,6 +45,12 @@ async function main(sqlOf) {
       process.env.E2E_RETENTION === "1"
         ? (host, id, room) => verifyExpiry(sqlOf, host, id, room, workers.restart)
         : undefined;
+    if (process.env.E2E_MERGE === "1") {
+      const { verifyRegistrationRace } = await import("./merge/registration.mjs");
+      const { verifyIsolation } = await import("./merge/permissions.mjs");
+      await verifyIsolation(sqlOf);
+      await verifyRegistrationRace(sqlOf);
+    }
     const people = await scenario(sqlOf, expiry);
     if (process.env.E2E_INVITATIONS === "1") {
       await import("../../apps/app/test/pages/invitation-live.mjs");
