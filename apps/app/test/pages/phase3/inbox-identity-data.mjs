@@ -129,7 +129,6 @@ function sample(event, kind, title, sender, message) {
     brief: { id: requesterId, name: sender },
     facts: [],
   });
-  member["/api/me/contact-qrs"] = { wechat: false, social: false };
   return {
     member,
     labels: { name, title, sender, message, accepted: row.message, channel: value },

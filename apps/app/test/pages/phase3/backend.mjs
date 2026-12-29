@@ -65,7 +65,8 @@ function personal(kind, stage, event) {
     "/api/account/me": { ...account, status: "active" },
     "/api/account/consents": data["/account/consents"],
     "/api/me": account,
-    "/api/me/contacts": { items: [] },
+    "/api/me/contact-qrs/settings": data["/me/contact-qrs/settings"],
+    "/api/me/contacts": data["/me/contacts"],
     "/api/me/profile/draft": {
       ...sample,
       event: { id: event.home.event_id, title: event.member.info.title },
@@ -83,6 +84,7 @@ export function fixtureFor(event, kind = "rich") {
   const profile = profileFor(kind);
   const base = "/api/profiles/" + profile.owner.handle;
   const pagePath = base + "/page";
+  const contactPath = base + "/contacts";
   const guest = { [path]: event.visitor };
   const member = {
     ...personal(kind, stage, event),
@@ -93,9 +95,10 @@ export function fixtureFor(event, kind = "rich") {
   };
   if (stage === "published") {
     guest[pagePath] = { profile, viewer: "anyone" };
+    guest[contactPath] = { state: "guest", pub_no: profile.meta.publishedNo, items: [] };
     member[pagePath] = { profile: profileFor(kind, "owner"), viewer: "owner" };
   }
-  return { event, kind, guest, member, pagePath, profile, requests: [] };
+  return { event, kind, guest, member, pagePath, contactPath, profile, requests: [] };
 }
 
 function respond(test, request, response, media) {

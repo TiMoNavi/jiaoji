@@ -155,8 +155,6 @@ function eventMember(event, published, kind) {
   const account = member["/api/me"];
   Object.assign(account, { avatar_version: null, has_avatar: false });
   member["/api/account/me"] = { ...account, status: "active" };
-  member["/api/me/contact-qrs"] = { wechat: false, social: false };
-  member["/api/me/contacts"] = { items: [] };
   member["/api/me/onboarding"] = { profile: null, updated_at: null };
   member["/api/match/events/" + event.home.event_id + "/needs"] = {
     default_visibility: "members",

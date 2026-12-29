@@ -47,7 +47,6 @@ export async function previewPanel(page) {
 
 // 旧页面走查只使用 fixtures.mjs 里已公开的虚构封面。多种可见范围由 checklist-api 验证。
 export async function preparePreview(page, data) {
-  data["/me/contact-qrs"] ??= { wechat: false, social: false };
   for (const event of data["/events"].joined) {
     data["/match/events/" + event.id + "/needs"] ??= {
       default_visibility: "members",

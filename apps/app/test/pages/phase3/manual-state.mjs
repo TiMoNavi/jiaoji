@@ -1,7 +1,7 @@
 // 只对照仓库外的真实画像服务快照。虚构文件库、审核和发布账号均留在本机。
 import assert from "node:assert/strict";
-import { recordedProfile } from "./backend.mjs";
-import { stage } from "./scenes/stage.mjs";
+import { fixtureCookie, recordedProfile } from "./backend.mjs";
+import { site, stage } from "./scenes/stage.mjs";
 import {
   modelResponse,
   pictureResponse,
@@ -95,24 +95,39 @@ function account(state, { path, method, body }) {
     }
     return { json: state.answer };
   }
-  if (path === "/me/contact-qrs") return { json: { wechat: false, social: false } };
   if (path === "/me/onboarding") return { json: { profile: null, updated_at: null } };
   const json = state.api.member["/api" + path];
   if (method === "GET" && json !== undefined) return { json };
 }
 
-function respond(state, call) {
+// 只核对独立示例窗口中的虚构身份，绝不在断言或记录中附上请求头。
+async function signedSample(request) {
+  assert(new URL(request.url()).origin === site);
+  const cookie = await request.headerValue("cookie");
+  if (!cookie) return false;
+  assert(cookie === fixtureCookie.name + "=" + fixtureCookie.value, "示例窗口出现其他身份");
+  return true;
+}
+
+async function respond(state, call) {
   const { role, path, request, method } = call;
   const { data, api } = state;
   if (path.includes("/media/") || path.startsWith("/avatars/")) return pictureResponse(state, path);
   if (api.pagePath === "/api" + path) {
     assert(state.published);
-    const signed = request.headers().cookie?.includes("sample-active");
+    const signed = await signedSample(request);
     if (role === "visitor") assert(!signed);
     if (!signed) state.publicReads++;
     return { json: signed ? data.ownerPage : data.publicPage };
   }
-  if (role === "visitor") throw Error("未登录访问者不应请求 " + path);
+  if (role === "visitor") {
+    assert.equal(method, "GET");
+    assert.equal("/api" + path, api.contactPath);
+    assert(state.published && !(await signedSample(request)));
+    return {
+      json: { state: "guest", pub_no: data.publicPage.profile.meta.publishedNo, items: [] },
+    };
+  }
   if (path.startsWith("/me/profile/")) return profile(state, call);
   if (path.includes("materials") || path.startsWith("/samples/uploads/"))
     return materialResponse(state, call);

@@ -5,6 +5,7 @@ import { randomUUID } from "node:crypto";
 import { origin, setup, finish } from "./backend.mjs";
 import { date, me, profileSession, reusablePath } from "./fixtures.mjs";
 import { assistantHome as home } from "./member-home.mjs";
+import { prepareCandidate, introduce } from "./assistant-application.mjs";
 import { prepareFilledProfile, previewPanel } from "./phase3/wizard.mjs";
 
 const candidate = {
@@ -115,12 +116,7 @@ async function locked(test, state) {
 }
 
 async function openCard({ page, data, calls }) {
-  const key = "/match/people/" + candidate.id;
-  const profile = structuredClone(data["/profiles/shiori/page"].profile);
-  profile.owner.displayName = candidate.name;
-  const event = data["/events"].joined[0].id;
-  data[key] = { brief: candidate, page: profile, facts: [] };
-  data["/contacts/inbox"] = { incoming: [], outgoing: [], contacts: [], pending_limit: 20 };
+  const { key, event, contacts } = prepareCandidate(data, candidate);
   const item = card(page);
   const drawer = page.getByRole("dialog", { name: candidate.name + "的完整画像" });
   assert.equal(await item.getByRole("button").count(), 1);
@@ -129,7 +125,9 @@ async function openCard({ page, data, calls }) {
     const start = calls.length;
     await hit.click();
     await drawer.locator(".profile-paper").waitFor();
+    await button(drawer, "想认识").waitFor();
     const current = calls.slice(start);
+    assert.equal(current.find((call) => call.key === contacts).query, "?event_id=" + event);
     const query = new URLSearchParams(current.find((call) => call.key === key).query);
     assert.equal(query.get("event_id"), event);
     assert.equal(query.get("recommendation_id"), candidate.recommendation_id);
@@ -140,44 +138,9 @@ async function openCard({ page, data, calls }) {
   }
 }
 
-async function introduce({ page, data, calls }) {
-  const key = "/contacts/requests";
-  const source = {
-    target_id: candidate.id,
-    event_id: data["/events"].joined[0].id,
-    recommendation_id: candidate.recommendation_id,
-  };
-  const requests = () => calls.filter((call) => call.key === key);
-  data[key] = { id: randomUUID(), status: "pending", already_sent: false };
-  const draft = "/conversations/drafts/application";
-  data[draft] = {
-    message: "我在画地图，想请教纸桥承重。",
-    mine: "画地图",
-    theirs: "测试过纸桥承重",
-  };
-  await card(page).getByRole("button").click();
-  await button(page.getByRole("dialog"), "想认识").click();
-  const sheet = page.getByRole("dialog", { name: "好友申请" });
-  await sheet.getByText("AI 写了一版，你可以直接修改。").waitFor();
-  const field = sheet.getByLabel("申请理由");
-  assert.equal(await field.inputValue(), data[draft].message);
-  const draftBody = calls.find((call) => call.key === draft).body;
-  assert.deepEqual(JSON.parse(draftBody), { ...source, variant: 0 });
-  const message = "想聊聊怎样测试承重。";
-  await field.fill(message);
-  assert.equal(requests().length, 0);
-  await button(sheet, "发送申请").click();
-  await sheet.getByRole("link", { name: "查看收件箱" }).waitFor();
-  assert.equal(requests().length, 1);
-  const body = JSON.parse(requests()[0].body);
-  assert(body.request_id);
-  assert.deepEqual(body, { ...source, message, request_id: body.request_id });
-  await button(sheet, "关闭").click();
-}
-
 async function checkStorage(page) {
   const stored = await page.evaluate(() => Object.values(localStorage).join());
-  const privateText = [candidate.name, schedule, search, "怎样测试承重"];
+  const privateText = [candidate.name, schedule, search, "怎样测试承重", "测试过纸桥承重"];
   assert.doesNotMatch(stored, /日程在东厅|本轮候选介绍|旧记录中的人名|我在画地图/);
   assert(!privateText.some((value) => stored.includes(value)));
 }
@@ -232,7 +195,7 @@ async function review(test, state) {
   assert.notEqual(before.id, first.id);
   await page.getByText("日程在东厅", { exact: true }).waitFor();
   await openCard(test);
-  await introduce(test);
+  await introduce(test, candidate, card(page));
   await checkStorage(page);
   await page.reload();
   await card(page).waitFor();
