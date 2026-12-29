@@ -1,5 +1,5 @@
 import { createRequire } from "node:module";
-import { databaseUrl, databases, databaseOf, logins } from "./config.mjs";
+import { databaseUrl, databases, databaseOf, logins, shared } from "./config.mjs";
 import { runPreparation } from "./processes.mjs";
 
 const postgres = createRequire(new URL("../../packages/db/package.json", import.meta.url))(
@@ -14,6 +14,10 @@ const prepareRoles = (url) => runPreparation("packages/db", "scripts/roles.ts", 
 async function emptyLocalDatabases(pool) {
   const { localTargets, prepareEmptyTargets } = await import("./enrollment-upgrade-targets.mjs");
   const targets = localTargets(databases);
+  if (process.env.E2E_MERGE === "1" && process.env.E2E_MERGE_UPGRADE !== "1") {
+    const { checkRedis } = await import("./merge/redis.mjs");
+    await checkRedis(shared.REDIS_URL);
+  }
   const owner = pool(databaseUrl);
   const [prior] =
     await owner`SELECT EXISTS (SELECT FROM pg_catalog.pg_roles WHERE starts_with(rolname,'jiaoji_')) AS found`;

@@ -74,7 +74,7 @@ async function createEvent(alice, bob) {
   step("建活动、发布、凭邀请码加入");
   const carol = await register("carol", "联调丙", { invite_code: published.data.code });
   assert(carol.invite && "state" in carol.invite, "注册时的邀请码没有生效", carol.invite);
-  step("注册时带邀请码：账号服务请活动模块加人");
+  step("注册时带邀请码，入口完成注册后再请活动服务加人");
   return { event, published };
 }
 
@@ -143,7 +143,7 @@ async function importRoster(alice, rosterPath) {
 }
 
 async function claimRoster(alice, bob, event, published) {
-  // 名单：roster 服务经内部接口问账号、活动和画像服务
+  // 名单由活动服务处理，入口核对画像的发布状态
   const rosterPath = `/api/events/${event.data.id}/roster`;
   await importRoster(alice, rosterPath);
   await bob.request(rosterPath, { expect: 403 });
@@ -174,7 +174,7 @@ async function claimRoster(alice, bob, event, published) {
 }
 
 async function verifyReport(alice, bob, event) {
-  // 统计：core 向各服务要总数
+  // 统计由入口汇总各服务的计数
   const reportPath = `/api/reports/events/${event.data.id}`;
   await bob.request(reportPath, { expect: 403 });
   const report = await alice.request(reportPath, { expect: 200 });
@@ -191,7 +191,7 @@ async function verifyReport(alice, bob, event) {
 }
 
 async function verifyProfile(alice, event) {
-  // 画像服务自己的接口经网关到它；进场资料在 core 收下后经内部接口存进画像服务
+  // 从入口提交进场资料，核对画像服务收到的内容
   const draft = await alice.request("/api/me/profile/draft", { expect: 200 });
   assert(draft.data.profile.owner.displayName === "联调甲", "画像草稿没拿到名片", draft.data);
   await alice.request("/api/me/onboarding", {
@@ -208,9 +208,9 @@ async function verifyProfile(alice, event) {
 async function checkMaterialsAndMatch(alice, bob) {
   const materials = await alice.request("/api/materials", { expect: 200 });
   assert(materials.data.items.length === 0, "材料列表应该是空的", materials.data);
-  // 访谈视图在 core，资料摘要经内部接口问材料服务
+  // 再次打开访谈视图时应能读取资料摘要
   await alice.request("/api/me/profile/draft", { expect: 200 });
-  step("材料服务：经网关列资料（认人来自 core）");
+  step("文件服务经入口列出当前用户的资料");
 
   // 读者也没有发布，先提示自己补完画像，不能从响应推断被查看人有没有发布。
   const person = await alice.request(`/api/match/people/${bob.id}`, { expect: 404 });
@@ -223,7 +223,7 @@ async function checkMaterialsAndMatch(alice, bob) {
 }
 
 async function conversation(alice, bob, event) {
-  // 对话归 agent：新对话经它建，core 起草活动的预览经内部接口读它
+  // 对话服务创建会话并提供起草活动需要的上下文
   const chat = await alice.request(`/api/events/${event.data.id}/conversation`, {
     method: "POST",
     expect: 200,
@@ -270,7 +270,7 @@ async function verifyTools() {
   const profile = await toolsIn("profile");
   assert(
     profile.some((tool) => tool.name === "profile_propose"),
-    "agent 应该从 core 拿到画像工具",
+    "对话服务应该能列出画像工具",
   );
   const event = await toolsIn("event");
   assert(
