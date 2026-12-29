@@ -14,7 +14,11 @@ export function keepContactPosition(
     node.scrollTop = position.top;
   }
   function remember() {
-    position.top = node.scrollTop;
+    const top = node.scrollTop;
+    // 内容缩短时，浏览器可能先把位置夹到文末。两种高度是整数，滚动位置仍可能带小数。
+    const end = node.scrollHeight - node.clientHeight;
+    if (position.top > end + 1 && Math.abs(top - end) <= 1) return fit();
+    position.top = top;
     if (spacer.style.height) fit();
   }
   fit();

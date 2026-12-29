@@ -145,13 +145,18 @@ function jumpToContact(node: HTMLElement | null) {
   contact.scrollIntoView({ block: "start", behavior: "instant" });
 }
 
-function useReaderPosition(position?: Props["position"], state?: ProfileContactSection["state"]) {
+function useReaderPosition(
+  position?: Props["position"],
+  state?: ProfileContactSection["state"],
+  details?: ReactNode,
+) {
   const root = useRef<HTMLDivElement>(null);
   const spacer = useRef<HTMLDivElement>(null);
+  // 确认已申请后，下一次同场复核才会移除推荐理由。此时底栏状态仍相同，须在绘制前重新测量。
   useLayoutEffect(() => {
     if (position && root.current && spacer.current)
       return keepContactPosition(root.current, spacer.current, position);
-  }, [position, state]);
+  }, [position, state, details]);
   return { root, spacer };
 }
 
@@ -167,7 +172,7 @@ function LivePaper({ page, ...props }: Props & { page: ContactPage }) {
   const watch = useWatch(page);
   const flow = useContactFlow(page, watch.current, watch.refresh, props.onChange);
   usePanelChange(watch.current?.panel, props.onPanel);
-  const { root, spacer } = useReaderPosition(props.position, watch.current?.panel.state);
+  const { root, spacer } = useReaderPosition(props.position, watch.current?.panel.state, children);
   const live = liveContact(page.surface, watch.current?.panel.items ?? watch.masked, {
     hint: () => flow.show("hint"),
     failed: watch.failed,
