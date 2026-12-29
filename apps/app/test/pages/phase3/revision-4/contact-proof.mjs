@@ -11,15 +11,9 @@ export function contactPath(peer, event, byHandle = false) {
 }
 
 // 来件先按授权主页和场次读取，推荐则必须以本场对象为准。核对浏览器真正收到的面板。
-export async function observePanel(reader, owner, event, state, navigate) {
+export async function observePanel(reader, owner, event, state, navigate, started = () => true) {
   const path = contactPath(owner, event, state === "incoming");
-  const [response] = await Promise.all([
-    reader.page.waitForResponse(
-      (res) => res.url() === site + path && res.request().method() === "GET" && res.ok(),
-    ),
-    navigate(),
-  ]);
-  const panel = await response.json();
+  const panel = await currentPanel(reader.page, event, site + path, started, navigate);
   check(
     panel.state === state && panel.viewer_id === reader.id && panel.peer_id === owner.id,
     "浏览器未按入口读取当前关系和本人授权",
@@ -30,6 +24,31 @@ export async function observePanel(reader, owner, event, state, navigate) {
     panel.items.every((item) => Object.keys(item).join("") === "kind"),
     "浏览器在同意前已获得额外字段",
   );
+}
+
+// 再次打开同一主页时，旧文档的轮询也可能刚刚返回。仍检查其内容，但不能用它证明本次加载成功。
+async function currentPanel(page, event, url, started, navigate) {
+  const current = new WeakSet();
+  let opened = !!event;
+  const open = (frame) => {
+    if (frame === page.mainFrame()) opened = true;
+  };
+  const begin = (request) => {
+    if (opened && request.method() === "GET" && request.url() === url && started(request))
+      current.add(request);
+  };
+  page.on("framenavigated", open);
+  page.on("request", begin);
+  try {
+    const [response] = await Promise.all([
+      page.waitForResponse((res) => current.has(res.request()) && res.ok()),
+      navigate(),
+    ]);
+    return await response.json();
+  } finally {
+    page.off("framenavigated", open);
+    page.off("request", begin);
+  }
 }
 
 export function section(page) {
@@ -47,51 +66,6 @@ function hidden(text, owner) {
     "ticket=",
     ...owner.codes.map(({ bytes }) => bytes.toString("base64")),
   );
-}
-
-async function delivered(response, peer) {
-  const url = new URL(response.url());
-  if (url.origin !== site || !url.pathname.startsWith("/api/")) return;
-  if (!response.headers()["content-type"]?.includes("json")) return;
-  let text;
-  try {
-    text = await response.text();
-  } catch (error) {
-    // 切换标签页和关闭申请会主动取消尚未收完的请求。
-    if (response.request().failure()) return;
-    throw error;
-  }
-  hidden(text, peer);
-  check(!/"ticket"\s*:/u.test(text), "同意前接口下发了临时凭据");
-}
-
-export function beforeApproval(page, peer) {
-  let leaked = false;
-  const inspect = (request) => {
-    const url = request.url();
-    if (
-      url.includes("/contacts/images/") ||
-      url.includes(peer.contact) ||
-      url.includes(encodeURIComponent(peer.contact))
-    )
-      leaked = true;
-  };
-  const pending = new Set();
-  const response = (res) => {
-    const checked = delivered(res, peer).catch(() => {
-      leaked = true;
-    });
-    pending.add(checked);
-    checked.finally(() => pending.delete(checked));
-  };
-  page.on("request", inspect);
-  page.on("response", response);
-  return async () => {
-    page.off("request", inspect);
-    page.off("response", response);
-    await Promise.all(pending);
-    check(!leaked, "同意前接口或图片请求未通过隐私核对");
-  };
 }
 
 export async function rawSource(response, owner) {

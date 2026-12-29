@@ -1,11 +1,11 @@
 import { check, site } from "../../invitation-live-api.mjs";
+import { protectedViews } from "./contact-audit.mjs";
 import { recordFlow } from "../movie.mjs";
 import { acceptOnce, copyInPage, jumpToContact, verifyFriend } from "../revision/application.mjs";
 import { button, click, exclude, visit } from "../revision/sandbox.mjs";
 import { send } from "../revision/event.mjs";
 import {
   bar,
-  beforeApproval,
   center,
   contactPath,
   locked,
@@ -156,10 +156,8 @@ async function disconnect(scene, id) {
   await hold(actor.page, 0, "relocked");
 }
 
-async function showUnlock(scene, baseline, focus) {
+async function beforeConsent(scene, baseline, focus) {
   const { actor, peer, event, surface, draft, hold } = scene;
-  const checkSender = beforeApproval(actor.page, peer);
-  const checkReceiver = beforeApproval(peer.page, actor);
   await hold(actor.page, 1800, "available");
   const id = await apply(actor, peer, event, draft, hold, !!surface);
   const pending = await position(actor.page);
@@ -168,9 +166,33 @@ async function showUnlock(scene, baseline, focus) {
   await focus(peer.page);
   await hold(peer.page, 3000, "incoming");
   const received = await position(peer.page);
-  await checkSender();
-  await checkReceiver();
-  await acceptOnce(actor, peer, event, id, bar(peer.page));
+  return { id, received, pending };
+}
+
+// 两个窗口都监测到本人这次“同意”真正送出为止，再等待此前所有请求的正文核对。
+async function acceptWithChecks(actor, peer, event, id, confirm) {
+  const { page } = peer;
+  let status;
+  const boundary = (request) => {
+    if (request.method() !== "PATCH" || request.url() !== site + "/api/contacts/requests/" + id)
+      return;
+    if (request.postDataJSON()?.decision === "accepted") status = Promise.allSettled([confirm()]);
+  };
+  page.on("request", boundary);
+  try {
+    await acceptOnce(actor, peer, event, id, bar(page));
+    check(status, "未捕获本次本人同意的请求");
+    const [audit] = await status;
+    if (audit.status === "rejected") throw audit.reason;
+  } finally {
+    page.off("request", boundary);
+  }
+}
+
+async function showUnlock(scene, baseline, focus, confirm) {
+  const { actor, peer, event, surface, hold } = scene;
+  const { id, received, pending } = await beforeConsent(scene, baseline, focus);
+  await acceptWithChecks(actor, peer, event, id, confirm);
   await focus(actor.page);
   await friend(actor, peer, surface, id);
   const unlocked = await position(actor.page);
@@ -194,18 +216,25 @@ async function profileExtras(scene, id) {
 }
 
 export async function exchange(scene) {
+  const { actor, peer, surface } = scene;
+  const readers = [
+    [actor, peer, surface ? "活动发件" : "主页发件"],
+    [peer, actor, surface ? "活动收件" : "主页收件"],
+  ];
+  return protectedViews(readers, (confirm) => walk(scene, confirm));
+}
+
+async function walk(scene, confirm) {
   const { actor, peer, surface, record, folder } = scene;
-  const verifyLocked = beforeApproval(actor.page, peer);
   await openSender(actor, peer, surface);
-  await verifyLocked();
   const baseline = await position(actor.page);
   let result;
   if (record) {
     const movie = await recordFlow(actor.page, folder, "contact", async ({ focus }) => {
-      result = await showUnlock(scene, baseline, focus);
+      result = await showUnlock(scene, baseline, focus, confirm);
     });
     console.info("主页申请录屏", movie.file, movie.seconds, movie.frames);
-  } else result = await showUnlock(scene, baseline, (page) => page.bringToFront());
+  } else result = await showUnlock(scene, baseline, (page) => page.bringToFront(), confirm);
   const { id, received, ...proof } = result;
   await friend(peer, actor, surface, id);
   proof.receiver = receiverPosition(received, await position(peer.page));
