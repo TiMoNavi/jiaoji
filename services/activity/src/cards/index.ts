@@ -15,7 +15,7 @@ import {
   cardReader,
   snapshot,
   openingTime,
-  type Publications,
+  publicationTargets,
   type CardSnapshot,
 } from "./snapshot";
 import { availableToAssistant } from "../opening";
@@ -47,11 +47,11 @@ export function createActivityCards(
   db: Db,
   signups: ActivitySignups,
   events: ActivityEvents,
-  profiles: Publications,
   clock: () => Date = () => new Date(),
 ) {
-  const reader = cardReader(db, signups, events, profiles, clock);
+  const reader = cardReader(db, signups, events, clock);
   return {
+    publicationTargets: (input: ActivityHomeRequest) => publicationTargets(reader, input),
     enabledKinds: ({ event_id }: { event_id: string }) => enabled(db, event_id, clock()),
     async home(input: ActivityHomeRequest) {
       return activityHome(await snapshot(reader, input, "home"));

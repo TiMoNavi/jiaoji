@@ -67,7 +67,6 @@ async function workshop(policy: EventGate["join_policy"] = "open") {
       gates: async () => ({ events: [{ ...gate }] }),
       lockedGate,
     },
-    publications: { publishedUserIds: async () => ({ ids: [], public_ids: [] }) },
     cards: creator.cards,
   });
   await service.found(gate.id, host);

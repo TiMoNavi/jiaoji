@@ -1,5 +1,12 @@
-import type { DiscoveryPerson, ProfileCandidate } from "@jiaoji/schema";
+import {
+  RecommendationProof,
+  type DiscoveryPerson,
+  type InternalApi,
+  type MATCH_INTERNAL,
+  type ProfileCandidate,
+} from "@jiaoji/schema";
 import { recheckPair, type PairSnapshot } from "../evidence";
+import { AppError } from "@jiaoji/server";
 import { authorized } from "../evidence/authorization";
 import { pagesFor, personView } from "./person";
 import type { JournalEntry, JournalRecord } from "../journal";
@@ -53,7 +60,7 @@ export function currentEvidence(pool: Pool, row: JournalRecord, search?: Search)
   return recheckPair(pair(pool, search, row.targetId), row.snapshot);
 }
 
-export async function recommendationDetail(
+async function checkedRecommendation(
   options: DiscoveryOptions,
   actor: string,
   eventId: string,
@@ -63,6 +70,9 @@ export async function recommendationDetail(
   const row = await options.journal.read(actor, eventId, id);
   if (
     !row ||
+    row.viewerId !== actor ||
+    row.eventId !== eventId ||
+    row.targetId === actor ||
     row.recommendationId !== id.toLowerCase() ||
     (target !== undefined && target !== row.targetId)
   )
@@ -70,18 +80,58 @@ export async function recommendationDetail(
   const frame = await readFrame(options.sources, options.clock, actor, eventId, [row.targetId]);
   if (!stillVisible(frame, row) || frame.ended) return null;
   const pool = await gather(options, frame, row.surface);
-  const card = currentEvidence(pool, row, await previous(options, pool, row));
-  return card && { recommendation_id: row.recommendationId, reason: card.reason };
+  const search = await previous(options, pool, row);
+  const card = currentEvidence(pool, row, search);
+  return card && { row, pool, search, reason: card.reason };
 }
 
-export async function validateRecord(
+export async function recommendationDetail(
   options: DiscoveryOptions,
   actor: string,
   eventId: string,
   id: string,
   target?: string,
 ) {
-  return Boolean(await recommendationDetail(options, actor, eventId, id, target));
+  const valid = await checkedRecommendation(options, actor, eventId, id, target);
+  return valid && { recommendation_id: valid.row.recommendationId, reason: valid.reason };
+}
+
+type SourceInput = Parameters<InternalApi<typeof MATCH_INTERNAL>["recommendationSource"]>[0];
+
+/** 给入口的凭据只绑定原推荐和双方本次入场，不携带理由、评分或画像依据。 */
+export async function recommendationSource(options: DiscoveryOptions, input: SourceInput) {
+  const invalid = { available: false, proof: null };
+  const { user_id, event_id, target_id, recommendation_id } = input;
+  try {
+    const valid = await checkedRecommendation(
+      options,
+      user_id,
+      event_id,
+      recommendation_id,
+      target_id,
+    );
+    if (!valid) return invalid;
+    const { row, pool, search } = valid;
+    const latest = await again(options, pool.frame, [target_id]);
+    if (
+      latest.peopleVisibility !== pool.frame.peopleVisibility ||
+      !currentEvidence({ ...pool, frame: latest }, row, search)
+    )
+      return invalid;
+    const proof = RecommendationProof.safeParse({
+      user_id: row.viewerId,
+      event_id: row.eventId,
+      target_id: row.targetId,
+      recommendation_id: row.recommendationId,
+      requester_admission_id: row.viewerAdmissionId,
+      target_admission_id: row.targetAdmissionId,
+    });
+    return proof.success ? { available: true, proof: proof.data } : invalid;
+  } catch (error) {
+    if (!(error instanceof AppError) || error.code === "unavailable")
+      console.warn("暂时无法核对推荐来源，请稍后重新申请");
+    return invalid;
+  }
 }
 
 export function entry(frame: Frame, search: Search, item: Ranked): JournalEntry {
@@ -172,7 +222,7 @@ export async function react(
   id: string,
   reaction: NonNullable<JournalRecord["reaction"]>,
 ) {
-  if (!(await validateRecord(options, actor, eventId, id))) throw stale();
+  if (!(await checkedRecommendation(options, actor, eventId, id))) throw stale();
   if (!(await options.journal.react(actor, eventId, id, reaction))) throw stale();
   return { reaction };
 }

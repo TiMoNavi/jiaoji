@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { Db } from "@jiaoji/db";
 import { createTestDb } from "@jiaoji/db/testing";
 import { ACTIVITY_ROLE, roleStatements } from "@jiaoji/db/roles";
-import { ACTIVITY_INTERNAL, ActivityFeedback } from "@jiaoji/schema";
+import { ACTIVITY_INTERNAL, ACTIVITY_PUBLICATION, ActivityFeedback } from "@jiaoji/schema";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { activityFeedback, feedbackTotals } from "../src/db";
@@ -33,6 +33,7 @@ const owners = {
   copyConfiguration: null,
   enabledKinds: "agent",
   attendance: "match",
+  publicationTargets: "match",
   cards: "match",
   teamContext: "match",
   pool: "match",
@@ -40,11 +41,16 @@ const owners = {
   notificationTarget: null,
   home: "api",
   report: "api",
-} satisfies Record<keyof typeof ACTIVITY_INTERNAL, string | null>;
+} satisfies Record<
+  keyof typeof ACTIVITY_INTERNAL | keyof typeof ACTIVITY_PUBLICATION,
+  string | null
+>;
 
 it("每个内部方法仅对指定服务开放，其他服务即使有本服务的调用资格也被拒绝", async () => {
   const { call, callers } = composition(db);
-  expect(Object.keys(owners).sort()).toEqual(Object.keys(ACTIVITY_INTERNAL).sort());
+  expect(Object.keys(owners).sort()).toEqual(
+    Object.keys({ ...ACTIVITY_INTERNAL, ...ACTIVITY_PUBLICATION }).sort(),
+  );
   for (const [method, owner] of Object.entries(owners)) {
     expect(
       Object.keys(callers).filter((caller) => canCall("activity", caller as ServiceName, method)),
@@ -58,7 +64,7 @@ it("每个内部方法仅对指定服务开放，其他服务即使有本服务�
   expect((await call("api", "unknown")).status).toBe(401);
 });
 
-it("首页不问画像，找人才问画像服务，复盘不把签到集合交给首页或助手", async () => {
+it("首页不问画像，仅找人能取本次发布候选，复盘不把签到集合交给首页或助手", async () => {
   const room = composition(db);
   const input = { event_id: room.id, user_id: room.guests[0]! };
   room.now.setTime(end - 1000);
@@ -68,14 +74,15 @@ it("首页不问画像，找人才问画像服务，复盘不把签到集合交�
   const home = await room.call("api", "home", input);
   expect(home.status).toBe(200);
   expect(await home.json()).toMatchObject({ modules: [{ kind: "checkin", actions: ["scan"] }] });
-  expect(room.profiles).toHaveLength(0);
+  const candidates = await room.call("match", "publicationTargets", input);
+  const published = [{ user_id: input.user_id, admission_id: room.people.get(input.user_id) }];
+  expect(await candidates.json()).toEqual({ targets: published });
+  expect((await room.call("api", "home", { ...input, published })).status).toBe(400);
   expect((await room.call("api", "attendance", input)).status).toBe(401);
   expect((await room.call("match", "cards", input)).status).toBe(422);
-  room.publications.add(input.user_id);
-  const cards = await room.call("match", "cards", input);
+  const cards = await room.call("match", "cards", { ...input, published });
   expect(cards.status).toBe(200);
   expect(await cards.json()).toMatchObject({ items: [] });
-  expect(room.profiles).toEqual([[input.user_id], [input.user_id]]);
   await room.service.act(room.host, room.id, row.id, {
     action: "mark",
     request_id: randomUUID(),
@@ -161,8 +168,8 @@ it("组队入口只取已发布本人所在队的缺口，关闭板块后推荐�
     activity_id: row.id,
   };
   expect((await room.call("match", "teamContext", input)).status).toBe(422);
-  room.publications.add(user_id);
-  const response = await room.call("match", "teamContext", input);
+  const published = [{ user_id, admission_id: room.people.get(user_id) }];
+  const response = await room.call("match", "teamContext", { ...input, published });
   expect(response.status).toBe(200);
   const { team } = ACTIVITY_INTERNAL.teamContext.output.parse(await response.json());
   expect(team.gaps).toEqual(["道具"]);
@@ -170,6 +177,7 @@ it("组队入口只取已发布本人所在队的缺口，关闭板块后推荐�
   await room.service.update(room.host, room.id, row.id, { version: row.version, open: false });
   const stale = await room.call("match", "teamContext", {
     ...input,
+    published,
     source_version: team.source_version,
   });
   expect(stale.status).toBe(422);

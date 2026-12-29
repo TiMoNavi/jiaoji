@@ -156,9 +156,6 @@ async function previousAttendance() {
     db,
     scene.signups,
     { gates: async () => scene.gates },
-    {
-      publishedUserIds: async ({ ids }) => ({ ids, public_ids: [] }),
-    },
     () => new Date(scene.time.millis),
   );
   return { before, task, arrival, tasks, reader };
@@ -171,7 +168,8 @@ it("没有对应入场轮次的历史时间不占用首页进度和新打卡，�
     { kind: "checkin", checked_in: false, actions: ["scan"] },
     { kind: "tasks", done: 0 },
   ]);
-  expect((await reader.cards(input)).items).toMatchObject([
+  const { targets: published } = await reader.publicationTargets(input);
+  expect((await reader.cards({ ...input, published })).items).toMatchObject([
     { kind: "task", actions: ["complete"] },
   ]);
   await scene.mark(staff, arrival.id, guest);
@@ -180,7 +178,7 @@ it("没有对应入场轮次的历史时间不占用首页进度和新打卡，�
     { kind: "checkin", checked_in: true },
     { kind: "tasks", done: 1 },
   ]);
-  expect((await reader.cards(input)).items).toEqual([]);
+  expect((await reader.cards({ ...input, published })).items).toEqual([]);
   expect(await attendance()).toEqual({ enabled: true, user_ids: [guest] });
   for (const board of [arrival, tasks]) {
     const [stored] = await db

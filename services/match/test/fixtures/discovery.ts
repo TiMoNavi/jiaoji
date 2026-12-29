@@ -108,6 +108,7 @@ function remote(s: Situation) {
       {
         id: s.eventId,
         status: "published",
+        people_visibility: "members",
         ends_at: s.ended ? s.at.toISOString() : null,
       },
     ],
@@ -115,21 +116,37 @@ function remote(s: Situation) {
   const { identity, matchEvidence } = publishedProfiles(s);
   return {
     signups: { roster: vi.fn(async () => ({ members: s.members })) },
-    activities: {
-      cards: vi.fn(async () => ({
-        event_id: s.eventId,
-        as_of: s.at.toISOString(),
-        items: s.items,
-      })),
-      teamContext: vi.fn(async () => ({
-        event_id: s.eventId,
-        as_of: s.at.toISOString(),
-        team: s.team,
-      })),
-    },
+    activities: activitySources(s),
     events: { context, gates },
     identity,
-    profiles: { matchEvidence, matchPage },
+    profiles: {
+      matchEvidence,
+      matchPage,
+      publishedUserIds: vi.fn(async ({ ids }: { ids: string[] }) => ({
+        ids: ids.filter((id) => id !== s.actor || s.published),
+        public_ids: [] as string[],
+      })),
+    },
+  };
+}
+
+function activitySources(s: Situation) {
+  return {
+    publicationTargets: vi.fn(async () => ({
+      targets: s.members
+        .filter((row) => row.id === s.actor)
+        .map(({ id, admission_id }) => ({ user_id: id, admission_id: String(admission_id) })),
+    })),
+    cards: vi.fn(async () => ({
+      event_id: s.eventId,
+      as_of: s.at.toISOString(),
+      items: s.items,
+    })),
+    teamContext: vi.fn(async () => ({
+      event_id: s.eventId,
+      as_of: s.at.toISOString(),
+      team: s.team,
+    })),
   };
 }
 

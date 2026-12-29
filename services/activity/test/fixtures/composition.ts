@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { ACTIVITY_INTERNAL } from "@jiaoji/schema";
+import { ACTIVITY_INTERNAL, ACTIVITY_PUBLICATION } from "@jiaoji/schema";
 import { internalGuard, internalHandler } from "@jiaoji/service-kit";
 import type { Db } from "@jiaoji/db";
 import { createApp } from "@jiaoji/server";
@@ -46,16 +46,9 @@ function serviceOptions(room: Room, report: ReturnType<typeof localModule>["repo
   );
   const auth = { token: randomUUID(), callers };
   const { db, events, signups, clock } = room.runtime;
-  const publications = new Set<string>();
-  const profiles: string[][] = [];
-  const reader = {
-    async publishedUserIds({ ids }: { ids: string[] }) {
-      profiles.push(ids);
-      return { ids: ids.filter((id) => publications.has(id)), public_ids: [] };
-    },
-  };
-  const api = createActivityApi(db, signups, report, events, reader, clock);
-  const handler = internalHandler(ACTIVITY_INTERNAL, api, internalGuard("activity", "api", auth));
+  const api = createActivityApi(db, signups, report, events, clock);
+  const contract = { ...ACTIVITY_INTERNAL, ...ACTIVITY_PUBLICATION };
+  const handler = internalHandler(contract, api, internalGuard("activity", "api", auth));
   function call(caller: string, method: string, input: unknown = {}) {
     return handler(
       method,
@@ -69,7 +62,7 @@ function serviceOptions(room: Room, report: ReturnType<typeof localModule>["repo
       }),
     );
   }
-  return { call, api, callers, publications, profiles };
+  return { call, api, callers };
 }
 
 export function composition(db: Db) {
