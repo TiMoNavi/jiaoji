@@ -35,6 +35,12 @@ function section(yaml, host) {
   return block.split(/^ {2}[\w-]+:/m)[0];
 }
 function checkContainers(compose, errors) {
+  for (const name of [...names, "worker"]) {
+    const config = section(compose, name);
+    if (/^ {6}<<:|^ {4}env_file:/m.test(config)) errors.push(name + " 必须逐项声明环境变量");
+    if (name === "worker" && /^ {6}DB_PASSWORD_/m.test(config))
+      errors.push("任务进程不能继承业务登录凭据");
+  }
   for (const host of names) {
     const block = section(compose, host);
     const urls = Array.from(block.matchAll(/^ {6}(\w+)_SERVICE_URL: (.*)$/gm), (m) => [

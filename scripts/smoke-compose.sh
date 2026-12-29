@@ -46,9 +46,9 @@ for path in \
   "/api/match/people/$id"; do
   status=$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 -H 'Cookie: jiaoji_session=smoke' "$gateway$path")
   echo "$status $path"
-  case "$status" in
-    000 | 5*) failed=1 ;;
-  esac
+  expected=401
+  if [ "$path" = "/api/health" ]; then expected=200; fi
+  if [ "$status" != "$expected" ]; then failed=1; fi
 done
 restarted=$($compose ps -a --format '{{.Service}} {{.State}}' | grep -E 'restarting|dead' || true)
 if [ -n "$restarted" ] || [ "$failed" = 1 ]; then

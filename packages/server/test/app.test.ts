@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { AppError, createApp } from "@jiaoji/server";
 
 describe("API 骨架", () => {
@@ -31,4 +31,20 @@ describe("API 骨架", () => {
       error: { code: "version_conflict", details: { current_version: 3 } },
     });
   });
+});
+
+it("本地拼装名单时日志不含邀请码或查询参数", async () => {
+  const { app } = createApp([
+    (api) => api.get("/invites/:code/people", (c) => c.json({ ok: true })),
+  ]);
+  const records = vi.spyOn(process.stdout, "write").mockImplementation(() => true);
+  try {
+    const response = await app.request("/api/invites/FAKE78/people?code=TEST77");
+    expect(response.status).toBe(200);
+    const logged = records.mock.calls.map((args) => String(args[0])).join("");
+    expect(logged).toContain("/api/invites/:code/people");
+    expect(logged).not.toMatch(/FAKE78|TEST77/);
+  } finally {
+    records.mockRestore();
+  }
 });
