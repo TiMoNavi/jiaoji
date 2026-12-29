@@ -6,6 +6,7 @@ import { users } from "@jiaoji/identity/db";
 import { createOnboardingModule } from "@jiaoji/onboarding";
 import type { Db } from "@jiaoji/db";
 import { createTestDb } from "@jiaoji/db/testing";
+import { EMPTY_EVENT_INFO } from "@jiaoji/schema";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApp } from "@jiaoji/server";
@@ -251,16 +252,38 @@ describe("个人主页", () => {
     });
   });
 
+  it("切换登录账号后，旧页面不能上传或删除另一个账号的二维码", async () => {
+    const first = await person("原账号", "original-code");
+    const next = await person("另一位", "other-code");
+    const path = "/me/contact-qrs/social?expected_user_id=";
+    const own = path + next;
+    const old = path + first;
+    expect((await call(next, "PUT", own, undefined, jpeg)).status).toBe(200);
+    const state = () =>
+      call(next, "GET", "/me/contact-qrs/settings").then((response) => response.json());
+    const before = await state();
+    for (const query of [old, own + "&expected_user_id=" + first, path]) {
+      const upload = await call(next, "PUT", query + "&audience=connected", undefined, jpeg);
+      expect(upload.status).toBe(403);
+      expect((await call(next, "DELETE", query)).status).toBe(403);
+      expect(await state()).toEqual(before);
+    }
+    expect((await call(next, "DELETE", own)).status).toBe(204);
+    expect(await state()).toEqual({ user_id: next, items: [] });
+  });
+
   async function joinSameEvent(owner: string, mate: string) {
     const [event] = await db
       .insert(events)
-      .values({ info: {} as never, createdBy: owner })
+      .values({ info: EMPTY_EVENT_INFO, createdBy: owner, status: "published" })
       .returning();
     for (const user of [owner, mate])
-      await db.insert(eventMembers).values({ eventId: event!.id, userId: user, state: "active" });
+      await db
+        .insert(eventMembers)
+        .values({ eventId: event!.id, userId: user, state: "active", joinedAt: new Date() });
   }
 
-  it("联系方式按受众给别人看：公开的人人可见，同场活动的才看得到 event，owner 谁也看不到", async () => {
+  it("匿名读者没有联系方式，登录后按公开、同场和本人分别核验", async () => {
     const owner = await person("主人", "zhuren-5");
     const mate = await person("同场", "tongchang-6");
     const stranger = await person("陌生人", "mosheng-7");
@@ -289,7 +312,7 @@ describe("个人主页", () => {
       (await (await call(viewer, "GET", "/profiles/zhuren-5")).json()).contacts
         .map((c: { kind: string }) => c.kind)
         .sort();
-    expect(await kinds(null)).toEqual(["email"]);
+    expect(await kinds(null)).toEqual([]);
     expect(await kinds(stranger)).toEqual(["email"]);
     expect(await kinds(mate)).toEqual(["email", "wechat_id"]);
     expect(await kinds(owner)).toEqual(["email", "phone", "wechat_id"]);

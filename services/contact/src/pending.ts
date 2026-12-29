@@ -11,19 +11,25 @@ export function involving(userId: string, peerId?: string) {
   );
 }
 
+type Selection = { classify?: boolean; friends?: boolean; sender?: string };
+
+function pendingFilter(selected: SQL | undefined, { friends, sender }: Selection) {
+  const statuses = or(
+    friends ? inArray(grants.status, ["pending", "accepted"]) : eq(grants.status, "pending"),
+    sender ? and(eq(grants.requesterId, sender), eq(grants.status, "ignored")) : undefined,
+  );
+  return and(selected, statuses, eq(grants.via, "request"), isNull(grants.revokedAt));
+}
+
 /** 核对期间可能有人撤回、回应或补留言。以核对后再读的状态为准。 */
 export async function checkedPending(
   db: Db,
   sources: Directory,
   selected: SQL | undefined,
-  { classify = false, friends = false }: { classify?: boolean; friends?: boolean } = {},
+  options: Selection = {},
 ) {
-  const filter = and(
-    selected,
-    friends ? inArray(grants.status, ["pending", "accepted"]) : eq(grants.status, "pending"),
-    eq(grants.via, "request"),
-    isNull(grants.revokedAt),
-  );
+  const { classify, friends, sender } = options;
+  const filter = pendingFilter(selected, options);
   const candidates = await db
     .select({
       id: grants.id,
@@ -47,6 +53,8 @@ export async function checkedPending(
     if (!known.has(row.id)) return false;
     if (friends && row.status === "accepted")
       return inScope(scope, row) && running(scope, row.eventId);
+    if (sender && row.requesterId === sender && row.status === "ignored")
+      return actionable(scope, { ...row, status: "pending" });
     return actionable(scope, row);
   });
 }
@@ -63,7 +71,7 @@ export async function requestList(
     db,
     sources,
     and(eq(grants.eventId, eventId), involving(userId)),
-    { friends },
+    { friends, sender: userId },
   );
   const connected: string[] = [];
   const incoming = [],

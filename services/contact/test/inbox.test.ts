@@ -66,7 +66,7 @@ it("收件人忽略后，发起人只能看到已发送。收件人仍能看到�
   const sent = await request(alice, "GET", "inbox");
   expect(sent.headers.get("cache-control")).toBe("private, no-store");
   expect(await sent.json()).toMatchObject({
-    outgoing: [{ id, status: "sent", targetId: bob, avatar_url: "/api/avatars/he?v=2000" }],
+    outgoing: [{ id, status: "pending", targetId: bob, avatar_url: "/api/avatars/he?v=2000" }],
     contacts: [],
   });
   const received = await request(bob, "GET", "inbox");

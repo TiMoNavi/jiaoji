@@ -1,11 +1,11 @@
 /** 人工发起的联系方式交换请求。AI 只起草来意，不具备发送请求的工具。 */
 import type { ExchangeServices } from "./scope";
 import { sendIntroduction, requestInput } from "./requests";
-import { updateInput, updateIntroduction } from "./mutations";
+import { disconnect, updateInput, updateIntroduction } from "./mutations";
 import { requestList } from "./pending";
 import type { Db } from "@jiaoji/db";
 import { z } from "zod";
-import { AppError, httpGuards } from "@jiaoji/server";
+import { AppError, httpGuards, uuidParam } from "@jiaoji/server";
 import type { ApiModule } from "@jiaoji/server";
 import { createSealer } from "./seal";
 import { readInbox } from "./inbox";
@@ -18,6 +18,11 @@ function registerDecision(
   writer: Writer,
   services: ExchangeServices,
 ) {
+  api.delete("/contacts/friends/:id", async (c) => {
+    c.header("Cache-Control", "private, no-store");
+    await disconnect(db, services, await writer(c), uuidParam(c, "id", "没有这段好友关系"));
+    return c.body(null, 204);
+  });
   api.patch("/contacts/requests/:id", async (c) => {
     const userId = await writer(c);
     const id = z.string().uuid().safeParse(c.req.param("id"));

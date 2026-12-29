@@ -97,7 +97,7 @@ it("先注销或重复注销不让已匿名的历史计数减少，未涉及的�
   await eraseContacts(db, bob);
   expect(await accepted()).toEqual(missing);
   expect(await grants()).toHaveLength(1);
-  expect(await inbox(alice)).toMatchObject({ outgoing: [{ status: "sent" }], contacts: [] });
+  expect(await inbox(alice)).toMatchObject({ outgoing: [{ status: "pending" }], contacts: [] });
   expect(await stats()).toEqual({ sent: 2, accepted: 1 });
   await eraseContacts(db, alice);
   expect(await grants()).toEqual([]);

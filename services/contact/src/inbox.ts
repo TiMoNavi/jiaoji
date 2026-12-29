@@ -75,11 +75,11 @@ function receivedRequests(rows: Incoming) {
 }
 
 function sentRequests(outgoing: Outgoing) {
-  // 被忽略时只给发起人保留“已发送”，不透露对方的选择。
+  // 被跳过的发件与待处理申请的回执完全相同。
   return outgoing.map(({ avatarUpdatedAt, ...row }) => ({
     ...row,
     avatar_url: avatarUrl(row.targetHandle, avatarUpdatedAt),
-    status: row.status === "ignored" ? "sent" : row.status,
+    status: row.status === "ignored" ? "pending" : row.status,
   }));
 }
 
@@ -201,9 +201,11 @@ export async function readInbox(
   const accepted = acceptedRequests(userId, grants, scope.cards);
   const contacts = await connectedContacts(db, userId, sealer, accepted);
   // 读渠道和记访问日志期间也可能跨过截止时刻。
-  const current = grants.filter((grant) =>
-    grant.status === "pending" ? actionable(scope, grant) : inScope(scope, grant),
-  );
+  const current = grants.filter((grant) => {
+    if (grant.status === "ignored" && grant.requesterId === userId)
+      return actionable(scope, { ...grant, status: "pending" });
+    return grant.status === "pending" ? actionable(scope, grant) : inScope(scope, grant);
+  });
   const incoming = incomingRows(
     current.filter((row) => row.targetId === userId),
     scope.cards,
