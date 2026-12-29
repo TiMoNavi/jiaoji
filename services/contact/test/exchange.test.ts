@@ -5,7 +5,7 @@ import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { contactAccessLog, contactChannels, contactGrants } from "../src/db";
 import { eraseContacts } from "../src/public";
-import { contactCallers } from "../src/main";
+import { contactCallers } from "./fixtures/entry";
 import { campus, note } from "./fixtures/campus";
 
 let memory: Awaited<ReturnType<typeof createTestDb>>;
@@ -270,8 +270,7 @@ it("旧请求不推断推荐来源，名册无法证明连续在场时不能恢�
   });
 });
 
-it("推荐、通知只读各自核验接口，不能读渠道或代改资料", () => {
-  const services = { api: "a", profile: "b", match: "c", notify: "d" };
+it("推荐只读三项资格，通知不查联系人，公开资料只查好友关系", () => {
   for (const method of [
     "visibleTo",
     "list",
@@ -283,12 +282,14 @@ it("推荐、通知只读各自核验接口，不能读渠道或代改资料", (
     "removeQr",
     "introductions",
   ]) {
-    expect(Object.keys(contactCallers(method, services))).toEqual(["api"]);
+    expect(contactCallers(method)).toEqual(["api"]);
   }
-  expect(Object.keys(contactCallers("connected", services))).toEqual(["api", "profile"]);
-  expect(Object.keys(contactCallers("notificationTarget", services))).toEqual(["notify"]);
-  for (const method of ["pendingIntroductions", "introductionSource"]) {
-    expect(Object.keys(contactCallers(method, services))).toEqual(["match"]);
+  expect(contactCallers("connected")).toEqual(["profile"]);
+  expect(contactCallers("notificationTarget")).toEqual(["api"]);
+  expect(contactCallers("submitIntroduction")).toEqual(["api"]);
+  expect(contactCallers("introductionSource")).toEqual([]);
+  for (const method of ["pendingIntroductions", "incomingSource", "meetingSource"]) {
+    expect(contactCallers(method)).toEqual(["match"]);
   }
 });
 

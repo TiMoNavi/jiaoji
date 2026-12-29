@@ -3,7 +3,7 @@ import { outbox, type Db } from "@jiaoji/db";
 import { NotificationRequest, type Membership, type NotificationTarget } from "@jiaoji/schema";
 import { createApp } from "@jiaoji/server";
 import { and, eq } from "drizzle-orm";
-import { createContactModule } from "../../src";
+import { contactFixture } from "./entry";
 import { contactGrants } from "../../src/db";
 import { canOpenIntroduction } from "../../src/notifications";
 
@@ -87,7 +87,7 @@ export function sources(event_id: string, people: Map<string, string>) {
 }
 
 function requests(db: Db, services: ReturnType<typeof sources>, sender: string, receiver: string) {
-  const module = createContactModule(
+  const module = contactFixture(
     db,
     async (request) => request.headers.get("user"),
     origin,

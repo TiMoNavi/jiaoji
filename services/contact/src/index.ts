@@ -1,6 +1,6 @@
 /** 人工发起的联系方式交换请求。AI 只起草来意，不具备发送请求的工具。 */
 import type { ExchangeServices } from "./scope";
-import { sendIntroduction, requestInput } from "./requests";
+export { createContactSubmission } from "./requests";
 import { disconnect, updateInput, updateIntroduction } from "./mutations";
 import { requestList } from "./pending";
 import type { Db } from "@jiaoji/db";
@@ -39,24 +39,7 @@ function registerDecision(
   });
 }
 
-function registerRequest(
-  api: Parameters<ApiModule>[0],
-  db: Db,
-  writer: Writer,
-  services: ExchangeServices,
-) {
-  api.post("/contacts/requests", async (c) => {
-    const requesterId = await writer(c);
-    const input = requestInput.safeParse(await c.req.json().catch(() => null));
-    if (!input.success)
-      throw new AppError("validation_failed", "请检查介绍内容", input.error.issues);
-    const result = await sendIntroduction(db, services, requesterId, input.data);
-    c.header("Cache-Control", "no-store");
-    return c.json(result, result.already_sent ? 200 : 201);
-  });
-}
-
-/** 发送介绍请求。忽略请求也只能在收件箱里由收件人操作。 */
+/** 发起申请由入口核实推荐凭据，只有收件箱、回应和解除直接对本人开放。 */
 export function createContactModule(
   db: Db,
   authenticate: (request: Request) => Promise<string | null>,
@@ -90,6 +73,5 @@ export function createContactModule(
       );
     });
     registerDecision(api, db, writer, services);
-    registerRequest(api, db, writer, services);
   };
 }

@@ -315,9 +315,7 @@ it("后台任务只查活动的内部接口并以最新时间为准", async () =
     token: randomUUID(),
     contactKey: randomUUID(),
     identityUrl: origin,
-    signupUrl: origin,
     eventUrl: origin,
-    matchUrl: origin,
     async fetch(url, init) {
       expect(String(url)).toBe(origin + "/internal/event/gates");
       expect(init?.signal).toBeTruthy();

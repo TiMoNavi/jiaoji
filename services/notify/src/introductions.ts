@@ -1,14 +1,7 @@
 import type { Db } from "@jiaoji/db";
-import type { NotificationItem, NotificationOpen } from "@jiaoji/schema";
+import type { IntroductionNotice, NotificationItem, NotificationOpen } from "@jiaoji/schema";
 import { and, asc, eq } from "drizzle-orm";
-import {
-  denied,
-  describe,
-  expired,
-  resolveTarget,
-  unavailable,
-  type NotifySources,
-} from "./access";
+import { denied, describe, expired, resolveTarget, type NotifySources } from "./access";
 import { notifications, type Notification } from "./db";
 
 export function introductionWindow(sources: NotifySources) {
@@ -54,40 +47,19 @@ export async function selectedGroup(db: Db, row: Notification, duration: number)
   return [];
 }
 
-async function verify(sources: NotifySources, rows: Notification[]) {
-  const targets = rows.map((row) => ({ target_id: row.targetId, version: row.version }));
-  const { eventId: event_id, recipientId: user_id } = rows[0]!;
-  if (sources.availableIntroductions) {
-    const { available } = await sources.availableIntroductions({ event_id, user_id, targets });
-    const confirmed = new Set(available.map((entry) => entry.target_id + "/" + entry.version));
-    return rows.filter((row) => confirmed.has(row.targetId + "/" + row.version));
-  }
-  // 同进程的本机装配仍可逐条复核，且不把请求正文或联系渠道带进通知服务。
-  const checks = await Promise.all(
-    targets.map((target) =>
-      sources.notificationTarget?.({
-        ...target,
-        event_id,
-        user_id,
-        kind: "introduction",
-      }),
-    ),
-  );
-  return rows.filter((_, index) => checks[index]?.available === true);
+export function noticeReference(row: Notification): IntroductionNotice | undefined {
+  const { kind, targetId, version } = row;
+  if (kind === "introduction" || kind === "introduction_result")
+    return { kind, target_id: targetId, version };
 }
 
-async function current(sources: NotifySources, rows: Notification[]) {
-  const size = sources.availableIntroductions ? 500 : 8;
-  const valid = new Set<string>();
-  try {
-    for (let offset = 0; offset < rows.length; offset += size) {
-      const result = await verify(sources, rows.slice(offset, offset + size));
-      for (const row of result) valid.add(row.id);
-    }
-  } catch {
-    throw unavailable();
-  }
-  return valid;
+function visibleRows(confirmed: IntroductionNotice[]) {
+  const key = (ref: IntroductionNotice) => [ref.kind, ref.target_id, ref.version].join("/");
+  const valid = new Set(confirmed.map(key));
+  return (row: Notification) => {
+    const target = noticeReference(row);
+    return target !== undefined && valid.has(key(target));
+  };
 }
 
 function groupItem(visible: Notification[]): NotificationItem | undefined {
@@ -106,17 +78,17 @@ function groupItem(visible: Notification[]): NotificationItem | undefined {
   return item;
 }
 
-export async function introductionPage(
-  sources: NotifySources,
+export function introductionPage(
+  confirmed: IntroductionNotice[],
   rows: Notification[],
   duration: number,
   cursor?: string,
 ) {
-  const valid = await current(sources, rows);
+  const visible = visibleRows(confirmed);
   const items: NotificationItem[] = [];
   let unread = 0;
   for (const group of groups(rows, duration)) {
-    const item = groupItem(group.filter((row) => valid.has(row.id)));
+    const item = groupItem(group.filter(visible));
     if (!item) continue;
     if (!item.read_at) unread++;
     // 上页的最后一条即使被撤回，余下的同组来信也不应在下一页重复出现。
@@ -128,15 +100,17 @@ export async function introductionPage(
 export async function openGroup(
   sources: NotifySources,
   group: Notification[],
+  confirmed: IntroductionNotice[],
 ): Promise<NotificationOpen> {
   const selected = group.at(-1);
   if (!selected) return expired();
-  if (group.length === 1) return resolveTarget(sources, selected);
+  const ref = noticeReference(selected);
+  if (!ref) return resolveTarget(sources, selected);
   const rejection = await denied(sources, selected);
   if (rejection) return rejection;
-  const valid = await current(sources, group);
-  if (!valid.size) return expired();
+  if (!group.some(visibleRows(confirmed))) return expired();
   const event_id = selected.eventId;
+  if (group.length === 1) return { status: "available", target: { event_id, ...ref } };
   // 来信减少时也不把原链接改指另一位发起人。合并项不携带个人、原申请编号或时间。
   return {
     status: "available",

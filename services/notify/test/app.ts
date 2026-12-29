@@ -3,6 +3,7 @@ import { NOTIFICATION_TARGET, type NotificationTarget } from "@jiaoji/schema";
 import type { Db } from "@jiaoji/db";
 import { createNotifyModule } from "../src";
 import { targetResolver } from "../src/compose";
+import { entryReads, readRoutes } from "./entry";
 import { createApp, remoteSession } from "@jiaoji/server";
 import { internalClient, internalGuard, internalHandler } from "@jiaoji/service-kit";
 import {
@@ -12,6 +13,8 @@ import {
   IDENTITY_INTERNAL,
   CONTACT_INTERNAL,
   NOTIFY_INTERNAL,
+  NOTIFY_READ,
+  NOTIFY_DELIVERY,
 } from "@jiaoji/schema";
 
 function published(event: string) {
@@ -52,7 +55,7 @@ export function serviceFixture(db: Db, person: string, event: string, check?: Ch
       },
     },
   };
-  const app = createNotifyServiceApp({
+  const app = createEntryApp({
     db,
     token,
     callers: { api: createHash("sha256").update(key).digest("hex") },
@@ -77,7 +80,7 @@ export function serviceFixture(db: Db, person: string, event: string, check?: Ch
   return { app, token, replies };
 }
 
-interface NotifyServiceOptions {
+interface EntryOptions {
   db: Db;
   origin: string;
   identityUrl: string;
@@ -92,40 +95,39 @@ interface NotifyServiceOptions {
   fetch?: typeof fetch;
 }
 
-function clients(options: NotifyServiceOptions) {
+function clients(options: EntryOptions) {
   const at = (url: string) => ({ url, token: options.token, fetch: options.fetch });
   const events = internalClient("event", EVENT_INTERNAL, at(options.eventUrl));
   const activities = internalClient("activity", ACTIVITY_INTERNAL, at(options.activityUrl));
-  const contacts = internalClient("contact", CONTACT_INTERNAL, at(options.contactUrl));
   return {
     identity: internalClient("identity", IDENTITY_INTERNAL, at(options.identityUrl)),
     events,
     signups: internalClient("signup", SIGNUP_INTERNAL, at(options.signupUrl)),
     clock: options.clock,
     introductionWindowMs: options.introductionWindowMs,
-    availableIntroductions: contacts.availableIntroductions,
     notificationTarget: targetResolver({
       event: events.notificationTarget,
       activity: activities.notificationTarget,
-      contact: contacts.notificationTarget,
     }),
   };
 }
 
-function assemble(options: NotifyServiceOptions) {
+function createEntryApp(options: EntryOptions) {
   const sources = clients(options);
   const session = remoteSession(sources.identity);
-  const { register, service } = createNotifyModule(options.db, session, options.origin, sources);
-  const { app } = createApp([register]);
+  const { register, internal } = createNotifyModule(options.db, session, options.origin, sources);
+  const contacts = internalClient("contact", CONTACT_INTERNAL, {
+    url: options.contactUrl,
+    token: options.token,
+    fetch: options.fetch,
+  });
+  const routes = readRoutes(session, options.origin, entryReads(internal, contacts));
+  const { app } = createApp([register, routes]);
   const api = internalHandler(
-    NOTIFY_INTERNAL,
-    { summary: ({ user_id, event_id }) => service.summary(user_id, event_id) },
+    { ...NOTIFY_INTERNAL, ...NOTIFY_READ, ...NOTIFY_DELIVERY },
+    internal,
     internalGuard("notify", "api", options),
   );
   app.post("/internal/notify/:method", (c) => api(c.req.param("method"), c.req.raw));
-  return { app, service, sources };
-}
-
-function createNotifyServiceApp(options: NotifyServiceOptions) {
-  return assemble(options).app;
+  return app;
 }

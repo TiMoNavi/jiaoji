@@ -7,7 +7,7 @@ import { eq } from "drizzle-orm";
 import { Redis } from "ioredis";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createNotifyConsumer } from "../src/consume";
-import { createNotifyService } from "../src/service";
+import { notificationFixture } from "./entry";
 import { serviceFixture } from "./app";
 import { fixture } from "./fixture";
 
@@ -60,7 +60,7 @@ async function recoverUnacknowledged() {
   expect(await recovered.poll()).toBe(1);
   expect(await pending()).toBe(0);
   expect((await service.page(first, event)).items).toHaveLength(0);
-  const restarted = createNotifyService(db, sources);
+  const restarted = notificationFixture(db, sources);
   expect(await restarted.flush()).toBe(1);
   const [item] = (await restarted.page(first, event)).items;
   await restarted.read(first, event, item!.id);
@@ -101,7 +101,7 @@ async function resumeDelivery() {
   sources.identity.cards = original;
   time.now += 60_000;
   const secondWorker = await consumer();
-  const restarted = createNotifyService(db, sources);
+  const restarted = notificationFixture(db, sources);
   await restarted.flush();
   members.set(second, "active");
   await replay();
