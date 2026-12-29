@@ -10,6 +10,8 @@
 
 第四轮的三处都收下，不用再改。这次补充两条要求：第 2 节的 LibreChat，第 3 节的多个子代理。
 
+**同日补充**：先把 15 个业务服务合成 7 个，再做第 3 节的分工。见[服务合并和单向依赖](stop-3-round-5-services.md)。
+
 ## 1. 先看什么
 
 | 顺序 | 文件 | 看什么 |
@@ -83,5 +85,5 @@
 ## 6. 启动提示词
 
 ```text
-/goal 停点 3 已通过，产品方的答复是：“要求 Agent 要走这个 LibreChat，后面的测试可以临时不走这个。另外要求使用多 agent 开发。我觉得可以继续。”先合进最新的 origin/main，读 docs/reviews/stop-3-round-5.md，再按 KICKOFF.md 只做“阶段 3B”，遵守 AGENTS.md。明确要求你开多个子代理并行做，先写分工表再动手。完成条件：KICKOFF.md 的“停点 3B”和这份批复第 5 节列出的每一项都做到，代码已推到 codex/phase-3b，指向 main 的合并请求已打开。满足后立即停止，不开始阶段 4。
+/goal 停点 3 已通过，产品方的答复是：“要求 Agent 要走这个 LibreChat，后面的测试可以临时不走这个。另外要求使用多 agent 开发。我觉得可以继续。”先合进最新的 origin/main，读 docs/reviews/stop-3-round-5.md 和 docs/reviews/stop-3-round-5-services.md，先合并服务，再按 KICKOFF.md 只做“阶段 3B”，遵守 AGENTS.md。明确要求你开多个子代理并行做，先写分工表再动手。完成条件：KICKOFF.md 的“停点 3B”、第五轮批复第 5 节和服务合并补充第 7 节列出的每一项都做到，代码已推到 codex/phase-3b，指向 main 的合并请求已打开。满足后立即停止，不开始阶段 4。
 ```
