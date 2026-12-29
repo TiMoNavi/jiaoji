@@ -12,12 +12,16 @@ export async function markClaimed(tx: Transaction, entry: Entry, userId: string,
     : isNull(entries.claimedAt);
   const [reserved] = await tx
     .update(entries)
-    .set({ status: "claimed", claimedBy: userId, claimedAt })
+    .set({ status: "claimed", claimedBy: userId, claimedAt, legacyAdmissionUserId: null })
     .where(
       and(eq(entries.id, entry.id), eq(entries.status, entry.status), sameClaimant, sameAttempt),
     )
     .returning();
   if (!reserved) throw new AppError("conflict", "这行名单已变动，请刷新后重试");
+  await tx
+    .update(entries)
+    .set({ legacyAdmissionUserId: null })
+    .where(and(eq(entries.eventId, entry.eventId), eq(entries.legacyAdmissionUserId, userId)));
   await tx
     .delete(registrationClearances)
     .where(

@@ -67,6 +67,8 @@ export const entries = rosterSchema.table(
       .$type<"unclaimed" | "awaiting" | "claimed">()
       .notNull()
       .default("unclaimed"),
+    /** 仅迁移时写入。旧版若已成功入场但未回写名单，重试只补归属，不恢复已撤掉的职责。 */
+    legacyAdmissionUserId: uuid("legacy_admission_user_id"),
     claimedBy: uuid("claimed_by"),
     claimedAt: timestamp("claimed_at", { withTimezone: true }),
   },

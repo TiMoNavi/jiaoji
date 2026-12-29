@@ -97,7 +97,7 @@ async function clearChangedProofs(tx: Transaction, existing: Existing, rows: Inc
   if (!changed.length) return;
   await tx
     .update(entries)
-    .set({ codeDigest: null, linkDigest: null })
+    .set({ codeDigest: null, linkDigest: null, legacyAdmissionUserId: null })
     .where(inArray(entries.id, changed));
   await tx.delete(registrationClearances).where(inArray(registrationClearances.entryId, changed));
   await tx.delete(studentApplications).where(inArray(studentApplications.entryId, changed));

@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import { createTestDb } from "@jiaoji/db/testing";
 import { EVENT_INTERNAL } from "@jiaoji/schema";
 import { afterAll, beforeAll, it, expect, vi } from "vitest";
+import { eventOptions } from "../src/main";
 import { createEventApi, eraseEventContent } from "../src/public";
 import { admin, owner, phaseServer } from "./fixtures/phase-app";
 import { riverStudio, times } from "./fixtures/phase-samples";
@@ -229,4 +230,8 @@ it("名单和报名表复核旧暂停与未送达的注销，不牵连清理和�
   await eraseEventContent(db, null, owner);
   expect((await lookup({ event_id: id })).event).toMatchObject({ admissions_closed: true });
   expect(cards).toHaveBeenCalledTimes(2);
+});
+
+it("生产入口未配共享限流时停止启动，即使事件消费关闭也不退回进程内限制", () => {
+  expect(() => eventOptions({ EVENT_CONSUMERS_ENABLED: "0" })).toThrow("缺少 REDIS_URL");
 });

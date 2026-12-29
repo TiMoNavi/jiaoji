@@ -1,5 +1,5 @@
 {
-  "id": "5d7eb0a7-ef07-47e2-8a50-7d73b6bacdac",
+  "id": "45d4f426-509c-4910-8294-a911acf6bfa8",
   "prevId": "4d10392b-047c-4447-bc32-ef74945615f9",
   "version": "7",
   "dialect": "postgresql",
@@ -133,6 +133,12 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'unclaimed'"
+        },
+        "legacy_admission_user_id": {
+          "name": "legacy_admission_user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
         },
         "claimed_by": {
           "name": "claimed_by",

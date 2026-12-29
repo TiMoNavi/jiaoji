@@ -42,10 +42,14 @@ export function createRosterApi(
   };
 }
 
-export async function eraseRosterUser(db: Pick<Db, "delete">, userId: string) {
+export async function eraseRosterUser(db: Pick<Db, "delete" | "update">, userId: string) {
   await db.delete(registrationAnswers).where(eq(registrationAnswers.userId, userId));
   await db.delete(registrationClearances).where(eq(registrationClearances.userId, userId));
   await db.delete(studentApplications).where(eq(studentApplications.userId, userId));
+  await db
+    .update(entries)
+    .set({ legacyAdmissionUserId: null })
+    .where(eq(entries.legacyAdmissionUserId, userId));
   await db.delete(entries).where(eq(entries.claimedBy, userId));
   await db.delete(accessLog).where(eq(accessLog.actorId, userId));
 }

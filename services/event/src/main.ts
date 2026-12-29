@@ -15,9 +15,9 @@ export function createEventServiceApp(options: EventServiceOptions) {
   return routes(modules(options, clients(options)), options);
 }
 
-function fromEnvironment(env: NodeJS.ProcessEnv): EventServiceOptions {
+export function eventOptions(env: NodeJS.ProcessEnv): EventServiceOptions {
   const required = requiredEnv(env);
-  const limits = env.REDIS_URL ? new Redis(env.REDIS_URL) : undefined;
+  const limits = new Redis(required("REDIS_URL"));
   return {
     db: createDb(required("DATABASE_URL")).db,
     origin: new URL(required("AUTH_PUBLIC_ORIGIN")).origin,
@@ -29,8 +29,8 @@ function fromEnvironment(env: NodeJS.ProcessEnv): EventServiceOptions {
     ...serviceAuth(env, "event"),
     objects: createObjectStoreFromEnv(env),
     drafter: createDrafterFromEnv(env),
-    drafts: limits ? redisRateLimiter(limits, "event-draft", DRAFT_RULE) : undefined,
-    attempts: limits ? redisRateLimiter(limits, "roster-claim", ATTEMPTS) : undefined,
+    drafts: redisRateLimiter(limits, "event-draft", DRAFT_RULE),
+    attempts: redisRateLimiter(limits, "roster-claim", ATTEMPTS),
     introductionWindowMs: env.NOTIFY_INTRODUCTION_WINDOW_MS
       ? Number(env.NOTIFY_INTRODUCTION_WINDOW_MS)
       : undefined,
@@ -38,7 +38,7 @@ function fromEnvironment(env: NodeJS.ProcessEnv): EventServiceOptions {
 }
 
 async function main(env = process.env) {
-  const options = fromEnvironment(env);
+  const options = eventOptions(env);
   const group = modules(options, clients(options));
   serveService({
     app: routes(group, options),

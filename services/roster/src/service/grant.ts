@@ -69,7 +69,8 @@ export async function grant(
   if (admits && !active && (await needsRegistration(tx, request))) {
     return { entry, registrationRequired: true, admitted: false };
   }
-  if (admits && (!active || entry.status !== "claimed")) {
+  const recovered = active && entry.legacyAdmissionUserId === userId.toLowerCase();
+  if (admits && !recovered && (!active || entry.status !== "claimed")) {
     const returning = entry.status === "claimed" || state === "left";
     await runtime.signups.admit(
       {
