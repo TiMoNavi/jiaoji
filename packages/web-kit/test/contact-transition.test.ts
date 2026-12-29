@@ -76,19 +76,109 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-function render(source?: string) {
+function render(source?: string, position?: { top: number }) {
   hooks.index = 0;
   const element = ContactPaper({
     surface: { eventId, peerId: targetId },
     viewer,
     profile,
     peer: { eventId, targetId, recommendationId: source },
+    children: source ? "为什么推荐地图同学" : undefined,
+    position,
   });
   const [sheet, footer] = element.type(element.props).props.children;
   const contact: LiveContact = sheet.props.children[0].props.liveContact;
   const flow: ReturnType<typeof useContactFlow> = footer.props.flow;
-  return { contact, flow };
+  return { contact, flow, sheet };
 }
+
+function deferResize() {
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+      disconnect() {}
+    },
+  );
+}
+
+// 390px 视口的实测纸面。详情移除时浏览器先将滚动位置夹在新的文末，再派发 scroll。
+function mobilePaper() {
+  deferResize();
+  const position = { top: 0 };
+  const { sheet } = render(recommendationId, position);
+  let naturalHeight = 938,
+    top = 0;
+  const spacer = {
+    style: { height: "" },
+    getBoundingClientRect: () => ({ top: naturalHeight - top }),
+  };
+  const pane = Object.assign(new EventTarget(), {
+    children: [{}, {}, spacer],
+    clientHeight: 687,
+    getBoundingClientRect: () => ({ top: 0 }),
+  });
+  const height = () => naturalHeight + (parseInt(spacer.style.height) || 0);
+  Object.defineProperties(pane, {
+    scrollHeight: { get: height },
+    scrollTop: {
+      get: () => top,
+      set: (value: number) => {
+        top = Math.min(value, height() - pane.clientHeight);
+      },
+    },
+  });
+  sheet.props.ref.current = pane;
+  sheet.props.children.at(-1).props.ref.current = spacer;
+  function drop(size: number) {
+    pane.children.splice(1, 1);
+    naturalHeight -= size;
+    top = Math.min(top, height() - pane.clientHeight);
+  }
+  return { position, pane, spacer, drop, title: () => 743 - top };
+}
+
+async function readingAfterSend() {
+  const paper = mobilePaper();
+  const { position, pane, title } = paper;
+  await vi.advanceTimersByTimeAsync(0);
+  render(recommendationId, position);
+  Object.assign(pane, { scrollTop: 251 });
+  pane.dispatchEvent(new Event("scroll"));
+  reply = sent;
+  await vi.advanceTimersByTimeAsync(1500);
+  render(recommendationId, position).contact.links[0].choose!();
+  expect(render(recommendationId, position).flow.mode).toBe("hint");
+  expect(title()).toBe(492);
+  return paper;
+}
+
+it("首个已申请入口打开提示后移除推荐理由，布局阶段即恢复标题位置，不等尺寸通知", async () => {
+  const { drop, title, position, spacer } = await readingAfterSend();
+  drop(63);
+  expect(title()).toBe(555);
+  const current = render(undefined, position);
+  expect(current.flow.mode).toBe("hint");
+  expect(title()).toBe(492);
+  expect(spacer.style.height).toBe("63px");
+  current.flow.show();
+  expect(render(undefined, position).flow.mode).toBeUndefined();
+  expect(title()).toBe(492);
+});
+
+it("详情缩短后先收到文末自动回退的滚动事件也不丢位置，读者主动上滚仍可回收余量", async () => {
+  const { drop, title, position, pane, spacer } = await readingAfterSend();
+  drop(116);
+  pane.dispatchEvent(new Event("scroll"));
+  expect(position.top).toBe(251);
+  expect(title()).toBe(492);
+  expect(spacer.style.height).toBe("116px");
+  render(undefined, position);
+  Object.assign(pane, { scrollTop: 102 });
+  pane.dispatchEvent(new Event("scroll"));
+  expect(position.top).toBe(102);
+  expect(spacer.style.height).toBe("");
+});
 
 async function submit() {
   render(recommendationId);
