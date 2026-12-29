@@ -91,8 +91,8 @@ async function register(person, resume) {
 
 export async function account(browser, width, name, resume = false) {
   const target = await createViewer(browser, width);
-  const person = { ...target, name, contact: "sample" + token() };
-  await signIn(person.page, "walk-" + token());
+  const person = { ...target, name, contact: "sample" + token(), hint: "walk-" + token() };
+  await signIn(person.page, person.hint);
   await register(person, resume);
   const me = await person.request("/api/account/me");
   check(me.status === 200 && me.data.display_name === name, "注册后称呼丢失");

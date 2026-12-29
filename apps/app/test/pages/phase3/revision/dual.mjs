@@ -1,5 +1,6 @@
 import { check } from "../../invitation-live-api.mjs";
 import { click, exclude, findUrl, fits, label, until, visit } from "./sandbox.mjs";
+import { chooseGreeting, confirmTopics } from "./draft-probe.mjs";
 import { pairRoom, send } from "./event.mjs";
 import {
   acceptOnce,
@@ -23,7 +24,7 @@ const followUp = "还想聊聊走到拐角时怎么记录误差。";
 const secondReason = "我在画校园导览图，能请教怎么把室内轨迹和路线对齐吗？";
 const editor = (form) => form.getByRole("textbox", { name: "申请理由" });
 
-async function open({ page }, event) {
+export async function openDiscovery({ page }, event) {
   await page.bringToFront();
   await visit(page, findUrl(event.id));
   await page.locator(".jd-yes:enabled").waitFor();
@@ -68,7 +69,7 @@ export async function swipe(page, sign) {
 
 async function draw(person, event, other, privateMarker) {
   const { page } = person;
-  await open(person, event);
+  await openDiscovery(person, event);
   const photo = face(page).locator('.jd-photo img[src^="/api/avatars/"]');
   await photo.evaluate((node) => node.decode());
   check((await photo.getAttribute("src"))?.includes("/api/avatars/"), "自选头像未随授权画像展示");
@@ -96,6 +97,7 @@ async function undo(a, b, event) {
     await face(page).waitFor();
     await swipe(page, 1);
     const form = composer(page);
+    await confirmTopics(form, replay, true);
     await editor(form).fill("临时写下的草稿，不发送。");
     await click(form, "关闭");
     await form.waitFor({ state: "hidden" });
@@ -108,7 +110,7 @@ async function undo(a, b, event) {
   }
 }
 
-async function dispatch(a, b, event, reason, tap = false) {
+async function dispatch(a, b, event, reason, { tap, manual } = {}) {
   const { page } = a;
   const replay = await replayDraft(a, event, b);
   const tracker = observeApplications(page);
@@ -116,7 +118,9 @@ async function dispatch(a, b, event, reason, tap = false) {
     if (tap) await click(page.locator(".jd-act"), "想认识");
     else await swipe(page, 1);
     const form = composer(page);
-    await label(form, "AI 暂时没写好，可以自己写，或换一种说法。").waitFor();
+    if (manual) await chooseGreeting(form, replay);
+    else await confirmTopics(form, replay, true);
+    check(!(await editor(form).inputValue()), "起草失败后应留空让本人手写");
     check(await form.getByRole("button", { name: "发送申请" }).isDisabled(), "空申请不应能发送");
     await editor(form).fill(reason);
     await fits(page);
@@ -183,7 +187,7 @@ async function deferThenRetract(a, b, event, capture) {
     (r) => r.outgoing.length === 0,
     "撤回后自己仍能看到",
   );
-  await open(a, event);
+  await openDiscovery(a, event);
 }
 
 async function putAside(incoming) {
@@ -216,8 +220,8 @@ async function viewIncoming(receiver, sender, scope, reason) {
 }
 
 async function consent(a, b, event) {
-  const id = await dispatch(a, b, event, secondReason, true);
-  await open(b, event);
+  const id = await dispatch(a, b, event, secondReason, { tap: true });
+  await openDiscovery(b, event);
   await checkIncoming(b.page, a, secondReason);
   await swipe(b.page, -1);
   await click(b.page, "撤回上一张");
@@ -232,14 +236,14 @@ async function consent(a, b, event) {
 
 export async function captureDrawer(host, seeker, guest, capture) {
   const event = await pairRoom(host, seeker, guest);
-  await open(seeker, event);
+  await openDiscovery(seeker, event);
   await deferThenRetract(seeker, guest, event, capture);
 }
 
 export async function acceptInDrawer(host, seeker, guest) {
-  const event = await pairRoom(host, seeker, guest);
-  await open(seeker, event);
-  const id = await dispatch(seeker, guest, event, firstReason);
+  const event = await pairRoom(host, seeker, guest, "recommendation_only");
+  await openDiscovery(seeker, event);
+  const id = await dispatch(seeker, guest, event, firstReason, { manual: true });
   const incoming = await drawer(guest, event, /想认识我的/);
   await label(incoming, firstReason).waitFor();
   await readOnClick(guest.page, incoming, "详情", seeker);

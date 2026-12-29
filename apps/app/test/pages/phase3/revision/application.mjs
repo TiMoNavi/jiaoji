@@ -3,47 +3,13 @@ import { button, click, exclude, fits, label, until, visit } from "./sandbox.mjs
 import { send } from "./event.mjs";
 
 const create = "/api/contacts/requests";
-const draft = "/api/conversations/drafts/application";
+export { replayDraft } from "./draft-probe.mjs";
 export const requests = (person, event) => send(person, create + "?event_id=" + event.id);
 const inbox = (person, peer) => send(person, "/api/contacts/inbox?peer_id=" + peer.id);
 export const composer = (page) => page.getByRole("dialog", { name: "好友申请" });
 export const profile = (page, other) =>
   page.getByRole("dialog", { name: other.name + "的完整画像", exact: true });
 export const agreement = "同意后，双方能看到彼此愿意给好友看的联系方式。";
-
-// 只替换独立起草的回包。验证操作和申请的推荐号相同，其他接口始终走临时服务。
-export async function replayDraft({ page }, event, peer, approved) {
-  const refs = new Set();
-  let invalid = false;
-  const onDraft = async (route) => {
-    const request = route.request();
-    const input = request.method() === "POST" && request.postDataJSON();
-    if (
-      !input ||
-      input.event_id !== event.id ||
-      input.target_id !== peer.id ||
-      !/^[0-9a-f-]{36}$/i.test(input.recommendation_id) ||
-      Object.keys(input).some(
-        (key) => !["event_id", "target_id", "recommendation_id", "variant"].includes(key),
-      )
-    ) {
-      invalid = true;
-      return route.abort();
-    }
-    refs.add(input.recommendation_id);
-    return approved
-      ? route.fulfill({ json: approved })
-      : route.fulfill({
-          status: 503,
-          json: { error: { code: "unavailable", message: "请手写申请。" } },
-        });
-  };
-  await page.route(site + draft, onDraft);
-  return {
-    matches: (key) => !invalid && refs.has(key),
-    close: () => page.unroute(site + draft, onDraft),
-  };
-}
 
 export function observeApplications(page) {
   const attempts = [];
@@ -67,6 +33,10 @@ export async function sendChecked(actor, peer, event, reason, tracker, replay) {
   await click(form, "发送申请");
   await form.waitFor({ state: "hidden" });
   await label(actor.page, "已向" + peer.name + "发送申请。").waitFor();
+  return verifyDelivery(actor, peer, event, reason, tracker, replay);
+}
+
+export async function verifyDelivery(actor, peer, event, reason, tracker, replay) {
   const { attempts } = tracker;
   check(attempts.length === 1, "一次点击必须只发出一份申请");
   const [sent] = attempts;
@@ -74,7 +44,8 @@ export async function sendChecked(actor, peer, event, reason, tracker, replay) {
     sent.target_id === peer.id && sent.event_id === event.id && sent.message === reason,
     "申请内容或场次不一致",
   );
-  check(replay.matches(sent.recommendation_id), "起草与发送应对应同一条推荐");
+  if (replay) check(replay.matches(sent.recommendation_id), "起草与发送应对应同一条推荐或主页");
+  else check(!sent.recommendation_id, "从个人主页手写的申请不应指向推荐");
   const result = await until(
     () => requests(peer, event),
     (r) => r.incoming.length === 1,
@@ -154,7 +125,7 @@ export async function readOnClick(page, scope, name, peer) {
 }
 
 // 只把最终交给剪贴板的文本存到本页面内存，不覆盖操作者的系统剪贴板。
-async function copyInPage(page, footer, expected) {
+export async function copyInPage(page, scope, expected) {
   await page.evaluate(() => {
     let text = "";
     Object.defineProperty(navigator, "clipboard", {
@@ -173,8 +144,10 @@ async function copyInPage(page, footer, expected) {
     });
   });
   try {
-    await click(footer, "复制");
-    await button(footer, "已复制").waitFor();
+    const item = scope.locator("#contact .contact-links button").filter({ hasText: expected });
+    check((await item.count()) === 1, "应能逐项复制好友允许显示的文字");
+    await item.click();
+    await label(scope.locator(".jj-contact-bar"), "已复制").waitFor();
     const copied = await page.evaluate(
       async (value) => (await navigator.clipboard.readText()) === value,
       expected,
@@ -200,19 +173,35 @@ export async function assertFriend(person, other, event, id) {
   check((await shared.innerText()).includes(other.contact), "好友栏未重读对方授权");
   await click(row, "完整画像");
   const detail = profile(page, other);
-  const channel = detail.locator(".paper-scroll #contact .contact-links");
-  const footer = detail.locator(".paper-actions .jj-friend-channels");
-  await channel.scrollIntoViewIfNeeded();
-  await channel.waitFor();
-  await footer.waitFor();
-  check((await channel.innerText()).includes(other.contact), "完整画像的联系我缺少好友渠道");
-  check((await footer.innerText()).includes(other.contact), "完整画像的底栏缺少好友渠道");
-  const visible = await footer.evaluate((element) => {
+  await jumpToContact(detail, other.contact);
+  await fits(page);
+  await copyInPage(page, detail, other.contact);
+  await click(detail, "关闭");
+}
+
+export async function jumpToContact(scope, expected) {
+  const footer = scope.locator(".paper-actions.jj-contact-bar");
+  const jump = button(footer, "看联系方式");
+  await jump.waitFor();
+  exclude(await footer.innerText(), expected);
+  check(
+    !(await footer.locator(".jj-friend-channels,.contact-links").count()),
+    "底栏重复列出联系方式",
+  );
+  const visible = await jump.evaluate((element) => {
     const box = element.getBoundingClientRect();
     return box.bottom <= innerHeight + 1 && box.top >= 0;
   });
-  check(visible, "好友渠道未在完整画像的底栏中显示");
-  await fits(page);
-  await copyInPage(page, footer, other.contact);
-  await click(detail, "关闭");
+  check(visible, "好友底栏入口没有显示在屏内");
+  await jump.click();
+  const contact = scope.locator("#contact");
+  await contact.locator(".contact-links").getByText(expected, { exact: false }).waitFor();
+  const focused = await contact.evaluate((node) => {
+    const { x, y, width, height } = node.getBoundingClientRect();
+    return (
+      node === document.activeElement &&
+      node.contains(document.elementFromPoint(x + width / 2, y + height / 2))
+    );
+  });
+  check(focused, "好友底栏没有跳转到说明书的联系我");
 }
