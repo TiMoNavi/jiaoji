@@ -42,6 +42,17 @@ function binding(link: AssistantLink | InterviewLink, module: ConversationModule
   return { eventId: link.eventId, state };
 }
 
+export function profileLink({ eventId, state }: { eventId: string | null; state: unknown }) {
+  const admissionId =
+    state &&
+    typeof state === "object" &&
+    "profileAdmission" in state &&
+    typeof state.profileAdmission === "string"
+      ? state.profileAdmission
+      : null;
+  return { eventId, admissionId };
+}
+
 function boundConversations(db: Db) {
   async function record(id: string, userId: string, modules: ConversationModule[]) {
     const [row] = await db
@@ -64,16 +75,7 @@ function boundConversations(db: Db) {
     },
     async profileScope(id: string, userId: string) {
       const row = await record(id, userId, ["profile"]);
-      if (!row) return null;
-      const { state, eventId } = row;
-      const admissionId =
-        state &&
-        typeof state === "object" &&
-        "profileAdmission" in state &&
-        typeof state.profileAdmission === "string"
-          ? state.profileAdmission
-          : null;
-      return { eventId, admissionId };
+      return row ? profileLink(row) : null;
     },
   };
 }

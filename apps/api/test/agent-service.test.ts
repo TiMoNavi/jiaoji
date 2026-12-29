@@ -2,22 +2,142 @@
  * 对话模块使用自己的受限数据库角色。入口只能核对本人的会话，
  * 其他模块提供远程 AI 工具，卡片由对话模块推送。
  */
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { users } from "@jiaoji/identity/db";
 import { type Db } from "@jiaoji/db";
-import { AGENT_ROLE, roleStatements } from "@jiaoji/db/roles";
+import { AGENT_ROLE, PROFILE_ROLE, roleStatements } from "@jiaoji/db/roles";
 import { createTestDb } from "@jiaoji/db/testing";
 import { AGENT_INTERNAL, TOOL_INTERNAL } from "@jiaoji/schema";
 import { internalClient, internalHandler } from "@jiaoji/service-kit";
 import { Hono } from "hono";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createAgentApi, createConversations } from "@jiaoji/agent/public";
+import { createDialogueServices } from "@jiaoji/agent/compose";
+import { createAgentStore } from "@jiaoji/agent/store";
+import { createProfileServiceApp } from "@jiaoji/profile/main";
 import { type AgentTool } from "@jiaoji/server";
 import { createToolApi, remoteTools } from "@jiaoji/server";
 
 const token = "t".repeat(32);
 const via = (app: Hono): typeof fetch =>
   (async (input, init) => app.request(String(input), init)) as typeof fetch;
+
+function interviewProfile(db: Db, userId: string, credential: string) {
+  const reached: string[] = [];
+  const app = createProfileServiceApp({
+    db,
+    token: randomUUID(),
+    callers: { agent: createHash("sha256").update(credential).digest("hex") },
+    origin: "https://workshop.example.invalid",
+    identityUrl: "http://identity",
+    contactUrl: "http://contact",
+    eventUrl: "http://event",
+    fileUrl: "http://file",
+    fetch: async (input) => {
+      const url = String(input);
+      reached.push(url);
+      if (url === "http://event/internal/signup/currentEvent")
+        return Response.json({ event_id: null });
+      if (url === "http://identity/internal/identity/cards") {
+        const cards = [
+          {
+            id: userId,
+            displayName: "纸桥向导",
+            handle: null,
+            status: "active",
+            avatarUpdatedAt: null,
+          },
+        ];
+        return Response.json({ cards });
+      }
+      throw Error("画像不应回查对话");
+    },
+  });
+  return { app, reached };
+}
+
+async function interviewTurn(db: Db, userId: string, text: string) {
+  const store = createAgentStore(db);
+  const conversationId = randomUUID(),
+    runId = randomUUID();
+  await store.create(conversationId, userId, "profile");
+  await store.begin({
+    userId,
+    conversationId,
+    runId,
+    messageId: randomUUID(),
+    model: "fixture",
+    content: text,
+  });
+  const ctx = {
+    emitUi: async () => randomUUID(),
+    turn: {
+      runId,
+      current: async () => true,
+      claimDraft: async () => false,
+      admissionId: undefined,
+    },
+  };
+  const owner = { userId, conversationId, turn: 1 };
+  return { owner, ctx };
+}
+
+async function profileHandoff(db: Db, profileDb: Db) {
+  const key = randomUUID(),
+    userId = randomUUID();
+  const { app, reached } = interviewProfile(profileDb, userId, key);
+  const { tools } = createDialogueServices({
+    db,
+    token: "agent." + key,
+    eventUrl: "http://event",
+    profileUrl: "http://profile",
+    toolUrls: ["http://profile"],
+    fetch: via(app),
+  });
+  const actual = "我搭过一座纸桥。";
+  const { owner, ctx } = await interviewTurn(db, userId, actual);
+  const proposal = (await tools()).find(({ auditName }) => auditName === "profile.propose")!;
+  const ops = [actual, "我设计过一栋建筑。"].map((text) => ({
+    op: "add",
+    block: "experience",
+    text,
+    origin: "said",
+    quote: text,
+    value: { title: text },
+  }));
+  await expect(
+    proposal.run({ ...owner, userId: randomUUID() }, { ops }, ctx),
+  ).rejects.toMatchObject({ code: "forbidden" });
+  const saved = await proposal.run(owner, { ops }, ctx);
+  expect(saved).toMatchObject({
+    applied: [{ index: 0 }, { index: 1, needs_confirm: true }],
+    rejected: [],
+  });
+  expect(saved).not.toHaveProperty("applied.0.needs_confirm");
+  expect(reached.every((url) => !url.includes("/internal/agent/"))).toBe(true);
+}
+
+it("两个受限账号用正式画像工具核对本人原话，画像服务没有对话库权限", async () => {
+  const agent = await createTestDb();
+  const profile = await createTestDb();
+  try {
+    for (const target of [agent, profile]) {
+      for (const statement of roleStatements) await target.pg.exec(statement);
+    }
+    await agent.pg.exec(`SET ROLE ${AGENT_ROLE}`);
+    await profile.pg.exec(`SET ROLE ${PROFILE_ROLE}`);
+    await profileHandoff(agent.db as unknown as Db, profile.db as unknown as Db);
+    await expect(profile.pg.query("select * from agent.messages")).rejects.toThrow(
+      /permission denied/,
+    );
+    await expect(agent.pg.query("select * from profile.facts")).rejects.toThrow(
+      /permission denied/,
+    );
+  } finally {
+    await agent.pg.close();
+    await profile.pg.close();
+  }
+}, 90000);
 
 function agentReader(db: Db) {
   const app = new Hono();

@@ -175,7 +175,21 @@ it("普通画像访谈只交本人和对话，不附带任何一场活动", asyn
   const { id, body } = await ask("profile", "profile.get_context", {});
   expect(body).toContain("已调用");
   expect(room.gateway).toHaveLength(0);
-  expect(room.received).toEqual([{ userId: room.user, conversationId: id, turn: 1 }]);
+  expect(room.received).toEqual([
+    {
+      userId: room.user,
+      conversationId: id,
+      turn: 1,
+      conversation: {
+        module: "profile",
+        eventId: null,
+        admissionId: null,
+        userTexts: [],
+        userTextCount: 0,
+        latestUserAt: null,
+      },
+    },
+  ]);
 });
 
 it("带活动的访谈工具从本人会话取场次，重入后不能续聊或复用本轮委派", async () => {
@@ -187,7 +201,21 @@ it("带活动的访谈工具从本人会话取场次，重入后不能续聊或�
   expect(initial.body).not.toContain(room.admission);
   const original = await createAgentStore(db).find(room.user, id, "profile");
   expect(original?.eventId).toBe(room.active);
-  expect(room.received).toEqual([{ userId: room.user, conversationId: id, turn: 1 }]);
+  expect(room.received).toEqual([
+    {
+      userId: room.user,
+      conversationId: id,
+      turn: 1,
+      conversation: {
+        module: "profile",
+        eventId: room.active,
+        admissionId: room.admission,
+        userTexts: [],
+        userTextCount: 0,
+        latestUserAt: null,
+      },
+    },
+  ]);
   expect((await ask("profile", tool, {}, id, room.other)).status).toBe(403);
   const resumed = await ask(undefined, tool, {}, id);
   expect(resumed.body).toContain("已调用");
@@ -214,6 +242,20 @@ function invalidDelegations() {
   const assistant = { event_id: randomUUID(), ref: "preset:people", purpose: "activity" };
   return [
     ["无助手的孤立场次", JSON.stringify({ ...owner, eventId: assistant.event_id })],
+    [
+      "缓存夹带访谈原话",
+      JSON.stringify({
+        ...owner,
+        conversation: {
+          module: "profile",
+          eventId: null,
+          admissionId: null,
+          userTexts: ["伪造原话"],
+          userTextCount: 1,
+          latestUserAt: null,
+        },
+      }),
+    ],
     ["与助手冲突的场次", JSON.stringify({ ...owner, assistant, eventId: randomUUID() })],
     ["活动助手没有场次", JSON.stringify({ ...owner, assistant: { ...assistant, event_id: null } })],
     [

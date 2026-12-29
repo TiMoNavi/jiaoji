@@ -1,8 +1,18 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { Db } from "@jiaoji/db";
-import { ALL_TOOLS, TOOL_INTERNAL, capabilityOfTool, toMcpToolName } from "@jiaoji/schema";
-import { agentTool, createToolApi, type Delegation } from "@jiaoji/server";
-import { internalHandler } from "@jiaoji/service-kit";
+import {
+  ALL_TOOLS,
+  TOOL_INTERNAL,
+  capabilityOfTool,
+  toMcpToolName,
+  EVENT_CHAT_INTERNAL,
+  DEFAULT_EVENT_SETTINGS,
+  EMPTY_EVENT_INFO,
+  EventKind,
+  type OwnedEvent,
+} from "@jiaoji/schema";
+import { AppError, agentTool, createToolApi, type Delegation } from "@jiaoji/server";
+import { internalGuard, internalHandler } from "@jiaoji/service-kit";
 import { vi } from "vitest";
 import { createAgentServiceApp } from "../src/main";
 import { applyTurn } from "./retention-turn";
@@ -56,7 +66,13 @@ function workshop() {
     admission: randomUUID(),
     other: randomUUID(),
     user: randomUUID(),
-    token: randomUUID(),
+    token: "agent." + randomUUID(),
+    ended: false,
+    drafts: [] as string[],
+    changes: [] as unknown[],
+    accesses: [] as string[],
+    parallel: false,
+    text: "今天能一起搭桥吗？",
     apiSecret: randomUUID(),
     key: randomUUID(),
     organizer: false,
@@ -66,11 +82,79 @@ function workshop() {
     received: [] as Delegation[],
     selected: [] as string[],
     modelCalls: 0,
-    beforeTool: undefined as (() => void) | undefined,
+    beforeTool: undefined as (() => void | Promise<void>) | undefined,
   };
 }
 type Workshop = ReturnType<typeof workshop>;
 type Api = Awaited<ReturnType<typeof createAgentServiceApp>>["app"];
+
+function agentCredentials(room: Workshop) {
+  return {
+    token: randomUUID(),
+    callers: { agent: createHash("sha256").update(room.token.slice(6)).digest("hex") },
+  };
+}
+
+function eventChat(room: Workshop) {
+  const requireManager = (user: string, event: string) => {
+    if (user !== room.user || event !== room.active || !room.organizer)
+      throw new AppError("not_found", "活动不存在");
+  };
+  return internalHandler(
+    EVENT_CHAT_INTERNAL,
+    {
+      async createChatDraft({ user_id }) {
+        room.drafts.push(user_id);
+        room.organizer = true;
+        return { event_id: room.active };
+      },
+      async chatAccess({ user_id, event_id }) {
+        room.accesses.push(event_id);
+        requireManager(user_id, event_id);
+        return {};
+      },
+      async chat(request) {
+        room.changes.push(request);
+        requireManager(request.user_id, request.event_id);
+        return draft(room.active);
+      },
+    },
+    internalGuard("event", "api", agentCredentials(room)),
+  );
+}
+
+function draft(id: string): OwnedEvent {
+  return {
+    id,
+    status: "draft",
+    code: null,
+    kind: EventKind.options[0]!,
+    audience: "",
+    join_policy: "open",
+    people_visibility: "members",
+    registration_paused: false,
+    join_deadline: null,
+    announcement: "",
+    settings: DEFAULT_EVENT_SETTINGS,
+    info: EMPTY_EVENT_INFO,
+    member_count: 0,
+    pending_count: 0,
+    is_owner: true,
+  };
+}
+
+const profileTools = ALL_TOOLS.filter(
+  (tool) =>
+    tool.namespace === "profile" ||
+    [
+      "ui.ask",
+      "ui.confirm_facts",
+      "ui.open_contact_settings",
+      "ui.set_stage",
+      "ui.show_preview",
+    ].includes(tool.name),
+);
+const eventTools = ALL_TOOLS.filter((tool) => tool.namespace === "event");
 
 function tools(room: Workshop) {
   const receive = async (owner: Delegation) => {
@@ -82,17 +166,21 @@ function tools(room: Workshop) {
     const capability = capabilityOfTool(tool.name);
     return capability?.name === "people.find" || tool.name === "match.event_info";
   });
-  const provider = (list: typeof registered) =>
+  const provider = (module: "profile" | "event" | "match", list: typeof registered) =>
     internalHandler(
       TOOL_INTERNAL,
       createToolApi(list.map((tool) => agentTool(tool, receive))),
-      room.token,
+      internalGuard(module, "tools", agentCredentials(room)),
     );
-  const match = provider(registered);
-  const profile = provider(ALL_TOOLS.filter((tool) => tool.name === "profile.get_context"));
+  // 让错误的服务抢先报同名工具，验证派发依据的是配置中的真实服务地址。
+  const match = provider("match", [...registered, ...profileTools, ...eventTools]);
+  const profile = provider("profile", profileTools);
+  const event = provider("event", eventTools);
   return async (url: URL, request: Request) => {
     const method = url.pathname.split("/").at(-1)!;
+    if (request.redirect !== "error") throw Error("工具不得跟随重定向");
     if (url.origin === endpoints.profileUrl) return profile(method, request);
+    if (url.origin === endpoints.eventUrl) return event(method, request);
     if (url.origin !== endpoints.matchUrl) throw Error("工具被送到错误的服务");
     if (method === "call") {
       const { owner } = TOOL_INTERNAL.call.input.parse(await request.clone().json());
@@ -113,7 +201,7 @@ async function activity(room: Workshop, request: Request, path: string) {
     return Response.json({ event_id: room.other });
   if (path !== "/internal/signup/standing") throw Error("意外的活动请求");
   if (user_id !== room.user || event_id !== room.active) return Response.json({ standing: null });
-  const event = { id: room.active, admission_id: room.admission, ended: false };
+  const event = { id: room.active, admission_id: room.admission, ended: room.ended };
   return Response.json({
     standing: {
       role: room.organizer ? "organizer" : "member",
@@ -134,7 +222,7 @@ async function profileResponse(room: Workshop, request: Request, path: string) {
     };
     const event =
       event_id === room.active && user_id === room.user
-        ? { id: room.active, admission_id: room.admission, ended: false }
+        ? { id: room.active, admission_id: room.admission, ended: room.ended }
         : null;
     return Response.json({ material_ids: [], event });
   }
@@ -145,6 +233,7 @@ async function profileResponse(room: Workshop, request: Request, path: string) {
 // 助手授权走正式实现。只替代其他进程，按目标地址、凭据和方法核对下游请求。
 function mockServices(room: Workshop) {
   const provider = tools(room);
+  const chat = eventChat(room);
   const transport: typeof fetch = async (url, init) => {
     const request = new Request(url, init);
     const target = new URL(request.url);
@@ -152,6 +241,8 @@ function mockServices(room: Workshop) {
     if (request.headers.get("authorization") !== "Bearer " + room.token)
       throw Error("错误的调用凭据");
     if (path.startsWith("/internal/tools/")) return provider(target, request);
+    if (origin === endpoints.eventUrl && path.startsWith("/internal/event/"))
+      return chat(path.split("/").at(-1)!, request);
     if (origin === endpoints.eventUrl) return activity(room, request, path);
     if (origin === endpoints.identityUrl) {
       if (path === "/internal/identity/authenticate") return Response.json({ user_id: room.user });
@@ -197,8 +288,11 @@ function modelRequest(app: Api, room: Workshop, tool: string, input: unknown) {
     if (new URL(String(url)).hostname !== "model.example.invalid") throw new Error("意外的请求");
     room.modelCalls++;
     const wire = JSON.parse(String(init?.body)) as { parent_message_id: string };
-    room.beforeTool?.();
-    const request = await rpc(wire.parent_message_id);
+    await room.beforeTool?.();
+    const [request] = await Promise.all([
+      rpc(wire.parent_message_id),
+      room.parallel ? rpc(wire.parent_message_id) : null,
+    ]);
     const reply = (await request.json()) as { result: { isError: boolean } };
     const content = reply.result.isError ? "已拒绝" : "已调用";
     const data = JSON.stringify({ choices: [{ delta: { content } }] });
@@ -221,11 +315,11 @@ export async function boundWorkshop(db: Db) {
       REDIS_URL: "redis://cache.invalid",
     },
     ...endpoints,
-    toolUrls: [endpoints.matchUrl, endpoints.profileUrl],
+    toolUrls: [endpoints.matchUrl, endpoints.profileUrl, endpoints.eventUrl],
     fetch: mockServices(room),
   });
   async function ask(
-    module: "people" | "activity" | "profile" | undefined,
+    module: "people" | "activity" | "profile" | "event" | undefined,
     tool: string,
     input: unknown,
     id: string = randomUUID(),
@@ -237,7 +331,7 @@ export async function boundWorkshop(db: Db) {
     const response = await app.request("/api/conversations/" + id + "/turns", {
       method: "POST",
       headers: { cookie: "fixture=paper", "content-type": "application/json" },
-      body: JSON.stringify({ text: "今天能一起搭桥吗？", module, event_id }),
+      body: JSON.stringify({ text: room.text, module, event_id }),
     });
     return { id, body: await response.text(), status: response.status };
   }
