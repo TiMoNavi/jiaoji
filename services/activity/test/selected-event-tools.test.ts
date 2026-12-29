@@ -44,10 +44,10 @@ it("现场工具优先用已授权场次，不带场次的旧调用仍用默认�
     user_id: userId,
     verify_event: true,
   });
-  expect(list).toHaveBeenCalledWith(userId, selected);
+  expect(list).toHaveBeenCalledWith(userId, selected, "assistant");
   await ask();
   expect(matchEvent).toHaveBeenCalledTimes(1);
-  expect(list).toHaveBeenLastCalledWith(userId, main);
+  expect(list).toHaveBeenLastCalledWith(userId, main, "assistant");
 });
 
 it("活动结束、无有效入场证明或证明串场，现场工具停止读取，不能转去另一场", async () => {

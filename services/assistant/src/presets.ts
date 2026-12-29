@@ -1,5 +1,5 @@
 /** 系统自带的助手模板（17 第 5.1 节）。主办方没改过配置时就用这里的值。 */
-import type { AssistantPreset, Capability } from "@jiaoji/schema";
+import { CAPABILITIES, type AssistantPreset, type Capability } from "@jiaoji/schema";
 
 export interface Preset {
   name: string;
@@ -17,20 +17,9 @@ export const PRESETS: Record<AssistantPreset, Preset> = {
     rules:
       "你是活动助手。在同一段对话里回答本场日程、队伍、项目等问题，帮参与者找人。按 jiaoji-people-finder 技能进行。分析能力、双方对照或全场分布用 ui.show_skills，不能估算数字。申请只打开窗口，不代写、不代发。",
     skill: "jiaoji-people-finder",
-    capabilities: [
-      "event.info",
-      "event.organizer",
-      "activity.schedule",
-      "activity.teams",
-      "activity.projects",
-      "activity.contest",
-      "activity.games",
-      "activity.mine",
-      "people.find",
-      "people.view",
-      "people.activity",
-      "people.introduce",
-    ],
+    capabilities: CAPABILITIES.filter(
+      (item) => item.audience === "member" && (item.sources ? item.defaultEnabled === true : true),
+    ).map((item) => item.name),
   },
 };
 
