@@ -88,7 +88,9 @@ export async function visitorViews(actor, peer, hold) {
   const guest = await createViewer(page.context().browser(), page.viewportSize().width);
   try {
     await guest.page.setViewportSize(page.viewportSize());
-    await protectedViews([[guest, peer, "访客回跳"]], async () => {
+    let returned = false;
+    const visitor = { page: guest.page, afterLogin: actor.id };
+    await protectedViews([[visitor, peer, "访客回跳", () => returned]], async () => {
       await home(guest, peer);
       await locked(guest, peer, "guest");
       const login = bar(guest.page).getByRole("link", { name: "登录后申请认识" });
@@ -100,10 +102,14 @@ export async function visitorViews(actor, peer, hold) {
       const target = new URL(guest.page.url());
       check(target.origin + target.pathname === mockLogin, "没有进入本机模拟登录");
       target.searchParams.set("login_hint", actor.hint);
-      await guest.page.goto(target.href, { waitUntil: "domcontentloaded" });
-      await guest.page.waitForURL(site + peer.path);
+      await observePanel({ ...guest, id: actor.id }, peer, undefined, "different", async () => {
+        await guest.page.goto(target.href, { waitUntil: "domcontentloaded" });
+        await guest.page.waitForURL(site + peer.path);
+      });
       await label(bar(guest.page), "参加同一场活动后，可以申请").waitFor();
       check((await send(guest, "/api/account/me")).id === actor.id, "登录回跳后账号有误");
+      returned = guest.page.url() === site + peer.path;
+      check(returned, "核对账号时已经离开待申请主页");
     });
   } finally {
     await guest.context.close();

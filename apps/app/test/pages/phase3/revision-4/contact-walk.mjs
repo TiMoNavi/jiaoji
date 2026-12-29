@@ -72,6 +72,12 @@ try {
     error instanceof LiveFailure
       ? error.message
       : error.message?.match(/应返回 \d+，收到 (?:\d+|无状态)/u)?.[0];
-  console.error("联系栏走查中断", error.name, safe ?? "", locations?.slice(0, 4).join(" ") ?? "");
+  const kind =
+    error instanceof LiveFailure
+      ? "LiveFailure"
+      : ["TimeoutError", "TypeError", "AssertionError", "AbortError"].includes(error.name)
+        ? error.name
+        : "Error";
+  console.error("联系栏走查中断", kind, safe ?? "", locations?.slice(0, 4).join(" ") ?? "");
   process.exitCode = 1;
 }

@@ -4,6 +4,7 @@ import { check, site } from "../../invitation-live-api.mjs";
 import { ready, shot } from "../capture.mjs";
 import { exclude, fits } from "../revision/sandbox.mjs";
 import { send } from "../revision/event.mjs";
+import { expectedKinds } from "./contact-delivery.mjs";
 
 export function contactPath(peer, event, byHandle = false) {
   const key = event && !byHandle ? "by-id/" + peer.id : encodeURIComponent(peer.handle);
@@ -15,7 +16,10 @@ export async function observePanel(reader, owner, event, state, navigate, starte
   const path = contactPath(owner, event, state === "incoming");
   const panel = await currentPanel(reader.page, event, site + path, started, navigate);
   check(
-    panel.state === state && panel.viewer_id === reader.id && panel.peer_id === owner.id,
+    panel.state === state &&
+      panel.viewer_id === reader.id &&
+      panel.pub_no === owner.version &&
+      (panel.peer_id === owner.id || (state === "different" && panel.peer_id === undefined)),
     "浏览器未按入口读取当前关系和本人授权",
   );
   if (event) check(panel.event_id === event.id, "浏览器打开了其他场次的联系栏");
@@ -83,10 +87,7 @@ export async function locked(viewer, owner, state, event) {
   if (event)
     check(panel.event_id === event.id && panel.peer_id === owner.id, "联系栏的活动或对象不符");
   const kinds = panel.items.map(({ kind }) => kind).sort();
-  const expected = [
-    ...owner.codes.filter((row) => row.shared).map(({ kind }) => kind),
-    "email",
-  ].sort();
+  const expected = expectedKinds(owner);
   check(isDeepStrictEqual(kinds, expected), "本人可见的项目不应出现在其他人的联系栏");
   check(
     panel.items.every((item) => Object.keys(item).join("") === "kind"),
