@@ -1,7 +1,7 @@
 /** 受限账号可以在同一个进程中处理初步资料。注册后报名由入口接续。 */
 import { randomUUID } from "node:crypto";
 import type { Db } from "@jiaoji/db";
-import { IDENTITY_ROLE, roleStatements } from "@jiaoji/db/roles";
+import { hostRole, roleStatements } from "@jiaoji/db/roles";
 import { createTestDb } from "@jiaoji/db/testing";
 import { finishRegistration, registrationInviteHeader } from "@jiaoji/server";
 import { IDENTITY_INTERNAL, SIGNUP_INTERNAL, ONBOARDING_INTERNAL } from "@jiaoji/schema";
@@ -51,7 +51,7 @@ describe("账号服务单独部署", () => {
   beforeAll(async () => {
     own = await createTestDb();
     for (const statement of roleStatements) await own.pg.exec(statement);
-    await own.pg.exec(`SET ROLE ${IDENTITY_ROLE}`);
+    await own.pg.exec(`SET ROLE ${hostRole("identity")}`);
     const db = own.db as unknown as Db;
 
     peers.post("/internal/signup/join", async (c) => {

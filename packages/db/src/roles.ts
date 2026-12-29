@@ -5,6 +5,8 @@
  * 角色本身不能登录；部署时建一个登录用户并 GRANT 给它（roles 脚本可按环境变量代建）。
  * 每次迁移后重跑一遍（幂等）。
  */
+import { SERVICE_GROUPS, SERVICE_HOSTS, type ServiceHost } from "@jiaoji/schema/service-groups";
+
 export const CONTACT_ROLE = "jiaoji_contact";
 export const MATERIAL_ROLE = "jiaoji_material";
 export const AGENT_ROLE = "jiaoji_agent";
@@ -69,6 +71,20 @@ const serviceStatements = ({ role, schema, emits }: (typeof SERVICE_ROLES)[numbe
     : []),
 ];
 
+/** 原模块角色和旧表保持隔离。组合进程另用组角色，单模块沿用原角色。 */
+export function hostRole(host: ServiceHost) {
+  return "jiaoji_" + host + (SERVICE_GROUPS[host].length > 1 ? "_host" : "");
+}
+function groupStatements(host: ServiceHost) {
+  const modules: readonly string[] = SERVICE_GROUPS[host];
+  if (modules.length === 1) return [];
+  const group = hostRole(host);
+  const roles = SERVICE_ROLES.filter((entry) => modules.includes(entry.schema)).map(
+    (entry) => entry.role,
+  );
+  return [createRole(group), "GRANT " + roles.join(", ") + " TO " + group];
+}
+
 export const roleStatements: string[] = [
   createRole(NO_CONTACTS_ROLE),
   ...[
@@ -85,7 +101,7 @@ export const roleStatements: string[] = [
   ].flatMap((schema) => ownSchema(NO_CONTACTS_ROLE, schema)),
   `REVOKE ALL ON material.material_redactions FROM ${NO_CONTACTS_ROLE}`,
   ...SERVICE_ROLES.flatMap(serviceStatements),
-  "GRANT jiaoji_onboarding TO jiaoji_identity",
+  ...SERVICE_HOSTS.flatMap(groupStatements),
 ];
 
 /**
@@ -93,7 +109,8 @@ export const roleStatements: string[] = [
  * 密码拼进 SQL，所以只收字母、数字、下划线和连字符。
  */
 export function loginStatements(env: Record<string, string | undefined>): string[] {
-  return SERVICE_ROLES.map((entry) => entry.role).flatMap((role) => {
+  return SERVICE_HOSTS.flatMap((host) => {
+    const role = "jiaoji_" + host;
     const variable = `DB_PASSWORD_${role.replace("jiaoji_", "").toUpperCase()}`;
     const password = env[variable];
     if (!password) return [];
@@ -104,7 +121,7 @@ export function loginStatements(env: Record<string, string | undefined>): string
     return [
       createRole(login),
       `ALTER ROLE ${login} LOGIN PASSWORD '${password}'`,
-      `GRANT ${role} TO ${login}`,
+      `GRANT ${hostRole(host)} TO ${login}`,
     ];
   });
 }

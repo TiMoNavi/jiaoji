@@ -12,7 +12,7 @@ import {
 import { EventContext, EventPhase, EventProfile } from "../lens";
 import { EventTemplateId } from "../phase-guide";
 import { ActivityOrganizerOutput } from "../mcp/activity";
-import { method, query } from "./common";
+import { Done, method, query } from "./common";
 import { NOTIFICATION_TARGET } from "./notify";
 
 /** 报名服务判断能不能报名、名额和截止时间时要看的几项 */
@@ -79,6 +79,19 @@ export const RetentionPage = z.strictObject({
 });
 export type RetentionPage = z.infer<typeof RetentionPage>;
 
+/** 只有对话组可提交。本人会话由对话组核对，活动组另核对管理权。 */
+export const EVENT_CHAT_INTERNAL = {
+  chatAccess: query(viewer, Done),
+  createChatDraft: method(z.strictObject({ user_id: Uuid }), z.strictObject({ event_id: Uuid })),
+  chat: method(
+    viewer.extend({
+      conversation_id: Uuid,
+      decision: z.strictObject({ id: Uuid, apply: z.boolean() }).optional(),
+    }),
+    OwnedEvent,
+  ),
+};
+
 export const EVENT_INTERNAL = {
   /** 仅供清理任务，按编号分页读取结束满 30 天的活动。 */
   retentionDue: query(RetentionPageRequest, RetentionPage),
@@ -88,12 +101,6 @@ export const EVENT_INTERNAL = {
   memberHome: query(viewer, z.object({ event: HomeEvent.nullable() })),
   /** 只读当前海报。草稿仅允许管理者，发布后允许已入场成员。 */
   readPoster: query(viewer, currentPoster),
-  /** 报名服务用最新的活动设置处理一次申请。变更规则时须重查途中完成的申请。 */
-  beginJoin: method(
-    z.object({ invite_code: z.string().max(20) }),
-    z.object({ token: Uuid, event: EventGate.nullable() }),
-  ),
-  finishJoin: method(z.object({ token: Uuid }), z.object({})),
   /** 凭邀请码取已发布活动的公开内容；码无效为 null */
   invite: query(z.object({ code: z.string().max(20) }), z.object({ invite: Invite.nullable() })),
   /** 当前海报。提问的人不能管理这场活动时按活动不存在处理 */
@@ -122,10 +129,4 @@ export const EVENT_INTERNAL = {
       event: RosterEvent.nullable(),
     }),
   ),
-  /** 短时保留本场入场设置，防止导入/删除名单和切换入场方式互相覆盖。 */
-  beginRosterChange: method(
-    z.object({ event_id: Uuid }),
-    z.object({ token: Uuid, event: RosterEvent }),
-  ),
-  finishRosterChange: method(z.object({ event_id: Uuid, token: Uuid }), z.object({})),
 };
