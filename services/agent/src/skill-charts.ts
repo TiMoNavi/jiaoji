@@ -1,8 +1,15 @@
-import { SkillChartRef, UiShowSkillsArgs, type UiDirective, type SseEvent } from "@jiaoji/schema";
+import {
+  capabilityOfTool,
+  SkillChartRef,
+  UiShowSkillsArgs,
+  type UiDirective,
+  type SseEvent,
+} from "@jiaoji/schema";
 import { AppError } from "@jiaoji/server";
 import { eventsAfter, type Redis } from "./replay";
 import { cardUsers } from "./people-check";
 import { authorizeChart, type Session } from "./session";
+import { fetchChart, type Recorded, type ReviewNote } from "./answers/chart-review";
 
 function expired(): never {
   throw new AppError("forbidden", "找不到本次对话里对应的卡片，请重新提问");
@@ -14,6 +21,7 @@ async function scan(
   id: string,
   visit: (directive: UiDirective, event: SseEvent) => void,
   after = 0,
+  review?: (event: Recorded) => void,
 ) {
   let cursor = after;
   // replay.ts 的流最多保留 2048 条，每次取 128 条。
@@ -23,27 +31,58 @@ async function scan(
       if (event.id <= cursor) continue;
       if (after && (event.type === "message.started" || event.type === "message.done")) expired();
       if (event.type === "ui.directive") visit(event.data, event);
+      review?.(event);
     }
     if (events.length < 128) return;
     cursor = events.at(-1)!.id;
   }
 }
 
+function rememberRead(access: { people: boolean; activity: boolean }, event: SseEvent) {
+  if (event.type !== "tool.finished" || !event.data.ok) return;
+  const name = event.data.tool;
+  const scope = capabilityOfTool(name);
+  if (
+    scope?.effect !== "read" ||
+    name.startsWith("ui.") ||
+    name === "match.find" ||
+    name === "match.browse" ||
+    name === "match.feedback"
+  )
+    return;
+  if (scope.name.startsWith("people.")) access.people = true;
+  else access.activity = true;
+}
+
 // 一段会话同一时间只有一轮持锁写入。只认本轮开始后真正写入事件流的图表指令。
-export async function currentCharts(redis: Redis, id: string, eventId: string, after: number) {
+export async function currentResults(redis: Redis, id: string, eventId: string, after: number) {
   if (!Number.isSafeInteger(after) || after <= 0) expired();
-  const result: { ref: SkillChartRef; event: SseEvent }[] = [];
+  const charts: { ref: SkillChartRef; key: string; event: SseEvent }[] = [];
+  let found:
+    { card: Extract<UiDirective, { tool: "ui.show_people" }>; event: SseEvent } | undefined;
+  let missing: ReviewNote["missingPeople"];
+  let chartAttempt = false;
+  const access = { people: false, activity: false };
   await scan(
     redis,
     id,
     (directive, event) => {
+      if (directive.tool === "ui.show_people" && directive.args.people.length)
+        found = { card: directive, event };
       if (directive.tool !== "ui.show_skills") return;
       const ref = directive.args;
-      if (ref.event_id === eventId && ref.conversation_id === id) result.push({ ref, event });
+      if (ref.event_id === eventId && ref.conversation_id === id)
+        charts.push({ ref, key: directive.directive_id, event });
     },
     after,
+    (event) => {
+      if (event.type !== "tool.finished" && event.type !== "tool.started") return;
+      rememberRead(access, event);
+      if (event.data.tool === "ui.show_skills") chartAttempt = true;
+      if (event.data.tool === "match.find") missing = event.missingPeople ?? "unavailable";
+    },
   );
-  return result;
+  return { charts, found, missing, chartAttempt, access };
 }
 
 // 上下文只保存对话正文。后续轮次按简卡序号定位，不能把成员自行填写的文字拼进系统指令。
@@ -53,9 +92,11 @@ export async function recentTargets(redis: Redis, id: string, question: string) 
         event: SseEvent;
         content: string;
         entries: { id: string; position: number; named: boolean }[];
+        selected?: string;
       }
     | undefined;
   await scan(redis, id, (card, event) => {
+    if (card.tool === "ui.show_skills" && latest) latest.selected = card.args.person_id;
     if (card.tool !== "ui.show_people") return;
     const entries = card.args.people.map(({ id, name }, index) => ({
       position: index + 1,
@@ -116,22 +157,16 @@ export async function readChart(session: Session, redis: Redis, body: unknown) {
   const parsed = SkillChartRef.safeParse(body);
   if (!parsed.success || parsed.data.conversation_id !== session.id)
     throw new AppError("validation_failed", "图表和对话不一致，请从原对话重新打开");
-  const { matches, userId } = session;
+  const { matches } = session;
   if (!matches?.skillChart) throw new AppError("unavailable", "图表暂时无法使用，请稍后重试");
   const chart = parsed.data;
   await authorizeChart(session, chart);
   await issued(redis, chart);
-  const result = await matches.skillChart({ user_id: userId, chart }).catch((error) => {
+  const result = await fetchChart(session, chart).catch((error) => {
     if (error instanceof AppError && ["forbidden", "conflict", "not_found"].includes(error.code))
       throw new AppError("forbidden", "图表已收起，请核对本场名单权限或重新找人");
     throw new AppError("unavailable", "暂时无法核对图表，请稍后重试");
   });
   await authorizeChart(session, chart);
-  if (
-    result.kind !== chart.kind ||
-    (chart.person_id && result.people.at(-1)?.id !== chart.person_id) ||
-    result.people.some((person) => person.self !== (person.id === userId))
-  )
-    expired();
   return result;
 }

@@ -1,9 +1,11 @@
 import { randomUUID } from "node:crypto";
 import type { Db } from "@jiaoji/db";
+import { MatchFindOutput, UiDirective } from "@jiaoji/schema";
 import { createTestDb } from "@jiaoji/db/testing";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { MatchError } from "../src/service";
-import { guarded } from "./fixtures/authorized-dialogue";
+import { guarded, query } from "./fixtures/authorized-dialogue";
+import { createMatchTools } from "../src/tools";
 import { fact, needs } from "./fixtures/evidence-input";
 
 let database: Awaited<ReturnType<typeof createTestDb>>;
@@ -58,6 +60,8 @@ it("从服务端绑定的活动找人，按本人核算模型用量并用刚核�
   const brief = result.people[0]!;
   expect(brief.id).toBe(s.target);
   expect(brief.reason).toMatch(/室内定位.*路线图/);
+  expect(brief.evidence).toBe(s.other.cite[0]!.text);
+  expect(brief.evidence).not.toContain("路线图");
   expect(brief.recommendation_id).toBeTruthy();
   expect(defaults).not.toHaveBeenCalled();
   expect(await visible()).toBe(true);
@@ -74,11 +78,37 @@ it("从服务端绑定的活动找人，按本人核算模型用量并用刚核�
   );
 });
 
+it("实际找人工具与展示简卡保留同一份本人原话，只在界面一侧带头像和主页入口", async () => {
+  const { s, match, owner } = guarded(db);
+  const tool = createMatchTools(match).find((entry) => entry.auditName === "match.find")!;
+  const cards: UiDirective[] = [];
+  const value = await tool.run(
+    { ...owner, turn: 1 },
+    { query },
+    {
+      async emitUi(directive) {
+        const directive_id = randomUUID();
+        cards.push(UiDirective.parse({ ...directive, directive_id }));
+        return directive_id;
+      },
+    },
+  );
+  const result = MatchFindOutput.parse(value);
+  const [card] = cards;
+  if (card?.tool !== "ui.show_people") throw new Error("缺少简卡");
+  expect(card.args.run_id).toBe(result.run_id);
+  expect(result.people[0]?.evidence).toBe(s.other.cite[0]!.text);
+  expect(result.people).toEqual(
+    card.args.people.map(({ page: _page, handle: _handle, ...brief }) => brief),
+  );
+});
+
 it("只浏览也复验排序依据；换方向的私密意向不进模型，浏览不会双扣曝光", async () => {
   const { s, browse, visible, chat, claim } = guarded(db);
   s.needs.set(s.target, needs("把误差记录画成路线图", true));
   const result = await browse();
   expect(result.people[0]?.reason).toContain("室内定位");
+  expect(result.people[0]?.evidence).toBeUndefined();
   expect(JSON.stringify(result.people)).not.toMatch(/误差记录|路线图|互补/);
   expect(chat).not.toHaveBeenCalled();
   expect(claim).toHaveBeenCalledTimes(1);

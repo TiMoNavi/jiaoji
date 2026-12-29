@@ -1,15 +1,18 @@
 import type { PersonBrief } from "@jiaoji/schema";
 import { deliver } from "../discovery/delivery";
-import { forDialogue, type Search } from "../discovery/direction";
+import { forDialogue, pair, type Pool, type Search } from "../discovery/direction";
 import { candidates, type Ranked } from "../discovery/ranking";
+import { recheckPair } from "../evidence";
+import { authorized } from "../evidence/authorization";
 import { redactForModel } from "../safety";
 import { MatchError } from "../service/results";
 import { approvedFields, photoForBrief } from "../service/brief-view";
 import type { DialogueDelivery, RunRecord } from "../service/types";
 import { matchContext, type MatchCard } from "../types";
+import { modelFact } from "../verify";
 import { expired, gatherDialogue, type Dialogue } from "./access";
 
-type Batch = { search: Search; ranked: Ranked[] };
+type Batch = { search: Search; ranked: Ranked[]; pool: Pool };
 
 async function plan(scope: Dialogue, cards: MatchCard[], query?: string): Promise<Batch> {
   const { policy, frame, owner } = scope;
@@ -21,7 +24,29 @@ async function plan(scope: Dialogue, cards: MatchCard[], query?: string): Promis
     cards.filter((card) => card.eventId === frame.event.id).map((card) => card.userId),
   );
   const ranked = candidates(pool, search, excluded).filter((item) => present.has(item.userId));
-  return { search, ranked };
+  return { search, ranked, pool };
+}
+
+// 只给本次找人回答带原话。简卡短理由可能有改写，不能把它当作本人说过的话。
+function answerQuote({ pool, search, ranked }: Batch, brief: PersonBrief | undefined) {
+  if (!brief) return {};
+  const { id } = brief;
+  const profile = pool.frame.people.get(id);
+  const selected = ranked.find((row) => row.userId === id);
+  if (!profile || !selected) return {};
+  const proof = recheckPair(pair(pool, search, id), selected.snapshot);
+  if (!proof) return {};
+  const context = matchContext(pool.frame.event);
+  const facts = authorized(profile).quotable.filter(
+    (fact) => fact.text.length <= 200 && modelFact(fact, context)?.text === fact.text,
+  );
+  const fragment = brief.evidence;
+  const sources = fragment ? facts.filter((fact) => fact.text.includes(fragment)) : [];
+  const cited =
+    sources.find((fact) => fact.text === fragment) ??
+    (sources.length === 1 ? sources[0] : undefined);
+  const fact = cited ?? facts.find((item) => proof.fact_ids.includes(item.id));
+  return fact ? { evidence: fact.text } : {};
 }
 
 async function descriptions(
@@ -47,6 +72,7 @@ async function descriptions(
       id,
       name: display_name.slice(0, 40),
       ...approvedFields(frame.people.get(id), matchContext(frame.event)),
+      ...answerQuote(batch, brief),
       ...(brief?.angle ? { angle: brief.angle } : {}),
       ...(brief?.fit ? { fit: brief.fit } : {}),
       ...photoForBrief(display_name, frame.event.id, frame.people.get(id)?.pub_no, card?.avatar),

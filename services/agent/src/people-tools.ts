@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import {
   MatchFeedbackArgs,
   MatchGetPersonArgs,
@@ -10,12 +11,22 @@ import {
 } from "@jiaoji/schema";
 import { AppError } from "@jiaoji/server";
 import { cardUsers, checkPeople, type Review } from "./people-check";
+import { chartKey, fetchChart } from "./answers/chart-review";
+import { chartEvidence, peopleEvidence } from "./answers";
+import type { Evidence } from "./answers/evidence";
 
 type ToolOutput = Omit<
   Awaited<ReturnType<InternalApi<typeof ASSISTANT_INTERNAL>["call"]>>,
   "denied"
 >;
 const briefId = PersonBrief.pick({ id: true });
+const answerPeople = PersonBrief.pick({
+  id: true,
+  name: true,
+  evidence: true,
+  tagline: true,
+  fit: true,
+}).array();
 
 function expired(): never {
   throw new AppError("forbidden", "请先在本场找人，再查看本次对话中的成员");
@@ -64,6 +75,26 @@ function checkChart(result: ToolOutput, input: unknown, id: string, eventId: str
     args.person_id !== choice.person_id
   )
     expired();
+  return args;
+}
+
+type Proof = { conclusion: Evidence; key?: string };
+
+function findProof({ directives, output }: ToolOutput) {
+  if (!output || typeof output !== "object" || !("value" in output)) expired();
+  const value = output.value;
+  if (!value || typeof value !== "object" || !("people" in value)) expired();
+  const people = answerPeople.parse(value.people);
+  if (!people.length && !directives.length) return;
+  const [card] = directives;
+  if (directives.length !== 1 || !card || typeof card !== "object") expired();
+  const action = UiDirective.parse({ ...card, directive_id: "pending" });
+  if (action.tool !== "ui.show_people") expired();
+  const { args } = action;
+  // 简卡可单独携带头像，但同批人选、顺序和每个人获准复述的文字必须一致。
+  if (!isDeepStrictEqual(answerPeople.parse(args.people), people)) expired();
+  if (!args.run_id || !("run_id" in value) || args.run_id !== value.run_id) expired();
+  return { conclusion: peopleEvidence(args.people) };
 }
 
 function deliveredIds({ output, directives }: ToolOutput) {
@@ -104,10 +135,15 @@ export async function preparePeopleTool(
   const discovery = tool === "match.find" || tool === "match.browse";
   return async (result: ToolOutput) => {
     const outputIds = deliveredIds(result);
+    let proof: Proof | undefined;
     if (outputIds) {
       if (!discovery && outputIds.some((id) => !prior.includes(id))) expired();
-      if (tool === "ui.show_skills") checkChart(result, input, review.id, eventId);
-      else {
+      if (tool === "ui.show_skills") {
+        const ref = checkChart(result, input, review.id, eventId);
+        const chart = await fetchChart(review, ref);
+        proof = { conclusion: chartEvidence(chart), key: chartKey(chart) };
+      } else {
+        if (tool === "match.find") proof = findProof(result);
         const ids = [...new Set([...requested, ...outputIds])];
         // 即使没有下发卡片，模型后续也可能在文字里提到浏览过的成员。
         await review.store.rememberPeople(review.id, review.userId, eventId, ids);
@@ -115,5 +151,6 @@ export async function preparePeopleTool(
     }
     const confirmed = await checkPeople(review, eventId);
     if (outputIds?.some((id) => !confirmed.includes(id))) expired();
+    return proof;
   };
 }

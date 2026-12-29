@@ -45,21 +45,24 @@ it.each([
   async (module, tool, input) => {
     const { ask, room } = await boundWorkshop(db);
     const { body, id } = await ask(module, tool, input);
-    expect(body).toContain("已调用");
+    // 找人工具在样例里返回空名单，显示真实结果，不照搬模型的调用回执。
+    const reply = module === "people" ? "这次没有找到合适的人选" : "已调用";
+    expect(body).toContain(reply);
+    expect(body).toContain('"ok":true');
     const owner = { userId: room.user, conversationId: id, turn: 1, eventId: room.active };
     expect(room.gateway).toEqual([owner]);
     expect(room.received).toEqual([owner]);
     expect(room.selected).toEqual([room.active]);
     expect(body).not.toContain(room.active);
     const repeated = await ask(undefined, tool, input, id);
-    expect(repeated.body).toContain("已调用");
+    expect(repeated.body).toContain(reply);
     expect(room.received[1]).toEqual({ ...owner, turn: 3 });
     const previous = room.active;
     room.active = room.other;
     expect((await ask(module, tool, input, id)).status).toBe(403);
     expect(room.modelCalls).toBe(2);
     const next = await ask(module, tool, input);
-    expect(next.body).toContain("已调用");
+    expect(next.body).toContain(reply);
     expect(room.selected).toEqual([previous, previous, room.active]);
     expect(room.received[2]).toMatchObject({ conversationId: next.id, eventId: room.active });
   },
@@ -70,7 +73,9 @@ it.each(["event_id", "eventId", "owner"])("工具参数中的 %s 不能另选活
   const { room, ask } = await boundWorkshop(db);
   const value = key === "owner" ? { eventId: room.other } : room.other;
   const result = await ask("people", "match.find", { query: "帮我找搭档", [key]: value });
-  expect(result.body).toContain("已拒绝");
+  expect(result.body).toContain("这次没能核对本场人选");
+  expect(result.body).toContain('"ok":false');
+  expect(result.body).not.toContain("已调用");
   expect(room.gateway).toHaveLength(0);
   expect(room.received).toHaveLength(0);
 });

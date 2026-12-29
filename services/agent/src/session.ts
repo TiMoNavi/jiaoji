@@ -5,6 +5,7 @@ import type { ProfileSelection } from "./interview-materials";
 import { interviewLink, profileSession } from "./session-profile";
 import { checkPeople, confirmCards, type Review } from "./people-check";
 import type { ConversationModule } from "./store";
+import { chartEnabled, restoreChartReplies, type Recorded } from "./answers/chart-review";
 
 type AssistantModule = "people" | "activity";
 export interface Session extends Review {
@@ -104,8 +105,14 @@ export async function authorizeChart(session: Session, chart: SkillChartRef) {
 }
 
 function verifyAgain(session: Session, module: AssistantModule, review: boolean): Recheck {
-  return async (events) => {
+  return async (events?: Recorded[]) => {
     const assistant = await authorized(session, module, review, undefined, events);
+    if (module === "people" && events?.some((item) => item.chartReply)) {
+      const allowed = chartEnabled(assistant);
+      await restoreChartReplies(session, assistant, events);
+      const confirmed = await authorized(session, module, review, undefined, events);
+      if (allowed && !chartEnabled(confirmed)) denied();
+    }
     await sameAccount(session);
     return assistant;
   };
@@ -138,7 +145,7 @@ export async function submitSession(session: Session, asked?: ConversationModule
   const bound = initial ? target : await scoped(session);
   const assistant = await authorized(bound, module, false, initial);
   const recheck = verifyAgain(bound, module, false);
-  return { module, assistant, recheck };
+  return { module, assistant, recheck, matches: session.matches };
 }
 
 export async function reviewSession(session: Session) {

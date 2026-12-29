@@ -30,6 +30,7 @@ type PeopleProps = {
   userId?: string;
   allowIntroduce?: boolean;
   hasReply?: boolean;
+  conclusion?: string;
   directive: PeopleDirective;
   claimOpen?: () => boolean;
   say: (text: string) => void;
@@ -147,9 +148,27 @@ function card(props: PeopleProps, actions: PeopleActions, reopen: () => void) {
   }
 }
 
-function chartCard({ userId, eventId, conversationId }: PeopleProps, chart: SkillChartRef) {
+function chartCard(
+  { userId, eventId, conversationId, directive, conclusion }: PeopleProps,
+  chart: SkillChartRef,
+) {
   if (!userId || chart.event_id !== eventId || chart.conversation_id !== conversationId)
     return null;
-  const key = [userId, eventId, conversationId, chart.kind, chart.person_id].join(":");
-  return <SkillChartCard key={key} chart={chart} userId={userId} />;
+  const key = [
+    userId,
+    eventId,
+    conversationId,
+    chart.kind,
+    chart.person_id,
+    directive.directive_id,
+  ].join(":");
+  return (
+    <SkillChartCard
+      key={key}
+      chart={chart}
+      userId={userId}
+      stamp={directive.directive_id}
+      conclusion={conclusion}
+    />
+  );
 }

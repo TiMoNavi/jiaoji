@@ -1,9 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { createApp } from "@jiaoji/server";
-import type { ResolvedAssistant } from "@jiaoji/schema";
+import type { ResolvedAssistant, SkillChart } from "@jiaoji/schema";
 import { expect, it, vi } from "vitest";
 import { conversationRoutes } from "../src/conversations";
 import type { TurnRuntime } from "../src/turn";
+import { chartKey } from "../src/answers/chart-review";
+import { chartEvidence, chartReply } from "../src/answers";
+import { sampleChart } from "./chart-harness";
 
 const person = { id: randomUUID(), name: "虚构的工坊向导" };
 const messageId = randomUUID();
@@ -60,7 +63,7 @@ function fixture(purpose: "people" | "activity" = "people", disconnected = false
   const context = credentials(purpose);
   const { authenticate, assistants, store, matches, id } = context;
   const runtime = { redis: replay(), store, callAgent: vi.fn(), agentOf: vi.fn() };
-  const skillChart = vi.fn(async () => ({
+  const skillChart = vi.fn(async (): Promise<SkillChart> => ({
     kind: "person" as const,
     people: [{ ...person, self: false }],
     rows: [],
@@ -102,6 +105,62 @@ async function chartRoom() {
   redis.xRange.mockResolvedValue([...records, { id: "3-0", message: { event } }]);
   return { ...room, ref };
 }
+
+function savedConclusion() {
+  const room = fixture();
+  const { assistant, eventId, id, redis, skillChart, userId } = room;
+  assistant.tools.push("ui.show_skills");
+  const chart = { kind: "event" as const, event_id: eventId, conversation_id: id };
+  const sample = sampleChart(chart, userId);
+  const key = chartKey(sample);
+  const { passage, text } = chartReply(chartEvidence(sample), "全场有1人写了收音。");
+  const records = [
+    { type: "ui.directive", data: { tool: "ui.show_skills", directive_id: key, args: chart } },
+    {
+      type: "message.delta",
+      data: { message_id: messageId, delta: "" },
+      chartReply: { chart, key, passage },
+    },
+  ];
+  redis.xRange.mockImplementation(async (_key, start) =>
+    records
+      .map((event, index) => ({ id: index + 1 + "-0", message: { event: JSON.stringify(event) } }))
+      .slice(Number(start.slice(1).split("-")[0])),
+  );
+  skillChart.mockResolvedValue(sample);
+  return { ...room, sample, text };
+}
+
+it("全场图从正文中途回放也重新核对，不能把服务端的选择记录、原话或名字发给浏览器", async () => {
+  const { get, text, skillChart, sample, assistant } = savedConclusion();
+  const valid = await (await get("stream", "1")).text();
+  expect(valid).toContain(text);
+  expect(valid).not.toMatch(/chartReply|passage|我做过收音|木桥/u);
+  skillChart.mockResolvedValueOnce({
+    ...sample,
+    people: [{ ...sample.people[0]!, name: "新名字" }],
+  });
+  skillChart.mockRejectedValueOnce(new Error("禁止查看收音"));
+  for (let i = 0; i < 2; i++) {
+    const hidden = await (await get("stream", "1")).text();
+    expect(hidden).toContain("重新提问");
+    expect(hidden).not.toMatch(/收音|木桥|新名字/u);
+  }
+  assistant.tools = ["match.find"];
+  expect(await (await get("stream", "1")).text()).not.toContain("收音");
+  expect(skillChart).toHaveBeenCalledTimes(3);
+});
+
+it("回放核对原话期间关闭看图能力也不能发出结论", async () => {
+  const { get, skillChart, sample, assistant } = savedConclusion();
+  skillChart.mockImplementationOnce(async () => {
+    assistant.tools = ["match.find"];
+    return sample;
+  });
+  const reply = await (await get("stream", "1")).text();
+  expect(reply).toContain("run.error");
+  expect(reply).not.toContain("收音");
+});
 
 it("图表只读本次已下发的引用，核验原推荐、开关、登录与场次，禁用缓存", async () => {
   const { read, ref, skillChart, userId, history, assistant } = await chartRoom();

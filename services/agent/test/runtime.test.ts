@@ -282,9 +282,9 @@ it("本场与助手授权不再对应旧对话时，不能再用旧上下文、�
 it("活动结束后只可回顾仍有资格的本场记录，移出后不再读取", async () => {
   const service = workshop();
   currentModule.mockResolvedValue("people");
-  streamed("纸桥工坊的虚构历史");
+  streamed("这场活动叫纸桥工坊。");
   const app = await appFor(service);
-  const live = await submit(app, "请推荐一位交流设计的同伴");
+  const live = await submit(app, "这场活动叫什么名字？");
   expect(live).toContain("纸桥工坊");
   service.assistant.enabled = false;
   expect(await submit(app, "再介绍一位")).toBe("forbidden");

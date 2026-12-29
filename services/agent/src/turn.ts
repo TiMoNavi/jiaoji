@@ -7,6 +7,9 @@ import { appendEvent, releaseTurn, turnLock, type Redis } from "./replay";
 import { isEventFactQuestion } from "./event-question";
 import { recentTargets } from "./skill-charts";
 import { chartAnswer, chartPlan } from "./chart-turn";
+import { answerInstructions } from "./answers";
+import type { SavedChart } from "./answers/chart-review";
+import type { MatchReview } from "./people-check";
 import {
   AssistantOutputFilter,
   conciseAnswer,
@@ -40,6 +43,7 @@ export interface Turn {
   content: ReturnType<typeof redactContacts>;
   module?: string;
   assistant?: ResolvedAssistant;
+  matches?: MatchReview;
   interviewAdmission?: string;
   recheck?: (events?: SseEvent[]) => Promise<ResolvedAssistant | void>;
 }
@@ -47,6 +51,7 @@ export interface Turn {
 interface Progress {
   seq?: number;
   answer: string;
+  chartReply?: SavedChart;
   finish: Extract<SseEvent, { type: "message.done" }>["data"]["finish_reason"];
 }
 
@@ -91,6 +96,7 @@ function assistantInstructions(module: string, question: string) {
     "你是活动助手。问日程先查 activity.schedule，按工具实际返回回答。" +
     scope +
     length +
+    (module === "people" ? answerInstructions : "") +
     "不能代发、确认或承诺已完成操作。"
   );
 }
@@ -193,7 +199,8 @@ async function emitDelta(
     id,
     {
       type: "message.delta",
-      data: { message_id: messageId, delta: visible },
+      data: { message_id: messageId, delta: progress.chartReply ? "" : visible },
+      ...(progress.chartReply ? { chartReply: progress.chartReply } : {}),
     },
     runId,
   );
@@ -239,7 +246,9 @@ async function answerTurn(runtime: TurnRuntime, request: Turn, progress: Progres
   }
   let answer = output.flush();
   if (verify) {
-    answer = await chartAnswer(redis, request, after, plan, output.result());
+    const reply = await chartAnswer(redis, request, after, plan, output.result());
+    progress.chartReply = reply.review;
+    answer = reply.text;
     if (conciseTurn(module, request.content.text)) answer = conciseAnswer(answer);
   }
   await emitDelta(redis, request, progress, answer);
@@ -289,7 +298,7 @@ async function completeEvents(
 async function finishTurn(
   { redis, store }: TurnRuntime,
   turn: Turn,
-  { seq, answer, finish }: Progress,
+  { seq, answer, finish, chartReply }: Progress,
 ) {
   const { id, runId, messageId } = turn;
   await revoke(redis, runId).catch(() => undefined);
@@ -300,7 +309,7 @@ async function finishTurn(
         runId,
         messageId,
         seq: seq + 1,
-        content: redactContacts(sanitizeAssistantOutput(answer)).text,
+        content: chartReply ? "" : redactContacts(sanitizeAssistantOutput(answer)).text,
         status: finish === "error" ? "failed" : "completed",
       });
     }
@@ -314,9 +323,9 @@ export async function runTurn(runtime: TurnRuntime, request: Turn) {
   const progress: Progress = { answer: "", finish: "stop" };
   try {
     await answerTurn(runtime, request, progress);
-  } catch (error) {
+  } catch {
     if (request.module === "profile") console.warn("画像访谈本轮执行失败");
-    else console.warn("Agent 本轮执行失败", error instanceof Error ? error.message : "未知错误");
+    else console.warn("Agent 本轮执行失败");
     progress.finish = "error";
   } finally {
     await finishTurn(runtime, request, progress);

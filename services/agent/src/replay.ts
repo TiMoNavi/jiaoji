@@ -2,6 +2,7 @@ import { AppError } from "@jiaoji/server";
 import { SseEvent } from "@jiaoji/schema";
 import type { SseEventInput } from "@jiaoji/schema";
 import type { createClient } from "redis";
+import type { Recorded, ReviewNote } from "./answers/chart-review";
 
 export type Redis = ReturnType<typeof createClient>;
 export type EventBody = SseEventInput extends infer E
@@ -29,7 +30,7 @@ return seq
 export async function appendEvent(
   redis: Redis,
   conversationId: string,
-  event: EventBody,
+  event: EventBody & ReviewNote,
   runId?: string,
 ) {
   const seq = Number(
@@ -42,13 +43,23 @@ export async function appendEvent(
   return seq;
 }
 
-export async function eventsAfter(redis: Redis, conversationId: string, id: number) {
+export async function eventsAfter(
+  redis: Redis,
+  conversationId: string,
+  id: number,
+): Promise<Recorded[]> {
   const entries = await redis.xRange(`${key(conversationId)}:events`, `(${id}-0`, "+", {
     COUNT: 128,
   });
-  return entries.map(({ id: entryId, message }) =>
-    SseEvent.parse({ ...JSON.parse(message.event!), id: Number(entryId.split("-")[0]) }),
-  );
+  return entries.map(({ id: entryId, message }) => {
+    const raw = JSON.parse(message.event!);
+    const event = SseEvent.parse({ ...raw, id: Number(entryId.split("-")[0]) });
+    // 复核信息只给服务端，SSE 编码只会读取 data。缺少复核流程时正文仍为空。
+    if (event.type === "tool.finished" && raw.missingPeople)
+      return { ...event, missingPeople: raw.missingPeople };
+    if (event.type !== "message.delta" || !raw.chartReply) return event;
+    return { ...event, data: { ...event.data, delta: "" }, chartReply: raw.chartReply };
+  });
 }
 
 export async function latestEventId(redis: Redis, conversationId: string) {
