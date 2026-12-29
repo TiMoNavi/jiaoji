@@ -24,6 +24,7 @@ export type AssistantProjection = (
 ) => Record<string, unknown[]> | undefined;
 
 export interface ActivityIntegration {
+  assistantBeforeOpening?: boolean;
   assistantData?: AssistantProjection;
   progress?: (view: ActivityView, snapshot: CardSnapshot) => ActivityHomeModule;
   copySettings?: (value: unknown) => unknown;

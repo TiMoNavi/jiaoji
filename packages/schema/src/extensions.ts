@@ -15,6 +15,7 @@ export type AdditionalKind = (typeof additionalIds)[number];
 export type WidgetKind = (typeof widgetIds)[number];
 
 export interface BlockCapability {
+  defaultEnabled?: boolean;
   order?: number;
   capability: string;
   tool: string;
@@ -79,7 +80,7 @@ export interface BlockDescription {
   };
   ai: readonly BlockCapability[];
   collection?: unknown;
-  integration?: unknown;
+  integration?: { initial?: "always" | "linked" | "guide"; dependsOn?: WidgetKind };
   automation?: unknown;
   external?: unknown;
 }

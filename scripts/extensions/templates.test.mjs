@@ -8,6 +8,7 @@ const blocks = readBlocks();
 const { template } = readSettings();
 const demo = () => {
   const example = structuredClone(template.custom);
+  delete example.default;
   example.id = example.kind = "art_walk";
   example.phases = example.phases.slice(1, 2);
   example.phases[0].id = "greeting";
@@ -69,5 +70,8 @@ test("同一工具不能改名借用，共享能力不能扩大授权", () => {
   b.ai[0].capability = "activity.another";
   assert.throws(() => validateToolSources([a, b]), /借用/);
   b.engine = "records";
+  assert.throws(() => validateToolSources([b]), /默认关闭/);
+  b.ai.splice(1);
+  delete b.ai[0].defaultEnabled;
   assert.throws(() => validateToolSources([b]), /借用/);
 });

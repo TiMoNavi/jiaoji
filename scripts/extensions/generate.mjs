@@ -95,6 +95,65 @@ function homeFields(blocks) {
   ].join("\n");
 }
 
+function optionalRegistry(base, pkg, folder, file, blocks, name) {
+  const selected = blocks.filter(({ kind }) => {
+    const path = join(base, pkg, "src", folder, kind, file);
+    return (
+      existsSync(path) &&
+      /export\s+(?:default\b|\{[^}]*\bas default\b)/.test(readFileSync(path, "utf8"))
+    );
+  });
+  const imports = selected.map(
+    ({ kind }, i) =>
+      "import entry" +
+      i +
+      ' from "../../' +
+      folder +
+      "/" +
+      kind +
+      "/" +
+      file.replace(/\.tsx?$/, "") +
+      '";',
+  );
+  const rows = selected.map(({ kind }, i) => JSON.stringify(kind) + ":entry" + i + ",");
+  return [...imports, "export const " + name + " = {", ...rows, "} as const;"].join("\n");
+}
+
+function adapters(base, target, blocks, native) {
+  const firstParty = blocks.filter((b) => b.engine === "native" || b.engine === "widget");
+  for (const [pkg, path, file] of [
+    ["apps/api", "home/modules", "index.ts"],
+    [activity, "cards/modules", "index.ts"],
+    ["packages/features/event", "member/modules", "index.tsx"],
+  ]) {
+    emit(
+      target,
+      pkg,
+      "entrances",
+      optionalRegistry(base, pkg, path, file, firstParty, "entrances"),
+    );
+  }
+  emit(
+    target,
+    activity,
+    "assistant",
+    optionalRegistry(base, activity, "modules", "assistant.ts", native, "assistantReaders"),
+  );
+  if (!existsSync(join(target, schema, "package.json"))) return;
+  const rows = blocks.map(({ kind, ai }) => ({
+    kind,
+    ai: ai.map(({ capability, tool, audience, defaultEnabled }) => ({
+      capability,
+      tool,
+      audience,
+      defaultEnabled,
+    })),
+  }));
+  const dest = join(target, schema, "src/generated/extensions/assistant-tools.json");
+  const body = JSON.stringify({ blocks: rows }, null, 2) + "\n";
+  if (!existsSync(dest) || readFileSync(dest, "utf8") !== body) writeFileSync(dest, body);
+}
+
 function pages(blocks) {
   return [
     ...blocks.map((b, i) => "import view" + i + ' from "../../modules/' + b.kind + '/view";'),
@@ -113,12 +172,15 @@ export function generate(base = root, target = base) {
   const blocks = readBlocks(base);
   const settings = readSettings(base);
   checkTemplates(settings.template, blocks);
+  if (Object.values(settings.template).filter((t) => t.default === true).length !== 1)
+    throw new Error("应有且仅有一份默认活动类型");
   const native = blocks.filter((b) => b.engine === "native");
   if (!native.length) throw new Error("找不到内置板块，请在完整的源码目录运行");
   emit(target, schema, "catalog", catalog(blocks, settings));
   emit(target, schema, "forms", moduleTypes(native));
   emit(target, schema, "home", homeFields(native));
   emit(target, activity, "registry", registry(native));
+  adapters(base, target, blocks, native);
   if (existsSync(join(target, web, "package.json"))) {
     for (const { kind } of native) {
       for (const file of ["index.tsx", "view.ts"]) {

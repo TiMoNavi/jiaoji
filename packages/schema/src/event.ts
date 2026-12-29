@@ -112,6 +112,7 @@ export type EventAgendaItem = z.infer<typeof EventAgendaItem>;
 
 /** 活动主页和海报上展示的内容。草稿阶段允许留空，发布时检查必填项 */
 export const EventInfo = z.object({
+  untimed: z.boolean().optional(),
   title: text(40),
   subtitle: text(60),
   keywords: z.array(line(10)).max(4),
@@ -297,8 +298,10 @@ export function missingForPublish(info: EventInfo): string[] {
   const missing: string[] = [];
   if (!info.title) missing.push("名称");
   if (!info.description) missing.push("简介");
-  if (!info.starts_at) missing.push("开始时间");
-  if (!info.ends_at) missing.push("结束时间");
+  if (!info.untimed || info.starts_at || info.ends_at) {
+    if (!info.starts_at) missing.push("开始时间");
+    if (!info.ends_at) missing.push("结束时间");
+  }
   if (!info.location) missing.push("地点");
   return missing;
 }

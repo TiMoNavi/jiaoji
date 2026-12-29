@@ -3,6 +3,7 @@ import { displays } from "./generated/extensions/pages";
 
 export type Display<A extends ActivityView> = {
   brief: (item: A) => string;
+  detachMessage?: (item: A) => string;
   option?: (item: A) => string;
   milestones?: (item: A) => number[];
   status?: (item: A) => string | undefined;

@@ -79,9 +79,20 @@ function inspectAI(feature, kind) {
   const where = kind + ".ai";
   onlyKeys(
     feature,
-    new Set(["capability", "tool", "label", "description", "read", "audience", "order"]),
+    new Set([
+      "capability",
+      "tool",
+      "label",
+      "description",
+      "read",
+      "audience",
+      "order",
+      "defaultEnabled",
+    ]),
     where,
   );
+  if (feature.defaultEnabled !== undefined)
+    assert(typeof feature.defaultEnabled === "boolean", where + " 默认权限只接受布尔值");
   if (feature.order !== undefined)
     assert(Number.isSafeInteger(feature.order), where + " 需要有效排序值");
   assert(
