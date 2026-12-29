@@ -90,6 +90,9 @@ export function draftRequests() {
 }
 
 type Saved = Selection & { draft: ApplicationDraft };
+// 复核画像会重挂编辑框。同一申请的上层 useState setter 保持不变，关闭再开才会换。
+// 这里只记这个编辑会话是否已读过话题，不保存正文、人物或活动编号。
+const reviewedEditors = new WeakSet<(value: string) => void>();
 export type DraftStatus =
   | "checking"
   | "choose"
@@ -111,6 +114,7 @@ function useText({ draft }: DraftProps) {
   const manual = useRef(draft?.value !== undefined);
   const saved = useRef<Saved | undefined>(undefined);
   const update = draft?.edit ?? setLocal;
+  const editor = useRef(update);
   const [status, setStatus] = useState<DraftStatus>("checking");
   const [queue] = useState(draftRequests);
   function edit(note: string) {
@@ -122,7 +126,7 @@ function useText({ draft }: DraftProps) {
   }
   // 上层草稿只存手写。换版重挂的编辑框不能把未经编辑的起草结果误当作本人填写。
   const value = typeof status === "string" ? (draft?.value ?? local) : status.message;
-  return { value, manual, saved, status, setStatus, queue, edit };
+  return { value, manual, saved, status, setStatus, queue, edit, editor };
 }
 
 function useChoice(props: DraftProps, text: ReturnType<typeof useText>) {
@@ -232,13 +236,12 @@ function observeTopics(source: EventPeer, review: Review) {
 function useTopicResult(text: ReturnType<typeof useText>, choice: ReturnType<typeof useChoice>) {
   const [topics, setTopics] = useState<ApplicationTopics>();
   const revision = useRef<string | undefined>(undefined);
-  const first = useRef(true);
   const visible = useRef(false);
   const ready = useEffectEvent((fresh: ApplicationTopics) => {
     const previous = revision.current;
     if (visible.current && previous === fresh.revision) return;
-    const automatic = first.current ? automaticChoice(fresh) : undefined;
-    first.current = false;
+    const automatic = reviewedEditors.has(text.editor.current) ? undefined : automaticChoice(fresh);
+    reviewedEditors.add(text.editor.current);
     visible.current = true;
     revision.current = fresh.revision;
     setTopics(fresh);
@@ -257,13 +260,14 @@ function useTopicResult(text: ReturnType<typeof useText>, choice: ReturnType<typ
     if (automatic) choice.write(automatic);
     else text.setStatus("choose");
   });
-  return { topics, setTopics, ready, visible, first };
+  return { topics, setTopics, ready, visible };
 }
 
 function useReviewState(text: ReturnType<typeof useText>, choice: ReturnType<typeof useChoice>) {
-  const { topics, setTopics, ready, visible, first } = useTopicResult(text, choice);
+  const { topics, setTopics, ready, visible } = useTopicResult(text, choice);
   const [expired, expire] = useState(false);
   const hide = useEffectEvent(() => {
+    reviewedEditors.add(text.editor.current);
     visible.current = false;
     text.queue.cancel();
     setTopics(undefined);
@@ -278,7 +282,6 @@ function useReviewState(text: ReturnType<typeof useText>, choice: ReturnType<typ
   });
   const fail = useEffectEvent(() => {
     hide();
-    first.current = false;
     text.saved.current = undefined;
     text.setStatus("unavailable");
   });

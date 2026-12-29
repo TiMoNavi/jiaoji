@@ -58,11 +58,17 @@ const options: ApplicationTopics = {
 const draft = { message: "我给剧场录过现场声，看到你会修复老唱片，想请教怎么修复。", mine, theirs };
 const requests = vi.fn<typeof fetch>();
 const tick = () => vi.advanceTimersByTimeAsync(30);
+function generated() {
+  return requests
+    .mockResolvedValueOnce(Response.json(options))
+    .mockResolvedValueOnce(Response.json({ ...draft, need }));
+}
 function body(index: number) {
   return JSON.parse(String(requests.mock.calls[index][1]?.body));
 }
 
 function mount(props: Partial<DraftProps> = {}) {
+  react.slots.length = 0;
   function render() {
     react.index = 0;
     react.effects.length = 0;
@@ -90,17 +96,34 @@ beforeEach(() => {
   vi.stubGlobal("fetch", requests);
 });
 afterEach(() => {
-  react.slots.length = 0;
   requests.mockReset();
   vi.unstubAllGlobals();
   vi.useRealTimers();
 });
 
+it.each([true, false])("第一次匹配 %s，重挂不重复起草，主动重开可以起草", async (matched) => {
+  const draft = { edit: vi.fn() };
+  if (matched) generated();
+  else requests.mockResolvedValueOnce(Response.json({ ...options, automatic: null }));
+  const first = mount({ draft });
+  await tick();
+  first.stop();
+  requests.mockResolvedValueOnce(Response.json(options));
+  const back = mount({ draft });
+  await tick();
+  expect(requests).toHaveBeenCalledTimes(matched ? 3 : 2);
+  expect(back.render()).toMatchObject({ value: "", status: "choose" });
+  expect(draft.edit).not.toHaveBeenCalled();
+  back.stop();
+  generated();
+  const reopened = mount({ draft: { edit: vi.fn() } });
+  await tick();
+  expect(reopened.render().status).toMatchObject({ need });
+  reopened.stop();
+});
+
 it("主页只交本人选中的话题与版本，有匹配时自动选我的需要，换说法沿用版本", async () => {
-  requests
-    .mockResolvedValueOnce(Response.json(options))
-    .mockResolvedValueOnce(Response.json({ ...draft, need }))
-    .mockResolvedValueOnce(Response.json({ ...draft, need }));
+  generated().mockResolvedValueOnce(Response.json({ ...draft, need }));
   const { render, stop } = mount();
   await tick();
   expect(requests.mock.calls.map(([path]) => path)).toEqual([
@@ -186,10 +209,7 @@ it.each(["手写", "切到后台", "换账号", "另一个标签退出", "关闭
 );
 
 it("离开后先清除旧依据，回来话题版本有变化就不恢复也不自动重写", async () => {
-  requests
-    .mockResolvedValueOnce(Response.json(options))
-    .mockResolvedValueOnce(Response.json({ ...draft, need }))
-    .mockResolvedValueOnce(Response.json({ ...options, revision: "changed" }));
+  generated().mockResolvedValueOnce(Response.json({ ...options, revision: "changed" }));
   const { render, stop } = mount();
   await tick();
   expect(render().value).toEqual(draft.message);
@@ -215,9 +235,7 @@ it("切换账号时连旧话题也收回，即使读话题还没有返回", asyn
 });
 
 it("前台定期核对，重新获得焦点也会复核。同一版不再写，不同版撤下旧稿", async () => {
-  requests
-    .mockResolvedValueOnce(Response.json(options))
-    .mockResolvedValueOnce(Response.json({ ...draft, need }))
+  generated()
     .mockResolvedValueOnce(Response.json(options))
     .mockResolvedValueOnce(Response.json({ ...options, revision: "later" }));
   const { render, stop } = mount();
@@ -237,9 +255,7 @@ it("前台定期核对，重新获得焦点也会复核。同一版不再写，�
 });
 
 it("发出自动稿前重读当前版，版次变化不能发，自己编辑后再发送不依赖模型", async () => {
-  requests
-    .mockResolvedValueOnce(Response.json(options))
-    .mockResolvedValueOnce(Response.json({ ...draft, need }))
+  generated()
     .mockResolvedValueOnce(Response.json({ ...options, revision: "later" }))
     .mockResolvedValueOnce(Response.json({ ...options, revision: "latest" }));
   const { render, stop } = mount();
@@ -258,10 +274,7 @@ it("发出自动稿前重读当前版，版次变化不能发，自己编辑后�
 });
 
 it("复核版次未变可继续，第二次复核途中改字就不能再发旧稿", async () => {
-  requests
-    .mockResolvedValueOnce(Response.json(options))
-    .mockResolvedValueOnce(Response.json({ ...draft, need }))
-    .mockResolvedValueOnce(Response.json(options));
+  generated().mockResolvedValueOnce(Response.json(options));
   const edit = vi.fn();
   const { render, stop } = mount({ draft: { edit } });
   await tick();
@@ -303,9 +316,7 @@ it.each(["初次没匹配", "初次读取失败"])(
 );
 
 it("发送核对期间离开，即使返回同版也不能继续发送", async () => {
-  requests
-    .mockResolvedValueOnce(Response.json(options))
-    .mockResolvedValueOnce(Response.json({ ...draft, need }));
+  generated();
   const finish = delayed();
   const { render, stop } = mount();
   await tick();
