@@ -120,6 +120,9 @@ it.each([
   ["contact", "submitIntroduction"],
   ["match", "recommendationSource"],
   ["notify", "settleDelivery"],
+  ["notify", "summary"],
+  ["activity", "cards"],
+  ["activity", "teamContext"],
 ] as const)("%s 的 %s 必须核验调用进程名", (server, method) => {
   const guard = internalGuard(server, "api", { token: "local" });
   expect(typeof guard === "function" && !guard("Bearer local", method)).toBe(true);

@@ -101,6 +101,8 @@ export const roleStatements: string[] = [
   ].flatMap((schema) => ownSchema(NO_CONTACTS_ROLE, schema)),
   `REVOKE ALL ON material.material_redactions FROM ${NO_CONTACTS_ROLE}`,
   ...SERVICE_ROLES.flatMap(serviceStatements),
+  // 阶段 3B 的账号样板曾直接授予模块角色。升级该中间版本时把权限收回到进程。
+  "REVOKE jiaoji_onboarding FROM jiaoji_identity",
   ...SERVICE_HOSTS.flatMap(groupStatements),
 ];
 
