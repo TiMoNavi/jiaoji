@@ -9,7 +9,7 @@ import { eventFor } from "./events.mjs";
 import { setup, finish, origin as appOrigin } from "../backend.mjs";
 import { profileFor } from "./profiles.mjs";
 import { checkWidth, structure } from "./revision-3/paper-metrics.mjs";
-import { plainProof } from "./share-image.mjs";
+import { openSharePaper, plainProof } from "./share-image.mjs";
 
 const widths = [1440, 768, 390, 320];
 
@@ -296,6 +296,15 @@ async function shortCover(browser, test) {
   }
 }
 
+async function compareSharedProof(browser, test) {
+  const mobile = { width: 390, height: 844 };
+  const share = await withReview(browser, mobile, test, false, async (page) => {
+    await openSharePaper(page, origin + "/p/" + test.profile.owner.handle);
+    return measurePaper(page);
+  });
+  await withReview(browser, mobile, test, true, (page) => inspectProof(page, share));
+}
+
 export async function paperGeometry(browser, test) {
   const results = [];
   let desktop;
@@ -327,9 +336,7 @@ export async function paperGeometry(browser, test) {
       results.push({ viewport: width, ...report });
     });
   }
-  await withReview(browser, { width: 390, height: 844 }, test, true, (page) =>
-    inspectProof(page, phone),
-  );
+  await compareSharedProof(browser, test);
   await shortCover(browser, test);
   for (const width of [390, 1280]) await inactivePanel(browser, width);
   return results;

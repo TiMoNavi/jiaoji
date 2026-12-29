@@ -7,9 +7,14 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { chromium } from "playwright";
 import { origin } from "./backend.mjs";
-import { outputFolder, reviewPage, shot, viewports } from "./capture.mjs";
+import { outputFolder, ready, reviewPage, shot, viewports } from "./capture.mjs";
 import { handFill, previewPanel } from "./wizard.mjs";
-import { checkBrandedHeight, savePlainImage } from "./share-image.mjs";
+import {
+  checkBrandedHeight,
+  emptyVisitorContact,
+  openSharePaper,
+  savePlainImage,
+} from "./share-image.mjs";
 
 const button = (target, name) => target.getByRole("button", { name, exact: true });
 const headline = "我喜欢把城市里的小路画成散步地图。";
@@ -92,6 +97,7 @@ async function visitor(browser, viewport, address, sample) {
   const { page, errors } = await reviewPage(browser, viewport);
   try {
     await page.goto(origin + address.path);
+    await emptyVisitorContact(page);
     const profile = page.locator(".profile-document").first();
     await profile.getByText(sample.nickname, { exact: true }).first().waitFor();
     for (const fact of sample.facts)
@@ -104,6 +110,10 @@ async function visitor(browser, viewport, address, sample) {
     assert.equal(await profile.locator('img[src="/avatars/default-rect.png"]').count(), 1);
     await shot(page, folder, sample.prefix + "-visitor");
     if (viewport.width === 390) {
+      await openSharePaper(page, origin + address.path);
+      for (const fact of sample.facts)
+        await profile.getByText(fact, { exact: false }).first().waitFor();
+      await ready(page);
       const box = await profile.boundingBox();
       assert.equal(box.width, 390);
       checkBrandedHeight(box.height, address.height);

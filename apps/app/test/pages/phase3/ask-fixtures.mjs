@@ -59,7 +59,6 @@ export async function example(index) {
       items: [],
     });
     data["/api/me/onboarding"] = { profile: null, updated_at: null };
-    data["/api/me/contact-qrs"] = { wechat: false, social: false };
   }
   return {
     data,
@@ -152,7 +151,7 @@ const reads = new Set([
   "/api/account/consents",
   "/api/me/onboarding",
   "/api/me/contacts",
-  "/api/me/contact-qrs",
+  "/api/me/contact-qrs/settings",
   "/api/contacts/inbox",
 ]);
 

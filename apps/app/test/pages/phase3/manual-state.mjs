@@ -95,7 +95,6 @@ function account(state, { path, method, body }) {
     }
     return { json: state.answer };
   }
-  if (path === "/me/contact-qrs") return { json: { wechat: false, social: false } };
   if (path === "/me/onboarding") return { json: { profile: null, updated_at: null } };
   const json = state.api.member["/api" + path];
   if (method === "GET" && json !== undefined) return { json };
@@ -112,7 +111,14 @@ function respond(state, call) {
     if (!signed) state.publicReads++;
     return { json: signed ? data.ownerPage : data.publicPage };
   }
-  if (role === "visitor") throw Error("未登录访问者不应请求 " + path);
+  if (role === "visitor") {
+    assert.equal(method, "GET");
+    assert.equal("/api" + path, api.contactPath);
+    assert(state.published && !request.headers().cookie?.includes("sample-active"));
+    return {
+      json: { state: "guest", pub_no: data.publicPage.profile.meta.publishedNo, items: [] },
+    };
+  }
   if (path.startsWith("/me/profile/")) return profile(state, call);
   if (path.includes("materials") || path.startsWith("/samples/uploads/"))
     return materialResponse(state, call);

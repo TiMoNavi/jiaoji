@@ -3,6 +3,21 @@ import { readFile } from "node:fs/promises";
 
 const button = (target, name) => target.getByRole("button", { name, exact: true });
 
+export async function emptyVisitorContact(page) {
+  await page.getByRole("link", { name: "登录后申请认识", exact: true }).waitFor();
+  const contact = page.locator(".profile-document #contact");
+  await contact.locator("#contact-heading").waitFor();
+  await contact.locator(".contact-portrait img").waitFor();
+  assert.equal(await contact.locator(".qr-list,.contact-links").count(), 0);
+}
+
+// 普通主页有独立的联系栏。与导出成品等高的公开纸面是扫码打开的匿名分享版。
+export async function openSharePaper(page, address) {
+  await page.goto(address + "?view=share");
+  await button(page, "复制链接").waitFor();
+  assert.equal(await page.locator(".profile-document #contact").count(), 0);
+}
+
 function sampleContacts() {
   const first = {
     id: "ec379904-b010-4944-9a5a-c97c403304a1",

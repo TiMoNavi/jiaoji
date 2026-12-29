@@ -1,5 +1,10 @@
 import assert from "node:assert/strict";
-import { checkBrandedHeight, savePlainImage } from "./share-image.mjs";
+import {
+  checkBrandedHeight,
+  emptyVisitorContact,
+  openSharePaper,
+  savePlainImage,
+} from "./share-image.mjs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { origin } from "./backend.mjs";
@@ -49,13 +54,15 @@ async function visitor(browser, viewport, test, folder) {
     const path = "/p/" + test.profile.owner.handle;
     await page.goto(origin + path);
     await page.getByRole("button", { name: "复制链接" }).waitFor();
-    const paper = await documentReady(page, test);
+    await emptyVisitorContact(page);
+    await documentReady(page, test);
     const label = "visitor-" + test.kind;
     const images = folder ? await sequence(page, folder, label, ".profile-document") : [];
-    const metrics = await paper.evaluate(paperMetrics, textSamples(test.profile));
-    assert.equal(await paper.locator("#contact").count(), 0, "访客出现了未授权联系方式栏目");
     const calls = test.requests.filter((item) => item.path === test.pagePath && !item.signed);
     assert(calls.length >= 2, "应由公开站和浏览器分别核对公开版");
+    await openSharePaper(page, origin + path);
+    const paper = await documentReady(page, test);
+    const metrics = await paper.evaluate(paperMetrics, textSamples(test.profile));
     return { path, images, metrics };
   });
 }

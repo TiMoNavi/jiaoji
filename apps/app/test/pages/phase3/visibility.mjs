@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
+import { ContactChannel, ContactCodeSettings } from "@jiaoji/schema";
 import { fixtureFor, openFixtures, origin } from "./backend.mjs";
 import { savePlainImage } from "./share-image.mjs";
 import { outputFolder, reviewPage, shot, viewports } from "./capture.mjs";
@@ -14,6 +15,8 @@ const management = (page) => page.getByRole("dialog", { name: "公开与分享" 
 const contact = "demo@example.invalid";
 const contactId = "ec379904-b010-4944-9a5a-c97c403304a1";
 const alternate = "c1c2841a-d57b-4163-96ca-64eb86d4087b";
+const codeSettings = "/api/me/contact-qrs/settings";
+const oldCode = { kind: "wechat", audience: "owner", legacy: true, revision: "original" };
 
 function updateFeedback(route, state, pathname) {
   const request = route.request();
@@ -26,17 +29,37 @@ function updateFeedback(route, state, pathname) {
 }
 
 function updateContact(route, test, state) {
-  const method = route.request().method();
+  const request = route.request();
+  const method = request.method();
   const directory = test.member["/api/me/contacts"];
   if (method === "GET") return route.fallback();
+  const suffix = method === "POST" ? "" : "/" + contactId;
+  assert.equal(new URL(request.url()).pathname, "/api/me/contacts" + suffix);
   if (method === "DELETE") {
     directory.items = [];
     return route.fulfill({ status: 204 });
   }
-  const item = { id: contactId, ...route.request().postDataJSON() };
+  const input = request.postDataJSON();
+  if (method === "POST") assert.equal(input.expected_user_id, test.member["/api/me"].id);
+  else assert.equal(method, "PATCH");
+  const item = ContactChannel.parse({ id: contactId, ...input });
   directory.items = [item];
   state.audiences.push(item.audience);
   return route.fulfill({ json: item });
+}
+
+function allowOldCode(route, test) {
+  const settings = test.member[codeSettings];
+  assert.equal(route.request().method(), "PATCH");
+  assert.deepEqual(settings.items, [oldCode]);
+  assert.deepEqual(route.request().postDataJSON(), {
+    expected_user_id: settings.user_id,
+    revision: oldCode.revision,
+    audience: "connected",
+  });
+  settings.items = [{ ...oldCode, audience: "connected", legacy: false, revision: "updated" }];
+  test.guest[test.contactPath].items = [{ kind: oldCode.kind }];
+  return route.fulfill({ json: ContactCodeSettings.parse(settings) });
 }
 
 function withdraw(route, test) {
@@ -45,6 +68,7 @@ function withdraw(route, test) {
   test.member["/api/me/profile/draft"].published_no = null;
   delete test.member[test.pagePath];
   delete test.guest[test.pagePath];
+  delete test.guest[test.contactPath];
   return route.fulfill({ json: home });
 }
 
@@ -55,6 +79,7 @@ async function interactiveFixture(page, test) {
     answer: { willingness: "unknown", saved: false, copied: false, shared: false },
   };
   const { joined } = test.member["/api/events"];
+  test.member[codeSettings].items.push(oldCode);
   joined.unshift({ ...joined[0], id: alternate, title: "另一场手作活动" });
   await page.addInitScript(() => {
     Object.defineProperty(navigator, "clipboard", {
@@ -76,8 +101,7 @@ async function interactiveFixture(page, test) {
     const { pathname } = new URL(request.url());
     if (pathname.includes("/sharing")) return updateFeedback(route, state, pathname);
     if (pathname.startsWith("/api/me/contacts")) return updateContact(route, test, state);
-    if (pathname === "/api/me/contact-qrs")
-      return route.fulfill({ json: { wechat: true, social: false } });
+    if (pathname === "/api/me/contact-qrs/wechat") return allowOldCode(route, test);
     if (pathname === "/api/me/profile" && request.method() === "DELETE")
       return withdraw(route, test);
     return route.fallback();
@@ -85,10 +109,8 @@ async function interactiveFixture(page, test) {
   return state;
 }
 
-async function contactOptions(page, test, state, folder) {
-  const event = test.event.home.event_id;
-  const contacts = page.locator(".mp-contacts");
-  await page.goto(origin + "/me?event=" + event + "#contacts");
+async function textContact(page, state) {
+  const contacts = page.locator("ul.mp-contacts");
   await button(page, "添加联系方式").click();
   await page.locator(".mp-add").getByRole("combobox", { name: "类型" }).click();
   await page.getByRole("option", { name: "邮箱" }).click();
@@ -96,17 +118,30 @@ async function contactOptions(page, test, state, folder) {
   await button(page.locator(".mp-add"), "添加").click();
   await contacts.getByText(contact).waitFor();
   await contacts.getByRole("combobox").click();
-  await page.getByRole("option", { name: "所有人可见" }).click();
+  await page.getByRole("option", { name: "所有登录用户可见" }).click();
   await button(page, "保存修改").click();
   assert.deepEqual(state.audiences, ["connected"]);
-  await page.getByRole("checkbox", { name: /我同意所有/ }).check();
+  await page.getByRole("checkbox", { name: /我同意已登录且有权查看主页的人/ }).check();
   await button(page, "保存修改").click();
-  await contacts.getByText("所有人可见").waitFor();
+  await contacts.getByText("所有登录用户可见").waitFor();
   await contacts.getByRole("combobox").click();
   await page.getByRole("option", { name: "只有我可见" }).click();
   await contacts.getByText("只有我可见").waitFor();
-  await page.getByText("管理联系二维码").click();
-  await page.locator(".mp-codes").getByText("已保存").waitFor();
+  return contacts;
+}
+
+async function contactOptions(page, test, state, folder) {
+  const event = test.event.home.event_id;
+  const codes = page.getByRole("region", { name: "二维码", exact: true });
+  await page.goto(origin + "/me?event=" + event + "#contacts");
+  const contacts = await textContact(page, state);
+  await codes.getByText("以前上传的这张图还是只有自己能看。").waitFor();
+  assert.deepEqual(test.member[codeSettings].items, [oldCode]);
+  await button(codes, "让好友看到").click();
+  await codes.getByText("微信二维码已改为好友可见").waitFor();
+  const who = codes.getByRole("combobox", { name: "谁能看到微信二维码" });
+  assert.equal(await who.innerText(), "好友可见");
+  assert.equal(test.member[codeSettings].items[0].audience, "connected");
   await shot(page, folder, "profile-contacts");
   page.once("dialog", (dialog) => dialog.accept());
   await button(contacts, "删除").click();
@@ -269,6 +304,8 @@ async function revokedVisitor(browser, viewport, test, owner, folder) {
     });
     await page.goto(origin + address);
     await button(page, "复制链接").waitFor();
+    await button(page, "微信二维码，同意后可看").waitFor();
+    assert.equal(await page.locator("#contact .qr-list img").count(), 0);
     await page.waitForFunction(
       (name) => document.title.includes(name),
       test.profile.owner.displayName,

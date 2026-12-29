@@ -221,6 +221,8 @@ export function profileSession(account) {
     "/account/me": account,
     "/account/consents": consentSample(account),
     "/me": account,
+    "/me/contact-qrs/settings": { user_id: account.id, items: [] },
+    "/me/contacts": { items: [] },
     "/me/profile/draft": draft(account),
     "/me/profile/first-step": {
       next: "interview",
@@ -239,11 +241,17 @@ export function profileSession(account) {
 }
 
 function profilePages() {
+  const profile = { ...page(guest), meta: { view: "event", publishedNo: 1, updatedAt: date } };
   return {
     "/profiles/shiori": guest,
-    "/profiles/shiori/page": {
-      viewer: "event",
-      profile: { ...page(guest), meta: { view: "event", publishedNo: 1, updatedAt: date } },
+    "/profiles/shiori/page": { viewer: "event", profile },
+    "/profiles/shiori/contacts": {
+      state: "available",
+      viewer_id: me.id,
+      peer_id: guest.id,
+      event_id: joined.id,
+      pub_no: profile.meta.publishedNo,
+      items: [],
     },
     "/profiles/linhe/page": { profile: page(me) },
   };
@@ -256,7 +264,6 @@ export function examples() {
     "/auth/register": { id: me.id, display_name: me.display_name, invite: null },
     ...profileSession(me),
     "/events": { organized: [], joined: [joined] },
-    "/me/contacts": { items: [] },
     "/me/onboarding": { profile: null, updated_at: null },
     ...profilePages(),
     "/contacts/inbox": { incoming: [incoming], outgoing: [], contacts: [] },

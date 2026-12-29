@@ -146,6 +146,7 @@ async function personal({ page }) {
 }
 async function published({ page }) {
   await says(page, "用地图记录街巷");
+  await action(page, "想认识").waitFor();
   await page.getByText("制作我的画像").click();
   await page.waitForURL("**/start");
 }

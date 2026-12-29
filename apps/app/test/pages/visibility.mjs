@@ -282,10 +282,10 @@ async function contactOptions({ page, data }) {
     "只有我可见",
     "好友可见",
     "同一场活动的人可见",
-    "所有人可见",
+    "所有登录用户可见",
   ]);
   await options.last().click();
-  assert.match(await box.innerText(), /所有人/);
+  assert.match(await box.innerText(), /所有登录用户可见/);
 }
 
 async function reader({ page, data }) {
@@ -296,6 +296,7 @@ async function reader({ page, data }) {
     await page.getByText("用地图记录街巷", { exact: false }).first().waitFor();
     assert.equal(await page.locator(".paper-toolbar strong").textContent(), "知遥");
     await page.locator(".profile-paper").getByText("知遥", { exact: true }).first().waitFor();
+    await button(page, "想认识").waitFor();
     assert.equal(await button(page, "复制链接").count(), Number(enabled));
   }
 }
@@ -311,6 +312,8 @@ async function scannedHome({ page, data, calls }) {
   assert.doesNotMatch(await page.locator("main").innerText(), /demo_contact_001/);
   assert(calls.slice(start).some((call) => call.key === key + "/page"));
   assert(!calls.slice(start).some((call) => call.key === key), "扫码不能读取含联系方式的登录版");
+  assert(!calls.slice(start).some((call) => call.key === key + "/contacts"));
+  assert.equal(await page.locator(".profile-document #contact").count(), 0);
 }
 
 // 撤回与打开链接同时发生。摘要和正文不在同一时刻返回，不允许拼出旧页。
