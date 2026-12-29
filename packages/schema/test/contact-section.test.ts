@@ -3,6 +3,7 @@ import { expect, it } from "vitest";
 import {
   ApplicationDraftInput,
   ApplicationTopics,
+  ContactReader,
   ContactCodeChange,
   ContactSectionItem,
   ProfileContactSection,
@@ -42,6 +43,19 @@ it("只有已获准的二维码可以取得读取凭据，文字没有这一项"
   const body = { audience: "owner", revision: "v1", expected_user_id: owner };
   expect(ContactCodeChange.parse(body)).toEqual(body);
   expect(ContactCodeChange.safeParse({ ...body, audience: "public" }).success).toBe(false);
+});
+
+it("读联系信息需绑定当前发布版，入口和无效账号不能混用", () => {
+  const ref = { viewer_id: viewer, owner_id: owner, pub_no: 2, handle: "qingmu" };
+  expect(ContactReader.parse(ref)).toEqual(ref);
+  for (const extra of [
+    { pub_no: undefined },
+    { pub_no: 0 },
+    { handle: "../other" },
+    { handle: undefined },
+  ])
+    expect(ContactReader.safeParse({ ...ref, ...extra }).success).toBe(false);
+  expect(ProfileContactSection.safeParse({ ...guest, state: "different" }).success).toBe(false);
 });
 
 it("同场申请、收到的申请和好友分别绑定本场与本次授权", () => {

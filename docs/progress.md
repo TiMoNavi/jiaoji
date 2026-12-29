@@ -21,6 +21,11 @@
 - [第二轮批复第 9 节逐项复核](phase-3/revision-2.md) · [两段录屏与手机电脑图册](https://github.com/TiMoNavi/jiaoji/blob/codex/review-phase-3/review/phase-3/revision-2/README.md) · [三对人、九个真实问答](phase-3/round-2-cloud.md) · [第一轮记录](phase-3/revision.md)。
 - DeepSeek Flash 第二轮估算 0.075860 元。云朵和星球两轮合计约 0.210374 元（上限 3 元），截至第二轮全部测试累计约 0.928746 元。
 
+## 2026-12-29 · 图片读取绑定发布版与入口 · `codex/p3q-agreement`
+
+- `d93357e` 合入后，`pnpm db:check` 通过。接口复核补充两个内部字段。后端接入时须在签发与打开临时图片时同时绑定当前发布版和入口，避免已经撤回的老链接随重新发布而恢复。只有个人主页服务核对后才传，网页不能自填。新联系栏和旧摘要的匿名读者都不能得到文字值，显式公开的文字只给已登录者。
+- 申请组确认会双向核对本场可见且允许引用的需要。第三组独占 `packages/features/discovery/src/directive-view.tsx` 和 `skill-chart.tsx` 的结论失效处理及 `services/match/src/dialogue/delivery.ts` 的回答依据，不改画法、名单或排序。
+
 ## 2026-12-29 · 联系栏和申请话题约定 · `codex/p3q-agreement`
 
 - `pnpm db:generate contact --name contact_qr_audiences` 生成两列可空受众，无旧数据回填。公共类型、前端接口包和页面组件包的类型检查、单文件格式与 ESLint 通过。`contact-section` 和 `people-drafts` 两份测试 10 项通过。独立复核确认约定可交下游。此时联系服务仍需补四个实现，推荐服务还需区分直接从主页发起的申请，暂不具备整仓通过条件。
