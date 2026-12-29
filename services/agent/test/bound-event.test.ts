@@ -111,6 +111,14 @@ it("同一进程处理主办方配置，开关立即影响首页与对话，保�
   expect(room.received).toHaveLength(0);
 });
 
+it("无法同步本场权限时不切换到共用助手，也不请求模型", async () => {
+  const { ask, room } = await boundWorkshop(db, false);
+  const reply = await ask("activity", "match.event_info", {});
+  expect(reply.body).toContain("run.error");
+  expect(room.modelCalls).toBe(0);
+  expect(room.received).toEqual([]);
+});
+
 it("组内授权、会话写入和原话查询不通过网络开放", async () => {
   const { app, room } = await boundWorkshop(db);
   const headers = { authorization: "Bearer api." + room.apiSecret };
