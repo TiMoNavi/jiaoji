@@ -18,7 +18,7 @@ const sender = {
 const receiver = {
   name: "乔木",
   example: "mu@demo.invalid",
-  made: "我调试过室内定位，校准了转角的位置",
+  headline: "我调试过室内定位，校准了转角的位置",
   offer: { category: "skill", text: "我能帮忙排查定位漂移" },
   need: "我想找人一起做手环外壳",
 };
@@ -64,6 +64,27 @@ export async function approvedDraft(path) {
   return checkReplay(row.result);
 }
 
+function approvedFacts(profile, person) {
+  const expected = new Set([person.headline, person.made ?? person.offer?.text]);
+  const entries = profile.facts.filter((row) => row.status !== "confirmed");
+  check(
+    entries.some((row) => row.block === "cover" && row.text === person.headline),
+    "发布前缺少本人可确认的一句话介绍",
+  );
+  check(
+    entries.length === expected.size &&
+      expected.size === 2 &&
+      entries.every(
+        (row) =>
+          expected.delete(row.text) &&
+          row.audience === "public" &&
+          row.aiUse.includes("match_cite"),
+      ),
+    "示例资料不属于本次核准的两条公开原话，或未允许引用",
+  );
+  return entries.map(({ id }) => id);
+}
+
 async function publish(actor, person) {
   const { headline, made, offer } = person;
   const start = await send(actor, first);
@@ -71,13 +92,12 @@ async function publish(actor, person) {
     draft_version: start.draft_version,
     material_ids: [],
     display_name: person.name,
-    made,
-    ...(headline ? { headline } : {}),
+    headline,
+    ...(made ? { made } : {}),
     ...(offer ? { offer } : {}),
   });
   const { profile } = await send(actor, "/api/me/profile/draft");
-  const facts = profile.facts.filter((fact) => fact.status !== "confirmed").map(({ id }) => id);
-  check(facts.length >= 2, "两条虚构授权事实没有全部写入草稿");
+  const facts = approvedFacts(profile, person);
   await send(actor, "/api/me/profile/facts/confirm", "POST", 200, { facts });
   const { result } = await publishPage(actor, await send(actor, first), true);
   const me = await send(actor, "/api/me");
@@ -115,7 +135,8 @@ async function speaker(browser, viewport, person) {
   const actor = await account(browser, viewport.width, person.name);
   await actor.page.setViewportSize(viewport);
   await actor.page.emulateMedia({ reducedMotion: "reduce" });
-  await portrait(browser, actor);
+  // 周禾沿用未上传时的默认卡通，乔木沿用已上传的卡通，覆盖两条展示路径。
+  if (person === receiver) await portrait(browser, actor);
   const email = await replaceRegistration(actor, person.example);
   const profile = await publish(actor, person);
   return { ...actor, ...email, ...profile, need: person.need };
