@@ -3,6 +3,7 @@ import { useRouter } from "next/navigation";
 import {
   contactProblem,
   hasContact,
+  hasContactCode,
   materialList,
   noContacts,
   noContactQrFiles,
@@ -31,8 +32,7 @@ function useIntroduction() {
   const [materials, setMaterials] = useState(noMaterials);
   const [contacts, setContacts] = useState(noContacts);
   const [contactQrFiles, setContactQrFiles] = useState<ContactQrFiles>(noContactQrFiles);
-  const hasAnyContact =
-    hasContact(contacts) || Boolean(contactQrFiles.wechat || contactQrFiles.social);
+  const hasAnyContact = hasContact(contacts) || hasContactCode(contactQrFiles);
   return {
     roles,
     setRoles,

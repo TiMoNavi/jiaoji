@@ -148,7 +148,7 @@ function HomeTabs({ state }: { state: HomePageState }) {
         onChange={pick}
         options={[
           { value: "profile", label: "我的画像" },
-          { value: "contacts", label: "联系方式", count: contacts.items.length || undefined },
+          { value: "contacts", label: "联系方式", count: contacts.count || undefined },
           { value: "account", label: "账号设置" },
         ]}
       />
@@ -173,7 +173,7 @@ function HomeContent({ state, home }: { state: HomePageState; home: MyHome }) {
       <Hero
         home={home}
         {...state.summary}
-        contactCount={contacts.error || contacts.loading ? null : contacts.items.length}
+        contactCount={contacts.count}
         feedback={feedback}
         eventCount={state.eventCount}
         onEdit={() => setIdentity(true)}
@@ -181,7 +181,7 @@ function HomeContent({ state, home }: { state: HomePageState; home: MyHome }) {
       />
       <HomeTabs state={state} />
       {tab === "profile" && <ProfileTab {...paper} />}
-      {tab === "contacts" && <ContactsTab {...contacts} />}
+      {tab === "contacts" && <ContactPanel contacts={contacts} />}
       {tab === "account" && (
         <AccountTab home={home} onEdit={() => setIdentity(true)} onManage={feedback.show} />
       )}
@@ -192,6 +192,18 @@ function HomeContent({ state, home }: { state: HomePageState; home: MyHome }) {
         onClose={() => setIdentity(false)}
         onChange={state.setHome}
       />
+    </>
+  );
+}
+
+function ContactPanel({ contacts }: Pick<HomePageState, "contacts">) {
+  const { checking } = contacts;
+  return (
+    <>
+      {checking && <p role="status">正在核对登录账号…</p>}
+      <div inert={checking} hidden={checking} style={{ display: checking ? "none" : "contents" }}>
+        <ContactsTab {...contacts} />
+      </div>
     </>
   );
 }
