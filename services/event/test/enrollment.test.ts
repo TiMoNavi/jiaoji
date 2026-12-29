@@ -1,4 +1,5 @@
-import type { Db } from "@jiaoji/db";
+import { outbox, type Db } from "@jiaoji/db";
+import { eq } from "drizzle-orm";
 import { createTestDb } from "@jiaoji/db/testing";
 import { EVENT_INTERNAL } from "@jiaoji/schema";
 import { afterAll, beforeAll, it, expect, vi } from "vitest";
@@ -83,32 +84,34 @@ it("已发活动须先处理待审，入场规则变更前要查名单是否仍�
   expect((await switchToRoster(id)).join_policy).toBe("roster");
 });
 
-it("名单修改不能与发布互相越过，失联后可恢复，旧编号不能解开新操作", async () => {
-  const { api, create, publish, wait } = studio();
-  const { id: event_id } = await create();
-  const first = await api.beginRosterChange({ event_id });
-  await expect(api.beginRosterChange({ event_id })).rejects.toMatchObject({ code: "conflict" });
-  await expect(publish(event_id)).rejects.toMatchObject({ code: "conflict" });
-  wait(60_001);
-  const next = await api.beginRosterChange({ event_id });
-  await api.finishRosterChange({ event_id, token: first.token });
-  await expect(publish(event_id)).rejects.toMatchObject({ code: "conflict" });
-  for (let i = 0; i < 2; i++) await api.finishRosterChange({ event_id, token: next.token });
-  expect((await publish(event_id)).status).toBe("published");
+it("草稿删除与解除对话关联通过同一事务中的事件衔接，已发布的活动没有删除事件", async () => {
+  const { create, publish, service } = studio();
+  const first = await create("open");
+  const next = await create("open");
+  const deleted = async (id: string) =>
+    (await db.select().from(outbox).where(eq(outbox.key, id))).filter(
+      (row) => row.topic === "event.deleted",
+    );
+  await publish(next.id);
+  await expect(service.remove(owner, next.id)).rejects.toMatchObject({ code: "conflict" });
+  expect(await deleted(next.id)).toEqual([]);
+  await service.remove(owner, first.id);
+  expect(await deleted(first.id)).toMatchObject([{ payload: { event_id: first.id } }]);
+  await expect(service.remove(owner, first.id)).rejects.toMatchObject({ code: "not_found" });
+  expect(await deleted(first.id)).toHaveLength(1);
 });
 
-it("查完名单到提交之间用途有变，旧回复不可用", async () => {
-  const { api, enrollment, create, publish } = studio();
-  const { id: event_id } = await create();
-  enrollment.mockImplementationOnce(async () => {
-    const { token } = await api.beginRosterChange({ event_id });
-    await api.finishRosterChange({ event_id, token });
-    return valid;
-  });
-  await expect(publish(event_id)).rejects.toMatchObject({ code: "conflict" });
-  expect((await publish(event_id)).status).toBe("published");
+it("发布在活动事务内核对名单，不使用预先取得的旧回复", async () => {
+  const { enrollment, create, publish } = studio();
+  const { id } = await create();
+  enrollment.mockResolvedValueOnce({ ...valid, admits: false });
+  await expect(publish(id)).rejects.toMatchObject({ code: "conflict" });
+  expect(enrollment).toHaveBeenCalledWith(
+    { event_id: id },
+    expect.objectContaining({ select: expect.any(Function) }),
+  );
+  expect((await publish(id)).status).toBe("published");
 });
-
 it("名单服务暂不可用时仅名单不发布，其他活动照常", async () => {
   const { create, enrollment, publish } = studio();
   enrollment.mockRejectedValue(new Error("lost connection"));
@@ -116,37 +119,31 @@ it("名单服务暂不可用时仅名单不发布，其他活动照常", async (
   expect((await publish((await create("open")).id)).status).toBe("published");
 });
 
-it("申请还在途时不切仅名单。完成后重查待审，不让老请求越过入口", async () => {
-  const { api, create, publish, switchToRoster, setPending } = studio();
+it("申请先入场后再改为仅名单，事务内读取待审批人数", async () => {
+  const { create, publish, switchToRoster, setPending, enrollment } = studio();
   const { id } = await create("approval");
-  const code = (await publish(id)).code!;
-  const { token, event } = await api.beginJoin({ invite_code: code });
-  expect(event?.id).toBe(id);
-  await expect(switchToRoster(id)).rejects.toMatchObject({ code: "conflict" });
-  setPending(1);
-  await api.finishJoin({ token });
+  await publish(id);
+  enrollment.mockImplementationOnce(async () => {
+    setPending(1);
+    return valid;
+  });
   await expect(switchToRoster(id)).rejects.toMatchObject({ code: "conflict" });
   setPending(0);
   expect((await switchToRoster(id)).join_policy).toBe("roster");
 });
 
-it("核验期间完成的新报名也会使本次切换失效，过期占用自行恢复", async () => {
-  const { api, create, publish, switchToRoster, enrollment, wait } = studio();
+it("邀请码失效或规则变化后，首次读取的旧门槛不能用于写入", async () => {
+  const { api, create, publish, service, switchToRoster } = studio();
   const { id } = await create("approval");
-  const invite_code = (await publish(id)).code!;
-  enrollment.mockImplementationOnce(async () => {
-    const { token } = await api.beginJoin({ invite_code });
-    await api.finishJoin({ token });
-    return valid;
-  });
-  await expect(switchToRoster(id)).rejects.toMatchObject({ code: "conflict" });
-  await api.beginJoin({ invite_code });
-  await expect(switchToRoster(id)).rejects.toMatchObject({ code: "conflict" });
-  wait(60_001);
-  expect((await switchToRoster(id)).join_policy).toBe("roster");
+  const code = (await publish(id)).code!;
+  await switchToRoster(id);
+  const locked = () => db.transaction((tx) => api.lockedGate(tx, id, code));
+  expect(await locked()).toMatchObject({ id, join_policy: "roster" });
+  await service.resetCode(owner, id);
+  await expect(locked()).rejects.toMatchObject({ code: "not_found" });
 });
 
-it("创建者注销后按码、按场次、名单核验和报名占用都须停止新入场，普通暂停可恢复", async () => {
+it("创建者注销后按码、按场次、名单核验和报名事务都须停止新入场，普通暂停可恢复", async () => {
   const { create, publish, api, service } = studio();
   const { id } = await create("approval");
   const code = (await publish(id)).code!;
@@ -162,11 +159,7 @@ it("创建者注销后按码、按场次、名单核验和报名占用都须停�
   const closed = { id, registration_paused: true, admissions_closed: true };
   expect(await read()).toMatchObject(closed);
   expect((await api.gates({ invite_code: code })).events[0]).toMatchObject(closed);
-  const { token, event } = EVENT_INTERNAL.beginJoin.output.parse(
-    await api.beginJoin({ invite_code: code }),
-  );
-  expect(event).toMatchObject(closed);
-  await api.finishJoin({ token });
+  expect(await db.transaction((tx) => api.lockedGate(tx, id, code))).toMatchObject(closed);
   const byId = EVENT_INTERNAL.brief.output.parse(await api.brief({ event_id: id }));
   expect(byId.event).toMatchObject({ id, admissions_closed: true });
   expect((await api.brief({ invite_code: code })).event).toMatchObject({

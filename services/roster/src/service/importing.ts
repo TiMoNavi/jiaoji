@@ -1,13 +1,7 @@
 import type { RosterRuntime } from "./runtime";
 import type { RosterImport } from "@jiaoji/schema";
 import { manager } from "./access";
-import {
-  claimReservations,
-  entries,
-  rosters,
-  studentApplications,
-  registrationClearances,
-} from "../db";
+import { entries, rosters, studentApplications, registrationClearances } from "../db";
 import { and, eq, inArray, ne, notInArray, sql } from "drizzle-orm";
 import { readSheet } from "../sheet";
 import { AppError } from "@jiaoji/server";
@@ -107,8 +101,6 @@ async function clearChangedProofs(tx: Transaction, existing: Existing, rows: Inc
     .where(inArray(entries.id, changed));
   await tx.delete(registrationClearances).where(inArray(registrationClearances.entryId, changed));
   await tx.delete(studentApplications).where(inArray(studentApplications.entryId, changed));
-  // changeRoster 已挡住所有进行中的确认，这里只剩已过期的旧凭据记录。
-  await tx.delete(claimReservations).where(inArray(claimReservations.entryId, changed));
 }
 
 /** 重复导入不改已认领的行，核验信息相同的行保留原凭据。 */

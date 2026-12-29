@@ -2,21 +2,19 @@ import { sql } from "drizzle-orm";
 import type { RosterRuntime } from "./runtime";
 import type { Transaction } from "./types";
 
-/** 读写名单按场次串行。使用单独的锁名称，且不跨进程调用。 */
+/** 读写名单、改题、补正和报名共用同一场次锁。 */
 export function rosterTransaction<T>(
   runtime: Pick<RosterRuntime, "db">,
   eventId: string,
   action: (tx: Transaction) => Promise<T>,
 ) {
   return runtime.db.transaction(async (tx) => {
-    await tx.execute(
-      sql`select pg_advisory_xact_lock(hashtext(${"roster:" + eventId.toLowerCase()}))`,
-    );
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${eventId.toLowerCase()}))`);
     return action(tx);
   });
 }
 
-/** 相同用户的认领、预填读取和确认排队，入场或回滚后再返回预填。跨实例由持久化的入场标记保护。 */
+/** 相同用户的认领、预填读取和确认排队，入场或回滚后再返回预填。跨实例由场次事务锁保护。 */
 export async function queueClaim<T>(
   runtime: RosterRuntime,
   eventId: string,

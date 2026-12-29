@@ -8,7 +8,6 @@ import {
   rosters,
   studentApplications as applications,
 } from "../db";
-import { assertAvailable } from "../service/reservations";
 import type { Entry, Transaction } from "../service/types";
 import type { FormActor } from "./access";
 import { completeFor, formAt } from "./storage";
@@ -29,14 +28,13 @@ export async function revokeClearance(db: Pick<Db, "delete">, eventId: string, u
 
 // 在名单事务内记住核验结果，不占用报名名额，也不把尚未入场的申请当作已认领。
 export async function needsRegistration(tx: Transaction, verification: Verification) {
-  const { entry, userId, method, applicationId, now } = verification;
+  const { entry, userId, method, applicationId } = verification;
   const eventId = entry.eventId;
   const actor = { event_id: eventId, user_id: userId.toLowerCase() };
   if (await completeFor(tx, await formAt(tx, eventId), actor)) return false;
   if (entry.status === "claimed") return true;
   if (method === "student" && !applicationId)
     throw new AppError("conflict", "请等待主办方核验申请");
-  await assertAvailable(tx, eventId, now, { entryId: entry.id, userId });
   const [held] = await tx
     .select({ userId: clearances.userId })
     .from(clearances)

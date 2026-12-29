@@ -76,21 +76,6 @@ export const entries = rosterSchema.table(
   ],
 );
 
-/** 核验已通过、入场还在确认中。旧请求只能释放或确认自己持有的那一次。 */
-export const claimReservations = rosterSchema.table(
-  "claim_reservations",
-  {
-    entryId: uuid("entry_id")
-      .primaryKey()
-      .references(() => entries.id, { onDelete: "cascade" }),
-    eventId: uuid("event_id").notNull(),
-    userId: uuid("user_id").notNull(),
-    attemptId: uuid("attempt_id").notNull().defaultRandom(),
-    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
-  },
-  (table) => [uniqueIndex("claim_reservations_user_idx").on(table.eventId, table.userId)],
-);
-
 /** 仅凭学号只记录申请。未匹配的只记提交状态，不保存所填学号。 */
 export const studentApplications = rosterSchema.table(
   "student_applications",
@@ -107,17 +92,6 @@ export const studentApplications = rosterSchema.table(
     uniqueIndex("student_applications_entry_user_idx").on(table.entryId, table.userId),
     index("student_applications_event_user_idx").on(table.eventId, table.userId),
   ],
-);
-
-/** 报名服务完成写入前保留题版。并行提交用不同编号，不存人员或答案。 */
-export const registrationChecks = rosterSchema.table(
-  "registration_checks",
-  {
-    token: uuid("token").primaryKey(),
-    eventId: uuid("event_id").notNull(),
-    until: timestamp("until", { withTimezone: true }).notNull(),
-  },
-  (table) => [index("registration_checks_event_idx").on(table.eventId, table.until)],
 );
 
 // 每版独立追加。答案始终引用当时的题目和选项文字。

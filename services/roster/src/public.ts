@@ -4,7 +4,6 @@ import { type InternalApi, type ROSTER_INTERNAL } from "@jiaoji/schema";
 import { eq } from "drizzle-orm";
 import {
   accessLog,
-  claimReservations,
   entries,
   rosterTotals,
   studentApplications,
@@ -21,7 +20,10 @@ import {
 import { reconciliation } from "./service/reconciliation";
 import { copyToDraft } from "./forms/copy";
 import { registrationComplete } from "./forms/storage";
-import { beginRegistration, finishRegistration } from "./forms/eligibility";
+import type { Transaction } from "./service/types";
+export { eligibleUsers } from "./forms/eligibility";
+export { revokeClearance } from "./forms/clearance";
+export { createRosterService } from "./service";
 import { enrollment } from "./service/readiness";
 
 export function createRosterApi(
@@ -29,9 +31,7 @@ export function createRosterApi(
   authority?: RosterAuthority,
 ): InternalApi<typeof ROSTER_INTERNAL> {
   return {
-    beginRegistration: (input) => beginRegistration(db, input),
-    finishRegistration: (input) => finishRegistration(db, input),
-    enrollment: ({ event_id }) => enrollment(db, event_id),
+    enrollment: ({ event_id }, tx?: Transaction) => enrollment(tx ?? db, event_id),
     registrationComplete: async ({ event_id, user_id }) => ({
       complete: await registrationComplete(db, event_id, user_id),
     }),
@@ -46,7 +46,6 @@ export async function eraseRosterUser(db: Pick<Db, "delete">, userId: string) {
   await db.delete(registrationAnswers).where(eq(registrationAnswers.userId, userId));
   await db.delete(registrationClearances).where(eq(registrationClearances.userId, userId));
   await db.delete(studentApplications).where(eq(studentApplications.userId, userId));
-  await db.delete(claimReservations).where(eq(claimReservations.userId, userId));
   await db.delete(entries).where(eq(entries.claimedBy, userId));
   await db.delete(accessLog).where(eq(accessLog.actorId, userId));
 }

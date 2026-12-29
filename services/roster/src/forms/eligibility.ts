@@ -1,23 +1,23 @@
-import { randomUUID } from "node:crypto";
-import type { Db } from "@jiaoji/db";
-import { ROSTER_INTERNAL, type InternalApi, type RegistrationForm } from "@jiaoji/schema";
+import { RegistrationBatch, RegistrationEligibleIds, type RegistrationForm } from "@jiaoji/schema";
 import { AppError } from "@jiaoji/server";
-import { and, desc, eq, inArray, isNotNull, ne, sql } from "drizzle-orm";
-import {
-  registrationAnswers as sheets,
-  registrationChecks,
-  registrationForms as forms,
-} from "../db";
-import { rosterTransaction } from "../service/locking";
+import { and, desc, eq, inArray, isNotNull } from "drizzle-orm";
+import { registrationAnswers as sheets, registrationForms as forms } from "../db";
 import type { Transaction } from "../service/types";
-import { discardExpiredChecks } from "./checks";
 import { formAt, formSnapshot, sheetFor } from "./storage";
 import { answersComplete } from "./submissions";
 import { parseInput } from "./validation";
 
-type RosterApi = InternalApi<typeof ROSTER_INTERNAL>;
-type BeginRequest = Parameters<RosterApi["beginRegistration"]>[0];
-type FinishRequest = Parameters<RosterApi["finishRegistration"]>[0];
+// 只返回已完成编号，不返回答卷或报名表。持有场次锁的调用方在同一事务中使用结果。
+export async function eligibleUsers(tx: Transaction, eventId: string, userIds: string[]) {
+  const input = parseInput(RegistrationBatch, { eventId, userIds }, "请检查活动和报名成员编号");
+  return RegistrationEligibleIds.parse(
+    await completed(
+      tx,
+      input.eventId.toLowerCase(),
+      input.userIds.map((id) => id.toLowerCase()),
+    ),
+  );
+}
 
 // 同一批人可能提交过不同题版。每个旧版只读一次，避免随每一份答卷重复加载整套题。
 async function submittedForms(tx: Transaction, current: RegistrationForm, versions: number[]) {
@@ -33,7 +33,7 @@ async function submittedForms(tx: Transaction, current: RegistrationForm, versio
   return result;
 }
 
-async function eligibleUsers(tx: Transaction, eventId: string, users: string[]) {
+async function completed(tx: Transaction, eventId: string, users: string[]) {
   const current = await formAt(tx, eventId);
   if (!current?.enabled || !current.questions.some((q) => q.active && q.required)) return users;
   const latest = await tx
@@ -60,53 +60,4 @@ async function eligibleUsers(tx: Transaction, eventId: string, users: string[]) 
     if (answersComplete(current, actor, sheetFor(form, row))) complete.add(row.userId);
   }
   return users.filter((id) => complete.has(id));
-}
-
-export async function beginRegistration(db: Db, input: BeginRequest) {
-  const batch = parseInput(
-    ROSTER_INTERNAL.beginRegistration.input,
-    input,
-    "请检查活动和报名成员编号",
-  );
-  const eventId = batch.event_id.toLowerCase();
-  const users = batch.user_ids.map((id) => id.toLowerCase());
-  return rosterTransaction({ db }, eventId, async (tx) => {
-    const token = randomUUID();
-    if (token === eventId) throw new AppError("unavailable", "请稍后重新核对报名状态");
-    const eligible = await eligibleUsers(tx, eventId, users);
-    await discardExpiredChecks(tx, eventId, eligible.length > 0);
-    if (eligible.length) {
-      // 等锁和核验不占用保护期。使用数据库实际时钟，多实例按同一时间判断是否失效。
-      await tx.insert(registrationChecks).values({
-        token,
-        eventId,
-        until: sql`clock_timestamp() + interval '60 seconds'`,
-      });
-    }
-    return { token, eligible };
-  }).catch((error: unknown) => {
-    if (error instanceof AppError) throw error;
-    throw new AppError("unavailable", "暂时无法核对报名答案，请稍后重试");
-  });
-}
-
-export async function finishRegistration(db: Db, input: FinishRequest) {
-  const { token } = parseInput(
-    ROSTER_INTERNAL.finishRegistration.input,
-    input,
-    "请检查本批报名编号",
-  );
-  try {
-    await db
-      .delete(registrationChecks)
-      .where(
-        and(
-          eq(registrationChecks.token, token),
-          ne(registrationChecks.token, registrationChecks.eventId),
-        ),
-      );
-  } catch {
-    throw new AppError("unavailable", "暂时无法结束这次报名核验，请稍后重试");
-  }
-  return {};
 }

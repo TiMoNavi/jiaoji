@@ -103,7 +103,11 @@ export async function invite(runtime: EventRuntime, code: string) {
 }
 
 /** 主办方信息，给本场成员的助手用。负责人的名字和参加者名单同一条规则：名单不公开就不给 */
-export async function hosts(runtime: EventRuntime, userId: string, eventId: string) {
+export async function hosts(
+  runtime: Pick<EventRuntime, "db" | "signups" | "cardsOf">,
+  userId: string,
+  eventId: string,
+) {
   const { db, signups, cardsOf } = runtime;
 
   const [row] = await db.select().from(events).where(eq(events.id, eventId));
@@ -130,7 +134,7 @@ export async function hosts(runtime: EventRuntime, userId: string, eventId: stri
 }
 
 // 旧版注销只记录普通暂停，新的注销消息也可能还在路上。
-async function checkOwner(runtime: EventRuntime, row: EventRow) {
+async function checkOwner(runtime: Pick<EventRuntime, "cardsOf">, row: EventRow) {
   const unavailable = () => new AppError("unavailable", "暂时无法核实主办方状态，请稍后重试");
   const cards = await runtime.cardsOf([row.createdBy]).catch(() => {
     throw unavailable();
@@ -143,7 +147,7 @@ async function checkOwner(runtime: EventRuntime, row: EventRow) {
 }
 
 export async function brief(
-  runtime: EventRuntime,
+  runtime: Pick<EventRuntime, "db" | "cardsOf">,
   input: { event_id?: string; invite_code?: string; admission?: true },
 ) {
   const { db } = runtime;
@@ -165,7 +169,7 @@ export async function brief(
 
 /** 报名服务判断能不能报名时要看的几项 */
 export async function gates(
-  runtime: EventRuntime,
+  runtime: Pick<EventRuntime, "db">,
   input: { event_ids?: string[]; invite_code?: string },
 ): Promise<EventGate[]> {
   const { db } = runtime;
