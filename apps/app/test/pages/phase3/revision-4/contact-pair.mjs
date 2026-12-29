@@ -11,7 +11,6 @@ import { account, portrait } from "../revision/sandbox.mjs";
 const sender = {
   name: "周禾",
   example: "he@demo.invalid",
-  avatar: new URL("../../../../public/avatars/avatar-1.jpg", import.meta.url),
   headline: "我在做导路手环，进楼后位置总是偏到隔壁",
   made: "我给导路手环打样过三版外壳",
   need: "想找人排查定位漂移",
@@ -136,11 +135,8 @@ async function speaker(browser, viewport, person) {
   const actor = await account(browser, viewport.width, person.name);
   await actor.page.setViewportSize(viewport);
   await actor.page.emulateMedia({ reducedMotion: "reduce" });
-  if (person.avatar) {
-    const bytes = await readFile(person.avatar);
-    check(bytes.length > 0 && bytes.length < 256 * 1024, "示例头像大小不符合要求");
-    await send(actor, "/api/me/avatar", "PUT", 200, bytes);
-  } else await portrait(browser, actor);
+  // 周禾沿用未上传时的默认卡通，乔木沿用已上传的卡通，覆盖两条展示路径。
+  if (person === receiver) await portrait(browser, actor);
   const email = await replaceRegistration(actor, person.example);
   const profile = await publish(actor, person);
   return { ...actor, ...email, ...profile, need: person.need };
