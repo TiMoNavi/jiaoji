@@ -106,9 +106,13 @@ export async function listAssistants(
       ...config,
       capabilities: config.capabilities.filter((name) => available.has(name)),
     })),
-    capabilities: registry.map(({ tools: _tools, ...capability }) => ({
-      ...capability,
-      available: available.has(capability.name),
+    capabilities: registry.map(({ name, label, description, audience, effect }) => ({
+      name,
+      label,
+      description,
+      audience,
+      effect,
+      available: available.has(name),
     })),
   };
 }

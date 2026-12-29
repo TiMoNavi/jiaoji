@@ -1,4 +1,5 @@
 import { readFile, writeFile } from "node:fs/promises";
+import { readAssistantManifest, seedActivityAgents } from "./assistant-tools.mjs";
 
 const local = new URL("../.local/", import.meta.url);
 const credentials = JSON.parse(
@@ -207,93 +208,16 @@ const genericPeopleAgent = await genericAgent(
 // 找人用 jiaoji-people-finder Skill 和 match.*、ui.* 推荐工具；否则仍用上面的通用助手。
 // 没接入时不要打开：工具列表里引用不存在的工具，LibreChat 会拒绝保存。
 let peopleAgent = genericPeopleAgent;
-let peopleSkillId;
-const peopleTools = [
-  "match_event_info",
-  "match_find",
-  "match_browse",
-  "match_get_person",
-  "match_ask_about",
-  "match_compare",
-  "match_feedback",
-  "match_introduce",
-]
-  .map((tool) => `${tool}_mcp_jiaoji-match`)
-  .concat(
-    [
-      "activity_organizer",
-      "activity_schedule",
-      "activity_teams",
-      "activity_projects",
-      "activity_contest",
-      "activity_games",
-      "activity_mine",
-      "activity_person",
-    ].map((tool) => `${tool}_mcp_jiaoji-activity`),
-  )
-  .concat(
-    [
-      "ui_ask_choice",
-      "ui_show_people",
-      "ui_show_skills",
-      "ui_open_person",
-      "ui_compare_people",
-      "ui_show_need",
-      "ui_show_shortlist",
-    ].map((tool) => `${tool}_mcp_jiaoji-ui`),
-  );
-if (process.env.JIAOJI_PEOPLE_MATCH === "1") {
-  peopleSkillId = await importSkill("jiaoji-people-finder");
-  const peopleName = "交集找人";
-  const existingPeople = (list.agents ?? list.data ?? list).find(
-    (item) => item.name === peopleName,
-  );
-  peopleAgent = await request(
-    existingPeople ? `/api/agents/${existingPeople.id}` : "/api/agents",
-    {
-      name: peopleName,
-      provider: "DeepSeek 官方",
-      model: "deepseek-flash",
-      model_parameters: {},
-      skills_enabled: true,
-      skills: [peopleSkillId],
-      tools: peopleTools,
-      instructions:
-        "你在帮活动参与者找到这场活动里值得认识的人，也回答这场活动的日程、队伍、项目等问题，按 jiaoji-people-finder 技能进行。回复用中文，简短。",
-    },
-    existingPeople ? "PATCH" : "POST",
-  );
-  if (!peopleAgent.id || !peopleTools.every((tool) => peopleAgent.tools?.includes(tool))) {
-    throw new Error("未能给找人 Agent 配置工具");
-  }
-}
-// 活动事实问答仍由模型回答。复用完整找人工具集，避免 LibreChat 的单工具 Agent 返回 503。
-const factAgentName = "交集活动事实查询";
-const factTools = peopleTools;
 let factAgent;
 if (process.env.JIAOJI_PEOPLE_MATCH === "1") {
-  const existingFactAgent = (list.agents ?? list.data ?? list).find(
-    (item) => item.name === factAgentName,
-  );
-  factAgent = await request(
-    existingFactAgent ? `/api/agents/${existingFactAgent.id}` : "/api/agents",
-    {
-      name: factAgentName,
-      provider: "DeepSeek 官方",
-      model: "deepseek-flash",
-      model_parameters: {},
-      tools: factTools,
-      ...(process.env.JIAOJI_PEOPLE_MATCH === "1"
-        ? { skills_enabled: true, skills: [peopleSkillId] }
-        : {}),
-      instructions:
-        "你负责回答当前活动的事实问题。用户问时间、日期、地点、简介、报名人数或可推荐画像数时，必须调用 match_event_info_mcp_jiaoji-match 获取事实，然后用中文简洁作答。不要猜测。",
-    },
-    existingFactAgent ? "PATCH" : "POST",
-  );
-  if (!factAgent.id || !factTools.every((tool) => factAgent.tools?.includes(tool))) {
-    throw new Error("未能给活动事实查询 Agent 配置工具");
-  }
+  const manifest = await readAssistantManifest();
+  const skill = await importSkill("jiaoji-people-finder");
+  ({ peopleAgent, factAgent } = await seedActivityAgents(
+    request,
+    list.agents ?? list.data ?? list,
+    skill,
+    manifest,
+  ));
 }
 let key = env.match(/^LIBRECHAT_API_KEY=(.+)$/m)?.[1]?.trim();
 if (!key || key === "bootstrap") {

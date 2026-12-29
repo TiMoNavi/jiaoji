@@ -4,6 +4,7 @@
  */
 import type { Db } from "@jiaoji/db";
 import {
+  blockDefinition,
   capabilityOfTool,
   contractToolName,
   type AssistantConfig,
@@ -53,14 +54,30 @@ function callRecorder(
   };
 }
 
+function approvedSources(grants: Capability[], name: string) {
+  const sources = grants.find((item) => item.name === name)?.sources;
+  if (!sources) return;
+  // 关联板块也必须已开放且主办方允许读取。实际字段仍由目标工具的声明裁剪。
+  const needs = new Set(sources.flatMap((kind) => Object.values(blockDefinition(kind).needs)));
+  const linked = grants
+    .flatMap((item) => item.sources ?? [])
+    .filter((kind) => blockDefinition(kind).provides.some((resource) => needs.has(resource)));
+  return [...new Set([...sources, ...linked])];
+}
+
 async function allowed(
   runtime: AssistantRuntime,
   request: AssistantRequest,
   capability: Capability,
   tool: string,
 ) {
-  const { assistant, providers } = await access(runtime, request, request.owner.userId);
-  if (request.selected_event && (!request.revision || request.revision !== assistant.revision)) {
+  const { assistant, providers, grants } = await access(runtime, request, request.owner.userId);
+  if (
+    (request.selected_event && !request.revision) ||
+    (request.revision &&
+      (request.selected_event || assistant.enabled) &&
+      request.revision !== assistant.revision)
+  ) {
     return { denied: "本场授权已变化，请重新打开助手", providers: [], revision: undefined };
   }
   if (tool === "ui.show_skills" && !assistant.tools.includes("match.find"))
@@ -68,7 +85,17 @@ async function allowed(
   const denied = assistant.tools.includes(tool)
     ? null
     : (assistant.denied ?? `这个助手没有开放“${capability.label}”`);
-  return { denied, providers, revision: assistant.revision };
+  const sources = approvedSources(grants, capability.name);
+  return { denied, providers, revision: assistant.revision, sources };
+}
+
+function verifiedRequest({ owner, event_id, purpose, selected_event }: AssistantRequest) {
+  return (
+    owner.activitySources === undefined &&
+    owner.conversation === undefined &&
+    (!selected_event || !!(owner.eventId && purpose)) &&
+    (owner.eventId === undefined || owner.eventId === event_id)
+  );
 }
 
 function callCapability(runtime: AssistantRuntime): AssistantApi["call"] {
@@ -84,16 +111,15 @@ function callCapability(runtime: AssistantRuntime): AssistantApi["call"] {
       return { denied, output: null, directives: [] };
     };
     try {
-      if (
-        (request.selected_event && (!owner.eventId || !request.purpose)) ||
-        (owner.eventId !== undefined && owner.eventId !== request.event_id)
-      )
-        return refuse("本次委派与活动不一致，请重新打开助手");
+      if (!verifiedRequest(request)) return refuse("本次委派与活动不一致，请重新打开助手");
       const before = await allowed(runtime, request, capability, tool);
       if (before.denied) return refuse(before.denied);
       if (!permittedInput(tool, input)) return refuse("请从本场对话选择成员，发送和同意请本人操作");
       const provider = createToolApi(before.providers);
-      const result = await provider.call({ owner, namespace, name, input });
+      const actor = before.sources
+        ? { ...owner, eventId: request.event_id!, activitySources: [...before.sources] }
+        : owner;
+      const result = await provider.call({ owner: actor, namespace, name, input });
       const after = await allowed(runtime, request, capability, tool);
       if (after.denied) return refuse(after.denied);
       if (before.revision !== after.revision) return refuse("助手设置有变，请重新提问");

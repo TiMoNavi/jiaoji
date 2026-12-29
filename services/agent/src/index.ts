@@ -89,9 +89,8 @@ function selectAgent(
   /** 主办方改过配置的助手用它自己的 Agent，其余用部署时建好的 */
   return async function agentOf(module, eventQuestion, assistant) {
     if (assistant?.customized) {
-      if (ownAgents) return ownAgents.ensure(assistant);
-      // 能力仍由助手服务拦着，只是名字和补充说明不起作用
-      console.warn("没有配置 LIBRECHAT_SERVICE_EMAIL，主办方改过的助手暂时用默认 Agent");
+      if (!ownAgents) throw new Error("暂时无法同步本场助手，请稍后重试");
+      return ownAgents.ensure(assistant);
     }
     return agentFor(module, eventQuestion);
   };

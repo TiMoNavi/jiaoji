@@ -17,6 +17,7 @@ import {
   activityProjects,
   activitySchedule,
   activityTeams,
+  blockDefinition,
   type ActivityKind,
   type EVENT_INTERNAL,
   type SIGNUP_INTERNAL,
@@ -67,6 +68,7 @@ function forModel<T>(value: T): T {
 type Board = {
   userId: string;
   eventId: string;
+  opened: ReadonlySet<string>;
   fields: (personId?: string) => Map<string, unknown[]>;
   of: <Kind extends ActivityKind>(kind: Kind) => Of<Kind>[];
 };
@@ -178,35 +180,31 @@ function projectTool({ tool }: ToolContext) {
 }
 
 function contestTool({ tool, clock }: ToolContext) {
-  return tool(activityContest, ({ of }) => {
-    const boards = new Set(
-      of("board")
-        .filter((board) => board.open)
-        .map((board) => board.id),
-    );
+  return tool(activityContest, ({ of, opened }) => {
     const contests = of("contest").map(({ title, open, links, config, data }) => ({
       name: title,
       open:
         open &&
         !!links.entries &&
-        boards.has(links.entries) &&
+        opened.has(links.entries) &&
         !data.published_at &&
         !contestTiming(config, clock()),
       closes_at: config.closes_at,
       tracks: config.tracks,
       criteria: config.criteria.map((item) => `${item.name}（满分 ${item.max}）`),
       votes_per_person: config.audience_votes,
-      entry_count: data.entries.length,
+      entry_count: links.entries && opened.has(links.entries) ? data.entries.length : 0,
       // 主办方自己问时 results 是实时汇总，没公布前一样不给
-      results: data.published_at
-        ? (data.results ?? []).map(({ title, by, track, rank, votes }) => ({
-            title,
-            by,
-            track,
-            rank,
-            votes,
-          }))
-        : null,
+      results:
+        data.published_at && links.entries && opened.has(links.entries)
+          ? (data.results ?? []).map(({ title, by, track, rank, votes }) => ({
+              title,
+              by,
+              track,
+              rank,
+              votes,
+            }))
+          : null,
     }));
     return { contests, ...(contests.length ? {} : { note: "这场活动没有开比赛" }) };
   });
@@ -288,16 +286,6 @@ function personTool({ tool }: ToolContext) {
   });
 }
 
-/** 本人可复查自己的记录，助手不能提前给出尚未开放的任务和作品。 */
-function byKind(items: ActivityView[], contract: ToolDefinition, now: Date): Board["of"] {
-  const available =
-    contract === activityMine
-      ? items
-      : items.filter((item) => availableToAssistant(item.kind, item.config, now));
-  return <Kind extends ActivityKind>(kind: Kind) =>
-    available.filter((item): item is Of<Kind> => item.kind === kind);
-}
-
 type SignupChecks = Pick<InternalApi<typeof SIGNUP_INTERNAL>, "matchEvent"> &
   Partial<Pick<InternalApi<typeof SIGNUP_INTERNAL>, "standing">>;
 
@@ -315,17 +303,31 @@ async function toolEvent(signups: SignupChecks, { userId, eventId }: Delegation)
 }
 
 function readableBoard(
-  userId: string,
+  { userId, activitySources: sources }: Delegation,
   eventId: string,
   items: ActivityView[],
   contract: ToolDefinition,
   now: Date,
 ): Board {
+  const permitted = items.filter(
+    (item) =>
+      item.open &&
+      availableToAssistant(item.kind, item.config, now) &&
+      (!sources || sources.includes(item.kind)),
+  );
+  const readable = permitted.filter(({ kind }) =>
+    blockDefinition(kind).ai.some(
+      ({ tool, defaultEnabled }) =>
+        tool === contract.name && (sources !== undefined || defaultEnabled),
+    ),
+  );
   return {
     userId,
     eventId,
-    of: byKind(items, contract, now),
-    fields: (person) => assistantData(items, contract.name, now, person),
+    opened: new Set(permitted.map((item) => item.id)),
+    of: <K extends ActivityKind>(kind: K) =>
+      readable.filter((item): item is Of<K> => item.kind === kind),
+    fields: (person) => assistantData(readable, contract.name, now, person),
   };
 }
 
@@ -342,7 +344,7 @@ export function createActivityTools(
         const eventId = await toolEvent(signups, owner);
         if (!eventId) return { error: "用户现在没有参加活动" };
         const { items } = await activity.list(userId, eventId, "assistant");
-        const board = readableBoard(userId, eventId, items, contract, clock());
+        const board = readableBoard(owner, eventId, items, contract, clock());
         return forModel(contract.output.parse(await run(board, contract.input.parse(input ?? {}))));
       } catch (error) {
         if (error instanceof AppError) return { error: error.message };

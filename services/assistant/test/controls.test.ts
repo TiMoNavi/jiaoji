@@ -19,6 +19,30 @@ it("助手只查询本场已开启的板块类型，不取得板块配置或名�
 const blocked = { denied: expect.any(String), output: null, directives: [] };
 const disabled = { enabled: false, instructions: "", skill: null, tools: [] };
 
+it("共享查询只读仍然开放且主权限已勾选的来源，不能由调用人补上被关闭的来源", async () => {
+  const { state, close, resolve, call, run } = paperWorkshop();
+  state.kinds = ["contest", "board", "team"];
+  close();
+  const config = state.settings[0]!;
+  config.enabled = true;
+  config.capabilities = ["people.find", "people.activity", "activity.contest", "activity.mine"];
+  const assistant = await resolve();
+  expect(assistant.tools).toContain("activity.person");
+  expect(assistant.tools).not.toContain("activity.mine");
+  const input = { id: randomUUID() };
+  await expect(call("activity.person", assistant, input)).resolves.toMatchObject({ denied: null });
+  expect(run.mock.calls[0]?.[0].activitySources).toEqual(["contest"]);
+  config.capabilities.push("activity.projects");
+  config.version++;
+  await expect(call("activity.person", assistant, input)).resolves.toMatchObject(blocked);
+  const fresh = await resolve();
+  await expect(call("activity.mine", fresh)).resolves.toMatchObject({ denied: null });
+  expect(run.mock.calls[1]?.[0].activitySources).toEqual(["board"]);
+  Object.assign(state.owner, { activitySources: ["team"] });
+  await expect(call("activity.person", fresh, input)).resolves.toMatchObject(blocked);
+  expect(run).toHaveBeenCalledTimes(2);
+});
+
 it("管理者读取和重新读取时只标记已开板块和已部署工具可用", async () => {
   const { service, state, activities } = paperWorkshop();
   state.kinds = ["team", "tasks"];

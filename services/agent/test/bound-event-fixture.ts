@@ -301,8 +301,23 @@ function modelRequest(app: Api, room: Workshop, tool: string, input: unknown) {
   vi.stubGlobal("fetch", respond);
 }
 
-export async function boundWorkshop(db: Db) {
+function agentDirectory() {
+  const send: typeof fetch = async (url, init) => {
+    const { hostname, pathname } = new URL(String(url));
+    if (hostname !== "model.example.invalid") throw Error("意外的请求");
+    if (pathname === "/api/auth/login") return Response.json({ token: randomUUID() });
+    if (pathname === "/api/skills")
+      return Response.json({ skills: [{ name: "jiaoji-people-finder", id: randomUUID() }] });
+    if (!pathname.startsWith("/api/agents")) throw Error("意外的管理请求");
+    const { tools } = JSON.parse(String(init?.body)) as { tools: string[] };
+    return Response.json({ id: pathname.split("/")[3] ?? randomUUID(), tools });
+  };
+  vi.stubGlobal("fetch", send);
+}
+
+export async function boundWorkshop(db: Db, canConfigure = true) {
   const room = workshop();
+  agentDirectory();
   const { app } = await createAgentServiceApp({
     db,
     token: room.token,
@@ -311,6 +326,8 @@ export async function boundWorkshop(db: Db) {
       LIBRECHAT_URL: "https://model.example.invalid",
       LIBRECHAT_API_KEY: randomUUID(),
       LIBRECHAT_ECHO_AGENT_ID: "workshop",
+      LIBRECHAT_SERVICE_EMAIL: canConfigure ? "workshop@example.invalid" : undefined,
+      LIBRECHAT_SERVICE_PASSWORD: randomUUID(),
       MCP_SERVICE_KEY: room.key,
       REDIS_URL: "redis://cache.invalid",
     },

@@ -86,6 +86,7 @@ function source(options: DialogueOptions, events: EventChatApi, url: string) {
   return async () => {
     const tools = await load();
     return tools.flatMap((tool) => {
+      if (tool.namespace === "activity" && origin !== new URL(options.eventUrl).origin) return [];
       const access = readAccess(contractToolName(tool.namespace, tool.definition.name));
       if (!access) return [tool];
       const trusted = access.module === "profile" ? options.profileUrl : options.eventUrl;

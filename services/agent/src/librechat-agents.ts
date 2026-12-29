@@ -98,8 +98,14 @@ function skillDirectory(call: AgentCall, now: () => number) {
 
 type Agent = { id?: string; tools?: string[] };
 function checked(agent: Agent, tools: string[]) {
-  // LibreChat 可能悄悄去掉它不认的工具；少了就当失败，不让助手缺着能力上线
-  if (!agent.id || !tools.every((tool) => agent.tools?.includes(tool)))
+  // 响应里不能缺工具，也不能留着刚刚撤回的工具。
+  if (
+    !agent.id ||
+    !Array.isArray(agent.tools) ||
+    tools.length !== agent.tools.length ||
+    tools.some((tool) => !agent.tools?.includes(tool)) ||
+    new Set(tools).size !== tools.length
+  )
     throw new Error("LibreChat 没有给助手配上全部工具");
   return agent.id;
 }
@@ -128,6 +134,7 @@ async function agentSettings(
 }
 
 async function syncAgent(runtime: AgentSync, assistant: ResolvedAssistant): Promise<string> {
+  if (!assistant.enabled) throw new Error("这个助手已经关闭");
   const { store, call } = runtime;
   const settings = await agentSettings(runtime, assistant);
   const fingerprint = createHash("sha256").update(JSON.stringify(settings)).digest("hex");

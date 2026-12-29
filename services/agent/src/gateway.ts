@@ -148,11 +148,8 @@ async function activeTools(assistants: AssistantApi | undefined, owner: TurnDele
     });
   if (!assistant.enabled || assistant.event_id !== event_id || assistant.ref !== ref) return [];
   if ((assistant.purpose ?? "people") !== (purpose ?? "people")) return [];
-  if (
-    binding.selected_event &&
-    (!assistant.selected_event || assistant.revision !== binding.revision)
-  )
-    return [];
+  if (binding.selected_event && !assistant.selected_event) return [];
+  if (binding.revision && assistant.revision !== binding.revision) return [];
   return assistant.tools;
 }
 
@@ -172,7 +169,11 @@ async function toolList(request: GatewayRequest) {
   }
   if (request.namespace === "material")
     return (await isInterview(request.store, owner)) ? exposed : [];
-  if (!owner.assistant) return exposed;
+  if (!owner.assistant)
+    return exposed.filter(({ namespace, definition }) => {
+      const name = contractToolName(namespace, definition.name);
+      return !name || !capabilityOfTool(name);
+    });
   const allowed = await activeTools(assistants, owner);
   return exposed.filter(({ namespace, definition }) => {
     const contract = contractToolName(namespace, definition.name);
@@ -183,7 +184,8 @@ async function toolList(request: GatewayRequest) {
 function suppliedIdentity(input: object, assistant: boolean) {
   if (assistant && ("event_id" in input || "eventId" in input || "owner" in input))
     return blocked("活动由本轮对话确定，请勿在工具参数中指定活动或调用人");
-  if ("conversation" in input || "owner" in input) return blocked("请使用本轮已核准的会话");
+  if ("conversation" in input || "owner" in input || "activitySources" in input)
+    return blocked("请使用本轮已核准的会话");
 }
 
 async function invokeTool(
@@ -204,8 +206,8 @@ async function invokeTool(
       return delivered(await interviewMaterial(request, tool, owner, input, ctx, current));
     }
     const contract = contractToolName(namespace, tool.definition.name);
-    const governed = assistants && contract && capabilityOfTool(contract);
-    if (governed) {
+    if (contract && capabilityOfTool(contract)) {
+      if (!assistants) return blocked("这个对话不能使用这项能力");
       return await callThroughAssistant({ ...request, assistants }, tool, owner, input);
     }
     if (owner.assistant) {
