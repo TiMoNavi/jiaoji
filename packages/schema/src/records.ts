@@ -82,6 +82,9 @@ export interface PublicRecord {
 }
 
 export interface RecordData {
+  has_image?: boolean;
+  /** 仅管理者可见。产生记录后题意保持不变，即使参加者已撤回。 */
+  sealed?: boolean;
   mine: PublicRecord[];
   items?: PublicRecord[];
   count?: number;

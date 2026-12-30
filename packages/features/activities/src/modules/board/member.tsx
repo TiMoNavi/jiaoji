@@ -1,4 +1,7 @@
 import { useState } from "react";
+import { ExpiredPoster, usePosterObject } from "../../poster/target";
+import { PosterTools } from "../../poster/tools";
+import { projectPoster } from "./poster";
 import { Contributions } from "./contributions";
 import { linkedTeams } from "./state";
 import { ProjectDetails } from "../../teams/project-details";
@@ -56,6 +59,24 @@ function boardHint(state: State) {
   return `${state.team?.name} · 全队共用一份作品，任一队员可修改。`;
 }
 export function BoardBlock(props: BlockProps<Board>) {
+  const focus = usePosterObject(props.activity.data.entries);
+  if (focus === null) return <ExpiredPoster />;
+  if (focus) return <FeaturedProject props={props} entry={focus} />;
+  return <ProjectList {...props} />;
+}
+
+function FeaturedProject({ props, entry }: { props: BlockProps<Board>; entry: EntryView }) {
+  const state = useBoard(props);
+  return (
+    <>
+      {state.alert}
+      <FilesNotice list={state.list} />
+      <Project key={entry.id} state={state} entry={entry} />
+    </>
+  );
+}
+
+function ProjectList(props: BlockProps<Board>) {
   const state = useBoard(props);
   const { sorted, mine, list, alert, contests } = state;
   return (
@@ -153,6 +174,9 @@ function Project({ entry, state }: { entry: EntryView; state: State }) {
         timeZone={timeZone}
       />
       <ProjectActions entry={entry} state={state} />
+      {entry.mine && (
+        <PosterTools state={state} adapter={projectPoster} subject={entry} title={entry.title} />
+      )}
     </article>
   );
 }

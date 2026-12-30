@@ -1,7 +1,8 @@
 import type { Transaction, Row, Viewer } from "./types";
 import { createHash } from "node:crypto";
 import { outbox } from "@jiaoji/db";
-import { type ActivityAction, outboxMessage, Uuid } from "@jiaoji/schema";
+import { recordActivityChange } from "./updates";
+import { type ActivityAction, findBlock, outboxMessage, Uuid } from "@jiaoji/schema";
 import type { ActionNotice } from "../framework";
 import { activities, activityActions } from "../db";
 import { and, eq } from "drizzle-orm";
@@ -113,6 +114,8 @@ async function queueUpdates(
     await tx.insert(outbox).values(update);
   }
   if (!notice) return;
+  if (!findBlock(row.kind)?.notifications.includes(notice.kind))
+    throw new AppError("validation_failed", "此板块没有登记这类通知");
   const { recipient_id, ...target } = notice;
   const message = outboxMessage("notification.requested", eventId, {
     ...target,
@@ -202,7 +205,6 @@ export async function act(
   request: ActivityAction,
 ) {
   const { db, clock } = runtime;
-
   const actor = await viewer(runtime, eventId, userId);
   const members = await membersOf(runtime, eventId);
   const before = await find(db, eventId, id);
@@ -215,7 +217,8 @@ export async function act(
     const input = parse(action.input, request.input ?? {});
     const snapshot = { actor, rows: await listRows(tx, eventId), members };
     const current = await context(runtime, row, snapshot);
-    const personal = action.mayWithdraw ? personalKey(input, admission) : undefined;
+    const personal =
+      action.mayWithdraw || action.bindReceipt ? personalKey(input, admission) : undefined;
     const replaying = previouslyRecorded(done, request.action, input, personal);
     checkWindow(row, scope, current, input, replaying);
     if (replaying && (!exitOnly || sameExit(done, request, admission))) return row;
@@ -231,6 +234,7 @@ export async function act(
     await queueUpdates(tx, row, notice, current.now);
     // version 只随主办方改配置而变：成员操作不应让主办方的编辑撞版本
     await tx.update(activities).set({ state, updatedAt: clock() }).where(eq(activities.id, id));
+    await recordActivityChange(tx, row);
     return { ...row, state };
   });
 }

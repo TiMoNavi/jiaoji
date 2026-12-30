@@ -8,11 +8,23 @@ export function memberAccess(viewer: PublicEvent["viewer"]) {
 }
 
 export function earlyReview(home: MemberHome) {
-  return !home.ended && home.recommend.state === "history" && home.recommend.via === "history";
+  return (
+    peopleOpen(home) &&
+    !home.ended &&
+    home.recommend.state === "history" &&
+    home.recommend.via === "history"
+  );
 }
+
+export const profileOpen = (home: MemberHome) => home.entrances?.profile !== false;
+export const peopleOpen = (home: MemberHome) => home.entrances?.people !== false;
 
 export function assistantOpen(home: MemberHome) {
   return (
-    !home.ended && !!(home.assistants?.activity || (home.assistants?.people && !earlyReview(home)))
+    !home.ended &&
+    !!(
+      home.assistants?.activity ||
+      (peopleOpen(home) && home.assistants?.people && !earlyReview(home))
+    )
   );
 }

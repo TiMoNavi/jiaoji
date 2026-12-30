@@ -3,15 +3,14 @@
 import type { MemberHome, NotificationItem, NotificationKind } from "@jiaoji/schema";
 import { useEffect, useRef } from "react";
 import { useNews, type NewsProps, type NewsState } from "./state";
+import { noticeFor } from "../entries";
 import "./news.css";
 
-const hints: Record<NotificationKind, string> = {
+const hints: Partial<Record<NotificationKind, string>> = {
   approval: "查看本场报名信息",
   announcement: "查看主办方发布的公告",
   phase: "看看本场活动接下来的安排",
-  schedule: "核对收藏的环节、时间和会场",
-  team_request: "去队伍查看入队申请",
-  team_result: "去组队查看申请结果",
+  activity_update: "查看这次开放的内容",
   introduction: "去收件箱看看谁想认识你",
   introduction_result: "去收件箱查看进展",
   report_result: "查看主办方的处理结果",
@@ -74,7 +73,7 @@ function NotificationButton({ item, home, expanded, state }: RowProps) {
       <time dateTime={item.occurred_at} title={full}>
         {label}
       </time>
-      {item.kind && <span>{hints[item.kind]}</span>}
+      {item.kind && <span>{noticeFor(item.kind)?.hint ?? hints[item.kind] ?? "查看活动详情"}</span>}
     </button>
   );
 }

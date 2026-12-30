@@ -1,6 +1,8 @@
 import { api, ApiFailure } from "@jiaoji/api-client";
 import {
   ContentReport,
+  findBlock,
+  MemberHome,
   NotificationOpen,
   NotificationPage,
   isExportReminder,
@@ -9,6 +11,7 @@ import {
   type NotificationTarget,
 } from "@jiaoji/schema";
 import type { HomeDestination } from "../types";
+import { noticeFor, publicMessage, reportTitle, visibleSlot } from "../entries";
 
 export type NewsAction = "all" | { item: NotificationItem; mode: "read" | "open" };
 type Result = {
@@ -26,20 +29,15 @@ export async function loadNotifications(eventId: string, signal: AbortSignal, cu
   return NotificationPage.parse(data);
 }
 
-const destinations = {
+const destinations: Partial<Record<NotificationKind, HomeDestination>> = {
   approval: "registration",
   phase: "intro",
-  schedule: "schedule",
-  team_request: "team",
-  team_result: "team",
   introduction: "inbox",
   introduction_result: "inbox",
   export_ending: "reports",
   export_week: "reports",
   export_day: "reports",
-} satisfies Record<Exclude<NotificationKind, "announcement" | "report_result">, HomeDestination>;
-
-const reported = { post: "广场帖子", team: "队伍招募", project: "作品" };
+};
 
 // 通知只给举报编号，结果分别由广场和现场板块保管。两处都会重新核对本场和本人的权限。
 async function decision(target: NotificationTarget, signal: AbortSignal) {
@@ -59,7 +57,24 @@ async function decision(target: NotificationTarget, signal: AbortSignal) {
   )
     throw new ApiFailure("gone", "举报结果有变化，请刷新后重试。");
   const outcome = report.status === "hidden" ? "撤下" : "保留";
-  return { message: `主办方已${outcome}你举报的${reported[report.target_kind]}。` };
+  return { message: `主办方已${outcome}你举报的${reportTitle(report.target_kind)}。` };
+}
+
+/** 更新通知指向本场的一个实例，不能按通知名挑选首个同类板块。 */
+async function opening(target: NotificationTarget, signal: AbortSignal): Promise<Result> {
+  const path = "/events/" + target.event_id + "/home";
+  const home = MemberHome.pick({ event_id: true, slots: true })
+    .strip()
+    .parse(await api(path, "GET", undefined, signal));
+  const slot = home.slots.find((s) => s.activity?.activity_id === target.target_id);
+  if (
+    home.event_id !== target.event_id ||
+    !slot ||
+    !visibleSlot(slot) ||
+    !findBlock(slot.kind)?.notifications.includes(target.kind)
+  )
+    return { message: "内容已失效，请回活动查看最新信息。" };
+  return { destination: slot.kind, notice: target };
 }
 
 async function resolve(
@@ -86,12 +101,16 @@ async function resolve(
     return { destination: "inbox" };
   if (target.kind === "introduction" || target.kind === "introduction_result")
     return { destination: "inbox", grantId: target.target_id };
-  if (target.kind === "schedule" || target.kind === "team_request" || target.kind === "team_result")
-    return { destination: destinations[target.kind], notice: target };
+  if (target.kind === "activity_update") return opening(target, signal);
+  const route = noticeFor(target.kind);
+  if (route) return { destination: route.destination, notice: target };
   if (target.kind === "report_result") return decision(target, signal);
   if (target.kind === "announcement")
-    return { destination: target.target_id === eventId ? "announcement" : "plaza" };
-  return { destination: destinations[target.kind] };
+    return {
+      destination:
+        target.target_id === eventId ? "announcement" : (publicMessage() ?? "announcement"),
+    };
+  return { destination: destinations[target.kind] ?? "intro" };
 }
 
 export async function actOnNotification(eventId: string, action: NewsAction, signal: AbortSignal) {

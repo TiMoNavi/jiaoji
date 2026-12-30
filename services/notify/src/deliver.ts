@@ -1,7 +1,7 @@
 import type { Db } from "@jiaoji/db";
 import { isExportReminder, type InternalApi, type NOTIFY_DELIVERY } from "@jiaoji/schema";
 import { log, type EventTx } from "@jiaoji/service-kit";
-import { and, asc, eq, gte, lte, inArray, not, sql } from "drizzle-orm";
+import { and, asc, eq, gt, gte, lte, inArray, not, or, sql } from "drizzle-orm";
 import { currentPhase, now, published, type NotifySources } from "./access";
 import { deliveryQueue, notifications, type Job } from "./db";
 
@@ -39,7 +39,7 @@ async function stillRelevant(job: Job, sources: NotifySources, userId: string) {
   return result?.available === true;
 }
 
-async function managerRecipients(job: Job, sources: NotifySources, ids: string[]) {
+async function verifiedRecipients(job: Job, sources: NotifySources, ids: string[]) {
   if (!sources.notificationTarget) throw new Error("暂时无法核对收件人权限");
   const approved: string[] = [];
   for (let start = 0; start < ids.length; start += 8) {
@@ -53,6 +53,7 @@ async function managerRecipients(job: Job, sources: NotifySources, ids: string[]
 async function recipients(job: Job, sources: NotifySources) {
   const introduction = job.kind === "introduction" || job.kind === "introduction_result";
   if (introduction && job.recipientIds?.length !== 1) return [];
+  if (job.kind === "activity_update" && !job.recipientIds) return [];
   if (job.recipientIds?.length === 0 || !(await published(sources, job.eventId))) return [];
   if (job.kind === "phase" && !(await currentPhase(sources, job))) return [];
   if (job.kind === "approval" && job.targetId !== job.eventId) return [];
@@ -63,14 +64,25 @@ async function recipients(job: Job, sources: NotifySources) {
     cards.filter((person) => person.status === "active").map((person) => person.id),
   );
   const selected = ids.filter((id) => eligible.has(id));
-  return isExportReminder(job.kind) ? managerRecipients(job, sources, selected) : selected;
+  return isExportReminder(job.kind) || job.kind === "activity_update"
+    ? verifiedRecipients(job, sources, selected)
+    : selected;
 }
 
 function unchanged(job: Job) {
   return and(eq(deliveryQueue.sourceId, job.sourceId), eq(deliveryQueue.revision, job.revision));
 }
 
-async function notified(tx: EventTx, job: Job) {
+/** 同场所有新增内容共用每人十分钟一次的上限。积压后按实际投递时间计。 */
+async function notified(tx: EventTx, job: Job, at: Date) {
+  const newer = and(
+    eq(notifications.targetId, job.targetId),
+    gte(notifications.version, job.version),
+  );
+  const recent =
+    job.kind === "activity_update"
+      ? gt(notifications.occurredAt, new Date(at.getTime() - 600_000))
+      : undefined;
   const sent = await tx
     .select({ recipient: notifications.recipientId })
     .from(notifications)
@@ -78,14 +90,13 @@ async function notified(tx: EventTx, job: Job) {
       and(
         eq(notifications.eventId, job.eventId),
         eq(notifications.kind, job.kind),
-        eq(notifications.targetId, job.targetId),
-        gte(notifications.version, job.version),
+        or(newer, recent),
       ),
     );
   return new Set(sent.map((row) => row.recipient));
 }
 
-async function deliver(tx: EventTx, job: Job, ids: string[]) {
+async function deliver(tx: EventTx, job: Job, ids: string[], at: Date) {
   // 同一活动的两个投递器不能同时判定旧版本仍然有效。
   await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${"notify:" + job.eventId}))`);
   const claimed = await tx
@@ -93,7 +104,7 @@ async function deliver(tx: EventTx, job: Job, ids: string[]) {
     .where(unchanged(job))
     .returning({ id: deliveryQueue.sourceId });
   if (!claimed.length || !ids.length) return;
-  const seen = await notified(tx, job);
+  const seen = await notified(tx, job, at);
   const remaining = ids.filter((id) => !seen.has(id));
   const { sourceId, eventId, kind, targetId, version, occurredAt } = job;
   for (let offset = 0; offset < remaining.length; offset += 500) {
@@ -103,7 +114,7 @@ async function deliver(tx: EventTx, job: Job, ids: string[]) {
       kind,
       targetId,
       version,
-      occurredAt,
+      occurredAt: kind === "activity_update" ? at : occurredAt,
       recipientId,
     }));
     await tx.insert(notifications).values(rows).onConflictDoNothing();
@@ -142,7 +153,7 @@ async function due(db: Db, sources: NotifySources, review: boolean) {
 async function finish(db: Db, sources: NotifySources, job: Job, expired: boolean) {
   try {
     const ids = expired ? [] : await recipients(job, sources);
-    await db.transaction((tx) => deliver(tx, job, ids));
+    await db.transaction((tx) => deliver(tx, job, ids, now(sources)));
   } catch {
     await retryLater(db, job, now(sources));
   }

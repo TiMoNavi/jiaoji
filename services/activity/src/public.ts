@@ -25,7 +25,7 @@ export function createActivityApi(
   const reader = createActivityReader(db, signups, clock);
   return {
     notificationTarget: async (input) => ({
-      available: await canOpenNotification(db, signups, events, input),
+      available: await canOpenNotification(db, signups, events, input, clock),
     }),
     ...createActivityCards(db, signups, events, clock),
     ...createAttendance(db, signups, events),

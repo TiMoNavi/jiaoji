@@ -2,8 +2,10 @@
 
 import { loginUrl } from "@jiaoji/api-client";
 import { useEffect } from "react";
-import { IcebreakerPanel } from "../icebreaker";
+import { blockDefinition } from "@jiaoji/schema";
+import { ComponentPage, moduleFor, secondaryEntries } from "./entries";
 import { finishAdmission } from "../invite-route";
+import { rememberPoster } from "../poster-route";
 import { memberAccess } from "./access";
 import { useHome } from "./data";
 import { Hero } from "./hero";
@@ -30,7 +32,11 @@ function Waiting({ error, login, refresh, code }: ReturnType<typeof useHome> & {
           <h1>暂时打不开活动主页</h1>
           <p>{error}</p>
           {login ? (
-            <a className="ev-primary" href={loginUrl(`/e/${code}`)}>
+            <a
+              className="ev-primary"
+              href={loginUrl(`/e/${code}`)}
+              onClick={() => rememberPoster(code)}
+            >
               重新登录
             </a>
           ) : (
@@ -59,21 +65,20 @@ function More({ home, event, open }: MemberPageProps & HomeActions) {
           我的报名
         </button>
       )}
-      {home.plaza.album && (
-        <button type="button" onClick={() => open("album")}>
-          相册
-        </button>
-      )}
       {(manager || event.people_visibility !== "organizer") && (
         <button type="button" onClick={() => open("members")}>
           参加者
         </button>
       )}
-      {participant && home.ended && (
-        <button type="button" onClick={() => open("feedback")}>
-          活动反馈
-        </button>
-      )}
+      {secondaryEntries(home).map((key) => {
+        const spec = moduleFor(key);
+        if (!spec?.menu || (spec.participantOnly && !participant)) return null;
+        return (
+          <button key={key} type="button" onClick={() => open(key)}>
+            {blockDefinition(key).label}
+          </button>
+        );
+      })}
       {manager && (
         <button type="button" onClick={() => open("manage")}>
           管理活动
@@ -116,26 +121,37 @@ export function MemberHomePage(props: MemberPageProps) {
   useEffect(() => finishAdmission(props.event.code), [props.event.code]);
   const state = useHome(props.eventId);
   const { home, refresh } = state;
-  const { panel: requested, open, back, ice, closeIce } = useNavigation(home, refresh);
-  const personal = requested === "registration" || requested === "feedback";
+  const { panel: requested, search, open, back, dialog, close } = useNavigation(home, refresh);
+  const personal =
+    requested === "registration" || (requested && moduleFor(requested)?.participantOnly);
   const panel = personal && !memberAccess(props.event.viewer).participant ? null : requested;
   useEffect(() => {
     window.scrollTo(0, 0);
     if (panel && home) document.getElementById("mh-view-title")?.focus();
-  }, [panel, !!home]);
+  }, [panel, search, !!home]);
   if (!home) return <Waiting {...state} code={props.event.code} />;
   const shared = { ...props, home, open, refresh };
   return (
     <main className="ev mh" data-event-id={home.event_id}>
       <div className="mh-shell">
         {panel ? (
-          <Subpage {...shared} panel={panel} key={panel} back={back} />
+          <Subpage {...shared} panel={panel} search={search} key={panel + search} back={back} />
         ) : (
           <Dashboard {...shared} />
         )}
       </div>
-      <Tabs eventId={home.event_id} open={open} onHome={!panel} back={back} />
-      {ice && <IcebreakerPanel onClose={closeIce} />}
+      <Tabs home={home} open={open} onHome={!panel} back={back} />
+      {dialog && (
+        <ComponentPage
+          kind={dialog.kind}
+          instanceId={dialog.id}
+          home={home}
+          eventId={home.event_id}
+          organizer={memberAccess(props.event.viewer).manager}
+          settings={props.event.settings}
+          onClose={close}
+        />
+      )}
     </main>
   );
 }

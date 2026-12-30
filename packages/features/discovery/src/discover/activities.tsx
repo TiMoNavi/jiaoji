@@ -1,17 +1,35 @@
 import { ArrowUpRight, CalendarDays, ClipboardCheck, Layers, Users } from "lucide-react";
-import type { DiscoveryActivityCard } from "@jiaoji/schema";
+import { findBlock, type DiscoveryActivityCard } from "@jiaoji/schema";
 import { labels } from "./route";
+import { goBack } from "./entry";
+import { availableSource, sourceSlot, sourceId } from "./choices";
 import type { Ready } from "./load";
 
-const panels = { project: "board", team: "team", session: "schedule", task: "tasks" };
-const actions = { project: "查看项目", team: "查看招募", session: "查看日程", task: "查看任务" };
-const icons = { project: Layers, team: Users, session: CalendarDays, task: ClipboardCheck };
-export function enabled(page: Ready, kind: DiscoveryActivityCard["kind"]) {
-  return page.home.slots.some(
-    (slot) =>
-      slot.kind === panels[kind] && !["closed", "unavailable", "blocked"].includes(slot.status),
-  );
+export function enabled(page: Ready, kind: DiscoveryActivityCard["kind"], id?: string) {
+  return !!sourceSlot(page.home, kind, id);
 }
+
+export function upcomingSession({ home }: Ready) {
+  const list = home.slots.filter((slot) => {
+    const block = findBlock(slot.kind);
+    return (
+      block?.provides.includes("sessions") && block.recommendation.length && availableSource(slot)
+    );
+  });
+  const schedule = home.schedule;
+  const focus =
+    schedule?.mode === "current"
+      ? schedule.current
+      : schedule?.mode === "upcoming"
+        ? schedule.upcoming[0]
+        : schedule?.mode === "break"
+          ? schedule.next
+          : schedule?.mode === "recap"
+            ? schedule.previous
+            : undefined;
+  return focus ? list.find((slot) => sourceId(slot) === focus.activity_id) : list[0];
+}
+
 function sessionTime(iso: string, timeZone: string) {
   try {
     return new Date(iso).toLocaleString("zh-CN", {
@@ -26,52 +44,65 @@ function sessionTime(iso: string, timeZone: string) {
     return new Date(iso).toLocaleString("zh-CN");
   }
 }
-function context(card: DiscoveryActivityCard, timeZone: string) {
-  if (card.kind === "team")
-    return [card.recruiting, card.gaps.length ? "招募方向 · " + card.gaps.join(" · ") : ""];
-  if (card.kind === "project") return [card.team_name, card.summary, card.gaps.join(" · ")];
-  if (card.kind === "session")
-    return [
-      [
-        card.when === "current" ? "进行中" : "即将开始",
-        sessionTime(card.starts_at, timeZone),
-        card.favorite ? "已收藏" : "",
-      ]
-        .filter(Boolean)
-        .join(" · "),
-      [card.track, card.location, card.speaker].filter(Boolean).join(" · "),
-    ];
-  return [
-    card.description,
-    { self: "自行完成", code: "输入口令", organizer: "请工作人员确认" }[card.verify],
-  ];
+
+function describe(card: DiscoveryActivityCard, timeZone: string) {
+  if ("recruiting" in card)
+    return {
+      Icon: Users,
+      action: "查看招募",
+      detail: [card.recruiting, card.gaps.length ? "招募方向 · " + card.gaps.join(" · ") : ""],
+    };
+  if ("summary" in card)
+    return {
+      Icon: Layers,
+      action: "查看项目",
+      detail: [card.team_name, card.summary, card.gaps.join(" · ")],
+    };
+  if ("starts_at" in card)
+    return {
+      Icon: CalendarDays,
+      action: "查看日程",
+      detail: [
+        [
+          card.when === "current" ? "进行中" : "即将开始",
+          sessionTime(card.starts_at, timeZone),
+          card.favorite ? "已收藏" : "",
+        ]
+          .filter(Boolean)
+          .join(" · "),
+        [card.track, card.location, card.speaker].filter(Boolean).join(" · "),
+      ],
+    };
+  return {
+    Icon: ClipboardCheck,
+    action: "查看任务",
+    detail: [
+      card.description,
+      { self: "自行完成", code: "输入口令", organizer: "请工作人员确认" }[card.verify],
+    ],
+  };
 }
 
 export function ActivityCard({ card, page }: { card: DiscoveryActivityCard; page: Ready }) {
-  const { kind } = card;
-  const Icon = icons[kind];
-  const panel = panels[kind];
-  const href =
-    page.back === "/events"
-      ? page.back
-      : page.back + "?activity=" + card.activity_id + "&target=" + card.target_id + "#" + panel;
+  const slot = sourceSlot(page.home, card.kind, card.activity_id);
+  if (!slot) return null;
+  const { Icon, action, detail } = describe(card, page.home.time_zone);
+  const href = goBack(page.back, slot, card.activity_id, card.target_id);
   return (
-    <article className="jd-card jd-activity" data-kind={kind}>
+    <article className="jd-card jd-activity" data-kind={card.kind}>
       <a href={href}>
         <span className="jd-who">
           <span className="jd-badge">
             <Icon aria-hidden size={23} />
           </span>
-          <b>{labels[kind]}</b>
-          {card.kind === "team" && <span className="jd-remaining">还差 {card.remaining} 人</span>}
+          <b>{labels[card.kind]}</b>
+          {"remaining" in card && <span className="jd-remaining">还差 {card.remaining} 人</span>}
         </span>
         <strong>{card.title}</strong>
-        {context(card, page.home.time_zone).map(
-          (value, index) => value && <span key={index}>{value}</span>,
-        )}
+        {detail.map((value, index) => value && <span key={index}>{value}</span>)}
         <span className="jd-to-activity">
           <span className="jd-more">
-            {page.back === "/events" ? "我的活动" : actions[kind]} <ArrowUpRight size={17} />
+            {page.back === "/events" ? "我的活动" : action} <ArrowUpRight size={17} />
           </span>
         </span>
       </a>
