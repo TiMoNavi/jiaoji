@@ -1,11 +1,16 @@
-import { FeedbackInput } from "@jiaoji/schema";
+import { FeedbackInput, Uuid } from "@jiaoji/schema";
 import { AppError, type httpGuards, uuidParam } from "@jiaoji/server";
 import type { Context, Hono } from "hono";
 import type { FeedbackRuntime } from "./access";
 import { readFeedback, saveFeedback } from "./service";
 
 export type { FeedbackRuntime } from "./access";
-export { eraseFeedback, expireFeedback, removeEventFeedback } from "./retention";
+export {
+  eraseFeedback,
+  expireFeedback,
+  removeEventFeedback,
+  removeInstanceFeedback,
+} from "./retention";
 export { feedbackSections } from "./totals";
 
 async function input(c: Context) {
@@ -16,6 +21,18 @@ async function input(c: Context) {
   return parsed.data;
 }
 
+function instance(c: Context) {
+  const params = new URL(c.req.url).searchParams;
+  const values = params.getAll("instance_id");
+  if (
+    params.size !== values.length ||
+    values.length > 1 ||
+    (values.length && !Uuid.safeParse(values[0]).success)
+  )
+    throw new AppError("bad_request", "请从本场活动打开本人评价");
+  return values[0]?.toLowerCase();
+}
+
 export function registerFeedback(
   api: Hono,
   guards: ReturnType<typeof httpGuards>,
@@ -24,18 +41,22 @@ export function registerFeedback(
   const path = "/events/:id/activities/feedback";
   api.use(path, async (c, next) => {
     c.header("Cache-Control", "no-store");
-    if (Object.keys(c.req.query()).length)
-      throw new AppError("bad_request", "请从本场活动打开本人评价");
     await next();
   });
   api.get(path, async (c) => {
     const user = (await guards.signedIn(c)).toLowerCase();
-    return c.json(await readFeedback(runtime, uuidParam(c, "id").toLowerCase(), user));
+    return c.json(await readFeedback(runtime, uuidParam(c, "id").toLowerCase(), user, instance(c)));
   });
   api.put(path, async (c) => {
     const user = (await guards.writer(c)).toLowerCase();
     return c.json(
-      await saveFeedback(runtime, uuidParam(c, "id").toLowerCase(), user, await input(c)),
+      await saveFeedback(
+        runtime,
+        uuidParam(c, "id").toLowerCase(),
+        user,
+        await input(c),
+        instance(c),
+      ),
     );
   });
 }

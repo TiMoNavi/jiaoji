@@ -1,9 +1,10 @@
 import type { FeedbackInput, FeedbackOpinion, FeedbackTopic, ReportSection } from "@jiaoji/schema";
 import type { Db } from "@jiaoji/db";
-import { eq } from "drizzle-orm";
+import { widgetId } from "@jiaoji/schema";
+import { and, eq } from "drizzle-orm";
 import { feedbackTotals } from "../db";
 import type { Transaction } from "../service/types";
-import { audience, type FeedbackRuntime } from "./access";
+import { audience, feedbackEntries, type FeedbackRuntime } from "./access";
 
 type Count = typeof feedbackTotals.$inferSelect;
 const options: Record<FeedbackOpinion | FeedbackTopic, string> = {
@@ -15,12 +16,23 @@ const options: Record<FeedbackOpinion | FeedbackTopic, string> = {
   people: "找人",
 };
 
-async function totals(db: Pick<Db, "select">, eventId: string): Promise<Count> {
+async function totals(db: Pick<Db, "select">, eventId: string, instanceId: string): Promise<Count> {
   const [values] = await db
     .select()
     .from(feedbackTotals)
-    .where(eq(feedbackTotals.eventId, eventId));
-  return values ?? { eventId, again: 0, okay: 0, improve: 0, process: 0, venue: 0, people: 0 };
+    .where(and(eq(feedbackTotals.eventId, eventId), eq(feedbackTotals.instanceId, instanceId)));
+  return (
+    values ?? {
+      eventId,
+      instanceId,
+      again: 0,
+      okay: 0,
+      improve: 0,
+      process: 0,
+      venue: 0,
+      people: 0,
+    }
+  );
 }
 
 function adjust(total: Count, answer: FeedbackInput, delta: number) {
@@ -32,10 +44,11 @@ function adjust(total: Count, answer: FeedbackInput, delta: number) {
 export async function replaceCounts(
   tx: Transaction,
   eventId: string,
+  instanceId: string,
   before: FeedbackInput | undefined,
   after: FeedbackInput,
 ) {
-  const counts = await totals(tx, eventId);
+  const counts = await totals(tx, eventId, instanceId);
   if (before) adjust(counts, before, -1);
   adjust(counts, after, 1);
   await tx
@@ -77,10 +90,19 @@ export async function feedbackSections(
 ): Promise<ReportSection[]> {
   const members = await audience(runtime, eventId.toLowerCase(), userId.toLowerCase());
   if (members === null) return [];
-  const total = await totals(runtime.db, eventId);
-  const keys = Object.keys(options) as (keyof typeof options)[];
-  const metrics = protectedGroup(total, members)
-    ? [{ label: "分档人数", value: "少于 5" }]
-    : keys.map((key) => ({ label: options[key], value: String(total[key]) }));
-  return [{ title: "活动评价", metrics }];
+  const entries = await feedbackEntries(runtime, eventId);
+  const sections: ReportSection[] = [];
+  const labels = new Map<string, number>();
+  for (const entry of entries) {
+    const title = entry.id ? entry.title : "活动评价";
+    const nth = (labels.get(title) ?? 0) + 1;
+    labels.set(title, nth);
+    const total = await totals(runtime.db, eventId, widgetId(entry));
+    const keys = Object.keys(options) as (keyof typeof options)[];
+    const metrics = protectedGroup(total, members)
+      ? [{ label: "分档人数", value: "少于 5" }]
+      : keys.map((key) => ({ label: options[key], value: String(total[key]) }));
+    sections.push({ title: nth === 1 ? title : title + " " + nth, metrics });
+  }
+  return sections;
 }
