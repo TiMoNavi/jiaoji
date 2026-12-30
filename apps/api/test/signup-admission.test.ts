@@ -76,7 +76,11 @@ const member = async (eventId: string, userId: string) =>
   (await signups.membership({ event_id: eventId, user_id: userId })).member;
 
 it("被拒后重新申请排在新申请时间，管理名单和切换直进按同一顺序放行", async () => {
-  const { id, code } = await published({ join_policy: "approval", capacity: 1 });
+  const { id, code } = await published({
+    join_policy: "approval",
+    capacity: 1,
+    waitlist_enabled: false,
+  });
   await api.join(first, code);
   await api.setMember(host, id, first, "reject");
   now = new Date("2027-04-11T04:00:00Z");
@@ -112,9 +116,9 @@ it.each(["approval", "open"] as const)(
 );
 
 it.each(["open", "approval"] as const)(
-  "两人同时争最后一席 %s 只放行一人，未通过者没有场内权限",
+  "关闭候补后两人同时争最后一席 %s 只放行一人，未通过者没有场内权限",
   async (join_policy) => {
-    const { id, code } = await published({ join_policy, capacity: 1 });
+    const { id, code } = await published({ join_policy, capacity: 1, waitlist_enabled: false });
     const approval = join_policy === "approval";
     if (approval) {
       await api.join(first, code);
@@ -140,8 +144,38 @@ it.each(["open", "approval"] as const)(
   },
 );
 
+it.each(["open", "approval"] as const)(
+  "限额默认排候补，%s 额满后重试不重复排队，入场前不能参加，空位按顺序补一人",
+  async (join_policy) => {
+    const { id, code } = await published({ join_policy, capacity: 1 });
+    for (const user of [first, second, third]) {
+      const result = await api.join(user, code);
+      if (join_policy === "approval") {
+        expect(result.state).toBe("pending");
+        await api.setMember(host, id, user, "approve");
+      }
+    }
+    expect(await member(id, first)).toMatchObject({ state: "active" });
+    const before = await changes(id);
+    for (const user of [second, third]) {
+      expect(await api.join(user, code)).toEqual({ state: "waitlisted" });
+      expect(await signups.standing({ event_id: id, user_id: user })).toEqual({ standing: null });
+    }
+    expect(await changes(id)).toEqual(before);
+    expect(await api.get(host, id)).toMatchObject({
+      member_count: 1,
+      pending_count: 0,
+      waitlisted_count: 2,
+    });
+    await api.leave(first, id);
+    expect(await member(id, second)).toMatchObject({ state: "active" });
+    expect(await member(id, third)).toMatchObject({ state: "waitlisted" });
+    expect(await api.get(host, id)).toMatchObject({ member_count: 1, waitlisted_count: 1 });
+  },
+);
+
 it("移出不能靠退出、普通申请或名单直通绕过，放回后不恢复原管理权", async () => {
-  const { id, code } = await published({ capacity: 1 });
+  const { id, code } = await published({ capacity: 1, waitlist_enabled: false });
   await api.join(first, code);
   await api.setDuties(host, id, first, ["admin", "staff"]);
   await api.setMember(host, id, first, "remove");

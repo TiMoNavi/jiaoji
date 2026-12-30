@@ -4,7 +4,13 @@ import { createContactApi } from "@jiaoji/contact/public";
 import { outbox, type Db } from "@jiaoji/db";
 import { createTestDb } from "@jiaoji/db/testing";
 import { users } from "@jiaoji/identity/db";
-import { MemberHome, NotificationPage, outboxMessage } from "@jiaoji/schema";
+import {
+  MemberHome,
+  NotificationPage,
+  outboxMessage,
+  toMcpToolName,
+  type ActivityList,
+} from "@jiaoji/schema";
 import { createApp } from "@jiaoji/server";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
@@ -33,7 +39,14 @@ beforeAll(async () => {
 
 afterAll(async () => memory?.pg.close());
 
-function localApp() {
+async function deliverAll(home: ReturnType<typeof createLocalMemberHome>) {
+  for (let pass = 0; pass < 12; pass++) {
+    if (!(await home.deliver())) return;
+  }
+  throw Error("通知未投递完");
+}
+
+function localApp(withActivityTools: boolean) {
   const authenticate = async (request: Request) => request.headers.get("X-Test-User");
   const events = createEventModule(db, authenticate, origin);
   const signups = localSignups(db);
@@ -42,7 +55,13 @@ function localApp() {
   const identity = createIdentityApi(db);
   const readers = { events: createEventApi(db, events.service), signups, identity };
   const contacts = createContactApi(db, randomUUID(), readers);
-  const assistants = createAssistantService(db, { signups, profiles, activities, tools: [] });
+  const boards = createActivityModule(db, authenticate, origin, { signups });
+  const assistants = createAssistantService(db, {
+    signups,
+    profiles,
+    activities,
+    tools: withActivityTools ? boards.tools : [],
+  });
   const home = createLocalMemberHome(db, authenticate, origin, {
     ...readers,
     activities,
@@ -50,22 +69,21 @@ function localApp() {
     contacts,
     assistants: assistants.api,
   });
-  const { app } = createApp([
-    createActivityModule(db, authenticate, origin).register,
-    home.register,
-    events.register,
-  ]);
-  async function deliver() {
-    for (let pass = 0; pass < 12; pass++) {
-      if (!(await home.deliver())) return;
-    }
-    throw Error("通知未投递完");
-  }
-  return { app, deliver, service: events.service, readers, activities, profiles };
+  const { app } = createApp([boards.register, home.register, events.register]);
+  return {
+    app,
+    deliver: () => deliverAll(home),
+    service: events.service,
+    readers,
+    activities,
+    profiles,
+    boards: boards.service,
+    assistant: assistants.api,
+  };
 }
 
-async function setup() {
-  const local = localApp();
+async function setup(withActivityTools = false) {
+  const local = localApp(withActivityTools);
   const draft = await local.service.create(owner, {
     title: "折扇创作夜",
     description: "虚构活动",
@@ -77,10 +95,15 @@ async function setup() {
   });
   const event = await local.service.publish(owner, draft.id);
   const base = origin + "/api/events/" + event.id;
-  const call = (user: string | null, path: string, method = "GET") =>
+  const call = (user: string | null, path: string, method = "GET", data?: unknown) =>
     local.app.request(base + path, {
       method,
-      headers: { Origin: origin, ...(user ? { "X-Test-User": user } : {}) },
+      headers: {
+        Origin: origin,
+        ...(user ? { "X-Test-User": user } : {}),
+        ...(data ? { "Content-Type": "application/json" } : {}),
+      },
+      body: JSON.stringify(data),
     });
   const home = async () => MemberHome.parse(await (await call(member, "/home?track=甲厅")).json());
   const list = async (actor = member) =>
@@ -89,6 +112,127 @@ async function setup() {
   await local.service.join(member, event.code!);
   return { ...local, call, home, list, approve, event };
 }
+
+async function participant() {
+  const { call, approve, event, boards, assistant, home } = await setup(true);
+  await approve();
+  const items = async (actor = member) => {
+    const response = await call(actor, "/activities");
+    expect(response.status).toBe(200);
+    return ((await response.json()) as ActivityList).items;
+  };
+  const act = (id: string, action: string, input: unknown) =>
+    call(member, "/activities/" + id + "/actions", "POST", {
+      action,
+      input,
+      request_id: randomUUID(),
+    });
+  const ask = async (name: string, input = {}) => {
+    const { assistant: binding } = await assistant.resolve({
+      preset: "people",
+      purpose: "activity",
+      user_id: member,
+      event_id: event.id,
+    });
+    return assistant.call({
+      ...binding,
+      owner: { userId: member, conversationId: randomUUID(), turn: 1, eventId: event.id },
+      namespace: "activity",
+      name: toMcpToolName(name),
+      input,
+    });
+  };
+  return { items, ask, act, event, boards, home };
+}
+
+it("空日程只在后台出现，补一个环节后成员能看到、收藏并请助手核对", async () => {
+  const { event, items, ask, boards, home, act } = await participant();
+  const schedule = await boards.create(owner, event.id, {
+    kind: "schedule",
+    title: "纸扇讲解日程",
+  });
+  const slot = async () => (await home()).slots.find((item) => item.instance_id === schedule.id);
+  const item = {
+    id: randomUUID(),
+    title: "折扇题字",
+    starts_at: event.info.starts_at!,
+    ends_at: null,
+    track: "甲厅",
+    location: "东馆",
+    speaker: "",
+    description: "",
+  };
+  const favorite = () => act(schedule.id, "favorite", { item_id: item.id, on: true });
+  expect(await items(owner)).toMatchObject([{ id: schedule.id }]);
+  expect(await items()).toEqual([]);
+  expect(await slot()).toBeUndefined();
+  expect(JSON.stringify(await home())).not.toContain(schedule.title);
+  expect(await ask("activity.schedule")).toMatchObject({
+    denied: expect.any(String),
+    output: null,
+  });
+  expect((await favorite()).status).toBe(409);
+  await boards.update(owner, event.id, schedule.id, {
+    version: schedule.version,
+    config: { items: [item] },
+  });
+  expect(await items()).toMatchObject([{ id: schedule.id, data: { favorites: [] } }]);
+  expect(await slot()).toMatchObject({ activity: { activity_id: schedule.id } });
+  expect((await favorite()).status).toBe(200);
+  expect(await ask("activity.schedule", { when: "favorites" })).toMatchObject({
+    denied: null,
+    output: { value: { items: [{ title: item.title, favorite: true }] } },
+  });
+});
+
+async function projectContest({ boards, event }: Awaited<ReturnType<typeof participant>>) {
+  const board = await boards.create(owner, event.id, { kind: "board" });
+  const submitted = await boards.act(owner, event.id, board.id, {
+    action: "submit",
+    request_id: randomUUID(),
+    input: { title: "纸扇绘画", summary: "", url: "" },
+  });
+  if (submitted.kind !== "board") throw new Error("项目提交结果无效");
+  const entry_id = submitted.data.entries[0]!.id;
+  const contest = await boards.create(owner, event.id, {
+    kind: "contest",
+    title: "扇面评选",
+    config: {
+      scoring: "audience",
+      judges: [],
+      audience_votes: 1,
+      tracks: [],
+      closes_at: null,
+      criteria: [{ id: randomUUID(), name: "画面", max: 10 }],
+    },
+  });
+  return { board, entry_id, contest };
+}
+
+it("没有接入项目的评选不露出也不接收投票，接入已有作品后成员和助手都能用", async () => {
+  const scene = await participant();
+  const { event, items, ask, boards, home, act } = scene;
+  const { board, entry_id, contest } = await projectContest(scene);
+  const vote = () => act(contest.id, "vote", { entry_id, on: true });
+  expect((await items(owner)).map((row) => row.id)).toContain(contest.id);
+  expect(await items()).toMatchObject([{ id: board.id }]);
+  expect(JSON.stringify(await home())).not.toContain(contest.id);
+  expect(await ask("activity.contest")).toMatchObject({ denied: expect.any(String), output: null });
+  expect((await vote()).status).toBe(409);
+  await boards.update(owner, event.id, contest.id, {
+    version: contest.version,
+    links: { entries: board.id },
+  });
+  expect((await items()).find((row) => row.id === contest.id)).toMatchObject({
+    data: { my_votes: [] },
+  });
+  expect((await home()).slots.map((slot) => slot.instance_id)).toContain(contest.id);
+  expect((await vote()).status).toBe(200);
+  expect(await ask("activity.contest")).toMatchObject({
+    denied: null,
+    output: { value: { contests: [{ name: contest.title, entry_count: 1, open: true }] } },
+  });
+});
 
 it("本机预览必须先登录并入场，默认空画像仍能看五段主页与本人审批通知", async () => {
   const { call, approve, deliver, home, event, list } = await setup();
@@ -123,6 +267,8 @@ it("公告投递一次，列表、主页、已读进度一致，改版和移出�
   await deliver();
   const { items, unread_count } = await list();
   expect(unread_count).toBe(2);
+  expect(items.filter((item) => item.kind === "announcement")).toHaveLength(1);
+  expect((await list(owner)).items).toEqual([]);
   expect((await home()).notifications).toEqual({ items, unread_count });
   const id = items.find((item) => item.kind === "announcement")!.id;
   const path = "/notifications/" + id;
@@ -134,7 +280,7 @@ it("公告投递一次，列表、主页、已读进度一致，改版和移出�
   expect((await home()).notifications?.unread_count).toBe(1);
   expect((await call(member, "/notifications/read-all", "POST")).status).toBe(204);
   expect((await home()).notifications?.unread_count).toBe(0);
-  expect((await list(owner)).unread_count).toBe(1);
+  expect((await list(owner)).unread_count).toBe(0);
   await service.update(owner, event.id, { announcement: "改到一楼" });
   expect(await open()).toMatchObject({ status: "expired" });
   await service.setMember(owner, event.id, member, "remove");

@@ -57,6 +57,19 @@ it("活动内部读接口不能用旧公告或失效身份打开，活动编号�
   expect(await events.notificationTarget(target)).toEqual({ available: false });
 });
 
+function session(id: string) {
+  return {
+    id,
+    title: "折纸交流",
+    starts_at: clock().toISOString(),
+    ends_at: null,
+    track: "甲厅",
+    location: "纸桥大厅",
+    speaker: "",
+    description: "",
+  };
+}
+
 it("板块收到调场通知时，复核原场、本人收藏和当前版本，关闭后不再给出入口", async () => {
   const { event_id } = await ready();
   const target_id = randomUUID();
@@ -67,12 +80,17 @@ it("板块收到调场通知时，复核原场、本人收藏和当前版本，�
     kind: "schedule",
     kindVersion: 1,
     title: "折纸分会场",
-    config: {},
+    config: { items: [] },
     version: 5,
     state: { favorites: { [reader]: [item] }, revisions: { [item]: 4 } },
   });
   const target = { kind: "schedule" as const, event_id, target_id, user_id: reader, version: 4 };
-  const api = createActivityApi(db);
+  const api = createActivityApi(db, localSignups(db, clock), clock);
+  expect(await api.notificationTarget(target)).toEqual({ available: false });
+  await db
+    .update(activities)
+    .set({ config: { items: [session(item)] } })
+    .where(eq(activities.id, target_id));
   expect(await api.notificationTarget(target)).toEqual({ available: true });
   for (const patch of [
     { event_id: randomUUID() },
