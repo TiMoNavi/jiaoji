@@ -93,6 +93,8 @@ export const RosterSettings = z.object({ admits: z.boolean() });
 export type RosterSettings = z.infer<typeof RosterSettings>;
 
 export const RosterOverview = z.object({
+  /** 创建者只读核对首次导入，名单有变动后不再返回。 */
+  roster_receipt: Uuid.optional(),
   admits: z.boolean(),
   methods: z.array(RosterMethod),
   total: z.number().int(),
