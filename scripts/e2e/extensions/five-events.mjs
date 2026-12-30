@@ -155,20 +155,24 @@ async function audienceVote(room, match, winner, runnerUp) {
   await act(room.second, match, "vote", { ...ballot, on: false }, 409);
 }
 
-async function photography(room) {
+async function photography(room, extra = false) {
   const board = await create(room, "board", { title: "个人摄影作品" });
   const match = await contest(room, "entries", "audience", { entries: board.id });
   await admit(room, [board, match]);
   const submit = async (person, title) => {
     const work = await act(person, board, "submit", { title, summary: "河畔光影", url: "" });
     const entry = work.entries.find((row) => row.mine);
-    verify(!work.by_team && entry?.id && !entry.team_id, "个人作品错误关联到了队伍");
+    verify(
+      work.by_team === false && entry?.id && entry.team_id === null,
+      "个人作品错误关联到了队伍",
+    );
     return entry.id;
   };
   const first = await submit(room.first, "河畔晨雾");
   const second = await submit(room.second, "暮色归舟");
   await audienceVote(room, match, first, second);
   step("个人摄影比赛原组合 · 无组队，按两份个人作品投票并公布名次");
+  if (!extra) return;
   await edit(room.host, match, { open: false });
   await edit(room.host, board, { open: false });
   const individual = await contest(room, "members", "audience");
@@ -186,6 +190,14 @@ async function photography(room) {
   verifyEntrances(await home(room), [board, match]);
   const { results } = await view(room.second, match);
   verify(results?.[0]?.entry_id === first && results[1]?.entry_id === second, "原作品名次丢失");
+  verify(
+    results.length === 2 &&
+      results[0].rank === 1 &&
+      results[1].rank === 2 &&
+      results[0].votes === 1 &&
+      results[1].votes === 0,
+    "重新开放后原作品名次或票数不符",
+  );
   step("摄影赛追加 · 关闭作品和原比赛，只开报名人参赛，重新投票、公布");
 }
 
@@ -212,7 +224,7 @@ async function basketball(room) {
   await act(room.host, match, "record", win, 409);
 }
 
-async function partners(room) {
+async function partners(room, extra = false) {
   const { first, second } = room;
   const entrances = { profile: false, people: false };
   await send(room.host, room.path, "PATCH", 200, { settings: { entrances } });
@@ -228,6 +240,7 @@ async function partners(room) {
   const confirmed = await view(second, board);
   verify(confirmed.my_team_id === team_id && confirmed.teams[0].remaining === 0, "两人未组队成功");
   step("找搭子休闲局原组合 · 只开组队，申请人不能批准自己，队长批准后满员");
+  if (!extra) return;
   await playTogether(room, board);
   verifyEntrances(await home(room), [board]);
   verify((await view(second, board)).my_team_id === team_id, "关闭附加玩法后组队记录丢失");
@@ -369,4 +382,6 @@ export async function verifyFiveEvents() {
   await run(people, "星桥篮球赛", basketball);
   await run(people, "找搭子休闲局", partners);
   await run(people, "自定义观星夜", custom);
+  await run(people, "换赛制加测", (room) => photography(room, true));
+  await run(people, "搭档打卡加测", (room) => partners(room, true));
 }
