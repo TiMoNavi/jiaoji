@@ -57,7 +57,7 @@ export const localSignups = createSignupApi;
 function localRosters(db: Db, clock?: ServiceArgs[1]) {
   return createRosterApi(db, {
     events: eventAccess(db, localCards(db)),
-    signups: { membership: (input) => localSignups(db, clock).membership(input) },
+    signups: localSignups(db, clock),
   });
 }
 
