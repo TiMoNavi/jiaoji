@@ -1,6 +1,29 @@
 import assert from "node:assert/strict";
+import { inspectRecords } from "./record-format.mjs";
 
 const names = /^[a-z][a-z0-9_]{1,31}$/;
+const reserved = new Set([
+  "profile",
+  "recommend",
+  "inbox",
+  "connections",
+  "announcement",
+  "recap",
+  "info",
+  "registration",
+  "materials",
+  "members",
+  "live",
+  "intro",
+  "news",
+  "retry",
+  "people",
+  "manage",
+  "reports",
+  "ask",
+  "home",
+  "more",
+]);
 const engines = ["native", "records", "widget", "external", "automation"];
 const resources = ["teams", "entries", "attendees", "sessions", "completions", "results"];
 const audiences = ["member", "organizer"];
@@ -172,6 +195,7 @@ export function inspectBlock(block, kind) {
   inspectKey(kind);
   onlyKeys(block, topLevel, kind);
   assert.equal(block.kind, kind, kind + " 的 kind 应与目录名相同");
+  assert(!reserved.has(kind), kind + " 与系统入口重名");
   if (block.assistantBeforeOpening !== undefined)
     assert(
       block.engine === "native" && typeof block.assistantBeforeOpening === "boolean",
@@ -204,4 +228,5 @@ export function inspectBlock(block, kind) {
   );
   inspectSettings(block);
   inspectAccess(block);
+  if (block.engine === "records") inspectRecords(block);
 }

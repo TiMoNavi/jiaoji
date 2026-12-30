@@ -21,6 +21,7 @@ export * from "./phase-guide";
 export * from "./event-phases";
 export * from "./schedule-issue";
 export * from "./activity";
+export * from "./records";
 export * from "./extensions";
 export * from "./widget-entries";
 export * from "./templates";

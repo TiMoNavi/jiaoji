@@ -3,6 +3,18 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { inspectBlock, inspectKey } from "./validate.mjs";
 
+// 迁移前已开启的只读授权。只在装配时校验旧权限，不参与发现、排序或分派。
+const grants = JSON.parse(readFileSync(new URL("./legacy-grants.json", import.meta.url), "utf8"));
+function matchesGrant(block, access) {
+  return (
+    block.engine === "native" &&
+    grants.some(
+      ({ source, ...scope }) =>
+        source === block.kind && Object.entries(scope).every(([key, v]) => access[key] === v),
+    )
+  );
+}
+
 export const root = fileURLToPath(new URL("../../", import.meta.url));
 export const blocksRoot = "services/activity/src/modules";
 export const settingsRoot = "packages/schema/extensions";
@@ -79,6 +91,8 @@ export function validateToolSources(blocks) {
         throw new Error(block.kind + " 重复借用其他能力的工具 " + tool);
       if (block.engine !== "native" && (tool !== "activity." + block.kind || capability !== tool))
         throw new Error(block.kind + " 不能借用其他能力");
+      if (access.defaultEnabled && !matchesGrant(block, access))
+        throw new Error(block.kind + " 新增的助手授权必须默认关闭");
       declarations.set(capability, signature);
       providers.set(tool, capability);
     }
