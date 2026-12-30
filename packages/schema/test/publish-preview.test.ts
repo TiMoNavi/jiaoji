@@ -8,6 +8,7 @@ import {
   initialProgram,
   PublishPreview,
   RegistrationFormChange,
+  RosterOverview,
 } from "../src";
 
 const initial_setup = { expected_user_id: randomUUID(), request_id: randomUUID() };
@@ -59,4 +60,14 @@ it("只有明确选了参赛方式时才采用新版步骤，生成的板块设�
   const board = initialBoards(fixture, "either")[0]!;
   board.config!.allow_solo = false;
   expect(initialBoards(fixture, "either")[0]!.config!.allow_solo).toBe(true);
+});
+
+it("没有首写回执的旧名单仍可读，回执必须是后台给出的编号", () => {
+  const old = { admits: true, methods: ["phone"], total: 0, claimed: 0, awaiting: 0, entries: [] };
+  expect(RosterOverview.parse(old)).toEqual(old);
+  const current = { ...old, roster_receipt: randomUUID() };
+  expect(RosterOverview.parse(current)).toEqual(current);
+  for (const roster_receipt of [null, "", "1234"]) {
+    expect(RosterOverview.safeParse({ ...old, roster_receipt }).success).toBe(false);
+  }
 });
