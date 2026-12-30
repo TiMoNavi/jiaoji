@@ -13,6 +13,7 @@ import { verifyPhaseSwitch } from "./phases.mjs";
 import { verifyEnrollment } from "./enrollment.mjs";
 import { verifyRegistration } from "./registration.mjs";
 import { exchangeContacts, verifyErasure } from "./contact-lifecycle.mjs";
+import { verifyFiveEvents } from "./extensions/five-events.mjs";
 import { stop } from "./processes.mjs";
 
 const testTitle = "联调活动";
@@ -41,6 +42,7 @@ export async function scenario(sqlOf, expiry) {
   await verifyProfileNeeds(alice, bob);
   const review = await verifyMemberHome(alice, bob);
   await verifyDiscovery(alice, bob);
+  await verifyFiveEvents();
   if (expiry) {
     await verifyEndingReminder(alice, bob, event.data.id);
     step("B32 主办方只收到一份结束前导出提醒，普通成员看不到也打不开");
